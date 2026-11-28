@@ -1253,6 +1253,58 @@ def coltable_scan_steps():
                      "const c=document.querySelectorAll('#ed tr.pg-colrow').length;return c>=1?'CTBSCREEN='+JSON.stringify({pages:S.pages,cr:c,per:per.map(x=>[...x].sort())}):'BAD colrow '+c;", dump=True)]
 
 
+def _bal_doc(did):
+    return {"id": did, "title": "구역 끝 단 균형", "kind": "page", "slides": [], "blocks": [
+        {"id": "t0", "type": "p", "runs": [{"t": "제목 BTT"}]},
+        {"id": "b1", "type": "break", "kind": "section", "columns": {"count": 2, "gap": 8}},
+        *[{"id": f"p{k:02d}", "type": "p", "runs": [{"t": f"B{k:02d} 균형 시험 문단입니다 가나다라 마바사 아자차카 타파하"}]} for k in range(1, 13)],
+        {"id": "b2", "type": "break", "kind": "section", "columns": {"count": 1, "gap": 8}},
+        {"id": "z9", "type": "p", "runs": [{"t": "뒤 구역 문단 BZZ"}]}]}
+
+
+BAL = ("const blk=(id)=>S.deck.blocks.find(b=>b.id===id);const pid=()=>S.deck.blocks.filter(b=>b.type==='p'&&/^p\\d/.test(b.id)).map(b=>b.id);"
+       "const trs=(id)=>{const w=document.createTreeWalker(el(id),4),rg=document.createRange(),a=[];let n;while((n=w.nextNode())){rg.selectNodeContents(n);for(const c of rg.getClientRects())if(c.width>0&&c.height>0)a.push(c);}return a;};"
+       "const ends=()=>{const g={},er=document.querySelector('#ed').getBoundingClientRect(),mid=er.left+er.width/2;for(const id of pid())for(const c of trs(id)){const k=pageAt(c.top,c.bottom)+':'+((c.left+c.right)/2<mid?0:1);const o=g[k]=g[k]||{t:1e9,b:-1e9,ids:new Set()};o.t=Math.min(o.t,c.top);o.b=Math.max(o.b,c.bottom);o.ids.add(id);}"
+       "return Object.keys(g).sort().map(k=>({k,t:Math.round(g[k].t),b:Math.round(g[k].b),n:g[k].ids.size}));};"
+       "const mk=(k)=>({id:'p'+String(k).padStart(2,'0'),type:'p',runs:[{t:'B'+String(k).padStart(2,'0')+' 균형 시험 문단입니다 가나다라 마바사 아자차카 타파하'}]});"
+       "const setB=async(bs)=>{S.deck.blocks=bs;E.ed.refresh();S.dirty=true;document.dispatchEvent(new Event('selectionchange'));E.flow.rerun();await settle();};"
+       "const ph=()=>el('p01').getBoundingClientRect().height;const BD=(o)=>JSON.stringify(Object.assign({ends:ends(),ph:Math.round(ph()),pages:S.pages,bad:audit().slice(0,3)},o||{})).slice(0,600);")
+
+
+def balance_steps():
+    """구역 끝 단 균형(0bc87c3) - 다단 구역이 구역 나누기로 끝나면 그 구역의 마지막 쪽에서 단 높이를 고르게(Word 의 이어지는 구역 나누기와 같다)"""
+    J = H + FL + BAL
+    return [
+        step("단 균형 ① 2단 구역(문단 12개)이 구역 나누기로 끝남 → 두 단에 나뉘어 놓이고 두 단의 글 아래 끝 차이가 한 문단 높이 안 · 걸친 줄 없음",
+             J + "await settle();const e=ends();if(e.length!==2)return 'cols '+BD();const d=Math.abs(e[0].b-e[1].b);"
+                 "return S.pages===1&&e[0].n>=4&&e[1].n>=4&&e[0].n+e[1].n===12&&d<=ph()*1.5+2&&Math.abs(e[0].t-e[1].t)<=2&&audit().length===0 || BD({d});"),
+        step("단 균형 ② 뒤 구역(1단) 문단은 두 단 중 낮은 쪽 끝보다 아래에서 시작 · 본문 너비 · 어느 문단과도 겹치지 않음",
+             J + "await settle();const e=ends(),low=Math.max(...e.map(x=>x.b)),z=el('z9').getBoundingClientRect(),t0=el('t0').getBoundingClientRect();"
+                 "const hit=pid().filter(id=>{const q=el(id).getBoundingClientRect();return z.left<q.right-1&&q.left<z.right-1&&z.top<q.bottom-1&&q.top<z.bottom-1;}).length;"
+                 "return z.top>=low-1&&z.top-low<ph()*3&&hit===0&&Math.abs(z.width-t0.width)<=1&&z.width>el('p01').getBoundingClientRect().width*1.8 || BD({z:[Math.round(z.left),Math.round(z.top),Math.round(z.width)],low,hit});"),
+        step("단 균형 ③ 마지막 구역 나누기를 지우면(구역이 문서 끝에서 끝남) 균형을 잡지 않는다 - 왼쪽 단부터 채움(문단 12개가 모두 왼쪽 단)",
+             J + "await setB(S.deck.blocks.filter(b=>b.id!=='b2'));const e=ends();return e.length===1&&e[0].n===12&&audit().length===0 || (e.length===2&&e[0].b>e[1].b+ph()*1.5+2) || BD();"),
+        step("단 균형 ④ 긴 문단 하나만 있는 2단 구역(구역 나누기로 끝남) → 단 경계에서 나뉘어(pg-colpart) 두 단에 반씩(아래 끝 차이 두 줄 안)",
+             J + "const long={id:'p01',type:'p',runs:[{t:'B01 '+'균형 시험 긴 문단입니다 가나다라 마바사 아자차카 타파하 '.repeat(24)}]};"
+                 "await setB([blk('t0'),blk('b1'),long,{id:'b2',type:'break',kind:'section',columns:{count:1,gap:8}},blk('z9')]);const e=ends(),np=document.querySelectorAll('#ed [data-id=p01] .pg-colpart').length;"
+                 "const lh=parseFloat(getComputedStyle(el('p01')).lineHeight)||24;if(e.length!==2)return 'cols '+BD({np});const d=Math.abs(e[0].b-e[1].b),z=el('z9').getBoundingClientRect();"
+                 "return np>=1&&S.pages===1&&d<=lh*2+2&&z.top>=Math.max(e[0].b,e[1].b)-1&&el('p01').textContent===long.runs[0].t&&audit().length===0 || BD({np,d,lh});"),
+        step("단 균형 ⑤ 두 쪽에 걸친 2단 구역(문단 80개) → 앞 쪽은 두 단 모두 꽉 채우고(쪽 본문 아래 끝 가까이) 마지막 쪽만 고르게 · 뒤 구역은 그 아래",
+             J + "await setB([blk('t0'),blk('b1'),...Array.from({length:80},(_,i)=>mk(i+1)),{id:'b2',type:'break',kind:'section',columns:{count:1,gap:8}},blk('z9')]);"
+                 "const e=ends(),bd=bodies(),lastP=Math.max(...e.map(x=>+x.k.split(':')[0])),first=e.filter(x=>+x.k.split(':')[0]<lastP),last=e.filter(x=>+x.k.split(':')[0]===lastP),h=ph();"
+                 "const full=first.length>=2&&first.every(x=>bd[+x.k.split(':')[0]][1]-x.b<h*1.5+2),bal=last.length===2&&Math.abs(last[0].b-last[1].b)<=h*1.5+2,z=el('z9').getBoundingClientRect();"
+                 "const tot=e.reduce((a,x)=>a+x.n,0);E.save();await idle();"
+                 "return S.pages>=2&&lastP>=1&&full&&bal&&tot>=80&&z.top>=Math.max(...last.map(x=>x.b))-1&&pageAt(z.top,z.bottom)===lastP&&audit().length===0 || BD({lastP,full,bal,tot,z:Math.round(z.top),bd:bd.map(x=>x.map(Math.round))});"),
+    ]
+
+
+def balance_scan_steps():
+    return [step("단 균형 ⑥ 화면 쪽별 표지(서버 Chrome PDF 와 비교용 - 손대지 않은 같은 문서 pgbal2)",
+                 H + "const tick=(ms)=>new Promise(r=>setTimeout(r,ms||200));await tick(1500);const shs=[...document.querySelectorAll('.pg-sheet')].map(x=>x.getBoundingClientRect());const per=shs.map(()=>new Set()),rg=document.createRange(),tw=document.createTreeWalker(document.querySelector('#ed'),4);let n;"
+                     "while((n=tw.nextNode())){const re=/B\\d{2}|BTT|BZZ/g;let m;while((m=re.exec(n.data))){rg.setStart(n,m.index);rg.setEnd(n,m.index+3);const r=rg.getClientRects()[0];if(!r)continue;const k=shs.findIndex(x=>r.top>=x.top-1&&r.bottom<=x.bottom+1);if(k>=0)per[k].add(m[0]);}}"
+                     "return 'BALSCREEN='+JSON.stringify({pages:S.pages,per:per.map(x=>[...x].sort())});", dump=True)]
+
+
 def poll_del_steps():
     return [
         step("밖의 변경 ③ 문서를 API 로 지움 → 상태 칩 '지워진 문서' · 그 뒤 6.5초 동안 이 문서로 나가는 요청 0(폴링 멈춤)",
@@ -1479,6 +1531,8 @@ def main():
             {"url": "/studio/page.html?deck=pgctb", "wait": 3000, "steps": coltable_steps()},
             {"url": "/studio/page.html?deck=pgctb", "wait": 3000, "steps": coltable_reload_steps()},
             {"url": "/studio/page.html?deck=pgctb2", "wait": 3000, "steps": coltable_scan_steps()},
+            {"url": "/studio/page.html?deck=pgbal", "wait": 3000, "steps": balance_steps()},
+            {"url": "/studio/page.html?deck=pgbal2", "wait": 3000, "steps": balance_scan_steps()},
             {"url": "/studio/page.html?deck=pgobj", "wait": 3000, "steps": obj_steps()},
             {"url": "/studio/page.html?deck=pgobj", "wait": 3000, "steps": obj_reload_steps()},
             {"url": "/studio/page.html?deck=pgo2id", "wait": 2500, "steps": obj2_steps()},
@@ -1509,6 +1563,10 @@ def main():
         full = page_doc.new_page(PRM_DOC["id"], PRM_DOC["title"]); full["blocks"] = PRM_DOC["blocks"]; full["objects"] = PRM_DOC["objects"]; full["page"]["columns"] = {"count": 2, "gap": 8}  # 쪽 사본 부분 복제(ad223b2)
         st_, r_, _ = call("PUT", "/api/deck/pgprm", full)
         check("다단 인쇄(블록 많음) 시험 문서 pgprm 만들기 200", st_ == 200, (st_, r_))
+        for did_ in ("pgbal", "pgbal2"):  # 구역 끝 단 균형(0bc87c3) - pgbal2 는 손대지 않고 PDF 비교용
+            bd_ = _bal_doc(did_); full = page_doc.new_page(did_, bd_["title"]); full["blocks"] = bd_["blocks"]
+            st_, r_, _ = call("PUT", f"/api/deck/{did_}", full)
+            check(f"단 균형 시험 문서 {did_} 만들기 200", st_ == 200, (st_, r_))
         for did_ in ("pgctb", "pgctb2"):  # 다단 표 행 나눔(217e600) - pgctb2 는 손대지 않고 PDF 비교용
             cd_ = _ctb_doc(did_); full = page_doc.new_page(did_, cd_["title"]); full["blocks"] = cd_["blocks"]; full["page"]["columns"] = {"count": 2, "gap": 8}
             st_, r_, _ = call("PUT", f"/api/deck/{did_}", full)
@@ -1626,6 +1684,21 @@ def main():
             check("다단 표 ⑦ Chrome PDF 쪽 수 = 화면 쪽 수 · 쪽마다 든 행 표지(R01a~R60a · TBA · TBZ)가 화면과 같음 · 62개가 한 번씩",
                   len(ct_) == ctb_["pages"] and cper_ == ctb_["per"] and len(call_) == 62 and len(set(call_)) == 62,
                   json.dumps({"screen": ctb_["pages"], "pdf": len(ct_), "scr": [len(p) for p in ctb_["per"]], "pdfper": [len(p) for p in cper_], "n": len(call_)}, ensure_ascii=False))
+        bal_ = next((json.loads(l.rsplit("BALSCREEN=", 1)[1]) for l in lines if "BALSCREEN=" in l), None)
+        sb2_, rb2_, _ = call("POST", "/api/export/pgbal2?pdf=1&via=chrome")
+        bt_ = None
+        if sb2_ == 200 and (rb2_ or {}).get("url"):
+            with urllib.request.urlopen(B + rb2_["url"], timeout=60) as rr:
+                bt_ = pdf_page_texts(rr.read())
+        if bal_ is None or bt_ is None:
+            check("단 균형 ⑥ 화면 표지·Chrome PDF 를 읽음", False, json.dumps({"screen": bal_ is not None, "st": sb2_, "pdf": bt_ is not None}))
+        else:
+            bper_ = [sorted(set(re.findall(r"B\d{2}|BTT|BZZ", t))) for t in bt_]
+            ball_ = [m for p in bper_ for m in p]
+            NOTES.append(f"단 균형: 화면 {bal_['pages']}쪽 · Chrome PDF {len(bt_)}쪽 · 쪽별 표지 {[len(p) for p in bper_]}")
+            check("단 균형 ⑥ Chrome PDF 쪽 수 = 화면 쪽 수 · 쪽마다 든 표지(B01~B12 · BTT · BZZ)가 화면과 같음 · 14개가 한 번씩",
+                  len(bt_) == bal_["pages"] and bper_ == bal_["per"] and len(ball_) == 14 and len(set(ball_)) == 14,
+                  json.dumps({"screen": bal_["pages"], "pdf": len(bt_), "scr": bal_["per"], "pdfper": bper_}, ensure_ascii=False)[:500])
         sf_, rf_, _ = call("POST", "/api/export/pgcsf?pdf=1&via=chrome")
         ft2_ = None
         if sf_ == 200 and (rf_ or {}).get("url"):
