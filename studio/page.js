@@ -157,9 +157,11 @@
     const paper = $("#paper"), box = S.box; if (!box) return;
     let z = Number(v);
     if (v === "fit" || !z) { paper.style.zoom = 1; const w = paper.getBoundingClientRect().width || 1; z = Math.max(0.3, Math.min(3, ($("#scroll").clientWidth - 32) / w)); }
+    const changed = Math.abs((+paper.style.zoom || 1) - z) > 1e-4;
     paper.style.zoom = z; S.zoom = v;
     try { localStorage.setItem("nexaPageZoom", String(v)); } catch (e) { /* 저장 못 해도 그대로 */ }
-    pageLines();
+    // 배율이 바뀌면 끼워 둔 것을 걷고 처음부터 다시 잰다 - 배율마다 글자 자리가 1px 안팎으로 달라, 끼워 둔 채 이어 재면 같은 배율로 돌아와도 처음과 다른 배치가 남는다(다단의 나눔 자리·단 균형)
+    if (changed && flow) { flow.reflow(); pageInfo(); } else pageLines();
   }
   /** 쪽 나눔을 다시 잡는다(글·서식·확대가 바뀔 때마다 - 실제 계산은 한 박자 뒤에 한 번) */
   function pageLines() { if (flow) flow.schedule(); pageInfo(); }
