@@ -208,7 +208,9 @@
       let cur = (opts.columns && opts.columns()) || null;
       for (const el of host.children) {
         if (!el.dataset.id) continue;
-        const c = cur && cur.count > 1 ? cur : null, gap = c ? (c.gap === undefined || c.gap === null ? 8 : +c.gap) : 0;
+        // 구역 나누기 블록 자체는 항상 한 단(본문 너비) - 다단 구역을 끝내는 표시 줄이 마지막 단 너비로만 그려지지 않게, 그리고 다단 → 다단(2단 → 3단)도 앞 구역이 여기서 끝나게(단 균형이 걸린다)
+        const sec = el.classList.contains("pg-break") && el.classList.contains("section");
+        const c = !sec && cur && cur.count > 1 ? cur : null, gap = c ? (c.gap === undefined || c.gap === null ? 8 : +c.gap) : 0;
         const w = c ? Math.max(15, (box.cw - (c.count - 1) * gap) / c.count) : 0, k = c ? c.count + ":" + w.toFixed(2) : "";
         if (el.tagName === "TABLE") el.classList.toggle("pg-coltable", !!c);  // 다단 구역의 표는 칸마다 제 선(행을 다른 단으로 옮겨 그릴 때 선이 따라가게) - 나뉘든 아니든 같아야 잰 높이가 흔들리지 않는다
         if ((el._pgCols || "") !== k) { clearEl(el); el._pgCols = k; el._pgN = c ? c.count : 1; el._pgStep = c ? (w + gap) * mm : 0; el.style.width = c ? w * mm + "px" : ""; }

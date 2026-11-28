@@ -1282,6 +1282,9 @@ def balance_steps():
              J + "await settle();const e=ends(),low=Math.max(...e.map(x=>x.b)),z=el('z9').getBoundingClientRect(),t0=el('t0').getBoundingClientRect();"
                  "const hit=pid().filter(id=>{const q=el(id).getBoundingClientRect();return z.left<q.right-1&&q.left<z.right-1&&z.top<q.bottom-1&&q.top<z.bottom-1;}).length;"
                  "return z.top>=low-1&&z.top-low<ph()*3&&hit===0&&Math.abs(z.width-t0.width)<=1&&z.width>el('p01').getBoundingClientRect().width*1.8 || BD({z:[Math.round(z.left),Math.round(z.top),Math.round(z.width)],low,hit});"),
+        step("단 균형 ② 다단 구역을 끝내는 구역 나누기 표시 줄은 본문 너비(±2px) · 본문 왼쪽 · 두 단의 글 아래 끝보다 아래(오른쪽 단 너비로만 그려지던 것)",
+             J + "await settle();const e=ends(),low=Math.max(...e.map(x=>x.b)),b=el('b2'),t0=el('t0').getBoundingClientRect();if(!b)return 'no b2 element';const r=b.getBoundingClientRect();"
+                 "return Math.abs(r.width-t0.width)<=2&&Math.abs(r.left-t0.left)<=2&&r.top>=low-1&&b.classList.contains('pg-break') || BD({b2:[Math.round(r.left),Math.round(r.top),Math.round(r.width)],t0:[Math.round(t0.left),Math.round(t0.width)],low,cls:b.className});"),
         step("단 균형 ③ 마지막 구역 나누기를 지우면(구역이 문서 끝에서 끝남) 균형을 잡지 않는다 - 왼쪽 단부터 채움(문단 12개가 모두 왼쪽 단)",
              J + "await setB(S.deck.blocks.filter(b=>b.id!=='b2'));const e=ends();return e.length===1&&e[0].n===12&&audit().length===0 || (e.length===2&&e[0].b>e[1].b+ph()*1.5+2) || BD();"),
         step("단 균형 ④ 긴 문단 하나만 있는 2단 구역(구역 나누기로 끝남) → 단 경계에서 나뉘어(pg-colpart) 두 단에 반씩(아래 끝 차이 두 줄 안)",
@@ -1295,6 +1298,13 @@ def balance_steps():
                  "const full=first.length>=2&&first.every(x=>bd[+x.k.split(':')[0]][1]-x.b<h*1.5+2),bal=last.length===2&&Math.abs(last[0].b-last[1].b)<=h*1.5+2,z=el('z9').getBoundingClientRect();"
                  "const tot=e.reduce((a,x)=>a+x.n,0);E.save();await idle();"
                  "return S.pages>=2&&lastP>=1&&full&&bal&&tot>=80&&z.top>=Math.max(...last.map(x=>x.b))-1&&pageAt(z.top,z.bottom)===lastP&&audit().length===0 || BD({lastP,full,bal,tot,z:Math.round(z.top),bd:bd.map(x=>x.map(Math.round))});"),
+        step("단 균형 ⑧ 2단 → 3단(다단에서 다단으로) - 2단 구역의 두 단이 고르게 끝나고 · 구역 나누기 줄은 본문 너비 · 3단 구역이 그 아래에서 시작(3단 너비 · 겹침 없음)",
+             J + "const qk=(k)=>({id:'q'+String(k).padStart(2,'0'),type:'p',runs:[{t:'C'+String(k).padStart(2,'0')+' 삼단 구역 문단입니다 가나다라 마바사'}]});"
+                 "await setB([blk('t0'),blk('b1'),...Array.from({length:12},(_,i)=>mk(i+1)),{id:'b2',type:'break',kind:'section',columns:{count:3,gap:8}},...Array.from({length:6},(_,i)=>qk(i+1))]);"
+                 "const e=ends();if(e.length!==2)return 'cols '+BD();const low=Math.max(...e.map(x=>x.b)),d=Math.abs(e[0].b-e[1].b),br=el('b2').getBoundingClientRect(),t0=el('t0').getBoundingClientRect(),pw=el('p01').getBoundingClientRect().width;"
+                 "const qs=Array.from({length:6},(_,i)=>el('q'+String(i+1).padStart(2,'0')).getBoundingClientRect()),ps=pid().map(id=>el(id).getBoundingClientRect());"
+                 "const hit=qs.filter(q=>ps.some(p=>q.left<p.right-1&&p.left<q.right-1&&q.top<p.bottom-1&&p.top<q.bottom-1)).length;E.save();await idle();"
+                 "return d<=ph()*1.5+2&&Math.abs(br.width-t0.width)<=2&&br.top>=low-1&&qs.every(q=>q.top>=low-1&&q.width<pw*0.8&&q.width>pw*0.5)&&hit===0&&audit().length===0 || BD({d,low,br:[Math.round(br.top),Math.round(br.width)],q:qs.slice(0,3).map(q=>[Math.round(q.left),Math.round(q.top),Math.round(q.width)]),pw:Math.round(pw),hit});"),
     ]
 
 
