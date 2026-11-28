@@ -89,12 +89,12 @@ def deck_file(ws, i):
     return json.loads((ws / "decks" / f"{i}.json").read_text(encoding="utf-8"))
 
 
-def scenario(steps_pages):
-    """smoke.js 로 시나리오를 돌려 (줄들, 종료 코드)"""
+def scenario(steps_pages, limit=None):
+    """smoke.js 로 시나리오를 돌려 (줄들, 종료 코드). limit = 이 시나리오의 시간 상한(초 - smoke 기본 240초. 쪽이 많은 본 시나리오만 늘린다 · 단계 상한은 그대로)"""
     with tmpfiles.temp_dir("nx-page-") as d:
         f = Path(d) / "page_scn.json"
-        f.write_text(json.dumps({"base": B, "pages": steps_pages}, ensure_ascii=False), "utf-8")
-        r = subprocess.run(["node", str(HERE / "smoke.js"), str(f)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600)
+        f.write_text(json.dumps({"base": B, "pages": steps_pages, **({"timeout": limit} if limit else {})}, ensure_ascii=False), "utf-8")
+        r = subprocess.run(["node", str(HERE / "smoke.js"), str(f)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=max(600, (limit or 0) + 120))
     return [l for l in r.stdout.splitlines() if l.startswith(("OK", "FAIL"))], r.returncode
 
 
@@ -1386,6 +1386,64 @@ def head1_steps():
     ]
 
 
+def _cln_doc(did):
+    d = _bal_doc(did)
+    d["title"] = "단 사이 구분선"
+    d["blocks"][1]["columns"] = {"count": 2, "gap": 8, "line": True}
+    return d
+
+
+CLN = ("const lns=(root)=>[...(root||document.querySelector('#scroll > #paper')).querySelectorAll('#covers .pg-colline')].map(x=>x.getBoundingClientRect()).filter(r=>r.height>0).map(r=>({x:(r.left+r.right)/2,t:r.top,b:r.bottom,p:pageAt(r.top+1,r.top+2)}));"
+       "const gapsX=(n)=>{const er=document.querySelector('#ed').getBoundingClientRect(),g=((S.deck.blocks.find(b=>b.id==='b1')||{}).columns||S.deck.page.columns||{}).gap??8,gp=g*er.width/S.box.cw,cw=(er.width-(n-1)*gp)/n;"
+       "return Array.from({length:n-1},(_,i)=>er.left+(i+1)*cw+i*gp+gp/2);};"
+       "const near=(a,b,t)=>Math.abs(a-b)<=t;const menuC=async(label)=>{document.querySelector('[data-act=cols]').click();await tick(120);const b=[...document.querySelectorAll('.menu button')].find(x=>x.textContent.includes(label));"
+       "if(!b)return 'no menu '+label;if(b.disabled)return 'disabled';b.click();await settle();return 'ok';};"
+       "const LD=(o)=>JSON.stringify(Object.assign({lines:lns().map(l=>[Math.round(l.x),Math.round(l.t),Math.round(l.b),l.p]),ends:ends(),pages:S.pages},o||{})).slice(0,600);")
+
+
+def colline_steps():
+    """단 사이 구분선(d18a296) - 구역의 columns.line: 1단 제목 → 2단(line) 문단 12개 → 1단 뒤 문단"""
+    J = H + FL + BAL + CLN
+    return [
+        step("단 구분선 ① line 을 켠 2단 구역 → 선 1개(그 구역이 걸친 쪽 수 × (단 수 − 1)) · 왼쪽 자리 = 두 단 사이 가운데(±2px) · 위·아래가 그 구역의 글 범위 안(±3px) · 1단 구역(제목·뒤 문단)에는 닿지 않음",
+             J + "await settle();const l=lns(),e=ends(),gx=gapsX(2),t0=el('t0').getBoundingClientRect(),z=el('z9').getBoundingClientRect();if(l.length!==1||e.length!==2)return LD({gx});"
+                 "const top=Math.min(...e.map(x=>x.t)),bot=Math.max(...e.map(x=>x.b));const b1=el('b1');"
+                 "return near(l[0].x,gx[0],2)&&l[0].t>=top-3&&l[0].b<=bot+3&&l[0].b-l[0].t>(bot-top)*0.8&&l[0].t>=t0.bottom-1&&l[0].b<=z.top+3&&b1&&b1.dataset.line==='1' || LD({gx:gx.map(Math.round),top,bot,t0:Math.round(t0.bottom),z:Math.round(z.top),dl:b1&&b1.dataset.line});"),
+        step("단 구분선 ③ [단] 메뉴의 '단 사이 구분선'으로 끔 → 선이 사라지고 저장한 서버 문서의 line 이 false · 다시 켬 → 선이 생기고 line true · 실행 취소 → 다시 꺼짐",
+             J + "await settle();E.ed.focus();E.ed.select({id:'p01',off:1});const a=await menuC('단 사이 구분선');const n1=lns().length,m1=!!(blk('b1').columns||{}).line;await idle();const s1=!!(((await srv('pgcln')).blocks.find(b=>b.id==='b1')||{}).columns||{}).line;"
+                 "E.ed.focus();E.ed.select({id:'p01',off:1});const b=await menuC('단 사이 구분선');const n2=lns().length,m2=!!(blk('b1').columns||{}).line;await idle();const s2=!!(((await srv('pgcln')).blocks.find(x=>x.id==='b1')||{}).columns||{}).line;"
+                 "E.ed.focus();E.undo();await settle();const n3=lns().length,m3=!!(blk('b1').columns||{}).line;E.redo();await settle();const n4=lns().length;await idle();"
+                 "return a==='ok'&&n1===0&&!m1&&!s1&&b==='ok'&&n2===1&&m2&&s2&&n3===0&&!m3&&n4===1 || LD({a,n1,m1,s1,b,n2,m2,s2,n3,m3,n4});"),
+        step("단 구분선 ③ 1단 구역(뒤 문단)에서는 [단] 메뉴의 '단 사이 구분선'이 꺼져 있다(고를 수 없음)",
+             J + "E.ed.focus();E.ed.select({id:'z9',off:1});const a=await menuC('단 사이 구분선');document.querySelectorAll('.menu').forEach(m=>m.remove());return a==='disabled'&&lns().length===1 || LD({a});"),
+        step("단 구분선 ② 3단 구역(line) → 쪽마다 선 2개 · 자리 = 단 사이 가운데 둘(±2px)",
+             J + "await setB([blk('t0'),{id:'b1',type:'break',kind:'section',columns:{count:3,gap:8,line:true}},...Array.from({length:18},(_,i)=>mk(i+1)),{id:'b2',type:'break',kind:'section',columns:{count:1,gap:8}},blk('z9')]);"
+                 "const l=lns().sort((a,b)=>a.x-b.x),gx=gapsX(3);E.save();await idle();return S.pages===1&&l.length===2&&near(l[0].x,gx[0],2)&&near(l[1].x,gx[1],2)&&Math.abs(l[0].t-l[1].t)<=1&&Math.abs(l[0].b-l[1].b)<=1&&audit().length===0 || LD({gx:gx.map(Math.round)});"),
+    ]
+
+
+def colline_doc_steps():
+    """문서 전체 2단(page.columns.line) · 여러 쪽 · 쪽 설정에서 단 수를 바꿔도 line 유지 · 인쇄(쪽 사본)에도 선"""
+    J = H + FL + BAL + CLN
+    PSD = PS + "const setup=async(f)=>{q('[data-act=setup]').click();await until(async()=>q('#psOk'),3000);f();q('#psOk').click();await idle();await settle();};"
+    return [
+        step("단 구분선 ④ 문서 전체 2단(page.columns.line) · 문단 70개(여러 쪽) → 쪽마다 선 1개 · 자리 = 두 단 사이 가운데 · 각 선이 그 쪽 본문 안",
+             J + "await settle();const l=lns(),gx=gapsX(2),bd=bodies();const perPage=bd.map((_,k)=>l.filter(x=>x.p===k).length);"
+                 "window.__cl={pages:S.pages,n:l.length};return S.pages>=2&&l.length===S.pages&&perPage.every(n=>n===1)&&l.every(x=>near(x.x,gx[0],2)&&x.t>=bd[x.p][0]-3&&x.b<=bd[x.p][1]+3) || LD({gx:gx.map(Math.round),perPage,bd:bd.map(x=>x.map(Math.round))});"),
+        step("단 구분선 ⑤ 인쇄 매체(beforeprint) → 쪽 사본마다 선이 그 쪽 것 1개씩(합 = 화면의 선 수) · 보임",
+             J + "const c=window.__cl;window.dispatchEvent(new Event('beforeprint'));await tick(500);const pgs=[...document.querySelectorAll('#printPages .pg-printpage')];"
+                 "const per=pgs.map(pg=>[...pg.querySelectorAll('.pg-colline')].filter(x=>{const r=x.getBoundingClientRect(),q=pg.getBoundingClientRect();return r.height>0&&getComputedStyle(x).display!=='none'&&r.bottom>q.top+1&&r.top<q.bottom-1;}).length);"
+                 "return pgs.length===c.pages&&per.every(n=>n===1)&&per.reduce((a,b)=>a+b,0)===c.n || JSON.stringify({pages:c.pages,n:c.n,copies:pgs.length,per}).slice(0,199);",
+             cdp=[{"method": "Emulation.setEmulatedMedia", "params": {"media": "print"}, "wait": 150}], wait=100),
+        step("  인쇄 끝(매체 복귀 뒤 afterprint) → 사본 없음 · 선 수 그대로",
+             J + "const c=window.__cl;window.dispatchEvent(new Event('afterprint'));await settle();return !document.querySelector('#printPages')&&lns().length===c.n&&S.pages===c.pages || LD({host:!!document.querySelector('#printPages'),want:c});",
+             cdp=[{"method": "Emulation.setEmulatedMedia", "params": {"media": ""}, "wait": 300}], wait=100),
+        step("단 구분선 ④ 쪽 설정에서 단 수를 3으로 바꿔도 line 유지 → 쪽마다 선 2개 · 저장한 서버 문서 page.columns = {count 3, line true}",
+             J + PSD + "await setup(()=>setv('#psCols','3'));const l=lns(),gx=gapsX(3),bd=bodies(),perPage=bd.map((_,k)=>l.filter(x=>x.p===k).length);const f=await srv('pgcln2');const c=f.page.columns||{};"
+                 "return c.count===3&&c.line===true&&S.deck.page.columns.line===true&&perPage.every(n=>n===2)&&l.every(x=>near(x.x,gx[0],2)||near(x.x,gx[1],2))&&audit().length===0 || LD({c,gx:gx.map(Math.round),perPage});"),
+    ]
+
+
 def poll_del_steps():
     return [
         step("밖의 변경 ③ 문서를 API 로 지움 → 상태 칩 '지워진 문서' · 그 뒤 6.5초 동안 이 문서로 나가는 요청 0(폴링 멈춤)",
@@ -1618,6 +1676,8 @@ def main():
             {"url": "/studio/page.html?deck=pgh1", "wait": 3000, "steps": head1_steps()},
             {"url": "/studio/page.html?deck=pgbal", "wait": 3000, "steps": balance_steps()},
             {"url": "/studio/page.html?deck=pgbal2", "wait": 3000, "steps": balance_scan_steps()},
+            {"url": "/studio/page.html?deck=pgcln", "wait": 3000, "steps": colline_steps()},
+            {"url": "/studio/page.html?deck=pgcln2", "wait": 3000, "steps": colline_doc_steps()},
             {"url": "/studio/page.html?deck=pgobj", "wait": 3000, "steps": obj_steps()},
             {"url": "/studio/page.html?deck=pgobj", "wait": 3000, "steps": obj_reload_steps()},
             {"url": "/studio/page.html?deck=pgo2id", "wait": 2500, "steps": obj2_steps()},
@@ -1655,6 +1715,22 @@ def main():
         hd_ = _cth_doc("pgh1"); full = page_doc.new_page("pgh1", "1단 표 머리글 사본"); full["blocks"] = hd_["blocks"]  # 1단 - 쪽을 넘는 머리글 표(ab122e7)
         st_, r_, _ = call("PUT", "/api/deck/pgh1", full)
         check("1단 표 머리글 시험 문서 pgh1 만들기 200", st_ == 200, (st_, r_))
+        for did_ in ("pgcln", "pgcln3"):  # 단 사이 구분선(d18a296) - 구역의 columns.line · pgcln3 은 손대지 않고 DOCX·왕복용
+            ld_ = _cln_doc(did_); full = page_doc.new_page(did_, ld_["title"]); full["blocks"] = ld_["blocks"]
+            st_, r_, _ = call("PUT", f"/api/deck/{did_}", full)
+            check(f"단 구분선 시험 문서 {did_} 만들기 200", st_ == 200, (st_, r_))
+        full = page_doc.new_page("pgcln2", "단 사이 구분선 - 문서 전체"); full["page"]["columns"] = {"count": 2, "gap": 8, "line": True}
+        full["blocks"] = [{"id": f"p{k:02d}", "type": "p", "runs": [{"t": f"B{k:02d} 균형 시험 문단입니다 가나다라 마바사 아자차카 타파하"}]} for k in range(1, 71)]
+        st_, r_, _ = call("PUT", "/api/deck/pgcln2", full)
+        check("단 구분선 시험 문서 pgcln2(문서 전체 2단) 만들기 200", st_ == 200, (st_, r_))
+        bad_ = page_doc.new_page("pgclnx", "단 구분선 저장 검사"); bad_["page"]["columns"] = {"count": 2, "gap": 8, "line": "yes"}  # ⑦ 저장 검사 - line 은 true/false 만
+        sb_, rb_, _ = call("PUT", "/api/deck/pgclnx", bad_)
+        bad2_ = page_doc.new_page("pgclnx", "단 구분선 저장 검사"); bad2_["blocks"] = [{"id": "x0", "type": "p", "runs": [{"t": "x"}]}, {"id": "xb", "type": "break", "kind": "section", "columns": {"count": 2, "line": 1}}, {"id": "x1", "type": "p", "runs": [{"t": "y"}]}]
+        sb2_, rb2_, _ = call("PUT", "/api/deck/pgclnx", bad2_)
+        ok3_ = page_doc.new_page("pgclnx", "단 구분선 저장 검사"); ok3_["page"]["columns"] = {"count": 2, "gap": 8}
+        sb3_, rb3_, _ = call("PUT", "/api/deck/pgclnx", ok3_)
+        check("단 구분선 ⑦ 저장 검사 - line 이 true/false 가 아니면 거절(문서 page.columns · 구역 나누기 columns 둘 다 400) · line 이 없으면 통과(200)",
+              sb_ == 400 and sb2_ == 400 and sb3_ == 200, json.dumps({"page": [sb_, str(rb_)[:120]], "break": [sb2_, str(rb2_)[:120]], "none": sb3_}, ensure_ascii=False))
         for did_ in ("pgbal", "pgbal2"):  # 구역 끝 단 균형(0bc87c3) - pgbal2 는 손대지 않고 PDF 비교용
             bd_ = _bal_doc(did_); full = page_doc.new_page(did_, bd_["title"]); full["blocks"] = bd_["blocks"]
             st_, r_, _ = call("PUT", f"/api/deck/{did_}", full)
@@ -1683,7 +1759,7 @@ def main():
         o2_id = (r or {}).get("id") or "pgo2id"
         pages = [dict(x, url=x["url"].replace("pgcolid", col_id).replace("pgfnid", fn_id).replace("pgglid", gl_id).replace("pgo2id", o2_id)) for x in pages]
         pages = [dict(x, steps=[dict(y, js=y["js"].replace("'pgtbl'", f"'{tbl_id}'")) for y in x["steps"]]) for x in pages]
-        lines, rc = scenario(pages)
+        lines, rc = scenario(pages, limit=600)  # 쪽 40개 넘음 - 기본 상한 240초를 넘는다(2026-11-29 약 250초)
         # 같은 템플릿으로 한 번 더 만들어(대화 상자에서 1번 + 여기서 1번 = 2회) 추천 묶음 확인
         call("POST", "/api/decks", {"action": "create", "kind": "page", "title": "보고서 둘", "theme": "report"})
         l2, _ = scenario([{"url": "/studio/index.html#pgslide", "wait": 2500, "steps": newdoc_rec_steps()}])  # 대화 상자로 1번 + API 로 1번 = report 2회
@@ -1817,6 +1893,27 @@ def main():
                   json.dumps({"hd": hx_.count("HDXa"), "tblHeader": hx_.count("<w:tblHeader"), "tr": hx_.count("<w:tr>") + hx_.count("<w:tr ")}))
         else:
             check("다단 표 머리글 ⑦ DOCX 내보내기 200", False, (sx2_, rx2_))
+        sl_, rl_, _ = call("POST", "/api/export/pgcln3")
+        if sl_ == 200 and (rl_ or {}).get("url"):
+            import io
+            import zipfile
+            with urllib.request.urlopen(B + rl_["url"], timeout=60) as rr:
+                lraw_ = rr.read()
+            lx_ = zipfile.ZipFile(io.BytesIO(lraw_)).read("word/document.xml").decode("utf-8")
+            cols_ = re.findall(r"<w:cols[^>]*>", lx_)
+            sep_ = [c for c in cols_ if 'w:sep="1"' in c]
+            check("단 구분선 ⑥ DOCX - line 을 켠 구역(2단)에만 w:sep=\"1\"(구역 3개 · w:sep 은 w:num=\"2\" 인 구역 하나 · 1단 구역은 w:cols 없음)",
+                  lx_.count("<w:sectPr") == 3 and len(sep_) == 1 and 'w:num="2"' in sep_[0] and lx_.count('w:sep=') == 1, json.dumps({"sect": lx_.count("<w:sectPr"), "cols": cols_}, ensure_ascii=False))
+            import import_docx
+            back_, _, warn_ = import_docx.read(lraw_, doc_id="clnback")
+            bks_ = [b for b in back_["blocks"] if b.get("type") == "break" and b.get("kind") == "section"]
+            lines_ = [(b.get("columns") or {}).get("count") for b in bks_ if (b.get("columns") or {}).get("line") is True]
+            other_ = [b.get("columns") for b in bks_ if (b.get("columns") or {}).get("line") is not True]
+            check("단 구분선 ⑥ 그 DOCX 를 다시 가져오면 2단 구역의 columns.line = true(왕복) · 다른 구역에는 line 없음 · 문서 page.columns 에 line 없음",
+                  lines_ == [2] and all(not (c or {}).get("line") for c in other_) and not ((back_.get("page") or {}).get("columns") or {}).get("line"),
+                  json.dumps({"breaks": [b.get("columns") for b in bks_], "page": (back_.get("page") or {}).get("columns"), "warn": warn_}, ensure_ascii=False)[:400])
+        else:
+            check("단 구분선 ⑥ DOCX 내보내기 200", False, (sl_, rl_))
         sf_, rf_, _ = call("POST", "/api/export/pgcsf?pdf=1&via=chrome")
         ft2_ = None
         if sf_ == 200 and (rf_ or {}).get("url"):
