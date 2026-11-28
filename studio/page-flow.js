@@ -331,6 +331,23 @@
         if (pv && nx && nx.dataset && nx.dataset.pgSplit) { pv.append(...nx.childNodes); nx.remove(); pv.normalize(); if (pv.dataset.fnHold !== undefined) { pv.dataset.fn = pv.dataset.fnHold; delete pv.dataset.fnHold; } }  // 나눠 둔 글 조각을 다시 하나로
       }
     }
+    /** 머리글 행의 사본(보이기만 한다 - id·편집 속성을 뺀다). _src = 만든 때의 원본 내용, _hk = 몇 번째 머리글 행인가(원본이 바뀌면 syncHeads 가 맞춘다) */
+    function headCopy(tr, k) {
+      const c = tr.cloneNode(true); c.classList.add("pg-headrep"); c.removeAttribute("data-id"); c.contentEditable = "false"; c._src = tr.innerHTML; c._hk = k;
+      for (const x of c.querySelectorAll("[data-id], [contenteditable]")) { x.removeAttribute("data-id"); x.removeAttribute("contenteditable"); x.classList.remove("nt-host"); }
+      return c;
+    }
+    /** 머리글 칸의 글을 고쳤는데 행 높이가 그대로면 쪽 나눔은 "바뀐 것 없음"이라 사본이 옛 글로 남는다 - 사본의 내용만 원본에 맞춘다(자리·모양은 그대로) */
+    function syncHeads(items) {
+      for (const it of items) {
+        if (it.kind !== "table" || !it.headN) continue;
+        for (const c of it.el.rows) {
+          if (!c.classList.contains("pg-headrep") || c._hk === undefined) continue;
+          const src = it.rows[c._hk] && it.rows[c._hk].tr; if (!src || src.innerHTML === c._src) continue;
+          const n = headCopy(src, c._hk); c.replaceChildren(...n.childNodes); c._src = n._src;
+        }
+      }
+    }
     function put(it, b) {
       const el = it.el;
       if (b.type === "push") {
@@ -350,8 +367,7 @@
         const bw = parseFloat(doc.defaultView.getComputedStyle(row.tr.cells[0] || row.tr).borderTopWidth) || 0;
         td.style.height = Math.max(0, b.h - bw) + "px"; tr.appendChild(td); row.tr.before(tr);
         if (b.head) for (let k = 0; k < it.headN; k++) {  // 머리글 행의 사본 - 보이기만 한다(고칠 수 없고 id 가 없다). 머리글을 고치면 다음에 다시 끼울 때 따라온다
-          const c = it.rows[k].tr.cloneNode(true); c.classList.add("pg-headrep"); c.removeAttribute("data-id"); c.contentEditable = "false";
-          for (const x of c.querySelectorAll("[data-id], [contenteditable]")) { x.removeAttribute("data-id"); x.removeAttribute("contenteditable"); x.classList.remove("nt-host"); }
+          const c = headCopy(it.rows[k].tr, k);
           row.tr.before(c);
         }
         // 실제로 벌어진 만큼을 재서 맞춘다 - 테두리 겹침(border-collapse)·box-sizing 에 따라 빈 행이 차지하는 높이가 준 값과 조금 다르다
@@ -368,8 +384,7 @@
         }
         const at = it.rows[b.row] && it.rows[b.row].tr;
         if (at && at.isConnected) for (let k = 0; k < heads; k++) {  // 머리글 행의 사본 - 조각의 머리에, 같은 만큼 옮겨 보인다(고칠 수 없고 id 가 없다 - 1단의 되풀이와 같다)
-          const c = it.rows[k].tr.cloneNode(true); c.classList.add("pg-headrep", "pg-colrow"); if (k === 0) c.classList.add("pg-colfirst"); c.removeAttribute("data-id"); c.contentEditable = "false"; c._colhead = true;
-          for (const x of c.querySelectorAll("[data-id], [contenteditable]")) { x.removeAttribute("data-id"); x.removeAttribute("contenteditable"); x.classList.remove("nt-host"); }
+          const c = headCopy(it.rows[k].tr, k); c.classList.add("pg-colrow"); if (k === 0) c.classList.add("pg-colfirst"); c._colhead = true;
           c.style.position = "relative"; c.style.left = left; c.style.top = top; at.before(c);
         }
         return;
@@ -447,6 +462,7 @@
         if (sel && opts.restoreSel) opts.restoreSel(sel);
         if ((pass || 0) < 3) return run((pass || 0) + 1);  // 끼운 뒤 다시 재서 확인한다 - 어긋난 데가 없으면 고칠 것이 없어 여기서 끝난다
       }
+      syncHeads(m.items);
       pages = p.pages;
       if (opts.onPages) opts.onPages(pages, { mm, H, G, gap: GAP, changed: todo.length, passes: (pass || 0) + 1, notes: p.notes });
     }
