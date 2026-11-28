@@ -162,6 +162,15 @@ const withRows = (items, cnt, bad) => items.map((it) => it.kind !== "table" ? it
 { // 세 단에 걸치는 긴 표 - 조각마다 dcol · 쌓인 dy
   const r = F.plan(withRows(stack([{ h: 2500, kind: "table" }]).map((x) => ({ ...x, cols: 3 })), 25), H, G, null, CS);
   check("49 세 단에 걸치는 표 - 10행씩(@10 dcol 1 · @20 dcol 2)", rbrief(r) === "b0:colrow@10:1:-1000 b0:colrow@20:2:-2000" && r.pages === 1, rbrief(r) + " p" + r.pages); }
+{ // 머리글 행(50)이 있는 표 - 옮긴 조각의 머리에 되풀이할 자리: 표 안에 끼우는 행이라 뒤 블록이 받는 이동(-1000)에는 들어가지 않고, 뒤 행들은 그만큼 아래에 놓인다
+  const a = withRows(two([800, { h: 500, kind: "table", headH: 50 }, 300]), 10);
+  const r = F.plan(a, H, G, null, CS), b = r.breaks.find((x) => x.type === "colrow");
+  check("57 다단 표의 머리글 되풀이 - colrow 에 head 50 · 뒤 블록의 이동은 그대로(-1000) · 2쪽으로 넘치지 않음", rbrief(r) === "b1:colrow@4:1:-1000 b2:push:-1000" && b.head === 50 && r.pages === 1, rbrief(r) + " head " + (b && b.head) + " p" + r.pages); }
+{ // 머리글 자리 때문에 한 단에 들어가는 행 수가 준다: 단 높이 1000 · 머리글 50 · 행 50 → 첫 단 20행, 다음 단은 머리글 + 19행
+  const a = withRows(stack([{ h: 2500, kind: "table", headH: 50 }]).map((x) => ({ ...x, cols: 3 })), 50);
+  const r = F.plan(a, H, G, null, CS);
+  // 둘째 조각의 dy 는 -2000: 39행의 실제 자리 = 자연 위치 1950 + 앞 조각에 끼운 머리글 50 = 2000 → 단 머리(0)로. 그 앞에 끼운 머리글 사본이 0 에, 39행은 50 에 놓인다
+  check("58 머리글 자리만큼 다음 단에는 한 행 덜 들어간다(@20 · @39 - 첫 단 20행 · 다음 단 머리글 + 19행)", rbrief(r) === "b0:colrow@20:1:-1000 b0:colrow@39:2:-2000", rbrief(r)); }
 { // colSplit 을 끄면 전과 같이 표째 넘긴다
   const r = F.plan(withRows(two([800, { h: 500, kind: "table" }]), 10), H, G, null);
   check("50 colSplit 이 꺼져 있으면 표째 다음 단으로(전과 같다)", rbrief(r) === "b1:push:-800" && r.place.b1 === 1, rbrief(r) + " " + J(r.place)); }

@@ -1315,6 +1315,77 @@ def balance_scan_steps():
                      "return 'BALSCREEN='+JSON.stringify({pages:S.pages,per:per.map(x=>[...x].sort())});", dump=True)]
 
 
+def _cth_doc(did):
+    d = _ctb_doc(did)
+    d["title"] = "다단 표 머리글 되풀이"
+    d["blocks"][1]["rows"].insert(0, {"id": "trh", "head": True, "cells": [{"id": f"thc{c}", "blocks": [{"id": f"thp{c}", "type": "p", "runs": [{"t": f"HDX{c}"}]}]} for c in "ab"]})
+    return d
+
+
+CTH = ("const all=()=>[...tb().rows].filter(r=>!r.classList.contains('pg-gaprow'));const reps=()=>all().filter(r=>r.classList.contains('pg-headrep'));"
+       "const frag=()=>{const g={};for(const r of all()){const q=r.getBoundingClientRect();if(!q.height)continue;const k=pageAt(q.top,q.bottom)+':'+Math.round(q.left/20);(g[k]=g[k]||[]).push({r,t:q.top,b:q.bottom});}"
+       "return Object.keys(g).sort().map(k=>({k,rows:g[k].sort((a,b)=>a.t-b.t)}));};"
+       "const HD=(o)=>JSON.stringify(Object.assign({all:all().length,reps:reps().length,frag:frag().map(f=>f.k+'='+f.rows.length+(f.rows[0].r.classList.contains('head')?'h':'')),bad:audit().slice(0,3)},o||{})).slice(0,600);")
+
+
+def colhead_steps():
+    """다단 구역의 표가 다음 단·다음 쪽으로 이어질 때 머리글 행을 조각마다 되풀이(77c644d)"""
+    J = H + FL + CTB + CTH
+    return [
+        step("다단 표 머리글 ① 조각마다 첫 행이 머리글(원본 또는 사본 tr.pg-headrep) · 사본 수 = 조각 수 − 1 · 사본에 data-id·편집 속성 없음 · 조각 안에서 겹침 없음 · 걸친 행 없음",
+             J + "await settle();const f=frag(),rp=reps();const firstHead=f.every(x=>x.rows[0].r.classList.contains('head'));const lap=f.some(x=>x.rows.some((a,i)=>i>0&&a.t<x.rows[i-1].b-1));"
+                 "const clean=rp.every(r=>!r.hasAttribute('data-id')&&!r.isContentEditable&&[...r.querySelectorAll('*')].every(x=>!x.isContentEditable&&!x.hasAttribute('data-id')));"
+                 "const orig=f[0].rows[0].r;return f.length>=3&&firstHead&&rp.length===f.length-1&&clean&&!lap&&!orig.classList.contains('pg-headrep')&&orig.dataset.id==='trh'&&rws().length===61&&audit().length===0&&!order().length || HD({firstHead,clean,lap,ord:order().slice(0,3)});"),
+        step("다단 표 머리글 ②가 머리글 칸에 줄을 늘리는 편집(행 높이가 커짐) → 사본도 같은 글·같은 높이 · 조각마다 첫 행이 머리글 · 사본 수 = 조각 수 − 1 · 겹침·걸친 행 없음",
+             J + "await settle();const f=frag(),rp=reps(),o=tb().rows[0],oh=o.getBoundingClientRect().height,dh=rws()[1].getBoundingClientRect().height,want=o.cells[0].textContent;"
+                 "const lap=f.some(x=>x.rows.some((a,i)=>i>0&&a.t<x.rows[i-1].b-1));const hs=rp.map(r=>Math.round(r.getBoundingClientRect().height));"
+                 "return want.includes('길게늘린머리글')&&oh>dh*1.5&&rp.length===f.length-1&&rp.length>=2&&rp.every(r=>r.cells[0].textContent===want)&&hs.every(h=>Math.abs(h-oh)<=1)&&f.every(x=>x.rows[0].r.classList.contains('head'))&&!lap&&audit().length===0&&!order().length"
+                 " || HD({want:want.slice(0,30),oh:Math.round(oh),dh:Math.round(dh),hs,rep0:rp.map(r=>r.cells[0].textContent.slice(0,30)),lap});",
+             pre="await new Promise(r=>setTimeout(r,800));const c=document.querySelector('#ed [data-id=\"tb\"]').rows[0].querySelector('.pg-cell');c.focus();const rg=document.createRange();rg.selectNodeContents(c);rg.collapse(false);const sl=getSelection();sl.removeAllRanges();sl.addRange(rg);", cdp=INS(" 길게늘린머리글 가나다라마바사 아자차카타파하 가나다라마바사 아자차카타파하"), wait=150),
+        step("다단 표 머리글 ② 원본 머리글 칸의 글을 고치면 사본도 따라 바뀜 · ③ 사본 칸을 눌러도 편집되지 않음(초점이 사본 안으로 안 감 · 글 그대로) · 저장한 서버 문서에 사본 없음(행 61 그대로)",
+             J + "await settle();const rp=reps(),want=tb().rows[0].cells[0].textContent;const follow=rp.length>=2&&rp.every(r=>r.cells[0].textContent===want)&&want.includes('머글');const rep0=rp.map(r=>r.cells[0].textContent);let follow2=null,rep2=null;if(!follow){E.flow.rerun();await settle();rep2=reps().map(r=>r.cells[0].textContent);follow2=rep2.length>=2&&rep2.every(x=>x===want);}"
+                 "const c=rp[0].cells[0],t0=rp[0].textContent;c.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true,button:0}));c.dispatchEvent(new MouseEvent('mouseup',{bubbles:true,button:0}));c.click();try{c.focus();}catch(e){}await tick(200);"
+                 "const inRep=!!(document.activeElement&&document.activeElement.closest&&document.activeElement.closest('.pg-headrep'));const same=reps()[0]&&reps()[0].textContent===t0;"
+                 "await idle();const raw=await (await fetch('/api/deck/pgcth',{cache:'no-store'})).text();const f=JSON.parse(raw),t=f.blocks.find(b=>b.id==='tb');"
+                 "const sp=all().map(r=>{const q=r.getBoundingClientRect();return [Math.round(q.left),Math.round(q.top),r.classList.contains('pg-headrep')?1:0];});try{localStorage.setItem('nxCth',JSON.stringify({sp,pages:S.pages}));}catch(e){}"
+                 "return follow&&!inRep&&same&&t.rows.length===61&&t.rows.filter(r=>r.head).length===1&&tx(t.rows[0].cells[0].blocks[0]).includes('머글')&&!/headrep|colrow|_colhead/.test(raw) || HD({follow,want,rep0,follow2,rep2,inRep,same,srvRows:t.rows.length,heads:t.rows.filter(r=>r.head).length});",
+             pre="await new Promise(r=>setTimeout(r,800));const c=document.querySelector('#ed [data-id=\"tb\"]').rows[0].querySelector('.pg-cell');c.focus();const rg=document.createRange();rg.selectNodeContents(c);rg.collapse(false);const sl=getSelection();sl.removeAllRanges();sl.addRange(rg);",
+             cdp=INS("머글"), wait=150),
+    ]
+
+
+def colhead_reload_steps():
+    J = H + FL + CTB + CTH
+    return [
+        step("다단 표 머리글 ⑤ 다시 열어 같은 배치(사본 포함 행마다 왼쪽·위 ±1px · 사본 자리 같음 · 쪽 수)",
+             J + "await settle();let m={};try{m=JSON.parse(localStorage.getItem('nxCth')||'{}');localStorage.removeItem('nxCth');}catch(e){}const sp=all().map(r=>{const q=r.getBoundingClientRect();return [Math.round(q.left),Math.round(q.top),r.classList.contains('pg-headrep')?1:0];});"
+                 "const a=m.sp||[];const bad=a.map((x,i)=>!sp[i]||Math.abs(sp[i][0]-x[0])>1||Math.abs(sp[i][1]-x[1])>1||sp[i][2]!==x[2]?i:-1).filter(i=>i>=0);"
+                 "return a.length>=63&&sp.length===a.length&&!bad.length&&S.pages===m.pages&&audit().length===0 || HD({had:a.length,now:sp.length,badRows:bad.slice(0,5),p0:m.pages,pages:S.pages});"),
+        step("다단 표 머리글 ④ 행을 줄여 한 단에 다 들어가면 사본이 없다(pg-headrep 0 · pg-colrow 0 · 머리글은 원본 하나)",
+             J + "await redo((t)=>{t.rows=t.rows.slice(0,6);});E.save();await idle();return all().length===6&&reps().length===0&&crw().length===0&&tb().rows[0].classList.contains('head')&&audit().length===0 || HD();"),
+    ]
+
+
+def colhead_scan_steps():
+    return [step("다단 표 머리글 ⑥ 화면 쪽별 머리글 글(HDXa) 개수·행 표지(서버 Chrome PDF 와 비교용 - 손대지 않은 같은 문서 pgcth2)",
+                 H + "const tick=(ms)=>new Promise(r=>setTimeout(r,ms||200));await tick(1500);const shs=[...document.querySelectorAll('.pg-sheet')].map(x=>x.getBoundingClientRect());const hd=shs.map(()=>0),per=shs.map(()=>new Set()),rg=document.createRange(),tw=document.createTreeWalker(document.querySelector('#ed'),4);let n;"
+                     "while((n=tw.nextNode())){const re=/R\\d{2}a|HDXa/g;let m;while((m=re.exec(n.data))){rg.setStart(n,m.index);rg.setEnd(n,m.index+m[0].length);const r=rg.getClientRects()[0];if(!r)continue;const k=shs.findIndex(x=>r.top>=x.top-1&&r.bottom<=x.bottom+1);if(k<0)continue;if(m[0]==='HDXa')hd[k]++;else per[k].add(m[0]);}}"
+                     "const reps=document.querySelectorAll('#ed tr.pg-headrep').length;return reps>=2?'CTHSCREEN='+JSON.stringify({pages:S.pages,reps,hd,per:per.map(x=>[...x].sort())}):'BAD reps '+reps;", dump=True)]
+
+
+def head1_steps():
+    """1단 표가 쪽을 넘을 때의 머리글 사본(tr.pg-headrep)도 원본을 따라간다(ab122e7 - 전에는 행 높이가 그대로면 사본이 옛 글로 남았다)"""
+    J = H + FL + CTB + CTH
+    return [
+        step("1단 표 머리글 ① 쪽을 넘는 머리글 표 - 다음 쪽 머리에 사본(tr.pg-headrep)이 있고 사본에 data-id·편집 속성 없음 · 원본 머리글 칸의 글을 고치면 사본도 따라 바뀜 · 저장한 서버 문서에 사본 없음",
+             J + "await settle();const rp=reps(),want=tb().rows[0].cells[0].textContent;const clean=rp.every(r=>!r.hasAttribute('data-id')&&!r.isContentEditable&&[...r.querySelectorAll('*')].every(x=>!x.isContentEditable&&!x.hasAttribute('data-id')));"
+                 "const pgs=new Set(rp.map(r=>{const q=r.getBoundingClientRect();return pageAt(q.top,q.bottom);}));await idle();const raw=await (await fetch('/api/deck/pgh1',{cache:'no-store'})).text();const t=JSON.parse(raw).blocks.find(b=>b.id==='tb');"
+                 "return S.pages>=2&&!(S.deck.page.columns&&S.deck.page.columns.count>1)&&rp.length>=1&&rp.length===S.pages-1&&!pgs.has(0)&&clean&&want.includes('머글')&&rp.every(r=>r.cells[0].textContent===want)&&t.rows.length===61&&!/headrep/.test(raw)&&audit().length===0"
+                 " || HD({pages:S.pages,want,rep0:rp.map(r=>r.cells[0].textContent),clean,pgs:[...pgs],srvRows:t.rows.length});",
+             pre="await new Promise(r=>setTimeout(r,800));const c=document.querySelector('#ed [data-id=\"tb\"]').rows[0].querySelector('.pg-cell');c.focus();const rg=document.createRange();rg.selectNodeContents(c);rg.collapse(false);const sl=getSelection();sl.removeAllRanges();sl.addRange(rg);", cdp=INS("머글"), wait=150),
+    ]
+
+
 def poll_del_steps():
     return [
         step("밖의 변경 ③ 문서를 API 로 지움 → 상태 칩 '지워진 문서' · 그 뒤 6.5초 동안 이 문서로 나가는 요청 0(폴링 멈춤)",
@@ -1541,6 +1612,10 @@ def main():
             {"url": "/studio/page.html?deck=pgctb", "wait": 3000, "steps": coltable_steps()},
             {"url": "/studio/page.html?deck=pgctb", "wait": 3000, "steps": coltable_reload_steps()},
             {"url": "/studio/page.html?deck=pgctb2", "wait": 3000, "steps": coltable_scan_steps()},
+            {"url": "/studio/page.html?deck=pgcth", "wait": 3000, "steps": colhead_steps()},
+            {"url": "/studio/page.html?deck=pgcth", "wait": 3000, "steps": colhead_reload_steps()},
+            {"url": "/studio/page.html?deck=pgcth2", "wait": 3000, "steps": colhead_scan_steps()},
+            {"url": "/studio/page.html?deck=pgh1", "wait": 3000, "steps": head1_steps()},
             {"url": "/studio/page.html?deck=pgbal", "wait": 3000, "steps": balance_steps()},
             {"url": "/studio/page.html?deck=pgbal2", "wait": 3000, "steps": balance_scan_steps()},
             {"url": "/studio/page.html?deck=pgobj", "wait": 3000, "steps": obj_steps()},
@@ -1573,6 +1648,13 @@ def main():
         full = page_doc.new_page(PRM_DOC["id"], PRM_DOC["title"]); full["blocks"] = PRM_DOC["blocks"]; full["objects"] = PRM_DOC["objects"]; full["page"]["columns"] = {"count": 2, "gap": 8}  # 쪽 사본 부분 복제(ad223b2)
         st_, r_, _ = call("PUT", "/api/deck/pgprm", full)
         check("다단 인쇄(블록 많음) 시험 문서 pgprm 만들기 200", st_ == 200, (st_, r_))
+        for did_ in ("pgcth", "pgcth2"):  # 다단 표의 머리글 행 되풀이(77c644d) - pgcth2 는 손대지 않고 PDF·DOCX 비교용
+            hd_ = _cth_doc(did_); full = page_doc.new_page(did_, hd_["title"]); full["blocks"] = hd_["blocks"]; full["page"]["columns"] = {"count": 2, "gap": 8}
+            st_, r_, _ = call("PUT", f"/api/deck/{did_}", full)
+            check(f"다단 표 머리글 시험 문서 {did_} 만들기 200", st_ == 200, (st_, r_))
+        hd_ = _cth_doc("pgh1"); full = page_doc.new_page("pgh1", "1단 표 머리글 사본"); full["blocks"] = hd_["blocks"]  # 1단 - 쪽을 넘는 머리글 표(ab122e7)
+        st_, r_, _ = call("PUT", "/api/deck/pgh1", full)
+        check("1단 표 머리글 시험 문서 pgh1 만들기 200", st_ == 200, (st_, r_))
         for did_ in ("pgbal", "pgbal2"):  # 구역 끝 단 균형(0bc87c3) - pgbal2 는 손대지 않고 PDF 비교용
             bd_ = _bal_doc(did_); full = page_doc.new_page(did_, bd_["title"]); full["blocks"] = bd_["blocks"]
             st_, r_, _ = call("PUT", f"/api/deck/{did_}", full)
@@ -1709,6 +1791,32 @@ def main():
             check("단 균형 ⑥ Chrome PDF 쪽 수 = 화면 쪽 수 · 쪽마다 든 표지(B01~B12 · BTT · BZZ)가 화면과 같음 · 14개가 한 번씩",
                   len(bt_) == bal_["pages"] and bper_ == bal_["per"] and len(ball_) == 14 and len(set(ball_)) == 14,
                   json.dumps({"screen": bal_["pages"], "pdf": len(bt_), "scr": bal_["per"], "pdfper": bper_}, ensure_ascii=False)[:500])
+        cth_ = next((json.loads(l.rsplit("CTHSCREEN=", 1)[1]) for l in lines if "CTHSCREEN=" in l), None)
+        sh2_, rh2_, _ = call("POST", "/api/export/pgcth2?pdf=1&via=chrome")
+        ht_ = None
+        if sh2_ == 200 and (rh2_ or {}).get("url"):
+            with urllib.request.urlopen(B + rh2_["url"], timeout=60) as rr:
+                ht_ = pdf_page_texts(rr.read())
+        if cth_ is None or ht_ is None:
+            check("다단 표 머리글 ⑥ 화면 표지·Chrome PDF 를 읽음", False, json.dumps({"screen": cth_ is not None, "st": sh2_, "pdf": ht_ is not None}))
+        else:
+            hper_ = [sorted(set(re.findall(r"R\d{2}a", t))) for t in ht_]
+            hcnt_ = [t.count("HDXa") for t in ht_]
+            NOTES.append(f"다단 표 머리글: 화면 {cth_['pages']}쪽(사본 {cth_['reps']}) · 쪽별 머리글 {cth_['hd']} · Chrome PDF {len(ht_)}쪽 · 쪽별 머리글 {hcnt_}")
+            check("다단 표 머리글 ⑥ Chrome PDF 쪽 수 = 화면 쪽 수 · 머리글 글(HDXa)이 조각 수만큼(쪽별 개수 = 화면 · 합 = 사본 + 1) · 쪽별 행 표지 = 화면",
+                  len(ht_) == cth_["pages"] and hcnt_ == cth_["hd"] and sum(hcnt_) == cth_["reps"] + 1 and hper_ == cth_["per"],
+                  json.dumps({"screen": cth_["pages"], "pdf": len(ht_), "hd": cth_["hd"], "pdfhd": hcnt_, "reps": cth_["reps"], "rows": [len(p) for p in hper_]}, ensure_ascii=False))
+        sx2_, rx2_, _ = call("POST", "/api/export/pgcth2")
+        if sx2_ == 200 and (rx2_ or {}).get("url"):
+            import io
+            import zipfile
+            with urllib.request.urlopen(B + rx2_["url"], timeout=60) as rr:
+                hx_ = zipfile.ZipFile(io.BytesIO(rr.read())).read("word/document.xml").decode("utf-8")
+            check("다단 표 머리글 ⑦ DOCX 에는 사본이 없다 - 머리글 행 1번(HDXa 한 번 · w:tblHeader 한 번) · 표 행 61 · 조각 흔적 없음",
+                  hx_.count("HDXa") == 1 and hx_.count("<w:tblHeader") == 1 and hx_.count("<w:tr>") + hx_.count("<w:tr ") == 61 and "headrep" not in hx_,
+                  json.dumps({"hd": hx_.count("HDXa"), "tblHeader": hx_.count("<w:tblHeader"), "tr": hx_.count("<w:tr>") + hx_.count("<w:tr ")}))
+        else:
+            check("다단 표 머리글 ⑦ DOCX 내보내기 200", False, (sx2_, rx2_))
         sf_, rf_, _ = call("POST", "/api/export/pgcsf?pdf=1&via=chrome")
         ft2_ = None
         if sf_ == 200 and (rf_ or {}).get("url"):
