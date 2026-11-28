@@ -460,15 +460,17 @@ def flow_steps():
              H + FL + "await idle();const f=await srv('pgflow');const j=JSON.stringify(f);const t=f.blocks.find(b=>b.id==='ft');"
                       "return !/pg-gap|pg-gaprow|pg-headrep|_pg|marginTop/.test(j)&&t.rows.length===40&&tx(f.blocks.find(b=>b.id==='fl'))===window.__b || JSON.stringify({hit:(j.match(/pg-gap|pg-gaprow|pg-headrep|_pg|marginTop/)||[])[0],rows:t.rows.length});"),
         # 실제 인쇄 순서 = 화면에서 beforeprint → 인쇄 매체 → 화면 매체 → afterprint(Chrome)
-        step("쪽 나눔 ⑪ 인쇄 시작(화면에서 beforeprint) → 인쇄 상태 · 빈 자리 남음",
-             H + FL + "window.dispatchEvent(new Event('beforeprint'));await tick(400);return gaps('fl').length>=1 || JSON.stringify(JSON.parse(FD()));"),
-        step("쪽 나눔 ⑪ 인쇄 매체(af677ef) → 빈 자리는 높이 0 · break-before page(.pg-gap · 표 빈 행)",
-             H + FL + "const g=gaps(),rw=[...document.querySelectorAll('#ed tr.pg-gaprow')];"
-                      "const gs=g.map(x=>{const c=getComputedStyle(x);return [c.breakBefore,Math.round(x.getBoundingClientRect().height)];}),rs=rw.map(x=>getComputedStyle(x).breakBefore);"
-                      "return g.length>=1&&gs.every(([b,h])=>b==='page'&&h===0)&&rw.length>=1&&rs.every(b=>b==='page') || JSON.stringify({gs,rs});",
+        step("쪽 나눔 ⑪ 인쇄 시작(화면에서 beforeprint) → 인쇄 상태 · 원본의 빈 자리는 그대로 · 쪽 사본(.pg-printpage) 수 = 화면 쪽 수(2889d3f - 1단 문서도 쪽 사본 방식)",
+             H + FL + "window.dispatchEvent(new Event('beforeprint'));await tick(400);const np=document.querySelectorAll('#printPages .pg-printpage').length;"
+                      "return gaps('fl').length>=1&&np===window.__p0&&np>=2&&document.body.classList.contains('print-sheets') || JSON.stringify({np,p0:window.__p0,cls:document.body.className,f:JSON.parse(FD())}).slice(0,300);"),
+        step("쪽 나눔 ⑪ 인쇄 매체 → 원래 종이는 숨고 쪽 사본이 찍힌다 · 사본 안의 빈 자리(.pg-gap · 표 빈 행)는 화면 높이 그대로(강제 쪽 나눔 아님)",
+             H + FL + "const pp=[...document.querySelectorAll('#printPages .pg-printpage')],g=[...document.querySelectorAll('#printPages .pg-gap')],rw=[...document.querySelectorAll('#printPages tr.pg-gaprow')];"
+                      "const gs=g.map(x=>{const c=getComputedStyle(x);return [c.breakBefore,Math.round(x.getBoundingClientRect().height)];}),rs=rw.map(x=>[getComputedStyle(x).breakBefore,Math.round(x.getBoundingClientRect().height)]);"
+                      "const hid=getComputedStyle(document.querySelector('#scroll > #paper')).display,shown=pp.filter(x=>x.getBoundingClientRect().height>100).length;"
+                      "return pp.length===window.__p0&&shown===pp.length&&hid==='none'&&g.length>=1&&gs.every(([b,h])=>b!=='page'&&h>10)&&rw.length>=1&&rs.every(([b,h])=>b!=='page'&&h>0) || JSON.stringify({n:pp.length,p0:window.__p0,shown,hid,gs,rs}).slice(0,300);",
              cdp=[{"method": "Emulation.setEmulatedMedia", "params": {"media": "print"}, "wait": 200}]),
         step("쪽 나눔 ⑪ 화면 매체 → afterprint → 빈 자리 높이가 돌아오고 쪽 수 그대로 · 걸친 줄 없음",
-             H + FL + "window.dispatchEvent(new Event('afterprint'));await settle();return gaps('fl').length>=1&&gaps('fl').every(x=>x.getBoundingClientRect().height>10)&&S.pages===window.__p0&&audit().length===0 || JSON.stringify({f:JSON.parse(FD()),p0:window.__p0});",
+             H + FL + "window.dispatchEvent(new Event('afterprint'));await settle();return gaps('fl').length>=1&&gaps('fl').every(x=>x.getBoundingClientRect().height>10)&&S.pages===window.__p0&&audit().length===0&&!document.querySelector('#printPages') || JSON.stringify({f:JSON.parse(FD()),p0:window.__p0,host:!!document.querySelector('#printPages')}).slice(0,300);",
              cdp=[{"method": "Emulation.setEmulatedMedia", "params": {"media": ""}, "wait": 200}]),
         step("쪽 나눔 ⑫ 화면 쪽 수(Chrome PDF 와 비교용)", H + FL + "await settle();return 'screenPages='+S.pages;", dump=True),
     ]
@@ -478,8 +480,8 @@ def flow_print_steps():
     return [step("쪽 나눔 ⑪ ?print=1(서버 Chrome 인쇄 화면, af677ef) → 인쇄 상태 · 쪽 나눔 빈 자리가 남음(긴 문단 .pg-gap · 표 빈 행 - 인쇄 매체에서 강제 쪽 나눔이 된다)",
                  "await new Promise(r=>setTimeout(r,1500));const ed=document.querySelector('#ed');const g=ed.querySelectorAll('[data-id=fl] .pg-gap').length,r=ed.querySelectorAll('tr.pg-gaprow').length;"
                  "return document.body.classList.contains('printing')&&ed.children.length>=4&&g>=1&&r>=1 || JSON.stringify({printing:document.body.classList.contains('printing'),n:ed.children.length,g,r});"),
-            step("다단 인쇄 ⑥ 1단 문서의 인쇄 화면은 예전 방식 그대로 - body.print-sheets 가 붙지 않고 쪽 사본(.pg-printpage)이 없다",
-                 "return !document.body.classList.contains('print-sheets')&&!document.querySelector('.pg-printpage')&&!document.querySelector('#printPages') || 'print-sheets '+document.body.className;")]
+            step("다단 인쇄 ⑥ 1단 문서의 인쇄 화면도 쪽 사본 방식(2889d3f) - body.print-sheets · 쪽 사본(.pg-printpage) 수 = 쪽 수",
+                 "const n=document.querySelectorAll('#printPages .pg-printpage').length,sh=document.querySelectorAll('#sheets .pg-sheet').length;return document.body.classList.contains('print-sheets')&&n===sh&&n>=2 || JSON.stringify({cls:document.body.className,n,sheets:sh});")]
 
 
 OBJ_J = ("const tick=(ms)=>new Promise(r=>setTimeout(r,ms||200));const shape=async(label)=>{document.querySelector('[data-act=shape]').click();await tick(60);"
@@ -546,15 +548,17 @@ def obj_steps():
                  "return p.rel==='para'&&Math.abs(r1.left-r0.left)<1&&Math.abs(r1.top-r0.top)<1 || JSON.stringify({p,r0:[r0.left,r0.top],r1:[r1.left,r1.top]});"),
         step("개체 ⑬ 저장 뒤 화면 자리를 기억(새로 고침 비교용) - 그려진 개체 수 = 문서 개체 수",
              J + "await idle();const m=rects();try{localStorage.setItem('nxObjRects',JSON.stringify(m));}catch(e){}return Object.keys(m).length===O().length&&O().length===4 || JSON.stringify({m,n:O().length});"),
-        step("개체 ⑭ 인쇄 시작(화면에서 beforeprint, af677ef) → 도형이 모두 매인 문단 안(#ed)으로 옮겨짐",
-             J + "window.dispatchEvent(new Event('beforeprint'));await tick(400);const es=[...document.querySelectorAll('.pg-obj')];const inEd=es.filter(e=>e.closest('#ed')).length;"
-                 "return es.length===O().length&&inEd===es.length || JSON.stringify({n:O().length,dom:es.length,inEd});"),
-        step("개체 ⑭ 인쇄 매체 → 옮겨진 도형이 보임(display none 아님)",
-             J + "const es=[...document.querySelectorAll('#ed .pg-obj')];const vis=es.filter(e=>getComputedStyle(e).display!=='none'&&e.getBoundingClientRect().width>0).length;return es.length===O().length&&vis===es.length || JSON.stringify({n:O().length,dom:es.length,vis});",
+        step("개체 ⑭ 인쇄 시작(화면에서 beforeprint) → 도형은 옮기지 않는다(원본은 #objs·#objsBack 그대로) · 쪽 사본 수 = 쪽 수 · 도형마다 어느 쪽 사본의 개체 층에 들어 있음(2889d3f)",
+             J + "window.dispatchEvent(new Event('beforeprint'));await tick(400);const all=[...document.querySelectorAll('.pg-obj')],orig=all.filter(e=>!e.closest('#printPages')),cp=all.filter(e=>e.closest('#printPages'));"
+                 "const stay=orig.filter(e=>e.closest('#objs,#objsBack')).length,inLayer=cp.filter(e=>e.closest('#objs,#objsBack')).length,np=document.querySelectorAll('#printPages .pg-printpage').length;"
+                 "return orig.length===O().length&&stay===orig.length&&cp.length>=O().length&&inLayer===cp.length&&np===S.pages&&!document.querySelector('#ed .pg-obj') || JSON.stringify({n:O().length,orig:orig.length,stay,cp:cp.length,inLayer,np,pages:S.pages});"),
+        step("개체 ⑭ 인쇄 매체 → 쪽 사본의 도형이 보임(display none 아님 · 너비 있음) · 원래 종이는 숨음",
+             J + "const es=[...document.querySelectorAll('#printPages .pg-obj')];const vis=es.filter(e=>getComputedStyle(e).display!=='none'&&e.getBoundingClientRect().width>0).length;const hid=getComputedStyle(document.querySelector('#scroll > #paper')).display;"
+                 "return es.length>=O().length&&vis===es.length&&hid==='none' || JSON.stringify({n:O().length,dom:es.length,vis,hid});",
              cdp=[{"method": "Emulation.setEmulatedMedia", "params": {"media": "print"}, "wait": 200}]),
-        step("개체 ⑭ 화면 매체 → afterprint → 도형이 #objs·#objsBack 으로 돌아가고 보임",
+        step("개체 ⑭ 화면 매체 → afterprint → 쪽 사본이 걷히고 도형은 #objs·#objsBack 에 그대로 보임",
              J + "window.dispatchEvent(new Event('afterprint'));await tick(400);const es=[...document.querySelectorAll('.pg-obj')];const back=es.filter(e=>e.closest('#objs,#objsBack')).length;"
-                 "return back===O().length&&getComputedStyle(document.querySelector('#objs')).display!=='none' || JSON.stringify({n:O().length,back});",
+                 "return es.length===O().length&&back===O().length&&!document.querySelector('#printPages')&&getComputedStyle(document.querySelector('#objs')).display!=='none' || JSON.stringify({n:O().length,dom:es.length,back,host:!!document.querySelector('#printPages')});",
              cdp=[{"method": "Emulation.setEmulatedMedia", "params": {"media": ""}, "wait": 200}]),
     ]
     return out
@@ -733,17 +737,14 @@ FN_PROBE = [
     ("저장 - 서버 문서에 fn · 실행 취소로 각주가 사라진다",
      "await setDoc([{id:'a1',type:'p',runs:[{t:'첫째 문단입니다'}]}]); E.ed.focus(); E.ed.select({id:'a1',off:2}); const op=window.prompt; window.prompt=()=>'주석'; q('[data-act=fn]').click(); window.prompt=op; await idle(); const d=await srv(S.id);"
      "const ok1=d.blocks[0].runs.some(x=>x.fn==='주석'); E.undo(); await tick(300); return ok1&&!S.deck.blocks[0].runs.some(x=>x.fn)&&!q('.pg-fnotes')||JSON.stringify([d.blocks[0].runs,S.deck.blocks[0].runs])"),
-    ("인쇄 준비(beforeprint) - 도형은 매인 문단 안으로 · 각주는 문서 끝 목록 · afterprint 로 원래대로",
+    ("인쇄 준비(beforeprint) - 쪽 사본 수 = 쪽 수 · 도형은 옮기지 않고 한 쪽 사본에 · 각주는 그 쪽 사본의 쪽 아래 상자에(문서 끝 목록 없음) · afterprint 로 사본이 걷히고 원래대로(2889d3f)",
      "await setDoc([para('p0',3,'인쇄 각주'),...Array.from({length:12},(_,i)=>para('q'+i,5))],[{id:'o1',type:'shape',shape:'ellipse',anchor:'q8',rel:'page',x:40,y:60,w:30,h:15}]); await tick(300);"
-     "const before=q('.pg-obj').getBoundingClientRect(), gaps=qa('.pg-gap').length+qa('#ed > .pg-pushed').length; window.dispatchEvent(new Event('beforeprint')); await tick(100);"
-     "const o=q('.pg-obj'), inPara=o.parentNode.dataset.id==='q8', during=o.getBoundingClientRect(), end=!!q('#ed > .pg-endnotes')&&/인쇄 각주/.test(q('#ed > .pg-endnotes').textContent), printing=S.printing;"
+     "const sum=(a)=>a.reduce((x,y)=>x+y,0), before=q('.pg-obj').getBoundingClientRect(), gaps=qa('.pg-gap').length+qa('#ed > .pg-pushed').length, p0=S.pages; window.dispatchEvent(new Event('beforeprint')); await tick(300);"
+     "const pgs=qa('#printPages .pg-printpage'), stay=q('.pg-obj').parentNode.id==='objs', objc=pgs.map(p=>p.querySelectorAll('.pg-obj').length), fnc=pgs.map(p=>[...p.querySelectorAll('.pg-fnotes')].filter(b=>/인쇄 각주/.test(b.textContent)).length), end=!!q('.pg-endnotes'), printing=S.printing;"
      "window.dispatchEvent(new Event('afterprint')); await tick(400); const o2=q('.pg-obj'), after=o2.getBoundingClientRect();"
-     "return gaps>=1&&inPara&&Math.abs(during.left-before.left)<2&&Math.abs(during.top-before.top)<2&&end&&printing===true&&S.printing===false&&o2.parentNode.id==='objs'&&!q('#ed > .pg-endnotes')&&Math.abs(after.top-before.top)<2"
-     "||JSON.stringify({gaps,inPara,d:[during.left-before.left,during.top-before.top],end,printing,back:o2.parentNode.id,a:after.top-before.top})"),
-    ("인쇄 스타일 - @page 에 여백·머리말·쪽 번호 상자",
-     "S.deck.page={...S.deck.page,header:{blocks:[{id:'h1',type:'p',align:'right',runs:[{t:'문서 \"머리\"'}]}]},number:{show:true,pos:'footer-center'}}; q('[data-act=setup]').click(); await tick(150); q('#psOk').click(); await tick(300);"
-     "const css=q('#pg-print').textContent; return /@top-right \\{ content: \"문서 \\\\\"머리\\\\\"\"/.test(css)&&/@bottom-center \\{ content: counter\\(page\\)/.test(css)&&/size: 210mm 297mm/.test(css)||css"),
-    ("저장해 둔다(서버 Chrome PDF 용)", "await setDoc([para('p0',3,'인쇄 각주'),...Array.from({length:12},(_,i)=>para('q'+i,5))],[{id:'o1',type:'shape',shape:'ellipse',anchor:'q8',rel:'page',x:40,y:60,w:30,h:15,line:{c:'#ff0000',w:2}}]); E.save(); await idle(); window.__pages=qa('.pg-sheet').length; return 'SCREEN_PAGES='+window.__pages+' objs='+(await srv(S.id)).objects.length"),
+     "return gaps>=1&&p0>=2&&pgs.length===p0&&stay&&sum(objc)===1&&fnc[0]===1&&sum(fnc)===1&&!end&&printing===true&&S.printing===false&&!q('#printPages')&&o2.parentNode.id==='objs'&&Math.abs(after.top-before.top)<2"
+     "||JSON.stringify({gaps,p0,n:pgs.length,stay,objc,fnc,end,printing,host:!!q('#printPages'),back:o2.parentNode.id,a:after.top-before.top})"),
+    ("저장해 둔다(서버 Chrome PDF 용)", "await setDoc([para('p0',3,'인쇄 각주'),...Array.from({length:12},(_,i)=>para('q'+i,5))],[{id:'o1',type:'shape',shape:'ellipse',anchor:'q8',rel:'page',x:40,y:60,w:30,h:15,line:{c:'#ff0000',w:2},blocks:[{id:'o1b',type:'p',runs:[{t:'O1Z'}]}]}]); E.save(); await idle(); window.__pages=qa('.pg-sheet').length; const op=pageOf(q('.pg-obj').getBoundingClientRect()), fp=pageOf(q('#ed [data-fn]').getClientRects()[0]); return 'SCREEN_PAGES='+window.__pages+' objs='+(await srv(S.id)).objects.length+' objPage='+op+' fnPage='+fp"),
 ]
 
 # 다단(PG-101 1차 · 2422be3) - 협업 세션 도우미: 겹침(같은 쪽에서 두 블록 사각형이 겹침) · 단 너비 · 화면 자리 기억
@@ -1185,6 +1186,73 @@ def print_part_steps():
     ]
 
 
+def _ctb_rows(n):
+    return [{"id": f"tr{r:02d}", "cells": [{"id": f"tc{r:02d}{c}", "blocks": [{"id": f"tp{r:02d}{c}", "type": "p", "runs": [{"t": f"R{r:02d}{c}"}]}]} for c in "ab"]} for r in range(1, n + 1)]
+
+
+def _ctb_doc(did):
+    return {"id": did, "title": "다단 표 행 나눔", "kind": "page", "slides": [], "blocks": [
+        {"id": "a0", "type": "p", "runs": [{"t": "앞 문단 TBA"}]},
+        {"id": "tb", "type": "table", "cols": [50, 50], "rows": _ctb_rows(60)},
+        {"id": "a9", "type": "p", "runs": [{"t": "뒤 문단 TBZ"}]}]}
+
+
+CTB = ("const tb=()=>el('tb');const rws=()=>[...tb().rows].filter(r=>!r.classList.contains('pg-gaprow')&&!r.classList.contains('pg-headrep'));const crw=()=>rws().filter(r=>r.classList.contains('pg-colrow'));"
+       "const rr=(r)=>{const q=r.getBoundingClientRect();return {l:Math.round(q.left),t:q.top,b:q.bottom,p:pageAt(q.top,q.bottom)};};"
+       "const groups=()=>{const g={};rws().forEach((r,i)=>{const q=rr(r);(g[q.p+':'+Math.round(q.l/20)]=g[q.p+':'+Math.round(q.l/20)]||[]).push({i,...q});});return g;};"
+       "const order=()=>{const bad=[];for(const [k,a] of Object.entries(groups()))for(let j=1;j<a.length;j++){if(a[j].i!==a[j-1].i+1)bad.push(k+' 순서 '+a[j-1].i+'→'+a[j].i);else if(a[j].t<a[j-1].b-1)bad.push(k+' 겹침 '+a[j-1].i+'/'+a[j].i);}return bad;};"
+       "const redo=async(f)=>{const t=JSON.parse(JSON.stringify(S.deck.blocks.find(b=>b.id==='tb')));f(t);S.deck.blocks=S.deck.blocks.map(b=>b.id==='tb'?t:b);E.ed.refresh();S.dirty=true;document.dispatchEvent(new Event('selectionchange'));E.flow.rerun();await settle();};const blk=(id)=>S.deck.blocks.find(b=>b.id===id);"
+       "const TD=(o)=>JSON.stringify(Object.assign({rows:rws().length,cr:crw().length,groups:Object.entries(groups()).map(([k,a])=>k+'='+a.length),bad:audit().slice(0,3)},o||{})).slice(0,500);")
+
+
+def coltable_steps():
+    """다단 구역의 표를 단 경계에서 행 단위로 나눈다(217e600 colrow) - 2단 문서 · 60행 표"""
+    J = H + FL + CTB
+    return [
+        step("다단 표 ① 60행 표가 단 경계에서 행 단위로 나뉨 - 옮겨 그린 행(tr.pg-colrow)이 있고 · 모든 행이 어느 쪽 본문 안(걸친 행 없음) · 표는 .pg-coltable",
+             J + "await settle();const n=rws().length,c=crw().length,out=rws().filter(r=>rr(r).p<0).length;"
+                 "return S.deck.page.columns.count===2&&n===60&&c>=1&&out===0&&audit().length===0&&tb().classList.contains('pg-coltable')&&document.querySelectorAll('#ed tr.pg-colfirst').length>=1 || TD({out,first:document.querySelectorAll('#ed tr.pg-colfirst').length});"),
+        step("다단 표 ② 같은 단 안에서 행들이 차례대로 위 → 아래로 이어지고 서로 겹치지 않음 · 단마다 왼쪽 자리가 다름(2곳 이상)",
+             J + "await settle();const bad=order(),ks=Object.keys(groups()),ls=new Set(rws().map(r=>Math.round(rr(r).l/20)));return !bad.length&&ks.length>=2&&ls.size>=2 || TD({ord:bad.slice(0,4),ls:[...ls]});"),
+        step("다단 표 ③ 표 뒤 문단이 마지막 조각 아래(같은 단이면 마지막 행 아래 · 어느 행과도 겹치지 않음) · 표 앞 문단은 첫 행 위",
+             J + "await settle();const a9=el('a9').getBoundingClientRect(),a0=el('a0').getBoundingClientRect(),rs=rws().map(r=>r.getBoundingClientRect()),last=rs[rs.length-1];"
+                 "const hit=rs.filter(q=>a9.left<q.right-1&&q.left<a9.right-1&&a9.top<q.bottom-1&&q.top<a9.bottom-1).length;const same=Math.abs(a9.left-last.left)<30&&pageAt(a9.top,a9.bottom)===pageAt(last.top,last.bottom);"
+                 "return hit===0&&(!same||a9.top>=last.bottom-1)&&a0.bottom<=rs[0].top+1&&pageAt(a9.top,a9.bottom)>=0 || TD({hit,same,a9:[Math.round(a9.left),Math.round(a9.top)],last:[Math.round(last.left),Math.round(last.bottom)]});"),
+        step("다단 표 ⑥ 옮겨 그린 행의 칸에 글 치기 → 모델·화면에 들어감 · 저장 → 서버 문서 그대로 · 배치를 기억(새로 고침 비교용)",
+             J + "await settle();await idle();const f=await srv('pgctb');const t=f.blocks.find(b=>b.id==='tb');const k=window.__ctb.k,ct=tx(t.rows[k].cells[0].blocks[0]),mt=tx(blk('tb').rows[k].cells[0].blocks[0]);"
+                 "const sp=rws().map(r=>{const q=rr(r);return [q.l,Math.round(q.t),q.p];});try{localStorage.setItem('nxCtb',JSON.stringify({sp,cr:crw().length,pages:S.pages}));}catch(e){}"
+                 "return ct.includes('칸글')&&mt===ct&&t.rows.length===60&&crw().length>=1&&audit().length===0&&!order().length || TD({k,ct,mt,srvRows:t.rows.length});",
+             pre="const rw=[...document.querySelector('#ed [data-id=\"tb\"]').rows];const k=rw.findIndex(r=>r.classList.contains('pg-colrow'))+2;window.__ctb={k};const c=rw[k].querySelector('.pg-cell');c.focus();"
+                 "const rg=document.createRange();rg.selectNodeContents(c);rg.collapse(false);const sl=getSelection();sl.removeAllRanges();sl.addRange(rg);", cdp=INS("칸글"), wait=150),
+    ]
+
+
+def coltable_reload_steps():
+    J = H + FL + CTB
+    return [
+        step("다단 표 ⑥ 다시 열어 같은 배치(행마다 왼쪽·위 ±1px · 쪽 · 옮겨 그린 행 수 · 쪽 수)",
+             J + "await settle();let m={};try{m=JSON.parse(localStorage.getItem('nxCtb')||'{}');localStorage.removeItem('nxCtb');}catch(e){}const sp=rws().map(r=>{const q=rr(r);return [q.l,Math.round(q.t),q.p];});"
+                 "const bad=(m.sp||[]).map((a,i)=>!sp[i]||Math.abs(sp[i][0]-a[0])>1||Math.abs(sp[i][1]-a[1])>1||sp[i][2]!==a[2]?i:-1).filter(i=>i>=0);"
+                 "return (m.sp||[]).length===60&&sp.length===60&&!bad.length&&crw().length===m.cr&&S.pages===m.pages&&audit().length===0 || TD({had:(m.sp||[]).length,badRows:bad.slice(0,5),cr0:m.cr,p0:m.pages,pages:S.pages});"),
+        step("다단 표 ⑤ 세로로 합친 칸(rowspan 2)이 단 끝에 걸리면 그 묶음째 다음 단으로 - 두 행이 같은 단에 있고 순서·겹침 없음",
+             J + "await settle();const first=rws().findIndex(r=>r.classList.contains('pg-colfirst'));if(first<2)return 'no colfirst '+TD({first});"
+                 "await redo((t)=>{t.rows[first-1].cells[0].rowspan=2;t.rows[first].cells=[t.rows[first].cells[1]];});"
+                 "const a=rr(rws()[first-1]),b=rr(rws()[first]);const sameCol=a.p===b.p&&Math.abs(a.l-b.l)<30,nf=rws().findIndex(r=>r.classList.contains('pg-colfirst'));"
+                 "const td0=rws()[first-1].cells[0];return td0.rowSpan===2&&sameCol&&b.t>=a.t&&nf<=first-1&&audit().length===0&&!order().length || TD({first,nf,a,b,span:td0.rowSpan,ord:order().slice(0,3)});"),
+        step("다단 표 ④ 행을 지워 한 단에 다 들어가면 옮겨 그린 행이 없다(pg-colrow 0 · pg-colfirst 0) · 뒤 문단은 표 아래",
+             J + "await redo((t)=>{t.rows=t.rows.slice(0,5).map(r=>({...r,cells:r.cells.map(c=>{const d={...c};delete d.rowspan;return d;})}));t.rows.forEach((r,i)=>{if(r.cells.length<2)r.cells=[{id:'zc'+i,blocks:[{id:'zp'+i,type:'p',runs:[{t:'z'}]}]},...r.cells];});});"
+                 "E.save();await idle();const rs=rws().map(r=>r.getBoundingClientRect()),a9=el('a9').getBoundingClientRect();"
+                 "return rws().length===5&&crw().length===0&&document.querySelectorAll('#ed tr.pg-colfirst').length===0&&a9.top>=rs[4].bottom-1&&audit().length===0 || TD({a9:Math.round(a9.top),last:Math.round(rs[rs.length-1].bottom)});"),
+    ]
+
+
+def coltable_scan_steps():
+    return [step("다단 표 ⑦ 화면 쪽별 표지(서버 Chrome PDF 와 비교용 - 손대지 않은 같은 문서 pgctb2)",
+                 H + "const tick=(ms)=>new Promise(r=>setTimeout(r,ms||200));await tick(1500);const shs=[...document.querySelectorAll('.pg-sheet')].map(x=>x.getBoundingClientRect());const per=shs.map(()=>new Set()),rg=document.createRange(),tw=document.createTreeWalker(document.querySelector('#ed'),4);let n;"
+                     "while((n=tw.nextNode())){const re=/R\\d{2}a|TBA|TBZ/g;let m;while((m=re.exec(n.data))){rg.setStart(n,m.index);rg.setEnd(n,m.index+m[0].length);const r=rg.getClientRects()[0];if(!r)continue;const k=shs.findIndex(x=>r.top>=x.top-1&&r.bottom<=x.bottom+1);if(k>=0)per[k].add(m[0]);}}"
+                     "const c=document.querySelectorAll('#ed tr.pg-colrow').length;return c>=1?'CTBSCREEN='+JSON.stringify({pages:S.pages,cr:c,per:per.map(x=>[...x].sort())}):'BAD colrow '+c;", dump=True)]
+
+
 def poll_del_steps():
     return [
         step("밖의 변경 ③ 문서를 API 로 지움 → 상태 칩 '지워진 문서' · 그 뒤 6.5초 동안 이 문서로 나가는 요청 0(폴링 멈춤)",
@@ -1408,6 +1476,9 @@ def main():
             {"url": "/studio/page.html?deck=pgprn", "wait": 3000, "steps": print_steps() + print_back_steps("다단(pgprn)")},
             {"url": "/studio/page.html?deck=pgflow", "wait": 3000, "steps": print_back_steps("1단(pgflow)")},
             {"url": "/studio/page.html?deck=pgprm", "wait": 3000, "steps": print_part_steps()},
+            {"url": "/studio/page.html?deck=pgctb", "wait": 3000, "steps": coltable_steps()},
+            {"url": "/studio/page.html?deck=pgctb", "wait": 3000, "steps": coltable_reload_steps()},
+            {"url": "/studio/page.html?deck=pgctb2", "wait": 3000, "steps": coltable_scan_steps()},
             {"url": "/studio/page.html?deck=pgobj", "wait": 3000, "steps": obj_steps()},
             {"url": "/studio/page.html?deck=pgobj", "wait": 3000, "steps": obj_reload_steps()},
             {"url": "/studio/page.html?deck=pgo2id", "wait": 2500, "steps": obj2_steps()},
@@ -1438,6 +1509,10 @@ def main():
         full = page_doc.new_page(PRM_DOC["id"], PRM_DOC["title"]); full["blocks"] = PRM_DOC["blocks"]; full["objects"] = PRM_DOC["objects"]; full["page"]["columns"] = {"count": 2, "gap": 8}  # 쪽 사본 부분 복제(ad223b2)
         st_, r_, _ = call("PUT", "/api/deck/pgprm", full)
         check("다단 인쇄(블록 많음) 시험 문서 pgprm 만들기 200", st_ == 200, (st_, r_))
+        for did_ in ("pgctb", "pgctb2"):  # 다단 표 행 나눔(217e600) - pgctb2 는 손대지 않고 PDF 비교용
+            cd_ = _ctb_doc(did_); full = page_doc.new_page(did_, cd_["title"]); full["blocks"] = cd_["blocks"]; full["page"]["columns"] = {"count": 2, "gap": 8}
+            st_, r_, _ = call("PUT", f"/api/deck/{did_}", full)
+            check(f"다단 표 시험 문서 {did_} 만들기 200", st_ == 200, (st_, r_))
         st, r, _ = call("POST", "/api/decks", {"action": "create", "kind": "page", "title": "해설지 시험", "theme": "study-guide"})
         sg_id = (r or {}).get("id") or "pgsgid"
         check("해설지 템플릿으로 만들기 200 · template = study-guide", st == 200 and deck_file(ws_on, sg_id).get("template") == "study-guide", (st, r))
@@ -1536,6 +1611,21 @@ def main():
                   json.dumps({"screen": prm_["pages"], "pdf": len(mt_), "scr": [len(p) for p in prm_["per"]], "pdfper": [len(p) for p in mper_], "n": len(mall_)}, ensure_ascii=False))
             check("다단 인쇄(부분 복제) ④ 각주 글·글 상자가 PDF 의 그 쪽에 한 번씩(FNA = 앞각주말의 쪽 · FNB = 뒤각주말의 쪽 · OBJA 1쪽 · OBJB 한 쪽)",
                   len(fnp_["FNA"]) == 1 and fnp_["FNA"] == fnp_["앞각주말"] and len(fnp_["FNB"]) == 1 and fnp_["FNB"] == fnp_["뒤각주말"] and fnp_["OBJA"] == [1] and len(fnp_["OBJB"]) == 1, json.dumps(fnp_, ensure_ascii=False))
+        ctb_ = next((json.loads(l.rsplit("CTBSCREEN=", 1)[1]) for l in lines if "CTBSCREEN=" in l), None)
+        sc2_, rc2_, _ = call("POST", "/api/export/pgctb2?pdf=1&via=chrome")
+        ct_ = None
+        if sc2_ == 200 and (rc2_ or {}).get("url"):
+            with urllib.request.urlopen(B + rc2_["url"], timeout=60) as rr:
+                ct_ = pdf_page_texts(rr.read())
+        if ctb_ is None or ct_ is None:
+            check("다단 표 ⑦ 화면 표지·Chrome PDF 를 읽음", False, json.dumps({"screen": ctb_ is not None, "st": sc2_, "pdf": ct_ is not None}))
+        else:
+            cper_ = [sorted(set(re.findall(r"R\d{2}a|TBA|TBZ", t))) for t in ct_]
+            call_ = [m for p in cper_ for m in p]
+            NOTES.append(f"다단 표: 화면 {ctb_['pages']}쪽(옮겨 그린 행 {ctb_['cr']}) · Chrome PDF {len(ct_)}쪽 · 쪽별 표지 {[len(p) for p in cper_]}")
+            check("다단 표 ⑦ Chrome PDF 쪽 수 = 화면 쪽 수 · 쪽마다 든 행 표지(R01a~R60a · TBA · TBZ)가 화면과 같음 · 62개가 한 번씩",
+                  len(ct_) == ctb_["pages"] and cper_ == ctb_["per"] and len(call_) == 62 and len(set(call_)) == 62,
+                  json.dumps({"screen": ctb_["pages"], "pdf": len(ct_), "scr": [len(p) for p in ctb_["per"]], "pdfper": [len(p) for p in cper_], "n": len(call_)}, ensure_ascii=False))
         sf_, rf_, _ = call("POST", "/api/export/pgcsf?pdf=1&via=chrome")
         ft2_ = None
         if sf_ == 200 and (rf_ or {}).get("url"):
@@ -1569,6 +1659,14 @@ def main():
             NOTES.append(f"{tag}: 화면 {sc_}쪽 · Chrome PDF {np_}쪽")
             ok_ = sc_ is not None and np_ > 0 and abs(np_ - sc_) <= 1
             check(f"{tag} - Chrome PDF 쪽 수 = 화면 쪽 수 ±1", ok_, json.dumps({"screen": sc_, "pdf": np_, "st": s2_}, ensure_ascii=False))
+            if tag == "각주·도형":  # 1단 문서도 쪽 사본 방식(2889d3f) - 각주 글은 참조가 있는 쪽에(문서 끝에 몰리지 않는다) · 글 상자는 제 쪽에
+                tx_ = pdf_page_texts(pb_) or []
+                op_ = next((int(l.rsplit("objPage=", 1)[1].split()[0]) for l in lines if "objPage=" in l), None)
+                fp_ = next((int(l.rsplit("fnPage=", 1)[1].split()[0]) for l in lines if "fnPage=" in l), None)
+                fnw_, obw_ = [k for k, t in enumerate(tx_) if "인쇄각주" in t], [k for k, t in enumerate(tx_) if "O1Z" in t]
+                NOTES.append(f"1단 각주·글 상자 인쇄: PDF {len(tx_)}쪽 · 각주 글 {fnw_}(화면 참조 {fp_}) · 글 상자 {obw_}(화면 {op_}) - 쪽 번호는 0부터")
+                check("1단 인쇄 - Chrome PDF 쪽 수 = 화면 쪽 수(같음) · 각주 글이 참조와 같은 쪽에 한 번 · 글 상자(O1Z)가 화면의 그 쪽에 한 번",
+                      len(tx_) == sc_ and fp_ is not None and fnw_ == [fp_] and op_ is not None and obw_ == [op_], json.dumps({"screen": sc_, "pdf": len(tx_), "fn": fnw_, "fnPage": fp_, "obj": obw_, "objPage": op_}))
         check("쪽 나눔 ⑫ Chrome PDF 쪽 수 = 화면 쪽 수 ±1", scr is not None and npdf > 0 and abs(npdf - scr) <= 1, json.dumps({"screen": scr, "pdf": npdf, "st": st_}, ensure_ascii=False))
         for l in lines:
             print("  ", l[:700])
