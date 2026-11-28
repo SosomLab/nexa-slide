@@ -333,7 +333,7 @@ def _blocks(blocks, ctx, width_mm, style_ids, head=False):
                 if ctx.sect is not None and not ctx.no_notes:
                     out.append('<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/><w:rPr><w:sz w:val="2"/></w:rPr>' + _sect(ctx) + "</w:pPr></w:p>")
                     c = b.get("columns") or {}
-                    ctx.sect["cols"] = {"count": c.get("count", 1), "gap": c.get("gap", 8)}
+                    ctx.sect["cols"] = {"count": c.get("count", 1), "gap": c.get("gap", 8), "line": bool(c.get("line"))}
                 continue
             out.append(f'<w:p><w:r><w:br w:type="{"column" if kind == "column" else "page"}"/></w:r></w:p>')
     return "".join(out)
@@ -343,7 +343,7 @@ def _sect(ctx):
     """지금 구역의 w:sectPr - 용지·여백은 문서 것, 단은 구역 것. 머리말·꼬리말 참조는 첫 구역에만(뒤 구역은 물려받는다), 둘째 구역부터는 이어서 시작."""
     s = ctx.sect
     c = s["cols"] or {}
-    cols = f'<w:cols w:num="{c["count"]}" w:space="{tw(c.get("gap", 8))}"/>' if c.get("count", 1) > 1 else ""
+    cols = f'<w:cols w:num="{c["count"]}"{" w:sep=" + chr(34) + "1" + chr(34) if c.get("line") else ""} w:space="{tw(c.get("gap", 8))}"/>' if c.get("count", 1) > 1 else ""  # w:sep = 단 사이 구분선
     x = f'<w:sectPr>{s["refs"]}{"<w:type w:val=" + chr(34) + "continuous" + chr(34) + "/>" if s["n"] else ""}{s["inner"]}{cols}</w:sectPr>'
     s["refs"] = ""
     s["n"] += 1
@@ -450,7 +450,7 @@ def build(doc, fonts=None, colors=None, images=None):
             refs.append(f'<w:{part}Reference w:type="default" r:id="{rid}"/>')
     orient = ' w:orient="landscape"' if page.get("orient") == "landscape" else ""
     pc = page.get("columns") or {}
-    ctx.sect = {"refs": "".join(refs), "n": 0, "cols": {"count": pc.get("count", 1), "gap": pc.get("gap", 8)},
+    ctx.sect = {"refs": "".join(refs), "n": 0, "cols": {"count": pc.get("count", 1), "gap": pc.get("gap", 8), "line": bool(pc.get("line"))},
                 "inner": (f'<w:pgSz w:w="{tw(box["w"])}" w:h="{tw(box["h"])}"{orient}/>'
                           f'<w:pgMar w:top="{tw(box["t"])}" w:right="{tw(box["r"])}" w:bottom="{tw(box["b"])}" w:left="{tw(box["l"])}" w:header="{tw(min(12.5, box["t"] / 2))}" w:footer="{tw(min(12.5, box["b"] / 2))}" w:gutter="0"/>')}
     body = _blocks(doc["blocks"], ctx, box["cw"], style_ids)  # 구역 나누기를 만나면 그때까지의 구역을 닫는다(_sect) - 머리말·꼬리말을 먼저 만들어야 첫 구역이 참조를 갖는다

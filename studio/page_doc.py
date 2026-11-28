@@ -190,11 +190,13 @@ def _check_runs(runs, where):
 
 
 def _check_columns(c, where):
-    """단 설정 {count 1~4, gap(mm 0~50)?} - 문서(page.columns)와 구역 나누기(break kind section 의 columns)가 같이 쓴다."""
+    """단 설정 {count 1~4, gap(mm 0~50)?, line(단 사이 구분선)?} - 문서(page.columns)와 구역 나누기(break kind section 의 columns)가 같이 쓴다."""
     if not isinstance(c, dict) or not isinstance(c.get("count"), int) or isinstance(c.get("count"), bool) or not 1 <= c["count"] <= 4:
         return f"{where}: columns = {{count: 1~4, gap?: mm}}"
     if "gap" in c and (not isinstance(c["gap"], (int, float)) or isinstance(c["gap"], bool) or not 0 <= c["gap"] <= 50):
         return f"{where}: 단 간격 gap 은 mm(0~50)"
+    if "line" in c and not isinstance(c["line"], bool):
+        return f"{where}: 단 사이 구분선 line 은 true/false"
     return None
 
 
