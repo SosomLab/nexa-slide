@@ -146,7 +146,7 @@
       };
       const next = { ...page, size: q("#psSize").value, orient: q("#psOrient").value, margin: mg, header: part("header", page.header || {}), footer: part("footer", page.footer || {}),
         number: q("#psNum").value ? { show: true, pos: q("#psNum").value } : { show: false, pos: num.pos || "footer-center" } };
-      if (+q("#psCols").value > 1) next.columns = { count: +q("#psCols").value, gap: (page.columns || {}).gap === undefined ? 8 : page.columns.gap }; else delete next.columns;
+      if (+q("#psCols").value > 1) next.columns = { count: +q("#psCols").value, gap: (page.columns || {}).gap === undefined ? 8 : page.columns.gap, ...((page.columns || {}).line ? { line: true } : {}) }; else delete next.columns;
       if (JSON.stringify(next) !== JSON.stringify(page)) { snapshot("format"); S.deck.page = next; layout(); afterChange(true); }
       close();
     };
@@ -526,9 +526,16 @@
   /** [단] 메뉴 - 지금 커서가 있는 구역의 단 수를 보이고, 여기서부터 단 수 바꾸기(구역 나누기)·단 나누기를 넣는다. 문서 전체의 단 수는 [쪽 설정] */
   function colsMenu(at) {
     const s = ed.selection(), i = s ? blocks().findIndex((b) => b.id === s.f.id) : -1;
-    let now = ((S.deck.page || {}).columns || {}).count || 1;
-    for (let k = 0; k <= i; k++) { const b = blocks()[k]; if (b.type === "break" && b.kind === "section") now = (b.columns || {}).count || 1; }
+    let now = ((S.deck.page || {}).columns || {}).count || 1, src = -1, line = !!((S.deck.page || {}).columns || {}).line;  // src = 지금 구역을 시작한 구역 나누기 블록(-1 = 문서의 쪽 설정)
+    for (let k = 0; k <= i; k++) { const b = blocks()[k]; if (b.type === "break" && b.kind === "section") { now = (b.columns || {}).count || 1; line = !!(b.columns || {}).line; src = k; } }
+    const toggleLine = () => {  // 지금 구역의 단 사이 구분선
+      snapshot("format");
+      if (src >= 0) S.deck.blocks = blocks().map((b, k) => (k === src ? { ...b, columns: { ...(b.columns || { count: now }), line: !line } } : b));
+      else S.deck.page = { ...(S.deck.page || {}), columns: { ...((S.deck.page || {}).columns || { count: now }), line: !line } };
+      layout(); ed.refresh(); afterChange(true);
+    };
     openMenu(at, [{ h: `지금 구역 · ${now}단` }, ...[1, 2, 3, 4].map((n) => ({ label: `여기서부터 ${n}단`, on: n === now, disabled: n === now || i < 0, act: () => insertBreak("section", { count: n, gap: 8 }) })), "-",
+      { label: "단 사이 구분선", on: line && now > 1, disabled: now < 2, act: toggleLine },
       { label: "단 나누기(다음 단으로)", disabled: now < 2 || i < 0, act: () => insertBreak("column") }, { label: "문서 전체의 단 수…(쪽 설정)", act: pageSetup }]);
   }
   const SHAPES = [["rect", "사각형"], ["round", "둥근 사각형"], ["ellipse", "타원"], ["line", "선"], ["arrow", "화살표"], ["bracket-l", "대괄호 ["], ["bracket-r", "대괄호 ]"], ["brace-l", "중괄호 {"], ["brace-r", "중괄호 }"]];
@@ -686,6 +693,14 @@
   /** 각주 번호를 문서 순서로 다시 매긴다(쪽 나눔 전에 - 번호 자릿수가 줄 나눔에 든다) */
   function numberNotes() { let k = 0; for (const sp of $$("#ed [data-fn]")) { if (sp.closest(".pg-headrep")) continue; const v = String(++k); if (sp.dataset.fnn !== v) sp.dataset.fnn = v; } }
   /** 쪽마다 그 쪽에 참조가 있는 각주를 본문 아래에 그린다(쪽 나눔이 끝날 때마다) */
+  /** 단 사이 구분선(구역의 columns.line) - 쪽 나눔이 알려 준 자리(본문 좌표)에 세로선을 그린다. 가림막 층(#covers)에 둬서 인쇄의 쪽 사본에도 그대로 나온다 */
+  function drawColLines(lines) {
+    const layer = $("#covers"), host = $("#ed"); for (const x of layer.querySelectorAll(".pg-colline")) x.remove();
+    for (const l of lines || []) {
+      const d = document.createElement("div"); d.className = "pg-colline";
+      d.style.left = host.offsetLeft + l.x + "px"; d.style.top = host.offsetTop + l.top + "px"; d.style.height = Math.max(0, l.bottom - l.top) + "px"; layer.appendChild(d);
+    }
+  }
   function drawNotes() {
     const layer = $("#fnotes"); layer.replaceChildren(); if (!geo) return;
     const box = S.box, sheet = box.h * geo.mm + geo.gap, by = new Map(), top0 = $("#ed").getBoundingClientRect().top, z = edScale();
@@ -1002,7 +1017,7 @@
       host: $("#ed"), box: () => S.box, off: () => !!S.printing || !!S.printBack,
       saveSel: () => (document.activeElement === $("#ed") ? ed.selection() : null), restoreSel: (s) => ed.select(s.a, s.f),
       noteH, noteSep, prepare: numberNotes, columns: () => (S.deck.page || {}).columns,
-      onPages: (n, info) => { geo = info; drawSheets(n); pageInfo(); drawObjects(); drawNotes(); },
+      onPages: (n, info) => { geo = info; drawSheets(n); pageInfo(); drawObjects(); drawNotes(); drawColLines(info.lines); },
     });
     window.addEventListener("beforeprint", enterPrint);
     window.addEventListener("afterprint", leavePrint);

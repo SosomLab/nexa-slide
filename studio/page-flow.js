@@ -98,7 +98,12 @@
     let n = 1, col = 0, regionTop = 0, regionPage = 0, colMax = 0, colMaxPage = 0, forceCol = false;
     const place = {};
     const slotTop = () => (page === regionPage ? regionTop : start(page));
-    const mark = (bottom) => { if (colMaxPage !== page) { colMaxPage = page; colMax = start(page); } if (bottom > colMax) colMax = bottom; };
+    const mark = (bottom) => {
+      if (colMaxPage !== page) { colMaxPage = page; colMax = start(page); } if (bottom > colMax) colMax = bottom;
+      if (n > 1 && regions[region] && bottom > -Infinity) {  // 다단 구역이 이 쪽에서 차지한 세로 범위(단 사이 구분선을 그릴 자리 - spans[쪽] = {top, bottom})
+        const sp = regions[region].spans, s = sp[page] || (sp[page] = { top: slotTop(), bottom: -Infinity }); if (bottom > s.bottom) s.bottom = bottom;
+      }
+    };
     const shiftTo = (it, y, paged) => { const h = y - (it.top + shift); if (Math.abs(h) > EPS) { emitPush(it, h, paged); shift += h; } };
     const moveSlot = (it, toPage) => { let paged = false; if (!toPage && col < n - 1) col++; else { page++; col = 0; paged = true; } shiftTo(it, slotTop(), paged); };
     // 다단 구역의 문단을 단 경계에서 나눈다(opt.colSplit) - 꼬리 줄들은 **자리를 옮기지 않고 보이는 곳만** 다음 단(마지막 단이면 다음 쪽 첫 단)으로 옮긴다
@@ -165,7 +170,7 @@
       if (cn !== n) {  // 단 수가 바뀐다 - 지금 쪽에서 가장 아래까지 내려간 단의 끝에서 새 구역이 시작한다
         mark(-Infinity);
         if (n > 1 && regions[region]) { regions[region].endPage = page; regions[region].closed = true; }
-        if (cn > 1) { region++; regions[region] = { endPage: page, closed: false, hasBreak: false }; }
+        if (cn > 1) { region++; regions[region] = { endPage: page, closed: false, hasBreak: false, n: cn, line: !!it.colLine, step: it.step || 0, gapPx: it.gapPx || 0, spans: {} }; }
         n = cn; col = 0; regionPage = page; regionTop = colMax + Math.max(0, it.top - prevBottom);  /* 앞 구역 끝 + 블록 사이의 자연 간격 */
         shiftTo(it, regionTop);
       }
@@ -213,9 +218,10 @@
         const sec = el.classList.contains("pg-break") && el.classList.contains("section");
         const c = !sec && cur && cur.count > 1 ? cur : null, gap = c ? (c.gap === undefined || c.gap === null ? 8 : +c.gap) : 0;
         const w = c ? Math.max(15, (box.cw - (c.count - 1) * gap) / c.count) : 0, k = c ? c.count + ":" + w.toFixed(2) : "";
+        el._pgLine = !!(c && c.line); el._pgGap = c ? gap * mm : 0;  // 단 사이 구분선(columns.line) · 단 간격(px)
         if (el.tagName === "TABLE") el.classList.toggle("pg-coltable", !!c);  // 다단 구역의 표는 칸마다 제 선(행을 다른 단으로 옮겨 그릴 때 선이 따라가게) - 나뉘든 아니든 같아야 잰 높이가 흔들리지 않는다
         if ((el._pgCols || "") !== k) { clearEl(el); el._pgCols = k; el._pgN = c ? c.count : 1; el._pgStep = c ? (w + gap) * mm : 0; el.style.width = c ? w * mm + "px" : ""; }
-        if (el.classList.contains("pg-break") && el.classList.contains("section")) cur = { count: +el.dataset.cols || 1, gap: el.dataset.gap === undefined ? undefined : +el.dataset.gap };
+        if (el.classList.contains("pg-break") && el.classList.contains("section")) cur = { count: +el.dataset.cols || 1, gap: el.dataset.gap === undefined ? undefined : +el.dataset.gap, line: el.dataset.line === "1" };
       }
     }
     const gapsOf = (el) => [...el.children].filter((c) => c.classList.contains("pg-gap"));
@@ -235,7 +241,7 @@
         if (own) applied.push({ id, type: "push", h: own });
         if (el._pgCol) applied.push({ id, type: "col", at: el._pgCol, h: 0 });
         const it = { id, el, kind: kindOf(el), top: y(r.top) - A - own, base: A + own, z, y };
-        it.refs = refsOf(el); it.fn = it.refs.reduce((a, x) => a + x.h, 0); it.cols = el._pgN || 1;
+        it.refs = refsOf(el); it.fn = it.refs.reduce((a, x) => a + x.h, 0); it.cols = el._pgN || 1; it.colLine = !!el._pgLine; it.step = el._pgStep || 0; it.gapPx = el._pgGap || 0;
         let inner = 0;
         if (it.kind === "table") {
           it.rows = []; let gapRow = null, prevRaw = null; const blocked = new Set();
@@ -463,8 +469,14 @@
         if ((pass || 0) < 3) return run((pass || 0) + 1);  // 끼운 뒤 다시 재서 확인한다 - 어긋난 데가 없으면 고칠 것이 없어 여기서 끝난다
       }
       syncHeads(m.items);
+      // 단 사이 구분선 - 구분선을 켠 다단 구역이 쪽마다 차지한 범위에, 단 사이 간격의 가운데에(본문 좌표 px). 그리는 것은 화면 쪽(opts.onPages 의 lines)
+      const lines = [];
+      for (const g of p.regions || []) {
+        if (!g || !g.line || !(g.step > 0)) continue;
+        for (const k of Object.keys(g.spans)) { const s = g.spans[k]; if (!(s.bottom > s.top + 1)) continue; for (let j = 1; j < g.n; j++) lines.push({ x: j * g.step - g.gapPx / 2, top: s.top, bottom: s.bottom }); }
+      }
       pages = p.pages;
-      if (opts.onPages) opts.onPages(pages, { mm, H, G, gap: GAP, changed: todo.length, passes: (pass || 0) + 1, notes: p.notes });
+      if (opts.onPages) opts.onPages(pages, { mm, H, G, gap: GAP, changed: todo.length, passes: (pass || 0) + 1, notes: p.notes, lines });
     }
     /** 끼워 둔 빈 자리를 모두 걷는다(인쇄 전 - 인쇄는 브라우저가 쪽을 나눈다) */
     function clear() { clearTimeout(timer); timer = 0; for (const el of host.children) clearEl(el); }

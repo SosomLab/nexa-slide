@@ -564,7 +564,10 @@ class Reader:
             if n <= 1:
                 return None
             gap = mm(v(c, "space"))
-            return {"count": min(4, n), "gap": max(0, min(50, round(gap))) if gap else 8}
+            out = {"count": min(4, n), "gap": max(0, min(50, round(gap))) if gap else 8}
+            if (v(c, "sep") or "").lower() in ("1", "true", "on"):  # 단 사이 구분선
+                out["line"] = True
+            return out
         # 구역 - 구역마다 단이 다를 수 있다. 구역 i 의 설정은 그 구역을 닫는 sectPr 에 있다(마지막 구역 = 본문 끝의 sectPr). 용지·여백은 마지막 구역 것만 옮긴다
         ends = self._sect_ends
         order = [sp for _, sp in ends] + [sect]
