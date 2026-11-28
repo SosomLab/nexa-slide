@@ -1336,6 +1336,12 @@ def colhead_steps():
              J + "await settle();const f=frag(),rp=reps();const firstHead=f.every(x=>x.rows[0].r.classList.contains('head'));const lap=f.some(x=>x.rows.some((a,i)=>i>0&&a.t<x.rows[i-1].b-1));"
                  "const clean=rp.every(r=>!r.hasAttribute('data-id')&&!r.isContentEditable&&[...r.querySelectorAll('*')].every(x=>!x.isContentEditable&&!x.hasAttribute('data-id')));"
                  "const orig=f[0].rows[0].r;return f.length>=3&&firstHead&&rp.length===f.length-1&&clean&&!lap&&!orig.classList.contains('pg-headrep')&&orig.dataset.id==='trh'&&rws().length===61&&audit().length===0&&!order().length || HD({firstHead,clean,lap,ord:order().slice(0,3)});"),
+        step("다단 표 머리글 ②가 머리글 칸에 줄을 늘리는 편집(행 높이가 커짐) → 사본도 같은 글·같은 높이 · 조각마다 첫 행이 머리글 · 사본 수 = 조각 수 − 1 · 겹침·걸친 행 없음",
+             J + "await settle();const f=frag(),rp=reps(),o=tb().rows[0],oh=o.getBoundingClientRect().height,dh=rws()[1].getBoundingClientRect().height,want=o.cells[0].textContent;"
+                 "const lap=f.some(x=>x.rows.some((a,i)=>i>0&&a.t<x.rows[i-1].b-1));const hs=rp.map(r=>Math.round(r.getBoundingClientRect().height));"
+                 "return want.includes('길게늘린머리글')&&oh>dh*1.5&&rp.length===f.length-1&&rp.length>=2&&rp.every(r=>r.cells[0].textContent===want)&&hs.every(h=>Math.abs(h-oh)<=1)&&f.every(x=>x.rows[0].r.classList.contains('head'))&&!lap&&audit().length===0&&!order().length"
+                 " || HD({want:want.slice(0,30),oh:Math.round(oh),dh:Math.round(dh),hs,rep0:rp.map(r=>r.cells[0].textContent.slice(0,30)),lap});",
+             pre="await new Promise(r=>setTimeout(r,800));const c=document.querySelector('#ed [data-id=\"tb\"]').rows[0].querySelector('.pg-cell');c.focus();const rg=document.createRange();rg.selectNodeContents(c);rg.collapse(false);const sl=getSelection();sl.removeAllRanges();sl.addRange(rg);", cdp=INS(" 길게늘린머리글 가나다라마바사 아자차카타파하 가나다라마바사 아자차카타파하"), wait=150),
         step("다단 표 머리글 ② 원본 머리글 칸의 글을 고치면 사본도 따라 바뀜 · ③ 사본 칸을 눌러도 편집되지 않음(초점이 사본 안으로 안 감 · 글 그대로) · 저장한 서버 문서에 사본 없음(행 61 그대로)",
              J + "await settle();const rp=reps(),want=tb().rows[0].cells[0].textContent;const follow=rp.length>=2&&rp.every(r=>r.cells[0].textContent===want)&&want.includes('머글');const rep0=rp.map(r=>r.cells[0].textContent);let follow2=null,rep2=null;if(!follow){E.flow.rerun();await settle();rep2=reps().map(r=>r.cells[0].textContent);follow2=rep2.length>=2&&rep2.every(x=>x===want);}"
                  "const c=rp[0].cells[0],t0=rp[0].textContent;c.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true,button:0}));c.dispatchEvent(new MouseEvent('mouseup',{bubbles:true,button:0}));c.click();try{c.focus();}catch(e){}await tick(200);"
@@ -1365,6 +1371,19 @@ def colhead_scan_steps():
                  H + "const tick=(ms)=>new Promise(r=>setTimeout(r,ms||200));await tick(1500);const shs=[...document.querySelectorAll('.pg-sheet')].map(x=>x.getBoundingClientRect());const hd=shs.map(()=>0),per=shs.map(()=>new Set()),rg=document.createRange(),tw=document.createTreeWalker(document.querySelector('#ed'),4);let n;"
                      "while((n=tw.nextNode())){const re=/R\\d{2}a|HDXa/g;let m;while((m=re.exec(n.data))){rg.setStart(n,m.index);rg.setEnd(n,m.index+m[0].length);const r=rg.getClientRects()[0];if(!r)continue;const k=shs.findIndex(x=>r.top>=x.top-1&&r.bottom<=x.bottom+1);if(k<0)continue;if(m[0]==='HDXa')hd[k]++;else per[k].add(m[0]);}}"
                      "const reps=document.querySelectorAll('#ed tr.pg-headrep').length;return reps>=2?'CTHSCREEN='+JSON.stringify({pages:S.pages,reps,hd,per:per.map(x=>[...x].sort())}):'BAD reps '+reps;", dump=True)]
+
+
+def head1_steps():
+    """1단 표가 쪽을 넘을 때의 머리글 사본(tr.pg-headrep)도 원본을 따라간다(ab122e7 - 전에는 행 높이가 그대로면 사본이 옛 글로 남았다)"""
+    J = H + FL + CTB + CTH
+    return [
+        step("1단 표 머리글 ① 쪽을 넘는 머리글 표 - 다음 쪽 머리에 사본(tr.pg-headrep)이 있고 사본에 data-id·편집 속성 없음 · 원본 머리글 칸의 글을 고치면 사본도 따라 바뀜 · 저장한 서버 문서에 사본 없음",
+             J + "await settle();const rp=reps(),want=tb().rows[0].cells[0].textContent;const clean=rp.every(r=>!r.hasAttribute('data-id')&&!r.isContentEditable&&[...r.querySelectorAll('*')].every(x=>!x.isContentEditable&&!x.hasAttribute('data-id')));"
+                 "const pgs=new Set(rp.map(r=>{const q=r.getBoundingClientRect();return pageAt(q.top,q.bottom);}));await idle();const raw=await (await fetch('/api/deck/pgh1',{cache:'no-store'})).text();const t=JSON.parse(raw).blocks.find(b=>b.id==='tb');"
+                 "return S.pages>=2&&!(S.deck.page.columns&&S.deck.page.columns.count>1)&&rp.length>=1&&rp.length===S.pages-1&&!pgs.has(0)&&clean&&want.includes('머글')&&rp.every(r=>r.cells[0].textContent===want)&&t.rows.length===61&&!/headrep/.test(raw)&&audit().length===0"
+                 " || HD({pages:S.pages,want,rep0:rp.map(r=>r.cells[0].textContent),clean,pgs:[...pgs],srvRows:t.rows.length});",
+             pre="await new Promise(r=>setTimeout(r,800));const c=document.querySelector('#ed [data-id=\"tb\"]').rows[0].querySelector('.pg-cell');c.focus();const rg=document.createRange();rg.selectNodeContents(c);rg.collapse(false);const sl=getSelection();sl.removeAllRanges();sl.addRange(rg);", cdp=INS("머글"), wait=150),
+    ]
 
 
 def poll_del_steps():
@@ -1596,6 +1615,7 @@ def main():
             {"url": "/studio/page.html?deck=pgcth", "wait": 3000, "steps": colhead_steps()},
             {"url": "/studio/page.html?deck=pgcth", "wait": 3000, "steps": colhead_reload_steps()},
             {"url": "/studio/page.html?deck=pgcth2", "wait": 3000, "steps": colhead_scan_steps()},
+            {"url": "/studio/page.html?deck=pgh1", "wait": 3000, "steps": head1_steps()},
             {"url": "/studio/page.html?deck=pgbal", "wait": 3000, "steps": balance_steps()},
             {"url": "/studio/page.html?deck=pgbal2", "wait": 3000, "steps": balance_scan_steps()},
             {"url": "/studio/page.html?deck=pgobj", "wait": 3000, "steps": obj_steps()},
@@ -1632,6 +1652,9 @@ def main():
             hd_ = _cth_doc(did_); full = page_doc.new_page(did_, hd_["title"]); full["blocks"] = hd_["blocks"]; full["page"]["columns"] = {"count": 2, "gap": 8}
             st_, r_, _ = call("PUT", f"/api/deck/{did_}", full)
             check(f"다단 표 머리글 시험 문서 {did_} 만들기 200", st_ == 200, (st_, r_))
+        hd_ = _cth_doc("pgh1"); full = page_doc.new_page("pgh1", "1단 표 머리글 사본"); full["blocks"] = hd_["blocks"]  # 1단 - 쪽을 넘는 머리글 표(ab122e7)
+        st_, r_, _ = call("PUT", "/api/deck/pgh1", full)
+        check("1단 표 머리글 시험 문서 pgh1 만들기 200", st_ == 200, (st_, r_))
         for did_ in ("pgbal", "pgbal2"):  # 구역 끝 단 균형(0bc87c3) - pgbal2 는 손대지 않고 PDF 비교용
             bd_ = _bal_doc(did_); full = page_doc.new_page(did_, bd_["title"]); full["blocks"] = bd_["blocks"]
             st_, r_, _ = call("PUT", f"/api/deck/{did_}", full)
