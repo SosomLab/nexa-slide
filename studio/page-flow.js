@@ -6,7 +6,7 @@
 //     · 다단 구역의 문단 가운데 = 그 줄부터의 꼬리를 감싸(span.pg-colpart - position relative) **보이는 곳만** 다음 단·다음 쪽 첫 단으로 옮긴다(colsplit).
 //       문단의 실제 자리(한 줄기)와 글자 수는 그대로라 편집 엔진이 그대로 돈다. 뒤 블록이 그 이동을 위 여백으로 받는다
 //     · 다단 구역의 표 가운데(행 사이) = 그 행부터의 행들을 **보이는 곳만** 다음 단·다음 쪽 첫 단으로 옮긴다(colrow - tr.pg-colrow 의 position relative).
-//       표의 실제 자리(한 줄기)와 구조는 그대로다. 머리글 행 되풀이는 하지 않는다(1차)
+//       표의 실제 자리(한 줄기)와 구조는 그대로다. 머리글 행이 있으면 그 사본(tr.pg-headrep)을 옮긴 조각의 머리에 되풀이한다
 //   빈 자리에는 글이 없어 nexa-text 의 위치 계산(글자 수)·한글 조합·선택이 그대로 돈다.
 //   NexaPageFlow.plan(items, H, G, linesOf) → {breaks, pages}  순수 계산(시험: tests/page_flow_check.js)
 //   NexaPageFlow.create(opts) → {schedule(), run(), clear(), pages()}  화면에 붙이기
@@ -147,9 +147,10 @@
         }
         mark(R[k - 1].bottom + shift);
         let paged = false; if (col < n - 1) col++; else { page++; col = 0; paged = true; }
-        const dy = slotTop() - (R[k].top + shift);
-        shift += dy; base += dy; carry += dy;
-        out.push({ id: it.id, type: "colrow", row: k, dcol: col - head, dy: base, page: paged });
+        const dy = slotTop() - (R[k].top + shift), hh = it.headH > 0 && it.headH < H / 2 ? it.headH : 0;  // 다음 단 머리에 머리글 행을 되풀이할 자리(1단의 행 나눔과 같은 조건)
+        // 머리글 사본은 표 안에 실제로 끼우는 행이라 그 높이(hh)만큼 뒤의 것이 저절로 내려간다 - 뒤 블록이 위 여백으로 받을 이동(carry)에는 넣지 않는다
+        shift += dy + hh; base += dy; carry += dy;
+        out.push({ id: it.id, type: "colrow", row: k, dcol: col - head, dy: base, head: hh, page: paged });
         from = k;
       }
       place[it.id] = head;
@@ -241,8 +242,8 @@
           for (const tr of el.rows) {
             if (tr.classList.contains("pg-gaprow") || tr.classList.contains("pg-headrep")) { gapRow = gapRow || tr; continue; }
             const rr = tr.getBoundingClientRect(), i = it.rows.length, cr = tr._pgCR ? tr._pgCR.dy : 0;  // cr = 다른 단으로 옮겨 보이는 만큼(세로) - 자연 위치에서는 뺀다
-            if (tr._pgCR && tr._pgCR.first) applied.push({ id, type: "colrow", at: i + "/" + tr._pgCR.dcol, h: cr });
-            if (gapRow && prevRaw !== null) { inner += Math.max(0, y(rr.top) - cr - prevRaw); applied.push({ id, type: "row", at: i, h: gapRow._h }); }
+            if (tr._pgCR && tr._pgCR.first) applied.push({ id, type: "colrow", at: i + "/" + tr._pgCR.dcol + (tr._pgCR.head ? "/h" : ""), h: cr });
+            if (gapRow && prevRaw !== null) { inner += Math.max(0, y(rr.top) - cr - prevRaw); if (!gapRow._colhead) applied.push({ id, type: "row", at: i, h: gapRow._h }); }  // 단 조각의 머리글 사본(_colhead)은 colrow 에 딸린 것
             gapRow = null; prevRaw = y(rr.bottom) - cr;
             for (const c of tr.cells) for (let s = 1; s < (c.rowSpan || 1); s++) blocked.add(i + s);
             if (i > 0 && it.rows[i - 1].head) blocked.add(i);
@@ -359,10 +360,17 @@
         return;
       }
       if (b.type === "colrow") {  // 그 행부터(다음 조각 앞까지)를 보이는 곳만 옮긴다 - 뒤에서부터 끼우므로 뒤 조각의 행은 이미 옮겨져 있다
+        const left = b.dcol * (el._pgStep || 0) + "px", top = b.dy + "px", heads = b.head && it.headN ? it.headN : 0;
         for (let k = b.row; k < it.rows.length; k++) {
           const tr = it.rows[k].tr; if (!tr || !tr.isConnected || tr._pgCR) break;
-          tr._pgCR = { dcol: b.dcol, dy: b.dy, first: k === b.row }; tr.classList.add("pg-colrow"); if (k === b.row) tr.classList.add("pg-colfirst");
-          tr.style.position = "relative"; tr.style.left = b.dcol * (el._pgStep || 0) + "px"; tr.style.top = b.dy + "px";
+          tr._pgCR = { dcol: b.dcol, dy: b.dy, first: k === b.row, head: heads > 0 }; tr.classList.add("pg-colrow"); if (k === b.row && !heads) tr.classList.add("pg-colfirst");
+          tr.style.position = "relative"; tr.style.left = left; tr.style.top = top;
+        }
+        const at = it.rows[b.row] && it.rows[b.row].tr;
+        if (at && at.isConnected) for (let k = 0; k < heads; k++) {  // 머리글 행의 사본 - 조각의 머리에, 같은 만큼 옮겨 보인다(고칠 수 없고 id 가 없다 - 1단의 되풀이와 같다)
+          const c = it.rows[k].tr.cloneNode(true); c.classList.add("pg-headrep", "pg-colrow"); if (k === 0) c.classList.add("pg-colfirst"); c.removeAttribute("data-id"); c.contentEditable = "false"; c._colhead = true;
+          for (const x of c.querySelectorAll("[data-id], [contenteditable]")) { x.removeAttribute("data-id"); x.removeAttribute("contenteditable"); x.classList.remove("nt-host"); }
+          c.style.position = "relative"; c.style.left = left; c.style.top = top; at.before(c);
         }
         return;
       }
@@ -423,7 +431,7 @@
         if (b.type === "split") b.at = b.off = offsetOfLine(byId.get(b.id), b.line);
         else if (b.type === "row") b.at = b.row;
         else if (b.type === "colsplit") { b.off = offsetOfLine(byId.get(b.id), b.line); b.at = b.off + "/" + b.dcol; b.h = b.dy; }
-        else if (b.type === "colrow") { b.at = b.row + "/" + b.dcol; b.h = b.dy; }
+        else if (b.type === "colrow") { const t = byId.get(b.id); b.at = b.row + "/" + b.dcol + (b.head && t && t.headN ? "/h" : ""); b.h = b.dy; }
       }
       for (const id of Object.keys(p.place)) if (p.place[id] > 0) p.breaks.push({ id, type: "col", at: p.place[id], h: 0 });
       // 블록마다 - 끼워 둔 것과 끼울 것이 다를 때만 고친다(글을 치는 동안 쓸데없이 DOM 을 건드리지 않게)
