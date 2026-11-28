@@ -165,6 +165,30 @@ const withRows = (items, cnt, bad) => items.map((it) => it.kind !== "table" ? it
 { // colSplit 을 끄면 전과 같이 표째 넘긴다
   const r = F.plan(withRows(two([800, { h: 500, kind: "table" }]), 10), H, G, null);
   check("50 colSplit 이 꺼져 있으면 표째 다음 단으로(전과 같다)", rbrief(r) === "b1:push:-800" && r.place.b1 === 1, rbrief(r) + " " + J(r.place)); }
+// 구역 끝 단 균형(opt.balance) - 구역 나누기로 끝나는 다단 구역의 마지막 쪽에서 단 높이를 고르게
+const BAL = { colSplit: true, balance: true };
+const sect = (list, tail) => { const a = stack([...list, ...tail]); return a.map((x, i) => ({ ...x, cols: i < list.length ? 2 : 1 })); };
+{ // 100 짜리 블록 6개(2단) + 1단 블록 - 균형 전: 왼쪽 단에 6개(600), 뒤 블록은 600 아래. 균형 뒤: 3개씩(300) · 뒤 블록은 300 아래
+  const r0 = F.plan(sect([100, 100, 100, 100, 100, 100], [100]), H, G, null, CS);
+  const r = F.plan(sect([100, 100, 100, 100, 100, 100], [100]), H, G, null, BAL);
+  check("51 구역 끝 단 균형 - 블록 6개가 3개씩 · 뒤 구역은 균형 잡힌 높이 아래에서 시작", brief(r0) === "" && J(r.place) === J({ b0: 0, b1: 0, b2: 0, b3: 1, b4: 1, b5: 1 }) && brief(r) === "b3:push:-300", brief(r0) + " / " + brief(r) + " " + J(r.place)); }
+{ // 문단 하나(10줄 × 50)를 반으로 - 5줄씩
+  const r = F.plan(sect([{ h: 500, kind: "p" }], [100]), H, G, (it) => lines(it, 10, 50), BAL);
+  check("52 단 균형 - 긴 문단 하나를 줄 수로 반씩(@5) · 뒤 구역이 그 아래", cbrief(r) === "b0:colsplit@5:1:-250 b1:push:-250", cbrief(r)); }
+{ // 문서 끝에서 끝나는 구역은 균형을 잡지 않는다(Word 와 같다)
+  const r = F.plan(two([100, 100, 100, 100, 100, 100]), H, G, null, BAL);
+  check("53 문서 끝의 다단 구역은 그대로(균형 없음)", brief(r) === "", brief(r)); }
+{ // 단 나누기가 든 구역은 그대로
+  const a = sect([100, { h: 10, kind: "colbreak" }, 100, 100, 100], [100]);
+  const r = F.plan(a, H, G, null, BAL), r0 = F.plan(a, H, G, null, CS);
+  check("54 단 나누기가 든 구역은 균형을 잡지 않는다(끈 것과 같다)", brief(r) === brief(r0), brief(r) + " / " + brief(r0)); }
+{ // 여러 쪽에 걸친 구역 - 마지막 쪽만 균형(앞 쪽은 꽉 채운다)
+  const a = sect([900, 900, 300, 300], [100]);
+  const r = F.plan(a, H, G, null, BAL);
+  check("55 두 쪽에 걸친 구역 - 앞 쪽은 그대로 채우고 마지막 쪽만 고르게(300 · 300)", r.pages === 2 && r.place.b2 === 0 && r.place.b3 === 1 && J(r.place) === J({ b0: 0, b1: 1, b2: 0, b3: 1 }), brief(r) + " " + J(r.place) + " p" + r.pages); }
+{ // balance 를 끄면 전과 같다
+  const a = sect([100, 100, 100, 100, 100, 100], [100]);
+  check("56 balance 가 꺼져 있으면 전과 같다", brief(F.plan(a, H, G, null, CS)) === "", brief(F.plan(a, H, G, null, CS))); }
 { // 1단 문서에는 영향 없음
   const r = F.plan(stack([800, { h: 500, kind: "p" }]), H, G, (it) => lines(it, 10, 50), CS);
   check("41 1단 문서는 colSplit 을 켜도 전과 같다(줄 사이 빈 자리)", brief(r) === "b1:split@4:200", brief(r)); }

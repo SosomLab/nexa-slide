@@ -998,7 +998,7 @@
     });
     cur = ed;
     // 실시간 쪽 나눔 - 쪽 경계에 빈 자리를 끼운다. 인쇄(브라우저·서버 Chrome)는 브라우저가 쪽을 나누므로 쉰다
-    flow = NexaPageFlow.create({ colSplit: true, /* 다단 구역의 문단을 단 경계에서 나눈다(PG-101 2차) */
+    flow = NexaPageFlow.create({ colSplit: true, /* 다단 구역의 문단을 단 경계에서 나눈다(PG-101 2차) */ balance: true, /* 구역 나누기로 끝나는 다단 구역의 마지막 쪽은 단 높이를 고르게 */
       host: $("#ed"), box: () => S.box, off: () => !!S.printing || !!S.printBack,
       saveSel: () => (document.activeElement === $("#ed") ? ed.selection() : null), restoreSel: (s) => ed.select(s.a, s.f),
       noteH, noteSep, prepare: numberNotes, columns: () => (S.deck.page || {}).columns,

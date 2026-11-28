@@ -19,12 +19,31 @@
    *  linesOf(item) → [{top, bottom, fn?}] 그 문단의 줄(넘칠 때만 부른다). 각주: 블록·줄·행의 fn = 달린 각주들의 높이 합, opt.sep = 구분선 높이 -
    *  각주는 그 참조가 놓인 쪽의 아래에 자리를 잡고 본문은 그만큼 덜 들어간다(돌려주는 notes = {쪽: 내준 높이}). 돌려주는 breaks = [{id, type: "push"|"split"|"row", h, gap?, line?, row?}] */
   function plan(items, H, G, linesOf, opt) {
-    const out = []; let shift = 0, page = 0, force = false, prevBottom = 0;
+    let r = core(items, H, G, linesOf, opt, null);
+    if (!(opt && opt.balance)) return r;
+    // 구역 끝 단 균형(opt.balance) - 다단 구역이 **구역 나누기로 끝나면**(단 수가 바뀐다) 그 구역의 마지막 쪽에서 단들의 높이를 고르게 한다(Word 의 이어지는 구역 나누기와 같다).
+    //   문서 끝에서 끝나는 구역 · 쪽/단 나누기가 든 구역은 그대로 둔다. 방법: 그 쪽에서 단이 쓸 수 있는 높이(cap)를 줄여 가며 "구역이 같은 쪽에서 끝나고 쪽 수가 늘지 않는" 가장 낮은 높이를 찾는다
+    const caps = {};
+    for (let i = 0; i < r.regions.length; i++) {
+      const g = r.regions[i]; if (!g || !g.closed || g.hasBreak) continue;
+      let lo = 0, hi = H, best = null;
+      for (let t = 0; t < 14 && hi - lo > 1; t++) {
+        const mid = (lo + hi) / 2; caps[i] = { page: g.endPage, cap: mid };
+        const x = core(items, H, G, linesOf, opt, caps);
+        if (x.regions[i] && x.regions[i].endPage === g.endPage && x.pages <= r.pages) { hi = mid; best = x; } else lo = mid;
+      }
+      if (best) { caps[i] = { page: g.endPage, cap: hi }; r = best; } else delete caps[i];
+    }
+    return r;
+  }
+  function core(items, H, G, linesOf, opt, caps) {
+    const out = []; let shift = 0, page = 0, force = false, prevBottom = 0, region = -1; const regions = [];  // regions[i] = 다단 구역 {endPage, closed(구역 나누기로 끝남), hasBreak}
     // 각주 - 쪽마다 아래쪽에 각주 자리를 내준다. res[쪽] = 그 쪽에 내준 높이(구분선 SEP 포함). 줄·행·블록의 fn = 거기 달린 각주들의 높이 합
     const res = {}, SEP = (opt && opt.sep) || 0;
     const start = (p) => p * (H + G), end = () => page * (H + G) + H;
     const need = (fn) => (fn > 0 ? fn + (res[page] ? 0 : SEP) : 0);        // 이 쪽에 각주 fn 을 더 놓는 데 드는 높이
-    const room = (fn) => end() - (res[page] || 0) - need(fn);                // 그 각주까지 놓고 본문이 쓸 수 있는 아래 끝
+    const capOf = () => { const c = caps && n > 1 ? caps[region] : null; return c && c.page === page ? slotTop() + c.cap : Infinity; };  // 단 균형 - 이 구역의 마지막 쪽에서 단이 쓸 수 있는 아래 끝
+    const room = (fn) => Math.min(end() - (res[page] || 0) - need(fn), capOf());  // 그 각주까지 놓고 본문이 쓸 수 있는 아래 끝
     const take = (fn) => { if (fn > 0) res[page] = (res[page] || 0) + need(fn); };
     const untake = (fn) => { if (fn > 0 && res[page]) { res[page] -= fn; if (res[page] <= SEP + EPS) delete res[page]; } };
     const emitPush = (it, h, paged) => {  // 블록의 위 여백으로 실제 자리를 옮긴다. 같은 블록의 밀기는 하나로 합친다
@@ -143,13 +162,16 @@
       if (Math.abs(carry) > EPS) { emitPush(it, carry, false); carry = 0; }  // 앞 문단이 단을 넘어가며 생긴 이동을 이 블록의 실제 자리로 옮긴다
       if (n === 1 && cn === 1) settle(it.top + shift);
       if (cn !== n) {  // 단 수가 바뀐다 - 지금 쪽에서 가장 아래까지 내려간 단의 끝에서 새 구역이 시작한다
-        mark(-Infinity); n = cn; col = 0; regionPage = page; regionTop = colMax + Math.max(0, it.top - prevBottom);  /* 앞 구역 끝 + 블록 사이의 자연 간격 */
+        mark(-Infinity);
+        if (n > 1 && regions[region]) { regions[region].endPage = page; regions[region].closed = true; }
+        if (cn > 1) { region++; regions[region] = { endPage: page, closed: false, hasBreak: false }; }
+        n = cn; col = 0; regionPage = page; regionTop = colMax + Math.max(0, it.top - prevBottom);  /* 앞 구역 끝 + 블록 사이의 자연 간격 */
         shiftTo(it, regionTop);
       }
       if (force) { if (n > 1) moveSlot(it, true); else push(it); force = false; forceCol = false; }
       if (forceCol) { if (n > 1) moveSlot(it); else push(it); forceCol = false; }
-      if (it.kind === "break") { force = true; if (n > 1) place[it.id] = col; mark(it.bottom + shift); prevBottom = it.bottom; continue; }
-      if (it.kind === "colbreak") { forceCol = true; if (n > 1) place[it.id] = col; mark(it.bottom + shift); prevBottom = it.bottom; continue; }
+      if (it.kind === "break") { force = true; if (n > 1) { place[it.id] = col; regions[region].hasBreak = true; } mark(it.bottom + shift); prevBottom = it.bottom; continue; }
+      if (it.kind === "colbreak") { forceCol = true; if (n > 1) { place[it.id] = col; regions[region].hasBreak = true; } mark(it.bottom + shift); prevBottom = it.bottom; continue; }
       const fn = it.fn || 0;
       if (n > 1) {
         const over = it.bottom + shift > room(fn) + EPS;
@@ -165,7 +187,8 @@
       prevBottom = it.bottom;
     }
     if (items.length && n === 1) { const y = items[items.length - 1].bottom + shift; while (y > start(page + 1) + EPS) page++; }
-    return { breaks: out, pages: page + 1, notes: res, place };
+    if (n > 1 && regions[region]) regions[region].endPage = page;
+    return { breaks: out, pages: page + 1, notes: res, place, regions };
   }
 
   /** 화면에 붙인다. opts: host(#ed) · box() → NexaPage.pageBox · gap 쪽 사이 틈(px) · off() → true 면 쉰다(인쇄)
@@ -393,7 +416,7 @@
         lastW = host.offsetWidth; stale = false;
       }
       const mm = host.offsetWidth / box.cw, H = box.ch * mm, G = (box.b + box.t) * mm + GAP;
-      const m = measure(), p = plan(m.items, H, G, linesOf, { sep: opts.noteSep ? opts.noteSep() : 0, colSplit: !!opts.colSplit }), byId = new Map(m.items.map((it) => [it.id, it]));
+      const m = measure(), p = plan(m.items, H, G, linesOf, { sep: opts.noteSep ? opts.noteSep() : 0, colSplit: !!opts.colSplit, balance: !!opts.balance }), byId = new Map(m.items.map((it) => [it.id, it]));
       for (const b of p.breaks) {
         if (b.type === "split") b.at = b.off = offsetOfLine(byId.get(b.id), b.line);
         else if (b.type === "row") b.at = b.row;
