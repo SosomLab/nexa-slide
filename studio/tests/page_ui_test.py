@@ -1370,7 +1370,15 @@ def colhead_scan_steps():
     return [step("다단 표 머리글 ⑥ 화면 쪽별 머리글 글(HDXa) 개수·행 표지(서버 Chrome PDF 와 비교용 - 손대지 않은 같은 문서 pgcth2)",
                  H + "const tick=(ms)=>new Promise(r=>setTimeout(r,ms||200));await tick(1500);const shs=[...document.querySelectorAll('.pg-sheet')].map(x=>x.getBoundingClientRect());const hd=shs.map(()=>0),per=shs.map(()=>new Set()),rg=document.createRange(),tw=document.createTreeWalker(document.querySelector('#ed'),4);let n;"
                      "while((n=tw.nextNode())){const re=/R\\d{2}a|HDXa/g;let m;while((m=re.exec(n.data))){rg.setStart(n,m.index);rg.setEnd(n,m.index+m[0].length);const r=rg.getClientRects()[0];if(!r)continue;const k=shs.findIndex(x=>r.top>=x.top-1&&r.bottom<=x.bottom+1);if(k<0)continue;if(m[0]==='HDXa')hd[k]++;else per[k].add(m[0]);}}"
-                     "const reps=document.querySelectorAll('#ed tr.pg-headrep').length;return reps>=2?'CTHSCREEN='+JSON.stringify({pages:S.pages,reps,hd,per:per.map(x=>[...x].sort())}):'BAD reps '+reps;", dump=True)]
+                     "const reps=document.querySelectorAll('#ed tr.pg-headrep').length;return reps>=2?'CTHSCREEN='+JSON.stringify({pages:S.pages,reps,hd,per:per.map(x=>[...x].sort())}):'BAD reps '+reps;", dump=True),
+            step("다단 배율 - 150% 로 키웠다가 100% 로 되돌리면 처음과 같은 배치(표 행·머리글 사본·문단마다 왼쪽·위 ±1px · 쪽 수 · 사본 수 · 옮겨 그린 행 수) · 150% 에서도 걸친 줄·행 없음",
+                 H + FL + "await settle();const snap=()=>{const pt=document.querySelector('#paper').getBoundingClientRect();const a=[];for(const e of document.querySelector('#ed').children){if(e.tagName==='TABLE'){for(const r of e.rows){if(r.classList.contains('pg-gaprow'))continue;const q=r.getBoundingClientRect();a.push([Math.round(q.left-pt.left),Math.round(q.top-pt.top),r.classList.contains('pg-headrep')?1:0]);}}"
+                          "else{const q=e.getBoundingClientRect();a.push([Math.round(q.left-pt.left),Math.round(q.top-pt.top),2]);}}return {a,pages:S.pages,reps:document.querySelectorAll('#ed tr.pg-headrep').length,cr:document.querySelectorAll('#ed tr.pg-colrow').length};};"
+                          "chg('#selZoom','1');await settle();const s0=snap();chg('#selZoom','1.5');await settle();const b15=audit().slice(0,3),p15=S.pages,z15=getComputedStyle(document.querySelector('#paper')).zoom;chg('#selZoom','1');await settle();const s1=snap();"
+                          "try{localStorage.removeItem('nexaPageZoom');}catch(e){}"
+                          "const bad=s0.a.map((x,i)=>!s1.a[i]||Math.abs(s1.a[i][0]-x[0])>1||Math.abs(s1.a[i][1]-x[1])>1||s1.a[i][2]!==x[2]?i:-1).filter(i=>i>=0);"
+                          "return z15==='1.5'&&s0.a.length>=64&&s1.a.length===s0.a.length&&!bad.length&&s1.pages===s0.pages&&s1.reps===s0.reps&&s1.cr===s0.cr&&s0.reps>=2&&!b15.length&&p15===s0.pages&&audit().length===0"
+                          " || JSON.stringify({z15,n0:s0.a.length,n1:s1.a.length,bad:bad.slice(0,5).map(i=>[i,s0.a[i],s1.a[i]]),p:[s0.pages,p15,s1.pages],reps:[s0.reps,s1.reps],cr:[s0.cr,s1.cr],b15}).slice(0,500);")]
 
 
 def head1_steps():
