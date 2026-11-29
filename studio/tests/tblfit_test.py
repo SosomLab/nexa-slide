@@ -109,7 +109,7 @@ def main():
     return 1 if FAILS else 0
 
 
-N = 16  # 위 11 + 명령(scale_fonts --fit-tables) 5
+N = 20  # 위 11 + 명령(scale_fonts --fit-tables) 5 + 서버 /api/fittables 4
 
 
 def cli_cases():
@@ -117,6 +117,7 @@ def cli_cases():
     import json
     import subprocess
     import time
+    import urllib.error
     import urllib.request
     import tmpfiles
     port = 5693
@@ -163,6 +164,29 @@ def cli_cases():
                   (up, r.returncode, r.stdout[-300:], r.stderr[-400:], n0, nled(), t1))
             r = run("--fit-tables")
             check("16 한 번 더 - 넘치는 행이 없어 '바꾼 슬라이드가 없다' · 원장 그대로", r.returncode == 0 and "바꾼 슬라이드가 없다" in r.stdout and nled() == n0 + 1, (r.returncode, r.stdout[-300:], r.stderr[-300:], nled()))
+            # 서버 표 맞춤 API(27e30ca - 편집기가 칸 글을 고친 뒤·"열 너비 자동"을 켠 뒤 부른다) - 덱 파일은 건드리지 않는다
+            def fit(body):
+                rq = urllib.request.Request(f"http://127.0.0.1:{port}/api/fittables/tf", data=json.dumps(body, ensure_ascii=False).encode(), method="POST", headers={"Content-Type": "application/json"})
+                try:
+                    with urllib.request.urlopen(rq, timeout=15) as rr:
+                        return rr.status, json.loads(rr.read())
+                except urllib.error.HTTPError as e:
+                    return e.code, json.loads(e.read() or b"{}")
+            raw1, n1 = f.read_bytes(), nled()
+            st, j = fit({"slide": slide()})
+            t = ((j.get("slide") or {}).get("elements") or [{}, {}])[1]
+            check("17s /api/fittables - 넘치는 표(사용자 지정 열) → changed · 그 장의 rowH 합 = h > 138 · 열 그대로 · 덱 파일·원장 그대로",
+                  st == 200 and j.get("changed") is True and isinstance(t.get("rowH"), list) and sum(t["rowH"]) == t.get("h", 0) > 138 and "colW" not in t and f.read_bytes() == raw1 and nled() == n1, (st, str(j)[:300]))
+            st, j = fit({"slide": slide(True, "auto")})
+            t = ((j.get("slide") or {}).get("elements") or [{}, {}])[1]
+            want = check_layout.table_col_fit(slide(True, "auto")["elements"][1])
+            check("18s /api/fittables - 열 너비 자동 표(colMode 없음) → colW = table_col_fit(엔진 기준 · 합 = 표 너비) · 행도 맞춤",
+                  st == 200 and j.get("changed") is True and t.get("colW") == want and sum(t.get("colW") or [0]) == 1152 and isinstance(t.get("rowH"), list), (st, t.get("colW"), want))
+            st, j = fit({"slide": slide(False)})
+            check("19s /api/fittables - 넘치지 않는 장 → changed false · slide null", st == 200 and j.get("changed") is False and j.get("slide") is None, (st, j))
+            st1, j1 = fit({})
+            st2, j2 = fit({"slide": {"id": "s9"}})
+            check("20s /api/fittables - slide 없음 · elements 없음 → 400 'slide 필요'", st1 == 400 and st2 == 400 and "slide 필요" in str(j1) + str(j2), (st1, j1, st2, j2))
         finally:
             srv.terminate()
             try:
