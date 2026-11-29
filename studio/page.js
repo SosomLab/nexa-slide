@@ -610,7 +610,25 @@
       railSig = sig;
       frames.innerHTML = Array.from({ length: n }, (_, i) => `<div class="thumb" data-i="${i}" title="${i + 1}쪽으로" style="top:${(i * g.step * g.k).toFixed(1)}px;height:${(g.ph * g.k).toFixed(1)}px"><span class="num">${i + 1}</span></div>`).join("");
     }
-    railMark(true);
+    railMark(true); railBadges();
+  }
+  /** 쪽 카드의 배지 - 그 쪽에 놓인 블록에 걸린 AI 요청(대기 · 처리 중)과 확인하지 않은 변경 수(슬라이드 미리보기의 배지와 같은 뜻) */
+  function railBadges() {
+    if (!railOn() || !geo) return;
+    const n = S.pages || 1, req = new Array(n).fill(0), work = new Array(n).fill(0), chg = new Array(n).fill(0), pageOf = new Map();
+    for (const el of $("#ed").children) { if (!el.dataset.id) continue; const p = Math.min(n - 1, elPos(el).page); pageOf.set(el.dataset.id, p); if (el.classList.contains("chg-on")) chg[p]++; }
+    for (const r of S.reqs || []) {
+      if (r.status !== "open" && r.status !== "working") continue;
+      const id = [r.element, r.slide, ...(r.elements || [])].find((x) => x && pageOf.has(x)); if (!id) continue;  // 문서 전체에 건 요청은 쪽에 달지 않는다
+      (r.status === "working" ? work : req)[pageOf.get(id)]++;
+    }
+    for (const el of $$("#railFrames .thumb")) {
+      const i = +el.dataset.i, h = (req[i] ? `<span class="bd req" title="세션에 보낸 요청(대기)">요청${req[i]}</span>` : "") + (work[i] ? `<span class="bd work" title="세션이 처리 중">처리${work[i]}</span>` : "") + (chg[i] ? `<span class="bd chg" title="확인하지 않은 변경">변경${chg[i]}</span>` : "");
+      let box = el.querySelector(".badges");
+      if (!h) { if (box) el.removeChild(box); continue; }
+      if (!box) { box = document.createElement("div"); box.className = "badges"; el.appendChild(box); }
+      if (box.innerHTML !== h) box.innerHTML = h;
+    }
   }
   /** 쪽 나눔이 끝날 때마다 불린다 - 치는 동안은 미루고 잠깐 멈추면 다시 그린다 */
   function railSoon(ms) { if (!railOn()) return; clearTimeout(railT); railT = setTimeout(drawRail, ms === undefined ? 500 : ms); }
@@ -1062,7 +1080,7 @@
         if (T.isText(b)) { cur = ed; ed.focus(); ed.select({ id: b.id, off: 0 }, { id: b.id, off: 0 }); }
         return true;
       },
-      marks: (map) => { for (const el of $("#ed").children) el.classList.toggle("chg-on", !!el.dataset.id && map.has(el.dataset.id)); },
+      marks: (map) => { for (const el of $("#ed").children) el.classList.toggle("chg-on", !!el.dataset.id && map.has(el.dataset.id)); railBadges(); },
       restore: async (d, file) => {  // 기록의 문서로 - 실행 취소에 남기고, 저장은 원장에 action restore 로
         if (!d || d.kind !== "page" || !Array.isArray(d.blocks) || !d.blocks.length) { toast("기록을 읽지 못했습니다(페이지 문서가 아님)"); return false; }
         snapshot("restore"); S.deck = d; cur = ed; S.pick = null; pickObj(null);
@@ -1188,7 +1206,7 @@
       buildBody: () => { const ids = reqBlocks(), body = { slide: ids[0] || null }; if (ids.length) { body.element = ids[0]; if (ids.length > 1) body.elements = ids.slice(0, 50); } return body; },
       beforeSend: async () => { stopSave(); if (S.dirty) await save(); },  // 세션이 지금 화면 내용을 보고 고치게 먼저 저장
       emptyText: () => "최근 요청이 없습니다<br>문단을 고르고 위에 적어 보내세요.",
-      onRender: (info) => { $("#sideBtn").title = "오른쪽 패널 접기/펴기 (Ctrl+\\)" + (info.open ? ` · 열린 AI 요청 ${info.open}건` : ""); },
+      onRender: (info) => { $("#sideBtn").title = "오른쪽 패널 접기/펴기 (Ctrl+\\)" + (info.open ? ` · 열린 AI 요청 ${info.open}건` : ""); railBadges(); },
       onDeckChanged: () => poll(),
     });
     if (!PANEL) return;
