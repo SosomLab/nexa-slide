@@ -88,7 +88,8 @@
   body.noright main { grid-template-columns: var(--railW, 226px) 1fr 0; }
   body.noright #right { display: none; }
   /* 왼쪽 미리보기 접기 - 페이지 편집기의 쪽 미리보기와 같은 단추(◧)·같은 단축키(Ctrl+Shift+\) */
-  body.norail main { grid-template-columns: 0 1fr var(--rightW, 392px); } body.norail.noright main { grid-template-columns: 0 1fr 0; }
+  /* #left 가 격자에서 빠지므로(display none) 열도 하나 줄인다 - 0 폭 열을 남기면 가운데가 그 열로 밀린다 */
+  body.norail main { grid-template-columns: 1fr var(--rightW, 392px); } body.norail.noright main { grid-template-columns: 1fr 0; }
   body.norail #left { display: none; }
   /* 왼쪽 레일 */
   #left { overflow-y: auto; padding: 10px 8px 80px 10px; position: relative; }
