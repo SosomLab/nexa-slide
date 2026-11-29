@@ -2067,8 +2067,9 @@ ${names}
     // 보기와 같은 자리·같은 글꼴: 그려진 칸에서 글꼴·줄 높이·글 상자의 자리를 그대로 가져온다(전에는 맑은 고딕 고정 · 줄 높이 반올림 · 줄 수를 \n 으로만 세어
     //   줄이 넘어간 글은 편집 상자에서 아래로 밀리고 줄 나눔도 달랐다 - 사용자 지적 2026-11-29). 그려진 칸을 못 찾으면 위 계산 그대로
     const view = cellNode(el, rc, mg, nc), vct = view && view.querySelector(".rs-ct"), vcs = view ? getComputedStyle(view) : null;
-    if (vct) { const a = view.getBoundingClientRect(), b = vct.getBoundingClientRect(); pt = Math.max(0, (b.top - a.top) / scale); pl = Math.max(0, (b.left - a.left) / scale); pr = Math.max(0, (a.right - b.right) / scale); }
-    Object.assign(ed.style, { left: bx + "px", top: by + "px", width: bw + "px", minHeight: bh + "px", fontSize: sz + "px", lineHeight: vcs ? vcs.lineHeight : lh + "px", padding: `${pt}px ${pr}px ${pad[2]}px ${pl}px`, display: "block", textAlign: cell.align || "left",
+    let up = 0;  // 글이 칸보다 커서 위로 넘쳐 있으면(가운데·아래 맞춤) 편집 상자도 그만큼 위에서 시작한다 - 보기와 같은 자리
+    if (vct) { const a = view.getBoundingClientRect(), b = vct.getBoundingClientRect(), top = (b.top - a.top) / scale; up = Math.min(0, top); pt = Math.max(0, top); pl = Math.max(0, (b.left - a.left) / scale); pr = Math.max(0, (a.right - b.right) / scale); }
+    Object.assign(ed.style, { left: bx + "px", top: by + up + "px", width: bw + "px", minHeight: bh - up + "px", fontSize: sz + "px", lineHeight: vcs ? vcs.lineHeight : lh + "px", padding: `${pt}px ${pr}px ${pad[2]}px ${pl}px`, display: "block", textAlign: cell.align || "left",
       fontFamily: vcs ? vcs.fontFamily : mono ? "Consolas, 'Malgun Gothic', monospace" : "'Malgun Gothic', sans-serif", fontWeight: cell.bold ? "700" : "", fontStyle: cell.italic ? "italic" : "" });
     ed.textContent = raw; ed.spellcheck = true;
     $("#stage").appendChild(ed);
