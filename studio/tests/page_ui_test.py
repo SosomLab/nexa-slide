@@ -1452,6 +1452,40 @@ def colline_doc_steps():
     ]
 
 
+def _zm_doc():
+    """3단 조합(구분선 · 단 균형 · 머리글 표 · 각주) - 개발 세션 combo_probe.py 의 doc(3, 45) 그대로. 배율을 되돌렸을 때 배치가 달라지던 문서(6aac054 전: 문단 조각 2 → 3)"""
+    def para(pid, t, fn=None):
+        runs = [{"t": t}]
+        if fn:
+            runs += [{"t": "각주말", "fn": fn + " 각주 글"}, {"t": " 끝."}]
+        return {"id": pid, "type": "p", "runs": runs}
+
+    def cell(cid, t):
+        return {"id": cid, "blocks": [{"id": cid + "p", "type": "p", "runs": [{"t": t}]}]}
+    rs = [{"id": "trh", "head": True, "cells": [cell("tha", "HDA"), cell("thb", "HDB")]}]
+    rs += [{"id": f"tr{k:03d}", "cells": [cell(f"tc{k:03d}a", f"T{k:03d}Z"), cell(f"tc{k:03d}b", "칸 " * (1 + k % 3))]} for k in range(1, 46)]
+    body = [para(f"a{i:02d}", f"K{i:02d}Z " + "가나다라 마바사 아자차카 " * (2 + i % 4), {3: "F01Z", 9: "F02Z"}.get(i)) for i in range(1, 13)]
+    body += [{"id": "tb", "type": "table", "cols": [35, 65], "rows": rs}]
+    body += [para(f"b{i:02d}", f"K{20 + i:02d}Z " + "하나둘셋넷 다섯여섯 " * (2 + i % 3), {4: "F03Z"}.get(i)) for i in range(1, 9)]
+    return ([para("h1", "제목 K00Z 한 단"), {"id": "s1", "type": "break", "kind": "section", "columns": {"count": 3, "gap": 6, "line": True}}] + body
+            + [{"id": "s2", "type": "break", "kind": "section", "columns": {"count": 1}}, para("t1", "뒤 구역 K99Z 한 단 " + "가나다 " * 40)])
+
+
+def zoom_combo_steps():
+    """배율을 되돌린 뒤 다단 배치가 처음과 같다(6aac054) - 3단 조합 문서. 판정 = 문단 조각 수 같음 + 쪽·단별 글 아래 끝 ±1px(고치기 전에는 조각 2 → 3 · 단 끝 자리가 달라졌다)"""
+    return [step("다단 배율(3단 조합 - 구분선·단 균형·머리글 표·각주) - 150% → 100% 로 되돌리면 처음과 같음: 문단 조각(.pg-colpart) 수 · 쪽·단별 글 아래 끝(±1px) · 쪽 수 · 머리글 사본·옮겨 그린 행·구분선 수 · 뒤 구역 자리 · 100% 에서 걸친 줄 없음",
+                 H + FL + "await settle();const snap=()=>{const er=document.querySelector('#ed').getBoundingClientRect(),cw=er.width/3,mb={},rg=document.createRange();"
+                          "const add=(r)=>{if(!(r.width>0&&r.height>0))return;const p=pageAt(r.top,r.bottom),k=p+':'+Math.min(2,Math.floor((r.left-er.left+2)/cw));mb[k]=Math.max(mb[k]||0,Math.round(r.bottom-er.top));};"
+                          "for(const e of document.querySelector('#ed').children){const id=e.dataset.id||'';if(e.tagName==='TABLE'){for(const tr of e.rows)if(!tr.classList.contains('pg-gaprow'))add(tr.getBoundingClientRect());continue;}"
+                          "if(!/^[ab]\\d/.test(id))continue;const tw=document.createTreeWalker(e,4);let n;while((n=tw.nextNode())){rg.selectNodeContents(n);for(const r of rg.getClientRects())add(r);}}"
+                          "const cnt=(q)=>document.querySelectorAll(q).length;return {mb,pages:S.pages,parts:cnt('#ed .pg-colpart'),reps:cnt('#ed tr.pg-headrep'),cr:cnt('#ed tr.pg-colrow'),lines:cnt('#scroll > #paper #covers .pg-colline'),tail:Math.round(el('t1').getBoundingClientRect().top-er.top)};};"
+                          "chg('#selZoom','1');await settle();const A=snap();chg('#selZoom','1.5');await settle();const b15=audit().slice(0,6),p15=S.pages;window.__zm15=b15;chg('#selZoom','1');await settle();const C=snap();const a100=audit().slice(0,3);try{localStorage.removeItem('nexaPageZoom');}catch(e){}"
+                          "const ks=[...new Set([...Object.keys(A.mb),...Object.keys(C.mb)])].sort();const bad=ks.filter(k=>!(Math.abs((A.mb[k]||0)-(C.mb[k]||0))<=1));"
+                          "return A.pages>=2&&A.parts>=1&&A.reps>=1&&A.lines>=2&&ks.length>=4&&!bad.length&&C.parts===A.parts&&C.pages===A.pages&&C.reps===A.reps&&C.cr===A.cr&&C.lines===A.lines&&Math.abs(C.tail-A.tail)<=1&&p15===A.pages&&!a100.length"
+                          " || JSON.stringify({bad:bad.map(k=>[k,A.mb[k],C.mb[k]]),parts:[A.parts,C.parts],pages:[A.pages,p15,C.pages],reps:[A.reps,C.reps],cr:[A.cr,C.cr],lines:[A.lines,C.lines],tail:[A.tail,C.tail],b15,a100,A:A.mb}).slice(0,600);"),
+            step("  (덤프) 다단 배율(3단 조합) - 150% 에서 쪽 본문 밖에 걸친 줄(없으면 '없음' - 판정 아님 · PG-121)", "return (window.__zm15||[]).length?JSON.stringify(window.__zm15):'없음';", dump=True)]
+
+
 def poll_del_steps():
     return [
         step("밖의 변경 ③ 문서를 API 로 지움 → 상태 칩 '지워진 문서' · 그 뒤 6.5초 동안 이 문서로 나가는 요청 0(폴링 멈춤)",
@@ -1682,6 +1716,7 @@ def main():
             {"url": "/studio/page.html?deck=pgcth", "wait": 3000, "steps": colhead_reload_steps()},
             {"url": "/studio/page.html?deck=pgcth2", "wait": 3000, "steps": colhead_scan_steps()},
             {"url": "/studio/page.html?deck=pgh1", "wait": 3000, "steps": head1_steps()},
+            {"url": "/studio/page.html?deck=pgzm", "wait": 3000, "steps": zoom_combo_steps()},
             {"url": "/studio/page.html?deck=pgbal", "wait": 3000, "steps": balance_steps()},
             {"url": "/studio/page.html?deck=pgbal2", "wait": 3000, "steps": balance_scan_steps()},
             {"url": "/studio/page.html?deck=pgcln", "wait": 3000, "steps": colline_steps()},
@@ -1739,6 +1774,9 @@ def main():
         sb3_, rb3_, _ = call("PUT", "/api/deck/pgclnx", ok3_)
         check("단 구분선 ⑦ 저장 검사 - line 이 true/false 가 아니면 거절(문서 page.columns · 구역 나누기 columns 둘 다 400) · line 이 없으면 통과(200)",
               sb_ == 400 and sb2_ == 400 and sb3_ == 200, json.dumps({"page": [sb_, str(rb_)[:120]], "break": [sb2_, str(rb2_)[:120]], "none": sb3_}, ensure_ascii=False))
+        full = page_doc.new_page("pgzm", "다단 배율 - 3단 조합"); full["blocks"] = _zm_doc()  # 배율을 되돌린 뒤 배치(6aac054)
+        st_, r_, _ = call("PUT", "/api/deck/pgzm", full)
+        check("다단 배율 시험 문서 pgzm(3단 조합) 만들기 200", st_ == 200, (st_, r_))
         for did_ in ("pgbal", "pgbal2"):  # 구역 끝 단 균형(0bc87c3) - pgbal2 는 손대지 않고 PDF 비교용
             bd_ = _bal_doc(did_); full = page_doc.new_page(did_, bd_["title"]); full["blocks"] = bd_["blocks"]
             st_, r_, _ = call("PUT", f"/api/deck/{did_}", full)
