@@ -52,6 +52,7 @@ content 로 만드는 덱은 내용 파일에 `"fontScale": 1.2` 를 두면 `bui
 | `t1.overlap.text-crosses-border` | WARNING | 글자 영역이 다른 도형의 경계에 걸침(시퀀스 다이어그램 이름표처럼 의도일 수 있음 — 눈으로 확인) |
 | `t2.cutoff.spill` | ERROR(15% 이상)/WARNING | 글자가 자기 상자보다 높음(줄 수 추정) · 줄바꿈 없는 줄이 폭을 넘음 · 코드/실행계획 줄 수가 상자보다 김 |
 | `t2.cutoff.container` | WARNING | 글자 영역이 그것을 담은 도형 밖으로 나감 |
+| `t2.cutoff.cell` | ERROR | 표 칸의 글이 행 높이를 넘침(화면에서 이웃 행과 겹친다) - 행 높이 = max(레이아웃 값, 글 높이)로 빌드가 맞추므로 손으로 고정한 `rowH` 가 작을 때 남는다 |
 | `t3.offslide` | ERROR | 요소가 1280×720 밖으로 나감 |
 | `t4.font.min` | ERROR | 글자 크기 < 역할별 최소 pt(pt = px × 0.75). 기본 `default` 9pt · `footnotes` 7pt |
 | `t5.mono.align` | WARNING | 실행계획의 `\|` 열 위치가 줄마다 다름(강조 표시를 뺀 원문 기준) |

@@ -185,7 +185,8 @@
 | `nexa-format.js` | 글자 서식 단추 `[data-mark]`(NexaFormat.html/bind/sync) - 페이지 서식 막대 `#fmtMarks` · 슬라이드 편집 중 서식 줄 `#ftb`(PG-043) | ● | - | ● |
 | `nexa-requests.js` | 요청 관리(요청 만들기·목록·상태) | ● | ● | ● |
 | `nexa-reqpanel.js` | AI 요청 패널 배선(NexaReqPanel.mount - 세션 표시·요청 모듈·보내기·목록·이벤트·판 따라가기, 화면별 차이는 어댑터) - 98c19d1 페이지 · 9251708 시트. 슬라이드는 초안·메모 흐름이 달라 묶지 않음 | - | ● | ● |
-| `nexa-side.js` · `nexa-side.css` | 옆 패널 공통(NexaSide.mount - 탭 전환·기억 · 기록 · 변경: 원장 묶음·확인함·최근 N개·표시 끄기·출처 필터·직전으로·항목→블록 · 화면별 차이는 어댑터) - 9724444 페이지. **다음 = 시트(sheetside.js 219~412행)·슬라이드를 이 모듈로** | (예정) | (예정) | ● |
+| `nexa-side.js` · `nexa-side.css` | 옆 패널 공통(NexaSide.mount - 탭 전환·기억 · 기록 · 변경: 원장 묶음·확인함·최근 N개·표시 끄기·출처 필터·직전으로·항목→블록 · 화면별 차이는 어댑터) - 9724444 페이지 · 7cb7883 시트(sheetside.js 에는 셀·그림 속성 · 격자 점선 · AI 초록 표시만). **다음 = 슬라이드** | (예정) | ● | ● |
+| `nexa-decktabs.js` | 덱 탭 막대(NexaDeckTabs.mount - ☰ · 덱 탭(유형 기호 + 제목 · ★ · on) · ＋ · 오른쪽 클릭 제목·복제·시작 덱·삭제·새 덱… · 넘치면 ‹ › · onVersion 으로 다른 창의 덱 변화 따라가기) - 161e72c | (같은 모양 - studio.js 자체) | ● | ● |
 | `wsession.js` | 세션 칩·웹 AI 세션 | ● | ● | ● |
 | `nexa-merge.js` | 3-way 병합(서버 deckmerge.py 와 같은 규칙) | ● | ● | ● |
 | `nexa-live.js` | 실시간 동시 편집 2단계 - 페이지는 ae76948(밖의 저장 즉시 반영 · "함께 N" 칩 · 문단 왼쪽 색 띠 · 지워진 문서는 `NexaLive.stop()`) | ● | ● | ● |
