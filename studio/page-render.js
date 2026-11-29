@@ -81,19 +81,31 @@
 
   /** 표 테두리 종류의 클래스 - border: none(배치용, 테두리 없음) · inner-v(칸 사이 세로선만) */
   const tableClass = (b) => (b.border === "none" ? " pg-noborder" : b.border === "inner-v" ? " pg-noborder pg-innerv" : "");
+  /** 표·행·칸의 모양 - 편집 화면(page.js tableEl)과 인쇄·미리 보기가 같은 함수를 쓴다(한 기준).
+   *  표: width(본문 너비의 % · 없으면 100) · align(left 기본 | center | right - 너비가 100 보다 작을 때) / 행: h(mm · 최소 높이 - 글이 많으면 늘어난다) / 칸: fill · valign(top 기본 | middle | bottom) */
+  function tableLook(t, b) {
+    const w = +b.width;
+    if (!(w >= 10 && w < 100)) return;
+    t.style.width = w + "%";
+    if (b.align === "center") { t.style.marginLeft = "auto"; t.style.marginRight = "auto"; } else if (b.align === "right") t.style.marginLeft = "auto";
+  }
+  function rowLook(tr, row) { if (+row.h > 0) tr.style.height = +row.h + "mm"; }
+  function cellLook(td, c, ctx) {
+    if (c.fill) td.style.backgroundColor = ctx && ctx.color ? ctx.color(c.fill) : c.fill;
+    if (c.valign === "middle" || c.valign === "bottom") td.style.verticalAlign = c.valign;
+  }
   function tableEl(doc, b, ctx) {
-    const d = (ctx && ctx.document) || document, t = d.createElement("table"); t.className = "pg-table" + tableClass(b);
+    const d = (ctx && ctx.document) || document, t = d.createElement("table"); t.className = "pg-table" + tableClass(b); tableLook(t, b);
     const total = b.cols.reduce((a, c) => a + c, 0) || 1, cg = d.createElement("colgroup");
     for (const c of b.cols) { const col = d.createElement("col"); col.style.width = (c / total * 100).toFixed(3) + "%"; cg.appendChild(col); }
     t.appendChild(cg);
     const body = d.createElement("tbody");
     for (const row of b.rows) {
-      const tr = d.createElement("tr"); tr.dataset.id = row.id; if (row.head) tr.className = "head";
+      const tr = d.createElement("tr"); tr.dataset.id = row.id; if (row.head) tr.className = "head"; rowLook(tr, row);
       for (const c of row.cells) {
         const td = d.createElement(row.head ? "th" : "td"); td.dataset.id = c.id;
         if (c.colspan > 1) td.colSpan = c.colspan; if (c.rowspan > 1) td.rowSpan = c.rowspan;
-        if (c.fill) td.style.backgroundColor = ctx && ctx.color ? ctx.color(c.fill) : c.fill;
-        if (c.valign) td.style.verticalAlign = c.valign;
+        cellLook(td, c, ctx);
         renderInto(td, doc, c.blocks && c.blocks.length ? c.blocks : [{ id: c.id + "-p", type: "p", runs: [] }], ctx);
         tr.appendChild(td);
       }
@@ -232,5 +244,5 @@
 `;
   function injectCss(d) { d = d || document; if (d.getElementById("pg-css")) return; const s = d.createElement("style"); s.id = "pg-css"; s.textContent = CSS; d.head.appendChild(s); }
 
-  root.NexaPage = { SIZES, LIST_INDENT, pageBox, styleOf, numberLabel, markers, blockCss, decorate, tableGrid, tableClass, blockEl, objectSvg, objectEl, renderInto, CSS, injectCss };
+  root.NexaPage = { SIZES, LIST_INDENT, pageBox, styleOf, numberLabel, markers, blockCss, decorate, tableGrid, tableClass, tableLook, rowLook, cellLook, blockEl, objectSvg, objectEl, renderInto, CSS, injectCss };
 })(typeof window !== "undefined" ? window : globalThis);

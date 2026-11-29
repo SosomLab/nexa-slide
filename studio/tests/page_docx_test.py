@@ -237,5 +237,28 @@ for name, mut, word in [("단 수 범위", lambda d: d["page"].update(columns={"
     e = P.validate(bad_d)
     check(f"다단 거절 - {name}", isinstance(e, str) and word in e, e)
 
+# 표 너비·정렬 · 행 높이(5c4f9b2) - tblW pct(%×50) · jc · trHeight atLeast
+def tbl_of(**kw):  # noqa: E302
+    t = {"id": "tw", "type": "table", "cols": [50, 50], "rows": [{"id": "rw1", "cells": [{"id": "cw1", "blocks": [{"id": "pw1", "type": "p", "runs": [{"t": "가"}]}]}, {"id": "cw2", "blocks": []}]},
+                                                               {"id": "rw2", "cells": [{"id": "cw3", "blocks": []}, {"id": "cw4", "blocks": []}]}], **kw.get("t", {})}
+    t["rows"][0].update(kw.get("r", {}))
+    dd = P.normalize({"id": "dw", "title": "표 너비", "kind": "page", "blocks": [t]})
+    tb_ = ET.fromstring(zipfile.ZipFile(io.BytesIO(X.build(dd))).read("word/document.xml")).find(f"{W}body/{W}tbl")
+    tw_ = tb_.find(f"{W}tblPr/{W}tblW")
+    jc_ = tb_.find(f"{W}tblPr/{W}jc")
+    trs = tb_.findall(f"{W}tr")
+    th = [(lambda h: (h.get(f"{W}val"), h.get(f"{W}hRule")) if h is not None else None)(r.find(f"{W}trPr/{W}trHeight")) for r in trs]
+    return (tw_.get(f"{W}w"), tw_.get(f"{W}type")), (jc_.get(f"{W}val") if jc_ is not None else None), th, sum(int(g.get(f"{W}w")) for g in tb_.find(f"{W}tblGrid"))
+w60 = tbl_of(t={"width": 60, "align": "center"}, r={"h": 12})
+w100 = tbl_of()
+check("표 너비 60 · 가운데 → tblW 3000 pct · jc center", w60[0] == ("3000", "pct") and w60[1] == "center", w60)
+check("행 h 12mm → 첫 행 trHeight 680(twip) atLeast · 둘째 행(h 없음)은 trHeight 없음", w60[2] == [("680", "atLeast"), None], w60[2])
+check("너비 60 의 열 합 = 100 의 열 합 × 0.6(1% 안)", abs(w60[3] / w100[3] - 0.6) < 0.01, (w60[3], w100[3]))
+check("너비 없음(100) → tblW 5000 pct 그대로 · jc 없음 · trHeight 없음", w100[0] == ("5000", "pct") and w100[1] is None and w100[2] == [None, None], w100)
+wr = tbl_of(t={"width": 100, "align": "center"})
+check("너비 100 이면 align 이 있어도 jc 없음", wr[0] == ("5000", "pct") and wr[1] is None, wr)
+wr = tbl_of(t={"width": 45, "align": "right"})
+check("너비 45 · 오른쪽 → tblW 2250 · jc right", wr[0] == ("2250", "pct") and wr[1] == "right", wr)
+
 print(f"\n실패 {len(fails)}" if fails else f"\n전부 통과 ({n}사례)")
 sys.exit(1 if fails else 0)

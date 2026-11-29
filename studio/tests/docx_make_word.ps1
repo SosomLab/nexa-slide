@@ -35,6 +35,16 @@ try {
   $t.Cell(1, 1).Merge($t.Cell(1, 2))
   $t.Cell(2, 3).Merge($t.Cell(3, 3))
   $s.EndKey(6) | Out-Null
+  # 둘째 표(5c4f9b2 - 표 너비 % · 가운데 · 행 최소 높이 · 정확한 높이 · 칸 세로 가운데) - 본문 너비 60% · 1행 최소 34pt(≈12mm) · 2행 정확히 20pt(≈7.1mm - 최소 높이로 읽는다) · (2,2) 세로 가운데
+  $s.TypeParagraph(); $s.TypeText("둘째 표 앞"); $s.TypeParagraph()
+  $t2 = $d.Tables.Add($s.Range, 2, 2)
+  for ($r = 1; $r -le 2; $r++) { for ($c = 1; $c -le 2; $c++) { $t2.Cell($r, $c).Range.Text = "너비$r$c" } }
+  $t2.PreferredWidthType = 2; $t2.PreferredWidth = 60   # wdPreferredWidthPercent
+  $t2.Rows.Alignment = 1                                # wdAlignRowCenter
+  $t2.Rows.Item(1).HeightRule = 1; $t2.Rows.Item(1).Height = 34   # wdRowHeightAtLeast
+  $t2.Rows.Item(2).HeightRule = 2; $t2.Rows.Item(2).Height = 20   # wdRowHeightExactly
+  $t2.Cell(2, 2).VerticalAlignment = 1                  # wdCellAlignVerticalCenter
+  $s.EndKey(6) | Out-Null
   $s.TypeParagraph(); $s.TypeText("그림 앞"); $s.TypeParagraph()
   # 그림 - 작은 png 를 만들어 글자처럼 넣는다
   Add-Type -AssemblyName System.Drawing

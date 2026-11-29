@@ -12,9 +12,10 @@
 <script src="search.js"></script>
 <style>
   /* 페이지 편집기 - 머리 막대·상태 칩·배너·토스트는 슬라이드·시트와 같은 id 를 쓴다(공용 스타일로 뽑는 것은 PG-012) */
-  :root { --bg: #f3f2f0; --ink: #1f1f1f; --line: #d9d6d0; --accent: #c8553d; --muted: #7a756d; --paper: #fff;
+  /* 화면 색은 슬라이드·시트 편집기와 같은 값(한 기준 - index.html :root) */
+  :root { --bg: #F4F1F1; --ink: #1F1B1B; --line: #D8C2C0; --accent: #A91F24; --muted: #7a756d; --paper: #fff;
     /* 공용 요청 패널(nexa-requests.css)·세션 창(wsession.js)이 쓰는 이름 - 슬라이드·시트 편집기와 같은 뜻 */
-    --p: var(--accent); --pc: #ffe9e3; --tone: #f4f2ee; --tone2: #ebe8e2; --ink2: #5b564e; --ok: #146C2E; --okc: #C4EED0; --warn: #7D5700; --warnc: #FFDEA6;
+    --p: var(--accent); --pc: #FFDAD6; --tone: #F2EFEF; --tone2: #ECE8E8; --ink2: #534343; --ok: #146C2E; --okc: #C4EED0; --warn: #7D5700; --warnc: #FFDEA6;
     --info: #0B4A9E; --infoc: #D6E3FF; --err: #BA1A1A; --mark: #fff3b0; --sh1: 0 1px 3px rgba(0,0,0,.12); --sh2: 0 18px 60px rgba(0,0,0,.3); --font: inherit; }
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; }
@@ -22,7 +23,7 @@
   header { display: flex; align-items: center; gap: 10px; padding: 6px 12px; background: #fff; border-bottom: 1px solid var(--line); }
   header .title { font-weight: 700; font-size: 14px; border: 0; background: transparent; min-width: 120px; flex: 0 1 360px; padding: 4px 6px; border-radius: 6px; }
   header .title:hover, header .title:focus { background: #f4f2ee; outline: none; }
-  .chip { display: inline-block; padding: 2px 8px; border-radius: 999px; background: #eee; font-size: 11px; white-space: nowrap; }
+  .chip { display: inline-block; padding: 2px 8px; border-radius: 999px; background: var(--tone); font-size: 11px; white-space: nowrap; }
   .chip.saved { background: #e3f1e6; color: #24693a; } .chip.dirty { background: #fff0d6; color: #8a5a00; } .chip.error, .chip.conflict { background: #fde2dd; color: #a3301c; }
   .chip.sm { padding: 3px 10px; font-size: 12px; border: 0; cursor: pointer; font-family: inherit; } .chip.primary { background: var(--p); color: #fff; font-weight: 700; }
   .hint { color: var(--ink2); font-size: 12px; } .spin { display: inline-block; width: 10px; height: 10px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: sp 0.8s linear infinite; vertical-align: -1px; }
@@ -41,7 +42,9 @@
   #side .hint { color: var(--ink2); font-size: 12px; }
   #ed > .chg-on, .pg-obj.chg-on { outline: 1.5px dashed #2F6FDE; outline-offset: 3px; }  /* 확인하지 않은 변경(변경 탭 - 슬라이드·시트의 파란 점선과 같다). 인쇄에는 없다 */
   #main { flex: 1; display: flex; min-height: 0; }
-  #side { width: 340px; flex: none; border-left: 1px solid var(--line); background: #fff; display: flex; flex-direction: column; min-height: 0; }
+  #side { width: var(--sideW, 392px); flex: none; border-left: 1px solid var(--line); background: #fff; display: flex; flex-direction: column; min-height: 0; position: relative; }  /* 기본 폭 = 슬라이드의 오른쪽 패널과 같다 */
+  #sideSplit { position: absolute; left: -3px; top: 0; width: 6px; height: 100%; cursor: col-resize; z-index: 3; }
+  #sideSplit:hover, .splitting #sideSplit { background: rgba(169, 31, 36, .18); }  /* 슬라이드 #rightSplit 과 같은 표시 */
   body.noside #side { display: none; }
   #side h2 { margin: 0; padding: 10px 14px 4px; font-size: 14px; }
   #side .compose { padding: 4px 14px 10px; border-bottom: 1px solid var(--tone2); display: flex; flex-direction: column; gap: 6px; }
@@ -54,8 +57,12 @@
   #ed > .req-on { box-shadow: -3px 0 0 var(--accent); }  /* 요청 대상으로 잡힌 블록 표시(요청 칸에 초점이 있을 때) */
   .sp { flex: 1; }
   header select { font: inherit; padding: 3px 4px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+  /* 머리줄 단추는 슬라이드와 같은 모양(.chip.sm · .chip.primary · .ib) */
+  header button.chip:hover { filter: brightness(.96); } header .chip.primary:hover { filter: brightness(1.08); }
+  .ib { border: 0; background: none; border-radius: 8px; height: 30px; min-width: 30px; padding: 0 7px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; white-space: nowrap; font: inherit; cursor: pointer; }
+  .ib:hover { background: var(--tone2, #eee); }
   .btn { border: 1px solid var(--line); background: #fff; border-radius: 6px; padding: 4px 9px; font: inherit; cursor: pointer; }
-  .btn:hover { background: #f6f4f0; } .btn.on { background: #ffe9e3; border-color: var(--accent); color: #8f2f1c; } .btn:disabled { opacity: .4; cursor: default; }
+  .btn:hover { background: var(--tone); } .btn.on { background: var(--pc); border-color: var(--accent); color: #410004; } .btn:disabled { opacity: .4; cursor: default; }
   #tools { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 5px 12px; background: #fbfaf8; border-bottom: 1px solid var(--line); }
   #tools select { font: inherit; padding: 3px 4px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
   #tools .sep { width: 1px; height: 18px; background: var(--line); margin: 0 4px; }
@@ -163,9 +170,9 @@
   <span class="sp"></span>
   <span class="chip" id="pageInfo"></span>
   <select id="selZoom" title="확대 · 축소(화면에서만 - 인쇄·내보내기에는 영향 없음)"><option value="fit">폭 맞춤</option><option value="0.5">50%</option><option value="0.75">75%</option><option value="1" selected>100%</option><option value="1.25">125%</option><option value="1.5">150%</option><option value="2">200%</option></select>
-  <button class="btn" id="sideBtn" title="AI 요청 - 문단을 고르고 무엇을 바꿀지 적어 세션에 보냅니다">AI 요청</button>
-  <button class="btn" id="btnExport" title="Word(.docx) · PDF 로 내보내기">내보내기 ▾</button>
-  <button class="btn" id="btnPrint" title="인쇄 · PDF 로 저장(브라우저 인쇄)">인쇄</button>
+  <button class="chip sm" id="btnPrint" title="인쇄 · PDF 로 저장(브라우저 인쇄)">인쇄</button>
+  <button class="chip primary sm" id="btnExport" title="Word(.docx) · PDF 로 내보내기">내보내기 ▾</button>
+  <button class="ib" id="sideBtn" title="오른쪽 패널 접기/펴기 (Ctrl+\)">▤</button><!-- 슬라이드의 #rightBtn 과 같은 단추 · 같은 단축키. AI 요청은 옆 패널의 '요청' 탭에서(슬라이드와 같다) -->
 </header>
 <div id="tools">
   <button class="btn" data-act="undo" title="실행 취소 (Ctrl+Z)">↶</button>
@@ -209,7 +216,7 @@
 <div id="engNotice" role="status"><span>편집기 코드·템플릿(엔진)이 바뀌었습니다. 새로 고침해야 반영됩니다.</span><span class="sp"></span><button class="btn primary" id="engReload">새로 고침</button><button class="btn" id="engClose" title="닫기">✕</button></div>
 <div id="banner"><span id="bannerMsg"></span><button class="btn" id="bnMine">내 것으로 덮어쓰기</button><button class="btn" id="bnTheirs">밖의 것 다시 읽기</button></div>
 <div id="main"><div id="scroll"><div id="paper"><div id="sheets"></div><div id="objsBack"></div><div id="ed"></div><div id="covers"></div><div id="fnotes"></div><div id="objs"></div><div id="fnMeasure"></div></div></div>
-<aside id="side">
+<aside id="side"><div id="sideSplit" title="끌어서 폭 조절 · 두 번 눌러 처음 폭"></div>
   <div id="sideTabs"><button data-stab="props" title="고른 문단·그림·도형의 속성">속성</button><button data-stab="reqs" class="on" title="AI 요청">요청</button><button data-stab="hist" title="자동 백업 - 그 시점으로 되돌리기">기록</button><button data-stab="chg" title="무엇이 바뀌었는지(서버 원장)">변경 <span class="cnt" id="chgCnt" hidden style="display:none"></span></button></div>
   <div class="spanel scroll" id="sp-props"></div>
   <div class="spanel on" id="sp-reqs">

@@ -91,6 +91,17 @@ def main():
     spans = [[(c.get("colspan", 1), c.get("rowspan", 1)) for c in r_.get("cells") or []] for r_ in tr]
     ok_t = len(tr) == 3 and spans and spans[0][0][0] == 2 and len(spans[0]) == 2 and any(c[1] == 2 for c in spans[1]) and len(spans[2]) == 2
     row("표 3×3 · 가로 병합(1행 colspan 2) · 세로 병합(2행 rowspan 2, 3행 칸 2개)", "colspan 2 · rowspan 2", spans, ok_t, xml_around(dx, "칸11", 1200))
+    t2 = next((b for b in bl if b["type"] == "table" and "너비11" in json.dumps(b, ensure_ascii=False)), {})
+    r2 = t2.get("rows") or [{}, {}]
+    hs = [r_.get("h") for r_ in r2]
+    va = [[c.get("valign") for c in r_.get("cells") or []] for r_ in r2]
+    # 칸 세로 맞춤의 기대는 원본 XML 의 vAlign 에서 읽는다(이 PC 의 Word 자동화는 Cell(2,2) 하나만 바꿔도 표의 모든 칸에 vAlign center 를 적는다 - 2026-11-29 확인)
+    i2 = dx.find("너비11"); t0 = dx.rfind("<w:tbl>", 0, i2); t1 = dx.find("</w:tbl>", i2)
+    src_va = [{"center": "middle", "bottom": "bottom"}.get((re.search(r'<w:vAlign w:val="(\w+)"', tc) or [None, None])[1]) for tc in re.findall(r"<w:tc>.*?</w:tc>", dx[t0:t1], re.S)] if t0 >= 0 else []
+    want_va = [src_va[:2], src_va[2:4]]
+    ok_w = t2.get("width") == 60 and t2.get("align") == "center" and len(hs) == 2 and hs[0] is not None and abs(hs[0] - 12) <= 0.3 and hs[1] is not None and abs(hs[1] - 7.1) <= 0.3 and va == want_va and src_va[3] == "middle"
+    row("둘째 표(5c4f9b2) - 너비 60% · 가운데 · 1행 최소 높이 ≈12mm · 2행 정확한 높이 ≈7.1mm(최소로 읽음) · 칸 세로 맞춤 = 원본 vAlign((2,2) 가운데)", f"width 60 · center · h [12, 7.1] · valign {want_va}",
+        json.dumps({"width": t2.get("width"), "align": t2.get("align"), "h": hs, "valign": va}, ensure_ascii=False), ok_w, xml_around(dx, "너비11", 900))
     nimg = sum(1 for b in bl if b["type"] == "image")
     row("그림 수", 1, f"{nimg} (꺼낸 파일 {len(images)})", nimg == 1 and len(images) == 1, xml_around(dx, "<w:drawing", 300))
     row("쪽 나누기", "break 1", kinds.count("break"), kinds.count("break") >= 1, xml_around(dx, 'w:type="page"', 200))

@@ -220,5 +220,26 @@
       onVersion(v) { if (!v || v.changes == null) return; if (lastVer == null) { lastVer = v.changes; return; } if (v.changes !== lastVer) { lastVer = v.changes; loadChanges(); if (P.tab === "hist") loadHist(); } },
     };
   }
-  root.NexaSide = { mount, esc };
+  /** 옆 패널 폭 조절 - 슬라이드의 오른쪽 패널(#rightSplit)과 같은 기준: 끌어서 240 ~ min(720, 화면 절반) · 두 번 누르면 처음 폭(CSS 의 기본값 392px) · 폭은 브라우저에 기억.
+   *  o: handle(끄는 띠) · panel(폭을 잴 패널) · cssVar(예 "--sideW") · key(기억할 localStorage 키) · onResize(폭이 바뀐 뒤 - 화면을 다시 맞출 때) */
+  const SIDE_MIN = 240, SIDE_MAX = 720;
+  function resizer(o) {
+    const doc = root.document, de = doc.documentElement;
+    const store = (v) => { try { if (v) root.localStorage.setItem(o.key, String(v)); else root.localStorage.removeItem(o.key); } catch (e) { /* 기억 못 해도 그대로 */ } };
+    const clamp = (w) => Math.round(Math.max(SIDE_MIN, Math.min(SIDE_MAX, root.innerWidth * 0.5, w)));
+    const set = (w) => { if (w) de.style.setProperty(o.cssVar, w + "px"); else de.style.removeProperty(o.cssVar); if (o.onResize) o.onResize(); };
+    let w0 = 0; try { w0 = +root.localStorage.getItem(o.key) || 0; } catch (e) { w0 = 0; }
+    if (w0) de.style.setProperty(o.cssVar, clamp(w0) + "px");
+    if (!o.handle) return;
+    o.handle.addEventListener("mousedown", (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault(); const x0 = e.clientX, start = o.panel.getBoundingClientRect().width; let last = 0;
+      doc.body.classList.add("splitting");
+      const mv = (ev) => { last = clamp(start - (ev.clientX - x0)); set(last); };
+      const up = () => { root.removeEventListener("mousemove", mv); root.removeEventListener("mouseup", up); doc.body.classList.remove("splitting"); if (last) store(last); };
+      root.addEventListener("mousemove", mv); root.addEventListener("mouseup", up);
+    });
+    o.handle.addEventListener("dblclick", () => { store(0); set(0); });
+  }
+  root.NexaSide = { mount, esc, resizer };
 })(typeof window !== "undefined" ? window : globalThis);

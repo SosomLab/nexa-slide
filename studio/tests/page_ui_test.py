@@ -636,9 +636,9 @@ def obj_reload_steps():
 # AI 요청 패널(PG-081) - 개발 세션 탐침(req_probe.py) 도우미·단계 그대로
 REQ_J = "const tick=(ms)=>new Promise(r=>setTimeout(r,ms||200));const q=(s)=>document.querySelector(s);const reqs=async()=>(await (await fetch('/api/requests/'+S.id,{cache:'no-store'})).json());"
 REQ_PROBE = [
-    ("처음에는 접혀 있다 · [AI 요청] 으로 연다 · 세션 칩이 있다",
-     "await tick(600); const off=document.body.classList.contains('noside')&&getComputedStyle(q('#side')).display==='none'; q('#sideBtn').click(); await tick(150);"
-     "return off&&!document.body.classList.contains('noside')&&q('#side').offsetWidth>300&&!!q('#sessChip')&&document.activeElement===q('#reqText')||JSON.stringify([off,q('#side').offsetWidth,q('#sessChip')&&q('#sessChip').textContent])"),
+    ("처음에는 접혀 있다 · 머리줄 ▤(#sideBtn · class ib · 슬라이드 #rightBtn 과 같음 · 글 단추 아님)로 연다 · 처음 탭 = 요청 · 세션 칩이 있다",
+     "await tick(600); const off=document.body.classList.contains('noside')&&getComputedStyle(q('#side')).display==='none'; const sb=q('#sideBtn'); const look=sb.classList.contains('ib')&&sb.textContent.trim()==='▤'&&/Ctrl\\+\\\\/.test(sb.title); sb.click(); await tick(150);"
+     "const tab=(document.querySelector('#sideTabs [data-stab].on')||{}).dataset; return off&&look&&!document.body.classList.contains('noside')&&q('#side').offsetWidth>300&&!!q('#sessChip')&&tab&&tab.stab==='reqs'||JSON.stringify([off,look,sb.outerHTML.slice(0,160),q('#side').offsetWidth,q('#sessChip')&&q('#sessChip').textContent,tab&&tab.stab])"),
     ("대상 - 본문에서 고른 문단들(요청 칸으로 가도 남는다) · 문서 전체 체크",
      "S.deck.blocks=[{id:'a1',type:'p',runs:[{t:'첫째 문단입니다'}]},{id:'a2',type:'p',runs:[{t:'둘째 문단'}]},{id:'a3',type:'p',runs:[{t:'셋째'}]}]; E.ed.refresh(); S.dirty=true; E.ed.focus(); E.ed.select({id:'a1',off:1},{id:'a2',off:2}); await tick(150);"
      "const t1=q('#reqTarget').textContent; q('#reqText').focus(); await tick(100); const t2=q('#reqTarget').textContent, marked=[...document.querySelectorAll('#ed > .req-on')].map(e=>e.dataset.id).join();"
@@ -646,8 +646,8 @@ REQ_PROBE = [
      "return /첫째 문단입니다.*블록 2개/.test(t1)&&t2===t1&&marked==='a1,a2'&&t3==='문서 전체'||JSON.stringify([t1,t2,marked,t3])"),
     ("보내기 - 먼저 저장하고 요청이 생긴다(element = 첫 블록 · elements = 블록 목록) · 목록에 카드",
      "q('#reqText').value='두 문단을 한 문단으로 합쳐 주세요'; q('#reqSend').click(); await until(async()=>(await reqs()).length===1,8000); const r=(await reqs())[0]; await tick(300); const d=await srv(S.id);"
-     "return r.status==='open'&&r.slide==='a1'&&r.element==='a1'&&JSON.stringify(r.elements)==='[\"a1\",\"a2\"]'&&/합쳐/.test(r.text)&&d.blocks.length===3&&d.blocks[0].id==='a1'&&!!q('#reqList .req')&&q('#reqText').value===''&&/1/.test(q('#sideBtn').textContent)"
-     "||JSON.stringify({r,blocks:d.blocks.map(b=>b.id),card:!!q('#reqList .req'),btn:q('#sideBtn').textContent})"),
+     "return r.status==='open'&&r.slide==='a1'&&r.element==='a1'&&JSON.stringify(r.elements)==='[\"a1\",\"a2\"]'&&/합쳐/.test(r.text)&&d.blocks.length===3&&d.blocks[0].id==='a1'&&!!q('#reqList .req')&&q('#reqText').value===''&&/열린 AI 요청 1건/.test(q('#sideBtn').title)&&q('#sideBtn').textContent.trim()==='▤'"
+     "||JSON.stringify({r,blocks:d.blocks.map(b=>b.id),card:!!q('#reqList .req'),btn:q('#sideBtn').textContent,title:q('#sideBtn').title})"),
     ("문서 전체 요청 - 범위 없이",
      "q('#reqWhole').click(); q('#reqText').value='전체 맞춤법 검사'; q('#reqSend').click(); await until(async()=>(await reqs()).length===2,8000); const r=(await reqs()).find(x=>/맞춤법/.test(x.text)); q('#reqWhole').click();"
      "return !r.slide&&!r.element&&!r.elements||JSON.stringify(r)"),
@@ -1606,6 +1606,57 @@ SW = ("const w=(n)=>new Promise(r=>setTimeout(r,n));await until(()=>window.NexaP
       "const marks=()=>qa('#ed > .chg-on').map(e=>e.dataset.id);const cnt=()=>({t:q('#chgCnt').textContent,h:q('#chgCnt').hidden||getComputedStyle(q('#chgCnt')).display==='none'});")
 
 
+# 페이지 표 속성 탭(5c4f9b2 - 표/행/열/칸 절 · 너비·정렬 · 행 높이 · 세로 맞춤 · 넣기·지우기·합치기) - 문서 pgtprop
+TP_DOC = [{"id": "a1", "type": "p", "runs": [{"t": "표 위 문단"}]},
+          {"id": "tt", "type": "table", "cols": [50, 50], "rows": [{"id": "r1", "cells": [{"id": "c11", "blocks": [{"id": "q11", "type": "p", "runs": [{"t": "가"}]}]}, {"id": "c12", "blocks": [{"id": "q12", "type": "p", "runs": [{"t": "나"}]}]}]},
+                                                               {"id": "r2", "cells": [{"id": "c21", "blocks": [{"id": "q21", "type": "p", "runs": [{"t": "다"}]}]}, {"id": "c22", "blocks": [{"id": "q22", "type": "p", "runs": [{"t": "라"}]}]}]}]},
+          {"id": "a2", "type": "p", "runs": [{"t": "표 아래 문단"}]}]
+TP = (SW + "SD.showTab('props');await w(200);const T=()=>S.deck.blocks.find(b=>b.id==='tt');const tbl=()=>q('#ed table.pg-table');"
+      "const pick=async(cid)=>{const h=q('#ed td[data-id=\"'+cid+'\"] .pg-cell, #ed th[data-id=\"'+cid+'\"] .pg-cell');h.focus();const rg=document.createRange();rg.selectNodeContents(h);rg.collapse(true);getSelection().removeAllRanges();getSelection().addRange(rg);document.dispatchEvent(new Event('selectionchange'));await w(450);SD.showTab('props');await w(300);};"
+      "const inp=async(k,v)=>{const e=q('#sp-props [data-ptn=\"'+k+'\"]');if(!e)return false;e.value=v;e.dispatchEvent(new Event('change',{bubbles:true}));await w(400);return true;};"
+      "const pt=async(sel)=>{const b=q('#sp-props '+sel);if(!b||b.disabled)return false;b.click();await w(400);return true;};const h3=()=>qa('#sp-props .sec h3').map(x=>x.firstChild.textContent.trim());")
+
+
+def tprop_steps():
+    return [
+        step("표 속성 ① 칸을 고르면 속성 탭에 표 · 행 · 열 · 칸 절(표 2×2 · 1번째 행 · 1번째 열)",
+             TP + "await pick('c11');const hs=h3(),hint=(q('#sp-props .sec h3 .hint')||{}).textContent;return (['표','행','열','칸'].every(x=>hs.includes(x))&&hint==='2×2')||JSON.stringify({hs,hint});"),
+        step("표 속성 ② 너비 60 · 정렬 가운데 → 모델 width 60 · align center · 화면 표 폭 60% · 좌우 margin auto",
+             TP + "await pick('c11');await inp('width',60);await pt('[data-pt-align=center]');const t=T(),st=tbl().style;"
+                  "return (t.width===60&&t.align==='center'&&st.width==='60%'&&st.marginLeft==='auto'&&st.marginRight==='auto')||JSON.stringify({w:t.width,a:t.align,st:[st.width,st.marginLeft,st.marginRight]});"),
+        step("표 속성 ③ 행 높이 15mm → rows[0].h 15 · tr height 15mm / 비우면 지움",
+             TP + "await pick('c11');await inp('rowh',15);const h1=T().rows[0].h,tr=q('#ed tr[data-id=\"r1\"]').style.height;await pick('c21');await inp('rowh',22);await inp('rowh','');const h2=T().rows[1].h;"
+                  "return (h1===15&&tr==='15mm'&&h2===undefined)||JSON.stringify({h1,tr,h2});"),
+        step("표 속성 ④ 칸 세로 맞춤 가운데 → valign middle · td vertical-align middle / 위 → 지움",
+             TP + "await pick('c22');await pt('[data-pt-valign=middle]');const v1=T().rows[1].cells[1].valign,va=q('#ed td[data-id=\"c22\"]').style.verticalAlign;await pick('c12');await pt('[data-pt-valign=middle]');await pt('[data-pt-valign=top]');const v2=T().rows[0].cells[1].valign;"
+                  "return (v1==='middle'&&va==='middle'&&v2===undefined)||JSON.stringify({v1,va,v2});"),
+        step("표 속성 ⑤ 아래에 행 넣기 → 3행 · 오른쪽에 열 넣기 → 열 3개(열 비율 그대로 이어받음) · 새 열 지우기 → 2개(c11 은 남음)",
+             TP + "await pick('c11');await pt('[data-pt-act=row-below]');const n1=T().rows.length;await pick('c11');await pt('[data-pt-act=col-right]');const c1=T().cols.length,cells=T().rows.map(r=>r.cells.length).join();"
+                  "await pick(T().rows[0].cells[1].id);await pt('[data-pt-act=col-del]');const c2=T().cols.length,keep=!!T().rows[0].cells.find(c=>c.id==='c11');return (n1===3&&c1===3&&cells==='3,3,3'&&c2===2&&keep)||JSON.stringify({n1,c1,cells,c2,keep});"),
+        step("표 속성 ⑥ 아래 칸과 합치기 → rowspan 2 · 걸친 행 [지우기]는 막힘(disabled · 이유 title) · 열 넣기도 막힘 · 칸 나누기 → 원래대로",
+             TP + "await pick('c11');await pt('[data-pt-act=merge-below]');const rs=T().rows[0].cells[0].rowspan;await pick('c11');const rd=q('#sp-props [data-pt-act=row-del]'),cr=q('#sp-props [data-pt-act=col-right]');"
+                  "const blocked=rd&&rd.disabled&&/세로로 합친 칸/.test(rd.title)&&cr&&cr.disabled;const n0=T().rows.length;const tried=await pt('[data-pt-act=row-del]');const n1=T().rows.length;"
+                  "await pt('[data-pt-act=split]');const rs2=T().rows[0].cells[0].rowspan;return (rs===2&&blocked&&!tried&&n1===n0&&!(rs2>1))||JSON.stringify({rs,blocked,rdt:rd&&rd.title,tried,n0,n1,rs2});"),
+        step("표 속성 ⑦ 저장된 문서에도 width 60 · align center · 행 h 15 · c22 valign middle(형식 검사 통과)",
+             TP + "await until(async()=>!S.dirty&&!S.saving,10000);await w(500);const d=await (await fetch('/api/deck/pgtprop',{cache:'no-store'})).json();const t=d.blocks.find(b=>b.id==='tt');"
+                  "const v=(t.rows.flatMap(r=>r.cells).find(c=>c.id==='c22')||{}).valign;return (t.width===60&&t.align==='center'&&t.rows[0].h===15&&v==='middle')||JSON.stringify({w:t.width,a:t.align,h:t.rows.map(r=>r.h),v});"),
+    ]
+
+
+def sidew_steps(kind):
+    """오른쪽 패널 폭(ba2058f - 공용 NexaSide.resizer): 기본 392 · #sideSplit 끌기 240 ~ min(720, 화면 절반) · 두 번 누르면 처음 폭 · 기억(키)"""
+    key = "nexaPageSideW" if kind == "page" else "nexa-sheetSideW"
+    opn = ("if(document.body.classList.contains('noside'))q('#sideBtn').click();" if kind == "page" else "if(q('#side').getBoundingClientRect().width<50)q('#sideBtn').click();")
+    return [step(f"오른쪽 패널 폭({'페이지' if kind == 'page' else '시트'}) - 기본 392 · 끌면 넓어지고 기억({key}) · 끝까지 끌면 min(720, 화면 절반) · 반대로 240 · 두 번 누르면 392·기억 지움",
+                 "const w=(n)=>new Promise(r=>setTimeout(r,n));const q=(s)=>document.querySelector(s);await until(()=>q('#sideSplit'),8000);await w(800);" + opn + "await w(400);"
+                 f"const K='{key}';const LS=()=>{{try{{return localStorage.getItem(K);}}catch(e){{return 'x';}}}};const W=()=>Math.round(q('#side').getBoundingClientRect().width);"
+                 "const h=q('#sideSplit');h.dispatchEvent(new MouseEvent('dblclick',{bubbles:true}));await w(300);const w0=W(),l0=LS();"
+                 "const drag=async(dx)=>{const r=h.getBoundingClientRect(),x=r.left+3,y=r.top+40;h.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,button:0,clientX:x,clientY:y}));window.dispatchEvent(new MouseEvent('mousemove',{clientX:x+dx,clientY:y}));await w(80);window.dispatchEvent(new MouseEvent('mouseup',{clientX:x+dx,clientY:y}));await w(300);};"
+                 "await drag(-150);const w1=W(),l1=LS();await drag(-3000);const w2=W(),mx=Math.min(720,Math.round(innerWidth*0.5));await drag(3000);const w3=W();h.dispatchEvent(new MouseEvent('dblclick',{bubbles:true}));await w(300);const w4=W(),l4=LS();"
+                 + ("q('#sideBtn').click();await w(200);try{localStorage.removeItem('nexa-pageSideTab');}catch(e){}" if kind == "page" else "") +  # 다음 시험이 '처음 탭 = 요청'을 본다
+                 "return (Math.abs(w0-392)<=1&&l0===null&&Math.abs(w1-(w0+150))<=2&&+l1===w1&&Math.abs(w2-mx)<=1&&Math.abs(w3-240)<=1&&Math.abs(w4-392)<=1&&l4===null)||JSON.stringify({w0,l0,w1,l1,w2,mx,w3,w4,l4,iw:innerWidth});")]
+
+
 def side_steps():
     """페이지 옆 패널(9724444 - 속성 · 요청 · 기록 · 변경, 슬라이드·시트와 같은 구조 · 공용 nexa-side.js)"""
     return [
@@ -1641,11 +1692,11 @@ def side_steps():
                   "qa('#sp-hist [data-hf]').slice(-1)[0].click();await until(async()=>txt('k01')!==before,8000);await until(async()=>!S.dirty&&!S.saving,8000);const after=txt('k01');"
                   "const r=await (await fetch('/api/changes/pgside?group=1&limit=3',{cache:'no-store'})).json(),srv=await (await fetch('/api/deck/pgside',{cache:'no-store'})).json();const st=srv.blocks.find(b=>b.id==='k01').runs.map(r=>r.t).join('');"
                   "return rows>=2&&after!==before&&st===after&&(r.groups||[]).some(g=>g.action==='restore')&&S.undo.length>u0 || JSON.stringify({rows,before:before.slice(0,10),after:after.slice(0,10),st:st.slice(0,10),acts:(r.groups||[]).map(g=>g.action)});"),
-        step("옆 패널 ⑧ 속성 - 문단: 정렬(가운데) · 스타일 바꾸기 / 표 칸 안: '표 칸의 문단' / 문서: 선택 없음",
+        step("옆 패널 ⑧ 속성 - 문단: 정렬(가운데) · 스타일 바꾸기 / 표 칸 안: 표 · 행 · 열 · 칸 절(5c4f9b2) 다음에 '표 칸의 문단' / 문서: 선택 없음",
              SW + "SD.showTab('props');E.ed.focus();E.ed.select({id:'k02',off:0},{id:'k02',off:0});await w(400);const h1=qa('#sp-props .sec h3').map(x=>x.textContent.trim());"
                   "q('#sp-props [data-pa-align=center]').click();await w(300);const al=S.deck.blocks.find(b=>b.id==='k02').align;const sel=q('#sp-props select[data-pa=style]');const nv=[...sel.options].map(o=>o.value).find(v=>v!=='body');sel.value=nv;sel.dispatchEvent(new Event('change',{bubbles:true}));await w(300);"
                   "const sty=S.deck.blocks.find(b=>b.id==='k02').style;const c=q('#ed .pg-cell');c.focus();const rg=document.createRange();rg.selectNodeContents(c);rg.collapse(true);getSelection().removeAllRanges();getSelection().addRange(rg);document.dispatchEvent(new Event('selectionchange'));await w(500);"
-                  "const h2=qa('#sp-props .sec h3').map(x=>x.textContent.trim());return /문단/.test(h1[0]||'')&&al==='center'&&sty===nv&&/표 칸의 문단/.test(h2[0]||'') || JSON.stringify({h1,al,sty,nv,h2});"),
+                  "const h2=qa('#sp-props .sec h3').map(x=>x.textContent.trim());return /문단/.test(h1[0]||'')&&al==='center'&&sty===nv&&/^표/.test(h2[0]||'')&&/^행/.test(h2[1]||'')&&/^열/.test(h2[2]||'')&&h2[3]==='칸'&&/표 칸의 문단/.test(h2[4]||'') || JSON.stringify({h1,al,sty,nv,h2});"),
         step("옆 패널 ⑨ 속성 - 도형: 너비 · 채움 고치기(문서에 들어감)",
              SW + "SD.showTab('props');const el=q('.pg-obj');const r=el.getBoundingClientRect();el.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,clientX:r.left+3,clientY:r.top+3,pointerId:1}));window.dispatchEvent(new PointerEvent('pointerup',{bubbles:true,pointerId:1}));await w(400);"
                   "const h=qa('#sp-props .sec h3').map(x=>x.textContent.trim());const inp=q('#sp-props [data-pn=w]');if(inp){inp.value='70';inp.dispatchEvent(new Event('change',{bubbles:true}));}await w(300);const f=q('#sp-props [data-po-fill=\"#fff59d\"]');if(f)f.click();await w(300);"
@@ -1669,9 +1720,9 @@ def side_steps():
              cdp=[{"method": "Emulation.setEmulatedMedia", "params": {"media": ""}, "wait": 300}], wait=100),
         step("옆 패널 ⑬ 탭 기억 - 기록 탭으로 바꾸고 새로 고치면 기록 탭(LS nexa-pageSideTab) · [AI 요청] 단추는 요청 탭으로",
              SW + "SD.showTab('hist');await w(200);let k='';try{k=localStorage.getItem('nexa-pageSideTab');}catch(e){}window.__sk=k;E.save&&await E.save();setTimeout(()=>location.reload(),100);return k==='hist' || 'LS='+k;", wait=3500),
-        step("  새로 고친 뒤 기록 탭 · [AI 요청] 단추를 두 번(닫고 열기) 누르면 요청 탭 · 끝에 패널을 닫아 둔다(다음 시험이 '처음엔 접힘'을 본다)",
+        step("  새로 고친 뒤 기록 탭 · ▤ 로 닫고 다시 펴도 보던 탭(기록) 그대로(383062f - 슬라이드와 같은 UX · 전에는 요청 탭으로 갔다) · 끝에 패널을 닫아 둔다(다음 시험이 '처음엔 접힘'을 본다)",
              SW + "const t0=SD.tab(),on0=qa('#sideTabs [data-stab].on').map(b=>b.dataset.stab).join();q('#sideBtn').click();await w(200);const closed=document.body.classList.contains('noside');q('#sideBtn').click();await w(300);const t1=SD.tab();"
-                  "q('#sideBtn').click();await w(200);const shut=document.body.classList.contains('noside');try{localStorage.removeItem('nexa-pageSideTab');}catch(e){}return t0==='hist'&&on0==='hist'&&closed&&t1==='reqs'&&shut || JSON.stringify({t0,on0,closed,t1,shut});"),
+                  "q('#sideBtn').click();await w(200);const shut=document.body.classList.contains('noside');try{localStorage.removeItem('nexa-pageSideTab');}catch(e){}return t0==='hist'&&on0==='hist'&&closed&&t1==='hist'&&shut || JSON.stringify({t0,on0,closed,t1,shut});"),
     ]
 
 
@@ -1908,7 +1959,9 @@ def main():
             {"url": "/studio/page.html?deck=pgzm", "wait": 3000, "steps": zoom_combo_steps()},
             {"url": "/studio/index.html#pgslide", "wait": 3000, "steps": decknew_steps()},
             {"url": "/studio/page.html?deck=pgside", "wait": 3000, "steps": side_steps()},
+            {"url": "/studio/page.html?deck=pgtprop", "wait": 3000, "steps": tprop_steps() + sidew_steps("page")},
             {"url": "/studio/page.html?deck=pgtabA", "wait": 3000, "steps": deck_tab_steps("page")},
+            {"url": "/studio/sheet.html?deck=pgtabT", "wait": 3000, "steps": sidew_steps("sheet")},
             {"url": "/studio/sheet.html?deck=pgtabS", "wait": 3000, "steps": deck_tab_steps("sheet")},
             {"url": "/studio/page.html?deck=pgbal", "wait": 3000, "steps": balance_steps()},
             {"url": "/studio/page.html?deck=pgbal2", "wait": 3000, "steps": balance_scan_steps()},
@@ -1973,6 +2026,9 @@ def main():
         full = page_doc.new_page("pgside", "옆 패널"); full["blocks"] = SIDE_DOC["blocks"]; full["objects"] = SIDE_DOC["objects"]  # 페이지 옆 패널(9724444)
         st_, r_, _ = call("PUT", "/api/deck/pgside", full)
         check("옆 패널 시험 문서 pgside 만들기 200", st_ == 200, (st_, r_))
+        full = page_doc.new_page("pgtprop", "표 속성"); full["blocks"] = TP_DOC  # 표 속성 탭(5c4f9b2)
+        st_, r_, _ = call("PUT", "/api/deck/pgtprop", full)
+        check("표 속성 시험 문서 pgtprop 만들기 200", st_ == 200, (st_, r_))
         for did_, t_ in (("pgtabA", "덱 탭 페이지"), ("pgtabB", "덱 탭 페이지 둘")):  # 덱 탭 막대(161e72c)
             full = page_doc.new_page(did_, t_); st_, r_, _ = call("PUT", f"/api/deck/{did_}", full)
             check(f"덱 탭 시험 문서 {did_} 만들기 200", st_ == 200, (st_, r_))

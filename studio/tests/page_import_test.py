@@ -42,8 +42,9 @@ def shape(blocks):
                     x[k] = b[k]
             out.append(x)
         elif b["type"] == "table":
-            out.append({"table": [[{"span": (c.get("colspan", 1), c.get("rowspan", 1)), "fill": c.get("fill"), "blocks": shape(c["blocks"])} for c in r["cells"]] for r in b["rows"]],
-                        "head": [bool(r.get("head")) for r in b["rows"]], "cols": [round(c) for c in b["cols"]]})
+            out.append({"table": [[{"span": (c.get("colspan", 1), c.get("rowspan", 1)), "fill": c.get("fill"), "valign": c.get("valign"), "blocks": shape(c["blocks"])} for c in r["cells"]] for r in b["rows"]],
+                        "head": [bool(r.get("head")) for r in b["rows"]], "cols": [round(c) for c in b["cols"]],
+                        "width": b.get("width"), "align": b.get("align"), "h": [r.get("h") for r in b["rows"]]})  # 표 너비·정렬 · 행 최소 높이 · 칸 세로 정렬(5c4f9b2)
         elif b["type"] == "image":
             out.append({"image": round(b.get("w", 0)), "align": b.get("align")})
         else:
@@ -66,9 +67,9 @@ src = P.normalize({"id": "d1", "title": "왕복 시험", "kind": "page",
                        {"id": "b3", "type": "p", "style": "h2", "align": "center", "runs": [{"t": "작은 제목"}]},
                        L("n1", "number"), L("n2", "number", 1), L("u1", "bullet"), L("u2", "bullet", 2), L("c1", "check"), L("c2", "check", done=True),
                        {"id": "q1", "type": "p", "style": "quote", "runs": [{"t": "인용 글"}]},
-                       {"id": "t1", "type": "table", "cols": [30, 30, 40], "rows": [
+                       {"id": "t1", "type": "table", "cols": [30, 30, 40], "width": 60, "align": "center", "rows": [
                            {"id": "r1", "head": True, "cells": [{"id": "c11", "blocks": [{"id": "p11", "type": "p", "runs": [{"t": "머리 1"}]}]}, {"id": "c12", "colspan": 2, "blocks": [{"id": "p12", "type": "p", "runs": [{"t": "머리 2-3"}]}]}]},
-                           {"id": "r2", "cells": [{"id": "c21", "rowspan": 2, "fill": "#eeeeee", "blocks": [{"id": "p21", "type": "p", "runs": [{"t": "세로 병합"}]}]}, {"id": "c22", "blocks": [{"id": "p22", "type": "p", "runs": []}]}, {"id": "c23", "blocks": [{"id": "p23", "type": "p", "runs": [{"t": "가", "b": True}]}]}]},
+                           {"id": "r2", "h": 12, "cells": [{"id": "c21", "rowspan": 2, "fill": "#eeeeee", "blocks": [{"id": "p21", "type": "p", "runs": [{"t": "세로 병합"}]}]}, {"id": "c22", "valign": "bottom", "blocks": [{"id": "p22", "type": "p", "runs": []}]}, {"id": "c23", "valign": "middle", "blocks": [{"id": "p23", "type": "p", "runs": [{"t": "가", "b": True}]}]}]},
                            {"id": "r3", "cells": [{"id": "c32", "blocks": [{"id": "p32", "type": "p", "runs": [{"t": "나"}]}]}, {"id": "c33", "blocks": [{"id": "p33", "type": "p", "runs": [{"t": "다"}]}]}]}]},
                        {"id": "im1", "type": "image", "src": "assets/a.png", "w": 60},
                        {"id": "br1", "type": "break"},

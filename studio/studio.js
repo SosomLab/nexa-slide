@@ -243,7 +243,7 @@
     if (ids !== W.ids || v.decksVer !== W.decksVer) {
       const before = new Set(S.decks.map((d) => d.id));
       const r = await api("GET", "/api/decks");
-      if (r.ok) { S.decks = r.data; renderDeckTabs(); }
+      if (r.ok) setDecks(r.data);
       const added = S.decks.filter((d) => !before.has(d.id));
       if (ids !== W.ids && !v.deckIds.includes(S.id)) {
         notice(`지금 보고 있는 덱(${S.id}) 파일이 없어졌습니다.`, [{ act: "reload", label: "새로 고침", primary: true }]);
@@ -272,34 +272,27 @@
     renderThumbs(); renderCanvas(); renderProps(); renderReqs(); renderNotes(); renderPng(); renderOutline(); renderCheck(); renderFtb(); renderCounter();
     location.hash = `${S.id}/${S.cur + 1}`;
   }
-  function renderDeckTabs() {
-    // 탭에는 제목(시작 덱은 ★), id 는 엔진이 만든 짧은 해시라 툴팁·메뉴 머리에만 보인다
-    $("#deckTabs").innerHTML = S.decks.map((d) => `<button data-deck="${esc(d.id)}" class="${d.id === S.id ? "on" : ""}${d.start ? " start" : ""}" title="${esc(d.title)} (${isSheet(d) ? "시트" : `${d.slides}장`}) · id ${esc(d.id)}${d.start ? " · 시작 덱" : ""} - 오른쪽 클릭: 제목·복제·시작 덱·삭제">${isSheet(d) ? "▦ " : d.start ? "★ " : ""}${esc(d.title || d.id)}</button>`).join("")
-      + `<button data-deckadd="1" class="add" title="새 덱 만들기 - 제목만 적으면 id 는 저절로">＋</button>`;
-    requestAnimationFrame(deckTabsFit);
+  // 덱 탭 막대(머리줄 - ☰ · ‹ 덱 탭들 ＋ ›) - 공용 nexa-decktabs.js(세 편집기 같은 모듈). 슬라이드만 쓰는 선택 항목: 끌어서·휠로 좌우 이동 · 예전 id(#deckTabs 등) · 탭 글(시트 ▦ · 시작 덱 ★)
+  let TABS = null;
+  function mountDeckTabs() {
+    TABS = NexaDeckTabs.mount({ host: "#deckBar", api, toast, openMenu, decks: S.decks, onList: (l) => { S.decks = l; },
+      ids: { list: "deckList", prev: "deckPrev", next: "deckNext", nav: "deckTabs" }, drag: true, wheel: true,
+      titles: { nav: "덱(장) - 누르면 바뀐다 · 끌어서 좌우 이동", add: "새 덱 만들기 - 제목만 적으면 id 는 저절로" },
+      // 탭에는 제목(시작 덱은 ★), id 는 엔진이 만든 짧은 해시라 툴팁·메뉴 머리에만 보인다
+      tab: (d) => ({ text: `${isSheet(d) ? "▦ " : d.start ? "★ " : ""}${d.title || d.id}`, title: `${d.title} (${isSheet(d) ? "시트" : `${d.slides}장`}) · id ${d.id}${d.start ? " · 시작 덱" : ""} - 오른쪽 클릭: 제목·복제·시작 덱·삭제` }),
+      id: () => S.id, go: (d) => switchDeck(d.id), make: () => deckNew(),
+      retitled: (t) => { S.deck.title = t; S.savedJson = deckJson(); },
+      beforeCopy: async (id) => { if (S.dirty && S.id === id) await save(); },  // 고치던 덱을 복제 - 편집까지 복제되게 먼저 저장
+      beforeGone: () => { S.goneId = S.id; }, goneFailed: () => { S.goneId = null; },  // 지우는 중인 덱 - 폴링이 지운 id 로 다시 읽지 않게
+      gone: async (next) => { if (!next) location.href = BASE + "/studio/home.html"; else if (NexaKinds.of(next).kind !== "deck") location.href = NexaKinds.url(next); else await loadDeck(next.id); } });
   }
-  /** 덱 탭이 넘치면 ‹ › 화살표를 보이고, 지금 덱 탭이 보이게 */
-  function deckTabsFit() {
-    const T = $("#deckTabs"), B = $("#deckBar"); if (!T || !B) return;
-    B.classList.toggle("scroll", T.scrollWidth > T.clientWidth + 2);
-    const on = T.querySelector("button.on"); if (on && !deckDrag.moved) { const l = on.offsetLeft, r = l + on.offsetWidth; if (l < T.scrollLeft) T.scrollLeft = l - 8; else if (r > T.scrollLeft + T.clientWidth) T.scrollLeft = r - T.clientWidth + 8; }
-    $("#deckPrev").disabled = T.scrollLeft <= 0; $("#deckNext").disabled = T.scrollLeft + T.clientWidth >= T.scrollWidth - 1;
-  }
-  const deckDrag = { x: 0, l: 0, moved: false, down: false };
-  function deckListMenu(btn) {  // ☰ 덱 목록 - 골라서 이동(유형 기호 · ★ 시작 덱 · ✓ 지금 덱), 맨 아래 "새 덱…" = 유형을 고르는 창(공용 NexaNewDoc.menu - 세 편집기가 같다)
-    openMenu(btn, NexaNewDoc.menu({ decks: S.decks, id: S.id, go: (d) => switchDeck(d.id), make: () => deckNew() }));
-  }
+  function renderDeckTabs() { if (TABS) TABS.render(); }
+  /** 덱 목록을 바꾼다(받은 목록 - 탭도 다시 그린다) */
+  const setDecks = (list) => { if (TABS) TABS.set(list); else S.decks = list; };
   // 시트(엑셀) 문서 - kind:"sheet". 편집은 시트 화면(sheet.html)이 한다(docs/sheets.md)
   const isSheet = (d) => !!d && d.kind === "sheet";
   const sheetUrl = (id) => `sheet.html?deck=${encodeURIComponent(id)}`;
   // ---------------------------------------------------------------- 덱 관리 - 추가·이름(id)·제목·삭제(휴지통). 서버 /api/decks = CLI `nexa.py deck …`
-  async function deckAdmin(body, okMsg) {
-    const r = await api("POST", "/api/decks", body);
-    if (!r.ok) { toast("덱 관리 실패: " + ((r.data && r.data.error) || r.status), 6000); return null; }
-    S.decks = (r.data.decks || []).map((d) => ({ id: d.id, title: d.title, slides: d.slides, start: !!d.start, kind: d.kind })); renderDeckTabs();
-    if (okMsg) toast(okMsg, 4000);
-    return r.data;
-  }
   /** 새 문서 - 공용 대화 상자(nexa-newdoc.js)에서 슬라이드·시트·페이지 중 골라 만든다. 만든 뒤 그 문서의 편집기로 간다 */
   async function deckNew(kind) {
     const r = await NexaNewDoc.open({ api, kind }); if (!r) return;
@@ -308,20 +301,8 @@
     // 덱 목록은 만들기 응답의 것을 바로 쓴다(예전 deckAdmin 과 같다) - 목록을 다시 받아 오는 사이 폴링이 새 덱을 "밖에서 생긴 덱"으로 알리지 않게
     let list = r.decks;
     if (!Array.isArray(list)) { const l = await api("GET", "/api/decks"); list = l.ok && Array.isArray(l.data) ? l.data : null; }
-    if (list) { S.decks = list.map((d) => ({ id: d.id, title: d.title, slides: d.slides, start: !!d.start, kind: d.kind })); renderDeckTabs(); }
+    if (list) setDecks(list);
     await loadDeck(r.id); toast(`만들었습니다: ${r.title || r.id}`, 4000);
-  }
-  function deckMenu(e, id) {
-    e.preventDefault();
-    const d = S.decks.find((x) => x.id === id) || { id, title: id };
-    openMenu({ x: e.clientX, y: e.clientY }, [
-      { h: `${d.title} · id ${d.id}` },
-      { label: "제목 바꾸기", act: async () => { const t = (prompt("덱 제목", d.title) || "").trim(); if (!t || t === d.title) return; const r = await deckAdmin({ action: "retitle", id, title: t }, "제목을 바꿨습니다"); if (r && S.id === id) { S.deck.title = t; S.savedJson = deckJson(); } } },
-      { label: "복제", act: async () => { const t = (prompt("복제한 덱의 제목", `${d.title} (복사)`) || "").trim(); if (!t) return; if (S.dirty && S.id === id) await save(); const r = await deckAdmin({ action: "copy", id, title: t }, `복제했습니다: ${t}`); if (r) await loadDeck(r.id); } },
-      { label: d.start ? "시작 덱 해제" : "시작 덱으로", on: !!d.start, act: async () => { await deckAdmin({ action: "start", id: d.start ? "" : id }, d.start ? "시작 덱을 해제했습니다" : `시작 덱: ${d.title}`); } }, "-",
-      { label: "덱 삭제(휴지통)", act: async () => { if (!confirm(`덱 "${d.title}" 을 지울까요? decks/.trash/ 로 옮겨지며 요청·기록·첨부·content 도 같이 갑니다.`)) return; S.goneId = id; const r = await deckAdmin({ action: "delete", id }, `휴지통으로 옮겼습니다: ${d.title}`); if (!r) S.goneId = null; if (r && S.id === id) { const next = S.decks[0]; if (next) await loadDeck(next.id); else location.href = BASE + "/studio/home.html"; } } },
-      "-", { label: "새 덱…", act: () => deckNew() },
-    ]);
   }
   const reqsOf = (sid, st) => {  // 썸네일 배지 - 후속 요청은 thread 단위로 하나만 센다
     const l = S.reqs.filter((r) => r.slide === sid && (st ? r.status === st : r.status !== "done"));
@@ -2067,8 +2048,9 @@ ${names}
     // 보기와 같은 자리·같은 글꼴: 그려진 칸에서 글꼴·줄 높이·글 상자의 자리를 그대로 가져온다(전에는 맑은 고딕 고정 · 줄 높이 반올림 · 줄 수를 \n 으로만 세어
     //   줄이 넘어간 글은 편집 상자에서 아래로 밀리고 줄 나눔도 달랐다 - 사용자 지적 2026-11-29). 그려진 칸을 못 찾으면 위 계산 그대로
     const view = cellNode(el, rc, mg, nc), vct = view && view.querySelector(".rs-ct"), vcs = view ? getComputedStyle(view) : null;
-    if (vct) { const a = view.getBoundingClientRect(), b = vct.getBoundingClientRect(); pt = Math.max(0, (b.top - a.top) / scale); pl = Math.max(0, (b.left - a.left) / scale); pr = Math.max(0, (a.right - b.right) / scale); }
-    Object.assign(ed.style, { left: bx + "px", top: by + "px", width: bw + "px", minHeight: bh + "px", fontSize: sz + "px", lineHeight: vcs ? vcs.lineHeight : lh + "px", padding: `${pt}px ${pr}px ${pad[2]}px ${pl}px`, display: "block", textAlign: cell.align || "left",
+    let up = 0;  // 글이 칸보다 커서 위로 넘쳐 있으면(가운데·아래 맞춤) 편집 상자도 그만큼 위에서 시작한다 - 보기와 같은 자리
+    if (vct) { const a = view.getBoundingClientRect(), b = vct.getBoundingClientRect(), top = (b.top - a.top) / scale; up = Math.min(0, top); pt = Math.max(0, top); pl = Math.max(0, (b.left - a.left) / scale); pr = Math.max(0, (a.right - b.right) / scale); }
+    Object.assign(ed.style, { left: bx + "px", top: by + up + "px", width: bw + "px", minHeight: bh - up + "px", fontSize: sz + "px", lineHeight: vcs ? vcs.lineHeight : lh + "px", padding: `${pt}px ${pr}px ${pad[2]}px ${pl}px`, display: "block", textAlign: cell.align || "left",
       fontFamily: vcs ? vcs.fontFamily : mono ? "Consolas, 'Malgun Gothic', monospace" : "'Malgun Gothic', sans-serif", fontWeight: cell.bold ? "700" : "", fontStyle: cell.italic ? "italic" : "" });
     ed.textContent = raw; ed.spellcheck = true;
     $("#stage").appendChild(ed);
@@ -3052,6 +3034,7 @@ ${names}
     setMode(["edit", "pick", "draw"].includes(S.mode) ? S.mode : "edit"); setTool("rect");
     setBtab(S.btab); if (LS.get("bfold", "0") === "1") toggleBottom();
     if (!S.decks.length) { location.replace("/studio/home.html"); return; }  // 작업할 덱이 없으면 시작 페이지
+    mountDeckTabs();  // 머리줄 덱 탭(공용) - 첫 loadDeck 전에(받은 목록으로 그린다)
     const [hid, hn] = decodeURIComponent(location.hash.slice(1)).split("/");
     const slideDecks = S.decks.filter((d) => !isSheet(d));  // 주소에 덱이 없으면 슬라이드 덱 중에서 고른다(시트만 있으면 시트 화면으로)
     await loadDeck(S.decks.some((d) => d.id === hid) ? hid : (slideDecks.find((d) => d.start) || slideDecks[0] || S.decks[0]).id);  // 주소의 덱 > 시작 덱(★) > 첫 덱
@@ -3061,7 +3044,7 @@ ${names}
       const [h, n] = decodeURIComponent(location.hash.slice(1)).split("/");
       if (h && h !== S.id && !S.decks.some((d) => d.id === h)) {  // 목록에 아직 없는 덱(방금 밖에서 만든 것) - 목록을 한 번 다시 받는다. 그래도 없으면 조용히 남지 않고 알린다
         const r = await api("GET", "/api/decks");
-        if (r.ok && Array.isArray(r.data) && r.data.some((d) => d.id === h)) { S.decks = r.data; renderDeckTabs(); } else toast(`덱 "${h}" 을 찾을 수 없습니다`);
+        if (r.ok && Array.isArray(r.data) && r.data.some((d) => d.id === h)) setDecks(r.data); else toast(`덱 "${h}" 을 찾을 수 없습니다`);
       }
       if (h && h !== S.id && S.decks.some((d) => d.id === h)) await switchDeck(h);
       const k = +n - 1; if (n && k !== S.cur && k >= 0) goSlide(k);
@@ -3069,20 +3052,6 @@ ${names}
     });
 
     // 머리줄
-    $("#deckTabs").addEventListener("click", (e) => { if (deckDrag.moved) { deckDrag.moved = false; return; } if (e.target.closest("[data-deckadd]")) { deckNew(); return; } const b = e.target.closest("[data-deck]"); if (b) switchDeck(b.dataset.deck); });
-    $("#deckTabs").addEventListener("contextmenu", (e) => { const b = e.target.closest("[data-deck]"); if (b) deckMenu(e, b.dataset.deck); });
-    {  // 덱 탭 - 끌어서 좌우 이동(스크롤바 없음) · ‹ › 화살표 · 휠 · ☰ 목록
-      const T = $("#deckTabs");
-      T.addEventListener("pointerdown", (e) => { if (e.button !== 0) return; deckDrag.down = true; deckDrag.moved = false; deckDrag.x = e.clientX; deckDrag.l = T.scrollLeft; });
-      window.addEventListener("pointermove", (e) => { if (!deckDrag.down) return; const dx = e.clientX - deckDrag.x; if (Math.abs(dx) > 5) { deckDrag.moved = true; T.classList.add("dragging"); } if (deckDrag.moved) { T.scrollLeft = deckDrag.l - dx; deckTabsFit(); } });
-      window.addEventListener("pointerup", () => { if (!deckDrag.down) return; deckDrag.down = false; T.classList.remove("dragging"); if (deckDrag.moved) setTimeout(() => { deckDrag.moved = false; }, 0); });
-      T.addEventListener("wheel", (e) => { if (T.scrollWidth > T.clientWidth && !e.shiftKey && Math.abs(e.deltaY) > Math.abs(e.deltaX)) { T.scrollLeft += e.deltaY; deckTabsFit(); e.preventDefault(); } }, { passive: false });
-      $("#deckPrev").addEventListener("click", () => { T.scrollBy({ left: -Math.max(120, T.clientWidth * 0.6), behavior: "smooth" }); setTimeout(deckTabsFit, 350); });
-      $("#deckNext").addEventListener("click", () => { T.scrollBy({ left: Math.max(120, T.clientWidth * 0.6), behavior: "smooth" }); setTimeout(deckTabsFit, 350); });
-      T.addEventListener("scroll", () => { $("#deckPrev").disabled = T.scrollLeft <= 0; $("#deckNext").disabled = T.scrollLeft + T.clientWidth >= T.scrollWidth - 1; });
-      window.addEventListener("resize", deckTabsFit);
-      $("#deckList").addEventListener("click", (e) => deckListMenu(e.currentTarget));
-    }
     $("#layMax").onclick = () => setMaxi(true); $("#layRestore").onclick = () => setMaxi(false);
     if (LS.get("maxi", "0") === "1") setMaxi(true);
     // 변경 탭 설명(ⓘ) - 다른 단추·객체를 누르면 자동으로 숨긴다
@@ -3104,7 +3073,6 @@ ${names}
     $("#moreBtn").onclick = (e) => moreMenu(e.currentTarget);
     $("#sessChip").onclick = (e) => sessMenu(e.currentTarget);  // 웹 세션 시작·끊기·모델·진행
     $("#presentBtn").onclick = (e) => present(!!e.shiftKey);  // Shift+클릭 = 현재 슬라이드부터(Shift+F5 와 같다)
-    $("#histBtn").onclick = () => switchTab("hist");
     $("#rightBtn").onclick = toggleRight;
     $("#renderBtn").onclick = doRender;
     api("GET", "/api/session").then((x) => x.ok && renderSession(x.data));
