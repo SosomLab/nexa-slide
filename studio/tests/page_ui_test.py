@@ -882,9 +882,9 @@ ND_J = ("const tick=(ms)=>new Promise(r=>setTimeout(r,ms||200));const q=(s)=>doc
 ND_PROBE = [
     ("새 문서 창 - 종류 칩 셋의 이름은 슬라이드 · 시트 · 페이지 · 이름과 설명에 괄호('(')가 없다(제품 이름 없이 - 사용자 지시 2026-11-29)",
      "await openNew(); const bs=qa('.nd-kinds [data-kind]'); const names=bs.map(b=>b.querySelector('b').textContent.replace(/^[^가-힣A-Za-z]+/,'').trim()), descs=bs.map(b=>(b.querySelector('small')||{}).textContent||'');"
-     "const all=bs.map(b=>b.textContent).join(' | '); return bs.length===3&&names.join('|')==='슬라이드|시트|페이지'&&descs.every(d=>d.length>0)&&!/[()（）]/.test(all)&&!/PowerPoint|Excel|Word|Pages|엑셀|워드|파워포인트/.test(all)||JSON.stringify({names,descs})"),
+     "const all=bs.map(b=>b.textContent).join(' | '); document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); await tick(300); return bs.length===3&&names.join('|')==='슬라이드|시트|페이지'&&descs.every(d=>d.length>0)&&!/[()（）]/.test(all)&&!/PowerPoint|Excel|Word|Pages|엑셀|워드|파워포인트/.test(all)||JSON.stringify({names,descs})"),
     ("슬라이드 - 템플릿 칸: '빈 덱' + 시작용 내용들 · PowerPoint 가져오기 단추",
-     "await kind('deck'); const cards=qa('.nd-tpl[data-tpl]').map(x=>x.dataset.tpl); const imp=q('#ndImport'), f=q('#ndFile');"
+     "await openNew(); await kind('deck'); const cards=qa('.nd-tpl[data-tpl]').map(x=>x.dataset.tpl); const imp=q('#ndImport'), f=q('#ndFile');"
      "return cards[0]===''&&cards.includes('consulting')&&cards.length>=5&&/PowerPoint/.test(imp.textContent)&&f.accept==='.pptx'||JSON.stringify([cards,imp&&imp.textContent,f&&f.accept])"),
     ("시트 - 테마 칸: '빈 시트' + 테마들 · Excel 가져오기 · [자세히] 는 예전 창이 있을 때만",
      "await kind('sheet'); const cards=qa('.nd-tpl[data-tpl]').map(x=>x.dataset.tpl); const imp=q('#ndImport'), f=q('#ndFile');"
@@ -1492,6 +1492,37 @@ def zoom_combo_steps():
                  "return hs.length>=2&&hs.every(h=>Math.abs(h-o)<=0.5) || JSON.stringify({o,hs});")]
 
 
+# ☰ 덱 목록 메뉴 통일(4057c30 · 사용자 지시 2026-11-29 "덱의 유형이 슬라이드·페이지·시트 중 선택 · 페이지에서도 새 덱 추가가 보이게") - 세 편집기가 같은 메뉴 · "새 덱…" 으로 다른 유형을 만들면 그 유형의 편집기로
+DKM = ("const lab=(d)=>{const k=NexaKinds.of(d);return (d.start?'★ ':'')+k.icon+' '+(d.title||d.id)+(k.kind==='deck'&&d.slides!=null?' ('+d.slides+'장)':'');};"
+       "const items=()=>[...document.querySelectorAll('.menu button')].map(x=>x.textContent.trim().replace(/^✓\\s*/,''));")
+
+
+def decknew_step(btn, own, kind, title):
+    return step(f"☰ 덱 목록({own}) - 머리 '덱 N개' · 덱마다 '유형 기호 + 제목' · 맨 아래 '새 덱…' 하나 → 새 덱 창(제목 '새 덱' · '유형' · 지금 유형이 골라짐 · 자리 글 '새 덱 제목') → 유형 {kind} 로 '{title}' 만들기",
+                "await until(async()=>document.querySelector('" + btn + "'),8000);await new Promise(r=>setTimeout(r,800));const f=await (await fetch('/api/decks',{cache:'no-store'})).json();const ds=Array.isArray(f)?f:(f.decks||[]);" + DKM +
+                "document.querySelector('" + btn + "').click();await until(async()=>document.querySelectorAll('.menu button').length,4000);const it=items(),head=(document.querySelector('.menu')||{}).textContent||'';"
+                "const want=[...ds.map(lab),'새 덱…'];const same=JSON.stringify(it)===JSON.stringify(want)&&head.includes('덱 '+ds.length+'개');const nb=[...document.querySelectorAll('.menu button')].find(x=>x.textContent.trim()==='새 덱…');if(!same||!nb){document.querySelectorAll('.menu').forEach(m=>m.remove());return JSON.stringify({same,it,want}).slice(0,400);}"
+                "nb.click();await until(async()=>document.querySelector('.nd-back #ndTitle'),5000);const dl=document.querySelector('.nd-back');if(!dl)return 'no dialog';"
+                "const hd=(dl.querySelector('h3')||{}).textContent,kl=(dl.querySelector('.nd-kindlabel')||{}).textContent,on=[...dl.querySelectorAll('.nd-kinds [data-kind].on')].map(b=>b.dataset.kind).join(),ph=dl.querySelector('#ndTitle').placeholder,al=dl.querySelector('.nd-box').getAttribute('aria-label');"
+                "if(hd!=='새 덱'||kl!=='유형'||on!=='" + own + "'||ph!=='새 덱 제목'||al!=='새 덱')return JSON.stringify({hd,kl,on,ph,al});"
+                "dl.querySelector('[data-kind=" + kind + "]').click();await new Promise(r=>setTimeout(r,500));dl.querySelector('#ndTitle').value='" + title + "';setTimeout(()=>dl.querySelector('#ndOk').click(),50);return true;", wait=3500)
+
+
+def decknew_land(kind, title):
+    path = {"deck": "/studio/", "sheet": "/studio/sheet.html", "page": "/studio/page.html"}[kind]
+    return step(f"  → 만든 덱({kind} '{title}')의 편집기로 이동 · /api/decks 에 그 유형으로 있음",
+                "const ok=await until(async()=>location.pathname==='" + path + "'||(location.pathname==='/studio/index.html'&&'" + kind + "'==='deck'),12000);await new Promise(r=>setTimeout(r,1500));"
+                "const f=await (await fetch('/api/decks',{cache:'no-store'})).json();const d=(Array.isArray(f)?f:(f.decks||[])).find(x=>x.title==='" + title + "');const k=d&&NexaKinds.of(d).kind;"
+                "const id=d&&('" + kind + "'==='deck'?decodeURIComponent(location.hash.slice(1).split('/')[0]):new URLSearchParams(location.search).get('deck'));"
+                "return !!ok&&!!d&&k==='" + kind + "'&&id===d.id || JSON.stringify({path:location.pathname,hash:location.hash,search:location.search,d:d&&{id:d.id,kind:d.kind},k,id});")
+
+
+def decknew_steps():
+    return [decknew_step("#deckList", "deck", "sheet", "새 덱 왕복 시트"), decknew_land("sheet", "새 덱 왕복 시트"),
+            decknew_step("#deckList", "sheet", "page", "새 덱 왕복 페이지"), decknew_land("page", "새 덱 왕복 페이지"),
+            decknew_step("#btnDecks", "page", "deck", "새 덱 왕복 슬라이드"), decknew_land("deck", "새 덱 왕복 슬라이드")]
+
+
 def poll_del_steps():
     return [
         step("밖의 변경 ③ 문서를 API 로 지움 → 상태 칩 '지워진 문서' · 그 뒤 6.5초 동안 이 문서로 나가는 요청 0(폴링 멈춤)",
@@ -1723,6 +1754,7 @@ def main():
             {"url": "/studio/page.html?deck=pgcth2", "wait": 3000, "steps": colhead_scan_steps()},
             {"url": "/studio/page.html?deck=pgh1", "wait": 3000, "steps": head1_steps()},
             {"url": "/studio/page.html?deck=pgzm", "wait": 3000, "steps": zoom_combo_steps()},
+            {"url": "/studio/index.html#pgslide", "wait": 3000, "steps": decknew_steps()},
             {"url": "/studio/page.html?deck=pgbal", "wait": 3000, "steps": balance_steps()},
             {"url": "/studio/page.html?deck=pgbal2", "wait": 3000, "steps": balance_scan_steps()},
             {"url": "/studio/page.html?deck=pgcln", "wait": 3000, "steps": colline_steps()},
