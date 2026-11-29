@@ -2044,16 +2044,8 @@
   async function deckListMenu(btn) {
     const r = await api("GET", "/api/decks"); S.decks = r.ok && Array.isArray(r.data) ? r.data : [];
     const go = (d) => { location.href = NexaKinds.url(d); };
-    openMenu(btn, [{ h: `덱·시트 ${S.decks.length}개` },
-      ...S.decks.map((d) => ({ label: `${d.kind === "sheet" ? "▦ " : d.start ? "★ " : ""}${d.title || d.id}${d.kind === "sheet" ? "" : ` (${d.slides}장)`}`, on: d.id === S.id, act: () => { if (d.id !== S.id) leave(() => go(d)); } })),
-      "-", { label: "새 문서", act: async () => { const r = await NexaNewDoc.open({ api, kind: "sheet" }); if (r) leave(() => { location.href = NexaKinds.url(r); }); } }, { label: "새 시트", act: newSheet }]);
-  }
-  async function newSheet() {
-    if (window.NexaSheetNew) { const id = await NexaSheetNew.open(); if (id) leave(() => { location.href = `sheet.html?deck=${encodeURIComponent(id)}`; }); return; }
-    const title = (prompt("새 시트 제목", "") || "").trim(); if (!title) return;
-    const r = await api("POST", "/api/decks", { action: "create", kind: "sheet", title });
-    if (!r.ok || !r.data || !r.data.id) { toast("시트를 만들지 못했습니다: " + ((r.data && r.data.error) || r.status), 6000); return; }
-    leave(() => { location.href = `sheet.html?deck=${encodeURIComponent(r.data.id)}`; });
+    openMenu(btn, NexaNewDoc.menu({ decks: S.decks, id: S.id, go: (d) => leave(() => go(d)),  // 공용 - 세 편집기가 같은 모양
+      make: async () => { const r = await NexaNewDoc.open({ api, kind: "sheet" }); if (r) leave(() => { location.href = NexaKinds.url(r); }); } }));
   }
   async function leave(fn) { if (S.edit) endEdit(true); if (S.dirty && !S.conflict) await save(); fn(); }
 

@@ -1,5 +1,6 @@
-// 공용 "새 문서" 대화 상자 - 슬라이드 · 시트 · 페이지 중에서 골라 만든다. 세 편집기가 같이 쓴다(docs/dev/page-editor/design.md 8절).
+// 공용 "새 덱" 대화 상자 - 덱(Deck = 문서 하나)의 유형을 슬라이드 · 시트 · 페이지 중에서 골라 만든다. 세 편집기가 같이 쓴다(docs/dev/page-editor/design.md 8절).
 //   NexaNewDoc.open({ api, kind? }) → 만든 문서 {id, kind}(취소면 null). api = NexaShell 의 api(method, url, body).
+//   NexaNewDoc.menu({ decks, id, go(d), make() }) → ☰ 덱 목록 메뉴의 항목들(세 편집기가 같은 모양 - 유형 기호 + 제목 · 맨 아래 "새 덱…")
 //   종류는 NexaKinds.list(experimental) - 끌 수 있는 종류(페이지)는 /api/config 의 experimental 에 있을 때만 보인다.
 //   세 종류 모두 이 창에서 템플릿을 고르고 파일을 가져온다:
 //     슬라이드 = 시작용 내용(GET /api/starters) · PowerPoint(.pptx) / 시트 = 테마(GET /api/sheet-themes) · Excel(.xlsx·.xlsm) / 페이지 = 템플릿(GET /api/page-templates) · Word(.docx)
@@ -11,6 +12,7 @@
 .nd-back { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 900; display: flex; align-items: center; justify-content: center; }
 .nd-box { background: #fff; color: #1f1f1f; border-radius: 12px; box-shadow: 0 18px 60px rgba(0,0,0,.3); width: min(720px, calc(100vw - 32px)); max-height: calc(100vh - 48px); display: flex; flex-direction: column; font: 13px/1.5 inherit; }
 .nd-box h3 { margin: 0; padding: 16px 20px 8px; font-size: 16px; }
+.nd-kindlabel { padding: 0 20px 2px; font-weight: 600; }
 .nd-kinds { display: flex; gap: 8px; padding: 4px 20px 10px; }
 .nd-kinds button { flex: 1; border: 1px solid #d9d6d0; background: #fff; border-radius: 10px; padding: 10px 8px; cursor: pointer; font: inherit; text-align: left; }
 .nd-kinds button b { display: block; font-size: 14px; } .nd-kinds button small { color: #7a756d; }
@@ -47,7 +49,7 @@
     };
     return new Promise((resolve) => {
       const back = doc.createElement("div"); back.className = "nd-back";
-      back.innerHTML = `<div class="nd-box" role="dialog" aria-label="새 문서"><h3>새 문서</h3><div class="nd-kinds"></div><div class="nd-body"><label for="ndTitle">제목</label><input type="text" id="ndTitle" maxlength="200" placeholder="문서 제목"><div id="ndExtra"></div></div><div class="nd-err" id="ndErr"></div><div class="nd-foot"><button id="ndCancel">취소</button><button id="ndOk" class="primary">만들기</button></div></div>`;
+      back.innerHTML = `<div class="nd-box" role="dialog" aria-label="새 덱"><h3>새 덱</h3><div class="nd-kindlabel">유형</div><div class="nd-kinds"></div><div class="nd-body"><label for="ndTitle">제목</label><input type="text" id="ndTitle" maxlength="200" placeholder="새 덱 제목"><div id="ndExtra"></div></div><div class="nd-err" id="ndErr"></div><div class="nd-foot"><button id="ndCancel">취소</button><button id="ndOk" class="primary">만들기</button></div></div>`;
       doc.body.appendChild(back);
       const q = (s) => back.querySelector(s), title = q("#ndTitle");
       const end = (v) => { if (!v && imported) v = imported;  /* 가져온 뒤에는 닫아도 만든 문서로 간다(이미 만들어졌다) */ back.remove(); doc.removeEventListener("keydown", onKey, true); resolve(v); };
@@ -58,7 +60,7 @@
       }
       async function drawExtra() {
         const box = q("#ndExtra"); box.innerHTML = "";
-        title.placeholder = { deck: "새 덱 제목", sheet: "새 시트 제목", page: "새 문서 제목" }[kind] || "제목";
+        title.placeholder = "새 덱 제목";
         const src = SRC[kind], k0 = kind; if (!src) return;
         if (!lists[k0]) { const r = await api("GET", src.url); lists[k0] = (r.ok && Array.isArray(r.data) ? r.data : []).map(src.map); if (kind !== k0) return; }
         const cut = (s) => { s = String(s || ""); return s.length > 64 ? s.slice(0, 62) + "…" : s; };
@@ -114,5 +116,13 @@
       drawKinds(); drawExtra(); title.focus();
     });
   }
-  root.NexaNewDoc = { open };
+  /** ☰ 덱 목록 메뉴의 항목(세 편집기 공통 기준) - 덱마다 "유형 기호 + 제목"(시작 덱은 ★ · 슬라이드는 장 수), 맨 아래 "새 덱…"(유형을 고르는 창).
+   *  o.decks 덱 목록(/api/decks) · o.id 지금 덱 · o.go(d) 그 덱으로 가기 · o.make() 새 덱 창 열기 */
+  function menu(o) {
+    const K = root.NexaKinds, list = o.decks || [];
+    return [{ h: `덱 ${list.length}개` },
+      ...list.map((d) => { const k = K.of(d); return { label: `${d.start ? "★ " : ""}${k.icon} ${d.title || d.id}${k.kind === "deck" && d.slides != null ? ` (${d.slides}장)` : ""}`, on: d.id === o.id, act: () => { if (d.id !== o.id) o.go(d); } }; }),
+      "-", { label: "새 덱…", act: () => o.make() }];
+  }
+  root.NexaNewDoc = { open, menu };
 })(typeof window !== "undefined" ? window : globalThis);
