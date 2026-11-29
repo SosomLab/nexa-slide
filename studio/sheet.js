@@ -2021,7 +2021,7 @@
       const risks = window.NexaVBA ? NexaVBA.risks(VB.mods || []) : [];
       if (risks.length) { const pick = await macroAsk(risks); if (!pick) return; macros = pick === "keep"; }
     }
-    const b = $("#exportBtn"); b.disabled = true; const t0 = b.textContent; b.textContent = "내보내는 중…";
+    const b = $("#exportBtn"); b.disabled = true; const t0 = "내보내기 ▾"; b.textContent = "내보내는 중…";
     try {
       const r = await api("POST", `/api/export/${encodeURIComponent(S.id)}${macros ? "" : "?macros=0"}`);
       if (!r.ok || !r.data || !r.data.url) { toast("내보내기 실패: " + ((r.data && r.data.error) || r.status), 6000); return; }
@@ -2212,12 +2212,10 @@
     if (S.edit) endEdit(true);
     const at = key(S.cur.r, S.cur.c), added = [];
     for (const f of list) {
-      const data = await new Promise((res) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(",")[1] || ""); fr.readAsDataURL(f); });
-      const r = await api("POST", "/api/image", { name: f.name || "붙여넣은 그림.png", type: f.type, data });
-      if (!r.ok) { toast(`그림을 넣지 못했습니다: ${(r.data && r.data.error) || r.status}`); continue; }
-      const dim = await new Promise((res) => { const im = new Image(); im.onload = () => res([im.naturalWidth, im.naturalHeight]); im.onerror = () => res([240, 160]); im.src = URL.createObjectURL(f); });
-      const k = Math.min(1, 600 / Math.max(1, dim[0]), 400 / Math.max(1, dim[1]));
-      added.push({ type: "image", id: "pic" + Date.now().toString(36) + added.length, src: r.data.src, at, dx: added.length * 16, dy: added.length * 16, w: Math.round(dim[0] * k), h: Math.round(dim[1] * k) });
+      const r = await NexaImage.upload(api, f);  // 읽기 · 크기 재기 · 올리기 = 공용(nexa-image.js - 슬라이드·페이지와 같은 함수)
+      if (!r.ok) { toast(`그림을 넣지 못했습니다: ${r.error}`); continue; }
+      const [w, h] = NexaImage.fit(r.nw || 240, r.nh || 160, 600, 400);
+      added.push({ type: "image", id: "pic" + Date.now().toString(36) + added.length, src: r.src, at, dx: added.length * 16, dy: added.length * 16, w, h });
     }
     if (!added.length) return true;
     mutate(() => { const sh = sheet(); sh.drawings = [...(sh.drawings || []), ...added]; });
@@ -2392,7 +2390,15 @@
     $("#tabs").addEventListener("contextmenu", (e) => { const b = e.target.closest("[data-ti]"); if (b) tabMenu(e, +b.dataset.ti); });
     // 머리줄
     $("#undoBtn").onclick = () => { undo(); focusGrid(); }; $("#redoBtn").onclick = () => { redo(); focusGrid(); };
-    $("#exportBtn").onclick = exportXlsx;
+    // 머리줄 = 슬라이드와 같은 구성: [내보내기 ▾](메뉴) [⋯ 더보기] [▤]
+    $("#exportBtn").onclick = (e) => openMenu(e.currentTarget, [{ icon: "📊", label: "엑셀 내보내기 (.xlsx)", act: () => exportXlsx() }], { right: true });
+    $("#moreBtn").onclick = (e) => { const b = e.currentTarget, vba = $("#vbaBtn"); openMenu(b, [
+      { h: "문서" },
+      { label: "시트 테마…", act: () => themeMenu(b) },
+      { label: "글꼴 세트…", act: () => fontMenu(b) },
+      ...(vba && !vba.hidden ? [{ label: "VBA 코드 보기·고치기", act: () => vba.click() }] : []), "-",
+      { label: "편집기 화면 배치 초기화", act: () => { LS.set("sheetNoSide", ""); LS.set("sheetSideW", ""); location.reload(); } },
+    ], { right: true }); };
     bindDeckTabs();
     $("#backLink").addEventListener("click", (e) => { if (S.dirty || S.edit) { e.preventDefault(); leave(() => { location.href = "index.html"; }); } });
     const toggleSide = () => { const off = document.body.classList.toggle("noside"); LS.set("sheetNoSide", off ? "1" : ""); };  // 슬라이드(#rightBtn · Ctrl+\)와 같은 단추·같은 단축키

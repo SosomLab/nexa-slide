@@ -291,9 +291,16 @@ def _check_objects(objs, anchor_ids, styles):
         if not isinstance(o, dict):
             return "개체는 객체"
         w = f"개체 {o.get('id')}"
-        if o.get("type") != "shape":
+        is_img = o.get("type") == "image"  # 떠 있는 그림 - 자리·크기·앞뒤는 도형과 같은 필드, 모양 대신 src
+        if o.get("type") not in ("shape", "image"):
             return f"{w}: 모르는 개체 종류 {o.get('type')}"
-        if o.get("shape") not in OBJ_SHAPES:
+        if is_img and (not isinstance(o.get("src"), str) or not o["src"]):
+            return f"{w}: 그림 개체는 src 가 있어야 한다"
+        if is_img and "blocks" in o:
+            return f"{w}: 그림 개체에는 글을 넣을 수 없다"
+        if o.get("wrap", "none") not in ("none", "topbottom") or ("wrap" in o and not is_img):
+            return f"{w}: wrap = none | topbottom(그림 개체만 - 위아래로 글을 밀어낸다 · rel para 일 때)"
+        if not is_img and o.get("shape") not in OBJ_SHAPES:
             return f"{w}: shape = {' | '.join(OBJ_SHAPES)}"
         if o.get("anchor") not in anchor_ids:
             return f"{w}: anchor 는 본문 문단의 id"

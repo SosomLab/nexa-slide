@@ -136,7 +136,7 @@
   body.noside main { grid-template-columns: 1fr 0; }
   body.noside #side { display: none; }
   /* 테마 미리 보기(sheet.html?preview=) - 시작 페이지 창 안. 저장·요청·세션·내보내기 단추는 없다 */
-  body.preview #backLink, body.preview #deckBar, body.preview #themeChip, body.preview #fontChip, body.preview #sessChip, body.preview #exportBtn, body.preview #sideBtn, body.preview #vbaBtn { display: none !important; }
+  body.preview #backLink, body.preview #deckBar, body.preview #themeChip, body.preview #fontChip, body.preview #sessChip, body.preview #exportBtn, body.preview #moreBtn, body.preview #sideBtn, body.preview #vbaBtn { display: none !important; }
   #center { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
   #gridWrap { flex: 1; overflow: auto; background: #fff; position: relative; outline: none; }
   #gridIn { position: relative; width: max-content; }
@@ -398,7 +398,8 @@
   <button class="ib" id="undoBtn" title="실행 취소 (Ctrl+Z)" disabled>↶</button>
   <button class="ib" id="redoBtn" title="다시 실행 (Ctrl+Y)" disabled>↷</button>
   <button class="chip sm" id="vbaBtn" hidden title="VBA 코드 보기·고치기 - 표준 모듈의 Function 은 칸에서 부를 수 있다(이 화면에서 계산)">{ } VBA</button>
-  <button class="chip sm primary" id="exportBtn" title="엑셀(.xlsx)로 내보내기 - 받기">⇩ 엑셀로 내보내기</button>
+  <button class="chip primary sm" id="exportBtn" title="내보내기 - 엑셀(.xlsx)">내보내기 ▾</button>
+  <button class="ib" id="moreBtn" title="더보기 - 테마 · 글꼴 세트 · 화면 배치">⋯</button>
   <button class="ib" id="sideBtn" title="오른쪽 패널 접기/펴기 (Ctrl+\)">▤</button>
 </header>
 <div id="tools">
@@ -515,6 +516,7 @@
 <script src="sheetcalc.js"></script><!-- 수식 계산(NexaCalc) - Python sheet_calc 와 같은 규칙 -->
 <script src="sheet.js"></script>
 <script src="sheetx.js"></script>
+<script src="nexa-image.js"></script><!-- 그림 넣기 공용(파일 · 끌어다 놓기 · 붙여넣기 · 올리기) -->
 <script src="nexa-side.js"></script><!-- 옆 패널의 탭·기록·변경(세 편집기 공용 기준) -->
 <script src="sheetside.js"></script><!-- 패널 속성·기록·변경 탭 · 그림 메뉴 -->
 </body>

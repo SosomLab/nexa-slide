@@ -167,8 +167,8 @@ class Reader:
                 # 떠 있는 개체 - 글 상자면 그 안의 글을 문단으로 꺼내고(위치·모양은 옮기지 않는다), 그 밖(도형·떠 있는 그림)은 경고만
                 # AlternateContent 는 같은 개체를 새 형식(Choice)과 옛 형식(Fallback)으로 두 번 담는다 - 한쪽만 본다
                 scope = ch.find(MC + "Choice") if tag == MC + "AlternateContent" and ch.find(MC + "Choice") is not None else ch
-                obj = self._shape(scope)
-                if obj:  # 아는 모양의 떠 있는 도형·글 상자 - 자리·크기·선·채움·안의 글까지 개체로 옮긴다
+                obj = self._shape(scope) or self._float_image(scope)
+                if obj:  # 아는 모양의 떠 있는 도형·글 상자(자리·크기·선·채움·안의 글) · 떠 있는 그림(자리·크기·글 뒤) - 개체로 옮긴다
                     out.append({"__obj": obj})
                     continue
                 boxes = list(scope.iter(W + "txbxContent")) or (list(ch.iter(W + "txbxContent"))[:1] if scope is not ch else [])
@@ -279,12 +279,9 @@ class Reader:
         if msg not in self.warn:
             self.warn.append(msg)
 
-    def _image(self, drawing):
-        inline = drawing.find(WP + "inline")
-        if inline is None:
-            self._warn("떠 있는 그림·도형·글 상자는 옮기지 않았다(글자처럼 놓인 그림만)")
-            return None
-        blip = inline.find(f".//{A}blip")
+    def _pic_file(self, node):
+        """그 안의 그림 파일을 꺼내 둔다 → 문서에 적을 임시 이름(import-N.ext - save_images 가 작업 공간 경로로 바꾼다). 못 옮기면 None"""
+        blip = node.find(f".//{A}blip")
         target = self.rels.get(blip.get(R + "embed"), (None, False))[0] if blip is not None else None
         if not target:
             return None
@@ -302,6 +299,57 @@ class Reader:
                 self._warn("너무 큰 그림은 옮기지 않았다(20MB 넘음)")
                 return None
             self.images[name] = data
+        return name
+
+    def _float_image(self, scope):
+        """떠 있는 그림(wp:anchor 안의 그림 하나 · 도형이 아님) → 그림 개체 dict(anchor 는 비워 둔다 - _para 가 채운다). 아니면 None.
+        자리 = 쪽(rel page) 또는 문단(rel para) 기준 mm · behindDoc → 글 뒤. 둘러싸기 종류는 아직 읽지 않는다(겹쳐 놓인다)"""
+        an = next(iter(scope.iter(WP + "anchor")), None)
+        if an is None or next(iter(an.iter(WPS + "wsp")), None) is not None or len(list(an.iter(A + "blip"))) != 1:
+            return None
+        ext = an.find(WP + "extent")
+        try:
+            w, h = round(int(ext.get("cx", "0")) / 36000, 1), round(int(ext.get("cy", "0")) / 36000, 1)
+        except (AttributeError, ValueError):
+            return None
+        if w <= 0 or h <= 0:
+            return None
+
+        def off(tag):
+            el = an.find(f"{WP}{tag}/{WP}posOffset")
+            try:
+                return round(int(el.text) / 36000, 1) if el is not None and el.text else 0.0
+            except ValueError:
+                return 0.0
+        name = self._pic_file(an)
+        if not name:
+            return None
+        ph, pv = an.find(WP + "positionH"), an.find(WP + "positionV")
+        para = (pv.get("relativeFrom") if pv is not None else "") in ("paragraph", "line")
+        o = {"id": self.new_id("o"), "type": "image", "src": name, "rel": "para" if para else "page",
+             "x": max(-1000, min(2000, off("positionH"))), "y": max(-1000, min(2000, off("positionV"))), "w": min(2000, w), "h": min(2000, h)}
+        if an.get("behindDoc") == "1":
+            o["z"] = "behind"
+        if ph is not None and ph.get("relativeFrom") in ("margin", "column") and not para:
+            self._warn("일부 그림은 여백 기준 자리라 조금 어긋날 수 있다")
+        alt = (an.find(WP + "docPr").get("descr") if an.find(WP + "docPr") is not None else "") or ""
+        if alt:
+            o["alt"] = alt
+        if an.find(WP + "wrapTopAndBottom") is not None and para and o["y"] >= 0:
+            o["wrap"] = "topbottom"  # 위아래 둘러싸기(문단 기준) - 그 문단 위에 자리를 차지한다
+            o.pop("z", None)
+        elif next((c for c in an if c.tag in (WP + "wrapSquare", WP + "wrapTight", WP + "wrapThrough", WP + "wrapTopAndBottom")), None) is not None:
+            self._warn("그림의 글 둘러싸기는 옮기지 않았다(글 앞·글 뒤로만 놓인다 - 위아래 둘러싸기는 문단 기준일 때만 옮긴다)")
+        return o
+
+    def _image(self, drawing):
+        inline = drawing.find(WP + "inline")
+        if inline is None:
+            self._warn("떠 있는 그림·도형·글 상자는 옮기지 않았다(글자처럼 놓인 그림만)")
+            return None
+        name = self._pic_file(inline)
+        if not name:
+            return None
         b = {"id": self.new_id("i"), "type": "image", "src": name}
         ext_el = inline.find(WP + "extent")
         if ext_el is not None and ext_el.get("cx", "").isdigit():

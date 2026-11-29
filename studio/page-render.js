@@ -73,8 +73,24 @@
     return css;
   }
   /** 문단 요소 꾸미기 - 스타일·정렬·들여쓰기와 목록 머리 기호(::before 가 data-marker 를 그린다) */
+  /** 그림 배치 '위아래'(wrap topbottom · 문단 기준) - 그 문단 위에 그림이 차지할 높이(mm). 문단 위쪽에 그만큼 빈 자리를 두고 그림을 거기에 놓는다(글은 그림 위·아래로만 흐른다).
+   *  빈 자리는 문단의 투명한 위 테두리라 쪽 나눔이 문단 높이로 같이 센다(편집 화면 · 인쇄 · 미리 보기 같은 기준) */
+  const WRAP_GAP = 1.5;
+  function reserveOf(doc, id) {
+    let mm = 0;
+    for (const o of (doc && doc.objects) || []) if (o && o.type === "image" && o.wrap === "topbottom" && o.rel === "para" && o.anchor === id) mm = Math.max(mm, Math.max(0, +o.y || 0) + (+o.h || 0) + WRAP_GAP);
+    return mm > 0 ? Math.round(mm * 10) / 10 : 0;
+  }
+  /** 바뀌었을 때만 고친다(같은 값을 다시 적어 쪽 나눔을 헛돌리지 않게) → 바뀌었나 */
+  function applyReserve(el, mm) {
+    const want = mm > 0 ? mm + "mm" : "", now = el.style.getPropertyValue("--pg-res");
+    if (want === now) return false;
+    if (want) { el.dataset.res = "1"; el.style.setProperty("--pg-res", want); } else { delete el.dataset.res; el.style.removeProperty("--pg-res"); }
+    return true;
+  }
   function decorate(el, block, doc, ctx, marker) {
     Object.assign(el.style, blockCss(doc, block, ctx));
+    applyReserve(el, reserveOf(doc, block.id));
     el.classList.add("pg-p"); if (block.style) el.dataset.style = block.style;
     if (block.list) { el.classList.add("pg-li"); el.dataset.marker = marker || ""; el.dataset.list = block.list.kind; if (block.list.done) el.classList.add("done"); }
   }
@@ -179,7 +195,13 @@
   /** 개체의 요소(자리는 부르는 쪽이 잡는다) - 모양(SVG) + 안의 글(.pg-obj-text > .pg-obj-body). ctx.noText 면 글은 그리지 않는다(편집기가 붙인다) */
   function objectEl(doc, o, ctx = {}) {
     const d = ctx.document || document, el = d.createElement("div");
-    el.className = "pg-obj " + o.shape; el.dataset.id = o.id; el.style.width = (o.w || 0) + "mm"; el.style.height = (o.h || 0) + "mm";
+    el.dataset.id = o.id; el.style.width = (o.w || 0) + "mm"; el.style.height = (o.h || 0) + "mm";
+    if (o.type === "image") {  // 떠 있는 그림 - 상자를 그림으로 채운다(자리·크기·앞뒤는 도형과 같다)
+      el.className = "pg-obj image";
+      const img = d.createElement("img"); img.src = ctx.asset ? ctx.asset(o.src) : o.src; img.alt = o.alt || ""; img.draggable = false; el.appendChild(img);
+      return el;
+    }
+    el.className = "pg-obj " + o.shape;
     el.innerHTML = objectSvg(o, ctx);
     if (Array.isArray(o.blocks) && !OBJ_LINES.includes(o.shape)) {
       const t = d.createElement("div"); t.className = "pg-obj-text"; t.style.padding = (o.pad === undefined ? 1.5 : o.pad) + "mm";
@@ -238,11 +260,13 @@
 [data-ruby]::before { content: attr(data-ruby); position: absolute; left: 50%; bottom: 100%; transform: translateX(-50%); font-size: .55em; line-height: 1.1; white-space: nowrap; font-weight: 400; font-style: normal; text-decoration: none; pointer-events: none; }
 .pg-obj { position: absolute; box-sizing: border-box; pointer-events: auto; }
 .pg-obj > svg { position: absolute; left: 0; top: 0; overflow: visible; }
+.pg-p[data-res] { border-top: var(--pg-res) solid transparent; background-clip: padding-box; }
+.pg-obj.image > img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; pointer-events: none; user-select: none; }
 .pg-obj-text { position: absolute; inset: 0; display: flex; flex-direction: column; overflow: hidden; }
 .pg-obj-body { outline: none; min-height: 1.2em; }
 @media print { .pg-break { border: 0; margin: 0; } .pg-break::after { content: none; } }
 `;
   function injectCss(d) { d = d || document; if (d.getElementById("pg-css")) return; const s = d.createElement("style"); s.id = "pg-css"; s.textContent = CSS; d.head.appendChild(s); }
 
-  root.NexaPage = { SIZES, LIST_INDENT, pageBox, styleOf, numberLabel, markers, blockCss, decorate, tableGrid, tableClass, tableLook, rowLook, cellLook, blockEl, objectSvg, objectEl, renderInto, CSS, injectCss };
+  root.NexaPage = { SIZES, LIST_INDENT, pageBox, styleOf, numberLabel, markers, blockCss, decorate, tableGrid, tableClass, tableLook, rowLook, cellLook, reserveOf, applyReserve, blockEl, objectSvg, objectEl, renderInto, CSS, injectCss };
 })(typeof window !== "undefined" ? window : globalThis);

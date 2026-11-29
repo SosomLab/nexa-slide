@@ -2267,16 +2267,12 @@ ${names}
     if (!list.length) { toast("그림 파일(png·jpg·gif·webp·svg)만 넣을 수 있습니다", 4000); return; }
     const ids = []; let k = 0;
     for (const f of list) {
-      const dataUrl = await new Promise((res, rej) => { const rd = new FileReader(); rd.onload = () => res(String(rd.result)); rd.onerror = rej; rd.readAsDataURL(f); }).catch(() => null);
-      if (!dataUrl) { toast("파일을 읽지 못했습니다"); continue; }
-      const [nw, nh] = await imageSize(dataUrl);
-      const name = f.name && f.name !== "image.png" ? f.name : `clip-${new Date().toISOString().slice(11, 19).replace(/:/g, "")}.${(f.type.split("/")[1] || "png").replace("jpeg", "jpg").replace("svg+xml", "svg")}`;
-      const r = await api("POST", "/api/image", { name, type: f.type, data: dataUrl.split(",")[1] || "" });
-      if (!r.ok) { toast("그림을 올리지 못했습니다: " + ((r.data && r.data.error) || r.status), 5000); continue; }
-      const sc = Math.min(1, IMG_MAX[0] / nw, IMG_MAX[1] / nh), w = Math.max(8, Math.round(nw * sc)), h = Math.max(8, Math.round(nh * sc));
+      const r = await NexaImage.upload(api, f);  // 읽기 · 크기 재기 · 올리기 = 공용(nexa-image.js - 시트·페이지와 같은 함수)
+      if (!r.ok) { toast("그림을 올리지 못했습니다: " + r.error, 5000); continue; }
+      const [w, h] = NexaImage.fit(r.nw || 320, r.nh || 200, IMG_MAX[0], IMG_MAX[1], 8);
       const cx = at ? at.x : 640, cy = at ? at.y : 360;
       if (!ids.length) snapshot();
-      const el = { id: newElId(s), type: "image", x: Math.round(Math.max(0, Math.min(1280 - w, cx - w / 2 + k * 24))), y: Math.round(Math.max(0, Math.min(720 - h, cy - h / 2 + k * 24))), w, h, src: r.data.src };
+      const el = { id: newElId(s), type: "image", x: Math.round(Math.max(0, Math.min(1280 - w, cx - w / 2 + k * 24))), y: Math.round(Math.max(0, Math.min(720 - h, cy - h / 2 + k * 24))), w, h, src: r.src };
       s.elements.push(el); ids.push(el.id); k++;
     }
     if (ids.length) { setSelection(ids); afterChange(); toast(`그림 ${ids.length}개를 넣었습니다 - assets/images/`); }
