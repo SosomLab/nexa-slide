@@ -966,10 +966,13 @@
   const KIND_SVG = {
     slide: `<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="2.5" width="14" height="11" rx="2" fill="#E8742A"/><rect x="3.5" y="5" width="9" height="1.6" rx=".8" fill="#fff"/><rect x="3.5" y="8" width="6" height="1.4" rx=".7" fill="#fff" opacity=".85"/><rect x="3.5" y="10.5" width="4" height="1.2" rx=".6" fill="#fff" opacity=".7"/></svg>`,
     sheet: `<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="1.5" width="14" height="13" rx="2" fill="#1E8E4E"/><path d="M1 6h14M1 10h14M6 1.5v13M10.5 1.5v13" stroke="#fff" stroke-width="1.1" opacity=".9"/></svg>`,
+    page: `<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="1" width="11" height="14" rx="2" fill="#2F6FDE"/><rect x="4.5" y="4" width="7" height="1.4" rx=".7" fill="#fff"/><rect x="4.5" y="6.8" width="7" height="1.2" rx=".6" fill="#fff" opacity=".85"/><rect x="4.5" y="9.4" width="7" height="1.2" rx=".6" fill="#fff" opacity=".85"/><rect x="4.5" y="12" width="4.5" height="1.2" rx=".6" fill="#fff" opacity=".7"/></svg>`,
   };
-  function kindCounts(r) { const sh = (r.sheets || []).length; return { slide: (r.decks || []).length - sh, sheet: sh }; }
-  function kindMini(r) { const k = kindCounts(r); const ks = ["slide", "sheet"].filter((x) => k[x]); return ks.length ? `<span class="kind" title="${ks.map((x) => (x === "slide" ? `슬라이드 ${k.slide}` : `시트 ${k.sheet}`)).join(" · ")}">${ks.map((x) => KIND_SVG[x]).join("")}</span>` : ""; }
-  function kindBadges(r) { const k = kindCounts(r); return (k.slide ? `<span class="badge kb" title="슬라이드 덱">${KIND_SVG.slide}슬라이드 ${k.slide}</span>` : "") + (k.sheet ? `<span class="badge kb" title="시트 문서">${KIND_SVG.sheet}시트 ${k.sheet}</span>` : "") || `<span class="badge">덱 0</span>`; }
+  // 덱의 유형별 수 - 슬라이드 · 시트 · 페이지(전에는 시트가 아니면 모두 슬라이드로 세어, 페이지 덱이 "슬라이드 1"로 보였다)
+  const KIND_NAME = { slide: "슬라이드", sheet: "시트", page: "페이지" }, KIND_TIP = { slide: "슬라이드 덱", sheet: "시트 덱", page: "페이지 덱" };
+  function kindCounts(r) { const sh = (r.sheets || []).length, pg = (r.pages || []).length; return { slide: Math.max(0, (r.decks || []).length - sh - pg), sheet: sh, page: pg }; }
+  function kindMini(r) { const k = kindCounts(r); const ks = ["slide", "sheet", "page"].filter((x) => k[x]); return ks.length ? `<span class="kind" title="${ks.map((x) => `${KIND_NAME[x]} ${k[x]}`).join(" · ")}">${ks.map((x) => KIND_SVG[x]).join("")}</span>` : ""; }
+  function kindBadges(r) { const k = kindCounts(r); return ["slide", "sheet", "page"].filter((x) => k[x]).map((x) => `<span class="badge kb" title="${KIND_TIP[x]}">${KIND_SVG[x]}${KIND_NAME[x]} ${k[x]}</span>`).join("") || `<span class="badge">덱 0</span>`; }
   function renderRecent() {
     const q = $("#rFind").value.toLowerCase();
     const admin = !!(H.home.user && H.home.user.role === "admin"), mode = H.home.mode;

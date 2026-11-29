@@ -328,14 +328,20 @@ def session_summary(ws, cfg=None):
     return out
 
 
-def _is_sheet(p):
-    """덱 파일이 시트 문서(kind sheet)인가 - 큰 덱을 다 읽지 않게 앞부분만 본다(kind 는 id·title 다음에 쓴다)."""
+def _kind_of(p):
+    """덱 파일의 유형(deck · sheet · page) - 큰 덱을 다 읽지 않게 앞부분만 본다(kind 는 id·title 다음에 쓴다). kind 가 없으면 슬라이드 덱."""
     try:
         with open(p, encoding="utf-8", errors="replace") as f:
             head = f.read(4096)
     except OSError:
-        return False
-    return re.search(r'"kind"\s*:\s*"sheet"', head) is not None
+        return "deck"
+    m = re.search(r'"kind"\s*:\s*"(sheet|page)"', head)
+    return m.group(1) if m else "deck"
+
+
+def _is_sheet(p):
+    """덱 파일이 시트 문서(kind sheet)인가"""
+    return _kind_of(p) == "sheet"
 
 
 def sheet_themes(rows=None):
@@ -483,10 +489,12 @@ def workspace_info(path, state=False):
     cfg = load_ws_config(p)  # PC 별 nexa-slide.local.json(포트 등)까지
     decks_dir = p / cfg.get("decks", "decks")
     decks = sorted(f.stem for f in decks_dir.glob("*.json") if not f.name.endswith(".requests.json")) if decks_dir.is_dir() else []
-    sheets = [d for d in decks if _is_sheet(decks_dir / f"{d}.json")]
+    kinds = {d: _kind_of(decks_dir / f"{d}.json") for d in decks}
+    sheets = [d for d in decks if kinds[d] == "sheet"]
+    pages = [d for d in decks if kinds[d] == "page"]  # 유형별 수 - 시작 페이지의 종류 표시(슬라이드 = 나머지)
     info = server_state(p, cfg) if state else {"running": None, "url": (_read_json(p / cfg.get("out", "out") / ".studio" / "server.json") or {}).get("url")}
     return {"path": str(p), "exists": True, "workspace": True, "title": cfg.get("title", p.name), "template": cfg.get("template", "lecture"),
-            "port": cfg.get("port"), "decks": decks, "sheets": sheets, "url": info.get("url"), "running": info.get("running"), "git": _git_root(p) is not None,
+            "port": cfg.get("port"), "decks": decks, "sheets": sheets, "pages": pages, "url": info.get("url"), "running": info.get("running"), "git": _git_root(p) is not None,
             "brief": (p / "BRIEF.md").is_file(), "root": str((p / cfg["repo"]["root"]).resolve()) if isinstance(cfg.get("repo"), dict) else "",
             "session": session_summary(p, cfg)}
 
