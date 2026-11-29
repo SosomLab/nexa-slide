@@ -2114,8 +2114,16 @@ ${names}
     ed.className = "editor"; ed.setAttribute("contenteditable", "plaintext-only");
     if (ed.contentEditable !== "plaintext-only") ed.setAttribute("contenteditable", "true");
     const mono = el.type === "code" || el.type === "plan" || Render.fontRole(el.font) === "mono";
+    // 편집 상자의 글꼴 = 화면에 그려진 그 요소의 글꼴(글꼴 세트 · 역할 · 템플릿에서 온 것 그대로 - 전에는 맑은 고딕 고정이라 전용 글꼴 세트에서 보기와 달랐다 · engine-request #30).
+    //   그려진 요소의 첫 글자가 놓인 자리에서 글꼴 이름을 읽고, 굵기는 요소의 bold(낱말에만 걸린 굵게가 전체에 번지지 않게). 못 찾으면 전처럼
+    const drawn = $(`#host .rs-el[data-id="${CSS.escape(el.id)}"]`), dbox = drawn && (drawn.querySelector(".rs-box") || drawn);
+    let dfont = "", dweight = "";
+    if (dbox) {
+      const tw = document.createTreeWalker(dbox, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.nodeValue.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP) }), first = tw.nextNode();
+      dfont = getComputedStyle(first && first.parentElement ? first.parentElement : dbox).fontFamily; dweight = el.bold ? "700" : getComputedStyle(dbox).fontWeight;  // 요소 전체가 굵게(bold)면 편집 상자도 굵게
+    }
     Object.assign(ed.style, { left: b.x + "px", top: b.y + "px", minWidth: Math.max(80, b.w) + "px", minHeight: Math.max(24, b.h) + "px",
-      fontSize: (el.size || 20) + "px", lineHeight: (el.lineHeight || 1.4), fontFamily: mono ? "Consolas, 'Malgun Gothic', monospace" : "'Malgun Gothic', sans-serif" });
+      fontSize: (el.size || 20) + "px", lineHeight: (el.lineHeight || 1.4), fontFamily: dfont || (mono ? "Consolas, 'Malgun Gothic', monospace" : "'Malgun Gothic', sans-serif"), fontWeight: dweight || "" });
     ed.textContent = raw; ed.spellcheck = true; ed.lang = document.documentElement.lang || "ko";
     $("#stage").appendChild(ed);
     if (TEXTY.has(el.type) && (el.wrap === undefined ? el.type === "text" || el.type === "rect" : el.wrap)) {  // 입력 중 넘침 예상(상자 높이 대비) - 차단하지 않고 알려만 준다
@@ -2446,6 +2454,7 @@ ${names}
       { id: "back", label: "맨 뒤로", kw: "z order back", disabled: !el, run: () => zorder("back") },
       { id: "maxi", label: "최대화 배치 켜기/끄기", key: "Ctrl+Shift+M", kw: "maximize layout 배치", run: () => setMaxi(!document.body.classList.contains("maxi")) },
       { id: "right", label: "오른쪽 패널 보이기/숨기기", key: "Ctrl+\\", kw: "panel 패널", run: () => toggleRight() },
+      { id: "rail", label: "슬라이드 미리보기 보이기/숨기기", key: "Ctrl+Shift+\\", kw: "rail thumbnail 미리보기 왼쪽", run: () => toggleRail() },
       { id: "zoomFit", label: "화면 맞춤", key: "Ctrl+0", kw: "zoom fit 확대", run: () => setZoom(null) },
       { id: "find", label: "찾기/바꾸기 (덱 전체)", key: "Ctrl+H", kw: "find replace 찾기 바꾸기 검색", run: () => openFind() },
       { id: "import", label: "다른 덱에서 장 가져오기", kw: "import reuse slides 가져오기 다른 덱", run: () => openImportDlg() },
@@ -2800,6 +2809,8 @@ ${names}
     if (S.zoom) S.zoom = null;
     setTimeout(() => { fitStage(); fitThumbs(); }, 0);
   }
+  /** 왼쪽 슬라이드 미리보기 접기/펴기 - 페이지 편집기의 쪽 미리보기와 같은 동작(상태는 브라우저에 기억) */
+  function toggleRail() { const n = !document.body.classList.contains("norail"); document.body.classList.toggle("norail", n); LS.set("norail", n ? "1" : ""); setTimeout(() => { fitStage(); fitThumbs(); if (!n) ensureThumbVisible(S.cur); }, 0); }
   function toggleRight() { const n = !document.body.classList.contains("noright"); if (n && document.body.classList.contains("maxi")) setMaxi(false); /* 오른쪽을 숨기면 노트가 갈 곳이 없으니 먼저 복원 */ document.body.classList.toggle("noright", n); LS.set("noright", n ? "1" : "0"); setTimeout(() => { fitStage(); fitThumbs(); }, 0); }
   const HELP = [
     ["명령 팔레트", "<kbd>Ctrl</kbd>+<kbd>K</kbd> 또는 <kbd>/</kbd> - 넣기·발표·내보내기·검사를 글자로 찾아 <kbd>Enter</kbd>"],
@@ -2834,6 +2845,7 @@ ${names}
     if (ctrl && kl === "h") { e.preventDefault(); openFind(); return; }
     if (ctrl && kl === "s") { e.preventDefault(); save(); return; }
     if (k === "F5") { e.preventDefault(); present(e.shiftKey); return; }
+    if (ctrl && e.shiftKey && (k === "\\" || k === "|")) { e.preventDefault(); toggleRail(); return; }
     if (ctrl && k === "\\") { e.preventDefault(); toggleRight(); return; }
     if (ctrl && e.shiftKey && kl === "m") { e.preventDefault(); setMaxi(!document.body.classList.contains("maxi")); return; }
     if (ctrl && (k === "=" || k === "+")) { e.preventDefault(); setZoom(scale * 100 * 1.15); return; }
@@ -2999,7 +3011,7 @@ ${names}
       { h: `템플릿: ${S.template ? I18N.pick(S.template, "label") : "-"}` },
       { label: "코드 언어 이름표 표시", on: LS.get("langTag", "1") === "1", act: () => { LS.set("langTag", LS.get("langTag", "1") === "1" ? "0" : "1"); renderMarks(); renderProps(); } },
       { label: "단축키 보기", key: "?", act: showHelp },
-      { label: "편집기 화면 배치 초기화", act: () => { ["mode", "btab", "bfold", "noright", "railW", "rightW", "bottomH", "maxi", "langTag"].forEach((k) => LS.set(k, "")); location.reload(); } },
+      { label: "편집기 화면 배치 초기화", act: () => { ["mode", "btab", "bfold", "noright", "norail", "railW", "rightW", "bottomH", "maxi", "langTag"].forEach((k) => LS.set(k, "")); location.reload(); } },
     ], { right: true });
   }
   async function loadConfig() {
@@ -3023,6 +3035,7 @@ ${names}
     try { S.langs = await (await fetch("code_langs.json", { cache: "no-store" })).json(); Render.setLangs(S.langs); } catch (e) { S.langs = null; }
     const r = await api("GET", "/api/decks"); S.decks = r.ok ? r.data : [];
     if (LS.get("noright", "0") === "1") document.body.classList.add("noright");
+    if (LS.get("norail", "") === "1") document.body.classList.add("norail");
     // 기본 배치(0.17.2): 왼쪽 226 · 오른쪽 392 · 노트는 아래. 이 배치가 바뀌면 LAYOUT_VER 를 올려 저장된 크기·최대화를 한 번 비운다
     const LAYOUT_VER = "3";  // 3: 아래 패널 기본 높이 132(노트 패널 재배치)
     if (LS.get("layoutVer", "") !== LAYOUT_VER) { ["railW", "rightW", "bottomH", "maxi"].forEach((k) => LS.set(k, "")); LS.set("layoutVer", LAYOUT_VER); }
@@ -3070,6 +3083,7 @@ ${names}
     $("#sessChip").onclick = (e) => sessMenu(e.currentTarget);  // 웹 세션 시작·끊기·모델·진행
     $("#presentBtn").onclick = (e) => present(!!e.shiftKey);  // Shift+클릭 = 현재 슬라이드부터(Shift+F5 와 같다)
     $("#rightBtn").onclick = toggleRight;
+    $("#railBtn").onclick = toggleRail;
     $("#renderBtn").onclick = doRender;
     api("GET", "/api/session").then((x) => x.ok && renderSession(x.data));
     $("#bnTheirs").onclick = async () => { S.dirty = false; await reloadExternal("외부 버전을 불러왔습니다(내 편집은 Ctrl+Z 로 복구)"); };
