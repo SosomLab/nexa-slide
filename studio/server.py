@@ -1619,6 +1619,32 @@ class H(BaseHTTPRequestHandler):
         self.send_json(out)
 
     # ---------- 레이아웃 검사 ----------
+    def api_post_fittables(self, i, q):
+        """표 맞춤(편집기용) - {slide} 를 받아 그 장의 표를 엔진 기준으로 맞춘 결과를 돌려준다: {changed, slide}. 덱 파일은 건드리지 않는다(편집기가 받아 넣고 저장).
+        열 너비 자동인 표(colMode 가 manual 이 아님)는 내용에 맞춰 열을 다시 나누고, 모든 표의 행 높이 = max(지금, 칸의 글 높이) · 늘어난 만큼 아래 요소를 민다.
+        칸의 글을 고친 뒤 · "열 너비 자동"을 켠 뒤에 부른다. 측정은 이 덱·이 장의 글꼴 세트로(빌드·검사와 같은 한 기준 - check_layout.table_col_fit · table_row_need)"""
+        b = self.body_json()
+        sl = b.get("slide") if isinstance(b, dict) else None
+        if not isinstance(sl, dict) or not isinstance(sl.get("elements"), list):
+            return self.err(400, "slide 필요")
+        import copy as _copy
+        import scale_fonts
+        from common import use_fonts
+        deck_preset = None
+        try:
+            deck_preset = (load_deck(i) or {}).get("fontPreset") if deck_path(i).exists() else None
+        except Exception:  # noqa: BLE001
+            deck_preset = None
+        out = _copy.deepcopy(sl)
+        try:
+            use_fonts(sl.get("fontPreset") or (b.get("fontPreset") if isinstance(b, dict) else None) or deck_preset)
+            info = scale_fonts.fit_tables(out)
+        except Exception as e:  # noqa: BLE001
+            return self.err(400, f"표 맞춤 실패: {e}")
+        finally:
+            use_fonts(None)
+        self.send_json({"ok": True, "changed": bool(info), "slide": out if info else None, "info": info or {}})
+
     def api_get_check(self, i, q):
         if not deck_path(i).exists():
             if (q.get("gone") or [""])[0] == "ok":  # 편집기가 예약해 둔 검사 - 그 사이 지워질 수 있다(덱 다시 읽기의 ?gone=ok 와 같은 뜻)
@@ -2764,6 +2790,42 @@ class H(BaseHTTPRequestHandler):
     WEIGHTS = (("thin", 100), ("extralight", 200), ("ultralight", 200), ("light", 300), ("medium", 500), ("semibold", 600),
                ("demibold", 600), ("extrabold", 800), ("ultrabold", 800), ("heavy", 900), ("black", 900), ("bold", 700))
 
+    # 글꼴 파일의 "빈 글자" - 글자 자리(폭)는 있는데 그림이 없는 기호. 그런 글꼴은 그 글자를 빈칸으로 그려, 브라우저가 다음 글꼴로 넘어가지도 않는다
+    #   (예: 어떤 회사 서체의 긴 줄표 — · 짧은 줄표 – · 글머리 •). 자주 쓰는 기호 범위만 본다(파일·수정 시각마다 한 번)
+    BLANK_PROBE = [*range(0x2010, 0x2028), *range(0x2030, 0x203C), *range(0x2190, 0x219A), *range(0x25A0, 0x25D0), 0x00B7, 0x00D7, 0x2212, 0x2713, 0x2714, 0x2715]
+    _BLANK_CACHE = {}
+
+    @classmethod
+    def blank_glyphs(cls, path):
+        key = (str(path), path.stat().st_mtime_ns)
+        if key not in cls._BLANK_CACHE:
+            out = []
+            try:
+                from PIL import ImageFont
+                f = ImageFont.truetype(str(path), 64)
+                for cp in cls.BLANK_PROBE:
+                    ch = chr(cp)
+                    if f.getlength(ch) > 0 and f.getmask(ch).getbbox() is None:
+                        out.append(cp)
+            except Exception:  # noqa: BLE001 - 못 읽는 글꼴(woff 등)은 그대로 쓴다
+                out = []
+            cls._BLANK_CACHE = {k: v for k, v in cls._BLANK_CACHE.items() if k[0] != str(path)}
+            cls._BLANK_CACHE[key] = out
+        return cls._BLANK_CACHE[key]
+
+    @staticmethod
+    def unicode_range_without(cps):
+        """그 글자들을 뺀 unicode-range 값(빈 목록이면 '') - 뺀 글자는 font-family 목록의 다음 글꼴이 그린다"""
+        if not cps:
+            return ""
+        out, a = [], 0
+        for cp in sorted(set(cps)):
+            if cp > a:
+                out.append((a, cp - 1))
+            a = cp + 1
+        out.append((a, 0x10FFFF))
+        return ", ".join(f"U+{x:X}" if x == y else f"U+{x:X}-{y:X}" for x, y in out)
+
     def api_get_fontcss(self, _, q):
         """작업 공간 fonts/ 의 글꼴 파일마다 @font-face — 이름·굵기는 파일에서 읽는다(편집기·미리보기가 설치 없이도 보이게)."""
         css = []
@@ -2781,8 +2843,12 @@ class H(BaseHTTPRequestHandler):
                 w = next((v for k, v in self.WEIGHTS if k in st), 400)
                 fmt = {".otf": "opentype", ".ttf": "truetype", ".woff": "woff", ".woff2": "woff2"}[f.suffix.lower()]
                 url = (self.headers.get("X-Forwarded-Prefix") or "") + "/wsfonts/" + quote(f.name)  # 허브 중계(/w/<id>)·공유 링크(/s/<토큰>)로 열렸으면 그 접두를 붙인다(허브로 새지 않게)
-                css.append(f'@font-face {{ font-family: "{fam}"; font-weight: {w}; font-style: {"italic" if "italic" in st or "oblique" in st else "normal"}; '
-                           f'font-display: swap; src: url("{url}") format("{fmt}"); }}')
+                ur = self.unicode_range_without(self.blank_glyphs(f))  # 빈 글자(자리만 있고 그림이 없는 기호)는 이 글꼴에서 빼 다음 글꼴이 그리게
+                # 같은 파일을 "이름 굵기"(예: "… 2.0 Regular")로도 낸다 - 설정이 그 이름을 쓰거나 PC 에 그 이름으로 설치돼 있어도(설치본은 빈 글자를 그대로 그린다) 이 규칙이 이긴다
+                names = [fam] + ([f"{fam} {style}"] if style and style.lower() not in fam.lower() else [])
+                for nm in names:
+                    css.append(f'@font-face {{ font-family: "{nm}"; font-weight: {w}; font-style: {"italic" if "italic" in st or "oblique" in st else "normal"}; '
+                               f'font-display: swap; src: url("{url}") format("{fmt}");{" unicode-range: " + ur + ";" if ur else ""} }}')
         b = ("/* 작업 공간 글꼴(fonts/) */\n" + "\n".join(css) + "\n").encode("utf-8")
         self.send_response(200)
         self.send_header("Content-Type", "text/css; charset=utf-8")
