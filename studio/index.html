@@ -95,9 +95,10 @@
   .thumb .num { position: absolute; left: -20px; top: 2px; width: 16px; text-align: right; color: var(--ink2); font-size: 11px; }
   .thumb .vp { position: relative; width: 100%; aspect-ratio: 16/9; overflow: hidden; border-radius: 10px; pointer-events: none; }
   .thumb .vp > .rs-slide { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
-  .thumb .tools { position: absolute; right: 4px; top: 4px; display: none; gap: 4px; }
+  /* 복제·삭제 = 오른쪽 위의 작은 아이콘 단추(높이는 전과 같고 폭만 좁다) - 미리보기를 고르려다 잘못 누르지 않게 정확히 눌러야 한다(사용자 지시) */
+  .thumb .tools { position: absolute; right: 3px; top: 3px; display: none; gap: 2px; }
   .thumb:hover .tools { display: flex; }
-  .thumb .tools button { border: 0; border-radius: 999px; background: rgba(255,255,255,.95); box-shadow: 0 1px 2px rgba(0,0,0,.2); font-size: 11px; padding: 2px 8px; }
+  .thumb .tools button { border: 0; border-radius: 6px; background: rgba(255,255,255,.95); box-shadow: 0 1px 2px rgba(0,0,0,.2); font-size: 11px; line-height: 1; width: 20px; height: 18px; padding: 0; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
   .thumb .tools button[data-act="dup"]:hover { background: var(--okc); color: var(--ok); font-weight: 700; }
   .thumb .tools button[data-act="del"]:hover { background: var(--p); color: #fff; font-weight: 700; }
   .thumb .badges { position: absolute; left: 6px; bottom: 6px; right: 6px; display: flex; gap: 4px; pointer-events: none; }
