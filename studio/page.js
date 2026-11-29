@@ -55,6 +55,8 @@
   // 자동 저장 - 상태기계는 공용(nexa-doc.js). 여기서는 페이지 고유: 합친 결과를 화면에 넣을 때 실행 취소 봉인·선택 되돌리기
   const SAVER = NexaDoc.saver({
     state: S, api, setStatus, banner, toast, id: () => S.id, json: () => deckJson(), delay: 700, onlyDirty: true, errorMs: 6000,
+    // 병합 PUT(공용 기본과 같다) + save(force, {action, note}) 면 원장에 그 action 으로 남긴다(기록에서 되돌리기 = restore - 시트와 같다)
+    send: (body, force, extra) => api("PUT", `/api/deck/${encodeURIComponent(S.id)}?base=${encodeURIComponent(S.version || "")}${force ? "&force=1" : "&merge=1"}${extra && extra.action ? `&action=${encodeURIComponent(extra.action)}${extra.note ? "&note=" + encodeURIComponent(extra.note) : ""}` : ""}`, JSON.parse(body)),
     beforeMerged: (now) => { const sel = ed.selection(); sealUndo(now); return sel; },
     onMerged: (r, body, now, sel) => { cur = ed; layout(); ed.refresh(sel); toast(NexaMerge.notice(r.data.conflicts).text, 3500); },
   });
@@ -176,6 +178,7 @@
     for (const el of $$("#ed > .pg-li")) el.dataset.marker = mk[el.dataset.id] || "";
     numberNotes();
     pageLines();
+    if (SIDE) SIDE.drawMarks();  // 블록 요소가 새로 그려졌다 - 변경 표시를 다시
   }
   const blockAt = (id) => blocks().find((b) => b.id === id);
   /** 선택에 걸친 문단들을 fn(문단) → 새 문단으로 바꾼다(목록 단계처럼 문단마다 값이 다른 속성) */
@@ -334,7 +337,7 @@
     if (!S.deck.blocks.some(T.isText)) S.deck.blocks.push(newPara());
     S.pick = next ? id : null; ed.refresh(); afterChange(); markPick();
   }
-  function markPick() { for (const el of $$("#ed > .nt-obj")) el.classList.toggle("sel", el.dataset.id === S.pick); }
+  function markPick() { for (const el of $$("#ed > .nt-obj")) el.classList.toggle("sel", el.dataset.id === S.pick); renderProps(); }
   function imageMenu(id, at) {
     const b = blockAt(id); if (!b) return;
     const width = (f) => changeBlock(id, (x) => ({ ...x, w: Math.max(10, Math.min(S.box.cw, Math.round(f(x.w || 60)))) }));
@@ -612,7 +615,7 @@
         for (const id of ids) { const o = objAt(id); if (!o) continue; const c = JSON.parse(JSON.stringify(o)); c.id = rid("o"); c.x = r1(o.x + 5); c.y = r1(o.y + 5); for (const b of c.blocks || []) b.id = rid("p"); S.deck.objects = [...objs(), c]; made.push(c.id); }
         drawObjects(); afterChange(true); return made;
       },
-      onSelect: (ids) => { S.obj = ids[0] || null; if (ids.length) { S.pick = null; markPick(); } },
+      onSelect: (ids) => { S.obj = ids[0] || null; if (ids.length) { S.pick = null; markPick(); } renderProps(); },
       keepOn: (e) => e.altKey,
     });
   }
@@ -650,6 +653,126 @@
     try { localStorage.setItem("nexaPageSide", on ? "1" : "0"); } catch (e) { /* 기억 못 해도 그대로 */ }
     if (S.zoom === "fit") applyZoom("fit");
   }
+  // ---------------------------------------------------------------- 옆 패널: 속성 · 요청 · 기록 · 변경(슬라이드·시트와 같은 구조)
+  //   탭 전환 · 기록(자동 백업 → 되돌리기) · 변경(원장 - 확인함 · 최근 3개 표시 · 표시 끄기 · 묶음별 표시 · 직전으로)은 공용 nexa-side.js.
+  //   여기는 페이지 고유의 일만: 그 자리로 가기(블록) · 변경 표시(블록에 파란 점선) · 기록의 문서로 바꾸기 · 속성 탭의 폼
+  let SIDE = null, propsPend = false;
+  const LSX = { get: (k, d) => { try { const v = localStorage.getItem("nexa-" + k); return v == null ? d : v; } catch (e) { return d; } },
+    set: (k, v) => { try { if (v === "" || v == null) localStorage.removeItem("nexa-" + k); else localStorage.setItem("nexa-" + k, String(v)); } catch (e) { /* 기억 못 해도 그대로 */ } } };
+  function bindSide() {
+    if (!window.NexaSide) return;
+    SIDE = NexaSide.mount({
+      api, toast, LS: LSX, prefix: "page", tab: TAB, id: () => S.id, title: () => S.deck.title || S.id, ready: () => !!S.deck && !S.gone,
+      tabs: "#sideTabs", count: "#chgCnt", first: "reqs", unit: "블록", what: "문단·표·그림(블록)", how: "파란 점선", skip: ["blocks"],
+      goto: (sid) => {
+        const b = blockAt(sid), el = blockElOf(sid); if (!b || !el) return false;
+        el.scrollIntoView({ block: "center", behavior: "smooth" });
+        if (T.isText(b)) { cur = ed; ed.focus(); ed.select({ id: b.id, off: 0 }, { id: b.id, off: 0 }); }
+        return true;
+      },
+      marks: (map) => { for (const el of $("#ed").children) el.classList.toggle("chg-on", !!el.dataset.id && map.has(el.dataset.id)); },
+      restore: async (d, file) => {  // 기록의 문서로 - 실행 취소에 남기고, 저장은 원장에 action restore 로
+        if (!d || d.kind !== "page" || !Array.isArray(d.blocks) || !d.blocks.length) { toast("기록을 읽지 못했습니다(페이지 문서가 아님)"); return false; }
+        snapshot("restore"); S.deck = d; cur = ed; S.pick = null; pickObj(null);
+        $("#docTitle").value = S.deck.title || "";
+        layout(); ed.refresh(); decorateAll(); updTools();
+        S.dirty = true; stopSave(); await save(true, { action: "restore", note: file });
+        return true;
+      },
+      onTab: (t) => { if (t === "props") renderProps(true); },
+    });
+    const pp = $("#sp-props");
+    pp.addEventListener("mousedown", (e) => { if (e.target.closest("button")) e.preventDefault(); });  // 단추를 눌러도 본문 선택을 잃지 않게(서식 막대와 같다)
+    pp.addEventListener("click", onPropsClick);
+    pp.addEventListener("change", onPropsChange);
+    pp.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter" && e.target.tagName === "INPUT") { e.preventDefault(); e.target.blur(); } });
+    pp.addEventListener("focusout", () => setTimeout(() => { if (propsPend && !pp.contains(document.activeElement)) renderProps(); }, 0));
+    SIDE.start();
+  }
+  /** 속성 탭 - 고른 것(도형·글 상자 → 그림 블록 → 표 칸 → 문단)의 속성을 보이고 바로 고친다. 고치기는 서식 막대·메뉴와 같은 진입점(blockAttrs · changeBlock · changeObj)으로 */
+  function renderProps(force) {
+    if (!SIDE || SIDE.tab() !== "props" || !S.deck || !ed) return;
+    const box = $("#sp-props");
+    if (!force && box.contains(document.activeElement)) { propsPend = true; return; }  // 고치는 중 - 칸을 떠날 때 다시 그린다
+    propsPend = false;
+    const o = S.obj ? objAt(S.obj) : null, pb = !o && S.pick ? blockAt(S.pick) : null, e0 = cur || ed, st = e0.state(), inCell = e0 !== ed;
+    const b = !o && !pb && st.sel && !inCell ? blockAt(st.sel.f.id) : null;
+    const seg = (attr, list, now) => `<div class="pseg">${list.map(([v, l]) => `<button data-${attr}="${esc(v)}" class="${v === now ? "on" : ""}">${esc(l)}</button>`).join("")}</div>`;
+    const num = (k, v, step) => `<input type="number" step="${step || 0.5}" data-pn="${k}" value="${esc(v)}">`;
+    let h = "";
+    if (o) {
+      const closed = ["rect", "round", "ellipse"].includes(o.shape), name = (SHAPES.find((x) => x[0] === o.shape) || [])[1] || o.shape, ln = o.line === null ? null : o.line || {};
+      h += `<div class="sec"><h3>${Array.isArray(o.blocks) ? "글 상자 · " : "도형 · "}${esc(name)}</h3><div class="pp" data-po="${esc(o.id)}">
+        <label>가로 위치</label>${num("x", r1(o.x))}<label>세로 위치</label>${num("y", r1(o.y))}<label>너비</label>${num("w", r1(o.w))}<label>높이</label>${num("h", r1(o.h))}
+        <label>기준</label><div>${o.rel === "para" ? "문단(문단을 따라 움직임)" : "쪽"} <span class="hint">· mm</span></div>
+        ${closed ? `<label>채움</label>${seg("po-fill", [["", "없음"], ["#ffffff", "흰색"], ["#eeeeee", "회색"], ["#fff59d", "노랑"]], o.fill || "")}` : ""}
+        <label>선</label>${seg("po-dash", [...(closed ? [["none", "없음"]] : []), ["solid", "실선"], ["dash", "긴 점선"], ["dot", "점선"]], ln === null ? "none" : ln.dash || "solid")}
+        <label>선 굵기</label>${seg("po-lw", [["0.5", "가늘게"], ["1", "보통"], ["2", "굵게"]], ln === null ? "" : String(ln.w === undefined ? 1 : ln.w))}
+        <label>순서</label>${seg("po-z", [["", "글 앞"], ["behind", "글 뒤"]], o.z === "behind" ? "behind" : "")}
+        <div class="full"><button class="chip sm" data-po-more="1">더 보기(메뉴)…</button> <button class="chip sm" data-po-del="1">지우기</button></div></div></div>`;
+    } else if (pb && pb.type === "image") {
+      h += `<div class="sec"><h3>그림</h3><div class="pp" data-pb="${esc(pb.id)}">
+        <label>너비</label><input type="number" step="1" min="10" data-pbn="w" value="${Math.round(pb.w || 60)}">
+        <label>정렬</label>${seg("pb-align", [["left", "왼쪽"], ["center", "가운데"], ["right", "오른쪽"]], pb.align || "center")}
+        <label>설명</label><input type="text" data-pbt="caption" value="${esc(pb.caption || "")}" placeholder="그림 설명(캡션)">
+        <div class="full"><button class="chip sm" data-pb-fit="1">본문 너비에 맞춤</button> <button class="chip sm" data-pb-del="1">지우기</button></div></div></div>`;
+    } else if (pb) {
+      h += `<div class="sec"><h3>${esc(blockBrief(pb))}</h3><div class="hint">이 블록은 고칠 속성이 없습니다. Del 로 지웁니다.</div></div>`;
+    } else if (b || inCell) {
+      const style = b ? b.style || "body" : "", align = b ? b.align || P.styleOf(S.deck, b.style).align || "left" : "";
+      h += `<div class="sec"><h3>${inCell ? "표 칸의 문단" : b.type === "table" ? "표" : "문단"}${b && T.isText(b) ? ` <span class="hint">${T.length(b.runs)}자</span>` : ""}</h3><div class="pp">
+        ${b && T.isText(b) ? `<label>스타일</label><select data-pa="style">${Object.entries(S.deck.styles).map(([k, v]) => `<option value="${esc(k)}"${k === style ? " selected" : ""}>${esc(v.name || k)}</option>`).join("")}</select>` : ""}
+        <label>정렬</label>${seg("pa-align", [["left", "왼쪽"], ["center", "가운데"], ["right", "오른쪽"], ["justify", "양쪽"]], align)}
+        ${b && T.isText(b) ? `<label>줄 간격</label><select data-pa="line">${[["", "기본"], ["1", "1.0"], ["1.15", "1.15"], ["1.5", "1.5"], ["2", "2.0"]].map(([v, l]) => `<option value="${v}"${String(b.line || "") === v ? " selected" : ""}>${l}</option>`).join("")}</select>
+        <label>바탕</label>${seg("pa-fill", [["", "없음"], ["#e6e6e6", "회색"], ["#fff59d", "노랑"], ["#e3f2fd", "하늘"]], b.fill || "")}
+        <label>목록</label>${seg("pa-list", [["", "없음"], ["bullet", "글머리"], ["number", "번호"], ["check", "확인란"]], (b.list && b.list.kind) || "")}` : ""}
+        </div>${inCell ? `<div class="hint" style="margin-top:8px">행·열·합치기는 칸에서 오른쪽 단추 메뉴.</div>` : ""}</div>`;
+    } else h += `<div class="sec"><h3>선택 없음</h3><div class="hint">문단·그림·도형을 고르면 그 속성이 여기에 보입니다.</div></div>`;
+    const pg = S.deck.page || {}, cols = (pg.columns || {}).count || 1;
+    h += `<div class="sec"><h3>문서</h3><div class="pp"><label>용지</label><div>${esc(pg.size || "A4")} · ${pg.orient === "landscape" ? "가로" : "세로"}</div><label>쪽 수</label><div>${S.pages || 1}쪽</div><label>단</label><div>${cols}단</div>
+      <div class="full"><button class="chip sm" data-pd-setup="1">쪽 설정…</button></div></div></div>`;
+    box.innerHTML = h;
+  }
+  function onPropsClick(e) {
+    const t = e.target.closest("button"); if (!t) return;
+    const d = t.dataset, po = t.closest("[data-po]"), pb = t.closest("[data-pb]");
+    if (d.pdSetup) return pageSetup();
+    if (po) {
+      const id = po.dataset.po, o = objAt(id); if (!o) return;
+      const set = (patch) => changeObj(id, (x) => { const y = { ...x, ...patch }; for (const k of Object.keys(y)) if (y[k] === undefined) delete y[k]; return y; });
+      const ln = o.line === null ? null : o.line || {};
+      if (d.poFill !== undefined) set({ fill: d.poFill || undefined });
+      else if (d.poDash !== undefined) set({ line: d.poDash === "none" ? null : { ...(ln || {}), dash: d.poDash } });
+      else if (d.poLw !== undefined) set({ line: { ...(ln || {}), w: +d.poLw } });
+      else if (d.poZ !== undefined) set({ z: d.poZ || undefined });
+      else if (d.poMore) { const r = t.getBoundingClientRect(); return objMenu(id, { x: r.left, y: r.bottom }); }
+      else if (d.poDel) changeObj(id, () => null);
+      return renderProps(true);
+    }
+    if (pb) {
+      const id = pb.dataset.pb;
+      if (d.pbAlign) changeBlock(id, (x) => { const y = { ...x }; if (d.pbAlign === "center") delete y.align; else y.align = d.pbAlign; return y; });
+      else if (d.pbFit) changeBlock(id, (x) => ({ ...x, w: Math.round(S.box.cw) }));
+      else if (d.pbDel) changeBlock(id, () => null);
+      return renderProps(true);
+    }
+    const now = cur || ed;
+    if (d.paAlign) now.blockAttrs({ align: d.paAlign === "left" ? null : d.paAlign });
+    else if (d.paFill !== undefined) now.blockAttrs({ fill: d.paFill || null });
+    else if (d.paList !== undefined) { const b0 = now === ed && now.state().sel ? blockAt(now.state().sel.f.id) : null; const k0 = (b0 && b0.list && b0.list.kind) || ""; if (b0 && k0 !== d.paList) setList(d.paList || k0); }  // setList 는 같은 종류를 다시 고르면 끈다 - "없음" = 지금 종류를 한 번 더
+    else return;
+    updTools(); renderProps(true);
+  }
+  function onPropsChange(e) {
+    const t = e.target, d = t.dataset, po = t.closest("[data-po]"), pb = t.closest("[data-pb]");
+    if (po && d.pn) { const v = +t.value; if (!isFinite(v)) return; const k = d.pn, lim = k === "w" || k === "h" ? Math.max(k === "h" ? 0 : 1, v) : v; changeObj(po.dataset.po, (x) => ({ ...x, [k]: r1(lim) })); }
+    else if (pb && d.pbn) { const v = +t.value; if (!isFinite(v)) return; changeBlock(pb.dataset.pb, (x) => ({ ...x, w: Math.max(10, Math.min(S.box.cw, Math.round(v))) })); }
+    else if (pb && d.pbt) { const v = t.value.trim(); changeBlock(pb.dataset.pb, (x) => { const y = { ...x }; if (v) y.caption = v; else delete y.caption; return y; }); }
+    else if (d.pa === "style") (cur || ed).blockAttrs({ style: t.value === "body" ? null : t.value });
+    else if (d.pa === "line") (cur || ed).blockAttrs({ line: t.value ? +t.value : null });
+    else return;
+    updTools(); propsPend = true;
+  }
   /** 요청 패널 - 배선은 공용 컴포넌트(nexa-reqpanel.js - 시트와 같이 쓴다). 여기서는 페이지에만 있는 것: 대상 = 고른 블록들 · 패널 여닫기 */
   async function bindRequests() {
     if (!window.NexaReqPanel) return;
@@ -663,7 +786,7 @@
     });
     if (!PANEL) return;
     SESS = PANEL.SESS; RQ = PANEL.RQ;
-    $("#sideBtn").onclick = () => { const on = document.body.classList.contains("noside"); showSide(on); if (on) $("#reqText").focus(); };
+    $("#sideBtn").onclick = () => { const on = document.body.classList.contains("noside"); showSide(on); if (on) { if (SIDE && SIDE.tab() !== "reqs") SIDE.showTab("reqs"); $("#reqText").focus(); } };
     $("#reqWhole").addEventListener("change", renderReqTarget);
     $("#side .compose").addEventListener("focusin", renderReqTarget); $("#side .compose").addEventListener("focusout", () => setTimeout(renderReqTarget, 0));
     document.addEventListener("selectionchange", trackReqSel);
@@ -870,6 +993,7 @@
     const fb = $("[data-act=fn]"); if (fb) fb.classList.toggle("on", !!st.marks.fn);
     const sh = $("[data-act=shade]"); if (sh) sh.classList.toggle("on", !!(b && b.fill));
     $("[data-act=undo]").disabled = !S.undo.length; $("[data-act=redo]").disabled = !S.redo.length;
+    renderProps();
   }
   function bindTools() {
     $("#fmtMarks").innerHTML = NexaFormat.html(["b", "i", "u", "s", "sup", "sub"]);
@@ -961,7 +1085,7 @@
       if (box) { box.focus(); const rg = document.createRange(); rg.selectNodeContents(box); rg.collapse(false); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(rg); }
     }
     $("#docTitle").value = S.deck.title || "";
-    toast("밖에서 바뀐 내용을 불러왔습니다", 2500);
+    toast("밖에서 바뀐 문서를 다시 불러왔습니다 - 무엇이 바뀌었는지는 변경 탭", 4000);  // 바뀐 블록은 파란 점선으로 표시된다(변경 탭 - 확인함으로 끈다)
   }
   // 실시간 연결(nexa-live.js SSE · 슬라이드·시트와 같다) - 살아 있으면 바뀔 때마다 FOLLOW.apply 가 바로 불리고 3초 폴링은 15초 안전망만. 함께 보는 사람은 머리줄 칩과 문단 왼쪽 띠
   let LIVE = null;
@@ -977,7 +1101,13 @@
   const FOLLOW = NexaDoc.follower({
     live: () => LIVE,
     state: S, api, id: () => S.id, ready: () => !!S.deck && !S.gone && !S.conflict && !document.hidden,  // 충돌 배너가 떠 있거나 창이 가려져 있으면 쉰다
-    before: async (v) => { if (PANEL) await PANEL.onVersion(v); },  // 세션 연결 표시 · 요청 파일이 바뀌었으면 다시 읽기(공용 패널)
+    before: async (v) => {
+      if (v.engine) {  // 편집기 코드·템플릿(엔진)이 바뀌면 새로 고침 안내(슬라이드·시트와 같다) - 처음 본 값이 기준
+        if (S.engine == null) S.engine = v.engine;
+        else if (v.engine !== S.engine) { S.engine = v.engine; $("#engReload").textContent = S.dirty ? "저장하고 새로 고침" : "새로 고침"; $("#engNotice").classList.add("show"); if (S.zoom === "fit") applyZoom("fit"); }
+      }
+      if (PANEL) await PANEL.onVersion(v); if (SIDE) SIDE.onVersion(v);
+    },  // 세션 연결 표시 · 요청 파일이 바뀌었으면 다시 읽기(공용 패널) · 원장이 바뀌었으면 변경 탭
     onGone: () => { S.gone = true; FOLLOW.stop(); if (LIVE) { LIVE.stop(); renderOthers(); } setStatus("error", "지워진 문서"); toast("이 문서가 지워졌습니다", 8000); },  // 지워진 문서 - 더 묻지 않는다
     save: async () => { stopSave(); await save(); }, reload: reloadExternal,
   });
@@ -1050,11 +1180,13 @@
       if (document.fonts && document.fonts.ready) await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 3000))]);  // 글꼴이 떠야 줄 나눔이 인쇄와 같다
       enterPrint(); document.body.classList.add("printing"); return;
     }  // 서버의 Chrome 인쇄(PDF) - 커서·초점 없이 그대로 찍힌다
-    await bindRequests(); poll();
+    $("#engReload").addEventListener("click", async () => { if (S.dirty) { stopSave(); await save(); } if (!S.dirty) location.reload(); else toast("저장하지 못했습니다 - 저장된 뒤 다시 누르세요"); });
+    $("#engClose").addEventListener("click", () => $("#engNotice").classList.remove("show"));
+    await bindRequests(); bindSide(); poll();
     FOLLOW.start(3000);  // 밖의 변경(다른 창·AI 저장) 따라가기
     if (window.NexaLive) { LIVE = NexaLive.create({ api, base: BASE, deckId: () => S.id, tab: TAB, onVersion: (v) => FOLLOW.apply(v), onPresence: () => renderOthers(), chip: "#sessChip" }); setInterval(livePresence, 1000); }
     const first = blocks().find(T.isText); if (first) { ed.focus(); ed.select({ id: first.id, off: T.length(first.runs) }); }
-    window.NexaPageEditor = { S, ed, save, undo, redo, poll, flow, live: () => LIVE };  // 시험·디버깅용
+    window.NexaPageEditor = { S, ed, save, undo, redo, poll, flow, live: () => LIVE, side: () => SIDE };  // 시험·디버깅용
   }
   init();
 })();

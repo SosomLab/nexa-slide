@@ -6,6 +6,7 @@
 <title>페이지 - nexa-slide</title>
 <link rel="stylesheet" href="fonts.css">
 <link rel="stylesheet" href="nexa-requests.css">
+<link rel="stylesheet" href="nexa-side.css">
 <script src="menu.js"></script>
 <script src="lightbox.js"></script>
 <script src="search.js"></script>
@@ -34,7 +35,11 @@
   #sessDlg select, #sessDlg input[type=text] { font: inherit; padding: 6px 9px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
   #sessDlg .ev { font: 12px Consolas, monospace; background: var(--tone); border-radius: 10px; padding: 8px 10px; max-height: 46vh; overflow-y: auto; white-space: pre-wrap; word-break: break-all; }
   #sessDlg .ev .e { padding: 1px 0; border-bottom: 1px dashed var(--tone2); } #sessDlg .ev .e.err, #sessDlg .ev .e.warn { color: var(--err); } #sessDlg .ev .e.turn\.end { color: var(--ok); }
-  /* 본문 + 오른쪽 요청 패널(슬라이드·시트 편집기와 같은 공용 패널 - nexa-requests.js). [AI 요청] 단추로 여닫는다 */
+  /* 본문 + 오른쪽 패널(속성 · 요청 · 기록 · 변경 - 슬라이드·시트와 같은 구조 · 공용 nexa-side.js/.css · 요청은 nexa-reqpanel.js). [AI 요청] 단추로 여닫는다 */
+  #side button.chip { border: 0; cursor: pointer; font: inherit; font-size: 12px; padding: 3px 10px; background: var(--tone2); color: var(--ink); display: inline-flex; align-items: center; }
+  #side button.chip:disabled { opacity: .45; cursor: default; }
+  #side .hint { color: var(--ink2); font-size: 12px; }
+  #ed > .chg-on, .pg-obj.chg-on { outline: 1.5px dashed #2F6FDE; outline-offset: 3px; }  /* 확인하지 않은 변경(변경 탭 - 슬라이드·시트의 파란 점선과 같다). 인쇄에는 없다 */
   #main { flex: 1; display: flex; min-height: 0; }
   #side { width: 340px; flex: none; border-left: 1px solid var(--line); background: #fff; display: flex; flex-direction: column; min-height: 0; }
   body.noside #side { display: none; }
@@ -58,6 +63,8 @@
   #tools input[type=color] { width: 26px; height: 24px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
   #banner { display: none; padding: 8px 12px; background: #fde2dd; color: #7d2414; gap: 10px; align-items: center; }
   #banner.show { display: flex; }
+  #engNotice { padding: 6px 12px 6px 14px; background: #D6E3FF; color: #0B2E6B; display: none; align-items: center; gap: 8px; }  /* 엔진이 바뀜 - 슬라이드·시트의 같은 알림 */
+  #engNotice.show { display: flex; }
   #scroll { flex: 1; min-width: 0; overflow: auto; padding: 24px 0 60px; }
   /* 종이 - 너비·여백은 page.js 가 mm 로 넣는다. 쪽은 종이 장(#sheets .pg-sheet)으로 나뉘어 보이고, 본문(#ed)은 한 줄기로 흐르되
      쪽 경계마다 빈 자리가 끼워진다(page-flow.js). 덮개(#covers)는 여백·쪽 틈으로 넘친 것을 가리고 머리말·꼬리말을 쪽마다 보인다 */
@@ -126,7 +133,7 @@
   .pg-colline { position: absolute; width: 0; border-left: .5pt solid #8a8a8a; pointer-events: none; }  /* 단 사이 구분선(columns.line - page.js drawColLines) */
   #printPages { display: none; }  /* 인쇄 때만 보인다(다단 문서의 쪽 사본) */
   @media print {
-    header, #tools, #banner, #toast, #side, #sessDlg, #sheets, #fnMeasure, .pg-obj-h, .nx-h, .dlg-back, #findBar { display: none !important; }
+    header, #tools, #banner, #engNotice, #toast, #side, #sessDlg, #sheets, #fnMeasure, .pg-obj-h, .nx-h, .dlg-back, #findBar { display: none !important; }
     body:not(.print-sheets) #covers, body:not(.print-sheets) #objs, body:not(.print-sheets) #objsBack, body:not(.print-sheets) #fnotes { display: none !important; }
     html, body { height: auto; } body { display: block; background: #fff; } #main { display: block; } #scroll { padding: 0; overflow: visible; }
     /* 1단 문서 - 본문을 한 줄기로 찍고, 화면에서 끼운 빈 자리를 쪽 넘김으로 바꾼다 */
@@ -142,7 +149,7 @@
     body.print-sheets .pg-paperclone { margin-left: 0 !important; margin-right: 0 !important; zoom: 1 !important; }
     body.print-sheets .pg-break.page { break-after: auto; }
     body.print-sheets .pg-between { display: none; }
-    .pg-obj.sel { outline: none; } #ed > .req-on { box-shadow: none; }
+    .pg-obj.sel { outline: none; } #ed > .req-on { box-shadow: none; } #ed > .chg-on, .pg-obj.chg-on { outline: none; }
     #ed .pg-table.pg-noborder td, #ed .pg-table.pg-noborder th { border-color: transparent; } #ed .pg-table.pg-innerv td + td { border-left: .5pt solid #8a8a8a; }
   }
 </style>
@@ -199,9 +206,13 @@
   <button class="btn" data-act="setup" title="용지 · 여백 · 방향 · 머리말 · 꼬리말 · 쪽 번호">쪽 설정</button>
   <button class="btn" data-act="find" title="찾기 · 바꾸기 (Ctrl+F)">찾기</button>
 </div>
+<div id="engNotice" role="status"><span>편집기 코드·템플릿(엔진)이 바뀌었습니다. 새로 고침해야 반영됩니다.</span><span class="sp"></span><button class="btn primary" id="engReload">새로 고침</button><button class="btn" id="engClose" title="닫기">✕</button></div>
 <div id="banner"><span id="bannerMsg"></span><button class="btn" id="bnMine">내 것으로 덮어쓰기</button><button class="btn" id="bnTheirs">밖의 것 다시 읽기</button></div>
 <div id="main"><div id="scroll"><div id="paper"><div id="sheets"></div><div id="objsBack"></div><div id="ed"></div><div id="covers"></div><div id="fnotes"></div><div id="objs"></div><div id="fnMeasure"></div></div></div>
 <aside id="side">
+  <div id="sideTabs"><button data-stab="props" title="고른 문단·그림·도형의 속성">속성</button><button data-stab="reqs" class="on" title="AI 요청">요청</button><button data-stab="hist" title="자동 백업 - 그 시점으로 되돌리기">기록</button><button data-stab="chg" title="무엇이 바뀌었는지(서버 원장)">변경 <span class="cnt" id="chgCnt" hidden style="display:none"></span></button></div>
+  <div class="spanel scroll" id="sp-props"></div>
+  <div class="spanel on" id="sp-reqs">
   <h2>AI 요청 <span class="hint" style="font-weight:400">문단을 고르고 무엇을 바꿀지 적어 보내세요</span></h2>
   <div class="compose">
     <div class="tgt">대상 <b id="reqTarget">-</b><label style="margin-left:auto"><input type="checkbox" id="reqWhole"> 문서 전체</label></div>
@@ -213,6 +224,9 @@
   </div>
   <div id="reqFilter"></div>
   <div id="reqList"></div>
+  </div>
+  <div class="spanel scroll" id="sp-hist"></div>
+  <div class="spanel scroll" id="sp-chg"></div>
 </aside>
 </div>
 <div id="sessDlg"><div class="box"></div></div>
@@ -229,6 +243,7 @@
 <script src="wsession.js"></script>
 <script src="nexa-requests.js"></script>
 <script src="nexa-reqpanel.js"></script>
+<script src="nexa-side.js"></script><!-- 옆 패널의 탭·기록·변경(세 편집기 공용 기준) -->
 <script src="nexa-merge.js"></script>
 <script src="nexa-doc.js"></script>
 <script src="nexa-live.js"></script><!-- 실시간 연결·함께 보는 사람(슬라이드·시트와 같다) -->
