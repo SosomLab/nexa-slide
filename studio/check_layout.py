@@ -165,6 +165,11 @@ def _fill_hex(v):
 
 
 def check_slide(slide, n):
+    # 자리표시 {page} 는 **그려질 값**(그 장의 쪽 번호 n - render.js · common.py 의 치환과 같다)으로 바꿔서 잰다.
+    #   자리표시 글자 그대로(6글자) 재면 쪽 번호 꼬리표가 장마다 "한 줄 폭 넘침"으로 잡혀 진짜 경고가 묻힌다(engine-request #29)
+    if any("{page}" in str(e.get("text") or "") for e in slide.get("elements", [])):
+        slide = {**slide, "elements": [({**e, "text": e["text"].replace("{page}", str(n))} if isinstance(e.get("text"), str) and "{page}" in e["text"] else e)
+                                       for e in slide.get("elements", [])]}
     out = []
     textual = []
     bg = slide.get("bg", "surface")
