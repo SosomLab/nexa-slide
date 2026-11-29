@@ -8,6 +8,7 @@
     python3 nexa.py scale_fonts <덱> --ratio 1.2 --keep-ratio         # 바닥을 넘쳐도 비율을 낮추지 않는다(넘침은 check_layout 으로 손본다)
     python3 nexa.py scale_fonts <덱> --ratio 1.2 --no-fit             # 글자 크기만(상자·배치는 그대로)
     python3 nexa.py scale_fonts <덱> --ratio 1.2 --out x.json         # 덱 대신 다른 파일에
+    python3 nexa.py scale_fonts <덱> --fit-tables                     # 글자 크기는 그대로, **표의 행 높이만** 칸의 글에 맞춘다(글꼴 세트를 바꾼 뒤 · 표의 글이 이웃 행과 겹칠 때)
 
 요소별 고정 size·고정 상자로 된 덱(원본 PPT 를 옮긴 덱 등)에서 "전체적으로 조금 더 크게"를 값 하나로 끝내려는 명령이다.
 템플릿 sizes.minPx(lecture-large)는 하한만 올리므로 이미 큰 글에는 효과가 없다 — 이 명령은 비율이라 모든 글이 같이 커진다.
@@ -283,7 +284,8 @@ def _fmt(sid, info):
 def main():
     ap = argparse.ArgumentParser(description="덱 글자 크기를 비율로 키우고 상자·세로 배치를 다시 잡는다")
     ap.add_argument("deck")
-    ap.add_argument("--ratio", type=float, required=True, help="글자 크기 배율(예: 1.2)")
+    ap.add_argument("--ratio", type=float, help="글자 크기 배율(예: 1.2)")
+    ap.add_argument("--fit-tables", action="store_true", help="글자 크기는 그대로 두고 표의 행 높이만 칸의 글에 맞춘다(행 높이 = max(지금, 글 높이) · 아래 요소를 민다)")
     ap.add_argument("--role", help="바꿀 역할(쉼표) — body(role 없음)·title·subtitle·label·crumb·page·footnotes. 없으면 바닥 부품을 뺀 전부")
     ap.add_argument("--slides", help="슬라이드 id(쉼표). 없으면 전부")
     ap.add_argument("--no-fit", action="store_true", help="글자 크기만 바꾸고 상자·배치는 그대로")
@@ -297,6 +299,10 @@ def main():
     a = ap.parse_args()
     if not safe_id(a.deck):
         sys.exit("잘못된 덱 id")
+    if a.fit_tables and a.ratio is None:
+        a.ratio = 1.0
+    if a.ratio is None:
+        sys.exit("--ratio 또는 --fit-tables 가 필요하다")
     if not 0.5 <= a.ratio <= 3:
         sys.exit("--ratio 는 0.5~3 사이")
     if not (DECKS / f"{a.deck}.json").is_file():
@@ -304,19 +310,29 @@ def main():
     roles = [r.strip() for r in a.role.split(",") if r.strip()] if a.role else None
     only = set(s.strip() for s in a.slides.split(",") if s.strip()) if a.slides else None
     deck = load_deck(a.deck)
-    print(f"[{a.deck}] ×{a.ratio:.2f}" + (f" 역할 {','.join(roles)}" if roles else "") + (" (맞춤 없음)" if a.no_fit else "") + (" (미리 보기)" if a.dry_run else ""))
+    print(f"[{a.deck}] " + ("표 맞춤" if a.fit_tables else f"×{a.ratio:.2f}") + (f" 역할 {','.join(roles)}" if roles else "") + (" (맞춤 없음)" if a.no_fit else "") + (" (미리 보기)" if a.dry_run else ""))
     short, changed = [], 0
     for s in deck.get("slides", []):
         if only and s.get("id") not in only:
             continue
         use_fonts(s.get("fontPreset") or deck.get("fontPreset"))  # 글자 폭을 그 장의 글꼴로 잰다
+        if a.fit_tables:  # 표만 - 넘치는 행이 없는 장은 건드리지 않는다
+            ft = fit_tables(s)
+            if ft:
+                changed += 1
+                print(f"  {s.get('id')}  표 맞춤 · 상자 늘림 {ft['grown']} · 옮김 {ft['moved']}" + (f" · 바닥을 {ft['over']:.0f}px 넘침(행을 줄이거나 장을 나눈다)" if ft.get("over", 0) > 0 else ""))
+                if ft.get("over", 0) > 0:
+                    short.append(s.get("id"))
+            continue
         info = scale_slide(s, a.ratio, roles, fit=not a.no_fit, keep=a.keep_ratio)
         print(_fmt(s.get("id"), info))
         changed += info["applied"]
         if not info["applied"] or info["ratio"] != round(a.ratio, 2):
             short.append(s.get("id"))
     use_fonts(None)
-    if short:
+    if short and a.fit_tables:
+        print(f"표가 바닥을 넘친 슬라이드 {len(short)}장: {', '.join(short)} — 행을 줄이거나 장을 나눈다")
+    elif short:
         print(f"비율을 못 채운 슬라이드 {len(short)}장: {', '.join(short)} — 내용을 줄이거나 장을 나눈 뒤 다시 돌린다")
     if a.dry_run or not changed:
         print("저장하지 않았다" if a.dry_run else "바꾼 슬라이드가 없다")
@@ -329,7 +345,7 @@ def main():
     from save_deck import direct, via_server  # 변경 원장에 Claude 로 남기고 백업·충돌 검사를 거친다
     from common import running_server
     opt = argparse.Namespace(action="save", request=a.request, label=a.label, force=a.force,
-                             note=a.note or f"scale_fonts ×{a.ratio:g}" + (f" 역할 {','.join(roles)}" if roles else ""))
+                             note=a.note or ("표 행 높이를 글에 맞춤(scale_fonts --fit-tables)" if a.fit_tables else f"scale_fonts ×{a.ratio:g}" + (f" 역할 {','.join(roles)}" if roles else "")))
     run = running_server()
     rc = via_server(run["url"], a.deck, deck, opt) if run else direct(a.deck, deck, opt)
     if rc == 0:
