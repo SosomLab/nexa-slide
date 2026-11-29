@@ -125,6 +125,13 @@ for name, kw, word in [("width 9", {"t": {"width": 9}}, "width"), ("width 101", 
     e = tb(**kw)
     check(f"표 거절 - {name}", isinstance(e, str) and word in e, e)
 
+# 칸별 테두리(PG-123) - border = {top|right|bottom|left: none | thick}
+check("표 - 칸 border 통과(네 변 · 한 변 · 빈 dict)", all(tb(c={"border": b}) is None for b in [{"top": "none", "right": "thick", "bottom": "thick", "left": "none"}, {"bottom": "thick"}, {}]),
+      [tb(c={"border": b}) for b in [{"top": "none", "right": "thick", "bottom": "thick", "left": "none"}, {"bottom": "thick"}, {}]])
+for name, bd in [("모르는 변", {"middle": "none"}), ("모르는 값", {"top": "thin"}), ("값 None", {"left": None}), ("dict 아님(글자)", "thick"), ("dict 아님(목록)", ["top"])]:
+    e = tb(c={"border": bd})
+    check(f"표 거절 - 칸 border {name}", isinstance(e, str) and "border" in e, e)
+
 # 떠 있는 그림 개체(d1dc664) - type image · src · wrap(none | topbottom - 그림만)
 IM = lambda **kw: {"id": "o1", "type": "image", "src": "assets/a.png", "anchor": "p1", "x": 10, "y": 20, "w": 30, "h": 20, **kw}  # noqa: E731
 check("그림 개체 - 통과(쪽 기준 · 글 뒤 · 설명 · 문단 기준 위아래 wrap topbottom · wrap none)",

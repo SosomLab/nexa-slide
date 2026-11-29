@@ -48,6 +48,12 @@ eq("tableLook - 너비 100 · 없음 · 범위 밖(5) → 아무것도 안 넣�
 eq("rowLook - h 12 → height 12mm · h 없음·0 → 없음", [look(P.rowLook, { h: 12 }), look(P.rowLook, {}), look(P.rowLook, { h: 0 })], [{ height: "12mm" }, {}, {}]);
 eq("cellLook - 채움(ctx.color) · valign middle/bottom · top 은 기본이라 안 넣음", [look(P.cellLook, { fill: "accent", valign: "middle" }, ctx), look(P.cellLook, { valign: "bottom" }), look(P.cellLook, { valign: "top" }), look(P.cellLook, { fill: "#eee" })],
   [{ backgroundColor: "C:accent", verticalAlign: "middle" }, { verticalAlign: "bottom" }, {}, { backgroundColor: "#eee" }]);
+// 칸별 테두리(PG-123) - none = hidden · thick = 1.5pt solid #333 · 적지 않은 변은 넣지 않음
+eq("cellLook - border top none · bottom thick · 적지 않은 변 없음", look(P.cellLook, { border: { top: "none", bottom: "thick" } }),
+  { borderTopStyle: "hidden", borderBottomStyle: "solid", borderBottomWidth: "1.5pt", borderBottomColor: "#333" });
+eq("cellLook - 네 변 · 채움 · 세로 맞춤과 함께", look(P.cellLook, { fill: "#eee", valign: "bottom", border: { top: "thick", right: "none", bottom: "none", left: "thick" } }),
+  { backgroundColor: "#eee", verticalAlign: "bottom", borderTopStyle: "solid", borderTopWidth: "1.5pt", borderTopColor: "#333", borderRightStyle: "hidden", borderBottomStyle: "hidden", borderLeftStyle: "solid", borderLeftWidth: "1.5pt", borderLeftColor: "#333" });
+eq("cellLook - 모르는 값(thin)은 넣지 않음 · 빈 border 도 없음", [look(P.cellLook, { border: { top: "thin" } }), look(P.cellLook, { border: {} })], [{}, {}]);
 // 그림 배치 '위아래'(d1dc664) - 매인 문단 위에 둘 자리(mm) = max(y + h) + 1.5 · 그림 · 문단 기준 · wrap topbottom 일 때만
 const RD = { objects: [{ id: "g1", type: "image", src: "a.png", anchor: "p1", rel: "para", wrap: "topbottom", y: 5, h: 20 }, { id: "g2", type: "image", src: "a.png", anchor: "p1", rel: "para", wrap: "topbottom", y: 0, h: 30 },
   { id: "g3", type: "image", src: "a.png", anchor: "p2", rel: "page", wrap: "topbottom", y: 0, h: 30 }, { id: "g4", type: "image", src: "a.png", anchor: "p3", rel: "para", y: 0, h: 30 },

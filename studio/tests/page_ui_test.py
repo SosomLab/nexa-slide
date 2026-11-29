@@ -1768,6 +1768,42 @@ def rail2_steps():
                       "return (d.ed===1&&d.tbl===1&&d.cells===2&&d.obj===1&&d.id===1&&d.cTbl===1&&d.cObj===1)||JSON.stringify(d);")]
 
 
+# 페이지 표 3차(PG-123 - 행/열/표 통째 고르기 · 칸별 테두리) - 개발 세션 탐침 tbl3_probe.py 의 JS + 판정. 문서 pgcell3(문단 1 + 3×3 표를 시험에서 넣음)
+T3 = ("const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; "
+      "await until(()=>window.NexaPageEditor&&NexaPageEditor.S.deck,8000); await w(500); const E=NexaPageEditor, S=E.S; if(document.body.classList.contains('noside')) q('#sideBtn').click(); await w(200); q('#sideTabs [data-stab=props]').click(); await w(200); "
+      "const ck=async(s)=>{ const b=q('#sp-props '+s); if(!b) return 'none:'+s; b.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true})); b.click(); await w(350); return ''; }; "
+      "const T=()=>S.deck.blocks.find(b=>b.type==='table'); const B=(r,c)=>(T().rows[r].cells[c].border||null); const tds=()=>qa('#ed table td, #ed table th'); const sel=()=>qa('#ed .pg-csel').length; "
+      "const foc=async(i)=>{ qa('#ed table .pg-cell')[i].focus(); await w(300); }; const J=(x)=>JSON.stringify(x); ")
+
+
+def tbl3_steps():
+    return [
+        step("표 3차 ① 통째 고르기 - 3×3 표 가운데 칸에서 행 → 3칸 · 열 → 3칸 · 표 전체 → 9칸(td.pg-csel) · 속성 탭 '칸 9개 선택' · 테두리 단추 4개(기본 · 바깥 굵게 · 아래 굵게 · 없음)",
+             T3 + "window.prompt=()=>'3×3'; E.ed.focus(); const p0=q('#ed > .pg-p'); const rg=document.createRange(); rg.selectNodeContents(p0); rg.collapse(false); getSelection().removeAllRanges(); getSelection().addRange(rg); await w(150); q('[data-act=table]').click(); await w(600); "
+                  "await foc(4); const e1=await ck('[data-pt-sel=row]'); const row=sel(); await foc(4); const e2=await ck('[data-pt-sel=col]'); const col=sel(); await foc(4); const e3=await ck('[data-pt-sel=table]'); const all=sel(); "
+                  "const head=/칸 9개 선택/.test(q('#sp-props').textContent); const bd=qa('#sp-props [data-pt-bd]').map(b=>b.dataset.ptBd+':'+b.textContent.trim()).join(); "
+                  "return (!e1&&!e2&&!e3&&T().rows.length===3&&row===3&&col===3&&all===9&&head&&bd==='clear:기본,box:바깥 굵게,bottom:아래 굵게,none:없음')||J({e1,e2,e3,row,col,all,head,bd});"),
+        step("표 3차 ② 바깥 굵게(9칸) - 모서리 칸만 바깥 두 변 thick · 가장자리 칸은 한 변 · 가운데 칸은 border 없음 · 화면 굵은 선 2px · 안쪽 선 1px · 고른 범위(9칸)가 남음",
+             T3 + "const e=await ck('[data-pt-bd=box]'); await w(300); const m={c00:B(0,0),c01:B(0,1),c11:B(1,1),c22:B(2,2),c12:B(1,2)}; const cs=(i)=>getComputedStyle(tds()[i]); "
+                  "const css={top0:cs(0).borderTopWidth,left0:cs(0).borderLeftWidth,bot8:cs(8).borderBottomWidth,right8:cs(8).borderRightWidth,midTop:cs(4).borderTopWidth,col0:cs(0).borderTopColor}; const kept=sel(); "
+                  "const px=(v)=>parseFloat(v); "
+                  "return (!e&&J(m.c00)===J({top:'thick',left:'thick'})&&J(m.c01)===J({top:'thick'})&&m.c11===null&&J(m.c22)===J({bottom:'thick',right:'thick'})&&J(m.c12)===J({right:'thick'})&&px(css.top0)>=1.9&&px(css.left0)>=1.9&&px(css.bot8)>=1.9&&px(css.right8)>=1.9&&px(css.midTop)<=1.1&&kept===9)||J({e,m,css,kept});"),
+        step("표 3차 ③ 한 칸(가운데 칸을 눌러 범위가 풀림 · 0칸) - 없음 → 네 변 none · 화면 hidden / 아래 굵게 → bottom 만 thick(나머지 none 그대로) / 바깥 굵게 → 네 변 thick / 기본 → border 지움 · 이웃 칸(모서리)은 그대로",
+             T3 + "const pc=qa('#ed table .pg-cell')[4]; pc.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true,button:0})); pc.dispatchEvent(new MouseEvent('mouseup',{bubbles:true,button:0})); await foc(4); const one=sel(); const e1=await ck('[data-pt-bd=none]'); const n=B(1,1), st=tds()[4].style.borderTopStyle; const e2=await ck('[data-pt-bd=bottom]'); const bo=B(1,1); "
+                  "const e3=await ck('[data-pt-bd=box]'); const bx=B(1,1); const e4=await ck('[data-pt-bd=clear]'); const cl=B(1,1); const nb=B(0,0); "
+                  "return (!e1&&!e2&&!e3&&!e4&&one===0&&J(n)===J({top:'none',right:'none',bottom:'none',left:'none'})&&st==='hidden'&&J(bo)===J({top:'none',right:'none',bottom:'thick',left:'none'})&&J(bx)===J({top:'thick',right:'thick',bottom:'thick',left:'thick'})&&cl===null&&J(nb)===J({top:'thick',left:'thick'}))||J({one,e1,e2,e3,e4,n,st,bo,bx,cl,nb});"),
+        step("표 3차 ④ 칸 메뉴 - '행 전체 고르기 · 열 전체 고르기 · 표 전체 고르기' 3항목 · 첫 칸에서 열 전체 → 3칸 · 표 전체 → 9칸",
+             T3 + "const cm=async(i)=>{ const td=tds()[i]; const r=td.getBoundingClientRect(); td.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.left+5,clientY:r.top+5})); await w(300); return qa('.menu button'); }; "
+                  "let bs=await cm(0); const items=bs.map(b=>b.textContent.trim()).filter(x=>/전체 고르기/.test(x)); const mc=bs.find(b=>b.textContent.includes('열 전체 고르기')); if(mc) mc.click(); await w(400); const col=sel(); "
+                  "bs=await cm(0); const mt=bs.find(b=>b.textContent.includes('표 전체 고르기')); if(mt) mt.click(); await w(400); const all=sel(); "
+                  "return (items.join()==='행 전체 고르기,열 전체 고르기,표 전체 고르기'&&col===3&&all===9)||J({items,col,all});"),
+        step("표 3차 ⑤ 저장 → 서버 문서의 칸 border 가 화면 모형과 같음(형식 검사 통과) · 다시 그린 화면도 굵은 선 · 끝에 옆 패널 기억(nexaPageSide · 탭 nexa-pageSideTab)을 지운다(뒤 단계는 접힌 패널에서 시작)",
+             T3 + "await E.save(); await w(900); const st=q('#status').textContent; const d=await (await fetch('/api/deck/pgcell3',{cache:'no-store'})).json(); const t=(d.blocks||[]).find(b=>b.type==='table')||{rows:[]}; "
+                  "const srv=t.rows.map(r=>r.cells.map(c=>J(c.border||null))).flat(), mine=T().rows.map(r=>r.cells.map(c=>J(c.border||null))).flat(); E.ed.refresh(); await w(500); const top0=parseFloat(getComputedStyle(tds()[0]).borderTopWidth); try{localStorage.removeItem('nexaPageSide');localStorage.removeItem('nexa-pageSideTab');}catch(e){} "
+                  "return (st==='저장됨'&&srv.length===9&&J(srv)===J(mine)&&srv[0]===J({top:'thick',left:'thick'})&&top0>=1.9)||J({st,srv,mine,top0});"),
+    ]
+
+
 def side_steps():
     """페이지 옆 패널(9724444 - 속성 · 요청 · 기록 · 변경, 슬라이드·시트와 같은 구조 · 공용 nexa-side.js)"""
     return [
@@ -2074,6 +2110,7 @@ def main():
             {"url": "/studio/page.html?deck=pgimg", "wait": 3000, "steps": b3_steps()},
             {"url": "/studio/page.html?deck=pgrail", "wait": 3000, "steps": rail_steps()},
             {"url": "/studio/page.html?deck=pgrail2", "wait": 3000, "steps": rail2_steps()},
+            {"url": "/studio/page.html?deck=pgcell3", "wait": 3000, "steps": tbl3_steps()},
             {"url": "/studio/page.html?deck=pgtabA", "wait": 3000, "steps": deck_tab_steps("page")},
             {"url": "/studio/sheet.html?deck=pgtabT", "wait": 3000, "steps": sidew_steps("sheet") + b3_sheet_steps()},
             {"url": "/studio/sheet.html?deck=pgtabS", "wait": 3000, "steps": deck_tab_steps("sheet")},
@@ -2146,6 +2183,9 @@ def main():
                 full["blocks"] = bl_; full["objects"] = ob_
             st_, r_, _ = call("PUT", f"/api/deck/{did_}", full)
             check(f"레일 시험 문서 {did_} 만들기 200", st_ == 200, (st_, r_))
+        full = page_doc.new_page("pgcell3", "표 3차"); full["blocks"] = [{"id": "t3p", "type": "p", "runs": [{"t": "표 3차 시험 문단"}]}]  # 페이지 표 3차(PG-123)
+        st_, r_, _ = call("PUT", "/api/deck/pgcell3", full)
+        check("표 3차 시험 문서 pgcell3 만들기 200", st_ == 200, (st_, r_))
         full = page_doc.new_page("pgimg", "그림 배치"); full["blocks"] = B3DOC  # 그림 붙여넣기·배치 · 표 2차(d1dc664)
         st_, r_, _ = call("PUT", "/api/deck/pgimg", full)
         check("그림 배치 시험 문서 pgimg 만들기 200", st_ == 200, (st_, r_))

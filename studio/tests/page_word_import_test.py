@@ -102,6 +102,10 @@ def main():
     ok_w = t2.get("width") == 60 and t2.get("align") == "center" and len(hs) == 2 and hs[0] is not None and abs(hs[0] - 12) <= 0.3 and hs[1] is not None and abs(hs[1] - 7.1) <= 0.3 and va == want_va and src_va[3] == "middle"
     row("둘째 표(5c4f9b2) - 너비 60% · 가운데 · 1행 최소 높이 ≈12mm · 2행 정확한 높이 ≈7.1mm(최소로 읽음) · 칸 세로 맞춤 = 원본 vAlign((2,2) 가운데)", f"width 60 · center · h [12, 7.1] · valign {want_va}",
         json.dumps({"width": t2.get("width"), "align": t2.get("align"), "h": hs, "valign": va}, ensure_ascii=False), ok_w, xml_around(dx, "너비11", 900))
+    # 칸 테두리(PG-123) - Word 가 (1,1) 아래를 1.5pt(sz 12)로 적은 것이 thick 으로 들어온다 · 보통 굵기(sz 4 - Word 가 이웃 칸에 같이 적는 변)는 옮기지 않는다. nil(선 없음)은 Word 자동화가 적지 않아 여기서는 못 본다(docx_make_word.ps1 주석)
+    cb = [[c.get("border") or {} for c in r_.get("cells") or []] for r_ in r2]
+    ok_b = len(cb) == 2 and len(cb[0]) == 2 and cb[0][0] == {"bottom": "thick"} and cb[0][1] == {}
+    row("둘째 표 칸 테두리(PG-123) - (1,1) bottom thick · (1,2) 없음", "{bottom: thick} · {}", json.dumps(cb, ensure_ascii=False), ok_b, xml_around(dx, "너비11", 900))
     nimg = sum(1 for b in bl if b["type"] == "image")
     row("그림 수 - 글자처럼 놓인 그림 블록 1 · 꺼낸 파일 = 1 + 떠 있는 그림 2", 1, f"{nimg} (꺼낸 파일 {len(images)})", nimg == 1 and len(images) == 3, xml_around(dx, "<w:drawing", 300))
     row("쪽 나누기", "break 1", kinds.count("break"), kinds.count("break") >= 1, xml_around(dx, 'w:type="page"', 200))
