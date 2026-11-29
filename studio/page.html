@@ -156,7 +156,7 @@
 </head>
 <body>
 <header>
-  <button class="btn" id="btnDecks" title="덱 목록 - 골라서 이동 · 새 덱">☰ 목록</button>
+  <div id="deckBar"></div><!-- 덱 탭 막대(☰ · 덱 탭들 · ＋ - 슬라이드와 같은 모양 · 공용 nexa-decktabs.js) -->
   <input class="title" id="docTitle" spellcheck="false" aria-label="문서 제목">
   <span class="chip sm" id="status">불러오는 중…</span>
   <span class="chip sm off" id="sessChip" title="AI 세션 - 요청을 받아 이 문서를 고치는 세션의 연결 상태">세션</span>
@@ -238,6 +238,7 @@
 <div id="toast"></div>
 <script src="nexa-kinds.js"></script>
 <script src="nexa-newdoc.js"></script>
+<script src="nexa-decktabs.js"></script>
 
 <script src="nexa-shell.js"></script>
 <script src="wsession.js"></script>

@@ -595,6 +595,7 @@
       }
       if (RQ) await RQ.sync(v);  // 요청 파일이 바뀌었으면 다시 읽기(편집기와 같다)
       if (window.NexaSheetSide) NexaSheetSide.onVersion(v);  // 변경 원장이 바뀌었으면 변경 탭·표시 갱신
+      if (TABS) TABS.onVersion(v);  // 덱 목록이 바뀌었으면 덱 탭
     },
     editing: () => !!S.edit, save: async () => { stopSave(); await save(); },
     reload: () => reloadExternal("밖에서 바뀐 시트를 다시 불러왔습니다"),
@@ -2041,11 +2042,16 @@
       d.onkeydown = (e) => { if (e.key === "Escape") { e.stopPropagation(); end(null); } };
     });
   }
-  async function deckListMenu(btn) {
-    const r = await api("GET", "/api/decks"); S.decks = r.ok && Array.isArray(r.data) ? r.data : [];
-    const go = (d) => { location.href = NexaKinds.url(d); };
-    openMenu(btn, NexaNewDoc.menu({ decks: S.decks, id: S.id, go: (d) => leave(() => go(d)),  // 공용 - 세 편집기가 같은 모양
-      make: async () => { const r = await NexaNewDoc.open({ api, kind: "sheet" }); if (r) leave(() => { location.href = NexaKinds.url(r); }); } }));
+  // 덱 탭 막대(머리줄 - ☰ · 덱 탭들 · ＋) - 공용 nexa-decktabs.js(슬라이드와 같은 모양·동작). 다른 덱으로 갈 때는 편집을 끝내고 저장한 뒤(leave)
+  let TABS = null;
+  const goDeck = (d) => leave(() => { location.href = NexaKinds.url(d); });
+  const newDeck = async () => { const r = await NexaNewDoc.open({ api, kind: "sheet" }); if (r) goDeck(r); };
+  function bindDeckTabs() {
+    if (!window.NexaDeckTabs || PREVIEW) return;
+    TABS = NexaDeckTabs.mount({ host: "#deckBar", listId: "deckList", api, toast, openMenu, id: () => S.id, go: goDeck, make: newDeck,
+      retitled: (t) => { S.deck.title = t; S.savedJson = deckJson(); $("#titleText").textContent = t; },
+      beforeGone: () => { stopSave(); S.dirty = false; },  // 지금 덱을 지운다 - 더 저장하지 않는다
+      gone: (next) => { location.href = next ? NexaKinds.url(next) : BASE + "/studio/home.html"; } });
   }
   async function leave(fn) { if (S.edit) endEdit(true); if (S.dirty && !S.conflict) await save(); fn(); }
 
@@ -2387,7 +2393,7 @@
     // 머리줄
     $("#undoBtn").onclick = () => { undo(); focusGrid(); }; $("#redoBtn").onclick = () => { redo(); focusGrid(); };
     $("#exportBtn").onclick = exportXlsx;
-    $("#deckList").onclick = (e) => deckListMenu(e.currentTarget);
+    bindDeckTabs();
     $("#backLink").addEventListener("click", (e) => { if (S.dirty || S.edit) { e.preventDefault(); leave(() => { location.href = "index.html"; }); } });
     $("#sideBtn").onclick = () => { const off = document.body.classList.toggle("noside"); LS.set("sheetNoSide", off ? "1" : ""); };
     $("#bnTheirs").onclick = async () => { S.dirty = false; S.conflict = false; if (S.edit) endEdit(false); await reloadExternal("밖의 버전을 불러왔습니다(내 편집은 Ctrl+Z 로 복구)"); };

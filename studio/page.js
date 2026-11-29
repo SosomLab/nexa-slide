@@ -1106,16 +1106,22 @@
         if (S.engine == null) S.engine = v.engine;
         else if (v.engine !== S.engine) { S.engine = v.engine; $("#engReload").textContent = S.dirty ? "저장하고 새로 고침" : "새로 고침"; $("#engNotice").classList.add("show"); if (S.zoom === "fit") applyZoom("fit"); }
       }
-      if (PANEL) await PANEL.onVersion(v); if (SIDE) SIDE.onVersion(v);
+      if (PANEL) await PANEL.onVersion(v); if (SIDE) SIDE.onVersion(v); if (TABS) TABS.onVersion(v);
     },  // 세션 연결 표시 · 요청 파일이 바뀌었으면 다시 읽기(공용 패널) · 원장이 바뀌었으면 변경 탭
     onGone: () => { S.gone = true; FOLLOW.stop(); if (LIVE) { LIVE.stop(); renderOthers(); } setStatus("error", "지워진 문서"); toast("이 문서가 지워졌습니다", 8000); },  // 지워진 문서 - 더 묻지 않는다
     save: async () => { stopSave(); await save(); }, reload: reloadExternal,
   });
   const poll = () => FOLLOW.poll(true);
-  async function deckListMenu(btn) {
-    const r = await api("GET", "/api/decks"), list = r.ok && Array.isArray(r.data) ? r.data : [];
-    openMenu(btn, NexaNewDoc.menu({ decks: list, id: S.id, go: async (d) => { if (S.dirty) await save(); location.href = NexaKinds.url(d); },  // 공용 - 세 편집기가 같은 모양
-      make: async () => { const n = await NexaNewDoc.open({ api, kind: "page" }); if (!n) return; if (S.dirty) await save(); location.href = NexaKinds.url(n); } }));
+  // 덱 탭 막대(머리줄 - ☰ · 덱 탭들 · ＋) - 공용 nexa-decktabs.js(슬라이드와 같은 모양·동작). 다른 덱으로 갈 때는 먼저 저장한다
+  let TABS = null;
+  const goDeck = async (d) => { if (S.dirty) await save(); location.href = NexaKinds.url(d); };
+  const newDeck = async () => { const n = await NexaNewDoc.open({ api, kind: "page" }); if (!n) return; await goDeck(n); };
+  function bindDeckTabs() {
+    if (!window.NexaDeckTabs) return;
+    TABS = NexaDeckTabs.mount({ host: "#deckBar", listId: "btnDecks", api, toast, openMenu, id: () => S.id, go: goDeck, make: newDeck,
+      retitled: (t) => { S.deck.title = t; S.savedJson = deckJson(); $("#docTitle").value = t; document.title = `${t} - 페이지`; },
+      beforeGone: () => { S.gone = true; FOLLOW.stop(); stopSave(); },  // 지금 덱을 지운다 - 더 저장하지 않는다
+      gone: (next) => { location.href = next ? NexaKinds.url(next) : BASE + "/studio/home.html"; } });
   }
   /** 내보내기 - 저장한 뒤 서버가 out/<id>.docx(·pdf)를 만들고 내려받는다. PDF 는 Word 가 있을 때만(없으면 [인쇄] 안내) */
   async function doExport(pdf, via) {
@@ -1165,7 +1171,7 @@
       if (e.target.closest && e.target.closest("input, select, textarea, .dlg, .nd-box")) return;
       e.preventDefault(); changeBlock(S.pick, () => null);
     }, true);
-    $("#btnDecks").onclick = (e) => deckListMenu(e.currentTarget);
+    bindDeckTabs();
     $("#btnPrint").onclick = () => window.print();
     $("#btnExport").onclick = (e) => openMenu(e.currentTarget, [{ label: "Word 문서 (.docx)", act: () => doExport(false) }, { label: "PDF (Word 로 변환)", act: () => doExport(true) }, { label: "PDF (화면 그대로)", act: () => doExport(true, "chrome") }], { right: true });
     $("#bnMine").onclick = () => save(true);
