@@ -2114,8 +2114,16 @@ ${names}
     ed.className = "editor"; ed.setAttribute("contenteditable", "plaintext-only");
     if (ed.contentEditable !== "plaintext-only") ed.setAttribute("contenteditable", "true");
     const mono = el.type === "code" || el.type === "plan" || Render.fontRole(el.font) === "mono";
+    // 편집 상자의 글꼴 = 화면에 그려진 그 요소의 글꼴(글꼴 세트 · 역할 · 템플릿에서 온 것 그대로 - 전에는 맑은 고딕 고정이라 전용 글꼴 세트에서 보기와 달랐다 · engine-request #30).
+    //   그려진 요소의 첫 글자가 놓인 자리에서 글꼴 이름을 읽고, 굵기는 요소의 bold(낱말에만 걸린 굵게가 전체에 번지지 않게). 못 찾으면 전처럼
+    const drawn = $(`#host .rs-el[data-id="${CSS.escape(el.id)}"]`), dbox = drawn && (drawn.querySelector(".rs-box") || drawn);
+    let dfont = "", dweight = "";
+    if (dbox) {
+      const tw = document.createTreeWalker(dbox, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.nodeValue.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP) }), first = tw.nextNode();
+      dfont = getComputedStyle(first && first.parentElement ? first.parentElement : dbox).fontFamily; dweight = el.bold ? "700" : getComputedStyle(dbox).fontWeight;  // 요소 전체가 굵게(bold)면 편집 상자도 굵게
+    }
     Object.assign(ed.style, { left: b.x + "px", top: b.y + "px", minWidth: Math.max(80, b.w) + "px", minHeight: Math.max(24, b.h) + "px",
-      fontSize: (el.size || 20) + "px", lineHeight: (el.lineHeight || 1.4), fontFamily: mono ? "Consolas, 'Malgun Gothic', monospace" : "'Malgun Gothic', sans-serif" });
+      fontSize: (el.size || 20) + "px", lineHeight: (el.lineHeight || 1.4), fontFamily: dfont || (mono ? "Consolas, 'Malgun Gothic', monospace" : "'Malgun Gothic', sans-serif"), fontWeight: dweight || "" });
     ed.textContent = raw; ed.spellcheck = true; ed.lang = document.documentElement.lang || "ko";
     $("#stage").appendChild(ed);
     if (TEXTY.has(el.type) && (el.wrap === undefined ? el.type === "text" || el.type === "rect" : el.wrap)) {  // 입력 중 넘침 예상(상자 높이 대비) - 차단하지 않고 알려만 준다
