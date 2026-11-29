@@ -526,6 +526,91 @@
     const w = Math.min(S.box.cw, Math.max(10, Math.round((r.nw || 400) * 25.4 / 96)));  // 원래 크기(96dpi 기준 mm), 본문 너비를 넘지 않게
     insertAfterSel({ id: rid("i"), type: "image", src: r.src, w });
   }
+  // ---------------------------------------------------------------- 쪽 미리보기 레일(왼쪽) - 슬라이드 미리보기 레일과 같은 모양·동작
+  //   종이(#paper) 사본 하나를 레일 폭에 맞게 줄여 놓는다 - 종이에 이미 쪽 장(#sheets)이 틈을 두고 그려져 있어 줄이면 쪽 카드가 세로로 늘어선 모양이 된다.
+  //   사본은 Shadow DOM 안에 둔다(같은 id 가 문서에 둘 생기지 않게 - 편집 코드·시험의 $("#ed") 가 사본을 보지 않는다). 쪽마다 번호·지금 쪽 테두리·누를 자리는 그 위에 겹친다.
+  let railT = 0, railCur = -1, railSig = "";
+  const railOn = () => !document.body.classList.contains("norail");
+  function railGeo() {
+    if (!geo || !S.box) return null;
+    const pw = S.box.w * geo.mm, ph = S.box.h * geo.mm, inner = $("#railList").clientWidth;
+    return pw > 0 && inner > 0 ? { pw, ph, step: ph + geo.gap, k: inner / pw } : null;
+  }
+  /** 지금 화면에 보이는 쪽(0부터) - 본문 영역 위에서 30% 자리가 놓인 쪽 */
+  function currentPage() {
+    const g = railGeo(), sc = $("#scroll").getBoundingClientRect(), pr = $("#paper").getBoundingClientRect(); if (!g) return 0;
+    const z = pr.width / g.pw || 1, y = (sc.top + sc.height * 0.3 - pr.top) / z;
+    return Math.max(0, Math.min((S.pages || 1) - 1, Math.floor(y / g.step)));
+  }
+  function scrollToPage(k) {
+    const g = railGeo(), sc = $("#scroll"), pr = $("#paper").getBoundingClientRect(); if (!g) return;
+    const z = pr.width / g.pw || 1;
+    sc.scrollTop += pr.top + k * g.step * z - sc.getBoundingClientRect().top - 8;
+  }
+  function railMark(force) {
+    if (!railOn()) return;
+    const c = currentPage(); if (c === railCur && !force) return;
+    railCur = c;
+    for (const el of $$("#railFrames .thumb")) el.classList.toggle("cur", +el.dataset.i === c);
+    const on = $(`#railFrames .thumb[data-i="${c}"]`), box = $("#railScroll");  // 레일 안에서도 지금 쪽이 보이게(슬라이드의 ensureThumbVisible 과 같다)
+    if (on) { const a = on.getBoundingClientRect(), b = box.getBoundingClientRect(); if (a.top < b.top + 6) box.scrollTop -= b.top + 6 - a.top; else if (a.bottom > b.bottom - 6) box.scrollTop += a.bottom - b.bottom + 6; }
+  }
+  function drawRail() {
+    clearTimeout(railT);
+    if (!railOn() || S.printing || !S.deck) return;
+    const g = railGeo(); if (!g) return;
+    const n = S.pages || 1, mini = $("#railMini"), frames = $("#railFrames"), list = $("#railList");
+    const sr = mini.shadowRoot || mini.attachShadow({ mode: "open" });
+    const styles = [...document.querySelectorAll('style, link[rel="stylesheet"]')];
+    if (sr._n !== styles.length) {  // 화면의 스타일을 그대로(같은 id 규칙이 사본에도 걸린다) - 스타일 수가 바뀌면 다시 가져온다
+      for (const x of [...sr.querySelectorAll("style, link")]) x.remove();
+      for (const x of styles) sr.insertBefore(x.cloneNode(true), sr.firstChild);
+      sr._n = styles.length;
+    }
+    const paper = $("#paper").cloneNode(true);
+    for (const x of paper.querySelectorAll("#fnMeasure, .nx-h")) x.remove();
+    for (const x of paper.querySelectorAll("[contenteditable]")) x.removeAttribute("contenteditable");
+    for (const x of paper.querySelectorAll(".sel, .pg-csel, .pg-colrz, .nx-sel")) x.classList.remove("sel", "pg-csel", "pg-colrz", "nx-sel");
+    paper.style.zoom = "1"; paper.style.margin = "0"; paper.inert = true;
+    let wrap = sr.querySelector(".pg-railwrap");
+    if (!wrap) { wrap = document.createElement("div"); wrap.className = "pg-railwrap"; sr.appendChild(wrap); }
+    wrap.style.cssText = `position:absolute;left:0;top:0;width:${g.pw}px;transform:scale(${g.k});transform-origin:0 0;pointer-events:none;`;
+    wrap.replaceChildren(paper);
+    const total = (n * g.step - geo.gap) * g.k;
+    mini.style.height = total + "px"; list.style.height = total + "px";
+    const sig = n + ":" + g.k.toFixed(4) + ":" + g.step.toFixed(1);
+    if (sig !== railSig) {  // 쪽 수·크기가 바뀌었을 때만 틀을 다시 만든다(글만 바뀌면 사본만 갈아 끼운다)
+      railSig = sig;
+      frames.innerHTML = Array.from({ length: n }, (_, i) => `<div class="thumb" data-i="${i}" title="${i + 1}쪽으로" style="top:${(i * g.step * g.k).toFixed(1)}px;height:${(g.ph * g.k).toFixed(1)}px"><span class="num">${i + 1}</span></div>`).join("");
+    }
+    railMark(true);
+  }
+  /** 쪽 나눔이 끝날 때마다 불린다 - 치는 동안은 미루고 잠깐 멈추면 다시 그린다 */
+  function railSoon(ms) { if (!railOn()) return; clearTimeout(railT); railT = setTimeout(drawRail, ms === undefined ? 500 : ms); }
+  function toggleRail(show) {
+    const on = show === undefined ? !railOn() : !!show;
+    document.body.classList.toggle("norail", !on);
+    try { localStorage.setItem("nexaPageRail", on ? "1" : "0"); } catch (e) { /* 기억 못 해도 그대로 */ }
+    if (S.zoom === "fit") applyZoom("fit"); else pageLines();
+    if (on) { railSig = ""; railSoon(0); }
+  }
+  function bindRail() {
+    { let on = "1"; try { on = localStorage.getItem("nexaPageRail") || "1"; } catch (e) { /* 기본 = 보임 */ } document.body.classList.toggle("norail", on === "0"); }
+    $("#railBtn").onclick = () => toggleRail();
+    document.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && (e.key === "\\" || e.key === "|")) { e.preventDefault(); toggleRail(); } });
+    $("#railFrames").addEventListener("click", (e) => { const t = e.target.closest(".thumb"); if (t) { scrollToPage(+t.dataset.i); railMark(); } });
+    $("#railFrames").addEventListener("contextmenu", (e) => {
+      const t = e.target.closest(".thumb"); if (!t) return;
+      e.preventDefault(); const i = +t.dataset.i;
+      openMenu({ x: e.clientX, y: e.clientY }, [{ h: `${i + 1}쪽 / ${S.pages || 1}쪽` }, { label: "이 쪽으로 가기", act: () => scrollToPage(i) }, "-", { label: "쪽 설정…", act: () => pageSetup() }, { label: "인쇄…", key: "Ctrl+P", act: () => window.print() }, "-", { label: "쪽 미리보기 숨기기", act: () => toggleRail(false) }]);
+    });
+    let raf = 0;
+    $("#scroll").addEventListener("scroll", () => { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; railMark(); }); }, { passive: true });
+    // 폭 조절 - 슬라이드 레일과 같은 범위(120 ~ min(480, 화면의 35%)) · 두 번 누르면 처음 폭(226px)
+    if (window.NexaSide && NexaSide.resizer) NexaSide.resizer({ handle: $("#railSplit"), panel: $("#rail"), cssVar: "--railW", key: "nexaPageRailW", dir: 1, min: 120, max: 480, ratio: 0.35,
+      onResize: () => { if (S.zoom === "fit") applyZoom("fit"); else pageLines(); railSig = ""; railSoon(60); } });
+    window.addEventListener("resize", () => railSoon(120));
+  }
   /** 붙여넣기·끌어다 놓기로 온 그림들 - 본문의 지금 자리 다음에 차례로 넣는다. 표 칸·글 상자 안에서는 본문에 넣으라고 알린다 */
   async function insertImageFiles(files, hadOther) {
     if (!files.length) { if (hadOther) toast("png · jpg · gif 그림만 넣을 수 있습니다"); return; }
@@ -1454,7 +1539,7 @@
       host: $("#ed"), box: () => S.box, off: () => !!S.printing || !!S.printBack,
       saveSel: () => (document.activeElement === $("#ed") ? ed.selection() : null), restoreSel: (s) => ed.select(s.a, s.f),
       noteH, noteSep, prepare: numberNotes, columns: () => (S.deck.page || {}).columns,
-      onPages: (n, info) => { geo = info; drawSheets(n); pageInfo(); drawObjects(); drawNotes(); drawColLines(info.lines); },
+      onPages: (n, info) => { geo = info; drawSheets(n); pageInfo(); drawObjects(); drawNotes(); drawColLines(info.lines); railSoon(); },
     });
     window.addEventListener("beforeprint", enterPrint);
     window.addEventListener("afterprint", leavePrint);
@@ -1473,6 +1558,7 @@
     bindDeckTabs();
     $("#btnPrint").onclick = () => window.print();
     bindImageIntake();
+    bindRail();
     // 머리줄 = 슬라이드와 같은 구성: [인쇄] [내보내기 ▾] [⋯ 더보기] [▤] - 메뉴 모양(아이콘 · 구분선)도 같다
     $("#btnExport").onclick = (e) => openMenu(e.currentTarget, [
       { icon: "📄", label: "Word 문서 (.docx)", act: () => doExport(false) }, "-",
@@ -1484,7 +1570,8 @@
       { h: "문서" },
       { label: "쪽 설정…", act: () => pageSetup() },
       { label: "찾기·바꾸기", key: "Ctrl+F", act: () => openFind() }, "-",
-      { label: "편집기 화면 배치 초기화", act: () => { try { ["nexaPageSide", "nexaPageSideW"].forEach((k) => localStorage.removeItem(k)); } catch (err) { /* 저장소 없음 */ } location.reload(); } },
+      { label: "쪽 미리보기", on: !document.body.classList.contains("norail"), key: "Ctrl+Shift+\\", act: () => toggleRail() },
+      { label: "편집기 화면 배치 초기화", act: () => { try { ["nexaPageSide", "nexaPageSideW", "nexaPageRail", "nexaPageRailW"].forEach((k) => localStorage.removeItem(k)); } catch (err) { /* 저장소 없음 */ } location.reload(); } },
     ], { right: true });
     $("#bnMine").onclick = () => save(true);
     $("#bnTheirs").onclick = async () => { if (await loadDeck()) { banner(false); cur = ed; S.pick = null; layout(); ed.refresh(); decorateAll(); setStatus("saved", "저장됨"); } };
@@ -1504,7 +1591,7 @@
     FOLLOW.start(3000);  // 밖의 변경(다른 창·AI 저장) 따라가기
     if (window.NexaLive) { LIVE = NexaLive.create({ api, base: BASE, deckId: () => S.id, tab: TAB, onVersion: (v) => FOLLOW.apply(v), onPresence: () => renderOthers(), chip: "#sessChip" }); setInterval(livePresence, 1000); }
     const first = blocks().find(T.isText); if (first) { ed.focus(); ed.select({ id: first.id, off: T.length(first.runs) }); }
-    window.NexaPageEditor = { S, ed, save, undo, redo, poll, flow, live: () => LIVE, side: () => SIDE };  // 시험·디버깅용
+    window.NexaPageEditor = { S, ed, save, undo, redo, poll, flow, live: () => LIVE, side: () => SIDE, rail: { draw: drawRail, page: currentPage, go: scrollToPage } };  // 시험·디버깅용
   }
   init();
 })();

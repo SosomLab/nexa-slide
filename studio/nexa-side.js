@@ -226,7 +226,8 @@
   function resizer(o) {
     const doc = root.document, de = doc.documentElement;
     const store = (v) => { try { if (v) root.localStorage.setItem(o.key, String(v)); else root.localStorage.removeItem(o.key); } catch (e) { /* 기억 못 해도 그대로 */ } };
-    const clamp = (w) => Math.round(Math.max(SIDE_MIN, Math.min(SIDE_MAX, root.innerWidth * 0.5, w)));
+    const dir = o.dir === 1 ? 1 : -1;  // -1 = 오른쪽 패널(왼쪽으로 끌면 넓어진다 - 기본) · 1 = 왼쪽 레일(오른쪽으로 끌면 넓어진다)
+    const clamp = (w) => Math.round(Math.max(o.min || SIDE_MIN, Math.min(o.max || SIDE_MAX, root.innerWidth * (o.ratio || 0.5), w)));
     const set = (w) => { if (w) de.style.setProperty(o.cssVar, w + "px"); else de.style.removeProperty(o.cssVar); if (o.onResize) o.onResize(); };
     let w0 = 0; try { w0 = +root.localStorage.getItem(o.key) || 0; } catch (e) { w0 = 0; }
     if (w0) de.style.setProperty(o.cssVar, clamp(w0) + "px");
@@ -235,7 +236,7 @@
       if (e.button !== 0) return;
       e.preventDefault(); const x0 = e.clientX, start = o.panel.getBoundingClientRect().width; let last = 0;
       doc.body.classList.add("splitting");
-      const mv = (ev) => { last = clamp(start - (ev.clientX - x0)); set(last); };
+      const mv = (ev) => { last = clamp(start + dir * (ev.clientX - x0)); set(last); };
       const up = () => { root.removeEventListener("mousemove", mv); root.removeEventListener("mouseup", up); doc.body.classList.remove("splitting"); if (last) store(last); };
       root.addEventListener("mousemove", mv); root.addEventListener("mouseup", up);
     });
