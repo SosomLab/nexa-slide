@@ -880,8 +880,11 @@ ND_J = ("const tick=(ms)=>new Promise(r=>setTimeout(r,ms||200));const q=(s)=>doc
      "const openNew=async()=>{window.__p=NexaNewDoc.open({api:async(m,u,b)=>{const x=await fetch(u,{method:m,headers:{'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined});return {ok:x.ok,status:x.status,data:await x.json().catch(()=>null)};}});await until(()=>q('.nd-box'),3000);await tick(400);};"
      "const kind=async(k)=>{q('.nd-kinds [data-kind='+k+']').click();await tick(500);};")
 ND_PROBE = [
+    ("새 문서 창 - 종류 칩 셋의 이름은 슬라이드 · 시트 · 페이지 · 이름과 설명에 괄호('(')가 없다(제품 이름 없이 - 사용자 지시 2026-11-29)",
+     "await openNew(); const bs=qa('.nd-kinds [data-kind]'); const names=bs.map(b=>b.querySelector('b').textContent.replace(/^[^가-힣A-Za-z]+/,'').trim()), descs=bs.map(b=>(b.querySelector('small')||{}).textContent||'');"
+     "const all=bs.map(b=>b.textContent).join(' | '); return bs.length===3&&names.join('|')==='슬라이드|시트|페이지'&&descs.every(d=>d.length>0)&&!/[()（）]/.test(all)&&!/PowerPoint|Excel|Word|Pages|엑셀|워드|파워포인트/.test(all)||JSON.stringify({names,descs})"),
     ("슬라이드 - 템플릿 칸: '빈 덱' + 시작용 내용들 · PowerPoint 가져오기 단추",
-     "await openNew(); await kind('deck'); const cards=qa('.nd-tpl[data-tpl]').map(x=>x.dataset.tpl); const imp=q('#ndImport'), f=q('#ndFile');"
+     "await kind('deck'); const cards=qa('.nd-tpl[data-tpl]').map(x=>x.dataset.tpl); const imp=q('#ndImport'), f=q('#ndFile');"
      "return cards[0]===''&&cards.includes('consulting')&&cards.length>=5&&/PowerPoint/.test(imp.textContent)&&f.accept==='.pptx'||JSON.stringify([cards,imp&&imp.textContent,f&&f.accept])"),
     ("시트 - 테마 칸: '빈 시트' + 테마들 · Excel 가져오기 · [자세히] 는 예전 창이 있을 때만",
      "await kind('sheet'); const cards=qa('.nd-tpl[data-tpl]').map(x=>x.dataset.tpl); const imp=q('#ndImport'), f=q('#ndFile');"
