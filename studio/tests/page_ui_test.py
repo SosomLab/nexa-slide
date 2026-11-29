@@ -6,6 +6,7 @@
 - 두 창(옛 판 위 다른 문단 저장)은 blocks 병합기(PG-080) 전이라 결과를 관찰만 한다(단언하지 않음 - 줄에 '관찰' 로 찍는다)."""
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -63,6 +64,8 @@ def workspace(name, experimental):
     d.mkdir(parents=True, exist_ok=True)
     for f in d.glob("*.json"):  # 시험 전용 작업 공간 - 지난 실행의 문서(추천 횟수 등)가 남지 않게
         f.unlink()
+    for sub in (".history", ".trash"):  # 지난 실행의 백업·원장·휴지통도(같은 id 의 기록이 쌓여 50개가 차면 '기록 되돌리기'가 고친 판만 고른다 - 2026-11-29)
+        shutil.rmtree(d / sub, ignore_errors=True)
     return ws
 
 
@@ -2243,11 +2246,16 @@ def main():
         if st == 200 and r.get("url"):
             with urllib.request.urlopen(B + r["url"], timeout=60) as rr:
                 pdfb = rr.read()
-        time.sleep(1.5)
-        left = chromes() - before
+        # "남는 Chrome" = 끝내 죽지 않는 것. 주 프로세스가 끝난 뒤 자식(gpu·crashpad·utility)이 수백 ms 남을 수 있어(PG-122 ①)
+        # 응답 직후 한 번이 아니라 5초 안에 0 이 되는지 본다(0.25초마다 · 5초 뒤에도 남으면 FAIL)
+        t_ = time.time(); left = chromes() - before
+        while left and time.time() - t_ < 5:
+            time.sleep(0.25); left = chromes() - before
+        gone_s = round(time.time() - t_, 2)
         pages = pdfb.count(b"/Type /Page") - pdfb.count(b"/Type /Pages") if pdfb else 0
-        check("4 내보내기 API ?pdf=1&via=chrome - 200 method chrome · PDF 파일 · 남는 Chrome 없음",
-              st == 200 and r.get("method") == "chrome" and pdfb[:5] == b"%PDF-" and not left, json.dumps({"st": st, "r": r, "bytes": len(pdfb), "left": sorted(left)}, ensure_ascii=False)[:400])
+        check("4 내보내기 API ?pdf=1&via=chrome - 200 method chrome · PDF 파일 · 남는 Chrome 없음(5초 안에 0)",
+              st == 200 and r.get("method") == "chrome" and pdfb[:5] == b"%PDF-" and not left, json.dumps({"st": st, "r": r, "bytes": len(pdfb), "left": sorted(left), "zero_after_s": gone_s}, ensure_ascii=False)[:400])
+        NOTES.append(f"Chrome PDF: 새 chrome.exe 가 0 이 되기까지 {gone_s}초")
         NOTES.append(f"Chrome PDF: {len(pdfb)} 바이트 · 쪽 표시 {pages}개 · 응답 pages={r.get('pages')}")
         st, r, _ = call("POST", f"/api/export/{pid}?pdf=1")
         check("4 내보내기 API ?pdf=1(via 없음) - Word 가 있으면 그대로 method word", st == 200 and r.get("method") in ("word", "chrome"), json.dumps({"st": st, "r": r}, ensure_ascii=False)[:300])
