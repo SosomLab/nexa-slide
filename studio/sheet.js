@@ -2395,7 +2395,9 @@
     $("#exportBtn").onclick = exportXlsx;
     bindDeckTabs();
     $("#backLink").addEventListener("click", (e) => { if (S.dirty || S.edit) { e.preventDefault(); leave(() => { location.href = "index.html"; }); } });
-    $("#sideBtn").onclick = () => { const off = document.body.classList.toggle("noside"); LS.set("sheetNoSide", off ? "1" : ""); };
+    const toggleSide = () => { const off = document.body.classList.toggle("noside"); LS.set("sheetNoSide", off ? "1" : ""); };  // 슬라이드(#rightBtn · Ctrl+\)와 같은 단추·같은 단축키
+    $("#sideBtn").onclick = toggleSide;
+    document.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key === "\\") { e.preventDefault(); toggleSide(); } });
     $("#bnTheirs").onclick = async () => { S.dirty = false; S.conflict = false; if (S.edit) endEdit(false); await reloadExternal("밖의 버전을 불러왔습니다(내 편집은 Ctrl+Z 로 복구)"); };
     $("#bnMine").onclick = async () => { S.conflict = false; if (S.edit) endEdit(true); await save(true); };
     // 요청 패널

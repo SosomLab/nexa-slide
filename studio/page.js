@@ -781,12 +781,15 @@
       buildBody: () => { const ids = reqBlocks(), body = { slide: ids[0] || null }; if (ids.length) { body.element = ids[0]; if (ids.length > 1) body.elements = ids.slice(0, 50); } return body; },
       beforeSend: async () => { stopSave(); if (S.dirty) await save(); },  // 세션이 지금 화면 내용을 보고 고치게 먼저 저장
       emptyText: () => "최근 요청이 없습니다<br>문단을 고르고 위에 적어 보내세요.",
-      onRender: (info) => { $("#sideBtn").textContent = info.open ? `AI 요청 · ${info.open}` : "AI 요청"; },
+      onRender: (info) => { $("#sideBtn").title = "오른쪽 패널 접기/펴기 (Ctrl+\\)" + (info.open ? ` · 열린 AI 요청 ${info.open}건` : ""); },
       onDeckChanged: () => poll(),
     });
     if (!PANEL) return;
     SESS = PANEL.SESS; RQ = PANEL.RQ;
-    $("#sideBtn").onclick = () => { const on = document.body.classList.contains("noside"); showSide(on); if (on) { if (SIDE && SIDE.tab() !== "reqs") SIDE.showTab("reqs"); $("#reqText").focus(); } };
+    // 오른쪽 패널 접기/펴기 - 슬라이드(#rightBtn · Ctrl+\)와 같은 단추·같은 단축키. 펴면 접기 전에 보던 탭 그대로
+    const toggleSide = () => showSide(document.body.classList.contains("noside"));
+    $("#sideBtn").onclick = toggleSide;
+    document.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key === "\\") { e.preventDefault(); toggleSide(); } });
     $("#reqWhole").addEventListener("change", renderReqTarget);
     $("#side .compose").addEventListener("focusin", renderReqTarget); $("#side .compose").addEventListener("focusout", () => setTimeout(renderReqTarget, 0));
     document.addEventListener("selectionchange", trackReqSel);
