@@ -1290,6 +1290,7 @@ ${names}
         <div class="row"><label>셀 테두리</label><input type="text" data-borders="1" value="${esc((el.borders || []).map((m) => m.map((v) => (v == null ? "*" : v)).join(",")).join("; "))}" placeholder="행,열,변,색,두께; … (변 = T B L R 조합 · 예: 3,*,T,primary,2)" title="셀 테두리 - 변은 T(위) B(아래) L(왼) R(오른) 조합, 색·두께는 선택(기본 rule 색 1px). * = 그 줄 전체. 합계 행 위 굵은 선 = 행,*,T,색,2"></div>
         ${seg("격자", "gridLines", { gridLines: el.gridLines ? "on" : "off" }, [["off", "가로선만"], ["on", "모든 칸"]], "off")}${seg("줄무늬", "banding", { banding: el.banding ? "on" : "off" }, [["off", "없음"], ["on", "한 줄 걸러"]], "off")}
         <div class="row"><label>행 높이</label><button class="chip sm" data-act="tfit" title="글 양에 맞춰 행 높이를 다시 나눈다(표 높이도 바뀜)">↕ 글에 맞춤</button><span class="hint" style="margin:0">열·행 경계를 끌어 폭·높이 조절</span></div>
+        <div class="row"><label>열 너비</label><button class="chip sm${el.colMode === "manual" ? "" : " on"}" data-act="tcolauto" title="내용에 맞춰 열을 나눈다 - 글이 짧은 열은 좁게, 남는 너비는 글이 긴 열에. 글을 고치면 다시 맞춘다(병합 칸이 있는 표는 지금 너비 그대로)">자동</button><button class="chip sm${el.colMode === "manual" ? " on" : ""}" data-act="tcolmanual" title="지금 열 너비를 그대로 둔다 - 열 경계를 끌거나 열 비율을 적으면 이쪽으로 바뀐다">사용자 지정</button><span class="hint" style="margin:0">${el.colMode === "manual" ? "지금 너비 유지" : "내용에 맞춰 나눔"}</span></div>
         <div class="row"><label>열 비율</label><input type="text" data-list="colW" value="${esc((el.colW || []).join(", "))}"></div>
         <div class="row"><label>행 비율</label><input type="text" data-list="rowH" value="${esc((el.rowH || []).join(", "))}" placeholder="비우면 고르게 · 예: 44, 46, 70"></div>
         ${num("크기(px)", "size", el)}${colorRow("머리 면", "headFill", el)}${colorRow("머리 글자", "headColor", el)}
@@ -1372,7 +1373,8 @@ ${names}
         while (a.length && !a[a.length - 1]) a.pop();
         if (a.some(Boolean)) el.colFont = a; else delete el.colFont;
       }
-      else { const a = t.value.split(/[,\s]+/).filter(Boolean).map(Number).filter((x) => !isNaN(x)); if (a.length) el[t.dataset.list] = a; else delete el[t.dataset.list]; }
+      else { const a = t.value.split(/[,\s]+/).filter(Boolean).map(Number).filter((x) => !isNaN(x)); if (a.length) el[t.dataset.list] = a; else delete el[t.dataset.list];
+        if (t.dataset.list === "colW" && el.type === "table") { if (a.length) el.colMode = "manual"; else delete el.colMode; } }  // 열 비율을 직접 적으면 사용자 지정 · 비우면 자동
     } else if (t.dataset.chart) { textToChart(t.value, el); }
     else if (t.dataset.crop != null) { const c = (el.crop || [0, 0, 0, 0]).slice(); c[+t.dataset.crop] = Math.max(0, Math.min(95, +t.value || 0)) / 100; if (c.some((v) => v)) el.crop = c; else delete el.crop; }
     else if (t.dataset.opacity) { const o = Math.max(0, Math.min(100, +t.value || 0)) / 100; if (o < 1) el.opacity = o; else delete el.opacity; }
@@ -1525,7 +1527,8 @@ ${names}
       { label: cells.length > 1 ? "셀 병합" : "병합 풀기", act: () => cellMerge() }, { label: "셀 비우기", key: "Delete", act: () => cellsClearText() }, { label: "셀 서식 지우기", act: () => cellsClearStyle() },
       { label: "셀 글 편집", key: "Enter", act: () => startCellEdit(el, S.cell.anchor) }, "-",
       { label: "행 전체 선택", act: selLine("r", rs[0]) }, { label: "열 전체 선택", act: selLine("c", cs[0]) }, { label: "표 전체 선택", act: () => { const all = []; for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) all.push([i, j]); setCells(el, all, [0, 0]); } },
-      { label: "↕ 행 높이를 글에 맞춤", act: () => { snapshot(); fitRows(el); afterChange(); } }, "-",
+      { label: "↕ 행 높이를 글에 맞춤", act: () => { snapshot(); fitRows(el); afterChange(); } },
+      ...(el.type === "table" ? [el.colMode === "manual" ? { label: "↔ 열 너비 자동(내용에 맞춤)", act: () => { snapshot(); delete el.colMode; afterChange(); refitTables(true); } } : { label: "↔ 열 너비 사용자 지정(지금 너비 유지)", act: () => { snapshot(); el.colMode = "manual"; afterChange(); } }] : []), "-",
     ];
   }
   function tableInsert(el, axis, at) {
@@ -1586,7 +1589,7 @@ ${names}
     const np = Math.max(lo, Math.min(hi, pos));
     const sizes = []; for (let k = 0; k < arr.length - 1; k++) sizes.push(k === idx - 1 ? np - arr[k] : k === idx ? arr[k + 1] - np : arr[k + 1] - arr[k]);
     const vals = sizes.map((v) => Math.round(v * 10) / 10);
-    if (axis === "c") { if (el.type === "table") el.colW = vals; else { el.cols = (el.cols || []).map((c) => (c && typeof c === "object" ? c : { w: c })); while (el.cols.length < vals.length) el.cols.push({ w: 1 }); vals.forEach((v, j) => { el.cols[j].w = v; }); } }
+    if (axis === "c") { if (el.type === "table") { el.colW = vals; el.colMode = "manual"; } else { el.cols = (el.cols || []).map((c) => (c && typeof c === "object" ? c : { w: c })); while (el.cols.length < vals.length) el.cols.push({ w: 1 }); vals.forEach((v, j) => { el.cols[j].w = v; }); } }
     else if (el.type === "table") el.rowH = vals; else { const rows = objRows(el); el.rows = rows; vals.forEach((v, i) => { if (rows[i]) rows[i].h = v; }); }
   }
   function gutterHtml(el) {  // 표가 고른 상태 - 위쪽 열 띠·왼쪽 행 띠(누르면 열·행 전체 선택), 안쪽 경계 손잡이(끌면 폭·높이)
@@ -1676,6 +1679,8 @@ ${names}
     if (b.dataset.act === "ungroup") ungroupSel();
     if (b.dataset.act === "charttbl" && el && el.type === "chart") { openChartTable(el); return; }
     if (b.dataset.act === "tfit" && el && isTbl(el)) { snapshot(); fitRows(el); afterChange(); return; }
+    if (b.dataset.act === "tcolauto" && el && el.type === "table") { if (el.colMode === "manual") { snapshot(); delete el.colMode; afterChange(); } refitTables(true); return; }
+    if (b.dataset.act === "tcolmanual" && el && el.type === "table") { if (el.colMode !== "manual") { snapshot(); el.colMode = "manual"; afterChange(); } return; }
     if (b.dataset.act === "toobj" && el && el.type === "table") { snapshot(); ensureObj(el, "표 객체로 바꿨습니다 - 표 안을 눌러 셀 서식을 넣을 수 있습니다 (Ctrl+Z 로 되돌리기)"); afterChange(); return; }
     if (b.dataset.act === "totable" && el && el.type === "table-obj") { snapshot(); objToTableEl(el); afterChange(); return; }
     if (b.dataset.act === "delEl") delEl();
@@ -2005,6 +2010,7 @@ ${names}
     const d = drag; drag = null;
     if (d.mode === "gutmove") { $$("#ov .tdrop").forEach((x) => x.remove()); if (d.moved && d.to !== d.from && tableMoveLine(d.el, d.axis, d.from, d.to)) { HIST.push("drag", d.before); const k = d.to, [nr, nc] = tblDims(d.el); const list = d.axis === "c" ? Array.from({ length: nr }, (_, i) => [i, k]) : Array.from({ length: nc }, (_, j) => [k, j]); S.cell = { id: d.el.id, set: new Set(list.map(([r, c]) => cellKey(r, c))), anchor: list[0], line: [d.axis, k] }; afterChange(); toast(`${d.axis === "c" ? "열" : "행"}을 ${d.from + 1} → ${d.to + 1} 로 옮겼습니다 (Ctrl+Z 로 되돌리기)`); } else drawSel(); return; }
     if (d.mode === "cellsel" || d.mode === "gutsel") { renderFtb(); renderProps(); return; }
+    if (d.mode === "tres" && d.moved && d.axis === "c") setTimeout(refitTables, 0);  // 열 폭이 바뀌면 줄 나눔이 달라진다 - 행 높이를 글에 맞춘다(열은 사용자 지정이라 그대로)
     if (d.mode === "marquee") {
       if (!d.moved) { if (!d.base.length) select(null); else drawSel(); return; }
       const m = d.box, s = slide();  // 상자 안에 완전히 들어간 요소(잠긴 요소 포함 - 이동은 안 됨)
@@ -2018,6 +2024,31 @@ ${names}
   }
 
   // ---------------------------------------------------------------- 글자 직접 편집
+  /** 화면에 그려진 그 칸(.rs-cell) - 칸은 행·열 순서로 그려지고 병합에 덮인 칸은 빠진다(render.js elTable) */
+  function cellNode(el, rc, mg, nc) {
+    const host = $(`#host .rs-el[data-id="${CSS.escape(el.id)}"]`); if (!host) return null;
+    let k = 0;
+    for (let i = 0; i <= rc[0]; i++) for (let j = 0; j < nc; j++) {
+      if (i === rc[0] && j === rc[1]) return mg.skip.has(cellKey(i, j)) ? null : host.querySelectorAll(".rs-cell")[k] || null;
+      if (!mg.skip.has(cellKey(i, j))) k++;
+    }
+    return null;
+  }
+  /** 표 맞춤 - 이 장의 표를 엔진의 한 기준(scale_fonts.fit_tables · 빌드·검사와 같다)으로 다시 맞춘다: 열 너비 자동인 표(colMode 가 manual 이 아님)는 내용에 맞춰 열을 다시 나누고,
+   *  행 높이 = max(지금, 칸의 글 높이) · 늘어난 만큼 아래 요소를 민다. 칸의 글을 고친 뒤 · 열 경계를 끈 뒤 · "열 너비 자동"을 켠 뒤에 부른다.
+   *  글을 고치는 중이면 미뤘다가 편집이 끝날 때 하고, 기다리는 사이 장이 바뀌었으면 결과를 버린다(다음 변경 때 다시 맞는다) */
+  async function refitTables(say) {
+    const s = slide(); if (!s || !(s.elements || []).some((e) => e.type === "table")) return;
+    if (S.editing) { S.refitDue = true; return; }
+    S.refitDue = false;
+    const id = S.id, sent = JSON.stringify(s);
+    const r = await api("POST", `/api/fittables/${id}`, { slide: JSON.parse(sent), fontPreset: S.deck.fontPreset });
+    if (!r.ok || !r.data || !r.data.changed || !r.data.slide || !Array.isArray(r.data.slide.elements)) { if (say === true && r.ok) toast("이미 내용에 맞습니다"); return; }
+    if (S.id !== id || slide() !== s || JSON.stringify(s) !== sent) return;
+    if (S.editing) { S.refitDue = true; return; }
+    s.elements = r.data.slide.elements; afterChange();
+    if (say === true) toast("표를 내용에 맞췄습니다 (Ctrl+Z 로 되돌리기)");
+  }
   /** 셀 하나 편집 - 셀 상자 자리에 글 편집기, Tab/Shift+Tab 으로 옆 셀(마지막이면 행 추가), Ctrl+Enter·Esc·바깥 클릭 = 확정 */
   function startCellEdit(el, rc) {
     if (!el || el.locked || S.mode !== "edit" || !isTbl(el)) return;
@@ -2032,11 +2063,21 @@ ${names}
     // flex 로 세로 가운데를 맞추면 빈 상자에서 Chrome 이 캐럿을 여백 밖(왼쪽 끝)에 그린다(사용자 지적) - 블록으로 두고 위 여백을 계산해 맞춘다
     const pad = cell.pad != null ? (typeof cell.pad === "number" ? [cell.pad, cell.pad, cell.pad, cell.pad] : [...cell.pad, 0, 0, 0, 0].slice(0, 4)) : [0, 14, 0, 14];
     const lines = raw ? raw.split("\n").length : 1, th = lh * lines, va = cell.valign || "middle";
-    const pt = va === "top" ? pad[0] : Math.max(pad[0], va === "bottom" ? bh - th - pad[2] : (bh - th) / 2);
-    Object.assign(ed.style, { left: bx + "px", top: by + "px", width: bw + "px", minHeight: bh + "px", fontSize: sz + "px", lineHeight: lh + "px", padding: `${pt}px ${pad[1]}px ${pad[2]}px ${pad[3]}px`, display: "block", textAlign: cell.align || "left", fontFamily: mono ? "Consolas, 'Malgun Gothic', monospace" : "'Malgun Gothic', sans-serif" });
+    let pt = va === "top" ? pad[0] : Math.max(pad[0], va === "bottom" ? bh - th - pad[2] : (bh - th) / 2), pl = pad[3], pr = pad[1];
+    // 보기와 같은 자리·같은 글꼴: 그려진 칸에서 글꼴·줄 높이·글 상자의 자리를 그대로 가져온다(전에는 맑은 고딕 고정 · 줄 높이 반올림 · 줄 수를 \n 으로만 세어
+    //   줄이 넘어간 글은 편집 상자에서 아래로 밀리고 줄 나눔도 달랐다 - 사용자 지적 2026-11-29). 그려진 칸을 못 찾으면 위 계산 그대로
+    const view = cellNode(el, rc, mg, nc), vct = view && view.querySelector(".rs-ct"), vcs = view ? getComputedStyle(view) : null;
+    if (vct) { const a = view.getBoundingClientRect(), b = vct.getBoundingClientRect(); pt = Math.max(0, (b.top - a.top) / scale); pl = Math.max(0, (b.left - a.left) / scale); pr = Math.max(0, (a.right - b.right) / scale); }
+    Object.assign(ed.style, { left: bx + "px", top: by + "px", width: bw + "px", minHeight: bh + "px", fontSize: sz + "px", lineHeight: vcs ? vcs.lineHeight : lh + "px", padding: `${pt}px ${pr}px ${pad[2]}px ${pl}px`, display: "block", textAlign: cell.align || "left",
+      fontFamily: vcs ? vcs.fontFamily : mono ? "Consolas, 'Malgun Gothic', monospace" : "'Malgun Gothic', sans-serif", fontWeight: cell.bold ? "700" : "", fontStyle: cell.italic ? "italic" : "" });
     ed.textContent = raw; ed.spellcheck = true;
     $("#stage").appendChild(ed);
     const rich = window.NexaText ? richEdit(ed, raw) : null;  // 표 칸의 글도 보이는 서식으로 고친다(글 요소와 같은 편집기 - PG-108)
+    // 글이 늘고 줄면 세로 맞춤(가운데·아래)을 따라간다 - 처음 자리는 보기와 같고, 그 뒤로는 글 높이가 바뀐 만큼만 옮긴다
+    const edH = () => { const r = document.createRange(); r.selectNodeContents(ed); return r.getBoundingClientRect().height / scale; };
+    const th0 = edH(), pt0 = pt;
+    const place = () => { if (va === "top" || !ed.isConnected) return; ed.style.paddingTop = Math.max(pad[0], pt0 - (edH() - th0) * (va === "bottom" ? 1 : 0.5)) + "px"; };
+    ed.addEventListener("input", place); ed.addEventListener("nt-change", place);
     S.editing = { el, ed, before: deckJson(), cell: rc, rich };
     drawSel(); renderFtb(); ed.focus();
     const rg = document.createRange(); rg.selectNodeContents(ed); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(rg);
@@ -2114,6 +2155,7 @@ ${names}
   function endEdit(commit) {
     const E = S.editing; if (!E) return;
     S.editing = null; $$("#stage .ovwarn").forEach((x) => x.remove());
+    if (S.refitDue) setTimeout(refitTables, 0);  // 글을 고치는 동안 미뤄 둔 표 맞춤
     const R0 = E.rich ? E.rich.text() : null;
     if (E.rich) E.rich.ed.destroy();
     const t = R0 ? R0.text : E.ed.innerText.replace(/\r/g, "").replace(/\n$/, "");
@@ -2122,13 +2164,13 @@ ${names}
     const el = E.el;
     if (commit && E.cell) {  // 셀 하나
       const [r, c] = E.cell, old = el.type === "table" ? String((el.rows[r] || [])[c] ?? "") : cellVal((objRows(el)[r] || { cells: [] }).cells[c]);
-      if (t !== old) { HIST.push("text", E.before); if (el.type === "table") { while (el.rows.length <= r) el.rows.push([]); el.rows[r][c] = t; } else objCell(el, r, c).v = t; afterChange(); return; }
+      if (t !== old) { HIST.push("text", E.before); if (el.type === "table") { while (el.rows.length <= r) el.rows.push([]); el.rows[r][c] = t; } else objCell(el, r, c).v = t; afterChange(); refitTables(); return; }
     } else if (commit) {
       const old = el.type === "bullets" ? bulletsToText(el.items) : el.type === "table" ? tableToText(el.rows) : el.type === "table-obj" ? objRowsText(el) : el.text || "";
       if (t !== old) {
         HIST.push("text", E.before);
         if (el.type === "bullets") el.items = textToBullets(t); else if (el.type === "table") el.rows = textToTable(t); else if (el.type === "table-obj") setObjRowsText(el, t); else el.text = t;
-        afterChange(); return;
+        afterChange(); if (el.type === "table") refitTables(); return;
       }
     }
     drawSel(); renderFtb();
