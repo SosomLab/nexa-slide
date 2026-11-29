@@ -931,10 +931,10 @@ def poll_steps():
          "const p=await fetch('/api/deck/'+id+'?base='+v+'&merge=1',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)});return p.status;};"
          "const setT=(d,id,t)=>{const b=d.blocks.find(x=>x.id===id);b.runs=[{t}];};const toastT=()=>(document.querySelector('#toast')||{}).textContent||'';")
     return [
-        step("밖의 변경 ① 깨끗한 화면 - 밖에서 q2 를 고쳐 저장 → 4초 안에 화면에 그 글 · 토스트 '밖에서 바뀐 내용을 불러왔습니다' · 선택(q1) 유지",
+        step("밖의 변경 ① 깨끗한 화면 - 밖에서 q2 를 고쳐 저장 → 4초 안에 화면에 그 글 · 토스트 '밖에서 바뀐 문서를 다시 불러왔습니다 - … 변경 탭' · 선택(q1) 유지",
              H + X + "await idle();E.ed.focus();E.ed.select({id:'q1',off:1});const st=await ext('pgpoll',(d)=>setT(d,'q2','밖 고침'));let seen='';"
                      "const ok=await until(async()=>{const t=toastT();if(/밖에서 바뀐/.test(t))seen=t;return el('q2')&&el('q2').textContent==='밖 고침';},5000);await new Promise(r=>setTimeout(r,100));if(!seen)seen=toastT();"
-                     "const sel=E.ed.selection();return st===200&&ok&&/밖에서 바뀐 내용을 불러왔습니다/.test(seen)&&sel&&sel.f.id==='q1' || JSON.stringify({st,ok,q2:el('q2')&&el('q2').textContent,toast:seen,sel:sel&&sel.f});"),
+                     "const sel=E.ed.selection();return st===200&&ok&&/밖에서 바뀐 문서를 다시 불러왔습니다/.test(seen)&&sel&&sel.f.id==='q1' || JSON.stringify({st,ok,q2:el('q2')&&el('q2').textContent,toast:seen,sel:sel&&sel.f});"),
         step("밖의 변경 ② 고치는 중(저장 전) - 밖에서 q3 을 고친 뒤 poll → 저장하며 병합 · 내 q1 글과 밖의 q3 글이 둘 다 서버·화면에",
              H + X + "await E.poll();await idle();const f=await srv('pgpoll');const t=(id)=>tx(f.blocks.find(b=>b.id===id));"
                      "return window.__extSt===200&&t('q1').includes('내글')&&t('q3')==='밖 셋'&&el('q3').textContent==='밖 셋'&&tx(S.deck.blocks.find(b=>b.id==='q1')).includes('내글') || JSON.stringify({st:window.__extSt,q1:t('q1'),q3:t('q3'),scr:el('q3')&&el('q3').textContent,status:document.querySelector('#status').textContent});",
@@ -1523,6 +1523,86 @@ def decknew_steps():
             decknew_step("#btnDecks", "page", "deck", "새 덱 왕복 슬라이드"), decknew_land("deck", "새 덱 왕복 슬라이드")]
 
 
+SIDE_DOC = {"id": "pgside", "title": "옆 패널", "kind": "page", "slides": [], "blocks": [
+    *[{"id": f"k{i:02d}", "type": "p", "runs": [{"t": f"K{i:02d}Z 가나다라 마바사 아자차카 타파하"}]} for i in range(1, 9)],
+    {"id": "st1", "type": "table", "cols": [50, 50], "rows": [{"id": "sr1", "cells": [{"id": "sc1", "blocks": [{"id": "sp1", "type": "p", "runs": [{"t": "칸 하나"}]}]}, {"id": "sc2", "blocks": [{"id": "sp2", "type": "p", "runs": [{"t": "칸 둘"}]}]}]}]}],
+    "objects": [{"id": "po1", "type": "shape", "shape": "rect", "anchor": "k01", "rel": "page", "x": 120, "y": 60, "w": 50, "h": 20}]}
+# 개발 세션 탐침(pageside_probe.py)의 도우미 그대로 - 옆 패널이 닫혀 있으면 연다
+SW = ("const w=(n)=>new Promise(r=>setTimeout(r,n));await until(()=>window.NexaPageEditor&&NexaPageEditor.S.deck&&NexaPageEditor.side&&NexaPageEditor.side(),8000);await w(900);"
+      "const E=NexaPageEditor,S=E.S,SD=E.side();const q=(s)=>document.querySelector(s),qa=(s)=>[...document.querySelectorAll(s)];"
+      "if(document.body.classList.contains('noside'))q('#sideBtn').click();await w(200);const txt=(id)=>(S.deck.blocks.find(b=>b.id===id)||{runs:[]}).runs.map(r=>r.t).join('');"
+      "const marks=()=>qa('#ed > .chg-on').map(e=>e.dataset.id);const cnt=()=>({t:q('#chgCnt').textContent,h:q('#chgCnt').hidden||getComputedStyle(q('#chgCnt')).display==='none'});")
+
+
+def side_steps():
+    """페이지 옆 패널(9724444 - 속성 · 요청 · 기록 · 변경, 슬라이드·시트와 같은 구조 · 공용 nexa-side.js)"""
+    return [
+        step("옆 패널 ① 탭 넷(속성 · AI 요청 · 기록 · 변경) · 처음엔 요청 탭 · 보이는 판은 하나",
+             SW + "const tabs=qa('#sideTabs [data-stab]').map(b=>b.dataset.stab),on=qa('#sideTabs [data-stab].on').map(b=>b.dataset.stab),vis=qa('#side .spanel').filter(p=>getComputedStyle(p).display!=='none').map(p=>p.id);"
+                  "return tabs.join()==='props,reqs,hist,chg'&&on.join()==='reqs'&&vis.join()==='sp-reqs' || JSON.stringify({tabs,on,vis});"),
+        step("옆 패널 ② 변경 - 내 편집을 저장하면 원장에 '편집' 묶음 · 그 블록(k01)에 파란 점선 · 변경 탭 숫자 · 출처 필터(전체·편집·협업·AI…)",
+             SW + "E.ed.focus();E.ed.select({id:'k01',off:0},{id:'k01',off:0});document.execCommand('insertText',false,'고침 ');await w(300);await E.save();await w(900);"
+                  "SD.showTab('chg');await SD.loadChanges();await w(500);const g=SD.P.changes[0]||{};const items=(g.items||[]).map(i=>i.sid);const fil=qa('#sp-chg .chg-fil button').map(b=>b.textContent.trim().split(' ')[0]);"
+                  "const org=(q('#sp-chg .chg-rec .org')||{}).textContent,c=cnt();"
+                  "return items.includes('k01')&&marks().includes('k01')&&!c.h&&+c.t>=1&&/편집/.test(org||'')&&['전체','편집','협업','AI'].every(x=>fil.includes(x)) || JSON.stringify({n:SD.P.changes.length,items,marks:marks(),c,org,fil});"),
+        step("옆 패널 ③ [확인함] → 점선 0 · 숫자 숨김 → [최근 3개 표시] → 다시 점선 → [표시 끄기] → 0 → 다시 켜기 → 그대로 → 묶음 [숨기기]/[표시] 가 그 묶음만 바꿈",
+             SW + "SD.showTab('chg');await SD.loadChanges();await w(400);const m0=marks().length;q('#sp-chg [data-chg-seen]').click();await w(250);const m1=marks().length,c1=cnt();"
+                  "q('#sp-chg [data-chg-recent]').click();await w(250);const m2=marks().length;q('#sp-chg [data-chg-off]').click();await w(250);const m3=marks().length,off=q('#sp-chg [data-chg-off]').textContent;"
+                  "q('#sp-chg [data-chg-off]').click();await w(250);const m4=marks().length;q('#sp-chg [data-chg-tg]').click();await w(250);const m5=marks().length;q('#sp-chg [data-chg-tg]').click();await w(250);const m6=marks().length;"
+                  "return m0>=1&&m1===0&&c1.h&&m2>=1&&m3===0&&m4===m2&&m5!==m4&&m6===m4 || JSON.stringify({m0,m1,c1,m2,m3,off,m4,m5,m6});"),
+        step("옆 패널 ④ 변경 항목을 누르면 그 블록으로(커서가 그 블록 · 화면에 보임)",
+             SW + "SD.showTab('chg');await SD.loadChanges();await w(400);q('#scroll').scrollTop=0;const it=q('#sp-chg .chg-it[data-csid]');if(!it)return 'no item';const sid=it.dataset.csid;it.click();await w(600);"
+                  "const sel=E.ed.selection(),r=q('#ed [data-id=\"'+sid+'\"]').getBoundingClientRect(),vh=q('#scroll').getBoundingClientRect();return !!sel&&sel.f.id===sid&&r.bottom>vh.top&&r.top<vh.bottom || JSON.stringify({sid,sel:sel&&sel.f.id});"),
+        step("옆 패널 ⑤ 다른 창(다른 탭 id)의 저장 → 밖의 변경으로 다시 읽음 · 필터 '협업' 에 그 묶음 · 그 블록(k05)에 점선",
+             SW + "const r=await fetch('/api/deck/pgside',{cache:'no-store'}),v=r.headers.get('X-Deck-Version'),d=await r.json();d.blocks.find(b=>b.id==='k05').runs=[{t:'K05Z 다른 창 고침'}];"
+                  "const p=await fetch('/api/deck/pgside?base='+v+'&merge=1',{method:'PUT',headers:{'Content-Type':'application/json','X-Nexa-Tab':'zz-other-tab'},body:JSON.stringify(d)});"
+                  "const got=!!(await until(async()=>txt('k05')==='K05Z 다른 창 고침',8000));SD.showTab('chg');await SD.loadChanges();await w(400);q('#sp-chg [data-chgf=editor]').click();await w(250);"
+                  "const recs=qa('#sp-chg .chg-rec'),its=recs.flatMap(x=>[...x.querySelectorAll('[data-csid]')].map(i=>i.dataset.csid)),orgs=recs.map(x=>(x.querySelector('.org')||{}).textContent);q('#sp-chg [data-chgf=all]').click();await w(200);"
+                  "return p.status===200&&got&&recs.length>=1&&its.includes('k05')&&orgs.every(o=>/협업/.test(o||''))&&marks().includes('k05') || JSON.stringify({st:p.status,got,recs:recs.length,its,orgs,marks:marks()});"),
+        step("옆 패널 ⑥ 그 묶음의 [직전으로] → 그 변경 전 글로 돌아감(화면·서버) · 실행 취소에 남음",
+             SW + "window.confirm=()=>true;SD.showTab('chg');await SD.loadChanges();await w(400);const g=SD.P.changes.find(x=>(x.items||[]).some(i=>i.sid==='k05'));if(!g)return 'no group';"
+                  "const b=qa('#sp-chg [data-chg-restore]').find(x=>x.dataset.chgRestore===g.backup);if(!b)return JSON.stringify({restore:false,backup:g.backup,exists:g.backupExists});const u0=S.undo.length;b.click();"
+                  "const ok=!!(await until(async()=>txt('k05').startsWith('K05Z 가나다라'),8000));await until(async()=>!S.dirty&&!S.saving,8000);const srv=await (await fetch('/api/deck/pgside',{cache:'no-store'})).json();"
+                  "return ok&&srv.blocks.find(x=>x.id==='k05').runs.map(r=>r.t).join('').startsWith('K05Z 가나다라')&&S.undo.length>u0 || JSON.stringify({k05:txt('k05'),u0,u:S.undo.length});"),
+        step("옆 패널 ⑦ 기록 - 목록 2줄 이상 · [되돌리기] → 화면·서버 글이 그 시점 · 원장 action restore · 실행 취소에 남음",
+             SW + "window.confirm=()=>true;SD.showTab('hist');await until(async()=>qa('#sp-hist .hist').length>=2,6000);const rows=qa('#sp-hist .hist').length,before=txt('k01'),u0=S.undo.length;"
+                  "qa('#sp-hist [data-hf]').slice(-1)[0].click();await until(async()=>txt('k01')!==before,8000);await until(async()=>!S.dirty&&!S.saving,8000);const after=txt('k01');"
+                  "const r=await (await fetch('/api/changes/pgside?group=1&limit=3',{cache:'no-store'})).json(),srv=await (await fetch('/api/deck/pgside',{cache:'no-store'})).json();const st=srv.blocks.find(b=>b.id==='k01').runs.map(r=>r.t).join('');"
+                  "return rows>=2&&after!==before&&st===after&&(r.groups||[]).some(g=>g.action==='restore')&&S.undo.length>u0 || JSON.stringify({rows,before:before.slice(0,10),after:after.slice(0,10),st:st.slice(0,10),acts:(r.groups||[]).map(g=>g.action)});"),
+        step("옆 패널 ⑧ 속성 - 문단: 정렬(가운데) · 스타일 바꾸기 / 표 칸 안: '표 칸의 문단' / 문서: 선택 없음",
+             SW + "SD.showTab('props');E.ed.focus();E.ed.select({id:'k02',off:0},{id:'k02',off:0});await w(400);const h1=qa('#sp-props .sec h3').map(x=>x.textContent.trim());"
+                  "q('#sp-props [data-pa-align=center]').click();await w(300);const al=S.deck.blocks.find(b=>b.id==='k02').align;const sel=q('#sp-props select[data-pa=style]');const nv=[...sel.options].map(o=>o.value).find(v=>v!=='body');sel.value=nv;sel.dispatchEvent(new Event('change',{bubbles:true}));await w(300);"
+                  "const sty=S.deck.blocks.find(b=>b.id==='k02').style;const c=q('#ed .pg-cell');c.focus();const rg=document.createRange();rg.selectNodeContents(c);rg.collapse(true);getSelection().removeAllRanges();getSelection().addRange(rg);document.dispatchEvent(new Event('selectionchange'));await w(500);"
+                  "const h2=qa('#sp-props .sec h3').map(x=>x.textContent.trim());return /문단/.test(h1[0]||'')&&al==='center'&&sty===nv&&/표 칸의 문단/.test(h2[0]||'') || JSON.stringify({h1,al,sty,nv,h2});"),
+        step("옆 패널 ⑨ 속성 - 도형: 너비 · 채움 고치기(문서에 들어감)",
+             SW + "SD.showTab('props');const el=q('.pg-obj');const r=el.getBoundingClientRect();el.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,clientX:r.left+3,clientY:r.top+3,pointerId:1}));window.dispatchEvent(new PointerEvent('pointerup',{bubbles:true,pointerId:1}));await w(400);"
+                  "const h=qa('#sp-props .sec h3').map(x=>x.textContent.trim());const inp=q('#sp-props [data-pn=w]');if(inp){inp.value='70';inp.dispatchEvent(new Event('change',{bubbles:true}));}await w(300);const f=q('#sp-props [data-po-fill=\"#fff59d\"]');if(f)f.click();await w(300);"
+                  "const o=S.deck.objects[0];return /도형/.test(h[0]||'')&&!!inp&&o.w===70&&o.fill==='#fff59d' || JSON.stringify({h,inp:!!inp,w:o.w,fill:o.fill,obj:S.obj});"),
+        step("옆 패널 ⑩ 속성 - 그림 블록: 그림을 넣고 누르면 '그림' 절(너비 · 정렬 · 설명)",
+             SW + IMG + "await put('side.png','image/png',120,60);await until(async()=>imgs().length>=1,6000);await w(500);const im=q('#ed > .pg-image');if(!im)return 'no image';const r=im.getBoundingClientRect();"
+                  "im.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,button:0,clientX:r.left+5,clientY:r.top+5}));im.dispatchEvent(new MouseEvent('mouseup',{bubbles:true,button:0}));SD.showTab('props');await w(500);"
+                  "const h=qa('#sp-props .sec h3').map(x=>x.textContent.trim()),pb=q('#sp-props [data-pb]');return /그림/.test(h[0]||'')&&!!pb || JSON.stringify({h,pick:S.pick,pb:!!pb});"),
+        step("옆 패널 ⑪ 엔진이 바뀐 것처럼(판의 engine 값을 바꿈) → 갱신 알림 '새로 고침' · ✕ 로 닫힘 → 고치는 중에 또 바뀌면 '저장하고 새로 고침'",
+             SW + "const of=window.fetch;let eng='zz-eng-'+Date.now();window.fetch=async(u,o)=>{const r=await of(u,o);if(String(u).includes('/api/version/')){const d=await r.clone().json().catch(()=>null);if(d&&d.engine!==undefined){d.engine=eng;return new Response(JSON.stringify(d),{status:200,headers:{'Content-Type':'application/json'}});}}return r;};"
+                  "await until(async()=>!S.dirty&&!S.saving,8000);await E.poll();const a=!!(await until(()=>q('#engNotice').classList.contains('show'),8000)),t1=q('#engReload').textContent.trim();q('#engClose').click();await w(200);const closed=!q('#engNotice').classList.contains('show');"
+                  "E.ed.focus();E.ed.select({id:'k03',off:0},{id:'k03',off:0});document.execCommand('insertText',false,'더 ');eng='zz-eng2-'+Date.now();const d1=S.dirty;await E.poll();const b=!!(await until(()=>q('#engNotice').classList.contains('show'),8000)),t2=q('#engReload').textContent.trim();q('#engClose').click();window.fetch=of;"
+                  "return a&&t1==='새로 고침'&&closed&&d1&&b&&t2==='저장하고 새로 고침' || JSON.stringify({a,t1,closed,d1,b,t2});"),
+        step("옆 패널 ⑫ 인쇄(쪽 사본)에는 변경 점선·알림 줄이 나오지 않는다(사본의 .chg-on 은 윤곽선 없음 · 알림·옆 패널 숨김)",
+             SW + "q('#sp-chg [data-chg-recent]')&&SD.showTab('chg');await SD.loadChanges();q('#sp-chg [data-chg-recent]').click();await w(300);const m=marks().length;q('#engNotice').classList.add('show');window.dispatchEvent(new Event('beforeprint'));await w(500);"
+                  "const cp=qa('#printPages .chg-on'),outl=cp.map(e=>getComputedStyle(e).outlineStyle),eng=getComputedStyle(q('#engNotice')).display,side=getComputedStyle(q('#side')).display;"
+                  "return m>=1&&cp.length>=1&&outl.every(x=>x==='none')&&eng==='none'&&side==='none' || JSON.stringify({m,cp:cp.length,outl:outl.slice(0,3),eng,side});",
+             cdp=[{"method": "Emulation.setEmulatedMedia", "params": {"media": "print"}, "wait": 150}], wait=100),
+        step("  인쇄 끝(매체 복귀 뒤 afterprint) → 사본 없음 · 알림 닫기",
+             "window.dispatchEvent(new Event('afterprint'));await new Promise(r=>setTimeout(r,800));document.querySelector('#engNotice').classList.remove('show');return !document.querySelector('#printPages') || 'printPages';",
+             cdp=[{"method": "Emulation.setEmulatedMedia", "params": {"media": ""}, "wait": 300}], wait=100),
+        step("옆 패널 ⑬ 탭 기억 - 기록 탭으로 바꾸고 새로 고치면 기록 탭(LS nexa-pageSideTab) · [AI 요청] 단추는 요청 탭으로",
+             SW + "SD.showTab('hist');await w(200);let k='';try{k=localStorage.getItem('nexa-pageSideTab');}catch(e){}window.__sk=k;E.save&&await E.save();setTimeout(()=>location.reload(),100);return k==='hist' || 'LS='+k;", wait=3500),
+        step("  새로 고친 뒤 기록 탭 · [AI 요청] 단추를 두 번(닫고 열기) 누르면 요청 탭 · 끝에 패널을 닫아 둔다(다음 시험이 '처음엔 접힘'을 본다)",
+             SW + "const t0=SD.tab(),on0=qa('#sideTabs [data-stab].on').map(b=>b.dataset.stab).join();q('#sideBtn').click();await w(200);const closed=document.body.classList.contains('noside');q('#sideBtn').click();await w(300);const t1=SD.tab();"
+                  "q('#sideBtn').click();await w(200);const shut=document.body.classList.contains('noside');try{localStorage.removeItem('nexa-pageSideTab');}catch(e){}return t0==='hist'&&on0==='hist'&&closed&&t1==='reqs'&&shut || JSON.stringify({t0,on0,closed,t1,shut});"),
+    ]
+
+
 def poll_del_steps():
     return [
         step("밖의 변경 ③ 문서를 API 로 지움 → 상태 칩 '지워진 문서' · 그 뒤 6.5초 동안 이 문서로 나가는 요청 0(폴링 멈춤)",
@@ -1755,6 +1835,7 @@ def main():
             {"url": "/studio/page.html?deck=pgh1", "wait": 3000, "steps": head1_steps()},
             {"url": "/studio/page.html?deck=pgzm", "wait": 3000, "steps": zoom_combo_steps()},
             {"url": "/studio/index.html#pgslide", "wait": 3000, "steps": decknew_steps()},
+            {"url": "/studio/page.html?deck=pgside", "wait": 3000, "steps": side_steps()},
             {"url": "/studio/page.html?deck=pgbal", "wait": 3000, "steps": balance_steps()},
             {"url": "/studio/page.html?deck=pgbal2", "wait": 3000, "steps": balance_scan_steps()},
             {"url": "/studio/page.html?deck=pgcln", "wait": 3000, "steps": colline_steps()},
@@ -1815,6 +1896,9 @@ def main():
         full = page_doc.new_page("pgzm", "다단 배율 - 3단 조합"); full["blocks"] = _zm_doc()  # 배율을 되돌린 뒤 배치(6aac054)
         st_, r_, _ = call("PUT", "/api/deck/pgzm", full)
         check("다단 배율 시험 문서 pgzm(3단 조합) 만들기 200", st_ == 200, (st_, r_))
+        full = page_doc.new_page("pgside", "옆 패널"); full["blocks"] = SIDE_DOC["blocks"]; full["objects"] = SIDE_DOC["objects"]  # 페이지 옆 패널(9724444)
+        st_, r_, _ = call("PUT", "/api/deck/pgside", full)
+        check("옆 패널 시험 문서 pgside 만들기 200", st_ == 200, (st_, r_))
         for did_ in ("pgbal", "pgbal2"):  # 구역 끝 단 균형(0bc87c3) - pgbal2 는 손대지 않고 PDF 비교용
             bd_ = _bal_doc(did_); full = page_doc.new_page(did_, bd_["title"]); full["blocks"] = bd_["blocks"]
             st_, r_, _ = call("PUT", f"/api/deck/{did_}", full)

@@ -176,6 +176,11 @@ def main():
                    "const on=[...document.querySelectorAll('#fKind [data-kind].on')].map(b=>b.dataset.kind).join(),head=document.querySelector('#fHead').textContent,chips=document.querySelectorAll('#pageOpts [data-ptpl]').length;"
                    "const names=[...document.querySelectorAll('#fKind [data-kind]')].map(b=>b.textContent.trim()).join('|');const shown=document.querySelector('#p-start').classList.contains('on');"
                    "return /새 페이지|New page/.test(txt)&&order&&location.hash==='#new-page'&&on==='page'&&/새 페이지 만들기|new page/i.test(head)&&chips===11&&shown&&names==='슬라이드|시트|페이지' || JSON.stringify({txt,hs,hash:location.hash,on,head,chips,names,shown});"}]})
+        pages.append({"url": "/studio/home.html#start", "wait": 2500, "steps": [
+            {"name": "home(켬) - 페이지 덱만 있는 작업 공간('허브 페이지 시험')의 유형 배지는 '페이지 1' · '슬라이드' 배지 없음(7fb1954 - 전에는 시트가 아니면 모두 슬라이드로 셈)",
+             "js": "const T='허브 페이지 시험';const find=()=>{const bs=[...document.querySelectorAll('.badge.kb')];const own=bs.map(b=>{let e=b;while(e&&e.parentElement&&!(e.textContent||'').includes(T))e=e.parentElement;return e&&(e.textContent||'').includes(T)?e:null;}).filter(Boolean);"
+                   "own.sort((a,b)=>a.textContent.length-b.textContent.length);return own[0]||null;};const card=await until(async()=>find(),8000);if(!card)return 'no card · '+[...document.querySelectorAll('.badge.kb')].map(b=>b.textContent.trim()).join('|');"
+                   "const kb=[...card.querySelectorAll('.badge.kb')].map(b=>b.textContent.trim());return kb.length===1&&kb[0]==='페이지 1' || JSON.stringify({kb});"}]})
         pages.append({"url": "/studio/home.html#new-page", "wait": 2500, "steps": [
             {"name": "home(켬) - 주소 #new-page 로 바로 들어와도 종류 '페이지'가 골라진 채 열린다(제목 '새 페이지 만들기' · 페이지 템플릿 칩)",
              "js": KINDS + "await until(async()=>document.querySelector('#fKind [data-kind=page].on'),6000);const on=[...document.querySelectorAll('#fKind [data-kind].on')].map(b=>b.dataset.kind).join(),head=document.querySelector('#fHead').textContent;"
