@@ -30,7 +30,7 @@
 .nd-err { color: #a3301c; padding: 0 20px; min-height: 1.2em; }
 `;
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-  const DESC = { deck: "발표 자료 (PowerPoint)", sheet: "표 · 계산 (Excel)", page: "문서 (Word · Pages)" };
+  const DESC = { deck: "발표 자료", sheet: "표 · 계산", page: "문서" };
 
   async function open(opts = {}) {
     const api = opts.api, doc = document;
