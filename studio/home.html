@@ -272,6 +272,7 @@
   <button type="button" class="chip sm" id="infoBtn" data-info="" title="저장소를 받은 뒤 이 PC 에서 할 일 - 실제 경로가 채워진 명령과 복사">ⓘ 설정 안내</button>
   <a class="chip sm primary" href="#new">＋ 새 슬라이드</a>
   <a class="chip sm" href="#new-sheet" title="엑셀처럼 셀을 채우는 표 문서를 AI 와 함께 만듭니다">＋ 새 시트</a>
+  <a class="chip sm" id="newPageLink" href="#new-page" title="워드처럼 글을 쓰는 문서를 AI 와 함께 만듭니다" style="display:none">＋ 새 페이지</a>
 </header>
 <nav class="tabs" id="tabs">
   <a href="#start" data-p="start">시작</a>
@@ -293,7 +294,7 @@
       <form class="card" id="newForm" autocomplete="off">
         <h3 id="fHead">새 슬라이드 만들기</h3>
         <div class="step"><span class="num">1</span><div>
-          <div class="row pv-decks" id="fKind" style="margin:0 0 6px"><button type="button" class="chip sm on" data-kind="deck">슬라이드</button><button type="button" class="chip sm" data-kind="sheet" title="엑셀처럼 셀을 채우는 표 문서 - AI 에게 범위를 골라 요청하고 xlsx 로 내보냅니다">시트(엑셀)</button></div>
+          <div class="row pv-decks" id="fKind" style="margin:0 0 6px"><button type="button" class="chip sm on" data-kind="deck">슬라이드</button><button type="button" class="chip sm" data-kind="sheet" title="엑셀처럼 셀을 채우는 표 문서 - AI 에게 범위를 골라 요청하고 xlsx 로 내보냅니다">시트</button></div>
           <label class="f" for="fTitle">제목</label>
           <input type="text" id="fTitle" required maxlength="80" placeholder="예: 2026 하반기 S&amp;OP 교육">
           <div id="deckOpts">
@@ -472,7 +473,7 @@
     </div>
     <div id="sheetThemeSec" style="display:none">
       <h2 style="margin-top:28px">시트 테마</h2>
-      <p class="lead">시트(엑셀) 문서의 템플릿입니다 - 색·셀 스타일·글꼴과 표지·이력·개요·요약·상세목록 페이지. 새 시트를 만들 때 고릅니다.</p>
+      <p class="lead">시트 문서의 템플릿입니다 - 색·셀 스타일·글꼴과 표지·이력·개요·요약·상세목록 페이지. 새 시트를 만들 때 고릅니다.</p>
       <div class="cards" id="sheetThemeCards"></div>
     </div>
   </section>
@@ -657,8 +658,9 @@
   const pageOn = () => !!(H.home && (H.home.experimental || []).includes("page"));
   const pgEsc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   function renderPageOpts() {
+    const npl = $("#newPageLink"); if (npl) npl.style.display = pageOn() ? "" : "none";  // 우측 상단 "＋ 새 페이지" - 종류 칩 '페이지'와 같은 조건
     let b = $('#fKind [data-kind="page"]');
-    if (pageOn() && !b) { b = document.createElement("button"); b.type = "button"; b.className = "chip sm"; b.dataset.kind = "page"; b.title = "Word 같은 글 문서 - docx·PDF 로 내보냅니다(실험 기능)"; b.textContent = "페이지(워드)"; $("#fKind").appendChild(b); }
+    if (pageOn() && !b) { b = document.createElement("button"); b.type = "button"; b.className = "chip sm"; b.dataset.kind = "page"; b.title = "Word 같은 글 문서 - docx·PDF 로 내보냅니다(실험 기능)"; b.textContent = "페이지"; $("#fKind").appendChild(b); }
     let box = $("#pageOpts");
     if (!box) { box = document.createElement("div"); box.id = "pageOpts"; $("#sheetOpts").after(box); }
     box.style.display = H.kind === "page" ? "" : "none";
@@ -678,7 +680,7 @@
   function route() {
     let h = location.hash.slice(1) || "start";
     if (h === "settings") { openSettings(); h = "start"; history.replaceState(null, "", "#start"); }
-    if (h === "new-sheet" || h === "new") { setKind(h === "new-sheet" ? "sheet" : "deck"); schedulePlan(); h = "new"; }
+    if (h === "new-sheet" || h === "new-page" || h === "new") { setKind(h === "new-sheet" ? "sheet" : h === "new-page" ? "page" : "deck"); schedulePlan(); h = "new"; }
     const p = ["new", "open"].includes(h) ? "start" : PAGES.includes(h) ? h : "start";
     $$(".page").forEach((x) => x.classList.toggle("on", x.id === "p-" + p));
     $$("#tabs a").forEach((a) => a.classList.toggle("on", a.dataset.p === p));
@@ -690,6 +692,7 @@
     const hr = await fetch("/api/home", { cache: "no-store" }); H.home = await hr.json();
     if (NexaMenu.auth401(hr, H.home)) return;  // 허브 로그인 필요
     renderPageOpts();  // 허브 정보가 온 뒤에야 페이지가 켜져 있는지 안다 - 주소(#new)로 바로 들어오면 종류 단추를 먼저 그려 놓았다
+    if (location.hash === "#new-page" && pageOn() && H.kind !== "page") { setKind("page"); schedulePlan(); }  // #new-page 로 바로 들어온 경우 - 허브 정보가 오기 전에는 페이지를 고를 수 없었다
     const d = H.home;
     $("#where").textContent = (d.mode === "hub" ? `시작 페이지 · 포트 ${d.port}` : `작업 공간 서버 · 포트 ${d.port}`) + (d.proxy ? " · 한 주소로 중계" : "");
     if (d.refused) { $("#refused").style.display = ""; $("#refused").innerHTML = `엔진 폴더 안의 작업 공간은 열지 않습니다: <code>${esc(d.refused)}</code> - 슬라이드 내용은 엔진과 다른 폴더·저장소에 둡니다. 예제는 <a href="#demo">데모</a>로 엽니다.`; }
