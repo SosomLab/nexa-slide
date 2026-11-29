@@ -312,6 +312,11 @@ def _table(b, ctx, width_mm, style_ids):
             if rs > 1:
                 pr.append('<w:vMerge w:val="restart"/>')
                 carry[col] = [rs - 1, span]
+            cb = c.get("border") if isinstance(c.get("border"), dict) else None
+            if cb:  # 칸별 테두리 - none = 선 없음 · thick = 굵게(1.5pt). tcPr 안의 순서: tcW → gridSpan → vMerge → tcBorders → shd → vAlign
+                sides = "".join(('<w:%s w:val="nil"/>' % s if cb.get(s) == "none" else '<w:%s w:val="single" w:sz="12" w:space="0" w:color="333333"/>' % s) for s in ("top", "left", "bottom", "right") if cb.get(s) in ("none", "thick"))
+                if sides:
+                    pr.append(f"<w:tcBorders>{sides}</w:tcBorders>")
             fill = ctx.color(c.get("fill")) or ("F0F0F0" if row.get("head") and border == "all" else None)
             if fill:
                 pr.append(f'<w:shd w:val="clear" w:color="auto" w:fill="{fill}"/>')
