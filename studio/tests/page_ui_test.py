@@ -1717,6 +1717,57 @@ def b3_sheet_steps():
                  "return (has(exp,['엑셀 내보내기 (.xlsx)'])&&has(more,['시트 테마…','글꼴 세트…','편집기 화면 배치 초기화'])&&/▾/.test(btn))||JSON.stringify({exp,more,btn});")]
 
 
+# 쪽 미리보기 레일(PG-125 - #rail · Shadow DOM 사본 #railMini · 틀 #railFrames .thumb) - 개발 세션 탐침 rail_probe.py 의 JS + 판정. 문서 pgrail(빈 문서) · pgrail2(표·그림 블록·도형)
+RW = ("const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const R=(x)=>Math.round(x*10)/10; "
+      "await until(()=>window.NexaPageEditor&&NexaPageEditor.S.deck&&NexaPageEditor.rail,8000); await w(700); const E=NexaPageEditor, S=E.S; ")
+RAIL2_DOC = [{"id": "q1", "type": "p", "runs": [{"t": "레일 선택자 문서"}]},
+             {"id": "qt", "type": "table", "cols": [50, 50], "rows": [{"id": "qr", "cells": [{"id": "qc1", "blocks": [{"id": "qp1", "type": "p", "runs": [{"t": "칸"}]}]}, {"id": "qc2", "blocks": [{"id": "qp2", "type": "p", "runs": []}]}]}]},
+             {"id": "q2", "type": "p", "runs": [{"t": "둘째 문단"}]}]
+RAIL2_OBJ = [{"id": "qo", "type": "shape", "shape": "rect", "anchor": "q1", "x": 120, "y": 40, "w": 30, "h": 15}]
+
+
+def rail_steps():
+    return [
+        step("레일 ① 기본으로 보임(폭 226 · 빈 문서 1쪽 = 틀 1) → 문단 140개 → 쪽 N · 틀 N · Shadow 사본의 쪽 N · 문서의 #ed 는 1개 그대로 · 틀과 사본 쪽 자리 0.5px 안 · 틀 비율 = 용지 비율",
+             RW + "try{localStorage.removeItem('nexaPageRail');localStorage.removeItem('nexaPageRailW');}catch(e){} const vis=getComputedStyle(q('#rail')).display!=='none', w0=R(q('#rail').getBoundingClientRect().width), f0n=qa('#railFrames .thumb').length, p0=S.pages; "
+                  "for(let i=0;i<140;i++) S.deck.blocks.push({id:'x'+i,type:'p',runs:[{t:'문단 '+i+' - 쪽 미리보기를 채우는 글입니다. 여러 줄이 되도록 조금 길게 적습니다. 가나다라마바사 아자차카타파하.'}]}); "
+                  "E.ed.refresh(); E.flow.reflow(); await w(1800); E.rail.draw(); await w(500); "
+                  "const sr=q('#railMini').shadowRoot; const fr=qa('#railFrames .thumb'); const f0=fr[0].getBoundingClientRect(); const cs=sr?sr.querySelectorAll('.pg-sheet'):[]; const s0=cs[0]?cs[0].getBoundingClientRect():{}; "
+                  "const d={vis,w0,f0n,p0,pages:S.pages,frames:fr.length,shadowPaper:!!(sr&&sr.querySelector('#paper')),clone:cs.length,ed:qa('#ed').length,sheets:qa('#sheets .pg-sheet').length,dpos:[f0.left-s0.left,f0.top-s0.top,f0.width-s0.width,f0.height-s0.height].map(R),ratio:R(f0.height/f0.width),paper:R(S.box.h/S.box.w),num:fr.map(x=>x.querySelector('.num')?x.querySelector('.num').textContent.trim():x.textContent.trim()).join()}; "
+                  "return (vis&&Math.abs(w0-226)<=1&&f0n===1&&p0===1&&S.pages>=5&&d.frames===S.pages&&d.shadowPaper&&d.clone===S.pages&&d.ed===1&&d.sheets===S.pages&&d.dpos.every(v=>Math.abs(v)<=0.5)&&Math.abs(d.ratio-d.paper)<=0.02)||JSON.stringify(d);"),
+        step("레일 ② 3번째 틀을 누르면 3쪽으로(.cur = 2) · 맨 위로 스크롤 → 0 · 맨 아래 → 마지막 쪽(레일도 따라 스크롤)",
+             RW + "const sc=q('#scroll'); const fr=qa('#railFrames .thumb'); fr[2].click(); await w(500); const c1=[E.rail.page(),qa('#railFrames .thumb.cur').map(x=>x.dataset.i).join()]; sc.scrollTop=0; await w(400); const c2=[E.rail.page(),qa('#railFrames .thumb.cur').map(x=>x.dataset.i).join()]; "
+                  "sc.scrollTop=sc.scrollHeight; await w(500); const n=fr.length; const c3=[E.rail.page(),qa('#railFrames .thumb.cur').map(x=>x.dataset.i).join(),R(q('#railScroll').scrollTop)]; "
+                  "return (c1[0]===2&&c1[1]==='2'&&c2[0]===0&&c2[1]==='0'&&c3[0]===n-1&&c3[1]===String(n-1)&&c3[2]>0)||JSON.stringify({c1,c2,c3,n});"),
+        step("레일 ③ 글을 치면 사본이 다시 그려짐(첫 문단 글이 Shadow 사본에 나타남 · 틀 수 그대로)",
+             RW + "await until(()=>{const sr=q('#railMini').shadowRoot;return sr&&sr.textContent.includes('레일새글');},6000); await w(300); const sr=q('#railMini').shadowRoot; return (sr.textContent.includes('레일새글')&&qa('#railFrames .thumb').length===S.pages)||JSON.stringify({has:sr.textContent.includes('레일새글'),n:qa('#railFrames .thumb').length,p:S.pages});",
+             pre="E.ed.focus();E.ed.select({id:S.deck.blocks[0].id,off:0});", cdp=INS("레일새글"), wait=300),
+        step("레일 ④ 폭 - 226 → 오른쪽으로 100px 끌면 326(틀도 넓어짐) · 크게 끌면 480(최대) · 두 번 누르면 226 · ◧ 로 숨김(LS nexaPageRail '0') · Ctrl+Shift+\\ 로 다시(틀 그대로) · 오른쪽 단추 메뉴 5항목",
+             RW + "const rw=()=>R(q('#rail').getBoundingClientRect().width); const sp=q('#railSplit'), r=sp.getBoundingClientRect(); const mo=(t,x,tg)=>(tg||window).dispatchEvent(new MouseEvent(t,{bubbles:true,cancelable:true,clientX:x,clientY:r.top+60,button:0})); "
+                  "const w0=rw(), fw0=R(q('#railFrames .thumb').getBoundingClientRect().width); mo('mousedown',r.left+3,sp); mo('mousemove',r.left+103); mo('mouseup',r.left+103); await w(500); const w1=rw(), fw1=R(q('#railFrames .thumb').getBoundingClientRect().width), l1=localStorage.getItem('nexaPageRailW'); "
+                  "const r2=sp.getBoundingClientRect(); mo('mousedown',r2.left+3,sp); mo('mousemove',r2.left+900); mo('mouseup',r2.left+900); await w(300); const wMax=rw(); sp.dispatchEvent(new MouseEvent('dblclick',{bubbles:true})); await w(500); const w2=rw(); "
+                  "q('#railBtn').click(); await w(300); const hid=getComputedStyle(q('#rail')).display, ls=localStorage.getItem('nexaPageRail'); "
+                  "document.dispatchEvent(new KeyboardEvent('keydown',{key:'|',code:'Backslash',ctrlKey:true,shiftKey:true,bubbles:true,cancelable:true})); await w(800); const shown=getComputedStyle(q('#rail')).display, nf=qa('#railFrames .thumb').length; "
+                  "const f=qa('#railFrames .thumb')[1]; const fr=f.getBoundingClientRect(); f.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:fr.left+10,clientY:fr.top+10})); await w(250); const menu=qa('.menu > *').map(x=>x.textContent.trim()).filter(Boolean); document.body.click(); await w(150); "
+                  "const d={w0,w1,fw0,fw1,l1,wMax,w2,hid,ls,shown,nf,pages:S.pages,menu}; "
+                  "return (Math.abs(w0-226)<=1&&Math.abs(w1-326)<=2&&fw1>fw0+50&&+l1===Math.round(w1)&&Math.abs(wMax-Math.min(480,Math.round(innerWidth*0.35)))<=1&&Math.abs(w2-226)<=1&&hid==='none'&&ls==='0'&&shown!=='none'&&nf===S.pages&&menu.filter(x=>!/^\\d+쪽/.test(x)).length>=4)||JSON.stringify(d);"),
+        step("레일 ⑤ 인쇄 시작(beforeprint) → 쪽 사본(.pg-printpage)에 레일·틀이 없음 · 인쇄 매체에서 레일 숨김 · afterprint 뒤 레일 그대로",
+             RW + "window.dispatchEvent(new Event('beforeprint')); await w(500); const pp=qa('#printPages .pg-printpage'); const inPP=pp.some(x=>x.querySelector('#rail,#railMini,#railFrames,.thumb')); return (pp.length===S.pages&&!inPP)||JSON.stringify({n:pp.length,p:S.pages,inPP});"),
+        step("  인쇄 매체 → #rail display none",
+             RW + "const d=getComputedStyle(q('#rail')).display; return d==='none'||d;", cdp=[{"method": "Emulation.setEmulatedMedia", "params": {"media": "print"}, "wait": 200}]),
+        step("  화면 매체 → afterprint → 레일 다시 보임 · 틀 = 쪽 수 · 끝에 레일 폭·숨김 기억을 지운다",
+             RW + "window.dispatchEvent(new Event('afterprint')); await w(900); const d=getComputedStyle(q('#rail')).display, n=qa('#railFrames .thumb').length; try{localStorage.removeItem('nexaPageRail');localStorage.removeItem('nexaPageRailW');}catch(e){} return (d!=='none'&&n===S.pages&&!qa('#printPages .pg-printpage').length)||JSON.stringify({d,n,p:S.pages});",
+             cdp=[{"method": "Emulation.setEmulatedMedia", "params": {"media": "screen"}, "wait": 200}]),
+    ]
+
+
+def rail2_steps():
+    return [step("레일 ⑥ 표·도형이 있는 문서 - 사본은 Shadow DOM 안이라 문서 전체 선택자 개수가 그대로(#ed 1 · 표 1 · 칸 편집기 2 · 개체 1 · [data-id=\"q1\"] 1) · 사본에는 같은 것이 있음",
+                 RW + "await w(800); E.rail.draw(); await w(600); const sr=q('#railMini').shadowRoot; "
+                      "const d={ed:qa('#ed').length,tbl:qa('table.pg-table').length,cells:qa('.pg-cell').length,obj:qa('.pg-obj').length,id:qa('[data-id=\"q1\"]').length,cTbl:sr?sr.querySelectorAll('table.pg-table').length:-1,cObj:sr?sr.querySelectorAll('.pg-obj').length:-1}; "
+                      "return (d.ed===1&&d.tbl===1&&d.cells===2&&d.obj===1&&d.id===1&&d.cTbl===1&&d.cObj===1)||JSON.stringify(d);")]
+
+
 def side_steps():
     """페이지 옆 패널(9724444 - 속성 · 요청 · 기록 · 변경, 슬라이드·시트와 같은 구조 · 공용 nexa-side.js)"""
     return [
@@ -2021,6 +2072,8 @@ def main():
             {"url": "/studio/page.html?deck=pgside", "wait": 3000, "steps": side_steps()},
             {"url": "/studio/page.html?deck=pgtprop", "wait": 3000, "steps": tprop_steps() + sidew_steps("page")},
             {"url": "/studio/page.html?deck=pgimg", "wait": 3000, "steps": b3_steps()},
+            {"url": "/studio/page.html?deck=pgrail", "wait": 3000, "steps": rail_steps()},
+            {"url": "/studio/page.html?deck=pgrail2", "wait": 3000, "steps": rail2_steps()},
             {"url": "/studio/page.html?deck=pgtabA", "wait": 3000, "steps": deck_tab_steps("page")},
             {"url": "/studio/sheet.html?deck=pgtabT", "wait": 3000, "steps": sidew_steps("sheet") + b3_sheet_steps()},
             {"url": "/studio/sheet.html?deck=pgtabS", "wait": 3000, "steps": deck_tab_steps("sheet")},
@@ -2087,6 +2140,12 @@ def main():
         full = page_doc.new_page("pgside", "옆 패널"); full["blocks"] = SIDE_DOC["blocks"]; full["objects"] = SIDE_DOC["objects"]  # 페이지 옆 패널(9724444)
         st_, r_, _ = call("PUT", "/api/deck/pgside", full)
         check("옆 패널 시험 문서 pgside 만들기 200", st_ == 200, (st_, r_))
+        for did_, bl_, ob_ in (("pgrail", None, None), ("pgrail2", RAIL2_DOC, RAIL2_OBJ)):  # 쪽 미리보기 레일(PG-125)
+            full = page_doc.new_page(did_, "레일")
+            if bl_:
+                full["blocks"] = bl_; full["objects"] = ob_
+            st_, r_, _ = call("PUT", f"/api/deck/{did_}", full)
+            check(f"레일 시험 문서 {did_} 만들기 200", st_ == 200, (st_, r_))
         full = page_doc.new_page("pgimg", "그림 배치"); full["blocks"] = B3DOC  # 그림 붙여넣기·배치 · 표 2차(d1dc664)
         st_, r_, _ = call("PUT", "/api/deck/pgimg", full)
         check("그림 배치 시험 문서 pgimg 만들기 200", st_ == 200, (st_, r_))
