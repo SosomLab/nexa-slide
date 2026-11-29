@@ -1138,6 +1138,7 @@
   }
   async function init() {
     { let on = "0"; try { on = localStorage.getItem("nexaPageSide") || "0"; } catch (e) { /* 기본값 */ } document.body.classList.toggle("noside", on !== "1"); }
+    if (window.NexaSide && NexaSide.resizer) NexaSide.resizer({ handle: $("#sideSplit"), panel: $("#side"), cssVar: "--sideW", key: "nexaPageSideW", onResize: () => { if (S.zoom === "fit") applyZoom("fit"); else pageLines(); } });
     P.injectCss();
     await loadTokens();
     if (!(await loadDeck())) return;

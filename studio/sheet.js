@@ -2260,7 +2260,7 @@
     $("#sizeSel").innerHTML = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 36].map((n) => `<option value="${n}">${n}</option>`).join("");
     fillFmtSel("");
     if (LS.get("sheetNoSide", "0") === "1" && !PREVIEW) document.body.classList.add("noside");
-    { const w = +LS.get("sheetSideW", 0); if (w) document.documentElement.style.setProperty("--sideW", w + "px"); }
+    // 옆 패널 폭(기억한 값)은 아래 NexaSide.resizer 가 넣는다
     if (!PREVIEW) { const c = await api("GET", "/api/config"); if (c.ok && c.data && c.data.brand && c.data.brand.logo) TH.brandLogo = "/" + String(c.data.brand.logo).replace(/^[/]+/, ""); }
     // 요청 패널(공용 nexa-reqpanel.js) - 세션 표시·요청 모듈·보내기·목록·이벤트 배선. 시트 쪽 차이만 어댑터로 준다
     PANEL = NexaReqPanel.mount({
@@ -2412,12 +2412,7 @@
     });
     // Enter = 보내기, Shift+Enter = 줄바꿈(편집기 요청 칸과 같다 - 한글 조합 중 Enter 는 조합 확정만)
     $("#reqWhole").addEventListener("change", renderReqTarget);
-    $("#sideSplit").addEventListener("mousedown", (e) => {
-      e.preventDefault(); const x0 = e.clientX, w0 = $("#side").offsetWidth;
-      const mv = (ev) => { const w = Math.max(240, Math.min(720, w0 - (ev.clientX - x0))); document.documentElement.style.setProperty("--sideW", w + "px"); LS.set("sheetSideW", String(w)); };
-      const up = () => { removeEventListener("mousemove", mv); removeEventListener("mouseup", up); };
-      addEventListener("mousemove", mv); addEventListener("mouseup", up);
-    });
+    NexaSide.resizer({ handle: $("#sideSplit"), panel: $("#side"), cssVar: "--sideW", key: "nexa-sheetSideW" });  // 슬라이드·페이지와 같은 폭 조절(공용)
     $("#vbaClose").addEventListener("click", () => { const cur = VB.draft && VB.draft[VB.sel]; if (cur && cur.code !== $("#vbaCode").value) cur.code = $("#vbaCode").value; if (VB.draft && JSON.stringify(VB.draft) !== JSON.stringify(VB.mods) && !confirm("적용하지 않은 코드 변경이 있습니다. 버리고 닫을까요?")) return; $("#vbaDlg").classList.remove("show"); focusGrid(); });
     $("#vbaApply").addEventListener("click", vbaApply);
     $("#vbaRevert").addEventListener("click", () => { VB.draft = VB.mods.map((m) => ({ ...m })); $("#vbaCode").dataset.i = ""; vbaRender(); });

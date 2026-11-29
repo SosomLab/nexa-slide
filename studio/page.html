@@ -41,7 +41,9 @@
   #side .hint { color: var(--ink2); font-size: 12px; }
   #ed > .chg-on, .pg-obj.chg-on { outline: 1.5px dashed #2F6FDE; outline-offset: 3px; }  /* 확인하지 않은 변경(변경 탭 - 슬라이드·시트의 파란 점선과 같다). 인쇄에는 없다 */
   #main { flex: 1; display: flex; min-height: 0; }
-  #side { width: 340px; flex: none; border-left: 1px solid var(--line); background: #fff; display: flex; flex-direction: column; min-height: 0; }
+  #side { width: var(--sideW, 392px); flex: none; border-left: 1px solid var(--line); background: #fff; display: flex; flex-direction: column; min-height: 0; position: relative; }  /* 기본 폭 = 슬라이드의 오른쪽 패널과 같다 */
+  #sideSplit { position: absolute; left: -3px; top: 0; width: 6px; height: 100%; cursor: col-resize; z-index: 3; }
+  #sideSplit:hover, .splitting #sideSplit { background: rgba(169, 31, 36, .18); }  /* 슬라이드 #rightSplit 과 같은 표시 */
   body.noside #side { display: none; }
   #side h2 { margin: 0; padding: 10px 14px 4px; font-size: 14px; }
   #side .compose { padding: 4px 14px 10px; border-bottom: 1px solid var(--tone2); display: flex; flex-direction: column; gap: 6px; }
@@ -213,7 +215,7 @@
 <div id="engNotice" role="status"><span>편집기 코드·템플릿(엔진)이 바뀌었습니다. 새로 고침해야 반영됩니다.</span><span class="sp"></span><button class="btn primary" id="engReload">새로 고침</button><button class="btn" id="engClose" title="닫기">✕</button></div>
 <div id="banner"><span id="bannerMsg"></span><button class="btn" id="bnMine">내 것으로 덮어쓰기</button><button class="btn" id="bnTheirs">밖의 것 다시 읽기</button></div>
 <div id="main"><div id="scroll"><div id="paper"><div id="sheets"></div><div id="objsBack"></div><div id="ed"></div><div id="covers"></div><div id="fnotes"></div><div id="objs"></div><div id="fnMeasure"></div></div></div>
-<aside id="side">
+<aside id="side"><div id="sideSplit" title="끌어서 폭 조절 · 두 번 눌러 처음 폭"></div>
   <div id="sideTabs"><button data-stab="props" title="고른 문단·그림·도형의 속성">속성</button><button data-stab="reqs" class="on" title="AI 요청">요청</button><button data-stab="hist" title="자동 백업 - 그 시점으로 되돌리기">기록</button><button data-stab="chg" title="무엇이 바뀌었는지(서버 원장)">변경 <span class="cnt" id="chgCnt" hidden style="display:none"></span></button></div>
   <div class="spanel scroll" id="sp-props"></div>
   <div class="spanel on" id="sp-reqs">
