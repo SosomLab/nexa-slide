@@ -262,6 +262,9 @@ def _check_blocks(bs, where, styles, depth=0):
                         return f"{w}: colspan·rowspan 은 1 이상의 정수"
                     if c.get("valign", "top") not in ("top", "middle", "bottom"):
                         return f"{w}: 칸 valign = top | middle | bottom"
+                    bd = c.get("border")
+                    if bd is not None and (not isinstance(bd, dict) or any(k not in ("top", "right", "bottom", "left") or v not in ("none", "thick") for k, v in bd.items())):
+                        return f"{w}: 칸 border = {{top|right|bottom|left: none | thick}}(적지 않은 변은 표의 테두리 그대로)"
                     span += cs
                     e = _check_blocks(c.get("blocks", []), w, styles, depth + 1)
                     if e:

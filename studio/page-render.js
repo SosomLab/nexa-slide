@@ -109,6 +109,13 @@
   function cellLook(td, c, ctx) {
     if (c.fill) td.style.backgroundColor = ctx && ctx.color ? ctx.color(c.fill) : c.fill;
     if (c.valign === "middle" || c.valign === "bottom") td.style.verticalAlign = c.valign;
+    // 칸별 테두리 - 변마다 none(선 없음) | thick(굵게). 적지 않은 변은 표의 테두리 그대로. 이웃 칸과 맞닿은 선은 none 이 이기고(hidden) 그다음 굵은 쪽이 이긴다(표의 선 겹침 규칙)
+    const bd = c.border;
+    if (bd) for (const s of ["top", "right", "bottom", "left"]) {
+      const S = s[0].toUpperCase() + s.slice(1);
+      if (bd[s] === "none") td.style["border" + S + "Style"] = "hidden";
+      else if (bd[s] === "thick") { td.style["border" + S + "Style"] = "solid"; td.style["border" + S + "Width"] = "1.5pt"; td.style["border" + S + "Color"] = "#333"; }
+    }
   }
   function tableEl(doc, b, ctx) {
     const d = (ctx && ctx.document) || document, t = d.createElement("table"); t.className = "pg-table" + tableClass(b); tableLook(t, b);

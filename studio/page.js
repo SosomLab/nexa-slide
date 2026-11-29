@@ -271,6 +271,26 @@
     S.csel = ids.length > 1 ? { tid, ids, a: aId } : null;
     drawCellRange(); renderProps(true);
   }
+  /** 행·열·표를 통째로 고른다 - 지금 칸을 기준으로(범위 선택과 같은 표시·같은 속성 적용) */
+  function selectLine(what) {
+    const cc = curCell(); if (!cc) return;
+    const { t, ri, col, c } = cc, bx = cellBoxes(t), me = bx.find((x) => x.c === c);
+    const ids = bx.filter((x) => what === "table" || (what === "row" ? x.r < ri + me.rs && x.r + x.rs > ri : x.col < col + me.cs && x.col + x.cs > col)).map((x) => x.c.id);
+    S.csel = ids.length > 1 ? { tid: t.id, ids, a: c.id } : null;
+    drawCellRange(); renderProps(true);
+  }
+  /** 고른 칸들의 테두리 - how: clear(표의 테두리 그대로) · none(선 없음) · box(고른 범위의 바깥을 굵게) · bottom(범위의 아래를 굵게) */
+  function setCellBorders(x, ids, how) {
+    const want = new Set(ids), bx = cellBoxes(x).filter((y) => want.has(y.c.id)); if (!bx.length) return x;
+    const r0 = Math.min(...bx.map((y) => y.r)), r1 = Math.max(...bx.map((y) => y.r + y.rs)), c0 = Math.min(...bx.map((y) => y.col)), c1 = Math.max(...bx.map((y) => y.col + y.cs));
+    for (const y of bx) {
+      const b = how === "clear" ? {} : how === "none" ? { top: "none", right: "none", bottom: "none", left: "none" } : { ...(y.c.border || {}) };
+      if (how === "box") { if (y.r === r0) b.top = "thick"; if (y.r + y.rs === r1) b.bottom = "thick"; if (y.col === c0) b.left = "thick"; if (y.col + y.cs === c1) b.right = "thick"; }
+      if (how === "bottom" && y.r + y.rs === r1) b.bottom = "thick";
+      if (Object.keys(b).length) y.c.border = b; else delete y.c.border;
+    }
+    return x;
+  }
   /** 지금 고른 칸들의 id - 범위가 없으면 커서가 있는 칸 하나 */
   const pickedCells = (tid, cid) => (S.csel && S.csel.tid === tid && S.csel.ids.length > 1 ? S.csel.ids : [cid]);
   function bindCellRange(t, b) {
@@ -354,6 +374,8 @@
     }
     S.csel = range && next && S.cell ? range : null; drawCellRange();
   }
+  /** 그 칸에 초점을 둔다(메뉴에서 온 동작이 그 칸을 대상으로 하게) */
+  function focusCellById(cid) { const k = cellEds.get(cid); if (k && k.host.isConnected) { k.host.focus(); cur = k.ce; S.cell = { tid: k.tid, cid }; } }
   /** 지금 글을 치고 있는(또는 속성 탭이 가리키는) 표 칸 - {t: 표, ri, ci, row, c, col: 격자 열 번호}. 칸 밖이면 null */
   function curCell() {
     if (cur === ed || !S.cell) return null;
@@ -397,6 +419,8 @@
       <div class="sec"><h3>칸${nsel > 1 ? ` <span class="hint">${nsel}개 선택</span>` : ""}</h3><div class="pp" data-pt="${id}">
         <label>채우기</label>${seg("pt-fill", CELL_FILLS.some(([v]) => v === (c.fill || "")) ? CELL_FILLS : [...CELL_FILLS, [c.fill, "지금 색"]], c.fill || "")}
         <label>세로 맞춤</label>${seg("pt-valign", [["top", "위"], ["middle", "가운데"], ["bottom", "아래"]], c.valign === "middle" || c.valign === "bottom" ? c.valign : "top")}
+        <label>테두리</label>${seg("pt-bd", [["clear", "기본"], ["box", "바깥 굵게"], ["bottom", "아래 굵게"], ["none", "없음"]], c.border ? "" : "clear")}
+        <label>고르기</label><div class="pseg"><button data-pt-sel="row" title="이 행의 칸을 모두 고른다">행</button><button data-pt-sel="col" title="이 열의 칸을 모두 고른다">열</button><button data-pt-sel="table" title="표의 칸을 모두 고른다">표 전체</button></div>
         <div class="full">${nsel > 1 ? btn("merge-sel", "고른 칸 합치기") : btn("merge-right", "오른쪽 칸과 합치기", m.right < 0) + " " + btn("merge-below", "아래 칸과 합치기", m.below < 0)} ${btn("split", "칸 나누기", nsel > 1 || !(c.colspan > 1 || c.rowspan > 1))}</div>
         <div class="full hint">여러 칸 고르기: 칸에서 다른 칸으로 끌거나, 다른 칸을 Shift+누르기 · 열 너비: 칸 사이 세로 선을 끌기</div></div></div>`;
   }
@@ -410,6 +434,8 @@
     else if (d.ptHead) ch((x) => { if (d.ptHead === "on") x.rows[ri].head = true; else delete x.rows[ri].head; return x; });
     else if (d.ptFill !== undefined) ch((x) => { for (const c of picked(x)) { if (d.ptFill) c.fill = d.ptFill; else delete c.fill; } return x; });
     else if (d.ptValign) ch((x) => { for (const c of picked(x)) { if (d.ptValign === "top") delete c.valign; else c.valign = d.ptValign; } return x; });
+    else if (d.ptBd) { const ids = pickedCells(tid, keep); ch((x) => setCellBorders(x, ids, d.ptBd)); }
+    else if (d.ptSel) selectLine(d.ptSel);
     else if (d.ptAct === "merge-sel") {
       let kept = null; const ids = pickedCells(tid, keep);
       const i = blocks().findIndex((b) => b.id === tid), probe = i < 0 ? null : JSON.parse(JSON.stringify(blocks()[i]));
@@ -491,6 +517,7 @@
       { label: "아래 칸과 합치기", disabled: mergeTargets(t, ri, ci).below < 0, act: () => mergeCell(tid, ri, ci, "below") },
       { label: "칸 나누기", disabled: !(t.rows[ri].cells[ci].colspan > 1 || t.rows[ri].cells[ci].rowspan > 1), act: () => splitCell(tid, ri, ci) }, "-",
       { label: "머리글 행", on: !!t.rows[ri].head, act: () => changeTable(tid, (x) => { if (x.rows[ri].head) delete x.rows[ri].head; else x.rows[ri].head = true; return x; }) },
+      { label: "행 전체 고르기", act: () => { focusCellById(cid); selectLine("row"); } }, { label: "열 전체 고르기", act: () => { focusCellById(cid); selectLine("col"); } }, { label: "표 전체 고르기", act: () => { focusCellById(cid); selectLine("table"); } }, "-",
       { label: "칸 채우기(회색)", on: !!t.rows[ri].cells[ci].fill, act: () => changeTable(tid, (x) => { const c = x.rows[ri].cells[ci]; if (c.fill) delete c.fill; else c.fill = "#eeeeee"; return x; }) }, "-",
       { label: "테두리 없음(배치용 표)", on: t.border === "none", act: () => changeTable(tid, (x) => { if (x.border === "none") delete x.border; else x.border = "none"; return x; }) },
       { label: "칸 사이 세로선만", on: t.border === "inner-v", act: () => changeTable(tid, (x) => { if (x.border === "inner-v") delete x.border; else x.border = "inner-v"; return x; }) }, "-",

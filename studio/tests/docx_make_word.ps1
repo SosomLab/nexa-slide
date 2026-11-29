@@ -44,6 +44,8 @@ try {
   $t2.Rows.Item(1).HeightRule = 1; $t2.Rows.Item(1).Height = 34   # wdRowHeightAtLeast
   $t2.Rows.Item(2).HeightRule = 2; $t2.Rows.Item(2).Height = 20   # wdRowHeightExactly
   $t2.Cell(2, 2).VerticalAlignment = 1                  # wdCellAlignVerticalCenter
+  # 칸 테두리(PG-123) - (1,1) 아래 1.5pt 굵게. '선 없음'은 넣지 않는다 - 선 없는 표에서는 Word 가 tcBorders 에 적지 않고, 칸 선을 켠 뒤 한 변만 꺼도 그 변을 빼고 적을 뿐 nil 을 쓰지 않는다(2026-11-30 확인) - nil 가져오기는 page_import_test 왕복에서
+  $b11 = $t2.Cell(1, 1).Borders.Item(-3); $b11.LineStyle = 1; $b11.LineWidth = 12   # wdBorderBottom · wdLineStyleSingle · wdLineWidth150pt
   $s.EndKey(6) | Out-Null
   $s.TypeParagraph(); $s.TypeText("그림 앞"); $s.TypeParagraph()
   # 그림 - 작은 png 를 만들어 글자처럼 넣는다

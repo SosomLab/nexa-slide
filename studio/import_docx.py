@@ -514,6 +514,20 @@ class Reader:
                 fill = v(pr.find(W + "shd"), "fill") if pr is not None else None
                 if fill and re.fullmatch(r"[0-9A-Fa-f]{6}", fill) and fill.lower() not in ("ffffff", "f0f0f0"):
                     cell["fill"] = "#" + fill.lower()
+                tb_ = pr.find(W + "tcBorders") if pr is not None else None
+                if tb_ is not None:  # 칸별 테두리 - 없음(nil·none) · 굵게(1pt 넘음)만 옮긴다(보통 굵기는 표의 테두리 그대로)
+                    cb = {}
+                    for s in ("top", "left", "bottom", "right"):
+                        e = tb_.find(W + s)
+                        if e is None:
+                            continue
+                        val, sz = v(e, "val", ""), v(e, "sz", "0") or "0"
+                        if val in ("nil", "none"):
+                            cb[s] = "none"
+                        elif sz.isdigit() and int(sz) > 8:
+                            cb[s] = "thick"
+                    if cb:
+                        cell["border"] = cb
                 va = v(pr.find(W + "vAlign"), "val") if pr is not None else None
                 if va in ("center", "bottom"):
                     cell["valign"] = "middle" if va == "center" else "bottom"

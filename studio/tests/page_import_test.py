@@ -42,7 +42,7 @@ def shape(blocks):
                     x[k] = b[k]
             out.append(x)
         elif b["type"] == "table":
-            out.append({"table": [[{"span": (c.get("colspan", 1), c.get("rowspan", 1)), "fill": c.get("fill"), "valign": c.get("valign"), "blocks": shape(c["blocks"])} for c in r["cells"]] for r in b["rows"]],
+            out.append({"table": [[{"span": (c.get("colspan", 1), c.get("rowspan", 1)), "fill": c.get("fill"), "valign": c.get("valign"), "border": c.get("border"), "blocks": shape(c["blocks"])} for c in r["cells"]] for r in b["rows"]],
                         "head": [bool(r.get("head")) for r in b["rows"]], "cols": [round(c) for c in b["cols"]],
                         "width": b.get("width"), "align": b.get("align"), "h": [r.get("h") for r in b["rows"]]})  # 표 너비·정렬 · 행 최소 높이 · 칸 세로 정렬(5c4f9b2)
         elif b["type"] == "image":
@@ -69,8 +69,8 @@ src = P.normalize({"id": "d1", "title": "왕복 시험", "kind": "page",
                        {"id": "q1", "type": "p", "style": "quote", "runs": [{"t": "인용 글"}]},
                        {"id": "t1", "type": "table", "cols": [30, 30, 40], "width": 60, "align": "center", "rows": [
                            {"id": "r1", "head": True, "cells": [{"id": "c11", "blocks": [{"id": "p11", "type": "p", "runs": [{"t": "머리 1"}]}]}, {"id": "c12", "colspan": 2, "blocks": [{"id": "p12", "type": "p", "runs": [{"t": "머리 2-3"}]}]}]},
-                           {"id": "r2", "h": 12, "cells": [{"id": "c21", "rowspan": 2, "fill": "#eeeeee", "blocks": [{"id": "p21", "type": "p", "runs": [{"t": "세로 병합"}]}]}, {"id": "c22", "valign": "bottom", "blocks": [{"id": "p22", "type": "p", "runs": []}]}, {"id": "c23", "valign": "middle", "blocks": [{"id": "p23", "type": "p", "runs": [{"t": "가", "b": True}]}]}]},
-                           {"id": "r3", "cells": [{"id": "c32", "blocks": [{"id": "p32", "type": "p", "runs": [{"t": "나"}]}]}, {"id": "c33", "blocks": [{"id": "p33", "type": "p", "runs": [{"t": "다"}]}]}]}]},
+                           {"id": "r2", "h": 12, "cells": [{"id": "c21", "rowspan": 2, "fill": "#eeeeee", "border": {"top": "thick", "left": "none"}, "blocks": [{"id": "p21", "type": "p", "runs": [{"t": "세로 병합"}]}]}, {"id": "c22", "valign": "bottom", "blocks": [{"id": "p22", "type": "p", "runs": []}]}, {"id": "c23", "valign": "middle", "border": {"top": "none", "right": "thick", "bottom": "thick", "left": "none"}, "blocks": [{"id": "p23", "type": "p", "runs": [{"t": "가", "b": True}]}]}]},
+                           {"id": "r3", "cells": [{"id": "c32", "blocks": [{"id": "p32", "type": "p", "runs": [{"t": "나"}]}]}, {"id": "c33", "border": {"bottom": "thick"}, "blocks": [{"id": "p33", "type": "p", "runs": [{"t": "다"}]}]}]}]},
                        {"id": "im1", "type": "image", "src": "assets/a.png", "w": 60},
                        {"id": "br1", "type": "break"},
                        {"id": "b9", "type": "p", "runs": [{"t": "둘째 쪽"}]},
@@ -91,6 +91,19 @@ check("옮기지 못한 것 없음(경고 0)", warn == [], warn)
 # 다시 내보내도 같은 구조(가져오기 → 내보내기 → 가져오기)
 doc2, _, _ = I.read(X.build(doc, images={next(iter(images)): (png(4, 2), 400, 200)}), doc_id="back2")
 check("두 번 왕복해도 같다", shape(doc2["blocks"]) == shape(doc["blocks"]))
+# 칸별 테두리(PG-123) 가져오기 규칙 - 보통 굵기(sz 8 이하)는 표의 테두리 그대로라 옮기지 않는다 · val none 도 없음
+_zin = zipfile.ZipFile(io.BytesIO(data)); _bio = io.BytesIO()
+with zipfile.ZipFile(_bio, "w", zipfile.ZIP_DEFLATED) as _zo:
+    for _it in _zin.infolist():
+        _b = _zin.read(_it.filename)
+        if _it.filename == "word/document.xml":
+            _b = _b.decode("utf-8").replace('<w:bottom w:val="single" w:sz="12"', '<w:bottom w:val="single" w:sz="4"').replace('<w:top w:val="nil"/>', '<w:top w:val="none"/>').encode("utf-8")
+        _zo.writestr(_it, _b)
+_d3, _, _ = I.read(_bio.getvalue(), doc_id="back3")
+_t3 = [b for b in _d3["blocks"] if b["type"] == "table"][0]
+_bs = [c.get("border") for r_ in _t3["rows"] for c in r_["cells"]]
+check("칸 테두리 가져오기 - sz 4 아래 굵게는 버림 · val none 은 없음 · 나머지 그대로", {"top": "thick", "left": "none"} in _bs and {"top": "none", "right": "thick", "left": "none"} in _bs and not any(b and list(b) == ["bottom"] for b in _bs), _bs)
+
 # 템플릿 11종 왕복 - 글이 빠지지 않는다
 for name in PT.names():
     t = P.new_page("t-" + name, "제목", PT.load(name, "제목", "2026-11-26"))
