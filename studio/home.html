@@ -294,7 +294,7 @@
       <form class="card" id="newForm" autocomplete="off">
         <h3 id="fHead">새 슬라이드 만들기</h3>
         <div class="step"><span class="num">1</span><div>
-          <div class="row pv-decks" id="fKind" style="margin:0 0 6px"><button type="button" class="chip sm on" data-kind="deck">슬라이드</button><button type="button" class="chip sm" data-kind="sheet" title="엑셀처럼 셀을 채우는 표 문서 - AI 에게 범위를 골라 요청하고 xlsx 로 내보냅니다">시트</button></div>
+          <div class="row pv-decks" id="fKind" style="margin:0 0 6px"><button type="button" class="chip sm on" data-kind="deck">슬라이드</button><button type="button" class="chip sm" data-kind="sheet" title="셀을 채우는 표 문서 - AI 에게 범위를 골라 요청하고 xlsx 로 내보냅니다">시트</button></div>
           <label class="f" for="fTitle">제목</label>
           <input type="text" id="fTitle" required maxlength="80" placeholder="예: 2026 하반기 S&amp;OP 교육">
           <div id="deckOpts">
@@ -660,7 +660,7 @@
   function renderPageOpts() {
     const npl = $("#newPageLink"); if (npl) npl.style.display = pageOn() ? "" : "none";  // 우측 상단 "＋ 새 페이지" - 종류 칩 '페이지'와 같은 조건
     let b = $('#fKind [data-kind="page"]');
-    if (pageOn() && !b) { b = document.createElement("button"); b.type = "button"; b.className = "chip sm"; b.dataset.kind = "page"; b.title = "Word 같은 글 문서 - docx·PDF 로 내보냅니다(실험 기능)"; b.textContent = "페이지"; $("#fKind").appendChild(b); }
+    if (pageOn() && !b) { b = document.createElement("button"); b.type = "button"; b.className = "chip sm"; b.dataset.kind = "page"; b.title = "글을 쓰는 문서 - docx·PDF 로 내보냅니다"; b.textContent = "페이지"; $("#fKind").appendChild(b); }
     let box = $("#pageOpts");
     if (!box) { box = document.createElement("div"); box.id = "pageOpts"; $("#sheetOpts").after(box); }
     box.style.display = H.kind === "page" ? "" : "none";
