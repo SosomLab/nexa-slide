@@ -33,7 +33,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common import CELL_PADX, CODE_PAD_Y, DECKS, bullet_rows, num_hang, code_lines, load_deck, pad_of, safe_id, table_grid, use_fonts  # noqa: E402
-from check_layout import W, H, _wrap_count, text_extent  # noqa: E402
+from check_layout import W, H, _wrap_count, table_row_need, text_extent  # noqa: E402
 
 FIXED_ROLES = ("crumb", "page", "footnotes", "decor")  # 바닥·장식 부품 — 고르지 않으면 크기를 바꾸지 않고, 자리는 언제나 그대로
 TEXT_TYPES = ("text", "pill", "rect", "ellipse", "shape")
@@ -113,14 +113,9 @@ def fit_el(el):
         if need > el["h"] + 1:
             dh = math.ceil(need) - el["h"]
     elif t in ("table", "plan-table"):
-        g = table_grid(el)
-        size = float(g["size"])
-        need = []
-        for row in g["cells"]:
-            n = max((_lines(c["text"], size, c["bold"], c["font"] == "mono", g["colW"][j] - 2 * CELL_PADX) for j, c in enumerate(row)), default=1)
-            need.append(n * size * 1.4 + 4)
-        if any(nd > rh + 1 for nd, rh in zip(need, g["rowH"])):
-            new = [math.ceil(max(nd, rh)) for nd, rh in zip(need, g["rowH"])]  # 행별 px 그대로(합 = h)
+        need, have = table_row_need(el)  # 한 기준(check_layout) - 검사(t2.cutoff.cell)와 같은 값
+        if any(nd > rh + 1 for nd, rh in zip(need, have)):
+            new = [math.ceil(max(nd, rh)) for nd, rh in zip(need, have)]  # 행별 px 그대로(합 = h)
             el["rowH"] = new
             dh = sum(new) - el["h"]
     elif t in ("code", "plan"):
@@ -163,8 +158,9 @@ def _contains(outer, inner, tol=2):
             inner[0] + inner[2] <= outer[0] + outer[2] + tol and inner[1] + inner[3] <= outer[1] + outer[3] + tol)
 
 
-def refit(els):
+def refit(els, only=None):
     """상자를 늘리고 아래·오른쪽 요소를 민다(위에서 아래, 왼쪽에서 오른쪽 순서). 돌려주는 값: {grown, moved, over}.
+    only = 이 id 들만 늘린다(나머지는 밀리기만 한다 - 표 맞춤 fit_tables).
     over = 움직인 요소의 바닥이 한계(바닥 부품 위 FLOOR_GAP, 원래 가장 낮은 요소보다 아래로는 가지 않음)를 넘은 px."""
     orig = {e["id"]: _box(e) for e in els}
     fixed = {e["id"] for e in els if _fixed(e)}
@@ -196,7 +192,7 @@ def refit(els):
         _move(e, dy[e["id"]], dx[e["id"]])
         if dy[e["id"]] or dx[e["id"]]:
             moved += 1
-        gh, gw = fit_el(e)
+        gh, gw = fit_el(e) if only is None or e["id"] in only else (0, 0)
         if gh or gw:
             grown += 1
         d_bottom = e["y"] + e["h"] - (ob[1] + ob[3])
@@ -229,6 +225,28 @@ def parse_scale(spec):
     if isinstance(spec, dict):
         return {"ratio": float(spec.get("ratio") or 1), "roles": spec.get("roles"), "fit": spec.get("fit", True), "keep": bool(spec.get("keep"))}
     return {"ratio": float(spec), "roles": None, "fit": True, "keep": False}
+
+
+def fit_tables(slide):
+    """표의 행 높이를 칸의 글에 맞춘다(행 높이 = max(모델, 글 높이)) - 표가 늘어난 만큼 아래 요소를 민다. 글자 크기는 그대로.
+    표에 넘치는 행이 없으면 슬라이드를 건드리지 않는다(다른 요소는 맞추지 않는다). 돌려주는 값: {grown, moved, over} 또는 None(바꿀 것 없음)"""
+    els = slide.get("elements", [])
+    tables = [e for e in els if e.get("type") in ("table", "plan-table")]
+    need_fit = False
+    for e in tables:
+        try:
+            need, have = table_row_need(e)
+        except Exception:  # noqa: BLE001
+            continue
+        if any(nd > rh + 1 for nd, rh in zip(need, have)):
+            need_fit = True
+    if not need_fit:
+        return None
+    new = copy.deepcopy(els)
+    only = {e["id"] for e in tables}
+    info = refit(new, only=only)
+    slide["elements"] = new
+    return info
 
 
 def scale_slide(slide, ratio, roles=None, fit=True, keep=False):

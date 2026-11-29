@@ -6,6 +6,7 @@
 - 두 창(옛 판 위 다른 문단 저장)은 blocks 병합기(PG-080) 전이라 결과를 관찰만 한다(단언하지 않음 - 줄에 '관찰' 로 찍는다)."""
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -63,6 +64,8 @@ def workspace(name, experimental):
     d.mkdir(parents=True, exist_ok=True)
     for f in d.glob("*.json"):  # 시험 전용 작업 공간 - 지난 실행의 문서(추천 횟수 등)가 남지 않게
         f.unlink()
+    for sub in (".history", ".trash"):  # 지난 실행의 백업·원장·휴지통도(같은 id 의 기록이 쌓여 50개가 차면 '기록 되돌리기'가 고친 판만 고른다 - 2026-11-29)
+        shutil.rmtree(d / sub, ignore_errors=True)
     return ws
 
 
@@ -1523,6 +1526,75 @@ def decknew_steps():
             decknew_step("#btnDecks", "page", "deck", "새 덱 왕복 슬라이드"), decknew_land("deck", "새 덱 왕복 슬라이드")]
 
 
+# 덱 탭 막대(161e72c - 공용 nexa-decktabs.js 를 페이지·시트에도) - 두 편집기에서 같은 단계
+DT_CFG = {"page": {"a": "pgtabA", "b": "pgtabB", "list": "btnDecks", "S": "NexaPageEditor.S", "head": "document.querySelector('#docTitle').value", "suf": "P"},
+          "sheet": {"a": "pgtabS", "b": "pgtabT", "list": "deckList", "S": "NexaSheet.S", "head": "document.querySelector('#titleText').textContent.trim()", "suf": "S"}}
+DT = ("const w=(n)=>new Promise(r=>setTimeout(r,n));const q=(s)=>document.querySelector(s),qa=(s)=>[...document.querySelectorAll(s)];"
+      "const list=async()=>{const f=await (await fetch('/api/decks',{cache:'no-store'})).json();return Array.isArray(f)?f:(f.decks||[]);};"
+      "const tabs=()=>qa('#deckBar nav [data-deck]');const tab=(id)=>q('#deckBar nav [data-deck=\"'+id+'\"]');"
+      "const ctx=async(id)=>{document.querySelectorAll('.menu').forEach(m=>m.remove());tab(id).dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:120,clientY:40}));await until(()=>qa('.menu button').length,3000);};"
+      "const pick=(t)=>{const b=qa('.menu button').find(x=>x.textContent.trim().replace(/^✓\\s*/,'')===t);if(b)b.click();return !!b;};"
+      "const here=()=>/\\/(page|sheet)\\.html$/.test(location.pathname)?new URLSearchParams(location.search).get('deck'):decodeURIComponent(location.hash.slice(1).split('/')[0]);")
+
+
+def deck_tab_steps(kind):
+    c = DT_CFG[kind]
+    a, b, s, sf = c["a"], c["b"], c["S"], c["suf"]
+    own = "페이지" if kind == "page" else "시트"
+    if kind == "page":
+        dirty_pre = "E.ed.focus();const bb=S.deck.blocks[S.deck.blocks.length-1];E.ed.select({id:bb.id,off:0});"
+        dirty_js = "const st=" + s + ";const d0=!!st.dirty;"
+        dirty_cdp = INS("탭이동글")
+        saved = "(d.blocks||[]).some(x=>(x.runs||[]).map(r=>r.t).join('').includes('탭이동글'))"
+    else:
+        dirty_pre = None
+        dirty_js = ("const st=" + s + ";const td=q('td[data-r=\"2\"][data-c=\"1\"]');td.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,button:0}));window.dispatchEvent(new MouseEvent('mouseup'));"
+                    "const ed=q('#editor');ed.focus();ed.value='탭이동값';ed.dispatchEvent(new Event('input',{bubbles:true}));await w(150);const d0=!!(st.edit||st.dirty);")
+        dirty_cdp = None
+        saved = "(d.sheets||[{}])[0].cells&&String((d.sheets[0].cells.B3&&d.sheets[0].cells.B3.v!==undefined)?d.sheets[0].cells.B3.v:d.sheets[0].cells.B3)==='탭이동값'"
+    return [
+        step(f"덱 탭({own}) ① 탭 = /api/decks(같은 순서 · '★ 유형 기호 제목') · 지금 덱만 on · 보이는 자리 · 끝에 ＋ · 앞에 ☰(#{c['list']})",
+             "await until(()=>document.querySelectorAll('#deckBar nav [data-deck]').length,8000);" + DT + "await w(900);const ds=await list();const T=tabs();"
+             "const ids=T.map(x=>x.dataset.deck),want=ds.map(d=>d.id),txt=T.map(x=>x.textContent.trim()),wt=ds.map(d=>(d.start?'★ ':'')+NexaKinds.of(d).icon+' '+(d.title||d.id));"
+             "const on=T.filter(x=>x.classList.contains('on')).map(x=>x.dataset.deck);const nav=q('#deckBar nav'),last=nav.lastElementChild,ls=q('#deckBar #" + c["list"] + "');"
+             f"const cr=tab('{a}').getBoundingClientRect(),nr=nav.getBoundingClientRect();const vis=cr.left>=nr.left-1&&cr.right<=nr.right+1;"
+             f"const ok=JSON.stringify(ids)===JSON.stringify(want)&&JSON.stringify(txt)===JSON.stringify(wt)&&on.join()==='{a}'&&vis&&last&&last.dataset.deckadd&&last.textContent.trim()==='＋'&&ls&&ls.textContent.trim()==='☰';"
+             "return ok||JSON.stringify({n:[ids.length,want.length],diff:ids.findIndex((x,i)=>x!==want[i]||txt[i]!==wt[i]),on,vis,last:last&&last.outerHTML.slice(0,80),ls:!!ls}).slice(0,600);"),
+        step(f"덱 탭({own}) ② 탭이 넘치면 ‹ › - 맨 앞에서 ‹ 꺼짐 · › 로 뒤로 · ‹ 로 다시 앞으로(넘치지 않으면 둘 다 꺼짐)",
+             DT + "const nav=q('#deckBar nav'),pv=q('#deckBar [data-dk=prev]'),nx=q('#deckBar [data-dk=next]');const over=nav.scrollWidth>nav.clientWidth+1;"
+             "if(!over)return (pv.disabled&&nx.disabled)||'넘치지 않는데 화살표가 켜짐';"
+             "nav.scrollLeft=0;nav.dispatchEvent(new Event('scroll'));await w(250);const d0=pv.disabled,s0=nav.scrollLeft;nx.click();await until(()=>nav.scrollLeft>s0+5,3000);await w(500);"
+             "const s1=nav.scrollLeft,d1=pv.disabled;pv.click();await until(()=>nav.scrollLeft<s1-5,3000);await w(500);const s2=nav.scrollLeft;"
+             "return (d0&&s1>s0&&!d1&&s2<s1&&q('#deckBar').classList.contains('scroll'))||JSON.stringify({d0,s0,s1,d1,s2,sw:nav.scrollWidth,cw:nav.clientWidth});"),
+        step(f"덱 탭({own}) ③ 오른쪽 클릭 메뉴 - 머리 '제목 · id' · 제목 바꾸기 · 복제 · 시작 덱으로(또는 해제) · 덱 삭제(휴지통) · 새 덱…",
+             DT + DKM + f"await ctx('{a}');const it=items(),hd=(q('.menu')||{{}}).textContent||'';document.querySelectorAll('.menu').forEach(m=>m.remove());"
+             f"const want=['제목 바꾸기','복제',it[2]==='시작 덱 해제'?'시작 덱 해제':'시작 덱으로','덱 삭제(휴지통)','새 덱…'];"
+             f"return (JSON.stringify(it)===JSON.stringify(want)&&hd.includes('id {a}'))||JSON.stringify({{it,hd:hd.slice(0,120)}});"),
+        step(f"덱 탭({own}) ④ 제목 바꾸기 → 탭 글 · 머리 제목 · 저장된 제목이 같이 바뀜(고침 표시 없음)",
+             DT + f"window.prompt=()=>'덱 탭 새 제목{sf}';await ctx('{a}');if(!pick('제목 바꾸기'))return 'no item';"
+             f"const ok=await until(()=>tab('{a}')&&tab('{a}').textContent.includes('덱 탭 새 제목{sf}')&&{c['head']}==='덱 탭 새 제목{sf}',6000);await w(600);"
+             f"const d=await (await fetch('/api/deck/{a}',{{cache:'no-store'}})).json();return (!!ok&&d.title==='덱 탭 새 제목{sf}'&&!{s}.dirty)||JSON.stringify({{t:tab('{a}').textContent,h:{c['head']},api:d.title,dirty:{s}.dirty}});"),
+        step(f"덱 탭({own}) ⑤ 다른 창이 덱을 만들면 이 창의 탭에 저절로 생김(판 따라가기)",
+             DT + f"const r=await fetch('/api/decks',{{method:'POST',headers:{{'Content-Type':'application/json','X-Nexa-Tab':'other-window'}},body:JSON.stringify({{action:'create',kind:'page',title:'다른 창 덱{sf}'}})}});const j=await r.json();"
+             f"const ok=await until(()=>tabs().some(x=>x.textContent.includes('다른 창 덱{sf}')),20000);return (r.ok&&!!ok)||JSON.stringify({{st:r.status,j,n:tabs().length}}).slice(0,300);", wait=500),
+        step(f"덱 탭({own}) ⑥ 고치는 중에 다른 덱 탭({b})을 누름 - 누르기 전 고침 있음",
+             DT + dirty_js + f"setTimeout(()=>tab('{b}').click(),60);return d0||JSON.stringify({{dirty:st.dirty,edit:!!st.edit}});", pre=dirty_pre, cdp=dirty_cdp, wait=500),
+        step(f"  → {b} 로 이동 · 앞 덱({a})에 고친 것이 저장됨",
+             DT + f"const ok=await until(()=>here()==='{b}'&&tab('{b}')&&tab('{b}').classList.contains('on'),12000);await w(800);const d=await (await fetch('/api/deck/{a}',{{cache:'no-store'}})).json();"
+             f"return (!!ok&&{saved})||JSON.stringify({{here:here(),d:JSON.stringify(d.blocks||d.sheets).slice(0,300)}});"),
+        step(f"덱 탭({own}) ⑦ 복제 → 새 덱으로 이동(같은 유형 · 제목)",
+             DT + f"window.prompt=()=>'덱 탭 복제{sf}';await ctx('{b}');return pick('복제')||'no item';", wait=500),
+        step("  → 복제한 덱의 편집기 · 탭이 on",
+             DT + f"const ok=await until(async()=>{{const h=here();return h&&h!=='{b}'&&tab(h)&&tab(h).classList.contains('on');}},12000);await w(600);const ds=await list();const d=ds.find(x=>x.title==='덱 탭 복제{sf}');"
+             f"window.__dtCopy=d&&d.id;return (!!ok&&!!d&&d.id===here()&&NexaKinds.of(d).kind==='{kind}'&&location.pathname.endsWith('/{kind}.html'))||JSON.stringify({{here:here(),d,path:location.pathname}});"),
+        step(f"덱 탭({own}) ⑧ 지금 덱(복제본) 삭제 → 휴지통 · 목록 첫 덱으로 이동",
+             DT + f"window.confirm=()=>true;const id=here();sessionStorage.setItem('dtGone',id);await ctx(id);return pick('덱 삭제(휴지통)')||'no item';", wait=500),
+        step("  → 지운 덱은 /api/decks 에 없음 · 목록 첫 덱의 편집기",
+             DT + "const g=sessionStorage.getItem('dtGone');const ok=await until(()=>here()&&here()!==g,12000);await w(1200);const ds=await list();"
+             "return (!!ok&&!ds.some(x=>x.id===g)&&ds.length&&here()===ds[0].id)||JSON.stringify({g,here:here(),first:ds[0]&&ds[0].id,still:ds.some(x=>x.id===g)});"),
+    ]
+
+
 SIDE_DOC = {"id": "pgside", "title": "옆 패널", "kind": "page", "slides": [], "blocks": [
     *[{"id": f"k{i:02d}", "type": "p", "runs": [{"t": f"K{i:02d}Z 가나다라 마바사 아자차카 타파하"}]} for i in range(1, 9)],
     {"id": "st1", "type": "table", "cols": [50, 50], "rows": [{"id": "sr1", "cells": [{"id": "sc1", "blocks": [{"id": "sp1", "type": "p", "runs": [{"t": "칸 하나"}]}]}, {"id": "sc2", "blocks": [{"id": "sp2", "type": "p", "runs": [{"t": "칸 둘"}]}]}]}]}],
@@ -1836,6 +1908,8 @@ def main():
             {"url": "/studio/page.html?deck=pgzm", "wait": 3000, "steps": zoom_combo_steps()},
             {"url": "/studio/index.html#pgslide", "wait": 3000, "steps": decknew_steps()},
             {"url": "/studio/page.html?deck=pgside", "wait": 3000, "steps": side_steps()},
+            {"url": "/studio/page.html?deck=pgtabA", "wait": 3000, "steps": deck_tab_steps("page")},
+            {"url": "/studio/sheet.html?deck=pgtabS", "wait": 3000, "steps": deck_tab_steps("sheet")},
             {"url": "/studio/page.html?deck=pgbal", "wait": 3000, "steps": balance_steps()},
             {"url": "/studio/page.html?deck=pgbal2", "wait": 3000, "steps": balance_scan_steps()},
             {"url": "/studio/page.html?deck=pgcln", "wait": 3000, "steps": colline_steps()},
@@ -1899,6 +1973,12 @@ def main():
         full = page_doc.new_page("pgside", "옆 패널"); full["blocks"] = SIDE_DOC["blocks"]; full["objects"] = SIDE_DOC["objects"]  # 페이지 옆 패널(9724444)
         st_, r_, _ = call("PUT", "/api/deck/pgside", full)
         check("옆 패널 시험 문서 pgside 만들기 200", st_ == 200, (st_, r_))
+        for did_, t_ in (("pgtabA", "덱 탭 페이지"), ("pgtabB", "덱 탭 페이지 둘")):  # 덱 탭 막대(161e72c)
+            full = page_doc.new_page(did_, t_); st_, r_, _ = call("PUT", f"/api/deck/{did_}", full)
+            check(f"덱 탭 시험 문서 {did_} 만들기 200", st_ == 200, (st_, r_))
+        for did_, t_ in (("pgtabS", "덱 탭 시트"), ("pgtabT", "덱 탭 시트 둘")):
+            st_, r_, _ = call("PUT", f"/api/deck/{did_}", {"id": did_, "title": t_, "kind": "sheet", "slides": [], "sheets": [{"id": "t01", "name": "S", "cells": {"A1": 1}}]})
+            check(f"덱 탭 시험 시트 {did_} 만들기 200", st_ == 200, (st_, r_))
         for did_ in ("pgbal", "pgbal2"):  # 구역 끝 단 균형(0bc87c3) - pgbal2 는 손대지 않고 PDF 비교용
             bd_ = _bal_doc(did_); full = page_doc.new_page(did_, bd_["title"]); full["blocks"] = bd_["blocks"]
             st_, r_, _ = call("PUT", f"/api/deck/{did_}", full)
@@ -1927,7 +2007,7 @@ def main():
         o2_id = (r or {}).get("id") or "pgo2id"
         pages = [dict(x, url=x["url"].replace("pgcolid", col_id).replace("pgfnid", fn_id).replace("pgglid", gl_id).replace("pgo2id", o2_id)) for x in pages]
         pages = [dict(x, steps=[dict(y, js=y["js"].replace("'pgtbl'", f"'{tbl_id}'")) for y in x["steps"]]) for x in pages]
-        lines, rc = scenario(pages, limit=600)  # 쪽 40개 넘음 - 기본 상한 240초를 넘는다(2026-11-29 약 250초)
+        lines, rc = scenario(pages, limit=900)  # 쪽 40개 넘음 - 기본 상한 240초를 넘는다(2026-11-29 약 250초 · 덱 탭 22단계를 더해 여유를 900초로)
         # 같은 템플릿으로 한 번 더 만들어(대화 상자에서 1번 + 여기서 1번 = 2회) 추천 묶음 확인
         call("POST", "/api/decks", {"action": "create", "kind": "page", "title": "보고서 둘", "theme": "report"})
         l2, _ = scenario([{"url": "/studio/index.html#pgslide", "wait": 2500, "steps": newdoc_rec_steps()}])  # 대화 상자로 1번 + API 로 1번 = report 2회
@@ -2166,11 +2246,16 @@ def main():
         if st == 200 and r.get("url"):
             with urllib.request.urlopen(B + r["url"], timeout=60) as rr:
                 pdfb = rr.read()
-        time.sleep(1.5)
-        left = chromes() - before
+        # "남는 Chrome" = 끝내 죽지 않는 것. 주 프로세스가 끝난 뒤 자식(gpu·crashpad·utility)이 수백 ms 남을 수 있어(PG-122 ①)
+        # 응답 직후 한 번이 아니라 5초 안에 0 이 되는지 본다(0.25초마다 · 5초 뒤에도 남으면 FAIL)
+        t_ = time.time(); left = chromes() - before
+        while left and time.time() - t_ < 5:
+            time.sleep(0.25); left = chromes() - before
+        gone_s = round(time.time() - t_, 2)
         pages = pdfb.count(b"/Type /Page") - pdfb.count(b"/Type /Pages") if pdfb else 0
-        check("4 내보내기 API ?pdf=1&via=chrome - 200 method chrome · PDF 파일 · 남는 Chrome 없음",
-              st == 200 and r.get("method") == "chrome" and pdfb[:5] == b"%PDF-" and not left, json.dumps({"st": st, "r": r, "bytes": len(pdfb), "left": sorted(left)}, ensure_ascii=False)[:400])
+        check("4 내보내기 API ?pdf=1&via=chrome - 200 method chrome · PDF 파일 · 남는 Chrome 없음(5초 안에 0)",
+              st == 200 and r.get("method") == "chrome" and pdfb[:5] == b"%PDF-" and not left, json.dumps({"st": st, "r": r, "bytes": len(pdfb), "left": sorted(left), "zero_after_s": gone_s}, ensure_ascii=False)[:400])
+        NOTES.append(f"Chrome PDF: 새 chrome.exe 가 0 이 되기까지 {gone_s}초")
         NOTES.append(f"Chrome PDF: {len(pdfb)} 바이트 · 쪽 표시 {pages}개 · 응답 pages={r.get('pages')}")
         st, r, _ = call("POST", f"/api/export/{pid}?pdf=1")
         check("4 내보내기 API ?pdf=1(via 없음) - Word 가 있으면 그대로 method word", st == 200 and r.get("method") in ("word", "chrome"), json.dumps({"st": st, "r": r}, ensure_ascii=False)[:300])

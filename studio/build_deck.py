@@ -17,7 +17,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common import CONFIG, CONTENT, DECKS, safe_id  # noqa: E402
 from layouts import build_slide  # noqa: E402
-from scale_fonts import parse_scale, scale_slide  # noqa: E402
+from scale_fonts import fit_tables, parse_scale, scale_slide  # noqa: E402
 import ledger  # noqa: E402
 
 
@@ -101,6 +101,11 @@ def to_deck(did, title, part, slides_src, meta):
                 print(f"  ! {sl['id']} fontScale ×{spec['ratio']:g}: 바닥을 넘쳐 그대로 둔다(내용을 줄이거나 나눈다)")
             elif info["ratio"] != round(spec["ratio"], 2):
                 print(f"  · {sl['id']} fontScale ×{spec['ratio']:g} → ×{info['ratio']:.2f} (바닥에 맞춰 낮춤)")
+        # 표의 행 높이는 늘 칸의 글에 맞춘다(행 높이 = max(레이아웃 값, 글 높이) - 지금 글꼴 세트로 잰다). 글이 길거나 글꼴이 넓어 줄이 늘면
+        #   화면에서 이웃 행과 겹치므로, 표를 아래로 늘리고 그 아래 요소를 민다. 바닥을 넘치면 알린다(내용을 줄이거나 장을 나눈다)
+        ft = fit_tables(sl)
+        if ft and ft.get("over", 0) > 0:
+            print(f"  ! {sl['id']} 표가 바닥을 {ft['over']:.0f}px 넘친다 - 행을 줄이거나 장을 나눈다(글자 크기 · fontScale 로도 조절)")
         slides.append(sl)
     return {"id": did, "title": title, "part": part, "version": meta.get("version", "0.1"),
             "updated": dt.datetime.now().isoformat(timespec="seconds"), "source": meta.get("source", ""),

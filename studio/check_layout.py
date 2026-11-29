@@ -30,7 +30,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import palette  # noqa: E402
-from common import CONFIG, DECKS, TEMPLATE, code_lines, color, font_role, load_deck, plain, safe_id, text_width, use_fonts  # noqa: E402
+from common import CELL_PADX, CONFIG, DECKS, TEMPLATE, code_lines, color, font_role, load_deck, plain, safe_id, table_grid, text_width, use_fonts  # noqa: E402
 
 W, H = 1280, 720
 CHK = CONFIG.get("check", {})  # 작업 공간은 제외 대상(ignore·ignoreSlides)만 고른다 — 기준값은 템플릿
@@ -112,6 +112,23 @@ def _inter(a, b):
     return (x1, y1, x2 - x1, y2 - y1) if x2 > x1 and y2 > y1 else None
 
 
+TABLE_LINE = 1.4  # 표 칸의 줄 간격 - render.js elTable · export_pptx do_table 과 같은 값
+TABLE_ROW_PAD = 4  # 줄 높이에 더하는 위아래 여유(px)
+
+
+def table_row_need(el):
+    """표(table · plan-table)의 행마다 **칸의 글이 다 들어가는 데 필요한 높이**(px)와 지금 행 높이 → (need[], rowH[]).
+    한 기준: 행 높이 = max(모델, 이 값). 빌드(build_deck)·글자 배율(scale_fonts)이 이 값으로 행을 늘리고, 검사(t2.cutoff.cell)가 이 값으로 넘침을 잡는다.
+    줄 수 = 칸 너비(열 너비 - 좌우 여백)에서 어절 단위로 나눈 줄(지금 글꼴 세트의 글꼴 파일로 잰다) · 줄 높이 = 글자 크기 × 1.4"""
+    g = table_grid(el)
+    size = float(g["size"])
+    need = []
+    for row in g["cells"]:
+        n = max((sum(_wrap_count(ln, size, c["bold"], c["font"] == "mono", g["colW"][j] - 2 * CELL_PADX) for ln in str(c["text"] or "").split("\n")) for j, c in enumerate(row)), default=1)
+        need.append(n * size * TABLE_LINE + TABLE_ROW_PAD)
+    return need, list(g["rowH"])
+
+
 def _issue(rule, sev, slide, n, els, box, msg, **detail):
     return {"rule": rule, "severity": sev, "slide": slide["id"], "n": n, "elements": els,
             "box": [round(v) for v in box] if box else None, "message": msg, "detail": detail}
@@ -148,6 +165,11 @@ def _fill_hex(v):
 
 
 def check_slide(slide, n):
+    # 자리표시 {page} 는 **그려질 값**(그 장의 쪽 번호 n - render.js · common.py 의 치환과 같다)으로 바꿔서 잰다.
+    #   자리표시 글자 그대로(6글자) 재면 쪽 번호 꼬리표가 장마다 "한 줄 폭 넘침"으로 잡혀 진짜 경고가 묻힌다(engine-request #29)
+    if any("{page}" in str(e.get("text") or "") for e in slide.get("elements", [])):
+        slide = {**slide, "elements": [({**e, "text": e["text"].replace("{page}", str(n))} if isinstance(e.get("text"), str) and "{page}" in e["text"] else e)
+                                       for e in slide.get("elements", [])]}
     out = []
     textual = []
     bg = slide.get("bg", "surface")
@@ -219,6 +241,18 @@ def check_slide(slide, n):
                 out.append(_issue("t2.cutoff.spill", "ERROR" if over >= 0.15 else "WARNING", slide, n, [el["id"]], box,
                                   f"{el['id']}({t}) 한 줄 폭 {need_w:.0f}px > 상자 {iw:.0f}px (+{over:.0%})",
                                   need=round(need_w), have=round(iw), axis="x"))
+        elif t in ("table", "plan-table"):  # t2 넘침(표 칸) - 칸의 글이 행 높이를 넘으면 화면에서 이웃 행과 겹친다(PowerPoint 는 행이 저절로 늘어 표가 길어진다)
+            try:
+                need, have = table_row_need(el)
+            except Exception:  # noqa: BLE001 - 깨진 표는 다른 규칙이 잡는다
+                need, have = [], []
+            bad = [(i, nd, rh) for i, (nd, rh) in enumerate(zip(need, have)) if nd > rh + 2]
+            if bad:
+                i, nd, rh = max(bad, key=lambda x: x[1] - x[2])
+                over = (nd - rh) / max(rh, 1)
+                out.append(_issue("t2.cutoff.cell", "ERROR" if over >= 0.15 else "WARNING", slide, n, [el["id"]], box,
+                                  f"{el['id']}({t}) 행 {len(bad)}개의 글이 행 높이를 넘침 - 가장 큰 것: {i + 1}행 글 {nd:.0f}px > 행 {rh:.0f}px (+{over:.0%}) · 행 높이를 글에 맞추거나(↕) 내용을 줄인다",
+                                  need=round(nd), have=round(rh), axis="y", rows=[b[0] for b in bad]))
         elif t in ("code", "plan"):
             size = float(el.get("size") or (15 if t == "code" else 14))
             lh = float(el.get("lineHeight") or (1.6 if t == "code" else 1.5))
