@@ -27,6 +27,7 @@
 <script src="nexa-format.js"></script>
 <script src="nexa-kinds.js"></script>
 <script src="nexa-newdoc.js"></script>
+<script src="nexa-decktabs.js"></script>
 <style id="rs-css"></style>
 <style>
   :root {
@@ -60,19 +61,7 @@
   header img.logo { height: 24px; }
   header h1 { font-size: 14px; margin: 0 4px 0 2px; font-weight: 700; white-space: nowrap; }
   header .sp { flex: 1; }
-  #deckBar { display: flex; align-items: center; gap: 2px; max-width: 46vw; min-width: 0; }
-  #deckList { border: 0; background: var(--tone); border-radius: 8px; padding: 5px 9px; color: var(--ink2); font-size: 14px; flex: none; }
-  #deckList:hover { background: var(--line); }
-  #deckBar .dk-arrow { border: 0; background: none; border-radius: 8px; padding: 4px 4px; color: var(--ink2); font-size: 18px; line-height: 1; flex: none; display: none; }
-  #deckBar.scroll .dk-arrow { display: inline-block; }
-  #deckBar .dk-arrow:hover { background: var(--tone); } #deckBar .dk-arrow:disabled { opacity: .3; }
-  #deckTabs { display: flex; gap: 4px; overflow-x: auto; min-width: 0; scrollbar-width: none; cursor: grab; user-select: none; }
-  #deckTabs::-webkit-scrollbar { display: none; }
-  #deckTabs.dragging { cursor: grabbing; }
-  #deckTabs button { border: 0; background: none; border-radius: 10px; padding: 6px 12px; white-space: nowrap; color: var(--ink2); max-width: 20em; overflow: hidden; text-overflow: ellipsis; flex: none; }  /* 긴 제목은 앞에서부터 20em(한글 약 20자·영문 약 40자)까지, 끝은 … */
-  #deckTabs button:hover { background: var(--tone); }
-  #deckTabs button.on { background: var(--pc); color: var(--onpc); font-weight: 700; }
-  #deckTabs button.add { padding: 6px 8px; color: var(--ink2); font-weight: 700; }
+  /* 덱 탭 막대(#deckBar)의 모양은 공용 nexa-decktabs.js 가 싣는다(.nx-deckbar - 세 편집기 같은 규칙) */
   #status { min-width: 80px; justify-content: center; }
   #status.saved { background: var(--okc); color: var(--ok); }
   #status.dirty { background: var(--warnc); color: var(--warn); }
@@ -554,7 +543,7 @@
   <button id="menuBtn" type="button"></button>
   <img class="logo" id="brandLogo" alt="" style="display:none">
   <h1 id="appTitle">nexa-slide</h1>
-  <div id="deckBar"><button id="deckList" title="덱 목록 - 골라서 이동 · 새 덱">☰</button><button id="deckPrev" class="dk-arrow" title="앞의 덱 탭 보기">‹</button><nav id="deckTabs" title="덱(장) - 누르면 바뀐다 · 끌어서 좌우 이동"></nav><button id="deckNext" class="dk-arrow" title="뒤의 덱 탭 보기">›</button></div>
+  <div id="deckBar"></div><!-- 덱 탭 막대(☰ · ‹ 덱 탭들 ＋ › - 공용 nexa-decktabs.js · #deckList/#deckPrev/#deckTabs/#deckNext 는 studio.js 가 준다) -->
   <span class="sp"></span>
   <span id="status" class="chip sm">불러오는 중</span>
   <span id="fontChip" class="chip sm" style="display:none;background:#D6E3FF;color:#0B2E6B;cursor:pointer"></span>

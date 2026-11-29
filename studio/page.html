@@ -12,9 +12,10 @@
 <script src="search.js"></script>
 <style>
   /* 페이지 편집기 - 머리 막대·상태 칩·배너·토스트는 슬라이드·시트와 같은 id 를 쓴다(공용 스타일로 뽑는 것은 PG-012) */
-  :root { --bg: #f3f2f0; --ink: #1f1f1f; --line: #d9d6d0; --accent: #c8553d; --muted: #7a756d; --paper: #fff;
+  /* 화면 색은 슬라이드·시트 편집기와 같은 값(한 기준 - index.html :root) */
+  :root { --bg: #F4F1F1; --ink: #1F1B1B; --line: #D8C2C0; --accent: #A91F24; --muted: #7a756d; --paper: #fff;
     /* 공용 요청 패널(nexa-requests.css)·세션 창(wsession.js)이 쓰는 이름 - 슬라이드·시트 편집기와 같은 뜻 */
-    --p: var(--accent); --pc: #ffe9e3; --tone: #f4f2ee; --tone2: #ebe8e2; --ink2: #5b564e; --ok: #146C2E; --okc: #C4EED0; --warn: #7D5700; --warnc: #FFDEA6;
+    --p: var(--accent); --pc: #FFDAD6; --tone: #F2EFEF; --tone2: #ECE8E8; --ink2: #534343; --ok: #146C2E; --okc: #C4EED0; --warn: #7D5700; --warnc: #FFDEA6;
     --info: #0B4A9E; --infoc: #D6E3FF; --err: #BA1A1A; --mark: #fff3b0; --sh1: 0 1px 3px rgba(0,0,0,.12); --sh2: 0 18px 60px rgba(0,0,0,.3); --font: inherit; }
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; }
@@ -22,7 +23,7 @@
   header { display: flex; align-items: center; gap: 10px; padding: 6px 12px; background: #fff; border-bottom: 1px solid var(--line); }
   header .title { font-weight: 700; font-size: 14px; border: 0; background: transparent; min-width: 120px; flex: 0 1 360px; padding: 4px 6px; border-radius: 6px; }
   header .title:hover, header .title:focus { background: #f4f2ee; outline: none; }
-  .chip { display: inline-block; padding: 2px 8px; border-radius: 999px; background: #eee; font-size: 11px; white-space: nowrap; }
+  .chip { display: inline-block; padding: 2px 8px; border-radius: 999px; background: var(--tone); font-size: 11px; white-space: nowrap; }
   .chip.saved { background: #e3f1e6; color: #24693a; } .chip.dirty { background: #fff0d6; color: #8a5a00; } .chip.error, .chip.conflict { background: #fde2dd; color: #a3301c; }
   .chip.sm { padding: 3px 10px; font-size: 12px; border: 0; cursor: pointer; font-family: inherit; } .chip.primary { background: var(--p); color: #fff; font-weight: 700; }
   .hint { color: var(--ink2); font-size: 12px; } .spin { display: inline-block; width: 10px; height: 10px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: sp 0.8s linear infinite; vertical-align: -1px; }
@@ -61,7 +62,7 @@
   .ib { border: 0; background: none; border-radius: 8px; height: 30px; min-width: 30px; padding: 0 7px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; white-space: nowrap; font: inherit; cursor: pointer; }
   .ib:hover { background: var(--tone2, #eee); }
   .btn { border: 1px solid var(--line); background: #fff; border-radius: 6px; padding: 4px 9px; font: inherit; cursor: pointer; }
-  .btn:hover { background: #f6f4f0; } .btn.on { background: #ffe9e3; border-color: var(--accent); color: #8f2f1c; } .btn:disabled { opacity: .4; cursor: default; }
+  .btn:hover { background: var(--tone); } .btn.on { background: var(--pc); border-color: var(--accent); color: #410004; } .btn:disabled { opacity: .4; cursor: default; }
   #tools { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 5px 12px; background: #fbfaf8; border-bottom: 1px solid var(--line); }
   #tools select { font: inherit; padding: 3px 4px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
   #tools .sep { width: 1px; height: 18px; background: var(--line); margin: 0 4px; }
