@@ -208,26 +208,28 @@
   const newTable = (rows, cols) => ({ id: rid("t"), type: "table", cols: Array.from({ length: cols }, () => Math.round(100 / cols)),
     rows: Array.from({ length: rows }, (_, r) => ({ id: rid("r"), ...(r === 0 ? { head: true } : {}), cells: Array.from({ length: cols }, newCell) })) });
   /** 표 블록 → 요소. 칸의 글을 고치면 칸 객체를 **그 자리에서** 고친다(표 블록 객체가 그대로라 바깥 편집기가 표를 다시 그리지 않고, 칸 편집기의 초점이 남는다) */
+  const cellEds = new Map();  // 칸 id → {ce: 그 칸의 편집기, host, tid} - 표를 다시 그린 뒤 같은 칸으로 돌아갈 때(속성 탭에서 표를 고친 뒤)
   function tableEl(b) {
-    const t = document.createElement("table"); t.className = "pg-table" + P.tableClass(b);
+    const t = document.createElement("table"); t.className = "pg-table" + P.tableClass(b); P.tableLook(t, b);
     const total = b.cols.reduce((a, c) => a + c, 0) || 1, cg = document.createElement("colgroup");
     for (const c of b.cols) { const col = document.createElement("col"); col.style.width = (c / total * 100).toFixed(3) + "%"; cg.appendChild(col); }
     t.appendChild(cg);
     const body = document.createElement("tbody");
     for (const row of b.rows) {
-      const tr = document.createElement("tr"); tr.dataset.id = row.id; if (row.head) tr.className = "head";
+      const tr = document.createElement("tr"); tr.dataset.id = row.id; if (row.head) tr.className = "head"; P.rowLook(tr, row);
       for (const c of row.cells) {
         const td = document.createElement(row.head ? "th" : "td"); td.dataset.id = c.id;
         if (c.colspan > 1) td.colSpan = c.colspan; if (c.rowspan > 1) td.rowSpan = c.rowspan;
-        if (c.fill) td.style.backgroundColor = ctx.color(c.fill);
+        P.cellLook(td, c, ctx);
         if (!Array.isArray(c.blocks) || !c.blocks.length) c.blocks = [newPara()];
         const host = document.createElement("div"); host.className = "pg-cell"; td.appendChild(host);
         const ce = T.mount(host, {
           get: () => c.blocks, set: (bs, why) => { snapshot(why); c.blocks = bs.length ? bs : [newPara()]; afterChange(); }, newId: () => rid("p"),
           decorate: (el, x) => P.decorate(el, x, S.deck, ctx, P.markers(c.blocks)[x.id]), renderBlock: (x) => P.blockEl(S.deck, x, ctx),
-          color: ctx.color, font: ctx.font, onSelect: () => { cur = ce; updTools(); }, undo, redo,
+          color: ctx.color, font: ctx.font, onSelect: () => { cur = ce; S.cell = { tid: b.id, cid: c.id }; updTools(); }, undo, redo,
         });
-        host.addEventListener("focus", () => { cur = ce; });
+        cellEds.set(c.id, { ce, host, tid: b.id });
+        host.addEventListener("focus", () => { cur = ce; S.cell = { tid: b.id, cid: c.id }; });
         tr.appendChild(td);
       }
       body.appendChild(tr);
@@ -237,13 +239,100 @@
     return t;
   }
   /** 표를 바꾼다 - fn(표 사본) 이 고친 표로 블록을 갈아 끼운다(새 객체라 표가 다시 그려진다). null 을 돌려주면 표를 지운다 */
-  function changeTable(tid, fn) {
+  function changeTable(tid, fn, keep, noFocus) {
     const i = blocks().findIndex((b) => b.id === tid); if (i < 0) return;
     snapshot("format");
     const next = fn(JSON.parse(JSON.stringify(blocks()[i])));
     S.deck.blocks = next ? blocks().map((b, k) => (k === i ? next : b)) : blocks().filter((_, k) => k !== i);
     if (!S.deck.blocks.some(T.isText)) S.deck.blocks.push(newPara());
-    cur = ed; ed.refresh(); afterChange();
+    cur = ed; S.cell = null; ed.refresh(); afterChange();
+    // keep = 고친 뒤에도 대상으로 둘 칸 id(속성 탭에서 이어서 고치게) - 표가 다시 그려져 칸의 편집기가 새로 생겼으므로 그 칸의 것으로 잇는다. noFocus = 입력 칸에서 고치는 중이라 초점은 옮기지 않는다
+    const k = keep && next ? cellEds.get(keep) : null;
+    if (k && k.host.isConnected) {
+      cur = k.ce; S.cell = { tid, cid: keep };
+      if (!noFocus) { k.host.focus(); const rg = document.createRange(); rg.selectNodeContents(k.host); rg.collapse(false); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(rg); }
+    }
+  }
+  /** 지금 글을 치고 있는(또는 속성 탭이 가리키는) 표 칸 - {t: 표, ri, ci, row, c, col: 격자 열 번호}. 칸 밖이면 null */
+  function curCell() {
+    if (cur === ed || !S.cell) return null;
+    const t = blockAt(S.cell.tid); if (!t || t.type !== "table") return null;
+    const ri = t.rows.findIndex((r) => r.cells.some((c) => c.id === S.cell.cid)); if (ri < 0) return null;
+    const ci = t.rows[ri].cells.findIndex((c) => c.id === S.cell.cid);
+    return { t, ri, ci, row: t.rows[ri], c: t.rows[ri].cells[ci], col: tableGrid(t)[ri][ci].col };
+  }
+  const tPlain = (t) => t.rows.every((r) => r.cells.every((c) => !(c.colspan > 1) && !(c.rowspan > 1)));  // 합친 칸이 없다 - 열 넣기·지우기는 이때만(칸 위치 계산이 달라진다)
+  /** 그 행을 지워도 되는가 - 세로로 합친 칸이 그 행에서 시작하거나 그 행을 지나가면 안 된다(격자가 어긋난다) */
+  const tRowFree = (t, ri) => t.rows[ri].cells.every((c) => !(c.rowspan > 1)) && t.rows[ri].cells.reduce((a, c) => a + (c.colspan > 1 ? c.colspan : 1), 0) === t.cols.length;
+  /** 행 넣기 - 위에서 내려와 새 행 자리를 지나가는 세로 병합 칸은 한 행 늘리고, 새 행에는 그 칸이 차지하지 않는 열만큼만 칸을 넣는다 */
+  function tAddRow(x, ri, d) {
+    const at = ri + d, g = tableGrid(x); let covered = 0;
+    for (let r = 0; r < at; r++) for (const y of g[r] || []) { const [cs, rs] = spanOf(y.c); if (r + rs > at) { y.c.rowspan = rs + 1; covered += cs; } }
+    x.rows.splice(at, 0, { id: rid("r"), cells: Array.from({ length: Math.max(1, x.cols.length - covered) }, newCell) });
+    return x;
+  }
+  const tAddCol = (x, ci, d) => { x.cols.splice(ci + d, 0, x.cols[ci]); for (const r of x.rows) r.cells.splice(ci + d, 0, newCell()); return x; };
+  const tDelCol = (x, ci) => { x.cols.splice(ci, 1); for (const r of x.rows) r.cells.splice(ci, 1); return x; };
+  const CELL_FILLS = [["", "없음"], ["#eeeeee", "회색"], ["#fff59d", "노랑"], ["#e3f2fd", "하늘"], ["#e8f5e9", "연두"]];
+  /** 속성 탭의 표 절 - 표 / 행 / 열 / 칸(이름·순서는 슬라이드 표 속성과 맞춘다). 같은 일을 칸의 오른쪽 단추 메뉴로도 한다 */
+  function tableProps(cc, seg) {
+    const { t, ri, ci, row, c, col } = cc, tot = t.cols.reduce((a, v) => a + v, 0) || 1, plain = tPlain(t), m = mergeTargets(t, ri, ci), id = esc(t.id);
+    const btn = (k, label, dis, title) => `<button class="chip sm" data-pt-act="${k}"${dis ? " disabled" : ""}${title ? ` title="${esc(title)}"` : ""}>${label}</button>`;
+    const needPlain = plain ? "" : "합친 칸이 있는 표는 열을 넣거나 지울 수 없습니다(먼저 칸 나누기)";
+    return `<div class="sec"><h3>표 <span class="hint">${t.rows.length}×${t.cols.length}</span></h3><div class="pp" data-pt="${id}">
+        <label>테두리</label>${seg("pt-border", [["all", "모든 칸"], ["inner-v", "세로선만"], ["none", "없음"]], t.border || "all")}
+        <label>너비</label><input type="number" min="10" max="100" step="5" data-ptn="width" value="${Math.round(+t.width >= 10 && +t.width < 100 ? t.width : 100)}" title="본문 너비에 대한 %(100 = 본문 너비에 맞춤)">
+        <label>정렬</label>${seg("pt-align", [["left", "왼쪽"], ["center", "가운데"], ["right", "오른쪽"]], t.align === "center" || t.align === "right" ? t.align : "left")}
+        <label>열 비율</label><input type="text" data-ptt="cols" value="${t.cols.map((v) => r1(v / tot * 100)).join(", ")}" title="열 너비 비율(%) - 열 수만큼 쉼표로 나눠 적는다">
+        <div class="full">${btn("even", "열 너비 고르게")} ${btn("del", "표 지우기")}</div></div></div>
+      <div class="sec"><h3>행 <span class="hint">${ri + 1}번째</span></h3><div class="pp" data-pt="${id}">
+        <label>머리글 행</label>${seg("pt-head", [["on", "있음"], ["off", "없음"]], row.head ? "on" : "off")}
+        <label>높이</label><input type="number" min="0" step="1" data-ptn="rowh" value="${+row.h > 0 ? r1(+row.h) : ""}" placeholder="자동" title="행의 최소 높이(mm) - 비우면 글에 맞춘다. 글이 더 많으면 늘어난다">
+        <div class="full">${btn("row-above", "위에 넣기")} ${btn("row-below", "아래에 넣기")} ${btn("row-del", "지우기", t.rows.length < 2 || !tRowFree(t, ri), tRowFree(t, ri) ? "" : "세로로 합친 칸이 걸친 행은 지울 수 없습니다(먼저 칸 나누기)")}</div></div></div>
+      <div class="sec"><h3>열 <span class="hint">${col + 1}번째</span></h3><div class="pp" data-pt="${id}">
+        <label>너비</label><input type="number" min="3" max="95" step="1" data-ptn="colw" value="${r1(t.cols[col] / tot * 100)}" title="이 열의 너비(표 너비의 %) - 나머지 열이 비율대로 나눠 가진다"${t.cols.length < 2 ? " disabled" : ""}>
+        <div class="full">${btn("col-left", "왼쪽에 넣기", !plain, needPlain)} ${btn("col-right", "오른쪽에 넣기", !plain, needPlain)} ${btn("col-del", "지우기", !plain || t.cols.length < 2, needPlain)}</div></div></div>
+      <div class="sec"><h3>칸</h3><div class="pp" data-pt="${id}">
+        <label>채우기</label>${seg("pt-fill", CELL_FILLS.some(([v]) => v === (c.fill || "")) ? CELL_FILLS : [...CELL_FILLS, [c.fill, "지금 색"]], c.fill || "")}
+        <label>세로 맞춤</label>${seg("pt-valign", [["top", "위"], ["middle", "가운데"], ["bottom", "아래"]], c.valign === "middle" || c.valign === "bottom" ? c.valign : "top")}
+        <div class="full">${btn("merge-right", "오른쪽 칸과 합치기", m.right < 0)} ${btn("merge-below", "아래 칸과 합치기", m.below < 0)} ${btn("split", "칸 나누기", !(c.colspan > 1 || c.rowspan > 1))}</div></div></div>`;
+  }
+  /** 속성 탭의 표 단추 → 표 고치기. 고친 뒤에도 같은 칸을 대상으로 둔다(지운 칸이면 이웃 칸) */
+  function tablePropClick(d) {
+    const cc = curCell(); if (!cc) return;
+    const { t, ri, ci } = cc, tid = t.id, keep = S.cell.cid, ch = (fn, k) => changeTable(tid, fn, k || keep), cellOf = (x) => x.rows[ri].cells[ci];
+    if (d.ptBorder) ch((x) => { if (d.ptBorder === "all") delete x.border; else x.border = d.ptBorder; return x; });
+    else if (d.ptAlign) ch((x) => { if (d.ptAlign === "left") delete x.align; else x.align = d.ptAlign; return x; });
+    else if (d.ptHead) ch((x) => { if (d.ptHead === "on") x.rows[ri].head = true; else delete x.rows[ri].head; return x; });
+    else if (d.ptFill !== undefined) ch((x) => { const c = cellOf(x); if (d.ptFill) c.fill = d.ptFill; else delete c.fill; return x; });
+    else if (d.ptValign) ch((x) => { const c = cellOf(x); if (d.ptValign === "top") delete c.valign; else c.valign = d.ptValign; return x; });
+    else if (d.ptAct === "even") ch((x) => { x.cols = x.cols.map(() => r1(100 / x.cols.length)); return x; });
+    else if (d.ptAct === "del") changeTable(tid, () => null);
+    else if (d.ptAct === "row-above") ch((x) => tAddRow(x, ri, 0));
+    else if (d.ptAct === "row-below") ch((x) => tAddRow(x, ri, 1));
+    else if (d.ptAct === "row-del") { if (t.rows.length > 1 && tRowFree(t, ri)) ch((x) => { x.rows.splice(ri, 1); return x; }, t.rows[ri > 0 ? ri - 1 : 1].cells[0].id); }
+    else if (d.ptAct === "col-left") { if (tPlain(t)) ch((x) => tAddCol(x, ci, 0)); }
+    else if (d.ptAct === "col-right") { if (tPlain(t)) ch((x) => tAddCol(x, ci, 1)); }
+    else if (d.ptAct === "col-del") { if (tPlain(t) && t.cols.length > 1) ch((x) => tDelCol(x, ci), t.rows[ri].cells[ci > 0 ? ci - 1 : 1].id); }
+    else if (d.ptAct === "merge-right") mergeCell(tid, ri, ci, "right", keep);
+    else if (d.ptAct === "merge-below") mergeCell(tid, ri, ci, "below", keep);
+    else if (d.ptAct === "split") splitCell(tid, ri, ci, keep);
+  }
+  /** 속성 탭의 표 입력 칸(너비 · 행 높이 · 열 너비 · 열 비율) - 입력 칸의 초점은 그대로 둔다 */
+  function tablePropInput(d, value) {
+    const cc = curCell(); if (!cc) return;
+    const { t, ri, col } = cc, tid = t.id, keep = S.cell.cid, ch = (fn) => changeTable(tid, fn, keep, true), v = +value;
+    if (d.ptn === "width") { if (!isFinite(v)) return; const w = Math.max(10, Math.min(100, Math.round(v))); ch((x) => { if (w >= 100) delete x.width; else x.width = w; return x; }); }
+    else if (d.ptn === "rowh") ch((x) => { if (String(value).trim() && isFinite(v) && v > 0) x.rows[ri].h = r1(Math.min(250, v)); else delete x.rows[ri].h; return x; });
+    else if (d.ptn === "colw") {
+      if (!isFinite(v) || t.cols.length < 2) return;
+      const w = Math.max(3, Math.min(95, v)), rest = t.cols.reduce((a, c, k) => a + (k === col ? 0 : c), 0) || 1;
+      ch((x) => { x.cols = x.cols.map((c, k) => (k === col ? r1(w) : r1(c / rest * (100 - w)))); return x; });
+    } else if (d.ptt === "cols") {
+      const a = String(value).split(/[,\s]+/).filter(Boolean).map(Number);
+      if (a.length !== t.cols.length || a.some((n) => !isFinite(n) || n <= 0)) { toast(`열 비율은 열 수(${t.cols.length}개)만큼 양수를 쉼표로 나눠 적습니다`); return; }
+      ch((x) => { x.cols = a.map(r1); return x; });
+    }
   }
   const tableGrid = (t) => P.tableGrid(t);  // 칸이 놓인 격자 열 번호(page-render.js)
   const spanOf = (c) => [c.colspan > 1 ? c.colspan : 1, c.rowspan > 1 ? c.rowspan : 1];
@@ -254,17 +343,17 @@
     const below = g[ri + rs] ? g[ri + rs].findIndex((x) => x.col === me.col && spanOf(x.c)[0] === cs) : -1;
     return { right, below, belowRow: ri + rs, cs, rs };
   }
-  function mergeCell(tid, ri, ci, dir) {
+  function mergeCell(tid, ri, ci, dir, keep) {
     changeTable(tid, (x) => {
       const m = mergeTargets(x, ri, ci), c = x.rows[ri].cells[ci];
       const take = (o) => { const add = (o.blocks || []).filter((b) => !(T.isText(b) && !b.runs.length)); c.blocks = [...(c.blocks || []).filter((b, k, a) => a.length === 1 || !(T.isText(b) && !b.runs.length) || add.length === 0), ...add]; if (!c.blocks.length) c.blocks = [newPara()]; };
       if (dir === "right" && m.right >= 0) { const o = x.rows[ri].cells[m.right]; c.colspan = m.cs + spanOf(o)[0]; take(o); x.rows[ri].cells.splice(m.right, 1); }
       else if (dir === "below" && m.below >= 0) { const o = x.rows[m.belowRow].cells[m.below]; c.rowspan = m.rs + spanOf(o)[1]; take(o); x.rows[m.belowRow].cells.splice(m.below, 1); }
       return x;
-    });
+    }, keep);
   }
   /** 합친 칸을 다시 나눈다 - 가로는 그 행에, 세로는 아래 행들의 제 열 자리에 빈 칸을 넣는다 */
-  function splitCell(tid, ri, ci) {
+  function splitCell(tid, ri, ci, keep) {
     changeTable(tid, (x) => {
       const g = tableGrid(x), me = g[ri][ci], [cs, rs] = spanOf(me.c), c = x.rows[ri].cells[ci];
       delete c.colspan; delete c.rowspan;
@@ -274,19 +363,19 @@
         x.rows[ri + r].cells.splice(at, 0, ...Array.from({ length: cs }, newCell));
       }
       return x;
-    });
+    }, keep);
   }
   function tableMenu(tid, cid, at) {
     const t = blockAt(tid); if (!t) return;
     const ri = t.rows.findIndex((r) => r.cells.some((c) => c.id === cid)), ci = ri < 0 ? -1 : t.rows[ri].cells.findIndex((c) => c.id === cid); if (ri < 0) return;
-    const plain = t.rows.every((r) => r.cells.every((c) => !(c.colspan > 1) && !(c.rowspan > 1)));  // 합친 칸이 있으면 열 작업은 막는다(칸 위치 계산이 달라진다)
-    const addRow = (d) => changeTable(tid, (x) => { x.rows.splice(ri + d, 0, { id: rid("r"), cells: Array.from({ length: x.cols.length }, newCell) }); return x; });
-    const addCol = (d) => changeTable(tid, (x) => { x.cols.splice(ci + d, 0, x.cols[ci]); for (const r of x.rows) r.cells.splice(ci + d, 0, newCell()); return x; });
+    const plain = tPlain(t);  // 합친 칸이 있으면 열 작업은 막는다(칸 위치 계산이 달라진다)
+    const addRow = (d) => changeTable(tid, (x) => tAddRow(x, ri, d));
+    const addCol = (d) => changeTable(tid, (x) => tAddCol(x, ci, d));
     openMenu(at, [
       { label: "위에 행 넣기", act: () => addRow(0) }, { label: "아래에 행 넣기", act: () => addRow(1) },
       { label: "왼쪽에 열 넣기", disabled: !plain, act: () => addCol(0) }, { label: "오른쪽에 열 넣기", disabled: !plain, act: () => addCol(1) }, "-",
-      { label: "행 지우기", disabled: t.rows.length < 2, act: () => changeTable(tid, (x) => { x.rows.splice(ri, 1); return x; }) },
-      { label: "열 지우기", disabled: !plain || t.cols.length < 2, act: () => changeTable(tid, (x) => { x.cols.splice(ci, 1); for (const r of x.rows) r.cells.splice(ci, 1); return x; }) }, "-",
+      { label: "행 지우기", disabled: t.rows.length < 2 || !tRowFree(t, ri), act: () => changeTable(tid, (x) => { x.rows.splice(ri, 1); return x; }) },
+      { label: "열 지우기", disabled: !plain || t.cols.length < 2, act: () => changeTable(tid, (x) => tDelCol(x, ci)) }, "-",
       { label: "오른쪽 칸과 합치기", disabled: mergeTargets(t, ri, ci).right < 0, act: () => mergeCell(tid, ri, ci, "right") },
       { label: "아래 칸과 합치기", disabled: mergeTargets(t, ri, ci).below < 0, act: () => mergeCell(tid, ri, ci, "below") },
       { label: "칸 나누기", disabled: !(t.rows[ri].cells[ci].colspan > 1 || t.rows[ri].cells[ci].rowspan > 1), act: () => splitCell(tid, ri, ci) }, "-",
@@ -720,13 +809,15 @@
       h += `<div class="sec"><h3>${esc(blockBrief(pb))}</h3><div class="hint">이 블록은 고칠 속성이 없습니다. Del 로 지웁니다.</div></div>`;
     } else if (b || inCell) {
       const style = b ? b.style || "body" : "", align = b ? b.align || P.styleOf(S.deck, b.style).align || "left" : "";
+      const cc = inCell ? curCell() : null;
+      if (cc) h += tableProps(cc, seg);
       h += `<div class="sec"><h3>${inCell ? "표 칸의 문단" : b.type === "table" ? "표" : "문단"}${b && T.isText(b) ? ` <span class="hint">${T.length(b.runs)}자</span>` : ""}</h3><div class="pp">
         ${b && T.isText(b) ? `<label>스타일</label><select data-pa="style">${Object.entries(S.deck.styles).map(([k, v]) => `<option value="${esc(k)}"${k === style ? " selected" : ""}>${esc(v.name || k)}</option>`).join("")}</select>` : ""}
         <label>정렬</label>${seg("pa-align", [["left", "왼쪽"], ["center", "가운데"], ["right", "오른쪽"], ["justify", "양쪽"]], align)}
         ${b && T.isText(b) ? `<label>줄 간격</label><select data-pa="line">${[["", "기본"], ["1", "1.0"], ["1.15", "1.15"], ["1.5", "1.5"], ["2", "2.0"]].map(([v, l]) => `<option value="${v}"${String(b.line || "") === v ? " selected" : ""}>${l}</option>`).join("")}</select>
         <label>바탕</label>${seg("pa-fill", [["", "없음"], ["#e6e6e6", "회색"], ["#fff59d", "노랑"], ["#e3f2fd", "하늘"]], b.fill || "")}
         <label>목록</label>${seg("pa-list", [["", "없음"], ["bullet", "글머리"], ["number", "번호"], ["check", "확인란"]], (b.list && b.list.kind) || "")}` : ""}
-        </div>${inCell ? `<div class="hint" style="margin-top:8px">행·열·합치기는 칸에서 오른쪽 단추 메뉴.</div>` : ""}</div>`;
+        </div>${inCell ? `<div class="hint" style="margin-top:8px">${cc ? "칸에서 오른쪽 단추 메뉴로도 같은 일을 할 수 있습니다." : "행·열·합치기는 칸에서 오른쪽 단추 메뉴."}</div>` : ""}</div>`;
     } else h += `<div class="sec"><h3>선택 없음</h3><div class="hint">문단·그림·도형을 고르면 그 속성이 여기에 보입니다.</div></div>`;
     const pg = S.deck.page || {}, cols = (pg.columns || {}).count || 1;
     h += `<div class="sec"><h3>문서</h3><div class="pp"><label>용지</label><div>${esc(pg.size || "A4")} · ${pg.orient === "landscape" ? "가로" : "세로"}</div><label>쪽 수</label><div>${S.pages || 1}쪽</div><label>단</label><div>${cols}단</div>
@@ -756,6 +847,7 @@
       else if (d.pbDel) changeBlock(id, () => null);
       return renderProps(true);
     }
+    if (t.closest("[data-pt]")) { tablePropClick(d); updTools(); return renderProps(true); }
     const now = cur || ed;
     if (d.paAlign) now.blockAttrs({ align: d.paAlign === "left" ? null : d.paAlign });
     else if (d.paFill !== undefined) now.blockAttrs({ fill: d.paFill || null });
@@ -768,6 +860,7 @@
     if (po && d.pn) { const v = +t.value; if (!isFinite(v)) return; const k = d.pn, lim = k === "w" || k === "h" ? Math.max(k === "h" ? 0 : 1, v) : v; changeObj(po.dataset.po, (x) => ({ ...x, [k]: r1(lim) })); }
     else if (pb && d.pbn) { const v = +t.value; if (!isFinite(v)) return; changeBlock(pb.dataset.pb, (x) => ({ ...x, w: Math.max(10, Math.min(S.box.cw, Math.round(v))) })); }
     else if (pb && d.pbt) { const v = t.value.trim(); changeBlock(pb.dataset.pb, (x) => { const y = { ...x }; if (v) y.caption = v; else delete y.caption; return y; }); }
+    else if (t.closest("[data-pt]") && (d.ptn || d.ptt)) tablePropInput(d, t.value);
     else if (d.pa === "style") (cur || ed).blockAttrs({ style: t.value === "body" ? null : t.value });
     else if (d.pa === "line") (cur || ed).blockAttrs({ line: t.value ? +t.value : null });
     else return;

@@ -245,9 +245,14 @@ def _check_blocks(bs, where, styles, depth=0):
                 return f"{w}: rows 는 비지 않은 목록"
             if b.get("border", "all") not in ("all", "none", "inner-v"):
                 return f"{w}: 표 border = all | none | inner-v"
+            num = lambda x: isinstance(x, (int, float)) and not isinstance(x, bool)  # noqa: E731
+            if "width" in b and not (num(b["width"]) and 10 <= b["width"] <= 100):
+                return f"{w}: 표 width 는 10~100(본문 너비의 %)"
             for row in rows:
                 if not isinstance(row, dict) or not isinstance(row.get("cells"), list):
                     return f"{w}: 행은 {{id, cells}}"
+                if "h" in row and not (num(row["h"]) and row["h"] > 0):
+                    return f"{w}: 행 h 는 양수(mm · 최소 높이)"
                 span = 0
                 for c in row["cells"]:
                     if not isinstance(c, dict):
@@ -255,6 +260,8 @@ def _check_blocks(bs, where, styles, depth=0):
                     cs, rs = c.get("colspan", 1), c.get("rowspan", 1)
                     if not isinstance(cs, int) or not isinstance(rs, int) or cs < 1 or rs < 1:
                         return f"{w}: colspan·rowspan 은 1 이상의 정수"
+                    if c.get("valign", "top") not in ("top", "middle", "bottom"):
+                        return f"{w}: 칸 valign = top | middle | bottom"
                     span += cs
                     e = _check_blocks(c.get("blocks", []), w, styles, depth + 1)
                     if e:

@@ -245,16 +245,21 @@ def _image(b, ctx, width_mm):
 def _table(b, ctx, width_mm, style_ids):
     cols = b["cols"]
     total = sum(cols) or 1
-    widths = [max(1, int(tw(width_mm) * c / total)) for c in cols]
+    pct = b.get("width")  # 표 너비 = 본문 너비의 %(없으면 100) · 100 보다 작으면 align(center | right)으로 놓는다
+    pct = pct if isinstance(pct, (int, float)) and not isinstance(pct, bool) and 10 <= pct < 100 else 100
+    widths = [max(1, int(tw(width_mm * pct / 100) * c / total)) for c in cols]
+    jc = f'<w:jc w:val="{b["align"]}"/>' if pct < 100 and b.get("align") in ("center", "right") else ""
     border = b.get("border", "all")  # all | none(배치용 표) | inner-v(칸 사이 세로선만 - 단 구분선)
     line = lambda s: ('<w:%s w:val="single" w:sz="4" w:space="0" w:color="8A8A8A"/>' if border == "all" or (border == "inner-v" and s == "insideV") else '<w:%s w:val="none" w:sz="0" w:space="0" w:color="auto"/>') % s  # noqa: E731
-    x = ['<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/><w:tblBorders>'
+    x = [f'<w:tbl><w:tblPr><w:tblW w:w="{round(pct * 50)}" w:type="pct"/>{jc}<w:tblBorders>'
          + "".join(line(s) for s in ("top", "left", "bottom", "right", "insideH", "insideV"))
          + '</w:tblBorders><w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="100" w:type="dxa"/><w:right w:w="100" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>'
          + "".join(f'<w:gridCol w:w="{w}"/>' for w in widths) + "</w:tblGrid>"]
     carry = {}  # 열 번호 → [남은 행 수, 칸 수] - 위에서 내려온 세로 병합
     for row in b["rows"]:
-        x.append("<w:tr>" + ("<w:trPr><w:tblHeader/></w:trPr>" if row.get("head") else ""))
+        rh = row.get("h")  # 행의 최소 높이(mm) - 글이 많으면 Word 도 늘린다(atLeast)
+        trpr = (f'<w:trHeight w:val="{tw(rh)}" w:hRule="atLeast"/>' if isinstance(rh, (int, float)) and not isinstance(rh, bool) and rh > 0 else "") + ("<w:tblHeader/>" if row.get("head") else "")
+        x.append("<w:tr>" + (f"<w:trPr>{trpr}</w:trPr>" if trpr else ""))
         col, cells = 0, list(row.get("cells") or [])
         while col < len(cols):
             if col in carry:  # 세로로 이어지는 칸 - 빈 칸에 vMerge(continue)

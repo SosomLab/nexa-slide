@@ -444,6 +444,12 @@ class Reader:
             row = {"id": self.new_id("r"), "cells": []}
             if tr.find(f"{W}trPr/{W}tblHeader") is not None:
                 row["head"] = True
+            try:  # 행 높이(최소 · 고정 모두 최소 높이로 읽는다)
+                rh = float(v(tr.find(f"{W}trPr/{W}trHeight"), "val", "0") or 0) / TW
+            except ValueError:
+                rh = 0
+            if rh >= 1:
+                row["h"] = round(rh, 1)
             col = 0
             for tc in tr.findall(W + "tc"):
                 pr = tc.find(W + "tcPr")
@@ -482,6 +488,18 @@ class Reader:
                     if "runs" in b:
                         b["runs"] = page_doc.norm_runs(b["runs"])
         out = {"id": self.new_id("t"), "type": "table", "cols": cols, "rows": rows}
+        tw_ = tbl.find(f"{W}tblPr/{W}tblW")  # 표 너비 - 본문 너비의 %(pct)로 적힌 것만 읽는다(절대 너비는 본문 너비에 맞춤 그대로)
+        if tw_ is not None and v(tw_, "type") == "pct":
+            raw = str(v(tw_, "w", "") or "")
+            try:
+                pct = float(raw[:-1]) if raw.endswith("%") else float(raw) / 50
+            except ValueError:
+                pct = 100
+            if 10 <= pct < 100:
+                out["width"] = round(pct)
+                jc = v(tbl.find(f"{W}tblPr/{W}jc"), "val")
+                if jc in ("center", "right", "end"):
+                    out["align"] = "center" if jc == "center" else "right"
         tb = tbl.find(f"{W}tblPr/{W}tblBorders")
         if tb is not None:  # 테두리 - 바깥이 없으면 배치용 표(none), 칸 사이 세로선만 있으면 inner-v
             has = lambda s: tb.find(W + s) is not None and v(tb.find(W + s), "val", "nil") not in ("nil", "none")  # noqa: E731
