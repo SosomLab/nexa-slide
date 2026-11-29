@@ -15,7 +15,14 @@
      restore(doc, file) → true,                           기록의 문서로 바꾼다(검사·실행 취소·저장은 화면이 - 저장은 action restore 로)
      onTab(t),                                            탭이 바뀐 뒤(속성 탭 그리기 등)
      bar() · groupBtns(g) · elsHtml(g, it) · click(e) → true(처리함 - 동기로 답한다) · onSeen() · onOff(off) · onHide(g)     화면 고유의 덧붙임(시트의 AI 표시 등)
-   }) → { P, showTab(t), tab(), loadChanges(more), loadHist(), renderChanges(), redraw(), marked(), isOn(g), restoreFrom(file, label), onVersion(v) } */
+     -- 아래는 고르는 것(없으면 지금 동작 그대로 - 슬라이드가 자기 글·모양을 지키려고 쓴다)
+     ownTabs: true,                                       탭 단추·패널 class 와 탭 기억은 화면이(showTab 은 P.tab 만 정하고 기록·변경을 읽는다 · 탭 막대 클릭도 화면이)
+     keys: {filter, off},                                 필터·표시 끄기를 기억하는 LS 키(없으면 prefix + "ChgFilter" · prefix + "ChgOff")
+     heading(t) → 글,                                     기록(t = "hist")·변경("chg") 탭 머리 글(없으면 "변경 - <제목>")
+     info(keep) → HTML · filters: [[k, 글, 설명]…] · say: {here, other(tab), ai, doc, seen, recent, off(off), tg(on, mine), more(n), histHint, histEmpty}     글
+     infoCls · hintStyle · recentWrap · fold,             설명 단추 class · 묶음 머리·항목 보조 글의 style · 최근 표를 감쌀 div class · 요소 목록 접기 기준(0 = 접지 않는다)
+     groupExtra(g) → HTML · itemHead(it) → HTML · recentRow(r, k, {orgBadge, ago}) → <tr>      묶음 머리 뒤(병합 충돌 상세 등) · 항목 제목 · 최근 수정 대상 한 행
+   }) → { P, showTab(t), tab(), loadChanges(more), loadHist(), renderChanges(), redraw(), marked(), isOn(g), isMine(g), seen(), chgSummary(sum), restoreFrom(file, label), onVersion(v), reset() } */
 (function (root) {
   "use strict";
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -28,16 +35,29 @@
 
   function mount(o) {
     const doc = document, $ = (s) => doc.querySelector(s), $$ = (s) => [...doc.querySelectorAll(s)];
-    const P = { tab: o.first || "reqs", changes: [], recent: [], latest: 0, keep: 0, more: false, filter: "all", info: false, shown: new Set(), hidden: new Set(), open: new Set(), off: false, loaded: false };
+    const P = { tab: o.first || "reqs", changes: [], recent: [], latest: 0, keep: 0, ver: null, more: false, filter: "all", info: false, shown: new Set(), hidden: new Set(), open: new Set(), off: false, loaded: false };
     const LS = o.LS, K = (k) => (o.prefix || "") + k, unit = o.unit || "장", skip = o.skip || [];
+    const KF = (o.keys && o.keys.filter) || K("ChgFilter"), KO = (o.keys && o.keys.off) || K("ChgOff");
+    const FIL = o.filters || FILTERS, fold = o.fold == null ? FOLD : o.fold, HINT = `class="hint"${o.hintStyle ? ` style="${esc(o.hintStyle)}"` : ""}`;
+    const say = Object.assign({
+      here: "현재 화면에서 수정", other: (t) => `다른 창(${t})에서 수정 - 협업`, ai: "AI 세션", doc: "문서",
+      seen: "최근 변경까지 확인한 것으로 - 모든 묶음을 미표시로", recent: "가장 최근 변경 묶음 3개를 표시(내 편집 포함)", off: () => "변경 기록을 보지 않고 작업 - 표시를 모두 감춘다",
+      tg: (on) => `이 묶음의 변경을 화면에 ${on ? "그만 표시" : "표시"}`, more: (n) => `${n}개 더`,
+      histHint: "이 화면이 저장할 때마다·밖에서 바뀌기 직전에 남긴 자동 백업입니다(최근 50개 - 장기 보관이 아닙니다). 무엇이 바뀌었는지는 변경 탭. 되돌리면 지금 상태도 기록에 남으므로 다시 돌아올 수 있습니다(Ctrl+Z 도 가능).",
+      histEmpty: "기록이 없습니다.",
+    }, o.say || {});
+    const heading = (t) => (o.heading ? o.heading(t) : `${t === "hist" ? "기록" : "변경"} - ${o.title()}`);
     const panel = (t) => $(o.panel ? o.panel(t) : "#sp-" + t), ready = () => (o.ready ? o.ready() : true);
     const seenKey = () => "chgSeen-" + o.id(), seen = () => +LS.get(seenKey(), 0);
 
     // ---------------------------------------------------------------- 탭
     function showTab(t) {
-      P.tab = t; LS.set(K("SideTab"), t === (o.first || "reqs") ? "" : t);
-      $$(`${o.tabs || "#sideTabs"} [data-stab]`).forEach((b) => b.classList.toggle("on", b.dataset.stab === t));
-      for (const k of ["props", "reqs", "hist", "chg"]) { const p = panel(k); if (p) p.classList.toggle("on", k === t); }
+      P.tab = t;
+      if (!o.ownTabs) {  // ownTabs = 탭 UI·기억은 화면이 맡는다(슬라이드)
+        LS.set(K("SideTab"), t === (o.first || "reqs") ? "" : t);
+        $$(`${o.tabs || "#sideTabs"} [data-stab]`).forEach((b) => b.classList.toggle("on", b.dataset.stab === t));
+        for (const k of ["props", "reqs", "hist", "chg"]) { const p = panel(k); if (p) p.classList.toggle("on", k === t); }
+      }
       if (t === "hist") loadHist();
       if (t === "chg") { if (!P.loaded) loadChanges(); else renderChanges(); }
       if (o.onTab) o.onTab(t);
@@ -49,8 +69,8 @@
       H.innerHTML = `<div class="hint">불러오는 중…</div>`;
       const r = await o.api("GET", `/api/history/${encodeURIComponent(o.id())}`);
       const list = r.ok && Array.isArray(r.data) ? r.data : [];
-      H.innerHTML = `<div class="sec"><h3>기록 - ${esc(o.title())}</h3><div class="hint">이 화면이 저장할 때마다·밖에서 바뀌기 직전에 남긴 자동 백업입니다(최근 50개 - 장기 보관이 아닙니다). 무엇이 바뀌었는지는 변경 탭. 되돌리면 지금 상태도 기록에 남으므로 다시 돌아올 수 있습니다(Ctrl+Z 도 가능).</div></div>
-        ${list.length ? list.map((h) => `<div class="hist"><span class="k ${esc(h.kind)}">${h.kind === "build" ? "빌드 전" : h.kind === "ext" ? "외부 변경 전" : "저장 전"}</span><span>${esc(String(h.at || "").replace("T", " "))}</span><span class="sp"></span><button class="chip sm" data-hf="${esc(h.file)}" data-hat="${esc(String(h.at || "").replace("T", " "))}">되돌리기</button></div>`).join("") : `<div class="hint">기록이 없습니다.</div>`}`;
+      H.innerHTML = `<div class="sec"><h3>${esc(heading("hist"))}</h3><div class="hint">${esc(say.histHint)}</div></div>
+        ${list.length ? list.map((h) => `<div class="hist"><span class="k ${esc(h.kind)}">${h.kind === "build" ? "빌드 전" : h.kind === "ext" ? "외부 변경 전" : "저장 전"}</span><span>${esc(String(h.at || "").replace("T", " "))}</span><span class="sp"></span><button class="chip sm" data-hf="${esc(h.file)}" data-hat="${esc(String(h.at || "").replace("T", " "))}">되돌리기</button></div>`).join("") : `<div class="hint">${esc(say.histEmpty)}</div>`}`;
     }
     /** 백업 시점으로 - 확인 → 그 시점 문서를 읽어 화면(o.restore)에 넘긴다. 화면이 실행 취소에 남기고 action restore 로 저장한다 */
     async function restoreFrom(file, label) {
@@ -66,11 +86,12 @@
     const orgKey = (g) => (g.origin === "editor" ? (isMine(g) ? "mine" : "editor") : g.origin);
     function orgTitle(g) {
       const a = g.actor || {}, out = [];
-      if (g.origin === "editor") out.push(isMine(g) ? "현재 화면에서 수정" : `다른 창(${a.tab || "?"})에서 수정 - 협업`);
-      if (g.origin === "claude") out.push(a.label ? `세션 ${a.label}` : "AI 세션", a.request ? `요청 ${a.request}` : "", g.confidence === "inferred" ? "정황으로 추정(세션 연결·처리 중 요청)" : "서버 API 로 저장(정확)");
+      if (g.origin === "editor") out.push(isMine(g) ? say.here : say.other(a.tab || "?"));
+      if (g.origin === "claude") out.push(a.label ? `세션 ${a.label}` : say.ai, a.request ? `요청 ${a.request}` : "", g.confidence === "inferred" ? "정황으로 추정(세션 연결·처리 중 요청)" : "서버 API 로 저장(정확)");
       if (g.origin === "build") out.push(a.note || "build_deck");
       if (g.origin === "external") out.push(g.action === "startup" ? "서버가 꺼진 사이에 바뀜(출처 모름)" : "출처를 알 수 없는 외부 변경(파일 직접 수정)");
       if (a.note && g.origin !== "build") out.push(a.note);
+      if (g.evidence && !g.evidence.merge) out.push("근거: " + JSON.stringify(g.evidence));
       if (g.merge) out.push(`병합 저장 ${g.merge.saves}회${g.merge.conflicts.length ? ` · 같은 곳 충돌 ${g.merge.conflicts.length}건` : ""}`);
       return out.filter(Boolean).join(" · ");
     }
@@ -100,11 +121,11 @@
     }
     async function loadChanges(more) {
       if (!ready()) return;
-      const before = more && P.changes.length ? `&before=${P.changes[P.changes.length - 1].seq}` : "";
-      const r = await o.api("GET", `/api/changes/${encodeURIComponent(o.id())}?group=1&recent=1&limit=40&gone=ok${before}`); if (!r.ok || (r.data && r.data.gone)) return;  // 그 사이 지워진 문서는 404 가 아니라 {gone:true}
+      const id = o.id(), before = more && P.changes.length ? `&before=${P.changes[P.changes.length - 1].seq}` : "";
+      const r = await o.api("GET", `/api/changes/${encodeURIComponent(id)}?group=1&recent=1&limit=40&gone=ok${before}`); if (!r.ok || id !== o.id() || (r.data && r.data.gone)) return;  // 그 사이 문서를 바꿨으면(한 창에서 여러 덱) 버린다 · 지워진 문서는 404 가 아니라 {gone:true}
       const gs = r.data.groups || [];
       P.changes = more ? P.changes.concat(gs) : gs;
-      if (!more) { P.recent = r.data.recent || []; P.latest = r.data.latest || 0; P.keep = r.data.keep; }
+      if (!more) { P.recent = r.data.recent || []; P.latest = r.data.latest || 0; P.keep = r.data.keep; P.ver = r.data.ver; }  // ver = 읽은 원장의 판(/api/version 의 changes 와 같은 값)
       P.more = !!r.data.more; P.loaded = true;
       redraw();
     }
@@ -113,13 +134,18 @@
       const cnt = (k) => P.changes.filter((g) => inFilter(g, k)).length;
       const list = P.changes.filter((g) => inFilter(g, P.filter));
       const recent = P.recent.filter((r) => r.exists).slice(0, 8);
-      box.innerHTML = `<div class="sec"><div class="chg-top"><h3>변경 - ${esc(o.title())}</h3>
-          <button class="chg-ibtn${P.info ? " on" : ""}" data-chg-info="1" title="설명 보기/숨기기"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6"/><circle cx="12" cy="7.5" r=".6" fill="currentColor"/></svg></button></div>
-        ${P.info ? `<div class="hint chg-info">이 화면·다른 창·AI·외부에서 문서가 바뀔 때마다 서버가 원장(최근 ${P.keep || 1000}건)에 ${esc(o.what || unit)} 단위로 남깁니다. 항목을 누르면 그 자리로 갑니다. 확인하지 않은 변경(내 편집 포함)은 화면에 ${esc(o.how || "파란 점선")}으로 표시하고, "확인함"은 지금까지를 미표시로, "최근 3개 표시"는 최근 묶음 3개를 표시, "표시 끄기"는 모든 표시를 감춥니다. 되돌리기는 백업(최근 50개)이 남아 있을 때만.</div>` : ""}
-        <div class="chg-fil">${FILTERS.map(([k, l, t]) => `<button data-chgf="${k}" class="${P.filter === k ? "on" : ""}" title="${esc(t)}">${l}${cnt(k) ? ` <b>${cnt(k)}</b>` : ""}</button>`).join("")}</div>
+      const rows = recent.map((r) => {
+        const k = [r.kind === "수정" ? "" : r.kind, ...(r.kinds || []), ...(r.extra || [])].filter(Boolean).join("·");
+        return o.recentRow ? o.recentRow(r, k, { orgBadge, ago }) : `<tr data-csid="${esc(r.sid)}"><td class="n" title="${esc(r.title || r.sid)}">${esc(r.title || r.sid)}</td><td class="hint" title="${esc(k)}">${esc(k)}</td><td class="o">${orgBadge(r)}</td><td class="hint a" title="${esc(r.ts || "")}">${esc(ago(r.ts))}</td></tr>`;
+      }).join("");
+      const tbl = `<table class="chg-tbl"><colgroup><col class="n"><col><col class="o"><col class="a"></colgroup>${rows}</table>`;
+      box.innerHTML = `<div class="sec"><div class="chg-top"><h3>${esc(heading("chg"))}</h3>
+          <button class="${esc(o.infoCls || "chg-ibtn")}${P.info ? " on" : ""}" data-chg-info="1" title="설명 보기/숨기기" aria-expanded="${P.info ? "true" : "false"}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6"/><circle cx="12" cy="7.5" r=".6" fill="currentColor"/></svg></button></div>
+        ${P.info ? `<div class="hint chg-info">${o.info ? o.info(P.keep) : `이 화면·다른 창·AI·외부에서 문서가 바뀔 때마다 서버가 원장(최근 ${P.keep || 1000}건)에 ${esc(o.what || unit)} 단위로 남깁니다. 항목을 누르면 그 자리로 갑니다. 확인하지 않은 변경(내 편집 포함)은 화면에 ${esc(o.how || "파란 점선")}으로 표시하고, "확인함"은 지금까지를 미표시로, "최근 3개 표시"는 최근 묶음 3개를 표시, "표시 끄기"는 모든 표시를 감춥니다. 되돌리기는 백업(최근 50개)이 남아 있을 때만.`}</div>` : ""}
+        <div class="chg-fil">${FIL.map(([k, l, t]) => `<button data-chgf="${k}" class="f-${k}${P.filter === k ? " on" : ""}" title="${esc(t)}">${l}${cnt(k) ? ` <b>${cnt(k)}</b>` : ""}</button>`).join("")}</div>
         ${o.bar ? o.bar() : ""}
-        <div class="chg-acts"><button class="chip sm" data-chg-seen="1" title="최근 변경까지 확인한 것으로 - 모든 묶음을 미표시로">확인함</button><button class="chip sm" data-chg-recent="1" title="가장 최근 변경 묶음 3개를 표시(내 편집 포함)">최근 3개 표시</button><button class="chip sm${P.off ? " on" : ""}" data-chg-off="1" title="변경 기록을 보지 않고 작업 - 표시를 모두 감춘다">${P.off ? "표시 켜기" : "표시 끄기"}</button></div></div>
-        ${recent.length ? `<div class="sec"><h3>최근 수정 대상</h3><table class="chg-tbl"><colgroup><col class="n"><col><col class="o"><col class="a"></colgroup>${recent.map((r) => { const k = [r.kind === "수정" ? "" : r.kind, ...(r.kinds || []), ...(r.extra || [])].filter(Boolean).join("·"); return `<tr data-csid="${esc(r.sid)}"><td class="n" title="${esc(r.title || r.sid)}">${esc(r.title || r.sid)}</td><td class="hint" title="${esc(k)}">${esc(k)}</td><td class="o">${orgBadge(r)}</td><td class="hint a" title="${esc(r.ts || "")}">${esc(ago(r.ts))}</td></tr>`; }).join("")}</table></div>` : ""}
+        <div class="chg-acts"><button class="chip sm" data-chg-seen="1" title="${esc(say.seen)}">확인함</button><button class="chip sm" data-chg-recent="1" title="${esc(say.recent)}">최근 3개 표시</button><button class="chip sm${P.off ? " on" : ""}" data-chg-off="1" title="${esc(say.off(P.off))}">${P.off ? "표시 켜기" : "표시 끄기"}</button></div></div>
+        ${recent.length ? `<div class="sec"><h3>최근 수정 대상</h3>${o.recentWrap ? `<div class="${esc(o.recentWrap)}">${tbl}</div>` : tbl}</div>` : ""}
         ${list.length ? list.map(groupHtml).join("") + (P.more ? `<div class="row" style="justify-content:center;margin:8px 0"><button class="chip sm" data-chg-more="1">더 보기</button></div>` : `<div class="hint" style="text-align:center;margin:8px 0">원장의 시작</div>`)
           : `<div class="hint">${P.changes.length ? "이 필터에 해당하는 변경이 없습니다." : "아직 기록된 변경이 없습니다."}</div>`}`;
     }
@@ -127,23 +153,24 @@
       const on = isOn(g), kcls = { 추가: "k-add", 삭제: "k-del" };
       const tag = g.action === "accept" ? " · AI 제안 받기" : g.action === "restore" ? " · 되돌리기" : g.action === "startup" ? " · 서버 꺼진 사이" : "";
       const fields = (g.fields || []).filter((f) => !skip.includes(f));
-      return `<div class="chg-rec${on ? " on" : ""}"><div class="chg-h"><b title="${esc(g.ts || "")}${g.count > 1 ? ` ~ ${esc(g.ts_end || "")}` : ""}">${esc(dayText(g.ts))} ${esc(hhmm(g.ts))}</b>${orgBadge(g)}<span class="hint">${g.actor && g.actor.label ? esc(g.actor.label) + " · " : ""}${esc(chgSummary(g.summary))}${fields.length ? ` · 문서 ${esc(fields.join("·"))}` : ""}${g.count > 1 ? ` · 저장 ${g.count}회` : ""}${tag}${g.merge ? ` · <span class="chg-mtag">병합${g.merge.conflicts.length ? ` · 충돌 ${g.merge.conflicts.length}` : ""}</span>` : ""}</span>
+      return `<div class="chg-rec${on ? " on" : ""}"><div class="chg-h"><b title="${esc(g.ts || "")}${g.count > 1 ? ` ~ ${esc(g.ts_end || "")}` : ""}">${esc(dayText(g.ts))} ${esc(hhmm(g.ts))}</b>${orgBadge(g)}<span ${HINT}>${g.actor && g.actor.label ? esc(g.actor.label) + " · " : ""}${esc(chgSummary(g.summary))}${fields.length ? ` · ${esc(say.doc)} ${esc(fields.join("·"))}` : ""}${g.count > 1 ? ` · 저장 ${g.count}회${g.approx ? "(요약)" : ""}` : ""}${tag}${g.merge ? ` · <span class="chg-mtag" title="그 사이 바뀐 내용과 합쳐 저장됨(동시 편집)">병합${g.merge.conflicts.length ? ` · 충돌 ${g.merge.conflicts.length}` : ""}</span>` : ""}</span>
         ${g.backupExists ? `<button class="chip sm" data-chg-restore="${esc(g.backup)}" data-chg-at="${esc((g.ts || "").replace("T", " ").slice(0, 16))}" title="이 변경 직전 상태로 되돌린다(지금 상태도 기록에 남는다)">직전으로</button>` : `<button class="chip sm" disabled title="백업이 50개 상한으로 지워져 되돌릴 수 없습니다">직전으로</button>`}
         ${o.groupBtns ? o.groupBtns(g) : ""}
-        <button class="chip sm chg-tg" data-chg-tg="${g.seq}" title="이 묶음의 변경을 화면에 ${on ? "그만 표시" : "표시"}">${on ? "숨기기" : "표시"}</button></div>` +
+        <button class="chip sm chg-tg" data-chg-tg="${g.seq}" title="${esc(say.tg(on, isMine(g)))}">${on ? "숨기기" : "표시"}</button></div>` +
+        (o.groupExtra ? o.groupExtra(g) : "") +
         (g.items || []).map((it) => `<div class="chg-it${it.gone ? " gone" : ""}" ${it.gone ? "" : `data-csid="${esc(it.sid)}"`}>
-          <span class="k ${kcls[it.kind] || ""}">${esc(it.kind)}</span> <b>${esc(it.title || it.sid)}</b>${it.moved ? ` <span class="hint">(순서 ${it.moved[0]} → ${it.moved[1]})</span>` : ""}${it.extra && it.extra.length ? ` <span class="hint">· ${esc(it.extra.join("·"))}</span>` : ""}${it.truncated ? ` <span class="hint">· ${it.truncated}개 더</span>` : ""}
+          <span class="k ${kcls[it.kind] || ""} ${esc(it.kind)}">${esc(it.kind)}</span> ${o.itemHead ? o.itemHead(it) : `<b>${esc(it.title || it.sid)}</b>`}${it.moved ? ` <span ${HINT}>(순서 ${it.moved[0]} → ${it.moved[1]})</span>` : ""}${it.extra && it.extra.length ? ` <span ${HINT}>· ${esc(it.extra.join("·"))}</span>` : ""}${it.truncated ? ` <span ${HINT}>· ${esc(say.more(it.truncated))}</span>` : ""}
           ${o.elsHtml ? o.elsHtml(g, it) : elsHtml(g, it)}</div>`).join("") + `</div>`;
     }
     /** 항목의 요소 목록 - FOLD 개보다 많으면 접어서 종류별 개수 + 앞 FOLD 개만, 펼치면 최대 MAXEL 개(P.open 에 펼친 항목) */
     function elsHtml(g, it) {
       const els = it.els || [], key = `${g.seq}|${it.sid}`, open = P.open.has(key);
       const row = (e) => `<div class="chg-el${e.gone ? " gone" : ""}" ${e.gone ? "" : `data-cel="${esc(e.id)}"`}>${e.id !== it.sid ? `<code>${esc(e.id)}</code> ` : ""}${esc((e.kinds || []).join("·"))}${e.before || e.after ? `<div class="chg-tx">${e.before ? `<s>${esc(e.before)}</s>` : ""}${e.before && e.after ? " → " : ""}${e.after ? `<span>${esc(e.after)}</span>` : ""}</div>` : ""}</div>`;
-      if (els.length <= FOLD) return els.map(row).join("");
+      if (!fold || els.length <= fold) return els.map(row).join("");  // fold 0 = 접지 않고 모두(슬라이드)
       const by = new Map(); for (const e of els) for (const k of e.kinds || ["변경"]) by.set(k, (by.get(k) || 0) + 1);
-      const rest = els.length - FOLD + (it.truncated || 0);
-      const bar = `<div class="chg-fold"><span class="hint">${[...by].map(([k, n]) => `${esc(k)} <b>${n}</b>`).join(" · ")}</span><button class="chip sm" data-chg-fold="${esc(key)}" title="${open ? "앞 " + FOLD + "개만 보기" : "목록 모두 보기"}">${open ? "접기" : `펼치기 · ${rest}개 더`}</button></div>`;
-      const shown = open ? els.slice(0, MAXEL) : els.slice(0, FOLD);
+      const rest = els.length - fold + (it.truncated || 0);
+      const bar = `<div class="chg-fold"><span class="hint">${[...by].map(([k, n]) => `${esc(k)} <b>${n}</b>`).join(" · ")}</span><button class="chip sm" data-chg-fold="${esc(key)}" title="${open ? "앞 " + fold + "개만 보기" : "목록 모두 보기"}">${open ? "접기" : `펼치기 · ${rest}개 더`}</button></div>`;
+      const shown = open ? els.slice(0, MAXEL) : els.slice(0, fold);
       return bar + shown.map(row).join("") + (open && els.length > MAXEL ? `<div class="hint" style="margin-left:14px">… ${els.length - MAXEL}개 더</div>` : "")
         + (open ? `<div class="chg-fold end"><button class="chip sm" data-chg-fold="${esc(key)}">접기</button></div>` : "");
     }
@@ -152,10 +179,10 @@
       const t = e.target;
       if (o.click && o.click(e)) return;  // 화면 고유 단추 - 바로(동기로) 답한다: 기다리면 아래의 접기·표시 전환이 한 박자 늦게 그려진다
       if (t.closest("[data-chg-info]")) { P.info = !P.info; return renderChanges(); }
-      const f = t.closest("[data-chgf]"); if (f) { P.filter = f.dataset.chgf; LS.set(K("ChgFilter"), P.filter === "all" ? "" : P.filter); return renderChanges(); }
+      const f = t.closest("[data-chgf]"); if (f) { P.filter = f.dataset.chgf; LS.set(KF, P.filter === "all" ? "" : P.filter); return renderChanges(); }
       if (t.closest("[data-chg-seen]")) { LS.set(seenKey(), P.latest); P.shown.clear(); P.hidden.clear(); if (o.onSeen) o.onSeen(); return redraw(); }  // 확인함 - 지금까지의 변경을 화면에서 그만 표시한다
       if (t.closest("[data-chg-recent]")) { P.changes.slice(0, 3).forEach((g) => { P.hidden.delete(g.seq); P.shown.add(g.seq); }); return redraw(); }
-      if (t.closest("[data-chg-off]")) { P.off = !P.off; LS.set(K("ChgOff"), P.off ? "1" : ""); if (o.onOff) o.onOff(P.off); return redraw(); }
+      if (t.closest("[data-chg-off]")) { P.off = !P.off; LS.set(KO, P.off ? "1" : ""); if (o.onOff) o.onOff(P.off); return redraw(); }
       if (t.closest("[data-chg-more]")) return loadChanges(true);
       const fd = t.closest("[data-chg-fold]");
       if (fd) {  // 요소 목록 접기·펼치기 - 접으면 그 항목 머리가 보이게
@@ -179,13 +206,14 @@
     }
 
     // ---------------------------------------------------------------- 시작·훅
-    P.filter = LS.get(K("ChgFilter"), "") || "all"; P.off = LS.get(K("ChgOff"), "") === "1";
-    const bar = $(o.tabs || "#sideTabs"); if (bar) bar.addEventListener("click", (e) => { const b = e.target.closest("[data-stab]"); if (b) showTab(b.dataset.stab); });
+    P.filter = LS.get(KF, "") || "all"; P.off = LS.get(KO, "") === "1";    const bar = o.ownTabs ? null : $(o.tabs || "#sideTabs"); if (bar) bar.addEventListener("click", (e) => { const b = e.target.closest("[data-stab]"); if (b) showTab(b.dataset.stab); });
     const hp = panel("hist"); if (hp) hp.addEventListener("click", async (e) => { const b = e.target.closest("[data-hf]"); if (b && (await restoreFrom(b.dataset.hf, b.dataset.hat))) loadHist(); });
     const cp = panel("chg"); if (cp) cp.addEventListener("click", onChgClick);
     let lastVer = null;
     return {
-      P, showTab, tab: () => P.tab, loadChanges, loadHist, renderChanges, redraw, drawMarks, marked, isOn, restoreFrom, orgBadge,
+      P, showTab, tab: () => P.tab, loadChanges, loadHist, renderChanges, redraw, drawMarks, marked, isOn, isMine, seen, chgSummary, restoreFrom, orgBadge,
+      /** 문서가 바뀔 때(한 창에서 여러 덱) - 앞 문서의 목록·표시 상태를 비운다(필터·표시 끄기·설명 열림은 그대로). 다시 읽기는 부르는 쪽이 */
+      reset() { Object.assign(P, { changes: [], recent: [], latest: 0, ver: null, more: false, loaded: false }); P.shown.clear(); P.hidden.clear(); P.open.clear(); lastVer = null; },
       /** 기억해 둔 탭으로 연다(문서를 읽은 뒤 한 번) + 원장 첫 읽기 */
       start() { const t = LS.get(K("SideTab"), ""); showTab(t || o.first || "reqs"); if (!P.loaded) loadChanges(); },
       /** 판(/api/version)이 올 때 - 원장이 바뀌었으면 다시 읽는다 */
