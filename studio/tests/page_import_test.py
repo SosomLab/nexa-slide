@@ -210,5 +210,21 @@ check("개체 왕복 - 문단 기준(음수) · 채움 · 선 없음 · 글 뒤 
 check("개체 왕복 - 화살표(끝 화살촉)·위로 뒤집기 · 중괄호", _ob["arrow"].get("flip") is True and "blocks" not in _ob["arrow"] and (_ob["brace-l"]["w"], _ob["brace-l"]["h"]) == (4, 30), (_ob["arrow"], _ob["brace-l"]))
 check("개체 왕복 - 옮긴 도형에는 '옮기지 않았다' 경고가 없다", not any("옮기지" in w or "글만" in w for w in _ow), _ow)
 
+# 떠 있는 그림 왕복(d1dc664) - 쪽 기준 글 앞 · 문단 기준 글 뒤 · 위아래 → 그림 개체(자리·크기·z·wrap·설명 · 매인 문단)
+_fi = _P2.new_page("fi", "떠 있는 그림")
+_fi["blocks"] = [{"id": "p1", "type": "p", "runs": [{"t": "첫 문단"}]}, {"id": "p2", "type": "p", "runs": [{"t": "둘째 문단"}]}]
+_fi["objects"] = [{"id": "g1", "type": "image", "src": "assets/a.png", "anchor": "p1", "rel": "page", "x": 30, "y": 40, "w": 50, "h": 25, "alt": "앞 그림"},
+                  {"id": "g2", "type": "image", "src": "assets/a.png", "anchor": "p1", "rel": "para", "x": 5, "y": 2, "w": 40, "h": 20, "z": "behind"},
+                  {"id": "g3", "type": "image", "src": "assets/a.png", "anchor": "p2", "rel": "para", "x": 0, "y": 0, "w": 60, "h": 30, "wrap": "topbottom"}]
+_fr, _fimg, _fw = I.read(_X2.build(_fi, images={"assets/a.png": (png(4, 2), 400, 200)}), doc_id="fg", title="떠 있는 그림")
+_fpid = {b["id"]: "".join(r["t"] for r in b.get("runs") or []) for b in _fr["blocks"] if b["type"] == "p"}
+_fs = lambda o: {k: o.get(k) for k in ("type", "rel", "x", "y", "w", "h", "z", "wrap", "alt")} | {"anchor": _fpid.get(o.get("anchor"))}  # noqa: E731
+_want = [_fs({**o, "anchor": o["anchor"]}) | {"anchor": {"p1": "첫 문단", "p2": "둘째 문단"}[o["anchor"]], "rel": o.get("rel", "page")} for o in _fi["objects"]]
+_got = [_fs(o) for o in _fr.get("objects") or []]
+check("떠 있는 그림 왕복 - 3개 · 자리·크기·글 뒤·위아래·설명·매인 문단 같음", _got == _want, {"보냄": _want, "받음": _got})
+check("떠 있는 그림 왕복 - 그림 파일을 꺼냄 · 본문에 그림 블록이 생기지 않음 · 형식 검사 통과 · 둘러싸기 경고 없음",
+      len(_fimg) >= 1 and all((o.get("src") or "") in _fimg for o in _fr.get("objects") or []) and not [b for b in _fr["blocks"] if b["type"] == "image"]
+      and _P2.validate(_P2.normalize(_fr)) is None and not any("둘러싸기" in w for w in _fw), (list(_fimg), _fw, _P2.validate(_P2.normalize(_fr))))
+
 print(f"\n실패 {len(fails)}" if fails else f"\n전부 통과 ({n}사례)")
 sys.exit(1 if fails else 0)
