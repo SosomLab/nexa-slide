@@ -312,7 +312,7 @@
     const dr = reqsOf(s.id, "draft").length, op = reqsOf(s.id, "open").length, wk = reqsOf(s.id, "working").length;
     return `<div class="thumb${i === S.cur ? " cur" : ""}" data-i="${i}" draggable="true"><span class="num">${i + 1}</span>
       <div class="vp">${Render.renderSlide(s, i + 1)}</div>
-      <div class="tools"><button data-act="dup" title="복제">복제</button><button data-act="del" title="삭제">삭제</button></div>
+      <div class="tools"><button data-act="dup" title="슬라이드 복제" aria-label="복제">⧉</button><button data-act="del" title="슬라이드 삭제" aria-label="삭제">🗑</button></div>
       <div class="badges">${s.hidden ? `<span class="bd hid" title="숨김 슬라이드 - 발표·인쇄에서 건너뜀">숨김</span>` : ""}${dr ? `<span class="bd draft" title="보내지 않은 요청 메모">✎ ${dr}</span>` : ""}${op ? `<span class="bd req" title="세션에 보낸 요청(대기)">요청${op}</span>` : ""}${wk ? `<span class="bd work" title="세션 처리 중">처리${wk}</span>` : ""}${chgOf(s.id) ? `<span class="bd chg" title="내 편집이 아닌 변경이 있는 슬라이드 - 변경 탭">변경${chgOf(s.id).size || ""}</span>` : ""}${chkBadge(s.id)}</div></div>`;
   }
   function chkBadge(sid) {
@@ -2267,16 +2267,12 @@ ${names}
     if (!list.length) { toast("그림 파일(png·jpg·gif·webp·svg)만 넣을 수 있습니다", 4000); return; }
     const ids = []; let k = 0;
     for (const f of list) {
-      const dataUrl = await new Promise((res, rej) => { const rd = new FileReader(); rd.onload = () => res(String(rd.result)); rd.onerror = rej; rd.readAsDataURL(f); }).catch(() => null);
-      if (!dataUrl) { toast("파일을 읽지 못했습니다"); continue; }
-      const [nw, nh] = await imageSize(dataUrl);
-      const name = f.name && f.name !== "image.png" ? f.name : `clip-${new Date().toISOString().slice(11, 19).replace(/:/g, "")}.${(f.type.split("/")[1] || "png").replace("jpeg", "jpg").replace("svg+xml", "svg")}`;
-      const r = await api("POST", "/api/image", { name, type: f.type, data: dataUrl.split(",")[1] || "" });
-      if (!r.ok) { toast("그림을 올리지 못했습니다: " + ((r.data && r.data.error) || r.status), 5000); continue; }
-      const sc = Math.min(1, IMG_MAX[0] / nw, IMG_MAX[1] / nh), w = Math.max(8, Math.round(nw * sc)), h = Math.max(8, Math.round(nh * sc));
+      const r = await NexaImage.upload(api, f);  // 읽기 · 크기 재기 · 올리기 = 공용(nexa-image.js - 시트·페이지와 같은 함수)
+      if (!r.ok) { toast("그림을 올리지 못했습니다: " + r.error, 5000); continue; }
+      const [w, h] = NexaImage.fit(r.nw || 320, r.nh || 200, IMG_MAX[0], IMG_MAX[1], 8);
       const cx = at ? at.x : 640, cy = at ? at.y : 360;
       if (!ids.length) snapshot();
-      const el = { id: newElId(s), type: "image", x: Math.round(Math.max(0, Math.min(1280 - w, cx - w / 2 + k * 24))), y: Math.round(Math.max(0, Math.min(720 - h, cy - h / 2 + k * 24))), w, h, src: r.data.src };
+      const el = { id: newElId(s), type: "image", x: Math.round(Math.max(0, Math.min(1280 - w, cx - w / 2 + k * 24))), y: Math.round(Math.max(0, Math.min(720 - h, cy - h / 2 + k * 24))), w, h, src: r.src };
       s.elements.push(el); ids.push(el.id); k++;
     }
     if (ids.length) { setSelection(ids); afterChange(); toast(`그림 ${ids.length}개를 넣었습니다 - assets/images/`); }

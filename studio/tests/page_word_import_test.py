@@ -103,7 +103,7 @@ def main():
     row("둘째 표(5c4f9b2) - 너비 60% · 가운데 · 1행 최소 높이 ≈12mm · 2행 정확한 높이 ≈7.1mm(최소로 읽음) · 칸 세로 맞춤 = 원본 vAlign((2,2) 가운데)", f"width 60 · center · h [12, 7.1] · valign {want_va}",
         json.dumps({"width": t2.get("width"), "align": t2.get("align"), "h": hs, "valign": va}, ensure_ascii=False), ok_w, xml_around(dx, "너비11", 900))
     nimg = sum(1 for b in bl if b["type"] == "image")
-    row("그림 수", 1, f"{nimg} (꺼낸 파일 {len(images)})", nimg == 1 and len(images) == 1, xml_around(dx, "<w:drawing", 300))
+    row("그림 수 - 글자처럼 놓인 그림 블록 1 · 꺼낸 파일 = 1 + 떠 있는 그림 2", 1, f"{nimg} (꺼낸 파일 {len(images)})", nimg == 1 and len(images) == 3, xml_around(dx, "<w:drawing", 300))
     row("쪽 나누기", "break 1", kinds.count("break"), kinds.count("break") >= 1, xml_around(dx, 'w:type="page"', 200))
     hd = text(((doc.get("page") or {}).get("header") or {}).get("blocks", [{}])[0].get("runs") if ((doc.get("page") or {}).get("header") or {}).get("blocks") else [])
     num = (doc.get("page") or {}).get("number") or {}
@@ -111,7 +111,7 @@ def main():
     row("쪽 번호(머리말 필드)", "number.show 또는 경고", json.dumps(num, ensure_ascii=False), bool(num.get("show")) or any("쪽 번호" in w for w in warns), next(iter(hdrs.values()), "")[:600])
     wtxt = " | ".join(warns)
     # b3d6d8e 부터 떠 있는 글 상자(기본 도형)는 개체로 들어온다 - 본문 문단에는 없고, 개체 하나(사각형 · 안의 글 · 자리·크기 > 0 · 매인 문단이 본문에 있음)
-    objs = doc.get("objects") or []
+    objs = [o for o in doc.get("objects") or [] if o.get("type") != "image"]  # 그림 개체(d1dc664)는 아래에서 따로 본다
     tbx = [o for o in objs if "글 상자 글" in " ".join(text(b.get("runs")) for b in (o.get("blocks") or []))]
     inbody = [text(b.get("runs")) for b in paras if "글 상자 글" in text(b.get("runs"))]
     ids = {b.get("id") for b in bl}
@@ -119,6 +119,16 @@ def main():
     row("글 상자 - 개체 1개(안의 글 '글 상자 글' · 자리·크기 > 0 · 매인 문단 있음) · 본문 문단에는 없음", "개체 1 · 본문 0",
         json.dumps({"objs": len(objs), "tbx": [{k: o.get(k) for k in ("shape", "x", "y", "w", "h", "anchor", "rel")} for o in tbx], "inbody": len(inbody)}, ensure_ascii=False),
         len(tbx) == 1 and len(objs) == 1 and not inbody and o0.get("w", 0) > 0 and o0.get("h", 0) > 0 and (o0.get("x", 0) > 0 or o0.get("y", 0) > 0) and o0.get("anchor") in ids, xml_around(dx, "상자 글", 300))
+    # 떠 있는 그림(d1dc664) - Word 가 만든 글 뒤 · 위아래 그림 → 그림 개체(문단 기준 · 자리·크기 · z behind / wrap topbottom · 매인 문단)
+    pid = {b.get("id"): text(b.get("runs")) for b in paras}
+    gi = [o for o in doc.get("objects") or [] if o.get("type") == "image"]
+    near = lambda a_, b_: a_ is not None and abs(a_ - b_) <= 0.5  # noqa: E731
+    gb = next((o for o in gi if pid.get(o.get("anchor")) == "떠 있는 그림 문단"), {})
+    gt = next((o for o in gi if pid.get(o.get("anchor")) == "위아래 그림 문단"), {})
+    ok_g = (len(gi) == 2 and gb.get("rel") == "para" and gb.get("z") == "behind" and not gb.get("wrap") and near(gb.get("w"), 31.8) and near(gb.get("h"), 15.9) and near(gb.get("x"), 21.2) and near(gb.get("y"), 2.1)
+            and gt.get("rel") == "para" and gt.get("wrap") == "topbottom" and not gt.get("z") and near(gt.get("w"), 28.2) and near(gt.get("h"), 14.1) and all(o.get("src") in images for o in gi))
+    row("떠 있는 그림 2개 - 글 뒤(문단 기준 21.2·2.1mm · 31.8×15.9) · 위아래(wrap topbottom · 28.2×14.1) · 매인 문단 · 파일 꺼냄", "그림 개체 2",
+        json.dumps([{k: o.get(k) for k in ("rel", "x", "y", "w", "h", "z", "wrap")} | {"anchor": pid.get(o.get("anchor"))} for o in gi], ensure_ascii=False), ok_g, xml_around(dx, "떠 있는 그림 문단", 1500))
     fns = [r.get("fn") for b in paras for r in (b.get("runs") or []) if r.get("fn")]  # 12196f5 부터 각주는 경고가 아니라 글 조각 fn 으로 들어온다
     row("각주 - 글 조각 fn '각주 글' 1개(경고 아님)", "fn 1개", fns, len(fns) == 1 and "각주 글" in fns[0] and not re.search("각주", wtxt), xml_around(dx, "footnoteReference", 300))
     row("경고 - 글 상자·떠 있는 개체 경고 없음(개체로 옮겨짐)", "경고 없음", wtxt[:200], not re.search("글 상자|떠 있는|도형|개체", wtxt))

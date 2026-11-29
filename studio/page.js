@@ -236,13 +236,113 @@
     }
     t.appendChild(body);
     t.addEventListener("contextmenu", (e) => { const td = e.target.closest("td,th"); if (!td) return; e.preventDefault(); tableMenu(b.id, td.dataset.id, { x: e.clientX, y: e.clientY }); });
+    bindColDrag(t, b);
+    bindCellRange(t, b);
     return t;
+  }
+  // ---- 여러 칸 범위 선택: 칸에서 다른 칸으로 끌거나, 한 칸에 커서를 두고 다른 칸을 Shift+누르면 그 둘을 모서리로 하는 직사각형의 칸들이 골라진다(S.csel).
+  //      표시는 화면의 td 에 class 만(문서에는 남지 않는다). 속성 탭의 칸 채우기·세로 맞춤·합치기가 고른 칸 모두에 적용된다
+  /** 표의 칸들이 격자에서 차지하는 자리 - [{c, r, col, cs, rs}] */
+  function cellBoxes(t) {
+    const out = []; tableGrid(t).forEach((line, r) => line.forEach((y) => { const [cs, rs] = spanOf(y.c); out.push({ c: y.c, r, col: y.col, cs, rs }); }));
+    return out;
+  }
+  /** 두 칸을 모서리로 하는 직사각형 안의 칸 id 들 - 합친 칸이 걸치면 그 칸이 다 들어오게 넓힌다 */
+  function rangeIds(t, aId, zId) {
+    const bx = cellBoxes(t), a = bx.find((x) => x.c.id === aId), z = bx.find((x) => x.c.id === zId); if (!a || !z) return [];
+    let r0 = Math.min(a.r, z.r), r1 = Math.max(a.r + a.rs, z.r + z.rs), c0 = Math.min(a.col, z.col), c1 = Math.max(a.col + a.cs, z.col + z.cs);
+    const hit = (x) => x.r < r1 && x.r + x.rs > r0 && x.col < c1 && x.col + x.cs > c0;
+    for (let grown = true; grown;) { grown = false; for (const x of bx) if (hit(x) && (x.r < r0 || x.r + x.rs > r1 || x.col < c0 || x.col + x.cs > c1)) { r0 = Math.min(r0, x.r); r1 = Math.max(r1, x.r + x.rs); c0 = Math.min(c0, x.col); c1 = Math.max(c1, x.col + x.cs); grown = true; } }
+    return bx.filter(hit).map((x) => x.c.id);
+  }
+  function drawCellRange() {
+    for (const x of document.querySelectorAll("#ed .pg-csel")) x.classList.remove("pg-csel");
+    if (!S.csel) return;
+    const t = blockAt(S.csel.tid), live = t && t.type === "table" ? new Set(t.rows.flatMap((r) => r.cells.map((c) => c.id))) : new Set();
+    S.csel.ids = S.csel.ids.filter((id) => live.has(id));
+    if (S.csel.ids.length < 2) { S.csel = null; return; }
+    const want = new Set(S.csel.ids);
+    for (const td of document.querySelectorAll("#ed td[data-id], #ed th[data-id]")) if (want.has(td.dataset.id) && !td.closest("tr.pg-headrep")) td.classList.add("pg-csel");
+  }
+  function clearCellRange() { if (!S.csel) return; S.csel = null; drawCellRange(); }
+  function setCellRange(tid, aId, zId) {
+    const t = blockAt(tid); if (!t) return;
+    const ids = rangeIds(t, aId, zId);
+    S.csel = ids.length > 1 ? { tid, ids, a: aId } : null;
+    drawCellRange(); renderProps(true);
+  }
+  /** 지금 고른 칸들의 id - 범위가 없으면 커서가 있는 칸 하나 */
+  const pickedCells = (tid, cid) => (S.csel && S.csel.tid === tid && S.csel.ids.length > 1 ? S.csel.ids : [cid]);
+  function bindCellRange(t, b) {
+    let anchor = null;
+    const tdOf = (e) => { const td = e.target.closest && e.target.closest("td,th"); return td && td.dataset.id && td.closest("table") === t && !td.closest("tr.pg-headrep") ? td : null; };
+    t.addEventListener("mousedown", (e) => {
+      if (e.button !== 0) return;
+      const td = tdOf(e); if (!td) return;
+      if (e.shiftKey && cur !== ed && S.cell && S.cell.tid === b.id && S.cell.cid !== td.dataset.id) { e.preventDefault(); setCellRange(b.id, S.cell.cid, td.dataset.id); return; }
+      if (S.csel) { clearCellRange(); renderProps(true); }
+      anchor = td.dataset.id;
+    });
+    t.addEventListener("mousemove", (e) => {
+      if (!anchor) return;
+      if (!(e.buttons & 1)) { anchor = null; return; }
+      const td = tdOf(e); if (!td || (td.dataset.id === anchor && !S.csel)) return;
+      e.preventDefault(); const sl = getSelection(); if (sl && !sl.isCollapsed) sl.collapseToStart();  // 칸을 넘어가면 글 선택이 아니라 칸 선택
+      if (!S.csel || S.csel.z !== td.dataset.id) { setCellRange(b.id, anchor, td.dataset.id); if (S.csel) S.csel.z = td.dataset.id; }
+    });
+  }
+  /** 고른 칸들을 하나로 합친다 - 직사각형일 때만. 글은 왼쪽 위 칸에 차례로 모으고, 통째로 비게 된 행은 없앤다. 돌려주는 값 = 남은 칸 id(못 합치면 null) */
+  function mergeRange(x, ids) {
+    const want = new Set(ids), bx = cellBoxes(x).filter((y) => want.has(y.c.id)); if (bx.length < 2) return null;
+    const r0 = Math.min(...bx.map((y) => y.r)), r1 = Math.max(...bx.map((y) => y.r + y.rs)), c0 = Math.min(...bx.map((y) => y.col)), c1 = Math.max(...bx.map((y) => y.col + y.cs));
+    const first = bx.find((y) => y.r === r0 && y.col === c0);
+    if (!first || bx.reduce((a, y) => a + y.cs * y.rs, 0) !== (r1 - r0) * (c1 - c0)) return null;
+    const keep = first.c, full = (o) => (o.blocks || []).filter((p) => !(T.isText(p) && !p.runs.length));
+    keep.blocks = [...full(keep), ...bx.filter((y) => y !== first).sort((p, q) => p.r - q.r || p.col - q.col).flatMap((y) => full(y.c))];
+    if (!keep.blocks.length) keep.blocks = [newPara()];
+    for (const row of x.rows) row.cells = row.cells.filter((c) => c === keep || !want.has(c.id));
+    let rs = r1 - r0; const cs = c1 - c0;
+    for (let r = r1 - 1; r > r0; r--) if (!x.rows[r].cells.length) { x.rows.splice(r, 1); rs--; }
+    if (cs > 1) keep.colspan = cs; else delete keep.colspan;
+    if (rs > 1) keep.rowspan = rs; else delete keep.rowspan;
+    return keep.id;
+  }
+  /** 열 경계 끌기 - 칸 사이 세로 선 가까이(±4px)에서 누르고 끌면 그 경계 양쪽 두 열의 너비가 바뀐다(표 너비는 그대로 - Word 와 같다).
+   *  표 DOM 에 손잡이를 넣지 않는다(쪽 나눔이 표를 그대로 본다) - 경계 자리는 모델의 열 비율로 계산하고, 끄는 동안은 col 너비만 바꿨다가 놓을 때 한 번 적는다(실행 취소 한 단계) */
+  function bindColDrag(t, b) {
+    const tot = () => b.cols.reduce((a, c) => a + c, 0) || 1;
+    const edgeAt = (e) => {
+      if (S.printing || b.cols.length < 2 || !(e.target.closest && e.target.closest("td,th"))) return -1;
+      const r = t.getBoundingClientRect(), all = tot(); let x = r.left;
+      for (let k = 0; k < b.cols.length - 1; k++) { x += b.cols[k] / all * r.width; if (Math.abs(e.clientX - x) <= 4) return k; }
+      return -1;
+    };
+    let drag = null;
+    t.addEventListener("mousemove", (e) => { if (!drag) t.classList.toggle("pg-colrz", edgeAt(e) >= 0); });
+    t.addEventListener("mouseleave", () => { if (!drag) t.classList.remove("pg-colrz"); });
+    t.addEventListener("mousedown", (e) => {
+      const k = e.button === 0 ? edgeAt(e) : -1; if (k < 0) return;
+      e.preventDefault(); e.stopPropagation();
+      const all = tot(), tw = t.getBoundingClientRect().width || 1, x0 = e.clientX, a0 = b.cols[k], sum = a0 + b.cols[k + 1], min = Math.min(sum / 2, all * 0.03), cols = [...t.querySelectorAll("colgroup col")];
+      drag = { next: null }; t.classList.add("pg-colrz");
+      const mv = (ev) => {
+        const na = Math.max(min, Math.min(sum - min, a0 + (ev.clientX - x0) / tw * all));
+        drag.next = b.cols.map((c, j) => (j === k ? na : j === k + 1 ? sum - na : c));
+        if (cols[k]) cols[k].style.width = (na / all * 100).toFixed(3) + "%"; if (cols[k + 1]) cols[k + 1].style.width = ((sum - na) / all * 100).toFixed(3) + "%";
+      };
+      const up = () => {
+        window.removeEventListener("mousemove", mv, true); window.removeEventListener("mouseup", up, true);
+        const next = drag.next; drag = null; t.classList.remove("pg-colrz");
+        if (next) changeTable(b.id, (x) => { x.cols = next.map(r1); return x; }, S.cell && S.cell.tid === b.id ? S.cell.cid : null, true);
+      };
+      window.addEventListener("mousemove", mv, true); window.addEventListener("mouseup", up, true);
+    }, true);
   }
   /** 표를 바꾼다 - fn(표 사본) 이 고친 표로 블록을 갈아 끼운다(새 객체라 표가 다시 그려진다). null 을 돌려주면 표를 지운다 */
   function changeTable(tid, fn, keep, noFocus) {
     const i = blocks().findIndex((b) => b.id === tid); if (i < 0) return;
     snapshot("format");
-    const next = fn(JSON.parse(JSON.stringify(blocks()[i])));
+    const next = fn(JSON.parse(JSON.stringify(blocks()[i]))), range = S.csel && S.csel.tid === tid ? S.csel : null;  // 다시 그리는 사이 칸 범위가 풀린다 - 끝에 되살린다
     S.deck.blocks = next ? blocks().map((b, k) => (k === i ? next : b)) : blocks().filter((_, k) => k !== i);
     if (!S.deck.blocks.some(T.isText)) S.deck.blocks.push(newPara());
     cur = ed; S.cell = null; ed.refresh(); afterChange();
@@ -252,6 +352,7 @@
       cur = k.ce; S.cell = { tid, cid: keep };
       if (!noFocus) { k.host.focus(); const rg = document.createRange(); rg.selectNodeContents(k.host); rg.collapse(false); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(rg); }
     }
+    S.csel = range && next && S.cell ? range : null; drawCellRange();
   }
   /** 지금 글을 치고 있는(또는 속성 탭이 가리키는) 표 칸 - {t: 표, ri, ci, row, c, col: 격자 열 번호}. 칸 밖이면 null */
   function curCell() {
@@ -277,6 +378,7 @@
   /** 속성 탭의 표 절 - 표 / 행 / 열 / 칸(이름·순서는 슬라이드 표 속성과 맞춘다). 같은 일을 칸의 오른쪽 단추 메뉴로도 한다 */
   function tableProps(cc, seg) {
     const { t, ri, ci, row, c, col } = cc, tot = t.cols.reduce((a, v) => a + v, 0) || 1, plain = tPlain(t), m = mergeTargets(t, ri, ci), id = esc(t.id);
+    const nsel = pickedCells(t.id, c.id).length;
     const btn = (k, label, dis, title) => `<button class="chip sm" data-pt-act="${k}"${dis ? " disabled" : ""}${title ? ` title="${esc(title)}"` : ""}>${label}</button>`;
     const needPlain = plain ? "" : "합친 칸이 있는 표는 열을 넣거나 지울 수 없습니다(먼저 칸 나누기)";
     return `<div class="sec"><h3>표 <span class="hint">${t.rows.length}×${t.cols.length}</span></h3><div class="pp" data-pt="${id}">
@@ -292,20 +394,29 @@
       <div class="sec"><h3>열 <span class="hint">${col + 1}번째</span></h3><div class="pp" data-pt="${id}">
         <label>너비</label><input type="number" min="3" max="95" step="1" data-ptn="colw" value="${r1(t.cols[col] / tot * 100)}" title="이 열의 너비(표 너비의 %) - 나머지 열이 비율대로 나눠 가진다"${t.cols.length < 2 ? " disabled" : ""}>
         <div class="full">${btn("col-left", "왼쪽에 넣기", !plain, needPlain)} ${btn("col-right", "오른쪽에 넣기", !plain, needPlain)} ${btn("col-del", "지우기", !plain || t.cols.length < 2, needPlain)}</div></div></div>
-      <div class="sec"><h3>칸</h3><div class="pp" data-pt="${id}">
+      <div class="sec"><h3>칸${nsel > 1 ? ` <span class="hint">${nsel}개 선택</span>` : ""}</h3><div class="pp" data-pt="${id}">
         <label>채우기</label>${seg("pt-fill", CELL_FILLS.some(([v]) => v === (c.fill || "")) ? CELL_FILLS : [...CELL_FILLS, [c.fill, "지금 색"]], c.fill || "")}
         <label>세로 맞춤</label>${seg("pt-valign", [["top", "위"], ["middle", "가운데"], ["bottom", "아래"]], c.valign === "middle" || c.valign === "bottom" ? c.valign : "top")}
-        <div class="full">${btn("merge-right", "오른쪽 칸과 합치기", m.right < 0)} ${btn("merge-below", "아래 칸과 합치기", m.below < 0)} ${btn("split", "칸 나누기", !(c.colspan > 1 || c.rowspan > 1))}</div></div></div>`;
+        <div class="full">${nsel > 1 ? btn("merge-sel", "고른 칸 합치기") : btn("merge-right", "오른쪽 칸과 합치기", m.right < 0) + " " + btn("merge-below", "아래 칸과 합치기", m.below < 0)} ${btn("split", "칸 나누기", nsel > 1 || !(c.colspan > 1 || c.rowspan > 1))}</div>
+        <div class="full hint">여러 칸 고르기: 칸에서 다른 칸으로 끌거나, 다른 칸을 Shift+누르기 · 열 너비: 칸 사이 세로 선을 끌기</div></div></div>`;
   }
   /** 속성 탭의 표 단추 → 표 고치기. 고친 뒤에도 같은 칸을 대상으로 둔다(지운 칸이면 이웃 칸) */
   function tablePropClick(d) {
     const cc = curCell(); if (!cc) return;
-    const { t, ri, ci } = cc, tid = t.id, keep = S.cell.cid, ch = (fn, k) => changeTable(tid, fn, k || keep), cellOf = (x) => x.rows[ri].cells[ci];
+    const { t, ri, ci } = cc, tid = t.id, keep = S.cell.cid, ch = (fn, k) => changeTable(tid, fn, k || keep);
+    const picked = (x) => { const want = new Set(pickedCells(tid, keep)); return x.rows.flatMap((r) => r.cells.filter((c) => want.has(c.id))); };  // 고른 칸들(범위가 없으면 커서가 있는 칸)
     if (d.ptBorder) ch((x) => { if (d.ptBorder === "all") delete x.border; else x.border = d.ptBorder; return x; });
     else if (d.ptAlign) ch((x) => { if (d.ptAlign === "left") delete x.align; else x.align = d.ptAlign; return x; });
     else if (d.ptHead) ch((x) => { if (d.ptHead === "on") x.rows[ri].head = true; else delete x.rows[ri].head; return x; });
-    else if (d.ptFill !== undefined) ch((x) => { const c = cellOf(x); if (d.ptFill) c.fill = d.ptFill; else delete c.fill; return x; });
-    else if (d.ptValign) ch((x) => { const c = cellOf(x); if (d.ptValign === "top") delete c.valign; else c.valign = d.ptValign; return x; });
+    else if (d.ptFill !== undefined) ch((x) => { for (const c of picked(x)) { if (d.ptFill) c.fill = d.ptFill; else delete c.fill; } return x; });
+    else if (d.ptValign) ch((x) => { for (const c of picked(x)) { if (d.ptValign === "top") delete c.valign; else c.valign = d.ptValign; } return x; });
+    else if (d.ptAct === "merge-sel") {
+      let kept = null; const ids = pickedCells(tid, keep);
+      const i = blocks().findIndex((b) => b.id === tid), probe = i < 0 ? null : JSON.parse(JSON.stringify(blocks()[i]));
+      if (!probe || !mergeRange(probe, ids)) { toast("직사각형으로 고른 칸만 합칠 수 있습니다"); return; }
+      S.csel = null;
+      changeTable(tid, (x) => { kept = mergeRange(x, ids); return x; }, ids.find((id2) => probe.rows.some((r) => r.cells.some((c) => c.id === id2))));
+    }
     else if (d.ptAct === "even") ch((x) => { x.cols = x.cols.map(() => r1(100 / x.cols.length)); return x; });
     else if (d.ptAct === "del") changeTable(tid, () => null);
     else if (d.ptAct === "row-above") ch((x) => tAddRow(x, ri, 0));
@@ -409,13 +520,84 @@
   }
   async function insertImage(file) {
     if (!file) return;
-    if (!/^image\/(png|jpeg|gif)$/.test(file.type)) { toast("png · jpg · gif 그림만 넣을 수 있습니다"); return; }
-    const dataUrl = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = rej; fr.readAsDataURL(file); });
-    const size = await new Promise((res) => { const im = new Image(); im.onload = () => res([im.naturalWidth, im.naturalHeight]); im.onerror = () => res([0, 0]); im.src = dataUrl; });
-    const r = await api("POST", "/api/image", { name: file.name, type: file.type, data: String(dataUrl).split(",")[1] || "" });
-    if (!r.ok || !r.data || !r.data.src) { toast("그림을 올리지 못했습니다: " + ((r.data && r.data.error) || r.status), 6000); return; }
-    const w = Math.min(S.box.cw, Math.max(10, Math.round((size[0] || 400) * 25.4 / 96)));  // 원래 크기(96dpi 기준 mm), 본문 너비를 넘지 않게
-    insertAfterSel({ id: rid("i"), type: "image", src: r.data.src, w });
+    if (!NexaImage.WORD.includes(file.type)) { toast("png · jpg · gif 그림만 넣을 수 있습니다"); return; }
+    const r = await NexaImage.upload(api, file);  // 읽기 · 크기 재기 · 올리기 = 공용(nexa-image.js - 슬라이드·시트와 같은 함수)
+    if (!r.ok) { toast("그림을 올리지 못했습니다: " + r.error, 6000); return; }
+    const w = Math.min(S.box.cw, Math.max(10, Math.round((r.nw || 400) * 25.4 / 96)));  // 원래 크기(96dpi 기준 mm), 본문 너비를 넘지 않게
+    insertAfterSel({ id: rid("i"), type: "image", src: r.src, w });
+  }
+  /** 붙여넣기·끌어다 놓기로 온 그림들 - 본문의 지금 자리 다음에 차례로 넣는다. 표 칸·글 상자 안에서는 본문에 넣으라고 알린다 */
+  async function insertImageFiles(files, hadOther) {
+    if (!files.length) { if (hadOther) toast("png · jpg · gif 그림만 넣을 수 있습니다"); return; }
+    if (cur !== ed) { toast("표 칸·글 상자 안에는 그림을 넣을 수 없습니다 - 본문 문단에 커서를 두고 넣어 주세요", 5000); return; }
+    for (const f of files) await insertImage(f);
+    toast(files.length > 1 ? `그림 ${files.length}개를 넣었습니다` : "그림을 넣었습니다");
+  }
+  function bindImageIntake() {
+    // 붙여넣기 - 클립보드에 그림만 있을 때(글이 같이 있으면 글 붙여넣기가 먼저 - 시트와 같은 규칙). 옆 패널·대화 상자의 입력칸에서는 받지 않는다
+    document.addEventListener("paste", (e) => {
+      const t = e.target, inPaper = t && t.closest && t.closest("#paper");
+      if (!inPaper && t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable || (t.closest && t.closest("#side, .dlg-back, #findBar")))) return;
+      const dt = e.clipboardData; if (!dt || NexaImage.hasText(dt)) return;
+      const all = NexaImage.files(dt), ok = NexaImage.files(dt, NexaImage.WORD); if (!all.length) return;
+      e.preventDefault(); e.stopPropagation();
+      insertImageFiles(ok, all.length > ok.length);
+    }, true);
+    NexaImage.bindDrop($("#scroll"), { accept: NexaImage.WORD, onFiles: (fs, e, other) => insertImageFiles(fs, other) });
+  }
+  /** 그림의 배치(오피스의 '텍스트 배치') - 문단처럼 = 본문의 그림 블록 · 글 앞 / 글 뒤 = 떠 있는 그림 개체(자유 배치 · 끌어서 옮긴다).
+   *  본문 그림 → 떠 있는 그림: 지금 보이는 자리·크기 그대로 개체로 바꾸고 가까운 문단에 맨다 */
+  function imageToObject(bid, z) {
+    const i = blocks().findIndex((b) => b.id === bid), b = blocks()[i]; if (!b || b.type !== "image" || !geo) return;
+    const paras = blocks().filter((x) => x.type === "p");
+    const tb = z === "topbottom";  // 위아래 = 그림 다음 문단에 매고 그 문단 위에 놓는다(보이던 자리 그대로)
+    const a = (tb ? blocks().slice(i + 1).find((x) => x.type === "p") : null) || [...blocks().slice(0, i)].reverse().find((x) => x.type === "p") || blocks().slice(i + 1).find((x) => x.type === "p") || paras[0];
+    if (!a) { toast("문단이 하나는 있어야 떠 있는 그림으로 바꿀 수 있습니다"); return; }
+    const host = blockElOf(bid), img = host && host.querySelector("img"); if (!img) return;
+    const pos = elPos(img), box = S.box, w = Math.max(2, r1(img.offsetWidth / geo.mm)), h = Math.max(2, r1(img.offsetHeight / geo.mm));  // 그림 자체의 자리(블록 위쪽 여백은 빼고)
+    const ir = img.getBoundingClientRect(), lr = $("#objs").getBoundingClientRect(), sc = edScale(), sheet = box.h * geo.mm + geo.gap;  // 개체 층에서 잰 그림의 자리 - 보이던 그대로
+    const x = (ir.left - lr.left) / sc / geo.mm;
+    const o = { id: rid("o"), type: "image", src: b.src, anchor: a.id, rel: "page", x: r1(x), y: r1(((ir.top - lr.top) / sc - pos.page * sheet) / geo.mm), w, h };
+    if (b.alt) o.alt = b.alt;
+    if (z === "behind") o.z = "behind";
+    if (tb && blocks().indexOf(a) > i) { o.rel = "para"; o.x = r1(x - box.l); o.y = 0; o.wrap = "topbottom"; }
+    snapshot("format");
+    S.deck.blocks = blocks().filter((_, k) => k !== i); if (!S.deck.blocks.some(T.isText)) S.deck.blocks.push(newPara());
+    S.deck.objects = [...objs(), o]; S.pick = null;
+    ed.refresh(); drawObjects(); pickObj(o.id); afterChange(true);
+  }
+  /** 개체를 문단 기준(rel para)으로 바꾸는 좌표 - 화면의 자리는 그대로. 이미 문단 기준이면 빈 객체 */
+  function paraPatch(o) {
+    if (o.rel === "para") return {};
+    const el = objEls.get(o.id), a = blockElOf(o.anchor); if (!el || !a || !geo) return {};
+    const pos = elPos(a);
+    return { rel: "para", x: r1(parseFloat(el.style.left) / geo.mm - S.box.l), y: r1((parseFloat(el.style.top) - S.box.t * geo.mm - pos.y) / geo.mm) };
+  }
+  /** 떠 있는 그림의 배치 바꾸기 - front(글 앞) · behind(글 뒤) · topbottom(위아래 - 문단 위에 자리를 차지하고 글을 밀어낸다) · inline(문단처럼) */
+  function placeImage(id, how) {
+    const o = objAt(id); if (!o || o.type !== "image") return;
+    if (how === "inline") return imageToBlock(id);
+    const clean = (y) => { for (const k of Object.keys(y)) if (y[k] === undefined) delete y[k]; return y; };
+    if (how === "topbottom") {
+      const el = objEls.get(id), top = el ? el.getBoundingClientRect().top : 0, ids = new Set(blocks().filter((b) => b.type === "p").map((b) => b.id));
+      const below = el ? [...$("#ed").children].find((e) => ids.has(e.dataset.id) && e.getBoundingClientRect().top >= top - 2) : null;  // 그림 위쪽 아래에서 시작하는 첫 문단
+      const p = paraPatch(o);
+      changeObj(id, (x) => clean({ ...x, ...p, ...(below ? { anchor: below.dataset.id, y: 0 } : { y: Math.max(0, p.y !== undefined ? p.y : x.y) }), z: undefined, wrap: "topbottom" }));
+    }
+    else changeObj(id, (x) => clean({ ...x, wrap: undefined, z: how === "behind" ? "behind" : undefined }));
+  }
+  const placeOf = (o) => (o.wrap === "topbottom" && o.rel === "para" ? "topbottom" : o.z === "behind" ? "behind" : "front");
+  const PLACES = [["inline", "문단처럼"], ["topbottom", "위아래"], ["front", "글 앞"], ["behind", "글 뒤"]];
+  /** 떠 있는 그림 → 본문 그림(문단처럼): 매인 문단 바로 다음에 넣는다 */
+  function imageToBlock(oid) {
+    const o = objAt(oid); if (!o || o.type !== "image") return;
+    const i = blocks().findIndex((b) => b.id === o.anchor), b = { id: rid("i"), type: "image", src: o.src, w: Math.min(S.box.cw, Math.max(10, Math.round(o.w))) };
+    if (o.alt) b.alt = o.alt;
+    snapshot("format");
+    S.deck.objects = objs().filter((x) => x.id !== oid);
+    const at = i < 0 ? blocks().length : i + 1;
+    S.deck.blocks = [...blocks().slice(0, at), b, ...blocks().slice(at)];
+    S.obj = null; S.pick = b.id; ed.refresh(); drawObjects(); afterChange(true); markPick();
   }
   /** 그림·나누기 같은 블록을 바꾼다 - fn(블록 사본) → 새 블록(null 이면 지운다) */
   function changeBlock(id, fn) {
@@ -467,6 +649,7 @@
   }
   /** 개체를 제자리에 놓는다 - 쪽 나눔이 끝날 때마다(매인 문단이 다른 쪽으로 가면 따라간다). 개체 객체가 바뀐 것만 다시 만든다 */
   function drawObjects() {
+    { let moved = false; for (const el of $$("#ed > .pg-p")) if (P.applyReserve(el, P.reserveOf(S.deck, el.dataset.id))) moved = true; if (moved) pageLines(); }  // '위아래' 그림이 차지할 자리(바뀌면 쪽 나눔을 다시)
     if (!geo) return;
     const box = S.box, keep = new Set(), sheet = box.h * geo.mm + geo.gap;
     for (const o of objs()) {
@@ -475,7 +658,10 @@
       if (!el || el._obj !== o) { if (el) el.remove(); el = objEl(o); objEls.set(o.id, el); }
       const layer = $(o.z === "behind" ? "#objsBack" : "#objs"); if (el.parentNode !== layer) layer.appendChild(el);
       el.style.left = (o.rel === "para" ? box.l + o.x : o.x) * geo.mm + "px";
-      el.style.top = (o.rel === "para" ? box.t * geo.mm + pos.y + o.y * geo.mm : pos.page * sheet + o.y * geo.mm) + "px";
+      // '위아래' 그림은 문단 위의 빈 자리에 꼭 맞아야 한다 - 문단 요소의 실제 자리(개체 층 기준)에서 잰다(#ed 는 첫 문단의 위 여백만큼 내려와 있어 box.t 로 셈하면 그만큼 어긋난다)
+      const exact = o.type === "image" && o.wrap === "topbottom" && o.rel === "para";
+      el.style.top = (exact ? (a.getBoundingClientRect().top - $("#objs").getBoundingClientRect().top) / edScale() + Math.max(0, o.y) * geo.mm
+        : o.rel === "para" ? box.t * geo.mm + pos.y + o.y * geo.mm : pos.page * sheet + o.y * geo.mm) + "px";
       el._page = pos.page; keep.add(o.id);
     }
     for (const [id, el] of [...objEls]) if (!keep.has(id)) { el.remove(); objEls.delete(id); }
@@ -660,6 +846,11 @@
       if (o.rel === "para") set({ rel: "page", x: r1(left), y: r1((top - pos.page * sheet) / geo.mm) });
       else set({ rel: "para", x: r1(left - S.box.l), y: r1((top - S.box.t * geo.mm - pos.y) / geo.mm) });
     };
+    if (o.type === "image") {  // 떠 있는 그림 - 배치만(채움·선·글은 없다)
+      return openMenu(at, [{ h: `그림 · ${r1(o.w)} × ${r1(o.h)} mm` },
+        ...PLACES.map(([k, t]) => ({ label: "배치 - " + t + (k === "inline" ? "(본문 그림으로)" : k === "topbottom" ? "(글을 밀어냄)" : ""), on: placeOf(o) === k, act: () => placeImage(id, k) })), "-",
+        { label: "문단을 따라 움직임(문단 기준)", on: o.rel === "para", act: toRel }, "-", { label: "지우기", key: "Del", act: () => changeObj(id, () => null) }]);
+    }
     const items = [{ h: `${Array.isArray(o.blocks) ? "글 상자 · " : ""}${name} · ${r1(o.w)} × ${r1(o.h)} mm` }];
     if (closed) items.push({ label: "채움 없음", on: !o.fill, act: () => set({ fill: undefined }) }, { label: "채움 - 흰색", on: o.fill === "#ffffff", act: () => set({ fill: "#ffffff" }) },
       { label: "채움 - 회색", on: o.fill === "#eeeeee", act: () => set({ fill: "#eeeeee" }) }, { label: "채움 - 노랑", on: o.fill === "#fff59d", act: () => set({ fill: "#fff59d" }) }, "-");
@@ -687,7 +878,7 @@
       layers: [$("#objs"), $("#objsBack")],
       hit: (t) => { const el = t.closest && t.closest(".pg-obj"); if (!el || !objAt(el.dataset.id)) return null; return t.closest(".pg-obj-body") && !t.closest(".nx-h") ? null : el.dataset.id; },  // 글 안을 누르면 글 편집
       el: (id) => objEls.get(id), rect: (id) => { const o = objAt(id); return { x: o.x, y: o.y, w: o.w, h: o.h }; }, scale: () => (geo ? geo.mm : 3.78) * edScale(),
-      rules: (id) => { const o = objAt(id) || {}; return { ratio: "shift", min: 2, line: lined(o) }; }, step: [0.5, 5],
+      rules: (id) => { const o = objAt(id) || {}; return { ratio: o.type === "image" ? "keep" : "shift", min: 2, line: lined(o) }; }, step: [0.5, 5],
       preview: (id, r) => {
         const el = objEls.get(id), o = objAt(id); if (!el || !o) return;
         if (!r) { el.style.transform = ""; el.style.width = o.w + "mm"; el.style.height = o.h + "mm"; return; }
@@ -705,7 +896,7 @@
         drawObjects(); afterChange(true); return made;
       },
       onSelect: (ids) => { S.obj = ids[0] || null; if (ids.length) { S.pick = null; markPick(); } renderProps(); },
-      keepOn: (e) => e.altKey,
+      keepOn: (e) => e.altKey || !!(e.target.closest && e.target.closest("#side")),  // 옆 패널(속성 탭)을 누를 때는 고른 개체를 그대로 둔다 - 풀리면 속성 단추가 사라져 눌리지 않는다(시트와 같은 기준)
     });
   }
 
@@ -780,6 +971,7 @@
   }
   /** 속성 탭 - 고른 것(도형·글 상자 → 그림 블록 → 표 칸 → 문단)의 속성을 보이고 바로 고친다. 고치기는 서식 막대·메뉴와 같은 진입점(blockAttrs · changeBlock · changeObj)으로 */
   function renderProps(force) {
+    if (S.csel && (cur === ed || !S.cell || S.cell.tid !== S.csel.tid)) clearCellRange();  // 표 밖으로 나가면 칸 범위를 푼다
     if (!SIDE || SIDE.tab() !== "props" || !S.deck || !ed) return;
     const box = $("#sp-props");
     if (!force && box.contains(document.activeElement)) { propsPend = true; return; }  // 고치는 중 - 칸을 떠날 때 다시 그린다
@@ -789,7 +981,14 @@
     const seg = (attr, list, now) => `<div class="pseg">${list.map(([v, l]) => `<button data-${attr}="${esc(v)}" class="${v === now ? "on" : ""}">${esc(l)}</button>`).join("")}</div>`;
     const num = (k, v, step) => `<input type="number" step="${step || 0.5}" data-pn="${k}" value="${esc(v)}">`;
     let h = "";
-    if (o) {
+    if (o && o.type === "image") {
+      h += `<div class="sec"><h3>그림 <span class="hint">떠 있는 그림</span></h3><div class="pp" data-po="${esc(o.id)}">
+        <label>배치</label>${seg("po-place", PLACES, placeOf(o))}
+        <label>가로 위치</label>${num("x", r1(o.x))}<label>세로 위치</label>${num("y", r1(o.y))}<label>너비</label>${num("w", r1(o.w))}<label>높이</label>${num("h", r1(o.h))}
+        <label>기준</label><div>${o.rel === "para" ? "문단(문단을 따라 움직임)" : "쪽"} <span class="hint">· mm</span></div>
+        <div class="full"><button class="chip sm" data-po-more="1">더 보기(메뉴)…</button> <button class="chip sm" data-po-del="1">지우기</button></div>
+        <div class="full hint">끌어서 옮기고 모서리로 크기를 바꿉니다(비율 유지 · Shift 로 풀기). 글 뒤의 그림은 Alt+누르기로 고릅니다.</div></div></div>`;
+    } else if (o) {
       const closed = ["rect", "round", "ellipse"].includes(o.shape), name = (SHAPES.find((x) => x[0] === o.shape) || [])[1] || o.shape, ln = o.line === null ? null : o.line || {};
       h += `<div class="sec"><h3>${Array.isArray(o.blocks) ? "글 상자 · " : "도형 · "}${esc(name)}</h3><div class="pp" data-po="${esc(o.id)}">
         <label>가로 위치</label>${num("x", r1(o.x))}<label>세로 위치</label>${num("y", r1(o.y))}<label>너비</label>${num("w", r1(o.w))}<label>높이</label>${num("h", r1(o.h))}
@@ -802,6 +1001,7 @@
     } else if (pb && pb.type === "image") {
       h += `<div class="sec"><h3>그림</h3><div class="pp" data-pb="${esc(pb.id)}">
         <label>너비</label><input type="number" step="1" min="10" data-pbn="w" value="${Math.round(pb.w || 60)}">
+        <label>배치</label>${seg("pb-place", PLACES, "inline")}
         <label>정렬</label>${seg("pb-align", [["left", "왼쪽"], ["center", "가운데"], ["right", "오른쪽"]], pb.align || "center")}
         <label>설명</label><input type="text" data-pbt="caption" value="${esc(pb.caption || "")}" placeholder="그림 설명(캡션)">
         <div class="full"><button class="chip sm" data-pb-fit="1">본문 너비에 맞춤</button> <button class="chip sm" data-pb-del="1">지우기</button></div></div></div>`;
@@ -832,7 +1032,8 @@
       const id = po.dataset.po, o = objAt(id); if (!o) return;
       const set = (patch) => changeObj(id, (x) => { const y = { ...x, ...patch }; for (const k of Object.keys(y)) if (y[k] === undefined) delete y[k]; return y; });
       const ln = o.line === null ? null : o.line || {};
-      if (d.poFill !== undefined) set({ fill: d.poFill || undefined });
+      if (d.poPlace) placeImage(id, d.poPlace);
+      else if (d.poFill !== undefined) set({ fill: d.poFill || undefined });
       else if (d.poDash !== undefined) set({ line: d.poDash === "none" ? null : { ...(ln || {}), dash: d.poDash } });
       else if (d.poLw !== undefined) set({ line: { ...(ln || {}), w: +d.poLw } });
       else if (d.poZ !== undefined) set({ z: d.poZ || undefined });
@@ -842,7 +1043,8 @@
     }
     if (pb) {
       const id = pb.dataset.pb;
-      if (d.pbAlign) changeBlock(id, (x) => { const y = { ...x }; if (d.pbAlign === "center") delete y.align; else y.align = d.pbAlign; return y; });
+      if (d.pbPlace) { if (d.pbPlace !== "inline") imageToObject(id, d.pbPlace); }
+      else if (d.pbAlign) changeBlock(id, (x) => { const y = { ...x }; if (d.pbAlign === "center") delete y.align; else y.align = d.pbAlign; return y; });
       else if (d.pbFit) changeBlock(id, (x) => ({ ...x, w: Math.round(S.box.cw) }));
       else if (d.pbDel) changeBlock(id, () => null);
       return renderProps(true);
@@ -1270,7 +1472,20 @@
     }, true);
     bindDeckTabs();
     $("#btnPrint").onclick = () => window.print();
-    $("#btnExport").onclick = (e) => openMenu(e.currentTarget, [{ label: "Word 문서 (.docx)", act: () => doExport(false) }, { label: "PDF (Word 로 변환)", act: () => doExport(true) }, { label: "PDF (화면 그대로)", act: () => doExport(true, "chrome") }], { right: true });
+    bindImageIntake();
+    // 머리줄 = 슬라이드와 같은 구성: [인쇄] [내보내기 ▾] [⋯ 더보기] [▤] - 메뉴 모양(아이콘 · 구분선)도 같다
+    $("#btnExport").onclick = (e) => openMenu(e.currentTarget, [
+      { icon: "📄", label: "Word 문서 (.docx)", act: () => doExport(false) }, "-",
+      { icon: "🧾", label: "PDF (Word 로 변환)", act: () => doExport(true) },
+      { icon: "🧾", label: "PDF (화면 그대로)", act: () => doExport(true, "chrome") }, "-",
+      { icon: "⎙", label: "인쇄…", key: "Ctrl+P", act: () => window.print() },
+    ], { right: true });
+    $("#moreBtn").onclick = (e) => openMenu(e.currentTarget, [
+      { h: "문서" },
+      { label: "쪽 설정…", act: () => pageSetup() },
+      { label: "찾기·바꾸기", key: "Ctrl+F", act: () => openFind() }, "-",
+      { label: "편집기 화면 배치 초기화", act: () => { try { ["nexaPageSide", "nexaPageSideW"].forEach((k) => localStorage.removeItem(k)); } catch (err) { /* 저장소 없음 */ } location.reload(); } },
+    ], { right: true });
     $("#bnMine").onclick = () => save(true);
     $("#bnTheirs").onclick = async () => { if (await loadDeck()) { banner(false); cur = ed; S.pick = null; layout(); ed.refresh(); decorateAll(); setStatus("saved", "저장됨"); } };
     document.addEventListener("mousedown", (e) => { if (!e.target.closest(".menu")) closeMenu(); });

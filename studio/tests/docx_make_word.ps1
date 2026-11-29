@@ -54,6 +54,15 @@ try {
   $bmp.Save($png, [System.Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose()
   $s.InlineShapes.AddPicture($png) | Out-Null
   $s.TypeParagraph()
+  # 떠 있는 그림 2개(d1dc664) - 문단 기준 · 글 뒤(90×45pt · 왼쪽 60pt · 위 6pt) / 문단 기준 · 위아래 둘러싸기(80×40pt · 0 · 0)
+  $s.TypeText("떠 있는 그림 문단")
+  $g1 = $s.InlineShapes.AddPicture($png).ConvertToShape(); $g1.LockAspectRatio = 0; $g1.Width = 90; $g1.Height = 45   # 그 문단에 매인다(Shapes.AddPicture 의 Anchor 인자는 이 PC 의 자동화에서 무시되어 첫 문단에 매였다)
+  $g1.WrapFormat.Type = 5; $g1.RelativeHorizontalPosition = 2; $g1.RelativeVerticalPosition = 2; $g1.Left = 60; $g1.Top = 6   # wdWrapBehind · 열 · 문단
+  $s.TypeParagraph()
+  $s.TypeText("위아래 그림 문단")
+  $g2 = $s.InlineShapes.AddPicture($png).ConvertToShape(); $g2.LockAspectRatio = 0; $g2.Width = 80; $g2.Height = 40
+  $g2.WrapFormat.Type = 4; $g2.RelativeHorizontalPosition = 2; $g2.RelativeVerticalPosition = 2; $g2.Left = 0; $g2.Top = 0   # wdWrapTopBottom
+  $s.TypeParagraph()
   $s.TypeText("각주가 붙는 문단")
   $fn = $d.Footnotes.Add($s.Range); $fn.Range.Text = "각주 글"
   $s.EndKey(6) | Out-Null

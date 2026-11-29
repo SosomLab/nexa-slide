@@ -61,6 +61,9 @@
   header button.chip:hover { filter: brightness(.96); } header .chip.primary:hover { filter: brightness(1.08); }
   .ib { border: 0; background: none; border-radius: 8px; height: 30px; min-width: 30px; padding: 0 7px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; white-space: nowrap; font: inherit; cursor: pointer; }
   .ib:hover { background: var(--tone2, #eee); }
+  #ed .pg-table td.pg-csel, #ed .pg-table th.pg-csel { box-shadow: inset 0 0 0 999px rgba(11, 74, 158, .14); }  /* 고른 칸(여러 칸 범위) */
+  @media print { .pg-csel { box-shadow: none !important; } }
+  #ed .pg-table.pg-colrz, #ed .pg-table.pg-colrz * { cursor: col-resize !important; }  /* 열 경계 위 - 끌어서 열 너비 조절 */
   .btn { border: 1px solid var(--line); background: #fff; border-radius: 6px; padding: 4px 9px; font: inherit; cursor: pointer; }
   .btn:hover { background: var(--tone); } .btn.on { background: var(--pc); border-color: var(--accent); color: #410004; } .btn:disabled { opacity: .4; cursor: default; }
   #tools { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 5px 12px; background: #fbfaf8; border-bottom: 1px solid var(--line); }
@@ -170,8 +173,9 @@
   <span class="sp"></span>
   <span class="chip" id="pageInfo"></span>
   <select id="selZoom" title="확대 · 축소(화면에서만 - 인쇄·내보내기에는 영향 없음)"><option value="fit">폭 맞춤</option><option value="0.5">50%</option><option value="0.75">75%</option><option value="1" selected>100%</option><option value="1.25">125%</option><option value="1.5">150%</option><option value="2">200%</option></select>
-  <button class="chip sm" id="btnPrint" title="인쇄 · PDF 로 저장(브라우저 인쇄)">인쇄</button>
-  <button class="chip primary sm" id="btnExport" title="Word(.docx) · PDF 로 내보내기">내보내기 ▾</button>
+  <button class="chip sm" id="btnPrint" title="인쇄 · PDF 로 저장(브라우저 인쇄 - 화면의 쪽 나눔 그대로) (Ctrl+P)">⎙ 인쇄</button>
+  <button class="chip primary sm" id="btnExport" title="내보내기 - Word(.docx) · PDF">내보내기 ▾</button>
+  <button class="ib" id="moreBtn" title="더보기 - 쪽 설정 · 찾기 · 화면 배치">⋯</button>
   <button class="ib" id="sideBtn" title="오른쪽 패널 접기/펴기 (Ctrl+\)">▤</button><!-- 슬라이드의 #rightBtn 과 같은 단추 · 같은 단축키. AI 요청은 옆 패널의 '요청' 탭에서(슬라이드와 같다) -->
 </header>
 <div id="tools">
@@ -251,6 +255,7 @@
 <script src="wsession.js"></script>
 <script src="nexa-requests.js"></script>
 <script src="nexa-reqpanel.js"></script>
+<script src="nexa-image.js"></script><!-- 그림 넣기 공용(파일 · 끌어다 놓기 · 붙여넣기 · 올리기) -->
 <script src="nexa-side.js"></script><!-- 옆 패널의 탭·기록·변경(세 편집기 공용 기준) -->
 <script src="nexa-merge.js"></script>
 <script src="nexa-doc.js"></script>

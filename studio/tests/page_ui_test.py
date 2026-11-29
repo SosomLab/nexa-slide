@@ -1657,6 +1657,66 @@ def sidew_steps(kind):
                  "return (Math.abs(w0-392)<=1&&l0===null&&Math.abs(w1-(w0+150))<=2&&+l1===w1&&Math.abs(w2-mx)<=1&&Math.abs(w3-240)<=1&&Math.abs(w4-392)<=1&&l4===null)||JSON.stringify({w0,l0,w1,l1,w2,mx,w3,w4,l4,iw:innerWidth});")]
 
 
+# 그림 붙여넣기·배치 · 표 2차 · 머리줄 메뉴(d1dc664) - 개발 세션 탐침 bundle3_probe.py 의 JS 를 그대로 쓰고 판정을 붙였다. 문서 pgimg
+B3W = "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const R=(x)=>Math.round(x*10)/10; "
+B3PG = B3W + "await until(()=>window.NexaPageEditor&&NexaPageEditor.S.deck,8000); await w(700); const E=NexaPageEditor, S=E.S; if(document.body.classList.contains('noside')) q('#sideBtn').click(); await w(200); q('#sideTabs [data-stab=props]').click(); await w(200); "
+# 속성 탭 단추 - mousedown 을 먼저 보낸 뒤에도 단추가 남아 있어야 누를 수 있다(keepOn #side - 전에는 mousedown 에 고른 개체가 풀려 단추가 사라졌다)
+B3CK = "const ck=async(s)=>{ const b=q('#sp-props '+s); if(!b) return 'none:'+s; b.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true})); await w(60); const b2=q('#sp-props '+s); if(!b2) return 'gone-after-mousedown:'+s; b2.click(); await w(350); return ''; }; "
+B3MENU = "const menu=async(btn)=>{ q(btn).click(); await w(250); const m=qa('.menu > *').map(x=>x.textContent.trim()).filter(Boolean); document.body.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true})); document.body.click(); await w(150); return m; }; "
+B3PNG = ("const mkPng=async(wd,ht)=>{ const c=document.createElement('canvas'); c.width=wd; c.height=ht; const g=c.getContext('2d'); g.fillStyle='#3d55cc'; g.fillRect(0,0,wd,ht); const b=await new Promise(r=>c.toBlob(r,'image/png')); return new File([b],'image.png',{type:'image/png'}); }; "
+         "const pasteImg=async(target,withText)=>{ const dt=new DataTransfer(); dt.items.add(await mkPng(200,100)); if(withText) dt.setData('text/plain','글'); const ev=new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}); target.dispatchEvent(ev); return ev.defaultPrevented; }; ")
+B3DOC = [{"id": "m1", "type": "p", "runs": [{"t": "그림 문단 하나 - 가나다라 마바사"}]}, {"id": "m2", "type": "p", "runs": [{"t": "그림 문단 둘 - 아자차카 타파하"}]}]
+has = "const has=(L,xs)=>xs.every(x=>L.some(t=>t.includes(x))); "
+
+
+def b3_steps():
+    return [
+        step("머리줄(페이지) - ⎙ 인쇄 · 내보내기 ▾ · ⋯ · ▤ 순서 · 내보내기 메뉴 = Word · PDF 둘 · 인쇄… / ⋯ = 쪽 설정… · 찾기·바꾸기 · 화면 배치 초기화",
+             B3PG + B3MENU + has + "const order=qa('header > button, header > a').filter(e=>getComputedStyle(e).display!=='none').map(e=>e.id); const exp=await menu('#btnExport'), more=await menu('#moreBtn'); "
+             "const ix=['btnPrint','btnExport','moreBtn','sideBtn'].map(i=>order.indexOf(i)); const okO=ix.every(i=>i>=0)&&ix.every((v,k)=>k===0||v>ix[k-1]); "
+             "return (okO&&has(exp,['Word 문서 (.docx)','PDF (Word 로 변환)','PDF (화면 그대로)','인쇄…'])&&has(more,['쪽 설정…','찾기·바꾸기','편집기 화면 배치 초기화']))||JSON.stringify({order,exp,more});"),
+        step("그림 ① 붙여넣기 - 클립보드에 글이 같이 있으면 그림을 넣지 않음(글이 먼저) · 그림만이면 그림 블록 1개(본문 너비 안)",
+             B3PG + B3PNG + "const imgs=()=>S.deck.blocks.filter(b=>b.type==='image'); E.ed.focus(); const p0=q('#ed > .pg-p'); const rg=document.createRange(); rg.selectNodeContents(p0); rg.collapse(false); getSelection().removeAllRanges(); getSelection().addRange(rg); await w(200); "
+             "const withText=await pasteImg(p0,true); await w(600); const n0=imgs().length; const prevented=await pasteImg(p0,false); await until(()=>imgs().length===1,6000); await w(500); const b=imgs()[0]||{}; "
+             "return (!withText&&n0===0&&prevented&&imgs().length===1&&b.w>0&&b.w<=S.box.cw&&/^assets\\//.test(b.src||''))||JSON.stringify({withText,n0,prevented,n:imgs().length,b});"),
+        step("그림 ② 배치 - 글 앞(개체로 · 보이던 자리 0.5px 안 · #objs) → 글 뒤(z behind · #objsBack) - 속성 단추는 mousedown 뒤에도 눌린다(keepOn)",
+             B3PG + B3CK + "const objs=()=>S.deck.objects||[]; const imgs=()=>S.deck.blocks.filter(b=>b.type==='image'); const bel=q('#ed > .pg-image'); bel.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true})); await w(300); "
+             "const places=qa('#sp-props [data-pb-place]').map(b=>b.dataset.pbPlace+(b.classList.contains('on')?'*':'')); const br=bel.querySelector('img').getBoundingClientRect(); const e1=await ck('[data-pb-place=front]'); await w(500); "
+             "const o=objs()[0]||{}; const oel=q('.pg-obj.image'); const orr=oel?oel.getBoundingClientRect():null; const same=orr?[orr.left-br.left,orr.top-br.top,orr.width-br.width,orr.height-br.height].every(v=>Math.abs(v)<=0.5):false; const layer=oel&&oel.parentNode.id; "
+             "const places2=qa('#sp-props [data-po-place]').map(b=>b.dataset.poPlace+(b.classList.contains('on')?'*':'')); const e2=await ck('[data-po-place=behind]'); const z=(objs()[0]||{}).z, layer2=(q('.pg-obj.image')||{parentNode:{}}).parentNode.id; "
+             "return (places.join()==='inline*,topbottom,front,behind'&&!e1&&imgs().length===0&&objs().length===1&&o.type==='image'&&same&&layer==='objs'&&places2.includes('front*')&&!e2&&z==='behind'&&layer2==='objsBack')||JSON.stringify({places,e1,n:imgs().length,o,same,layer,places2,e2,z,layer2});"),
+        step("그림 ③ 배치 위아래 - rel para · wrap topbottom · y 0 · z 없음 · 매인 문단에 --pg-res 자리(문단이 그만큼 커짐) · 그림 위 = 문단 위(1px 안)",
+             B3PG + B3CK + "const objs=()=>S.deck.objects||[]; const pick=q('.pg-obj.image'); const pr=pick.getBoundingClientRect(); pick.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,clientX:pr.left+3,clientY:pr.top+3,pointerId:1})); window.dispatchEvent(new PointerEvent('pointerup',{bubbles:true,pointerId:1})); await w(400); "
+             "const pB=q('#ed > .pg-p[data-id=\"'+objs()[0].anchor+'\"]').getBoundingClientRect().height; const e1=await ck('[data-po-place=topbottom]'); await w(600); const o2=objs()[0]; const ael=q('#ed > .pg-p[data-id=\"'+o2.anchor+'\"]'); "
+             "const res=ael.style.getPropertyValue('--pg-res'), grew=ael.getBoundingClientRect().height-pB, top=q('.pg-obj.image').getBoundingClientRect().top-ael.getBoundingClientRect().top; "
+             "return (!e1&&o2.rel==='para'&&o2.wrap==='topbottom'&&o2.y===0&&!o2.z&&/mm$/.test(res)&&ael.dataset.res==='1'&&grew>20&&Math.abs(top)<=1)||JSON.stringify({e1,o2,res,grew:R(grew),top:R(top)});"),
+        step("그림 ④ 배치 문단처럼 → 다시 그림 블록 1 · 개체 0 · --pg-res 자리 없어짐 · 저장됨(형식 검사 통과)",
+             B3PG + B3CK + "const objs=()=>S.deck.objects||[]; const imgs=()=>S.deck.blocks.filter(b=>b.type==='image'); const pick=q('.pg-obj.image'); const pr=pick.getBoundingClientRect(); pick.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,clientX:pr.left+3,clientY:pr.top+3,pointerId:1})); window.dispatchEvent(new PointerEvent('pointerup',{bubbles:true,pointerId:1})); await w(400); "
+             "const e1=await ck('[data-po-place=inline]'); await w(500); const n=imgs().length, no=objs().length, res=qa('#ed > .pg-p[data-res]').length; await E.save(); await w(900); const st=q('#status').textContent; const d=await (await fetch('/api/deck/pgimg',{cache:'no-store'})).json(); "
+             "return (!e1&&n===1&&no===0&&res===0&&st==='저장됨'&&(d.blocks||[]).filter(b=>b.type==='image').length===1&&!(d.objects||[]).length)||JSON.stringify({e1,n,no,res,st,srv:[(d.blocks||[]).length,(d.objects||[]).length]});"),
+        step("표 2차 ① 열 경계 끌기(+60px) - 가까이 가면 pg-colrz · 왼쪽 열이 넓어지고 오른쪽 이웃만 좁아짐 · 표 너비 그대로 · 표 칸에 그림 붙여넣기 → 안내 토스트",
+             B3PG + B3PNG + "window.prompt=()=>'3×3'; E.ed.focus(); const last=[...q('#ed').children].filter(e=>e.classList.contains('pg-p')).pop(); const rg=document.createRange(); rg.selectNodeContents(last); rg.collapse(false); getSelection().removeAllRanges(); getSelection().addRange(rg); await w(150); q('[data-act=table]').click(); await w(500); "
+             "const T=()=>S.deck.blocks.find(b=>b.type==='table'); const c0=T().cols.slice(); const t=q('#ed table'), r=t.getBoundingClientRect(); const x1=r.left+r.width/3, y=r.top+r.height/2; const tgt=document.elementFromPoint(x1+1,y); "
+             "const mo=(ty,x,el)=>(el||window).dispatchEvent(new MouseEvent(ty,{bubbles:true,cancelable:true,clientX:x,clientY:y,button:0,buttons:ty==='mouseup'?0:1})); "
+             "tgt.dispatchEvent(new MouseEvent('mousemove',{bubbles:true,clientX:x1+1,clientY:y})); await w(100); const cls=q('#ed table').classList.contains('pg-colrz'); mo('mousedown',x1+1,tgt); mo('mousemove',x1+61); mo('mouseup',x1+61); await w(400); const c1=T().cols; const tw=q('#ed table').getBoundingClientRect().width/r.width; "
+             "q('#ed table .pg-cell').focus(); await w(250); await pasteImg(q('#ed table .pg-cell'),false); await w(500); const toast=(q('#toast')||{}).textContent||''; "
+             "return (cls&&c1.length===3&&c1[0]>c0[0]+5&&c1[1]<c0[1]-5&&Math.abs(c1[2]-c0[2])<0.2&&Math.abs(tw-1)<0.01&&/표 칸·글 상자 안에는 그림을 넣을 수 없습니다/.test(toast))||JSON.stringify({cls,c0,c1,tw,toast});"),
+        step("표 2차 ② 칸 범위 - 첫 칸에서 Shift+누르기로 4칸 pg-csel · 속성 '칸 4개 선택' · 채우기가 4칸 모두에 · 범위 유지 · 고른 칸 합치기 → colspan 2 · rowspan 2 · 저장됨",
+             B3PG + B3CK + "const T=()=>S.deck.blocks.find(b=>b.type==='table'); const cells=()=>qa('#ed table .pg-cell'); cells()[0].focus(); await w(300); const tds=()=>qa('#ed table td, #ed table th'); "
+             "const td4=tds()[4], r4=td4.getBoundingClientRect(); td4.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true,clientX:r4.left+5,clientY:r4.top+5,button:0,shiftKey:true})); await w(400); "
+             "const sel=qa('#ed .pg-csel').length, secs=qa('#sp-props .sec h3').map(h=>h.textContent.trim()); const e1=await ck('[data-pt-fill=\"#e3f2fd\"]'); const filled=T().rows.flatMap(r=>r.cells).filter(c=>c.fill==='#e3f2fd').length, kept=qa('#ed .pg-csel').length; "
+             "const e2=await ck('[data-pt-act=merge-sel]'); const t2=T(), c=t2.rows[0].cells[0]; await E.save(); await w(900); const st=q('#status').textContent; "
+             "if(!document.body.classList.contains('noside')) q('#sideBtn').click(); await w(200); try{localStorage.removeItem('nexa-pageSideTab');}catch(e){} "  # 다음 시험이 '처음엔 접힘 · 처음 탭 = 요청'을 본다
+             "return (sel===4&&secs.some(x=>/칸 4개 선택/.test(x))&&!e1&&filled===4&&kept===4&&!e2&&c.colspan===2&&c.rowspan===2&&st==='저장됨')||JSON.stringify({sel,secs,e1,filled,kept,e2,span:[c.colspan,c.rowspan],rows:t2.rows.map(r=>r.cells.length),st});"),
+    ]
+
+
+def b3_sheet_steps():
+    return [step("머리줄(시트) - 내보내기 ▾ 가 메뉴(📊 엑셀 내보내기 (.xlsx) - 바로 받지 않음) · ⋯ = 시트 테마… · 글꼴 세트… · 화면 배치 초기화",
+                 B3W + B3MENU + "const has=(L,xs)=>xs.every(x=>L.some(t=>t.includes(x))); await until(()=>window.NexaSheet&&NexaSheet.S.deck,8000); await w(600); const exp=await menu('#exportBtn'), more=await menu('#moreBtn'); const btn=q('#exportBtn').textContent.trim(); "
+                 "return (has(exp,['엑셀 내보내기 (.xlsx)'])&&has(more,['시트 테마…','글꼴 세트…','편집기 화면 배치 초기화'])&&/▾/.test(btn))||JSON.stringify({exp,more,btn});")]
+
+
 def side_steps():
     """페이지 옆 패널(9724444 - 속성 · 요청 · 기록 · 변경, 슬라이드·시트와 같은 구조 · 공용 nexa-side.js)"""
     return [
@@ -1960,8 +2020,9 @@ def main():
             {"url": "/studio/index.html#pgslide", "wait": 3000, "steps": decknew_steps()},
             {"url": "/studio/page.html?deck=pgside", "wait": 3000, "steps": side_steps()},
             {"url": "/studio/page.html?deck=pgtprop", "wait": 3000, "steps": tprop_steps() + sidew_steps("page")},
+            {"url": "/studio/page.html?deck=pgimg", "wait": 3000, "steps": b3_steps()},
             {"url": "/studio/page.html?deck=pgtabA", "wait": 3000, "steps": deck_tab_steps("page")},
-            {"url": "/studio/sheet.html?deck=pgtabT", "wait": 3000, "steps": sidew_steps("sheet")},
+            {"url": "/studio/sheet.html?deck=pgtabT", "wait": 3000, "steps": sidew_steps("sheet") + b3_sheet_steps()},
             {"url": "/studio/sheet.html?deck=pgtabS", "wait": 3000, "steps": deck_tab_steps("sheet")},
             {"url": "/studio/page.html?deck=pgbal", "wait": 3000, "steps": balance_steps()},
             {"url": "/studio/page.html?deck=pgbal2", "wait": 3000, "steps": balance_scan_steps()},
@@ -2026,6 +2087,9 @@ def main():
         full = page_doc.new_page("pgside", "옆 패널"); full["blocks"] = SIDE_DOC["blocks"]; full["objects"] = SIDE_DOC["objects"]  # 페이지 옆 패널(9724444)
         st_, r_, _ = call("PUT", "/api/deck/pgside", full)
         check("옆 패널 시험 문서 pgside 만들기 200", st_ == 200, (st_, r_))
+        full = page_doc.new_page("pgimg", "그림 배치"); full["blocks"] = B3DOC  # 그림 붙여넣기·배치 · 표 2차(d1dc664)
+        st_, r_, _ = call("PUT", "/api/deck/pgimg", full)
+        check("그림 배치 시험 문서 pgimg 만들기 200", st_ == 200, (st_, r_))
         full = page_doc.new_page("pgtprop", "표 속성"); full["blocks"] = TP_DOC  # 표 속성 탭(5c4f9b2)
         st_, r_, _ = call("PUT", "/api/deck/pgtprop", full)
         check("표 속성 시험 문서 pgtprop 만들기 200", st_ == 200, (st_, r_))

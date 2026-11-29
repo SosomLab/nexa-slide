@@ -184,6 +184,8 @@ def _para(b, ctx, num=None, style_ids=None):
 
 def _object(o, ctx):
     """개체 → 떠 있는 도형(wp:anchor + wps:wsp). 자리 = 쪽의 왼쪽 위(rel page) 또는 매인 문단의 왼쪽 위(rel para)에서 잰 mm."""
+    if o.get("type") == "image":
+        return _object_image(o, ctx)
     ctx.pic += 1
     shape = o.get("shape")
     lined = shape in page_doc.OBJ_LINES
@@ -213,6 +215,30 @@ def _object(o, ctx):
             f'{f"<a:solidFill><a:srgbClr val={chr(34)}{fill}{chr(34)}/></a:solidFill>" if fill else "<a:noFill/>"}{line}</wps:spPr>{text}'
             f'<wps:bodyPr rot="0" vert="horz" wrap="square" lIns="{pad}" tIns="{pad}" rIns="{pad}" bIns="{pad}" anchor="{anchor}"><a:noAutofit/></wps:bodyPr>'
             f'</wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>')
+
+
+def _object_image(o, ctx):
+    """떠 있는 그림 → wp:anchor + pic:pic(글 앞 = behindDoc 0 · 글 뒤 = 1 · 둘러싸기 없음). 그림 파일이 없으면 내보내지 않는다(본문 그림과 달리 자리 표시 글을 둘 문단이 없다)."""
+    src = o.get("src") or ""
+    data = ctx.images.get(src)
+    if not data:
+        return ""
+    ext = src.rsplit(".", 1)[-1].lower() if "." in src else "png"
+    ext = ext if ext in IMG_TYPES else "png"
+    ctx.pic += 1
+    name = f"image{ctx.pic}.{ext}"
+    ctx.media[name] = data[0]
+    rid = ctx.rel("http://schemas.openxmlformats.org/officeDocument/2006/relationships/image", f"media/{name}")
+    cx, cy = int(o["w"] * EMU), int(o["h"] * EMU)
+    para = o.get("rel") == "para"
+    alt = escape(str(o.get("alt") or ""), {'"': "&quot;"})
+    return (f'<w:r><w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="{251658240 + ctx.pic}" behindDoc="{1 if o.get("z") == "behind" else 0}" locked="0" layoutInCell="1" allowOverlap="1">'
+            f'<wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="{"column" if para else "page"}"><wp:posOffset>{int(o["x"] * EMU)}</wp:posOffset></wp:positionH>'
+            f'<wp:positionV relativeFrom="{"paragraph" if para else "page"}"><wp:posOffset>{int(o["y"] * EMU)}</wp:posOffset></wp:positionV>'
+            f'<wp:extent cx="{cx}" cy="{cy}"/><wp:effectExtent l="0" t="0" r="0" b="0"/>{"<wp:wrapTopAndBottom/>" if para and o.get("wrap") == "topbottom" else "<wp:wrapNone/>"}<wp:docPr id="{ctx.pic}" name="Picture {ctx.pic}" descr="{alt}"/><wp:cNvGraphicFramePr/>'
+            f'<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="{ctx.pic}" name="{name}"/><pic:cNvPicPr/></pic:nvPicPr>'
+            f'<pic:blipFill><a:blip r:embed="{rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm>'
+            f'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>')
 
 
 def _image(b, ctx, width_mm):
@@ -506,7 +532,8 @@ def _collect_images(doc, root):
     """문서의 그림 파일을 읽는다 {src: (bytes, w px, h px)} - 작업 공간 밖 경로·없는 파일은 뺀다(문서에는 '그림 없음' 으로 나간다)."""
     out = {}
     root = Path(root).resolve()
-    for _, b in page_doc.walk(doc):
+    floats = [(None, o) for o in (doc.get("objects") or []) if isinstance(o, dict)]  # 떠 있는 그림 개체의 파일도 같이 읽는다
+    for _, b in [*page_doc.walk(doc), *floats]:
         src = b.get("src") if b.get("type") == "image" else None
         if not isinstance(src, str) or src in out or re.match(r"^(https?:|data:)", src):
             continue

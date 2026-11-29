@@ -102,7 +102,7 @@ check("개체 - 기본 도형 통과", P.validate(ob(O())) is None, P.validate(o
 check("개체 - 안의 글(문단) · 선·채움·뒤로 통과", P.validate(ob(O(fill="#eee", line={"c": "accent", "w": 2, "dash": "dot"}, z="behind", rel="para", valign="bottom", pad=2, blocks=[{"id": "ot", "type": "p", "runs": [{"t": "글"}]}]))) is None)
 for name, o, word in [("모르는 모양", O(shape="star"), "shape"), ("없는 문단에 매임", O(anchor="nope"), "anchor"), ("칸 안 문단에는 못 맴", O(anchor="cp"), "anchor"), ("표에는 못 맴", O(anchor="t1"), "anchor"),
                       ("크기 없음", O(w=0, h=0), "w·h"), ("자리 글자", O(x="10"), "x·y"), ("선 굵기 범위", O(line={"w": 99}), "line"), ("선에 글", O(shape="line", blocks=[]), "선에는"),
-                      ("모르는 종류", O(type="image"), "개체 종류"), ("rel", O(rel="sheet"), "rel")]:
+                      ("모르는 종류", O(type="chart"), "개체 종류"), ("rel", O(rel="sheet"), "rel")]:
     e = P.validate(ob(o))
     check(f"개체 거절 - {name}", isinstance(e, str) and word in e, e)
 check("개체 - id 는 블록과 겹치면 안 된다", "중복" in str(P.validate(ob(O(id="p1")))), P.validate(ob(O(id="p1"))))
@@ -124,6 +124,17 @@ for name, kw, word in [("width 9", {"t": {"width": 9}}, "width"), ("width 101", 
                        ("표 align 없는 값", {"t": {"width": 60, "align": "middle"}}, "align")]:
     e = tb(**kw)
     check(f"표 거절 - {name}", isinstance(e, str) and word in e, e)
+
+# 떠 있는 그림 개체(d1dc664) - type image · src · wrap(none | topbottom - 그림만)
+IM = lambda **kw: {"id": "o1", "type": "image", "src": "assets/a.png", "anchor": "p1", "x": 10, "y": 20, "w": 30, "h": 20, **kw}  # noqa: E731
+check("그림 개체 - 통과(쪽 기준 · 글 뒤 · 설명 · 문단 기준 위아래 wrap topbottom · wrap none)",
+      all(P.validate(ob(o)) is None for o in [IM(), IM(z="behind", alt="설명"), IM(rel="para", wrap="topbottom"), IM(wrap="none")]),
+      [P.validate(ob(o)) for o in [IM(), IM(z="behind", alt="설명"), IM(rel="para", wrap="topbottom"), IM(wrap="none")]])
+for name, o, word in [("src 없음", {k: v for k, v in IM().items() if k != "src"}, "src"), ("src 빈 글", IM(src=""), "src"), ("src 글자 아님", IM(src=3), "src"),
+                      ("그림에 글", IM(blocks=[{"id": "ot", "type": "p", "runs": []}]), "글"), ("wrap 모르는 값", IM(wrap="square"), "wrap"),
+                      ("도형에 wrap", O(wrap="topbottom"), "wrap"), ("크기 없음", IM(w=0, h=0), "w·h")]:
+    e = P.validate(ob(o))
+    check(f"그림 개체 거절 - {name}", isinstance(e, str) and word in e, e)
 
 print(f"\n실패 {len(fails)}" if fails else f"\n전부 통과 ({n}사례)")
 sys.exit(1 if fails else 0)
