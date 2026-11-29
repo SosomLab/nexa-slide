@@ -96,6 +96,39 @@ def set_run(r, text, size, bold=False, col="#000000", font="body", highlight=Non
     etree.SubElement(rPr, qn("a:cs")).set("typeface", latin)
     if st.get("link"):
         _RUN_LINKS.append((rPr, str(st["link"]).strip(), _CUR["part"]))
+    _blank_split(r, text, font, bold)
+
+
+def _blank_split(r, text, font, bold):
+    """이 글꼴이 빈칸으로 그리는 글자(common.blank_chars - 자리만 있고 그림이 없는 기호)가 글에 있으면 그 글자만 다른 글꼴(BLANK_FALLBACK)의 조각으로 나눈다.
+    화면은 같은 글자를 @font-face 의 unicode-range 로 다음 글꼴에 넘긴다 - 내보낸 파일에서도 보이게(전에는 PowerPoint 에서 빈칸)."""
+    import copy as _copy
+    from common import BLANK_FALLBACK, blank_chars
+    blank = blank_chars(font, bold)
+    if not blank or not any(ch in blank for ch in text):
+        return
+    segs = []
+    for ch in text:
+        b = ch in blank
+        if segs and segs[-1][1] == b:
+            segs[-1][0] += ch
+        else:
+            segs.append([ch, b])
+    proto, at = _copy.deepcopy(r._r), r._r
+    for k, (seg, b) in enumerate(segs):
+        el = at if k == 0 else _copy.deepcopy(proto)
+        if k:
+            at.addnext(el)
+            at = el
+        t = el.find(qn("a:t"))
+        if t is not None:
+            t.text = seg
+        if b:
+            rp = el.find(qn("a:rPr"))
+            for tag in ("a:latin", "a:ea", "a:cs"):
+                f = rp.find(qn(tag)) if rp is not None else None
+                if f is not None:
+                    f.set("typeface", BLANK_FALLBACK)
 
 
 def apply_run_links(prs, index):

@@ -33,9 +33,9 @@
     tokens: null, decks: [], id: null, deck: null, version: null, reqVersion: "0", savedJson: null,
     cur: 0, sel: null, undo: [], redo: [], dirty: false, saving: false, conflict: false,
     reqs: [], reqOnlySlide: true, layouts: [], preview: false, pngs: [], renderAt: 0, editing: null, clip: null,
-    tab: "props", brand: {}, session: null, check: null, chkOnlySlide: true, chkBox: null, template: null,
+    brand: {}, session: null, check: null, chkOnlySlide: true, chkBox: null, template: null,
     multi: [], multiSlide: null,
-    changes: [], chgRecent: [], chgMark: {}, chgVersion: "0", chgLatest: 0, chgHidden: new Set(), chgShown: new Set(), chgOff: LS.get("chgOff", "0") === "1", chgFilter: LS.get("chgFilter", "all"), chgMore: false,
+    chgMark: {},  // 변경 표시 - { [덱 id]: { [장 id]: Set(요소 id) } } (옆 패널의 변경 목록·표시 상태는 공용 nexa-side.js 의 SIDE.P)
     mode: LS.get("mode", "edit"), tool: "rect", zoom: null, btab: LS.get("btab", "notes"), memo: null, drawing: null, pan: null,
   };
 
@@ -130,6 +130,7 @@
     // - 읽은 것을 버린다(덮어쓰면 그 편집이 알림 없이 사라진다). 내 저장이 서버에서 합친다
     if (keep && S.deck && S.id === id) { HIST.seal(deckJson()); }  // 밖의 변경을 받는다 - 내 실행 취소에 넣지 않고, 이전 기록은 내 편집만 되돌리게 봉인
     else { S.undo = []; S.redo = []; }
+    if (SIDE && S.id !== id) SIDE.reset();  // 덱을 바꿨다(한 창에서 여러 덱) - 앞 덱의 변경 목록·묶음별 표시를 비우고 아래에서 새로 받는다
     S.id = id; S.deck = deck; S.version = r.headers.get("X-Deck-Version"); S.savedJson = deckJson();
     Render.setDeckFonts(deck.fontPreset);  // 덱 글꼴 세트(있으면)
     S.dirty = false; S.conflict = false; banner(false);
@@ -141,8 +142,7 @@
     await loadReqs(); await loadPngs();
     S.chkBox = null; scheduleCheck(50);
     renderAll(); revealThumb(S.cur, true);
-    if (S.tab === "hist") loadHist();
-    await loadChanges();
+    if (SIDE) { if (SIDE.tab() === "hist") SIDE.loadHist(); await SIDE.loadChanges(); }
     if (!keep) refreshLinks(null, true);  // 시트 연결 - 원본이 바뀌었으면 따라 바꾼다(바뀐 것이 있을 때만 알림)
     return true;
   }
@@ -156,104 +156,19 @@
     gone: () => S.id === S.goneId,  // 지우는 중인 덱 - 다음 덱을 열기 전에 다시 읽으면 404
     editing: () => !!S.editing, save: async () => { stopSave(); await save(); },
     reload: () => reloadExternal("밖에서 바뀐 덱을 다시 불러왔습니다"),
-    after: async (v, gone) => { if (!gone && v.changes !== undefined && v.changes !== S.chgVersion) await loadChanges(); },  // 내 저장·다른 창·Claude·빌드 - 원장이 자라면 변경 탭 갱신
+    after: async (v, gone) => { if (!gone && SIDE && v.changes !== undefined && v.changes !== SIDE.P.ver) await SIDE.loadChanges(); },  // 내 저장·다른 창·Claude·빌드 - 원장이 자라면 변경 탭 갱신
   });
   const poll = FOLLOW.poll, applyVersion = FOLLOW.apply;
   /** 함께 보는 사람에게 내 위치 - 장·고른 요소·글 편집 중(바뀔 때만 보낸다) */
   function livePresence() { const s = slide(); if (LIVE && s) LIVE.where({ slide: s.id, els: selIds() }, !!S.editing); }
 
-  // ---------------------------------------------------------------- 변경(서버 원장) - 편집기·Claude·빌드·외부의 모든 변경을 서버가 decks/.history/<덱>/changes.jsonl 에 남기고
-  // 편집기는 묶음(group)과 슬라이드별 최근 수정(recent)을 받아 그린다. 비교 규칙은 서버 deckdiff.py 한 곳(0.16.0 전에는 여기 JS 에 있었다 - tests/deckdiff_ref.js).
-  // 표시(썸네일 배지·개요 배지·캔버스 점선) = "표시 지우기" 뒤에 생긴, 내 편집이 아닌 묶음의 합 - 묶음마다 숨기기/표시.
+  // ---------------------------------------------------------------- 옆 패널의 기록 · 변경(서버 원장) - 공용 nexa-side.js(페이지·시트와 같은 코드·같은 기본 동작)
+  // 편집기·Claude·빌드·외부의 모든 변경을 서버가 decks/.history/<덱>/changes.jsonl 에 남기고 편집기는 묶음(group)과 슬라이드별 최근 수정(recent)을 받아 그린다.
+  // 비교 규칙은 서버 deckdiff.py 한 곳. 확인함 · 최근 3개 표시 · 표시 끄기 · 묶음별 표시 · 직전으로 · 기록 되돌리기는 공용 모듈이 하고,
+  // 여기는 슬라이드 고유의 일만: 그 장·요소로 가기 · 표시(썸네일 배지·개요 배지·캔버스 점선 = S.chgMark) · 기록의 덱으로 바꾸기 · 슬라이드의 글(번호 칸·병합 충돌 상세)
   const ORG = { editor: "편집기", claude: "AI", build: "빌드", external: "외부" };
-  const seenKey = () => "chgSeen-" + S.id;
-  const isMine = (g) => g.origin === "editor" && !!g.actor && g.actor.tab === TAB;
-  function ago(ts) {
-    const t = Date.parse(ts || ""); if (!t) return "";
-    const d = (Date.now() - t) / 1000;
-    if (d < 60) return "방금"; if (d < 3600) return `${Math.floor(d / 60)}분 전`; if (d < 86400) return `${Math.floor(d / 3600)}시간 전`;
-    return `${Math.floor(d / 86400)}일 전`;
-  }
-  const hhmm = (ts) => { const d = new Date(ts || 0); return isNaN(d) ? "" : d.toTimeString().slice(0, 5); };
-  const dayText = (ts) => { const d = new Date(ts || 0); if (isNaN(d)) return ""; const n = new Date(); return d.toDateString() === n.toDateString() ? "오늘" : `${d.getMonth() + 1}/${d.getDate()}`; };
-  function orgTitle(g) {
-    const a = g.actor || {}, out = [];
-    if (g.origin === "editor") out.push(isMine(g) ? "현재 편집기에서 수정" : `다른 편집기(${a.tab || "?"})에서 수정 - 협업`);
-    if (g.origin === "claude") out.push(a.label ? `세션 ${a.label}` : "Claude 세션", a.request ? `요청 ${a.request}` : "", g.confidence === "inferred" ? "정황으로 추정(세션 연결·처리 중 요청)" : "서버 API 로 저장(정확)");
-    if (g.origin === "build") out.push(a.note || "build_deck");
-    if (g.origin === "external") out.push(g.action === "startup" ? "서버가 꺼진 사이에 바뀜(출처 모름)" : "출처를 알 수 없는 외부 변경(파일 직접 수정)");
-    if (a.note && g.origin !== "build") out.push(a.note);
-    if (g.evidence && !g.evidence.merge) out.push("근거: " + JSON.stringify(g.evidence));
-    if (g.merge) out.push(`병합 저장 ${g.merge.saves}회${g.merge.conflicts.length ? ` · 같은 곳 충돌 ${g.merge.conflicts.length}건` : ""}`);
-    return out.filter(Boolean).join(" · ");
-  }
-  // 배지 글자 = 변경 탭 필터 칩 글자(편집 · 협업 · AI · 빌드 · 외부)
-  const orgKey = (g) => (g.origin === "editor" ? (isMine(g) ? "mine" : "editor") : g.origin);
-  const ORG_LABEL = { mine: "편집", editor: "협업", claude: "AI", build: "빌드", external: "외부" };
-  const orgBadge = (g) => { const k = orgKey(g); return `<span class="org o-${esc(k)}${g.confidence === "inferred" ? " inf" : ""}" title="${esc(orgTitle(g))}">${esc(ORG_LABEL[k] || g.origin)}${g.confidence === "inferred" ? " 추정" : ""}</span>`; };
-  const chgSummary = (sum) => ["수정", "추가", "삭제", "이동"].filter((k) => sum && sum[k]).map((k) => `${sum[k]}장 ${k}`).join(" · ");
-  const inFilter = (g, f) => f === "all" || (f === "mine" ? isMine(g) : f === "editor" ? (g.origin === "editor" && !isMine(g)) : g.origin === f);
-  // 표시 여부 - 직접 켠 묶음(chgShown)은 내 편집·확인한 것이라도 표시, 직접 끈 묶음(chgHidden)은 표시 안 함,
-  // 그 밖에는 "표시 지우기" 이후의 내 편집이 아닌 묶음만
-  const isMarked = (g, seen = +LS.get(seenKey(), 0)) => !S.chgOff && isOn(g, seen);
-  const isOn = (g, seen = +LS.get(seenKey(), 0)) => S.chgShown.has(g.seq) || (!S.chgHidden.has(g.seq) && g.last > seen);  // 내 편집도 "확인함" 전까지 표시
-  function rebuildMarks() {
-    S.chgMark = {}; if (!S.id) return;
-    const seen = +LS.get(seenKey(), 0), mark = (S.chgMark[S.id] = {});
-    for (const g of S.changes) {
-      if (!isMarked(g, seen)) continue;
-      for (const it of g.items || []) if (!it.gone) { const m = (mark[it.sid] = mark[it.sid] || new Set()); (it.els || []).filter((e) => !e.gone).forEach((e) => m.add(e.id)); }
-    }
-  }
+  let SIDE = null;  // init 처음에 mountSide - 그 전에는 변경·기록 일을 건너뛴다
   const chgOf = (sid) => (S.chgMark[S.id] || {})[sid];
-  function redrawMarks() { rebuildMarks(); renderChanges(); renderThumbs(); renderOutline(); if (!S.editing) renderCanvas(); }
-  async function loadChanges(more) {
-    if (!S.id || S.id === S.goneId) return;  // 방금 지운 덱 - 다른 덱으로 넘어가기 전에 예약돼 있던 갱신이 지운 id 로 나가 404 를 냈다(smoke 가 간헐적으로 실패)
-    const id = S.id, before = more && S.changes.length ? `&before=${S.changes[S.changes.length - 1].seq}` : "";
-    const r = await api("GET", `/api/changes/${id}?group=1&recent=1&limit=40&gone=ok${before}`); if (!r.ok || id !== S.id || (r.data && r.data.gone)) return;  // 그 사이 덱을 바꿨거나 지워졌으면 버린다(지워진 덱은 404 가 아니라 {gone:true})
-    const gs = r.data.groups || [];
-    S.changes = more ? S.changes.concat(gs) : gs;
-    if (!more) { S.chgRecent = r.data.recent || []; S.chgLatest = r.data.latest || 0; S.chgVersion = r.data.ver; S.chgKeep = r.data.keep; }
-    S.chgMore = !!r.data.more;
-    redrawMarks();
-  }
-  // 확인함 - 지금까지(최근 변경까지)를 확인한 것으로: 모든 묶음을 미표시로. 이후 묶음마다 "표시"로 다시 볼 수 있다
-  function markSeen() { LS.set(seenKey(), S.chgLatest); S.chgShown.clear(); S.chgHidden.clear(); redrawMarks(); }
-  // 최근 3개 표시 - 가장 최근 묶음 3개의 "표시"를 대신 눌러 준다(내 편집 포함)
-  function showRecent(n = 3) { S.changes.slice(0, n).forEach((g) => { S.chgHidden.delete(g.seq); S.chgShown.add(g.seq); }); redrawMarks(); }
-  // 표시 끄기/켜기 - 변경 기록을 보지 않고 작업할 때. 묶음별 표시 상태는 그대로 두고 화면 표시만 모두 끈다(브라우저에 기억)
-  function toggleOff() { S.chgOff = !S.chgOff; LS.set("chgOff", S.chgOff ? "1" : "0"); redrawMarks(); }
-  async function reloadExternal(msg) {
-    if (!(await loadDeck(S.id, true))) return;  // loadDeck 가 원장도 다시 불러온다. 읽지 않았으면(읽는 사이 고쳤다 · 그 사이 지워졌다) 알리지 않는다
-    const g = S.changes.find((x) => !isMine(x));
-    if (g && g.last > +LS.get(seenKey(), 0)) notice(`${msg} - ${ORG[g.origin] || g.origin}${g.confidence === "inferred" ? "(추정)" : ""} · ${chgSummary(g.summary) || "덱 설정"}. 되돌리려면 변경 탭에서(Ctrl+Z 는 내 편집만 되돌립니다).`, [{ act: "changes", label: "변경 보기", primary: true }]);
-    else toast(msg + " (바뀐 내용 없음)");
-  }
-  function renderChanges() {
-    const n = Object.keys(S.chgMark[S.id] || {}).length;
-    $("#chgCnt").style.display = n ? "" : "none"; $("#chgCnt").textContent = n;
-    const P = $("#tab-chg"); if (!P) return;
-    const F = [["all", "전체", "모든 변경 - 편집기·Claude·빌드·외부"],
-      ["mine", "편집", "현재 편집기에서 수정"],
-      ["editor", "협업", "다른 편집기에서 수정"],
-      ["claude", "AI", "AI에서 수정, 파일 직접 수정은 추정"],
-      ["build", "빌드", "build_deck 으로 content 에서 덱을 다시 만든 변경"],
-      ["external", "외부", "출처를 알 수 없는 변경 - 파일 수동 복사·수정, 서버가 꺼진 사이의 변경"]];
-    const cnt = (k) => S.changes.filter((g) => inFilter(g, k)).length;
-    const list = S.changes.filter((g) => inFilter(g, S.chgFilter));
-    const recent = S.chgRecent.filter((r) => r.exists).slice(0, 8);
-    P.innerHTML = `<div class="sec"><div class="chg-top"><h3>변경 - ${esc(S.id || "")}</h3>
-        <button class="ib chg-ibtn${S.chgInfo ? " on" : ""}" id="chgInfoBtn" data-chg-info="1" title="설명 보기/숨기기" aria-expanded="${S.chgInfo ? "true" : "false"}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6"/><circle cx="12" cy="7.5" r=".6" fill="currentColor"/></svg></button></div>
-      ${S.chgInfo ? `<div class="hint chg-info" id="chgInfo">편집기·Claude·빌드·외부에서 덱이 바뀔 때마다 서버가 원장(덱당 최근 ${S.chgKeep || 1000}건)에 남깁니다. 항목을 누르면 그 장·요소로 갑니다. 확인하지 않은 변경(내 편집 포함)은 썸네일 배지와 캔버스 파란 점선으로 표시하고, "확인함"은 지금까지를 미표시로, "최근 3개 표시"는 최근 묶음 3개를 표시, "표시 끄기"는 기록을 보지 않고 작업할 때 모든 표시를 감춥니다. 묶음마다 "표시/숨기기". 장기 보관을 대신하지 않습니다 - 되돌리기는 백업(최근 50개)이 남아 있을 때만.</div>` : ""}
-      <div class="chg-fil" id="chgFilter">${F.map(([k, l, t]) => `<button data-chgf="${k}" class="f-${k}${S.chgFilter === k ? " on" : ""}" title="${esc(t)}">${l}${cnt(k) ? ` <b>${cnt(k)}</b>` : ""}</button>`).join("")}</div>
-      <div class="chg-acts">
-      <button class="chip sm" data-chg-seen="1" title="최근 변경까지 확인한 것으로 - 모든 묶음을 미표시로 바꾼다(묶음마다 '표시'로 다시 볼 수 있다)">확인함</button>
-      <button class="chip sm" data-chg-recent="1" title="가장 최근 변경 묶음 3개를 표시한다(내 편집 포함) - 묶음마다 '표시'를 누르는 것과 같다">최근 3개 표시</button>
-      <button class="chip sm${S.chgOff ? " on" : ""}" data-chg-off="1" title="${S.chgOff ? "변경 표시를 다시 켠다(묶음별 표시 상태는 그대로)" : "변경 기록을 보지 않고 작업 - 배지·점선을 모두 감춘다(묶음별 표시 상태는 그대로)"}">${S.chgOff ? "표시 켜기" : "표시 끄기"}</button></div></div>
-      ${recent.length ? `<div class="sec"><h3>최근 수정 대상</h3><div class="hscroll"><table class="chg-tbl"><colgroup><col class="n"><col><col class="o"><col class="a"></colgroup>${recent.map((r) => { const k = [r.kind === "수정" ? "" : r.kind, ...(r.kinds || []), ...(r.extra || [])].filter(Boolean).join("·"); return `<tr data-csid="${esc(r.sid)}"><td class="n">${r.idx + 1}</td><td class="t" title="${esc(r.title || "")}${k ? ` - ${esc(k)}` : ""}">${esc(r.title || "")}</td><td class="o">${orgBadge(r)}</td><td class="hint a" title="${esc(r.ts || "")} (${esc(ago(r.ts))})">${esc(ago(r.ts).replace(/ 전$/, ""))}</td></tr>`; }).join("")}</table></div></div>` : ""}
-      ${list.length ? list.map(groupHtml).join("") + (S.chgMore ? `<div class="row" style="justify-content:center;margin:8px 0"><button class="chip sm" data-chg-more="1">더 보기</button></div>` : `<div class="hint" style="text-align:center;margin:8px 0">원장의 시작</div>`)
-        : `<div class="hint">${S.changes.length ? "이 필터에 해당하는 변경이 없습니다." : "아직 기록된 변경이 없습니다."}</div>`}`;
-  }
   /** 병합 저장의 같은 곳 충돌 - 어디서, 누구 값이 남았고 무엇이 졌는지(진 값은 여기와 원장에만 남는다) */
   function mergeHtml(g) {
     const cs = (g.merge && g.merge.conflicts) || []; if (!cs.length) return "";
@@ -265,44 +180,52 @@
       return `<div class="chg-el"><code>${esc(where(c.path))}</code> ${esc(c.rule || "")} → <b>${keptMine ? esc(who) : "먼저 저장된"} 값</b>을 남김${c.rule ? "" : `<div class="chg-tx">진 값 <s>${esc(short(lost))}</s></div>`}</div>`;
     }).join("")}</details>`;
   }
-  function groupHtml(g) {
-    const on = isOn(g), mine = isMine(g);
-    const tag = g.action === "accept" ? " · AI 제안 받기" : g.action === "restore" ? " · 되돌리기" : g.action === "startup" ? " · 서버 꺼진 사이" : g.action === "build" ? "" : "";
-    return `<div class="chg-rec${on ? " on" : ""}"><div class="chg-h"><b title="${esc(g.ts || "")}${g.count > 1 ? ` ~ ${esc(g.ts_end || "")}` : ""}">${esc(dayText(g.ts))} ${esc(hhmm(g.ts))}</b>${orgBadge(g)}<span class="hint" style="margin:0">${g.actor && g.actor.label ? esc(g.actor.label) + " · " : ""}${esc(chgSummary(g.summary))}${g.fields && g.fields.length ? ` · 덱 ${esc(g.fields.join("·"))}` : ""}${g.count > 1 ? ` · 저장 ${g.count}회${g.approx ? "(요약)" : ""}` : ""}${tag}${g.merge ? ` · <span class="chg-mtag" title="그 사이 바뀐 내용과 합쳐 저장됨(동시 편집)">병합${g.merge.conflicts.length ? ` · 충돌 ${g.merge.conflicts.length}` : ""}</span>` : ""}</span>
-      ${g.backupExists ? `<button class="chip sm" data-chg-restore="${esc(g.backup)}" data-chg-at="${esc((g.ts || "").replace("T", " ").slice(0, 16))}" title="이 변경 직전 상태로 되돌린다(지금 상태도 기록에 남는다)">직전으로</button>` : `<button class="chip sm" disabled title="백업이 50개 상한으로 지워져 되돌릴 수 없습니다">직전으로</button>`}
-      <button class="chip sm chg-tg" data-chg-tg="${g.seq}" title="이 묶음의 변경을 썸네일 배지·캔버스 파란 점선으로 ${on ? "그만 표시" : "표시"}${mine ? "(내 편집은 기본으로 표시하지 않는다)" : ""}">${on ? "숨기기" : "표시"}</button></div>` +
-      mergeHtml(g) +
-      (g.items || []).map((it) => `<div class="chg-it${it.gone ? " gone" : ""}" ${it.gone ? "" : `data-csid="${esc(it.sid)}"`}>
-        <span class="k ${esc(it.kind)}">${esc(it.kind)}</span> <b>${it.idx + 1}.</b> ${esc(it.title || "")}${it.moved ? ` <span class="hint" style="margin:0">(순서 ${it.moved[0]} → ${it.moved[1]})</span>` : ""}${it.extra && it.extra.length ? ` <span class="hint" style="margin:0">· ${esc(it.extra.join("·"))}</span>` : ""}${it.truncated ? ` <span class="hint" style="margin:0">· 요소 ${it.truncated}개 더</span>` : ""}
-        ${(it.els || []).map((e) => `<div class="chg-el${e.gone ? " gone" : ""}" ${e.gone ? "" : `data-cel="${esc(e.id)}"`}><code>${esc(e.id)}</code> ${esc((e.kinds || []).join("·"))}${e.before || e.after ? `<div class="chg-tx">${e.before ? `<s>${esc(e.before)}</s>` : ""}${e.before && e.after ? " → " : ""}${e.after ? `<span>${esc(e.after)}</span>` : ""}</div>` : ""}</div>`).join("")}</div>`).join("") + `</div>`;
+  function mountSide() {
+    if (!window.NexaSide) return;
+    SIDE = NexaSide.mount({
+      api, toast, LS, tab: TAB, id: () => S.id, title: () => S.id || "", ready: () => !!S.id && S.id !== S.goneId,  // 방금 지운 덱 - 예약돼 있던 갱신이 지운 id 로 나가지 않게
+      ownTabs: true, panel: (t) => "#tab-" + t, count: "#chgCnt", first: "props", unit: "장", keys: { filter: "chgFilter", off: "chgOff" },
+      heading: (t) => `${t === "hist" ? "기록" : "변경"} - ${S.id || ""}`,
+      filters: [["all", "전체", "모든 변경 - 편집기·Claude·빌드·외부"], ["mine", "편집", "현재 편집기에서 수정"], ["editor", "협업", "다른 편집기에서 수정"],
+        ["claude", "AI", "AI에서 수정, 파일 직접 수정은 추정"], ["build", "빌드", "build_deck 으로 content 에서 덱을 다시 만든 변경"],
+        ["external", "외부", "출처를 알 수 없는 변경 - 파일 수동 복사·수정, 서버가 꺼진 사이의 변경"]],
+      info: (keep) => `편집기·Claude·빌드·외부에서 덱이 바뀔 때마다 서버가 원장(덱당 최근 ${keep || 1000}건)에 남깁니다. 항목을 누르면 그 장·요소로 갑니다. 확인하지 않은 변경(내 편집 포함)은 썸네일 배지와 캔버스 파란 점선으로 표시하고, "확인함"은 지금까지를 미표시로, "최근 3개 표시"는 최근 묶음 3개를 표시, "표시 끄기"는 기록을 보지 않고 작업할 때 모든 표시를 감춥니다. 묶음마다 "표시/숨기기". 장기 보관을 대신하지 않습니다 - 되돌리기는 백업(최근 50개)이 남아 있을 때만.`,
+      say: {
+        here: "현재 편집기에서 수정", other: (t) => `다른 편집기(${t})에서 수정 - 협업`, ai: "Claude 세션", doc: "덱",
+        seen: "최근 변경까지 확인한 것으로 - 모든 묶음을 미표시로 바꾼다(묶음마다 '표시'로 다시 볼 수 있다)",
+        recent: "가장 최근 변경 묶음 3개를 표시한다(내 편집 포함) - 묶음마다 '표시'를 누르는 것과 같다",
+        off: (off) => (off ? "변경 표시를 다시 켠다(묶음별 표시 상태는 그대로)" : "변경 기록을 보지 않고 작업 - 배지·점선을 모두 감춘다(묶음별 표시 상태는 그대로)"),
+        tg: (on, mine) => `이 묶음의 변경을 썸네일 배지·캔버스 파란 점선으로 ${on ? "그만 표시" : "표시"}${mine ? "(내 편집은 기본으로 표시하지 않는다)" : ""}`,
+        more: (n) => `요소 ${n}개 더`,
+        histHint: "편집기가 저장할 때마다·build 로 덮어쓰기 전·밖에서 바뀌기 직전에 남긴 자동 백업이다(최근 50개 - 장기 보관이 아니다). 무엇이 바뀌었는지는 변경 탭. 되돌리면 지금 상태도 기록에 남으므로 다시 돌아올 수 있다(Ctrl+Z 도 가능).",
+        histEmpty: "기록이 없다.",
+      },
+      infoCls: "ib chg-ibtn", hintStyle: "margin:0", recentWrap: "hscroll", fold: 0,
+      groupExtra: mergeHtml,
+      itemHead: (it) => `<b>${it.idx + 1}.</b> ${esc(it.title || "")}`,
+      recentRow: (r, k, { orgBadge, ago }) => { const a = ago(r.ts); return `<tr data-csid="${esc(r.sid)}"><td class="n">${r.idx + 1}</td><td class="t" title="${esc(r.title || "")}${k ? ` - ${esc(k)}` : ""}">${esc(r.title || "")}</td><td class="o">${orgBadge(r)}</td><td class="hint a" title="${esc(r.ts || "")} (${esc(a && a !== "방금" ? a + " 전" : a)})">${esc(a)}</td></tr>`; },
+      marks: (map) => {  // 표시할 변경 → S.chgMark[덱][장] = Set(요소 id) - 썸네일·개요 배지와 캔버스 점선이 chgOf 로 읽는다
+        const mk = {}; for (const [sid, els] of map) mk[sid] = new Set(els.map((e) => e.id));
+        S.chgMark = S.id ? { [S.id]: mk } : {};
+        renderThumbs(); renderOutline(); if (!S.editing) renderCanvas();
+      },
+      goto: (sid, elId) => {
+        const i = S.deck.slides.findIndex((s) => s.id === sid); if (i < 0) { toast("그 슬라이드가 지금은 없습니다"); return; }
+        goSlide(i); revealThumb(i, true);
+        if (elId && elById(elId)) { S.sel = elId; renderAll(); }
+      },
+      restore: async (d, file) => {  // 기록의 덱으로 - 실행 취소에 남기고 action restore 로 저장한 뒤 변경 목록을 다시 읽는다(기록 탭은 공용 모듈이 다시 읽는다)
+        if (!d.slides) { toast("기록을 읽지 못했습니다"); return false; }
+        snapshot(); S.deck = d; S.deck.id = S.id; S.sel = null; afterChange(true); await save(true, { action: "restore", note: file });
+        await SIDE.loadChanges(); return true;
+      },
+    });
   }
-  async function restoreFrom(file, label) {
-    if (!confirm(`${label} 시점으로 되돌릴까요? (지금 상태는 기록에 남습니다)`)) return false;
-    const r = await api("GET", `/api/history/${S.id}?f=${encodeURIComponent(file)}`);
-    if (!r.ok || !r.data || !r.data.slides) { toast("기록을 읽지 못했습니다"); return false; }
-    snapshot(); S.deck = r.data; S.deck.id = S.id; S.sel = null; afterChange(true); await save(true, { action: "restore", note: file });
-    toast("되돌렸습니다 (Ctrl+Z 로 취소 가능)"); return true;
-  }
-  async function onChangesClick(e) {
-    if (e.target.closest("[data-chg-info]")) { S.chgInfo = !S.chgInfo; renderChanges(); return; }
-    const f = e.target.closest("[data-chgf]"); if (f) { S.chgFilter = f.dataset.chgf; LS.set("chgFilter", S.chgFilter); renderChanges(); return; }
-    if (e.target.closest("[data-chg-seen]")) { markSeen(); return; }
-    if (e.target.closest("[data-chg-recent]")) { showRecent(3); return; }
-    if (e.target.closest("[data-chg-off]")) { toggleOff(); return; }
-    if (e.target.closest("[data-chg-more]")) { await loadChanges(true); return; }
-    const rs = e.target.closest("[data-chg-restore]");
-    if (rs) { if (await restoreFrom(rs.dataset.chgRestore, rs.dataset.chgAt)) { await loadChanges(); if (S.tab === "hist") loadHist(); } return; }
-    const tg = e.target.closest("[data-chg-tg]");
-    if (tg) {
-      const k = +tg.dataset.chgTg, g = S.changes.find((x) => x.seq === k); if (!g) return;
-      if (isOn(g)) { S.chgShown.delete(k); S.chgHidden.add(k); } else { S.chgHidden.delete(k); S.chgShown.add(k); }
-      redrawMarks(); return;
-    }
-    const it = e.target.closest("[data-csid]"); if (!it) return;
-    const i = S.deck.slides.findIndex((s) => s.id === it.dataset.csid); if (i < 0) { toast("그 슬라이드가 지금은 없습니다"); return; }
-    goSlide(i); revealThumb(i, true);
-    const el = e.target.closest("[data-cel]");
-    if (el && elById(el.dataset.cel)) { S.sel = el.dataset.cel; renderAll(); }
+  async function reloadExternal(msg) {
+    if (!(await loadDeck(S.id, true))) return;  // loadDeck 가 원장도 다시 불러온다. 읽지 않았으면(읽는 사이 고쳤다 · 그 사이 지워졌다) 알리지 않는다
+    const g = SIDE && SIDE.P.changes.find((x) => !SIDE.isMine(x));
+    if (g && g.last > SIDE.seen()) notice(`${msg} - ${ORG[g.origin] || g.origin}${g.confidence === "inferred" ? "(추정)" : ""} · ${SIDE.chgSummary(g.summary) || "덱 설정"}. 되돌리려면 변경 탭에서(Ctrl+Z 는 내 편집만 되돌립니다).`, [{ act: "changes", label: "변경 보기", primary: true }]);
+    else toast(msg + " (바뀐 내용 없음)");
   }
 
   // 덱 목록·설정·엔진 변경 감지 - 지금 보는 슬라이드와 상관없이 머리 아래 안내 띠로 알린다.
@@ -1367,6 +1290,7 @@ ${names}
         <div class="row"><label>셀 테두리</label><input type="text" data-borders="1" value="${esc((el.borders || []).map((m) => m.map((v) => (v == null ? "*" : v)).join(",")).join("; "))}" placeholder="행,열,변,색,두께; … (변 = T B L R 조합 · 예: 3,*,T,primary,2)" title="셀 테두리 - 변은 T(위) B(아래) L(왼) R(오른) 조합, 색·두께는 선택(기본 rule 색 1px). * = 그 줄 전체. 합계 행 위 굵은 선 = 행,*,T,색,2"></div>
         ${seg("격자", "gridLines", { gridLines: el.gridLines ? "on" : "off" }, [["off", "가로선만"], ["on", "모든 칸"]], "off")}${seg("줄무늬", "banding", { banding: el.banding ? "on" : "off" }, [["off", "없음"], ["on", "한 줄 걸러"]], "off")}
         <div class="row"><label>행 높이</label><button class="chip sm" data-act="tfit" title="글 양에 맞춰 행 높이를 다시 나눈다(표 높이도 바뀜)">↕ 글에 맞춤</button><span class="hint" style="margin:0">열·행 경계를 끌어 폭·높이 조절</span></div>
+        <div class="row"><label>열 너비</label><button class="chip sm${el.colMode === "manual" ? "" : " on"}" data-act="tcolauto" title="내용에 맞춰 열을 나눈다 - 글이 짧은 열은 좁게, 남는 너비는 글이 긴 열에. 글을 고치면 다시 맞춘다(병합 칸이 있는 표는 지금 너비 그대로)">자동</button><button class="chip sm${el.colMode === "manual" ? " on" : ""}" data-act="tcolmanual" title="지금 열 너비를 그대로 둔다 - 열 경계를 끌거나 열 비율을 적으면 이쪽으로 바뀐다">사용자 지정</button><span class="hint" style="margin:0">${el.colMode === "manual" ? "지금 너비 유지" : "내용에 맞춰 나눔"}</span></div>
         <div class="row"><label>열 비율</label><input type="text" data-list="colW" value="${esc((el.colW || []).join(", "))}"></div>
         <div class="row"><label>행 비율</label><input type="text" data-list="rowH" value="${esc((el.rowH || []).join(", "))}" placeholder="비우면 고르게 · 예: 44, 46, 70"></div>
         ${num("크기(px)", "size", el)}${colorRow("머리 면", "headFill", el)}${colorRow("머리 글자", "headColor", el)}
@@ -1449,7 +1373,8 @@ ${names}
         while (a.length && !a[a.length - 1]) a.pop();
         if (a.some(Boolean)) el.colFont = a; else delete el.colFont;
       }
-      else { const a = t.value.split(/[,\s]+/).filter(Boolean).map(Number).filter((x) => !isNaN(x)); if (a.length) el[t.dataset.list] = a; else delete el[t.dataset.list]; }
+      else { const a = t.value.split(/[,\s]+/).filter(Boolean).map(Number).filter((x) => !isNaN(x)); if (a.length) el[t.dataset.list] = a; else delete el[t.dataset.list];
+        if (t.dataset.list === "colW" && el.type === "table") { if (a.length) el.colMode = "manual"; else delete el.colMode; } }  // 열 비율을 직접 적으면 사용자 지정 · 비우면 자동
     } else if (t.dataset.chart) { textToChart(t.value, el); }
     else if (t.dataset.crop != null) { const c = (el.crop || [0, 0, 0, 0]).slice(); c[+t.dataset.crop] = Math.max(0, Math.min(95, +t.value || 0)) / 100; if (c.some((v) => v)) el.crop = c; else delete el.crop; }
     else if (t.dataset.opacity) { const o = Math.max(0, Math.min(100, +t.value || 0)) / 100; if (o < 1) el.opacity = o; else delete el.opacity; }
@@ -1602,7 +1527,8 @@ ${names}
       { label: cells.length > 1 ? "셀 병합" : "병합 풀기", act: () => cellMerge() }, { label: "셀 비우기", key: "Delete", act: () => cellsClearText() }, { label: "셀 서식 지우기", act: () => cellsClearStyle() },
       { label: "셀 글 편집", key: "Enter", act: () => startCellEdit(el, S.cell.anchor) }, "-",
       { label: "행 전체 선택", act: selLine("r", rs[0]) }, { label: "열 전체 선택", act: selLine("c", cs[0]) }, { label: "표 전체 선택", act: () => { const all = []; for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) all.push([i, j]); setCells(el, all, [0, 0]); } },
-      { label: "↕ 행 높이를 글에 맞춤", act: () => { snapshot(); fitRows(el); afterChange(); } }, "-",
+      { label: "↕ 행 높이를 글에 맞춤", act: () => { snapshot(); fitRows(el); afterChange(); } },
+      ...(el.type === "table" ? [el.colMode === "manual" ? { label: "↔ 열 너비 자동(내용에 맞춤)", act: () => { snapshot(); delete el.colMode; afterChange(); refitTables(true); } } : { label: "↔ 열 너비 사용자 지정(지금 너비 유지)", act: () => { snapshot(); el.colMode = "manual"; afterChange(); } }] : []), "-",
     ];
   }
   function tableInsert(el, axis, at) {
@@ -1663,7 +1589,7 @@ ${names}
     const np = Math.max(lo, Math.min(hi, pos));
     const sizes = []; for (let k = 0; k < arr.length - 1; k++) sizes.push(k === idx - 1 ? np - arr[k] : k === idx ? arr[k + 1] - np : arr[k + 1] - arr[k]);
     const vals = sizes.map((v) => Math.round(v * 10) / 10);
-    if (axis === "c") { if (el.type === "table") el.colW = vals; else { el.cols = (el.cols || []).map((c) => (c && typeof c === "object" ? c : { w: c })); while (el.cols.length < vals.length) el.cols.push({ w: 1 }); vals.forEach((v, j) => { el.cols[j].w = v; }); } }
+    if (axis === "c") { if (el.type === "table") { el.colW = vals; el.colMode = "manual"; } else { el.cols = (el.cols || []).map((c) => (c && typeof c === "object" ? c : { w: c })); while (el.cols.length < vals.length) el.cols.push({ w: 1 }); vals.forEach((v, j) => { el.cols[j].w = v; }); } }
     else if (el.type === "table") el.rowH = vals; else { const rows = objRows(el); el.rows = rows; vals.forEach((v, i) => { if (rows[i]) rows[i].h = v; }); }
   }
   function gutterHtml(el) {  // 표가 고른 상태 - 위쪽 열 띠·왼쪽 행 띠(누르면 열·행 전체 선택), 안쪽 경계 손잡이(끌면 폭·높이)
@@ -1753,6 +1679,8 @@ ${names}
     if (b.dataset.act === "ungroup") ungroupSel();
     if (b.dataset.act === "charttbl" && el && el.type === "chart") { openChartTable(el); return; }
     if (b.dataset.act === "tfit" && el && isTbl(el)) { snapshot(); fitRows(el); afterChange(); return; }
+    if (b.dataset.act === "tcolauto" && el && el.type === "table") { if (el.colMode === "manual") { snapshot(); delete el.colMode; afterChange(); } refitTables(true); return; }
+    if (b.dataset.act === "tcolmanual" && el && el.type === "table") { if (el.colMode !== "manual") { snapshot(); el.colMode = "manual"; afterChange(); } return; }
     if (b.dataset.act === "toobj" && el && el.type === "table") { snapshot(); ensureObj(el, "표 객체로 바꿨습니다 - 표 안을 눌러 셀 서식을 넣을 수 있습니다 (Ctrl+Z 로 되돌리기)"); afterChange(); return; }
     if (b.dataset.act === "totable" && el && el.type === "table-obj") { snapshot(); objToTableEl(el); afterChange(); return; }
     if (b.dataset.act === "delEl") delEl();
@@ -1888,20 +1816,6 @@ ${names}
     $("#outlineList").innerHTML = S.deck.slides.map((s, i) => `<div data-i="${i}" class="${i === S.cur ? "on" : ""}"><span class="n">${i + 1}</span><span>${esc(slideTitle(s))}</span>${chgOf(s.id) ? `<span class="bd chg">변경</span>` : ""}<span class="hint" style="margin:0 0 0 auto">${esc(s.layout || "")}</span></div>`).join("");
   }
   function renderCounter() { $("#slideCounter").textContent = S.deck ? `${S.cur + 1} / ${S.deck.slides.length}` : "- / -"; }
-
-  // ---------------------------------------------------------------- 기록(자동 백업으로 되돌리기)
-  async function loadHist() {
-    const H = $("#tab-hist"); H.innerHTML = `<div class="hint">불러오는 중…</div>`;
-    const r = await api("GET", `/api/history/${S.id}`);
-    const list = r.ok ? r.data : [];
-    H.innerHTML = `<div class="sec"><h3>기록 - ${esc(S.id)}</h3><div class="hint">편집기가 저장할 때마다·build 로 덮어쓰기 전·밖에서 바뀌기 직전에 남긴 자동 백업이다(최근 50개 - 장기 보관이 아니다). 무엇이 바뀌었는지는 변경 탭. 되돌리면 지금 상태도 기록에 남으므로 다시 돌아올 수 있다(Ctrl+Z 도 가능).</div></div>
-      ${list.length ? list.map((h) => `<div class="hist"><span class="k ${h.kind}">${h.kind === "build" ? "빌드 전" : h.kind === "ext" ? "외부 변경 전" : "저장 전"}</span><span>${esc(h.at.replace("T", " "))}</span><span class="sp"></span>
-        <button class="chip sm" data-hf="${esc(h.file)}">되돌리기</button></div>`).join("") : `<div class="hint">기록이 없다.</div>`}`;
-  }
-  async function onHistClick(e) {
-    const b = e.target.closest("[data-hf]"); if (!b) return;
-    if (await restoreFrom(b.dataset.hf, b.closest(".hist").children[1].textContent)) { loadHist(); loadChanges(); }
-  }
 
   // ---------------------------------------------------------------- 발표
   function present(fromCur) {
@@ -2096,6 +2010,7 @@ ${names}
     const d = drag; drag = null;
     if (d.mode === "gutmove") { $$("#ov .tdrop").forEach((x) => x.remove()); if (d.moved && d.to !== d.from && tableMoveLine(d.el, d.axis, d.from, d.to)) { HIST.push("drag", d.before); const k = d.to, [nr, nc] = tblDims(d.el); const list = d.axis === "c" ? Array.from({ length: nr }, (_, i) => [i, k]) : Array.from({ length: nc }, (_, j) => [k, j]); S.cell = { id: d.el.id, set: new Set(list.map(([r, c]) => cellKey(r, c))), anchor: list[0], line: [d.axis, k] }; afterChange(); toast(`${d.axis === "c" ? "열" : "행"}을 ${d.from + 1} → ${d.to + 1} 로 옮겼습니다 (Ctrl+Z 로 되돌리기)`); } else drawSel(); return; }
     if (d.mode === "cellsel" || d.mode === "gutsel") { renderFtb(); renderProps(); return; }
+    if (d.mode === "tres" && d.moved && d.axis === "c") setTimeout(refitTables, 0);  // 열 폭이 바뀌면 줄 나눔이 달라진다 - 행 높이를 글에 맞춘다(열은 사용자 지정이라 그대로)
     if (d.mode === "marquee") {
       if (!d.moved) { if (!d.base.length) select(null); else drawSel(); return; }
       const m = d.box, s = slide();  // 상자 안에 완전히 들어간 요소(잠긴 요소 포함 - 이동은 안 됨)
@@ -2109,6 +2024,31 @@ ${names}
   }
 
   // ---------------------------------------------------------------- 글자 직접 편집
+  /** 화면에 그려진 그 칸(.rs-cell) - 칸은 행·열 순서로 그려지고 병합에 덮인 칸은 빠진다(render.js elTable) */
+  function cellNode(el, rc, mg, nc) {
+    const host = $(`#host .rs-el[data-id="${CSS.escape(el.id)}"]`); if (!host) return null;
+    let k = 0;
+    for (let i = 0; i <= rc[0]; i++) for (let j = 0; j < nc; j++) {
+      if (i === rc[0] && j === rc[1]) return mg.skip.has(cellKey(i, j)) ? null : host.querySelectorAll(".rs-cell")[k] || null;
+      if (!mg.skip.has(cellKey(i, j))) k++;
+    }
+    return null;
+  }
+  /** 표 맞춤 - 이 장의 표를 엔진의 한 기준(scale_fonts.fit_tables · 빌드·검사와 같다)으로 다시 맞춘다: 열 너비 자동인 표(colMode 가 manual 이 아님)는 내용에 맞춰 열을 다시 나누고,
+   *  행 높이 = max(지금, 칸의 글 높이) · 늘어난 만큼 아래 요소를 민다. 칸의 글을 고친 뒤 · 열 경계를 끈 뒤 · "열 너비 자동"을 켠 뒤에 부른다.
+   *  글을 고치는 중이면 미뤘다가 편집이 끝날 때 하고, 기다리는 사이 장이 바뀌었으면 결과를 버린다(다음 변경 때 다시 맞는다) */
+  async function refitTables(say) {
+    const s = slide(); if (!s || !(s.elements || []).some((e) => e.type === "table")) return;
+    if (S.editing) { S.refitDue = true; return; }
+    S.refitDue = false;
+    const id = S.id, sent = JSON.stringify(s);
+    const r = await api("POST", `/api/fittables/${id}`, { slide: JSON.parse(sent), fontPreset: S.deck.fontPreset });
+    if (!r.ok || !r.data || !r.data.changed || !r.data.slide || !Array.isArray(r.data.slide.elements)) { if (say === true && r.ok) toast("이미 내용에 맞습니다"); return; }
+    if (S.id !== id || slide() !== s || JSON.stringify(s) !== sent) return;
+    if (S.editing) { S.refitDue = true; return; }
+    s.elements = r.data.slide.elements; afterChange();
+    if (say === true) toast("표를 내용에 맞췄습니다 (Ctrl+Z 로 되돌리기)");
+  }
   /** 셀 하나 편집 - 셀 상자 자리에 글 편집기, Tab/Shift+Tab 으로 옆 셀(마지막이면 행 추가), Ctrl+Enter·Esc·바깥 클릭 = 확정 */
   function startCellEdit(el, rc) {
     if (!el || el.locked || S.mode !== "edit" || !isTbl(el)) return;
@@ -2123,11 +2063,21 @@ ${names}
     // flex 로 세로 가운데를 맞추면 빈 상자에서 Chrome 이 캐럿을 여백 밖(왼쪽 끝)에 그린다(사용자 지적) - 블록으로 두고 위 여백을 계산해 맞춘다
     const pad = cell.pad != null ? (typeof cell.pad === "number" ? [cell.pad, cell.pad, cell.pad, cell.pad] : [...cell.pad, 0, 0, 0, 0].slice(0, 4)) : [0, 14, 0, 14];
     const lines = raw ? raw.split("\n").length : 1, th = lh * lines, va = cell.valign || "middle";
-    const pt = va === "top" ? pad[0] : Math.max(pad[0], va === "bottom" ? bh - th - pad[2] : (bh - th) / 2);
-    Object.assign(ed.style, { left: bx + "px", top: by + "px", width: bw + "px", minHeight: bh + "px", fontSize: sz + "px", lineHeight: lh + "px", padding: `${pt}px ${pad[1]}px ${pad[2]}px ${pad[3]}px`, display: "block", textAlign: cell.align || "left", fontFamily: mono ? "Consolas, 'Malgun Gothic', monospace" : "'Malgun Gothic', sans-serif" });
+    let pt = va === "top" ? pad[0] : Math.max(pad[0], va === "bottom" ? bh - th - pad[2] : (bh - th) / 2), pl = pad[3], pr = pad[1];
+    // 보기와 같은 자리·같은 글꼴: 그려진 칸에서 글꼴·줄 높이·글 상자의 자리를 그대로 가져온다(전에는 맑은 고딕 고정 · 줄 높이 반올림 · 줄 수를 \n 으로만 세어
+    //   줄이 넘어간 글은 편집 상자에서 아래로 밀리고 줄 나눔도 달랐다 - 사용자 지적 2026-11-29). 그려진 칸을 못 찾으면 위 계산 그대로
+    const view = cellNode(el, rc, mg, nc), vct = view && view.querySelector(".rs-ct"), vcs = view ? getComputedStyle(view) : null;
+    if (vct) { const a = view.getBoundingClientRect(), b = vct.getBoundingClientRect(); pt = Math.max(0, (b.top - a.top) / scale); pl = Math.max(0, (b.left - a.left) / scale); pr = Math.max(0, (a.right - b.right) / scale); }
+    Object.assign(ed.style, { left: bx + "px", top: by + "px", width: bw + "px", minHeight: bh + "px", fontSize: sz + "px", lineHeight: vcs ? vcs.lineHeight : lh + "px", padding: `${pt}px ${pr}px ${pad[2]}px ${pl}px`, display: "block", textAlign: cell.align || "left",
+      fontFamily: vcs ? vcs.fontFamily : mono ? "Consolas, 'Malgun Gothic', monospace" : "'Malgun Gothic', sans-serif", fontWeight: cell.bold ? "700" : "", fontStyle: cell.italic ? "italic" : "" });
     ed.textContent = raw; ed.spellcheck = true;
     $("#stage").appendChild(ed);
     const rich = window.NexaText ? richEdit(ed, raw) : null;  // 표 칸의 글도 보이는 서식으로 고친다(글 요소와 같은 편집기 - PG-108)
+    // 글이 늘고 줄면 세로 맞춤(가운데·아래)을 따라간다 - 처음 자리는 보기와 같고, 그 뒤로는 글 높이가 바뀐 만큼만 옮긴다
+    const edH = () => { const r = document.createRange(); r.selectNodeContents(ed); return r.getBoundingClientRect().height / scale; };
+    const th0 = edH(), pt0 = pt;
+    const place = () => { if (va === "top" || !ed.isConnected) return; ed.style.paddingTop = Math.max(pad[0], pt0 - (edH() - th0) * (va === "bottom" ? 1 : 0.5)) + "px"; };
+    ed.addEventListener("input", place); ed.addEventListener("nt-change", place);
     S.editing = { el, ed, before: deckJson(), cell: rc, rich };
     drawSel(); renderFtb(); ed.focus();
     const rg = document.createRange(); rg.selectNodeContents(ed); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(rg);
@@ -2205,6 +2155,7 @@ ${names}
   function endEdit(commit) {
     const E = S.editing; if (!E) return;
     S.editing = null; $$("#stage .ovwarn").forEach((x) => x.remove());
+    if (S.refitDue) setTimeout(refitTables, 0);  // 글을 고치는 동안 미뤄 둔 표 맞춤
     const R0 = E.rich ? E.rich.text() : null;
     if (E.rich) E.rich.ed.destroy();
     const t = R0 ? R0.text : E.ed.innerText.replace(/\r/g, "").replace(/\n$/, "");
@@ -2213,13 +2164,13 @@ ${names}
     const el = E.el;
     if (commit && E.cell) {  // 셀 하나
       const [r, c] = E.cell, old = el.type === "table" ? String((el.rows[r] || [])[c] ?? "") : cellVal((objRows(el)[r] || { cells: [] }).cells[c]);
-      if (t !== old) { HIST.push("text", E.before); if (el.type === "table") { while (el.rows.length <= r) el.rows.push([]); el.rows[r][c] = t; } else objCell(el, r, c).v = t; afterChange(); return; }
+      if (t !== old) { HIST.push("text", E.before); if (el.type === "table") { while (el.rows.length <= r) el.rows.push([]); el.rows[r][c] = t; } else objCell(el, r, c).v = t; afterChange(); refitTables(); return; }
     } else if (commit) {
       const old = el.type === "bullets" ? bulletsToText(el.items) : el.type === "table" ? tableToText(el.rows) : el.type === "table-obj" ? objRowsText(el) : el.text || "";
       if (t !== old) {
         HIST.push("text", E.before);
         if (el.type === "bullets") el.items = textToBullets(t); else if (el.type === "table") el.rows = textToTable(t); else if (el.type === "table-obj") setObjRowsText(el, t); else el.text = t;
-        afterChange(); return;
+        afterChange(); if (el.type === "table") refitTables(); return;
       }
     }
     drawSel(); renderFtb();
@@ -2857,10 +2808,9 @@ ${names}
 
   // ---------------------------------------------------------------- 탭·키보드·도움말
   function switchTab(t) {
-    S.tab = t; document.body.classList.remove("noright");
+    document.body.classList.remove("noright");
     $$(".tabs .chip").forEach((b) => b.classList.toggle("on", b.dataset.tab === t)); $$(".panel").forEach((p) => p.classList.toggle("on", p.id === "tab-" + t));
-    if (t === "hist") loadHist();
-    if (t === "chg") loadChanges();
+    if (SIDE) { const was = SIDE.P.loaded; SIDE.showTab(t); if (t === "chg" && was) SIDE.loadChanges(); }  // 탭 UI 는 여기, 기록·변경 읽기는 공용 모듈 - 변경 탭은 열 때마다 새로 받는다(전과 같다)
     setTimeout(() => { fitStage(); fitThumbs(); }, 0);
   }
   // 최대화 배치 - 노트·개요·검사 탭과 패널을 오른쪽 패널 아래로 옮기고(가운데는 슬라이드만), 복원하면 제자리로
@@ -3087,6 +3037,7 @@ ${names}
   async function switchDeck(id) { if (id === S.id) return; for (let k = 0; S.saving && k < 200; k++) await new Promise((r) => setTimeout(r, 50)); /* 가고 있는 저장이 끝난 뒤 남은 편집까지 저장하고 넘어간다 */ if (S.dirty) await save(); { const d = S.decks.find((x) => x.id === id); if (d && d.kind === "page") { location.href = NexaKinds.url(d); return; } } if (isSheet(S.decks.find((d) => d.id === id))) { location.href = sheetUrl(id); return; } await loadDeck(id); if (LIVE) LIVE.reconnect(); }
   async function init() {
     if (window.NexaMenu) NexaMenu.mount($("#menuBtn"));
+    mountSide();  // 옆 패널의 기록·변경(공용) - 첫 loadDeck 전에
     if ((await loadConfig()) === false) return;
     S.tokens = await (await fetch("tokens.json", { cache: "no-store" })).json();
     Render.setTokens(S.tokens); $("#rs-css").textContent = Render.css();
@@ -3132,11 +3083,10 @@ ${names}
       window.addEventListener("resize", deckTabsFit);
       $("#deckList").addEventListener("click", (e) => deckListMenu(e.currentTarget));
     }
-    $("#tab-chg").addEventListener("click", onChangesClick); renderChanges();
     $("#layMax").onclick = () => setMaxi(true); $("#layRestore").onclick = () => setMaxi(false);
     if (LS.get("maxi", "0") === "1") setMaxi(true);
     // 변경 탭 설명(ⓘ) - 다른 단추·객체를 누르면 자동으로 숨긴다
-    document.addEventListener("pointerdown", (e) => { if (S.chgInfo && !e.target.closest("#chgInfoBtn, #chgInfo")) { S.chgInfo = false; renderChanges(); } }, true);
+    document.addEventListener("pointerdown", (e) => { if (SIDE && SIDE.P.info && !e.target.closest("#tab-chg [data-chg-info], #tab-chg .chg-info")) { SIDE.P.info = false; SIDE.renderChanges(); } }, true);
     $("#fontDlg").addEventListener("click", onFontDlg);
     $("#shareDlg").addEventListener("click", onShareDlg);
     $("#addDlg").addEventListener("click", onAddDlg); $("#adQ").addEventListener("input", renderAddDlg);
@@ -3253,7 +3203,6 @@ ${names}
       if (e.target.id === "reqText" && e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("#reqAdd").click(); }
       RQ.keydown(e);  // 후속 입력칸 Enter = 보내기 · Esc = 닫기
     });
-    $("#tab-hist").addEventListener("click", onHistClick);
     $("#notesTa").addEventListener("input", onNotes);
     // 발표 · 도움말
     $("#present").addEventListener("click", (e) => { const ln = e.target.closest("[data-link]"); if (ln && followLink(ln.dataset.link)) return; pStep(e.clientX < innerWidth / 3 ? -1 : 1); renderPresent(); });

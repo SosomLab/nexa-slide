@@ -846,6 +846,46 @@ def _font_file(name):
     return None
 
 
+# 글꼴의 "빈 글자" - 글자 자리(폭)는 있는데 그림이 없는 기호(예: 어떤 회사 서체의 긴 줄표 — · 짧은 줄표 – · 글머리 •). 그 글꼴로 그리면 빈칸이 된다.
+#   화면은 @font-face 의 unicode-range 로(server.py api_get_fontcss), PPTX 는 그 글자만 대신할 글꼴로(export_pptx.set_run) 같은 결과를 낸다
+BLANK_PROBE = [*range(0x2010, 0x2028), *range(0x2030, 0x203C), *range(0x2190, 0x219A), *range(0x25A0, 0x25D0), 0x00B7, 0x00D7, 0x2212, 0x2713, 0x2714, 0x2715]
+BLANK_FALLBACK = "맑은 고딕"  # 빈 글자를 대신 그릴 글꼴(PowerPoint 가 설치된 Windows 의 기본 한글 글꼴)
+_blank_cache = {}
+
+
+def blank_glyphs(path):
+    """그 글꼴 파일의 빈 글자들(문자 집합) - 파일·수정 시각마다 한 번 잰다. 못 읽으면 빈 집합"""
+    try:
+        key = (str(path), Path(path).stat().st_mtime_ns)
+    except OSError:
+        return frozenset()
+    if key not in _blank_cache:
+        out = set()
+        try:
+            from PIL import ImageFont
+            f = ImageFont.truetype(str(path), 64)
+            for cp in BLANK_PROBE:
+                ch = chr(cp)
+                if f.getlength(ch) > 0 and f.getmask(ch).getbbox() is None:
+                    out.add(ch)
+        except Exception:  # noqa: BLE001
+            out = set()
+        _blank_cache[key] = frozenset(out)
+    return _blank_cache[key]
+
+
+def blank_chars(role="body", bold=False):
+    """지금 글꼴 세트에서 그 역할(body · heading · mono)의 글꼴이 빈칸으로 그리는 글자들 - 재는 글꼴 파일(measure)이 없으면 빈 집합"""
+    try:
+        f = cur_fonts().get(font_role(role)) or cur_fonts()["body"]
+        ms = f.get("measure") or {}
+        name = ms.get("bold" if bold else "regular") or ms.get("regular")
+        path = _font_file(name) if name else None
+        return blank_glyphs(path) if path else frozenset()
+    except Exception:  # noqa: BLE001
+        return frozenset()
+
+
 def text_width(s, size_px, bold=False, mono=False):
     """문자열 폭(px) 추정. Pillow + 설치된 글꼴이 있으면 현재 글꼴 프리셋(tokens.json fonts.*.measure)으로 잰다.
     고정폭: 라틴은 글꼴로 재고, 한글·한자 등 넓은 글자는 라틴 2칸으로 센다(코드의 한글은 D2Coding 등 2칸 글꼴)."""
