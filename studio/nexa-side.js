@@ -14,7 +14,7 @@
      countOf(map) → n,                                    탭의 빨간 숫자(없으면 표시된 항목 수)
      restore(doc, file) → true,                           기록의 문서로 바꾼다(검사·실행 취소·저장은 화면이 - 저장은 action restore 로)
      onTab(t),                                            탭이 바뀐 뒤(속성 탭 그리기 등)
-     bar() · groupBtns(g) · elsHtml(g, it) · click(e) → true(처리함) · onSeen() · onOff(off) · onHide(g)     화면 고유의 덧붙임(시트의 AI 표시 등)
+     bar() · groupBtns(g) · elsHtml(g, it) · click(e) → true(처리함 - 동기로 답한다) · onSeen() · onOff(off) · onHide(g)     화면 고유의 덧붙임(시트의 AI 표시 등)
    }) → { P, showTab(t), tab(), loadChanges(more), loadHist(), renderChanges(), redraw(), marked(), isOn(g), restoreFrom(file, label), onVersion(v) } */
 (function (root) {
   "use strict";
@@ -150,7 +150,7 @@
     function redraw() { renderChanges(); drawMarks(); }
     async function onChgClick(e) {
       const t = e.target;
-      if (o.click && (await o.click(e))) return;
+      if (o.click && o.click(e)) return;  // 화면 고유 단추 - 바로(동기로) 답한다: 기다리면 아래의 접기·표시 전환이 한 박자 늦게 그려진다
       if (t.closest("[data-chg-info]")) { P.info = !P.info; return renderChanges(); }
       const f = t.closest("[data-chgf]"); if (f) { P.filter = f.dataset.chgf; LS.set(K("ChgFilter"), P.filter === "all" ? "" : P.filter); return renderChanges(); }
       if (t.closest("[data-chg-seen]")) { LS.set(seenKey(), P.latest); P.shown.clear(); P.hidden.clear(); if (o.onSeen) o.onSeen(); return redraw(); }  // 확인함 - 지금까지의 변경을 화면에서 그만 표시한다
