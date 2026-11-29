@@ -636,9 +636,9 @@ def obj_reload_steps():
 # AI 요청 패널(PG-081) - 개발 세션 탐침(req_probe.py) 도우미·단계 그대로
 REQ_J = "const tick=(ms)=>new Promise(r=>setTimeout(r,ms||200));const q=(s)=>document.querySelector(s);const reqs=async()=>(await (await fetch('/api/requests/'+S.id,{cache:'no-store'})).json());"
 REQ_PROBE = [
-    ("처음에는 접혀 있다 · [AI 요청] 으로 연다 · 세션 칩이 있다",
-     "await tick(600); const off=document.body.classList.contains('noside')&&getComputedStyle(q('#side')).display==='none'; q('#sideBtn').click(); await tick(150);"
-     "return off&&!document.body.classList.contains('noside')&&q('#side').offsetWidth>300&&!!q('#sessChip')&&document.activeElement===q('#reqText')||JSON.stringify([off,q('#side').offsetWidth,q('#sessChip')&&q('#sessChip').textContent])"),
+    ("처음에는 접혀 있다 · 머리줄 ▤(#sideBtn · class ib · 슬라이드 #rightBtn 과 같음 · 글 단추 아님)로 연다 · 처음 탭 = 요청 · 세션 칩이 있다",
+     "await tick(600); const off=document.body.classList.contains('noside')&&getComputedStyle(q('#side')).display==='none'; const sb=q('#sideBtn'); const look=sb.classList.contains('ib')&&sb.textContent.trim()==='▤'&&/Ctrl\\+\\\\/.test(sb.title); sb.click(); await tick(150);"
+     "const tab=(document.querySelector('#sideTabs [data-stab].on')||{}).dataset; return off&&look&&!document.body.classList.contains('noside')&&q('#side').offsetWidth>300&&!!q('#sessChip')&&tab&&tab.stab==='reqs'||JSON.stringify([off,look,sb.outerHTML.slice(0,160),q('#side').offsetWidth,q('#sessChip')&&q('#sessChip').textContent,tab&&tab.stab])"),
     ("대상 - 본문에서 고른 문단들(요청 칸으로 가도 남는다) · 문서 전체 체크",
      "S.deck.blocks=[{id:'a1',type:'p',runs:[{t:'첫째 문단입니다'}]},{id:'a2',type:'p',runs:[{t:'둘째 문단'}]},{id:'a3',type:'p',runs:[{t:'셋째'}]}]; E.ed.refresh(); S.dirty=true; E.ed.focus(); E.ed.select({id:'a1',off:1},{id:'a2',off:2}); await tick(150);"
      "const t1=q('#reqTarget').textContent; q('#reqText').focus(); await tick(100); const t2=q('#reqTarget').textContent, marked=[...document.querySelectorAll('#ed > .req-on')].map(e=>e.dataset.id).join();"
@@ -646,8 +646,8 @@ REQ_PROBE = [
      "return /첫째 문단입니다.*블록 2개/.test(t1)&&t2===t1&&marked==='a1,a2'&&t3==='문서 전체'||JSON.stringify([t1,t2,marked,t3])"),
     ("보내기 - 먼저 저장하고 요청이 생긴다(element = 첫 블록 · elements = 블록 목록) · 목록에 카드",
      "q('#reqText').value='두 문단을 한 문단으로 합쳐 주세요'; q('#reqSend').click(); await until(async()=>(await reqs()).length===1,8000); const r=(await reqs())[0]; await tick(300); const d=await srv(S.id);"
-     "return r.status==='open'&&r.slide==='a1'&&r.element==='a1'&&JSON.stringify(r.elements)==='[\"a1\",\"a2\"]'&&/합쳐/.test(r.text)&&d.blocks.length===3&&d.blocks[0].id==='a1'&&!!q('#reqList .req')&&q('#reqText').value===''&&/1/.test(q('#sideBtn').textContent)"
-     "||JSON.stringify({r,blocks:d.blocks.map(b=>b.id),card:!!q('#reqList .req'),btn:q('#sideBtn').textContent})"),
+     "return r.status==='open'&&r.slide==='a1'&&r.element==='a1'&&JSON.stringify(r.elements)==='[\"a1\",\"a2\"]'&&/합쳐/.test(r.text)&&d.blocks.length===3&&d.blocks[0].id==='a1'&&!!q('#reqList .req')&&q('#reqText').value===''&&/열린 AI 요청 1건/.test(q('#sideBtn').title)&&q('#sideBtn').textContent.trim()==='▤'"
+     "||JSON.stringify({r,blocks:d.blocks.map(b=>b.id),card:!!q('#reqList .req'),btn:q('#sideBtn').textContent,title:q('#sideBtn').title})"),
     ("문서 전체 요청 - 범위 없이",
      "q('#reqWhole').click(); q('#reqText').value='전체 맞춤법 검사'; q('#reqSend').click(); await until(async()=>(await reqs()).length===2,8000); const r=(await reqs()).find(x=>/맞춤법/.test(x.text)); q('#reqWhole').click();"
      "return !r.slide&&!r.element&&!r.elements||JSON.stringify(r)"),
@@ -1669,9 +1669,9 @@ def side_steps():
              cdp=[{"method": "Emulation.setEmulatedMedia", "params": {"media": ""}, "wait": 300}], wait=100),
         step("옆 패널 ⑬ 탭 기억 - 기록 탭으로 바꾸고 새로 고치면 기록 탭(LS nexa-pageSideTab) · [AI 요청] 단추는 요청 탭으로",
              SW + "SD.showTab('hist');await w(200);let k='';try{k=localStorage.getItem('nexa-pageSideTab');}catch(e){}window.__sk=k;E.save&&await E.save();setTimeout(()=>location.reload(),100);return k==='hist' || 'LS='+k;", wait=3500),
-        step("  새로 고친 뒤 기록 탭 · [AI 요청] 단추를 두 번(닫고 열기) 누르면 요청 탭 · 끝에 패널을 닫아 둔다(다음 시험이 '처음엔 접힘'을 본다)",
+        step("  새로 고친 뒤 기록 탭 · ▤ 로 닫고 다시 펴도 보던 탭(기록) 그대로(383062f - 슬라이드와 같은 UX · 전에는 요청 탭으로 갔다) · 끝에 패널을 닫아 둔다(다음 시험이 '처음엔 접힘'을 본다)",
              SW + "const t0=SD.tab(),on0=qa('#sideTabs [data-stab].on').map(b=>b.dataset.stab).join();q('#sideBtn').click();await w(200);const closed=document.body.classList.contains('noside');q('#sideBtn').click();await w(300);const t1=SD.tab();"
-                  "q('#sideBtn').click();await w(200);const shut=document.body.classList.contains('noside');try{localStorage.removeItem('nexa-pageSideTab');}catch(e){}return t0==='hist'&&on0==='hist'&&closed&&t1==='reqs'&&shut || JSON.stringify({t0,on0,closed,t1,shut});"),
+                  "q('#sideBtn').click();await w(200);const shut=document.body.classList.contains('noside');try{localStorage.removeItem('nexa-pageSideTab');}catch(e){}return t0==='hist'&&on0==='hist'&&closed&&t1==='hist'&&shut || JSON.stringify({t0,on0,closed,t1,shut});"),
     ]
 
 

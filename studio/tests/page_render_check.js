@@ -38,5 +38,15 @@ eq("표 격자 - 가로 병합", cols({ rows: [{ cells: [C("a", 2), C("b")] }, {
 eq("표 격자 - 세로 병합(맨 앞 열)", cols({ rows: [{ cells: [C("a", 0, 2), C("b"), C("c")] }, { cells: [C("d"), C("e")] }, { cells: [C("f"), C("g"), C("h")] }] }), ["a@0 b@1 c@2", "d@1 e@2", "f@0 g@1 h@2"]);
 eq("표 격자 - 세로 병합(가운데 열 · 3행)", cols({ rows: [{ cells: [C("a"), C("b", 0, 3), C("c")] }, { cells: [C("d"), C("e")] }, { cells: [C("f"), C("g")] }, { cells: [C("h"), C("i"), C("j")] }] }), ["a@0 b@1 c@2", "d@0 e@2", "f@0 g@2", "h@0 i@1 j@2"]);
 eq("표 격자 - 가로·세로 함께(2×2 칸)", cols({ rows: [{ cells: [C("a", 2, 2), C("b")] }, { cells: [C("c")] }, { cells: [C("d"), C("e"), C("f")] }] }), ["a@0 b@2", "c@2", "d@0 e@1 f@2"]);
+// 표·행·칸 모양(5c4f9b2) - 편집 화면과 인쇄가 같은 함수(tableLook · rowLook · cellLook)가 style 에 넣는 값
+const el = () => ({ style: {} });
+const look = (f, ...a) => { const e = el(); f(e, ...a); return e.style; };
+eq("tableLook - 너비 60 · 가운데 → width 60% · 좌우 margin auto", look(P.tableLook, { width: 60, align: "center" }), { width: "60%", marginLeft: "auto", marginRight: "auto" });
+eq("tableLook - 너비 45 · 오른쪽 → width 45% · marginLeft auto", look(P.tableLook, { width: 45, align: "right" }), { width: "45%", marginLeft: "auto" });
+eq("tableLook - 너비 60 · 왼쪽(기본) → width 만", look(P.tableLook, { width: 60 }), { width: "60%" });
+eq("tableLook - 너비 100 · 없음 · 범위 밖(5) → 아무것도 안 넣음", [look(P.tableLook, { width: 100, align: "center" }), look(P.tableLook, {}), look(P.tableLook, { width: 5 })], [{}, {}, {}]);
+eq("rowLook - h 12 → height 12mm · h 없음·0 → 없음", [look(P.rowLook, { h: 12 }), look(P.rowLook, {}), look(P.rowLook, { h: 0 })], [{ height: "12mm" }, {}, {}]);
+eq("cellLook - 채움(ctx.color) · valign middle/bottom · top 은 기본이라 안 넣음", [look(P.cellLook, { fill: "accent", valign: "middle" }, ctx), look(P.cellLook, { valign: "bottom" }), look(P.cellLook, { valign: "top" }), look(P.cellLook, { fill: "#eee" })],
+  [{ backgroundColor: "C:accent", verticalAlign: "middle" }, { verticalAlign: "bottom" }, {}, { backgroundColor: "#eee" }]);
 console.log(fails ? `\n실패 ${fails}` : `\n전부 통과 (${n}사례)`);
 process.exit(fails ? 1 : 0);

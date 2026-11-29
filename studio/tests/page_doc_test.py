@@ -110,5 +110,20 @@ nz = P.normalize(ob(O(anchor="gone"), {"type": "shape", "shape": "line", "anchor
 check("개체 정규화 - 매인 문단이 없어지면 첫 문단에 · 빠진 id 채움", nz["objects"][0]["anchor"] == "p1" and isinstance(nz["objects"][1].get("id"), str) and P.validate(nz) is None, nz["objects"])
 check("개체 - walk 가 개체와 그 안의 블록을 돈다", [p for p, _ in P.walk(ob(O(blocks=[{"id": "ot", "type": "p", "runs": []}])))][-2:] == [("objects", "o1"), ("objects", "o1", "ot")])
 
+# 표 너비·정렬 · 행 높이 · 칸 세로 정렬(5c4f9b2)
+def tb(**kw):  # noqa: E302
+    d = copy.deepcopy(OB); t = d["blocks"][1]  # noqa: E702
+    t.update(kw.get("t", {})); t["rows"][0].update(kw.get("r", {})); t["rows"][0]["cells"][0].update(kw.get("c", {}))  # noqa: E702
+    return P.validate(d)
+check("표 - width 10 · 60 · 100 · align center/right · 행 h 12 · 칸 valign top/middle/bottom 통과",
+      all(tb(t={"width": w, **({"align": a} if a else {})}, r={"h": h}, c={"valign": va}) is None for w, a, h, va in [(10, "center", 12, "top"), (60, "right", 0.5, "middle"), (100, None, 30, "bottom")]),
+      [tb(t={"width": w, **({"align": a} if a else {})}, r={"h": h}, c={"valign": va}) for w, a, h, va in [(10, "center", 12, "top"), (60, "right", 0.5, "middle"), (100, None, 30, "bottom")]])
+for name, kw, word in [("width 9", {"t": {"width": 9}}, "width"), ("width 101", {"t": {"width": 101}}, "width"), ("width 글자", {"t": {"width": "60"}}, "width"), ("width 참거짓", {"t": {"width": True}}, "width"),
+                       ("행 h 0", {"r": {"h": 0}}, "행 h"), ("행 h 음수", {"r": {"h": -3}}, "행 h"), ("행 h 글자", {"r": {"h": "12"}}, "행 h"),
+                       ("칸 valign center", {"c": {"valign": "center"}}, "valign"), ("칸 valign 없는 값", {"c": {"valign": "top-left"}}, "valign"),
+                       ("표 align 없는 값", {"t": {"width": 60, "align": "middle"}}, "align")]:
+    e = tb(**kw)
+    check(f"표 거절 - {name}", isinstance(e, str) and word in e, e)
+
 print(f"\n실패 {len(fails)}" if fails else f"\n전부 통과 ({n}사례)")
 sys.exit(1 if fails else 0)
