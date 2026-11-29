@@ -125,7 +125,10 @@ def main():
         s2, r2 = hub.req("POST", "/api/project", {"action": "create", "title": "꺼짐 페이지", "kind": "page", "pageTemplate": "report"})
         check("허브(꺼짐) - kind page 계획·만들기 거절", s1 >= 400 and s2 >= 400, json.dumps([s1, r1, s2, r2], ensure_ascii=False)[:400])
         scenario([{"url": "/studio/home.html#new", "wait": 2500, "steps": [
-            {"name": "home(꺼짐) - 종류 단추 2개(슬라이드·시트, 전과 같음)", "js": KINDS + "await until(async()=>kinds().length,4000);return kinds().join()==='deck,sheet' || JSON.stringify(kinds());"}]}])
+            {"name": "home(꺼짐) - 종류 단추 2개(슬라이드·시트, 전과 같음)", "js": KINDS + "await until(async()=>kinds().length,4000);return kinds().join()==='deck,sheet' || JSON.stringify(kinds());"},
+            {"name": "home(꺼짐) - 우측 상단에 '＋ 새 페이지'가 보이지 않는다(＋ 새 슬라이드 · ＋ 새 시트만)",
+             "js": "await new Promise(r=>setTimeout(r,500));const vis=(q)=>{const e=document.querySelector(q);return !!e&&getComputedStyle(e).display!=='none'&&e.offsetWidth>0;};"
+                   "return !vis('#newPageLink')&&vis('header a[href=\"#new\"]')&&vis('header a[href=\"#new-sheet\"]') || JSON.stringify({page:vis('#newPageLink'),deck:vis('header a[href=\"#new\"]'),sheet:vis('header a[href=\"#new-sheet\"]')});"}]}])
     finally:
         hub.stop()
     hub = Hub(True)
@@ -165,6 +168,18 @@ def main():
                 {"name": "만든 작업 공간 - 시작 문서가 page.html 로 열림(kind page · template minutes)",
                  "js": "await until(async()=>location.pathname.endsWith('page.html'),8000);const id=new URLSearchParams(location.search).get('deck');const base=location.pathname.replace(/\\/studio\\/page\\.html$/,'');"
                        "const d=id&&await (await fetch(base+'/api/deck/'+id,{cache:'no-store'})).json();return location.pathname.endsWith('page.html')&&d&&d.kind==='page'&&d.template==='minutes' || JSON.stringify({href:location.href,kind:d&&d.kind,tpl:d&&d.template});"}]})
+        pages.append({"url": "/studio/home.html#start", "wait": 2500, "steps": [
+            {"name": "home(켬) - 우측 상단 '＋ 새 페이지'가 보이고(＋ 새 시트 옆) 누르면 #new-page · 종류 '페이지' 선택 · 제목 '새 페이지 만들기' · 페이지 템플릿 칩 · 종류 칩 글은 슬라이드·시트·페이지(괄호 없음)",
+             "js": KINDS + "await until(async()=>{const e=document.querySelector('#newPageLink');return e&&getComputedStyle(e).display!=='none';},6000);const a=document.querySelector('#newPageLink');"
+                   "const hs=[...document.querySelectorAll('header a.chip')].filter(x=>getComputedStyle(x).display!=='none').map(x=>x.getAttribute('href'));const order=hs.indexOf('#new-page')===hs.indexOf('#new-sheet')+1&&hs.indexOf('#new-sheet')===hs.indexOf('#new')+1;"
+                   "const txt=a.textContent.trim();a.click();await until(async()=>location.hash==='#new-page'&&document.querySelector('#fKind [data-kind=page].on'),5000);"
+                   "const on=[...document.querySelectorAll('#fKind [data-kind].on')].map(b=>b.dataset.kind).join(),head=document.querySelector('#fHead').textContent,chips=document.querySelectorAll('#pageOpts [data-ptpl]').length;"
+                   "const names=[...document.querySelectorAll('#fKind [data-kind]')].map(b=>b.textContent.trim()).join('|');const shown=document.querySelector('#p-start').classList.contains('on');"
+                   "return /새 페이지|New page/.test(txt)&&order&&location.hash==='#new-page'&&on==='page'&&/새 페이지 만들기|new page/i.test(head)&&chips===11&&shown&&names==='슬라이드|시트|페이지' || JSON.stringify({txt,hs,hash:location.hash,on,head,chips,names,shown});"}]})
+        pages.append({"url": "/studio/home.html#new-page", "wait": 2500, "steps": [
+            {"name": "home(켬) - 주소 #new-page 로 바로 들어와도 종류 '페이지'가 골라진 채 열린다(제목 '새 페이지 만들기' · 페이지 템플릿 칩)",
+             "js": KINDS + "await until(async()=>document.querySelector('#fKind [data-kind=page].on'),6000);const on=[...document.querySelectorAll('#fKind [data-kind].on')].map(b=>b.dataset.kind).join(),head=document.querySelector('#fHead').textContent;"
+                   "return on==='page'&&/새 페이지 만들기|new page/i.test(head)&&document.querySelectorAll('#pageOpts [data-ptpl]').length===11&&getComputedStyle(document.querySelector('#deckOpts')).display==='none' || JSON.stringify({on,head,hash:location.hash});"}]})
         scenario(pages)
     finally:
         hub.stop()

@@ -210,6 +210,9 @@
 .pg-table.pg-coltable tr:first-child > * { border-top-width: .5pt; }
 .pg-table.pg-coltable tr.pg-colfirst > * { box-shadow: inset 0 1.5px 0 0 #8a8a8a; }  /* 다음 단 머리에 온 행의 윗선 - 높이를 바꾸지 않게 그림자로, 칸 안쪽에. 1.5px = 쪽 위 여백 가림막이 본문 머리를 1px 못 되게 덮는 만큼을 더해(1px 이면 통째로 가려져 안 보인다) */
 .pg-table.pg-coltable.pg-noborder tr.pg-colfirst > * { box-shadow: none; }
+/* 조각 머리에 되풀이한 머리글 사본은 원본 머리글 행과 **같은 높이**여야 한다 - 원본은 표의 첫 행이라 윗선(.5pt)이 있다. 사본에 그림자로만 그리면 그만큼 낮아
+   쪽 나눔이 잡은 자리(원본 높이)와 어긋나고, 뒤 블록이 사본 수만큼 위로 올라가 쪽 머리 여백에 걸친다(PG-121 - 150% 에서 드러남) */
+.pg-table.pg-coltable tr.pg-headrep.pg-colfirst > * { border-top-width: .5pt; box-shadow: inset 0 1px 0 0 #8a8a8a; }  /* 그림자도 남긴다 - 쪽 머리에서는 윗선이 여백 가림막에 덮여 안 보일 수 있다 */
 #ed .pg-table.pg-coltable tr.pg-colfirst > *:focus-within { box-shadow: inset 0 0 0 1.5px var(--accent); }  /* 편집 중인 칸의 초점 표시가 이긴다 */
 .pg-table.pg-coltable.pg-innerv td:not(:last-child), .pg-table.pg-coltable.pg-innerv th:not(:last-child) { border-right-color: #8a8a8a; }
 .pg-image { margin: 6pt 0; }

@@ -37,7 +37,7 @@
     return new Promise((resolve) => {
       const back = document.createElement("div"); back.className = "nx-sn";
       back.innerHTML = `<div class="box" role="dialog" aria-label="새 시트">
-        <h3>▦ 새 시트(엑셀)</h3>
+        <h3>▦ 새 시트</h3>
         <div><label class="f" for="snTitle">제목</label><input type="text" id="snTitle" placeholder="예: 요구사항 정의서"></div>
         <div><label class="f">엑셀 파일에서 가져오기 <span class="hint" style="font-weight:400">- 고르면 테마 대신 그 파일의 값·수식·서식·병합으로 만듭니다</span></label>
           <div style="display:flex;gap:6px;align-items:center"><button type="button" id="snPick">파일 고르기…</button><span class="hint" id="snFile">(고르지 않음)</span><button type="button" id="snClear" hidden>✕</button></div>

@@ -140,7 +140,7 @@ python3 <엔진>/studio/init_workspace.py . --title "예산" --kind sheet       
 python3 <엔진>/studio/init_workspace.py . --title "주간 보고" --kind page --page-template report   # 페이지(첫 문서 id doc) · 템플릿 이름은 studio/page_templates.py, 없으면 빈 문서
 ```
 
-시작 페이지 양식에서는 맨 위 종류 단추(슬라이드 · 시트(엑셀) · 페이지(워드))로 고른다([home.md](home.md#문서-종류--슬라이드시트페이지)).
+시작 페이지 양식에서는 맨 위 종류 단추(슬라이드 · 시트 · 페이지)로 고른다([home.md](home.md#문서-종류--슬라이드시트페이지)).
 
 ### 2.1 만든 뒤 고칠 것 — `slides/nexa-slide.json` (선택만)
 

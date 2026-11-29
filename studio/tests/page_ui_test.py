@@ -880,8 +880,11 @@ ND_J = ("const tick=(ms)=>new Promise(r=>setTimeout(r,ms||200));const q=(s)=>doc
      "const openNew=async()=>{window.__p=NexaNewDoc.open({api:async(m,u,b)=>{const x=await fetch(u,{method:m,headers:{'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined});return {ok:x.ok,status:x.status,data:await x.json().catch(()=>null)};}});await until(()=>q('.nd-box'),3000);await tick(400);};"
      "const kind=async(k)=>{q('.nd-kinds [data-kind='+k+']').click();await tick(500);};")
 ND_PROBE = [
+    ("새 문서 창 - 종류 칩 셋의 이름은 슬라이드 · 시트 · 페이지 · 이름과 설명에 괄호('(')가 없다(제품 이름 없이 - 사용자 지시 2026-11-29)",
+     "await openNew(); const bs=qa('.nd-kinds [data-kind]'); const names=bs.map(b=>b.querySelector('b').textContent.replace(/^[^가-힣A-Za-z]+/,'').trim()), descs=bs.map(b=>(b.querySelector('small')||{}).textContent||'');"
+     "const all=bs.map(b=>b.textContent).join(' | '); return bs.length===3&&names.join('|')==='슬라이드|시트|페이지'&&descs.every(d=>d.length>0)&&!/[()（）]/.test(all)&&!/PowerPoint|Excel|Word|Pages|엑셀|워드|파워포인트/.test(all)||JSON.stringify({names,descs})"),
     ("슬라이드 - 템플릿 칸: '빈 덱' + 시작용 내용들 · PowerPoint 가져오기 단추",
-     "await openNew(); await kind('deck'); const cards=qa('.nd-tpl[data-tpl]').map(x=>x.dataset.tpl); const imp=q('#ndImport'), f=q('#ndFile');"
+     "await kind('deck'); const cards=qa('.nd-tpl[data-tpl]').map(x=>x.dataset.tpl); const imp=q('#ndImport'), f=q('#ndFile');"
      "return cards[0]===''&&cards.includes('consulting')&&cards.length>=5&&/PowerPoint/.test(imp.textContent)&&f.accept==='.pptx'||JSON.stringify([cards,imp&&imp.textContent,f&&f.accept])"),
     ("시트 - 테마 칸: '빈 시트' + 테마들 · Excel 가져오기 · [자세히] 는 예전 창이 있을 때만",
      "await kind('sheet'); const cards=qa('.nd-tpl[data-tpl]').map(x=>x.dataset.tpl); const imp=q('#ndImport'), f=q('#ndFile');"
@@ -1483,7 +1486,10 @@ def zoom_combo_steps():
                           "const ks=[...new Set([...Object.keys(A.mb),...Object.keys(C.mb)])].sort();const bad=ks.filter(k=>!(Math.abs((A.mb[k]||0)-(C.mb[k]||0))<=1));"
                           "return A.pages>=2&&A.parts>=1&&A.reps>=1&&A.lines>=2&&ks.length>=4&&!bad.length&&C.parts===A.parts&&C.pages===A.pages&&C.reps===A.reps&&C.cr===A.cr&&C.lines===A.lines&&Math.abs(C.tail-A.tail)<=1&&p15===A.pages&&!a100.length"
                           " || JSON.stringify({bad:bad.map(k=>[k,A.mb[k],C.mb[k]]),parts:[A.parts,C.parts],pages:[A.pages,p15,C.pages],reps:[A.reps,C.reps],cr:[A.cr,C.cr],lines:[A.lines,C.lines],tail:[A.tail,C.tail],b15,a100,A:A.mb}).slice(0,600);"),
-            step("  (덤프) 다단 배율(3단 조합) - 150% 에서 쪽 본문 밖에 걸친 줄(없으면 '없음' - 판정 아님 · PG-121)", "return (window.__zm15||[]).length?JSON.stringify(window.__zm15):'없음';", dump=True)]
+            step("  다단 배율(3단 조합) - 150% 에서 쪽 본문 밖에 걸친 줄 없음(PG-121 f9b8e20 - 머리글 사본이 원본보다 낮아 뒤 블록이 올라가 있던 것)", "return !(window.__zm15||['?']).length || JSON.stringify(window.__zm15);"),
+            step("  다단 표의 머리글 사본 높이 = 원본 머리글 행 높이(±0.5px · PG-121)",
+                 "const tb=document.querySelector('#ed [data-id=\"tb\"]');const o=tb.rows[0].getBoundingClientRect().height;const hs=[...tb.querySelectorAll('tr.pg-headrep')].map(r=>r.getBoundingClientRect().height);"
+                 "return hs.length>=2&&hs.every(h=>Math.abs(h-o)<=0.5) || JSON.stringify({o,hs});")]
 
 
 def poll_del_steps():

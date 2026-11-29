@@ -364,7 +364,7 @@
   }
   const deckDrag = { x: 0, l: 0, moved: false, down: false };
   function deckListMenu(btn) {  // ☰ 덱 목록 - 골라서 이동, ★ 시작 덱, ▦ 시트, ✓ 지금 덱, 맨 아래 새 덱·새 시트
-    openMenu(btn, [{ h: `덱 ${S.decks.length}개` }, ...S.decks.map((d) => ({ label: `${isSheet(d) ? "▦ " : d.start ? "★ " : ""}${d.title}${isSheet(d) ? "" : ` (${d.slides}장)`}`, on: d.id === S.id, act: () => switchDeck(d.id) })), "-", { label: "새 덱", act: () => deckCreate() }, { label: "새 시트(엑셀)", act: () => deckCreate("sheet") }]);
+    openMenu(btn, [{ h: `덱 ${S.decks.length}개` }, ...S.decks.map((d) => ({ label: `${isSheet(d) ? "▦ " : d.start ? "★ " : ""}${d.title}${isSheet(d) ? "" : ` (${d.slides}장)`}`, on: d.id === S.id, act: () => switchDeck(d.id) })), "-", { label: "새 덱", act: () => deckCreate() }, { label: "새 시트", act: () => deckCreate("sheet") }]);
   }
   // 시트(엑셀) 문서 - kind:"sheet". 편집은 시트 화면(sheet.html)이 한다(docs/sheets.md)
   const isSheet = (d) => !!d && d.kind === "sheet";
@@ -407,7 +407,7 @@
       { label: "복제", act: async () => { const t = (prompt("복제한 덱의 제목", `${d.title} (복사)`) || "").trim(); if (!t) return; if (S.dirty && S.id === id) await save(); const r = await deckAdmin({ action: "copy", id, title: t }, `복제했습니다: ${t}`); if (r) await loadDeck(r.id); } },
       { label: d.start ? "시작 덱 해제" : "시작 덱으로", on: !!d.start, act: async () => { await deckAdmin({ action: "start", id: d.start ? "" : id }, d.start ? "시작 덱을 해제했습니다" : `시작 덱: ${d.title}`); } }, "-",
       { label: "덱 삭제(휴지통)", act: async () => { if (!confirm(`덱 "${d.title}" 을 지울까요? decks/.trash/ 로 옮겨지며 요청·기록·첨부·content 도 같이 갑니다.`)) return; S.goneId = id; const r = await deckAdmin({ action: "delete", id }, `휴지통으로 옮겼습니다: ${d.title}`); if (!r) S.goneId = null; if (r && S.id === id) { const next = S.decks[0]; if (next) await loadDeck(next.id); else location.href = BASE + "/studio/home.html"; } } },
-      "-", { label: "새 문서", act: () => deckNew() }, { label: "새 덱", act: () => deckCreate() }, { label: "새 시트(엑셀)", act: () => deckCreate("sheet") },
+      "-", { label: "새 문서", act: () => deckNew() }, { label: "새 덱", act: () => deckCreate() }, { label: "새 시트", act: () => deckCreate("sheet") },
     ]);
   }
   const reqsOf = (sid, st) => {  // 썸네일 배지 - 후속 요청은 thread 단위로 하나만 센다
@@ -2454,7 +2454,7 @@ ${names}
   }
   async function sheetLinkDialog() {
     const sheets = (S.decks || []).filter((d) => d.kind === "sheet");
-    if (!sheets.length) { toast("이 작업 공간에 시트가 없습니다 - 덱 메뉴 ☰ → 새 시트(엑셀)로 만듭니다", 4500); return; }
+    if (!sheets.length) { toast("이 작업 공간에 시트가 없습니다 - 덱 메뉴 ☰ → 새 시트로 만듭니다", 4500); return; }
     document.querySelectorAll(".lnkDlg").forEach((d) => d.remove());
     const dlg = document.createElement("div"); dlg.className = "lnkDlg menu";
     dlg.innerHTML = `<div class="h">시트에서 표·차트 넣기</div>
