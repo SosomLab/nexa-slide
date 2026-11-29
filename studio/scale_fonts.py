@@ -344,7 +344,8 @@ def main():
         return 0
     from save_deck import direct, via_server  # 변경 원장에 Claude 로 남기고 백업·충돌 검사를 거친다
     from common import running_server
-    opt = argparse.Namespace(action="save", request=a.request, label=a.label, force=a.force,
+    # save_deck 이 보는 선택 항목을 모두 채운다(no_merge · propose 가 빠져 서버로 저장할 때 AttributeError 로 죽었다 - 서버가 떠 있으면 늘)
+    opt = argparse.Namespace(action="save", request=a.request, label=a.label, force=a.force, no_merge=False, propose=False, src=None, deck=a.deck,
                              note=a.note or ("표 행 높이를 글에 맞춤(scale_fonts --fit-tables)" if a.fit_tables else f"scale_fonts ×{a.ratio:g}" + (f" 역할 {','.join(roles)}" if roles else "")))
     run = running_server()
     rc = via_server(run["url"], a.deck, deck, opt) if run else direct(a.deck, deck, opt)
