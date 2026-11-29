@@ -71,8 +71,71 @@ def main():
     check("9 쪽 번호 꼬리표({page}) - 그려질 값(4 · 27)으로 재면 넘치지 않는다", not spill(4) and not spill(27), f"{spill(4)} {spill(27)}"[:200])
     check("10 쪽 번호가 실제로 넓으면(8자리) 잡는다", len(spill(88888888)) == 1)
     check("11 검사가 덱의 글을 바꾸지 않는다(자리표시 그대로)", pg["elements"][0]["text"] == "{page}")
-    print("RESULT", "FAIL" if FAILS else "PASS", f"{11 - len(FAILS)}/11")
+    cli_cases()
+    print("RESULT", "FAIL" if FAILS else "PASS", f"{N - len(FAILS)}/{N}")
     return 1 if FAILS else 0
+
+
+N = 16  # 위 11 + 명령(scale_fonts --fit-tables) 5
+
+
+def cli_cases():
+    """scale_fonts <덱> --fit-tables 명령(f74873d) - 미리 보기 · 파일로 · 인자 없음 · 서버가 떠 있을 때 저장(51a630d 회귀) · 다시 돌리면 바꿀 것 없음"""
+    import json
+    import subprocess
+    import time
+    import urllib.request
+    import tmpfiles
+    port = 5693
+    with tmpfiles.temp_dir("nx-tblfit-") as d:
+        d = Path(d)
+        ws = d / "proj" / "slides"
+        env = {**os.environ, "NEXA_SLIDE_USER_DIR": str(d / "user"), "NEXA_SLIDE_PROJECTS": str(d / "projects"), "PYTHONIOENCODING": "utf-8", "NEXA_SLIDE_WORKSPACE": str(ws)}
+        subprocess.run([sys.executable, str(STUDIO / "init_workspace.py"), str(ws.parent), "--title", "표맞춤", "--port", str(port)], env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        s2 = slide(False); s2["id"] = "s02"
+        deck = {"id": "tf", "title": "표 맞춤", "slides": [slide(), s2]}
+        f = ws / "decks" / "tf.json"
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(json.dumps(deck, ensure_ascii=False, indent=1), encoding="utf-8")
+        led = ws / "decks" / ".history" / "tf" / "changes.jsonl"
+        nled = lambda: len(led.read_text(encoding="utf-8").splitlines()) if led.is_file() else 0  # noqa: E731
+        run = lambda *x: subprocess.run([sys.executable, str(STUDIO / "scale_fonts.py"), "tf", *x], env=env, cwd=str(ws), capture_output=True, text=True, encoding="utf-8", errors="replace")  # noqa: E731
+        raw0 = f.read_bytes()
+        r = run("--fit-tables", "--dry-run")
+        check("12 --fit-tables --dry-run - 넘치는 장(s01)만 '표 맞춤' · s02 는 안 나옴 · 저장 안 함 · 덱 파일 그대로", r.returncode == 0 and "s01  표 맞춤" in r.stdout and "s02" not in r.stdout and "저장하지 않았다" in r.stdout and f.read_bytes() == raw0 and nled() == 0, (r.returncode, r.stdout[-300:], r.stderr[-300:]))
+        out = d / "o" / "x.json"
+        r = run("--fit-tables", "--out", str(out))
+        od = json.loads(out.read_text(encoding="utf-8")) if out.is_file() else {}
+        t1 = (od.get("slides") or [{}])[0].get("elements", [{}, {}])[1] if od else {}
+        check("13 --fit-tables --out - 파일에 표 맞춘 덱(s01 rowH 합 = h > 138 · s02 그대로) · 덱 파일 그대로 · 원장 없음",
+              r.returncode == 0 and isinstance(t1.get("rowH"), list) and sum(t1["rowH"]) == t1.get("h", 0) > 138 and od["slides"][1] == s2 and f.read_bytes() == raw0 and nled() == 0, (r.returncode, r.stdout[-300:], r.stderr[-300:], t1))
+        r = run()
+        check("14 --ratio · --fit-tables 둘 다 없으면 오류(rc ≠ 0 · '--ratio 또는 --fit-tables 가 필요하다') · 덱 그대로", r.returncode != 0 and "--ratio 또는 --fit-tables 가 필요하다" in r.stderr and f.read_bytes() == raw0, (r.returncode, r.stdout[-200:], r.stderr[-200:]))
+        # 서버가 떠 있을 때 저장(51a630d - save_deck.via_server 가 보는 no_merge·propose·src 가 없어 AttributeError 로 죽었다)
+        srv = subprocess.Popen([sys.executable, str(STUDIO / "server.py"), "--workspace", str(ws), "--port", str(port)], env=env, cwd=str(ws), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            up = False
+            for _ in range(60):
+                try:
+                    urllib.request.urlopen(f"http://127.0.0.1:{port}/api/decks", timeout=2).read(); up = True; break
+                except Exception:  # noqa: BLE001
+                    time.sleep(0.5)
+            n0 = nled()
+            r = run("--fit-tables")
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/deck/tf", timeout=10) as rr:
+                sd = json.loads(rr.read())
+            t1 = sd["slides"][0]["elements"][1]
+            check("15 서버가 떠 있을 때 --fit-tables 저장 - rc 0 · '저장됨(서버' · 원장 한 줄 · 서버의 덱 s01 rowH 가 바뀜(합 = h > 138) · s02 그대로 · AttributeError 없음",
+                  up and r.returncode == 0 and "저장됨(서버" in r.stdout and nled() == n0 + 1 and isinstance(t1.get("rowH"), list) and sum(t1["rowH"]) == t1["h"] > 138 and sd["slides"][1] == s2 and "AttributeError" not in r.stderr,
+                  (up, r.returncode, r.stdout[-300:], r.stderr[-400:], n0, nled(), t1))
+            r = run("--fit-tables")
+            check("16 한 번 더 - 넘치는 행이 없어 '바꾼 슬라이드가 없다' · 원장 그대로", r.returncode == 0 and "바꾼 슬라이드가 없다" in r.stdout and nled() == n0 + 1, (r.returncode, r.stdout[-300:], r.stderr[-300:], nled()))
+        finally:
+            srv.terminate()
+            try:
+                srv.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                srv.kill()
 
 
 if __name__ == "__main__":
