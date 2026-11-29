@@ -129,6 +129,64 @@ def table_row_need(el):
     return need, list(g["rowH"])
 
 
+def table_auto_cols(el):
+    """이 표의 열 너비를 엔진이 정하는가 - type table 이고 colMode 가 "manual" 이 아니며(없으면 자동) 병합 칸이 없을 때.
+    사용자가 열 경계를 끌면 편집기가 colMode "manual" 을 적는다(그 뒤로는 건드리지 않는다). 메뉴 "열 너비 자동"이 그 표시를 지운다"""
+    return el.get("type") == "table" and el.get("colMode") != "manual" and not el.get("merge") and bool(el.get("rows"))
+
+
+def table_col_fit(el):
+    """표의 열 너비를 **내용에 맞춰** 나눈다 → 열마다 px(합 = 표 너비) 또는 None(자동이 아님 · 잴 수 없음).
+    짧은 열(글이 한 줄에 다 들어가는 열)은 그 폭만큼만, 남는 너비는 글이 긴 열에 글 양(한 줄로 쓴 폭)에 비례해 준다 - 줄 수가 고르게 줄어 표가 가장 낮아진다.
+    어떤 열도 "가장 긴 낱말 + 좌우 여백"보다 좁아지지 않는다(낱말 가운데에서 끊기지 않게). 글꼴은 지금 글꼴 세트의 파일로 잰다(행 높이 맞춤과 같은 측정)"""
+    if not table_auto_cols(el):
+        return None
+    g = table_grid(el)
+    size, cells, total = float(g["size"]), g["cells"], float(sum(g["colW"]))
+    nc = len(g["colW"])
+    if nc < 2 or total <= 0:
+        return None
+    pad = 2 * CELL_PADX + 2
+    nat, low = [0.0] * nc, [0.0] * nc
+    for row in cells:
+        for j, c in enumerate(row[:nc]):
+            mono = c["font"] == "mono"
+            for ln in str(c["text"] or "").split("\n"):
+                t = plain(ln)
+                nat[j] = max(nat[j], text_width(t, size, c["bold"], mono))
+                for wd in t.split():
+                    low[j] = max(low[j], text_width(wd, size, c["bold"], mono))
+    nat = [max(n, size) + pad for n in nat]  # 빈 열도 글자 하나만큼은
+    low = [min(max(m, size) + pad, n) for m, n in zip(low, nat)]
+    if sum(nat) <= total:  # 모두 한 줄에 들어간다 - 남는 너비를 글 양에 비례해 나눠 준다
+        out = [n * total / sum(nat) for n in nat]
+    else:
+        # 좁은 열부터 "제 폭"을 주고(남은 열들의 평균 몫보다 작으면), 나머지는 글 양에 비례 - 다만 가장 긴 낱말보다 좁지 않게(모자라면 다른 열에서 덜어 온다)
+        order, fixed, left = sorted(range(nc), key=lambda j: nat[j]), {}, total
+        for k, j in enumerate(order):
+            if nat[j] <= left / (nc - k):
+                fixed[j] = nat[j]
+                left -= nat[j]
+            else:
+                break
+        rest = [j for j in range(nc) if j not in fixed]
+        out = [fixed.get(j, 0.0) for j in range(nc)]
+        for _ in range(nc):  # 낱말 폭 아래로 내려간 열을 그 폭에 묶고 나머지를 다시 나눈다
+            wsum = sum(nat[j] for j in rest)
+            for j in rest:
+                out[j] = left * nat[j] / wsum if wsum else left / max(len(rest), 1)
+            short = [j for j in rest if out[j] < low[j] - 0.5]
+            if not short or len(short) == len(rest):
+                break
+            for j in short:
+                out[j] = low[j]
+                left -= low[j]
+                rest.remove(j)
+    px = [max(1, round(v)) for v in out]
+    px[px.index(max(px))] += round(total) - sum(px)  # 반올림 차이는 가장 넓은 열에
+    return px
+
+
 def _issue(rule, sev, slide, n, els, box, msg, **detail):
     return {"rule": rule, "severity": sev, "slide": slide["id"], "n": n, "elements": els,
             "box": [round(v) for v in box] if box else None, "message": msg, "detail": detail}

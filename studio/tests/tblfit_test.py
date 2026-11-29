@@ -30,13 +30,45 @@ def check(name, ok, detail=""):
 LONG = "설비 시간창 배타 점유 + 일 근무분 한도 · 넘치면 순연하고 대수를 다시 센다 " * 2
 
 
-def slide(long_row=True):
+def slide(long_row=True, mode="manual"):
+    """mode = 표의 열 너비 방식 - "manual"(사용자 지정 · 열은 그대로 두고 행만 맞춘다 - 아래 1~16 의 뜻) · "auto"(colMode 없음 = 엔진이 내용에 맞춰 나눈다 - 17~)"""
     rows = [["제약", "근거", "해결 방식"], ["FC-01", "REQ-1", LONG if long_row else "짧은 글"], ["FC-02", "REQ-2", "짧은 글"]]
     return {"id": "s01", "elements": [
         {"id": "e01", "type": "text", "x": 64, "y": 80, "w": 800, "h": 60, "text": "제목", "size": 36},
-        {"id": "e02", "type": "table", "x": 64, "y": 180, "w": 1152, "h": 138, "rows": rows, "size": 16},
+        {"id": "e02", "type": "table", "x": 64, "y": 180, "w": 1152, "h": 138, "rows": rows, "size": 16, **({"colMode": "manual"} if mode == "manual" else {})},
         {"id": "e03", "type": "text", "x": 64, "y": 340, "w": 800, "h": 30, "text": "표 아래 글", "size": 16},
     ]}
+
+
+def auto_cases():
+    """열 너비 자동(colMode 가 manual 이 아닌 표 - 없으면 자동): 짧은 열은 글 폭만큼, 남는 너비는 글이 긴 열에"""
+    global N
+    N += 6
+    a = slide(True, "auto")
+    tb = a["elements"][1]
+    px = check_layout.table_col_fit(tb)
+    check("17 table_col_fit - 열 3개 · 합 = 표 너비 · 긴 글의 열이 가장 넓고 짧은 열은 고르게 나눈 것(384)보다 좁다", bool(px) and len(px) == 3 and sum(px) == 1152 and px[2] > px[0] and px[2] > px[1] and px[0] < 384 and px[1] < 384, str(px))
+    check("18 사용자 지정(colMode manual) · 병합 칸이 있는 표는 자동이 아니다(None)", check_layout.table_col_fit(slide()["elements"][1]) is None and check_layout.table_col_fit({**tb, "merge": [[1, 0, 2, 1]]}) is None)
+    info = scale_fonts.fit_tables(a)
+    t2 = a["elements"][1]
+    need, have = check_layout.table_row_need(t2)
+    check("19 fit_tables - 자동 표는 colW 가 내용 기준 px 로 · 행은 글에 맞음 · 넘침 없음", info is not None and t2.get("colW") == px and all(nd <= rh + 1 for nd, rh in zip(need, have)) and not cell_issues(a), f"{t2.get('colW')} {need} {have}")
+    wide_h = t2["h"]
+    m = slide(True)
+    scale_fonts.fit_tables(m)
+    check("20 긴 열을 넓히면 줄이 줄어 표가 낮다(자동 ≤ 고르게 나눈 사용자 지정)", wide_h <= m["elements"][1]["h"], f"자동 {wide_h} · 고르게 {m['elements'][1]['h']}")
+    again = scale_fonts.fit_tables(a)
+    check("21 한 번 더 돌리면 바꿀 것이 없다(None) - 되풀이해도 표·아래 요소가 그대로", again is None, str(again))
+    # 글을 줄이면 표가 다시 낮아지고, 아래 요소가 그만큼 올라온다(틈이 쌓이지 않는다)
+    y0 = a["elements"][2]["y"]
+    a["elements"][1]["rows"][1][2] = "짧은 글"
+    scale_fonts.fit_tables(a)
+    t3, below = a["elements"][1], a["elements"][2]
+    check("22 글이 줄면 행이 기본 높이로 돌아가고 아래 요소가 올라온다", t3["h"] < wide_h or wide_h == 138, f"h {wide_h} → {t3['h']} · 아래 y {y0} → {below['y']}")
+    check_gap = below["y"] - (t3["y"] + t3["h"])
+    if not (0 <= check_gap <= 40):
+        FAILS.append("22b 표와 아래 요소 사이 틈")
+        print(f"FAIL 22b 표와 아래 요소 사이 틈이 처음과 비슷해야 한다 → {check_gap}")
 
 
 def cell_issues(sl, n=1):
@@ -72,6 +104,7 @@ def main():
     check("10 쪽 번호가 실제로 넓으면(8자리) 잡는다", len(spill(88888888)) == 1)
     check("11 검사가 덱의 글을 바꾸지 않는다(자리표시 그대로)", pg["elements"][0]["text"] == "{page}")
     cli_cases()
+    auto_cases()
     print("RESULT", "FAIL" if FAILS else "PASS", f"{N - len(FAILS)}/{N}")
     return 1 if FAILS else 0
 

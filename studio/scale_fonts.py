@@ -34,7 +34,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common import CELL_PADX, CODE_PAD_Y, DECKS, bullet_rows, num_hang, code_lines, load_deck, pad_of, safe_id, table_grid, use_fonts  # noqa: E402
-from check_layout import W, H, _wrap_count, table_row_need, text_extent  # noqa: E402
+from check_layout import W, H, _wrap_count, table_col_fit, table_row_need, text_extent  # noqa: E402
 
 FIXED_ROLES = ("crumb", "page", "footnotes", "decor")  # 바닥·장식 부품 — 고르지 않으면 크기를 바꾸지 않고, 자리는 언제나 그대로
 TEXT_TYPES = ("text", "pill", "rect", "ellipse", "shape")
@@ -231,11 +231,13 @@ def parse_scale(spec):
 def fit_tables(slide):
     """표의 행 높이를 칸의 글에 맞춘다(행 높이 = max(모델, 글 높이)) - 표가 늘어난 만큼 아래 요소를 민다. 글자 크기는 그대로.
     표에 넘치는 행이 없으면 슬라이드를 건드리지 않는다(다른 요소는 맞추지 않는다). 돌려주는 값: {grown, moved, over} 또는 None(바꿀 것 없음)"""
-    els = slide.get("elements", [])
-    tables = [e for e in els if e.get("type") in ("table", "plan-table")]
+    new = copy.deepcopy(slide.get("elements", []))
+    tables = [e for e in new if e.get("type") in ("table", "plan-table")]
     need_fit = False
     for e in tables:
         try:
+            if _auto_cols(e, new):  # 열 너비 자동(colMode 가 manual 이 아닌 표) - 내용에 맞춰 다시 나누고 행을 기본 높이로 되돌린 뒤 아래에서 다시 맞춘다
+                need_fit = True
             need, have = table_row_need(e)
         except Exception:  # noqa: BLE001
             continue
@@ -243,11 +245,37 @@ def fit_tables(slide):
             need_fit = True
     if not need_fit:
         return None
-    new = copy.deepcopy(els)
     only = {e["id"] for e in tables}
     info = refit(new, only=only)
     slide["elements"] = new
     return info
+
+
+def _auto_cols(el, els):
+    """열 너비 자동인 표의 열을 내용에 맞춰 다시 나눈다 - 바뀌었으면 True. 열이 바뀌면 줄 수가 달라지므로 행을 기본 높이(가장 낮은 행)로 되돌리고,
+    그만큼 줄어든 표 아래의 요소를 끌어올린다(뒤의 refit 이 필요한 만큼 다시 늘리고 민다 - 줄었다 늘었다 하며 틈이 쌓이지 않게)"""
+    px = table_col_fit(el)
+    if not px:
+        return False
+    g = table_grid(el)
+    if all(abs(a - b) <= 1 for a, b in zip(px, g["colW"])):
+        return False
+    el["colW"] = px
+    n = len(g["rowH"])
+    base = min(g["rowH"]) if n else 0
+    old_h = el["h"]
+    if n and base > 0 and isinstance(el.get("rowH"), list) and max(g["rowH"]) > base + 1:
+        el.pop("rowH", None)
+        el["h"] = math.ceil(base * n)
+        d, ob = old_h - el["h"], (el["x"], el["y"], el["w"], old_h)
+        if d > 0:
+            for o in els:
+                if o is el or _fixed(o):
+                    continue
+                b = _box(o)
+                if b[1] >= ob[1] + ob[3] - 1 and _x_overlap(ob, b) > 0:
+                    _move(o, -d)
+    return True
 
 
 def scale_slide(slide, ratio, roles=None, fit=True, keep=False):
