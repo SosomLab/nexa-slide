@@ -11,7 +11,7 @@
     },
     {
      "name": "☰ 덱 목록 - 덱마다 항목 · 지금 덱 ✓ · 맨 아래 새 덱",
-     "js": "document.querySelector('#deckList').click(); await new Promise(r=>setTimeout(r,200)); const items=[...document.querySelectorAll('.menu button')].map(x=>x.textContent.trim()); const n=document.querySelectorAll('#deckTabs button[data-deck]').length; const ok=items.filter(x=>!x.startsWith('새 덱') && !x.startsWith('새 시트')).length===n && items.some(x=>x.startsWith('✓')) && items.slice(-2).join('|')==='새 덱|새 시트(엑셀)'; document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); document.querySelectorAll('.menu').forEach(m=>m.remove()); return ok ? true : JSON.stringify(items).slice(0,200)"
+     "js": "document.querySelector('#deckList').click(); await new Promise(r=>setTimeout(r,200)); const items=[...document.querySelectorAll('.menu button')].map(x=>x.textContent.trim()); const n=document.querySelectorAll('#deckTabs button[data-deck]').length; const ok=items.filter(x=>!x.startsWith('새 덱') && !x.startsWith('새 시트')).length===n && items.some(x=>x.startsWith('✓')) && items.slice(-2).join('|')==='새 덱|새 시트'; document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); document.querySelectorAll('.menu').forEach(m=>m.remove()); return ok ? true : JSON.stringify(items).slice(0,200)"
     },
     {
      "name": "☰ 목록에서 다른 덱 고르면 이동",

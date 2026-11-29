@@ -1483,7 +1483,10 @@ def zoom_combo_steps():
                           "const ks=[...new Set([...Object.keys(A.mb),...Object.keys(C.mb)])].sort();const bad=ks.filter(k=>!(Math.abs((A.mb[k]||0)-(C.mb[k]||0))<=1));"
                           "return A.pages>=2&&A.parts>=1&&A.reps>=1&&A.lines>=2&&ks.length>=4&&!bad.length&&C.parts===A.parts&&C.pages===A.pages&&C.reps===A.reps&&C.cr===A.cr&&C.lines===A.lines&&Math.abs(C.tail-A.tail)<=1&&p15===A.pages&&!a100.length"
                           " || JSON.stringify({bad:bad.map(k=>[k,A.mb[k],C.mb[k]]),parts:[A.parts,C.parts],pages:[A.pages,p15,C.pages],reps:[A.reps,C.reps],cr:[A.cr,C.cr],lines:[A.lines,C.lines],tail:[A.tail,C.tail],b15,a100,A:A.mb}).slice(0,600);"),
-            step("  (덤프) 다단 배율(3단 조합) - 150% 에서 쪽 본문 밖에 걸친 줄(없으면 '없음' - 판정 아님 · PG-121)", "return (window.__zm15||[]).length?JSON.stringify(window.__zm15):'없음';", dump=True)]
+            step("  다단 배율(3단 조합) - 150% 에서 쪽 본문 밖에 걸친 줄 없음(PG-121 f9b8e20 - 머리글 사본이 원본보다 낮아 뒤 블록이 올라가 있던 것)", "return !(window.__zm15||['?']).length || JSON.stringify(window.__zm15);"),
+            step("  다단 표의 머리글 사본 높이 = 원본 머리글 행 높이(±0.5px · PG-121)",
+                 "const tb=document.querySelector('#ed [data-id=\"tb\"]');const o=tb.rows[0].getBoundingClientRect().height;const hs=[...tb.querySelectorAll('tr.pg-headrep')].map(r=>r.getBoundingClientRect().height);"
+                 "return hs.length>=2&&hs.every(h=>Math.abs(h-o)<=0.5) || JSON.stringify({o,hs});")]
 
 
 def poll_del_steps():
