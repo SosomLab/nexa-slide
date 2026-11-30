@@ -56,3 +56,13 @@ header .sp { flex: 1; }
 .menu button .k { margin-left: auto; color: var(--ink2); font-size: 11px; }
 .menu hr { border: 0; border-top: 1px solid var(--tone2); margin: 4px 2px; }
 .menu .h { font-size: 11px; color: var(--ink2); padding: 4px 10px 2px; font-weight: 700; }
+/* ---------- 배너(충돌·오류) · 엔진 알림(#notice = 슬라이드, #engNotice = 시트·페이지) · 토스트 ---------- */
+#banner { margin: 8px 12px 0; padding: 10px 14px; border-radius: 12px; background: var(--pc); color: var(--onpc); display: none; align-items: center; gap: 10px; }
+#banner.show { display: flex; }
+#banner .sp { flex: 1; }
+#notice, #engNotice { margin: 8px 12px 0; padding: 8px 10px 8px 14px; border-radius: 12px; background: #D6E3FF; color: #0B2E6B; display: none; align-items: center; gap: 8px; flex-wrap: wrap; }
+#notice.show, #engNotice.show { display: flex; }
+#notice .sp, #engNotice .sp { flex: 1; }
+/* 토스트 - 여러 줄 안내도 있어 알약 모양 대신 둥근 상자. 아래 자리는 화면이 nexa-shell.js 의 toastBottom 으로 올릴 수 있다 */
+#toast { position: fixed; left: 50%; bottom: 70px; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 9px 18px; border-radius: 12px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 120; max-width: 80vw; white-space: pre-line; }
+#toast.show { opacity: .95; }

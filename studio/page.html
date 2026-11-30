@@ -71,10 +71,6 @@
   #tools .sep { width: 1px; height: 18px; background: var(--line); margin: 0 4px; }
   #tools .btn { min-width: 28px; padding: 3px 7px; }
   #tools input[type=color] { width: 26px; height: 24px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
-  #banner { display: none; padding: 8px 12px; background: #fde2dd; color: #7d2414; gap: 10px; align-items: center; }
-  #banner.show { display: flex; }
-  #engNotice { padding: 6px 12px 6px 14px; background: #D6E3FF; color: #0B2E6B; display: none; align-items: center; gap: 8px; }  /* 엔진이 바뀜 - 슬라이드·시트의 같은 알림 */
-  #engNotice.show { display: flex; }
   #scroll { flex: 1; min-width: 0; overflow: auto; padding: 24px 0 60px; }
   /* 종이 - 너비·여백은 page.js 가 mm 로 넣는다. 쪽은 종이 장(#sheets .pg-sheet)으로 나뉘어 보이고, 본문(#ed)은 한 줄기로 흐르되
      쪽 경계마다 빈 자리가 끼워진다(page-flow.js). 덮개(#covers)는 여백·쪽 틈으로 넘친 것을 가리고 머리말·꼬리말을 쪽마다 보인다 */
@@ -133,8 +129,6 @@
   .dlg .margins { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; } .dlg .margins label { font-size: 11px; color: var(--muted); }
   .dlg .foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; } .dlg .err { color: #a3301c; min-height: 1.2em; margin-top: 6px; }
   .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-  #toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%) translateY(20px); background: #222; color: #fff; padding: 8px 14px; border-radius: 8px; opacity: 0; pointer-events: none; transition: .18s; white-space: pre-line; z-index: 50; }
-  #toast.show { opacity: 1; transform: translateX(-50%); }
   .menu { min-width: 160px; }  /* 메뉴 모양은 공용 nexa-shell.css - 페이지는 짧은 메뉴가 많아 최소 너비만 좁게 */
   /* 인쇄 - 화면의 쪽 나눔 그대로: 쪽 경계에 끼운 빈 자리(빈 줄 · 빈 행 · 민 블록)가 강제 쪽 나눔이 된다. 여백·머리말·꼬리말·쪽 번호는 @page(page.js 가 만든다),
      개체(도형·글 상자)는 인쇄 직전에 매인 문단 안으로 옮겨 그 문단을 따라 찍힌다(page.js enterPrint) */
