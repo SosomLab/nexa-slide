@@ -14,8 +14,8 @@
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   let cur = null, pending = null;  // cur = {el, off(), opts} 떠 있는 창 · pending = 띄우려고 기다리는 중(누름이 끝난 뒤 띄운다)
 
-  function close(picked) {
-    pending = null;
+  function close(picked, keepPending) {
+    if (!keepPending) pending = null;
     const c = cur; if (!c) return;
     cur = null; c.off(); c.el.remove();
     if (c.opts.onClose) c.opts.onClose(!!picked);
@@ -59,5 +59,6 @@
     cur = { el: m, opts, off: () => { d.removeEventListener("mousedown", out, true); d.removeEventListener("keydown", key, true); } };
     return m;
   }
-  root.NexaColor = { open, close: () => close(false), busy: () => { sweep(); return !!cur || !!pending; }, STD };
+  // dismiss = 떠 있는 창만 닫는다(띄우려고 기다리는 것은 그대로) - 화면의 "메뉴 닫기"(공용 closeMenu)가 부른다: 창을 연 바로 그 누름에서 불려도 예약한 열기를 지우지 않게
+  root.NexaColor = { open, close: () => close(false), dismiss: () => close(false, true), busy: () => { sweep(); return !!cur || !!pending; }, STD };
 })(typeof window !== "undefined" ? window : globalThis);

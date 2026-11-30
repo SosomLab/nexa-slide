@@ -34,7 +34,7 @@
     function setStatus(kind, text) { const s = $("#status"); s.className = "chip sm " + kind; s.textContent = text; }
     function banner(on, msg) { $("#banner").classList.toggle("show", !!on); if (msg) $("#bannerMsg").textContent = msg; }
 
-    function closeMenu() { if (root.NexaColor) root.NexaColor.close(); document.querySelectorAll(".menu").forEach((m) => m.remove()); }  // 색 고르기 창(.menu.nx-color)은 제 닫기로(상태가 남지 않게)
+    function closeMenu() { if (root.NexaColor) root.NexaColor.dismiss(); document.querySelectorAll(".menu").forEach((m) => m.remove()); }  // 색 고르기 창(.menu.nx-color)은 제 닫기로(상태가 남지 않게)
     /** items: [{label, key, icon, act, disabled, on, keep}] | "-" | {h: "제목"} | {html, bind(el, menu)} - anchor 요소 아래(또는 {x, y}). o: {id, right} */
     function openMenu(anchor, items, o = {}) {
       closeMenu();
