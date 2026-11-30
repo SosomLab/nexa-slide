@@ -198,5 +198,53 @@ print("     참고 - cherry-pick 된 커밋만 있고 main 을 받지 않은 브
 git("worktree", "remove", "--force", str(REPO / ".claude" / "worktrees" / "engine-dev"))
 rm_repo()
 
+# ---- 허브가 뜰 때 settle 한 번(bundle17 · server.py main) - 이 엔진(studio/..)의 HEAD 에 이미 들어 있는 처리 커밋의 완료 요청은 카드를 열지 않아도 적용됨
+#   격리 사용자 폴더(큐) · 작업 공간 없이 server.py 를 허브로 띄우고(포트 5691) 큐 파일만 본다. 모르는 커밋의 완료 요청은 그대로
+import time  # noqa: E402
+import urllib.request  # noqa: E402
+HUSER = WORK / "engine-request-cli" / "hub-user"
+shutil.rmtree(HUSER, ignore_errors=True); HUSER.mkdir(parents=True)
+(HUSER / "settings.json").write_text(json.dumps({"hubPort": 5691}), encoding="utf-8")  # 허브 기본 포트(5599)에 운영 허브가 떠 있으면 '이미 실행 중' 으로 물러나므로 격리 포트를 허브 포트로
+HENV = {**ENV, "NEXA_SLIDE_USER_DIR": str(HUSER)}
+eng = STUDIO.parent
+anc = subprocess.run(["git", "rev-parse", "--short", "HEAD~1"], cwd=str(eng), capture_output=True, text=True).stdout.strip()
+def hcli(*a):
+    return subprocess.run([sys.executable, str(STUDIO / "engine_request.py"), *a], env=HENV, capture_output=True, text=True, encoding="utf-8", errors="replace")
+hcli("add", "--title", "들어간 완료", "--kind", "cli"); hcli("add", "--title", "모르는 커밋 완료", "--kind", "cli")
+for i, cm in ((1, anc), (2, "abc1234")):
+    hcli("status", str(i), "working", "--by", "t"); hcli("status", str(i), "done", "--by", "t", "--commit", cm)
+hq = HUSER / "hub" / "engine" / "requests.json"
+def hst():
+    try:
+        return {x["id"]: x for x in json.loads(hq.read_text(encoding="utf-8"))["items"]}
+    except (OSError, ValueError, KeyError):
+        return {}
+pre = {k: v.get("status") for k, v in hst().items()}
+srv = subprocess.Popen([sys.executable, str(STUDIO / "server.py"), "--port", "5691"], env=HENV, cwd=str(HUSER), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
+up = False
+try:
+    for _ in range(60):
+        try:
+            urllib.request.urlopen("http://127.0.0.1:5691/", timeout=2).read(); up = True; break
+        except Exception:  # noqa: BLE001
+            time.sleep(0.5)
+    for _ in range(40):
+        if hst().get(1, {}).get("status") == "applied":
+            break
+        time.sleep(0.5)
+finally:
+    srv.terminate()
+    try:
+        out_ = srv.communicate(timeout=10)[0] or ""
+    except subprocess.TimeoutExpired:
+        srv.kill(); out_ = srv.communicate()[0] or ""
+q_ = hst(); h1 = q_.get(1, {})
+head_ = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=str(eng), capture_output=True, text=True).stdout.strip()
+check("허브 시작 settle: 큐에 완료 2건(HEAD~1 · 모르는 커밋)으로 시작", bool(anc) and pre == {1: "done", 2: "done"}, (anc, pre))
+check("허브 시작 settle: 허브로 뜸(시작 페이지 안내) · 들어간 완료 → 적용됨(by auto · appliedCommit = 엔진 HEAD) · 모르는 커밋 완료는 그대로 · 로그 '엔진 요청 자동 적용됨: #1'(실패 줄 없음)",
+      up and "시작 페이지" in out_ and h1.get("status") == "applied" and h1.get("appliedCommit") == head_ and any(isinstance(h, dict) and h.get("by") == "auto" for h in h1.get("history") or [])
+      and q_.get(2, {}).get("status") == "done" and "엔진 요청 자동 적용됨: #1" in out_ and "#2" not in out_ and "자동 적용 확인 실패" not in out_, json.dumps({"up": up, "out": out_[-300:], "1": {k: h1.get(k) for k in ("status", "appliedCommit")}, "head": head_, "2": q_.get(2, {}).get("status")}, ensure_ascii=False))
+shutil.rmtree(HUSER, ignore_errors=True)
+
 print("\n실패:", ", ".join(FAILS) if FAILS else "없음")
 sys.exit(1 if FAILS else 0)

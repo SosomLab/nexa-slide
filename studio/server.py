@@ -3045,6 +3045,13 @@ def main():
     if HUB:
         why = f" — 엔진 폴더 안의 작업 공간은 열지 않는다: {REFUSED}" if REFUSED else ""
         print(f"nexa-slide: {url}  시작 페이지(작업 공간 없음{why})  (Ctrl+C 로 종료)", flush=True)
+        try:  # 병합·재시작 직후 - 처리 커밋이 이미 들어 있는 완료 요청은 카드를 열지 않아도 적용됨으로 닫는다
+            import engine_requests
+            done = engine_requests.settle()
+            if done:
+                print(f"엔진 요청 자동 적용됨: {', '.join('#' + str(i) for i in done)}", flush=True)
+        except Exception as e:  # noqa: BLE001 - 서버가 뜨는 것을 막지 않되 조용히 삼키지는 않는다
+            print(f"엔진 요청 자동 적용 확인 실패: {type(e).__name__}: {e}", flush=True)
     else:
         print(f"nexa-slide: {url}  작업 공간 {WORKSPACE}  (Ctrl+C 로 종료)", flush=True)
     try:
