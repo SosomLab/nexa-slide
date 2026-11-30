@@ -186,6 +186,7 @@
 | `nexa-kinds.js` | 문서 종류 등록부(슬라이드·시트·페이지 - 서버 kinds 와 같은 이름) | ● | ● | ● |
 | `nexa-newdoc.js` | 새 덱 창(세 유형 템플릿 + 파일 가져오기 · 가져오기 경고 → [열기]) · ☰ 덱 목록 메뉴 `menu()`(4057c30 - 세 편집기 같은 항목) | ● | ● | ● |
 | `nexa-text.js` | 글 편집 엔진(runs 모델·입력·한글 조합·선택) - 페이지 본문·표 칸·머리말, 슬라이드 글·도형 글·표 칸(PG-108) | ● | - | ● |
+| `nexa-color.js` | 공용 색 고르기 창 `NexaColor.open(anchor, {value, groups, color, presets, allowNone, noneLabel, custom, onPick, onClose})` · `close()` · `dismiss()`(공용 closeMenu - 예약은 남김) · `busy()` · `STD`(표준 색 16) - 창 `.menu.nx-color`(견본 `[data-nc]`=`[data-c]` · 테마 묶음 `.nx-pal.pal`). 누름이 끝난 뒤(다음 틱) 뜬다(화면의 '밖을 누르면 닫기'에 지워지지 않게 - ea0091e · 81b9040 · 9a026d3 · DP-P35) | ● | ● | ● |
 | `nexa-format.js` | 글자 서식 단추 `[data-mark]`(NexaFormat.html/bind/sync) - 페이지 서식 막대 `#fmtMarks` · 슬라이드 편집 중 서식 줄 `#ftb`(PG-043) | ● | - | ● |
 | `nexa-requests.js` | 요청 관리(요청 만들기·목록·상태) | ● | ● | ● |
 | `nexa-reqpanel.js` | AI 요청 패널 배선(NexaReqPanel.mount - 세션 표시·요청 모듈·보내기·목록·이벤트·판 따라가기, 화면별 차이는 어댑터) - 98c19d1 페이지 · 9251708 시트. 슬라이드는 초안·메모 흐름이 달라 묶지 않음 | - | ● | ● |

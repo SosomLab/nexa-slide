@@ -68,6 +68,7 @@ def fixture():
         "A1": {"v": "지역", "b": True}, "B1": {"v": "매출", "b": True}, "A2": "서울", "B2": 1200, "A3": "부산", "B3": 800, "A4": "대구", "B4": 500, "A5": "광주", "B5": 300,
         "D1": "메모", "D2": "서울 지점", "D3": "부산 지점"}}]}
     big = {f"{chr(65 + c)}{r + 1}": (r * 10 + c if c else f"행{r + 1}") for r in range(2000) for c in range(10)}  # 큰 시트 - 가상 스크롤(sheetbig_test)
+    decks["zsheetcolor"] = {"title": "시트 색", "kind": "sheet", "slides": [], "sheets": [{"id": "t01", "name": "색", "cells": {"B2": "가", "B3": 2, "C2": "다", "C3": 4}}]}  # textcolor_test - 시트 도구줄 색(64c8228)
     decks["zsheetbig"] = {"title": "큰 시트", "kind": "sheet", "slides": [], "sheets": [{"id": "t01", "name": "큰", "freeze": "A2", "cells": big,
                           "merges": ["D1400:D1460", "F10:G12"], "hiddenRows": ["1501"]}]}
     decks["zlinktest"] ={"title": "시트 연결", "slides": [{"id": "s1", "elements": [{"id": "e01", "type": "text", "x": 60, "y": 30, "w": 600, "h": 40, "text": "시트 연결", "size": 24}]}]}  # sheetlink_test(원본은 zsheetx)
@@ -76,6 +77,11 @@ def fixture():
     decks["imgmany"] = {"title": "그림 많음", "slides": [{"id": f"s{si + 1:02d}", "elements": [{"id": f"i{si + 1:02d}{k}", "type": "image", "x": 40 + k * 200, "y": 120, "w": 180, "h": 120, "src": f"assets/images/m{(si + k) % 12}.png"} for k in range(6)]} for si in range(12)]}
     sys.path.insert(0, str(STUDIO)); import page_doc  # noqa: E402 - 공용 스타일 시험(shell_css_test ④)의 페이지 문서
     decks["zpgshell"] = page_doc.new_page("zpgshell", "공용 스타일 페이지")
+    decks["zcolortest"] = {"title": "글자별 색", "slides": [{"id": "s1", "elements": [  # textcolor_test - 글자별 색 · 공용 색 고르기 창(ea0091e · 92a0d30)
+        {"id": "e01", "type": "text", "x": 60, "y": 40, "w": 700, "h": 60, "text": "가나다라마바사", "size": 28},
+        {"id": "e02", "type": "rect", "x": 60, "y": 140, "w": 300, "h": 100, "text": "도형글", "fill": "surface-container"},
+        {"id": "e03", "type": "table", "x": 420, "y": 140, "w": 500, "h": 100, "rows": [["칸글", "b"], ["c", "d"]], "colW": [1, 1], "size": 16},
+        {"id": "e04", "type": "text", "x": 60, "y": 300, "w": 600, "h": 50, "text": "요소 색", "size": 24}]}]}
     (WS / "decks").mkdir(parents=True, exist_ok=True)
     for k, v in decks.items():
         (WS / "decks" / f"{k}.json").write_text(json.dumps(v, ensure_ascii=False, indent=1), encoding="utf-8")
