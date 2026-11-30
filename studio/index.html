@@ -278,7 +278,10 @@
   #markbar .chip { background: rgba(255,255,255,.14); color: #fff; }
   #markbar .chip.primary { background: var(--mark); }
   /* 떠 있는 서식 도구줄 */
-  #ftb { align-self: center; z-index: 18; display: flex; visibility: hidden; align-items: center; gap: 1px; background: #fff; border-radius: 12px; box-shadow: var(--sh1); padding: 3px 6px; white-space: nowrap; min-height: 38px; max-width: 100%; overflow-x: auto; }
+  #ftb { align-self: center; z-index: 18; display: flex; visibility: hidden; align-items: center; gap: 1px; background: #fff; border-radius: 12px; box-shadow: var(--sh1); padding: 3px 6px; white-space: nowrap; min-height: 38px; max-width: 100%; overflow-x: auto; overflow-y: hidden;
+    /* 높이를 고정한다 - 단추가 많아 가로로 넘치면(예: 표 칸을 골랐을 때) 가로 스크롤 막대가 생기는데, 그만큼 서식 줄이 높아지면 아래 무대가 줄어 '맞춤' 배율이 달라지고 슬라이드가 작아져 보였다(engine-request #32).
+       막대가 들어갈 자리를 늘 비워 두고(가는 막대) 높이는 그대로 둔다 */
+    box-sizing: border-box; height: 52px; scrollbar-width: thin; }
   #ftb.show { visibility: visible; }
   #ftb select { border: 1px solid var(--line); border-radius: 7px; padding: 3px 4px; background: #fff; max-width: 120px; }
   #ftb .num { width: 44px; border: 1px solid var(--line); border-radius: 7px; padding: 3px 4px; text-align: right; }
