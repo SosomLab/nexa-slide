@@ -162,7 +162,7 @@ def first_errors(log, n=5):
     except OSError:
         return []
     quiet = re.compile(r"(실패: 없음|실패 0|ERROR 0|오류 없음|FAIL 0|fail(ed)? 0)", re.I)
-    top = [l for l in lines if re.match(r"\s*(FAIL|-- 실패|Traceback|\S+Error)", l)]  # 판정 줄을 먼저
+    top = [l for l in lines if re.match(r"\s*(FAIL|-- 실패|Traceback|\S+Error\b)", l)]  # 판정 줄을 먼저
     hit = top or [l for l in lines if ERR.search(l) and not quiet.search(l) and not l.lstrip().startswith(("OK", "-- 통과", "통과"))]
     pick = hit[:n] if hit else lines[-n:]
     return ["    " + l.strip()[:200] for l in pick]
