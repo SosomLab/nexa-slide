@@ -95,13 +95,14 @@ eq("CSS - .nt-img(inline-block · 기준선) · 자리 글자 숨김(폭 0 · �
 // 미주 묶음 - blockEl 이 div.pg-endnotes(제목 "미주" + 항목 "번호. 글") · 다시 채우기(fillEndnotes)가 바뀐 글·번호를 따른다 · 번호 i ii … · CSS(표시 · 각주와 같이)
 { const d = {}, mk = (tag) => ({ tag, ownerDocument: d, dataset: {}, children: [], style: {}, textContent: "", classList: { add() {} }, appendChild(x) { this.children.push(x); }, append(...x) { this.children.push(...x); }, replaceChildren(...x) { this.children = x; } });
   d.createElement = mk;
-  const txt = (el) => el.children.map((c) => (c.children.length ? c.children.map((x) => x.textContent).join(" ") : c.textContent));
+  const rows = (el) => el.children[0].children;  // 표(table > tbody > tr) - 첫 행 = 머리글(구분선 + 제목) · 그 뒤 행 = 미주 하나(번호 칸 · 글 칸)
+  const txt = (el) => rows(el).map((r) => (/pg-en-head/.test(r.className) ? r.children[0].children[1].textContent : r.children.map((x) => x.textContent).join(" ")));
   const e = P.blockEl(doc, { id: "endnotes", type: "endnotes" }, { document: d });
-  eq("미주 묶음 - div.pg-endnotes · 제목 + 항목(번호. 글) · data-k · 개수", [e.tag, e.className, e.dataset.id, txt(e), e.children[2].dataset.k, e.dataset.count], ["div", "pg-endnotes", "endnotes", ["미주", "i. 첫째", "ii. 둘째", "iii. 셋째", "iv. 넷째"], "1", "4"]);
+  eq("미주 묶음 - table.pg-endnotes(행 = 미주 하나 - 쪽 나눔이 행 단위로 나눈다) · 머리글 행(.head) + 항목(번호. 글) · data-k · 개수", [e.tag, e.className, e.dataset.id, txt(e), rows(e)[2].dataset.k, e.dataset.count, rows(e)[0].className.split(" ").includes("head"), rows(e)[1].tag], ["table", "pg-endnotes", "endnotes", ["미주", "i. 첫째", "ii. 둘째", "iii. 셋째", "iv. 넷째"], "1", "4", true, "tr"]);
   const d2 = { ...doc, blocks: [{ id: "q", type: "p", runs: [{ t: "가", en: "바뀐 글" }] }] };
   P.fillEndnotes(e, d2, { document: d });
   eq("미주 묶음 - 다시 채우면 지금 문서의 미주로", [txt(e), e.dataset.count], [["미주", "i. 바뀐 글"], "1"]);
   eq("미주 번호 글", [1, 2, 3, 4, 5, 9, 10, 19, 40].map(P.roman), ["i", "ii", "iii", "iv", "v", "ix", "x", "xix", "xl"]); }
-eq("CSS - 미주 표시(data-enn) · 각주와 같이(1,i) · 묶음(구분선·제목·항목)", [/\[data-en\]::after \{ content: attr\(data-enn\); \}/.test(P.CSS), /\[data-fn\]\[data-en\]::after \{ content: attr\(data-fnn\) "," attr\(data-enn\)/.test(P.CSS), /\.pg-endnotes::before/.test(P.CSS), /\.pg-en-title/.test(P.CSS), /\.pg-en-item/.test(P.CSS)], [true, true, true, true, true]);
+eq("CSS - 미주 표시(data-enn) · 각주와 같이(1,i) · 묶음(구분선·제목·항목)", [/\[data-en\]::after \{ content: attr\(data-enn\); \}/.test(P.CSS), /\[data-fn\]\[data-en\]::after \{ content: attr\(data-fnn\) "," attr\(data-enn\)/.test(P.CSS), /\.pg-en-rule \{ width: 33%/.test(P.CSS), /\.pg-en-title/.test(P.CSS), /\.pg-en-item/.test(P.CSS)], [true, true, true, true, true]);
 console.log(fails ? `\n실패 ${fails}` : `\n전부 통과 (${n}사례)`);
 process.exit(fails ? 1 : 0);

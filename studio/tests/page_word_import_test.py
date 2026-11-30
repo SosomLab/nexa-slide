@@ -151,7 +151,7 @@ def main():
     enb = [b for b in bl if b.get("type") == "endnotes"]
     row("미주 2개 - 글 조각 en '첫 미주 글' · '둘째 미주 글'(차례) · 끝 묶음 블록 1 · 경고 없음", "en 2 · 묶음 1", json.dumps({"en": ens, "blocks": len(enb), "last": bl[-1].get("type") if bl else None}, ensure_ascii=False),
         ens == ["첫 미주 글", "둘째 미주 글"] and len(enb) == 1 and bl[-1].get("type") == "endnotes" and not any("미주" in w for w in warns), xml_around(dx, "endnoteReference", 400))
-    # 너비가 다른 단(PG-101) - Word 가 만든 2단(첫 단 = 둘째의 2배 · 같은 간격 아님 · 문서 전체) → page.columns {count 2 · widths ≈ [2, 1]}
+    # 너비가 다른 단(PG-101) - Word 가 문서 끝에 더한 2단 구역(첫 단 = 둘째의 2배 · 같은 간격 아님) → 마지막 구역이라 page.columns {count 2 · widths ≈ [2, 1]} · 앞 구역은 구역 나누기. 이 구역은 머리말을 앞에서 잇는다(아래 '머리말 글' · '쪽 번호' 가 ece03ac 의 거슬러 찾기를 본다)
     cws = [c for c in [((doc.get("page") or {}).get("columns"))] + [b.get("columns") for b in bl if b.get("type") == "break" and b.get("kind") == "section"] if isinstance(c, dict)]
     c2 = next((c for c in cws if c.get("count") == 2 and c.get("widths")), {})
     ok_c = bool(c2) and len(c2["widths"]) == 2 and abs(c2["widths"][0] / c2["widths"][1] - 2) < 0.05

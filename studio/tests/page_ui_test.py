@@ -2036,7 +2036,7 @@ ENW = ("const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.quer
        "const bi=(host,type,data)=>host.dispatchEvent(new InputEvent('beforeinput',{inputType:type,data:data===undefined?null:data,bubbles:true,cancelable:true})); "
        "const withPrompt=async(v,fn)=>{ const op=window.prompt; window.prompt=()=>v; try{ fn(); } finally { window.prompt=op; } await w(500); }; "
        "const types=()=>S.deck.blocks.map(b=>b.type==='p'?'p':b.type).join(','); const nos=(x)=>x.replace(/\\s+/g,''); "
-       "const box=()=>{ const b=q('#ed > .pg-endnotes'); return b?[...b.children].map(x=>nos(x.textContent)).join('|'):null; }; "
+       "const rows=(b)=>[...b.querySelectorAll('tr')].filter(r=>!r.classList.contains('pg-gaprow')&&!r.classList.contains('pg-headrep')); const box=()=>{ const b=q('#ed > .pg-endnotes'); return b?rows(b).map(x=>nos(x.textContent)).join('|'):null; }; "
        "const marks=()=>qa('#ed [data-en]').map(sp=>sp.dataset.enn+':'+getComputedStyle(sp,'::after').content).join('|'); ")
 
 
@@ -2068,7 +2068,7 @@ def endnote_steps():
                    "const d={st,types:bb.map(b=>b.type).join(','),last:(bb[bb.length-1]||{}).id,n:bb.filter(b=>b.type==='endnotes').length,a1:J(ens((bb.find(b=>b.id==='a1')||{}).runs)),a2:J(ens((bb.find(b=>b.id==='a2')||{}).runs))}; "
                    "return (st==='저장됨'&&d.types==='p,p,table,p,endnotes'&&d.last==='endnotes'&&d.n===1&&d.a1==='[\"단=첫째 미주\"]'&&d.a2==='[\"째=고친 둘째\"]')||J(d);"),
         step("미주 ⑧ 인쇄 사본(beforeprint)에 묶음(.pg-endnotes · 항목 셋) · afterprint 뒤 화면 묶음 그대로 · 쪽 미리보기 사본(Shadow)에도 묶음(항목 셋) · 예전 인쇄 경로의 각주 목록 class 는 pg-printnotes(이름이 겹치지 않음)",
-             ENW + "window.dispatchEvent(new Event('beforeprint')); await w(600); const pr=qa('#printPages .pg-endnotes').map(b=>[...b.children].map(x=>nos(x.textContent)).join('|')).filter(Boolean); const pn=qa('#printPages .pg-printnotes, #ed > .pg-printnotes').length; window.dispatchEvent(new Event('afterprint')); await w(700); "
+             ENW + "window.dispatchEvent(new Event('beforeprint')); await w(600); const pr=qa('#printPages .pg-endnotes').map(b=>rows(b).map(x=>nos(x.textContent)).join('|')).filter(Boolean); const pn=qa('#printPages .pg-printnotes, #ed > .pg-printnotes').length; window.dispatchEvent(new Event('afterprint')); await w(700); "
                    "const after=box(); E.rail.draw(); await w(500); const sr=q('#railMini').shadowRoot; const rail=sr?[!!sr.querySelector('.pg-endnotes'),sr.querySelectorAll('.pg-en-item').length]:null; "
                    "return (pr.length===1&&pr[0]==='미주|i.첫째미주|ii.고친둘째|iii.칸미주'&&pn===0&&after==='미주|i.첫째미주|ii.고친둘째|iii.칸미주'&&J(rail)==='[true,3]')||J({pr,pn,after,rail});"),
         step("미주 ⑨ 항목을 하나씩 비워서 떼면 그 미주가 빠지고 번호가 다시 매겨짐 · 마지막 미주를 떼면 묶음 블록이 사라짐(문서에 en 없음)",
@@ -2124,6 +2124,43 @@ def colw_reload_steps():
 
 def colw_long_steps():
     return [step('단 너비 ⑨ 너비가 다른 구역에서 긴 문단은 나누지 않고 통째로 다음 단으로(한계) - 같은 너비 2단에서는 단 경계에서 나뉨(.pg-colpart) · 1:2 에서는 나뉜 조각 0 · 그 문단이 다음(넓은) 단 맨 위 · 끝에 1단으로 되돌리고 옆 패널 기억을 지운다', CW + "const d={}; await setup(1,''); const bs=[para('f0',6),{id:'lg',type:'p',runs:[{t:TXT.repeat(18)}]},para('f1',2)]; await setDoc(bs); await setup(2,''); await w(400); d.eq={parts:qa('#ed [data-id=lg] .pg-colpart').length, lg:spot('lg'), f0:spot('f0')}; d.err=await setup(2,'custom','1, 2'); await w(500); d.w={parts:qa('#ed [data-id=lg] .pg-colpart').length, lg:spot('lg'), f0:spot('f0'), f1:spot('f1'), cols:S.deck.page.columns}; await setup(1,''); try{localStorage.removeItem('nexaPageSide');localStorage.removeItem('nexa-pageSideTab');}catch(e){} d.errs=window.__errs.slice(); return (d.eq.parts>0&&d.err===''&&d.w.parts===0&&d.w.lg.x>d.w.f0.x&&d.w.lg.pg===d.w.f0.pg&&d.w.lg.top<=1&&d.w.lg.w>d.w.f0.w*1.9&&d.errs.length===0)||JSON.stringify(d);")]
+
+
+
+# 미주 묶음 = 표(61656c8 · 행 = 미주 하나) - 길면 쪽을 넘어 행 단위로 이어지고 넘어간 쪽마다 제목 행 되풀이 · 다단 구역 끝 · 보통 표 기능(속성 표 절 · 열 경계 끌기 · 칸 범위)은 걸리지 않음. 개발 세션 탐침 enlong_probe.py. 문서 pgenlong
+ENL_DOC = [{"id": f"x{i}", "type": "p", "runs": [{"t": f"문단 {i} 글 "}, {"t": "주", "en": f"미주 {i} - 조금 긴 미주 글입니다. 두 줄이 되도록 길게 적습니다. 가나다라마바사 아자차카타파하 가나다라마바사 아자차카타파하 가나다라마바사."}]} for i in range(90)] + [{"id": "endnotes", "type": "endnotes"}]
+
+
+def enlong_steps():
+    return [
+        step("미주 표 ① 미주 90개 - 묶음은 table.pg-endnotes · 미주 행이 여러 쪽에 걸침 · 쪽 경계에 잘린 행 0 · 넘어간 쪽마다 제목 행 되풀이(headrep = 걸친 쪽 수 - 1) · 칸 테두리 0 · 오류 없음",
+             ENW + "await w(1500); const errs=[]; const on=(e)=>errs.push(String(e.message||e)); window.addEventListener('error',on); E.flow.reflow(); await w(1500); window.removeEventListener('error',on); "
+                   "const t=q('#ed > .pg-endnotes'); const sheets=qa('#sheets .pg-sheet').map(s=>s.getBoundingClientRect()); const pg=(y)=>{ let k=0; sheets.forEach((s,i)=>{ if(s.top<=y+1) k=i; }); return k; }; "
+                   "const items=qa('#ed > .pg-endnotes tr.pg-en-item'); const pages=[...new Set(items.map(x=>pg(x.getBoundingClientRect().top)))]; const cut=items.filter(x=>{ const r=x.getBoundingClientRect(), s=sheets[pg(r.top)]; return r.bottom>s.bottom+1; }).length; "
+                   "const d={tag:t&&t.tagName,pages:S.pages,items:items.length,itemPages:pages.length,gap:qa('#ed > .pg-endnotes tr.pg-gaprow').length,headrep:qa('#ed > .pg-endnotes tr.pg-headrep').length,cut,bd:getComputedStyle(items[0].children[1]).borderTopWidth,head:nos((t.querySelector('tr.pg-en-head')||{}).textContent||''),first:nos(items[0].textContent).slice(0,8),errs}; "
+                   "return (d.tag==='TABLE'&&d.items===90&&d.itemPages>=3&&d.cut===0&&d.headrep===d.itemPages-1&&d.gap>=1&&d.bd==='0px'&&d.head==='미주'&&d.first.startsWith('i.미주0')&&errs.length===0)||J(d);"),
+        step("미주 표 ② 미주 표는 보통 표가 아님 - 항목을 눌러도 속성 탭에 표 절이 없음 · 칸 경계 가까이에서 열 경계 끌기 표시(pg-colrz) 없음 · Shift+누르기로 칸 범위(pg-csel) 안 생김 · 문서의 table.pg-table 수 0 · 넷째 항목을 눌러 고치면 그 미주 글",
+             ENW + "if(document.body.classList.contains('noside')) q('#sideBtn').click(); await w(200); q('#sideTabs [data-stab=props]').click(); await w(200); const t=q('#ed > .pg-endnotes'); const it=qa('#ed > .pg-endnotes tr.pg-en-item'); "
+                   "const td=it[1].children[1], r=td.getBoundingClientRect(); td.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true,clientX:r.left+3,clientY:r.top+3,button:0})); td.dispatchEvent(new MouseEvent('mouseup',{bubbles:true,clientX:r.left+3,clientY:r.top+3,button:0})); await w(400); "
+                   "const secs=qa('#sp-props .sec h3').map(h=>h.textContent.trim()); const x=it[1].children[0].getBoundingClientRect().right; td.dispatchEvent(new MouseEvent('mousemove',{bubbles:true,clientX:x+1,clientY:r.top+3})); await w(100); const rz=t.classList.contains('pg-colrz'); "
+                   "it[3].children[1].dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true,clientX:r.left+3,clientY:it[3].getBoundingClientRect().top+3,button:0,shiftKey:true})); await w(300); const csel=qa('#ed .pg-csel').length; "
+                   "const op=window.prompt; window.prompt=()=>'고친 미주 셋'; try{ it[3].children[1].click(); } finally { window.prompt=op; } await w(600); const en3=(S.deck.blocks.find(b=>b.id==='x3').runs.find(r=>r.en)||{}).en; "
+                   "const d={secs,rz,csel,pgt:qa('#ed table.pg-table').length,en3}; return (!secs.some(h=>/^표|^행|^열|^칸/.test(h))&&!rz&&csel===0&&d.pgt===0&&en3==='고친 미주 셋')||J(d);"),
+        step("미주 표 ③ 문서가 2단(구분선 켬)일 때 끝의 미주 표 - 행이 두 단에 나뉘어 흐름(pg-colrow · 단 두 자리 · 표 너비 = 단 너비) · 칸 테두리 0(선이 생기지 않음) · 행은 쪽 경계에서 잘리지 않음 · 인쇄 시작",
+             ENW + "S.deck.page.columns={count:2,gap:8,line:true}; E.ed.refresh(); S.dirty=true; E.flow.rerun(); await w(2500); const t=q('#ed > .pg-endnotes'); const items=qa('#ed > .pg-endnotes tr.pg-en-item'); "
+                   "const sheets=qa('#sheets .pg-sheet').map(s=>s.getBoundingClientRect()); const pg=(y)=>{ let k=0; sheets.forEach((s,i)=>{ if(s.top<=y+1) k=i; }); return k; }; const cut=items.filter(x=>{ const r=x.getBoundingClientRect(), s=sheets[pg(r.top)]; return r.bottom>s.bottom+1; }).length; "
+                   "const cs=getComputedStyle(items[0].children[1]); const xs=[...new Set(items.map(x=>Math.round(x.getBoundingClientRect().left)))]; "
+                   "const d={colrows:t.querySelectorAll('tr.pg-colrow').length,xs:xs.length,tw:Math.round(t.getBoundingClientRect().width),edw:q('#ed').offsetWidth,bd:[cs.borderTopWidth,cs.borderLeftWidth],items:items.length,cut}; window.dispatchEvent(new Event('beforeprint')); await w(800); "
+                   "return (d.colrows>0&&d.xs===2&&d.tw<d.edw/2&&d.bd.join()==='0px,0px'&&d.items===90&&d.cut===0&&qa('#printPages .pg-printpage').length>=2)||J(d);"),
+        step("  인쇄 매체 - 쪽 사본마다 그 쪽 상자 안에 든 미주 행만 세어 모두 더하면 90 · 사본의 묶음도 표",
+             ENW + "const pt=qa('#printPages .pg-endnotes'); const vis=pt.map(b=>{ const pp=b.closest('.pg-printpage').getBoundingClientRect(); return [...b.querySelectorAll('tr.pg-en-item')].filter(r=>{ const x=r.getBoundingClientRect(); return x.height>0&&x.top>=pp.top-1&&x.bottom<=pp.bottom+1; }).length; }); const sum=vis.reduce((a,b)=>a+b,0); "
+                   "return (sum===90&&pt.every(b=>b.tagName==='TABLE'))||J({vis,sum,tags:pt.map(b=>b.tagName)});",
+             cdp=[{"method": "Emulation.setEmulatedMedia", "params": {"media": "print"}, "wait": 300}]),
+        step("  화면 매체 → afterprint → 사본 없음 · 1단으로 되돌리고 저장(다음 문서로 갈 때 '저장 안 됨' 경고가 뜨지 않게) · 끝에 옆 패널 기억을 지운다",
+             ENW + "window.dispatchEvent(new Event('afterprint')); await w(700); const n=qa('#printPages .pg-printpage').length; S.deck.page.columns={count:1}; E.ed.refresh(); S.dirty=true; E.flow.rerun(); await w(1500); await E.save(); await w(900); try{localStorage.removeItem('nexaPageSide');localStorage.removeItem('nexa-pageSideTab');}catch(e){} "
+                   "return (n===0&&!q('#ed > .pg-endnotes').classList.contains('pg-coltable')&&!S.dirty&&q('#status').textContent==='저장됨')||J({n,cls:q('#ed > .pg-endnotes').className,dirty:S.dirty,st:q('#status').textContent});",
+             cdp=[{"method": "Emulation.setEmulatedMedia", "params": {"media": "screen"}, "wait": 200}]),
+    ]
 
 
 def side_steps():
@@ -2439,6 +2476,7 @@ def main():
             {"url": "/studio/page.html?deck=pgrkey", "wait": 3000, "steps": railkey_steps()},
             {"url": "/studio/page.html?deck=pglistsq", "wait": 3000, "steps": listsq_steps()},
             {"url": "/studio/page.html?deck=pgendnote", "wait": 3000, "steps": endnote_steps()},
+            {"url": "/studio/page.html?deck=pgenlong", "wait": 3000, "steps": enlong_steps()},
             {"url": "/studio/page.html?deck=pgcolw", "wait": 3000, "steps": colw_steps()},
             {"url": "/studio/page.html?deck=pgcolw", "wait": 3000, "steps": colw_reload_steps()},
             {"url": "/studio/page.html?deck=pgcolw2", "wait": 3000, "steps": colw_long_steps()},
@@ -2514,7 +2552,7 @@ def main():
                 full["blocks"] = bl_; full["objects"] = ob_
             st_, r_, _ = call("PUT", f"/api/deck/{did_}", full)
             check(f"레일 시험 문서 {did_} 만들기 200", st_ == 200, (st_, r_))
-        for did_, ttl_, bl_ in (("pglistsq", "목록 옆으로 흐름", LQ_DOC), ("pgendnote", "미주", EN_DOC), ("pgcolw", "단 너비", [{"id": "c0", "type": "p", "runs": [{"t": "단 너비"}]}]), ("pgcolw2", "단 너비 긴 문단", [{"id": "c0", "type": "p", "runs": [{"t": "긴 문단"}]}])):  # 목록 옆으로 흐름(598e363) · 미주(251d315)
+        for did_, ttl_, bl_ in (("pglistsq", "목록 옆으로 흐름", LQ_DOC), ("pgendnote", "미주", EN_DOC), ("pgcolw", "단 너비", [{"id": "c0", "type": "p", "runs": [{"t": "단 너비"}]}]), ("pgcolw2", "단 너비 긴 문단", [{"id": "c0", "type": "p", "runs": [{"t": "긴 문단"}]}]), ("pgenlong", "긴 미주", ENL_DOC)):  # 목록 옆으로 흐름(598e363) · 미주(251d315)
             full = page_doc.new_page(did_, ttl_); full["blocks"] = bl_
             st_, r_, _ = call("PUT", f"/api/deck/{did_}", full)
             check(f"{ttl_} 시험 문서 {did_} 만들기 200", st_ == 200, (st_, r_))

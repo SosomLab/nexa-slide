@@ -733,8 +733,15 @@ class Reader:
                 if all(x is not None for x in m.values()):
                     page["margin"] = {k: max(0, min(150, round(abs(x)))) for k, x in m.items()}
             number = None
+            # 머리말·꼬리말 - Word 는 뒤 구역이 '앞과 같게'이면 그 구역에 참조를 적지 않는다(앞 구역 것을 이어 쓴다).
+            #   그래서 마지막 구역에 없으면 앞 구역으로 거슬러 올라가 가장 가까운 것을 쓴다(전에는 마지막 구역만 봐서, 구역이 여럿이고 머리말이 첫 구역에만 있는 문서는 머리말·쪽 번호가 빠졌다)
+            chain = [sect] + [x for x in reversed(sects) if x is not sect]
             for kind in ("header", "footer"):
-                bs, pos = self._hf(sect, kind)
+                bs, pos = [], None
+                for sx in chain:
+                    bs, pos = self._hf(sx, kind)
+                    if bs or pos:
+                        break
                 page[kind] = {"blocks": bs}
                 number = number or pos
             if number:
