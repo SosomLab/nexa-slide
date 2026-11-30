@@ -636,8 +636,8 @@ def obj_reload_steps():
 # AI 요청 패널(PG-081) - 개발 세션 탐침(req_probe.py) 도우미·단계 그대로
 REQ_J = "const tick=(ms)=>new Promise(r=>setTimeout(r,ms||200));const q=(s)=>document.querySelector(s);const reqs=async()=>(await (await fetch('/api/requests/'+S.id,{cache:'no-store'})).json());"
 REQ_PROBE = [
-    ("처음에는 접혀 있다 · 머리줄 ▤(#sideBtn · class ib · 슬라이드 #rightBtn 과 같음 · 글 단추 아님)로 연다 · 처음 탭 = 요청 · 세션 칩이 있다",
-     "await tick(600); const off=document.body.classList.contains('noside')&&getComputedStyle(q('#side')).display==='none'; const sb=q('#sideBtn'); const look=sb.classList.contains('ib')&&sb.textContent.trim()==='▤'&&/Ctrl\\+\\\\/.test(sb.title); sb.click(); await tick(150);"
+    ("처음에는 펴져 있다(기억 없음 - 엔진 요청 #31 · 0.25.75) · 머리줄 ▤(#sideBtn · class ib · 슬라이드 #rightBtn 과 같음 · 글 단추 아님) · 처음 탭 = 요청 · 세션 칩이 있다",
+     "await tick(600); const off=!document.body.classList.contains('noside')&&getComputedStyle(q('#side')).display!=='none'&&localStorage.getItem('nexaPageSide')===null; const sb=q('#sideBtn'); const look=sb.classList.contains('ib')&&sb.textContent.trim()==='▤'&&/Ctrl\\+\\\\/.test(sb.title);"
      "const tab=(document.querySelector('#sideTabs [data-stab].on')||{}).dataset; return off&&look&&!document.body.classList.contains('noside')&&q('#side').offsetWidth>300&&!!q('#sessChip')&&tab&&tab.stab==='reqs'||JSON.stringify([off,look,sb.outerHTML.slice(0,160),q('#side').offsetWidth,q('#sessChip')&&q('#sessChip').textContent,tab&&tab.stab])"),
     ("대상 - 본문에서 고른 문단들(요청 칸으로 가도 남는다) · 문서 전체 체크",
      "S.deck.blocks=[{id:'a1',type:'p',runs:[{t:'첫째 문단입니다'}]},{id:'a2',type:'p',runs:[{t:'둘째 문단'}]},{id:'a3',type:'p',runs:[{t:'셋째'}]}]; E.ed.refresh(); S.dirty=true; E.ed.focus(); E.ed.select({id:'a1',off:1},{id:'a2',off:2}); await tick(150);"
@@ -1735,8 +1735,8 @@ def rail_steps():
                   "const sr=q('#railMini').shadowRoot; const fr=qa('#railFrames .thumb'); const f0=fr[0].getBoundingClientRect(); const cs=sr?sr.querySelectorAll('.pg-sheet'):[]; const s0=cs[0]?cs[0].getBoundingClientRect():{}; "
                   "const d={vis,w0,f0n,p0,pages:S.pages,frames:fr.length,shadowPaper:!!(sr&&sr.querySelector('#paper')),clone:cs.length,ed:qa('#ed').length,sheets:qa('#sheets .pg-sheet').length,dpos:[f0.left-s0.left,f0.top-s0.top,f0.width-s0.width,f0.height-s0.height].map(R),ratio:R(f0.height/f0.width),paper:R(S.box.h/S.box.w),num:fr.map(x=>x.querySelector('.num')?x.querySelector('.num').textContent.trim():x.textContent.trim()).join()}; "
                   "return (vis&&Math.abs(w0-226)<=1&&f0n===1&&p0===1&&S.pages>=5&&d.frames===S.pages&&d.shadowPaper&&d.clone===S.pages&&d.ed===1&&d.sheets===S.pages&&d.dpos.every(v=>Math.abs(v)<=0.5)&&Math.abs(d.ratio-d.paper)<=0.02)||JSON.stringify(d);"),
-        step("레일 ② 3번째 틀을 누르면 3쪽으로(.cur = 2) · 맨 위로 스크롤 → 0 · 맨 아래 → 마지막 쪽(레일도 따라 스크롤)",
-             RW + "const sc=q('#scroll'); const fr=qa('#railFrames .thumb'); fr[2].click(); await w(500); const c1=[E.rail.page(),qa('#railFrames .thumb.cur').map(x=>x.dataset.i).join()]; sc.scrollTop=0; await w(400); const c2=[E.rail.page(),qa('#railFrames .thumb.cur').map(x=>x.dataset.i).join()]; "
+        step("레일 ② 3번째 틀을 누르면 3쪽으로(.cur = 2) · 고른 쪽을 잡아 두는 700ms(엔진 요청 #31) 뒤 맨 위로 스크롤 → 0 · 맨 아래 → 마지막 쪽(레일도 따라 스크롤)",
+             RW + "const sc=q('#scroll'); const fr=qa('#railFrames .thumb'); fr[2].click(); await w(500); const c1=[E.rail.page(),qa('#railFrames .thumb.cur').map(x=>x.dataset.i).join()]; await w(500); sc.scrollTop=0; await w(400); const c2=[E.rail.page(),qa('#railFrames .thumb.cur').map(x=>x.dataset.i).join()]; "
                   "sc.scrollTop=sc.scrollHeight; await w(500); const n=fr.length; const c3=[E.rail.page(),qa('#railFrames .thumb.cur').map(x=>x.dataset.i).join(),R(q('#railScroll').scrollTop)]; "
                   "return (c1[0]===2&&c1[1]==='2'&&c2[0]===0&&c2[1]==='0'&&c3[0]===n-1&&c3[1]===String(n-1)&&c3[2]>0)||JSON.stringify({c1,c2,c3,n});"),
         step("레일 ③ 글을 치면 사본이 다시 그려짐(첫 문단 글이 Shadow 사본에 나타남 · 틀 수 그대로)",
@@ -1959,6 +1959,38 @@ def imgrun_steps():
                    "for(const b of d.blocks||[]){ for(const x of b.runs||[]) if(x.img) all.push({at:'body',t:x.t.length,src:!!x.img.src}); if(b.type==='table') for(const row of b.rows) for(const c of row.cells) for(const p of c.blocks||[]) for(const x of p.runs||[]) if(x.img) all.push({at:'cell',t:x.t.length,src:!!x.img.src}); } "
                    "try{localStorage.removeItem('nexaPageSide');localStorage.removeItem('nexa-pageSideTab');}catch(e){} "
                    "return (st==='저장됨'&&all.length>=3&&all.every(x=>x.t===1&&x.src)&&all.some(x=>x.at==='cell'))||J({st,all});"),
+    ]
+
+
+# 쪽 미리보기 키보드 · 오른쪽 패널 처음 값 = 보임(57c3010 · 엔진 요청 #31) - 개발 세션 탐침 req31_probe.py 의 JS + 판정. 문서 pgrkey(문단 260개 · 16쪽 안팎 · 끝 쪽은 짧다) + 표 하나(칸 초점 시험)
+RK_DOC = [{"id": f"x{i}", "type": "p", "runs": [{"t": f"문단 {i} - 쪽 미리보기 키보드를 보는 글입니다. 여러 줄이 되도록 조금 길게 적습니다. 가나다라마바사 아자차카타파하."}]} for i in range(260)] + [
+    {"id": "kt", "type": "table", "cols": [50, 50], "rows": [{"id": "kr", "cells": [{"id": "kc1", "blocks": [{"id": "kp1", "type": "p", "runs": [{"t": "칸"}]}]}, {"id": "kc2", "blocks": [{"id": "kp2", "type": "p", "runs": []}]}]}]},
+    {"id": "xe", "type": "p", "runs": [{"t": "끝"}]}]
+RKW = ("const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const R=(x)=>Math.round(x); const J=(x)=>JSON.stringify(x); "
+       "await until(()=>window.NexaPageEditor&&NexaPageEditor.S.deck&&NexaPageEditor.rail,8000); await w(700); const E=NexaPageEditor, S=E.S; "
+       "const cur=()=>qa('#railFrames .thumb.cur').map(x=>+x.dataset.i).join(); const vis=()=>{ const c=q('#railFrames .thumb.cur'); if(!c) return null; const a=c.getBoundingClientRect(), b=q('#railScroll').getBoundingClientRect(); return a.top>=b.top-1&&a.bottom<=b.bottom+1; }; "
+       "const per=()=>{ const f=qa('#railFrames .thumb'); const st=f[1].getBoundingClientRect().top-f[0].getBoundingClientRect().top; return Math.max(1,Math.floor(q('#railScroll').clientHeight/st)-1); }; "
+       "const key=async(k,tg)=>{ const ev=new KeyboardEvent('keydown',{key:k,bubbles:true,cancelable:true}); (tg||q('#railScroll')).dispatchEvent(ev); await w(450); return {k,cur:cur(),page:E.rail.page(),vis:vis(),pre:ev.defaultPrevented}; }; ")
+
+
+def railkey_steps():
+    return [
+        step("미리보기 키보드 ① 처음 열면 오른쪽 패널 보임(기억 nexaPageSide 없음 - 엔진 요청 #31) · 쪽이 여럿 · 카드를 누르면 그 쪽 · 미리보기(#railScroll · tabindex 0)에 초점",
+             RKW + "const ls=localStorage.getItem('nexaPageSide'), shown=getComputedStyle(q('#side')).display!=='none'&&!document.body.classList.contains('noside'); E.rail.draw(); await w(400); qa('#railFrames .thumb')[0].click(); await w(400); "
+                   "const d={ls,shown,pages:S.pages,cur:cur(),focus:document.activeElement&&document.activeElement.id,ti:q('#railScroll').tabIndex}; return (ls===null&&shown&&S.pages>=8&&d.cur==='0'&&d.focus==='railScroll'&&d.ti===0)||J(d);"),
+        step("미리보기 키보드 ② ↓ ↓ = 1 · 2 · PageDown = 2 + (보이는 카드 수 - 1) · End = 마지막 · ↓ 끝에서 멈춤 · ↑ = 마지막 - 1 · Home = 0 · ↑ · PageUp 처음에서 멈춤 - 매번 .cur 카드가 미리보기 안에 보이고 본문이 그 쪽 · 키는 막힘(preventDefault)",
+             RKW + "const n=S.pages, p=per(); const ks=[]; for(const k of ['ArrowDown','ArrowDown','PageDown','End','ArrowDown','ArrowUp','Home','ArrowUp','PageUp']) ks.push(await key(k)); "
+                   "const want=[1,2,Math.min(n-1,2+p),n-1,n-1,n-2,0,0,0]; const ok=ks.every((x,i)=>x.cur===String(want[i])&&x.page===want[i]&&x.vis&&x.pre); return ok||J({n,p,want,ks});"),
+        step("미리보기 키보드 ③ End 뒤 700ms 가 지나도(끝 쪽이 짧아 본문이 끝까지 못 내려가도) .cur 는 마지막 카드 · 그 뒤 사용자가 본문을 가운데로 스크롤하면 .cur 가 스크롤 위치를 따름",
+             RKW + "const n=S.pages; await key('End'); await w(1200); const endCur=cur(); const sc=q('#scroll'); sc.scrollTop=sc.scrollHeight/2; await w(200); sc.dispatchEvent(new Event('scroll')); await w(700); const mid=cur(), pg=E.rail.page(); "
+                   "return (endCur===String(n-1)&&mid===String(pg)&&pg>0&&pg<n-1)||J({n,endCur,mid,pg});"),
+        step("미리보기 키보드 ④ 키는 미리보기에 초점이 있을 때만 - 본문(#ed)의 ↓ · 표 칸(.pg-cell)의 ↓ · PageDown 은 가로채지 않음(막지 않고 고른 쪽도 그대로) · Ctrl+↓ 는 미리보기에서도 건드리지 않음",
+             RKW + "const c0=cur(); const ed=q('#ed'); ed.focus(); const a=await key('ArrowDown',ed); const cell=q('#ed .pg-cell'); cell.focus(); const b=await key('ArrowDown',cell), b2=await key('PageDown',cell); "
+                   "q('#railScroll').focus(); const ev=new KeyboardEvent('keydown',{key:'ArrowDown',ctrlKey:true,bubbles:true,cancelable:true}); q('#railScroll').dispatchEvent(ev); await w(300); "
+                   "return (!a.pre&&!b.pre&&!b2.pre&&!ev.defaultPrevented)||J({c0,a,b,b2,ctrl:ev.defaultPrevented});"),
+        step("미리보기 키보드 ⑤ ▤ 로 접으면 기억 '0' · 다시 펴면 '1' · 끝에 기억을 지운다(뒤 문서는 처음 값 = 보임)",
+             RKW + "q('#sideBtn').click(); await w(300); const a=localStorage.getItem('nexaPageSide'), hid=document.body.classList.contains('noside'); q('#sideBtn').click(); await w(300); const b=localStorage.getItem('nexaPageSide'), sh=!document.body.classList.contains('noside'); "
+                   "try{localStorage.removeItem('nexaPageSide');localStorage.removeItem('nexa-pageSideTab');}catch(e){} return (a==='0'&&hid&&b==='1'&&sh)||J({a,hid,b,sh});"),
     ]
 
 
@@ -2272,6 +2304,7 @@ def main():
             {"url": "/studio/page.html?deck=pgbadge", "wait": 3000, "steps": badge_steps()},
             {"url": "/studio/page.html?deck=pgwrapsq", "wait": 3000, "steps": wrapsq_steps()},
             {"url": "/studio/page.html?deck=pgimgrun", "wait": 3000, "steps": imgrun_steps()},
+            {"url": "/studio/page.html?deck=pgrkey", "wait": 3000, "steps": railkey_steps()},
             {"url": "/studio/page.html?deck=pgtabA", "wait": 3000, "steps": deck_tab_steps("page")},
             {"url": "/studio/sheet.html?deck=pgtabT", "wait": 3000, "steps": sidew_steps("sheet") + b3_sheet_steps()},
             {"url": "/studio/sheet.html?deck=pgtabS", "wait": 3000, "steps": deck_tab_steps("sheet")},
@@ -2344,6 +2377,9 @@ def main():
                 full["blocks"] = bl_; full["objects"] = ob_
             st_, r_, _ = call("PUT", f"/api/deck/{did_}", full)
             check(f"레일 시험 문서 {did_} 만들기 200", st_ == 200, (st_, r_))
+        full = page_doc.new_page("pgrkey", "미리보기 키보드"); full["blocks"] = RK_DOC  # 엔진 요청 #31(57c3010)
+        st_, r_, _ = call("PUT", "/api/deck/pgrkey", full)
+        check("미리보기 키보드 시험 문서 pgrkey 만들기 200", st_ == 200, (st_, r_))
         full = page_doc.new_page("pgimgrun", "글자처럼"); full["blocks"] = IR_DOC  # 그림 글자처럼(f2de9c0 · PG-126)
         st_, r_, _ = call("PUT", "/api/deck/pgimgrun", full)
         check("글자처럼 시험 문서 pgimgrun 만들기 200", st_ == 200, (st_, r_))
