@@ -1830,6 +1830,42 @@
         if (s1.f.id === s0.f.id && s1.f.off === s0.f.off && inPart(g1.focusNode) !== p0 && g1.modify) g1.modify(e.shiftKey ? "extend" : "move", dir, "character");
       }, 0);
     });
+    // ↑ ↓ - 단 조각(.pg-colpart)은 보이는 곳만 다른 단으로 옮겨 그린 것이라 브라우저의 줄 이동이 경계에서 엉뚱한 데(경계 글자 자리)로 간다.
+    //   조각의 마지막 줄에서 ↓ = 다음 조각의 첫 줄, 첫 줄에서 ↑ = 앞 조각(또는 머리 조각)의 마지막 줄 - 그 단 안에서의 가로 자리를 지킨다. Shift 면 선택을 늘린다. 그 밖의 줄에서는 브라우저에 맡긴다
+    $("#ed").addEventListener("keydown", (e) => {
+      if ((e.key !== "ArrowDown" && e.key !== "ArrowUp") || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+      const g = getSelection(); if (!g.rangeCount || !g.focusNode) return;
+      const fe = g.focusNode.nodeType === 1 ? g.focusNode : g.focusNode.parentElement, host = fe && fe.closest("#ed > [data-id]");
+      if (!host || !host.classList.contains("nt-p") || !host.querySelector(".pg-colpart")) return;
+      const parts = [...host.children].filter((c) => c.classList.contains("pg-colpart")), cur = fe.closest(".pg-colpart"), segs = [null, ...parts], at = segs.indexOf(cur && cur.parentNode === host ? cur : null);
+      const to = at + (e.key === "ArrowDown" ? 1 : -1); if (at < 0 || to < 0 || to >= segs.length) return;
+      const rectsOf = (seg) => {  // 그 조각의 글자 사각형들(머리 조각 = 조각 밖의 글)
+        const w = document.createTreeWalker(host, 4), rg = document.createRange(), out = []; let n;
+        while ((n = w.nextNode())) { const pe = n.parentElement.closest(".pg-colpart"); if ((pe && pe.parentNode === host ? pe : null) !== seg) continue; rg.selectNodeContents(n); for (const r of rg.getClientRects()) if (r.width > 0 && r.height > 0) out.push(r); }
+        return out;
+      };
+      const caret = () => {  // 커서의 사각형 - 접힌 범위에 사각형이 없으면 옆 글자의 가장자리
+        const rg = document.createRange(); rg.setStart(g.focusNode, g.focusOffset); rg.collapse(true); let r = rg.getClientRects()[0];
+        if (r && r.height > 0) return { x: r.left, top: r.top, bottom: r.bottom };
+        if (g.focusNode.nodeType === 3) {
+          const len = g.focusNode.data.length;
+          if (g.focusOffset < len) { rg.setEnd(g.focusNode, g.focusOffset + 1); r = rg.getClientRects()[0]; if (r) return { x: r.left, top: r.top, bottom: r.bottom }; }
+          if (g.focusOffset > 0) { rg.setStart(g.focusNode, g.focusOffset - 1); rg.setEnd(g.focusNode, g.focusOffset); const rs = rg.getClientRects(); r = rs[rs.length - 1]; if (r) return { x: r.right, top: r.top, bottom: r.bottom }; }
+        }
+        return null;
+      };
+      const c = caret(), A = rectsOf(segs[at]), B = rectsOf(segs[to]); if (!c || !A.length || !B.length) return;
+      const mid = (c.top + c.bottom) / 2, down = e.key === "ArrowDown";
+      const edge = down ? Math.max(...A.map((r) => r.top)) : Math.min(...A.map((r) => r.bottom));
+      if (down ? mid < edge : mid > edge) return;  // 그 조각의 마지막(첫) 줄이 아니다 - 브라우저의 줄 이동 그대로
+      const line = down ? B.reduce((a, r) => (r.top < a.top ? r : a)) : B.reduce((a, r) => (r.bottom > a.bottom ? r : a));  // 갈 줄 = 다음 조각의 첫 줄 · 앞 조각의 마지막 줄
+      const row = B.filter((r) => Math.abs((r.top + r.bottom) / 2 - (line.top + line.bottom) / 2) < (line.bottom - line.top) / 2);
+      const aLeft = Math.min(...A.map((r) => r.left)), bLeft = Math.min(...B.map((r) => r.left)), rowRight = Math.max(...row.map((r) => r.right));
+      const x = Math.max(bLeft + 1, Math.min(rowRight - 1, bLeft + (c.x - aLeft))), y = (line.top + line.bottom) / 2;
+      const pt = document.caretRangeFromPoint ? document.caretRangeFromPoint(x, y) : null; if (!pt || !host.contains(pt.startContainer)) return;
+      e.preventDefault();
+      if (e.shiftKey && g.extend) g.extend(pt.startContainer, pt.startOffset); else g.collapse(pt.startContainer, pt.startOffset);
+    });
     // 세 번 클릭 = 문단 전체: 꼬리 조각이 블록이라 브라우저는 그 조각만 고른다 - 조각이 있는 문단이면 문단 전체로 넓힌다
     $("#ed").addEventListener("click", (e) => {
       if (e.detail !== 3) return;
