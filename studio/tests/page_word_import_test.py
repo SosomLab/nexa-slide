@@ -146,6 +146,11 @@ def main():
     itx = "".join(("□" if r.get("img") else r.get("t", "")) for r in (ip.get("runs") or []))
     ok_i = len(irs) == 1 and len(irs[0].get("t", "")) == 1 and irs[0]["img"].get("src") in images and (irs[0]["img"].get("w") or 0) > 0 and itx == "글 사이 □ 그림 뒤 글"
     row("글 사이 inline 그림(PG-126) - 한 문단 · 그림 조각 1(길이 1 · 꺼낸 파일 · 너비) · 앞뒤 글 그대로", "글 사이 □ 그림 뒤 글", itx, ok_i, xml_around(dx, "글 사이", 900))
+    # 미주(PG-105) - Word 가 만든 미주 2개 → 글 조각 en(문서 순서) · 문서 끝 묶음 블록 하나 · '미주는 옮기지 않았다' 경고 없음
+    ens = [r.get("en") for b in paras for r in (b.get("runs") or []) if r.get("en")]
+    enb = [b for b in bl if b.get("type") == "endnotes"]
+    row("미주 2개 - 글 조각 en '첫 미주 글' · '둘째 미주 글'(차례) · 끝 묶음 블록 1 · 경고 없음", "en 2 · 묶음 1", json.dumps({"en": ens, "blocks": len(enb), "last": bl[-1].get("type") if bl else None}, ensure_ascii=False),
+        ens == ["첫 미주 글", "둘째 미주 글"] and len(enb) == 1 and bl[-1].get("type") == "endnotes" and not any("미주" in w for w in warns), xml_around(dx, "endnoteReference", 400))
     fns = [r.get("fn") for b in paras for r in (b.get("runs") or []) if r.get("fn")]  # 12196f5 부터 각주는 경고가 아니라 글 조각 fn 으로 들어온다
     row("각주 - 글 조각 fn '각주 글' 1개(경고 아님)", "fn 1개", fns, len(fns) == 1 and "각주 글" in fns[0] and not re.search("각주", wtxt), xml_around(dx, "footnoteReference", 300))
     row("경고 - 글 상자·떠 있는 개체 경고 없음(개체로 옮겨짐)", "경고 없음", wtxt[:200], not re.search("글 상자|떠 있는|도형|개체", wtxt))

@@ -327,5 +327,42 @@ with tmpfiles.temp_dir("nexa-irun-") as _root:  # 파일 모으기 - 본문 · �
         _got = repr(_e)
 check("글자처럼 - _collect_images 가 글 조각 그림의 src 도 모은다(본문·표 칸·머리말 · 없는 파일은 뺌)", _got == ["assets/a.png", "assets/b.png", "assets/c.png"], _got)
 
+# 미주(PG-105) - 글 조각의 en → 본문의 w:endnoteReference + word/endnotes.xml · 묶음 블록(endnotes)은 내보내지 않는다(Word 가 문서 끝에 둔다)
+ed = P.new_page("en", "미주")
+ed["blocks"] = [{"id": "p1", "type": "p", "runs": [{"t": "첫 문장"}, {"t": "끝", "en": "첫째 미주 <글>", "fn": "같은 자리 각주"}, {"t": " 둘째", "en": "둘째 미주"}]},
+                {"id": "t1", "type": "table", "cols": [100], "rows": [{"id": "r1", "cells": [{"id": "c1", "blocks": [{"id": "cp", "type": "p", "runs": [{"t": "칸", "en": "칸 안 미주"}]}]}]}]}]
+ed["page"]["header"] = {"blocks": [{"id": "h1", "type": "p", "runs": [{"t": "머리", "en": "머리말 미주"}]}]}
+ed["objects"] = [{"id": "o1", "type": "shape", "shape": "rect", "anchor": "p1", "x": 10, "y": 10, "w": 40, "h": 20, "blocks": [{"id": "ot", "type": "p", "runs": [{"t": "상자", "en": "상자 미주"}]}]}]
+en_n = P.normalize(ed)
+check("미주 - 정규화가 묶음 블록을 끝에 하나 둔다(표로 끝나면 앞에 빈 문단) · 형식 검사 통과 · 문서 순서(본문·칸만) · 번호 글 i ii iii",
+      [b["type"] for b in en_n["blocks"]] == ["p", "table", "p", "endnotes"] and en_n["blocks"][-1]["id"] == "endnotes" and P.validate(en_n) is None
+      and P.endnotes(ed) == [(1, "첫째 미주 <글>"), (2, "둘째 미주"), (3, "칸 안 미주")] and [P.roman(k) for k in (1, 2, 3, 4, 9, 14)] == ["i", "ii", "iii", "iv", "ix", "xiv"],
+      ([b["type"] for b in en_n["blocks"]], P.validate(en_n), P.endnotes(ed)))
+ez = zipfile.ZipFile(io.BytesIO(X.build(ed)))
+ex, en_xml = ez.read("word/document.xml").decode("utf-8"), ez.read("word/endnotes.xml").decode("utf-8")
+et = ET.fromstring(en_xml)
+erefs = [e.get(W + "id") for e in ET.fromstring(ex).iter(W + "endnoteReference")]
+check("미주 - 본문·칸의 참조 id 2·3·4(문서 순서) · 각주와 같은 조각이면 각주 참조 뒤", erefs == ["2", "3", "4"] and ex.index("footnoteReference") < ex.index("endnoteReference"), erefs)
+enotes = {f.get(W + "id"): "".join(t.text or "" for t in f.iter(W + "t")).strip() for f in et.findall(W + "endnote")}
+check("미주 - endnotes.xml 에 구분선 둘 + 미주 글(특수 문자 그대로)", set(enotes) == {"0", "1", "2", "3", "4"} and enotes["2"] == "첫째 미주 <글>" and enotes["4"] == "칸 안 미주"
+      and et.find(f"{W}endnote[@{W}id='0']").get(W + "type") == "separator" and et.find(f"{W}endnote[@{W}id='1']").get(W + "type") == "continuationSeparator", enotes)
+_ers = ez.read("word/_rels/document.xml.rels").decode("utf-8")
+check("미주 - 관계·콘텐츠 형식 등록(endnotes · 각주와 따로)", "relationships/endnotes" in _ers and 'Target="endnotes.xml"' in _ers and "wordprocessingml.endnotes+xml" in ez.read("[Content_Types].xml").decode("utf-8")
+      and 'PartName="/word/endnotes.xml"' in ez.read("[Content_Types].xml").decode("utf-8"))
+_es = ez.read("word/settings.xml").decode("utf-8")
+check("미주 - settings 의 endnotePr(문서 끝 · lowerRoman) · compat 앞", '<w:endnotePr><w:pos w:val="docEnd"/><w:numFmt w:val="lowerRoman"/>' in _es and _es.index("endnotePr") < _es.index("<w:compat>"), _es[:400])
+check("미주 - 머리말·글 상자 안은 글로 푼다([미주: …])", "[미주: 머리말 미주]" in ez.read("word/header1.xml").decode("utf-8") and "[미주: 상자 미주]" in ex and "endnoteReference" not in ez.read("word/header1.xml").decode("utf-8"))
+check("미주 - 묶음 블록은 본문에 아무것도 내지 않는다('미주' 제목 글 없음)", ">미주<" not in ex and "endnotes" not in ex)
+check("미주 없는 문서 - endnotes.xml · endnotePr 를 만들지 않는다", "word/endnotes.xml" not in zipfile.ZipFile(io.BytesIO(X.build(fd))).namelist() and "endnotePr" not in zipfile.ZipFile(io.BytesIO(X.build(fd))).read("word/settings.xml").decode("utf-8"))
+_bad = lambda bs: P.validate({**P.normalize(fd), "blocks": bs, "objects": []})  # noqa: E731
+check("미주 거절 - 빈 글·글이 아닌 값 · 2000자 넘음", all(isinstance(_bad([{"id": "x", "type": "p", "runs": [{"t": "가", "en": v}]}]), str) for v in ("", "  ", 3, "가" * 2001)))
+check("미주 묶음 거절 - 표 칸 안 · 둘 · 머리말 안", isinstance(_bad([{"id": "t", "type": "table", "cols": [1], "rows": [{"id": "r", "cells": [{"id": "c", "blocks": [{"id": "e", "type": "endnotes"}]}]}]}]), str)
+      and isinstance(_bad([{"id": "x", "type": "p", "runs": [{"t": "가", "en": "a"}]}, {"id": "e1", "type": "endnotes"}, {"id": "e2", "type": "endnotes"}]), str)
+      and isinstance(P.validate({**P.normalize(fd), "objects": [], "page": {**P.normalize(fd)["page"], "header": {"blocks": [{"id": "e", "type": "endnotes"}]}}}), str))
+_mv = P.normalize({"kind": "page", "blocks": [{"id": "z", "type": "endnotes"}, {"id": "a", "type": "p", "runs": [{"t": "가", "en": "미"}]}, {"id": "b", "type": "p", "runs": []}]})
+_gone = P.normalize({"kind": "page", "blocks": [{"id": "a", "type": "p", "runs": [{"t": "가"}]}, {"id": "endnotes", "type": "endnotes"}]})
+check("미주 정규화 - 맨 끝으로 옮기며 id 를 지킨다 · 미주가 없으면 묶음을 뺀다 · 미주 없는 문서는 그대로", [b["id"] for b in _mv["blocks"]] == ["a", "b", "z"] and [b["type"] for b in _gone["blocks"]] == ["p"]
+      and P.normalize(fd)["blocks"] == P.normalize(P.normalize(fd))["blocks"] and all(b["type"] != "endnotes" for b in P.normalize(fd)["blocks"]), (_mv["blocks"], _gone["blocks"]))
+
 print(f"\n실패 {len(fails)}" if fails else f"\n전부 통과 ({n}사례)")
 sys.exit(1 if fails else 0)

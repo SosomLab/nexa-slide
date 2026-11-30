@@ -743,7 +743,7 @@ FN_PROBE = [
     ("인쇄 준비(beforeprint) - 쪽 사본 수 = 쪽 수 · 도형은 옮기지 않고 한 쪽 사본에 · 각주는 그 쪽 사본의 쪽 아래 상자에(문서 끝 목록 없음) · afterprint 로 사본이 걷히고 원래대로(2889d3f)",
      "await setDoc([para('p0',3,'인쇄 각주'),...Array.from({length:12},(_,i)=>para('q'+i,5))],[{id:'o1',type:'shape',shape:'ellipse',anchor:'q8',rel:'page',x:40,y:60,w:30,h:15}]); await tick(300);"
      "const sum=(a)=>a.reduce((x,y)=>x+y,0), before=q('.pg-obj').getBoundingClientRect(), gaps=qa('.pg-gap').length+qa('#ed > .pg-pushed').length, p0=S.pages; window.dispatchEvent(new Event('beforeprint')); await tick(300);"
-     "const pgs=qa('#printPages .pg-printpage'), stay=q('.pg-obj').parentNode.id==='objs', objc=pgs.map(p=>p.querySelectorAll('.pg-obj').length), fnc=pgs.map(p=>[...p.querySelectorAll('.pg-fnotes')].filter(b=>/인쇄 각주/.test(b.textContent)).length), end=!!q('.pg-endnotes'), printing=S.printing;"
+     "const pgs=qa('#printPages .pg-printpage'), stay=q('.pg-obj').parentNode.id==='objs', objc=pgs.map(p=>p.querySelectorAll('.pg-obj').length), fnc=pgs.map(p=>[...p.querySelectorAll('.pg-fnotes')].filter(b=>/인쇄 각주/.test(b.textContent)).length), end=!!q('.pg-printnotes'), printing=S.printing;"
      "window.dispatchEvent(new Event('afterprint')); await tick(400); const o2=q('.pg-obj'), after=o2.getBoundingClientRect();"
      "return gaps>=1&&p0>=2&&pgs.length===p0&&stay&&sum(objc)===1&&fnc[0]===1&&sum(fnc)===1&&!end&&printing===true&&S.printing===false&&!q('#printPages')&&o2.parentNode.id==='objs'&&Math.abs(after.top-before.top)<2"
      "||JSON.stringify({gaps,p0,n:pgs.length,stay,objc,fnc,end,printing,host:!!q('#printPages'),back:o2.parentNode.id,a:after.top-before.top})"),
@@ -1874,9 +1874,11 @@ def wrapsq_steps():
         step("  화면 매체 → afterprint → 사본 없음",
              SQW + "window.dispatchEvent(new Event('afterprint')); await w(600); const n=qa('#printPages .pg-printpage').length; return n===0||J({n});",
              cdp=[{"method": "Emulation.setEmulatedMedia", "params": {"media": "screen"}, "wait": 200}]),
-        step("옆으로 흐름 ④ 매인 문단(a1)에 커서를 두고 글머리 기호(•) → 목록 문단에는 흐름을 쓰지 않음(글머리가 ::before - data-fl 없음) · 다시 눌러 풀면 다시 data-fl right",
+        step("옆으로 흐름 ④ 매인 문단(a1)에 커서를 두고 글머리 기호(•) → 목록 문단에도 흐름(598e363 - 전에는 쓰지 않음): data-fl right 그대로 · 그림 자리 = ::before float right · 글머리 = ::after(absolute) · 다시 눌러 풀면 보통 문단의 흐름",
              SQW + "const sel=async()=>{ E.ed.focus(); E.ed.select({id:'a1',off:3}); await w(200); }; await sel(); q('[data-list=bullet]').click(); await w(800); const a=q('#ed > [data-id=a1]'); const li=a.classList.contains('pg-li'), fl=a.dataset.fl||null, lst=(S.deck.blocks.find(x=>x.id==='a1')||{}).list; "
-                   "await sel(); q('[data-list=bullet]').click(); await w(800); const b=q('#ed > [data-id=a1]'); const li2=b.classList.contains('pg-li'), fl2=b.dataset.fl||null; return (li&&!!lst&&fl===null&&!li2&&fl2==='right')||J({li,lst,fl,li2,fl2});"),
+                   "const bf=getComputedStyle(a,'::before'), af=getComputedStyle(a,'::after'); const pse={bfFloat:bf.float, afPos:af.position, afContent:af.content}; "
+                   "await sel(); q('[data-list=bullet]').click(); await w(800); const b=q('#ed > [data-id=a1]'); const li2=b.classList.contains('pg-li'), fl2=b.dataset.fl||null; "
+                   "return (li&&!!lst&&fl==='right'&&pse.bfFloat==='right'&&pse.afPos==='absolute'&&pse.afContent!=='none'&&pse.afContent!=='normal'&&!li2&&fl2==='right')||J({li,lst,fl,pse,li2,fl2});"),
         step("옆으로 흐름 ⑤ 글 앞으로 바꾸면 wrap · side · data-fl 지워짐 · 저장 → 서버 문서도 같음(형식 검사 통과) · 끝에 옆 패널 기억을 지운다",
              SQW + "await pick(); const e1=await ck('[data-po-place=front]'); await w(500); const o=objs()[0]; const fl=qa('#ed > [data-fl]').length; await E.save(); await w(900); const st=q('#status').textContent; const d=await (await fetch('/api/deck/'+S.id,{cache:'no-store'})).json(); const so=(d.objects||[])[0]||{}; "
                    "try{localStorage.removeItem('nexaPageSide');localStorage.removeItem('nexa-pageSideTab');}catch(e){} "
@@ -1991,6 +1993,94 @@ def railkey_steps():
         step("미리보기 키보드 ⑤ ▤ 로 접으면 기억 '0' · 다시 펴면 '1' · 끝에 기억을 지운다(뒤 문서는 처음 값 = 보임)",
              RKW + "q('#sideBtn').click(); await w(300); const a=localStorage.getItem('nexaPageSide'), hid=document.body.classList.contains('noside'); q('#sideBtn').click(); await w(300); const b=localStorage.getItem('nexaPageSide'), sh=!document.body.classList.contains('noside'); "
                    "try{localStorage.removeItem('nexaPageSide');localStorage.removeItem('nexa-pageSideTab');}catch(e){} return (a==='0'&&hid&&b==='1'&&sh)||J({a,hid,b,sh});"),
+    ]
+
+
+# 목록 문단 옆으로 흐름(598e363) - 번호 · 글머리 기호 · 확인란 · 2단계 · 오른쪽. 글머리(::after · absolute)가 첫 줄 글 바로 앞 · 그림이 왼쪽이면 글머리도 그림 오른쪽 · 그림 아래 줄은 목록 들여쓰기. 문서 pglistsq
+LQ_DOC = [{"id": "a0", "type": "p", "runs": [{"t": "첫 문단"}]}, {"id": "a1", "type": "p", "list": {"kind": "number", "level": 0}, "runs": [{"t": SQ_LONG}]}, {"id": "a2", "type": "p", "runs": [{"t": SQ_LONG}]}]
+LQW = SQW + ("const mk=()=>{ const a=q('#ed > [data-id=a1]'), ar=a.getBoundingClientRect(), af=getComputedStyle(a,'::after'), im=q('.pg-obj.image').getBoundingClientRect(); const ls=lines(a).sort((x,y)=>x.top-y.top||x.left-y.left); const fl=ls[0]; "
+             "const mL=ar.left+parseFloat(af.left), mR=mL+parseFloat(af.width), pad=parseFloat(getComputedStyle(a).paddingLeft); const und=ls.filter(x=>x.top>=im.bottom), bes=ls.filter(x=>x.top<im.bottom-2); "
+             "return {li:a.classList.contains('pg-li'), fl:a.dataset.fl||null, c:af.content, pos:af.position, gap:R(fl.left-mR), mL:R(mL-ar.left), imL:R(im.left-ar.left), imR:R(im.right-ar.left), arW:R(ar.width), pad:R(pad), undL:und.length?R(Math.min(...und.map(x=>x.left))-ar.left):null, besL:bes.length?R(Math.min(...bes.map(x=>x.left))-im.right):null, besR:bes.length?R(im.left-Math.max(...bes.map(x=>x.right))):null, n:[bes.length,und.length], bf:getComputedStyle(a,'::before').float}; }; "
+             "const setList=async(l)=>{ S.deck.blocks=S.deck.blocks.map(b=>b.id==='a1'?{...b,list:l}:b); E.ed.refresh(); E.flow.reflow(); await w(800); }; "
+             "const okL=(g)=>g.li&&g.fl==='left'&&g.bf==='left'&&g.pos==='absolute'&&g.gap>=0&&g.gap<=8&&g.mL>=g.imR-1&&Math.abs(g.imL-g.pad)<=0.5&&g.besL!==null&&g.besL>=0&&g.undL!==null&&Math.abs(g.undL-g.pad)<=2&&g.n[0]>=2&&g.n[1]>=1; ")
+
+
+def listsq_steps():
+    return [
+        step("목록 옆으로 흐름 ① 번호 목록 문단(a1)에 그림을 옆으로 흐름(왼쪽) - 글머리 '1.' 이 그림 오른쪽 · 첫 줄 글 바로 앞(0~8px) · 그림은 목록 들여쓰기(padding) 자리에서 시작 · 그림 옆 줄은 그림과 겹치지 않음 · 그림 아래 줄은 목록 들여쓰기(padding)",
+             LQW + "E.ed.focus(); const p0=q('#ed > [data-id=a0]'); const rg=document.createRange(); rg.selectNodeContents(p0); rg.collapse(false); getSelection().removeAllRanges(); getSelection().addRange(rg); await w(200); "
+                   "const dt=new DataTransfer(); dt.items.add(await mkPng(240,180)); p0.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true})); await until(()=>S.deck.blocks.some(b=>b.type==='image'),6000); await w(500); "
+                   "q('#ed > .pg-image').dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true})); await w(300); const e1=await ck('[data-pb-place=square]'); await w(800); const o=objs()[0]||{}; const g=mk(); "
+                   "return (!e1&&o.anchor==='a1'&&o.wrap==='square'&&/1\\./.test(g.c)&&okL(g))||J({e1,anchor:o.anchor,g});"),
+        step("목록 옆으로 흐름 ② 글머리 기호(•) 목록으로 - 같은 자리 규칙(글머리가 그림 오른쪽 · 글 바로 앞 · 아래 줄은 들여쓰기)",
+             LQW + "await setList({kind:'bullet',level:0}); const g=mk(); return (!/1\\./.test(g.c)&&okL(g))||J(g);"),
+        step("목록 옆으로 흐름 ③ 확인란 목록으로 - 같은 자리 규칙",
+             LQW + "await setList({kind:'check',level:0}); const g=mk(); return okL(g)||J(g);"),
+        step("목록 옆으로 흐름 ④ 2단계 들여쓰기(bullet level 1) - 들여쓰기가 1단계보다 큼 · 같은 자리 규칙(그림 아래 줄 = 2단계 들여쓰기)",
+             LQW + "await setList({kind:'bullet',level:0}); const g0=mk(); await setList({kind:'bullet',level:1}); const g=mk(); return (g.pad>g0.pad+5&&okL(g))||J({g0,g});"),
+        step("목록 옆으로 흐름 ⑤ 그림을 오른쪽으로 - 글머리는 보통 목록 자리(문단 안 · 글 바로 앞) · 그림은 문단 오른쪽 끝 · 옆 줄 오른쪽 끝이 그림보다 앞 · 끝에 옆 패널 기억을 지운다",
+             LQW + "await setList({kind:'number',level:0}); await pick(); const e1=await ck('[data-po-side=right]'); await w(700); const g=mk(); "
+                   "try{localStorage.removeItem('nexaPageSide');localStorage.removeItem('nexa-pageSideTab');}catch(e){} "
+                   "return (!e1&&g.li&&g.fl==='right'&&g.bf==='right'&&g.pos==='absolute'&&g.gap>=0&&g.gap<=8&&g.mL>=0&&Math.abs(g.arW-g.imR)<=0.5&&g.besR!==null&&g.besR>=0&&g.undL!==null&&Math.abs(g.undL-g.pad)<=2)||J({e1,g});"),
+    ]
+
+
+# 미주(251d315 · PG-105) - 개발 세션 탐침 endnote_probe.py 의 JS + 판정(탐침 기록의 값). 문서 pgendnote
+EN_DOC = [{"id": "a1", "type": "p", "runs": [{"t": "첫째 문단입니다"}]}, {"id": "a2", "type": "p", "runs": [{"t": "둘째 문단입니다"}]},
+          {"id": "t1", "type": "table", "cols": [50, 50], "rows": [{"id": "r1", "cells": [{"id": "c1", "blocks": [{"id": "cp1", "type": "p", "runs": [{"t": "칸 글"}]}]}, {"id": "c2", "blocks": [{"id": "cp2", "type": "p", "runs": [{"t": "둘째 칸"}]}]}]}]},
+          {"id": "a3", "type": "p", "runs": [{"t": "끝 문단"}]}]
+ENW = ("const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const J=(x)=>JSON.stringify(x); "
+       "await until(()=>window.NexaPageEditor&&NexaPageEditor.S.deck,8000); await w(600); const E=NexaPageEditor, S=E.S, T=NexaText; "
+       "const blk=(id)=>S.deck.blocks.find(b=>b.id===id); const ens=(runs)=>(runs||[]).filter(r=>r.en).map(r=>r.t+'='+r.en); "
+       "const caret=(el,atEnd)=>{ const rg=document.createRange(); rg.selectNodeContents(el); rg.collapse(!atEnd); getSelection().removeAllRanges(); getSelection().addRange(rg); }; "
+       "const bi=(host,type,data)=>host.dispatchEvent(new InputEvent('beforeinput',{inputType:type,data:data===undefined?null:data,bubbles:true,cancelable:true})); "
+       "const withPrompt=async(v,fn)=>{ const op=window.prompt; window.prompt=()=>v; try{ fn(); } finally { window.prompt=op; } await w(500); }; "
+       "const types=()=>S.deck.blocks.map(b=>b.type==='p'?'p':b.type).join(','); const nos=(x)=>x.replace(/\\s+/g,''); "
+       "const box=()=>{ const b=q('#ed > .pg-endnotes'); return b?[...b.children].map(x=>nos(x.textContent)).join('|'):null; }; "
+       "const marks=()=>qa('#ed [data-en]').map(sp=>sp.dataset.enn+':'+getComputedStyle(sp,'::after').content).join('|'); ")
+
+
+def endnote_steps():
+    return [
+        step("미주 ① 둘째 문단에 [미주] → 글 조각 en · 본문 끝에 묶음 블록(id endnotes) · 묶음 '미주 | i. 둘째 미주 글' · 번호 i · 실행 취소 한 번이면 미주와 묶음이 함께 사라짐 · 다시 실행으로 돌아옴",
+             ENW + "const t0=types(); E.ed.focus(); E.ed.select({id:'a2',off:2}); await w(200); await withPrompt('둘째 미주 글',()=>q('[data-act=endnote]').click()); "
+                   "const a={en:J(ens(blk('a2').runs)),types:types(),last:S.deck.blocks[S.deck.blocks.length-1].id,box:box(),marks:marks()}; E.undo(); await w(500); const u={en:J(ens(blk('a2').runs)),types:types(),box:box()}; E.redo(); await w(500); const r={en:J(ens(blk('a2').runs)),types:types(),box:box()}; "
+                   "return (t0==='p,p,table,p'&&a.en==='[\"째=둘째 미주 글\"]'&&a.types==='p,p,table,p,endnotes'&&a.last==='endnotes'&&a.box==='미주|i.둘째미주글'&&a.marks==='i:\"i\"'&&u.en==='[]'&&u.types==='p,p,table,p'&&u.box===null&&r.en===a.en&&r.types===a.types&&r.box===a.box)||J({t0,a,u,r});"),
+        step("미주 ② 앞 문단(첫째)에 미주를 더하면 번호를 문서 차례로 다시 매김 - 첫째 = i · 둘째 = ii · 묶음도 그 차례",
+             ENW + "E.ed.focus(); E.ed.select({id:'a1',off:5}); await w(200); await withPrompt('첫째 미주',()=>q('[data-act=endnote]').click()); const d={a1:J(ens(blk('a1').runs)),box:box(),marks:marks()}; "
+                   "return (d.a1==='[\"단=첫째 미주\"]'&&d.box==='미주|i.첫째미주|ii.둘째미주글'&&d.marks==='i:\"i\"|ii:\"ii\"')||J(d);"),
+        step("미주 ③ 각주와 섞임 - 미주가 걸린 그 글자에 각주 · 다른 문단에도 각주 → 각주 번호 1 · 2(미주와 따로) · 한 글자에 둘이면 표시 '1,i' · 미주 묶음 그대로",
+             ENW + "E.ed.focus(); E.ed.select({id:'a1',off:4},{id:'a1',off:5}); await w(200); await withPrompt('같은 글자 각주',()=>q('[data-act=fn]').click()); E.ed.focus(); E.ed.select({id:'a2',off:6}); await w(200); await withPrompt('다른 각주',()=>q('[data-act=fn]').click()); "
+                   "const d={a1:J(blk('a1').runs.filter(r=>r.en||r.fn).map(r=>[r.t,r.fn||'',r.en||''])),fnn:qa('#ed [data-fn]').map(s=>s.dataset.fnn).join(),marks:marks(),box:box()}; "
+                   "return (d.a1==='[[\"단\",\"같은 글자 각주\",\"첫째 미주\"]]'&&d.fnn==='1,2'&&d.marks==='i:\"1,i\"|ii:\"ii\"'&&d.box==='미주|i.첫째미주|ii.둘째미주글')||J(d);"),
+        step("미주 ④ 표 칸 안에도 미주 - 칸의 글 끝 → iii · 묶음 넷째 줄 · 묶음 블록은 여전히 하나(맨 끝)",
+             ENW + "const host=q('#ed [data-id=c1] .pg-cell'); host.focus(); caret(host.querySelector('[data-id=cp1]'),true); await w(400); await withPrompt('칸 미주',()=>q('[data-act=endnote]').click()); "
+                   "const d={cell:J(ens(blk('t1').rows[0].cells[0].blocks[0].runs)),box:box(),marks:marks(),types:types()}; "
+                   "return (d.cell==='[\"글=칸 미주\"]'&&d.box==='미주|i.첫째미주|ii.둘째미주글|iii.칸미주'&&d.marks==='i:\"1,i\"|ii:\"ii\"|iii:\"iii\"'&&d.types==='p,p,table,p,endnotes')||J(d);"),
+        step("미주 ⑤ 묶음의 항목을 누르면 그 미주 글을 고침(prompt) · 실행 취소 한 번이면 원래 글 · 다시 실행",
+             ENW + "await withPrompt('고친 둘째',()=>q('#ed > .pg-endnotes .pg-en-item[data-k=\"1\"]').click()); const a={a2:J(ens(blk('a2').runs)),box:box()}; E.undo(); await w(500); const u={a2:J(ens(blk('a2').runs)),box:box()}; E.redo(); await w(500); "
+                   "return (a.a2==='[\"째=고친 둘째\"]'&&a.box==='미주|i.첫째미주|ii.고친둘째|iii.칸미주'&&u.a2==='[\"째=둘째 미주 글\"]'&&J(ens(blk('a2').runs))===a.a2)||J({a,u});"),
+        step("미주 ⑥ 묶음은 고르기 대상이 아님(눌러도 S.pick 없음) · 마지막 문단 끝에서 Delete 해도 묶음이 지워지거나 끌려오지 않음",
+             ENW + "q('#ed > .pg-endnotes').dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true})); await w(200); const pick=S.pick||null; E.ed.focus(); const n=T.length(blk('a3').runs); E.ed.select({id:'a3',off:n}); await w(200); bi(q('#ed'),'deleteContentForward'); await w(500); "
+                   "const d={pick,types:types(),box:box(),a3:T.text(blk('a3').runs)}; return (pick===null&&d.types==='p,p,table,p,endnotes'&&d.box==='미주|i.첫째미주|ii.고친둘째|iii.칸미주'&&d.a3==='끝 문단')||J(d);"),
+        step("미주 ⑦ 저장 → 서버 문서도 같음(묶음 블록 하나 · 맨 끝 · 미주 글) · 형식 검사 통과(저장됨)",
+             ENW + "await E.save(); await w(900); const st=q('#status').textContent; const doc=await (await fetch('/api/deck/'+S.id,{cache:'no-store'})).json(); const bb=doc.blocks||[]; "
+                   "const d={st,types:bb.map(b=>b.type).join(','),last:(bb[bb.length-1]||{}).id,n:bb.filter(b=>b.type==='endnotes').length,a1:J(ens((bb.find(b=>b.id==='a1')||{}).runs)),a2:J(ens((bb.find(b=>b.id==='a2')||{}).runs))}; "
+                   "return (st==='저장됨'&&d.types==='p,p,table,p,endnotes'&&d.last==='endnotes'&&d.n===1&&d.a1==='[\"단=첫째 미주\"]'&&d.a2==='[\"째=고친 둘째\"]')||J(d);"),
+        step("미주 ⑧ 인쇄 사본(beforeprint)에 묶음(.pg-endnotes · 항목 셋) · afterprint 뒤 화면 묶음 그대로 · 쪽 미리보기 사본(Shadow)에도 묶음(항목 셋) · 예전 인쇄 경로의 각주 목록 class 는 pg-printnotes(이름이 겹치지 않음)",
+             ENW + "window.dispatchEvent(new Event('beforeprint')); await w(600); const pr=qa('#printPages .pg-endnotes').map(b=>[...b.children].map(x=>nos(x.textContent)).join('|')).filter(Boolean); const pn=qa('#printPages .pg-printnotes, #ed > .pg-printnotes').length; window.dispatchEvent(new Event('afterprint')); await w(700); "
+                   "const after=box(); E.rail.draw(); await w(500); const sr=q('#railMini').shadowRoot; const rail=sr?[!!sr.querySelector('.pg-endnotes'),sr.querySelectorAll('.pg-en-item').length]:null; "
+                   "return (pr.length===1&&pr[0]==='미주|i.첫째미주|ii.고친둘째|iii.칸미주'&&pn===0&&after==='미주|i.첫째미주|ii.고친둘째|iii.칸미주'&&J(rail)==='[true,3]')||J({pr,pn,after,rail});"),
+        step("미주 ⑨ 항목을 하나씩 비워서 떼면 그 미주가 빠지고 번호가 다시 매겨짐 · 마지막 미주를 떼면 묶음 블록이 사라짐(문서에 en 없음)",
+             ENW + "const steps=[]; for(let k=0;k<4;k++){ const it=q('#ed > .pg-endnotes .pg-en-item'); if(!it) break; await withPrompt('',()=>it.click()); steps.push(box()); } "
+                   "const d={steps,types:types(),box:box(),anyEn:J(S.deck.blocks).includes('\"en\"'),marks:marks()}; "
+                   "return (steps[0]==='미주|i.고친둘째|ii.칸미주'&&steps[1]==='미주|i.칸미주'&&steps[2]===null&&d.types==='p,p,table,p'&&d.box===null&&!d.anyEn&&d.marks==='')||J(d);"),
+        step("미주 ⑩ 쪽 경계에 걸쳐 나뉜 미주 조각 - 번호 표시는 한 번만(data-en-hold 1) · 묶음 항목 하나 · 끝에 옆 패널 기억을 지운다",
+             ENW + "let r=null; for(const nf of [8,10,11,12,13,14,15,16]){ const fill=[]; for(let k=0;k<nf;k++) fill.push({id:'f'+k,type:'p',runs:[{t:'채움 문단 '+k+' '+'가나다라 '.repeat(20)}]}); "
+                   "S.deck.blocks=[...fill,{id:'lg',type:'p',runs:[{t:'앞 글 '.repeat(10)},{t:'미주가 걸린 긴 조각 '.repeat(40),en:'긴 조각 미주'},{t:' 뒤 글'}]},{id:'z',type:'p',runs:[{t:'끝'}]},{id:'endnotes',type:'endnotes'}]; E.ed.refresh(); E.flow.reflow(); await w(1500); "
+                   "const el=q('#ed > [data-id=lg]'); r={nf,pages:S.pages,pieces:[...el.querySelectorAll('span')].filter(x=>x.dataset.pgSplit).length,en:qa('#ed [data-en]').length,hold:qa('#ed [data-en-hold]').length,marks:marks(),box:box()}; if(r.pieces>0) break; } "
+                   "try{localStorage.removeItem('nexaPageSide');localStorage.removeItem('nexa-pageSideTab');}catch(e){} "
+                   "return (r&&r.pieces>0&&r.pages>=2&&r.hold===1&&r.marks==='i:\"i\"'&&r.box==='미주|i.긴조각미주')||J(r);"),
     ]
 
 
@@ -2305,6 +2395,8 @@ def main():
             {"url": "/studio/page.html?deck=pgwrapsq", "wait": 3000, "steps": wrapsq_steps()},
             {"url": "/studio/page.html?deck=pgimgrun", "wait": 3000, "steps": imgrun_steps()},
             {"url": "/studio/page.html?deck=pgrkey", "wait": 3000, "steps": railkey_steps()},
+            {"url": "/studio/page.html?deck=pglistsq", "wait": 3000, "steps": listsq_steps()},
+            {"url": "/studio/page.html?deck=pgendnote", "wait": 3000, "steps": endnote_steps()},
             {"url": "/studio/page.html?deck=pgtabA", "wait": 3000, "steps": deck_tab_steps("page")},
             {"url": "/studio/sheet.html?deck=pgtabT", "wait": 3000, "steps": sidew_steps("sheet") + b3_sheet_steps()},
             {"url": "/studio/sheet.html?deck=pgtabS", "wait": 3000, "steps": deck_tab_steps("sheet")},
@@ -2377,6 +2469,10 @@ def main():
                 full["blocks"] = bl_; full["objects"] = ob_
             st_, r_, _ = call("PUT", f"/api/deck/{did_}", full)
             check(f"레일 시험 문서 {did_} 만들기 200", st_ == 200, (st_, r_))
+        for did_, ttl_, bl_ in (("pglistsq", "목록 옆으로 흐름", LQ_DOC), ("pgendnote", "미주", EN_DOC)):  # 목록 옆으로 흐름(598e363) · 미주(251d315)
+            full = page_doc.new_page(did_, ttl_); full["blocks"] = bl_
+            st_, r_, _ = call("PUT", f"/api/deck/{did_}", full)
+            check(f"{ttl_} 시험 문서 {did_} 만들기 200", st_ == 200, (st_, r_))
         full = page_doc.new_page("pgrkey", "미리보기 키보드"); full["blocks"] = RK_DOC  # 엔진 요청 #31(57c3010)
         st_, r_, _ = call("PUT", "/api/deck/pgrkey", full)
         check("미리보기 키보드 시험 문서 pgrkey 만들기 200", st_ == 200, (st_, r_))

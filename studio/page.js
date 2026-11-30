@@ -47,6 +47,7 @@
   function sealUndo(now) { HIST.seal(now); }
   const undo = () => HIST.undo(), redo = () => HIST.redo();
   function afterChange(noMark) {
+    if (syncEndnotes() && ed) ed.redraw();  // 미주 묶음을 같은 변경 안에서 맞춘다(실행 취소 기록을 따로 남기지 않는다)
     S.dirty = deckJson() !== S.savedJson;
     setStatus(S.dirty ? "dirty" : "saved", S.dirty ? "저장 대기" : "저장됨");
     if (!noMark) queueMicrotask(decorateAll); else decorateAll();
@@ -739,7 +740,7 @@
       changeObj(id, (x) => clean({ ...x, ...p, ...(below ? { anchor: below.dataset.id, y: 0 } : { y: Math.max(0, p.y !== undefined ? p.y : x.y) }), z: undefined, side: undefined, wrap: "topbottom" }));
     }
     else if (how === "square") {  // 옆으로 흐름 - 그림 위쪽 아래에서 시작하는 첫 문단(목록 아님)에 매고, 그림이 본문의 어느 쪽 절반에 있었는지로 왼쪽/오른쪽을 정한다
-      const el = objEls.get(id), r = el ? el.getBoundingClientRect() : null, ids = new Set(blocks().filter((b) => b.type === "p" && !b.list).map((b) => b.id));
+      const el = objEls.get(id), r = el ? el.getBoundingClientRect() : null, ids = new Set(blocks().filter((b) => b.type === "p").map((b) => b.id));  // 목록 문단도 된다(글머리는 글과 함께 그림 옆으로)
       const below = r ? [...$("#ed").children].find((e) => ids.has(e.dataset.id) && e.getBoundingClientRect().top >= r.top - 2) : null;
       const host = below || blockElOf(o.anchor), hr = host ? host.getBoundingClientRect() : null;
       const side = r && hr && r.left + r.width / 2 > hr.left + hr.width * 0.6 ? "right" : "left";  // 가운데에 있던 그림은 왼쪽(뚜렷이 오른쪽에 있을 때만 오른쪽)
@@ -853,7 +854,7 @@
   }
   /** 개체를 제자리에 놓는다 - 쪽 나눔이 끝날 때마다(매인 문단이 다른 쪽으로 가면 따라간다). 개체 객체가 바뀐 것만 다시 만든다 */
   function drawObjects() {
-    { let moved = false; for (const el of $$("#ed > .pg-p")) { if (P.applyReserve(el, P.reserveOf(S.deck, el.dataset.id))) moved = true; if (P.applyFloat(el, el.classList.contains("pg-li") ? null : P.floatOf(S.deck, el.dataset.id))) moved = true; } if (moved) pageLines(); }  // '위아래' 그림이 차지할 자리(바뀌면 쪽 나눔을 다시)
+    { let moved = false; for (const el of $$("#ed > .pg-p")) { if (P.applyReserve(el, P.reserveOf(S.deck, el.dataset.id))) moved = true; if (P.applyFloat(el, P.floatOf(S.deck, el.dataset.id), el.classList.contains("pg-li"))) moved = true; } if (moved) pageLines(); }  // '위아래' 그림이 차지할 자리(바뀌면 쪽 나눔을 다시)
     if (!geo) return;
     const box = S.box, keep = new Set(), sheet = box.h * geo.mm + geo.gap;
     for (const o of objs()) {
@@ -951,7 +952,7 @@
     }
     const refs = $$("#ed [data-fn]").filter((sp) => !sp.closest(".pg-headrep"));
     if (refs.length) {  // 브라우저 인쇄에서는 쪽 아래 각주를 놓을 수 없어 문서 끝에 모아 찍는다(쪽 아래 각주는 Word 로 내보낸 문서에서)
-      const d = document.createElement("div"); d.className = "pg-endnotes"; d.contentEditable = "false";
+      const d = document.createElement("div"); d.className = "pg-printnotes"; d.contentEditable = "false";  // 미주 묶음(.pg-endnotes)과 다른 이름 - 걷을 때 미주 묶음을 지우지 않게
       for (const sp of refs) { const n = document.createElement("div"); n.className = "pg-fnote"; const s = document.createElement("sup"); s.textContent = sp.dataset.fnn || ""; n.append(s, sp.dataset.fn); d.appendChild(n); }
       $("#ed").appendChild(d);
     }
@@ -965,7 +966,7 @@
       applyZoom(S.zoom || "1"); rerunOnScreen(); return;
     }
     for (const [, el] of objEls) { el.style.zIndex = ""; el.remove(); }
-    for (const d of $$("#ed > .pg-endnotes")) d.remove();
+    for (const d of $$("#ed > .pg-printnotes")) d.remove();
     applyZoom(S.zoom || "1"); rerunOnScreen();
   }
   /** 인쇄가 끝난 뒤 쪽 나눔을 다시 잰다 - 아직 인쇄 매체면(afterprint 가 매체 복귀보다 먼저 올 수 있다) 인쇄용 너비로 재게 되므로 화면 매체로 돌아온 뒤에 */
@@ -1347,7 +1348,13 @@
   }
   const noteSep = () => (geo ? geo.mm : 3.78) * 2.5;  // 구분선 + 위아래 틈(mm 2.5)
   /** 각주 번호를 문서 순서로 다시 매긴다(쪽 나눔 전에 - 번호 자릿수가 줄 나눔에 든다) */
-  function numberNotes() { let k = 0; for (const sp of $$("#ed [data-fn]")) { if (sp.closest(".pg-headrep")) continue; const v = String(++k); if (sp.dataset.fnn !== v) sp.dataset.fnn = v; } }
+  function numberNotes() {
+    let k = 0; for (const sp of $$("#ed [data-fn]")) { if (sp.closest(".pg-headrep")) continue; const v = String(++k); if (sp.dataset.fnn !== v) sp.dataset.fnn = v; }
+    // 미주 - 번호 i, ii …(문서 순서 = 본문 DOM 순서: 본문 문단 · 표의 행·칸) · 문서 끝 묶음의 글도 다시(블록 객체가 그대로라 편집기가 요소를 다시 만들지 않는다)
+    let e = 0; for (const sp of $$("#ed [data-en]")) { if (sp.closest(".pg-headrep, .pg-endnotes")) continue; const v = P.roman(++e); if (sp.dataset.enn !== v) sp.dataset.enn = v; }
+    const box = $("#ed > .pg-endnotes");
+    if (box) { const key = JSON.stringify(P.endnoteList(S.deck).map((x) => x.text)); if (box._key !== key) { P.fillEndnotes(box, S.deck); box._key = key; } }
+  }
   /** 쪽마다 그 쪽에 참조가 있는 각주를 본문 아래에 그린다(쪽 나눔이 끝날 때마다) */
   /** 단 사이 구분선(구역의 columns.line) - 쪽 나눔이 알려 준 자리(본문 좌표)에 세로선을 그린다. 가림막 층(#covers)에 둬서 인쇄의 쪽 사본에도 그대로 나온다 */
   function drawColLines(lines) {
@@ -1386,6 +1393,59 @@
     e0.setMark("fn", t.trim().slice(0, 2000) || null);
     e0.select(f, f);
   }
+  // ---------------------------------------------------------------- 미주(PG-105) - 글 조각의 en(미주 글). 번호 i, ii … 문서 순서, 글은 본문 맨 끝의 묶음 블록 {type: "endnotes"}
+  //   묶음은 편집기가 맞춘다(syncEndnotes - afterChange 안): en 이 하나라도 있으면 맨 끝에 하나, 없으면 뺀다. 사용자가 고르거나 지울 수 없다(지워져도 다음 맞춤 때 다시 생긴다)
+  /** 미주 묶음을 맞춘다 - 바꿨으면 true(본문 편집기를 다시 그려야 한다) */
+  function syncEndnotes() {
+    if (!S.deck || !Array.isArray(S.deck.blocks)) return false;
+    const bs = S.deck.blocks, has = P.endnoteList(S.deck).length > 0, at = bs.map((b, k) => (b && b.type === "endnotes" ? k : -1)).filter((k) => k >= 0);
+    const lastText = bs.length > 1 && T.isText(bs[bs.length - 2]);
+    if (has ? at.length === 1 && at[0] === bs.length - 1 && lastText : !at.length) return false;
+    const rest = bs.filter((b) => !(b && b.type === "endnotes"));
+    if (has) {
+      if (!rest.length || !T.isText(rest[rest.length - 1])) rest.push(newPara());  // 묶음 앞에 칠 자리(문단)가 늘 있게 - 표·그림으로 끝나는 문서
+      const used = new Set(rest.map((b) => b.id));
+      rest.push(at.length ? bs[at[0]] : { id: used.has("endnotes") ? rid("en") : "endnotes", type: "endnotes" });  // 같은 id - 두 창이 따로 만들어도 병합에서 하나가 된다
+    }
+    S.deck.blocks = rest.length ? rest : [newPara()];
+    return true;
+  }
+  /** 미주를 단 자리들(문서 순서 - P.endnoteList 와 같은 순서) - [{cell, i, from, to, text}] (cell = 표 칸 객체 | null(본문)) */
+  function enRefs() {
+    const out = [];
+    const scan = (b, i, cell) => { if (!T.isText(b)) return; let pos = 0; for (const r of b.runs) { if (r.en) out.push({ cell, i, from: pos, to: pos + r.t.length, text: r.en }); pos += r.t.length; } };
+    blocks().forEach((b, i) => {
+      if (b.type === "table") { for (const row of b.rows || []) for (const c of row.cells || []) (c.blocks || []).forEach((x, j) => scan(x, j, c)); }
+      else scan(b, i, null);
+    });
+    return out;
+  }
+  /** 미주 달기·고치기·떼기 - 각주(setFn)와 같은 흐름. 본문과 표 칸에서만(글 상자·머리말 안의 미주는 Word 가 받지 않는다) */
+  function setEn() {
+    const e0 = cur || ed, st = e0.state(); if (!st.sel) return;
+    if (e0 !== ed && ![...cellEds.values()].some((x) => x.ce === e0)) { toast("미주는 본문과 표 칸에서만 달 수 있습니다"); return; }
+    let { a, f } = st.sel;
+    if (a.id === f.id && a.off === f.off) {
+      if (a.off < 1) { toast("미주를 달 글자 뒤에 커서를 두거나 글을 고르세요"); return; }
+      a = { id: f.id, off: f.off - 1 }; e0.select(a, f);
+    }
+    const cur0 = e0.state().marks.en || "";
+    const t = prompt(cur0 ? "미주 글(비우면 미주를 뗍니다) - 문서 끝에 모입니다" : "미주 글 - 문서 끝에 모입니다", cur0); if (t === null) return;
+    e0.setMark("en", t.trim().slice(0, 2000) || null);
+    e0.select(f, f);
+  }
+  /** 묶음의 k 번째 미주를 고친다(빈 글이면 그 미주를 뗀다 = 그 조각의 en 을 뺀다) */
+  function editEndnote(k) {
+    const ref = enRefs()[k]; if (!ref) return;
+    const t = prompt(`미주 ${P.roman(k + 1)} 글(비우면 미주를 뗍니다)`, ref.text); if (t === null) return;
+    const v = t.trim().slice(0, 2000) || null; if (v === ref.text) return;
+    snapshot("format");
+    if (ref.cell) {
+      ref.cell.blocks = ref.cell.blocks.map((b, i) => (i === ref.i ? { ...b, runs: T.setMark(b.runs, ref.from, ref.to, "en", v) } : b));
+      const ce = cellEds.get(ref.cell.id); if (ce) ce.ce.redraw();
+    } else S.deck.blocks = blocks().map((b, i) => (i === ref.i ? { ...b, runs: T.setMark(b.runs, ref.from, ref.to, "en", v) } : b));
+    ed.redraw(); afterChange();
+  }
 
   /** 낱말 풀이 표(단어 아래 주석 - D-P01 의 추천안: Word 에서 그대로 나가는 방식) - 커서가 있는 문단을 낱말마다 한 칸인 테두리 없는 표로 바꾼다.
    *  윗줄 = 낱말(글자 서식 유지), 아랫줄 = 뜻을 적을 빈 칸(캡션 스타일). 한 줄에 다 못 넣는 문장은 낱말 수·글자 수로 끊어 표 여러 개로 잇는다 */
@@ -1402,7 +1462,7 @@
     if (cur.length) rows.push(cur);
     const cell = (blocksIn) => ({ id: rid("c"), blocks: blocksIn });
     const tables = rows.map((ws) => ({ id: rid("t"), type: "table", border: "none", cols: ws.map((w) => w.len + 3), rows: [
-      { id: rid("r"), cells: ws.map((w) => cell([{ id: rid("p"), type: "p", runs: T.slice(b.runs, w.from, w.to).map((r) => { const o = { ...r }; delete o.fn; return o; }), ...(b.style ? { style: b.style } : {}) }])) },
+      { id: rid("r"), cells: ws.map((w) => cell([{ id: rid("p"), type: "p", runs: T.slice(b.runs, w.from, w.to).map((r) => { const o = { ...r }; delete o.fn; delete o.en; return o; }), ...(b.style ? { style: b.style } : {}) }])) },
       { id: rid("r"), cells: ws.map(() => cell([{ id: rid("p"), type: "p", style: S.deck.styles.caption ? "caption" : undefined, align: "left", runs: [] }].map((x) => { if (!x.style) delete x.style; return x; }))) }] }));
     snapshot("format");
     const next = blocks()[i + 1], tail = next && T.isText(next) ? [] : [newPara()];
@@ -1522,6 +1582,7 @@
     const lk = $("[data-act=link]"); if (lk) lk.classList.toggle("on", !!st.marks.link);
     const rb = $("[data-act=ruby]"); if (rb) rb.classList.toggle("on", !!st.marks.ruby);
     const fb = $("[data-act=fn]"); if (fb) fb.classList.toggle("on", !!st.marks.fn);
+    const eb = $("[data-act=endnote]"); if (eb) eb.classList.toggle("on", !!st.marks.en);
     const sh = $("[data-act=shade]"); if (sh) sh.classList.toggle("on", !!(b && b.fill));
     $("[data-act=undo]").disabled = !S.undo.length; $("[data-act=redo]").disabled = !S.redo.length;
     renderProps();
@@ -1552,7 +1613,7 @@
       else if (!body && (b.dataset.list || ["indent", "outdent", "break", "clear", "table", "gloss"].includes(b.dataset.act))) toast("표 칸 안에서는 아직 쓸 수 없습니다");
       else if (b.dataset.list) setList(b.dataset.list);
       else ({ undo, redo, indent: () => shiftLevel(1), outdent: () => shiftLevel(-1), break: insertBreak, setup: pageSetup,
-        color: () => now.toggle("c", $("#inColor").value), hl: () => now.toggle("hl", $("#inHl").value), table: insertTable, cols: () => colsMenu(b), shape: () => shapeMenu(b), image: () => $("#inImage").click(), link: setLink, ruby: setRuby, gloss: glossTable, fn: setFn, find: openFind,
+        color: () => now.toggle("c", $("#inColor").value), hl: () => now.toggle("hl", $("#inHl").value), table: insertTable, cols: () => colsMenu(b), shape: () => shapeMenu(b), image: () => $("#inImage").click(), link: setLink, ruby: setRuby, gloss: glossTable, fn: setFn, endnote: setEn, find: openFind,
         shade: () => { const e0 = cur || ed, st0 = e0.state(), b0 = st0.sel && e0 === ed ? blockAt(st0.sel.f.id) : null; e0.blockAttrs({ fill: b0 && b0.fill ? null : "#e6e6e6" }); },
         clear: () => { const s = ed.selection(); if (s) { snapshot("format"); let bs = blocks(); for (const x of T.spans(bs, s.a, s.f)) bs = bs.map((y, k) => (k === x.i ? { ...y, runs: T.clearMarks(y.runs, x.from, x.to, ["link"]) } : y)); S.deck.blocks = bs; ed.refresh(s); afterChange(); } },
       })[b.dataset.act]?.();
@@ -1674,6 +1735,7 @@
     $("#docTitle").value = S.deck.title || "";
     $("#docTitle").onchange = (e) => { const t = e.target.value.trim(); if (!t || t === S.deck.title) { e.target.value = S.deck.title || ""; return; } snapshot("format"); S.deck.title = t; document.title = `${t} - 페이지`; afterChange(true); };
     layout();
+    syncEndnotes();  // 밖(AI·가져오기)에서 미주를 단 문서 - 묶음을 그리기 전에 맞춘다(다음 저장에 함께 나간다)
     ed = T.mount($("#ed"), {
       get: blocks, set: (b, why) => { snapshot(why); reanchor(S.deck.blocks, b); S.deck.blocks = b; afterChange(); }, newId,
       nextStyle: (b) => { const n = P.styleOf(S.deck, b.style).next; return n === undefined ? undefined : n === "body" ? null : n; },
@@ -1696,7 +1758,9 @@
     bindTools(); bindObjects(); decorateAll(); updTools();
     $("#inImage").onchange = async (e) => { const f = e.target.files[0]; e.target.value = ""; await insertImage(f); };
     // 그림·쪽 나누기 고르기 - 누르면 고르고(Del·Backspace 로 지움), 그림은 오른쪽 클릭으로 크기·정렬
-    $("#ed").addEventListener("mousedown", (e) => { const o = e.target.closest("#ed > .nt-obj"); S.pick = o && !o.classList.contains("pg-table") ? o.dataset.id : null; markPick(); });
+    $("#ed").addEventListener("mousedown", (e) => { const o = e.target.closest("#ed > .nt-obj"); S.pick = o && !o.classList.contains("pg-table") && !o.classList.contains("pg-endnotes") ? o.dataset.id : null; markPick(); });  // 미주 묶음은 고르지 않는다(지울 수 없다)
+    // 미주 묶음의 항목을 누르면 그 미주 글을 고친다(비우면 뗀다)
+    $("#ed").addEventListener("click", (e) => { const it = e.target.closest("#ed > .pg-endnotes .pg-en-item"); if (!it) return; e.preventDefault(); editEndnote(+it.dataset.k); });
     $("#ed").addEventListener("contextmenu", (e) => { const o = e.target.closest("#ed > .pg-image"); if (!o) return; e.preventDefault(); S.pick = o.dataset.id; markPick(); imageMenu(o.dataset.id, { x: e.clientX, y: e.clientY }); });
     document.addEventListener("keydown", (e) => {
       if (!S.pick || e.isComposing || (e.key !== "Delete" && e.key !== "Backspace")) return;

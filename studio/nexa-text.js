@@ -1,5 +1,5 @@
 // 글 편집 엔진(공용) - 서식 있는 글의 모델과 연산. 페이지 본문·표 셀·머리말이 쓰고, 뒤에 슬라이드 글 상자·시트 셀도 쓴다(docs/dev/page-editor/design.md 5절).
-//   문단의 글 = runs: [{t: "글", b, i, u, s, c, hl, sup, sub, font, size, link, ruby, fn}] - t 말고는 모두 서식(mark). 없는 키 = 꺼짐. fn = 각주 글(이 조각 뒤에 번호가 붙는다).
+//   문단의 글 = runs: [{t: "글", b, i, u, s, c, hl, sup, sub, font, size, link, ruby, fn, en}] - t 말고는 모두 서식(mark). 없는 키 = 꺼짐. fn = 각주 글(이 조각 뒤에 번호가 붙는다) · en = 미주 글(번호 i, ii … - 글은 문서 끝 미주 묶음에).
 //   위치(offset)는 문단 안 UTF-16 코드 단위 - DOM Range 의 offset 과 같은 단위라 선택 변환이 단순하다.
 //   모든 연산은 **새 배열을 돌려주고 입력을 고치지 않는다**. 결과는 늘 정규화돼 있다(빈 조각 없음 · 서식이 같은 이웃은 합침 · 꺼진 서식 키 없음).
 //   이 파일은 모델만 다룬다(DOM 없음 - node 에서 시험: tests/nexa_text_check.js). 입력·선택·그리기는 같은 파일의 뒤쪽 절에 더한다(PG-031).
@@ -7,15 +7,15 @@
   "use strict";
   // img = 글자처럼 놓인 그림(Word 의 '텍스트 줄 안') {src, w(mm), h?(mm), alt?} - 그 조각의 글은 늘 정확히 OBJ 한 글자(U+FFFC)다.
   //   서식처럼 조각에 붙지만 글 서식이 아니다: 이웃과 합치지 않고 · 치는 글로 번지지 않고 · setMark/toggleMark 로 걸 수 없고 · 서식 지우기로 벗겨지지 않는다
-  const MARKS = ["b", "i", "u", "s", "c", "hl", "sup", "sub", "font", "size", "link", "ruby", "fn", "img"];
+  const MARKS = ["b", "i", "u", "s", "c", "hl", "sup", "sub", "font", "size", "link", "ruby", "fn", "en", "img"];
   const OBJ = "￼";
   const OBJ_RE = /￼/g;
   const BOOL = new Set(["b", "i", "s", "sup", "sub"]);  // 켜짐/꺼짐뿐인 서식(u 는 종류가 있다: true | "double" | "dot" …)
   const EXCL = { sup: "sub", sub: "sup" };  // 함께 켤 수 없는 짝 - 하나를 켜면 다른 하나는 끈다
   /** 글에서 그림 자리 글자(U+FFFC)를 뺀다 - 그림 없는 U+FFFC 가 생기지 않게(치기·붙여넣기) */
   const stripObj = (s) => String(s).replace(OBJ_RE, "");
-  /** 치는 글에 붙일 서식 - 그림과 링크·윗주·각주처럼 이어 붙지 않는 것을 뗀다 */
-  function typingMarks(m, alsoLink) { delete m.img; if (alsoLink) { delete m.link; delete m.ruby; delete m.fn; } return m; }
+  /** 치는 글에 붙일 서식 - 그림과 링크·윗주·각주·미주처럼 이어 붙지 않는 것을 뗀다 */
+  function typingMarks(m, alsoLink) { delete m.img; if (alsoLink) { delete m.link; delete m.ruby; delete m.fn; delete m.en; } return m; }
 
   /** 조각의 서식만 - 꺼진 것(false · null · undefined · "")은 뺀다 */
   function marksOf(r) {
@@ -114,7 +114,7 @@
     const on = !(value === undefined || value === null || value === false || value === "" || value === 0);
     const mid = slice(runs, from, to).map((r) => {
       const m = marksOf(r);
-      if (r.img && (key === "ruby" || key === "fn")) return mk(r.t, m);  // 그림에는 윗주·각주를 달지 않는다(글자에만)
+      if (r.img && (key === "ruby" || key === "fn" || key === "en")) return mk(r.t, m);  // 그림에는 윗주·각주·미주를 달지 않는다(글자에만)
       if (on) { m[key] = BOOL.has(key) ? true : value; if (EXCL[key]) delete m[EXCL[key]]; } else delete m[key];
       return mk(r.t, m);
     });
@@ -315,6 +315,7 @@
     if (r.link) { span.dataset.link = r.link; span.classList.add("nt-link"); }
     if (r.ruby) span.dataset.ruby = r.ruby;
     if (r.fn) { span.dataset.fn = r.fn; span.title = r.fn; }
+    if (r.en) { span.dataset.en = r.en; span.title = r.fn ? `${r.fn}\n미주: ${r.en}` : `미주: ${r.en}`; }  // 번호(data-enn)는 화면이 문서 순서로 단다(page.js numberNotes)
   }
   /** 문단 요소에 글 조각을 그린다 - 편집기(mount)와 인쇄·미리 보기(page-render.js)가 같이 쓴다. opts: color(c) · font(f) 토큰 → CSS 값 */
   /** 글자처럼 놓인 그림 - <span.nt-img contenteditable=false><img><span.nt-img-ch>OBJ</span></span>.
@@ -377,7 +378,12 @@
       drawn = next;
       let same = host.childNodes.length === els.length;
       for (let k = 0; same && k < els.length; k++) same = host.childNodes[k] === els[k];
-      if (!same) host.replaceChildren(...els);
+      if (same) return;
+      // 남는 요소의 차례가 그대로면(블록을 넣고 빼기만 - 예: 문서 끝 미주 묶음) 바뀐 것만 고친다 - 선택이 든 요소를 떼었다 붙이지 않게
+      const keep = new Set(els), kids = [...host.childNodes], had = new Set(kids), stay = kids.filter((x) => keep.has(x)), order = els.filter((x) => had.has(x));
+      if (stay.length !== order.length || stay.some((x, k) => x !== order[k])) { host.replaceChildren(...els); return; }
+      for (const x of kids) if (!keep.has(x)) x.remove();
+      els.forEach((x, k) => { if (host.childNodes[k] !== x) host.insertBefore(x, host.childNodes[k] || null); });
     }
     const elOf = (id) => (drawn.get(id) || {}).el || host.querySelector(`[data-id="${esc(id)}"]`);
 
@@ -610,6 +616,8 @@
       focus() { host.focus(); },
       /** 밖에서 문서를 바꾼 뒤(실행 취소 · 남의 변경) - 다시 그리고 선택을 되돌린다 */
       refresh(sel) { render(); if (sel) select(sel.a, sel.f); notify(); },
+      /** 모델대로 다시 그리기만 - 선택·초점·onSelect 는 건드리지 않는다(밖에서 블록을 넣고 뺀 뒤 - 예: 미주 묶음) */
+      redraw() { render(); },
       destroy() {
         host.removeEventListener("beforeinput", onBeforeInput); host.removeEventListener("compositionstart", onCompStart);
         host.removeEventListener("compositionend", onCompEnd); host.removeEventListener("input", onInput);

@@ -39,6 +39,7 @@ def cell(d, rid, cid):
 
 
 ids = lambda d: [b["id"] for b in d["blocks"]]  # noqa: E731
+EN = lambda d: [b for b in d["blocks"] if b.get("type") == "endnotes"]  # noqa: E731
 CASES = [
     ("다른 문단을 고침 - 둘 다 남는다", lambda d: blk(d, "b1")["runs"].__setitem__(0, {"t": "첫 문단(나)"}), lambda d: blk(d, "b3")["runs"].__setitem__(0, {"t": "셋째(남)"}), "ours", 0,
      lambda m: text(blk(m, "b1")) == "첫 문단(나)" and text(blk(m, "b3")) == "셋째(남)"),
@@ -75,6 +76,15 @@ CASES = [
     ("제목 대 본문", lambda d: d.update(title="새 제목"), lambda d: blk(d, "b1").update(runs=[{"t": "본문"}]), "ours", 0,
      lambda m: m["title"] == "새 제목" and text(blk(m, "b1")) == "본문"),
     ("updated 는 내 것(서버가 다시 찍는다)", lambda d: d.update(updated="X"), lambda d: d.update(updated="Y"), "ours", 0, lambda m: m["updated"] == "X"),
+    # 미주(PG-105 · 251d315) - 미주가 있으면 본문 끝에 묶음 블록 {id: "endnotes"} 하나 - 두 창이 각각 넣어도 id 가 같아 하나로
+    ("미주 - 두 창이 각각 다른 문단에 미주(둘 다 끝에 묶음 블록) → 미주 둘 · 묶음 하나 · 맨 끝", lambda d: (blk(d, "b1").update(runs=[{"t": "첫 "}, {"t": "문단", "en": "내 미주"}]), d["blocks"].append({"id": "endnotes", "type": "endnotes"})),
+     lambda d: (blk(d, "b3").update(runs=[{"t": "셋째 "}, {"t": "문단", "en": "남의 미주"}]), d["blocks"].append({"id": "endnotes", "type": "endnotes"})), "ours", 0,
+     lambda m: len(EN(m)) == 1 and ids(m)[-1] == "endnotes" and blk(m, "b1")["runs"][1].get("en") == "내 미주" and blk(m, "b3")["runs"][1].get("en") == "남의 미주"),
+    ("미주 - 한쪽은 미주(묶음 블록) · 한쪽은 끝에 문단 → 둘 다 남고 묶음 하나", lambda d: (blk(d, "b2").update(runs=[{"t": "둘째", "en": "미주 글"}]), d["blocks"].append({"id": "endnotes", "type": "endnotes"})),
+     lambda d: d["blocks"].append(P("n9", "남이 끝에 넣음")), "ours", 0,
+     lambda m: len(EN(m)) == 1 and "n9" in ids(m) and blk(m, "b2")["runs"][0].get("en") == "미주 글"),
+    ("미주 - 같은 글자의 미주 글을 둘 다 고침 - 충돌, 내 것", lambda d: blk(d, "b2").update(runs=[{"t": "둘째", "en": "나"}]), lambda d: blk(d, "b2").update(runs=[{"t": "둘째", "en": "남"}]), "ours", 1,
+     lambda m: blk(m, "b2")["runs"][0].get("en") == "나"),
     ("양쪽이 같은 변경 - 충돌 아님", lambda d: blk(d, "b1").update(runs=[{"t": "같음"}]), lambda d: blk(d, "b1").update(runs=[{"t": "같음"}]), "ours", 0, lambda m: text(blk(m, "b1")) == "같음"),
 ]
 

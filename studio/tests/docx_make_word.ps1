@@ -92,6 +92,12 @@ try {
   $d.Fields.Add($h, 33) | Out-Null  # wdFieldPage
   # 글 상자(떠 있는 개체)
   $tb = $d.Shapes.AddTextbox(1, 300, 120, 150, 50); $tb.TextFrame.TextRange.Text = "글 상자 글"
+  # 미주 2개(PG-105) - 문서 끝에 문단 둘을 더하고 각 문단 글 끝에 미주(선택은 각주 이야기 안에 있을 수 있어 본문 범위로 건다 - Endnotes.Add 는 본문에만)
+  foreach ($pair in @(@("미주가 붙는 문단", "첫 미주 글"), @("둘째 미주 문단", "둘째 미주 글"))) {
+    $d.Content.InsertParagraphAfter(); $last = $d.Paragraphs.Item($d.Paragraphs.Count).Range; $last.InsertBefore($pair[0])
+    $r = $d.Paragraphs.Item($d.Paragraphs.Count).Range; $r.MoveEnd(1, -1) | Out-Null; $r.Collapse(0)   # wdCharacter · 문단 표시 앞 · wdCollapseEnd
+    $en = $d.Endnotes.Add($r); $en.Range.Text = $pair[1]
+  }
   $d.SaveAs2($path, 16)  # wdFormatXMLDocument
   $d.Close(0)
   Remove-Item -LiteralPath $png -ErrorAction SilentlyContinue

@@ -337,12 +337,12 @@
       const parts = partsOf(el);
       for (const w of parts) {  // 단 조각 - 안의 것을 제자리로 꺼내고, 나눠 둔 글 조각은 다시 하나로
         const pv = w.previousSibling, first = w.firstChild; w.replaceWith(...w.childNodes);
-        if (pv && first && first.dataset && first.dataset.pgSplit && pv.nodeType === 1) { pv.append(...first.childNodes); first.remove(); pv.normalize(); if (pv.dataset.fnHold !== undefined) { pv.dataset.fn = pv.dataset.fnHold; delete pv.dataset.fnHold; } }
+        if (pv && first && first.dataset && first.dataset.pgSplit && pv.nodeType === 1) { pv.append(...first.childNodes); first.remove(); pv.normalize(); if (pv.dataset.fnHold !== undefined) { pv.dataset.fn = pv.dataset.fnHold; delete pv.dataset.fnHold; } if (pv.dataset.enHold !== undefined) { pv.dataset.en = pv.dataset.enHold; delete pv.dataset.enHold; } }
       }
       if (parts.length) el.normalize();
       for (const g of gapsOf(el)) {
         const pv = g.previousSibling, nx = g.nextSibling; g.remove();
-        if (pv && nx && nx.dataset && nx.dataset.pgSplit) { pv.append(...nx.childNodes); nx.remove(); pv.normalize(); if (pv.dataset.fnHold !== undefined) { pv.dataset.fn = pv.dataset.fnHold; delete pv.dataset.fnHold; } }  // 나눠 둔 글 조각을 다시 하나로
+        if (pv && nx && nx.dataset && nx.dataset.pgSplit) { pv.append(...nx.childNodes); nx.remove(); pv.normalize(); if (pv.dataset.fnHold !== undefined) { pv.dataset.fn = pv.dataset.fnHold; delete pv.dataset.fnHold; } if (pv.dataset.enHold !== undefined) { pv.dataset.en = pv.dataset.enHold; delete pv.dataset.enHold; } }  // 나눠 둔 글 조각을 다시 하나로
       }
     }
     /** 머리글 행의 사본(보이기만 한다 - id·편집 속성을 뺀다). _src = 만든 때의 원본 내용, _hk = 몇 번째 머리글 행인가(원본이 바뀌면 syncHeads 가 맞춘다) */
@@ -416,7 +416,7 @@
           if (run === n0) first = tail0;
           else {
             const s2 = run.cloneNode(false); s2.dataset.pgSplit = "1";
-            if (run.dataset.fn !== undefined) { run.dataset.fnHold = run.dataset.fn; run.removeAttribute("data-fn"); }  // 각주 번호는 뒤쪽 조각에만(줄 나눔과 같다)
+            if (run.dataset.fn !== undefined) { run.dataset.fnHold = run.dataset.fn; run.removeAttribute("data-fn"); } if (run.dataset.en !== undefined) { run.dataset.enHold = run.dataset.en; run.removeAttribute("data-en"); }  // 각주·미주 번호는 뒤쪽 조각에만(줄 나눔과 같다)
             while (tail0.nextSibling) s2.appendChild(tail0.nextSibling); s2.insertBefore(tail0, s2.firstChild); run.after(s2); first = s2;
           }
         }
@@ -439,7 +439,7 @@
       const tail = left === 0 ? n : n.splitText(left);
       if (span === n) { el.insertBefore(g, tail); return; }
       const s2 = span.cloneNode(false); s2.dataset.pgSplit = "1"; s2.removeAttribute("data-ruby");
-      if (span.dataset.fn !== undefined) { span.dataset.fnHold = span.dataset.fn; span.removeAttribute("data-fn"); }  // 각주 번호는 뒤쪽 조각에만
+      if (span.dataset.fn !== undefined) { span.dataset.fnHold = span.dataset.fn; span.removeAttribute("data-fn"); } if (span.dataset.en !== undefined) { span.dataset.enHold = span.dataset.en; span.removeAttribute("data-en"); }  // 각주·미주 번호는 뒤쪽 조각에만
       while (tail.nextSibling) s2.appendChild(tail.nextSibling);
       s2.insertBefore(tail, s2.firstChild); span.after(s2); el.insertBefore(g, s2);
     }

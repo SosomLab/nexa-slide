@@ -54,7 +54,8 @@ class Ctx:
         self.nums = []                 # numbering 인스턴스 [(numId, abstractId)]
         self.pic = 0
         self.notes = []                # 각주 글(문서 순서) - 번호 = 색인 + 1(Word 의 각주 id 는 2 부터: 0·1 은 구분선)
-        self.no_notes = 0              # 0 보다 크면 각주를 받지 않는 자리(머리말·꼬리말·글 상자 안) - 글 뒤에 [주: …] 로 푼다
+        self.enotes = []               # 미주 글(문서 순서) - 각주와 같이 id 는 2 부터(0·1 은 구분선) · 번호 꼴은 settings 의 endnotePr(lowerRoman)
+        self.no_notes = 0              # 0 보다 크면 각주·미주를 받지 않는 자리(머리말·꼬리말·글 상자 안) - 글 뒤에 [주: …] · [미주: …] 로 푼다
         self.sect = None               # 본문을 내보내는 동안의 구역 정보 {inner: 용지·여백, refs: 머리말·꼬리말 참조(첫 구역에만), cols: 지금 구역의 단, n: 낸 구역 수}
         self.objs = {}                 # 문단 id → 그 문단에 매인 개체들
         self.style_ids = set()
@@ -146,6 +147,12 @@ def _runs(runs, ctx):
             else:
                 ctx.notes.append(str(r["fn"]))
                 x += f'<w:r><w:rPr><w:rStyle w:val="FootnoteReference"/></w:rPr><w:footnoteReference w:id="{len(ctx.notes) + 1}"/></w:r>'
+        if r.get("en"):  # 미주 - 각주와 같은 자리(각주가 같이 걸리면 각주 번호 뒤). 글은 Word 가 문서 끝에 모은다(묶음 블록은 내보내지 않는다)
+            if ctx.no_notes:
+                x += f'<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:t xml:space="preserve">[미주: {escape(str(r["en"]))}]</w:t></w:r>'
+            else:
+                ctx.enotes.append(str(r["en"]))
+                x += f'<w:r><w:rPr><w:rStyle w:val="EndnoteReference"/><w:vertAlign w:val="superscript"/></w:rPr><w:endnoteReference w:id="{len(ctx.enotes) + 1}"/></w:r>'
         if r.get("link"):
             rid = ctx.rel("http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink", str(r["link"]), True)
             x = f'<w:hyperlink r:id="{rid}" w:history="1">{x}</w:hyperlink>'
@@ -387,6 +394,8 @@ def _blocks_in(blocks, ctx, width_mm, style_ids, head):
             out.append("<w:p/>")  # 표 뒤에는 문단이 있어야 한다(표가 맨 끝이거나 표가 이어질 때)
         elif t == "image":
             out.append(_image(b, ctx, width_mm))
+        elif t == "endnotes":  # 문서 끝 미주 묶음 - Word 가 미주를 문서 끝에 스스로 놓으므로 아무것도 내지 않는다
+            continue
         elif t == "break":
             kind = b.get("kind", "page")
             if kind == "section":  # 구역 나누기 - 여기까지의 구역을 닫는 빈 문단(그 구역의 단 설정을 갖는다), 다음 구역은 이어서(continuous) 시작한다
@@ -522,6 +531,12 @@ def build(doc, fonts=None, colors=None, images=None):
         parts["word/footnotes.xml"] = XML + (f'<w:footnotes {NS}><w:footnote w:type="separator" w:id="0"><w:p><w:r><w:separator/></w:r></w:p></w:footnote>'
                                              f'<w:footnote w:type="continuationSeparator" w:id="1"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:footnote>{notes}</w:footnotes>')
         ctx.rel("http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes", "footnotes.xml")
+    if ctx.enotes:  # 미주 부분 - 각주와 같은 꼴(id 0·1 = 구분선)
+        eref = '<w:r><w:rPr><w:rStyle w:val="EndnoteReference"/><w:vertAlign w:val="superscript"/></w:rPr><w:endnoteRef/></w:r><w:r><w:t xml:space="preserve"> </w:t></w:r>'
+        enotes = "".join(f'<w:endnote w:id="{k + 2}"><w:p><w:pPr><w:pStyle w:val="EndnoteText"/></w:pPr>{eref}<w:r><w:t xml:space="preserve">{escape(t)}</w:t></w:r></w:p></w:endnote>' for k, t in enumerate(ctx.enotes))
+        parts["word/endnotes.xml"] = XML + (f'<w:endnotes {NS}><w:endnote w:type="separator" w:id="0"><w:p><w:r><w:separator/></w:r></w:p></w:endnote>'
+                                            f'<w:endnote w:type="continuationSeparator" w:id="1"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:endnote>{enotes}</w:endnotes>')
+        ctx.rel("http://schemas.openxmlformats.org/officeDocument/2006/relationships/endnotes", "endnotes.xml")
     rels = [("rId1", "http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles", "styles.xml", False),
             ("rId2", "http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering", "numbering.xml", False),
             ("rId3", "http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings", "settings.xml", False)] + ctx.rels
@@ -534,11 +549,13 @@ def build(doc, fonts=None, colors=None, images=None):
              '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>'
              '<Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>'
              '<Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>'
-             + "".join(f'<Override PartName="/{n}" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.{"footnotes" if "footnotes" in n else "header" if "header" in n else "footer"}+xml"/>' for n in parts)
+             + "".join(f'<Override PartName="/{n}" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.{"footnotes" if "footnotes" in n else "endnotes" if "endnotes" in n else "header" if "header" in n else "footer"}+xml"/>' for n in parts)
              + '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>')
     core = (XML + '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/">'
             f'<dc:title>{escape(str(doc.get("title") or ""))}</dc:title><dc:creator>nexa-slide</dc:creator></cp:coreProperties>')
-    settings = XML + f'<w:settings {NS}><w:defaultTabStop w:val="{tw(10)}"/><w:characterSpacingControl w:val="doNotCompress"/><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>'
+    # 미주가 있으면 번호 꼴 = 로마자 소문자 · 자리 = 문서 끝(Word 기본과 같지만 적어 둔다 - 화면 i, ii … 와 맞춘다). 구분선 미주(0·1)를 settings 에서도 가리킨다(Word 가 만드는 꼴)
+    enpr = ('<w:endnotePr><w:pos w:val="docEnd"/><w:numFmt w:val="lowerRoman"/><w:endnote w:id="0"/><w:endnote w:id="1"/></w:endnotePr>' if ctx.enotes else "")
+    settings = XML + f'<w:settings {NS}><w:defaultTabStop w:val="{tw(10)}"/><w:characterSpacingControl w:val="doNotCompress"/>{enpr}<w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>'
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("[Content_Types].xml", types)
