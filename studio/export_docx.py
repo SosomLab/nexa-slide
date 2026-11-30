@@ -402,7 +402,7 @@ def _blocks_in(blocks, ctx, width_mm, style_ids, head):
                 if ctx.sect is not None and not ctx.no_notes:
                     out.append('<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/><w:rPr><w:sz w:val="2"/></w:rPr>' + _sect(ctx) + "</w:pPr></w:p>")
                     c = b.get("columns") or {}
-                    ctx.sect["cols"] = {"count": c.get("count", 1), "gap": c.get("gap", 8), "line": bool(c.get("line"))}
+                    ctx.sect["cols"] = {"count": c.get("count", 1), "gap": c.get("gap", 8), "line": bool(c.get("line")), "widths": page_doc.col_ratio(c)}
                 continue
             out.append(f'<w:p><w:r><w:br w:type="{"column" if kind == "column" else "page"}"/></w:r></w:p>')
     return "".join(out)
@@ -413,6 +413,11 @@ def _sect(ctx):
     s = ctx.sect
     c = s["cols"] or {}
     cols = f'<w:cols w:num="{c["count"]}"{" w:sep=" + chr(34) + "1" + chr(34) if c.get("line") else ""} w:space="{tw(c.get("gap", 8))}"/>' if c.get("count", 1) > 1 else ""  # w:sep = 단 사이 구분선
+    if c.get("count", 1) > 1 and c.get("widths"):  # 너비가 다른 단 - equalWidth 0 + 단마다 w:col(너비 · 다음 단과의 간격). 같은 너비면 위의 출력 그대로
+        n, gap, r = c["count"], c.get("gap", 8), c["widths"]
+        avail = s.get("cw", 0) - (n - 1) * gap
+        each = "".join(f'<w:col w:w="{tw(avail * v / sum(r))}"{" w:space=" + chr(34) + str(tw(gap)) + chr(34) if k < n - 1 else ""}/>' for k, v in enumerate(r))
+        cols = cols[:-2] + f' w:equalWidth="0">{each}</w:cols>'
     x = f'<w:sectPr>{s["refs"]}{"<w:type w:val=" + chr(34) + "continuous" + chr(34) + "/>" if s["n"] else ""}{s["inner"]}{cols}</w:sectPr>'
     s["refs"] = ""
     s["n"] += 1
@@ -519,7 +524,7 @@ def build(doc, fonts=None, colors=None, images=None):
             refs.append(f'<w:{part}Reference w:type="default" r:id="{rid}"/>')
     orient = ' w:orient="landscape"' if page.get("orient") == "landscape" else ""
     pc = page.get("columns") or {}
-    ctx.sect = {"refs": "".join(refs), "n": 0, "cols": {"count": pc.get("count", 1), "gap": pc.get("gap", 8), "line": bool(pc.get("line"))},
+    ctx.sect = {"refs": "".join(refs), "n": 0, "cw": box["cw"], "cols": {"count": pc.get("count", 1), "gap": pc.get("gap", 8), "line": bool(pc.get("line")), "widths": page_doc.col_ratio(pc)},
                 "inner": (f'<w:pgSz w:w="{tw(box["w"])}" w:h="{tw(box["h"])}"{orient}/>'
                           f'<w:pgMar w:top="{tw(box["t"])}" w:right="{tw(box["r"])}" w:bottom="{tw(box["b"])}" w:left="{tw(box["l"])}" w:header="{tw(min(12.5, box["t"] / 2))}" w:footer="{tw(min(12.5, box["b"] / 2))}" w:gutter="0"/>')}
     body = _blocks(doc["blocks"], ctx, box["cw"], style_ids)  # 구역 나누기를 만나면 그때까지의 구역을 닫는다(_sect) - 머리말·꼬리말을 먼저 만들어야 첫 구역이 참조를 갖는다

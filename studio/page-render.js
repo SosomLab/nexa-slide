@@ -205,6 +205,12 @@
     return out;
   }
   /** 글이 아닌 블록의 요소 - 표 · 그림 · 나누기 */
+  /** 단 너비 비율(columns.widths - PG-101) - 단이 여럿이고 count 만큼의 양수이며 모두 같지는 않을 때만 그 목록, 아니면 null(같은 너비). page_doc.col_ratio 와 같은 규칙 */
+  function colRatio(c) {
+    const n = c && c.count > 1 ? c.count : 1, w = c && c.widths;
+    if (n < 2 || !Array.isArray(w) || w.length !== n || !w.every((v) => typeof v === "number" && v > 0) || w.every((v) => v === w[0])) return null;
+    return w.slice();
+  }
   function blockEl(doc, b, ctx = {}) {
     const d = ctx.document || document; let el;
     if (b.type === "table") el = tableEl(doc, b, ctx);
@@ -216,7 +222,9 @@
       if (b.caption) { const c = d.createElement("div"); c.className = "pg-caption"; c.textContent = b.caption; Object.assign(c.style, blockCss(doc, { style: "caption" }, ctx)); el.appendChild(c); }
     } else if (b.type === "endnotes") { el = d.createElement("div"); el.className = "pg-endnotes"; fillEndnotes(el, doc, { ...ctx, document: d }); }  // 문서 끝 미주 묶음 - 글은 문서의 en 에서 그 자리에서 모은다
     else { el = d.createElement("div"); el.className = "pg-break " + (b.kind || "page"); el.dataset.label = { page: "쪽 나누기", column: "단 나누기", section: "구역 나누기" }[b.kind || "page"];
-      if (b.kind === "section") { const c = b.columns || {}, n = c.count > 1 ? c.count : 1; el.dataset.cols = n; if (c.gap !== undefined) el.dataset.gap = c.gap; if (c.line && n > 1) el.dataset.line = "1"; el.dataset.label = `여기서부터 ${n}단`; } }
+      if (b.kind === "section") { const c = b.columns || {}, n = c.count > 1 ? c.count : 1; el.dataset.cols = n; if (c.gap !== undefined) el.dataset.gap = c.gap; if (c.line && n > 1) el.dataset.line = "1";
+        const wr = colRatio(c); if (wr) el.dataset.widths = wr.join(",");  // 너비가 다른 단 - 단마다 너비 비율(쪽 나눔이 읽는다)
+        el.dataset.label = `여기서부터 ${n}단${wr ? " (" + wr.join(":") + ")" : ""}`; } }
     el.dataset.id = b.id;
     return el;
   }
@@ -346,5 +354,5 @@
 `;
   function injectCss(d) { d = d || document; if (d.getElementById("pg-css")) return; const s = d.createElement("style"); s.id = "pg-css"; s.textContent = CSS; d.head.appendChild(s); }
 
-  root.NexaPage = { SIZES, LIST_INDENT, pageBox, styleOf, numberLabel, markers, blockCss, decorate, tableGrid, tableClass, tableLook, rowLook, cellLook, reserveOf, applyReserve, floatOf, applyFloat, roman, endnoteList, fillEndnotes, blockEl, objectSvg, objectEl, renderInto, CSS, injectCss };
+  root.NexaPage = { SIZES, LIST_INDENT, pageBox, colRatio, styleOf, numberLabel, markers, blockCss, decorate, tableGrid, tableClass, tableLook, rowLook, cellLook, reserveOf, applyReserve, floatOf, applyFloat, roman, endnoteList, fillEndnotes, blockEl, objectSvg, objectEl, renderInto, CSS, injectCss };
 })(typeof window !== "undefined" ? window : globalThis);

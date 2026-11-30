@@ -112,6 +112,18 @@
   const hfText = (part) => (((S.deck.page || {})[part] || {}).blocks || []).map((b) => T.stripObj(T.text(b.runs || []))).join(" ");  // 글자처럼 놓인 그림(U+FFFC)은 한 줄 글에 넣지 않는다
   const hfAlign = (part) => ((((S.deck.page || {})[part] || {}).blocks || [])[0] || {}).align || "left";
   /** 쪽 설정 대화 상자 - 용지·방향·여백(mm)·머리말·꼬리말(한 줄 글 + 정렬)·쪽 번호 */
+  // 단 너비(columns.widths - PG-101) - 미리 정한 비율과 직접 입력. 비율은 단 수만큼의 양수 · 어느 단도 15% 보다 좁지 않게(page_doc 검사와 같다)
+  const COLW_PRESETS = { 2: [[2, 1], [1, 2]], 3: [[2, 1, 1], [1, 1, 2], [1, 2, 1]], 4: [[2, 1, 1, 1], [1, 1, 1, 2]] };
+  /** "2, 1" · "2:1" → [2, 1] | 오류 글. 모두 같으면 null(같은 너비) */
+  function parseColW(text, n) {
+    const a = String(text || "").split(/[,:\s]+/).filter(Boolean).map(Number);
+    if (a.length !== n || a.some((x) => !isFinite(x) || x <= 0 || x > 1000)) return `단 너비 비율은 단 수(${n}개)만큼 양수를 쉼표로 나눠 적습니다 (예: ${n === 2 ? "2, 1" : n === 3 ? "2, 1, 1" : "2, 1, 1, 1"})`;
+    if (Math.min(...a) / a.reduce((x, y) => x + y, 0) < 0.15 - 1e-9) return "어느 단도 15% 보다 좁을 수 없습니다";
+    return a.every((x) => x === a[0]) ? null : a;
+  }
+  /** 단 설정에 너비 비율을 넣거나 뺀다(null = 같은 너비) */
+  const withColW = (c, w) => { const x = { ...c }; if (w && x.count > 1) x.widths = w; else delete x.widths; return x; };
+  const colWLabel = (c) => { const w = P.colRatio(c); return w ? w.join(":") : ""; };
   function pageSetup() {
     const page = S.deck.page || {}, m = { t: 25, r: 20, b: 25, l: 20, ...(page.margin || {}) }, num = page.number || {};
     const size = typeof page.size === "string" ? page.size : "A4";
@@ -125,11 +137,21 @@
       <label>머리말</label><div style="display:flex;gap:6px"><input type="text" id="psHeader" maxlength="200"><select id="psHeaderAlign" style="width:96px">${opt(aligns, hfAlign("header"))}</select></div>
       <label>꼬리말</label><div style="display:flex;gap:6px"><input type="text" id="psFooter" maxlength="200"><select id="psFooterAlign" style="width:96px">${opt(aligns, hfAlign("footer"))}</select></div>
       <label>단</label><select id="psCols">${opt([["1", "1단"], ["2", "2단"], ["3", "3단"], ["4", "4단"]], String((page.columns || {}).count || 1))}</select>
+      <label>단 너비</label><div style="display:flex;gap:6px"><select id="psColW"></select><input type="text" id="psColWc" placeholder="비율 - 쉼표로" style="width:120px" title="단마다 너비 비율 - 단 수만큼 쉼표로(예: 2, 1)"></div>
       <label>쪽 번호</label><select id="psNum">${opt([["", "없음"], ["footer-center", "아래 가운데"], ["footer-right", "아래 오른쪽"], ["footer-left", "아래 왼쪽"], ["header-right", "위 오른쪽"], ["header-center", "위 가운데"]], num.show ? num.pos || "footer-center" : "")}</select>
       </div><div class="err" id="psErr"></div><div class="foot"><button class="btn" id="psCancel">취소</button><button class="btn primary" id="psOk">적용</button></div></div>`;
     document.body.appendChild(back);
     const q = (s) => back.querySelector(s);
     q("#psHeader").value = hfText("header"); q("#psFooter").value = hfText("footer");
+    const colW = (n, cur) => {  // 단 수에 맞춰 단 너비 목록을 다시 채운다 - cur = 지금 비율(없으면 같게)
+      const sel = q("#psColW"), inp = q("#psColWc"), list = [["", "같게"], ...(COLW_PRESETS[n] || []).map((w) => [w.join(","), w.join(":")]), ["custom", "비율 직접 입력"]];
+      const k = cur ? (list.some(([v]) => v === cur.join(",")) ? cur.join(",") : "custom") : "";
+      sel.innerHTML = opt(list, k); sel.disabled = n < 2; inp.value = cur && k === "custom" ? cur.join(", ") : "";
+      inp.style.display = k === "custom" && n > 1 ? "" : "none";
+    };
+    colW((page.columns || {}).count || 1, P.colRatio(page.columns || {}));
+    q("#psCols").onchange = () => colW(+q("#psCols").value, null);
+    q("#psColW").onchange = () => { const c = q("#psColW").value === "custom"; q("#psColWc").style.display = c ? "" : "none"; if (c) q("#psColWc").focus(); };
     const close = () => { back.remove(); document.removeEventListener("keydown", onEsc, true); ed.focus(); };
     function onEsc(e) { if (e.key === "Escape") { e.stopPropagation(); close(); } }
     document.addEventListener("keydown", onEsc, true);
@@ -149,7 +171,9 @@
       };
       const next = { ...page, size: q("#psSize").value, orient: q("#psOrient").value, margin: mg, header: part("header", page.header || {}), footer: part("footer", page.footer || {}),
         number: q("#psNum").value ? { show: true, pos: q("#psNum").value } : { show: false, pos: num.pos || "footer-center" } };
-      if (+q("#psCols").value > 1) next.columns = { count: +q("#psCols").value, gap: (page.columns || {}).gap === undefined ? 8 : page.columns.gap, ...((page.columns || {}).line ? { line: true } : {}) }; else delete next.columns;
+      const nc = +q("#psCols").value, wv = q("#psColW").value, cw = nc < 2 || !wv ? null : parseColW(wv === "custom" ? q("#psColWc").value : wv, nc);
+      if (typeof cw === "string") { q("#psErr").textContent = cw; return; }
+      if (nc > 1) next.columns = withColW({ count: nc, gap: (page.columns || {}).gap === undefined ? 8 : page.columns.gap, ...((page.columns || {}).line ? { line: true } : {}) }, cw); else delete next.columns;
       if (JSON.stringify(next) !== JSON.stringify(page)) { snapshot("format"); S.deck.page = next; layout(); afterChange(true); }
       close();
     };
@@ -1016,8 +1040,18 @@
   /** [단] 메뉴 - 지금 커서가 있는 구역의 단 수를 보이고, 여기서부터 단 수 바꾸기(구역 나누기)·단 나누기를 넣는다. 문서 전체의 단 수는 [쪽 설정] */
   function colsMenu(at) {
     const s = ed.selection(), i = s ? blocks().findIndex((b) => b.id === s.f.id) : -1;
-    let now = ((S.deck.page || {}).columns || {}).count || 1, src = -1, line = !!((S.deck.page || {}).columns || {}).line;  // src = 지금 구역을 시작한 구역 나누기 블록(-1 = 문서의 쪽 설정)
-    for (let k = 0; k <= i; k++) { const b = blocks()[k]; if (b.type === "break" && b.kind === "section") { now = (b.columns || {}).count || 1; line = !!(b.columns || {}).line; src = k; } }
+    let now = ((S.deck.page || {}).columns || {}).count || 1, src = -1, line = !!((S.deck.page || {}).columns || {}).line, curC = (S.deck.page || {}).columns || { count: now };  // src = 지금 구역을 시작한 구역 나누기 블록(-1 = 문서의 쪽 설정)
+    for (let k = 0; k <= i; k++) { const b = blocks()[k]; if (b.type === "break" && b.kind === "section") { now = (b.columns || {}).count || 1; line = !!(b.columns || {}).line; src = k; curC = b.columns || { count: now }; } }
+    const setColW = (w) => {  // 지금 구역의 단 너비 비율(null = 같게)
+      snapshot("format");
+      if (src >= 0) S.deck.blocks = blocks().map((b, k) => (k === src ? { ...b, columns: withColW(b.columns || { count: now }, w) } : b));
+      else S.deck.page = { ...(S.deck.page || {}), columns: withColW((S.deck.page || {}).columns || { count: now }, w) };
+      layout(); ed.refresh(); afterChange(true);
+    };
+    const curW = colWLabel(curC), askColW = () => {
+      const t = prompt(`단 너비 비율 - ${now}개를 쉼표로(모두 같으면 같은 너비)`, (P.colRatio(curC) || Array(now).fill(1)).join(", ")); if (t === null) return;
+      const w = parseColW(t, now); if (typeof w === "string") { toast(w); return; } setColW(w);
+    };
     const toggleLine = () => {  // 지금 구역의 단 사이 구분선
       snapshot("format");
       if (src >= 0) S.deck.blocks = blocks().map((b, k) => (k === src ? { ...b, columns: { ...(b.columns || { count: now }), line: !line } } : b));
@@ -1026,6 +1060,9 @@
     };
     openMenu(at, [{ h: `지금 구역 · ${now}단` }, ...[1, 2, 3, 4].map((n) => ({ label: `여기서부터 ${n}단`, on: n === now, disabled: n === now || i < 0, act: () => insertBreak("section", { count: n, gap: 8 }) })), "-",
       { label: "단 사이 구분선", on: line && now > 1, disabled: now < 2, act: toggleLine },
+      ...(now > 1 ? [{ h: `단 너비${curW ? " · " + curW : " · 같게"}` }, { label: "같은 너비", on: !curW, disabled: !curW, act: () => setColW(null) },
+        ...(COLW_PRESETS[now] || []).map((w) => ({ label: w.join(" : "), on: curW === w.join(":"), disabled: curW === w.join(":"), act: () => setColW(w) })),
+        { label: "비율 직접 입력…", act: askColW }, "-"] : []),
       { label: "단 나누기(다음 단으로)", disabled: now < 2 || i < 0, act: () => insertBreak("column") }, { label: "문서 전체의 단 수…(쪽 설정)", act: pageSetup }]);
   }
   const SHAPES = [["rect", "사각형"], ["round", "둥근 사각형"], ["ellipse", "타원"], ["line", "선"], ["arrow", "화살표"], ["bracket-l", "대괄호 ["], ["bracket-r", "대괄호 ]"], ["brace-l", "중괄호 {"], ["brace-r", "중괄호 }"]];
@@ -1239,8 +1276,8 @@
         <label>목록</label>${seg("pa-list", [["", "없음"], ["bullet", "글머리"], ["number", "번호"], ["check", "확인란"]], (b.list && b.list.kind) || "")}` : ""}
         </div>${inCell ? `<div class="hint" style="margin-top:8px">${cc ? "칸에서 오른쪽 단추 메뉴로도 같은 일을 할 수 있습니다." : "행·열·합치기는 칸에서 오른쪽 단추 메뉴."}</div>` : ""}</div>`;
     } else h += `<div class="sec"><h3>선택 없음</h3><div class="hint">문단·그림·도형을 고르면 그 속성이 여기에 보입니다.</div></div>`;
-    const pg = S.deck.page || {}, cols = (pg.columns || {}).count || 1;
-    h += `<div class="sec"><h3>문서</h3><div class="pp"><label>용지</label><div>${esc(pg.size || "A4")} · ${pg.orient === "landscape" ? "가로" : "세로"}</div><label>쪽 수</label><div>${S.pages || 1}쪽</div><label>단</label><div>${cols}단</div>
+    const pg = S.deck.page || {}, cols = (pg.columns || {}).count || 1, colw = colWLabel(pg.columns || {});
+    h += `<div class="sec"><h3>문서</h3><div class="pp"><label>용지</label><div>${esc(pg.size || "A4")} · ${pg.orient === "landscape" ? "가로" : "세로"}</div><label>쪽 수</label><div>${S.pages || 1}쪽</div><label>단</label><div>${cols}단${colw ? ` <span class="hint">(너비 ${colw})</span>` : ""}</div>
       <div class="full"><button class="chip sm" data-pd-setup="1">쪽 설정…</button></div></div></div>`;
     box.innerHTML = h;
   }

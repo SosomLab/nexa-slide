@@ -201,5 +201,32 @@ const sect = (list, tail) => { const a = stack([...list, ...tail]); return a.map
 { // 1단 문서에는 영향 없음
   const r = F.plan(stack([800, { h: 500, kind: "p" }]), H, G, (it) => lines(it, 10, 50), CS);
   check("41 1단 문서는 colSplit 을 켜도 전과 같다(줄 사이 빈 자리)", brief(r) === "b1:split@4:200", brief(r)); }
+// 너비가 다른 단(columns.widths - PG-101) - 단 모양(colGeom)과 놓기. hs[c] = 단 c 의 너비로 잰 높이(화면은 그 너비로 잠깐 바꿔 잰다)
+{ const g0 = F.colGeom(170, { count: 2, gap: 8 }), g1 = F.colGeom(170, { count: 2, gap: 8, widths: [1, 1] }), w = Math.max(15, (170 - 8) / 2);
+  check("59 같은 너비 - widths 가 없거나 모두 같으면 전의 단 너비·걸음과 같다(81 · x 0, 89)", g0.equal && g1.equal && J(g0.ws) === J([w, w]) && J(g0.xs) === J([0, w + 8]) && J(g1) === J(g0), J(g0) + " / " + J(g1)); }
+{ const g = F.colGeom(170, { count: 2, gap: 8, widths: [2, 1] }), g3 = F.colGeom(170, { count: 3, gap: 10, widths: [2, 1, 1] }), g4 = F.colGeom(170, { count: 4, gap: 8 });
+  check("60 2:1 - 단 너비 108 · 54 · 왼쪽 x 0 · 116 / 3단 2:1:1(간격 10) - 75 · 37.5 · 37.5 · x 0 · 85 · 132.5 / 4단 같게 - x 0 · 44.5 · 89 · 133.5",
+    !g.equal && J(g.ws) === J([108, 54]) && J(g.xs) === J([0, 116]) && J(g3.ws) === J([75, 37.5, 37.5]) && J(g3.xs) === J([0, 85, 132.5]) && J(g4.xs) === J([0, 44.5, 89, 133.5]), J(g) + " / " + J(g3) + " / " + J(g4)); }
+const uneq = (list) => stack(list.map((x) => (typeof x === "number" ? { h: x, hs: [x, x * 2] } : x))).map((x) => ({ ...x, cols: 2, xs: [0, 400] }));
+{ // 2:1 - 둘째 단은 좁아 높이가 2배. b1(400)은 첫 단에 안 들어가 둘째 단으로(높이 800) · b2 는 둘째 단의 b1 아래(200 → 1000 꼭 맞음)
+  const r = F.plan(uneq([800, 400, 100]), H, G, null, BAL);
+  check("61 너비가 다른 단 - 다음 단에서는 그 단 너비의 높이로 놓는다(b1 -800 · b2 는 밀기 없이 둘째 단) · 1쪽", brief(r) === "b1:push:-800" && J(r.place) === J({ b0: 0, b1: 1, b2: 1 }) && r.pages === 1, brief(r) + " " + J(r.place) + " p" + r.pages); }
+{ // b2(150 · 둘째 단 300)가 둘째 단에 안 들어간다 → 다음 쪽 첫 단(넓은 단의 높이 150)
+  const r = F.plan(uneq([800, 400, 150]), H, G, null, BAL);
+  check("62 너비가 다른 단 - 마지막 단을 넘치면 다음 쪽 첫 단으로(b2 +400) · 2쪽", brief(r) === "b1:push:-800 b2:push:400" && J(r.place) === J({ b0: 0, b1: 1, b2: 0 }) && r.pages === 2, brief(r) + " " + J(r.place) + " p" + r.pages); }
+{ // 글 문단도 나누지 않고 통째로(꼬리 줄은 다른 너비로 다시 줄바꿈되어야 한다) - colSplit 이 켜져 있어도 colsplit 이 없다
+  const r = F.plan(uneq([800, { h: 500, kind: "p", hs: [500, 1000] }]), H, G, (it) => lines(it, 10, 50), CS);
+  check("63 너비가 다른 단의 문단은 단 경계에서 나누지 않고 통째로 다음 단으로", cbrief(r) === "b1:push:-800" && r.place.b1 === 1, cbrief(r) + " " + J(r.place)); }
+{ // 구역 끝 단 균형 - 100(둘째 단 200) 6개 + 1단 블록: 첫 단 4개(400) · 둘째 단 2개(400) 로 높이가 맞는다 · 뒤 구역은 400 아래
+  const a = uneq([100, 100, 100, 100, 100, 100]).concat([{ id: "b6", kind: "obj", top: 600, bottom: 700, cols: 1 }]);
+  const r = F.plan(a, H, G, null, BAL);
+  check("64 너비가 다른 단의 균형 - 높이로 맞춘다(4개 · 2개) · 뒤 구역은 그 아래(밀기 없이 400)", J(r.place) === J({ b0: 0, b1: 0, b2: 0, b3: 0, b4: 1, b5: 1 }) && brief(r) === "b4:push:-400", brief(r) + " " + J(r.place)); }
+{ // 구분선 자리 - 구역에 단 왼쪽 x(xs)가 실려 화면이 그 사이에 선을 긋는다
+  const r = F.plan(uneq([800, 400]).map((x) => ({ ...x, colLine: true, step: 1, gapPx: 30 })), H, G, null, CS);
+  check("65 너비가 다른 단의 구역은 단 왼쪽 x 를 싣는다(구분선 = xs[1] - 간격/2)", r.regions[0] && J(r.regions[0].xs) === J([0, 400]) && r.regions[0].line, J(r.regions)); }
+{ // hs 는 함수여도 된다(화면) - 단마다 한 번 부른다
+  let calls = 0; const a = uneq([800, 400, 100]).map((x) => { const hs = x.hs; return { ...x, hs: (c) => { calls++; return hs[c]; } }; });
+  const r = F.plan(a, H, G, null, CS);
+  check("66 hs 함수 - 배열과 같은 결과", brief(r) === "b1:push:-800" && J(r.place) === J({ b0: 0, b1: 1, b2: 1 }) && calls > 0, brief(r) + " " + J(r.place)); }
 console.log(`RESULT ${fail ? "FAIL" : "PASS"} ${n - fail}/${n}`);
 process.exit(fail ? 1 : 0);

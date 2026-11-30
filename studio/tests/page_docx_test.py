@@ -364,5 +364,29 @@ _gone = P.normalize({"kind": "page", "blocks": [{"id": "a", "type": "p", "runs":
 check("미주 정규화 - 맨 끝으로 옮기며 id 를 지킨다 · 미주가 없으면 묶음을 뺀다 · 미주 없는 문서는 그대로", [b["id"] for b in _mv["blocks"]] == ["a", "b", "z"] and [b["type"] for b in _gone["blocks"]] == ["p"]
       and P.normalize(fd)["blocks"] == P.normalize(P.normalize(fd))["blocks"] and all(b["type"] != "endnotes" for b in P.normalize(fd)["blocks"]), (_mv["blocks"], _gone["blocks"]))
 
+# 너비가 다른 단(PG-101) - w:cols equalWidth 0 + 단마다 w:col(너비 · 간격). 같은 너비는 전과 같은 출력
+def cols_xml(c):  # noqa: E302
+    d = P.new_page("cw", "단 너비"); d["page"]["columns"] = c
+    x = ET.fromstring(zipfile.ZipFile(io.BytesIO(X.build(P.normalize(d)))).read("word/document.xml"))
+    return next(x.iter(f"{W}cols")), d
+_c21, _d21 = cols_xml({"count": 2, "gap": 8, "widths": [2, 1]})
+_cols = _c21.findall(f"{W}col")
+check("단 너비 - 2:1 은 equalWidth 0 · w:col 둘(너비 2:1 · 첫 단 뒤 간격 8mm · 마지막 단은 간격 없음) · 합 = 본문 너비 - 간격",
+      _c21.get(W + "equalWidth") == "0" and len(_cols) == 2 and _cols[0].get(W + "space") == str(X.tw(8)) and _cols[1].get(W + "space") is None
+      and abs(int(_cols[0].get(W + "w")) - 2 * int(_cols[1].get(W + "w"))) <= 2 and _c21.get(W + "num") == "2",
+      [(c.attrib) for c in _cols] + [_c21.attrib])
+_ceq, _ = cols_xml({"count": 2, "gap": 8}); _ceq2, _ = cols_xml({"count": 2, "gap": 8, "widths": [1, 1]})
+check("단 너비 - 같은 너비(widths 없음 · 1:1)는 전과 같은 w:cols(자식 없음 · equalWidth 없음)",
+      ET.tostring(_ceq) == ET.tostring(_ceq2) and not list(_ceq) and _ceq.get(W + "equalWidth") is None and _ceq.attrib == {W + "num": "2", W + "space": str(X.tw(8))}, (ET.tostring(_ceq), ET.tostring(_ceq2)))
+_cs = P.new_page("cs", "구역 단 너비")
+_cs["blocks"] = [{"id": "p1", "type": "p", "runs": [{"t": "가"}]}, {"id": "s1", "type": "break", "kind": "section", "columns": {"count": 3, "gap": 6, "widths": [1, 1, 2], "line": True}},
+                 {"id": "p2", "type": "p", "runs": [{"t": "나"}]}, {"id": "s2", "type": "break", "kind": "section", "columns": {"count": 1}}, {"id": "p3", "type": "p", "runs": [{"t": "다"}]}]
+_csx = ET.fromstring(zipfile.ZipFile(io.BytesIO(X.build(P.normalize(_cs)))).read("word/document.xml"))
+_csp = [s.find(f"{W}cols") for s in _csx.iter(f"{W}sectPr")]
+_cc = _csp[1].findall(f"{W}col") if _csp[1] is not None else []
+check("단 너비 - 구역마다(둘째 구역 3단 1:1:2 · 구분선) · 다른 구역은 그대로",
+      _csp[0] is None and _csp[2] is None and _csp[1].get(W + "equalWidth") == "0" and _csp[1].get(W + "sep") == "1" and len(_cc) == 3
+      and abs(int(_cc[2].get(W + "w")) - 2 * int(_cc[0].get(W + "w"))) <= 2 and [c.get(W + "space") for c in _cc] == [str(X.tw(6)), str(X.tw(6)), None], [c.attrib for c in _cc])
+
 print(f"\n실패 {len(fails)}" if fails else f"\n전부 통과 ({n}사례)")
 sys.exit(1 if fails else 0)

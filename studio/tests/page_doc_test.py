@@ -184,5 +184,28 @@ check("그림 개체 - 옆으로 흐름 통과(wrap square · side 없음 · lef
       all(P.validate(ob(o)) is None for o in [IM(rel="para", wrap="square"), IM(rel="para", wrap="square", side="left"), IM(rel="para", wrap="square", side="right")]),
       [P.validate(ob(o)) for o in [IM(rel="para", wrap="square"), IM(rel="para", wrap="square", side="left"), IM(rel="para", wrap="square", side="right")]])
 
+# 너비가 다른 단(columns.widths - PG-101) - 단 수만큼의 양수 비율 · 어느 단도 15% 이상 · 1단이면 보지 않음 · 모두 같으면 정규화가 지운다
+def colw(c, where="page"):  # noqa: E302
+    d = P.new_page("cw", "단 너비")
+    if where == "page":
+        d["page"]["columns"] = c
+    else:
+        d["blocks"] = [{"id": "p1", "type": "p", "runs": []}, {"id": "s1", "type": "break", "kind": "section", "columns": c}, {"id": "p2", "type": "p", "runs": []}]
+    return d
+_ok = [{"count": 2, "widths": [2, 1]}, {"count": 3, "gap": 6, "widths": [2, 1, 1]}, {"count": 4, "widths": [2, 1, 1, 1]}, {"count": 2, "widths": [1.5, 1]}]
+check("단 너비 - 통과(2:1 · 2:1:1 · 2:1:1:1 · 소수) · 문서와 구역 나누기 둘 다", all(P.validate(colw(c)) is None and P.validate(colw(c, "sec")) is None for c in _ok),
+      [(P.validate(colw(c)), P.validate(colw(c, "sec"))) for c in _ok])
+_bad = [({"count": 2, "widths": [2]}, "widths"), ({"count": 2, "widths": [2, 0]}, "widths"), ({"count": 2, "widths": [2, -1]}, "widths"), ({"count": 2, "widths": "2,1"}, "widths"),
+        ({"count": 2, "widths": [True, 1]}, "widths"), ({"count": 3, "widths": [6, 1, 1]}, "15%"), ({"count": 2, "widths": [9, 1]}, "15%")]
+check("단 너비 - 거절(길이 · 0 · 음수 · 글 · bool · 15% 보다 좁은 단)", all(isinstance(P.validate(colw(c, w)), str) and word in P.validate(colw(c, w)) for c, word in _bad for w in ("page", "sec")),
+      [P.validate(colw(c)) for c, _ in _bad])
+_n1 = P.normalize(colw({"count": 2, "widths": [1, 1]})); _n2 = P.normalize(colw({"count": 1, "widths": [2, 1]})); _n3 = P.normalize(colw({"count": 2, "widths": [2, 1]}))
+_n4 = P.normalize(colw({"count": 3, "widths": [1, 1, 1]}, "sec"))
+check("단 너비 - 정규화: 모두 같으면 지움 · 1단이면 지움(검사도 통과) · 다르면 그대로 · 구역 나누기도",
+      "widths" not in _n1["page"]["columns"] and "widths" not in _n2["page"]["columns"] and P.validate(colw({"count": 1, "widths": [2, 1]})) is None
+      and _n3["page"]["columns"]["widths"] == [2, 1] and "widths" not in _n4["blocks"][1]["columns"], (_n1["page"], _n2["page"], _n3["page"], _n4["blocks"][1]))
+check("단 너비 - columns_of 는 다른 너비일 때만 widths", [c.get("widths") for _, c in P.columns_of(colw({"count": 2, "widths": [2, 1]}, "sec"))] == [None, [2, 1]]
+      and "widths" not in P.columns_of(colw({"count": 2, "widths": [1, 1]}))[0][1] and P.col_ratio({"count": 2, "widths": [1, 2]}) == [1, 2] and P.col_ratio({"count": 1, "widths": [1, 2]}) is None)
+
 print(f"\n실패 {len(fails)}" if fails else f"\n전부 통과 ({n}사례)")
 sys.exit(1 if fails else 0)

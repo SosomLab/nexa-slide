@@ -14,6 +14,17 @@
   "use strict";
   const EPS = 0.5;
 
+  /** 단 모양 - 단 k 의 너비(ws[k])와 본문 왼쪽에서 잰 왼쪽 x(xs[k]) (mm). c = {count, gap?, widths?}, cw = 본문 너비.
+   *  widths(단마다 너비 비율 - PG-101)가 없거나 모두 같으면 같은 너비(equal) - 전과 정확히 같은 값(w = max(15, (cw - (n-1)·gap) / n) · x = k·(w + gap)) */
+  function colGeom(cw, c) {
+    const n = c && c.count > 1 ? c.count : 1, gap = n > 1 ? (c.gap === undefined || c.gap === null ? 8 : +c.gap) : 0;
+    const r = n > 1 && Array.isArray(c.widths) && c.widths.length === n && c.widths.every((v) => v > 0) && !c.widths.every((v) => v === c.widths[0]) ? c.widths : null;
+    if (!r) { const w = n > 1 ? Math.max(15, (cw - (n - 1) * gap) / n) : cw; return { n, gap, equal: true, ws: Array(n).fill(w), xs: Array.from({ length: n }, (_, k) => k * (w + gap)) }; }
+    const sum = r.reduce((a, v) => a + v, 0), avail = cw - (n - 1) * gap, ws = r.map((v) => Math.max(5, avail * v / sum)), xs = []; let x = 0;
+    for (let k = 0; k < n; k++) { xs.push(x); x += ws[k] + gap; }
+    return { n, gap, equal: false, ws, xs };
+  }
+
   /** 쪽 나눔 계산. items = 문서 순서의 블록 [{id, kind: "p"|"table"|"break"|"obj", top, bottom, rows?: [{top, bottom, ok}]}] -
    *  좌표는 **빈 자리를 뺀 자연 위치**(px, 본문 맨 위 = 0). H = 쪽 본문 높이, G = 쪽 본문 사이 거리(아래 여백 + 쪽 틈 + 위 여백).
    *  linesOf(item) → [{top, bottom, fn?}] 그 문단의 줄(넘칠 때만 부른다). 각주: 블록·줄·행의 fn = 달린 각주들의 높이 합, opt.sep = 구분선 높이 -
@@ -170,7 +181,7 @@
       if (cn !== n) {  // 단 수가 바뀐다 - 지금 쪽에서 가장 아래까지 내려간 단의 끝에서 새 구역이 시작한다
         mark(-Infinity);
         if (n > 1 && regions[region]) { regions[region].endPage = page; regions[region].closed = true; }
-        if (cn > 1) { region++; regions[region] = { endPage: page, closed: false, hasBreak: false, n: cn, line: !!it.colLine, step: it.step || 0, gapPx: it.gapPx || 0, spans: {} }; }
+        if (cn > 1) { region++; regions[region] = { endPage: page, closed: false, hasBreak: false, n: cn, line: !!it.colLine, step: it.step || 0, gapPx: it.gapPx || 0, spans: {} }; if (it.xs) regions[region].xs = it.xs; }  // xs = 너비가 다른 단의 단 왼쪽 x(px)
         n = cn; col = 0; regionPage = page; regionTop = colMax + Math.max(0, it.top - prevBottom);  /* 앞 구역 끝 + 블록 사이의 자연 간격 */
         shiftTo(it, regionTop);
       }
@@ -179,7 +190,15 @@
       if (it.kind === "break") { force = true; if (n > 1) { place[it.id] = col; regions[region].hasBreak = true; } mark(it.bottom + shift); prevBottom = it.bottom; continue; }
       if (it.kind === "colbreak") { forceCol = true; if (n > 1) { place[it.id] = col; regions[region].hasBreak = true; } mark(it.bottom + shift); prevBottom = it.bottom; continue; }
       const fn = it.fn || 0;
-      if (n > 1) {
+      if (n > 1 && it.hs) {
+        // 너비가 다른 단(columns.widths) - 블록의 높이가 놓일 단의 너비에 따라 다르다. it.hs(c) / it.hs[c] = 단 c 의 너비로 잰 높이.
+        //   나누지 않고 통째로 다음 단으로(문단의 꼬리 줄은 다른 너비로 다시 줄바꿈되어야 하므로 보이는 곳만 옮기는 colsplit 을 못 쓴다 - 표도 같다).
+        //   자연 위치는 지금 너비(잰 너비)로 쟀으므로 놓인 단의 높이와의 차이를 뒤 블록의 이동(shift)에 더한다 - 화면은 놓인 단의 너비로 다시 재면 차이가 0 이 된다
+        const hAt = (c) => (typeof it.hs === "function" ? it.hs(c) : it.hs[c]), hm = it.bottom - it.top;
+        let h = hAt(col);
+        if (it.top + h + shift > room(fn) + EPS && it.top + shift > slotTop() + EPS) { moveSlot(it); h = hAt(col); }
+        take(fn); place[it.id] = col; shift += h - hm;
+      } else if (n > 1) {
         const over = it.bottom + shift > room(fn) + EPS;
         if (over && CS && it.kind === "p" && !it.nosplit && colPara(it)) { /* 단 경계에서 나눴다(각주 자리는 줄마다 잡았다) */ }
         else if (over && CS && it.kind === "table" && !it.nosplit && colTable(it)) { /* 행 사이에서 나눴다(각주 자리는 행마다) */ }
@@ -217,11 +236,15 @@
         // 구역 나누기 블록 자체는 항상 한 단(본문 너비) - 다단 구역을 끝내는 표시 줄이 마지막 단 너비로만 그려지지 않게, 그리고 다단 → 다단(2단 → 3단)도 앞 구역이 여기서 끝나게(단 균형이 걸린다)
         const sec = el.classList.contains("pg-break") && el.classList.contains("section");
         const c = !sec && cur && cur.count > 1 ? cur : null, gap = c ? (c.gap === undefined || c.gap === null ? 8 : +c.gap) : 0;
-        const w = c ? Math.max(15, (box.cw - (c.count - 1) * gap) / c.count) : 0, k = c ? c.count + ":" + w.toFixed(2) : "";
+        const g = c ? colGeom(box.cw, c) : null, uneq = !!(g && !g.equal);
+        // 너비가 다른 단 - 블록은 놓인 단(_pgWc - 지난 쪽 나눔이 정한 단 · 처음은 0)의 너비로 좁힌다. 열쇠에 그 너비를 넣어 바뀌면 끼워 둔 것을 걷는다
+        const wc = uneq ? Math.min(el._pgWc || 0, g.n - 1) : 0, w = c ? (uneq ? g.ws[wc] : Math.max(15, (box.cw - (c.count - 1) * gap) / c.count)) : 0;
+        const k = c ? c.count + ":" + w.toFixed(2) + (uneq ? "/" + g.ws.map((x) => x.toFixed(2)).join(",") : "") : "";
         el._pgLine = !!(c && c.line); el._pgGap = c ? gap * mm : 0;  // 단 사이 구분선(columns.line) · 단 간격(px)
+        el._pgWs = uneq ? g.ws.map((x) => x * mm) : null; el._pgXs = uneq ? g.xs.map((x) => x * mm) : null; el._pgWc = wc;  // 너비가 다른 단의 단 너비 · 단 왼쪽 x(px)
         if (el.tagName === "TABLE") el.classList.toggle("pg-coltable", !!c);  // 다단 구역의 표는 칸마다 제 선(행을 다른 단으로 옮겨 그릴 때 선이 따라가게) - 나뉘든 아니든 같아야 잰 높이가 흔들리지 않는다
         if ((el._pgCols || "") !== k) { clearEl(el); el._pgCols = k; el._pgN = c ? c.count : 1; el._pgStep = c ? (w + gap) * mm : 0; el.style.width = c ? w * mm + "px" : ""; }
-        if (el.classList.contains("pg-break") && el.classList.contains("section")) cur = { count: +el.dataset.cols || 1, gap: el.dataset.gap === undefined ? undefined : +el.dataset.gap, line: el.dataset.line === "1" };
+        if (el.classList.contains("pg-break") && el.classList.contains("section")) cur = { count: +el.dataset.cols || 1, gap: el.dataset.gap === undefined ? undefined : +el.dataset.gap, line: el.dataset.line === "1", widths: el.dataset.widths ? el.dataset.widths.split(",").map(Number) : undefined };
       }
     }
     const gapsOf = (el) => [...el.children].filter((c) => c.classList.contains("pg-gap"));
@@ -264,6 +287,16 @@
           if (it.cols > 1 && noSplit(el)) it.nosplit = true;
         }
         it.bottom = y(r.bottom) - A - own - inner;
+        if (el._pgWs && it.cols > 1) {  // 너비가 다른 단 - 다른 너비의 단에 놓일 때의 높이는 그 너비로 잠깐 바꿔 잰다(너비마다 한 번 - 단 균형의 되풀이 계산도 이 값을 쓴다)
+          const ws = el._pgWs, wc = el._pgWc || 0, hc = {};
+          it.xs = el._pgXs; it.nosplit = true;
+          it.hs = (c) => {
+            if (!(ws[c] > 0) || Math.abs(ws[c] - ws[wc]) < 0.01) return it.bottom - it.top;
+            const kk = ws[c].toFixed(2); if (hc[kk] !== undefined) return hc[kk];
+            const old = el.style.width; el.style.width = ws[c] + "px"; const h = el.getBoundingClientRect().height / z; el.style.width = old;
+            return (hc[kk] = h);
+          };
+        }
         A += own + inner; items.push(it);
       }
       return { items, applied };
@@ -372,7 +405,7 @@
       }
       if (b.type === "col") {  // 놓인 단 - 왼쪽으로 단 너비 + 간격만큼씩(배치만 옮긴다 - 문단의 들여쓰기 여백은 그대로)
         el._pgCol = b.at; el._pgPos = el.style.position; if (doc.defaultView.getComputedStyle(el).position === "static") el.style.position = "relative";
-        el.style.left = b.at * (el._pgStep || 0) + "px"; return;
+        el.style.left = (el._pgXs ? el._pgXs[b.at] || 0 : b.at * (el._pgStep || 0)) + "px"; return;  // 너비가 다른 단은 단마다의 왼쪽 x
       }
       if (b.type === "row") {
         const row = it.rows[b.row]; if (!row || !row.tr.isConnected) return;
@@ -466,6 +499,14 @@
         else if (b.type === "colsplit") { b.off = offsetOfLine(byId.get(b.id), b.line); b.at = b.off + "/" + b.dcol; b.h = b.dy; }
         else if (b.type === "colrow") { const t = byId.get(b.id); b.at = b.row + "/" + b.dcol + (b.head && t && t.headN ? "/h" : ""); b.h = b.dy; }
       }
+      // 너비가 다른 단 - 놓인 단의 너비가 지금 너비와 다르면 그 너비로 바꾸고 다시 잰다(높이·줄 나눔이 그 너비 것이 된다 - plan 은 이미 그 높이로 놓았으므로 보통 한 번 더로 맞는다)
+      let wchg = false;
+      for (const it of m.items) {
+        const el = it.el; if (!it.hs || !el._pgWs) continue;
+        const c = Math.min(p.place[it.id] || 0, el._pgWs.length - 1);
+        if (c !== el._pgWc) { if (Math.abs(el._pgWs[c] - el._pgWs[el._pgWc || 0]) >= 0.01) wchg = true; el._pgWc = c; }
+      }
+      if (wchg && (pass || 0) < 6) return run((pass || 0) + 1);
       for (const id of Object.keys(p.place)) if (p.place[id] > 0) p.breaks.push({ id, type: "col", at: p.place[id], h: 0 });
       // 블록마다 - 끼워 둔 것과 끼울 것이 다를 때만 고친다(글을 치는 동안 쓸데없이 DOM 을 건드리지 않게)
       const ids = new Set([...m.applied, ...p.breaks].map((b) => b.id)), todo = [];
@@ -485,7 +526,7 @@
       const lines = [];
       for (const g of p.regions || []) {
         if (!g || !g.line || !(g.step > 0)) continue;
-        for (const k of Object.keys(g.spans)) { const s = g.spans[k]; if (!(s.bottom > s.top + 1)) continue; for (let j = 1; j < g.n; j++) lines.push({ x: j * g.step - g.gapPx / 2, top: s.top, bottom: s.bottom }); }
+        for (const k of Object.keys(g.spans)) { const s = g.spans[k]; if (!(s.bottom > s.top + 1)) continue; for (let j = 1; j < g.n; j++) lines.push({ x: (g.xs ? g.xs[j] : j * g.step) - g.gapPx / 2, top: s.top, bottom: s.bottom }); }
       }
       pages = p.pages;
       if (opts.onPages) opts.onPages(pages, { mm, H, G, gap: GAP, changed: todo.length, passes: (pass || 0) + 1, notes: p.notes, lines });
@@ -499,6 +540,6 @@
     return { schedule, run: () => run(0), reflow, rerun, clear, pages: () => pages, gap: GAP };
   }
 
-  root.NexaPageFlow = { plan, create };
+  root.NexaPageFlow = { plan, create, colGeom };
   if (typeof module !== "undefined" && module.exports) module.exports = root.NexaPageFlow;
 })(typeof window !== "undefined" ? window : globalThis);

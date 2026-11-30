@@ -294,5 +294,15 @@ _sqs = sorted([(o.get("wrap"), o.get("side"), o.get("x"), o.get("w")) for o in _
 check("옆으로 흐름 가져오기 - wrapTight · wrapThrough 도 square · 맞춤 없이 70mm → 오른쪽 · 10mm → 왼쪽(side 없음) · x 0 · 형식 검사 통과",
       _sqs == [("square", "right", 0.0, 25.0), ("square", None, 0.0, 30.0)] and _P2.validate(_P2.normalize(_tr)) is None, (_sqs, _tw))
 
+# 너비가 다른 단 왕복(PG-101) - w:col 너비들 → 비율(가장 좁은 단 = 1) · 같은 너비면 widths 없음
+_wd = _P2.new_page("w", "단 너비"); _wd["page"]["columns"] = {"count": 2, "gap": 8, "widths": [2, 1]}
+_wd["blocks"] = [{"id": "p1", "type": "p", "runs": [{"t": "넓은 단"}]}, {"id": "s1", "type": "break", "kind": "section", "columns": {"count": 3, "gap": 6, "widths": [1, 1, 2]}},
+                 {"id": "p2", "type": "p", "runs": [{"t": "세 단"}]}, {"id": "s2", "type": "break", "kind": "section", "columns": {"count": 2, "gap": 8}}, {"id": "p3", "type": "p", "runs": [{"t": "같은 두 단"}]}]
+_wr, _, _ww = I.read(_X2.build(_P2.normalize(_wd)), doc_id="w", title="단 너비")
+_wsec = [b.get("columns") for b in _wr["blocks"] if b.get("type") == "break" and b.get("kind") == "section"]
+check("단 너비 왕복 - 문서 2:1 · 구역 3단 1:1:2 · 같은 너비 2단은 widths 없음 · 형식 검사 통과",
+      _wr["page"].get("columns", {}).get("widths") == [2, 1] and [c.get("widths") for c in _wsec] == [[1, 1, 2], None] and [c["count"] for c in _wsec] == [3, 2]
+      and _P2.validate(_P2.normalize(_wr)) is None, (_wr["page"].get("columns"), _wsec, _ww))
+
 print(f"\n실패 {len(fails)}" if fails else f"\n전부 통과 ({n}사례)")
 sys.exit(1 if fails else 0)
