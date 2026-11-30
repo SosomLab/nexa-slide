@@ -639,7 +639,11 @@
     wrap.replaceChildren(paper);
     const total = (n * g.step - geo.gap) * g.k;
     mini.style.height = total + "px"; list.style.height = total + "px";
-    const sig = n + ":" + g.k.toFixed(4) + ":" + g.step.toFixed(1);
+    // 높이를 주고 나면 세로 스크롤 막대가 생기거나 없어져 미리보기 칸의 너비가 달라질 수 있다 - 그러면 배율이 옛 너비 기준이라 사본의 오른쪽이 잘려 보인다(새로 고친 직후).
+    //   너비가 달라졌으면 그 너비로 한 번 더 그린다(되풀이는 두 번까지 - 막대가 생겼다 없어졌다 하는 경계에서 돌지 않게)
+    const g2 = railGeo();
+    if (g2 && Math.abs(g2.k - g.k) > 1e-4 && (drawRail._re || 0) < 2) { drawRail._re = (drawRail._re || 0) + 1; try { drawRail(); } finally { drawRail._re = 0; } return; }
+    const sig =n + ":" + g.k.toFixed(4) + ":" + g.step.toFixed(1);
     if (sig !== railSig) {  // 쪽 수·크기가 바뀌었을 때만 틀을 다시 만든다(글만 바뀌면 사본만 갈아 끼운다)
       railSig = sig;
       frames.innerHTML = Array.from({ length: n }, (_, i) => `<div class="thumb" data-i="${i}" title="${i + 1}쪽으로" style="top:${(i * g.step * g.k).toFixed(1)}px;height:${(g.ph * g.k).toFixed(1)}px"><span class="num">${i + 1}</span></div>`).join("");
