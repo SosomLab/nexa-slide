@@ -54,5 +54,10 @@ check("덱 수준 - 제목·쪽 설정·스타일", D.diff_deck(OLD, new) == [] 
 check("요약 - 수정·추가·삭제·이동 수", D.summary(D.diff_deck(OLD, {**copy.deepcopy(OLD), "blocks": [P("b1", "첫 문단!"), P("n9", "새")]}))["수정"] == 1)
 check("슬라이드·시트 비교는 그대로", D.diff_deck({"slides": [{"id": "s1", "elements": []}]}, {"slides": [{"id": "s1", "elements": []}]}) == [] and D.diff_deck({"kind": "sheet", "sheets": []}, {"kind": "sheet", "sheets": []}) == [])
 
+# 미주(en) - 글 조각 값이 바뀌면 그 문단의 수정으로 잡는다 · 문서 끝 묶음 블록이 생기면 추가로
+new = copy.deepcopy(OLD); new["blocks"][0]["runs"] = [{"t": "첫 문단", "en": "미주 글"}]; new["blocks"].append({"id": "endnotes", "type": "endnotes"})
+n2 = copy.deepcopy(new); n2["blocks"][0]["runs"] = [{"t": "첫 문단", "en": "고친 미주 글"}]
+it, it2 = D.diff_deck(OLD, new), D.diff_deck(new, n2)
+check("미주 - 달기 = 그 문단 수정 + 묶음 블록 추가 · 미주 글만 바꿔도 수정", any(x["sid"] == "b1" and x["kind"] == "수정" for x in it) and any(x["sid"] == "endnotes" for x in it) and [x["sid"] for x in it2] == ["b1"] and it2[0]["kind"] == "수정", (it, it2))
 print(f"\n실패 {len(fails)}" if fails else f"\n전부 통과 ({n}사례)")
 sys.exit(1 if fails else 0)

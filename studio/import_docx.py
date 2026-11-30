@@ -69,6 +69,7 @@ class Reader:
         self.z, self.want_images = z, images
         self.warn, self.images, self.n = [], {}, 0
         self._notes = None
+        self._enotes = None
         self._sect_ends = []           # 본문 안에서 끝난 구역들 [(그때까지의 블록 수, sectPr)]
         self.objects = []              # 떠 있는 도형·글 상자 → 개체(매인 문단 id 는 _para 가 채운다)
         self.rels = self._rels("word/_rels/document.xml.rels")
@@ -193,7 +194,9 @@ class Reader:
                 if t:
                     out.append({"__fn": t})
             elif tag == W + "endnoteReference":
-                self._warn("미주는 옮기지 않았다")
+                t = self._note(ch.get(W + "id"), "endnote")
+                if t:
+                    out.append({"__en": t})
             elif tag == W + "fldChar" or tag == W + "instrText":
                 out.append({"__field": (ch.text or "") if tag == W + "instrText" else v(ch, "fldCharType")})
         return out
@@ -274,16 +277,18 @@ class Reader:
             o["z"] = "behind"
         return o
 
-    def _note(self, i):
-        """각주 id → 글(여러 문단은 줄바꿈으로 잇는다). 구분선(separator)은 없다."""
-        if self._notes is None:
-            self._notes = {}
-            root = self._xml("word/footnotes.xml")
-            for f in (root.findall(W + "footnote") if root is not None else []):
+    def _note(self, i, kind="footnote"):
+        """각주(kind footnote)·미주(endnote) id → 글(여러 문단은 줄바꿈으로 잇는다). 구분선(separator)은 없다."""
+        attr = "_notes" if kind == "footnote" else "_enotes"
+        if getattr(self, attr) is None:
+            got = {}
+            root = self._xml(f"word/{kind}s.xml")
+            for f in (root.findall(W + kind) if root is not None else []):
                 if f.get(W + "type") in ("separator", "continuationSeparator"):
                     continue
-                self._notes[f.get(W + "id")] = "\n".join("".join(t.text or "" for t in p.iter(W + "t")).strip() for p in f.findall(W + "p")).strip()[:2000]
-        return self._notes.get(i) or ""
+                got[f.get(W + "id")] = "\n".join("".join(t.text or "" for t in p.iter(W + "t")).strip() for p in f.findall(W + "p")).strip()[:2000]
+            setattr(self, attr, got)
+        return getattr(self, attr).get(i) or ""
 
     def _warn(self, msg):
         if msg not in self.warn:
@@ -479,6 +484,16 @@ class Reader:
                         runs.append({**last, "t": last["t"][-1], "fn": it["__fn"]})
                     else:
                         last["fn"] = it["__fn"]
+                elif "__en" in it:  # 미주 - 각주와 같이 바로 앞 글자에(그 글자에 각주가 있어도 된다 · 앞에 글이 없으면 ※). 묶음 블록은 page_doc.normalize 가 문서 끝에 둔다
+                    last = runs[-1] if runs and "t" in runs[-1] and runs[-1]["t"] and not runs[-1].get("en") and not runs[-1].get("img") else None
+                    if last is None:
+                        runs.append({"t": "※", "en": it["__en"]})
+                    elif len(last["t"]) > 1:
+                        head = {k: v for k, v in last.items() if k != "fn"}  # 각주 번호는 조각 끝(끝 글자)에 있었다 - 끝 글자 쪽에 남긴다
+                        runs[-1] = {**head, "t": last["t"][:-1]}
+                        runs.append({**last, "t": last["t"][-1], "en": it["__en"]})
+                    else:
+                        last["en"] = it["__en"]
                 elif "__break" in it:
                     if runs:
                         flush()

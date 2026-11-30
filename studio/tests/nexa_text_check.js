@@ -131,6 +131,16 @@ eq("그림 - 슬라이드 표기로 새지 않는다(markupRuns 가 버림 · to
   eq("그림 - fillRuns: span.nt-img(contenteditable false) · img(src·alt·너비·비율·끌기 막음) · 자리 글자 span", [host.children.length, sp.className, sp.contentEditable, img.tag, img.src, img.alt, img.style.width, img.style.aspectRatio, img.draggable, ch.className, ch.textContent],
      [2, "nt-img", "false", "img", "/w/assets/a.png", "설명", "20mm", "20 / 10", false, "nt-img-ch", O]);
 }
+// 미주(en) - 각주(fn)와 같이 이어 치는 글에 번지지 않고 · 그림에는 안 붙고 · 슬라이드 표기에서는 버려진다 · 한 조각에 각주와 함께
+{ const er = [{ t: "앞" }, { t: "끝", en: "미주 글" }, { t: "뒤" }];
+  eq("미주 - MARKS 에 있다(fn 다음 · img 앞)", T.MARKS.slice(T.MARKS.indexOf("fn"), T.MARKS.indexOf("fn") + 3), ["fn", "en", "img"]);
+  eq("미주 - 조각 끝에서 이어 치면 미주가 번지지 않는다(각주와 같다)", T.insertText(er, 2, "X"), [{ t: "앞" }, { t: "끝", en: "미주 글" }, { t: "X뒤" }]);
+  eq("미주 - 조각 끝 = 문단 끝에서 쳐도 번지지 않는다", T.insertText([{ t: "끝", en: "주" }], 1, "Y"), [{ t: "끝", en: "주" }, { t: "Y" }]);
+  eq("미주 - setMark 로 걸고 떼기 · 각주와 같이 걸린다", [T.setMark(er, 0, 1, "en", "둘"), T.setMark(er, 1, 2, "en", null), T.setMark(er, 1, 2, "fn", "각")],
+    [[{ t: "앞", en: "둘" }, { t: "끝", en: "미주 글" }, { t: "뒤" }], [{ t: "앞끝뒤" }], [{ t: "앞" }, { t: "끝", fn: "각", en: "미주 글" }, { t: "뒤" }]]);
+  eq("미주 - 그림 조각에는 달지 않는다", T.setMark([{ t: T.OBJ, img: { src: "a.png" } }], 0, 1, "en", "미주"), [{ t: T.OBJ, img: { src: "a.png" } }]);
+  eq("미주 - 슬라이드 표기(markupRuns)에서는 버려진다", T.markupRuns([{ t: "가", en: "주", b: true }, { t: "나", en: "주2" }]), [{ t: "가", b: true }, { t: "나" }]);
+  eq("미주 - 글이 다른 미주끼리는 합치지 않고 같으면 합친다", [T.normalize([{ t: "a", en: "x" }, { t: "b", en: "y" }]).length, T.normalize([{ t: "a", en: "x" }, { t: "b", en: "x" }]).length], [2, 1]); }
 eq("줄바꿈에서 줄을 나눈다(서식 유지 · 빈 줄)", T.splitLines([{ t: "가\n나", b: true }, { t: "다\n\n라" }]), [[{ t: "가", b: true }], [{ t: "나", b: true }, { t: "다" }], [], [{ t: "라" }]]);
 n++;
 console.log(fails ? `\n실패 ${fails}` : `\n전부 통과 (${n}사례)`);

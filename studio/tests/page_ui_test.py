@@ -743,7 +743,7 @@ FN_PROBE = [
     ("인쇄 준비(beforeprint) - 쪽 사본 수 = 쪽 수 · 도형은 옮기지 않고 한 쪽 사본에 · 각주는 그 쪽 사본의 쪽 아래 상자에(문서 끝 목록 없음) · afterprint 로 사본이 걷히고 원래대로(2889d3f)",
      "await setDoc([para('p0',3,'인쇄 각주'),...Array.from({length:12},(_,i)=>para('q'+i,5))],[{id:'o1',type:'shape',shape:'ellipse',anchor:'q8',rel:'page',x:40,y:60,w:30,h:15}]); await tick(300);"
      "const sum=(a)=>a.reduce((x,y)=>x+y,0), before=q('.pg-obj').getBoundingClientRect(), gaps=qa('.pg-gap').length+qa('#ed > .pg-pushed').length, p0=S.pages; window.dispatchEvent(new Event('beforeprint')); await tick(300);"
-     "const pgs=qa('#printPages .pg-printpage'), stay=q('.pg-obj').parentNode.id==='objs', objc=pgs.map(p=>p.querySelectorAll('.pg-obj').length), fnc=pgs.map(p=>[...p.querySelectorAll('.pg-fnotes')].filter(b=>/인쇄 각주/.test(b.textContent)).length), end=!!q('.pg-endnotes'), printing=S.printing;"
+     "const pgs=qa('#printPages .pg-printpage'), stay=q('.pg-obj').parentNode.id==='objs', objc=pgs.map(p=>p.querySelectorAll('.pg-obj').length), fnc=pgs.map(p=>[...p.querySelectorAll('.pg-fnotes')].filter(b=>/인쇄 각주/.test(b.textContent)).length), end=!!q('.pg-printnotes'), printing=S.printing;"
      "window.dispatchEvent(new Event('afterprint')); await tick(400); const o2=q('.pg-obj'), after=o2.getBoundingClientRect();"
      "return gaps>=1&&p0>=2&&pgs.length===p0&&stay&&sum(objc)===1&&fnc[0]===1&&sum(fnc)===1&&!end&&printing===true&&S.printing===false&&!q('#printPages')&&o2.parentNode.id==='objs'&&Math.abs(after.top-before.top)<2"
      "||JSON.stringify({gaps,p0,n:pgs.length,stay,objc,fnc,end,printing,host:!!q('#printPages'),back:o2.parentNode.id,a:after.top-before.top})"),

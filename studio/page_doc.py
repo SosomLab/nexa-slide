@@ -6,6 +6,7 @@
     normalize(doc)                       사본을 정규화(runs 합치기 · 빠진 id 채우기 · 기본값)
     resolve_style(doc, name)             스타일 상속(based)을 풀어 한 벌로
     text_blocks(doc)                     글이 든 것(문단 · 목록 항목 · 표 셀 안 문단)을 차례로 - (경로, 블록)
+    footnotes(doc) · endnotes(doc)       각주 · 미주를 문서 순서로 - [(번호, 글)] (미주 번호 글 = roman(번호) - i, ii …)
 
 글 조각(run)의 규칙은 화면 nexa-text.js 와 같다(MARKS · 꺼진 서식 키 없음 · 같은 서식의 이웃은 합침) - 같은 사례로 맞춘다.
 """
@@ -13,11 +14,11 @@ import copy
 import datetime as dt
 import re
 
-MARKS = ("b", "i", "u", "s", "c", "hl", "sup", "sub", "font", "size", "link", "ruby", "fn", "img")
+MARKS = ("b", "i", "u", "s", "c", "hl", "sup", "sub", "font", "size", "link", "ruby", "fn", "en", "img")
 BOOL = {"b", "i", "s", "sup", "sub"}
 # 글자처럼 놓인 그림(Word 의 '텍스트 줄 안') = 글 조각 {t: OBJ, img: {src, w(mm)?, h(mm)?, alt?}} - 글은 늘 OBJ 한 글자, 이웃과 합치지 않는다
 OBJ = "￼"
-BLOCK_TYPES = ("p", "table", "image", "break")
+BLOCK_TYPES = ("p", "table", "image", "break", "endnotes")  # endnotes = 문서 끝 미주 묶음(본문 맨 위 단계에 하나 - normalize 가 맨 끝에 두고 미주가 없으면 뺀다)
 LIST_KINDS = ("bullet", "number", "check")
 # 개체(objects) - 본문 위에 떠 있는 도형·글 상자(PG-103). Word 와 같은 방식: 본문 문단 하나에 매이고(anchor = 그 문단 id),
 #   자리는 그 문단이 놓인 쪽의 왼쪽 위(rel "page") 또는 그 문단의 왼쪽 위(rel "para")에서 잰 x·y(mm). 문단이 다른 쪽으로 가면 따라간다.
@@ -142,6 +143,23 @@ def footnotes(doc):
     return out
 
 
+def endnotes(doc):
+    """미주를 문서 순서로 - [(번호(1부터), 미주 글)]. 각주와 같이 본문(표 칸 포함)의 글 조각 en 만 센다(화면 page-render.js endnoteList 와 같다)."""
+    out = []
+    for path, b in walk(doc):
+        if path and path[0] in ("header", "footer", "objects"):
+            continue
+        for r in b.get("runs") or [] if isinstance(b.get("runs"), list) else []:
+            if isinstance(r, dict) and isinstance(r.get("en"), str) and r["en"]:
+                out.append((len(out) + 1, r["en"]))
+    return out
+
+
+def roman(n):
+    """미주 번호 글 - 1 → i · 4 → iv(목록 셋째 단계 번호의 꼴에서 점을 뺀 것 · 화면 NexaPage.roman)"""
+    return _number(n, 2)[:-1]
+
+
 def text_blocks(doc):
     """글(runs)이 든 것만 - 문단(목록 문단 포함) · 셀 안 문단."""
     for p, b in walk(doc):
@@ -186,6 +204,15 @@ def normalize(doc):
             b["runs"] = norm_runs(b["runs"])
     if not d["blocks"]:  # 빈 문서도 칠 자리는 하나 있다
         d["blocks"] = [{"id": _new_id(seen), "type": "p", "runs": []}]
+    # 미주 묶음 - 미주가 있으면 본문 맨 끝에 하나(있던 것은 그 id 를 지켜 옮긴다), 없으면 뺀다. 묶음 앞에는 칠 문단이 있게(편집기 syncEndnotes 와 같다)
+    old = [b for b in d["blocks"] if isinstance(b, dict) and b.get("type") == "endnotes"]
+    if old or endnotes(d):
+        rest = [b for b in d["blocks"] if not (isinstance(b, dict) and b.get("type") == "endnotes")]
+        if endnotes(d):
+            if not rest or not (isinstance(rest[-1], dict) and isinstance(rest[-1].get("runs"), list)):
+                rest.append({"id": _new_id(seen), "type": "p", "runs": []})
+            rest.append({"id": old[0]["id"], "type": "endnotes"} if old else {"id": "endnotes" if "endnotes" not in seen else _new_id(seen, "en"), "type": "endnotes"})
+        d["blocks"] = rest or [{"id": _new_id(seen), "type": "p", "runs": []}]
     # 매인 문단이 지워진 개체 - 버리지 않고 첫 문단에 다시 맨다(문단이 하나도 없으면 그대로 두고 validate 가 알린다)
     ok = anchors(d)
     for o in d["objects"]:
@@ -205,6 +232,8 @@ def _check_runs(runs, where):
                 return f"{where}: 모르는 서식 {k}"
         if "fn" in r and (not isinstance(r["fn"], str) or not r["fn"].strip() or len(r["fn"]) > 2000):
             return f"{where}: 각주(fn)는 글(1~2000자)"
+        if "en" in r and (not isinstance(r["en"], str) or not r["en"].strip() or len(r["en"]) > 2000):
+            return f"{where}: 미주(en)는 글(1~2000자)"
         if "img" in r:
             e = _check_img(r["img"], r["t"])
             if e:
@@ -316,6 +345,11 @@ def _check_blocks(bs, where, styles, depth=0):
         elif t == "image":
             if not isinstance(b.get("src"), str) or not b["src"]:
                 return f"{w}: 그림은 src 필요"
+        elif t == "endnotes":  # 미주 묶음 - 본문 맨 위 단계에서만(표 칸·머리말·글 상자 안 금지 - validate 가 머리말·개체 쪽도 본다). 자리는 normalize 가 맨 끝으로
+            if depth or where != "본문":
+                return f"{w}: 미주 묶음(endnotes)은 본문 맨 위 단계에만"
+            if sum(1 for x in bs if isinstance(x, dict) and x.get("type") == "endnotes") > 1:
+                return f"{w}: 미주 묶음(endnotes)은 하나만"
         elif t == "break":
             if b.get("kind", "page") not in ("page", "column", "section"):
                 return f"{w}: 나누기 kind = page | column | section"

@@ -188,6 +188,20 @@ check("각주 왕복 - 앞 글자에 fn · 나머지 글은 그대로 · 경고 
       "".join(r["t"] for r in _r1) == "첫 문장 끝 뒤 글" and [r.get("fn") for r in _r1 if r.get("fn")] == ["첫째 각주"] and next(r for r in _r1 if r.get("fn"))["t"].endswith("끝")
       and _rd["blocks"][1]["runs"][0].get("fn") == "둘째" and not any("각주" in w for w in _rw) and _P2.validate(_P2.normalize(_rd)) is None, (_r1, _rd["blocks"][1], _rw))
 
+# 미주 왕복(PG-105) - 내보낸 미주가 바로 앞 글자의 en 으로 · 글·순서 그대로 · 묶음 블록은 끝에 하나 · 같은 글자의 각주와 함께
+_ed = _P2.new_page("e", "미주")
+_ed["blocks"] = [{"id": "p1", "type": "p", "runs": [{"t": "첫 문장 끝", "en": "첫째 미주", "fn": "같은 자리 각주"}, {"t": " 뒤 글"}]},
+                 {"id": "t1", "type": "table", "cols": [100], "rows": [{"id": "r1", "cells": [{"id": "c1", "blocks": [{"id": "cp", "type": "p", "runs": [{"t": "칸 글", "en": "칸 미주"}]}]}]}]},
+                 {"id": "p2", "type": "p", "runs": [{"t": "둘", "en": "셋째 미주"}]}]
+_erd, _, _erw = I.read(_X2.build(_ed), doc_id="h", title="미주")
+_er1 = _erd["blocks"][0]["runs"]
+_ecell = _erd["blocks"][1]["rows"][0]["cells"][0]["blocks"][0]["runs"]
+check("미주 왕복 - 앞 글자에 en(각주와 같은 글자) · 글·순서 그대로 · 묶음 블록 끝에 하나 · 경고 없음 · 형식 검사 통과",
+      "".join(r["t"] for r in _er1) == "첫 문장 끝 뒤 글" and [(r["t"], r.get("en"), r.get("fn")) for r in _er1 if r.get("en")] == [("끝", "첫째 미주", "같은 자리 각주")]
+      and [r.get("en") for r in _ecell if r.get("en")] == ["칸 미주"] and [x for _, x in _P2.endnotes(_erd)] == ["첫째 미주", "칸 미주", "셋째 미주"]
+      and [b["type"] for b in _erd["blocks"]].count("endnotes") == 1 and _erd["blocks"][-1]["type"] == "endnotes" and not any("미주" in w for w in _erw) and _P2.validate(_erd) is None,
+      (_er1, _ecell, [b["type"] for b in _erd["blocks"]], _erw))
+
 # 다단 왕복 - 구역마다의 단이 구역 나누기(columns)로 돌아온다
 _cd = _P2.new_page("c", "다단")
 _cd["blocks"] = [{"id": "p1", "type": "p", "runs": [{"t": "한 단 머리글"}]}, {"id": "s1", "type": "break", "kind": "section", "columns": {"count": 2, "gap": 10}},

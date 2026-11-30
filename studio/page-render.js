@@ -52,6 +52,36 @@
     return out;
   }
 
+  // ---------------------------------------------------------------- 미주(PG-105) - 글 조각의 en(미주 글). 번호 = 로마자 소문자(i, ii …) 문서 순서, 글은 본문 끝의 묶음 블록 {type: "endnotes"}
+  /** 미주 번호 글(1 → i · 4 → iv) - 목록의 셋째 단계 번호와 같은 꼴에서 점을 뺀다 */
+  const roman = (n) => numberLabel(n, 2).slice(0, -1);
+  /** 문서의 미주를 문서 순서로 - [{block: 문단 id, text}]. 본문 문단과 표 칸(행·칸 순서)만 센다 - 머리말·꼬리말·글 상자 안의 en 은 미주가 아니다(Word 로는 글로 나간다).
+   *  page_doc.py endnotes 와 같은 규칙(tests/page_render_check.js) */
+  function endnoteList(doc) {
+    const out = [];
+    const runsOf = (b) => { for (const r of (b && Array.isArray(b.runs) ? b.runs : [])) if (r && typeof r.en === "string" && r.en) out.push({ block: b.id, text: r.en }); };
+    for (const b of (doc && doc.blocks) || []) {
+      if (!b) continue;
+      if (b.type === "table") { for (const row of b.rows || []) for (const c of (row && row.cells) || []) for (const x of (c && c.blocks) || []) runsOf(x); }
+      else runsOf(b);
+    }
+    return out;
+  }
+  /** 미주 묶음 요소의 안을 (다시) 채운다 - 가는 구분선 + 제목 "미주" + 항목마다 "번호. 글"(항목 data-k = 0부터의 순번) */
+  function fillEndnotes(el, doc, ctx = {}) {
+    const d = ctx.document || el.ownerDocument || document, list = endnoteList(doc);
+    const title = d.createElement("div"); title.className = "pg-en-title"; title.textContent = "미주";
+    const items = list.map((x, k) => {
+      const it = d.createElement("div"); it.className = "pg-en-item"; it.dataset.k = String(k);
+      const no = d.createElement("span"); no.className = "pg-en-no"; no.textContent = roman(k + 1) + ".";
+      const tx = d.createElement("span"); tx.className = "pg-en-text"; tx.textContent = x.text;
+      it.append(no, tx); return it;
+    });
+    el.replaceChildren(title, ...items);
+    el.dataset.count = String(list.length);
+    return el;
+  }
+
   /** 문단의 CSS(스타일 + 문단 속성) - 길이 mm · 글자 pt 그대로(인쇄 치수) */
   function blockCss(doc, block, ctx = {}) {
     const st = styleOf(doc, block.style), css = {};
@@ -182,7 +212,8 @@
       if (b.w) img.style.width = b.w + "mm"; if (b.h) img.style.height = b.h + "mm";
       el.appendChild(img);
       if (b.caption) { const c = d.createElement("div"); c.className = "pg-caption"; c.textContent = b.caption; Object.assign(c.style, blockCss(doc, { style: "caption" }, ctx)); el.appendChild(c); }
-    } else { el = d.createElement("div"); el.className = "pg-break " + (b.kind || "page"); el.dataset.label = { page: "쪽 나누기", column: "단 나누기", section: "구역 나누기" }[b.kind || "page"];
+    } else if (b.type === "endnotes") { el = d.createElement("div"); el.className = "pg-endnotes"; fillEndnotes(el, doc, { ...ctx, document: d }); }  // 문서 끝 미주 묶음 - 글은 문서의 en 에서 그 자리에서 모은다
+    else { el = d.createElement("div"); el.className = "pg-break " + (b.kind || "page"); el.dataset.label = { page: "쪽 나누기", column: "단 나누기", section: "구역 나누기" }[b.kind || "page"];
       if (b.kind === "section") { const c = b.columns || {}, n = c.count > 1 ? c.count : 1; el.dataset.cols = n; if (c.gap !== undefined) el.dataset.gap = c.gap; if (c.line && n > 1) el.dataset.line = "1"; el.dataset.label = `여기서부터 ${n}단`; } }
     el.dataset.id = b.id;
     return el;
@@ -285,7 +316,16 @@
 .pg-break.page { break-after: page; }  /* 인쇄 - 쪽 나누기만 쪽을 넘긴다. 단 나누기·구역 나누기는 같은 쪽에서 이어진다(전에는 셋 다 쪽을 넘겨 다단 문서의 인쇄 쪽 수가 늘었다) */
 .pg-break::after { content: attr(data-label); position: absolute; top: -.7em; left: 50%; transform: translateX(-50%); background: #fff; padding: 0 8px; font-size: 8pt; color: #999; }
 .nt-link { color: #1a5fb4; text-decoration: underline; }
-[data-fn]::after { content: attr(data-fnn); vertical-align: super; font-size: .62em; line-height: 1; font-weight: 400; font-style: normal; text-decoration: none; color: var(--accent, #c8553d); margin-left: .5px; }
+[data-fn]::after, [data-en]::after { content: attr(data-fnn); vertical-align: super; font-size: .62em; line-height: 1; font-weight: 400; font-style: normal; text-decoration: none; color: var(--accent, #c8553d); margin-left: .5px; }
+[data-en]::after { content: attr(data-enn); }
+[data-fn][data-en]::after { content: attr(data-fnn) "," attr(data-enn); }  /* 한 조각에 각주와 미주가 같이 걸리면 둘 다(1,i) */
+.pg-endnotes { margin: 14pt 0 0; font-size: 9pt; line-height: 1.4; color: #333; }
+.pg-endnotes::before { content: ""; display: block; width: 33%; border-top: .5pt solid #8a857d; margin-bottom: 3pt; }  /* 구분선은 왼쪽 1/3 만(각주와 같다) */
+.pg-en-title { font-size: 8.5pt; font-weight: 700; color: #555; margin-bottom: 2pt; }
+.pg-en-item { display: flex; gap: 4pt; white-space: pre-wrap; overflow-wrap: anywhere; }
+.pg-en-no { flex: none; min-width: 2.4em; text-align: right; }
+#ed .pg-en-item { cursor: pointer; } #ed .pg-en-item:hover { background: rgba(0, 0, 0, .04); }
+@media print { #ed .pg-en-item:hover { background: none; } }
 [data-ruby] { position: relative; }
 [data-ruby]::before { content: attr(data-ruby); position: absolute; left: 50%; bottom: 100%; transform: translateX(-50%); font-size: .55em; line-height: 1.1; white-space: nowrap; font-weight: 400; font-style: normal; text-decoration: none; pointer-events: none; }
 .pg-obj { position: absolute; box-sizing: border-box; pointer-events: auto; }
@@ -304,5 +344,5 @@
 `;
   function injectCss(d) { d = d || document; if (d.getElementById("pg-css")) return; const s = d.createElement("style"); s.id = "pg-css"; s.textContent = CSS; d.head.appendChild(s); }
 
-  root.NexaPage = { SIZES, LIST_INDENT, pageBox, styleOf, numberLabel, markers, blockCss, decorate, tableGrid, tableClass, tableLook, rowLook, cellLook, reserveOf, applyReserve, floatOf, applyFloat, blockEl, objectSvg, objectEl, renderInto, CSS, injectCss };
+  root.NexaPage = { SIZES, LIST_INDENT, pageBox, styleOf, numberLabel, markers, blockCss, decorate, tableGrid, tableClass, tableLook, rowLook, cellLook, reserveOf, applyReserve, floatOf, applyFloat, roman, endnoteList, fillEndnotes, blockEl, objectSvg, objectEl, renderInto, CSS, injectCss };
 })(typeof window !== "undefined" ? window : globalThis);

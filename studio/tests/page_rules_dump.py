@@ -10,4 +10,5 @@ import page_doc as P  # noqa: E402
 d = json.loads(sys.stdin.buffer.read().decode("utf-8"))
 sys.stdout.reconfigure(encoding="utf-8")
 print(json.dumps({"markers": P.list_markers(d["blocks"]), "box": P.page_box(d),
-                  "styles": {k: P.resolve_style(d, k) for k in ["body", "h1", "h2", "nope"]}}, ensure_ascii=False))
+                  "styles": {k: P.resolve_style(d, k) for k in ["body", "h1", "h2", "nope"]},
+                  "endnotes": [[P.roman(k), t] for k, t in P.endnotes(d)]}, ensure_ascii=False))

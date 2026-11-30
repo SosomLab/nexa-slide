@@ -12,7 +12,12 @@ const L = (id, kind, level = 0, extra = {}) => ({ id, type: "p", list: { kind, l
 const blocks = [L("a", "number"), L("b", "number"), L("c", "number", 1), L("d", "number", 1), L("e", "number", 2), L("f", "number"), L("g", "number", 1),
   { id: "x", type: "p", runs: [] }, L("h", "number"), L("i", "bullet"), L("j", "bullet", 1), L("k", "check"), L("l", "check", 0, { done: true }), L("m", "number", 0, { restart: true }),
   ...Array.from({ length: 30 }, (_, k) => L("z" + k, "number", k < 28 ? 1 : 2))];
-const doc = { kind: "page", page: { size: "B5", orient: "landscape", margin: { t: 10, r: 12, b: 14, l: 16 } },
+// 미주 - 본문 · 표 칸(행·칸 순서) · 머리말·글 상자 안은 세지 않는다
+blocks.push({ id: "en1", type: "p", runs: [{ t: "가", en: "첫째" }, { t: "나" }, { t: "다", en: "둘째", fn: "각주" }] },
+  { id: "ent", type: "table", cols: [1, 1], rows: [{ id: "r1", cells: [{ id: "c1", blocks: [{ id: "cp1", type: "p", runs: [{ t: "칸", en: "셋째" }] }] }, { id: "c2", blocks: [{ id: "cp2", type: "p", runs: [{ t: "칸2", en: "넷째" }] }] }] }] },
+  { id: "endnotes", type: "endnotes" });
+const doc = { kind: "page", page: { size: "B5", orient: "landscape", margin: { t: 10, r: 12, b: 14, l: 16 }, header: { blocks: [{ id: "h1", type: "p", runs: [{ t: "머리", en: "머리말 미주" }] }] } },
+  objects: [{ id: "o1", type: "shape", anchor: "x", blocks: [{ id: "ob", type: "p", runs: [{ t: "상자", en: "상자 미주" }] }] }],
   styles: { body: { font: "body", size: 10.5, line: 1.6, after: 6 }, h1: { name: "제목 1", based: "body", size: 20, bold: true, before: 12 }, h2: { based: "h1", size: 15 }, loop1: { based: "loop2" }, loop2: { based: "loop1", size: 9 } }, blocks };
 
 // 서버 규칙으로 같은 것을 계산(자식 파이썬 - 스크립트 파일로 부른다. Windows pyenv 의 python 은 .bat 래퍼라 -c 여러 줄이 깨진다)
@@ -22,6 +27,8 @@ try { ref = JSON.parse(r.stdout); } catch (e) { console.log("FAIL 서버 규칙�
 if (ref) {
   eq("목록 머리 기호 - 서버와 같다", P.markers(blocks), ref.markers);
   eq("쪽 상자 - 서버와 같다", P.pageBox(doc), ref.box);
+  eq("미주 순서·번호 - 서버(page_doc.endnotes · roman)와 같다(본문 · 표의 행·칸 · 머리말·글 상자 제외)", P.endnoteList(doc).map((x, k) => [P.roman(k + 1), x.text]), ref.endnotes);
+  eq("미주 - 문서에 미주가 넷 이상(서버 비교가 빈 목록끼리가 아님)", P.endnoteList(doc).length, 4);
   for (const k of ["body", "h1", "h2", "nope"]) eq(`스타일 풀기 ${k} - 서버와 같다`, P.styleOf(doc, k), ref.styles[k]);
 }
 eq("번호 꼴 - 1. a. i. 돌려 쓰기", [P.numberLabel(3, 0), P.numberLabel(27, 1), P.numberLabel(4, 2), P.numberLabel(12, 3), P.numberLabel(2, 4)], ["3.", "aa.", "iv.", "12.", "b."]);
@@ -85,5 +92,16 @@ eq("CSS - .nt-img(inline-block · 기준선) · 자리 글자 숨김(폭 0 · �
   P.renderInto(host, { styles: {} }, [{ id: "p1", type: "p", runs: [{ t: "가" }, { t: globalThis.NexaText.OBJ, img: { src: "assets/a.png", w: 12 } }] }], { document: d, asset: (s) => "/w/" + s });
   const p = host.children[0] || { children: [] }, sp = p.children[1] || { children: [] };
   eq("renderInto - 문단 안 그림 조각(.nt-img > img · 주소 = ctx.asset)", [p.children.length, sp.className, (sp.children[0] || {}).src], [2, "nt-img", "/w/assets/a.png"]); }
+// 미주 묶음 - blockEl 이 div.pg-endnotes(제목 "미주" + 항목 "번호. 글") · 다시 채우기(fillEndnotes)가 바뀐 글·번호를 따른다 · 번호 i ii … · CSS(표시 · 각주와 같이)
+{ const d = {}, mk = (tag) => ({ tag, ownerDocument: d, dataset: {}, children: [], style: {}, textContent: "", classList: { add() {} }, appendChild(x) { this.children.push(x); }, append(...x) { this.children.push(...x); }, replaceChildren(...x) { this.children = x; } });
+  d.createElement = mk;
+  const txt = (el) => el.children.map((c) => (c.children.length ? c.children.map((x) => x.textContent).join(" ") : c.textContent));
+  const e = P.blockEl(doc, { id: "endnotes", type: "endnotes" }, { document: d });
+  eq("미주 묶음 - div.pg-endnotes · 제목 + 항목(번호. 글) · data-k · 개수", [e.tag, e.className, e.dataset.id, txt(e), e.children[2].dataset.k, e.dataset.count], ["div", "pg-endnotes", "endnotes", ["미주", "i. 첫째", "ii. 둘째", "iii. 셋째", "iv. 넷째"], "1", "4"]);
+  const d2 = { ...doc, blocks: [{ id: "q", type: "p", runs: [{ t: "가", en: "바뀐 글" }] }] };
+  P.fillEndnotes(e, d2, { document: d });
+  eq("미주 묶음 - 다시 채우면 지금 문서의 미주로", [txt(e), e.dataset.count], [["미주", "i. 바뀐 글"], "1"]);
+  eq("미주 번호 글", [1, 2, 3, 4, 5, 9, 10, 19, 40].map(P.roman), ["i", "ii", "iii", "iv", "v", "ix", "x", "xix", "xl"]); }
+eq("CSS - 미주 표시(data-enn) · 각주와 같이(1,i) · 묶음(구분선·제목·항목)", [/\[data-en\]::after \{ content: attr\(data-enn\); \}/.test(P.CSS), /\[data-fn\]\[data-en\]::after \{ content: attr\(data-fnn\) "," attr\(data-enn\)/.test(P.CSS), /\.pg-endnotes::before/.test(P.CSS), /\.pg-en-title/.test(P.CSS), /\.pg-en-item/.test(P.CSS)], [true, true, true, true, true]);
 console.log(fails ? `\n실패 ${fails}` : `\n전부 통과 (${n}사례)`);
 process.exit(fails ? 1 : 0);

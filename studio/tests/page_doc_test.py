@@ -153,7 +153,8 @@ check("그림 조각 정규화 - 같은 그림 둘도 합치지 않는다 · 글
 import json  # noqa: E402
 import subprocess  # noqa: E402
 CASES = [[{"t": "앞", "b": True}, {"t": OBJ, "img": GI}, {"t": OBJ, "img": GI}, {"t": "뒤", "b": True}], [{"t": "xx", "img": GI}, {"t": "가" + OBJ}, {"t": OBJ}, {"t": "다", "img": "z"}, {"t": "라"}],
-         [{"t": OBJ, "img": {"src": "b.png"}, "i": True, "u": False}, {"t": "가", "i": True}], [{"t": "가", "b": False}, {"t": ""}, {"t": "나"}, {"t": "다", "b": 1}]]
+         [{"t": OBJ, "img": {"src": "b.png"}, "i": True, "u": False}, {"t": "가", "i": True}], [{"t": "가", "b": False}, {"t": ""}, {"t": "나"}, {"t": "다", "b": 1}],
+         [{"t": "가", "en": "미주", "fn": "각주", "b": True}, {"t": "나", "en": "미주", "fn": "각주", "b": True}, {"t": "다", "en": "다른"}, {"t": "라", "en": ""}, {"img": GI, "t": OBJ, "en": "x"}]]
 nexa_text = str(Path(__file__).resolve().parents[1] / "nexa-text.js").replace("\\", "/")
 try:
     js = subprocess.run(["node", "-e", f"require({json.dumps(nexa_text)}); const c = JSON.parse(require('fs').readFileSync(0, 'utf8')); process.stdout.write(JSON.stringify(c.map((r) => globalThis.NexaText.normalize(r))));"],
