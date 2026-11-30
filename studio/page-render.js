@@ -124,21 +124,23 @@
     for (const o of (doc && doc.objects) || []) if (o && o.type === "image" && o.wrap === "square" && o.rel === "para" && o.anchor === id) return { side: o.side === "right" ? "right" : "left", w: (+o.w || 0) + WRAP_GAP * 2, h: (+o.h || 0) + WRAP_GAP, y: Math.max(0, +o.y || 0) };
     return null;
   }
-  function applyFloat(el, f) {
+  function applyFloat(el, f, isList) {
     // 목록 문단의 글머리 자리(--pg-lx · --pg-ly) = 문단 안쪽 여백의 끝에서 글머리 폭만큼 왼쪽 · 그림이 왼쪽이면 그림 너비만큼 더 오른쪽(글머리가 글과 함께 그림 옆으로 간다 - Word 와 같다)
-    const pl = el.style.paddingLeft || "0mm", pt = el.style.paddingTop || "0mm";
-    const sig = f ? `${f.side}:${f.w}:${f.h}:${f.y}:${pl}:${pt}` : "", now = el.dataset.flSig || "";
+    const pl = el.style.paddingLeft || "0mm", pt = el.style.paddingTop || "0mm", li = !!isList;
+    const sig = f ? `${f.side}:${f.w}:${f.h}:${f.y}:${pl}:${pt}:${li}` : "", now = el.dataset.flSig || "";
     if (sig === now) return false;
     if (f) {
-      el.dataset.fl = f.side; el.dataset.flSig = sig; el.style.setProperty("--pg-fw", f.w + "mm"); el.style.setProperty("--pg-fh", f.h + "mm"); el.style.setProperty("--pg-fy", f.y + "mm");
-      el.style.setProperty("--pg-lx", `calc(${pl} - ${LIST_INDENT}mm${f.side === "left" ? ` + ${f.w}mm` : ""})`); el.style.setProperty("--pg-ly", pt);
+      // 목록 문단 + 왼쪽 그림: 그림 자리를 글머리 폭(LIST_INDENT)만큼 넓혀 글이 그만큼 더 오른쪽에서 시작하고, 글머리는 그림 여백이 끝나는 자리에 놓는다(그림에 가리지 않게 - 전에는 글머리 상자가 그림 위에 겹쳤다)
+      const lead = li && f.side === "left";
+      el.dataset.fl = f.side; el.dataset.flSig = sig; el.style.setProperty("--pg-fw", (f.w + (lead ? LIST_INDENT : 0)) + "mm"); el.style.setProperty("--pg-fh", f.h + "mm"); el.style.setProperty("--pg-fy", f.y + "mm");
+      el.style.setProperty("--pg-lx", lead ? `calc(${pl} + ${f.w}mm)` : `calc(${pl} - ${LIST_INDENT}mm)`); el.style.setProperty("--pg-ly", pt);
     } else { delete el.dataset.fl; delete el.dataset.flSig; for (const k of ["--pg-fw", "--pg-fh", "--pg-fy", "--pg-lx", "--pg-ly"]) el.style.removeProperty(k); }
     return true;
   }
   function decorate(el, block, doc, ctx, marker) {
     Object.assign(el.style, blockCss(doc, block, ctx));
     applyReserve(el, reserveOf(doc, block.id));
-    applyFloat(el, floatOf(doc, block.id));
+    applyFloat(el, floatOf(doc, block.id), !!block.list);
     el.classList.add("pg-p"); if (block.style) el.dataset.style = block.style;
     if (block.list) { el.classList.add("pg-li"); el.dataset.marker = marker || ""; el.dataset.list = block.list.kind; if (block.list.done) el.classList.add("done"); }
   }
