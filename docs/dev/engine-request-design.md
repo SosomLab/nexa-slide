@@ -46,6 +46,9 @@
 - `open` 으로 넣을 때 **중복 검사**: 같은 작업 공간·같은 원 요청이면 기존 엔진 요청에 덧붙인다(요청 폭주 방지). 비슷한 요청(같은 제목어)은 관리자가 병합.
 - 큐 파일은 허브·작업 공간 서버·CLI·개발 세션이 함께 쓴다 → 접근 로그처럼 **잠금 + 원자적 쓰기**(`hub/engine/requests.lock`).
 - 추적: `done` 에 `branch`·`commit`·`test`, `applied` 에 `appliedCommit`·`appliedAt`·`engineVersion`. 원 요청 reply 에 "엔진 <버전>(<커밋>)에서 적용" 표시.
+- **들어갔는가(landed · 04a9864 · 0.25.82)**: `engine_requests.landed(commit)` = True(HEAD 의 조상 **또는 같은 내용의 커밋이 HEAD 에 있음** - `git cherry HEAD c c~1` 이 모두 '-') · False · None(git 없음 · 모르는 커밋 · '-' 로 시작). `unmerged()` = `landed() is False`(모름은 막지 않음). 처리 커밋이 "main 을 받아 넣은" 병합 커밋이면 False 로 본다(처리 커밋은 보통 병합이 아니다 - 시험 참고 줄).
+- **자동 적용(settle)**: 엔진 상태 API(카드가 폴링)가 `settle(by="auto")` 를 부른다 - `done` 이고 `landed` 인 요청을 `applied`(appliedCommit = HEAD · 기록 by auto · 원 요청 재개)로. 조건: 10초에 한 번 · 이 프로세스가 코드를 읽은 뒤 `studio/*.py` 가 바뀌었으면(재시작 전 = 옛 코드) 하지 않는다 · working/open 은 손대지 않는다.
+- **카드의 "배포 불필요"**: `wsession.git_info().landed` = 작업 브랜치가 앞서 있지만 `git diff --name-only main...engine-dev` 가 비어 있음 · `engine_deploy.plan().noop` = 같은 조건(blockers 에 "배포할 변경이 없다"). 주의: 세 점 diff 라 **작업 브랜치에 cherry-pick 된 커밋만 있고 main 을 받아 넣지 않았으면 파일이 남아 landed/noop 이 False**(작업 브랜치가 main 을 받으면 True - 2026-11-30 협업 시험).
 - `working` 은 하나만(순차). 개발 세션이 끊기면 `working` 은 `open` 으로 되돌린다(웹 세션의 `_reconcile` 와 같은 보정).
 - `done` 뒤 **적용 전까지** 작업 공간 세션은 옛 엔진으로 돈다 — 원 요청은 `open` 에 "엔진 적용 대기 중" reply 로 남겨 사용자가 상태를 안다.
 - 요청 항목에 남기는 것: `from`(작업 공간 id·사용자·원 요청 id·덱·슬라이드), `text`, `evidence`(덱 조각 JSON·스크린샷 파일 경로 — 작업 공간 밖으로 복사하지 않고 **경로만**, 개발 세션은 읽기 전용으로 본다), `reply`, `branch`, `commit`, `test`(실행한 검증), 시각들.
