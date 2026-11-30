@@ -70,14 +70,21 @@
   /** 미주 묶음 요소의 안을 (다시) 채운다 - 가는 구분선 + 제목 "미주" + 항목마다 "번호. 글"(항목 data-k = 0부터의 순번) */
   function fillEndnotes(el, doc, ctx = {}) {
     const d = ctx.document || el.ownerDocument || document, list = endnoteList(doc);
+    // 표로 그린다(행 = 미주 하나) - 쪽 나눔(page-flow)이 표를 행 단위로 나누므로 미주가 길어도 쪽을 넘어 이어진다. 첫 행(구분선 + 제목)은 머리글 행(.head)이라 넘어간 쪽에도 되풀이된다
+    const body = d.createElement("tbody");
+    const head = d.createElement("tr"); head.className = "head pg-en-head";
+    const hc = d.createElement("td"); hc.colSpan = 2;
+    const rule = d.createElement("div"); rule.className = "pg-en-rule";
     const title = d.createElement("div"); title.className = "pg-en-title"; title.textContent = "미주";
+    hc.append(rule, title); head.appendChild(hc);
     const items = list.map((x, k) => {
-      const it = d.createElement("div"); it.className = "pg-en-item"; it.dataset.k = String(k);
-      const no = d.createElement("span"); no.className = "pg-en-no"; no.textContent = roman(k + 1) + ".";
-      const tx = d.createElement("span"); tx.className = "pg-en-text"; tx.textContent = x.text;
+      const it = d.createElement("tr"); it.className = "pg-en-item"; it.dataset.k = String(k);
+      const no = d.createElement("td"); no.className = "pg-en-no"; no.textContent = roman(k + 1) + ".";
+      const tx = d.createElement("td"); tx.className = "pg-en-text"; tx.textContent = x.text;
       it.append(no, tx); return it;
     });
-    el.replaceChildren(title, ...items);
+    body.append(head, ...items);
+    el.replaceChildren(body);
     el.dataset.count = String(list.length);
     return el;
   }
@@ -220,7 +227,7 @@
       if (b.w) img.style.width = b.w + "mm"; if (b.h) img.style.height = b.h + "mm";
       el.appendChild(img);
       if (b.caption) { const c = d.createElement("div"); c.className = "pg-caption"; c.textContent = b.caption; Object.assign(c.style, blockCss(doc, { style: "caption" }, ctx)); el.appendChild(c); }
-    } else if (b.type === "endnotes") { el = d.createElement("div"); el.className = "pg-endnotes"; fillEndnotes(el, doc, { ...ctx, document: d }); }  // 문서 끝 미주 묶음 - 글은 문서의 en 에서 그 자리에서 모은다
+    } else if (b.type === "endnotes") { el = d.createElement("table"); el.className = "pg-endnotes"; fillEndnotes(el, doc, { ...ctx, document: d }); }  // 문서 끝 미주 묶음 - 글은 문서의 en 에서 그 자리에서 모은다
     else { el = d.createElement("div"); el.className = "pg-break " + (b.kind || "page"); el.dataset.label = { page: "쪽 나누기", column: "단 나누기", section: "구역 나누기" }[b.kind || "page"];
       if (b.kind === "section") { const c = b.columns || {}, n = c.count > 1 ? c.count : 1; el.dataset.cols = n; if (c.gap !== undefined) el.dataset.gap = c.gap; if (c.line && n > 1) el.dataset.line = "1";
         const wr = colRatio(c); if (wr) el.dataset.widths = wr.join(",");  // 너비가 다른 단 - 단마다 너비 비율(쪽 나눔이 읽는다)
@@ -329,11 +336,12 @@
 [data-fn]::after, [data-en]::after { content: attr(data-fnn); vertical-align: super; font-size: .62em; line-height: 1; font-weight: 400; font-style: normal; text-decoration: none; color: var(--accent, #c8553d); margin-left: .5px; }
 [data-en]::after { content: attr(data-enn); }
 [data-fn][data-en]::after { content: attr(data-fnn) "," attr(data-enn); }  /* 한 조각에 각주와 미주가 같이 걸리면 둘 다(1,i) */
-.pg-endnotes { margin: 14pt 0 0; font-size: 9pt; line-height: 1.4; color: #333; }
-.pg-endnotes::before { content: ""; display: block; width: 33%; border-top: .5pt solid #8a857d; margin-bottom: 3pt; }  /* 구분선은 왼쪽 1/3 만(각주와 같다) */
+.pg-endnotes { border-collapse: collapse; border-spacing: 0; width: 100%; table-layout: auto; margin: 14pt 0 0; font-size: 9pt; line-height: 1.4; color: #333; }
+.pg-endnotes td { border: 0; padding: 0; vertical-align: top; text-align: left; font-weight: 400; }
+.pg-en-rule { width: 33%; border-top: .5pt solid #8a857d; margin-bottom: 3pt; }  /* 구분선은 왼쪽 1/3 만(각주와 같다) */
 .pg-en-title { font-size: 8.5pt; font-weight: 700; color: #555; margin-bottom: 2pt; }
-.pg-en-item { display: flex; gap: 4pt; white-space: pre-wrap; overflow-wrap: anywhere; }
-.pg-en-no { flex: none; min-width: 2.4em; text-align: right; }
+.pg-en-no { width: 2.6em; padding-right: 4pt !important; text-align: right !important; white-space: nowrap; }
+.pg-en-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 #ed .pg-en-item { cursor: pointer; } #ed .pg-en-item:hover { background: rgba(0, 0, 0, .04); }
 @media print { #ed .pg-en-item:hover { background: none; } }
 [data-ruby] { position: relative; }
