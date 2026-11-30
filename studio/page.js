@@ -1861,10 +1861,27 @@
       const line = down ? B.reduce((a, r) => (r.top < a.top ? r : a)) : B.reduce((a, r) => (r.bottom > a.bottom ? r : a));  // 갈 줄 = 다음 조각의 첫 줄 · 앞 조각의 마지막 줄
       const row = B.filter((r) => Math.abs((r.top + r.bottom) / 2 - (line.top + line.bottom) / 2) < (line.bottom - line.top) / 2);
       const aLeft = Math.min(...A.map((r) => r.left)), bLeft = Math.min(...B.map((r) => r.left)), rowRight = Math.max(...row.map((r) => r.right));
-      const x = Math.max(bLeft + 1, Math.min(rowRight - 1, bLeft + (c.x - aLeft))), y = (line.top + line.bottom) / 2;
-      const pt = document.caretRangeFromPoint ? document.caretRangeFromPoint(x, y) : null; if (!pt || !host.contains(pt.startContainer)) return;
+      const x = Math.max(bLeft + 1, Math.min(rowRight - 1, bLeft + (c.x - aLeft))), y = (line.top + line.bottom) / 2, half = (line.bottom - line.top) / 2;
+      // 그 줄의 글자들 가운데 가로 자리가 가장 가까운 글자의 앞(왼쪽 반) 또는 뒤(오른쪽 반)에 놓는다. 좌표로 찾는 caretRangeFromPoint 는 보이는 영역만 잡아, 갈 줄이 화면 밖이면 엉뚱한 데 놓였다.
+      //   줄의 마지막 글자 뒤는 다음 줄 머리와 같은 자리라(화면에는 다음 줄에 보인다) 그 글자 앞까지만 간다
+      const w = document.createTreeWalker(host, 4), rg = document.createRange(); let n, best = null, lastOnRow = null;
+      while ((n = w.nextNode())) {
+        const pe = n.parentElement.closest(".pg-colpart"); if ((pe && pe.parentNode === host ? pe : null) !== segs[to]) continue;
+        rg.selectNodeContents(n); if (![...rg.getClientRects()].some((r) => Math.abs((r.top + r.bottom) / 2 - y) < half)) continue;
+        for (let i = 0; i < n.data.length; i++) {
+          rg.setStart(n, i); rg.setEnd(n, i + 1); const r = rg.getClientRects()[0]; if (!r || !(r.width > 0) || Math.abs((r.top + r.bottom) / 2 - y) >= half) continue;
+          const dl = Math.abs(x - r.left), dr = Math.abs(x - r.right);
+          if (!best || dl < best.d) best = { node: n, off: i, d: dl, r };
+          if (!best || dr < best.d) best = { node: n, off: i + 1, d: dr, r, end: true };
+          if (!lastOnRow || r.right >= lastOnRow.r.right) lastOnRow = { node: n, off: i, r };
+        }
+      }
+      if (!best) return;
+      if (best.end && lastOnRow && best.node === lastOnRow.node && best.off === lastOnRow.off + 1) best = lastOnRow;
       e.preventDefault();
-      if (e.shiftKey && g.extend) g.extend(pt.startContainer, pt.startOffset); else g.collapse(pt.startContainer, pt.startOffset);
+      if (e.shiftKey && g.extend) g.extend(best.node, best.off); else g.collapse(best.node, best.off);
+      const sc = $("#scroll"), sr = sc.getBoundingClientRect(), tr = best.r;  // 간 줄이 화면 밖이면 보이게
+      if (tr.top < sr.top + 24) sc.scrollTop -= sr.top + 80 - tr.top; else if (tr.bottom > sr.bottom - 24) sc.scrollTop += tr.bottom - sr.bottom + 80;
     });
     // 세 번 클릭 = 문단 전체: 꼬리 조각이 블록이라 브라우저는 그 조각만 고른다 - 조각이 있는 문단이면 문단 전체로 넓힌다
     $("#ed").addEventListener("click", (e) => {
