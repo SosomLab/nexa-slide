@@ -19,9 +19,9 @@
         if (el.scrollLeft !== before) e.preventDefault();  // 끝에 닿았으면 그대로 둔다(화면 스크롤로 넘어가게)
       }, { passive: false });
     }
-    for (const el of document.querySelectorAll("#tools")) overflowBar(el);
+    for (const el of document.querySelectorAll("#tools, #ftb")) overflowBar(el);
 
-    /** 한 줄 도구줄에서 넘치는 것을 끝의 ⋯ 단추 뒤 창으로 모은다(페이지·시트 #tools) - 가운데 칸이 좁아도 모든 단추에 한 번에 닿게.
+    /** 한 줄 도구줄에서 넘치는 것을 끝의 ⋯ 단추 뒤 창으로 모은다(페이지·시트 #tools · 슬라이드 서식 줄 #ftb) - 가운데 칸이 좁아도 모든 단추에 한 번에 닿게.
      *  넘친 요소는 **그 도구줄 안**의 창(.nx-morepop - position: fixed)으로 옮긴다: 도구줄에 건 클릭·mousedown 위임이 그대로 먹는다.
      *  도구줄 너비가 바뀌거나(ResizeObserver) 단추가 더해지면(MutationObserver) 다시 나눈다. display: contents 묶음(#fmtMarks)은 통째로 한 단위 */
     function overflowBar(el) {
@@ -44,6 +44,7 @@
       const same = (x, y) => x.length === y.length && x.every((n, i) => n === y[i]);
       function layout() {
         raf = 0;
+        if (more.parentNode !== el) { pop.replaceChildren(); pop.hidden = true; more.classList.remove("on"); }  // 도구줄이 통째로 다시 그려졌다(슬라이드 서식 줄 innerHTML) - 창은 닫고 새로 나눈다
         while (pop.firstChild) el.insertBefore(pop.firstChild, more.parentNode === el ? more : null);  // 되돌려 놓고 처음부터 잰다
         el.appendChild(more); el.appendChild(pop); more.hidden = true;
         const items = [...el.children].filter((n) => !own(n)), cs = getComputedStyle(el), gap = parseFloat(cs.columnGap) || 0;
