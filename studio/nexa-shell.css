@@ -1,11 +1,11 @@
-/* 편집기 공용 뼈대 스타일(PG-012) - 슬라이드(index.html) · 시트(sheet.html)가 같이 쓴다. 색·그림자 토큰 · 바탕 · 칩·아이콘 단추 · 머리줄 · 상태 칩 · 세션 칩과 창 · 메뉴.
+/* 편집기 공용 뼈대 스타일(PG-012) - 슬라이드(index.html) · 시트(sheet.html) · 페이지(page.html)가 같이 쓴다. 색·그림자 토큰 · 바탕 · 칩·아이콘 단추 · 머리줄 · 상태 칩 · 세션 칩과 창 · 메뉴.
    화면마다 다른 것(제목 · 배너 · 토스트 · 대화 상자 · 옆 패널)은 각 화면의 <style> 에 남아 있다. 이 파일은 화면의 <style> 보다 먼저 불러온다(화면 쪽 규칙이 이긴다).
    옆 패널 = nexa-side.css · 요청 목록 = nexa-requests.css · 덱 탭 = nexa-decktabs.js */
 :root {
   --p: #A91F24; --pc: #FFDAD6; --onpc: #410004;
   --bg: #F4F1F1; --card: #FFFFFF; --tone: #F2EFEF; --tone2: #ECE8E8; --ink: #1F1B1B; --ink2: #534343; --line: #D8C2C0;
   --ok: #146C2E; --okc: #C4EED0; --warnc: #FFDEA6; --warn: #7D5700; --info: #0B4A9E; --infoc: #D6E3FF; --err: #BA1A1A;
-  --r: 16px; --font: "Malgun Gothic", "맑은 고딕", sans-serif;
+  --mark: #E5484D; --r: 16px; --font: "Malgun Gothic", "맑은 고딕", sans-serif;
   --sh1: 0 1px 2px rgba(0,0,0,.08); --sh2: 0 6px 24px rgba(0,0,0,.16);
 }
 * { box-sizing: border-box; }

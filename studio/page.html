@@ -10,32 +10,19 @@
 <script src="menu.js"></script>
 <script src="lightbox.js"></script>
 <script src="search.js"></script>
+<link rel="stylesheet" href="nexa-shell.css">
 <style>
-  /* 페이지 편집기 - 머리 막대·상태 칩·배너·토스트는 슬라이드·시트와 같은 id 를 쓴다(공용 스타일로 뽑는 것은 PG-012) */
-  /* 화면 색은 슬라이드·시트 편집기와 같은 값(한 기준 - index.html :root) */
-  :root { --bg: #F4F1F1; --ink: #1F1B1B; --line: #D8C2C0; --accent: #A91F24; --muted: #7a756d; --paper: #fff;
-    /* 공용 요청 패널(nexa-requests.css)·세션 창(wsession.js)이 쓰는 이름 - 슬라이드·시트 편집기와 같은 뜻 */
-    --p: var(--accent); --pc: #FFDAD6; --tone: #F2EFEF; --tone2: #ECE8E8; --ink2: #534343; --ok: #146C2E; --okc: #C4EED0; --warn: #7D5700; --warnc: #FFDEA6;
-    --info: #0B4A9E; --infoc: #D6E3FF; --err: #BA1A1A; --mark: #fff3b0; --sh1: 0 1px 3px rgba(0,0,0,.12); --sh2: 0 18px 60px rgba(0,0,0,.3); --font: inherit; }
-  * { box-sizing: border-box; }
-  html, body { height: 100%; margin: 0; }
-  body { font: 13px/1.5 "Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; color: var(--ink); background: var(--bg); display: flex; flex-direction: column; }
-  header { display: flex; align-items: center; gap: 10px; padding: 6px 12px; background: #fff; border-bottom: 1px solid var(--line); }
+  /* 페이지 편집기 - 색·그림자 토큰 · 바탕 · 칩·아이콘 단추 · 머리줄 · 상태·세션 칩 · 메뉴 = 공용 nexa-shell.css(PG-012 - 슬라이드·시트와 같은 값). 여기는 페이지 화면만의 것 */
+  :root { --accent: #A91F24; --muted: #7a756d; --paper: #fff; }
+  body { overflow: visible; }  /* 본문은 #scroll 이 스크롤한다 - 인쇄 때 쪽이 잘리지 않게 body 는 자르지 않는다 */
+  /* 문서(종이 · 인쇄 쪽 사본 · 쪽 미리보기 사본)가 물려받는 글꼴·줄 높이는 화면 뼈대와 따로 묶는다 - 글꼴을 직접 정하지 않은 것(표 칸 · 각주 · 머리말 · 글 상자)이 화면 글꼴을 따라 바뀌지 않게 */
+  #paper, #printPages, #railMini { font: 13px/1.5 "Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; }
   header .title { font-weight: 700; font-size: 14px; border: 0; background: transparent; min-width: 120px; flex: 0 1 360px; padding: 4px 6px; border-radius: 6px; }
   header .title:hover, header .title:focus { background: #f4f2ee; outline: none; }
-  .chip { display: inline-block; padding: 2px 8px; border-radius: 999px; background: var(--tone); font-size: 11px; white-space: nowrap; }
-  .chip.saved { background: #e3f1e6; color: #24693a; } .chip.dirty { background: #fff0d6; color: #8a5a00; } .chip.error, .chip.conflict { background: #fde2dd; color: #a3301c; }
-  .chip.sm { padding: 3px 10px; font-size: 12px; border: 0; cursor: pointer; font-family: inherit; } .chip.primary { background: var(--p); color: #fff; font-weight: 700; }
+  #pageInfo { padding: 3px 10px; font-size: 12px; }  /* 쪽 수·종이·글자 수 - 누르는 것이 아닌 표시 칩 */
   .hint { color: var(--ink2); font-size: 12px; } .spin { display: inline-block; width: 10px; height: 10px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: sp 0.8s linear infinite; vertical-align: -1px; }
   @keyframes sp { to { transform: rotate(360deg); } }
-  #sessChip { cursor: pointer; } #sessChip.on { background: var(--okc); color: var(--ok); } #sessChip.busy { background: var(--infoc); color: var(--info); } #sessChip.off { background: var(--tone2); color: var(--ink2); }
-  #sessChip .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
-  #sessDlg { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 110; display: none; align-items: center; justify-content: center; } #sessDlg.show { display: flex; }
-  #sessDlg .box { background: #fff; border-radius: 18px; padding: 18px 22px; width: min(640px, 94vw); max-height: 86vh; overflow-y: auto; box-shadow: var(--sh2); display: flex; flex-direction: column; gap: 10px; }
-  #sessDlg .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; } #sessDlg label.f { display: block; font-weight: 700; font-size: 12px; margin: 6px 0 3px; }
-  #sessDlg select, #sessDlg input[type=text] { font: inherit; padding: 6px 9px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
-  #sessDlg .ev { font: 12px Consolas, monospace; background: var(--tone); border-radius: 10px; padding: 8px 10px; max-height: 46vh; overflow-y: auto; white-space: pre-wrap; word-break: break-all; }
-  #sessDlg .ev .e { padding: 1px 0; border-bottom: 1px dashed var(--tone2); } #sessDlg .ev .e.err, #sessDlg .ev .e.warn { color: var(--err); } #sessDlg .ev .e.turn\.end { color: var(--ok); }
+  #sessDlg .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
   /* 본문 + 오른쪽 패널(속성 · 요청 · 기록 · 변경 - 슬라이드·시트와 같은 구조 · 공용 nexa-side.js/.css · 요청은 nexa-reqpanel.js). [AI 요청] 단추로 여닫는다 */
   #side button.chip { border: 0; cursor: pointer; font: inherit; font-size: 12px; padding: 3px 10px; background: var(--tone2); color: var(--ink); display: inline-flex; align-items: center; }
   #side button.chip:disabled { opacity: .45; cursor: default; }
@@ -57,10 +44,7 @@
   #ed > .req-on { box-shadow: -3px 0 0 var(--accent); }  /* 요청 대상으로 잡힌 블록 표시(요청 칸에 초점이 있을 때) */
   .sp { flex: 1; }
   header select { font: inherit; padding: 3px 4px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
-  /* 머리줄 단추는 슬라이드와 같은 모양(.chip.sm · .chip.primary · .ib) */
-  header button.chip:hover { filter: brightness(.96); } header .chip.primary:hover { filter: brightness(1.08); }
-  .ib { border: 0; background: none; border-radius: 8px; height: 30px; min-width: 30px; padding: 0 7px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; white-space: nowrap; font: inherit; cursor: pointer; }
-  .ib:hover { background: var(--tone2, #eee); }
+  /* 머리줄 단추(.chip.sm · .chip.primary · .ib)의 모양은 공용 nexa-shell.css */
   /* 왼쪽 쪽 미리보기 레일 - 슬라이드 편집기의 미리보기 레일(#left · .thumb · .num)과 같은 모양·같은 기본 폭 */
   #rail { width: var(--railW, 226px); flex: none; position: relative; display: flex; min-height: 0; background: var(--bg); border-right: 1px solid var(--line); }
   body.norail #rail { display: none; }
@@ -151,9 +135,7 @@
   .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
   #toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%) translateY(20px); background: #222; color: #fff; padding: 8px 14px; border-radius: 8px; opacity: 0; pointer-events: none; transition: .18s; white-space: pre-line; z-index: 50; }
   #toast.show { opacity: 1; transform: translateX(-50%); }
-  .menu { position: fixed; z-index: 60; background: #fff; border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.14); padding: 4px; min-width: 160px; }
-  .menu button { display: flex; gap: 8px; width: 100%; border: 0; background: transparent; padding: 6px 10px; font: inherit; text-align: left; border-radius: 6px; cursor: pointer; }
-  .menu button:hover { background: #f4f2ee; } .menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; } .menu .h { padding: 4px 10px; color: var(--muted); font-size: 11px; } .menu .k { margin-left: auto; color: var(--muted); }
+  .menu { min-width: 160px; }  /* 메뉴 모양은 공용 nexa-shell.css - 페이지는 짧은 메뉴가 많아 최소 너비만 좁게 */
   /* 인쇄 - 화면의 쪽 나눔 그대로: 쪽 경계에 끼운 빈 자리(빈 줄 · 빈 행 · 민 블록)가 강제 쪽 나눔이 된다. 여백·머리말·꼬리말·쪽 번호는 @page(page.js 가 만든다),
      개체(도형·글 상자)는 인쇄 직전에 매인 문단 안으로 옮겨 그 문단을 따라 찍힌다(page.js enterPrint) */
   .pg-colline { position: absolute; width: 0; border-left: .5pt solid #8a8a8a; pointer-events: none; }  /* 단 사이 구분선(columns.line - page.js drawColLines) */
@@ -161,7 +143,7 @@
   @media print {
     header, #tools, #banner, #engNotice, #toast, #side, #rail, #sessDlg, #sheets, #fnMeasure, .pg-obj-h, .nx-h, .dlg-back, #findBar { display: none !important; }
     body:not(.print-sheets) #covers, body:not(.print-sheets) #objs, body:not(.print-sheets) #objsBack, body:not(.print-sheets) #fnotes { display: none !important; }
-    html, body { height: auto; } body { display: block; background: #fff; } #main { display: block; } #scroll { padding: 0; overflow: visible; }
+    html, body { height: auto; } body { display: block; background: #fff; overflow: visible; } #main { display: block; } #scroll { padding: 0; overflow: visible; }
     /* 1단 문서 - 본문을 한 줄기로 찍고, 화면에서 끼운 빈 자리를 쪽 넘김으로 바꾼다 */
     body:not(.print-sheets) #paper { padding: 0 !important; width: auto !important; min-height: 0 !important; zoom: 1 !important; margin: 0; } body:not(.print-sheets) #ed { min-height: 0; }
     body:not(.print-sheets) .pg-gap { display: block !important; width: auto; height: 0 !important; break-before: page; }
