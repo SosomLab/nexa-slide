@@ -102,7 +102,8 @@
   const font = (k) => { const fs = FO || (T && T.fonts), r = fontRole(k); return (fs && (fs[r] || fs.body) ? (fs[r] || fs.body).css : "'Malgun Gothic', sans-serif").replace(/"/g, "'"); };
 
   // ---------- 인라인 강조 ----------
-  const MARK = /\*\*(.+?)\*\*|==(.+?)==|\[\[([#\w-]+)\|(.+?)\]\]|__(.+?)__|(?<![\w*])\*([^*\s](?:[^*]*?[^*\s])?)\*(?![\w*])|~~(.+?)~~|\^\{(.+?)\}|_\{(.+?)\}|\[\[(?:link|url):(\S+?)\|(.+?)\]\]|\[\[bg:([#\w-]+)\|(.+?)\]\]/g;
+  const MARK = /\*\*(.+?)\*\*|==(.+?)==|\[\[([#\w-]+(?:,bg:[#\w-]+)?)\|(.+?)\]\]|__(.+?)__|(?<![\w*])\*([^*\s](?:[^*]*?[^*\s])?)\*(?![\w*])|~~(.+?)~~|\^\{(.+?)\}|_\{(.+?)\}|\[\[(?:link|url):(\S+?)\|(.+?)\]\]|\[\[bg:([#\w-]+)\|(.+?)\]\]/g;
+  // [[색,bg:색|글]] = 글자색과 형광을 같이([[…]] 꼴은 서로 겹쳐 적을 수 없어 한 꼴로 적는다)
   // **굵게** ==강조== [[색|글]] __밑줄__ *기울임* ~~취소선~~ ^{위첨자} _{아래첨자} [[link:url|글]](글자 링크, #3 = 슬라이드) [[bg:색|글]](형광펜 배경) - common._MARK 와 같다
   function runs(text, page, base) {
     // 강조는 겹쳐 쓸 수 있다 - 안쪽 글을 다시 풀어 바깥 스타일과 합친다(예: [[s1|**굵은 색 글자**]], **[[s1|색]]**). common.runs 와 같은 규칙
@@ -122,7 +123,7 @@
       else if (m[9] !== undefined) push(m[9], { sub: true });
       else if (m[11] !== undefined) push(m[11], { link: m[10] });
       else if (m[13] !== undefined) push(m[13], { bg: m[12] });
-      else push(m[4], { color: m[3] });
+      else { const cb = m[3].split(",bg:"); push(m[4], cb[1] ? { color: cb[0], bg: cb[1] } : { color: cb[0] }); }
       pos = re.lastIndex;
     }
     if (pos < s.length) out.push([s.slice(pos), { ...b }]);

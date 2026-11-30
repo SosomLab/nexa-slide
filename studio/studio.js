@@ -794,6 +794,8 @@
   const hasStroke = (x) => ["rect", "ellipse", "pill", "text", "shape"].includes(x.type);
   const hasColor = (x) => TEXTY.has(x.type) || x.type === "bullets" || isLine(x);
   function palette(anchor, cur, allowNone, apply) {
+    // 공용 색 고르기 창(nexa-color.js - 페이지·시트와 같은 창): 테마 색(이름으로 저장 - 템플릿을 바꾸면 따라 바뀐다) + 표준 색·직접 고르기(#rrggbb 로 저장)
+    if (window.NexaColor) return NexaColor.open(anchor, { value: typeof cur === "string" ? cur : "", groups: (S.tokens && S.tokens.groups) || {}, color: (c) => Render.color(c), allowNone: !!allowNone, noneLabel: "없음", onPick: (v) => apply(v || "") });
     const T = S.tokens, groups = Object.entries(T.groups || {});
     const items = [];
     if (allowNone) items.push({ label: "없음", on: !cur, act: () => apply("") });
@@ -2066,7 +2068,7 @@ ${names}
       else if (e.key === "Tab") { e.preventDefault(); const cur = S.editing && S.editing.el; endEdit(true); const el2 = elById(el.id); if (el2) { const next = moveCellCursor(el2, 0, e.shiftKey ? -1 : 1); startCellEdit(el2, next); } }
       else if (e.key === "Enter" && ed.contentEditable === "true" && !rich) { e.preventDefault(); document.execCommand("insertText", false, "\n"); }
     });
-    ed.addEventListener("blur", () => endEdit(true));
+    ed.addEventListener("blur", () => { if (window.NexaColor && NexaColor.busy()) return; endEdit(true); });  // 색 고르기 창(직접 고르기)이 초점을 가져간 동안은 편집을 끝내지 않는다
   }
   /** 글 요소 편집을 공용 글 편집 엔진(nexa-text - 페이지 편집기와 같은 것)으로: 표기(**굵게** 등)를 보이는 서식으로 고치고 Ctrl+B·I·U 가 듣는다.
    *  덱에는 전과 같은 표기 글로 적는다 - 손대지 않은 줄은 원래 표기 그대로(다시 적으며 표기가 달라져 헛저장이 나지 않게) (PG-108) */
@@ -2137,7 +2139,7 @@ ${names}
       if (e.key === "Escape" || (e.key === "Enter" && (e.ctrlKey || e.metaKey))) { e.preventDefault(); endEdit(true); }
       else if (e.key === "Enter" && ed.contentEditable === "true" && !rich) { e.preventDefault(); document.execCommand("insertText", false, "\n"); }
     });
-    ed.addEventListener("blur", () => endEdit(true));
+    ed.addEventListener("blur", () => { if (window.NexaColor && NexaColor.busy()) return; endEdit(true); });  // 색 고르기 창(직접 고르기)이 초점을 가져간 동안은 편집을 끝내지 않는다
   }
   function endEdit(commit) {
     const E = S.editing; if (!E) return;
@@ -3096,7 +3098,15 @@ ${names}
     // 서식 줄
     $("#ftb").addEventListener("click", onFtb); $("#ftb").addEventListener("change", onFtb);
     // 글 편집 중의 글자 서식 단추 - 공용 컴포넌트(nexa-format.js)가 편집 상자의 선택에 건다
-    NexaFormat.bind($("#ftb"), () => (S.editing && S.editing.rich ? S.editing.rich.ed : null), { after: () => { if (S.editing && S.editing.rich) NexaFormat.sync($("#ftb"), S.editing.rich.ed.state().marks); } });
+    // 글 편집 중 서식 줄 - 글자색·형광은 공용 색 고르기 창(nexa-color.js)으로: 고른 글자 구간에만 건다(한 글 상자 안에서 글자마다 다른 색). 값 = 테마 색 이름 또는 #rrggbb → 표기 [[색|글]] · [[bg:색|글]]
+    NexaFormat.bind($("#ftb"), () => (S.editing && S.editing.rich ? S.editing.rich.ed : null), {
+      after: () => { if (S.editing && S.editing.rich) NexaFormat.sync($("#ftb"), S.editing.rich.ed.state().marks); },
+      focus: () => { const h = S.editing && S.editing.rich && S.editing.rich.host; if (h && document.activeElement !== h) h.focus(); },
+      pick: (k, anchor, apply, cur) => NexaColor.open(anchor, {
+        value: cur || "", groups: (S.tokens && S.tokens.groups) || {}, color: (c) => Render.color(c), noneLabel: k === "c" ? "색 없음(요소의 글자색)" : "형광 없음", onPick: apply,
+        onClose: () => { const h = S.editing && S.editing.rich && S.editing.rich.host; if (h && document.activeElement !== h) h.focus(); },  // 직접 고르기의 색 입력이 초점을 가져갔으면 편집 상자로 돌려놓는다
+      }),
+    });
     // 메모 팝오버 · 보낼 요청 바
     $("#memoTa").addEventListener("input", memoInput);
     attWire($("#memoTa"), "memo"); attWire($("#memo"), "memo");

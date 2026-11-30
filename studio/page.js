@@ -423,6 +423,21 @@
   const tAddCol = (x, ci, d) => { x.cols.splice(ci + d, 0, x.cols[ci]); for (const r of x.rows) r.cells.splice(ci + d, 0, newCell()); return x; };
   const tDelCol = (x, ci) => { x.cols.splice(ci, 1); for (const r of x.rows) r.cells.splice(ci, 1); return x; };
   const CELL_FILLS = [["", "없음"], ["#eeeeee", "회색"], ["#fff59d", "노랑"], ["#e3f2fd", "하늘"], ["#e8f5e9", "연두"]];
+  /** 프리셋 단추 묶음(.pseg) 끝에 [색…] 단추를 붙인다 - 누르면 공용 색 고르기 창(nexa-color.js)이 뜨고, 고른 값은 그 묶음의 단추를 누른 것과 같은 길로 간다(bindColorMore).
+   *  list 에 없는 지금 값은 "지금 색" 단추로 보인다 */
+  const withNow = (list, now) => (now && !list.some(([v]) => v === now) ? [...list, [now, "지금 색"]] : list);
+  const moreColor = (html, attr, now) => html.replace(/<\/div>$/, `<button type="button" data-colormore="${attr}" data-now="${esc(now || "")}" title="다른 색 고르기(표준 색 · 직접 고르기)">색…</button></div>`);
+  function bindColorMore() {
+    $("#side").addEventListener("click", (e) => {
+      const cm = e.target.closest("[data-colormore]"); if (!cm || !window.NexaColor) return;
+      e.stopPropagation(); e.preventDefault();
+      const attr = cm.dataset.colormore, key = attr.replace(/-([a-z])/g, (_, ch) => ch.toUpperCase());
+      NexaColor.open(cm, {
+        value: cm.dataset.now || "", groups: attr === "po-lc" ? { "테마 색": ["accent", "ink", "muted"] } : {}, color: (c) => ctx.color(c), noneLabel: attr === "po-lc" ? "검정(기본)" : "없음",
+        onPick: (v) => { if (!cm.isConnected) return; const b = document.createElement("button"); b.hidden = true; b.dataset[key] = v || ""; cm.parentNode.appendChild(b); b.click(); },
+      });
+    }, true);
+  }
   /** 속성 탭의 표 절 - 표 / 행 / 열 / 칸(이름·순서는 슬라이드 표 속성과 맞춘다). 같은 일을 칸의 오른쪽 단추 메뉴로도 한다 */
   function tableProps(cc, seg) {
     const { t, ri, ci, row, c, col } = cc, tot = t.cols.reduce((a, v) => a + v, 0) || 1, plain = tPlain(t), m = mergeTargets(t, ri, ci), id = esc(t.id);
@@ -443,7 +458,7 @@
         <label>너비</label><input type="number" min="3" max="95" step="1" data-ptn="colw" value="${r1(t.cols[col] / tot * 100)}" title="이 열의 너비(표 너비의 %) - 나머지 열이 비율대로 나눠 가진다"${t.cols.length < 2 ? " disabled" : ""}>
         <div class="full">${btn("col-left", "왼쪽에 넣기", !plain, needPlain)} ${btn("col-right", "오른쪽에 넣기", !plain, needPlain)} ${btn("col-del", "지우기", !plain || t.cols.length < 2, needPlain)}</div></div></div>
       <div class="sec"><h3>칸${nsel > 1 ? ` <span class="hint">${nsel}개 선택</span>` : ""}</h3><div class="pp" data-pt="${id}">
-        <label>채우기</label>${seg("pt-fill", CELL_FILLS.some(([v]) => v === (c.fill || "")) ? CELL_FILLS : [...CELL_FILLS, [c.fill, "지금 색"]], c.fill || "")}
+        <label>채우기</label>${moreColor(seg("pt-fill", withNow(CELL_FILLS, c.fill || ""), c.fill || ""), "pt-fill", c.fill)}
         <label>세로 맞춤</label>${seg("pt-valign", [["top", "위"], ["middle", "가운데"], ["bottom", "아래"]], c.valign === "middle" || c.valign === "bottom" ? c.valign : "top")}
         <label>테두리</label>${seg("pt-bd", [["clear", "기본"], ["box", "바깥 굵게"], ["bottom", "아래 굵게"], ["none", "없음"]], c.border ? "" : "clear")}
         <label>고르기</label><div class="pseg"><button data-pt-sel="row" title="이 행의 칸을 모두 고른다">행</button><button data-pt-sel="col" title="이 열의 칸을 모두 고른다">열</button><button data-pt-sel="table" title="표의 칸을 모두 고른다">표 전체</button></div>
@@ -1193,6 +1208,7 @@
   const LSX = { get: (k, d) => { try { const v = localStorage.getItem("nexa-" + k); return v == null ? d : v; } catch (e) { return d; } },
     set: (k, v) => { try { if (v === "" || v == null) localStorage.removeItem("nexa-" + k); else localStorage.setItem("nexa-" + k, String(v)); } catch (e) { /* 기억 못 해도 그대로 */ } } };
   function bindSide() {
+    bindColorMore();
     if (!window.NexaSide) return;
     SIDE = NexaSide.mount({
       api, toast, LS: LSX, prefix: "page", tab: TAB, id: () => S.id, title: () => S.deck.title || S.id, ready: () => !!S.deck && !S.gone,
@@ -1248,7 +1264,8 @@
       h += `<div class="sec"><h3>${Array.isArray(o.blocks) ? "글 상자 · " : "도형 · "}${esc(name)}</h3><div class="pp" data-po="${esc(o.id)}">
         <label>가로 위치</label>${num("x", r1(o.x))}<label>세로 위치</label>${num("y", r1(o.y))}<label>너비</label>${num("w", r1(o.w))}<label>높이</label>${num("h", r1(o.h))}
         <label>기준</label><div>${o.rel === "para" ? "문단(문단을 따라 움직임)" : "쪽"} <span class="hint">· mm</span></div>
-        ${closed ? `<label>채움</label>${seg("po-fill", [["", "없음"], ["#ffffff", "흰색"], ["#eeeeee", "회색"], ["#fff59d", "노랑"]], o.fill || "")}` : ""}
+        ${closed ? `<label>채움</label>${moreColor(seg("po-fill", withNow([["", "없음"], ["#ffffff", "흰색"], ["#eeeeee", "회색"], ["#fff59d", "노랑"]], o.fill || ""), o.fill || ""), "po-fill", o.fill)}` : ""}
+        ${ln === null ? "" : `<label>선 색</label>${moreColor(seg("po-lc", withNow([["", "검정"], ["accent", "강조"], ["#999999", "회색"]], ln.c || ""), ln.c || ""), "po-lc", ln.c)}`}
         <label>선</label>${seg("po-dash", [...(closed ? [["none", "없음"]] : []), ["solid", "실선"], ["dash", "긴 점선"], ["dot", "점선"]], ln === null ? "none" : ln.dash || "solid")}
         <label>선 굵기</label>${seg("po-lw", [["0.5", "가늘게"], ["1", "보통"], ["2", "굵게"]], ln === null ? "" : String(ln.w === undefined ? 1 : ln.w))}
         <label>순서</label>${seg("po-z", [["", "글 앞"], ["behind", "글 뒤"]], o.z === "behind" ? "behind" : "")}
@@ -1277,7 +1294,7 @@
         ${b && T.isText(b) ? `<label>스타일</label><select data-pa="style">${Object.entries(S.deck.styles).map(([k, v]) => `<option value="${esc(k)}"${k === style ? " selected" : ""}>${esc(v.name || k)}</option>`).join("")}</select>` : ""}
         <label>정렬</label>${seg("pa-align", [["left", "왼쪽"], ["center", "가운데"], ["right", "오른쪽"], ["justify", "양쪽"]], align)}
         ${b && T.isText(b) ? `<label>줄 간격</label><select data-pa="line">${[["", "기본"], ["1", "1.0"], ["1.15", "1.15"], ["1.5", "1.5"], ["2", "2.0"]].map(([v, l]) => `<option value="${v}"${String(b.line || "") === v ? " selected" : ""}>${l}</option>`).join("")}</select>
-        <label>바탕</label>${seg("pa-fill", [["", "없음"], ["#e6e6e6", "회색"], ["#fff59d", "노랑"], ["#e3f2fd", "하늘"]], b.fill || "")}
+        <label>바탕</label>${moreColor(seg("pa-fill", withNow([["", "없음"], ["#e6e6e6", "회색"], ["#fff59d", "노랑"], ["#e3f2fd", "하늘"]], b.fill || ""), b.fill || ""), "pa-fill", b.fill)}
         <label>목록</label>${seg("pa-list", [["", "없음"], ["bullet", "글머리"], ["number", "번호"], ["check", "확인란"]], (b.list && b.list.kind) || "")}` : ""}
         </div>${inCell ? `<div class="hint" style="margin-top:8px">${cc ? "칸에서 오른쪽 단추 메뉴로도 같은 일을 할 수 있습니다." : "행·열·합치기는 칸에서 오른쪽 단추 메뉴."}</div>` : ""}</div>`;
     } else h += `<div class="sec"><h3>선택 없음</h3><div class="hint">문단·그림·도형을 고르면 그 속성이 여기에 보입니다.</div></div>`;
@@ -1303,6 +1320,7 @@
       if (d.poPlace) placeImage(id, d.poPlace);
       else if (d.poSide) set({ side: d.poSide === "right" ? "right" : undefined });
       else if (d.poFill !== undefined) set({ fill: d.poFill || undefined });
+      else if (d.poLc !== undefined) set({ line: { ...(ln || {}), c: d.poLc || undefined } });
       else if (d.poDash !== undefined) set({ line: d.poDash === "none" ? null : { ...(ln || {}), dash: d.poDash } });
       else if (d.poLw !== undefined) set({ line: { ...(ln || {}), w: +d.poLw } });
       else if (d.poZ !== undefined) set({ z: d.poZ || undefined });
@@ -1630,8 +1648,12 @@
     renderProps();
   }
   function bindTools() {
-    $("#fmtMarks").innerHTML = NexaFormat.html(["b", "i", "u", "s", "sup", "sub"]);
-    NexaFormat.bind($("#fmtMarks"), () => cur || ed, { after: updTools });
+    // 글자색·형광도 공용 단추 + 공용 색 고르기 창(nexa-color.js - 슬라이드의 글 편집 서식 줄과 같다). 값 = 테마 색 이름(accent 등) 또는 #rrggbb → runs 의 c · hl
+    $("#fmtMarks").innerHTML = NexaFormat.html(["b", "i", "u", "s", "sup", "sub", "c", "hl"], { color: (c) => ctx.color(c) });
+    NexaFormat.bind($("#fmtMarks"), () => cur || ed, {
+      after: updTools,
+      pick: (k, anchor, apply, now) => NexaColor.open(anchor, { value: now || "", groups: { "테마 색": ["accent", "ink", "muted"] }, color: (c) => ctx.color(c), noneLabel: k === "c" ? "색 없음(기본 글자색)" : "형광 없음", onPick: apply }),
+    });
     const sel = $("#selStyle");
     sel.replaceChildren(...Object.entries(S.deck.styles).map(([k, v]) => { const o = document.createElement("option"); o.value = k; o.textContent = v.name || k; return o; }));
     sel.onchange = () => { (cur || ed).blockAttrs({ style: sel.value === "body" ? null : sel.value }); };
@@ -1655,7 +1677,7 @@
       else if (!body && (b.dataset.list || ["indent", "outdent", "break", "clear", "table", "gloss"].includes(b.dataset.act))) toast("표 칸 안에서는 아직 쓸 수 없습니다");
       else if (b.dataset.list) setList(b.dataset.list);
       else ({ undo, redo, indent: () => shiftLevel(1), outdent: () => shiftLevel(-1), break: insertBreak, setup: pageSetup,
-        color: () => now.toggle("c", $("#inColor").value), hl: () => now.toggle("hl", $("#inHl").value), table: insertTable, cols: () => colsMenu(b), shape: () => shapeMenu(b), image: () => $("#inImage").click(), link: setLink, ruby: setRuby, gloss: glossTable, fn: setFn, endnote: setEn, find: openFind,
+        table: insertTable, cols: () => colsMenu(b), shape: () => shapeMenu(b), image: () => $("#inImage").click(), link: setLink, ruby: setRuby, gloss: glossTable, fn: setFn, endnote: setEn, find: openFind,
         shade: () => { const e0 = cur || ed, st0 = e0.state(), b0 = st0.sel && e0 === ed ? blockAt(st0.sel.f.id) : null; e0.blockAttrs({ fill: b0 && b0.fill ? null : "#e6e6e6" }); },
         clear: () => { const s = ed.selection(); if (s) { snapshot("format"); let bs = blocks(); for (const x of T.spans(bs, s.a, s.f)) bs = bs.map((y, k) => (k === x.i ? { ...y, runs: T.clearMarks(y.runs, x.from, x.to, ["link"]) } : y)); S.deck.blocks = bs; ed.refresh(s); afterChange(); } },
       })[b.dataset.act]?.();

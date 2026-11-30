@@ -498,7 +498,7 @@ def radius(value, w, h):
 
 
 # ---------- 인라인 강조 ----------
-_MARK = re.compile(r"\*\*(.+?)\*\*|==(.+?)==|\[\[([#\w-]+)\|(.+?)\]\]|__(.+?)__|(?<![\w*])\*([^*\s](?:[^*]*?[^*\s])?)\*(?![\w*])"
+_MARK = re.compile(r"\*\*(.+?)\*\*|==(.+?)==|\[\[([#\w-]+(?:,bg:[#\w-]+)?)\|(.+?)\]\]|__(.+?)__|(?<![\w*])\*([^*\s](?:[^*]*?[^*\s])?)\*(?![\w*])"
                    r"|~~(.+?)~~|\^\{(.+?)\}|_\{(.+?)\}|\[\[(?:link|url):(\S+?)\|(.+?)\]\]|\[\[bg:([#\w-]+)\|(.+?)\]\]")
 # **굵게** ==강조== [[색|글]] __밑줄__ *기울임* ~~취소선~~ ^{위첨자} _{아래첨자} [[link:url|글]](글자 링크, #3 = 슬라이드) [[bg:색|글]](형광펜 배경) (render.js MARK 와 같다)
 
@@ -535,8 +535,9 @@ def runs(text, page=None, base=None):
             push(m.group(11), {"link": m.group(10)})
         elif m.group(13) is not None:
             push(m.group(13), {"bg": m.group(12)})
-        else:
-            push(m.group(4), {"color": m.group(3)})
+        else:  # [[색|글]] 또는 [[색,bg:색|글]](글자색 + 형광)
+            c, _, g = m.group(3).partition(",bg:")
+            push(m.group(4), {"color": c, "bg": g} if g else {"color": c})
         pos = m.end()
     if pos < len(text):
         out.append((text[pos:], dict(b)))
