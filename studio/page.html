@@ -15,6 +15,8 @@
   /* 페이지 편집기 - 색·그림자 토큰 · 바탕 · 칩·아이콘 단추 · 머리줄 · 상태·세션 칩 · 메뉴 = 공용 nexa-shell.css(PG-012 - 슬라이드·시트와 같은 값). 여기는 페이지 화면만의 것 */
   :root { --accent: #A91F24; --muted: #7a756d; --paper: #fff; }
   body { overflow: visible; }  /* 본문은 #scroll 이 스크롤한다 - 인쇄 때 쪽이 잘리지 않게 body 는 자르지 않는다 */
+  /* 문서(종이 · 인쇄 쪽 사본 · 쪽 미리보기 사본)가 물려받는 글꼴·줄 높이는 화면 뼈대와 따로 묶는다 - 글꼴을 직접 정하지 않은 것(표 칸 · 각주 · 머리말 · 글 상자)이 화면 글꼴을 따라 바뀌지 않게 */
+  #paper, #printPages, #railMini { font: 13px/1.5 "Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; }
   header .title { font-weight: 700; font-size: 14px; border: 0; background: transparent; min-width: 120px; flex: 0 1 360px; padding: 4px 6px; border-radius: 6px; }
   header .title:hover, header .title:focus { background: #f4f2ee; outline: none; }
   #pageInfo { padding: 3px 10px; font-size: 12px; }  /* 쪽 수·종이·글자 수 - 누르는 것이 아닌 표시 칩 */
