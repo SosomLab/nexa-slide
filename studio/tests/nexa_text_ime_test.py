@@ -54,6 +54,13 @@ STEPS = [
      R + "sel('b1',4);", comp("ㅎ", "하", "ㅎ", ""), WAIT + "return txt('b1')==='가나다라' && dom('b1')==='가나다라' || " + DUMP),
     ("(d) 조합 확정 직후 Enter - 조합 글 뒤에서 문단이 나뉨",
      R + "sel('b1',2);", comp("ㅎ", "하", "한") + commit("한") + key("Enter", "Enter", 13, "\r"), WAIT + "return txt('b1')==='가나한' && DOC.blocks[1] && T_text(DOC.blocks[1])==='다라' || " + DUMP),
+    # 그림 조각 옆에서 진짜 조합(CDP - PG-126 · f2de9c0) - 그림은 그대로 하나 · DOM 길이 = 모형 길이
+    ("(e) 그림 바로 앞에서 '한글' - 글은 그림 앞에 · 그림 남음",
+     "resetImg(); sel('g1',1);", HANGUL, WAIT + "return vis('g1')==='앞한글□뒤' && imgAt('g1')===3 && dom('g1').length===txt('g1').length && document.querySelectorAll('[data-id=g1] .nt-img').length===1 && caret()==='g1:3' || " + DUMP),
+    ("(e) 그림 바로 뒤에서 '한글' - 글은 그림 뒤에 · 그림 남음",
+     "resetImg(); sel('g1',2);", HANGUL, WAIT + "return vis('g1')==='앞□한글뒤' && imgAt('g1')===1 && dom('g1').length===txt('g1').length && caret()==='g1:4' || " + DUMP),
+    ("(e) 문단 맨 끝 그림 뒤에서 '한글' - 그림 뒤에 붙음",
+     "resetImg(); sel('g2',2);", HANGUL, WAIT + "return vis('g2')==='끝□한글' && imgAt('g2')===1 && dom('g2').length===txt('g2').length && caret()==='g2:4' || " + DUMP),
 ]
 
 

@@ -56,6 +56,11 @@ try {
   $bmp.Save($png, [System.Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose()
   $s.InlineShapes.AddPicture($png) | Out-Null
   $s.TypeParagraph()
+  # 글자처럼(PG-126) - 글 사이에 inline 그림이 있는 문단 → 그림 조각(글이 없는 위 문단의 그림은 그림 블록 그대로)
+  $s.TypeText("글 사이 ")
+  $s.InlineShapes.AddPicture($png) | Out-Null
+  $s.TypeText(" 그림 뒤 글")
+  $s.TypeParagraph()
   # 떠 있는 그림 2개(d1dc664) - 문단 기준 · 글 뒤(90×45pt · 왼쪽 60pt · 위 6pt) / 문단 기준 · 위아래 둘러싸기(80×40pt · 0 · 0)
   $s.TypeText("떠 있는 그림 문단")
   $g1 = $s.InlineShapes.AddPicture($png).ConvertToShape(); $g1.LockAspectRatio = 0; $g1.Width = 90; $g1.Height = 45   # 그 문단에 매인다(Shapes.AddPicture 의 Anchor 인자는 이 PC 의 자동화에서 무시되어 첫 문단에 매였다)

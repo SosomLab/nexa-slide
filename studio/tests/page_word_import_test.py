@@ -107,7 +107,7 @@ def main():
     ok_b = len(cb) == 2 and len(cb[0]) == 2 and cb[0][0] == {"bottom": "thick"} and cb[0][1] == {}
     row("둘째 표 칸 테두리(PG-123) - (1,1) bottom thick · (1,2) 없음", "{bottom: thick} · {}", json.dumps(cb, ensure_ascii=False), ok_b, xml_around(dx, "너비11", 900))
     nimg = sum(1 for b in bl if b["type"] == "image")
-    row("그림 수 - 글자처럼 놓인 그림 블록 1 · 꺼낸 파일 = 1 + 떠 있는 그림 2 + 옆 흐름 그림 2", 1, f"{nimg} (꺼낸 파일 {len(images)})", nimg == 1 and len(images) == 5, xml_around(dx, "<w:drawing", 300))
+    row("그림 수 - 그림만 있는 문단의 그림 블록 1 · 꺼낸 파일 = 1 + 글 사이 그림 조각 1 + 떠 있는 그림 2 + 옆 흐름 그림 2", 1, f"{nimg} (꺼낸 파일 {len(images)})", nimg == 1 and len(images) == 6, xml_around(dx, "<w:drawing", 300))
     row("쪽 나누기", "break 1", kinds.count("break"), kinds.count("break") >= 1, xml_around(dx, 'w:type="page"', 200))
     hd = text(((doc.get("page") or {}).get("header") or {}).get("blocks", [{}])[0].get("runs") if ((doc.get("page") or {}).get("header") or {}).get("blocks") else [])
     num = (doc.get("page") or {}).get("number") or {}
@@ -140,6 +140,12 @@ def main():
             and sr.get("wrap") == "square" and sr.get("side") == "right" and sr.get("rel") == "para" and sr.get("x") == 0 and near(sr.get("w"), 17.6) and near(sr.get("h"), 10.6) and not sl.get("z") and not sr.get("z"))
     row("옆으로 흐름 그림 2개(Word 정사각형 둘러싸기) - 왼쪽 맞춤 → square · side 없음 21.2×14.1 / 오른쪽 맞춤 → square · side right 17.6×10.6 · 문단 기준 · x 0", "square 2",
         json.dumps([{k: o.get(k) for k in ("rel", "x", "y", "w", "h", "z", "wrap", "side")} for o in (sl, sr)], ensure_ascii=False), ok_s, xml_around(dx, "옆 흐름 왼쪽", 1500))
+    # 글자처럼(PG-126) - Word 가 한 문단 안 글 사이에 넣은 inline 그림 → 문단이 쪼개지지 않고 그림 조각 {t: U+FFFC, img: {src, w}} · 앞뒤 글 그대로
+    ip = next((b for b in paras if "글 사이" in "".join(r.get("t", "") for r in (b.get("runs") or []) if not r.get("img"))), {})
+    irs = [r for r in (ip.get("runs") or []) if r.get("img")]
+    itx = "".join(("□" if r.get("img") else r.get("t", "")) for r in (ip.get("runs") or []))
+    ok_i = len(irs) == 1 and len(irs[0].get("t", "")) == 1 and irs[0]["img"].get("src") in images and (irs[0]["img"].get("w") or 0) > 0 and itx == "글 사이 □ 그림 뒤 글"
+    row("글 사이 inline 그림(PG-126) - 한 문단 · 그림 조각 1(길이 1 · 꺼낸 파일 · 너비) · 앞뒤 글 그대로", "글 사이 □ 그림 뒤 글", itx, ok_i, xml_around(dx, "글 사이", 900))
     fns = [r.get("fn") for b in paras for r in (b.get("runs") or []) if r.get("fn")]  # 12196f5 부터 각주는 경고가 아니라 글 조각 fn 으로 들어온다
     row("각주 - 글 조각 fn '각주 글' 1개(경고 아님)", "fn 1개", fns, len(fns) == 1 and "각주 글" in fns[0] and not re.search("각주", wtxt), xml_around(dx, "footnoteReference", 300))
     row("경고 - 글 상자·떠 있는 개체 경고 없음(개체로 옮겨짐)", "경고 없음", wtxt[:200], not re.search("글 상자|떠 있는|도형|개체", wtxt))

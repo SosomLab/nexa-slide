@@ -1684,7 +1684,7 @@ def b3_steps():
              "const places=qa('#sp-props [data-pb-place]').map(b=>b.dataset.pbPlace+(b.classList.contains('on')?'*':'')); const br=bel.querySelector('img').getBoundingClientRect(); const e1=await ck('[data-pb-place=front]'); await w(500); "
              "const o=objs()[0]||{}; const oel=q('.pg-obj.image'); const orr=oel?oel.getBoundingClientRect():null; const same=orr?[orr.left-br.left,orr.top-br.top,orr.width-br.width,orr.height-br.height].every(v=>Math.abs(v)<=0.5):false; const layer=oel&&oel.parentNode.id; "
              "const places2=qa('#sp-props [data-po-place]').map(b=>b.dataset.poPlace+(b.classList.contains('on')?'*':'')); const e2=await ck('[data-po-place=behind]'); const z=(objs()[0]||{}).z, layer2=(q('.pg-obj.image')||{parentNode:{}}).parentNode.id; "
-             "return (places.join()==='inline*,topbottom,square,front,behind'&&!e1&&imgs().length===0&&objs().length===1&&o.type==='image'&&same&&layer==='objs'&&places2.includes('front*')&&!e2&&z==='behind'&&layer2==='objsBack')||JSON.stringify({places,e1,n:imgs().length,o,same,layer,places2,e2,z,layer2});"),
+             "return (places.join()==='char,inline*,topbottom,square,front,behind'&&!e1&&imgs().length===0&&objs().length===1&&o.type==='image'&&same&&layer==='objs'&&places2.includes('front*')&&!e2&&z==='behind'&&layer2==='objsBack')||JSON.stringify({places,e1,n:imgs().length,o,same,layer,places2,e2,z,layer2});"),
         step("그림 ③ 배치 위아래 - rel para · wrap topbottom · y 0 · z 없음 · 매인 문단에 --pg-res 자리(문단이 그만큼 커짐) · 그림 위 = 문단 위(1px 안)",
              B3PG + B3CK + "const objs=()=>S.deck.objects||[]; const pick=q('.pg-obj.image'); const pr=pick.getBoundingClientRect(); pick.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,clientX:pr.left+3,clientY:pr.top+3,pointerId:1})); window.dispatchEvent(new PointerEvent('pointerup',{bubbles:true,pointerId:1})); await w(400); "
              "const pB=q('#ed > .pg-p[data-id=\"'+objs()[0].anchor+'\"]').getBoundingClientRect().height; const e1=await ck('[data-po-place=topbottom]'); await w(600); const o2=objs()[0]; const ael=q('#ed > .pg-p[data-id=\"'+o2.anchor+'\"]'); "
@@ -1694,13 +1694,13 @@ def b3_steps():
              B3PG + B3CK + "const objs=()=>S.deck.objects||[]; const imgs=()=>S.deck.blocks.filter(b=>b.type==='image'); const pick=q('.pg-obj.image'); const pr=pick.getBoundingClientRect(); pick.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,clientX:pr.left+3,clientY:pr.top+3,pointerId:1})); window.dispatchEvent(new PointerEvent('pointerup',{bubbles:true,pointerId:1})); await w(400); "
              "const e1=await ck('[data-po-place=inline]'); await w(500); const n=imgs().length, no=objs().length, res=qa('#ed > .pg-p[data-res]').length; await E.save(); await w(900); const st=q('#status').textContent; const d=await (await fetch('/api/deck/pgimg',{cache:'no-store'})).json(); "
              "return (!e1&&n===1&&no===0&&res===0&&st==='저장됨'&&(d.blocks||[]).filter(b=>b.type==='image').length===1&&!(d.objects||[]).length)||JSON.stringify({e1,n,no,res,st,srv:[(d.blocks||[]).length,(d.objects||[]).length]});"),
-        step("표 2차 ① 열 경계 끌기(+60px) - 가까이 가면 pg-colrz · 왼쪽 열이 넓어지고 오른쪽 이웃만 좁아짐 · 표 너비 그대로 · 표 칸에 그림 붙여넣기 → 안내 토스트",
+        step("표 2차 ① 열 경계 끌기(+60px) - 가까이 가면 pg-colrz · 왼쪽 열이 넓어지고 오른쪽 이웃만 좁아짐 · 표 너비 그대로 · 표 칸에 그림 붙여넣기 → 그 칸 문단에 그림 조각(글자처럼 - PG-126 · 전에는 안내 토스트) · 본문 그림 블록은 늘지 않음",
              B3PG + B3PNG + "window.prompt=()=>'3×3'; E.ed.focus(); const last=[...q('#ed').children].filter(e=>e.classList.contains('pg-p')).pop(); const rg=document.createRange(); rg.selectNodeContents(last); rg.collapse(false); getSelection().removeAllRanges(); getSelection().addRange(rg); await w(150); q('[data-act=table]').click(); await w(500); "
              "const T=()=>S.deck.blocks.find(b=>b.type==='table'); const c0=T().cols.slice(); const t=q('#ed table'), r=t.getBoundingClientRect(); const x1=r.left+r.width/3, y=r.top+r.height/2; const tgt=document.elementFromPoint(x1+1,y); "
              "const mo=(ty,x,el)=>(el||window).dispatchEvent(new MouseEvent(ty,{bubbles:true,cancelable:true,clientX:x,clientY:y,button:0,buttons:ty==='mouseup'?0:1})); "
              "tgt.dispatchEvent(new MouseEvent('mousemove',{bubbles:true,clientX:x1+1,clientY:y})); await w(100); const cls=q('#ed table').classList.contains('pg-colrz'); mo('mousedown',x1+1,tgt); mo('mousemove',x1+61); mo('mouseup',x1+61); await w(400); const c1=T().cols; const tw=q('#ed table').getBoundingClientRect().width/r.width; "
-             "q('#ed table .pg-cell').focus(); await w(250); await pasteImg(q('#ed table .pg-cell'),false); await w(500); const toast=(q('#toast')||{}).textContent||''; "
-             "return (cls&&c1.length===3&&c1[0]>c0[0]+5&&c1[1]<c0[1]-5&&Math.abs(c1[2]-c0[2])<0.2&&Math.abs(tw-1)<0.01&&/표 칸·글 상자 안에는 그림을 넣을 수 없습니다/.test(toast))||JSON.stringify({cls,c0,c1,tw,toast});"),
+             "q('#ed table .pg-cell').focus(); await w(250); const nb0=S.deck.blocks.filter(b=>b.type==='image').length; await pasteImg(q('#ed table .pg-cell'),false); await until(()=>(T().rows[0].cells[0].blocks[0].runs||[]).some(x=>x.img),6000); await w(400); const cr=T().rows[0].cells[0].blocks[0].runs||[], cimg=cr.filter(x=>x.img).length, nb1=S.deck.blocks.filter(b=>b.type==='image').length, cel=!!q('#ed table .nt-img img'); "
+             "return (cls&&c1.length===3&&c1[0]>c0[0]+5&&c1[1]<c0[1]-5&&Math.abs(c1[2]-c0[2])<0.2&&Math.abs(tw-1)<0.01&&cimg===1&&nb1===nb0&&cel)||JSON.stringify({cls,c0,c1,tw,cimg,nb0,nb1,cel});"),
         step("표 2차 ② 칸 범위 - 첫 칸에서 Shift+누르기로 4칸 pg-csel · 속성 '칸 4개 선택' · 채우기가 4칸 모두에 · 범위 유지 · 고른 칸 합치기 → colspan 2 · rowspan 2 · 저장됨",
              B3PG + B3CK + "const T=()=>S.deck.blocks.find(b=>b.type==='table'); const cells=()=>qa('#ed table .pg-cell'); cells()[0].focus(); await w(300); const tds=()=>qa('#ed table td, #ed table th'); "
              "const td4=tds()[4], r4=td4.getBoundingClientRect(); td4.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true,clientX:r4.left+5,clientY:r4.top+5,button:0,shiftKey:true})); await w(400); "
@@ -1881,6 +1881,84 @@ def wrapsq_steps():
              SQW + "await pick(); const e1=await ck('[data-po-place=front]'); await w(500); const o=objs()[0]; const fl=qa('#ed > [data-fl]').length; await E.save(); await w(900); const st=q('#status').textContent; const d=await (await fetch('/api/deck/'+S.id,{cache:'no-store'})).json(); const so=(d.objects||[])[0]||{}; "
                    "try{localStorage.removeItem('nexaPageSide');localStorage.removeItem('nexa-pageSideTab');}catch(e){} "
                    "return (!e1&&!o.wrap&&!o.side&&fl===0&&st==='저장됨'&&so.type==='image'&&!so.wrap&&!so.side)||J({e1,o,fl,st,so});"),
+    ]
+
+
+# 그림 '글자처럼'(f2de9c0 · PG-126 - 글 조각 {t: U+FFFC, img}) - 개발 세션 탐침 imgrun_probe.py 의 JS + 판정 + 화살표·Delete(CDP 키) · 맨 끝 그림 뒤 치기 · 배치 오가기 · 찾아 바꾸기 · 인쇄 사본. 문서 pgimgrun
+IR_LONG = "긴 문단 글입니다. 줄이 여러 개가 되도록 길게 적습니다. " * 8
+IR_DOC = [{"id": "a0", "type": "p", "runs": [{"t": "그림 앞 글 "}]}, {"id": "a1", "type": "p", "runs": [{"t": IR_LONG}]}, {"id": "a2", "type": "p", "runs": [{"t": "끝 문단"}]}]
+IRW = ("const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const R=(x)=>Math.round(x*10)/10; const J=(x)=>JSON.stringify(x); "
+       "await until(()=>window.NexaPageEditor&&NexaPageEditor.S.deck,8000); await w(600); const E=NexaPageEditor, S=E.S, T=NexaText; if(document.body.classList.contains('noside')) q('#sideBtn').click(); await w(200); q('#sideTabs [data-stab=props]').click(); await w(200); "
+       "const ck=async(s)=>{ const b=q('#sp-props '+s); if(!b) return 'none:'+s; b.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true})); b.click(); await w(500); return ''; }; "
+       "const mkPng=async(wd,ht)=>{ const c=document.createElement('canvas'); c.width=wd; c.height=ht; const g=c.getContext('2d'); g.fillStyle='#3d55cc'; g.fillRect(0,0,wd,ht); const b=await new Promise(r=>c.toBlob(r,'image/png')); return new File([b],'image.png',{type:'image/png'}); }; "
+       "const blk=(id)=>S.deck.blocks.find(b=>b.id===id); const imgOff=(runs)=>{ let o=0; for(const r of runs||[]){ if(r.img) return o; o+=r.t.length; } return -1; }; const nImg=(runs)=>(runs||[]).filter(r=>r.img).length; "
+       "const caret=(el,atEnd)=>{ const rg=document.createRange(); rg.selectNodeContents(el); rg.collapse(!atEnd); getSelection().removeAllRanges(); getSelection().addRange(rg); }; "
+       "const bi=(host,type,data)=>host.dispatchEvent(new InputEvent('beforeinput',{inputType:type,data:data===undefined?null:data,bubbles:true,cancelable:true})); "
+       "const domLen=(id)=>{ const el=q('#ed > [data-id=\"'+id+'\"]'); return el?el.textContent.length:-1; }; const off=()=>{ const s=E.ed.selection(); return s?s.f.id+':'+s.f.off:null; }; "
+       "const pickRun=async(id)=>{ const sp=q('#ed > [data-id=\"'+id+'\"] .nt-img'); sp.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true,button:0})); await w(400); }; "
+       "const pickObj=async()=>{ const o=q('.pg-obj.image'); const r=o.getBoundingClientRect(); o.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,clientX:r.left+3,clientY:r.top+3,pointerId:1})); window.dispatchEvent(new PointerEvent('pointerup',{bubbles:true,pointerId:1})); await w(400); }; ")
+IR_PRE = ("const blk=(id)=>S.deck.blocks.find(b=>b.id===id); const imgOff=(runs)=>{ let o=0; for(const r of runs||[]){ if(r.img) return o; o+=r.t.length; } return -1; }; "
+          "E.ed.focus(); E.ed.select({id:'a0',off:imgOff(blk('a0').runs)});")
+_KEY = lambda k, code, vk: [{"method": "Input.dispatchKeyEvent", "params": {"type": "rawKeyDown", "key": k, "code": code, "windowsVirtualKeyCode": vk, "nativeVirtualKeyCode": vk}, "wait": 20},  # noqa: E731
+                            {"method": "Input.dispatchKeyEvent", "params": {"type": "keyUp", "key": k, "code": code, "windowsVirtualKeyCode": vk, "nativeVirtualKeyCode": vk}, "wait": 150}]
+
+
+def imgrun_steps():
+    return [
+        step("글자처럼 ① 본문 그림(붙여넣기) → 속성 배치 '글자처럼'(배치 6가지 - 글자처럼이 맨 앞) - 그림 블록 0 · a0 문단 안 span.nt-img(고른 표시 .sel) · 앞 글과 같은 줄 · 모형 길이 = DOM 길이 · 속성 탭 '그림 (글자처럼)'",
+             IRW + "E.ed.focus(); const p0=q('#ed > [data-id=a0]'); caret(p0,true); await w(200); const dt=new DataTransfer(); dt.items.add(await mkPng(120,60)); p0.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true})); "
+                   "await until(()=>S.deck.blocks.some(b=>b.type==='image'),6000); await w(500); q('#ed > .pg-image').dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true})); await w(300); const places=qa('#sp-props [data-pb-place]').map(b=>b.dataset.pbPlace).join(); "
+                   "const e1=await ck('[data-pb-place=char]'); await w(700); const a0=blk('a0'), io=imgOff(a0.runs), el0=q('#ed > [data-id=a0]'), ni=el0.querySelector('.nt-img'), ir=ni?ni.querySelector('img').getBoundingClientRect():null; "
+                   "const tr=(()=>{ const r=document.createRange(); r.selectNodeContents(el0.firstChild); return r.getBoundingClientRect(); })(); const h3=qa('#sp-props h3').map(x=>x.textContent).join('|'); "
+                   "const d={places,e1,blocksImage:S.deck.blocks.filter(b=>b.type==='image').length,io,ni:!!ni,sel:!!(ni&&ni.classList.contains('sel')),same:!!ir&&ir.bottom>tr.top&&ir.top<tr.bottom+2,ml:T.length(a0.runs),dl:domLen('a0'),h3}; "
+                   "return (places==='char,inline,topbottom,square,front,behind'&&!e1&&d.blocksImage===0&&io>=0&&d.ni&&d.sel&&d.same&&d.ml===d.dl&&/글자처럼/.test(h3))||J(d);"),
+        step("글자처럼 ② 그림 바로 앞에서 치기 → 그림이 한 칸 뒤로 · 그림 바로 뒤에서 Backspace 한 번 = 그림만 지움 · 실행 취소로 되돌아옴 · 모형 길이 = DOM 길이",
+             IRW + "const io=imgOff(blk('a0').runs); E.ed.focus(); E.ed.select({id:'a0',off:io}); await w(100); bi(q('#ed'),'insertText','가'); await w(300); const io1=imgOff(blk('a0').runs), l1=[T.length(blk('a0').runs),domLen('a0')]; "
+                   "E.ed.select({id:'a0',off:io1+1}); await w(100); bi(q('#ed'),'deleteContentBackward'); await w(300); const gone=imgOff(blk('a0').runs)<0, txt=T.text(blk('a0').runs); E.undo(); await w(500); const back=imgOff(blk('a0').runs); "
+                   "return (io1===io+1&&l1[0]===l1[1]&&gone&&txt.indexOf(T.OBJ)<0&&back===io1&&nImg(blk('a0').runs)===1&&T.length(blk('a0').runs)===domLen('a0'))||J({io,io1,l1,gone,txt,back});"),
+        step("글자처럼 ③ 그림 바로 앞에서 → 키(CDP 진짜 키) 한 번 = 그림을 건너 그림 바로 뒤로",
+             IRW + "const io=imgOff(blk('a0').runs); return off()==='a0:'+(io+1)||J({off:off(),io});", pre=IR_PRE, cdp=_KEY("ArrowRight", "ArrowRight", 39)),
+        step("  ← 키 한 번 = 다시 그림 바로 앞으로",
+             IRW + "const io=imgOff(blk('a0').runs); return off()==='a0:'+io||J({off:off(),io});", cdp=_KEY("ArrowLeft", "ArrowLeft", 37)),
+        step("  그림 바로 앞에서 Delete 키 한 번 = 그림만 지움(앞뒤 글 그대로) · 실행 취소로 되돌림",
+             IRW + "const gone=nImg(blk('a0').runs)===0, t=T.text(blk('a0').runs); E.undo(); await w(500); return (gone&&t.indexOf(T.OBJ)<0&&t.length>0&&nImg(blk('a0').runs)===1)||J({gone,t,after:nImg(blk('a0').runs)});",
+             pre=IR_PRE, cdp=_KEY("Delete", "Delete", 46)),
+        step("글자처럼 ④ 문단 맨 끝이 그림일 때 그 뒤에 커서 → 진짜 글 입력(CDP insertText)이 그림 뒤에 붙음",
+             IRW + "const b=blk('a2'); return (T.text(b.runs).endsWith(T.OBJ+'Z끝')&&nImg(b.runs)===1&&T.length(b.runs)===domLen('a2'))||J({t:T.text(b.runs).replace(T.OBJ,'□'),ml:T.length(b.runs),dl:domLen('a2')});",
+             pre=("const T=NexaText; const src=S.deck.blocks.find(b=>b.id==='a0').runs.find(r=>r.img).img.src; "
+                  "S.deck.blocks=S.deck.blocks.map(b=>b.id==='a2'?{...b,runs:[{t:'끝 문단'},{t:T.OBJ,img:{src,w:20,h:10}}]}:b); E.ed.refresh(); E.ed.focus(); E.ed.select({id:'a2',off:6});"),
+             cdp=[{"method": "Input.insertText", "params": {"text": "Z끝"}, "wait": 300}]),
+        step("글자처럼 ⑤ 큰 그림(60×80mm)이 낀 줄이 쪽 끝 가까이 - 예외 없이 쪽이 나뉘고 그림이 한 쪽 본문 안에 · 화면 오류 없음",
+             IRW + "const src=blk('a0').runs.find(r=>r.img).img.src; const fill=[]; for(let k=0;k<16;k++) fill.push({id:'f'+k,type:'p',runs:[{t:'채움 문단 '+k+' '+'가나다라 '.repeat(20)}]}); "
+                   "const big={id:'bg',type:'p',runs:[{t:'큰 그림 앞 글 '.repeat(3)},{t:T.OBJ,img:{src,w:60,h:80}},{t:' 큰 그림 뒤 글'.repeat(6)}]}; const errs=[]; const on=(e)=>errs.push(String(e.message||e)); window.addEventListener('error',on); "
+                   "S.deck.blocks=[...S.deck.blocks.slice(0,1),...fill,big,...S.deck.blocks.slice(1)]; E.ed.refresh(); E.flow.reflow(); await w(1500); window.removeEventListener('error',on); "
+                   "const im=q('#ed > [data-id=bg] .nt-img img').getBoundingClientRect(), sh=qa('.pg-sheet').map(x=>x.getBoundingClientRect()), mm=sh[0].height/S.box.h; const inside=sh.some(r=>im.top>=r.top+S.box.t*mm-2&&im.bottom<=r.bottom-S.box.b*mm+2); "
+                   "return (S.pages>=2&&inside&&errs.length===0&&Math.abs(im.height/mm-80)<2)||J({pages:S.pages,inside,errs,h:R(im.height/mm)});"),
+        step("글자처럼 ⑥ 배치 오가기 - 그림 조각을 누르면 속성 '그림 (글자처럼)' · 글 앞 → 떠 있는 그림(조각 없어짐) → 글자처럼(조각 돌아옴) → 위아래 → 글자처럼 → 옆으로 흐름 → 글자처럼 · 오갈 때마다 그림 하나(조각 수 -1 → 그대로 · 떠 있는 그림 +1 → 0 · 돌아온 조각은 매인 문단의 처음에)",
+             IRW + "const cnt=()=>({run:S.deck.blocks.reduce((n,b)=>n+nImg(b.runs),0),obj:(S.deck.objects||[]).filter(o=>o.type==='image').length,blk:S.deck.blocks.filter(b=>b.type==='image').length}); const log=[]; "
+                   "await pickRun('a0'); const seg=qa('#sp-props [data-pr-place]').map(b=>b.dataset.prPlace+(b.classList.contains('on')?'*':'')).join(); "
+                   "for(const how of ['front','topbottom','square']){ const src=S.deck.blocks.some(b=>nImg(b.runs))?null:'?'; const pre=cnt(); "
+                   "  if(!q('#ed .nt-img')){ log.push('조각 없음'); break; } const anc=q('#ed .nt-img').closest('[data-id]').dataset.id; await pickRun(anc); const e1=await ck('[data-pr-place='+how+']'); await w(500); const mid=cnt(), wrap=((S.deck.objects||[]).find(o=>o.type==='image')||{}).wrap||null, z=((S.deck.objects||[]).find(o=>o.type==='image')||{}).z||null; "
+                   "  await pickObj(); const e2=await ck('[data-po-place=char]'); await w(500); const end=cnt(); log.push({how,e1,e2,pre,mid,wrap,end}); } "
+                   "const ok=log.length===3&&log.every(x=>typeof x==='object'&&!x.e1&&!x.e2&&x.pre.obj===0&&x.mid.run===x.pre.run-1&&x.mid.obj===1&&x.end.run===x.pre.run&&x.end.obj===0&&x.end.blk===0)&&log[1].wrap==='topbottom'&&log[2].wrap==='square'&&!log[0].wrap; "
+                   "return (seg.startsWith('char*')&&ok)||J({seg,log});"),
+        step("글자처럼 ⑦ 찾아 바꾸기(모두 바꾸기) - 그림 조각이 든 문단의 글을 바꿔도 그림은 그대로 하나(자리도 글 사이 그대로)",
+             IRW + "const src=S.deck.blocks.flatMap(b=>b.runs||[]).find(r=>r.img).img.src; const id='rp1'; S.deck.blocks=[...S.deck.blocks.slice(0,1),{id,type:'p',runs:[{t:'그림 앞 글 '},{t:T.OBJ,img:{src,w:15,h:8}},{t:' 그림 앞 뒤 글'}]},...S.deck.blocks.slice(1)]; E.ed.refresh(); await w(500); const before=T.text(blk(id).runs); q('#fdFind').value='그림 앞'; q('#fdRepl').value='그림앞'; q('#fdAll').click(); await w(600); const r=blk(id).runs, t=T.text(r); "
+                   "return (nImg(r)===1&&t.indexOf('그림 앞')<0&&t.split('그림앞').join('그림 앞')===before&&imgOff(r)===before.indexOf(T.OBJ)-1&&T.length(r)===domLen(id))||J({before:before.replace(T.OBJ,'□'),t:t.replace(T.OBJ,'□'),n:nImg(r)});"),
+        step("글자처럼 ⑧ 인쇄 사본(beforeprint)에도 줄 안 그림 - 사본의 .nt-img img 수 = 화면의 수 · afterprint 뒤 사본 없음",
+             IRW + "const n0=qa('#ed .nt-img img').length; window.dispatchEvent(new Event('beforeprint')); await w(800); const n1=qa('#printPages .nt-img img').length, pp=qa('#printPages .pg-printpage').length; window.dispatchEvent(new Event('afterprint')); await w(600); "
+                   "return (n0>=2&&n1===n0&&pp>=2&&!qa('#printPages .pg-printpage').length)||J({n0,n1,pp});"),
+        step("글자처럼 ⑨ 표 칸 안에 붙여넣기 → 그 칸 문단에 그림 조각(칸 너비 안) · 칸 안의 블록은 문단 그대로 · 속성 탭은 '글자처럼만' 안내",
+             IRW + "S.deck.blocks=[...S.deck.blocks,{id:'t1',type:'table',cols:[50,50],rows:[{id:'r1',cells:[{id:'c1',blocks:[{id:'cp1',type:'p',runs:[{t:'칸 글 '}]}]},{id:'c2',blocks:[{id:'cp2',type:'p',runs:[]}]}]}]},{id:'z9',type:'p',runs:[]}]; E.ed.refresh(); await w(700); "
+                   "const host=q('#ed [data-id=c1] .pg-cell'); host.focus(); caret(host.querySelector('[data-id=cp1]'),true); await w(200); const dt=new DataTransfer(); dt.items.add(await mkPng(400,200)); host.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true})); "
+                   "await until(()=>imgOff(blk('t1').rows[0].cells[0].blocks[0].runs)>=0,6000); await w(500); const cr=blk('t1').rows[0].cells[0].blocks[0].runs, cell=q('#ed [data-id=c1]').getBoundingClientRect(), ci=q('#ed [data-id=c1] .nt-img img').getBoundingClientRect(); "
+                   "const types=blk('t1').rows[0].cells[0].blocks.map(b=>b.type).join(); const hint=/글자처럼만/.test(q('#sp-props').textContent); "
+                   "return (imgOff(cr)>=0&&types==='p'&&ci.right<=cell.right+1&&ci.width>10)||J({off:imgOff(cr),types,fits:[R(ci.right),R(cell.right)],hint});"),
+        step("글자처럼 ⑩ 저장 → 서버 문서에 그림 조각(길이 1 · src) - 본문 · 표 칸 · 끝에 옆 패널 기억을 지운다",
+             IRW + "await E.save(); await w(900); const st=q('#status').textContent; const d=await (await fetch('/api/deck/'+S.id,{cache:'no-store'})).json(); const all=[]; "
+                   "for(const b of d.blocks||[]){ for(const x of b.runs||[]) if(x.img) all.push({at:'body',t:x.t.length,src:!!x.img.src}); if(b.type==='table') for(const row of b.rows) for(const c of row.cells) for(const p of c.blocks||[]) for(const x of p.runs||[]) if(x.img) all.push({at:'cell',t:x.t.length,src:!!x.img.src}); } "
+                   "try{localStorage.removeItem('nexaPageSide');localStorage.removeItem('nexa-pageSideTab');}catch(e){} "
+                   "return (st==='저장됨'&&all.length>=3&&all.every(x=>x.t===1&&x.src)&&all.some(x=>x.at==='cell'))||J({st,all});"),
     ]
 
 
@@ -2193,6 +2271,7 @@ def main():
             {"url": "/studio/page.html?deck=pgcell3", "wait": 3000, "steps": tbl3_steps()},
             {"url": "/studio/page.html?deck=pgbadge", "wait": 3000, "steps": badge_steps()},
             {"url": "/studio/page.html?deck=pgwrapsq", "wait": 3000, "steps": wrapsq_steps()},
+            {"url": "/studio/page.html?deck=pgimgrun", "wait": 3000, "steps": imgrun_steps()},
             {"url": "/studio/page.html?deck=pgtabA", "wait": 3000, "steps": deck_tab_steps("page")},
             {"url": "/studio/sheet.html?deck=pgtabT", "wait": 3000, "steps": sidew_steps("sheet") + b3_sheet_steps()},
             {"url": "/studio/sheet.html?deck=pgtabS", "wait": 3000, "steps": deck_tab_steps("sheet")},
@@ -2265,6 +2344,9 @@ def main():
                 full["blocks"] = bl_; full["objects"] = ob_
             st_, r_, _ = call("PUT", f"/api/deck/{did_}", full)
             check(f"레일 시험 문서 {did_} 만들기 200", st_ == 200, (st_, r_))
+        full = page_doc.new_page("pgimgrun", "글자처럼"); full["blocks"] = IR_DOC  # 그림 글자처럼(f2de9c0 · PG-126)
+        st_, r_, _ = call("PUT", "/api/deck/pgimgrun", full)
+        check("글자처럼 시험 문서 pgimgrun 만들기 200", st_ == 200, (st_, r_))
         full = page_doc.new_page("pgwrapsq", "옆으로 흐름"); full["blocks"] = SQ_DOC  # 그림 배치 옆으로 흐름(2cf1c00)
         st_, r_, _ = call("PUT", "/api/deck/pgwrapsq", full)
         check("옆으로 흐름 시험 문서 pgwrapsq 만들기 200", st_ == 200, (st_, r_))
