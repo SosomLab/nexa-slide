@@ -138,10 +138,15 @@ check("그림 개체 - 통과(쪽 기준 · 글 뒤 · 설명 · 문단 기준 �
       all(P.validate(ob(o)) is None for o in [IM(), IM(z="behind", alt="설명"), IM(rel="para", wrap="topbottom"), IM(wrap="none")]),
       [P.validate(ob(o)) for o in [IM(), IM(z="behind", alt="설명"), IM(rel="para", wrap="topbottom"), IM(wrap="none")]])
 for name, o, word in [("src 없음", {k: v for k, v in IM().items() if k != "src"}, "src"), ("src 빈 글", IM(src=""), "src"), ("src 글자 아님", IM(src=3), "src"),
-                      ("그림에 글", IM(blocks=[{"id": "ot", "type": "p", "runs": []}]), "글"), ("wrap 모르는 값", IM(wrap="square"), "wrap"),
+                      ("그림에 글", IM(blocks=[{"id": "ot", "type": "p", "runs": []}]), "글"), ("wrap 모르는 값", IM(wrap="tight"), "wrap"), ("side 모르는 값", IM(rel="para", wrap="square", side="center"), "side"), ("도형에 side", O(side="right"), "side"),
                       ("도형에 wrap", O(wrap="topbottom"), "wrap"), ("크기 없음", IM(w=0, h=0), "w·h")]:
     e = P.validate(ob(o))
     check(f"그림 개체 거절 - {name}", isinstance(e, str) and word in e, e)
+
+# 옆으로 흐름(2cf1c00) - wrap square · side left | right(그림만)
+check("그림 개체 - 옆으로 흐름 통과(wrap square · side 없음 · left · right)",
+      all(P.validate(ob(o)) is None for o in [IM(rel="para", wrap="square"), IM(rel="para", wrap="square", side="left"), IM(rel="para", wrap="square", side="right")]),
+      [P.validate(ob(o)) for o in [IM(rel="para", wrap="square"), IM(rel="para", wrap="square", side="left"), IM(rel="para", wrap="square", side="right")]])
 
 print(f"\n실패 {len(fails)}" if fails else f"\n전부 통과 ({n}사례)")
 sys.exit(1 if fails else 0)

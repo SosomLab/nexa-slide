@@ -1684,7 +1684,7 @@ def b3_steps():
              "const places=qa('#sp-props [data-pb-place]').map(b=>b.dataset.pbPlace+(b.classList.contains('on')?'*':'')); const br=bel.querySelector('img').getBoundingClientRect(); const e1=await ck('[data-pb-place=front]'); await w(500); "
              "const o=objs()[0]||{}; const oel=q('.pg-obj.image'); const orr=oel?oel.getBoundingClientRect():null; const same=orr?[orr.left-br.left,orr.top-br.top,orr.width-br.width,orr.height-br.height].every(v=>Math.abs(v)<=0.5):false; const layer=oel&&oel.parentNode.id; "
              "const places2=qa('#sp-props [data-po-place]').map(b=>b.dataset.poPlace+(b.classList.contains('on')?'*':'')); const e2=await ck('[data-po-place=behind]'); const z=(objs()[0]||{}).z, layer2=(q('.pg-obj.image')||{parentNode:{}}).parentNode.id; "
-             "return (places.join()==='inline*,topbottom,front,behind'&&!e1&&imgs().length===0&&objs().length===1&&o.type==='image'&&same&&layer==='objs'&&places2.includes('front*')&&!e2&&z==='behind'&&layer2==='objsBack')||JSON.stringify({places,e1,n:imgs().length,o,same,layer,places2,e2,z,layer2});"),
+             "return (places.join()==='inline*,topbottom,square,front,behind'&&!e1&&imgs().length===0&&objs().length===1&&o.type==='image'&&same&&layer==='objs'&&places2.includes('front*')&&!e2&&z==='behind'&&layer2==='objsBack')||JSON.stringify({places,e1,n:imgs().length,o,same,layer,places2,e2,z,layer2});"),
         step("그림 ③ 배치 위아래 - rel para · wrap topbottom · y 0 · z 없음 · 매인 문단에 --pg-res 자리(문단이 그만큼 커짐) · 그림 위 = 문단 위(1px 안)",
              B3PG + B3CK + "const objs=()=>S.deck.objects||[]; const pick=q('.pg-obj.image'); const pr=pick.getBoundingClientRect(); pick.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,clientX:pr.left+3,clientY:pr.top+3,pointerId:1})); window.dispatchEvent(new PointerEvent('pointerup',{bubbles:true,pointerId:1})); await w(400); "
              "const pB=q('#ed > .pg-p[data-id=\"'+objs()[0].anchor+'\"]').getBoundingClientRect().height; const e1=await ck('[data-po-place=topbottom]'); await w(600); const o2=objs()[0]; const ael=q('#ed > .pg-p[data-id=\"'+o2.anchor+'\"]'); "
@@ -1825,18 +1825,62 @@ def badge_steps():
         step("배지 ② 세션이 요청을 working 으로 바꾸면(요청 파일) 그 카드의 배지가 '처리1' 로(요청 배지는 없어짐)",
              BW + "const r=(await reqs())[0]; await upd(r.id,'working'); await until(()=>J(bd())===J([{i:pg('x60'),b:['work:처리1']}]),12000); const got=bd(); "
                   "return J(got)===J([{i:pg('x60'),b:['work:처리1']}])||J({got,p:pg('x60')});"),
-        step("배지 ③ 다른 창(다른 탭 id)이 x120 을 고쳐 저장 → 밖의 변경으로 다시 읽음 · x120 쪽 카드에 '변경1' · 처리1 은 그대로(다시 읽은 직후 잠깐 앞 쪽에 붙었다가 쪽 나눔 뒤 맞는 쪽으로 옮겨 간다 - 3초 안에 맞아야 함)",
+        step("배지 ③ 다른 창(다른 탭 id)이 x120 을 고쳐 저장 → 밖의 변경으로 다시 읽음 · x120 쪽 카드에 '변경1' · 처리1 은 그대로 · 저장 뒤 100ms 간격 표본에 틀린 쪽에 붙은 배지 0(967391d - 쪽 나눔이 자리를 잡은 뒤에 센다)",
              BW + "const r=await fetch('/api/deck/'+S.id,{cache:'no-store'}),v=r.headers.get('X-Deck-Version'),d=await r.json(); d.blocks.find(b=>b.id==='x120').runs=[{t:'X120Z 다른 창 고침'}]; "
                   "await fetch('/api/deck/'+S.id+'?base='+v+'&merge=1',{method:'PUT',headers:{'Content-Type':'application/json','X-Nexa-Tab':'zz-badge-tab'},body:J(d)}); "
-                  "const want=()=>J([{i:pg('x60'),b:['work:처리1']},{i:pg('x120'),b:['chg:변경1']}].sort((m,n)=>m.i-n.i)); const t0=Date.now(); await until(()=>bd().some(x=>x.b.some(y=>/^chg:/.test(y))),12000); const first=bd(), tc=Date.now()-t0; await until(()=>J(bd())===want(),6000); const settle=Date.now()-t0-tc; console.info('배지 ③ 첫 표시', J(first), '맞기까지 ms', settle); const got=bd(), pc=pg('x120'), pw=pg('x60'); const chg=got.filter(x=>x.b.some(y=>/^chg:/.test(y))); "
-                  "const okW=got.some(x=>x.i===pw&&x.b.includes('work:처리1')); "
-                  "return (chg.length===1&&chg[0].i===pc&&chg[0].b.includes('chg:변경1')&&okW&&pc!==pw&&settle<3000)||J({got,pc,pw,first,settle});"),
+                  "const smp=[]; const t0=Date.now(); let seen=0; while(Date.now()-t0<12000){ const b=bd(); smp.push(J(b)); if(b.some(x=>x.b.some(y=>/^chg:/.test(y)))){ if(!seen) seen=Date.now(); else if(Date.now()-seen>1500) break; } await w(100); } "
+                  "const got=bd(), pc=pg('x120'), pw=pg('x60'); const fin=J([{i:pw,b:['work:처리1']},{i:pc,b:['chg:변경1']}].sort((m,n)=>m.i-n.i)), workOnly=J([{i:pw,b:['work:처리1']}]); "
+                  "const wrong=[...new Set(smp.filter(x=>x!==fin&&x!==workOnly&&x!=='[]'))]; const chg=got.filter(x=>x.b.some(y=>/^chg:/.test(y))); "
+                  "return (J(got)===fin&&chg.length===1&&pc!==pw&&seen&&wrong.length===0)||J({got,pc,pw,n:smp.length,wrong:wrong.slice(0,3)});"),
         step("배지 ④ 변경 탭 [확인함] → 변경 배지 없어짐 · 문서 전체 요청을 보내도 배지 없음 · 첫 요청을 done 으로 → 배지 0 · 배지 상자(.badges) 0 · 끝에 옆 패널 기억을 지운다",
              BW + "SD.showTab('chg'); await SD.loadChanges(); await w(400); q('#sp-chg [data-chg-seen]').click(); await until(()=>!bd().some(x=>x.b.some(y=>/^chg:/.test(y))),6000); const a=bd(); "
                   "SD.showTab('reqs'); await w(200); q('#reqWhole').click(); q('#reqText').value='전체 맞춤법'; q('#reqSend').click(); await until(async()=>(await reqs()).length===2,8000); q('#reqWhole').click(); await w(1500); const b=bd(); "
                   "const r=(await reqs()).find(x=>x.element==='x60'); await upd(r.id,'done'); await until(()=>bd().length===0,12000); await w(300); const c=bd(), boxes=qa('#railFrames .badges').length; "
                   "try{localStorage.removeItem('nexaPageSide');localStorage.removeItem('nexa-pageSideTab');}catch(e){} "
                   "return (J(a)===J([{i:pg('x60'),b:['work:처리1']}])&&J(b)===J(a)&&c.length===0&&boxes===0)||J({a,b,c,boxes});"),
+    ]
+
+
+# 그림 배치 '옆으로 흐름'(2cf1c00 - wrap square · side · 문단 ::before float) - 개발 세션 탐침 wrapsq_probe.py 의 JS + 판정. 문서 pgwrapsq(짧은 문단 + 긴 문단 둘)
+SQ_LONG = "긴 문단 글입니다. 그림 옆으로 글이 흐르는지 보려고 여러 줄이 되도록 길게 적습니다. " * 9
+SQ_DOC = [{"id": "a0", "type": "p", "runs": [{"t": "첫 문단"}]}, {"id": "a1", "type": "p", "runs": [{"t": SQ_LONG}]}, {"id": "a2", "type": "p", "runs": [{"t": SQ_LONG}]}]
+SQW = ("const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const R=(x)=>Math.round(x*10)/10; const J=(x)=>JSON.stringify(x); "
+       "await until(()=>window.NexaPageEditor&&NexaPageEditor.S.deck,8000); await w(700); const E=NexaPageEditor, S=E.S; if(document.body.classList.contains('noside')) q('#sideBtn').click(); await w(200); q('#sideTabs [data-stab=props]').click(); await w(200); "
+       "const ck=async(s)=>{ const b=q('#sp-props '+s); if(!b) return 'none:'+s; b.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true})); b.click(); await w(500); return ''; }; "
+       "const objs=()=>S.deck.objects||[]; const pick=async()=>{ const o=q('#objs .pg-obj.image, #objsBack .pg-obj.image')||q('.pg-obj.image'); const r=o.getBoundingClientRect(); o.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,clientX:r.left+3,clientY:r.top+3,pointerId:1})); window.dispatchEvent(new PointerEvent('pointerup',{bubbles:true,pointerId:1})); await w(400); }; "
+       "const lines=(el)=>{ const r=document.createRange(); r.selectNodeContents(el); return [...r.getClientRects()].filter(x=>x.width>2); }; "
+       "const geo=(root,img)=>{ const o=objs()[0]; const a=root.querySelector('[data-id=\"'+o.anchor+'\"]'), ar=a.getBoundingClientRect(), im=img.getBoundingClientRect(), ls=lines(a); const bes=ls.filter(x=>x.top<im.bottom-2), und=ls.filter(x=>x.top>=im.bottom); "
+       "return {fl:a.dataset.fl||null, top:R(im.top-ar.top), left:R(im.left-ar.left), right:R(ar.right-im.right), besL:bes.length?R(Math.min(...bes.map(x=>x.left))-im.right):null, besR:bes.length?R(im.left-Math.max(...bes.map(x=>x.right))):null, undL:und.length?R(Math.min(...und.map(x=>x.left))-ar.left):null, n:[bes.length,und.length]}; }; "
+       "const mkPng=async(wd,ht)=>{ const c=document.createElement('canvas'); c.width=wd; c.height=ht; const g=c.getContext('2d'); g.fillStyle='#3d55cc'; g.fillRect(0,0,wd,ht); const b=await new Promise(r=>c.toBlob(r,'image/png')); return new File([b],'image.png',{type:'image/png'}); }; ")
+
+
+def wrapsq_steps():
+    return [
+        step("옆으로 흐름 ① 본문 그림(붙여넣기) → 속성 '옆으로 흐름' - 다음 문단(a1)에 매임 · rel para · y 0 · side 왼쪽(적지 않음) · 문단 data-fl left · 그림이 문단 왼쪽 위(0.5px 안) · 그림 옆 줄은 그림과 겹치지 않음 · 그림 아래 줄은 온 너비(왼쪽 1px 안) · 본문 그림 블록 0",
+             SQW + "E.ed.focus(); const p0=q('#ed > [data-id=a0]'); const rg=document.createRange(); rg.selectNodeContents(p0); rg.collapse(false); getSelection().removeAllRanges(); getSelection().addRange(rg); await w(200); "
+                   "const dt=new DataTransfer(); dt.items.add(await mkPng(240,180)); p0.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true})); await until(()=>S.deck.blocks.some(b=>b.type==='image'),6000); await w(500); "
+                   "q('#ed > .pg-image').dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true})); await w(300); const places=qa('#sp-props [data-pb-place]').map(b=>b.dataset.pbPlace).join(); const e1=await ck('[data-pb-place=square]'); await w(700); "
+                   "const o=objs()[0]||{}; const g=geo(document.querySelector('#ed'),q('.pg-obj.image')); const seg=qa('#sp-props [data-po-side]').map(b=>b.dataset.poSide+(b.classList.contains('on')?'*':'')).join(), pl=qa('#sp-props [data-po-place]').map(b=>b.dataset.poPlace+(b.classList.contains('on')?'*':'')).join(); "
+                   "return (places.includes('square')&&!e1&&o.wrap==='square'&&o.rel==='para'&&o.anchor==='a1'&&o.y===0&&!o.side&&g.fl==='left'&&Math.abs(g.top)<=0.5&&Math.abs(g.left)<=0.5&&g.besL>=0&&g.undL!==null&&Math.abs(g.undL)<=1&&g.n[0]>=3&&g.n[1]>=3&&!S.deck.blocks.some(b=>b.type==='image')&&seg==='left*,right'&&pl.includes('square*'))||J({places,e1,o,g,seg,pl});"),
+        step("옆으로 흐름 ② 놓는 쪽 오른쪽 → side right · data-fl right · 그림이 문단 오른쪽 위(0.5px 안) · 옆 줄의 오른쪽 끝이 그림 왼쪽보다 앞 · 아래 줄은 온 너비 · 다시 왼쪽 → side 지워짐",
+             SQW + "await pick(); const e1=await ck('[data-po-side=right]'); await w(500); const o=objs()[0]; const g=geo(document.querySelector('#ed'),q('.pg-obj.image')); "
+                   "await pick(); const e2=await ck('[data-po-side=left]'); await w(500); const back=objs()[0].side||null, fl2=q('#ed > [data-id=a1]').dataset.fl; await pick(); await ck('[data-po-side=right]'); await w(500); "
+                   "return (!e1&&!e2&&o.side==='right'&&g.fl==='right'&&Math.abs(g.top)<=0.5&&Math.abs(g.right)<=0.5&&g.besR>=0&&g.undL!==null&&Math.abs(g.undL)<=1&&back===null&&fl2==='left'&&objs()[0].side==='right')||J({e1,e2,o,g,back,fl2});"),
+        step("옆으로 흐름 ③ 인쇄 시작(beforeprint) → 쪽 사본(.pg-printpage)이 생김 · 사본에 그림 개체가 있음",
+             SQW + "window.dispatchEvent(new Event('beforeprint')); await w(700); const n=qa('#printPages .pg-printpage').length, img=!!q('#printPages .pg-obj.image'); return (n>=1&&img)||J({n,img});"),
+        step("  인쇄 매체에서 사본의 흐름이 화면과 같음 - 사본의 a1 문단 data-fl right · 사본의 그림이 그 문단 오른쪽 위(0.5px 안) · 옆 줄이 그림과 겹치지 않음 · 아래 줄 온 너비",
+             SQW + "const pp=q('#printPages'); const img=pp.querySelector('.pg-obj.image'); const g=geo(pp,img); return (g.fl==='right'&&Math.abs(g.top)<=0.5&&Math.abs(g.right)<=0.5&&g.besR!==null&&g.besR>=0&&g.undL!==null&&Math.abs(g.undL)<=1&&g.n[0]>=3&&g.n[1]>=1)||J(g);",
+             cdp=[{"method": "Emulation.setEmulatedMedia", "params": {"media": "print"}, "wait": 300}]),
+        step("  화면 매체 → afterprint → 사본 없음",
+             SQW + "window.dispatchEvent(new Event('afterprint')); await w(600); const n=qa('#printPages .pg-printpage').length; return n===0||J({n});",
+             cdp=[{"method": "Emulation.setEmulatedMedia", "params": {"media": "screen"}, "wait": 200}]),
+        step("옆으로 흐름 ④ 매인 문단(a1)에 커서를 두고 글머리 기호(•) → 목록 문단에는 흐름을 쓰지 않음(글머리가 ::before - data-fl 없음) · 다시 눌러 풀면 다시 data-fl right",
+             SQW + "const sel=async()=>{ E.ed.focus(); E.ed.select({id:'a1',off:3}); await w(200); }; await sel(); q('[data-list=bullet]').click(); await w(800); const a=q('#ed > [data-id=a1]'); const li=a.classList.contains('pg-li'), fl=a.dataset.fl||null, lst=(S.deck.blocks.find(x=>x.id==='a1')||{}).list; "
+                   "await sel(); q('[data-list=bullet]').click(); await w(800); const b=q('#ed > [data-id=a1]'); const li2=b.classList.contains('pg-li'), fl2=b.dataset.fl||null; return (li&&!!lst&&fl===null&&!li2&&fl2==='right')||J({li,lst,fl,li2,fl2});"),
+        step("옆으로 흐름 ⑤ 글 앞으로 바꾸면 wrap · side · data-fl 지워짐 · 저장 → 서버 문서도 같음(형식 검사 통과) · 끝에 옆 패널 기억을 지운다",
+             SQW + "await pick(); const e1=await ck('[data-po-place=front]'); await w(500); const o=objs()[0]; const fl=qa('#ed > [data-fl]').length; await E.save(); await w(900); const st=q('#status').textContent; const d=await (await fetch('/api/deck/'+S.id,{cache:'no-store'})).json(); const so=(d.objects||[])[0]||{}; "
+                   "try{localStorage.removeItem('nexaPageSide');localStorage.removeItem('nexa-pageSideTab');}catch(e){} "
+                   "return (!e1&&!o.wrap&&!o.side&&fl===0&&st==='저장됨'&&so.type==='image'&&!so.wrap&&!so.side)||J({e1,o,fl,st,so});"),
     ]
 
 
@@ -2148,6 +2192,7 @@ def main():
             {"url": "/studio/page.html?deck=pgrail2", "wait": 3000, "steps": rail2_steps()},
             {"url": "/studio/page.html?deck=pgcell3", "wait": 3000, "steps": tbl3_steps()},
             {"url": "/studio/page.html?deck=pgbadge", "wait": 3000, "steps": badge_steps()},
+            {"url": "/studio/page.html?deck=pgwrapsq", "wait": 3000, "steps": wrapsq_steps()},
             {"url": "/studio/page.html?deck=pgtabA", "wait": 3000, "steps": deck_tab_steps("page")},
             {"url": "/studio/sheet.html?deck=pgtabT", "wait": 3000, "steps": sidew_steps("sheet") + b3_sheet_steps()},
             {"url": "/studio/sheet.html?deck=pgtabS", "wait": 3000, "steps": deck_tab_steps("sheet")},
@@ -2220,6 +2265,9 @@ def main():
                 full["blocks"] = bl_; full["objects"] = ob_
             st_, r_, _ = call("PUT", f"/api/deck/{did_}", full)
             check(f"레일 시험 문서 {did_} 만들기 200", st_ == 200, (st_, r_))
+        full = page_doc.new_page("pgwrapsq", "옆으로 흐름"); full["blocks"] = SQ_DOC  # 그림 배치 옆으로 흐름(2cf1c00)
+        st_, r_, _ = call("PUT", "/api/deck/pgwrapsq", full)
+        check("옆으로 흐름 시험 문서 pgwrapsq 만들기 200", st_ == 200, (st_, r_))
         full = page_doc.new_page("pgbadge", "쪽 배지"); full["blocks"] = BADGE_DOC  # 쪽 미리보기 배지(3ecceb1)
         st_, r_, _ = call("PUT", "/api/deck/pgbadge", full)
         check("쪽 배지 시험 문서 pgbadge 만들기 200", st_ == 200, (st_, r_))
