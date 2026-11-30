@@ -173,6 +173,40 @@
       return true;
     }
 
+    // 너비가 다른 단의 문단을 단 경계에서 나눈다 - 꼬리 줄은 다음 단의 너비로 **다시 줄바꿈**되므로 지금 잰 줄을 쓸 수 없다.
+    //   it.seg(off, c) → 글자 위치 off 부터의 글을 단 c 의 너비로 잰 조각 {lines: [{top, bottom, fn?}](조각 위 끝 기준), offs: [줄 머리 글자 위치], h: 조각 높이}.
+    //   머리 조각(off 0)은 문단 상자 그대로(위 여백·들여쓰기 포함), 꼬리 조각은 글만(화면에서는 문단 안의 블록 - 제 너비 · 들여쓰기 없음).
+    //   자리 옮김은 colPara 와 같다(보이는 곳만 - colsplit 의 dcol · dy, 뒤 블록이 carry 를 받는다). 문단의 실제 높이가 달라지는 만큼은 shift 에 더한다(다시 재면 0)
+    function uPara(it) {
+      let head = col, s = it.seg(0, col), base = 0, st = it.top, first = true, split = false;
+      if (!s || s.lines.length < 2) return false;
+      let L = s.lines, m = L.length;
+      for (let guard = 0; guard < 5000; guard++) {
+        let k = 0; while (k < m && st + L[k].bottom + shift <= room(L[k].fn || 0) + EPS) { take(L[k].fn || 0); k++; }
+        if (k >= m) break;
+        const back = (to) => { while (k > to) { k--; untake(L[k].fn || 0); } };
+        if (first && k < 2) {  // 첫 줄만 남는다 - 문단째 다음 단으로(그 단의 너비로 다시 잰다). 이미 단 머리면 한 줄은 둔다
+          if (st + shift > slotTop() + EPS) { back(0); moveSlot(it); head = col; s = it.seg(0, col); L = s.lines; m = L.length; continue; }
+          if (k < 1) { take(L[0].fn || 0); k = 1; }
+          if (k >= m) break;
+        } else {
+          if (m - k < 2 && k >= 3) back(m - 2);
+          if (k === 0) { take(L[0].fn || 0); k = 1; if (k >= m) break; }
+        }
+        mark(st + L[k - 1].bottom + shift);
+        let paged = false; if (col < n - 1) col++; else { page++; col = 0; paged = true; }
+        st += (L[k - 1].bottom + L[k].top) / 2;  // 꼬리 조각(블록)이 시작하는 자리 = 남긴 마지막 줄의 줄 상자 아래 끝
+        const dy = slotTop() - (st + shift), off = s.offs[k];
+        shift += dy; base += dy; carry += dy;
+        out.push({ id: it.id, type: "colsplit", off, ucol: col, dcol: col - head, dy: base, page: paged });
+        s = it.seg(off, col); L = s.lines; m = L.length; first = false; split = true;
+        if (!m) break;
+      }
+      place[it.id] = head;
+      shift += (split ? st + s.h + (it.padB || 0) : it.top + s.h) - it.bottom;
+      return true;
+    }
+
     const CS = !!(opt && opt.colSplit);
     for (const it of items) {
       const cn = it.cols > 1 ? it.cols : 1;
@@ -192,12 +226,12 @@
       const fn = it.fn || 0;
       if (n > 1 && it.hs) {
         // 너비가 다른 단(columns.widths) - 블록의 높이가 놓일 단의 너비에 따라 다르다. it.hs(c) / it.hs[c] = 단 c 의 너비로 잰 높이.
-        //   나누지 않고 통째로 다음 단으로(문단의 꼬리 줄은 다른 너비로 다시 줄바꿈되어야 하므로 보이는 곳만 옮기는 colsplit 을 못 쓴다 - 표도 같다).
+        //   문단은 조각마다 제 단의 너비로 다시 재어 나눈다(uPara - it.seg 가 있을 때). 표 · 나눌 수 없는 문단은 통째로 다음 단으로.
         //   자연 위치는 지금 너비(잰 너비)로 쟀으므로 놓인 단의 높이와의 차이를 뒤 블록의 이동(shift)에 더한다 - 화면은 놓인 단의 너비로 다시 재면 차이가 0 이 된다
         const hAt = (c) => (typeof it.hs === "function" ? it.hs(c) : it.hs[c]), hm = it.bottom - it.top;
-        let h = hAt(col);
-        if (it.top + h + shift > room(fn) + EPS && it.top + shift > slotTop() + EPS) { moveSlot(it); h = hAt(col); }
-        take(fn); place[it.id] = col; shift += h - hm;
+        let h = hAt(col); const over = it.top + h + shift > room(fn) + EPS;
+        if (over && CS && it.kind === "p" && it.seg && uPara(it)) { /* 단 경계에서 나눴다(조각마다 제 단의 너비로) */ }
+        else { if (over && it.top + shift > slotTop() + EPS) { moveSlot(it); h = hAt(col); } take(fn); place[it.id] = col; shift += h - hm; }
       } else if (n > 1) {
         const over = it.bottom + shift > room(fn) + EPS;
         if (over && CS && it.kind === "p" && !it.nosplit && colPara(it)) { /* 단 경계에서 나눴다(각주 자리는 줄마다 잡았다) */ }
@@ -290,6 +324,7 @@
         if (el._pgWs && it.cols > 1) {  // 너비가 다른 단 - 다른 너비의 단에 놓일 때의 높이는 그 너비로 잠깐 바꿔 잰다(너비마다 한 번 - 단 균형의 되풀이 계산도 이 값을 쓴다)
           const ws = el._pgWs, wc = el._pgWc || 0, hc = {};
           it.xs = el._pgXs; it.nosplit = true;
+          if (it.kind === "p" && opts.colSplit && !noSplit(el) && !el.dataset.fl) { it.seg = segOf(it); const cs = doc.defaultView.getComputedStyle(el); it.padB = (parseFloat(cs.paddingBottom) || 0) + (parseFloat(cs.borderBottomWidth) || 0); }
           it.hs = (c) => {
             if (!(ws[c] > 0) || Math.abs(ws[c] - ws[wc]) < 0.01) return it.bottom - it.top;
             const kk = ws[c].toFixed(2); if (hc[kk] !== undefined) return hc[kk];
@@ -300,6 +335,32 @@
         A += own + inner; items.push(it);
       }
       return { items, applied };
+    }
+    /** 너비가 다른 단 - 문단의 글자 위치 off 부터를 단 c 의 너비로 잰 조각(plan 의 uPara 가 쓴다). 문단의 사본을 그 너비로 잠깐 붙여 잰다(끼워 둔 것은 사본에서 걷는다).
+     *  off 0 = 문단 상자 그대로 · off > 0 = 꼬리 조각(앞 글을 지우고 들여쓰기 · 위아래 여백 없이 - 화면의 .pg-colpart 블록과 같은 모양) */
+    function segOf(it) {
+      const el = it.el, ws = el._pgWs, cache = {};
+      return (off, c) => {
+        const key = off + "/" + (ws[c] || 0).toFixed(2); if (cache[key]) return cache[key];
+        const cl = el.cloneNode(true); cl.removeAttribute("data-id"); cl.classList.remove("pg-pushed");
+        for (const g of cl.querySelectorAll(".pg-gap")) g.remove();
+        for (const w of [...cl.querySelectorAll(".pg-colpart")]) w.replaceWith(...w.childNodes);
+        Object.assign(cl.style, { position: "absolute", left: "-99999px", top: "0", marginTop: "0", visibility: "hidden", pointerEvents: "none", width: ws[c] + "px" });
+        if (off > 0) {
+          const w0 = doc.createTreeWalker(cl, 4); let n0, left = off;
+          while ((n0 = w0.nextNode())) { if (left < n0.data.length) break; left -= n0.data.length; }
+          if (!n0) return (cache[key] = { lines: [], offs: [], h: 0 });
+          const rg = doc.createRange(); rg.setStart(cl, 0); rg.setEnd(n0, left); rg.deleteContents();
+          Object.assign(cl.style, { textIndent: "0", paddingTop: "0", paddingBottom: "0", borderTop: "0", borderBottom: "0" });
+        }
+        host.appendChild(cl);
+        const r0 = cl.getBoundingClientRect(), z = it.z, spans = [...cl.querySelectorAll("[data-fn]")], all = it.refs || [];
+        const ps = { el: cl, z, y: (v) => (v - r0.top) / z, base: 0, refs: spans.map((span, i) => ({ span, h: (all[all.length - spans.length + i] || { h: 0 }).h })) };
+        const lines = linesOf(ps), offs = lines.map((_, k) => off + (k ? offsetOfLine(ps, k) : 0));
+        const res = { lines: lines.map((x) => ({ top: x.top, bottom: x.bottom, fn: x.fn || 0 })), offs, h: r0.height / z };
+        cl.remove();
+        return (cache[key] = res);
+      };
     }
     /** 문단의 줄 - 글 조각의 사각형을 세로로 겹치는 것끼리 묶는다. raw = 화면 좌표(줄 머리 글자 찾기용) */
     function linesOf(it) {
@@ -455,6 +516,11 @@
         }
         const part = doc.createElement("span"); part.className = "pg-colpart"; part._at = b.at; part._dy = b.dy;
         part.style.position = "relative"; part.style.left = b.dcol * (el._pgStep || 0) + "px"; part.style.top = b.dy + "px";
+        if (b.ucol !== undefined && el._pgXs && el._pgWs) {  // 너비가 다른 단 - 조각을 제 단 너비의 블록으로(그 너비로 다시 줄바꿈된다 · 들여쓰기 없음), 왼쪽은 단마다의 x
+          const cs = doc.defaultView.getComputedStyle(el), hc = b.ucol - b.dcol, cw = el.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+          part.style.display = "block"; part.style.textIndent = "0"; part.style.width = Math.max(10, cw + (el._pgWs[b.ucol] - el._pgWs[hc])) + "px";
+          part.style.left = (el._pgXs[b.ucol] - el._pgXs[hc]) + "px";
+        }
         el.insertBefore(part, first);
         for (let x = first; x && !(x.nodeType === 1 && x.classList.contains("pg-colpart") && x !== part);) { const nx = x.nextSibling; part.appendChild(x); x = nx; }
         return;
@@ -496,7 +562,7 @@
       for (const b of p.breaks) {
         if (b.type === "split") b.at = b.off = offsetOfLine(byId.get(b.id), b.line);
         else if (b.type === "row") b.at = b.row;
-        else if (b.type === "colsplit") { b.off = offsetOfLine(byId.get(b.id), b.line); b.at = b.off + "/" + b.dcol; b.h = b.dy; }
+        else if (b.type === "colsplit") { if (b.ucol === undefined) b.off = offsetOfLine(byId.get(b.id), b.line); b.at = b.off + "/" + b.dcol + (b.ucol === undefined ? "" : "/u" + b.ucol); b.h = b.dy; }  // 너비가 다른 단(ucol)은 글자 위치가 이미 정해져 있다
         else if (b.type === "colrow") { const t = byId.get(b.id); b.at = b.row + "/" + b.dcol + (b.head && t && t.headN ? "/h" : ""); b.h = b.dy; }
       }
       // 너비가 다른 단 - 놓인 단의 너비가 지금 너비와 다르면 그 너비로 바꾸고 다시 잰다(높이·줄 나눔이 그 너비 것이 된다 - plan 은 이미 그 높이로 놓았으므로 보통 한 번 더로 맞는다)
