@@ -285,8 +285,11 @@ class EngineProfile:
         head = self._git("rev-parse", "--short", "HEAD", cwd=self.cwd if exists else self.engine)
         main = self._git("rev-parse", "--short", "main")
         ahead = self._git("rev-list", "--count", f"main..{self.BRANCH}") if exists else None
+        n = int(ahead.stdout.strip() or 0) if ahead and ahead.returncode == 0 else 0
+        # landed = 앞선 커밋은 있지만 바뀐 파일이 없다(같은 내용이 다른 경로로 이미 main 에 들어갔다) - 배포할 것이 없다
+        files = self._git("diff", "--name-only", f"main...{self.BRANCH}") if n else None
         return {"engine": str(self.engine), "worktree": str(self.cwd), "worktreeExists": exists, "branch": self.BRANCH,
-                "head": head.stdout.strip(), "main": main.stdout.strip(), "ahead": int(ahead.stdout.strip() or 0) if ahead and ahead.returncode == 0 else 0}
+                "head": head.stdout.strip(), "main": main.stdout.strip(), "ahead": n, "landed": bool(n and files and files.returncode == 0 and not files.stdout.strip())}
 
     def check_start(self):
         st = rc.heartbeat_status(self.heartbeat_path)

@@ -2022,6 +2022,7 @@ class H(BaseHTTPRequestHandler):
             if hb.get("connected") and hb.get("kind") == "manual":
                 info = {**info, "state": "manual", "kind": "manual", "label": hb.get("label"), "pid": hb.get("pid"), "startedBy": hb.get("user"), "startedAt": hb.get("started"), "cwd": hb.get("cwd"),
                         "agent": hb.get("agent"), "model": hb.get("model"), "sessionId": hb.get("sessionId"), "entry": hb.get("entry")}  # 감시가 --agent/--model·CLAUDE_CODE_* 로 담은 것
+        engine_requests.settle()  # 처리 커밋이 이미 이 엔진에 들어 있는 완료 요청은 적용됨으로(배포 카드를 거치지 않고 병합된 것)
         allq = engine_requests.load()
         recent = sorted(allq, key=lambda x: -x["id"])[:5]  # 카드는 최근 5건 - 나머지는 /engine(전체 목록·검색)
         for x in recent:  # 첨부 - 화면의 축소판·링크용(허브 /api/engine/attach/<id>/<파일> 로 본다)

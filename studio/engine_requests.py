@@ -205,16 +205,60 @@ def add(title, body="", kind="user", user=None, ws=None, ws_id=None, request=Non
 ENGINE = Path(__file__).resolve().parent.parent  # 이 큐를 다루는 엔진(허브가 도는 체크아웃 = 운영 main)
 
 
-def unmerged(commit):
-    """처리 커밋이 이 엔진의 HEAD 에 아직 들어 있지 않으면 True. 판단할 수 없으면(git 없음·저장소 아님·모르는 커밋) False - 막지 않는다."""
+def landed(commit):
+    """처리 커밋이 이 엔진의 HEAD 에 들어 있는가 - True(들어 있음) · False(없음) · None(알 수 없음: git 없음·저장소 아님·모르는 커밋).
+    들어 있음 = HEAD 의 조상이거나, **같은 내용의 커밋이 이미 HEAD 에 있다**(다른 브랜치를 거쳐 cherry-pick 으로 들어간 것 - git cherry 의 '-')."""
     import subprocess
     if not commit or str(commit).startswith("-"):
-        return False
+        return None
     try:
         r = subprocess.run(["git", "merge-base", "--is-ancestor", str(commit), "HEAD"], cwd=str(ENGINE), capture_output=True, timeout=20)
+        if r.returncode == 0:
+            return True
+        if r.returncode != 1:
+            return None
+        c = subprocess.run(["git", "cherry", "HEAD", str(commit), str(commit) + "~1"], cwd=str(ENGINE), capture_output=True, text=True, timeout=20)
     except (OSError, subprocess.SubprocessError):
-        return False
-    return r.returncode == 1  # 0 = 들어 있음 · 1 = 없음 · 그 밖 = 알 수 없음
+        return None
+    lines = [l for l in (c.stdout or "").splitlines() if l.strip()] if c.returncode == 0 else []
+    return bool(lines) and all(l.startswith("-") for l in lines)
+
+
+def unmerged(commit):
+    """처리 커밋이 이 엔진의 HEAD 에 아직 들어 있지 않으면 True. 판단할 수 없으면 False - 막지 않는다."""
+    return landed(commit) is False
+
+
+_LOADED = dt.datetime.now().timestamp()  # 이 프로세스가 코드를 읽은 때 - 그 뒤에 .py 가 바뀌었으면 도는 서버는 옛 코드다
+_SETTLED = [0.0]
+
+
+def settle(by="auto"):
+    """완료(적용 대기)인데 처리 커밋의 내용이 이미 이 엔진에 들어 있는 요청을 적용됨으로 닫는다(배포 카드를 거치지 않고 main 에 병합된 경우 - 따로 누를 것이 없게).
+    도는 서버가 옛 코드면(.py 가 프로세스 시작 뒤에 바뀜 - 재시작 전) 하지 않는다: 적용됨은 원 요청을 다시 열어 새 기능을 쓰게 하므로. 10초에 한 번만 본다. 돌려주는 값 = 닫은 id 목록"""
+    import subprocess
+    now = dt.datetime.now().timestamp()
+    if now - _SETTLED[0] < 10:
+        return []
+    _SETTLED[0] = now
+    todo = [x for x in load() if x.get("status") == "done" and x.get("commit")]
+    if not todo:
+        return []
+    try:
+        if max(p.stat().st_mtime for p in (ENGINE / "studio").glob("*.py")) > _LOADED:
+            return []
+        head = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=str(ENGINE), capture_output=True, text=True, timeout=20).stdout.strip()
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return []
+    out = []
+    for x in todo:
+        if landed(x["commit"]) is True:
+            try:
+                update(x["id"], status="applied", by=by, appliedCommit=head)
+                out.append(x["id"])
+            except ValueError:
+                pass
+    return out
 
 
 def update(rid, status=None, by=None, **fields):

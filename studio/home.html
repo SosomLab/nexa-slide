@@ -1013,7 +1013,7 @@
     const on = s.state && s.state !== "off", pending = (c.open || 0) + (c.triage || 0);
     // 2줄 경로 · 3줄 배지(main · 작업 브랜치 · 상태별 요청 수)
     $("#engPath").textContent = g.engine || ""; $("#engPath").title = g.worktree || "";
-    $("#engGit").innerHTML = `<span class="badge git" title="운영 트리(main)">main ${esc(g.main || "")}</span>${g.worktreeExists ? `<span class="badge git" title="엔진 worktree ${esc(g.worktree || "")}">${esc(g.branch)} ${esc(g.head || "")}${g.ahead ? ` (+${g.ahead})` : ""}</span>` : ""}`
+    $("#engGit").innerHTML = `<span class="badge git" title="운영 트리(main)">main ${esc(g.main || "")}</span>${g.worktreeExists ? `<span class="badge git" title="엔진 worktree ${esc(g.worktree || "")}">${esc(g.branch)} ${esc(g.head || "")}${g.ahead ? (g.landed ? " (main 에 반영됨)" : ` (+${g.ahead})`) : ""}</span>` : ""}`
       + (["triage", "open", "working", "done", "rejected", "applied"].filter((k) => c[k]).map((k) => `<span class="badge ${k === "working" ? "run" : k === "done" ? "ok" : ""}">${ST_KO[k]} ${c[k]}</span>`).join("") || `<span class="badge">처리할 요청 없음</span>`);
     // 4줄 세션 상태 + 마지막 요약 + 오른쪽 끝 버튼(최근 작업과 같은 .svc)
     let line, btn = "";
@@ -1065,18 +1065,19 @@
     // 같은 내용이면 DOM 을 그대로 두고, 바뀌면 스피너 위상을 문서 시계에 맞춰(--spin-d) 새로 그려도 회전이 처음부터 다시 돌지 않게
     const put = (html) => { if (html === DEP.html) return; DEP.html = html; box.style.setProperty("--spin-d", `-${Math.round(performance.now() % 800)}ms`); box.innerHTML = html; };
     // 배포할 것이 없어도 지난 배포가 있으면 머리줄(결과 배지·[지난 배포 보기])은 남긴다 - 배포가 끝나 허브가 재시작되면 판이 통째로 사라져 결과를 볼 수 없던 것(0.22.42)
-    const pending = g.ahead || c.done, had = last && last.state && last.state !== "none";
+    // landed = 작업 브랜치의 커밋 내용이 이미 main 에 있다(다른 경로로 병합) - 배포할 것이 없으므로 "배포 준비"로 세지 않는다
+    const pending = (g.ahead && !g.landed) || c.done, had = last && last.state && last.state !== "none";
     if (!admin || !(pending || had || DEP.open)) { put(""); return; }
-    const head = `<div class="row" style="align-items:center;gap:6px;margin-top:6px;font-size:12.5px"><span style="flex:1;min-width:0">${c.done ? `완료(적용 대기) <b>${c.done}</b>건` : ""}${g.ahead ? `${c.done ? " · " : ""}${esc(g.branch || "engine-dev")} <b>+${g.ahead}</b> 커밋` : ""}${last && last.state && last.state !== "none" ? ` <span class="badge ${last.state === "running" ? "run" : last.state === "ok" ? "ok" : ""}" title="${esc(last.message || "")}">${DEP_KO[last.state] || esc(last.state)}${last.finished ? ` · ${fmtT(last.finished)}` : ""}</span>` : ""}${last && last.state === "running" && last.cur ? ` <span class="hint">${esc(last.cur.step)}…</span>` : ""}</span>`
+    const head = `<div class="row" style="align-items:center;gap:6px;margin-top:6px;font-size:12.5px"><span style="flex:1;min-width:0">${c.done ? `완료(적용 대기) <b>${c.done}</b>건` : ""}${g.ahead ? `${c.done ? " · " : ""}${esc(g.branch || "engine-dev")} ${g.landed ? `<span class="badge ok" title="커밋 ${g.ahead}개의 내용이 이미 main 에 들어 있다 - 배포할 것이 없다">main 에 반영됨 · 배포 불필요</span>` : `<b>+${g.ahead}</b> 커밋`}` : ""}${last && last.state && last.state !== "none" ? ` <span class="badge ${last.state === "running" ? "run" : last.state === "ok" ? "ok" : ""}" title="${esc(last.message || "")}">${DEP_KO[last.state] || esc(last.state)}${last.finished ? ` · ${fmtT(last.finished)}` : ""}</span>` : ""}${last && last.state === "running" && last.cur ? ` <span class="hint">${esc(last.cur.step)}…</span>` : ""}</span>`
       + (DEP.open
         ? `<button type="button" class="dep-tog open" data-eng="deploy" aria-expanded="true" title="배포 내용 접기">${icon("chevUp", 15)}접기</button></div>`
         : `<button type="button" class="dep-tog" data-eng="deploy" aria-expanded="false" title="들어갈 커밋·요청을 펼쳐 보고 배포를 시작한다 - engine-dev 를 main 에 병합 → 시험 → 재시작 → push → 적용됨(관리자)">${icon("rocket", 15)}${last && last.state === "running" ? "배포 진행 보기" : pending ? "배포 준비" : "지난 배포 보기"}${icon("chevDown", 15)}</button></div>`);
     if (!DEP.open) { put(`<div class="dep">${head}</div>`); return; }
     const p = DEP.plan, L = last;
     let body = "";
-    const idle = p && !p.commits.length;  // 배포할 커밋 없음 - 빈 계획 대신 한 줄, 아래에는 지난 배포 결과
+    const idle = p && (!p.commits.length || p.noop);  // 배포할 커밋 없음(또는 내용이 이미 main 에 있음) - 빈 계획 대신 한 줄, 아래에는 지난 배포 결과
     if (!p) body = `<div class="hint">확인하는 중… (git fetch)</div>`;
-    else if (idle) body = `<div class="hint" style="margin-bottom:4px">배포할 변경 없음 - ${esc(p.branch)} 가 main <b>${esc(p.main)}</b> 과 같다 · 판 ${esc(p.version || "")}</div>`;
+    else if (idle) body = `<div class="hint" style="margin-bottom:4px">배포할 변경 없음 - ${p.noop ? `${esc(p.branch)} 의 커밋 ${p.commits.length}개는 내용이 이미 main <b>${esc(p.main)}</b> 에 들어 있다(배포 불필요)` : `${esc(p.branch)} 가 main <b>${esc(p.main)}</b> 과 같다`} · 판 ${esc(p.version || "")}</div>`;
     else {
       body = `<div class="hint" style="margin-bottom:4px">main <b>${esc(p.main)}</b> ← ${esc(p.branch)} · 판 ${esc(p.version || "")}${p.originAhead ? ` · 원격 main 새 커밋 ${p.originAhead}개를 먼저 받음` : ""}${p.render ? ` · <b>렌더 규칙 변경</b>(check_parity 실행)` : ""}</div>`
         + `<div style="font-size:12px"><b>요청</b> ${p.requests.length ? p.requests.map((r) => `#${r.id} ${esc(r.title)}`).join(" · ") : `<span class="hint">완료 요청 없음(커밋만)</span>`}</div>`
