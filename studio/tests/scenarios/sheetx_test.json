@@ -165,8 +165,8 @@
      "dump": true
     },
     {
-     "name": "엔진 변경 안내 - /api/version 의 engine 이 바뀌면 시트에도 '엔진이 바뀌었습니다 · 새로 고침' 막대(같으면 안 뜸), ✕ 로 닫힘",
-     "js": "const N=window.NexaSheet, S=N.S, bar=document.querySelector('#engNotice'); const was=S.engine; const before=bar.classList.contains('show'); S.engine=S.engine||'e0'; await N.applyVersion({deck:S.version, engine:S.engine}); const same=!bar.classList.contains('show'); await N.applyVersion({deck:S.version, engine:'바뀐엔진'}); const shown=bar.classList.contains('show') && /엔진/.test(bar.textContent); document.querySelector('#engClose').click(); const closed=!bar.classList.contains('show'); return !before && same && shown && closed ? true : JSON.stringify({before,same,shown,closed})"
+     "name": "엔진 변경 안내 - /api/version 의 engine 이 바뀌면 시트에도 '엔진이 바뀌었습니다 · 새로 고침' 막대(지금 engine 과 같으면 안 뜸 - 기준은 처음 받은 판 · 공용 NexaShell.engineNotice), ✕ 로 닫힘",
+     "js": "const N=window.NexaSheet, S=N.S, bar=document.querySelector('#engNotice'); const before=bar.classList.contains('show'); const v0=await (await fetch('/api/version/'+encodeURIComponent(S.id))).json(); await N.applyVersion({deck:S.version, engine:v0.engine}); const same=!bar.classList.contains('show'); await N.applyVersion({deck:S.version, engine:'바뀐엔진'}); const shown=bar.classList.contains('show') && /엔진/.test(bar.textContent); document.querySelector('#engClose').click(); const closed=!bar.classList.contains('show'); return !before && same && shown && closed ? true : JSON.stringify({before,same,shown,closed})"
     },
     {
      "name": "마무리 - 저장(Ctrl+S)해서 다음 쪽으로 넘어갈 때 떠나기 확인이 뜨지 않게",
