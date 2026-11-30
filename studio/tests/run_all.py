@@ -169,7 +169,7 @@ def main():
         before, sv0 = tmpfiles.leftovers(), servers()
         r = subprocess.run(cmd, cwd=str(HERE), env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
         out = (r.stdout or "") + (r.stderr or "")
-        marks = [l for l in out.splitlines() if l.startswith(("OK", "FAIL", "실패", "전부 통과", "SKIP", "KNOWN")) or "오류" in l]
+        marks = [l.strip() for l in out.splitlines() if l.lstrip().startswith(("OK", "FAIL", "실패", "전부 통과", "SKIP", "KNOWN")) or "오류" in l]  # 들여 쓴 판정 줄(시나리오 안의 "   FAIL …")도 - 어느 단계가 왜 실패했는지 runall 기록에 남게
         tail = marks[-12:]
         tail = [l for l in marks[:-12] if l.startswith("FAIL")][:12] + tail  # 끝 12줄 밖의 FAIL 줄도 보인다 - 실패 뒤에 OK 가 길게 이어지면 "실패 2" 만 남고 어느 단계인지 안 보였다
         print("\n".join("   " + l for l in tail) if tail else out[-600:])
