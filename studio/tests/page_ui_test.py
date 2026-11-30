@@ -1804,6 +1804,42 @@ def tbl3_steps():
     ]
 
 
+# 쪽 미리보기 배지(3ecceb1 - 쪽 카드의 요청N · 처리N · 변경N) - 실제 흐름: 요청 보내기 → 세션 상태 바꿈(요청 파일 API) → 다른 창 저장(밖의 변경) → 확인함. 문서 pgbadge(문단 140개 · 여러 쪽)
+BADGE_DOC = [{"id": f"x{i}", "type": "p", "runs": [{"t": f"문단 {i} - 쪽 미리보기 배지를 보는 글입니다. 여러 줄이 되도록 조금 길게 적습니다. 가나다라마바사 아자차카타파하."}]} for i in range(140)]
+BW = ("const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; "
+      "await until(()=>window.NexaPageEditor&&NexaPageEditor.S.deck&&NexaPageEditor.rail&&NexaPageEditor.side&&NexaPageEditor.side(),8000); await w(900); const E=NexaPageEditor, S=E.S, SD=E.side(); "
+      "if(document.body.classList.contains('noside')) q('#sideBtn').click(); await w(200); "
+      "const reqs=async()=>(await (await fetch('/api/requests/'+S.id,{cache:'no-store'})).json()); const J=(x)=>JSON.stringify(x); "
+      "const bd=()=>qa('#railFrames .thumb').map(t=>({i:+t.dataset.i,b:[...t.querySelectorAll('.badges .bd')].map(x=>x.className.replace('bd ','')+':'+x.textContent)})).filter(x=>x.b.length); "
+      "const pg=(id)=>{ const el=q('#ed > [data-id=\"'+id+'\"]'); const y=el.getBoundingClientRect().top; let k=0; qa('#sheets .pg-sheet').forEach((s,i)=>{ if(s.getBoundingClientRect().top<=y+1) k=i; }); return k; }; "
+      "const upd=(id,st)=>fetch('/api/requests/'+S.id,{method:'POST',headers:{'Content-Type':'application/json'},body:J({action:'update',id,status:st})}); ")
+
+
+def badge_steps():
+    return [
+        step("배지 ① 처음엔 배지 0 · x60 문단을 고르고 요청 보내기 → 그 쪽 카드에만 '요청1'(요청 파일에 open · element x60) · 배지 높이 18px",
+             BW + "const n0=qa('#railFrames .bd').length; SD.showTab('reqs'); await w(200); E.ed.focus(); E.ed.select({id:'x60',off:0},{id:'x60',off:2}); await w(150); "
+                  "q('#reqText').value='배지 시험 요청'; q('#reqSend').click(); await until(async()=>(await reqs()).length===1,8000); const r=(await reqs())[0]||{}; await until(()=>bd().length===1,6000); await w(200); "
+                  "const got=bd(), want=[{i:pg('x60'),b:['req:요청1']}], h=q('#railFrames .bd')?getComputedStyle(q('#railFrames .bd')).height:''; "
+                  "return (S.pages>=5&&n0===0&&r.status==='open'&&r.element==='x60'&&J(got)===J(want)&&h==='18px')||J({pages:S.pages,n0,r,got,want,h});"),
+        step("배지 ② 세션이 요청을 working 으로 바꾸면(요청 파일) 그 카드의 배지가 '처리1' 로(요청 배지는 없어짐)",
+             BW + "const r=(await reqs())[0]; await upd(r.id,'working'); await until(()=>J(bd())===J([{i:pg('x60'),b:['work:처리1']}]),12000); const got=bd(); "
+                  "return J(got)===J([{i:pg('x60'),b:['work:처리1']}])||J({got,p:pg('x60')});"),
+        step("배지 ③ 다른 창(다른 탭 id)이 x120 을 고쳐 저장 → 밖의 변경으로 다시 읽음 · x120 쪽 카드에 '변경1' · 처리1 은 그대로(다시 읽은 직후 잠깐 앞 쪽에 붙었다가 쪽 나눔 뒤 맞는 쪽으로 옮겨 간다 - 3초 안에 맞아야 함)",
+             BW + "const r=await fetch('/api/deck/'+S.id,{cache:'no-store'}),v=r.headers.get('X-Deck-Version'),d=await r.json(); d.blocks.find(b=>b.id==='x120').runs=[{t:'X120Z 다른 창 고침'}]; "
+                  "await fetch('/api/deck/'+S.id+'?base='+v+'&merge=1',{method:'PUT',headers:{'Content-Type':'application/json','X-Nexa-Tab':'zz-badge-tab'},body:J(d)}); "
+                  "const want=()=>J([{i:pg('x60'),b:['work:처리1']},{i:pg('x120'),b:['chg:변경1']}].sort((m,n)=>m.i-n.i)); const t0=Date.now(); await until(()=>bd().some(x=>x.b.some(y=>/^chg:/.test(y))),12000); const first=bd(), tc=Date.now()-t0; await until(()=>J(bd())===want(),6000); const settle=Date.now()-t0-tc; console.info('배지 ③ 첫 표시', J(first), '맞기까지 ms', settle); const got=bd(), pc=pg('x120'), pw=pg('x60'); const chg=got.filter(x=>x.b.some(y=>/^chg:/.test(y))); "
+                  "const okW=got.some(x=>x.i===pw&&x.b.includes('work:처리1')); "
+                  "return (chg.length===1&&chg[0].i===pc&&chg[0].b.includes('chg:변경1')&&okW&&pc!==pw&&settle<3000)||J({got,pc,pw,first,settle});"),
+        step("배지 ④ 변경 탭 [확인함] → 변경 배지 없어짐 · 문서 전체 요청을 보내도 배지 없음 · 첫 요청을 done 으로 → 배지 0 · 배지 상자(.badges) 0 · 끝에 옆 패널 기억을 지운다",
+             BW + "SD.showTab('chg'); await SD.loadChanges(); await w(400); q('#sp-chg [data-chg-seen]').click(); await until(()=>!bd().some(x=>x.b.some(y=>/^chg:/.test(y))),6000); const a=bd(); "
+                  "SD.showTab('reqs'); await w(200); q('#reqWhole').click(); q('#reqText').value='전체 맞춤법'; q('#reqSend').click(); await until(async()=>(await reqs()).length===2,8000); q('#reqWhole').click(); await w(1500); const b=bd(); "
+                  "const r=(await reqs()).find(x=>x.element==='x60'); await upd(r.id,'done'); await until(()=>bd().length===0,12000); await w(300); const c=bd(), boxes=qa('#railFrames .badges').length; "
+                  "try{localStorage.removeItem('nexaPageSide');localStorage.removeItem('nexa-pageSideTab');}catch(e){} "
+                  "return (J(a)===J([{i:pg('x60'),b:['work:처리1']}])&&J(b)===J(a)&&c.length===0&&boxes===0)||J({a,b,c,boxes});"),
+    ]
+
+
 def side_steps():
     """페이지 옆 패널(9724444 - 속성 · 요청 · 기록 · 변경, 슬라이드·시트와 같은 구조 · 공용 nexa-side.js)"""
     return [
@@ -2111,6 +2147,7 @@ def main():
             {"url": "/studio/page.html?deck=pgrail", "wait": 3000, "steps": rail_steps()},
             {"url": "/studio/page.html?deck=pgrail2", "wait": 3000, "steps": rail2_steps()},
             {"url": "/studio/page.html?deck=pgcell3", "wait": 3000, "steps": tbl3_steps()},
+            {"url": "/studio/page.html?deck=pgbadge", "wait": 3000, "steps": badge_steps()},
             {"url": "/studio/page.html?deck=pgtabA", "wait": 3000, "steps": deck_tab_steps("page")},
             {"url": "/studio/sheet.html?deck=pgtabT", "wait": 3000, "steps": sidew_steps("sheet") + b3_sheet_steps()},
             {"url": "/studio/sheet.html?deck=pgtabS", "wait": 3000, "steps": deck_tab_steps("sheet")},
@@ -2183,6 +2220,9 @@ def main():
                 full["blocks"] = bl_; full["objects"] = ob_
             st_, r_, _ = call("PUT", f"/api/deck/{did_}", full)
             check(f"레일 시험 문서 {did_} 만들기 200", st_ == 200, (st_, r_))
+        full = page_doc.new_page("pgbadge", "쪽 배지"); full["blocks"] = BADGE_DOC  # 쪽 미리보기 배지(3ecceb1)
+        st_, r_, _ = call("PUT", "/api/deck/pgbadge", full)
+        check("쪽 배지 시험 문서 pgbadge 만들기 200", st_ == 200, (st_, r_))
         full = page_doc.new_page("pgcell3", "표 3차"); full["blocks"] = [{"id": "t3p", "type": "p", "runs": [{"t": "표 3차 시험 문단"}]}]  # 페이지 표 3차(PG-123)
         st_, r_, _ = call("PUT", "/api/deck/pgcell3", full)
         check("표 3차 시험 문서 pgcell3 만들기 200", st_ == 200, (st_, r_))

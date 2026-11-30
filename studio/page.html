@@ -70,6 +70,10 @@
   #railFrames .thumb { position: absolute; left: 0; right: 0; border-radius: 4px; cursor: pointer; outline: 2px solid transparent; box-shadow: var(--sh1); }
   #railFrames .thumb:hover { outline: 2px solid var(--line); }
   #railFrames .thumb.cur { outline: 3px solid var(--p); }
+  /* 쪽 카드의 배지 - 슬라이드 미리보기의 배지(.badges · .bd.req · .bd.work)와 같은 모양: 그 쪽에 걸린 AI 요청 · 처리 중 · 확인하지 않은 변경 */
+  #railFrames .thumb .badges { position: absolute; left: 6px; bottom: 6px; right: 6px; display: flex; gap: 4px; flex-wrap: wrap; pointer-events: none; }
+  #railFrames .thumb .bd { border-radius: 999px; font-size: 11px; line-height: 18px; padding: 0 8px; font-weight: 700; display: inline-flex; align-items: center; height: 18px; box-sizing: border-box; box-shadow: 0 1px 2px rgba(0,0,0,.2); white-space: nowrap; }
+  #railFrames .bd.req { background: var(--warnc); color: var(--warn); } #railFrames .bd.work { background: var(--infoc); color: var(--info); } #railFrames .bd.chg { background: var(--pc); color: #410004; }
   #railFrames .thumb .num { position: absolute; left: -22px; top: 2px; width: 18px; text-align: right; color: var(--ink2); font-size: 11px; }
   #railSplit { position: absolute; top: 0; right: -3px; width: 6px; height: 100%; cursor: col-resize; z-index: 3; }
   #railSplit:hover, .splitting #railSplit { background: rgba(169, 31, 36, .18); }
