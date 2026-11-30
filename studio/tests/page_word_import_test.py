@@ -107,7 +107,7 @@ def main():
     ok_b = len(cb) == 2 and len(cb[0]) == 2 and cb[0][0] == {"bottom": "thick"} and cb[0][1] == {}
     row("둘째 표 칸 테두리(PG-123) - (1,1) bottom thick · (1,2) 없음", "{bottom: thick} · {}", json.dumps(cb, ensure_ascii=False), ok_b, xml_around(dx, "너비11", 900))
     nimg = sum(1 for b in bl if b["type"] == "image")
-    row("그림 수 - 글자처럼 놓인 그림 블록 1 · 꺼낸 파일 = 1 + 떠 있는 그림 2", 1, f"{nimg} (꺼낸 파일 {len(images)})", nimg == 1 and len(images) == 3, xml_around(dx, "<w:drawing", 300))
+    row("그림 수 - 글자처럼 놓인 그림 블록 1 · 꺼낸 파일 = 1 + 떠 있는 그림 2 + 옆 흐름 그림 2", 1, f"{nimg} (꺼낸 파일 {len(images)})", nimg == 1 and len(images) == 5, xml_around(dx, "<w:drawing", 300))
     row("쪽 나누기", "break 1", kinds.count("break"), kinds.count("break") >= 1, xml_around(dx, 'w:type="page"', 200))
     hd = text(((doc.get("page") or {}).get("header") or {}).get("blocks", [{}])[0].get("runs") if ((doc.get("page") or {}).get("header") or {}).get("blocks") else [])
     num = (doc.get("page") or {}).get("number") or {}
@@ -129,10 +129,17 @@ def main():
     near = lambda a_, b_: a_ is not None and abs(a_ - b_) <= 0.5  # noqa: E731
     gb = next((o for o in gi if pid.get(o.get("anchor")) == "떠 있는 그림 문단"), {})
     gt = next((o for o in gi if pid.get(o.get("anchor")) == "위아래 그림 문단"), {})
-    ok_g = (len(gi) == 2 and gb.get("rel") == "para" and gb.get("z") == "behind" and not gb.get("wrap") and near(gb.get("w"), 31.8) and near(gb.get("h"), 15.9) and near(gb.get("x"), 21.2) and near(gb.get("y"), 2.1)
+    ok_g = (len([o for o in gi if o.get("wrap") != "square"]) == 2 and gb.get("rel") == "para" and gb.get("z") == "behind" and not gb.get("wrap") and near(gb.get("w"), 31.8) and near(gb.get("h"), 15.9) and near(gb.get("x"), 21.2) and near(gb.get("y"), 2.1)
             and gt.get("rel") == "para" and gt.get("wrap") == "topbottom" and not gt.get("z") and near(gt.get("w"), 28.2) and near(gt.get("h"), 14.1) and all(o.get("src") in images for o in gi))
     row("떠 있는 그림 2개 - 글 뒤(문단 기준 21.2·2.1mm · 31.8×15.9) · 위아래(wrap topbottom · 28.2×14.1) · 매인 문단 · 파일 꺼냄", "그림 개체 2",
         json.dumps([{k: o.get(k) for k in ("rel", "x", "y", "w", "h", "z", "wrap")} | {"anchor": pid.get(o.get("anchor"))} for o in gi], ensure_ascii=False), ok_g, xml_around(dx, "떠 있는 그림 문단", 1500))
+    # 옆으로 흐름(2cf1c00) - Word 가 만든 정사각형 둘러싸기(왼쪽 맞춤 · 오른쪽 맞춤) → wrap square · side(오른쪽만) · rel para · x 0 · 크기(60×40pt = 21.2×14.1mm · 50×30pt = 17.6×10.6mm)
+    sl = next((o for o in gi if pid.get(o.get("anchor"), "").startswith("옆 흐름 왼쪽")), {})
+    sr = next((o for o in gi if pid.get(o.get("anchor"), "").startswith("옆 흐름 오른쪽")), {})
+    ok_s = (sl.get("wrap") == "square" and not sl.get("side") and sl.get("rel") == "para" and sl.get("x") == 0 and near(sl.get("w"), 21.2) and near(sl.get("h"), 14.1)
+            and sr.get("wrap") == "square" and sr.get("side") == "right" and sr.get("rel") == "para" and sr.get("x") == 0 and near(sr.get("w"), 17.6) and near(sr.get("h"), 10.6) and not sl.get("z") and not sr.get("z"))
+    row("옆으로 흐름 그림 2개(Word 정사각형 둘러싸기) - 왼쪽 맞춤 → square · side 없음 21.2×14.1 / 오른쪽 맞춤 → square · side right 17.6×10.6 · 문단 기준 · x 0", "square 2",
+        json.dumps([{k: o.get(k) for k in ("rel", "x", "y", "w", "h", "z", "wrap", "side")} for o in (sl, sr)], ensure_ascii=False), ok_s, xml_around(dx, "옆 흐름 왼쪽", 1500))
     fns = [r.get("fn") for b in paras for r in (b.get("runs") or []) if r.get("fn")]  # 12196f5 부터 각주는 경고가 아니라 글 조각 fn 으로 들어온다
     row("각주 - 글 조각 fn '각주 글' 1개(경고 아님)", "fn 1개", fns, len(fns) == 1 and "각주 글" in fns[0] and not re.search("각주", wtxt), xml_around(dx, "footnoteReference", 300))
     row("경고 - 글 상자·떠 있는 개체 경고 없음(개체로 옮겨짐)", "경고 없음", wtxt[:200], not re.search("글 상자|떠 있는|도형|개체", wtxt))

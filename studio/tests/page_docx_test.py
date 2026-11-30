@@ -271,7 +271,9 @@ fi["blocks"] = [{"id": "p1", "type": "p", "runs": [{"t": "첫 문단"}]}, {"id":
 fi["objects"] = [{"id": "g1", "type": "image", "src": "assets/a.png", "anchor": "p1", "rel": "page", "x": 30, "y": 40, "w": 50, "h": 25, "alt": "앞 그림"},
                  {"id": "g2", "type": "image", "src": "assets/a.png", "anchor": "p1", "rel": "para", "x": 5, "y": 2, "w": 40, "h": 20, "z": "behind"},
                  {"id": "g3", "type": "image", "src": "assets/a.png", "anchor": "p2", "rel": "para", "x": 0, "y": 0, "w": 60, "h": 30, "wrap": "topbottom"},
-                 {"id": "g4", "type": "image", "src": "assets/none.png", "anchor": "p2", "x": 0, "y": 0, "w": 10, "h": 10}]
+                 {"id": "g4", "type": "image", "src": "assets/none.png", "anchor": "p2", "x": 0, "y": 0, "w": 10, "h": 10},
+                 {"id": "g5", "type": "image", "src": "assets/a.png", "anchor": "p2", "rel": "para", "x": 0, "y": 0, "w": 30, "h": 20, "wrap": "square"},  # 옆으로 흐름(2cf1c00) - 왼쪽(기본)
+                 {"id": "g6", "type": "image", "src": "assets/a.png", "anchor": "p1", "rel": "para", "x": 0, "y": 3, "w": 25, "h": 15, "wrap": "square", "side": "right"}]
 check("떠 있는 그림 - 형식 검사 통과", P.validate(P.normalize(fi)) is None, P.validate(P.normalize(fi)))
 fz = zipfile.ZipFile(io.BytesIO(X.build(fi, images={"assets/a.png": (png(4, 2), 400, 200)})))
 ft = ET.fromstring(fz.read("word/document.xml"))
@@ -279,13 +281,16 @@ PIC = "{http://schemas.openxmlformats.org/drawingml/2006/picture}"
 anc = [a for a in ft.iter(f"{WP}anchor") if a.find(f".//{PIC}pic") is not None]
 fp = ft.find(f"{W}body").findall(f"{W}p")
 per = [len([a for a in p.iter(f"{WP}anchor") if a.find(f".//{PIC}pic") is not None]) for p in fp[:2]]
-check("떠 있는 그림 - 그림 3개(파일 없는 g4 는 빠짐) · 매인 문단 안(p1 에 2 · p2 에 1)", len(anc) == 3 and per == [2, 1], (len(anc), per))
+check("떠 있는 그림 - 그림 5개(파일 없는 g4 는 빠짐) · 매인 문단 안(p1 에 3 · p2 에 2)", len(anc) == 5 and per == [3, 2], (len(anc), per))
 fa = lambda a: (a.get("behindDoc"), a.find(f"{WP}positionH").get("relativeFrom"), a.find(f"{WP}positionV").get("relativeFrom"), a.find(f"{WP}positionH/{WP}posOffset").text, a.find(f"{WP}positionV/{WP}posOffset").text,  # noqa: E731
                 a.find(f"{WP}extent").get("cx"), a.find(f"{WP}extent").get("cy"), a.find(f"{WP}wrapTopAndBottom") is not None, a.find(f"{WP}wrapNone") is not None, a.find(f"{WP}docPr").get("descr"))
-g = [fa(a) for a in anc]
+g = [fa(a) for a in anc if a.find(f"{WP}wrapSquare") is None]  # 옆으로 흐름 그림은 posOffset 대신 align - 아래에서 따로
 check("떠 있는 그림 - 글 앞 · 쪽 기준 30·40mm · 50×25mm · 둘러싸기 없음 · 설명", g[0] == ("0", "page", "page", "1080000", "1440000", "1800000", "900000", False, True, "앞 그림"), g[0])
 check("떠 있는 그림 - 글 뒤(behindDoc 1) · 문단 기준(column · paragraph) 5·2mm", g[1][:5] == ("1", "column", "paragraph", "180000", "72000") and g[1][8], g[1])
 check("떠 있는 그림 - 위아래(wrapTopAndBottom · 문단 기준 · 글 앞)", g[2][0] == "0" and g[2][1:3] == ("column", "paragraph") and g[2][7] and not g[2][8], g[2])
+_sq = {a.find(f"{WP}docPr").get("id"): a for a in anc if a.find(f"{WP}wrapSquare") is not None}
+_sqi = [(a.find(f"{WP}wrapSquare").get("wrapText"), a.find(f"{WP}positionH").get("relativeFrom"), (a.find(f"{WP}positionH/{WP}align").text if a.find(f"{WP}positionH/{WP}align") is not None else None), a.find(f"{WP}positionH/{WP}posOffset") is None, a.find(f"{WP}positionV").get("relativeFrom"), a.find(f"{WP}wrapNone") is None) for a in _sq.values()]
+check("옆으로 흐름 - wrapSquare bothSides 2개 · positionH column + align(left · right - posOffset 없음) · positionV paragraph · wrapNone 없음", sorted(_sqi) == [("bothSides", "column", "left", True, "paragraph", True), ("bothSides", "column", "right", True, "paragraph", True)], _sqi)
 check("떠 있는 그림 - 그림 파일이 media 에 · 관계 있음", any(nm.startswith("word/media/") for nm in fz.namelist()) and all(a.find(f".//{A}blip") is not None for a in anc))
 
 # 글자처럼 놓인 그림(글 조각 img) - 문단 안 그 자리의 w:r > w:drawing > wp:inline · 표 칸 너비를 넘지 않게 · 파일 없으면 [그림 없음] · 머리말·글 상자 안도 파일을 모은다

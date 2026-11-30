@@ -65,6 +65,15 @@ try {
   $g2 = $s.InlineShapes.AddPicture($png).ConvertToShape(); $g2.LockAspectRatio = 0; $g2.Width = 80; $g2.Height = 40
   $g2.WrapFormat.Type = 4; $g2.RelativeHorizontalPosition = 2; $g2.RelativeVerticalPosition = 2; $g2.Left = 0; $g2.Top = 0   # wdWrapTopBottom
   $s.TypeParagraph()
+  # 옆으로 흐름(2cf1c00) - 정사각형 둘러싸기 그림 2개: 왼쪽 맞춤(60×40pt) / 오른쪽 맞춤(50×30pt · 위 4pt) - 문단 기준
+  $s.TypeText("옆 흐름 왼쪽 문단 - 그림 옆으로 글이 흐르는지 보는 문단입니다.")
+  $g3 = $s.InlineShapes.AddPicture($png).ConvertToShape(); $g3.LockAspectRatio = 0; $g3.Width = 60; $g3.Height = 40
+  $g3.WrapFormat.Type = 0; $g3.RelativeHorizontalPosition = 2; $g3.RelativeVerticalPosition = 2; $g3.Left = -999998; $g3.Top = 0   # wdWrapSquare · wdShapeLeft
+  $s.TypeParagraph()
+  $s.TypeText("옆 흐름 오른쪽 문단 - 그림이 오른쪽에 놓이는 문단입니다.")
+  $g4 = $s.InlineShapes.AddPicture($png).ConvertToShape(); $g4.LockAspectRatio = 0; $g4.Width = 50; $g4.Height = 30
+  $g4.WrapFormat.Type = 0; $g4.RelativeHorizontalPosition = 2; $g4.RelativeVerticalPosition = 2; $g4.Left = -999996; $g4.Top = 4   # wdWrapSquare · wdShapeRight
+  $s.TypeParagraph()
   $s.TypeText("각주가 붙는 문단")
   $fn = $d.Footnotes.Add($s.Range); $fn.Range.Text = "각주 글"
   $s.EndKey(6) | Out-Null
