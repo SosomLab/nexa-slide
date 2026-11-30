@@ -1,5 +1,5 @@
 // 편집기 공용 뼈대 - 슬라이드(studio.js)·시트(sheet.js)·페이지(page.js)가 같이 쓰는 화면 도우미(docs/dev/page-editor/design.md 4-1).
-//   NexaShell.create(opts) → { api, toast, setStatus, banner, closeMenu, openMenu }
+//   NexaShell.create(opts) → { api, toast, setStatus, banner, closeMenu, openMenu, engineNotice }
 //   화면 요소는 id 로 찾는다(세 화면이 같은 id 를 쓴다): #toast · #status · #banner · #bannerMsg. 팝업 메뉴는 body 에 .menu 로 붙인다.
 //   opts: base(허브 중계 경로 접두) · tab(창 식별자 - X-Nexa-Tab) · esc(글 → HTML) ·
 //         cache(fetch cache 값, 없으면 브라우저 기본) · guard(method, url) → 응답 객체를 돌려주면 요청을 보내지 않는다(미리 보기 등) ·
@@ -57,7 +57,36 @@
       items.forEach((it, i) => it.bind && it.bind(m.querySelector(`[data-i="${i}"]`), m));
       return m;
     }
-    return { api, toast, setStatus, banner, closeMenu, openMenu };
+    /** 엔진(편집기 코드·템플릿)이나 작업 공간 설정(nexa-slide.json - 템플릿·글꼴·로고)이 바뀌었을 때의 안내 - 세 화면이 같은 띠 · 같은 문구 · 같은 단추 · 같은 동작.
+     *  띠 = #engNotice(없으면 머리줄 바로 아래에 만든다 - 모양은 nexa-shell.css). 단추 = [새로 고침](고치는 중이면 [저장하고 새로 고침]) · ✕(닫기 - 다음 변경 때 다시 뜬다).
+     *  새로 고침은 **저장된 뒤에만** 한다(저장이 안 되면 토스트로 알리고 그대로 둔다 - 고친 것을 잃지 않게).
+     *  o: dirty() → 저장 안 한 변경이 있는가 · save() → 저장 시도(async) · onChange?() 띠가 뜨거나 닫힌 뒤(화면 맞춤 다시 재기 등) ·
+     *     config?(v) → 설정 변경을 화면이 스스로 다시 적용한다(async - 끝나면 토스트만. 없으면 엔진과 같은 띠로 새로 고침 안내)
+     *  돌려주는 것: { check(v) - 판(/api/version · SSE)을 받을 때마다 부른다(처음 본 값이 기준) · shown() } */
+    function engineNotice(o) {
+      const MSG = { engine: "편집기 코드·템플릿(엔진)이 바뀌었습니다. 새로 고침해야 반영됩니다.", config: "작업 공간 설정(템플릿·글꼴)이 바뀌었습니다. 새로 고침해야 반영됩니다." };
+      let el = $("#engNotice"), eng = null, cfg = null;
+      if (!el) { el = document.createElement("div"); el.id = "engNotice"; el.setAttribute("role", "status"); const h = $("header"); if (h) h.after(el); else document.body.prepend(el); }
+      el.innerHTML = `<span id="engMsg"></span><span class="sp"></span><button type="button" class="chip sm primary" id="engReload">새로 고침</button><button type="button" class="chip sm" id="engClose" title="닫기">✕</button>`;
+      const btn = el.querySelector("#engReload"), label = () => { btn.textContent = o.dirty() ? "저장하고 새로 고침" : "새로 고침"; };
+      const changed = () => { if (o.onChange) o.onChange(); root.dispatchEvent(new Event("resize")); };
+      const show = (kind) => { el.querySelector("#engMsg").textContent = MSG[kind]; el.dataset.kind = kind; label(); el.classList.add("show"); changed(); };
+      el.addEventListener("pointerenter", label);  // 띠가 떠 있는 동안 고쳤으면 단추 이름도 따라간다
+      btn.addEventListener("click", async () => {
+        if (o.dirty()) await o.save();
+        if (!o.dirty()) location.reload(); else { label(); toast("저장하지 못했습니다 - 저장된 뒤 다시 누르세요"); }
+      });
+      el.querySelector("#engClose").addEventListener("click", () => { el.classList.remove("show"); changed(); });
+      async function check(v) {
+        if (v.engine) { if (eng == null) eng = v.engine; else if (v.engine !== eng) { eng = v.engine; show("engine"); } }
+        if (v.config && v.config !== "0") {
+          if (cfg == null) cfg = v.config;
+          else if (v.config !== cfg) { cfg = v.config; if (o.config) { await o.config(v); toast("작업 공간 설정이 바뀌어 다시 적용했습니다"); } else if (!el.classList.contains("show")) show("config"); }
+        }
+      }
+      return { check, shown: () => el.classList.contains("show") };
+    }
+    return { api, toast, setStatus, banner, closeMenu, openMenu, engineNotice };
   }
   root.NexaShell = { create };
 })(typeof window !== "undefined" ? window : globalThis);
