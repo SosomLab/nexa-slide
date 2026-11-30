@@ -95,16 +95,20 @@
     return null;
   }
   function applyFloat(el, f) {
-    const sig = f ? `${f.side}:${f.w}:${f.h}:${f.y}` : "", now = el.dataset.flSig || "";
+    // 목록 문단의 글머리 자리(--pg-lx · --pg-ly) = 문단 안쪽 여백의 끝에서 글머리 폭만큼 왼쪽 · 그림이 왼쪽이면 그림 너비만큼 더 오른쪽(글머리가 글과 함께 그림 옆으로 간다 - Word 와 같다)
+    const pl = el.style.paddingLeft || "0mm", pt = el.style.paddingTop || "0mm";
+    const sig = f ? `${f.side}:${f.w}:${f.h}:${f.y}:${pl}:${pt}` : "", now = el.dataset.flSig || "";
     if (sig === now) return false;
-    if (f) { el.dataset.fl = f.side; el.dataset.flSig = sig; el.style.setProperty("--pg-fw", f.w + "mm"); el.style.setProperty("--pg-fh", f.h + "mm"); el.style.setProperty("--pg-fy", f.y + "mm"); }
-    else { delete el.dataset.fl; delete el.dataset.flSig; for (const k of ["--pg-fw", "--pg-fh", "--pg-fy"]) el.style.removeProperty(k); }
+    if (f) {
+      el.dataset.fl = f.side; el.dataset.flSig = sig; el.style.setProperty("--pg-fw", f.w + "mm"); el.style.setProperty("--pg-fh", f.h + "mm"); el.style.setProperty("--pg-fy", f.y + "mm");
+      el.style.setProperty("--pg-lx", `calc(${pl} - ${LIST_INDENT}mm${f.side === "left" ? ` + ${f.w}mm` : ""})`); el.style.setProperty("--pg-ly", pt);
+    } else { delete el.dataset.fl; delete el.dataset.flSig; for (const k of ["--pg-fw", "--pg-fh", "--pg-fy", "--pg-lx", "--pg-ly"]) el.style.removeProperty(k); }
     return true;
   }
   function decorate(el, block, doc, ctx, marker) {
     Object.assign(el.style, blockCss(doc, block, ctx));
     applyReserve(el, reserveOf(doc, block.id));
-    applyFloat(el, block.list ? null : floatOf(doc, block.id));
+    applyFloat(el, floatOf(doc, block.id));
     el.classList.add("pg-p"); if (block.style) el.dataset.style = block.style;
     if (block.list) { el.classList.add("pg-li"); el.dataset.marker = marker || ""; el.dataset.list = block.list.kind; if (block.list.done) el.classList.add("done"); }
   }
@@ -286,8 +290,12 @@
 [data-ruby]::before { content: attr(data-ruby); position: absolute; left: 50%; bottom: 100%; transform: translateX(-50%); font-size: .55em; line-height: 1.1; white-space: nowrap; font-weight: 400; font-style: normal; text-decoration: none; pointer-events: none; }
 .pg-obj { position: absolute; box-sizing: border-box; pointer-events: auto; }
 .pg-obj > svg { position: absolute; left: 0; top: 0; overflow: visible; }
-.pg-p[data-fl]:not(.pg-li)::before { content: ""; width: var(--pg-fw); height: var(--pg-fh); margin-top: var(--pg-fy, 0); }
-.pg-p[data-fl="left"]:not(.pg-li)::before { float: left; } .pg-p[data-fl="right"]:not(.pg-li)::before { float: right; }
+.pg-p[data-fl]::before { content: ""; position: static; width: var(--pg-fw); height: var(--pg-fh); margin: var(--pg-fy, 0) 0 0 0; }
+.pg-p[data-fl="left"]::before { float: left; } .pg-p[data-fl="right"]::before { float: right; }
+/* 목록 문단에 옆으로 흐름이 걸리면 ::before 는 그림 자리(float)라, 글머리는 ::after 로 문단 첫 줄 자리에 그린다 */
+.pg-li[data-fl] { position: relative; }
+.pg-li[data-fl]::after { content: attr(data-marker); position: absolute; left: var(--pg-lx, 0); top: var(--pg-ly, 0); width: ${LIST_INDENT - 1}mm; text-align: right; white-space: nowrap; font-weight: 400; font-style: normal; }
+.pg-li[data-fl][data-list="bullet"]::after, .pg-li[data-fl][data-list="check"]::after { text-align: center; }
 .pg-p[data-res] { border-top: var(--pg-res) solid transparent; background-clip: padding-box; }
 .pg-obj.image > img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; pointer-events: none; user-select: none; }
 .pg-obj-text { position: absolute; inset: 0; display: flex; flex-direction: column; overflow: hidden; }

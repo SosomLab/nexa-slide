@@ -739,7 +739,7 @@
       changeObj(id, (x) => clean({ ...x, ...p, ...(below ? { anchor: below.dataset.id, y: 0 } : { y: Math.max(0, p.y !== undefined ? p.y : x.y) }), z: undefined, side: undefined, wrap: "topbottom" }));
     }
     else if (how === "square") {  // 옆으로 흐름 - 그림 위쪽 아래에서 시작하는 첫 문단(목록 아님)에 매고, 그림이 본문의 어느 쪽 절반에 있었는지로 왼쪽/오른쪽을 정한다
-      const el = objEls.get(id), r = el ? el.getBoundingClientRect() : null, ids = new Set(blocks().filter((b) => b.type === "p" && !b.list).map((b) => b.id));
+      const el = objEls.get(id), r = el ? el.getBoundingClientRect() : null, ids = new Set(blocks().filter((b) => b.type === "p").map((b) => b.id));  // 목록 문단도 된다(글머리는 글과 함께 그림 옆으로)
       const below = r ? [...$("#ed").children].find((e) => ids.has(e.dataset.id) && e.getBoundingClientRect().top >= r.top - 2) : null;
       const host = below || blockElOf(o.anchor), hr = host ? host.getBoundingClientRect() : null;
       const side = r && hr && r.left + r.width / 2 > hr.left + hr.width * 0.6 ? "right" : "left";  // 가운데에 있던 그림은 왼쪽(뚜렷이 오른쪽에 있을 때만 오른쪽)
@@ -853,7 +853,7 @@
   }
   /** 개체를 제자리에 놓는다 - 쪽 나눔이 끝날 때마다(매인 문단이 다른 쪽으로 가면 따라간다). 개체 객체가 바뀐 것만 다시 만든다 */
   function drawObjects() {
-    { let moved = false; for (const el of $$("#ed > .pg-p")) { if (P.applyReserve(el, P.reserveOf(S.deck, el.dataset.id))) moved = true; if (P.applyFloat(el, el.classList.contains("pg-li") ? null : P.floatOf(S.deck, el.dataset.id))) moved = true; } if (moved) pageLines(); }  // '위아래' 그림이 차지할 자리(바뀌면 쪽 나눔을 다시)
+    { let moved = false; for (const el of $$("#ed > .pg-p")) { if (P.applyReserve(el, P.reserveOf(S.deck, el.dataset.id))) moved = true; if (P.applyFloat(el, P.floatOf(S.deck, el.dataset.id))) moved = true; } if (moved) pageLines(); }  // '위아래' 그림이 차지할 자리(바뀌면 쪽 나눔을 다시)
     if (!geo) return;
     const box = S.box, keep = new Set(), sheet = box.h * geo.mm + geo.gap;
     for (const o of objs()) {

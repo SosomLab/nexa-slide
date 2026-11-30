@@ -71,7 +71,7 @@ eq("floatOf - 왼쪽(기본) 33×21.5 y4 · 오른쪽 13×11.5 y0 · 쪽 기준�
   const c = P.applyFloat(e, P.floatOf(FD, "p2")), side2 = e.dataset.fl, d = P.applyFloat(e, null), e2 = P.applyFloat(e, null);
   eq("applyFloat - data-fl · --pg-fw/fh/fy 를 적음 · 같은 값이면 false · 쪽이 바뀌면 다시 · null 이면 지움 · 다시 null 이면 false", [a, b, st, c, side2, d, e.dataset.fl === undefined, e.props["--pg-fw"] === undefined, e2],
     [true, false, ["left", "33mm", "21.5mm", "4mm"], true, "right", true, true, true, false]); }
-eq("CSS - 옆으로 흐름은 목록이 아닌 문단의 ::before 를 float(left · right)", [/\.pg-p\[data-fl\]:not\(\.pg-li\)::before/.test(P.CSS), /data-fl="left"\]:not\(\.pg-li\)::before \{ float: left/.test(P.CSS), /data-fl="right"\]:not\(\.pg-li\)::before \{ float: right/.test(P.CSS)], [true, true, true]);
+eq("CSS - 옆으로 흐름은 문단의 ::before 를 float(left · right) · 목록 문단은 글머리를 ::after 로 옮겨 그린다", [/\.pg-p\[data-fl\]::before \{ content: ""; position: static/.test(P.CSS), /data-fl="left"\]::before \{ float: left/.test(P.CSS), /data-fl="right"\]::before \{ float: right/.test(P.CSS), /\.pg-li\[data-fl\]::after \{ content: attr\(data-marker\); position: absolute; left: var\(--pg-lx/.test(P.CSS)], [true, true, true, true]);
 { const mk = (tag) => ({ tag, style: {}, dataset: {}, children: [], appendChild(x) { this.children.push(x); } });
   const e = P.objectEl({}, { id: "g1", type: "image", src: "assets/a.png", alt: "설명", w: 40, h: 20 }, { document: { createElement: mk }, asset: (s) => "/w/" + s });
   const img = e.children[0] || {};
