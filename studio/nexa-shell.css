@@ -1,0 +1,58 @@
+/* 편집기 공용 뼈대 스타일(PG-012) - 슬라이드(index.html) · 시트(sheet.html)가 같이 쓴다. 색·그림자 토큰 · 바탕 · 칩·아이콘 단추 · 머리줄 · 상태 칩 · 세션 칩과 창 · 메뉴.
+   화면마다 다른 것(제목 · 배너 · 토스트 · 대화 상자 · 옆 패널)은 각 화면의 <style> 에 남아 있다. 이 파일은 화면의 <style> 보다 먼저 불러온다(화면 쪽 규칙이 이긴다).
+   옆 패널 = nexa-side.css · 요청 목록 = nexa-requests.css · 덱 탭 = nexa-decktabs.js */
+:root {
+  --p: #A91F24; --pc: #FFDAD6; --onpc: #410004;
+  --bg: #F4F1F1; --card: #FFFFFF; --tone: #F2EFEF; --tone2: #ECE8E8; --ink: #1F1B1B; --ink2: #534343; --line: #D8C2C0;
+  --ok: #146C2E; --okc: #C4EED0; --warnc: #FFDEA6; --warn: #7D5700; --info: #0B4A9E; --infoc: #D6E3FF; --err: #BA1A1A;
+  --r: 16px; --font: "Malgun Gothic", "맑은 고딕", sans-serif;
+  --sh1: 0 1px 2px rgba(0,0,0,.08); --sh2: 0 6px 24px rgba(0,0,0,.16);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--bg); color: var(--ink); font: 13px/1.45 var(--font); display: flex; flex-direction: column; overflow: hidden; }
+button, select, input, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+/* ---------- 칩 · 아이콘 단추 ---------- */
+.chip { border: 0; background: var(--tone); border-radius: 999px; padding: 6px 14px; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; text-decoration: none; }
+.chip:hover { background: var(--tone2); }
+.chip.primary { background: var(--p); color: #fff; font-weight: 700; }
+.chip.primary:hover { filter: brightness(1.08); }
+.chip.sm { padding: 3px 10px; font-size: 12px; }
+.chip:disabled { opacity: .45; cursor: default; }
+.ib { border: 0; background: none; border-radius: 8px; height: 30px; min-width: 30px; padding: 0 7px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; white-space: nowrap; }
+.ib:hover { background: var(--tone); }
+.ib.on { background: var(--ink); color: #fff; }
+.ib:disabled { opacity: .4; cursor: default; }
+.vsep { width: 1px; align-self: stretch; background: var(--line); margin: 4px 4px; flex: none; }
+/* ---------- 머리줄 ---------- */
+header { display: flex; align-items: center; gap: 8px; padding: 6px 12px; background: var(--card); box-shadow: var(--sh1); z-index: 6; min-height: 48px; }
+header .sp { flex: 1; }
+#status { min-width: 80px; justify-content: center; }
+#status.saved { background: var(--okc); color: var(--ok); }
+#status.dirty { background: var(--warnc); color: var(--warn); }
+#status.conflict, #status.error { background: var(--pc); color: var(--p); font-weight: 700; }
+/* ---------- AI 세션 칩 · 시작 창(wsession.js) ---------- */
+#sessChip { cursor: pointer; }
+#sessChip.on { background: var(--okc); color: var(--ok); }
+#sessChip.busy { background: var(--infoc); color: var(--info); }
+#sessChip.off { background: var(--tone2); color: var(--ink2); }
+#sessChip .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+#sessDlg { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 110; display: none; align-items: center; justify-content: center; }
+#sessDlg.show { display: flex; }
+#sessDlg .box { background: #fff; border-radius: 18px; padding: 18px 22px; width: min(640px, 94vw); max-height: 86vh; overflow-y: auto; box-shadow: var(--sh2); display: flex; flex-direction: column; gap: 10px; }
+#sessDlg label.f { display: block; font-weight: 700; font-size: 12px; margin: 6px 0 3px; }
+#sessDlg select, #sessDlg input[type=text] { font: inherit; padding: 6px 9px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+#sessDlg .ev { font: 12px Consolas, monospace; background: var(--tone); border-radius: 10px; padding: 8px 10px; max-height: 46vh; overflow-y: auto; white-space: pre-wrap; word-break: break-all; }
+#sessDlg .ev .e { padding: 1px 0; border-bottom: 1px dashed var(--tone2); }
+#sessDlg .ev .e.err, #sessDlg .ev .e.warn { color: var(--err); }
+#sessDlg .ev .e.turn\.end { color: var(--ok); }
+#sessDlg .hint { color: var(--ink2); font-size: 12px; }
+/* ---------- 메뉴(드롭다운) ---------- */
+.menu { position: fixed; z-index: 60; background: #fff; border-radius: 12px; box-shadow: var(--sh2); padding: 6px; min-width: 200px; max-height: 70vh; overflow-y: auto; }
+.menu button { display: flex; width: 100%; text-align: left; border: 0; background: none; padding: 6px 10px; border-radius: 8px; gap: 10px; align-items: center; }
+.menu button:hover:not(:disabled) { background: var(--tone); }
+.menu button:disabled { opacity: .4; cursor: default; }
+.menu button .k { margin-left: auto; color: var(--ink2); font-size: 11px; }
+.menu hr { border: 0; border-top: 1px solid var(--tone2); margin: 4px 2px; }
+.menu .h { font-size: 11px; color: var(--ink2); padding: 4px 10px 2px; font-weight: 700; }
