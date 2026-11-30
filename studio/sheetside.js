@@ -42,8 +42,8 @@
       <div class="sec"><h3>글꼴</h3><div class="pp">
         <label>꾸밈</label><div class="pseg">${tog("b", "<b>가</b>", "굵게 (Ctrl+B)")}${tog("i", "<i>가</i>", "기울임 (Ctrl+I)")}${tog("u", "<u>가</u>", "밑줄 (Ctrl+U)")}${tog("strike", "<s>가</s>", "취소선 (Ctrl+5)")}</div>
         <label>크기</label><select data-p="size">${(sizes.includes(cs) ? sizes : [...sizes, cs].sort((a, b) => a - b)).map((n) => opt(String(n), String(cs), n + "pt")).join("")}</select>
-        <label>글자색</label><div class="pclr"><input type="color" data-p="color" value="${esc(hex(o.color, "#000000"))}"><span class="hint">${o.color ? esc(o.color) : "기본"}</span><span style="flex:1"></span><button class="chip sm" data-clr="color"${raw.color ? "" : " disabled"}>기본으로</button></div>
-        <label>채우기</label><div class="pclr"><input type="color" data-p="fill" value="${esc(hex(o.fill, "#FFFFFF"))}"><span class="hint">${o.fill ? esc(o.fill) : "없음"}</span><span style="flex:1"></span><button class="chip sm" data-clr="fill"${raw.fill ? "" : " disabled"}>없음</button></div></div></div>
+        <label>글자색</label><div class="pclr"><input type="color" data-p="color" value="${esc(hex(o.color, "#000000"))}"><button type="button" class="chip sm" data-colorpick-p="1" title="다른 색 고르기(표준 색 · 직접 고르기)">색…</button><span class="hint">${o.color ? esc(o.color) : "기본"}</span><span style="flex:1"></span><button class="chip sm" data-clr="color"${raw.color ? "" : " disabled"}>기본으로</button></div>
+        <label>채우기</label><div class="pclr"><input type="color" data-p="fill" value="${esc(hex(o.fill, "#FFFFFF"))}"><button type="button" class="chip sm" data-colorpick-p="1" title="다른 색 고르기(표준 색 · 직접 고르기)">색…</button><span class="hint">${o.fill ? esc(o.fill) : "없음"}</span><span style="flex:1"></span><button class="chip sm" data-clr="fill"${raw.fill ? "" : " disabled"}>없음</button></div></div></div>
       <div class="sec"><h3>맞춤</h3><div class="pp">
         <label>가로</label><div class="pseg">${seg("align", [["", "일반"], ["left", "왼쪽"], ["center", "가운데"], ["right", "오른쪽"]])}</div>
         <label>세로</label><div class="pseg">${seg("valign", [["", "아래"], ["middle", "가운데"], ["top", "위"]])}</div>
@@ -130,6 +130,10 @@
     if (b.dataset.t) { const o = N().effCell(x.sheet().cells[x.key(N().S.cur.r, N().S.cur.c)]); return setPatch({ [b.dataset.t]: o[b.dataset.t] ? undefined : true }); }
     if (b.dataset.a !== undefined) return setPatch({ [b.dataset.a]: b.dataset.v || undefined });
     if (b.dataset.clr) return setPatch({ [b.dataset.clr]: undefined });
+    if (b.dataset.colorpickP && window.NexaColor) {  // 공용 색 고르기 창(도구줄의 글자색·배경과 같은 창) - 고른 값은 옆의 색 칸을 고친 것과 같은 길로
+      const inp = b.parentNode.querySelector("input[type=color][data-p]"); if (!inp) return;
+      return NexaColor.open(b, { value: inp.value, noneLabel: inp.dataset.p === "color" ? "색 없음(기본)" : "없음", onPick: (v) => { if (!inp.isConnected) return; if (!v) return setPatch({ [inp.dataset.p]: undefined }); inp.value = v; inp.dispatchEvent(new Event("change", { bubbles: true })); inp.dispatchEvent(new Event("input", { bubbles: true })); } });
+    }
     if (b.dataset.z) return drawOrder(b.dataset.z);
     if (b.dataset.da) return drawAct(b.dataset.da);
   }
