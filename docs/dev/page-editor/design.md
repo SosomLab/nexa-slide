@@ -182,7 +182,7 @@
 
 | 파일 | 하는 일 | 슬라이드(index.html) | 시트(sheet.html) | 페이지(page.html) |
 |---|---|---|---|---|
-| `nexa-shell.js` | 화면 도우미 - api · 토스트 · 상태 · 배너 · 메뉴(PG-010) · 엔진·설정 변경 안내 `engineNotice({dirty, save, onChange?, config?})` → `{check(v), shown()}`(7971fce - 띠 #engNotice · 저장된 뒤에만 새로 고침 · DP-P34) | ● | ● | ● |
+| `nexa-shell.js` | 화면 도우미 - api · 토스트 · 상태 · 배너 · 메뉴(PG-010) · 한 줄 도구줄의 넘친 단추를 ⋯ 창으로 `overflowBar(#tools)`(PG-128 · 0.25.90) · 엔진·설정 변경 안내 `engineNotice({dirty, save, onChange?, config?})` → `{check(v), shown()}`(7971fce - 띠 #engNotice · 저장된 뒤에만 새로 고침 · DP-P34) | ● | ● | ● |
 | `nexa-kinds.js` | 문서 종류 등록부(슬라이드·시트·페이지 - 서버 kinds 와 같은 이름) | ● | ● | ● |
 | `nexa-newdoc.js` | 새 덱 창(세 유형 템플릿 + 파일 가져오기 · 가져오기 경고 → [열기]) · ☰ 덱 목록 메뉴 `menu()`(4057c30 - 세 편집기 같은 항목) | ● | ● | ● |
 | `nexa-text.js` | 글 편집 엔진(runs 모델·입력·한글 조합·선택) - 페이지 본문·표 칸·머리말, 슬라이드 글·도형 글·표 칸(PG-108) | ● | - | ● |
