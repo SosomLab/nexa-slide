@@ -271,6 +271,26 @@
     S.csel = ids.length > 1 ? { tid, ids, a: aId } : null;
     drawCellRange(); renderProps(true);
   }
+  /** 행·열·표를 통째로 고른다 - 지금 칸을 기준으로(범위 선택과 같은 표시·같은 속성 적용) */
+  function selectLine(what) {
+    const cc = curCell(); if (!cc) return;
+    const { t, ri, col, c } = cc, bx = cellBoxes(t), me = bx.find((x) => x.c === c);
+    const ids = bx.filter((x) => what === "table" || (what === "row" ? x.r < ri + me.rs && x.r + x.rs > ri : x.col < col + me.cs && x.col + x.cs > col)).map((x) => x.c.id);
+    S.csel = ids.length > 1 ? { tid: t.id, ids, a: c.id } : null;
+    drawCellRange(); renderProps(true);
+  }
+  /** 고른 칸들의 테두리 - how: clear(표의 테두리 그대로) · none(선 없음) · box(고른 범위의 바깥을 굵게) · bottom(범위의 아래를 굵게) */
+  function setCellBorders(x, ids, how) {
+    const want = new Set(ids), bx = cellBoxes(x).filter((y) => want.has(y.c.id)); if (!bx.length) return x;
+    const r0 = Math.min(...bx.map((y) => y.r)), r1 = Math.max(...bx.map((y) => y.r + y.rs)), c0 = Math.min(...bx.map((y) => y.col)), c1 = Math.max(...bx.map((y) => y.col + y.cs));
+    for (const y of bx) {
+      const b = how === "clear" ? {} : how === "none" ? { top: "none", right: "none", bottom: "none", left: "none" } : { ...(y.c.border || {}) };
+      if (how === "box") { if (y.r === r0) b.top = "thick"; if (y.r + y.rs === r1) b.bottom = "thick"; if (y.col === c0) b.left = "thick"; if (y.col + y.cs === c1) b.right = "thick"; }
+      if (how === "bottom" && y.r + y.rs === r1) b.bottom = "thick";
+      if (Object.keys(b).length) y.c.border = b; else delete y.c.border;
+    }
+    return x;
+  }
   /** 지금 고른 칸들의 id - 범위가 없으면 커서가 있는 칸 하나 */
   const pickedCells = (tid, cid) => (S.csel && S.csel.tid === tid && S.csel.ids.length > 1 ? S.csel.ids : [cid]);
   function bindCellRange(t, b) {
@@ -354,6 +374,8 @@
     }
     S.csel = range && next && S.cell ? range : null; drawCellRange();
   }
+  /** 그 칸에 초점을 둔다(메뉴에서 온 동작이 그 칸을 대상으로 하게) */
+  function focusCellById(cid) { const k = cellEds.get(cid); if (k && k.host.isConnected) { k.host.focus(); cur = k.ce; S.cell = { tid: k.tid, cid }; } }
   /** 지금 글을 치고 있는(또는 속성 탭이 가리키는) 표 칸 - {t: 표, ri, ci, row, c, col: 격자 열 번호}. 칸 밖이면 null */
   function curCell() {
     if (cur === ed || !S.cell) return null;
@@ -397,6 +419,8 @@
       <div class="sec"><h3>칸${nsel > 1 ? ` <span class="hint">${nsel}개 선택</span>` : ""}</h3><div class="pp" data-pt="${id}">
         <label>채우기</label>${seg("pt-fill", CELL_FILLS.some(([v]) => v === (c.fill || "")) ? CELL_FILLS : [...CELL_FILLS, [c.fill, "지금 색"]], c.fill || "")}
         <label>세로 맞춤</label>${seg("pt-valign", [["top", "위"], ["middle", "가운데"], ["bottom", "아래"]], c.valign === "middle" || c.valign === "bottom" ? c.valign : "top")}
+        <label>테두리</label>${seg("pt-bd", [["clear", "기본"], ["box", "바깥 굵게"], ["bottom", "아래 굵게"], ["none", "없음"]], c.border ? "" : "clear")}
+        <label>고르기</label><div class="pseg"><button data-pt-sel="row" title="이 행의 칸을 모두 고른다">행</button><button data-pt-sel="col" title="이 열의 칸을 모두 고른다">열</button><button data-pt-sel="table" title="표의 칸을 모두 고른다">표 전체</button></div>
         <div class="full">${nsel > 1 ? btn("merge-sel", "고른 칸 합치기") : btn("merge-right", "오른쪽 칸과 합치기", m.right < 0) + " " + btn("merge-below", "아래 칸과 합치기", m.below < 0)} ${btn("split", "칸 나누기", nsel > 1 || !(c.colspan > 1 || c.rowspan > 1))}</div>
         <div class="full hint">여러 칸 고르기: 칸에서 다른 칸으로 끌거나, 다른 칸을 Shift+누르기 · 열 너비: 칸 사이 세로 선을 끌기</div></div></div>`;
   }
@@ -410,6 +434,8 @@
     else if (d.ptHead) ch((x) => { if (d.ptHead === "on") x.rows[ri].head = true; else delete x.rows[ri].head; return x; });
     else if (d.ptFill !== undefined) ch((x) => { for (const c of picked(x)) { if (d.ptFill) c.fill = d.ptFill; else delete c.fill; } return x; });
     else if (d.ptValign) ch((x) => { for (const c of picked(x)) { if (d.ptValign === "top") delete c.valign; else c.valign = d.ptValign; } return x; });
+    else if (d.ptBd) { const ids = pickedCells(tid, keep); ch((x) => setCellBorders(x, ids, d.ptBd)); }
+    else if (d.ptSel) selectLine(d.ptSel);
     else if (d.ptAct === "merge-sel") {
       let kept = null; const ids = pickedCells(tid, keep);
       const i = blocks().findIndex((b) => b.id === tid), probe = i < 0 ? null : JSON.parse(JSON.stringify(blocks()[i]));
@@ -491,6 +517,7 @@
       { label: "아래 칸과 합치기", disabled: mergeTargets(t, ri, ci).below < 0, act: () => mergeCell(tid, ri, ci, "below") },
       { label: "칸 나누기", disabled: !(t.rows[ri].cells[ci].colspan > 1 || t.rows[ri].cells[ci].rowspan > 1), act: () => splitCell(tid, ri, ci) }, "-",
       { label: "머리글 행", on: !!t.rows[ri].head, act: () => changeTable(tid, (x) => { if (x.rows[ri].head) delete x.rows[ri].head; else x.rows[ri].head = true; return x; }) },
+      { label: "행 전체 고르기", act: () => { focusCellById(cid); selectLine("row"); } }, { label: "열 전체 고르기", act: () => { focusCellById(cid); selectLine("col"); } }, { label: "표 전체 고르기", act: () => { focusCellById(cid); selectLine("table"); } }, "-",
       { label: "칸 채우기(회색)", on: !!t.rows[ri].cells[ci].fill, act: () => changeTable(tid, (x) => { const c = x.rows[ri].cells[ci]; if (c.fill) delete c.fill; else c.fill = "#eeeeee"; return x; }) }, "-",
       { label: "테두리 없음(배치용 표)", on: t.border === "none", act: () => changeTable(tid, (x) => { if (x.border === "none") delete x.border; else x.border = "none"; return x; }) },
       { label: "칸 사이 세로선만", on: t.border === "inner-v", act: () => changeTable(tid, (x) => { if (x.border === "inner-v") delete x.border; else x.border = "inner-v"; return x; }) }, "-",
@@ -525,6 +552,112 @@
     if (!r.ok) { toast("그림을 올리지 못했습니다: " + r.error, 6000); return; }
     const w = Math.min(S.box.cw, Math.max(10, Math.round((r.nw || 400) * 25.4 / 96)));  // 원래 크기(96dpi 기준 mm), 본문 너비를 넘지 않게
     insertAfterSel({ id: rid("i"), type: "image", src: r.src, w });
+  }
+  // ---------------------------------------------------------------- 쪽 미리보기 레일(왼쪽) - 슬라이드 미리보기 레일과 같은 모양·동작
+  //   종이(#paper) 사본 하나를 레일 폭에 맞게 줄여 놓는다 - 종이에 이미 쪽 장(#sheets)이 틈을 두고 그려져 있어 줄이면 쪽 카드가 세로로 늘어선 모양이 된다.
+  //   사본은 Shadow DOM 안에 둔다(같은 id 가 문서에 둘 생기지 않게 - 편집 코드·시험의 $("#ed") 가 사본을 보지 않는다). 쪽마다 번호·지금 쪽 테두리·누를 자리는 그 위에 겹친다.
+  let railT = 0, railCur = -1, railSig = "";
+  const railOn = () => !document.body.classList.contains("norail");
+  function railGeo() {
+    if (!geo || !S.box) return null;
+    const pw = S.box.w * geo.mm, ph = S.box.h * geo.mm, inner = $("#railList").clientWidth;
+    return pw > 0 && inner > 0 ? { pw, ph, step: ph + geo.gap, k: inner / pw } : null;
+  }
+  /** 지금 화면에 보이는 쪽(0부터) - 본문 영역 위에서 30% 자리가 놓인 쪽 */
+  function currentPage() {
+    const g = railGeo(), sc = $("#scroll").getBoundingClientRect(), pr = $("#paper").getBoundingClientRect(); if (!g) return 0;
+    const z = pr.width / g.pw || 1, y = (sc.top + sc.height * 0.3 - pr.top) / z;
+    return Math.max(0, Math.min((S.pages || 1) - 1, Math.floor(y / g.step)));
+  }
+  function scrollToPage(k) {
+    const g = railGeo(), sc = $("#scroll"), pr = $("#paper").getBoundingClientRect(); if (!g) return;
+    const z = pr.width / g.pw || 1;
+    sc.scrollTop += pr.top + k * g.step * z - sc.getBoundingClientRect().top - 8;
+  }
+  function railMark(force) {
+    if (!railOn()) return;
+    const c = currentPage(); if (c === railCur && !force) return;
+    railCur = c;
+    for (const el of $$("#railFrames .thumb")) el.classList.toggle("cur", +el.dataset.i === c);
+    const on = $(`#railFrames .thumb[data-i="${c}"]`), box = $("#railScroll");  // 레일 안에서도 지금 쪽이 보이게(슬라이드의 ensureThumbVisible 과 같다)
+    if (on) { const a = on.getBoundingClientRect(), b = box.getBoundingClientRect(); if (a.top < b.top + 6) box.scrollTop -= b.top + 6 - a.top; else if (a.bottom > b.bottom - 6) box.scrollTop += a.bottom - b.bottom + 6; }
+  }
+  function drawRail() {
+    clearTimeout(railT);
+    if (!railOn() || S.printing || !S.deck) return;
+    const g = railGeo(); if (!g) return;
+    const n = S.pages || 1, mini = $("#railMini"), frames = $("#railFrames"), list = $("#railList");
+    const sr = mini.shadowRoot || mini.attachShadow({ mode: "open" });
+    const styles = [...document.querySelectorAll('style, link[rel="stylesheet"]')];
+    if (sr._n !== styles.length) {  // 화면의 스타일을 그대로(같은 id 규칙이 사본에도 걸린다) - 스타일 수가 바뀌면 다시 가져온다
+      for (const x of [...sr.querySelectorAll("style, link")]) x.remove();
+      for (const x of styles) sr.insertBefore(x.cloneNode(true), sr.firstChild);
+      sr._n = styles.length;
+    }
+    const paper = $("#paper").cloneNode(true);
+    for (const x of paper.querySelectorAll("#fnMeasure, .nx-h")) x.remove();
+    for (const x of paper.querySelectorAll("[contenteditable]")) x.removeAttribute("contenteditable");
+    for (const x of paper.querySelectorAll(".sel, .pg-csel, .pg-colrz, .nx-sel")) x.classList.remove("sel", "pg-csel", "pg-colrz", "nx-sel");
+    paper.style.zoom = "1"; paper.style.margin = "0"; paper.inert = true;
+    let wrap = sr.querySelector(".pg-railwrap");
+    if (!wrap) { wrap = document.createElement("div"); wrap.className = "pg-railwrap"; sr.appendChild(wrap); }
+    wrap.style.cssText = `position:absolute;left:0;top:0;width:${g.pw}px;transform:scale(${g.k});transform-origin:0 0;pointer-events:none;`;
+    wrap.replaceChildren(paper);
+    const total = (n * g.step - geo.gap) * g.k;
+    mini.style.height = total + "px"; list.style.height = total + "px";
+    const sig = n + ":" + g.k.toFixed(4) + ":" + g.step.toFixed(1);
+    if (sig !== railSig) {  // 쪽 수·크기가 바뀌었을 때만 틀을 다시 만든다(글만 바뀌면 사본만 갈아 끼운다)
+      railSig = sig;
+      frames.innerHTML = Array.from({ length: n }, (_, i) => `<div class="thumb" data-i="${i}" title="${i + 1}쪽으로" style="top:${(i * g.step * g.k).toFixed(1)}px;height:${(g.ph * g.k).toFixed(1)}px"><span class="num">${i + 1}</span></div>`).join("");
+    }
+    railMark(true); railBadges();
+  }
+  /** 쪽 카드의 배지 - 그 쪽에 놓인 블록에 걸린 AI 요청(대기 · 처리 중)과 확인하지 않은 변경 수(슬라이드 미리보기의 배지와 같은 뜻) */
+  function railBadges() {
+    if (!railOn() || !geo) return;
+    const n = S.pages || 1, req = new Array(n).fill(0), work = new Array(n).fill(0), chg = new Array(n).fill(0), pageOf = new Map();
+    for (const el of $("#ed").children) { if (!el.dataset.id) continue; const p = Math.min(n - 1, elPos(el).page); pageOf.set(el.dataset.id, p); if (el.classList.contains("chg-on")) chg[p]++; }
+    for (const r of S.reqs || []) {
+      if (r.status !== "open" && r.status !== "working") continue;
+      const id = [r.element, r.slide, ...(r.elements || [])].find((x) => x && pageOf.has(x)); if (!id) continue;  // 문서 전체에 건 요청은 쪽에 달지 않는다
+      (r.status === "working" ? work : req)[pageOf.get(id)]++;
+    }
+    for (const el of $$("#railFrames .thumb")) {
+      const i = +el.dataset.i, h = (req[i] ? `<span class="bd req" title="세션에 보낸 요청(대기)">요청${req[i]}</span>` : "") + (work[i] ? `<span class="bd work" title="세션이 처리 중">처리${work[i]}</span>` : "") + (chg[i] ? `<span class="bd chg" title="확인하지 않은 변경">변경${chg[i]}</span>` : "");
+      let box = el.querySelector(".badges");
+      if (!h) { if (box) el.removeChild(box); continue; }
+      if (!box) { box = document.createElement("div"); box.className = "badges"; el.appendChild(box); }
+      if (box.innerHTML !== h) box.innerHTML = h;
+    }
+  }
+  /** 요청·변경 표시가 바뀐 뒤 - 쪽 나눔이 자리를 다시 잡은 다음에 센다(바로 세면 문서를 다시 읽은 직후 앞쪽 카드에 잠깐 붙는다) */
+  let badgeT = 0;
+  function railBadgesSoon() { if (!railOn()) return; clearTimeout(badgeT); badgeT = setTimeout(railBadges, 300); }
+  /** 쪽 나눔이 끝날 때마다 불린다 - 치는 동안은 미루고 잠깐 멈추면 다시 그린다 */
+  function railSoon(ms) { if (!railOn()) return; clearTimeout(railT); railT = setTimeout(drawRail, ms === undefined ? 500 : ms); }
+  function toggleRail(show) {
+    const on = show === undefined ? !railOn() : !!show;
+    document.body.classList.toggle("norail", !on);
+    try { localStorage.setItem("nexaPageRail", on ? "1" : "0"); } catch (e) { /* 기억 못 해도 그대로 */ }
+    if (S.zoom === "fit") applyZoom("fit"); else pageLines();
+    if (on) { railSig = ""; railSoon(0); }
+  }
+  function bindRail() {
+    { let on = "1"; try { on = localStorage.getItem("nexaPageRail") || "1"; } catch (e) { /* 기본 = 보임 */ } document.body.classList.toggle("norail", on === "0"); }
+    $("#railBtn").onclick = () => toggleRail();
+    document.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && (e.key === "\\" || e.key === "|")) { e.preventDefault(); toggleRail(); } });
+    $("#railFrames").addEventListener("click", (e) => { const t = e.target.closest(".thumb"); if (t) { scrollToPage(+t.dataset.i); railMark(); } });
+    $("#railFrames").addEventListener("contextmenu", (e) => {
+      const t = e.target.closest(".thumb"); if (!t) return;
+      e.preventDefault(); const i = +t.dataset.i;
+      openMenu({ x: e.clientX, y: e.clientY }, [{ h: `${i + 1}쪽 / ${S.pages || 1}쪽` }, { label: "이 쪽으로 가기", act: () => scrollToPage(i) }, "-", { label: "쪽 설정…", act: () => pageSetup() }, { label: "인쇄…", key: "Ctrl+P", act: () => window.print() }, "-", { label: "쪽 미리보기 숨기기", act: () => toggleRail(false) }]);
+    });
+    let raf = 0;
+    $("#scroll").addEventListener("scroll", () => { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; railMark(); }); }, { passive: true });
+    // 폭 조절 - 슬라이드 레일과 같은 범위(120 ~ min(480, 화면의 35%)) · 두 번 누르면 처음 폭(226px)
+    if (window.NexaSide && NexaSide.resizer) NexaSide.resizer({ handle: $("#railSplit"), panel: $("#rail"), cssVar: "--railW", key: "nexaPageRailW", dir: 1, min: 120, max: 480, ratio: 0.35,
+      onResize: () => { if (S.zoom === "fit") applyZoom("fit"); else pageLines(); railSig = ""; railSoon(60); } });
+    window.addEventListener("resize", () => railSoon(120));
   }
   /** 붙여넣기·끌어다 놓기로 온 그림들 - 본문의 지금 자리 다음에 차례로 넣는다. 표 칸·글 상자 안에서는 본문에 넣으라고 알린다 */
   async function insertImageFiles(files, hadOther) {
@@ -565,6 +698,7 @@
     S.deck.blocks = blocks().filter((_, k) => k !== i); if (!S.deck.blocks.some(T.isText)) S.deck.blocks.push(newPara());
     S.deck.objects = [...objs(), o]; S.pick = null;
     ed.refresh(); drawObjects(); pickObj(o.id); afterChange(true);
+    if (z === "square") placeImage(o.id, "square");  // 옆으로 흐름 - 떠 있는 그림으로 만든 자리에서 매일 문단·놓는 쪽을 정한다
   }
   /** 개체를 문단 기준(rel para)으로 바꾸는 좌표 - 화면의 자리는 그대로. 이미 문단 기준이면 빈 객체 */
   function paraPatch(o) {
@@ -582,12 +716,20 @@
       const el = objEls.get(id), top = el ? el.getBoundingClientRect().top : 0, ids = new Set(blocks().filter((b) => b.type === "p").map((b) => b.id));
       const below = el ? [...$("#ed").children].find((e) => ids.has(e.dataset.id) && e.getBoundingClientRect().top >= top - 2) : null;  // 그림 위쪽 아래에서 시작하는 첫 문단
       const p = paraPatch(o);
-      changeObj(id, (x) => clean({ ...x, ...p, ...(below ? { anchor: below.dataset.id, y: 0 } : { y: Math.max(0, p.y !== undefined ? p.y : x.y) }), z: undefined, wrap: "topbottom" }));
+      changeObj(id, (x) => clean({ ...x, ...p, ...(below ? { anchor: below.dataset.id, y: 0 } : { y: Math.max(0, p.y !== undefined ? p.y : x.y) }), z: undefined, side: undefined, wrap: "topbottom" }));
     }
-    else changeObj(id, (x) => clean({ ...x, wrap: undefined, z: how === "behind" ? "behind" : undefined }));
+    else if (how === "square") {  // 옆으로 흐름 - 그림 위쪽 아래에서 시작하는 첫 문단(목록 아님)에 매고, 그림이 본문의 어느 쪽 절반에 있었는지로 왼쪽/오른쪽을 정한다
+      const el = objEls.get(id), r = el ? el.getBoundingClientRect() : null, ids = new Set(blocks().filter((b) => b.type === "p" && !b.list).map((b) => b.id));
+      const below = r ? [...$("#ed").children].find((e) => ids.has(e.dataset.id) && e.getBoundingClientRect().top >= r.top - 2) : null;
+      const host = below || blockElOf(o.anchor), hr = host ? host.getBoundingClientRect() : null;
+      const side = r && hr && r.left + r.width / 2 > hr.left + hr.width * 0.6 ? "right" : "left";  // 가운데에 있던 그림은 왼쪽(뚜렷이 오른쪽에 있을 때만 오른쪽)
+      const p = paraPatch(o);
+      changeObj(id, (x) => clean({ ...x, ...p, ...(below ? { anchor: below.dataset.id } : {}), x: 0, y: 0, z: undefined, wrap: "square", side: side === "right" ? "right" : undefined }));
+    }
+    else changeObj(id, (x) => clean({ ...x, wrap: undefined, side: undefined, z: how === "behind" ? "behind" : undefined }));
   }
-  const placeOf = (o) => (o.wrap === "topbottom" && o.rel === "para" ? "topbottom" : o.z === "behind" ? "behind" : "front");
-  const PLACES = [["inline", "문단처럼"], ["topbottom", "위아래"], ["front", "글 앞"], ["behind", "글 뒤"]];
+  const placeOf = (o) => ((o.wrap === "topbottom" || o.wrap === "square") && o.rel === "para" ? o.wrap : o.z === "behind" ? "behind" : "front");
+  const PLACES = [["inline", "문단처럼"], ["topbottom", "위아래"], ["square", "옆으로 흐름"], ["front", "글 앞"], ["behind", "글 뒤"]];
   /** 떠 있는 그림 → 본문 그림(문단처럼): 매인 문단 바로 다음에 넣는다 */
   function imageToBlock(oid) {
     const o = objAt(oid); if (!o || o.type !== "image") return;
@@ -649,7 +791,7 @@
   }
   /** 개체를 제자리에 놓는다 - 쪽 나눔이 끝날 때마다(매인 문단이 다른 쪽으로 가면 따라간다). 개체 객체가 바뀐 것만 다시 만든다 */
   function drawObjects() {
-    { let moved = false; for (const el of $$("#ed > .pg-p")) if (P.applyReserve(el, P.reserveOf(S.deck, el.dataset.id))) moved = true; if (moved) pageLines(); }  // '위아래' 그림이 차지할 자리(바뀌면 쪽 나눔을 다시)
+    { let moved = false; for (const el of $$("#ed > .pg-p")) { if (P.applyReserve(el, P.reserveOf(S.deck, el.dataset.id))) moved = true; if (P.applyFloat(el, el.classList.contains("pg-li") ? null : P.floatOf(S.deck, el.dataset.id))) moved = true; } if (moved) pageLines(); }  // '위아래' 그림이 차지할 자리(바뀌면 쪽 나눔을 다시)
     if (!geo) return;
     const box = S.box, keep = new Set(), sheet = box.h * geo.mm + geo.gap;
     for (const o of objs()) {
@@ -659,7 +801,12 @@
       const layer = $(o.z === "behind" ? "#objsBack" : "#objs"); if (el.parentNode !== layer) layer.appendChild(el);
       el.style.left = (o.rel === "para" ? box.l + o.x : o.x) * geo.mm + "px";
       // '위아래' 그림은 문단 위의 빈 자리에 꼭 맞아야 한다 - 문단 요소의 실제 자리(개체 층 기준)에서 잰다(#ed 는 첫 문단의 위 여백만큼 내려와 있어 box.t 로 셈하면 그만큼 어긋난다)
-      const exact = o.type === "image" && o.wrap === "topbottom" && o.rel === "para";
+      const exact = o.type === "image" && (o.wrap === "topbottom" || o.wrap === "square") && o.rel === "para";
+      if (exact && o.wrap === "square") {  // 옆으로 흐름 - 문단의 왼쪽/오른쪽 끝에 붙인다(가로 자리는 side 가 정한다 · 글이 비켜 가는 자리와 같게)
+        const ar = a.getBoundingClientRect(), lr = $("#objs").getBoundingClientRect(), sc = edScale(), cs = getComputedStyle(a);
+        const l0 = (ar.left - lr.left) / sc + parseFloat(cs.paddingLeft || 0), r0 = (ar.right - lr.left) / sc - parseFloat(cs.paddingRight || 0);
+        el.style.left = (o.side === "right" ? r0 - o.w * geo.mm : l0) + "px";
+      }
       el.style.top = (exact ? (a.getBoundingClientRect().top - $("#objs").getBoundingClientRect().top) / edScale() + Math.max(0, o.y) * geo.mm
         : o.rel === "para" ? box.t * geo.mm + pos.y + o.y * geo.mm : pos.page * sheet + o.y * geo.mm) + "px";
       el._page = pos.page; keep.add(o.id);
@@ -848,7 +995,8 @@
     };
     if (o.type === "image") {  // 떠 있는 그림 - 배치만(채움·선·글은 없다)
       return openMenu(at, [{ h: `그림 · ${r1(o.w)} × ${r1(o.h)} mm` },
-        ...PLACES.map(([k, t]) => ({ label: "배치 - " + t + (k === "inline" ? "(본문 그림으로)" : k === "topbottom" ? "(글을 밀어냄)" : ""), on: placeOf(o) === k, act: () => placeImage(id, k) })), "-",
+        ...PLACES.map(([k, t]) => ({ label: "배치 - " + t + (k === "inline" ? "(본문 그림으로)" : k === "topbottom" ? "(글을 밀어냄)" : k === "square" ? "(글이 그림 옆으로)" : ""), on: placeOf(o) === k, act: () => placeImage(id, k) })),
+        ...(placeOf(o) === "square" ? [{ label: o.side === "right" ? "왼쪽에 놓기" : "오른쪽에 놓기", act: () => set({ side: o.side === "right" ? undefined : "right" }) }] : []), "-",
         { label: "문단을 따라 움직임(문단 기준)", on: o.rel === "para", act: toRel }, "-", { label: "지우기", key: "Del", act: () => changeObj(id, () => null) }]);
     }
     const items = [{ h: `${Array.isArray(o.blocks) ? "글 상자 · " : ""}${name} · ${r1(o.w)} × ${r1(o.h)} mm` }];
@@ -950,7 +1098,7 @@
         if (T.isText(b)) { cur = ed; ed.focus(); ed.select({ id: b.id, off: 0 }, { id: b.id, off: 0 }); }
         return true;
       },
-      marks: (map) => { for (const el of $("#ed").children) el.classList.toggle("chg-on", !!el.dataset.id && map.has(el.dataset.id)); },
+      marks: (map) => { for (const el of $("#ed").children) el.classList.toggle("chg-on", !!el.dataset.id && map.has(el.dataset.id)); railBadgesSoon(); },
       restore: async (d, file) => {  // 기록의 문서로 - 실행 취소에 남기고, 저장은 원장에 action restore 로
         if (!d || d.kind !== "page" || !Array.isArray(d.blocks) || !d.blocks.length) { toast("기록을 읽지 못했습니다(페이지 문서가 아님)"); return false; }
         snapshot("restore"); S.deck = d; cur = ed; S.pick = null; pickObj(null);
@@ -984,6 +1132,7 @@
     if (o && o.type === "image") {
       h += `<div class="sec"><h3>그림 <span class="hint">떠 있는 그림</span></h3><div class="pp" data-po="${esc(o.id)}">
         <label>배치</label>${seg("po-place", PLACES, placeOf(o))}
+        ${placeOf(o) === "square" ? `<label>놓는 쪽</label>${seg("po-side", [["left", "왼쪽"], ["right", "오른쪽"]], o.side === "right" ? "right" : "left")}` : ""}
         <label>가로 위치</label>${num("x", r1(o.x))}<label>세로 위치</label>${num("y", r1(o.y))}<label>너비</label>${num("w", r1(o.w))}<label>높이</label>${num("h", r1(o.h))}
         <label>기준</label><div>${o.rel === "para" ? "문단(문단을 따라 움직임)" : "쪽"} <span class="hint">· mm</span></div>
         <div class="full"><button class="chip sm" data-po-more="1">더 보기(메뉴)…</button> <button class="chip sm" data-po-del="1">지우기</button></div>
@@ -1033,6 +1182,7 @@
       const set = (patch) => changeObj(id, (x) => { const y = { ...x, ...patch }; for (const k of Object.keys(y)) if (y[k] === undefined) delete y[k]; return y; });
       const ln = o.line === null ? null : o.line || {};
       if (d.poPlace) placeImage(id, d.poPlace);
+      else if (d.poSide) set({ side: d.poSide === "right" ? "right" : undefined });
       else if (d.poFill !== undefined) set({ fill: d.poFill || undefined });
       else if (d.poDash !== undefined) set({ line: d.poDash === "none" ? null : { ...(ln || {}), dash: d.poDash } });
       else if (d.poLw !== undefined) set({ line: { ...(ln || {}), w: +d.poLw } });
@@ -1076,7 +1226,7 @@
       buildBody: () => { const ids = reqBlocks(), body = { slide: ids[0] || null }; if (ids.length) { body.element = ids[0]; if (ids.length > 1) body.elements = ids.slice(0, 50); } return body; },
       beforeSend: async () => { stopSave(); if (S.dirty) await save(); },  // 세션이 지금 화면 내용을 보고 고치게 먼저 저장
       emptyText: () => "최근 요청이 없습니다<br>문단을 고르고 위에 적어 보내세요.",
-      onRender: (info) => { $("#sideBtn").title = "오른쪽 패널 접기/펴기 (Ctrl+\\)" + (info.open ? ` · 열린 AI 요청 ${info.open}건` : ""); },
+      onRender: (info) => { $("#sideBtn").title = "오른쪽 패널 접기/펴기 (Ctrl+\\)" + (info.open ? ` · 열린 AI 요청 ${info.open}건` : ""); railBadgesSoon(); },
       onDeckChanged: () => poll(),
     });
     if (!PANEL) return;
@@ -1454,7 +1604,7 @@
       host: $("#ed"), box: () => S.box, off: () => !!S.printing || !!S.printBack,
       saveSel: () => (document.activeElement === $("#ed") ? ed.selection() : null), restoreSel: (s) => ed.select(s.a, s.f),
       noteH, noteSep, prepare: numberNotes, columns: () => (S.deck.page || {}).columns,
-      onPages: (n, info) => { geo = info; drawSheets(n); pageInfo(); drawObjects(); drawNotes(); drawColLines(info.lines); },
+      onPages: (n, info) => { geo = info; drawSheets(n); pageInfo(); drawObjects(); drawNotes(); drawColLines(info.lines); railSoon(); },
     });
     window.addEventListener("beforeprint", enterPrint);
     window.addEventListener("afterprint", leavePrint);
@@ -1473,6 +1623,7 @@
     bindDeckTabs();
     $("#btnPrint").onclick = () => window.print();
     bindImageIntake();
+    bindRail();
     // 머리줄 = 슬라이드와 같은 구성: [인쇄] [내보내기 ▾] [⋯ 더보기] [▤] - 메뉴 모양(아이콘 · 구분선)도 같다
     $("#btnExport").onclick = (e) => openMenu(e.currentTarget, [
       { icon: "📄", label: "Word 문서 (.docx)", act: () => doExport(false) }, "-",
@@ -1484,7 +1635,8 @@
       { h: "문서" },
       { label: "쪽 설정…", act: () => pageSetup() },
       { label: "찾기·바꾸기", key: "Ctrl+F", act: () => openFind() }, "-",
-      { label: "편집기 화면 배치 초기화", act: () => { try { ["nexaPageSide", "nexaPageSideW"].forEach((k) => localStorage.removeItem(k)); } catch (err) { /* 저장소 없음 */ } location.reload(); } },
+      { label: "쪽 미리보기", on: !document.body.classList.contains("norail"), key: "Ctrl+Shift+\\", act: () => toggleRail() },
+      { label: "편집기 화면 배치 초기화", act: () => { try { ["nexaPageSide", "nexaPageSideW", "nexaPageRail", "nexaPageRailW"].forEach((k) => localStorage.removeItem(k)); } catch (err) { /* 저장소 없음 */ } location.reload(); } },
     ], { right: true });
     $("#bnMine").onclick = () => save(true);
     $("#bnTheirs").onclick = async () => { if (await loadDeck()) { banner(false); cur = ed; S.pick = null; layout(); ed.refresh(); decorateAll(); setStatus("saved", "저장됨"); } };
@@ -1504,7 +1656,7 @@
     FOLLOW.start(3000);  // 밖의 변경(다른 창·AI 저장) 따라가기
     if (window.NexaLive) { LIVE = NexaLive.create({ api, base: BASE, deckId: () => S.id, tab: TAB, onVersion: (v) => FOLLOW.apply(v), onPresence: () => renderOthers(), chip: "#sessChip" }); setInterval(livePresence, 1000); }
     const first = blocks().find(T.isText); if (first) { ed.focus(); ed.select({ id: first.id, off: T.length(first.runs) }); }
-    window.NexaPageEditor = { S, ed, save, undo, redo, poll, flow, live: () => LIVE, side: () => SIDE };  // 시험·디버깅용
+    window.NexaPageEditor = { S, ed, save, undo, redo, poll, flow, live: () => LIVE, side: () => SIDE, rail: { draw: drawRail, page: currentPage, go: scrollToPage } };  // 시험·디버깅용
   }
   init();
 })();

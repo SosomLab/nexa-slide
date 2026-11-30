@@ -61,6 +61,22 @@
   header button.chip:hover { filter: brightness(.96); } header .chip.primary:hover { filter: brightness(1.08); }
   .ib { border: 0; background: none; border-radius: 8px; height: 30px; min-width: 30px; padding: 0 7px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; white-space: nowrap; font: inherit; cursor: pointer; }
   .ib:hover { background: var(--tone2, #eee); }
+  /* 왼쪽 쪽 미리보기 레일 - 슬라이드 편집기의 미리보기 레일(#left · .thumb · .num)과 같은 모양·같은 기본 폭 */
+  #rail { width: var(--railW, 226px); flex: none; position: relative; display: flex; min-height: 0; background: var(--bg); border-right: 1px solid var(--line); }
+  body.norail #rail { display: none; }
+  #railScroll { flex: 1; min-width: 0; overflow-y: auto; padding: 10px 8px 60px 30px; }
+  #railList { position: relative; }
+  #railMini { position: absolute; left: 0; top: 0; right: 0; overflow: hidden; pointer-events: none; }
+  #railFrames .thumb { position: absolute; left: 0; right: 0; border-radius: 4px; cursor: pointer; outline: 2px solid transparent; box-shadow: var(--sh1); }
+  #railFrames .thumb:hover { outline: 2px solid var(--line); }
+  #railFrames .thumb.cur { outline: 3px solid var(--p); }
+  /* 쪽 카드의 배지 - 슬라이드 미리보기의 배지(.badges · .bd.req · .bd.work)와 같은 모양: 그 쪽에 걸린 AI 요청 · 처리 중 · 확인하지 않은 변경 */
+  #railFrames .thumb .badges { position: absolute; left: 6px; bottom: 6px; right: 6px; display: flex; gap: 4px; flex-wrap: wrap; pointer-events: none; }
+  #railFrames .thumb .bd { border-radius: 999px; font-size: 11px; line-height: 18px; padding: 0 8px; font-weight: 700; display: inline-flex; align-items: center; height: 18px; box-sizing: border-box; box-shadow: 0 1px 2px rgba(0,0,0,.2); white-space: nowrap; }
+  #railFrames .bd.req { background: var(--warnc); color: var(--warn); } #railFrames .bd.work { background: var(--infoc); color: var(--info); } #railFrames .bd.chg { background: var(--pc); color: #410004; }
+  #railFrames .thumb .num { position: absolute; left: -22px; top: 2px; width: 18px; text-align: right; color: var(--ink2); font-size: 11px; }
+  #railSplit { position: absolute; top: 0; right: -3px; width: 6px; height: 100%; cursor: col-resize; z-index: 3; }
+  #railSplit:hover, .splitting #railSplit { background: rgba(169, 31, 36, .18); }
   #ed .pg-table td.pg-csel, #ed .pg-table th.pg-csel { box-shadow: inset 0 0 0 999px rgba(11, 74, 158, .14); }  /* 고른 칸(여러 칸 범위) */
   @media print { .pg-csel { box-shadow: none !important; } }
   #ed .pg-table.pg-colrz, #ed .pg-table.pg-colrz * { cursor: col-resize !important; }  /* 열 경계 위 - 끌어서 열 너비 조절 */
@@ -143,7 +159,7 @@
   .pg-colline { position: absolute; width: 0; border-left: .5pt solid #8a8a8a; pointer-events: none; }  /* 단 사이 구분선(columns.line - page.js drawColLines) */
   #printPages { display: none; }  /* 인쇄 때만 보인다(다단 문서의 쪽 사본) */
   @media print {
-    header, #tools, #banner, #engNotice, #toast, #side, #sessDlg, #sheets, #fnMeasure, .pg-obj-h, .nx-h, .dlg-back, #findBar { display: none !important; }
+    header, #tools, #banner, #engNotice, #toast, #side, #rail, #sessDlg, #sheets, #fnMeasure, .pg-obj-h, .nx-h, .dlg-back, #findBar { display: none !important; }
     body:not(.print-sheets) #covers, body:not(.print-sheets) #objs, body:not(.print-sheets) #objsBack, body:not(.print-sheets) #fnotes { display: none !important; }
     html, body { height: auto; } body { display: block; background: #fff; } #main { display: block; } #scroll { padding: 0; overflow: visible; }
     /* 1단 문서 - 본문을 한 줄기로 찍고, 화면에서 끼운 빈 자리를 쪽 넘김으로 바꾼다 */
@@ -176,6 +192,7 @@
   <button class="chip sm" id="btnPrint" title="인쇄 · PDF 로 저장(브라우저 인쇄 - 화면의 쪽 나눔 그대로) (Ctrl+P)">⎙ 인쇄</button>
   <button class="chip primary sm" id="btnExport" title="내보내기 - Word(.docx) · PDF">내보내기 ▾</button>
   <button class="ib" id="moreBtn" title="더보기 - 쪽 설정 · 찾기 · 화면 배치">⋯</button>
+  <button class="ib" id="railBtn" title="쪽 미리보기 접기/펴기 (Ctrl+Shift+\)">◧</button>
   <button class="ib" id="sideBtn" title="오른쪽 패널 접기/펴기 (Ctrl+\)">▤</button><!-- 슬라이드의 #rightBtn 과 같은 단추 · 같은 단축키. AI 요청은 옆 패널의 '요청' 탭에서(슬라이드와 같다) -->
 </header>
 <div id="tools">
@@ -219,7 +236,7 @@
 </div>
 <div id="engNotice" role="status"><span>편집기 코드·템플릿(엔진)이 바뀌었습니다. 새로 고침해야 반영됩니다.</span><span class="sp"></span><button class="btn primary" id="engReload">새로 고침</button><button class="btn" id="engClose" title="닫기">✕</button></div>
 <div id="banner"><span id="bannerMsg"></span><button class="btn" id="bnMine">내 것으로 덮어쓰기</button><button class="btn" id="bnTheirs">밖의 것 다시 읽기</button></div>
-<div id="main"><div id="scroll"><div id="paper"><div id="sheets"></div><div id="objsBack"></div><div id="ed"></div><div id="covers"></div><div id="fnotes"></div><div id="objs"></div><div id="fnMeasure"></div></div></div>
+<div id="main"><nav id="rail" aria-label="쪽 미리보기"><div id="railScroll"><div id="railList"><div id="railMini"></div><div id="railFrames"></div></div></div><div id="railSplit" title="끌어서 폭 조절 · 두 번 눌러 처음 폭"></div></nav><div id="scroll"><div id="paper"><div id="sheets"></div><div id="objsBack"></div><div id="ed"></div><div id="covers"></div><div id="fnotes"></div><div id="objs"></div><div id="fnMeasure"></div></div></div>
 <aside id="side"><div id="sideSplit" title="끌어서 폭 조절 · 두 번 눌러 처음 폭"></div>
   <div id="sideTabs"><button data-stab="props" title="고른 문단·그림·도형의 속성">속성</button><button data-stab="reqs" class="on" title="AI 요청">요청</button><button data-stab="hist" title="자동 백업 - 그 시점으로 되돌리기">기록</button><button data-stab="chg" title="무엇이 바뀌었는지(서버 원장)">변경 <span class="cnt" id="chgCnt" hidden style="display:none"></span></button></div>
   <div class="spanel scroll" id="sp-props"></div>

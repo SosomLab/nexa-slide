@@ -42,7 +42,7 @@ def shape(blocks):
                     x[k] = b[k]
             out.append(x)
         elif b["type"] == "table":
-            out.append({"table": [[{"span": (c.get("colspan", 1), c.get("rowspan", 1)), "fill": c.get("fill"), "valign": c.get("valign"), "blocks": shape(c["blocks"])} for c in r["cells"]] for r in b["rows"]],
+            out.append({"table": [[{"span": (c.get("colspan", 1), c.get("rowspan", 1)), "fill": c.get("fill"), "valign": c.get("valign"), "border": c.get("border"), "blocks": shape(c["blocks"])} for c in r["cells"]] for r in b["rows"]],
                         "head": [bool(r.get("head")) for r in b["rows"]], "cols": [round(c) for c in b["cols"]],
                         "width": b.get("width"), "align": b.get("align"), "h": [r.get("h") for r in b["rows"]]})  # 표 너비·정렬 · 행 최소 높이 · 칸 세로 정렬(5c4f9b2)
         elif b["type"] == "image":
@@ -69,8 +69,8 @@ src = P.normalize({"id": "d1", "title": "왕복 시험", "kind": "page",
                        {"id": "q1", "type": "p", "style": "quote", "runs": [{"t": "인용 글"}]},
                        {"id": "t1", "type": "table", "cols": [30, 30, 40], "width": 60, "align": "center", "rows": [
                            {"id": "r1", "head": True, "cells": [{"id": "c11", "blocks": [{"id": "p11", "type": "p", "runs": [{"t": "머리 1"}]}]}, {"id": "c12", "colspan": 2, "blocks": [{"id": "p12", "type": "p", "runs": [{"t": "머리 2-3"}]}]}]},
-                           {"id": "r2", "h": 12, "cells": [{"id": "c21", "rowspan": 2, "fill": "#eeeeee", "blocks": [{"id": "p21", "type": "p", "runs": [{"t": "세로 병합"}]}]}, {"id": "c22", "valign": "bottom", "blocks": [{"id": "p22", "type": "p", "runs": []}]}, {"id": "c23", "valign": "middle", "blocks": [{"id": "p23", "type": "p", "runs": [{"t": "가", "b": True}]}]}]},
-                           {"id": "r3", "cells": [{"id": "c32", "blocks": [{"id": "p32", "type": "p", "runs": [{"t": "나"}]}]}, {"id": "c33", "blocks": [{"id": "p33", "type": "p", "runs": [{"t": "다"}]}]}]}]},
+                           {"id": "r2", "h": 12, "cells": [{"id": "c21", "rowspan": 2, "fill": "#eeeeee", "border": {"top": "thick", "left": "none"}, "blocks": [{"id": "p21", "type": "p", "runs": [{"t": "세로 병합"}]}]}, {"id": "c22", "valign": "bottom", "blocks": [{"id": "p22", "type": "p", "runs": []}]}, {"id": "c23", "valign": "middle", "border": {"top": "none", "right": "thick", "bottom": "thick", "left": "none"}, "blocks": [{"id": "p23", "type": "p", "runs": [{"t": "가", "b": True}]}]}]},
+                           {"id": "r3", "cells": [{"id": "c32", "blocks": [{"id": "p32", "type": "p", "runs": [{"t": "나"}]}]}, {"id": "c33", "border": {"bottom": "thick"}, "blocks": [{"id": "p33", "type": "p", "runs": [{"t": "다"}]}]}]}]},
                        {"id": "im1", "type": "image", "src": "assets/a.png", "w": 60},
                        {"id": "br1", "type": "break"},
                        {"id": "b9", "type": "p", "runs": [{"t": "둘째 쪽"}]},
@@ -91,6 +91,19 @@ check("옮기지 못한 것 없음(경고 0)", warn == [], warn)
 # 다시 내보내도 같은 구조(가져오기 → 내보내기 → 가져오기)
 doc2, _, _ = I.read(X.build(doc, images={next(iter(images)): (png(4, 2), 400, 200)}), doc_id="back2")
 check("두 번 왕복해도 같다", shape(doc2["blocks"]) == shape(doc["blocks"]))
+# 칸별 테두리(PG-123) 가져오기 규칙 - 보통 굵기(sz 8 이하)는 표의 테두리 그대로라 옮기지 않는다 · val none 도 없음
+_zin = zipfile.ZipFile(io.BytesIO(data)); _bio = io.BytesIO()
+with zipfile.ZipFile(_bio, "w", zipfile.ZIP_DEFLATED) as _zo:
+    for _it in _zin.infolist():
+        _b = _zin.read(_it.filename)
+        if _it.filename == "word/document.xml":
+            _b = _b.decode("utf-8").replace('<w:bottom w:val="single" w:sz="12"', '<w:bottom w:val="single" w:sz="4"').replace('<w:top w:val="nil"/>', '<w:top w:val="none"/>').encode("utf-8")
+        _zo.writestr(_it, _b)
+_d3, _, _ = I.read(_bio.getvalue(), doc_id="back3")
+_t3 = [b for b in _d3["blocks"] if b["type"] == "table"][0]
+_bs = [c.get("border") for r_ in _t3["rows"] for c in r_["cells"]]
+check("칸 테두리 가져오기 - sz 4 아래 굵게는 버림 · val none 은 없음 · 나머지 그대로", {"top": "thick", "left": "none"} in _bs and {"top": "none", "right": "thick", "left": "none"} in _bs and not any(b and list(b) == ["bottom"] for b in _bs), _bs)
+
 # 템플릿 11종 왕복 - 글이 빠지지 않는다
 for name in PT.names():
     t = P.new_page("t-" + name, "제목", PT.load(name, "제목", "2026-11-26"))
@@ -215,16 +228,38 @@ _fi = _P2.new_page("fi", "떠 있는 그림")
 _fi["blocks"] = [{"id": "p1", "type": "p", "runs": [{"t": "첫 문단"}]}, {"id": "p2", "type": "p", "runs": [{"t": "둘째 문단"}]}]
 _fi["objects"] = [{"id": "g1", "type": "image", "src": "assets/a.png", "anchor": "p1", "rel": "page", "x": 30, "y": 40, "w": 50, "h": 25, "alt": "앞 그림"},
                   {"id": "g2", "type": "image", "src": "assets/a.png", "anchor": "p1", "rel": "para", "x": 5, "y": 2, "w": 40, "h": 20, "z": "behind"},
-                  {"id": "g3", "type": "image", "src": "assets/a.png", "anchor": "p2", "rel": "para", "x": 0, "y": 0, "w": 60, "h": 30, "wrap": "topbottom"}]
+                  {"id": "g3", "type": "image", "src": "assets/a.png", "anchor": "p2", "rel": "para", "x": 0, "y": 0, "w": 60, "h": 30, "wrap": "topbottom"},
+                  {"id": "g4", "type": "image", "src": "assets/a.png", "anchor": "p1", "rel": "para", "x": 0, "y": 0, "w": 30, "h": 20, "wrap": "square"},  # 옆으로 흐름(2cf1c00)
+                  {"id": "g5", "type": "image", "src": "assets/a.png", "anchor": "p2", "rel": "para", "x": 0, "y": 4, "w": 25, "h": 15, "wrap": "square", "side": "right"}]
 _fr, _fimg, _fw = I.read(_X2.build(_fi, images={"assets/a.png": (png(4, 2), 400, 200)}), doc_id="fg", title="떠 있는 그림")
 _fpid = {b["id"]: "".join(r["t"] for r in b.get("runs") or []) for b in _fr["blocks"] if b["type"] == "p"}
-_fs = lambda o: {k: o.get(k) for k in ("type", "rel", "x", "y", "w", "h", "z", "wrap", "alt")} | {"anchor": _fpid.get(o.get("anchor"))}  # noqa: E731
+_fs = lambda o: {k: o.get(k) for k in ("type", "rel", "x", "y", "w", "h", "z", "wrap", "side", "alt")} | {"anchor": _fpid.get(o.get("anchor"))}  # noqa: E731
 _want = [_fs({**o, "anchor": o["anchor"]}) | {"anchor": {"p1": "첫 문단", "p2": "둘째 문단"}[o["anchor"]], "rel": o.get("rel", "page")} for o in _fi["objects"]]
 _got = [_fs(o) for o in _fr.get("objects") or []]
-check("떠 있는 그림 왕복 - 3개 · 자리·크기·글 뒤·위아래·설명·매인 문단 같음", _got == _want, {"보냄": _want, "받음": _got})
+_key = lambda o: (o["anchor"], o["w"])  # noqa: E731 - 가져오면 문서 차례(매인 문단 순)로 온다
+check("떠 있는 그림 왕복 - 5개 · 자리·크기·글 뒤·위아래·옆으로 흐름(왼쪽·오른쪽 side)·설명·매인 문단 같음(매인 문단·너비 순)", sorted(_got, key=_key) == sorted(_want, key=_key), {"보냄": _want, "받음": _got})
 check("떠 있는 그림 왕복 - 그림 파일을 꺼냄 · 본문에 그림 블록이 생기지 않음 · 형식 검사 통과 · 둘러싸기 경고 없음",
       len(_fimg) >= 1 and all((o.get("src") or "") in _fimg for o in _fr.get("objects") or []) and not [b for b in _fr["blocks"] if b["type"] == "image"]
       and _P2.validate(_P2.normalize(_fr)) is None and not any("둘러싸기" in w for w in _fw), (list(_fimg), _fw, _P2.validate(_P2.normalize(_fr))))
+
+# 옆으로 흐름 가져오기 규칙(2cf1c00) - 빽빽하게(wrapTight) · 투과(wrapThrough)도 square · 맞춤이 없으면 가로 자리 60mm 넘으면 오른쪽 · x 는 0
+_zb = zipfile.ZipFile(io.BytesIO(_X2.build(_fi, images={"assets/a.png": (png(4, 2), 400, 200)}))); _bo = io.BytesIO()
+_SQ = '<wp:wrapSquare wrapText="bothSides"/>'
+_tight = '<wp:wrapTight wrapText="bothSides"><wp:wrapPolygon edited="0"><wp:start x="0" y="0"/><wp:lineTo x="0" y="21600"/><wp:lineTo x="21600" y="21600"/><wp:lineTo x="0" y="0"/></wp:wrapPolygon></wp:wrapTight>'
+_thru = '<wp:wrapThrough wrapText="bothSides"><wp:wrapPolygon edited="0"><wp:start x="0" y="0"/><wp:lineTo x="0" y="21600"/><wp:lineTo x="21600" y="21600"/><wp:lineTo x="0" y="0"/></wp:wrapPolygon></wp:wrapThrough>'
+with zipfile.ZipFile(_bo, "w", zipfile.ZIP_DEFLATED) as _zo:
+    for _it in _zb.infolist():
+        _b = _zb.read(_it.filename)
+        if _it.filename == "word/document.xml":
+            _t = _b.decode("utf-8")
+            _t = _t.replace(_SQ, _tight, 1).replace(_SQ, _thru)
+            _t = _t.replace("<wp:align>right</wp:align>", "<wp:posOffset>2520000</wp:posOffset>").replace("<wp:align>left</wp:align>", "<wp:posOffset>360000</wp:posOffset>")
+            _b = _t.encode("utf-8")
+        _zo.writestr(_it, _b)
+_tr, _, _tw = I.read(_bo.getvalue(), doc_id="ft", title="빽빽")
+_sqs = sorted([(o.get("wrap"), o.get("side"), o.get("x"), o.get("w")) for o in _tr.get("objects") or [] if o.get("wrap") == "square"], key=lambda t: t[3])
+check("옆으로 흐름 가져오기 - wrapTight · wrapThrough 도 square · 맞춤 없이 70mm → 오른쪽 · 10mm → 왼쪽(side 없음) · x 0 · 형식 검사 통과",
+      _sqs == [("square", "right", 0.0, 25.0), ("square", None, 0.0, 30.0)] and _P2.validate(_P2.normalize(_tr)) is None, (_sqs, _tw))
 
 print(f"\n실패 {len(fails)}" if fails else f"\n전부 통과 ({n}사례)")
 sys.exit(1 if fails else 0)

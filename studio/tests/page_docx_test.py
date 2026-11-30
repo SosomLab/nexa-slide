@@ -49,7 +49,7 @@ doc = P.normalize({"id": "d1", "title": "시험 <문서> & 제목", "kind": "pag
                        L("n4", "number"), L("u1", "bullet"), L("u2", "bullet", 1), L("c1", "check"), L("c2", "check", done=True),
                        {"id": "t1", "type": "table", "cols": [30, 30, 40], "rows": [
                            {"id": "r1", "head": True, "cells": [{"id": "c11", "blocks": [{"id": "p11", "type": "p", "runs": [{"t": "머리 1"}]}]}, {"id": "c12", "colspan": 2, "blocks": [{"id": "p12", "type": "p", "runs": [{"t": "머리 2-3"}]}]}]},
-                           {"id": "r2", "cells": [{"id": "c21", "rowspan": 2, "fill": "#eeeeee", "blocks": [{"id": "p21", "type": "p", "runs": [{"t": "세로 병합"}]}]}, {"id": "c22", "blocks": []}, {"id": "c23", "valign": "middle", "blocks": [{"id": "p23", "type": "p", "runs": [{"t": "가"}]}]}]},
+                           {"id": "r2", "cells": [{"id": "c21", "rowspan": 2, "fill": "#eeeeee", "border": {"left": "none", "bottom": "thick"}, "blocks": [{"id": "p21", "type": "p", "runs": [{"t": "세로 병합"}]}]}, {"id": "c22", "blocks": []}, {"id": "c23", "valign": "middle", "border": {"top": "thick", "right": "thick", "bottom": "none", "left": "none"}, "blocks": [{"id": "p23", "type": "p", "runs": [{"t": "가"}]}]}]},
                            {"id": "r3", "cells": [{"id": "c32", "blocks": [{"id": "p32", "type": "p", "runs": [{"t": "나"}]}]}]}]},
                        {"id": "im1", "type": "image", "src": "assets/a.png", "w": 60, "caption": "그림 설명"},
                        {"id": "im2", "type": "image", "src": "assets/none.png"},
@@ -113,6 +113,11 @@ c = lambda r, k: rows[r].findall(f"{W}tc")[k].find(f"{W}tcPr")  # noqa: E731
 check("표 - 가로 병합", c(0, 1).find(f"{W}gridSpan").get(f"{W}val") == "2" and len(rows[0].findall(f"{W}tc")) == 2)
 check("표 - 세로 병합(시작·이어짐)", c(1, 0).find(f"{W}vMerge").get(f"{W}val") == "restart" and c(2, 0).find(f"{W}vMerge") is not None and c(2, 0).find(f"{W}vMerge").get(f"{W}val") is None and len(rows[2].findall(f"{W}tc")) == 3, [len(r.findall(f"{W}tc")) for r in rows])
 check("표 - 칸 채움·세로 정렬·머리 음영", c(1, 0).find(f"{W}shd").get(f"{W}fill") == "EEEEEE" and c(1, 2).find(f"{W}vAlign").get(f"{W}val") == "center" and c(0, 0).find(f"{W}shd").get(f"{W}fill") == "F0F0F0")
+_bd = lambda r, k: {e.tag.split("}")[1]: (e.get(f"{W}val"), e.get(f"{W}sz")) for e in (c(r, k).find(f"{W}tcBorders") if c(r, k).find(f"{W}tcBorders") is not None else [])}  # noqa: E731
+check("표 - 칸 테두리(PG-123): none = nil · thick = single sz 12 · 적지 않은 변·칸은 없음", _bd(1, 0) == {"left": ("nil", None), "bottom": ("single", "12")} and _bd(1, 2) == {"top": ("single", "12"), "left": ("nil", None), "bottom": ("nil", None), "right": ("single", "12")} and c(0, 0).find(f"{W}tcBorders") is None and c(1, 1).find(f"{W}tcBorders") is None, [_bd(1, 0), _bd(1, 2)])
+_ord = lambda r, k: [e.tag.split("}")[1] for e in c(r, k)]  # noqa: E731
+check("표 - tcPr 순서(tcW → gridSpan → vMerge → tcBorders → shd → vAlign)", _ord(1, 0) == ["tcW", "vMerge", "tcBorders", "shd"] and _ord(1, 2) == ["tcW", "tcBorders", "vAlign"]
+      and [x.tag.split("}")[1] for x in c(1, 2).find(f"{W}tcBorders")] == ["top", "left", "bottom", "right"], [_ord(1, 0), _ord(1, 2)])
 check("표 - 모든 칸이 문단으로 끝난다", all(list(tc)[-1].tag == f"{W}p" for tc in tbl.iter(f"{W}tc")))
 xml = z.read("word/document.xml").decode("utf-8")
 check("그림 - 글자처럼 넣기·크기(60mm, 2:1)", 'r:embed="' in xml and '<wp:extent cx="2160000" cy="1080000"/>' in xml, xml[xml.find("<wp:extent"):][:60])
@@ -266,7 +271,9 @@ fi["blocks"] = [{"id": "p1", "type": "p", "runs": [{"t": "첫 문단"}]}, {"id":
 fi["objects"] = [{"id": "g1", "type": "image", "src": "assets/a.png", "anchor": "p1", "rel": "page", "x": 30, "y": 40, "w": 50, "h": 25, "alt": "앞 그림"},
                  {"id": "g2", "type": "image", "src": "assets/a.png", "anchor": "p1", "rel": "para", "x": 5, "y": 2, "w": 40, "h": 20, "z": "behind"},
                  {"id": "g3", "type": "image", "src": "assets/a.png", "anchor": "p2", "rel": "para", "x": 0, "y": 0, "w": 60, "h": 30, "wrap": "topbottom"},
-                 {"id": "g4", "type": "image", "src": "assets/none.png", "anchor": "p2", "x": 0, "y": 0, "w": 10, "h": 10}]
+                 {"id": "g4", "type": "image", "src": "assets/none.png", "anchor": "p2", "x": 0, "y": 0, "w": 10, "h": 10},
+                 {"id": "g5", "type": "image", "src": "assets/a.png", "anchor": "p2", "rel": "para", "x": 0, "y": 0, "w": 30, "h": 20, "wrap": "square"},  # 옆으로 흐름(2cf1c00) - 왼쪽(기본)
+                 {"id": "g6", "type": "image", "src": "assets/a.png", "anchor": "p1", "rel": "para", "x": 0, "y": 3, "w": 25, "h": 15, "wrap": "square", "side": "right"}]
 check("떠 있는 그림 - 형식 검사 통과", P.validate(P.normalize(fi)) is None, P.validate(P.normalize(fi)))
 fz = zipfile.ZipFile(io.BytesIO(X.build(fi, images={"assets/a.png": (png(4, 2), 400, 200)})))
 ft = ET.fromstring(fz.read("word/document.xml"))
@@ -274,13 +281,16 @@ PIC = "{http://schemas.openxmlformats.org/drawingml/2006/picture}"
 anc = [a for a in ft.iter(f"{WP}anchor") if a.find(f".//{PIC}pic") is not None]
 fp = ft.find(f"{W}body").findall(f"{W}p")
 per = [len([a for a in p.iter(f"{WP}anchor") if a.find(f".//{PIC}pic") is not None]) for p in fp[:2]]
-check("떠 있는 그림 - 그림 3개(파일 없는 g4 는 빠짐) · 매인 문단 안(p1 에 2 · p2 에 1)", len(anc) == 3 and per == [2, 1], (len(anc), per))
+check("떠 있는 그림 - 그림 5개(파일 없는 g4 는 빠짐) · 매인 문단 안(p1 에 3 · p2 에 2)", len(anc) == 5 and per == [3, 2], (len(anc), per))
 fa = lambda a: (a.get("behindDoc"), a.find(f"{WP}positionH").get("relativeFrom"), a.find(f"{WP}positionV").get("relativeFrom"), a.find(f"{WP}positionH/{WP}posOffset").text, a.find(f"{WP}positionV/{WP}posOffset").text,  # noqa: E731
                 a.find(f"{WP}extent").get("cx"), a.find(f"{WP}extent").get("cy"), a.find(f"{WP}wrapTopAndBottom") is not None, a.find(f"{WP}wrapNone") is not None, a.find(f"{WP}docPr").get("descr"))
-g = [fa(a) for a in anc]
+g = [fa(a) for a in anc if a.find(f"{WP}wrapSquare") is None]  # 옆으로 흐름 그림은 posOffset 대신 align - 아래에서 따로
 check("떠 있는 그림 - 글 앞 · 쪽 기준 30·40mm · 50×25mm · 둘러싸기 없음 · 설명", g[0] == ("0", "page", "page", "1080000", "1440000", "1800000", "900000", False, True, "앞 그림"), g[0])
 check("떠 있는 그림 - 글 뒤(behindDoc 1) · 문단 기준(column · paragraph) 5·2mm", g[1][:5] == ("1", "column", "paragraph", "180000", "72000") and g[1][8], g[1])
 check("떠 있는 그림 - 위아래(wrapTopAndBottom · 문단 기준 · 글 앞)", g[2][0] == "0" and g[2][1:3] == ("column", "paragraph") and g[2][7] and not g[2][8], g[2])
+_sq = {a.find(f"{WP}docPr").get("id"): a for a in anc if a.find(f"{WP}wrapSquare") is not None}
+_sqi = [(a.find(f"{WP}wrapSquare").get("wrapText"), a.find(f"{WP}positionH").get("relativeFrom"), (a.find(f"{WP}positionH/{WP}align").text if a.find(f"{WP}positionH/{WP}align") is not None else None), a.find(f"{WP}positionH/{WP}posOffset") is None, a.find(f"{WP}positionV").get("relativeFrom"), a.find(f"{WP}wrapNone") is None) for a in _sq.values()]
+check("옆으로 흐름 - wrapSquare bothSides 2개 · positionH column + align(left · right - posOffset 없음) · positionV paragraph · wrapNone 없음", sorted(_sqi) == [("bothSides", "column", "left", True, "paragraph", True), ("bothSides", "column", "right", True, "paragraph", True)], _sqi)
 check("떠 있는 그림 - 그림 파일이 media 에 · 관계 있음", any(nm.startswith("word/media/") for nm in fz.namelist()) and all(a.find(f".//{A}blip") is not None for a in anc))
 
 print(f"\n실패 {len(fails)}" if fails else f"\n전부 통과 ({n}사례)")

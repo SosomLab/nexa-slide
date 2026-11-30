@@ -338,6 +338,13 @@ class Reader:
         if an.find(WP + "wrapTopAndBottom") is not None and para and o["y"] >= 0:
             o["wrap"] = "topbottom"  # 위아래 둘러싸기(문단 기준) - 그 문단 위에 자리를 차지한다
             o.pop("z", None)
+        elif para and next((c for c in an if c.tag in (WP + "wrapSquare", WP + "wrapTight", WP + "wrapThrough")), None) is not None:
+            o["wrap"] = "square"  # 정사각형·빽빽하게 둘러싸기(문단 기준) - 글이 그림 옆으로 흐른다. 놓는 쪽 = 맞춤(align) · 없으면 가로 자리가 60mm 를 넘으면 오른쪽
+            al = an.find(f"{WP}positionH/{WP}align")
+            if (al is not None and (al.text or "").strip() == "right") or (al is None and o["x"] > 60):
+                o["side"] = "right"
+            o["x"], o["y"] = 0.0, max(0.0, o["y"])
+            o.pop("z", None)
         elif next((c for c in an if c.tag in (WP + "wrapSquare", WP + "wrapTight", WP + "wrapThrough", WP + "wrapTopAndBottom")), None) is not None:
             self._warn("그림의 글 둘러싸기는 옮기지 않았다(글 앞·글 뒤로만 놓인다 - 위아래 둘러싸기는 문단 기준일 때만 옮긴다)")
         return o
@@ -514,6 +521,20 @@ class Reader:
                 fill = v(pr.find(W + "shd"), "fill") if pr is not None else None
                 if fill and re.fullmatch(r"[0-9A-Fa-f]{6}", fill) and fill.lower() not in ("ffffff", "f0f0f0"):
                     cell["fill"] = "#" + fill.lower()
+                tb_ = pr.find(W + "tcBorders") if pr is not None else None
+                if tb_ is not None:  # 칸별 테두리 - 없음(nil·none) · 굵게(1pt 넘음)만 옮긴다(보통 굵기는 표의 테두리 그대로)
+                    cb = {}
+                    for s in ("top", "left", "bottom", "right"):
+                        e = tb_.find(W + s)
+                        if e is None:
+                            continue
+                        val, sz = v(e, "val", ""), v(e, "sz", "0") or "0"
+                        if val in ("nil", "none"):
+                            cb[s] = "none"
+                        elif sz.isdigit() and int(sz) > 8:
+                            cb[s] = "thick"
+                    if cb:
+                        cell["border"] = cb
                 va = v(pr.find(W + "vAlign"), "val") if pr is not None else None
                 if va in ("center", "bottom"):
                     cell["valign"] = "middle" if va == "center" else "bottom"

@@ -48,6 +48,12 @@ eq("tableLook - 너비 100 · 없음 · 범위 밖(5) → 아무것도 안 넣�
 eq("rowLook - h 12 → height 12mm · h 없음·0 → 없음", [look(P.rowLook, { h: 12 }), look(P.rowLook, {}), look(P.rowLook, { h: 0 })], [{ height: "12mm" }, {}, {}]);
 eq("cellLook - 채움(ctx.color) · valign middle/bottom · top 은 기본이라 안 넣음", [look(P.cellLook, { fill: "accent", valign: "middle" }, ctx), look(P.cellLook, { valign: "bottom" }), look(P.cellLook, { valign: "top" }), look(P.cellLook, { fill: "#eee" })],
   [{ backgroundColor: "C:accent", verticalAlign: "middle" }, { verticalAlign: "bottom" }, {}, { backgroundColor: "#eee" }]);
+// 칸별 테두리(PG-123) - none = hidden · thick = 1.5pt solid #333 · 적지 않은 변은 넣지 않음
+eq("cellLook - border top none · bottom thick · 적지 않은 변 없음", look(P.cellLook, { border: { top: "none", bottom: "thick" } }),
+  { borderTopStyle: "hidden", borderBottomStyle: "solid", borderBottomWidth: "1.5pt", borderBottomColor: "#333" });
+eq("cellLook - 네 변 · 채움 · 세로 맞춤과 함께", look(P.cellLook, { fill: "#eee", valign: "bottom", border: { top: "thick", right: "none", bottom: "none", left: "thick" } }),
+  { backgroundColor: "#eee", verticalAlign: "bottom", borderTopStyle: "solid", borderTopWidth: "1.5pt", borderTopColor: "#333", borderRightStyle: "hidden", borderBottomStyle: "hidden", borderLeftStyle: "solid", borderLeftWidth: "1.5pt", borderLeftColor: "#333" });
+eq("cellLook - 모르는 값(thin)은 넣지 않음 · 빈 border 도 없음", [look(P.cellLook, { border: { top: "thin" } }), look(P.cellLook, { border: {} })], [{}, {}]);
 // 그림 배치 '위아래'(d1dc664) - 매인 문단 위에 둘 자리(mm) = max(y + h) + 1.5 · 그림 · 문단 기준 · wrap topbottom 일 때만
 const RD = { objects: [{ id: "g1", type: "image", src: "a.png", anchor: "p1", rel: "para", wrap: "topbottom", y: 5, h: 20 }, { id: "g2", type: "image", src: "a.png", anchor: "p1", rel: "para", wrap: "topbottom", y: 0, h: 30 },
   { id: "g3", type: "image", src: "a.png", anchor: "p2", rel: "page", wrap: "topbottom", y: 0, h: 30 }, { id: "g4", type: "image", src: "a.png", anchor: "p3", rel: "para", y: 0, h: 30 },
@@ -56,6 +62,16 @@ eq("reserveOf - 그림 둘이면 큰 쪽(30 + 1.5) · 쪽 기준 · wrap 없음 
 const fakeEl = () => { const props = {}; return { dataset: {}, style: { setProperty: (k, v) => { props[k] = v; }, getPropertyValue: (k) => props[k] || "", removeProperty: (k) => { delete props[k]; } }, props }; };
 { const e = fakeEl(); const a = P.applyReserve(e, 31.5), b = P.applyReserve(e, 31.5), v = e.props["--pg-res"], r = e.dataset.res; const c = P.applyReserve(e, 0);
   eq("applyReserve - 자리를 적음(--pg-res · data-res) · 같은 값이면 안 고침(false) · 0 이면 지움", [a, b, v, r, c, e.props["--pg-res"] === undefined, e.dataset.res === undefined], [true, false, "31.5mm", "1", true, true, true]); }
+// 옆으로 흐름(2cf1c00) - floatOf: 그림 · 문단 기준 · wrap square 만 · 너비 = w + 1.5×2 · 높이 = h + 1.5 · 쪽(side) 기본 left · 위로 나간 y 는 0
+const FD = { objects: [{ id: "g1", type: "image", src: "a.png", anchor: "p1", rel: "para", wrap: "square", y: 4, w: 30, h: 20 }, { id: "g2", type: "image", src: "a.png", anchor: "p2", rel: "para", wrap: "square", side: "right", y: -5, w: 10, h: 10 },
+  { id: "g3", type: "image", src: "a.png", anchor: "p3", rel: "page", wrap: "square", w: 30, h: 20 }, { id: "s1", type: "shape", shape: "rect", anchor: "p4", rel: "para", wrap: "square", w: 30, h: 20 }, { id: "g5", type: "image", src: "a.png", anchor: "p5", rel: "para", wrap: "topbottom", w: 30, h: 20 }] };
+eq("floatOf - 왼쪽(기본) 33×21.5 y4 · 오른쪽 13×11.5 y0 · 쪽 기준·도형·위아래·없는 문단은 null", ["p1", "p2", "p3", "p4", "p5", "none"].map((id) => P.floatOf(FD, id)),
+  [{ side: "left", w: 33, h: 21.5, y: 4 }, { side: "right", w: 13, h: 11.5, y: 0 }, null, null, null, null]);
+{ const e = fakeEl(); const f = P.floatOf(FD, "p1"); const a = P.applyFloat(e, f), b = P.applyFloat(e, f), st = [e.dataset.fl, e.props["--pg-fw"], e.props["--pg-fh"], e.props["--pg-fy"]];
+  const c = P.applyFloat(e, P.floatOf(FD, "p2")), side2 = e.dataset.fl, d = P.applyFloat(e, null), e2 = P.applyFloat(e, null);
+  eq("applyFloat - data-fl · --pg-fw/fh/fy 를 적음 · 같은 값이면 false · 쪽이 바뀌면 다시 · null 이면 지움 · 다시 null 이면 false", [a, b, st, c, side2, d, e.dataset.fl === undefined, e.props["--pg-fw"] === undefined, e2],
+    [true, false, ["left", "33mm", "21.5mm", "4mm"], true, "right", true, true, true, false]); }
+eq("CSS - 옆으로 흐름은 목록이 아닌 문단의 ::before 를 float(left · right)", [/\.pg-p\[data-fl\]:not\(\.pg-li\)::before/.test(P.CSS), /data-fl="left"\]:not\(\.pg-li\)::before \{ float: left/.test(P.CSS), /data-fl="right"\]:not\(\.pg-li\)::before \{ float: right/.test(P.CSS)], [true, true, true]);
 { const mk = (tag) => ({ tag, style: {}, dataset: {}, children: [], appendChild(x) { this.children.push(x); } });
   const e = P.objectEl({}, { id: "g1", type: "image", src: "assets/a.png", alt: "설명", w: 40, h: 20 }, { document: { createElement: mk }, asset: (s) => "/w/" + s });
   const img = e.children[0] || {};
