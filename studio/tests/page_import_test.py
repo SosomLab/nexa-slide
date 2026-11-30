@@ -304,5 +304,40 @@ check("단 너비 왕복 - 문서 2:1 · 구역 3단 1:1:2 · 같은 너비 2단
       _wr["page"].get("columns", {}).get("widths") == [2, 1] and [c.get("widths") for c in _wsec] == [[1, 1, 2], None] and [c["count"] for c in _wsec] == [3, 2]
       and _P2.validate(_P2.normalize(_wr)) is None, (_wr["page"].get("columns"), _wsec, _ww))
 
+# 구역이 여럿이고 머리말·꼬리말 참조가 앞 구역에만 있는 문서(ece03ac) - Word 는 '앞과 같게'인 구역에 참조를 적지 않는다 → 마지막 구역에서 못 찾으면 앞 구역으로 거슬러 찾는다.
+# (우리 내보내기도 참조를 첫 구역에만 적는다 - 마지막 sectPr 에 있으면 앞으로 옮겨 같은 꼴을 만들고, 구역마다 참조 수로 그 꼴인지 본다)
+import re as _re  # noqa: E402
+_hs = _P2.new_page("hs", "구역 머리말")
+_hs["page"]["header"] = {"blocks": [{"id": "h1", "type": "p", "runs": [{"t": "앞 구역 머리말"}]}]}
+_hs["page"]["footer"] = {"blocks": [{"id": "f1", "type": "p", "runs": [{"t": "앞 구역 꼬리말"}]}]}
+_hs["page"]["number"] = {"show": True, "pos": "footer-right"}
+_hs["blocks"] = [{"id": "s1", "type": "p", "runs": [{"t": "첫 구역 글"}]}, {"id": "sb", "type": "break", "kind": "section", "columns": {"count": 2}}, {"id": "s2", "type": "p", "runs": [{"t": "둘째 구역 글"}]}]
+_zh = zipfile.ZipFile(io.BytesIO(_X2.build(_hs))); _ho = io.BytesIO(); _moved = []
+with zipfile.ZipFile(_ho, "w", zipfile.ZIP_DEFLATED) as _zo:
+    for _it in _zh.infolist():
+        _b = _zh.read(_it.filename)
+        if _it.filename == "word/document.xml":
+            _t = _b.decode("utf-8")
+            _secs = [m.start() for m in _re.finditer(r"<w:sectPr\b", _t)]
+            _last = _secs[-1]; _lend = _t.index("</w:sectPr>", _last)
+            _refs = _re.findall(r"<w:(?:header|footer)Reference\b[^>]*/>", _t[_last:_lend])
+            _moved = _refs
+            _body = _t[_last:_lend]
+            for _r in _refs:
+                _body = _body.replace(_r, "", 1)
+            _t = _t[:_last] + _body + _t[_lend:]
+            _first = _secs[0]; _open = _t.index(">", _first) + 1
+            _t = _t[:_open] + "".join(_refs) + _t[_open:]
+            _s2 = [m.start() for m in _re.finditer(r"<w:sectPr\b", _t)]
+            _refN = [len(_re.findall(r"<w:(?:header|footer)Reference\b", _t[x:_t.index("</w:sectPr>", x)])) for x in _s2]  # 구역마다 참조 수(앞 → 마지막)
+            _b = _t.encode("utf-8")
+        _zo.writestr(_it, _b)
+_hd, _, _hw = I.read(_ho.getvalue(), doc_id="hs2", title="구역 머리말")
+_ht = [P.runs_text(b["runs"]) for b in (_hd["page"].get("header") or {}).get("blocks") or []]
+_ft = [P.runs_text(b["runs"]) for b in (_hd["page"].get("footer") or {}).get("blocks") or []]
+check("구역 머리말 - 마지막 구역에 참조가 없고 앞 구역에만 있어도 머리말 · 꼬리말 · 쪽 번호가 들어온다(거슬러 찾기)",
+      len(_secs) == 2 and _refN[0] >= 2 and _refN[-1] == 0 and _ht == ["앞 구역 머리말"] and "앞 구역 꼬리말" in "".join(_ft) and (_hd["page"].get("number") or {}).get("show") is True,
+      {"secs": len(_secs), "refs": _refN, "moved": len(_moved), "header": _ht, "footer": _ft, "number": _hd["page"].get("number"), "warn": _hw})
+
 print(f"\n실패 {len(fails)}" if fails else f"\n전부 통과 ({n}사례)")
 sys.exit(1 if fails else 0)
