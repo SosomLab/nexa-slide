@@ -6,6 +6,7 @@
 //   창을 눌러도 글 편집 상자의 선택·초점을 뺏지 않는다(mousedown 기본 동작을 막는다). 직접 고르기의 색 입력만 초점을 가져간다 -
 //   그동안 글 편집기가 "초점을 잃었으니 편집 끝"으로 보지 않게 NexaColor.busy() 로 알린다.
 //   NexaColor.close() · NexaColor.busy() → 창이 떠 있는가 · NexaColor.STD
+//   견본 단추 = [data-nc](= [data-c] - 슬라이드의 옛 팔레트 메뉴와 같은 이름) · 테마 색 묶음 = .nx-pal.pal
 (function (root) {
   "use strict";
   const STD = ["#000000", "#434343", "#7f7f7f", "#bfbfbf", "#ffffff", "#c00000", "#e5484d", "#f59e0b",
@@ -22,10 +23,10 @@
     close(false);
     const d = document, css = opts.color || ((v) => v), val = opts.value == null ? "" : String(opts.value);
     const m = d.createElement("div"); m.className = "menu nx-color";
-    const sw = (v, title) => `<button type="button" data-nc="${esc(v)}" class="${String(v).toLowerCase() === val.toLowerCase() ? "on" : ""}" title="${esc(title || v)}" style="background:${esc(css(v))}"></button>`;
+    const sw = (v, title) => `<button type="button" data-nc="${esc(v)}" data-c="${esc(v)}" class="${String(v).toLowerCase() === val.toLowerCase() ? "on" : ""}" title="${esc(title || v)}" style="background:${esc(css(v))}"></button>`;
     let h = "";
     if (opts.allowNone !== false) h += `<button type="button" data-nc-none="1">${val ? "" : "✓ "}${esc(opts.noneLabel || "색 없음")}</button>`;
-    for (const [g, names] of Object.entries(opts.groups || {})) h += `<div class="h">${esc(g)}</div><div class="nx-pal">${names.map((n) => sw(n, n + " " + css(n))).join("")}</div>`;
+    for (const [g, names] of Object.entries(opts.groups || {})) h += `<div class="h">${esc(g)}</div><div class="nx-pal pal">${names.map((n) => sw(n, n + " " + css(n))).join("")}</div>`;
     h += `<div class="h">표준 색</div><div class="nx-pal">${(opts.presets || STD).map((x) => sw(x)).join("")}</div>`;
     const hex = /^#[0-9a-f]{6}$/i.test(css(val) || "") ? css(val) : "#c8553d";
     if (opts.custom !== false) h += `<div class="h">직접 고르기</div><div class="nx-pal-custom"><input type="color" value="${esc(hex)}" aria-label="색 직접 고르기"><button type="button" class="chip sm" data-nc-apply="1">이 색 쓰기</button></div>`;

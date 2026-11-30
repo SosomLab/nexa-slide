@@ -794,6 +794,8 @@
   const hasStroke = (x) => ["rect", "ellipse", "pill", "text", "shape"].includes(x.type);
   const hasColor = (x) => TEXTY.has(x.type) || x.type === "bullets" || isLine(x);
   function palette(anchor, cur, allowNone, apply) {
+    // 공용 색 고르기 창(nexa-color.js - 페이지·시트와 같은 창): 테마 색(이름으로 저장 - 템플릿을 바꾸면 따라 바뀐다) + 표준 색·직접 고르기(#rrggbb 로 저장)
+    if (window.NexaColor) return NexaColor.open(anchor, { value: typeof cur === "string" ? cur : "", groups: (S.tokens && S.tokens.groups) || {}, color: (c) => Render.color(c), allowNone: !!allowNone, noneLabel: "없음", onPick: (v) => apply(v || "") });
     const T = S.tokens, groups = Object.entries(T.groups || {});
     const items = [];
     if (allowNone) items.push({ label: "없음", on: !cur, act: () => apply("") });
