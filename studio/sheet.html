@@ -13,6 +13,7 @@
 <script src="lightbox.js"></script>
 <script src="search.js"></script>
 <!-- 시트 편집 화면(docs/sheets.md) - 표시 언어(i18n.js)는 싣지 않는다: 셀 글(데이터)까지 사전으로 바뀌기 때문(i18n 은 DOM 글을 통째로 바꾼다) -->
+<link rel="stylesheet" href="nexa-side.css">
 <link rel="stylesheet" href="nexa-shell.css">
 <style>
   /* 색·그림자 토큰 · 바탕 · 칩·아이콘 단추 · 머리줄 · 상태·세션 칩 · 메뉴 = 공용 nexa-shell.css(PG-012) - 여기는 시트 화면만의 것 */
@@ -243,77 +244,23 @@
   #side .hint { color: var(--ink2); font-size: 12px; }
   #reqFilter { display: flex; gap: 6px; padding: 8px 14px 4px; align-items: center; }
   #reqList { flex: 1; overflow-y: auto; padding: 4px 10px 30px; }
-  /* 패널 탭(속성·요청·기록·변경 - 편집기와 같은 구성, sheetside.js) */
-  #sideTabs { display: flex; gap: 6px; padding: 10px 12px 6px; }
-  #sideTabs button { flex: 1; border: 0; border-radius: 999px; height: 30px; background: var(--tone2); color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
-  #sideTabs button:hover { color: var(--info); }
-  #sideTabs button.on { background: var(--ink); color: #fff; font-weight: 700; }
-  #sideTabs .cnt { background: #BA1A1A; color: #fff; border-radius: 999px; font-size: 10.5px; padding: 0 6px; font-weight: 700; }
-  .spanel { display: none; flex: 1; min-height: 0; flex-direction: column; }
-  .spanel.on { display: flex; }
-  .spanel.scroll { overflow-y: auto; padding: 4px 12px 30px; display: none; }
-  .spanel.scroll.on { display: block; }
-  #side .sec { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px 12px; margin-bottom: 10px; min-width: 0; }
-  #side .sec h3 { margin: 0 0 8px; font-size: 11.5px; color: var(--ink2); font-weight: 700; display: flex; align-items: center; gap: 6px; }
-  #side .sec h3 .hint { font-weight: 400; margin-left: auto; }
+  /* 패널 탭 · 기록 · 변경의 모양 = 공용 nexa-side.css(세 화면 같은 규칙) - 여기는 시트만 다른 값(속성 폼 · 변경 표 이름 칸 너비 · AI 변경) */
   /* 속성 */
   .pp { display: grid; grid-template-columns: 64px 1fr; gap: 6px 8px; align-items: center; font-size: 12.5px; }
-  .pp > label { color: var(--ink2); }
   .pp input[type=text], .pp input[type=number], .pp select, .pp textarea { width: 100%; box-sizing: border-box; border: 1px solid var(--line); border-radius: 8px; padding: 4px 7px; font: inherit; font-size: 12.5px; background: var(--card); color: var(--ink); min-width: 0; }
   .pp textarea { min-height: 54px; resize: vertical; }
   .pp .two { display: flex; gap: 6px; align-items: center; } .pp .two > * { flex: 1; min-width: 0; } .pp .two > span { flex: 0 0 auto; color: var(--ink2); }
-  .pseg { display: flex; flex-wrap: wrap; gap: 4px; }
-  .pseg button { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 8px; min-width: 30px; height: 28px; padding: 0 8px; cursor: pointer; font: inherit; font-size: 12.5px; }
-  .pseg button.on { background: var(--infoc); color: var(--info); border-color: #A8C3F0; font-weight: 700; }
+  .pseg, .pp .pseg { display: flex; flex-wrap: wrap; gap: 4px; }
+  .pseg button, .pp .pseg button { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 8px; min-width: 30px; height: 28px; padding: 0 8px; cursor: pointer; font: inherit; font-size: 12.5px; }
+  .pseg button.on, .pp .pseg button.on { background: var(--infoc); color: var(--info); border-color: #A8C3F0; font-weight: 700; }
   .pclr { display: flex; gap: 6px; align-items: center; } .pclr input[type=color] { width: 34px; height: 26px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: none; }
   .pp code { font-family: Consolas, monospace; font-size: 12px; }
   .pthumb { max-width: 100%; max-height: 120px; border: 1px solid var(--line); border-radius: 8px; display: block; margin-bottom: 8px; background: repeating-conic-gradient(#eee 0 25%, #fff 0 50%) 0 0 / 12px 12px; }
-  /* 기록·변경 - 편집기(index.html)와 같은 규칙 */
-  .hist { display: flex; gap: 8px; align-items: center; padding: 6px 8px; border-radius: 10px; font-size: 12.5px; }
-  .hist:hover { background: var(--tone); }
-  .hist .k { font-size: 11px; border-radius: 999px; padding: 0 7px; background: var(--tone2); }
-  .hist .k.build, .hist .k.ext { background: var(--infoc); color: var(--info); }
-  .hist .sp { flex: 1; }
-  .chg-top { display: flex; align-items: center; gap: 6px; } .chg-top h3 { flex: 1; margin: 0 !important; }
-  .chg-ibtn { width: 28px; height: 28px; min-width: 28px; padding: 0; border-radius: 50%; color: var(--ink2); border: 0; background: none; cursor: pointer; }
-  .chg-ibtn.on { background: var(--ink); color: #fff; }
-  .chg-info { margin-top: 6px; padding: 8px 10px; background: var(--tone); border-radius: 10px; }
-  .chg-fil { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-  .chg-fil button { border: 0; border-radius: 999px; height: 26px; padding: 0 11px; display: inline-flex; align-items: center; gap: 4px; background: var(--tone2); color: var(--ink); font: inherit; font-size: 12.5px; cursor: pointer; }
-  .chg-fil button b { font-weight: 700; opacity: .8; } .chg-fil button:hover { color: var(--info); }
-  .chg-fil button.on { background: var(--ink); color: #fff; }
-  .chg-acts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
-  .chg-acts .chip { justify-content: center; width: 100%; background: var(--tone2); border: 0; font-weight: 600; }
-  .chg-acts .chip.on { background: var(--ink); color: #fff; }
   .chg-ai { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 10px; padding: 6px 8px; border: 1px solid #16A34A; border-radius: 8px; background: rgba(22, 163, 74, .08); font-size: 12.5px; }
   .chg-ai > span:nth-child(2) { flex: 1; min-width: 0; }
   .chg-h .chip.on[data-chg-ai] { background: #DCFCE7; color: #14532D; }
-  .chg-rec { border-top: 1px solid var(--tone2); padding: 8px 0; }
-  .chg-h { margin-bottom: 4px; word-break: keep-all; overflow-wrap: anywhere; display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; font-size: 12.5px; }
-  .chg-h .chg-tg { margin-left: auto; padding: 2px 10px; }
-  .chg-rec:not(.on) .chg-it { opacity: .6; }
-  .chg-rec.on .chg-h .chg-tg { background: #D6E3FF; color: #0B2E6B; }
-  .chg-it { padding: 6px 8px; border-radius: 8px; cursor: pointer; font-size: 12.5px; }
-  .chg-it:hover { background: var(--tone); }
-  .chg-it.gone, .chg-el.gone { cursor: default; opacity: .7; }
-  .chg-it .k { font-size: 11px; border-radius: 999px; padding: 1px 7px; background: #D6E3FF; color: #0B2E6B; }
-  .chg-it .k.k-add { background: var(--okc); color: var(--ok); } .chg-it .k.k-del { background: #FFDAD6; color: #93000A; }
-  .chg-el { margin: 3px 0 0 14px; padding: 2px 6px; border-left: 2px solid #A8C3F0; font-size: 12px; cursor: pointer; }
-  .chg-el:hover { background: #EEF3FD; }
-  .chg-fold { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 4px 0 0 14px; font-size: 12px; }
-  .chg-fold .hint { margin: 0; flex: 1; min-width: 0; } .chg-fold .chip { padding: 2px 10px; } .chg-fold.end { justify-content: flex-end; }
-  .chg-tx { color: var(--ink2); margin-top: 2px; word-break: break-all; } .chg-tx s { color: #93000A; }
-  .chg-mtag { background: var(--infoc); color: var(--info); border-radius: 999px; padding: 0 6px; font-weight: 700; }
   .chg-mg { margin: 4px 0 2px 6px; font-size: 12px; } .chg-mg summary { cursor: pointer; color: var(--info); }
-  .org { font-size: 11px; border-radius: 999px; padding: 1px 7px; white-space: nowrap; }
-  .org.o-mine { background: var(--okc); color: var(--ok); } .org.o-editor { background: #CDEFE6; color: #00695C; } .org.o-claude { background: var(--infoc); color: var(--info); }
-  .org.o-build { background: var(--warnc); color: var(--warn); } .org.o-external { background: var(--tone2); color: var(--ink2); }
-  .org.inf { outline: 1px dashed currentColor; outline-offset: -1px; }
-  .chg-tbl { width: 100%; border-collapse: collapse; font-size: 12px; table-layout: fixed; }
   .chg-tbl col.n { width: 64px; } .chg-tbl col.o { width: 50px; } .chg-tbl col.a { width: 40px; }
-  .chg-tbl td { padding: 4px 6px; border-bottom: 1px solid var(--tone2); vertical-align: top; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .chg-tbl td.n { color: var(--ink2); } .chg-tbl td.o, .chg-tbl td.a { text-align: right; padding-left: 2px; padding-right: 2px; }
-  .chg-tbl tr { cursor: pointer; } .chg-tbl tr:hover { background: var(--tone); }
   /* 격자의 변경 표시(확인하지 않은 변경 - 파란 점선, 편집기 캔버스와 같다) */
   #chgMarks { position: absolute; left: 0; top: 0; pointer-events: none; }
   /* 셀·그림 모두 같은 기준 - 그 칸(병합이면 병합 전체)·그림의 바깥 경계에 2px 파란 점선 */
