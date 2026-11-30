@@ -34,6 +34,8 @@ try {
   $res.endnoteStyle = $d.Endnotes.NumberStyle  # 2 = wdNoteNumberStyleLowercaseRoman(i, ii …)
   $res.endnoteText = @(for ($k = 1; $k -le [Math]::Min(5, $d.Endnotes.Count); $k++) { $d.Endnotes.Item($k).Range.Text.Trim() })
   $res.cols = @(for ($k = 1; $k -le $d.Sections.Count; $k++) { $d.Sections.Item($k).PageSetup.TextColumns.Count })  # 구역마다 단 수
+  # 구역마다 단 너비(pt) · 같은 간격 여부(PG-101 단 너비) - "w1,w2,…|even"
+  $res.colw = @(for ($k = 1; $k -le $d.Sections.Count; $k++) { $tc = $d.Sections.Item($k).PageSetup.TextColumns; ((@(for ($j = 1; $j -le $tc.Count; $j++) { [Math]::Round($tc.Item($j).Width, 1) }) -join ',') + '|' + $tc.EvenlySpaced) })
   # 표마다 테두리 선 종류(0 = 없음) - 위·왼쪽·아래·오른쪽·가로 안쪽·세로 안쪽, 앞에서 5개까지
   $bds = @()
   for ($k = 1; $k -le [Math]::Min(5, $d.Tables.Count); $k++) {

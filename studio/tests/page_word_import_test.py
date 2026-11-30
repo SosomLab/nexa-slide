@@ -151,6 +151,11 @@ def main():
     enb = [b for b in bl if b.get("type") == "endnotes"]
     row("미주 2개 - 글 조각 en '첫 미주 글' · '둘째 미주 글'(차례) · 끝 묶음 블록 1 · 경고 없음", "en 2 · 묶음 1", json.dumps({"en": ens, "blocks": len(enb), "last": bl[-1].get("type") if bl else None}, ensure_ascii=False),
         ens == ["첫 미주 글", "둘째 미주 글"] and len(enb) == 1 and bl[-1].get("type") == "endnotes" and not any("미주" in w for w in warns), xml_around(dx, "endnoteReference", 400))
+    # 너비가 다른 단(PG-101) - Word 가 만든 2단(첫 단 = 둘째의 2배 · 같은 간격 아님 · 문서 전체) → page.columns {count 2 · widths ≈ [2, 1]}
+    cws = [c for c in [((doc.get("page") or {}).get("columns"))] + [b.get("columns") for b in bl if b.get("type") == "break" and b.get("kind") == "section"] if isinstance(c, dict)]
+    c2 = next((c for c in cws if c.get("count") == 2 and c.get("widths")), {})
+    ok_c = bool(c2) and len(c2["widths"]) == 2 and abs(c2["widths"][0] / c2["widths"][1] - 2) < 0.05
+    row("너비가 다른 2단(PG-101) - columns.widths ≈ [2, 1]", "count 2 · widths 2:1", json.dumps(cws, ensure_ascii=False), ok_c, xml_around(dx, "w:cols", 400))
     fns = [r.get("fn") for b in paras for r in (b.get("runs") or []) if r.get("fn")]  # 12196f5 부터 각주는 경고가 아니라 글 조각 fn 으로 들어온다
     row("각주 - 글 조각 fn '각주 글' 1개(경고 아님)", "fn 1개", fns, len(fns) == 1 and "각주 글" in fns[0] and not re.search("각주", wtxt), xml_around(dx, "footnoteReference", 300))
     row("경고 - 글 상자·떠 있는 개체 경고 없음(개체로 옮겨짐)", "경고 없음", wtxt[:200], not re.search("글 상자|떠 있는|도형|개체", wtxt))

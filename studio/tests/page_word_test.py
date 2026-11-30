@@ -105,6 +105,11 @@ def main():
     d_["blocks"] = [{"id": "f1", "type": "p", "runs": [{"t": "각주가 붙는 "}, {"t": "글", "fn": "첫 각주"}]}, {"id": "f2", "type": "p", "runs": [{"t": "둘째"}, {"t": "끝", "fn": "둘째 각주"}]},
                     {"id": "ft", "type": "table", "cols": [50, 50], "rows": [{"cells": [{"blocks": [{"type": "p", "runs": [{"t": "칸"}, {"t": "글", "fn": "칸 각주"}]}]}, {"blocks": [{"type": "p", "runs": [{"t": "둘"}]}]}]}]}]
     docs.append(("각주 문서", d_, None))
+    d_ = page_doc.new_page("wcw", "단 너비 문서")  # 너비가 다른 단(PG-101 · columns.widths) - 문서 2단 2:1 → 구역 나누기 3단 1:1:2
+    d_["page"]["columns"] = {"count": 2, "gap": 8, "widths": [2, 1]}
+    d_["blocks"] = [{"id": f"w{k}", "type": "p", "runs": [{"t": f"2:1 문단 {k} " + "가나다라마바사 " * 8}]} for k in range(5)] + \
+        [{"id": "wb", "type": "break", "kind": "section", "columns": {"count": 3, "gap": 8, "widths": [1, 1, 2]}}] + [{"id": f"x{k}", "type": "p", "runs": [{"t": f"1:1:2 문단 {k} " + "가나다 " * 6}]} for k in range(4)]
+    docs.append(("단 너비 문서", d_, None))
     d_ = page_doc.new_page("wen", "미주 문서")  # 미주(PG-105 · 251d315) - 본문 2개 · 표 칸 1개 · 같은 글자에 각주와 미주
     d_["blocks"] = [{"id": "e1", "type": "p", "runs": [{"t": "미주가 붙는 "}, {"t": "글", "en": "첫 미주", "fn": "같은 글자 각주"}]}, {"id": "e2", "type": "p", "runs": [{"t": "둘째"}, {"t": "끝", "en": "둘째 미주"}]},
                     {"id": "et", "type": "table", "cols": [50, 50], "rows": [{"cells": [{"blocks": [{"type": "p", "runs": [{"t": "칸"}, {"t": "글", "en": "칸 미주"}]}]}, {"blocks": [{"type": "p", "runs": [{"t": "둘"}]}]}]}]},
@@ -123,6 +128,12 @@ def main():
             ROWS.append(row)
             if name == "다단 문서":
                 check(f"{name} - Word 구역 2개 · 단 수 [2, 1]", j.get("sections") == 2 and list(j.get("cols") or []) == [2, 1], json.dumps({k: j.get(k) for k in ("sections", "cols")}, ensure_ascii=False))
+            if name == "단 너비 문서":
+                cw = [[float(x) for x in str(s_).split("|")[0].split(",") if x] for s_ in (j.get("colw") or [])]
+                ev = [str(s_).split("|")[1] if "|" in str(s_) else "" for s_ in (j.get("colw") or [])]
+                ok_cw = (j.get("sections") == 2 and list(j.get("cols") or []) == [2, 3] and len(cw) == 2 and len(cw[0]) == 2 and len(cw[1]) == 3
+                         and abs(cw[0][0] / cw[0][1] - 2) < 0.05 and abs(cw[1][2] / cw[1][0] - 2) < 0.05 and abs(cw[1][0] - cw[1][1]) < 0.6 and all(e in ("0", "False") for e in ev))
+                check(f"{name} - Word 구역 2개 · 단 수 [2, 3] · 단 너비 2:1 · 1:1:2(TextColumns.Width) · 같은 간격 아님", ok_cw, json.dumps({k: j.get(k) for k in ("sections", "cols", "colw")}, ensure_ascii=False))
             if name == "미주 문서":
                 check(f"{name} - Word 미주(Endnotes) 수 = 3 · 번호 서식 i, ii(소문자 로마 = 2) · 미주 글 차례 · 같은 글자의 각주 1", j.get("endnotes") == 3 and j.get("endnoteStyle") == 2 and list(j.get("endnoteText") or []) == ["첫 미주", "둘째 미주", "칸 미주"] and j.get("footnotes") == 1,
                       json.dumps({k: j.get(k) for k in ("endnotes", "endnoteStyle", "endnoteText", "footnotes")}, ensure_ascii=False))

@@ -98,6 +98,10 @@ try {
     $r = $d.Paragraphs.Item($d.Paragraphs.Count).Range; $r.MoveEnd(1, -1) | Out-Null; $r.Collapse(0)   # wdCharacter · 문단 표시 앞 · wdCollapseEnd
     $en = $d.Endnotes.Add($r); $en.Range.Text = $pair[1]
   }
+  # 너비가 다른 2단(PG-101) - 문서의 (하나뿐인) 구역을 2단으로 · 같은 간격 아님 · 첫 단 = 둘째 단의 2배. 새 구역을 끝에 더하면 머리말이 앞 구역에 이어져(linked) 마지막 구역에 머리말 참조가 없어진다 - 그래서 구역을 늘리지 않는다
+  $sec = $d.Sections.Item(1); $tc = $sec.PageSetup.TextColumns; $tc.SetCount(2); $tc.EvenlySpaced = 0
+  $tw = $sec.PageSetup.PageWidth - $sec.PageSetup.LeftMargin - $sec.PageSetup.RightMargin; $sp = 18
+  $tc.Item(2).Width = [Math]::Round(($tw - $sp) / 3, 1); $tc.Item(1).SpaceAfter = $sp; $tc.Item(1).Width = [Math]::Round(($tw - $sp) * 2 / 3, 1)   # 좁은 단 먼저(넓은 단을 먼저 넓히면 합이 쪽 너비를 넘어 Word 가 거절)
   $d.SaveAs2($path, 16)  # wdFormatXMLDocument
   $d.Close(0)
   Remove-Item -LiteralPath $png -ErrorAction SilentlyContinue
