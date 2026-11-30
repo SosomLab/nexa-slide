@@ -74,3 +74,8 @@ header .sp { flex: 1; }
 .nx-pal-custom { display: flex; align-items: center; gap: 8px; padding: 4px 8px 6px; }
 .nx-pal-custom input[type=color] { width: 36px; height: 26px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
 .menu .nx-pal-custom button { display: inline-flex; width: auto; background: var(--tone); border-radius: 999px; padding: 3px 10px; }
+/* ---------- 한 줄 도구줄의 넘침(nexa-shell.js overflowBar) - 넘치는 단추는 끝의 ⋯ 뒤 창으로 ---------- */
+.nx-ovbar { overflow: hidden !important; }
+.nx-ovbar > .nx-more { flex: none; margin-left: auto; }
+.nx-more[hidden], .nx-morepop[hidden] { display: none !important; }
+.nx-morepop { position: fixed; z-index: 55; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; max-width: min(440px, 92vw); padding: 8px; background: var(--card, #fff); border-radius: 12px; box-shadow: var(--sh2); white-space: normal; }

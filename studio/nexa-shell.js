@@ -19,6 +19,56 @@
         if (el.scrollLeft !== before) e.preventDefault();  // 끝에 닿았으면 그대로 둔다(화면 스크롤로 넘어가게)
       }, { passive: false });
     }
+    for (const el of document.querySelectorAll("#tools")) overflowBar(el);
+
+    /** 한 줄 도구줄에서 넘치는 것을 끝의 ⋯ 단추 뒤 창으로 모은다(페이지·시트 #tools) - 가운데 칸이 좁아도 모든 단추에 한 번에 닿게.
+     *  넘친 요소는 **그 도구줄 안**의 창(.nx-morepop - position: fixed)으로 옮긴다: 도구줄에 건 클릭·mousedown 위임이 그대로 먹는다.
+     *  도구줄 너비가 바뀌거나(ResizeObserver) 단추가 더해지면(MutationObserver) 다시 나눈다. display: contents 묶음(#fmtMarks)은 통째로 한 단위 */
+    function overflowBar(el) {
+      if (!el || el._nxOv) return; el._nxOv = true;
+      const d = document, more = d.createElement("button"), pop = d.createElement("div");
+      more.type = "button"; more.className = "ib nx-more"; more.textContent = "⋯"; more.title = "가려진 단추 더 보기"; more.setAttribute("aria-haspopup", "true"); more.hidden = true;
+      pop.className = "nx-morepop"; pop.hidden = true;
+      el.classList.add("nx-ovbar");
+      const own = (n) => n === more || n === pop;
+      const all = () => [...el.children].filter((n) => !own(n)).concat([...pop.children]);
+      const width = (n) => {  // display: contents 묶음은 안의 것들이 차지한 너비
+        const r = n.getBoundingClientRect(); if (r.width > 0 || n.nodeType !== 1 || getComputedStyle(n).display !== "contents") return r.width;
+        let a = Infinity, b = -Infinity; for (const c of n.children) { const k = c.getBoundingClientRect(); if (k.width > 0) { a = Math.min(a, k.left); b = Math.max(b, k.right); } }
+        return b > a ? b - a : 0;
+      };
+      let known = [], raf = 0;
+      const same = (x, y) => x.length === y.length && x.every((n, i) => n === y[i]);
+      function layout() {
+        raf = 0;
+        while (pop.firstChild) el.insertBefore(pop.firstChild, more.parentNode === el ? more : null);  // 되돌려 놓고 처음부터 잰다
+        el.appendChild(more); el.appendChild(pop); more.hidden = true;
+        const items = [...el.children].filter((n) => !own(n)), cs = getComputedStyle(el), gap = parseFloat(cs.columnGap) || 0;
+        const avail = el.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0), ws = items.map(width);
+        let total = 0; for (const w of ws) if (w > 0) total += w + (total > 0 ? gap : 0);
+        if (total > avail + 0.5) {
+          more.hidden = false;
+          const room = avail - more.getBoundingClientRect().width - gap; let acc = 0, cut = items.length;
+          for (let i = 0; i < items.length; i++) { const w = ws[i]; if (!(w > 0)) continue; const nx = acc + (acc > 0 ? gap : 0) + w; if (nx > room) { cut = i; break; } acc = nx; }
+          for (const n of items.slice(cut)) pop.appendChild(n);
+        }
+        if (!pop.children.length) { more.hidden = true; pop.hidden = true; }
+        else if (!pop.hidden) place();
+        known = all();
+      }
+      const soon = () => { if (!raf) raf = requestAnimationFrame(layout); };
+      function place() { const r = more.getBoundingClientRect(); pop.style.top = r.bottom + 4 + "px"; pop.style.right = Math.max(6, root.innerWidth - r.right) + "px"; }
+      more.addEventListener("click", (e) => { e.stopPropagation(); pop.hidden = !pop.hidden; more.classList.toggle("on", !pop.hidden); if (!pop.hidden) place(); });
+      d.addEventListener("mousedown", (e) => { if (pop.hidden || pop.contains(e.target) || e.target === more || (e.target.closest && e.target.closest(".menu"))) return; pop.hidden = true; more.classList.remove("on"); }, true);
+      if (root.ResizeObserver) new ResizeObserver(soon).observe(el);
+      root.addEventListener("resize", soon);
+      // 단추가 더해지거나 빠졌을 때만 다시 나눈다(내가 옮긴 것은 요소 목록이 그대로라 건너뛴다)
+      //   묶음 안이 나중에 채워지는 것(#fmtMarks 의 단추 · select 의 항목)도 너비가 달라지므로 안쪽 변화까지 본다
+      if (root.MutationObserver) new MutationObserver((recs) => { if (recs.some((r) => r.target !== el && r.target !== pop) || !same(known, all())) soon(); }).observe(el, { childList: true, subtree: true });
+      if (d.fonts && d.fonts.ready) d.fonts.ready.then(soon);
+      soon();
+      el._nxOvLayout = layout;
+    }
 
     /** 서버 요청 → { ok, status, data, headers }. JSON 본문은 body 로(undefined 면 본문 없음) */
     async function api(method, url, body) {
