@@ -1816,6 +1816,27 @@
     window.addEventListener("afterprint", leavePrint);
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => flow.reflow());
     $("#ed").addEventListener("keydown", onKey, true);
+    // 단 조각(블록 - 너비가 다른 단의 꼬리 조각) 경계: 같은 글자 자리가 화면에 두 군데(머리 조각 줄 끝 · 꼬리 조각 머리)라 브라우저가 ← → 한 번을 그 사이 이동에 쓴다 -
+    //   누른 뒤 글자 자리가 그대로이고 커서가 조각 경계를 넘었으면 한 글자 더 간다(Shift 면 선택을 늘린다). 조각이 없는 문단에서는 아무 일도 하지 않는다
+    $("#ed").addEventListener("keydown", (e) => {
+      if ((e.key !== "ArrowRight" && e.key !== "ArrowLeft") || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+      const s0 = ed.selection(); if (!s0) return;
+      const inPart = (n) => !!(n && (n.nodeType === 1 ? n : n.parentElement) && (n.nodeType === 1 ? n : n.parentElement).closest(".pg-colpart"));
+      const g0 = getSelection(), p0 = inPart(g0.focusNode), host = (g0.focusNode && (g0.focusNode.nodeType === 1 ? g0.focusNode : g0.focusNode.parentElement) || document.body).closest("#ed > [data-id]");
+      if (!host || !host.querySelector(".pg-colpart")) return;
+      const dir = e.key === "ArrowRight" ? "forward" : "backward";
+      setTimeout(() => {
+        const s1 = ed.selection(), g1 = getSelection(); if (!s1 || !g1.rangeCount) return;
+        if (s1.f.id === s0.f.id && s1.f.off === s0.f.off && inPart(g1.focusNode) !== p0 && g1.modify) g1.modify(e.shiftKey ? "extend" : "move", dir, "character");
+      }, 0);
+    });
+    // 세 번 클릭 = 문단 전체: 꼬리 조각이 블록이라 브라우저는 그 조각만 고른다 - 조각이 있는 문단이면 문단 전체로 넓힌다
+    $("#ed").addEventListener("click", (e) => {
+      if (e.detail !== 3) return;
+      const host = e.target.closest && e.target.closest("#ed > [data-id]"); if (!host || !host.querySelector(".pg-colpart")) return;
+      const b = blocks().find((x) => x.id === host.dataset.id); if (!b || !b.runs) return;
+      ed.select({ id: b.id, off: 0 }, { id: b.id, off: b.runs.reduce((a, r) => a + (r.t || "").length, 0) });
+    });
     bindTools(); bindObjects(); decorateAll(); updTools();
     $("#inImage").onchange = async (e) => { const f = e.target.files[0]; e.target.value = ""; await insertImage(f); };
     // 그림·쪽 나누기 고르기 - 누르면 고르고(Del·Backspace 로 지움), 그림은 오른쪽 클릭으로 크기·정렬
