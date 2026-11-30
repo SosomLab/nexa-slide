@@ -228,5 +228,37 @@ const uneq = (list) => stack(list.map((x) => (typeof x === "number" ? { h: x, hs
   let calls = 0; const a = uneq([800, 400, 100]).map((x) => { const hs = x.hs; return { ...x, hs: (c) => { calls++; return hs[c]; } }; });
   const r = F.plan(a, H, G, null, CS);
   check("66 hs 함수 - 배열과 같은 결과", brief(r) === "b1:push:-800" && J(r.place) === J({ b0: 0, b1: 1, b2: 1 }) && calls > 0, brief(r) + " " + J(r.place)); }
+// 너비가 다른 단의 문단 나눔(uPara · f68a81c) - it.seg(off, c) 대역: 글자 N 개 · 단 c 의 한 줄 글자 수 cpl[c] · 줄 높이 50(줄 상자 위아래 2 안쪽) · fnAt = {줄 번호(글자 위치로): 각주 높이}
+const segStub = (N, cpl, fnAt) => (off, c) => { const per = cpl[c], m = Math.ceil(Math.max(0, N - off) / per), lines = [], offs = [];
+  for (let k = 0; k < m; k++) { const at = off + k * per; lines.push({ top: k * 50 + 2, bottom: (k + 1) * 50 - 2, fn: (fnAt && fnAt[at]) || 0 }); offs.push(at); } return { lines, offs, h: m * 50 }; };
+const upara = (id, top, N, cpl, fnAt) => { const seg = segStub(N, cpl || [40, 20], fnAt), h0 = seg(0, 0).h; return { id, kind: "p", top, bottom: top + h0, hs: [h0, seg(0, 1).h], seg, cols: 2, xs: [0, 400] }; };
+const ub = (id, top, h) => ({ id, kind: "obj", top, bottom: top + h, hs: [h, h * 2], cols: 2, xs: [0, 400] });
+const ubrief = (r) => r.breaks.map((b) => b.type === "colsplit" ? `${b.id}:colsplit:o${b.off}:u${b.ucol}:d${b.dcol}:${Math.round(b.dy)}${b.page ? ":p" : ""}` : `${b.id}:${b.type}:${Math.round(b.h)}`).join(" ");
+{ // ① 넓은 단(줄 40자) → 좁은 단(20자): 800 뒤 400자 문단(10줄) → 넓은 단에 4줄(800~1000) · 나머지 240자는 좁은 단 12줄(0~600) · 뒤 블록은 좁은 단에서 그 아래
+  const r = F.plan([ub("b0", 0, 800), upara("b1", 800, 400), ub("b2", 1300, 100)], H, G, null, CS), c = r.breaks.find((b) => b.type === "colsplit") || {};
+  check("67 너비가 다른 단의 문단 - 한 번 나눔: off 160(4줄) · 놓이는 단 1 · dcol 1 · dy -1000(1000 → 다음 단 머리 0) · 문단은 머리 단(0)에 · 뒤 블록은 둘째 단 · 1쪽",
+    c.off === 160 && c.ucol === 1 && c.dcol === 1 && Math.round(c.dy) === -1000 && !c.page && r.place.b1 === 0 && r.place.b2 === 1 && r.pages === 1, ubrief(r) + " " + J(r.place) + " p" + r.pages); }
+{ // ② 세 조각 - 1200자: 넓은 단 4줄(160자) · 좁은 단 20줄(400자 · 0~1000) · 다음 쪽 넓은 단 16줄(640자)
+  const r = F.plan([ub("b0", 0, 800), upara("b1", 800, 1200)], H, G, null, CS), cs = r.breaks.filter((b) => b.type === "colsplit");
+  check("68 너비가 다른 단의 문단 - 세 조각(쪽 넘김 포함): off 160 → 단 1 · off 560 → 다음 쪽 단 0(page) · 2쪽",
+    cs.length === 2 && cs[0].off === 160 && cs[0].ucol === 1 && !cs[0].page && cs[1].off === 560 && cs[1].ucol === 0 && cs[1].dcol === 0 && cs[1].page === true && r.pages === 2, ubrief(r) + " p" + r.pages); }
+{ // ③ 첫 줄만 남는다 - 940 뒤: 넓은 단에 한 줄만 → 문단째 다음 단으로, 좁은 단의 너비로 다시 잰 20줄(1000)이 그 단에 꼭 맞아 나누지 않는다
+  const r = F.plan([ub("b0", 0, 940), upara("b1", 940, 400)], H, G, null, CS);
+  check("69 너비가 다른 단의 문단 - 첫 줄만 남으면 문단째 다음 단(그 단 너비로 다시 잼 · colsplit 없음 · 머리 단 1)",
+    !r.breaks.some((b) => b.type === "colsplit") && r.place.b1 === 1 && r.pages === 1, ubrief(r) + " " + J(r.place)); }
+{ // ④ 끝 줄만 넘어간다 - 600 뒤 360자(9줄): 넓은 단에 8줄이 들어가지만 끝 줄 하나만 넘어가면 한 줄 더 데려간다 → 7줄(280자)
+  const r = F.plan([ub("b0", 0, 600), upara("b1", 600, 360)], H, G, null, CS), c = r.breaks.find((b) => b.type === "colsplit") || {};
+  check("70 너비가 다른 단의 문단 - 끝 줄만 넘어가면 한 줄 더 데려간다(off 280 = 7줄 뒤)", c.off === 280 && c.ucol === 1, ubrief(r)); }
+{ // ⑤ 각주 자리 - 셋째 줄(글자 80)에 각주 높이 100: 그 줄을 넣으면 각주 자리만큼 본문이 줄어 셋째 줄이 들어가지 않는다 → 2줄(80자) 뒤에서 나눔
+  const r = F.plan([ub("b0", 0, 800), upara("b1", 800, 400, null, { 80: 100 })], H, G, null, CS), c = r.breaks.find((b) => b.type === "colsplit") || {};
+  check("71 너비가 다른 단의 문단 - 줄의 각주 높이(fn)만큼 그 단의 본문이 줄어 그 앞에서 나눈다(off 80)", c.off === 80 && c.ucol === 1, ubrief(r)); }
+{ // ⑥ 한 줄짜리 문단(seg 줄 1개) · seg 없음 → 전처럼 통째로 다음 단
+  const one = upara("b1", 980, 30), noseg = { ...upara("b1", 800, 400) }; delete noseg.seg;
+  const r1 = F.plan([ub("b0", 0, 980), one], H, G, null, CS), r2 = F.plan([ub("b0", 0, 800), noseg], H, G, null, CS);
+  check("72 너비가 다른 단 - 한 줄짜리 문단 · seg 없는 문단은 나누지 않고 통째로 다음 단", !r1.breaks.some((b) => b.type === "colsplit") && r1.place.b1 === 1 && !r2.breaks.some((b) => b.type === "colsplit") && r2.place.b1 === 1, ubrief(r1) + " / " + ubrief(r2)); }
+{ // ⑦ 구역 끝 단 균형(balance)과 함께 - 나뉘는 문단이 든 구역 뒤에 1단 블록: 끝나고(무한 반복 없음) 조각 자리가 정해진다
+  const t0 = Date.now(), items = [ub("b0", 0, 700), upara("b1", 700, 600), { id: "b2", kind: "obj", top: 1450, bottom: 1550, cols: 1 }];
+  const r = F.plan(items, H, G, null, BAL), cs = r.breaks.filter((b) => b.type === "colsplit");
+  check("73 너비가 다른 단의 문단 나눔 + 구역 끝 균형 - 끝나고(1초 안) 나눔이 있으며 뒤 1단 블록은 그 아래", Date.now() - t0 < 1000 && cs.length >= 1 && r.pages >= 1 && !("b2" in r.place && r.place.b2 > 0), ubrief(r) + " " + J(r.place) + " " + (Date.now() - t0) + "ms"); }
 console.log(`RESULT ${fail ? "FAIL" : "PASS"} ${n - fail}/${n}`);
 process.exit(fail ? 1 : 0);
