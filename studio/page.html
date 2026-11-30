@@ -29,6 +29,7 @@
   #side .hint { color: var(--ink2); font-size: 12px; }
   #ed > .chg-on, .pg-obj.chg-on { outline: 1.5px dashed #2F6FDE; outline-offset: 3px; }  /* 확인하지 않은 변경(변경 탭 - 슬라이드·시트의 파란 점선과 같다). 인쇄에는 없다 */
   #main { flex: 1; display: flex; min-height: 0; }
+  #center { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }  /* 가운데 칸 - 도구줄 + 종이. 미리보기·옆 패널은 머리줄 아래부터 끝까지(슬라이드와 같은 뼈대) */
   #side { width: var(--sideW, 392px); flex: none; border-left: 1px solid var(--line); background: #fff; display: flex; flex-direction: column; min-height: 0; position: relative; }  /* 기본 폭 = 슬라이드의 오른쪽 패널과 같다 */
   #sideSplit { position: absolute; left: -3px; top: 0; width: 6px; height: 100%; cursor: col-resize; z-index: 3; }
   #sideSplit:hover, .splitting #sideSplit { background: rgba(169, 31, 36, .18); }  /* 슬라이드 #rightSplit 과 같은 표시 */
@@ -137,7 +138,7 @@
   @media print {
     header, #tools, #banner, #engNotice, #toast, #side, #rail, #sessDlg, #sheets, #fnMeasure, .pg-obj-h, .nx-h, .dlg-back, #findBar { display: none !important; }
     body:not(.print-sheets) #covers, body:not(.print-sheets) #objs, body:not(.print-sheets) #objsBack, body:not(.print-sheets) #fnotes { display: none !important; }
-    html, body { height: auto; } body { display: block; background: #fff; overflow: visible; } #main { display: block; } #scroll { padding: 0; overflow: visible; }
+    html, body { height: auto; } body { display: block; background: #fff; overflow: visible; } #main { display: block; } #center { display: block; } #scroll { padding: 0; overflow: visible; }
     /* 1단 문서 - 본문을 한 줄기로 찍고, 화면에서 끼운 빈 자리를 쪽 넘김으로 바꾼다 */
     body:not(.print-sheets) #paper { padding: 0 !important; width: auto !important; min-height: 0 !important; zoom: 1 !important; margin: 0; } body:not(.print-sheets) #ed { min-height: 0; }
     body:not(.print-sheets) .pg-gap { display: block !important; width: auto; height: 0 !important; break-before: page; }
@@ -171,6 +172,9 @@
   <button class="ib" id="railBtn" title="쪽 미리보기 접기/펴기 (Ctrl+Shift+\)">◧</button>
   <button class="ib" id="sideBtn" title="오른쪽 패널 접기/펴기 (Ctrl+\)">▤</button><!-- 슬라이드의 #rightBtn 과 같은 단추 · 같은 단축키. AI 요청은 옆 패널의 '요청' 탭에서(슬라이드와 같다) -->
 </header>
+<div id="engNotice" role="status"></div><!-- 엔진·설정 변경 안내 - 안은 공용 NexaShell.engineNotice 가 채운다 -->
+<div id="banner"><span id="bannerMsg"></span><button class="btn" id="bnMine">내 것으로 덮어쓰기</button><button class="btn" id="bnTheirs">밖의 것 다시 읽기</button></div>
+<div id="main"><nav id="rail" aria-label="쪽 미리보기"><div id="railScroll"><div id="railList"><div id="railMini"></div><div id="railFrames"></div></div></div><div id="railSplit" title="끌어서 폭 조절 · 두 번 눌러 처음 폭"></div></nav><div id="center"><!-- 가운데 칸 - 위에 도구줄, 아래에 종이(슬라이드의 가운데 칸과 같은 구조) -->
 <div id="tools">
   <button class="btn" data-act="undo" title="실행 취소 (Ctrl+Z)">↶</button>
   <button class="btn" data-act="redo" title="다시 실행 (Ctrl+Y)">↷</button>
@@ -209,9 +213,7 @@
   <button class="btn" data-act="setup" title="용지 · 여백 · 방향 · 머리말 · 꼬리말 · 쪽 번호">쪽 설정</button>
   <button class="btn" data-act="find" title="찾기 · 바꾸기 (Ctrl+F)">찾기</button>
 </div>
-<div id="engNotice" role="status"></div><!-- 엔진·설정 변경 안내 - 안은 공용 NexaShell.engineNotice 가 채운다 -->
-<div id="banner"><span id="bannerMsg"></span><button class="btn" id="bnMine">내 것으로 덮어쓰기</button><button class="btn" id="bnTheirs">밖의 것 다시 읽기</button></div>
-<div id="main"><nav id="rail" aria-label="쪽 미리보기"><div id="railScroll"><div id="railList"><div id="railMini"></div><div id="railFrames"></div></div></div><div id="railSplit" title="끌어서 폭 조절 · 두 번 눌러 처음 폭"></div></nav><div id="scroll"><div id="paper"><div id="sheets"></div><div id="objsBack"></div><div id="ed"></div><div id="covers"></div><div id="fnotes"></div><div id="objs"></div><div id="fnMeasure"></div></div></div>
+<div id="scroll"><div id="paper"><div id="sheets"></div><div id="objsBack"></div><div id="ed"></div><div id="covers"></div><div id="fnotes"></div><div id="objs"></div><div id="fnMeasure"></div></div></div></div><!-- /center -->
 <aside id="side"><div id="sideSplit" title="끌어서 폭 조절 · 두 번 눌러 처음 폭"></div>
   <div id="sideTabs"><button data-stab="props" title="고른 문단·그림·도형의 속성">속성</button><button data-stab="reqs" class="on" title="AI 요청">요청</button><button data-stab="hist" title="자동 백업 - 그 시점으로 되돌리기">기록</button><button data-stab="chg" title="무엇이 바뀌었는지(서버 원장)">변경 <span class="cnt" id="chgCnt" hidden style="display:none"></span></button></div>
   <div class="spanel scroll" id="sp-props"></div>
