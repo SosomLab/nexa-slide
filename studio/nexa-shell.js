@@ -32,9 +32,12 @@
       el.classList.add("nx-ovbar");
       const own = (n) => n === more || n === pop;
       const all = () => [...el.children].filter((n) => !own(n)).concat([...pop.children]);
-      const width = (n) => {  // display: contents 묶음은 안의 것들이 차지한 너비
-        const r = n.getBoundingClientRect(); if (r.width > 0 || n.nodeType !== 1 || getComputedStyle(n).display !== "contents") return r.width;
-        let a = Infinity, b = -Infinity; for (const c of n.children) { const k = c.getBoundingClientRect(); if (k.width > 0) { a = Math.min(a, k.left); b = Math.max(b, k.right); } }
+      const mx = (n) => { const c = getComputedStyle(n); return (parseFloat(c.marginLeft) || 0) + (parseFloat(c.marginRight) || 0); };
+      const width = (n) => {  // 차지하는 너비 = 상자 + 바깥 여백(구분선 등). display: contents 묶음은 안의 것들이 차지한 너비
+        const r = n.getBoundingClientRect(); if (n.nodeType !== 1) return r.width;
+        const cs = getComputedStyle(n); if (cs.display === "none") return 0;
+        if (cs.display !== "contents") return r.width > 0 ? r.width + mx(n) : 0;
+        let a = Infinity, b = -Infinity; for (const c of n.children) { const k = c.getBoundingClientRect(); if (k.width > 0) { const m = getComputedStyle(c); a = Math.min(a, k.left - (parseFloat(m.marginLeft) || 0)); b = Math.max(b, k.right + (parseFloat(m.marginRight) || 0)); } }
         return b > a ? b - a : 0;
       };
       let known = [], raf = 0;
@@ -51,6 +54,12 @@
           const room = avail - more.getBoundingClientRect().width - gap; let acc = 0, cut = items.length;
           for (let i = 0; i < items.length; i++) { const w = ws[i]; if (!(w > 0)) continue; const nx = acc + (acc > 0 ? gap : 0) + w; if (nx > room) { cut = i; break; } acc = nx; }
           for (const n of items.slice(cut)) pop.appendChild(n);
+          // 실제 배치로 확인 - 계산과 몇 px 어긋나도(반올림 · 글꼴) ⋯ 가 도구줄 안쪽 끝을 넘지 않을 때까지 하나씩 더 넘긴다
+          const edge = () => el.getBoundingClientRect().right - (parseFloat(cs.paddingRight) || 0) + 0.5;
+          for (let g = 0; g < 60 && more.getBoundingClientRect().right > edge(); g++) {
+            const rest = [...el.children].filter((n) => !own(n)); if (!rest.length) break;
+            pop.insertBefore(rest[rest.length - 1], pop.firstChild);
+          }
         }
         if (!pop.children.length) { more.hidden = true; pop.hidden = true; }
         else if (!pop.hidden) place();
@@ -60,6 +69,7 @@
       function place() { const r = more.getBoundingClientRect(); pop.style.top = r.bottom + 4 + "px"; pop.style.right = Math.max(6, root.innerWidth - r.right) + "px"; }
       more.addEventListener("click", (e) => { e.stopPropagation(); pop.hidden = !pop.hidden; more.classList.toggle("on", !pop.hidden); if (!pop.hidden) place(); });
       d.addEventListener("mousedown", (e) => { if (pop.hidden || pop.contains(e.target) || e.target === more || (e.target.closest && e.target.closest(".menu"))) return; pop.hidden = true; more.classList.remove("on"); }, true);
+      d.addEventListener("keydown", (e) => { if (e.key !== "Escape" || pop.hidden || d.querySelector(".menu")) return; pop.hidden = true; more.classList.remove("on"); if (pop.contains(d.activeElement)) more.focus(); });  // Esc - 메뉴가 떠 있으면 메뉴부터 닫힌다
       if (root.ResizeObserver) new ResizeObserver(soon).observe(el);
       root.addEventListener("resize", soon);
       // 단추가 더해지거나 빠졌을 때만 다시 나눈다(내가 옮긴 것은 요소 목록이 그대로라 건너뛴다)
