@@ -37,7 +37,8 @@
 
   // ---------------------------------------------------------------- 공통
   // api · toast · setStatus · banner · openMenu · closeMenu = 공용 뼈대(nexa-shell.js) - 슬라이드·페이지와 같은 것
-  const { api, toast, setStatus, banner, closeMenu, openMenu } = NexaShell.create({
+  let ENG = null;  // 엔진·설정 변경 안내(공용 NexaShell.engineNotice - bind 에서 만든다)
+  const { api, toast, setStatus, banner, closeMenu, openMenu, engineNotice } = NexaShell.create({
     base: BASE, tab: TAB, esc, toastMs: 2400, cache: "no-store", menuKeepFocus: true,  // menuKeepFocus - 격자 입력칸의 초점을 뺏지 않게
     guard: (method, url) => (PREVIEW && !url.startsWith("/api/sheet-preview") ? { ok: false, status: 0, data: null, headers: new Headers() } : null),  // 미리 보기 - 저장·요청 없음
   });
@@ -589,10 +590,7 @@
     state: S, api, id: () => S.id, ready: () => !!S.deck, live: () => LIVE, onError: () => setStatus("error", "서버 끊김"),
     before: async (v) => {
       if (v.session) renderSession(v.session, v.activity);
-      if (v.engine) {  // 편집기 코드·템플릿(엔진)이 바뀌면 새로 고침 안내(편집기 checkWorkspace 와 같다)
-        if (S.engine == null) S.engine = v.engine;
-        else if (v.engine !== S.engine) { S.engine = v.engine; $("#engReload").textContent = S.dirty ? "저장하고 새로 고침" : "새로 고침"; $("#engNotice").classList.add("show"); }
-      }
+      if (ENG) await ENG.check(v);  // 엔진·설정 변경 안내 - 세 화면 같은 띠(NexaShell.engineNotice)
       if (RQ) await RQ.sync(v);  // 요청 파일이 바뀌었으면 다시 읽기(편집기와 같다)
       if (window.NexaSheetSide) NexaSheetSide.onVersion(v);  // 변경 원장이 바뀌었으면 변경 탭·표시 갱신
       if (TABS) TABS.onVersion(v);  // 덱 목록이 바뀌었으면 덱 탭
@@ -2433,8 +2431,7 @@
     $("#vbaMsgs").addEventListener("click", (e) => { const d = e.target.closest("[data-ln]"); if (!d) return; const ta = $("#vbaCode"), ln = +d.dataset.ln, lines = ta.value.split("\n"); const at = lines.slice(0, ln - 1).join("\n").length + (ln > 1 ? 1 : 0); ta.focus(); ta.setSelectionRange(at, at + (lines[ln - 1] || "").length); });
     $("#vbaAdd").addEventListener("click", () => { const cur = VB.draft[VB.sel]; if (cur) cur.code = $("#vbaCode").value; let n = 1; while (VB.draft.some((m) => m.name.toLowerCase() === "module" + n)) n++; const nm = prompt("새 모듈 이름(함수 이름과 같으면 칸에서 못 부른다)", "Module" + n); if (!nm) return; if (!/^[\p{L}][\p{L}\p{N}_]{0,30}$/u.test(nm) || VB.draft.some((m) => m.name.toLowerCase() === nm.toLowerCase())) return toast("쓸 수 없는 이름입니다(글자로 시작, 31자 안, 겹치지 않게)"); VB.draft.push({ name: nm, kind: "std", code: "Option Explicit\r\n\r\nFunction 새함수(x)\r\n    새함수 = x\r\nEnd Function\r\n" }); VB.sel = VB.draft.length - 1; vbaRender(); });
     $("#vbaDel").addEventListener("click", () => { const m = VB.draft[VB.sel]; if (!m || m.kind !== "std" || !confirm(`모듈 ${m.name} 를 지울까요? (적용해야 반영)`)) return; VB.draft.splice(VB.sel, 1); VB.sel = Math.max(0, VB.sel - 1); $("#vbaCode").dataset.i = ""; vbaRender(); });
-    $("#engReload").addEventListener("click", async () => { if (S.edit) endEdit(true); if (S.dirty) { stopSave(); await save(); } if (!S.dirty) location.reload(); else toast("저장하지 못했습니다 - 저장된 뒤 다시 누르세요"); });
-    $("#engClose").addEventListener("click", () => $("#engNotice").classList.remove("show"));
+    ENG = engineNotice({ dirty: () => !!S.dirty || !!S.edit, save: async () => { if (S.edit) endEdit(true); if (S.dirty) { stopSave(); await save(); } } });
     $("#vbaBtn").addEventListener("click", vbaOpen);
     $("#zoomOut").onclick = () => setZoom(Z - 0.1); $("#zoomIn").onclick = () => setZoom(Z + 0.1);
     $("#zoomPct").onclick = (e) => openMenu(e.currentTarget, [50, 75, 90, 100, 125, 150, 200].map((n) => ({ label: n + "%", act: () => setZoom(n / 100) })));
