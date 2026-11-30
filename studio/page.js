@@ -563,7 +563,7 @@
   // ---------------------------------------------------------------- 쪽 미리보기 레일(왼쪽) - 슬라이드 미리보기 레일과 같은 모양·동작
   //   종이(#paper) 사본 하나를 레일 폭에 맞게 줄여 놓는다 - 종이에 이미 쪽 장(#sheets)이 틈을 두고 그려져 있어 줄이면 쪽 카드가 세로로 늘어선 모양이 된다.
   //   사본은 Shadow DOM 안에 둔다(같은 id 가 문서에 둘 생기지 않게 - 편집 코드·시험의 $("#ed") 가 사본을 보지 않는다). 쪽마다 번호·지금 쪽 테두리·누를 자리는 그 위에 겹친다.
-  let railT = 0, railCur = -1, railSig = "";
+  let railT = 0, railCur = -1, railSig = "", railPick = -1, railHold = 0;  // railPick = 카드·키보드로 고른 쪽(본문이 그 쪽으로 가는 동안은 스크롤 위치로 다시 세지 않는다 - railHold 까지)
   const railOn = () => !document.body.classList.contains("norail");
   function railGeo() {
     if (!geo || !S.box) return null;
@@ -583,7 +583,8 @@
   }
   function railMark(force) {
     if (!railOn()) return;
-    const c = currentPage(); if (c === railCur && !force) return;
+    if (railPick >= 0 && Date.now() >= railHold && !force) railPick = -1;  // 고른 뒤 사용자가 본문을 스크롤하면 다시 스크롤 위치를 따른다
+    const c = railPick >= 0 ? Math.min(railPick, (S.pages || 1) - 1) : currentPage(); if (c === railCur && !force) return;
     railCur = c;
     for (const el of $$("#railFrames .thumb")) el.classList.toggle("cur", +el.dataset.i === c);
     const on = $(`#railFrames .thumb[data-i="${c}"]`), box = $("#railScroll");  // 레일 안에서도 지금 쪽이 보이게(슬라이드의 ensureThumbVisible 과 같다)
@@ -653,7 +654,18 @@
     { let on = "1"; try { on = localStorage.getItem("nexaPageRail") || "1"; } catch (e) { /* 기본 = 보임 */ } document.body.classList.toggle("norail", on === "0"); }
     $("#railBtn").onclick = () => toggleRail();
     document.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && (e.key === "\\" || e.key === "|")) { e.preventDefault(); toggleRail(); } });
-    $("#railFrames").addEventListener("click", (e) => { const t = e.target.closest(".thumb"); if (t) { scrollToPage(+t.dataset.i); railMark(); } });
+    // 쪽 고르기 - 카드를 누르거나 미리보기에 초점이 있을 때 키보드로(슬라이드 미리보기와 같은 키: ↑↓ 한 쪽 · PageUp/PageDown 한 화면 · Home/End 처음·끝). 고른 쪽으로 본문이 가고, 미리보기 안에서도 그 카드가 보이게 한다(engine-request #31)
+    const railGo = (k) => { k = Math.max(0, Math.min((S.pages || 1) - 1, k)); railPick = k; railHold = Date.now() + 700; scrollToPage(k); railMark(true); };
+    $("#railScroll").tabIndex = 0;
+    $("#railFrames").addEventListener("click", (e) => { const t = e.target.closest(".thumb"); if (t) { railGo(+t.dataset.i); $("#railScroll").focus({ preventScroll: true }); } });
+    $("#rail").addEventListener("keydown", (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const n = S.pages || 1, c = railCur < 0 ? currentPage() : railCur, f = $("#railFrames .thumb"), f2 = $$("#railFrames .thumb")[1];
+      const step = f && f2 ? f2.getBoundingClientRect().top - f.getBoundingClientRect().top : 0, per = step > 0 ? Math.max(1, Math.floor($("#railScroll").clientHeight / step) - 1) : 1;  // 한 화면 = 미리보기에 보이는 카드 수 - 1
+      const to = { ArrowUp: c - 1, ArrowDown: c + 1, PageUp: c - per, PageDown: c + per, Home: 0, End: n - 1 }[e.key];
+      if (to === undefined) return;
+      e.preventDefault(); e.stopPropagation(); railGo(to);
+    });
     $("#railFrames").addEventListener("contextmenu", (e) => {
       const t = e.target.closest(".thumb"); if (!t) return;
       e.preventDefault(); const i = +t.dataset.i;
@@ -1653,7 +1665,7 @@
     toast(`내보냈습니다: ${r.data.name || r.data.url}${r.data.pages ? ` (${r.data.pages}쪽)` : ""}`, 5000);
   }
   async function init() {
-    { let on = "0"; try { on = localStorage.getItem("nexaPageSide") || "0"; } catch (e) { /* 기본값 */ } document.body.classList.toggle("noside", on !== "1"); }
+    { let on = "1"; try { on = localStorage.getItem("nexaPageSide") || "1"; } catch (e) { /* 기본값 */ } document.body.classList.toggle("noside", on !== "1"); }  // 처음 값 = 보임(슬라이드·시트와 같다 - engine-request #31) · 접으면 "0" 으로 기억
     if (window.NexaSide && NexaSide.resizer) NexaSide.resizer({ handle: $("#sideSplit"), panel: $("#side"), cssVar: "--sideW", key: "nexaPageSideW", onResize: () => { if (S.zoom === "fit") applyZoom("fit"); else pageLines(); } });
     P.injectCss();
     await loadTokens();
