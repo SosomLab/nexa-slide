@@ -74,6 +74,8 @@ def fixture():
     for n in range(12):  # 그림 많은 덱(12장 × 6장 그림) - lazy 로딩·재시도 시험
         (WS / "assets" / "images" / f"m{n}.png").write_bytes(PNG)
     decks["imgmany"] = {"title": "그림 많음", "slides": [{"id": f"s{si + 1:02d}", "elements": [{"id": f"i{si + 1:02d}{k}", "type": "image", "x": 40 + k * 200, "y": 120, "w": 180, "h": 120, "src": f"assets/images/m{(si + k) % 12}.png"} for k in range(6)]} for si in range(12)]}
+    sys.path.insert(0, str(STUDIO)); import page_doc  # noqa: E402 - 공용 스타일 시험(shell_css_test ④)의 페이지 문서
+    decks["zpgshell"] = page_doc.new_page("zpgshell", "공용 스타일 페이지")
     (WS / "decks").mkdir(parents=True, exist_ok=True)
     for k, v in decks.items():
         (WS / "decks" / f"{k}.json").write_text(json.dumps(v, ensure_ascii=False, indent=1), encoding="utf-8")
