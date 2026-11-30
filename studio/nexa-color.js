@@ -1,5 +1,5 @@
 // nexa-color.js - 색 고르기(공용 컴포넌트) - 세 편집기가 같은 창으로 색을 고른다(글자색 · 형광 · 채우기 · 선 …).
-//   NexaColor.open(anchor, opts) → 창 요소. anchor 아래에 뜬다(자리가 없으면 위로).
+//   NexaColor.open(anchor, opts) - anchor 아래에 뜬다(자리가 없으면 위로). 누름이 끝난 뒤(다음 틱)에 뜬다.
 //     opts: value(지금 값 - 견본에 표시) · groups {묶음 이름: [토큰 이름…]}(테마 색 - 없으면 표준 색만) · color(값) → CSS 색(토큰 풀기 - 없으면 값 그대로) ·
 //           presets [hex…](표준 색 - 기본 STD) · allowNone(기본 true) · noneLabel · custom(직접 고르기 - 기본 true) ·
 //           onPick(값 | null)  값 = 토큰 이름 또는 "#rrggbb"(소문자) · null = 색 없음 · onClose(picked) 창이 닫힌 뒤(고르지 않고 닫혀도)
@@ -12,15 +12,23 @@
   const STD = ["#000000", "#434343", "#7f7f7f", "#bfbfbf", "#ffffff", "#c00000", "#e5484d", "#f59e0b",
     "#ffd400", "#22a06b", "#0b8f8f", "#1a73e8", "#0b4a9e", "#7c3aed", "#c026d3", "#8b5e34"];
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-  let cur = null;  // {el, off(), opts}
+  let cur = null, pending = null;  // cur = {el, off(), opts} 떠 있는 창 · pending = 띄우려고 기다리는 중(누름이 끝난 뒤 띄운다)
 
   function close(picked) {
+    pending = null;
     const c = cur; if (!c) return;
     cur = null; c.off(); c.el.remove();
     if (c.opts.onClose) c.opts.onClose(!!picked);
   }
+  /** 밖에서 창 요소만 지워졌으면(다른 메뉴 닫기 등) 남은 상태를 정리한다 */
+  function sweep() { if (cur && !cur.el.isConnected) close(false); }
+  /** 창을 띄운다 - 단추를 누른 그 mousedown/click 이 문서까지 다 올라간 뒤(다음 틱)에 띄운다: 화면의 "메뉴 밖을 누르면 닫기"가 방금 띄운 창을 바로 지우지 않게 */
   function open(anchor, opts = {}) {
     close(false);
+    const tok = {}; pending = tok;
+    setTimeout(() => { if (pending !== tok) return; pending = null; show(anchor, opts); }, 0);
+  }
+  function show(anchor, opts) {
     const d = document, css = opts.color || ((v) => v), val = opts.value == null ? "" : String(opts.value);
     const m = d.createElement("div"); m.className = "menu nx-color";
     const sw = (v, title) => `<button type="button" data-nc="${esc(v)}" data-c="${esc(v)}" class="${String(v).toLowerCase() === val.toLowerCase() ? "on" : ""}" title="${esc(title || v)}" style="background:${esc(css(v))}"></button>`;
@@ -51,5 +59,5 @@
     cur = { el: m, opts, off: () => { d.removeEventListener("mousedown", out, true); d.removeEventListener("keydown", key, true); } };
     return m;
   }
-  root.NexaColor = { open, close: () => close(false), busy: () => !!cur, STD };
+  root.NexaColor = { open, close: () => close(false), busy: () => { sweep(); return !!cur || !!pending; }, STD };
 })(typeof window !== "undefined" ? window : globalThis);
