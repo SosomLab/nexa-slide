@@ -186,12 +186,15 @@ def plan(fetch=True):
         blockers.append(f"{BRANCH} worktree 에 커밋하지 않은 변경이 있다 - 세션이 처리 중이거나 커밋을 빠뜨렸다")
     if not commits:
         blockers.append(f"{BRANCH} 에 main 보다 앞선 커밋이 없다")
+    noop = bool(commits) and not files  # 커밋은 앞서 있지만 바뀐 파일이 없다 - 같은 내용이 이미 main 에 있다(다른 경로로 병합)
+    if noop:
+        blockers.append(f"배포할 변경이 없다 - {BRANCH} 의 커밋 {len(commits)}개는 내용이 이미 main 에 들어 있다")
     reqs = [{"id": x["id"], "title": x.get("title", ""), "commit": x.get("commit", "")} for x in engine_requests.load() if x.get("status") == "done"]
     st = status()
     if st.get("state") == "running":
         blockers.append("다른 배포가 진행 중이다")
     return {"ok": not blockers, "main": _out("rev-parse", "--short", "main"), "branch": BRANCH, "commits": commits, "files": files,
-            "render": any(f in RENDER_FILES for f in files), "requests": reqs, "originAhead": origin_ahead, "localAhead": local_ahead,
+            "render": any(f in RENDER_FILES for f in files), "noop": noop, "requests": reqs, "originAhead": origin_ahead, "localAhead": local_ahead,
             "blockers": blockers, "version": version(), "last": st, "estimate": estimate(files, TESTS_DEFAULT),
             "estimateTests": estimate(files), "testsDefault": TESTS_DEFAULT}
 
