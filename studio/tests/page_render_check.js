@@ -77,5 +77,13 @@ eq("CSS - 옆으로 흐름은 목록이 아닌 문단의 ::before 를 float(left
   const img = e.children[0] || {};
   eq("objectEl - 그림 개체: class 'pg-obj image' · 크기 mm · img(src = ctx.asset · alt · 끌기 막음) 하나 · SVG 없음", [e.className, e.style.width, e.style.height, e.dataset.id, e.children.length, img.tag, img.src, img.alt, img.draggable, e.innerHTML],
     ["pg-obj image", "40mm", "20mm", "g1", 1, "img", "/w/assets/a.png", "설명", false, undefined]); }
+// 글자처럼 놓인 그림 - 편집·인쇄 공용 CSS(줄 안 inline-block · 기준선 · 자리 글자 숨김 · 고른 표시) · renderInto 가 ctx.asset 으로 그림 주소를 푼다
+eq("CSS - .nt-img(inline-block · 기준선) · 자리 글자 숨김(폭 0 · 글자 0) · .sel 외곽선", [/\.nt-img \{[^}]*display: inline-block[^}]*vertical-align: baseline/.test(P.CSS), /\.nt-img-ch \{[^}]*width: 0[^}]*font-size: 0/.test(P.CSS), /\.nt-img\.sel \{[^}]*outline/.test(P.CSS)], [true, true, true]);
+{ const d = {}, mk = (tag) => { const props = {}; return { tag, ownerDocument: d, dataset: {}, children: [], classList: { add() {} }, appendChild(x) { this.children.push(x); }, append(...x) { this.children.push(...x); }, replaceChildren() { this.children = []; },
+    style: { setProperty: (k, v) => { props[k] = v; }, getPropertyValue: (k) => props[k] || "", removeProperty: (k) => { delete props[k]; } } }; };
+  d.createElement = mk; const host = mk("div");
+  P.renderInto(host, { styles: {} }, [{ id: "p1", type: "p", runs: [{ t: "가" }, { t: globalThis.NexaText.OBJ, img: { src: "assets/a.png", w: 12 } }] }], { document: d, asset: (s) => "/w/" + s });
+  const p = host.children[0] || { children: [] }, sp = p.children[1] || { children: [] };
+  eq("renderInto - 문단 안 그림 조각(.nt-img > img · 주소 = ctx.asset)", [p.children.length, sp.className, (sp.children[0] || {}).src], [2, "nt-img", "/w/assets/a.png"]); }
 console.log(fails ? `\n실패 ${fails}` : `\n전부 통과 (${n}사례)`);
 process.exit(fails ? 1 : 0);

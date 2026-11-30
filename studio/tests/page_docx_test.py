@@ -293,5 +293,39 @@ _sqi = [(a.find(f"{WP}wrapSquare").get("wrapText"), a.find(f"{WP}positionH").get
 check("옆으로 흐름 - wrapSquare bothSides 2개 · positionH column + align(left · right - posOffset 없음) · positionV paragraph · wrapNone 없음", sorted(_sqi) == [("bothSides", "column", "left", True, "paragraph", True), ("bothSides", "column", "right", True, "paragraph", True)], _sqi)
 check("떠 있는 그림 - 그림 파일이 media 에 · 관계 있음", any(nm.startswith("word/media/") for nm in fz.namelist()) and all(a.find(f".//{A}blip") is not None for a in anc))
 
+# 글자처럼 놓인 그림(글 조각 img) - 문단 안 그 자리의 w:r > w:drawing > wp:inline · 표 칸 너비를 넘지 않게 · 파일 없으면 [그림 없음] · 머리말·글 상자 안도 파일을 모은다
+OBJ = P.OBJ
+ir = P.new_page("ir", "글자처럼")
+ir["blocks"] = [{"id": "p1", "type": "p", "runs": [{"t": "앞 ", "b": True}, {"t": OBJ, "img": {"src": "assets/a.png", "w": 20, "h": 10, "alt": "줄 안 그림"}}, {"t": " 뒤"}]},
+                {"id": "p2", "type": "p", "runs": [{"t": "없음 "}, {"t": OBJ, "img": {"src": "assets/none.png", "w": 10}}]},
+                {"id": "t1", "type": "table", "cols": [20, 80], "rows": [{"id": "r1", "cells": [{"id": "c1", "blocks": [{"id": "cp", "type": "p", "runs": [{"t": "칸 "}, {"t": OBJ, "img": {"src": "assets/b.png", "w": 150}}]}]}, {"id": "c2", "blocks": []}]}]}]
+ir["page"]["header"] = {"blocks": [{"id": "hp", "type": "p", "runs": [{"t": OBJ, "img": {"src": "assets/c.png", "w": 8}}, {"t": "머리"}]}]}
+check("글자처럼 - 형식 검사 통과", P.validate(P.normalize(ir)) is None, P.validate(P.normalize(ir)))
+ims = {k: (png(4, 2), 400, 200) for k in ("assets/a.png", "assets/b.png", "assets/c.png")}
+iz = zipfile.ZipFile(io.BytesIO(X.build(ir, images=ims)))
+it_ = ET.fromstring(iz.read("word/document.xml"))
+ip = it_.find(f"{W}body").findall(f"{W}p")
+seq = [("t" if r.find(f"{W}t") is not None else "pic" if r.find(f".//{WP}inline") is not None else "?") for r in ip[0].findall(f"{W}r")]
+check("글자처럼 - 한 문단 안에 글 · 그림(inline) · 글 차례", seq == ["t", "pic", "t"], seq)
+inl = ip[0].find(f".//{WP}inline")
+check("글자처럼 - 크기 20×10mm · 설명 · blip", inl is not None and inl.find(f"{WP}extent").attrib == {"cx": "720000", "cy": "360000"} and inl.find(f"{WP}docPr").get("descr") == "줄 안 그림" and inl.find(f".//{A}blip") is not None,
+      inl.find(f"{WP}extent").attrib if inl is not None else None)
+check("글자처럼 - 파일이 없으면 그 자리에 [그림 없음] 글", "[그림 없음: assets/none.png]" in "".join(t.text or "" for t in ip[1].iter(f"{W}t")))
+cinl = next(iter(it_.find(f"{W}body").find(f"{W}tbl").iter(f"{WP}inline")), None)
+cw = int(cinl.find(f"{WP}extent").get("cx")) / 36000 if cinl is not None else 0
+check("글자처럼 - 표 칸 안 그림은 칸 너비를 넘지 않는다(150mm → 칸 20% 안)", cinl is not None and 0 < cw < 0.2 * P.page_box(ir)["cw"], cw)
+hx = iz.read("word/header1.xml").decode("utf-8") if "word/header1.xml" in iz.namelist() else ""
+check("글자처럼 - 머리말 안 그림도 내보낸다(파일 모음 · 관계)", "<wp:inline" in hx, hx[:200])
+import tmpfiles  # noqa: E402
+with tmpfiles.temp_dir("nexa-irun-") as _root:  # 파일 모으기 - 본문 · 표 칸 · 머리말의 글 조각 img.src 도(없는 파일은 뺀다)
+    (Path(_root) / "assets").mkdir()
+    for _nm in ("a.png", "b.png", "c.png"):
+        (Path(_root) / "assets" / _nm).write_bytes(png(4, 2))
+    try:
+        _got = sorted(X._collect_images(ir, _root))  # noqa: SLF001
+    except Exception as _e:  # noqa: BLE001 - PIL 이 없으면 그림을 못 읽는다
+        _got = repr(_e)
+check("글자처럼 - _collect_images 가 글 조각 그림의 src 도 모은다(본문·표 칸·머리말 · 없는 파일은 뺌)", _got == ["assets/a.png", "assets/b.png", "assets/c.png"], _got)
+
 print(f"\n실패 {len(fails)}" if fails else f"\n전부 통과 ({n}사례)")
 sys.exit(1 if fails else 0)

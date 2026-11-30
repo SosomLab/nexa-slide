@@ -30,6 +30,12 @@
     renderBlock: (b) => { const d = document.createElement("div"); d.textContent = "[" + b.type + "]"; return d; },
   });
   window.reset = () => { DOC.blocks = fresh(); LOG.length = 0; seq = 0; ED.refresh(); host.focus(); };
+  // 그림 조각(글자처럼 - PG-126) 문서: g1 = 글 사이 그림 · g2 = 문단 맨 끝 그림. 그림은 data: 주소(밖으로 나가는 요청 없음)
+  const PNG = "data:image/png;base64,iVBORw0KGfoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+  const IMG = () => ({ t: T.OBJ, img: { src: PNG, w: 8, h: 4 } });
+  window.resetImg = () => { DOC.blocks = [{ id: "g1", type: "p", runs: [{ t: "앞" }, IMG(), { t: "뒤" }] }, { id: "g2", type: "p", runs: [{ t: "끝" }, IMG()] }]; LOG.length = 0; seq = 0; ED.refresh(); host.focus(); };
+  window.imgAt = (id) => { let o = 0; for (const r of blk(id).runs) { if (r.img) return o; o += r.t.length; } return -1; };
+  window.vis = (id) => txt(id).replace(T.OBJ, "□");
   window.sel = (id, a, id2, b) => ED.select({ id, off: a }, { id: id2 || id, off: b === undefined ? a : b });
   window.bi = (inputType, data, dt) => host.dispatchEvent(new InputEvent("beforeinput", { inputType, data, dataTransfer: dt, bubbles: true, cancelable: true }));
   window.blk = (id) => DOC.blocks.find((x) => x.id === id);

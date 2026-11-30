@@ -143,6 +143,41 @@ for name, o, word in [("src 없음", {k: v for k, v in IM().items() if k != "src
     e = P.validate(ob(o))
     check(f"그림 개체 거절 - {name}", isinstance(e, str) and word in e, e)
 
+# 글자처럼 놓인 그림(글 조각 img) - {t: U+FFFC, img: {src, w?, h?, alt?}}
+OBJ = P.OBJ
+GI = {"src": "assets/a.png", "w": 20}
+check("그림 조각 정규화 - 같은 그림 둘도 합치지 않는다 · 글은 U+FFFC 한 글자 · 그림 없는 U+FFFC 는 지움 · dict 아닌 img 는 글",
+      P.norm_runs([{"t": "앞", "b": True}, {"t": OBJ, "img": GI}, {"t": OBJ, "img": GI}, {"t": "xx", "img": GI}, {"t": "가" + OBJ + "나"}, {"t": OBJ}, {"t": "다", "img": "z"}])
+      == [{"t": "앞", "b": True}, {"t": OBJ, "img": GI}, {"t": OBJ, "img": GI}, {"t": OBJ, "img": GI}, {"t": "가나다"}])
+# JS(nexa-text normalize)와 같은 결과 - 같은 입력을 node 로 돌려 견준다
+import json  # noqa: E402
+import subprocess  # noqa: E402
+CASES = [[{"t": "앞", "b": True}, {"t": OBJ, "img": GI}, {"t": OBJ, "img": GI}, {"t": "뒤", "b": True}], [{"t": "xx", "img": GI}, {"t": "가" + OBJ}, {"t": OBJ}, {"t": "다", "img": "z"}, {"t": "라"}],
+         [{"t": OBJ, "img": {"src": "b.png"}, "i": True, "u": False}, {"t": "가", "i": True}], [{"t": "가", "b": False}, {"t": ""}, {"t": "나"}, {"t": "다", "b": 1}]]
+nexa_text = str(Path(__file__).resolve().parents[1] / "nexa-text.js").replace("\\", "/")
+try:
+    js = subprocess.run(["node", "-e", f"require({json.dumps(nexa_text)}); const c = JSON.parse(require('fs').readFileSync(0, 'utf8')); process.stdout.write(JSON.stringify(c.map((r) => globalThis.NexaText.normalize(r))));"],
+                        input=json.dumps(CASES), capture_output=True, text=True, encoding="utf-8", timeout=30)
+    got = json.loads(js.stdout)
+except Exception as ex:  # noqa: BLE001
+    got = f"node 실행 실패: {ex}"
+check("그림 조각 정규화 - JS(nexa-text)와 Py 가 같다(키 순서까지)", got == [P.norm_runs(c) for c in CASES] and json.dumps(got, ensure_ascii=False) == json.dumps([P.norm_runs(c) for c in CASES], ensure_ascii=False), got)
+GP = copy.deepcopy(OB)
+GP["blocks"][0]["runs"] = [{"t": "가"}, {"t": OBJ, "img": {"src": "assets/a.png", "w": 20, "h": 10, "alt": "설명"}}, {"t": "나"}]
+GP["blocks"][1]["rows"][0]["cells"][0]["blocks"][0]["runs"] = [{"t": OBJ, "img": {"src": "assets/b.png"}}]
+GP["page"]["header"] = {"blocks": [{"id": "h1", "type": "p", "runs": [{"t": OBJ, "img": {"src": "assets/c.png", "w": 10}}, {"t": "머리"}]}]}
+check("그림 조각 - 통과(본문 · 표 칸 · 머리말 · w·h·alt 있음/없음)", P.validate(GP) is None, P.validate(GP))
+check("그림 조각 - run_images 가 본문·표 칸·머리말의 그림을 다 찾는다", sorted(r["img"]["src"] for _, r in P.run_images(GP)) == ["assets/a.png", "assets/b.png", "assets/c.png"], list(P.run_images(GP)))
+check("그림 조각 - 정규화 뒤에도 그대로(normalize)", P.normalize(GP)["blocks"][0]["runs"] == GP["blocks"][0]["runs"], P.normalize(GP)["blocks"][0]["runs"])
+for name, r, word in [("src 없음", {"t": OBJ, "img": {"w": 10}}, "src"), ("src 빈 글", {"t": OBJ, "img": {"src": " "}}, "src"), ("src 글자 아님", {"t": OBJ, "img": {"src": 3}}, "src"),
+                      ("w 0", {"t": OBJ, "img": {"src": "a.png", "w": 0}}, "w·h"), ("h 음수", {"t": OBJ, "img": {"src": "a.png", "h": -1}}, "w·h"), ("w 글자", {"t": OBJ, "img": {"src": "a.png", "w": "20"}}, "w·h"),
+                      ("w 참거짓", {"t": OBJ, "img": {"src": "a.png", "w": True}}, "w·h"), ("alt 글자 아님", {"t": OBJ, "img": {"src": "a.png", "alt": 1}}, "alt"),
+                      ("모르는 키", {"t": OBJ, "img": {"src": "a.png", "x": 1}}, "모르는 키"), ("img dict 아님", {"t": OBJ, "img": "a.png"}, "img"),
+                      ("글이 두 글자", {"t": OBJ + OBJ, "img": {"src": "a.png"}}, "U+FFFC"), ("글이 다른 글자", {"t": "가", "img": {"src": "a.png"}}, "U+FFFC")]:
+    d = copy.deepcopy(OB)
+    d["blocks"][0]["runs"] = [r]
+    e = P.validate(d)
+    check(f"그림 조각 거절 - {name}", isinstance(e, str) and word in e, e)
 # 옆으로 흐름(2cf1c00) - wrap square · side left | right(그림만)
 check("그림 개체 - 옆으로 흐름 통과(wrap square · side 없음 · left · right)",
       all(P.validate(ob(o)) is None for o in [IM(rel="para", wrap="square"), IM(rel="para", wrap="square", side="left"), IM(rel="para", wrap="square", side="right")]),

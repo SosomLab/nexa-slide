@@ -108,7 +108,7 @@
       covers.appendChild(pb);
     }
   }
-  const hfText = (part) => (((S.deck.page || {})[part] || {}).blocks || []).map((b) => T.text(b.runs || [])).join(" ");
+  const hfText = (part) => (((S.deck.page || {})[part] || {}).blocks || []).map((b) => T.stripObj(T.text(b.runs || []))).join(" ");  // 글자처럼 놓인 그림(U+FFFC)은 한 줄 글에 넣지 않는다
   const hfAlign = (part) => ((((S.deck.page || {})[part] || {}).blocks || [])[0] || {}).align || "left";
   /** 쪽 설정 대화 상자 - 용지·방향·여백(mm)·머리말·꼬리말(한 줄 글 + 정렬)·쪽 번호 */
   function pageSetup() {
@@ -226,7 +226,7 @@
         const ce = T.mount(host, {
           get: () => c.blocks, set: (bs, why) => { snapshot(why); c.blocks = bs.length ? bs : [newPara()]; afterChange(); }, newId: () => rid("p"),
           decorate: (el, x) => P.decorate(el, x, S.deck, ctx, P.markers(c.blocks)[x.id]), renderBlock: (x) => P.blockEl(S.deck, x, ctx),
-          color: ctx.color, font: ctx.font, onSelect: () => { cur = ce; S.cell = { tid: b.id, cid: c.id }; updTools(); }, undo, redo,
+          color: ctx.color, font: ctx.font, asset: ctx.asset, onSelect: () => { cur = ce; S.cell = { tid: b.id, cid: c.id }; updTools(); }, undo, redo,
         });
         cellEds.set(c.id, { ce, host, tid: b.id });
         host.addEventListener("focus", () => { cur = ce; S.cell = { tid: b.id, cid: c.id }; });
@@ -551,6 +551,13 @@
     const r = await NexaImage.upload(api, file);  // 읽기 · 크기 재기 · 올리기 = 공용(nexa-image.js - 슬라이드·시트와 같은 함수)
     if (!r.ok) { toast("그림을 올리지 못했습니다: " + r.error, 6000); return; }
     const w = Math.min(S.box.cw, Math.max(10, Math.round((r.nw || 400) * 25.4 / 96)));  // 원래 크기(96dpi 기준 mm), 본문 너비를 넘지 않게
+    if (cur && cur !== ed) {  // 표 칸·글 상자 안 - 블록 그림을 둘 수 없으니 그 자리에 글자처럼 놓인 그림으로(그 칸·상자의 너비를 넘지 않게)
+      const host = document.activeElement && document.activeElement.closest ? document.activeElement.closest(".nt-host") : null;
+      const room = host && geo && host !== $("#ed") ? Math.max(5, Math.floor(host.clientWidth / geo.mm) - 1) : S.box.cw;
+      const ww = Math.max(5, Math.min(w, room)), h = r.nw && r.nh ? r1(ww * r.nh / r.nw) : undefined;
+      cur.insertImage({ src: r.src, w: ww, ...(h ? { h } : {}) });
+      return;
+    }
     insertAfterSel({ id: rid("i"), type: "image", src: r.src, w });
   }
   // ---------------------------------------------------------------- 쪽 미리보기 레일(왼쪽) - 슬라이드 미리보기 레일과 같은 모양·동작
@@ -662,7 +669,7 @@
   /** 붙여넣기·끌어다 놓기로 온 그림들 - 본문의 지금 자리 다음에 차례로 넣는다. 표 칸·글 상자 안에서는 본문에 넣으라고 알린다 */
   async function insertImageFiles(files, hadOther) {
     if (!files.length) { if (hadOther) toast("png · jpg · gif 그림만 넣을 수 있습니다"); return; }
-    if (cur !== ed) { toast("표 칸·글 상자 안에는 그림을 넣을 수 없습니다 - 본문 문단에 커서를 두고 넣어 주세요", 5000); return; }
+    if (cur !== ed && !(cur && cur.selection())) { toast("그림을 넣을 자리에 커서를 두세요", 4000); return; }  // 표 칸·글 상자 안이면 그 자리에 글자처럼(insertImage)
     for (const f of files) await insertImage(f);
     toast(files.length > 1 ? `그림 ${files.length}개를 넣었습니다` : "그림을 넣었습니다");
   }
@@ -711,6 +718,7 @@
   function placeImage(id, how) {
     const o = objAt(id); if (!o || o.type !== "image") return;
     if (how === "inline") return imageToBlock(id);
+    if (how === "char") return objectToRun(id);
     const clean = (y) => { for (const k of Object.keys(y)) if (y[k] === undefined) delete y[k]; return y; };
     if (how === "topbottom") {
       const el = objEls.get(id), top = el ? el.getBoundingClientRect().top : 0, ids = new Set(blocks().filter((b) => b.type === "p").map((b) => b.id));
@@ -729,7 +737,7 @@
     else changeObj(id, (x) => clean({ ...x, wrap: undefined, side: undefined, z: how === "behind" ? "behind" : undefined }));
   }
   const placeOf = (o) => ((o.wrap === "topbottom" || o.wrap === "square") && o.rel === "para" ? o.wrap : o.z === "behind" ? "behind" : "front");
-  const PLACES = [["inline", "문단처럼"], ["topbottom", "위아래"], ["square", "옆으로 흐름"], ["front", "글 앞"], ["behind", "글 뒤"]];
+  const PLACES = [["char", "글자처럼"], ["inline", "문단처럼"], ["topbottom", "위아래"], ["square", "옆으로 흐름"], ["front", "글 앞"], ["behind", "글 뒤"]];
   /** 떠 있는 그림 → 본문 그림(문단처럼): 매인 문단 바로 다음에 넣는다 */
   function imageToBlock(oid) {
     const o = objAt(oid); if (!o || o.type !== "image") return;
@@ -740,6 +748,48 @@
     const at = i < 0 ? blocks().length : i + 1;
     S.deck.blocks = [...blocks().slice(0, at), b, ...blocks().slice(at)];
     S.obj = null; S.pick = b.id; ed.refresh(); drawObjects(); afterChange(true); markPick();
+  }
+  // ---- 글자처럼 놓인 그림(글 조각 img - Word 의 '텍스트 줄 안'). 그림 블록·떠 있는 그림 ↔ 글자처럼
+  /** 글 조각 그림의 정보 - 블록·개체의 src·크기·설명에서. 너비는 본문 너비를 넘지 않게 */
+  const runImg = (x, h) => { const w = Math.max(5, Math.min(S.box.cw, r1(+x.w || 60))), im = { src: x.src, w }; if (h && +h > 0) im.h = r1(+h * w / (+x.w || w)); if (x.alt) im.alt = x.alt; return im; };
+  /** 그림 블록 → 글자처럼: 블록을 지우고 바로 앞 문단의 끝(없으면 다음 문단의 처음 · 둘 다 없으면 그 자리의 새 문단)에 그림 조각으로 */
+  function blockToRun(bid) {
+    const i = blocks().findIndex((b) => b.id === bid), b = blocks()[i]; if (!b || b.type !== "image") return;
+    const img = runImg(b, b.h), prev = blocks()[i - 1], next = blocks()[i + 1];
+    snapshot("format");
+    let host, off;
+    if (T.isText(prev)) { host = { ...prev, runs: T.insertImage(prev.runs, T.length(prev.runs), img) }; off = T.length(prev.runs); }
+    else if (T.isText(next)) { host = { ...next, runs: T.insertImage(next.runs, 0, img) }; off = 0; }
+    else { host = { id: rid("p"), type: "p", runs: T.insertImage([], 0, img) }; off = 0; }
+    const nb = [];
+    blocks().forEach((x, k) => { if (k === i) { if (!T.isText(prev) && !T.isText(next)) nb.push(host); return; } nb.push(x.id === host.id ? host : x); });
+    reanchor(S.deck.blocks, nb); S.deck.blocks = nb; S.pick = null; cur = ed;
+    ed.refresh({ a: { id: host.id, off }, f: { id: host.id, off: off + 1 } }); afterChange(true); markPick();
+  }
+  /** 떠 있는 그림 → 글자처럼: 개체를 지우고 매인 문단의 처음에 그림 조각으로 */
+  function objectToRun(oid) {
+    const o = objAt(oid); if (!o || o.type !== "image") return;
+    const i = blocks().findIndex((b) => b.id === o.anchor && T.isText(b)); if (i < 0) return;
+    const img = runImg(o, o.h);
+    snapshot("format");
+    S.deck.objects = objs().filter((x) => x.id !== oid);
+    S.deck.blocks = blocks().map((b, k) => (k === i ? { ...b, runs: T.insertImage(b.runs, 0, img) } : b));
+    S.obj = null; pickObj(null); cur = ed; const id = blocks()[i].id;
+    ed.refresh({ a: { id, off: 0 }, f: { id, off: 1 } }); drawObjects(); afterChange(true);
+  }
+  /** 글자처럼 → 다른 배치(본문 문단의 그림만): 조각을 지우고 그 문단 다음에 그림 블록(= 문단처럼)으로 만든 뒤, 떠 있는 배치면 블록 → 개체 흐름을 그대로 탄다 */
+  function runToPlace(at, how) {
+    if (how === "char") return;
+    const i = blocks().findIndex((b) => b.id === at.id), p = blocks()[i], r = p && T.isText(p) ? T.imageAt(p.runs, at.off) : null; if (!r) return;
+    const im = r.img, b = { id: rid("i"), type: "image", src: im.src, w: Math.max(10, Math.min(S.box.cw, Math.round(+im.w || 60))) };
+    if (im.alt) b.alt = im.alt;
+    if (how !== "inline" && +im.h > 0 && +im.w > 0) b.h = r1(im.h * b.w / im.w);  // 떠 있는 그림으로 갈 때 - 그림이 아직 안 떴어도 imageToObject 가 잰 높이가 맞게(블록은 곧 개체로 바뀐다)
+    snapshot("format");
+    const nb = [...blocks().slice(0, i), { ...p, runs: T.remove(p.runs, at.off, at.off + 1) }, b, ...blocks().slice(i + 1)];
+    if (!nb[i + 2] || !T.isText(nb[i + 2])) nb.splice(i + 2, 0, newPara());  // 그림 뒤에 칠 자리
+    S.deck.blocks = nb; cur = ed; ed.refresh(); afterChange(true);
+    if (how === "inline") { S.pick = b.id; markPick(); return; }
+    imageToObject(b.id, how);  // 그림이 그려진 자리·크기를 재서 떠 있는 그림으로(위아래 · 옆으로 흐름 · 글 앞 · 글 뒤)
   }
   /** 그림·나누기 같은 블록을 바꾼다 - fn(블록 사본) → 새 블록(null 이면 지운다) */
   function changeBlock(id, fn) {
@@ -781,7 +831,7 @@
       const ce = T.mount(body, {
         get: () => o.blocks, set: (bs, why) => { snapshot(why); o.blocks = bs.length ? bs : [newPara()]; afterChange(); }, newId: () => rid("p"),
         decorate: (x, b) => P.decorate(x, b, S.deck, ctx, P.markers(o.blocks)[b.id]), renderBlock: (b) => P.blockEl(S.deck, b, ctx),
-        color: ctx.color, font: ctx.font, onSelect: () => { cur = ce; updTools(); }, undo, redo,
+        color: ctx.color, font: ctx.font, asset: ctx.asset, onSelect: () => { cur = ce; updTools(); }, undo, redo,
       });
       body.addEventListener("focus", () => { cur = ce; });
       body.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); save(); } });
@@ -995,7 +1045,7 @@
     };
     if (o.type === "image") {  // 떠 있는 그림 - 배치만(채움·선·글은 없다)
       return openMenu(at, [{ h: `그림 · ${r1(o.w)} × ${r1(o.h)} mm` },
-        ...PLACES.map(([k, t]) => ({ label: "배치 - " + t + (k === "inline" ? "(본문 그림으로)" : k === "topbottom" ? "(글을 밀어냄)" : k === "square" ? "(글이 그림 옆으로)" : ""), on: placeOf(o) === k, act: () => placeImage(id, k) })),
+        ...PLACES.map(([k, t]) => ({ label: "배치 - " + t + (k === "char" ? "(매인 문단의 처음에 글과 함께)" : k === "inline" ? "(본문 그림으로)" : k === "topbottom" ? "(글을 밀어냄)" : k === "square" ? "(글이 그림 옆으로)" : ""), on: placeOf(o) === k, act: () => placeImage(id, k) })),
         ...(placeOf(o) === "square" ? [{ label: o.side === "right" ? "왼쪽에 놓기" : "오른쪽에 놓기", act: () => set({ side: o.side === "right" ? undefined : "right" }) }] : []), "-",
         { label: "문단을 따라 움직임(문단 기준)", on: o.rel === "para", act: toRel }, "-", { label: "지우기", key: "Del", act: () => changeObj(id, () => null) }]);
     }
@@ -1060,7 +1110,7 @@
     S.reqSel = ids.slice(Math.min(ia, ib), Math.max(ia, ib) + 1); renderReqTarget();
   }
   const reqBlocks = () => ($("#reqWhole").checked ? [] : S.reqSel.filter((id) => blockAt(id)));
-  const blockBrief = (b) => { if (!b) return "?"; if (b.type === "table") return "표"; if (b.type === "image") return "그림"; if (b.type === "break") return "쪽 나누기"; const t = T.text(b.runs || []).trim(); return t ? `"${t.length > 14 ? t.slice(0, 14) + "…" : t}"` : "빈 문단"; };
+  const blockBrief = (b) => { if (!b) return "?"; if (b.type === "table") return "표"; if (b.type === "image") return "그림"; if (b.type === "break") return "쪽 나누기"; const t = T.stripObj(T.text(b.runs || [])).trim(); return t ? `"${t.length > 14 ? t.slice(0, 14) + "…" : t}"` : "빈 문단"; };
   function renderReqTarget() {
     const ids = reqBlocks(), on = document.activeElement && document.activeElement.closest && !!document.activeElement.closest("#side .compose");
     $("#reqTarget").textContent = !ids.length ? "문서 전체" : ids.length === 1 ? blockBrief(blockAt(ids[0])) : `${blockBrief(blockAt(ids[0]))} 부터 블록 ${ids.length}개`;
@@ -1125,7 +1175,8 @@
     if (!force && box.contains(document.activeElement)) { propsPend = true; return; }  // 고치는 중 - 칸을 떠날 때 다시 그린다
     propsPend = false;
     const o = S.obj ? objAt(S.obj) : null, pb = !o && S.pick ? blockAt(S.pick) : null, e0 = cur || ed, st = e0.state(), inCell = e0 !== ed;
-    const b = !o && !pb && st.sel && !inCell ? blockAt(st.sel.f.id) : null;
+    const ir = !o && !pb && e0.imageSel ? e0.imageSel(st.sel) : null;  // 글자처럼 놓인 그림 하나를 골랐다
+    const b = !o && !pb && !ir && st.sel && !inCell ? blockAt(st.sel.f.id) : null;
     const seg = (attr, list, now) => `<div class="pseg">${list.map(([v, l]) => `<button data-${attr}="${esc(v)}" class="${v === now ? "on" : ""}">${esc(l)}</button>`).join("")}</div>`;
     const num = (k, v, step) => `<input type="number" step="${step || 0.5}" data-pn="${k}" value="${esc(v)}">`;
     let h = "";
@@ -1154,6 +1205,13 @@
         <label>정렬</label>${seg("pb-align", [["left", "왼쪽"], ["center", "가운데"], ["right", "오른쪽"]], pb.align || "center")}
         <label>설명</label><input type="text" data-pbt="caption" value="${esc(pb.caption || "")}" placeholder="그림 설명(캡션)">
         <div class="full"><button class="chip sm" data-pb-fit="1">본문 너비에 맞춤</button> <button class="chip sm" data-pb-del="1">지우기</button></div></div></div>`;
+    } else if (ir) {
+      const im = ir.img || {};
+      h += `<div class="sec"><h3>그림 <span class="hint">글자처럼</span></h3><div class="pp" data-pr="${esc(ir.id)}" data-pr-off="${ir.off}">
+        <label>배치</label>${inCell ? `<div>글자처럼 <span class="hint">· 표 칸·글 상자 안의 그림은 글자처럼만</span></div>` : seg("pr-place", PLACES, "char")}
+        <label>너비</label><input type="number" step="1" min="5" data-prn="w" value="${Math.round(+im.w || 0) || ""}" placeholder="원래 크기"><span class="hint">mm</span>
+        <div class="full"><button class="chip sm" data-pr-del="1">지우기</button></div>
+        <div class="full hint">글과 함께 줄을 따라 움직입니다. Delete·Backspace 로 지우고, 그림 앞뒤에서 글을 칩니다.</div></div></div>`;
     } else if (pb) {
       h += `<div class="sec"><h3>${esc(blockBrief(pb))}</h3><div class="hint">이 블록은 고칠 속성이 없습니다. Del 로 지웁니다.</div></div>`;
     } else if (b || inCell) {
@@ -1175,8 +1233,14 @@
   }
   function onPropsClick(e) {
     const t = e.target.closest("button"); if (!t) return;
-    const d = t.dataset, po = t.closest("[data-po]"), pb = t.closest("[data-pb]");
+    const d = t.dataset, po = t.closest("[data-po]"), pb = t.closest("[data-pb]"), pr = t.closest("[data-pr]");
     if (d.pdSetup) return pageSetup();
+    if (pr) {  // 글자처럼 놓인 그림 - 지우기 · 배치 바꾸기(본문 문단만)
+      const at = { id: pr.dataset.pr, off: +pr.dataset.prOff }, e0 = cur || ed;
+      if (d.prDel) e0.setImage(at, null);
+      else if (d.prPlace && e0 === ed) runToPlace(at, d.prPlace);
+      updTools(); return renderProps(true);
+    }
     if (po) {
       const id = po.dataset.po, o = objAt(id); if (!o) return;
       const set = (patch) => changeObj(id, (x) => { const y = { ...x, ...patch }; for (const k of Object.keys(y)) if (y[k] === undefined) delete y[k]; return y; });
@@ -1193,7 +1257,7 @@
     }
     if (pb) {
       const id = pb.dataset.pb;
-      if (d.pbPlace) { if (d.pbPlace !== "inline") imageToObject(id, d.pbPlace); }
+      if (d.pbPlace) { if (d.pbPlace === "char") blockToRun(id); else if (d.pbPlace !== "inline") imageToObject(id, d.pbPlace); }
       else if (d.pbAlign) changeBlock(id, (x) => { const y = { ...x }; if (d.pbAlign === "center") delete y.align; else y.align = d.pbAlign; return y; });
       else if (d.pbFit) changeBlock(id, (x) => ({ ...x, w: Math.round(S.box.cw) }));
       else if (d.pbDel) changeBlock(id, () => null);
@@ -1208,8 +1272,15 @@
     updTools(); renderProps(true);
   }
   function onPropsChange(e) {
-    const t = e.target, d = t.dataset, po = t.closest("[data-po]"), pb = t.closest("[data-pb]");
-    if (po && d.pn) { const v = +t.value; if (!isFinite(v)) return; const k = d.pn, lim = k === "w" || k === "h" ? Math.max(k === "h" ? 0 : 1, v) : v; changeObj(po.dataset.po, (x) => ({ ...x, [k]: r1(lim) })); }
+    const t = e.target, d = t.dataset, po = t.closest("[data-po]"), pb = t.closest("[data-pb]"), pr = t.closest("[data-pr]");
+    if (pr && d.prn) {  // 글자처럼 놓인 그림의 너비(mm) - 높이가 있으면 비율대로 같이
+      const v = +t.value, at = { id: pr.dataset.pr, off: +pr.dataset.prOff }, e0 = cur || ed, hit = e0.imageSel({ a: at, f: { id: at.id, off: at.off + 1 } });
+      if (!hit || !isFinite(v) || v <= 0) return;
+      const im = { ...hit.img }, w = Math.max(5, Math.min(S.box.cw, r1(v)));
+      if (+im.h > 0 && +im.w > 0) im.h = r1(im.h * w / im.w);
+      im.w = w; e0.setImage(at, im);
+    }
+    else if (po && d.pn) { const v = +t.value; if (!isFinite(v)) return; const k = d.pn, lim = k === "w" || k === "h" ? Math.max(k === "h" ? 0 : 1, v) : v; changeObj(po.dataset.po, (x) => ({ ...x, [k]: r1(lim) })); }
     else if (pb && d.pbn) { const v = +t.value; if (!isFinite(v)) return; changeBlock(pb.dataset.pb, (x) => ({ ...x, w: Math.max(10, Math.min(S.box.cw, Math.round(v))) })); }
     else if (pb && d.pbt) { const v = t.value.trim(); changeBlock(pb.dataset.pb, (x) => { const y = { ...x }; if (v) y.caption = v; else delete y.caption; return y; }); }
     else if (t.closest("[data-pt]") && (d.ptn || d.ptt)) tablePropInput(d, t.value);
@@ -1466,7 +1537,7 @@
       const now = cur || ed, body = now === ed;  // 표 칸 안에서는 글자 서식·정렬만(목록·들여쓰기·쪽 나누기는 본문에서)
       if (b.dataset.mark) return;  // 글자 서식 단추 - 공용 컴포넌트(nexa-format.js)가 처리한다
       else if (b.dataset.align) now.blockAttrs({ align: b.dataset.align === "left" ? null : b.dataset.align });
-      else if (!body && (b.dataset.list || ["indent", "outdent", "break", "clear", "table", "image", "gloss"].includes(b.dataset.act))) toast("표 칸 안에서는 아직 쓸 수 없습니다");
+      else if (!body && (b.dataset.list || ["indent", "outdent", "break", "clear", "table", "gloss"].includes(b.dataset.act))) toast("표 칸 안에서는 아직 쓸 수 없습니다");
       else if (b.dataset.list) setList(b.dataset.list);
       else ({ undo, redo, indent: () => shiftLevel(1), outdent: () => shiftLevel(-1), break: insertBreak, setup: pageSetup,
         color: () => now.toggle("c", $("#inColor").value), hl: () => now.toggle("hl", $("#inHl").value), table: insertTable, cols: () => colsMenu(b), shape: () => shapeMenu(b), image: () => $("#inImage").click(), link: setLink, ruby: setRuby, gloss: glossTable, fn: setFn, find: openFind,
@@ -1596,7 +1667,7 @@
       nextStyle: (b) => { const n = P.styleOf(S.deck, b.style).next; return n === undefined ? undefined : n === "body" ? null : n; },
       decorate: (el, b) => P.decorate(el, b, S.deck, ctx, P.markers(blocks())[b.id]),
       renderBlock: (b) => (b.type === "table" ? tableEl(b) : P.blockEl(S.deck, b, ctx)),
-      color: ctx.color, font: ctx.font, onSelect: () => { cur = ed; updTools(); }, undo, redo,
+      color: ctx.color, font: ctx.font, asset: ctx.asset, onSelect: () => { cur = ed; updTools(); }, undo, redo,
     });
     cur = ed;
     // 실시간 쪽 나눔 - 쪽 경계에 빈 자리를 끼운다. 인쇄(브라우저·서버 Chrome)는 브라우저가 쪽을 나누므로 쉰다

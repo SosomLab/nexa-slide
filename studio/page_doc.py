@@ -13,8 +13,10 @@ import copy
 import datetime as dt
 import re
 
-MARKS = ("b", "i", "u", "s", "c", "hl", "sup", "sub", "font", "size", "link", "ruby", "fn")
+MARKS = ("b", "i", "u", "s", "c", "hl", "sup", "sub", "font", "size", "link", "ruby", "fn", "img")
 BOOL = {"b", "i", "s", "sup", "sub"}
+# 글자처럼 놓인 그림(Word 의 '텍스트 줄 안') = 글 조각 {t: OBJ, img: {src, w(mm)?, h(mm)?, alt?}} - 글은 늘 OBJ 한 글자, 이웃과 합치지 않는다
+OBJ = "￼"
 BLOCK_TYPES = ("p", "table", "image", "break")
 LIST_KINDS = ("bullet", "number", "check")
 # 개체(objects) - 본문 위에 떠 있는 도형·글 상자(PG-103). Word 와 같은 방식: 본문 문단 하나에 매이고(anchor = 그 문단 id),
@@ -46,17 +48,34 @@ def _on(v):
 
 
 def norm_runs(runs):
-    """nexa-text.js normalize 와 같다 - 빈 조각을 버리고, 꺼진 서식 키를 빼고, 서식이 같은 이웃을 합친다."""
+    """nexa-text.js normalize 와 같다 - 빈 조각을 버리고, 꺼진 서식 키를 빼고, 서식이 같은 이웃을 합친다.
+    그림 조각(img 가 dict)은 글이 늘 OBJ 한 글자이고 이웃과 합치지 않는다(값 비교라 같은 그림 둘도 합쳐질 수 있어 명시). 그림 없는 조각의 OBJ 글자는 지운다."""
     out = []
     for r in runs or []:
         if not isinstance(r, dict) or not isinstance(r.get("t"), str) or not r["t"]:
             continue
         m = {k: (True if k in BOOL else r[k]) for k in MARKS if _on(r.get(k))}
-        if out and {k: v for k, v in out[-1].items() if k != "t"} == m:
-            out[-1]["t"] += r["t"]
+        if "img" in m and not isinstance(m["img"], dict):  # 그림 정보가 dict 가 아니면 그림이 아니다(글로 남는다)
+            del m["img"]
+        if "img" in m:
+            out.append({"t": OBJ, **m})
+            continue
+        t = r["t"].replace(OBJ, "")
+        if not t:
+            continue
+        if out and "img" not in out[-1] and {k: v for k, v in out[-1].items() if k != "t"} == m:
+            out[-1]["t"] += t
         else:
-            out.append({"t": r["t"], **m})
+            out.append({"t": t, **m})
     return out
+
+
+def run_images(doc):
+    """글자처럼 놓인 그림 조각 전부 - (경로, 조각). 본문 · 표 칸 · 머리말·꼬리말 · 글 상자 안."""
+    for p, b in walk(doc):
+        for r in b.get("runs") or [] if isinstance(b.get("runs"), list) else []:
+            if isinstance(r, dict) and isinstance(r.get("img"), dict):
+                yield p, r
 
 
 def runs_text(runs):
@@ -186,6 +205,29 @@ def _check_runs(runs, where):
                 return f"{where}: 모르는 서식 {k}"
         if "fn" in r and (not isinstance(r["fn"], str) or not r["fn"].strip() or len(r["fn"]) > 2000):
             return f"{where}: 각주(fn)는 글(1~2000자)"
+        if "img" in r:
+            e = _check_img(r["img"], r["t"])
+            if e:
+                return f"{where}: {e}"
+    return None
+
+
+def _check_img(im, t):
+    """글자처럼 놓인 그림 {src, w?, h?, alt?} - src 는 비지 않은 글, w·h 는 양수(mm 2000 이하), 조각의 글은 OBJ 한 글자."""
+    pos = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and 0 < v <= 2000  # noqa: E731
+    if not isinstance(im, dict):
+        return "그림 조각(img)은 {src, w?, h?, alt?}"
+    if t != OBJ:
+        return "그림 조각의 글(t)은 U+FFFC 한 글자"
+    for k in im:
+        if k not in ("src", "w", "h", "alt"):
+            return f"그림 조각에 모르는 키 {k}"
+    if not isinstance(im.get("src"), str) or not im["src"].strip():
+        return "그림 조각은 src 가 있어야 한다"
+    if ("w" in im and not pos(im["w"])) or ("h" in im and not pos(im["h"])):
+        return "그림 조각의 w·h 는 양수(mm)"
+    if "alt" in im and not isinstance(im["alt"], str):
+        return "그림 조각의 alt 는 글"
     return None
 
 

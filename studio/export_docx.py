@@ -58,6 +58,7 @@ class Ctx:
         self.sect = None               # 본문을 내보내는 동안의 구역 정보 {inner: 용지·여백, refs: 머리말·꼬리말 참조(첫 구역에만), cols: 지금 구역의 단, n: 낸 구역 수}
         self.objs = {}                 # 문단 id → 그 문단에 매인 개체들
         self.style_ids = set()
+        self.width = None              # 지금 내보내는 블록들이 놓인 너비(mm) - 글자처럼 놓인 그림이 넘지 않게(_blocks 가 정한다)
 
     def font(self, f):
         return self.fonts.get(f, f)
@@ -129,7 +130,10 @@ def _runs(runs, ctx):
     out = []
     for r in runs or []:
         rpr = _rpr(r, ctx)
-        if r.get("ruby"):  # 윗주(루비) - 본문 글 위에 작은 글
+        im = r.get("img") if isinstance(r.get("img"), dict) else None
+        if im:  # 글자처럼 놓인 그림 - 문단 안 그 자리의 wp:inline(그림 블록과 같은 run). 너비는 지금 칸·본문 너비를 넘지 않게
+            x = _pic_run(im.get("src") or "", im.get("w"), im.get("h"), im.get("alt"), ctx, getattr(ctx, "width", None) or 1000) or                 f'<w:r><w:rPr><w:color w:val="999999"/></w:rPr><w:t>[그림 없음: {escape(str(im.get("src") or ""))}]</w:t></w:r>'
+        elif r.get("ruby"):  # 윗주(루비) - 본문 글 위에 작은 글
             hps = int(round(float(r.get("size") or 10.5)))  # 윗주 크기 = 본문의 절반(반 포인트 단위라 pt 값 그대로)
             x = (f'<w:r>{rpr}<w:ruby><w:rubyPr><w:rubyAlign w:val="center"/><w:hps w:val="{hps}"/><w:hpsRaise w:val="{hps * 2 - 2}"/><w:hpsBaseText w:val="{hps * 2}"/>'
                  f'<w:lid w:val="ko-KR"/></w:rubyPr><w:rt><w:r><w:rPr><w:sz w:val="{hps}"/></w:rPr><w:t>{escape(str(r["ruby"]))}</w:t></w:r></w:rt>'
@@ -245,11 +249,12 @@ def _object_image(o, ctx):
             f'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>')
 
 
-def _image(b, ctx, width_mm):
-    src = b.get("src") or ""
+def _pic_run(src, w, h, alt, ctx, width_mm):
+    """그림 한 개의 run(<w:r><w:drawing><wp:inline>…) - 그림 블록(_image)과 글자처럼 놓인 그림(_runs 의 img 조각)이 같이 쓴다.
+    w·h = mm(없으면 그림 원래 크기 96dpi · h 가 없으면 비율대로). 너비는 width_mm 를 넘지 않게(줄이면 높이도 비율대로). 그림 파일이 없으면 None."""
     data = ctx.images.get(src)
     if not data:
-        return f'<w:p><w:r><w:rPr><w:color w:val="999999"/></w:rPr><w:t>[그림 없음: {escape(src)}]</w:t></w:r></w:p>'
+        return None
     raw, pw, ph = data
     ext = src.rsplit(".", 1)[-1].lower() if "." in src else "png"
     ext = ext if ext in IMG_TYPES else "png"
@@ -257,15 +262,22 @@ def _image(b, ctx, width_mm):
     name = f"image{ctx.pic}.{ext}"
     ctx.media[name] = raw
     rid = ctx.rel("http://schemas.openxmlformats.org/officeDocument/2006/relationships/image", f"media/{name}")
-    w = min(float(b.get("w") or (pw * 25.4 / 96)), width_mm)       # 본문 너비를 넘지 않게
-    h = float(b["h"]) if b.get("h") and b.get("w") and float(b["w"]) <= width_mm else w * (ph / pw if pw else 1)
-    cx, cy = int(w * EMU), int(h * EMU)
-    alt = escape(str(b.get("alt") or ""), {'"': "&quot;"})
+    ww = min(float(w or (pw * 25.4 / 96)), width_mm)       # 본문 너비를 넘지 않게
+    hh = float(h) if h and w and float(w) <= width_mm else ww * (ph / pw if pw else 1)
+    cx, cy = int(ww * EMU), int(hh * EMU)
+    alt = escape(str(alt or ""), {'"': "&quot;"})
+    return (f'<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="{cx}" cy="{cy}"/><wp:docPr id="{ctx.pic}" name="Picture {ctx.pic}" descr="{alt}"/>'
+            f'<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="{ctx.pic}" name="{name}"/><pic:cNvPicPr/></pic:nvPicPr>'
+            f'<pic:blipFill><a:blip r:embed="{rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm>'
+            f'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>')
+
+
+def _image(b, ctx, width_mm):
+    src = b.get("src") or ""
+    pic = _pic_run(src, b.get("w"), b.get("h"), b.get("alt"), ctx, width_mm)
+    if not pic:
+        return f'<w:p><w:r><w:rPr><w:color w:val="999999"/></w:rPr><w:t>[그림 없음: {escape(src)}]</w:t></w:r></w:p>'
     jc = JC.get(b.get("align") or "center", "center")
-    pic = (f'<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="{cx}" cy="{cy}"/><wp:docPr id="{ctx.pic}" name="Picture {ctx.pic}" descr="{alt}"/>'
-           f'<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="{ctx.pic}" name="{name}"/><pic:cNvPicPr/></pic:nvPicPr>'
-           f'<pic:blipFill><a:blip r:embed="{rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm>'
-           f'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>')
     out = f'<w:p><w:pPr><w:jc w:val="{jc}"/></w:pPr>{pic}</w:p>'
     if b.get("caption"):
         out += f'<w:p><w:pPr><w:pStyle w:val="caption"/></w:pPr><w:r><w:t xml:space="preserve">{escape(str(b["caption"]))}</w:t></w:r></w:p>'
@@ -336,6 +348,14 @@ def _table(b, ctx, width_mm, style_ids):
 
 
 def _blocks(blocks, ctx, width_mm, style_ids, head=False):
+    keep, ctx.width = getattr(ctx, "width", None), width_mm  # 이 블록들이 놓인 너비(mm) - 글자처럼 놓인 그림(_runs)이 넘지 않게
+    try:
+        return _blocks_in(blocks, ctx, width_mm, style_ids, head)
+    finally:
+        ctx.width = keep
+
+
+def _blocks_in(blocks, ctx, width_mm, style_ids, head):
     out, prev, cur = [], None, None
     for b in blocks or []:
         t = b.get("type")
@@ -542,7 +562,8 @@ def _collect_images(doc, root):
     out = {}
     root = Path(root).resolve()
     floats = [(None, o) for o in (doc.get("objects") or []) if isinstance(o, dict)]  # 떠 있는 그림 개체의 파일도 같이 읽는다
-    for _, b in [*page_doc.walk(doc), *floats]:
+    inline = [(None, {"type": "image", "src": r["img"].get("src")}) for _, r in page_doc.run_images(doc)]  # 글자처럼 놓인 그림(글 조각 img)도
+    for _, b in [*page_doc.walk(doc), *floats, *inline]:
         src = b.get("src") if b.get("type") == "image" else None
         if not isinstance(src, str) or src in out or re.match(r"^(https?:|data:)", src):
             continue

@@ -38,6 +38,14 @@ STEPS = [
     ("줄바꿈(Shift+Enter) - 문단 안에 남는다", R + "sel('b1',4); bi('insertLineBreak'); return txt('b1')==='가나다라\\n' && ids()==='b1,b2,b3,b4,b5' && !!document.querySelector('[data-id=b1] br') && caret()==='b1:5' || JSON.stringify([txt('b1'),caret()])"),
     ("다시 그리기 - 바뀌지 않은 문단의 요소는 그대로 둔다", R + "const e2=document.querySelector('[data-id=b2]'), e1=document.querySelector('[data-id=b1]'); sel('b1',1); bi('insertText','X'); return document.querySelector('[data-id=b2]')===e2 && document.querySelector('[data-id=b1]')!==e1 || 'reuse'"),
     ("글이 아닌 블록은 편집할 수 없다", R + "const o=document.querySelector('[data-id=b4]'); return o.contentEditable==='false' && o.textContent==='[image]' || o.outerHTML"),
+    # 그림 조각(글자처럼 - PG-126 · f2de9c0): {t: U+FFFC, img} 길이 1 · 그림은 span.nt-img(글 편집 불가) · DOM 글 길이 = 모형 길이
+    ("그림 조각 - 그려짐(span.nt-img · img 하나) · DOM 길이 = 모형 길이", "resetImg(); const n=document.querySelectorAll('[data-id=g1] .nt-img img').length; return n===1 && dom('g1').length===txt('g1').length && txt('g1').length===3 || JSON.stringify([n,dom('g1'),txt('g1')])"),
+    ("그림 조각 - 그림 바로 앞에서 치기 → 그림이 뒤로 밀림(그림은 그대로 하나)", "resetImg(); sel('g1',1); bi('insertText','X'); return vis('g1')==='앞X□뒤' && imgAt('g1')===2 && dom('g1').length===4 && caret()==='g1:2' || JSON.stringify([vis('g1'),imgAt('g1'),dom('g1'),caret()])"),
+    ("그림 조각 - 그림 바로 뒤에서 Backspace 한 번 = 그림만 지움", "resetImg(); sel('g1',2); bi('deleteContentBackward'); return vis('g1')==='앞뒤' && imgAt('g1')===-1 && caret()==='g1:1' && !document.querySelector('[data-id=g1] .nt-img') || JSON.stringify([vis('g1'),caret()])"),
+    ("그림 조각 - 그림 바로 앞에서 Delete 한 번 = 그림만 지움", "resetImg(); sel('g1',1); bi('deleteContentForward'); return vis('g1')==='앞뒤' && imgAt('g1')===-1 && caret()==='g1:1' || JSON.stringify([vis('g1'),caret()])"),
+    ("그림 조각 - 문단 맨 끝 그림 뒤에 커서 → 글을 칠 수 있음(그림 뒤에 붙음)", "resetImg(); sel('g2',2); bi('insertText','Y'); return vis('g2')==='끝□Y' && imgAt('g2')===1 && caret()==='g2:3' || JSON.stringify([vis('g2'),caret()])"),
+    ("그림 조각 - 문단 전체를 굵게 → 그림 조각은 그대로(길이 1 · img 유지 · 이웃과 합치지 않음) · 다시 누르면 모두 풀림 · img 는 서식으로 떼지 않음", "resetImg(); sel('g1',0,'g1',3); ED.toggle('b'); const r=blk('g1').runs; const a=r.length===3&&r.every(x=>x.b===true)&&r[1].img&&r[1].t.length===1&&imgAt('g1')===1; sel('g1',0,'g1',3); ED.toggle('b'); const r2=blk('g1').runs; ED.setMark('img',null); const r3=blk('g1').runs; return a && r2.every(x=>!x.b) && r2.length===3 && imgAt('g1')===1 && r3.some(x=>x.img) || JSON.stringify([r,r2,r3])"),
+    ("그림 조각 - 그림 앞에서 Enter → 그림이 다음 문단 맨 앞으로", "resetImg(); sel('g1',1); bi('insertParagraph'); return vis('g1')==='앞' && vis('n1')==='□뒤' && imgAt('n1')===0 && caret()==='n1:0' || JSON.stringify([ids(),vis('g1'),DOC.blocks[1]])"),
     ("저장 이유 - 실행 취소 묶음용", R + "sel('b1',0); bi('insertText','a'); bi('insertParagraph'); sel('n1',0,'n1',1); bi('deleteContentBackward'); return LOG.join(',')==='type,enter,delete' || LOG.join(',')"),
 ]
 

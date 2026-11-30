@@ -5,9 +5,17 @@
 //   이 파일은 모델만 다룬다(DOM 없음 - node 에서 시험: tests/nexa_text_check.js). 입력·선택·그리기는 같은 파일의 뒤쪽 절에 더한다(PG-031).
 (function (root) {
   "use strict";
-  const MARKS = ["b", "i", "u", "s", "c", "hl", "sup", "sub", "font", "size", "link", "ruby", "fn"];
+  // img = 글자처럼 놓인 그림(Word 의 '텍스트 줄 안') {src, w(mm), h?(mm), alt?} - 그 조각의 글은 늘 정확히 OBJ 한 글자(U+FFFC)다.
+  //   서식처럼 조각에 붙지만 글 서식이 아니다: 이웃과 합치지 않고 · 치는 글로 번지지 않고 · setMark/toggleMark 로 걸 수 없고 · 서식 지우기로 벗겨지지 않는다
+  const MARKS = ["b", "i", "u", "s", "c", "hl", "sup", "sub", "font", "size", "link", "ruby", "fn", "img"];
+  const OBJ = "￼";
+  const OBJ_RE = /￼/g;
   const BOOL = new Set(["b", "i", "s", "sup", "sub"]);  // 켜짐/꺼짐뿐인 서식(u 는 종류가 있다: true | "double" | "dot" …)
   const EXCL = { sup: "sub", sub: "sup" };  // 함께 켤 수 없는 짝 - 하나를 켜면 다른 하나는 끈다
+  /** 글에서 그림 자리 글자(U+FFFC)를 뺀다 - 그림 없는 U+FFFC 가 생기지 않게(치기·붙여넣기) */
+  const stripObj = (s) => String(s).replace(OBJ_RE, "");
+  /** 치는 글에 붙일 서식 - 그림과 링크·윗주·각주처럼 이어 붙지 않는 것을 뗀다 */
+  function typingMarks(m, alsoLink) { delete m.img; if (alsoLink) { delete m.link; delete m.ruby; delete m.fn; } return m; }
 
   /** 조각의 서식만 - 꺼진 것(false · null · undefined · "")은 뺀다 */
   function marksOf(r) {
@@ -21,13 +29,17 @@
   }
   const mk = (t, m) => ({ t, ...m });
 
-  /** 정규화 - 빈 조각을 버리고, 서식이 같은 이웃을 합치고, 꺼진 서식 키를 뺀다. 글이 없으면 [] */
+  /** 정규화 - 빈 조각을 버리고, 서식이 같은 이웃을 합치고, 꺼진 서식 키를 뺀다. 글이 없으면 [].
+   *  그림 조각(img)은 글이 늘 OBJ 한 글자이고 이웃과 합치지 않는다. 그림 없는 조각의 OBJ 글자는 지운다(page_doc.py norm_runs 와 같다) */
   function normalize(runs) {
     const out = [];
     for (const r of runs || []) {
       if (!r || typeof r.t !== "string" || !r.t) continue;
       const m = marksOf(r), last = out[out.length - 1];
-      if (last && sameMarks(last, m)) last.t += r.t; else out.push(mk(r.t, m));
+      if (m.img && (typeof m.img !== "object" || Array.isArray(m.img))) delete m.img;  // 그림 정보가 객체가 아니면 그림이 아니다(글로 남는다)
+      if (m.img) { out.push(mk(OBJ, m)); continue; }
+      const t = r.t.indexOf(OBJ) >= 0 ? stripObj(r.t) : r.t; if (!t) continue;
+      if (last && !last.img && sameMarks(last, m)) last.t += t; else out.push(mk(t, m));
     }
     return out;
   }
@@ -56,37 +68,53 @@
     at = clamp(runs, at); let pos = 0, hit = null;
     for (const r of runs || []) { const end = pos + r.t.length; if (at > pos && at <= end) { hit = { r, atEnd: at === end }; break; } pos = end; }
     if (!hit) { const first = (runs || [])[0]; if (!first) return {}; hit = { r: first, atEnd: false, head: true }; }
-    const m = marksOf(hit.r);
-    if (hit.atEnd || hit.head) { delete m.link; delete m.ruby; delete m.fn; }
-    return m;
+    if (hit.r.img) {  // 그림 바로 뒤(또는 문단 머리의 그림) - 그림 앞의 글, 없으면 뒤의 글의 서식을 잇는다(Word 와 같다 · 그림 자체는 서식이 아니다)
+      const rs = runs || [], k = rs.indexOf(hit.r);
+      const near = [...rs.slice(0, k)].reverse().find((r) => !r.img) || rs.slice(k + 1).find((r) => !r.img);
+      return near ? typingMarks(marksOf(near), true) : {};
+    }
+    return typingMarks(marksOf(hit.r), hit.atEnd || hit.head);
   }
-  /** 구간 전체에 공통인 서식(서식 막대의 켜짐 표시) - 구간이 비면 marksAt */
+  /** 구간 전체에 공통인 서식(서식 막대의 켜짐 표시) - 구간이 비면 marksAt. 그림(img)은 서식이 아니라 빼고 돌려준다 */
   function commonMarks(runs, from, to) {
     if (to <= from) return marksAt(runs, from);
     const part = slice(runs, from, to); if (!part.length) return {};
     const m = marksOf(part[0]);
     for (const r of part.slice(1)) for (const k of Object.keys(m)) if (m[k] !== (r[k] === undefined ? null : r[k])) delete m[k];
-    return m;
+    return typingMarks(m);
   }
 
   /** at 에 조각들을 끼운다 */
   function insertRuns(runs, at, ins) { const [a, b] = split(runs, at); return normalize([...a, ...(ins || []), ...b]); }
   /** at 에 글을 끼운다 - marks 를 안 주면 그 자리의 서식을 잇는다 */
-  function insertText(runs, at, s, marks) { return s ? insertRuns(runs, at, [mk(String(s), marks ? marksOf(marks) : marksAt(runs, at))]) : normalize(runs); }
+  function insertText(runs, at, s, marks) { s = s ? stripObj(s) : s; return s ?insertRuns(runs, at, [mk(String(s), typingMarks(marks ? marksOf(marks) : marksAt(runs, at)))]) : normalize(runs); }
   /** [from, to) 를 지운다 */
   function remove(runs, from, to) { if (to <= from) return normalize(runs); return join(slice(runs, 0, from), slice(runs, to)); }
-  /** [from, to) 를 글로 바꾼다 - 서식은 지워지는 구간의 첫 글자 것을 잇는다(낱말을 골라 치면 그 서식으로) */
+  /** [from, to) 를 글로 바꾼다 - 서식은 지워지는 구간의 첫 글자 것을 잇는다(낱말을 골라 치면 그 서식으로 · 그림을 골라 치면 그림은 빼고) */
   function replaceText(runs, from, to, s, marks) {
-    const m = marks ? marksOf(marks) : (to > from ? marksOf(slice(runs, from, from + 1)[0] || {}) : marksAt(runs, from));
+    const head = to > from ? slice(runs, from, from + 1)[0] : null;  // 고른 첫 글자가 그림이면 그 자리(앞 글)의 서식으로
+    const m = typingMarks(marks ? marksOf(marks) : (head && !head.img ? marksOf(head) : marksAt(runs, head ? from + 1 : from)));
     return insertRuns(remove(runs, from, to), from, s ? [mk(String(s), m)] : []);
+  }
+  // ---- 글자처럼 놓인 그림(img 조각)
+  /** at 에 그림 조각 하나를 끼운다 - img = {src, w, h?, alt?}. 앞뒤 글의 서식은 잇지 않는다 */
+  function insertImage(runs, at, img) { return img && img.src ? insertRuns(runs, at, [{ t: OBJ, img: { ...img } }]) : normalize(runs); }
+  /** [at, at+1) 이 그림 조각이면 그 조각(없으면 null) */
+  function imageAt(runs, at) { let pos = 0; for (const r of runs || []) { if (pos === at && r.img) return r; pos += r.t.length; if (pos > at) break; } return null; }
+  /** at 의 그림 조각을 바꾼다(img 객체를 통째로) - null 이면 그 그림을 지운다. 그림이 아니면 그대로 */
+  function setImage(runs, at, img) {
+    if (!imageAt(runs, at)) return normalize(runs);
+    if (!img) return remove(runs, at, at + 1);
+    let pos = 0; return normalize((runs || []).map((r) => { const hit = pos === at && r.img; pos += r.t.length; return hit ? { ...r, img: { ...img } } : r; }));
   }
 
   /** [from, to) 에 서식을 건다 - value 가 꺼짐 값이면 벗긴다. 위·아래 첨자처럼 함께 켤 수 없는 짝은 다른 쪽을 끈다 */
   function setMark(runs, from, to, key, value) {
-    if (!MARKS.includes(key) || to <= from) return normalize(runs);
+    if (!MARKS.includes(key) || key === "img" || to <= from) return normalize(runs);  // 그림은 서식으로 걸고 떼지 않는다(insertImage · setImage)
     const on = !(value === undefined || value === null || value === false || value === "" || value === 0);
     const mid = slice(runs, from, to).map((r) => {
       const m = marksOf(r);
+      if (r.img && (key === "ruby" || key === "fn")) return mk(r.t, m);  // 그림에는 윗주·각주를 달지 않는다(글자에만)
       if (on) { m[key] = BOOL.has(key) ? true : value; if (EXCL[key]) delete m[EXCL[key]]; } else delete m[key];
       return mk(r.t, m);
     });
@@ -99,10 +127,10 @@
     const all = slice(runs, from, to).every((r) => (BOOL.has(key) ? !!r[key] : r[key] === want));
     return setMark(runs, from, to, key, all ? null : want);
   }
-  /** [from, to) 의 서식을 모두 벗긴다(서식 지우기) - keep 에 적은 키는 남긴다(예: 링크) */
+  /** [from, to) 의 서식을 모두 벗긴다(서식 지우기) - keep 에 적은 키는 남긴다(예: 링크). 그림(img)은 서식이 아니라 늘 남는다 */
   function clearMarks(runs, from, to, keep) {
     if (to <= from) return normalize(runs);
-    const mid = slice(runs, from, to).map((r) => { const m = {}; for (const k of keep || []) if (r[k] !== undefined) m[k] = r[k]; return mk(r.t, m); });
+    const mid = slice(runs, from, to).map((r) => { const m = {}; for (const k of [...(keep || []), "img"]) if (r[k] !== undefined) m[k] = r[k]; return mk(r.t, m); });
     return normalize([...slice(runs, 0, from), ...mid, ...slice(runs, to)]);
   }
 
@@ -118,7 +146,8 @@
   function joinBlocks(a, b) { return { block: { ...a, runs: join(a.runs, b.runs) }, at: length(a.runs) }; }
 
   /** 글 → 조각 → 글 왕복용 - 줄바꿈으로 나눠 문단별 runs 목록으로(붙여넣기의 일반 글) */
-  const plainToParagraphs = (s, marks) => String(s || "").replace(/\r\n?/g, "\n").split("\n").map((ln) => fromPlain(ln, marks));
+  //   그림 자리 글자(U+FFFC)는 지운다 - 붙여넣은 글에 그림 없는 U+FFFC 가 생기지 않게. 붙일 서식에서 그림(img)은 뗀다
+  const plainToParagraphs = (s, marks) => stripObj(String(s || "")).replace(/\r\n?/g, "\n").split("\n").map((ln) => fromPlain(ln, typingMarks(marksOf(marks || {}))));
 
   // ---------------------------------------------------------------- 블록 목록 단위(여러 문단에 걸친 선택) - 위치 = {id, off}
   //   글 블록 = runs 배열이 있는 블록. 그 밖(표·그림·쪽 나누기)은 통째로 다룬다(구간에 끼면 지워진다).
@@ -147,8 +176,14 @@
   }
   /** 위치에 글을 넣는다 → {blocks, pos} */
   function insertAt(blocks, pos, s, marks) {
+    s = s ? stripObj(s) : s;
     const i = idx(blocks, pos.id); if (i < 0 || !isText(blocks[i]) || !s) return { blocks, pos };
     return { blocks: blocks.map((x, k) => (k === i ? { ...x, runs: insertText(x.runs, pos.off, s, marks) } : x)), pos: { id: pos.id, off: pos.off + String(s).length } };
+  }
+  /** 위치에 글자처럼 놓인 그림을 넣는다 → {blocks, pos: 그림 바로 뒤} */
+  function insertImageAt(blocks, pos, img) {
+    const i = idx(blocks, pos.id); if (i < 0 || !isText(blocks[i]) || !img || !img.src) return { blocks, pos };
+    return { blocks: blocks.map((x, k) => (k === i ? { ...x, runs: insertImage(x.runs, pos.off, img) } : x)), pos: { id: pos.id, off: pos.off + 1 } };
   }
   /** 위치에서 문단을 나눈다(Enter) → {blocks, pos: 새 문단의 맨 앞} */
   function splitAt(blocks, pos, newId, next) {
@@ -236,7 +271,8 @@
     }));
   }
   /** 표기로 적을 수 있는 서식만 남긴다(글꼴·크기·윗주·각주는 슬라이드 글 표기에 없다 · 밑줄 종류는 한 가지) */
-  function markupRuns(runs) { return normalize((runs || []).map((r) => { const o = { t: r.t }; for (const k of MARKUP_KEYS) if (r[k]) o[k] = k === "u" ? true : r[k]; return o; })); }
+  //   글자처럼 놓인 그림(img 조각)은 슬라이드 글에 없다 - 버린다(슬라이드로 새지 않게)
+  function markupRuns(runs) { return normalize((runs || []).filter((r) => r && !r.img).map((r) => { const o = { t: r.t }; for (const k of MARKUP_KEYS) if (r[k]) o[k] = k === "u" ? true : r[k]; return o; })); }
   /** runs → 표기 글. 안쪽부터 첨자 · 취소선 · 기울임 · 밑줄 · 형광 · 색 · 굵게 · 링크 순으로 감싼다(굵게 + primary 색 = ==강조==).
    *  표기로 못 적는 조합(굵게와 기울임만 겹침 · 낱말 가운데 기울임 등)은 다시 풀어 보면 달라진다 - 부르는 쪽이 fromPairs(파서(결과))와 견줘 알아낸다 */
   function toMarkup(runs) {
@@ -281,10 +317,28 @@
     if (r.fn) { span.dataset.fn = r.fn; span.title = r.fn; }
   }
   /** 문단 요소에 글 조각을 그린다 - 편집기(mount)와 인쇄·미리 보기(page-render.js)가 같이 쓴다. opts: color(c) · font(f) 토큰 → CSS 값 */
+  /** 글자처럼 놓인 그림 - <span.nt-img contenteditable=false><img><span.nt-img-ch>OBJ</span></span>.
+   *  안쪽 글자는 화면에서 숨기지만 텍스트 노드로 남긴다 - 위치(Range 글 길이)·조합 뒤 비교(textContent)·쪽 나눔의 글자 위치가 모형과 그대로 맞게. opts.asset(src) → 주소 */
+  function imageRunEl(doc, r, opts) {
+    const im = r.img || {}, sp = doc.createElement("span");
+    sp.className = "nt-img"; sp.dataset.img = "1"; sp.contentEditable = "false";
+    const img = doc.createElement("img"); img.draggable = false;
+    img.src = opts && opts.asset ? opts.asset(im.src || "") : im.src || ""; img.alt = im.alt || "";
+    // 너비(mm) + 비율(w/h) - 칸이 좁아 max-width 로 줄어도 비율이 지켜지게 높이는 aspect-ratio 로(그림이 뜨기 전에도 자리를 잡는다)
+    if (+im.w > 0) img.style.width = +im.w + "mm";
+    if (+im.w > 0 && +im.h > 0) img.style.aspectRatio = `${+im.w} / ${+im.h}`; else if (+im.h > 0) img.style.height = +im.h + "mm";
+    const ch = doc.createElement("span"); ch.className = "nt-img-ch"; ch.textContent = OBJ;
+    sp.append(img, ch);
+    if (r.link) { sp.dataset.link = r.link; sp.classList.add("nt-link"); }
+    return sp;
+  }
   function fillRuns(el, runs, opts) {
     const doc = el.ownerDocument;
     el.replaceChildren();
-    for (const r of runs || []) { const sp = doc.createElement("span"); sp.textContent = r.t; paintRun(sp, r, opts); el.appendChild(sp); }
+    for (const r of runs || []) {
+      if (r.img) { el.appendChild(imageRunEl(doc, r, opts)); continue; }
+      const sp = doc.createElement("span"); sp.textContent = r.t; paintRun(sp, r, opts); el.appendChild(sp);
+    }
     // 빈 문단, 또는 줄바꿈으로 끝나는 문단은 마지막 줄이 높이를 갖게 <br> 을 둔다(글 길이에는 세지 않는다)
     if (!runs || !runs.length || /\n$/.test(runs[runs.length - 1].t)) el.appendChild(doc.createElement("br"));
   }
@@ -349,8 +403,31 @@
     function domPoint(pos) {
       const el = elOf(pos.id); if (!el) return null;
       const w = doc.createTreeWalker(el, 4 /* SHOW_TEXT */); let left = pos.off, n, last = null;
-      while ((n = w.nextNode())) { if (left <= n.data.length) return [n, left]; left -= n.data.length; last = n; }
-      return last ? [last, last.data.length] : [el, 0];
+      // 그림(.nt-img - 고칠 수 없는 span) 안의 글자에 커서를 두지 않는다 - 그 span 의 앞/뒤(부모 요소 기준 자식 색인)로
+      const outside = (t, after) => { const sp = t.parentNode.closest(".nt-img"), par = sp.parentNode; return [par, [...par.childNodes].indexOf(sp) + (after ? 1 : 0)]; };
+      const inImg = (t) => t.parentNode && t.parentNode.closest && !!t.parentNode.closest(".nt-img");
+      while ((n = w.nextNode())) { if (left <= n.data.length) return inImg(n) ? outside(n, left > 0) : [n, left]; left -= n.data.length; last = n; }
+      return last ? (inImg(last) ? outside(last, true) : [last, last.data.length]) : [el, 0];
+    }
+    /** 문단 요소 안에서 위치 off 의 그림 요소(.nt-img) - 없으면 null */
+    function imageElAt(id, off) {
+      const el = elOf(id); if (!el) return null;
+      const w = doc.createTreeWalker(el, 4); let left = off, n;
+      while ((n = w.nextNode())) { if (left < n.data.length) { const sp = n.parentNode && n.parentNode.closest && n.parentNode.closest(".nt-img"); return left === 0 && sp ? sp : null; } left -= n.data.length; }
+      return null;
+    }
+    /** 선택이 그림 조각 하나를 꼭 덮으면 {id, off, img} - 속성 탭의 '그림 (글자처럼)' · 지우기·크기 바꾸기 */
+    function imageSel(s) {
+      s = s || selection(); if (!s || s.a.id !== s.f.id) return null;
+      const off = Math.min(s.a.off, s.f.off); if (Math.max(s.a.off, s.f.off) !== off + 1) return null;
+      const b = blocks()[idx(blocks(), s.a.id)], r = isText(b) ? imageAt(b.runs, off) : null;
+      return r ? { id: b.id, off, img: r.img } : null;
+    }
+    let imgMarked = null;
+    function markImage() {
+      const hit = imageSel(), el = hit ? imageElAt(hit.id, hit.off) : null;
+      if (imgMarked && imgMarked !== el) imgMarked.classList.remove("sel");
+      if (el) el.classList.add("sel"); imgMarked = el;
     }
     /** 이 편집기의 것인가 - 안에 다른 편집기(표 칸)가 들어 있을 수 있다. 가장 가까운 편집기 호스트가 이 호스트일 때만 */
     const mine = (node) => { const el = node && (node.nodeType === 1 ? node : node.parentElement); return !!el && el.closest(".nt-host") === host; };
@@ -367,7 +444,7 @@
     }
     function commit(bs, pos, why, force) { opts.set(bs, why); render(force); if (pos) select(pos); notify(); }
     const state = () => { const s = selection(); return { sel: s, marks: s ? { ...marksInRange(blocks(), s.a, s.f), ...(pending && collapsed(s.a, s.f) ? pending : {}) } : {} }; };
-    function notify() { if (opts.onSelect) opts.onSelect(state()); }
+    function notify() { markImage(); if (opts.onSelect) opts.onSelect(state()); }
     function usePending(pos) { const m = pending && pendAt && collapsed(pendAt, pos) ? cleanPending(pos) : undefined; pending = pendAt = null; return m; }
     function cleanPending(pos) {  // 그 자리의 서식에 켜 둔 것을 얹는다(false 는 끔)
       const i = idx(blocks(), pos.id), base = i >= 0 && isText(blocks()[i]) ? marksAt(blocks()[i].runs, pos.off) : {};
@@ -388,7 +465,7 @@
       if (cur && !collapsed(cur.a, cur.f)) {
         const o = ordered(blocks(), cur.a, cur.f), b = o && blocks()[idx(blocks(), o[0].id)];
         const r = isText(b) ? slice(b.runs, o[0].off, o[0].off + 1)[0] : null;
-        if (r) { first = marksOf(r); delete first.link; delete first.ruby; delete first.fn; }
+        if (r && !r.img) first = typingMarks(marksOf(r), true);  // 그림을 골라 치면 그 자리(앞 글)의 서식으로 - 지운 뒤 insertAt 의 marksAt 이 정한다
       }
       replaceSel((bs, pos) => { const m = usePending(pos) || first; return insertAt(bs, pos, s, m); }, "type", range);
     }
@@ -491,9 +568,18 @@
       else if (k === "z") { e.preventDefault(); if (e.shiftKey) { if (opts.redo) opts.redo(); } else if (opts.undo) opts.undo(); }
       else if (k === "y") { e.preventDefault(); if (opts.redo) opts.redo(); }
     }
+    /** 그림(.nt-img)을 누르면 그 그림 한 글자를 고른다(Delete·Backspace 로 지우고, 치면 바뀐다 - 속성 탭이 크기·배치를 보인다) */
+    function onMouseDown(e) {
+      const sp = e.button === 0 && e.target && e.target.closest ? e.target.closest(".nt-img") : null;
+      if (!sp || !mine(sp) || composing) return;
+      const p = pointFrom(sp.parentNode, [...sp.parentNode.childNodes].indexOf(sp)); if (!p) return;
+      e.preventDefault();
+      if (doc.activeElement !== host) host.focus({ preventScroll: true });
+      select(p, { id: p.id, off: p.off + 1 }); notify();
+    }
     function onSelChange() {
       if (composing) return;
-      const s = selection(); if (!s) return;
+      const s = selection(); if (!s) { if (imgMarked) { imgMarked.classList.remove("sel"); imgMarked = null; } return; }  // 선택이 이 편집기를 떠났다(안쪽 편집기 포함) - 그림 고른 표시를 끈다
       if (pending && !(pendAt && collapsed(s.a, s.f) && collapsed(pendAt, s.a))) pending = pendAt = null;
       notify();
     }
@@ -502,23 +588,39 @@
     host.addEventListener("compositionend", onCompEnd);
     host.addEventListener("input", onInput);
     host.addEventListener("keydown", onKeyDown);
+    host.addEventListener("mousedown", onMouseDown);
     doc.addEventListener("selectionchange", onSelChange);
     render();
     return {
       render, selection, select, state, toggle, setMark: setMarkSel, blockAttrs, typeText, enter, syncBlock,
+      /** 지금 자리(고른 것은 지우고)에 글자처럼 놓인 그림을 넣는다 - img = {src, w, h?, alt?}. 넣은 뒤 그 그림을 고른다 */
+      insertImage(img, range) {
+        if (!img || !img.src) return;
+        replaceSel((bs, pos) => { const r = insertImageAt(bs, pos, img); return { blocks: r.blocks, pos: r.pos }; }, "paste", range);
+        const s = selection(); if (s && s.f.off > 0) { select({ id: s.f.id, off: s.f.off - 1 }, s.f); notify(); }
+      },
+      imageSel: (s) => imageSel(s),
+      /** 그 자리 그림을 바꾼다(img 객체) - null 이면 지운다. 바꾼 뒤 그 그림을 다시 고른다 */
+      setImage(pos, img) {
+        const i = idx(blocks(), pos.id), b = blocks()[i]; if (!isText(b) || !imageAt(b.runs, pos.off)) return;
+        opts.set(blocks().map((x, k) => (k === i ? { ...x, runs: setImage(x.runs, pos.off, img) } : x)), "format"); render();
+        if (img) select(pos, { id: pos.id, off: pos.off + 1 }); else select(pos);
+        notify();
+      },
       focus() { host.focus(); },
       /** 밖에서 문서를 바꾼 뒤(실행 취소 · 남의 변경) - 다시 그리고 선택을 되돌린다 */
       refresh(sel) { render(); if (sel) select(sel.a, sel.f); notify(); },
       destroy() {
         host.removeEventListener("beforeinput", onBeforeInput); host.removeEventListener("compositionstart", onCompStart);
         host.removeEventListener("compositionend", onCompEnd); host.removeEventListener("input", onInput);
-        host.removeEventListener("keydown", onKeyDown); doc.removeEventListener("selectionchange", onSelChange);
+        host.removeEventListener("keydown", onKeyDown); host.removeEventListener("mousedown", onMouseDown); doc.removeEventListener("selectionchange", onSelChange);
       },
     };
   }
 
-  root.NexaText = { MARKS, marksOf, sameMarks, normalize, length, text, fromPlain, slice, split, join, marksAt, commonMarks,
+  root.NexaText = { MARKS, OBJ, marksOf, sameMarks, normalize, length, text, fromPlain, slice, split, join, marksAt, commonMarks,
     insertRuns, insertText, remove, replaceText, setMark, toggleMark, clearMarks, splitBlock, joinBlocks, plainToParagraphs,
+    insertImage, imageAt, setImage, insertImageAt, stripObj,
     isText, ordered, deleteRange, insertAt, splitAt, joinBackward, joinForward, spans, markRange, marksInRange, setBlockAttrs, insertParas, paintRun, fillRuns, mount,
     fromPairs, markupRuns, toMarkup, splitLines };
 })(typeof window !== "undefined" ? window : globalThis);
