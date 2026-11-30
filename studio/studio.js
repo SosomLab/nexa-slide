@@ -1094,7 +1094,7 @@ ${names}
   }
   function colorRow(label, key, el, allowNone) {
     const v = el[key] || "", obj = typeof v === "object";  // 객체 = 그라데이션·투명도(요소 JSON 에서 고침) - 고르면 단색으로 바뀜
-    return `<div class="row"><label>${label}</label><span class="sw" style="background:${swatch(v)}"></span><select class="colorSel" data-k="${key}" data-kind="color">${obj ? `<option value="" selected disabled>${esc(fillLabel(v))}</option>` : ""}${colorOptions(obj ? "" : v, allowNone)}</select></div>`;
+    return `<div class="row"><label>${label}</label><span class="sw" style="background:${swatch(v)}"></span><select class="colorSel" data-k="${key}" data-kind="color">${obj ? `<option value="" selected disabled>${esc(fillLabel(v))}</option>` : ""}${colorOptions(obj ? "" : v, allowNone)}</select><button type="button" class="chip sm" data-colorpick="1" title="다른 색 고르기(테마 색 · 표준 색 · 직접 고르기)">색…</button></div>`;
   }
   const num = (label, key, el, step = 1) => `<div class="row"><label>${label}</label><input type="number" step="${step}" data-k="${key}" value="${el[key] == null ? "" : el[key]}"></div>`;
   function seg(label, key, el, opts, dflt) {
@@ -1171,7 +1171,7 @@ ${names}
     const list = `<div class="sec"><h3>요소 (${s.elements.length}) - 가려진 요소도 여기서 선택</h3><div class="ellist">${s.elements.map((e) => `<div data-sel="${esc(e.id)}" class="${selIds().includes(e.id) ? "on" : ""}" title="클릭 = 선택 · Ctrl+클릭 = 더하거나 빼기 · Shift+클릭 = 범위 선택">${esc(elLabel(e))}${e.locked ? " 🔒" : ""}</div>`).join("")}</div></div>`;
     if (!el) {
       P.innerHTML = `<div class="sec"><h3>슬라이드 ${S.cur + 1} · ${esc(s.id)} · 레이아웃 ${esc(s.layout || "-")}</h3>
-        <div class="row"><label>배경</label><select class="colorSel" data-slide="bg">${colorOptions(s.bg || "surface")}</select></div>
+        <div class="row"><label>배경</label><select class="colorSel" data-slide="bg">${colorOptions(s.bg || "surface")}</select><button type="button" class="chip sm" data-colorpick="1" title="다른 색 고르기(테마 색 · 표준 색 · 직접 고르기)">색…</button></div>
         ${fontSetRow("이 장 글꼴", 'data-slide="fontPreset"', s.fontPreset, `(덱 기본${S.deck.fontPreset ? ` - ${esc(S.deck.fontPreset)}` : ""})`, S.deck.fontPreset || (S.fonts && S.fonts.current), "이 슬라이드만")}
         ${fontSetRow("덱 글꼴", 'data-deckfont="1"', S.deck.fontPreset, `(작업 공간 - ${esc((S.fonts && S.fonts.current) || "기본")})`, S.fonts && S.fonts.current, "덱 전체")}
         <div class="row"><label title="PPTX 구분(섹션)">섹션</label><input type="text" data-slide="section" value="${esc(s.section || "")}" placeholder="${s.layout === "chapter" ? "장 표지 - 제목으로 자동" : "(없음)"}" title="PPTX 구분(섹션) 이름 - 이 슬라이드부터 새 구분이 시작된다. 장 표지(chapter) 레이아웃은 비워도 제목으로 자동"></div>
@@ -3098,6 +3098,19 @@ ${names}
     // 서식 줄
     $("#ftb").addEventListener("click", onFtb); $("#ftb").addEventListener("change", onFtb);
     // 글 편집 중의 글자 서식 단추 - 공용 컴포넌트(nexa-format.js)가 편집 상자의 선택에 건다
+    // 속성 탭의 색 선택 옆 [색…] - 공용 색 고르기 창(서식 줄의 색 메뉴와 같은 창). 고른 값을 그 선택 상자에 넣고 change 를 일으킨다(선택 상자를 고친 것과 같은 길)
+    $("#right").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-colorpick]"); if (!b || !window.NexaColor) return;
+      const sel = b.parentNode.querySelector("select.colorSel"); if (!sel) return;
+      NexaColor.open(b, {
+        value: sel.value, groups: (S.tokens && S.tokens.groups) || {}, color: (c) => Render.color(c), noneLabel: "없음", allowNone: [...sel.options].some((o) => o.value === "" && !o.disabled),
+        onPick: (v) => {
+          if (!sel.isConnected) return; const val = v || "";
+          if (![...sel.options].some((o) => o.value === val)) { const o = document.createElement("option"); o.value = val; o.textContent = val + " (직접)"; sel.appendChild(o); }
+          sel.value = val; sel.dispatchEvent(new Event("change", { bubbles: true }));
+        },
+      });
+    });
     // 글 편집 중 서식 줄 - 글자색·형광은 공용 색 고르기 창(nexa-color.js)으로: 고른 글자 구간에만 건다(한 글 상자 안에서 글자마다 다른 색). 값 = 테마 색 이름 또는 #rrggbb → 표기 [[색|글]] · [[bg:색|글]]
     NexaFormat.bind($("#ftb"), () => (S.editing && S.editing.rich ? S.editing.rich.ed : null), {
       after: () => { if (S.editing && S.editing.rich) NexaFormat.sync($("#ftb"), S.editing.rich.ed.state().marks); },
