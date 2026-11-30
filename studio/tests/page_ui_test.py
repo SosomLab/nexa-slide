@@ -2257,6 +2257,31 @@ def usplit_reload_steps():
              US + "S.deck.page.columns={count:2,gap:8}; E.ed.refresh(); S.dirty=true; E.flow.rerun(); await w(1600); const eq=qa('#ed .pg-colpart').map(p=>[p.style.display,p.style.width]).filter(x=>x[0]==='block'||x[1]); const ov=overlap(); "
                   "S.deck.page.columns={count:1}; E.ed.refresh(); S.dirty=true; E.flow.rerun(); await w(1600); const one=qa('#ed .pg-colpart').length; await E.save(); await w(900); try{localStorage.removeItem('nexaPageSide');localStorage.removeItem('nexa-pageSideTab');}catch(e){} "
                   "return (eq.length===0&&ov.n===0&&one===0&&!S.dirty)||J({eq,ov,one,dirty:S.dirty});"),
+        # 꼬리 조각 경계 조작(b6d1038 · 실제 키 CDP) - 2:1 머리 → 꼬리 경계 · 1:2:1 조각 사이 경계 · 세 번 클릭(click detail 3)
+        step("단 문단 나눔 경계 준비 - 2:1 · 긴 문단 b(26배) · 꼬리 조각 시작 글자 자리(T0)를 기억",
+             US + "await setDoc([para('a',3),para('b',26),para('c',2)],{count:2,gap:8,widths:[2,1]}); const b=q('#ed > [data-id=b]'), p=b.querySelector('.pg-colpart'); if(!p) return 'no part'; const r=document.createRange(); r.setStart(b,0); r.setEnd(p,0); window.__t0=r.toString().length; return window.__t0>100||J({t0:window.__t0});"),
+        step("단 문단 나눔 경계-a 머리 조각 끝(b:T0)에서 → (실제 키) → b:T0+1(조각 경계에서 한 번에 한 글자)",
+             H + "const s=E.ed.selection(); return (s&&s.f.id==='b'&&s.f.off===window.__t0+1&&s.a.off===s.f.off)||JSON.stringify({s,t0:window.__t0});",
+             pre="E.ed.focus();E.ed.select({id:'b',off:window.__t0},{id:'b',off:window.__t0});", cdp=KEY("ArrowRight", "ArrowRight", 39)),
+        step("단 문단 나눔 경계-b 경계 앞(b:T0-2)에서 Shift+→ ×4(실제 키) → 선택 b:T0-2 ~ b:T0+2",
+             H + "const s=E.ed.selection(); return (s&&s.a.off===window.__t0-2&&s.f.off===window.__t0+2)||JSON.stringify({s,t0:window.__t0});",
+             pre="E.ed.focus();E.ed.select({id:'b',off:window.__t0-2},{id:'b',off:window.__t0-2});", cdp=KEY("ArrowRight", "ArrowRight", 39, 8) * 4),
+        step("단 문단 나눔 경계-c 꼬리 조각 안 세 번 클릭(click detail 3) → 문단 전체 b:0 ~ b:글자 수",
+             H + "const b=document.querySelector('#ed > [data-id=b]'), p=b.querySelector('.pg-colpart'), t=document.createTreeWalker(p,4).nextNode(); const rg=document.createRange(); rg.setStart(t,3); rg.setEnd(t,4); const r=rg.getBoundingClientRect(); "
+             "getSelection().setBaseAndExtent(t,3,t,3); for(const [ty,d] of [['mousedown',3],['mouseup',3],['click',3]]) t.parentElement.dispatchEvent(new MouseEvent(ty,{bubbles:true,cancelable:true,button:0,detail:d,clientX:r.left+2,clientY:(r.top+r.bottom)/2})); await new Promise(z=>setTimeout(z,300)); "
+             "const s=E.ed.selection(), n=tx(S.deck.blocks.find(x=>x.id==='b')).length; return (s&&s.a.id==='b'&&s.f.id==='b'&&Math.min(s.a.off,s.f.off)===0&&Math.max(s.a.off,s.f.off)===n)||JSON.stringify({s,n});"),
+        step("단 문단 나눔 경계 준비 2 - 1:2:1 · 긴 문단 b(60배) · 조각 시작 자리들(조각 둘 이상)",
+             US + "await setDoc([para('a',2),para('b',60),para('c',2)],{count:3,gap:8,widths:[1,2,1]}); const b=q('#ed > [data-id=b]'); const ps=[...b.querySelectorAll('.pg-colpart')]; window.__offs=ps.map(p=>{ const r=document.createRange(); r.setStart(b,0); r.setEnd(p,0); return r.toString().length; }); return window.__offs.length>=2||J({offs:window.__offs});"),
+        step("단 문단 나눔 경계-d 조각과 조각 사이 경계(두 번째 조각 시작)에서 → (실제 키) → 한 글자 앞으로",
+             H + "const o=window.__offs[1]; const s=E.ed.selection(); return (s&&s.f.off===o+1)||JSON.stringify({s,o,offs:window.__offs});",
+             pre="E.ed.focus();E.ed.select({id:'b',off:window.__offs[1]},{id:'b',off:window.__offs[1]});", cdp=KEY("ArrowRight", "ArrowRight", 39)),
+        step("단 문단 나눔 경계-e 그 자리 +1 에서 ← (실제 키) → 경계",
+             H + "const o=window.__offs[1]; const s=E.ed.selection(); return (s&&s.f.off===o)||JSON.stringify({s,o});",
+             pre="E.ed.focus();E.ed.select({id:'b',off:window.__offs[1]+1},{id:'b',off:window.__offs[1]+1});", cdp=KEY("ArrowLeft", "ArrowLeft", 37)),
+        step("단 문단 나눔 경계-f 두 번째 경계 앞(o2-2)에서 Shift+→ ×4(실제 키) → 선택 o2-2 ~ o2+2",
+             H + "const o=window.__offs[1]; const s=E.ed.selection(); return (s&&s.a.off===o-2&&s.f.off===o+2)||JSON.stringify({s,o});",
+             pre="E.ed.focus();E.ed.select({id:'b',off:window.__offs[1]-2},{id:'b',off:window.__offs[1]-2});", cdp=KEY("ArrowRight", "ArrowRight", 39, 8) * 4),
+        step("  단 문단 나눔 경계 끝 - 저장(다음 화면에서 beforeunload 경고가 나지 않게)", H + "await E.save(); await idle(); return true;"),
     ]
 
 
