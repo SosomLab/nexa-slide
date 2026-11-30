@@ -197,7 +197,10 @@ def normalize(doc):
     if not isinstance(d.get("objects"), list):
         d["objects"] = []
     seen = _ids(d)
+    _norm_columns(d["page"].get("columns"))
     for _, b in walk(d):
+        if b.get("type") == "break":
+            _norm_columns(b.get("columns"))
         if not isinstance(b.get("id"), str) or not b["id"]:
             b["id"] = _new_id(seen)
         if isinstance(b.get("runs"), list):
@@ -261,20 +264,44 @@ def _check_img(im, t):
 
 
 def _check_columns(c, where):
-    """단 설정 {count 1~4, gap(mm 0~50)?, line(단 사이 구분선)?} - 문서(page.columns)와 구역 나누기(break kind section 의 columns)가 같이 쓴다."""
+    """단 설정 {count 1~4, gap(mm 0~50)?, line(단 사이 구분선)?, widths(단마다 너비 비율)?} - 문서(page.columns)와 구역 나누기(break kind section 의 columns)가 같이 쓴다."""
     if not isinstance(c, dict) or not isinstance(c.get("count"), int) or isinstance(c.get("count"), bool) or not 1 <= c["count"] <= 4:
         return f"{where}: columns = {{count: 1~4, gap?: mm}}"
     if "gap" in c and (not isinstance(c["gap"], (int, float)) or isinstance(c["gap"], bool) or not 0 <= c["gap"] <= 50):
         return f"{where}: 단 간격 gap 은 mm(0~50)"
     if "line" in c and not isinstance(c["line"], bool):
         return f"{where}: 단 사이 구분선 line 은 true/false"
+    if "widths" in c and c["count"] > 1:  # 단마다 너비 비율(PG-101) - 단 수만큼의 양수, 어느 단도 단 자리(본문 - 간격)의 15% 보다 좁지 않게. 1단이면 보지 않는다(정규화가 지운다)
+        w = c["widths"]
+        if not isinstance(w, list) or len(w) != c["count"] or any(not isinstance(x, (int, float)) or isinstance(x, bool) or not 0 < x <= 1000 for x in w):
+            return f"{where}: 단 너비 비율 widths 는 단 수({c['count']}개)만큼의 양수 목록"
+        if min(w) / sum(w) < 0.15 - 1e-9:
+            return f"{where}: 단 너비 비율 widths - 어느 단도 15% 보다 좁을 수 없다"
     return None
 
 
+def col_ratio(c):
+    """단 너비 비율 - 단이 여럿이고 단 수만큼의 양수이며 모두 같지는 않을 때만 그 목록, 아니면 None(같은 너비). page-render.js colRatio 와 같은 규칙."""
+    if not isinstance(c, dict) or not isinstance(c.get("count"), int) or c["count"] < 2:
+        return None
+    w = c.get("widths")
+    if not isinstance(w, list) or len(w) != c["count"] or any(not isinstance(x, (int, float)) or isinstance(x, bool) or x <= 0 for x in w) or len(set(w)) == 1:
+        return None
+    return list(w)
+
+
+def _norm_columns(c):
+    """정규화 - 1단이거나 모두 같은 비율이면 widths 를 지운다(같은 너비 = widths 없음)."""
+    if isinstance(c, dict) and "widths" in c and isinstance(c.get("count"), int):
+        w = c["widths"]
+        if c["count"] < 2 or (isinstance(w, list) and len(w) == c["count"] and w and all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in w) and len(set(w)) == 1):
+            del c["widths"]
+
+
 def columns_of(doc):
-    """구역별 단 설정 - [(시작 블록 색인, {count, gap})]. 첫 구역 = page.columns(없으면 1단), 구역 나누기 블록 뒤부터 그 블록의 columns."""
+    """구역별 단 설정 - [(시작 블록 색인, {count, gap, widths?})]. 첫 구역 = page.columns(없으면 1단), 구역 나누기 블록 뒤부터 그 블록의 columns."""
     page = doc.get("page") or {}
-    norm = lambda c: {"count": c.get("count", 1) if isinstance(c, dict) else 1, "gap": c.get("gap", 8) if isinstance(c, dict) else 8}  # noqa: E731
+    norm = lambda c: {"count": c.get("count", 1) if isinstance(c, dict) else 1, "gap": c.get("gap", 8) if isinstance(c, dict) else 8, **({"widths": col_ratio(c)} if col_ratio(c) else {})}  # noqa: E731
     out = [(0, norm(page.get("columns")))]
     for k, b in enumerate(doc.get("blocks") or []):
         if isinstance(b, dict) and b.get("type") == "break" and b.get("kind") == "section":

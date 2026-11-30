@@ -688,6 +688,17 @@ class Reader:
             out = {"count": min(4, n), "gap": max(0, min(50, round(gap))) if gap else 8}
             if (v(c, "sep") or "").lower() in ("1", "true", "on"):  # 단 사이 구분선
                 out["line"] = True
+            if (v(c, "equalWidth") or "").lower() in ("0", "false", "off") and n <= 4:  # 너비가 다른 단 - w:col 너비들을 비율로(가장 좁은 단 = 1 · 거의 같으면 같은 너비)
+                try:
+                    ws = [int(v(x, "w") or 0) for x in c.findall(W + "col")]
+                except ValueError:
+                    ws = []
+                if len(ws) == n and min(ws) > 0 and max(ws) / min(ws) > 1.01:
+                    r = [round(x / min(ws), 2) for x in ws]
+                    if min(r) / sum(r) >= 0.15:
+                        out["widths"] = r
+                    else:
+                        self._warn("단 너비가 너무 좁은 단이 있다 - 같은 너비 단으로 옮겼다")
             return out
         # 구역 - 구역마다 단이 다를 수 있다. 구역 i 의 설정은 그 구역을 닫는 sectPr 에 있다(마지막 구역 = 본문 끝의 sectPr). 용지·여백은 마지막 구역 것만 옮긴다
         ends = self._sect_ends
