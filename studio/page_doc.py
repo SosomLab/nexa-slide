@@ -301,8 +301,10 @@ def _check_objects(objs, anchor_ids, styles):
             return f"{w}: 그림 개체는 src 가 있어야 한다"
         if is_img and "blocks" in o:
             return f"{w}: 그림 개체에는 글을 넣을 수 없다"
-        if o.get("wrap", "none") not in ("none", "topbottom") or ("wrap" in o and not is_img):
-            return f"{w}: wrap = none | topbottom(그림 개체만 - 위아래로 글을 밀어낸다 · rel para 일 때)"
+        if o.get("wrap", "none") not in ("none", "topbottom", "square") or ("wrap" in o and not is_img):
+            return f"{w}: wrap = none | topbottom(위아래로 글을 밀어낸다) | square(글이 옆으로 흐른다) - 그림 개체만 · rel para 일 때"
+        if o.get("side", "left") not in ("left", "right") or ("side" in o and not is_img):
+            return f"{w}: side = left | right(wrap square 인 그림이 놓이는 쪽)"
         if not is_img and o.get("shape") not in OBJ_SHAPES:
             return f"{w}: shape = {' | '.join(OBJ_SHAPES)}"
         if o.get("anchor") not in anchor_ids:

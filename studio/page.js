@@ -698,6 +698,7 @@
     S.deck.blocks = blocks().filter((_, k) => k !== i); if (!S.deck.blocks.some(T.isText)) S.deck.blocks.push(newPara());
     S.deck.objects = [...objs(), o]; S.pick = null;
     ed.refresh(); drawObjects(); pickObj(o.id); afterChange(true);
+    if (z === "square") placeImage(o.id, "square");  // 옆으로 흐름 - 떠 있는 그림으로 만든 자리에서 매일 문단·놓는 쪽을 정한다
   }
   /** 개체를 문단 기준(rel para)으로 바꾸는 좌표 - 화면의 자리는 그대로. 이미 문단 기준이면 빈 객체 */
   function paraPatch(o) {
@@ -715,12 +716,20 @@
       const el = objEls.get(id), top = el ? el.getBoundingClientRect().top : 0, ids = new Set(blocks().filter((b) => b.type === "p").map((b) => b.id));
       const below = el ? [...$("#ed").children].find((e) => ids.has(e.dataset.id) && e.getBoundingClientRect().top >= top - 2) : null;  // 그림 위쪽 아래에서 시작하는 첫 문단
       const p = paraPatch(o);
-      changeObj(id, (x) => clean({ ...x, ...p, ...(below ? { anchor: below.dataset.id, y: 0 } : { y: Math.max(0, p.y !== undefined ? p.y : x.y) }), z: undefined, wrap: "topbottom" }));
+      changeObj(id, (x) => clean({ ...x, ...p, ...(below ? { anchor: below.dataset.id, y: 0 } : { y: Math.max(0, p.y !== undefined ? p.y : x.y) }), z: undefined, side: undefined, wrap: "topbottom" }));
     }
-    else changeObj(id, (x) => clean({ ...x, wrap: undefined, z: how === "behind" ? "behind" : undefined }));
+    else if (how === "square") {  // 옆으로 흐름 - 그림 위쪽 아래에서 시작하는 첫 문단(목록 아님)에 매고, 그림이 본문의 어느 쪽 절반에 있었는지로 왼쪽/오른쪽을 정한다
+      const el = objEls.get(id), r = el ? el.getBoundingClientRect() : null, ids = new Set(blocks().filter((b) => b.type === "p" && !b.list).map((b) => b.id));
+      const below = r ? [...$("#ed").children].find((e) => ids.has(e.dataset.id) && e.getBoundingClientRect().top >= r.top - 2) : null;
+      const host = below || blockElOf(o.anchor), hr = host ? host.getBoundingClientRect() : null;
+      const side = r && hr && r.left + r.width / 2 > hr.left + hr.width * 0.6 ? "right" : "left";  // 가운데에 있던 그림은 왼쪽(뚜렷이 오른쪽에 있을 때만 오른쪽)
+      const p = paraPatch(o);
+      changeObj(id, (x) => clean({ ...x, ...p, ...(below ? { anchor: below.dataset.id } : {}), x: 0, y: 0, z: undefined, wrap: "square", side: side === "right" ? "right" : undefined }));
+    }
+    else changeObj(id, (x) => clean({ ...x, wrap: undefined, side: undefined, z: how === "behind" ? "behind" : undefined }));
   }
-  const placeOf = (o) => (o.wrap === "topbottom" && o.rel === "para" ? "topbottom" : o.z === "behind" ? "behind" : "front");
-  const PLACES = [["inline", "문단처럼"], ["topbottom", "위아래"], ["front", "글 앞"], ["behind", "글 뒤"]];
+  const placeOf = (o) => ((o.wrap === "topbottom" || o.wrap === "square") && o.rel === "para" ? o.wrap : o.z === "behind" ? "behind" : "front");
+  const PLACES = [["inline", "문단처럼"], ["topbottom", "위아래"], ["square", "옆으로 흐름"], ["front", "글 앞"], ["behind", "글 뒤"]];
   /** 떠 있는 그림 → 본문 그림(문단처럼): 매인 문단 바로 다음에 넣는다 */
   function imageToBlock(oid) {
     const o = objAt(oid); if (!o || o.type !== "image") return;
@@ -782,7 +791,7 @@
   }
   /** 개체를 제자리에 놓는다 - 쪽 나눔이 끝날 때마다(매인 문단이 다른 쪽으로 가면 따라간다). 개체 객체가 바뀐 것만 다시 만든다 */
   function drawObjects() {
-    { let moved = false; for (const el of $$("#ed > .pg-p")) if (P.applyReserve(el, P.reserveOf(S.deck, el.dataset.id))) moved = true; if (moved) pageLines(); }  // '위아래' 그림이 차지할 자리(바뀌면 쪽 나눔을 다시)
+    { let moved = false; for (const el of $$("#ed > .pg-p")) { if (P.applyReserve(el, P.reserveOf(S.deck, el.dataset.id))) moved = true; if (P.applyFloat(el, el.classList.contains("pg-li") ? null : P.floatOf(S.deck, el.dataset.id))) moved = true; } if (moved) pageLines(); }  // '위아래' 그림이 차지할 자리(바뀌면 쪽 나눔을 다시)
     if (!geo) return;
     const box = S.box, keep = new Set(), sheet = box.h * geo.mm + geo.gap;
     for (const o of objs()) {
@@ -792,7 +801,12 @@
       const layer = $(o.z === "behind" ? "#objsBack" : "#objs"); if (el.parentNode !== layer) layer.appendChild(el);
       el.style.left = (o.rel === "para" ? box.l + o.x : o.x) * geo.mm + "px";
       // '위아래' 그림은 문단 위의 빈 자리에 꼭 맞아야 한다 - 문단 요소의 실제 자리(개체 층 기준)에서 잰다(#ed 는 첫 문단의 위 여백만큼 내려와 있어 box.t 로 셈하면 그만큼 어긋난다)
-      const exact = o.type === "image" && o.wrap === "topbottom" && o.rel === "para";
+      const exact = o.type === "image" && (o.wrap === "topbottom" || o.wrap === "square") && o.rel === "para";
+      if (exact && o.wrap === "square") {  // 옆으로 흐름 - 문단의 왼쪽/오른쪽 끝에 붙인다(가로 자리는 side 가 정한다 · 글이 비켜 가는 자리와 같게)
+        const ar = a.getBoundingClientRect(), lr = $("#objs").getBoundingClientRect(), sc = edScale(), cs = getComputedStyle(a);
+        const l0 = (ar.left - lr.left) / sc + parseFloat(cs.paddingLeft || 0), r0 = (ar.right - lr.left) / sc - parseFloat(cs.paddingRight || 0);
+        el.style.left = (o.side === "right" ? r0 - o.w * geo.mm : l0) + "px";
+      }
       el.style.top = (exact ? (a.getBoundingClientRect().top - $("#objs").getBoundingClientRect().top) / edScale() + Math.max(0, o.y) * geo.mm
         : o.rel === "para" ? box.t * geo.mm + pos.y + o.y * geo.mm : pos.page * sheet + o.y * geo.mm) + "px";
       el._page = pos.page; keep.add(o.id);
@@ -981,7 +995,8 @@
     };
     if (o.type === "image") {  // 떠 있는 그림 - 배치만(채움·선·글은 없다)
       return openMenu(at, [{ h: `그림 · ${r1(o.w)} × ${r1(o.h)} mm` },
-        ...PLACES.map(([k, t]) => ({ label: "배치 - " + t + (k === "inline" ? "(본문 그림으로)" : k === "topbottom" ? "(글을 밀어냄)" : ""), on: placeOf(o) === k, act: () => placeImage(id, k) })), "-",
+        ...PLACES.map(([k, t]) => ({ label: "배치 - " + t + (k === "inline" ? "(본문 그림으로)" : k === "topbottom" ? "(글을 밀어냄)" : k === "square" ? "(글이 그림 옆으로)" : ""), on: placeOf(o) === k, act: () => placeImage(id, k) })),
+        ...(placeOf(o) === "square" ? [{ label: o.side === "right" ? "왼쪽에 놓기" : "오른쪽에 놓기", act: () => set({ side: o.side === "right" ? undefined : "right" }) }] : []), "-",
         { label: "문단을 따라 움직임(문단 기준)", on: o.rel === "para", act: toRel }, "-", { label: "지우기", key: "Del", act: () => changeObj(id, () => null) }]);
     }
     const items = [{ h: `${Array.isArray(o.blocks) ? "글 상자 · " : ""}${name} · ${r1(o.w)} × ${r1(o.h)} mm` }];
@@ -1117,6 +1132,7 @@
     if (o && o.type === "image") {
       h += `<div class="sec"><h3>그림 <span class="hint">떠 있는 그림</span></h3><div class="pp" data-po="${esc(o.id)}">
         <label>배치</label>${seg("po-place", PLACES, placeOf(o))}
+        ${placeOf(o) === "square" ? `<label>놓는 쪽</label>${seg("po-side", [["left", "왼쪽"], ["right", "오른쪽"]], o.side === "right" ? "right" : "left")}` : ""}
         <label>가로 위치</label>${num("x", r1(o.x))}<label>세로 위치</label>${num("y", r1(o.y))}<label>너비</label>${num("w", r1(o.w))}<label>높이</label>${num("h", r1(o.h))}
         <label>기준</label><div>${o.rel === "para" ? "문단(문단을 따라 움직임)" : "쪽"} <span class="hint">· mm</span></div>
         <div class="full"><button class="chip sm" data-po-more="1">더 보기(메뉴)…</button> <button class="chip sm" data-po-del="1">지우기</button></div>
@@ -1166,6 +1182,7 @@
       const set = (patch) => changeObj(id, (x) => { const y = { ...x, ...patch }; for (const k of Object.keys(y)) if (y[k] === undefined) delete y[k]; return y; });
       const ln = o.line === null ? null : o.line || {};
       if (d.poPlace) placeImage(id, d.poPlace);
+      else if (d.poSide) set({ side: d.poSide === "right" ? "right" : undefined });
       else if (d.poFill !== undefined) set({ fill: d.poFill || undefined });
       else if (d.poDash !== undefined) set({ line: d.poDash === "none" ? null : { ...(ln || {}), dash: d.poDash } });
       else if (d.poLw !== undefined) set({ line: { ...(ln || {}), w: +d.poLw } });

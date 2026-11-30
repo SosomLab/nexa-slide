@@ -338,6 +338,13 @@ class Reader:
         if an.find(WP + "wrapTopAndBottom") is not None and para and o["y"] >= 0:
             o["wrap"] = "topbottom"  # 위아래 둘러싸기(문단 기준) - 그 문단 위에 자리를 차지한다
             o.pop("z", None)
+        elif para and next((c for c in an if c.tag in (WP + "wrapSquare", WP + "wrapTight", WP + "wrapThrough")), None) is not None:
+            o["wrap"] = "square"  # 정사각형·빽빽하게 둘러싸기(문단 기준) - 글이 그림 옆으로 흐른다. 놓는 쪽 = 맞춤(align) · 없으면 가로 자리가 60mm 를 넘으면 오른쪽
+            al = an.find(f"{WP}positionH/{WP}align")
+            if (al is not None and (al.text or "").strip() == "right") or (al is None and o["x"] > 60):
+                o["side"] = "right"
+            o["x"], o["y"] = 0.0, max(0.0, o["y"])
+            o.pop("z", None)
         elif next((c for c in an if c.tag in (WP + "wrapSquare", WP + "wrapTight", WP + "wrapThrough", WP + "wrapTopAndBottom")), None) is not None:
             self._warn("그림의 글 둘러싸기는 옮기지 않았다(글 앞·글 뒤로만 놓인다 - 위아래 둘러싸기는 문단 기준일 때만 옮긴다)")
         return o

@@ -88,9 +88,23 @@
     if (want) { el.dataset.res = "1"; el.style.setProperty("--pg-res", want); } else { delete el.dataset.res; el.style.removeProperty("--pg-res"); }
     return true;
   }
+  /** 그림 배치 '옆으로 흐름'(wrap square · 문단 기준) - 그 문단의 왼쪽/오른쪽에 그림만 한 자리를 띄워(문단의 ::before 를 float 으로) 글이 그 옆으로 흐르게 한다.
+   *  글이 그림보다 짧으면 다음 문단들도 그 옆으로 이어 흐르고, 그림 아래에서 다시 온 너비가 된다(Word 의 정사각형 둘러싸기와 같은 모양). 목록 문단은 ::before 가 글머리라 쓰지 않는다 */
+  function floatOf(doc, id) {
+    for (const o of (doc && doc.objects) || []) if (o && o.type === "image" && o.wrap === "square" && o.rel === "para" && o.anchor === id) return { side: o.side === "right" ? "right" : "left", w: (+o.w || 0) + WRAP_GAP * 2, h: (+o.h || 0) + WRAP_GAP, y: Math.max(0, +o.y || 0) };
+    return null;
+  }
+  function applyFloat(el, f) {
+    const sig = f ? `${f.side}:${f.w}:${f.h}:${f.y}` : "", now = el.dataset.flSig || "";
+    if (sig === now) return false;
+    if (f) { el.dataset.fl = f.side; el.dataset.flSig = sig; el.style.setProperty("--pg-fw", f.w + "mm"); el.style.setProperty("--pg-fh", f.h + "mm"); el.style.setProperty("--pg-fy", f.y + "mm"); }
+    else { delete el.dataset.fl; delete el.dataset.flSig; for (const k of ["--pg-fw", "--pg-fh", "--pg-fy"]) el.style.removeProperty(k); }
+    return true;
+  }
   function decorate(el, block, doc, ctx, marker) {
     Object.assign(el.style, blockCss(doc, block, ctx));
     applyReserve(el, reserveOf(doc, block.id));
+    applyFloat(el, block.list ? null : floatOf(doc, block.id));
     el.classList.add("pg-p"); if (block.style) el.dataset.style = block.style;
     if (block.list) { el.classList.add("pg-li"); el.dataset.marker = marker || ""; el.dataset.list = block.list.kind; if (block.list.done) el.classList.add("done"); }
   }
@@ -267,6 +281,8 @@
 [data-ruby]::before { content: attr(data-ruby); position: absolute; left: 50%; bottom: 100%; transform: translateX(-50%); font-size: .55em; line-height: 1.1; white-space: nowrap; font-weight: 400; font-style: normal; text-decoration: none; pointer-events: none; }
 .pg-obj { position: absolute; box-sizing: border-box; pointer-events: auto; }
 .pg-obj > svg { position: absolute; left: 0; top: 0; overflow: visible; }
+.pg-p[data-fl]:not(.pg-li)::before { content: ""; width: var(--pg-fw); height: var(--pg-fh); margin-top: var(--pg-fy, 0); }
+.pg-p[data-fl="left"]:not(.pg-li)::before { float: left; } .pg-p[data-fl="right"]:not(.pg-li)::before { float: right; }
 .pg-p[data-res] { border-top: var(--pg-res) solid transparent; background-clip: padding-box; }
 .pg-obj.image > img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; pointer-events: none; user-select: none; }
 .pg-obj-text { position: absolute; inset: 0; display: flex; flex-direction: column; overflow: hidden; }
@@ -275,5 +291,5 @@
 `;
   function injectCss(d) { d = d || document; if (d.getElementById("pg-css")) return; const s = d.createElement("style"); s.id = "pg-css"; s.textContent = CSS; d.head.appendChild(s); }
 
-  root.NexaPage = { SIZES, LIST_INDENT, pageBox, styleOf, numberLabel, markers, blockCss, decorate, tableGrid, tableClass, tableLook, rowLook, cellLook, reserveOf, applyReserve, blockEl, objectSvg, objectEl, renderInto, CSS, injectCss };
+  root.NexaPage = { SIZES, LIST_INDENT, pageBox, styleOf, numberLabel, markers, blockCss, decorate, tableGrid, tableClass, tableLook, rowLook, cellLook, reserveOf, applyReserve, floatOf, applyFloat, blockEl, objectSvg, objectEl, renderInto, CSS, injectCss };
 })(typeof window !== "undefined" ? window : globalThis);

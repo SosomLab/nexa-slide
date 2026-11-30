@@ -231,11 +231,15 @@ def _object_image(o, ctx):
     rid = ctx.rel("http://schemas.openxmlformats.org/officeDocument/2006/relationships/image", f"media/{name}")
     cx, cy = int(o["w"] * EMU), int(o["h"] * EMU)
     para = o.get("rel") == "para"
+    square = para and o.get("wrap") == "square"  # 옆으로 흐름 - 단의 왼쪽/오른쪽 끝에 붙이고 글이 옆으로(정사각형 둘러싸기)
+    wrap = '<wp:wrapSquare wrapText="bothSides"/>' if square else "<wp:wrapTopAndBottom/>" if para and o.get("wrap") == "topbottom" else "<wp:wrapNone/>"
+    pos_h = (f'<wp:positionH relativeFrom="column"><wp:align>{"right" if o.get("side") == "right" else "left"}</wp:align></wp:positionH>' if square
+             else f'<wp:positionH relativeFrom="{"column" if para else "page"}"><wp:posOffset>{int(o["x"] * EMU)}</wp:posOffset></wp:positionH>')
     alt = escape(str(o.get("alt") or ""), {'"': "&quot;"})
     return (f'<w:r><w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="{251658240 + ctx.pic}" behindDoc="{1 if o.get("z") == "behind" else 0}" locked="0" layoutInCell="1" allowOverlap="1">'
-            f'<wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="{"column" if para else "page"}"><wp:posOffset>{int(o["x"] * EMU)}</wp:posOffset></wp:positionH>'
+            f'<wp:simplePos x="0" y="0"/>{pos_h}'
             f'<wp:positionV relativeFrom="{"paragraph" if para else "page"}"><wp:posOffset>{int(o["y"] * EMU)}</wp:posOffset></wp:positionV>'
-            f'<wp:extent cx="{cx}" cy="{cy}"/><wp:effectExtent l="0" t="0" r="0" b="0"/>{"<wp:wrapTopAndBottom/>" if para and o.get("wrap") == "topbottom" else "<wp:wrapNone/>"}<wp:docPr id="{ctx.pic}" name="Picture {ctx.pic}" descr="{alt}"/><wp:cNvGraphicFramePr/>'
+            f'<wp:extent cx="{cx}" cy="{cy}"/><wp:effectExtent l="0" t="0" r="0" b="0"/>{wrap}<wp:docPr id="{ctx.pic}" name="Picture {ctx.pic}" descr="{alt}"/><wp:cNvGraphicFramePr/>'
             f'<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="{ctx.pic}" name="{name}"/><pic:cNvPicPr/></pic:nvPicPr>'
             f'<pic:blipFill><a:blip r:embed="{rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm>'
             f'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>')
