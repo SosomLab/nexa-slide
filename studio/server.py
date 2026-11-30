@@ -3045,6 +3045,10 @@ def main():
     if HUB:
         why = f" — 엔진 폴더 안의 작업 공간은 열지 않는다: {REFUSED}" if REFUSED else ""
         print(f"nexa-slide: {url}  시작 페이지(작업 공간 없음{why})  (Ctrl+C 로 종료)", flush=True)
+        try:  # 병합·재시작 직후 - 처리 커밋이 이미 들어 있는 완료 요청은 카드를 열지 않아도 적용됨으로 닫는다
+            engine_requests.settle()
+        except Exception:  # noqa: BLE001
+            pass
     else:
         print(f"nexa-slide: {url}  작업 공간 {WORKSPACE}  (Ctrl+C 로 종료)", flush=True)
     try:
