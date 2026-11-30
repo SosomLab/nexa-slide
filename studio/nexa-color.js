@@ -1,0 +1,54 @@
+// nexa-color.js - 색 고르기(공용 컴포넌트) - 세 편집기가 같은 창으로 색을 고른다(글자색 · 형광 · 채우기 · 선 …).
+//   NexaColor.open(anchor, opts) → 창 요소. anchor 아래에 뜬다(자리가 없으면 위로).
+//     opts: value(지금 값 - 견본에 표시) · groups {묶음 이름: [토큰 이름…]}(테마 색 - 없으면 표준 색만) · color(값) → CSS 색(토큰 풀기 - 없으면 값 그대로) ·
+//           presets [hex…](표준 색 - 기본 STD) · allowNone(기본 true) · noneLabel · custom(직접 고르기 - 기본 true) ·
+//           onPick(값 | null)  값 = 토큰 이름 또는 "#rrggbb"(소문자) · null = 색 없음 · onClose(picked) 창이 닫힌 뒤(고르지 않고 닫혀도)
+//   창을 눌러도 글 편집 상자의 선택·초점을 뺏지 않는다(mousedown 기본 동작을 막는다). 직접 고르기의 색 입력만 초점을 가져간다 -
+//   그동안 글 편집기가 "초점을 잃었으니 편집 끝"으로 보지 않게 NexaColor.busy() 로 알린다.
+//   NexaColor.close() · NexaColor.busy() → 창이 떠 있는가 · NexaColor.STD
+(function (root) {
+  "use strict";
+  const STD = ["#000000", "#434343", "#7f7f7f", "#bfbfbf", "#ffffff", "#c00000", "#e5484d", "#f59e0b",
+    "#ffd400", "#22a06b", "#0b8f8f", "#1a73e8", "#0b4a9e", "#7c3aed", "#c026d3", "#8b5e34"];
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  let cur = null;  // {el, off(), opts}
+
+  function close(picked) {
+    const c = cur; if (!c) return;
+    cur = null; c.off(); c.el.remove();
+    if (c.opts.onClose) c.opts.onClose(!!picked);
+  }
+  function open(anchor, opts = {}) {
+    close(false);
+    const d = document, css = opts.color || ((v) => v), val = opts.value == null ? "" : String(opts.value);
+    const m = d.createElement("div"); m.className = "menu nx-color";
+    const sw = (v, title) => `<button type="button" data-nc="${esc(v)}" class="${String(v).toLowerCase() === val.toLowerCase() ? "on" : ""}" title="${esc(title || v)}" style="background:${esc(css(v))}"></button>`;
+    let h = "";
+    if (opts.allowNone !== false) h += `<button type="button" data-nc-none="1">${val ? "" : "✓ "}${esc(opts.noneLabel || "색 없음")}</button>`;
+    for (const [g, names] of Object.entries(opts.groups || {})) h += `<div class="h">${esc(g)}</div><div class="nx-pal">${names.map((n) => sw(n, n + " " + css(n))).join("")}</div>`;
+    h += `<div class="h">표준 색</div><div class="nx-pal">${(opts.presets || STD).map((x) => sw(x)).join("")}</div>`;
+    const hex = /^#[0-9a-f]{6}$/i.test(css(val) || "") ? css(val) : "#c8553d";
+    if (opts.custom !== false) h += `<div class="h">직접 고르기</div><div class="nx-pal-custom"><input type="color" value="${esc(hex)}" aria-label="색 직접 고르기"><button type="button" class="chip sm" data-nc-apply="1">이 색 쓰기</button></div>`;
+    m.innerHTML = h;
+    d.body.appendChild(m);
+    const r = anchor && anchor.getBoundingClientRect ? anchor.getBoundingClientRect() : null;
+    let x = r ? r.left : (anchor && anchor.x) || 0, y = r ? r.bottom + 4 : (anchor && anchor.y) || 0;
+    x = Math.max(6, Math.min(x, root.innerWidth - m.offsetWidth - 6));
+    if (y + m.offsetHeight > root.innerHeight - 6) y = Math.max(6, (r ? r.top - 4 : y) - m.offsetHeight);
+    m.style.left = x + "px"; m.style.top = y + "px";
+    const pick = (v) => { const f = opts.onPick; close(true); if (f) f(v); };
+    m.addEventListener("mousedown", (e) => { if (!e.target.closest("input")) e.preventDefault(); });  // 글 편집 상자의 선택·초점을 지킨다
+    m.addEventListener("click", (e) => {
+      const b = e.target.closest("button"); if (!b) return;
+      if (b.dataset.ncNone) pick(null);
+      else if (b.dataset.ncApply) pick(m.querySelector("input[type=color]").value.toLowerCase());
+      else if (b.dataset.nc !== undefined) pick(b.dataset.nc);
+    });
+    const out = (e) => { if (cur && !cur.el.contains(e.target) && !(anchor && anchor.contains && anchor.contains(e.target))) close(false); };
+    const key = (e) => { if (e.key === "Escape" && cur) { e.preventDefault(); e.stopPropagation(); close(false); } };
+    d.addEventListener("mousedown", out, true); d.addEventListener("keydown", key, true);
+    cur = { el: m, opts, off: () => { d.removeEventListener("mousedown", out, true); d.removeEventListener("keydown", key, true); } };
+    return m;
+  }
+  root.NexaColor = { open, close: () => close(false), busy: () => !!cur, STD };
+})(typeof window !== "undefined" ? window : globalThis);

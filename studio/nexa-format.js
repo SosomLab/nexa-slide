@@ -2,13 +2,15 @@
 //   페이지 편집기의 서식 막대와 슬라이드 편집기의 "글 편집 중" 서식 줄이 같이 쓴다(PG-043 · PG-108 - 시트 셀이 nexa-text 를 쓰게 되면 거기도).
 //   NexaFormat.html(keys, opts)   → 단추들의 HTML. keys = ["b","i","u","s","sup","sub","c","hl"] 중에서, opts: cls(단추 class) · color(c) → CSS 색(강조 색 견본)
 //   NexaFormat.bind(host, editor, opts) → 단추를 누르면 editor()(지금 편집기 - nexa-text mount 의 결과)의 선택에 서식을 건다.
-//        mousedown 에서 처리하고 기본 동작을 막는다 - 편집 상자의 선택·초점을 잃지 않게. opts: values {c, hl} 색·형광 값(함수면 누를 때 부른다) · after() 누른 뒤
+//        mousedown 에서 처리하고 기본 동작을 막는다 - 편집 상자의 선택·초점을 잃지 않게. opts: values {c, hl} 색·형광 값(함수면 누를 때 부른다) · after() 누른 뒤 ·
+//        pick(key, 단추, apply(값 | null), 지금 값) - 색·형광 단추를 누르면 켜고 끄는 대신 색을 고르게 한다(공용 nexa-color.js 창을 띄우는 자리 - 고른 값으로 apply 를 부른다) ·
+//        focus() - 고른 뒤 편집 상자로 초점을 돌려놓는다(직접 고르기의 색 입력이 초점을 가져갔을 때)
 //   NexaFormat.sync(host, marks)  → 지금 선택의 서식(editor.state().marks)대로 단추에 on 표시
 (function (root) {
   "use strict";
   const DEFS = {
     b: ["<b>가</b>", "굵게 (Ctrl+B)"], i: ["<i>가</i>", "기울임 (Ctrl+I)"], u: ["<u>가</u>", "밑줄 (Ctrl+U)"], s: ["<s>가</s>", "취소선"],
-    sup: ["x²", "위 첨자"], sub: ["x₂", "아래 첨자"], c: [null, "강조 색"], hl: [null, "형광펜"],
+    sup: ["x²", "위 첨자"], sub: ["x₂", "아래 첨자"], c: [null, "글자색"], hl: [null, "형광펜"],
   };
   const VALUES = { c: "primary", hl: "#fff59d" };
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -27,6 +29,17 @@
       const ed = editor(); if (!ed) return;
       e.preventDefault();
       const k = b.dataset.mark;
+      if ((k === "c" || k === "hl") && opts.pick) {  // 색을 고른다 - 창을 여는 지금의 선택을 기억해 두었다가 고른 뒤 그 구간에 건다
+        const sel = ed.selection ? ed.selection() : null, st = ed.state ? ed.state().marks : {};
+        opts.pick(k, b, (v) => {
+          const e2 = editor(); if (!e2) return;
+          if (opts.focus) opts.focus();
+          if (sel && e2.select && !(e2.selection && e2.selection())) e2.select(sel.a, sel.f);
+          e2.setMark(k, v || null);
+          if (opts.after) opts.after(k);
+        }, st ? st[k] : undefined);
+        return;
+      }
       if (k === "c" || k === "hl") ed.toggle(k, typeof vals[k] === "function" ? vals[k]() : vals[k]); else ed.toggle(k);
       if (opts.after) opts.after(k);
     };

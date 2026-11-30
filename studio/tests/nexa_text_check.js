@@ -80,8 +80,10 @@ for (const [name, runs] of [["굵게 + 밑줄 + 형광", [{ t: "가", b: true, u
   eq("runs → 표기 → runs 그대로: " + name, P2(T.toMarkup(runs)), T.markupRuns(runs));
 }
 eq("표기로 못 적는 조합은 달라진다(굵게와 기울임만 겹침) - 부르는 쪽이 알아낸다", J(P2(T.toMarkup([{ t: "가", b: true, i: true }]))) !== J([{ t: "가", b: true, i: true }]), true);
-eq("대괄호 꼴은 하나만(링크 > 색 > 형광) - 깨진 글을 만들지 않고, 빠진 서식은 견줘서 알 수 있다", [T.toMarkup([{ t: "가", link: "#2", c: "s2", hl: "warn" }]), T.toMarkup([{ t: "가", c: "s2", hl: "warn" }]), J(P2(T.toMarkup([{ t: "가", link: "#2", c: "s2" }]))) !== J([{ t: "가", c: "s2", link: "#2" }])],
-   ["[[link:#2|가]]", "[[s2|가]]", true]);
+eq("대괄호 꼴 - 링크가 있으면 링크만(깨진 글을 만들지 않고, 빠진 서식은 견줘서 알 수 있다) · 색 + 형광은 한 꼴로", [T.toMarkup([{ t: "가", link: "#2", c: "s2", hl: "warn" }]), T.toMarkup([{ t: "가", c: "s2", hl: "warn" }]), J(P2(T.toMarkup([{ t: "가", link: "#2", c: "s2" }]))) !== J([{ t: "가", c: "s2", link: "#2" }])],
+   ["[[link:#2|가]]", "[[s2,bg:warn|가]]", true]);
+eq("색 + 형광 왕복 - [[색,bg:색|글]] 을 풀면 둘 다 남고 다시 적으면 같은 글(토큰 · hex · 굵게와 겹침)", ["[[s2,bg:warn|가]]", "앞 [[#c00000,bg:#fff59d|빨강 형광]] 뒤", "**[[s1,bg:s2|굵은 색 형광]]**"].map((m) => [J(P2(m).filter((r) => r.c).map((r) => [r.c, r.hl])), T.toMarkup(P2(m)) === m]),
+   [[J([["s2", "warn"]]), true], [J([["#c00000", "#fff59d"]]), true], [J([["s1", "s2"]]), true]]);
 eq("표기에 없는 서식은 뺀다(글꼴·크기·윗주·각주 · 밑줄 종류)", T.markupRuns([{ t: "가", font: "mono", size: 12, ruby: "x", fn: "y", u: "double", b: true }]), [{ t: "가", b: true, u: true }]);
 // 글자처럼 놓인 그림(img 조각) - 글은 늘 U+FFFC 한 글자 · 이웃과 합치지 않음 · 서식이 번지지 않음 · 슬라이드 표기로 새지 않음
 const O = T.OBJ, IM = { src: "assets/a.png", w: 20 };
