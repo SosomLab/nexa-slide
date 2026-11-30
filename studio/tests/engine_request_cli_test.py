@@ -117,5 +117,86 @@ x = er.update(rid, status="applied", by="admin", appliedCommit=git("rev-parse", 
 check("병합 뒤 applied → 통과", x.get("status") == "applied" and show(rid).get("appliedAt"), x)
 rm_repo()
 
+# ---- 처리 커밋의 내용이 이미 main 에 있으면(cherry-pick 등 다른 경로) 들어간 것으로 · 완료 요청은 저절로 적용됨(04a9864 - 엔진 카드 "배포 불필요")
+REPO.mkdir()
+git("init", "-q", "-b", "main")
+(REPO / "a.txt").write_text("a", encoding="utf-8"); git("add", "a.txt"); git("commit", "-q", "-m", "a")
+(REPO / "studio").mkdir(); (REPO / "studio" / "x.py").write_text("x = 1\n", encoding="utf-8"); git("add", "studio/x.py"); git("commit", "-q", "-m", "py")
+base2 = git("rev-parse", "--short", "HEAD")
+git("checkout", "-q", "-b", "engine-dev")
+(REPO / "c.txt").write_text("c", encoding="utf-8"); git("add", "c.txt"); git("commit", "-q", "-m", "c")
+picked = git("rev-parse", "--short", "HEAD")
+(REPO / "d.txt").write_text("d", encoding="utf-8"); git("add", "d.txt"); git("commit", "-q", "-m", "d")
+real = git("rev-parse", "--short", "HEAD")
+git("checkout", "-q", "main"); (REPO / "m.txt").write_text("m", encoding="utf-8"); git("add", "m.txt"); git("commit", "-q", "-m", "m")  # main 이 앞서 나가 있어야 cherry-pick 이 다른 커밋이 된다(부모가 같으면 같은 커밋이 되어 그냥 조상이 된다)
+git("cherry-pick", picked)
+git("checkout", "-q", "-b", "side", base2); git("merge", "-q", "--no-ff", "-m", "merge main into side", "main")
+mrg = git("rev-parse", "--short", "HEAD")
+git("checkout", "-q", "main")
+er.ENGINE = REPO
+lp = (er.landed(base2), er.landed(picked), er.landed(real), er.landed("abc1234"), er.landed(None), er.landed("--help"), er.landed(mrg))
+check("landed: 조상 True · cherry-pick 된 커밋 True · 안 들어간 커밋 False · 모르는 해시 · None · '--help' 는 None", lp[:6] == (True, True, False, None, None, None), (lp, base2, picked, real))
+print("     참고 - main 을 받아 넣은 병합 커밋의 landed:", lp[6], "(처리 커밋이 이런 병합 커밋이면 unmerged 가 막는다 - 처리 커밋은 보통 병합이 아니다)")
+check("unmerged = landed False 만(cherry-pick 된 커밋은 막지 않음 · 안 들어간 커밋은 막음 · 모름은 막지 않음)", er.unmerged(picked) is False and er.unmerged(real) is True and er.unmerged("abc1234") is False and er.unmerged(None) is False)
+# settle - 원 요청 재개를 세고, 큐는 이 시험의 격리 폴더
+calls = []
+_ro = er.resume_origin
+er.resume_origin = lambda item, status: calls.append((item["id"], status)) or True
+ids = {}
+for name, cm, st_ in (("들어간 완료", picked, "done"), ("안 들어간 완료", real, "done"), ("처리 중", picked, "working"), ("대기", None, "open")):
+    rid_ = er.add(name, kind="cli")["id"]; ids[name] = rid_
+    if st_ in ("working", "done"):
+        er.update(rid_, status="working", by="t")
+    if st_ == "done":
+        er.update(rid_, status="done", by="t", commit=cm, branch="engine-dev")
+calls.clear()
+old = er._LOADED - 3600
+os.utime(REPO / "studio" / "x.py", (old, old))
+er._SETTLED[0] = 0
+got = er.settle()
+head2 = git("rev-parse", "--short", "HEAD")
+a_ = show(ids["들어간 완료"]); hist = a_.get("history") or []
+check("settle: 내용이 들어간 완료 요청만 적용됨(by auto · appliedCommit = HEAD) · 안 들어간 완료 · 처리 중 · 대기는 그대로",
+      got == [ids["들어간 완료"]] and a_.get("status") == "applied" and a_.get("appliedCommit") == head2 and any((h.get("by") == "auto") for h in hist if isinstance(h, dict))
+      and show(ids["안 들어간 완료"]).get("status") == "done" and show(ids["처리 중"]).get("status") == "working" and show(ids["대기"]).get("status") == "open",
+      json.dumps({"got": got, "a": {k: a_.get(k) for k in ("status", "appliedCommit")}, "hist": hist[-2:] if hist else None}, ensure_ascii=False)[:400])
+check("settle: 원 요청 재개(resume_origin)는 적용된 그 요청에 한 번만", calls == [(ids["들어간 완료"], "applied")], calls)
+check("settle: 10초 안에 다시 부르면 빈 목록", er.settle() == [])
+rid_ = er.add("코드가 바뀐 뒤", kind="cli")["id"]; er.update(rid_, status="working", by="t"); er.update(rid_, status="done", by="t", commit=picked, branch="engine-dev")
+new = er._LOADED + 3600
+os.utime(REPO / "studio" / "x.py", (new, new))
+er._SETTLED[0] = 0
+check("settle: 프로세스가 읽은 뒤 studio/*.py 가 바뀌었으면(재시작 전) 아무것도 안 함", er.settle() == [] and show(rid_).get("status") == "done")
+er.resume_origin = _ro
+# git_info().landed · plan().noop - 임시 저장소의 engine-dev worktree
+os.environ.setdefault("NEXA_SLIDE_WORKSPACE", str(STUDIO.parent / "example"))  # wsession 을 불러오려면 작업 공간이 있어야 한다(읽기만)
+import wsession  # noqa: E402
+import engine_deploy as ed  # noqa: E402
+
+
+def wt_for(branch):
+    wt = REPO / ".claude" / "worktrees" / "engine-dev"
+    if wt.exists():
+        git("worktree", "remove", "--force", str(wt))
+    git("branch", "-f", "engine-dev", branch)
+    git("worktree", "add", "-q", str(wt), "engine-dev")
+    prof = wsession.EngineProfile(); prof.engine = REPO; prof.cwd = wt
+    ed.ENGINE = REPO; ed.WORKTREE = wt
+    gi = prof.git_info(); pl = ed.plan(fetch=False)
+    return gi, pl
+
+
+git("branch", "-q", "only-picked", picked)       # main 에 cherry-pick 된 커밋 하나뿐인 브랜치
+git("branch", "-q", "with-real", real)           # 진짜 변경(d.txt)이 있는 브랜치
+git("checkout", "-q", "-b", "picked-then-main", picked); git("merge", "-q", "--no-ff", "-m", "merge main", "main"); git("checkout", "-q", "main")  # cherry-pick 된 커밋 + main 받기
+res = {k: wt_for(b) for k, b in (("picked", "only-picked"), ("real", "with-real"), ("pmain", "picked-then-main"), ("side", "side"))}
+brief = {k: {"ahead": gi.get("ahead"), "landed": gi.get("landed"), "noop": pl.get("noop"), "files": pl.get("files"), "blk": [b for b in pl.get("blockers") or [] if "배포할 변경이 없다" in b][:1]} for k, (gi, pl) in res.items()}
+check("git_info.landed · plan.noop - 진짜 변경이 있는 브랜치는 False · False", brief["real"]["landed"] is False and brief["real"]["noop"] is False, brief)
+check("git_info.landed · plan.noop - main 만 받아 넣은 브랜치(+1 병합 커밋 · 파일 0) · cherry-pick 된 커밋 뒤 main 을 받은 브랜치 → True · True · blockers '배포할 변경이 없다'",
+      all(brief[k]["landed"] is True and brief[k]["noop"] is True and brief[k]["blk"] for k in ("side", "pmain")), brief)
+print("     참고 - cherry-pick 된 커밋만 있고 main 을 받지 않은 브랜치:", brief["picked"])
+git("worktree", "remove", "--force", str(REPO / ".claude" / "worktrees" / "engine-dev"))
+rm_repo()
+
 print("\n실패:", ", ".join(FAILS) if FAILS else "없음")
 sys.exit(1 if FAILS else 0)
