@@ -630,6 +630,9 @@
       if (box.innerHTML !== h) box.innerHTML = h;
     }
   }
+  /** 요청·변경 표시가 바뀐 뒤 - 쪽 나눔이 자리를 다시 잡은 다음에 센다(바로 세면 문서를 다시 읽은 직후 앞쪽 카드에 잠깐 붙는다) */
+  let badgeT = 0;
+  function railBadgesSoon() { if (!railOn()) return; clearTimeout(badgeT); badgeT = setTimeout(railBadges, 300); }
   /** 쪽 나눔이 끝날 때마다 불린다 - 치는 동안은 미루고 잠깐 멈추면 다시 그린다 */
   function railSoon(ms) { if (!railOn()) return; clearTimeout(railT); railT = setTimeout(drawRail, ms === undefined ? 500 : ms); }
   function toggleRail(show) {
@@ -1080,7 +1083,7 @@
         if (T.isText(b)) { cur = ed; ed.focus(); ed.select({ id: b.id, off: 0 }, { id: b.id, off: 0 }); }
         return true;
       },
-      marks: (map) => { for (const el of $("#ed").children) el.classList.toggle("chg-on", !!el.dataset.id && map.has(el.dataset.id)); railBadges(); },
+      marks: (map) => { for (const el of $("#ed").children) el.classList.toggle("chg-on", !!el.dataset.id && map.has(el.dataset.id)); railBadgesSoon(); },
       restore: async (d, file) => {  // 기록의 문서로 - 실행 취소에 남기고, 저장은 원장에 action restore 로
         if (!d || d.kind !== "page" || !Array.isArray(d.blocks) || !d.blocks.length) { toast("기록을 읽지 못했습니다(페이지 문서가 아님)"); return false; }
         snapshot("restore"); S.deck = d; cur = ed; S.pick = null; pickObj(null);
@@ -1206,7 +1209,7 @@
       buildBody: () => { const ids = reqBlocks(), body = { slide: ids[0] || null }; if (ids.length) { body.element = ids[0]; if (ids.length > 1) body.elements = ids.slice(0, 50); } return body; },
       beforeSend: async () => { stopSave(); if (S.dirty) await save(); },  // 세션이 지금 화면 내용을 보고 고치게 먼저 저장
       emptyText: () => "최근 요청이 없습니다<br>문단을 고르고 위에 적어 보내세요.",
-      onRender: (info) => { $("#sideBtn").title = "오른쪽 패널 접기/펴기 (Ctrl+\\)" + (info.open ? ` · 열린 AI 요청 ${info.open}건` : ""); railBadges(); },
+      onRender: (info) => { $("#sideBtn").title = "오른쪽 패널 접기/펴기 (Ctrl+\\)" + (info.open ? ` · 열린 AI 요청 ${info.open}건` : ""); railBadgesSoon(); },
       onDeckChanged: () => poll(),
     });
     if (!PANEL) return;
