@@ -13,57 +13,15 @@
 <script src="lightbox.js"></script>
 <script src="search.js"></script>
 <!-- 시트 편집 화면(docs/sheets.md) - 표시 언어(i18n.js)는 싣지 않는다: 셀 글(데이터)까지 사전으로 바뀌기 때문(i18n 은 DOM 글을 통째로 바꾼다) -->
+<link rel="stylesheet" href="nexa-shell.css">
 <style>
-  :root {
-    --p: #A91F24; --pc: #FFDAD6; --onpc: #410004;
-    --bg: #F4F1F1; --card: #FFFFFF; --tone: #F2EFEF; --tone2: #ECE8E8; --ink: #1F1B1B; --ink2: #534343; --line: #D8C2C0;
-    --ok: #146C2E; --okc: #C4EED0; --warnc: #FFDEA6; --warn: #7D5700; --info: #0B4A9E; --infoc: #D6E3FF; --err: #BA1A1A;
-    --r: 16px; --font: "Malgun Gothic", "맑은 고딕", sans-serif;
-    --sh1: 0 1px 2px rgba(0,0,0,.08); --sh2: 0 6px 24px rgba(0,0,0,.16);
-    --grid: #E1DCDC; --hd: #F5F2F2; --hdOn: #FFDAD6; --sel: #1A73E8; --selFill: rgba(26,115,232,.10);
-  }
-  * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; }
-  body { background: var(--bg); color: var(--ink); font: 13px/1.45 var(--font); display: flex; flex-direction: column; overflow: hidden; }
-  button, select, input, textarea { font: inherit; color: inherit; }
-  button { cursor: pointer; }
-  .chip { border: 0; background: var(--tone); border-radius: 999px; padding: 6px 14px; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; text-decoration: none; }
-  .chip:hover { background: var(--tone2); }
-  .chip.primary { background: var(--p); color: #fff; font-weight: 700; }
-  .chip.primary:hover { filter: brightness(1.08); }
-  .chip.sm { padding: 3px 10px; font-size: 12px; }
-  .chip:disabled { opacity: .45; cursor: default; }
-  .ib { border: 0; background: none; border-radius: 8px; height: 30px; min-width: 30px; padding: 0 7px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; white-space: nowrap; }
-  .ib:hover { background: var(--tone); }
-  .ib.on { background: var(--ink); color: #fff; }
-  .ib:disabled { opacity: .4; cursor: default; }
-  .vsep { width: 1px; align-self: stretch; background: var(--line); margin: 4px 4px; flex: none; }
+  /* 색·그림자 토큰 · 바탕 · 칩·아이콘 단추 · 머리줄 · 상태·세션 칩 · 메뉴 = 공용 nexa-shell.css(PG-012) - 여기는 시트 화면만의 것 */
+  :root { --grid: #E1DCDC; --hd: #F5F2F2; --hdOn: #FFDAD6; --sel: #1A73E8; --selFill: rgba(26,115,232,.10); }
   /* ---------- 머리줄 ---------- */
-  header { display: flex; align-items: center; gap: 8px; padding: 6px 12px; background: var(--card); box-shadow: var(--sh1); z-index: 6; min-height: 48px; }
   header h1 { font-size: 14px; margin: 0 4px 0 2px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 32vw; }
   header h1 .k { color: var(--ok); margin-right: 4px; }
-  header .sp { flex: 1; }
-  #status { min-width: 80px; justify-content: center; }
-  #status.saved { background: var(--okc); color: var(--ok); }
-  #status.dirty { background: var(--warnc); color: var(--warn); }
-  #status.conflict, #status.error { background: var(--pc); color: var(--p); font-weight: 700; }
-  #sessChip.on { background: var(--okc); color: var(--ok); }
-  #sessChip.busy { background: var(--infoc); color: var(--info); }
-  #sessChip.off { background: var(--tone2); color: var(--ink2); }
-  #sessChip .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
-  #sessChip { cursor: pointer; }
   /* 웹 AI 세션 - 시작 창 · 진행 패널 · 턴 로그(wsession.js) - 편집기 index.html 과 같은 규칙 */
-  #sessDlg { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 110; display: none; align-items: center; justify-content: center; }
-  #sessDlg.show { display: flex; }
-  #sessDlg .box { background: #fff; border-radius: 18px; padding: 18px 22px; width: min(640px, 94vw); max-height: 86vh; overflow-y: auto; box-shadow: var(--sh2); display: flex; flex-direction: column; gap: 10px; }
   #sessDlg .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-  #sessDlg label.f { display: block; font-weight: 700; font-size: 12px; margin: 6px 0 3px; }
-  #sessDlg select, #sessDlg input[type=text] { font: inherit; padding: 6px 9px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
-  #sessDlg .ev { font: 12px Consolas, monospace; background: var(--tone); border-radius: 10px; padding: 8px 10px; max-height: 46vh; overflow-y: auto; white-space: pre-wrap; word-break: break-all; }
-  #sessDlg .ev .e { padding: 1px 0; border-bottom: 1px dashed var(--tone2); }
-  #sessDlg .ev .e.err, #sessDlg .ev .e.warn { color: var(--err); }
-  #sessDlg .ev .e.turn\.end { color: var(--ok); }
-  #sessDlg .hint { color: var(--ink2); font-size: 12px; }
   .menu > div[data-i] .hint { color: var(--ink2); font-size: 12px; }
   .hint { color: var(--ink2); font-size: 12px; }
   .spin { display: inline-block; width: 10px; height: 10px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: sp 0.8s linear infinite; vertical-align: -1px; }
@@ -372,13 +330,7 @@
   #reqList .req.cur { outline: 2px solid var(--sel); }
   #reqHint .warn { color: var(--warn); }
   /* 팝업 메뉴·토스트 */
-  .menu { position: fixed; z-index: 60; background: #fff; border-radius: 12px; box-shadow: var(--sh2); padding: 6px; min-width: 190px; max-height: 70vh; overflow-y: auto; }
-  .menu button { display: flex; width: 100%; text-align: left; border: 0; background: none; padding: 6px 10px; border-radius: 8px; gap: 10px; align-items: center; }
-  .menu button:hover:not(:disabled) { background: var(--tone); }
-  .menu button:disabled { opacity: .4; cursor: default; }
-  .menu button .k { margin-left: auto; color: var(--ink2); font-size: 11px; }
-  .menu hr { border: 0; border-top: 1px solid var(--tone2); margin: 4px 2px; }
-  .menu .h { font-size: 11px; color: var(--ink2); padding: 4px 10px 2px; font-weight: 700; }
+  .menu { min-width: 190px; }
   #toast { position: fixed; left: 50%; bottom: 60px; transform: translateX(-50%); background: #322F2F; color: #fff; border-radius: 10px; padding: 8px 16px; opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 100; max-width: 80vw; white-space: pre-line; }
   #tabs button.t.hid { opacity: .5; font-style: italic; }  /* 엑셀에서 숨긴 시트 */
   #toast.show { opacity: 1; }
