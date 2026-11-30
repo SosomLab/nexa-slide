@@ -1821,7 +1821,7 @@
     $("#ed").addEventListener("keydown", (e) => {
       if ((e.key !== "ArrowRight" && e.key !== "ArrowLeft") || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
       const s0 = ed.selection(); if (!s0) return;
-      const inPart = (n) => !!(n && (n.nodeType === 1 ? n : n.parentElement) && (n.nodeType === 1 ? n : n.parentElement).closest(".pg-colpart"));
+      const inPart = (n) => { const x = n && (n.nodeType === 1 ? n : n.parentElement); return (x && x.closest(".pg-colpart")) || null; };  // 커서가 든 조각(없으면 null) - 조각에서 다음 조각으로 넘어간 것도 경계를 넘은 것
       const g0 = getSelection(), p0 = inPart(g0.focusNode), host = (g0.focusNode && (g0.focusNode.nodeType === 1 ? g0.focusNode : g0.focusNode.parentElement) || document.body).closest("#ed > [data-id]");
       if (!host || !host.querySelector(".pg-colpart")) return;
       const dir = e.key === "ArrowRight" ? "forward" : "backward";
