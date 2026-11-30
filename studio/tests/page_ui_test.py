@@ -2156,9 +2156,9 @@ def enlong_steps():
              ENW + "const pt=qa('#printPages .pg-endnotes'); const vis=pt.map(b=>{ const pp=b.closest('.pg-printpage').getBoundingClientRect(); return [...b.querySelectorAll('tr.pg-en-item')].filter(r=>{ const x=r.getBoundingClientRect(); return x.height>0&&x.top>=pp.top-1&&x.bottom<=pp.bottom+1; }).length; }); const sum=vis.reduce((a,b)=>a+b,0); "
                    "return (sum===90&&pt.every(b=>b.tagName==='TABLE'))||J({vis,sum,tags:pt.map(b=>b.tagName)});",
              cdp=[{"method": "Emulation.setEmulatedMedia", "params": {"media": "print"}, "wait": 300}]),
-        step("  화면 매체 → afterprint → 사본 없음 · 1단으로 되돌림 · 끝에 옆 패널 기억을 지운다",
-             ENW + "window.dispatchEvent(new Event('afterprint')); await w(700); const n=qa('#printPages .pg-printpage').length; S.deck.page.columns={count:1}; E.ed.refresh(); S.dirty=true; E.flow.rerun(); await w(1500); try{localStorage.removeItem('nexaPageSide');localStorage.removeItem('nexa-pageSideTab');}catch(e){} "
-                   "return (n===0&&!q('#ed > .pg-endnotes').classList.contains('pg-coltable'))||J({n,cls:q('#ed > .pg-endnotes').className});",
+        step("  화면 매체 → afterprint → 사본 없음 · 1단으로 되돌리고 저장(다음 문서로 갈 때 '저장 안 됨' 경고가 뜨지 않게) · 끝에 옆 패널 기억을 지운다",
+             ENW + "window.dispatchEvent(new Event('afterprint')); await w(700); const n=qa('#printPages .pg-printpage').length; S.deck.page.columns={count:1}; E.ed.refresh(); S.dirty=true; E.flow.rerun(); await w(1500); await E.save(); await w(900); try{localStorage.removeItem('nexaPageSide');localStorage.removeItem('nexa-pageSideTab');}catch(e){} "
+                   "return (n===0&&!q('#ed > .pg-endnotes').classList.contains('pg-coltable')&&!S.dirty&&q('#status').textContent==='저장됨')||J({n,cls:q('#ed > .pg-endnotes').className,dirty:S.dirty,st:q('#status').textContent});",
              cdp=[{"method": "Emulation.setEmulatedMedia", "params": {"media": "screen"}, "wait": 200}]),
     ]
 
