@@ -11,6 +11,14 @@
     const $ = (s) => document.querySelector(s);
     const esc = opts.esc || ((s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]));
     const base = opts.base || "";
+    // 한 줄 도구줄(#tools 페이지·시트 · #ftb 슬라이드)이 넘쳐 가로 스크롤이 생겼으면 마우스 휠(세로)로도 넘긴다 - 세 화면 같은 동작
+    for (const el of document.querySelectorAll("#tools, #ftb")) {
+      el.addEventListener("wheel", (e) => {
+        if (e.ctrlKey || e.shiftKey || Math.abs(e.deltaY) <= Math.abs(e.deltaX) || el.scrollWidth <= el.clientWidth + 1) return;
+        const before = el.scrollLeft; el.scrollLeft += e.deltaY;
+        if (el.scrollLeft !== before) e.preventDefault();  // 끝에 닿았으면 그대로 둔다(화면 스크롤로 넘어가게)
+      }, { passive: false });
+    }
 
     /** 서버 요청 → { ok, status, data, headers }. JSON 본문은 body 로(undefined 면 본문 없음) */
     async function api(method, url, body) {
