@@ -275,7 +275,9 @@
       const w = doc.createTreeWalker(el, 4 /* SHOW_TEXT */), rg = doc.createRange(), rects = []; let n; it.nodes = []; it.offs = [];
       while ((n = w.nextNode())) {
         const part = n.parentElement && n.parentElement.closest(".pg-colpart"), dy = part && el.contains(part) ? (part._dy || 0) * it.z : 0;  // 단 조각이 세로로 옮겨 보이는 만큼(화면 px)
-        it.nodes.push(n); it.offs.push(dy); rg.selectNodeContents(n);
+        it.nodes.push(n); it.offs.push(dy);
+        const im = imgOf(n);  // 글자처럼 놓인 그림 - 숨긴 자리 글자 대신 그림의 사각형(큰 그림이 낀 줄은 그만큼 높다)
+        if (im) rg.selectNode(im); else rg.selectNodeContents(n);
         for (const r of rg.getClientRects()) {
           if (!(r.width > 0 && r.height > 0)) continue;
           const sub = gaps.reduce((a, g) => a + (g.top < r.top ? g.h : 0), 0);
@@ -297,6 +299,11 @@
       }
       return (it.lines = lines);
     }
+    /** 텍스트 노드가 글자처럼 놓인 그림(.nt-img)의 자리 글자면 그 그림 요소(img - 없으면 .nt-img) */
+    function imgOf(n) {
+      const sp = n && n.parentElement && n.parentElement.closest(".nt-img"); if (!sp) return null;
+      return sp.querySelector("img") || sp;
+    }
     /** k 번째 줄의 첫 글자 위치(문단 안의 글자 수) - 글자의 세로 가운데가 줄 경계 아래인 첫 글자를 이분 탐색으로 */
     function offsetOfLine(it, k) {
       const L = it.lines, bound = (L[k - 1].rawBottom + L[k].rawTop) / 2, nodes = it.nodes, starts = []; let N = 0;
@@ -306,7 +313,8 @@
         for (; o >= 0; o--) {
           let i = starts.length - 1; while (i > 0 && starts[i] > o) i--;
           const local = o - starts[i]; if (local >= nodes[i].data.length) continue;
-          rg.setStart(nodes[i], local); rg.setEnd(nodes[i], local + 1);
+          const im = imgOf(nodes[i]);  // 그림 글자 - 그림의 사각형으로(숨긴 자리 글자는 사각형이 없다)
+          if (im) rg.selectNode(im); else { rg.setStart(nodes[i], local); rg.setEnd(nodes[i], local + 1); }
           for (const r of rg.getClientRects()) if (r.height > 0) return (r.top + r.bottom) / 2 - (it.offs ? it.offs[i] : 0);
         }
         return -Infinity;
@@ -399,9 +407,10 @@
         const w0 = doc.createTreeWalker(el, 4); let n0, left0 = b.off;
         while ((n0 = w0.nextNode())) { if (left0 < n0.data.length) break; left0 -= n0.data.length; }
         if (!n0 || (n0.parentElement && n0.parentElement.closest(".pg-colpart"))) return;
-        const run = n0.parentNode === el ? n0 : n0.parentNode; let first;
+        const img0 = n0.parentElement && n0.parentElement.closest(".nt-img");  // 글자처럼 놓인 그림 - 그 span 이 통째로 한 단위(길이 1 이라 늘 앞에서 나뉜다)
+        const run = img0 || (n0.parentNode === el ? n0 : n0.parentNode); let first;
         if (run.parentNode !== el) return;  // 글 조각이 문단의 직계가 아니다(예상 밖의 구조) - 나누지 않는다
-        if (left0 === 0 && !n0.previousSibling) first = run;
+        if (img0 || (left0 === 0 && !n0.previousSibling)) first = run;
         else {
           const tail0 = left0 === 0 ? n0 : n0.splitText(left0);
           if (run === n0) first = tail0;
@@ -422,7 +431,10 @@
       const w = doc.createTreeWalker(el, 4); let n, left = b.off;
       while ((n = w.nextNode())) { if (left < n.data.length) break; left -= n.data.length; }
       if (!n) return;
+      const img = n.parentElement && n.parentElement.closest(".nt-img");  // 글자처럼 놓인 그림 - 그림 span 을 단위로 그 앞에 끼운다(안쪽 글자 span 은 문단의 직계가 아니다)
+      if (img) { if (img.parentNode) img.parentNode.insertBefore(g, img); return; }
       const span = n.parentNode === el ? n : n.parentNode;
+      if (span.parentNode !== el) { if (span.parentNode) span.parentNode.insertBefore(g, span); return; }  // 예상 밖의 구조(단 조각 안 등) - 조각을 쪼개지 않고 그 앞에
       if (left === 0 && !n.previousSibling) { el.insertBefore(g, span); return; }
       const tail = left === 0 ? n : n.splitText(left);
       if (span === n) { el.insertBefore(g, tail); return; }

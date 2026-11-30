@@ -83,6 +83,54 @@ eq("표기로 못 적는 조합은 달라진다(굵게와 기울임만 겹침) -
 eq("대괄호 꼴은 하나만(링크 > 색 > 형광) - 깨진 글을 만들지 않고, 빠진 서식은 견줘서 알 수 있다", [T.toMarkup([{ t: "가", link: "#2", c: "s2", hl: "warn" }]), T.toMarkup([{ t: "가", c: "s2", hl: "warn" }]), J(P2(T.toMarkup([{ t: "가", link: "#2", c: "s2" }]))) !== J([{ t: "가", c: "s2", link: "#2" }])],
    ["[[link:#2|가]]", "[[s2|가]]", true]);
 eq("표기에 없는 서식은 뺀다(글꼴·크기·윗주·각주 · 밑줄 종류)", T.markupRuns([{ t: "가", font: "mono", size: 12, ruby: "x", fn: "y", u: "double", b: true }]), [{ t: "가", b: true, u: true }]);
+// 글자처럼 놓인 그림(img 조각) - 글은 늘 U+FFFC 한 글자 · 이웃과 합치지 않음 · 서식이 번지지 않음 · 슬라이드 표기로 새지 않음
+const O = T.OBJ, IM = { src: "assets/a.png", w: 20 };
+const withImg = T.insertImage([{ t: "앞뒤", b: true }], 1, IM);
+eq("그림 - 넣기: 길이 1 조각 · 앞뒤 글의 서식을 잇지 않는다", withImg, [{ t: "앞", b: true }, { t: O, img: IM }, { t: "뒤", b: true }]);
+eq("그림 - 길이·글(모형 길이 = 그림 한 글자)", [T.length(withImg), T.text(withImg)], [3, "앞" + O + "뒤"]);
+eq("그림 - 같은 그림 둘이 이웃해도 합치지 않는다", T.normalize([{ t: O, img: IM }, { t: O, img: IM }]), [{ t: O, img: IM }, { t: O, img: IM }]);
+eq("그림 - 그림 조각의 글은 U+FFFC 한 글자로 · 그림 없는 U+FFFC 는 지운다 · 객체 아닌 img 는 글", T.normalize([{ t: "xx", img: IM }, { t: "가" + O + "나" }, { t: O }, { t: "다", img: "z" }]),
+   [{ t: O, img: IM }, { t: "가나다" }]);
+eq("그림 - 바로 뒤에서 치면 그림이 번지지 않는다(앞 글자가 그림)", T.insertText(withImg, 2, "X"), [{ t: "앞", b: true }, { t: O, img: IM }, { t: "X뒤", b: true }]);
+eq("그림 - 그 자리 서식(marksAt)·공통 서식에 img 가 없다(그림 뒤 = 그림 앞 글의 서식 · 머리의 그림 = 뒤 글)", [T.marksAt(withImg, 2), T.commonMarks(withImg, 1, 2), T.commonMarks(withImg, 0, 3), T.marksAt([{ t: O, img: IM }, { t: "가", i: true }], 1)], [{ b: true }, {}, {}, { i: true }]);
+eq("그림 - 그림을 골라 치면 글이 되고 그림은 지워진다", T.replaceText(withImg, 1, 2, "Z"), [{ t: "앞Z뒤", b: true }]);
+eq("그림 - 앞에서 치면 그림이 뒤로 밀린다", T.insertText(withImg, 1, "가"), [{ t: "앞가", b: true }, { t: O, img: IM }, { t: "뒤", b: true }]);
+eq("그림 - setMark/toggleMark 로 img 를 걸 수 없다", [T.setMark([{ t: "가" }], 0, 1, "img", IM), T.toggleMark([{ t: "가" }], 0, 1, "img", IM)], [[{ t: "가" }], [{ t: "가" }]]);
+eq("그림 - 굵게는 그림 조각에도 걸리지만 합치지 않고 · 윗주·각주는 그림에 안 붙는다", [T.setMark(withImg, 0, 3, "i", true).length, T.setMark(withImg, 1, 2, "ruby", "주"), T.setMark(withImg, 1, 2, "fn", "각주")],
+   [3, withImg, withImg]);
+eq("그림 - 서식 지우기로 그림이 벗겨지지 않는다", T.clearMarks(withImg, 0, 3), [{ t: "앞" }, { t: O, img: IM }, { t: "뒤" }]);
+eq("그림 - 지우기 한 번(Backspace)에 그림 하나", T.remove(withImg, 1, 2), [{ t: "앞뒤", b: true }]);
+eq("그림 - imageAt · setImage(바꾸기 · null 이면 지우기 · 그림 아닌 자리는 그대로)", [!!T.imageAt(withImg, 1), T.imageAt(withImg, 0), T.setImage(withImg, 1, { src: "b.png", w: 30 })[1], T.setImage(withImg, 1, null), T.setImage(withImg, 0, null)],
+   [true, null, { t: O, img: { src: "b.png", w: 30 } }, [{ t: "앞뒤", b: true }], withImg]);
+eq("그림 - 글에 섞인 U+FFFC 는 치기·붙여넣기에서 지운다", [T.insertText([], 0, "a" + O + "b"), T.insertAt([{ id: "p", type: "p", runs: [] }], { id: "p", off: 0 }, O + "가").pos, T.plainToParagraphs("x" + O + "\ny")],
+   [[{ t: "ab" }], { id: "p", off: 1 }, [[{ t: "x" }], [{ t: "y" }]]]);
+eq("그림 - 붙여넣기 서식에 img 가 실려 와도 떼어 낸다", T.plainToParagraphs("가", { b: true, img: IM }), [[{ t: "가", b: true }]]);
+eq("그림 - 문단 나누기·잇기에서 그림이 그대로", T.joinBlocks(...T.splitBlock({ id: "a", type: "p", runs: withImg }, 2, "b")).block.runs, withImg);
+eq("그림 - insertImageAt → 그림 바로 뒤 위치", T.insertImageAt([{ id: "p", type: "p", runs: [{ t: "ab" }] }], { id: "p", off: 1 }, IM).pos, { id: "p", off: 2 });
+eq("그림 - 슬라이드 표기로 새지 않는다(markupRuns 가 버림 · toMarkup)", [T.markupRuns(withImg), T.toMarkup(withImg)], [[{ t: "앞뒤", b: true }], "**앞뒤**"]);
+{ // 그림이 섞인 성질 시험 - 무작위 넣기·지우기·서식 뒤에도 정규화 유지 · 그림 조각은 늘 한 글자 · 모형 글과 같다
+  let rs = [], md = "", bad = "";
+  for (let k = 0; k < 400 && !bad; k++) {
+    const len = T.length(rs), a = rnd(len + 1), b = a + rnd(len - a + 1), op = rnd(5);
+    if (op === 0) { const s = ["가", "ab", " "][rnd(3)]; rs = T.insertText(rs, a, s); md = md.slice(0, a) + s + md.slice(a); }
+    else if (op === 1) { rs = T.insertImage(rs, a, IM); md = md.slice(0, a) + O + md.slice(a); }
+    else if (op === 2) { rs = T.remove(rs, a, b); md = md.slice(0, a) + md.slice(b); }
+    else if (op === 3) rs = T.toggleMark(rs, a, b, ["b", "i"][rnd(2)]);
+    else rs = T.clearMarks(rs, a, b);
+    if (T.text(rs) !== md || J(T.normalize(rs)) !== J(rs) || rs.some((r) => r.img && r.t !== O) || rs.some((r) => !r.img && r.t.includes(O))) bad = `${k}걸음`;
+  }
+  eq("그림 - 섞인 성질 시험 400걸음(글·정규화·그림 한 글자)", bad, "");
+}
+// 그리기 - 그림 조각 DOM(가짜 문서): span.nt-img(고칠 수 없음) > img(주소 = opts.asset · 비율) + 숨긴 자리 글자(텍스트로 남는다 - 위치 셈이 모형과 같게)
+{
+  const mkEl = (tag) => ({ tag, style: {}, dataset: {}, children: [], textContent: "", className: "", classList: { list: [], add(c) { this.list.push(c); } },
+    appendChild(x) { this.children.push(x); }, append(...xs) { this.children.push(...xs); }, replaceChildren() { this.children = []; } });
+  const docF = { createElement: mkEl }, host = mkEl("div"); host.ownerDocument = docF;
+  T.fillRuns(host, [{ t: "가" }, { t: O, img: { src: "assets/a.png", w: 20, h: 10, alt: "설명" } }], { asset: (s) => "/w/" + s });
+  const sp = host.children[1] || { children: [] }, img = sp.children[0] || {}, ch = sp.children[1] || {};
+  eq("그림 - fillRuns: span.nt-img(contenteditable false) · img(src·alt·너비·비율·끌기 막음) · 자리 글자 span", [host.children.length, sp.className, sp.contentEditable, img.tag, img.src, img.alt, img.style.width, img.style.aspectRatio, img.draggable, ch.className, ch.textContent],
+     [2, "nt-img", "false", "img", "/w/assets/a.png", "설명", "20mm", "20 / 10", false, "nt-img-ch", O]);
+}
 eq("줄바꿈에서 줄을 나눈다(서식 유지 · 빈 줄)", T.splitLines([{ t: "가\n나", b: true }, { t: "다\n\n라" }]), [[{ t: "가", b: true }], [{ t: "나", b: true }, { t: "다" }], [], [{ t: "라" }]]);
 n++;
 console.log(fails ? `\n실패 ${fails}` : `\n전부 통과 (${n}사례)`);

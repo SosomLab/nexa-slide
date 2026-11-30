@@ -270,6 +270,11 @@
 .pg-table.pg-coltable tr.pg-headrep.pg-colfirst > * { border-top-width: .5pt; box-shadow: inset 0 1px 0 0 #8a8a8a; }  /* 그림자도 남긴다 - 쪽 머리에서는 윗선이 여백 가림막에 덮여 안 보일 수 있다 */
 #ed .pg-table.pg-coltable tr.pg-colfirst > *:focus-within { box-shadow: inset 0 0 0 1.5px var(--accent); }  /* 편집 중인 칸의 초점 표시가 이긴다 */
 .pg-table.pg-coltable.pg-innerv td:not(:last-child), .pg-table.pg-coltable.pg-innerv th:not(:last-child) { border-right-color: #8a8a8a; }
+.nt-img { display: inline-block; vertical-align: baseline; line-height: 0; max-width: 100%; position: relative; white-space: normal; text-indent: 0; }  /* 글자처럼 놓인 그림 - 아래 끝이 글의 기준선에 놓이고 글과 함께 줄을 따라 흐른다 */
+.nt-img > img { display: block; max-width: 100%; height: auto; user-select: none; }
+.nt-img-ch { position: absolute; left: 0; bottom: 0; width: 0; height: 0; overflow: hidden; font-size: 0; line-height: 0; color: transparent; user-select: none; pointer-events: none; }  /* 위치 셈용 U+FFFC - 보이지 않고 자리도 차지하지 않는다 */
+.nt-img.sel { outline: 2px solid var(--accent, #c8553d); outline-offset: 1px; }
+@media print { .nt-img.sel { outline: none; } }
 .pg-image { margin: 6pt 0; }
 .pg-image img { max-width: 100%; }
 .pg-break { border-top: 1px dashed #b5b5b5; margin: 8pt 0; height: 0; position: relative; }

@@ -239,5 +239,25 @@ check("떠 있는 그림 왕복 - 그림 파일을 꺼냄 · 본문에 그림 �
       len(_fimg) >= 1 and all((o.get("src") or "") in _fimg for o in _fr.get("objects") or []) and not [b for b in _fr["blocks"] if b["type"] == "image"]
       and _P2.validate(_P2.normalize(_fr)) is None and not any("둘러싸기" in w for w in _fw), (list(_fimg), _fw, _P2.validate(_P2.normalize(_fr))))
 
+# 글자처럼 놓인 그림 왕복 - 글이 있는 문단의 inline 그림은 그 자리의 글 조각(img)으로 · 그림만 있는 문단은 지금처럼 그림 블록
+_O = _P2.OBJ
+_ir = _P2.new_page("ir", "글자처럼")
+_ir["blocks"] = [{"id": "p1", "type": "p", "runs": [{"t": "앞 "}, {"t": _O, "img": {"src": "assets/a.png", "w": 20, "h": 10, "alt": "줄 안"}}, {"t": " 뒤", "b": True}]},
+                 {"id": "i1", "type": "image", "src": "assets/a.png", "w": 40},
+                 {"id": "p2", "type": "p", "runs": [{"t": "끝"}]}]
+_irr, _irimg, _ = I.read(_X2.build(_ir, images={"assets/a.png": (png(4, 2), 400, 200)}), doc_id="ir", title="글자처럼")
+_irp = [b for b in _irr["blocks"] if b["type"] == "p"]
+_seq = [("img", r["img"].get("w"), r["img"].get("h"), r["img"].get("alt")) if r.get("img") else (r["t"], bool(r.get("b"))) for r in (_irp[0]["runs"] if _irp else [])]
+check("글자처럼 왕복 - 한 문단 안 글 + 그림 + 글(크기 20×10 · 설명 · 뒤 글 굵게)", _seq == [("앞 ", False), ("img", 20.0, 10.0, "줄 안"), (" 뒤", True)], _seq)
+check("글자처럼 왕복 - 그림만 있는 문단은 그림 블록 그대로(높이 h 를 붙이지 않음)", [b["type"] for b in _irr["blocks"]] == ["p", "image", "p"] and "h" not in _irr["blocks"][1], [(b["type"], b.get("w"), b.get("h")) for b in _irr["blocks"]])
+check("글자처럼 왕복 - 그림 파일을 꺼냄(글 조각의 src 도) · 형식 검사 통과", (_irp[0]["runs"][1]["img"]["src"] if len(_irp[0]["runs"]) > 1 and _irp[0]["runs"][1].get("img") else None) in _irimg and _P2.validate(_irr) is None,
+      (list(_irimg), _P2.validate(_irr)))
+with _tmp.temp_dir("nexa-irun-imp-") as _wsd:  # 작업 공간 경로로 바꾸기 - 블록 그림과 글 조각 그림 모두
+    I.save_images(_irr, _irimg, _wsd, "ir")
+    _srcs = [_irr["blocks"][1]["src"], _irp[0]["runs"][1]["img"]["src"]]
+    check("글자처럼 왕복 - save_images 가 글 조각 그림의 src 도 작업 공간 경로로", all(s.startswith("assets/images/ir-") and (Path(_wsd) / s).is_file() for s in _srcs), _srcs)
+_tt, _, _ = I.read(_X2.build({**_ir, "title": ""}, images={"assets/a.png": (png(4, 2), 400, 200)}), doc_id="ir2")
+check("글자처럼 왕복 - 제목이 없으면 첫 문단 글에서(그림 자리 글자는 빼고)", _P2.OBJ not in _tt["title"], _tt["title"])
+
 print(f"\n실패 {len(fails)}" if fails else f"\n전부 통과 ({n}사례)")
 sys.exit(1 if fails else 0)

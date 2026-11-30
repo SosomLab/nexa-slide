@@ -111,7 +111,7 @@ def _block_text(b):
     if not isinstance(b, dict):
         return ""
     if isinstance(b.get("runs"), list):
-        return "".join(str(r.get("t", "")) for r in b["runs"] if isinstance(r, dict))
+        return "".join("[그림]" if isinstance(r.get("img"), dict) else str(r.get("t", "")) for r in b["runs"] if isinstance(r, dict))  # 글자처럼 놓인 그림은 [그림]
     if b.get("type") == "table":
         return " | ".join(_block_text(x) for row in b.get("rows") or [] for c in row.get("cells") or [] for x in c.get("blocks") or [])
     if b.get("type") == "image":

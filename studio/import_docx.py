@@ -38,6 +38,16 @@ JC = {"center": "center", "right": "right", "end": "right", "both": "justify", "
 MAX_IMAGE = 20 * 1024 * 1024
 
 
+def _has_text(p):
+    """문단에 글이 있나 - 문단의 글 조각(직계 w:r · 링크·삽입 안의 w:r)의 w:t 에 공백 아닌 글자가 하나라도. 글 상자 안의 글은 세지 않는다."""
+    for ch in p:
+        rs = [ch] if ch.tag == W + "r" else ch.findall(W + "r") if ch.tag in (W + "hyperlink", W + "ins") else []
+        for r in rs:
+            if any((t.text or "").strip() for t in r.findall(W + "t")):
+                return True
+    return False
+
+
 def v(el, name, default=None):
     return default if el is None else el.get(W + name, default)
 
@@ -349,7 +359,8 @@ class Reader:
             self._warn("그림의 글 둘러싸기는 옮기지 않았다(글 앞·글 뒤로만 놓인다 - 위아래 둘러싸기는 문단 기준일 때만 옮긴다)")
         return o
 
-    def _image(self, drawing):
+    def _image(self, drawing, with_h=False):
+        """글자처럼 놓인 그림(wp:inline) → 그림 블록 dict. with_h 면 높이(cy)도 읽는다(글 조각 그림 - 비율을 그대로 옮긴다)."""
         inline = drawing.find(WP + "inline")
         if inline is None:
             self._warn("떠 있는 그림·도형·글 상자는 옮기지 않았다(글자처럼 놓인 그림만)")
@@ -361,6 +372,8 @@ class Reader:
         ext_el = inline.find(WP + "extent")
         if ext_el is not None and ext_el.get("cx", "").isdigit():
             b["w"] = round(int(ext_el.get("cx")) / 36000, 1)
+        if with_h and ext_el is not None and ext_el.get("cy", "").isdigit() and int(ext_el.get("cy")) > 0:
+            b["h"] = round(int(ext_el.get("cy")) / 36000, 1)
         alt = (inline.find(WP + "docPr").get("descr") if inline.find(WP + "docPr") is not None else "") or ""
         if alt:
             b["alt"] = alt
@@ -411,6 +424,8 @@ class Reader:
                 b["line"] = round(int(v(sp, "line")) / 240, 2)
         runs, out, field, has_page, boxed, dropped, objs = [], [], None, False, [], False, []
         style_size = st.get("size")
+        # 글이 있는 문단의 inline 그림은 그 자리의 글 조각(글자처럼 놓인 그림)으로, 그림만 있는 문단은 지금처럼 그림 블록으로
+        inline_runs = _has_text(p)
 
         def flush():
             nonlocal runs, b
@@ -468,6 +483,10 @@ class Reader:
                     if runs:
                         flush()
                     out.append({"id": self.new_id("k"), "type": "break", "kind": it["__break"]})
+                elif "__image" in it and inline_runs:
+                    img = self._image(it["__image"], with_h=True)
+                    if img:  # 크기가 0 인 것(w·h)은 빼고 - 없으면 그림 원래 크기
+                        runs.append({"t": page_doc.OBJ, "img": {k: img[k] for k in ("src", "w", "h", "alt") if k in img and (k not in ("w", "h") or 0 < img[k] <= 2000)}})
                 elif "__image" in it:
                     img = self._image(it["__image"])
                     if img:
@@ -717,7 +736,8 @@ def read(data, images=True, doc_id="imported", title=None):
         t = (el.text or "").strip() if el is not None else ""
     if not t:
         first = next((b for b in got["blocks"] if b["type"] == "p" and b["runs"]), None)
-        t = page_doc.runs_text(first["runs"])[:80] if first else doc_id
+        t = page_doc.runs_text(first["runs"]).replace(page_doc.OBJ, "").strip()[:80] if first else doc_id  # 글자처럼 놓인 그림 자리 글자는 빼고
+        t = t or doc_id
     doc = page_doc.new_page(doc_id, t, {"page": got["page"], "blocks": got["blocks"] or None})
     if got.get("objects"):
         doc["objects"] = got["objects"]
@@ -741,6 +761,9 @@ def save_images(doc, images, asset_root, prefix):
     for _, b in page_doc.walk(doc):
         if b.get("type") == "image" and b.get("src") in names:
             b["src"] = names[b["src"]]
+    for _, r in page_doc.run_images(doc):  # 글자처럼 놓인 그림(글 조각 img)
+        if r["img"].get("src") in names:
+            r["img"]["src"] = names[r["img"]["src"]]
 
 
 def main():
