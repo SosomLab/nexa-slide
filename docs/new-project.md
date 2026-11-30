@@ -268,7 +268,7 @@ Windows 에서 `python3` 이 없다면 첫 줄에 “Windows 이고 python3 대�
 }
 ```
 
-인라인 강조: `**굵게**` · `==강조==`(주색 굵게) · `[[토큰|색 글자]]` · `{page}`. 코드는 `code_plan`·`code_excerpt`, 도식은 `flow`·`sequence`·`cards`·`diagram`(Mermaid).
+인라인 강조: `**굵게**` · `==강조==`(주색 굵게) · `[[토큰|색 글자]]` · `[[bg:토큰|형광]]` · `[[색,bg:색|글자색+형광]]`(색 = 토큰 이름 또는 `#rrggbb`) · `{page}`. 코드는 `code_plan`·`code_excerpt`, 도식은 `flow`·`sequence`·`cards`·`diagram`(Mermaid).
 
 ---
 

@@ -2362,6 +2362,12 @@
       else if (t === "al") { const cur = cellObj(sheet(), key(S.cur.r, S.cur.c)).align; applyStyle({ align: cur === b.dataset.v ? undefined : b.dataset.v }); }
       else if (t === "wrap") toggleStyle("wrap");
       else if (t === "clearClr") applyStyle({ color: undefined, fill: undefined });
+      else if (t === "color" || t === "fill") {  // 공용 색 고르기 창 - 값은 #RRGGBB(대문자 - 전과 같은 꼴). 없음 = 그 색만 지운다
+        const bar = $(t === "color" ? "#colorBar" : "#fillBar"), m = /rgb\((\d+), (\d+), (\d+)\)/.exec(bar ? getComputedStyle(bar).backgroundColor : "");
+        const now = m ? "#" + [m[1], m[2], m[3]].map((x) => (+x).toString(16).padStart(2, "0")).join("") : "";
+        NexaColor.open(b, { value: now, noneLabel: t === "color" ? "색 없음(기본 글자색)" : "배경 없음", onPick: (v) => { applyStyle({ [t]: v ? String(v).toUpperCase() : undefined }); focusGrid(); } });
+        return;
+      }
       else if (t === "merge") toggleMerge();
       else if (t === "rowcol") { rowColMenu(b); return; }
       else if (t === "freeze") toggleFreeze();
@@ -2369,8 +2375,6 @@
       else if (t === "border") { openMenu(b, [{ label: "모든 테두리", act: () => applyBorder("all") }, { label: "바깥 테두리", act: () => applyBorder("outline") }, { label: "아래 테두리", act: () => applyBorder("bottom") }, "-", { label: "테두리 없음", act: () => applyBorder("none") }]); return; }
       focusGrid();
     });
-    $("#colorIn").addEventListener("change", (e) => { applyStyle({ color: e.target.value.toUpperCase() }); focusGrid(); });
-    $("#fillIn").addEventListener("change", (e) => { applyStyle({ fill: e.target.value.toUpperCase() }); focusGrid(); });
     $("#fontSel").addEventListener("change", (e) => { applyStyle({ font: e.target.value || undefined }); focusGrid(); });  // 셀 글꼴 - 역할 또는 이름(빈 값 = 문서 기본)
     $("#fontChip").onclick = (e) => fontMenu(e.currentTarget);
     $("#sizeSel").addEventListener("change", (e) => { const n = +e.target.value; applyStyle({ size: n === defSize() ? undefined : n }); focusGrid(); });
