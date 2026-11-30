@@ -41,7 +41,8 @@
 
   // ---------------------------------------------------------------- 공통
   // api · toast · setStatus · banner · openMenu · closeMenu = 공용 뼈대(nexa-shell.js) - 시트·페이지와 같은 것
-  const { api, toast, setStatus, banner, closeMenu, openMenu } = NexaShell.create({
+  let ENG = null;  // 엔진·설정 변경 안내(공용 NexaShell.engineNotice - bind 에서 만든다)
+  const { api, toast, setStatus, banner, closeMenu, openMenu, engineNotice } = NexaShell.create({
     base: BASE, tab: TAB, esc, toastMs: 2200, menuId: "menu", menuFlipGap: 4,
     // "보낼 요청" 바가 떠 있으면 토스트를 그 바로 위에(겹치지 않게), 아니면 기본 자리
     toastBottom: () => { const mb = $("#markbar"); return mb && mb.classList.contains("show") ? `${Math.max(70, window.innerHeight - mb.getBoundingClientRect().top + 10)}px` : ""; },
@@ -237,6 +238,7 @@
   }
   async function checkWorkspace(v) {
     if (!v.deckIds) return;  // 이전 서버
+    if (ENG) await ENG.check(v);  // 엔진·설정 변경 - 세 화면 같은 안내(설정은 아래 applyConfig 로 바로 다시 적용)
     const ids = v.deckIds.join(",");
     const W = S.ws;
     if (!W) { S.ws = { ids, decksVer: v.decksVer, config: v.config, engine: v.engine }; return; }
@@ -253,18 +255,13 @@
       }
       W.ids = ids; W.decksVer = v.decksVer;
     }
-    if (v.config !== W.config) {  // 설정(템플릿 색·글꼴·로고·제목)은 다시 불러와 바로 적용 - 새로 고침 불필요
-      W.config = v.config;
-      await loadConfig(); await loadFonts();
-      S.tokens = await (await fetch("tokens.json", { cache: "no-store" })).json();
-      Render.setTokens(S.tokens); $("#rs-css").textContent = Render.css();
-      if (S.deck) { renderAll(); revealThumb(S.cur); }
-    }
-    if (v.engine !== W.engine) {  // 편집기 코드·템플릿 파일은 화면을 새로 고쳐야 반영된다
-      W.engine = v.engine;
-      notice("편집기 코드·템플릿(엔진)이 바뀌었습니다. 새로 고침해야 반영됩니다.",
-        [{ act: "reload", label: S.dirty ? "저장하고 새로 고침" : "새로 고침", primary: true }]);
-    }
+  }
+  /** 설정(템플릿 색·글꼴·로고·제목)은 다시 불러와 바로 적용 - 새로 고침 불필요(ENG 가 설정이 바뀌었을 때 부른다) */
+  async function applyConfig() {
+    await loadConfig(); await loadFonts();
+    S.tokens = await (await fetch("tokens.json", { cache: "no-store" })).json();
+    Render.setTokens(S.tokens); $("#rs-css").textContent = Render.css();
+    if (S.deck) { renderAll(); revealThumb(S.cur); }
   }
 
   // ---------------------------------------------------------------- 그리기(화면)
@@ -3069,6 +3066,7 @@ ${names}
     $("#shareDlg").addEventListener("click", onShareDlg);
     $("#addDlg").addEventListener("click", onAddDlg); $("#adQ").addEventListener("input", renderAddDlg);
     window.addEventListener("resize", () => { if ($("#addDlg").classList.contains("show")) fitAdd(); }); $("#fontChip").onclick = showFonts;
+    ENG = engineNotice({ dirty: () => !!S.dirty, save: async () => { await save(); }, config: applyConfig });
     $("#noticeClose").onclick = () => $("#notice").classList.remove("show");
     $("#noticeActs").addEventListener("click", async (e) => {
       const b = e.target.closest("[data-nact]"); if (!b) return;

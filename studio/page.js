@@ -7,7 +7,8 @@
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const TAB = (() => { try { let t = sessionStorage.getItem("nexaTab"); if (!t) { t = (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2)).slice(0, 8); sessionStorage.setItem("nexaTab", t); } return t; } catch (e) { return "t" + Date.now().toString(36); } })();
-  const { api, toast, setStatus, banner, openMenu, closeMenu } = NexaShell.create({ base: BASE, tab: TAB, cache: "no-store", toastMs: 2400 });
+  let ENG = null;  // 엔진·설정 변경 안내(공용 NexaShell.engineNotice - bind 에서 만든다)
+  const { api, toast, setStatus, banner, openMenu, closeMenu, engineNotice } = NexaShell.create({ base: BASE, tab: TAB, cache: "no-store", toastMs: 2400 });
   const T = NexaText, P = NexaPage;
   const S = { id: new URLSearchParams(location.search).get("deck") || "", deck: null, version: null, savedJson: null, dirty: false, saving: false, conflict: false, undo: [], redo: [], lastWhy: "", lastAt: 0 };
   let ed = null;   // 본문 편집기
@@ -1731,10 +1732,7 @@
     live: () => LIVE,
     state: S, api, id: () => S.id, ready: () => !!S.deck && !S.gone && !S.conflict && !document.hidden,  // 충돌 배너가 떠 있거나 창이 가려져 있으면 쉰다
     before: async (v) => {
-      if (v.engine) {  // 편집기 코드·템플릿(엔진)이 바뀌면 새로 고침 안내(슬라이드·시트와 같다) - 처음 본 값이 기준
-        if (S.engine == null) S.engine = v.engine;
-        else if (v.engine !== S.engine) { S.engine = v.engine; $("#engReload").textContent = S.dirty ? "저장하고 새로 고침" : "새로 고침"; $("#engNotice").classList.add("show"); if (S.zoom === "fit") applyZoom("fit"); }
-      }
+      if (ENG) await ENG.check(v);  // 엔진·설정 변경 안내 - 세 화면 같은 띠(NexaShell.engineNotice)
       if (PANEL) await PANEL.onVersion(v); if (SIDE) SIDE.onVersion(v); if (TABS) TABS.onVersion(v);
     },  // 세션 연결 표시 · 요청 파일이 바뀌었으면 다시 읽기(공용 패널) · 원장이 바뀌었으면 변경 탭
     onGone: () => { S.gone = true; FOLLOW.stop(); if (LIVE) { LIVE.stop(); renderOthers(); } setStatus("error", "지워진 문서"); toast("이 문서가 지워졌습니다", 8000); },  // 지워진 문서 - 더 묻지 않는다
@@ -1834,8 +1832,7 @@
       if (document.fonts && document.fonts.ready) await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 3000))]);  // 글꼴이 떠야 줄 나눔이 인쇄와 같다
       enterPrint(); document.body.classList.add("printing"); return;
     }  // 서버의 Chrome 인쇄(PDF) - 커서·초점 없이 그대로 찍힌다
-    $("#engReload").addEventListener("click", async () => { if (S.dirty) { stopSave(); await save(); } if (!S.dirty) location.reload(); else toast("저장하지 못했습니다 - 저장된 뒤 다시 누르세요"); });
-    $("#engClose").addEventListener("click", () => $("#engNotice").classList.remove("show"));
+    ENG = engineNotice({ dirty: () => !!S.dirty, save: async () => { if (S.dirty) { stopSave(); await save(); } }, onChange: () => { if (S.zoom === "fit") applyZoom("fit"); } });
     await bindRequests(); bindSide(); poll();
     FOLLOW.start(3000);  // 밖의 변경(다른 창·AI 저장) 따라가기
     if (window.NexaLive) { LIVE = NexaLive.create({ api, base: BASE, deckId: () => S.id, tab: TAB, onVersion: (v) => FOLLOW.apply(v), onPresence: () => renderOthers(), chip: "#sessChip" }); setInterval(livePresence, 1000); }
