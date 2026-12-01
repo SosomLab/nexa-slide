@@ -195,6 +195,32 @@ check("개체 - docPr id 가 겹치지 않는다", len(set(ids_)) == 4, ids_)
 order = [c.tag.split("}")[1] for c in e2.find(f".//{WPS}wsp")]
 check("개체 - wsp 자식 순서(cNvSpPr → spPr → txbx → bodyPr)", order == ["cNvSpPr", "spPr", "txbx", "bodyPr"], order)
 
+# 개체 회전 · 둥근 모서리 · 그림자(e7081d5) - a:xfrm rot · roundRect + avLst adj · ln 뒤 effectLst/outerShdw
+rd = P.new_page("r", "회전")
+rd["blocks"] = [{"id": "p1", "type": "p", "runs": [{"t": "문단"}]}]
+rd["objects"] = [
+    {"id": "r1", "type": "shape", "shape": "rect", "anchor": "p1", "x": 10, "y": 10, "w": 50, "h": 20, "rot": 30, "radius": 4, "shadow": True, "line": {"w": 1.75}, "blocks": [{"id": "rt", "type": "p", "runs": [{"t": "돌린 상자"}]}]},
+    {"id": "r2", "type": "shape", "shape": "ellipse", "anchor": "p1", "x": 10, "y": 40, "w": 30, "h": 20, "rot": 270},
+    {"id": "r3", "type": "shape", "shape": "rect", "anchor": "p1", "x": 10, "y": 70, "w": 40, "h": 10, "radius": 0},
+    {"id": "r4", "type": "shape", "shape": "round", "anchor": "p1", "x": 60, "y": 70, "w": 40, "h": 20},
+    {"id": "r5", "type": "shape", "shape": "rect", "anchor": "p1", "x": 60, "y": 10, "w": 20, "h": 20, "radius": 50}]
+check("개체 회전·모서리·그림자 - 형식 검사 통과", P.validate(P.normalize(rd)) is None, P.validate(P.normalize(rd)))
+rt = ET.fromstring(zipfile.ZipFile(io.BytesIO(X.build(rd))).read("word/document.xml").decode("utf-8"))
+ra = {a.find(f"{WP}docPr").get("name"): a for a in rt.iter(f"{WP}anchor")}
+ran = [a for a in rt.iter(f"{WP}anchor")]
+sp = [a.find(f".//{WPS}spPr") for a in ran]
+geo = [(s.find(f"{A}prstGeom").get("prst"), [(g.get("name"), g.get("fmla")) for g in s.findall(f"{A}prstGeom/{A}avLst/{A}gd")]) for s in sp]
+check("개체 - 회전: a:xfrm rot = 도 × 60000(30° → 1800000 · 270° → 16200000 · 없으면 rot 없음)",
+      sp[0].find(f"{A}xfrm").get("rot") == "1800000" and sp[1].find(f"{A}xfrm").get("rot") == "16200000" and sp[2].find(f"{A}xfrm").get("rot") is None, [s.find(f"{A}xfrm").attrib for s in sp])
+check("개체 - 모서리: radius 4mm(짧은 변 20mm) → roundRect adj 20000 · radius 0 → rect · round(radius 없음) → roundRect 기본 · 반지름이 짧은 변의 반을 넘으면 50000",
+      geo[0] == ("roundRect", [("adj", "val 20000")]) and geo[2][0] == "rect" and geo[3][0] == "roundRect" and geo[4] == ("roundRect", [("adj", "val 50000")]), geo)
+ch0 = [c.tag.split("}")[1] for c in sp[0]]
+check("개체 - 그림자: ln 뒤 effectLst/outerShdw(blurRad 57150 · dist 34343 · dir 3378000 · 검정 30%) · 그림자 없으면 effectLst 없음 · spPr 자식 순서",
+      sp[0].find(f"{A}effectLst/{A}outerShdw") is not None and sp[0].find(f"{A}effectLst/{A}outerShdw").get("blurRad") == "57150" and sp[0].find(f"{A}effectLst/{A}outerShdw").get("dist") == "34343"
+      and sp[0].find(f"{A}effectLst/{A}outerShdw").get("dir") == "3378000" and sp[0].find(f"{A}effectLst/{A}outerShdw/{A}srgbClr/{A}alpha").get("val") == "30000"
+      and sp[1].find(f"{A}effectLst") is None and ch0.index("ln") < ch0.index("effectLst") and ch0[0] == "xfrm", ch0)
+check("개체 - 선 굵기 1.75pt → ln w 22225 · 글 상자 그대로(txbx)", sp[0].find(f"{A}ln").get("w") == "22225" and ran[0].find(f".//{WPS}txbx") is not None)
+
 # 각주 - 글 조각의 fn → 본문의 w:footnoteReference + word/footnotes.xml
 fd = P.new_page("f", "각주")
 fd["blocks"] = [{"id": "p1", "type": "p", "runs": [{"t": "첫 문장"}, {"t": "끝", "fn": "첫째 각주 <글>"}, {"t": " 그리고 둘째", "fn": "둘째 각주"}]},

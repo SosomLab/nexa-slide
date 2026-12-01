@@ -259,6 +259,21 @@ class Reader:
             if xf is not None and xf.get("flipV") in ("1", "true"):
                 o["flip"] = True
         else:
+            # 회전(xfrm rot / 60000 도) · 둥근 모서리(roundRect 의 adj - 기본 16667 이 아니면 반지름으로) · 그림자(outerShdw 가 있으면)
+            xf = sp.find(A + "xfrm")
+            try:
+                rot = round(int(xf.get("rot", "0")) / 60000 % 360, 1) if xf is not None else 0
+            except ValueError:
+                rot = 0
+            if rot:
+                o["rot"] = rot
+            if o["shape"] == "round":
+                gd = geom.find(f"{A}avLst/{A}gd") if geom is not None else None
+                m = re.fullmatch(r"val (\d+)", gd.get("fmla", "")) if gd is not None else None
+                if m and int(m.group(1)) != 16667:
+                    o["radius"] = round(min(50000, int(m.group(1))) / 100000 * min(o["w"], o["h"]), 1)
+            if sp.find(f"{A}effectLst/{A}outerShdw") is not None:
+                o["shadow"] = True
             f = sp.find(f"{A}solidFill/{A}srgbClr")
             if f is not None and re.fullmatch(r"[0-9A-Fa-f]{6}", f.get("val", "")):
                 o["fill"] = "#" + f.get("val").upper()

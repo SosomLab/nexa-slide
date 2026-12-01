@@ -429,6 +429,14 @@ def _check_objects(objs, anchor_ids, styles):
             return f"{w}: valign = top | middle | bottom"
         if "pad" in o and not num(o["pad"], 0, 50):
             return f"{w}: pad(mm 0~50)"
+        # 회전 · 둥근 모서리 · 그림자 - 슬라이드 요소의 rot · radius · shadow 와 같은 뜻(선·화살표에는 없다 - 기울기는 flip)
+        lined = o.get("shape") in OBJ_LINES
+        if "rot" in o and (lined or not num(o["rot"], -3600, 3600)):
+            return f"{w}: rot(도 · 시계 방향 · 선·화살표에는 쓰지 않는다)"
+        if "radius" in o and (o.get("shape") not in ("rect", "round") or not num(o["radius"], 0, 1000)):
+            return f"{w}: radius(mm 0~1000 · rect | round 만)"
+        if "shadow" in o and (o["shadow"] is not True or lined):
+            return f"{w}: shadow = true(선·화살표에는 쓰지 않는다)"
         if "blocks" in o:
             if o["shape"] in OBJ_LINES:
                 return f"{w}: 선에는 글을 넣을 수 없다"

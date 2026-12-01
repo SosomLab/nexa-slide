@@ -96,6 +96,13 @@ def main():
                      {"id": "o3", "type": "shape", "shape": "arrow", "anchor": "p2", "rel": "para", "x": 10, "y": 5, "w": 50, "h": 0},
                      {"id": "o4", "type": "shape", "shape": "brace-l", "anchor": "p2", "rel": "para", "x": 70, "y": 0, "w": 6, "h": 20}]
     docs.append(("도형 문서", d_, None))
+    d_ = page_doc.new_page("wrot", "회전 도형 문서")  # 회전 · 둥근 모서리 · 그림자(e7081d5) - Word 의 Shape.Rotation · Adjustments · Shadow.Visible
+    d_["blocks"] = [{"id": "p1", "type": "p", "runs": [{"t": "회전 도형이 매인 문단"}]}]
+    d_["objects"] = [{"id": "r1", "type": "shape", "shape": "rect", "anchor": "p1", "rel": "page", "x": 30, "y": 40, "w": 60, "h": 25, "rot": 30, "blocks": [{"id": "rb1", "type": "p", "runs": [{"t": "30도 글 상자"}]}]},
+                     {"id": "r2", "type": "shape", "shape": "rect", "anchor": "p1", "rel": "page", "x": 110, "y": 40, "w": 50, "h": 25, "rot": 270, "blocks": [{"id": "rb2", "type": "p", "runs": [{"t": "270도"}]}]},
+                     {"id": "r3", "type": "shape", "shape": "rect", "anchor": "p1", "rel": "page", "x": 30, "y": 100, "w": 50, "h": 20, "radius": 4},
+                     {"id": "r4", "type": "shape", "shape": "ellipse", "anchor": "p1", "rel": "page", "x": 110, "y": 100, "w": 40, "h": 25, "shadow": True, "line": {"w": 2.5}}]
+    docs.append(("회전 도형 문서", d_, None))
     d_ = page_doc.new_page("wcols", "다단 문서")  # 다단(PG-101) - 2단 → 구역 나누기(1단)
     d_["page"]["columns"] = {"count": 2, "gap": 8}
     d_["blocks"] = [{"id": f"c{k}", "type": "p", "runs": [{"t": f"2단 문단 {k} " + "가나다라마바사 " * 8}]} for k in range(6)] + \
@@ -139,6 +146,14 @@ def main():
                       json.dumps({k: j.get(k) for k in ("endnotes", "endnoteStyle", "endnoteText", "footnotes")}, ensure_ascii=False))
             if name == "각주 문서":
                 check(f"{name} - Word 각주(Footnotes) 수 = 3", j.get("footnotes") == 3, json.dumps({k: j.get(k) for k in ("footnotes",)}, ensure_ascii=False))
+            if name == "회전 도형 문서":
+                si = [x.split("|") for x in (j.get("shapeInfo") or [])]
+                rots = sorted(float(x[1]) for x in si if len(x) > 1 and x[1])
+                adj = [x[3] for x in si if len(x) > 3 and x[3]]
+                shd = [x[4] for x in si if len(x) > 4]
+                lws = [x[5] for x in si if len(x) > 5]
+                check(f"{name} - Word Shape.Rotation 30 · 270 · 모서리 조정값 0.2(radius 4 · 짧은 변 20) · 그림자 보임 하나(-1 = msoTrue) · 선 굵기 2.5",
+                      30.0 in rots and 270.0 in rots and any(abs(float(a) - 0.2) < 0.01 for a in adj) and shd.count("-1") == 1 and "2.5" in lws, json.dumps(j.get("shapeInfo"), ensure_ascii=False))
             if doc.get("objects"):
                 check(f"{name} - Word 의 떠 있는 도형(Shapes) 수 = 개체 수 {len(doc['objects'])}", j.get("shapes") == len(doc["objects"]), json.dumps({k: j.get(k) for k in ("shapes", "inlineShapes")}, ensure_ascii=False))
             BORDERS[name] = j.get("borders")

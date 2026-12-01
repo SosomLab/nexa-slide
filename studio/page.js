@@ -1126,6 +1126,12 @@
     items.push({ label: "실선", on: !!ln && (ln.dash || "solid") === "solid", act: () => line({ dash: "solid" }) }, { label: "긴 점선", on: !!ln && ln.dash === "dash", act: () => line({ dash: "dash" }) }, { label: "점선", on: !!ln && ln.dash === "dot", act: () => line({ dash: "dot" }) },
       { label: "선 가늘게 (0.5pt)", on: !!ln && ln.w === 0.5, act: () => line({ w: 0.5 }) }, { label: "선 보통 (1pt)", on: !!ln && (ln.w === undefined || ln.w === 1), act: () => line({ w: 1 }) }, { label: "선 굵게 (2pt)", on: !!ln && ln.w === 2, act: () => line({ w: 2 }) },
       { label: "선 색 - 검정", on: !!ln && !ln.c, act: () => line({ c: undefined }) }, { label: "선 색 - 강조", on: !!ln && ln.c === "accent", act: () => line({ c: "accent" }) }, { label: "선 색 - 회색", on: !!ln && ln.c === "#999999", act: () => line({ c: "#999999" }) }, "-");
+    if (!lined(o)) {  // 회전 · 그림자 - 슬라이드 서식 줄의 ↻ 메뉴와 같은 항목(0 · 90 · 180 · 270 · ±15)
+      const turn = (r) => set({ rot: ((r % 360) + 360) % 360 || undefined });
+      items.push({ h: "회전 " + (o.rot || 0) + "°" }, ...[0, 90, 180, 270].map((r) => ({ label: "회전 " + r + "°", on: (o.rot || 0) === r, act: () => turn(r) })),
+        { label: "오른쪽으로 15°", act: () => turn((o.rot || 0) + 15) }, { label: "왼쪽으로 15°", act: () => turn((o.rot || 0) - 15) },
+        { label: "그림자", on: o.shadow === true, act: () => set({ shadow: o.shadow === true ? undefined : true }) }, "-");
+    }
     if (lined(o)) items.push({ label: "기울기 뒤집기(↗ ↘)", on: !!o.flip, act: () => set({ flip: o.flip ? undefined : true }) });
     else if (Array.isArray(o.blocks)) items.push({ label: "글 세로 - 위", on: !o.valign || o.valign === "top", act: () => set({ valign: undefined }) }, { label: "글 세로 - 가운데", on: o.valign === "middle", act: () => set({ valign: "middle" }) }, { label: "안의 글 지우기", act: () => set({ blocks: undefined, valign: undefined }) });
     else items.push({ label: "글 넣기", act: () => { set({ blocks: [newPara()] }); const b = objEls.get(id) && objEls.get(id).querySelector(".pg-obj-body"); if (b) b.focus(); } });
@@ -1268,6 +1274,10 @@
         ${ln === null ? "" : `<label>선 색</label>${moreColor(seg("po-lc", withNow([["", "검정"], ["accent", "강조"], ["#999999", "회색"]], ln.c || ""), ln.c || ""), "po-lc", ln.c)}`}
         <label>선</label>${seg("po-dash", [...(closed ? [["none", "없음"]] : []), ["solid", "실선"], ["dash", "긴 점선"], ["dot", "점선"]], ln === null ? "none" : ln.dash || "solid")}
         <label>선 굵기</label>${seg("po-lw", [["0.5", "가늘게"], ["1", "보통"], ["2", "굵게"]], ln === null ? "" : String(ln.w === undefined ? 1 : ln.w))}
+        ${ln === null ? "" : `<label>굵기(pt)</label>${num("lw", ln.w === undefined ? 1 : ln.w, 0.25)}`}
+        ${lined(o) ? "" : `<label>회전(°)</label>${num("rot", o.rot || 0, 1)}`}
+        ${o.shape === "rect" || o.shape === "round" ? `<label>모서리(mm)</label>${num("radius", typeof o.radius === "number" ? o.radius : o.shape === "round" ? r1(Math.min(o.w, o.h) / 6) : 0, 0.5)}` : ""}
+        ${lined(o) ? "" : `<label>그림자</label>${seg("po-shadow", [["", "없음"], ["1", "있음"]], o.shadow === true ? "1" : "")}`}
         <label>순서</label>${seg("po-z", [["", "글 앞"], ["behind", "글 뒤"]], o.z === "behind" ? "behind" : "")}
         <div class="full"><button class="chip sm" data-po-more="1">더 보기(메뉴)…</button> <button class="chip sm" data-po-del="1">지우기</button></div></div></div>`;
     } else if (pb && pb.type === "image") {
@@ -1323,6 +1333,7 @@
       else if (d.poLc !== undefined) set({ line: { ...(ln || {}), c: d.poLc || undefined } });
       else if (d.poDash !== undefined) set({ line: d.poDash === "none" ? null : { ...(ln || {}), dash: d.poDash } });
       else if (d.poLw !== undefined) set({ line: { ...(ln || {}), w: +d.poLw } });
+      else if (d.poShadow !== undefined) set({ shadow: d.poShadow ? true : undefined });
       else if (d.poZ !== undefined) set({ z: d.poZ || undefined });
       else if (d.poMore) { const r = t.getBoundingClientRect(); return objMenu(id, { x: r.left, y: r.bottom }); }
       else if (d.poDel) changeObj(id, () => null);
@@ -1353,6 +1364,9 @@
       if (+im.h > 0 && +im.w > 0) im.h = r1(im.h * w / im.w);
       im.w = w; e0.setImage(at, im);
     }
+    else if (po && d.pn === "lw") { const v = +t.value; if (!isFinite(v)) return; changeObj(po.dataset.po, (x) => ({ ...x, line: { ...(x.line || {}), w: Math.max(0, Math.min(20, Math.round(v * 100) / 100)) } })); }  // 선 굵기(pt) - 숫자로
+    else if (po && d.pn === "rot") { const v = +t.value; if (!isFinite(v)) return; changeObj(po.dataset.po, (x) => { const y = { ...x }, r = ((Math.round(v * 10) / 10) % 360 + 360) % 360; if (r) y.rot = r; else delete y.rot; return y; }); }  // 회전(도 · 시계 방향) - 0 이면 지운다
+    else if (po && d.pn === "radius") { const v = +t.value; if (!isFinite(v)) return; changeObj(po.dataset.po, (x) => ({ ...x, radius: Math.max(0, Math.min(r1(Math.min(x.w, x.h) / 2), r1(v))) })); }  // 둥근 모서리(mm) - 짧은 변의 반까지
     else if (po && d.pn) { const v = +t.value; if (!isFinite(v)) return; const k = d.pn, lim = k === "w" || k === "h" ? Math.max(k === "h" ? 0 : 1, v) : v; changeObj(po.dataset.po, (x) => ({ ...x, [k]: r1(lim) })); }
     else if (pb && d.pbn) { const v = +t.value; if (!isFinite(v)) return; changeBlock(pb.dataset.pb, (x) => ({ ...x, w: Math.max(10, Math.min(S.box.cw, Math.round(v))) })); }
     else if (pb && d.pbt) { const v = t.value.trim(); changeBlock(pb.dataset.pb, (x) => { const y = { ...x }; if (v) y.caption = v; else delete y.caption; return y; }); }

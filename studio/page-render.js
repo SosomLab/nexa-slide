@@ -247,7 +247,7 @@
     const fill = OBJ_CLOSED.includes(o.shape) && o.fill ? safeColor(o.fill, ctx, "none") : "none";
     const at = `fill="${fill}" stroke="${stroke}" stroke-width="${f2(sw)}"${dash} stroke-linecap="round" stroke-linejoin="round"`, i = sw / 2;
     let body;
-    if (o.shape === "rect" || o.shape === "round") { const r = o.shape === "round" ? Math.min(w, h) / 6 : 0; body = `<rect x="${f2(i)}" y="${f2(i)}" width="${f2(Math.max(0, w - sw))}" height="${f2(Math.max(0, h - sw))}" rx="${f2(r)}" ${at}/>`; }
+    if (o.shape === "rect" || o.shape === "round") { const r = typeof o.radius === "number" ? Math.max(0, Math.min(o.radius, Math.min(w, h) / 2)) : o.shape === "round" ? Math.min(w, h) / 6 : 0; body = `<rect x="${f2(i)}" y="${f2(i)}" width="${f2(Math.max(0, w - sw))}" height="${f2(Math.max(0, h - sw))}" rx="${f2(r)}" ${at}/>`; }
     else if (o.shape === "ellipse") body = `<ellipse cx="${f2(w / 2)}" cy="${f2(h / 2)}" rx="${f2(Math.max(0, (w - sw) / 2))}" ry="${f2(Math.max(0, (h - sw) / 2))}" ${at}/>`;
     else if (OBJ_LINES.includes(o.shape)) {
       const W = o.w || 0, Hh = o.h || 0, y1 = o.flip ? Hh : 0, y2 = o.flip ? 0 : Hh;
@@ -276,9 +276,15 @@
     }
     el.className = "pg-obj " + o.shape;
     el.innerHTML = objectSvg(o, ctx);
+    // 회전(rot 도 · 시계 방향 · 가운데 기준) - 도형 그림과 안의 글을 같이 돌린다. 개체 상자(.pg-obj) 자체는 돌리지 않는다: 끌기 미리 보기가 그 transform 을 쓰고, 손잡이·자리 계산이 축에 맞춘 상자 기준이다
+    //   그림자(shadow) = 도형 그림에 drop-shadow(슬라이드 요소의 기본 그림자와 같은 값: 번짐 6px · 2px, 3px · 검정 30%)
+    const rot = !OBJ_LINES.includes(o.shape) && typeof o.rot === "number" && o.rot % 360 ? o.rot : 0, svg = el.firstElementChild;
+    if (svg && rot) { svg.style.transform = `rotate(${f2(rot)}deg)`; svg.style.transformOrigin = "50% 50%"; el.dataset.rot = String(f2(rot)); }
+    if (svg && o.shadow === true && !OBJ_LINES.includes(o.shape)) svg.style.filter = "drop-shadow(2px 3px 3px rgba(0,0,0,.3))";
     if (Array.isArray(o.blocks) && !OBJ_LINES.includes(o.shape)) {
       const t = d.createElement("div"); t.className = "pg-obj-text"; t.style.padding = (o.pad === undefined ? 1.5 : o.pad) + "mm";
       t.style.justifyContent = { middle: "center", bottom: "flex-end" }[o.valign] || "flex-start";
+      if (rot) { t.style.transform = `rotate(${f2(rot)}deg)`; t.style.transformOrigin = "50% 50%"; }
       const inner = d.createElement("div"); inner.className = "pg-obj-body"; if (!ctx.noText) renderInto(inner, doc, o.blocks, ctx);
       t.appendChild(inner); el.appendChild(t);
     }

@@ -217,13 +217,22 @@ def _object(o, ctx):
         ctx.no_notes -= 1
     pad = int(float(o.get("pad", 1.5)) * EMU)
     anchor = {"middle": "ctr", "bottom": "b"}.get(o.get("valign"), "t")
+    # 회전(a:xfrm rot = 도 × 60000 · 글 상자의 글도 같이 돈다) · 둥근 모서리(roundRect 의 adj = 반지름 / 짧은 변 × 100000 · 최대 50000) · 그림자(a:effectLst/a:outerShdw - PPTX 와 같은 기본값)
+    rot = 0 if lined else round(float(o.get("rot", 0)) % 360 * 60000)
+    xattr = (f' rot="{rot}"' if rot else "") + (' flipV="1"' if lined and o.get("flip") else "")
+    prst, av = PRST[shape], "<a:avLst/>"
+    if shape in ("rect", "round") and "radius" in o:
+        adj = int(min(50000, max(0, float(o["radius"]) / max(0.01, min(o["w"], o["h"])) * 100000)))
+        prst, av = ("roundRect", f'<a:avLst><a:gd name="adj" fmla="val {adj}"/></a:avLst>') if adj > 0 else ("rect", "<a:avLst/>")
+    shadow = ('<a:effectLst><a:outerShdw blurRad="57150" dist="34343" dir="3378000" algn="ctr" rotWithShape="0"><a:srgbClr val="000000"><a:alpha val="30000"/></a:srgbClr></a:outerShdw></a:effectLst>'
+              if o.get("shadow") is True and not lined else "")
     return (f'<w:r><w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="{251658240 + ctx.pic}" behindDoc="{1 if o.get("z") == "behind" else 0}" locked="0" layoutInCell="1" allowOverlap="1">'
             f'<wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="{"column" if para else "page"}"><wp:posOffset>{int(o["x"] * EMU)}</wp:posOffset></wp:positionH>'
             f'<wp:positionV relativeFrom="{"paragraph" if para else "page"}"><wp:posOffset>{int(o["y"] * EMU)}</wp:posOffset></wp:positionV>'
             f'<wp:extent cx="{cx}" cy="{cy}"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/><wp:docPr id="{ctx.pic}" name="Shape {ctx.pic}"/><wp:cNvGraphicFramePr/>'
             f'<a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp>{"<wps:cNvCnPr/>" if lined else "<wps:cNvSpPr/>"}'
-            f'<wps:spPr><a:xfrm{" flipV=" + chr(34) + "1" + chr(34) if lined and o.get("flip") else ""}><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm><a:prstGeom prst="{PRST[shape]}"><a:avLst/></a:prstGeom>'
-            f'{f"<a:solidFill><a:srgbClr val={chr(34)}{fill}{chr(34)}/></a:solidFill>" if fill else "<a:noFill/>"}{line}</wps:spPr>{text}'
+            f'<wps:spPr><a:xfrm{xattr}><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm><a:prstGeom prst="{prst}">{av}</a:prstGeom>'
+            f'{f"<a:solidFill><a:srgbClr val={chr(34)}{fill}{chr(34)}/></a:solidFill>" if fill else "<a:noFill/>"}{line}{shadow}</wps:spPr>{text}'
             f'<wps:bodyPr rot="0" vert="horz" wrap="square" lIns="{pad}" tIns="{pad}" rIns="{pad}" bIns="{pad}" anchor="{anchor}"><a:noAutofit/></wps:bodyPr>'
             f'</wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>')
 
