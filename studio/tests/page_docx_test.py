@@ -263,6 +263,11 @@ check("투명도 - 그림 opacity 0.4 → a:blip/a:alphaModFix amt 40000 · 없�
       len(_bl) == 2 and _bl[0].find(f"{A}alphaModFix") is not None and _bl[0].find(f"{A}alphaModFix").get("amt") == "40000" and _bl[1].find(f"{A}alphaModFix") is None,
       [[(c.tag, c.attrib) for c in b] for b in _bl])
 
+_bt = _traw.split("<a:blip ")[1:]
+check("투명도 - 투명도 없는 그림의 a:blip 은 전처럼 닫힌 요소(<a:blip r:embed=\"…\"/> - bdca4fa 와 같은 글 · 0f7f137) · 투명한 그림만 여는 요소 안 alphaModFix",
+      len(_bt) == 2 and _bt[0].split(">", 1)[0].endswith('"') and _bt[0].split(">", 1)[1].startswith("<a:alphaModFix") and _bt[1].split(">", 1)[0].endswith('"/') and _traw.count("</a:blip>") == 1,
+      [b[:80] for b in _bt])
+
 # 각주 - 글 조각의 fn → 본문의 w:footnoteReference + word/footnotes.xml
 fd = P.new_page("f", "각주")
 fd["blocks"] = [{"id": "p1", "type": "p", "runs": [{"t": "첫 문장"}, {"t": "끝", "fn": "첫째 각주 <글>"}, {"t": " 그리고 둘째", "fn": "둘째 각주"}]},
