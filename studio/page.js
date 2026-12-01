@@ -283,10 +283,11 @@
   }
   function drawCellRange() {
     for (const x of document.querySelectorAll("#ed .pg-csel")) x.classList.remove("pg-csel");
+    document.body.classList.toggle("pg-range", !!S.csel);
     if (!S.csel) return;
     const t = blockAt(S.csel.tid), live = t && t.type === "table" ? new Set(t.rows.flatMap((r) => r.cells.map((c) => c.id))) : new Set();
     S.csel.ids = S.csel.ids.filter((id) => live.has(id));
-    if (S.csel.ids.length < 2) { S.csel = null; return; }
+    if (S.csel.ids.length < 2) { S.csel = null; document.body.classList.remove("pg-range"); return; }
     const want = new Set(S.csel.ids);
     for (const td of document.querySelectorAll("#ed td[data-id], #ed th[data-id]")) if (want.has(td.dataset.id) && !td.closest("tr.pg-headrep")) td.classList.add("pg-csel");
   }
@@ -487,12 +488,7 @@
     }
     else if (d.ptAct === "even") ch((x) => { x.cols = x.cols.map(() => r1(100 / x.cols.length)); return x; });
     else if (d.ptAct === "del") changeTable(tid, () => null);
-    else if (d.ptAct === "row-above") ch((x) => tAddRow(x, ri, 0));
-    else if (d.ptAct === "row-below") ch((x) => tAddRow(x, ri, 1));
-    else if (d.ptAct === "row-del") { if (t.rows.length > 1 && tRowFree(t, ri)) ch((x) => { x.rows.splice(ri, 1); return x; }, t.rows[ri > 0 ? ri - 1 : 1].cells[0].id); }
-    else if (d.ptAct === "col-left") { if (tPlain(t)) ch((x) => tAddCol(x, ci, 0)); }
-    else if (d.ptAct === "col-right") { if (tPlain(t)) ch((x) => tAddCol(x, ci, 1)); }
-    else if (d.ptAct === "col-del") { if (tPlain(t) && t.cols.length > 1) ch((x) => tDelCol(x, ci), t.rows[ri].cells[ci > 0 ? ci - 1 : 1].id); }
+    else if (["row-above", "row-below", "row-del", "col-left", "col-right", "col-del"].includes(d.ptAct)) tableLines(tid, keep, d.ptAct);  // 범위를 골랐으면 고른 줄 수만큼
     else if (d.ptAct === "merge-right") mergeCell(tid, ri, ci, "right", keep);
     else if (d.ptAct === "merge-below") mergeCell(tid, ri, ci, "below", keep);
     else if (d.ptAct === "split") splitCell(tid, ri, ci, keep);
@@ -544,17 +540,182 @@
       return x;
     }, keep);
   }
+  // ---------------------------------------------------------------- 표 - 가장자리로 행·열·표 고르기 · 키보드
+  /** 그 칸에서 한 칸 옆(dr · dc = -1 | 0 | 1)의 칸 id - 합친 칸은 통째로 건너뛴다. 표 끝이면 null */
+  function cellNeighbor(t, cid, dr, dc) {
+    const bx = cellBoxes(t), me = bx.find((x) => x.c.id === cid); if (!me) return null;
+    const r = dr > 0 ? me.r + me.rs : dr < 0 ? me.r - 1 : me.r, col = dc > 0 ? me.col + me.cs : dc < 0 ? me.col - 1 : me.col;
+    const n = bx.find((x) => x.r <= r && r < x.r + x.rs && x.col <= col && col < x.col + x.cs);
+    return n ? n.c.id : null;
+  }
+  /** 그 칸의 글 처음(start) 또는 끝(end)에 커서 */
+  function focusCellEdge(cid, where) {
+    const k = cellEds.get(cid); if (!k || !k.host.isConnected) return false;
+    k.host.focus(); cur = k.ce; S.cell = { tid: k.tid, cid };
+    const rg = document.createRange(); rg.selectNodeContents(k.host); rg.collapse(where === "start"); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(rg);
+    return true;
+  }
+  /** 칸 안에서 커서가 어디에 닿아 있는가 - start(글 맨 앞) · end(맨 뒤) · first(첫 줄) · last(마지막 줄). 글을 골라 놓았으면 모두 false(칸 안에서 움직인다) */
+  function caretEdges(host) {
+    const sl = getSelection(); if (!sl || !sl.rangeCount || !host.contains(sl.focusNode)) return { start: true, end: true, first: true, last: true };
+    if (!sl.isCollapsed) return { start: false, end: false, first: false, last: false };
+    const pre = document.createRange(); pre.selectNodeContents(host); pre.setEnd(sl.focusNode, sl.focusOffset);
+    const post = document.createRange(); post.selectNodeContents(host); post.setStart(sl.focusNode, sl.focusOffset);
+    const hr = host.getBoundingClientRect(), fe = sl.focusNode.nodeType === 1 ? sl.focusNode : sl.focusNode.parentElement;
+    const rc = sl.getRangeAt(0).getClientRects()[0] || (fe || host).getBoundingClientRect(), lh = parseFloat(getComputedStyle(host).lineHeight) || rc.height || 16;
+    return { start: !pre.toString().length, end: !post.toString().length, first: rc.top - hr.top < lh * 0.8, last: hr.bottom - rc.bottom < lh * 0.8 };
+  }
+  /** 고른 범위(없으면 그 칸 하나)가 차지하는 격자 - 행 r0~r1(끝 제외) · 열 c0~c1(끝 제외) · rows = 행 수 · cols = 열 수 */
+  function spanFor(t, cid) {
+    const ids = S.csel && S.csel.tid === t.id && S.csel.ids.includes(cid) ? new Set(S.csel.ids) : new Set([cid]);
+    const bx = cellBoxes(t).filter((x) => ids.has(x.c.id)); if (!bx.length) return null;
+    const r0 = Math.min(...bx.map((x) => x.r)), r1 = Math.max(...bx.map((x) => x.r + x.rs)), c0 = Math.min(...bx.map((x) => x.col)), c1 = Math.max(...bx.map((x) => x.col + x.cs));
+    return { r0, r1, c0, c1, rows: r1 - r0, cols: c1 - c0 };
+  }
+  /** 고른 줄 수만큼 행·열을 넣거나 지운다(범위가 없으면 한 줄) - what: row-above · row-below · row-del · col-left · col-right · col-del. 못 하면 알림을 띄우고 false */
+  function tableLines(tid, cid, what) {
+    const t = blockAt(tid); if (!t) return false;
+    const sp = spanFor(t, cid); if (!sp) return false;
+    const plain = tPlain(t);
+    if (what.startsWith("col") && !plain) { toast("합친 칸이 있는 표에서는 열을 넣거나 지울 수 없습니다(먼저 칸을 나눕니다)"); return false; }
+    if (what === "row-del") {
+      if (t.rows.length - sp.rows < 1) { toast("표의 모든 행을 지울 수는 없습니다(표 지우기를 씁니다)"); return false; }
+      for (let r = sp.r0; r < sp.r1; r++) if (!tRowFree(t, r)) { toast("세로로 합친 칸이 걸친 행은 지울 수 없습니다(먼저 칸을 나눕니다)"); return false; }
+    }
+    if (what === "col-del" && t.cols.length - sp.cols < 1) { toast("표의 모든 열을 지울 수는 없습니다(표 지우기를 씁니다)"); return false; }
+    let keep = cid;
+    if (what === "row-del") { const k = t.rows[sp.r0 > 0 ? sp.r0 - 1 : sp.r1]; keep = k && k.cells[0] ? k.cells[0].id : null; }
+    if (what === "col-del") { const row = t.rows.find((r) => r.cells.some((c) => c.id === cid)) || t.rows[0]; const k = row.cells[sp.c0 > 0 ? sp.c0 - 1 : sp.c1]; keep = k ? k.id : null; }
+    if (what.endsWith("-del")) S.csel = null;  // 지운 칸의 범위는 남기지 않는다
+    changeTable(tid, (x) => {
+      if (what === "row-above") for (let i = 0; i < sp.rows; i++) tAddRow(x, sp.r0, 0);
+      else if (what === "row-below") for (let i = 0; i < sp.rows; i++) tAddRow(x, sp.r1 - 1, 1);
+      else if (what === "row-del") x.rows.splice(sp.r0, sp.rows);
+      else if (what === "col-left") for (let i = 0; i < sp.cols; i++) tAddCol(x, sp.c0, 0);
+      else if (what === "col-right") for (let i = 0; i < sp.cols; i++) tAddCol(x, sp.c1 - 1, 1);
+      else if (what === "col-del") for (let i = sp.c1 - 1; i >= sp.c0; i--) tDelCol(x, i);
+      return x;
+    }, keep);
+    return true;
+  }
+  /** 고른 칸들의 글을 비운다(Delete · Backspace) - 칸·서식은 그대로 */
+  function clearRangeText() {
+    if (!S.csel) return;
+    const tid = S.csel.tid, want = new Set(S.csel.ids);
+    changeTable(tid, (x) => { for (const r of x.rows) for (const c of r.cells) if (want.has(c.id)) c.blocks = [newPara()]; return x; }, S.cell && want.has(S.cell.cid) ? S.cell.cid : S.csel.ids[0]);
+  }
+  /** 고른 범위 전체에 서식을 거는 편집기 대역 - 서식 막대·도구줄이 편집기와 같은 이름의 함수(toggle · setMark · blockAttrs)를 그대로 부른다 */
+  function rangeEditor() {
+    const tid = S.csel.tid, want = new Set(S.csel.ids), base = cur || ed;
+    const len = (b) => (b.runs || []).reduce((a, r) => a + String(r.t || "").length, 0);
+    const texts = () => { const t = blockAt(tid); return t ? t.rows.flatMap((r) => r.cells.filter((c) => want.has(c.id)).flatMap((c) => c.blocks.filter(T.isText))) : []; };
+    const each = (fn) => changeTable(tid, (x) => { for (const r of x.rows) for (const c of r.cells) if (want.has(c.id)) c.blocks = c.blocks.map((b) => (T.isText(b) ? fn(b) : b)); return x; }, S.cell && S.cell.cid);
+    return {
+      toggle: (key) => { const runs = texts().flatMap((b) => b.runs || []).filter((r) => String(r.t || "").length), on = !(runs.length && runs.every((r) => r[key])); each((b) => ({ ...b, runs: T.setMark(b.runs || [], 0, len(b), key, on ? true : null) })); },
+      setMark: (key, v) => each((b) => ({ ...b, runs: T.setMark(b.runs || [], 0, len(b), key, v == null || v === "" ? null : v) })),
+      blockAttrs: (attrs) => each((b) => { const y = { ...b }; for (const [k, v] of Object.entries(attrs)) { if (v == null) delete y[k]; else y[k] = v; } return y; }),
+      state: () => base.state(), selection: () => base.selection(), focus: () => {},
+    };
+  }
+  /** 서식을 받을 편집기 - 칸 범위를 골랐으면 그 범위 전체, 아니면 지금 편집기(본문 또는 칸) */
+  const fmtEd = () => (S.csel && S.csel.ids.length > 1 ? rangeEditor() : cur || ed);
+  /** 표 가장자리에서 행·열·표 고르기(워드와 같은 자리) - 표 왼쪽 바깥 22px = 그 행 · 위쪽 바깥 14px = 그 열 · 왼쪽 위 모서리 = 표 전체. 끌면 여러 줄 · Shift+누르기 = 앞서 고른 줄부터 */
+  function bindTableEdges() {
+    const realRow = (tr) => tr.dataset.id && !tr.classList.contains("pg-headrep") && !tr.classList.contains("pg-gaprow");
+    const tidOf = (tb) => { const td = tb.querySelector("td[data-id], th[data-id]"), k = td && cellEds.get(td.dataset.id); return k ? k.tid : null; };
+    const rowAt = (tb, t, y) => { for (const tr of tb.rows) { if (!realRow(tr)) continue; const r = tr.getBoundingClientRect(); if (y >= r.top && y < r.bottom) return t.rows.findIndex((x) => x.id === tr.dataset.id); } return -1; };
+    const colAt = (tb, t, x) => {
+      const bx = cellBoxes(t); let best = null;
+      for (const td of tb.querySelectorAll("td[data-id], th[data-id]")) {
+        if (td.closest("tr.pg-headrep")) continue;
+        const r = td.getBoundingClientRect(); if (x < r.left || x >= r.right) continue;
+        const b = bx.find((q) => q.c.id === td.dataset.id); if (b && (!best || b.cs < best.cs)) best = { ...b, left: r.left, width: r.width };
+      }
+      if (!best) return -1;
+      return best.cs > 1 ? best.col + Math.min(best.cs - 1, Math.floor((x - best.left) / (best.width / best.cs))) : best.col;
+    };
+    const edgeAt = (e) => {
+      if (!e.target.closest || !e.target.closest("#paper") || e.target.closest("#objs, #objsBack .pg-obj, input, textarea, select")) return null;
+      for (const tb of document.querySelectorAll("#ed table.pg-table")) {
+        const r = tb.getBoundingClientRect();
+        if (e.clientY < r.top - 14 || e.clientY >= r.bottom || e.clientX < r.left - 22 || e.clientX >= r.right) continue;
+        const rowZone = e.clientX < r.left + 3, colZone = e.clientY < r.top + 3; if (!rowZone && !colZone) continue;
+        const tid = tidOf(tb), t = tid && blockAt(tid); if (!t || t.type !== "table") continue;
+        if (rowZone && colZone) return { what: "table", tid, tb, t, at: 0 };
+        const at = rowZone ? rowAt(tb, t, e.clientY) : colAt(tb, t, e.clientX); if (at < 0) continue;
+        return { what: rowZone ? "row" : "col", tid, tb, t, at };
+      }
+      return null;
+    };
+    const pick = (tid, what, a, z) => {
+      const t = blockAt(tid); if (!t) return;
+      const lo = Math.min(a, z), hi = Math.max(a, z);
+      const ids = cellBoxes(t).filter((x) => what === "table" || (what === "row" ? x.r <= hi && x.r + x.rs > lo : x.col <= hi && x.col + x.cs > lo)).map((x) => x.c.id); if (!ids.length) return;
+      focusCellEdge(ids[0], "start");
+      S.csel = ids.length > 1 ? { tid, ids, a: ids[0], z: ids[ids.length - 1], line: { what, a, z } } : null;
+      drawCellRange(); renderProps(true); updTools();
+    };
+    let drag = null;
+    document.addEventListener("mousemove", (e) => {
+      if (drag) {
+        if (!(e.buttons & 1)) { drag = null; return; }
+        const t = blockAt(drag.tid); if (!t || !drag.tb.isConnected) { drag = null; return; }
+        const at = drag.what === "row" ? rowAt(drag.tb, t, e.clientY) : colAt(drag.tb, t, e.clientX);
+        if (at >= 0 && at !== drag.z) { drag.z = at; pick(drag.tid, drag.what, drag.a, at); }
+        e.preventDefault(); return;
+      }
+      if (e.buttons) return;
+      const h = edgeAt(e), v = h ? h.what : "";
+      if ((document.body.dataset.tpick || "") !== v) { if (v) document.body.dataset.tpick = v; else delete document.body.dataset.tpick; }
+    }, true);
+    document.addEventListener("mousedown", (e) => {
+      if (e.button !== 0) return;
+      const h = edgeAt(e); if (!h) return;
+      e.preventDefault(); e.stopPropagation();  // 본문 커서·열 너비 끌기로 넘어가지 않게
+      const from = e.shiftKey && S.csel && S.csel.tid === h.tid && S.csel.line && S.csel.line.what === h.what ? S.csel.line.a : h.at;
+      pick(h.tid, h.what, from, h.at);
+      if (h.what !== "table") drag = { tid: h.tid, tb: h.tb, what: h.what, a: from, z: h.at };
+    }, true);
+    document.addEventListener("mouseup", () => { drag = null; }, true);
+  }
+  /** 표 칸 안의 키(Tab 은 onKey 가 먼저) - Esc = 범위 풀기 · Delete/Backspace = 고른 칸의 글 비우기 · 화살표 = 칸 가장자리에서 옆 칸으로 · Shift+화살표 = 칸 범위 · Ctrl+A = 칸의 글 → 표 전체 */
+  function tableKey(e) {
+    const host = e.target.closest(".pg-cell"), cc = curCell(), mod = e.ctrlKey || e.metaKey; if (!host || !cc) return;
+    if (S.csel && e.key === "Escape") { e.preventDefault(); e.stopPropagation(); clearCellRange(); renderProps(true); return; }
+    if (S.csel && (e.key === "Delete" || e.key === "Backspace") && !mod && !e.altKey) { e.preventDefault(); clearRangeText(); return; }
+    if (mod && e.key.toLowerCase() === "a" && !e.shiftKey && !e.altKey) {  // 칸의 글을 이미 다 골랐으면(또는 빈 칸) 표 전체
+      const sl = getSelection(), all = host.textContent.length;
+      if (!all || (sl && host.contains(sl.anchorNode) && sl.toString().replace(/\n/g, "").length >= host.textContent.replace(/\n/g, "").length)) { e.preventDefault(); selectLine("table"); }
+      return;
+    }
+    const dir = { ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0] }[e.key];
+    if (!dir || mod || e.altKey) return;
+    if (e.shiftKey && S.csel && S.csel.tid === cc.t.id) {  // 범위 넓히기·줄이기 - 끝 칸을 한 칸 옮긴다
+      e.preventDefault();
+      const n = cellNeighbor(cc.t, S.csel.z || S.csel.ids[S.csel.ids.length - 1], dir[0], dir[1]), a = S.csel.a;
+      if (n) { setCellRange(cc.t.id, a, n); if (S.csel) S.csel.z = n; else updTools(); }
+      return;
+    }
+    if (S.csel) { clearCellRange(); renderProps(true); }
+    const at = caretEdges(host), edge = dir[1] < 0 ? at.start : dir[1] > 0 ? at.end : dir[0] < 0 ? at.first : at.last;
+    if (!edge) return;  // 칸 안에서 움직인다(브라우저 기본)
+    const n = cellNeighbor(cc.t, cc.c.id, dir[0], dir[1]); if (!n) return;  // 표 끝 - 본문으로 나가는 것은 브라우저 기본에 맡긴다
+    e.preventDefault();
+    if (e.shiftKey) { setCellRange(cc.t.id, cc.c.id, n); if (S.csel) S.csel.z = n; }
+    else focusCellEdge(n, dir[0] < 0 || dir[1] < 0 ? "end" : "start");
+  }
   function tableMenu(tid, cid, at) {
     const t = blockAt(tid); if (!t) return;
     const ri = t.rows.findIndex((r) => r.cells.some((c) => c.id === cid)), ci = ri < 0 ? -1 : t.rows[ri].cells.findIndex((c) => c.id === cid); if (ri < 0) return;
     const plain = tPlain(t);  // 합친 칸이 있으면 열 작업은 막는다(칸 위치 계산이 달라진다)
-    const addRow = (d) => changeTable(tid, (x) => tAddRow(x, ri, d));
-    const addCol = (d) => changeTable(tid, (x) => tAddCol(x, ci, d));
+    const sp = spanFor(t, cid) || { rows: 1, cols: 1 }, nR = sp.rows > 1 ? ` ${sp.rows}개` : "", nC = sp.cols > 1 ? ` ${sp.cols}개` : "";  // 범위를 골랐으면 고른 줄 수만큼(워드와 같다)
+    const lines = (what) => { focusCellById(cid); tableLines(tid, cid, what); };
     openMenu(at, [
-      { label: "위에 행 넣기", act: () => addRow(0) }, { label: "아래에 행 넣기", act: () => addRow(1) },
-      { label: "왼쪽에 열 넣기", disabled: !plain, act: () => addCol(0) }, { label: "오른쪽에 열 넣기", disabled: !plain, act: () => addCol(1) }, "-",
-      { label: "행 지우기", disabled: t.rows.length < 2 || !tRowFree(t, ri), act: () => changeTable(tid, (x) => { x.rows.splice(ri, 1); return x; }) },
-      { label: "열 지우기", disabled: !plain || t.cols.length < 2, act: () => changeTable(tid, (x) => tDelCol(x, ci)) }, "-",
+      { label: `위에 행${nR} 넣기`, act: () => lines("row-above") }, { label: `아래에 행${nR} 넣기`, act: () => lines("row-below") },
+      { label: `왼쪽에 열${nC} 넣기`, disabled: !plain, act: () => lines("col-left") }, { label: `오른쪽에 열${nC} 넣기`, disabled: !plain, act: () => lines("col-right") }, "-",
+      { label: `행${nR} 지우기`, disabled: t.rows.length - sp.rows < 1, act: () => lines("row-del") },
+      { label: `열${nC} 지우기`, disabled: !plain || t.cols.length - sp.cols < 1, act: () => lines("col-del") },
+      ...(S.csel && S.csel.tid === tid && S.csel.ids.includes(cid) ? [{ label: "고른 칸의 글 지우기", key: "Del", act: clearRangeText }] : []), "-",
       { label: "오른쪽 칸과 합치기", disabled: mergeTargets(t, ri, ci).right < 0, act: () => mergeCell(tid, ri, ci, "right") },
       { label: "아래 칸과 합치기", disabled: mergeTargets(t, ri, ci).below < 0, act: () => mergeCell(tid, ri, ci, "below") },
       { label: "칸 나누기", disabled: !(t.rows[ri].cells[ci].colspan > 1 || t.rows[ri].cells[ci].rowspan > 1), act: () => splitCell(tid, ri, ci) }, "-",
@@ -1440,8 +1601,8 @@
     else if (pb && d.pbn) { const v = +t.value; if (!isFinite(v)) return; changeBlock(pb.dataset.pb, (x) => ({ ...x, w: Math.max(10, Math.min(S.box.cw, Math.round(v))) })); }
     else if (pb && d.pbt) { const v = t.value.trim(); changeBlock(pb.dataset.pb, (x) => { const y = { ...x }; if (v) y.caption = v; else delete y.caption; return y; }); }
     else if (t.closest("[data-pt]") && (d.ptn || d.ptt)) tablePropInput(d, t.value);
-    else if (d.pa === "style") (cur || ed).blockAttrs({ style: t.value === "body" ? null : t.value });
-    else if (d.pa === "line") (cur || ed).blockAttrs({ line: t.value ? +t.value : null });
+    else if (d.pa === "style") fmtEd().blockAttrs({ style: t.value === "body" ? null : t.value });
+    else if (d.pa === "line") fmtEd().blockAttrs({ line: t.value ? +t.value : null });
     else return;
     updTools(); propsPend = true;
   }
@@ -1733,16 +1894,16 @@
   function bindTools() {
     // 글자색·형광도 공용 단추 + 공용 색 고르기 창(nexa-color.js - 슬라이드의 글 편집 서식 줄과 같다). 값 = 테마 색 이름(accent 등) 또는 #rrggbb → runs 의 c · hl
     $("#fmtMarks").innerHTML = NexaFormat.html(["b", "i", "u", "s", "sup", "sub", "c", "hl"], { color: (c) => ctx.color(c) });
-    NexaFormat.bind($("#fmtMarks"), () => cur || ed, {
+    NexaFormat.bind($("#fmtMarks"), () => fmtEd(), {
       after: updTools,
       pick: (k, anchor, apply, now) => NexaColor.open(anchor, { value: now || "", groups: { "테마 색": ["accent", "ink", "muted"] }, color: (c) => ctx.color(c), noneLabel: k === "c" ? "색 없음(기본 글자색)" : "형광 없음", onPick: apply }),
     });
     const sel = $("#selStyle");
     sel.replaceChildren(...Object.entries(S.deck.styles).map(([k, v]) => { const o = document.createElement("option"); o.value = k; o.textContent = v.name || k; return o; }));
-    sel.onchange = () => { (cur || ed).blockAttrs({ style: sel.value === "body" ? null : sel.value }); };
-    $("#selSize").onchange = (e) => { (cur || ed).setMark("size", e.target.value ? +e.target.value : null); };
-    $("#selFont").onchange = (e) => { (cur || ed).setMark("font", e.target.value || null); };
-    $("#selLine").onchange = (e) => { (cur || ed).blockAttrs({ line: e.target.value ? +e.target.value : null }); };
+    sel.onchange = () => { fmtEd().blockAttrs({ style: sel.value === "body" ? null : sel.value }); };
+    $("#selSize").onchange = (e) => { fmtEd().setMark("size", e.target.value ? +e.target.value : null); };
+    $("#selFont").onchange = (e) => { fmtEd().setMark("font", e.target.value || null); };
+    $("#selLine").onchange = (e) => { fmtEd().blockAttrs({ line: e.target.value ? +e.target.value : null }); };
     $("#fdNext").onclick = () => findNext(1); $("#fdOne").onclick = replaceOne; $("#fdAll").onclick = replaceAll; $("#fdClose").onclick = closeFind;
     $("#fdFind").oninput = () => { FD.at = -1; $("#fdInfo").textContent = ""; };
     $("#findBar").addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); closeFind(); } else if (e.key === "Enter") { e.preventDefault(); if (e.target.id === "fdRepl") replaceOne(); else findNext(e.shiftKey ? -1 : 1); } });
@@ -1756,7 +1917,7 @@
       const b = e.target.closest("button"); if (!b || b.disabled) return;
       const now = cur || ed, body = now === ed;  // 표 칸 안에서는 글자 서식·정렬만(목록·들여쓰기·쪽 나누기는 본문에서)
       if (b.dataset.mark) return;  // 글자 서식 단추 - 공용 컴포넌트(nexa-format.js)가 처리한다
-      else if (b.dataset.align) now.blockAttrs({ align: b.dataset.align === "left" ? null : b.dataset.align });
+      else if (b.dataset.align) fmtEd().blockAttrs({ align: b.dataset.align === "left" ? null : b.dataset.align });
       else if (!body && (b.dataset.list || ["indent", "outdent", "break", "clear", "table", "gloss"].includes(b.dataset.act))) toast("표 칸 안에서는 아직 쓸 수 없습니다");
       else if (b.dataset.list) setList(b.dataset.list);
       else ({ undo, redo, indent: () => shiftLevel(1), outdent: () => shiftLevel(-1), break: insertBreak, setup: pageSetup,
@@ -1772,11 +1933,14 @@
     if (e.isComposing) return;
     if (e.target.closest && e.target.closest(".pg-cell")) {  // 표 칸 안 - Tab 은 다음 칸으로, 그 밖의 본문 전용 키는 건드리지 않는다
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); save(); }
-      else if (e.key === "Tab") {
+      else if (e.key === "Tab") {  // 다음(Shift = 앞) 칸으로 - 마지막 칸에서는 새 행을 넣고 그 첫 칸으로(워드와 같다). 쪽 머리에 되풀이된 머리 행 사본은 건너뛴다
         e.preventDefault();
-        const cells = [...e.target.closest("table").querySelectorAll(".pg-cell")], k = cells.indexOf(e.target.closest(".pg-cell")) + (e.shiftKey ? -1 : 1);
+        if (S.csel) { clearCellRange(); renderProps(true); }
+        const cells = [...e.target.closest("table").querySelectorAll(".pg-cell")].filter((c) => !c.closest("tr.pg-headrep")), k = cells.indexOf(e.target.closest(".pg-cell")) + (e.shiftKey ? -1 : 1);
         if (cells[k]) { cells[k].focus(); const r = document.createRange(); r.selectNodeContents(cells[k]); r.collapse(false); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(r); }
+        else if (!e.shiftKey && k >= cells.length) { const cc = curCell(); if (cc) { let nid = null; changeTable(cc.t.id, (x) => { tAddRow(x, x.rows.length - 1, 1); nid = x.rows[x.rows.length - 1].cells[0].id; return x; }); if (nid) focusCellEdge(nid, "start"); } }
       }
+      else tableKey(e);
       return;
     }
     const s = ed.selection(), b = s && blockAt(s.f.id), mod = e.ctrlKey || e.metaKey;
@@ -1980,7 +2144,7 @@
       const b = blocks().find((x) => x.id === host.dataset.id); if (!b || !b.runs) return;
       ed.select({ id: b.id, off: 0 }, { id: b.id, off: b.runs.reduce((a, r) => a + (r.t || "").length, 0) });
     });
-    bindTools(); bindObjects(); bindRotate(); decorateAll(); updTools();
+    bindTools(); bindObjects(); bindRotate(); bindTableEdges(); decorateAll(); updTools();
     $("#inImage").onchange = async (e) => { const f = e.target.files[0]; e.target.value = ""; await insertImage(f); };
     // 그림·쪽 나누기 고르기 - 누르면 고르고(Del·Backspace 로 지움), 그림은 오른쪽 클릭으로 크기·정렬
     $("#ed").addEventListener("mousedown", (e) => { const o = e.target.closest("#ed > .nt-obj"); S.pick = o && !o.classList.contains("pg-table") && !o.classList.contains("pg-endnotes") ? o.dataset.id : null; markPick(); });  // 미주 묶음은 고르지 않는다(지울 수 없다)
