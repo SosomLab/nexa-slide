@@ -84,7 +84,6 @@
   /** 도형 한 개의 속성 - 페이지 도형 속성과 같은 항목(채움 · 선 · 굵기 · 회전 · 모서리 · 그림자 · 투명도)에 글 */
   function shapePropsHtml(id, d, ord) {
     const lined = d.shape === "line" || d.shape === "arrow";  // 선·화살표 - 채움 · 회전 · 모서리 · 그림자 · 글 없음(기울기는 크기와 뒤집기로)
-    const ln = d.line === null ? null : d.line || {}, hex = (c) => (/^#[0-9a-f]{6}/i.test(c || "") ? c.slice(0, 7) : ""), al = (c) => (/^#[0-9a-f]{8}$/i.test(c || "") ? Math.round((1 - parseInt(c.slice(7), 16) / 255) * 100) : 0);
     const sel = (k, list, now) => `<select data-d="${k}">${list.map(([v, l]) => `<option value="${v}"${v === now ? " selected" : ""}>${l}</option>`).join("")}</select>`;
     return `<div class="sec"><h3>도형 <span class="hint">${esc(id)}</span></h3><div class="pp">
         <label>이름(id)</label><input type="text" data-d="id" value="${esc(id)}" spellcheck="false" title="요청 대상 id - 탭 안에서 겹치지 않게">
@@ -92,40 +91,20 @@
         <label>고정 칸</label><input type="text" data-d="at" value="${esc(d.at || "A1")}" spellcheck="false" title="도형 왼쪽 위가 붙는 칸">
         <label>칸 안 위치</label><div class="two"><input type="number" data-d="dx" value="${esc(+d.dx || 0)}" title="가로 px"><span>,</span><input type="number" data-d="dy" value="${esc(+d.dy || 0)}" title="세로 px"></div>
         <label>${lined ? "가로 × 세로" : "크기"}</label><div class="two"><input type="number" min="${lined ? 0 : 8}" data-d="w" value="${esc(lined ? +d.w || 0 : +d.w || 120)}"><span>×</span><input type="number" min="${lined ? 0 : 8}" data-d="h" value="${esc(lined ? +d.h || 0 : +d.h || 60)}"></div>
-        ${lined ? `<label>기울기</label><label style="color:inherit"><input type="checkbox" data-d="flip"${d.flip ? " checked" : ""}> 뒤집기(↗)</label>` : `<label>채움</label><div class="two"><input type="color" data-d="fill" value="${esc(hex(d.fill) || "#ffffff")}" title="채움 색"><label style="color:inherit"><input type="checkbox" data-d="nofill"${d.fill ? "" : " checked"}> 없음</label></div>
-        ${d.fill && hex(d.fill) ? `<label>채움 투명도(%)</label><input type="number" min="0" max="100" step="5" data-d="falpha" value="${al(d.fill)}">` : ""}`}
-        <label>선</label>${sel("dash", [...(lined ? [] : [["none", "없음"]]), ["solid", "실선"], ["dash", "긴 점선"], ["dot", "점선"]], ln === null ? "none" : ln.dash || "solid")}
-        ${ln === null ? "" : `<label>선 색</label><input type="color" data-d="lc" value="${esc(hex(ln.c) || "#333333")}" title="선 색">
-        <label>굵기(pt)</label><input type="number" min="0" max="20" step="0.25" data-d="lw" value="${esc(ln.w === undefined ? 1 : ln.w)}">
-        <label>선 투명도(%)</label><input type="number" min="0" max="100" step="5" data-d="lalpha" value="${al(ln.c)}">`}
-        ${lined ? "" : `<label>회전(°)</label><input type="number" step="1" data-d="rot" value="${esc(+d.rot || 0)}">`}
-        ${d.shape === "ellipse" || lined ? "" : `<label>모서리(px)</label><input type="number" min="0" step="1" data-d="radius" value="${esc(typeof d.radius === "number" ? d.radius : d.shape === "round" ? Math.round(Math.min(+d.w || 120, +d.h || 60) / 6) : 0)}">`}
-        ${lined ? "" : `<label>그림자</label><label style="color:inherit"><input type="checkbox" data-d="shadow"${d.shadow === true ? " checked" : ""}> 있음</label>
-        <label>글</label><textarea data-d="text" rows="2" placeholder="도형 안의 글(가운데)">${esc(d.text || "")}</textarea>`}
+        ${lined ? `<label>기울기</label><label style="color:inherit"><input type="checkbox" data-d="flip"${d.flip ? " checked" : ""}> 뒤집기(↗)</label>` : ""}
+        ${NexaShape.rows(d, { unit: "px" })}
+        ${lined ? "" : `<label>글</label><textarea data-d="text" rows="2" placeholder="도형 안의 글(가운데)">${esc(d.text || "")}</textarea>`}
         <label>순서</label>${ord}</div>
       <div class="row" style="margin-top:10px;gap:6px;flex-wrap:wrap"><button class="chip sm" data-da="dup">복제</button><button class="chip sm" data-da="req">이 도형에 요청</button><span style="flex:1"></span><button class="chip sm" data-da="del">지우기</button></div></div>`;
   }
   /** 도형 속성 칸 → 모형. 처리했으면 true(drawChange 가 여기서 끝낸다) */
   function shapeChange(k, t) {
-    const HEX = /^#([0-9a-f]{6})([0-9a-f]{2})?$/i, clampPct = (v) => Math.max(0, Math.min(100, v)), aa = (pct) => { const a = Math.round((1 - clampPct(pct) / 100) * 255); return a >= 255 ? "" : a.toString(16).padStart(2, "0"); };
-    const line = (d, fn) => { if (d.line === null) return; const l = { ...(d.line || {}) }; fn(l); if (Object.keys(l).length) d.line = l; else delete d.line; };
-    const num = () => { const v = +t.value; return isFinite(v) ? v : null; };
     if (k === "shape") {  // 닫힌 도형끼리 · 선끼리만 바꾼다(필드가 다르다)
       drawEdit((d) => { const L = ["line", "arrow"], C = ["rect", "round", "ellipse"], now = L.includes(d.shape) ? L : C; if (now.includes(t.value)) d.shape = t.value; if (d.shape === "ellipse") delete d.radius; });
       return true;
     }
     if (k === "flip") { drawEdit((d) => { if (t.checked) d.flip = true; else delete d.flip; }); return true; }
     if (k === "text") { drawEdit((d) => { if (t.value.trim()) d.text = t.value; else delete d.text; }); return true; }
-    if (k === "fill") { drawEdit((d) => { const m = HEX.exec(d.fill || ""); d.fill = t.value.toUpperCase() + (m && m[2] ? m[2].toUpperCase() : ""); }); return true; }  // 색을 바꿔도 투명도는 남긴다
-    if (k === "nofill") { drawEdit((d) => { if (t.checked) delete d.fill; else d.fill = "#FFFFFF"; }); return true; }
-    if (k === "falpha") { const v = num(); if (v === null) return true; drawEdit((d) => { const m = HEX.exec(d.fill || ""); if (m) d.fill = ("#" + m[1] + aa(v)).toUpperCase(); }); return true; }
-    if (k === "dash") { drawEdit((d) => { if (t.value === "none") d.line = null; else { const l = { ...(d.line || {}) }; if (t.value === "solid") delete l.dash; else l.dash = t.value; if (Object.keys(l).length) d.line = l; else delete d.line; } }); return true; }
-    if (k === "lc") { drawEdit((d) => line(d, (l) => { const m = HEX.exec(l.c || ""); l.c = t.value.toUpperCase() + (m && m[2] ? m[2].toUpperCase() : ""); })); return true; }
-    if (k === "lalpha") { const v = num(); if (v === null) return true; drawEdit((d) => line(d, (l) => { const m = HEX.exec(l.c || "#333333"); if (!m) return; const a = aa(v); if (!a && m[1] === "333333") delete l.c; else l.c = ("#" + m[1] + a).toUpperCase(); })); return true; }
-    if (k === "lw") { const v = num(); if (v === null) return true; drawEdit((d) => line(d, (l) => { l.w = Math.max(0, Math.min(20, Math.round(v * 100) / 100)); })); return true; }
-    if (k === "rot") { const v = num(); if (v === null) return true; drawEdit((d) => { const r = ((Math.round(v * 10) / 10) % 360 + 360) % 360; if (r) d.rot = r; else delete d.rot; }); return true; }
-    if (k === "radius") { const v = num(); if (v === null) return true; drawEdit((d) => { d.radius = Math.max(0, Math.min(Math.round(Math.min(+d.w || 120, +d.h || 60) / 2), Math.round(v))); }); return true; }
-    if (k === "shadow") { drawEdit((d) => { if (t.checked) d.shadow = true; else delete d.shadow; }); return true; }
     return false;
   }
   function fmtPrev() {
@@ -379,6 +358,11 @@
     const pp = $("#sp-props");
     pp.addEventListener("input", onPropsInput);
     pp.addEventListener("change", onPropsChange);
+    // 도형의 모양 속성 칸(채움 · 선 · 회전 · 모서리 · 그림자) - 칸과 규칙은 공용(nexa-shape.js - 페이지 도형과 같은 것). 여기는 저장만(고른 도형 하나)
+    NexaShape.bind(pp, {
+      target: () => { const l = selDraws(); return l.length === 1 && l[0][1].type === "shape" ? l[0][0] : null; },
+      set: (id, fn) => drawEdit((d) => { const n = fn(d); for (const k of Object.keys(d)) delete d[k]; Object.assign(d, n); }),
+    });
     pp.addEventListener("click", onPropsClick);
     pp.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter" && e.target.tagName === "INPUT") { e.preventDefault(); e.target.blur(); } if (e.key === "Escape") { e.target.blur(); renderProps(true); x.focusGrid(); } });
     pp.addEventListener("focusout", () => setTimeout(() => { if (P.pend && !pp.contains(document.activeElement)) renderProps(); }, 0));

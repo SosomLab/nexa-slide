@@ -1650,6 +1650,14 @@
     };
     document.addEventListener("pointerdown", down, true); document.addEventListener("mousedown", down, true);
   }
+  /** 도형의 모양 속성 칸(채움 · 선 · 회전 · 모서리 · 그림자) - 칸과 규칙은 공용(nexa-shape.js - 시트 도형과 같은 것). 여기는 저장만 */
+  function bindShapeProps() {
+    NexaShape.bind($("#side"), {
+      target: (el) => { const po = el.closest("[data-po]"); return po ? po.dataset.po : null; },
+      set: (id, fn) => { changeObj(id, fn); renderProps(true); },
+      color: (c) => ctx.color(c), groups: (k) => (k === "lc" ? { "테마 색": ["accent", "ink", "muted"] } : {}),
+    });
+  }
   function bindObjects() {
     for (const layer of [$("#objs"), $("#objsBack")]) {
       layer.addEventListener("contextmenu", (e) => { const el = e.target.closest(".pg-obj"); if (!el || e.target.closest(".pg-obj-body")) return; e.preventDefault(); pickObj(el.dataset.id); objMenu(el.dataset.id, { x: e.clientX, y: e.clientY }); });
@@ -1783,16 +1791,7 @@
       h += `<div class="sec"><h3>${Array.isArray(o.blocks) ? "글 상자 · " : "도형 · "}${esc(name)}</h3><div class="pp" data-po="${esc(o.id)}">
         <label>가로 위치</label>${num("x", r1(o.x))}<label>세로 위치</label>${num("y", r1(o.y))}<label>너비</label>${num("w", r1(o.w))}<label>높이</label>${num("h", r1(o.h))}
         <label>기준</label><div>${o.rel === "para" ? "문단(문단을 따라 움직임)" : "쪽"} <span class="hint">· mm</span></div>
-        ${closed ? `<label>채움</label>${moreColor(seg("po-fill", withNow([["", "없음"], ["#ffffff", "흰색"], ["#eeeeee", "회색"], ["#fff59d", "노랑"]], base6(o.fill)), base6(o.fill)), "po-fill", o.fill)}` : ""}
-        ${closed && /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(o.fill || "") ? `<label>채움 투명도(%)</label>${num("falpha", o.fill.length === 9 ? Math.round((1 - parseInt(o.fill.slice(7), 16) / 255) * 100) : 0, 5)}` : ""}
-        ${ln === null ? "" : `<label>선 색</label>${moreColor(seg("po-lc", withNow([["", "검정"], ["accent", "강조"], ["#999999", "회색"]], base6(ln.c) === "#333333" && ln.c.length === 9 ? "" : base6(ln.c)), base6(ln.c) === "#333333" && ln.c.length === 9 ? "" : base6(ln.c)), "po-lc", ln.c)}`}
-        ${ln !== null && (!ln.c || /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(ln.c)) ? `<label>선 투명도(%)</label>${num("lalpha", ln.c && ln.c.length === 9 ? Math.round((1 - parseInt(ln.c.slice(7), 16) / 255) * 100) : 0, 5)}` : ""}
-        <label>선</label>${seg("po-dash", [...(closed ? [["none", "없음"]] : []), ["solid", "실선"], ["dash", "긴 점선"], ["dot", "점선"]], ln === null ? "none" : ln.dash || "solid")}
-        <label>선 굵기</label>${seg("po-lw", [["0.5", "가늘게"], ["1", "보통"], ["2", "굵게"]], ln === null ? "" : String(ln.w === undefined ? 1 : ln.w))}
-        ${ln === null ? "" : `<label>굵기(pt)</label>${num("lw", ln.w === undefined ? 1 : ln.w, 0.25)}`}
-        ${lined(o) ? "" : `<label>회전(°)</label>${num("rot", o.rot || 0, 1)}`}
-        ${o.shape === "rect" || o.shape === "round" ? `<label>모서리(mm)</label>${num("radius", typeof o.radius === "number" ? o.radius : o.shape === "round" ? r1(Math.min(o.w, o.h) / 6) : 0, 0.5)}` : ""}
-        ${lined(o) ? "" : `<label>그림자</label>${seg("po-shadow", [["", "없음"], ["1", "있음"]], o.shadow === true ? "1" : "")}`}
+        ${NexaShape.rows(o, { unit: "mm", tokens: [["accent", "강조"]] })}
         <label>순서</label>${seg("po-z", [["", "글 앞"], ["behind", "글 뒤"]], o.z === "behind" ? "behind" : "")}
         <div class="full"><button class="chip sm" data-po-more="1">더 보기(메뉴)…</button> <button class="chip sm" data-po-del="1">지우기</button></div></div></div>`;
     } else if (pb && pb.type === "image") {
@@ -2455,7 +2454,7 @@
       const b = blocks().find((x) => x.id === host.dataset.id); if (!b || !b.runs) return;
       ed.select({ id: b.id, off: 0 }, { id: b.id, off: b.runs.reduce((a, r) => a + (r.t || "").length, 0) });
     });
-    bindTools(); bindObjects(); bindRotate(); bindTableEdges(); bindTableClipboard(); decorateAll(); updTools();
+    bindTools(); bindObjects(); bindShapeProps(); bindRotate(); bindTableEdges(); bindTableClipboard(); decorateAll(); updTools();
     $("#inImage").onchange = async (e) => { const f = e.target.files[0]; e.target.value = ""; await insertImage(f); };
     // 그림·쪽 나누기 고르기 - 누르면 고르고(Del·Backspace 로 지움), 그림은 오른쪽 클릭으로 크기·정렬
     $("#ed").addEventListener("mousedown", (e) => { const o = e.target.closest("#ed > .nt-obj"); S.pick = o && !o.classList.contains("pg-table") && !o.classList.contains("pg-endnotes") ? o.dataset.id : null; markPick(); });  // 미주 묶음은 고르지 않는다(지울 수 없다)
