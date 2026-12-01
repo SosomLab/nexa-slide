@@ -104,5 +104,19 @@ eq("CSS - .nt-img(inline-block · 기준선) · 자리 글자 숨김(폭 0 · �
   eq("미주 묶음 - 다시 채우면 지금 문서의 미주로", [txt(e), e.dataset.count], [["미주", "i. 바뀐 글"], "1"]);
   eq("미주 번호 글", [1, 2, 3, 4, 5, 9, 10, 19, 40].map(P.roman), ["i", "ii", "iii", "iv", "v", "ix", "x", "xix", "xl"]); }
 eq("CSS - 미주 표시(data-enn) · 각주와 같이(1,i) · 묶음(구분선·제목·항목)", [/\[data-en\]::after \{ content: attr\(data-enn\); \}/.test(P.CSS), /\[data-fn\]\[data-en\]::after \{ content: attr\(data-fnn\) "," attr\(data-enn\)/.test(P.CSS), /\.pg-en-rule \{ width: 33%/.test(P.CSS), /\.pg-en-title/.test(P.CSS), /\.pg-en-item/.test(P.CSS)], [true, true, true, true, true]);
+// 개체 도형 그림(e7081d5) - 모서리 rx · 회전(그림 · 글 각각 · 상자는 안 돌림) · 그림자 · 선 굵기
+{ const rx = (o) => (/<rect [^>]*rx="([^"]+)"/.exec(P.objectSvg(o, {})) || [])[1];
+  eq("objectSvg - 모서리: radius 5 → rx 5 · radius 가 짧은 변의 반을 넘으면 반(10) · round 기본 = 짧은 변/6 · rect 기본 0 · radius 0", [rx({ shape: "rect", w: 40, h: 20, radius: 5 }), rx({ shape: "rect", w: 40, h: 20, radius: 50 }), rx({ shape: "round", w: 40, h: 18 }), rx({ shape: "rect", w: 40, h: 20 }), rx({ shape: "round", w: 40, h: 20, radius: 0 })],
+    ["5", "10", "3", "0", "0"]);
+  eq("objectSvg - 선 굵기 2.5pt → stroke-width 0.88(mm) · 선 없음 → stroke none", [(/stroke-width="([^"]+)"/.exec(P.objectSvg({ shape: "rect", w: 40, h: 20, line: { w: 2.5 } }, {})) || [])[1], (/stroke="([^"]+)"/.exec(P.objectSvg({ shape: "rect", w: 40, h: 20, line: null }, {})) || [])[1]], ["0.88", "none"]);
+  const mk = (tag) => ({ tag, style: {}, dataset: {}, children: [], appendChild(x) { this.children.push(x); }, set innerHTML(v) { this._h = v; this.firstElementChild = /^<svg/.test(v) ? { style: {} } : null; }, get innerHTML() { return this._h; } });
+  const D = { document: { createElement: mk }, noText: true };
+  const a = P.objectEl({}, { id: "o1", type: "shape", shape: "rect", w: 40, h: 20, rot: 30, shadow: true, blocks: [{ id: "t", type: "p", runs: [] }] }, D);
+  const txt = a.children.find((c) => c.className === "pg-obj-text") || { style: {} };
+  eq("objectEl - 회전 30 · 그림자: 그림(svg)과 글(.pg-obj-text)이 각각 rotate(30deg) · 가운데 기준 · 상자는 transform 없음 · data-rot · 그림에 drop-shadow",
+    [a.firstElementChild.style.transform, a.firstElementChild.style.transformOrigin, txt.style.transform, a.style.transform, a.dataset.rot, a.firstElementChild.style.filter],
+    ["rotate(30deg)", "50% 50%", "rotate(30deg)", undefined, "30", "drop-shadow(2px 3px 3px rgba(0,0,0,.3))"]);
+  const b = P.objectEl({}, { id: "o2", type: "shape", shape: "rect", w: 40, h: 20, rot: 360 }, D), c = P.objectEl({}, { id: "o3", type: "shape", shape: "line", w: 40, h: 0, rot: 30, shadow: true }, D);
+  eq("objectEl - rot 360(한 바퀴) · 선 도형은 회전·그림자 없음", [b.firstElementChild.style.transform, b.dataset.rot, c.firstElementChild.style.transform, c.firstElementChild.style.filter], [undefined, undefined, undefined, undefined]); }
 console.log(fails ? `\n실패 ${fails}` : `\n전부 통과 (${n}사례)`);
 process.exit(fails ? 1 : 0);

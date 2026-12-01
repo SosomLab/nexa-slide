@@ -16,7 +16,8 @@ TABLE = {"id": "t1", "type": "table", "cols": [50, 50], "rows": [{"id": "r1", "h
 BASE = {"id": "d", "title": "문서", "kind": "page", "slides": [], "updated": "2026-01-01T00:00:00",
         "page": {"size": "A4", "orient": "portrait", "margin": {"t": 25, "r": 20, "b": 25, "l": 20}, "header": {"blocks": [P("h1", "머리말")]}, "footer": {"blocks": []}},
         "styles": {"body": {"size": 10.5}, "h1": {"based": "body", "size": 20}},
-        "blocks": [P("b1", "첫 문단"), P("b2", "둘째 문단"), P("b3", "셋째 문단"), copy.deepcopy(TABLE), P("b5", "끝 문단")], "objects": []}
+        "blocks": [P("b1", "첫 문단"), P("b2", "둘째 문단"), P("b3", "셋째 문단"), copy.deepcopy(TABLE), P("b5", "끝 문단")],
+        "objects": [{"id": "o1", "type": "shape", "shape": "rect", "anchor": "b1", "x": 10, "y": 10, "w": 40, "h": 20}]}  # 개체 회전·채움 병합(e7081d5)
 
 
 def mk(fn):
@@ -85,6 +86,10 @@ CASES = [
      lambda m: len(EN(m)) == 1 and "n9" in ids(m) and blk(m, "b2")["runs"][0].get("en") == "미주 글"),
     ("미주 - 같은 글자의 미주 글을 둘 다 고침 - 충돌, 내 것", lambda d: blk(d, "b2").update(runs=[{"t": "둘째", "en": "나"}]), lambda d: blk(d, "b2").update(runs=[{"t": "둘째", "en": "남"}]), "ours", 1,
      lambda m: blk(m, "b2")["runs"][0].get("en") == "나"),
+    # 개체(e7081d5) - 한쪽은 회전·모서리·그림자(GEOM 쪽), 다른 쪽은 채움·선 → 둘 다 남는다 / 같은 개체를 둘 다 돌림 → 충돌, 내 것
+    ("개체 - 한쪽은 회전·모서리·그림자, 한쪽은 채움·선 → 둘 다", lambda d: (lambda d: next(o for o in d["objects"] if o["id"] == "o1"))(d).update(rot=30, radius=4, shadow=True), lambda d: (lambda d: next(o for o in d["objects"] if o["id"] == "o1"))(d).update(fill="#fff59d", line={"w": 2}), "ours", 0,
+     lambda m: (lambda d: next(o for o in d["objects"] if o["id"] == "o1"))(m).get("rot") == 30 and (lambda d: next(o for o in d["objects"] if o["id"] == "o1"))(m).get("radius") == 4 and (lambda d: next(o for o in d["objects"] if o["id"] == "o1"))(m).get("shadow") is True and (lambda d: next(o for o in d["objects"] if o["id"] == "o1"))(m).get("fill") == "#fff59d" and (lambda d: next(o for o in d["objects"] if o["id"] == "o1"))(m).get("line") == {"w": 2}),
+    ("개체 - 같은 개체를 둘 다 다른 각도로 돌림 → 충돌, 내 것", lambda d: (lambda d: next(o for o in d["objects"] if o["id"] == "o1"))(d).update(rot=30), lambda d: (lambda d: next(o for o in d["objects"] if o["id"] == "o1"))(d).update(rot=90), "ours", 1, lambda m: (lambda d: next(o for o in d["objects"] if o["id"] == "o1"))(m).get("rot") == 30),
     ("양쪽이 같은 변경 - 충돌 아님", lambda d: blk(d, "b1").update(runs=[{"t": "같음"}]), lambda d: blk(d, "b1").update(runs=[{"t": "같음"}]), "ours", 0, lambda m: text(blk(m, "b1")) == "같음"),
 ]
 

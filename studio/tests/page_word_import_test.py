@@ -120,9 +120,14 @@ def main():
     inbody = [text(b.get("runs")) for b in paras if "글 상자 글" in text(b.get("runs"))]
     ids = {b.get("id") for b in bl}
     o0 = tbx[0] if tbx else {}
-    row("글 상자 - 개체 1개(안의 글 '글 상자 글' · 자리·크기 > 0 · 매인 문단 있음) · 본문 문단에는 없음", "개체 1 · 본문 0",
+    row("글 상자 - 개체 1개 + 둥근 사각형 1개(안의 글 '글 상자 글' · 자리·크기 > 0 · 매인 문단 있음) · 본문 문단에는 없음", "개체 1 · 본문 0",
         json.dumps({"objs": len(objs), "tbx": [{k: o.get(k) for k in ("shape", "x", "y", "w", "h", "anchor", "rel")} for o in tbx], "inbody": len(inbody)}, ensure_ascii=False),
-        len(tbx) == 1 and len(objs) == 1 and not inbody and o0.get("w", 0) > 0 and o0.get("h", 0) > 0 and (o0.get("x", 0) > 0 or o0.get("y", 0) > 0) and o0.get("anchor") in ids, xml_around(dx, "상자 글", 300))
+        len(tbx) == 1 and len(objs) == 2 and not inbody and o0.get("w", 0) > 0 and o0.get("h", 0) > 0 and (o0.get("x", 0) > 0 or o0.get("y", 0) > 0) and o0.get("anchor") in ids, xml_around(dx, "상자 글", 300))
+    rr = [o for o in objs if o not in tbx]
+    r0 = rr[0] if rr else {}
+    row("도형 - Word 에서 그림자 · 모서리 조정값(0.25)을 준 둥근 사각형 → 개체(round · radius = 짧은 변 × 0.25 · shadow true · e7081d5)", "round · radius · shadow",
+        json.dumps({k: r0.get(k) for k in ("shape", "w", "h", "radius", "shadow", "rot")}, ensure_ascii=False),
+        len(rr) == 1 and r0.get("shape") == "round" and r0.get("shadow") is True and abs((r0.get("radius") or 0) - min(r0.get("w", 0), r0.get("h", 0)) * 0.25) < 0.3, xml_around(dx, "roundRect", 400))
     # 떠 있는 그림(d1dc664) - Word 가 만든 글 뒤 · 위아래 그림 → 그림 개체(문단 기준 · 자리·크기 · z behind / wrap topbottom · 매인 문단)
     pid = {b.get("id"): text(b.get("runs")) for b in paras}
     gi = [o for o in doc.get("objects") or [] if o.get("type") == "image"]

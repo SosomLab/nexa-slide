@@ -237,6 +237,20 @@ check("개체 왕복 - 문단 기준(음수) · 채움 · 선 없음 · 글 뒤 
 check("개체 왕복 - 화살표(끝 화살촉)·위로 뒤집기 · 중괄호", _ob["arrow"].get("flip") is True and "blocks" not in _ob["arrow"] and (_ob["brace-l"]["w"], _ob["brace-l"]["h"]) == (4, 30), (_ob["arrow"], _ob["brace-l"]))
 check("개체 왕복 - 옮긴 도형에는 '옮기지 않았다' 경고가 없다", not any("옮기지" in w or "글만" in w for w in _ow), _ow)
 
+# 개체 회전 · 모서리 · 그림자 왕복(e7081d5) - rot · radius(rect 는 round 로 돌아옴 - 둥근 사각 도형) · shadow · 선 굵기
+_rd = _P2.new_page("r", "회전")
+_rd["blocks"] = [{"id": "p1", "type": "p", "runs": [{"t": "첫 문단"}]}]
+_rd["objects"] = [{"id": "r1", "type": "shape", "shape": "rect", "anchor": "p1", "x": 10, "y": 10, "w": 50, "h": 20, "rot": 30, "radius": 4, "shadow": True, "line": {"w": 1.75},
+                   "blocks": [{"id": "rt", "type": "p", "runs": [{"t": "돌린 상자"}]}]},
+                  {"id": "r2", "type": "shape", "shape": "ellipse", "anchor": "p1", "x": 10, "y": 40, "w": 30, "h": 20, "rot": 270},
+                  {"id": "r3", "type": "shape", "shape": "round", "anchor": "p1", "x": 60, "y": 70, "w": 40, "h": 20}]
+_rr, _, _rw = I.read(_X2.build(_rd), doc_id="r", title="회전")
+_rb = sorted(_rr.get("objects") or [], key=lambda o: (o["y"], o["x"]))
+check("개체 회전·모서리·그림자 왕복 - rot 30 · radius 4(rect → round) · shadow · 선 1.75 · 글 / 타원 rot 270 · 그림자 없음 / round 기본(adj 16667)은 radius 없음 · 형식 검사 통과",
+      len(_rb) == 3 and _rb[0].get("rot") == 30 and abs((_rb[0].get("radius") or 0) - 4) < 0.05 and _rb[0].get("shadow") is True and _rb[0]["shape"] == "round" and (_rb[0].get("line") or {}).get("w") == 1.75
+      and _rb[1]["shape"] == "ellipse" and _rb[1].get("rot") == 270 and "shadow" not in _rb[1] and _rb[2]["shape"] == "round" and "radius" not in _rb[2] and _P2.validate(_P2.normalize(_rr)) is None,
+      [{k: o.get(k) for k in ("shape", "rot", "radius", "shadow", "line", "y")} for o in _rb])
+
 # 떠 있는 그림 왕복(d1dc664) - 쪽 기준 글 앞 · 문단 기준 글 뒤 · 위아래 → 그림 개체(자리·크기·z·wrap·설명 · 매인 문단)
 _fi = _P2.new_page("fi", "떠 있는 그림")
 _fi["blocks"] = [{"id": "p1", "type": "p", "runs": [{"t": "첫 문단"}]}, {"id": "p2", "type": "p", "runs": [{"t": "둘째 문단"}]}]
