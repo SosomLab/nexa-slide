@@ -329,16 +329,28 @@ def _table(b, ctx, width_mm, style_ids):
     widths = [max(1, int(tw(width_mm * pct / 100) * c / total)) for c in cols]
     jc = f'<w:jc w:val="{b["align"]}"/>' if pct < 100 and b.get("align") in ("center", "right") else ""
     border = b.get("border", "all")  # all | none(배치용 표) | inner-v(칸 사이 세로선만 - 단 구분선)
-    line = lambda s: ('<w:%s w:val="single" w:sz="4" w:space="0" w:color="8A8A8A"/>' if border == "all" or (border == "inner-v" and s == "insideV") else '<w:%s w:val="none" w:sz="0" w:space="0" w:color="auto"/>') % s  # noqa: E731
+    isnum = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)  # noqa: E731
+    tl = b.get("line") if isinstance(b.get("line"), dict) else {}  # 표의 선 굵기(pt → 1/8 pt)·색
+    lsz = max(2, round(float(tl["w"]) * 8)) if isnum(tl.get("w")) and tl["w"] > 0 else 4
+    lcol = ctx.color(tl.get("c")) or "8A8A8A"
+    line = lambda s: ((f'<w:%s w:val="single" w:sz="{lsz}" w:space="0" w:color="{lcol}"/>') if border == "all" or (border == "inner-v" and s == "insideV") else '<w:%s w:val="none" w:sz="0" w:space="0" w:color="auto"/>') % s  # noqa: E731
+    pad = b.get("pad")  # 칸 여백(mm · 네 변 같게) - 없으면 전과 같은 기본(좌우 100dxa)
+    mar = ("".join(f'<w:{sd} w:w="{tw(pad)}" w:type="dxa"/>' for sd in ("top", "left", "bottom", "right")) if isnum(pad) and pad >= 0
+           else '<w:left w:w="100" w:type="dxa"/><w:right w:w="100" w:type="dxa"/>')
+    head_fill = ctx.color(b.get("headFill")) or "F0F0F0"
+    body_i = 0  # 머리글 행을 뺀 행 번호 - 줄무늬(band)는 짝수 번째(둘째·넷째 …)에 바탕
     x = [f'<w:tbl><w:tblPr><w:tblW w:w="{round(pct * 50)}" w:type="pct"/>{jc}<w:tblBorders>'
          + "".join(line(s) for s in ("top", "left", "bottom", "right", "insideH", "insideV"))
-         + '</w:tblBorders><w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="100" w:type="dxa"/><w:right w:w="100" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>'
+         + f'</w:tblBorders><w:tblLayout w:type="fixed"/><w:tblCellMar>{mar}</w:tblCellMar></w:tblPr><w:tblGrid>'
          + "".join(f'<w:gridCol w:w="{w}"/>' for w in widths) + "</w:tblGrid>"]
     carry = {}  # 열 번호 → [남은 행 수, 칸 수] - 위에서 내려온 세로 병합
     for row in b["rows"]:
         rh = row.get("h")  # 행의 최소 높이(mm) - 글이 많으면 Word 도 늘린다(atLeast)
         trpr = (f'<w:trHeight w:val="{tw(rh)}" w:hRule="atLeast"/>' if isinstance(rh, (int, float)) and not isinstance(rh, bool) and rh > 0 else "") + ("<w:tblHeader/>" if row.get("head") else "")
         x.append("<w:tr>" + (f"<w:trPr>{trpr}</w:trPr>" if trpr else ""))
+        banded = b.get("band") is True and not row.get("head") and body_i % 2 == 1
+        if not row.get("head"):
+            body_i += 1
         col, cells = 0, list(row.get("cells") or [])
         while col < len(cols):
             if col in carry:  # 세로로 이어지는 칸 - 빈 칸에 vMerge(continue)
@@ -367,10 +379,21 @@ def _table(b, ctx, width_mm, style_ids):
                 carry[col] = [rs - 1, span]
             cb = c.get("border") if isinstance(c.get("border"), dict) else None
             if cb:  # 칸별 테두리 - none = 선 없음 · thick = 굵게(1.5pt). tcPr 안의 순서: tcW → gridSpan → vMerge → tcBorders → shd → vAlign
-                sides = "".join(('<w:%s w:val="nil"/>' % s if cb.get(s) == "none" else '<w:%s w:val="single" w:sz="12" w:space="0" w:color="333333"/>' % s) for s in ("top", "left", "bottom", "right") if cb.get(s) in ("none", "thick"))
+                def side(s):
+                    v = cb.get(s)
+                    if v == "none":
+                        return '<w:%s w:val="nil"/>' % s
+                    if v == "thick":
+                        return '<w:%s w:val="single" w:sz="12" w:space="0" w:color="333333"/>' % s
+                    if isinstance(v, dict):  # 굵기·색·종류를 적은 변
+                        val = {"dash": "dashed", "dot": "dotted", "double": "double"}.get(v.get("dash"), "single")
+                        wpt = float(v["w"]) if isnum(v.get("w")) and v["w"] > 0 else (2.25 if val == "double" else 0.5)
+                        return f'<w:{s} w:val="{val}" w:sz="{max(2, round(wpt * 8))}" w:space="0" w:color="{ctx.color(v.get("c")) or "333333"}"/>'
+                    return ""
+                sides = "".join(side(s) for s in ("top", "left", "bottom", "right"))
                 if sides:
                     pr.append(f"<w:tcBorders>{sides}</w:tcBorders>")
-            fill = ctx.color(c.get("fill")) or ("F0F0F0" if row.get("head") and border == "all" else None)
+            fill = ctx.color(c.get("fill")) or (head_fill if row.get("head") and border == "all" else "F5F5F5" if banded else None)
             if fill:
                 pr.append(f'<w:shd w:val="clear" w:color="auto" w:fill="{fill}"/>')
             if c.get("valign") in ("middle", "bottom"):
