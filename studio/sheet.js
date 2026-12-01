@@ -953,7 +953,7 @@
   }
   /** 그림 조작(고르기·끌기·크기·화살표·지우기·복제·Esc)은 공용 모듈(nexa-objects.js - 세 편집기가 같은 기준)이 맡는다. 여기는 시트 고유: 칸에 매인 자리(at + dx·dy) ↔ 격자 px */
   let DRW = null;
-  const drawEl = (id) => $(`#draws img.drw[data-did="${CSS.escape(String(id))}"]`);
+  const drawEl = (id) => $(`#draws .drw[data-did="${CSS.escape(String(id))}"]`);
   function drawHandles(one) {
     let box = $("#drawHandles");
     if (!box) {
@@ -961,23 +961,25 @@
       for (const k of NexaObjects.HANDLES) { const h = document.createElement("i"); h.className = "nx-h"; h.dataset.nxh = k; h.title = "끌어서 크기(모서리 = 비율 그대로 · Shift = 풀기)"; if (k === "se") h.id = "drawHandle"; box.appendChild(h); }
     }
     box.hidden = !one; if (!one) return;
-    const l = one.offsetLeft, t = one.offsetTop, w = one.offsetWidth, h = one.offsetHeight;
+    const l = one.offsetLeft, t = one.offsetTop, w = one.offsetWidth, h = one.offsetHeight, rot = +one.dataset.rot || 0;
+    box.style.transformOrigin = `${l + w / 2}px ${t + h / 2}px`; box.style.transform = rot ? `rotate(${rot}deg)` : "";  // 돌린 도형 - 손잡이도 같이 돈다
     for (const hd of box.children) { const k = hd.dataset.nxh; hd.style.left = l + (k.includes("w") ? 0 : k.includes("e") ? w : w / 2) + "px"; hd.style.top = t + (k.includes("n") ? 0 : k.includes("s") ? h : h / 2) + "px"; }
   }
   function markDrawings() {
     if (DRW) DRW.select([...(S.drawSel || [])], true);  // 고른 것은 S.drawSel 이 기준(속성 탭·요청·메뉴가 직접 쓴다) - 공용 모듈에 알린다
-    $$("#draws img.drw").forEach((im) => im.classList.toggle("on", !!(S.drawSel && S.drawSel.has(im.dataset.did))));
+    $$("#draws .drw").forEach((im) => im.classList.toggle("on", !!(S.drawSel && S.drawSel.has(im.dataset.did))));
     drawHandles(S.drawSel && S.drawSel.size === 1 ? drawEl([...S.drawSel][0]) : null);
     if (window.NexaSheetSide) NexaSheetSide.onSel();
   }
+  const drawOf = (id) => (sheet().drawings || []).find((d, i) => drawId(d, i) === String(id));
   const drawIdx = (sh) => (sh.drawings || []).map((d, i) => [drawId(d, i), i]);
   function attachDrawings() {
     const at = (px, axis) => { const A = axis === "c" ? G.colX : G.rowY; let i = 0; while (i + 1 < A.length - 1 && A[i + 1] <= px) i++; return [i, px - A[i]]; };
     DRW = NexaObjects.attach({
       layers: [$("#gridIn")], selClass: "on", keepFocus: true, step: [1, 8],
-      hit: (t) => { if (!t.closest) return null; const im = t.closest("#draws img.drw"); if (im) return im.dataset.did; return t.closest("#drawHandles .nx-h") && S.drawSel && S.drawSel.size === 1 ? [...S.drawSel][0] : null; },
+      hit: (t) => { if (!t.closest) return null; const im = t.closest("#draws .drw"); if (im) return im.dataset.did; return t.closest("#drawHandles .nx-h") && S.drawSel && S.drawSel.size === 1 ? [...S.drawSel][0] : null; },
       el: drawEl, rect: (id) => { const im = drawEl(id); return im ? { x: im.offsetLeft, y: im.offsetTop, w: im.offsetWidth, h: im.offsetHeight } : { x: HW, y: HH, w: 8, h: 8 }; },
-      scale: () => Z, rules: () => ({ ratio: "keep", min: 8 }),
+      scale: () => Z, rules: (id) => { const d = drawOf(id); return d && d.type === "shape" ? { ratio: "shift", min: 8, rot: +d.rot || 0 } : { ratio: "keep", min: 8 }; },  // 도형 = Shift 로 비율 · 그림 = 늘 비율(Shift 로 풀기) - 페이지와 같은 기준
       onPress: () => { if (S.edit) endEdit(true); focusGrid(); },
       keys: (e) => !S.edit && !e.isComposing && (document.activeElement === $("#editor") || document.activeElement === document.body),
       keepOn: () => true,  // 칸·머리를 누르면 풀린다(onGridDown) - 속성 탭·메뉴를 누를 때는 그대로 둔다
@@ -1018,13 +1020,33 @@
     mutate(() => { const sh = sheet(); sh.drawings = (sh.drawings || []).filter((d, i) => !ids.has(drawId(d, i))); if (!sh.drawings.length) delete sh.drawings; });
     S.drawSel = null; markDrawings(); renderReqTarget(); toast(`그림 ${ids.size}개를 지웠습니다 (Ctrl+Z 로 되돌리기)`);
   }
+  /** 도형(type shape)의 요소 - 모양은 페이지 도형과 같은 함수(NexaPage.objectSvg · mm 기준이라 px → mm 로 바꿔 넘긴다). 회전은 상자째(rot 도 · 시계 방향), 글은 가운데 */
+  const SHAPE_KINDS = ["rect", "round", "ellipse"], PX_MM = 25.4 / 96;
+  function shapeHtml(d, id, x, y) {
+    const w = +d.w || 120, h = +d.h || 60, rot = typeof d.rot === "number" && d.rot % 360 ? d.rot : 0;
+    const o = { shape: SHAPE_KINDS.includes(d.shape) ? d.shape : "rect", w: w * PX_MM, h: h * PX_MM, fill: d.fill, line: d.line };
+    if (typeof d.radius === "number") o.radius = d.radius * PX_MM;
+    let svg = window.NexaPage ? NexaPage.objectSvg(o, {}) : "";
+    svg = svg.replace(/^<svg /, '<svg preserveAspectRatio="none" ' + (d.shadow === true ? 'style="filter:drop-shadow(2px 3px 3px rgba(0,0,0,.3))" ' : ""));
+    return `<div class="drw shape" data-did="${esc(id)}"${rot ? ` data-rot="${rot}"` : ""} title="도형 ${esc(id)} - 누르면 고르기(Ctrl·Shift = 여럿) · 끌어서 옮기기" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px${rot ? `;transform:rotate(${rot}deg)` : ""}">${svg}${d.text ? `<div class="drw-text">${esc(d.text)}</div>` : ""}</div>`;
+  }
+  /** 도형·글 상자 넣기 - 지금 칸에(그림 넣기와 같은 자리 기준). text 면 글 상자(흰 바탕 사각형 + 글) */
+  function insertShape(shape, text) {
+    if (S.edit) endEdit(true);
+    const sh = sheet(), have = new Set((sh.drawings || []).map(drawId)); let n = 1; while (have.has("shape" + n)) n++;
+    const d = { type: "shape", id: "shape" + n, shape: SHAPE_KINDS.includes(shape) ? shape : "rect", at: key(S.cur.r, S.cur.c), dx: 4, dy: 4, w: 160, h: 80 };
+    if (text) { d.text = "글 상자"; d.fill = "#FFFFFF"; }
+    mutate(() => { (sh.drawings = sh.drawings || []).push(d); });
+    S.drawSel = new Set([d.id]); markDrawings(); renderReqTarget();
+  }
   /** 탭 그림(drawings) - 셀 at 의 왼쪽 위 + (dx, dy)px 에 w×h. 격자와 같이 움직이고, 누르면 그림 고르기(onGridDown) */
   function renderDrawings() {
     const sh = sheet(), out = [];
     for (const [i, d] of (sh.drawings || []).entries()) {
-      if (d.type && d.type !== "image") continue;
+      if (d.type && d.type !== "image" && d.type !== "shape") continue;
       const p = parseRef(d.at || "A1"); if (!p) continue;
       const x = (G.colX[Math.min(p.c, G.colX.length - 1)] || HW) + (+d.dx || 0), y = (G.rowY[Math.min(p.r, G.rowY.length - 1)] || HH) + (+d.dy || 0);
+      if (d.type === "shape") { out.push(shapeHtml(d, drawId(d, i), x, y)); continue; }
       const src = assetUrl(d.src); if (!src) continue;
       const id = drawId(d, i);
       out.push(`<img class="drw" data-did="${esc(id)}" src="${esc(src)}" alt="${esc(d.alt || id)}" title="그림 ${esc(id)} - 누르면 고르기(Ctrl·Shift = 여럿) · 요청 대상" draggable="false" style="left:${x}px;top:${y}px;width:${+d.w || 120}px;height:${+d.h || 60}px">`);
@@ -1941,7 +1963,7 @@
     const i = S.deck.sheets.findIndex((s) => s.id === root.slide); if (i >= 0 && i !== S.ti) switchTab(i);
     const g = parseRange(root.range); if (g) selectRange(clampRange(g)); else renderSel();
     S.drawSel = root.elements && root.elements.length ? new Set(root.elements) : null; markDrawings(); renderReqTarget();
-    if (S.drawSel) { const im = $(`#draws img.drw[data-did="${CSS.escape(root.elements[0])}"]`); if (im) im.scrollIntoView({ block: "nearest", inline: "nearest" }); }
+    if (S.drawSel) { const im = $(`#draws .drw[data-did="${CSS.escape(root.elements[0])}"]`); if (im) im.scrollIntoView({ block: "nearest", inline: "nearest" }); }
     renderReqs(); focusGrid();
   }
   /** 요청 목록 - 그리기·보내기·배선은 공용 패널(nexa-reqpanel.js - 페이지 편집기와 같이 쓴다). 시트 쪽 차이(이 탭 필터 · 범위·그림 대상 · AI 가 바꾼 셀)는 init 의 어댑터 */
@@ -2090,7 +2112,7 @@
     if (rzc || rzr) { e.preventDefault(); startResize(e, rzc ? "c" : "r", +(rzc || rzr).dataset[rzc ? "rzc" : "rzr"]); return; }
     const td = e.target.closest("td[data-r]"), thc = e.target.closest("th[data-col]"), thr = e.target.closest("th[data-row]");
     if (e.target.closest("th.corner")) { e.preventDefault(); S.anchor = { r: 0, c: 0 }; S.sel = { r1: 0, c1: 0, r2: G.rows - 1, c2: G.cols - 1 }; renderSel(); focusGrid(); return; }
-    const im2 = e.button === 2 && e.target.closest("#draws img.drw");
+    const im2 = e.button === 2 && e.target.closest("#draws .drw");
     if (im2) { if (S.edit) endEdit(true); if (!(S.drawSel && S.drawSel.has(im2.dataset.did))) drawPick(im2.dataset.did, false); return; }  // 그림 오른쪽 클릭 - 고르고 그림 메뉴(gridMenu)
     if (e.button === 2) {  // 오른쪽 클릭 - 선택 밖이면 그 셀로 옮기고 메뉴
       if (td && !inRange(S.sel, +td.dataset.r, +td.dataset.c)) { if (S.edit) endEdit(true); selectCell(+td.dataset.r, +td.dataset.c); }
@@ -2110,7 +2132,7 @@
       addEventListener("mousemove", onMove); addEventListener("mouseup", onUp);
       return;
     }
-    const im = e.button === 0 && e.target.closest("#draws img.drw");
+    const im = e.button === 0 && e.target.closest("#draws .drw");
     if (im || (e.button === 0 && e.target.closest("#drawHandles"))) { e.preventDefault(); return; }  // 그림 고르기·끌기·크기는 공용 모듈(attachDrawings) - 칸 선택은 그대로
     if (S.drawSel && !e.ctrlKey && !e.metaKey) { S.drawSel = null; markDrawings(); }  // 칸·머리를 누르면 그림 선택이 풀린다
     if (td && (e.ctrlKey || e.metaKey) && followCell(+td.dataset.r, +td.dataset.c)) { e.preventDefault(); return; }  // HYPERLINK 칸 - 엑셀은 그냥 클릭이지만 여기는 고르기·고치기가 먼저라 Ctrl
@@ -2223,7 +2245,7 @@
   }
   function pickImages() { const inp = document.createElement("input"); inp.type = "file"; inp.accept = "image/*"; inp.multiple = true; inp.onchange = () => insertImages(inp.files); inp.click(); }
   function gridMenu(e) {
-    const im = e.target.closest("#draws img.drw");
+    const im = e.target.closest("#draws .drw");
     if (im && window.NexaSheetSide) { e.preventDefault(); NexaSheetSide.drawMenu(e); return; }  // 그림 - 슬라이드 요소 메뉴처럼(sheetside.js)
     if (!e.target.closest("td, th")) return;
     e.preventDefault();
@@ -2240,6 +2262,8 @@
       { label: cellObj(sheet(), key(S.cur.r, S.cur.c)).note ? "메모 고치기…" : "메모 넣기…", key: "Shift+F2", act: noteEdit },
       ...(cellObj(sheet(), key(S.cur.r, S.cur.c)).note ? [{ label: "메모 지우기", act: () => mutate(() => { const sh = sheet(); eachCell(g, (r, c, k) => { const o = { ...cellObj(sh, k) }; if (o.note) { delete o.note; putCell(sh, k, o); } }); }) }] : []),
       { label: "그림 넣기…", act: pickImages },
+      { label: "도형 넣기 - 사각형", act: () => insertShape("rect") }, { label: "도형 넣기 - 둥근 사각형", act: () => insertShape("round") }, { label: "도형 넣기 - 타원", act: () => insertShape("ellipse") },
+      { label: "글 상자 넣기", act: () => insertShape("rect", true) },
       "-",
       { label: mergeAt(sheet(), S.cur.r, S.cur.c) ? "병합 해제" : "셀 병합", act: toggleMerge },
       { label: "행·열 삽입·삭제…", act: () => rowColMenu({ x: e.clientX, y: e.clientY }) },

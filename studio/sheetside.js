@@ -68,6 +68,7 @@
         <div class="row" style="margin-top:10px;gap:6px;flex-wrap:wrap"><button class="chip sm" data-da="req">이 그림들에 요청</button><span style="flex:1"></span><button class="chip sm" data-da="del">지우기</button></div></div>`;
     }
     const [id, d] = list[0];
+    if (d.type === "shape") return shapePropsHtml(id, d, ord);
     return `<div class="sec"><h3>그림 <span class="hint">${esc(id)}</span></h3><img class="pthumb" src="${esc(x.assetUrl(d.src) || "")}" alt=""><div class="pp">
         <label>이름(id)</label><input type="text" data-d="id" value="${esc(id)}" spellcheck="false" title="요청 대상 id - 탭 안에서 겹치지 않게">
         <label>파일</label><code title="${esc(d.src || "")}" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(d.src || "")}</code>
@@ -78,6 +79,48 @@
         <label>대체 텍스트</label><input type="text" data-d="alt" value="${esc(d.alt || "")}" placeholder="그림 설명(엑셀 대체 텍스트)">
         <label>순서</label>${ord}</div>
       <div class="row" style="margin-top:10px;gap:6px;flex-wrap:wrap"><button class="chip sm" data-da="natural" title="그림 파일의 원래 픽셀 크기로">원래 크기</button><button class="chip sm" data-da="dup">복제</button><button class="chip sm" data-da="req">이 그림에 요청</button><span style="flex:1"></span><button class="chip sm" data-da="del">지우기</button></div></div>`;
+  }
+  /** 도형 한 개의 속성 - 페이지 도형 속성과 같은 항목(채움 · 선 · 굵기 · 회전 · 모서리 · 그림자 · 투명도)에 글 */
+  function shapePropsHtml(id, d, ord) {
+    const ln = d.line === null ? null : d.line || {}, hex = (c) => (/^#[0-9a-f]{6}/i.test(c || "") ? c.slice(0, 7) : ""), al = (c) => (/^#[0-9a-f]{8}$/i.test(c || "") ? Math.round((1 - parseInt(c.slice(7), 16) / 255) * 100) : 0);
+    const sel = (k, list, now) => `<select data-d="${k}">${list.map(([v, l]) => `<option value="${v}"${v === now ? " selected" : ""}>${l}</option>`).join("")}</select>`;
+    return `<div class="sec"><h3>도형 <span class="hint">${esc(id)}</span></h3><div class="pp">
+        <label>이름(id)</label><input type="text" data-d="id" value="${esc(id)}" spellcheck="false" title="요청 대상 id - 탭 안에서 겹치지 않게">
+        <label>모양</label>${sel("shape", [["rect", "사각형"], ["round", "둥근 사각형"], ["ellipse", "타원"]], d.shape || "rect")}
+        <label>고정 칸</label><input type="text" data-d="at" value="${esc(d.at || "A1")}" spellcheck="false" title="도형 왼쪽 위가 붙는 칸">
+        <label>칸 안 위치</label><div class="two"><input type="number" data-d="dx" value="${esc(+d.dx || 0)}" title="가로 px"><span>,</span><input type="number" data-d="dy" value="${esc(+d.dy || 0)}" title="세로 px"></div>
+        <label>크기</label><div class="two"><input type="number" min="8" data-d="w" value="${esc(+d.w || 120)}"><span>×</span><input type="number" min="8" data-d="h" value="${esc(+d.h || 60)}"></div>
+        <label>채움</label><div class="two"><input type="color" data-d="fill" value="${esc(hex(d.fill) || "#ffffff")}" title="채움 색"><label style="color:inherit"><input type="checkbox" data-d="nofill"${d.fill ? "" : " checked"}> 없음</label></div>
+        ${d.fill && hex(d.fill) ? `<label>채움 투명도(%)</label><input type="number" min="0" max="100" step="5" data-d="falpha" value="${al(d.fill)}">` : ""}
+        <label>선</label>${sel("dash", [["none", "없음"], ["solid", "실선"], ["dash", "긴 점선"], ["dot", "점선"]], ln === null ? "none" : ln.dash || "solid")}
+        ${ln === null ? "" : `<label>선 색</label><input type="color" data-d="lc" value="${esc(hex(ln.c) || "#333333")}" title="선 색">
+        <label>굵기(pt)</label><input type="number" min="0" max="20" step="0.25" data-d="lw" value="${esc(ln.w === undefined ? 1 : ln.w)}">
+        <label>선 투명도(%)</label><input type="number" min="0" max="100" step="5" data-d="lalpha" value="${al(ln.c)}">`}
+        <label>회전(°)</label><input type="number" step="1" data-d="rot" value="${esc(+d.rot || 0)}">
+        ${d.shape === "ellipse" ? "" : `<label>모서리(px)</label><input type="number" min="0" step="1" data-d="radius" value="${esc(typeof d.radius === "number" ? d.radius : d.shape === "round" ? Math.round(Math.min(+d.w || 120, +d.h || 60) / 6) : 0)}">`}
+        <label>그림자</label><label style="color:inherit"><input type="checkbox" data-d="shadow"${d.shadow === true ? " checked" : ""}> 있음</label>
+        <label>글</label><textarea data-d="text" rows="2" placeholder="도형 안의 글(가운데)">${esc(d.text || "")}</textarea>
+        <label>순서</label>${ord}</div>
+      <div class="row" style="margin-top:10px;gap:6px;flex-wrap:wrap"><button class="chip sm" data-da="dup">복제</button><button class="chip sm" data-da="req">이 도형에 요청</button><span style="flex:1"></span><button class="chip sm" data-da="del">지우기</button></div></div>`;
+  }
+  /** 도형 속성 칸 → 모형. 처리했으면 true(drawChange 가 여기서 끝낸다) */
+  function shapeChange(k, t) {
+    const HEX = /^#([0-9a-f]{6})([0-9a-f]{2})?$/i, clampPct = (v) => Math.max(0, Math.min(100, v)), aa = (pct) => { const a = Math.round((1 - clampPct(pct) / 100) * 255); return a >= 255 ? "" : a.toString(16).padStart(2, "0"); };
+    const line = (d, fn) => { if (d.line === null) return; const l = { ...(d.line || {}) }; fn(l); if (Object.keys(l).length) d.line = l; else delete d.line; };
+    const num = () => { const v = +t.value; return isFinite(v) ? v : null; };
+    if (k === "shape") { drawEdit((d) => { if (["rect", "round", "ellipse"].includes(t.value)) d.shape = t.value; if (d.shape === "ellipse") delete d.radius; }); return true; }
+    if (k === "text") { drawEdit((d) => { if (t.value.trim()) d.text = t.value; else delete d.text; }); return true; }
+    if (k === "fill") { drawEdit((d) => { const m = HEX.exec(d.fill || ""); d.fill = t.value.toUpperCase() + (m && m[2] ? m[2].toUpperCase() : ""); }); return true; }  // 색을 바꿔도 투명도는 남긴다
+    if (k === "nofill") { drawEdit((d) => { if (t.checked) delete d.fill; else d.fill = "#FFFFFF"; }); return true; }
+    if (k === "falpha") { const v = num(); if (v === null) return true; drawEdit((d) => { const m = HEX.exec(d.fill || ""); if (m) d.fill = ("#" + m[1] + aa(v)).toUpperCase(); }); return true; }
+    if (k === "dash") { drawEdit((d) => { if (t.value === "none") d.line = null; else { const l = { ...(d.line || {}) }; if (t.value === "solid") delete l.dash; else l.dash = t.value; if (Object.keys(l).length) d.line = l; else delete d.line; } }); return true; }
+    if (k === "lc") { drawEdit((d) => line(d, (l) => { const m = HEX.exec(l.c || ""); l.c = t.value.toUpperCase() + (m && m[2] ? m[2].toUpperCase() : ""); })); return true; }
+    if (k === "lalpha") { const v = num(); if (v === null) return true; drawEdit((d) => line(d, (l) => { const m = HEX.exec(l.c || "#333333"); if (!m) return; const a = aa(v); if (!a && m[1] === "333333") delete l.c; else l.c = ("#" + m[1] + a).toUpperCase(); })); return true; }
+    if (k === "lw") { const v = num(); if (v === null) return true; drawEdit((d) => line(d, (l) => { l.w = Math.max(0, Math.min(20, Math.round(v * 100) / 100)); })); return true; }
+    if (k === "rot") { const v = num(); if (v === null) return true; drawEdit((d) => { const r = ((Math.round(v * 10) / 10) % 360 + 360) % 360; if (r) d.rot = r; else delete d.rot; }); return true; }
+    if (k === "radius") { const v = num(); if (v === null) return true; drawEdit((d) => { d.radius = Math.max(0, Math.min(Math.round(Math.min(+d.w || 120, +d.h || 60) / 2), Math.round(v))); }); return true; }
+    if (k === "shadow") { drawEdit((d) => { if (t.checked) d.shadow = true; else delete d.shadow; }); return true; }
+    return false;
   }
   function fmtPrev() {
     const box = $("#sp-props"), f = $("[data-p=fmt]", box).value, S = N().S, sh = X().sheet(), o = N().effCell(sh.cells[X().key(S.cur.r, S.cur.c)]);
@@ -153,6 +196,7 @@
     }
     if (k === "at") { const p = x.parseRef(t.value); if (!p) { x.toast("칸 주소를 적으세요(예: B3)"); return renderProps(true); } return drawEdit((d) => { d.at = x.key(p.r, p.c); }); }
     if (k === "alt") return drawEdit((d) => { if (t.value.trim()) d.alt = t.value.trim(); else delete d.alt; });
+    if (shapeChange(k, t)) return;  // 도형 속성(채움 · 선 · 회전 · 모서리 · 그림자 · 글)
     const v = Math.round(+t.value); if (!isFinite(v)) return;
     if (k === "w" || k === "h") {
       const box = $("#sp-props"), lk = $("[data-d=lock]", box), w = +$("[data-d=w]", box).value, h = +$("[data-d=h]", box).value;
@@ -177,7 +221,7 @@
     if (a === "del") return x.drawDelete();
     if (a === "req") { document.body.classList.remove("noside"); showTab("reqs"); $("#reqWhole").checked = false; $("#reqText").focus(); return; }
     if (a === "natural") {
-      const im = $(`#draws img.drw[data-did="${CSS.escape(list[0][0])}"]`);
+      const im = $(`#draws .drw[data-did="${CSS.escape(list[0][0])}"]`);
       if (!im || !im.naturalWidth) return x.toast("그림 파일을 읽지 못했습니다");
       return drawEdit((d) => { d.w = im.naturalWidth; d.h = im.naturalHeight; });
     }
@@ -200,12 +244,12 @@
     const x = X(), list = selDraws(); if (!list.length) return;
     const one = list.length === 1, src = one ? x.assetUrl(list[0][1].src) : null;
     x.openMenu({ x: e.clientX, y: e.clientY }, [
-      { h: one ? `그림 ${list[0][0]}` : `그림 ${list.length}개` },
+      { h: one ? `${list[0][1].type === "shape" ? "도형" : "그림"} ${list[0][0]}` : `그림·도형 ${list.length}개` },
       { label: "복제", act: () => drawAct("dup") },
       { label: one ? "지우기" : `지우기 (${list.length}개)`, key: "Delete", act: () => drawAct("del") }, "-",
       { label: "앞으로 가져오기", act: () => drawOrder("fwd") }, { label: "뒤로 보내기", act: () => drawOrder("bwd") },
       { label: "맨 앞으로", act: () => drawOrder("front") }, { label: "맨 뒤로", act: () => drawOrder("back") }, "-",
-      { label: "원래 크기", disabled: !one, act: () => drawAct("natural") },
+      { label: "원래 크기", disabled: !one || list[0][1].type === "shape", act: () => drawAct("natural") },
       { label: "이름(id) 바꾸기…", disabled: !one, act: () => drawAct("rename") },
       { label: "대체 텍스트…", disabled: !one, act: () => drawAct("alt") },
       { label: "속성…", act: () => { document.body.classList.remove("noside"); showTab("props"); } }, "-",
@@ -257,7 +301,7 @@
     P.marks = out; P.markTab = sh.id;
     box.innerHTML = out.map(() => `<div class="cm"></div>`).join("");
     placeMarks();
-    $$("#draws img.drw").forEach((im) => im.classList.toggle("chg", m.draws.has(im.dataset.did)));
+    $$("#draws .drw").forEach((im) => im.classList.toggle("chg", m.draws.has(im.dataset.did)));
   }
   /** 변경 표시 놓기 - 지금 격자 좌표(rectOf)로, 틀 고정 칸은 스크롤을 따라가고 스크롤 쪽은 고정 칸 밑으로 가린다(sheet.js placeQ 와 같다) */
   function placeMarks() {
@@ -307,7 +351,7 @@
     const i = S.deck.sheets.findIndex((s) => s.id === sid); if (i < 0) { x.toast("그 탭이 지금은 없습니다"); return; }
     if (i !== S.ti) x.switchTab(i);
     if (id && isCellId(id)) { const p = x.parseRef(id); if (p) { S.drawSel = null; x.markDrawings(); x.selectCell(p.r, p.c); x.scrollIntoView(p.r, p.c); } }
-    else if (id) { if ((x.sheet().drawings || []).some((d, j) => x.drawId(d, j) === id)) { x.drawPick(id, false); const im = $(`#draws img.drw[data-did="${CSS.escape(id)}"]`); if (im) im.scrollIntoView({ block: "nearest", inline: "nearest" }); } else x.toast("그 그림이 지금은 없습니다"); }
+    else if (id) { if ((x.sheet().drawings || []).some((d, j) => x.drawId(d, j) === id)) { x.drawPick(id, false); const im = $(`#draws .drw[data-did="${CSS.escape(id)}"]`); if (im) im.scrollIntoView({ block: "nearest", inline: "nearest" }); } else x.toast("그 그림이 지금은 없습니다"); }
   }
 
   // ---------------------------------------------------------------- 시작·훅
@@ -336,7 +380,7 @@
     showTab, drawMenu, get P() { return P; }, renderProps, loadChanges, restoreFrom,
     onPlace() { if (started) placeMarks(); },
     onAi() { if (started && SIDE) SIDE.renderChanges(); },
-    onSel() { if (!started) return; renderProps(); const m = marked(), x = X(), cur = m[x.sheet().id]; $$("#draws img.drw").forEach((im) => im.classList.toggle("chg", !!(cur && cur.draws.has(im.dataset.did)))); },
+    onSel() { if (!started) return; renderProps(); const m = marked(), x = X(), cur = m[x.sheet().id]; $$("#draws .drw").forEach((im) => im.classList.toggle("chg", !!(cur && cur.draws.has(im.dataset.did)))); },
     onRender() {
       if (!started && X() && N().S.deck) { started = true; init(); }
       if (!started) return;

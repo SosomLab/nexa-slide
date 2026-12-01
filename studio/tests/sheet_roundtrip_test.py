@@ -125,9 +125,43 @@ def main():
     again = {"sheets": copy.deepcopy(tabs)}  # 이름 정의 없이 - 이름 칸은 엑셀 값을 그대로 둬야 같다
     sheet_calc.recalc(again)
     check("다시 계산해도 같다(가져온 문서)", json.dumps(again["sheets"], ensure_ascii=False, sort_keys=True) == json.dumps(tabs, ensure_ascii=False, sort_keys=True), "")
+    shapes_check()
     print("경고:", warnings or "없음")
     print("\n실패:", FAILS or "없음")
     sys.exit(1 if FAILS else 0)
+
+
+def shapes_check():
+    """시트 도형(42885fe) → XLSX 글 상자(XlsxWriter insert_textbox) - 자리(at + dx·dy) · 크기 · 채움 · 선 색·굵기·점선 · 선 없음 · 글(줄바꿈 · < & 그대로).
+    한계(기록): 둥근 모서리 · 타원 · 회전 · 그림자 · 투명도(a:alpha)는 나가지 않는다 · 다시 가져오면 도형은 없다(가져오기는 그림만)"""
+    dr = [{"type": "shape", "id": "s1", "shape": "round", "at": "B3", "dx": 4, "dy": 4, "w": 160, "h": 80, "fill": "#EEEEEE80", "text": "가 <b>&\n둘째 줄",
+           "line": {"c": "#0000FF40", "w": 2.5, "dash": "dash"}, "rot": 30, "radius": 10, "shadow": True},
+          {"type": "shape", "id": "s2", "shape": "ellipse", "at": "F3", "w": 100, "h": 60, "line": None},
+          {"type": "shape", "id": "s3", "shape": "rect", "at": "B10", "w": 120, "h": 60, "fill": "#FF0000", "line": {"dash": "dot"}}]
+    deck = {"id": "sx", "title": "도형", "kind": "sheet", "sheets": [{"id": "t1", "name": "탭", "cells": {"A1": "값"}, "drawings": dr}]}
+    out = TMP / "shapes.xlsx"
+    export_xlsx.export(copy.deepcopy(deck), out)
+    with zipfile.ZipFile(out) as z:
+        x = z.read("xl/drawings/drawing1.xml").decode("utf-8")
+    sps = re.findall(r"<xdr:twoCellAnchor>.*?</xdr:twoCellAnchor>", x, re.S)
+    got = []
+    for a in sps:
+        sp = re.search(r"<xdr:spPr>.*?</xdr:spPr>", a, re.S).group(0)
+        got.append({"from": re.search(r"<xdr:from><xdr:col>(\d+)</xdr:col><xdr:colOff>(\d+)</xdr:colOff><xdr:row>(\d+)</xdr:row><xdr:rowOff>(\d+)", a).groups(),
+                    "ext": re.search(r'<a:ext cx="(\d+)" cy="(\d+)"', sp).groups(), "txBox": 'txBox="1"' in a,
+                    "fill": (re.search(r'^<xdr:spPr>.*?</a:prstGeom>(<a:solidFill><a:srgbClr val="(\w+)"/></a:solidFill>|<a:noFill/>)', sp, re.S) or [None, None, None])[2] or ("none" if re.search(r"</a:prstGeom><a:noFill/>", sp) else None),
+                    "ln": re.search(r'<a:ln w="(\d+)"', sp).group(1), "lnc": (re.search(r'<a:ln [^>]*><a:solidFill><a:srgbClr val="(\w+)"', sp) or [None, None])[1], "lnNone": bool(re.search(r"<a:ln [^>]*><a:noFill/>", sp)),
+                    "dash": (re.search(r'prstDash val="(\w+)"', sp) or [None, None])[1], "alpha": "<a:alpha" in sp, "geom": re.search(r'prst="(\w+)"', sp).group(1),
+                    "text": re.findall(r"<a:t>([^<]*)</a:t>", a)})
+    check("도형 → 글 상자 3개(txBox) · 자리 B3+4px · F3 · B10 · 크기 160×80px = 1524000×762000 EMU",
+          len(got) == 3 and all(g["txBox"] for g in got) and got[0]["from"] == ("1", "38100", "2", "38100") and got[0]["ext"] == ("1524000", "762000")
+          and got[1]["from"][0] == "5" and got[1]["from"][2] == "2" and got[2]["from"][0] == "1" and got[2]["from"][2] == "9", got)
+    check("도형 → 채움 EEEEEE · 선 0000FF 2.5pt(31750) 긴 점선 · 글 두 줄(< & 는 글자 그대로) / 선 없음 · 채움 없음 / 빨강 · 기본 선 333333 · 점선 sysDot",
+          got[0]["fill"] == "EEEEEE" and got[0]["lnc"] == "0000FF" and got[0]["ln"] == "31750" and got[0]["dash"] == "dash" and got[0]["text"] == ["가 &lt;b&gt;&amp;", "둘째 줄"]
+          and got[1]["fill"] == "none" and got[1]["lnNone"] and got[1]["text"] == [] and got[2]["fill"] == "FF0000" and got[2]["lnc"] == "333333" and got[2]["dash"] == "sysDot", got)
+    check("도형 → (한계) 모양은 모두 사각형 · 투명도(a:alpha)는 나가지 않음 - XlsxWriter 3.3 글 상자", all(g["geom"] == "rect" and not g["alpha"] for g in got), got)
+    tabs, _, _ = sheet_import.import_xlsx(out)
+    check("도형 → (한계) 다시 가져오면 도형은 없다(가져오기는 그림만)", not tabs[0].get("drawings") and val(tabs[0]["cells"].get("A1")) == "값", tabs[0].get("drawings"))
 
 
 if __name__ == "__main__":
