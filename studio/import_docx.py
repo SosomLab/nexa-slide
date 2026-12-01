@@ -360,6 +360,16 @@ class Reader:
              "x": max(-1000, min(2000, off("positionH"))), "y": max(-1000, min(2000, off("positionV"))), "w": min(2000, w), "h": min(2000, h)}
         if an.get("behindDoc") == "1":
             o["z"] = "behind"
+        # 회전(pic:spPr 의 a:xfrm rot / 60000 도) · 그림자(outerShdw 가 있으면) - 도형과 같은 필드
+        xf = an.find(f".//{A}xfrm")
+        try:
+            rot = round(int(xf.get("rot", "0")) / 60000 % 360, 1) if xf is not None else 0
+        except ValueError:
+            rot = 0
+        if rot:
+            o["rot"] = rot
+        if an.find(f".//{A}effectLst/{A}outerShdw") is not None:
+            o["shadow"] = True
         if ph is not None and ph.get("relativeFrom") in ("margin", "column") and not para:
             self._warn("일부 그림은 여백 기준 자리라 조금 어긋날 수 있다")
         alt = (an.find(WP + "docPr").get("descr") if an.find(WP + "docPr") is not None else "") or ""
