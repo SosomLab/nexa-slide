@@ -25,6 +25,12 @@ eq("비율 유지 + 최소", R(O.resize(r0, "se", -1000, -1000, { keep: true, mi
 { const g = O.guideSnap({ x: 250, y: 388, w: 96, h: 20 }, { x: [300], y: [400] }, 6);
   eq("안내선 - 가운데(298 → 300) · 가운데(398 → 400)", [g.dx, g.gx, g.dy, g.gy], [2, 300, 2, 400]); }
 { const g = O.guideSnap({ x: 0, y: 0, w: 10, h: 10 }, { x: [100] }, 6); eq("안내선 - 멀면 붙지 않는다", [g.dx, g.gx], [0, null]); }
+// 선 · 화살표(bundle41 · opt.line) - Shift(keep) = 각도 유지: 가로선은 가로로 · 세로선은 세로로만 · 기운 선은 같은 각도로 길이만 · 선이 아니면 전과 같다
+const L = (w, h) => ({ x: 10, y: 20, w, h });
+eq("선 Shift - 가로선 160×0 을 (40,30) 끌면 200×0(각도 유지) · Shift 없이 200×30(자유)", [R(O.resize(L(160, 0), "se", 40, 30, { keep: true, line: true, min: 0 })), R(O.resize(L(160, 0), "se", 40, 30, { line: true, min: 0 }))], [[10, 20, 200, 0], [10, 20, 200, 30]]);
+eq("선 Shift - 세로선 0×80 을 (20,30) 끌면 0×110", R(O.resize(L(0, 80), "se", 20, 30, { keep: true, line: true, min: 0 })), [10, 20, 0, 110]);
+eq("선 Shift - 기운 선 120×60 을 (40,5) 끌면 160×80(같은 기울기 2:1)", R(O.resize(L(120, 60), "se", 40, 5, { keep: true, line: true, min: 0 })), [10, 20, 160, 80]);
+eq("선이 아니면 전과 같다 - 사각형 160×80 Shift (40,0) → 200×100 · line 없이 keep 만 준 0 높이 상자는 비율 계산(전과 같음)", [R(O.resize(L(160, 80), "se", 40, 0, { keep: true })), R(O.resize(L(160, 80), "se", 40, 0, { keep: true, line: false }))], [[10, 20, 200, 100], [10, 20, 200, 100]]);
 eq("손잡이 8방향", O.HANDLES.length, 8);
 console.log(`RESULT ${fail ? "FAIL" : "PASS"} ${n - fail}/${n}`);
 process.exit(fail ? 1 : 0);
