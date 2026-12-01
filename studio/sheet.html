@@ -130,7 +130,7 @@
   .notePop .acts { display: flex; gap: 6px; align-items: center; }  /* 서식 복사 중 */
   /* 그림 크기 손잡이 8방향(공용 nexa-objects.js 의 기준) - <img> 는 자식을 못 가져 격자 위에 따로 둔다. se = #drawHandle(예전 이름) */
   #drawHandles[hidden] { display: none; }
-  #drawHandles { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+  #drawHandles { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 4; }  /* z-index - 돌리면(transform) 이 상자가 쌓임 맥락이 되어 안의 손잡이 z-index 가 밖에서 안 먹는다 → 상자 자체를 도형(z 1) 위로 */
   /* 도형 회전 손잡이 - 위쪽 가운데 바깥(손잡이 상자와 같이 돈다) */
   #drawHandles .drw-rot { position: absolute; z-index: 4; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: #fff; border: 1.5px solid var(--sel); cursor: grab; }
   #drawHandles .drw-rot[hidden] { display: none; }  /* 돌린 도형에서는 이 상자를 도형 가운데 기준으로 같이 돌린다(drawHandles) */
