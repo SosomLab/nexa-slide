@@ -240,6 +240,21 @@ LET 이름에 담아 `=LET(f,LAMBDA(a,b,a+b),f(2,3))` 으로 부르고, **이름
 - 탭 `grid: false` — 눈금선 숨김(표지·개요). 탭 `print: {"landscape": true, "fitWidth": 1}` — 인쇄 설정.
 - 탭 `drawings: [{"type": "image", "src": "logo.png", "at": "B2", "dx": 0, "dy": 0, "w": 330, "h": 72}]` — 셀에 고정한 그림(px). 배열 순서 = 앞뒤(뒤가 위).
   도형(0.25.101): `{"type": "shape", "id": "shape1", "shape": "rect"|"round"|"ellipse"|"line"|"arrow", "at", "dx", "dy", "w", "h", "fill": "#RRGGBB"|"#RRGGBBAA", "line": {"c", "w"(pt), "dash": "dash"|"dot"}|null, "rot"(도 · 시계 방향), "radius"(px), "shadow": true, "text"}` — 필드 이름 · 뜻은 페이지 도형(pages.md)과 같고 자리 · 크기만 그림과 같은 px 기준. `id` 는 꼭 둔다.
+  **도형은 저장할 때 검사한다**(0.25.109 · `sheet_doc.validate` - 편집기 저장 · `save_deck` 같은 검사 · 틀리면 400 "시트 형식 아님 - …"). 그림(`type: "image"` · `type` 없는 옛 항목) · 모르는 종류 · 도형의 모르는 필드는 보지 않는다.
+
+  | 필드 | 규칙 |
+  |---|---|
+  | `id` | 글(빈 글 안 됨) · 탭 안에서 겹치지 않게 |
+  | `shape` | `rect` · `round` · `ellipse` · `line` · `arrow` |
+  | `at` · `dx` · `dy` | 칸 주소(예 `B3`) · 수(px) |
+  | `w` · `h` | 수 ≥ 0 - 닫힌 도형은 0 보다 크게 · 선 · 화살표는 한쪽이 0 이어도 되지만 둘 다 0 은 안 됨 |
+  | `fill` | `#RRGGBB` · `#RRGGBBAA` (채움 없음 = 필드를 뺀다) |
+  | `line` | `null`(선 없음 - 닫힌 도형만) 또는 `{c: 색, w: 0~20(pt), dash: solid\|dash\|dot}` |
+  | `rot` · `radius` · `shadow` · `text` | 수(도) · 수 ≥ 0(`rect` · `round` 만) · `true` 만(끄려면 뺀다) · 글 |
+  | `flip` | `true` 만 · 선 · 화살표만 |
+  | 선 · 화살표 | `fill` · `rot` · `radius` · `shadow` · `text` 를 두지 않는다 |
+
+  AI 세션이 도형을 직접 쓸 때: 끄는 값은 `false` · `null` · `""` 가 아니라 **필드를 뺀다**(`shadow` · `flip` · `fill`) · 새 도형은 탭 안에서 겹치지 않는 `id` · 저장은 `save_deck`(틀리면 "시트 형식이 아니다 - …" 로 멈춘다).
   `src` 는 테마 폴더 기준이거나 작업 공간 기준(`assets/...`)이고, `@brand/logo` 는 작업 공간 brand 로고다.
 
 계산 규칙(스타일 풀기·팔레트 이름 → 색)은 화면(`sheet.js`)과 내보내기(`export_xlsx.py`) 두 곳에 있다. 테마 파일은 `sheet_theme.py` 가 읽는다.
