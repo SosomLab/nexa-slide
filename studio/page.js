@@ -877,13 +877,13 @@
     S.deck.blocks = [...blocks().slice(0, i), top, newPara(), bottom, ...blocks().slice(i + 1)];
     cur = ed; S.cell = null; S.csel = null; ed.refresh(); afterChange(); drawCellRange(); renderProps(true);
   }
-  /** 행 높이를 고르게 - 고른 행들(범위가 없으면 표의 모든 행)의 지금 높이를 평균해 최소 높이(mm)로 준다 */
+  /** 행 높이를 고르게 - 고른 행들(범위가 없으면 표의 모든 행)을 그 가운데 가장 높은 행의 높이(mm · 최소 높이)로 맞춘다 */
   function evenRows(tid, cid) {
     const t = blockAt(tid); if (!t || !geo) return;
     const sp = S.csel && S.csel.tid === tid ? spanFor(t, cid) : null, r0 = sp ? sp.r0 : 0, r1x = sp ? sp.r1 : t.rows.length;
     const hs = []; for (let r = r0; r < r1x; r++) { const tr = document.querySelector(`#ed tr[data-id="${CSS.escape(t.rows[r].id)}"]:not(.pg-headrep)`); if (tr) hs.push(tr.getBoundingClientRect().height / (geo.mm * edScale())); }
     if (hs.length < 2) { toast("높이를 고르게 할 행을 둘 이상 고릅니다"); return; }
-    const avg = r1(hs.reduce((a, v) => a + v, 0) / hs.length);
+    const avg = r1(Math.max(...hs));  // 가장 높은 행에 맞춘다 - 최소 높이라 평균으로는 내용이 많은 행이 그대로 남아 고르지 않았다(다시 눌러도 같은 값)
     changeTable(tid, (x) => { for (let r = r0; r < r1x; r++) x.rows[r].h = avg; return x; }, cid);
   }
   /** 표 넣기 - 격자에서 끌어 크기를 고른다(워드와 같다). 직접 입력 · 고른 문단을 표로 */
