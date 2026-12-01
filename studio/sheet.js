@@ -1022,39 +1022,15 @@
       onSelect: (ids) => { S.drawSel = ids.length ? new Set(ids) : null; markDrawings(); renderReqTarget(); },
     });
   }
-  /** 도형 회전 손잡이(.drw-rot) 끌기 - 페이지 개체와 같은 규칙: 도형 가운데에서 본 마우스 방향이 위쪽이 되게 · 1° 단위 · 0·90·180·270 근처 3° 는 붙음 · Shift = 15° · Esc = 그만 */
+  /** 도형 회전 손잡이(.drw-rot) 끌기 - 규칙은 공용(NexaObjects.rotator - 페이지와 같은 것). 여기는 시트 고유: 손잡이가 개체 밖(#drawHandles)에 있어 미리 보기에서 손잡이 상자도 같이 돌린다 */
   function bindDrawRotate() {
-    let rd = null;
-    const show = (a) => { rd.el.style.transform = a ? `rotate(${a}deg)` : ""; const box = $("#drawHandles"); if (box) box.style.transform = a ? `rotate(${a}deg)` : ""; };
-    const end = (apply) => {
-      window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); document.removeEventListener("keydown", onKey, true);
-      const d = rd; rd = null; if (!d) return;
-      if (!apply || d.now === null || d.now === d.rot) {
-        rd = d; show(d.rot); rd = null;
-        if (!apply) { S.drawSel = new Set([d.id]); markDrawings(); renderReqTarget(); }  // Esc - 회전만 그만두고 고르기는 남긴다(공용 모듈의 Esc 가 먼저 받아 풀었으면 다시 고른다)
-        return;
-      }
-      mutate(() => { const o = drawOf(d.id); if (!o) return; if (!o.id) o.id = d.id; if (d.now) o.rot = d.now; else delete o.rot; });
-    };
-    const move = (e) => {
-      if (!rd) return;
-      let a = ((Math.atan2(e.clientY - rd.cy, e.clientX - rd.cx) * 180 / Math.PI + 90) % 360 + 360) % 360;
-      if (e.shiftKey) a = Math.round(a / 15) * 15 % 360;
-      else { a = Math.round(a) % 360; for (const s of [0, 90, 180, 270, 360]) if (Math.abs(a - s) <= 3) a = s % 360; }
-      rd.now = a; show(a);
-    };
-    const up = () => end(true);
-    const onKey = (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); end(false); } };
-    const down = (e) => {
-      const h = e.target.closest && e.target.closest("#drawHandles .drw-rot"); if (!h) return;
-      e.preventDefault(); e.stopPropagation();  // 칸 고르기·그림 끌기로 넘어가지 않게
-      if (e.type !== "pointerdown" || e.button !== 0 || rd || !S.drawSel || S.drawSel.size !== 1) return;
-      const id = [...S.drawSel][0], el = drawEl(id), o = drawOf(id); if (!el || !o || o.type !== "shape") return;
-      const r = el.getBoundingClientRect();  // 돌린 요소의 바깥 사각형 - 가운데는 도형의 가운데와 같다
-      rd = { id, el, cx: r.left + r.width / 2, cy: r.top + r.height / 2, rot: ((+o.rot || 0) % 360 + 360) % 360, now: null };
-      window.addEventListener("pointermove", move); window.addEventListener("pointerup", up); document.addEventListener("keydown", onKey, true);
-    };
-    document.addEventListener("pointerdown", down, true); document.addEventListener("mousedown", down, true);
+    NexaObjects.rotator({
+      find: (e) => (e.target.closest ? e.target.closest("#drawHandles .drw-rot") : null),
+      target: () => { if (!S.drawSel || S.drawSel.size !== 1) return null; const id = [...S.drawSel][0], el = drawEl(id), o = drawOf(id); return el && o && o.type === "shape" ? { id, el, rot: +o.rot || 0 } : null; },
+      show: (t, a) => { t.el.style.transform = a ? `rotate(${a}deg)` : ""; const box = $("#drawHandles"); if (box) box.style.transform = a ? `rotate(${a}deg)` : ""; },
+      commit: (t, a) => mutate(() => { const o = drawOf(t.id); if (!o) return; if (!o.id) o.id = t.id; if (a) o.rot = a; else delete o.rot; }),
+      cancel: (t) => { S.drawSel = new Set([t.id]); markDrawings(); renderReqTarget(); },  // Esc - 회전만 그만두고 고르기는 남긴다
+    });
     // 도형을 두 번 누르면 속성 탭의 글 칸으로(시트 도형의 글은 속성 탭에서 고친다)
     $("#gridIn").addEventListener("dblclick", (e) => {
       const el = e.target.closest && e.target.closest("#draws .drw.shape"); if (!el) return;

@@ -1146,29 +1146,8 @@
   }
   /** 그 자리 아래의 개체(글 뒤로 보낸 것 포함) */
   const objUnder = (e) => { const el = document.elementsFromPoint(e.clientX, e.clientY).find((x) => x.classList && x.classList.contains("pg-obj")); return el ? el.dataset.id : null; };
-  /** 회전 손잡이(.pg-rot) 끌기 - 개체 가운데에서 본 마우스 방향이 위쪽(손잡이 쪽)이 되게 돌린다. 1° 단위 · 0·90·180·270 근처 3° 는 붙음 · Shift = 15° 단위 · Esc = 그만 */
+  /** 회전 손잡이(.pg-rot) 끌기 - 규칙은 공용(NexaObjects.rotator: 1° · 0·90·180·270 근처 3° 붙음 · Shift 15° · Esc 그만). 여기는 페이지 고유: 손잡이가 개체 안에 있다 · 글 뒤 개체의 손잡이 */
   function bindRotate() {
-    let rd = null;
-    const end = (apply) => {
-      window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); document.removeEventListener("keydown", key, true);
-      const d = rd; rd = null; if (!d) return;
-      d.el.classList.remove("turning");
-      if (!apply || d.now === null || d.now === d.rot) {
-        d.el.style.transform = d.rot ? `rotate(${d.rot}deg)` : "";
-        if (!apply) pickObj(d.id);  // Esc - 회전만 그만두고 고르기는 남긴다(공용 모듈의 Esc 가 먼저 받아 풀었으면 다시 고른다)
-        return;
-      }
-      changeObj(d.id, (x) => { const y = { ...x }; if (d.now) y.rot = d.now; else delete y.rot; return y; });
-    };
-    const move = (e) => {
-      if (!rd) return;
-      let a = ((Math.atan2(e.clientY - rd.cy, e.clientX - rd.cx) * 180 / Math.PI + 90) % 360 + 360) % 360;
-      if (e.shiftKey) a = Math.round(a / 15) * 15 % 360;
-      else { a = Math.round(a) % 360; for (const s of [0, 90, 180, 270, 360]) if (Math.abs(a - s) <= 3) a = s % 360; }
-      rd.now = a; rd.el.style.transform = a ? `rotate(${a}deg)` : "";
-    };
-    const up = () => end(true);
-    const key = (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); end(false); } };
     // 글 뒤로 보낸 개체는 본문 아래라 손잡이가 눌리지 않는다 - 고른 글 뒤 개체의 손잡이 자리(±2px)를 누르면 그 손잡이를 누른 것으로 친다
     const behindHandle = (e) => {
       for (const el of document.querySelectorAll("#objsBack .pg-obj.sel")) for (const x of el.querySelectorAll(".pg-rot, .nx-h")) {
@@ -1176,31 +1155,26 @@
       }
       return null;
     };
+    const inPaper = (e) => !!(e.target.closest && e.target.closest("#paper") && !e.target.closest("#objs, #objsBack"));  // 종이 안(본문·표 칸)을 눌렀을 때만 - 창·창 배경·배너·찾기 막대 같은 덮개는 넘겨받지 않는다
+    NexaObjects.rotator({
+      find: (e) => { const h = e.target.closest && e.target.closest(".pg-rot"); if (h) return h; const via = inPaper(e) ? behindHandle(e) : null; return via && via.classList.contains("pg-rot") ? via : null; },
+      target: (h) => { const el = h.closest(".pg-obj"), o = el && objAt(el.dataset.id); return o ? { id: o.id, el, rot: +o.rot || 0 } : null; },
+      start: (t) => t.el.classList.add("turning"), done: (t) => t.el.classList.remove("turning"),
+      show: (t, a) => { t.el.style.transform = a ? `rotate(${a}deg)` : ""; },
+      commit: (t, a) => changeObj(t.id, (x) => { const y = { ...x }; if (a) y.rot = a; else delete y.rot; return y; }),
+      cancel: (t) => pickObj(t.id),  // Esc - 회전만 그만두고 고르기는 남긴다(공용 모듈의 Esc 가 먼저 받아 풀었으면 다시 고른다)
+    });
+    // 글 뒤 개체의 크기 손잡이 - 같은 자리의 누름을 손잡이에 다시 보낸다(공용 개체 모듈이 받는다)
     let relay = false;
     const down = (e) => {
-      if (relay) return;
-      let h = e.target.closest && e.target.closest(".pg-rot");
-      if (!h && e.target.closest && e.target.closest("#paper") && !e.target.closest("#objs, #objsBack")) {  // 종이 안(본문·표 칸)을 눌렀을 때만 - 창·창 배경·배너·찾기 막대 같은 덮개는 넘겨받지 않는다
-        const via = behindHandle(e);
-        if (via && via.classList.contains("pg-rot")) h = via;
-        else if (via) {  // 크기 손잡이 - 같은 자리의 누름을 손잡이에 다시 보낸다(공용 개체 모듈이 받는다)
-          e.preventDefault(); e.stopPropagation();
-          if (e.type === "pointerdown" && e.button === 0) {
-            relay = true;
-            try { via.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true, clientX: e.clientX, clientY: e.clientY, button: 0, buttons: 1, pointerId: e.pointerId, isPrimary: true, shiftKey: e.shiftKey, ctrlKey: e.ctrlKey, metaKey: e.metaKey })); } finally { relay = false; }
-            if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
-          }
-          return;
-        }
+      if (relay || !inPaper(e)) return;
+      const via = behindHandle(e); if (!via || via.classList.contains("pg-rot")) return;
+      e.preventDefault(); e.stopPropagation();
+      if (e.type === "pointerdown" && e.button === 0) {
+        relay = true;
+        try { via.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true, clientX: e.clientX, clientY: e.clientY, button: 0, buttons: 1, pointerId: e.pointerId, isPrimary: true, shiftKey: e.shiftKey, ctrlKey: e.ctrlKey, metaKey: e.metaKey })); } finally { relay = false; }
+        if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
       }
-      if (!h) return;
-      e.preventDefault(); e.stopPropagation();  // 개체 끌기(NexaObjects)로 넘어가지 않게
-      if (e.type !== "pointerdown" || e.button !== 0 || rd) return;
-      const el = h.closest(".pg-obj"), o = el && objAt(el.dataset.id); if (!o) return;
-      const r = el.getBoundingClientRect();  // 돌린 요소의 바깥 사각형 - 가운데는 개체의 가운데와 같다
-      rd = { id: o.id, el, cx: r.left + r.width / 2, cy: r.top + r.height / 2, rot: ((+o.rot || 0) % 360 + 360) % 360, now: null };
-      el.classList.add("turning");
-      window.addEventListener("pointermove", move); window.addEventListener("pointerup", up); document.addEventListener("keydown", key, true);
     };
     document.addEventListener("pointerdown", down, true); document.addEventListener("mousedown", down, true);
   }

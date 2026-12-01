@@ -216,6 +216,7 @@
 | Ctrl 끌기 | (슬라이드) 격자 8px·스마트 가이드 끄기 = 자유 이동 | - | - | ● |
 | Esc · Delete | 고르기 풀기 · 고른 것 지우기(실행 취소 한 번 = 조작 한 번) | ● | ● | 예정 |
 | 끌기 시작 | 화면 3px 넘게 움직여야 끌기 | 공용 기준(시험 없음) | ● | 예정 |
+| 회전 손잡이 | `NexaObjects.rotator({find, target, show, commit, cancel})` · 각도 `rotAngle`(위쪽 0 · 시계 방향 · 0/90/180/270 ±3° 붙음 · Shift 15°) · Esc = 그만(값 그대로 · 고르기 유지) - 화면은 어댑터만(ae2dee8) | ● (`.pg-rot` · 글 뒤 개체 손잡이 넘겨받기는 따로) | ● (`#drawHandles .drw-rot` · 손잡이 상자도 같이 돎) | 예정 |
 | 밖의 변경 다시 읽기 직전 확인 | `NexaDoc.stillChanged` - 서버에 더 묻지 않는다. 방금 끝난 내 저장(1.5초 안, `S.savedAt`)이면 다시 읽지 않고 잠시 뒤 한 번 다시 확인 · 판 "0"·없음(지워진 문서)은 읽지 않음 | (페이지는 자체 저장 흐름) | ● | ● |
 
 - 저장·실행 취소·밖의 변경 따라가기(page.js 의 save · sealUndo · poll)는 studio.js·sheet.js 와 뼈대가 같다 → `nexa-shell.js` 에 `createDoc({load, dump, merge, onExternal})` 로 올리고 세 화면이 쓴다. 실시간 연결(nexa-live)·함께 보는 사람도 그때 페이지에 붙는다.
