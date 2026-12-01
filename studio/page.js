@@ -678,6 +678,124 @@
     }, true);
     document.addEventListener("mouseup", () => { drag = null; }, true);
   }
+  // ---------------------------------------------------------------- 표 - 칸 범위 복사·잘라내기·붙여넣기
+  const cellText = (c) => (c.blocks || []).filter(T.isText).map((b) => (b.runs || []).map((r) => r.t || "").join("")).join("\n");
+  const textParas = (text) => String(text).split("\n").map((line) => ({ id: rid("p"), type: "p", runs: line ? [{ t: line }] : [] }));
+  /** 고른 칸들이 차지하는 직사각형의 글 격자(행 × 열) - 합친 칸은 왼쪽 위 자리에 글을 두고 나머지 자리는 비운다 */
+  function rangeGrid(t, ids) {
+    const want = new Set(ids), bx = cellBoxes(t).filter((x) => want.has(x.c.id)); if (!bx.length) return [];
+    const r0 = Math.min(...bx.map((x) => x.r)), r1 = Math.max(...bx.map((x) => x.r + x.rs)), c0 = Math.min(...bx.map((x) => x.col)), c1 = Math.max(...bx.map((x) => x.col + x.cs));
+    const grid = Array.from({ length: r1 - r0 }, () => Array.from({ length: c1 - c0 }, () => ""));
+    for (const x of bx) grid[x.r - r0][x.col - c0] = cellText(x.c);
+    return grid;
+  }
+  /** 격자 → 탭 구분 글(엑셀 규칙 - 탭·줄바꿈·따옴표가 든 칸은 "…" 로 감싸고 " 는 "") */
+  const gridTsv = (grid) => grid.map((row) => row.map((v) => (/[\t\n"]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v)).join("\t")).join("\n");
+  const gridHtml = (grid) => "<table>" + grid.map((row) => "<tr>" + row.map((v) => "<td>" + esc(v).replace(/\n/g, "<br>") + "</td>").join("") + "</tr>").join("") + "</table>";
+  /** 탭 구분 글 → 격자("…" 로 감싼 칸 안의 탭·줄바꿈·"" 처리) */
+  function parseTsv(text) {
+    const rows = [[]]; let cur2 = "", q = false; text = String(text).replace(/\r\n?/g, "\n");
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (q) { if (ch === '"') { if (text[i + 1] === '"') { cur2 += '"'; i++; } else q = false; } else cur2 += ch; }
+      else if (ch === '"' && !cur2) q = true;
+      else if (ch === "\t") { rows[rows.length - 1].push(cur2); cur2 = ""; }
+      else if (ch === "\n") { rows[rows.length - 1].push(cur2); cur2 = ""; rows.push([]); }
+      else cur2 += ch;
+    }
+    rows[rows.length - 1].push(cur2);
+    if (rows.length > 1 && rows[rows.length - 1].length === 1 && !rows[rows.length - 1][0]) rows.pop();  // 끝의 빈 줄
+    const w = Math.max(...rows.map((r) => r.length));
+    return rows.map((r) => [...r, ...Array.from({ length: w - r.length }, () => "")]);
+  }
+  /** HTML 의 첫 표 → 격자(엑셀·워드·웹에서 복사한 표). 합친 칸은 왼쪽 위 자리에 글, 나머지는 빈 칸. 표가 없으면 null */
+  function parseHtmlGrid(html) {
+    if (!/<table[\s>]/i.test(html || "")) return null;
+    const doc = new DOMParser().parseFromString(html, "text/html"), tb = doc.querySelector("table"); if (!tb) return null;
+    const text = (node) => {  // 칸의 글 - 줄바꿈은 <br> 과 문단·목록 경계에서만(원문의 줄바꿈·여러 칸 띄움은 한 칸으로)
+      let out = "";
+      const walk = (n) => {
+        if (n.nodeType === 3) { out += n.nodeValue.replace(/\s+/g, " "); return; }
+        if (n.nodeType !== 1) return;
+        const tag = n.tagName.toLowerCase(); if (tag === "br") { out += "\n"; return; }
+        const block = /^(p|div|li|h[1-6]|tr)$/.test(tag); if (block && out && !out.endsWith("\n")) out += "\n";
+        for (const k of n.childNodes) walk(k);
+        if (block && !out.endsWith("\n")) out += "\n";
+      };
+      walk(node);
+      return out.split("\n").map((x) => x.trim()).join("\n").replace(/^\n+|\n+$/g, "");
+    };
+    const grid = [], taken = [];
+    [...tb.rows].forEach((tr, r) => {
+      grid[r] = grid[r] || []; let c = 0;
+      for (const td of tr.cells) {
+        while (taken[r] && taken[r][c]) c++;
+        const cs = Math.max(1, Math.min(50, td.colSpan || 1)), rs = Math.max(1, Math.min(200, td.rowSpan || 1));
+        for (let i = 0; i < rs; i++) for (let j = 0; j < cs; j++) { taken[r + i] = taken[r + i] || []; taken[r + i][c + j] = true; grid[r + i] = grid[r + i] || []; grid[r + i][c + j] = i || j ? "" : text(td); }
+        c += cs;
+      }
+    });
+    const w = Math.max(0, ...grid.map((r) => r.length)); if (!w) return null;
+    return grid.map((r) => Array.from({ length: w }, (_, j) => r[j] || ""));
+  }
+  /** 클립보드 → { grid, table } - table = HTML 표에서 왔다. 여러 칸이 아니면(1×1) wantOne 일 때만 돌려준다(범위에 값 하나 채우기). 표로 다룰 것이 없으면 null */
+  function clipGrid(dt, wantOne) {
+    const fromHtml = parseHtmlGrid(dt.getData("text/html")), plain = dt.getData("text/plain") || "";
+    const grid = fromHtml || (/\t/.test(plain) ? parseTsv(plain) : wantOne && plain && !/\n/.test(plain.replace(/\r?\n$/, "")) ? [[plain.replace(/\r?\n$/, "")]] : null);
+    if (!grid || !grid.length) return null;
+    if (grid.length === 1 && grid[0].length === 1 && !wantOne) return null;
+    return { grid, table: !!fromHtml };
+  }
+  /** 격자를 표 칸에 붙인다 - 고른 범위의 왼쪽 위(범위가 없으면 그 칸)부터 칸마다. 행이 모자라면 아래에 늘리고, 열이 모자라면 넘치는 열은 버린다(알림). 범위에 값 하나면 범위 전체에 채운다 */
+  function pasteGrid(tid, cid, grid) {
+    const t = blockAt(tid); if (!t) return;
+    const sp = spanFor(t, cid); if (!sp) return;
+    const one = grid.length === 1 && grid[0].length === 1, fill = one && S.csel && S.csel.tid === tid && S.csel.ids.length > 1 ? new Set(S.csel.ids) : null;
+    let dropped = 0, first = null, last = null;
+    changeTable(tid, (x) => {
+      if (fill) { for (const r of x.rows) for (const c of r.cells) if (fill.has(c.id)) c.blocks = textParas(grid[0][0]); return x; }
+      while (x.rows.length < sp.r0 + grid.length) tAddRow(x, x.rows.length - 1, 1);
+      const bx = cellBoxes(x);
+      grid.forEach((row, i) => row.forEach((v, j) => {
+        const col = sp.c0 + j; if (col >= x.cols.length) { if (v) dropped++; return; }
+        const b = bx.find((q) => q.r === sp.r0 + i && q.col === col); if (!b) return;  // 합친 칸이 덮은 자리 - 건너뛴다
+        b.c.blocks = textParas(v); if (!first) first = b.c.id; last = b.c.id;
+      }));
+      return x;
+    }, cid);
+    if (!fill && first && last && first !== last) { setCellRange(tid, first, last); if (S.csel) S.csel.z = last; }
+    if (dropped) toast(`표의 열이 모자라 ${dropped}칸은 붙이지 않았습니다(열을 먼저 늘립니다)`);
+  }
+  /** 본문에 격자를 새 표로 넣는다(엑셀·워드에서 복사한 표) - 커서가 있는 문단 아래에. 머리글 행은 켜지 않는다 */
+  function insertTableGrid(grid) {
+    const rows = Math.min(200, grid.length), cols = Math.min(20, grid[0].length); if (!rows || !cols) return;
+    const s = ed.selection(), i = s ? blocks().findIndex((b) => b.id === s.f.id) : blocks().length - 1;
+    snapshot("paste");
+    const tb = newTable(rows, cols); delete tb.rows[0].head;
+    tb.rows.forEach((r, a) => r.cells.forEach((c, b) => { c.blocks = textParas(grid[a][b] || ""); }));
+    S.deck.blocks = [...blocks().slice(0, i + 1), tb, ...(blocks()[i + 1] && T.isText(blocks()[i + 1]) ? [] : [newPara()]), ...blocks().slice(i + 1)];
+    ed.refresh(); afterChange();
+    if (grid.length > rows || grid[0].length > cols) toast(`표가 커서 ${rows}행 × ${cols}열까지만 넣었습니다`);
+  }
+  function bindTableClipboard() {
+    const skip = (t) => !!(t && t.closest && t.closest("#side, .dlg-back, .dlg, #findBar, input, textarea, select"));
+    const copy = (cut) => (e) => {
+      if (!S.csel || skip(e.target) || !e.clipboardData) return;
+      const t = blockAt(S.csel.tid); if (!t) return;
+      const grid = rangeGrid(t, S.csel.ids); if (!grid.length) return;
+      e.clipboardData.setData("text/plain", gridTsv(grid)); e.clipboardData.setData("text/html", gridHtml(grid));
+      e.preventDefault(); e.stopPropagation();
+      if (cut) clearRangeText();
+    };
+    document.addEventListener("copy", copy(false), true); document.addEventListener("cut", copy(true), true);
+    document.addEventListener("paste", (e) => {
+      const tg = e.target, dt = e.clipboardData; if (!dt || skip(tg) || !tg || !tg.closest || !tg.closest("#ed")) return;
+      const inCell = !!(cur !== ed && S.cell && tg.closest(".pg-cell"));
+      const g = clipGrid(dt, inCell && !!S.csel); if (!g) return;
+      if (inCell) { e.preventDefault(); e.stopPropagation(); pasteGrid(S.cell.tid, S.cell.cid, g.grid); }
+      else if (g.table && !tg.closest(".pg-obj")) { e.preventDefault(); e.stopPropagation(); insertTableGrid(g.grid); }  // 본문 - HTML 표만 새 표로(탭 구분 글은 그대로 글)
+    }, true);
+  }
   /** 표 칸 안의 키(Tab 은 onKey 가 먼저) - Esc = 범위 풀기 · Delete/Backspace = 고른 칸의 글 비우기 · 화살표 = 칸 가장자리에서 옆 칸으로 · Shift+화살표 = 칸 범위 · Ctrl+A = 칸의 글 → 표 전체 */
   function tableKey(e) {
     const host = e.target.closest(".pg-cell"), cc = curCell(), mod = e.ctrlKey || e.metaKey; if (!host || !cc) return;
@@ -2144,7 +2262,7 @@
       const b = blocks().find((x) => x.id === host.dataset.id); if (!b || !b.runs) return;
       ed.select({ id: b.id, off: 0 }, { id: b.id, off: b.runs.reduce((a, r) => a + (r.t || "").length, 0) });
     });
-    bindTools(); bindObjects(); bindRotate(); bindTableEdges(); decorateAll(); updTools();
+    bindTools(); bindObjects(); bindRotate(); bindTableEdges(); bindTableClipboard(); decorateAll(); updTools();
     $("#inImage").onchange = async (e) => { const f = e.target.files[0]; e.target.value = ""; await insertImage(f); };
     // 그림·쪽 나누기 고르기 - 누르면 고르고(Del·Backspace 로 지움), 그림은 오른쪽 클릭으로 크기·정렬
     $("#ed").addEventListener("mousedown", (e) => { const o = e.target.closest("#ed > .nt-obj"); S.pick = o && !o.classList.contains("pg-table") && !o.classList.contains("pg-endnotes") ? o.dataset.id : null; markPick(); });  // 미주 묶음은 고르지 않는다(지울 수 없다)
