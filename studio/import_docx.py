@@ -64,6 +64,17 @@ def mm(tw):
         return None
 
 
+
+def _alpha_hex(clr):
+    """srgbClr 의 a:alpha(1/1000 %) → "#RRGGBBAA" 의 끝 두 자리(불투명이면 빈 글)"""
+    a = clr.find(A + "alpha")
+    try:
+        v = int(a.get("val", "100000")) if a is not None else 100000
+    except ValueError:
+        v = 100000
+    return "" if v >= 100000 else format(max(0, round(v / 100000 * 255)), "02X")
+
+
 class Reader:
     def __init__(self, z, images=True):
         self.z, self.want_images = z, images
@@ -239,7 +250,7 @@ class Reader:
             line = {}
             c = ln.find(f"{A}solidFill/{A}srgbClr")
             if c is not None and re.fullmatch(r"[0-9A-Fa-f]{6}", c.get("val", "")):
-                line["c"] = "#" + c.get("val").upper()
+                line["c"] = "#" + c.get("val").upper() + _alpha_hex(c)
             try:
                 if ln.get("w"):
                     line["w"] = max(0, min(20, round(int(ln.get("w")) / 12700, 2)))
@@ -276,7 +287,7 @@ class Reader:
                 o["shadow"] = True
             f = sp.find(f"{A}solidFill/{A}srgbClr")
             if f is not None and re.fullmatch(r"[0-9A-Fa-f]{6}", f.get("val", "")):
-                o["fill"] = "#" + f.get("val").upper()
+                o["fill"] = "#" + f.get("val").upper() + _alpha_hex(f)
             tx = wsps[0].find(f"{WPS}txbx/{W}txbxContent")
             if tx is not None:
                 bs = [x for q in tx.findall(W + "p") for x in self._para(q)[0] if x["type"] == "p"]
@@ -370,6 +381,13 @@ class Reader:
             o["rot"] = rot
         if an.find(f".//{A}effectLst/{A}outerShdw") is not None:
             o["shadow"] = True
+        amt = an.find(f".//{A}blip/{A}alphaModFix")  # 그림 투명도
+        try:
+            op = round(int(amt.get("amt", "100000")) / 100000, 2) if amt is not None else 1
+        except ValueError:
+            op = 1
+        if 0 <= op < 1:
+            o["opacity"] = op
         if ph is not None and ph.get("relativeFrom") in ("margin", "column") and not para:
             self._warn("일부 그림은 여백 기준 자리라 조금 어긋날 수 있다")
         alt = (an.find(WP + "docPr").get("descr") if an.find(WP + "docPr") is not None else "") or ""

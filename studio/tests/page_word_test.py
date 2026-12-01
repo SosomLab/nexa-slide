@@ -110,6 +110,11 @@ def main():
     d_["objects"] = [{"id": "g1", "type": "image", "src": "assets/a.png", "anchor": "p1", "rel": "page", "x": 30, "y": 40, "w": 50, "h": 25, "rot": 30, "shadow": True},
                      {"id": "g2", "type": "image", "src": "assets/a.png", "anchor": "p1", "rel": "page", "x": 110, "y": 40, "w": 40, "h": 20, "rot": 270}]
     docs.append(("돌린 그림 문서", d_, {"assets/a.png": (_png, 100, 50)}))
+    d_ = page_doc.new_page("wtr", "투명도 문서")  # 개체 투명도(ee68a60) - 채움 #RRGGBBAA → Fill.Transparency · 선 → Line.Transparency · 그림 opacity → 그림 투명도
+    d_["blocks"] = [{"id": "p1", "type": "p", "runs": [{"t": "투명한 개체가 매인 문단"}]}]
+    d_["objects"] = [{"id": "s1", "type": "shape", "shape": "rect", "anchor": "p1", "x": 20, "y": 40, "w": 50, "h": 25, "fill": "#ff000080", "line": {"c": "#0000ff40", "w": 2}},
+                     {"id": "g1", "type": "image", "src": "assets/a.png", "anchor": "p1", "rel": "page", "x": 110, "y": 40, "w": 40, "h": 20, "opacity": 0.4}]
+    docs.append(("투명도 문서", d_, {"assets/a.png": (_png, 100, 50)}))
     d_ = page_doc.new_page("wcols", "다단 문서")  # 다단(PG-101) - 2단 → 구역 나누기(1단)
     d_["page"]["columns"] = {"count": 2, "gap": 8}
     d_["blocks"] = [{"id": f"c{k}", "type": "p", "runs": [{"t": f"2단 문단 {k} " + "가나다라마바사 " * 8}]} for k in range(6)] + \
@@ -158,6 +163,11 @@ def main():
                 rots = sorted(float(x[1]) for x in si if len(x) > 1 and x[1])
                 shd = [x[4] for x in si if len(x) > 4]
                 check(f"{name} - Word 그림 Shape.Rotation 30 · 270 · 그림자 보임 하나(f93b9bc)", 30.0 in rots and 270.0 in rots and shd.count("-1") == 1, json.dumps(j.get("shapeInfo"), ensure_ascii=False))
+            if name == "투명도 문서":
+                si = [x.split("|") for x in (j.get("shapeInfo") or [])]
+                ft = [float(x[6]) for x in si if len(x) > 6 and x[6] not in ("", None)]
+                lt = [float(x[7]) for x in si if len(x) > 7 and x[7] not in ("", None)]
+                check(f"{name} - Word 도형 Fill.Transparency ≈ 0.5 · Line.Transparency ≈ 0.75(ee68a60)", any(abs(v - 0.5) < 0.02 for v in ft) and any(abs(v - 0.75) < 0.02 for v in lt), json.dumps(j.get("shapeInfo"), ensure_ascii=False))
             if name == "회전 도형 문서":
                 si = [x.split("|") for x in (j.get("shapeInfo") or [])]
                 rots = sorted(float(x[1]) for x in si if len(x) > 1 and x[1])

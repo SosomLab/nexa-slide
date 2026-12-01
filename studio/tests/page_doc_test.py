@@ -222,5 +222,18 @@ _badv = [dict(rot=3601), dict(rot="30"), dict(rot=True), dict(shape="line", rot=
 check("개체 회전·모서리·그림자 - 거절(범위 밖 · 글 · bool · 선·화살표 회전·그림자 · radius 음수·1000 넘음·타원 · shadow false/글)", all(isinstance(P.validate(objd(**k)), str) for k in _badv),
       [(k, P.validate(objd(**k))) for k in _badv if not isinstance(P.validate(objd(**k)), str)])
 
+# 그림 개체 투명도(ee68a60) - opacity 0~1 은 그림 개체만(도형은 색 #RRGGBBAA)
+def imgd(**kw):  # noqa: E302
+    d = P.new_page("ob", "그림")
+    o = {"id": "g1", "type": "image", "src": "assets/a.png", "anchor": d["blocks"][0]["id"], "x": 10, "y": 10, "w": 40, "h": 20}
+    o.update(kw); d["objects"] = [o]
+    return d
+
+
+_oko = [imgd(opacity=0.4), imgd(opacity=0), imgd(opacity=1), imgd(opacity=0.25, rot=30, shadow=True), objd(fill="#ff000080", line={"c": "#0000ff40"})]
+check("투명도 - 통과(그림 opacity 0.4 · 0 · 1 · 회전·그림자와 같이 / 도형 채움·선 #RRGGBBAA)", all(P.validate(d) is None for d in _oko), [P.validate(d) for d in _oko])
+_bado = [imgd(opacity=1.5), imgd(opacity=-0.1), imgd(opacity="0.5"), objd(opacity=0.5)]
+check("투명도 - 거절(opacity 1 넘음 · 음수 · 글 · 도형의 opacity)", all(isinstance(P.validate(d), str) for d in _bado), [P.validate(d) for d in _bado])
+
 print(f"\n실패 {len(fails)}" if fails else f"\n전부 통과 ({n}사례)")
 sys.exit(1 if fails else 0)

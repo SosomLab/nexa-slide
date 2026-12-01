@@ -276,6 +276,7 @@
       const irot = typeof o.rot === "number" && o.rot % 360 ? o.rot : 0;
       if (irot) { el.style.transform = `rotate(${f2(irot)}deg)`; el.style.transformOrigin = "50% 50%"; el.dataset.rot = String(f2(irot)); }
       if (o.shadow === true) img.style.filter = "drop-shadow(2px 3px 3px rgba(0,0,0,.3))";
+      if (typeof o.opacity === "number" && o.opacity >= 0 && o.opacity < 1) img.style.opacity = String(f2(o.opacity));  // 투명도 - 슬라이드 그림의 opacity 와 같은 뜻
       return el;
     }
     el.className = "pg-obj " + o.shape;

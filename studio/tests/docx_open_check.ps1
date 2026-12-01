@@ -30,7 +30,7 @@ try {
   $res.inlineShapes = $d.InlineShapes.Count
   $res.shapes = $d.Shapes.Count              # 떠 있는 도형·글 상자(본문 이야기)
   # 떠 있는 도형마다 이름 · 회전(도) · 모양 · 첫 조정값 · 그림자 보임 · 선 굵기(pt) - "이름|회전|AutoShapeType|adj1|shadow|선" (회전·모서리·그림자 e7081d5)
-  $res.shapeInfo = @(for ($k = 1; $k -le [Math]::Min(10, $d.Shapes.Count); $k++) { $s = $d.Shapes.Item($k); $a1 = ''; try { if ($s.Adjustments.Count -gt 0) { $a1 = [Math]::Round($s.Adjustments.Item(1), 3) } } catch { }; $sv = ''; try { $sv = $s.Shadow.Visible } catch { }; $lw = ''; try { $lw = $s.Line.Weight } catch { }; ('{0}|{1}|{2}|{3}|{4}|{5}' -f $s.Name, [Math]::Round($s.Rotation, 1), $s.AutoShapeType, $a1, $sv, $lw) })
+  $res.shapeInfo = @(for ($k = 1; $k -le [Math]::Min(10, $d.Shapes.Count); $k++) { $s = $d.Shapes.Item($k); $a1 = ''; try { if ($s.Adjustments.Count -gt 0) { $a1 = [Math]::Round($s.Adjustments.Item(1), 3) } } catch { }; $sv = ''; try { $sv = $s.Shadow.Visible } catch { }; $lw = ''; try { $lw = $s.Line.Weight } catch { }; $ft = ''; try { $ft = [Math]::Round($s.Fill.Transparency, 2) } catch { }; $lt = ''; try { $lt = [Math]::Round($s.Line.Transparency, 2) } catch { }; $pt = ''; try { $pt = [Math]::Round($s.PictureFormat.Transparency, 2) } catch { }; ('{0}|{1}|{2}|{3}|{4}|{5}|{6}|{7}|{8}' -f $s.Name, [Math]::Round($s.Rotation, 1), $s.AutoShapeType, $a1, $sv, $lw, $ft, $lt, $pt) })
   $res.footnotes = $d.Footnotes.Count
   $res.endnotes = $d.Endnotes.Count       # 미주(PG-105)
   $res.endnoteStyle = $d.Endnotes.NumberStyle  # 2 = wdNoteNumberStyleLowercaseRoman(i, ii …)
