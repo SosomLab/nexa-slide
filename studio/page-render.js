@@ -276,15 +276,15 @@
     }
     el.className = "pg-obj " + o.shape;
     el.innerHTML = objectSvg(o, ctx);
-    // 회전(rot 도 · 시계 방향 · 가운데 기준) - 도형 그림과 안의 글을 같이 돌린다. 개체 상자(.pg-obj) 자체는 돌리지 않는다: 끌기 미리 보기가 그 transform 을 쓰고, 손잡이·자리 계산이 축에 맞춘 상자 기준이다
+    // 회전(rot 도 · 시계 방향 · 가운데 기준) - 개체 상자(.pg-obj)를 통째로 돌린다: 도형 그림 · 안의 글 · 선택 테두리 · 손잡이가 같이 돈다.
+    //   끌기 미리 보기는 이 회전에 옮김(translate)을 앞에 붙여 쓴다(page.js - data-rot 을 본다)
     //   그림자(shadow) = 도형 그림에 drop-shadow(슬라이드 요소의 기본 그림자와 같은 값: 번짐 6px · 2px, 3px · 검정 30%)
     const rot = !OBJ_LINES.includes(o.shape) && typeof o.rot === "number" && o.rot % 360 ? o.rot : 0, svg = el.firstElementChild;
-    if (svg && rot) { svg.style.transform = `rotate(${f2(rot)}deg)`; svg.style.transformOrigin = "50% 50%"; el.dataset.rot = String(f2(rot)); }
+    if (rot) { el.style.transform = `rotate(${f2(rot)}deg)`; el.style.transformOrigin = "50% 50%"; el.dataset.rot = String(f2(rot)); }
     if (svg && o.shadow === true && !OBJ_LINES.includes(o.shape)) svg.style.filter = "drop-shadow(2px 3px 3px rgba(0,0,0,.3))";
     if (Array.isArray(o.blocks) && !OBJ_LINES.includes(o.shape)) {
       const t = d.createElement("div"); t.className = "pg-obj-text"; t.style.padding = (o.pad === undefined ? 1.5 : o.pad) + "mm";
       t.style.justifyContent = { middle: "center", bottom: "flex-end" }[o.valign] || "flex-start";
-      if (rot) { t.style.transform = `rotate(${f2(rot)}deg)`; t.style.transformOrigin = "50% 50%"; }
       const inner = d.createElement("div"); inner.className = "pg-obj-body"; if (!ctx.noText) renderInto(inner, doc, o.blocks, ctx);
       t.appendChild(inner); el.appendChild(t);
     }

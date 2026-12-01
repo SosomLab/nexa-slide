@@ -113,10 +113,10 @@ eq("CSS - 미주 표시(data-enn) · 각주와 같이(1,i) · 묶음(구분선·
   const D = { document: { createElement: mk }, noText: true };
   const a = P.objectEl({}, { id: "o1", type: "shape", shape: "rect", w: 40, h: 20, rot: 30, shadow: true, blocks: [{ id: "t", type: "p", runs: [] }] }, D);
   const txt = a.children.find((c) => c.className === "pg-obj-text") || { style: {} };
-  eq("objectEl - 회전 30 · 그림자: 그림(svg)과 글(.pg-obj-text)이 각각 rotate(30deg) · 가운데 기준 · 상자는 transform 없음 · data-rot · 그림에 drop-shadow",
-    [a.firstElementChild.style.transform, a.firstElementChild.style.transformOrigin, txt.style.transform, a.style.transform, a.dataset.rot, a.firstElementChild.style.filter],
-    ["rotate(30deg)", "50% 50%", "rotate(30deg)", undefined, "30", "drop-shadow(2px 3px 3px rgba(0,0,0,.3))"]);
+  eq("objectEl - 회전 30 · 그림자: 개체 상자(.pg-obj)가 rotate(30deg) · 가운데 기준(선택 테두리 · 손잡이 · 그림 · 글이 같이 돈다 - eccfa72) · 그림 · 글에는 transform 없음 · data-rot · 그림에 drop-shadow",
+    [a.style.transform, a.style.transformOrigin, a.firstElementChild.style.transform, txt.style.transform, a.dataset.rot, a.firstElementChild.style.filter],
+    ["rotate(30deg)", "50% 50%", undefined, undefined, "30", "drop-shadow(2px 3px 3px rgba(0,0,0,.3))"]);
   const b = P.objectEl({}, { id: "o2", type: "shape", shape: "rect", w: 40, h: 20, rot: 360 }, D), c = P.objectEl({}, { id: "o3", type: "shape", shape: "line", w: 40, h: 0, rot: 30, shadow: true }, D);
-  eq("objectEl - rot 360(한 바퀴) · 선 도형은 회전·그림자 없음", [b.firstElementChild.style.transform, b.dataset.rot, c.firstElementChild.style.transform, c.firstElementChild.style.filter], [undefined, undefined, undefined, undefined]); }
+  eq("objectEl - rot 360(한 바퀴) · 선 도형은 회전·그림자 없음", [b.style.transform, b.dataset.rot, c.style.transform, c.firstElementChild.style.filter], [undefined, undefined, undefined, undefined]); }
 console.log(fails ? `\n실패 ${fails}` : `\n전부 통과 (${n}사례)`);
 process.exit(fails ? 1 : 0);

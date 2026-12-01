@@ -30,7 +30,7 @@
     const d = big ? bigStep : step, m = { ArrowLeft: [-d, 0], ArrowRight: [d, 0], ArrowUp: [0, -d], ArrowDown: [0, d] }[key];
     return m || null;
   }
-  /** 손잡이를 (dx, dy) 만큼 끌었을 때의 사각형. opt: keep(비율 유지) · min(최소 크기, 선은 0) - 반대쪽 모서리·변이 고정된다 */
+  /** 손잡이를 (dx, dy) 만큼 끌었을 때의 사각형(돌린 개체는 attach 의 rules(id).rot 로 - 끈 거리를 개체 축으로 돌려 넘긴다). opt: keep(비율 유지) · min(최소 크기, 선은 0) - 반대쪽 모서리·변이 고정된다 */
   function resize(r, handle, dx, dy, opt = {}) {
     const min = opt.min === undefined ? 1 : opt.min, W = handle.includes("w"), E = handle.includes("e"), N = handle.includes("n"), S = handle.includes("s");
     let w = r.w + (E ? dx : W ? -dx : 0), h = r.h + (S ? dy : N ? -dy : 0);
@@ -90,7 +90,14 @@
       if (drag.handle) {
         const id = drag.ids[0], r = rules(id), corner = drag.handle.length === 2;
         const keep = r.ratio === "keep" ? corner && !e.shiftKey : r.ratio === "shift" ? e.shiftKey : false;  // 그림(keep) = 모서리에서만 비율 유지 · 변은 한쪽만
-        return [{ id, rect: resize(drag.start.get(id), drag.handle, dx, dy, { keep, min: r.line ? 0 : r.min === undefined ? 1 : r.min }) }];
+        const s0 = drag.start.get(id), rot = +r.rot || 0;
+        if (!rot) return [{ id, rect: resize(s0, drag.handle, dx, dy, { keep, min: r.line ? 0 : r.min === undefined ? 1 : r.min }) }];
+        // 돌린 개체(rules.rot 도 · 시계 방향 · 가운데 기준) - 끈 거리를 개체의 축으로 돌려 크기를 정하고, 반대쪽 모서리·변이 화면에서 제자리에 남게 가운데를 옮긴다
+        const a = rot * Math.PI / 180, c = Math.cos(a), sn = Math.sin(a);
+        const q = resize(s0, drag.handle, dx * c + dy * sn, -dx * sn + dy * c, { keep, min: r.line ? 0 : r.min === undefined ? 1 : r.min });
+        const lx = q.x + q.w / 2 - (s0.x + s0.w / 2), ly = q.y + q.h / 2 - (s0.y + s0.h / 2);
+        const cx = s0.x + s0.w / 2 + lx * c - ly * sn, cy = s0.y + s0.h / 2 + lx * sn + ly * c;
+        return [{ id, rect: { x: cx - q.w / 2, y: cy - q.h / 2, w: q.w, h: q.h } }];
       }
       if (e.shiftKey) [dx, dy] = axisLock(dx, dy);
       return drag.ids.map((id) => { const s = drag.start.get(id); return { id, rect: { x: s.x + dx, y: s.y + dy, w: s.w, h: s.h } }; });
