@@ -308,6 +308,26 @@ def _shape_sp(block, dr):
     return block
 
 
+def _shape_anchor(block, dr):
+    """회전이 45°~134° · 225°~314° 인 도형의 앵커 - 엑셀은 그 범위에서 앵커를 "돌린 뒤 상자"(가로·세로가 바뀐 것)로 읽는다. XlsxWriter 가 쓴 칸 앵커는 돌리기 전 상자라
+    그대로 두면 엑셀에서 가로·세로가 뒤바뀐다 → 가운데가 같은 세로×가로 상자의 절대 자리 앵커로 바꾼다(xfrm 의 off·ext 는 돌리기 전 그대로). 그 밖의 각도는 그대로"""
+    import re
+    rot = dr.get("rot")
+    if not isinstance(rot, (int, float)) or isinstance(rot, bool):
+        return block
+    a = float(rot) % 360
+    if not (45 <= a < 135 or 225 <= a < 315):
+        return block
+    off = re.search(r'<a:off x="(-?\d+)" y="(-?\d+)"/>', block)
+    ext = re.search(r'<a:ext cx="(\d+)" cy="(\d+)"/>', block)
+    body = re.search(r"(<xdr:sp[ >].*</xdr:clientData>|<xdr:sp[ >].*<xdr:clientData/>)", block, re.S)
+    if not off or not ext or not body:
+        return block
+    x, y, cx, cy = int(off.group(1)), int(off.group(2)), int(ext.group(1)), int(ext.group(2))
+    nx, ny = max(0, x + (cx - cy) // 2), max(0, y + (cy - cx) // 2)
+    return f'<xdr:absoluteAnchor><xdr:pos x="{nx}" y="{ny}"/><xdr:ext cx="{cy}" cy="{cx}"/>{body.group(1)}</xdr:absoluteAnchor>'
+
+
 def _shape_fx(out, shapes):
     """닫힌 xlsx 의 drawing XML 에서 글 상자(xdr:sp)를 쓴 순서대로 도형 모양으로 고친다. 글 상자 수가 도형 수와 다르면(예상 밖) 아무것도 고치지 않는다."""
     import io
@@ -322,8 +342,16 @@ def _shape_fx(out, shapes):
     pat = re.compile(r"<xdr:sp[ >].*?</xdr:sp>", re.S)
     if sum(len(pat.findall(t)) for t in texts.values()) != len(shapes):
         return
+    anchor = re.compile(r"<xdr:twoCellAnchor[^>]*>((?:(?!</xdr:twoCellAnchor>).)*)</xdr:twoCellAnchor>", re.S)  # 앵커 하나씩(그림 앵커는 그대로 둔다)
     it = iter(shapes)
-    fixed = {n: pat.sub(lambda m: _shape_sp(m.group(0), next(it)), t) for n, t in texts.items()}
+
+    def one(m):
+        if "<xdr:sp" not in m.group(1):
+            return m.group(0)
+        dr = next(it)
+        block = pat.sub(lambda g: _shape_sp(g.group(0), dr), m.group(0), count=1)
+        return _shape_anchor(block, dr)
+    fixed = {n: anchor.sub(one, t) for n, t in texts.items()}
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zout:
         for info in zin.infolist():
