@@ -463,6 +463,16 @@
   }
   const tAddCol = (x, ci, d) => { x.cols.splice(ci + d, 0, x.cols[ci]); for (const r of x.rows) r.cells.splice(ci + d, 0, newCell()); return x; };
   const tDelCol = (x, ci) => { x.cols.splice(ci, 1); for (const r of x.rows) r.cells.splice(ci, 1); return x; };
+  /** 표 스타일 - 한 번에 고르는 모양(테두리 · 선 · 줄무늬 · 머리글 색의 조합). 고른 뒤 낱낱이 더 고칠 수 있다 */
+  const TABLE_STYLES = [
+    ["plain", "기본", {}],
+    ["band", "줄무늬", { band: true, headFill: "#dbe5f1", line: { c: "#bbbbbb" } }],
+    ["soft", "옅은 선", { line: { c: "#bbbbbb" } }],
+    ["bold", "굵은 선", { line: { c: "#333333", w: 1 } }],
+    ["none", "선 없음", { border: "none" }],
+  ];
+  /** 지금 표가 어느 스타일과 같은가(같은 것이 없으면 "") */
+  const tableStyleOf = (t) => { const now = JSON.stringify({ border: t.border, line: t.line, band: t.band, headFill: t.headFill }); const hit = TABLE_STYLES.find(([, , v]) => JSON.stringify({ border: v.border, line: v.line, band: v.band, headFill: v.headFill }) === now); return hit ? hit[0] : ""; };
   const CELL_FILLS = [["", "없음"], ["#eeeeee", "회색"], ["#fff59d", "노랑"], ["#e3f2fd", "하늘"], ["#e8f5e9", "연두"]];
   /** 프리셋 단추 묶음(.pseg) 끝에 [색…] 단추를 붙인다 - 누르면 공용 색 고르기 창(nexa-color.js)이 뜨고, 고른 값은 그 묶음의 단추를 누른 것과 같은 길로 간다(bindColorMore).
    *  list 에 없는 지금 값은 "지금 색" 단추로 보인다 */
@@ -487,6 +497,7 @@
     const btn = (k, label, dis, title) => `<button class="chip sm" data-pt-act="${k}"${dis ? " disabled" : ""}${title ? ` title="${esc(title)}"` : ""}>${label}</button>`;
     const needPlain = plain ? "" : "합친 칸이 있는 표는 열을 넣거나 지울 수 없습니다(먼저 칸 나누기)";
     return `<div class="sec"><h3>표 <span class="hint">${t.rows.length}×${t.cols.length}</span></h3><div class="pp" data-pt="${id}">
+        <label>스타일</label>${seg("pt-style", TABLE_STYLES.map(([k, n]) => [k, n]), tableStyleOf(t))}
         <label>테두리</label>${seg("pt-border", [["all", "모든 칸"], ["inner-v", "세로선만"], ["none", "없음"]], t.border || "all")}
         <label>너비</label><input type="number" min="10" max="100" step="5" data-ptn="width" value="${Math.round(+t.width >= 10 && +t.width < 100 ? t.width : 100)}" title="본문 너비에 대한 %(100 = 본문 너비에 맞춤)">
         <label>정렬</label>${seg("pt-align", [["left", "왼쪽"], ["center", "가운데"], ["right", "오른쪽"]], t.align === "center" || t.align === "right" ? t.align : "left")}
@@ -521,7 +532,8 @@
     const cc = curCell(); if (!cc) return;
     const { t, ri, ci } = cc, tid = t.id, keep = S.cell.cid, ch = (fn, k) => changeTable(tid, fn, k || keep);
     const picked = (x) => { const want = new Set(pickedCells(tid, keep)); return x.rows.flatMap((r) => r.cells.filter((c) => want.has(c.id))); };  // 고른 칸들(범위가 없으면 커서가 있는 칸)
-    if (d.ptBorder) ch((x) => { if (d.ptBorder === "all") delete x.border; else x.border = d.ptBorder; return x; });
+    if (d.ptStyle) ch((x) => { const st = TABLE_STYLES.find(([k]) => k === d.ptStyle); if (!st) return x; for (const k of ["border", "line", "band", "headFill"]) delete x[k]; return Object.assign(x, JSON.parse(JSON.stringify(st[2]))); });
+    else if (d.ptBorder) ch((x) => { if (d.ptBorder === "all") delete x.border; else x.border = d.ptBorder; return x; });
     else if (d.ptAlign) ch((x) => { if (d.ptAlign === "left") delete x.align; else x.align = d.ptAlign; return x; });
     else if (d.ptHead) ch((x) => { if (d.ptHead === "on") x.rows[ri].head = true; else delete x.rows[ri].head; return x; });
     else if (d.ptFill !== undefined) ch((x) => { for (const c of picked(x)) { if (d.ptFill) c.fill = d.ptFill; else delete c.fill; } return x; });
