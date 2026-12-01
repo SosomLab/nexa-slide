@@ -1152,11 +1152,12 @@
       layers: [$("#objs"), $("#objsBack")],
       hit: (t) => { const el = t.closest && t.closest(".pg-obj"); if (!el || !objAt(el.dataset.id)) return null; return t.closest(".pg-obj-body") && !t.closest(".nx-h") ? null : el.dataset.id; },  // 글 안을 누르면 글 편집
       el: (id) => objEls.get(id), rect: (id) => { const o = objAt(id); return { x: o.x, y: o.y, w: o.w, h: o.h }; }, scale: () => (geo ? geo.mm : 3.78) * edScale(),
-      rules: (id) => { const o = objAt(id) || {}; return { ratio: o.type === "image" ? "keep" : "shift", min: 2, line: lined(o) }; }, step: [0.5, 5],
+      rules: (id) => { const o = objAt(id) || {}; return { ratio: o.type === "image" ? "keep" : "shift", min: 2, line: lined(o), rot: lined(o) ? 0 : +o.rot || 0 }; }, step: [0.5, 5],
       preview: (id, r) => {
         const el = objEls.get(id), o = objAt(id); if (!el || !o) return;
-        if (!r) { el.style.transform = ""; el.style.width = o.w + "mm"; el.style.height = o.h + "mm"; return; }
-        el.style.transform = `translate(${(r.x - o.x) * geo.mm}px, ${(r.y - o.y) * geo.mm}px)`; el.style.width = r.w + "mm"; el.style.height = r.h + "mm";
+        const turn = el.dataset.rot ? `rotate(${el.dataset.rot}deg)` : "";  // 돌린 개체 - 회전은 남기고 옮김만 앞에 붙인다
+        if (!r) { el.style.transform = turn; el.style.width = o.w + "mm"; el.style.height = o.h + "mm"; return; }
+        el.style.transform = `translate(${(r.x - o.x) * geo.mm}px, ${(r.y - o.y) * geo.mm}px) ${turn}`.trim(); el.style.width = r.w + "mm"; el.style.height = r.h + "mm";
       },
       commit: (list, why) => {
         const by = new Map(list.map((it) => [it.id, it.rect]));
@@ -1830,6 +1831,13 @@
     window.addEventListener("afterprint", leavePrint);
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => flow.reflow());
     $("#ed").addEventListener("keydown", onKey, true);
+    // 실행 취소·다시 실행 - 글 편집 상자 밖(개체를 끌어 옮긴 직후 등 초점이 본문에 없을 때)에서도 Ctrl+Z · Ctrl+Y · Ctrl+Shift+Z. 글 편집 상자·입력 칸 안에서는 그쪽 처리기가 맡는다
+    document.addEventListener("keydown", (e) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.isComposing) return;
+      const k = e.key.toLowerCase(); if (k !== "z" && k !== "y") return;
+      const t = e.target; if (t && t.closest && t.closest("input, textarea, select, [contenteditable=true], [contenteditable=''], .dlg, .nd-box")) return;
+      e.preventDefault(); if (k === "y" || e.shiftKey) redo(); else undo();
+    });
     // 단 조각(블록 - 너비가 다른 단의 꼬리 조각) 경계: 같은 글자 자리가 화면에 두 군데(머리 조각 줄 끝 · 꼬리 조각 머리)라 브라우저가 ← → 한 번을 그 사이 이동에 쓴다 -
     //   누른 뒤 글자 자리가 그대로이고 커서가 조각 경계를 넘었으면 한 글자 더 간다(Shift 면 선택을 늘린다). 조각이 없는 문단에서는 아무 일도 하지 않는다
     $("#ed").addEventListener("keydown", (e) => {
