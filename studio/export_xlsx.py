@@ -346,12 +346,20 @@ def _shape_fx(out, shapes):
     it = iter(shapes)
 
     def one(m):
-        if "<xdr:sp" not in m.group(1):
+        if not pat.search(m.group(1)):  # 그림 앵커(<xdr:pic> - 안에 <xdr:spPr> 가 있다)는 그대로
             return m.group(0)
         dr = next(it)
         block = pat.sub(lambda g: _shape_sp(g.group(0), dr), m.group(0), count=1)
         return _shape_anchor(block, dr)
-    fixed = {n: anchor.sub(one, t) for n, t in texts.items()}
+    try:
+        fixed = {n: anchor.sub(one, t) for n, t in texts.items()}
+    except Exception as e:  # 예상 밖의 구조 - 고치지 않고 XlsxWriter 가 쓴 파일 그대로 둔다(도형은 사각형 글 상자로 남는다)
+        print(f"[export_xlsx] 도형 모양을 고치지 못했다(사각형 글 상자로 둔다): {type(e).__name__}: {e}", file=sys.stderr)
+        zin.close()
+        return
+    if next(it, None) is not None:  # 도형이 남았다 = 앵커와 어긋남 → 고치지 않는다
+        zin.close()
+        return
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zout:
         for info in zin.infolist():
