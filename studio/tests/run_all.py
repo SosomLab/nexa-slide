@@ -47,6 +47,7 @@ TESTS = [  # (이름, 실행, 설명, claude 필요)
     ("sim", [sys.executable, "collab_sim.py", "--seed", "1"], "다중 창 시뮬레이터(collab_sim, 동시 편집 3-5) - 창 3개가 무작위 편집을 작업 저장·PUT 병합으로 섞어 보내도 자기 몫을 잃지 않고 같은 문서로 모임(덱·시트)", False),
     ("tmpfiles", [sys.executable, "tmpfiles_test.py"], "임시 파일(tmpfiles) - temp_dir·process_dir 정리, 엔진 이름·하루 넘은 것만 쓸어내기(다른 앱 nexa-* 제외), engine_tidy temp 범주, 상태 경고", False),
     ("backupname", [sys.executable, "backup_name_test.py"], "백업 파일 이름(ledger.backup_name) - 한 폴더에 300번 잡아도 이름·시각이 겹치지 않고 순서 그대로(연달아 저장하면 앞 백업을 덮던 것 - PG-118)", False),
+    ("sheetdoc", [sys.executable, "sheet_doc_test.py"], "시트 형식 검사(sheet_doc - 도형 통과·거절 · 서버 통째·병합·작업 단위 400 · save_deck)", False),
     ("pptxblank", [sys.executable, "pptx_blank_test.py"], "PPTX 빈 글자 나눔(57e9f0a - 글꼴이 그림 없이 자리만 둔 글자만 BLANK_FALLBACK 조각으로 · blank_chars 흉내)", False),
     ("tblfit", [sys.executable, "tblfit_test.py"], "표 행 높이·열 너비 자동 맞춤(table_row_need · table_col_fit · fit_tables · 검사 t2.cutoff.cell · scale_fonts --fit-tables · /api/fittables) · 쪽 번호 자리표시({page})를 그 장의 쪽 번호로 재기", False),
     ("ledger", [sys.executable, "ledger_verify_test.py"], "원장 재생(ledger verify, 동시 편집 3-5) - 사슬·백업·작업 저장 재생·끝, 변조 감지, 백업 삭제, replay 크기 한도·시트 struct, 요소 순서·quiet 줄, /api/changes 에 replay 없음", False),
