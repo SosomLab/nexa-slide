@@ -1000,24 +1000,56 @@
       const rc = cellAt(el, toSlide(e));
       if (rc) { if (!S.cell || S.cell.id !== el.id || !S.cell.set.has(cellKey(rc[0], rc[1]))) setCells(el, [rc], rc); tblItems = tableCtxItems(el); }
     }
-    openMenu({ x: e.clientX, y: e.clientY }, [...tblItems,
-      { label: isMulti() ? `복사 (${selIds().length}개)` : "복사", key: "Ctrl+C", act: () => { S.clip = selEls().map(clone); toast(`요소 ${S.clip.length}개 복사`); } },
+    // 항목과 순서는 공용(NexaShape.menu - 페이지·시트 개체 메뉴와 같은 것): 머리 → 복제 · 지우기 → 순서 → 채움 → 선 → 회전 · 그림자 → 아래의 슬라이드 고유 항목
+    const n = selIds().length, word = TYPE_KO[el.type] || el.type;
+    const extra = [...tblItems,
+      { label: isMulti() ? `복사 (${n}개)` : "복사", key: "Ctrl+C", act: () => { S.clip = selEls().map(clone); toast(`요소 ${S.clip.length}개 복사`); } },
       { label: "잘라내기", key: "Ctrl+X", disabled: lk, act: () => { S.clip = selEls().filter((x) => !x.locked).map(clone); delEl(); } },
       { label: "붙여넣기", key: "Ctrl+V", disabled: !S.clip, act: () => dupEl(S.clip) },
-      { label: "복제", key: "Ctrl+D", act: () => dupEl() },
-      { label: "묶기", key: "Ctrl+G", disabled: selEls().length < 2, act: () => groupSel() }, { label: "묶음 풀기", key: "Ctrl+Shift+G", disabled: !el || el.type !== "group", act: () => ungroupSel() },
-      { label: "삭제", key: "Delete", disabled: lk, act: () => delEl() }, "-",
-      { label: "앞으로 가져오기", key: "Ctrl+]", act: () => zorder("fwd") }, { label: "뒤로 보내기", key: "Ctrl+[", act: () => zorder("bwd") },
-      { label: "맨 앞으로", key: "Alt+Ctrl+]", act: () => zorder("front") }, { label: "맨 뒤로", key: "Alt+Ctrl+[", act: () => zorder("back") }, "-",
+      { label: "묶기", key: "Ctrl+G", disabled: selEls().length < 2, act: () => groupSel() }, { label: "묶음 풀기", key: "Ctrl+Shift+G", disabled: !el || el.type !== "group", act: () => ungroupSel() }, "-",
       { label: "글자 편집", key: "Enter", act: () => startEdit(el) }, "-",
       ...(isTbl(el) ? [{ label: el.type === "table" ? "표 객체로 변환" : "렌더 표로 변환", act: () => { snapshot(); if (el.type === "table") ensureObj(el, "표 객체로 바꿨습니다 (Ctrl+Z 로 되돌리기)"); else objToTableEl(el); afterChange(); } }, "-"] : []),
       { label: "서식 복사", key: "Ctrl+Shift+C", act: () => fmtCopy(false) }, ...(S.fmt ? [{ label: "서식 적용", key: "Ctrl+Shift+V", act: () => fmtPasteTo(selIds()) }] : []),
-      { label: `이 서식을 새 ${TYPE_KO[el.type] || el.type} 요소의 기본으로`, act: () => setDefStyle(el) }, ...(defStyleOf(el.type) ? [{ label: `${TYPE_KO[el.type] || el.type} 기본 서식 지우기`, act: () => { LS.set(defStyleKey(el.type), ""); toast("기본 서식을 지웠습니다"); } }] : []), "-",
-      { label: isMulti() ? `이 요소 ${selIds().length}개에 요청 메모` : "이 요소에 요청 메모", act: () => openMemo({ element: el.id, elements: selIds() }) },
+      { label: `이 서식을 새 ${word} 요소의 기본으로`, act: () => setDefStyle(el) }, ...(defStyleOf(el.type) ? [{ label: `${word} 기본 서식 지우기`, act: () => { LS.set(defStyleKey(el.type), ""); toast("기본 서식을 지웠습니다"); } }] : []), "-",
+      { label: isMulti() ? `이 요소 ${n}개에 요청 메모` : "이 요소에 요청 메모", act: () => openMemo({ element: el.id, elements: selIds() }) },
       ...(el.link && el.link.deck && !isMulti() ? ["-", { label: `시트에서 새로 고침 (${el.link.range})`, act: () => refreshLinks(el) },
         { label: "원본 시트 열기", act: () => window.open(`${sheetUrl(el.link.deck)}#${encodeURIComponent(el.link.tab)}!${el.link.range}`, "_blank") },
         { label: "시트 연결 끊기(지금 값은 남김)", act: () => { snapshot(); delete el.link; afterChange(); toast("연결을 끊었습니다 - 값은 그대로입니다"); } }] : []),
-    ]);
+    ];
+    const shaped = (x) => hasFill(x) || isLine(x);  // 채움·선 항목을 내는 종류(상자 · 원 · 칩 · 글자 · 도형 · 선 · 화살표)
+    openMenu({ x: e.clientX, y: e.clientY }, NexaShape.menu(toShape(el), {
+      title: isMulti() ? `요소 ${n}개` : `${word} ${el.id}`, kind: selEls().every(shaped) ? "shape" : "image", rotate: selEls().every(ROTATABLE), unit: "px",
+      set: (fn) => mutate((x) => fromShape(x, fn(toShape(x))), (x) => !x.locked),  // 고른 요소 모두에(잠긴 것은 빼고)
+      dup: () => dupEl(), del: lk ? null : () => delEl(), order: zorder, extra,
+    }));
+  }
+  /** 슬라이드 요소 → 공용 도형 모형(nexa-shape.js 의 { shape, w, h, fill, line{c,w,dash} | null, rot, shadow }) - 메뉴·속성이 세 화면에서 같은 규칙을 쓰게 하는 어댑터.
+   *  테두리: 슬라이드는 stroke 가 없으면 "선 없음"(공용의 line: null) · 굵기는 px(strokeWidth) · 선·화살표는 color · width · dash */
+  function toShape(x) {
+    const b = boxOf(x), o = { shape: isLine(x) ? x.type : x.type === "ellipse" ? "ellipse" : "rect", w: b.w, h: b.h };
+    if (isLine(x)) { o.line = {}; if (x.color) o.line.c = x.color; if (x.width !== undefined) o.line.w = x.width; if (x.dash && x.dash !== "solid") o.line.dash = x.dash; return o; }
+    if (typeof x.fill === "string" && x.fill) o.fill = x.fill;
+    if (x.stroke) { o.line = { c: x.stroke }; if (x.strokeWidth !== undefined) o.line.w = x.strokeWidth; if (x.strokeDash && x.strokeDash !== "solid") o.line.dash = x.strokeDash; } else o.line = null;
+    if (+x.rot) o.rot = +x.rot;
+    if (x.shadow) o.shadow = true;
+    return o;
+  }
+  /** 공용 도형 모형에서 바뀐 것만 요소에 되돌려 쓴다 - 손대지 않은 값(그라데이션 채움 · 그림자 객체 · 모서리 토큰)은 그대로 둔다 */
+  function fromShape(x, y) {
+    const o = toShape(x), same = (a, b) => JSON.stringify(a === undefined ? null : a) === JSON.stringify(b === undefined ? null : b);
+    if (isLine(x)) {
+      const l = y.line || {};
+      if (!same(o.line, y.line)) { if (l.c) x.color = l.c; else delete x.color; if (l.w !== undefined) x.width = l.w; else delete x.width; if (l.dash) x.dash = l.dash; else delete x.dash; }
+      return x;
+    }
+    if (!same(o.fill, y.fill) && hasFill(x)) { if (y.fill) x.fill = y.fill; else delete x.fill; }
+    if (!same(o.line, y.line) && hasStroke(x)) {
+      if (y.line === null) { delete x.stroke; delete x.strokeWidth; delete x.strokeDash; }
+      else { const l = y.line || {}; x.stroke = l.c || x.stroke || "#333333"; if (l.w !== undefined) x.strokeWidth = l.w; else delete x.strokeWidth; if (l.dash) x.strokeDash = l.dash; else delete x.strokeDash; }
+    }
+    if (!same(o.rot, y.rot) && ROTATABLE(x)) { if (y.rot) x.rot = y.rot; else delete x.rot; }
+    if (!same(o.shadow, y.shadow) && hasShadow(x)) { if (y.shadow) x.shadow = x.shadow || true; else delete x.shadow; }
+    return x;
   }
 
   // ---------------------------------------------------------------- PPT 렌더 미리보기 · 내보내기

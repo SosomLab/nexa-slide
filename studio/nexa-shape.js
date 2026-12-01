@@ -91,9 +91,9 @@
   }
 
   /** 개체 오른쪽 메뉴의 항목(두 화면 같은 순서) - 머리 → 복제 · 지우기 → 순서(맨 앞 · 앞 · 뒤 · 맨 뒤) → 채움 → 선 → 회전 · 그림자 → a.extra(화면 고유) → 속성…
-   *   a = { title · kind: "shape" | "image"(채움·선 없음) · rotate: false 면 회전·그림자 없음 · set(fn) 저장(fn(개체) → 새 개체) · dup() · del() · order(front | fwd | bwd | back) · extra: [항목…] · props() } */
+   *   a = { title · kind: "shape" | "image"(채움·선 없음) · rotate: false 면 회전·그림자 없음 · set(fn) 저장(fn(개체) → 새 개체) · dup() · del() · order(front | fwd | bwd | back) · extra: [항목…] · props() · unit: 선 굵기 단위 이름(기본 pt) } */
   function menu(o, a) {
-    const lined = isLine(o), shape = a.kind !== "image", ln = lineOf(o), it = [], set = (k, v) => () => a.set((x) => apply(x, k, v));
+    const lined = isLine(o), shape = a.kind !== "image", ln = lineOf(o), it = [], set = (k, v) => () => a.set((x) => apply(x, k, v)), u = a.unit || "pt";  // unit = 선 굵기 단위 이름(슬라이드는 px)
     it.push({ h: a.title });
     if (a.dup) it.push({ label: "복제", key: "Ctrl+D", act: a.dup });
     if (a.del) it.push({ label: a.delLabel || "지우기", key: "Del", act: a.del });
@@ -104,7 +104,7 @@
       it.push("-");
       if (!lined) it.push({ label: "선 없음", on: ln === null, act: set("dash", "none") });
       it.push({ label: "실선", on: !!ln && (ln.dash || "solid") === "solid", act: set("dash", "solid") }, { label: "긴 점선", on: !!ln && ln.dash === "dash", act: set("dash", "dash") }, { label: "점선", on: !!ln && ln.dash === "dot", act: set("dash", "dot") },
-        { label: "선 가늘게 (0.5pt)", on: !!ln && ln.w === 0.5, act: set("lw", 0.5) }, { label: "선 보통 (1pt)", on: !!ln && (ln.w === undefined || ln.w === 1), act: set("lw", 1) }, { label: "선 굵게 (2pt)", on: !!ln && ln.w === 2, act: set("lw", 2) });
+        { label: `선 가늘게 (0.5${u})`, on: !!ln && ln.w === 0.5, act: set("lw", 0.5) }, { label: `선 보통 (1${u})`, on: !!ln && (ln.w === undefined || ln.w === 1), act: set("lw", 1) }, { label: `선 굵게 (2${u})`, on: !!ln && ln.w === 2, act: set("lw", 2) });
     }
     if (a.rotate !== false && !lined) {
       const now = +o.rot || 0;
