@@ -1079,6 +1079,7 @@
     if (typeof d.radius === "number") o.radius = d.radius * PX_MM;
     let svg = window.NexaPage ? NexaPage.objectSvg(o, {}) : "";
     svg = svg.replace(/^<svg /, '<svg preserveAspectRatio="none" ' + (d.shadow === true ? 'style="filter:drop-shadow(2px 3px 3px rgba(0,0,0,.3))" ' : ""));
+    if (lined) svg = svg.replace(/^<svg preserveAspectRatio="none" /, `<svg preserveAspectRatio="none" style="width:${w}px;height:${Math.max(h, 0.0378)}px" `);  // 그림 좌표(mm)와 같은 크기의 px - 0.01mm = 0.0378px(높이 0 인 가로선의 viewBox 높이)
     if (lined) return `<div class="drw shape lined" data-did="${esc(id)}" title="${d.shape === "arrow" ? "화살표" : "선"} ${esc(id)} - 누르면 고르기 · 끌어서 옮기기 · 끝 손잡이로 길이·기울기" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px">${svg}</div>`;
     return `<div class="drw shape" data-did="${esc(id)}"${rot ? ` data-rot="${rot}"` : ""} title="도형 ${esc(id)} - 누르면 고르기(Ctrl·Shift = 여럿) · 끌어서 옮기기" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px${rot ? `;transform:rotate(${rot}deg)` : ""}">${svg}${d.text ? `<div class="drw-text">${esc(d.text)}</div>` : ""}</div>`;
   }
