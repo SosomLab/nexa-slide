@@ -435,6 +435,8 @@ def _check_objects(objs, anchor_ids, styles):
             return f"{w}: rot(도 · 시계 방향 · 선·화살표에는 쓰지 않는다)"
         if "radius" in o and (o.get("shape") not in ("rect", "round") or not num(o["radius"], 0, 1000)):
             return f"{w}: radius(mm 0~1000 · rect | round 만)"
+        if "opacity" in o and (not is_img or not num(o["opacity"], 0, 1)):
+            return f"{w}: opacity(0~1 · 그림 개체만 - 도형의 투명도는 색 #RRGGBBAA)"
         if "shadow" in o and (o["shadow"] is not True or lined):
             return f"{w}: shadow = true(선·화살표에는 쓰지 않는다)"
         if "blocks" in o:

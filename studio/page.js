@@ -1269,6 +1269,7 @@
         <label>기준</label><div>${o.rel === "para" ? "문단(문단을 따라 움직임)" : "쪽"} <span class="hint">· mm</span></div>
         <label>회전(°)</label>${num("rot", o.rot || 0, 1)}
         <label>그림자</label>${seg("po-shadow", [["", "없음"], ["1", "있음"]], o.shadow === true ? "1" : "")}
+        <label>투명도(%)</label>${num("opacity", typeof o.opacity === "number" ? Math.round((1 - o.opacity) * 100) : 0, 5)}
         <div class="full"><button class="chip sm" data-po-more="1">더 보기(메뉴)…</button> <button class="chip sm" data-po-del="1">지우기</button></div>
         <div class="full hint">끌어서 옮기고 모서리로 크기를 바꿉니다(비율 유지 · Shift 로 풀기). 글 뒤의 그림은 Alt+누르기로 고릅니다.</div></div></div>`;
     } else if (o) {
@@ -1277,6 +1278,7 @@
         <label>가로 위치</label>${num("x", r1(o.x))}<label>세로 위치</label>${num("y", r1(o.y))}<label>너비</label>${num("w", r1(o.w))}<label>높이</label>${num("h", r1(o.h))}
         <label>기준</label><div>${o.rel === "para" ? "문단(문단을 따라 움직임)" : "쪽"} <span class="hint">· mm</span></div>
         ${closed ? `<label>채움</label>${moreColor(seg("po-fill", withNow([["", "없음"], ["#ffffff", "흰색"], ["#eeeeee", "회색"], ["#fff59d", "노랑"]], o.fill || ""), o.fill || ""), "po-fill", o.fill)}` : ""}
+        ${closed && /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(o.fill || "") ? `<label>채움 투명도(%)</label>${num("falpha", o.fill.length === 9 ? Math.round((1 - parseInt(o.fill.slice(7), 16) / 255) * 100) : 0, 5)}` : ""}
         ${ln === null ? "" : `<label>선 색</label>${moreColor(seg("po-lc", withNow([["", "검정"], ["accent", "강조"], ["#999999", "회색"]], ln.c || ""), ln.c || ""), "po-lc", ln.c)}`}
         <label>선</label>${seg("po-dash", [...(closed ? [["none", "없음"]] : []), ["solid", "실선"], ["dash", "긴 점선"], ["dot", "점선"]], ln === null ? "none" : ln.dash || "solid")}
         <label>선 굵기</label>${seg("po-lw", [["0.5", "가늘게"], ["1", "보통"], ["2", "굵게"]], ln === null ? "" : String(ln.w === undefined ? 1 : ln.w))}
@@ -1335,7 +1337,11 @@
       const ln = o.line === null ? null : o.line || {};
       if (d.poPlace) placeImage(id, d.poPlace);
       else if (d.poSide) set({ side: d.poSide === "right" ? "right" : undefined });
-      else if (d.poFill !== undefined) set({ fill: d.poFill || undefined });
+      else if (d.poFill !== undefined) changeObj(id, (x) => {  // 채움 색을 바꿔도 투명도(#RRGGBBAA 의 끝 두 자리)는 남긴다
+        const y = { ...x }, aa = /^#[0-9a-f]{6}([0-9a-f]{2})$/i.exec(x.fill || "");
+        if (!d.poFill) delete y.fill; else y.fill = d.poFill + (aa && /^#[0-9a-f]{6}$/i.test(d.poFill) ? aa[1] : "");
+        return y;
+      });
       else if (d.poLc !== undefined) set({ line: { ...(ln || {}), c: d.poLc || undefined } });
       else if (d.poDash !== undefined) set({ line: d.poDash === "none" ? null : { ...(ln || {}), dash: d.poDash } });
       else if (d.poLw !== undefined) set({ line: { ...(ln || {}), w: +d.poLw } });
@@ -1371,6 +1377,14 @@
       im.w = w; e0.setImage(at, im);
     }
     else if (po && d.pn === "lw") { const v = +t.value; if (!isFinite(v)) return; changeObj(po.dataset.po, (x) => ({ ...x, line: { ...(x.line || {}), w: Math.max(0, Math.min(20, Math.round(v * 100) / 100)) } })); }  // 선 굵기(pt) - 숫자로
+    else if (po && d.pn === "falpha") {  // 채움 투명도(%) - 0 = 불투명. 색의 끝 두 자리(불투명도)로 적는다(슬라이드와 같은 표기)
+      const v = +t.value; if (!isFinite(v)) return;
+      changeObj(po.dataset.po, (x) => { const m = /^#([0-9a-f]{6})([0-9a-f]{2})?$/i.exec(x.fill || ""); if (!m) return x; const a = Math.round((1 - Math.max(0, Math.min(100, v)) / 100) * 255); return { ...x, fill: "#" + m[1] + (a >= 255 ? "" : a.toString(16).padStart(2, "0")) }; });
+    }
+    else if (po && d.pn === "opacity") {  // 그림 투명도(%) - 0 = 불투명 → opacity(0~1 · 1 이면 지운다)
+      const v = +t.value; if (!isFinite(v)) return;
+      changeObj(po.dataset.po, (x) => { const y = { ...x }, op = Math.round((1 - Math.max(0, Math.min(100, v)) / 100) * 100) / 100; if (op < 1) y.opacity = op; else delete y.opacity; return y; });
+    }
     else if (po && d.pn === "rot") { const v = +t.value; if (!isFinite(v)) return; changeObj(po.dataset.po, (x) => { const y = { ...x }, r = ((Math.round(v * 10) / 10) % 360 + 360) % 360; if (r) y.rot = r; else delete y.rot; return y; }); }  // 회전(도 · 시계 방향) - 0 이면 지운다
     else if (po && d.pn === "radius") { const v = +t.value; if (!isFinite(v)) return; changeObj(po.dataset.po, (x) => ({ ...x, radius: Math.max(0, Math.min(r1(Math.min(x.w, x.h) / 2), r1(v))) })); }  // 둥근 모서리(mm) - 짧은 변의 반까지
     else if (po && d.pn) { const v = +t.value; if (!isFinite(v)) return; const k = d.pn, lim = k === "w" || k === "h" ? Math.max(k === "h" ? 0 : 1, v) : v; changeObj(po.dataset.po, (x) => ({ ...x, [k]: r1(lim) })); }

@@ -124,5 +124,11 @@ eq("CSS - 미주 표시(data-enn) · 각주와 같이(1,i) · 묶음(구분선·
   const f = P.objectEl({}, { id: "g2", type: "image", src: "a.png", w: 40, h: 20 }, { document: { createElement: mk } }), img2 = f.children[0] || { style: {} };
   eq("objectEl - 그림 개체 회전 30 · 그림자: 상자 rotate(30deg) · 가운데 기준 · data-rot · img 에 drop-shadow / 없으면 둘 다 없음 (f93b9bc)", [e.style.transform, e.style.transformOrigin, e.dataset.rot, img.style.filter, f.style.transform, img2.style.filter],
     ["rotate(30deg)", "50% 50%", "30", "drop-shadow(2px 3px 3px rgba(0,0,0,.3))", undefined, undefined]); }
+// 개체 투명도(ee68a60) - 도형 채움·선 #RRGGBBAA 는 그대로 svg 에 · 그림 opacity → img opacity
+{ const mk = (tag) => ({ tag, style: {}, dataset: {}, children: [], appendChild(x) { this.children.push(x); } });
+  const sv = P.objectSvg({ shape: "rect", w: 40, h: 20, fill: "#eeeeee80", line: { c: "#0000ff40" } }, {});
+  const g = (o) => (P.objectEl({}, { id: "g", type: "image", src: "a.png", w: 40, h: 20, ...o }, { document: { createElement: mk } }).children[0] || { style: {} }).style.opacity;
+  eq("objectSvg 8자리 채움·선 그대로 · objectEl 그림 opacity 0.4 → img opacity '0.4' · 1·없음·범위 밖은 없음 (ee68a60)", [(/fill="([^"]+)"/.exec(sv) || [])[1], (/stroke="([^"]+)"/.exec(sv) || [])[1], g({ opacity: 0.4 }), g({ opacity: 0 }), g({ opacity: 1 }), g({}), g({ opacity: 1.5 })],
+    ["#eeeeee80", "#0000ff40", "0.4", "0", undefined, undefined, undefined]); }
 console.log(fails ? `\n실패 ${fails}` : `\n전부 통과 (${n}사례)`);
 process.exit(fails ? 1 : 0);

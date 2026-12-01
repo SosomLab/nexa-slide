@@ -237,6 +237,32 @@ check("그림 개체 - 회전 30 → pic:spPr a:xfrm rot 1800000 · 그림자 �
       and [c.tag.split("}")[1] for c in gsp[0]] == ["xfrm", "prstGeom", "effectLst"] and gsp[1].find(f"{A}xfrm").get("rot") is None and gsp[1].find(f"{A}effectLst") is None,
       [(s.find(f"{A}xfrm").attrib, [c.tag.split("}")[1] for c in s]) for s in gsp])
 
+# 개체 투명도(ee68a60) - 채움·선 #RRGGBBAA → a:srgbClr 안 a:alpha · 그림 opacity → a:blip/a:alphaModFix · 투명도 없으면 전과 같은 닫힌 srgbClr
+td = P.new_page("ta", "투명도")
+td["blocks"] = [{"id": "p1", "type": "p", "runs": [{"t": "문단"}]}]
+td["objects"] = [{"id": "s1", "type": "shape", "shape": "rect", "anchor": "p1", "x": 10, "y": 10, "w": 40, "h": 20, "fill": "#ff000080", "line": {"c": "#0000ff40"}},
+                 {"id": "s2", "type": "shape", "shape": "rect", "anchor": "p1", "x": 60, "y": 10, "w": 40, "h": 20, "fill": "#00FF00", "line": {"c": "#123456"}},
+                 {"id": "s3", "type": "shape", "shape": "rect", "anchor": "p1", "x": 110, "y": 10, "w": 40, "h": 20, "fill": "#ffffffff"},
+                 {"id": "g1", "type": "image", "src": "assets/a.png", "anchor": "p1", "rel": "page", "x": 30, "y": 80, "w": 50, "h": 25, "opacity": 0.4},
+                 {"id": "g2", "type": "image", "src": "assets/a.png", "anchor": "p1", "rel": "page", "x": 100, "y": 80, "w": 40, "h": 20}]
+check("투명도 - 형식 검사 통과", P.validate(P.normalize(td)) is None, P.validate(P.normalize(td)))
+_traw = zipfile.ZipFile(io.BytesIO(X.build(td, images={"assets/a.png": (png(4, 2), 400, 200)}))).read("word/document.xml").decode("utf-8")
+_tt = ET.fromstring(_traw)
+WPS_ = "{http://schemas.microsoft.com/office/word/2010/wordprocessingShape}"
+_sp = [w.find(f"{WPS_}spPr") for w in _tt.iter(f"{WPS_}wsp")]
+_al = lambda e: (e.get("val"), (e.find(f"{A}alpha").get("val") if e.find(f"{A}alpha") is not None else None)) if e is not None else None  # noqa: E731
+check("투명도 - 채움 #ff000080 → FF0000 · alpha 50196 / 선 #0000ff40 → 0000FF · alpha 25098 / 6자리 색은 alpha 없음 / #ffffffff(불투명) → alpha 없음",
+      len(_sp) == 3 and _al(_sp[0].find(f"{A}solidFill/{A}srgbClr")) == ("FF0000", "50196") and _al(_sp[0].find(f"{A}ln/{A}solidFill/{A}srgbClr")) == ("0000FF", "25098")
+      and _al(_sp[1].find(f"{A}solidFill/{A}srgbClr")) == ("00FF00", None) and _al(_sp[1].find(f"{A}ln/{A}solidFill/{A}srgbClr")) == ("123456", None)
+      and _al(_sp[2].find(f"{A}solidFill/{A}srgbClr")) == ("FFFFFF", None),
+      [(_al(s.find(f"{A}solidFill/{A}srgbClr")), _al(s.find(f"{A}ln/{A}solidFill/{A}srgbClr"))) for s in _sp])
+check("투명도 - 투명도 없는 색은 전과 같은 닫힌 요소(<a:srgbClr val=\"00FF00\"/> · 출력 불변)",
+      '<a:solidFill><a:srgbClr val="00FF00"/></a:solidFill>' in _traw and '<a:srgbClr val="123456"/>' in _traw and '<a:srgbClr val="FFFFFF"/>' in _traw, None)
+_bl = [b for b in _tt.iter(f"{A}blip")]
+check("투명도 - 그림 opacity 0.4 → a:blip/a:alphaModFix amt 40000 · 없는 그림은 alphaModFix 없음",
+      len(_bl) == 2 and _bl[0].find(f"{A}alphaModFix") is not None and _bl[0].find(f"{A}alphaModFix").get("amt") == "40000" and _bl[1].find(f"{A}alphaModFix") is None,
+      [[(c.tag, c.attrib) for c in b] for b in _bl])
+
 # 각주 - 글 조각의 fn → 본문의 w:footnoteReference + word/footnotes.xml
 fd = P.new_page("f", "각주")
 fd["blocks"] = [{"id": "p1", "type": "p", "runs": [{"t": "첫 문장"}, {"t": "끝", "fn": "첫째 각주 <글>"}, {"t": " 그리고 둘째", "fn": "둘째 각주"}]},

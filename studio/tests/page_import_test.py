@@ -263,6 +263,21 @@ check("그림 개체 회전·그림자 왕복 - 30° · 그림자 / 270° · 위
       len(_gro) == 2 and _gro[0].get("rot") == 30 and _gro[0].get("shadow") is True and _gro[1].get("rot") == 270 and "shadow" not in _gro[1] and _gro[1].get("wrap") == "topbottom"
       and _P2.validate(_P2.normalize(_grr)) is None, [{k: o.get(k) for k in ("w", "rot", "shadow", "wrap")} for o in _gro])
 
+# 개체 투명도 왕복(ee68a60) - 채움·선 #RRGGBBAA · 그림 opacity
+_ta = _P2.new_page("ta", "투명도")
+_ta["blocks"] = [{"id": "p1", "type": "p", "runs": [{"t": "첫 문단"}]}]
+_ta["objects"] = [{"id": "s1", "type": "shape", "shape": "rect", "anchor": "p1", "x": 10, "y": 10, "w": 50, "h": 20, "fill": "#ff000080", "line": {"c": "#0000ff40"}},
+                  {"id": "s2", "type": "shape", "shape": "ellipse", "anchor": "p1", "x": 10, "y": 40, "w": 30, "h": 20, "fill": "#00ff00"},
+                  {"id": "g1", "type": "image", "src": "assets/a.png", "anchor": "p1", "rel": "page", "x": 30, "y": 80, "w": 50, "h": 25, "opacity": 0.4},
+                  {"id": "g2", "type": "image", "src": "assets/a.png", "anchor": "p1", "rel": "page", "x": 100, "y": 80, "w": 40, "h": 20}]
+_tar, _, _taw = I.read(_X2.build(_ta, images={"assets/a.png": (png(4, 2), 400, 200)}), doc_id="ta", title="투명도")
+_tas = sorted([o for o in _tar.get("objects") or [] if o.get("type") == "shape"], key=lambda o: o["y"])
+_tai = sorted([o for o in _tar.get("objects") or [] if o.get("type") == "image"], key=lambda o: o["w"], reverse=True)
+check("개체 투명도 왕복 - 채움 #FF000080 · 선 #0000FF40 · 6자리 채움은 6자리 · 그림 opacity 0.4 · 없는 그림은 없음 · 형식 검사 통과",
+      len(_tas) == 2 and _tas[0].get("fill") == "#FF000080" and (_tas[0].get("line") or {}).get("c") == "#0000FF40" and _tas[1].get("fill") == "#00FF00"
+      and len(_tai) == 2 and _tai[0].get("opacity") == 0.4 and "opacity" not in _tai[1] and _P2.validate(_P2.normalize(_tar)) is None,
+      ([{k: o.get(k) for k in ("fill", "line")} for o in _tas], [o.get("opacity") for o in _tai]))
+
 # 떠 있는 그림 왕복(d1dc664) - 쪽 기준 글 앞 · 문단 기준 글 뒤 · 위아래 → 그림 개체(자리·크기·z·wrap·설명 · 매인 문단)
 _fi = _P2.new_page("fi", "떠 있는 그림")
 _fi["blocks"] = [{"id": "p1", "type": "p", "runs": [{"t": "첫 문단"}]}, {"id": "p2", "type": "p", "runs": [{"t": "둘째 문단"}]}]
