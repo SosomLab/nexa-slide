@@ -262,7 +262,7 @@
     }
     t.appendChild(body);
     t.addEventListener("contextmenu", (e) => { const td = e.target.closest("td,th"); if (!td) return; e.preventDefault(); tableMenu(b.id, td.dataset.id, { x: e.clientX, y: e.clientY }); });
-    bindColDrag(t, b);
+    bindColDrag(t, b); bindRowDrag(t, b);
     bindCellRange(t, b);
     return t;
   }
@@ -395,6 +395,32 @@
         window.removeEventListener("mousemove", mv, true); window.removeEventListener("mouseup", up, true);
         const next = drag.next; drag = null; t.classList.remove("pg-colrz");
         if (next) changeTable(b.id, (x) => { x.cols = next.map(r1); return x; }, S.cell && S.cell.tid === b.id ? S.cell.cid : null, true);
+      };
+      window.addEventListener("mousemove", mv, true); window.addEventListener("mouseup", up, true);
+    }, true);
+  }
+  /** 행 높이 끌기 - 행의 아래 선 가까이(±3px)에서 누르고 끌면 그 행의 최소 높이(h mm)가 바뀐다. 글이 더 많으면 그 아래로는 줄지 않는다(최소 높이라서 - Word 의 "최소"와 같다).
+   *  열 경계 위에서는 열 너비 끌기가 먼저다. 쪽 머리에 되풀이된 머리글 사본·쪽 나눔 빈 행은 대상이 아니다 */
+  function bindRowDrag(t, b) {
+    const real = (tr) => tr && tr.dataset.id && !tr.classList.contains("pg-headrep") && !tr.classList.contains("pg-gaprow");
+    const edgeAt = (e) => {
+      if (S.printing || t.classList.contains("pg-colrz") || !(e.target.closest && e.target.closest("td,th"))) return null;
+      for (const tr of t.rows) { if (!real(tr)) continue; const r = tr.getBoundingClientRect(); if (Math.abs(e.clientY - r.bottom) <= 3 && e.clientX >= r.left && e.clientX <= r.right) return tr; }
+      return null;
+    };
+    let drag = null;
+    t.addEventListener("mousemove", (e) => { if (!drag) t.classList.toggle("pg-rowrz", !!edgeAt(e)); });
+    t.addEventListener("mouseleave", () => { if (!drag) t.classList.remove("pg-rowrz"); });
+    t.addEventListener("mousedown", (e) => {
+      const tr = e.button === 0 ? edgeAt(e) : null; if (!tr) return;
+      e.preventDefault(); e.stopPropagation();
+      const y0 = e.clientY, h0 = tr.getBoundingClientRect().height, k = (geo ? geo.mm : 3.78) * edScale(), rid2 = tr.dataset.id;
+      drag = { h: null }; t.classList.add("pg-rowrz");
+      const mv = (ev) => { drag.h = Math.max(3 * k, h0 + (ev.clientY - y0)); tr.style.height = drag.h / edScale() + "px"; };
+      const up = () => {
+        window.removeEventListener("mousemove", mv, true); window.removeEventListener("mouseup", up, true);
+        const h = drag.h; drag = null; t.classList.remove("pg-rowrz");
+        if (h !== null) changeTable(b.id, (x) => { const row = x.rows.find((r) => r.id === rid2); if (row) row.h = Math.min(250, r1(h / k)); return x; }, S.cell && S.cell.tid === b.id ? S.cell.cid : null, true);
       };
       window.addEventListener("mousemove", mv, true); window.addEventListener("mouseup", up, true);
     }, true);
