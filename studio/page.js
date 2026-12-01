@@ -456,17 +456,17 @@
       <div class="sec"><h3>행 <span class="hint">${ri + 1}번째</span></h3><div class="pp" data-pt="${id}">
         <label>머리글 행</label>${seg("pt-head", [["on", "있음"], ["off", "없음"]], row.head ? "on" : "off")}
         <label>높이</label><input type="number" min="0" step="1" data-ptn="rowh" value="${+row.h > 0 ? r1(+row.h) : ""}" placeholder="자동" title="행의 최소 높이(mm) - 비우면 글에 맞춘다. 글이 더 많으면 늘어난다">
-        <div class="full">${btn("row-above", "위에 넣기")} ${btn("row-below", "아래에 넣기")} ${btn("row-del", "지우기", t.rows.length < 2 || !tRowFree(t, ri), tRowFree(t, ri) ? "" : "세로로 합친 칸이 걸친 행은 지울 수 없습니다(먼저 칸 나누기)")}</div></div></div>
+        <div class="full">${btn("row-above", "위에 넣기")} ${btn("row-below", "아래에 넣기")} ${btn("row-del", "지우기", t.rows.length < 2)}</div></div></div>
       <div class="sec"><h3>열 <span class="hint">${col + 1}번째</span></h3><div class="pp" data-pt="${id}">
         <label>너비</label><input type="number" min="3" max="95" step="1" data-ptn="colw" value="${r1(t.cols[col] / tot * 100)}" title="이 열의 너비(표 너비의 %) - 나머지 열이 비율대로 나눠 가진다"${t.cols.length < 2 ? " disabled" : ""}>
         <label>정렬</label><div class="pseg"><button data-pt-act="sort-asc"${plain ? "" : " disabled"} title="이 열의 글로 행을 오름차순 정렬(머리글 행은 그대로)">오름차순</button><button data-pt-act="sort-desc"${plain ? "" : " disabled"} title="내림차순 정렬">내림차순</button></div>
-        <div class="full">${btn("col-left", "왼쪽에 넣기", !plain, needPlain)} ${btn("col-right", "오른쪽에 넣기", !plain, needPlain)} ${btn("col-del", "지우기", !plain || t.cols.length < 2, needPlain)}</div></div></div>
+        <div class="full">${btn("col-left", "왼쪽에 넣기")} ${btn("col-right", "오른쪽에 넣기")} ${btn("col-del", "지우기", t.cols.length < 2)}</div></div></div>
       <div class="sec"><h3>칸${nsel > 1 ? ` <span class="hint">${nsel}개 선택</span>` : ""}</h3><div class="pp" data-pt="${id}">
         <label>채우기</label>${moreColor(seg("pt-fill", withNow(CELL_FILLS, c.fill || ""), c.fill || ""), "pt-fill", c.fill)}
         <label>세로 맞춤</label>${seg("pt-valign", [["top", "위"], ["middle", "가운데"], ["bottom", "아래"]], c.valign === "middle" || c.valign === "bottom" ? c.valign : "top")}
         <label>테두리</label>${seg("pt-bd", [["clear", "기본"], ["box", "바깥 굵게"], ["bottom", "아래 굵게"], ["none", "없음"]], c.border ? "" : "clear")}
         <label>고르기</label><div class="pseg"><button data-pt-sel="row" title="이 행의 칸을 모두 고른다">행</button><button data-pt-sel="col" title="이 열의 칸을 모두 고른다">열</button><button data-pt-sel="table" title="표의 칸을 모두 고른다">표 전체</button></div>
-        <div class="full">${nsel > 1 ? btn("merge-sel", "고른 칸 합치기") : btn("merge-right", "오른쪽 칸과 합치기", m.right < 0) + " " + btn("merge-below", "아래 칸과 합치기", m.below < 0)} ${btn("split", "칸 나누기", nsel > 1 || !(c.colspan > 1 || c.rowspan > 1))}</div>
+        <div class="full">${nsel > 1 ? btn("merge-sel", "고른 칸 합치기") : btn("merge-right", "오른쪽 칸과 합치기", m.right < 0) + " " + btn("merge-below", "아래 칸과 합치기", m.below < 0)} ${btn("split", "칸 나누기…", nsel > 1, "이 칸을 열 수 × 행 수로 나눈다(합치지 않은 칸도)")}</div>
         <div class="full hint">여러 칸 고르기: 칸에서 다른 칸으로 끌거나, 다른 칸을 Shift+누르기 · 열 너비: 칸 사이 세로 선을 끌기</div></div></div>`;
   }
   /** 속성 탭의 표 단추 → 표 고치기. 고친 뒤에도 같은 칸을 대상으로 둔다(지운 칸이면 이웃 칸) */
@@ -497,7 +497,7 @@
     else if (["row-above", "row-below", "row-del", "col-left", "col-right", "col-del"].includes(d.ptAct)) tableLines(tid, keep, d.ptAct);  // 범위를 골랐으면 고른 줄 수만큼
     else if (d.ptAct === "merge-right") mergeCell(tid, ri, ci, "right", keep);
     else if (d.ptAct === "merge-below") mergeCell(tid, ri, ci, "below", keep);
-    else if (d.ptAct === "split") splitCell(tid, ri, ci, keep);
+    else if (d.ptAct === "split") splitCellAsk(tid, keep);
   }
   /** 속성 탭의 표 입력 칸(너비 · 행 높이 · 열 너비 · 열 비율) - 입력 칸의 초점은 그대로 둔다 */
   function tablePropInput(d, value) {
@@ -546,6 +546,80 @@
       return x;
     }, keep);
   }
+  // ---------------------------------------------------------------- 표 - 합친 칸을 아는 구조 작업(격자가 어긋나지 않게)
+  /** 격자 열 k 앞에 새 열 - 그 자리를 가로지르는 합친 칸(위에서 내려온 것 포함)은 한 칸 넓히고, 나머지 행에는 빈 칸을 제 자리에 넣는다 */
+  function tInsCol(x, k) {
+    const g = tableGrid(x), bx = cellBoxes(x), grow = new Set(), w = x.cols[Math.max(0, Math.min(k, x.cols.length - 1))];
+    x.rows.forEach((row, r) => {
+      const cross = bx.find((b) => b.r <= r && r < b.r + b.rs && b.col < k && k < b.col + b.cs);
+      if (cross) grow.add(cross); else row.cells.splice(g[r].filter((y) => y.col < k).length, 0, newCell());
+    });
+    for (const b of grow) b.c.colspan = b.cs + 1;
+    x.cols.splice(k, 0, w);
+    return x;
+  }
+  /** 격자 열 k 지우기 - 그 열에 걸친 합친 칸은 한 칸 좁히고, 그 열만 차지하는 칸은 지운다 */
+  function tRemCol(x, k) {
+    for (const b of cellBoxes(x)) {
+      if (!(b.col <= k && k < b.col + b.cs)) continue;
+      if (b.cs > 1) { if (b.cs - 1 > 1) b.c.colspan = b.cs - 1; else delete b.c.colspan; }
+      else { const row = x.rows[b.r], i = row.cells.indexOf(b.c); if (i >= 0) row.cells.splice(i, 1); }
+    }
+    x.cols.splice(k, 1);
+    return x;
+  }
+  /** 행 r 지우기 - 위에서 내려와 걸친 합친 칸은 한 행 줄이고, 그 행에서 시작해 아래로 이어지는 합친 칸은 아래 행의 제 자리로 옮긴다(한 행 줄여서) */
+  function tRemRow(x, r) {
+    const g = tableGrid(x), bx = cellBoxes(x).filter((b) => b.r <= r && r < b.r + b.rs).sort((a, b) => a.col - b.col); let moved = 0;
+    for (const b of bx) {
+      if (b.rs === 1) continue;
+      if (b.rs - 1 > 1) b.c.rowspan = b.rs - 1; else delete b.c.rowspan;
+      if (b.r === r && x.rows[r + 1]) { x.rows[r + 1].cells.splice((g[r + 1] || []).filter((y) => y.col < b.col).length + moved, 0, b.c); moved++; }
+    }
+    x.rows.splice(r, 1);
+    return x;
+  }
+  /** 칸 나누기(워드의 셀 분할) - 그 칸을 n열 × m행으로. 지금 걸친 열·행이 모자라면 격자에 열·행을 끼워 넣고(같은 열·행의 다른 칸은 그만큼 합친 칸이 된다), 글은 첫 칸에 둔다 */
+  function tSplitCell(x, cid, n, m) {
+    const find = () => cellBoxes(x).find((q) => q.c.id === cid); let b = find(); if (!b) return x;
+    while (b.cs < n) {  // 칸의 마지막 열을 둘로 가른다
+      const k = b.col + b.cs - 1, w = x.cols[k];
+      for (const q of cellBoxes(x)) if (q.col <= k && k < q.col + q.cs) q.c.colspan = q.cs + 1;
+      x.cols.splice(k, 1, w / 2, w / 2); b = find();
+    }
+    while (b.rs < m) {  // 칸의 마지막 행을 둘로 가른다
+      const k = b.r + b.rs - 1, row = { id: rid("r"), cells: [] };
+      for (const q of cellBoxes(x)) if (q.r <= k && k < q.r + q.rs) q.c.rowspan = q.rs + 1;
+      if (x.rows[k].h > 0) { x.rows[k].h = r1(x.rows[k].h / 2); row.h = x.rows[k].h; }
+      if (x.rows[k].head) row.head = true;
+      x.rows.splice(k + 1, 0, row); b = find();
+    }
+    const g = tableGrid(x), at = {}; for (let r = b.r; r < b.r + b.rs; r++) at[r] = (g[r] || []).filter((y) => y.col < b.col).length;
+    const src = b.c, part = (tot, k) => Array.from({ length: k }, (_, i) => Math.floor(tot / k) + (i < tot % k ? 1 : 0)), cw = part(b.cs, n), rh = part(b.rs, m);
+    x.rows[b.r].cells.splice(at[b.r], 1);
+    let rr = b.r;
+    for (let i = 0; i < m; i++) {
+      const cells = cw.map((span, j) => {
+        const c = i === 0 && j === 0 ? src : { ...newCell(), ...(src.fill ? { fill: src.fill } : {}), ...(src.valign ? { valign: src.valign } : {}) };
+        if (span > 1) c.colspan = span; else delete c.colspan;
+        if (rh[i] > 1) c.rowspan = rh[i]; else delete c.rowspan;
+        return c;
+      });
+      x.rows[rr].cells.splice(at[rr], 0, ...cells); rr += rh[i];
+    }
+    return x;
+  }
+  /** 칸 나누기 창 - 열 수 × 행 수를 묻는다(합친 칸이면 원래 칸 수가 기본값) */
+  function splitCellAsk(tid, cid) {
+    const t = blockAt(tid), b = t && cellBoxes(t).find((q) => q.c.id === cid); if (!b) return;
+    const ans = prompt("칸 나누기 - 열 수 × 행 수", b.cs > 1 || b.rs > 1 ? `${b.cs}×${b.rs}` : "2×1"); if (!ans) return;
+    const mm = ans.match(/(\d+)\D+(\d+)/) || (/^\s*\d+\s*$/.test(ans) ? [0, ans.trim(), "1"] : null); if (!mm) { toast("열 수 × 행 수 꼴로 적어 주세요(예: 2×1)"); return; }
+    const n = Math.max(1, Math.min(10, +mm[1])), m = Math.max(1, Math.min(10, +mm[2]));
+    if (n === 1 && m === 1 && b.cs === 1 && b.rs === 1) return;
+    if (t.cols.length + Math.max(0, n - b.cs) > 20) { toast("열이 너무 많아집니다(20열까지)"); return; }
+    S.csel = null;
+    changeTable(tid, (x) => tSplitCell(x, cid, n, m), cid);
+  }
   // ---------------------------------------------------------------- 표 - 가장자리로 행·열·표 고르기 · 키보드
   /** 그 칸에서 한 칸 옆(dr · dc = -1 | 0 | 1)의 칸 id - 합친 칸은 통째로 건너뛴다. 표 끝이면 null */
   function cellNeighbor(t, cid, dr, dc) {
@@ -582,26 +656,24 @@
   function tableLines(tid, cid, what) {
     const t = blockAt(tid); if (!t) return false;
     const sp = spanFor(t, cid); if (!sp) return false;
-    const plain = tPlain(t);
-    if (what.startsWith("col") && !plain) { toast("합친 칸이 있는 표에서는 열을 넣거나 지울 수 없습니다(먼저 칸을 나눕니다)"); return false; }
-    if (what === "row-del") {
-      if (t.rows.length - sp.rows < 1) { toast("표의 모든 행을 지울 수는 없습니다(표 지우기를 씁니다)"); return false; }
-      for (let r = sp.r0; r < sp.r1; r++) if (!tRowFree(t, r)) { toast("세로로 합친 칸이 걸친 행은 지울 수 없습니다(먼저 칸을 나눕니다)"); return false; }
-    }
+    if (what === "row-del" && t.rows.length - sp.rows < 1) { toast("표의 모든 행을 지울 수는 없습니다(표 지우기를 씁니다)"); return false; }
     if (what === "col-del" && t.cols.length - sp.cols < 1) { toast("표의 모든 열을 지울 수는 없습니다(표 지우기를 씁니다)"); return false; }
-    let keep = cid;
-    if (what === "row-del") { const k = t.rows[sp.r0 > 0 ? sp.r0 - 1 : sp.r1]; keep = k && k.cells[0] ? k.cells[0].id : null; }
-    if (what === "col-del") { const row = t.rows.find((r) => r.cells.some((c) => c.id === cid)) || t.rows[0]; const k = row.cells[sp.c0 > 0 ? sp.c0 - 1 : sp.c1]; keep = k ? k.id : null; }
+    if (what.startsWith("col") && !what.endsWith("-del") && t.cols.length + sp.cols > 20) { toast("열이 너무 많아집니다(20열까지)"); return false; }
     if (what.endsWith("-del")) S.csel = null;  // 지운 칸의 범위는 남기지 않는다
     changeTable(tid, (x) => {
       if (what === "row-above") for (let i = 0; i < sp.rows; i++) tAddRow(x, sp.r0, 0);
       else if (what === "row-below") for (let i = 0; i < sp.rows; i++) tAddRow(x, sp.r1 - 1, 1);
-      else if (what === "row-del") x.rows.splice(sp.r0, sp.rows);
-      else if (what === "col-left") for (let i = 0; i < sp.cols; i++) tAddCol(x, sp.c0, 0);
-      else if (what === "col-right") for (let i = 0; i < sp.cols; i++) tAddCol(x, sp.c1 - 1, 1);
-      else if (what === "col-del") for (let i = sp.c1 - 1; i >= sp.c0; i--) tDelCol(x, i);
+      else if (what === "row-del") for (let r = sp.r1 - 1; r >= sp.r0; r--) tRemRow(x, r);
+      else if (what === "col-left") for (let i = 0; i < sp.cols; i++) tInsCol(x, sp.c0);
+      else if (what === "col-right") for (let i = 0; i < sp.cols; i++) tInsCol(x, sp.c1);
+      else if (what === "col-del") for (let k = sp.c1 - 1; k >= sp.c0; k--) tRemCol(x, k);
+      x.rows = x.rows.filter((r) => r.cells.length || cellBoxes(x).some((q) => q.r < x.rows.indexOf(r) && q.r + q.rs > x.rows.indexOf(r)));  // 칸이 하나도 안 남은 행(위의 합친 칸이 덮지도 않는)은 없앤다
       return x;
-    }, keep);
+    }, cid);
+    if (!S.cell) {  // 대상 칸이 지워졌다 - 가까운 칸으로
+      const t2 = blockAt(tid), bx = t2 ? cellBoxes(t2) : [], near = bx.find((q) => q.r >= Math.min(sp.r0, t2.rows.length - 1) && q.col >= Math.min(sp.c0, t2.cols.length - 1)) || bx[bx.length - 1];
+      if (near) { focusCellEdge(near.c.id, "start"); renderProps(true); }
+    }
     return true;
   }
   /** 고른 칸들의 글을 비운다(Delete · Backspace) - 칸·서식은 그대로 */
@@ -911,13 +983,13 @@
     const lines = (what) => { focusCellById(cid); tableLines(tid, cid, what); };
     openMenu(at, [
       { label: `위에 행${nR} 넣기`, act: () => lines("row-above") }, { label: `아래에 행${nR} 넣기`, act: () => lines("row-below") },
-      { label: `왼쪽에 열${nC} 넣기`, disabled: !plain, act: () => lines("col-left") }, { label: `오른쪽에 열${nC} 넣기`, disabled: !plain, act: () => lines("col-right") }, "-",
+      { label: `왼쪽에 열${nC} 넣기`, act: () => lines("col-left") }, { label: `오른쪽에 열${nC} 넣기`, act: () => lines("col-right") }, "-",
       { label: `행${nR} 지우기`, disabled: t.rows.length - sp.rows < 1, act: () => lines("row-del") },
-      { label: `열${nC} 지우기`, disabled: !plain || t.cols.length - sp.cols < 1, act: () => lines("col-del") },
+      { label: `열${nC} 지우기`, disabled: t.cols.length - sp.cols < 1, act: () => lines("col-del") },
       ...(S.csel && S.csel.tid === tid && S.csel.ids.includes(cid) ? [{ label: "고른 칸의 글 지우기", key: "Del", act: clearRangeText }] : []), "-",
       { label: "오른쪽 칸과 합치기", disabled: mergeTargets(t, ri, ci).right < 0, act: () => mergeCell(tid, ri, ci, "right") },
       { label: "아래 칸과 합치기", disabled: mergeTargets(t, ri, ci).below < 0, act: () => mergeCell(tid, ri, ci, "below") },
-      { label: "칸 나누기", disabled: !(t.rows[ri].cells[ci].colspan > 1 || t.rows[ri].cells[ci].rowspan > 1), act: () => splitCell(tid, ri, ci) }, "-",
+      { label: "칸 나누기…", act: () => splitCellAsk(tid, cid) }, "-",
       { label: "머리글 행", on: !!t.rows[ri].head, act: () => changeTable(tid, (x) => { if (x.rows[ri].head) delete x.rows[ri].head; else x.rows[ri].head = true; return x; }) },
       { label: "행 전체 고르기", act: () => { focusCellById(cid); selectLine("row"); } }, { label: "열 전체 고르기", act: () => { focusCellById(cid); selectLine("col"); } }, { label: "표 전체 고르기", act: () => { focusCellById(cid); selectLine("table"); } }, "-",
       { label: "칸 채우기(회색)", on: !!t.rows[ri].cells[ci].fill, act: () => changeTable(tid, (x) => { const c = x.rows[ri].cells[ci]; if (c.fill) delete c.fill; else c.fill = "#eeeeee"; return x; }) }, "-",
