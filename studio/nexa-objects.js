@@ -34,6 +34,7 @@
   function resize(r, handle, dx, dy, opt = {}) {
     const min = opt.min === undefined ? 1 : opt.min, W = handle.includes("w"), E = handle.includes("e"), N = handle.includes("n"), S = handle.includes("s");
     let w = r.w + (E ? dx : W ? -dx : 0), h = r.h + (S ? dy : N ? -dy : 0);
+    if (opt.keep && opt.line) { if (r.h === 0 && r.w > 0) h = 0; else if (r.w === 0 && r.h > 0) w = 0; }  // 선 - Shift(비율) = 각도 유지: 가로선은 가로로 · 세로선은 세로로만(기운 선은 아래의 비율 유지가 각도를 지킨다)
     if (opt.keep && r.w > 0 && r.h > 0) {
       const k = r.w / r.h;
       if ((E || W) && (N || S)) { if (Math.abs(w - r.w) / r.w >= Math.abs(h - r.h) / r.h) h = w / k; else w = h * k; }  // 모서리 - 더 많이 바뀐 쪽을 따른다
@@ -92,10 +93,10 @@
         const id = drag.ids[0], r = rules(id), corner = drag.handle.length === 2;
         const keep = r.ratio === "keep" ? corner && !e.shiftKey : r.ratio === "shift" ? e.shiftKey : false;  // 그림(keep) = 모서리에서만 비율 유지 · 변은 한쪽만
         const s0 = drag.start.get(id), rot = +r.rot || 0;
-        if (!rot) return [{ id, rect: resize(s0, drag.handle, dx, dy, { keep, min: r.line ? 0 : r.min === undefined ? 1 : r.min }) }];
+        if (!rot) return [{ id, rect: resize(s0, drag.handle, dx, dy, { keep, line: !!r.line, min: r.line ? 0 : r.min === undefined ? 1 : r.min }) }];
         // 돌린 개체(rules.rot 도 · 시계 방향 · 가운데 기준) - 끈 거리를 개체의 축으로 돌려 크기를 정하고, 반대쪽 모서리·변이 화면에서 제자리에 남게 가운데를 옮긴다
         const a = rot * Math.PI / 180, c = Math.cos(a), sn = Math.sin(a);
-        const q = resize(s0, drag.handle, dx * c + dy * sn, -dx * sn + dy * c, { keep, min: r.line ? 0 : r.min === undefined ? 1 : r.min });
+        const q = resize(s0, drag.handle, dx * c + dy * sn, -dx * sn + dy * c, { keep, line: !!r.line, min: r.line ? 0 : r.min === undefined ? 1 : r.min });
         const lx = q.x + q.w / 2 - (s0.x + s0.w / 2), ly = q.y + q.h / 2 - (s0.y + s0.h / 2);
         const cx = s0.x + s0.w / 2 + lx * c - ly * sn, cy = s0.y + s0.h / 2 + lx * sn + ly * c;
         return [{ id, rect: { x: cx - q.w / 2, y: cy - q.h / 2, w: q.w, h: q.h } }];
