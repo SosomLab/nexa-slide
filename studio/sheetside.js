@@ -244,7 +244,7 @@
     const x = X(), list = selDraws(); if (!list.length) return;
     const one = list.length === 1, src = one ? x.assetUrl(list[0][1].src) : null;
     x.openMenu({ x: e.clientX, y: e.clientY }, [
-      { h: one ? `${list[0][1].type === "shape" ? "도형" : "그림"} ${list[0][0]}` : `그림·도형 ${list.length}개` },
+      { h: one ? `${list[0][1].type === "shape" ? "도형" : "그림"} ${list[0][0]}` : `${new Set(list.map(([, d]) => d.type === "shape")).size > 1 ? "그림·도형" : list[0][1].type === "shape" ? "도형" : "그림"} ${list.length}개` },
       { label: "복제", act: () => drawAct("dup") },
       { label: one ? "지우기" : `지우기 (${list.length}개)`, key: "Delete", act: () => drawAct("del") }, "-",
       { label: "앞으로 가져오기", act: () => drawOrder("fwd") }, { label: "뒤로 보내기", act: () => drawOrder("bwd") },

@@ -76,6 +76,18 @@ def shift(doc, tab, axis, at, n):
             continue
         cells[key(v, p[1]) if axis == "r" else key(p[0], v)] = raw
     sh["cells"] = cells
+    for d in sh.get("drawings") or []:  # 그림·도형의 고정 칸 - 칸과 같이 옮긴다(화면 sheet.js shiftAxis 와 같은 규칙). 고정 칸이 지워지면 지운 자리에 붙인다
+        if not isinstance(d, dict):
+            continue
+        p = _ref(str(d.get("at") or "A1"))
+        if not p:
+            continue
+        v = mv(p[ri])
+        if v is None:
+            d["at"] = key(at, p[1]) if axis == "r" else key(p[0], at)
+            d.pop("dy" if axis == "r" else "dx", None)
+        else:
+            d["at"] = key(v, p[1]) if axis == "r" else key(p[0], v)
     if sh.get("merges"):
         out = []
         for m in sh["merges"]:
