@@ -157,12 +157,20 @@
   /** 표·행·칸의 모양 - 편집 화면(page.js tableEl)과 인쇄·미리 보기가 같은 함수를 쓴다(한 기준).
    *  표: width(본문 너비의 % · 없으면 100) · align(left 기본 | center | right - 너비가 100 보다 작을 때) / 행: h(mm · 최소 높이 - 글이 많으면 늘어난다) / 칸: fill · valign(top 기본 | middle | bottom) */
   function tableLook(t, b) {
+    // 선 굵기·색 · 칸 여백 · 머리글 바탕 - CSS 변수로(아래 CSS 가 기본값과 함께 쓴다). 줄무늬는 행에(rowLook)
+    const ln = b.line || {};
+    if (+ln.w > 0) t.style.setProperty("--tb-w", +ln.w + "pt");
+    if (/^#[0-9a-f]{6}$/i.test(ln.c || "")) t.style.setProperty("--tb-c", ln.c);
+    if (typeof b.pad === "number" && b.pad >= 0) t.style.setProperty("--tb-pad", b.pad + "mm");
+    if (/^#[0-9a-f]{6}$/i.test(b.headFill || "")) t.style.setProperty("--tb-head", b.headFill);
     const w = +b.width;
     if (!(w >= 10 && w < 100)) return;
     t.style.width = w + "%";
     if (b.align === "center") { t.style.marginLeft = "auto"; t.style.marginRight = "auto"; } else if (b.align === "right") t.style.marginLeft = "auto";
   }
-  function rowLook(tr, row) { if (+row.h > 0) tr.style.height = +row.h + "mm"; }
+  function rowLook(tr, row, band) { if (+row.h > 0) tr.style.height = +row.h + "mm"; if (band) tr.classList.add("pg-bandrow"); }
+  /** 줄무늬(band)에서 이 행에 바탕을 까는가 - 머리글 행을 뺀 행들의 짝수 번째(둘째·넷째 …) */
+  const bandOf = (b, row) => b.band === true && !row.head && (b.rows || []).filter((r) => !r.head).indexOf(row) % 2 === 1;
   function cellLook(td, c, ctx) {
     if (c.fill) td.style.backgroundColor = ctx && ctx.color ? ctx.color(c.fill) : c.fill;
     if (c.valign === "middle" || c.valign === "bottom") td.style.verticalAlign = c.valign;
@@ -172,6 +180,12 @@
       const S = s[0].toUpperCase() + s.slice(1);
       if (bd[s] === "none") td.style["border" + S + "Style"] = "hidden";
       else if (bd[s] === "thick") { td.style["border" + S + "Style"] = "solid"; td.style["border" + S + "Width"] = "1.5pt"; td.style["border" + S + "Color"] = "#333"; }
+      else if (bd[s] && typeof bd[s] === "object") {  // 굵기·색·종류를 적은 변
+        const v = bd[s];
+        td.style["border" + S + "Style"] = { dash: "dashed", dot: "dotted", double: "double" }[v.dash] || "solid";
+        td.style["border" + S + "Width"] = (+v.w > 0 ? +v.w : v.dash === "double" ? 2.25 : 0.5) + "pt";
+        td.style["border" + S + "Color"] = /^#[0-9a-f]{6}$/i.test(v.c || "") ? v.c : "#333";
+      }
     }
   }
   function tableEl(doc, b, ctx) {
@@ -181,7 +195,7 @@
     t.appendChild(cg);
     const body = d.createElement("tbody");
     for (const row of b.rows) {
-      const tr = d.createElement("tr"); tr.dataset.id = row.id; if (row.head) tr.className = "head"; rowLook(tr, row);
+      const tr = d.createElement("tr"); tr.dataset.id = row.id; if (row.head) tr.className = "head"; rowLook(tr, row, bandOf(b, row));
       for (const c of row.cells) {
         const td = d.createElement(row.head ? "th" : "td"); td.dataset.id = c.id;
         if (c.colspan > 1) td.colSpan = c.colspan; if (c.rowspan > 1) td.rowSpan = c.rowspan;
@@ -314,18 +328,19 @@
 .pg-li[data-list="bullet"]::before, .pg-li[data-list="check"]::before { text-align: center; }
 .pg-li.done { opacity: .6; text-decoration: line-through; }
 .pg-table { border-collapse: collapse; width: 100%; table-layout: fixed; margin: 4pt 0 8pt; }
-.pg-table td, .pg-table th { border: .5pt solid #8a8a8a; padding: 3pt 5pt; vertical-align: top; text-align: left; font-weight: 400; }
-.pg-table tr.head th { background: #f0f0f0; font-weight: 700; }
+.pg-table td, .pg-table th { border: var(--tb-w, .5pt) solid var(--tb-c, #8a8a8a); padding: var(--tb-pad, 3pt 5pt); vertical-align: top; text-align: left; font-weight: 400; }
+.pg-table tr.head th { background: var(--tb-head, #f0f0f0); font-weight: 700; }
+.pg-table tr.pg-bandrow > td { background: #f5f5f5; }
 .pg-table .pg-p { margin: 0 !important; }
 .pg-table.pg-noborder td, .pg-table.pg-noborder th { border-color: transparent; padding: 0 6pt; }
 .pg-table.pg-noborder tr.head th { background: transparent; }
-.pg-table.pg-innerv td + td, .pg-table.pg-innerv th + th { border-left-color: #8a8a8a; }
+.pg-table.pg-innerv td + td, .pg-table.pg-innerv th + th { border-left-color: var(--tb-c, #8a8a8a); }
 .pg-table.pg-noborder td:first-child, .pg-table.pg-noborder th:first-child { padding-left: 0; } .pg-table.pg-noborder td:last-child, .pg-table.pg-noborder th:last-child { padding-right: 0; }
 .pg-table.pg-noborder .pg-p { margin-bottom: 3pt !important; }
 .pg-table.pg-coltable { border-collapse: separate; border-spacing: 0; }  /* 다단 구역의 표 - 행을 다른 단으로 옮겨 그릴 때(page-flow colrow) 선이 칸을 따라가게 칸마다 제 선을 갖는다(겹친 선은 표 격자에 붙어 따라가지 않는다) */
-.pg-table.pg-coltable td, .pg-table.pg-coltable th { border-width: 0 .5pt .5pt 0; }
-.pg-table.pg-coltable td:first-child, .pg-table.pg-coltable th:first-child { border-left-width: .5pt; }
-.pg-table.pg-coltable tr:first-child > * { border-top-width: .5pt; }
+.pg-table.pg-coltable td, .pg-table.pg-coltable th { border-width: 0 var(--tb-w, .5pt) var(--tb-w, .5pt) 0; }
+.pg-table.pg-coltable td:first-child, .pg-table.pg-coltable th:first-child { border-left-width: var(--tb-w, .5pt); }
+.pg-table.pg-coltable tr:first-child > * { border-top-width: var(--tb-w, .5pt); }
 .pg-table.pg-coltable tr.pg-colfirst > * { box-shadow: inset 0 1.5px 0 0 #8a8a8a; }  /* 다음 단 머리에 온 행의 윗선 - 높이를 바꾸지 않게 그림자로, 칸 안쪽에. 1.5px = 쪽 위 여백 가림막이 본문 머리를 1px 못 되게 덮는 만큼을 더해(1px 이면 통째로 가려져 안 보인다) */
 .pg-table.pg-coltable.pg-noborder tr.pg-colfirst > * { box-shadow: none; }
 /* 조각 머리에 되풀이한 머리글 사본은 원본 머리글 행과 **같은 높이**여야 한다 - 원본은 표의 첫 행이라 윗선(.5pt)이 있다. 사본에 그림자로만 그리면 그만큼 낮아
@@ -373,5 +388,5 @@
 `;
   function injectCss(d) { d = d || document; if (d.getElementById("pg-css")) return; const s = d.createElement("style"); s.id = "pg-css"; s.textContent = CSS; d.head.appendChild(s); }
 
-  root.NexaPage = { SIZES, LIST_INDENT, pageBox, colRatio, styleOf, numberLabel, markers, blockCss, decorate, tableGrid, tableClass, tableLook, rowLook, cellLook, reserveOf, applyReserve, floatOf, applyFloat, roman, endnoteList, fillEndnotes, blockEl, objectSvg, objectEl, renderInto, CSS, injectCss };
+  root.NexaPage = { SIZES, LIST_INDENT, pageBox, colRatio, styleOf, numberLabel, markers, blockCss, decorate, tableGrid, tableClass, tableLook, rowLook, bandOf, cellLook, reserveOf, applyReserve, floatOf, applyFloat, roman, endnoteList, fillEndnotes, blockEl, objectSvg, objectEl, renderInto, CSS, injectCss };
 })(typeof window !== "undefined" ? window : globalThis);
