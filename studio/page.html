@@ -103,6 +103,11 @@
   /* 크기 손잡이 8방향(공용 nexa-objects.js 의 기준 - 선은 끝 하나) */
   .pg-obj .nx-h { display: none; position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; background: #fff; border: 1.5px solid var(--accent); border-radius: 50%; z-index: 1; }
   .pg-obj.sel .nx-h { display: block; }
+  /* 회전 손잡이 - 위쪽 가운데 바깥(개체와 같이 돈다) */
+  .pg-obj .pg-rot { display: none; position: absolute; left: 50%; top: -24px; width: 12px; height: 12px; margin-left: -6px; background: #fff; border: 1.5px solid var(--accent); border-radius: 50%; cursor: grab; z-index: 1; }
+  .pg-obj .pg-rot::after { content: ""; position: absolute; left: 50%; top: 100%; width: 0; height: 11px; border-left: 1.5px solid var(--accent); margin-left: -0.75px; pointer-events: none; }
+  .pg-obj.sel .pg-rot { display: block; }
+  .pg-obj.turning .pg-rot { cursor: grabbing; }
   .nx-h[data-nxh=nw] { left: 0; top: 0; cursor: nwse-resize; } .nx-h[data-nxh=n] { left: 50%; top: 0; cursor: ns-resize; } .nx-h[data-nxh=ne] { left: 100%; top: 0; cursor: nesw-resize; }
   .nx-h[data-nxh=e] { left: 100%; top: 50%; cursor: ew-resize; } .nx-h[data-nxh=se] { left: 100%; top: 100%; cursor: nwse-resize; } .nx-h[data-nxh=s] { left: 50%; top: 100%; cursor: ns-resize; }
   .nx-h[data-nxh=sw] { left: 0; top: 100%; cursor: nesw-resize; } .nx-h[data-nxh=w] { left: 0; top: 50%; cursor: ew-resize; }
@@ -138,7 +143,7 @@
   .pg-colline { position: absolute; width: 0; border-left: .5pt solid #8a8a8a; pointer-events: none; }  /* 단 사이 구분선(columns.line - page.js drawColLines) */
   #printPages { display: none; }  /* 인쇄 때만 보인다(다단 문서의 쪽 사본) */
   @media print {
-    header, #tools, #banner, #engNotice, #toast, #side, #rail, #sessDlg, #sheets, #fnMeasure, .pg-obj-h, .nx-h, .dlg-back, #findBar { display: none !important; }
+    header, #tools, #banner, #engNotice, #toast, #side, #rail, #sessDlg, #sheets, #fnMeasure, .pg-obj-h, .nx-h, .pg-rot, .dlg-back, #findBar { display: none !important; }
     body:not(.print-sheets) #covers, body:not(.print-sheets) #objs, body:not(.print-sheets) #objsBack, body:not(.print-sheets) #fnotes { display: none !important; }
     html, body { height: auto; } body { display: block; background: #fff; overflow: visible; } #main { display: block; } #center { display: block; } #scroll { padding: 0; overflow: visible; }
     /* 1단 문서 - 본문을 한 줄기로 찍고, 화면에서 끼운 빈 자리를 쪽 넘김으로 바꾼다 */

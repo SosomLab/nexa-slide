@@ -29,7 +29,7 @@
     setTimeout(() => { if (pending !== tok) return; pending = null; show(anchor, opts); }, 0);
   }
   function show(anchor, opts) {
-    const d = document, css = opts.color || ((v) => v), val = opts.value == null ? "" : String(opts.value);
+    const d = document, css = opts.color || ((v) => v), raw = opts.value == null ? "" : String(opts.value), val = /^#[0-9a-f]{8}$/i.test(raw) ? raw.slice(0, 7) : raw;  // #RRGGBBAA 는 색 부분으로 견준다(투명도는 부르는 쪽이 다룬다)
     const m = d.createElement("div"); m.className = "menu nx-color";
     const sw = (v, title) => `<button type="button" data-nc="${esc(v)}" data-c="${esc(v)}" class="${String(v).toLowerCase() === val.toLowerCase() ? "on" : ""}" title="${esc(title || v)}" style="background:${esc(css(v))}"></button>`;
     let h = "";

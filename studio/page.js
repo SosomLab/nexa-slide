@@ -425,6 +425,7 @@
   const CELL_FILLS = [["", "없음"], ["#eeeeee", "회색"], ["#fff59d", "노랑"], ["#e3f2fd", "하늘"], ["#e8f5e9", "연두"]];
   /** 프리셋 단추 묶음(.pseg) 끝에 [색…] 단추를 붙인다 - 누르면 공용 색 고르기 창(nexa-color.js)이 뜨고, 고른 값은 그 묶음의 단추를 누른 것과 같은 길로 간다(bindColorMore).
    *  list 에 없는 지금 값은 "지금 색" 단추로 보인다 */
+  const base6 = (c) => (/^#[0-9a-f]{8}$/i.test(c || "") ? c.slice(0, 7).toLowerCase() : c || "");  // #RRGGBBAA 의 색 부분(투명도는 따로 칸이 있다) - 색 단추의 고른 표시에 쓴다
   const withNow = (list, now) => (now && !list.some(([v]) => v === now) ? [...list, [now, "지금 색"]] : list);
   const moreColor = (html, attr, now) => html.replace(/<\/div>$/, `<button type="button" data-colormore="${attr}" data-now="${esc(now || "")}" title="다른 색 고르기(표준 색 · 직접 고르기)">색…</button></div>`);
   function bindColorMore() {
@@ -644,7 +645,7 @@
       sr._n = styles.length;
     }
     const paper = $("#paper").cloneNode(true);
-    for (const x of paper.querySelectorAll("#fnMeasure, .nx-h")) x.remove();
+    for (const x of paper.querySelectorAll("#fnMeasure, .nx-h, .pg-rot")) x.remove();
     for (const x of paper.querySelectorAll("[contenteditable]")) x.removeAttribute("contenteditable");
     for (const x of paper.querySelectorAll(".sel, .pg-csel, .pg-colrz, .nx-sel")) x.classList.remove("sel", "pg-csel", "pg-colrz", "nx-sel");
     paper.style.zoom = "1"; paper.style.margin = "0"; paper.inert = true;
@@ -894,6 +895,7 @@
       body.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); save(); } });
     }
     for (const k of lined(o) ? ["se"] : NexaObjects.HANDLES) { const h = document.createElement("i"); h.className = "nx-h" + (k === "se" ? " pg-obj-h" : ""); h.dataset.nxh = k; h.title = "크기"; el.appendChild(h); }
+    if (!lined(o)) { const t = document.createElement("i"); t.className = "pg-rot"; t.title = "끌어서 회전(Shift = 15° 단위)"; el.appendChild(t); }  // 회전 손잡이(선·화살표는 기울기를 크기로 정한다)
     return el;
   }
   /** 개체를 제자리에 놓는다 - 쪽 나눔이 끝날 때마다(매인 문단이 다른 쪽으로 가면 따라간다). 개체 객체가 바뀐 것만 다시 만든다 */
@@ -933,7 +935,7 @@
     const sheet = () => { const pg = document.createElement("div"); pg.className = "pg-printpage"; pg.style.width = box.w + "mm"; pg.style.height = `calc(${box.h}mm - 1px)`; return pg; };  // 1px 덜 - 반올림으로 빈 쪽이 하나 더 나오지 않게
     // 본 - 종이를 한 번만 통째로 복제해 다듬고 잰다. 쪽 사본은 본에서 **그 쪽에 보이는 것만** 다시 복제한다(쪽마다 문서 전체를 복제하면 긴 문서에서 쪽 수의 제곱으로 는다)
     const m = paper.cloneNode(true); m.classList.add("pg-paperclone"); m.style.zoom = 1;
-    for (const x of m.querySelectorAll("#sheets, #fnMeasure, .nx-h, .pg-obj-h")) x.remove();
+    for (const x of m.querySelectorAll("#sheets, #fnMeasure, .nx-h, .pg-obj-h, .pg-rot")) x.remove();
     for (const x of m.querySelectorAll("[contenteditable]")) x.removeAttribute("contenteditable");
     for (const x of m.querySelectorAll(".sel, .nx-sel, .req-on, [data-live]")) { x.classList.remove("sel", "nx-sel", "req-on"); x.removeAttribute("data-live"); x.style.boxShadow = ""; }
     const mp = sheet(); mp.appendChild(m); host.appendChild(mp);
@@ -1144,6 +1146,37 @@
   }
   /** 그 자리 아래의 개체(글 뒤로 보낸 것 포함) */
   const objUnder = (e) => { const el = document.elementsFromPoint(e.clientX, e.clientY).find((x) => x.classList && x.classList.contains("pg-obj")); return el ? el.dataset.id : null; };
+  /** 회전 손잡이(.pg-rot) 끌기 - 개체 가운데에서 본 마우스 방향이 위쪽(손잡이 쪽)이 되게 돌린다. 1° 단위 · 0·90·180·270 근처 3° 는 붙음 · Shift = 15° 단위 · Esc = 그만 */
+  function bindRotate() {
+    let rd = null;
+    const end = (apply) => {
+      window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); document.removeEventListener("keydown", key, true);
+      const d = rd; rd = null; if (!d) return;
+      d.el.classList.remove("turning");
+      if (!apply || d.now === null || d.now === d.rot) { d.el.style.transform = d.rot ? `rotate(${d.rot}deg)` : ""; return; }
+      changeObj(d.id, (x) => { const y = { ...x }; if (d.now) y.rot = d.now; else delete y.rot; return y; });
+    };
+    const move = (e) => {
+      if (!rd) return;
+      let a = ((Math.atan2(e.clientY - rd.cy, e.clientX - rd.cx) * 180 / Math.PI + 90) % 360 + 360) % 360;
+      if (e.shiftKey) a = Math.round(a / 15) * 15 % 360;
+      else { a = Math.round(a) % 360; for (const s of [0, 90, 180, 270, 360]) if (Math.abs(a - s) <= 3) a = s % 360; }
+      rd.now = a; rd.el.style.transform = a ? `rotate(${a}deg)` : "";
+    };
+    const up = () => end(true);
+    const key = (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); end(false); } };
+    const down = (e) => {
+      const h = e.target.closest && e.target.closest(".pg-rot"); if (!h) return;
+      e.preventDefault(); e.stopPropagation();  // 개체 끌기(NexaObjects)로 넘어가지 않게
+      if (e.type !== "pointerdown" || e.button !== 0 || rd) return;
+      const el = h.closest(".pg-obj"), o = el && objAt(el.dataset.id); if (!o) return;
+      const r = el.getBoundingClientRect();  // 돌린 요소의 바깥 사각형 - 가운데는 개체의 가운데와 같다
+      rd = { id: o.id, el, cx: r.left + r.width / 2, cy: r.top + r.height / 2, rot: ((+o.rot || 0) % 360 + 360) % 360, now: null };
+      el.classList.add("turning");
+      window.addEventListener("pointermove", move); window.addEventListener("pointerup", up); document.addEventListener("keydown", key, true);
+    };
+    document.addEventListener("pointerdown", down, true); document.addEventListener("mousedown", down, true);
+  }
   function bindObjects() {
     for (const layer of [$("#objs"), $("#objsBack")]) {
       layer.addEventListener("contextmenu", (e) => { const el = e.target.closest(".pg-obj"); if (!el || e.target.closest(".pg-obj-body")) return; e.preventDefault(); pickObj(el.dataset.id); objMenu(el.dataset.id, { x: e.clientX, y: e.clientY }); });
@@ -1277,7 +1310,7 @@
       h += `<div class="sec"><h3>${Array.isArray(o.blocks) ? "글 상자 · " : "도형 · "}${esc(name)}</h3><div class="pp" data-po="${esc(o.id)}">
         <label>가로 위치</label>${num("x", r1(o.x))}<label>세로 위치</label>${num("y", r1(o.y))}<label>너비</label>${num("w", r1(o.w))}<label>높이</label>${num("h", r1(o.h))}
         <label>기준</label><div>${o.rel === "para" ? "문단(문단을 따라 움직임)" : "쪽"} <span class="hint">· mm</span></div>
-        ${closed ? `<label>채움</label>${moreColor(seg("po-fill", withNow([["", "없음"], ["#ffffff", "흰색"], ["#eeeeee", "회색"], ["#fff59d", "노랑"]], o.fill || ""), o.fill || ""), "po-fill", o.fill)}` : ""}
+        ${closed ? `<label>채움</label>${moreColor(seg("po-fill", withNow([["", "없음"], ["#ffffff", "흰색"], ["#eeeeee", "회색"], ["#fff59d", "노랑"]], base6(o.fill)), base6(o.fill)), "po-fill", o.fill)}` : ""}
         ${closed && /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(o.fill || "") ? `<label>채움 투명도(%)</label>${num("falpha", o.fill.length === 9 ? Math.round((1 - parseInt(o.fill.slice(7), 16) / 255) * 100) : 0, 5)}` : ""}
         ${ln === null ? "" : `<label>선 색</label>${moreColor(seg("po-lc", withNow([["", "검정"], ["accent", "강조"], ["#999999", "회색"]], ln.c || ""), ln.c || ""), "po-lc", ln.c)}`}
         <label>선</label>${seg("po-dash", [...(closed ? [["none", "없음"]] : []), ["solid", "실선"], ["dash", "긴 점선"], ["dot", "점선"]], ln === null ? "none" : ln.dash || "solid")}
@@ -1931,7 +1964,7 @@
       const b = blocks().find((x) => x.id === host.dataset.id); if (!b || !b.runs) return;
       ed.select({ id: b.id, off: 0 }, { id: b.id, off: b.runs.reduce((a, r) => a + (r.t || "").length, 0) });
     });
-    bindTools(); bindObjects(); decorateAll(); updTools();
+    bindTools(); bindObjects(); bindRotate(); decorateAll(); updTools();
     $("#inImage").onchange = async (e) => { const f = e.target.files[0]; e.target.value = ""; await insertImage(f); };
     // 그림·쪽 나누기 고르기 - 누르면 고르고(Del·Backspace 로 지움), 그림은 오른쪽 클릭으로 크기·정렬
     $("#ed").addEventListener("mousedown", (e) => { const o = e.target.closest("#ed > .nt-obj"); S.pick = o && !o.classList.contains("pg-table") && !o.classList.contains("pg-endnotes") ? o.dataset.id : null; markPick(); });  // 미주 묶음은 고르지 않는다(지울 수 없다)
