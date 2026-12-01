@@ -56,6 +56,42 @@
     return out;
   }
 
+  /** 회전 손잡이로 돌린 각도(도 · 시계 방향 · 0~359) - 가운데(cx, cy)에서 본 마우스(mx, my) 방향이 위쪽(손잡이 쪽)이 되게. 1° 단위 · 0·90·180·270 근처 3° 는 붙는다 · snap15(Shift) = 15° 단위 */
+  function rotAngle(cx, cy, mx, my, snap15) {
+    let a = ((Math.atan2(my - cy, mx - cx) * 180 / Math.PI + 90) % 360 + 360) % 360;
+    if (snap15) return Math.round(a / 15) * 15 % 360;
+    a = Math.round(a) % 360; for (const s of [0, 90, 180, 270, 360]) if (Math.abs(a - s) <= 3) a = s % 360;
+    return a;
+  }
+  /** 회전 손잡이 끌기(세 화면 같은 규칙 - 화면은 어댑터만 준다). 누름은 document 에서 먼저 잡아(capture) 개체 끌기·본문 클릭으로 넘어가지 않게 한다. Esc = 그만(값 그대로)
+   *   o.find(e) → 눌린 회전 손잡이 요소 | null · o.target(h) → { id, el, rot } | null(돌릴 개체 · el 의 바깥 사각형 가운데가 회전 중심)
+   *   o.show(t, a) 끄는 동안의 미리 보기(a 도) · o.commit(t, a) 놓았을 때(값이 바뀐 경우만) · o.cancel(t) Esc 뒤(고르기 되살리기 등) · o.start(t) · o.done(t) 선택 */
+  function rotator(o) {
+    const doc = o.doc || document, win = doc.defaultView; let rd = null;
+    const end = (apply) => {
+      win.removeEventListener("pointermove", move); win.removeEventListener("pointerup", up); doc.removeEventListener("keydown", key, true);
+      const d = rd; rd = null; if (!d) return;
+      if (o.done) o.done(d);
+      if (!apply || d.now === null || d.now === d.rot) { o.show(d, d.rot); if (!apply && o.cancel) o.cancel(d); return; }
+      o.commit(d, d.now);
+    };
+    const move = (e) => { if (!rd) return; rd.now = rotAngle(rd.cx, rd.cy, e.clientX, e.clientY, e.shiftKey); o.show(rd, rd.now); };
+    const up = () => end(true);
+    const key = (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); end(false); } };
+    const down = (e) => {
+      const h = o.find(e); if (!h) return;
+      e.preventDefault(); e.stopPropagation();  // 개체 끌기·칸 고르기로 넘어가지 않게
+      if (e.type !== "pointerdown" || e.button !== 0 || rd) return;
+      const t = o.target(h); if (!t || !t.el) return;
+      const r = t.el.getBoundingClientRect();  // 돌린 요소의 바깥 사각형 - 가운데는 개체의 가운데와 같다
+      rd = { ...t, cx: r.left + r.width / 2, cy: r.top + r.height / 2, rot: ((+t.rot || 0) % 360 + 360) % 360, now: null };
+      if (o.start) o.start(rd);
+      win.addEventListener("pointermove", move); win.addEventListener("pointerup", up); doc.addEventListener("keydown", key, true);
+    };
+    doc.addEventListener("pointerdown", down, true); doc.addEventListener("mousedown", down, true);
+    return { active: () => !!rd };
+  }
+
   function attach(o) {
     const doc = (o.layers[0] || {}).ownerDocument || document, win = doc.defaultView;
     let sel = [], drag = null;
@@ -139,6 +175,6 @@
     };
   }
 
-  root.NexaObjects = { HANDLES, snap, axisLock, inBox, nudge, resize, guideSnap, attach };
+  root.NexaObjects = { HANDLES, snap, axisLock, inBox, nudge, resize, guideSnap, attach, rotAngle, rotator };
   if (typeof module !== "undefined" && module.exports) module.exports = root.NexaObjects;
 })(typeof window !== "undefined" ? window : globalThis);
