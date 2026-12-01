@@ -185,6 +185,86 @@
      "js": "const N=window.NexaSheet, S=N.S, X=N.x, w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; if(S.ti!==0&&X.switchTab) { X.switchTab(0); await w(400); } if(N.zoom()!==1) { N.setZoom(1); await w(400); } q('#gridWrap').scrollTop=0; q('#gridWrap').scrollLeft=0; await w(300); const D=(id)=>(X.sheet().drawings||[]).find(o=>o.id===id); const el=(id)=>q('#draws .drw[data-did=\"'+id+'\"]'); const ev=(tg,type,x,y,more)=>{ const o=Object.assign({bubbles:true,cancelable:true,clientX:x,clientY:y,button:0,buttons:1,pointerId:9,isPrimary:true},more||{}); tg.dispatchEvent(type.startsWith('pointer')?new PointerEvent(type,o):new MouseEvent(type,o)); }; const drag=async(tg,x,y,dx,dy,more)=>{ ev(tg,'pointerdown',x,y,more); ev(tg,'mousedown',x,y,more); ev(window,'pointermove',x+dx/2,y+dy/2,more); await w(50); ev(window,'pointermove',x+dx,y+dy,more); await w(50); ev(window,'pointerup',x+dx,y+dy,more); ev(window,'mouseup',x+dx,y+dy,more); await w(400); }; const id=window.__shp; if(!id||!D(id)) return 'no shape'; S.drawSel=new Set([id]); X.markDrawings&&X.markDrawings(); await w(200); N.drawDelete(); await w(400); const gone=!D(id)&&!el(id); const tst=(q('#toast')||{}).textContent; X.focusGrid(); X.ED().dispatchEvent(new KeyboardEvent('keydown',{key:'z',ctrlKey:true,bubbles:true,cancelable:true})); await w(500); const back=!!D(id)&&!!el(id); S.drawSel=new Set([id]); X.markDrawings&&X.markDrawings(); N.drawDelete(); await w(400); return (gone&&/^도형 1개를 지웠습니다/.test(tst)&&back&&!D(id))||JSON.stringify({gone,tst,back,now:!!D(id)});"
     },
     {
+     "name": "선·화살표 ① 넣기(bundle39) - 셀 D24 오른쪽 메뉴 '도형 넣기 - 선' → shape line 160×0 · 골라짐 · 손잡이는 끝 하나(se) · 회전 손잡이 숨김 · **화면에 그려짐**(svg 계산 크기 가로 ≥ 160 · 세로 ≥ 1px - 7489085 전에는 높이 0.03px 라 안 보였다)",
+     "js": "const N=window.NexaSheet, S=N.S, X=N.x, w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; if(S.ti!==0&&X.switchTab) { X.switchTab(0); await w(400); } if(N.zoom()!==1) { N.setZoom(1); await w(400); } const D=(id)=>(X.sheet().drawings||[]).find(o=>o.id===id); const el=(id)=>q('#draws .drw[data-did=\"'+id+'\"]'); const sel=()=>[...(S.drawSel||[])].join(); q('#gridWrap').scrollTop=0; q('#gridWrap').scrollLeft=0; await w(300); X.selectCell(23,3); await w(200); const td=q('#grid td[data-r=\"23\"][data-c=\"3\"]'); const tr=td.getBoundingClientRect(); td.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:tr.left+5,clientY:tr.top+5,button:2})); await w(400); const it=qa('.menu button').find(b=>b.textContent.trim()==='도형 넣기 - 선'); if(!it) return 'no menu item'; it.click(); await w(500); const id=sel(), o=D(id), e=el(id); window.__ln=id; const sv=e&&e.querySelector('svg'), cs=sv&&getComputedStyle(sv); const hs=qa('#drawHandles .nx-h').filter(h=>!h.hidden).map(h=>h.dataset.nxh); const rt=q('#drawHandles .drw-rot'); const r={id,o,cls:e&&e.className,svg:cs?[parseFloat(cs.width),parseFloat(cs.height)]:null,hs,rot:!rt||rt.hidden}; return (o&&o.shape==='line'&&o.w===160&&o.h===0&&/lined/.test(r.cls)&&r.svg[0]>=160&&r.svg[1]>=1&&hs.join()==='se'&&r.rot)||JSON.stringify(r);"
+    },
+    {
+     "name": "선·화살표 ② 실제 마우스 - 선 위 3px 를 누르면 골라짐 · 끝 손잡이(se)를 +40,+30 끌면 200×30",
+     "cdpJs": "const N=window.NexaSheet, S=N.S, X=N.x, w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; if(S.ti!==0&&X.switchTab) { X.switchTab(0); await w(400); } if(N.zoom()!==1) { N.setZoom(1); await w(400); } const D=(id)=>(X.sheet().drawings||[]).find(o=>o.id===id); const el=(id)=>q('#draws .drw[data-did=\"'+id+'\"]'); const sel=()=>[...(S.drawSel||[])].join(); const P=(type,x,y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(x),y:Math.round(y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(x,y,o)=>[P('mouseMoved',x,y,o),P('mousePressed',x,y,o),P('mouseReleased',x,y,o)]; const drag=(x,y,dx,dy)=>[P('mouseMoved',x,y),P('mousePressed',x,y,{buttons:1}),...[1,2,3,4,5,6].map(k=>P('mouseMoved',x+dx*k/6,y+dy*k/6,{button:'left',buttons:1})),P('mouseReleased',x+dx,y+dy)]; const id=window.__ln; const s=q('#draws .drw[data-did=\"'+id+'\"]').getBoundingClientRect(); const A=q('#grid td[data-r=\"0\"][data-c=\"0\"]').getBoundingClientRect(); return JSON.stringify([...click(A.left+20,A.top+8),...click(s.left+80,s.top+3)]);",
+     "js": "const N=window.NexaSheet, S=N.S, X=N.x, w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; if(S.ti!==0&&X.switchTab) { X.switchTab(0); await w(400); } if(N.zoom()!==1) { N.setZoom(1); await w(400); } const D=(id)=>(X.sheet().drawings||[]).find(o=>o.id===id); const el=(id)=>q('#draws .drw[data-did=\"'+id+'\"]'); const sel=()=>[...(S.drawSel||[])].join(); await w(300); const id=window.__ln; if(sel()!==id) return 'not selected '+sel(); const h=q('#drawHandles [data-nxh=se]').getBoundingClientRect(); window.__se=[h.left+h.width/2,h.top+h.height/2]; return true;"
+    },
+    {
+     "name": "  (se 끌기)",
+     "cdpJs": "const N=window.NexaSheet, S=N.S, X=N.x, w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; if(S.ti!==0&&X.switchTab) { X.switchTab(0); await w(400); } if(N.zoom()!==1) { N.setZoom(1); await w(400); } const D=(id)=>(X.sheet().drawings||[]).find(o=>o.id===id); const el=(id)=>q('#draws .drw[data-did=\"'+id+'\"]'); const sel=()=>[...(S.drawSel||[])].join(); const P=(type,x,y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(x),y:Math.round(y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(x,y,o)=>[P('mouseMoved',x,y,o),P('mousePressed',x,y,o),P('mouseReleased',x,y,o)]; const drag=(x,y,dx,dy)=>[P('mouseMoved',x,y),P('mousePressed',x,y,{buttons:1}),...[1,2,3,4,5,6].map(k=>P('mouseMoved',x+dx*k/6,y+dy*k/6,{button:'left',buttons:1})),P('mouseReleased',x+dx,y+dy)]; const p=window.__se; return JSON.stringify(drag(p[0],p[1],40,30));",
+     "js": "const N=window.NexaSheet, S=N.S, X=N.x, w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; if(S.ti!==0&&X.switchTab) { X.switchTab(0); await w(400); } if(N.zoom()!==1) { N.setZoom(1); await w(400); } const D=(id)=>(X.sheet().drawings||[]).find(o=>o.id===id); const el=(id)=>q('#draws .drw[data-did=\"'+id+'\"]'); const sel=()=>[...(S.drawSel||[])].join(); await w(400); const o=D(window.__ln); return (o.w===200&&o.h===30&&sel()===window.__ln)||JSON.stringify({o,sel:sel()});"
+    },
+    {
+     "name": "선·화살표 ③ 속성 탭 - 모양 선택지는 선·화살표만 · 화살표로(촉 polygon) · 뒤집기 · 세로 0 · 사각형으로는 안 바뀜 · 선 종류에 '없음' 없음",
+     "js": "const N=window.NexaSheet, S=N.S, X=N.x, w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; if(S.ti!==0&&X.switchTab) { X.switchTab(0); await w(400); } if(N.zoom()!==1) { N.setZoom(1); await w(400); } const D=(id)=>(X.sheet().drawings||[]).find(o=>o.id===id); const el=(id)=>q('#draws .drw[data-did=\"'+id+'\"]'); const sel=()=>[...(S.drawSel||[])].join(); const t=q('#sideTabs [data-stab=props]'); if(t) t.click(); await w(500); const id=window.__ln; const opt=(k)=>[...((q('#sp-props [data-d=\"'+k+'\"]')||{}).options||[])].map(o=>o.value).join(); const setV=async(k,v,chk)=>{ const i=q('#sp-props [data-d=\"'+k+'\"]'); if(!i) return false; if(chk!==undefined) i.checked=chk; else i.value=String(v); i.dispatchEvent(new Event('change',{bubbles:true})); await w(450); return true; }; const so=opt('shape'), dop=opt('dash'); await setV('shape','arrow'); const poly=!!el(id).querySelector('svg polygon'); await setV('flip',0,true); await setV('h',0); const sr=await setV('shape','rect'); const o=D(id); return (so==='line,arrow'&&!/none/.test(dop)&&poly&&o.shape==='arrow'&&o.flip===true&&o.h===0&&o.w===200)||JSON.stringify({so,dop,poly,sr,o});"
+    },
+    {
+     "name": "선·화살표 ④ 실제 마우스 - 선 위 10px(±6px 밖)를 누르면 선이 아니라 칸 · Delete 로 지우고 Ctrl+Z 로 돌아옴 → 다시 지워 둔다",
+     "cdpJs": "const N=window.NexaSheet, S=N.S, X=N.x, w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; if(S.ti!==0&&X.switchTab) { X.switchTab(0); await w(400); } if(N.zoom()!==1) { N.setZoom(1); await w(400); } const D=(id)=>(X.sheet().drawings||[]).find(o=>o.id===id); const el=(id)=>q('#draws .drw[data-did=\"'+id+'\"]'); const sel=()=>[...(S.drawSel||[])].join(); const P=(type,x,y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(x),y:Math.round(y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(x,y,o)=>[P('mouseMoved',x,y,o),P('mousePressed',x,y,o),P('mouseReleased',x,y,o)]; const drag=(x,y,dx,dy)=>[P('mouseMoved',x,y),P('mousePressed',x,y,{buttons:1}),...[1,2,3,4,5,6].map(k=>P('mouseMoved',x+dx*k/6,y+dy*k/6,{button:'left',buttons:1})),P('mouseReleased',x+dx,y+dy)]; const s=q('#draws .drw[data-did=\"'+window.__ln+'\"]').getBoundingClientRect(); return JSON.stringify(click(s.left+80,s.top+10));",
+     "js": "const N=window.NexaSheet, S=N.S, X=N.x, w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; if(S.ti!==0&&X.switchTab) { X.switchTab(0); await w(400); } if(N.zoom()!==1) { N.setZoom(1); await w(400); } const D=(id)=>(X.sheet().drawings||[]).find(o=>o.id===id); const el=(id)=>q('#draws .drw[data-did=\"'+id+'\"]'); const sel=()=>[...(S.drawSel||[])].join(); await w(300); const r={after10:sel(),cell:[S.sel.r1,S.sel.c1]}; window.__l4=r; return (!r.after10)||JSON.stringify(r);"
+    },
+    {
+     "name": "  (다시 골라 Delete)",
+     "cdpJs": "const N=window.NexaSheet, S=N.S, X=N.x, w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; if(S.ti!==0&&X.switchTab) { X.switchTab(0); await w(400); } if(N.zoom()!==1) { N.setZoom(1); await w(400); } const D=(id)=>(X.sheet().drawings||[]).find(o=>o.id===id); const el=(id)=>q('#draws .drw[data-did=\"'+id+'\"]'); const sel=()=>[...(S.drawSel||[])].join(); const P=(type,x,y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(x),y:Math.round(y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(x,y,o)=>[P('mouseMoved',x,y,o),P('mousePressed',x,y,o),P('mouseReleased',x,y,o)]; const drag=(x,y,dx,dy)=>[P('mouseMoved',x,y),P('mousePressed',x,y,{buttons:1}),...[1,2,3,4,5,6].map(k=>P('mouseMoved',x+dx*k/6,y+dy*k/6,{button:'left',buttons:1})),P('mouseReleased',x+dx,y+dy)]; const s=q('#draws .drw[data-did=\"'+window.__ln+'\"]').getBoundingClientRect(); return JSON.stringify(click(s.left+80,s.top+3));",
+     "cdp": [
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "Delete",
+        "code": "Delete",
+        "windowsVirtualKeyCode": 46,
+        "modifiers": 0
+       },
+       "wait": 40
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Delete",
+        "code": "Delete",
+        "windowsVirtualKeyCode": 46,
+        "modifiers": 0
+       },
+       "wait": 300
+      }
+     ],
+     "js": "const N=window.NexaSheet, S=N.S, X=N.x, w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; if(S.ti!==0&&X.switchTab) { X.switchTab(0); await w(400); } if(N.zoom()!==1) { N.setZoom(1); await w(400); } const D=(id)=>(X.sheet().drawings||[]).find(o=>o.id===id); const el=(id)=>q('#draws .drw[data-did=\"'+id+'\"]'); const sel=()=>[...(S.drawSel||[])].join(); await w(300); return (!D(window.__ln)&&!el(window.__ln))||JSON.stringify({o:D(window.__ln)});"
+    },
+    {
+     "name": "  (Ctrl+Z → 돌아옴)",
+     "cdp": [
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "z",
+        "code": "KeyZ",
+        "windowsVirtualKeyCode": 90,
+        "modifiers": 2
+       },
+       "wait": 40
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "z",
+        "code": "KeyZ",
+        "windowsVirtualKeyCode": 90,
+        "modifiers": 2
+       },
+       "wait": 300
+      }
+     ],
+     "js": "const N=window.NexaSheet, S=N.S, X=N.x, w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; if(S.ti!==0&&X.switchTab) { X.switchTab(0); await w(400); } if(N.zoom()!==1) { N.setZoom(1); await w(400); } const D=(id)=>(X.sheet().drawings||[]).find(o=>o.id===id); const el=(id)=>q('#draws .drw[data-did=\"'+id+'\"]'); const sel=()=>[...(S.drawSel||[])].join(); await w(400); const ok=!!D(window.__ln)&&!!el(window.__ln); X.mutate(()=>{ const sh=X.sheet(); sh.drawings=(sh.drawings||[]).filter(o=>o.id!==window.__ln); }); await w(300); return ok||'not back';"
+    },
+    {
      "name": "행 삽입이 도형 고정 칸도 옮김(42e63c7) - C30 도형 · 28~29행 고르고 오른쪽 메뉴 '행·열 삽입…' → '위에 행 2개' → at C32(dx 4 · dy 6 그대로 · 화면 칸 안 위치 4,6px) → 메뉴 뒤 초점이 격자(#editor - 9cb870d)라 바로 Ctrl+Z 로 C30 → 도형 지움",
      "js": "const N=window.NexaSheet, S=N.S, X=N.x, w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; if(S.ti!==0&&X.switchTab) { X.switchTab(0); await w(400); } if(N.zoom()!==1) { N.setZoom(1); await w(400); } q('#gridWrap').scrollTop=0; q('#gridWrap').scrollLeft=0; await w(300); const D=(id)=>(X.sheet().drawings||[]).find(o=>o.id===id); const el=(id)=>q('#draws .drw[data-did=\"'+id+'\"]'); const ev=(tg,type,x,y,more)=>{ const o=Object.assign({bubbles:true,cancelable:true,clientX:x,clientY:y,button:0,buttons:1,pointerId:9,isPrimary:true},more||{}); tg.dispatchEvent(type.startsWith('pointer')?new PointerEvent(type,o):new MouseEvent(type,o)); }; const drag=async(tg,x,y,dx,dy,more)=>{ ev(tg,'pointerdown',x,y,more); ev(tg,'mousedown',x,y,more); ev(window,'pointermove',x+dx/2,y+dy/2,more); await w(50); ev(window,'pointermove',x+dx,y+dy,more); await w(50); ev(window,'pointerup',x+dx,y+dy,more); ev(window,'mouseup',x+dx,y+dy,more); await w(400); }; X.mutate(()=>{ const sh=X.sheet(); (sh.drawings=sh.drawings||[]).push({type:'shape',id:'rowsh',shape:'rect',at:'C30',dx:4,dy:6,w:60,h:20}); }); await w(300); X.selectRange({r1:27,c1:0,r2:28,c2:0}); await w(200); const td=q('#grid td[data-r=\"27\"][data-c=\"0\"]'); td.scrollIntoView({block:'center'}); await w(200); const tr=td.getBoundingClientRect(); td.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:tr.left+5,clientY:tr.top+5,button:2})); await w(400); const b1=[...qa('.menu button')].find(b=>b.textContent.trim().startsWith('행·열 삽입')); if(!b1) return 'no 행·열 메뉴'; b1.click(); await w(400); const b2=[...qa('.menu button')].find(b=>b.textContent.trim().startsWith('위에 행 2개')); if(!b2) return 'no 위에 행 2개 '+JSON.stringify(qa('.menu button').map(b=>b.textContent.trim())); b2.click(); await w(500); const r={}; const dd=D('rowsh'); r.after=[dd.at,dd.dx,dd.dy]; const e=el('rowsh'); const pr=X.parseRef(dd.at); r.px=e?[Math.round(e.offsetLeft-X.G.colX[pr.c]),Math.round(e.offsetTop-X.G.rowY[pr.r])]:null; await w(80); const ae=document.activeElement; r.ae=ae&&(ae.id||ae.tagName); ae.dispatchEvent(new KeyboardEvent('keydown',{key:'z',ctrlKey:true,bubbles:true,cancelable:true})); await w(400); r.undo=D('rowsh')&&D('rowsh').at; X.mutate(()=>{ const sh=X.sheet(); sh.drawings=(sh.drawings||[]).filter(o=>o.id!=='rowsh'); if(!sh.drawings.length) delete sh.drawings; }); await w(200); return (JSON.stringify(r.after)==='[\"C32\",4,6]'&&JSON.stringify(r.px)==='[4,6]'&&r.ae==='editor'&&r.undo==='C30')||JSON.stringify(r);"
     },

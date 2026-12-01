@@ -142,7 +142,10 @@ async function runScenario(file, bsend, handlers, at = {}) {
         // 실제 입력이 필요한 단계(한글 조합·키) - {pre: "<JS>", cdp: [{method, params, wait}]} 를 js 앞에 순서대로. 예: Input.imeSetComposition · Input.insertText · Input.dispatchKeyEvent
         try {
           if (s.pre) await evalJs(s.pre, Number(s.timeout) || STEP_MS);
-          for (const c of s.cdp || []) {
+          // {cdpJs: "<JS>"} - 그 자리에서 계산한 CDP 명령 목록(JSON 글 [{method, params, wait}])을 cdp 앞에 보낸다. 실제 마우스(Input.dispatchMouseEvent)를 요소의 지금 자리에 누를 때
+          let dyn = [];
+          if (s.cdpJs) { const t = await evalJs(s.cdpJs, Number(s.timeout) || STEP_MS); dyn = typeof t === "string" ? JSON.parse(t) : (Array.isArray(t) ? t : []); }
+          for (const c of [...dyn, ...(s.cdp || [])]) {
             const r = await within(send(c.method, c.params || {}), Number(s.timeout) || STEP_MS);
             if (r === TIMEOUT) throw new Error(`CDP ${c.method} 응답 없음`);
             if (r.error) throw new Error(`CDP ${c.method}: ${r.error.message}`);

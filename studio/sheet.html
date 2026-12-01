@@ -135,6 +135,8 @@
   #drawHandles .drw-rot { position: absolute; z-index: 4; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: #fff; border: 1.5px solid var(--sel); cursor: grab; }
   #drawHandles .drw-rot[hidden] { display: none; }  /* 돌린 도형에서는 이 상자를 도형 가운데 기준으로 같이 돌린다(drawHandles) */
   /* 도형(type shape) - 그림과 같은 층·같은 조작. 모양은 페이지 도형과 같은 SVG(NexaPage.objectSvg) */
+  #draws .drw.shape.lined::before { content: ""; position: absolute; inset: -6px; }
+  /* 선·화살표 - 높이가 0 이어도 눌리게 누르는 자리를 넓힌다(위 줄) · SVG 크기는 요소에 px 로 직접 준다(shapeHtml) */
   #draws .drw.shape > svg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; display: block; pointer-events: none; }
   #draws .drw.shape > .drw-text { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 4px 6px; font-size: 13px; line-height: 1.35; white-space: pre-wrap; overflow: hidden; pointer-events: none; color: #222; }
   #drawHandles .nx-h { position: absolute; z-index: 4; width: 8px; height: 8px; margin: -4px 0 0 -4px; background: var(--sel); border: 1px solid #fff; }
