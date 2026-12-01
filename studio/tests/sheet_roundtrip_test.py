@@ -126,6 +126,7 @@ def main():
     sheet_calc.recalc(again)
     check("다시 계산해도 같다(가져온 문서)", json.dumps(again["sheets"], ensure_ascii=False, sort_keys=True) == json.dumps(tabs, ensure_ascii=False, sort_keys=True), "")
     shapes_check()
+    lines_check()
     print("경고:", warnings or "없음")
     print("\n실패:", FAILS or "없음")
     sys.exit(1 if FAILS else 0)
@@ -163,6 +164,25 @@ def shapes_check():
     tabs, _, _ = sheet_import.import_xlsx(out)
     check("도형 → (한계) 다시 가져오면 도형은 없다(가져오기는 그림만)", not tabs[0].get("drawings") and val(tabs[0]["cells"].get("A1")) == "값", tabs[0].get("drawings"))
 
+
+
+def lines_check():
+    """시트 선·화살표(bundle39) → XLSX: (한계) 내보내지 않는다 - XlsxWriter 에 선 도형이 없다. 같은 탭의 닫힌 도형은 그대로 나가고 파일은 열린다"""
+    dr = [{"type": "shape", "id": "l1", "shape": "line", "at": "B3", "dx": 4, "dy": 12, "w": 160, "h": 0},
+          {"type": "shape", "id": "a1", "shape": "arrow", "at": "B6", "w": 120, "h": 60, "flip": True, "line": {"c": "#C00000", "w": 2, "dash": "dash"}},
+          {"type": "shape", "id": "v1", "shape": "line", "at": "F3", "w": 0, "h": 80},
+          {"type": "shape", "id": "s1", "shape": "rect", "at": "B12", "w": 100, "h": 50, "text": "남는 도형"}]
+    deck = {"id": "sl", "title": "선", "kind": "sheet", "sheets": [{"id": "t1", "name": "탭", "cells": {"A1": "값"}, "drawings": dr}]}
+    out = TMP / "lines.xlsx"
+    export_xlsx.export(copy.deepcopy(deck), out)
+    with zipfile.ZipFile(out) as z:
+        names = z.namelist()
+        x = z.read("xl/drawings/drawing1.xml").decode("utf-8") if "xl/drawings/drawing1.xml" in names else ""
+    anc = re.findall(r"<xdr:twoCellAnchor>.*?</xdr:twoCellAnchor>", x, re.S)
+    check("선·화살표 → (한계) XLSX 에 나가지 않는다 · 같은 탭의 사각형 하나만(B12 · 글 '남는 도형') · 선 모양(prst line · straightConnector) 없음",
+          len(anc) == 1 and "<xdr:row>11</xdr:row>" in anc[0] and "남는 도형" in anc[0] and not re.search(r'prst="(line|straightConnector1)"', x), [a[:200] for a in anc])
+    tabs, _, _ = sheet_import.import_xlsx(out)
+    check("선·화살표 → 파일은 그대로 열린다(값 A1 · 가져오기 오류 없음)", val(tabs[0]["cells"].get("A1")) == "값", tabs[0]["cells"].get("A1"))
 
 if __name__ == "__main__":
     main()
