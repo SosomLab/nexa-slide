@@ -31,6 +31,12 @@ eq("선 Shift - 가로선 160×0 을 (40,30) 끌면 200×0(각도 유지) · Shi
 eq("선 Shift - 세로선 0×80 을 (20,30) 끌면 0×110", R(O.resize(L(0, 80), "se", 20, 30, { keep: true, line: true, min: 0 })), [10, 20, 0, 110]);
 eq("선 Shift - 기운 선 120×60 을 (40,5) 끌면 160×80(같은 기울기 2:1)", R(O.resize(L(120, 60), "se", 40, 5, { keep: true, line: true, min: 0 })), [10, 20, 160, 80]);
 eq("선이 아니면 전과 같다 - 사각형 160×80 Shift (40,0) → 200×100 · line 없이 keep 만 준 0 높이 상자는 비율 계산(전과 같음)", [R(O.resize(L(160, 80), "se", 40, 0, { keep: true })), R(O.resize(L(160, 80), "se", 40, 0, { keep: true, line: false }))], [[10, 20, 200, 100], [10, 20, 200, 100]]);
+// 회전 각도(bundle44 · rotAngle - 페이지·시트 회전 손잡이의 한 기준): 가운데에서 본 마우스 방향 · 위쪽 = 0 · 시계 방향 · 0·90·180·270 의 ±3° 는 붙음 · Shift = 15° 단위
+const at = (deg, r = 100) => [Math.cos((deg - 90) * Math.PI / 180) * r, Math.sin((deg - 90) * Math.PI / 180) * r];
+eq("회전 각도 - 오른쪽 90 · 오른쪽 아래 대각 135 · 아래 180 · 왼쪽 270", [O.rotAngle(0, 0, 100, 0), O.rotAngle(0, 0, 100, 100), O.rotAngle(0, 0, 0, 100), O.rotAngle(0, 0, -100, 0)], [90, 135, 180, 270]);
+eq("회전 각도 - 위쪽 근처(1°)는 0 · 87° → 90 붙음 · 86° 그대로 · 357° → 0 · 100° 그대로", [O.rotAngle(0, 0, ...at(1)), O.rotAngle(0, 0, ...at(87)), O.rotAngle(0, 0, ...at(86)), O.rotAngle(0, 0, ...at(357)), O.rotAngle(0, 0, ...at(100))], [0, 90, 86, 0, 100]);
+eq("회전 각도 Shift - 100° → 105 · 7° → 0 · 353° → 0(360 은 0) · 352° → 345 · 45 그대로", [O.rotAngle(0, 0, ...at(100), true), O.rotAngle(0, 0, ...at(7), true), O.rotAngle(0, 0, ...at(353), true), O.rotAngle(0, 0, ...at(352), true), O.rotAngle(0, 0, ...at(45), true)], [105, 0, 0, 345, 45]);
+eq("회전 각도 - 음수 좌표의 가운데(-50,-50)에서도 같다(오른쪽 90 · 대각 135)", [O.rotAngle(-50, -50, -40, -50), O.rotAngle(-50, -50, -40, -40)], [90, 135]);
 eq("손잡이 8방향", O.HANDLES.length, 8);
 console.log(`RESULT ${fail ? "FAIL" : "PASS"} ${n - fail}/${n}`);
 process.exit(fail ? 1 : 0);
