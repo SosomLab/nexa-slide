@@ -824,6 +824,8 @@
       if (h.what !== "table") drag = { tid: h.tid, tb: h.tb, what: h.what, a: from, z: h.at };
     }, true);
     document.addEventListener("mouseup", () => { drag = null; }, true);
+    // 범위를 고른 채 한글 등 조합 입력을 시작하면 범위를 푼다 - 조합 중의 키는 tableKey 가 받지 않아 범위가 남던 것(영문은 tableKey 가 푼다)
+    document.addEventListener("compositionstart", (e) => { if (S.csel && e.target.closest && e.target.closest(".pg-cell")) { clearCellRange(); renderProps(true); } }, true);
   }
   // ---------------------------------------------------------------- 표 - 정렬 · 표 ↔ 글 · 나누기 · 행 높이 고르게 · 격자로 넣기
   /** 그 열의 글로 행을 정렬한다(머리글 행은 맨 위에 그대로) - 둘 다 수면 수로, 아니면 글자 순(한글 · 숫자 섞임은 자연스러운 순서). 빈 칸은 늘 아래 */
