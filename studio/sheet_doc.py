@@ -1,0 +1,98 @@
+#!/usr/bin/env python3
+"""시트 문서의 형식 검사(지금은 탭의 도형 drawings[type shape] 만) - 서버 저장 · save_deck 이 같은 함수를 쓴다.
+
+도형 필드(docs/sheets.md): type "shape" · id(글 · 탭 안에서 겹치지 않게) · shape(rect | round | ellipse | line | arrow) · at(칸 주소) · dx·dy(px) · w·h(px)
+ · fill("#RRGGBB" | "#RRGGBBAA") · line(null = 선 없음 | {c, w(pt 0~20), dash: solid | dash | dot}) · rot(도) · radius(px ≥ 0 · rect | round) · shadow(true) · text(글)
+ · flip(true · 선·화살표). 선·화살표는 채움·회전·모서리·그림자·글이 없고 w·h 는 한쪽이 0 이어도 된다(둘 다 0 은 안 됨).
+그림(type image · 옛 문서의 type 없는 항목)과 모르는 종류는 검사하지 않는다(전부터 있던 문서를 막지 않는다). 도형의 모르는 필드도 막지 않는다.
+"""
+import re
+
+SHAPES = ("rect", "round", "ellipse", "line", "arrow")
+LINES = ("line", "arrow")
+DASH = ("solid", "dash", "dot")
+_CELL = re.compile(r"^[A-Za-z]{1,3}[1-9][0-9]{0,6}$")
+_COLOR = re.compile(r"^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$")
+
+
+def _num(v, lo, hi):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and lo <= v <= hi
+
+
+def check_shape(d, where):
+    """도형 하나 → 오류 글 또는 None"""
+    w = f"{where} 도형 {d.get('id') or '(id 없음)'}"
+    if not isinstance(d.get("id"), str) or not d["id"].strip():
+        return f"{where} 도형: id(글)가 있어야 한다"
+    if d.get("shape") not in SHAPES:
+        return f"{w}: shape = {' | '.join(SHAPES)}"
+    lined = d["shape"] in LINES
+    if "at" in d and (not isinstance(d["at"], str) or not _CELL.match(d["at"])):
+        return f"{w}: at 은 칸 주소(예 B3)"
+    for k in ("dx", "dy"):
+        if k in d and not _num(d[k], -100000, 100000):
+            return f"{w}: {k}(px)"
+    for k in ("w", "h"):
+        if k in d and not _num(d[k], 0, 100000):
+            return f"{w}: {k}(px 0 이상)"
+    if lined:
+        if not d.get("w") and not d.get("h"):
+            return f"{w}: 선은 w·h 가 둘 다 0 일 수 없다"
+        for k in ("fill", "rot", "radius", "shadow", "text"):
+            if k in d:
+                return f"{w}: 선·화살표에는 {k} 를 쓰지 않는다"
+        if "line" in d and d["line"] is None:
+            return f"{w}: 선·화살표의 line 은 없앨 수 없다"
+    else:
+        for k in ("w", "h"):
+            if k in d and d[k] <= 0:
+                return f"{w}: {k} 는 0 보다 커야 한다"
+        if "flip" in d:
+            return f"{w}: flip 은 선·화살표만"
+    if "fill" in d and (not isinstance(d["fill"], str) or not _COLOR.match(d["fill"])):
+        return f"{w}: fill = #RRGGBB | #RRGGBBAA"
+    ln = d.get("line")
+    if ln is not None:
+        if not isinstance(ln, dict):
+            return f"{w}: line = {{c, w, dash}} 또는 null"
+        if "c" in ln and (not isinstance(ln["c"], str) or not _COLOR.match(ln["c"])):
+            return f"{w}: line.c = #RRGGBB | #RRGGBBAA"
+        if "w" in ln and not _num(ln["w"], 0, 20):
+            return f"{w}: line.w(pt 0~20)"
+        if ln.get("dash", "solid") not in DASH:
+            return f"{w}: line.dash = {' | '.join(DASH)}"
+    if "rot" in d and not _num(d["rot"], -3600, 3600):
+        return f"{w}: rot(도)"
+    if "radius" in d and (d["shape"] not in ("rect", "round") or not _num(d["radius"], 0, 100000)):
+        return f"{w}: radius(px 0 이상 · rect | round 만)"
+    if "shadow" in d and d["shadow"] is not True:
+        return f"{w}: shadow = true"
+    if "flip" in d and d["flip"] is not True:
+        return f"{w}: flip = true"
+    if "text" in d and not isinstance(d["text"], str):
+        return f"{w}: text 는 글"
+    return None
+
+
+def validate(deck):
+    """시트 문서 → 오류 글 또는 None. 탭마다 drawings 가 목록인지, 도형이 형식에 맞는지, 도형 id 가 탭 안에서 겹치지 않는지"""
+    for i, t in enumerate(deck.get("sheets") or []):
+        if not isinstance(t, dict) or "drawings" not in t:
+            continue
+        where = f"탭 {t.get('name') or t.get('id') or i + 1}"
+        ds = t["drawings"]
+        if not isinstance(ds, list):
+            return f"{where}: drawings 는 목록"
+        seen = set()
+        for d in ds:
+            if not isinstance(d, dict):
+                return f"{where}: drawings 의 항목은 객체"
+            if d.get("type") != "shape":
+                continue
+            e = check_shape(d, where)
+            if e:
+                return e
+            if d["id"] in seen:
+                return f"{where}: 도형 id '{d['id']}' 가 겹친다"
+            seen.add(d["id"])
+    return None

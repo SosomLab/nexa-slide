@@ -1239,6 +1239,10 @@ class H(BaseHTTPRequestHandler):
                 return self.err(400, "시트 형식 아님(sheets 목록, 탭마다 id·cells 필요)")
             if len({t["id"] for t in shs}) != len(shs):
                 return self.err(400, "시트 탭 id 중복")
+            import sheet_doc
+            e = sheet_doc.validate(deck)  # 도형(drawings 의 type shape) 형식 - save_deck 과 같은 검사
+            if e:
+                return self.err(400, "시트 형식 아님 - " + e)
         base = (q.get("base") or [self.headers.get("X-Base-Version") or ""])[0]
         force = (q.get("force") or ["0"])[0] == "1"
         merge = (q.get("merge") or ["0"])[0] == "1"
@@ -1430,6 +1434,11 @@ class H(BaseHTTPRequestHandler):
             doc, n, dropped = deckops.apply(now, ops, base=bdoc)
             if not isinstance(doc.get("slides"), list) or (doc.get("kind") == "sheet" and not doc.get("sheets")):
                 return self.err(400, "작업을 얹은 결과가 덱 형식이 아님")
+            if doc.get("kind") == "sheet":
+                import sheet_doc
+                e = sheet_doc.validate(doc)  # 작업 단위 저장도 같은 검사(도형 형식)
+                if e:
+                    return self.err(400, "시트 형식 아님 - " + e)
             seq = None
             if doc != now:
                 ev = {"ops": {"base": base, "n": len(ops), "applied": n, "dropped": dropped[:20], "list": [deckops.label(o) for o in ops[:200]]}}
