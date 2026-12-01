@@ -272,6 +272,15 @@ def export(deck, out, macros=True):
         return _export(deck, out, macros, tmp)
 
 
+def _shape_rgb(c):
+    """도형 색 "#RRGGBB" / "#RRGGBBAA" → ("#RRGGBB", 투명도 0~100) · 그 밖(없음·토큰)은 None"""
+    import re
+    m = re.fullmatch(r"#([0-9a-fA-F]{6})([0-9a-fA-F]{2})?", str(c or "").strip())
+    if not m:
+        return None
+    return "#" + m.group(1).upper(), (round((1 - int(m.group(2), 16) / 255) * 100) if m.group(2) else 0)
+
+
 def _export(deck, out, macros, tmp):
     import copy
     deck = copy.deepcopy(deck)
@@ -427,6 +436,23 @@ def _export(deck, out, macros, tmp):
         if pr.get("fitWidth"):
             ws.fit_to_pages(int(pr["fitWidth"]), 0)
         for dr in t.get("drawings") or []:  # 셀에 고정한 그림(px)
+            if dr.get("type") == "shape" and CELL.match(str(dr.get("at", ""))):
+                # 도형 → 글 상자(XlsxWriter 는 사각형 글 상자만 쓴다 - 둥근 모서리·타원·회전·그림자는 엑셀에서 사각형으로 보인다). 채움·선·글은 옮긴다
+                r0, c0 = xl_cell_to_rowcol(dr["at"])
+                ln = dr.get("line", {}) if "line" in dr else {}
+                fill = _shape_rgb(dr.get("fill"))
+                opt = {"width": max(8, int(dr.get("w") or 120)), "height": max(8, int(dr.get("h") or 60)), "x_offset": max(0, int(dr.get("dx", 0))), "y_offset": max(0, int(dr.get("dy", 0))),
+                       "object_position": 1, "fill": {"color": fill[0], "transparency": fill[1]} if fill else {"none": True},
+                       "align": {"vertical": "middle", "horizontal": "center"}}
+                if ln is None:
+                    opt["line"] = {"none": True}
+                else:
+                    lc = _shape_rgb(ln.get("c")) or ("#333333", 0)
+                    opt["line"] = {"color": lc[0], "width": float(ln.get("w", 1)), "transparency": lc[1]}
+                    if ln.get("dash") in ("dash", "dot"):
+                        opt["line"]["dash_type"] = "dash" if ln["dash"] == "dash" else "round_dot"
+                ws.insert_textbox(r0, c0, str(dr.get("text") or ""), opt)
+                continue
             p = sheet_theme.image_path(theme, dr.get("src")) if dr.get("type") == "image" else None
             if not p or not CELL.match(str(dr.get("at", ""))):
                 continue
