@@ -43,6 +43,11 @@ def load_new(src):
     if deck.get("kind") == "sheet" and not (isinstance(deck.get("sheets"), list) and deck["sheets"]
                                             and all(isinstance(t, dict) and t.get("id") and isinstance(t.get("cells", {}), dict) for t in deck["sheets"])):
         sys.exit("시트 형식이 아니다(sheets 목록, 탭마다 id·cells 필요 - docs/sheets.md)")
+    if deck.get("kind") == "sheet":  # 도형(drawings 의 type shape) 형식 - 서버와 같은 검사
+        import sheet_doc
+        e = sheet_doc.validate(deck)
+        if e:
+            sys.exit("시트 형식이 아니다 - " + e)
     if deck.get("kind") == "page":  # 페이지 문서 - 서버와 같은 검사(블록 종류 · id 중복 · 스타일 · 쪽 설정)
         import page_doc
         e = page_doc.validate(page_doc.normalize(deck))
