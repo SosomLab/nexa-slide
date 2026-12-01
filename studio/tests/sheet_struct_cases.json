@@ -655,5 +655,549 @@
     }
    ]
   }
+ },
+ {
+  "name": "그림·도형 at - 행 2개 삽입(3행 위): 고정 칸이 뒤면 밀림(C5 → C7) · 앞이면 그대로(B2) · at 없던 항목은 A1 로 적음 · 다른 탭은 그대로(42e63c7)",
+  "doc": {
+   "id": "d",
+   "kind": "sheet",
+   "slides": [],
+   "sheets": [
+    {
+     "id": "t01",
+     "name": "Sheet1",
+     "cells": {},
+     "drawings": [
+      {
+       "type": "shape",
+       "id": "s1",
+       "at": "C5",
+       "dx": 4,
+       "dy": 6,
+       "w": 40,
+       "h": 20
+      },
+      {
+       "type": "image",
+       "id": "g",
+       "src": "a.png",
+       "at": "B2",
+       "w": 40,
+       "h": 20
+      },
+      {
+       "type": "shape",
+       "id": "nat",
+       "w": 40,
+       "h": 20
+      }
+     ]
+    },
+    {
+     "id": "t02",
+     "name": "Sheet2",
+     "cells": {},
+     "drawings": [
+      {
+       "type": "shape",
+       "id": "o1",
+       "at": "C5",
+       "w": 40,
+       "h": 20
+      }
+     ]
+    }
+   ]
+  },
+  "ops": [
+   {
+    "op": "insertRows",
+    "tab": "t01",
+    "at": 2,
+    "n": 2
+   }
+  ],
+  "expect": {
+   "id": "d",
+   "kind": "sheet",
+   "slides": [],
+   "sheets": [
+    {
+     "id": "t01",
+     "name": "Sheet1",
+     "cells": {},
+     "drawings": [
+      {
+       "type": "shape",
+       "id": "s1",
+       "at": "C7",
+       "dx": 4,
+       "dy": 6,
+       "w": 40,
+       "h": 20
+      },
+      {
+       "type": "image",
+       "id": "g",
+       "src": "a.png",
+       "at": "B2",
+       "w": 40,
+       "h": 20
+      },
+      {
+       "type": "shape",
+       "id": "nat",
+       "at": "A1",
+       "w": 40,
+       "h": 20
+      }
+     ]
+    },
+    {
+     "id": "t02",
+     "name": "Sheet2",
+     "cells": {},
+     "drawings": [
+      {
+       "type": "shape",
+       "id": "o1",
+       "at": "C5",
+       "w": 40,
+       "h": 20
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "그림·도형 at - 행 1개 삽입(10행 위 - 고정 칸보다 뒤): 그대로",
+  "doc": {
+   "id": "d",
+   "kind": "sheet",
+   "slides": [],
+   "sheets": [
+    {
+     "id": "t01",
+     "name": "Sheet1",
+     "cells": {},
+     "drawings": [
+      {
+       "type": "shape",
+       "id": "s1",
+       "at": "C5",
+       "dx": 4,
+       "dy": 6,
+       "w": 40,
+       "h": 20
+      }
+     ]
+    }
+   ]
+  },
+  "ops": [
+   {
+    "op": "insertRows",
+    "tab": "t01",
+    "at": 9,
+    "n": 1
+   }
+  ],
+  "expect": {
+   "id": "d",
+   "kind": "sheet",
+   "slides": [],
+   "sheets": [
+    {
+     "id": "t01",
+     "name": "Sheet1",
+     "cells": {},
+     "drawings": [
+      {
+       "type": "shape",
+       "id": "s1",
+       "at": "C5",
+       "dx": 4,
+       "dy": 6,
+       "w": 40,
+       "h": 20
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "그림·도형 at - 열 1개 삽입(B 열 왼쪽): C5 → D5 · A3 그대로",
+  "doc": {
+   "id": "d",
+   "kind": "sheet",
+   "slides": [],
+   "sheets": [
+    {
+     "id": "t01",
+     "name": "Sheet1",
+     "cells": {},
+     "drawings": [
+      {
+       "type": "shape",
+       "id": "s1",
+       "at": "C5",
+       "dx": 4,
+       "dy": 6,
+       "w": 40,
+       "h": 20
+      },
+      {
+       "type": "image",
+       "id": "g",
+       "src": "a.png",
+       "at": "A3",
+       "w": 40,
+       "h": 20
+      }
+     ]
+    }
+   ]
+  },
+  "ops": [
+   {
+    "op": "insertCols",
+    "tab": "t01",
+    "at": 1,
+    "n": 1
+   }
+  ],
+  "expect": {
+   "id": "d",
+   "kind": "sheet",
+   "slides": [],
+   "sheets": [
+    {
+     "id": "t01",
+     "name": "Sheet1",
+     "cells": {},
+     "drawings": [
+      {
+       "type": "shape",
+       "id": "s1",
+       "at": "D5",
+       "dx": 4,
+       "dy": 6,
+       "w": 40,
+       "h": 20
+      },
+      {
+       "type": "image",
+       "id": "g",
+       "src": "a.png",
+       "at": "A3",
+       "w": 40,
+       "h": 20
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "그림·도형 at - 행 2~3 삭제: C5 → C3 · E8 → E6 · 고정 칸(B2)이 지워지면 지운 자리 첫 줄 B2 에 붙고 dy 만 지움(dx 그대로)",
+  "doc": {
+   "id": "d",
+   "kind": "sheet",
+   "slides": [],
+   "sheets": [
+    {
+     "id": "t01",
+     "name": "Sheet1",
+     "cells": {},
+     "drawings": [
+      {
+       "type": "shape",
+       "id": "s1",
+       "at": "C5",
+       "dx": 4,
+       "dy": 6,
+       "w": 40,
+       "h": 20
+      },
+      {
+       "type": "image",
+       "id": "g",
+       "src": "a.png",
+       "at": "B2",
+       "dx": 3,
+       "dy": 5,
+       "w": 40,
+       "h": 20
+      },
+      {
+       "type": "shape",
+       "id": "s3",
+       "at": "E8",
+       "dx": 10,
+       "dy": 10,
+       "w": 40,
+       "h": 20
+      }
+     ]
+    }
+   ]
+  },
+  "ops": [
+   {
+    "op": "deleteRows",
+    "tab": "t01",
+    "at": 1,
+    "n": 2
+   }
+  ],
+  "expect": {
+   "id": "d",
+   "kind": "sheet",
+   "slides": [],
+   "sheets": [
+    {
+     "id": "t01",
+     "name": "Sheet1",
+     "cells": {},
+     "drawings": [
+      {
+       "type": "shape",
+       "id": "s1",
+       "at": "C3",
+       "dx": 4,
+       "dy": 6,
+       "w": 40,
+       "h": 20
+      },
+      {
+       "type": "image",
+       "id": "g",
+       "src": "a.png",
+       "at": "B2",
+       "dx": 3,
+       "w": 40,
+       "h": 20
+      },
+      {
+       "type": "shape",
+       "id": "s3",
+       "at": "E6",
+       "dx": 10,
+       "dy": 10,
+       "w": 40,
+       "h": 20
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "그림·도형 at - 고정 칸 행(5행) 삭제: C5 그대로 · dy 지움",
+  "doc": {
+   "id": "d",
+   "kind": "sheet",
+   "slides": [],
+   "sheets": [
+    {
+     "id": "t01",
+     "name": "Sheet1",
+     "cells": {},
+     "drawings": [
+      {
+       "type": "shape",
+       "id": "s1",
+       "at": "C5",
+       "dx": 4,
+       "dy": 6,
+       "w": 40,
+       "h": 20
+      }
+     ]
+    }
+   ]
+  },
+  "ops": [
+   {
+    "op": "deleteRows",
+    "tab": "t01",
+    "at": 4,
+    "n": 1
+   }
+  ],
+  "expect": {
+   "id": "d",
+   "kind": "sheet",
+   "slides": [],
+   "sheets": [
+    {
+     "id": "t01",
+     "name": "Sheet1",
+     "cells": {},
+     "drawings": [
+      {
+       "type": "shape",
+       "id": "s1",
+       "at": "C5",
+       "dx": 4,
+       "w": 40,
+       "h": 20
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "그림·도형 at - 고정 칸 열(C) 삭제: C5 그대로 · dx 지움 · E8 → D8",
+  "doc": {
+   "id": "d",
+   "kind": "sheet",
+   "slides": [],
+   "sheets": [
+    {
+     "id": "t01",
+     "name": "Sheet1",
+     "cells": {},
+     "drawings": [
+      {
+       "type": "shape",
+       "id": "s1",
+       "at": "C5",
+       "dx": 4,
+       "dy": 6,
+       "w": 40,
+       "h": 20
+      },
+      {
+       "type": "shape",
+       "id": "s3",
+       "at": "E8",
+       "dx": 10,
+       "dy": 10,
+       "w": 40,
+       "h": 20
+      }
+     ]
+    }
+   ]
+  },
+  "ops": [
+   {
+    "op": "deleteCols",
+    "tab": "t01",
+    "at": 2,
+    "n": 1
+   }
+  ],
+  "expect": {
+   "id": "d",
+   "kind": "sheet",
+   "slides": [],
+   "sheets": [
+    {
+     "id": "t01",
+     "name": "Sheet1",
+     "cells": {},
+     "drawings": [
+      {
+       "type": "shape",
+       "id": "s1",
+       "at": "C5",
+       "dy": 6,
+       "w": 40,
+       "h": 20
+      },
+      {
+       "type": "shape",
+       "id": "s3",
+       "at": "D8",
+       "dx": 10,
+       "dy": 10,
+       "w": 40,
+       "h": 20
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "그림·도형 at - 1행 삭제: C5 → C4 · A1 에 붙은 그림은 A1 · dy 지움",
+  "doc": {
+   "id": "d",
+   "kind": "sheet",
+   "slides": [],
+   "sheets": [
+    {
+     "id": "t01",
+     "name": "Sheet1",
+     "cells": {},
+     "drawings": [
+      {
+       "type": "shape",
+       "id": "s1",
+       "at": "C5",
+       "dx": 4,
+       "dy": 6,
+       "w": 40,
+       "h": 20
+      },
+      {
+       "type": "image",
+       "id": "g",
+       "src": "a.png",
+       "at": "A1",
+       "dx": 2,
+       "dy": 3,
+       "w": 40,
+       "h": 20
+      }
+     ]
+    }
+   ]
+  },
+  "ops": [
+   {
+    "op": "deleteRows",
+    "tab": "t01",
+    "at": 0,
+    "n": 1
+   }
+  ],
+  "expect": {
+   "id": "d",
+   "kind": "sheet",
+   "slides": [],
+   "sheets": [
+    {
+     "id": "t01",
+     "name": "Sheet1",
+     "cells": {},
+     "drawings": [
+      {
+       "type": "shape",
+       "id": "s1",
+       "at": "C4",
+       "dx": 4,
+       "dy": 6,
+       "w": 40,
+       "h": 20
+      },
+      {
+       "type": "image",
+       "id": "g",
+       "src": "a.png",
+       "at": "A1",
+       "dx": 2,
+       "w": 40,
+       "h": 20
+      }
+     ]
+    }
+   ]
+  }
  }
 ]

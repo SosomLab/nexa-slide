@@ -1612,6 +1612,12 @@
         return axis === "r" ? { ...g, r1: a, r2: b } : { ...g, c1: a, c2: b };
       };
       if (sh.merges) { sh.merges = sh.merges.map(parseRange).filter(Boolean).map(mvRange).filter((g) => g && (g.r1 !== g.r2 || g.c1 !== g.c2)).map(rangeName); if (!sh.merges.length) delete sh.merges; }
+      for (const d of sh.drawings || []) {  // 그림·도형의 고정 칸 - 칸과 같이 옮긴다. 고정 칸이 지워지면 지운 자리에 붙인다(그 방향의 칸 안 위치는 0)
+        const p = parseRef(d.at || "A1"); if (!p) continue;
+        const v = mv(p);
+        if (v === null) { d.at = axis === "r" ? key(at, p.c) : key(p.r, at); delete d[axis === "r" ? "dy" : "dx"]; }
+        else d.at = axis === "r" ? key(v, p.c) : key(p.r, v);
+      }
       const remap = (obj, toIdx, toKey) => { if (!obj) return obj; const o = {}; for (const [k, v] of Object.entries(obj)) { const nv = mv(axis === "r" ? { r: toIdx(k), c: 0 } : { r: 0, c: toIdx(k) }); if (nv !== null) o[toKey(nv)] = v; } return o; };
       if (axis === "r" && sh.rows) sh.rows = remap(sh.rows, (k) => +k - 1, (i) => String(i + 1));
       if (axis === "c" && sh.cols) sh.cols = remap(sh.cols, colIndex, colName);
