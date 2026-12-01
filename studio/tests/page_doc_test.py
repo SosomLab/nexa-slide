@@ -235,5 +235,23 @@ check("투명도 - 통과(그림 opacity 0.4 · 0 · 1 · 회전·그림자와 �
 _bado = [imgd(opacity=1.5), imgd(opacity=-0.1), imgd(opacity="0.5"), objd(opacity=0.5)]
 check("투명도 - 거절(opacity 1 넘음 · 음수 · 글 · 도형의 opacity)", all(isinstance(P.validate(d), str) for d in _bado), [P.validate(d) for d in _bado])
 
+# 표 5차 필드(bundle45 · ba54b84) - 표 line{c,w} · pad(mm) · band(true) · headFill · 칸 border 변 = none | thick | {w, c, dash}
+def tbd(t=None, c=None):  # noqa: E302
+    d = P.new_page("tb", "표 5차")
+    tb = {"id": "t5", "type": "table", "cols": [50, 50], "rows": [{"id": "r0", "head": True, "cells": [{"id": "a", "blocks": []}, {"id": "b", "blocks": []}]},
+                                                                  {"id": "r1", "cells": [{"id": "c", "blocks": [], **(c or {})}, {"id": "d", "blocks": []}]}], **(t or {})}
+    d["blocks"] = [tb]
+    return d
+
+
+_ok5 = [tbd({"line": {"c": "#1F4E79", "w": 1.5}}), tbd({"line": {"w": 0.25}}), tbd({"line": {"w": 6}}), tbd({"line": {}}), tbd({"pad": 0}), tbd({"pad": 10}), tbd({"pad": 2.5}), tbd({"band": True}), tbd({"headFill": "#ddeeff"}),
+        tbd(c={"border": {"top": "none", "left": "thick", "bottom": {"w": 2, "c": "#ff0000", "dash": "dash"}, "right": {"dash": "double"}}}), tbd(c={"border": {"top": {"dash": "dot"}, "bottom": {"dash": "solid", "w": 0.25}}}), tbd(c={"border": {}})]
+check("표 5차 - 통과(line 색·굵기 0.25~6 · 빈 line · pad 0~10 · band true · headFill · 칸 변 none/thick/{w,c,dash solid|dash|dot|double} · 빈 border)", all(P.validate(d) is None for d in _ok5), [P.validate(d) for d in _ok5])
+_bad5 = [tbd({"line": {"w": 0.2}}), tbd({"line": {"w": 6.5}}), tbd({"line": {"c": "red"}}), tbd({"line": {"x": 1}}), tbd({"line": "thick"}), tbd({"line": {"w": True}}), tbd({"pad": -1}), tbd({"pad": 11}), tbd({"pad": "2"}),
+         tbd({"band": False}), tbd({"band": 1}), tbd({"headFill": "#ddd"}), tbd({"headFill": "blue"}),
+         tbd(c={"border": {"top": "dash"}}), tbd(c={"border": {"top": {"w": 7}}}), tbd(c={"border": {"top": {"dash": "wave"}}}), tbd(c={"border": {"top": {"c": "#12345"}}}), tbd(c={"border": {"top": {"q": 1}}}), tbd(c={"border": {"middle": "none"}}), tbd(c={"border": "none"})]
+check("표 5차 - 거절(line 굵기 범위 밖·글 색·모르는 키·글·bool · pad 음수·10 넘음·글 · band false·1 · headFill 3자리·이름 · 칸 변 모르는 값·굵기 7·dash wave·색 5자리·모르는 키·모르는 변·글)",
+      all(isinstance(P.validate(d), str) for d in _bad5), [i for i, d in enumerate(_bad5) if not isinstance(P.validate(d), str)])
+
 print(f"\n실패 {len(fails)}" if fails else f"\n전부 통과 ({n}사례)")
 sys.exit(1 if fails else 0)

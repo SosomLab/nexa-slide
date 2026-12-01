@@ -461,5 +461,34 @@ check("단 너비 - 구역마다(둘째 구역 3단 1:1:2 · 구분선) · 다�
       _csp[0] is None and _csp[2] is None and _csp[1].get(W + "equalWidth") == "0" and _csp[1].get(W + "sep") == "1" and len(_cc) == 3
       and abs(int(_cc[2].get(W + "w")) - 2 * int(_cc[0].get(W + "w"))) <= 2 and [c.get(W + "space") for c in _cc] == [str(X.tw(6)), str(X.tw(6)), None], [c.attrib for c in _cc])
 
+# 표 5차(bundle45 · ba54b84) - 선 굵기·색 → tblBorders sz(1/8pt)·color · pad → tblCellMar 네 변 · headFill → 머리글 shd · band → 머리글 뺀 짝수 번째 행 F5F5F5 · 칸 변 {w,c,dash} → tcBorders
+def t5x(t=None, c=None, border=None):  # noqa: E302
+    C_ = lambda i, **k: {"id": i, "blocks": [{"id": "p" + i, "type": "p", "runs": [{"t": i}]}], **k}  # noqa: E731
+    tb = {"id": "t5", "type": "table", "cols": [50, 50], **({"border": border} if border else {}), **(t or {}),
+          "rows": [{"id": "r0", "head": True, "cells": [C_("h0"), C_("h1")]}] + [{"id": f"r{r}", "cells": [C_(f"a{r}", **(c or {}) if r == 1 else {}), C_(f"b{r}")]} for r in range(1, 5)]}
+    x = ET.fromstring(zipfile.ZipFile(io.BytesIO(X.build(P.normalize({"id": "d5", "title": "표 5차", "kind": "page", "blocks": [tb]})))).read("word/document.xml")).find(f"{W}body/{W}tbl")
+    bd = {e.tag.split("}")[1]: (e.get(W + "val"), e.get(W + "sz"), e.get(W + "color")) for e in x.find(f"{W}tblPr/{W}tblBorders")}
+    mar = {e.tag.split("}")[1]: e.get(W + "w") for e in x.find(f"{W}tblPr/{W}tblCellMar")}
+    shd = [(lambda s: s.get(W + "fill") if s is not None else None)(tr.find(f"{W}tc/{W}tcPr/{W}shd")) for tr in x.findall(f"{W}tr")]
+    tcb = x.findall(f"{W}tr")[1].find(f"{W}tc/{W}tcPr/{W}tcBorders")
+    tcb = {e.tag.split("}")[1]: (e.get(W + "val"), e.get(W + "sz"), e.get(W + "color")) for e in tcb} if tcb is not None else None
+    order = [e.tag.split("}")[1] for e in x.findall(f"{W}tr")[1].find(f"{W}tc/{W}tcPr")]
+    return bd, mar, shd, tcb, order
+_d0 = t5x()  # noqa: E305
+check("표 5차 - 새 필드 없음 = 전과 같은 출력(선 single 4 8A8A8A 여섯 변 · 여백 좌우 100 · 머리글 F0F0F0 · 본문 행 바탕 없음 · 칸 테두리 없음)",
+      _d0[0] == {s: ("single", "4", "8A8A8A") for s in ("top", "left", "bottom", "right", "insideH", "insideV")} and _d0[1] == {"left": "100", "right": "100"} and _d0[2] == ["F0F0F0", None, None, None, None] and _d0[3] is None, _d0)
+_d1 = t5x({"line": {"c": "#1F4E79", "w": 1.5}, "pad": 2, "headFill": "#DDEEFF", "band": True})
+check("표 5차 - line 1.5pt #1F4E79 → sz 12 color 1F4E79 · pad 2mm → 네 변 113 · headFill → 머리글 DDEEFF · band → 본문 둘째·넷째 행 F5F5F5",
+      set(_d1[0].values()) == {("single", "12", "1F4E79")} and _d1[1] == {s: "113" for s in ("top", "left", "bottom", "right")} and _d1[2] == ["DDEEFF", None, "F5F5F5", None, "F5F5F5"], _d1[:3])
+_d2 = t5x({"line": {"w": 0.25}})
+check("표 5차 - 가장 가는 선 0.25pt → sz 2(최소) · 색 기본 8A8A8A", set(_d2[0].values()) == {("single", "2", "8A8A8A")}, _d2[0])
+_d3 = t5x({"headFill": "#DDEEFF", "band": True}, border="none")
+check("표 5차 - border none(배치용 표)에서는 머리글 바탕을 깔지 않는다(전과 같다) · 줄무늬는 깐다", _d3[2] == [None, None, "F5F5F5", None, "F5F5F5"] and set(v[0] for v in _d3[0].values()) == {"none"}, _d3[:3])
+_d4 = t5x(c={"border": {"top": {"w": 2, "c": "#FF0000", "dash": "dash"}, "left": "thick", "bottom": "none", "right": {"dash": "double"}}, "fill": "#FFFF00"})
+check("표 5차 - 칸 변: {w2 빨강 dash} → dashed 16 FF0000 · thick → single 12 333333 · none → nil · {double} → double 18(2.25pt) 333333 · 순서 tcW→tcBorders→shd",
+      _d4[3] == {"top": ("dashed", "16", "FF0000"), "left": ("single", "12", "333333"), "bottom": ("nil", None, None), "right": ("double", "18", "333333")} and _d4[4] == ["tcW", "tcBorders", "shd"], _d4[3:])
+_d5 = t5x(c={"border": {"top": {"dash": "dot"}, "bottom": {}}})
+check("표 5차 - 칸 변 {dot} → dotted 4(0.5pt) · 빈 {} → single 4 333333", _d5[3] == {"top": ("dotted", "4", "333333"), "bottom": ("single", "4", "333333")}, _d5[3])
+
 print(f"\n실패 {len(fails)}" if fails else f"\n전부 통과 ({n}사례)")
 sys.exit(1 if fails else 0)

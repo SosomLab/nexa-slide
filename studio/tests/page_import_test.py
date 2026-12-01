@@ -380,5 +380,23 @@ check("구역 머리말 - 마지막 구역에 참조가 없고 앞 구역에만 
       len(_secs) == 2 and _refN[0] >= 2 and _refN[-1] == 0 and _ht == ["앞 구역 머리말"] and "앞 구역 꼬리말" in "".join(_ft) and (_hd["page"].get("number") or {}).get("show") is True,
       {"secs": len(_secs), "refs": _refN, "moved": len(_moved), "header": _ht, "footer": _ft, "number": _hd["page"].get("number"), "warn": _hw})
 
+# 표 5차 왕복(bundle45 · ba54b84) - line · pad · 칸 변 개체는 그대로 · 줄무늬·머리글 색은 칸 바탕(fill)으로 돌아온다(DOCX 에 band 표시가 없다 - 모양은 같다)
+import export_docx as _X5  # noqa: E402
+_C5 = lambda i, **k: {"id": i, "blocks": [{"id": "p" + i, "type": "p", "runs": [{"t": i}]}], **k}  # noqa: E731
+_t5 = {"id": "t5", "type": "table", "cols": [30, 70], "line": {"c": "#1f4e79", "w": 1.5}, "pad": 2, "band": True, "headFill": "#ddeeff",
+       "rows": [{"id": "r0", "head": True, "cells": [_C5("h0"), _C5("h1")]}] + [{"id": f"r{r}", "cells": [_C5(f"a{r}", **({"border": {"top": {"w": 2, "c": "#ff0000", "dash": "dash"}, "left": "thick", "bottom": "none", "right": {"w": 2.25, "c": "#333333", "dash": "double"}}} if r == 1 else {})), _C5(f"b{r}")]} for r in range(1, 5)]}
+_b5, _, _w5 = I.read(_X5.build(P.normalize({"id": "d5", "title": "표 5차", "kind": "page", "blocks": [_t5]})), doc_id="d5b")
+_r5 = next(b for b in _b5["blocks"] if b["type"] == "table")
+check("표 5차 왕복 - line {1.5pt · #1f4e79} · pad 2 · 칸 변(dash 빨강 2pt · thick · none · double) 그대로 · 머리글 행 유지 · 경고 없음",
+      _r5.get("line") == {"w": 1.5, "c": "#1f4e79"} and _r5.get("pad") == 2 and _r5["rows"][1]["cells"][0].get("border") == _t5["rows"][1]["cells"][0]["border"] and [bool(r.get("head")) for r in _r5["rows"]] == [True, False, False, False, False] and not _w5,
+      {"line": _r5.get("line"), "pad": _r5.get("pad"), "border": _r5["rows"][1]["cells"][0].get("border"), "warn": _w5})
+check("표 5차 왕복 - 머리글 색 · 줄무늬는 칸 바탕으로(머리글 #ddeeff · 본문 둘째·넷째 행 #f5f5f5 · 나머지 없음)",
+      [[c.get("fill") for c in r["cells"]] for r in _r5["rows"]] == [["#ddeeff"] * 2, [None, None], ["#f5f5f5"] * 2, [None, None], ["#f5f5f5"] * 2], [[c.get("fill") for c in r["cells"]] for r in _r5["rows"]])
+_t0 = {"id": "t0", "type": "table", "cols": [50, 50], "rows": [{"id": "s0", "head": True, "cells": [_C5("x0"), _C5("x1")]}, {"id": "s1", "cells": [_C5("y0"), _C5("y1")]}]}
+_b0, _, _ = I.read(_X5.build(P.normalize({"id": "d0", "title": "기본 표", "kind": "page", "blocks": [_t0]})), doc_id="d0b")
+_r0 = next(b for b in _b0["blocks"] if b["type"] == "table")
+check("표 5차 왕복 - 새 필드 없는 표는 line · pad · band · headFill · 칸 fill·border 가 생기지 않는다",
+      not any(k in _r0 for k in ("line", "pad", "band", "headFill")) and not any(c.get("fill") or c.get("border") for r in _r0["rows"] for c in r["cells"]), {k: _r0.get(k) for k in ("line", "pad", "band", "headFill")})
+
 print(f"\n실패 {len(fails)}" if fails else f"\n전부 통과 ({n}사례)")
 sys.exit(1 if fails else 0)
