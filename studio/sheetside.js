@@ -231,19 +231,21 @@
   function drawMenu(e) {
     const x = X(), list = selDraws(); if (!list.length) return;
     const one = list.length === 1, src = one ? x.assetUrl(list[0][1].src) : null;
-    x.openMenu({ x: e.clientX, y: e.clientY }, [
-      { h: one ? `${list[0][1].type === "shape" ? "도형" : "그림"} ${list[0][0]}` : `${new Set(list.map(([, d]) => d.type === "shape")).size > 1 ? "그림·도형" : list[0][1].type === "shape" ? "도형" : "그림"} ${list.length}개` },
-      { label: "복제", act: () => drawAct("dup") },
-      { label: one ? "지우기" : `지우기 (${list.length}개)`, key: "Delete", act: () => drawAct("del") }, "-",
-      { label: "앞으로 가져오기", act: () => drawOrder("fwd") }, { label: "뒤로 보내기", act: () => drawOrder("bwd") },
-      { label: "맨 앞으로", act: () => drawOrder("front") }, { label: "맨 뒤로", act: () => drawOrder("back") }, "-",
-      ...(list.every(([, d]) => d.type === "shape") ? [] : [{ label: "원래 크기", disabled: !one || list[0][1].type === "shape", act: () => drawAct("natural") }]),  // 그림 전용 - 도형만 골랐으면 뺀다
-      { label: "이름(id) 바꾸기…", disabled: !one, act: () => drawAct("rename") },
-      ...(list.every(([, d]) => d.type === "shape") ? [] : [{ label: "대체 텍스트…", disabled: !one || list[0][1].type === "shape", act: () => drawAct("alt") }]),
-      { label: "속성…", act: () => { document.body.classList.remove("noside"); showTab("props"); } }, "-",
-      { label: one ? `이 ${list[0][1].type === "shape" ? "도형" : "그림"}에 요청 메모` : `고른 ${list.length}개에 요청 메모`, act: () => drawAct("req") },
-      ...(src ? [{ label: "그림 새 탭에서 열기", act: () => window.open(src, "_blank") }] : []),
-    ]);
+    // 항목과 순서는 공용(NexaShape.menu - 페이지 개체 메뉴와 같은 것): 복제 · 지우기 → 순서 → 채움 → 선 → 회전 · 그림자 → 아래의 시트 고유 항목 → 속성…
+    const allShape = list.every(([, d]) => d.type === "shape"), anyShape = list.some(([, d]) => d.type === "shape"), d0 = list[0][1];
+    const word = allShape ? "도형" : anyShape ? "그림·도형" : "그림";
+    const extra = [];
+    if (one && d0.type === "shape" && NexaShape.isLine(d0)) extra.push({ label: "기울기 뒤집기(↗ ↘)", on: !!d0.flip, act: () => drawEdit((d) => { if (d.flip) delete d.flip; else d.flip = true; }) });
+    if (!allShape) extra.push({ label: "원래 크기", disabled: !one || d0.type === "shape", act: () => drawAct("natural") }, { label: "대체 텍스트…", disabled: !one || d0.type === "shape", act: () => drawAct("alt") });
+    extra.push({ label: "이름(id) 바꾸기…", disabled: !one, act: () => drawAct("rename") },
+      { label: one ? `이 ${word}에 요청 메모` : `고른 ${list.length}개에 요청 메모`, act: () => drawAct("req") },
+      ...(src ? [{ label: "그림 새 탭에서 열기", act: () => window.open(src, "_blank") }] : []));
+    x.openMenu({ x: e.clientX, y: e.clientY }, NexaShape.menu(d0, {
+      kind: allShape ? "shape" : "image", rotate: allShape, title: one ? `${word} ${list[0][0]}` : `${word} ${list.length}개`,
+      set: (fn) => drawEdit((d) => { if (d.type !== "shape") return; const n = fn(d); for (const k of Object.keys(d)) delete d[k]; Object.assign(d, n); }),  // 고른 도형 모두에
+      dup: () => drawAct("dup"), del: () => drawAct("del"), delLabel: one ? "지우기" : `지우기 (${list.length}개)`, order: drawOrder, extra,
+      props: () => { document.body.classList.remove("noside"); showTab("props"); },
+    }));
   }
 
   // ---------------------------------------------------------------- 기록 · 변경 - 공용 nexa-side.js 에 넘기는 시트 고유의 일

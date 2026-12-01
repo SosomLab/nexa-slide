@@ -1587,34 +1587,39 @@
       if (o.rel === "para") set({ rel: "page", x: r1(left), y: r1((top - pos.page * sheet) / geo.mm) });
       else set({ rel: "para", x: r1(left - S.box.l), y: r1((top - S.box.t * geo.mm - pos.y) / geo.mm) });
     };
-    if (o.type === "image") {  // 떠 있는 그림 - 배치만(채움·선·글은 없다)
-      return openMenu(at, [{ h: `그림 · ${r1(o.w)} × ${r1(o.h)} mm` },
+    // 항목과 순서는 공용(NexaShape.menu - 시트 그림·도형 메뉴와 같은 것): 복제 · 지우기 → 순서 → 채움 → 선 → 회전 · 그림자 → 아래의 페이지 고유 항목 → 속성…
+    const common = {
+      set: (fn) => changeObj(id, fn), dup: () => { const made = dupObjs([id]); if (made[0]) pickObj(made[0]); }, del: () => changeObj(id, () => null), order: (how) => objOrder(id, how),
+      props: () => { document.body.classList.remove("noside"); const tab = $("#sideTabs [data-stab=props]"); if (tab) tab.click(); },
+    };
+    const moves = [{ label: "글 뒤로", on: o.z === "behind", act: () => set({ z: o.z === "behind" ? undefined : "behind" }) }, { label: "문단을 따라 움직임(문단 기준)", on: o.rel === "para", act: toRel }];
+    if (o.type === "image") {  // 떠 있는 그림 - 채움·선·글은 없다
+      return openMenu(at, NexaShape.menu(o, { ...common, kind: "image", title: `그림 · ${r1(o.w)} × ${r1(o.h)} mm`, extra: [
         ...PLACES.map(([k, t]) => ({ label: "배치 - " + t + (k === "char" ? "(매인 문단의 처음에 글과 함께)" : k === "inline" ? "(본문 그림으로)" : k === "topbottom" ? "(글을 밀어냄)" : k === "square" ? "(글이 그림 옆으로)" : ""), on: placeOf(o) === k, act: () => placeImage(id, k) })),
-        ...(placeOf(o) === "square" ? [{ label: o.side === "right" ? "왼쪽에 놓기" : "오른쪽에 놓기", act: () => set({ side: o.side === "right" ? undefined : "right" }) }] : []), "-",
-        { h: "회전 " + (o.rot || 0) + "°" }, ...[0, 90, 180, 270].map((r) => ({ label: "회전 " + r + "°", on: (o.rot || 0) === r, act: () => set({ rot: r || undefined }) })),
-        { label: "오른쪽으로 15°", act: () => set({ rot: (((o.rot || 0) + 15) % 360 + 360) % 360 || undefined }) }, { label: "왼쪽으로 15°", act: () => set({ rot: (((o.rot || 0) - 15) % 360 + 360) % 360 || undefined }) },
-        { label: "그림자", on: o.shadow === true, act: () => set({ shadow: o.shadow === true ? undefined : true }) }, "-",
-        { label: "문단을 따라 움직임(문단 기준)", on: o.rel === "para", act: toRel }, "-", { label: "지우기", key: "Del", act: () => changeObj(id, () => null) }]);
+        ...(placeOf(o) === "square" ? [{ label: o.side === "right" ? "왼쪽에 놓기" : "오른쪽에 놓기", act: () => set({ side: o.side === "right" ? undefined : "right" }) }] : []), moves[1]] }));
     }
-    const items = [{ h: `${Array.isArray(o.blocks) ? "글 상자 · " : ""}${name} · ${r1(o.w)} × ${r1(o.h)} mm` }];
-    if (closed) items.push({ label: "채움 없음", on: !o.fill, act: () => set({ fill: undefined }) }, { label: "채움 - 흰색", on: o.fill === "#ffffff", act: () => set({ fill: "#ffffff" }) },
-      { label: "채움 - 회색", on: o.fill === "#eeeeee", act: () => set({ fill: "#eeeeee" }) }, { label: "채움 - 노랑", on: o.fill === "#fff59d", act: () => set({ fill: "#fff59d" }) }, "-");
-    if (closed) items.push({ label: "선 없음", on: ln === null, act: () => set({ line: null }) });
-    items.push({ label: "실선", on: !!ln && (ln.dash || "solid") === "solid", act: () => line({ dash: "solid" }) }, { label: "긴 점선", on: !!ln && ln.dash === "dash", act: () => line({ dash: "dash" }) }, { label: "점선", on: !!ln && ln.dash === "dot", act: () => line({ dash: "dot" }) },
-      { label: "선 가늘게 (0.5pt)", on: !!ln && ln.w === 0.5, act: () => line({ w: 0.5 }) }, { label: "선 보통 (1pt)", on: !!ln && (ln.w === undefined || ln.w === 1), act: () => line({ w: 1 }) }, { label: "선 굵게 (2pt)", on: !!ln && ln.w === 2, act: () => line({ w: 2 }) },
-      { label: "선 색 - 검정", on: !!ln && !ln.c, act: () => line({ c: undefined }) }, { label: "선 색 - 강조", on: !!ln && ln.c === "accent", act: () => line({ c: "accent" }) }, { label: "선 색 - 회색", on: !!ln && ln.c === "#999999", act: () => line({ c: "#999999" }) }, "-");
-    if (!lined(o)) {  // 회전 · 그림자 - 슬라이드 서식 줄의 ↻ 메뉴와 같은 항목(0 · 90 · 180 · 270 · ±15)
-      const turn = (r) => set({ rot: ((r % 360) + 360) % 360 || undefined });
-      items.push({ h: "회전 " + (o.rot || 0) + "°" }, ...[0, 90, 180, 270].map((r) => ({ label: "회전 " + r + "°", on: (o.rot || 0) === r, act: () => turn(r) })),
-        { label: "오른쪽으로 15°", act: () => turn((o.rot || 0) + 15) }, { label: "왼쪽으로 15°", act: () => turn((o.rot || 0) - 15) },
-        { label: "그림자", on: o.shadow === true, act: () => set({ shadow: o.shadow === true ? undefined : true }) }, "-");
-    }
-    if (lined(o)) items.push({ label: "기울기 뒤집기(↗ ↘)", on: !!o.flip, act: () => set({ flip: o.flip ? undefined : true }) });
-    else if (Array.isArray(o.blocks)) items.push({ label: "글 세로 - 위", on: !o.valign || o.valign === "top", act: () => set({ valign: undefined }) }, { label: "글 세로 - 가운데", on: o.valign === "middle", act: () => set({ valign: "middle" }) }, { label: "안의 글 지우기", act: () => set({ blocks: undefined, valign: undefined }) });
-    else items.push({ label: "글 넣기", act: () => { set({ blocks: [newPara()] }); const b = objEls.get(id) && objEls.get(id).querySelector(".pg-obj-body"); if (b) b.focus(); } });
-    items.push("-", { label: "글 뒤로", on: o.z === "behind", act: () => set({ z: o.z === "behind" ? undefined : "behind" }) }, { label: "문단을 따라 움직임(문단 기준)", on: o.rel === "para", act: toRel }, "-",
-      { label: "지우기", key: "Del", act: () => changeObj(id, () => null) });
-    openMenu(at, items);
+    const extra = [];
+    if (lined(o)) extra.push({ label: "기울기 뒤집기(↗ ↘)", on: !!o.flip, act: () => set({ flip: o.flip ? undefined : true }) });
+    else if (Array.isArray(o.blocks)) extra.push({ label: "글 세로 - 위", on: !o.valign || o.valign === "top", act: () => set({ valign: undefined }) }, { label: "글 세로 - 가운데", on: o.valign === "middle", act: () => set({ valign: "middle" }) }, { label: "안의 글 지우기", act: () => set({ blocks: undefined, valign: undefined }) });
+    else extra.push({ label: "글 넣기", act: () => { set({ blocks: [newPara()] }); const b = objEls.get(id) && objEls.get(id).querySelector(".pg-obj-body"); if (b) b.focus(); } });
+    extra.push(...moves);
+    openMenu(at, NexaShape.menu(o, { ...common, kind: "shape", title: `${Array.isArray(o.blocks) ? "글 상자 · " : ""}${name} · ${r1(o.w)} × ${r1(o.h)} mm`, extra }));
+  }
+  /** 개체 복제(+5mm 옆에) → 새 id 들. 메뉴와 Ctrl+D 가 같이 쓴다 */
+  function dupObjs(ids) {
+    const made = [];
+    snapshot("format");
+    for (const id of ids) { const o = objAt(id); if (!o) continue; const c = JSON.parse(JSON.stringify(o)); c.id = rid("o"); c.x = r1(o.x + 5); c.y = r1(o.y + 5); for (const b of c.blocks || []) b.id = rid("p"); S.deck.objects = [...objs(), c]; made.push(c.id); }
+    drawObjects(); afterChange(true); return made;
+  }
+  /** 개체의 앞뒤 순서(목록 순서 = 겹칠 때 위아래 - 뒤에 있는 것이 위) - front 맨 앞 · fwd 한 단계 앞 · bwd 한 단계 뒤 · back 맨 뒤. 시트 그림의 순서와 같은 뜻 */
+  function objOrder(id, how) {
+    const all = objs().slice(), i = all.findIndex((x) => x.id === id); if (i < 0) return;
+    const j = how === "front" ? all.length - 1 : how === "back" ? 0 : how === "fwd" ? Math.min(all.length - 1, i + 1) : Math.max(0, i - 1); if (i === j) return;
+    snapshot("format");
+    const [x] = all.splice(i, 1); all.splice(j, 0, x); S.deck.objects = all;
+    drawObjects(); afterChange(true); pickObj(id);
+    toast({ front: "맨 앞으로", back: "맨 뒤로", fwd: "앞으로", bwd: "뒤로" }[how] + " 옮겼습니다");
   }
   /** 그 자리 아래의 개체(글 뒤로 보낸 것 포함) */
   const objUnder = (e) => { const el = document.elementsFromPoint(e.clientX, e.clientY).find((x) => x.classList && x.classList.contains("pg-obj")); return el ? el.dataset.id : null; };
@@ -1681,12 +1686,7 @@
         changeObjs([...by.keys()], (o) => { const r = by.get(o.id); if (why === "resize") { const w = r1(r.w), h = r1(r.h); return { ...o, x: r1(r.x), y: r1(r.y), w: w || (h ? 0 : 1), h }; } return movedObj(o, r.x, r.y); });
       },
       remove: (ids) => changeObjs(ids, () => null),
-      duplicate: (ids) => {
-        const made = [];
-        snapshot("format");
-        for (const id of ids) { const o = objAt(id); if (!o) continue; const c = JSON.parse(JSON.stringify(o)); c.id = rid("o"); c.x = r1(o.x + 5); c.y = r1(o.y + 5); for (const b of c.blocks || []) b.id = rid("p"); S.deck.objects = [...objs(), c]; made.push(c.id); }
-        drawObjects(); afterChange(true); return made;
-      },
+      duplicate: (ids) => dupObjs(ids),
       onSelect: (ids) => { S.obj = ids[0] || null; if (ids.length) { S.pick = null; markPick(); } renderProps(); },
       keepOn: (e) => e.altKey || !!(e.target.closest && e.target.closest("#side")),  // 옆 패널(속성 탭)을 누를 때는 고른 개체를 그대로 둔다 - 풀리면 속성 단추가 사라져 눌리지 않는다(시트와 같은 기준)
     });

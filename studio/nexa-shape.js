@@ -5,6 +5,7 @@
 //       o   = 도형 { shape, w, h, fill, line{c,w,dash} | null, rot, radius, shadow }
 //       opt = { unit: "mm" | "px"(모서리 단위 - 표기 · 기본값) · tokens: [[값, 이름]…](선 색에 더할 테마 색 - 없으면 #색만) }
 //   NexaShape.apply(o, key, value)    → 고친 새 도형(순수 함수). key = fill · falpha · lc · lalpha · dash · lw · rot · radius · shadow
+//   NexaShape.menu(o, a)              → 개체 오른쪽 메뉴의 항목(두 화면 같은 순서 - 아래 menu 주석)
 //   NexaShape.bind(host, a)           → host 안의 칸을 연결. a = { target(el) → 도형 id | null · get(id) → 도형 · set(id, fn) 저장(fn(도형) → 새 도형) · color(c) → CSS 색 · groups(key) → 색 창의 테마 색 묶음 }
 //
 //   규칙(두 화면 공통): 색은 "#RRGGBB" 또는 "#RRGGBBAA"(끝 두 자리 = 불투명도 - 투명도 칸이 고친다) · 색을 바꿔도 투명도는 남는다 · 선 색 기본 = 검정(#333333 - 필드 없음)
@@ -89,6 +90,32 @@
     return h;
   }
 
+  /** 개체 오른쪽 메뉴의 항목(두 화면 같은 순서) - 머리 → 복제 · 지우기 → 순서(맨 앞 · 앞 · 뒤 · 맨 뒤) → 채움 → 선 → 회전 · 그림자 → a.extra(화면 고유) → 속성…
+   *   a = { title · kind: "shape" | "image"(채움·선 없음) · rotate: false 면 회전·그림자 없음 · set(fn) 저장(fn(개체) → 새 개체) · dup() · del() · order(front | fwd | bwd | back) · extra: [항목…] · props() } */
+  function menu(o, a) {
+    const lined = isLine(o), shape = a.kind !== "image", ln = lineOf(o), it = [], set = (k, v) => () => a.set((x) => apply(x, k, v));
+    it.push({ h: a.title });
+    if (a.dup) it.push({ label: "복제", key: "Ctrl+D", act: a.dup });
+    if (a.del) it.push({ label: a.delLabel || "지우기", key: "Del", act: a.del });
+    if (a.order) it.push("-", { label: "맨 앞으로", act: () => a.order("front") }, { label: "앞으로 가져오기", act: () => a.order("fwd") }, { label: "뒤로 보내기", act: () => a.order("bwd") }, { label: "맨 뒤로", act: () => a.order("back") });
+    if (shape && !lined) it.push("-", { label: "채움 없음", on: !o.fill, act: set("fill", "") }, { label: "채움 - 흰색", on: same(base6(o.fill), "#ffffff"), act: set("fill", "#ffffff") },
+      { label: "채움 - 회색", on: same(base6(o.fill), "#eeeeee"), act: set("fill", "#eeeeee") }, { label: "채움 - 노랑", on: same(base6(o.fill), "#fff59d"), act: set("fill", "#fff59d") });
+    if (shape) {
+      it.push("-");
+      if (!lined) it.push({ label: "선 없음", on: ln === null, act: set("dash", "none") });
+      it.push({ label: "실선", on: !!ln && (ln.dash || "solid") === "solid", act: set("dash", "solid") }, { label: "긴 점선", on: !!ln && ln.dash === "dash", act: set("dash", "dash") }, { label: "점선", on: !!ln && ln.dash === "dot", act: set("dash", "dot") },
+        { label: "선 가늘게 (0.5pt)", on: !!ln && ln.w === 0.5, act: set("lw", 0.5) }, { label: "선 보통 (1pt)", on: !!ln && (ln.w === undefined || ln.w === 1), act: set("lw", 1) }, { label: "선 굵게 (2pt)", on: !!ln && ln.w === 2, act: set("lw", 2) });
+    }
+    if (a.rotate !== false && !lined) {
+      const now = +o.rot || 0;
+      it.push("-", { h: "회전 " + now + "°" }, ...[0, 90, 180, 270].map((r) => ({ label: "회전 " + r + "°", on: now === r, act: set("rot", r) })),
+        { label: "오른쪽으로 15°", act: set("rot", now + 15) }, { label: "왼쪽으로 15°", act: set("rot", now - 15) }, { label: "그림자", on: o.shadow === true, act: set("shadow", o.shadow === true ? "" : "1") });
+    }
+    if (a.extra && a.extra.length) it.push("-", ...a.extra);
+    if (a.props) it.push("-", { label: "속성…", act: a.props });
+    return it;
+  }
+
   /** host 안의 칸 연결 - 단추(data-ns + data-v)는 누를 때, 숫자 칸(data-ns)은 값이 바뀔 때, [색…](data-ns-more)은 공용 색 고르기 창 */
   function bind(host, a) {
     const run = (el, key, value) => { const id = a.target(el); if (id == null) return; a.set(id, (o) => apply(o, key, value)); };
@@ -110,5 +137,5 @@
     }, true);
   }
 
-  root.NexaShape = { LINES, CLOSED, isLine, base6, alphaPct, alphaHex, apply, rows, bind };
+  root.NexaShape = { LINES, CLOSED, isLine, base6, alphaPct, alphaHex, apply, rows, menu, bind };
 })(typeof window !== "undefined" ? window : globalThis);
