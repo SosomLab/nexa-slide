@@ -1176,7 +1176,7 @@
     const down = (e) => {
       if (relay) return;
       let h = e.target.closest && e.target.closest(".pg-rot");
-      if (!h && !(e.target.closest && e.target.closest("#objs, #objsBack, #side, #tools, .menu, .dlg"))) {
+      if (!h && e.target.closest && e.target.closest("#paper") && !e.target.closest("#objs, #objsBack")) {  // 종이 안(본문·표 칸)을 눌렀을 때만 - 창·창 배경·배너·찾기 막대 같은 덮개는 넘겨받지 않는다
         const via = behindHandle(e);
         if (via && via.classList.contains("pg-rot")) h = via;
         else if (via) {  // 크기 손잡이 - 같은 자리의 누름을 손잡이에 다시 보낸다(공용 개체 모듈이 받는다)
