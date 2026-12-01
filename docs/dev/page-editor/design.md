@@ -44,6 +44,7 @@
 - `slides: []` 는 서버 검증 호환용으로 둔다(시트와 같은 이유) - 종류 등록부가 자리 잡으면 뺀다.
 - 길이 단위 = mm, 글자 크기 = pt. 색·글꼴은 토큰 이름(`accent`, `body`) 또는 값 - 슬라이드와 같은 `tokens.json`·`fontPresets` 를 쓴다.
 - **블록마다 id** - 병합·diff·작업(op)·AI 제안의 단위. 표는 행·셀 id.
+- **표 5차 필드**(bundle45 · DP-P50): 표 `line{c,w}` · `pad` · `band` · `headFill`, 칸 `border` 변 개체 `{w, c, dash}` - 화면은 CSS 변수(`--tb-w` · `--tb-c` · `--tb-pad` · `--tb-head`)와 `bandOf`(머리글 뺀 짝수 번째) · DOCX 는 tblBorders · tblCellMar · shd · tcBorders.
 - **표 모양**(5c4f9b2): 표 `width`(본문 너비의 % 10~100 · 없으면 100) · `align`(블록 공통 규칙 - 내보내기는 center/right 만 `w:jc`, 너비 100 이면 무시) · `border`(all | none | inner-v) / 행 `h`(mm 양수 · 최소 높이 - DOCX `trHeight atLeast`, 가져오기는 exact 도 최소로) · `head` / 칸 `fill` · `valign`(top | middle | bottom) · `border`(PG-123 - `{top|right|bottom|left: "none" | "thick"}` - 적지 않은 변은 표의 테두리 그대로 · none = 선 없음(화면 border-style hidden · DOCX `tcBorders` nil) · thick = 1.5pt(화면 1.5pt solid #333 · DOCX single sz 12 · tcPr 안 순서 tcW → gridSpan → vMerge → tcBorders → shd → vAlign) · 가져오기는 nil·none → none, sz 8 넘음 → thick, 보통 굵기는 옮기지 않음) · `colspan`·`rowspan`. 그리기는 `NexaPage.tableLook · rowLook · cellLook` 한 기준(편집 화면 · 인쇄).
 - **목록은 문단의 속성**(`list: {kind: bullet|number|check, level, restart?, done?}`) - Word 의 번호 매기기와 같다. 이어진 목록 문단이 한 목록이고 번호는 그릴 때 센다(DP-P06).
 - `runs` = [{t, b, i, u, s, c, hl, sup, sub, font, size, link, ruby, fn, img}] - 인접한 같은 서식은 합쳐 저장한다(정규화). **그림 조각**(f2de9c0 · PG-126 · DP-P27) = `{t: "\uFFFC", img: {src, w(mm), h?, alt?}}` - 길이 1 글자 · 이웃과 합치지 않음 · 서식은 걸려도 그림은 그대로(`img` 는 setMark/toggleMark 로 걸고 떼지 않음 · 치는 글에 번지지 않음 - typingMarks) · 붙여넣기 · 치기 글의 U+FFFC 는 지움 · 슬라이드 표기(markupRuns)에서는 버림. 화면 = `span.nt-img[contenteditable=false] > img + span.nt-img-ch(U+FFFC · 숨김)`, 쪽 나눔(page-flow linesOf/split)은 그림 사각형을 한 단위로. DOCX = 줄 안 그림(`_pic_run` - 블록과 공용), 가져오기는 글이 있는 문단의 inline 그림 → 조각 · 그림만 있는 문단 → 블록. `fn` = 그 글 조각 뒤에 다는 **각주 글**(화면은 조각 뒤에 위 첨자 번호 `[data-fn]::after`)(1~2000자, 번호는 문서 순서로 센다 - `page_doc.footnotes`). 본문·표 칸의 fn 만 각주가 된다(머리말·꼬리말·개체 안은 Word 가 받지 않는다).
@@ -216,6 +217,7 @@
 | Ctrl 끌기 | (슬라이드) 격자 8px·스마트 가이드 끄기 = 자유 이동 | - | - | ● |
 | Esc · Delete | 고르기 풀기 · 고른 것 지우기(실행 취소 한 번 = 조작 한 번) | ● | ● | 예정 |
 | 끌기 시작 | 화면 3px 넘게 움직여야 끌기 | 공용 기준(시험 없음) | ● | 예정 |
+| 표 범위 고르기 | `S.csel {tid, ids}` 하나 - 표 바깥 가장자리(왼쪽 22px 행 · 위쪽 14px 열 · 모서리 표) · 끌기 · Shift · 키(DP-P47) | ● | (시트는 격자 범위 - 따로) | - |
 | 회전 손잡이 | `NexaObjects.rotator({find, target, show, commit, cancel})` · 각도 `rotAngle`(위쪽 0 · 시계 방향 · 0/90/180/270 ±3° 붙음 · Shift 15°) · Esc = 그만(값 그대로 · 고르기 유지) - 화면은 어댑터만(ae2dee8) | ● (`.pg-rot` · 글 뒤 개체 손잡이 넘겨받기는 따로) | ● (`#drawHandles .drw-rot` · 손잡이 상자도 같이 돎) | 예정 |
 | 밖의 변경 다시 읽기 직전 확인 | `NexaDoc.stillChanged` - 서버에 더 묻지 않는다. 방금 끝난 내 저장(1.5초 안, `S.savedAt`)이면 다시 읽지 않고 잠시 뒤 한 번 다시 확인 · 판 "0"·없음(지워진 문서)은 읽지 않음 | (페이지는 자체 저장 흐름) | ● | ● |
 
