@@ -1165,8 +1165,31 @@
     };
     const up = () => end(true);
     const key = (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); end(false); } };
+    // 글 뒤로 보낸 개체는 본문 아래라 손잡이가 눌리지 않는다 - 고른 글 뒤 개체의 손잡이 자리(±2px)를 누르면 그 손잡이를 누른 것으로 친다
+    const behindHandle = (e) => {
+      for (const el of document.querySelectorAll("#objsBack .pg-obj.sel")) for (const x of el.querySelectorAll(".pg-rot, .nx-h")) {
+        const r = x.getBoundingClientRect(); if (r.width && e.clientX >= r.left - 2 && e.clientX <= r.right + 2 && e.clientY >= r.top - 2 && e.clientY <= r.bottom + 2) return x;
+      }
+      return null;
+    };
+    let relay = false;
     const down = (e) => {
-      const h = e.target.closest && e.target.closest(".pg-rot"); if (!h) return;
+      if (relay) return;
+      let h = e.target.closest && e.target.closest(".pg-rot");
+      if (!h && e.target.closest && e.target.closest("#paper") && !e.target.closest("#objs, #objsBack")) {  // 종이 안(본문·표 칸)을 눌렀을 때만 - 창·창 배경·배너·찾기 막대 같은 덮개는 넘겨받지 않는다
+        const via = behindHandle(e);
+        if (via && via.classList.contains("pg-rot")) h = via;
+        else if (via) {  // 크기 손잡이 - 같은 자리의 누름을 손잡이에 다시 보낸다(공용 개체 모듈이 받는다)
+          e.preventDefault(); e.stopPropagation();
+          if (e.type === "pointerdown" && e.button === 0) {
+            relay = true;
+            try { via.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true, clientX: e.clientX, clientY: e.clientY, button: 0, buttons: 1, pointerId: e.pointerId, isPrimary: true, shiftKey: e.shiftKey, ctrlKey: e.ctrlKey, metaKey: e.metaKey })); } finally { relay = false; }
+            if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+          }
+          return;
+        }
+      }
+      if (!h) return;
       e.preventDefault(); e.stopPropagation();  // 개체 끌기(NexaObjects)로 넘어가지 않게
       if (e.type !== "pointerdown" || e.button !== 0 || rd) return;
       const el = h.closest(".pg-obj"), o = el && objAt(el.dataset.id); if (!o) return;
@@ -1312,7 +1335,8 @@
         <label>기준</label><div>${o.rel === "para" ? "문단(문단을 따라 움직임)" : "쪽"} <span class="hint">· mm</span></div>
         ${closed ? `<label>채움</label>${moreColor(seg("po-fill", withNow([["", "없음"], ["#ffffff", "흰색"], ["#eeeeee", "회색"], ["#fff59d", "노랑"]], base6(o.fill)), base6(o.fill)), "po-fill", o.fill)}` : ""}
         ${closed && /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(o.fill || "") ? `<label>채움 투명도(%)</label>${num("falpha", o.fill.length === 9 ? Math.round((1 - parseInt(o.fill.slice(7), 16) / 255) * 100) : 0, 5)}` : ""}
-        ${ln === null ? "" : `<label>선 색</label>${moreColor(seg("po-lc", withNow([["", "검정"], ["accent", "강조"], ["#999999", "회색"]], ln.c || ""), ln.c || ""), "po-lc", ln.c)}`}
+        ${ln === null ? "" : `<label>선 색</label>${moreColor(seg("po-lc", withNow([["", "검정"], ["accent", "강조"], ["#999999", "회색"]], base6(ln.c) === "#333333" && ln.c.length === 9 ? "" : base6(ln.c)), base6(ln.c) === "#333333" && ln.c.length === 9 ? "" : base6(ln.c)), "po-lc", ln.c)}`}
+        ${ln !== null && (!ln.c || /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(ln.c)) ? `<label>선 투명도(%)</label>${num("lalpha", ln.c && ln.c.length === 9 ? Math.round((1 - parseInt(ln.c.slice(7), 16) / 255) * 100) : 0, 5)}` : ""}
         <label>선</label>${seg("po-dash", [...(closed ? [["none", "없음"]] : []), ["solid", "실선"], ["dash", "긴 점선"], ["dot", "점선"]], ln === null ? "none" : ln.dash || "solid")}
         <label>선 굵기</label>${seg("po-lw", [["0.5", "가늘게"], ["1", "보통"], ["2", "굵게"]], ln === null ? "" : String(ln.w === undefined ? 1 : ln.w))}
         ${ln === null ? "" : `<label>굵기(pt)</label>${num("lw", ln.w === undefined ? 1 : ln.w, 0.25)}`}
@@ -1375,7 +1399,11 @@
         if (!d.poFill) delete y.fill; else y.fill = d.poFill + (aa && /^#[0-9a-f]{6}$/i.test(d.poFill) ? aa[1] : "");
         return y;
       });
-      else if (d.poLc !== undefined) set({ line: { ...(ln || {}), c: d.poLc || undefined } });
+      else if (d.poLc !== undefined) changeObj(id, (x) => {  // 선 색을 바꿔도 투명도(끝 두 자리)는 남긴다 - 기본 검정은 #333333 으로 적어 붙인다
+        const l = { ...(x.line || {}) }, aa = /^#[0-9a-f]{6}([0-9a-f]{2})$/i.exec(l.c || ""), c = d.poLc || "";
+        if (aa && (!c || /^#[0-9a-f]{6}$/i.test(c))) l.c = (c || "#333333") + aa[1]; else if (c) l.c = c; else delete l.c;
+        return { ...x, line: l };
+      });
       else if (d.poDash !== undefined) set({ line: d.poDash === "none" ? null : { ...(ln || {}), dash: d.poDash } });
       else if (d.poLw !== undefined) set({ line: { ...(ln || {}), w: +d.poLw } });
       else if (d.poShadow !== undefined) set({ shadow: d.poShadow ? true : undefined });
@@ -1410,6 +1438,16 @@
       im.w = w; e0.setImage(at, im);
     }
     else if (po && d.pn === "lw") { const v = +t.value; if (!isFinite(v)) return; changeObj(po.dataset.po, (x) => ({ ...x, line: { ...(x.line || {}), w: Math.max(0, Math.min(20, Math.round(v * 100) / 100)) } })); }  // 선 굵기(pt) - 숫자로
+    else if (po && d.pn === "lalpha") {  // 선 투명도(%) - 채움과 같은 표기(색의 끝 두 자리 = 불투명도). 색이 없으면(기본 검정) #333333 에 붙인다
+      const v = +t.value; if (!isFinite(v)) return;
+      changeObj(po.dataset.po, (x) => {
+        if (x.line === null) return x;
+        const l = { ...(x.line || {}) }, m = /^#([0-9a-f]{6})([0-9a-f]{2})?$/i.exec(l.c || "#333333"); if (!m) return x;
+        const a = Math.round((1 - Math.max(0, Math.min(100, v)) / 100) * 255);
+        if (a >= 255) { if (m[1].toLowerCase() === "333333" ) delete l.c; else l.c = "#" + m[1]; } else l.c = "#" + m[1] + a.toString(16).padStart(2, "0");
+        return { ...x, line: l };
+      });
+    }
     else if (po && d.pn === "falpha") {  // 채움 투명도(%) - 0 = 불투명. 색의 끝 두 자리(불투명도)로 적는다(슬라이드와 같은 표기)
       const v = +t.value; if (!isFinite(v)) return;
       changeObj(po.dataset.po, (x) => { const m = /^#([0-9a-f]{6})([0-9a-f]{2})?$/i.exec(x.fill || ""); if (!m) return x; const a = Math.round((1 - Math.max(0, Math.min(100, v)) / 100) * 255); return { ...x, fill: "#" + m[1] + (a >= 255 ? "" : a.toString(16).padStart(2, "0")) }; });
