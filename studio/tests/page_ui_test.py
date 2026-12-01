@@ -205,7 +205,7 @@ def table_steps(pid):
                           "await until(async()=>document.querySelector('.menu'),2000);const mb=[...document.querySelectorAll('.menu button')].find(b=>b.textContent.includes('" + label + "'));if(!mb)return 'no menu item " + label + "';mb.click();await new Promise(r=>setTimeout(r,150));}")
     return [
         step("표 - [표] → '2×3' → table 블록(행 2·열 3·첫 행 머리글)",
-             H + T + "window.prompt=()=>'2×3';E.ed.select({id:bid(1),off:0});document.querySelector('[data-act=table]').click();await new Promise(r=>setTimeout(r,200));const t=tb();"
+             H + T + "window.prompt=()=>'2×3';E.ed.select({id:bid(1),off:0});document.querySelector('[data-act=table]').click();await new Promise(r=>setTimeout(r,250));[...document.querySelectorAll('.menu button')].find(b=>b.textContent.trim().startsWith('크기 직접 입력')).click();await new Promise(r=>setTimeout(r,200));const t=tb();"
                      "return t&&t.rows.length===2&&t.cols.length===3&&t.rows.every(r=>r.cells.length===3)&&t.rows[0].head===true || D();"),
         step("표 - 첫 칸에 글 치기 → 그 칸 runs · 표 요소가 다시 만들어지지 않음 · 본문 문단은 그대로 · 실행 취소 기록 1개만 늘어남",
              H + T + "await idle();const t=tb();const c=t.rows[0].cells[0];return window.__tblEl===document.querySelector('#ed table')&&ctext(c)==='칸글'&&tx(S.deck.blocks[1])===window.__b1&&S.undo.length-window.__u<=1 "
@@ -354,7 +354,7 @@ def merge_steps():
         step("칸 합치기 - 합친 칸에서 '아래 칸과 합치기' 는 아래 칸 너비가 달라 꺼져 있음",
              H + M + "const a=await menu(0,0,'아래 칸과 합치기');return a==='disabled' || a;"),
         step("칸 합치기 - (2,1) 아래와 → rowspan 2 · 아래 행 칸 2개 · 칸 나누기 → 원래 칸 수 · 다시 아래와 합침",
-             H + M + "const a=await menu(1,0,'아래 칸과 합치기');const r1=t().rows[1],r2=t().rows[2];const ok1=a==='ok'&&r1.cells[0].rowspan===2&&r2.cells.length===2;"
+             H + M + "window.prompt=(m,d)=>d;const a=await menu(1,0,'아래 칸과 합치기');const r1=t().rows[1],r2=t().rows[2];const ok1=a==='ok'&&r1.cells[0].rowspan===2&&r2.cells.length===2;"
                      "const b=await menu(1,0,'칸 나누기');const n=[t().rows[1].cells.length,t().rows[2].cells.length];const c=await menu(1,0,'아래 칸과 합치기');"
                      "return ok1&&b==='ok'&&n.join()==='3,3'&&c==='ok'&&t().rows[1].cells[0].rowspan===2 || JSON.stringify({a,ok1,b,n,c,rows:t().rows.map(r=>r.cells.map(x=>[x.id,x.colspan,x.rowspan]))});"),
         step("배치용 표 - 표 메뉴 '테두리 없음' → border none · 표 클래스 pg-noborder · 편집기에서는 칸 경계가 흐린 점선",
@@ -1617,6 +1617,129 @@ TP = (SW + "SD.showTab('props');await w(200);const T=()=>S.deck.blocks.find(b=>b
       "const pt=async(sel)=>{const b=q('#sp-props '+sel);if(!b||b.disabled)return false;b.click();await w(400);return true;};const h3=()=>qa('#sp-props .sec h3').map(x=>x.firstChild.textContent.trim());")
 
 
+# 페이지 표 - 워드식 표 다루기(bundle45 · ba54b84 · e57e816 · 71a3511) - 가장자리 고르기 · 키 · 범위 서식 · 클립보드 · 격자 넣기 · 정렬 · 표↔글 · 나누기 · 행 높이 · 5차 선·줄무늬. 실제 마우스·키(CDP) - 문서 pgtword
+_TWC = lambda i, t: {"id": i, "blocks": [{"id": i + "p", "type": "p", "runs": [{"t": t}] if t else []}]}  # noqa: E731
+TW_DOC = [{"id": "p0", "type": "p", "runs": [{"t": "표 위 문단"}]},
+          {"id": "t1", "type": "table", "cols": [30, 30, 40], "rows": [{"id": f"r{r}", **({"head": True} if r == 0 else {}), "cells": [_TWC(f"c{r}{c}", f"{r}-{c}" if (r, c) != (2, 1) else "") for c in range(3)]} for r in range(4)]},
+          {"id": "t2", "type": "table", "cols": [50, 50], "rows": [{"id": f"s{r}", "cells": [_TWC(f"d{r}{c}", f"둘{r}{c}") for c in range(2)]} for r in range(2)]},
+          {"id": "p1", "type": "p", "runs": [{"t": "사이 문단"}]}, {"id": "p2", "type": "p", "runs": [{"t": "끝 문단"}]}]
+TWH = ("const w=(n)=>new Promise(r=>setTimeout(r,n));const q=(s)=>document.querySelector(s),qa=(s)=>[...document.querySelectorAll(s)];await until(()=>window.NexaPageEditor&&NexaPageEditor.S.deck,8000);await w(100);const E=NexaPageEditor,S=E.S;"
+       "const B=(id)=>S.deck.blocks.find(b=>b.id===id);const cell=(cid)=>q('#ed td[data-id=\"'+cid+'\"], #ed th[data-id=\"'+cid+'\"]');"
+       "const ctext=(cid)=>{for(const t of S.deck.blocks.filter(b=>b.type==='table'))for(const r of t.rows)for(const c of r.cells)if(c.id===cid)return c.blocks.map(b=>(b.runs||[]).map(x=>x.t).join('')).join('|');return null;};"
+       "const csel=()=>S.csel?S.csel.ids.slice().sort().join():'';const rng=()=>document.body.classList.contains('pg-range');const tb=(id)=>cell(B(id).rows[0].cells[0].id).closest('table');"
+       "const fc=()=>{const n=getSelection().focusNode;const e=n&&(n.nodeType===1?n:n.parentElement);const td=e&&e.closest('td,th');return td&&td.dataset.id;};"
+       "const ord=()=>S.deck.blocks.map(b=>b.type==='table'?b.id+'['+b.rows.length+'x'+b.cols.length+']':b.type).join(' ');const toast=()=>(q('#toast')||{}).textContent||'';")
+TWM = ("const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40});"
+       "const click=(X,Y,o)=>[P('mouseMoved',X,Y,o),P('mousePressed',X,Y,o),P('mouseReleased',X,Y,o)];"
+       "const drag=(X,Y,dx,dy,m)=>{m=m||0;return [P('mouseMoved',X,Y,{modifiers:m}),P('mousePressed',X,Y,{modifiers:m,buttons:1}),...[1,2,3,4,5,6].map(k=>P('mouseMoved',X+dx*k/6,Y+dy*k/6,{modifiers:m,button:'left',buttons:1})),P('mouseReleased',X+dx,Y+dy,{modifiers:m})];};"
+       "const mid=(e)=>{const r=e.getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2];};")
+
+
+def tws(name, js, cj=None, cdp=None):
+    """실제 마우스(cj = 좌표를 재서 CDP 목록을 돌려주는 JS) · 키(cdp) 뒤에 js 로 확인"""
+    s_ = {"name": name, "js": TWH + js}
+    if cj:
+        s_["cdpJs"] = TWH + TWM + cj
+    if cdp:
+        s_["cdp"] = cdp
+    return s_
+
+
+_TWZ = KEY("z", "KeyZ", 90, 2)
+_TWROW = lambda a, b=None: ("const T=tb('t1');T.scrollIntoView({block:'center'});await w(250);const Tr=T.getBoundingClientRect(),a=cell('" + a + "').getBoundingClientRect()" + (",b=cell('" + b + "').getBoundingClientRect();return JSON.stringify(drag(Tr.left-10,a.top+a.height/2,0,b.top-a.top));" if b else ";return JSON.stringify([P('mouseMoved',Tr.left-10,a.top+a.height/2),...click(Tr.left-10,a.top+a.height/2)]);"))  # noqa: E731
+_TWCELL = lambda cid, tid="t1": "const T=tb('" + tid + "');T.scrollIntoView({block:'center'});await w(250);const [x,y]=mid(cell('" + cid + "'));return JSON.stringify(click(x,y));"  # noqa: E731
+_TWBTN = lambda sel: "const b=q('" + sel + "');if(!b)return '[]';b.scrollIntoView({block:'nearest'});await w(150);const [x,y]=mid(b);return JSON.stringify(click(x,y));"  # noqa: E731
+_TWMORE = "const m=q('.nx-more:not([hidden])');if(!m||!q('.nx-morepop [data-act=table]'))return '[]';const [x,y]=mid(m);return JSON.stringify(click(x,y));"  # [표] 단추가 ⋯ 로 넘쳤으면 먼저 연다
+
+
+def tword_steps():
+    return [
+        tws("워드식 표 ⓪ 속성 탭 열기", "if(document.body.classList.contains('noside'))q('#sideBtn').click();await w(200);q('#sideTabs [data-stab=props]').click();await w(300);return !!q('#sp-props');"),
+        tws("워드식 표 ① 행 가장자리(표 왼쪽 바깥 10px) 누름 → 그 행 3칸 범위 · body.pg-range", "await w(300);return (csel()==='c10,c11,c12'&&rng())||JSON.stringify({c:csel(),r:rng()});", _TWROW("c10")),
+        tws("워드식 표 ② 행 가장자리 끌기 1→3행 → 9칸", "await w(300);return csel()==='c10,c11,c12,c20,c21,c22,c30,c31,c32'||csel();", _TWROW("c10", "c30")),
+        tws("워드식 표 ③ 열 가장자리(위 7px) 둘째 열 → Shift+누름 셋째 열 → 두 열 8칸",
+            "await w(300);return csel()==='c01,c02,c11,c12,c21,c22,c31,c32'||csel();",
+            "const T=tb('t1');T.scrollIntoView({block:'center'});await w(250);const Tr=T.getBoundingClientRect(),a=cell('c01').getBoundingClientRect(),b=cell('c02').getBoundingClientRect();return JSON.stringify([P('mouseMoved',a.left+a.width/2,Tr.top-7),...click(a.left+a.width/2,Tr.top-7),...click(b.left+b.width/2,Tr.top-7,{modifiers:8})]);"),
+        tws("워드식 표 ④ 왼쪽 위 모서리 → 표 전체 12칸", "await w(300);return (S.csel&&S.csel.ids.length===12)||csel();",
+            "const T=tb('t1');T.scrollIntoView({block:'center'});await w(250);const Tr=T.getBoundingClientRect();return JSON.stringify([P('mouseMoved',Tr.left-8,Tr.top-6),...click(Tr.left-8,Tr.top-6)]);"),
+        tws("워드식 표 ⑤ Esc → 범위 풀림", "await w(250);return (!csel()&&!rng())||csel();", None, KEY("Escape", "Escape", 27)),
+        tws("워드식 표 ⑥ 칸 끝에서 → = 옆 칸(c11 → c12)", "await w(250);return fc()==='c12'||JSON.stringify({f:fc(),c:csel()});", _TWCELL("c11"), KEY("End", "End", 35) + KEY("ArrowRight", "ArrowRight", 39)),
+        tws("워드식 표 ⑦ 칸 끝에서 Shift+→ → 범위 c11~c12 · Shift+↓ → 2×2", "await w(250);return csel()==='c11,c12,c21,c22'||csel();",
+            _TWCELL("c11"), KEY("End", "End", 35) + KEY("ArrowRight", "ArrowRight", 39, 8) + KEY("ArrowDown", "ArrowDown", 40, 8)),
+        tws("워드식 표 ⑧ 범위에서 Delete → 고른 칸 글 비움", "await w(350);const v=['c11','c12','c21','c22'].map(ctext);return v.every(x=>x==='')||JSON.stringify(v);", None, KEY("Delete", "Delete", 46)),
+        tws("워드식 표 ⑨ Ctrl+Z 한 번 → 네 칸 모두 돌아옴", "await w(350);const v=['c11','c12','c21','c22'].map(ctext);return v.join()==='1-1,1-2,,2-2'||JSON.stringify(v);", None, _TWZ),
+        tws("워드식 표 ⑩ 빈 칸(c21)에서 Ctrl+A → 표 전체", "await w(300);return (S.csel&&S.csel.ids.length===12)||csel();", _TWCELL("c21"), KEY("a", "KeyA", 65, 2)),
+        tws("워드식 표 ⑪ 행 범위 + Ctrl+B → 고른 칸 모두 굵게(e57e816) · Ctrl+Z",
+            "await w(350);const bold=['c10','c11','c12'].map(c=>{for(const r of B('t1').rows)for(const x of r.cells)if(x.id===c)return x.blocks.every(b=>(b.runs||[]).length&&b.runs.every(r=>r.b));});return bold.every(Boolean)||JSON.stringify(bold);",
+            _TWROW("c10"), KEY("b", "KeyB", 66, 2)),
+        tws("  (Ctrl+Z → 굵게 풀림)", "await w(350);return !B('t1').rows[1].cells[0].blocks[0].runs[0].b||'아직 굵게';", None, _TWZ),
+        tws("워드식 표 ⑫ 범위 복사(copy 이벤트) → 탭 구분 글 · HTML 표(빈 칸 자리 유지)",
+            "await w(300);const dt=new DataTransfer();const ev=new ClipboardEvent('copy',{clipboardData:dt,bubbles:true,cancelable:true});(document.activeElement||document.body).dispatchEvent(ev);"
+            "const t=dt.getData('text/plain'),h=dt.getData('text/html');return (t==='2-0\\t\\t2-2'&&/<table>/.test(h)&&ev.defaultPrevented)||JSON.stringify({t,h:h.slice(0,80),p:ev.defaultPrevented});", _TWROW("c20")),
+        tws("워드식 표 ⑬ 칸(c11)에 탭 구분 글 붙이기 → 오른쪽·아래 칸으로 채움 · Ctrl+Z",
+            "await w(200);const dt=new DataTransfer();dt.setData('text/plain','가\\t나\\n다\\t라');const h=cell('c11').querySelector('.pg-cell')||cell('c11');h.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));await w(500);"
+            "const v=['c11','c12','c21','c22'].map(ctext);return v.join()==='가,나,다,라'||JSON.stringify(v);", _TWCELL("c11")),
+        tws("  (Ctrl+Z → 원래 글)", "await w(350);const v=['c11','c12','c21','c22'].map(ctext);return v.join()==='1-1,1-2,,2-2'||JSON.stringify(v);", None, _TWZ),
+        tws("워드식 표 ⑭ 격자로 표 넣기 - 문단 '사이' 에 커서", "await w(250);return (E.ed.selection()&&E.ed.selection().f.id)==='p1'||'커서 없음';",
+            "const p=q('#ed [data-id=\"p1\"]');p.scrollIntoView({block:'center'});await w(250);const r=p.getBoundingClientRect();return JSON.stringify(click(r.left+20,r.top+r.height/2));", KEY("End", "End", 35)),
+        tws("  (⋯ 더 보기 - 넘쳤을 때만)", "await w(250);return true;", _TWMORE),
+        tws("  ([표] 단추 → 격자 8×10)", "await w(300);return qa('.tpick i').length===80||qa('.tpick i').length;", "await w(150);const [x,y]=mid(q('[data-act=table]'));return JSON.stringify(click(x,y));"),
+        tws("  (격자 2행×3열 위로 움직여 누름 → '사이' 뒤에 2×3 표 · 글자 표시)",
+            "await w(500);return (window.__twl==='2행 × 3열'&&/p t\\w+\\[2x3\\] p/.test(ord())&&!q('.menu'))||JSON.stringify({l:window.__twl,o:ord()});",
+            "await w(200);const g=q('.tpick i[data-r=\"2\"][data-c=\"3\"]');if(!g)return '[]';q('.tpick').addEventListener('mousemove',()=>{window.__twl=(q('.tpick-n')||{}).textContent;});const a=mid(q('.tpick i[data-r=\"1\"][data-c=\"1\"]')),b=mid(g);return JSON.stringify([P('mouseMoved',a[0],a[1]),P('mouseMoved',b[0],b[1]),...click(b[0],b[1])]);"),
+        tws("  (Ctrl+Z → 표 없어짐)", "await w(350);return S.deck.blocks.filter(b=>b.type==='table').length===2||ord();", None, _TWZ),
+        tws("워드식 표 ⑮ 칸 안에서 [표] → 막힘 알림(표 안의 표는 아직 없음) - c11 누름", "await w(300);return true;", _TWCELL("c11")),
+        tws("  (⋯ 더 보기 - 넘쳤을 때만)", "await w(250);return true;", _TWMORE),
+        tws("  ([표] → 알림 · 격자 안 열림)", "await w(400);return (/표 칸 안에서는/.test(toast())&&!q('.tpick'))||toast()||'알림 없음';", "await w(150);const [x,y]=mid(q('[data-act=table]'));return JSON.stringify(click(x,y));"),
+        tws("워드식 표 ⑯ 정렬 - c11 → 속성 [내림차순] → 머리글 그대로 · 3-1, 1-1, (빈) 순 · Ctrl+Z",
+            "await w(300);return true;", _TWCELL("c11")),
+        tws("  (내림차순)", "await w(400);const v=B('t1').rows.map(r=>ctext(r.cells[1].id)).join();return v==='0-1,3-1,1-1,'||v;", _TWBTN("#sp-props [data-pt-act=sort-desc]")),
+        tws("  (Ctrl+Z)", "await w(350);const v=B('t1').rows.map(r=>ctext(r.cells[1].id)).join();return v==='0-1,1-1,,3-1'||v;", None, _TWZ),
+        tws("워드식 표 ⑰ 아래 칸과 합치면 정렬 막힘 · 세로 합침이 걸친 행에서 표 나누기 막힘(알림 · 표 수 그대로) - c11 누름", "await w(300);return true;", _TWCELL("c11")),
+        ]
+
+
+def tword_steps2():
+    return [
+        tws("  (아래 칸과 합치기 누름)", "await w(400);const a=q('#sp-props [data-pt-act=sort-asc]');return (B('t1').rows[1].cells[1].rowspan===2&&a&&a.disabled)||JSON.stringify({rs:B('t1').rows[1].cells[1].rowspan,d:a&&a.disabled});", _TWBTN("#sp-props [data-pt-act=merge-below]")),
+        tws("  (행 2 칸 c20 누름)", "await w(300);return true;", _TWCELL("c20")),
+        tws("  (누름)", "await w(400);return (/세로로 합친 칸/.test(toast())&&S.deck.blocks.filter(b=>b.type==='table').length===2)||JSON.stringify({t:toast(),o:ord()});", _TWBTN("#sp-props [data-pt-act=split-table]")),
+        tws("  (Ctrl+Z → 합침 풀림)", "await w(350);return !(B('t1').rows[1].cells[1].rowspan>1)||'아직 합침';", None, _TWZ),
+        tws("워드식 표 ⑱ 합침 없는 행 3(c30)에서 표 나누기 → 표 둘(사이 빈 문단) · Ctrl+Z", "await w(300);return true;", _TWCELL("c30")),
+        tws("  (누름)", "await w(400);return /^p t1\\[3x3\\] p t\\w+\\[1x3\\] t2/.test(ord())||ord();", _TWBTN("#sp-props [data-pt-act=split-table]")),
+        tws("  (Ctrl+Z)", "await w(350);return /^p t1\\[4x3\\] t2\\[2x2\\] p p$/.test(ord())||ord();", None, _TWZ),
+        tws("워드식 표 ⑲ 표를 글로 - t2 → 속성 [표를 글로] → 문단 2개(칸 = 탭)", "await w(300);return true;", _TWCELL("d00", "t2")),
+        tws("  (누름)", "await w(400);const ps=S.deck.blocks.filter(b=>b.type==='p').map(b=>(b.runs||[]).map(r=>r.t).join('')).filter(t=>t.includes('\\t'));return ps.join('|')==='둘00\\t둘01|둘10\\t둘11'||JSON.stringify(ps);", _TWBTN("#sp-props [data-pt-act=to-text]")),
+        tws("워드식 표 ⑳ 그 두 문단을 끌어 고름 → [표] → [고른 문단을 표로] → 2×2(글 같음)",
+            "await w(300);const s=E.ed.selection();return (s&&s.a.id!==s.f.id)||'고르지 못함';",
+            "const ps=qa('#ed .pg-p').filter(e=>/^둘00.?둘01$|^둘10.?둘11$/.test(e.textContent.replace(/\\s+/g,'.')));if(ps.length<2)return '[]';ps[0].scrollIntoView({block:'center'});await w(250);const a=ps[0].getBoundingClientRect(),b=ps[1].getBoundingClientRect();return JSON.stringify(drag(a.left+2,a.top+a.height/2,60,b.top-a.top));"),
+        tws("  (⋯)", "await w(250);return true;", _TWMORE),
+        tws("  ([표])", "await w(300);return !!q('.menu')||'메뉴 없음';", "await w(150);const [x,y]=mid(q('[data-act=table]'));return JSON.stringify(click(x,y));"),
+        tws("  ([고른 문단을 표로])",
+            "await w(500);const t=S.deck.blocks.find(b=>b.type==='table'&&b.id!=='t1');const g=t&&t.rows.map(r=>r.cells.map(c=>ctext(c.id)).join(',')).join('/');return g==='둘00,둘01/둘10,둘11'||JSON.stringify({g,o:ord()});",
+            "await w(200);const b=qa('.menu button').find(b=>/고른 문단을 표로/.test(b.textContent));if(!b)return '[]';const [x,y]=mid(b);return JSON.stringify(click(x,y));"),
+        tws("워드식 표 ㉑ 행 높이 고르게 - c12 를 세 줄로(Enter) → 행 1~3 가장자리 끌기 → 오른쪽 메뉴 [행 높이 고르게] → 세 행 같은 높이(가장 높은 행) · 다시 눌러도 같음(71a3511)",
+            "await w(350);return ctext('c12')==='1-2|둘|셋'||ctext('c12');", _TWCELL("c12"),
+            KEY("End", "End", 35) + KEY("Enter", "Enter", 13, text="\r") + INS("둘") + KEY("Enter", "Enter", 13, text="\r") + INS("셋")),
+        tws("  (행 1~3 가장자리 끌기 + 오른쪽 클릭)", "await w(350);return csel()==='c10,c11,c12,c20,c21,c22,c30,c31,c32'||csel();",
+            _TWROW("c10", "c30")[:-len("return JSON.stringify(drag(Tr.left-10,a.top+a.height/2,0,b.top-a.top));")] + "const r=cell('c21').getBoundingClientRect();return JSON.stringify([...drag(Tr.left-10,a.top+a.height/2,0,b.top-a.top),P('mousePressed',r.left+10,r.top+5,{button:'right'}),P('mouseReleased',r.left+10,r.top+5,{button:'right'})]);"),
+        tws("  ([행 높이 고르게])",
+            "await w(600);const hs=['r1','r2','r3'].map(id=>Math.round(q('#ed tr[data-id=\"'+id+'\"]:not(.pg-headrep)').getBoundingClientRect().height));const h=B('t1').rows.map(r=>r.h||0);window.__twh=h.join();"
+            "return (hs[0]===hs[1]&&hs[1]===hs[2]&&!h[0]&&h[1]>0&&h[1]===h[2]&&h[2]===h[3])||JSON.stringify({hs,h});",
+            "const b=qa('.menu button').find(b=>/행 높이 고르게/.test(b.textContent));if(!b)return '[]';b.scrollIntoView({block:'nearest'});await w(150);const [x,y]=mid(b);return JSON.stringify(click(x,y));"),
+        tws("  (속성 [행 높이 고르게] 한 번 더 → 같은 값)", "await w(500);const h=B('t1').rows.map(r=>r.h||0).join();return h===window.__twh||JSON.stringify({h,before:window.__twh});", _TWBTN("#sp-props [data-pt-act=even-rows]")),
+        tws("워드식 표 ㉒ 5차 - 선 굵기 1.5 · 줄무늬 있음 · 칸 여백 2 → 모델 line.w · band · pad · 화면 CSS 변수 · 줄무늬 행",
+            "await w(300);return !!q('#sp-props [data-ptn=linew]')||'속성 없음';", _TWCELL("c00")),
+        tws("  (값 넣기)",
+            "const set=async(k,v)=>{const e=q('#sp-props [data-ptn=\"'+k+'\"]');e.value=v;e.dispatchEvent(new Event('change',{bubbles:true}));await w(400);};await set('linew',1.5);await set('pad',2);const b=q('#sp-props [data-pt-band=on]');b&&b.click();await w(400);"
+            "const t=B('t1'),T=tb('t1'),st=T.style,band=qa('#ed tr.pg-bandrow').map(r=>r.dataset.id);"
+            "return ((t.line||{}).w===1.5&&t.pad===2&&t.band===true&&st.getPropertyValue('--tb-w')==='1.5pt'&&st.getPropertyValue('--tb-pad')==='2mm'&&band.join()==='r2')||JSON.stringify({l:t.line,p:t.pad,b:t.band,w:st.getPropertyValue('--tb-w'),pad:st.getPropertyValue('--tb-pad'),band});"),
+        tws("워드식 표 ㉓ 저장됨 · 서버 문서에도 line · pad · band · 행 h(형식 검사 통과)",
+            "await until(()=>!S.dirty&&!S.saving,10000);await w(500);const d=await (await fetch('/api/deck/pgtword',{cache:'no-store'})).json();const t=d.blocks.find(b=>b.id==='t1');"
+            "return (q('#status').textContent==='저장됨'&&(t.line||{}).w===1.5&&t.pad===2&&t.band===true&&t.rows[1].h>0)||JSON.stringify({s:q('#status').textContent,l:t.line,p:t.pad,b:t.band,h:t.rows.map(r=>r.h)});"),
+    ]
+
+
 def tprop_steps():
     return [
         step("표 속성 ① 칸을 고르면 속성 탭에 표 · 행 · 열 · 칸 절(표 2×2 · 1번째 행 · 1번째 열)",
@@ -1633,10 +1756,10 @@ def tprop_steps():
         step("표 속성 ⑤ 아래에 행 넣기 → 3행 · 오른쪽에 열 넣기 → 열 3개(열 비율 그대로 이어받음) · 새 열 지우기 → 2개(c11 은 남음)",
              TP + "await pick('c11');await pt('[data-pt-act=row-below]');const n1=T().rows.length;await pick('c11');await pt('[data-pt-act=col-right]');const c1=T().cols.length,cells=T().rows.map(r=>r.cells.length).join();"
                   "await pick(T().rows[0].cells[1].id);await pt('[data-pt-act=col-del]');const c2=T().cols.length,keep=!!T().rows[0].cells.find(c=>c.id==='c11');return (n1===3&&c1===3&&cells==='3,3,3'&&c2===2&&keep)||JSON.stringify({n1,c1,cells,c2,keep});"),
-        step("표 속성 ⑥ 아래 칸과 합치기 → rowspan 2 · 걸친 행 [지우기]는 막힘(disabled · 이유 title) · 열 넣기도 막힘 · 칸 나누기 → 원래대로",
-             TP + "await pick('c11');await pt('[data-pt-act=merge-below]');const rs=T().rows[0].cells[0].rowspan;await pick('c11');const rd=q('#sp-props [data-pt-act=row-del]'),cr=q('#sp-props [data-pt-act=col-right]');"
-                  "const blocked=rd&&rd.disabled&&/세로로 합친 칸/.test(rd.title)&&cr&&cr.disabled;const n0=T().rows.length;const tried=await pt('[data-pt-act=row-del]');const n1=T().rows.length;"
-                  "await pt('[data-pt-act=split]');const rs2=T().rows[0].cells[0].rowspan;return (rs===2&&blocked&&!tried&&n1===n0&&!(rs2>1))||JSON.stringify({rs,blocked,rdt:rd&&rd.title,tried,n0,n1,rs2});"),
+        step("표 속성 ⑥ 아래 칸과 합치기 → rowspan 2 · 걸친 행 [지우기] · [오른쪽에 넣기]도 이제 됨(500bd9d - 전에는 막힘) · 칸 나누기(기본값 = 원래 크기) → 원래대로",
+             TP + "window.prompt=(m,d)=>d;await pick('c11');await pt('[data-pt-act=merge-below]');const rs=T().rows[0].cells[0].rowspan;await pick('c11');const rd=q('#sp-props [data-pt-act=row-del]'),cr=q('#sp-props [data-pt-act=col-right]');"
+                  "const open=rd&&!rd.disabled&&cr&&!cr.disabled;"
+                  "await pt('[data-pt-act=split]');const rs2=T().rows[0].cells[0].rowspan;return (rs===2&&open&&!(rs2>1))||JSON.stringify({rs,open,rdt:rd&&rd.title,rs2});"),
         step("표 속성 ⑦ 저장된 문서에도 width 60 · align center · 행 h 15 · c22 valign middle(형식 검사 통과)",
              TP + "await until(async()=>!S.dirty&&!S.saving,10000);await w(500);const d=await (await fetch('/api/deck/pgtprop',{cache:'no-store'})).json();const t=d.blocks.find(b=>b.id==='tt');"
                   "const v=(t.rows.flatMap(r=>r.cells).find(c=>c.id==='c22')||{}).valign;return (t.width===60&&t.align==='center'&&t.rows[0].h===15&&v==='middle')||JSON.stringify({w:t.width,a:t.align,h:t.rows.map(r=>r.h),v});"),
@@ -1695,7 +1818,7 @@ def b3_steps():
              "const e1=await ck('[data-po-place=inline]'); await w(500); const n=imgs().length, no=objs().length, res=qa('#ed > .pg-p[data-res]').length; await E.save(); await w(900); const st=q('#status').textContent; const d=await (await fetch('/api/deck/pgimg',{cache:'no-store'})).json(); "
              "return (!e1&&n===1&&no===0&&res===0&&st==='저장됨'&&(d.blocks||[]).filter(b=>b.type==='image').length===1&&!(d.objects||[]).length)||JSON.stringify({e1,n,no,res,st,srv:[(d.blocks||[]).length,(d.objects||[]).length]});"),
         step("표 2차 ① 열 경계 끌기(+60px) - 가까이 가면 pg-colrz · 왼쪽 열이 넓어지고 오른쪽 이웃만 좁아짐 · 표 너비 그대로 · 표 칸에 그림 붙여넣기 → 그 칸 문단에 그림 조각(글자처럼 - PG-126 · 전에는 안내 토스트) · 본문 그림 블록은 늘지 않음",
-             B3PG + B3PNG + "window.prompt=()=>'3×3'; E.ed.focus(); const last=[...q('#ed').children].filter(e=>e.classList.contains('pg-p')).pop(); const rg=document.createRange(); rg.selectNodeContents(last); rg.collapse(false); getSelection().removeAllRanges(); getSelection().addRange(rg); await w(150); q('[data-act=table]').click(); await w(500); "
+             B3PG + B3PNG + "window.prompt=()=>'3×3'; E.ed.focus(); const last=[...q('#ed').children].filter(e=>e.classList.contains('pg-p')).pop(); const rg=document.createRange(); rg.selectNodeContents(last); rg.collapse(false); getSelection().removeAllRanges(); getSelection().addRange(rg); await w(150); q('[data-act=table]').click();await new Promise(r=>setTimeout(r,250));[...document.querySelectorAll('.menu button')].find(b=>b.textContent.trim().startsWith('크기 직접 입력')).click(); await w(500); "
              "const T=()=>S.deck.blocks.find(b=>b.type==='table'); const c0=T().cols.slice(); const t=q('#ed table'), r=t.getBoundingClientRect(); const x1=r.left+r.width/3, y=r.top+r.height/2; const tgt=document.elementFromPoint(x1+1,y); "
              "const mo=(ty,x,el)=>(el||window).dispatchEvent(new MouseEvent(ty,{bubbles:true,cancelable:true,clientX:x,clientY:y,button:0,buttons:ty==='mouseup'?0:1})); "
              "tgt.dispatchEvent(new MouseEvent('mousemove',{bubbles:true,clientX:x1+1,clientY:y})); await w(100); const cls=q('#ed table').classList.contains('pg-colrz'); mo('mousedown',x1+1,tgt); mo('mousemove',x1+61); mo('mouseup',x1+61); await w(400); const c1=T().cols; const tw=q('#ed table').getBoundingClientRect().width/r.width; "
@@ -1797,7 +1920,7 @@ T3 = ("const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.query
 def tbl3_steps():
     return [
         step("표 3차 ① 통째 고르기 - 3×3 표 가운데 칸에서 행 → 3칸 · 열 → 3칸 · 표 전체 → 9칸(td.pg-csel) · 속성 탭 '칸 9개 선택' · 테두리 단추 4개(기본 · 바깥 굵게 · 아래 굵게 · 없음)",
-             T3 + "window.prompt=()=>'3×3'; E.ed.focus(); const p0=q('#ed > .pg-p'); const rg=document.createRange(); rg.selectNodeContents(p0); rg.collapse(false); getSelection().removeAllRanges(); getSelection().addRange(rg); await w(150); q('[data-act=table]').click(); await w(600); "
+             T3 + "window.prompt=()=>'3×3'; E.ed.focus(); const p0=q('#ed > .pg-p'); const rg=document.createRange(); rg.selectNodeContents(p0); rg.collapse(false); getSelection().removeAllRanges(); getSelection().addRange(rg); await w(150); q('[data-act=table]').click();await new Promise(r=>setTimeout(r,250));[...document.querySelectorAll('.menu button')].find(b=>b.textContent.trim().startsWith('크기 직접 입력')).click(); await w(600); "
                   "await foc(4); const e1=await ck('[data-pt-sel=row]'); const row=sel(); await foc(4); const e2=await ck('[data-pt-sel=col]'); const col=sel(); await foc(4); const e3=await ck('[data-pt-sel=table]'); const all=sel(); "
                   "const head=/칸 9개 선택/.test(q('#sp-props').textContent); const bd=qa('#sp-props [data-pt-bd]').map(b=>b.dataset.ptBd+':'+b.textContent.trim()).join(); "
                   "return (!e1&&!e2&&!e3&&T().rows.length===3&&row===3&&col===3&&all===9&&head&&bd==='clear:기본,box:바깥 굵게,bottom:아래 굵게,none:없음')||J({e1,e2,e3,row,col,all,head,bd});"),
@@ -2636,6 +2759,7 @@ def main():
             {"url": "/studio/index.html#pgslide", "wait": 3000, "steps": decknew_steps()},
             {"url": "/studio/page.html?deck=pgside", "wait": 3000, "steps": side_steps()},
             {"url": "/studio/page.html?deck=pgtprop", "wait": 3000, "steps": tprop_steps() + sidew_steps("page")},
+            {"url": "/studio/page.html?deck=pgtword", "wait": 3000, "steps": tword_steps() + tword_steps2()},
             {"url": "/studio/page.html?deck=pgimg", "wait": 3000, "steps": b3_steps()},
             {"url": "/studio/page.html?deck=pgrail", "wait": 3000, "steps": rail_steps()},
             {"url": "/studio/page.html?deck=pgrail2", "wait": 3000, "steps": rail2_steps()},
@@ -2747,6 +2871,9 @@ def main():
         full = page_doc.new_page("pgimg", "그림 배치"); full["blocks"] = B3DOC  # 그림 붙여넣기·배치 · 표 2차(d1dc664)
         st_, r_, _ = call("PUT", "/api/deck/pgimg", full)
         check("그림 배치 시험 문서 pgimg 만들기 200", st_ == 200, (st_, r_))
+        full = page_doc.new_page("pgtword", "워드식 표"); full["blocks"] = TW_DOC  # 워드식 표 다루기(bundle45)
+        st_, r_, _ = call("PUT", "/api/deck/pgtword", full)
+        check("워드식 표 시험 문서 pgtword 만들기 200", st_ == 200, (st_, r_))
         full = page_doc.new_page("pgtprop", "표 속성"); full["blocks"] = TP_DOC  # 표 속성 탭(5c4f9b2)
         st_, r_, _ = call("PUT", "/api/deck/pgtprop", full)
         check("표 속성 시험 문서 pgtprop 만들기 200", st_ == 200, (st_, r_))

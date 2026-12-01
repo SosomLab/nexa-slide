@@ -130,5 +130,22 @@ eq("CSS - 미주 표시(data-enn) · 각주와 같이(1,i) · 묶음(구분선·
   const g = (o) => (P.objectEl({}, { id: "g", type: "image", src: "a.png", w: 40, h: 20, ...o }, { document: { createElement: mk } }).children[0] || { style: {} }).style.opacity;
   eq("objectSvg 8자리 채움·선 그대로 · objectEl 그림 opacity 0.4 → img opacity '0.4' · 1·없음·범위 밖은 없음 (ee68a60)", [(/fill="([^"]+)"/.exec(sv) || [])[1], (/stroke="([^"]+)"/.exec(sv) || [])[1], g({ opacity: 0.4 }), g({ opacity: 0 }), g({ opacity: 1 }), g({}), g({ opacity: 1.5 })],
     ["#eeeeee80", "#0000ff40", "0.4", "0", undefined, undefined, undefined]); }
+// 표 5차(bundle45 · ba54b84) - tableLook 의 CSS 변수 · bandOf(머리글 뺀 짝수 번째) · cellLook 변 개체({w,c,dash}) · none → hidden · thick
+{ const mk = () => { const st = { setProperty(k, v) { this[k] = v; } }; return { style: st }; };
+  const t = mk(); P.tableLook(t, { line: { c: "#1F4E79", w: 1.5 }, pad: 2, headFill: "#ddeeff" });
+  const t0 = mk(); P.tableLook(t0, { line: { c: "red", w: 0 }, pad: -1, headFill: "#ddd" });
+  eq("tableLook - --tb-w 1.5pt · --tb-c · --tb-pad 2mm · --tb-head / 잘못된 값(굵기 0 · 색 이름 · 음수 여백 · 3자리)은 변수 없음",
+    [t.style["--tb-w"], t.style["--tb-c"], t.style["--tb-pad"], t.style["--tb-head"], t0.style["--tb-w"], t0.style["--tb-c"], t0.style["--tb-pad"], t0.style["--tb-head"]],
+    ["1.5pt", "#1F4E79", "2mm", "#ddeeff", undefined, undefined, undefined, undefined]);
+  const rows = [{ id: "h", head: true }, { id: "a" }, { id: "b" }, { id: "c" }, { id: "d" }];
+  eq("bandOf - band true: 머리글 뺀 둘째·넷째 행만 · band 없으면 모두 false", [rows.map((r) => P.bandOf({ band: true, rows }, r)), rows.map((r) => P.bandOf({ rows }, r))],
+    [[false, false, true, false, true], [false, false, false, false, false]]);
+  const td = { style: {} };
+  P.cellLook(td, { border: { top: { w: 2, c: "#ff0000", dash: "dash" }, left: "thick", bottom: "none", right: { dash: "double" } } }, null);
+  const td2 = { style: {} }; P.cellLook(td2, { border: { top: { dash: "dot", c: "blue" }, right: {} } }, null);
+  eq("cellLook - 변 {w2 빨강 dash} → dashed 2pt #ff0000 · thick → solid 1.5pt #333 · none → hidden · {double} → double 2.25pt #333 · {dot 색 이름} → dotted 0.5pt #333 · {} → solid 0.5pt",
+    [td.style.borderTopStyle, td.style.borderTopWidth, td.style.borderTopColor, td.style.borderLeftStyle, td.style.borderLeftWidth, td.style.borderLeftColor, td.style.borderBottomStyle, td.style.borderRightStyle, td.style.borderRightWidth, td.style.borderRightColor,
+      td2.style.borderTopStyle, td2.style.borderTopWidth, td2.style.borderTopColor, td2.style.borderRightStyle, td2.style.borderRightWidth],
+    ["dashed", "2pt", "#ff0000", "solid", "1.5pt", "#333", "hidden", "double", "2.25pt", "#333", "dotted", "0.5pt", "#333", "solid", "0.5pt"]); }
 console.log(fails ? `\n실패 ${fails}` : `\n전부 통과 (${n}사례)`);
 process.exit(fails ? 1 : 0);
