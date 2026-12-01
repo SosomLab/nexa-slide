@@ -959,11 +959,13 @@
     if (!box) {
       box = document.createElement("div"); box.id = "drawHandles"; $("#gridIn").appendChild(box);
       for (const k of NexaObjects.HANDLES) { const h = document.createElement("i"); h.className = "nx-h"; h.dataset.nxh = k; h.title = "끌어서 크기(모서리 = 비율 그대로 · Shift = 풀기)"; if (k === "se") h.id = "drawHandle"; box.appendChild(h); }
+      const rt = document.createElement("i"); rt.className = "drw-rot"; rt.title = "끌어서 회전(Shift = 15° 단위)"; box.appendChild(rt);  // 도형만(그림은 숨긴다)
     }
     box.hidden = !one; if (!one) return;
     const l = one.offsetLeft, t = one.offsetTop, w = one.offsetWidth, h = one.offsetHeight, rot = +one.dataset.rot || 0;
     box.style.transformOrigin = `${l + w / 2}px ${t + h / 2}px`; box.style.transform = rot ? `rotate(${rot}deg)` : "";  // 돌린 도형 - 손잡이도 같이 돈다
-    for (const hd of box.children) { const k = hd.dataset.nxh; hd.style.left = l + (k.includes("w") ? 0 : k.includes("e") ? w : w / 2) + "px"; hd.style.top = t + (k.includes("n") ? 0 : k.includes("s") ? h : h / 2) + "px"; }
+    const rt = box.querySelector(".drw-rot"); if (rt) { rt.hidden = !one.classList.contains("shape"); rt.style.left = l + w / 2 + "px"; rt.style.top = t - 22 + "px"; }
+    for (const hd of box.children) { const k = hd.dataset.nxh; if (!k) continue; hd.style.left = l + (k.includes("w") ? 0 : k.includes("e") ? w : w / 2) + "px"; hd.style.top = t + (k.includes("n") ? 0 : k.includes("s") ? h : h / 2) + "px"; }
   }
   function markDrawings() {
     if (DRW) DRW.select([...(S.drawSel || [])], true);  // 고른 것은 S.drawSel 이 기준(속성 탭·요청·메뉴가 직접 쓴다) - 공용 모듈에 알린다
@@ -972,6 +974,8 @@
     if (window.NexaSheetSide) NexaSheetSide.onSel();
   }
   const drawOf = (id) => (sheet().drawings || []).find((d, i) => drawId(d, i) === String(id));
+  /** 고른 것의 이름 - 모두 도형이면 "도형", 모두 그림이면 "그림", 섞였으면 "그림·도형" */
+  const drawWord = (ids) => { const ks = new Set(ids.map((id) => ((drawOf(id) || {}).type === "shape" ? "도형" : "그림"))); return ks.size > 1 ? "그림·도형" : [...ks][0] || "그림"; };
   const drawIdx = (sh) => (sh.drawings || []).map((d, i) => [drawId(d, i), i]);
   function attachDrawings() {
     const at = (px, axis) => { const A = axis === "c" ? G.colX : G.rowY; let i = 0; while (i + 1 < A.length - 1 && A[i + 1] <= px) i++; return [i, px - A[i]]; };
@@ -1015,10 +1019,52 @@
       onSelect: (ids) => { S.drawSel = ids.length ? new Set(ids) : null; markDrawings(); renderReqTarget(); },
     });
   }
+  /** 도형 회전 손잡이(.drw-rot) 끌기 - 페이지 개체와 같은 규칙: 도형 가운데에서 본 마우스 방향이 위쪽이 되게 · 1° 단위 · 0·90·180·270 근처 3° 는 붙음 · Shift = 15° · Esc = 그만 */
+  function bindDrawRotate() {
+    let rd = null;
+    const show = (a) => { rd.el.style.transform = a ? `rotate(${a}deg)` : ""; const box = $("#drawHandles"); if (box) box.style.transform = a ? `rotate(${a}deg)` : ""; };
+    const end = (apply) => {
+      window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); document.removeEventListener("keydown", onKey, true);
+      const d = rd; rd = null; if (!d) return;
+      if (!apply || d.now === null || d.now === d.rot) {
+        rd = d; show(d.rot); rd = null;
+        if (!apply) { S.drawSel = new Set([d.id]); markDrawings(); renderReqTarget(); }  // Esc - 회전만 그만두고 고르기는 남긴다(공용 모듈의 Esc 가 먼저 받아 풀었으면 다시 고른다)
+        return;
+      }
+      mutate(() => { const o = drawOf(d.id); if (!o) return; if (!o.id) o.id = d.id; if (d.now) o.rot = d.now; else delete o.rot; });
+    };
+    const move = (e) => {
+      if (!rd) return;
+      let a = ((Math.atan2(e.clientY - rd.cy, e.clientX - rd.cx) * 180 / Math.PI + 90) % 360 + 360) % 360;
+      if (e.shiftKey) a = Math.round(a / 15) * 15 % 360;
+      else { a = Math.round(a) % 360; for (const s of [0, 90, 180, 270, 360]) if (Math.abs(a - s) <= 3) a = s % 360; }
+      rd.now = a; show(a);
+    };
+    const up = () => end(true);
+    const onKey = (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); end(false); } };
+    const down = (e) => {
+      const h = e.target.closest && e.target.closest("#drawHandles .drw-rot"); if (!h) return;
+      e.preventDefault(); e.stopPropagation();  // 칸 고르기·그림 끌기로 넘어가지 않게
+      if (e.type !== "pointerdown" || e.button !== 0 || rd || !S.drawSel || S.drawSel.size !== 1) return;
+      const id = [...S.drawSel][0], el = drawEl(id), o = drawOf(id); if (!el || !o || o.type !== "shape") return;
+      const r = el.getBoundingClientRect();  // 돌린 요소의 바깥 사각형 - 가운데는 도형의 가운데와 같다
+      rd = { id, el, cx: r.left + r.width / 2, cy: r.top + r.height / 2, rot: ((+o.rot || 0) % 360 + 360) % 360, now: null };
+      window.addEventListener("pointermove", move); window.addEventListener("pointerup", up); document.addEventListener("keydown", onKey, true);
+    };
+    document.addEventListener("pointerdown", down, true); document.addEventListener("mousedown", down, true);
+    // 도형을 두 번 누르면 속성 탭의 글 칸으로(시트 도형의 글은 속성 탭에서 고친다)
+    $("#gridIn").addEventListener("dblclick", (e) => {
+      const el = e.target.closest && e.target.closest("#draws .drw.shape"); if (!el) return;
+      e.preventDefault(); e.stopPropagation(); document.body.classList.remove("noside");
+      const tab = $("#sideTabs [data-stab=props]"); if (tab) tab.click();
+      setTimeout(() => { const ta = $("#sp-props [data-d=text]"); if (ta) { ta.focus(); ta.select(); } }, 60);
+    }, true);
+  }
   function drawDelete() {
     const ids = new Set(S.drawSel || []); if (!ids.size) return;
+    const kindWord = drawWord([...ids]);
     mutate(() => { const sh = sheet(); sh.drawings = (sh.drawings || []).filter((d, i) => !ids.has(drawId(d, i))); if (!sh.drawings.length) delete sh.drawings; });
-    S.drawSel = null; markDrawings(); renderReqTarget(); toast(`그림 ${ids.size}개를 지웠습니다 (Ctrl+Z 로 되돌리기)`);
+    S.drawSel = null; markDrawings(); renderReqTarget(); toast(`${kindWord} ${ids.size}개를 지웠습니다 (Ctrl+Z 로 되돌리기)`);
   }
   /** 도형(type shape)의 요소 - 모양은 페이지 도형과 같은 함수(NexaPage.objectSvg · mm 기준이라 px → mm 로 바꿔 넘긴다). 회전은 상자째(rot 도 · 시계 방향), 글은 가운데 */
   const SHAPE_KINDS = ["rect", "round", "ellipse"], PX_MM = 25.4 / 96;
@@ -1944,7 +1990,7 @@
   async function loadReqs() { if (RQ) await RQ.load(); }
   function reqTargetRange() { return $("#reqWhole").checked || S.drawSel ? null : rangeName(clampRange(S.sel)); }
   const reqDraws = () => (S.drawSel && !$("#reqWhole").checked ? [...S.drawSel] : null);
-  const drawLabel = (ids) => (ids.length > 1 ? `그림 ${ids[0]} 외 ${ids.length - 1}` : `그림 ${ids[0]}`);
+  const drawLabel = (ids) => (ids.length > 1 ? `${drawWord(ids)} ${ids[0]} 외 ${ids.length - 1}` : `${drawWord(ids)} ${ids[0]}`);
   function renderReqTarget() {
     const t = reqTargetRange(), ds = reqDraws(); $("#reqTarget").textContent = `${sheet().name}${ds ? " · " + drawLabel(ds) : t ? "!" + t : " (탭 전체)"}`;
   }
@@ -2318,6 +2364,7 @@
     const W = $("#gridWrap");
     W.addEventListener("scroll", onGridScroll, { passive: true });
     { let rt = 0; window.addEventListener("resize", () => { if (!S.deck || !sheet().freeze) return; clearTimeout(rt); rt = setTimeout(() => { const was = !!S.fzOff; if (!!effFz(sheet()).off !== was) { renderGrid(); renderSel(); } }, 150); }); }  // 창 크기가 바뀌면 틀 고정을 풀지 다시 본다
+    bindDrawRotate();  // 도형 회전 손잡이 · 두 번 눌러 글 칸으로
     attachDrawings();  // 그림 조작 - onGridDown 보다 먼저 건다(같은 누르기에서 고르기가 먼저)
     W.addEventListener("mousedown", onGridDown);
     W.addEventListener("contextmenu", gridMenu);
