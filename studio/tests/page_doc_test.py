@@ -207,5 +207,20 @@ check("단 너비 - 정규화: 모두 같으면 지움 · 1단이면 지움(검�
 check("단 너비 - columns_of 는 다른 너비일 때만 widths", [c.get("widths") for _, c in P.columns_of(colw({"count": 2, "widths": [2, 1]}, "sec"))] == [None, [2, 1]]
       and "widths" not in P.columns_of(colw({"count": 2, "widths": [1, 1]}))[0][1] and P.col_ratio({"count": 2, "widths": [1, 2]}) == [1, 2] and P.col_ratio({"count": 1, "widths": [1, 2]}) is None)
 
+# 개체 회전 · 모서리 · 그림자(e7081d5 - 슬라이드 요소와 같은 이름·뜻)
+def objd(**kw):  # noqa: E302
+    d = P.new_page("ob", "개체")
+    o = {"id": "o1", "type": "shape", "shape": kw.pop("shape", "rect"), "anchor": d["blocks"][0]["id"], "x": 10, "y": 10, "w": 40, "h": 20}
+    o.update(kw); d["objects"] = [o]
+    return d
+
+
+_okv = [dict(rot=30), dict(rot=-90), dict(rot=3600), dict(rot=12.5), dict(radius=4), dict(radius=0), dict(shape="round", radius=1000), dict(shadow=True), dict(shape="ellipse", rot=45, shadow=True)]
+check("개체 회전·모서리·그림자 - 통과(rot -3600~3600 · 소수 · radius rect/round 0~1000 · shadow true · 타원 회전·그림자)", all(P.validate(objd(**k)) is None for k in _okv), [P.validate(objd(**k)) for k in _okv])
+_badv = [dict(rot=3601), dict(rot="30"), dict(rot=True), dict(shape="line", rot=10), dict(shape="arrow", rot=10), dict(radius=-1), dict(radius=1001), dict(shape="ellipse", radius=3),
+         dict(radius="4"), dict(shadow=False), dict(shadow="yes"), dict(shape="line", shadow=True), dict(shape="arrow", shadow=True)]
+check("개체 회전·모서리·그림자 - 거절(범위 밖 · 글 · bool · 선·화살표 회전·그림자 · radius 음수·1000 넘음·타원 · shadow false/글)", all(isinstance(P.validate(objd(**k)), str) for k in _badv),
+      [(k, P.validate(objd(**k))) for k in _badv if not isinstance(P.validate(objd(**k)), str)])
+
 print(f"\n실패 {len(fails)}" if fails else f"\n전부 통과 ({n}사례)")
 sys.exit(1 if fails else 0)

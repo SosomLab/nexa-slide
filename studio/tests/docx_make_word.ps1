@@ -92,6 +92,8 @@ try {
   $d.Fields.Add($h, 33) | Out-Null  # wdFieldPage
   # 글 상자(떠 있는 개체)
   $tb = $d.Shapes.AddTextbox(1, 300, 120, 150, 50); $tb.TextFrame.TextRange.Text = "글 상자 글"
+  # Word 에서 그림자 · 모서리 조정값을 준 둥근 사각형(msoShapeRoundedRectangle = 5 · e7081d5 - 가져오기 radius · shadow). 회전은 이 PC 의 Word 자동화에서 Rotation 을 적어도 0 으로 남아(XML 에도 없음) 시험하지 못한다
+  $rs = $d.Shapes.AddShape(5, 300, 200, 120, 60); $rs.Shadow.Visible = -1; $rs.Adjustments.Item(1) = 0.25
   # 미주 2개(PG-105) - 문서 끝에 문단 둘을 더하고 각 문단 글 끝에 미주(선택은 각주 이야기 안에 있을 수 있어 본문 범위로 건다 - Endnotes.Add 는 본문에만)
   foreach ($pair in @(@("미주가 붙는 문단", "첫 미주 글"), @("둘째 미주 문단", "둘째 미주 글"))) {
     $d.Content.InsertParagraphAfter(); $last = $d.Paragraphs.Item($d.Paragraphs.Count).Range; $last.InsertBefore($pair[0])
