@@ -966,8 +966,9 @@
     box.hidden = !one; if (!one) return;
     const l = one.offsetLeft, t = one.offsetTop, w = one.offsetWidth, h = one.offsetHeight, rot = +one.dataset.rot || 0;
     box.style.transformOrigin = `${l + w / 2}px ${t + h / 2}px`; box.style.transform = rot ? `rotate(${rot}deg)` : "";  // 돌린 도형 - 손잡이도 같이 돈다
-    const rt = box.querySelector(".drw-rot"); if (rt) { rt.hidden = !one.classList.contains("shape"); rt.style.left = l + w / 2 + "px"; rt.style.top = t - 22 + "px"; }
-    for (const hd of box.children) { const k = hd.dataset.nxh; if (!k) continue; hd.style.left = l + (k.includes("w") ? 0 : k.includes("e") ? w : w / 2) + "px"; hd.style.top = t + (k.includes("n") ? 0 : k.includes("s") ? h : h / 2) + "px"; }
+    const lined = one.classList.contains("lined");  // 선·화살표 - 손잡이는 끝 하나(se) · 회전 손잡이 없음
+    const rt = box.querySelector(".drw-rot"); if (rt) { rt.hidden = !one.classList.contains("shape") || lined; rt.style.left = l + w / 2 + "px"; rt.style.top = t - 22 + "px"; }
+    for (const hd of box.children) { const k = hd.dataset.nxh; if (!k) continue; hd.hidden = lined && k !== "se"; hd.style.left = l + (k.includes("w") ? 0 : k.includes("e") ? w : w / 2) + "px"; hd.style.top = t + (k.includes("n") ? 0 : k.includes("s") ? h : h / 2) + "px"; }
   }
   function markDrawings() {
     if (DRW) DRW.select([...(S.drawSel || [])], true);  // 고른 것은 S.drawSel 이 기준(속성 탭·요청·메뉴가 직접 쓴다) - 공용 모듈에 알린다
@@ -985,7 +986,7 @@
       layers: [$("#gridIn")], selClass: "on", keepFocus: true, step: [1, 8],
       hit: (t) => { if (!t.closest) return null; const im = t.closest("#draws .drw"); if (im) return im.dataset.did; return t.closest("#drawHandles .nx-h") && S.drawSel && S.drawSel.size === 1 ? [...S.drawSel][0] : null; },
       el: drawEl, rect: (id) => { const im = drawEl(id); return im ? { x: im.offsetLeft, y: im.offsetTop, w: im.offsetWidth, h: im.offsetHeight } : { x: HW, y: HH, w: 8, h: 8 }; },
-      scale: () => Z, rules: (id) => { const d = drawOf(id); return d && d.type === "shape" ? { ratio: "shift", min: 8, rot: +d.rot || 0 } : { ratio: "keep", min: 8 }; },  // 도형 = Shift 로 비율 · 그림 = 늘 비율(Shift 로 풀기) - 페이지와 같은 기준
+      scale: () => Z, rules: (id) => { const d = drawOf(id); return d && d.type === "shape" ? (SHAPE_LINES.includes(d.shape) ? { ratio: "shift", min: 0, line: true } : { ratio: "shift", min: 8, rot: +d.rot || 0 }) : { ratio: "keep", min: 8 }; },  // 도형 = Shift 로 비율 · 그림 = 늘 비율(Shift 로 풀기) - 페이지와 같은 기준
       onPress: () => { if (S.edit) endEdit(true); focusGrid(); },
       keys: (e) => !S.edit && !e.isComposing && (document.activeElement === $("#editor") || document.activeElement === document.body),
       keepOn: () => true,  // 칸·머리를 누르면 풀린다(onGridDown) - 속성 탭·메뉴를 누를 때는 그대로 둔다
@@ -1002,7 +1003,7 @@
             const d = sh.drawings[idx.get(id)]; if (!d) continue;
             if (!d.id) d.id = id;  // 고친 그림은 id 를 남긴다(요청 대상이 그대로이게)
             const [c, dx] = at(Math.max(HW, r.x), "c"), [rr, dy] = at(Math.max(HH, r.y), "r"); d.at = key(rr, c); d.dx = Math.round(dx); d.dy = Math.round(dy);
-            if (why === "resize") { d.w = Math.round(r.w); d.h = Math.round(r.h); }
+            if (why === "resize") { d.w = Math.round(r.w); d.h = Math.round(r.h); if (d.type === "shape" && SHAPE_LINES.includes(d.shape) && !d.w && !d.h) d.w = 1; }  // 선 - 한쪽은 0 이어도 되지만 둘 다 0 은 안 된다
           }
         });
       },
@@ -1069,13 +1070,16 @@
     S.drawSel = null; markDrawings(); renderReqTarget(); toast(`${kindWord} ${ids.size}개를 지웠습니다 (Ctrl+Z 로 되돌리기)`);
   }
   /** 도형(type shape)의 요소 - 모양은 페이지 도형과 같은 함수(NexaPage.objectSvg · mm 기준이라 px → mm 로 바꿔 넘긴다). 회전은 상자째(rot 도 · 시계 방향), 글은 가운데 */
-  const SHAPE_KINDS = ["rect", "round", "ellipse"], PX_MM = 25.4 / 96;
+  const SHAPE_KINDS = ["rect", "round", "ellipse", "line", "arrow"], SHAPE_LINES = ["line", "arrow"], PX_MM = 25.4 / 96;
   function shapeHtml(d, id, x, y) {
-    const w = +d.w || 120, h = +d.h || 60, rot = typeof d.rot === "number" && d.rot % 360 ? d.rot : 0;
+    const lined = SHAPE_LINES.includes(d.shape);
+    const w = lined ? Math.max(0, +d.w || 0) : +d.w || 120, h = lined ? Math.max(0, +d.h || 0) : +d.h || 60, rot = !lined && typeof d.rot === "number" && d.rot % 360 ? d.rot : 0;
     const o = { shape: SHAPE_KINDS.includes(d.shape) ? d.shape : "rect", w: w * PX_MM, h: h * PX_MM, fill: d.fill, line: d.line };
+    if (lined && d.flip) o.flip = true;
     if (typeof d.radius === "number") o.radius = d.radius * PX_MM;
     let svg = window.NexaPage ? NexaPage.objectSvg(o, {}) : "";
     svg = svg.replace(/^<svg /, '<svg preserveAspectRatio="none" ' + (d.shadow === true ? 'style="filter:drop-shadow(2px 3px 3px rgba(0,0,0,.3))" ' : ""));
+    if (lined) return `<div class="drw shape lined" data-did="${esc(id)}" title="${d.shape === "arrow" ? "화살표" : "선"} ${esc(id)} - 누르면 고르기 · 끌어서 옮기기 · 끝 손잡이로 길이·기울기" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px">${svg}</div>`;
     return `<div class="drw shape" data-did="${esc(id)}"${rot ? ` data-rot="${rot}"` : ""} title="도형 ${esc(id)} - 누르면 고르기(Ctrl·Shift = 여럿) · 끌어서 옮기기" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px${rot ? `;transform:rotate(${rot}deg)` : ""}">${svg}${d.text ? `<div class="drw-text">${esc(d.text)}</div>` : ""}</div>`;
   }
   /** 도형·글 상자 넣기 - 지금 칸에(그림 넣기와 같은 자리 기준). text 면 글 상자(흰 바탕 사각형 + 글) */
@@ -1083,7 +1087,8 @@
     if (S.edit) endEdit(true);
     const sh = sheet(), have = new Set((sh.drawings || []).map(drawId)); let n = 1; while (have.has("shape" + n)) n++;
     const d = { type: "shape", id: "shape" + n, shape: SHAPE_KINDS.includes(shape) ? shape : "rect", at: key(S.cur.r, S.cur.c), dx: 4, dy: 4, w: 160, h: 80 };
-    if (text) { d.text = "글 상자"; d.fill = "#FFFFFF"; }
+    if (SHAPE_LINES.includes(d.shape)) { d.h = 0; d.dy = 12; }  // 선·화살표 - 가로로 160px
+    else if (text) { d.text = "글 상자"; d.fill = "#FFFFFF"; }
     mutate(() => { (sh.drawings = sh.drawings || []).push(d); });
     S.drawSel = new Set([d.id]); markDrawings(); renderReqTarget();
   }
@@ -2317,6 +2322,7 @@
       ...(cellObj(sheet(), key(S.cur.r, S.cur.c)).note ? [{ label: "메모 지우기", act: () => mutate(() => { const sh = sheet(); eachCell(g, (r, c, k) => { const o = { ...cellObj(sh, k) }; if (o.note) { delete o.note; putCell(sh, k, o); } }); }) }] : []),
       { label: "그림 넣기…", act: pickImages },
       { label: "도형 넣기 - 사각형", act: () => insertShape("rect") }, { label: "도형 넣기 - 둥근 사각형", act: () => insertShape("round") }, { label: "도형 넣기 - 타원", act: () => insertShape("ellipse") },
+      { label: "도형 넣기 - 선", act: () => insertShape("line") }, { label: "도형 넣기 - 화살표", act: () => insertShape("arrow") },
       { label: "글 상자 넣기", act: () => insertShape("rect", true) },
       "-",
       { label: mergeAt(sheet(), S.cur.r, S.cur.c) ? "병합 해제" : "셀 병합", act: toggleMerge },

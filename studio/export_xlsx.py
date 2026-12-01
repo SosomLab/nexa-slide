@@ -436,6 +436,8 @@ def _export(deck, out, macros, tmp):
         if pr.get("fitWidth"):
             ws.fit_to_pages(int(pr["fitWidth"]), 0)
         for dr in t.get("drawings") or []:  # 셀에 고정한 그림(px)
+            if dr.get("type") == "shape" and dr.get("shape") in ("line", "arrow"):
+                continue  # 선·화살표는 내보내지 않는다(XlsxWriter 에 선 도형이 없다 - 알려진 한계)
             if dr.get("type") == "shape" and CELL.match(str(dr.get("at", ""))):
                 # 도형 → 글 상자(XlsxWriter 는 사각형 글 상자만 쓴다 - 둥근 모서리·타원·회전·그림자는 엑셀에서 사각형으로 보인다). 채움·선·글은 옮긴다
                 r0, c0 = xl_cell_to_rowcol(dr["at"])
