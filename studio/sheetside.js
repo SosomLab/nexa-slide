@@ -62,10 +62,11 @@
     const ord = `<div class="pseg"><button data-z="back" title="맨 뒤로">⇊ 맨 뒤</button><button data-z="bwd" title="뒤로">↓ 뒤로</button><button data-z="fwd" title="앞으로">↑ 앞으로</button><button data-z="front" title="맨 앞으로">⇈ 맨 앞</button></div>`;
     if (list.length > 1) {
       const same = (k) => (list.every(([, d]) => d[k] === list[0][1][k]) ? list[0][1][k] : "");
-      return `<div class="sec"><h3>그림 ${list.length}개</h3><div class="hint" style="margin-bottom:8px">${list.map(([id]) => `<code>${esc(id)}</code>`).join(" · ")}</div><div class="pp">
+      const word = new Set(list.map(([, d]) => d.type === "shape")).size > 1 ? "그림·도형" : list[0][1].type === "shape" ? "도형" : "그림";
+      return `<div class="sec"><h3>${word} ${list.length}개</h3><div class="hint" style="margin-bottom:8px">${list.map(([id]) => `<code>${esc(id)}</code>`).join(" · ")}</div><div class="pp">
           <label>크기</label><div class="two"><input type="number" min="8" data-d="w" value="${esc(same("w"))}" placeholder="너비"><span>×</span><input type="number" min="8" data-d="h" value="${esc(same("h"))}" placeholder="높이"></div>
           <label>순서</label>${ord}</div>
-        <div class="row" style="margin-top:10px;gap:6px;flex-wrap:wrap"><button class="chip sm" data-da="req">이 그림들에 요청</button><span style="flex:1"></span><button class="chip sm" data-da="del">지우기</button></div></div>`;
+        <div class="row" style="margin-top:10px;gap:6px;flex-wrap:wrap"><button class="chip sm" data-da="req">고른 ${list.length}개에 요청</button><span style="flex:1"></span><button class="chip sm" data-da="del">지우기</button></div></div>`;
     }
     const [id, d] = list[0];
     if (d.type === "shape") return shapePropsHtml(id, d, ord);
@@ -257,9 +258,9 @@
       { label: one ? "지우기" : `지우기 (${list.length}개)`, key: "Delete", act: () => drawAct("del") }, "-",
       { label: "앞으로 가져오기", act: () => drawOrder("fwd") }, { label: "뒤로 보내기", act: () => drawOrder("bwd") },
       { label: "맨 앞으로", act: () => drawOrder("front") }, { label: "맨 뒤로", act: () => drawOrder("back") }, "-",
-      { label: "원래 크기", disabled: !one || list[0][1].type === "shape", act: () => drawAct("natural") },
+      ...(list.every(([, d]) => d.type === "shape") ? [] : [{ label: "원래 크기", disabled: !one || list[0][1].type === "shape", act: () => drawAct("natural") }]),  // 그림 전용 - 도형만 골랐으면 뺀다
       { label: "이름(id) 바꾸기…", disabled: !one, act: () => drawAct("rename") },
-      { label: "대체 텍스트…", disabled: !one, act: () => drawAct("alt") },
+      ...(list.every(([, d]) => d.type === "shape") ? [] : [{ label: "대체 텍스트…", disabled: !one || list[0][1].type === "shape", act: () => drawAct("alt") }]),
       { label: "속성…", act: () => { document.body.classList.remove("noside"); showTab("props"); } }, "-",
       { label: one ? `이 ${list[0][1].type === "shape" ? "도형" : "그림"}에 요청 메모` : `고른 ${list.length}개에 요청 메모`, act: () => drawAct("req") },
       ...(src ? [{ label: "그림 새 탭에서 열기", act: () => window.open(src, "_blank") }] : []),
