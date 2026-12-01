@@ -118,5 +118,11 @@ eq("CSS - 미주 표시(data-enn) · 각주와 같이(1,i) · 묶음(구분선·
     ["rotate(30deg)", "50% 50%", undefined, undefined, "30", "drop-shadow(2px 3px 3px rgba(0,0,0,.3))"]);
   const b = P.objectEl({}, { id: "o2", type: "shape", shape: "rect", w: 40, h: 20, rot: 360 }, D), c = P.objectEl({}, { id: "o3", type: "shape", shape: "line", w: 40, h: 0, rot: 30, shadow: true }, D);
   eq("objectEl - rot 360(한 바퀴) · 선 도형은 회전·그림자 없음", [b.style.transform, b.dataset.rot, c.style.transform, c.firstElementChild.style.filter], [undefined, undefined, undefined, undefined]); }
+// 그림 개체 회전 · 그림자(f93b9bc) - 상자째 rotate · img 에 drop-shadow
+{ const mk = (tag) => ({ tag, style: {}, dataset: {}, children: [], appendChild(x) { this.children.push(x); } });
+  const e = P.objectEl({}, { id: "g1", type: "image", src: "a.png", w: 40, h: 20, rot: 30, shadow: true }, { document: { createElement: mk } }), img = e.children[0] || { style: {} };
+  const f = P.objectEl({}, { id: "g2", type: "image", src: "a.png", w: 40, h: 20 }, { document: { createElement: mk } }), img2 = f.children[0] || { style: {} };
+  eq("objectEl - 그림 개체 회전 30 · 그림자: 상자 rotate(30deg) · 가운데 기준 · data-rot · img 에 drop-shadow / 없으면 둘 다 없음 (f93b9bc)", [e.style.transform, e.style.transformOrigin, e.dataset.rot, img.style.filter, f.style.transform, img2.style.filter],
+    ["rotate(30deg)", "50% 50%", "30", "drop-shadow(2px 3px 3px rgba(0,0,0,.3))", undefined, undefined]); }
 console.log(fails ? `\n실패 ${fails}` : `\n전부 통과 (${n}사례)`);
 process.exit(fails ? 1 : 0);

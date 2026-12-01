@@ -73,10 +73,11 @@
       if (e.button !== 0 && e.button !== 2) return;
       const id = o.hit(e.target, e); if (id == null) return;
       if (o.onPress) o.onPress(id, e);
-      const add = multi && (e.shiftKey || e.ctrlKey || e.metaKey);
+      const handleEl = e.target.closest && e.target.closest("[data-nxh], .nx-h");
+      const add = multi && !handleEl && (e.shiftKey || e.ctrlKey || e.metaKey);  // 손잡이 위에서는 고르기를 바꾸지 않는다 - Shift 는 비율(크기 조절)
       if (add) select(sel.includes(id) ? sel.filter((x) => x !== id) : [...sel, id]); else if (!sel.includes(id)) select([id]);
       if (e.button !== 0 || add || !sel.includes(id)) return;
-      const handleEl = e.target.closest && e.target.closest("[data-nxh], .nx-h"), handle = handleEl ? handleEl.dataset.nxh || "se" : null;
+      const handle = handleEl ? handleEl.dataset.nxh || "se" : null;
       const ids = (handle ? [id] : sel).filter((x) => !rules(x).locked); if (!ids.length) return;
       e.preventDefault(); if (doc.activeElement && doc.activeElement.blur && !o.keepFocus) doc.activeElement.blur();
       drag = { hit: id, ids, handle, x: e.clientX, y: e.clientY, start: new Map(ids.map((x) => [x, o.rect(x)])), moved: false, last: null };

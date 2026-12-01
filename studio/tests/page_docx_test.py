@@ -221,6 +221,22 @@ check("개체 - 그림자: ln 뒤 effectLst/outerShdw(blurRad 57150 · dist 3434
       and sp[1].find(f"{A}effectLst") is None and ch0.index("ln") < ch0.index("effectLst") and ch0[0] == "xfrm", ch0)
 check("개체 - 선 굵기 1.75pt → ln w 22225 · 글 상자 그대로(txbx)", sp[0].find(f"{A}ln").get("w") == "22225" and ran[0].find(f".//{WPS}txbx") is not None)
 
+# 그림 개체 회전 · 그림자(f93b9bc) - pic:spPr 의 a:xfrm rot · a:effectLst/outerShdw
+gd = P.new_page("gr", "돌린 그림")
+gd["blocks"] = [{"id": "p1", "type": "p", "runs": [{"t": "문단"}]}]
+gd["objects"] = [{"id": "g1", "type": "image", "src": "assets/a.png", "anchor": "p1", "rel": "page", "x": 30, "y": 40, "w": 50, "h": 25, "rot": 30, "shadow": True},
+                 {"id": "g2", "type": "image", "src": "assets/a.png", "anchor": "p1", "rel": "page", "x": 100, "y": 40, "w": 40, "h": 20}]
+check("그림 개체 회전·그림자 - 형식 검사 통과", P.validate(P.normalize(gd)) is None, P.validate(P.normalize(gd)))
+_gimg = {"assets/a.png": (png(4, 2), 400, 200)}
+gx = X.build(gd, images=_gimg)
+gt = ET.fromstring(zipfile.ZipFile(io.BytesIO(gx)).read("word/document.xml").decode("utf-8"))
+PIC = "{http://schemas.openxmlformats.org/drawingml/2006/picture}"
+gsp = [p.find(f"{PIC}spPr") for p in gt.iter(f"{PIC}pic")]
+check("그림 개체 - 회전 30 → pic:spPr a:xfrm rot 1800000 · 그림자 → prstGeom 뒤 effectLst/outerShdw · 없는 그림은 둘 다 없음",
+      len(gsp) == 2 and gsp[0].find(f"{A}xfrm").get("rot") == "1800000" and gsp[0].find(f"{A}effectLst/{A}outerShdw") is not None
+      and [c.tag.split("}")[1] for c in gsp[0]] == ["xfrm", "prstGeom", "effectLst"] and gsp[1].find(f"{A}xfrm").get("rot") is None and gsp[1].find(f"{A}effectLst") is None,
+      [(s.find(f"{A}xfrm").attrib, [c.tag.split("}")[1] for c in s]) for s in gsp])
+
 # 각주 - 글 조각의 fn → 본문의 w:footnoteReference + word/footnotes.xml
 fd = P.new_page("f", "각주")
 fd["blocks"] = [{"id": "p1", "type": "p", "runs": [{"t": "첫 문장"}, {"t": "끝", "fn": "첫째 각주 <글>"}, {"t": " 그리고 둘째", "fn": "둘째 각주"}]},
