@@ -251,6 +251,18 @@ check("개체 회전·모서리·그림자 왕복 - rot 30 · radius 4(rect → 
       and _rb[1]["shape"] == "ellipse" and _rb[1].get("rot") == 270 and "shadow" not in _rb[1] and _rb[2]["shape"] == "round" and "radius" not in _rb[2] and _P2.validate(_P2.normalize(_rr)) is None,
       [{k: o.get(k) for k in ("shape", "rot", "radius", "shadow", "line", "y")} for o in _rb])
 
+# 그림 개체 회전 · 그림자 왕복(f93b9bc)
+_gr = _P2.new_page("gr", "돌린 그림")
+_gr["blocks"] = [{"id": "p1", "type": "p", "runs": [{"t": "첫 문단"}]}]
+_gr["objects"] = [{"id": "g1", "type": "image", "src": "assets/a.png", "anchor": "p1", "rel": "page", "x": 30, "y": 40, "w": 50, "h": 25, "rot": 30, "shadow": True},
+                  {"id": "g2", "type": "image", "src": "assets/a.png", "anchor": "p1", "rel": "para", "x": 5, "y": 2, "w": 40, "h": 20, "rot": 270, "wrap": "topbottom"}]
+_grb = _X2.build(_gr, images={"assets/a.png": (png(4, 2), 400, 200)})
+_grr, _, _grw = I.read(_grb, doc_id="gr", title="돌린 그림")
+_gro = sorted([o for o in _grr.get("objects") or [] if o.get("type") == "image"], key=lambda o: o["w"], reverse=True)
+check("그림 개체 회전·그림자 왕복 - 30° · 그림자 / 270° · 위아래(그림자 없음) · 형식 검사 통과",
+      len(_gro) == 2 and _gro[0].get("rot") == 30 and _gro[0].get("shadow") is True and _gro[1].get("rot") == 270 and "shadow" not in _gro[1] and _gro[1].get("wrap") == "topbottom"
+      and _P2.validate(_P2.normalize(_grr)) is None, [{k: o.get(k) for k in ("w", "rot", "shadow", "wrap")} for o in _gro])
+
 # 떠 있는 그림 왕복(d1dc664) - 쪽 기준 글 앞 · 문단 기준 글 뒤 · 위아래 → 그림 개체(자리·크기·z·wrap·설명 · 매인 문단)
 _fi = _P2.new_page("fi", "떠 있는 그림")
 _fi["blocks"] = [{"id": "p1", "type": "p", "runs": [{"t": "첫 문단"}]}, {"id": "p2", "type": "p", "runs": [{"t": "둘째 문단"}]}]

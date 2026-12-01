@@ -103,6 +103,13 @@ def main():
                      {"id": "r3", "type": "shape", "shape": "rect", "anchor": "p1", "rel": "page", "x": 30, "y": 100, "w": 50, "h": 20, "radius": 4},
                      {"id": "r4", "type": "shape", "shape": "ellipse", "anchor": "p1", "rel": "page", "x": 110, "y": 100, "w": 40, "h": 25, "shadow": True, "line": {"w": 2.5}}]
     docs.append(("회전 도형 문서", d_, None))
+    import base64 as _b64  # 1×1 png
+    _png = _b64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==")
+    d_ = page_doc.new_page("wgrot", "돌린 그림 문서")  # 그림 개체 회전 · 그림자(f93b9bc) - Word 의 그림 Shape.Rotation · Shadow.Visible
+    d_["blocks"] = [{"id": "p1", "type": "p", "runs": [{"t": "돌린 그림이 매인 문단"}]}]
+    d_["objects"] = [{"id": "g1", "type": "image", "src": "assets/a.png", "anchor": "p1", "rel": "page", "x": 30, "y": 40, "w": 50, "h": 25, "rot": 30, "shadow": True},
+                     {"id": "g2", "type": "image", "src": "assets/a.png", "anchor": "p1", "rel": "page", "x": 110, "y": 40, "w": 40, "h": 20, "rot": 270}]
+    docs.append(("돌린 그림 문서", d_, {"assets/a.png": (_png, 100, 50)}))
     d_ = page_doc.new_page("wcols", "다단 문서")  # 다단(PG-101) - 2단 → 구역 나누기(1단)
     d_["page"]["columns"] = {"count": 2, "gap": 8}
     d_["blocks"] = [{"id": f"c{k}", "type": "p", "runs": [{"t": f"2단 문단 {k} " + "가나다라마바사 " * 8}]} for k in range(6)] + \
@@ -146,6 +153,11 @@ def main():
                       json.dumps({k: j.get(k) for k in ("endnotes", "endnoteStyle", "endnoteText", "footnotes")}, ensure_ascii=False))
             if name == "각주 문서":
                 check(f"{name} - Word 각주(Footnotes) 수 = 3", j.get("footnotes") == 3, json.dumps({k: j.get(k) for k in ("footnotes",)}, ensure_ascii=False))
+            if name == "돌린 그림 문서":
+                si = [x.split("|") for x in (j.get("shapeInfo") or [])]
+                rots = sorted(float(x[1]) for x in si if len(x) > 1 and x[1])
+                shd = [x[4] for x in si if len(x) > 4]
+                check(f"{name} - Word 그림 Shape.Rotation 30 · 270 · 그림자 보임 하나(f93b9bc)", 30.0 in rots and 270.0 in rots and shd.count("-1") == 1, json.dumps(j.get("shapeInfo"), ensure_ascii=False))
             if name == "회전 도형 문서":
                 si = [x.split("|") for x in (j.get("shapeInfo") or [])]
                 rots = sorted(float(x[1]) for x in si if len(x) > 1 and x[1])
