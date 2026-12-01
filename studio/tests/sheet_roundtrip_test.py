@@ -127,6 +127,7 @@ def main():
     check("다시 계산해도 같다(가져온 문서)", json.dumps(again["sheets"], ensure_ascii=False, sort_keys=True) == json.dumps(tabs, ensure_ascii=False, sort_keys=True), "")
     shapes_check()
     lines_check()
+    shape_fx_check()
     print("경고:", warnings or "없음")
     print("\n실패:", FAILS or "없음")
     sys.exit(1 if FAILS else 0)
@@ -134,7 +135,7 @@ def main():
 
 def shapes_check():
     """시트 도형(42885fe) → XLSX 글 상자(XlsxWriter insert_textbox) - 자리(at + dx·dy) · 크기 · 채움 · 선 색·굵기·점선 · 선 없음 · 글(줄바꿈 · < & 그대로).
-    한계(기록): 둥근 모서리 · 타원 · 회전 · 그림자 · 투명도(a:alpha)는 나가지 않는다 · 다시 가져오면 도형은 없다(가져오기는 그림만)"""
+    둥근 모서리 · 타원 · 회전 · 그림자 · 투명도는 e58eea3 부터 나간다(shape_fx_check) · 한계: 다시 가져오면 도형은 없다(가져오기는 그림만)"""
     dr = [{"type": "shape", "id": "s1", "shape": "round", "at": "B3", "dx": 4, "dy": 4, "w": 160, "h": 80, "fill": "#EEEEEE80", "text": "가 <b>&\n둘째 줄",
            "line": {"c": "#0000FF40", "w": 2.5, "dash": "dash"}, "rot": 30, "radius": 10, "shadow": True},
           {"type": "shape", "id": "s2", "shape": "ellipse", "at": "F3", "w": 100, "h": 60, "line": None},
@@ -150,7 +151,7 @@ def shapes_check():
         sp = re.search(r"<xdr:spPr>.*?</xdr:spPr>", a, re.S).group(0)
         got.append({"from": re.search(r"<xdr:from><xdr:col>(\d+)</xdr:col><xdr:colOff>(\d+)</xdr:colOff><xdr:row>(\d+)</xdr:row><xdr:rowOff>(\d+)", a).groups(),
                     "ext": re.search(r'<a:ext cx="(\d+)" cy="(\d+)"', sp).groups(), "txBox": 'txBox="1"' in a,
-                    "fill": (re.search(r'^<xdr:spPr>.*?</a:prstGeom>(<a:solidFill><a:srgbClr val="(\w+)"/></a:solidFill>|<a:noFill/>)', sp, re.S) or [None, None, None])[2] or ("none" if re.search(r"</a:prstGeom><a:noFill/>", sp) else None),
+                    "fill": (re.search(r'^<xdr:spPr>.*?</a:prstGeom>(<a:solidFill><a:srgbClr val="(\w+)"(/>|>)|<a:noFill/>)', sp, re.S) or [None, None, None])[2] or ("none" if re.search(r"</a:prstGeom><a:noFill/>", sp) else None),  # srgbClr 안에 a:alpha 가 올 수 있다(e58eea3)
                     "ln": re.search(r'<a:ln w="(\d+)"', sp).group(1), "lnc": (re.search(r'<a:ln [^>]*><a:solidFill><a:srgbClr val="(\w+)"', sp) or [None, None])[1], "lnNone": bool(re.search(r"<a:ln [^>]*><a:noFill/>", sp)),
                     "dash": (re.search(r'prstDash val="(\w+)"', sp) or [None, None])[1], "alpha": "<a:alpha" in sp, "geom": re.search(r'prst="(\w+)"', sp).group(1),
                     "text": re.findall(r"<a:t>([^<]*)</a:t>", a)})
@@ -160,7 +161,8 @@ def shapes_check():
     check("도형 → 채움 EEEEEE · 선 0000FF 2.5pt(31750) 긴 점선 · 글 두 줄(< & 는 글자 그대로) / 선 없음 · 채움 없음 / 빨강 · 기본 선 333333 · 점선 sysDot",
           got[0]["fill"] == "EEEEEE" and got[0]["lnc"] == "0000FF" and got[0]["ln"] == "31750" and got[0]["dash"] == "dash" and got[0]["text"] == ["가 &lt;b&gt;&amp;", "둘째 줄"]
           and got[1]["fill"] == "none" and got[1]["lnNone"] and got[1]["text"] == [] and got[2]["fill"] == "FF0000" and got[2]["lnc"] == "333333" and got[2]["dash"] == "sysDot", got)
-    check("도형 → (한계) 모양은 모두 사각형 · 투명도(a:alpha)는 나가지 않음 - XlsxWriter 3.3 글 상자", all(g["geom"] == "rect" and not g["alpha"] for g in got), got)
+    check("도형 → 모양 = 둥근 모서리 roundRect · 타원 ellipse · 사각형 rect · 투명도(a:alpha)는 반투명인 것만(e58eea3 - 전에는 모두 사각형 · 투명도 없음이 한계였다)",
+          [g["geom"] for g in got] == ["roundRect", "ellipse", "rect"] and [g["alpha"] for g in got] == [True, False, False], [(g["geom"], g["alpha"]) for g in got])
     tabs, _, _ = sheet_import.import_xlsx(out)
     check("도형 → (한계) 다시 가져오면 도형은 없다(가져오기는 그림만)", not tabs[0].get("drawings") and val(tabs[0]["cells"].get("A1")) == "값", tabs[0].get("drawings"))
 
@@ -183,6 +185,106 @@ def lines_check():
           len(anc) == 1 and "<xdr:row>11</xdr:row>" in anc[0] and "남는 도형" in anc[0] and not re.search(r'prst="(line|straightConnector1)"', x), [a[:200] for a in anc])
     tabs, _, _ = sheet_import.import_xlsx(out)
     check("선·화살표 → 파일은 그대로 열린다(값 A1 · 가져오기 오류 없음)", val(tabs[0]["cells"].get("A1")) == "값", tabs[0]["cells"].get("A1"))
+
+
+def _png(path, w=40, h=20):
+    from PIL import Image
+    path.parent.mkdir(parents=True, exist_ok=True)
+    Image.new("RGB", (w, h), (200, 85, 61)).save(path)
+
+
+def _sps(out):
+    """drawing 파일 번호 순 · 그 안 xdr:sp 순서의 (모양 · adj · rot · 채움 alpha · 선 alpha · 그림자 · 점선 · 글)"""
+    with zipfile.ZipFile(out) as z:
+        names = sorted((n for n in z.namelist() if re.fullmatch(r"xl/drawings/drawing\d+\.xml", n)), key=lambda n: int(re.search(r"(\d+)\.xml$", n).group(1)))
+        res = []
+        for n in names:
+            x = z.read(n).decode("utf-8")
+            pics = len(re.findall(r"<xdr:pic>", x))
+            for sp in re.findall(r"<xdr:sp[ >].*?</xdr:sp>", x, re.S):
+                spPr = re.search(r"<xdr:spPr>.*?</xdr:spPr>", sp, re.S).group(0)
+                lnm = re.search(r"<a:ln[ >].*?</a:ln>", spPr, re.S)
+                ln = lnm.group(0) if lnm else ""
+                head = spPr[:lnm.start()] if lnm else spPr
+                res.append({"d": n.rsplit("/", 1)[-1], "pics": pics, "geom": re.search(r'prst="(\w+)"', spPr).group(1), "adj": (re.search(r'name="adj" fmla="val (\d+)"', spPr) or [None, None])[1],
+                            "rot": (re.search(r'<a:xfrm rot="(\d+)"', spPr) or [None, None])[1], "fa": (re.search(r"<a:alpha val=\"(\d+)\"", head) or [None, None])[1],
+                            "la": (re.search(r"<a:alpha val=\"(\d+)\"", ln) or [None, None])[1], "shadow": "<a:outerShdw" in spPr, "dash": (re.search(r'prstDash val="(\w+)"', ln) or [None, None])[1],
+                            "text": re.findall(r"<a:t>([^<]*)</a:t>", sp)})
+        return res, z.testzip()
+
+
+def shape_fx_check():
+    """시트 도형의 XLSX 표현(e58eea3) - XlsxWriter 가 쓴 글 상자(xdr:sp)를 닫은 뒤 XML 에서 고친다: 타원 · 둥근 모서리(adj) · 회전(도 × 60000) · 채움·선 투명도(a:alpha) · 그림자(effectLst).
+    여러 탭 · 그림과 섞인 순서 · 도형 없는 문서는 바이트 그대로 · 글의 & < 줄바꿈"""
+    import time
+    _png(TMP / "assets" / "images" / "p.png")
+    t1 = [{"type": "shape", "id": "s1", "shape": "ellipse", "at": "B2", "w": 120, "h": 60, "rot": 30, "line": {"c": "#0000FF80", "w": 2, "dash": "dash"}},
+          {"type": "image", "id": "i1", "src": "assets/images/p.png", "at": "F2", "w": 40, "h": 20},
+          {"type": "shape", "id": "s2", "shape": "round", "at": "B8", "w": 240, "h": 120, "radius": 20, "rot": 45, "shadow": True, "fill": "#FF000080", "text": "가 & <b>\n둘째"},
+          {"type": "shape", "id": "s3", "shape": "round", "at": "F8", "w": 100, "h": 50},
+          {"type": "shape", "id": "s4", "shape": "rect", "at": "B16", "w": 100, "h": 40, "radius": 0, "rot": 360},
+          {"type": "shape", "id": "s5", "shape": "rect", "at": "F16", "w": 100, "h": 40, "radius": 100}]
+    t3 = [{"type": "image", "id": "i2", "src": "assets/images/p.png", "at": "A1", "w": 40, "h": 20}, {"type": "shape", "id": "s6", "shape": "rect", "at": "C3", "w": 80, "h": 40, "radius": 10, "line": None}]
+    deck = {"id": "fx", "title": "도형 표현", "kind": "sheet", "sheets": [{"id": "t1", "name": "하나", "cells": {"A1": "값"}, "drawings": t1}, {"id": "t2", "name": "둘", "cells": {"A1": 2}},
+                                                                     {"id": "t3", "name": "셋", "cells": {"A1": 3}, "drawings": t3}]}
+    out = TMP / "fx.xlsx"
+    export_xlsx.export(copy.deepcopy(deck), out)
+    sp, bad = _sps(out)
+    g = [(x["d"], x["geom"], x["adj"], x["rot"]) for x in sp]
+    check("도형 표현 - 탭 둘(drawing1 · drawing2) · 그림과 섞여도 쓴 순서대로: 타원 rot 30 · 둥근 adj 20/120=16666 rot 45 · round 기본 adj 16667 · rect radius 0 · rot 360 은 그대로 · rect radius 100 → roundRect 최대 50000 / 셋째 탭 rect radius 10 → adj 25000 · zip 무결",
+          g == [("drawing1.xml", "ellipse", None, "1800000"), ("drawing1.xml", "roundRect", "16666", "2700000"), ("drawing1.xml", "roundRect", "16667", None), ("drawing1.xml", "rect", None, None),
+                ("drawing1.xml", "roundRect", "50000", None), ("drawing2.xml", "roundRect", "25000", None)] and sp[0]["pics"] == 1 and sp[-1]["pics"] == 1 and bad is None, (g, bad))
+    check("도형 표현 - 채움 투명도 #FF000080 → alpha 50196 · 선 투명도 #0000FF80 → 선 alpha · 긴 점선 그대로 · 그림자 effectLst(둥근 것만) · 글 & < 줄바꿈 그대로",
+          sp[1]["fa"] == "50196" and sp[1]["shadow"] and sp[0]["la"] == "50196" and sp[0]["fa"] is None and sp[0]["dash"] == "dash" and not sp[0]["shadow"] and not sp[2]["shadow"]
+          and sp[1]["text"] == ["가 &amp; &lt;b&gt;", "둘째"], [(x["fa"], x["la"], x["shadow"], x["dash"], x["text"]) for x in sp[:3]])
+    tabs, _, _ = sheet_import.import_xlsx(out)
+    check("도형 표현 - 다시 가져오기는 그대로(값 · 그림 · 오류 없음 - 도형 가져오기는 아직 없음)", [val(t["cells"].get("A1")) for t in tabs] == ["값", 2, 3], [t["cells"].get("A1") for t in tabs])
+    # 도형이 없으면 zip 을 다시 쓰지 않는다 - 그림만 있는 문서 · 아무것도 없는 문서는 _shape_fx 전(XlsxWriter 출력)과 같은 바이트
+    calls = []
+    orig = export_xlsx._shape_fx
+    export_xlsx._shape_fx = lambda o, shapes: (calls.append(len(shapes)), orig(o, shapes))[1]
+    try:
+        plain = {"id": "pl", "title": "그림만", "kind": "sheet", "sheets": [{"id": "t1", "name": "가", "cells": {"A1": 1}, "drawings": [{"type": "image", "src": "assets/images/p.png", "at": "B2", "w": 40, "h": 20}]}]}
+        export_xlsx.export(copy.deepcopy(plain), TMP / "pl.xlsx")
+        b1 = (TMP / "pl.xlsx").read_bytes()
+        export_xlsx._shape_fx = lambda o, shapes: calls.append(-1)  # 고치는 단계를 빼고 쓴 것과 비교
+        export_xlsx.export(copy.deepcopy(plain), TMP / "pl0.xlsx")
+        b0 = (TMP / "pl0.xlsx").read_bytes()
+    finally:
+        export_xlsx._shape_fx = orig
+    strip = lambda b: [(i.filename, zipfile.ZipFile(__import__("io").BytesIO(b)).read(i.filename)) for i in zipfile.ZipFile(__import__("io").BytesIO(b)).infolist() if i.filename != "docProps/core.xml"]  # noqa: E731
+    check("도형 없는 문서(그림만) - 고치는 단계를 거쳐도 zip 안 부품이 고치지 않은 것과 같다(시각 docProps/core.xml 제외)", calls[0] == 0 and strip(b1) == strip(b0), calls)
+    # 수가 맞지 않으면(예상 밖) 아무것도 고치지 않는다
+    with zipfile.ZipFile(out) as z:
+        before = {n: z.read(n) for n in z.namelist()}
+    export_xlsx._shape_fx(out, [{"shape": "ellipse"}])  # 글 상자 6개인데 도형 1개 → 안 고침
+    with zipfile.ZipFile(out) as z:
+        after = {n: z.read(n) for n in z.namelist()}
+    check("안전 장치 - 글 상자 수 ≠ 도형 수면 파일을 고치지 않는다", before == after)
+    # 회전 앵커(1d3e847 · bd1363a) - [45,135)·[225,315) 은 엑셀이 앵커 상자를 돌린 상자로 읽는다 → absoluteAnchor(가로·세로 바꾼 ext · 가운데 그대로) · xfrm 은 돌리기 전 그대로 · 그 밖은 twoCellAnchor
+    angs = [0, 44, 45, 90, 134, 135, 224, 225, 314, 315, -45, 405]
+    rd = [{"type": "shape", "id": f"q{i}", "shape": "rect", "at": f"C{3 + i * 8}", "w": 160, "h": 40, "rot": a_} for i, a_ in enumerate(angs)]
+    rd.insert(4, {"type": "image", "id": "qi", "src": "assets/images/p.png", "at": "H3", "w": 40, "h": 20})
+    export_xlsx.export({"id": "rq", "title": "회전", "kind": "sheet", "sheets": [{"id": "t1", "name": "R", "cells": {"A1": 1}, "drawings": rd}]}, TMP / "rot.xlsx")
+    with zipfile.ZipFile(TMP / "rot.xlsx") as z:
+        x = z.read("xl/drawings/drawing1.xml").decode("utf-8")
+    anchors = re.findall(r"<xdr:(twoCellAnchor|absoluteAnchor)[^>]*>(.*?)</xdr:\1>", x, re.S)
+    shp = [(k, b) for k, b in anchors if re.search(r"<xdr:sp[ >]", b)]
+    kinds = [k for k, _ in shp]
+    want = ["absoluteAnchor" if (a_ % 360) in range(45, 135) or (a_ % 360) in range(225, 315) else "twoCellAnchor" for a_ in angs]
+    ab = [b for k, b in shp if k == "absoluteAnchor"]
+    ok_ext = all(re.search(r'<xdr:ext cx="381000" cy="1524000"/>', b) and re.search(r'<a:ext cx="1524000" cy="381000"/>', b) for b in ab)
+    pics = sum(1 for k, b in anchors if "<xdr:pic>" in b)
+    check("회전 앵커 - 45~134°·225~314°(-45 = 315 · 405 = 45 포함)만 absoluteAnchor · 앵커 ext 는 가로·세로 바꿈(40×160px) · xfrm ext 는 돌리기 전(160×40px) · 그림 앵커 그대로 · 도형 수 그대로",
+          kinds == want and ok_ext and pics == 1 and len(shp) == len(angs), {"kinds": kinds, "want": want, "ok_ext": ok_ext, "pics": pics})
+    # 큰 시트에서 zip 다시 쓰기 비용(수치만)
+    big = {"id": "bg", "title": "큰", "kind": "sheet", "sheets": [{"id": "t1", "name": "큰", "cells": {f"{chr(65 + c)}{r + 1}": r * 10 + c for r in range(20000) for c in range(10)},
+                                                              "drawings": [{"type": "shape", "id": "s1", "shape": "ellipse", "at": "B2", "w": 100, "h": 50, "rot": 10}]}]}
+    t0 = time.time(); export_xlsx.export(copy.deepcopy(big), TMP / "big.xlsx"); t_all = time.time() - t0
+    t0 = time.time(); orig(TMP / "big.xlsx", []); t_none = time.time() - t0
+    import io as _io
+    t0 = time.time(); z = zipfile.ZipFile(_io.BytesIO((TMP / "big.xlsx").read_bytes())); _ = [z.read(n) for n in z.namelist()]; t_read = time.time() - t0
+    print(f"  · 큰 시트(20만 칸 · {(TMP / 'big.xlsx').stat().st_size // 1024}KB) 내보내기 {t_all:.2f}초 (zip 을 다시 읽는 데 {t_read:.2f}초 - _shape_fx 의 추가 비용 규모)")
 
 if __name__ == "__main__":
     main()
