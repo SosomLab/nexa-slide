@@ -272,6 +272,10 @@
     if (o.type === "image") {  // 떠 있는 그림 - 상자를 그림으로 채운다(자리·크기·앞뒤는 도형과 같다)
       el.className = "pg-obj image";
       const img = d.createElement("img"); img.src = ctx.asset ? ctx.asset(o.src) : o.src; img.alt = o.alt || ""; img.draggable = false; el.appendChild(img);
+      // 그림 개체의 회전·그림자 - 도형과 같은 필드 · 같은 방식(상자를 통째로 돌린다 · 그림에 drop-shadow)
+      const irot = typeof o.rot === "number" && o.rot % 360 ? o.rot : 0;
+      if (irot) { el.style.transform = `rotate(${f2(irot)}deg)`; el.style.transformOrigin = "50% 50%"; el.dataset.rot = String(f2(irot)); }
+      if (o.shadow === true) img.style.filter = "drop-shadow(2px 3px 3px rgba(0,0,0,.3))";
       return el;
     }
     el.className = "pg-obj " + o.shape;

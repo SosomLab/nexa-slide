@@ -1117,6 +1117,9 @@
       return openMenu(at, [{ h: `그림 · ${r1(o.w)} × ${r1(o.h)} mm` },
         ...PLACES.map(([k, t]) => ({ label: "배치 - " + t + (k === "char" ? "(매인 문단의 처음에 글과 함께)" : k === "inline" ? "(본문 그림으로)" : k === "topbottom" ? "(글을 밀어냄)" : k === "square" ? "(글이 그림 옆으로)" : ""), on: placeOf(o) === k, act: () => placeImage(id, k) })),
         ...(placeOf(o) === "square" ? [{ label: o.side === "right" ? "왼쪽에 놓기" : "오른쪽에 놓기", act: () => set({ side: o.side === "right" ? undefined : "right" }) }] : []), "-",
+        { h: "회전 " + (o.rot || 0) + "°" }, ...[0, 90, 180, 270].map((r) => ({ label: "회전 " + r + "°", on: (o.rot || 0) === r, act: () => set({ rot: r || undefined }) })),
+        { label: "오른쪽으로 15°", act: () => set({ rot: (((o.rot || 0) + 15) % 360 + 360) % 360 || undefined }) }, { label: "왼쪽으로 15°", act: () => set({ rot: (((o.rot || 0) - 15) % 360 + 360) % 360 || undefined }) },
+        { label: "그림자", on: o.shadow === true, act: () => set({ shadow: o.shadow === true ? undefined : true }) }, "-",
         { label: "문단을 따라 움직임(문단 기준)", on: o.rel === "para", act: toRel }, "-", { label: "지우기", key: "Del", act: () => changeObj(id, () => null) }]);
     }
     const items = [{ h: `${Array.isArray(o.blocks) ? "글 상자 · " : ""}${name} · ${r1(o.w)} × ${r1(o.h)} mm` }];
@@ -1264,6 +1267,8 @@
         ${placeOf(o) === "square" ? `<label>놓는 쪽</label>${seg("po-side", [["left", "왼쪽"], ["right", "오른쪽"]], o.side === "right" ? "right" : "left")}` : ""}
         <label>가로 위치</label>${num("x", r1(o.x))}<label>세로 위치</label>${num("y", r1(o.y))}<label>너비</label>${num("w", r1(o.w))}<label>높이</label>${num("h", r1(o.h))}
         <label>기준</label><div>${o.rel === "para" ? "문단(문단을 따라 움직임)" : "쪽"} <span class="hint">· mm</span></div>
+        <label>회전(°)</label>${num("rot", o.rot || 0, 1)}
+        <label>그림자</label>${seg("po-shadow", [["", "없음"], ["1", "있음"]], o.shadow === true ? "1" : "")}
         <div class="full"><button class="chip sm" data-po-more="1">더 보기(메뉴)…</button> <button class="chip sm" data-po-del="1">지우기</button></div>
         <div class="full hint">끌어서 옮기고 모서리로 크기를 바꿉니다(비율 유지 · Shift 로 풀기). 글 뒤의 그림은 Alt+누르기로 고릅니다.</div></div></div>`;
     } else if (o) {
