@@ -913,7 +913,7 @@
   }
   /** 격자 → 탭 구분 글(엑셀 규칙 - 탭·줄바꿈·따옴표가 든 칸은 "…" 로 감싸고 " 는 "") */
   const gridTsv = (grid) => grid.map((row) => row.map((v) => (/[\t\n"]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v)).join("\t")).join("\n");
-  const gridHtml = (grid) => "<table>" + grid.map((row) => "<tr>" + row.map((v) => "<td>" + esc(v).replace(/\n/g, "<br>") + "</td>").join("") + "</tr>").join("") + "</table>";
+  const gridHtml = (grid) => "<table>" + grid.map((row) => "<tr>" + row.map((v) => "<td>" + esc(v).replace(/\n/g, '<br style="mso-data-placement:same-cell">') + "</td>").join("") + "</tr>").join("") + "</table>";  // 칸 안 줄바꿈 - 엑셀이 아래 행으로 나누지 않게(엑셀이 쓰는 표기 · 워드·브라우저에는 그냥 줄바꿈)
   /** 탭 구분 글 → 격자("…" 로 감싼 칸 안의 탭·줄바꿈·"" 처리) */
   function parseTsv(text) {
     const rows = [[]]; let cur2 = "", q = false; text = String(text).replace(/\r\n?/g, "\n");
