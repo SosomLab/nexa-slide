@@ -430,15 +430,18 @@
       drawChkBox(); return;
     }
     const b = boxOf(el), hs = 11 / scale, bw = 2 / scale;
-    let h = `<div class="selbox${el.locked ? " locked" : ""}${S.mode === "pick" ? " pick" : ""}" style="left:${b.x - bw}px;top:${b.y - bw}px;width:${b.w + 2 * bw}px;height:${b.h + 2 * bw}px;border-width:${bw * (S.mode === "pick" ? 1.5 : 1)}px"></div>`;
+    const rotv = ROTATABLE(el) && (+el.rot || 0) % 360 ? +el.rot : 0;  // 돌린 요소 - 선택 상자·손잡이를 요소 가운데 기준으로 같이 돌린다(페이지·시트와 같은 기준)
+    let h = (rotv ? `<div class="selrot" style="position:absolute;left:0;top:0;width:0;height:0;transform-origin:${b.x + b.w / 2}px ${b.y + b.h / 2}px;transform:rotate(${rotv}deg)">` : "") + `<div class="selbox${el.locked ? " locked" : ""}${S.mode === "pick" ? " pick" : ""}" style="left:${b.x - bw}px;top:${b.y - bw}px;width:${b.w + 2 * bw}px;height:${b.h + 2 * bw}px;border-width:${bw * (S.mode === "pick" ? 1.5 : 1)}px"></div>`;
     if (isTbl(el)) h += cellSelHtml(el) + gutterHtml(el);
     if (!el.locked && S.mode === "edit") {
       const pts = isLine(el) ? [["p1", el.x1, el.y1], ["p2", el.x2, el.y2]]
         : [["nw", b.x, b.y], ["n", b.x + b.w / 2, b.y], ["ne", b.x + b.w, b.y], ["e", b.x + b.w, b.y + b.h / 2],
            ["se", b.x + b.w, b.y + b.h], ["s", b.x + b.w / 2, b.y + b.h], ["sw", b.x, b.y + b.h], ["w", b.x, b.y + b.h / 2]];
       h += pts.map(([d, x, y]) => `<div class="hd" data-h="${d}" style="left:${x - hs / 2}px;top:${y - hs / 2}px;width:${hs}px;height:${hs}px;border-width:${bw}px;cursor:${d.length === 2 && d[0] !== "p" ? d + "-resize" : d === "n" || d === "s" ? "ns-resize" : d === "e" || d === "w" ? "ew-resize" : "move"}"></div>`).join("");
+      // 회전 손잡이 - 위쪽 가운데 바깥(페이지·시트와 같은 자리 · 같은 규칙: NexaObjects.rotator). 돌릴 수 있는 요소만
+      if (ROTATABLE(el)) h += `<div class="hdrot" title="끌어서 회전(Shift = 15° 단위)" style="position:absolute;background:#fff;border:${bw}px solid var(--p);border-radius:50%;pointer-events:auto;cursor:grab;left:${b.x + b.w / 2 - hs / 2}px;top:${b.y - 24 / scale - hs / 2}px;width:${hs}px;height:${hs}px"></div>`;
     }
-    ov.innerHTML = h + (drag && drag.mode === "marquee" ? marqueeHtml() : ""); drawChkBox();
+    ov.innerHTML = h + (rotv ? "</div>" : "") + (drag && drag.mode === "marquee" ? marqueeHtml() : ""); drawChkBox();
   }
   function marqueeHtml() {
     const m = drag.box, bw = 1 / scale;
@@ -1975,6 +1978,11 @@ ${names}
       const pic = el.type === "image" || el.type === "icon";
       if (pic && h.length === 2 && !e.shiftKey) { const ratio = o.w / o.h, w = Math.max(4, x2 - x1), hh = w / ratio; if (h.includes("n")) y1 = y2 - hh; else y2 = y1 + hh; }  // 그림 = 모서리에서 비율 유지(Shift 로 풀기)
       else if (!pic && e.shiftKey && o.w > 0 && o.h > 0) { const r = NexaObjects.resize({ x: o.x, y: o.y, w: o.w, h: o.h }, h, dx, dy, { keep: true, min: 4 }); x1 = r.x; y1 = r.y; x2 = r.x + r.w; y2 = r.y + r.h; }  // 도형 = Shift 로 비율 유지
+      const rot0 = ROTATABLE(el) && (+o.rot || 0) % 360 ? +o.rot : 0;
+      if (rot0) {  // 돌린 요소 - 끈 거리를 요소의 축으로 돌려 계산한다(공용 NexaObjects.resizeRot - 반대쪽 모서리가 화면에서 제자리). 격자 맞춤은 하지 않는다(축이 기울어 있다)
+        const r = NexaObjects.resizeRot({ x: o.x, y: o.y, w: o.w, h: o.h }, h, dx, dy, rot0, { keep: pic ? h.length === 2 && !e.shiftKey : e.shiftKey, min: 4 });
+        x1 = r.x; y1 = r.y; x2 = r.x + r.w; y2 = r.y + r.h;
+      }
       el.x = Math.round(Math.min(x1, x2 - 4)); el.y = Math.round(Math.min(y1, y2 - 4)); el.w = Math.round(Math.max(4, x2 - x1)); el.h = Math.round(Math.max(4, y2 - y1));
       if (el.type === "group" && o.children) {  // 묶음 크기 조절 - 자식 위치·크기를 비율로(글자 크기는 그대로)
         const sx = el.w / (o.w || 1), sy = el.h / (o.h || 1);
@@ -3169,6 +3177,13 @@ ${names}
     // 캔버스
     const stage = $("#stage"), vp = $("#vpEdit");
     stage.addEventListener("pointerdown", onDown);
+    // 회전 손잡이 - 규칙은 공용(NexaObjects.rotator - 페이지·시트와 같은 것). 여기는 슬라이드 고유: 끄는 동안 요소를 다시 그리고, 놓으면 끌기와 같은 길로 기록한다
+    NexaObjects.rotator({
+      find: (e) => (S.mode === "edit" && !S.editing && e.target.closest ? e.target.closest("#ov .hdrot") : null),
+      target: () => { const el = selEl(); if (!el || el.locked || !ROTATABLE(el) || isMulti()) return null; const node = $(`#host .rs-el[data-id="${CSS.escape(el.id)}"]`); return node ? { id: el.id, el: node, rot: +el.rot || 0, before: deckJson() } : null; },
+      show: (t, a) => { const el = elById(t.id); if (!el) return; if (a) el.rot = a; else delete el.rot; renderElementDom(el); drawSel(); },
+      commit: (t) => { HIST.push("drag", t.before); afterChange(); },
+    });
     vp.addEventListener("pointerdown", (e) => { if (e.target === vp || e.target.id === "stageWrap") { if (spaceDown || e.button === 1) onDown(e); else { select(null); closeMemo(); } } });
     window.addEventListener("pointermove", onMove); window.addEventListener("pointerup", onUp);
     stage.addEventListener("dblclick", (e) => { if (S.mode !== "edit") return; const n = topEl(e.target); if (!n) return; const el = elById(n.dataset.id); if (isTbl(el)) { const rc = cellAt(el, toSlide(e)); if (rc) { select(el.id); startCellEdit(el, rc); return; } } select(n.dataset.id); startEdit(selEl()); });
