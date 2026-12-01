@@ -272,6 +272,66 @@ def export(deck, out, macros=True):
         return _export(deck, out, macros, tmp)
 
 
+_SHADOW = ('<a:effectLst><a:outerShdw blurRad="57150" dist="34343" dir="3378000" algn="ctr" rotWithShape="0"><a:srgbClr val="000000"><a:alpha val="30000"/></a:srgbClr></a:outerShdw></a:effectLst>')
+
+
+def _shape_sp(block, dr):
+    """글 상자 하나(<xdr:sp>…</xdr:sp>)를 도형 dr 의 모양으로 고친 글 - 타원 · 둥근 모서리 · 회전 · 투명도 · 그림자(페이지 DOCX 와 같은 값)"""
+    import re
+    shape = dr.get("shape")
+    w, h = float(dr.get("w") or 120), float(dr.get("h") or 60)
+    geom = None
+    if shape == "ellipse":
+        geom = '<a:prstGeom prst="ellipse"><a:avLst/></a:prstGeom>'
+    elif shape in ("rect", "round"):
+        rad = dr.get("radius")
+        ok = isinstance(rad, (int, float)) and not isinstance(rad, bool)
+        adj = int(min(50000, max(0, float(rad) / max(0.01, min(w, h)) * 100000))) if ok else (16667 if shape == "round" else 0)
+        if adj > 0:
+            geom = f'<a:prstGeom prst="roundRect"><a:avLst><a:gd name="adj" fmla="val {adj}"/></a:avLst></a:prstGeom>'
+    if geom:
+        block = block.replace('<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>', geom, 1)
+    rot = dr.get("rot")
+    if isinstance(rot, (int, float)) and not isinstance(rot, bool) and rot % 360:
+        block = block.replace("<a:xfrm>", f'<a:xfrm rot="{round(float(rot) % 360 * 60000)}">', 1)
+
+    def alpha(part, c):  # 그 조각의 첫 srgbClr 에 a:alpha
+        m = re.fullmatch(r"#[0-9a-fA-F]{6}([0-9a-fA-F]{2})", str(c or "").strip())
+        a = round(int(m.group(1), 16) / 255 * 100000) if m else 100000
+        return re.sub(r'<a:srgbClr val="([0-9A-Fa-f]{6})"/>', lambda g: f'<a:srgbClr val="{g.group(1)}"><a:alpha val="{a}"/></a:srgbClr>', part, count=1) if a < 100000 else part
+    i = block.find("<a:ln")
+    j = block.find("</a:ln>", i) if i >= 0 else -1
+    if i >= 0 and j >= 0:
+        ln = dr.get("line") if isinstance(dr.get("line"), dict) else {}
+        head, line, tail = block[:i], block[i:j + 7], block[j + 7:]
+        block = alpha(head, dr.get("fill")) + alpha(line, ln.get("c")) + (_SHADOW if dr.get("shadow") is True else "") + tail
+    return block
+
+
+def _shape_fx(out, shapes):
+    """닫힌 xlsx 의 drawing XML 에서 글 상자(xdr:sp)를 쓴 순서대로 도형 모양으로 고친다. 글 상자 수가 도형 수와 다르면(예상 밖) 아무것도 고치지 않는다."""
+    import io
+    import re
+    import zipfile
+    if not shapes:
+        return
+    data = Path(out).read_bytes()
+    zin = zipfile.ZipFile(io.BytesIO(data))
+    names = sorted((n for n in zin.namelist() if re.fullmatch(r"xl/drawings/drawing\d+\.xml", n)), key=lambda n: int(re.search(r"(\d+)", n.rsplit("/", 1)[-1]).group(1)))
+    texts = {n: zin.read(n).decode("utf-8") for n in names}
+    pat = re.compile(r"<xdr:sp[ >].*?</xdr:sp>", re.S)
+    if sum(len(pat.findall(t)) for t in texts.values()) != len(shapes):
+        return
+    it = iter(shapes)
+    fixed = {n: pat.sub(lambda m: _shape_sp(m.group(0), next(it)), t) for n, t in texts.items()}
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zout:
+        for info in zin.infolist():
+            zout.writestr(info, fixed[info.filename].encode("utf-8") if info.filename in fixed else zin.read(info.filename))
+    zin.close()
+    Path(out).write_bytes(buf.getvalue())
+
+
 def _shape_rgb(c):
     """도형 색 "#RRGGBB" / "#RRGGBBAA" → ("#RRGGBB", 투명도 0~100) · 그 밖(없음·토큰)은 None"""
     import re
@@ -282,6 +342,7 @@ def _shape_rgb(c):
 
 
 def _export(deck, out, macros, tmp):
+    shape_fx = []  # 내보낸 도형(쓴 순서) - 닫은 뒤 _shape_fx 가 drawing XML 을 고친다
     import copy
     deck = copy.deepcopy(deck)
     sheet_calc.recalc(deck)  # 수식 계산값 캐시 - AI 세션이 f 만 쓴 칸도 뷰어·미리보기에서 0 이 아니라 값이 보이게(엑셀은 열 때 다시 계산)
@@ -454,6 +515,7 @@ def _export(deck, out, macros, tmp):
                     if ln.get("dash") in ("dash", "dot"):
                         opt["line"]["dash_type"] = "dash" if ln["dash"] == "dash" else "round_dot"
                 ws.insert_textbox(r0, c0, str(dr.get("text") or ""), opt)
+                shape_fx.append(dr)  # 닫은 뒤 drawing XML 에서 모양·회전·투명도·그림자를 고친다(_shape_fx - 쓴 순서 그대로)
                 continue
             p = sheet_theme.image_path(theme, dr.get("src")) if dr.get("type") == "image" else None
             if not p or not CELL.match(str(dr.get("at", ""))):
@@ -469,6 +531,7 @@ def _export(deck, out, macros, tmp):
             ws.merge_range(r1, c1, r2, c2, "", None)
     define_names(wb, deck)
     wb.close()
+    _shape_fx(out, shape_fx)
     return out
 
 
