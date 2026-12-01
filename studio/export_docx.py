@@ -75,6 +75,14 @@ class Ctx:
         m = re.fullmatch(r"#?([0-9a-fA-F]{3})", c.strip())
         return "".join(ch * 2 for ch in m.group(1)).upper() if m else None
 
+    def color_alpha(self, c):
+        """색 → (RRGGBB, a:alpha 요소 글). "#RRGGBBAA" 의 끝 두 자리 = 불투명도(슬라이드와 같은 표기) - 불투명이면 요소 글은 빈 글"""
+        m = re.fullmatch(r"#?([0-9a-fA-F]{6})([0-9a-fA-F]{2})", c.strip()) if isinstance(c, str) and c not in self.colors else None
+        if not m:
+            return self.color(c), ""
+        a = round(int(m.group(2), 16) / 255 * 100000)
+        return m.group(1).upper(), (f'<a:alpha val="{a}"/>' if a < 100000 else "")
+
     def rel(self, typ, target, external=False):
         rid = f"rId{len(self.rels) + 10}"
         self.rels.append((rid, typ, target, external))
@@ -193,6 +201,11 @@ def _para(b, ctx, num=None, style_ids=None):
     return f"<w:p>{_ppr(b, ctx, num, style_ids)}{objs}{_runs(b.get('runs'), ctx)}</w:p>"
 
 
+def _srgb(val, alpha=""):
+    """a:srgbClr - 투명도(a:alpha 요소 글)가 있으면 안에 넣고, 없으면 닫힌 요소로"""
+    return f'<a:srgbClr val="{val}">{alpha}</a:srgbClr>' if alpha else f'<a:srgbClr val="{val}"/>'
+
+
 def _object(o, ctx):
     """개체 → 떠 있는 도형(wp:anchor + wps:wsp). 자리 = 쪽의 왼쪽 위(rel page) 또는 매인 문단의 왼쪽 위(rel para)에서 잰 mm."""
     if o.get("type") == "image":
@@ -202,14 +215,15 @@ def _object(o, ctx):
     lined = shape in page_doc.OBJ_LINES
     cx, cy = int(o["w"] * EMU), int(o["h"] * EMU)
     para = o.get("rel") == "para"
-    fill = ctx.color(o.get("fill")) if not lined else None
+    fill, fill_a = ctx.color_alpha(o.get("fill")) if not lined else (None, "")
     ln = o.get("line", {}) if "line" in o else {}
     if ln is None:
         line = "<a:ln><a:noFill/></a:ln>"
     else:
         dash = f'<a:prstDash val="{DASH[ln["dash"]]}"/>' if ln.get("dash") in DASH else ""
         tail = '<a:tailEnd type="triangle"/>' if shape == "arrow" else ""
-        line = f'<a:ln w="{int(float(ln.get("w", 1)) * 12700)}"><a:solidFill><a:srgbClr val="{ctx.color(ln.get("c")) or "333333"}"/></a:solidFill>{dash}{tail}</a:ln>'
+        lc, lc_a = ctx.color_alpha(ln.get("c"))
+        line = f'<a:ln w="{int(float(ln.get("w", 1)) * 12700)}"><a:solidFill>{_srgb(lc or "333333", lc_a if lc else "")}</a:solidFill>{dash}{tail}</a:ln>'
     text = ""
     if o.get("blocks") and not lined:
         ctx.no_notes += 1
@@ -232,7 +246,7 @@ def _object(o, ctx):
             f'<wp:extent cx="{cx}" cy="{cy}"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/><wp:docPr id="{ctx.pic}" name="Shape {ctx.pic}"/><wp:cNvGraphicFramePr/>'
             f'<a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp>{"<wps:cNvCnPr/>" if lined else "<wps:cNvSpPr/>"}'
             f'<wps:spPr><a:xfrm{xattr}><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm><a:prstGeom prst="{prst}">{av}</a:prstGeom>'
-            f'{f"<a:solidFill><a:srgbClr val={chr(34)}{fill}{chr(34)}/></a:solidFill>" if fill else "<a:noFill/>"}{line}{shadow}</wps:spPr>{text}'
+            f'{f"<a:solidFill>{_srgb(fill, fill_a)}</a:solidFill>" if fill else "<a:noFill/>"}{line}{shadow}</wps:spPr>{text}'
             f'<wps:bodyPr rot="0" vert="horz" wrap="square" lIns="{pad}" tIns="{pad}" rIns="{pad}" bIns="{pad}" anchor="{anchor}"><a:noAutofit/></wps:bodyPr>'
             f'</wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>')
 
@@ -259,6 +273,8 @@ def _object_image(o, ctx):
     # 회전·그림자 - 도형(_object)과 같은 값(a:xfrm rot = 도 × 60000 · a:effectLst/a:outerShdw)
     rot = round(float(o.get("rot", 0)) % 360 * 60000)
     xattr = f' rot="{rot}"' if rot else ""
+    op = o.get("opacity")
+    amt = f'<a:alphaModFix amt="{round(float(op) * 100000)}"/>' if isinstance(op, (int, float)) and not isinstance(op, bool) and 0 <= op < 1 else ""  # 그림 투명도
     shadow = ('<a:effectLst><a:outerShdw blurRad="57150" dist="34343" dir="3378000" algn="ctr" rotWithShape="0"><a:srgbClr val="000000"><a:alpha val="30000"/></a:srgbClr></a:outerShdw></a:effectLst>'
               if o.get("shadow") is True else "")
     return (f'<w:r><w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="{251658240 + ctx.pic}" behindDoc="{1 if o.get("z") == "behind" else 0}" locked="0" layoutInCell="1" allowOverlap="1">'
@@ -266,7 +282,7 @@ def _object_image(o, ctx):
             f'<wp:positionV relativeFrom="{"paragraph" if para else "page"}"><wp:posOffset>{int(o["y"] * EMU)}</wp:posOffset></wp:positionV>'
             f'<wp:extent cx="{cx}" cy="{cy}"/><wp:effectExtent l="0" t="0" r="0" b="0"/>{wrap}<wp:docPr id="{ctx.pic}" name="Picture {ctx.pic}" descr="{alt}"/><wp:cNvGraphicFramePr/>'
             f'<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="{ctx.pic}" name="{name}"/><pic:cNvPicPr/></pic:nvPicPr>'
-            f'<pic:blipFill><a:blip r:embed="{rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm{xattr}><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm>'
+            f'<pic:blipFill><a:blip r:embed="{rid}">{amt}</a:blip><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm{xattr}><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm>'
             f'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>{shadow}</pic:spPr></pic:pic></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>')
 
 
