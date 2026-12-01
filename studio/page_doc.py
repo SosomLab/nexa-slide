@@ -346,6 +346,16 @@ def _check_blocks(bs, where, styles, depth=0):
             num = lambda x: isinstance(x, (int, float)) and not isinstance(x, bool)  # noqa: E731
             if "width" in b and not (num(b["width"]) and 10 <= b["width"] <= 100):
                 return f"{w}: 표 width 는 10~100(본문 너비의 %)"
+            hexc = lambda x: isinstance(x, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", x) is not None  # noqa: E731
+            ln = b.get("line")  # 표의 선 - 색 · 굵기(pt). 적지 않으면 기본(.5pt 회색)
+            if ln is not None and (not isinstance(ln, dict) or any(k not in ("c", "w") for k in ln) or ("c" in ln and not hexc(ln["c"])) or ("w" in ln and not (num(ln["w"]) and 0.25 <= ln["w"] <= 6))):
+                return f"{w}: 표 line = {{c: #RRGGBB, w: 0.25~6(pt)}}"
+            if "pad" in b and not (num(b["pad"]) and 0 <= b["pad"] <= 10):
+                return f"{w}: 표 pad 는 0~10(mm · 칸 여백)"
+            if "band" in b and b["band"] is not True:
+                return f"{w}: 표 band = true(줄무늬 - 끄려면 필드를 뺀다)"
+            if "headFill" in b and not hexc(b["headFill"]):
+                return f"{w}: 표 headFill = #RRGGBB(머리글 행 바탕)"
             for row in rows:
                 if not isinstance(row, dict) or not isinstance(row.get("cells"), list):
                     return f"{w}: 행은 {{id, cells}}"
@@ -361,8 +371,10 @@ def _check_blocks(bs, where, styles, depth=0):
                     if c.get("valign", "top") not in ("top", "middle", "bottom"):
                         return f"{w}: 칸 valign = top | middle | bottom"
                     bd = c.get("border")
-                    if bd is not None and (not isinstance(bd, dict) or any(k not in ("top", "right", "bottom", "left") or v not in ("none", "thick") for k, v in bd.items())):
-                        return f"{w}: 칸 border = {{top|right|bottom|left: none | thick}}(적지 않은 변은 표의 테두리 그대로)"
+                    side_ok = lambda v: v in ("none", "thick") or (isinstance(v, dict) and all(k in ("w", "c", "dash") for k in v) and ("w" not in v or (num(v["w"]) and 0.25 <= v["w"] <= 6))  # noqa: E731
+                                                                    and ("c" not in v or hexc(v["c"])) and v.get("dash", "solid") in ("solid", "dash", "dot", "double"))
+                    if bd is not None and (not isinstance(bd, dict) or any(k not in ("top", "right", "bottom", "left") or not side_ok(v) for k, v in bd.items())):
+                        return f"{w}: 칸 border = {{top|right|bottom|left: none | thick | {{w(pt 0.25~6), c(#RRGGBB), dash(solid|dash|dot|double)}}}}(적지 않은 변은 표의 테두리 그대로)"
                     span += cs
                     e = _check_blocks(c.get("blocks", []), w, styles, depth + 1)
                     if e:

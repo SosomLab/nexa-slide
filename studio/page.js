@@ -242,7 +242,7 @@
     t.appendChild(cg);
     const body = document.createElement("tbody");
     for (const row of b.rows) {
-      const tr = document.createElement("tr"); tr.dataset.id = row.id; if (row.head) tr.className = "head"; P.rowLook(tr, row);
+      const tr = document.createElement("tr"); tr.dataset.id = row.id; if (row.head) tr.className = "head"; P.rowLook(tr, row, P.bandOf(b, row));
       for (const c of row.cells) {
         const td = document.createElement(row.head ? "th" : "td"); td.dataset.id = c.id;
         if (c.colspan > 1) td.colSpan = c.colspan; if (c.rowspan > 1) td.rowSpan = c.rowspan;
@@ -314,6 +314,20 @@
       const b = how === "clear" ? {} : how === "none" ? { top: "none", right: "none", bottom: "none", left: "none" } : { ...(y.c.border || {}) };
       if (how === "box") { if (y.r === r0) b.top = "thick"; if (y.r + y.rs === r1) b.bottom = "thick"; if (y.col === c0) b.left = "thick"; if (y.col + y.cs === c1) b.right = "thick"; }
       if (how === "bottom" && y.r + y.rs === r1) b.bottom = "thick";
+      if (Object.keys(b).length) y.c.border = b; else delete y.c.border;
+    }
+    return x;
+  }
+  /** 고른 칸들의 그 변(where: box 바깥 · inner 안쪽 · all 모두 · top · bottom · left · right)에 선 모양 st({w, c, dash})을 건다 - 워드의 "테두리"와 같은 자리 */
+  function setCellBordersX(x, ids, where, st) {
+    const want = new Set(ids), bx = cellBoxes(x).filter((y) => want.has(y.c.id)); if (!bx.length) return x;
+    const r0 = Math.min(...bx.map((y) => y.r)), r1x = Math.max(...bx.map((y) => y.r + y.rs)), c0 = Math.min(...bx.map((y) => y.col)), c1 = Math.max(...bx.map((y) => y.col + y.cs));
+    for (const y of bx) {
+      const b = { ...(y.c.border || {}) }, T0 = y.r === r0, B0 = y.r + y.rs === r1x, L0 = y.col === c0, R0 = y.col + y.cs === c1, out = where === "box", inn = where === "inner", all = where === "all";
+      if (all || ((out || where === "top") && T0) || (inn && !T0)) b.top = { ...st };
+      if (all || ((out || where === "bottom") && B0) || (inn && !B0)) b.bottom = { ...st };
+      if (all || ((out || where === "left") && L0) || (inn && !L0)) b.left = { ...st };
+      if (all || ((out || where === "right") && R0) || (inn && !R0)) b.right = { ...st };
       if (Object.keys(b).length) y.c.border = b; else delete y.c.border;
     }
     return x;
@@ -450,6 +464,11 @@
         <label>테두리</label>${seg("pt-border", [["all", "모든 칸"], ["inner-v", "세로선만"], ["none", "없음"]], t.border || "all")}
         <label>너비</label><input type="number" min="10" max="100" step="5" data-ptn="width" value="${Math.round(+t.width >= 10 && +t.width < 100 ? t.width : 100)}" title="본문 너비에 대한 %(100 = 본문 너비에 맞춤)">
         <label>정렬</label>${seg("pt-align", [["left", "왼쪽"], ["center", "가운데"], ["right", "오른쪽"]], t.align === "center" || t.align === "right" ? t.align : "left")}
+        <label>선 굵기(pt)</label><input type="number" min="0.25" max="6" step="0.25" data-ptn="linew" value="${t.line && +t.line.w > 0 ? t.line.w : 0.5}" title="표의 모든 선 굵기(기본 0.5pt)">
+        <label>선 색</label>${moreColor(seg("pt-linec", withNow([["", "기본"], ["#333333", "검정"], ["#bbbbbb", "옅게"]], (t.line && t.line.c) || ""), (t.line && t.line.c) || ""), "pt-linec", t.line && t.line.c)}
+        <label>칸 여백(mm)</label><input type="number" min="0" max="10" step="0.5" data-ptn="pad" value="${typeof t.pad === "number" ? t.pad : ""}" placeholder="기본" title="칸 안쪽 여백(네 변 같게) - 비우면 기본">
+        <label>줄무늬</label>${seg("pt-band", [["off", "없음"], ["on", "있음"]], t.band === true ? "on" : "off")}
+        <label>머리글 색</label>${moreColor(seg("pt-headfill", withNow([["", "기본"], ["#dbe5f1", "하늘"], ["#e2efda", "연두"], ["#fff2cc", "노랑"]], t.headFill || ""), t.headFill || ""), "pt-headfill", t.headFill)}
         <label>열 비율</label><input type="text" data-ptt="cols" value="${t.cols.map((v) => r1(v / tot * 100)).join(", ")}" title="열 너비 비율(%) - 열 수만큼 쉼표로 나눠 적는다">
         <div class="full">${btn("even", "열 너비 고르게")} ${btn("even-rows", "행 높이 고르게", false, "고른 행들(범위가 없으면 모든 행)의 높이를 평균으로 맞춘다")}</div>
         <div class="full">${btn("to-text", "표를 글로", false, "행마다 한 문단 · 칸은 탭으로")} ${btn("split-table", "여기서 표 나누기", ri < 1, "이 행부터 아래를 새 표로")} ${btn("del", "표 지우기")}</div></div></div>
@@ -465,6 +484,8 @@
         <label>채우기</label>${moreColor(seg("pt-fill", withNow(CELL_FILLS, c.fill || ""), c.fill || ""), "pt-fill", c.fill)}
         <label>세로 맞춤</label>${seg("pt-valign", [["top", "위"], ["middle", "가운데"], ["bottom", "아래"]], c.valign === "middle" || c.valign === "bottom" ? c.valign : "top")}
         <label>테두리</label>${seg("pt-bd", [["clear", "기본"], ["box", "바깥 굵게"], ["bottom", "아래 굵게"], ["none", "없음"]], c.border ? "" : "clear")}
+        <label>선 모양</label><div style="display:flex;gap:4px;align-items:center"><select data-ptb="w" title="선 굵기(pt)">${[0.5, 1, 1.5, 2.25, 3].map((v) => `<option value="${v}"${v === 1.5 ? " selected" : ""}>${v}pt</option>`).join("")}</select><input type="color" data-ptb="c" value="#333333" title="선 색" style="width:34px;padding:0"><select data-ptb="dash" title="선 종류"><option value="solid">실선</option><option value="dash">긴 점선</option><option value="dot">점선</option><option value="double">두 줄</option></select></div>
+        <label>선 적용</label>${seg("pt-bdx", [["box", "바깥"], ["inner", "안쪽"], ["all", "모두"], ["top", "위"], ["bottom", "아래"], ["left", "왼쪽"], ["right", "오른쪽"]], "")}
         <label>고르기</label><div class="pseg"><button data-pt-sel="row" title="이 행의 칸을 모두 고른다">행</button><button data-pt-sel="col" title="이 열의 칸을 모두 고른다">열</button><button data-pt-sel="table" title="표의 칸을 모두 고른다">표 전체</button></div>
         <div class="full">${nsel > 1 ? btn("merge-sel", "고른 칸 합치기") : btn("merge-right", "오른쪽 칸과 합치기", m.right < 0) + " " + btn("merge-below", "아래 칸과 합치기", m.below < 0)} ${btn("split", "칸 나누기…", nsel > 1, "이 칸을 열 수 × 행 수로 나눈다(합치지 않은 칸도)")}</div>
         <div class="full hint">여러 칸 고르기: 칸에서 다른 칸으로 끌거나, 다른 칸을 Shift+누르기 · 열 너비: 칸 사이 세로 선을 끌기</div></div></div>`;
@@ -480,6 +501,14 @@
     else if (d.ptFill !== undefined) ch((x) => { for (const c of picked(x)) { if (d.ptFill) c.fill = d.ptFill; else delete c.fill; } return x; });
     else if (d.ptValign) ch((x) => { for (const c of picked(x)) { if (d.ptValign === "top") delete c.valign; else c.valign = d.ptValign; } return x; });
     else if (d.ptBd) { const ids = pickedCells(tid, keep); ch((x) => setCellBorders(x, ids, d.ptBd)); }
+    else if (d.ptBdx) {  // 고른 칸의 그 변들에 "선 모양"(굵기 · 색 · 종류)을 건다
+      const box = $("#sp-props"), val = (k) => (box.querySelector(`[data-ptb=${k}]`) || {}).value, st = {};
+      if (+val("w") > 0) st.w = +val("w"); if (/^#[0-9a-f]{6}$/i.test(val("c") || "")) st.c = val("c"); if (val("dash") && val("dash") !== "solid") st.dash = val("dash");
+      const ids = pickedCells(tid, keep); ch((x) => setCellBordersX(x, ids, d.ptBdx, st));
+    }
+    else if (d.ptLinec !== undefined) ch((x) => { const l = { ...(x.line || {}) }; if (d.ptLinec) l.c = d.ptLinec; else delete l.c; if (Object.keys(l).length) x.line = l; else delete x.line; return x; });
+    else if (d.ptHeadfill !== undefined) ch((x) => { if (d.ptHeadfill) x.headFill = d.ptHeadfill; else delete x.headFill; return x; });
+    else if (d.ptBand) ch((x) => { if (d.ptBand === "on") x.band = true; else delete x.band; return x; });
     else if (d.ptSel) selectLine(d.ptSel);
     else if (d.ptAct === "merge-sel") {
       let kept = null; const ids = pickedCells(tid, keep);
@@ -505,6 +534,8 @@
     const { t, ri, col } = cc, tid = t.id, keep = S.cell.cid, ch = (fn) => changeTable(tid, fn, keep, true), v = +value;
     if (d.ptn === "width") { if (!isFinite(v)) return; const w = Math.max(10, Math.min(100, Math.round(v))); ch((x) => { if (w >= 100) delete x.width; else x.width = w; return x; }); }
     else if (d.ptn === "rowh") ch((x) => { if (String(value).trim() && isFinite(v) && v > 0) x.rows[ri].h = r1(Math.min(250, v)); else delete x.rows[ri].h; return x; });
+    else if (d.ptn === "linew") ch((x) => { const l = { ...(x.line || {}) }; if (isFinite(v) && v > 0 && Math.abs(v - 0.5) > 1e-6) l.w = Math.max(0.25, Math.min(6, Math.round(v * 4) / 4)); else delete l.w; if (Object.keys(l).length) x.line = l; else delete x.line; return x; });
+    else if (d.ptn === "pad") ch((x) => { if (String(value).trim() && isFinite(v) && v >= 0) x.pad = Math.min(10, r1(v)); else delete x.pad; return x; });
     else if (d.ptn === "colw") {
       if (!isFinite(v) || t.cols.length < 2) return;
       const w = Math.max(3, Math.min(95, v)), rest = t.cols.reduce((a, c, k) => a + (k === col ? 0 : c), 0) || 1;

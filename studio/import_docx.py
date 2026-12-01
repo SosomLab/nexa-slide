@@ -606,8 +606,20 @@ class Reader:
                         if e is None:
                             continue
                         val, sz = v(e, "val", ""), v(e, "sz", "0") or "0"
+                        clr = v(e, "color", "") or ""
+                        hexc = "#" + clr.lower() if re.fullmatch(r"[0-9A-Fa-f]{6}", clr) else None
                         if val in ("nil", "none"):
                             cb[s] = "none"
+                        elif val in ("dashed", "dotted", "double", "dashSmallGap", "dotDash") or (sz.isdigit() and int(sz) > 8 and (int(sz) != 12 or (hexc and hexc != "#333333"))) or (hexc and hexc not in ("#333333", "#000000", "#8a8a8a") and sz.isdigit() and int(sz) > 0):
+                            o = {}  # 굵기·색·종류를 적은 변(보통 굵기의 검정·회색 실선은 표의 테두리 그대로)
+                            if sz.isdigit() and int(sz) > 0:
+                                o["w"] = max(0.25, min(6, round(int(sz) / 8 * 4) / 4))
+                            if hexc and hexc not in ("#000000",):
+                                o["c"] = hexc
+                            d2 = {"dashed": "dash", "dashSmallGap": "dash", "dotDash": "dash", "dotted": "dot", "double": "double"}.get(val)
+                            if d2:
+                                o["dash"] = d2
+                            cb[s] = o if o else "thick"
                         elif sz.isdigit() and int(sz) > 8:
                             cb[s] = "thick"
                     if cb:
@@ -651,6 +663,20 @@ class Reader:
             has = lambda s: tb.find(W + s) is not None and v(tb.find(W + s), "val", "nil") not in ("nil", "none")  # noqa: E731
             if not any(has(s) for s in ("top", "left", "bottom", "right", "insideH")):
                 out["border"] = "inner-v" if has("insideV") else "none"
+            ref = next((tb.find(W + s) for s in ("insideH", "top", "insideV") if has(s)), None)  # 선 굵기·색 - 기본(.5pt 회색·검정)이 아니면 옮긴다
+            if ref is not None:
+                ln, sz, col = {}, v(ref, "sz", "") or "", v(ref, "color", "") or ""
+                if sz.isdigit() and int(sz) not in (0, 4):
+                    ln["w"] = max(0.25, min(6, round(int(sz) / 8 * 4) / 4))
+                if re.fullmatch(r"[0-9A-Fa-f]{6}", col) and col.lower() not in ("8a8a8a", "000000"):
+                    ln["c"] = "#" + col.lower()
+                if ln:
+                    out["line"] = ln
+        mar = tbl.find(f"{W}tblPr/{W}tblCellMar")
+        if mar is not None:  # 칸 여백 - 네 변이 같은 값으로 적혀 있을 때만(우리가 내보낸 것 · 워드에서 고르게 준 것)
+            ws = [v(mar.find(W + s), "w", "") for s in ("top", "left", "bottom", "right")]
+            if all(x and x.isdigit() for x in ws) and len(set(ws)) == 1:
+                out["pad"] = max(0, min(10, round(int(ws[0]) / 56.6929, 1)))
         return out if rows else None
 
     def _blocks(self, parent, nested=False):
