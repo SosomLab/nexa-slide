@@ -985,6 +985,10 @@
     const host = e.target.closest(".pg-cell"), cc = curCell(), mod = e.ctrlKey || e.metaKey; if (!host || !cc) return;
     if (S.csel && e.key === "Escape") { e.preventDefault(); e.stopPropagation(); clearCellRange(); renderProps(true); return; }
     if (S.csel && (e.key === "Delete" || e.key === "Backspace") && !mod && !e.altKey) { e.preventDefault(); clearRangeText(); return; }
+    if (S.csel && mod && !e.altKey && !e.shiftKey && ["b", "i", "u"].includes(e.key.toLowerCase())) {  // 굵게·기울임·밑줄 - 고른 범위 전체에(서식 단추와 같은 길). 칸 편집기의 단축키로 넘기지 않는다
+      e.preventDefault(); e.stopPropagation(); fmtEd().toggle(e.key.toLowerCase()); updTools(); return;
+    }
+    if (S.csel && !mod && !e.altKey && e.key.length === 1) { clearCellRange(); renderProps(true); return; }  // 글자를 치면 범위를 풀고 그 칸에 친다
     if (mod && e.key.toLowerCase() === "a" && !e.shiftKey && !e.altKey) {  // 칸의 글을 이미 다 골랐으면(또는 빈 칸) 표 전체
       const sl = getSelection(), all = host.textContent.length;
       if (!all || (sl && host.contains(sl.anchorNode) && sl.toString().replace(/\n/g, "").length >= host.textContent.replace(/\n/g, "").length)) { e.preventDefault(); selectLine("table"); }
