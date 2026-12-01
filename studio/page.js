@@ -1153,7 +1153,11 @@
       window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); document.removeEventListener("keydown", key, true);
       const d = rd; rd = null; if (!d) return;
       d.el.classList.remove("turning");
-      if (!apply || d.now === null || d.now === d.rot) { d.el.style.transform = d.rot ? `rotate(${d.rot}deg)` : ""; return; }
+      if (!apply || d.now === null || d.now === d.rot) {
+        d.el.style.transform = d.rot ? `rotate(${d.rot}deg)` : "";
+        if (!apply) pickObj(d.id);  // Esc - 회전만 그만두고 고르기는 남긴다(공용 모듈의 Esc 가 먼저 받아 풀었으면 다시 고른다)
+        return;
+      }
       changeObj(d.id, (x) => { const y = { ...x }; if (d.now) y.rot = d.now; else delete y.rot; return y; });
     };
     const move = (e) => {
@@ -1164,7 +1168,7 @@
       rd.now = a; rd.el.style.transform = a ? `rotate(${a}deg)` : "";
     };
     const up = () => end(true);
-    const key = (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); end(false); } };
+    const key = (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); end(false); } };
     // 글 뒤로 보낸 개체는 본문 아래라 손잡이가 눌리지 않는다 - 고른 글 뒤 개체의 손잡이 자리(±2px)를 누르면 그 손잡이를 누른 것으로 친다
     const behindHandle = (e) => {
       for (const el of document.querySelectorAll("#objsBack .pg-obj.sel")) for (const x of el.querySelectorAll(".pg-rot, .nx-h")) {

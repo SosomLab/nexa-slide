@@ -253,7 +253,7 @@
       { label: "이름(id) 바꾸기…", disabled: !one, act: () => drawAct("rename") },
       { label: "대체 텍스트…", disabled: !one, act: () => drawAct("alt") },
       { label: "속성…", act: () => { document.body.classList.remove("noside"); showTab("props"); } }, "-",
-      { label: one ? "이 그림에 요청 메모" : `이 그림 ${list.length}개에 요청 메모`, act: () => drawAct("req") },
+      { label: one ? `이 ${list[0][1].type === "shape" ? "도형" : "그림"}에 요청 메모` : `고른 ${list.length}개에 요청 메모`, act: () => drawAct("req") },
       ...(src ? [{ label: "그림 새 탭에서 열기", act: () => window.open(src, "_blank") }] : []),
     ]);
   }

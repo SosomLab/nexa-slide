@@ -130,7 +130,10 @@
   .notePop .acts { display: flex; gap: 6px; align-items: center; }  /* 서식 복사 중 */
   /* 그림 크기 손잡이 8방향(공용 nexa-objects.js 의 기준) - <img> 는 자식을 못 가져 격자 위에 따로 둔다. se = #drawHandle(예전 이름) */
   #drawHandles[hidden] { display: none; }
-  #drawHandles { position: absolute; left: 0; top: 0; width: 0; height: 0; }  /* 돌린 도형에서는 이 상자를 도형 가운데 기준으로 같이 돌린다(drawHandles) */
+  #drawHandles { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+  /* 도형 회전 손잡이 - 위쪽 가운데 바깥(손잡이 상자와 같이 돈다) */
+  #drawHandles .drw-rot { position: absolute; z-index: 4; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: #fff; border: 1.5px solid var(--sel); cursor: grab; }
+  #drawHandles .drw-rot[hidden] { display: none; }  /* 돌린 도형에서는 이 상자를 도형 가운데 기준으로 같이 돌린다(drawHandles) */
   /* 도형(type shape) - 그림과 같은 층·같은 조작. 모양은 페이지 도형과 같은 SVG(NexaPage.objectSvg) */
   #draws .drw.shape > svg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; display: block; pointer-events: none; }
   #draws .drw.shape > .drw-text { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 4px 6px; font-size: 13px; line-height: 1.35; white-space: pre-wrap; overflow: hidden; pointer-events: none; color: #222; }
