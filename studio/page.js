@@ -451,13 +451,15 @@
         <label>너비</label><input type="number" min="10" max="100" step="5" data-ptn="width" value="${Math.round(+t.width >= 10 && +t.width < 100 ? t.width : 100)}" title="본문 너비에 대한 %(100 = 본문 너비에 맞춤)">
         <label>정렬</label>${seg("pt-align", [["left", "왼쪽"], ["center", "가운데"], ["right", "오른쪽"]], t.align === "center" || t.align === "right" ? t.align : "left")}
         <label>열 비율</label><input type="text" data-ptt="cols" value="${t.cols.map((v) => r1(v / tot * 100)).join(", ")}" title="열 너비 비율(%) - 열 수만큼 쉼표로 나눠 적는다">
-        <div class="full">${btn("even", "열 너비 고르게")} ${btn("del", "표 지우기")}</div></div></div>
+        <div class="full">${btn("even", "열 너비 고르게")} ${btn("even-rows", "행 높이 고르게", false, "고른 행들(범위가 없으면 모든 행)의 높이를 평균으로 맞춘다")}</div>
+        <div class="full">${btn("to-text", "표를 글로", false, "행마다 한 문단 · 칸은 탭으로")} ${btn("split-table", "여기서 표 나누기", ri < 1, "이 행부터 아래를 새 표로")} ${btn("del", "표 지우기")}</div></div></div>
       <div class="sec"><h3>행 <span class="hint">${ri + 1}번째</span></h3><div class="pp" data-pt="${id}">
         <label>머리글 행</label>${seg("pt-head", [["on", "있음"], ["off", "없음"]], row.head ? "on" : "off")}
         <label>높이</label><input type="number" min="0" step="1" data-ptn="rowh" value="${+row.h > 0 ? r1(+row.h) : ""}" placeholder="자동" title="행의 최소 높이(mm) - 비우면 글에 맞춘다. 글이 더 많으면 늘어난다">
         <div class="full">${btn("row-above", "위에 넣기")} ${btn("row-below", "아래에 넣기")} ${btn("row-del", "지우기", t.rows.length < 2 || !tRowFree(t, ri), tRowFree(t, ri) ? "" : "세로로 합친 칸이 걸친 행은 지울 수 없습니다(먼저 칸 나누기)")}</div></div></div>
       <div class="sec"><h3>열 <span class="hint">${col + 1}번째</span></h3><div class="pp" data-pt="${id}">
         <label>너비</label><input type="number" min="3" max="95" step="1" data-ptn="colw" value="${r1(t.cols[col] / tot * 100)}" title="이 열의 너비(표 너비의 %) - 나머지 열이 비율대로 나눠 가진다"${t.cols.length < 2 ? " disabled" : ""}>
+        <label>정렬</label><div class="pseg"><button data-pt-act="sort-asc"${plain ? "" : " disabled"} title="이 열의 글로 행을 오름차순 정렬(머리글 행은 그대로)">오름차순</button><button data-pt-act="sort-desc"${plain ? "" : " disabled"} title="내림차순 정렬">내림차순</button></div>
         <div class="full">${btn("col-left", "왼쪽에 넣기", !plain, needPlain)} ${btn("col-right", "오른쪽에 넣기", !plain, needPlain)} ${btn("col-del", "지우기", !plain || t.cols.length < 2, needPlain)}</div></div></div>
       <div class="sec"><h3>칸${nsel > 1 ? ` <span class="hint">${nsel}개 선택</span>` : ""}</h3><div class="pp" data-pt="${id}">
         <label>채우기</label>${moreColor(seg("pt-fill", withNow(CELL_FILLS, c.fill || ""), c.fill || ""), "pt-fill", c.fill)}
@@ -488,6 +490,10 @@
     }
     else if (d.ptAct === "even") ch((x) => { x.cols = x.cols.map(() => r1(100 / x.cols.length)); return x; });
     else if (d.ptAct === "del") changeTable(tid, () => null);
+    else if (d.ptAct === "even-rows") evenRows(tid, keep);
+    else if (d.ptAct === "to-text") tableToText(tid);
+    else if (d.ptAct === "split-table") splitTable(tid, ri);
+    else if (d.ptAct === "sort-asc" || d.ptAct === "sort-desc") tableSort(tid, cc.col, d.ptAct === "sort-desc");
     else if (["row-above", "row-below", "row-del", "col-left", "col-right", "col-del"].includes(d.ptAct)) tableLines(tid, keep, d.ptAct);  // 범위를 골랐으면 고른 줄 수만큼
     else if (d.ptAct === "merge-right") mergeCell(tid, ri, ci, "right", keep);
     else if (d.ptAct === "merge-below") mergeCell(tid, ri, ci, "below", keep);
@@ -678,6 +684,81 @@
     }, true);
     document.addEventListener("mouseup", () => { drag = null; }, true);
   }
+  // ---------------------------------------------------------------- 표 - 정렬 · 표 ↔ 글 · 나누기 · 행 높이 고르게 · 격자로 넣기
+  /** 그 열의 글로 행을 정렬한다(머리글 행은 맨 위에 그대로) - 둘 다 수면 수로, 아니면 글자 순(한글 · 숫자 섞임은 자연스러운 순서). 빈 칸은 늘 아래 */
+  function tableSort(tid, col, desc) {
+    const t = blockAt(tid); if (!t) return;
+    if (!tPlain(t)) { toast("합친 칸이 있는 표는 정렬할 수 없습니다(먼저 칸을 나눕니다)"); return; }
+    const num = (v) => (/^-?[\d,]*\.?\d+%?$/.test(v) ? parseFloat(v.replace(/[,%]/g, "")) : null);
+    changeTable(tid, (x) => {
+      const keyOf = (r) => cellText(r.cells[col] || { blocks: [] }).trim();
+      const head = x.rows.filter((r) => r.head), body = x.rows.filter((r) => !r.head);
+      body.sort((a, b) => {
+        const p1 = keyOf(a), p2 = keyOf(b); if (!p1 || !p2) return p1 ? -1 : p2 ? 1 : 0;
+        const n1 = num(p1), n2 = num(p2), c = n1 !== null && n2 !== null ? n1 - n2 : p1.localeCompare(p2, "ko", { numeric: true });
+        return desc ? -c : c;
+      });
+      x.rows = [...head, ...body];
+      return x;
+    }, S.cell && S.cell.cid);
+  }
+  /** 표를 글로 - 행마다 한 문단, 칸은 탭으로 나눈다(칸 안의 줄바꿈은 띄어쓰기로) */
+  function tableToText(tid) {
+    const i = blocks().findIndex((b) => b.id === tid), t = blocks()[i]; if (!t || t.type !== "table") return;
+    snapshot("format");
+    const paras = t.rows.map((r) => ({ id: rid("p"), type: "p", runs: [{ t: r.cells.map((c) => cellText(c).replace(/\n/g, " ")).join("\t") }].filter((x) => x.t) }));
+    S.deck.blocks = [...blocks().slice(0, i), ...paras, ...blocks().slice(i + 1)];
+    cur = ed; S.cell = null; S.csel = null; ed.refresh(); afterChange(); drawCellRange(); renderProps(true);
+  }
+  /** 고른 문단들을 표로 - 문단마다 한 행, 칸은 탭으로 나눈다(탭이 없으면 한 열). sel = 메뉴를 열 때의 본문 선택 */
+  function textToTable(sel) {
+    const s2 = sel || ed.selection(); if (!s2) { toast("표로 바꿀 문단을 먼저 고릅니다"); return; }
+    const ia = blocks().findIndex((b) => b.id === s2.a.id), ib = blocks().findIndex((b) => b.id === s2.f.id); if (ia < 0 || ib < 0) return;
+    const i0 = Math.min(ia, ib), i1 = Math.max(ia, ib), src = blocks().slice(i0, i1 + 1);
+    if (!src.every(T.isText)) { toast("글 문단만 표로 바꿀 수 있습니다(표·그림이 사이에 있습니다)"); return; }
+    const grid = src.map((b) => (b.runs || []).map((r) => r.t || "").join("").split("\t")), cols = Math.min(20, Math.max(...grid.map((r) => r.length)));
+    if (grid.length === 1 && cols === 1) { toast("표로 바꿀 문단들을 끌어서 고릅니다(칸은 탭으로 나눕니다)"); return; }
+    snapshot("format");
+    const tb = newTable(grid.length, cols); delete tb.rows[0].head;
+    tb.rows.forEach((r, a) => r.cells.forEach((c, b) => { c.blocks = textParas(b === cols - 1 ? grid[a].slice(b).join(" ") : grid[a][b] || ""); }));
+    S.deck.blocks = [...blocks().slice(0, i0), tb, ...(blocks()[i1 + 1] && T.isText(blocks()[i1 + 1]) ? [] : [newPara()]), ...blocks().slice(i1 + 1)];
+    ed.refresh(); afterChange();
+  }
+  /** 그 행부터 아래를 새 표로 떼어 낸다(표 사이에 빈 문단 하나) - 세로로 합친 칸이 경계를 지나가면 못 나눈다 */
+  function splitTable(tid, ri) {
+    const i = blocks().findIndex((b) => b.id === tid), t = blocks()[i]; if (!t || t.type !== "table" || ri < 1 || ri >= t.rows.length) return;
+    if (cellBoxes(t).some((x) => x.r < ri && x.r + x.rs > ri)) { toast("세로로 합친 칸이 걸친 자리에서는 표를 나눌 수 없습니다"); return; }
+    snapshot("format");
+    const top = JSON.parse(JSON.stringify(t)), bottom = { ...JSON.parse(JSON.stringify(t)), id: rid("t") };
+    top.rows = top.rows.slice(0, ri); bottom.rows = bottom.rows.slice(ri);
+    S.deck.blocks = [...blocks().slice(0, i), top, newPara(), bottom, ...blocks().slice(i + 1)];
+    cur = ed; S.cell = null; S.csel = null; ed.refresh(); afterChange(); drawCellRange(); renderProps(true);
+  }
+  /** 행 높이를 고르게 - 고른 행들(범위가 없으면 표의 모든 행)의 지금 높이를 평균해 최소 높이(mm)로 준다 */
+  function evenRows(tid, cid) {
+    const t = blockAt(tid); if (!t || !geo) return;
+    const sp = S.csel && S.csel.tid === tid ? spanFor(t, cid) : null, r0 = sp ? sp.r0 : 0, r1x = sp ? sp.r1 : t.rows.length;
+    const hs = []; for (let r = r0; r < r1x; r++) { const tr = document.querySelector(`#ed tr[data-id="${CSS.escape(t.rows[r].id)}"]:not(.pg-headrep)`); if (tr) hs.push(tr.getBoundingClientRect().height / (geo.mm * edScale())); }
+    if (hs.length < 2) { toast("높이를 고르게 할 행을 둘 이상 고릅니다"); return; }
+    const avg = r1(hs.reduce((a, v) => a + v, 0) / hs.length);
+    changeTable(tid, (x) => { for (let r = r0; r < r1x; r++) x.rows[r].h = avg; return x; }, cid);
+  }
+  /** 표 넣기 - 격자에서 끌어 크기를 고른다(워드와 같다). 직접 입력 · 고른 문단을 표로 */
+  function tablePicker(anchor) {
+    const R = 8, C = 10, sel0 = ed.selection();
+    openMenu(anchor, [
+      { h: "표 넣기" },
+      { html: `<div class="tpick" style="display:grid;grid-template-columns:repeat(${C},16px);gap:2px;padding:6px 10px 4px">${Array.from({ length: R * C }, (_, k) => `<i data-r="${Math.floor(k / C) + 1}" data-c="${k % C + 1}" style="width:16px;height:16px;border:1px solid var(--line);background:#fff;display:block;cursor:pointer"></i>`).join("")}</div><div class="tpick-n hint" style="padding:0 10px 6px">칸 위로 움직여 크기를 고르고 누릅니다</div>`,
+        bind: (el) => {
+          const lab = el.querySelector(".tpick-n");
+          el.addEventListener("mousemove", (e) => { const c = e.target.closest("i[data-r]"); if (!c) return; for (const x of el.querySelectorAll("i[data-r]")) x.style.background = +x.dataset.r <= +c.dataset.r && +x.dataset.c <= +c.dataset.c ? "rgba(26,115,232,.3)" : "#fff"; lab.textContent = `${c.dataset.r}행 × ${c.dataset.c}열`; });
+          el.addEventListener("click", (e) => { const c = e.target.closest("i[data-r]"); if (!c) return; closeMenu(); insertTable(+c.dataset.r, +c.dataset.c, sel0); });
+        } },
+      "-",
+      { label: "크기 직접 입력…", act: () => insertTable(0, 0, sel0) },
+      { label: "고른 문단을 표로(칸 = 탭)", act: () => textToTable(sel0) },
+    ]);
+  }
   // ---------------------------------------------------------------- 표 - 칸 범위 복사·잘라내기·붙여넣기
   const cellText = (c) => (c.blocks || []).filter(T.isText).map((b) => (b.runs || []).map((r) => r.t || "").join("")).join("\n");
   const textParas = (text) => String(text).split("\n").map((line) => ({ id: rid("p"), type: "p", runs: line ? [{ t: line }] : [] }));
@@ -842,13 +923,22 @@
       { label: "칸 채우기(회색)", on: !!t.rows[ri].cells[ci].fill, act: () => changeTable(tid, (x) => { const c = x.rows[ri].cells[ci]; if (c.fill) delete c.fill; else c.fill = "#eeeeee"; return x; }) }, "-",
       { label: "테두리 없음(배치용 표)", on: t.border === "none", act: () => changeTable(tid, (x) => { if (x.border === "none") delete x.border; else x.border = "none"; return x; }) },
       { label: "칸 사이 세로선만", on: t.border === "inner-v", act: () => changeTable(tid, (x) => { if (x.border === "inner-v") delete x.border; else x.border = "inner-v"; return x; }) }, "-",
+      { label: "이 열로 정렬 - 오름차순", disabled: !plain, act: () => { focusCellById(cid); tableSort(tid, tableGrid(t)[ri][ci].col, false); } },
+      { label: "이 열로 정렬 - 내림차순", disabled: !plain, act: () => { focusCellById(cid); tableSort(tid, tableGrid(t)[ri][ci].col, true); } }, "-",
+      { label: "행 높이 고르게", act: () => { focusCellById(cid); evenRows(tid, cid); } },
+      { label: "여기서 표 나누기", disabled: ri < 1, act: () => splitTable(tid, ri) },
+      { label: "표를 글로(칸 = 탭)", act: () => tableToText(tid) },
       { label: "표 지우기", act: () => changeTable(tid, () => null) },
     ]);
   }
-  function insertTable() {
-    const s = ed.selection(), ans = prompt("표 크기 - 행×열", "3×3"); if (!ans) return;
-    const m = ans.match(/(\d+)\D+(\d+)/); if (!m) { toast("행×열 꼴로 적어 주세요(예: 3×4)"); return; }
-    const rows = Math.max(1, Math.min(50, +m[1])), cols = Math.max(1, Math.min(12, +m[2]));
+  function insertTable(nr, nc, sel) {
+    const s = sel || ed.selection(); let rows = +nr || 0, cols = +nc || 0;
+    if (!rows || !cols) {  // 크기 직접 입력
+      const ans = prompt("표 크기 - 행×열", "3×3"); if (!ans) return;
+      const m = ans.match(/(\d+)\D+(\d+)/); if (!m) { toast("행×열 꼴로 적어 주세요(예: 3×4)"); return; }
+      rows = +m[1]; cols = +m[2];
+    }
+    rows = Math.max(1, Math.min(50, rows)); cols = Math.max(1, Math.min(12, cols));
     const i = s ? blocks().findIndex((b) => b.id === s.f.id) : blocks().length - 1;
     snapshot("format");
     const tb = newTable(rows, cols), after = newPara();
@@ -2039,7 +2129,7 @@
       else if (!body && (b.dataset.list || ["indent", "outdent", "break", "clear", "table", "gloss"].includes(b.dataset.act))) toast("표 칸 안에서는 아직 쓸 수 없습니다");
       else if (b.dataset.list) setList(b.dataset.list);
       else ({ undo, redo, indent: () => shiftLevel(1), outdent: () => shiftLevel(-1), break: insertBreak, setup: pageSetup,
-        table: insertTable, cols: () => colsMenu(b), shape: () => shapeMenu(b), image: () => $("#inImage").click(), link: setLink, ruby: setRuby, gloss: glossTable, fn: setFn, endnote: setEn, find: openFind,
+        table: () => tablePicker(b), cols: () => colsMenu(b), shape: () => shapeMenu(b), image: () => $("#inImage").click(), link: setLink, ruby: setRuby, gloss: glossTable, fn: setFn, endnote: setEn, find: openFind,
         shade: () => { const e0 = cur || ed, st0 = e0.state(), b0 = st0.sel && e0 === ed ? blockAt(st0.sel.f.id) : null; e0.blockAttrs({ fill: b0 && b0.fill ? null : "#e6e6e6" }); },
         clear: () => { const s = ed.selection(); if (s) { snapshot("format"); let bs = blocks(); for (const x of T.spans(bs, s.a, s.f)) bs = bs.map((y, k) => (k === x.i ? { ...y, runs: T.clearMarks(y.runs, x.from, x.to, ["link"]) } : y)); S.deck.blocks = bs; ed.refresh(s); afterChange(); } },
       })[b.dataset.act]?.();
