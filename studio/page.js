@@ -914,6 +914,26 @@
     }
     changeTable(tid, (x) => { x.cols = give.map((w) => r1(w / tot * 100)); const pct = Math.ceil(tot / full * 100); if (pct >= 100) delete x.width; else x.width = Math.max(10, pct); return x; }, keep, true);
   }
+  /** 행을 위(-1)·아래(+1)로 한 줄 옮긴다(워드의 Alt+Shift+↑/↓). 세로로 합친 칸이 걸친 행은 옮기지 않는다. 머리글 표시는 자리에 남는다(첫 행이 머리글이면 올라온 행이 머리글이 된다) */
+  function moveRow(tid, cid, dir) {
+    const t = blockAt(tid); if (!t) return false;
+    const ri = t.rows.findIndex((r) => r.cells.some((c) => c.id === cid)), to = ri + dir; if (ri < 0 || to < 0 || to >= t.rows.length) return false;
+    if (cellBoxes(t).some((x) => x.rs > 1 && x.r <= Math.max(ri, to) && x.r + x.rs > Math.min(ri, to))) { toast("세로로 합친 칸이 걸친 행은 옮길 수 없습니다"); return false; }
+    changeTable(tid, (x) => {
+      const a = x.rows[ri], b = x.rows[to], ha = a.head, hb = b.head;
+      if (hb) a.head = true; else delete a.head; if (ha) b.head = true; else delete b.head;  // 머리글 표시는 자리에
+      x.rows[ri] = b; x.rows[to] = a; return x;
+    }, cid);
+    return true;
+  }
+  /** 표를 위(-1)·아래(+1)로 블록 하나만큼 옮긴다 */
+  function moveTable(tid, cid, dir) {
+    const bs = blocks(), i = bs.findIndex((b) => b.id === tid), j = i + dir; if (i < 0 || j < 0 || j >= bs.length) return;
+    snapshot("format");
+    const nb = bs.slice(); nb[i] = bs[j]; nb[j] = bs[i];
+    S.deck.blocks = nb; S.csel = null; ed.refresh(); afterChange(); drawCellRange();
+    focusCellById(cid); renderProps(true);
+  }
   /** 위 표와 합칠 수 있는가 - 바로 위(빈 문단 하나는 건너뛴다)가 열 수가 같은 표일 때. 돌려주는 값 = { i 이 표 자리 · j 위 표 자리 } | null */
   function joinTarget(tid) {
     const bs = blocks(), i = bs.findIndex((b) => b.id === tid); if (i < 1) return null;
@@ -1089,6 +1109,7 @@
   function tableKey(e) {
     const host = e.target.closest(".pg-cell"), cc = curCell(), mod = e.ctrlKey || e.metaKey; if (!host || !cc) return;
     if (S.csel && e.key === "Escape") { e.preventDefault(); e.stopPropagation(); clearCellRange(); renderProps(true); return; }
+    if (e.altKey && e.shiftKey && !mod && (e.key === "ArrowUp" || e.key === "ArrowDown")) { e.preventDefault(); e.stopPropagation(); moveRow(S.cell.tid, S.cell.cid, e.key === "ArrowUp" ? -1 : 1); return; }  // 행 옮기기(워드와 같은 키)
     if (S.csel && (e.key === "Delete" || e.key === "Backspace") && !mod && !e.altKey) { e.preventDefault(); clearRangeText(); return; }
     if (S.csel && mod && !e.altKey && !e.shiftKey && ["b", "i", "u"].includes(e.key.toLowerCase())) {  // 굵게·기울임·밑줄 - 고른 범위 전체에(서식 단추와 같은 길). 칸 편집기의 단축키로 넘기지 않는다
       e.preventDefault(); e.stopPropagation(); fmtEd().toggle(e.key.toLowerCase()); updTools(); return;
@@ -1138,6 +1159,10 @@
       { label: "이 열로 정렬 - 오름차순", disabled: !plain, act: () => { focusCellById(cid); tableSort(tid, tableGrid(t)[ri][ci].col, false); } },
       { label: "이 열로 정렬 - 내림차순", disabled: !plain, act: () => { focusCellById(cid); tableSort(tid, tableGrid(t)[ri][ci].col, true); } }, "-",
       { label: "행 높이 고르게", act: () => { focusCellById(cid); evenRows(tid, cid); } },
+      { label: "행 위로 옮기기", key: "Alt+Shift+↑", disabled: ri < 1, act: () => { focusCellById(cid); moveRow(tid, cid, -1); } },
+      { label: "행 아래로 옮기기", key: "Alt+Shift+↓", disabled: ri >= t.rows.length - 1, act: () => { focusCellById(cid); moveRow(tid, cid, 1); } },
+      { label: "표 위로 옮기기", disabled: blocks().findIndex((b) => b.id === tid) < 1, act: () => moveTable(tid, cid, -1) },
+      { label: "표 아래로 옮기기", disabled: blocks().findIndex((b) => b.id === tid) >= blocks().length - 1, act: () => moveTable(tid, cid, 1) }, "-",
       { label: "여기서 표 나누기", disabled: ri < 1, act: () => splitTable(tid, ri) },
       { label: "위 표와 합치기", disabled: !joinTarget(tid), act: () => joinTable(tid) },
       { label: "표를 글로(칸 = 탭)", act: () => tableToText(tid) },
