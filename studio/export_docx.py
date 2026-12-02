@@ -331,9 +331,10 @@ def _table(b, ctx, width_mm, style_ids):
     ind = b.get("indent")  # 왼쪽에서 들여쓰기(mm) - 왼쪽 정렬 표만. 본문 너비 표(100%)는 들여쓴 만큼 좁힌 절대 너비로 적는다(오른쪽 끝이 본문에 맞게)
     ind = float(ind) if isinstance(ind, (int, float)) and not isinstance(ind, bool) and ind > 0 and not jc and b.get("align") not in ("center", "right") else 0
     ind = min(ind, max(0, width_mm - 10))
-    if ind and pct >= 100:
+    fit = bool(ind) and width_mm * pct / 100 + ind > width_mm + 0.05  # 너비 + 들여쓰기가 본문을 넘는다(본문 너비 표 포함) - 본문 오른쪽 끝까지만(화면과 같다)
+    if fit:
         widths = [max(1, int(tw(width_mm - ind) * c / total)) for c in cols]
-    tblw = f'<w:tblW w:w="{tw(width_mm - ind)}" w:type="dxa"/>' if ind and pct >= 100 else f'<w:tblW w:w="{round(pct * 50)}" w:type="pct"/>'
+    tblw = f'<w:tblW w:w="{tw(width_mm - ind)}" w:type="dxa"/>' if fit else f'<w:tblW w:w="{round(pct * 50)}" w:type="pct"/>'
     tblind = f'<w:tblInd w:w="{tw(ind)}" w:type="dxa"/>' if ind else ""
     border = b.get("border", "all")  # all | none(배치용 표) | inner-v(칸 사이 세로선만 - 단 구분선)
     isnum = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)  # noqa: E731

@@ -277,7 +277,7 @@
         el._pgLine = !!(c && c.line); el._pgGap = c ? gap * mm : 0;  // 단 사이 구분선(columns.line) · 단 간격(px)
         el._pgWs = uneq ? g.ws.map((x) => x * mm) : null; el._pgXs = uneq ? g.xs.map((x) => x * mm) : null; el._pgWc = wc;  // 너비가 다른 단의 단 너비 · 단 왼쪽 x(px)
         if (el.tagName === "TABLE") el.classList.toggle("pg-coltable", !!c);  // 다단 구역의 표는 칸마다 제 선(행을 다른 단으로 옮겨 그릴 때 선이 따라가게) - 나뉘든 아니든 같아야 잰 높이가 흔들리지 않는다
-        if ((el._pgCols || "") !== k) { clearEl(el); el._pgCols = k; el._pgN = c ? c.count : 1; el._pgStep = c ? (w + gap) * mm : 0; el.style.width = c ? w * mm + "px" : ""; }
+        if ((el._pgCols || "") !== k) { clearEl(el); el._pgCols = k; el._pgN = c ? c.count : 1; el._pgStep = c ? (w + gap) * mm : 0; el.style.width = c ? Math.max(10, (w - (+el.dataset.ind || 0)) * mm) + "px" : ""; }  // 들여쓴 표(data-ind mm)는 그만큼 좁게 - 단 오른쪽으로 넘치지 않게
         if (el.classList.contains("pg-break") && el.classList.contains("section")) cur = { count: +el.dataset.cols || 1, gap: el.dataset.gap === undefined ? undefined : +el.dataset.gap, line: el.dataset.line === "1", widths: el.dataset.widths ? el.dataset.widths.split(",").map(Number) : undefined };
       }
     }
@@ -328,7 +328,7 @@
           it.hs = (c) => {
             if (!(ws[c] > 0) || Math.abs(ws[c] - ws[wc]) < 0.01) return it.bottom - it.top;
             const kk = ws[c].toFixed(2); if (hc[kk] !== undefined) return hc[kk];
-            const old = el.style.width; el.style.width = ws[c] + "px"; const h = el.getBoundingClientRect().height / z; el.style.width = old;
+            const old = el.style.width; el.style.width = Math.max(10, ws[c] - (+el.dataset.ind || 0) * mm) + "px"; const h = el.getBoundingClientRect().height / z; el.style.width = old;
             return (hc[kk] = h);
           };
         }

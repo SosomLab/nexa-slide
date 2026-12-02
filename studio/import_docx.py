@@ -659,7 +659,7 @@ class Reader:
                 if jc in ("center", "right", "end"):
                     out["align"] = "center" if jc == "center" else "right"
         ti = tbl.find(f"{W}tblPr/{W}tblInd")  # 왼쪽에서 들여쓰기 - 절대값(dxa)이고 왼쪽 정렬일 때만(가운데·오른쪽 표에서는 뜻이 없다)
-        if ti is not None and v(ti, "type", "dxa") == "dxa" and "align" not in out:
+        if ti is not None and v(ti, "type", "dxa") == "dxa" and "align" not in out and v(tbl.find(f"{W}tblPr/{W}jc"), "val") not in ("center", "right", "end"):  # 본문 너비 표는 align 을 안 적으므로 jc 를 직접 본다
             try:
                 mmv = round(float(v(ti, "w", "0") or 0) / 1440 * 25.4, 1)
             except ValueError:

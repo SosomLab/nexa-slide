@@ -308,6 +308,7 @@
   }
   /** 고른 칸들의 테두리 - how: clear(표의 테두리 그대로) · none(선 없음) · box(고른 범위의 바깥을 굵게) · bottom(범위의 아래를 굵게) */
   function setCellBorders(x, ids, how) {
+    if (ids.length > 1 && S.csel && S.csel.loose) { for (const id of ids) setCellBorders(x, [id], how); return x; }  // 떨어진 칸 - 감싸는 직사각형이 아니라 칸마다(워드와 같다)
     const want = new Set(ids), bx = cellBoxes(x).filter((y) => want.has(y.c.id)); if (!bx.length) return x;
     const r0 = Math.min(...bx.map((y) => y.r)), r1 = Math.max(...bx.map((y) => y.r + y.rs)), c0 = Math.min(...bx.map((y) => y.col)), c1 = Math.max(...bx.map((y) => y.col + y.cs));
     for (const y of bx) {
@@ -320,6 +321,7 @@
   }
   /** 고른 칸들의 그 변(where: box 바깥 · inner 안쪽 · all 모두 · top · bottom · left · right)에 선 모양 st({w, c, dash})을 건다 - 워드의 "테두리"와 같은 자리 */
   function setCellBordersX(x, ids, where, st) {
+    if (ids.length > 1 && S.csel && S.csel.loose) { for (const id of ids) setCellBordersX(x, [id], where, st); return x; }  // 떨어진 칸 - 칸마다
     const want = new Set(ids), bx = cellBoxes(x).filter((y) => want.has(y.c.id)); if (!bx.length) return x;
     const r0 = Math.min(...bx.map((y) => y.r)), r1x = Math.max(...bx.map((y) => y.r + y.rs)), c0 = Math.min(...bx.map((y) => y.col)), c1 = Math.max(...bx.map((y) => y.col + y.cs));
     for (const y of bx) {
