@@ -133,11 +133,11 @@
       });
       items.forEach((it, i) => it.bind && it.bind(m.querySelector(`[data-i="${i}"]`), m));
       const onKey = (e) => {  // Esc = 메뉴만 닫는다(화면의 다른 Esc 동작 - 선택 풀기 등 - 으로 넘기지 않는다). 입력 칸이 든 메뉴(색 창 등)는 제 처리에 맡긴다
-        if (!m.isConnected) { document.removeEventListener("keydown", onKey, true); return; }
+        if (!m.isConnected) { window.removeEventListener("keydown", onKey, true); return; }
         if (e.key !== "Escape" || (e.target && e.target.closest && e.target.closest(".menu input, .menu textarea, .menu select"))) return;
-        e.preventDefault(); e.stopPropagation(); document.removeEventListener("keydown", onKey, true); closeMenu();
+        e.preventDefault(); e.stopImmediatePropagation(); window.removeEventListener("keydown", onKey, true); closeMenu();
       };
-      document.addEventListener("keydown", onKey, true);
+      window.addEventListener("keydown", onKey, true);  // window 캡처 - document 에 먼저 걸린 리스너(공용 개체 선택 nexa-objects 의 Esc = 선택 풀기)보다 앞서 받아야 메뉴만 닫힌다
       return m;
     }
     /** 엔진(편집기 코드·템플릿)이나 작업 공간 설정(nexa-slide.json - 템플릿·글꼴·로고)이 바뀌었을 때의 안내 - 세 화면이 같은 띠 · 같은 문구 · 같은 단추 · 같은 동작.
