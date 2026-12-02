@@ -390,13 +390,52 @@ _r5 = next(b for b in _b5["blocks"] if b["type"] == "table")
 check("표 5차 왕복 - line {1.5pt · #1f4e79} · pad 2 · 칸 변(dash 빨강 2pt · thick · none · double) 그대로 · 머리글 행 유지 · 경고 없음",
       _r5.get("line") == {"w": 1.5, "c": "#1f4e79"} and _r5.get("pad") == 2 and _r5["rows"][1]["cells"][0].get("border") == _t5["rows"][1]["cells"][0]["border"] and [bool(r.get("head")) for r in _r5["rows"]] == [True, False, False, False, False] and not _w5,
       {"line": _r5.get("line"), "pad": _r5.get("pad"), "border": _r5["rows"][1]["cells"][0].get("border"), "warn": _w5})
-check("표 5차 왕복 - 머리글 색 · 줄무늬는 칸 바탕으로(머리글 #ddeeff · 본문 둘째·넷째 행 #f5f5f5 · 나머지 없음)",
-      [[c.get("fill") for c in r["cells"]] for r in _r5["rows"]] == [["#ddeeff"] * 2, [None, None], ["#f5f5f5"] * 2, [None, None], ["#f5f5f5"] * 2], [[c.get("fill") for c in r["cells"]] for r in _r5["rows"]])
+check("표 5차 왕복 - 머리글 색 · 줄무늬는 표 속성으로 되읽는다(headFill #ddeeff · band · 칸 채움 없음 - 0.25.114 부터, 전에는 칸 바탕으로 돌아왔다)",
+      _r5.get("headFill") == "#ddeeff" and _r5.get("band") is True and not any(c.get("fill") for r in _r5["rows"] for c in r["cells"]),
+      {"headFill": _r5.get("headFill"), "band": _r5.get("band"), "fills": [[c.get("fill") for c in r["cells"]] for r in _r5["rows"]]})
 _t0 = {"id": "t0", "type": "table", "cols": [50, 50], "rows": [{"id": "s0", "head": True, "cells": [_C5("x0"), _C5("x1")]}, {"id": "s1", "cells": [_C5("y0"), _C5("y1")]}]}
 _b0, _, _ = I.read(_X5.build(P.normalize({"id": "d0", "title": "기본 표", "kind": "page", "blocks": [_t0]})), doc_id="d0b")
 _r0 = next(b for b in _b0["blocks"] if b["type"] == "table")
 check("표 5차 왕복 - 새 필드 없는 표는 line · pad · band · headFill · 칸 fill·border 가 생기지 않는다",
       not any(k in _r0 for k in ("line", "pad", "band", "headFill")) and not any(c.get("fill") or c.get("border") for r in _r0["rows"] for c in r["cells"]), {k: _r0.get(k) for k in ("line", "pad", "band", "headFill")})
+
+# 머리글 색 · 줄무늬 접기(bundle48 · 6735d23 _fold_table_fills) - 접을 것 · 접지 않을 것 · 두 번 왕복 같음 · 알려진 한계
+def _f48(extra=None, rows=4, head=True, fills=None):  # noqa: E302
+    rs = [{"id": f"r{i}", **({"head": True} if head and i == 0 else {}), "cells": [_C5(f"a{i}"), _C5(f"b{i}")]} for i in range(rows)]
+    for (ri, ci), v in (fills or {}).items():
+        rs[ri]["cells"][ci]["fill"] = v
+    t = {"id": "t", "type": "table", "cols": [50, 50], **(extra or {}), "rows": rs}
+    def one(tb):  # noqa: E306
+        b, _, w = I.read(_X5.build(P.normalize({"id": "d", "title": "접기", "kind": "page", "blocks": [tb]})), doc_id="db")
+        return next(x for x in b["blocks"] if x["type"] == "table"), w
+    a, w = one(t)
+    b2, _ = one(a)
+    k = lambda x: ({q: x.get(q) for q in ("border", "line", "band", "headFill")}, [[c.get("fill") for c in r["cells"]] for r in x["rows"]])  # noqa: E731
+    return k(a), k(b2) == k(a), w
+_STY48 = {"기본": {}, "줄무늬": {"band": True, "headFill": "#dbe5f1", "line": {"c": "#bbbbbb"}}, "옅은 선": {"line": {"c": "#bbbbbb"}}, "굵은 선": {"line": {"c": "#333333", "w": 1}}, "선 없음": {"border": "none"}}  # noqa: E305
+_s48 = {n: _f48(v) for n, v in _STY48.items()}
+check("접기 - 표 스타일 5가지: 왕복 뒤 border · line · band · headFill 이 보낸 것과 같고(칸 채움 없음) 두 번 왕복해도 같음",
+      all(r[0][0] == {q: v.get(q) for q in ("border", "line", "band", "headFill")} and not any(any(row) for row in r[0][1]) and r[1] and not r[2] for r, v in zip(_s48.values(), _STY48.values())),
+      {n: r[0] for n, r in _s48.items()})
+_n1 = _f48(fills={(2, 0): "#eeeeee"})
+_n2 = _f48(fills={(0, 0): "#ff0000", (0, 1): "#00ff00"})
+_n3 = _f48({"band": True}, rows=5, fills={})
+_n3m = _f48({"band": True}, rows=5)
+_n4 = _f48(fills={(2, 0): "#f5f5f5"})
+check("접지 않음 - 한 칸만 회색(그 칸 fill 그대로 · band 없음) · 머리글 칸 색이 서로 다름(칸 fill 그대로 · headFill 없음) · 본문 둘째 행의 한 칸만 #f5f5f5(band 아님)",
+      _n1[0][1][2][0] == "#eeeeee" and not _n1[0][0]["band"] and _n2[0][1][0] == ["#ff0000", "#00ff00"] and not _n2[0][0]["headFill"] and _n4[0][1][2][0] == "#f5f5f5" and not _n4[0][0]["band"] and _n1[1] and _n2[1] and _n4[1],
+      {"한 칸": _n1[0], "머리글 다름": _n2[0], "한 칸 f5": _n4[0]})
+_m48 = _f48({"band": True, "headFill": "#ddeeff"}, rows=6)
+_h48 = _f48({"headFill": "#ddeeff"}, head=False)
+check("접기 - 머리글 없는 표 + band 는 band(머리글 없으니 headFill 없음) · 머리글 행 + headFill + band 6행 = 둘 다 접힘 · 두 번 왕복 같음",
+      _m48[0][0]["band"] is True and _m48[0][0]["headFill"] == "#ddeeff" and not any(any(r) for r in _m48[0][1]) and _m48[1] and _h48[0][0]["headFill"] is None and _h48[1],
+      {"6행": _m48[0], "머리글 없음": _h48[0]})
+_k1 = _f48({"band": True}, rows=2)
+_k2 = _f48({}, rows=6, fills={(i, j): "#f5f5f5" for i in (2, 4) for j in (0, 1)})
+_k3 = _f48({"border": "none", "headFill": "#dbe5f1"})
+check("알려진 한계 - 본문 1행 band 는 사라짐(보이는 차이 없음) · 손으로 둘째·넷째 행을 #f5f5f5 로 칠한 표는 band 로 읽힘(모양 같음) · 선 없음 표의 headFill 은 내보내기에서 안 칠해 사라짐(전과 같음)",
+      _k1[0][0]["band"] is None and _k2[0][0]["band"] is True and not any(any(r) for r in _k2[0][1]) and _k3[0][0]["headFill"] is None and _k3[0][0]["border"] == "none",
+      {"1행": _k1[0], "손으로": _k2[0], "선 없음": _k3[0]})
 
 print(f"\n실패 {len(fails)}" if fails else f"\n전부 통과 ({n}사례)")
 sys.exit(1 if fails else 0)
