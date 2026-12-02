@@ -218,7 +218,9 @@
 | Esc · Delete | 고르기 풀기 · 고른 것 지우기(실행 취소 한 번 = 조작 한 번) | ● | ● | 예정 |
 | 끌기 시작 | 화면 3px 넘게 움직여야 끌기 | 공용 기준(시험 없음) | ● | 예정 |
 | 표 범위 고르기 | `S.csel {tid, ids}` 하나 - 표 바깥 가장자리(왼쪽 22px 행 · 위쪽 14px 열 · 모서리 표) · 끌기 · Shift · 키(DP-P47) | ● | (시트는 격자 범위 - 따로) | - |
-| 회전 손잡이 | `NexaObjects.rotator({find, target, show, commit, cancel})` · 각도 `rotAngle`(위쪽 0 · 시계 방향 · 0/90/180/270 ±3° 붙음 · Shift 15°) · Esc = 그만(값 그대로 · 고르기 유지) - 화면은 어댑터만(ae2dee8) | ● (`.pg-rot` · 글 뒤 개체 손잡이 넘겨받기는 따로) | ● (`#drawHandles .drw-rot` · 손잡이 상자도 같이 돎) | 예정 |
+| 회전 손잡이 | `NexaObjects.rotator({find, target, show, commit, cancel})` · 각도 `rotAngle`(위쪽 0 · 시계 방향 · 0/90/180/270 ±3° 붙음 · Shift 15°) · Esc = 그만(값 그대로 · 고르기 유지) - 화면은 어댑터만(ae2dee8) | ● (`.pg-rot` · 글 뒤 개체 손잡이 넘겨받기는 따로) | ● (`#drawHandles .drw-rot` · 손잡이 상자도 같이 돎) | ● (`#ov .hdrot` · `.selrot` 가 요소와 같이 돎 · 돌린 요소 크기 조절은 요소 축 기준 - d5a3ede) |
+| 도형 속성 칸 | `NexaShape.rows(o, {unit, tokens})` · `bind(host, {target, set})` - 칸 순서 채움 → 채움 투명도 → 선 → 선 색 → 선 굵기 → 굵기 숫자 → 선 투명도 → 회전 → 모서리 → 그림자 · 표식 `data-ns` + `data-v` · [색…] `data-ns-more` · 색을 바꿔도 투명도 유지(9876a8e) | ● (mm) | ● (px) | - (슬라이드 속성 패널은 따로) |
+| 개체 오른쪽 메뉴 | `NexaShape.menu(o, {title, dup, del, order, set, rotate, extra, props})` - 머리 → 복제 · 지우기 → 순서 4 → 채움 → 선 → 회전 · 그림자 → 화면 고유(extra) → 속성…(1f8ecf7 · 8604a0f) | ● | ● | ● (`toShape`/`fromShape` - 손대지 않은 그라데이션 · 그림자 객체 · 모서리 토큰은 그대로 · 잠긴 요소는 지우기 없음) |
 | 밖의 변경 다시 읽기 직전 확인 | `NexaDoc.stillChanged` - 서버에 더 묻지 않는다. 방금 끝난 내 저장(1.5초 안, `S.savedAt`)이면 다시 읽지 않고 잠시 뒤 한 번 다시 확인 · 판 "0"·없음(지워진 문서)은 읽지 않음 | (페이지는 자체 저장 흐름) | ● | ● |
 
 - 저장·실행 취소·밖의 변경 따라가기(page.js 의 save · sealUndo · poll)는 studio.js·sheet.js 와 뼈대가 같다 → `nexa-shell.js` 에 `createDoc({load, dump, merge, onExternal})` 로 올리고 세 화면이 쓴다. 실시간 연결(nexa-live)·함께 보는 사람도 그때 페이지에 붙는다.

@@ -1,0 +1,141 @@
+// nexa-shape.js - 도형의 "모양" 속성 칸(채움 · 선 · 회전 · 모서리 · 그림자) - 페이지 도형과 시트 도형이 같은 칸 순서 · 같은 이름 · 같은 컨트롤 · 같은 규칙을 쓴다(한 기준).
+//   화면마다 다른 것(자리·크기 칸 · 순서 · 글 · 저장하는 법)은 부르는 쪽이 앞뒤에 붙이고, 여기는 어댑터만 받는다.
+//
+//   NexaShape.rows(o, opt)            → 속성 칸 HTML(label + 컨트롤 쌍들 - 부르는 쪽의 .pp 안에 넣는다)
+//       o   = 도형 { shape, w, h, fill, line{c,w,dash} | null, rot, radius, shadow }
+//       opt = { unit: "mm" | "px"(모서리 단위 - 표기 · 기본값) · tokens: [[값, 이름]…](선 색에 더할 테마 색 - 없으면 #색만) }
+//   NexaShape.apply(o, key, value)    → 고친 새 도형(순수 함수). key = fill · falpha · lc · lalpha · dash · lw · rot · radius · shadow
+//   NexaShape.menu(o, a)              → 개체 오른쪽 메뉴의 항목(두 화면 같은 순서 - 아래 menu 주석)
+//   NexaShape.bind(host, a)           → host 안의 칸을 연결. a = { target(el) → 도형 id | null · get(id) → 도형 · set(id, fn) 저장(fn(도형) → 새 도형) · color(c) → CSS 색 · groups(key) → 색 창의 테마 색 묶음 }
+//
+//   규칙(두 화면 공통): 색은 "#RRGGBB" 또는 "#RRGGBBAA"(끝 두 자리 = 불투명도 - 투명도 칸이 고친다) · 색을 바꿔도 투명도는 남는다 · 선 색 기본 = 검정(#333333 - 필드 없음)
+//   · 회전 = 도(시계 방향 · 0 이면 필드 삭제) · 모서리 = 짧은 변의 반까지 · 그림자 = true(끄면 필드 삭제) · 선·화살표에는 채움 · 회전 · 모서리 · 그림자가 없고 선을 없앨 수 없다
+(function (root) {
+  "use strict";
+  const LINES = ["line", "arrow"], CLOSED = ["rect", "round", "ellipse"];
+  const HEX = /^#([0-9a-f]{6})([0-9a-f]{2})?$/i;
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const isLine = (o) => LINES.includes(o && o.shape);
+  /** "#RRGGBBAA" 의 색 부분(소문자) - 그 밖의 값은 그대로 */
+  const base6 = (c) => (/^#[0-9a-f]{8}$/i.test(c || "") ? c.slice(0, 7) : c || "");
+  /** 투명도 %(0 = 불투명) - 색의 끝 두 자리에서 */
+  const alphaPct = (c) => (/^#[0-9a-f]{8}$/i.test(c || "") ? Math.round((1 - parseInt(c.slice(7), 16) / 255) * 100) : 0);
+  /** 투명도 % → 끝 두 자리("" = 불투명) */
+  const alphaHex = (pct) => { const a = Math.round((1 - Math.max(0, Math.min(100, +pct || 0)) / 100) * 255); return a >= 255 ? "" : a.toString(16).padStart(2, "0"); };
+  const same = (a, b) => String(a || "").toLowerCase() === String(b || "").toLowerCase();
+  const lineOf = (o) => (o.line === null ? null : o.line || {});
+  const r1 = (v) => Math.round(v * 10) / 10;
+
+  /** 고친 새 도형 - 못 고치는 값이면 그대로 돌려준다 */
+  function apply(o, key, value) {
+    const y = { ...o }, lined = isLine(o), ln = lineOf(o);
+    const setLine = (fn) => { if (ln === null) return y; const l = { ...ln }; fn(l); if (Object.keys(l).length) y.line = l; else delete y.line; return y; };
+    if (key === "fill") {  // "" = 없음 · 색을 바꿔도 투명도는 남긴다
+      if (lined) return o;
+      const m = HEX.exec(o.fill || "");
+      if (!value) delete y.fill; else y.fill = HEX.test(value) && value.length === 7 && m && m[2] ? value + m[2] : value;
+      return y;
+    }
+    if (key === "falpha") { const m = HEX.exec(o.fill || ""); if (lined || !m) return o; y.fill = "#" + m[1] + alphaHex(value); return y; }
+    if (key === "lc") return setLine((l) => {  // "" = 검정(기본) · 투명도는 남긴다(기본 검정은 #333333 으로 적어 붙인다)
+      const m = HEX.exec(l.c || ""), aa = m && m[2] ? m[2] : "";
+      if (aa && (!value || (HEX.test(value) && value.length === 7))) l.c = (value || "#333333") + aa; else if (value) l.c = value; else delete l.c;
+    });
+    if (key === "lalpha") return setLine((l) => {
+      const m = HEX.exec(l.c || "#333333"); if (!m) return;
+      const a = alphaHex(value);
+      if (!a && m[1].toLowerCase() === "333333") delete l.c; else l.c = "#" + m[1] + a;
+    });
+    if (key === "dash") {
+      if (value === "none") { if (lined) return o; y.line = null; return y; }
+      const l = { ...(ln || {}) }; if (value === "solid") delete l.dash; else if (value === "dash" || value === "dot") l.dash = value; else return o;
+      if (Object.keys(l).length) y.line = l; else delete y.line;
+      return y;
+    }
+    if (key === "lw") { const v = +value; if (!isFinite(v)) return o; return setLine((l) => { l.w = Math.max(0, Math.min(20, Math.round(v * 100) / 100)); }); }
+    if (key === "rot") { const v = +value; if (lined || !isFinite(v)) return o; const r = ((Math.round(v * 10) / 10) % 360 + 360) % 360; if (r) y.rot = r; else delete y.rot; return y; }
+    if (key === "radius") {
+      const v = +value; if (!isFinite(v) || !(o.shape === "rect" || o.shape === "round")) return o;
+      y.radius = Math.max(0, Math.min(r1(Math.min(+o.w || 0, +o.h || 0) / 2), r1(v))); return y;
+    }
+    if (key === "shadow") { if (lined) return o; if (value && value !== "0") y.shadow = true; else delete y.shadow; return y; }
+    return o;
+  }
+
+  const seg = (key, list, now) => `<div class="pseg">${list.map(([v, l]) => `<button type="button" data-ns="${key}" data-v="${esc(v)}" class="${same(v, now) ? "on" : ""}">${esc(l)}</button>`).join("")}</div>`;
+  const withNow = (list, now) => (now && !list.some(([v]) => same(v, now)) ? [...list, [now, "지금 색"]] : list);
+  const more = (html, key, now) => html.replace(/<\/div>$/, `<button type="button" data-ns-more="${key}" data-now="${esc(now || "")}" title="다른 색 고르기(표준 색 · 직접 고르기)">색…</button></div>`);
+  const num = (key, v, step, min, max) => `<input type="number" data-ns="${key}" step="${step || 1}"${min !== undefined ? ` min="${min}"` : ""}${max !== undefined ? ` max="${max}"` : ""} value="${esc(v)}">`;
+
+  /** 속성 칸(순서 = 채움 → 채움 투명도 → 선 → 선 색 → 선 굵기 → 굵기(pt) → 선 투명도 → 회전 → 모서리 → 그림자) */
+  function rows(o, opt = {}) {
+    const lined = isLine(o), closed = CLOSED.includes(o.shape), ln = lineOf(o), unit = opt.unit === "px" ? "px" : "mm";
+    const fillNow = base6(o.fill), lcNow = ln && same(base6(ln.c), "#333333") ? "" : ln ? base6(ln.c) : "";
+    const fills = [["", "없음"], ["#ffffff", "흰색"], ["#eeeeee", "회색"], ["#fff59d", "노랑"]];
+    const lcs = [["", "검정"], ...(opt.tokens || []), ["#999999", "회색"]];
+    const defRadius = o.shape === "round" ? (unit === "px" ? Math.round(Math.min(+o.w || 0, +o.h || 0) / 6) : r1(Math.min(+o.w || 0, +o.h || 0) / 6)) : 0;
+    let h = "";
+    if (closed) h += `<label>채움</label>${more(seg("fill", withNow(fills, fillNow), fillNow), "fill", o.fill)}`;
+    if (closed && HEX.test(o.fill || "")) h += `<label>채움 투명도(%)</label>${num("falpha", alphaPct(o.fill), 5, 0, 100)}`;
+    h += `<label>선</label>${seg("dash", [...(lined ? [] : [["none", "없음"]]), ["solid", "실선"], ["dash", "긴 점선"], ["dot", "점선"]], ln === null ? "none" : ln.dash || "solid")}`;
+    if (ln !== null) {
+      h += `<label>선 색</label>${more(seg("lc", withNow(lcs, lcNow), lcNow), "lc", ln.c)}`;
+      h += `<label>선 굵기</label>${seg("lw", [["0.5", "가늘게"], ["1", "보통"], ["2", "굵게"]], String(ln.w === undefined ? 1 : ln.w))}`;
+      h += `<label>굵기(pt)</label>${num("lw", ln.w === undefined ? 1 : ln.w, 0.25, 0, 20)}`;
+      if (!ln.c || HEX.test(ln.c)) h += `<label>선 투명도(%)</label>${num("lalpha", alphaPct(ln.c), 5, 0, 100)}`;
+    }
+    if (!lined) h += `<label>회전(°)</label>${num("rot", o.rot || 0, 1)}`;
+    if (o.shape === "rect" || o.shape === "round") h += `<label>모서리(${unit})</label>${num("radius", typeof o.radius === "number" ? o.radius : defRadius, unit === "px" ? 1 : 0.5, 0)}`;
+    if (!lined) h += `<label>그림자</label>${seg("shadow", [["", "없음"], ["1", "있음"]], o.shadow === true ? "1" : "")}`;
+    return h;
+  }
+
+  /** 개체 오른쪽 메뉴의 항목(두 화면 같은 순서) - 머리 → 복제 · 지우기 → 순서(맨 앞 · 앞 · 뒤 · 맨 뒤) → 채움 → 선 → 회전 · 그림자 → a.extra(화면 고유) → 속성…
+   *   a = { title · kind: "shape" | "image"(채움·선 없음) · rotate: false 면 회전·그림자 없음 · set(fn) 저장(fn(개체) → 새 개체) · dup() · del() · order(front | fwd | bwd | back) · extra: [항목…] · props() · unit: 선 굵기 단위 이름(기본 pt) } */
+  function menu(o, a) {
+    const lined = isLine(o), shape = a.kind !== "image", ln = lineOf(o), it = [], set = (k, v) => () => a.set((x) => apply(x, k, v)), u = a.unit || "pt";  // unit = 선 굵기 단위 이름(슬라이드는 px)
+    it.push({ h: a.title });
+    if (a.dup) it.push({ label: "복제", key: "Ctrl+D", act: a.dup });
+    if (a.del) it.push({ label: a.delLabel || "지우기", key: "Del", act: a.del });
+    if (a.order) it.push("-", { label: "맨 앞으로", act: () => a.order("front") }, { label: "앞으로 가져오기", act: () => a.order("fwd") }, { label: "뒤로 보내기", act: () => a.order("bwd") }, { label: "맨 뒤로", act: () => a.order("back") });
+    if (shape && !lined) it.push("-", { label: "채움 없음", on: !o.fill, act: set("fill", "") }, { label: "채움 - 흰색", on: same(base6(o.fill), "#ffffff"), act: set("fill", "#ffffff") },
+      { label: "채움 - 회색", on: same(base6(o.fill), "#eeeeee"), act: set("fill", "#eeeeee") }, { label: "채움 - 노랑", on: same(base6(o.fill), "#fff59d"), act: set("fill", "#fff59d") });
+    if (shape) {
+      it.push("-");
+      if (!lined) it.push({ label: "선 없음", on: ln === null, act: set("dash", "none") });
+      it.push({ label: "실선", on: !!ln && (ln.dash || "solid") === "solid", act: set("dash", "solid") }, { label: "긴 점선", on: !!ln && ln.dash === "dash", act: set("dash", "dash") }, { label: "점선", on: !!ln && ln.dash === "dot", act: set("dash", "dot") },
+        { label: `선 가늘게 (0.5${u})`, on: !!ln && ln.w === 0.5, act: set("lw", 0.5) }, { label: `선 보통 (1${u})`, on: !!ln && (ln.w === undefined || ln.w === 1), act: set("lw", 1) }, { label: `선 굵게 (2${u})`, on: !!ln && ln.w === 2, act: set("lw", 2) });
+    }
+    if (a.rotate !== false && !lined) {
+      const now = +o.rot || 0;
+      it.push("-", { h: "회전 " + now + "°" }, ...[0, 90, 180, 270].map((r) => ({ label: "회전 " + r + "°", on: now === r, act: set("rot", r) })),
+        { label: "오른쪽으로 15°", act: set("rot", now + 15) }, { label: "왼쪽으로 15°", act: set("rot", now - 15) }, { label: "그림자", on: o.shadow === true, act: set("shadow", o.shadow === true ? "" : "1") });
+    }
+    if (a.extra && a.extra.length) it.push("-", ...a.extra);
+    if (a.props) it.push("-", { label: "속성…", act: a.props });
+    return it;
+  }
+
+  /** host 안의 칸 연결 - 단추(data-ns + data-v)는 누를 때, 숫자 칸(data-ns)은 값이 바뀔 때, [색…](data-ns-more)은 공용 색 고르기 창 */
+  function bind(host, a) {
+    const run = (el, key, value) => { const id = a.target(el); if (id == null) return; a.set(id, (o) => apply(o, key, value)); };
+    host.addEventListener("click", (e) => {
+      const m = e.target.closest && e.target.closest("[data-ns-more]");
+      if (m && host.contains(m) && root.NexaColor) {
+        const key = m.dataset.nsMore; e.stopPropagation();
+        root.NexaColor.open(m, { value: m.dataset.now || "", groups: (a.groups && a.groups(key)) || {}, color: a.color || ((c) => c), noneLabel: key === "lc" ? "검정(기본)" : "없음", onPick: (v) => run(m, key, v || "") });
+        return;
+      }
+      const b = e.target.closest && e.target.closest("button[data-ns]"); if (!b || !host.contains(b) || b.disabled) return;
+      e.stopPropagation(); run(b, b.dataset.ns, b.dataset.v);
+    }, true);  // 먼저 받는다 - 화면의 옆 패널 처리기가 패널을 다시 그리기 전에
+    host.addEventListener("change", (e) => {
+      const i = e.target; if (!i || !i.dataset || !i.dataset.ns || i.tagName !== "INPUT" || !host.contains(i)) return;
+      e.stopPropagation();
+      if (i.value === "" || !isFinite(+i.value)) return;
+      run(i, i.dataset.ns, i.value);
+    }, true);
+  }
+
+  root.NexaShape = { LINES, CLOSED, isLine, base6, alphaPct, alphaHex, apply, rows, menu, bind };
+})(typeof window !== "undefined" ? window : globalThis);

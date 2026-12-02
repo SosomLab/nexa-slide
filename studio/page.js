@@ -262,7 +262,7 @@
     }
     t.appendChild(body);
     t.addEventListener("contextmenu", (e) => { const td = e.target.closest("td,th"); if (!td) return; e.preventDefault(); tableMenu(b.id, td.dataset.id, { x: e.clientX, y: e.clientY }); });
-    bindColDrag(t, b);
+    bindColDrag(t, b); bindRowDrag(t, b);
     bindCellRange(t, b);
     return t;
   }
@@ -399,6 +399,32 @@
       window.addEventListener("mousemove", mv, true); window.addEventListener("mouseup", up, true);
     }, true);
   }
+  /** 행 높이 끌기 - 행의 아래 선 가까이(±3px)에서 누르고 끌면 그 행의 최소 높이(h mm)가 바뀐다. 글이 더 많으면 그 아래로는 줄지 않는다(최소 높이라서 - Word 의 "최소"와 같다).
+   *  열 경계 위에서는 열 너비 끌기가 먼저다. 쪽 머리에 되풀이된 머리글 사본·쪽 나눔 빈 행은 대상이 아니다 */
+  function bindRowDrag(t, b) {
+    const real = (tr) => tr && tr.dataset.id && !tr.classList.contains("pg-headrep") && !tr.classList.contains("pg-gaprow");
+    const edgeAt = (e) => {
+      if (S.printing || t.classList.contains("pg-colrz") || !(e.target.closest && e.target.closest("td,th"))) return null;
+      for (const tr of t.rows) { if (!real(tr)) continue; const r = tr.getBoundingClientRect(); if (Math.abs(e.clientY - r.bottom) <= 3 && e.clientX >= r.left && e.clientX <= r.right) return tr; }
+      return null;
+    };
+    let drag = null;
+    t.addEventListener("mousemove", (e) => { if (!drag) t.classList.toggle("pg-rowrz", !!edgeAt(e)); });
+    t.addEventListener("mouseleave", () => { if (!drag) t.classList.remove("pg-rowrz"); });
+    t.addEventListener("mousedown", (e) => {
+      const tr = e.button === 0 ? edgeAt(e) : null; if (!tr) return;
+      e.preventDefault(); e.stopPropagation();
+      const y0 = e.clientY, h0 = tr.getBoundingClientRect().height, k = (geo ? geo.mm : 3.78) * edScale(), rid2 = tr.dataset.id;
+      drag = { h: null }; t.classList.add("pg-rowrz");
+      const mv = (ev) => { drag.h = Math.max(3 * k, h0 + (ev.clientY - y0)); tr.style.height = drag.h / edScale() + "px"; };
+      const up = () => {
+        window.removeEventListener("mousemove", mv, true); window.removeEventListener("mouseup", up, true);
+        const h = drag.h; drag = null; t.classList.remove("pg-rowrz");
+        if (h !== null) changeTable(b.id, (x) => { const row = x.rows.find((r) => r.id === rid2); if (row) row.h = Math.min(250, r1(h / k)); return x; }, S.cell && S.cell.tid === b.id ? S.cell.cid : null, true);
+      };
+      window.addEventListener("mousemove", mv, true); window.addEventListener("mouseup", up, true);
+    }, true);
+  }
   /** 표를 바꾼다 - fn(표 사본) 이 고친 표로 블록을 갈아 끼운다(새 객체라 표가 다시 그려진다). null 을 돌려주면 표를 지운다 */
   function changeTable(tid, fn, keep, noFocus) {
     const i = blocks().findIndex((b) => b.id === tid); if (i < 0) return;
@@ -437,6 +463,16 @@
   }
   const tAddCol = (x, ci, d) => { x.cols.splice(ci + d, 0, x.cols[ci]); for (const r of x.rows) r.cells.splice(ci + d, 0, newCell()); return x; };
   const tDelCol = (x, ci) => { x.cols.splice(ci, 1); for (const r of x.rows) r.cells.splice(ci, 1); return x; };
+  /** 표 스타일 - 한 번에 고르는 모양(테두리 · 선 · 줄무늬 · 머리글 색의 조합). 고른 뒤 낱낱이 더 고칠 수 있다 */
+  const TABLE_STYLES = [
+    ["plain", "기본", {}],
+    ["band", "줄무늬", { band: true, headFill: "#dbe5f1", line: { c: "#bbbbbb" } }],
+    ["soft", "옅은 선", { line: { c: "#bbbbbb" } }],
+    ["bold", "굵은 선", { line: { c: "#333333", w: 1 } }],
+    ["none", "선 없음", { border: "none" }],
+  ];
+  /** 지금 표가 어느 스타일과 같은가(같은 것이 없으면 "") */
+  const tableStyleOf = (t) => { const now = JSON.stringify({ border: t.border, line: t.line, band: t.band, headFill: t.headFill }); const hit = TABLE_STYLES.find(([, , v]) => JSON.stringify({ border: v.border, line: v.line, band: v.band, headFill: v.headFill }) === now); return hit ? hit[0] : ""; };
   const CELL_FILLS = [["", "없음"], ["#eeeeee", "회색"], ["#fff59d", "노랑"], ["#e3f2fd", "하늘"], ["#e8f5e9", "연두"]];
   /** 프리셋 단추 묶음(.pseg) 끝에 [색…] 단추를 붙인다 - 누르면 공용 색 고르기 창(nexa-color.js)이 뜨고, 고른 값은 그 묶음의 단추를 누른 것과 같은 길로 간다(bindColorMore).
    *  list 에 없는 지금 값은 "지금 색" 단추로 보인다 */
@@ -461,6 +497,7 @@
     const btn = (k, label, dis, title) => `<button class="chip sm" data-pt-act="${k}"${dis ? " disabled" : ""}${title ? ` title="${esc(title)}"` : ""}>${label}</button>`;
     const needPlain = plain ? "" : "합친 칸이 있는 표는 열을 넣거나 지울 수 없습니다(먼저 칸 나누기)";
     return `<div class="sec"><h3>표 <span class="hint">${t.rows.length}×${t.cols.length}</span></h3><div class="pp" data-pt="${id}">
+        <label>스타일</label>${seg("pt-style", TABLE_STYLES.map(([k, n]) => [k, n]), tableStyleOf(t))}
         <label>테두리</label>${seg("pt-border", [["all", "모든 칸"], ["inner-v", "세로선만"], ["none", "없음"]], t.border || "all")}
         <label>너비</label><input type="number" min="10" max="100" step="5" data-ptn="width" value="${Math.round(+t.width >= 10 && +t.width < 100 ? t.width : 100)}" title="본문 너비에 대한 %(100 = 본문 너비에 맞춤)">
         <label>정렬</label>${seg("pt-align", [["left", "왼쪽"], ["center", "가운데"], ["right", "오른쪽"]], t.align === "center" || t.align === "right" ? t.align : "left")}
@@ -495,7 +532,8 @@
     const cc = curCell(); if (!cc) return;
     const { t, ri, ci } = cc, tid = t.id, keep = S.cell.cid, ch = (fn, k) => changeTable(tid, fn, k || keep);
     const picked = (x) => { const want = new Set(pickedCells(tid, keep)); return x.rows.flatMap((r) => r.cells.filter((c) => want.has(c.id))); };  // 고른 칸들(범위가 없으면 커서가 있는 칸)
-    if (d.ptBorder) ch((x) => { if (d.ptBorder === "all") delete x.border; else x.border = d.ptBorder; return x; });
+    if (d.ptStyle) ch((x) => { const st = TABLE_STYLES.find(([k]) => k === d.ptStyle); if (!st) return x; for (const k of ["border", "line", "band", "headFill"]) delete x[k]; return Object.assign(x, JSON.parse(JSON.stringify(st[2]))); });
+    else if (d.ptBorder) ch((x) => { if (d.ptBorder === "all") delete x.border; else x.border = d.ptBorder; return x; });
     else if (d.ptAlign) ch((x) => { if (d.ptAlign === "left") delete x.align; else x.align = d.ptAlign; return x; });
     else if (d.ptHead) ch((x) => { if (d.ptHead === "on") x.rows[ri].head = true; else delete x.rows[ri].head; return x; });
     else if (d.ptFill !== undefined) ch((x) => { for (const c of picked(x)) { if (d.ptFill) c.fill = d.ptFill; else delete c.fill; } return x; });
@@ -786,6 +824,8 @@
       if (h.what !== "table") drag = { tid: h.tid, tb: h.tb, what: h.what, a: from, z: h.at };
     }, true);
     document.addEventListener("mouseup", () => { drag = null; }, true);
+    // 범위를 고른 채 한글 등 조합 입력을 시작하면 범위를 푼다 - 조합 중의 키는 tableKey 가 받지 않아 범위가 남던 것(영문은 tableKey 가 푼다)
+    document.addEventListener("compositionstart", (e) => { if (S.csel && e.target.closest && e.target.closest(".pg-cell")) { clearCellRange(); renderProps(true); } }, true);
   }
   // ---------------------------------------------------------------- 표 - 정렬 · 표 ↔ 글 · 나누기 · 행 높이 고르게 · 격자로 넣기
   /** 그 열의 글로 행을 정렬한다(머리글 행은 맨 위에 그대로) - 둘 다 수면 수로, 아니면 글자 순(한글 · 숫자 섞임은 자연스러운 순서). 빈 칸은 늘 아래 */
@@ -875,7 +915,7 @@
   }
   /** 격자 → 탭 구분 글(엑셀 규칙 - 탭·줄바꿈·따옴표가 든 칸은 "…" 로 감싸고 " 는 "") */
   const gridTsv = (grid) => grid.map((row) => row.map((v) => (/[\t\n"]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v)).join("\t")).join("\n");
-  const gridHtml = (grid) => "<table>" + grid.map((row) => "<tr>" + row.map((v) => "<td>" + esc(v).replace(/\n/g, "<br>") + "</td>").join("") + "</tr>").join("") + "</table>";
+  const gridHtml = (grid) => "<table>" + grid.map((row) => "<tr>" + row.map((v) => "<td>" + esc(v).replace(/\n/g, '<br style="mso-data-placement:same-cell">') + "</td>").join("") + "</tr>").join("") + "</table>";  // 칸 안 줄바꿈 - 엑셀이 아래 행으로 나누지 않게(엑셀이 쓰는 표기 · 워드·브라우저에는 그냥 줄바꿈)
   /** 탭 구분 글 → 격자("…" 로 감싼 칸 안의 탭·줄바꿈·"" 처리) */
   function parseTsv(text) {
     const rows = [[]]; let cur2 = "", q = false; text = String(text).replace(/\r\n?/g, "\n");
@@ -1591,34 +1631,39 @@
       if (o.rel === "para") set({ rel: "page", x: r1(left), y: r1((top - pos.page * sheet) / geo.mm) });
       else set({ rel: "para", x: r1(left - S.box.l), y: r1((top - S.box.t * geo.mm - pos.y) / geo.mm) });
     };
-    if (o.type === "image") {  // 떠 있는 그림 - 배치만(채움·선·글은 없다)
-      return openMenu(at, [{ h: `그림 · ${r1(o.w)} × ${r1(o.h)} mm` },
+    // 항목과 순서는 공용(NexaShape.menu - 시트 그림·도형 메뉴와 같은 것): 복제 · 지우기 → 순서 → 채움 → 선 → 회전 · 그림자 → 아래의 페이지 고유 항목 → 속성…
+    const common = {
+      set: (fn) => changeObj(id, fn), dup: () => { const made = dupObjs([id]); if (made[0]) pickObj(made[0]); }, del: () => changeObj(id, () => null), order: (how) => objOrder(id, how),
+      props: () => { document.body.classList.remove("noside"); const tab = $("#sideTabs [data-stab=props]"); if (tab) tab.click(); },
+    };
+    const moves = [{ label: "글 뒤로", on: o.z === "behind", act: () => set({ z: o.z === "behind" ? undefined : "behind" }) }, { label: "문단을 따라 움직임(문단 기준)", on: o.rel === "para", act: toRel }];
+    if (o.type === "image") {  // 떠 있는 그림 - 채움·선·글은 없다
+      return openMenu(at, NexaShape.menu(o, { ...common, kind: "image", title: `그림 · ${r1(o.w)} × ${r1(o.h)} mm`, extra: [
         ...PLACES.map(([k, t]) => ({ label: "배치 - " + t + (k === "char" ? "(매인 문단의 처음에 글과 함께)" : k === "inline" ? "(본문 그림으로)" : k === "topbottom" ? "(글을 밀어냄)" : k === "square" ? "(글이 그림 옆으로)" : ""), on: placeOf(o) === k, act: () => placeImage(id, k) })),
-        ...(placeOf(o) === "square" ? [{ label: o.side === "right" ? "왼쪽에 놓기" : "오른쪽에 놓기", act: () => set({ side: o.side === "right" ? undefined : "right" }) }] : []), "-",
-        { h: "회전 " + (o.rot || 0) + "°" }, ...[0, 90, 180, 270].map((r) => ({ label: "회전 " + r + "°", on: (o.rot || 0) === r, act: () => set({ rot: r || undefined }) })),
-        { label: "오른쪽으로 15°", act: () => set({ rot: (((o.rot || 0) + 15) % 360 + 360) % 360 || undefined }) }, { label: "왼쪽으로 15°", act: () => set({ rot: (((o.rot || 0) - 15) % 360 + 360) % 360 || undefined }) },
-        { label: "그림자", on: o.shadow === true, act: () => set({ shadow: o.shadow === true ? undefined : true }) }, "-",
-        { label: "문단을 따라 움직임(문단 기준)", on: o.rel === "para", act: toRel }, "-", { label: "지우기", key: "Del", act: () => changeObj(id, () => null) }]);
+        ...(placeOf(o) === "square" ? [{ label: o.side === "right" ? "왼쪽에 놓기" : "오른쪽에 놓기", act: () => set({ side: o.side === "right" ? undefined : "right" }) }] : []), moves[1]] }));
     }
-    const items = [{ h: `${Array.isArray(o.blocks) ? "글 상자 · " : ""}${name} · ${r1(o.w)} × ${r1(o.h)} mm` }];
-    if (closed) items.push({ label: "채움 없음", on: !o.fill, act: () => set({ fill: undefined }) }, { label: "채움 - 흰색", on: o.fill === "#ffffff", act: () => set({ fill: "#ffffff" }) },
-      { label: "채움 - 회색", on: o.fill === "#eeeeee", act: () => set({ fill: "#eeeeee" }) }, { label: "채움 - 노랑", on: o.fill === "#fff59d", act: () => set({ fill: "#fff59d" }) }, "-");
-    if (closed) items.push({ label: "선 없음", on: ln === null, act: () => set({ line: null }) });
-    items.push({ label: "실선", on: !!ln && (ln.dash || "solid") === "solid", act: () => line({ dash: "solid" }) }, { label: "긴 점선", on: !!ln && ln.dash === "dash", act: () => line({ dash: "dash" }) }, { label: "점선", on: !!ln && ln.dash === "dot", act: () => line({ dash: "dot" }) },
-      { label: "선 가늘게 (0.5pt)", on: !!ln && ln.w === 0.5, act: () => line({ w: 0.5 }) }, { label: "선 보통 (1pt)", on: !!ln && (ln.w === undefined || ln.w === 1), act: () => line({ w: 1 }) }, { label: "선 굵게 (2pt)", on: !!ln && ln.w === 2, act: () => line({ w: 2 }) },
-      { label: "선 색 - 검정", on: !!ln && !ln.c, act: () => line({ c: undefined }) }, { label: "선 색 - 강조", on: !!ln && ln.c === "accent", act: () => line({ c: "accent" }) }, { label: "선 색 - 회색", on: !!ln && ln.c === "#999999", act: () => line({ c: "#999999" }) }, "-");
-    if (!lined(o)) {  // 회전 · 그림자 - 슬라이드 서식 줄의 ↻ 메뉴와 같은 항목(0 · 90 · 180 · 270 · ±15)
-      const turn = (r) => set({ rot: ((r % 360) + 360) % 360 || undefined });
-      items.push({ h: "회전 " + (o.rot || 0) + "°" }, ...[0, 90, 180, 270].map((r) => ({ label: "회전 " + r + "°", on: (o.rot || 0) === r, act: () => turn(r) })),
-        { label: "오른쪽으로 15°", act: () => turn((o.rot || 0) + 15) }, { label: "왼쪽으로 15°", act: () => turn((o.rot || 0) - 15) },
-        { label: "그림자", on: o.shadow === true, act: () => set({ shadow: o.shadow === true ? undefined : true }) }, "-");
-    }
-    if (lined(o)) items.push({ label: "기울기 뒤집기(↗ ↘)", on: !!o.flip, act: () => set({ flip: o.flip ? undefined : true }) });
-    else if (Array.isArray(o.blocks)) items.push({ label: "글 세로 - 위", on: !o.valign || o.valign === "top", act: () => set({ valign: undefined }) }, { label: "글 세로 - 가운데", on: o.valign === "middle", act: () => set({ valign: "middle" }) }, { label: "안의 글 지우기", act: () => set({ blocks: undefined, valign: undefined }) });
-    else items.push({ label: "글 넣기", act: () => { set({ blocks: [newPara()] }); const b = objEls.get(id) && objEls.get(id).querySelector(".pg-obj-body"); if (b) b.focus(); } });
-    items.push("-", { label: "글 뒤로", on: o.z === "behind", act: () => set({ z: o.z === "behind" ? undefined : "behind" }) }, { label: "문단을 따라 움직임(문단 기준)", on: o.rel === "para", act: toRel }, "-",
-      { label: "지우기", key: "Del", act: () => changeObj(id, () => null) });
-    openMenu(at, items);
+    const extra = [];
+    if (lined(o)) extra.push({ label: "기울기 뒤집기(↗ ↘)", on: !!o.flip, act: () => set({ flip: o.flip ? undefined : true }) });
+    else if (Array.isArray(o.blocks)) extra.push({ label: "글 세로 - 위", on: !o.valign || o.valign === "top", act: () => set({ valign: undefined }) }, { label: "글 세로 - 가운데", on: o.valign === "middle", act: () => set({ valign: "middle" }) }, { label: "안의 글 지우기", act: () => set({ blocks: undefined, valign: undefined }) });
+    else extra.push({ label: "글 넣기", act: () => { set({ blocks: [newPara()] }); const b = objEls.get(id) && objEls.get(id).querySelector(".pg-obj-body"); if (b) b.focus(); } });
+    extra.push(...moves);
+    openMenu(at, NexaShape.menu(o, { ...common, kind: "shape", title: `${Array.isArray(o.blocks) ? "글 상자 · " : ""}${name} · ${r1(o.w)} × ${r1(o.h)} mm`, extra }));
+  }
+  /** 개체 복제(+5mm 옆에) → 새 id 들. 메뉴와 Ctrl+D 가 같이 쓴다 */
+  function dupObjs(ids) {
+    const made = [];
+    snapshot("format");
+    for (const id of ids) { const o = objAt(id); if (!o) continue; const c = JSON.parse(JSON.stringify(o)); c.id = rid("o"); c.x = r1(o.x + 5); c.y = r1(o.y + 5); for (const b of c.blocks || []) b.id = rid("p"); S.deck.objects = [...objs(), c]; made.push(c.id); }
+    drawObjects(); afterChange(true); return made;
+  }
+  /** 개체의 앞뒤 순서(목록 순서 = 겹칠 때 위아래 - 뒤에 있는 것이 위) - front 맨 앞 · fwd 한 단계 앞 · bwd 한 단계 뒤 · back 맨 뒤. 시트 그림의 순서와 같은 뜻 */
+  function objOrder(id, how) {
+    const all = objs().slice(), i = all.findIndex((x) => x.id === id); if (i < 0) return;
+    const j = how === "front" ? all.length - 1 : how === "back" ? 0 : how === "fwd" ? Math.min(all.length - 1, i + 1) : Math.max(0, i - 1); if (i === j) return;
+    snapshot("format");
+    const [x] = all.splice(i, 1); all.splice(j, 0, x); S.deck.objects = all;
+    drawObjects(); afterChange(true); pickObj(id);
+    toast({ front: "맨 앞으로", back: "맨 뒤로", fwd: "앞으로", bwd: "뒤로" }[how] + " 옮겼습니다");
   }
   /** 그 자리 아래의 개체(글 뒤로 보낸 것 포함) */
   const objUnder = (e) => { const el = document.elementsFromPoint(e.clientX, e.clientY).find((x) => x.classList && x.classList.contains("pg-obj")); return el ? el.dataset.id : null; };
@@ -1654,6 +1699,14 @@
     };
     document.addEventListener("pointerdown", down, true); document.addEventListener("mousedown", down, true);
   }
+  /** 도형의 모양 속성 칸(채움 · 선 · 회전 · 모서리 · 그림자) - 칸과 규칙은 공용(nexa-shape.js - 시트 도형과 같은 것). 여기는 저장만 */
+  function bindShapeProps() {
+    NexaShape.bind($("#side"), {
+      target: (el) => { const po = el.closest("[data-po]"); return po ? po.dataset.po : null; },
+      set: (id, fn) => { changeObj(id, fn); renderProps(true); },
+      color: (c) => ctx.color(c), groups: (k) => (k === "lc" ? { "테마 색": ["accent", "ink", "muted"] } : {}),
+    });
+  }
   function bindObjects() {
     for (const layer of [$("#objs"), $("#objsBack")]) {
       layer.addEventListener("contextmenu", (e) => { const el = e.target.closest(".pg-obj"); if (!el || e.target.closest(".pg-obj-body")) return; e.preventDefault(); pickObj(el.dataset.id); objMenu(el.dataset.id, { x: e.clientX, y: e.clientY }); });
@@ -1677,12 +1730,7 @@
         changeObjs([...by.keys()], (o) => { const r = by.get(o.id); if (why === "resize") { const w = r1(r.w), h = r1(r.h); return { ...o, x: r1(r.x), y: r1(r.y), w: w || (h ? 0 : 1), h }; } return movedObj(o, r.x, r.y); });
       },
       remove: (ids) => changeObjs(ids, () => null),
-      duplicate: (ids) => {
-        const made = [];
-        snapshot("format");
-        for (const id of ids) { const o = objAt(id); if (!o) continue; const c = JSON.parse(JSON.stringify(o)); c.id = rid("o"); c.x = r1(o.x + 5); c.y = r1(o.y + 5); for (const b of c.blocks || []) b.id = rid("p"); S.deck.objects = [...objs(), c]; made.push(c.id); }
-        drawObjects(); afterChange(true); return made;
-      },
+      duplicate: (ids) => dupObjs(ids),
       onSelect: (ids) => { S.obj = ids[0] || null; if (ids.length) { S.pick = null; markPick(); } renderProps(); },
       keepOn: (e) => e.altKey || !!(e.target.closest && e.target.closest("#side")),  // 옆 패널(속성 탭)을 누를 때는 고른 개체를 그대로 둔다 - 풀리면 속성 단추가 사라져 눌리지 않는다(시트와 같은 기준)
     });
@@ -1787,16 +1835,7 @@
       h += `<div class="sec"><h3>${Array.isArray(o.blocks) ? "글 상자 · " : "도형 · "}${esc(name)}</h3><div class="pp" data-po="${esc(o.id)}">
         <label>가로 위치</label>${num("x", r1(o.x))}<label>세로 위치</label>${num("y", r1(o.y))}<label>너비</label>${num("w", r1(o.w))}<label>높이</label>${num("h", r1(o.h))}
         <label>기준</label><div>${o.rel === "para" ? "문단(문단을 따라 움직임)" : "쪽"} <span class="hint">· mm</span></div>
-        ${closed ? `<label>채움</label>${moreColor(seg("po-fill", withNow([["", "없음"], ["#ffffff", "흰색"], ["#eeeeee", "회색"], ["#fff59d", "노랑"]], base6(o.fill)), base6(o.fill)), "po-fill", o.fill)}` : ""}
-        ${closed && /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(o.fill || "") ? `<label>채움 투명도(%)</label>${num("falpha", o.fill.length === 9 ? Math.round((1 - parseInt(o.fill.slice(7), 16) / 255) * 100) : 0, 5)}` : ""}
-        ${ln === null ? "" : `<label>선 색</label>${moreColor(seg("po-lc", withNow([["", "검정"], ["accent", "강조"], ["#999999", "회색"]], base6(ln.c) === "#333333" && ln.c.length === 9 ? "" : base6(ln.c)), base6(ln.c) === "#333333" && ln.c.length === 9 ? "" : base6(ln.c)), "po-lc", ln.c)}`}
-        ${ln !== null && (!ln.c || /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(ln.c)) ? `<label>선 투명도(%)</label>${num("lalpha", ln.c && ln.c.length === 9 ? Math.round((1 - parseInt(ln.c.slice(7), 16) / 255) * 100) : 0, 5)}` : ""}
-        <label>선</label>${seg("po-dash", [...(closed ? [["none", "없음"]] : []), ["solid", "실선"], ["dash", "긴 점선"], ["dot", "점선"]], ln === null ? "none" : ln.dash || "solid")}
-        <label>선 굵기</label>${seg("po-lw", [["0.5", "가늘게"], ["1", "보통"], ["2", "굵게"]], ln === null ? "" : String(ln.w === undefined ? 1 : ln.w))}
-        ${ln === null ? "" : `<label>굵기(pt)</label>${num("lw", ln.w === undefined ? 1 : ln.w, 0.25)}`}
-        ${lined(o) ? "" : `<label>회전(°)</label>${num("rot", o.rot || 0, 1)}`}
-        ${o.shape === "rect" || o.shape === "round" ? `<label>모서리(mm)</label>${num("radius", typeof o.radius === "number" ? o.radius : o.shape === "round" ? r1(Math.min(o.w, o.h) / 6) : 0, 0.5)}` : ""}
-        ${lined(o) ? "" : `<label>그림자</label>${seg("po-shadow", [["", "없음"], ["1", "있음"]], o.shadow === true ? "1" : "")}`}
+        ${NexaShape.rows(o, { unit: "mm", tokens: [["accent", "강조"]] })}
         <label>순서</label>${seg("po-z", [["", "글 앞"], ["behind", "글 뒤"]], o.z === "behind" ? "behind" : "")}
         <div class="full"><button class="chip sm" data-po-more="1">더 보기(메뉴)…</button> <button class="chip sm" data-po-del="1">지우기</button></div></div></div>`;
     } else if (pb && pb.type === "image") {
@@ -2459,7 +2498,7 @@
       const b = blocks().find((x) => x.id === host.dataset.id); if (!b || !b.runs) return;
       ed.select({ id: b.id, off: 0 }, { id: b.id, off: b.runs.reduce((a, r) => a + (r.t || "").length, 0) });
     });
-    bindTools(); bindObjects(); bindRotate(); bindTableEdges(); bindTableClipboard(); decorateAll(); updTools();
+    bindTools(); bindObjects(); bindShapeProps(); bindRotate(); bindTableEdges(); bindTableClipboard(); decorateAll(); updTools();
     $("#inImage").onchange = async (e) => { const f = e.target.files[0]; e.target.value = ""; await insertImage(f); };
     // 그림·쪽 나누기 고르기 - 누르면 고르고(Del·Backspace 로 지움), 그림은 오른쪽 클릭으로 크기·정렬
     $("#ed").addEventListener("mousedown", (e) => { const o = e.target.closest("#ed > .nt-obj"); S.pick = o && !o.classList.contains("pg-table") && !o.classList.contains("pg-endnotes") ? o.dataset.id : null; markPick(); });  // 미주 묶음은 고르지 않는다(지울 수 없다)
