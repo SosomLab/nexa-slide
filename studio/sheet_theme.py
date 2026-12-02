@@ -20,6 +20,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
@@ -359,13 +360,44 @@ def export_shapes(src, out, text=False):
         return []
     out.mkdir(parents=True, exist_ok=True)
     tmp = out / ("source" + (Path(src).suffix.lower() or ".xlsx"))  # 원본 경로(OneDrive·& ·괄호)를 Excel 이 못 열 때가 있어 단순한 이름의 사본을 연다(확장자는 그대로 - .xlsm 을 .xlsx 로 두면 열지 못한다)
+    t0, how = time.time(), "ok"
     try:
         shutil.copy2(src, tmp)
         subprocess.run([pwsh, "-NoProfile", "-File", str(STUDIO / "xlsx_shapes.ps1"), "-Xlsx", str(tmp.resolve()), "-OutDir", str(out.resolve())] + (["-WithText"] if text else []),
                        capture_output=True, timeout=300)
         return json.loads((out / "shapes.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError, subprocess.TimeoutExpired):
+    except subprocess.TimeoutExpired:
+        how = "timeout"
         return []
+    except (OSError, ValueError) as e:
+        how = "fail " + type(e).__name__
+        return []
+    finally:
+        left = _stop_left_excel(out)  # 스크립트가 시간 상한으로 죽으면 제 Excel 을 못 닫는다 - pid 파일에 적힌 그것만 끝낸다
+        print(f"[xlsx_shapes] {time.strftime('%H:%M:%S')} {how} {time.time() - t0:.1f}s 원본={Path(src).name}" + (f" · 남은 Excel pid {left} 끝냄" if left else ""), file=sys.stderr, flush=True)  # 누가 언제 Excel 을 띄웠는지(창 없는 Excel 추적용)
+
+
+def _stop_left_excel(out):
+    """xlsx_shapes.ps1 이 남긴 excel.pid 가 있으면(= 정상으로 끝나지 못했다) 그 PID 가 아직 EXCEL.EXE 일 때만 끝낸다. 끝낸 pid(없으면 0)."""
+    f = Path(out) / "excel.pid"
+    try:
+        pid = int(f.read_text(encoding="utf-8").strip() or 0)
+    except (OSError, ValueError):
+        return 0
+    try:
+        f.unlink()
+    except OSError:
+        pass
+    if pid <= 0 or os.name != "nt":
+        return 0
+    try:
+        r = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"], capture_output=True, timeout=20)
+        if b"EXCEL.EXE" not in r.stdout.upper():
+            return 0
+        subprocess.run(["taskkill", "/PID", str(pid), "/F"], capture_output=True, timeout=20)
+        return pid
+    except (OSError, subprocess.TimeoutExpired):
+        return 0
 
 
 def media_images(src, out):
