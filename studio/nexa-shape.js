@@ -91,14 +91,15 @@
   }
 
   /** 개체 오른쪽 메뉴의 항목(두 화면 같은 순서) - 머리 → 복제 · 지우기 → 순서(맨 앞 · 앞 · 뒤 · 맨 뒤) → 채움 → 선 → 회전 · 그림자 → a.extra(화면 고유) → 속성…
-   *   a = { title · kind: "shape" | "image"(채움·선 없음) · rotate: false 면 회전·그림자 없음 · set(fn) 저장(fn(개체) → 새 개체) · dup() · del() · order(front | fwd | bwd | back) · extra: [항목…] · props() · unit: 선 굵기 단위 이름(기본 pt) } */
+   *   a = { title · kind: "shape" | "image"(채움·선 없음) · rotate: false 면 회전·그림자 없음 · set(fn) 저장(fn(개체) → 새 개체) · dup() · del() · order(front | fwd | bwd | back) · extra: [항목…] · props() · unit: 선 굵기 단위 이름(기본 pt) · locked: true 면 모양·순서 항목을 끈다 } */
+  /*   o.fillOther = 공용 모형으로 못 옮긴 채움(그라데이션 등)이 있다 - '채움 없음'에 ✓ 를 치지 않는다 */
   function menu(o, a) {
     const lined = isLine(o), shape = a.kind !== "image", ln = lineOf(o), it = [], set = (k, v) => () => a.set((x) => apply(x, k, v)), u = a.unit || "pt";  // unit = 선 굵기 단위 이름(슬라이드는 px)
     it.push({ h: a.title });
     if (a.dup) it.push({ label: "복제", key: "Ctrl+D", act: a.dup });
     if (a.del) it.push({ label: a.delLabel || "지우기", key: "Del", act: a.del });
     if (a.order) it.push("-", { label: "맨 앞으로", act: () => a.order("front") }, { label: "앞으로 가져오기", act: () => a.order("fwd") }, { label: "뒤로 보내기", act: () => a.order("bwd") }, { label: "맨 뒤로", act: () => a.order("back") });
-    if (shape && !lined) it.push("-", { label: "채움 없음", on: !o.fill, act: set("fill", "") }, { label: "채움 - 흰색", on: same(base6(o.fill), "#ffffff"), act: set("fill", "#ffffff") },
+    if (shape && !lined) it.push("-", { label: "채움 없음", on: !o.fill && !o.fillOther, act: set("fill", "") }, { label: "채움 - 흰색", on: same(base6(o.fill), "#ffffff"), act: set("fill", "#ffffff") },
       { label: "채움 - 회색", on: same(base6(o.fill), "#eeeeee"), act: set("fill", "#eeeeee") }, { label: "채움 - 노랑", on: same(base6(o.fill), "#fff59d"), act: set("fill", "#fff59d") });
     if (shape) {
       it.push("-");
@@ -111,6 +112,7 @@
       it.push("-", { h: "회전 " + now + "°" }, ...[0, 90, 180, 270].map((r) => ({ label: "회전 " + r + "°", on: now === r, act: set("rot", r) })),
         { label: "오른쪽으로 15°", act: set("rot", now + 15) }, { label: "왼쪽으로 15°", act: set("rot", now - 15) }, { label: "그림자", on: o.shadow === true, act: set("shadow", o.shadow === true ? "" : "1") });
     }
+    if (a.locked) for (const x of it) if (x && x.act && x.act !== a.dup && x.act !== a.del) x.disabled = true;  // 잠긴 개체 - 순서·채움·선·회전·그림자는 못 바꾼다(복제는 된다)
     if (a.extra && a.extra.length) it.push("-", ...a.extra);
     if (a.props) it.push("-", { label: "속성…", act: a.props });
     return it;

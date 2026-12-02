@@ -1772,6 +1772,29 @@ def tword_steps3():
     ]
 
 
+def tword_steps4():
+    """bundle47 - 높아진 행 칸의 글 아래 빈 자리 누름 → 그 칸 글 끝 · 열 너비/행 높이 끌기 중 Esc = 취소(5711ce6)"""
+    R = "const fcell=()=>{const n=getSelection().focusNode;const e=n&&(n.nodeType===1?n:n.parentElement);const td=e&&e.closest('td,th');return td&&td.dataset.id;};"
+    ESC = "{method:'Input.dispatchKeyEvent',params:{type:'rawKeyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27},wait:60},{method:'Input.dispatchKeyEvent',params:{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27},wait:60}"
+    LN = "const T=tb('t1');T.scrollIntoView({block:'center'});await w(250);const r=cell('c10').getBoundingClientRect();window.__u0=S.undo.length;window.__h0=B('t1').rows.map(r=>r.h||0).join();window.__c0=B('t1').cols.join();"
+    CK = "await w(500);const h=B('t1').rows.map(r=>r.h||0).join(),c=B('t1').cols.join();return (h===window.__h0&&c===window.__c0&&S.undo.length===window.__u0)||JSON.stringify({h,h0:window.__h0,c,c0:window.__c0,u:S.undo.length,u0:window.__u0});"
+    return [
+        tws("워드식 표 ㉙ 높아진 행(최소 높이)의 칸 c31 에서 글 아래 빈 자리(85%) 누름 → 커서가 그 칸 글 끝 · 속성 탭 표 절 · 글자를 치면 끝에 붙음(5711ce6)",
+            R + "await w(400);return (fcell()==='c31'&&S.cell&&S.cell.cid==='c31'&&/^표/.test((q('#sp-props .sec h3')||{}).textContent||''))||JSON.stringify({f:fcell(),c:S.cell,at:window.__twat});",
+            "const p=q('#ed [data-id=p0]').getBoundingClientRect();const T=tb('t1');T.scrollIntoView({block:'center'});await w(250);const r=cell('c31').getBoundingClientRect();window.__twat=(document.elementFromPoint(r.left+r.width/2,r.top+r.height*0.85)||{}).tagName;"
+            "return JSON.stringify([...click(p.left+20,p.top+p.height/2),...click(r.left+r.width/2,r.top+r.height*0.85)]);"),
+        tws("  (x 입력 → c31 끝에 붙음 · Ctrl+Z)", "await w(400);const v=ctext('c31');document.execCommand&&0;return /x$/.test(v)||v;", None, INS("x")),
+        tws("  (Ctrl+Z)", "await w(400);return !/x$/.test(ctext('c31'))||ctext('c31');", None, _TWZ),
+        tws("  (빈 자리 c32 에서 c22 쪽으로 끌기 → 범위 두 칸)", "await w(400);return csel()==='c22,c32'||csel();",
+            "const a=cell('c32').getBoundingClientRect(),b=cell('c22').getBoundingClientRect();return JSON.stringify(drag(a.left+a.width/2,a.top+a.height*0.85,0,(b.top+b.height*0.5)-(a.top+a.height*0.85)));"),
+        tws("워드식 표 ㉚ 행 선 끌기 중 Esc → 놓아도 h 그대로 · 실행 취소 기록 안 늘어남(5711ce6)", CK,
+            LN + "const x=r.left+r.width/2,y=r.bottom-1;return JSON.stringify([P('mouseMoved',x,y),P('mousePressed',x,y,{buttons:1}),P('mouseMoved',x,y+15,{buttons:1}),P('mouseMoved',x,y+30,{buttons:1})," + ESC + ",P('mouseMoved',x,y+40,{buttons:1}),P('mouseReleased',x,y+40)]);"),
+        tws("  (열 경계 끌기 중 Esc → 열 너비 그대로 · 기록 그대로)", CK,
+            LN + "const x=r.right,y=r.top+r.height/2;return JSON.stringify([P('mouseMoved',x,y),P('mousePressed',x,y,{buttons:1}),P('mouseMoved',x+15,y,{buttons:1}),P('mouseMoved',x+30,y,{buttons:1})," + ESC + ",P('mouseMoved',x+40,y,{buttons:1}),P('mouseReleased',x+40,y)]);"),
+        tws("워드식 표 ㉛ 저장됨", "await until(()=>!S.dirty&&!S.saving,10000);await w(400);return q('#status').textContent==='저장됨'||q('#status').textContent;"),
+    ]
+
+
 def tprop_steps():
     return [
         step("표 속성 ① 칸을 고르면 속성 탭에 표 · 행 · 열 · 칸 절(표 2×2 · 1번째 행 · 1번째 열)",
@@ -2791,7 +2814,7 @@ def main():
             {"url": "/studio/index.html#pgslide", "wait": 3000, "steps": decknew_steps()},
             {"url": "/studio/page.html?deck=pgside", "wait": 3000, "steps": side_steps()},
             {"url": "/studio/page.html?deck=pgtprop", "wait": 3000, "steps": tprop_steps() + sidew_steps("page")},
-            {"url": "/studio/page.html?deck=pgtword", "wait": 3000, "steps": tword_steps() + tword_steps2() + tword_steps3()},
+            {"url": "/studio/page.html?deck=pgtword", "wait": 3000, "steps": tword_steps() + tword_steps2() + tword_steps3() + tword_steps4()},
             {"url": "/studio/page.html?deck=pgimg", "wait": 3000, "steps": b3_steps()},
             {"url": "/studio/page.html?deck=pgrail", "wait": 3000, "steps": rail_steps()},
             {"url": "/studio/page.html?deck=pgrail2", "wait": 3000, "steps": rail2_steps()},

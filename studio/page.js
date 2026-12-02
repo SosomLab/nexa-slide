@@ -343,6 +343,7 @@
       if (e.shiftKey && cur !== ed && S.cell && S.cell.tid === b.id && S.cell.cid !== td.dataset.id) { e.preventDefault(); setCellRange(b.id, S.cell.cid, td.dataset.id); return; }
       if (S.csel) { clearCellRange(); renderProps(true); }
       anchor = td.dataset.id;
+      if (e.target === td && !S.printing) { e.preventDefault(); focusCellEdge(td.dataset.id, "end"); updTools(); renderProps(true); }  // 글 아래 빈 자리(최소 높이로 높아진 행) - 칸 글 끝에 커서(워드와 같다)
     });
     t.addEventListener("mousemove", (e) => {
       if (!anchor) return;
@@ -391,12 +392,13 @@
         drag.next = b.cols.map((c, j) => (j === k ? na : j === k + 1 ? sum - na : c));
         if (cols[k]) cols[k].style.width = (na / all * 100).toFixed(3) + "%"; if (cols[k + 1]) cols[k + 1].style.width = ((sum - na) / all * 100).toFixed(3) + "%";
       };
+      const esc = (ev) => { if (ev.key !== "Escape") return; ev.preventDefault(); ev.stopPropagation(); drag.next = null; cols.forEach((c, j) => { c.style.width = (b.cols[j] / all * 100).toFixed(3) + "%"; }); up(); };  // Esc = 끌기 그만(원래 너비로)
       const up = () => {
-        window.removeEventListener("mousemove", mv, true); window.removeEventListener("mouseup", up, true);
+        window.removeEventListener("mousemove", mv, true); window.removeEventListener("mouseup", up, true); window.removeEventListener("keydown", esc, true);
         const next = drag.next; drag = null; t.classList.remove("pg-colrz");
         if (next) changeTable(b.id, (x) => { x.cols = next.map(r1); return x; }, S.cell && S.cell.tid === b.id ? S.cell.cid : null, true);
       };
-      window.addEventListener("mousemove", mv, true); window.addEventListener("mouseup", up, true);
+      window.addEventListener("mousemove", mv, true); window.addEventListener("mouseup", up, true); window.addEventListener("keydown", esc, true);
     }, true);
   }
   /** 행 높이 끌기 - 행의 아래 선 가까이(±3px)에서 누르고 끌면 그 행의 최소 높이(h mm)가 바뀐다. 글이 더 많으면 그 아래로는 줄지 않는다(최소 높이라서 - Word 의 "최소"와 같다).
@@ -417,12 +419,13 @@
       const y0 = e.clientY, h0 = tr.getBoundingClientRect().height, k = (geo ? geo.mm : 3.78) * edScale(), rid2 = tr.dataset.id;
       drag = { h: null }; t.classList.add("pg-rowrz");
       const mv = (ev) => { drag.h = Math.max(3 * k, h0 + (ev.clientY - y0)); tr.style.height = drag.h / edScale() + "px"; };
+      const hs0 = tr.style.height, esc = (ev) => { if (ev.key !== "Escape") return; ev.preventDefault(); ev.stopPropagation(); drag.h = null; tr.style.height = hs0; up(); };  // Esc = 끌기 그만(원래 높이로)
       const up = () => {
-        window.removeEventListener("mousemove", mv, true); window.removeEventListener("mouseup", up, true);
+        window.removeEventListener("mousemove", mv, true); window.removeEventListener("mouseup", up, true); window.removeEventListener("keydown", esc, true);
         const h = drag.h; drag = null; t.classList.remove("pg-rowrz");
         if (h !== null) changeTable(b.id, (x) => { const row = x.rows.find((r) => r.id === rid2); if (row) row.h = Math.min(250, r1(h / k)); return x; }, S.cell && S.cell.tid === b.id ? S.cell.cid : null, true);
       };
-      window.addEventListener("mousemove", mv, true); window.addEventListener("mouseup", up, true);
+      window.addEventListener("mousemove", mv, true); window.addEventListener("mouseup", up, true); window.addEventListener("keydown", esc, true);
     }, true);
   }
   /** 표를 바꾼다 - fn(표 사본) 이 고친 표로 블록을 갈아 끼운다(새 객체라 표가 다시 그려진다). null 을 돌려주면 표를 지운다 */
