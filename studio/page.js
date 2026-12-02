@@ -510,7 +510,7 @@
         <label>줄무늬</label>${seg("pt-band", [["off", "없음"], ["on", "있음"]], t.band === true ? "on" : "off")}
         <label>머리글 색</label>${moreColor(seg("pt-headfill", withNow([["", "기본"], ["#dbe5f1", "하늘"], ["#e2efda", "연두"], ["#fff2cc", "노랑"]], t.headFill || ""), t.headFill || ""), "pt-headfill", t.headFill)}
         <label>열 비율</label><input type="text" data-ptt="cols" value="${t.cols.map((v) => r1(v / tot * 100)).join(", ")}" title="열 너비 비율(%) - 열 수만큼 쉼표로 나눠 적는다">
-        <div class="full">${btn("even", "열 너비 고르게")} ${btn("even-rows", "행 높이 고르게", false, "고른 행들(범위가 없으면 모든 행)의 높이를 평균으로 맞춘다")}</div>
+        <div class="full">${btn("even", "열 너비 고르게")} ${btn("even-rows", "행 높이 고르게", false, "고른 행들(범위가 없으면 모든 행)의 높이를 가장 높은 행에 맞춘다")}</div>
         <div class="full">${btn("to-text", "표를 글로", false, "행마다 한 문단 · 칸은 탭으로")} ${btn("split-table", "여기서 표 나누기", ri < 1, "이 행부터 아래를 새 표로")} ${btn("del", "표 지우기")}</div></div></div>
       <div class="sec"><h3>행 <span class="hint">${ri + 1}번째</span></h3><div class="pp" data-pt="${id}">
         <label>머리글 행</label>${seg("pt-head", [["on", "있음"], ["off", "없음"]], row.head ? "on" : "off")}
@@ -880,6 +880,23 @@
     S.deck.blocks = [...blocks().slice(0, i), top, newPara(), bottom, ...blocks().slice(i + 1)];
     cur = ed; S.cell = null; S.csel = null; ed.refresh(); afterChange(); drawCellRange(); renderProps(true);
   }
+  /** 위 표와 합칠 수 있는가 - 바로 위(빈 문단 하나는 건너뛴다)가 열 수가 같은 표일 때. 돌려주는 값 = { i 이 표 자리 · j 위 표 자리 } | null */
+  function joinTarget(tid) {
+    const bs = blocks(), i = bs.findIndex((b) => b.id === tid); if (i < 1) return null;
+    const empty = (b) => b && b.type === "p" && !(b.runs || []).some((r) => r.t);
+    const j = bs[i - 1].type === "table" ? i - 1 : i > 1 && empty(bs[i - 1]) && bs[i - 2].type === "table" ? i - 2 : -1;
+    return j >= 0 && bs[j].cols.length === bs[i].cols.length ? { i, j } : null;
+  }
+  /** 위 표와 합친다(표 나누기의 반대) - 이 표의 행을 위 표 아래에 붙인다. 표 속성(너비 · 테두리 · 스타일 · 열 너비)은 위 표 것, 붙는 행의 머리글 표시는 지운다(머리글은 표 맨 위에만) */
+  function joinTable(tid) {
+    const k = joinTarget(tid); if (!k) { toast("바로 위에 열 수가 같은 표가 있을 때 합칠 수 있습니다"); return; }
+    snapshot("format");
+    const bs = blocks(), top = JSON.parse(JSON.stringify(bs[k.j])), add = JSON.parse(JSON.stringify(bs[k.i].rows));
+    for (const r of add) delete r.head;
+    top.rows = [...top.rows, ...add];
+    S.deck.blocks = [...bs.slice(0, k.j), top, ...bs.slice(k.i + 1)];
+    cur = ed; S.cell = null; S.csel = null; ed.refresh(); afterChange(); drawCellRange(); renderProps(true);
+  }
   /** 행 높이를 고르게 - 고른 행들(범위가 없으면 표의 모든 행)을 그 가운데 가장 높은 행의 높이(mm · 최소 높이)로 맞춘다 */
   function evenRows(tid, cid) {
     const t = blockAt(tid); if (!t || !geo) return;
@@ -1086,6 +1103,7 @@
       { label: "이 열로 정렬 - 내림차순", disabled: !plain, act: () => { focusCellById(cid); tableSort(tid, tableGrid(t)[ri][ci].col, true); } }, "-",
       { label: "행 높이 고르게", act: () => { focusCellById(cid); evenRows(tid, cid); } },
       { label: "여기서 표 나누기", disabled: ri < 1, act: () => splitTable(tid, ri) },
+      { label: "위 표와 합치기", disabled: !joinTarget(tid), act: () => joinTable(tid) },
       { label: "표를 글로(칸 = 탭)", act: () => tableToText(tid) },
       { label: "표 지우기", act: () => changeTable(tid, () => null) },
     ]);
