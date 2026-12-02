@@ -1020,7 +1020,7 @@
     openMenu({ x: e.clientX, y: e.clientY }, NexaShape.menu(toShape(el), {
       title: isMulti() ? `요소 ${n}개` : `${word} ${el.id}`, kind: selEls().every(shaped) ? "shape" : "image", rotate: selEls().every(ROTATABLE), unit: "px",
       set: (fn) => mutate((x) => fromShape(x, fn(toShape(x))), (x) => !x.locked),  // 고른 요소 모두에(잠긴 것은 빼고)
-      dup: () => dupEl(), del: lk ? null : () => delEl(), order: zorder, extra,
+      dup: () => dupEl(), del: lk ? null : () => delEl(), order: zorder, extra, locked: lk,
     }));
   }
   /** 슬라이드 요소 → 공용 도형 모형(nexa-shape.js 의 { shape, w, h, fill, line{c,w,dash} | null, rot, shadow }) - 메뉴·속성이 세 화면에서 같은 규칙을 쓰게 하는 어댑터.
@@ -1028,7 +1028,7 @@
   function toShape(x) {
     const b = boxOf(x), o = { shape: isLine(x) ? x.type : x.type === "ellipse" ? "ellipse" : "rect", w: b.w, h: b.h };
     if (isLine(x)) { o.line = {}; if (x.color) o.line.c = x.color; if (x.width !== undefined) o.line.w = x.width; if (x.dash && x.dash !== "solid") o.line.dash = x.dash; return o; }
-    if (typeof x.fill === "string" && x.fill) o.fill = x.fill;
+    if (typeof x.fill === "string" && x.fill) o.fill = x.fill; else if (x.fill) o.fillOther = true;  // 그라데이션 등 - 메뉴가 '채움 없음'으로 보이지 않게
     if (x.stroke) { o.line = { c: x.stroke }; if (x.strokeWidth !== undefined) o.line.w = x.strokeWidth; if (x.strokeDash && x.strokeDash !== "solid") o.line.dash = x.strokeDash; } else o.line = null;
     if (+x.rot) o.rot = +x.rot;
     if (x.shadow) o.shadow = true;
