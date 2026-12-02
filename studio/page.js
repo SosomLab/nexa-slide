@@ -894,7 +894,8 @@
     const bs = blocks(), top = JSON.parse(JSON.stringify(bs[k.j])), add = JSON.parse(JSON.stringify(bs[k.i].rows));
     for (const r of add) delete r.head;
     top.rows = [...top.rows, ...add];
-    S.deck.blocks = [...bs.slice(0, k.j), top, ...bs.slice(k.i + 1)];
+    const nb = [...bs.slice(0, k.j), top, ...bs.slice(k.i + 1)];
+    reanchor(bs, nb); S.deck.blocks = nb;  // 사이의 빈 문단에 매인 개체(도형·글 상자 등)는 앞 문단에 다시 맨다(문단 지우기와 같은 규칙 - 없는 블록을 가리키면 저장이 거절된다)
     cur = ed; S.cell = null; S.csel = null; ed.refresh(); afterChange(); drawCellRange(); renderProps(true);
   }
   /** 행 높이를 고르게 - 고른 행들(범위가 없으면 표의 모든 행)을 그 가운데 가장 높은 행의 높이(mm · 최소 높이)로 맞춘다 */
