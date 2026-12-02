@@ -123,7 +123,12 @@
       m.addEventListener("click", (e) => {
         const b = e.target.closest("button[data-i]"); if (!b || b.disabled) return;
         const it = items[+b.dataset.i];
-        if (it.sub) { const at = { x: parseFloat(m.style.left) || 0, y: parseFloat(m.style.top) || 0 }; openMenu(at, [{ label: "‹ " + it.label, back: true, act: () => openMenu(at, items, o) }, "-", ...it.sub], o); return; }  // 묶음 - 같은 자리에서 하위 항목으로
+        if (it.sub) {  // 묶음 - 하위 항목은 누른 항목의 높이에서 뜬다(위로 뒤집힌 긴 메뉴에서도 누른 자리 곁에 · 아래가 모자라면 화면 안으로 올린다), 돌아가면 원래 자리
+          const at = { x: parseFloat(m.style.left) || 0, y: parseFloat(m.style.top) || 0 }, sub = [{ label: "‹ " + it.label, back: true, act: () => openMenu(at, items, o) }, "-", ...it.sub];
+          const sm = openMenu({ x: at.x, y: Math.max(6, b.getBoundingClientRect().top - 4) }, sub, o);
+          const over = sm.getBoundingClientRect().bottom - (innerHeight - 6); if (over > 0) sm.style.top = Math.max(6, parseFloat(sm.style.top) - over) + "px";
+          return;
+        }
         if (!it.keep && !it.back) closeMenu(); it.act && it.act();
       });
       items.forEach((it, i) => it.bind && it.bind(m.querySelector(`[data-i="${i}"]`), m));
