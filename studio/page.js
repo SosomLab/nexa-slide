@@ -510,7 +510,7 @@
         <label>줄무늬</label>${seg("pt-band", [["off", "없음"], ["on", "있음"]], t.band === true ? "on" : "off")}
         <label>머리글 색</label>${moreColor(seg("pt-headfill", withNow([["", "기본"], ["#dbe5f1", "하늘"], ["#e2efda", "연두"], ["#fff2cc", "노랑"]], t.headFill || ""), t.headFill || ""), "pt-headfill", t.headFill)}
         <label>열 비율</label><input type="text" data-ptt="cols" value="${t.cols.map((v) => r1(v / tot * 100)).join(", ")}" title="열 너비 비율(%) - 열 수만큼 쉼표로 나눠 적는다">
-        <div class="full">${btn("even", "열 너비 고르게")} ${btn("even-rows", "행 높이 고르게", false, "고른 행들(범위가 없으면 모든 행)의 높이를 가장 높은 행에 맞춘다")}</div>
+        <div class="full">${btn("fit", "내용에 맞춤", false, "열마다 가장 긴 글이 한 줄에 들어가는 너비로(본문 너비를 넘으면 그 비율로 본문 너비에 맞춘다)")} ${btn("even", "열 너비 고르게")} ${btn("even-rows", "행 높이 고르게", false, "고른 행들(범위가 없으면 모든 행)의 높이를 가장 높은 행에 맞춘다")}</div>
         <div class="full">${btn("to-text", "표를 글로", false, "행마다 한 문단 · 칸은 탭으로")} ${btn("split-table", "여기서 표 나누기", ri < 1, "이 행부터 아래를 새 표로")} ${btn("del", "표 지우기")}</div></div></div>
       <div class="sec"><h3>행 <span class="hint">${ri + 1}번째</span></h3><div class="pp" data-pt="${id}">
         <label>머리글 행</label>${seg("pt-head", [["on", "있음"], ["off", "없음"]], row.head ? "on" : "off")}
@@ -558,6 +558,7 @@
       S.csel = null;
       changeTable(tid, (x) => { kept = mergeRange(x, ids); return x; }, ids.find((id2) => probe.rows.some((r) => r.cells.some((c) => c.id === id2))));
     }
+    else if (d.ptAct === "fit") fitCols(tid, keep);
     else if (d.ptAct === "even") ch((x) => { x.cols = x.cols.map(() => r1(100 / x.cols.length)); return x; });
     else if (d.ptAct === "del") changeTable(tid, () => null);
     else if (d.ptAct === "even-rows") evenRows(tid, keep);
@@ -879,6 +880,39 @@
     top.rows = top.rows.slice(0, ri); bottom.rows = bottom.rows.slice(ri);
     S.deck.blocks = [...blocks().slice(0, i), top, newPara(), bottom, ...blocks().slice(i + 1)];
     cur = ed; S.cell = null; S.csel = null; ed.refresh(); afterChange(); drawCellRange(); renderProps(true);
+  }
+  /** 열 너비를 내용에 맞춘다(워드의 자동 맞춤 - 내용에 맞춤) - 열마다 그 열의 칸(합치지 않은 칸) 가운데 글이 가장 긴 것이 한 줄에 들어가는 너비.
+   *  다 더한 것이 본문 너비보다 좁으면 표 너비(%)도 그만큼 줄이고, 넘으면 표는 본문 너비에 맞추고 열은 그 비율로 나눈다(긴 글은 줄이 바뀐다) */
+  function fitCols(tid, keep) {
+    const t = blockAt(tid), el = document.querySelector(`#ed table[data-id="${CSS.escape(tid)}"]`) || (document.querySelector(`#ed [data-id="${CSS.escape(t && t.rows[0].cells[0].id)}"]`) || { closest: () => null }).closest("table"); if (!t || !el) return;
+    const pp = $("#paper"), z0 = pp ? pp.style.zoom : "", sc = $("#scroll"), st = sc ? [sc.scrollLeft, sc.scrollTop] : null;
+    if (pp) pp.style.zoom = 1;  // 확대 100% 에서 잰다 - 확대된 화면에서 재면 글꼴 다듬기(힌팅) 때문에 배율마다 값이 조금씩 달랐다(같은 표가 50% 에서는 24% · 150% 에서는 22%). 그리기 전에 되돌리므로 화면은 안 바뀐다
+    const k = edScale() || 1, need = t.cols.map(() => 24);  // 화면 px - 빈 열도 24px 은 둔다
+    for (const x of cellBoxes(t)) {
+      if (x.cs !== 1) continue;
+      const td = el.querySelector(`[data-id="${CSS.escape(x.c.id)}"]`), host = td && td.querySelector(".pg-cell"); if (!host) continue;
+      const probe = host.cloneNode(true), cs = getComputedStyle(td); probe.removeAttribute("contenteditable");
+      probe.style.cssText = "position:absolute;left:-99999px;top:0;visibility:hidden;white-space:nowrap;width:max-content;max-width:none;";
+      td.appendChild(probe);
+      const w = probe.getBoundingClientRect().width / k + (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0) + (parseFloat(cs.borderLeftWidth) || 0) + (parseFloat(cs.borderRightWidth) || 0) + 4;  // 4 = 반올림 여유(열 너비가 0.1% 단위라)
+      probe.remove();
+      if (w > need[x.col]) need[x.col] = w;
+    }
+    const sum = need.reduce((a, b) => a + b, 0), full = el.getBoundingClientRect().width / k / ((+t.width >= 10 && +t.width < 100 ? +t.width : 100) / 100) || sum;  // full = 본문 너비(표 너비 100% 일 때의 px)
+    if (pp) pp.style.zoom = z0;
+    if (st) { sc.scrollLeft = st[0]; sc.scrollTop = st[1]; }  // 배율을 잠깐 바꾸는 사이 스크롤이 밀리지 않게
+    let give = need.slice(), tot = sum;
+    if (sum > full) {  // 본문 너비를 넘는다 - 짧은 열은 제 너비를 그대로 주고, 긴 열들이 남은 너비를 글 길이 비율로 나눈다(짧은 열까지 줄바꿈되지 않게)
+      let fixed = new Set(), rest = full;
+      for (let pass = 0; pass < need.length; pass++) {
+        const open = need.map((_, j) => j).filter((j) => !fixed.has(j)), share = rest / (open.length || 1), add = open.filter((j) => need[j] <= share);
+        if (!add.length || add.length === open.length) break;
+        for (const j of add) { fixed.add(j); rest -= need[j]; }
+      }
+      const openSum = need.reduce((a, w, j) => a + (fixed.has(j) ? 0 : w), 0) || 1;
+      give = need.map((w, j) => (fixed.has(j) ? w : Math.max(24, w / openSum * rest))); tot = give.reduce((a, b) => a + b, 0);
+    }
+    changeTable(tid, (x) => { x.cols = give.map((w) => r1(w / tot * 100)); const pct = Math.ceil(tot / full * 100); if (pct >= 100) delete x.width; else x.width = Math.max(10, pct); return x; }, keep, true);
   }
   /** 위 표와 합칠 수 있는가 - 바로 위(빈 문단 하나는 건너뛴다)가 열 수가 같은 표일 때. 돌려주는 값 = { i 이 표 자리 · j 위 표 자리 } | null */
   function joinTarget(tid) {

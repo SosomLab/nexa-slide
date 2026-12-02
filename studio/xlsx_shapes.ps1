@@ -6,6 +6,15 @@ $ErrorActionPreference = "Stop"
 New-Item -ItemType Directory -Force $OutDir | Out-Null
 $xl = New-Object -ComObject Excel.Application
 $xl.Visible = $false; $xl.DisplayAlerts = $false; $xl.ScreenUpdating = $false
+# 내가 띄운 Excel 의 PID 를 창 핸들로 정확히 잡아 둔다(이름으로 찾지 않는다 - 사용자가 열어 둔 Excel 을 건드리지 않게). 끝에서 이 PID 가 남아 있으면 이것만 끝낸다.
+# 호출 쪽이 시간 상한으로 이 스크립트를 죽일 때도 쓸 수 있게 OutDir\excel.pid 에 적는다(정상으로 끝나면 지운다).
+$xlPid = 0
+try {
+  Add-Type -Namespace NexaSlide -Name Win -MemberDefinition '[DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);' -ErrorAction Stop
+  $p0 = [uint32]0; [NexaSlide.Win]::GetWindowThreadProcessId([IntPtr]$xl.Hwnd, [ref]$p0) | Out-Null
+  $pr = if ($p0) { Get-Process -Id $p0 -ErrorAction SilentlyContinue } else { $null }
+  if ($pr -and $pr.ProcessName -eq "EXCEL") { $xlPid = [int]$p0; [System.IO.File]::WriteAllText((Join-Path $OutDir "excel.pid"), "$xlPid") }
+} catch { }
 # 가져오는 파일은 남이 만든 것이다 - 자동화로 연 문서는 매크로가 기본으로 켜지므로(AutomationSecurity 1) 강제로 끄고(3 = msoAutomationSecurityForceDisable) 이벤트도 막는다.
 # 안 그러면 xlsm 의 Workbook_Open·Auto_Open 이 서버 PC 에서 돈다. 도형을 떠내는 데는 매크로가 필요 없다.
 $xl.AutomationSecurity = 3; $xl.EnableEvents = $false
@@ -52,7 +61,18 @@ try {
   }
   $wb.Close($false)
 } finally {
-  $xl.Quit()
-  [System.Runtime.InteropServices.Marshal]::ReleaseComObject($xl) | Out-Null
+  # 자식 COM 참조를 먼저 놓는다 - 남아 있으면 Quit 뒤에도 Excel 이 창 없이 떠 있다(로그온이 느려질 만큼 쌓인 적이 있다)
+  foreach ($o in @($p, $co, $tl, $sh, $ws, $wb)) { if ($o -and [System.Runtime.InteropServices.Marshal]::IsComObject($o)) { try { [System.Runtime.InteropServices.Marshal]::FinalReleaseComObject($o) | Out-Null } catch { } } }
+  $p = $co = $tl = $sh = $ws = $wb = $null
+  try { $xl.Quit() } catch { }
+  try { [System.Runtime.InteropServices.Marshal]::FinalReleaseComObject($xl) | Out-Null } catch { }
+  $xl = $null
+  [GC]::Collect(); [GC]::WaitForPendingFinalizers(); [GC]::Collect()
+  if ($xlPid) {
+    for ($w = 0; $w -lt 25 -and (Get-Process -Id $xlPid -ErrorAction SilentlyContinue); $w++) { Start-Sleep -Milliseconds 200 }  # 스스로 내려갈 때까지 5초
+    $left = Get-Process -Id $xlPid -ErrorAction SilentlyContinue
+    if ($left -and $left.ProcessName -eq "EXCEL") { try { Stop-Process -Id $xlPid -Force -ErrorAction Stop } catch { } }  # 그래도 남았으면 내가 띄운 그 PID 만
+    Remove-Item (Join-Path $OutDir "excel.pid") -ErrorAction SilentlyContinue
+  }
 }
 [System.IO.File]::WriteAllText((Join-Path $OutDir "shapes.json"), (ConvertTo-Json -InputObject @($out) -Compress -Depth 4), [System.Text.UTF8Encoding]::new($false))
