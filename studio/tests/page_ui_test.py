@@ -1796,6 +1796,20 @@ def tword_steps4():
             "const b=q('#sp-props [data-pt-linec=\"#333333\"]');b&&b.click();await w(450);const on=qa('#sp-props [data-pt-style].on').map(x=>x.dataset.ptStyle).join();const k=Object.keys(B('t1').line||{}).join();return (on==='bold'&&k==='w,c')||JSON.stringify({on,k});",
             "const T=tb('t1');T.scrollIntoView({block:'center'});await w(250);const p=cell('c22').querySelector('.pg-p')||cell('c22');const r=p.getBoundingClientRect();return JSON.stringify(click(r.left+r.width/2,r.top+r.height/2));"),
         tws("  (Ctrl+Z 세 번)", "await w(400);return true;", None, _TWZ + _TWZ + _TWZ),
+        tws("워드식 표 ㉝ 합친 칸이 든 HTML 표를 본문에 붙이면 새 표에서도 합친 채(426b5c5) - colspan 2 rowspan 2",
+            "const sh=(t)=>t.rows.map(r=>r.cells.map(c=>ctext(c.id)+(c.colspan>1?'[c'+c.colspan+']':'')+(c.rowspan>1?'[r'+c.rowspan+']':'')).join(',')).join('/');const tabs=()=>S.deck.blocks.filter(b=>b.type==='table');window.__tn=tabs().map(t=>t.id);const dt=new DataTransfer();dt.setData('text/html','<table><tr><td colspan=2 rowspan=2>큰칸</td><td>c</td></tr><tr><td>f</td></tr><tr><td>g</td><td>h</td><td>i</td></tr></table>');q('#ed').dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));await w(700);"
+            "const t=tabs().find(x=>!window.__tn.includes(x.id));window.__tm=t&&t.id;return (t&&sh(t)==='큰칸[c2][r2],c/f/g,h,i')||JSON.stringify(t&&sh(t));",
+            "document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));const p=q('#ed [data-id=p2]');p.scrollIntoView({block:'center'});await w(250);const r=p.getBoundingClientRect();return JSON.stringify(click(r.right-5,r.top+r.height/2));"),
+        tws("  (그 표의 큰칸 누름 → End · Shift+→ → 범위 copy → HTML 에 colspan·rowspan · 덮인 자리 없음 · TSV 는 네모)",
+            "await w(400);const dt=new DataTransfer();(document.activeElement||document.body).dispatchEvent(new ClipboardEvent('copy',{clipboardData:dt,bubbles:true,cancelable:true}));const h=dt.getData('text/html'),x=dt.getData('text/plain');window.__th=h;"
+            "return (h==='<table><tr><td colspan=\"2\" rowspan=\"2\">큰칸</td><td>c</td></tr><tr><td>f</td></tr></table>'&&x==='큰칸\\t\\tc\\n\\t\\tf')||JSON.stringify({h,x});",
+            "const t=S.deck.blocks.find(b=>b.id===window.__tm);const c=cell(t.rows[0].cells[0].id);c.scrollIntoView({block:'center'});await w(250);const r=c.querySelector('.pg-p').getBoundingClientRect();return JSON.stringify(click(r.left+5,r.top+r.height/2));",
+            KEY("End", "End", 35) + KEY("ArrowRight", "ArrowRight", 39, 8)),
+        tws("  (그 HTML 을 t1 의 c10 칸에 붙이면 합침 없이 칸마다 - t1 구조 그대로)",
+            "await w(200);const dt=new DataTransfer();dt.setData('text/html',window.__th);cell('c10').querySelector('.pg-cell').dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));await w(600);"
+            "const t=B('t1');return (!t.rows.some(r=>r.cells.some(c=>c.colspan>1||c.rowspan>1))&&ctext('c10')==='큰칸'&&ctext('c12')==='c')||JSON.stringify({c10:ctext('c10'),c12:ctext('c12')});",
+            "document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));const T=tb('t1');T.scrollIntoView({block:'center'});await w(250);const r=cell('c10').querySelector('.pg-p').getBoundingClientRect();return JSON.stringify(click(r.left+5,r.top+r.height/2));"),
+        tws("  (Ctrl+Z 두 번 → t1 원래 글 · 붙인 새 표 없어짐)", "await w(400);return (ctext('c10')!=='큰칸'&&!S.deck.blocks.some(b=>b.id===window.__tm))||JSON.stringify({c10:ctext('c10'),tm:window.__tm});", None, _TWZ + _TWZ),
         tws("워드식 표 ㉛ 저장됨", "await until(()=>!S.dirty&&!S.saving,10000);await w(400);return q('#status').textContent==='저장됨'||q('#status').textContent;"),
     ]
 
