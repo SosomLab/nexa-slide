@@ -135,7 +135,9 @@ def main():
         for sc in sorted((HERE / "scenarios").glob("*.json")):
             z = {d.startswith("z") for d in decks_of(sc.read_text(encoding="utf-8"))}
             lanes["both" if z == {True, False} else "sheet" if z == {True} else "slide"].append(sc)
-        for wave in (("sheet", "slide"), ("both",)):
+        # NEXA_TEST_LANES=1 - 갈래를 동시에 돌리지 않고 차례로(메모리 · 부하가 큰 PC 에서 시간 초과로 흔들릴 때 · 시나리오 · 기대값 · 시간 상한은 그대로). 기본은 동시
+        waves = (("sheet",), ("slide",), ("both",)) if os.environ.get("NEXA_TEST_LANES") == "1" else (("sheet", "slide"), ("both",))
+        for wave in waves:
             procs = [(lanes[k], subprocess.Popen(["node", str(HERE / "smoke.js"), *map(str, lanes[k])], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                                   text=True, encoding="utf-8", errors="replace", cwd=str(HERE))) for k in wave if lanes[k]]
             for lane, p in procs:
