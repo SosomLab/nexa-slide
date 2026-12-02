@@ -885,7 +885,9 @@
    *  다 더한 것이 본문 너비보다 좁으면 표 너비(%)도 그만큼 줄이고, 넘으면 표는 본문 너비에 맞추고 열은 그 비율로 나눈다(긴 글은 줄이 바뀐다) */
   function fitCols(tid, keep) {
     const t = blockAt(tid), el = document.querySelector(`#ed table[data-id="${CSS.escape(tid)}"]`) || (document.querySelector(`#ed [data-id="${CSS.escape(t && t.rows[0].cells[0].id)}"]`) || { closest: () => null }).closest("table"); if (!t || !el) return;
-    const k = edScale() || 1, need = t.cols.map(() => 24);  // 화면 px(확대 전) - 빈 열도 24px 은 둔다
+    const pp = $("#paper"), z0 = pp ? pp.style.zoom : "", sc = $("#scroll"), st = sc ? [sc.scrollLeft, sc.scrollTop] : null;
+    if (pp) pp.style.zoom = 1;  // 확대 100% 에서 잰다 - 확대된 화면에서 재면 글꼴 다듬기(힌팅) 때문에 배율마다 값이 조금씩 달랐다(같은 표가 50% 에서는 24% · 150% 에서는 22%). 그리기 전에 되돌리므로 화면은 안 바뀐다
+    const k = edScale() || 1, need = t.cols.map(() => 24);  // 화면 px - 빈 열도 24px 은 둔다
     for (const x of cellBoxes(t)) {
       if (x.cs !== 1) continue;
       const td = el.querySelector(`[data-id="${CSS.escape(x.c.id)}"]`), host = td && td.querySelector(".pg-cell"); if (!host) continue;
@@ -897,6 +899,8 @@
       if (w > need[x.col]) need[x.col] = w;
     }
     const sum = need.reduce((a, b) => a + b, 0), full = el.getBoundingClientRect().width / k / ((+t.width >= 10 && +t.width < 100 ? +t.width : 100) / 100) || sum;  // full = 본문 너비(표 너비 100% 일 때의 px)
+    if (pp) pp.style.zoom = z0;
+    if (st) { sc.scrollLeft = st[0]; sc.scrollTop = st[1]; }  // 배율을 잠깐 바꾸는 사이 스크롤이 밀리지 않게
     let give = need.slice(), tot = sum;
     if (sum > full) {  // 본문 너비를 넘는다 - 짧은 열은 제 너비를 그대로 주고, 긴 열들이 남은 너비를 글 길이 비율로 나눈다(짧은 열까지 줄바꿈되지 않게)
       let fixed = new Set(), rest = full;
