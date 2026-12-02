@@ -163,8 +163,9 @@
     if (/^#[0-9a-f]{6}$/i.test(ln.c || "")) t.style.setProperty("--tb-c", ln.c);
     if (typeof b.pad === "number" && b.pad >= 0) t.style.setProperty("--tb-pad", b.pad + "mm");
     if (/^#[0-9a-f]{6}$/i.test(b.headFill || "")) t.style.setProperty("--tb-head", b.headFill);
-    const w = +b.width;
-    if (!(w >= 10 && w < 100)) return;
+    const w = +b.width, ind = +b.indent > 0 && b.align !== "center" && b.align !== "right" ? +b.indent : 0;  // 들여쓰기(mm) - 왼쪽 정렬 표만
+    if (ind) t.style.marginLeft = ind + "mm";
+    if (!(w >= 10 && w < 100)) { if (ind) t.style.width = `calc(100% - ${ind}mm)`; return; }  // 본문 너비 표는 들여쓴 만큼 좁아진다(오른쪽 끝은 본문에 맞춤)
     t.style.width = w + "%";
     if (b.align === "center") { t.style.marginLeft = "auto"; t.style.marginRight = "auto"; } else if (b.align === "right") t.style.marginLeft = "auto";
   }
