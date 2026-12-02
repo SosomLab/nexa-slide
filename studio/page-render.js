@@ -175,6 +175,7 @@
   function cellLook(td, c, ctx) {
     if (c.fill) td.style.backgroundColor = ctx && ctx.color ? ctx.color(c.fill) : c.fill;
     if (c.valign === "middle" || c.valign === "bottom") td.style.verticalAlign = c.valign;
+    if (typeof c.pad === "number" && c.pad >= 0) td.style.padding = c.pad + "mm";  // 그 칸만의 여백(표의 칸 여백을 덮어쓴다)
     // 칸별 테두리 - 변마다 none(선 없음) | thick(굵게). 적지 않은 변은 표의 테두리 그대로. 이웃 칸과 맞닿은 선은 none 이 이기고(hidden) 그다음 굵은 쪽이 이긴다(표의 선 겹침 규칙)
     const bd = c.border;
     if (bd) for (const s of ["top", "right", "bottom", "left"]) {
