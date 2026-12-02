@@ -914,11 +914,15 @@
     const r0 = Math.min(...bx.map((x) => x.r)), r1 = Math.max(...bx.map((x) => x.r + x.rs)), c0 = Math.min(...bx.map((x) => x.col)), c1 = Math.max(...bx.map((x) => x.col + x.cs));
     const grid = Array.from({ length: r1 - r0 }, () => Array.from({ length: c1 - c0 }, () => ""));
     for (const x of bx) grid[x.r - r0][x.col - c0] = cellText(x.c);
+    grid.spans = bx.filter((x) => x.cs > 1 || x.rs > 1).map((x) => ({ r: x.r - r0, c: x.col - c0, cs: x.cs, rs: x.rs }));  // 합친 칸(격자 안 자리 · 크기) - HTML 로 복사할 때 쓴다
     return grid;
   }
   /** 격자 → 탭 구분 글(엑셀 규칙 - 탭·줄바꿈·따옴표가 든 칸은 "…" 로 감싸고 " 는 "") */
   const gridTsv = (grid) => grid.map((row) => row.map((v) => (/[\t\n"]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v)).join("\t")).join("\n");
-  const gridHtml = (grid) => "<table>" + grid.map((row) => "<tr>" + row.map((v) => "<td>" + esc(v).replace(/\n/g, '<br style="mso-data-placement:same-cell">') + "</td>").join("") + "</tr>").join("") + "</table>";  // 칸 안 줄바꿈 - 엑셀이 아래 행으로 나누지 않게(엑셀이 쓰는 표기 · 워드·브라우저에는 그냥 줄바꿈)
+  const gridHtml = (grid) => {
+    const sp = grid.spans || [], at = (i, j) => sp.find((x) => x.r === i && x.c === j), covered = (i, j) => sp.some((x) => i >= x.r && i < x.r + x.rs && j >= x.c && j < x.c + x.cs && !(i === x.r && j === x.c));  // 합친 칸은 왼쪽 위 칸에 colspan·rowspan, 덮인 자리는 적지 않는다
+    return "<table>" + grid.map((row, i) => "<tr>" + row.map((v, j) => { if (covered(i, j)) return ""; const m = at(i, j); return "<td" + (m && m.cs > 1 ? ` colspan="${m.cs}"` : "") + (m && m.rs > 1 ? ` rowspan="${m.rs}"` : "") + ">" + esc(v).replace(/\n/g, '<br style="mso-data-placement:same-cell">') + "</td>"; }).join("") + "</tr>").join("") + "</table>";
+  };  // 칸 안 줄바꿈 - 엑셀이 아래 행으로 나누지 않게(엑셀이 쓰는 표기 · 워드·브라우저에는 그냥 줄바꿈)
   /** 탭 구분 글 → 격자("…" 로 감싼 칸 안의 탭·줄바꿈·"" 처리) */
   function parseTsv(text) {
     const rows = [[]]; let cur2 = "", q = false; text = String(text).replace(/\r\n?/g, "\n");
@@ -952,18 +956,21 @@
       walk(node);
       return out.split("\n").map((x) => x.trim()).join("\n").replace(/^\n+|\n+$/g, "");
     };
-    const grid = [], taken = [];
+    const grid = [], taken = [], spans = [];
     [...tb.rows].forEach((tr, r) => {
       grid[r] = grid[r] || []; let c = 0;
       for (const td of tr.cells) {
         while (taken[r] && taken[r][c]) c++;
-        const cs = Math.max(1, Math.min(50, td.colSpan || 1)), rs = Math.max(1, Math.min(200, td.rowSpan || 1));
+        const cs = Math.max(1, Math.min(50, td.colSpan || 1)), rs = Math.max(1, Math.min(200, td.rowSpan || 1, tb.rows.length - r));  // rowspan 이 표 끝을 넘으면 끝까지만(브라우저·워드와 같다)
         for (let i = 0; i < rs; i++) for (let j = 0; j < cs; j++) { taken[r + i] = taken[r + i] || []; taken[r + i][c + j] = true; grid[r + i] = grid[r + i] || []; grid[r + i][c + j] = i || j ? "" : text(td); }
+        if (cs > 1 || rs > 1) spans.push({ r, c, cs, rs });
         c += cs;
       }
     });
     const w = Math.max(0, ...grid.map((r) => r.length)); if (!w) return null;
-    return grid.map((r) => Array.from({ length: w }, (_, j) => r[j] || ""));
+    const out = Array.from({ length: grid.length }, (_, i) => Array.from({ length: w }, (_, j) => (grid[i] || [])[j] || ""));  // rowspan 이 표 끝을 넘겨도 빈 행 없이 네모로
+    out.spans = spans.map((x) => ({ r: x.r, c: x.c, cs: Math.min(x.cs, w - x.c), rs: Math.min(x.rs, out.length - x.r) })).filter((x) => x.cs > 1 || x.rs > 1);  // 합친 칸 - 본문에 새 표로 넣을 때 되살린다
+    return out;
   }
   /** 클립보드 → { grid, table } - table = HTML 표에서 왔다. 여러 칸이 아니면(1×1) wantOne 일 때만 돌려준다(범위에 값 하나 채우기). 표로 다룰 것이 없으면 null */
   function clipGrid(dt, wantOne) {
@@ -993,13 +1000,15 @@
     if (!fill && first && last && first !== last) { setCellRange(tid, first, last); if (S.csel) S.csel.z = last; }
     if (dropped) toast(`표의 열이 모자라 ${dropped}칸은 붙이지 않았습니다(열을 먼저 늘립니다)`);
   }
-  /** 본문에 격자를 새 표로 넣는다(엑셀·워드에서 복사한 표) - 커서가 있는 문단 아래에. 머리글 행은 켜지 않는다 */
+  /** 본문에 격자를 새 표로 넣는다(엑셀·워드에서 복사한 표) - 커서가 있는 문단 아래에. 머리글 행은 켜지 않는다. 합친 칸(grid.spans)은 합친 채로 */
   function insertTableGrid(grid) {
     const rows = Math.min(200, grid.length), cols = Math.min(20, grid[0].length); if (!rows || !cols) return;
     const s = ed.selection(), i = s ? blocks().findIndex((b) => b.id === s.f.id) : blocks().length - 1;
     snapshot("paste");
     const tb = newTable(rows, cols); delete tb.rows[0].head;
     tb.rows.forEach((r, a) => r.cells.forEach((c, b) => { c.blocks = textParas(grid[a][b] || ""); }));
+    const ids = (grid.spans || []).map((x) => { const o = []; for (let a = x.r; a < Math.min(rows, x.r + x.rs); a++) for (let b = x.c; b < Math.min(cols, x.c + x.cs); b++) o.push(tb.rows[a].cells[b].id); return o; });  // 합친 칸(복사한 표의 colspan · rowspan) - 자리를 먼저 다 잡고 합친다(합치면 행·칸이 줄어든다)
+    for (const g of ids) if (g.length > 1) mergeRange(tb, g);
     S.deck.blocks = [...blocks().slice(0, i + 1), tb, ...(blocks()[i + 1] && T.isText(blocks()[i + 1]) ? [] : [newPara()]), ...blocks().slice(i + 1)];
     ed.refresh(); afterChange();
     if (grid.length > rows || grid[0].length > cols) toast(`표가 커서 ${rows}행 × ${cols}열까지만 넣었습니다`);
