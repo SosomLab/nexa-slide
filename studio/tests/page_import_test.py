@@ -437,5 +437,26 @@ check("알려진 한계 - 본문 1행 band 는 사라짐(보이는 차이 없음
       _k1[0][0]["band"] is None and _k2[0][0]["band"] is True and not any(any(r) for r in _k2[0][1]) and _k3[0][0]["headFill"] is None and _k3[0][0]["border"] == "none",
       {"1행": _k1[0], "손으로": _k2[0], "선 없음": _k3[0]})
 
+# 표 들여쓰기 왕복(bundle56 · b48ec57) - 우리 indent 그대로 · Word 의 작은 tblInd(음수 · 0.5mm 미만 · pct 형식 · 100mm 넘음)는 들여쓰기로 안 읽음
+import re as _re56  # noqa: E402
+_d56 = P.normalize({"id": "d", "title": "들여쓰기", "kind": "page", "blocks": [{"id": "t", "type": "table", "cols": [50, 50], "indent": 20, "rows": [{"id": "r", "cells": [_C5("a"), _C5("b")]}]}]})
+_r56 = next(b for b in I.read(_X5.build(_d56), doc_id="x")[0]["blocks"] if b["type"] == "table")
+def _w56(ins):  # noqa: E302
+    base = _X5.build(P.normalize({"id": "d", "title": "w", "kind": "page", "blocks": [{"id": "t", "type": "table", "cols": [50, 50], "rows": [{"id": "r", "cells": [_C5("a"), _C5("b")]}]}]}))
+    z = zipfile.ZipFile(io.BytesIO(base)); x = z.read("word/document.xml").decode()
+    x = _re56.sub(r"(<w:tblW [^>]*/>)", lambda m: m.group(1) + ins, x, count=1)
+    buf = io.BytesIO(); zo = zipfile.ZipFile(buf, "w")
+    for n_ in z.namelist():
+        zo.writestr(n_, x if n_ == "word/document.xml" else z.read(n_))
+    zo.close()
+    return next(b for b in I.read(buf.getvalue(), doc_id="y")[0]["blocks"] if b["type"] == "table").get("indent")
+_ws56 = {k: _w56(v) for k, v in {"음수": '<w:tblInd w:w="-108" w:type="dxa"/>', "0.35mm": '<w:tblInd w:w="20" w:type="dxa"/>', "pct": '<w:tblInd w:w="500" w:type="pct"/>', "105.8mm": '<w:tblInd w:w="6000" w:type="dxa"/>', "20mm": '<w:tblInd w:w="1134" w:type="dxa"/>'}.items()}  # noqa: E305
+check("표 indent 왕복 20 그대로 · Word tblInd 음수 · 0.35mm · pct · 105.8mm 는 안 읽음 · 1134(20mm)는 20",
+      _r56.get("indent") == 20 and _ws56 == {"음수": None, "0.35mm": None, "pct": None, "105.8mm": None, "20mm": 20.0}, {"rt": _r56.get("indent"), "word": _ws56})
+
+# 표 들여쓰기 2(bundle56b · f476c3d) - Word 의 가운데 · 오른쪽 정렬 표(jc)는 tblInd 를 안 읽음(워드도 무시)
+_wc56 = {k: _w56(v) for k, v in {"center": '<w:jc w:val="center"/><w:tblInd w:w="1134" w:type="dxa"/>', "right": '<w:jc w:val="right"/><w:tblInd w:w="1134" w:type="dxa"/>', "left": '<w:jc w:val="left"/><w:tblInd w:w="1134" w:type="dxa"/>'}.items()}
+check("표 indent 가져오기 - jc center · right 면 tblInd 무시 · left 는 20mm", _wc56 == {"center": None, "right": None, "left": 20.0}, _wc56)
+
 print(f"\n실패 {len(fails)}" if fails else f"\n전부 통과 ({n}사례)")
 sys.exit(1 if fails else 0)
