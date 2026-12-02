@@ -111,7 +111,7 @@
       const m = document.createElement("div"); m.className = "menu";
       const id = o.id || opts.menuId; if (id) m.id = id;
       m.innerHTML = items.map((it, i) => it === "-" ? "<hr>" : it.h ? `<div class="h">${esc(it.h)}</div>` : it.html ? `<div data-i="${i}">${it.html}</div>`
-        : `<button data-i="${i}" ${it.disabled ? "disabled" : ""}${it.sub ? ' data-sub="1"' : ""}>${it.on ? "✓ " : ""}${it.icon ? `<span>${it.icon}</span>` : ""}<span>${esc(it.label)}</span>${it.sub ? '<span class="k">›</span>' : it.key ? `<span class="k">${esc(it.key)}</span>` : ""}</button>`).join("");
+        : `<button data-i="${i}" ${it.disabled ? "disabled" : ""}${it.sub ? ' data-sub="1"' : ""}${it.back ? ' data-back="1"' : ""}>${it.on ? "✓ " : ""}${it.icon ? `<span>${it.icon}</span>` : ""}<span>${esc(it.label)}</span>${it.sub ? '<span class="k">›</span>' : it.key ? `<span class="k">${esc(it.key)}</span>` : ""}</button>`).join("");
       document.body.appendChild(m);
       const rect = anchor && anchor.getBoundingClientRect ? anchor.getBoundingClientRect() : null;
       let x, y;
@@ -120,6 +120,7 @@
       if (y + m.offsetHeight > innerHeight - 6) y = Math.max(6, (rect ? rect.top - 4 : y - (opts.menuFlipGap || 0)) - m.offsetHeight);  // 아래에 자리가 없으면 위로
       m.style.left = x + "px"; m.style.top = y + "px";
       if (opts.menuKeepFocus) m.addEventListener("mousedown", (e) => e.preventDefault());
+      else m.addEventListener("mousedown", (e) => { if (e.target.closest && e.target.closest("button[data-sub], button[data-back]")) e.preventDefault(); });  // 묶음을 열고 돌아갈 때 초점을 가져가지 않는다 - 눌린 단추가 메뉴와 함께 지워지면 초점이 body 로 떨어져, 닫은 뒤 키가 칸으로 안 갔다
       m.addEventListener("click", (e) => {
         const b = e.target.closest("button[data-i]"); if (!b || b.disabled) return;
         const it = items[+b.dataset.i];
