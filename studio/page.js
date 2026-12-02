@@ -1151,22 +1151,27 @@
       { label: "오른쪽 칸과 합치기", disabled: mergeTargets(t, ri, ci).right < 0, act: () => mergeCell(tid, ri, ci, "right") },
       { label: "아래 칸과 합치기", disabled: mergeTargets(t, ri, ci).below < 0, act: () => mergeCell(tid, ri, ci, "below") },
       { label: "칸 나누기…", act: () => splitCellAsk(tid, cid) }, "-",
-      { label: "머리글 행", on: !!t.rows[ri].head, act: () => changeTable(tid, (x) => { if (x.rows[ri].head) delete x.rows[ri].head; else x.rows[ri].head = true; return x; }) },
-      { label: "행 전체 고르기", act: () => { focusCellById(cid); selectLine("row"); } }, { label: "열 전체 고르기", act: () => { focusCellById(cid); selectLine("col"); } }, { label: "표 전체 고르기", act: () => { focusCellById(cid); selectLine("table"); } }, "-",
+      { label: "머리글 행", on: !!t.rows[ri].head, act: () => changeTable(tid, (x) => { if (x.rows[ri].head) delete x.rows[ri].head; else x.rows[ri].head = true; return x; }) }, "-",
+      // 아래는 묶음(누르면 같은 자리에서 하위 항목으로 - 메뉴가 한 화면에 들어오게)
+      { label: "고르기", sub: [{ label: "행 전체 고르기", act: () => { focusCellById(cid); selectLine("row"); } }, { label: "열 전체 고르기", act: () => { focusCellById(cid); selectLine("col"); } }, { label: "표 전체 고르기", act: () => { focusCellById(cid); selectLine("table"); } }] },
+      { label: "옮기기", sub: [
+        { label: "행 위로 옮기기", key: "Alt+Shift+↑", disabled: ri < 1, act: () => { focusCellById(cid); moveRow(tid, cid, -1); } },
+        { label: "행 아래로 옮기기", key: "Alt+Shift+↓", disabled: ri >= t.rows.length - 1, act: () => { focusCellById(cid); moveRow(tid, cid, 1); } },
+        { label: "표 위로 옮기기", disabled: blocks().findIndex((b) => b.id === tid) < 1, act: () => moveTable(tid, cid, -1) },
+        { label: "표 아래로 옮기기", disabled: blocks().findIndex((b) => b.id === tid) >= blocks().length - 1, act: () => moveTable(tid, cid, 1) }] },
+      { label: "모양", sub: [
       { label: "칸 채우기(회색)", on: !!t.rows[ri].cells[ci].fill, act: () => changeTable(tid, (x) => { const c = x.rows[ri].cells[ci]; if (c.fill) delete c.fill; else c.fill = "#eeeeee"; return x; }) }, "-",
       { label: "테두리 없음(배치용 표)", on: t.border === "none", act: () => changeTable(tid, (x) => { if (x.border === "none") delete x.border; else x.border = "none"; return x; }) },
       { label: "칸 사이 세로선만", on: t.border === "inner-v", act: () => changeTable(tid, (x) => { if (x.border === "inner-v") delete x.border; else x.border = "inner-v"; return x; }) }, "-",
+      { label: "행 높이 고르게", act: () => { focusCellById(cid); evenRows(tid, cid); } }] },
+      { label: "정렬", sub: [
       { label: "이 열로 정렬 - 오름차순", disabled: !plain, act: () => { focusCellById(cid); tableSort(tid, tableGrid(t)[ri][ci].col, false); } },
-      { label: "이 열로 정렬 - 내림차순", disabled: !plain, act: () => { focusCellById(cid); tableSort(tid, tableGrid(t)[ri][ci].col, true); } }, "-",
-      { label: "행 높이 고르게", act: () => { focusCellById(cid); evenRows(tid, cid); } },
-      { label: "행 위로 옮기기", key: "Alt+Shift+↑", disabled: ri < 1, act: () => { focusCellById(cid); moveRow(tid, cid, -1); } },
-      { label: "행 아래로 옮기기", key: "Alt+Shift+↓", disabled: ri >= t.rows.length - 1, act: () => { focusCellById(cid); moveRow(tid, cid, 1); } },
-      { label: "표 위로 옮기기", disabled: blocks().findIndex((b) => b.id === tid) < 1, act: () => moveTable(tid, cid, -1) },
-      { label: "표 아래로 옮기기", disabled: blocks().findIndex((b) => b.id === tid) >= blocks().length - 1, act: () => moveTable(tid, cid, 1) }, "-",
-      { label: "여기서 표 나누기", disabled: ri < 1, act: () => splitTable(tid, ri) },
-      { label: "위 표와 합치기", disabled: !joinTarget(tid), act: () => joinTable(tid) },
-      { label: "표를 글로(칸 = 탭)", act: () => tableToText(tid) },
-      { label: "표 지우기", act: () => changeTable(tid, () => null) },
+      { label: "이 열로 정렬 - 내림차순", disabled: !plain, act: () => { focusCellById(cid); tableSort(tid, tableGrid(t)[ri][ci].col, true); } }] },
+      { label: "표", sub: [
+        { label: "여기서 표 나누기", disabled: ri < 1, act: () => splitTable(tid, ri) },
+        { label: "위 표와 합치기", disabled: !joinTarget(tid), act: () => joinTable(tid) },
+        { label: "표를 글로(칸 = 탭)", act: () => tableToText(tid) }, "-",
+        { label: "표 지우기", act: () => changeTable(tid, () => null) }] },
     ]);
   }
   function insertTable(nr, nc, sel) {

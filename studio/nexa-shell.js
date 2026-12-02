@@ -104,13 +104,14 @@
     function banner(on, msg) { $("#banner").classList.toggle("show", !!on); if (msg) $("#bannerMsg").textContent = msg; }
 
     function closeMenu() { if (root.NexaColor) root.NexaColor.dismiss(); document.querySelectorAll(".menu").forEach((m) => m.remove()); }  // 색 고르기 창(.menu.nx-color)은 제 닫기로(상태가 남지 않게)
-    /** items: [{label, key, icon, act, disabled, on, keep}] | "-" | {h: "제목"} | {html, bind(el, menu)} - anchor 요소 아래(또는 {x, y}). o: {id, right} */
+    /** items: [{label, key, icon, act, disabled, on, keep}] | "-" | {h: "제목"} | {html, bind(el, menu)} | {label, sub: [items…]} - anchor 요소 아래(또는 {x, y}). o: {id, right}
+     *  sub = 묶음 항목(오른쪽에 ›) - 누르면 같은 자리에서 하위 항목으로 바뀌고, 맨 위 '‹ 이름'을 누르면 돌아간다(세 화면 같은 동작) */
     function openMenu(anchor, items, o = {}) {
       closeMenu();
       const m = document.createElement("div"); m.className = "menu";
       const id = o.id || opts.menuId; if (id) m.id = id;
       m.innerHTML = items.map((it, i) => it === "-" ? "<hr>" : it.h ? `<div class="h">${esc(it.h)}</div>` : it.html ? `<div data-i="${i}">${it.html}</div>`
-        : `<button data-i="${i}" ${it.disabled ? "disabled" : ""}>${it.on ? "✓ " : ""}${it.icon ? `<span>${it.icon}</span>` : ""}<span>${esc(it.label)}</span>${it.key ? `<span class="k">${esc(it.key)}</span>` : ""}</button>`).join("");
+        : `<button data-i="${i}" ${it.disabled ? "disabled" : ""}${it.sub ? ' data-sub="1"' : ""}>${it.on ? "✓ " : ""}${it.icon ? `<span>${it.icon}</span>` : ""}<span>${esc(it.label)}</span>${it.sub ? '<span class="k">›</span>' : it.key ? `<span class="k">${esc(it.key)}</span>` : ""}</button>`).join("");
       document.body.appendChild(m);
       const rect = anchor && anchor.getBoundingClientRect ? anchor.getBoundingClientRect() : null;
       let x, y;
@@ -121,7 +122,9 @@
       if (opts.menuKeepFocus) m.addEventListener("mousedown", (e) => e.preventDefault());
       m.addEventListener("click", (e) => {
         const b = e.target.closest("button[data-i]"); if (!b || b.disabled) return;
-        const it = items[+b.dataset.i]; if (!it.keep) closeMenu(); it.act && it.act();
+        const it = items[+b.dataset.i];
+        if (it.sub) { const at = { x: parseFloat(m.style.left) || 0, y: parseFloat(m.style.top) || 0 }; openMenu(at, [{ label: "‹ " + it.label, back: true, act: () => openMenu(at, items, o) }, "-", ...it.sub], o); return; }  // 묶음 - 같은 자리에서 하위 항목으로
+        if (!it.keep && !it.back) closeMenu(); it.act && it.act();
       });
       items.forEach((it, i) => it.bind && it.bind(m.querySelector(`[data-i="${i}"]`), m));
       return m;
