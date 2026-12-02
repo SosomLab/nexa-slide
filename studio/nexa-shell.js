@@ -111,7 +111,7 @@
       const m = document.createElement("div"); m.className = "menu";
       const id = o.id || opts.menuId; if (id) m.id = id;
       m.innerHTML = items.map((it, i) => it === "-" ? "<hr>" : it.h ? `<div class="h">${esc(it.h)}</div>` : it.html ? `<div data-i="${i}">${it.html}</div>`
-        : `<button data-i="${i}" ${it.disabled ? "disabled" : ""}${it.sub ? ' data-sub="1"' : ""}>${it.on ? "✓ " : ""}${it.icon ? `<span>${it.icon}</span>` : ""}<span>${esc(it.label)}</span>${it.sub ? '<span class="k">›</span>' : it.key ? `<span class="k">${esc(it.key)}</span>` : ""}</button>`).join("");
+        : `<button data-i="${i}" ${it.disabled ? "disabled" : ""}${it.sub ? ' data-sub="1"' : ""}${it.back ? ' data-back="1"' : ""}>${it.on ? "✓ " : ""}${it.icon ? `<span>${it.icon}</span>` : ""}<span>${esc(it.label)}</span>${it.sub ? '<span class="k">›</span>' : it.key ? `<span class="k">${esc(it.key)}</span>` : ""}</button>`).join("");
       document.body.appendChild(m);
       const rect = anchor && anchor.getBoundingClientRect ? anchor.getBoundingClientRect() : null;
       let x, y;
@@ -120,13 +120,25 @@
       if (y + m.offsetHeight > innerHeight - 6) y = Math.max(6, (rect ? rect.top - 4 : y - (opts.menuFlipGap || 0)) - m.offsetHeight);  // 아래에 자리가 없으면 위로
       m.style.left = x + "px"; m.style.top = y + "px";
       if (opts.menuKeepFocus) m.addEventListener("mousedown", (e) => e.preventDefault());
+      else m.addEventListener("mousedown", (e) => { if (e.target.closest && e.target.closest("button[data-sub], button[data-back]")) e.preventDefault(); });  // 묶음을 열고 돌아갈 때 초점을 가져가지 않는다 - 눌린 단추가 메뉴와 함께 지워지면 초점이 body 로 떨어져, 닫은 뒤 키가 칸으로 안 갔다
       m.addEventListener("click", (e) => {
         const b = e.target.closest("button[data-i]"); if (!b || b.disabled) return;
         const it = items[+b.dataset.i];
-        if (it.sub) { const at = { x: parseFloat(m.style.left) || 0, y: parseFloat(m.style.top) || 0 }; openMenu(at, [{ label: "‹ " + it.label, back: true, act: () => openMenu(at, items, o) }, "-", ...it.sub], o); return; }  // 묶음 - 같은 자리에서 하위 항목으로
+        if (it.sub) {  // 묶음 - 하위 항목은 누른 항목의 높이에서 뜬다(위로 뒤집힌 긴 메뉴에서도 누른 자리 곁에 · 아래가 모자라면 화면 안으로 올린다), 돌아가면 원래 자리
+          const at = { x: parseFloat(m.style.left) || 0, y: parseFloat(m.style.top) || 0 }, sub = [{ label: "‹ " + it.label, back: true, act: () => openMenu(at, items, o) }, "-", ...it.sub];
+          const sm = openMenu({ x: at.x, y: Math.max(6, b.getBoundingClientRect().top - 4) }, sub, o);
+          const over = sm.getBoundingClientRect().bottom - (innerHeight - 6); if (over > 0) sm.style.top = Math.max(6, parseFloat(sm.style.top) - over) + "px";
+          return;
+        }
         if (!it.keep && !it.back) closeMenu(); it.act && it.act();
       });
       items.forEach((it, i) => it.bind && it.bind(m.querySelector(`[data-i="${i}"]`), m));
+      const onKey = (e) => {  // Esc = 메뉴만 닫는다(화면의 다른 Esc 동작 - 선택 풀기 등 - 으로 넘기지 않는다). 입력 칸이 든 메뉴(색 창 등)는 제 처리에 맡긴다
+        if (!m.isConnected) { window.removeEventListener("keydown", onKey, true); return; }
+        if (e.key !== "Escape" || (e.target && e.target.closest && e.target.closest(".menu input, .menu textarea, .menu select"))) return;
+        e.preventDefault(); e.stopImmediatePropagation(); window.removeEventListener("keydown", onKey, true); closeMenu();
+      };
+      window.addEventListener("keydown", onKey, true);  // window 캡처 - document 에 먼저 걸린 리스너(공용 개체 선택 nexa-objects 의 Esc = 선택 풀기)보다 앞서 받아야 메뉴만 닫힌다
       return m;
     }
     /** 엔진(편집기 코드·템플릿)이나 작업 공간 설정(nexa-slide.json - 템플릿·글꼴·로고)이 바뀌었을 때의 안내 - 세 화면이 같은 띠 · 같은 문구 · 같은 단추 · 같은 동작.
