@@ -475,7 +475,7 @@
     ["none", "선 없음", { border: "none" }],
   ];
   /** 지금 표가 어느 스타일과 같은가(같은 것이 없으면 "") */
-  const tableStyleOf = (t) => { const now = JSON.stringify({ border: t.border, line: t.line, band: t.band, headFill: t.headFill }); const hit = TABLE_STYLES.find(([, , v]) => JSON.stringify({ border: v.border, line: v.line, band: v.band, headFill: v.headFill }) === now); return hit ? hit[0] : ""; };
+  const tableStyleOf = (t) => { const key = (v) => { const l = v.line || {}; return JSON.stringify([v.border || "all", l.c ? String(l.c).toLowerCase() : "", l.w === undefined ? "" : +l.w, v.band === true, v.headFill ? String(v.headFill).toLowerCase() : ""]); }, now = key(t); const hit = TABLE_STYLES.find(([, , v]) => key(v) === now); return hit ? hit[0] : ""; };  // 값으로 비교(키 순서·대소문자 무관 - Word 에서 가져온 표의 line 은 {w, c} 순서다)
   const CELL_FILLS = [["", "없음"], ["#eeeeee", "회색"], ["#fff59d", "노랑"], ["#e3f2fd", "하늘"], ["#e8f5e9", "연두"]];
   /** 프리셋 단추 묶음(.pseg) 끝에 [색…] 단추를 붙인다 - 누르면 공용 색 고르기 창(nexa-color.js)이 뜨고, 고른 값은 그 묶음의 단추를 누른 것과 같은 길로 간다(bindColorMore).
    *  list 에 없는 지금 값은 "지금 색" 단추로 보인다 */
