@@ -677,7 +677,30 @@ class Reader:
             ws = [v(mar.find(W + s), "w", "") for s in ("top", "left", "bottom", "right")]
             if all(x and x.isdigit() for x in ws) and len(set(ws)) == 1:
                 out["pad"] = max(0, min(10, round(int(ws[0]) / 56.6929, 1)))
+        self._fold_table_fills(out)
         return out if rows else None
+
+    @staticmethod
+    def _fold_table_fills(t):
+        """칸마다 같은 채움이 규칙대로 들어 있으면 표 속성으로 접는다 - 내보내기(export_docx)가 headFill · band 를 칸 음영으로 풀어 쓰므로 그 반대.
+        머리글: 머리글 행의 모든 칸이 같은 색(테두리 모든 칸일 때만 - 내보낼 때도 그때만 칠한다) → headFill.
+        줄무늬: 본문 둘째·넷째… 행의 모든 칸이 #f5f5f5(본문 2행 이상 - 첫째·셋째… 행에 따로 준 칸 채움은 그대로 둔다) → band. 규칙에서 하나라도 벗어나면 칸 채움 그대로 둔다"""
+        rows = t.get("rows") or []
+        head = [r for r in rows if r.get("head")]
+        body = [r for r in rows if not r.get("head")]
+        if head and t.get("border", "all") == "all":
+            fills = {c.get("fill") for r in head for c in r["cells"]}
+            if len(fills) == 1 and None not in fills:
+                t["headFill"] = fills.pop()
+                for r in head:
+                    for c in r["cells"]:
+                        c.pop("fill", None)
+        if len(body) >= 2:
+            odd = [c for i, r in enumerate(body) if i % 2 == 1 for c in r["cells"]]
+            if odd and all(c.get("fill") == "#f5f5f5" for c in odd):
+                t["band"] = True
+                for c in odd:
+                    c.pop("fill", None)
 
     def _blocks(self, parent, nested=False):
         out, page_field, after_table = [], False, False

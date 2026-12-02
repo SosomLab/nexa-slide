@@ -1791,6 +1791,11 @@ def tword_steps4():
             LN + "const x=r.left+r.width/2,y=r.bottom-1;return JSON.stringify([P('mouseMoved',x,y),P('mousePressed',x,y,{buttons:1}),P('mouseMoved',x,y+15,{buttons:1}),P('mouseMoved',x,y+30,{buttons:1})," + ESC + ",P('mouseMoved',x,y+40,{buttons:1}),P('mouseReleased',x,y+40)]);"),
         tws("  (열 경계 끌기 중 Esc → 열 너비 그대로 · 기록 그대로)", CK,
             LN + "const x=r.right,y=r.top+r.height/2;return JSON.stringify([P('mouseMoved',x,y),P('mousePressed',x,y,{buttons:1}),P('mouseMoved',x+15,y,{buttons:1}),P('mouseMoved',x+30,y,{buttons:1})," + ESC + ",P('mouseMoved',x+40,y,{buttons:1}),P('mouseReleased',x+40,y)]);"),
+        tws("워드식 표 ㉜ 표 스타일 켜짐은 값으로 판정(6d7219b) - [기본] 뒤 선 굵기 1 을 먼저 · 선 색 검정을 나중에 → line {w, c} 순서여도 '굵은 선' 켜짐",
+            "await w(300);const p=q('#sp-props [data-pt-style=plain]');p&&p.click();await w(400);const i=q('#sp-props [data-ptn=linew]');i.value=1;i.dispatchEvent(new Event('change',{bubbles:true}));await w(450);"
+            "const b=q('#sp-props [data-pt-linec=\"#333333\"]');b&&b.click();await w(450);const on=qa('#sp-props [data-pt-style].on').map(x=>x.dataset.ptStyle).join();const k=Object.keys(B('t1').line||{}).join();return (on==='bold'&&k==='w,c')||JSON.stringify({on,k});",
+            "const T=tb('t1');T.scrollIntoView({block:'center'});await w(250);const p=cell('c22').querySelector('.pg-p')||cell('c22');const r=p.getBoundingClientRect();return JSON.stringify(click(r.left+r.width/2,r.top+r.height/2));"),
+        tws("  (Ctrl+Z 세 번)", "await w(400);return true;", None, _TWZ + _TWZ + _TWZ),
         tws("워드식 표 ㉛ 저장됨", "await until(()=>!S.dirty&&!S.saving,10000);await w(400);return q('#status').textContent==='저장됨'||q('#status').textContent;"),
     ]
 
