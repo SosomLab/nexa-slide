@@ -390,8 +390,9 @@ _r5 = next(b for b in _b5["blocks"] if b["type"] == "table")
 check("표 5차 왕복 - line {1.5pt · #1f4e79} · pad 2 · 칸 변(dash 빨강 2pt · thick · none · double) 그대로 · 머리글 행 유지 · 경고 없음",
       _r5.get("line") == {"w": 1.5, "c": "#1f4e79"} and _r5.get("pad") == 2 and _r5["rows"][1]["cells"][0].get("border") == _t5["rows"][1]["cells"][0]["border"] and [bool(r.get("head")) for r in _r5["rows"]] == [True, False, False, False, False] and not _w5,
       {"line": _r5.get("line"), "pad": _r5.get("pad"), "border": _r5["rows"][1]["cells"][0].get("border"), "warn": _w5})
-check("표 5차 왕복 - 머리글 색 · 줄무늬는 칸 바탕으로(머리글 #ddeeff · 본문 둘째·넷째 행 #f5f5f5 · 나머지 없음)",
-      [[c.get("fill") for c in r["cells"]] for r in _r5["rows"]] == [["#ddeeff"] * 2, [None, None], ["#f5f5f5"] * 2, [None, None], ["#f5f5f5"] * 2], [[c.get("fill") for c in r["cells"]] for r in _r5["rows"]])
+check("표 5차 왕복 - 머리글 색 · 줄무늬는 표 속성으로 되읽는다(headFill #ddeeff · band · 칸 채움 없음 - 0.25.114 부터, 전에는 칸 바탕으로 돌아왔다)",
+      _r5.get("headFill") == "#ddeeff" and _r5.get("band") is True and not any(c.get("fill") for r in _r5["rows"] for c in r["cells"]),
+      {"headFill": _r5.get("headFill"), "band": _r5.get("band"), "fills": [[c.get("fill") for c in r["cells"]] for r in _r5["rows"]]})
 _t0 = {"id": "t0", "type": "table", "cols": [50, 50], "rows": [{"id": "s0", "head": True, "cells": [_C5("x0"), _C5("x1")]}, {"id": "s1", "cells": [_C5("y0"), _C5("y1")]}]}
 _b0, _, _ = I.read(_X5.build(P.normalize({"id": "d0", "title": "기본 표", "kind": "page", "blocks": [_t0]})), doc_id="d0b")
 _r0 = next(b for b in _b0["blocks"] if b["type"] == "table")
