@@ -890,11 +890,12 @@
   /** 위 표와 합친다(표 나누기의 반대) - 이 표의 행을 위 표 아래에 붙인다. 표 속성(너비 · 테두리 · 스타일 · 열 너비)은 위 표 것, 붙는 행의 머리글 표시는 지운다(머리글은 표 맨 위에만) */
   function joinTable(tid) {
     const k = joinTarget(tid); if (!k) { toast("바로 위에 열 수가 같은 표가 있을 때 합칠 수 있습니다"); return; }
-    snapshot("format");
     const bs = blocks(), top = JSON.parse(JSON.stringify(bs[k.j])), add = JSON.parse(JSON.stringify(bs[k.i].rows));
     for (const r of add) delete r.head;
     top.rows = [...top.rows, ...add];
     const nb = [...bs.slice(0, k.j), top, ...bs.slice(k.i + 1)];
+    if (!nb.some((b) => b.type === "p") && objs().some((o) => !nb.some((b) => b.id === o.anchor))) { toast("사이 문단에 매인 개체를 옮길 문단이 없어 합칠 수 없습니다"); return; }
+    snapshot("format");
     reanchor(bs, nb); S.deck.blocks = nb;  // 사이의 빈 문단에 매인 개체(도형·글 상자 등)는 앞 문단에 다시 맨다(문단 지우기와 같은 규칙 - 없는 블록을 가리키면 저장이 거절된다)
     cur = ed; S.cell = null; S.csel = null; ed.refresh(); afterChange(); drawCellRange(); renderProps(true);
   }
