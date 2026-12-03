@@ -7,11 +7,11 @@
 "steps": [
 {
 "name": "상자 선택 → 링크 칸 #2 · 그림자 있음",
-"js": "document.querySelector('[data-sel=\"e02\"]').click(); await new Promise(r=>setTimeout(r,400)); const l=document.querySelector('input[data-k=\"link\"]'); const sh=document.querySelector('.seg[data-k=\"shadow\"] button.on'); return l && l.value==='#2' && sh && sh.dataset.v==='on' ? true : 'link='+(l&&l.value)+' shadow='+(sh&&sh.dataset.v)"
+"js": "document.querySelector('[data-sel=\"e02\"]').click(); await new Promise(r=>setTimeout(r,400)); const l=document.querySelector('input[data-k=\"link\"]'); const sh=document.querySelector('[data-nsp] button[data-ns=\"shadow\"].on'); return l && l.value==='#2' && sh && sh.dataset.v==='1' ? true : 'link='+(l&&l.value)+' shadow='+(sh&&sh.dataset.v)"
 },
 {
 "name": "  그림자 끔 → 요소 filter 사라짐",
-"js": "document.querySelector('.seg[data-k=\"shadow\"] [data-v=\"off\"]').click(); await new Promise(r=>setTimeout(r,400)); const el=document.querySelector('#host .rs-el[data-id=\"e02\"]'); return !el.style.filter ? true : 'filter='+el.style.filter"
+"js": "document.querySelector('[data-nsp] button[data-ns=\"shadow\"][data-v=\"\"]').click(); await new Promise(r=>setTimeout(r,400)); const el=document.querySelector('#host .rs-el[data-id=\"e02\"]'); return !el.style.filter ? true : 'filter='+el.style.filter"
 },
 {
 "name": "그림 선택 → 자르기 30·투명도 50",
