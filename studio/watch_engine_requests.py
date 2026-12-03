@@ -8,7 +8,10 @@
 허브의 [세션 시작](웹 엔진 세션)은 이 감시가 살아 있는 동안 거절된다. 웹 엔진 세션이 살아 있으면 이 감시가 거절된다.
 Monitor 를 건 세션(터미널·VS Code)이 닫히면 표준 출력의 읽는 쪽이 닫히므로 감시가 스스로 끝난다(1초 안에 stopped). --takeover 는 이전 수동 감시를 실제로 끝낸다.
 이벤트: {"event":"request","item":{id,title,body,from,evidence,…},"triage":n}  - 처리는 docs/dev/engine-request-design.md 의 순서대로
-         (worktree 에서 구현 → 검증 → 커밋 → python3 studio/engine_request.py status <id> done …). 승인 대기(triage)는 관리자가 카드에서 승인한다.
+         (worktree 에서 구현 → 검증 → 커밋 → python3 studio/engine_request.py status <id> done …).
+       {"event":"triage","item":{…}}  - 승인 대기 요청이 생겼다(작업 공간 세션이 넣은 것). 수동 세션은 이것을 **사용자에게 보이고 승인을 묻는다** -
+         사용자가 그렇다고 하면 python3 studio/engine_request.py approve <id> (그러면 곧 request 이벤트로 다시 온다), 아니라고 하면 reject <id> --reply "이유".
+         세션이 스스로 승인하지 않는다. 허브 카드에서 관리자가 승인하는 길도 그대로다(먼저 한 쪽이 이긴다). --no-triage 로 이 알림을 끈다.
 작업 공간이 없어도 된다(엔진 저장소 어디서나).
 """
 import argparse
@@ -54,6 +57,7 @@ def main():
     ap.add_argument("--takeover", action="store_true", help="살아 있는 이전 수동 감시를 넘겨받는다(웹 엔진 세션은 넘겨받지 않는다)")
     ap.add_argument("--agent", default=None, help="이 감시를 띄운 AI(claude·codex …) - 카드에 표시. 기본: Claude Code 안이면 claude")
     ap.add_argument("--model", default=None, help="그 세션의 모델 ID(예: claude-fable-5-1) - 카드에 표시. 기본: NEXA_SLIDE_MODEL/ANTHROPIC_MODEL")
+    ap.add_argument("--no-triage", action="store_true", help="승인 대기(triage) 요청을 알리지 않는다(관리자가 허브 카드에서만 승인)")
     ap.add_argument("--ttl", type=float, default=None, help="이 초 뒤 스스로 끝남(--stream 기본 1780, 0=끝없이)")
     a = ap.parse_args()
     cur = q.session_state()
@@ -76,6 +80,7 @@ def main():
     ttl = a.ttl if a.ttl is not None else (1780 if a.stream else (600 if a.wait else 0))
     t0 = time.time()
     emitted = {}  # id → updated(변경이 있으면 다시 알린다)
+    asked = {}  # 승인 대기 알림 - id → updated
     if a.stream:  # 연결 직후 한 줄 - Monitor 를 건 세션이 "연결됨 · 대기 n건" 을 바로 알 수 있게(요청은 아래 루프가 이어서 낸다)
         c0 = q.counts()
         print(json.dumps({"event": "idle", "connected": True, "label": a.label, "open": c0.get("open", 0), "triage": c0.get("triage", 0)}, ensure_ascii=False), flush=True)
@@ -90,7 +95,8 @@ def main():
                 print(f"하트비트 쓰기 실패(계속): {e}", file=sys.stderr, flush=True)
             c = q.counts()
             fresh = []
-            for x in q.load():
+            all_items = q.load()
+            for x in all_items:
                 if x.get("status") == "open" and emitted.get(x["id"]) != x.get("updated"):
                     emitted[x["id"]] = x.get("updated")
                     fresh.append(x)
@@ -98,6 +104,14 @@ def main():
                 show = {k: x.get(k) for k in ("id", "title", "body", "from", "evidence", "priority", "created", "reply")}
                 show["attachments"] = [f["path"] for f in q.attach_files(x["id"])]
                 print(json.dumps({"event": "request", "item": show, "open": c.get("open", 0), "triage": c.get("triage", 0)}, ensure_ascii=False), flush=True)
+            if a.stream and not a.no_triage:  # 승인 대기 - 수동 세션이 연결돼 있으니 사용자가 여기서 확인·승인할 수 있게 알린다(승인은 사용자가 정한다)
+                for x in all_items:
+                    if x.get("status") == "triage" and asked.get(x["id"]) != x.get("updated"):
+                        asked[x["id"]] = x.get("updated")
+                        show = {k: x.get(k) for k in ("id", "title", "body", "from", "evidence", "priority", "created")}
+                        show["attachments"] = [f["path"] for f in q.attach_files(x["id"])]
+                        print(json.dumps({"event": "triage", "item": show, "open": c.get("open", 0), "triage": c.get("triage", 0),
+                                          "hint": "사용자에게 보이고 승인을 묻는다 - 승인: engine_request.py approve <id> · 거절: reject <id> --reply 이유 (스스로 승인하지 않는다)"}, ensure_ascii=False), flush=True)
             if not a.stream and (fresh or not a.wait):  # 1회 모드: 요청을 냈거나(--wait 포함) 기다리지 않는 호출이면 끝. --wait 는 요청이 생길 때까지(또는 ttl) 돈다
                 if not fresh:
                     print(json.dumps({"event": "idle", "open": c.get("open", 0), "triage": c.get("triage", 0)}, ensure_ascii=False), flush=True)
