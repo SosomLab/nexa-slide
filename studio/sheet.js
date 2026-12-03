@@ -989,6 +989,16 @@
       el: drawEl, rect: (id) => { const im = drawEl(id); return im ? { x: im.offsetLeft, y: im.offsetTop, w: im.offsetWidth, h: im.offsetHeight } : { x: HW, y: HH, w: 8, h: 8 }; },
       scale: () => Z, rules: (id) => { const d = drawOf(id); return d && d.type === "shape" ? (SHAPE_LINES.includes(d.shape) ? { ratio: "shift", min: 0, line: true } : { ratio: "shift", min: 8, rot: +d.rot || 0 }) : { ratio: "keep", min: 8 }; },  // 도형 = Shift 로 비율 · 그림 = 늘 비율(Shift 로 풀기) - 페이지와 같은 기준
       onPress: () => { if (S.edit) endEdit(true); focusGrid(); },
+      // 안내선·붙음(공용) - 목표선 = 다른 그림·도형의 왼쪽·가운데·오른쪽(위·가운데·아래) · 좌표는 격자 px(rect 와 같다)
+      guides: (ids) => {
+        const others = [...document.querySelectorAll("#draws .drw")].filter((im) => !ids.includes(im.dataset.did)).map((im) => ({ x: im.offsetLeft, y: im.offsetTop, w: im.offsetWidth, h: im.offsetHeight }));
+        return { x: others.flatMap((r) => [r.x, r.x + r.w / 2, r.x + r.w]), y: others.flatMap((r) => [r.y, r.y + r.h / 2, r.y + r.h]) };
+      },
+      showGuides: (lines) => {
+        for (const x of document.querySelectorAll("#gridIn > .nx-guide")) x.remove();
+        const host = $("#gridIn"); if (!lines || !host) return;
+        host.insertAdjacentHTML("beforeend", lines.map(([d, v]) => (d === "v" ? `<div class="nx-guide" style="left:${v}px;top:0;width:0;height:100%"></div>` : `<div class="nx-guide" style="top:${v}px;left:0;height:0;width:100%"></div>`)).join(""));
+      },
       keys: (e) => !S.edit && !e.isComposing && (document.activeElement === $("#editor") || document.activeElement === document.body),
       keepOn: () => true,  // 칸·머리를 누르면 풀린다(onGridDown) - 속성 탭·메뉴를 누를 때는 그대로 둔다
       preview: (id, r) => {

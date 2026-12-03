@@ -1824,6 +1824,12 @@
     // 글 뒤로 보낸 개체는 본문에 가려 눌리지 않는다 - Alt+클릭으로 고르고 Alt+오른쪽 클릭으로 메뉴
     $("#ed").addEventListener("mousedown", (e) => { if (!e.altKey) return; const id = objUnder(e); if (id) { e.preventDefault(); e.stopPropagation(); pickObj(id); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); } }, true);
     $("#ed").addEventListener("contextmenu", (e) => { if (!e.altKey) return; const id = objUnder(e); if (id) { e.preventDefault(); e.stopPropagation(); pickObj(id); objMenu(id, { x: e.clientX, y: e.clientY }); } }, true);
+    /** 개체의 화면 상자를 종이(#paper) 왼쪽 위 기준 mm 로(돌린 개체는 감싸는 상자) - 안내선 계산용 */
+    const objPaperBox = (id) => {
+      const el = objEls.get(id), paper = $("#paper"); if (!el || !paper || !geo) return null;
+      const r = el.getBoundingClientRect(), p = paper.getBoundingClientRect(), k = geo.mm * edScale();
+      return { x: (r.left - p.left) / k, y: (r.top - p.top) / k, w: r.width / k, h: r.height / k };
+    };
     OBJ = NexaObjects.attach({
       layers: [$("#objs"), $("#objsBack")],
       hit: (t) => { const el = t.closest && t.closest(".pg-obj"); if (!el || !objAt(el.dataset.id)) return null; return t.closest(".pg-obj-body") && !t.closest(".nx-h") ? null : el.dataset.id; },  // 글 안을 누르면 글 편집
@@ -1841,6 +1847,17 @@
       },
       remove: (ids) => changeObjs(ids, () => null),
       duplicate: (ids) => dupObjs(ids),
+      // 안내선·붙음(공용) - 개체의 모형 좌표는 기준(쪽 · 문단)이 저마다라 종이(#paper) 기준 mm 로 맞춰 준다. 목표선 = 다른 개체의 세 선 + 본문 영역의 왼쪽·가운데·오른쪽
+      box: (id) => objPaperBox(id),
+      guides: (ids) => {
+        const others = objs().filter((x) => !ids.includes(x.id)).map((x) => objPaperBox(x.id)).filter(Boolean), b = S.box;
+        return { x: [...(b ? [b.l, b.l + b.cw / 2, b.l + b.cw] : []), ...others.flatMap((r) => [r.x, r.x + r.w / 2, r.x + r.w])], y: others.flatMap((r) => [r.y, r.y + r.h / 2, r.y + r.h]) };
+      },
+      showGuides: (lines) => {
+        for (const x of document.querySelectorAll("#paper > .nx-guide")) x.remove();
+        const paper = $("#paper"); if (!lines || !paper) return;
+        paper.insertAdjacentHTML("beforeend", lines.map(([d, v]) => (d === "v" ? `<div class="nx-guide" style="left:${v}mm;top:0;width:0;height:100%"></div>` : `<div class="nx-guide" style="top:${v}mm;left:0;height:0;width:100%"></div>`)).join(""));
+      },
       onSelect: (ids) => { S.obj = ids[0] || null; if (ids.length) { S.pick = null; markPick(); } renderProps(); },
       keepOn: (e) => e.altKey || !!(e.target.closest && e.target.closest("#side")),  // 옆 패널(속성 탭)을 누를 때는 고른 개체를 그대로 둔다 - 풀리면 속성 단추가 사라져 눌리지 않는다(시트와 같은 기준)
     });
