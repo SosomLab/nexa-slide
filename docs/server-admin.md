@@ -95,6 +95,16 @@ grep -E '"result":"(deny|error)"' ~/.config/nexa-slide/hub/logs/access-$(date +%
 - 흔적: 접근 로그 `event=settings.sessionAllowGit:on|off`…·`session.start:<에이전트>:<모델>:git:push:root`, 턴 로그(`out/.studio/sessions/<시작 시각>/turn-N.jsonl`)에 git 명령 원문.
 - 저장소 루트가 엔진 폴더면 열지 않는다. 작업 공간이 git 저장소 안이 아니면 git·저장소 루트 권한을 고를 수 없다.
 
+### 웹 세션의 추가 읽기 폴더 · 도구 실행 허용 — 보안 주의 (0.25.133 · engine-request #33)
+
+git 과 같은 틀이다: 관리자가 "AI 세션 전역 기본"에서 **추가 읽기 폴더 허용 · 도구 실행 허용**을 켜고, 세션을 시작할 때마다 관리자가 체크해야 열린다(claude 만). 그 전에 작업 공간마다 **터미널에서 등록**해야 한다 - 등록이 없으면 시작을 거절한다.
+
+- 등록: `python nexa.py session_grants source add <폴더>` · `rm <폴더>` · `tool add <이름> --cwd <폴더> [--args] [--pin <파일> …] -- <명령> [인자 …]` · `tool repin <이름>` · `tool rm <이름>` · `list`(엔진 쪽 `studio/session_grants.py` 는 `-W <작업 공간>` 을 하위 명령 **앞에**). 등록 파일은 작업 공간 밖 `<사용자 폴더>/hub/.studio/wsgrants/<작업 공간 키>.json` - 웹 세션 안에서는 등록 명령이 거절된다.
+- 추가 폴더: 세션은 **읽기만** 한다(`--add-dir` · Read allow · Edit/Write deny). ⚠️ 그 폴더의 내용은 세션이 읽는 순간 AI 서비스로 전달될 수 있다 - 외부로 나가면 안 되는 자료는 등록하지 않는다.
+- 도구: 세션은 `nexa.py tool <이름> [인자]` 로만 부른다(셸 없이 · 등록한 폴더에서 · 인자는 `--args` 로 등록했을 때만). ⚠️ **도구는 세션의 권한 제한 밖에서 돈다**(등록한 명령이 하는 일은 무엇이든 한다) - 믿을 수 있는 명령만 등록한다. 도구 파일은 흔히 세션이 고칠 수 있는 곳에 있으므로 등록 때 sha256 으로 고정하고(명령 인자의 파일은 저절로, 불러 쓰는 모듈은 `--pin`), 달라지면 실행을 거절한다 - 내용을 확인한 뒤 `tool repin`.
+- 흔적: 접근 로그 `event=settings.sessionAllowSources:on|off`… · `session.start:…:sources:tools` · `tool.run:<이름>[:rc=N]`(result allow · deny). 도구에는 환경 변수 `NEXA_SLIDE_SOURCES`(추가 폴더)가 넘어간다.
+- 웹 세션 권한 굳히기(같은 판): 권한 파일 · 실행기 · 설정 파일을 세션이 고치지 못하고 관리 명령을 부르지 못한다 - [dev/session-hardening.md](dev/session-hardening.md). 이미 만든 작업 공간은 `python nexa.py update_launcher` 로 실행기를 갱신한다.
+
 ## 4. 사용자·관리자 관리
 
 웹: 로그인 → 왼쪽 위 메뉴(☰) → "계정"(관리자는 "계정 · 사용자 관리") → `/account`. 누구나 **내 비밀번호 변경**, 관리자는 **사용자 관리**(추가·삭제·비밀번호 초기화·관리자 지정/해제).
