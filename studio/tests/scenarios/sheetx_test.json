@@ -173,6 +173,44 @@
      "js": "const S=window.NexaSheet.S; await new Promise(r=>setTimeout(r,200)); const sh=S.deck.sheets[0]; const now=JSON.stringify(sh.cells.F5===undefined?null:sh.cells.F5); return now===window.__f5||JSON.stringify({now,was:window.__f5});"
     },
     {
+     "name": "도형 안내선(bundle65 · 공용 attach) - 도형 gd1 · gd2 를 넣고 gd1 을 gd2 왼쪽 +3px 로 실제로 끄는 중 → 세로 안내선 · 왼쪽이 같아짐",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const N=window.NexaSheet, S=N.S, x=N.x; const D=(id)=>(x.sheet().drawings||[]).find(o=>o.id===id); const de=(id)=>q('#draws .drw[data-did=\"'+id+'\"]'); const gl=()=>[...document.querySelectorAll('#gridIn > .nx-guide')].map(g=>g.style.width==='0px'?'v':'h').sort().join(''); const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:30}); x.mutate(()=>{ const sh=x.sheet(); sh.drawings=(sh.drawings||[]).filter(o=>!/^gd/.test(o.id)).concat([{type:'shape',id:'gd1',shape:'rect',at:'B30',w:120,h:50},{type:'shape',id:'gd2',shape:'rect',at:'F36',w:100,h:60}]); }); await w(500); const a=de('gd1'), b=de('gd2'); if(!a||!b) return '[]'; a.scrollIntoView({block:'center'}); await w(300); const z=(N.zoom&&N.zoom())||1, r=a.getBoundingClientRect(), X=r.left+r.width/2, Y=r.top+r.height/2, dx=Math.round((b.offsetLeft-a.offsetLeft+3)*z); window.__rel=[X+dx,Y]; window.__gs=[]; window.__gm=()=>setTimeout(()=>window.__gs.push(gl()),0); window.addEventListener('pointermove',window.__gm,true); return JSON.stringify([P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),...[1,2,3,4,5,6].map(i=>P('mouseMoved',X+dx*i/6,Y,{buttons:1})),Object.assign(P('mouseMoved',X+dx,Y,{buttons:1}),{wait:150})]);",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const N=window.NexaSheet, S=N.S, x=N.x; const D=(id)=>(x.sheet().drawings||[]).find(o=>o.id===id); const de=(id)=>q('#draws .drw[data-did=\"'+id+'\"]'); const gl=()=>[...document.querySelectorAll('#gridIn > .nx-guide')].map(g=>g.style.width==='0px'?'v':'h').sort().join(''); const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:30}); await new Promise(r=>setTimeout(r,300)); const g=(window.__gs||[]).slice(-1)[0]; return (g==='v'&&de('gd1').offsetLeft===de('gd2').offsetLeft)||JSON.stringify({g,a:de('gd1')&&de('gd1').offsetLeft,b:de('gd2')&&de('gd2').offsetLeft});"
+    },
+    {
+     "name": "  (놓기 → 안내선 없음 · 칸 앵커 저장(at · dx) · gd1 왼쪽 = gd2 왼쪽)",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const N=window.NexaSheet, S=N.S, x=N.x; const D=(id)=>(x.sheet().drawings||[]).find(o=>o.id===id); const de=(id)=>q('#draws .drw[data-did=\"'+id+'\"]'); const gl=()=>[...document.querySelectorAll('#gridIn > .nx-guide')].map(g=>g.style.width==='0px'?'v':'h').sort().join(''); const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:30}); window.removeEventListener('pointermove',window.__gm,true); const [X,Y]=window.__rel; return JSON.stringify([P('mouseReleased',X,Y)]);",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const N=window.NexaSheet, S=N.S, x=N.x; const D=(id)=>(x.sheet().drawings||[]).find(o=>o.id===id); const de=(id)=>q('#draws .drw[data-did=\"'+id+'\"]'); const gl=()=>[...document.querySelectorAll('#gridIn > .nx-guide')].map(g=>g.style.width==='0px'?'v':'h').sort().join(''); const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:30}); await new Promise(r=>setTimeout(r,500)); const a=D('gd1'); return (!document.querySelector('#gridIn > .nx-guide')&&de('gd1').offsetLeft===de('gd2').offsetLeft&&a.at==='F30')||JSON.stringify({n:document.querySelectorAll('#gridIn > .nx-guide').length,a,l:[de('gd1').offsetLeft,de('gd2').offsetLeft]});"
+    },
+    {
+     "name": "  (Ctrl+Z → 처음 자리 · 시험 도형 지움)",
+     "cdp": [
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "z",
+        "code": "KeyZ",
+        "windowsVirtualKeyCode": 90,
+        "modifiers": 2
+       },
+       "wait": 40
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "z",
+        "code": "KeyZ",
+        "windowsVirtualKeyCode": 90,
+        "modifiers": 2
+       },
+       "wait": 300
+      }
+     ],
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const N=window.NexaSheet, S=N.S, x=N.x; const D=(id)=>(x.sheet().drawings||[]).find(o=>o.id===id); const de=(id)=>q('#draws .drw[data-did=\"'+id+'\"]'); const gl=()=>[...document.querySelectorAll('#gridIn > .nx-guide')].map(g=>g.style.width==='0px'?'v':'h').sort().join(''); const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:30}); await new Promise(r=>setTimeout(r,300)); const a=D('gd1'); const ok=a&&a.at==='B30'; x.mutate(()=>{ const sh=x.sheet(); sh.drawings=(sh.drawings||[]).filter(o=>!/^gd/.test(o.id)); }); await new Promise(r=>setTimeout(r,300)); return (ok&&!D('gd1'))||JSON.stringify(a);"
+    },
+    {
      "name": "메뉴 Esc 뒤 초점(bundle60 · menuAfterEsc) - D4 셀 오른쪽 클릭 메뉴 → 실제 Esc → ↓ → D5(격자가 초점을 다시 받음 · 전에는 body 에 남아 셀이 안 움직임)",
      "cdpJs": "const X=window.NexaSheet.x, S=window.NexaSheet.S; X.selectCell(3,3); X.ED().focus(); await new Promise(r=>setTimeout(r,150)); const R=X.rectOf({r1:3,c1:3,r2:3,c2:3}), gi=document.querySelector('#gridIn').getBoundingClientRect(); const t={getBoundingClientRect:()=>({left:gi.left+R.x,top:gi.top+R.y})}; const r=t.getBoundingClientRect(); const P=(type,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(r.left+5),y:Math.round(r.top+5),button:'right',buttons:0,clickCount:1,modifiers:0},o||{}),wait:60}); return JSON.stringify([P('mouseMoved',{button:'none'}),P('mousePressed',{buttons:2}),P('mouseReleased')]);",
      "cdp": [
