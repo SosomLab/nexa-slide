@@ -140,13 +140,32 @@
         return [{ id, rect: resizeRot(drag.start.get(id), drag.handle, dx, dy, +r.rot || 0, { keep, line: !!r.line, min: r.line ? 0 : r.min === undefined ? 1 : r.min }) }];
       }
       if (e.shiftKey) [dx, dy] = axisLock(dx, dy);
+      drag.lines = null;
+      if (o.guides && !(e.ctrlKey || e.metaKey)) {  // 안내선·붙음(슬라이드의 스마트 가이드와 같은 규칙) - 움직이는 (묶음) 상자의 왼쪽·가운데·오른쪽(위·가운데·아래)을 목표선에 · Ctrl = 붙지 않음 · Shift 로 잠근 축은 그대로
+        if (!drag.gb) {  // 끌기 시작 때 한 번 - 묶음 상자와 목표선(같은 좌표 공간: o.box - 없으면 rect)
+          const bs = drag.ids.map((id) => (o.box ? o.box(id) : drag.start.get(id))).filter(Boolean);
+          const x1 = Math.min(...bs.map((b) => b.x)), y1 = Math.min(...bs.map((b) => b.y)), x2 = Math.max(...bs.map((b) => b.x + b.w)), y2 = Math.max(...bs.map((b) => b.y + b.h));
+          drag.gb = bs.length ? { x: x1, y: y1, w: x2 - x1, h: y2 - y1 } : null; drag.gt = (bs.length && o.guides(drag.ids)) || null;
+        }
+        if (drag.gb && drag.gt) {
+          const g = guideSnap({ x: drag.gb.x + dx, y: drag.gb.y + dy, w: drag.gb.w, h: drag.gb.h }, drag.gt, 6 / k), lockX = e.shiftKey && dx === 0, lockY = e.shiftKey && dy === 0;
+          drag.lines = [];
+          if (g.gx !== null && !lockX) { dx += g.dx; drag.lines.push(["v", g.gx]); }
+          if (g.gy !== null && !lockY) { dy += g.dy; drag.lines.push(["h", g.gy]); }
+        }
+      }
       return drag.ids.map((id) => { const s = drag.start.get(id); return { id, rect: { x: s.x + dx, y: s.y + dy, w: s.w, h: s.h } }; });
     }
-    function onMove(e) { if (!drag) return; const list = calc(e); if (!list) return; drag.last = list; for (const it of list) o.preview(it.id, it.rect, drag.handle ? "resize" : "move"); }
+    function onMove(e) {
+      if (!drag) return; const list = calc(e); if (!list) return; drag.last = list;
+      for (const it of list) o.preview(it.id, it.rect, drag.handle ? "resize" : "move");
+      if (o.showGuides) o.showGuides(drag.lines && drag.lines.length ? drag.lines : null);
+    }
     function onUp(e) {
       for (const t of ["pointermove", "mousemove"]) win.removeEventListener(t, onMove);
       for (const t of ["pointerup", "mouseup"]) win.removeEventListener(t, onUp);
       const d = drag; drag = null; if (!d) return;
+      if (o.showGuides) o.showGuides(null);
       const list = d.last;
       if (!d.moved || !list) { if (!d.moved && !d.handle && sel.length > 1) select([d.hit]); return; }  // 여럿 고른 것 중 하나를 끌지 않고 누르기만 했으면 그것만 남긴다(PowerPoint 와 같다)
       for (const it of list) o.preview(it.id, null);

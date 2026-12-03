@@ -1315,6 +1315,8 @@ class H(BaseHTTPRequestHandler):
             self.send_json(res)
 
     def api_get_version(self, i, q):
+        if not i:  # 문서 id 없이 부른 경우(/api/version) - 전에는 경로 계산에서 TypeError 가 그대로 나갔다
+            return self.send_json({"ok": False, "error": "deck id required - /api/version/<id>"}, 400)
         with WRITE_LOCK:
             try:
                 detect(i)
