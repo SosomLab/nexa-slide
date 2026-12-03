@@ -6,8 +6,8 @@
    "wait": 2500,
    "steps": [
     {
-     "name": "끌기 수식키 시험 덱 zsdrag 만들기(글 e01 · 사각형 e02 · 그림 e03)",
-     "js": "const p=await fetch('/api/deck/zsdrag',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({\"id\": \"zsdrag\", \"title\": \"끌기 수식키\", \"slides\": [{\"id\": \"s1\", \"elements\": [{\"id\": \"e01\", \"type\": \"text\", \"x\": 64, \"y\": 64, \"w\": 400, \"h\": 64, \"text\": \"끌기 Abc\", \"size\": 20}, {\"id\": \"e02\", \"type\": \"rect\", \"x\": 64, \"y\": 200, \"w\": 320, \"h\": 96, \"fill\": \"surface-container\"}, {\"id\": \"e03\", \"type\": \"image\", \"x\": 64, \"y\": 360, \"w\": 320, \"h\": 160, \"src\": \"assets/images/t.png\"}, {\"id\": \"e04\", \"type\": \"rect\", \"x\": 760, \"y\": 200, \"w\": 200, \"h\": 96, \"fill\": {\"gradient\": {\"angle\": 0, \"stops\": [\"#ff0000\", \"#0000ff\"]}}}, {\"id\": \"e05\", \"type\": \"rect\", \"x\": 760, \"y\": 400, \"w\": 200, \"h\": 96, \"fill\": \"surface-container\", \"locked\": true}]}]})});if(p.status!==200)return 'PUT '+p.status;const ok=await until(async()=>document.querySelector('#deckTabs button[data-deck=\"zsdrag\"]'),15000);return ok?true:'no tab zsdrag · tabs='+[...document.querySelectorAll('#deckTabs button[data-deck]')].map(b=>b.dataset.deck).join(',')"
+     "name": "끌기 수식키 시험 덱 zsdrag 만들기(글 e01 · 사각형 e02 · 그림 e03) · 선 e06",
+     "js": "const p=await fetch('/api/deck/zsdrag',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({\"id\": \"zsdrag\", \"title\": \"끌기 수식키\", \"slides\": [{\"id\": \"s1\", \"elements\": [{\"id\": \"e01\", \"type\": \"text\", \"x\": 64, \"y\": 64, \"w\": 400, \"h\": 64, \"text\": \"끌기 Abc\", \"size\": 20}, {\"id\": \"e02\", \"type\": \"rect\", \"x\": 64, \"y\": 200, \"w\": 320, \"h\": 96, \"fill\": \"surface-container\"}, {\"id\": \"e03\", \"type\": \"image\", \"x\": 64, \"y\": 360, \"w\": 320, \"h\": 160, \"src\": \"assets/images/t.png\"}, {\"id\": \"e04\", \"type\": \"rect\", \"x\": 760, \"y\": 200, \"w\": 200, \"h\": 96, \"fill\": {\"gradient\": {\"angle\": 0, \"stops\": [\"#ff0000\", \"#0000ff\"]}}}, {\"id\": \"e05\", \"type\": \"rect\", \"x\": 760, \"y\": 400, \"w\": 200, \"h\": 96, \"fill\": \"surface-container\", \"locked\": true}, {\"id\": \"e06\", \"type\": \"line\", \"x1\": 460, \"y1\": 620, \"x2\": 900, \"y2\": 660}]}]})});if(p.status!==200)return 'PUT '+p.status;const ok=await until(async()=>document.querySelector('#deckTabs button[data-deck=\"zsdrag\"]'),15000);return ok?true:'no tab zsdrag · tabs='+[...document.querySelectorAll('#deckTabs button[data-deck]')].map(b=>b.dataset.deck).join(',')"
     }
    ]
   },
@@ -244,6 +244,329 @@
       }
      ],
      "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const S=window.NexaStudioLink.S; const E=(id)=>{for(const s of S.deck.slides)for(const e of s.elements||[])if(e.id===id)return e;return null;}; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:60}); const click=(X,Y,o)=>[P('mouseMoved',X,Y,o),P('mousePressed',X,Y,Object.assign({buttons:1},o||{})),P('mouseReleased',X,Y,o)]; await w(400); const e=E('e04'); return (!e.stroke&&!!(e.fill&&e.fill.gradient))||JSON.stringify({s:e.stroke,f:e.fill});"
+    },
+    {
+     "name": "숫자 칸 Enter(bundle62 · 949bd4e · 9e0cc13) - e02 고르기",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const S=window.NexaStudioLink.S; const E=(id)=>{for(const s of S.deck.slides)for(const e of s.elements||[])if(e.id===id)return e;return null;}; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:60}); const click=(X,Y,o)=>[P('mouseMoved',X,Y,o),P('mousePressed',X,Y,Object.assign({buttons:1},o||{})),P('mouseReleased',X,Y,o)]; const t=q('.tabs .chip[data-tab=props]'); if(t) t.click(); await w(200); const r=q('#host .rs-el[data-id=e02]').getBoundingClientRect(); return JSON.stringify(click(r.left+r.width/2,r.top+r.height/2));",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const S=window.NexaStudioLink.S; const E=(id)=>{for(const s of S.deck.slides)for(const e of s.elements||[])if(e.id===id)return e;return null;}; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:60}); const click=(X,Y,o)=>[P('mouseMoved',X,Y,o),P('mousePressed',X,Y,Object.assign({buttons:1},o||{})),P('mouseReleased',X,Y,o)]; const sel=()=>S.sels?[...S.sels].join():(S.sel||''); await w(400); return sel()==='e02'||sel();"
+    },
+    {
+     "name": "  (속성 x 칸 300 + 실제 Enter → 바로 x 300 · 글 편집 안 열림 · 초점 body)",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const S=window.NexaStudioLink.S; const E=(id)=>{for(const s of S.deck.slides)for(const e of s.elements||[])if(e.id===id)return e;return null;}; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:60}); const click=(X,Y,o)=>[P('mouseMoved',X,Y,o),P('mousePressed',X,Y,Object.assign({buttons:1},o||{})),P('mouseReleased',X,Y,o)]; const i=q(`#tab-props input[data-k=x]`); if(!i) return '[]'; i.scrollIntoView({block:'center'}); await w(150); const r=i.getBoundingClientRect(); return JSON.stringify(click(r.left+r.width/2,r.top+r.height/2));",
+     "cdp": [
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "a",
+        "code": "KeyA",
+        "windowsVirtualKeyCode": 65,
+        "modifiers": 2
+       },
+       "wait": 40
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "a",
+        "code": "KeyA",
+        "windowsVirtualKeyCode": 65,
+        "modifiers": 2
+       },
+       "wait": 250
+      },
+      {
+       "method": "Input.insertText",
+       "params": {
+        "text": "300"
+       },
+       "wait": 80
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "modifiers": 0
+       },
+       "wait": 40
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "modifiers": 0
+       },
+       "wait": 250
+      }
+     ],
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const S=window.NexaStudioLink.S; const E=(id)=>{for(const s of S.deck.slides)for(const e of s.elements||[])if(e.id===id)return e;return null;}; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:60}); const click=(X,Y,o)=>[P('mouseMoved',X,Y,o),P('mousePressed',X,Y,Object.assign({buttons:1},o||{})),P('mouseReleased',X,Y,o)]; await w(400); window.__x0=300; const a=document.activeElement; return (E('e02').x===300&&!q('#host [contenteditable=true]')&&a===document.body)||JSON.stringify({x:E('e02').x,a:a&&(a.tagName+'.'+a.className)});"
+    },
+    {
+     "name": "  (곧바로 e01 첫 누름 → e01 고름 - 전에는 한 번 먹힘)",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const S=window.NexaStudioLink.S; const E=(id)=>{for(const s of S.deck.slides)for(const e of s.elements||[])if(e.id===id)return e;return null;}; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:60}); const click=(X,Y,o)=>[P('mouseMoved',X,Y,o),P('mousePressed',X,Y,Object.assign({buttons:1},o||{})),P('mouseReleased',X,Y,o)]; const t=q('.tabs .chip[data-tab=props]'); if(t) t.click(); await w(200); const r=q('#host .rs-el[data-id=e01]').getBoundingClientRect(); return JSON.stringify(click(r.left+r.width/2,r.top+r.height/2));",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const S=window.NexaStudioLink.S; const E=(id)=>{for(const s of S.deck.slides)for(const e of s.elements||[])if(e.id===id)return e;return null;}; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:60}); const click=(X,Y,o)=>[P('mouseMoved',X,Y,o),P('mousePressed',X,Y,Object.assign({buttons:1},o||{})),P('mouseReleased',X,Y,o)]; const sel=()=>S.sels?[...S.sels].join():(S.sel||''); await w(400); return sel()==='e01'||sel();"
+    },
+    {
+     "name": "  (e02 다시 · Ctrl+Z → x 처음)",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const S=window.NexaStudioLink.S; const E=(id)=>{for(const s of S.deck.slides)for(const e of s.elements||[])if(e.id===id)return e;return null;}; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:60}); const click=(X,Y,o)=>[P('mouseMoved',X,Y,o),P('mousePressed',X,Y,Object.assign({buttons:1},o||{})),P('mouseReleased',X,Y,o)]; const t=q('.tabs .chip[data-tab=props]'); if(t) t.click(); await w(200); const r=q('#host .rs-el[data-id=e02]').getBoundingClientRect(); return JSON.stringify(click(r.left+r.width/2,r.top+r.height/2));",
+     "cdp": [
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "z",
+        "code": "KeyZ",
+        "windowsVirtualKeyCode": 90,
+        "modifiers": 2
+       },
+       "wait": 40
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "z",
+        "code": "KeyZ",
+        "windowsVirtualKeyCode": 90,
+        "modifiers": 2
+       },
+       "wait": 250
+      }
+     ],
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const S=window.NexaStudioLink.S; const E=(id)=>{for(const s of S.deck.slides)for(const e of s.elements||[])if(e.id===id)return e;return null;}; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:60}); const click=(X,Y,o)=>[P('mouseMoved',X,Y,o),P('mousePressed',X,Y,Object.assign({buttons:1},o||{})),P('mouseReleased',X,Y,o)]; await w(400); return E('e02').x!==300||E('e02').x;"
+    },
+    {
+     "name": "선 절 공용 칸(bundle62 · 2c0d627) - e06 선 실제 누름 → 칸 = 선 · 선 색 · 선 굵기 · 굵기(px) · 기본 굵기 2 켜짐 · 머리 seg 그대로",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const S=window.NexaStudioLink.S; const E=(id)=>{for(const s of S.deck.slides)for(const e of s.elements||[])if(e.id===id)return e;return null;}; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:60}); const click=(X,Y,o)=>[P('mouseMoved',X,Y,o),P('mousePressed',X,Y,Object.assign({buttons:1},o||{})),P('mouseReleased',X,Y,o)]; const t=q('.tabs .chip[data-tab=props]'); if(t) t.click(); await w(200); const r=q('#host .rs-el[data-id=e06]').getBoundingClientRect(); return JSON.stringify(click(r.left+r.width/2,r.top+r.height/2));",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const S=window.NexaStudioLink.S; const E=(id)=>{for(const s of S.deck.slides)for(const e of s.elements||[])if(e.id===id)return e;return null;}; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:60}); const click=(X,Y,o)=>[P('mouseMoved',X,Y,o),P('mousePressed',X,Y,Object.assign({buttons:1},o||{})),P('mouseReleased',X,Y,o)]; await w(400); const p=q('#tab-props [data-nsp]'); const lb=p?[...p.children].filter(x=>x.tagName==='LABEL').map(x=>x.textContent).join(','):null; const on=p?[...p.querySelectorAll('button.on')].map(b=>b.dataset.ns+'='+b.dataset.v).join():''; const hd=q('#tab-props .seg[data-k=head] button.on'); return (lb==='선,선 색,선 굵기,굵기(px)'&&on==='dash=solid,lc=,lw=2'&&hd&&hd.dataset.v==='none')||JSON.stringify({lb,on,hd:hd&&hd.dataset.v});"
+    },
+    {
+     "name": "  (긴 점선 → dash 'dash')",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const S=window.NexaStudioLink.S; const E=(id)=>{for(const s of S.deck.slides)for(const e of s.elements||[])if(e.id===id)return e;return null;}; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:60}); const click=(X,Y,o)=>[P('mouseMoved',X,Y,o),P('mousePressed',X,Y,Object.assign({buttons:1},o||{})),P('mouseReleased',X,Y,o)]; const b=q(`#tab-props [data-nsp] button[data-ns=dash][data-v=dash]`); if(!b) return '[]'; b.scrollIntoView({block:'center'}); await w(150); const r=b.getBoundingClientRect(); return JSON.stringify(click(r.left+r.width/2,r.top+r.height/2));",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const S=window.NexaStudioLink.S; const E=(id)=>{for(const s of S.deck.slides)for(const e of s.elements||[])if(e.id===id)return e;return null;}; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:60}); const click=(X,Y,o)=>[P('mouseMoved',X,Y,o),P('mousePressed',X,Y,Object.assign({buttons:1},o||{})),P('mouseReleased',X,Y,o)]; await w(400); return E('e06').dash==='dash'||E('e06').dash;"
+    },
+    {
+     "name": "  (회색 → color #999999 · 검정 → color 지움)",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const S=window.NexaStudioLink.S; const E=(id)=>{for(const s of S.deck.slides)for(const e of s.elements||[])if(e.id===id)return e;return null;}; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:60}); const click=(X,Y,o)=>[P('mouseMoved',X,Y,o),P('mousePressed',X,Y,Object.assign({buttons:1},o||{})),P('mouseReleased',X,Y,o)]; const b=q(`#tab-props [data-nsp] button[data-ns=lc][data-v='#999999']`); if(!b) return '[]'; b.scrollIntoView({block:'center'}); await w(150); const r=b.getBoundingClientRect(); return JSON.stringify(click(r.left+r.width/2,r.top+r.height/2));",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const S=window.NexaStudioLink.S; const E=(id)=>{for(const s of S.deck.slides)for(const e of s.elements||[])if(e.id===id)return e;return null;}; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:60}); const click=(X,Y,o)=>[P('mouseMoved',X,Y,o),P('mousePressed',X,Y,Object.assign({buttons:1},o||{})),P('mouseReleased',X,Y,o)]; await w(400); return E('e06').color==='#999999'||E('e06').color;"
+    },
+    {
+     "name": "  (검정)",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const S=window.NexaStudioLink.S; const E=(id)=>{for(const s of S.deck.slides)for(const e of s.elements||[])if(e.id===id)return e;return null;}; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:60}); const click=(X,Y,o)=>[P('mouseMoved',X,Y,o),P('mousePressed',X,Y,Object.assign({buttons:1},o||{})),P('mouseReleased',X,Y,o)]; const b=q(`#tab-props [data-nsp] button[data-ns=lc][data-v='']`); if(!b) return '[]'; b.scrollIntoView({block:'center'}); await w(150); const r=b.getBoundingClientRect(); return JSON.stringify(click(r.left+r.width/2,r.top+r.height/2));",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const S=window.NexaStudioLink.S; const E=(id)=>{for(const s of S.deck.slides)for(const e of s.elements||[])if(e.id===id)return e;return null;}; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:60}); const click=(X,Y,o)=>[P('mouseMoved',X,Y,o),P('mousePressed',X,Y,Object.assign({buttons:1},o||{})),P('mouseReleased',X,Y,o)]; await w(400); return E('e06').color===undefined||E('e06').color;"
+    },
+    {
+     "name": "  (가늘게 → width 0.5 · 굵기 칸 3.5 Enter → 3.5 · 끝점 그대로)",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const S=window.NexaStudioLink.S; const E=(id)=>{for(const s of S.deck.slides)for(const e of s.elements||[])if(e.id===id)return e;return null;}; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:60}); const click=(X,Y,o)=>[P('mouseMoved',X,Y,o),P('mousePressed',X,Y,Object.assign({buttons:1},o||{})),P('mouseReleased',X,Y,o)]; const b=q(`#tab-props [data-nsp] button[data-ns=lw][data-v='0.5']`); if(!b) return '[]'; b.scrollIntoView({block:'center'}); await w(150); const r=b.getBoundingClientRect(); return JSON.stringify(click(r.left+r.width/2,r.top+r.height/2));",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const S=window.NexaStudioLink.S; const E=(id)=>{for(const s of S.deck.slides)for(const e of s.elements||[])if(e.id===id)return e;return null;}; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:60}); const click=(X,Y,o)=>[P('mouseMoved',X,Y,o),P('mousePressed',X,Y,Object.assign({buttons:1},o||{})),P('mouseReleased',X,Y,o)]; await w(400); return E('e06').width===0.5||E('e06').width;"
+    },
+    {
+     "name": "  (굵기 3.5 Enter)",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const S=window.NexaStudioLink.S; const E=(id)=>{for(const s of S.deck.slides)for(const e of s.elements||[])if(e.id===id)return e;return null;}; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:60}); const click=(X,Y,o)=>[P('mouseMoved',X,Y,o),P('mousePressed',X,Y,Object.assign({buttons:1},o||{})),P('mouseReleased',X,Y,o)]; const i=q(`#tab-props [data-nsp] input[data-ns=lw]`); if(!i) return '[]'; i.scrollIntoView({block:'center'}); await w(150); const r=i.getBoundingClientRect(); return JSON.stringify(click(r.left+r.width/2,r.top+r.height/2));",
+     "cdp": [
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "a",
+        "code": "KeyA",
+        "windowsVirtualKeyCode": 65,
+        "modifiers": 2
+       },
+       "wait": 40
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "a",
+        "code": "KeyA",
+        "windowsVirtualKeyCode": 65,
+        "modifiers": 2
+       },
+       "wait": 250
+      },
+      {
+       "method": "Input.insertText",
+       "params": {
+        "text": "3.5"
+       },
+       "wait": 80
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "modifiers": 0
+       },
+       "wait": 40
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "modifiers": 0
+       },
+       "wait": 250
+      }
+     ],
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const S=window.NexaStudioLink.S; const E=(id)=>{for(const s of S.deck.slides)for(const e of s.elements||[])if(e.id===id)return e;return null;}; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:60}); const click=(X,Y,o)=>[P('mouseMoved',X,Y,o),P('mousePressed',X,Y,Object.assign({buttons:1},o||{})),P('mouseReleased',X,Y,o)]; await w(400); const e=E('e06'); return (e.width===3.5&&e.x1===460&&e.y1===620&&e.x2===900&&e.y2===660)||JSON.stringify(e);"
+    },
+    {
+     "name": "  (머리 '끝' → head end)",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const S=window.NexaStudioLink.S; const E=(id)=>{for(const s of S.deck.slides)for(const e of s.elements||[])if(e.id===id)return e;return null;}; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:60}); const click=(X,Y,o)=>[P('mouseMoved',X,Y,o),P('mousePressed',X,Y,Object.assign({buttons:1},o||{})),P('mouseReleased',X,Y,o)]; const b=q(`#tab-props .seg[data-k=head] button[data-v=end]`); if(!b) return '[]'; b.scrollIntoView({block:'center'}); await w(150); const r=b.getBoundingClientRect(); return JSON.stringify(click(r.left+r.width/2,r.top+r.height/2));",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const S=window.NexaStudioLink.S; const E=(id)=>{for(const s of S.deck.slides)for(const e of s.elements||[])if(e.id===id)return e;return null;}; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:60}); const click=(X,Y,o)=>[P('mouseMoved',X,Y,o),P('mousePressed',X,Y,Object.assign({buttons:1},o||{})),P('mouseReleased',X,Y,o)]; await w(400); return E('e06').head==='end'||E('e06').head;"
+    },
+    {
+     "name": "  (Ctrl+Z 여섯 번 → 처음(필드 없음))",
+     "cdp": [
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "z",
+        "code": "KeyZ",
+        "windowsVirtualKeyCode": 90,
+        "modifiers": 2
+       },
+       "wait": 40
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "z",
+        "code": "KeyZ",
+        "windowsVirtualKeyCode": 90,
+        "modifiers": 2
+       },
+       "wait": 250
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "z",
+        "code": "KeyZ",
+        "windowsVirtualKeyCode": 90,
+        "modifiers": 2
+       },
+       "wait": 40
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "z",
+        "code": "KeyZ",
+        "windowsVirtualKeyCode": 90,
+        "modifiers": 2
+       },
+       "wait": 250
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "z",
+        "code": "KeyZ",
+        "windowsVirtualKeyCode": 90,
+        "modifiers": 2
+       },
+       "wait": 40
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "z",
+        "code": "KeyZ",
+        "windowsVirtualKeyCode": 90,
+        "modifiers": 2
+       },
+       "wait": 250
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "z",
+        "code": "KeyZ",
+        "windowsVirtualKeyCode": 90,
+        "modifiers": 2
+       },
+       "wait": 40
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "z",
+        "code": "KeyZ",
+        "windowsVirtualKeyCode": 90,
+        "modifiers": 2
+       },
+       "wait": 250
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "z",
+        "code": "KeyZ",
+        "windowsVirtualKeyCode": 90,
+        "modifiers": 2
+       },
+       "wait": 40
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "z",
+        "code": "KeyZ",
+        "windowsVirtualKeyCode": 90,
+        "modifiers": 2
+       },
+       "wait": 250
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "z",
+        "code": "KeyZ",
+        "windowsVirtualKeyCode": 90,
+        "modifiers": 2
+       },
+       "wait": 40
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "z",
+        "code": "KeyZ",
+        "windowsVirtualKeyCode": 90,
+        "modifiers": 2
+       },
+       "wait": 250
+      }
+     ],
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const S=window.NexaStudioLink.S; const E=(id)=>{for(const s of S.deck.slides)for(const e of s.elements||[])if(e.id===id)return e;return null;}; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:60}); const click=(X,Y,o)=>[P('mouseMoved',X,Y,o),P('mousePressed',X,Y,Object.assign({buttons:1},o||{})),P('mouseReleased',X,Y,o)]; await w(500); const e=E('e06'); return (!e.dash&&e.color===undefined&&e.width===undefined&&!e.head)||JSON.stringify(e);"
     }
    ]
   },

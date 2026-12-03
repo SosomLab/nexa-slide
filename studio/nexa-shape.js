@@ -68,11 +68,11 @@
   const num = (key, v, step, min, max) => `<input type="number" data-ns="${key}" step="${step || 1}"${min !== undefined ? ` min="${min}"` : ""}${max !== undefined ? ` max="${max}"` : ""} value="${esc(v)}">`;
 
   /** 속성 칸(순서 = 채움 → 채움 투명도 → 선 → 선 색 → 선 굵기 → 굵기(pt) → 선 투명도 → 회전 → 모서리 → 그림자)
-   *  opt: unit "mm" | "px"(모서리) · tokens [[값, 이름]…](선 색 단추에 더함) · lwUnit 굵기 단위 이름(기본 pt - 슬라이드는 px) ·
+   *  opt: unit "mm" | "px"(모서리) · tokens [[값, 이름]…](선 색 단추에 더함) · lwUnit 굵기 단위 이름(기본 pt - 슬라이드는 px) · lw0 굵기 기본값(기본 1) ·
    *       no [칸…] 숨길 칸 · only [칸…] 이 칸만(칸 이름 = fill · falpha · line(선 · 선 색 · 굵기 묶음) · lalpha · rot · radius · shadow) - 화면 고유 칸을 사이에 끼울 때 나눠 부른다
    *  o.fillOther = 공용 모형으로 못 옮긴 채움(그라데이션 등)이 있다 - '없음' 대신 꺼진 '그라데이션' 단추가 켜진 것으로 보인다 */
   function rows(o, opt = {}) {
-    const lined = isLine(o), closed = CLOSED.includes(o.shape), ln = lineOf(o), unit = opt.unit === "px" ? "px" : "mm", lwUnit = opt.lwUnit || "pt";
+    const lined = isLine(o), closed = CLOSED.includes(o.shape), ln = lineOf(o), unit = opt.unit === "px" ? "px" : "mm", lwUnit = opt.lwUnit || "pt", lw0 = opt.lw0 === undefined ? 1 : +opt.lw0;  // lw0 = 굵기를 적지 않았을 때의 값(슬라이드 선·화살표는 2px)
     const show = (k) => (opt.only ? opt.only.includes(k) : !(opt.no || []).includes(k));
     const fillNow = base6(o.fill), lcNow = ln && same(base6(ln.c), "#333333") ? "" : ln ? base6(ln.c) : "";
     const fills = [["", "없음"], ["#ffffff", "흰색"], ["#eeeeee", "회색"], ["#fff59d", "노랑"]];
@@ -84,8 +84,8 @@
     if (show("line")) h += `<label>선</label>${seg("dash", [...(lined ? [] : [["none", "없음"]]), ["solid", "실선"], ["dash", "긴 점선"], ["dot", "점선"]], ln === null ? "none" : ln.dash || "solid")}`;
     if (ln !== null && show("line")) {
       h += `<label>선 색</label>${more(seg("lc", withNow(lcs, lcNow), lcNow), "lc", ln.c)}`;
-      h += `<label>선 굵기</label>${seg("lw", [["0.5", "가늘게"], ["1", "보통"], ["2", "굵게"]], String(ln.w === undefined ? 1 : ln.w))}`;
-      h += `<label>굵기(${lwUnit})</label>${num("lw", ln.w === undefined ? 1 : ln.w, 0.25, 0, 20)}`;
+      h += `<label>선 굵기</label>${seg("lw", [["0.5", "가늘게"], ["1", "보통"], ["2", "굵게"]], String(ln.w === undefined ? lw0 : ln.w))}`;
+      h += `<label>굵기(${lwUnit})</label>${num("lw", ln.w === undefined ? lw0 : ln.w, 0.25, 0, 20)}`;
       if (show("lalpha") && (!ln.c || HEX.test(ln.c))) h += `<label>선 투명도(%)</label>${num("lalpha", alphaPct(ln.c), 5, 0, 100)}`;
     }
     if (!lined && show("rot")) h += `<label>회전(°)</label>${num("rot", o.rot || 0, 1)}`;
