@@ -253,5 +253,11 @@ _bad5 = [tbd({"line": {"w": 0.2}}), tbd({"line": {"w": 6.5}}), tbd({"line": {"c"
 check("표 5차 - 거절(line 굵기 범위 밖·글 색·모르는 키·글·bool · pad 음수·10 넘음·글 · band false·1 · headFill 3자리·이름 · 칸 변 모르는 값·굵기 7·dash wave·색 5자리·모르는 키·모르는 변·글)",
       all(isinstance(P.validate(d), str) for d in _bad5), [i for i, d in enumerate(_bad5) if not isinstance(P.validate(d), str)])
 
+# 표 들여쓰기(bundle56 · b48ec57) - indent = 0 초과 100 이하(mm)
+_i56 = lambda v: P.validate({**P.new_page("i", "i"), "blocks": [{"id": "t", "type": "table", "cols": [50, 50], "indent": v, "rows": [{"id": "r", "cells": [{"id": "a", "blocks": []}, {"id": "b", "blocks": []}]}]}]})  # noqa: E731
+check("표 indent - 통과(0.5 · 20 · 100 · 12.5) / 거절(0 · 음수 · 100 넘음 · 글 · bool)",
+      all(_i56(v) is None for v in (0.5, 20, 100, 12.5)) and all(isinstance(_i56(v), str) for v in (0, -5, 101, "20", True)),
+      {str(v): _i56(v) for v in (0.5, 20, 100, 0, -5, 101, "20", True)})
+
 print(f"\n실패 {len(fails)}" if fails else f"\n전부 통과 ({n}사례)")
 sys.exit(1 if fails else 0)

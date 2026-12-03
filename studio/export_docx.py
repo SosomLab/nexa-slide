@@ -328,6 +328,14 @@ def _table(b, ctx, width_mm, style_ids):
     pct = pct if isinstance(pct, (int, float)) and not isinstance(pct, bool) and 10 <= pct < 100 else 100
     widths = [max(1, int(tw(width_mm * pct / 100) * c / total)) for c in cols]
     jc = f'<w:jc w:val="{b["align"]}"/>' if pct < 100 and b.get("align") in ("center", "right") else ""
+    ind = b.get("indent")  # 왼쪽에서 들여쓰기(mm) - 왼쪽 정렬 표만. 본문 너비 표(100%)는 들여쓴 만큼 좁힌 절대 너비로 적는다(오른쪽 끝이 본문에 맞게)
+    ind = float(ind) if isinstance(ind, (int, float)) and not isinstance(ind, bool) and ind > 0 and not jc and b.get("align") not in ("center", "right") else 0
+    ind = min(ind, max(0, width_mm - 10))
+    fit = bool(ind) and width_mm * pct / 100 + ind > width_mm + 0.05  # 너비 + 들여쓰기가 본문을 넘는다(본문 너비 표 포함) - 본문 오른쪽 끝까지만(화면과 같다)
+    if fit:
+        widths = [max(1, int(tw(width_mm - ind) * c / total)) for c in cols]
+    tblw = f'<w:tblW w:w="{tw(width_mm - ind)}" w:type="dxa"/>' if fit else f'<w:tblW w:w="{round(pct * 50)}" w:type="pct"/>'
+    tblind = f'<w:tblInd w:w="{tw(ind)}" w:type="dxa"/>' if ind else ""
     border = b.get("border", "all")  # all | none(배치용 표) | inner-v(칸 사이 세로선만 - 단 구분선)
     isnum = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)  # noqa: E731
     tl = b.get("line") if isinstance(b.get("line"), dict) else {}  # 표의 선 굵기(pt → 1/8 pt)·색
@@ -339,7 +347,7 @@ def _table(b, ctx, width_mm, style_ids):
            else '<w:left w:w="100" w:type="dxa"/><w:right w:w="100" w:type="dxa"/>')
     head_fill = ctx.color(b.get("headFill")) or "F0F0F0"
     body_i = 0  # 머리글 행을 뺀 행 번호 - 줄무늬(band)는 짝수 번째(둘째·넷째 …)에 바탕
-    x = [f'<w:tbl><w:tblPr><w:tblW w:w="{round(pct * 50)}" w:type="pct"/>{jc}<w:tblBorders>'
+    x = [f'<w:tbl><w:tblPr>{tblw}{jc}{tblind}<w:tblBorders>'
          + "".join(line(s) for s in ("top", "left", "bottom", "right", "insideH", "insideV"))
          + f'</w:tblBorders><w:tblLayout w:type="fixed"/><w:tblCellMar>{mar}</w:tblCellMar></w:tblPr><w:tblGrid>'
          + "".join(f'<w:gridCol w:w="{w}"/>' for w in widths) + "</w:tblGrid>"]

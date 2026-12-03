@@ -163,9 +163,11 @@
     if (/^#[0-9a-f]{6}$/i.test(ln.c || "")) t.style.setProperty("--tb-c", ln.c);
     if (typeof b.pad === "number" && b.pad >= 0) t.style.setProperty("--tb-pad", b.pad + "mm");
     if (/^#[0-9a-f]{6}$/i.test(b.headFill || "")) t.style.setProperty("--tb-head", b.headFill);
-    const w = +b.width;
-    if (!(w >= 10 && w < 100)) return;
-    t.style.width = w + "%";
+    const w = +b.width, ind = +b.indent > 0 && b.align !== "center" && b.align !== "right" ? +b.indent : 0;  // 들여쓰기(mm) - 왼쪽 정렬 표만
+    if (ind) t.style.marginLeft = ind + "mm";
+    if (t.dataset) { if (ind) t.dataset.ind = String(ind); else delete t.dataset.ind; }  // data-ind = 다단 흐름(page-flow)이 단 너비에서 뺄 값(mm)
+    if (!(w >= 10 && w < 100)) { if (ind) t.style.width = `calc(100% - ${ind}mm)`; return; }  // 본문 너비 표는 들여쓴 만큼 좁아진다(오른쪽 끝은 본문에 맞춤)
+    t.style.width = ind ? `min(${w}%, calc(100% - ${ind}mm))` : w + "%";  // 너비 % + 들여쓰기가 본문을 넘으면 본문 오른쪽 끝까지만
     if (b.align === "center") { t.style.marginLeft = "auto"; t.style.marginRight = "auto"; } else if (b.align === "right") t.style.marginLeft = "auto";
   }
   function rowLook(tr, row, band) { if (+row.h > 0) tr.style.height = +row.h + "mm"; if (band) tr.classList.add("pg-bandrow"); }

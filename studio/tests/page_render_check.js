@@ -46,7 +46,7 @@ eq("표 격자 - 세로 병합(맨 앞 열)", cols({ rows: [{ cells: [C("a", 0, 
 eq("표 격자 - 세로 병합(가운데 열 · 3행)", cols({ rows: [{ cells: [C("a"), C("b", 0, 3), C("c")] }, { cells: [C("d"), C("e")] }, { cells: [C("f"), C("g")] }, { cells: [C("h"), C("i"), C("j")] }] }), ["a@0 b@1 c@2", "d@0 e@2", "f@0 g@2", "h@0 i@1 j@2"]);
 eq("표 격자 - 가로·세로 함께(2×2 칸)", cols({ rows: [{ cells: [C("a", 2, 2), C("b")] }, { cells: [C("c")] }, { cells: [C("d"), C("e"), C("f")] }] }), ["a@0 b@2", "c@2", "d@0 e@1 f@2"]);
 // 표·행·칸 모양(5c4f9b2) - 편집 화면과 인쇄가 같은 함수(tableLook · rowLook · cellLook)가 style 에 넣는 값
-const el = () => ({ style: {} });
+const el = () => ({ style: {}, dataset: {} });  // dataset - tableLook 이 data-ind(들여쓰기)를 적는다(bundle56)
 const look = (f, ...a) => { const e = el(); f(e, ...a); return e.style; };
 eq("tableLook - 너비 60 · 가운데 → width 60% · 좌우 margin auto", look(P.tableLook, { width: 60, align: "center" }), { width: "60%", marginLeft: "auto", marginRight: "auto" });
 eq("tableLook - 너비 45 · 오른쪽 → width 45% · marginLeft auto", look(P.tableLook, { width: 45, align: "right" }), { width: "45%", marginLeft: "auto" });
@@ -131,7 +131,7 @@ eq("CSS - 미주 표시(data-enn) · 각주와 같이(1,i) · 묶음(구분선·
   eq("objectSvg 8자리 채움·선 그대로 · objectEl 그림 opacity 0.4 → img opacity '0.4' · 1·없음·범위 밖은 없음 (ee68a60)", [(/fill="([^"]+)"/.exec(sv) || [])[1], (/stroke="([^"]+)"/.exec(sv) || [])[1], g({ opacity: 0.4 }), g({ opacity: 0 }), g({ opacity: 1 }), g({}), g({ opacity: 1.5 })],
     ["#eeeeee80", "#0000ff40", "0.4", "0", undefined, undefined, undefined]); }
 // 표 5차(bundle45 · ba54b84) - tableLook 의 CSS 변수 · bandOf(머리글 뺀 짝수 번째) · cellLook 변 개체({w,c,dash}) · none → hidden · thick
-{ const mk = () => { const st = { setProperty(k, v) { this[k] = v; } }; return { style: st }; };
+{ const mk = () => { const st = { setProperty(k, v) { this[k] = v; } }; return { style: st, dataset: {} }; };
   const t = mk(); P.tableLook(t, { line: { c: "#1F4E79", w: 1.5 }, pad: 2, headFill: "#ddeeff" });
   const t0 = mk(); P.tableLook(t0, { line: { c: "red", w: 0 }, pad: -1, headFill: "#ddd" });
   eq("tableLook - --tb-w 1.5pt · --tb-c · --tb-pad 2mm · --tb-head / 잘못된 값(굵기 0 · 색 이름 · 음수 여백 · 3자리)은 변수 없음",
@@ -147,5 +147,14 @@ eq("CSS - 미주 표시(data-enn) · 각주와 같이(1,i) · 묶음(구분선·
     [td.style.borderTopStyle, td.style.borderTopWidth, td.style.borderTopColor, td.style.borderLeftStyle, td.style.borderLeftWidth, td.style.borderLeftColor, td.style.borderBottomStyle, td.style.borderRightStyle, td.style.borderRightWidth, td.style.borderRightColor,
       td2.style.borderTopStyle, td2.style.borderTopWidth, td2.style.borderTopColor, td2.style.borderRightStyle, td2.style.borderRightWidth],
     ["dashed", "2pt", "#ff0000", "solid", "1.5pt", "#333", "hidden", "double", "2.25pt", "#333", "dotted", "0.5pt", "#333", "solid", "0.5pt"]); }
+// 표 들여쓰기(bundle56 · b48ec57) - tableLook: 왼쪽 정렬 indent → marginLeft · 본문 너비 표는 calc(100% - indent) · 가운데 · 오른쪽이면 무시
+{ const mk = () => ({ style: { setProperty() {} }, dataset: {} });
+  const a = mk(); P.tableLook(a, { indent: 20 });
+  const c = mk(); P.tableLook(c, { indent: 20, width: 60, align: "center" });
+  const r = mk(); P.tableLook(r, { indent: 20, align: "right" });
+  const n = mk(); P.tableLook(n, {});
+  eq("tableLook indent - 20 → marginLeft 20mm · width calc(100% - 20mm) / 가운데 · 오른쪽 정렬이면 marginLeft 없음(들여쓰기 무시) / 없으면 둘 다 없음",
+    [a.style.marginLeft, a.style.width, c.style.marginLeft === "auto", r.style.marginLeft === "auto", n.style.marginLeft, n.style.width],
+    ["20mm", "calc(100% - 20mm)", true, false, undefined, undefined]); }
 console.log(fails ? `\n실패 ${fails}` : `\n전부 통과 (${n}사례)`);
 process.exit(fails ? 1 : 0);

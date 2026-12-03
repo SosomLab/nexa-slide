@@ -658,6 +658,14 @@ class Reader:
                 jc = v(tbl.find(f"{W}tblPr/{W}jc"), "val")
                 if jc in ("center", "right", "end"):
                     out["align"] = "center" if jc == "center" else "right"
+        ti = tbl.find(f"{W}tblPr/{W}tblInd")  # 왼쪽에서 들여쓰기 - 절대값(dxa)이고 왼쪽 정렬일 때만(가운데·오른쪽 표에서는 뜻이 없다)
+        if ti is not None and v(ti, "type", "dxa") == "dxa" and "align" not in out and v(tbl.find(f"{W}tblPr/{W}jc"), "val") not in ("center", "right", "end"):  # 본문 너비 표는 align 을 안 적으므로 jc 를 직접 본다
+            try:
+                mmv = round(float(v(ti, "w", "0") or 0) / 1440 * 25.4, 1)
+            except ValueError:
+                mmv = 0
+            if 0.5 <= mmv <= 100:  # 0.5mm 미만은 워드가 칸 여백 맞춤으로 넣는 작은 값 - 들여쓰기로 보지 않는다
+                out["indent"] = mmv
         tb = tbl.find(f"{W}tblPr/{W}tblBorders")
         if tb is not None:  # 테두리 - 바깥이 없으면 배치용 표(none), 칸 사이 세로선만 있으면 inner-v
             has = lambda s: tb.find(W + s) is not None and v(tb.find(W + s), "val", "nil") not in ("nil", "none")  # noqa: E731
