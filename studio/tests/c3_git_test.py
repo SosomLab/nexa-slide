@@ -59,7 +59,7 @@ git("init", "-b", "main"); git("config", "user.name", "시험 사용자"); git("
 git("add", "-A"); git("commit", "-qm", "init"); git("remote", "add", "origin", str(REMOTE)); git("push", "-q", "-u", "origin", "main")
 ENV = {**os.environ, "NEXA_SLIDE_USER_DIR": str(USER), "NEXA_SLIDE_PROJECTS": str(PROJ), "PYTHONIOENCODING": "utf-8", "NEXA_SLIDE_WORKSPACE": str(WS)}
 settings = json.loads((USER / "settings.json").read_text("utf-8"))
-for k in ("sessionAllowGit", "sessionAllowPush", "sessionRepoRoot", "sessionAllowWeb"):
+for k in ("sessionAllowGit", "sessionAllowPush", "sessionRepoRoot", "sessionAllowWeb", "sessionAllowSources", "sessionAllowTools"):
     settings.pop(k, None)
 (USER / "settings.json").write_text(json.dumps(settings), "utf-8")
 
@@ -82,7 +82,7 @@ try:
             return e.code, json.loads(e.read() or b"{}")
 
     st, a = req("GET", "/api/agent")
-    check("전역 꺼짐: grants 모두 false · canGrant(로컬 직접) true", a.get("grants") == {"web": False, "git": False, "push": False, "root": False} and a.get("canGrant") is True, (a.get("grants"), a.get("canGrant")))
+    check("전역 꺼짐: grants 모두 false · canGrant(로컬 직접) true", a.get("grants") == {"web": False, "git": False, "push": False, "root": False, "sources": False, "tools": False} and a.get("canGrant") is True, (a.get("grants"), a.get("canGrant")))
     st, s = req("POST", "/api/wsession", {"action": "start", "agent": "claude", "model": "sonnet", "grants": ["git"]})
     check("전역 꺼짐 + git → 400", st == 400 and "전역" in s.get("error", ""), (st, s))
     settings.update({"sessionAllowGit": True, "sessionAllowPush": True, "sessionRepoRoot": True})
@@ -93,7 +93,10 @@ try:
     check("codex + git → 400", st == 400, (st, s))
     st, s = req("POST", "/api/wsession", {"action": "start", "agent": "claude", "model": "sonnet", "grants": ["push", "root"]})
     check("시작(push·root) → grants 에 git 자동 포함 · repoRoot = 저장소 루트", st == 200 and s.get("grants") == ["git", "push", "root"] and Path(s.get("repoRoot") or "").resolve() == REPO.resolve(), (st, s.get("grants"), s.get("repoRoot")))
-    perms = json.loads((WS / "out" / ".studio" / "sessions" / "claude-settings.json").read_text("utf-8"))["permissions"]
+    sys.path.insert(0, str(STUDIO))
+    perms = json.loads((USER / "hub" / ".studio" / "wsettings" / f"{__import__('hub').ws_id(WS)}.json").read_text("utf-8"))["permissions"]  # 권한 파일은 작업 공간 밖(사용자 폴더/hub/.studio/wsettings/<작업 공간 키>.json · 7ea9566 - 전에는 out/.studio/sessions/claude-settings.json)
+    check("  권한 파일이 작업 공간 안(out/.studio/sessions/claude-settings.json)에 없음", not (WS / "out" / ".studio" / "sessions" / "claude-settings.json").exists())
+    check("  권한: 보호 파일(nexa.py · .env · nexa-slide.json · .claude/**) Edit · Write deny", all(f"{t}(./{f})" in perms["deny"] for t in ("Edit", "Write") for f in ("nexa.py", ".env", "nexa-slide.json", "nexa-slide.local.json", ".claude/**")), [x for x in perms["deny"] if x.startswith(("Edit", "Write"))])
     check("  권한: git commit·push allow, 강제 push·reset --hard·-C·config deny", "Bash(git commit *)" in perms["allow"] and "Bash(git push*)" in perms["allow"] and all(x in perms["deny"] for x in ("Bash(git push --force*)", "Bash(git reset --hard*)", "Bash(git -C *)", "Bash(git config*)")), perms)
     check("  권한: 루트 Edit allow · .git Edit deny", any(x.startswith("Edit(//") and x.endswith("/**)") and ".git" not in x for x in perms["allow"]) and any(".git/**" in x for x in perms["deny"]), [x for x in perms["allow"] + perms["deny"] if x.startswith(("Edit", "Write", "Read"))])
     import sys as _s
@@ -130,7 +133,7 @@ try:
 finally:
     req("POST", "/api/wsession", {"action": "stop"}) if "base" in dir() else None
     print("  ", svc("stop").stdout.strip())
-    for k in ("sessionAllowGit", "sessionAllowPush", "sessionRepoRoot"):
+    for k in ("sessionAllowGit", "sessionAllowPush", "sessionRepoRoot", "sessionAllowSources", "sessionAllowTools"):
         settings.pop(k, None)
     (USER / "settings.json").write_text(json.dumps(settings), "utf-8")
 print("\n실패:", FAILS or "없음")
