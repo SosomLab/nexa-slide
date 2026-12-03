@@ -1897,13 +1897,7 @@ ${names}
     const ids = selIds();
     setSelection(ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]);
   }
-  /** 화면 좌표 → 슬라이드 좌표. 끄는 동안(dragRef)은 **누른 순간의 무대 자리**를 기준으로 한다 - 요소가 슬라이드 밖으로 나가 보기 영역에 스크롤 막대가 생기면
-   *  무대가 몇 px 밀리는데(가운데 맞춤), 그때마다 기준이 바뀌면 포인터를 안 움직여도 요소가 튄다(여럿 끌기에서 y +20). 끄는 중 스크롤한 만큼은 따라간다 */
-  let dragRef = null;
-  function toSlide(e) {
-    if (dragRef) { const vp = dragRef.vp; return { x: (e.clientX - dragRef.left + (vp ? vp.scrollLeft - dragRef.sl : 0)) / scale, y: (e.clientY - dragRef.top + (vp ? vp.scrollTop - dragRef.st : 0)) / scale }; }
-    const r = $("#stage").getBoundingClientRect(); return { x: (e.clientX - r.left) / scale, y: (e.clientY - r.top) / scale };
-  }
+  function toSlide(e) { const r = $("#stage").getBoundingClientRect(); return { x: (e.clientX - r.left) / scale, y: (e.clientY - r.top) / scale }; }
   let drag = null;
   function onDown(e) {
     if (e.button === 1 || (e.button === 0 && spaceDown)) { // 가운데 버튼·스페이스+끌기 = 화면 이동
@@ -1911,7 +1905,6 @@ ${names}
     }
     if (e.button !== 0 || S.editing) return;
     if (S.mode === "draw") { drawDown(e); return; }
-    { const r0 = $("#stage").getBoundingClientRect(), vp = $("#vpEdit"); dragRef = { left: r0.left, top: r0.top, vp, sl: vp ? vp.scrollLeft : 0, st: vp ? vp.scrollTop : 0 }; }  // 이 누름이 끝날 때(onUp)까지의 좌표 기준
     const hd = e.target.closest(".hd"), p = toSlide(e);
     if (S.mode === "pick") {
       const node = topEl(e.target);
@@ -2032,7 +2025,6 @@ ${names}
     renderElementDom(el); drawSel(); renderMarks();
   }
   function onUp() {
-    dragRef = null;  // 좌표 기준은 누름 하나 동안만
     if (S.pan) { S.pan = null; document.body.classList.remove("panning"); return; }
     if (S.drawing && S.drawing.p0) { drawUp(); return; }
     if (!drag) return;
@@ -3226,7 +3218,7 @@ ${names}
       commit: (t) => { HIST.push("drag", t.before); afterChange(); },
     });
     vp.addEventListener("pointerdown", (e) => { if (e.target === vp || e.target.id === "stageWrap") { if (spaceDown || e.button === 1) onDown(e); else { select(null); closeMemo(); } } });
-    window.addEventListener("pointermove", onMove); window.addEventListener("pointerup", onUp); window.addEventListener("pointercancel", () => { dragRef = null; });
+    window.addEventListener("pointermove", onMove); window.addEventListener("pointerup", onUp);
     stage.addEventListener("dblclick", (e) => { if (S.mode !== "edit") return; const n = topEl(e.target); if (!n) return; const el = elById(n.dataset.id); if (isTbl(el)) { const rc = cellAt(el, toSlide(e)); if (rc) { select(el.id); startCellEdit(el, rc); return; } } select(n.dataset.id); startEdit(selEl()); });
     stage.addEventListener("contextmenu", ctxMenu);
     inkWire();
