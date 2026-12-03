@@ -233,7 +233,7 @@ sequenceDiagram
     WB->>WS: start(agent, model, user)
     WS->>WS: 수동 감시가 살아 있으면 거절 · PC 단위 동시 수(sessionMax) 확인
     WS->>AG: probe - claude --version · claude auth status · 지원 옵션
-    WS->>F: 권한 JSON out/.studio/sessions/claude-settings.json (workspace + web 묶음)
+    WS->>F: 권한 JSON <사용자 폴더>/hub/.studio/wsettings/<작업 공간 키>.json (workspace + web 묶음 · 작업 공간 밖 · 턴마다 다시 씀 - 0.25.133)
     WS->>F: 하트비트 session.json (kind web · agent · model · user)
     WS-->>BR: 200 state ready
     loop 1초마다 (_loop)

@@ -1,5 +1,20 @@
 # 변경 이력
 
+## 0.25.133 - 2026-12-04 · 웹 세션 권한 굳히기 · 추가 읽기 폴더 · 도구 실행 · 시트 유효성 ▼ 틀 고정
+
+- **웹 세션이 제 권한을 넓히는 길을 막음**(engine-request #33 선행 · 사용자 결정 "빈틈 먼저" - [dev/session-hardening.md](docs/dev/session-hardening.md)):
+  - 권한 파일을 작업 공간 밖(`<사용자 폴더>/hub/.studio/wsettings/<작업 공간 키>.json`)에 두고 턴마다 다시 쓴다. 전에는 `out/.studio/sessions/claude-settings.json` 이라 세션이 고칠 수 있었다.
+  - 세션이 고치지 못하는 파일: `nexa.py` · `.env` · `nexa-slide.json` · `nexa-slide.local.json` · `.claude/**` · 서버 상태 파일(`out/.studio/` 의 sessions · wsession.json · session.json · server.json · server.log · flush.json · 잠금). 편집 사본(`draft-<덱>.json`) · 엔진 요청 본문은 그대로 쓸 수 있다.
+  - 관리 명령(auth · engine_deploy · service(url · status 제외) · update_launcher · init_workspace · share · engine_tidy · devboard · engine_regress · watch_engine_requests · server)은 웹 세션 안에서 거절된다(`sessguard`).
+  - 새 실행기(`nexa.py`)는 웹 세션이면 허용 목록(`studio/agents/session_tools.json`)의 도구만 부른다. 엔진 위치는 서버가 준 것만 쓰고, `.env` 로 환경을 덮어쓰지 않는다.
+  - **이미 만든 작업 공간은 `python nexa.py update_launcher` 로 실행기를 갱신해야 허용 목록이 걸린다**(그 전에도 엔진 쪽 가드는 동작). 웹 세션은 이제 `install_fonts` 를 부르지 못한다 - 글꼴 설치는 사용자가 터미널에서.
+- **웹 세션 추가 읽기 폴더 · 도구 실행**(engine-request #33): 관리자가 작업 공간마다 `python nexa.py session_grants source add <폴더>` · `tool add <이름> --cwd <폴더> -- <명령>` 으로 등록한다. 전역 설정의 '추가 읽기 폴더 허용' · '도구 실행 허용'을 켜고, 세션 시작 창에서 세션마다 체크해야 열린다(관리자만 · claude 만).
+  - 추가 폴더는 읽기만 한다(`--add-dir` · Read allow · Edit/Write deny).
+  - 도구는 `nexa.py tool <이름>` 으로만 돈다(셸 없이 · 등록한 폴더에서). 등록 때 고정한 파일이 달라지면 실행을 거절한다(`tool repin`). 실행은 접근 로그 `tool.run:<이름>` 에 남는다.
+  - 등록이 없으면 시작을 거절한다.
+- 시트: 데이터 유효성 ▼ 단추 · 목록 밖 값 삼각형도 틀 고정된 칸을 따라간다(0.25.132 의 필터 단추와 같은 증상 · 같은 길).
+- 시험: session_guard_test 52사례 · session_grants_test 30사례(run_all 등록) · c2 · c3 · c3b 새 권한 파일 자리 · c3 에 실제 편집 흐름 턴.
+
 ## 0.25.132 - 2026-12-04 · 시트 틀 고정 칸에서도 긴 글 넘침 · 고정된 머리글의 필터 단추
 
 - 시트: 틀 고정된 칸에서도 긴 글이 빈 옆 칸으로 넘쳐 보인다(엑셀과 같다 · 사용자 지시). 고정 칸은 화면에 붙어 있어(sticky) 글을 칸 밖으로 내보낼 수 없으므로, 이어지는 칸마다 같은 글을 제 자리만큼 밀어 넣어 잘라 보인다(조각 · 글꼴 · 조건부 서식은 시작 칸 것). 고정 열에서 시작한 글은 고정 경계를 넘어 스크롤 쪽 칸으로 이어지고(경계선은 그대로), 스크롤 쪽 글은 고정 열로 들어가지 않는다. 고정 열의 열 머리(A·B…)는 가로로 스크롤해도 제 칸 위에 남는다(전에는 머리만 밀려 A 열 위에 D 가 보였다). 틀 고정 없는 시트는 전과 같다.

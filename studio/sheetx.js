@@ -331,8 +331,8 @@
   /** 틀 고정 - 머리글 칸이 고정(sticky)이면 단추도 그 칸을 따라간다(선택 표시와 같은 길 = paneOf). 스크롤 쪽 단추가 고정 칸 밑으로 들어가면 감춘다.
    *  전에는 단추가 내용과 같이 스크롤돼 고정된 머리글을 떠나 위로 올라갔다(사용자 2026-12-04) */
   function placeFilterBtns() {
-    const x = X(), lay = $("#fltLay"); if (!x || !lay || !x.paneOf) return;
-    for (const b of lay.children) {
+    const x = X(); if (!x || !x.paneOf) return;
+    for (const b of document.querySelectorAll("#fltLay .flt, #dvLay i, #dvBtn[data-fr]")) {  // 유효성 ▼·목록 밖 값 삼각형도 같은 길
       const p = x.paneOf(+b.dataset.fr, +b.dataset.fc), l = +b.dataset.x + p.dx, t = +b.dataset.y + p.dy;
       b.style.left = l + "px"; b.style.top = t + "px";
       b.style.visibility = (p.cx != null && l < p.cx) || (p.cy != null && t < p.cy) ? "hidden" : "";
@@ -527,7 +527,9 @@
     const S = N().S, sh = x.sheet(), dv = dvAt(sh, S.cur.r, S.cur.c);
     if (!dv || S.edit) { b.hidden = true; return; }
     const R = x.rectOf({ r1: S.cur.r, c1: S.cur.c, r2: S.cur.r, c2: S.cur.c });
+    Object.assign(b.dataset, { fr: S.cur.r, fc: S.cur.c, x: R.x + R.w + 1, y: R.y + R.h - 18 });
     Object.assign(b.style, { left: R.x + R.w + 1 + "px", top: R.y + R.h - 18 + "px" }); b.hidden = false;
+    placeFilterBtns();
   }
   function dvMarks() {  // 목록에 없는 값 - 칸 오른쪽 위 붉은 삼각형
     const x = X(); if (!x) return;
@@ -539,11 +541,12 @@
         const g = x.parseRange(part); if (!g) continue;
         x.eachCell(x.clampRange(g), (r, c, k) => {
           const t = N().display(N().effCell(sh.cells[k])); if (t === "" || items.has(t)) return;
-          const R = x.rectOf({ r1: r, c1: c, r2: r, c2: c }); out.push(`<i style="left:${R.x + R.w - 7}px;top:${R.y + 1}px" title="목록에 없는 값"></i>`);
+          const R = x.rectOf({ r1: r, c1: c, r2: r, c2: c }); out.push(`<i data-fr="${r}" data-fc="${c}" data-x="${R.x + R.w - 7}" data-y="${R.y + 1}" style="left:${R.x + R.w - 7}px;top:${R.y + 1}px" title="목록에 없는 값"></i>`);
         });
       }
     }
     lay.innerHTML = out.join("");
+    placeFilterBtns();
   }
   function dvPick() {
     const x = X(), S = N().S, sh = x.sheet(), dv = dvAt(sh, S.cur.r, S.cur.c); if (!dv) return;
