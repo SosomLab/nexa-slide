@@ -1989,10 +1989,10 @@ ${names}
         const tx = [[0, "edge"], [SW / 2, "center"], [SW, "edge"]].concat(others.flatMap((b) => [[b.x, "edge"], [b.x + b.w / 2, "center"], [b.x + b.w, "edge"]]));
         const ty = [[0, "edge"], [SH / 2, "center"], [SH, "edge"]].concat(others.flatMap((b) => [[b.y, "edge"], [b.y + b.h / 2, "center"], [b.y + b.h, "edge"]]));
         const TH = 6 / scale + 2;
-        const bestX = [[gx1, "l"], [(gx1 + gx2) / 2, "c"], [gx2, "r"]].flatMap(([v, w]) => tx.map(([t]) => [Math.abs(t - v), t - v, t])).filter((c) => c[0] <= TH).sort((a, b) => a[0] - b[0])[0];
-        const bestY = [[gy1, "t"], [(gy1 + gy2) / 2, "m"], [gy2, "b"]].flatMap(([v, w]) => ty.map(([t]) => [Math.abs(t - v), t - v, t])).filter((c) => c[0] <= TH).sort((a, b) => a[0] - b[0])[0];
-        if (bestX && !lockX) { mx += bestX[1]; guides.push(["v", bestX[2]]); }
-        if (bestY && !lockY) { my += bestY[1]; guides.push(["h", bestY[2]]); }
+        // 붙음 계산은 공용(NexaObjects.guideSnap - 움직이는 묶음 상자의 왼쪽·가운데·오른쪽(위·가운데·아래)을 목표선 가운데 허용 범위 안에서 가장 가까운 것에)
+        const g = NexaObjects.guideSnap({ x: gx1, y: gy1, w: gx2 - gx1, h: gy2 - gy1 }, { x: tx.map(([t]) => t), y: ty.map(([t]) => t) }, TH);
+        if (g.gx !== null && !lockX) { mx += g.dx; guides.push(["v", g.gx]); }
+        if (g.gy !== null && !lockY) { my += g.dy; guides.push(["h", g.gy]); }
       }
       drag.guides = guides;
       drag.els.forEach((x, i) => {
