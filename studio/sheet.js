@@ -795,7 +795,7 @@
   }
   let vRaf = 0, vTim = 0;
   function onGridScroll() {  // 그린 범위 끝에 가까워지면 다시 그린다
-    if (S.deck && sheet().freeze) placeSel();  // 틀 고정 - 고정 칸 쪽 선택 표시가 따라오고 스크롤 쪽은 고정 칸 밑으로
+    if (S.deck && sheet().freeze) { placeSel(); if (window.NexaSheetX && NexaSheetX.placeFilterBtns) NexaSheetX.placeFilterBtns(); }  // 틀 고정 - 필터 단추도 고정된 머리글을 따라간다 · - 고정 칸 쪽 선택 표시가 따라오고 스크롤 쪽은 고정 칸 밑으로
     if (G.rows <= VIRT || vRaf) return;
     // 다음 화면 그리기 때 한 번 - 창이 가려져 있거나 바쁘면 rAF 가 오지 않아 그린 범위가 그대로 남는다(멀리 간 칸이 안 그려짐) → 150ms 안에 안 오면 타이머로
     const redraw = () => {
