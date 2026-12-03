@@ -133,4 +133,6 @@ def main():
 
 
 if __name__ == "__main__":
+    import sessguard
+    sessguard.refuse("watch_engine_requests")
     sys.exit(main())

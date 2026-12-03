@@ -198,4 +198,6 @@ def _fmt(n):
 
 
 if __name__ == "__main__":
+    import sessguard
+    sessguard.refuse("engine_tidy")
     main()

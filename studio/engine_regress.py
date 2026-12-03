@@ -360,4 +360,6 @@ def main():
 
 
 if __name__ == "__main__":
+    import sessguard
+    sessguard.refuse("engine_regress")
     main()

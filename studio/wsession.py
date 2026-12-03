@@ -32,6 +32,9 @@ import requests_core as rc  # noqa: E402
 import procutil  # noqa: E402
 
 REGISTRY = user_dir() / "hub" / ".studio" / "wsessions"
+SETTINGS_DIR = user_dir() / "hub" / ".studio" / "wsettings"  # 웹 세션 권한 파일 - 작업 공간 밖(세션의 쓰기 범위 밖)에 둔다. 전에는 out/.studio/sessions/ 라 세션이 제 권한을 고칠 수 있었다
+# 웹 세션이 고치지 못하는 작업 공간 파일 - 실행기·환경·설정(엔진 위치·세션 한도·에이전트)·수동 세션 권한. 설정은 도구(set_fonts·set_template …)로만 바꾼다
+PROTECTED = ("nexa.py", ".env", "nexa-slide.json", "nexa-slide.local.json", ".claude/**")
 INTERVAL = 1.0
 
 
@@ -102,9 +105,17 @@ class WorkspaceProfile:
     def git_note(self, sess):
         """git·push·저장소 루트 허용 세션에만 덧붙이는 규칙."""
         g = set(sess.grants)
-        if not g & {"git", "push", "root"}:
+        if not g & set(agents.SESSION_GRANTS):
             return ""
         out = ["\n이 세션에 관리자가 연 권한:"]
+        if "sources" in g and getattr(sess, "sources", None):
+            out.append("- **추가 읽기 폴더**(읽기 전용 - Read·Glob·Grep 만, 고치거나 만들지 않는다): " + " · ".join(f"`{Path(p).as_posix()}`" for p in sess.sources)
+                       + ". 원본 문서에는 접속 정보·연락처 같은 민감한 내용이 있을 수 있다 - 요청에 필요한 것만 읽고, 그런 값은 덱·reply 에 옮겨 적지 않는다.")
+        if "tools" in g:
+            import session_grants
+            names = sorted(session_grants.load(WORKSPACE)["tools"])
+            out.append("- **도구 실행**: 관리자가 등록한 작업 공간 도구를 `python3 nexa.py tool <이름> [인자]` 로만 실행한다(`python3 nexa.py tool` = 목록" + (f" - 지금 {', '.join(names)}" if names else "") + "). "
+                       "스크립트를 직접 실행하지 않는다(거절된다). 등록된 도구 파일을 고치면 다음 실행이 거절되니 고치지 말고, 고쳐야 하면 `reply` 에 그렇게 적는다.")
         if "root" in g and sess.repo_root:
             out.append(f"- **저장소 루트 접근**: `{Path(sess.repo_root).as_posix()}` 아래 파일을 Read/Edit/Write 할 수 있다(작업일지 등 작업 공간 밖 문서). `.git/` 안은 직접 고치지 않는다. 그 밖의 폴더는 여전히 막혀 있다.")
         if g & {"git", "push"}:
@@ -137,12 +148,14 @@ class WorkspaceProfile:
         r = subprocess.run(["git", "rev-parse", "--is-inside-work-tree"], cwd=str(WORKSPACE), capture_output=True, text=True)
         return r.returncode == 0 and r.stdout.strip() == "true"
 
-    def settings_json(self, allow_web=False, grants=(), repo_root=None):
+    def settings_json(self, allow_web=False, grants=(), repo_root=None, sources=()):
         """웹 세션 권한 JSON - 템플릿(workspace+web)에 이 작업 공간 실행기의 절대 경로 변형을 더한다.
         안내 파일(CLAUDE.md)이 `python3 <절대 경로>/nexa.py …` 로 적힌 작업 공간(허브가 만든 것)에서도 그 명령이 허용되게 - 다른 폴더의 nexa.py 는 여전히 거절.
         allow_web 면 WebFetch·WebSearch 가 열린다(agents.web_settings). grants(git·push·root)는 agents.git_grants."""
         s = agents.web_settings(allow_web)
         agents.git_grants(s["permissions"], set(grants), repo_root)
+        if "sources" in grants:
+            agents.source_grants(s["permissions"], sources)
         allow = list(s["permissions"].get("allow", []))
         launcher = (WORKSPACE / "nexa.py")
         for py in ("python3", "python"):
@@ -151,12 +164,25 @@ class WorkspaceProfile:
                     if rule not in allow:
                         allow.append(rule)
         s["permissions"]["allow"] = allow
+        # 보호 파일 - 세션이 제 권한·실행 경로를 넓히는 길을 막는다(docs/dev/session-hardening.md). deny 가 allow 보다 먼저 평가된다
+        prot = list(PROTECTED)
+        try:
+            prot.append(self.state_dir.resolve().relative_to(WORKSPACE.resolve()).as_posix() + "/**")  # 서버 상태(세션 기록·등록)
+        except ValueError:
+            pass
+        deny = s["permissions"].setdefault("deny", [])
+        for rel in prot:
+            for rule in (f"Edit(./{rel})", f"Write(./{rel})"):
+                if rule not in deny:
+                    deny.append(rule)
         return s
 
     def env(self, sess):
         # git 이 대화형으로 묻지 않게(자격 증명 창·편집기) - 답할 사람이 없으니 바로 실패하게 한다
         return {"NEXA_SLIDE_WORKSPACE": str(WORKSPACE), "NEXA_SLIDE_SESSION": f"web:{sess.agent}", "NEXA_SLIDE_USER": sess.started_by or "local",
+                "NEXA_SLIDE_HOME": str(ENGINE),  # 실행기는 웹 세션이면 이 엔진만 쓴다(.env·설정으로 다른 폴더를 엔진으로 돌리지 못하게)
                 "GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never", "GIT_MERGE_AUTOEDIT": "no", "GIT_EDITOR": "true",
+                **({"NEXA_SLIDE_SOURCES": os.pathsep.join(str(p) for p in sess.sources)} if getattr(sess, "sources", None) else {}),
                 **({"NEXA_SLIDE_REPO_ROOT": str(sess.repo_root)} if sess.repo_root else {})}  # 저장소 루트 접근 세션 - 작업 공간 밖을 읽는 명령(import_pptx)의 허용 범위
 
     def extra_info(self):
@@ -385,7 +411,7 @@ class EngineProfile:
                      "- 다른 요청의 것이면 지우거나 섞어 커밋하지 말고, 이 요청을 open 으로 되돌려 reply 에 그 사실을 적는다.")
         return text
 
-    def settings_json(self, allow_web=False, grants=(), repo_root=None):  # 엔진 세션은 웹·grants 를 열지 않는다(무시 - 엔진 권한 묶음이 따로 있다)
+    def settings_json(self, allow_web=False, grants=(), repo_root=None, sources=()):  # 엔진 세션은 웹·grants 를 열지 않는다(무시 - 엔진 권한 묶음이 따로 있다)
         tpl = json.loads((STUDIO / "agents" / "permissions.json").read_text(encoding="utf-8"))
         eng, web = tpl["engine"]["permissions"], tpl["web"]["permissions"]
         perms = {"allow": list(eng.get("allow", [])), "deny": list(eng.get("deny", [])) + [x for x in web.get("deny", []) if x not in eng.get("deny", [])]}
@@ -507,7 +533,7 @@ class WebSession:
             d = {"kind": self.p.kind, "state": self.state, "agent": self.agent, "model": self.model, "modelActual": self.model_actual, "pendingModel": self.pending_model,
                  "sessionId": self.session_id, "cwd": str(self.p.cwd), "startedBy": self.started_by, "startedAt": self.started_at, "turns": self.turns,
                  "lastError": self.last_error, "lastActivity": dt.datetime.fromtimestamp(self.last_activity).isoformat(timespec="seconds") if self.last_activity else None,
-                 "allowWeb": self.allow_web, "grants": self.grants, "repoRoot": str(self.repo_root) if self.repo_root else None, "limits": self.limits, "seq": self.seq, "logDir": str(self._log_dir) if self._log_dir else None}
+                 "allowWeb": self.allow_web, "grants": self.grants, "repoRoot": str(self.repo_root) if self.repo_root else None, "sources": list(getattr(self, "sources", None) or []), "limits": self.limits, "seq": self.seq, "logDir": str(self._log_dir) if self._log_dir else None}
             if self.state == "running":
                 d["pulse"] = self.pulse()
             try:
@@ -570,16 +596,26 @@ class WebSession:
                 raise ValueError("웹 검색은 관리자가 전역 설정(AI 세션 전역 기본 → 웹 검색 허용)을 켜야 고를 수 있다")
             if allow_web and agent != "claude":
                 raise ValueError(f"{agent} 는 웹 검색 도구를 지원하지 않는다(미확인) - claude 로 시작한다")
-            grants = [g for g in ("git", "push", "root") if g in (grants or [])] if self.p.kind != "engine" else []
+            grants = [g for g in agents.SESSION_GRANTS if g in (grants or [])] if self.p.kind != "engine" else []
             if "push" in grants and "git" not in grants:
                 grants.insert(0, "git")  # push 는 git 기록을 전제로 한다
             for g in grants:
                 if not eff.get("grants", {}).get(g):
-                    raise ValueError({"git": "git 기록", "push": "push", "root": "저장소 루트 접근"}[g] + " 은 관리자가 전역 설정(AI 세션 전역 기본)을 켜야 고를 수 있다(작업 공간 설정에서 꺼져 있을 수도 있다)")
+                    raise ValueError(agents.GRANT_LABEL[g] + " 은 관리자가 전역 설정(AI 세션 전역 기본)을 켜야 고를 수 있다(작업 공간 설정에서 꺼져 있을 수도 있다)")
             if grants and agent != "claude":
-                raise ValueError(f"{agent} 는 git·저장소 루트 권한을 지원하지 않는다(미확인) - claude 로 시작한다")
-            if grants and not self.p.is_repo():
+                raise ValueError(f"{agent} 는 git·저장소 루트·추가 읽기 폴더·도구 실행 권한을 지원하지 않는다(미확인) - claude 로 시작한다")
+            if set(grants) & {"git", "push", "root"} and not self.p.is_repo():
                 raise ValueError("이 작업 공간은 git 저장소 안이 아니다 - git·저장소 루트 권한을 열 수 없다")
+            sources = []
+            if set(grants) & {"sources", "tools"}:  # 작업 공간별 등록(관리자가 session_grants.py 로) - 등록이 없으면 열 것이 없다
+                import session_grants
+                reg = session_grants.load(WORKSPACE)
+                if "sources" in grants:
+                    sources = [str(session_grants.check_source(p)) for p in reg["sources"] if Path(p).is_dir()]
+                    if not sources:
+                        raise ValueError("추가 읽기 폴더가 등록돼 있지 않다(또는 지금 없는 폴더뿐이다) - 관리자가 `python3 nexa.py session_grants source add <폴더>` 로 등록한다")
+                if "tools" in grants and not reg["tools"]:
+                    raise ValueError("등록된 도구가 없다 - 관리자가 `python3 nexa.py session_grants tool add <이름> --cwd <폴더> -- <명령>` 으로 등록한다")
             repo_root = self.p.repo_root() if "root" in grants else None
             if not model:
                 raise ValueError("모델을 준다")
@@ -596,6 +632,7 @@ class WebSession:
                 raise ValueError(p["hint"] or f"{ag.label} 에 로그인되어 있지 않다")
             self.agent, self.model, self.flags, self.limits, self.allow_web = agent, model, p.get("flags") or {}, eff["limits"], allow_web
             self.grants, self.repo_root = grants, repo_root
+            self.sources = sources if self.p.kind != "engine" else []  # 추가 읽기 폴더 - 시작 때의 등록을 세션 동안 쓴다(도중에 등록을 바꾸면 다시 시작해야 반영)
             self.model_actual = self.session_id = self.last_error = self.pending_model = None
             # claude 세션 ID 를 미리 정한다 - 첫 턴은 --session-id 로 만들고 이후 --resume. 화면이 턴 0 부터 식별자를 보이고 `claude --resume <ID>` 로 확인한다
             self._sid_made = False
@@ -605,8 +642,15 @@ class WebSession:
             self.last_activity = time.time()
             self._log_dir = self.log_root / self.started_at.replace(":", "").replace("-", "")
             self._log_dir.mkdir(parents=True, exist_ok=True)
-            self._settings_path = self.log_root / "claude-settings.json"
-            self._settings_path.write_text(json.dumps(self.p.settings_json(allow_web, grants, repo_root), ensure_ascii=False, indent=1), encoding="utf-8")
+            SETTINGS_DIR.mkdir(parents=True, exist_ok=True)
+            self._settings_path = SETTINGS_DIR / f"{self.p.key()}.json"
+            self._write_settings()
+            old = self.log_root / "claude-settings.json"  # 예전 자리(작업 공간 안) - 남아 있으면 헷갈리니 지운다
+            if old.is_file():
+                try:
+                    old.unlink()
+                except OSError:
+                    pass
             self._hb = {"pid": os.getpid(), "label": f"{self.p.kind}:{agent}", "mode": "web", "interval": INTERVAL, "started": self.started_at,
                         "kind": self.p.kind, "agent": agent, "model": model, "user": self.started_by, "allowWeb": allow_web, "grants": grants,
                         "sessionId": self.session_id, "cwd": str(self.p.cwd)}
@@ -735,13 +779,20 @@ class WebSession:
             result = {**result, "maxTurns": max_turns}
         self._finish_turn(batch, n, result, rc_code)
 
+    def _write_settings(self):
+        """권한 파일을 서버가 가진 값으로 다시 쓴다 - 세션 시작 때와 턴마다(누가 고쳐 두었어도 서버 것이 이긴다)."""
+        kw = {"sources": self.sources} if getattr(self, "sources", None) else {}  # 엔진 세션 프로필은 이 인자를 받지 않는다
+        self._settings_path.write_text(json.dumps(self.p.settings_json(self.allow_web, self.grants, self.repo_root, **kw), ensure_ascii=False, indent=1), encoding="utf-8")
+
     def _run_once(self, ag, n, prompt_text, max_turns, env, kw):
         """에이전트 프로세스 한 번 - 프롬프트를 넣고 출력(NDJSON)을 이벤트로 옮긴다. → (result, 종료 코드)"""
         with self.lock:
+            if self.agent == "claude" and self._settings_path:
+                self._write_settings()
             made = getattr(self, "_sid_made", True)
             cmd = ag.turn_cmd(self.model, self.session_id if made else None, self._settings_path if self.agent == "claude" else None,
                               max_turns=max_turns, budget_usd=self.limits.get("sessionBudgetUsd"), flags=self.flags, allow_web=self.allow_web,
-                              add_dirs=[self.repo_root] if self.repo_root and self.agent == "claude" else None,
+                              add_dirs=([self.repo_root] if self.repo_root else []) + list(getattr(self, "sources", None) or []) if self.agent == "claude" else None,
                               new_session_id=None if made else self.session_id, name=f"nexa-slide {self.p.kind}: {self.p.cwd.name} #{(self.session_id or '')[:8]}")  # /resume 목록에서 ID 앞 8자리로 찾을 수 있게
         result, stderr_tail, rc_code = None, [], None
         self._stderr_tail = stderr_tail
