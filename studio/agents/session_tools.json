@@ -8,6 +8,6 @@
     "import_pptx", "import_doc", "import_docx", "sheet_import", "pdf_text", "fetch_asset",
     "export_pptx", "export_xlsx", "export_docx",
     "sheet_theme", "sheet_calc", "sheet_link", "sheet_struct",
-    "engine_request"
+    "engine_request", "tool"
   ]
 }

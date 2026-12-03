@@ -6,7 +6,8 @@
    openMenu(anchor, items, opts) 은 {h} · {html} · {icon, label, act} · "-" 항목을 받는다. */
 (function () {
   "use strict";
-  const GRANTS = [["git", "git 기록", "add·commit·branch·switch·merge·stash·tag"], ["push", "push", "git push·pull·fetch - 원격으로 보냄"], ["root", "저장소 루트 접근", "작업 공간을 품은 저장소 루트의 문서(작업일지·README·docs) 읽기·쓰기"]];
+  const GRANTS = [["git", "git 기록", "add·commit·branch·switch·merge·stash·tag"], ["push", "push", "git push·pull·fetch - 원격으로 보냄"], ["root", "저장소 루트 접근", "작업 공간을 품은 저장소 루트의 문서(작업일지·README·docs) 읽기·쓰기"],
+    ["sources", "추가 읽기 폴더", "관리자가 이 작업 공간에 등록한 폴더(원본 문서 등)를 읽기 전용으로 - 민감한 파일이 있는지 확인하고 켠다"], ["tools", "도구 실행", "관리자가 등록한 작업 공간 도구를 nexa.py tool <이름> 으로 실행 - 도구는 세션의 제한 밖에서 돈다"]];
 
   function create(o) {
     const { api, toast, openMenu, esc } = o, BASE = o.base || "";

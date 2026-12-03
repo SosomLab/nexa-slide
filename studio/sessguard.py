@@ -30,6 +30,26 @@ def allowed_tools():
     return set(json.loads(TOOLS_FILE.read_text(encoding="utf-8"))["tools"])
 
 
+def session_grant(grant, label=None):
+    """이 작업 공간의 웹 세션에 그 권한(grants 의 이름)이 없으면 거절 이유, 있거나 세션이 없으면(터미널 사용자의 직접 실행) None.
+    환경 변수가 아니라 **작업 공간 서버에 물어** 정한다(fetch_asset.web_block 과 같은 길 - .env·환경 변수로 바꿀 수 없게)."""
+    import urllib.request
+    from common import running_server
+    why = f"이 웹 세션에는 '{label or grant}' 권한이 없다 - 관리자가 전역 설정에서 켜고 세션을 그 권한으로 다시 시작해야 한다"
+    web = in_web_session()
+    run = running_server()
+    if not run:
+        return why + "(작업 공간 서버에 확인하지 못함)" if web else None
+    try:
+        with urllib.request.urlopen(f"{run['url']}api/wsession", timeout=5) as r:
+            info = json.loads(r.read().decode("utf-8"))
+    except Exception:  # noqa: BLE001 - 응답 없음·형식 오류
+        return why + "(작업 공간 서버에 확인하지 못함)" if web else None
+    if (info.get("state") or "off") == "off":
+        return why + "(세션이 꺼져 있다)" if web else None
+    return None if grant in (info.get("grants") or []) else why
+
+
 def refuse(tool, ok=False):
     """웹 세션 안이면 끝낸다(ok 가 참이면 그 호출은 허용 - 읽기 전용 하위 명령)."""
     if ok or not in_web_session():
