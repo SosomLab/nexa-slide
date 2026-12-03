@@ -3237,6 +3237,7 @@ ${names}
     $$(".tabs .chip").forEach((b) => (b.onclick = () => switchTab(b.dataset.tab)));
     const P = $("#tab-props"); P.addEventListener("change", onPropChange); P.addEventListener("search", (e) => { if (e.target.dataset.lang && !e.target.value) onPropChange(e); });  // ✕ 로 지우면 바로 반영
     P.addEventListener("click", onPropClick);
+    P.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing && e.target.matches && e.target.matches("input[type=number]")) { e.preventDefault(); e.target.blur(); } });  // 숫자 칸 - Enter 로 바로 반영(페이지·시트 속성 탭과 같다 · 전에는 다른 곳을 눌러야 반영돼 그 누름이 한 번 먹혔다)
     // 면·테두리의 공용 칸(data-ns) - 고른 요소 가운데 같은 종류 모두에(잠긴 것은 빼고 · 속성 패널의 다른 칸과 같은 범위). 색 창은 템플릿 색 토큰 묶음을 함께 보인다
     NexaShape.bind(P, {
       target: (t) => (t.closest("[data-nsp]") && selEl() ? selEl().id : null),
