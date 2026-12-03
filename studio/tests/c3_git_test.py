@@ -129,6 +129,20 @@ try:
     check("  원격(bare) main 최신 커밋 = 요청한 메시지 · 작성자 = PC git 사용자", rl.stdout.startswith("docs: 작업일지 - 웹 세션 git 시험") and "시험 사용자" in rl.stdout, rl.stdout + rl.stderr)
     check("  커밋 메시지에 Requested-by 트레일러", "Requested-by:" in rl.stdout, rl.stdout)
     check("  요청 done", r.get("status") == "done", r)
+    # 편집 흐름(draft_deck → out/.studio/draft-<덱>.json 고치기 → save_deck) - 권한 규칙이 편집 사본 자리를 막으면 덱을 못 고친다(bundle73 · 192ac75 에서 잡은 결함)
+    req("POST", f"/api/requests/{did}", {"action": "add", "status": "open", "slide": sid, "text": "1번 슬라이드 제목 끝에 ' (편집 흐름)' 을 붙여 줘."})
+    req("POST", f"/api/flush/{did}")
+    t0 = time.time()
+    while time.time() - t0 < 300:
+        time.sleep(5)
+        st, info = req("GET", "/api/wsession")
+        st2, rs = req("GET", f"/api/requests/{did}")
+        r = rs[-1]
+        if info.get("state") == "ready" and info.get("turns", 0) >= 2 and r.get("status") in ("done", "open") and r.get("reply"):
+            break
+    print(f"   편집 턴: {int(time.time() - t0)}초 · status={r.get('status')} · reply={r.get('reply', '')[:200]}")
+    st, deck2 = req("GET", f"/api/deck/{did}")
+    check("실제 턴: 편집 흐름(draft_deck → save_deck)으로 1번 슬라이드 제목이 저장됨", "(편집 흐름)" in json.dumps(deck2["slides"][0], ensure_ascii=False), r.get("reply", "")[:300])
     st, s = req("POST", "/api/wsession", {"action": "stop"})
 finally:
     req("POST", "/api/wsession", {"action": "stop"}) if "base" in dir() else None
