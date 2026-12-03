@@ -490,5 +490,21 @@ check("표 5차 - 칸 변: {w2 빨강 dash} → dashed 16 FF0000 · thick → si
 _d5 = t5x(c={"border": {"top": {"dash": "dot"}, "bottom": {}}})
 check("표 5차 - 칸 변 {dot} → dotted 4(0.5pt) · 빈 {} → single 4 333333", _d5[3] == {"top": ("dotted", "4", "333333"), "bottom": ("single", "4", "333333")}, _d5[3])
 
+# 표 들여쓰기(bundle56 · b48ec57) - 본문 너비 표: tblW dxa = 본문 − indent · gridCol 합 = 그 너비 · tblInd = indent / 가운데 정렬이면 tblInd 없음 / indent 없으면 전과 같음
+def _t56(**kw):  # noqa: E302
+    t = {"id": "t", "type": "table", "cols": [30, 70], "rows": [{"id": "r", "cells": [{"id": "a", "blocks": []}, {"id": "b", "blocks": []}]}], **kw}
+    tb = ET.fromstring(zipfile.ZipFile(io.BytesIO(X.build(P.normalize({"id": "d", "title": "들여쓰기", "kind": "page", "blocks": [t]})))).read("word/document.xml")).find(f"{W}body/{W}tbl")
+    tw_ = tb.find(f"{W}tblPr/{W}tblW"); ti = tb.find(f"{W}tblPr/{W}tblInd")
+    return (tw_.get(W + "w"), tw_.get(W + "type")), (ti.get(W + "w") if ti is not None else None), sum(int(g.get(W + "w")) for g in tb.find(f"{W}tblGrid"))
+_a56, _b56, _c56 = _t56(indent=20), _t56(), _t56(indent=20, width=60, align="center")  # noqa: E305
+check("표 indent 20 - 본문 너비 표 tblW dxa(= 본문 − 20mm) · gridCol 합 ≈ tblW · tblInd 1134 / indent 없음 = tblW 5000 pct · tblInd 없음(전과 같음) / 가운데 정렬 표는 tblInd 없음",
+      _a56[0][1] == "dxa" and abs(int(_a56[0][0]) - _a56[2]) <= 2 and _a56[1] == str(X.tw(20)) and int(_a56[0][0]) < _b56[2]
+      and _b56[0] == ("5000", "pct") and _b56[1] is None and _c56[1] is None and _c56[0] == ("3000", "pct"), {"indent": _a56, "none": _b56, "center": _c56})
+
+# 표 들여쓰기 2(bundle56b · f476c3d) - 너비 % + indent 가 본문을 넘으면 tblW dxa(본문 − indent) · 안 넘으면 pct 그대로
+_d95, _d60 = _t56(indent=20, width=95), _t56(indent=10, width=60)
+check("표 indent + 너비 % - 95%+20mm(넘침) → tblW dxa = 본문 − 20mm · tblInd 1134 / 60%+10mm → tblW 3000 pct 그대로 · tblInd 567",
+      _d95[0][1] == "dxa" and _d95[0][0] == _a56[0][0] and _d95[1] == str(X.tw(20)) and _d60[0] == ("3000", "pct") and _d60[1] == str(X.tw(10)), {"95+20": _d95, "60+10": _d60})
+
 print(f"\n실패 {len(fails)}" if fails else f"\n전부 통과 ({n}사례)")
 sys.exit(1 if fails else 0)
