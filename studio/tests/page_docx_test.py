@@ -506,5 +506,21 @@ _d95, _d60 = _t56(indent=20, width=95), _t56(indent=10, width=60)
 check("표 indent + 너비 % - 95%+20mm(넘침) → tblW dxa = 본문 − 20mm · tblInd 1134 / 60%+10mm → tblW 3000 pct 그대로 · tblInd 567",
       _d95[0][1] == "dxa" and _d95[0][0] == _a56[0][0] and _d95[1] == str(X.tw(20)) and _d60[0] == ("3000", "pct") and _d60[1] == str(X.tw(10)), {"95+20": _d95, "60+10": _d60})
 
+# 칸마다 여백(bundle57 · 57e396d) - cell.pad → tcPr 안 tcMar(네 변 같은 값 = mm × 56.7 dxa) · 순서 tcW → gridSpan → tcBorders → shd → tcMar → vAlign · pad 0 도 씀 · 없으면 tcMar 없음
+def _t57(cells):  # noqa: E302
+    t = {"id": "t", "type": "table", "cols": [50, 50], "rows": [{"id": "r", "cells": cells}]}
+    tb = ET.fromstring(zipfile.ZipFile(io.BytesIO(X.build(P.normalize({"id": "d", "title": "칸 여백", "kind": "page", "blocks": [t]})))).read("word/document.xml")).find(f"{W}body/{W}tbl")
+    out = []
+    for tc in tb.iter(f"{W}tc"):
+        pr = tc.find(f"{W}tcPr")
+        m = pr.find(f"{W}tcMar")
+        out.append(([ch.tag.split("}")[1] for ch in pr], None if m is None else [(ch.tag.split("}")[1], ch.get(W + "w"), ch.get(W + "type")) for ch in m]))
+    return out
+_p57 = _t57([{"id": "a", "pad": 4, "fill": "#eeeeee", "valign": "middle", "border": {"top": "thick"}, "blocks": []}, {"id": "b", "pad": 0, "blocks": []}])  # noqa: E305
+_q57 = _t57([{"id": "a", "blocks": []}, {"id": "b", "pad": 2.5, "colspan": 1, "blocks": []}])
+check("칸 여백 - pad 4 → tcMar top·left·bottom·right 227 dxa · tcPr 순서 tcW tcBorders shd tcMar vAlign / pad 0 → 0 dxa 네 변 / 없음 → tcMar 없음 / 2.5 → 142",
+      _p57[0][0] == ["tcW", "tcBorders", "shd", "tcMar", "vAlign"] and _p57[0][1] == [(s, str(X.tw(4)), "dxa") for s in ("top", "left", "bottom", "right")] and X.tw(4) == 227
+      and _p57[1][1] == [(s, "0", "dxa") for s in ("top", "left", "bottom", "right")] and _q57[0][1] is None and _q57[1][1][0][1] == str(X.tw(2.5)), {"p": _p57, "q": _q57})
+
 print(f"\n실패 {len(fails)}" if fails else f"\n전부 통과 ({n}사례)")
 sys.exit(1 if fails else 0)
