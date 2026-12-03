@@ -7,7 +7,7 @@
      → { refresh() 목록 다시 받기, set(list) 받은 목록으로 다시 그리기, render(), onVersion(v) 판(/api/version)이 올 때 - 덱 목록이 바뀌었으면 다시 받는다, decks() }
    선택 항목(주지 않으면 지금 동작 그대로 - 슬라이드 편집기가 쓴다):
      ids: { list, prev, next, nav } 각 단추·탭 줄의 id · tab(d) → { text, title } 탭 글·툴팁 · titles: { nav, add } 탭 줄·＋ 툴팁
-     drag: true 탭 줄을 끌어서 좌우 이동(끈 뒤의 클릭은 무시) · wheel: true 세로 휠로 좌우 이동
+     탭 줄을 끌어서 좌우 이동(끈 뒤의 클릭은 무시) · 세로 휠로 좌우 이동은 **기본 동작**(세 화면 같다 - 사용자 지시 2026-12-03). 끄려면 drag: false · wheel: false
      decks: [...] 처음 목록(주면 처음에 받아 오지 않는다) · onList(list) 목록이 바뀔 때마다(편집기 쪽 목록을 맞춘다)
      beforeCopy(id) 복제 전(저장 등 - await) · goneFailed() 지우기 실패 - beforeGone 을 되돌린다
    스타일은 이 파일이 싣는다(공용 스타일 PG-012 뒤에 옮긴다) */
@@ -38,7 +38,7 @@
     bar.classList.add("nx-deckbar");
     const ids = { list: o.listId, ...(o.ids || {}) }, T = o.titles || {};
     const idAttr = (k) => (ids[k] ? ` id="${esc(ids[k])}"` : "");
-    bar.innerHTML = `<button class="dk-list" data-dk="list"${idAttr("list")} title="덱 목록 - 골라서 이동 · 새 덱">☰</button><button class="dk-arrow" data-dk="prev"${idAttr("prev")} title="앞의 덱 탭 보기">‹</button><nav${idAttr("nav")} title="${esc(T.nav || "덱 - 누르면 바뀐다 · 오른쪽 클릭: 제목·복제·시작 덱·삭제")}"></nav><button class="dk-arrow" data-dk="next"${idAttr("next")} title="뒤의 덱 탭 보기">›</button>`;
+    bar.innerHTML = `<button class="dk-list" data-dk="list"${idAttr("list")} title="덱 목록 - 골라서 이동 · 새 덱">☰</button><button class="dk-arrow" data-dk="prev"${idAttr("prev")} title="앞의 덱 탭 보기">‹</button><nav${idAttr("nav")} title="${esc(T.nav || "덱 - 누르면 바뀐다 · 끌거나 휠로 좌우 이동 · 오른쪽 클릭: 제목·복제·시작 덱·삭제")}"></nav><button class="dk-arrow" data-dk="next"${idAttr("next")} title="뒤의 덱 탭 보기">›</button>`;
     const nav = bar.querySelector("nav"), prev = bar.querySelector("[data-dk=prev]"), next = bar.querySelector("[data-dk=next]");
     let decks = [], stamp = null;
     const kindOf = (d) => K.of(d), unitText = (d) => { const k = kindOf(d); return k.kind === "deck" && d.slides != null ? `${d.slides}장` : k.label; };
@@ -94,13 +94,13 @@
     });
     nav.addEventListener("contextmenu", (e) => { const b = e.target.closest("[data-deck]"); if (!b) return; e.preventDefault(); tabMenu(b.dataset.deck, { x: e.clientX, y: e.clientY }); });
     nav.addEventListener("scroll", arrows);
-    if (o.drag) {
+    if (o.drag !== false) {  // 기본 켬 - 화면마다 옵션으로 켜던 것을 슬라이드에서만 켜 두어 페이지·시트에서는 끌어도 움직이지 않았다
       bar.classList.add("drag");
       nav.addEventListener("pointerdown", (e) => { if (e.button !== 0) return; drag = { x: e.clientX, l: nav.scrollLeft }; dragged = false; });
       root.addEventListener("pointermove", (e) => { if (!drag) return; const dx = e.clientX - drag.x; if (Math.abs(dx) > 5 && !dragged) { dragged = true; nav.classList.add("dragging"); } if (dragged) { nav.scrollLeft = drag.l - dx; arrows(); } });
       root.addEventListener("pointerup", () => { if (!drag) return; drag = null; nav.classList.remove("dragging"); if (dragged) setTimeout(() => { dragged = false; }, 0); });
     }
-    if (o.wheel) nav.addEventListener("wheel", (e) => { if (nav.scrollWidth > nav.clientWidth && !e.shiftKey && Math.abs(e.deltaY) > Math.abs(e.deltaX)) { nav.scrollLeft += e.deltaY; arrows(); e.preventDefault(); } }, { passive: false });
+    if (o.wheel !== false) nav.addEventListener("wheel", (e) => { if (nav.scrollWidth > nav.clientWidth && !e.shiftKey && Math.abs(e.deltaY) > Math.abs(e.deltaX)) { nav.scrollLeft += e.deltaY; arrows(); e.preventDefault(); } }, { passive: false });
     bar.addEventListener("click", (e) => {
       const b = e.target.closest("[data-dk]"); if (!b) return;
       if (b.dataset.dk === "list") o.openMenu(b, root.NexaNewDoc.menu({ decks, id: o.id(), go: o.go, make: o.make }));

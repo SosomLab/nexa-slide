@@ -1828,7 +1828,10 @@
     const objPaperBox = (id) => {
       const el = objEls.get(id), paper = $("#paper"); if (!el || !paper || !geo) return null;
       const r = el.getBoundingClientRect(), p = paper.getBoundingClientRect(), k = geo.mm * edScale();
-      return { x: (r.left - p.left) / k, y: (r.top - p.top) / k, w: r.width / k, h: r.height / k };
+      const b = { x: (r.left - p.left) / k, y: (r.top - p.top) / k, w: r.width / k, h: r.height / k }, o = objAt(id);
+      // 가로는 모형 값으로(돌리지 않은 개체 · 옆으로 흐르는 그림 제외) - 화면에서 잰 값은 배율·반올림으로 0.01~0.05mm 어긋나 붙은 뒤 0.1mm 차이가 났다. 세로는 문단 자리에 달려 있어 화면에서 잰다
+      if (o && S.box && !(+o.rot) && !(o.type === "image" && o.wrap === "square")) { b.x = o.rel === "para" ? S.box.l + o.x : o.x; b.w = o.w; }
+      return b;
     };
     OBJ = NexaObjects.attach({
       layers: [$("#objs"), $("#objsBack")],
