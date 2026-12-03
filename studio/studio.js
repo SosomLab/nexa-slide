@@ -273,10 +273,7 @@
   let TABS = null;
   function mountDeckTabs() {
     TABS = NexaDeckTabs.mount({ host: "#deckBar", api, toast, openMenu, decks: S.decks, onList: (l) => { S.decks = l; },
-      ids: { list: "deckList", prev: "deckPrev", next: "deckNext", nav: "deckTabs" }, drag: true, wheel: true,
-      titles: { nav: "덱(장) - 누르면 바뀐다 · 끌어서 좌우 이동", add: "새 덱 만들기 - 제목만 적으면 id 는 저절로" },
-      // 탭에는 제목(시작 덱은 ★), id 는 엔진이 만든 짧은 해시라 툴팁·메뉴 머리에만 보인다
-      tab: (d) => ({ text: `${isSheet(d) ? "▦ " : d.start ? "★ " : ""}${d.title || d.id}`, title: `${d.title} (${isSheet(d) ? "시트" : `${d.slides}장`}) · id ${d.id}${d.start ? " · 시작 덱" : ""} - 오른쪽 클릭: 제목·복제·시작 덱·삭제` }),
+      ids: { list: "deckList", prev: "deckPrev", next: "deckNext", nav: "deckTabs" },  // 끌기 · 휠 · 탭 글(★ 종류 기호 제목) · 안내 문구 = 공용 기본(페이지·시트와 같다)
       id: () => S.id, go: (d) => switchDeck(d.id), make: () => deckNew(),
       retitled: (t) => { S.deck.title = t; S.savedJson = deckJson(); },
       beforeCopy: async (id) => { if (S.dirty && S.id === id) await save(); },  // 고치던 덱을 복제 - 편집까지 복제되게 먼저 저장
