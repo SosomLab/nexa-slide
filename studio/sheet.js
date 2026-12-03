@@ -795,7 +795,7 @@
   }
   let vRaf = 0, vTim = 0;
   function onGridScroll() {  // 그린 범위 끝에 가까워지면 다시 그린다
-    if (S.deck && sheet().freeze) { placeSel(); if (window.NexaSheetX && NexaSheetX.placeFilterBtns) NexaSheetX.placeFilterBtns(); }  // 틀 고정 - 필터 단추도 고정된 머리글을 따라간다 · - 고정 칸 쪽 선택 표시가 따라오고 스크롤 쪽은 고정 칸 밑으로
+    if (S.deck && sheet().freeze) { placeSel(); placePins(); if (window.NexaSheetX && NexaSheetX.placeFilterBtns) NexaSheetX.placeFilterBtns(); }  // 틀 고정 - 필터 단추도 고정된 머리글을 따라간다 · - 고정 칸 쪽 선택 표시가 따라오고 스크롤 쪽은 고정 칸 밑으로
     if (G.rows <= VIRT || vRaf) return;
     // 다음 화면 그리기 때 한 번 - 창이 가려져 있거나 바쁘면 rAF 가 오지 않아 그린 범위가 그대로 남는다(멀리 간 칸이 안 그려짐) → 150ms 안에 안 오면 타이머로
     const redraw = () => {
@@ -1269,23 +1269,24 @@
     const sh = sheet(); const html = [];
     activeReqs().filter((q) => q.slide === sh.id && q.range).forEach((q) => {
       const g = parseRange(q.range); if (!g) return;
-      const R = rectOf(clampRange(g));
+      const gc = clampRange(g), R = rectOf(gc);
       const tag = q.status === "working" ? `${RQ ? RQ.agentName() : "AI"} 처리 중` : ST[q.status] || "요청";  // AI 가 처리 중인 범위 - 사람이 같은 곳을 고치기 전에 알 수 있게
-      html.push(`<div class="ov reqBox ${esc(q.status)}" style="left:${R.x}px;top:${R.y}px;width:${R.w + 1}px;height:${R.h + 1}px"><span class="reqTag">${esc(tag)}</span></div>`);
+      html.push(`<div class="ov reqBox ${esc(q.status)}" data-pin="${gc.r1},${gc.c1},${gc.r2},${gc.c2}" style="left:${R.x}px;top:${R.y}px;width:${R.w + 1}px;height:${R.h + 1}px"><span class="reqTag">${esc(tag)}</span></div>`);
     });
     if (AI.hl) AI.hl.cells.filter((c) => c.tab === sh.id).forEach((c, k) => {  // AI 가 바꾼 셀 - 초록 테두리
       const p = parseRef(c.key); if (!p) return;
-      const m = mergeAt(sh, p.r, p.c) || { r1: p.r, c1: p.c, r2: p.r, c2: p.c }, R = rectOf(clampRange(m));
-      html.push(`<div class="ov aiCell" style="left:${R.x}px;top:${R.y}px;width:${R.w + 1}px;height:${R.h + 1}px">${k ? "" : '<span class="aiTag">AI 변경</span>'}</div>`);
+      const m = clampRange(mergeAt(sh, p.r, p.c) || { r1: p.r, c1: p.c, r2: p.r, c2: p.c }), R = rectOf(m);
+      html.push(`<div class="ov aiCell" data-pin="${m.r1},${m.c1},${m.r2},${m.c2}" style="left:${R.x}px;top:${R.y}px;width:${R.w + 1}px;height:${R.h + 1}px">${k ? "" : '<span class="aiTag">AI 변경</span>'}</div>`);
     });
     renderRefBoxes();  // 수식 편집 중 참조 테두리 - 격자를 다시 그려도 그대로
     if (LIVE) for (const x of LIVE.others()) {  // 함께 보는 사람(동시 편집 2단계) - 다른 창이 고른 범위에 그 창 색 테두리·이름
       if (!x.where || x.where.tab !== sh.id) continue;
       const g = parseRange(x.where.range); if (!g) continue;
-      const R = rectOf(clampRange(g));
-      html.push(`<div class="ov presBox" style="left:${R.x}px;top:${R.y}px;width:${R.w + 1}px;height:${R.h + 1}px;border-color:${esc(x.color)}"><span class="presTag" style="background:${esc(x.color)}">${esc(x.user || "다른 창")}${x.editing ? " · 입력 중" : ""}</span></div>`);
+      const gc = clampRange(g), R = rectOf(gc);
+      html.push(`<div class="ov presBox" data-pin="${gc.r1},${gc.c1},${gc.r2},${gc.c2}" style="left:${R.x}px;top:${R.y}px;width:${R.w + 1}px;height:${R.h + 1}px;border-color:${esc(x.color)}"><span class="presTag" style="background:${esc(x.color)}">${esc(x.user || "다른 창")}${x.editing ? " · 입력 중" : ""}</span></div>`);
     }
     $("#marks").innerHTML = html.join("");
+    placePins();
   }
   function scrollIntoView(r, c) {
     const W = $("#gridWrap"), sh = sheet(), fz = effFz(sh);
@@ -1420,8 +1421,19 @@
     box.innerHTML = refs.filter((r) => r.tab === sh.id).map((r) => {
       const g = clampRange(r.g), id = rangeName(g) + r.color; if (seen.has(id)) return ""; seen.add(id);
       const R = rectOf(g);
-      return `<div class="rf" style="left:${R.x}px;top:${R.y}px;width:${R.w + 1}px;height:${R.h + 1}px;color:${r.color};border-color:${r.color};background:${r.color}14"><i style="left:-3px;top:-3px"></i><i style="right:-3px;top:-3px"></i><i style="left:-3px;bottom:-3px"></i><i style="right:-3px;bottom:-3px"></i></div>`;
+      return `<div class="rf" data-pin="${g.r1},${g.c1},${g.r2},${g.c2}" style="left:${R.x}px;top:${R.y}px;width:${R.w + 1}px;height:${R.h + 1}px;color:${r.color};border-color:${r.color};background:${r.color}14"><i style="left:-3px;top:-3px"></i><i style="right:-3px;top:-3px"></i><i style="left:-3px;bottom:-3px"></i><i style="right:-3px;bottom:-3px"></i></div>`;
     }).join("");
+    placePins();
+  }
+  /** 격자 위 표시(data-pin="r1,c1,r2,c2")를 틀 고정에 맞춰 놓는다 - 고정 칸의 표시는 스크롤을 따라가고, 스크롤 쪽 표시는 고정 칸 밑으로 가린다(placeQ·sheetside placeMarks 와 같은 규칙).
+   *  전에는 수식 참조 테두리·요청 범위·AI 변경 칸이 내용과 같이 스크롤돼 고정된 칸을 떠났다 */
+  function placePins() {
+    if (!S.deck) return;
+    for (const el of document.querySelectorAll("#gridIn [data-pin]")) {
+      const [r1, c1, r2, c2] = el.dataset.pin.split(",").map(Number), R = rectOf({ r1, c1, r2, c2 }), p = paneOf(r1, c1);
+      const x = R.x + p.dx, y = R.y + p.dy, w = R.w + 1, h = R.h + 1, t = p.cy == null ? 0 : Math.max(0, p.cy - y), l = p.cx == null ? 0 : Math.max(0, p.cx - x);
+      Object.assign(el.style, { left: x + "px", top: y + "px", clipPath: t || l ? `inset(${t}px 0 0 ${l}px)` : "", visibility: t >= h || l >= w ? "hidden" : "" });
+    }
   }
   const MIRROR = ["fontFamily", "fontSize", "fontWeight", "fontStyle", "letterSpacing", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "textAlign"];
   function mirror(el, hl, refs, box) {

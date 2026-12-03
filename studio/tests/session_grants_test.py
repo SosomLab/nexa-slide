@@ -143,5 +143,14 @@ except (ValueError, IndexError):
     pm = {}
 check("세션 권한 파일에 추가 읽기 폴더 규칙이 들어간다", f"Read({p}/**)" in pm.get("allow", []) and f"Edit({p}/**)" in pm.get("deny", []) and f"Write({p}/**)" in pm.get("deny", []), out(r))
 
+# -W 를 하위 명령 뒤에 적어도 된다(fa634ad - 안내문 'source add <폴더> [-W …]' 과 맞춤) · 앞에 적는 것도 그대로
+SRC2 = WORK / "원본 둘"
+SRC2.mkdir(exist_ok=True)
+ra = run([STUDIO / "session_grants.py", "source", "add", SRC2, "-W", WS], BASE, WORK)
+rl = run([STUDIO / "session_grants.py", "list", "-W", WS], BASE, WORK)
+rr = run([STUDIO / "session_grants.py", "-W", WS, "source", "rm", SRC2], BASE, WORK)
+rl2 = run([STUDIO / "session_grants.py", "--workspace", str(WS), "list"], BASE, WORK)
+check("엔진 쪽 session_grants.py: -W 를 하위 명령 뒤에(source add · list) · 앞에(source rm · --workspace list)", ra.returncode == 0 and "원본 둘" in rl.stdout and rr.returncode == 0 and "원본 둘" not in rl2.stdout and rl2.returncode == 0, [out(ra)[-200:], rl.stdout[-200:], out(rr)[-200:]])
+
 print("실패", len(FAILS))
 sys.exit(1 if FAILS else 0)
