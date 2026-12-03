@@ -459,4 +459,6 @@ def main(argv):
 
 
 if __name__ == "__main__":
+    import sessguard
+    sessguard.refuse("auth")
     main(sys.argv[1:])

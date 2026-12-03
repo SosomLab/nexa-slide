@@ -348,9 +348,15 @@ def main():
         sys.exit(__doc__)
     tool, args = sys.argv[1].removesuffix(".py"), sys.argv[2:]
     tool = {{"deck": "deck_admin"}}.get(tool, tool)  # 짧은 이름
+    # 웹 세션(서버가 띄운 AI 세션 - 답할 사람이 없다)이면 좁게: 엔진 위치는 서버가 준 것만 · 허용 목록의 도구만 · .env 로 환경을 덮어쓰지 않는다
+    web = str(os.environ.get("NEXA_SLIDE_SESSION") or "").startswith("web:")
     if tool == "engine":
+        if web and args:
+            sys.exit("engine <폴더>: 웹 세션 안에서는 엔진 위치를 바꿀 수 없다")
         sys.exit(engine_cmd(args))
     tried = candidates()
+    if web and os.environ.get("NEXA_SLIDE_HOME"):
+        tried = [("세션을 띄운 서버", Path(os.environ["NEXA_SLIDE_HOME"]).expanduser().resolve())]
     home = next((p for _, p in tried if is_engine(p)), None)
     before = tried[:next((i for i, (_, p) in enumerate(tried) if is_engine(p)), len(tried))]  # 쓰는 엔진보다 앞 순서만
     bad = [(label, p) for label, p in before if label in (".env", LOCAL.name)]
@@ -365,7 +371,16 @@ def main():
     script = studio / f"{{tool}}.py"
     if not script.is_file():
         sys.exit(f"없는 도구: {{tool}}")
-    env = {{**os.environ, **DOTENV, "NEXA_SLIDE_WORKSPACE": str(WS), "PYTHONIOENCODING": "utf-8"}}  # .env 가 셸 환경변수보다 우선
+    if web:
+        try:
+            allowed = json.loads((studio / "agents" / "session_tools.json").read_text(encoding="utf-8")).get("tools")
+        except (OSError, ValueError):
+            allowed = None  # 목록이 없는 옛 엔진 - 엔진 쪽 가드(sessguard)만
+        name = f"service {{args[0]}}" if tool == "service" and args else tool
+        if allowed is not None and name not in allowed:
+            sys.exit(f"{{name}}: 웹 세션 안에서는 쓸 수 없는 도구다 - 필요하면 사용자에게 알린다(관리 명령은 관리자가 터미널에서)")
+    # .env 가 셸 환경변수보다 우선. 웹 세션은 서버가 정한 환경 그대로(서버가 뜰 때 .env 를 이미 읽었다 - 세션 표시·사용자 폴더를 .env 로 바꾸지 못하게)
+    env = {{**os.environ, **({{}} if web else DOTENV), "NEXA_SLIDE_WORKSPACE": str(WS), "PYTHONIOENCODING": "utf-8"}}
     sys.exit(subprocess.call([sys.executable, str(script), *args], env=env))
 
 
@@ -973,4 +988,6 @@ def main():
 
 
 if __name__ == "__main__":
+    import sessguard
+    sessguard.refuse("init_workspace")
     main()

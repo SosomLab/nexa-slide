@@ -1,0 +1,13 @@
+{
+  "_about": "웹 세션(서버가 띄운 작업 공간 AI 세션)이 실행기(python nexa.py <도구>)로 부를 수 있는 도구. 여기 없는 것은 실행기가 거절한다(sessguard.py · docs/dev/session-hardening.md). 덱·시트·페이지 내용을 만들고 고치고 내보내는 도구만 둔다 - 계정(auth)·배포(engine_deploy)·서비스 시작/중지(service)·실행기 갱신(update_launcher)·작업 공간 만들기(init_workspace)·OS 글꼴 설치(install_fonts)·감시(watch_*)·공유(share)는 넣지 않는다. service 는 하위 명령까지 적는다.",
+  "tools": [
+    "help", "status", "service url", "service status",
+    "slide_types", "layout_samples", "check_layout", "check_parity", "check_changes", "compare", "font_report",
+    "save_deck", "build_deck", "draft_deck", "deck_admin", "deckdiff", "tidy",
+    "set_template", "set_fonts", "scale_fonts", "embed_fonts", "palette", "content_i18n", "render_mermaid",
+    "import_pptx", "import_doc", "import_docx", "sheet_import", "pdf_text", "fetch_asset",
+    "export_pptx", "export_xlsx", "export_docx",
+    "sheet_theme", "sheet_calc", "sheet_link", "sheet_struct",
+    "engine_request"
+  ]
+}

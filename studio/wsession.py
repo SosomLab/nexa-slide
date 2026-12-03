@@ -32,6 +32,9 @@ import requests_core as rc  # noqa: E402
 import procutil  # noqa: E402
 
 REGISTRY = user_dir() / "hub" / ".studio" / "wsessions"
+SETTINGS_DIR = user_dir() / "hub" / ".studio" / "wsettings"  # 웹 세션 권한 파일 - 작업 공간 밖(세션의 쓰기 범위 밖)에 둔다. 전에는 out/.studio/sessions/ 라 세션이 제 권한을 고칠 수 있었다
+# 웹 세션이 고치지 못하는 작업 공간 파일 - 실행기·환경·설정(엔진 위치·세션 한도·에이전트)·수동 세션 권한. 설정은 도구(set_fonts·set_template …)로만 바꾼다
+PROTECTED = ("nexa.py", ".env", "nexa-slide.json", "nexa-slide.local.json", ".claude/**")
 INTERVAL = 1.0
 
 
@@ -151,11 +154,23 @@ class WorkspaceProfile:
                     if rule not in allow:
                         allow.append(rule)
         s["permissions"]["allow"] = allow
+        # 보호 파일 - 세션이 제 권한·실행 경로를 넓히는 길을 막는다(docs/dev/session-hardening.md). deny 가 allow 보다 먼저 평가된다
+        prot = list(PROTECTED)
+        try:
+            prot.append(self.state_dir.resolve().relative_to(WORKSPACE.resolve()).as_posix() + "/**")  # 서버 상태(세션 기록·등록)
+        except ValueError:
+            pass
+        deny = s["permissions"].setdefault("deny", [])
+        for rel in prot:
+            for rule in (f"Edit(./{rel})", f"Write(./{rel})"):
+                if rule not in deny:
+                    deny.append(rule)
         return s
 
     def env(self, sess):
         # git 이 대화형으로 묻지 않게(자격 증명 창·편집기) - 답할 사람이 없으니 바로 실패하게 한다
         return {"NEXA_SLIDE_WORKSPACE": str(WORKSPACE), "NEXA_SLIDE_SESSION": f"web:{sess.agent}", "NEXA_SLIDE_USER": sess.started_by or "local",
+                "NEXA_SLIDE_HOME": str(ENGINE),  # 실행기는 웹 세션이면 이 엔진만 쓴다(.env·설정으로 다른 폴더를 엔진으로 돌리지 못하게)
                 "GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never", "GIT_MERGE_AUTOEDIT": "no", "GIT_EDITOR": "true",
                 **({"NEXA_SLIDE_REPO_ROOT": str(sess.repo_root)} if sess.repo_root else {})}  # 저장소 루트 접근 세션 - 작업 공간 밖을 읽는 명령(import_pptx)의 허용 범위
 
@@ -605,8 +620,15 @@ class WebSession:
             self.last_activity = time.time()
             self._log_dir = self.log_root / self.started_at.replace(":", "").replace("-", "")
             self._log_dir.mkdir(parents=True, exist_ok=True)
-            self._settings_path = self.log_root / "claude-settings.json"
-            self._settings_path.write_text(json.dumps(self.p.settings_json(allow_web, grants, repo_root), ensure_ascii=False, indent=1), encoding="utf-8")
+            SETTINGS_DIR.mkdir(parents=True, exist_ok=True)
+            self._settings_path = SETTINGS_DIR / f"{self.p.key()}.json"
+            self._write_settings()
+            old = self.log_root / "claude-settings.json"  # 예전 자리(작업 공간 안) - 남아 있으면 헷갈리니 지운다
+            if old.is_file():
+                try:
+                    old.unlink()
+                except OSError:
+                    pass
             self._hb = {"pid": os.getpid(), "label": f"{self.p.kind}:{agent}", "mode": "web", "interval": INTERVAL, "started": self.started_at,
                         "kind": self.p.kind, "agent": agent, "model": model, "user": self.started_by, "allowWeb": allow_web, "grants": grants,
                         "sessionId": self.session_id, "cwd": str(self.p.cwd)}
@@ -735,9 +757,15 @@ class WebSession:
             result = {**result, "maxTurns": max_turns}
         self._finish_turn(batch, n, result, rc_code)
 
+    def _write_settings(self):
+        """권한 파일을 서버가 가진 값으로 다시 쓴다 - 세션 시작 때와 턴마다(누가 고쳐 두었어도 서버 것이 이긴다)."""
+        self._settings_path.write_text(json.dumps(self.p.settings_json(self.allow_web, self.grants, self.repo_root), ensure_ascii=False, indent=1), encoding="utf-8")
+
     def _run_once(self, ag, n, prompt_text, max_turns, env, kw):
         """에이전트 프로세스 한 번 - 프롬프트를 넣고 출력(NDJSON)을 이벤트로 옮긴다. → (result, 종료 코드)"""
         with self.lock:
+            if self.agent == "claude" and self._settings_path:
+                self._write_settings()
             made = getattr(self, "_sid_made", True)
             cmd = ag.turn_cmd(self.model, self.session_id if made else None, self._settings_path if self.agent == "claude" else None,
                               max_turns=max_turns, budget_usd=self.limits.get("sessionBudgetUsd"), flags=self.flags, allow_web=self.allow_web,
