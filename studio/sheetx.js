@@ -323,9 +323,20 @@
     for (let c = g.c1; c <= g.c2; c++) {
       if (x.colHidden(sh, c)) continue;
       const R = x.rectOf({ r1: g.r1, c1: c, r2: g.r1, c2: c }), on = !!cols[x.colName(c)];
-      out.push(`<button class="flt${on ? " on" : ""}" data-fc="${c}" style="left:${R.x + R.w - 17}px;top:${R.y + R.h - 17}px" title="${on ? "필터 걸림 - " : ""}값 고르기·조건·정렬">${on ? "⏷" : "▼"}</button>`);
+      out.push(`<button class="flt${on ? " on" : ""}" data-fc="${c}" data-fr="${g.r1}" data-x="${R.x + R.w - 17}" data-y="${R.y + R.h - 17}" style="left:${R.x + R.w - 17}px;top:${R.y + R.h - 17}px" title="${on ? "필터 걸림 - " : ""}값 고르기·조건·정렬">${on ? "⏷" : "▼"}</button>`);
     }
     lay.innerHTML = out.join("");
+    placeFilterBtns();
+  }
+  /** 틀 고정 - 머리글 칸이 고정(sticky)이면 단추도 그 칸을 따라간다(선택 표시와 같은 길 = paneOf). 스크롤 쪽 단추가 고정 칸 밑으로 들어가면 감춘다.
+   *  전에는 단추가 내용과 같이 스크롤돼 고정된 머리글을 떠나 위로 올라갔다(사용자 2026-12-04) */
+  function placeFilterBtns() {
+    const x = X(), lay = $("#fltLay"); if (!x || !lay || !x.paneOf) return;
+    for (const b of lay.children) {
+      const p = x.paneOf(+b.dataset.fr, +b.dataset.fc), l = +b.dataset.x + p.dx, t = +b.dataset.y + p.dy;
+      b.style.left = l + "px"; b.style.top = t + "px";
+      b.style.visibility = (p.cx != null && l < p.cx) || (p.cy != null && t < p.cy) ? "hidden" : "";
+    }
   }
   function filterMenu(btn, c) {
     const x = X(), sh = x.sheet(), g = fRange(sh), L = x.colName(c), cr = (sh.filter.cols || {})[L] || null;
@@ -783,5 +794,5 @@
   document.addEventListener("keyup", (e) => { if (X() && e.target === X().ED() && /^(Arrow(Left|Right)|Home|End)$/.test(e.key)) acUpdate(); }, true);
   document.addEventListener("mousedown", (e) => { const it = e.target.closest("#acBox [data-ac]"); if (it) { e.preventDefault(); acPick(it.dataset.ac); } else if (!e.target.closest("#acBox")) acHide(); }, true);
   setInterval(() => { if (X() && !N().S.edit) acHide(); }, 400);
-  window.NexaSheetX = { onSel: () => { onSel(); renderFilterBtns(); renderDv(); dvMarks(); }, onChange: () => { onSel(); renderFilterBtns(); renderDv(); dvMarks(); }, dvCreate, dvClear, dvPick, condMap, condDialog, condClear, sortRange, fillDir, findBox, autoSum, hide, filterToggle, filterClear, filterReapply, setCrit, hiddenBy, paintArm, paintOff, paintApply, removeDuplicates, textToColumns };
+  window.NexaSheetX = { onSel: () => { onSel(); renderFilterBtns(); renderDv(); dvMarks(); }, onChange: () => { onSel(); renderFilterBtns(); renderDv(); dvMarks(); }, dvCreate, dvClear, dvPick, condMap, condDialog, condClear, sortRange, fillDir, findBox, autoSum, hide, placeFilterBtns, filterToggle, filterClear, filterReapply, setCrit, hiddenBy, paintArm, paintOff, paintApply, removeDuplicates, textToColumns };
 })();

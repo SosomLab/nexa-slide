@@ -795,7 +795,7 @@
   }
   let vRaf = 0, vTim = 0;
   function onGridScroll() {  // 그린 범위 끝에 가까워지면 다시 그린다
-    if (S.deck && sheet().freeze) placeSel();  // 틀 고정 - 고정 칸 쪽 선택 표시가 따라오고 스크롤 쪽은 고정 칸 밑으로
+    if (S.deck && sheet().freeze) { placeSel(); if (window.NexaSheetX && NexaSheetX.placeFilterBtns) NexaSheetX.placeFilterBtns(); }  // 틀 고정 - 필터 단추도 고정된 머리글을 따라간다 · - 고정 칸 쪽 선택 표시가 따라오고 스크롤 쪽은 고정 칸 밑으로
     if (G.rows <= VIRT || vRaf) return;
     // 다음 화면 그리기 때 한 번 - 창이 가려져 있거나 바쁘면 rAF 가 오지 않아 그린 범위가 그대로 남는다(멀리 간 칸이 안 그려짐) → 150ms 안에 안 오면 타이머로
     const redraw = () => {
@@ -843,35 +843,38 @@
     const h = [`<colgroup><col style="width:${HW}px">`];
     for (let c = 0; c < cols; c++) if (!colHidden(sh, c)) h.push(`<col style="width:${colW(sh, c)}px">`);
     h.push(`</colgroup><thead><tr><th class="corner" title="모두 선택 (Ctrl+A)"></th>`);
-    for (let c = 0; c < cols; c++) if (!colHidden(sh, c)) h.push(`<th data-col="${c}"${colHidden(sh, c + 1) || (c > 0 && colHidden(sh, c - 1)) ? ' class="hidN" title="옆에 숨긴 열이 있습니다 - 오른쪽 클릭 → 숨기기 취소"' : ""}>${colName(c)}<span class="rz" data-rzc="${c}"></span></th>`);
+    for (let c = 0; c < cols; c++) if (!colHidden(sh, c)) h.push(`<th data-col="${c}"${colHidden(sh, c + 1) || (c > 0 && colHidden(sh, c - 1)) ? ' class="hidN" title="옆에 숨긴 열이 있습니다 - 오른쪽 클릭 → 숨기기 취소"' : ""}${c < fz.c ? ` style="left:${G.colX[c]}px;z-index:4"` : ""}>${colName(c)}<span class="rz" data-rzc="${c}"></span></th>`);  // 고정 열의 열 머리 - 가로로 스크롤해도 제 칸 위에 남는다(전에는 머리만 밀려 A 열 위에 D 가 보였다)
     h.push("</tr></thead><tbody>");
     const visN = (a, b, hid) => { let n = 0; for (let i = a; i <= b; i++) if (!hid(sh, i)) n++; return n; };
     const CF = window.NexaSheetX && NexaSheetX.condMap ? NexaSheetX.condMap(sh) : null;  // 조건부 서식(sheetx.js) - 칸 → 덧씌울 서식
     const [r0, r1] = G.win = rowWindow(sh, rows, fz, ms), nVis = visN(0, cols - 1, colHidden) + 1;
     // 넘침(엑셀과 같다) - 줄바꿈 없는 글(숫자·오류 아님)이 칸보다 길면 빈 옆 칸으로 이어 보인다. 왼쪽 정렬은 오른쪽, 오른쪽 정렬은 왼쪽, 가운데는 양쪽.
-    // 값·수식이 있는 칸·병합·숨긴 열·틀 고정 칸에서 멈춘다. 이어진 칸 사이 눈금선은 감춘다(직접 준 테두리는 그대로)
+    // 값·수식이 있는 칸·병합·숨긴 열에서 멈춘다. 이어진 칸 사이 눈금선은 감춘다(직접 준 테두리는 그대로)
+    // 틀 고정 칸(sticky)은 글을 칸 밖으로 내보낼 수 없어(뒤 칸이 덮는다) '조각'으로 그린다 - 이어지는 칸마다 같은 글 상자를 제 자리만큼 밀어 넣고 칸이 잘라 보인다(sl).
+    // 고정 열에서 시작한 글은 고정 경계를 넘어 이어지고(가로로 스크롤하면 스크롤 쪽 조각은 같이 밀려 나간다), 스크롤 쪽 글은 고정 열로 들어가지 않는다
     const rowCells = new Map();
     for (const k of Object.keys(sh.cells)) { const p = parseRef(k); if (p) (rowCells.get(p.r) || rowCells.set(p.r, []).get(p.r)).push(p.c); }
     const filled = (r, c) => { const v = sh.cells[key(r, c)]; if (v == null) return false; if (typeof v !== "object") return v !== ""; return !!v.f || (v.v != null && v.v !== ""); };
     function overflowRow(r) {
-      const ov = new Map(), hideR = new Set();
+      const ov = new Map(), hideR = new Set(), sl = new Map();
       for (const c of rowCells.get(r) || []) {
-        if (c >= cols || colHidden(sh, c) || cover.has(r * 4096 + c) || r < fz.r || c < fz.c) continue;
+        if (c >= cols || colHidden(sh, c) || cover.has(r * 4096 + c)) continue;
         let o = effCell(sh.cells[key(r, c)]); if (CF && CF.has(r * 4096 + c)) o = { ...o, ...CF.get(r * 4096 + c) };
         if (o.wrap || o.shrink || typeof o.v === "number" || typeof o.v === "boolean" || (o.f && isErrStr(o.v))) continue;
         const txt = display(o); if (!txt || /\n/.test(txt)) continue;
         const w0 = G.colX[c + 1] - G.colX[c]; if ([...String(txt)].reduce((n, ch) => n + (ch.charCodeAt(0) > 0x2e7f ? 9 : 4), 0) < w0 - 8) continue;  // 짧은 글은 재지 않는다(한글 등 넓은 글자는 9px 이상)
         let need = textPx(o, txt) + 9 - w0; if (need <= 0) continue;
-        const free = (cc) => cc >= fz.c && cc < cols && !colHidden(sh, cc) && !cover.has(r * 4096 + cc) && !filled(r, cc);
+        const free = (cc) => cc >= (c < fz.c ? 0 : fz.c) && cc < cols && !colHidden(sh, cc) && !cover.has(r * 4096 + cc) && !filled(r, cc) && !sl.has(cc);
         const al = o.align || "left"; let L = c, R = c;
         if (al === "center") { let half = need / 2, h2 = need / 2; while (half > 0 && free(R + 1)) { R++; half -= G.colX[R + 1] - G.colX[R]; } while (h2 > 0 && free(L - 1)) { L--; h2 -= G.colX[L + 1] - G.colX[L]; } }
         else if (al === "right") while (need > 0 && free(L - 1)) { L--; need -= G.colX[L + 1] - G.colX[L]; }
         else while (need > 0 && free(R + 1)) { R++; need -= G.colX[R + 1] - G.colX[R]; }
         if (L === c && R === c) continue;
-        ov.set(c, { L, R });
-        for (let cc = L; cc < R; cc++) hideR.add(cc);
+        ov.set(c, { L, R, o, txt });
+        for (let cc = L; cc < R; cc++) if (cc !== fz.c - 1) hideR.add(cc);  // 고정 경계선은 그대로 둔다
+        if (r < fz.r || c < fz.c) for (let cc = L; cc <= R; cc++) sl.set(cc, c);  // 조각 방식
       }
-      return { ov, hideR };
+      return { ov, hideR, sl };
     }
     const spacer = (a, b) => (G.rowY[b] > G.rowY[a] ? `<tr class="vsp" aria-hidden="true"><td colspan="${nVis}" style="height:${G.rowY[b] - G.rowY[a]}px"></td></tr>` : "");
     for (let r = 0; r < rows; r++) {
@@ -903,16 +906,17 @@
         if (err) cls.push("err");
         if (o.note) cls.push("nt");  // 메모 - 오른쪽 위 빨간 삼각형(엑셀과 같다)
         const hl = o.f && !err && HL_RE.test(o.f);
-        const ovg = OV.ov.get(c), ovS = ovg ? `;width:${G.colX[ovg.R + 1] - G.colX[ovg.L] - 1}px;margin-left:${G.colX[ovg.L] - G.colX[c]}px` : "";
-        if (ovg) { cls.push("ovf"); }
+        const slc = OV.sl.get(c), ovg = OV.ov.get(slc != null ? slc : c), ovS = ovg ? `;width:${G.colX[ovg.R + 1] - G.colX[ovg.L] - 1}px;margin-left:${G.colX[ovg.L] - G.colX[c]}px` : "";
+        if (ovg) cls.push(slc != null ? "ovs" : "ovf");
+        const cvS2 = slc != null && slc !== c ? cellStyle(ovg.o, "txt")[1] : cvS, txt2 = slc != null && slc !== c ? ovg.txt : txt;  // 조각 - 시작 칸의 글·글꼴을 그대로
         {  // 테두리
           const r2 = cm ? cm.r2 : r, c2 = cm ? cm.c2 : c, bb = eB.get(r2 * 4096 + c), br = eR.get(r * 4096 + c2), sh2 = [];
-          if (bb) extra.push(`border-bottom-color:${bb}`); if (br) extra.push(`border-right-color:${br}`); else if (OV.hideR.has(c)) extra.push("border-right-color:transparent");
+          if (bb) extra.push(`border-bottom-color:${bb}`); if (br) extra.push(`border-right-color:${br}`); else if (OV.hideR.has(c)) extra.push(slc != null ? "border-right-width:0" : "border-right-color:transparent");  // 조각은 선 자리(1px)에도 글이 이어지게 선을 없앤다
           if (r === 0 && eT.get(c)) sh2.push(`inset 0 1px 0 ${eT.get(c)}`); if (c === 0 && eL.get(r)) sh2.push(`inset 1px 0 0 ${eL.get(r)}`);
           if (sh2.length) extra.push(`box-shadow:${sh2.join(",")}`);
         }
         h.push(`<td data-r="${r}" data-c="${c}"${span}${cls.length ? ` class="${cls.join(" ")}"` : ""} style="${[tdS, ...extra.filter(Boolean)].filter(Boolean).join(";")}"${o.note ? ` title="${esc(o.note)}"` : err && ERR_WHY[o.v] ? ` title="${esc(o.v + " - " + ERR_WHY[o.v])}"` : hl ? ' title="Ctrl+클릭 = 링크로 이동"' : ""}>`
-          + `<div class="cv${o.wrap ? " wrap" : ""}" style="height:${hh - 1}px;${cvS}${ovS}"><span>${esc(txt)}</span></div></td>`);
+          + `<div class="cv${o.wrap ? " wrap" : ""}" style="height:${hh - 1}px;${cvS2}${ovS}"><span>${esc(txt2)}</span></div></td>`);
       }
       h.push("</tr>");
     }
