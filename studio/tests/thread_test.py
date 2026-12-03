@@ -49,7 +49,8 @@ try:
         except urllib.error.HTTPError as e:
             return e.code, json.loads(e.read() or b"{}")
     st, decks = req("GET", "/api/decks")
-    did = decks[0]["id"]
+    # 데모 덱(id demo · 여러 장)을 쓴다 - 목록 첫 덱으로 고르면, 앞선 시험(smoke)이 실패해 남긴 한 장짜리 덱이 앞에 올 때 흔들렸다(2026-12-03)
+    did = next((d["id"] for d in decks if d["id"] == "demo"), None) or next((d["id"] for d in decks if (d.get("slides") or 0) >= 2), decks[0]["id"])
     st, deck = req("GET", f"/api/deck/{did}")
     sid = deck["slides"][1]["id"]
     st, rs = req("POST", f"/api/requests/{did}", {"action": "add", "status": "open", "slide": sid, "element": "e02", "region": {"kind": "rect", "box": [1, 2, 3, 4]}, "text": "왜 위치가 다른가"})

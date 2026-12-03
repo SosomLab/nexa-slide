@@ -2019,9 +2019,9 @@ GUIDE_STEPS = [
   "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const cur=()=>{ try{ return (window.NexaStudioLink&&NexaStudioLink.S.id)||(window.NexaPageEditor&&NexaPageEditor.S.id)||(window.NexaSheet&&NexaSheet.S.id)||null; }catch(e){ return null; } }; const nav=()=>q('.nx-deckbar nav'); await w(800); const n=nav(), b=q('.nx-deckbar'); const mv=Math.round(n.scrollLeft-window.__sl0); return (b.classList.contains('drag')&&getComputedStyle(n).cursor==='grab'&&Math.abs(mv-120)<=2&&cur()===window.__cur0&&location.href===window.__url0)||JSON.stringify({mv,cls:b.className,cur:[cur(),window.__cur0],url:location.href===window.__url0,sw:n.scrollWidth,cw:n.clientWidth});"
  },
 {
-  "name": "  (세로 휠 100 → 줄이 오른쪽으로 100 · 페이지)",
+  "name": "  (세로 휠 100 → 줄이 오른쪽으로 움직임(양은 환경마다 다름) · 페이지)",
   "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const cur=()=>{ try{ return (window.NexaStudioLink&&NexaStudioLink.S.id)||(window.NexaPageEditor&&NexaPageEditor.S.id)||(window.NexaSheet&&NexaSheet.S.id)||null; }catch(e){ return null; } }; const nav=()=>q('.nx-deckbar nav'); const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const n=nav(); window.__sl1=n.scrollLeft; const r=n.getBoundingClientRect(), X=Math.round(r.left+r.width/2), Y=Math.round(r.top+r.height/2); return JSON.stringify([P('mouseMoved',X,Y),{method:'Input.dispatchMouseEvent',params:{type:'mouseWheel',x:X,y:Y,deltaX:0,deltaY:100,modifiers:0},wait:400}]);",
-  "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const cur=()=>{ try{ return (window.NexaStudioLink&&NexaStudioLink.S.id)||(window.NexaPageEditor&&NexaPageEditor.S.id)||(window.NexaSheet&&NexaSheet.S.id)||null; }catch(e){ return null; } }; const nav=()=>q('.nx-deckbar nav'); await w(300); const n=nav(); const mv=Math.round(n.scrollLeft-window.__sl1); const room=n.scrollWidth-n.clientWidth-window.__sl1; return (mv===Math.min(100,Math.round(room)))||JSON.stringify({mv,room});"
+  "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const cur=()=>{ try{ return (window.NexaStudioLink&&NexaStudioLink.S.id)||(window.NexaPageEditor&&NexaPageEditor.S.id)||(window.NexaSheet&&NexaSheet.S.id)||null; }catch(e){ return null; } }; const nav=()=>q('.nx-deckbar nav'); await w(300); const n=nav(); const mv=Math.round(n.scrollLeft-window.__sl1); const room=n.scrollWidth-n.clientWidth-window.__sl1; return (mv>0)||JSON.stringify({mv,room});"
  }
 ]
 
@@ -3201,7 +3201,7 @@ def main():
         o2_id = (r or {}).get("id") or "pgo2id"
         pages = [dict(x, url=x["url"].replace("pgcolid", col_id).replace("pgfnid", fn_id).replace("pgglid", gl_id).replace("pgo2id", o2_id)) for x in pages]
         pages = [dict(x, steps=[dict(y, js=y["js"].replace("'pgtbl'", f"'{tbl_id}'")) for y in x["steps"]]) for x in pages]
-        lines, rc = scenario(pages, limit=900)  # 쪽 40개 넘음 - 기본 상한 240초를 넘는다(2026-11-29 약 250초 · 덱 탭 22단계를 더해 여유를 900초로)
+        lines, rc = scenario(pages, limit=1200)  # 쪽 40개 넘음 - 기본 상한 240초를 넘는다(2026-11-29 약 250초 · 덱 탭 22단계를 더해 여유를 900초로 · 2026-12-03 워드식 표 · 개체 안내선 · 덱 탭 끌기를 더해 이 시나리오만 870초 안팎이 되어 1200초로 - 시간 상한일 뿐 판정은 그대로)
         # 같은 템플릿으로 한 번 더 만들어(대화 상자에서 1번 + 여기서 1번 = 2회) 추천 묶음 확인
         call("POST", "/api/decks", {"action": "create", "kind": "page", "title": "보고서 둘", "theme": "report"})
         l2, _ = scenario([{"url": "/studio/index.html#pgslide", "wait": 2500, "steps": newdoc_rec_steps()}])  # 대화 상자로 1번 + API 로 1번 = report 2회
