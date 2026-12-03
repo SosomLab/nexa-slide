@@ -136,7 +136,7 @@
       const onKey = (e) => {  // Esc = 메뉴만 닫는다(화면의 다른 Esc 동작 - 선택 풀기 등 - 으로 넘기지 않는다). 입력 칸이 든 메뉴(색 창 등)는 제 처리에 맡긴다
         if (!m.isConnected) { window.removeEventListener("keydown", onKey, true); return; }
         if (e.isComposing || (e.target && e.target.closest && e.target.closest(".menu input, .menu textarea, .menu select"))) return;
-        if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); window.removeEventListener("keydown", onKey, true); closeMenu(); return; }
+        if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); window.removeEventListener("keydown", onKey, true); closeMenu(); if (opts.menuAfterEsc) opts.menuAfterEsc(); return; }  // menuAfterEsc - 화면이 초점을 제자리로 돌릴 기회(시트 격자 등)
         // 키 이동(세 화면 같은 동작) - ↓ ↑ Home End 로 항목을 옮기고 Enter 로 고른다. → = 묶음 열기 · ← = 묶음에서 돌아가기. 꺼진 항목은 건너뛴다.
         // Enter · → · ← 는 키로 항목을 짚은 뒤에만 받는다(짚지 않았으면 화면의 원래 키 동작 그대로)
         if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
