@@ -352,6 +352,8 @@ def _check_blocks(bs, where, styles, depth=0):
                 return f"{w}: 표 line = {{c: #RRGGBB, w: 0.25~6(pt)}}"
             if "pad" in b and not (num(b["pad"]) and 0 <= b["pad"] <= 10):
                 return f"{w}: 표 pad 는 0~10(mm · 칸 여백)"
+            if "indent" in b and not (num(b["indent"]) and 0 < b["indent"] <= 100):
+                return f"{w}: 표 indent 는 0 초과 100 이하(mm · 왼쪽에서 들여쓰기 - 없애려면 필드를 뺀다)"
             if "band" in b and b["band"] is not True:
                 return f"{w}: 표 band = true(줄무늬 - 끄려면 필드를 뺀다)"
             if "headFill" in b and not hexc(b["headFill"]):

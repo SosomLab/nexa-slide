@@ -308,6 +308,7 @@
   }
   /** 고른 칸들의 테두리 - how: clear(표의 테두리 그대로) · none(선 없음) · box(고른 범위의 바깥을 굵게) · bottom(범위의 아래를 굵게) */
   function setCellBorders(x, ids, how) {
+    if (ids.length > 1 && S.csel && S.csel.loose) { for (const id of ids) setCellBorders(x, [id], how); return x; }  // 떨어진 칸 - 감싸는 직사각형이 아니라 칸마다(워드와 같다)
     const want = new Set(ids), bx = cellBoxes(x).filter((y) => want.has(y.c.id)); if (!bx.length) return x;
     const r0 = Math.min(...bx.map((y) => y.r)), r1 = Math.max(...bx.map((y) => y.r + y.rs)), c0 = Math.min(...bx.map((y) => y.col)), c1 = Math.max(...bx.map((y) => y.col + y.cs));
     for (const y of bx) {
@@ -320,6 +321,7 @@
   }
   /** 고른 칸들의 그 변(where: box 바깥 · inner 안쪽 · all 모두 · top · bottom · left · right)에 선 모양 st({w, c, dash})을 건다 - 워드의 "테두리"와 같은 자리 */
   function setCellBordersX(x, ids, where, st) {
+    if (ids.length > 1 && S.csel && S.csel.loose) { for (const id of ids) setCellBordersX(x, [id], where, st); return x; }  // 떨어진 칸 - 칸마다
     const want = new Set(ids), bx = cellBoxes(x).filter((y) => want.has(y.c.id)); if (!bx.length) return x;
     const r0 = Math.min(...bx.map((y) => y.r)), r1x = Math.max(...bx.map((y) => y.r + y.rs)), c0 = Math.min(...bx.map((y) => y.col)), c1 = Math.max(...bx.map((y) => y.col + y.cs));
     for (const y of bx) {
@@ -341,6 +343,14 @@
       if (e.button !== 0) return;
       const td = tdOf(e); if (!td) return;
       if (e.shiftKey && cur !== ed && S.cell && S.cell.tid === b.id && S.cell.cid !== td.dataset.id) { e.preventDefault(); setCellRange(b.id, S.cell.cid, td.dataset.id); return; }
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && !S.printing) {  // Ctrl+누름 = 떨어진 칸을 하나씩 더하거나 뺀다(워드와 같다)
+        e.preventDefault();
+        const id = td.dataset.id, base = S.csel && S.csel.tid === b.id ? S.csel.ids.slice() : cur !== ed && S.cell && S.cell.tid === b.id ? [S.cell.cid] : [];
+        const ids = base.includes(id) ? base.filter((x) => x !== id) : [...base, id];
+        if (cur === ed || !S.cell || S.cell.tid !== b.id || !ids.includes(S.cell.cid)) focusCellEdge(ids.length ? ids[ids.length - 1] : id, "end");  // 키(서식 · Delete · Esc)가 이 표로 오게 초점은 고른 칸 가운데에
+        S.csel = ids.length > 1 ? { tid: b.id, ids, a: ids[0], loose: true } : null;  // loose = 직사각형이 아닐 수 있다(행·열 줄 수 계산에는 쓰지 않는다)
+        drawCellRange(); updTools(); renderProps(true); return;
+      }
       if (S.csel) { clearCellRange(); renderProps(true); }
       anchor = td.dataset.id;
       if (e.target === td && !S.printing) { e.preventDefault(); focusCellEdge(td.dataset.id, "end"); updTools(); renderProps(true); }  // 글 아래 빈 자리(최소 높이로 높아진 행) - 칸 글 끝에 커서(워드와 같다)
@@ -504,6 +514,7 @@
         <label>테두리</label>${seg("pt-border", [["all", "모든 칸"], ["inner-v", "세로선만"], ["none", "없음"]], t.border || "all")}
         <label>너비</label><input type="number" min="10" max="100" step="5" data-ptn="width" value="${Math.round(+t.width >= 10 && +t.width < 100 ? t.width : 100)}" title="본문 너비에 대한 %(100 = 본문 너비에 맞춤)">
         <label>정렬</label>${seg("pt-align", [["left", "왼쪽"], ["center", "가운데"], ["right", "오른쪽"]], t.align === "center" || t.align === "right" ? t.align : "left")}
+        <label>들여쓰기(mm)</label><input type="number" min="0" max="100" step="1" data-ptn="indent" value="${+t.indent > 0 ? t.indent : 0}"${t.align === "center" || t.align === "right" ? " disabled" : ""} title="왼쪽 정렬 표를 본문 왼쪽에서 띄운다(0 = 없음 · 가운데·오른쪽 정렬에서는 쓰지 않는다)">
         <label>선 굵기(pt)</label><input type="number" min="0.25" max="6" step="0.25" data-ptn="linew" value="${t.line && +t.line.w > 0 ? t.line.w : 0.5}" title="표의 모든 선 굵기(기본 0.5pt)">
         <label>선 색</label>${moreColor(seg("pt-linec", withNow([["", "기본"], ["#333333", "검정"], ["#bbbbbb", "옅게"]], (t.line && t.line.c) || ""), (t.line && t.line.c) || ""), "pt-linec", t.line && t.line.c)}
         <label>칸 여백(mm)</label><input type="number" min="0" max="10" step="0.5" data-ptn="pad" value="${typeof t.pad === "number" ? t.pad : ""}" placeholder="기본" title="칸 안쪽 여백(네 변 같게) - 비우면 기본">
@@ -574,7 +585,8 @@
   function tablePropInput(d, value) {
     const cc = curCell(); if (!cc) return;
     const { t, ri, col } = cc, tid = t.id, keep = S.cell.cid, ch = (fn) => changeTable(tid, fn, keep, true), v = +value;
-    if (d.ptn === "width") { if (!isFinite(v)) return; const w = Math.max(10, Math.min(100, Math.round(v))); ch((x) => { if (w >= 100) delete x.width; else x.width = w; return x; }); }
+    if (d.ptn === "indent") ch((x) => { if (String(value).trim() && isFinite(v) && v > 0) x.indent = r1(Math.min(100, v)); else delete x.indent; return x; });
+    else if (d.ptn === "width") { if (!isFinite(v)) return; const w = Math.max(10, Math.min(100, Math.round(v))); ch((x) => { if (w >= 100) delete x.width; else x.width = w; return x; }); }
     else if (d.ptn === "rowh") ch((x) => { if (String(value).trim() && isFinite(v) && v > 0) x.rows[ri].h = r1(Math.min(250, v)); else delete x.rows[ri].h; return x; });
     else if (d.ptn === "linew") ch((x) => { const l = { ...(x.line || {}) }; if (isFinite(v) && v > 0 && Math.abs(v - 0.5) > 1e-6) l.w = Math.max(0.25, Math.min(6, Math.round(v * 4) / 4)); else delete l.w; if (Object.keys(l).length) x.line = l; else delete x.line; return x; });
     else if (d.ptn === "pad") ch((x) => { if (String(value).trim() && isFinite(v) && v >= 0) x.pad = Math.min(10, r1(v)); else delete x.pad; return x; });
@@ -720,7 +732,7 @@
   }
   /** 고른 범위(없으면 그 칸 하나)가 차지하는 격자 - 행 r0~r1(끝 제외) · 열 c0~c1(끝 제외) · rows = 행 수 · cols = 열 수 */
   function spanFor(t, cid) {
-    const ids = S.csel && S.csel.tid === t.id && S.csel.ids.includes(cid) ? new Set(S.csel.ids) : new Set([cid]);
+    const ids = S.csel && !S.csel.loose && S.csel.tid === t.id && S.csel.ids.includes(cid) ? new Set(S.csel.ids) : new Set([cid]);  // 떨어진 선택(loose)은 줄 수를 세지 않는다 - 그 칸 한 줄
     const bx = cellBoxes(t).filter((x) => ids.has(x.c.id)); if (!bx.length) return null;
     const r0 = Math.min(...bx.map((x) => x.r)), r1 = Math.max(...bx.map((x) => x.r + x.rs)), c0 = Math.min(...bx.map((x) => x.col)), c1 = Math.max(...bx.map((x) => x.col + x.cs));
     return { r0, r1, c0, c1, rows: r1 - r0, cols: c1 - c0 };
