@@ -45,4 +45,6 @@ def main():
 
 
 if __name__ == "__main__":
+    import sessguard
+    sessguard.refuse("update_launcher")
     main()

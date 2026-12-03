@@ -246,6 +246,7 @@ B-1·B-2 는 기존 동작을 바꾸지 않는다. B-3 부터 새 기능. 각 �
 | B-1 ~ B-6 웹 세션(시작·턴·SSE·화면·문서) | 완료, 운영 중 |
 | 웹 검색 허용(`sessionAllowWeb`) | 완료(0.19.0). 운영 실제 시험은 아직 — 대상 요청이 웹 없이 먼저 처리됨. 새 요청으로 시험 필요 |
 | git 기록·push·저장소 루트(`sessionAllowGit`·`sessionAllowPush`·`sessionRepoRoot`) | 완료(0.20.0)·**운영 실사용 통과**(SQL 교재 s12: 루트 작업일지 수정 → 브랜치 커밋(Requested-by) → main 병합 → push). 전역 3개는 사용자가 켜 둠 |
+| 권한 굳히기(권한 파일 작업 공간 밖 · 보호 파일 · 관리 명령 가드 · 실행기 허용 목록) · 추가 읽기 폴더 · 도구 실행(`sessionAllowSources` · `sessionAllowTools` · engine-request #33) | 완료(0.25.133) - [session-hardening.md](session-hardening.md) |
 | 요청 첨부·미리보기(C-1) · 표시 언어(C-2) · 라이트박스 | 완료(0.19.0) |
 | 후속 요청(대화) · 여러 요소 메모(`elements`) | 완료(0.19.1 · 0.21.3) |
 | 세션 식별자(`--session-id`/`--resume`, 배지·#id 표시 이름·턴 전 안내) · 상태 자동 갱신 · 승인 대기 알림 | 완료(0.21.0 · 0.21.1 · 0.21.5) |

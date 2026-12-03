@@ -217,4 +217,6 @@ def main():
 
 
 if __name__ == "__main__":
+    import sessguard
+    sessguard.refuse("service", ok=sys.argv[1:2] in (["status"], ["url"]))
     sys.exit(main())

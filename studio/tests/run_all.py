@@ -93,6 +93,8 @@ TESTS = [  # (이름, 실행, 설명, claude 필요)
     ("chart", [sys.executable, "chart_test.py"], "차트(0.22.13) - 누적 가로·100% 누적·콤보(보조 축)·축 제목·숫자 형식 PPTX XML·render.js", False),
     ("docstruct", [sys.executable, "docstruct_test.py"], "문서 구조·마무리(0.22.11) - 숨김·섹션·문서 속성·테두리 점선·액자 색·SVG·글 표기(취소선·첨자·형광펜·글자 링크) PPTX XML·render.js", False),
     ("race", [sys.executable, "race_test.py"], "서버 시작 경쟁(잠금)", False),
+    ("sessguard", [sys.executable, "session_guard_test.py"], "웹 세션 권한 굳히기(7ea9566) - 권한 파일 작업 공간 밖 · 보호 파일 deny · 관리 명령 가드(sessguard) · 실행기 허용 목록 · 엔진 위치 고정", False),
+    ("sessgrants", [sys.executable, "session_grants_test.py"], "웹 세션 추가 읽기 폴더 · 도구 실행 권한(engine-request #33 · 8758f12) - 등록 CLI · 서버 검증 · 권한 파일 · --add-dir · tool 고정 파일 해시", False),
     ("c4", [sys.executable, "c4_doc_test.py"], "웹 세션이 첨부 Word·Excel·PDF 를 읽어 답하는 실제 턴(claude · 표본 문서 NEXA_TEST_DOCS)", True),
     ("thread", [sys.executable, "thread_test.py"], "후속 요청(대화) 문맥·턴 프롬프트", False),
     ("c3", [sys.executable, "c3_git_test.py"], "웹 세션 git·push·저장소 루트 권한(허용) + 실제 턴(claude)", True),
