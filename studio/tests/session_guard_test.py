@@ -120,8 +120,10 @@ if d:
     sd, ws = Path(d["dir"]).resolve(), Path(d["ws"]).resolve()
     check("권한 파일 폴더가 작업 공간 밖(사용자 폴더 안)", ws not in sd.parents and sd != ws and USER.resolve() in sd.parents, d["dir"])
     deny, allow = d["s"]["permissions"]["deny"], d["s"]["permissions"]["allow"]
-    for rel in ("nexa.py", ".env", "nexa-slide.json", "nexa-slide.local.json", ".claude/**", "out/.studio/**"):
+    for rel in ("nexa.py", ".env", "nexa-slide.json", "nexa-slide.local.json", ".claude/**", "out/.studio/sessions/**", "out/.studio/wsession.json", "out/.studio/server.json", "out/.studio/*.lock"):
         check(f"보호 파일 deny: {rel}", f"Edit(./{rel})" in deny and f"Write(./{rel})" in deny, deny)
+    # 상태 폴더 전체를 막으면 세션이 편집 사본(draft-<덱>.json)·엔진 요청 본문을 못 써 덱을 못 고친다(2026-12-04 실제 턴에서 드러남)
+    check("상태 폴더 전체는 막지 않는다(편집 사본·엔진 요청 본문 자리)", not [x for x in deny if x.endswith("(./out/.studio/**)")] and not [x for x in deny if "draft" in x or "engine-request" in x], deny)
     check("내용 쓰기 허용은 그대로(Edit(./**))", "Edit(./**)" in allow and "Write(./**)" in allow)
     check("세션 환경에 엔진 위치(NEXA_SLIDE_HOME = 이 엔진)", Path(d["home"].get("NEXA_SLIDE_HOME", "x")).resolve() == STUDIO.parent.resolve(), d["home"])
 
