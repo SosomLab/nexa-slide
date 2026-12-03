@@ -88,3 +88,5 @@ header .sp { flex: 1; }
 .pp .pseg button { border: 0; border-radius: 8px; background: var(--tone2); padding: 4px 9px; font: inherit; cursor: pointer; }
 .pp .pseg button.on { background: var(--ink); color: #fff; }
 .pp .full { grid-column: 1 / -1; }
+/* 끌 때의 안내선(공용 nexa-objects attach 의 showGuides - 페이지 개체 · 시트 그림·도형). 슬라이드의 #ov .guide 와 같은 모양 */
+.nx-guide { position: absolute; border-left: 1px dashed var(--err, #ba1a1a); border-top: 1px dashed var(--err, #ba1a1a); pointer-events: none; z-index: 30; }
