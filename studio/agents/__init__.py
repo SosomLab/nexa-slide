@@ -55,7 +55,11 @@ def effective(ws_cfg=None):
 
 
 WEB_TOOLS = ("WebFetch", "WebSearch")  # 세션 단위 웹 검색 허용 때만 열리는 도구(curl·wget·powershell 은 여전히 막는다)
-GRANT_KEYS = {"web": "sessionAllowWeb", "git": "sessionAllowGit", "push": "sessionAllowPush", "root": "sessionRepoRoot"}
+GRANT_KEYS = {"web": "sessionAllowWeb", "git": "sessionAllowGit", "push": "sessionAllowPush", "root": "sessionRepoRoot",
+              "sources": "sessionAllowSources", "tools": "sessionAllowTools"}  # sources·tools = 작업 공간별 등록(session_grants.py)이 있어야 한다 - engine-request #33
+SESSION_GRANTS = ("git", "push", "root", "sources", "tools")  # 세션 시작 때 고르는 권한(web 은 allowWeb 로 따로 간다) - 서버·허브·세션이 이 목록 하나를 쓴다
+GRANT_LABEL = {"git": "git 기록", "push": "push", "root": "저장소 루트 접근", "sources": "추가 읽기 폴더", "tools": "도구 실행"}
+GRANT_SWITCHES = tuple(GRANT_KEYS.values())  # 전역 스위치 키(사용자 설정) - 바꾸면 접근 로그에 남는다
 # git 기록 허용 - 로컬 기록만(조회는 원래 허용). push 허용은 외부 전송이라 따로
 GIT_ALLOW = ["Bash(git status*)", "Bash(git diff*)", "Bash(git log*)", "Bash(git show*)", "Bash(git rev-parse *)", "Bash(git add *)", "Bash(git commit *)",
              "Bash(git switch *)", "Bash(git checkout *)", "Bash(git merge *)", "Bash(git branch*)", "Bash(git stash*)", "Bash(git tag*)"]
@@ -85,6 +89,15 @@ def git_grants(perms, grants, repo_root=None):
         r = claude_path(repo_root)
         perms["allow"] += [f"Read({r}/**)", f"Edit({r}/**)", f"Write({r}/**)"]
         perms["deny"] += [f"Edit({r}/.git/**)", f"Write({r}/.git/**)"]  # 저장소 내부 파일은 git 명령으로만
+    return perms
+
+
+def source_grants(perms, sources):
+    """추가 읽기 폴더 - 읽기만 연다(제자리). --add-dir 는 편집 범위까지 넓히므로 그 폴더의 Edit·Write 를 deny 로 막는다(deny 가 먼저 평가된다)."""
+    for p in sources or []:
+        r = claude_path(p)
+        perms["allow"] += [x for x in (f"Read({r}/**)",) if x not in perms["allow"]]
+        perms["deny"] += [x for x in (f"Edit({r}/**)", f"Write({r}/**)") if x not in perms["deny"]]
     return perms
 
 

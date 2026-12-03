@@ -94,7 +94,9 @@ try:
     st, s = admin("POST", BASE + "/api/project", {"action": "session", "op": "start", "path": str(ws), "agent": "claude", "model": "haiku", "allowWeb": True})
     check("관리자 claude + allowWeb 시작 → ready · allowWeb true", st == 200 and s.get("state") == "ready" and s.get("allowWeb") is True, (st, s))
     cfg = json.loads((ws / "nexa-slide.json").read_text("utf-8"))
-    sp = ws / cfg.get("out", "out") / ".studio" / "sessions" / "claude-settings.json"
+    sys.path.insert(0, str(STUDIO))
+    sp = USER / "hub" / ".studio" / "wsettings" / f"{__import__('hub').ws_id(ws)}.json"  # 권한 파일은 작업 공간 밖(7ea9566 - 전에는 <out>/.studio/sessions/claude-settings.json)
+    check("  권한 파일이 작업 공간 안에 없음(옛 자리)", not (ws / cfg.get("out", "out") / ".studio" / "sessions" / "claude-settings.json").exists())
     perms = json.loads(sp.read_text("utf-8"))["permissions"]
     check("  권한 JSON: WebSearch·WebFetch 가 allow 에, deny 에 없음", all(x in perms["allow"] for x in ("WebSearch", "WebFetch")) and not any(x in perms["deny"] for x in ("WebSearch", "WebFetch")), perms)
     check("  권한 JSON: curl·mcp__* 는 여전히 deny", "Bash(curl *)" in perms["deny"] and "mcp__*" in perms["deny"], perms["deny"])

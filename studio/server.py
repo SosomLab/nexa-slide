@@ -116,6 +116,7 @@ import sheet_struct  # noqa: E402
 import ledger  # noqa: E402
 import hub  # noqa: E402
 import share  # noqa: E402
+import agents  # noqa: E402 - 세션 권한 목록(SESSION_GRANTS · GRANT_SWITCHES)
 sys.path.insert(0, str(STUDIO.parent / "docs" / "research" / "review"))
 try:  # 템플릿 검토(검토 등록부) — 시작 페이지 메뉴 "템플릿 검토"(/review)
     import review_server as review  # noqa: E402
@@ -1935,10 +1936,10 @@ class H(BaseHTTPRequestHandler):
         try:
             if act == "start":
                 allow_web = bool(b.get("allowWeb"))
-                grants = [g for g in (b.get("grants") or []) if g in ("git", "push", "root")]
+                grants = [g for g in (b.get("grants") or []) if g in agents.SESSION_GRANTS]
                 if (allow_web or grants) and not self._can_allow_web():
                     self._event = f"{ws.p.kind}.session.denied"
-                    self.err(403, "웹 검색·git·저장소 루트 권한은 관리자만 고를 수 있다")
+                    self.err(403, "웹 검색·git·저장소 루트·추가 읽기 폴더·도구 실행 권한은 관리자만 고를 수 있다")
                     return True
                 info = ws.start(b.get("agent"), b.get("model"), who, allow_web=allow_web, grants=grants)
                 self._event = f"{ws.p.kind}.session.start:{info['agent']}:{info['model']}" + (":web" if info.get("allowWeb") else "") + "".join(f":{g}" for g in info.get("grants") or [])
@@ -2269,7 +2270,7 @@ class H(BaseHTTPRequestHandler):
     def api_post_project(self, _, q):
         b = self.body_json() or {}
         if b.get("action") == "session":  # 허브에서 작업 공간 세션 켜기·끄기·모델(꺼진 서버면 먼저 띄운다) - 로그인 사용자 누구나
-            self._event = f"session.{b.get('op')}:{Path(str(b.get('path') or '')).name}" + (":web" if b.get("allowWeb") else "") + "".join(f":{g}" for g in (b.get("grants") or []) if g in ("git", "push", "root"))
+            self._event = f"session.{b.get('op')}:{Path(str(b.get('path') or '')).name}" + (":web" if b.get("allowWeb") else "") + "".join(f":{g}" for g in (b.get("grants") or []) if g in agents.SESSION_GRANTS)
             return self.hub_call(hub.session_ws, b.get("path"), b.get("op"), b.get("agent"), b.get("model"), self.user, self.role, b.get("saveAs"), bool(b.get("allowWeb")), b.get("grants"))
         if b.get("action") == "open" and not HUB and b.get("path") and Path(b["path"]).resolve() == WORKSPACE:
             hub.remember(WORKSPACE, CONFIG.get("title", WORKSPACE.name))
@@ -2296,7 +2297,7 @@ class H(BaseHTTPRequestHandler):
         if any(k in b for k in hub.SESSION_KEYS) and self.role != "admin":  # AI 세션 전역 기본은 관리자만(결정 1)
             self._event = "settings.denied"
             return self.err(403, "AI 세션 전역 설정은 관리자만 바꿀 수 있다")
-        flips = [f"{k}:{'on' if b.get(k) else 'off'}" for k in ("sessionAllowWeb", "sessionAllowGit", "sessionAllowPush", "sessionRepoRoot") if k in b]
+        flips = [f"{k}:{'on' if b.get(k) else 'off'}" for k in agents.GRANT_SWITCHES if k in b]
         if flips:  # 보안에 닿는 설정은 접근 로그에 남긴다
             self._event = "settings." + ",".join(flips)
 
@@ -3089,4 +3090,6 @@ def main():
 
 
 if __name__ == "__main__":
+    import sessguard
+    sessguard.refuse("server")
     main()
