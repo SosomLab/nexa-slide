@@ -2526,6 +2526,7 @@
     if (!(await loadDeck())) return;
     document.title = `${S.deck.title || S.id} - 페이지`;
     $("#docTitle").value = S.deck.title || "";
+    $("#docTitle").onkeydown = (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); e.target.blur(); } else if (e.key === "Escape") { e.target.value = S.deck.title || ""; e.target.blur(); } };  // Enter = 바로 반영 · Esc = 그만두기(전에는 다른 곳을 눌러야 반영됐다)
     $("#docTitle").onchange = (e) => { const t = e.target.value.trim(); if (!t || t === S.deck.title) { e.target.value = S.deck.title || ""; return; } snapshot("format"); S.deck.title = t; document.title = `${t} - 페이지`; afterChange(true); };
     layout();
     syncEndnotes();  // 밖(AI·가져오기)에서 미주를 단 문서 - 묶음을 그리기 전에 맞춘다(다음 저장에 함께 나간다)
