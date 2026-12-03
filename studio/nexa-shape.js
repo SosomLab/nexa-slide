@@ -67,26 +67,30 @@
   const more = (html, key, now) => html.replace(/<\/div>$/, `<button type="button" data-ns-more="${key}" data-now="${esc(now || "")}" title="다른 색 고르기(표준 색 · 직접 고르기)">색…</button></div>`);
   const num = (key, v, step, min, max) => `<input type="number" data-ns="${key}" step="${step || 1}"${min !== undefined ? ` min="${min}"` : ""}${max !== undefined ? ` max="${max}"` : ""} value="${esc(v)}">`;
 
-  /** 속성 칸(순서 = 채움 → 채움 투명도 → 선 → 선 색 → 선 굵기 → 굵기(pt) → 선 투명도 → 회전 → 모서리 → 그림자) */
+  /** 속성 칸(순서 = 채움 → 채움 투명도 → 선 → 선 색 → 선 굵기 → 굵기(pt) → 선 투명도 → 회전 → 모서리 → 그림자)
+   *  opt: unit "mm" | "px"(모서리) · tokens [[값, 이름]…](선 색 단추에 더함) · lwUnit 굵기 단위 이름(기본 pt - 슬라이드는 px) ·
+   *       no [칸…] 숨길 칸 · only [칸…] 이 칸만(칸 이름 = fill · falpha · line(선 · 선 색 · 굵기 묶음) · lalpha · rot · radius · shadow) - 화면 고유 칸을 사이에 끼울 때 나눠 부른다
+   *  o.fillOther = 공용 모형으로 못 옮긴 채움(그라데이션 등)이 있다 - '없음' 대신 꺼진 '그라데이션' 단추가 켜진 것으로 보인다 */
   function rows(o, opt = {}) {
-    const lined = isLine(o), closed = CLOSED.includes(o.shape), ln = lineOf(o), unit = opt.unit === "px" ? "px" : "mm";
+    const lined = isLine(o), closed = CLOSED.includes(o.shape), ln = lineOf(o), unit = opt.unit === "px" ? "px" : "mm", lwUnit = opt.lwUnit || "pt";
+    const show = (k) => (opt.only ? opt.only.includes(k) : !(opt.no || []).includes(k));
     const fillNow = base6(o.fill), lcNow = ln && same(base6(ln.c), "#333333") ? "" : ln ? base6(ln.c) : "";
     const fills = [["", "없음"], ["#ffffff", "흰색"], ["#eeeeee", "회색"], ["#fff59d", "노랑"]];
     const lcs = [["", "검정"], ...(opt.tokens || []), ["#999999", "회색"]];
     const defRadius = o.shape === "round" ? (unit === "px" ? Math.round(Math.min(+o.w || 0, +o.h || 0) / 6) : r1(Math.min(+o.w || 0, +o.h || 0) / 6)) : 0;
     let h = "";
-    if (closed) h += `<label>채움</label>${more(seg("fill", withNow(fills, fillNow), fillNow), "fill", o.fill)}`;
-    if (closed && HEX.test(o.fill || "")) h += `<label>채움 투명도(%)</label>${num("falpha", alphaPct(o.fill), 5, 0, 100)}`;
-    h += `<label>선</label>${seg("dash", [...(lined ? [] : [["none", "없음"]]), ["solid", "실선"], ["dash", "긴 점선"], ["dot", "점선"]], ln === null ? "none" : ln.dash || "solid")}`;
-    if (ln !== null) {
+    if (closed && show("fill")) h += `<label>채움</label>${more(seg("fill", withNow(fills, o.fillOther ? "" : fillNow), o.fillOther ? "\u0000" : fillNow).replace(/<\/div>$/, o.fillOther ? `<button type="button" class="on" disabled title="그라데이션·투명도 채움 - 색을 고르면 단색으로 바뀐다">그라데이션</button></div>` : "</div>"), "fill", o.fillOther ? "" : o.fill)}`;
+    if (closed && show("falpha") && HEX.test(o.fill || "")) h += `<label>채움 투명도(%)</label>${num("falpha", alphaPct(o.fill), 5, 0, 100)}`;
+    if (show("line")) h += `<label>선</label>${seg("dash", [...(lined ? [] : [["none", "없음"]]), ["solid", "실선"], ["dash", "긴 점선"], ["dot", "점선"]], ln === null ? "none" : ln.dash || "solid")}`;
+    if (ln !== null && show("line")) {
       h += `<label>선 색</label>${more(seg("lc", withNow(lcs, lcNow), lcNow), "lc", ln.c)}`;
       h += `<label>선 굵기</label>${seg("lw", [["0.5", "가늘게"], ["1", "보통"], ["2", "굵게"]], String(ln.w === undefined ? 1 : ln.w))}`;
-      h += `<label>굵기(pt)</label>${num("lw", ln.w === undefined ? 1 : ln.w, 0.25, 0, 20)}`;
-      if (!ln.c || HEX.test(ln.c)) h += `<label>선 투명도(%)</label>${num("lalpha", alphaPct(ln.c), 5, 0, 100)}`;
+      h += `<label>굵기(${lwUnit})</label>${num("lw", ln.w === undefined ? 1 : ln.w, 0.25, 0, 20)}`;
+      if (show("lalpha") && (!ln.c || HEX.test(ln.c))) h += `<label>선 투명도(%)</label>${num("lalpha", alphaPct(ln.c), 5, 0, 100)}`;
     }
-    if (!lined) h += `<label>회전(°)</label>${num("rot", o.rot || 0, 1)}`;
-    if (o.shape === "rect" || o.shape === "round") h += `<label>모서리(${unit})</label>${num("radius", typeof o.radius === "number" ? o.radius : defRadius, unit === "px" ? 1 : 0.5, 0)}`;
-    if (!lined) h += `<label>그림자</label>${seg("shadow", [["", "없음"], ["1", "있음"]], o.shadow === true ? "1" : "")}`;
+    if (!lined && show("rot")) h += `<label>회전(°)</label>${num("rot", o.rot || 0, 1)}`;
+    if ((o.shape === "rect" || o.shape === "round") && show("radius")) h += `<label>모서리(${unit})</label>${num("radius", typeof o.radius === "number" ? o.radius : defRadius, unit === "px" ? 1 : 0.5, 0)}`;
+    if (!lined && show("shadow")) h += `<label>그림자</label>${seg("shadow", [["", "없음"], ["1", "있음"]], o.shadow === true ? "1" : "")}`;
     return h;
   }
 
