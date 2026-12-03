@@ -106,6 +106,10 @@ def main(argv=None):
     if "--" in argv:
         i = argv.index("--")
         argv, rest = argv[:i], argv[i + 1:]
+    for flag in ("-W", "--workspace"):  # 하위 명령 뒤에 적어도 되게(안내문이 그렇게 적는다) - 앞으로 옮긴다
+        if flag in argv[1:] and argv.index(flag) + 1 < len(argv):
+            i = argv.index(flag)
+            argv = [flag, argv[i + 1]] + argv[:i] + argv[i + 2:]
     ap = argparse.ArgumentParser(description="웹 세션에 열 수 있는 추가 읽기 폴더·도구 등록(관리자)")
     ap.add_argument("-W", "--workspace", default=os.environ.get("NEXA_SLIDE_WORKSPACE") or ".")
     sub = ap.add_subparsers(dest="cmd", required=True)
