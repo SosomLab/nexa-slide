@@ -862,7 +862,8 @@
         let o = effCell(sh.cells[key(r, c)]); if (CF && CF.has(r * 4096 + c)) o = { ...o, ...CF.get(r * 4096 + c) };
         if (o.wrap || o.shrink || typeof o.v === "number" || typeof o.v === "boolean" || (o.f && isErrStr(o.v))) continue;
         const txt = display(o); if (!txt || /\n/.test(txt)) continue;
-        const w0 = G.colX[c + 1] - G.colX[c]; if ([...String(txt)].reduce((n, ch) => n + (ch.charCodeAt(0) > 0x2e7f ? 9 : 4), 0) < w0 - 8) continue;  // 짧은 글은 재지 않는다(한글 등 넓은 글자는 9px 이상)
+        const w0 = G.colX[c + 1] - G.colX[c]; const em = (+o.size || (T && +T.size) || 11) * 4 / 3;  // 글자 크기(px)
+        if ([...String(txt)].reduce((n, ch) => n + (ch.charCodeAt(0) > 0x2e7f ? em * 1.15 : em * 0.8), 0) < w0 - 8) continue;  // 분명히 들어가는 짧은 글은 재지 않는다 - 폭의 **위쪽** 어림(전에는 아래쪽 어림(한글 9px)이라 '보통 글 gy 프로' 같은 글이 넘치는데도 건너뛰었다)
         let need = textPx(o, txt) + 9 - w0; if (need <= 0) continue;
         const free = (cc) => cc >= (c < fz.c ? 0 : fz.c) && cc < cols && !colHidden(sh, cc) && !cover.has(r * 4096 + cc) && !filled(r, cc) && !sl.has(cc);
         const al = o.align || "left"; let L = c, R = c;
@@ -908,6 +909,8 @@
         const hl = o.f && !err && HL_RE.test(o.f);
         const slc = OV.sl.get(c), ovg = OV.ov.get(slc != null ? slc : c), ovS = ovg ? `;width:${G.colX[ovg.R + 1] - G.colX[ovg.L] - 1}px;margin-left:${G.colX[ovg.L] - G.colX[c]}px` : "";
         if (ovg) cls.push(slc != null ? "ovs" : "ovf");
+        const so = slc != null && slc !== c ? ovg.o : o, fpx = (+so.size || (T && +T.size) || 11) * 4 / 3;
+        const lhS = !so.wrap && fpx * 1.5 > hh - 1 ? `;line-height:${hh - 1}px` : "";  // 큰 글자 - 줄 상자가 칸보다 크면 위가 잘린다 → 줄 높이를 칸에 맞춘다(엑셀처럼 글자만 들어가면 보인다)
         const cvS2 = slc != null && slc !== c ? cellStyle(ovg.o, "txt")[1] : cvS, txt2 = slc != null && slc !== c ? ovg.txt : txt;  // 조각 - 시작 칸의 글·글꼴을 그대로
         {  // 테두리
           const r2 = cm ? cm.r2 : r, c2 = cm ? cm.c2 : c, bb = eB.get(r2 * 4096 + c), br = eR.get(r * 4096 + c2), sh2 = [];
@@ -916,7 +919,7 @@
           if (sh2.length) extra.push(`box-shadow:${sh2.join(",")}`);
         }
         h.push(`<td data-r="${r}" data-c="${c}"${span}${cls.length ? ` class="${cls.join(" ")}"` : ""} style="${[tdS, ...extra.filter(Boolean)].filter(Boolean).join(";")}"${o.note ? ` title="${esc(o.note)}"` : err && ERR_WHY[o.v] ? ` title="${esc(o.v + " - " + ERR_WHY[o.v])}"` : hl ? ' title="Ctrl+클릭 = 링크로 이동"' : ""}>`
-          + `<div class="cv${o.wrap ? " wrap" : ""}" style="height:${hh - 1}px;${cvS2}${ovS}"><span>${esc(txt2)}</span></div></td>`);
+          + `<div class="cv${o.wrap ? " wrap" : ""}" style="height:${hh - 1}px;${cvS2}${ovS}${lhS}"><span>${esc(txt2)}</span></div></td>`);
       }
       h.push("</tr>");
     }
