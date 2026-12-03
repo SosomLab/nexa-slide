@@ -4,7 +4,7 @@ description: 이 Codex 세션이 nexa-slide 서버 작업(엔진 요청 큐)을 
 ---
 
 이 세션을 nexa-slide **서버 작업(엔진 개발) 세션**으로 연결한다. 서버 작업 세션은 **하나**만 있을 수 있다.
-Codex 에는 Claude Code 의 Monitor(끝나지 않는 스트림)가 없으므로 **1회 대기 명령을 반복**한다 - 감시 명령이 요청 하나를 받으면 끝나고, 처리한 뒤 같은 명령을 다시 실행한다.
+Codex 에는 Claude Code 의 Monitor(끝나지 않는 스트림)가 없으므로 **1회 대기 명령을 반복**한다 - 감시 명령이 요청 하나를 받으면 끝나고, 처리한 뒤 같은 명령을 다시 실행한다. 이 1회 대기 모드는 승인 대기(triage) 요청을 알리지 않는다 - 승인은 시작 페이지 서버 작업 카드에서 관리자가 한다(Claude 의 `--stream` 만 승인 대기를 전달한다 · 0.25.131).
 (Claude Code 에서는 같은 일이 `/nexa-slide-server` 다.)
 
 **0. 상태**: `python3 studio/engine_request.py list`(python 만 있으면 python)로 큐를, `python3 studio/service.py status` 로 허브 서버를 본다.
