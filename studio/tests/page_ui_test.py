@@ -2031,6 +2031,122 @@ GUIDE_STEPS = [
   "name": "  (☰ 앱 메뉴 누름 → 슬라이드 · 시트와 같은 앱 메뉴가 열림('홈' · '기준 폴더 설정') · Esc 로 닫힘)",
   "cdpJs": "const b=document.querySelector('#menuBtn'); const r=b.getBoundingClientRect(); const X=Math.round(r.left+r.width/2), Y=Math.round(r.top+r.height/2); return JSON.stringify([{method:'Input.dispatchMouseEvent',params:{type:'mousePressed',x:X,y:Y,button:'left',buttons:1,clickCount:1},wait:40},{method:'Input.dispatchMouseEvent',params:{type:'mouseReleased',x:X,y:Y,button:'left',buttons:0,clickCount:1},wait:500}]);",
   "js": "await new Promise(r=>setTimeout(r,300)); const m=document.querySelector('.nx-open'); const t=m?m.textContent:''; document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); await new Promise(r=>setTimeout(r,300)); return (!!m&&/홈/.test(t)&&/기준 폴더 설정/.test(t)&&document.querySelector('#menuBtn').classList.contains('nx-menubtn'))||JSON.stringify({open:!!m,t:t.slice(0,80)});"
+ },
+{
+  "name": "제목 칸 Enter(bundle68 · 901c193) - 제목 칸에 '안내선 문서 2' + 실제 Enter → 바로 반영(문서 제목 · 창 제목) · 초점 빠짐 · 본문 문단 수 그대로 · 칸 폭 140 이상",
+  "cdpJs": "const t=document.querySelector('#docTitle'); const r=t.getBoundingClientRect(); const X=Math.round(r.left+10), Y=Math.round(r.top+r.height/2); window.__t0=NexaPageEditor.S.deck.title; window.__nb=NexaPageEditor.S.deck.blocks.length; return JSON.stringify([{method:'Input.dispatchMouseEvent',params:{type:'mousePressed',x:X,y:Y,button:'left',buttons:1,clickCount:1},wait:40},{method:'Input.dispatchMouseEvent',params:{type:'mouseReleased',x:X,y:Y,button:'left',buttons:0,clickCount:1},wait:200}]);",
+  "cdp": [
+   {
+    "method": "Input.dispatchKeyEvent",
+    "params": {
+     "type": "rawKeyDown",
+     "key": "a",
+     "code": "KeyA",
+     "windowsVirtualKeyCode": 65,
+     "modifiers": 2
+    },
+    "wait": 40
+   },
+   {
+    "method": "Input.dispatchKeyEvent",
+    "params": {
+     "type": "keyUp",
+     "key": "a",
+     "code": "KeyA",
+     "windowsVirtualKeyCode": 65,
+     "modifiers": 2
+    },
+    "wait": 200
+   },
+   {
+    "method": "Input.insertText",
+    "params": {
+     "text": "안내선 문서 2"
+    },
+    "wait": 100
+   },
+   {
+    "method": "Input.dispatchKeyEvent",
+    "params": {
+     "type": "rawKeyDown",
+     "key": "Enter",
+     "code": "Enter",
+     "windowsVirtualKeyCode": 13,
+     "modifiers": 0
+    },
+    "wait": 40
+   },
+   {
+    "method": "Input.dispatchKeyEvent",
+    "params": {
+     "type": "keyUp",
+     "key": "Enter",
+     "code": "Enter",
+     "windowsVirtualKeyCode": 13,
+     "modifiers": 0
+    },
+    "wait": 200
+   }
+  ],
+  "js": "await new Promise(r=>setTimeout(r,700)); const S=NexaPageEditor.S, t=document.querySelector('#docTitle'); return (S.deck.title==='안내선 문서 2'&&/^안내선 문서 2/.test(document.title)&&document.activeElement!==t&&S.deck.blocks.length===window.__nb&&t.getBoundingClientRect().width>=139)||JSON.stringify({t:S.deck.title,v:t.value,act:document.activeElement&&document.activeElement.id,nb:[S.deck.blocks.length,window.__nb],w:t.getBoundingClientRect().width});"
+ },
+{
+  "name": "  (다시 누르고 '버릴 제목' + Esc → 칸이 원래 제목으로 · 반영 안 됨 · 초점 빠짐)",
+  "cdpJs": "const t=document.querySelector('#docTitle'); const r=t.getBoundingClientRect(); const X=Math.round(r.left+10), Y=Math.round(r.top+r.height/2); window.__t0=NexaPageEditor.S.deck.title; window.__nb=NexaPageEditor.S.deck.blocks.length; return JSON.stringify([{method:'Input.dispatchMouseEvent',params:{type:'mousePressed',x:X,y:Y,button:'left',buttons:1,clickCount:1},wait:40},{method:'Input.dispatchMouseEvent',params:{type:'mouseReleased',x:X,y:Y,button:'left',buttons:0,clickCount:1},wait:200}]);",
+  "cdp": [
+   {
+    "method": "Input.dispatchKeyEvent",
+    "params": {
+     "type": "rawKeyDown",
+     "key": "a",
+     "code": "KeyA",
+     "windowsVirtualKeyCode": 65,
+     "modifiers": 2
+    },
+    "wait": 40
+   },
+   {
+    "method": "Input.dispatchKeyEvent",
+    "params": {
+     "type": "keyUp",
+     "key": "a",
+     "code": "KeyA",
+     "windowsVirtualKeyCode": 65,
+     "modifiers": 2
+    },
+    "wait": 200
+   },
+   {
+    "method": "Input.insertText",
+    "params": {
+     "text": "버릴 제목"
+    },
+    "wait": 100
+   },
+   {
+    "method": "Input.dispatchKeyEvent",
+    "params": {
+     "type": "rawKeyDown",
+     "key": "Escape",
+     "code": "Escape",
+     "windowsVirtualKeyCode": 27,
+     "modifiers": 0
+    },
+    "wait": 40
+   },
+   {
+    "method": "Input.dispatchKeyEvent",
+    "params": {
+     "type": "keyUp",
+     "key": "Escape",
+     "code": "Escape",
+     "windowsVirtualKeyCode": 27,
+     "modifiers": 0
+    },
+    "wait": 200
+   }
+  ],
+  "js": "await new Promise(r=>setTimeout(r,700)); const S=NexaPageEditor.S, t=document.querySelector('#docTitle'); return (S.deck.title==='안내선 문서 2'&&t.value==='안내선 문서 2'&&document.activeElement!==t)||JSON.stringify({t:S.deck.title,v:t.value});"
  }
 ]
 
