@@ -2022,6 +2022,15 @@ GUIDE_STEPS = [
   "name": "  (세로 휠 100 → 줄이 오른쪽으로 움직임(양은 환경마다 다름) · 페이지)",
   "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const cur=()=>{ try{ return (window.NexaStudioLink&&NexaStudioLink.S.id)||(window.NexaPageEditor&&NexaPageEditor.S.id)||(window.NexaSheet&&NexaSheet.S.id)||null; }catch(e){ return null; } }; const nav=()=>q('.nx-deckbar nav'); const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const n=nav(); window.__sl1=n.scrollLeft; const r=n.getBoundingClientRect(), X=Math.round(r.left+r.width/2), Y=Math.round(r.top+r.height/2); return JSON.stringify([P('mouseMoved',X,Y),{method:'Input.dispatchMouseEvent',params:{type:'mouseWheel',x:X,y:Y,deltaX:0,deltaY:100,modifiers:0},wait:400}]);",
   "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const cur=()=>{ try{ return (window.NexaStudioLink&&NexaStudioLink.S.id)||(window.NexaPageEditor&&NexaPageEditor.S.id)||(window.NexaSheet&&NexaSheet.S.id)||null; }catch(e){ return null; } }; const nav=()=>q('.nx-deckbar nav'); await w(300); const n=nav(); const mv=Math.round(n.scrollLeft-window.__sl1); const room=n.scrollWidth-n.clientWidth-window.__sl1; return (mv>0)||JSON.stringify({mv,room});"
+ },
+{
+  "name": "머리줄 순서(bundle67 · 71b6a85 - 세 화면 같게 · 페이지) - ☰ 앱 메뉴 → 덱 탭 줄 → 제목 → 빈칸 → 상태 → 세션 → … → ⋯",
+  "js": "const kids=[...document.querySelector('header').children].map(e=>e.id?('#'+e.id):(e.classList.contains('sp')?'.sp':'')).filter(Boolean); const at=(k)=>kids.indexOf(k); const ok=at('#menuBtn')===0&&at('#deckBar')===1&&at('#docTitle')>at('#deckBar')&&at('.sp')===at('#docTitle')+1&&at('#status')>at('.sp')&&at('#sessChip')>at('#status')&&at('#moreBtn')>at('#sessChip')&&!document.querySelector('#backLink'); return ok||JSON.stringify(kids);"
+ },
+{
+  "name": "  (☰ 앱 메뉴 누름 → 슬라이드 · 시트와 같은 앱 메뉴가 열림('홈' · '기준 폴더 설정') · Esc 로 닫힘)",
+  "cdpJs": "const b=document.querySelector('#menuBtn'); const r=b.getBoundingClientRect(); const X=Math.round(r.left+r.width/2), Y=Math.round(r.top+r.height/2); return JSON.stringify([{method:'Input.dispatchMouseEvent',params:{type:'mousePressed',x:X,y:Y,button:'left',buttons:1,clickCount:1},wait:40},{method:'Input.dispatchMouseEvent',params:{type:'mouseReleased',x:X,y:Y,button:'left',buttons:0,clickCount:1},wait:500}]);",
+  "js": "await new Promise(r=>setTimeout(r,300)); const m=document.querySelector('.nx-open'); const t=m?m.textContent:''; document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); await new Promise(r=>setTimeout(r,300)); return (!!m&&/홈/.test(t)&&/기준 폴더 설정/.test(t)&&document.querySelector('#menuBtn').classList.contains('nx-menubtn'))||JSON.stringify({open:!!m,t:t.slice(0,80)});"
  }
 ]
 
