@@ -1028,7 +1028,7 @@
   function toShape(x) {
     const b = boxOf(x), o = { shape: isLine(x) ? x.type : x.type === "ellipse" ? "ellipse" : "rect", w: b.w, h: b.h };
     if (isLine(x)) { o.line = {}; if (x.color) o.line.c = x.color; if (x.width !== undefined) o.line.w = x.width; if (x.dash && x.dash !== "solid") o.line.dash = x.dash; return o; }
-    if (typeof x.fill === "string" && x.fill) o.fill = x.fill; else if (x.fill) o.fillOther = true;  // 그라데이션 등 - 메뉴가 '채움 없음'으로 보이지 않게
+    if (typeof x.fill === "string" && x.fill) o.fill = x.fill; else if (x.fill) { o.fillOther = true; o.fill = "\u0001other"; }  // 자리 표시 값 - '없음'을 고르면 바뀐 것으로 잡혀 그라데이션이 지워진다(그대로면 손대지 않음)  // 그라데이션 등 - 메뉴가 '채움 없음'으로 보이지 않게
     if (x.stroke) { o.line = { c: x.stroke }; if (x.strokeWidth !== undefined) o.line.w = x.strokeWidth; if (x.strokeDash && x.strokeDash !== "solid") o.line.dash = x.strokeDash; } else o.line = null;
     if (+x.rot) o.rot = +x.rot;
     if (x.shadow) o.shadow = true;
@@ -1043,9 +1043,9 @@
       return x;
     }
     if (!same(o.fill, y.fill) && hasFill(x)) { if (y.fill) x.fill = y.fill; else delete x.fill; }
-    if (!same(o.line, y.line) && hasStroke(x)) {
+    if (((o.line === null) !== (y.line === null) || !same(o.line, y.line)) && hasStroke(x)) {  // 선 없음(null) ↔ 기본 실선(필드 없음)도 바뀐 것으로
       if (y.line === null) { delete x.stroke; delete x.strokeWidth; delete x.strokeDash; }
-      else { const l = y.line || {}; x.stroke = l.c || x.stroke || "#333333"; if (l.w !== undefined) x.strokeWidth = l.w; else delete x.strokeWidth; if (l.dash) x.strokeDash = l.dash; else delete x.strokeDash; }
+      else { const l = y.line || {}; x.stroke = l.c || "#333333"; if (l.w !== undefined) x.strokeWidth = l.w; else delete x.strokeWidth; if (l.dash) x.strokeDash = l.dash; else delete x.strokeDash; }
     }
     if (!same(o.rot, y.rot) && ROTATABLE(x)) { if (y.rot) x.rot = y.rot; else delete x.rot; }
     if (!same(o.shadow, y.shadow) && hasShadow(x)) { if (y.shadow) x.shadow = x.shadow || true; else delete x.shadow; }
@@ -1232,10 +1232,11 @@ ${names}
     }
     if (el.type === "shape") h += `<div class="sec"><h3>도형</h3><div class="row"><label>종류</label><select data-k="shape">${Render.shapeNames().map(([k, ko]) => `<option value="${k}"${el.shape === k ? " selected" : ""}>${ko}</option>`).join("")}</select></div><div class="hint">PowerPoint 기본 도형(기본 조정값). 글은 도형의 글 영역에 가운데.</div></div>`;
     if (["rect", "ellipse", "pill", "text", "plan", "shape"].includes(el.type)) {
-      h += `<div class="sec"><h3>면·테두리</h3>${colorRow("채우기", "fill", el, el.type === "text")}
-        ${el.type !== "ellipse" && el.type !== "pill" && el.type !== "shape" ? `<div class="row"><label>모서리</label><select data-k="radius">${["", "r-s", "r-m", "r-l", "r-full"].map((r) => `<option value="${r}"${(el.radius || "") === r ? " selected" : ""}>${r || "없음"}</option>`).join("")}${typeof el.radius === "number" ? `<option selected value="${el.radius}">${el.radius}px</option>` : ""}</select></div>` : ""}
-        ${colorRow("테두리", "stroke", el, true)}${el.stroke ? `<div class="row"><label>테두리 선</label><input type="number" min="0.5" max="20" step="0.5" data-k="strokeWidth" value="${el.strokeWidth || 1}" title="두께(px)" style="width:60px">${seg("", "strokeDash", el, [["solid", "실선"], ["dash", "파선"], ["dot", "점선"]], "solid").replace('<div class="row">', '<span class="row" style="margin:0 0 0 6px">').replace(/<\/div>$/, "</span>")}</div>` : ""}
-        ${seg("그림자", "shadow", { shadow: el.shadow ? "on" : "off" }, [["off", "없음"], ["on", "있음"]], "off")}
+      // 채움 · 선 · 그림자는 공용 칸(NexaShape.rows - 페이지·시트의 도형 속성과 같은 이름 · 순서 · 컨트롤). 모서리(토큰) · 효과는 슬라이드 고유라 사이·뒤에 둔다. 회전은 위치·크기 절에(뒤집기와 함께)
+      const sh = toShape(el), nsNo = ["rot", "radius", "lalpha", ...(hasStroke(el) ? [] : ["line"])];
+      h += `<div class="sec"><h3>면·테두리</h3><div class="pp" data-nsp="1">${NexaShape.rows(sh, { unit: "px", lwUnit: "px", no: [...nsNo, "shadow"] })}
+        ${el.type !== "ellipse" && el.type !== "pill" && el.type !== "shape" ? `<label>모서리</label><select data-k="radius">${["", "r-s", "r-m", "r-l", "r-full"].map((r) => `<option value="${r}"${(el.radius || "") === r ? " selected" : ""}>${r || "없음"}</option>`).join("")}${typeof el.radius === "number" ? `<option selected value="${el.radius}">${el.radius}px</option>` : ""}</select>` : ""}
+        ${NexaShape.rows(sh, { unit: "px", only: ["shadow"] })}</div>
         ${el.type !== "plan" ? `<div class="row"><label>효과</label>${seg("", "effect", { effect: el.effect === "glow" || el.effect === "softEdge" ? el.effect : "" }, [["", "없음"], ["glow", "빛"], ["softEdge", "부드러운 가장자리"]], "").replace('<div class="row">', '<span class="row" style="margin:0">').replace(/<\/div>$/, "</span>")}${el.effect === "glow" || el.effect === "softEdge" ? seg("", "effectLevel", { effectLevel: String(el.effectLevel || 2) }, [["1", "약"], ["2", "중"], ["3", "강"]], "2").replace('<div class="row">', '<span class="row" style="margin:0 0 0 6px">').replace(/<\/div>$/, "</span>") : ""}</div>${el.effect === "glow" ? colorRow("빛 색", "effectColor", el, true) : ""}` : ""}</div>`;
     }
     if (el.type === "chart") h += `<div class="sec"><h3>차트 <span class="hint">PPTX 는 PowerPoint 차트(편집 가능)</span></h3>
@@ -3235,7 +3236,13 @@ ${names}
     // 오른쪽 패널
     $$(".tabs .chip").forEach((b) => (b.onclick = () => switchTab(b.dataset.tab)));
     const P = $("#tab-props"); P.addEventListener("change", onPropChange); P.addEventListener("search", (e) => { if (e.target.dataset.lang && !e.target.value) onPropChange(e); });  // ✕ 로 지우면 바로 반영
-    P.addEventListener("click", onPropClick);  // 속성 패널의 단추·요소 목록(주석 뒤에 묻혀 있어 눌러도 안 되던 회귀)
+    P.addEventListener("click", onPropClick);
+    // 면·테두리의 공용 칸(data-ns) - 고른 요소 가운데 같은 종류 모두에(잠긴 것은 빼고 · 속성 패널의 다른 칸과 같은 범위). 색 창은 템플릿 색 토큰 묶음을 함께 보인다
+    NexaShape.bind(P, {
+      target: (t) => (t.closest("[data-nsp]") && selEl() ? selEl().id : null),
+      set: (id, fn) => { const k = selEl() && selEl().type; mutate((x) => fromShape(x, fn(toShape(x))), (x) => x.type === k && !x.locked); },
+      color: (c) => Render.color(c), groups: () => (S.tokens && S.tokens.groups) || undefined,
+    });  // 속성 패널의 단추·요소 목록(주석 뒤에 묻혀 있어 눌러도 안 되던 회귀)
     document.addEventListener("error", (e) => {  // 그림 읽기 실패 재시도 - 많은 그림이 한꺼번에 내려받다 끊기면(ERR_ABORTED 등) 0.5·1.5·4초 뒤 다시(캐시 우회), 3번까지
       const im = e.target; if (!(im instanceof HTMLImageElement) || !im.classList.contains("rs-img")) return;
       const n = +(im.dataset.retry || 0); if (n >= 3) return;

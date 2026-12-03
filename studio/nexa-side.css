@@ -55,12 +55,4 @@
 .chg-tbl td { padding: 4px 6px; border-bottom: 1px solid var(--tone2); vertical-align: top; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chg-tbl td.n { color: var(--ink2); } .chg-tbl td.o, .chg-tbl td.a { text-align: right; padding-left: 2px; padding-right: 2px; }
 .chg-tbl tr { cursor: pointer; } .chg-tbl tr:hover { background: var(--tone); }
-/* 속성 탭의 폼(공용 뼈대) - 이름표 + 칸 */
-.pp { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 6px 8px; align-items: center; font-size: 12.5px; }
-.pp > label { color: var(--ink2); }
-.pp input[type=text], .pp input[type=number], .pp select { width: 100%; min-width: 0; border: 1px solid var(--line); border-radius: 8px; padding: 4px 7px; font: inherit; background: #fff; }
-.pp input[type=color] { width: 36px; height: 26px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
-.pp .pseg { display: flex; gap: 4px; flex-wrap: wrap; }
-.pp .pseg button { border: 0; border-radius: 8px; background: var(--tone2); padding: 4px 9px; font: inherit; cursor: pointer; }
-.pp .pseg button.on { background: var(--ink); color: #fff; }
-.pp .full { grid-column: 1 / -1; }
+/* 속성 탭의 폼(.pp · .pseg)은 nexa-shell.css 로 옮겼다 - 슬라이드 속성 패널도 같은 칸을 쓴다 */
