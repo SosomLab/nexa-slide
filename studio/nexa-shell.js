@@ -135,8 +135,22 @@
       items.forEach((it, i) => it.bind && it.bind(m.querySelector(`[data-i="${i}"]`), m));
       const onKey = (e) => {  // Esc = 메뉴만 닫는다(화면의 다른 Esc 동작 - 선택 풀기 등 - 으로 넘기지 않는다). 입력 칸이 든 메뉴(색 창 등)는 제 처리에 맡긴다
         if (!m.isConnected) { window.removeEventListener("keydown", onKey, true); return; }
-        if (e.key !== "Escape" || (e.target && e.target.closest && e.target.closest(".menu input, .menu textarea, .menu select"))) return;
-        e.preventDefault(); e.stopImmediatePropagation(); window.removeEventListener("keydown", onKey, true); closeMenu();
+        if (e.isComposing || (e.target && e.target.closest && e.target.closest(".menu input, .menu textarea, .menu select"))) return;
+        if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); window.removeEventListener("keydown", onKey, true); closeMenu(); return; }
+        // 키 이동(세 화면 같은 동작) - ↓ ↑ Home End 로 항목을 옮기고 Enter 로 고른다. → = 묶음 열기 · ← = 묶음에서 돌아가기. 꺼진 항목은 건너뛴다.
+        // Enter · → · ← 는 키로 항목을 짚은 뒤에만 받는다(짚지 않았으면 화면의 원래 키 동작 그대로)
+        if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+        const bs = [...m.querySelectorAll("button[data-i]:not(:disabled)")], cur = m.querySelector("button.kb"), at = bs.indexOf(cur);
+        const mark = (b) => { if (cur) cur.classList.remove("kb"); if (b) { b.classList.add("kb"); if (b.scrollIntoView) b.scrollIntoView({ block: "nearest" }); } };
+        const eat = () => { e.preventDefault(); e.stopImmediatePropagation(); };
+        const subOf = (menuEl, backBtn) => { const name = backBtn.textContent.replace(/^‹\s*/, "").trim(); return [...menuEl.querySelectorAll("button[data-sub]")].find((x) => x.textContent.replace("›", "").trim() === name) || menuEl.querySelector("button[data-sub]"); };  // 돌아왔을 때 나온 묶음을 짚는다
+        if (!bs.length) return;
+        if (e.key === "ArrowDown") { eat(); mark(bs[at < 0 ? 0 : (at + 1) % bs.length]); }
+        else if (e.key === "ArrowUp") { eat(); mark(bs[at < 0 ? bs.length - 1 : (at - 1 + bs.length) % bs.length]); }
+        else if (e.key === "Home" && at >= 0) { eat(); mark(bs[0]); }
+        else if (e.key === "End" && at >= 0) { eat(); mark(bs[bs.length - 1]); }
+        else if (at >= 0 && (e.key === "Enter" || (e.key === "ArrowRight" && cur.dataset.sub))) { eat(); const sub = !!cur.dataset.sub || !!cur.dataset.back; cur.click(); if (sub) { const n = document.querySelector(".menu button[data-i]:not(:disabled):not([data-back])") ; const nm = n && n.closest(".menu"); const first = nm && (cur.dataset.back ? subOf(nm, cur) : n); if (first) first.classList.add("kb"); } }
+        else if (e.key === "ArrowLeft" && at >= 0) { const back = m.querySelector("button[data-back]"); if (back) { eat(); back.click(); const pm = document.querySelector(".menu"); const f = pm && subOf(pm, back); if (f) f.classList.add("kb"); } }
       };
       window.addEventListener("keydown", onKey, true);  // window 캡처 - document 에 먼저 걸린 리스너(공용 개체 선택 nexa-objects 의 Esc = 선택 풀기)보다 앞서 받아야 메뉴만 닫힌다
       return m;

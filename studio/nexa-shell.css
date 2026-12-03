@@ -51,7 +51,7 @@ header .sp { flex: 1; }
 /* ---------- 메뉴(드롭다운) ---------- */
 .menu { position: fixed; z-index: 60; background: #fff; border-radius: 12px; box-shadow: var(--sh2); padding: 6px; min-width: 200px; max-height: 70vh; overflow-y: auto; }
 .menu button { display: flex; width: 100%; text-align: left; border: 0; background: none; padding: 6px 10px; border-radius: 8px; gap: 10px; align-items: center; }
-.menu button:hover:not(:disabled) { background: var(--tone); }
+.menu button:hover:not(:disabled), .menu button.kb:not(:disabled) { background: var(--tone); }  /* .kb = 키(↓ ↑)로 짚은 항목 */
 .menu button:disabled { opacity: .4; cursor: default; }
 .menu button .k { margin-left: auto; color: var(--ink2); font-size: 11px; }
 .menu hr { border: 0; border-top: 1px solid var(--tone2); margin: 4px 2px; }
