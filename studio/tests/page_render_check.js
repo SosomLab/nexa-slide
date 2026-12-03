@@ -61,6 +61,10 @@ eq("cellLook - border top none · bottom thick · 적지 않은 변 없음", loo
 eq("cellLook - 네 변 · 채움 · 세로 맞춤과 함께", look(P.cellLook, { fill: "#eee", valign: "bottom", border: { top: "thick", right: "none", bottom: "none", left: "thick" } }),
   { backgroundColor: "#eee", verticalAlign: "bottom", borderTopStyle: "solid", borderTopWidth: "1.5pt", borderTopColor: "#333", borderRightStyle: "hidden", borderBottomStyle: "hidden", borderLeftStyle: "solid", borderLeftWidth: "1.5pt", borderLeftColor: "#333" });
 eq("cellLook - 모르는 값(thin)은 넣지 않음 · 빈 border 도 없음", [look(P.cellLook, { border: { top: "thin" } }), look(P.cellLook, { border: {} })], [{}, {}]);
+// 칸마다 여백(bundle57 · 57e396d) - pad mm → padding(표의 --tb-pad 를 덮어씀) · 0 도 넣음 · 음수 · 글 · 없음은 안 넣음
+eq("cellLook - pad 4 → padding 4mm · 0 → 0mm · 2.5 + 세로 가운데 / -1 · '3' · 없음 → 안 넣음",
+  [look(P.cellLook, { pad: 4 }), look(P.cellLook, { pad: 0 }), look(P.cellLook, { pad: 2.5, valign: "middle" }), look(P.cellLook, { pad: -1 }), look(P.cellLook, { pad: "3" }), look(P.cellLook, {})],
+  [{ padding: "4mm" }, { padding: "0mm" }, { verticalAlign: "middle", padding: "2.5mm" }, {}, {}, {}]);
 // 그림 배치 '위아래'(d1dc664) - 매인 문단 위에 둘 자리(mm) = max(y + h) + 1.5 · 그림 · 문단 기준 · wrap topbottom 일 때만
 const RD = { objects: [{ id: "g1", type: "image", src: "a.png", anchor: "p1", rel: "para", wrap: "topbottom", y: 5, h: 20 }, { id: "g2", type: "image", src: "a.png", anchor: "p1", rel: "para", wrap: "topbottom", y: 0, h: 30 },
   { id: "g3", type: "image", src: "a.png", anchor: "p2", rel: "page", wrap: "topbottom", y: 0, h: 30 }, { id: "g4", type: "image", src: "a.png", anchor: "p3", rel: "para", y: 0, h: 30 },

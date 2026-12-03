@@ -534,6 +534,7 @@
       <div class="sec"><h3>칸${nsel > 1 ? ` <span class="hint">${nsel}개 선택</span>` : ""}</h3><div class="pp" data-pt="${id}">
         <label>채우기</label>${moreColor(seg("pt-fill", withNow(CELL_FILLS, c.fill || ""), c.fill || ""), "pt-fill", c.fill)}
         <label>세로 맞춤</label>${seg("pt-valign", [["top", "위"], ["middle", "가운데"], ["bottom", "아래"]], c.valign === "middle" || c.valign === "bottom" ? c.valign : "top")}
+        <label>칸 여백(mm)</label><input type="number" min="0" max="10" step="0.5" data-ptn="cellpad" value="${typeof c.pad === "number" ? c.pad : ""}" placeholder="표와 같게" title="이 칸(고른 칸들)만의 여백 - 비우면 표의 칸 여백을 따른다">
         <label>테두리</label>${seg("pt-bd", [["clear", "기본"], ["box", "바깥 굵게"], ["bottom", "아래 굵게"], ["none", "없음"]], c.border ? "" : "clear")}
         <label>선 모양</label><div style="display:flex;gap:4px;align-items:center"><select data-ptb="w" title="선 굵기(pt)">${[0.5, 1, 1.5, 2.25, 3].map((v) => `<option value="${v}"${v === 1.5 ? " selected" : ""}>${v}pt</option>`).join("")}</select><input type="color" data-ptb="c" value="#333333" title="선 색" style="width:34px;padding:0"><select data-ptb="dash" title="선 종류"><option value="solid">실선</option><option value="dash">긴 점선</option><option value="dot">점선</option><option value="double">두 줄</option></select></div>
         <label>선 적용</label>${seg("pt-bdx", [["box", "바깥"], ["inner", "안쪽"], ["all", "모두"], ["top", "위"], ["bottom", "아래"], ["left", "왼쪽"], ["right", "오른쪽"]], "")}
@@ -585,7 +586,8 @@
   function tablePropInput(d, value) {
     const cc = curCell(); if (!cc) return;
     const { t, ri, col } = cc, tid = t.id, keep = S.cell.cid, ch = (fn) => changeTable(tid, fn, keep, true), v = +value;
-    if (d.ptn === "indent") ch((x) => { if (String(value).trim() && isFinite(v) && v > 0) x.indent = r1(Math.min(100, v)); else delete x.indent; return x; });
+    if (d.ptn === "cellpad") { const want = new Set(pickedCells(tid, keep)), on = String(value).trim() !== "" && isFinite(v) && v >= 0; ch((x) => { for (const r of x.rows) for (const c of r.cells) if (want.has(c.id)) { if (on) c.pad = r1(Math.min(10, v)); else delete c.pad; } return x; }); }
+    else if (d.ptn === "indent") ch((x) => { if (String(value).trim() && isFinite(v) && v > 0) x.indent = r1(Math.min(100, v)); else delete x.indent; return x; });
     else if (d.ptn === "width") { if (!isFinite(v)) return; const w = Math.max(10, Math.min(100, Math.round(v))); ch((x) => { if (w >= 100) delete x.width; else x.width = w; return x; }); }
     else if (d.ptn === "rowh") ch((x) => { if (String(value).trim() && isFinite(v) && v > 0) x.rows[ri].h = r1(Math.min(250, v)); else delete x.rows[ri].h; return x; });
     else if (d.ptn === "linew") ch((x) => { const l = { ...(x.line || {}) }; if (isFinite(v) && v > 0 && Math.abs(v - 0.5) > 1e-6) l.w = Math.max(0.25, Math.min(6, Math.round(v * 4) / 4)); else delete l.w; if (Object.keys(l).length) x.line = l; else delete x.line; return x; });

@@ -372,6 +372,8 @@ def _check_blocks(bs, where, styles, depth=0):
                         return f"{w}: colspan·rowspan 은 1 이상의 정수"
                     if c.get("valign", "top") not in ("top", "middle", "bottom"):
                         return f"{w}: 칸 valign = top | middle | bottom"
+                    if "pad" in c and not (num(c["pad"]) and 0 <= c["pad"] <= 10):
+                        return f"{w}: 칸 pad 는 0~10(mm · 그 칸의 여백 - 표의 칸 여백을 따르려면 필드를 뺀다)"
                     bd = c.get("border")
                     side_ok = lambda v: v in ("none", "thick") or (isinstance(v, dict) and all(k in ("w", "c", "dash") for k in v) and ("w" not in v or (num(v["w"]) and 0.25 <= v["w"] <= 6))  # noqa: E731
                                                                     and ("c" not in v or hexc(v["c"])) and v.get("dash", "solid") in ("solid", "dash", "dot", "double"))
