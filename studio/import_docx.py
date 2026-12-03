@@ -627,6 +627,11 @@ class Reader:
                 va = v(pr.find(W + "vAlign"), "val") if pr is not None else None
                 if va in ("center", "bottom"):
                     cell["valign"] = "middle" if va == "center" else "bottom"
+                cmar = pr.find(W + "tcMar") if pr is not None else None
+                if cmar is not None:  # 그 칸만의 여백 - 네 변이 같은 값일 때만(표의 칸 여백과 같은 규칙)
+                    cws = [v(cmar.find(W + s), "w", "") for s in ("top", "left", "bottom", "right")]
+                    if all(x and x.isdigit() for x in cws) and len(set(cws)) == 1:
+                        cell["pad"] = max(0, min(10, round(int(cws[0]) / 56.6929, 1)))
                 if vm is not None:
                     open_cells[col] = cell
                 else:

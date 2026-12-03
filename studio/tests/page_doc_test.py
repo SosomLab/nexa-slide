@@ -259,5 +259,14 @@ check("표 indent - 통과(0.5 · 20 · 100 · 12.5) / 거절(0 · 음수 · 100
       all(_i56(v) is None for v in (0.5, 20, 100, 12.5)) and all(isinstance(_i56(v), str) for v in (0, -5, 101, "20", True)),
       {str(v): _i56(v) for v in (0.5, 20, 100, 0, -5, 101, "20", True)})
 
+# 칸마다 여백 형식 검사(bundle57 · 57e396d) - pad 0 · 2.5 · 10 통과 · 음수 · 10 초과 · 글 · bool · None 거절
+def _v57(pad):  # noqa: E302
+    d = P.new_page("v57", "칸 여백")
+    d["blocks"] = [{"id": "t", "type": "table", "cols": [100], "rows": [{"id": "r", "cells": [{"id": "c", "pad": pad, "blocks": []}]}]}]
+    return P.validate(d)
+_g57 = {repr(v): _v57(v) for v in (0, 2.5, 10, -1, 10.5, "3", True, None)}  # noqa: E305
+check("칸 pad - 0 · 2.5 · 10 통과 · -1 · 10.5 · '3' · True · None 거절(칸 pad 는 0~10)",
+      all(_g57[k] is None for k in ("0", "2.5", "10")) and all(_g57[k] and "칸 pad" in _g57[k] for k in ("-1", "10.5", "'3'", "True", "None")), _g57)
+
 print(f"\n실패 {len(fails)}" if fails else f"\n전부 통과 ({n}사례)")
 sys.exit(1 if fails else 0)

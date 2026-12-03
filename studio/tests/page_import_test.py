@@ -458,5 +458,24 @@ check("표 indent 왕복 20 그대로 · Word tblInd 음수 · 0.35mm · pct · 
 _wc56 = {k: _w56(v) for k, v in {"center": '<w:jc w:val="center"/><w:tblInd w:w="1134" w:type="dxa"/>', "right": '<w:jc w:val="right"/><w:tblInd w:w="1134" w:type="dxa"/>', "left": '<w:jc w:val="left"/><w:tblInd w:w="1134" w:type="dxa"/>'}.items()}
 check("표 indent 가져오기 - jc center · right 면 tblInd 무시 · left 는 20mm", _wc56 == {"center": None, "right": None, "left": 20.0}, _wc56)
 
+# 칸마다 여백 왕복(bundle57 · 57e396d) - 우리 pad 그대로(0 · 2.5 · 10 · 합친 칸) · Word tcMar 네 변이 다르면 · dxa 가 아닌 값(글자)이면 안 읽음 · 10mm 넘으면 10
+_d57 = P.normalize({"id": "d", "title": "칸 여백", "kind": "page", "blocks": [{"id": "t", "type": "table", "cols": [25, 25, 25, 25], "rows": [
+    {"id": "r0", "cells": [dict(_C5("a"), pad=0), dict(_C5("b"), pad=2.5), dict(_C5("c"), pad=10), _C5("d")]}, {"id": "r1", "cells": [dict(_C5("e"), pad=4, colspan=2), _C5("f"), _C5("g")]}]}]})
+_r57 = next(b for b in I.read(_X5.build(_d57), doc_id="x")[0]["blocks"] if b["type"] == "table")
+_rp57 = [[c.get("pad") for c in r["cells"]] for r in _r57["rows"]]
+def _w57(mar):  # noqa: E302
+    base = _X5.build(P.normalize({"id": "d", "title": "w", "kind": "page", "blocks": [{"id": "t", "type": "table", "cols": [50, 50], "rows": [{"id": "r", "cells": [_C5("a"), _C5("b")]}]}]}))
+    z = zipfile.ZipFile(io.BytesIO(base)); x = z.read("word/document.xml").decode()
+    x = _re56.sub(r"(<w:tcW [^>]*/>)", lambda m: m.group(1) + "<w:tcMar>" + mar + "</w:tcMar>", x, count=1)
+    buf = io.BytesIO(); zo = zipfile.ZipFile(buf, "w")
+    for n_ in z.namelist():
+        zo.writestr(n_, x if n_ == "word/document.xml" else z.read(n_))
+    zo.close()
+    return next(b for b in I.read(buf.getvalue(), doc_id="y")[0]["blocks"] if b["type"] == "table")["rows"][0]["cells"][0].get("pad")
+_side57 = lambda t, l, b, r: f'<w:top w:w="{t}" w:type="dxa"/><w:left w:w="{l}" w:type="dxa"/><w:bottom w:w="{b}" w:type="dxa"/><w:right w:w="{r}" w:type="dxa"/>'  # noqa: E731
+_ws57 = {"같음 170": _w57(_side57(170, 170, 170, 170)), "다름": _w57(_side57(0, 108, 0, 108)), "두 변만": _w57('<w:left w:w="170" w:type="dxa"/><w:right w:w="170" w:type="dxa"/>'), "1000(17.6mm)": _w57(_side57(1000, 1000, 1000, 1000)), "글자": _w57(_side57("x", "x", "x", "x"))}  # noqa: E305
+check("칸 pad 왕복 0 · 2.5 · 10 · 없음 · 합친 칸 4 그대로 · Word tcMar 네 변 같음 170 → 3.0 · 다름 · 두 변만 · 글자 → 안 읽음 · 1000 → 10",
+      _rp57 == [[0, 2.5, 10, None], [4, None, None]] and _ws57 == {"같음 170": 3.0, "다름": None, "두 변만": None, "1000(17.6mm)": 10, "글자": None}, {"rt": _rp57, "word": _ws57})
+
 print(f"\n실패 {len(fails)}" if fails else f"\n전부 통과 ({n}사례)")
 sys.exit(1 if fails else 0)

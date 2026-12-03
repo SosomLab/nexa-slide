@@ -404,6 +404,9 @@ def _table(b, ctx, width_mm, style_ids):
             fill = ctx.color(c.get("fill")) or (head_fill if row.get("head") and border == "all" else "F5F5F5" if banded else None)
             if fill:
                 pr.append(f'<w:shd w:val="clear" w:color="auto" w:fill="{fill}"/>')
+            if isnum(c.get("pad")) and 0 <= c["pad"] <= 10:  # 그 칸만의 여백 - tcMar 는 shd 뒤 · vAlign 앞
+                cm = tw(c["pad"])
+                pr.append("<w:tcMar>" + "".join(f'<w:{s} w:w="{cm}" w:type="dxa"/>' for s in ("top", "left", "bottom", "right")) + "</w:tcMar>")
             if c.get("valign") in ("middle", "bottom"):
                 pr.append(f'<w:vAlign w:val="{"center" if c["valign"] == "middle" else "bottom"}"/>')
             body = _blocks(c.get("blocks") or [], ctx, w / TW - 4, style_ids, head=bool(row.get("head")) and border == "all") or "<w:p/>"
