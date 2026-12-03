@@ -2912,10 +2912,10 @@ def newdoc_on_steps():
              ND + "await open();const k=kinds();nd().querySelector('#ndTitle').value='';nd().querySelector('#ndOk').click();await new Promise(r=>setTimeout(r,150));const err=nd().querySelector('#ndErr').textContent;"
                   "nd().querySelector('[data-kind=page]').click();await until(async()=>nd().querySelectorAll('.nd-tpl[data-tpl]').length,5000);const n=nd().querySelectorAll('.nd-tpl[data-tpl]').length,g=[...nd().querySelectorAll('.nd-group')].map(x=>x.textContent);"
                   "document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));return k.join()==='deck,sheet,page'&&/제목/.test(err)&&n===11&&g.some(x=>/일반/.test(x))&&g.some(x=>/학습/.test(x)) || JSON.stringify({k,err,n,g});"),
-        step("새 문서 대화 상자 - 슬라이드로 만들면 그 덱이 열리고 덱 탭에 생김",
+        step("새 문서 대화 상자 - 슬라이드로 만들면 그 덱이 열리고 덱 탭에 생김(탭 글 = 종류 기호 + 제목 · 0.25.129)",
              ND + "await open();nd().querySelector('[data-kind=deck]').click();nd().querySelector('#ndTitle').value='대화 상자 덱';nd().querySelector('#ndOk').click();"
-                  "await until(async()=>{const o=document.querySelector('#deckTabs button.on');return o&&o.textContent.trim()==='대화 상자 덱'&&!nd();},8000);const o=document.querySelector('#deckTabs button.on');"
-                  "return !!o&&o.textContent.trim()==='대화 상자 덱' || JSON.stringify({on:o&&o.textContent,dlg:!!nd()});"),
+                  "await until(async()=>{const o=document.querySelector('#deckTabs button.on');return o&&o.textContent.trim()==='▭ 대화 상자 덱'&&!nd();},8000);const o=document.querySelector('#deckTabs button.on');"
+                  "return !!o&&o.textContent.trim()==='▭ 대화 상자 덱' || JSON.stringify({on:o&&o.textContent,dlg:!!nd()});"),
         # 716e328 부터 시트도 [만들기] 가 바로 만든다(테마 칸) - 예전 시트 창(.nx-sn)은 [자세히…](#ndMore). 바로 만들기는 newdoc_all_steps ⑤ 에서
         step("새 문서 대화 상자 - 시트를 고르면 테마 칸 · [자세히…] → 예전 시트 창(.nx-sn)으로 넘어감",
              ND + "await open();nd().querySelector('[data-kind=sheet]').click();await new Promise(r=>setTimeout(r,300));const cards=nd().querySelectorAll('.nd-tpl[data-tpl]').length,m=nd().querySelector('#ndMore');if(!m)return JSON.stringify({cards,more:false});"
