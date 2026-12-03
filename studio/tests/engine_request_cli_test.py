@@ -246,5 +246,76 @@ check("허브 시작 settle: 허브로 뜸(시작 페이지 안내) · 들어간
       and q_.get(2, {}).get("status") == "done" and "엔진 요청 자동 적용됨: #1" in out_ and "#2" not in out_ and "자동 적용 확인 실패" not in out_, json.dumps({"up": up, "out": out_[-300:], "1": {k: h1.get(k) for k in ("status", "appliedCommit")}, "head": head_, "2": q_.get(2, {}).get("status")}, ensure_ascii=False))
 shutil.rmtree(HUSER, ignore_errors=True)
 
+# ---- 승인 대기(triage)를 수동 세션으로(a94a063 · 사용자 지시 2026-12-03) - 감시 --stream 의 triage 이벤트 · approve · reject · 작업 공간 세션 거부(따로 격리한 큐)
+import time  # noqa: E402
+TUSER = WORK / "engine-request-cli" / "triage"
+shutil.rmtree(TUSER, ignore_errors=True)
+TUSER.mkdir(parents=True)
+TENV = {**ENV, "NEXA_SLIDE_USER_DIR": str(TUSER)}
+TWS = TUSER / "ws"
+TWS.mkdir()
+TWENV = {**TENV, "NEXA_SLIDE_WORKSPACE": str(TWS)}  # 작업 공간 세션(웹 세션)과 같은 환경 - 세션 요청은 triage 로 들어간다
+
+
+def tcli(*a, env=TENV):
+    return subprocess.run([sys.executable, str(STUDIO / "engine_request.py"), *a], env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
+
+
+def tshow(i):
+    r = tcli("show", str(i))
+    return json.loads(r.stdout) if r.returncode == 0 else {}
+
+
+def twatch(ttl, *extra, during=None):
+    pr = subprocess.Popen([sys.executable, str(STUDIO / "watch_engine_requests.py"), "--stream", "--ttl", str(ttl), "--label", "cli-test", *extra], env=TENV,
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
+    if during:
+        time.sleep(3)
+        during()
+    out_, _ = pr.communicate(timeout=ttl + 30)
+    ev_ = []
+    for ln in out_.splitlines():
+        try:
+            ev_.append(json.loads(ln))
+        except ValueError:
+            pass
+    return ev_
+
+
+tcli("add", "--title", "세션 요청 하나", "--body", "b1", "--request", "r1", env=TWENV)
+tcli("add", "--title", "세션 요청 둘", "--body", "b2", "--request", "r2", env=TWENV)
+tcli("add", "--title", "보통 요청", "--body", "b3", "--kind", "cli")
+check("수동 세션 승인 대기 - 준비: 작업 공간 세션 요청 2 → triage · cli 1 → open", [tshow(i).get("status") for i in (1, 2, 3)] == ["triage", "triage", "open"], [tshow(i).get("status") for i in (1, 2, 3)])
+ev = twatch(4)
+check("감시 --stream → triage 이벤트 #1 · #2(item 필드 · hint) · request 이벤트는 open #3 만",
+      sorted(e["item"]["id"] for e in ev if e.get("event") == "triage") == [1, 2] and all("hint" in e and "attachments" in e["item"] for e in ev if e.get("event") == "triage")
+      and [e["item"]["id"] for e in ev if e.get("event") == "request"] == [3], [e.get("event") for e in ev])
+check("감시 --no-triage → triage 이벤트 없음", not [e for e in twatch(4, "--no-triage") if e.get("event") == "triage"])
+ev = twatch(9, during=lambda: tcli("add", "--title", "세션 요청 둘", "--body", "덧붙임", "--request", "r2", env=TWENV))
+check("감시 중 승인 대기 요청이 고쳐지면(덧붙임) 다시 알림 · 감시를 다시 띄우면 처음 한 번 다시 알림",
+      len([e for e in ev if e.get("event") == "triage" and e["item"]["id"] == 2]) == 2, [(e.get("event"), (e.get("item") or {}).get("id")) for e in ev])
+o1 = subprocess.run([sys.executable, str(STUDIO / "watch_engine_requests.py")], env=TENV, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
+check("1회 모드(Codex 반복용) → triage 이벤트 없음(전과 같음)", '"event": "triage"' not in o1.stdout, o1.stdout[-200:])
+r = tcli("approve", "1", "--by", "사용자")
+check("approve → open · 기록 by '사용자 (수동 세션 승인)'", r.returncode == 0 and tshow(1).get("status") == "open" and any("수동 세션 승인" in str(h.get("by")) for h in tshow(1).get("history") or []), r.stdout + r.stderr)
+r = tcli("approve", "1")
+check("승인 대기가 아닌 요청 approve → 거부(이미 다른 곳에서 정해짐)", r.returncode != 0 and "승인 대기가 아니다" in r.stderr, r.stderr)
+r = tcli("reject", "2")
+check("reject 이유 없이 → 거부", r.returncode != 0 and "--reply" in r.stderr, r.stderr)
+r = tcli("reject", "2", "--reply", "범위 밖", "--by", "사용자")
+check("reject --reply → rejected · reply · '수동 세션 거절'", r.returncode == 0 and tshow(2).get("status") == "rejected" and tshow(2).get("reply") == "범위 밖", r.stdout + r.stderr)
+tcli("add", "--title", "세션 요청 넷", "--body", "b4", "--request", "r4", env=TWENV)
+ra, rr, rs = tcli("approve", "4", env=TWENV), tcli("reject", "4", "--reply", "x", env=TWENV), tcli("status", "4", "open", "--by", "ws", env=TWENV)
+check("작업 공간 세션 환경 - approve · reject · 승인 대기 요청의 status 변경 모두 거부 · 그대로 triage", ra.returncode != 0 and rr.returncode != 0 and rs.returncode != 0 and tshow(4).get("status") == "triage", [ra.stderr[-80:], rs.stderr[-80:]])
+r = tcli("status", "3", "working", "--by", "ws", env=TWENV)
+check("작업 공간 세션 환경 - 승인 대기가 아닌 요청의 status 는 전과 같이 됨", r.returncode == 0 and tshow(3).get("status") == "working", r.stderr[-200:])
+sys.path.insert(0, str(STUDIO))
+import init_workspace  # noqa: E402
+(TWS / "nexa.py").write_text(init_workspace.LAUNCHER.format(ws=TWS.as_posix()), encoding="utf-8")
+LEN = {**TENV, "NEXA_SLIDE_HOME": str(STUDIO.parent)}
+la = subprocess.run([sys.executable, str(TWS / "nexa.py"), "engine_request", "approve", "4"], env=LEN, capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=str(TWS))
+check("작업 공간 실행기(nexa.py engine_request approve) → 거부(실행기가 NEXA_SLIDE_WORKSPACE 를 붙임) · 그대로 triage", la.returncode != 0 and tshow(4).get("status") == "triage", la.stdout[-150:] + la.stderr[-150:])
+shutil.rmtree(TUSER, ignore_errors=True)
+
 print("\n실패:", ", ".join(FAILS) if FAILS else "없음")
 sys.exit(1 if FAILS else 0)
