@@ -40,6 +40,7 @@
   let ENG = null;  // 엔진·설정 변경 안내(공용 NexaShell.engineNotice - bind 에서 만든다)
   const { api, toast, setStatus, banner, closeMenu, openMenu: shellMenu, engineNotice } = NexaShell.create({
     base: BASE, tab: TAB, esc, toastMs: 2400, cache: "no-store", menuKeepFocus: true,  // menuKeepFocus - 격자 입력칸의 초점을 뺏지 않게
+    menuAfterEsc: () => { if (document.activeElement === document.body && !S.edit && typeof focusGrid === "function") focusGrid(); },  // Esc 로 메뉴를 닫은 뒤에도 화살표가 셀을 옮기게(오른쪽 클릭이 초점을 body 로 떨어뜨린다)
     guard: (method, url) => (PREVIEW && !url.startsWith("/api/sheet-preview") ? { ok: false, status: 0, data: null, headers: new Headers() } : null),  // 미리 보기 - 저장·요청 없음
   });
   /** 메뉴 - 항목을 실행한 뒤 초점이 아무 데도 없으면(메뉴 단추가 사라져 body) 격자로 돌려준다: 행 삽입 같은 항목 뒤 바로 Ctrl+Z · 화살표가 먹게. 창·입력 칸을 연 항목은 그대로 둔다 */
