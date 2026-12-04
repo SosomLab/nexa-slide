@@ -543,7 +543,7 @@
       <label class="f" style="display:flex;align-items:center;gap:8px;font-weight:400"><input type="checkbox" id="sgRepoRoot" style="margin:0"> 저장소 루트 접근(작업 공간을 품은 저장소의 문서 읽기·쓰기)</label>
       <label class="f" style="display:flex;align-items:center;gap:8px;font-weight:400"><input type="checkbox" id="sgAllowSources" style="margin:0"> 추가 읽기 폴더 허용(작업 공간마다 관리자가 등록한 폴더를 읽기 전용으로)</label>
       <label class="f" style="display:flex;align-items:center;gap:8px;font-weight:400"><input type="checkbox" id="sgAllowTools" style="margin:0"> 도구 실행 허용(작업 공간마다 관리자가 등록한 도구를 nexa.py tool 로)</label>
-      <div class="warn" id="sgSrcWarn" style="display:none;font-size:12px">세션 시작 창에서 세션마다 켭니다. 폴더·도구는 작업 공간마다 터미널에서 등록합니다(python nexa.py session_grants …). 추가 읽기 폴더의 내용은 AI 서비스로 전달될 수 있으니 접속 정보·개인 정보가 든 폴더는 등록 전에 확인하세요. 등록된 도구는 세션의 권한 제한 밖에서 실행됩니다(파일이 등록 때와 달라지면 거절). 실행은 접근 로그에 남습니다.</div>
+      <div class="warn" id="sgSrcWarn" style="display:none;font-size:12px">세션 시작 창에서 세션마다 켭니다. 폴더·도구는 작업 공간 카드의 🔑 단추로 등록합니다(터미널: python nexa.py session_grants …). 추가 읽기 폴더의 내용은 AI 서비스로 전달될 수 있으니 접속 정보·개인 정보가 든 폴더는 등록 전에 확인하세요. 등록된 도구는 세션의 권한 제한 밖에서 실행됩니다(파일이 등록 때와 달라지면 거절). 실행은 접근 로그에 남습니다.</div>
       <div class="warn" id="sgGitWarn" style="display:none;font-size:12px">세션 시작 창에서 세션마다 켭니다. git 기록은 이 PC 의 git 사용자로 커밋하고, push 는 이 PC 의 자격 증명으로 원격에 보냅니다. 강제 push·reset --hard·clean·rebase·config·remote·git -C 는 켜도 막혀 있습니다. 작업 공간 설정에 false 를 두면 그 작업 공간에서는 꺼집니다.</div>
       <div class="hint" id="sgProbe" style="margin-top:8px"></div>
     </div>
@@ -1322,7 +1322,7 @@
       const p = DEP.plan || {};
       const what = (p.requests || []).map((r) => `#${r.id} ${r.title}`).join("\n") || `커밋 ${(p.commits || []).length}개`;
       const tests = !!($("#depTests") && $("#depTests").checked); DEP.tests = tests;
-      if (!(await NexaDialog.confirm(`엔진을 배포할까요?\n\n${what}\n\nmain 병합 → ${tests ? "시험" : "시험 건너뜀"} → 허브·작업 공간 서버 재시작(엔진 세션은 끊깁니다) → push → 적용됨`, { title: "엔진 배포", ok: "배포" }))) return;
+      if (!(await NexaDialog.confirm(`엔진을 배포할까요?\n\n${what}\n\nmain 병합 → ${tests ? "시험" : "시험 건너뜀"} → 허브·작업 공간 서버 재시작(엔진 세션은 끊깁니다) → push → 적용됨`, { title: "엔진 배포", ok: "배포", danger: true }))) return;  // 서버가 재시작된다 - 처음 초점은 [취소]
       const r = await post("/api/engine/deploy", { action: "run", tests });
       if (!r.ok) { toast(r.data.error || "배포를 시작하지 못했습니다", 6000); return; }
       DEP.last = r.data.last; loadEngine(); pollDeploy(); return;
