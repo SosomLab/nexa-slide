@@ -450,13 +450,18 @@
     if (g.r1 === g.r2 && g.c1 === g.c2) g = region(x.sheet(), S.cur.r, S.cur.c);
     return g;
   }
-  function removeDuplicates() {
+  // 확인·입력은 공용 대화 상자(nexa-dialog.js). 물음이 떠 있는 사이 문서가 밖에서 바뀌었으면 그만둔다(sheet.js 와 같은 기준)
+  const ask = (t, v, o) => NexaDialog.prompt(t, v, o), sure = (t, o) => NexaDialog.confirm(t, o);
+  const sameDoc = (d0) => N().S.deck === d0 || (X().toast("그 사이 문서가 밖에서 바뀌어 그만두었습니다 - 다시 해 주세요", 4000), false);
+  async function removeDuplicates() {
     const x = X(), sh = x.sheet(), g = dataRange();
     if (g.r2 <= g.r1) { x.toast("두 줄 이상인 범위에서 씁니다"); return; }
     const first = [];
     for (let c = g.c1; c <= g.c2; c++) first.push(valOf(sh.cells[x.key(g.r1, c)]));
     const head = first.every((v) => typeof v === "string" || v == null) && first.some((v) => v);
-    const hasHead = head && confirm(`${x.rangeName(g)} 의 중복된 행을 지웁니다(모든 열이 같은 행 - 처음 것만 남김).\n\n첫 줄(${first.filter(Boolean).slice(0, 4).join(", ")}…)이 머리글인가요? [확인] = 머리글은 그대로 · [취소] = 첫 줄도 데이터`);
+    const d0 = N().S.deck;
+    const hasHead = head && (await sure(`${x.rangeName(g)} 의 중복된 행을 지웁니다(모든 열이 같은 행 - 처음 것만 남김).\n\n첫 줄(${first.filter(Boolean).slice(0, 4).join(", ")}…)이 머리글인가요?`, { title: "중복된 행 지우기", ok: "머리글 - 그대로 둔다", cancel: "첫 줄도 데이터" }));
+    if (!sameDoc(d0)) return;
     const r0 = hasHead ? g.r1 + 1 : g.r1, seen = new Set(), keep = [];
     for (let r = r0; r <= g.r2; r++) {
       const sig = JSON.stringify(Array.from({ length: g.c2 - g.c1 + 1 }, (_, j) => String(N().display(N().effCell(sh.cells[x.key(r, g.c1 + j)]))).toLowerCase()));
@@ -474,17 +479,17 @@
     });
     x.toast(`중복된 행 ${removed}개를 지웠습니다 - ${keep.length}개 남음`, 3500);
   }
-  function textToColumns() {
-    const S = N().S, x = X(), sh = x.sheet(), g = x.clampRange(S.sel);
+  async function textToColumns() {
+    const S = N().S, x = X(), sh = x.sheet(), g = x.clampRange(S.sel), d0 = S.deck;
     if (g.c1 !== g.c2) { x.toast("한 열만 고른 뒤 씁니다(나눈 값은 오른쪽 열로)"); return; }
-    const ans = prompt("나눌 기호 - 쉼표(,) · 탭 · 공백 · 세미콜론(;) 또는 직접 입력", ","); if (ans == null) return;
+    const ans = await ask("나눌 기호 - 쉼표(,) · 탭 · 공백 · 세미콜론(;) 또는 직접 입력", ",", { title: "텍스트 나누기", ok: "나누기" }); if (ans == null || !sameDoc(d0)) return;
     const sep = { "탭": "\t", "tab": "\t", "공백": " ", "space": " " }[ans.trim().toLowerCase()] || ans;
     if (!sep) return;
     const parts = []; let width = 0;
     for (let r = g.r1; r <= g.r2; r++) { const t = String(N().display(N().effCell(sh.cells[x.key(r, g.c1)])) || ""); const ps = t === "" ? [] : sep === " " ? t.trim().split(/\s+/) : t.split(sep); parts.push(ps); width = Math.max(width, ps.length); }
     if (width < 2) { x.toast(`"${ans}" 로 나눌 값이 없습니다`); return; }
     let busy = 0; for (let r = g.r1; r <= g.r2; r++) for (let j = 1; j < width; j++) { const v = valOf(sh.cells[x.key(r, g.c1 + j)]); if (v != null && v !== "") busy++; }
-    if (busy && !confirm(`오른쪽 ${width - 1}열에 값이 있는 칸 ${busy}개를 덮어씁니다. 계속할까요?`)) return;
+    if (busy && !((await sure(`오른쪽 ${width - 1}열에 값이 있는 칸 ${busy}개를 덮어씁니다. 계속할까요?`, { title: "텍스트 나누기", ok: "덮어쓰기", danger: true })) && sameDoc(d0))) return;
     x.mutate(() => { for (let i = 0; i < parts.length; i++) for (let j = 0; j < width; j++) { const k = x.key(g.r1 + i, g.c1 + j); const t = parts[i][j]; if (t === undefined) { if (j) { const o = { ...x.cellObj(sh, k) }; delete o.v; delete o.f; x.putCell(sh, k, o); } continue; } N().setInput(sh, k, t.trim()); } });
     x.toast(`${parts.length}줄을 ${width}열로 나눴습니다`);
   }
@@ -553,11 +558,11 @@
     const items = dvItems(dv), at = { r: S.cur.r, c: S.cur.c };
     x.openMenu($("#dvBtn"), items.length ? items.map((t) => ({ label: t, act: () => { x.mutate(() => N().setInput(x.sheet(), x.key(at.r, at.c), t)); x.focusGrid(); } })) : [{ h: "목록이 비었습니다" }]);
   }
-  function dvCreate() {
-    const x = X(), S = N().S, g = x.clampRange(S.sel), sh = x.sheet();
+  async function dvCreate() {
+    const x = X(), S = N().S, g = x.clampRange(S.sel), sh = x.sheet(), d0 = S.deck;
     const cur = dvAt(sh, S.cur.r, S.cur.c);
-    const t = prompt(`드롭다운 목록 - ${x.rangeName(g)}\n쉼표로 항목을 적거나(대기,진행,완료) = 로 범위를 적습니다(=$D$1:$D$5 · ='코드'!A2:A20)`, cur ? (cur.list ? cur.list.join(",") : "=" + String(cur.source || "").replace(/^=/, "")) : "");
-    if (t == null || !t.trim()) return;
+    const t = await ask(`드롭다운 목록 - ${x.rangeName(g)}\n쉼표로 항목을 적거나(대기,진행,완료) = 로 범위를 적습니다(=$D$1:$D$5 · ='코드'!A2:A20)`, cur ? (cur.list ? cur.list.join(",") : "=" + String(cur.source || "").replace(/^=/, "")) : "", { title: "드롭다운 목록" });
+    if (t == null || !t.trim() || !sameDoc(d0)) return;
     const dv = { range: x.rangeName(g) };
     if (t.trim().startsWith("=")) dv.source = t.trim().slice(1); else dv.list = t.split(",").map((y) => y.trim()).filter(Boolean);
     x.mutate(() => { sh.validations = (sh.validations || []).filter((d) => d.range !== dv.range).concat([dv]); });

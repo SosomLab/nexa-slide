@@ -204,8 +204,9 @@
     });
     x.toast({ front: "맨 앞으로", back: "맨 뒤로", fwd: "앞으로", bwd: "뒤로" }[how] + " 옮겼습니다");
   }
-  function drawAct(a) {
+  async function drawAct(a) {
     const x = X(), S = N().S, list = selDraws(); if (!list.length) return;
+    const d0 = S.deck, same = () => S.deck === d0 || (x.toast("그 사이 문서가 밖에서 바뀌어 그만두었습니다 - 다시 해 주세요", 4000), false);  // 물음(공용 대화 상자)이 떠 있는 사이 다시 읽었으면 그만둔다
     if (a === "del") return x.drawDelete();
     if (a === "req") { document.body.classList.remove("noside"); showTab("reqs"); $("#reqWhole").checked = false; $("#reqText").focus(); return; }
     if (a === "natural") {
@@ -220,9 +221,9 @@
       });
       S.drawSel = new Set(out); x.markDrawings(); x.toast(`그림 ${out.length}개를 복제했습니다`);
     }
-    if (a === "alt") { const v = prompt("대체 텍스트 - 그림 설명", list[0][1].alt || ""); if (v != null) drawEdit((d) => { if (v.trim()) d.alt = v.trim(); else delete d.alt; }); }
+    if (a === "alt") { const v = await NexaDialog.prompt("대체 텍스트 - 그림 설명", list[0][1].alt || "", { title: "대체 텍스트" }); if (v != null && same()) drawEdit((d) => { if (v.trim()) d.alt = v.trim(); else delete d.alt; }); }
     if (a === "rename") {
-      const v = prompt("그림 이름(id) - 요청 대상으로 쓰인다", list[0][0]); if (v == null || !v.trim() || v.trim() === list[0][0]) return;
+      const v = await NexaDialog.prompt("그림 이름(id) - 요청 대상으로 쓰인다", list[0][0], { title: "그림 이름" }); if (v == null || !v.trim() || v.trim() === list[0][0] || !same()) return;
       if ((x.sheet().drawings || []).some((d, i) => x.drawId(d, i) === v.trim())) return x.toast(`이 탭에 이미 '${v.trim()}' 그림이 있습니다`);
       drawEdit((d) => { d.id = v.trim(); }); S.drawSel = new Set([v.trim()]); x.markDrawings();
     }
