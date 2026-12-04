@@ -113,9 +113,9 @@
       if (b.dataset.dk === "list") o.openMenu(b, root.NexaNewDoc.menu({ decks, id: o.id(), go: o.go, make: o.make }));
       else nav.scrollBy({ left: (b.dataset.dk === "prev" ? -1 : 1) * Math.max(120, nav.clientWidth * 0.7), behavior: "smooth" });
     });
-    root.addEventListener("resize", () => requestAnimationFrame(fit));
+    root.addEventListener("resize", () => requestAnimationFrame(() => fit(false)));  // 폭이 바뀌면 ‹ › 만 다시 맞춘다 - rAF(fit) 은 rAF 시각이 reveal 로 들어가 지금 탭 쪽으로 튕겼다
     // 창 크기는 그대로인데 탭 줄만 좁아지거나 넓어질 때(머리줄의 다른 칩·단추가 나중에 채워진다 - 판 · 쪽 수 · 세션 칩 등)도 지금 덱 탭이 보이게 다시 맞춘다
-    if (root.ResizeObserver) { let w0 = -1; new root.ResizeObserver(() => { const w = nav.clientWidth; if (w !== w0) { w0 = w; requestAnimationFrame(fit); } }).observe(nav); }
+    if (root.ResizeObserver) { let w0 = -1; new root.ResizeObserver(() => { const w = nav.clientWidth; if (w !== w0) { w0 = w; requestAnimationFrame(() => fit(false)); } }).observe(nav); }
     if (Array.isArray(o.decks)) setList(o.decks); else refresh();
     return {
       refresh, render, set: setList, decks: () => decks,

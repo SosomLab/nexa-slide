@@ -1715,13 +1715,13 @@
     if (b.id === "reqAdd") {
       const t = $("#reqText").value.trim(); if (!t && !ATT.tab.length) return;
       const r = await RQ.add({ action: "add", status: "draft", slide: slide().id, element: null, text: t || "(첨부 참고)" }, "tab");
-      if (r) { keep(S.id + "/" + slide().id, ""); renderReqs(); const n = S.reqs.filter((q) => q.status === "draft").length; toast(`모아 두었습니다(${n}개) - [요청 ${n}개 보내기]로 한꺼번에 보냅니다`, 3500); }
+      if (r) { keep(S.id + "/" + slide().id, ""); renderReqs(); const n = S.reqs.filter((q) => q.status === "draft").length; toast(`모아 두었습니다(${n}개) - [요청 ${n}개 보내기]로 한꺼번에 보냅니다`, 3500); if ($("#reqText")) $("#reqText").focus(); }  // 이어서 적을 수 있게 초점 유지(시트·페이지와 같다)
       return;
     }
     if (b.id === "reqNow") {  // 바로 보내기 - 초안을 거치지 않고 대기로 올려 세션에 전달(시트·페이지와 같은 길)
       const t = $("#reqText").value.trim(); if (!t && !ATT.tab.length) return;
       const r = await RQ.add({ action: "add", status: "open", slide: slide().id, element: null, text: t || "(첨부 참고)" }, "tab", { flush: true });
-      if (r) { keep(S.id + "/" + slide().id, ""); renderReqs(); toast(S.session && S.session.connected ? "요청을 세션에 보냈습니다" : "요청을 남겼습니다 - 세션이 연결되면 전달됩니다"); }
+      if (r) { keep(S.id + "/" + slide().id, ""); renderReqs(); toast(S.session && S.session.connected ? "요청을 세션에 보냈습니다" : "요청을 남겼습니다 - 세션이 연결되면 전달됩니다"); if ($("#reqText")) $("#reqText").focus(); }
       return;
     }
     if (b.id === "reqSend") { await sendDrafts(); return; }
