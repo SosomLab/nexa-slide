@@ -2525,9 +2525,9 @@
     $("#vbaDel").addEventListener("click", () => { const m = VB.draft[VB.sel]; if (!m || m.kind !== "std" || !confirm(`모듈 ${m.name} 를 지울까요? (적용해야 반영)`)) return; VB.draft.splice(VB.sel, 1); VB.sel = Math.max(0, VB.sel - 1); $("#vbaCode").dataset.i = ""; vbaRender(); });
     ENG = engineNotice({ dirty: () => !!S.dirty || !!S.edit, save: async () => { if (S.edit) endEdit(true); if (S.dirty) { stopSave(); await save(); } } });
     $("#vbaBtn").addEventListener("click", vbaOpen);
-    $("#zoomOut").onclick = () => setZoom(Z - 0.1); $("#zoomIn").onclick = () => setZoom(Z + 0.1);
+    $("#zoomOut").onclick = () => setZoom(NexaZoom.step(Z, -1)); $("#zoomIn").onclick = () => setZoom(NexaZoom.step(Z, 1));  // 한 걸음 = 1.15배(세 편집기 같은 기준 - 전에는 10%p 씩)
     $("#zoomPct").onclick = (e) => openMenu(e.currentTarget, [50, 75, 90, 100, 125, 150, 200].map((n) => ({ label: n + "%", act: () => setZoom(n / 100) })));
-    W.addEventListener("wheel", (e) => { if (!(e.ctrlKey || e.metaKey)) return; e.preventDefault(); const R = W.getBoundingClientRect(); setZoom(Z * (e.deltaY < 0 ? 1.1 : 1 / 1.1), [e.clientX - R.left, e.clientY - R.top]); }, { passive: false });
+    NexaZoom.bind({ host: W, get: () => Z, set: (z, a) => setZoom(z, a ? [a.x, a.y] : undefined), keys: false });  // Ctrl+휠(공용). 키는 받지 않는다 - 시트의 Ctrl+− · Ctrl++ 는 행·열 지우기·넣기(엑셀과 같다)
     window.addEventListener("beforeunload", (e) => { if (S.dirty) { save(); e.preventDefault(); e.returnValue = ""; } });
   }
   // 시험용(브라우저 콘솔·스모크) - 수식 계산·표시 형식을 따로 불러 볼 수 있게

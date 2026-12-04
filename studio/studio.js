@@ -2868,10 +2868,7 @@
     if (ctrl && e.shiftKey && (k === "\\" || k === "|")) { e.preventDefault(); toggleRail(); return; }
     if (ctrl && k === "\\") { e.preventDefault(); toggleRight(); return; }
     if (ctrl && e.shiftKey && kl === "m") { e.preventDefault(); setMaxi(!document.body.classList.contains("maxi")); return; }
-    if (ctrl && (k === "=" || k === "+")) { e.preventDefault(); setZoom(scale * 100 * 1.15); return; }
-    if (ctrl && k === "-") { e.preventDefault(); setZoom(scale * 100 / 1.15); return; }
-    if (ctrl && k === "0") { e.preventDefault(); setZoom(null); return; }
-    if (ctrl && k === "1") { e.preventDefault(); setZoom(100); return; }
+    // 확대 키(Ctrl+= · − · 0 · 1)와 Ctrl+휠은 공용 nexa-zoom.js(init 의 NexaZoom.bind)
     if (inField) return;
     if (k === "Escape") { if (S.fmt) { fmtEnd(); return; } if (S.memo) { closeMemo(); return; } if (S.cell) { clearCells(); return; } closeMenu(); select(null); return; }
     if (ctrl && e.shiftKey && kl === "c" && selEl()) { e.preventDefault(); fmtCopy(false); return; }
@@ -3194,7 +3191,7 @@
     stage.addEventListener("dblclick", (e) => { if (S.mode !== "edit") return; const n = topEl(e.target); if (!n) return; const el = elById(n.dataset.id); if (isTbl(el)) { const rc = cellAt(el, toSlide(e)); if (rc) { select(el.id); startCellEdit(el, rc); return; } } select(n.dataset.id); startEdit(selEl()); });
     stage.addEventListener("contextmenu", ctxMenu);
     inkWire();
-    vp.addEventListener("wheel", (e) => { if (!(e.ctrlKey || e.metaKey)) return; e.preventDefault(); const r = vp.getBoundingClientRect(); setZoom(scale * 100 * (e.deltaY < 0 ? 1.1 : 1 / 1.1), { x: e.clientX - r.left, y: e.clientY - r.top }); }, { passive: false });
+    NexaZoom.bind({ host: vp, get: () => scale, set: (z, a) => setZoom(z * 100, a || undefined), fit: () => setZoom(null) });  // Ctrl+휠 · Ctrl+= − 0 1 - 세 편집기 같은 기준(공용)
     vp.addEventListener("scroll", () => placeMemo());
     // 아래 패널 · 바닥줄
     $("#bTabs").addEventListener("click", (e) => { const b = e.target.closest("[data-b]"); if (b) { if (b.classList.contains("on") && !$("#bottom").classList.contains("fold")) toggleBottom(); else setBtab(b.dataset.b); } });
@@ -3203,7 +3200,7 @@
     $("#bp-check").addEventListener("click", onChkClick);
     $("#prevBtn").onclick = () => goSlide(S.cur - 1); $("#nextBtn").onclick = () => goSlide(S.cur + 1);
     $("#zoomSlider").addEventListener("input", (e) => setZoom(+e.target.value));
-    $("#zoomIn").onclick = () => setZoom(scale * 100 * 1.15); $("#zoomOut").onclick = () => setZoom(scale * 100 / 1.15);
+    $("#zoomIn").onclick = () => setZoom(NexaZoom.step(scale, 1) * 100); $("#zoomOut").onclick = () => setZoom(NexaZoom.step(scale, -1) * 100);
     $("#zoomPct").onclick = () => setZoom(100); $("#zoomFit").onclick = () => setZoom(null);
     // 오른쪽 패널
     $$(".tabs .chip").forEach((b) => (b.onclick = () => switchTab(b.dataset.tab)));

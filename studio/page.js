@@ -191,6 +191,15 @@
     // 배율이 바뀌면 끼워 둔 것을 걷고 처음부터 다시 잰다 - 배율마다 글자 자리가 1px 안팎으로 달라, 끼워 둔 채 이어 재면 같은 배율로 돌아와도 처음과 다른 배치가 남는다(다단의 나눔 자리·단 균형)
     if (changed && flow) { flow.reflow(); pageInfo(); } else pageLines();
   }
+  /** 목록에 없는 배율(Ctrl+휠 · 키의 한 걸음) - 30 ~ 300% · 1% 단위. 목록에는 "NN%" 한 칸을 만들어 보이고, 보던 자리(세로 비율)를 지킨다 */
+  function zoomFree(z) {
+    z = Math.round(Math.max(0.3, Math.min(3, z)) * 100) / 100;
+    const sel = $("#selZoom"), sc = $("#scroll"), at = sc.scrollTop / (sc.scrollHeight || 1);
+    let o = [...sel.options].find((x) => +x.value === z && x.value !== "fit");
+    if (!o) { o = sel.querySelector("option[data-free]") || sel.appendChild(Object.assign(document.createElement("option"), {})); o.dataset.free = "1"; o.value = String(z); o.textContent = Math.round(z * 100) + "%"; }
+    sel.value = o.value; applyZoom(o.value);
+    sc.scrollTop = at * sc.scrollHeight;
+  }
   /** 쪽 나눔을 다시 잡는다(글·서식·확대가 바뀔 때마다 - 실제 계산은 한 박자 뒤에 한 번) */
   function pageLines() { if (flow) flow.schedule(); pageInfo(); }
   function pageInfo() {
@@ -2664,7 +2673,9 @@
     document.addEventListener("mousedown", (e) => { if (!e.target.closest(".menu")) closeMenu(); });
     window.addEventListener("resize", () => { if (S.zoom === "fit") applyZoom("fit"); else pageLines(); });
     $("#selZoom").onchange = (e) => applyZoom(e.target.value);
-    { let z = "1"; try { z = localStorage.getItem("nexaPageZoom") || "1"; } catch (e) { /* 기본값 */ } if ([...$("#selZoom").options].some((o) => o.value === z)) { $("#selZoom").value = z; applyZoom(z); } }
+    { let z = "1"; try { z = localStorage.getItem("nexaPageZoom") || "1"; } catch (e) { /* 기본값 */ } if ([...$("#selZoom").options].some((o) => o.value === z)) { $("#selZoom").value = z; applyZoom(z); } else if (+z) zoomFree(+z); }
+    // Ctrl+휠 · Ctrl+= − 0 1 - 세 편집기 같은 기준(공용 nexa-zoom.js). 전에는 목록의 고정 값만 골랐다. Ctrl+0 = 폭 맞춤
+    NexaZoom.bind({ host: $("#scroll"), get: () => +$("#paper").style.zoom || 1, set: (z) => zoomFree(z), fit: () => { $("#selZoom").value = "fit"; applyZoom("fit"); } });
     window.addEventListener("beforeunload", (e) => { if (S.dirty) { e.preventDefault(); e.returnValue = ""; } });
     setStatus("saved", "저장됨");
     if (new URLSearchParams(location.search).get("print") === "1") {
