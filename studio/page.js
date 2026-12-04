@@ -705,10 +705,19 @@
     }
     return x;
   }
+  // 입력 물음은 공용 대화 상자(nexa-dialog.js - 세 편집기 같은 모양). 물음이 떠 있는 사이 문서가 밖에서 바뀌었으면(다시 읽기) 그만둔다 - 낡은 문서에 쓰지 않게
+  const sameDoc = (d0) => S.deck === d0 || (toast("그 사이 문서가 밖에서 바뀌어 그만두었습니다 - 다시 해 주세요", 4000), false);
+  async function ask(text, value, o) { const d0 = S.deck, t = await NexaDialog.prompt(text, value, o); return t === null || !sameDoc(d0) ? null : t; }
+  /** 고른 글에 서식을 거는 물음(링크 · 각주 · 미주 · 윗주) - 대화 상자가 초점을 가져가므로 물은 뒤 그 편집기의 고르던 범위를 되살린다 */
+  async function askSel(e0, text, value, o) {
+    const sel = e0.selection ? e0.selection() : null, t = await ask(text, value, o); if (t === null) return null;
+    if (sel && e0.select) { try { if (e0.focus) e0.focus(); e0.select(sel.a, sel.f); } catch (e) { toast("고르던 글을 찾지 못해 그만두었습니다"); return null; } }
+    return t;
+  }
   /** 칸 나누기 창 - 열 수 × 행 수를 묻는다(합친 칸이면 원래 칸 수가 기본값) */
-  function splitCellAsk(tid, cid) {
+  async function splitCellAsk(tid, cid) {
     const t = blockAt(tid), b = t && cellBoxes(t).find((q) => q.c.id === cid); if (!b) return;
-    const ans = prompt("칸 나누기 - 열 수 × 행 수", b.cs > 1 || b.rs > 1 ? `${b.cs}×${b.rs}` : "2×1"); if (!ans) return;
+    const ans = await ask("칸 나누기 - 열 수 × 행 수", b.cs > 1 || b.rs > 1 ? `${b.cs}×${b.rs}` : "2×1", { title: "칸 나누기", ok: "나누기" }); if (!ans) return;
     const mm = ans.match(/(\d+)\D+(\d+)/) || (/^\s*\d+\s*$/.test(ans) ? [0, ans.trim(), "1"] : null); if (!mm) { toast("열 수 × 행 수 꼴로 적어 주세요(예: 2×1)"); return; }
     const n = Math.max(1, Math.min(10, +mm[1])), m = Math.max(1, Math.min(10, +mm[2]));
     if (n === 1 && m === 1 && b.cs === 1 && b.rs === 1) return;
@@ -1197,10 +1206,10 @@
         { label: "표 지우기", act: () => changeTable(tid, () => null) }] },
     ]);
   }
-  function insertTable(nr, nc, sel) {
+  async function insertTable(nr, nc, sel) {
     const s = sel || ed.selection(); let rows = +nr || 0, cols = +nc || 0;
     if (!rows || !cols) {  // 크기 직접 입력
-      const ans = prompt("표 크기 - 행×열", "3×3"); if (!ans) return;
+      const ans = await ask("표 크기 - 행×열", "3×3", { title: "표 넣기", ok: "넣기" }); if (!ans) return;
       const m = ans.match(/(\d+)\D+(\d+)/); if (!m) { toast("행×열 꼴로 적어 주세요(예: 3×4)"); return; }
       rows = +m[1]; cols = +m[2];
     }
@@ -1502,7 +1511,7 @@
       { label: "작게 (-20%)", act: () => width((w) => w * 0.8) }, { label: "크게 (+25%)", act: () => width((w) => w * 1.25) },
       { label: "본문 너비에 맞춤", act: () => width(() => S.box.cw) }, { label: "본문 너비의 절반", act: () => width(() => S.box.cw / 2) }, "-",
       { label: "왼쪽", on: b.align === "left", act: () => align("left") }, { label: "가운데", on: !b.align || b.align === "center", act: () => align("center") }, { label: "오른쪽", on: b.align === "right", act: () => align("right") }, "-",
-      { label: "설명(캡션)", act: () => { const t = prompt("그림 설명", b.caption || ""); if (t === null) return; changeBlock(id, (x) => { const y = { ...x }; if (t.trim()) y.caption = t.trim(); else delete y.caption; return y; }); } },
+      { label: "설명(캡션)", act: async () => { const t = await ask("그림 설명", b.caption || "", { title: "그림 설명" }); if (t === null) return; changeBlock(id, (x) => { const y = { ...x }; if (t.trim()) y.caption = t.trim(); else delete y.caption; return y; }); } },
       { label: "그림 지우기", key: "Del", act: () => changeBlock(id, () => null) }]);
   }
 
@@ -1705,8 +1714,8 @@
       else S.deck.page = { ...(S.deck.page || {}), columns: withColW((S.deck.page || {}).columns || { count: now }, w) };
       layout(); ed.refresh(); afterChange(true);
     };
-    const curW = colWLabel(curC), askColW = () => {
-      const t = prompt(`단 너비 비율 - ${now}개를 쉼표로(모두 같으면 같은 너비)`, (P.colRatio(curC) || Array(now).fill(1)).join(", ")); if (t === null) return;
+    const curW = colWLabel(curC), askColW = async () => {
+      const t = await ask(`단 너비 비율 - ${now}개를 쉼표로(모두 같으면 같은 너비)`, (P.colRatio(curC) || Array(now).fill(1)).join(", "), { title: "단 너비" }); if (t === null) return;
       const w = parseColW(t, now); if (typeof w === "string") { toast(w); return; } setColW(w);
     };
     const toggleLine = () => {  // 지금 구역의 단 사이 구분선
@@ -2123,10 +2132,10 @@
   }
 
   // ---------------------------------------------------------------- 링크 · 찾기/바꾸기
-  function setLink() {
+  async function setLink() {
     const e0 = cur || ed, st = e0.state(); if (!st.sel) return;
     if (st.sel.a.id === st.sel.f.id && st.sel.a.off === st.sel.f.off) { toast("링크를 걸 글을 먼저 고르세요"); return; }
-    const url = prompt("링크 주소(비우면 링크를 풉니다)", st.marks.link || "https://"); if (url === null) return;
+    const url = await askSel(e0, "링크 주소(비우면 링크를 풉니다)", st.marks.link || "https://", { title: "링크" }); if (url === null) return;
     const u = url.trim();
     if (u && !/^(https?:|mailto:)/i.test(u)) { toast("http(s):// 또는 mailto: 로 시작하는 주소만 걸 수 있습니다", 4000); return; }
     e0.setMark("link", u || null);
@@ -2178,7 +2187,7 @@
     }
   }
   /** 각주 달기·고치기·떼기 - 고른 글 뒤(선택이 비었으면 커서 앞 글자 뒤)에 번호를 단다 */
-  function setFn() {
+  async function setFn() {
     const e0 = cur || ed, st = e0.state(); if (!st.sel) return;
     let { a, f } = st.sel;
     if (a.id === f.id && a.off === f.off) {
@@ -2186,7 +2195,7 @@
       a = { id: f.id, off: f.off - 1 }; e0.select(a, f);
     }
     const cur0 = e0.state().marks.fn || "";
-    const t = prompt(cur0 ? "각주 글(비우면 각주를 뗍니다)" : "각주 글", cur0); if (t === null) return;
+    const t = await askSel(e0, cur0 ? "각주 글(비우면 각주를 뗍니다)" : "각주 글", cur0, { title: "각주" }); if (t === null) return;
     e0.setMark("fn", t.trim().slice(0, 2000) || null);
     e0.select(f, f);
   }
@@ -2218,7 +2227,7 @@
     return out;
   }
   /** 미주 달기·고치기·떼기 - 각주(setFn)와 같은 흐름. 본문과 표 칸에서만(글 상자·머리말 안의 미주는 Word 가 받지 않는다) */
-  function setEn() {
+  async function setEn() {
     const e0 = cur || ed, st = e0.state(); if (!st.sel) return;
     if (e0 !== ed && ![...cellEds.values()].some((x) => x.ce === e0)) { toast("미주는 본문과 표 칸에서만 달 수 있습니다"); return; }
     let { a, f } = st.sel;
@@ -2227,14 +2236,14 @@
       a = { id: f.id, off: f.off - 1 }; e0.select(a, f);
     }
     const cur0 = e0.state().marks.en || "";
-    const t = prompt(cur0 ? "미주 글(비우면 미주를 뗍니다) - 문서 끝에 모입니다" : "미주 글 - 문서 끝에 모입니다", cur0); if (t === null) return;
+    const t = await askSel(e0, cur0 ? "미주 글(비우면 미주를 뗍니다) - 문서 끝에 모입니다" : "미주 글 - 문서 끝에 모입니다", cur0, { title: "미주" }); if (t === null) return;
     e0.setMark("en", t.trim().slice(0, 2000) || null);
     e0.select(f, f);
   }
   /** 묶음의 k 번째 미주를 고친다(빈 글이면 그 미주를 뗀다 = 그 조각의 en 을 뺀다) */
-  function editEndnote(k) {
+  async function editEndnote(k) {
     const ref = enRefs()[k]; if (!ref) return;
-    const t = prompt(`미주 ${P.roman(k + 1)} 글(비우면 미주를 뗍니다)`, ref.text); if (t === null) return;
+    const t = await ask(`미주 ${P.roman(k + 1)} 글(비우면 미주를 뗍니다)`, ref.text, { title: "미주" }); if (t === null) return;
     const v = t.trim().slice(0, 2000) || null; if (v === ref.text) return;
     snapshot("format");
     if (ref.cell) {
@@ -2269,10 +2278,10 @@
     const first = document.querySelector(`[data-id="${tables[0].rows[1].cells[0].id}"] .pg-cell`); if (first) first.focus();
   }
   /** 윗주 - 고른 글 위에 작은 글을 단다(비우면 뗀다). 줄 간격이 좁으면 윗줄과 겹치므로 그 문단의 줄 간격이 2 보다 작으면 2 로 넓힌다 */
-  function setRuby() {
+  async function setRuby() {
     const e0 = cur || ed, st = e0.state(); if (!st.sel) return;
     if (st.sel.a.id === st.sel.f.id && st.sel.a.off === st.sel.f.off) { toast("윗주를 달 글을 먼저 고르세요"); return; }
-    const t = prompt("윗주(비우면 뗍니다)", st.marks.ruby || ""); if (t === null) return;
+    const t = await askSel(e0, "윗주(비우면 뗍니다)", st.marks.ruby || "", { title: "윗주" }); if (t === null) return;
     const v = t.trim().slice(0, 60);
     e0.setMark("ruby", v || null);
     if (v && e0 === ed) {
