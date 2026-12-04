@@ -67,7 +67,7 @@
    *  옵션은 matcher 와 같다(caseSens · word · regex). 겹치지 않게 앞에서부터, 빈 일치는 건너뛴다 */
   function exact(q, o) {
     o = o || {}; q = String(q ?? "");
-    if (!q) return { empty: true, error: null, spans: () => [] };
+    if (!q) return { empty: true, error: null, spans: () => [], replace: (s) => String(s ?? "") };
     let src = o.regex ? q : escRe(q), re = null, error = null;
     if (o.word) src = `(?<![\\p{L}\\p{N}_])(?:${src})(?![\\p{L}\\p{N}_])`;
     try { re = new RegExp(src, o.caseSens ? "gu" : "giu"); } catch (e) { error = e.message; }
@@ -77,7 +77,14 @@
       while ((m = re.exec(s))) { if (!m[0]) { re.lastIndex++; continue; } out.push([m.index, m.index + m[0].length]); if (out.length > 5000) break; }
       return out;
     };
-    return { empty: false, error, spans };
+    /** 일치한 곳을 모두 rep 로 바꾼 글(rep 는 글자 그대로 - $& · $1 을 풀지 않는다) */
+    const replace = (str, rep) => {
+      const s = String(str ?? ""), sp = spans(s); if (!sp.length) return s;
+      let out = "", p = 0;
+      for (const [a, b] of sp) { out += s.slice(p, a) + rep; p = b; }
+      return out + s.slice(p);
+    };
+    return { empty: false, error, spans, replace };
   }
 
   const TG = [["caseSens", "Aa", "대소문자 구분"], ["word", "ab", "단어 단위"], ["regex", ".*", "정규식"]];

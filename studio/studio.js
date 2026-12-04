@@ -2509,13 +2509,6 @@
     if (withNotes && s.notes) slot("노트", null, () => String(s.notes), (v) => { s.notes = v; });
     return out;
   }
-  function replaceRe(q, o) {  // 바꾸기용 정규식 - 퍼지는 쓰지 않는다(글자 그대로)
-    if (!q) return null;
-    const flags = "g" + (o.caseSens ? "" : "i");
-    try { if (o.regex) return new RegExp(q, flags); } catch (e) { return null; }
-    const esc = q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    return new RegExp(o.word ? `(?<![\\w가-힣])${esc}(?![\\w가-힣])` : esc, flags);
-  }
   function openFind() {
     closeMenu(); if (!S.deck) return;
     const old = $("#findDlg"); if (old) { old.querySelector("input").focus(); return; }
@@ -2537,10 +2530,10 @@
     };
     const go = (i) => { const h = hits[i]; if (!h) return; cur = i; goSlide(h.si); if (h.sl.el) select(h.sl.el.id); render(); };
     const doReplace = (all) => {
-      const re = replaceRe(q.value, opts()); if (!re) { toast(opts().regex ? "정규식 오류" : "찾을 글을 적으세요"); return; }
+      const fx = NexaSearch.exact(q.value, opts()); if (fx.empty || fx.error) { toast(fx.error ? "정규식 오류" : "찾을 글을 적으세요"); return; }  // 바꾸기는 글자 그대로(퍼지 없음) - 시트 · 페이지와 같은 규칙
       const targets = all ? hits : hits[cur] ? [hits[cur]] : []; if (!targets.length) return;
       snapshot(); let n = 0;
-      targets.forEach((h) => { const t = h.sl.get(); const v = t.replace(re, () => { n++; return w.value; }); if (v !== t) h.sl.set(v); });
+      targets.forEach((h) => { const t = h.sl.get(); const k = fx.spans(t).length; if (!k) return; n += k; const v = fx.replace(t, w.value); if (v !== t) h.sl.set(v); });
       if (!n) { HIST.drop(); toast("바꿀 곳이 없습니다 - 찾기는 퍼지, 바꾸기는 글자 그대로입니다"); return; }
       afterChange(true); toast(`${n}곳을 바꿨습니다 (Ctrl+Z 로 되돌리기)`); render();
     };
