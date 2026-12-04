@@ -944,7 +944,7 @@
     if (r.ok) { location.href = r.data.url; return; }
     $("#fErr").innerHTML = `<div class="banner" style="margin-top:12px">${esc(r.data.error || "만들지 못했습니다")}${r.data.existing ? ` <button type="button" class="chip sm" data-open="${esc(r.data.existing)}">그 작업 공간 열기</button>` : ""}${r.data.log ? `<pre class="log">${esc(r.data.log)}</pre>` : ""}</div>`;
   });
-  document.addEventListener("click", (e) => { const b = e.target.closest("[data-open]"); if (b) go(b.dataset.open); });
+  document.addEventListener("click", (e) => { const b = e.target.closest("[data-open]"); if (b) go(b.dataset.open, !e.shiftKey); });  // 작업 공간을 누르면 기본 = 새 탭(사용자 지시 2026-12-04) · Shift+누름 = 이 탭에서
 
   // ---------- 열기 ----------
   async function openPath(p) {
@@ -982,7 +982,7 @@
     const list = H.home.recent.filter((r) => !q || `${r.title} ${r.path}`.toLowerCase().includes(q));
     $("#recent").innerHTML = list.length ? list.map((r) => `<div class="ritem">
       <span class="av" style="background:${color(r.path)}">${esc((r.title || "?").trim().charAt(0).toUpperCase())}${r.workspace ? kindMini(r) : ""}</span>
-      <div class="rb"><div style="display:flex;align-items:flex-start;gap:6px"><div class="t" style="flex:1;min-width:0" data-open="${esc(r.path)}" title="${esc(r.path)}"><b>${esc(r.title || r.path)}</b><small>${esc(r.path)}</small></div>
+      <div class="rb"><div style="display:flex;align-items:flex-start;gap:6px"><div class="t" style="flex:1;min-width:0" data-open="${esc(r.path)}" title="${esc(r.path)} - 누르면 새 탭에서 열립니다(Shift+누름 = 이 탭에서)"><b>${esc(r.title || r.path)}</b><small>${esc(r.path)}</small></div>
           <button type="button" class="ib" data-info="${esc(r.path)}" title="이 작업 공간을 다른 PC 에서 받았을 때 할 일(명령·복사)" style="height:24px;min-width:24px;padding:0 4px;font-size:14px">ⓘ</button>${r.workspace && r.exists && (admin || mode !== "hub") ? `<button type="button" class="ib" data-tidy="${esc(r.id || "")}" data-path="${esc(r.path)}" data-title="${esc(r.title || r.path)}" title="정리·보관 - 산출물·고아 첨부·세션 로그·참조 없는 그림 정리, 작업 공간 zip 보관" style="height:24px;min-width:24px;padding:0 4px;font-size:13px">🧹</button>` : ""}<button type="button" class="ib" data-forget="${esc(r.path)}" title="목록에서 빼기(폴더는 그대로)" style="height:24px;min-width:24px;padding:0 4px">${icon("x", 14)}</button></div>
         <div class="rm">${!r.exists ? '<span class="rdesc"><span class="badge">폴더 없음</span></span>' : r.workspace ? `${svcBtn(r)}<span class="rdesc">${r.git ? `<span class="badge git">git</span>` : ""}${kindBadges(r)}${svcBadge(r)}</span>` : '<span class="rdesc"><span class="badge">작업 공간 아님</span></span>'}</div>
         ${r.workspace ? sessLine(r) : ""}</div></div>`).join("")
