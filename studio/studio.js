@@ -1068,36 +1068,26 @@
     if (r.ok) { S.pngs = r.data.slides; S.renderAt = Date.now(); renderPng(); toast("PowerPoint 렌더 완료"); }
     else toast("렌더 실패: " + (r.data && (r.data.error + " " + (r.data.log || "")) || r.status), 5000);
   }
-  async function doExport(embed, install) {
-    const b = $("#exportBtn"); b.disabled = true; b.innerHTML = `<span class="spin"></span> ${embed ? "글꼴 넣는 중" : "만드는 중"}`;
-    if (S.dirty) await save();
-    const r = await api("POST", `/api/export/${S.id}${embed ? `?embed=1${install ? "&install=1" : ""}` : ""}`);
-    b.disabled = false; b.textContent = "내보내기 ▾";
-    if (embed && r.status === 409 && r.data && r.data.needInstall) {  // PowerPoint 는 설치된 글꼴만 넣는다
-      const names = r.data.needInstall.map((p) => p.split(/[\\/]/).pop()).join(", ");
-      if (confirm(`PowerPoint 가 글꼴을 넣으려면 작업 공간 글꼴을 이 PC 에 설치해야 합니다(현재 사용자, 관리자 권한 불필요).
-
-${names}
-
-설치하고 계속할까요?`)) doExport(true, true);
-      return;
-    }
-    const fn = (r.ok && r.data.name) || exportName(embed ? "-fonts.pptx" : ".pptx");  // 받는 파일 이름은 덱 제목(서버가 정한 이름 우선)
-    if (r.ok) {
-      const a = $("#dl"); a.href = BASE + r.data.url; a.setAttribute("download", fn); a.style.display = ""; a.textContent = `⬇ ${fn}`;
-      toast(embed ? `글꼴을 넣은 PPTX 를 만들었습니다 - 글꼴 ${(r.data.typefaces || []).join(", ")} · ${r.data.sizeKB}KB` : "PPTX 를 만들었습니다 - ⬇ 로 받기 (쓴 글꼴은 out/" + S.id + ".fonts.json 에 기록)", 5000);
-    }
-    else toast("내보내기 실패: " + (r.data && (r.data.error + " " + (r.data.log || "")) || r.status), 6000);
+  // 내보내기 - 흐름(진행 표시 · 저장 · 받기 · 알림)은 공용 nexa-export.js, 여기는 슬라이드가 내보낼 수 있는 것(PPTX · 글꼴 포함 · PDF 배치)만
+  let EXP = null;
+  const exporter = () => EXP || (EXP = NexaExport.create({ button: $("#exportBtn"), link: $("#dl"), api, base: BASE, toast, id: () => S.id, title: () => S.deck && S.deck.title,
+    before: async () => { if (S.dirty) await save(); return true; } }));
+  const exportName = (suffix) => NexaExport.fileName(S.deck && S.deck.title, S.id, suffix);  // 받는 파일 이름 = 덱 제목 + 꼬리(server.export_name 과 같은 규칙)
+  function doExport(embed, install) {
+    return exporter().run({
+      query: embed ? `?embed=1${install ? "&install=1" : ""}` : "", busy: embed ? "글꼴 넣는 중" : "만드는 중", ext: embed ? "-fonts.pptx" : ".pptx",
+      onStatus: (r) => {
+        if (!(embed && r.status === 409 && r.data && r.data.needInstall)) return false;  // PowerPoint 는 설치된 글꼴만 넣는다
+        const names = r.data.needInstall.map((p) => p.split(/[\\/]/).pop()).join(", ");
+        if (confirm(`PowerPoint 가 글꼴을 넣으려면 작업 공간 글꼴을 이 PC 에 설치해야 합니다(현재 사용자, 관리자 권한 불필요).\n\n${names}\n\n설치하고 계속할까요?`)) setTimeout(() => doExport(true, true), 0);
+        return true;
+      },
+      done: (d) => (embed ? `글꼴을 넣은 PPTX 를 만들었습니다 - 글꼴 ${(d.typefaces || []).join(", ")} · ${d.sizeKB}KB` : "PPTX 를 만들었습니다 - ⬇ 로 다시 받기 (쓴 글꼴은 out/" + S.id + ".fonts.json 에 기록)"),
+    });
   }
-  /** 내보내기 파일 이름 = 덱 제목(파일 이름에 못 쓰는 글자는 공백으로) + 꼬리 - 저장 자체는 out/<id>… 이고 받을 때 이 이름이 된다(server.export_name 과 같은 규칙) */
-  const exportName = (suffix) => ((S.deck && S.deck.title) || S.id).replace(/[\/:*?"<>|\u0000-\u001f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 120) + suffix;
-  async function doExportPdf(layout) {  // layout: 없음 = 슬라이드마다 한 쪽 · notes = 노트 페이지 · h2·h3·h6 = 유인물(쪽당 2·3·6장)
-    const b = $("#exportBtn"); b.disabled = true; b.innerHTML = `<span class="spin"></span> PDF 만드는 중`;
-    if (S.dirty) await save();
-    const r = await api("POST", `/api/export/${S.id}?pdf=1${layout ? `&layout=${layout}` : ""}`);
-    b.disabled = false; b.textContent = "내보내기 ▾";
-    if (r.ok) { const fn = r.data.name || exportName(".pdf"); const a = $("#dl"); a.href = BASE + r.data.url; a.setAttribute("download", fn); a.style.display = ""; a.textContent = `⬇ ${fn}`; toast(`PDF 를 만들었습니다(${r.data.via === "powerpoint" ? "PowerPoint" : "Chrome"}) - ⬇ 로 받기`, 5000); }
-    else toast("PDF 내보내기 실패: " + (r.data && (r.data.error + " " + (r.data.log || "")) || r.status), 8000);
+  function doExportPdf(layout) {  // layout: 없음 = 슬라이드마다 한 쪽 · notes = 노트 페이지 · h2·h3·h6 = 유인물(쪽당 2·3·6장)
+    return exporter().run({ query: `?pdf=1${layout ? `&layout=${layout}` : ""}`, busy: "PDF 만드는 중", ext: ".pdf", fail: "PDF 내보내기 실패",
+      done: (d) => `PDF 를 만들었습니다(${d.via === "powerpoint" ? "PowerPoint" : "Chrome"}) - ⬇ 로 다시 받기` });
   }
   function exportMenu(btn) {
     openMenu(btn, [

@@ -300,6 +300,7 @@
   <button class="ib" id="undoBtn" title="실행 취소 (Ctrl+Z)" disabled>↶</button>
   <button class="ib" id="redoBtn" title="다시 실행 (Ctrl+Y)" disabled>↷</button>
   <button class="chip sm" id="vbaBtn" hidden title="VBA 코드 보기·고치기 - 표준 모듈의 Function 은 칸에서 부를 수 있다(이 화면에서 계산)">{ } VBA</button>
+  <a id="dl" class="chip sm" style="display:none;text-decoration:none" download>⬇ 받기</a><!-- 방금 내보낸 파일 다시 받기(슬라이드와 같은 자리 - 내보내기 단추 앞) -->
   <button class="chip primary sm" id="exportBtn" title="내보내기 - 엑셀(.xlsx)">내보내기 ▾</button>
   <button class="ib" id="moreBtn" title="더보기 - 테마 · 글꼴 세트 · 화면 배치">⋯</button>
   <button class="ib" id="sideBtn" title="오른쪽 패널 접기/펴기 (Ctrl+\)">▤</button>
@@ -422,6 +423,7 @@
 <script src="sheetcalc.js"></script><!-- 수식 계산(NexaCalc) - Python sheet_calc 와 같은 규칙 -->
 <script src="sheet.js"></script>
 <script src="sheetx.js"></script>
+<script src="nexa-export.js"></script><!-- 내보내기 공용(진행 표시 · 저장 뒤 내보내기 · 받기 · 알림) -->
 <script src="nexa-image.js"></script><!-- 그림 넣기 공용(파일 · 끌어다 놓기 · 붙여넣기 · 올리기) -->
 <script src="nexa-side.js"></script><!-- 옆 패널의 탭·기록·변경(세 편집기 공용 기준) -->
 <script src="sheetside.js"></script><!-- 패널 속성·기록·변경 탭 · 그림 메뉴 -->

@@ -181,6 +181,7 @@
   <span class="chip" id="pageInfo"></span>
   <select id="selZoom" title="확대 · 축소(화면에서만 - 인쇄·내보내기에는 영향 없음)"><option value="fit">폭 맞춤</option><option value="0.5">50%</option><option value="0.75">75%</option><option value="1" selected>100%</option><option value="1.25">125%</option><option value="1.5">150%</option><option value="2">200%</option></select>
   <button class="chip sm" id="btnPrint" title="인쇄 · PDF 로 저장(브라우저 인쇄 - 화면의 쪽 나눔 그대로) (Ctrl+P)">⎙ 인쇄</button>
+  <a id="dl" class="chip sm" style="display:none;text-decoration:none" download>⬇ 받기</a><!-- 방금 내보낸 파일 다시 받기(슬라이드와 같은 자리 - 내보내기 단추 앞) -->
   <button class="chip primary sm" id="btnExport" title="내보내기 - Word(.docx) · PDF">내보내기 ▾</button>
   <button class="ib" id="moreBtn" title="더보기 - 쪽 설정 · 찾기 · 화면 배치">⋯</button>
   <button class="ib" id="railBtn" title="쪽 미리보기 접기/펴기 (Ctrl+Shift+\)">◧</button>
@@ -263,6 +264,7 @@
 <script src="wsession.js"></script>
 <script src="nexa-requests.js"></script>
 <script src="nexa-reqpanel.js"></script>
+<script src="nexa-export.js"></script><!-- 내보내기 공용(진행 표시 · 저장 뒤 내보내기 · 받기 · 알림) -->
 <script src="nexa-image.js"></script><!-- 그림 넣기 공용(파일 · 끌어다 놓기 · 붙여넣기 · 올리기) -->
 <script src="nexa-side.js"></script><!-- 옆 패널의 탭·기록·변경(세 편집기 공용 기준) -->
 <script src="nexa-merge.js"></script>

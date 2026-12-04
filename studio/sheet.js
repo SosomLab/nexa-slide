@@ -2110,15 +2110,10 @@
       const risks = window.NexaVBA ? NexaVBA.risks(VB.mods || []) : [];
       if (risks.length) { const pick = await macroAsk(risks); if (!pick) return; macros = pick === "keep"; }
     }
-    const b = $("#exportBtn"); b.disabled = true; const t0 = "내보내기 ▾"; b.textContent = "내보내는 중…";
-    try {
-      const r = await api("POST", `/api/export/${encodeURIComponent(S.id)}${macros ? "" : "?macros=0"}`);
-      if (!r.ok || !r.data || !r.data.url) { toast("내보내기 실패: " + ((r.data && r.data.error) || r.status), 6000); return; }
-      const a = document.createElement("a"); a.href = (r.data.url.startsWith("/") ? BASE : "") + r.data.url; a.download = r.data.name || `${S.deck.title || S.id}.xlsx`;
-      document.body.appendChild(a); a.click(); a.remove();
-      toast(`내보냈습니다: ${r.data.name || "xlsx"}`);
-    } finally { b.disabled = false; b.textContent = t0; }
+    await exporter().run({ query: macros ? "" : "?macros=0", busy: "내보내는 중", ext: ".xlsx" });  // 흐름은 공용 nexa-export.js(슬라이드·페이지와 같다)
   }
+  let EXP = null;
+  const exporter = () => EXP || (EXP = NexaExport.create({ button: $("#exportBtn"), link: $("#dl"), api, base: BASE, toast, id: () => S.id, title: () => S.deck && S.deck.title }));
   /** 위험 코드 목록을 보여 주고 고르기 → "keep"(매크로 포함 .xlsm) | "drop"(매크로 빼고 .xlsx) | null(취소) */
   function macroAsk(risks) {
     const d = $("#macroDlg");

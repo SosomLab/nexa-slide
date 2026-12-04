@@ -2509,14 +2509,13 @@
       gone: (next) => { location.href = next ? NexaKinds.url(next) : BASE + "/studio/home.html"; } });
   }
   /** 내보내기 - 저장한 뒤 서버가 out/<id>.docx(·pdf)를 만들고 내려받는다. PDF 는 Word 가 있을 때만(없으면 [인쇄] 안내) */
-  async function doExport(pdf, via) {
-    if (S.dirty) await save();
-    if (S.dirty || S.conflict) { toast("저장되지 않은 변경이 있어 내보내지 못했습니다", 5000); return; }
-    toast(pdf ? "PDF 를 만드는 중…" : "Word 문서를 만드는 중…", 60000);
-    const r = await api("POST", `/api/export/${encodeURIComponent(S.id)}${pdf ? "?pdf=1" + (via ? "&via=" + via : "") : ""}`);
-    if (!r.ok || !r.data || !r.data.ok) { toast((r.data && r.data.error) || `내보내기 실패(${r.status})`, 8000); return; }
-    const a = document.createElement("a"); a.href = BASE + r.data.url; a.download = r.data.name || ""; document.body.appendChild(a); a.click(); a.remove();
-    toast(`내보냈습니다: ${r.data.name || r.data.url}${r.data.pages ? ` (${r.data.pages}쪽)` : ""}`, 5000);
+  // 내보내기 - 흐름(진행 표시 · 저장 · 받기 · 알림)은 공용 nexa-export.js, 여기는 페이지가 내보낼 수 있는 것(Word · PDF 두 길)만
+  let EXP = null;
+  const exporter = () => EXP || (EXP = NexaExport.create({ button: $("#btnExport"), link: $("#dl"), api, base: BASE, toast, id: () => S.id, title: () => S.deck && S.deck.title,
+    before: async () => { if (S.dirty) await save(); if (S.dirty || S.conflict) { toast("저장되지 않은 변경이 있어 내보내지 못했습니다", 5000); return false; } return true; } }));
+  function doExport(pdf, via) {
+    return exporter().run({ query: pdf ? "?pdf=1" + (via ? "&via=" + via : "") : "", busy: pdf ? "PDF 만드는 중" : "Word 문서 만드는 중", ext: pdf ? ".pdf" : ".docx",
+      done: (d, name) => `내보냈습니다: ${name}${d.pages ? ` (${d.pages}쪽)` : ""}` });
   }
   async function init() {
     { let on = "1"; try { on = localStorage.getItem("nexaPageSide") || "1"; } catch (e) { /* 기본값 */ } document.body.classList.toggle("noside", on !== "1"); }  // 처음 값 = 보임(슬라이드·시트와 같다 - engine-request #31) · 접으면 "0" 으로 기억
