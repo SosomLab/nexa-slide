@@ -63,6 +63,23 @@
     return { empty: false, test, any, hl, error, re };
   }
 
+  /** 글자 그대로 찾기(퍼지 없음 - 문서 안 찾기·바꾸기용. 세 편집기가 같은 규칙을 쓴다) → { empty, error, spans(str) → [[시작, 끝]…] }.
+   *  옵션은 matcher 와 같다(caseSens · word · regex). 겹치지 않게 앞에서부터, 빈 일치는 건너뛴다 */
+  function exact(q, o) {
+    o = o || {}; q = String(q ?? "");
+    if (!q) return { empty: true, error: null, spans: () => [] };
+    let src = o.regex ? q : escRe(q), re = null, error = null;
+    if (o.word) src = `(?<![\\p{L}\\p{N}_])(?:${src})(?![\\p{L}\\p{N}_])`;
+    try { re = new RegExp(src, o.caseSens ? "gu" : "giu"); } catch (e) { error = e.message; }
+    const spans = (str) => {
+      const s = String(str ?? ""), out = []; if (!re || !s) return out;
+      re.lastIndex = 0; let m;
+      while ((m = re.exec(s))) { if (!m[0]) { re.lastIndex++; continue; } out.push([m.index, m.index + m[0].length]); if (out.length > 5000) break; }
+      return out;
+    };
+    return { empty: false, error, spans };
+  }
+
   const TG = [["caseSens", "Aa", "대소문자 구분"], ["word", "ab", "단어 단위"], ["regex", ".*", "정규식"]];
   let cssDone = false;
   function toggles(host, key, onChange) {
@@ -96,5 +113,5 @@
     }
     return { nums, text: words.join(" ") };
   }
-  window.NexaSearch = { matcher, toggles, split, options: load };
+  window.NexaSearch = { matcher, exact, toggles, split, options: load };
 })();
