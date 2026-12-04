@@ -10,6 +10,7 @@
 <script src="/studio/i18n/en.pages.js"></script>
 <script src="/studio/i18n.js"></script>
 <script src="/studio/menu.js"></script>
+<script src="/studio/nexa-dialog.js"></script>
 <!-- 계정(/account) - 내 비밀번호 변경 · (관리자) 사용자 추가·삭제·비밀번호 초기화·역할 · 공유 링크(내 것, 관리자는 전체)·회수. 허브에서만. -->
 <style>
   :root { --p: #A91F24; --pc: #FFDAD6; --onpc: #410004; --bg: #F4F1F1; --card: #fff; --tone: #F2EFEF; --tone2: #ECE8E8; --ink: #1F1B1B; --ink2: #534343; --line: #D8C2C0; --ok: #146C2E; --okc: #C4EED0; --err: #BA1A1A; --font: "Malgun Gothic", "맑은 고딕", sans-serif; }
@@ -108,7 +109,7 @@
   await shares();
   $("#shares").addEventListener("click", async (e) => {
     const b = e.target.closest("[data-sid]"); if (!b) return;
-    if (!confirm("이 링크를 회수할까요? 받은 사람은 더 이상 열 수 없습니다.")) return;
+    if (!(await NexaDialog.confirm("이 링크를 회수할까요? 받은 사람은 더 이상 열 수 없습니다.", { title: "공유 링크 회수", ok: "회수", danger: true }))) return;
     const m = $("#sMsg"); m.className = "msg";
     const r = await post(`/api/share/${encodeURIComponent(b.dataset.sid)}`, { action: "revoke" });
     if (!r.ok) { m.className = "msg err"; m.textContent = r.data.error || "실패"; return; }
@@ -136,9 +137,9 @@
   $("#users").addEventListener("click", async (e) => {
     const b = e.target.closest("[data-act]"); if (!b) return;
     const id = b.dataset.id, act = b.dataset.act;
-    if (act === "delete") { if (!confirm(`${id} 를 지울까요? 그 사용자의 로그인도 모두 끊깁니다.`)) return; await users({ action: "delete", id }); }
-    else if (act === "role") { if (!confirm(`${id} 를 ${b.dataset.role === "admin" ? "관리자로 지정" : "일반 사용자로 변경"}할까요?`)) return; await users({ action: "role", id, role: b.dataset.role }); }
-    else if (act === "reset") { const pw = prompt(`${id} 의 임시 비밀번호(8자 이상) — 다음 로그인에서 바꾸게 됩니다`); if (pw) await users({ action: "reset", id, password: pw }); }
+    if (act === "delete") { if (!(await NexaDialog.confirm(`${id} 를 지울까요? 그 사용자의 로그인도 모두 끊깁니다.`, { title: "사용자 삭제", ok: "지우기", danger: true }))) return; await users({ action: "delete", id }); }
+    else if (act === "role") { if (!(await NexaDialog.confirm(`${id} 를 ${b.dataset.role === "admin" ? "관리자로 지정" : "일반 사용자로 변경"}할까요?`, { title: "권한 변경", ok: "변경" }))) return; await users({ action: "role", id, role: b.dataset.role }); }
+    else if (act === "reset") { const pw = await NexaDialog.prompt(`${id} 의 임시 비밀번호(8자 이상) — 다음 로그인에서 바꾸게 됩니다`, "", { title: "비밀번호 재설정", ok: "재설정" }); if (pw) await users({ action: "reset", id, password: pw }); }
   });
   $("#addForm").addEventListener("submit", async (e) => {
     e.preventDefault();

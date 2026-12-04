@@ -26,8 +26,11 @@
 .nx-dlg .nx-dlg-text { white-space: pre-wrap; line-height: 1.5; word-break: break-word; }
 .nx-dlg input.nx-dlg-in { display: block; width: 100%; box-sizing: border-box; margin-top: 10px; font: inherit; padding: 6px 9px; border: 1px solid var(--line, #cac4d0); border-radius: 8px; background: var(--card, #fff); color: inherit; }
 .nx-dlg .nx-dlg-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
-.nx-dlg .nx-dlg-foot button { cursor: pointer; font: inherit; }
-.nx-dlg .nx-dlg-foot .danger { background: var(--err, #b3261e); color: #fff; }`;
+.nx-dlg .nx-dlg-foot button { cursor: pointer; font: inherit; border: 0; border-radius: 999px; padding: 6px 16px; background: var(--tone, #ece6f0); color: inherit; white-space: nowrap; }
+.nx-dlg .nx-dlg-foot button:hover { filter: brightness(.96); }
+.nx-dlg .nx-dlg-foot button:focus-visible { outline: 2px solid var(--p, #6750a4); outline-offset: 2px; }
+.nx-dlg .nx-dlg-foot .nx-ok { background: var(--p, #6750a4); color: #fff; font-weight: 700; }
+.nx-dlg .nx-dlg-foot .nx-ok.danger { background: var(--err, #b3261e); }`;  /* 단추 모양은 여기서 다 정한다 - 편집기 밖 화면(시작 페이지 · 계정)에는 .chip 규칙이 없다 */
     doc.head.appendChild(st);
   }
   function open(o) {
@@ -36,7 +39,7 @@
       const prev = doc.activeElement, back = doc.createElement("div"); back.className = "nx-dlg-back";
       back.innerHTML = `<div class="nx-dlg" role="${o.input === undefined ? "alertdialog" : "dialog"}" aria-modal="true">${o.title ? `<h3>${esc(o.title)}</h3>` : ""}<div class="nx-dlg-text">${esc(o.text || "")}</div>`
         + (o.input === undefined ? "" : `<input class="nx-dlg-in" type="text" placeholder="${esc(o.placeholder || "")}">`)
-        + `<div class="nx-dlg-foot"><button type="button" class="chip" data-nx="cancel">${esc(o.cancel || "취소")}</button><button type="button" class="chip primary${o.danger ? " danger" : ""}" data-nx="ok">${esc(o.ok || "확인")}</button></div></div>`;
+        + `<div class="nx-dlg-foot"><button type="button" data-nx="cancel">${esc(o.cancel || "취소")}</button><button type="button" class="nx-ok${o.danger ? " danger" : ""}" data-nx="ok">${esc(o.ok || "확인")}</button></div></div>`;
       const inp = back.querySelector(".nx-dlg-in"), okB = back.querySelector('[data-nx="ok"]');
       if (inp) inp.value = o.input == null ? "" : String(o.input);
       const close = (ok) => {
