@@ -244,8 +244,10 @@
     noticeTitle();
   }
   function noticeTitle() {  // 탭 제목 앞 (n) - 표시 언어(i18n.js)가 번역한 제목 위에 붙인다
-    const base = window.I18N ? I18N.t(NOTICE.title) : NOTICE.title;
-    document.title = NOTICE.n ? `(${NOTICE.n}) ${base}` : base;
+    // 지금 제목에서 앞의 (n) 만 떼고 다시 붙인다 - 탑재 때 잡아 둔 제목으로 덮어쓰면 편집기가 그 뒤에 정한 제목(덱 제목)이 사라진다
+    const cur = document.title.replace(/^\(\d+\)\s+/, ""), base = cur || (window.I18N ? I18N.t(NOTICE.title) : NOTICE.title);
+    const next = NOTICE.n ? `(${NOTICE.n}) ${base}` : base;
+    if (document.title !== next) document.title = next;
   }
   document.addEventListener("nexa-lang", () => noticeTitle());
   function reloadBar() {
