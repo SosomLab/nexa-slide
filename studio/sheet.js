@@ -1170,7 +1170,7 @@
   }
   function renderToolState() {
     const sh = sheet(), own = cellObj(sh, key(S.cur.r, S.cur.c)), o = effCell(own);
-    for (const t of ["b", "i", "u"]) $(`#tools [data-t="${t}"]`).classList.toggle("on", !!o[t]);
+    NexaFormat.sync($("#tools"), { b: o.b, i: o.i, u: o.u, s: o.strike });  // 공용 글자 서식 단추의 켜짐 표시
     $$('#tools [data-t="al"]').forEach((b) => b.classList.toggle("on", o.align === b.dataset.v));
     $('#tools [data-t="wrap"]').classList.toggle("on", !!o.wrap);
     $('#tools [data-t="merge"]').classList.toggle("on", !!mergeAt(sh, S.cur.r, S.cur.c));
@@ -2438,13 +2438,16 @@
       selectRange(g); focusGrid();
     });
     // 서식 줄
+    // 굵게 · 기울임 · 밑줄 · 취소선 - 공용 단추(nexa-format.js). 시트는 글 편집기가 아니라 고른 칸들의 서식을 켜고 끈다(취소선의 칸 속성 이름은 strike)
+    $("#tools").insertAdjacentHTML("afterbegin", NexaFormat.html(["b", "i", "u", "s"], { cls: "ib", attr: (k) => `data-t="${k}"`, title: (k) => (k === "s" ? "취소선 (Ctrl+5)" : "") }));
+    NexaFormat.bind($("#tools"), () => ({ toggle: (k) => { if (S.edit) endEdit(true); toggleStyle(k === "s" ? "strike" : k); } }));
     $("#tools").addEventListener("mousedown", (e) => { if (e.target.closest("button")) e.preventDefault(); });
     $("#tools").addEventListener("click", (e) => {
       const b = e.target.closest("button[data-t]"); if (!b) return;
       if (S.edit) endEdit(true);
       const t = b.dataset.t;
-      if (t === "b" || t === "i" || t === "u") toggleStyle(t);
-      else if (t === "al") { const cur = cellObj(sheet(), key(S.cur.r, S.cur.c)).align; applyStyle({ align: cur === b.dataset.v ? undefined : b.dataset.v }); }
+      if (b.dataset.mark) return;  // 공용 글자 서식 단추 - NexaFormat.bind 가 처리했다
+      if (t === "al") { const cur = cellObj(sheet(), key(S.cur.r, S.cur.c)).align; applyStyle({ align: cur === b.dataset.v ? undefined : b.dataset.v }); }
       else if (t === "wrap") toggleStyle("wrap");
       else if (t === "clearClr") applyStyle({ color: undefined, fill: undefined });
       else if (t === "color" || t === "fill") {  // 공용 색 고르기 창 - 값은 #RRGGBB(대문자 - 전과 같은 꼴). 없음 = 그 색만 지운다

@@ -322,9 +322,7 @@
   <div id="center">
     <!-- 도구줄 · 수식 줄은 가운데 칸의 위(슬라이드의 가운데 칸과 같은 구조) - 옆 패널은 머리줄 아래부터 끝까지 -->
 <div id="tools">
-  <button class="ib" data-t="b" title="굵게 (Ctrl+B)"><b>B</b></button>
-  <button class="ib" data-t="i" title="기울임 (Ctrl+I)"><i>I</i></button>
-  <button class="ib" data-t="u" title="밑줄 (Ctrl+U)"><u>U</u></button>
+  <!-- 굵게 · 기울임 · 밑줄 · 취소선 = 공용 글자 서식 단추(nexa-format.js - 슬라이드·페이지와 같은 모양·순서). sheet.js init 가 여기 맨 앞에 넣는다 -->
   <select id="fontSel" title="글꼴 - 문서 기본 · 제목/고정폭(글꼴 세트의 역할) · 글꼴 이름"></select>
   <select id="sizeSel" title="글자 크기(pt)"></select>
   <span class="vsep"></span>
@@ -423,6 +421,7 @@
 <script src="sheetcalc.js"></script><!-- 수식 계산(NexaCalc) - Python sheet_calc 와 같은 규칙 -->
 <script src="sheet.js"></script>
 <script src="sheetx.js"></script>
+<script src="nexa-format.js"></script><!-- 글자 서식 단추 공용(굵게 · 기울임 · 밑줄 · 취소선) -->
 <script src="nexa-export.js"></script><!-- 내보내기 공용(진행 표시 · 저장 뒤 내보내기 · 받기 · 알림) -->
 <script src="nexa-image.js"></script><!-- 그림 넣기 공용(파일 · 끌어다 놓기 · 붙여넣기 · 올리기) -->
 <script src="nexa-side.js"></script><!-- 옆 패널의 탭·기록·변경(세 편집기 공용 기준) -->
