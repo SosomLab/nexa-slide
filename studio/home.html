@@ -556,6 +556,24 @@
   <div class="mb"><p class="hint" style="margin-top:0">서버가 이 작업 공간에서 AI 를 턴마다 실행해 편집기 요청을 처리합니다. 쓰기 범위는 그 작업 공간 폴더뿐이며 <code>nexa.py</code> 명령만 허용됩니다.</p><div id="sessBody"></div><div id="sessErr"></div></div>
   <div class="mf"><button type="button" class="chip" data-close>취소</button><button type="button" class="chip primary" id="sessGo">시작</button></div>
 </div></div>
+<!-- 세션 권한 - 웹 세션에 열 수 있는 추가 읽기 폴더 · 도구 등록(관리자) -->
+<div class="modal-back" id="grantModal"><div class="modal" style="width:min(760px,100%)">
+  <div class="mh"><h3>세션 권한 — <span id="grantTitle"></span></h3><button type="button" class="ib" data-close>✕</button></div>
+  <div class="mb"><div id="grantBody"></div><div id="grantErr"></div></div>
+  <div class="mf"><button type="button" class="chip" data-close>닫기</button></div>
+</div></div>
+<style>
+  .gr-sec { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; margin-top: 10px; }
+  .gr-sec h4 { margin: 0 0 4px; font-size: 13.5px; }
+  .gr-it { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-top: 1px solid var(--line); font-size: 12.5px; }
+  .gr-it:first-of-type { border-top: 0; }
+  .gr-it .p { flex: 1; min-width: 0; word-break: break-all; } .gr-it code { font-size: 12px; }
+  .gr-add { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+  .gr-add input[type=text] { flex: 1; min-width: 180px; font: inherit; font-size: 12.5px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 8px; }
+  .gr-grid { display: grid; grid-template-columns: 92px 1fr; gap: 6px 8px; align-items: center; margin-top: 8px; font-size: 12.5px; }
+  .gr-grid input[type=text] { font: inherit; font-size: 12.5px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 8px; width: 100%; box-sizing: border-box; }
+  .gr-bad { color: var(--err, #b3261e); }
+</style>
 <!-- 작업 공간 관리 - 정리·보관 -->
 <div class="modal-back" id="tidyModal"><div class="modal" style="width:min(720px,100%)">
   <div class="mh"><h3>정리·보관 — <span id="tidyTitle"></span></h3><button type="button" class="ib" data-close>✕</button></div>
@@ -984,7 +1002,7 @@
     $("#recent").innerHTML = list.length ? list.map((r) => `<div class="ritem">
       <span class="av" style="background:${color(r.path)}">${esc((r.title || "?").trim().charAt(0).toUpperCase())}${r.workspace ? kindMini(r) : ""}</span>
       <div class="rb"><div style="display:flex;align-items:flex-start;gap:6px"><div class="t" style="flex:1;min-width:0" data-open="${esc(r.path)}" title="${esc(r.path)} - 누르면 새 탭에서 열립니다(Shift+누름 = 이 탭에서)"><b>${esc(r.title || r.path)}</b><small>${esc(r.path)}</small></div>
-          <button type="button" class="ib" data-info="${esc(r.path)}" title="이 작업 공간을 다른 PC 에서 받았을 때 할 일(명령·복사)" style="height:24px;min-width:24px;padding:0 4px;font-size:14px">ⓘ</button>${r.workspace && r.exists && (admin || mode !== "hub") ? `<button type="button" class="ib" data-tidy="${esc(r.id || "")}" data-path="${esc(r.path)}" data-title="${esc(r.title || r.path)}" title="정리·보관 - 산출물·고아 첨부·세션 로그·참조 없는 그림 정리, 작업 공간 zip 보관" style="height:24px;min-width:24px;padding:0 4px;font-size:13px">🧹</button>` : ""}<button type="button" class="ib" data-forget="${esc(r.path)}" title="목록에서 빼기(폴더는 그대로)" style="height:24px;min-width:24px;padding:0 4px">${icon("x", 14)}</button></div>
+          <button type="button" class="ib" data-info="${esc(r.path)}" title="이 작업 공간을 다른 PC 에서 받았을 때 할 일(명령·복사)" style="height:24px;min-width:24px;padding:0 4px;font-size:14px">ⓘ</button>${r.workspace && r.exists && admin ? `<button type="button" class="ib" data-grantws="${esc(r.path)}" data-title="${esc(r.title || r.path)}" title="세션 권한 - 웹 세션에 열 수 있는 추가 읽기 폴더 · 도구 등록(관리자)" style="height:24px;min-width:24px;padding:0 4px;font-size:13px">🔑</button>` : ""}${r.workspace && r.exists && (admin || mode !== "hub") ? `<button type="button" class="ib" data-tidy="${esc(r.id || "")}" data-path="${esc(r.path)}" data-title="${esc(r.title || r.path)}" title="정리·보관 - 산출물·고아 첨부·세션 로그·참조 없는 그림 정리, 작업 공간 zip 보관" style="height:24px;min-width:24px;padding:0 4px;font-size:13px">🧹</button>` : ""}<button type="button" class="ib" data-forget="${esc(r.path)}" title="목록에서 빼기(폴더는 그대로)" style="height:24px;min-width:24px;padding:0 4px">${icon("x", 14)}</button></div>
         <div class="rm">${!r.exists ? '<span class="rdesc"><span class="badge">폴더 없음</span></span>' : r.workspace ? `${svcBtn(r)}<span class="rdesc">${r.git ? `<span class="badge git">git</span>` : ""}${kindBadges(r)}${svcBadge(r)}</span>` : '<span class="rdesc"><span class="badge">작업 공간 아님</span></span>'}</div>
         ${r.workspace ? sessLine(r) : ""}</div></div>`).join("")
       : `<div class="empty">${q ? "찾는 작업이 없습니다" : "아직 연 작업이 없습니다. 새로 만들거나 폴더를 열어 보세요."}</div>`;
@@ -1497,6 +1515,7 @@
       return;
     }
     const td = e.target.closest("[data-tidy]"); if (td) { e.stopPropagation(); openTidy(td.dataset.tidy, td.dataset.path, td.dataset.title); return; }
+    const gw = e.target.closest("[data-grantws]"); if (gw) { e.stopPropagation(); openGrants(gw.dataset.grantws, gw.dataset.title); return; }
     const f = e.target.closest("[data-forget]"); if (!f) return;
     e.stopPropagation();
     await post("/api/project", { action: "forget", path: f.dataset.forget }); await load();
@@ -1508,6 +1527,57 @@
   const tdBase = () => (H.home.mode === "hub" ? `/w/${encodeURIComponent(TD.id)}` : "");
   const tdUrl = () => (TD.engine ? "/api/engine/tidy" : tdBase() + "/api/tidy");
   const fmtSize = (n) => (n < 1024 ? `${n}B` : n < 1048576 ? `${(n / 1024).toFixed(1)}KB` : n < 1073741824 ? `${(n / 1048576).toFixed(1)}MB` : `${(n / 1073741824).toFixed(2)}GB`);
+  // ---------- 세션 권한 창 - 추가 읽기 폴더 · 도구 등록(관리자). 서버 /api/session-grants = 터미널의 session_grants.py 와 같은 함수
+  const GR = { path: null, d: null };
+  async function grantCall(body) {
+    const r = body ? await post("/api/session-grants", { path: GR.path, ...body }) : await (async () => { const x = await fetch("/api/session-grants?path=" + encodeURIComponent(GR.path), { cache: "no-store" }); let d = null; try { d = await x.json(); } catch (e) { d = {}; } return { ok: x.ok && d.ok !== false, data: d }; })();
+    if (!r.ok) { $("#grantErr").innerHTML = `<div class="banner" style="margin-top:10px">${esc((r.data && r.data.error) || "처리하지 못했습니다")}</div>`; return false; }
+    $("#grantErr").innerHTML = ""; GR.d = r.data; drawGrants(); return true;
+  }
+  async function openGrants(path, title) {
+    GR.path = path; GR.d = null;
+    $("#grantTitle").textContent = title || path; $("#grantErr").innerHTML = "";
+    $("#grantBody").innerHTML = '<div class="hint">읽는 중…</div>';
+    $("#grantModal").classList.add("on");
+    await grantCall(null);
+  }
+  function drawGrants() {
+    const d = GR.d; if (!d) return;
+    const sw = d.switches || {}, off = [!sw.sources ? "추가 읽기 폴더 허용" : "", !sw.tools ? "도구 실행 허용" : ""].filter(Boolean);
+    $("#grantBody").innerHTML = `<p class="hint" style="margin-top:0">이 작업 공간의 <b>웹 세션</b>에 열 수 있는 폴더와 도구를 등록합니다. 등록만으로는 열리지 않습니다 - 설정의 전역 스위치를 켜고, 세션을 시작할 때 체크해야 그 세션에 열립니다(실행 중인 세션은 다시 시작해야 반영).</p>
+      ${off.length ? `<div class="warn" style="font-size:12px">전역 스위치가 꺼져 있습니다: ${esc(off.join(" · "))} - 시작 페이지 ⚙ 설정 → AI 세션 전역 기본에서 켭니다.</div>` : ""}
+      <div class="gr-sec"><h4>추가 읽기 폴더 <span class="hint" style="font-weight:400">- 세션이 읽기만 할 수 있는 폴더(쓰기는 막힙니다)</span></h4>
+        ${d.sources.length ? d.sources.map((s) => `<div class="gr-it"><span class="p" title="${esc(s.path)}">${esc(s.path)}${s.exists ? "" : ' <span class="gr-bad">(지금 없음)</span>'}</span><button type="button" class="chip sm" data-gr="source-rm" data-v="${esc(s.path)}">빼기</button></div>`).join("") : '<div class="hint">등록된 폴더가 없습니다.</div>'}
+        <div class="gr-add"><input type="text" id="grSrc" placeholder="폴더 경로 (예: C:\\Users\\…\\원본 문서)"><button type="button" class="chip sm" id="grSrcPick">폴더 고르기</button><button type="button" class="chip sm primary" id="grSrcAdd">더하기</button></div>
+        <div class="hint" style="margin-top:6px">폴더의 내용은 AI 서비스로 전달될 수 있습니다 - 접속 정보 · 개인 정보가 든 폴더는 등록 전에 확인하세요.</div></div>
+      <div class="gr-sec"><h4>도구 <span class="hint" style="font-weight:400">- 세션이 <code>python nexa.py tool &lt;이름&gt;</code> 으로만 실행합니다</span></h4>
+        ${d.tools.length ? d.tools.map((t) => `<div class="gr-it"><span class="p"><b>${esc(t.name)}</b> &nbsp;<code>${esc(t.cmd.join(" "))}</code><br><span class="hint">실행 폴더 ${esc(t.cwd)} · 인자 ${t.args ? "받음" : "안 받음"} · 고정한 파일 ${t.pins.length}개${t.changed.length ? ` · <span class="gr-bad">⚠ 등록 뒤 달라진 파일 ${t.changed.length}개 - 실행이 거절됩니다. 내용을 확인한 뒤 [다시 고정]</span>` : ""}</span></span>${t.changed.length ? `<button type="button" class="chip sm" data-gr="tool-repin" data-v="${esc(t.name)}" title="${esc(t.changed.join("\n"))}">다시 고정</button>` : ""}<button type="button" class="chip sm" data-gr="tool-rm" data-v="${esc(t.name)}">빼기</button></div>`).join("") : '<div class="hint">등록된 도구가 없습니다.</div>'}
+        <div class="gr-grid"><label>이름</label><input type="text" id="grName" placeholder="rescan (영문 · 숫자 · _ · -)" maxlength="40">
+          <label>명령</label><input type="text" id="grCmd" placeholder="python tools/rescan_sources.py">
+          <label>실행 폴더</label><div style="display:flex;gap:6px"><input type="text" id="grCwd" placeholder="비우면 작업 공간 폴더"><button type="button" class="chip sm" id="grCwdPick" style="flex:none">폴더 고르기</button></div>
+          <label>같이 고정</label><input type="text" id="grPins" placeholder="명령이 불러 쓰는 파일(쉼표로 · 실행 폴더 기준) - 달라지면 실행 거절">
+          <label></label><label style="display:flex;align-items:center;gap:6px;font-weight:400"><input type="checkbox" id="grArgs" style="margin:0"> 세션이 인자를 덧붙일 수 있게(끄면 등록한 명령 그대로만)</label></div>
+        <div class="gr-add" style="justify-content:flex-end"><button type="button" class="chip sm primary" id="grToolAdd">도구 등록</button></div>
+        <div class="hint" style="margin-top:6px">도구는 세션의 권한 제한 밖에서 실행됩니다(셸을 거치지 않음). 명령의 스크립트는 등록 때의 내용으로 고정되어, 달라지면 실행이 거절됩니다. 실행은 접근 로그에 남습니다.</div></div>
+      <div class="hint" style="margin-top:8px">등록 파일: ${esc(d.file)}</div>`;
+    $("#grSrcPick").onclick = () => pickFolder("추가 읽기 폴더 고르기", $("#grSrc").value, (p) => { $("#grSrc").value = p; }, $("#grantModal"));
+    $("#grCwdPick").onclick = () => pickFolder("도구의 실행 폴더 고르기", $("#grCwd").value || GR.path, (p) => { $("#grCwd").value = p; }, $("#grantModal"));
+    $("#grSrcAdd").onclick = async () => { const v = $("#grSrc").value.trim(); if (!v) { toast("폴더 경로를 적거나 고르세요"); return; } if (await grantCall({ op: "source-add", folder: v })) toast("추가 읽기 폴더를 등록했습니다"); };
+    $("#grToolAdd").onclick = async () => {
+      const name = $("#grName").value.trim(), cmd = $("#grCmd").value.trim(); if (!name || !cmd) { toast("이름과 명령을 적으세요"); return; }
+      const keep = { name, cmd, cwd: $("#grCwd").value.trim(), pins: $("#grPins").value, args: $("#grArgs").checked };
+      const ok = await grantCall({ op: "tool-add", name, cmd, cwd: keep.cwd, args: keep.args, pins: keep.pins.split(",").map((x) => x.trim()).filter(Boolean) });
+      if (ok) toast(`도구 '${name}' 을 등록했습니다`);
+      else { $("#grName").value = keep.name; $("#grCmd").value = keep.cmd; $("#grCwd").value = keep.cwd; $("#grPins").value = keep.pins; $("#grArgs").checked = keep.args; }
+    };
+  }
+  $("#grantBody").addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-gr]"); if (!b) return;
+    const op = b.dataset.gr, v = b.dataset.v;
+    if (op === "source-rm") { if (await grantCall({ op, folder: v })) toast("폴더를 뺐습니다"); return; }
+    if (op === "tool-rm") { if (!(await NexaDialog.confirm(`도구 '${v}' 을 등록에서 뺄까요?`, { title: "도구", ok: "빼기", danger: true }))) return; if (await grantCall({ op, name: v })) toast("도구를 뺐습니다"); return; }
+    if (op === "tool-repin") { if (!(await NexaDialog.confirm(`도구 '${v}' 의 파일이 등록 때와 달라졌습니다. 바뀐 내용을 확인했다면 지금 내용으로 다시 고정합니다.\n\n${b.title}`, { title: "다시 고정", ok: "다시 고정" }))) return; if (await grantCall({ op, name: v })) toast("다시 고정했습니다"); }
+  });
   async function openTidy(id, path, title, engine) {
     TD.id = id; TD.path = path; TD.title = title; TD.rep = null; TD.engine = !!engine;
     $("#tidyTitle").textContent = title || path;
