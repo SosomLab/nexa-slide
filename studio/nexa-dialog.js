@@ -13,7 +13,8 @@
 (function (root) {
   "use strict";
   const doc = root.document;
-  const native = (fn) => typeof fn === "function" && /\[native code\]/.test(Function.prototype.toString.call(fn));
+  // 브라우저 기본 창인가 - 진짜 네이티브이거나, i18n.js 가 번역만 덧씌운 것(__nxNative). 그 밖(시험·스크립트가 바꿔 둔 함수)이면 그 함수를 부른다
+  const native = (fn) => typeof fn === "function" && (fn.__nxNative === true || /\[native code\]/.test(Function.prototype.toString.call(fn)));
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   let open_ = 0;
   function css() {
