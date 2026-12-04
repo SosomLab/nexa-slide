@@ -468,24 +468,19 @@
   async function loadDeck(keepView) {
     if (PREVIEW) return loadPreview();
     const savedSince = NexaDoc.readMark(S, () => poll(true));
-    const r = await fetch(`${BASE}/api/deck/${encodeURIComponent(S.id)}${keepView ? "?gone=ok" : ""}`, { cache: "no-store" });  // 다시 읽기는 그 사이 지워졌을 수 있다 - 404 가 아니라 {gone:true} 로 받는다
-    if (r.status === 401) { if (window.NexaMenu) NexaMenu.auth401(r, await r.json().catch(() => null)); return false; }
-    if (!r.ok) { setStatus("error", "읽기 실패"); toast("시트를 불러오지 못했습니다 (" + r.status + ")", 6000); return false; }
-    const deck = await r.json();
-    if (deck && deck.gone) return false;  // 판을 받은 뒤 읽기까지의 사이에 지워졌다
-    if (deck.kind !== "sheet") { location.replace(NexaKinds.url({ id: S.id, kind: deck.kind })); return false; }  // 슬라이드 덱이면 편집기로
+    // 읽기·받을지 판정·실행 취소 정리는 공용 뼈대(nexa-doc.js 의 read · accept - 세 편집기가 같은 기준). 다른 종류면 그 편집기로 옮긴다
+    const got = await NexaDoc.read({ base: BASE, id: S.id, keep: keepView, kind: "sheet", toast, setStatus, what: "시트를" });
+    if (!got) return false;
+    const deck = got.deck;
     if (!Array.isArray(deck.sheets) || !deck.sheets.length) deck.sheets = [{ id: "t01", name: "Sheet1", cells: {} }];
     if (!Array.isArray(deck.slides)) deck.slides = [];
     deck.sheets.forEach(normSheet);
     await loadTheme(deck.theme);
     await setupVba(deck);  // VBA 사용자 함수 - recalc 전에
     // 여기부터 끝까지는 기다림 없이 한 번에 - 아래 검사와 S.deck 을 바꾸는 사이에 기다림이 있으면 그때 들어온 편집이 알림 없이 덮여 사라진다(테마·VBA 를 검사 앞으로 옮긴 이유)
-    if (keepView && S.deck && (S.dirty || S.edit || S.saving)) { if (S.dirty && !S.edit) scheduleSave(); return false; }  // 다시 읽는 사이 내가 고쳤다 - 읽은 것을 버린다. 내 저장이 서버에서 합친다
-    if (keepView && S.deck && savedSince()) return false;  // 읽는 사이 고치고 저장까지 끝났다 - 읽은 것은 내 저장 전의 문서(쓰면 방금 넣은 값이 화면에서 사라진다)
+    if (!NexaDoc.accept(S, { keep: keepView, editing: S.edit, savedSince, scheduleSave, hist: HIST, dump: deckJson })) return false;  // 다시 읽는 사이 내가 고쳤다 - 읽은 것을 버린다. 내 저장이 서버에서 합친다
     if (!keepView) S.struct = [];
-    if (keepView && S.deck) HIST.seal(deckJson());  // 밖의 변경을 받는다 - 내 실행 취소에 넣지 않고, 이전 기록은 내 편집만 되돌리게 봉인
-    else { S.undo = []; S.redo = []; }
-    S.version = r.headers.get("X-Deck-Version");
+    S.version = got.version;
     if (!keepView) { const z = +LS.get(`sheetZoom-${S.id}`, 1) || 1; Z = 1; $("#gridIn").style.zoom = ""; if (z !== 1) setTimeout(() => setZoom(z), 0); renderZoom(); }
     S.deck = deck; S.savedJson = deckJson();
     S.dirty = false; S.conflict = false; banner(false);

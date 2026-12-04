@@ -2442,12 +2442,13 @@
   // ---------------------------------------------------------------- 시작
   async function loadDeck() {
     if (!S.id) { setStatus("error", "문서 없음"); toast("주소에 ?deck=<문서 id> 가 필요합니다", 6000); return false; }
-    const r = await fetch(`${BASE}/api/deck/${encodeURIComponent(S.id)}`, { cache: "no-store" });
-    if (!r.ok) { setStatus("error", "열기 실패"); toast(`문서를 열지 못했습니다(${r.status})`, 6000); return false; }
-    const deck = await r.json();
-    if (deck.kind !== "page") { location.replace(NexaKinds.url({ id: S.id, kind: deck.kind })); return false; }  // 다른 종류면 그 편집기로
+    // 읽기·실행 취소 정리는 공용 뼈대(nexa-doc.js 의 read · accept - 세 편집기가 같은 기준: 401 = 로그인 · 다른 종류면 그 편집기로)
+    const got = await NexaDoc.read({ base: BASE, id: S.id, kind: "page", toast, setStatus, what: "문서를" });
+    if (!got) return false;
+    const deck = got.deck;
     if (!Array.isArray(deck.blocks) || !deck.blocks.length) deck.blocks = [{ id: "b01", type: "p", runs: [] }];
-    S.deck = deck; S.version = r.headers.get("X-Deck-Version"); S.savedJson = deckJson(); S.undo = []; S.redo = []; S.dirty = false; S.conflict = false;
+    NexaDoc.accept(S, { keep: false });
+    S.deck = deck; S.version = got.version; S.savedJson = deckJson(); S.dirty = false; S.conflict = false;
     return true;
   }
   // ---------------------------------------------------------------- 밖의 변경 받기 - 다른 창·AI(save_deck)가 저장하면 따라간다
@@ -2456,11 +2457,10 @@
   /** 밖에서 바뀐 문서를 다시 읽는다 - 선택과 치던 표 칸을 지키고, 실행 취소 기록은 남긴다(되돌리면 내 편집만 거꾸로) */
   async function reloadExternal() {
     const savedSince = NexaDoc.readMark(S, () => FOLLOW.poll(true));
-    const d = await fetch(`${BASE}/api/deck/${encodeURIComponent(S.id)}?gone=ok`, { cache: "no-store" });  // 그 사이 지워졌을 수 있다 - 404 가 아니라 {gone:true} 로 받는다
-    if (!d.ok) return;
-    const deck = await d.json(), ver = d.headers.get("X-Deck-Version");
-    if (deck.gone || S.dirty || S.saving || deck.kind !== "page") return;  // 읽는 사이 내가 고쳤으면 다음 번에
-    if (savedSince()) return;  // 읽는 사이 고치고 저장까지 끝났다 - 읽은 것은 내 저장 전의 문서
+    const got = await NexaDoc.read({ base: BASE, id: S.id, keep: true, kind: "page" });  // 그 사이 지워졌을 수 있다 - 공용 read 가 {gone:true} 로 받아 null 을 준다
+    if (!got) return;
+    const deck = got.deck, ver = got.version;
+    if (S.dirty || S.saving || savedSince()) return;  // 읽는 사이 내가 고쳤으면(저장까지 끝났어도 읽은 것은 내 저장 전의 문서) 다음 번에
     const sel = cur === ed ? ed.selection() : null;
     const cell = document.activeElement && document.activeElement.closest ? document.activeElement.closest("#ed td, #ed th") : null, cellId = cell && cell.dataset.id;  // 표 칸에서 치던 중이면 그 칸으로 돌아간다
     sealUndo(deckJson());  // 실행 취소 기록은 남긴다 - 되돌리면 내 편집만 거꾸로
