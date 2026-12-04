@@ -40,13 +40,15 @@
 
   // ---------------------------------------------------------------- 찾기·바꾸기
   const F = { at: null };
+  let findOpts = () => ({});  // Aa · ab · .* - 찾기 상자를 처음 만들 때 NexaSearch.toggles 로 채운다(슬라이드 · 페이지와 같은 단추)
+  const finder = () => NexaSearch.exact($("#fbFind").value, findOpts());
   function findBox(replace) {
     let b = $("#findBox");
     if (!b) {
       b = document.createElement("div"); b.id = "findBox";
-      b.innerHTML = `<div class="row"><input id="fbFind" placeholder="찾을 내용" spellcheck="false"><button class="chip sm" id="fbNext" title="다음 찾기(Enter) · 이전(Shift+Enter)">다음</button><button class="ib" id="fbClose" title="닫기(Esc)">✕</button></div>
+      b.innerHTML = `<div class="row"><input id="fbFind" placeholder="찾을 내용" spellcheck="false"><span id="fbOpts"></span><button class="chip sm" id="fbNext" title="다음 찾기(Enter) · 이전(Shift+Enter)">다음</button><button class="ib" id="fbClose" title="닫기(Esc)">✕</button></div>
         <div class="row rp"><input id="fbRep" placeholder="바꿀 내용" spellcheck="false"><button class="chip sm" id="fbOne">바꾸기</button><button class="chip sm" id="fbAll">모두 바꾸기</button></div>
-        <div class="row opt"><label><input type="checkbox" id="fbAllTabs"> 모든 탭</label><label><input type="checkbox" id="fbCase"> 대소문자</label><label><input type="checkbox" id="fbWhole"> 셀 전체 일치</label><label><input type="checkbox" id="fbF"> 수식 안</label><span id="fbMsg"></span></div>`;
+        <div class="row opt"><label><input type="checkbox" id="fbAllTabs"> 모든 탭</label><label><input type="checkbox" id="fbWhole"> 셀 전체 일치</label><label><input type="checkbox" id="fbF"> 수식 안</label><span id="fbMsg"></span></div>`;
       document.body.appendChild(b);
       $("#fbClose").onclick = closeFind;
       $("#fbNext").onclick = () => findNext(1);
@@ -56,7 +58,9 @@
         if (e.key === "Escape") { e.preventDefault(); closeFind(); }
         else if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); if (e.target.id === "fbRep") replaceOne(); else findNext(e.shiftKey ? -1 : 1); }
       });
-      ["#fbFind", "#fbCase", "#fbWhole", "#fbF", "#fbAllTabs"].forEach((s) => $(s).addEventListener("input", () => { F.at = null; $("#fbMsg").textContent = ""; }));
+      const reset = () => { F.at = null; $("#fbMsg").textContent = ""; };
+      ["#fbFind", "#fbWhole", "#fbF", "#fbAllTabs"].forEach((s) => $(s).addEventListener("input", reset));
+      findOpts = NexaSearch.toggles($("#fbOpts"), "sheet-find", reset);
     }
     b.classList.toggle("rep", !!replace); b.hidden = false;
     const x = X(), S = N().S, g = x.clampRange(S.sel);
@@ -69,10 +73,9 @@
     return N().display(N().effCell(raw));
   }
   function matcher() {
-    const q = $("#fbFind").value; if (!q) return null;
-    const cs = $("#fbCase").checked, whole = $("#fbWhole").checked;
-    const norm = (s) => (cs ? s : s.toLowerCase()), nq = norm(q);
-    return (t) => (whole ? norm(t) === nq : norm(t).includes(nq));
+    const fx = finder(); if (fx.empty || fx.error) return null;
+    const whole = $("#fbWhole").checked;
+    return (t) => { const sp = fx.spans(t); return whole ? sp.length === 1 && sp[0][0] === 0 && sp[0][1] === String(t).length : sp.length > 0; };
   }
   /** 찾을 칸 목록(탭 순서, 탭 안은 행 → 열) - [{ti, r, c, k}] */
   function hits() {
@@ -93,7 +96,7 @@
   }
   function findNext(dir) {
     const hs = hits(), msg = $("#fbMsg");
-    if (!hs.length) { msg.textContent = "찾는 내용이 없습니다"; return; }
+    if (!hs.length) { msg.textContent = finder().error ? "정규식 오류" : "찾는 내용이 없습니다"; return; }
     const S = N().S, cur = F.at || { ti: S.ti, r: S.cur.r, c: S.cur.c - (dir > 0 ? 1 : -1) };
     const after = (h) => h.ti > cur.ti || (h.ti === cur.ti && (h.r > cur.r || (h.r === cur.r && h.c > cur.c)));
     const before = (h) => h.ti < cur.ti || (h.ti === cur.ti && (h.r < cur.r || (h.r === cur.r && h.c < cur.c)));
@@ -103,15 +106,14 @@
   }
   /** 칸 하나 바꾸기 - 수식 안이면 f 글을, 아니면 값을(수식 칸은 건너뜀). 바꿨으면 true */
   function replaceIn(sh, k) {
-    const x = X(), q = $("#fbFind").value, rep = $("#fbRep").value, cs = $("#fbCase").checked, whole = $("#fbWhole").checked, inF = $("#fbF").checked;
+    const x = X(), rep = $("#fbRep").value, whole = $("#fbWhole").checked, inF = $("#fbF").checked, fx = finder();
     const raw = sh.cells[k], o = x.cellObj(sh, k);
-    const rx = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), cs ? "g" : "gi");
     if (o.f) {
       if (!inF) return false;
-      const nf = whole ? rep : o.f.replace(rx, rep); if (nf === o.f) return false;
+      const nf = whole ? rep : fx.replace(o.f, rep); if (nf === o.f) return false;
       x.putCell(sh, k, { ...o, f: nf.startsWith("=") ? nf : "=" + nf, v: undefined }); return true;
     }
-    const t = cellText(raw, false), nt = whole ? rep : t.replace(rx, rep); if (nt === t) return false;
+    const t = cellText(raw, false), nt = whole ? rep : fx.replace(t, rep); if (nt === t) return false;
     const keep = { ...o }; delete keep.v; x.putCell(sh, k, keep); N().setInput(sh, k, nt); return true;
   }
   function replaceOne() {

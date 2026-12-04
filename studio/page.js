@@ -2298,21 +2298,22 @@
       if (b && line < 2) { ed.select(st.sel.a, st.sel.f); ed.blockAttrs({ line: 2 }); }
     }
   }
-  /** 본문 문단에서 글을 찾는다(대소문자 무시) → [{id, from, to}]. 표 칸 안은 [모두 바꾸기]만 다룬다 */
+  let findOpts = () => ({});  // 찾기 옵션(Aa · ab · .*) - bindTools 가 NexaSearch.toggles 로 채운다(슬라이드와 같은 단추)
+  const finder = (q) => NexaSearch.exact(q, findOpts());
+  /** 본문 문단에서 글을 찾는다(기본 = 대소문자 무시 · 글자 그대로) → [{id, from, to}]. 표 칸 안은 [모두 바꾸기]만 다룬다 */
   function findAll(q) {
     const out = []; if (!q) return out;
-    const low = q.toLowerCase();
+    const fx = finder(q);
     for (const b of blocks()) {
       if (!T.isText(b)) continue;
-      const t = T.text(b.runs).toLowerCase();
-      for (let i = t.indexOf(low); i >= 0; i = t.indexOf(low, i + Math.max(1, low.length))) out.push({ id: b.id, from: i, to: i + q.length });
+      for (const [from, to] of fx.spans(T.text(b.runs))) out.push({ id: b.id, from, to });
     }
     return out;
   }
   const FD = { hits: [], at: -1 };
   function findNext(step = 1) {
     FD.hits = findAll($("#fdFind").value);
-    if (!FD.hits.length) { $("#fdInfo").textContent = "없음"; return null; }
+    if (!FD.hits.length) { $("#fdInfo").textContent = finder($("#fdFind").value).error ? "정규식 오류" : "없음"; return null; }
     const s = ed.selection();
     if (FD.at < 0 && s) {  // 처음에는 커서 뒤의 첫 것부터
       const order = blocks().map((b) => b.id), k = FD.hits.findIndex((h) => order.indexOf(h.id) > order.indexOf(s.f.id) || (h.id === s.f.id && h.from >= s.f.off));
@@ -2338,15 +2339,14 @@
     const q = $("#fdFind").value, repl = $("#fdRepl").value; if (!q) return;
     let n = replaceHits(findAll(q), repl);
     // 표 칸 안의 문단도 - 표 블록을 새로 만들어 갈아 끼운다
-    const low = q.toLowerCase();
+    const fx = finder(q);
     S.deck.blocks = blocks().map((b) => {
       if (b.type !== "table") return b;
       let hit = 0;
       const rows = b.rows.map((r) => ({ ...r, cells: r.cells.map((c) => ({ ...c, blocks: (c.blocks || []).map((x) => {
         if (!T.isText(x)) return x;
-        let runs = x.runs; const t = T.text(runs).toLowerCase(), at = [];
-        for (let i = t.indexOf(low); i >= 0; i = t.indexOf(low, i + Math.max(1, low.length))) at.push(i);
-        for (const i of at.reverse()) { runs = T.replaceText(runs, i, i + q.length, repl); hit++; }
+        let runs = x.runs; const at = fx.spans(T.text(runs));
+        for (const [i, j] of at.reverse()) { runs = T.replaceText(runs, i, j, repl); hit++; }
         return at.length ? { ...x, runs } : x;
       }) })) }));
       if (!hit) return b;
@@ -2417,6 +2417,7 @@
     $("#selLine").onchange = (e) => { fmtEd().blockAttrs({ line: e.target.value ? +e.target.value : null }); };
     $("#fdNext").onclick = () => findNext(1); $("#fdOne").onclick = replaceOne; $("#fdAll").onclick = replaceAll; $("#fdClose").onclick = closeFind;
     $("#fdFind").oninput = () => { FD.at = -1; $("#fdInfo").textContent = ""; };
+    if (window.NexaSearch && $("#fdOpts")) findOpts = NexaSearch.toggles($("#fdOpts"), "page-find", () => { FD.at = -1; $("#fdInfo").textContent = ""; });  // 옵션이 바뀌면 처음부터 다시 찾는다
     $("#findBar").addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); closeFind(); } else if (e.key === "Enter") { e.preventDefault(); if (e.target.id === "fdRepl") replaceOne(); else findNext(e.shiftKey ? -1 : 1); } });
     document.addEventListener("keydown", (e) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey) return;

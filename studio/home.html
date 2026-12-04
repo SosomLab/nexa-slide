@@ -1338,7 +1338,7 @@
       box.style.display = ""; box.innerHTML = `${state}<b>열려 있는 Claude Code 세션(터미널·VS Code)으로 맡기기</b> - 그 세션에 <code>/nexa-slide-server</code> 한 줄을 입력하면 된다(엔진 저장소·작업 공간·그 저장소 루트에서 연 세션 - 세션이 큐 감시를 띄우고 요청이 오면 엔진 worktree 에서 처리한다. 작업 공간 자체의 슬라이드 세션은 <code>/nexa-slide-session</code>). 명령 파일이 없는 옛 작업 공간은 <code>python3 nexa.py update_launcher</code>(자세한 명령은 머리의 <b>ⓘ 설정 안내</b>).<br>직접 띄우려면 엔진 worktree 를 연 세션에서 아래 명령을 <b>Monitor</b> 로 실행하면 이 카드가 "수동 세션"이 되고 처리할 요청이 그 세션에 알림으로 간다(웹 엔진 세션과 동시에는 안 됨).<div class="row" style="margin:6px 0 0"><code style="flex:1;min-width:0;overflow:auto;white-space:nowrap;background:var(--tone);border-radius:6px;padding:4px 8px" id="engManualCmd">${esc(cmd)}</code><button type="button" class="chip sm" data-eng="manualcopy">복사</button></div>`;
       return;
     }
-    if (b.dataset.eng === "manualcopy") { const t = $("#engManualCmd").textContent; try { await navigator.clipboard.writeText(t); toast("명령을 복사했습니다"); } catch (err) { prompt("명령", t); } return; }
+    if (b.dataset.eng === "manualcopy") { const t = $("#engManualCmd").textContent; try { await navigator.clipboard.writeText(t); toast("명령을 복사했습니다"); } catch (err) { NexaDialog.prompt("복사하지 못했습니다 - 아래 글을 직접 복사하세요", t, { title: "명령", ok: "닫기" }); } return; }
     if (b.dataset.eng === "askstart") {  // 일반 사용자 → 관리자에게 엔진 세션 시작 요청(묶어서 기록)
       const r = await post("/api/engine/requests", { action: "startRequest" });
       if (!r.ok) toast(r.data.error || "요청하지 못했습니다", 5000); else toast("관리자에게 세션 시작을 요청했습니다");
@@ -1417,7 +1417,7 @@
     catch (err) {  // 클립보드 API 가 막힌 환경(http 원격 등) - 숨은 입력칸으로 복사
       const ta = document.createElement("textarea"); ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0"; document.body.appendChild(ta); ta.select();
       const ok = document.execCommand && document.execCommand("copy"); ta.remove();
-      if (ok) toast(`${what} 복사했습니다 - ${text}`, 5000); else prompt(what, text);
+      if (ok) toast(`${what} 복사했습니다 - ${text}`, 5000); else NexaDialog.prompt("복사하지 못했습니다 - 아래 글을 직접 복사하세요", text, { title: what, ok: "닫기" });
     }
   }
   document.addEventListener("click", (e) => {
