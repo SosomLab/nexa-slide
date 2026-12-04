@@ -2544,6 +2544,7 @@
     list.addEventListener("click", (e) => { const it = e.target.closest(".it"); if (it) go(+it.dataset.i); });
     back.addEventListener("click", (e) => { const b = e.target.closest("[data-fa]"); if (!b) return; if (b.dataset.fa === "close") back.remove(); else doReplace(b.dataset.fa === "all"); });
     back.addEventListener("mousedown", (e) => { if (e.target === back) back.remove(); });
+    back.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); back.remove(); } });  // 초점이 옵션 단추 · 체크 · 단추에 있어도 Esc 로 닫힌다(시트 · 페이지와 같다 - 입력 칸은 위에서 따로 처리)
     render(); q.focus();
   }
   // ---- 다른 덱에서 장 가져오기 - 썸네일 메뉴·팔레트. 고른 장을 지금 장 다음에(슬라이드 id 는 새로, 요소 id 는 그대로)
