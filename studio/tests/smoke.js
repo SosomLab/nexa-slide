@@ -29,21 +29,21 @@ async function main() {
     if (!ver) throw new Error("Chrome 디버그 포트가 열리지 않았다");
     const ws = new WebSocket(ver.webSocketDebuggerUrl);
     if ((await within(new Promise((r, j) => { ws.onopen = r; ws.onerror = () => j(new Error("Chrome 디버그 소켓 연결 실패")); }), 20000)) === TIMEOUT) throw new Error("Chrome 디버그 소켓이 20초 안에 열리지 않았다");
-    let id = 0; const pending = {}; const handlers = {};
+    let id = 0; const pending = {}; const handlers = {}; const pendingWhat = {};  // 답을 기다리는 CDP 명령(TIMEOUT 때 무엇에 막혔는지 찍는다)
     ws.onmessage = (m) => {
       const d = JSON.parse(m.data);
-      if (d.id && pending[d.id]) { pending[d.id](d); delete pending[d.id]; return; }
+      if (d.id && pending[d.id]) { pending[d.id](d); delete pending[d.id]; delete pendingWhat[d.id]; return; }
       if (d.sessionId && handlers[d.sessionId]) handlers[d.sessionId](d);
     };
-    const send = (method, params = {}, sessionId) => new Promise((r) => { const i = ++id; pending[i] = r; ws.send(JSON.stringify({ id: i, method, params, ...(sessionId ? { sessionId } : {}) })); });
+    const send = (method, params = {}, sessionId) => new Promise((r) => { const i = ++id; pending[i] = r; pendingWhat[i] = [method, Date.now()]; ws.send(JSON.stringify({ id: i, method, params, ...(sessionId ? { sessionId } : {}) })); });
     let timeouts = 0;
     for (const f of FILES) {
       if (timeouts >= 2) { total++; console.log(`\nFAIL ${path.basename(f)} - 앞선 시나리오가 두 번 시간을 넘겨 돌지 않았다\n## RESULT ${path.basename(f)} FAIL 1 0.0초`); continue; }
-      const t0 = Date.now(); const at = { where: "시작 전" };
+      const t0 = Date.now(); const at = { where: "시작 전", trail: [], mark(w) { this.trail.push(`${((Date.now() - t0) / 1000).toFixed(1)} ${w}`); if (this.trail.length > 60) this.trail.splice(1, 1); } };
       let limit = SCENARIO_MS; try { limit = (Number(JSON.parse(fs.readFileSync(f, "utf8")).timeout) * 1000) || SCENARIO_MS; } catch (e) { /* 읽기 오류는 runScenario 가 낸다 */ }
       const run = runScenario(f, send, handlers, at); run.catch(() => {});  // 시간을 넘긴 뒤 늦게 나는 오류가 처리 안 된 거부로 프로세스를 죽이지 않게
       let fails = await within(run, limit);
-      if (fails === TIMEOUT) { timeouts++; fails = 1; console.log(`FAIL TIMEOUT ${path.basename(f)} - ${limit / 1000}초를 넘김 (멈춘 곳: ${at.where})`); }
+      if (fails === TIMEOUT) { timeouts++; fails = 1; console.log(`FAIL TIMEOUT ${path.basename(f)} - ${limit / 1000}초를 넘김 (멈춘 곳: ${at.where}) · 답 없는 CDP: ${JSON.stringify(Object.values(pendingWhat).map(([m, t]) => `${m} ${((Date.now() - t) / 1000).toFixed(1)}초`))} · 시각표(초): ${JSON.stringify(at.trail)}`); }
       total += fails;
       console.log(`\n## RESULT ${path.basename(f)} ${fails ? "FAIL" : "OK"} ${fails} ${((Date.now() - t0) / 1000).toFixed(1)}초`);
     }
@@ -65,6 +65,8 @@ async function runScenario(file, bsend, handlers, at = {}) {
   const ctx = (await bsend("Target.createBrowserContext", { disposeOnDetach: true })).result.browserContextId;
   const tgt = (await bsend("Target.createTarget", { url: "about:blank", browserContextId: ctx, width: 1400, height: 1000 })).result.targetId;
   const sid = (await bsend("Target.attachToTarget", { targetId: tgt, flatten: true })).result.sessionId;
+  const mark = (w) => { if (at.mark) at.mark(w); };
+  mark("탭 준비");
   const send = (method, params = {}) => bsend(method, params, sid);
   const errors = []; const inflight = new Map(); let lastNet = Date.now();
   // 환경 오류 - 이 PC 의 네트워크 변경 이벤트가 헤드리스 Chrome 의 localhost 요청을 끊는다(net::ERR_NETWORK_CHANGED 등). 페이지 진입 중에 필수 파일(문서·스크립트·스타일)이
@@ -75,6 +77,8 @@ async function runScenario(file, bsend, handlers, at = {}) {
   const IGNORE = new RegExp("favicon|net::ERR_ABORTED|api\/engine\/notice|api\/image|api\/fontfile\/|wsfonts" + (sc.ignoreErrors ? "|" + sc.ignoreErrors : ""));
   handlers[sid] = (d) => {
     const p = d.params;
+    // 브라우저 기본 창(alert · confirm · prompt · beforeunload)이 뜨면 CDP 가 멈춘다 - 뜬 순간 바로 찍어 TIMEOUT 이어도 원인이 남게(판정은 바꾸지 않는다)
+    if (d.method === "Page.javascriptDialogOpening") console.log(`DIALOG ${p.type} ${JSON.stringify(String(p.message || "").slice(0, 200))} @ ${p.url} (멈춘 곳: ${at.where})`);
     if (d.method === "Runtime.consoleAPICalled" && (p.type === "error")) errors.push("console.error: " + p.args.map((a) => a.value || a.description || "").join(" "));
     else if (d.method === "Runtime.exceptionThrown") errors.push("exception: " + (p.exceptionDetails.exception?.description || p.exceptionDetails.text));
     else if (d.method === "Log.entryAdded" && p.entry.level === "error" && !IGNORE.test(p.entry.text + " " + (p.entry.url || ""))) errors.push("log: " + p.entry.text + " " + (p.entry.url || "") + (p.entry.networkRequestId && reqFrom.get(p.entry.networkRequestId) ? " · 요청 주체 " + reqFrom.get(p.entry.networkRequestId) : ""));
@@ -128,7 +132,7 @@ async function runScenario(file, bsend, handlers, at = {}) {
       errors.length = 0;
       at.where = `${p.url} 진입`;
       envFail.length = 0;
-      const t0 = Date.now(); await nav(sc.base + p.url); await sleep(150); await settle(p.wait || 1500);
+      mark(`이동 ${p.url}`); const t0 = Date.now(); await nav(sc.base + p.url); mark("이동 끝"); await sleep(150); await settle(p.wait || 1500); mark("조용해짐");
       if (envFail.length) {  // 환경 오류 재시도(한 번) - 위 ENV_NET 설명
         console.log(`RETRY 환경 오류로 페이지 다시 열기(한 번): ${p.url} - ${JSON.stringify(envFail.slice(0, 4))} · 그때 콘솔 ${JSON.stringify(errors.slice(0, 4))}`);
         errors.length = 0; envFail.length = 0;
@@ -137,8 +141,8 @@ async function runScenario(file, bsend, handlers, at = {}) {
       }
       console.log(`\n== ${p.url} (진입 ${((Date.now() - t0) / 1000).toFixed(1)}초)`);
       for (const s of p.steps || []) {
-        let v, err = null;
-        at.where = `${p.url} · ${s.name.trim()}`;
+        let v, err = null; const ts = Date.now();
+        at.where = `${p.url} · ${s.name.trim()}`; mark(`시작 ${s.name.trim().slice(0, 14)}`);
         // 실제 입력이 필요한 단계(한글 조합·키) - {pre: "<JS>", cdp: [{method, params, wait}]} 를 js 앞에 순서대로. 예: Input.imeSetComposition · Input.insertText · Input.dispatchKeyEvent
         try {
           if (s.pre) await evalJs(s.pre, Number(s.timeout) || STEP_MS);
@@ -157,6 +161,8 @@ async function runScenario(file, bsend, handlers, at = {}) {
         if (s.shot) {  // 단계 뒤 화면을 PNG 로 남긴다(사람이 보는 점검용) - {shot: "<파일 경로>"}
           try { const r = await send("Page.captureScreenshot", { format: "png" }); fs.writeFileSync(s.shot, Buffer.from(r.result.data, "base64")); console.log(`     화면 → ${s.shot}`); } catch (e) { console.log(`     화면 저장 실패: ${e.message}`); }
         }
+        mark("끝");
+        if (Date.now() - ts > 15000) console.log(`SLOW ${((Date.now() - ts) / 1000).toFixed(1)}초 ${s.name.trim()}`);  // 오래 걸린 단계(판정과 무관 - 시간 초과 때 어디서 시간을 썼는지)
         const ok = !err && v !== false && !(typeof v === "string" && !s.dump);  // 단계가 돌려준 글은 실패 사유(dump 단계만 결과 글)
         if (!ok) fails++;
         console.log(`${ok ? "OK  " : "FAIL"} ${s.name}${err ? " - " + err : v === false ? "" : typeof v === "string" ? " → " + (s.dump || v.length <= 1500 ? v : v.slice(0, 1500) + " …(" + v.length + "자)") : ""}`);  // 실패 사유는 길어도 찍는다(200자 넘으면 버리던 것 - 늘린 덤프가 안 남았다)

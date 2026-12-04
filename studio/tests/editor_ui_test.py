@@ -9,6 +9,7 @@ import sys
 import tempfile
 import time
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import testlock  # noqa: F401 - 이 PC 에서 시험은 한 번에 하나(고정 포트·임시 폴더를 같이 쓴다, testlock.py)
@@ -77,6 +78,12 @@ def fixture():
     decks["imgmany"] = {"title": "그림 많음", "slides": [{"id": f"s{si + 1:02d}", "elements": [{"id": f"i{si + 1:02d}{k}", "type": "image", "x": 40 + k * 200, "y": 120, "w": 180, "h": 120, "src": f"assets/images/m{(si + k) % 12}.png"} for k in range(6)]} for si in range(12)]}
     sys.path.insert(0, str(STUDIO)); import page_doc  # noqa: E402 - 공용 스타일 시험(shell_css_test ④)의 페이지 문서
     decks["zpgshell"] = page_doc.new_page("zpgshell", "공용 스타일 페이지")
+    # 공용 동작 시험(common_test - 세 화면을 같은 단계로: 내보내기 진행 표시 · ⬇ 다시 받기 · 밖의 변경 다시 읽기 뒤 실행 취소 - 공통화 묶음마다 단계를 더한다)
+    decks["zzcmslide"] = {"title": "공용 동작 슬라이드", "slides": [{"id": "s1", "elements": [{"id": "e1", "type": "text", "x": 100, "y": 100, "w": 300, "h": 60, "text": "첫 글"}]},
+                                                        {"id": "s2", "elements": [{"id": "e2", "type": "text", "x": 100, "y": 100, "w": 300, "h": 60, "text": "둘째 글"}]}]}
+    decks["zzcmsheet"] = {"title": "공용 동작 시트", "kind": "sheet", "slides": [], "sheets": [{"id": "t01", "name": "S", "cells": {"A1": "제목", "A2": 1}}]}
+    decks["zzcmpage"] = page_doc.new_page("zzcmpage", "공용 동작 페이지")
+    decks["zzcmpage"]["blocks"] = [{"id": "b01", "type": "p", "runs": [{"t": "첫 문단"}]}, {"id": "b02", "type": "p", "runs": [{"t": "둘째 문단"}]}, {"id": "b03", "type": "p", "runs": [{"t": "셋째 문단"}]}]
     decks["zcolortest"] = {"title": "글자별 색", "slides": [{"id": "s1", "elements": [  # textcolor_test - 글자별 색 · 공용 색 고르기 창(ea0091e · 92a0d30)
         {"id": "e01", "type": "text", "x": 60, "y": 40, "w": 700, "h": 60, "text": "가나다라마바사", "size": 28},
         {"id": "e02", "type": "rect", "x": 60, "y": 140, "w": 300, "h": 100, "text": "도형글", "fill": "surface-container"},
@@ -106,10 +113,10 @@ def report(lane, out, err):
             seen.add(name)
             print(f"-- {name} ({l.split()[-1]})")
             for b in buf:
-                print("  " + (b if b.startswith("FAIL") or "(덤프)" in b else b[:160]))  # 실패 줄·덤프 단계는 그대로(잘리지 않게)
+                print("  " + (b if b.startswith("FAIL") or "(덤프)" in b or "→ D {" in b else b[:160]))  # 실패 줄·덤프 단계는 그대로(잘리지 않게)
             check(f"시나리오 {Path(name).stem}", verdict == "OK", "\n".join(b for b in buf if b.startswith("FAIL"))[-400:])
             buf = []
-        elif l.startswith(("OK", "FAIL", "==")):
+        elif l.startswith(("OK", "FAIL", "==", "DIALOG", "SLOW")):  # DIALOG = 브라우저 기본 창이 뜸(smoke.js · 멈춤 원인)
             buf.append(l)
     for sc in lane:
         if sc.name not in seen:  # 실행기가 도중에 죽었다
@@ -140,8 +147,11 @@ def main():
         for wave in waves:
             procs = [(lanes[k], subprocess.Popen(["node", str(HERE / "smoke.js"), *map(str, lanes[k])], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                                   text=True, encoding="utf-8", errors="replace", cwd=str(HERE))) for k in wave if lanes[k]]
-            for lane, p in procs:
-                out, err = p.communicate()
+            # 갈래들의 출력을 동시에 읽는다 - 앞 갈래의 communicate() 를 기다리는 동안 뒤 갈래의 stdout 파이프가 차면 node 의 console.log 가
+            #   막혀 그 갈래가 통째로 선다(앞 갈래가 끝날 때까지). 출력이 늘어 ftbh 가 '창 크기 되돌림' 앞에서 240초 상한에 걸리던 원인(0.25.136 · 시각표로 확인)
+            with ThreadPoolExecutor(max_workers=max(1, len(procs))) as pool:
+                outs = list(pool.map(lambda lp: lp[1].communicate(), procs))
+            for (lane, _p), (out, err) in zip(procs, outs):
                 report(lane, out or "", err or "")
     finally:
         srv.terminate()
