@@ -43,11 +43,11 @@
       const inp = back.querySelector(".nx-dlg-in"), okB = back.querySelector('[data-nx="ok"]');
       if (inp) inp.value = o.input == null ? "" : String(o.input);
       const close = (ok) => {
-        back.remove(); doc.removeEventListener("keydown", key, true); open_--;
+        back.remove(); root.removeEventListener("keydown", key, true); open_--;
         if (prev && prev.focus && doc.contains(prev)) try { prev.focus(); } catch (e) { /* 초점을 못 돌려도 그대로 */ }
         done({ ok, value: inp ? inp.value : undefined });
       };
-      function key(e) {  // 캡처 단계 - 화면의 단축키보다 먼저
+      function key(e) {  // window 캡처 - 화면이 document 캡처에 먼저 걸어 둔 리스너(개체 지우기·옮기기 · 시트 단축키)보다도 먼저
         if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(false); return; }
         if (e.key === "Enter" && !e.isComposing) { if (doc.activeElement && doc.activeElement.dataset.nx === "cancel") return; e.preventDefault(); e.stopPropagation(); close(true); return; }
         if (e.key === "Tab") {  // 상자 안에서만 돈다
@@ -56,9 +56,10 @@
         }
         e.stopPropagation();  // 대화 상자가 떠 있는 동안 화면의 단축키(지우기 · 화살표 · 글자 입력)가 뒤에서 돌지 않게
       }
+      for (const t of ["mousedown", "pointerdown"]) back.addEventListener(t, (e) => e.stopPropagation());  // 상자 안의 누름이 문서로 새지 않게(밖을 누르면 고르기 풀기 등이 돌지 않게)
       back.addEventListener("mousedown", (e) => { if (e.target === back) close(false); });
       back.addEventListener("click", (e) => { const b = e.target.closest("[data-nx]"); if (b) close(b.dataset.nx === "ok"); });
-      doc.addEventListener("keydown", key, true);
+      root.addEventListener("keydown", key, true);
       doc.body.appendChild(back); open_++;
       if (inp) { inp.focus(); inp.select(); } else okB.focus();
     });
