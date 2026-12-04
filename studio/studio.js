@@ -568,13 +568,12 @@
     const body = { action: "add", status: "draft", slide: slide().id, element: S.memo.element || null, text: t || "(첨부 참고)" };
     if (S.memo.region) body.region = S.memo.region;
     if (S.memo.elements) body.elements = S.memo.elements;  // 여러 요소 - 첫 요소는 element 에도(옛 세션·표시 호환)
-    if (ATT.memo.length) body.attachments = ATT.memo;
-    const r = await api("POST", `/api/requests/${S.id}`, body);
-    if (!r.ok) { toast("메모를 저장하지 못했습니다"); return; }
+    const r = await RQ.add(body, "memo");  // 공용 요청 모듈 - 첨부(memo 칸)를 싣고, 응답으로 목록·썸네일·표시를 다시 그린다(onChange)
+    if (!r) return;
     if (S.memo.key) keep(S.memo.key, "");
-    ATT.memo = []; attRender("memo");
-    S.reqs = r.data; S.drawing = null; closeMemo(); afterReqs();
-    toast("메모를 남겼습니다 - 아래 바에서 한꺼번에 보내기");
+    S.drawing = null; closeMemo(); renderMarks();
+    const n = S.reqs.filter((q) => q.status === "draft").length;
+    toast(`모아 두었습니다(${n}개) - 아래 바의 [요청 ${n}개 보내기]로 한꺼번에 보냅니다`, 3500);
   }
 
   // ---------------------------------------------------------------- 세션·요청 관리 - 시트 화면과 같은 뿌리(docs/collab.md 0단계)
@@ -601,22 +600,20 @@
   const attListHtml = RQ.att.listHtml, lbItems = RQ.att.lbItems, attLightbox = RQ.att.lightbox;
   async function sendDrafts() {
     const n = S.reqs.filter((r) => r.status === "draft").length; if (!n) return;
-    const r = await api("POST", `/api/requests/${S.id}`, { action: "send" });
-    if (!r.ok) { toast("보내지 못했습니다"); return; }
-    S.reqs = r.data; afterReqs(); await flushReqs(true);
+    const r = await RQ.post({ action: "send" }, { err: "보내지 못했습니다", flush: true });  // 공용 요청 모듈 - 시트·페이지의 [요청 N개 보내기]와 같은 길
+    if (!r) return;
     toast(S.session && S.session.connected ? `요청 ${n}개를 세션에 보냈습니다` : `요청 ${n}개를 대기로 올렸습니다 - 세션이 연결되면 전달됩니다`, 3500);
   }
   /** 이 슬라이드에 초안이 있으면 그 슬라이드만, 없으면 전체 초안을 지운다(Genspark 와 같은 범위) */
   async function discardDrafts() {
     const here = S.reqs.some((r) => r.status === "draft" && r.slide === slide().id);
-    const r = await api("POST", `/api/requests/${S.id}`, here ? { action: "discard", slide: slide().id } : { action: "discard" });
-    if (r.ok) { S.reqs = r.data; afterReqs(); toast(here ? "이 슬라이드의 메모를 지웠습니다" : "모든 메모를 지웠습니다"); }
+    const r = await RQ.post(here ? { action: "discard", slide: slide().id } : { action: "discard" }, { err: "지우지 못했습니다" });
+    if (r) toast(here ? "이 슬라이드에 모아 둔 요청을 지웠습니다" : "모아 둔 요청을 모두 지웠습니다");
   }
   /** 바로 요청(모드 바 ✨ 버튼) - 초안을 거치지 않고 대기로 올리고 즉시 전달 */
   async function quickRequest(text) {
-    const r = await api("POST", `/api/requests/${S.id}`, { action: "add", status: "open", slide: slide().id, element: null, text });
-    if (!r.ok) { toast("요청하지 못했습니다"); return; }
-    S.reqs = r.data; afterReqs(); await flushReqs(true);
+    const r = await RQ.post({ action: "add", status: "open", slide: slide().id, element: null, text }, { err: "요청하지 못했습니다", flush: true });
+    if (!r) return;
     toast(S.session && S.session.connected ? "세션에 바로 요청했습니다" : "요청을 남겼습니다 - 세션이 연결되면 전달됩니다", 3000);
   }
   function aiFix() {
