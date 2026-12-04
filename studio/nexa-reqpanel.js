@@ -1,6 +1,9 @@
 // nexa-reqpanel.js - AI 요청 패널의 배선(공용 컴포넌트) - 공용 요청 모듈(nexa-requests.js)과 세션 표시(wsession.js)를 화면의 패널에 붙인다.
 //   시트 · 페이지 편집기가 같이 쓴다(슬라이드 편집기는 초안·메모 흐름이 달라 SESS/RQ 만 같은 모듈을 쓴다 - docs/dev/page-editor/design.md 10-5).
 //   패널의 DOM 은 화면이 둔다(같은 id): #sessChip · #reqText · #reqSend · #reqAtt · #reqHint · #reqFilter · #reqList · #attFile, 묶는 틀 = opts.compose(기본 "#side .compose")
+//   요청 방식(세 편집기 같은 기준 - 사용자 결정 2026-12-04): **기본 = 모아 두기**(초안 - 보내기 전에 여러 개를 적어 두고 한꺼번에) · 바로 보내기는 한 번 더 고르는 길.
+//     Enter = 모아 두기 · Ctrl+Enter = 바로 보내기 · Shift+Enter = 줄바꿈. 단추 #reqHold(모아 두기 - 주 단추) · #reqSend(바로 보내기)
+//     모아 둔 요청이 있으면 입력 칸 아래 막대 #reqDrafts 에 "모아 둔 요청 N개" + #reqDraftSend(N개 보내기) · #reqDraftDrop(지우기). 이 단추·막대는 여기서 만든다(화면 html 에는 #reqSend 만)
 //   NexaReqPanel.mount(o) → { SESS, RQ, render, send, onVersion(v), load }
 //     o.api · toast · openMenu · esc · base · deckId()          화면의 공용 도구
 //     o.state           요청 목록·세션 상태를 둘 객체(state.reqs · state.session 을 쓴다)
@@ -31,24 +34,58 @@
         + `<span style="flex:1"></span><button class="chip sm" id="reqMore" title="이전 요청까지 모두 찾아보기(편집 화면 위에 뜹니다)">더보기${older ? ` · 이전 ${older}` : ""}</button>`;
       $("#reqList").innerHTML = (older && o.olderNote ? o.olderNote : "") + (list.length ? RQ.threadsHtml(list) : `<div class="hint" style="padding:18px;text-align:center">${o.emptyText ? o.emptyText() : "최근 요청이 없습니다"}</div>`);
       $("#reqHint").innerHTML = RQ.sessionHint();
+      renderDrafts();
       if (o.onRender) o.onRender({ recent, older, list, open: st.reqs.filter((q) => q.status === "open" || q.status === "working").length });
       RQ.afterRender();
     }
     RQ = root.NexaRequests.create({ api: o.api, toast: o.toast, esc: o.esc, base: o.base, deckId: o.deckId, session: SESS, getReqs: () => st.reqs, setReqs: (l) => { st.reqs = l; },
       onChange: () => { if (!ready()) return; render(); if (o.onChange) o.onChange(); }, target: o.target, att: { boxes: { tab: "#reqAtt", fu: "#fuAtt" } }, onDeckChanged: o.onDeckChanged });
-    async function send() {
+    const drafts = () => st.reqs.filter((q) => q.status === "draft");
+    /** 입력 칸의 글을 요청으로 - now = 바로 보내기(대기로 올리고 세션에 전달) · 아니면 모아 두기(초안 - 막대의 [N개 보내기]로 한꺼번에) */
+    async function put(now) {
       const ta = $("#reqText"), text = ta.value.trim();
       if (!text && !RQ.att.slot("tab").length) { ta.focus(); return; }
       if (o.beforeSend) await o.beforeSend();
-      const r = await RQ.add({ action: "add", status: "open", ...(o.buildBody ? o.buildBody() : {}), text: text || "(첨부 참고)" }, "tab", { flush: true });
+      const r = await RQ.add({ action: "add", status: now ? "open" : "draft", ...(o.buildBody ? o.buildBody() : {}), text: text || "(첨부 참고)" }, "tab", { flush: !!now });
       if (!r) return;
       ta.value = ""; if (o.typed) o.typed.set("");
-      o.toast(RQ.connected() ? "요청을 세션에 보냈습니다" : "요청을 남겼습니다 - 세션이 연결되면 전달됩니다");
+      if (now) o.toast(RQ.connected() ? "요청을 세션에 보냈습니다" : "요청을 남겼습니다 - 세션이 연결되면 전달됩니다");
+      else o.toast(`모아 두었습니다(${drafts().length}개) - [요청 ${drafts().length}개 보내기]로 한꺼번에 보냅니다`, 3500);
+      ta.focus();
     }
+    const send = () => put(true), hold = () => put(false);
+    /** 모아 둔 요청을 한꺼번에 보낸다(초안 → 대기 · 세션에 전달) */
+    async function sendDrafts() {
+      const n = drafts().length; if (!n) return;
+      if (o.beforeSend) await o.beforeSend();
+      const r = await RQ.post({ action: "send" }, { err: "보내지 못했습니다", flush: true }); if (!r) return;
+      o.toast(RQ.connected() ? `요청 ${n}개를 세션에 보냈습니다` : `요청 ${n}개를 대기로 올렸습니다 - 세션이 연결되면 전달됩니다`, 3500);
+    }
+    async function dropDrafts() {
+      const n = drafts().length; if (!n) return;
+      const ok = root.NexaDialog ? await root.NexaDialog.confirm(`모아 둔 요청 ${n}개를 지울까요?`, { title: "모아 둔 요청", ok: "지우기", danger: true }) : confirm(`모아 둔 요청 ${n}개를 지울까요?`);
+      if (!ok) return;
+      if (await RQ.post({ action: "discard" }, { err: "지우지 못했습니다" })) o.toast("모아 둔 요청을 지웠습니다");
+    }
+    // 단추 · 막대는 여기서 만든다 - 화면 html 의 #reqSend(바로 보내기) 앞에 주 단추 #reqHold(모아 두기), 입력 틀 끝에 막대 #reqDrafts
+    const sendB = $("#reqSend"), holdB = document.createElement("button");
+    holdB.type = "button"; holdB.id = "reqHold"; holdB.className = sendB.className; holdB.textContent = "모아 두기"; holdB.title = "모아 두기 (Enter) - 보내지 않고 적어 둔다. 여러 개를 모아 한꺼번에 보내면 한 번에 처리됩니다";
+    sendB.classList.remove("primary"); sendB.textContent = "바로 보내기"; sendB.title = "바로 보내기 (Ctrl+Enter) - 이 요청 하나를 지금 세션에 전달";
+    sendB.before(holdB); holdB.after(document.createTextNode(" "));
+    const bar = document.createElement("div"); bar.id = "reqDrafts"; bar.hidden = true;
+    bar.style.cssText = "display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:6px 8px;border-radius:8px;background:var(--tone, #f3edf7);font-size:12px";
+    bar.innerHTML = `<span id="reqDraftMsg" style="flex:1;min-width:0"></span><button type="button" class="chip sm primary" id="reqDraftSend"></button><button type="button" class="chip sm" id="reqDraftDrop" title="모아 둔 요청을 모두 지운다">지우기</button>`;
+    $(compose).appendChild(bar);
+    bar.querySelector("#reqDraftSend").onclick = sendDrafts; bar.querySelector("#reqDraftDrop").onclick = dropDrafts;
+    function renderDrafts() {
+      const n = drafts().length; bar.hidden = !n; bar.style.display = n ? "flex" : "none";
+      if (n) { bar.querySelector("#reqDraftMsg").textContent = `모아 둔 요청 ${n}개`; bar.querySelector("#reqDraftSend").textContent = `요청 ${n}개 보내기`; }
+    }
+    { const ta = $("#reqText"); if (ta && ta.placeholder) ta.placeholder = ta.placeholder.replace("Enter = 보내기", "Enter = 모아 두기 · Ctrl+Enter = 바로 보내기"); }
     const chip = $("#sessChip"); if (chip) chip.onclick = (e) => (SESS ? SESS.menu(e.currentTarget) : null);
-    $("#reqSend").onclick = send;
-    // Enter = 보내기, Shift+Enter = 줄바꿈(한글 조합 중 Enter 는 조합 확정만)
-    $("#reqText").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } });
+    sendB.onclick = send; holdB.onclick = hold;
+    // Enter = 모아 두기 · Ctrl+Enter = 바로 보내기 · Shift+Enter = 줄바꿈(한글 조합 중 Enter 는 조합 확정만) - 세 편집기 같은 기준
+    $("#reqText").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (e.ctrlKey || e.metaKey) send(); else hold(); } });
     if (o.typed) { $("#reqText").addEventListener("input", () => o.typed.set($("#reqText").value.trim() ? $("#reqText").value : "")); const v = o.typed.get(); if (v) $("#reqText").value = v; }
     $("#reqList").addEventListener("click", async (e) => {
       if (o.preClick && o.preClick(e) === true) return;  // 기다리지 않는다 - 한 박자라도 늦으면 RQ.click 의 preventDefault 가 늦어 첨부 링크가 그대로 열린다(화면이 넘어감)
@@ -66,7 +103,7 @@
     });
     /** 판(/api/version)의 응답 - 세션 표시와 요청 목록을 따라간다 */
     async function onVersion(v) { if (v && v.session && SESS) SESS.render(v.session, v.activity); if (v) await RQ.sync(v); }
-    return { SESS, RQ, render, send, onVersion, load: async () => { await RQ.load(); render(); } };
+    return { SESS, RQ, render, send, hold, sendDrafts, dropDrafts, onVersion, load: async () => { await RQ.load(); render(); } };
   }
   root.NexaReqPanel = { mount };
 })(typeof window !== "undefined" ? window : globalThis);

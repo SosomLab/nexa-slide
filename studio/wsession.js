@@ -108,7 +108,7 @@
       progress();
     }
     async function stop() {
-      if (!confirm("웹 세션을 중지할까요? 실행 중인 턴이 있으면 바로 종료됩니다.")) return;
+      if (!(await (window.NexaDialog ? NexaDialog.confirm("웹 세션을 중지할까요? 실행 중인 턴이 있으면 바로 종료됩니다.", { title: "세션 중지", ok: "중지", danger: true }) : Promise.resolve(confirm("웹 세션을 중지할까요? 실행 중인 턴이 있으면 바로 종료됩니다."))))) return;
       const r = await api("POST", "/api/wsession", { action: "stop" });
       if (!r.ok) { toast("중지하지 못했습니다: " + ((r.data && r.data.error) || r.status), 5000); return; }
       toast("웹 세션을 중지했습니다"); close(); api("GET", "/api/session").then((x) => x.ok && render(x.data));

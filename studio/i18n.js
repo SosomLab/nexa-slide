@@ -102,6 +102,7 @@
   const _confirm = window.confirm.bind(window), _prompt = window.prompt.bind(window), _alert = window.alert.bind(window);
   window.confirm = (m) => _confirm(t(m));
   window.prompt = (m, d) => _prompt(t(m), d);
+  window.confirm.__nxNative = window.prompt.__nxNative = true;  // 번역만 덧씌운 브라우저 기본 창 - 공용 대화 상자(nexa-dialog.js)가 '자동화가 바꿔 둔 함수'로 잘못 보지 않게
   window.alert = (m) => _alert(t(m));
 
   function set(lang) {

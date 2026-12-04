@@ -1246,14 +1246,18 @@
     g("fmt").focus();
   }
   /** 하이퍼링크 넣기(Ctrl+K) - 칸에 =HYPERLINK(주소, 보일 글) 수식(Ctrl+클릭으로 이동) */
-  function insertLink() {
+  // 확인·입력은 공용 대화 상자(nexa-dialog.js - 세 편집기 같은 모양). 물음이 떠 있는 사이 문서가 밖에서 바뀌었으면(다시 읽기) 그만둔다 - 낡은 문서에 쓰지 않게
+  const ask = (t, v, o) => NexaDialog.prompt(t, v, o), sure = (t, o) => NexaDialog.confirm(t, o);
+  const sameDoc = (d0) => S.deck === d0 || (toast("그 사이 문서가 밖에서 바뀌어 그만두었습니다 - 다시 해 주세요", 4000), false);
+  async function insertLink() {
     if (S.edit) endEdit(true);
+    const d0 = S.deck;
     const sh = sheet(), k = key(S.cur.r, S.cur.c), o = cellObj(sh, k);
     const m = o.f && /^=HYPERLINK\(\s*"((?:[^"]|"")*)"\s*(?:,\s*"((?:[^"]|"")*)")?\s*\)$/i.exec(o.f);
-    const addr = prompt("링크 주소 - https://… · #탭!A1 · #A1 · mailto:…", m ? m[1].replace(/""/g, '"') : ""); if (addr == null) return;
+    const addr = await ask("링크 주소 - https://… · #탭!A1 · #A1 · mailto:…", m ? m[1].replace(/""/g, '"') : "", { title: "링크" }); if (addr == null || !sameDoc(d0)) return;
     if (!addr.trim()) { if (m) mutate(() => { const x = { ...cellObj(sh, k) }; delete x.f; x.v = m[2] ? m[2].replace(/""/g, '"') : ""; putCell(sh, k, x); }); return; }
     const cur = m ? (m[2] || "").replace(/""/g, '"') : String(display(effCell(sh.cells[k])) || "");
-    const text = prompt("보일 글", cur || addr.trim()); if (text == null) return;
+    const text = await ask("보일 글", cur || addr.trim(), { title: "링크" }); if (text == null || !sameDoc(d0)) return;
     const q = (t) => '"' + t.replace(/"/g, '""') + '"';
     mutate(() => { const x = { ...cellObj(sh, k) }; delete x.v; x.f = `=HYPERLINK(${q(addr.trim())}${text && text !== addr.trim() ? ", " + q(text) : ""})`; putCell(sh, k, x); recalc(); });
   }
@@ -1587,12 +1591,12 @@
   function toggleGrid() {
     mutate(() => { const sh = sheet(), def = !(theme() && theme().grid === false), nv = !gridOn(sh); if (nv === def) delete sh.grid; else sh.grid = nv; });
   }
-  function toggleMerge() {
-    const sh = sheet(), m = mergeAt(sh, S.cur.r, S.cur.c), g = S.sel;
+  async function toggleMerge() {
+    const sh = sheet(), m = mergeAt(sh, S.cur.r, S.cur.c), g = S.sel, d0 = S.deck;
     if (m && rangeName(g) === rangeName(m)) { mutate(() => { sh.merges = (sh.merges || []).filter((x) => rangeName(parseRange(x)) !== rangeName(m)); if (!sh.merges.length) delete sh.merges; }); return; }
     if (g.r1 === g.r2 && g.c1 === g.c2) { toast("병합할 범위를 먼저 고르세요"); return; }
     let lost = 0; eachCell(g, (r, c, k) => { if ((r !== g.r1 || c !== g.c1) && cellVal(sh, k) != null) lost++; });
-    if (lost && !confirm(`병합하면 왼쪽 위 셀의 값만 남고 다른 셀 ${lost}개의 값은 지워집니다. 병합할까요?`)) return;
+    if (lost && !((await sure(`병합하면 왼쪽 위 셀의 값만 남고 다른 셀 ${lost}개의 값은 지워집니다. 병합할까요?`, { title: "셀 병합", ok: "병합" })) && sameDoc(d0))) return;
     mutate(() => {
       sh.merges = (sh.merges || []).filter((x) => { const q = parseRange(x); return q && (q.r2 < g.r1 || q.r1 > g.r2 || q.c2 < g.c1 || q.c1 > g.c2); });
       sh.merges.push(rangeName(g));
@@ -1994,7 +1998,7 @@
       { label: "오른쪽으로 옮기기", disabled: i === n - 1, act: () => mutate(() => { const a = S.deck.sheets; [a[i + 1], a[i]] = [a[i], a[i + 1]]; S.ti = i + 1; }) },
       { label: "복제", act: () => mutate(() => { const c = clone(sh); c.id = newTabId(); c.name = (sh.name + " (2)").slice(0, 31); S.deck.sheets.splice(i + 1, 0, c); S.ti = i + 1; }) },
       "-",
-      { label: "탭 삭제", disabled: n <= 1, act: () => { if (!confirm(`탭 "${sh.name}" 을 지울까요? (Ctrl+Z 로 되돌릴 수 있습니다)`)) return; mutate(() => { S.deck.sheets.splice(i, 1); S.ti = Math.max(0, Math.min(S.ti, S.deck.sheets.length - 1)); }); } },
+      { label: "탭 삭제", disabled: n <= 1, act: async () => { const d0 = S.deck; if (!((await sure(`탭 "${sh.name}" 을 지울까요? (Ctrl+Z 로 되돌릴 수 있습니다)`, { title: "탭 삭제", ok: "지우기", danger: true })) && sameDoc(d0)) || S.deck.sheets.length <= 1) return; mutate(() => { S.deck.sheets.splice(i, 1); S.ti = Math.max(0, Math.min(S.ti, S.deck.sheets.length - 1)); }); } },
     ]);
   }
 
@@ -2469,9 +2473,9 @@
     $("#styleSel").addEventListener("change", (e) => { applyStyle({ s: e.target.value || undefined }); focusGrid(); });
     $("#themeChip").onclick = (e) => themeMenu(e.currentTarget);
     $$("#tools [data-nf]").forEach((b) => b.addEventListener("click", () => { numFmt(b.dataset.nf); focusGrid(); }));
-    $("#fmtSel").addEventListener("change", (e) => {
+    $("#fmtSel").addEventListener("change", async (e) => {
       let f = e.target.value;
-      if (f === "__custom") { f = prompt("엑셀 표시 형식 - 예: #,##0\"원\" · 0.00% · yyyy.mm.dd", cellObj(sheet(), key(S.cur.r, S.cur.c)).fmt || ""); if (f == null) { renderToolState(); return; } f = f.trim(); }
+      if (f === "__custom") { const d0 = S.deck; f = await ask("엑셀 표시 형식 - 예: #,##0\"원\" · 0.00% · yyyy.mm.dd", cellObj(sheet(), key(S.cur.r, S.cur.c)).fmt || "", { title: "표시 형식" }); if (f == null || !sameDoc(d0)) { renderToolState(); return; } f = f.trim(); }
       applyStyle({ fmt: f || undefined }); focusGrid();
     });
     // 탭
@@ -2509,7 +2513,7 @@
     // Enter = 보내기, Shift+Enter = 줄바꿈(편집기 요청 칸과 같다 - 한글 조합 중 Enter 는 조합 확정만)
     $("#reqWhole").addEventListener("change", renderReqTarget);
     NexaSide.resizer({ handle: $("#sideSplit"), panel: $("#side"), cssVar: "--sideW", key: "nexa-sheetSideW" });  // 슬라이드·페이지와 같은 폭 조절(공용)
-    $("#vbaClose").addEventListener("click", () => { const cur = VB.draft && VB.draft[VB.sel]; if (cur && cur.code !== $("#vbaCode").value) cur.code = $("#vbaCode").value; if (VB.draft && JSON.stringify(VB.draft) !== JSON.stringify(VB.mods) && !confirm("적용하지 않은 코드 변경이 있습니다. 버리고 닫을까요?")) return; $("#vbaDlg").classList.remove("show"); focusGrid(); });
+    $("#vbaClose").addEventListener("click", async () => { const cur = VB.draft && VB.draft[VB.sel]; if (cur && cur.code !== $("#vbaCode").value) cur.code = $("#vbaCode").value; if (VB.draft && JSON.stringify(VB.draft) !== JSON.stringify(VB.mods) && !(await sure("적용하지 않은 코드 변경이 있습니다. 버리고 닫을까요?", { title: "VBA", ok: "버리고 닫기", danger: true }))) return; $("#vbaDlg").classList.remove("show"); focusGrid(); });
     $("#vbaApply").addEventListener("click", vbaApply);
     $("#vbaRevert").addEventListener("click", () => { VB.draft = VB.mods.map((m) => ({ ...m })); $("#vbaCode").dataset.i = ""; vbaRender(); });
     $("#vbaMods").addEventListener("click", (e) => { const b = e.target.closest("[data-vm]"); if (!b) return; const cur = VB.draft[VB.sel]; if (cur) cur.code = $("#vbaCode").value; VB.sel = +b.dataset.vm; vbaRender(); });
@@ -2521,13 +2525,13 @@
     });
     $("#vbaCode").addEventListener("input", () => { clearTimeout(VB.t); VB.t = setTimeout(() => { const cur = VB.draft[VB.sel]; if (cur) { cur.code = $("#vbaCode").value; vbaRender(); } }, 500); });
     $("#vbaMsgs").addEventListener("click", (e) => { const d = e.target.closest("[data-ln]"); if (!d) return; const ta = $("#vbaCode"), ln = +d.dataset.ln, lines = ta.value.split("\n"); const at = lines.slice(0, ln - 1).join("\n").length + (ln > 1 ? 1 : 0); ta.focus(); ta.setSelectionRange(at, at + (lines[ln - 1] || "").length); });
-    $("#vbaAdd").addEventListener("click", () => { const cur = VB.draft[VB.sel]; if (cur) cur.code = $("#vbaCode").value; let n = 1; while (VB.draft.some((m) => m.name.toLowerCase() === "module" + n)) n++; const nm = prompt("새 모듈 이름(함수 이름과 같으면 칸에서 못 부른다)", "Module" + n); if (!nm) return; if (!/^[\p{L}][\p{L}\p{N}_]{0,30}$/u.test(nm) || VB.draft.some((m) => m.name.toLowerCase() === nm.toLowerCase())) return toast("쓸 수 없는 이름입니다(글자로 시작, 31자 안, 겹치지 않게)"); VB.draft.push({ name: nm, kind: "std", code: "Option Explicit\r\n\r\nFunction 새함수(x)\r\n    새함수 = x\r\nEnd Function\r\n" }); VB.sel = VB.draft.length - 1; vbaRender(); });
-    $("#vbaDel").addEventListener("click", () => { const m = VB.draft[VB.sel]; if (!m || m.kind !== "std" || !confirm(`모듈 ${m.name} 를 지울까요? (적용해야 반영)`)) return; VB.draft.splice(VB.sel, 1); VB.sel = Math.max(0, VB.sel - 1); $("#vbaCode").dataset.i = ""; vbaRender(); });
+    $("#vbaAdd").addEventListener("click", async () => { const cur = VB.draft[VB.sel]; if (cur) cur.code = $("#vbaCode").value; let n = 1; while (VB.draft.some((m) => m.name.toLowerCase() === "module" + n)) n++; const nm = ((await ask("새 모듈 이름(함수 이름과 같으면 칸에서 못 부른다)", "Module" + n, { title: "새 모듈", ok: "만들기" })) || "").trim(); if (!nm) return; if (!/^[\p{L}][\p{L}\p{N}_]{0,30}$/u.test(nm) || VB.draft.some((m) => m.name.toLowerCase() === nm.toLowerCase())) return toast("쓸 수 없는 이름입니다(글자로 시작, 31자 안, 겹치지 않게)"); VB.draft.push({ name: nm, kind: "std", code: "Option Explicit\r\n\r\nFunction 새함수(x)\r\n    새함수 = x\r\nEnd Function\r\n" }); VB.sel = VB.draft.length - 1; vbaRender(); });
+    $("#vbaDel").addEventListener("click", async () => { const m = VB.draft[VB.sel]; if (!m || m.kind !== "std" || !(await sure(`모듈 ${m.name} 를 지울까요? (적용해야 반영)`, { title: "모듈 삭제", ok: "지우기", danger: true })) || VB.draft[VB.sel] !== m) return; VB.draft.splice(VB.sel, 1); VB.sel = Math.max(0, VB.sel - 1); $("#vbaCode").dataset.i = ""; vbaRender(); });
     ENG = engineNotice({ dirty: () => !!S.dirty || !!S.edit, save: async () => { if (S.edit) endEdit(true); if (S.dirty) { stopSave(); await save(); } } });
     $("#vbaBtn").addEventListener("click", vbaOpen);
-    $("#zoomOut").onclick = () => setZoom(Z - 0.1); $("#zoomIn").onclick = () => setZoom(Z + 0.1);
+    $("#zoomOut").onclick = () => setZoom(NexaZoom.step(Z, -1)); $("#zoomIn").onclick = () => setZoom(NexaZoom.step(Z, 1));  // 한 걸음 = 1.15배(세 편집기 같은 기준 - 전에는 10%p 씩)
     $("#zoomPct").onclick = (e) => openMenu(e.currentTarget, [50, 75, 90, 100, 125, 150, 200].map((n) => ({ label: n + "%", act: () => setZoom(n / 100) })));
-    W.addEventListener("wheel", (e) => { if (!(e.ctrlKey || e.metaKey)) return; e.preventDefault(); const R = W.getBoundingClientRect(); setZoom(Z * (e.deltaY < 0 ? 1.1 : 1 / 1.1), [e.clientX - R.left, e.clientY - R.top]); }, { passive: false });
+    NexaZoom.bind({ host: W, get: () => Z, set: (z, a) => setZoom(z, a ? [a.x, a.y] : undefined), keys: false });  // Ctrl+휠(공용). 키는 받지 않는다 - 시트의 Ctrl+− · Ctrl++ 는 행·열 지우기·넣기(엑셀과 같다)
     window.addEventListener("beforeunload", (e) => { if (S.dirty) { save(); e.preventDefault(); e.returnValue = ""; } });
   }
   // 시험용(브라우저 콘솔·스모크) - 수식 계산·표시 형식을 따로 불러 볼 수 있게

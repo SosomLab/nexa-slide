@@ -1072,7 +1072,7 @@
       onStatus: (r) => {
         if (!(embed && r.status === 409 && r.data && r.data.needInstall)) return false;  // PowerPoint 는 설치된 글꼴만 넣는다
         const names = r.data.needInstall.map((p) => p.split(/[\\/]/).pop()).join(", ");
-        if (confirm(`PowerPoint 가 글꼴을 넣으려면 작업 공간 글꼴을 이 PC 에 설치해야 합니다(현재 사용자, 관리자 권한 불필요).\n\n${names}\n\n설치하고 계속할까요?`)) setTimeout(() => doExport(true, true), 0);
+        NexaDialog.confirm(`PowerPoint 가 글꼴을 넣으려면 작업 공간 글꼴을 이 PC 에 설치해야 합니다(현재 사용자, 관리자 권한 불필요).\n\n${names}\n\n설치하고 계속할까요?`, { title: "글꼴 설치", ok: "설치하고 계속" }).then((ok) => { if (ok) doExport(true, true); });
         return true;
       },
       done: (d) => (embed ? `글꼴을 넣은 PPTX 를 만들었습니다 - 글꼴 ${(d.typefaces || []).join(", ")} · ${d.sizeKB}KB` : "PPTX 를 만들었습니다 - ⬇ 로 다시 받기 (쓴 글꼴은 out/" + S.id + ".fonts.json 에 기록)"),
@@ -1702,9 +1702,9 @@
     const drafts = S.reqs.filter((r) => r.status === "draft").length;
     R.innerHTML = `<div class="sec"><h3>${agentName()} 에게 요청</h3>
       <div class="hint">◎ <b>선택</b> 모드에서 요소를 누르거나 ✐ <b>그리기</b> 모드에서 영역을 그려 메모를 단 뒤, 아래 바의 <b>보내기</b>로 한꺼번에 보낸다. 슬라이드 전체 요청은 여기에.</div>
-      <textarea id="reqText" data-key="${esc(S.id + "/" + s.id)}" style="min-height:60px;font-family:var(--font);font-size:13px" placeholder="슬라이드 ${S.cur + 1} 전체에 대한 요청 - 예: 이 표를 두 장으로 나눠 줘 (Enter = 남기기, Shift+Enter = 줄바꿈)">${esc(typed(S.id + "/" + s.id))}</textarea>
+      <textarea id="reqText" data-key="${esc(S.id + "/" + s.id)}" style="min-height:60px;font-family:var(--font);font-size:13px" placeholder="슬라이드 ${S.cur + 1} 전체에 대한 요청 - 예: 이 표를 두 장으로 나눠 줘 (Enter = 모아 두기 · Ctrl+Enter = 바로 보내기 · Shift+Enter = 줄바꿈)">${esc(typed(S.id + "/" + s.id))}</textarea>
       <div class="att" id="reqAtt"></div>
-      <div class="row"><button class="chip sm primary" id="reqAdd">메모 남기기</button>${RQ.attButton("tab")}${drafts ? `<button class="chip sm" id="reqSend">초안 ${drafts}개 보내기</button>` : ""}</div>
+      <div class="row"><button class="chip sm primary" id="reqAdd" title="모아 두기 (Enter) - 보내지 않고 적어 둔다. 여러 개를 모아 한꺼번에 보내면 한 번에 처리됩니다">모아 두기</button><button class="chip sm" id="reqNow" title="바로 보내기 (Ctrl+Enter) - 이 요청 하나를 지금 세션에 전달">바로 보내기</button>${RQ.attButton("tab")}${drafts ? `<button class="chip sm" id="reqSend" title="모아 둔 요청을 한꺼번에 보낸다">요청 ${drafts}개 보내기</button>` : ""}</div>
       ${RQ.sessionHint()}</div>
       <div class="row" style="align-items:center"><span class="seg" id="reqFilter"><button data-v="1" class="${S.reqOnlySlide ? "on" : ""}">이 슬라이드</button><button data-v="0" class="${S.reqOnlySlide ? "" : "on"}">최근 (${recent.length})</button></span><span style="flex:1"></span><button class="chip sm" id="reqMore" title="이전 요청까지 모두 찾아보기(편집 화면 위에 뜹니다)">더보기${older ? ` · 이전 ${older}` : ""}</button></div>
       ${older ? `<div class="hint" style="font-size:11.5px;margin:2px 0 6px">최근 24시간에 진행된 요청과 아직 끝나지 않은 요청만 보입니다 - 이전 것은 [더보기]</div>` : ""}
@@ -1718,7 +1718,13 @@
     if (b.id === "reqAdd") {
       const t = $("#reqText").value.trim(); if (!t && !ATT.tab.length) return;
       const r = await RQ.add({ action: "add", status: "draft", slide: slide().id, element: null, text: t || "(첨부 참고)" }, "tab");
-      if (r) { keep(S.id + "/" + slide().id, ""); renderReqs(); toast("메모를 남겼습니다 - 아래 바에서 보내기"); }
+      if (r) { keep(S.id + "/" + slide().id, ""); renderReqs(); const n = S.reqs.filter((q) => q.status === "draft").length; toast(`모아 두었습니다(${n}개) - [요청 ${n}개 보내기]로 한꺼번에 보냅니다`, 3500); }
+      return;
+    }
+    if (b.id === "reqNow") {  // 바로 보내기 - 초안을 거치지 않고 대기로 올려 세션에 전달(시트·페이지와 같은 길)
+      const t = $("#reqText").value.trim(); if (!t && !ATT.tab.length) return;
+      const r = await RQ.add({ action: "add", status: "open", slide: slide().id, element: null, text: t || "(첨부 참고)" }, "tab", { flush: true });
+      if (r) { keep(S.id + "/" + slide().id, ""); renderReqs(); toast(S.session && S.session.connected ? "요청을 세션에 보냈습니다" : "요청을 남겼습니다 - 세션이 연결되면 전달됩니다"); }
       return;
     }
     if (b.id === "reqSend") { await sendDrafts(); return; }
@@ -2476,7 +2482,7 @@
       { id: "right", label: "오른쪽 패널 보이기/숨기기", key: "Ctrl+\\", kw: "panel 패널", run: () => toggleRight() },
       { id: "rail", label: "슬라이드 미리보기 보이기/숨기기", key: "Ctrl+Shift+\\", kw: "rail thumbnail 미리보기 왼쪽", run: () => toggleRail() },
       { id: "zoomFit", label: "화면 맞춤", key: "Ctrl+0", kw: "zoom fit 확대", run: () => setZoom(null) },
-      { id: "find", label: "찾기/바꾸기 (덱 전체)", key: "Ctrl+H", kw: "find replace 찾기 바꾸기 검색", run: () => openFind() },
+      { id: "find", label: "찾기/바꾸기 (덱 전체)", key: "Ctrl+F", kw: "find replace 찾기 바꾸기 검색", run: () => openFind() },
       { id: "import", label: "다른 덱에서 장 가져오기", kw: "import reuse slides 가져오기 다른 덱", run: () => openImportDlg() },
       { id: "fmtcopy", label: "서식 복사", key: "Ctrl+Shift+C", kw: "format painter 서식 복사", disabled: !el, run: () => fmtCopy(false) },
       { id: "tidy", label: "자동 정리 (검사 결과 - 안으로·상자 늘리기)", kw: "tidy auto fix 정리 자동", run: () => autoTidy() },
@@ -2541,7 +2547,7 @@
     };
     q.addEventListener("input", () => { cur = 0; render(); });
     notesOn.addEventListener("change", render);
-    q.addEventListener("keydown", (e) => { if (e.key === "Enter") { go(hits.length ? (cur + 1) % hits.length : 0); e.preventDefault(); } else if (e.key === "Escape") back.remove(); e.stopPropagation(); });
+    q.addEventListener("keydown", (e) => { if (e.key === "Enter") { go(hits.length ? (cur + (e.shiftKey ? hits.length - 1 : 1)) % hits.length : 0); e.preventDefault(); } else if (e.key === "Escape") back.remove(); e.stopPropagation(); });  // Enter = 다음 · Shift+Enter = 이전(시트·페이지와 같다)
     w.addEventListener("keydown", (e) => { if (e.key === "Enter") { doReplace(false); e.preventDefault(); } else if (e.key === "Escape") back.remove(); e.stopPropagation(); });
     list.addEventListener("click", (e) => { const it = e.target.closest(".it"); if (it) go(+it.dataset.i); });
     back.addEventListener("click", (e) => { const b = e.target.closest("[data-fa]"); if (!b) return; if (b.dataset.fa === "close") back.remove(); else doReplace(b.dataset.fa === "all"); });
@@ -2676,10 +2682,12 @@
   }
   function goSlide(i) { if (!S.deck) return; S.cur = Math.max(0, Math.min(S.deck.slides.length - 1, i)); S.sel = null; S.cell = null; S.chkBox = S.chkBox && S.chkBox.slide === slide().id ? S.chkBox : null; closeMemo(); renderAll(); ensureThumbVisible(S.cur); }
   function dupSlide(i) { snapshot(); const c = clone(S.deck.slides[i]); c.id = newSlideId(); S.deck.slides.splice(i + 1, 0, c); S.cur = i + 1; S.sel = null; afterChange(true); }
-  function delSlide(i) {
+  async function delSlide(i) {
     if (S.deck.slides.length <= 1) return toast("마지막 슬라이드는 지울 수 없습니다");
-    if (!confirm(`슬라이드 ${i + 1}을(를) 지울까요? (Ctrl+Z 로 되돌리기 가능)`)) return;
-    snapshot(); S.deck.slides.splice(i, 1); S.sel = null; afterChange(true);
+    const sl = S.deck.slides[i], did = S.id;  // 물음이 떠 있는 동안 밖의 변경으로 순서가 바뀔 수 있다 - 지울 것은 번호가 아니라 그 슬라이드
+    if (!(await NexaDialog.confirm(`슬라이드 ${i + 1}을(를) 지울까요? (Ctrl+Z 로 되돌리기 가능)`, { title: "슬라이드 삭제", ok: "지우기", danger: true }))) return;
+    const k = S.id === did && sl ? S.deck.slides.findIndex((x) => x.id === sl.id) : -1; if (k < 0 || S.deck.slides.length <= 1) return;
+    snapshot(); S.deck.slides.splice(k, 1); S.sel = null; afterChange(true);
   }
   // ---------------------------------------------------------------- 슬라이드 추가 창 - 목적별 유형(studio/slide_types.json) 또는 레이아웃
   const AD = { tab: "type", group: "", data: null, layouts: null, mode: "add" };
@@ -2862,16 +2870,13 @@
     const inField = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) || S.editing;
     const k = e.key, kl = k.toLowerCase(), ctrl = e.ctrlKey || e.metaKey;
     if (ctrl && kl === "k") { e.preventDefault(); commandPalette(); return; }
-    if (ctrl && kl === "h") { e.preventDefault(); openFind(); return; }
+    if (ctrl && !e.shiftKey && (kl === "h" || kl === "f")) { e.preventDefault(); openFind(); return; }  // Ctrl+F · Ctrl+H = 찾기/바꾸기(시트·페이지와 같은 키 - 전에는 Ctrl+H 만이라 Ctrl+F 는 브라우저 찾기가 떴다)
     if (ctrl && kl === "s") { e.preventDefault(); save(); return; }
     if (k === "F5") { e.preventDefault(); present(e.shiftKey); return; }
     if (ctrl && e.shiftKey && (k === "\\" || k === "|")) { e.preventDefault(); toggleRail(); return; }
     if (ctrl && k === "\\") { e.preventDefault(); toggleRight(); return; }
     if (ctrl && e.shiftKey && kl === "m") { e.preventDefault(); setMaxi(!document.body.classList.contains("maxi")); return; }
-    if (ctrl && (k === "=" || k === "+")) { e.preventDefault(); setZoom(scale * 100 * 1.15); return; }
-    if (ctrl && k === "-") { e.preventDefault(); setZoom(scale * 100 / 1.15); return; }
-    if (ctrl && k === "0") { e.preventDefault(); setZoom(null); return; }
-    if (ctrl && k === "1") { e.preventDefault(); setZoom(100); return; }
+    // 확대 키(Ctrl+= · − · 0 · 1)와 Ctrl+휠은 공용 nexa-zoom.js(init 의 NexaZoom.bind)
     if (inField) return;
     if (k === "Escape") { if (S.fmt) { fmtEnd(); return; } if (S.memo) { closeMemo(); return; } if (S.cell) { clearCells(); return; } closeMenu(); select(null); return; }
     if (ctrl && e.shiftKey && kl === "c" && selEl()) { e.preventDefault(); fmtCopy(false); return; }
@@ -3016,7 +3021,7 @@
       await shareDlg(location.origin + r.data.url); return;
     }
     if (act === "revoke") {
-      if (!confirm("이 링크를 회수할까요? 받은 사람은 더 이상 열 수 없습니다.")) return;
+      if (!(await NexaDialog.confirm("이 링크를 회수할까요? 받은 사람은 더 이상 열 수 없습니다.", { title: "공유 링크 회수", ok: "회수", danger: true }))) return;
       const r = await hubApi("POST", `/api/share/${encodeURIComponent(b.dataset.id)}`, { action: "revoke" });
       if (!r.ok) { toast("회수하지 못했습니다: " + ((r.data && r.data.error) || r.status), 4000); return; }
       toast("회수했습니다"); await shareDlg();
@@ -3194,7 +3199,7 @@
     stage.addEventListener("dblclick", (e) => { if (S.mode !== "edit") return; const n = topEl(e.target); if (!n) return; const el = elById(n.dataset.id); if (isTbl(el)) { const rc = cellAt(el, toSlide(e)); if (rc) { select(el.id); startCellEdit(el, rc); return; } } select(n.dataset.id); startEdit(selEl()); });
     stage.addEventListener("contextmenu", ctxMenu);
     inkWire();
-    vp.addEventListener("wheel", (e) => { if (!(e.ctrlKey || e.metaKey)) return; e.preventDefault(); const r = vp.getBoundingClientRect(); setZoom(scale * 100 * (e.deltaY < 0 ? 1.1 : 1 / 1.1), { x: e.clientX - r.left, y: e.clientY - r.top }); }, { passive: false });
+    NexaZoom.bind({ host: vp, get: () => scale, set: (z, a) => setZoom(z * 100, a || undefined), fit: () => setZoom(null) });  // Ctrl+휠 · Ctrl+= − 0 1 - 세 편집기 같은 기준(공용)
     vp.addEventListener("scroll", () => placeMemo());
     // 아래 패널 · 바닥줄
     $("#bTabs").addEventListener("click", (e) => { const b = e.target.closest("[data-b]"); if (b) { if (b.classList.contains("on") && !$("#bottom").classList.contains("fold")) toggleBottom(); else setBtab(b.dataset.b); } });
@@ -3203,7 +3208,7 @@
     $("#bp-check").addEventListener("click", onChkClick);
     $("#prevBtn").onclick = () => goSlide(S.cur - 1); $("#nextBtn").onclick = () => goSlide(S.cur + 1);
     $("#zoomSlider").addEventListener("input", (e) => setZoom(+e.target.value));
-    $("#zoomIn").onclick = () => setZoom(scale * 100 * 1.15); $("#zoomOut").onclick = () => setZoom(scale * 100 / 1.15);
+    $("#zoomIn").onclick = () => setZoom(NexaZoom.step(scale, 1) * 100); $("#zoomOut").onclick = () => setZoom(NexaZoom.step(scale, -1) * 100);
     $("#zoomPct").onclick = () => setZoom(100); $("#zoomFit").onclick = () => setZoom(null);
     // 오른쪽 패널
     $$(".tabs .chip").forEach((b) => (b.onclick = () => switchTab(b.dataset.tab)));
@@ -3225,8 +3230,8 @@
     }, true);
     $("#tab-reqs").addEventListener("click", onReqClick);
     $("#tab-reqs").addEventListener("input", (e) => { if (e.target.id === "reqText") keep(e.target.dataset.key, e.target.value); });
-    $("#tab-reqs").addEventListener("keydown", (e) => { // 슬라이드 요청 칸도 메모 팝오버처럼: Enter = 메모 남기기(초안), Shift+Enter = 줄바꿈
-      if (e.target.id === "reqText" && e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("#reqAdd").click(); }
+    $("#tab-reqs").addEventListener("keydown", (e) => { // 세 편집기 같은 기준: Enter = 모아 두기(초안) · Ctrl+Enter = 바로 보내기 · Shift+Enter = 줄바꿈
+      if (e.target.id === "reqText" && e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $(e.ctrlKey || e.metaKey ? "#reqNow" : "#reqAdd").click(); }
       RQ.keydown(e);  // 후속 입력칸 Enter = 보내기 · Esc = 닫기
     });
     $("#notesTa").addEventListener("input", onNotes);

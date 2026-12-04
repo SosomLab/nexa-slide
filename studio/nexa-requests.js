@@ -328,7 +328,7 @@
       if (pv && b.dataset.pview) { openPreview(pv.dataset.prop); return true; }
       if (pv && (b.dataset.pacc || b.dataset.pall || b.dataset.pdis)) {  // AI 제안 받기·버리기
         const rid = pv.dataset.prop, picked = propPicked(pv);
-        if (b.dataset.pdis) { if (confirm("이 제안을 버릴까요? (문서는 그대로입니다)")) await propAct(rid, "discard"); return true; }
+        if (b.dataset.pdis) { if (await (window.NexaDialog ? NexaDialog.confirm("이 제안을 버릴까요? (문서는 그대로입니다)", { ok: "버리기", danger: true }) : Promise.resolve(confirm("이 제안을 버릴까요? (문서는 그대로입니다)")))) await propAct(rid, "discard"); return true; }
         if (b.dataset.pacc && !picked.length) { toast("받을 곳을 고르세요"); return true; }
         await propAct(rid, "accept", b.dataset.pall ? null : picked); return true;
       }
@@ -345,7 +345,7 @@
       if (b.dataset.fusend) { await fuSend(rid); return true; }
       let body = null;
       if (b.dataset.rs) body = { action: "update", id: rid, status: b.dataset.rs };
-      if (b.dataset.rdel) { if (!confirm("이 요청을 지울까요?")) return true; body = { action: "delete", id: rid }; }
+      if (b.dataset.rdel) { if (!(await (window.NexaDialog ? NexaDialog.confirm("이 요청을 지울까요?", { ok: "지우기", danger: true }) : Promise.resolve(confirm("이 요청을 지울까요?"))))) return true; body = { action: "delete", id: rid }; }
       if (body) { await post(body, { err: "요청을 바꾸지 못했습니다" }); return true; }
       return false;
     }

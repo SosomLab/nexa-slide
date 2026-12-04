@@ -2,7 +2,7 @@
    편집기(index.html)와 시작 페이지(home.html)가 같이 쓴다.
      NexaMenu.mount(단추)            단추를 누르면 서랍을 연다(Esc·바깥·닫기 단추로 닫힘)
      NexaMenu.icon(이름)             같은 모양의 SVG 아이콘 문자열
-     NexaMenu.go(경로)               작업 공간 열기 → 그 서버 주소로 이동 */
+     NexaMenu.go(경로[, 새탭])       작업 공간 열기 → 그 서버 주소로 이동(새탭 = true 면 새 탭에서 - 목록을 눌러 열 때의 기본) */
 (function () {
   const P = {
     menu: '<path d="M3 6h18M3 12h18M3 18h18"/>',
@@ -105,10 +105,22 @@
     location.href = "/login";
   }
   /** 작업 공간 열기 - 그 작업 공간 서버(포트가 다를 수 있다)를 띄우고 그 주소로 간다. */
-  async function go(path) {
+  /** newTab - 새 탭에서 연다. 주소는 서버를 띄운 뒤에 오므로 누르는 순간 빈 탭을 먼저 열어 두고(나중에 열면 팝업 차단) 주소가 오면 그 탭을 보낸다.
+   *  열지 못했으면 그 탭을 닫는다. 브라우저가 새 탭을 막았으면 이 탭에서 연다 */
+  async function go(path, newTab) {
+    let tab = null;
+    if (newTab) {
+      try { tab = window.open("", "_blank"); } catch (e) { tab = null; }
+      if (tab) try { tab.document.title = "작업 공간을 여는 중…"; tab.document.body.style.cssText = "font: 14px system-ui, sans-serif; color: #555; padding: 24px"; tab.document.body.textContent = "작업 공간을 여는 중…"; } catch (e) { /* 그릴 수 없어도 그대로 */ }
+    }
     toast("작업 공간을 여는 중...", 6000);
     const r = await post("/api/project", { action: "open", path });
-    if (r.ok) { location.href = r.data.url; return r; }
+    if (r.ok) {
+      if (tab && !tab.closed) { try { tab.opener = null; } catch (e) { /* 그대로 */ } tab.location.replace(new URL(r.data.url, location.href).href); toast("새 탭에서 열었습니다", 2500); }
+      else location.href = r.data.url;
+      return r;
+    }
+    if (tab && !tab.closed) tab.close();
     if (r.data.needInit && location.pathname.endsWith("/home.html")) { location.hash = "start"; window.dispatchEvent(new CustomEvent("nx-need-init", { detail: r.data })); }
     toast(r.data.error || "열지 못했습니다", 5000);
     return r;
@@ -179,7 +191,7 @@
       const f = e.target.closest("[data-find]");
       if (f) { finding = !finding; root.querySelector(".nx-find").classList.toggle("on", finding); if (finding) root.querySelector("[data-q]").focus(); return; }
       const r = e.target.closest("[data-path]");
-      if (r) { close(); go(r.dataset.path); return; }
+      if (r) { close(); go(r.dataset.path, !e.shiftKey); return; }  // 기본 = 새 탭 · Shift+누름 = 이 탭에서
       if (e.target.closest("[data-logout]")) { close(); logout(); return; }
       if (e.target.closest("[data-langbtn]")) { langOpen = !langOpen; root.querySelector(".nx-body").innerHTML = items(); renderRecent(); return; }
       const lg = e.target.closest("[data-lang]");
