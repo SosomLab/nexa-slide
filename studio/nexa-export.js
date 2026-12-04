@@ -1,7 +1,7 @@
 /* nexa-export.js - 내보내기의 공용 기준(슬라이드 · 시트 · 페이지가 같은 함수를 쓴다 - PG-013).
  *
  * 화면마다 달랐던 것을 하나로: 진행 표시(단추에 돌림 표시 + 글) · 저장하고 내보내기(저장이 안 되면 그만둔다) · 받는 파일 이름 ·
- * 받기(바로 내려받고, 머리줄의 ⬇ 링크로 다시 받을 수 있다) · 끝·실패 알림(실패는 서버의 error + log).
+ * 받기(바로 내려받고, 머리줄의 ⬇ 링크로 다시 받을 수 있다 - 링크는 ⬇ 한 글자 · 파일 이름은 풍선말) · 끝·실패 알림(실패는 서버의 error + log).
  * 무엇을 내보낼 수 있는지(메뉴 항목 · 서버 질의)는 문서 종류마다 다르므로 편집기가 정한다 - 여기는 "한 번의 내보내기"가 흐르는 길.
  *
  *   const EX = NexaExport.create({
@@ -34,7 +34,7 @@
         const d = r.data;
         if (!r.ok || !d || !d.url) { o.toast(`${x.fail || "내보내기 실패"}: ${(d && [d.error, d.log].filter(Boolean).join(" ")) || r.status}`, 8000); return null; }
         const name = d.name || fileName(o.title(), id, x.ext || ""), href = (d.url.startsWith("/") ? o.base || "" : "") + d.url;
-        if (o.link) { o.link.href = href; o.link.setAttribute("download", name); o.link.style.display = ""; o.link.textContent = `⬇ ${name}`; o.link.title = "방금 내보낸 파일 다시 받기"; }
+        if (o.link) { o.link.href = href; o.link.setAttribute("download", name); o.link.style.display = ""; o.link.textContent = "⬇"; o.link.title = `다시 받기: ${name}`; o.link.style.flex = "none"; }  // 이름은 풍선말에만 - 머리줄에 이름을 다 적으면 좁은 창에서 덱 탭 줄이 눌려 사라진다(1024px)
         const a = document.createElement("a"); a.href = href; a.download = name; a.style.display = "none"; document.body.appendChild(a); a.click(); a.remove();
         o.toast((x.done && x.done(d, name)) || `내보냈습니다: ${name}`, 5000);
         return d;
