@@ -119,20 +119,13 @@
   // ---------------------------------------------------------------- 불러오기·외부 변경 감지
   async function loadDeck(id, keep) {
     const savedSince = NexaDoc.readMark(S, () => poll(true));
-    const r = await fetch(`${BASE}/api/deck/${id}${keep ? "?gone=ok" : ""}`, { cache: "no-store" });  // 다시 읽기는 그 사이 지워졌을 수 있다 - 404 가 아니라 {gone:true} 로 받는다
-    if (r.status === 401) { NexaMenu.auth401(r, await r.json().catch(() => null)); return false; }
-    if (!r.ok) { toast("덱을 불러오지 못했습니다"); return false; }
-    const deck = await r.json();
-    if (deck && deck.gone) return false;  // 판을 받은 뒤 읽기까지의 사이에 지워졌다 - 다음 판 확인이 '지워진 덱'으로 처리한다
-    if (deck.kind === "page") { location.href = NexaKinds.url(deck); return false; }  // 페이지 문서는 page.html 에서
-    if (deck.kind === "sheet") { location.href = sheetUrl(id); return false; }  // 시트(엑셀) 문서는 시트 화면(sheet.html)에서 - docs/sheets.md
-    if (keep && S.deck && S.id === id && (S.dirty || S.editing || S.saving)) { if (S.dirty && !S.editing) scheduleSave(); return false; }  // 다시 읽는 사이 내가 고쳤다(아래 줄: 저장까지 끝났어도 읽은 것은 내 저장 전의 문서다)
-    if (keep && S.deck && S.id === id && savedSince()) return false;
-    // - 읽은 것을 버린다(덮어쓰면 그 편집이 알림 없이 사라진다). 내 저장이 서버에서 합친다
-    if (keep && S.deck && S.id === id) { HIST.seal(deckJson()); }  // 밖의 변경을 받는다 - 내 실행 취소에 넣지 않고, 이전 기록은 내 편집만 되돌리게 봉인
-    else { S.undo = []; S.redo = []; }
+    // 읽기·받을지 판정·실행 취소 정리는 공용 뼈대(nexa-doc.js 의 read · accept - 세 편집기가 같은 기준). 시트·페이지 문서면 그 편집기로 옮긴다
+    const got = await NexaDoc.read({ base: BASE, id, keep, kind: "deck", toast, setStatus, what: "덱을" });
+    if (!got) return false;
+    const deck = got.deck;
+    if (!NexaDoc.accept(S, { keep: keep && S.id === id, editing: S.editing, savedSince, scheduleSave, hist: HIST, dump: deckJson })) return false;  // 다시 읽는 사이 내가 고쳤다 - 읽은 것을 버린다
     if (SIDE && S.id !== id) SIDE.reset();  // 덱을 바꿨다(한 창에서 여러 덱) - 앞 덱의 변경 목록·묶음별 표시를 비우고 아래에서 새로 받는다
-    S.id = id; S.deck = deck; S.version = r.headers.get("X-Deck-Version"); S.savedJson = deckJson();
+    S.id = id; S.deck = deck; S.version = got.version; S.savedJson = deckJson();
     Render.setDeckFonts(deck.fontPreset);  // 덱 글꼴 세트(있으면)
     S.dirty = false; S.conflict = false; banner(false);
     if (!keep) { S.cur = 0; S.sel = null; closeMemo(); }
@@ -1068,36 +1061,26 @@
     if (r.ok) { S.pngs = r.data.slides; S.renderAt = Date.now(); renderPng(); toast("PowerPoint 렌더 완료"); }
     else toast("렌더 실패: " + (r.data && (r.data.error + " " + (r.data.log || "")) || r.status), 5000);
   }
-  async function doExport(embed, install) {
-    const b = $("#exportBtn"); b.disabled = true; b.innerHTML = `<span class="spin"></span> ${embed ? "글꼴 넣는 중" : "만드는 중"}`;
-    if (S.dirty) await save();
-    const r = await api("POST", `/api/export/${S.id}${embed ? `?embed=1${install ? "&install=1" : ""}` : ""}`);
-    b.disabled = false; b.textContent = "내보내기 ▾";
-    if (embed && r.status === 409 && r.data && r.data.needInstall) {  // PowerPoint 는 설치된 글꼴만 넣는다
-      const names = r.data.needInstall.map((p) => p.split(/[\\/]/).pop()).join(", ");
-      if (confirm(`PowerPoint 가 글꼴을 넣으려면 작업 공간 글꼴을 이 PC 에 설치해야 합니다(현재 사용자, 관리자 권한 불필요).
-
-${names}
-
-설치하고 계속할까요?`)) doExport(true, true);
-      return;
-    }
-    const fn = (r.ok && r.data.name) || exportName(embed ? "-fonts.pptx" : ".pptx");  // 받는 파일 이름은 덱 제목(서버가 정한 이름 우선)
-    if (r.ok) {
-      const a = $("#dl"); a.href = BASE + r.data.url; a.setAttribute("download", fn); a.style.display = ""; a.textContent = `⬇ ${fn}`;
-      toast(embed ? `글꼴을 넣은 PPTX 를 만들었습니다 - 글꼴 ${(r.data.typefaces || []).join(", ")} · ${r.data.sizeKB}KB` : "PPTX 를 만들었습니다 - ⬇ 로 받기 (쓴 글꼴은 out/" + S.id + ".fonts.json 에 기록)", 5000);
-    }
-    else toast("내보내기 실패: " + (r.data && (r.data.error + " " + (r.data.log || "")) || r.status), 6000);
+  // 내보내기 - 흐름(진행 표시 · 저장 · 받기 · 알림)은 공용 nexa-export.js, 여기는 슬라이드가 내보낼 수 있는 것(PPTX · 글꼴 포함 · PDF 배치)만
+  let EXP = null;
+  const exporter = () => EXP || (EXP = NexaExport.create({ button: $("#exportBtn"), link: $("#dl"), api, base: BASE, toast, id: () => S.id, title: () => S.deck && S.deck.title,
+    before: async () => { if (S.dirty) await save(); return true; } }));
+  const exportName = (suffix) => NexaExport.fileName(S.deck && S.deck.title, S.id, suffix);  // 받는 파일 이름 = 덱 제목 + 꼬리(server.export_name 과 같은 규칙)
+  function doExport(embed, install) {
+    return exporter().run({
+      query: embed ? `?embed=1${install ? "&install=1" : ""}` : "", busy: embed ? "글꼴 넣는 중" : "만드는 중", ext: embed ? "-fonts.pptx" : ".pptx",
+      onStatus: (r) => {
+        if (!(embed && r.status === 409 && r.data && r.data.needInstall)) return false;  // PowerPoint 는 설치된 글꼴만 넣는다
+        const names = r.data.needInstall.map((p) => p.split(/[\\/]/).pop()).join(", ");
+        if (confirm(`PowerPoint 가 글꼴을 넣으려면 작업 공간 글꼴을 이 PC 에 설치해야 합니다(현재 사용자, 관리자 권한 불필요).\n\n${names}\n\n설치하고 계속할까요?`)) setTimeout(() => doExport(true, true), 0);
+        return true;
+      },
+      done: (d) => (embed ? `글꼴을 넣은 PPTX 를 만들었습니다 - 글꼴 ${(d.typefaces || []).join(", ")} · ${d.sizeKB}KB` : "PPTX 를 만들었습니다 - ⬇ 로 다시 받기 (쓴 글꼴은 out/" + S.id + ".fonts.json 에 기록)"),
+    });
   }
-  /** 내보내기 파일 이름 = 덱 제목(파일 이름에 못 쓰는 글자는 공백으로) + 꼬리 - 저장 자체는 out/<id>… 이고 받을 때 이 이름이 된다(server.export_name 과 같은 규칙) */
-  const exportName = (suffix) => ((S.deck && S.deck.title) || S.id).replace(/[\/:*?"<>|\u0000-\u001f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 120) + suffix;
-  async function doExportPdf(layout) {  // layout: 없음 = 슬라이드마다 한 쪽 · notes = 노트 페이지 · h2·h3·h6 = 유인물(쪽당 2·3·6장)
-    const b = $("#exportBtn"); b.disabled = true; b.innerHTML = `<span class="spin"></span> PDF 만드는 중`;
-    if (S.dirty) await save();
-    const r = await api("POST", `/api/export/${S.id}?pdf=1${layout ? `&layout=${layout}` : ""}`);
-    b.disabled = false; b.textContent = "내보내기 ▾";
-    if (r.ok) { const fn = r.data.name || exportName(".pdf"); const a = $("#dl"); a.href = BASE + r.data.url; a.setAttribute("download", fn); a.style.display = ""; a.textContent = `⬇ ${fn}`; toast(`PDF 를 만들었습니다(${r.data.via === "powerpoint" ? "PowerPoint" : "Chrome"}) - ⬇ 로 받기`, 5000); }
-    else toast("PDF 내보내기 실패: " + (r.data && (r.data.error + " " + (r.data.log || "")) || r.status), 8000);
+  function doExportPdf(layout) {  // layout: 없음 = 슬라이드마다 한 쪽 · notes = 노트 페이지 · h2·h3·h6 = 유인물(쪽당 2·3·6장)
+    return exporter().run({ query: `?pdf=1${layout ? `&layout=${layout}` : ""}`, busy: "PDF 만드는 중", ext: ".pdf", fail: "PDF 내보내기 실패",
+      done: (d) => `PDF 를 만들었습니다(${d.via === "powerpoint" ? "PowerPoint" : "Chrome"}) - ⬇ 로 다시 받기` });
   }
   function exportMenu(btn) {
     openMenu(btn, [
@@ -3189,19 +3172,11 @@ ${names}
     // 스플리터 셋 - 왼쪽 레일 폭 · 아래 패널 높이 · 오른쪽 패널 폭. 끌면 바로 반영, 두 번 누르면 처음 크기, 값은 브라우저에 기억.
     // 크기가 바뀌면 슬라이드를 새 영역에 맞춰(확대를 "맞춤"으로) 다시 그리고 썸네일도 새 폭에 맞춘다.
     const relayout = () => { if (S.zoom) S.zoom = null; fitThumbs(); fitStage(); };
-    const splitter = (node, cssVar, lsKey, axis, sign, min, max, measure) => {
-      node.addEventListener("pointerdown", (e) => {
-        e.preventDefault(); const p0 = axis === "x" ? e.clientX : e.clientY, v0 = measure();
-        document.body.classList.add("splitting");
-        const mv = (ev) => { const v = Math.max(min(), Math.min(max(), v0 + sign * ((axis === "x" ? ev.clientX : ev.clientY) - p0))); document.documentElement.style.setProperty(cssVar, Math.round(v) + "px"); relayout(); };
-        const up = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); document.body.classList.remove("splitting"); LS.set(lsKey, Math.round(measure())); relayout(); };
-        window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up);
-      });
-      node.addEventListener("dblclick", () => { document.documentElement.style.removeProperty(cssVar); LS.set(lsKey, ""); setTimeout(relayout, 0); });
-    };
-    splitter($("#railSplit"), "--railW", "railW", "x", 1, () => 120, () => Math.min(480, innerWidth * 0.35), () => left.getBoundingClientRect().width);
-    splitter($("#rightSplit"), "--rightW", "rightW", "x", -1, () => 240, () => Math.min(720, innerWidth * 0.5), () => $("#right").getBoundingClientRect().width);
-    splitter($("#bottomSplit"), "--bottomH", "bottomH", "y", -1, () => 72, () => Math.max(132, innerHeight * 0.55), () => $("#bottom .bpanel.on") ? $("#bottom .bpanel.on").getBoundingClientRect().height : 132);
+    // 띠는 공용(nexa-side.js 의 resizer - 시트·페이지의 옆 패널과 같은 함수). 여기는 범위와 "바뀐 뒤 다시 맞추기"만
+    NexaSide.resizer({ handle: $("#railSplit"), panel: left, cssVar: "--railW", key: "nexa-railW", dir: 1, min: 120, max: 480, ratio: 0.35, onResize: relayout });
+    NexaSide.resizer({ handle: $("#rightSplit"), panel: $("#right"), cssVar: "--rightW", key: "nexa-rightW", onResize: relayout });  // 옆 패널의 기준 범위(240 ~ min(720, 화면 절반))
+    NexaSide.resizer({ handle: $("#bottomSplit"), cssVar: "--bottomH", key: "nexa-bottomH", axis: "y", min: 72, max: () => Math.max(132, innerHeight * 0.55), onResize: relayout,
+      measure: () => ($("#bottom .bpanel.on") ? $("#bottom .bpanel.on").getBoundingClientRect().height : 132) });
     // 그 밖의 크기 변화(창 크기·패널 접기·오른쪽 패널 숨기기)도 같은 방식으로 다시 맞춘다
     if (window.ResizeObserver) { let rT = 0; new ResizeObserver(() => { clearTimeout(rT); rT = setTimeout(() => { fitThumbs(); fitStage(); }, 30); }).observe($("#vpEdit")); }
     // 캔버스

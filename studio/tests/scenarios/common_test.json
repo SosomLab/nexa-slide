@@ -1,0 +1,388 @@
+{
+ "base": "http://127.0.0.1:5667",
+ "pages": [
+  {
+   "url": "/studio/index.html#zzcmslide",
+   "wait": 3000,
+   "steps": [
+    {
+     "name": "[공용 동작 · 슬라이드] 내보내기 ① 단추 실제 클릭 → 메뉴(서버 응답은 모의 - 0.6초 뒤 성공)",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; await until(()=>window.NexaStudioLink&&window.NexaStudioLink.S.deck,8000); if(!window.__cm){ window.__cm={btn:[],dl:[],posts:[]}; const of=window.fetch; window.__of=of; window.fetch=(u,o)=>{ const s=String(u); if(s.includes('/api/export/')){ window.__cm.posts.push(s.replace(/^.*\\/api\\/export\\//,'')); const m=window.__cmMock; if(m) return new Promise(r=>setTimeout(()=>r(new Response(JSON.stringify(m.body),{status:m.status,headers:{'Content-Type':'application/json'}})),m.ms||600)); } return of(u,o); }; const b=q('#exportBtn'); new MutationObserver(()=>{ const v=(b.disabled?'D':'E')+(b.querySelector('.spin')?'S':''); const a=window.__cm.btn; if(a[a.length-1]!==v) a.push(v); }).observe(b,{childList:true,subtree:true,attributes:true}); const oc=HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click=function(){ if(this.hasAttribute('download')&&this.style.display==='none'){ window.__cm.dl.push(this.getAttribute('download')); return; } return oc.call(this); }; } window.__cm.btn=[]; window.__cm.dl=[]; window.__cm.posts=[]; window.__cmMock={status:200, body:{\"ok\": true, \"url\": \"/out/zzcmslide.pptx?v=1\"}}; return JSON.stringify(click(...ctr(q('#exportBtn'))));",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; await until(()=>qa('.menu button').some(b=>b.textContent.includes(\"PPTX \\ub0b4\\ubcf4\\ub0b4\\uae30 (\\ud3b8\\uc9d1 \\uac00\\ub2a5\\ud55c \\ub3c4\\ud615)\")),3000); return true;"
+    },
+    {
+     "name": "  ② 'PPTX 내보내기 (편집 가능한 도형)' 실제 클릭 → 도는 동안 단추 끔 + 돌림 표시 → 끝나면 켬 · 바로 받기(이름 = 제목.pptx) · ⬇ 링크(한 글자 · 풍선말 '다시 받기: 이름') · 요청 한 번(도는 중 단추를 다시 눌러도)",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const it=qa('.menu button').find(b=>b.textContent.includes(\"PPTX \\ub0b4\\ubcf4\\ub0b4\\uae30 (\\ud3b8\\uc9d1 \\uac00\\ub2a5\\ud55c \\ub3c4\\ud615)\")); const [BX,BY]=ctr(q('#exportBtn')); return JSON.stringify([...click(...ctr(it)), ...click(BX,BY)]);",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; await until(()=>window.__cm.posts.length && !q('#exportBtn').disabled, 8000); await w(300); qa('.menu').forEach(m=>m.remove()); const dl=q('#dl'); const r={btn:window.__cm.btn, posts:window.__cm.posts, dl:window.__cm.dl, link:dl&&[dl.style.display, dl.textContent, dl.title, dl.getAttribute('download'), (dl.getAttribute('href')||'').replace(/\\?.*$/,'')]}; return (r.btn[0]==='DS' && r.btn[r.btn.length-1]==='E' && r.posts.length===1 && r.dl.length===1 && r.dl[0]===\"\\uacf5\\uc6a9 \\ub3d9\\uc791 \\uc2ac\\ub77c\\uc774\\ub4dc.pptx\" && r.link && r.link[0]==='' && r.link[1]==='⬇' && r.link[2]===\"\\ub2e4\\uc2dc \\ubc1b\\uae30: \\uacf5\\uc6a9 \\ub3d9\\uc791 \\uc2ac\\ub77c\\uc774\\ub4dc.pptx\" && r.link[3]===\"\\uacf5\\uc6a9 \\ub3d9\\uc791 \\uc2ac\\ub77c\\uc774\\ub4dc.pptx\" && /\\/out\\/zzcmslide\\.pptx$/.test(r.link[4])) || JSON.stringify(r);"
+    },
+    {
+     "name": "  ③ 실패(모의 500 · error + log) - 단추 실제 클릭 → 메뉴",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; window.__cm.btn=[]; window.__cm.posts=[]; window.__cm.dl=[]; window.__cmMock={status:500, ms:300, body:{ok:false, error:'모의 실패', log:'모의 로그'}}; return JSON.stringify(click(...ctr(q('#exportBtn'))));",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; await until(()=>qa('.menu button').some(b=>b.textContent.includes(\"PPTX \\ub0b4\\ubcf4\\ub0b4\\uae30 (\\ud3b8\\uc9d1 \\uac00\\ub2a5\\ud55c \\ub3c4\\ud615)\")),3000); return true;"
+    },
+    {
+     "name": "  ④ 'PPTX 내보내기 (편집 가능한 도형)' 실제 클릭 → 알림 '…실패: 모의 실패 모의 로그' · 받기 없음 · 단추 복귀 · ⬇ 링크 그대로",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const it=qa('.menu button').find(b=>b.textContent.includes(\"PPTX \\ub0b4\\ubcf4\\ub0b4\\uae30 (\\ud3b8\\uc9d1 \\uac00\\ub2a5\\ud55c \\ub3c4\\ud615)\")); return JSON.stringify(click(...ctr(it)));",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; await until(()=>window.__cm.posts.length && !q('#exportBtn').disabled, 8000); await w(300); const t=(q('#toast')||{}).textContent||''; window.__cmMock=null; return (/실패: 모의 실패 모의 로그$/.test(t) && window.__cm.dl.length===0 && q('#dl').textContent==='⬇' && !q('#exportBtn').disabled && !q('#exportBtn').querySelector('.spin')) || JSON.stringify({t, dl:window.__cm.dl, btn:window.__cm.btn});"
+    },
+    {
+     "name": "[공용 동작 · 슬라이드] 덱 탭 줄 ① 넘친 탭 줄의 (지금 덱이 아닌) 탭을 눌러 왼쪽으로 120 실제로 끌기 → 줄이 120 움직이고 덱은 그대로",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const nav=q('.nx-deckbar nav'); const R=(x)=>Math.round(x); if(!(nav && nav.scrollWidth-nav.clientWidth>=200)) return '[]'; nav.scrollLeft=0; await w(150); const nr=nav.getBoundingClientRect(); const t=qa('.nx-deckbar nav [data-deck]').find(b=>{ const r=b.getBoundingClientRect(); return !b.classList.contains('on') && r.left>nr.left+nr.width*0.4 && r.right<nr.right-10; }); if(!t) return '[]'; const [X,Y]=ctr(t); window.__tb={x0:nav.scrollLeft, href:location.href}; return JSON.stringify([P('mouseMoved',X,Y), P('mousePressed',X,Y,{buttons:1}), P('mouseMoved',X-40,Y,{buttons:1}), P('mouseMoved',X-80,Y,{buttons:1}), P('mouseMoved',X-120,Y,{buttons:1}), P('mouseReleased',X-120,Y)]);",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const nav=q('.nx-deckbar nav'); const R=(x)=>Math.round(x); await w(400); const tb=window.__tb; if(!tb) return 'no overflow/tab '+JSON.stringify({sw:nav&&nav.scrollWidth, cw:nav&&nav.clientWidth}); const L=nav.scrollLeft; window.__tl=L; return (Math.abs(L-tb.x0-120)<=2 && location.href===tb.href && q('.nx-deckbar nav .on') && q('.nx-deckbar nav .on').dataset.deck===\"zzcmslide\") || JSON.stringify({L, x0:tb.x0, href:location.href, on:(q('.nx-deckbar nav .on')||{}).dataset});"
+    },
+    {
+     "name": "  ② 밖에서 덱을 만들면(다른 탭 · 복제) 새 탭이 줄에 생겨도 끌어 둔 자리 그대로",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const nav=q('.nx-deckbar nav'); const R=(x)=>Math.round(x); const of=window.__of||window.fetch; const adm=async(b)=>{ const r=await of('/api/decks',{method:'POST',headers:{'Content-Type':'application/json','X-Nexa-Tab':'zz-common-other'},body:JSON.stringify(b)}); let j=null; try{ j=await r.json(); }catch(e){} return [r.status,j]; }; const [st,j]=await adm({action:'copy', id:\"zzcmslide\", title:'zz 탭 줄 임시'}); const id=j&&j.id; window.__tmp=id; const seen=id && await until(()=>q('.nx-deckbar nav [data-deck=\"'+id+'\"]'),15000); await w(400); const L=nav.scrollLeft; return (st===200 && !!seen && Math.abs(L-window.__tl)<=1) || JSON.stringify({st, id, seen:!!seen, L, was:window.__tl});",
+     "timeout": 30000
+    },
+    {
+     "name": "  ③ 밖에서 그 덱 제목을 바꾸면 탭 글이 바뀌어도 자리 그대로",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const nav=q('.nx-deckbar nav'); const R=(x)=>Math.round(x); const of=window.__of||window.fetch; const adm=async(b)=>{ const r=await of('/api/decks',{method:'POST',headers:{'Content-Type':'application/json','X-Nexa-Tab':'zz-common-other'},body:JSON.stringify(b)}); let j=null; try{ j=await r.json(); }catch(e){} return [r.status,j]; }; const id=window.__tmp; const [st]=await adm({action:'retitle', id, title:'zz 탭 줄 임시 둘'}); const seen=await until(()=>{ const b=q('.nx-deckbar nav [data-deck=\"'+id+'\"]'); return b && b.textContent.includes('임시 둘'); },15000); await w(400); const L=nav.scrollLeft; return (st===200 && !!seen && Math.abs(L-window.__tl)<=1) || JSON.stringify({st, seen:!!seen, L, was:window.__tl});",
+     "timeout": 30000
+    },
+    {
+     "name": "  ④ 밖에서 그 덱을 지우면(휴지통) 탭이 사라져도 자리 그대로",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const nav=q('.nx-deckbar nav'); const R=(x)=>Math.round(x); const of=window.__of||window.fetch; const adm=async(b)=>{ const r=await of('/api/decks',{method:'POST',headers:{'Content-Type':'application/json','X-Nexa-Tab':'zz-common-other'},body:JSON.stringify(b)}); let j=null; try{ j=await r.json(); }catch(e){} return [r.status,j]; }; const id=window.__tmp; const [st]=await adm({action:'delete', id}); const gone=await until(()=>!q('.nx-deckbar nav [data-deck=\"'+id+'\"]'),15000); await w(400); const L=nav.scrollLeft; return (st===200 && !!gone && Math.abs(L-window.__tl)<=1) || JSON.stringify({st, gone:!!gone, L, was:window.__tl});",
+     "timeout": 30000
+    },
+    {
+     "name": "  ⑤ 탭 줄을 처음으로 되돌린 뒤 'zzcmsheet' 탭을 찾아 실제 클릭 → 그 덱으로 바뀜",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const nav=q('.nx-deckbar nav'); const R=(x)=>Math.round(x); const t=q('.nx-deckbar nav [data-deck=\"zzcmsheet\"]'); if(!t) return '[]'; t.scrollIntoView({inline:'center', block:'nearest'}); await w(200); return JSON.stringify(click(...ctr(t)));",
+     "js": "return true;",
+     "wait": 4000
+    },
+    {
+     "name": "  ⑥ 바뀐 화면(sheet.html?deck=zzcmsheet) - 새 지금 탭('zzcmsheet')이 탭 줄 안에 다 보임 → 원래 화면으로 돌아감",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const nav=q('.nx-deckbar nav'); const R=(x)=>Math.round(x); const ok=await until(()=>{ const n=q('.nx-deckbar nav'), on=n&&n.querySelector('.on'); if(!on) return false; const a=n.getBoundingClientRect(), b=on.getBoundingClientRect(); return on.dataset.deck===\"zzcmsheet\" && b.left>=a.left-1 && b.right<=a.right+1; },10000); const n=q('.nx-deckbar nav'), on=n&&n.querySelector('.on'); const info={href:location.href, on:on&&on.dataset.deck, nav:n&&[R(n.getBoundingClientRect().left),R(n.getBoundingClientRect().right),n.scrollLeft,n.scrollWidth], tab:on&&[R(on.getBoundingClientRect().left),R(on.getBoundingClientRect().right)]}; setTimeout(()=>{ location.href=\"/studio/index.html#zzcmslide\"; },50); return (ok && location.href.includes(\"sheet.html?deck=zzcmsheet\")) || JSON.stringify(info);",
+     "wait": 4000,
+     "timeout": 30000
+    },
+    {
+     "name": "[공용 동작 · 슬라이드] 다시 읽기 ① 내 편집(실제 입력) → 저장",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; await until(()=>window.NexaStudioLink&&window.NexaStudioLink.S.deck,8000); const e=q('#host .rs-el'); return JSON.stringify(click(...ctr(e)));",
+     "cdp": [
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "ArrowRight",
+        "code": "ArrowRight",
+        "windowsVirtualKeyCode": 39,
+        "modifiers": 0
+       },
+       "wait": 30
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "ArrowRight",
+        "code": "ArrowRight",
+        "windowsVirtualKeyCode": 39,
+        "modifiers": 0
+       },
+       "wait": 250
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "ArrowRight",
+        "code": "ArrowRight",
+        "windowsVirtualKeyCode": 39,
+        "modifiers": 0
+       },
+       "wait": 30
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "ArrowRight",
+        "code": "ArrowRight",
+        "windowsVirtualKeyCode": 39,
+        "modifiers": 0
+       },
+       "wait": 250
+      }
+     ],
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const S=window.NexaStudioLink.S; const V=()=>({mine:S.deck.slides[0].elements[0].x, ext:S.deck.slides[1].elements[0].text}); await until(()=>!S.dirty&&!S.saving,8000); await w(300); const v=V(); return (v.mine===102) || JSON.stringify(v);"
+    },
+    {
+     "name": "  ② 밖의 변경(다른 탭이 병합 저장) → 다시 읽어 화면에 반영 · 내 편집도 그대로",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const S=window.NexaStudioLink.S; const V=()=>({mine:S.deck.slides[0].elements[0].x, ext:S.deck.slides[1].elements[0].text}); const of=window.__of||window.fetch; const g=await of('/api/deck/zzcmslide',{cache:'no-store'}); const ver=g.headers.get('X-Deck-Version'); const d=await g.json(); d.slides[1].elements[0].text='밖에서 고침'; const p=await of('/api/deck/zzcmslide?base='+ver+'&merge=1',{method:'PUT',headers:{'Content-Type':'application/json','X-Nexa-Tab':'zz-common-other'},body:JSON.stringify(d)}); await until(()=>V().ext===\"\\ubc16\\uc5d0\\uc11c \\uace0\\uce68\",15000); await w(500); const v=V(); return (p.status===200 && v.ext===\"\\ubc16\\uc5d0\\uc11c \\uace0\\uce68\" && v.mine===102) || JSON.stringify({st:p.status, v});",
+     "timeout": 30000
+    },
+    {
+     "name": "  ③ Ctrl+Z 실제 키 2번 → 내 편집만 되돌림(밖의 변경은 남음)",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const e=q('#host .rs-el'); return JSON.stringify(click(...ctr(e)));",
+     "cdp": [
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "z",
+        "code": "KeyZ",
+        "windowsVirtualKeyCode": 90,
+        "modifiers": 2
+       },
+       "wait": 30
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "z",
+        "code": "KeyZ",
+        "windowsVirtualKeyCode": 90,
+        "modifiers": 2
+       },
+       "wait": 250
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "z",
+        "code": "KeyZ",
+        "windowsVirtualKeyCode": 90,
+        "modifiers": 2
+       },
+       "wait": 30
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "z",
+        "code": "KeyZ",
+        "windowsVirtualKeyCode": 90,
+        "modifiers": 2
+       },
+       "wait": 250
+      }
+     ],
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const S=window.NexaStudioLink.S; const V=()=>({mine:S.deck.slides[0].elements[0].x, ext:S.deck.slides[1].elements[0].text}); await w(1200); const v=V(); return (v.mine===100 && v.ext===\"\\ubc16\\uc5d0\\uc11c \\uace0\\uce68\") || JSON.stringify(v);"
+    }
+   ]
+  },
+  {
+   "url": "/studio/sheet.html?deck=zzcmsheet",
+   "wait": 3000,
+   "steps": [
+    {
+     "name": "[공용 동작 · 시트] 내보내기 ① 단추 실제 클릭 → 메뉴(서버 응답은 모의 - 0.6초 뒤 성공)",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; await until(()=>window.NexaSheet&&window.NexaSheet.S.deck,8000); if(!window.__cm){ window.__cm={btn:[],dl:[],posts:[]}; const of=window.fetch; window.__of=of; window.fetch=(u,o)=>{ const s=String(u); if(s.includes('/api/export/')){ window.__cm.posts.push(s.replace(/^.*\\/api\\/export\\//,'')); const m=window.__cmMock; if(m) return new Promise(r=>setTimeout(()=>r(new Response(JSON.stringify(m.body),{status:m.status,headers:{'Content-Type':'application/json'}})),m.ms||600)); } return of(u,o); }; const b=q('#exportBtn'); new MutationObserver(()=>{ const v=(b.disabled?'D':'E')+(b.querySelector('.spin')?'S':''); const a=window.__cm.btn; if(a[a.length-1]!==v) a.push(v); }).observe(b,{childList:true,subtree:true,attributes:true}); const oc=HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click=function(){ if(this.hasAttribute('download')&&this.style.display==='none'){ window.__cm.dl.push(this.getAttribute('download')); return; } return oc.call(this); }; } window.__cm.btn=[]; window.__cm.dl=[]; window.__cm.posts=[]; window.__cmMock={status:200, body:{\"ok\": true, \"url\": \"/out/zzcmsheet.xlsx?v=1\"}}; return JSON.stringify(click(...ctr(q('#exportBtn'))));",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; await until(()=>qa('.menu button').some(b=>b.textContent.includes(\"\\uc5d1\\uc140 \\ub0b4\\ubcf4\\ub0b4\\uae30 (.xlsx)\")),3000); return true;"
+    },
+    {
+     "name": "  ② '엑셀 내보내기 (.xlsx)' 실제 클릭 → 도는 동안 단추 끔 + 돌림 표시 → 끝나면 켬 · 바로 받기(이름 = 제목.xlsx) · ⬇ 링크(한 글자 · 풍선말 '다시 받기: 이름') · 요청 한 번(도는 중 단추를 다시 눌러도)",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const it=qa('.menu button').find(b=>b.textContent.includes(\"\\uc5d1\\uc140 \\ub0b4\\ubcf4\\ub0b4\\uae30 (.xlsx)\")); const [BX,BY]=ctr(q('#exportBtn')); return JSON.stringify([...click(...ctr(it)), ...click(BX,BY)]);",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; await until(()=>window.__cm.posts.length && !q('#exportBtn').disabled, 8000); await w(300); qa('.menu').forEach(m=>m.remove()); const dl=q('#dl'); const r={btn:window.__cm.btn, posts:window.__cm.posts, dl:window.__cm.dl, link:dl&&[dl.style.display, dl.textContent, dl.title, dl.getAttribute('download'), (dl.getAttribute('href')||'').replace(/\\?.*$/,'')]}; return (r.btn[0]==='DS' && r.btn[r.btn.length-1]==='E' && r.posts.length===1 && r.dl.length===1 && r.dl[0]===\"\\uacf5\\uc6a9 \\ub3d9\\uc791 \\uc2dc\\ud2b8.xlsx\" && r.link && r.link[0]==='' && r.link[1]==='⬇' && r.link[2]===\"\\ub2e4\\uc2dc \\ubc1b\\uae30: \\uacf5\\uc6a9 \\ub3d9\\uc791 \\uc2dc\\ud2b8.xlsx\" && r.link[3]===\"\\uacf5\\uc6a9 \\ub3d9\\uc791 \\uc2dc\\ud2b8.xlsx\" && /\\/out\\/zzcmsheet\\.xlsx$/.test(r.link[4])) || JSON.stringify(r);"
+    },
+    {
+     "name": "  ③ 실패(모의 500 · error + log) - 단추 실제 클릭 → 메뉴",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; window.__cm.btn=[]; window.__cm.posts=[]; window.__cm.dl=[]; window.__cmMock={status:500, ms:300, body:{ok:false, error:'모의 실패', log:'모의 로그'}}; return JSON.stringify(click(...ctr(q('#exportBtn'))));",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; await until(()=>qa('.menu button').some(b=>b.textContent.includes(\"\\uc5d1\\uc140 \\ub0b4\\ubcf4\\ub0b4\\uae30 (.xlsx)\")),3000); return true;"
+    },
+    {
+     "name": "  ④ '엑셀 내보내기 (.xlsx)' 실제 클릭 → 알림 '…실패: 모의 실패 모의 로그' · 받기 없음 · 단추 복귀 · ⬇ 링크 그대로",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const it=qa('.menu button').find(b=>b.textContent.includes(\"\\uc5d1\\uc140 \\ub0b4\\ubcf4\\ub0b4\\uae30 (.xlsx)\")); return JSON.stringify(click(...ctr(it)));",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; await until(()=>window.__cm.posts.length && !q('#exportBtn').disabled, 8000); await w(300); const t=(q('#toast')||{}).textContent||''; window.__cmMock=null; return (/실패: 모의 실패 모의 로그$/.test(t) && window.__cm.dl.length===0 && q('#dl').textContent==='⬇' && !q('#exportBtn').disabled && !q('#exportBtn').querySelector('.spin')) || JSON.stringify({t, dl:window.__cm.dl, btn:window.__cm.btn});"
+    },
+    {
+     "name": "[공용 동작 · 시트] 덱 탭 줄 ① 넘친 탭 줄의 (지금 덱이 아닌) 탭을 눌러 왼쪽으로 120 실제로 끌기 → 줄이 120 움직이고 덱은 그대로",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const nav=q('.nx-deckbar nav'); const R=(x)=>Math.round(x); if(!(nav && nav.scrollWidth-nav.clientWidth>=200)) return '[]'; nav.scrollLeft=0; await w(150); const nr=nav.getBoundingClientRect(); const t=qa('.nx-deckbar nav [data-deck]').find(b=>{ const r=b.getBoundingClientRect(); return !b.classList.contains('on') && r.left>nr.left+nr.width*0.4 && r.right<nr.right-10; }); if(!t) return '[]'; const [X,Y]=ctr(t); window.__tb={x0:nav.scrollLeft, href:location.href}; return JSON.stringify([P('mouseMoved',X,Y), P('mousePressed',X,Y,{buttons:1}), P('mouseMoved',X-40,Y,{buttons:1}), P('mouseMoved',X-80,Y,{buttons:1}), P('mouseMoved',X-120,Y,{buttons:1}), P('mouseReleased',X-120,Y)]);",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const nav=q('.nx-deckbar nav'); const R=(x)=>Math.round(x); await w(400); const tb=window.__tb; if(!tb) return 'no overflow/tab '+JSON.stringify({sw:nav&&nav.scrollWidth, cw:nav&&nav.clientWidth}); const L=nav.scrollLeft; window.__tl=L; return (Math.abs(L-tb.x0-120)<=2 && location.href===tb.href && q('.nx-deckbar nav .on') && q('.nx-deckbar nav .on').dataset.deck===\"zzcmsheet\") || JSON.stringify({L, x0:tb.x0, href:location.href, on:(q('.nx-deckbar nav .on')||{}).dataset});"
+    },
+    {
+     "name": "  ② 밖에서 덱을 만들면(다른 탭 · 복제) 새 탭이 줄에 생겨도 끌어 둔 자리 그대로",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const nav=q('.nx-deckbar nav'); const R=(x)=>Math.round(x); const of=window.__of||window.fetch; const adm=async(b)=>{ const r=await of('/api/decks',{method:'POST',headers:{'Content-Type':'application/json','X-Nexa-Tab':'zz-common-other'},body:JSON.stringify(b)}); let j=null; try{ j=await r.json(); }catch(e){} return [r.status,j]; }; const [st,j]=await adm({action:'copy', id:\"zzcmsheet\", title:'zz 탭 줄 임시'}); const id=j&&j.id; window.__tmp=id; const seen=id && await until(()=>q('.nx-deckbar nav [data-deck=\"'+id+'\"]'),15000); await w(400); const L=nav.scrollLeft; return (st===200 && !!seen && Math.abs(L-window.__tl)<=1) || JSON.stringify({st, id, seen:!!seen, L, was:window.__tl});",
+     "timeout": 30000
+    },
+    {
+     "name": "  ③ 밖에서 그 덱 제목을 바꾸면 탭 글이 바뀌어도 자리 그대로",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const nav=q('.nx-deckbar nav'); const R=(x)=>Math.round(x); const of=window.__of||window.fetch; const adm=async(b)=>{ const r=await of('/api/decks',{method:'POST',headers:{'Content-Type':'application/json','X-Nexa-Tab':'zz-common-other'},body:JSON.stringify(b)}); let j=null; try{ j=await r.json(); }catch(e){} return [r.status,j]; }; const id=window.__tmp; const [st]=await adm({action:'retitle', id, title:'zz 탭 줄 임시 둘'}); const seen=await until(()=>{ const b=q('.nx-deckbar nav [data-deck=\"'+id+'\"]'); return b && b.textContent.includes('임시 둘'); },15000); await w(400); const L=nav.scrollLeft; return (st===200 && !!seen && Math.abs(L-window.__tl)<=1) || JSON.stringify({st, seen:!!seen, L, was:window.__tl});",
+     "timeout": 30000
+    },
+    {
+     "name": "  ④ 밖에서 그 덱을 지우면(휴지통) 탭이 사라져도 자리 그대로",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const nav=q('.nx-deckbar nav'); const R=(x)=>Math.round(x); const of=window.__of||window.fetch; const adm=async(b)=>{ const r=await of('/api/decks',{method:'POST',headers:{'Content-Type':'application/json','X-Nexa-Tab':'zz-common-other'},body:JSON.stringify(b)}); let j=null; try{ j=await r.json(); }catch(e){} return [r.status,j]; }; const id=window.__tmp; const [st]=await adm({action:'delete', id}); const gone=await until(()=>!q('.nx-deckbar nav [data-deck=\"'+id+'\"]'),15000); await w(400); const L=nav.scrollLeft; return (st===200 && !!gone && Math.abs(L-window.__tl)<=1) || JSON.stringify({st, gone:!!gone, L, was:window.__tl});",
+     "timeout": 30000
+    },
+    {
+     "name": "  ⑤ 탭 줄을 처음으로 되돌린 뒤 'zzcmpage' 탭을 찾아 실제 클릭 → 그 덱으로 바뀜",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const nav=q('.nx-deckbar nav'); const R=(x)=>Math.round(x); const t=q('.nx-deckbar nav [data-deck=\"zzcmpage\"]'); if(!t) return '[]'; t.scrollIntoView({inline:'center', block:'nearest'}); await w(200); return JSON.stringify(click(...ctr(t)));",
+     "js": "return true;",
+     "wait": 4000
+    },
+    {
+     "name": "  ⑥ 바뀐 화면(page.html?deck=zzcmpage) - 새 지금 탭('zzcmpage')이 탭 줄 안에 다 보임 → 원래 화면으로 돌아감",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const nav=q('.nx-deckbar nav'); const R=(x)=>Math.round(x); const ok=await until(()=>{ const n=q('.nx-deckbar nav'), on=n&&n.querySelector('.on'); if(!on) return false; const a=n.getBoundingClientRect(), b=on.getBoundingClientRect(); return on.dataset.deck===\"zzcmpage\" && b.left>=a.left-1 && b.right<=a.right+1; },10000); const n=q('.nx-deckbar nav'), on=n&&n.querySelector('.on'); const info={href:location.href, on:on&&on.dataset.deck, nav:n&&[R(n.getBoundingClientRect().left),R(n.getBoundingClientRect().right),n.scrollLeft,n.scrollWidth], tab:on&&[R(on.getBoundingClientRect().left),R(on.getBoundingClientRect().right)]}; setTimeout(()=>{ location.href=\"/studio/sheet.html?deck=zzcmsheet\"; },50); return (ok && location.href.includes(\"page.html?deck=zzcmpage\")) || JSON.stringify(info);",
+     "wait": 4000,
+     "timeout": 30000
+    },
+    {
+     "name": "[공용 동작 · 시트] 다시 읽기 ① 내 편집(실제 입력) → 저장",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; await until(()=>window.NexaSheet&&window.NexaSheet.S.deck,8000); const t=q('#grid td[data-r=\"1\"][data-c=\"1\"]'); return JSON.stringify([...click(...ctr(t)), {method:'Input.insertText',params:{text:'내편집'},wait:80}]);",
+     "cdp": [
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "modifiers": 0
+       },
+       "wait": 30
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "modifiers": 0
+       },
+       "wait": 250
+      }
+     ],
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const N=window.NexaSheet, S=N.S; const cl=(a)=>{ const o=(N.x.sheet().cells||{})[a]; return o&&typeof o==='object'?o.v:o; }; const V=()=>({mine:cl('B2')===undefined?null:cl('B2'), ext:cl('D5')===undefined?null:cl('D5')}); await until(()=>!S.dirty&&!S.saving,8000); await w(300); const v=V(); return (v.mine===\"\\ub0b4\\ud3b8\\uc9d1\") || JSON.stringify(v);"
+    },
+    {
+     "name": "  ② 밖의 변경(다른 탭이 병합 저장) → 다시 읽어 화면에 반영 · 내 편집도 그대로",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const N=window.NexaSheet, S=N.S; const cl=(a)=>{ const o=(N.x.sheet().cells||{})[a]; return o&&typeof o==='object'?o.v:o; }; const V=()=>({mine:cl('B2')===undefined?null:cl('B2'), ext:cl('D5')===undefined?null:cl('D5')}); const of=window.__of||window.fetch; const g=await of('/api/deck/zzcmsheet',{cache:'no-store'}); const ver=g.headers.get('X-Deck-Version'); const d=await g.json(); d.sheets[0].cells.D5='밖'; const p=await of('/api/deck/zzcmsheet?base='+ver+'&merge=1',{method:'PUT',headers:{'Content-Type':'application/json','X-Nexa-Tab':'zz-common-other'},body:JSON.stringify(d)}); await until(()=>V().ext===\"\\ubc16\",15000); await w(500); const v=V(); return (p.status===200 && v.ext===\"\\ubc16\" && v.mine===\"\\ub0b4\\ud3b8\\uc9d1\") || JSON.stringify({st:p.status, v});",
+     "timeout": 30000
+    },
+    {
+     "name": "  ③ Ctrl+Z 실제 키 1번 → 내 편집만 되돌림(밖의 변경은 남음)",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const t=q('#grid td[data-r=\"7\"][data-c=\"5\"]'); return JSON.stringify(click(...ctr(t)));",
+     "cdp": [
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "z",
+        "code": "KeyZ",
+        "windowsVirtualKeyCode": 90,
+        "modifiers": 2
+       },
+       "wait": 30
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "z",
+        "code": "KeyZ",
+        "windowsVirtualKeyCode": 90,
+        "modifiers": 2
+       },
+       "wait": 250
+      }
+     ],
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const N=window.NexaSheet, S=N.S; const cl=(a)=>{ const o=(N.x.sheet().cells||{})[a]; return o&&typeof o==='object'?o.v:o; }; const V=()=>({mine:cl('B2')===undefined?null:cl('B2'), ext:cl('D5')===undefined?null:cl('D5')}); await w(1200); const v=V(); return (v.mine===null && v.ext===\"\\ubc16\") || JSON.stringify(v);"
+    }
+   ]
+  },
+  {
+   "url": "/studio/page.html?deck=zzcmpage",
+   "wait": 3000,
+   "steps": [
+    {
+     "name": "[공용 동작 · 페이지] 내보내기 ① 단추 실제 클릭 → 메뉴(서버 응답은 모의 - 0.6초 뒤 성공)",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; await until(()=>window.NexaPageEditor&&window.NexaPageEditor.S.deck,8000); if(!window.__cm){ window.__cm={btn:[],dl:[],posts:[]}; const of=window.fetch; window.__of=of; window.fetch=(u,o)=>{ const s=String(u); if(s.includes('/api/export/')){ window.__cm.posts.push(s.replace(/^.*\\/api\\/export\\//,'')); const m=window.__cmMock; if(m) return new Promise(r=>setTimeout(()=>r(new Response(JSON.stringify(m.body),{status:m.status,headers:{'Content-Type':'application/json'}})),m.ms||600)); } return of(u,o); }; const b=q('#btnExport'); new MutationObserver(()=>{ const v=(b.disabled?'D':'E')+(b.querySelector('.spin')?'S':''); const a=window.__cm.btn; if(a[a.length-1]!==v) a.push(v); }).observe(b,{childList:true,subtree:true,attributes:true}); const oc=HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click=function(){ if(this.hasAttribute('download')&&this.style.display==='none'){ window.__cm.dl.push(this.getAttribute('download')); return; } return oc.call(this); }; } window.__cm.btn=[]; window.__cm.dl=[]; window.__cm.posts=[]; window.__cmMock={status:200, body:{\"ok\": true, \"url\": \"/out/zzcmpage.docx?v=1\"}}; return JSON.stringify(click(...ctr(q('#btnExport'))));",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; await until(()=>qa('.menu button').some(b=>b.textContent.includes(\"Word \\ubb38\\uc11c (.docx)\")),3000); return true;"
+    },
+    {
+     "name": "  ② 'Word 문서 (.docx)' 실제 클릭 → 도는 동안 단추 끔 + 돌림 표시 → 끝나면 켬 · 바로 받기(이름 = 제목.docx) · ⬇ 링크(한 글자 · 풍선말 '다시 받기: 이름') · 요청 한 번(도는 중 단추를 다시 눌러도)",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const it=qa('.menu button').find(b=>b.textContent.includes(\"Word \\ubb38\\uc11c (.docx)\")); const [BX,BY]=ctr(q('#btnExport')); return JSON.stringify([...click(...ctr(it)), ...click(BX,BY)]);",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; await until(()=>window.__cm.posts.length && !q('#btnExport').disabled, 8000); await w(300); qa('.menu').forEach(m=>m.remove()); const dl=q('#dl'); const r={btn:window.__cm.btn, posts:window.__cm.posts, dl:window.__cm.dl, link:dl&&[dl.style.display, dl.textContent, dl.title, dl.getAttribute('download'), (dl.getAttribute('href')||'').replace(/\\?.*$/,'')]}; return (r.btn[0]==='DS' && r.btn[r.btn.length-1]==='E' && r.posts.length===1 && r.dl.length===1 && r.dl[0]===\"\\uacf5\\uc6a9 \\ub3d9\\uc791 \\ud398\\uc774\\uc9c0.docx\" && r.link && r.link[0]==='' && r.link[1]==='⬇' && r.link[2]===\"\\ub2e4\\uc2dc \\ubc1b\\uae30: \\uacf5\\uc6a9 \\ub3d9\\uc791 \\ud398\\uc774\\uc9c0.docx\" && r.link[3]===\"\\uacf5\\uc6a9 \\ub3d9\\uc791 \\ud398\\uc774\\uc9c0.docx\" && /\\/out\\/zzcmpage\\.docx$/.test(r.link[4])) || JSON.stringify(r);"
+    },
+    {
+     "name": "  ③ 실패(모의 500 · error + log) - 단추 실제 클릭 → 메뉴",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; window.__cm.btn=[]; window.__cm.posts=[]; window.__cm.dl=[]; window.__cmMock={status:500, ms:300, body:{ok:false, error:'모의 실패', log:'모의 로그'}}; return JSON.stringify(click(...ctr(q('#btnExport'))));",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; await until(()=>qa('.menu button').some(b=>b.textContent.includes(\"Word \\ubb38\\uc11c (.docx)\")),3000); return true;"
+    },
+    {
+     "name": "  ④ 'Word 문서 (.docx)' 실제 클릭 → 알림 '…실패: 모의 실패 모의 로그' · 받기 없음 · 단추 복귀 · ⬇ 링크 그대로",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const it=qa('.menu button').find(b=>b.textContent.includes(\"Word \\ubb38\\uc11c (.docx)\")); return JSON.stringify(click(...ctr(it)));",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; await until(()=>window.__cm.posts.length && !q('#btnExport').disabled, 8000); await w(300); const t=(q('#toast')||{}).textContent||''; window.__cmMock=null; return (/실패: 모의 실패 모의 로그$/.test(t) && window.__cm.dl.length===0 && q('#dl').textContent==='⬇' && !q('#btnExport').disabled && !q('#btnExport').querySelector('.spin')) || JSON.stringify({t, dl:window.__cm.dl, btn:window.__cm.btn});"
+    },
+    {
+     "name": "[공용 동작 · 페이지] 덱 탭 줄 ① 넘친 탭 줄의 (지금 덱이 아닌) 탭을 눌러 왼쪽으로 120 실제로 끌기 → 줄이 120 움직이고 덱은 그대로",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const nav=q('.nx-deckbar nav'); const R=(x)=>Math.round(x); if(!(nav && nav.scrollWidth-nav.clientWidth>=200)) return '[]'; nav.scrollLeft=0; await w(150); const nr=nav.getBoundingClientRect(); const t=qa('.nx-deckbar nav [data-deck]').find(b=>{ const r=b.getBoundingClientRect(); return !b.classList.contains('on') && r.left>nr.left+nr.width*0.4 && r.right<nr.right-10; }); if(!t) return '[]'; const [X,Y]=ctr(t); window.__tb={x0:nav.scrollLeft, href:location.href}; return JSON.stringify([P('mouseMoved',X,Y), P('mousePressed',X,Y,{buttons:1}), P('mouseMoved',X-40,Y,{buttons:1}), P('mouseMoved',X-80,Y,{buttons:1}), P('mouseMoved',X-120,Y,{buttons:1}), P('mouseReleased',X-120,Y)]);",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const nav=q('.nx-deckbar nav'); const R=(x)=>Math.round(x); await w(400); const tb=window.__tb; if(!tb) return 'no overflow/tab '+JSON.stringify({sw:nav&&nav.scrollWidth, cw:nav&&nav.clientWidth}); const L=nav.scrollLeft; window.__tl=L; return (Math.abs(L-tb.x0-120)<=2 && location.href===tb.href && q('.nx-deckbar nav .on') && q('.nx-deckbar nav .on').dataset.deck===\"zzcmpage\") || JSON.stringify({L, x0:tb.x0, href:location.href, on:(q('.nx-deckbar nav .on')||{}).dataset});"
+    },
+    {
+     "name": "  ② 밖에서 덱을 만들면(다른 탭 · 복제) 새 탭이 줄에 생겨도 끌어 둔 자리 그대로",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const nav=q('.nx-deckbar nav'); const R=(x)=>Math.round(x); const of=window.__of||window.fetch; const adm=async(b)=>{ const r=await of('/api/decks',{method:'POST',headers:{'Content-Type':'application/json','X-Nexa-Tab':'zz-common-other'},body:JSON.stringify(b)}); let j=null; try{ j=await r.json(); }catch(e){} return [r.status,j]; }; const [st,j]=await adm({action:'copy', id:\"zzcmpage\", title:'zz 탭 줄 임시'}); const id=j&&j.id; window.__tmp=id; const seen=id && await until(()=>q('.nx-deckbar nav [data-deck=\"'+id+'\"]'),15000); await w(400); const L=nav.scrollLeft; return (st===200 && !!seen && Math.abs(L-window.__tl)<=1) || JSON.stringify({st, id, seen:!!seen, L, was:window.__tl});",
+     "timeout": 30000
+    },
+    {
+     "name": "  ③ 밖에서 그 덱 제목을 바꾸면 탭 글이 바뀌어도 자리 그대로",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const nav=q('.nx-deckbar nav'); const R=(x)=>Math.round(x); const of=window.__of||window.fetch; const adm=async(b)=>{ const r=await of('/api/decks',{method:'POST',headers:{'Content-Type':'application/json','X-Nexa-Tab':'zz-common-other'},body:JSON.stringify(b)}); let j=null; try{ j=await r.json(); }catch(e){} return [r.status,j]; }; const id=window.__tmp; const [st]=await adm({action:'retitle', id, title:'zz 탭 줄 임시 둘'}); const seen=await until(()=>{ const b=q('.nx-deckbar nav [data-deck=\"'+id+'\"]'); return b && b.textContent.includes('임시 둘'); },15000); await w(400); const L=nav.scrollLeft; return (st===200 && !!seen && Math.abs(L-window.__tl)<=1) || JSON.stringify({st, seen:!!seen, L, was:window.__tl});",
+     "timeout": 30000
+    },
+    {
+     "name": "  ④ 밖에서 그 덱을 지우면(휴지통) 탭이 사라져도 자리 그대로",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const nav=q('.nx-deckbar nav'); const R=(x)=>Math.round(x); const of=window.__of||window.fetch; const adm=async(b)=>{ const r=await of('/api/decks',{method:'POST',headers:{'Content-Type':'application/json','X-Nexa-Tab':'zz-common-other'},body:JSON.stringify(b)}); let j=null; try{ j=await r.json(); }catch(e){} return [r.status,j]; }; const id=window.__tmp; const [st]=await adm({action:'delete', id}); const gone=await until(()=>!q('.nx-deckbar nav [data-deck=\"'+id+'\"]'),15000); await w(400); const L=nav.scrollLeft; return (st===200 && !!gone && Math.abs(L-window.__tl)<=1) || JSON.stringify({st, gone:!!gone, L, was:window.__tl});",
+     "timeout": 30000
+    },
+    {
+     "name": "  ⑤ 탭 줄을 처음으로 되돌린 뒤 'zzcmslide' 탭을 찾아 실제 클릭 → 그 덱으로 바뀜",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const nav=q('.nx-deckbar nav'); const R=(x)=>Math.round(x); const t=q('.nx-deckbar nav [data-deck=\"zzcmslide\"]'); if(!t) return '[]'; t.scrollIntoView({inline:'center', block:'nearest'}); await w(200); return JSON.stringify(click(...ctr(t)));",
+     "js": "return true;",
+     "wait": 4000
+    },
+    {
+     "name": "  ⑥ 바뀐 화면(index.html#zzcmslide) - 새 지금 탭('zzcmslide')이 탭 줄 안에 다 보임 → 원래 화면으로 돌아감",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const nav=q('.nx-deckbar nav'); const R=(x)=>Math.round(x); const ok=await until(()=>{ const n=q('.nx-deckbar nav'), on=n&&n.querySelector('.on'); if(!on) return false; const a=n.getBoundingClientRect(), b=on.getBoundingClientRect(); return on.dataset.deck===\"zzcmslide\" && b.left>=a.left-1 && b.right<=a.right+1; },10000); const n=q('.nx-deckbar nav'), on=n&&n.querySelector('.on'); const info={href:location.href, on:on&&on.dataset.deck, nav:n&&[R(n.getBoundingClientRect().left),R(n.getBoundingClientRect().right),n.scrollLeft,n.scrollWidth], tab:on&&[R(on.getBoundingClientRect().left),R(on.getBoundingClientRect().right)]}; setTimeout(()=>{ location.href=\"/studio/page.html?deck=zzcmpage\"; },50); return (ok && location.href.includes(\"index.html#zzcmslide\")) || JSON.stringify(info);",
+     "wait": 4000,
+     "timeout": 30000
+    },
+    {
+     "name": "[공용 동작 · 페이지] 다시 읽기 ① 내 편집(실제 입력) → 저장",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; await until(()=>window.NexaPageEditor&&window.NexaPageEditor.S.deck,8000); const e=q('#ed [data-id=\"b02\"]'); const r=e.getBoundingClientRect(); return JSON.stringify([...click(r.right-4, r.top+r.height/2), {method:'Input.insertText',params:{text:'내편집'},wait:80}]);",
+     "cdp": [],
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const S=window.NexaPageEditor.S; const bt=(k)=>(S.deck.blocks[k].runs||[]).map(r=>r.t).join(''); const V=()=>({mine:bt(1), ext:bt(2)}); await until(()=>!S.dirty&&!S.saving,8000); await w(300); const v=V(); return (v.mine===\"\\ub458\\uc9f8 \\ubb38\\ub2e8\\ub0b4\\ud3b8\\uc9d1\") || JSON.stringify(v);"
+    },
+    {
+     "name": "  ② 밖의 변경(다른 탭이 병합 저장) → 다시 읽어 화면에 반영 · 내 편집도 그대로",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const S=window.NexaPageEditor.S; const bt=(k)=>(S.deck.blocks[k].runs||[]).map(r=>r.t).join(''); const V=()=>({mine:bt(1), ext:bt(2)}); const of=window.__of||window.fetch; const g=await of('/api/deck/zzcmpage',{cache:'no-store'}); const ver=g.headers.get('X-Deck-Version'); const d=await g.json(); d.blocks[2].runs=[{t:'밖에서'}]; const p=await of('/api/deck/zzcmpage?base='+ver+'&merge=1',{method:'PUT',headers:{'Content-Type':'application/json','X-Nexa-Tab':'zz-common-other'},body:JSON.stringify(d)}); await until(()=>V().ext===\"\\ubc16\\uc5d0\\uc11c\",15000); await w(500); const v=V(); return (p.status===200 && v.ext===\"\\ubc16\\uc5d0\\uc11c\" && v.mine===\"\\ub458\\uc9f8 \\ubb38\\ub2e8\\ub0b4\\ud3b8\\uc9d1\") || JSON.stringify({st:p.status, v});",
+     "timeout": 30000
+    },
+    {
+     "name": "  ③ Ctrl+Z 실제 키 1번 → 내 편집만 되돌림(밖의 변경은 남음)",
+     "cdp": [
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "z",
+        "code": "KeyZ",
+        "windowsVirtualKeyCode": 90,
+        "modifiers": 2
+       },
+       "wait": 30
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "z",
+        "code": "KeyZ",
+        "windowsVirtualKeyCode": 90,
+        "modifiers": 2
+       },
+       "wait": 250
+      }
+     ],
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const S=window.NexaPageEditor.S; const bt=(k)=>(S.deck.blocks[k].runs||[]).map(r=>r.t).join(''); const V=()=>({mine:bt(1), ext:bt(2)}); await w(1200); const v=V(); return (v.mine===\"\\ub458\\uc9f8 \\ubb38\\ub2e8\" && v.ext===\"\\ubc16\\uc5d0\\uc11c\") || JSON.stringify(v);"
+    }
+   ]
+  }
+ ]
+}

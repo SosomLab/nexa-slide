@@ -1,6 +1,8 @@
 // nexa-format.js - 글자 서식 단추(공용 컴포넌트) - 글 편집 엔진(nexa-text.js)에 붙는 굵게·기울임·밑줄·취소선·첨자·색·형광 단추.
 //   페이지 편집기의 서식 막대와 슬라이드 편집기의 "글 편집 중" 서식 줄이 같이 쓴다(PG-043 · PG-108 - 시트 셀이 nexa-text 를 쓰게 되면 거기도).
-//   NexaFormat.html(keys, opts)   → 단추들의 HTML. keys = ["b","i","u","s","sup","sub","c","hl"] 중에서, opts: cls(단추 class) · color(c) → CSS 색(강조 색 견본)
+//   NexaFormat.html(keys, opts)   → 단추들의 HTML. keys = ["b","i","u","s","sup","sub","c","hl"] 중에서, opts: cls(단추 class) · color(c) → CSS 색(강조 색 견본) ·
+//        attr(key) → 단추에 더할 속성 글(예: 화면이 쓰던 data-t) · title(key) → 풍선말을 바꿀 때(단축키가 다른 화면)
+//   editor() 는 글 편집기가 아니어도 된다 - {toggle(key[, 값])} 만 있으면 붙는다(시트: 고른 칸들의 굵게·기울임·밑줄·취소선)
 //   NexaFormat.bind(host, editor, opts) → 단추를 누르면 editor()(지금 편집기 - nexa-text mount 의 결과)의 선택에 서식을 건다.
 //        mousedown 에서 처리하고 기본 동작을 막는다 - 편집 상자의 선택·초점을 잃지 않게. opts: values {c, hl} 색·형광 값(함수면 누를 때 부른다) · after() 누른 뒤 ·
 //        pick(key, 단추, apply(값 | null), 지금 값) - 색·형광 단추를 누르면 켜고 끄는 대신 색을 고르게 한다(공용 nexa-color.js 창을 띄우는 자리 - 고른 값으로 apply 를 부른다) ·
@@ -19,7 +21,7 @@
     const cls = opts.cls || "btn", col = opts.color ? opts.color(VALUES.c) : "#c8553d";
     return (keys || Object.keys(DEFS)).filter((k) => DEFS[k]).map((k) => {
       const label = k === "c" ? `<span style="color:${esc(col)}">가</span>` : k === "hl" ? `<span style="background:${VALUES.hl}">가</span>` : DEFS[k][0];
-      return `<button type="button" class="${esc(cls)}" data-mark="${k}" title="${esc(DEFS[k][1])}">${label}</button>`;
+      return `<button type="button" class="${esc(cls)}" data-mark="${k}"${opts.attr ? " " + opts.attr(k) : ""} title="${esc((opts.title && opts.title(k)) || DEFS[k][1])}">${label}</button>`;
     }).join("");
   }
   function bind(host, editor, opts = {}) {

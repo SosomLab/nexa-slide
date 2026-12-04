@@ -468,24 +468,19 @@
   async function loadDeck(keepView) {
     if (PREVIEW) return loadPreview();
     const savedSince = NexaDoc.readMark(S, () => poll(true));
-    const r = await fetch(`${BASE}/api/deck/${encodeURIComponent(S.id)}${keepView ? "?gone=ok" : ""}`, { cache: "no-store" });  // 다시 읽기는 그 사이 지워졌을 수 있다 - 404 가 아니라 {gone:true} 로 받는다
-    if (r.status === 401) { if (window.NexaMenu) NexaMenu.auth401(r, await r.json().catch(() => null)); return false; }
-    if (!r.ok) { setStatus("error", "읽기 실패"); toast("시트를 불러오지 못했습니다 (" + r.status + ")", 6000); return false; }
-    const deck = await r.json();
-    if (deck && deck.gone) return false;  // 판을 받은 뒤 읽기까지의 사이에 지워졌다
-    if (deck.kind !== "sheet") { location.replace(NexaKinds.url({ id: S.id, kind: deck.kind })); return false; }  // 슬라이드 덱이면 편집기로
+    // 읽기·받을지 판정·실행 취소 정리는 공용 뼈대(nexa-doc.js 의 read · accept - 세 편집기가 같은 기준). 다른 종류면 그 편집기로 옮긴다
+    const got = await NexaDoc.read({ base: BASE, id: S.id, keep: keepView, kind: "sheet", toast, setStatus, what: "시트를" });
+    if (!got) return false;
+    const deck = got.deck;
     if (!Array.isArray(deck.sheets) || !deck.sheets.length) deck.sheets = [{ id: "t01", name: "Sheet1", cells: {} }];
     if (!Array.isArray(deck.slides)) deck.slides = [];
     deck.sheets.forEach(normSheet);
     await loadTheme(deck.theme);
     await setupVba(deck);  // VBA 사용자 함수 - recalc 전에
     // 여기부터 끝까지는 기다림 없이 한 번에 - 아래 검사와 S.deck 을 바꾸는 사이에 기다림이 있으면 그때 들어온 편집이 알림 없이 덮여 사라진다(테마·VBA 를 검사 앞으로 옮긴 이유)
-    if (keepView && S.deck && (S.dirty || S.edit || S.saving)) { if (S.dirty && !S.edit) scheduleSave(); return false; }  // 다시 읽는 사이 내가 고쳤다 - 읽은 것을 버린다. 내 저장이 서버에서 합친다
-    if (keepView && S.deck && savedSince()) return false;  // 읽는 사이 고치고 저장까지 끝났다 - 읽은 것은 내 저장 전의 문서(쓰면 방금 넣은 값이 화면에서 사라진다)
+    if (!NexaDoc.accept(S, { keep: keepView, editing: S.edit, savedSince, scheduleSave, hist: HIST, dump: deckJson })) return false;  // 다시 읽는 사이 내가 고쳤다 - 읽은 것을 버린다. 내 저장이 서버에서 합친다
     if (!keepView) S.struct = [];
-    if (keepView && S.deck) HIST.seal(deckJson());  // 밖의 변경을 받는다 - 내 실행 취소에 넣지 않고, 이전 기록은 내 편집만 되돌리게 봉인
-    else { S.undo = []; S.redo = []; }
-    S.version = r.headers.get("X-Deck-Version");
+    S.version = got.version;
     if (!keepView) { const z = +LS.get(`sheetZoom-${S.id}`, 1) || 1; Z = 1; $("#gridIn").style.zoom = ""; if (z !== 1) setTimeout(() => setZoom(z), 0); renderZoom(); }
     S.deck = deck; S.savedJson = deckJson();
     S.dirty = false; S.conflict = false; banner(false);
@@ -1175,7 +1170,7 @@
   }
   function renderToolState() {
     const sh = sheet(), own = cellObj(sh, key(S.cur.r, S.cur.c)), o = effCell(own);
-    for (const t of ["b", "i", "u"]) $(`#tools [data-t="${t}"]`).classList.toggle("on", !!o[t]);
+    NexaFormat.sync($("#tools"), { b: o.b, i: o.i, u: o.u, s: o.strike });  // 공용 글자 서식 단추의 켜짐 표시
     $$('#tools [data-t="al"]').forEach((b) => b.classList.toggle("on", o.align === b.dataset.v));
     $('#tools [data-t="wrap"]').classList.toggle("on", !!o.wrap);
     $('#tools [data-t="merge"]').classList.toggle("on", !!mergeAt(sh, S.cur.r, S.cur.c));
@@ -2110,15 +2105,10 @@
       const risks = window.NexaVBA ? NexaVBA.risks(VB.mods || []) : [];
       if (risks.length) { const pick = await macroAsk(risks); if (!pick) return; macros = pick === "keep"; }
     }
-    const b = $("#exportBtn"); b.disabled = true; const t0 = "내보내기 ▾"; b.textContent = "내보내는 중…";
-    try {
-      const r = await api("POST", `/api/export/${encodeURIComponent(S.id)}${macros ? "" : "?macros=0"}`);
-      if (!r.ok || !r.data || !r.data.url) { toast("내보내기 실패: " + ((r.data && r.data.error) || r.status), 6000); return; }
-      const a = document.createElement("a"); a.href = (r.data.url.startsWith("/") ? BASE : "") + r.data.url; a.download = r.data.name || `${S.deck.title || S.id}.xlsx`;
-      document.body.appendChild(a); a.click(); a.remove();
-      toast(`내보냈습니다: ${r.data.name || "xlsx"}`);
-    } finally { b.disabled = false; b.textContent = t0; }
+    await exporter().run({ query: macros ? "" : "?macros=0", busy: "내보내는 중", ext: ".xlsx" });  // 흐름은 공용 nexa-export.js(슬라이드·페이지와 같다)
   }
+  let EXP = null;
+  const exporter = () => EXP || (EXP = NexaExport.create({ button: $("#exportBtn"), link: $("#dl"), api, base: BASE, toast, id: () => S.id, title: () => S.deck && S.deck.title }));
   /** 위험 코드 목록을 보여 주고 고르기 → "keep"(매크로 포함 .xlsm) | "drop"(매크로 빼고 .xlsx) | null(취소) */
   function macroAsk(risks) {
     const d = $("#macroDlg");
@@ -2448,13 +2438,16 @@
       selectRange(g); focusGrid();
     });
     // 서식 줄
+    // 굵게 · 기울임 · 밑줄 · 취소선 - 공용 단추(nexa-format.js). 시트는 글 편집기가 아니라 고른 칸들의 서식을 켜고 끈다(취소선의 칸 속성 이름은 strike)
+    $("#tools").insertAdjacentHTML("afterbegin", NexaFormat.html(["b", "i", "u", "s"], { cls: "ib", attr: (k) => `data-t="${k}"`, title: (k) => (k === "s" ? "취소선 (Ctrl+5)" : "") }));
+    NexaFormat.bind($("#tools"), () => ({ toggle: (k) => { if (S.edit) endEdit(true); toggleStyle(k === "s" ? "strike" : k); } }));
     $("#tools").addEventListener("mousedown", (e) => { if (e.target.closest("button")) e.preventDefault(); });
     $("#tools").addEventListener("click", (e) => {
       const b = e.target.closest("button[data-t]"); if (!b) return;
       if (S.edit) endEdit(true);
       const t = b.dataset.t;
-      if (t === "b" || t === "i" || t === "u") toggleStyle(t);
-      else if (t === "al") { const cur = cellObj(sheet(), key(S.cur.r, S.cur.c)).align; applyStyle({ align: cur === b.dataset.v ? undefined : b.dataset.v }); }
+      if (b.dataset.mark) return;  // 공용 글자 서식 단추 - NexaFormat.bind 가 처리했다
+      if (t === "al") { const cur = cellObj(sheet(), key(S.cur.r, S.cur.c)).align; applyStyle({ align: cur === b.dataset.v ? undefined : b.dataset.v }); }
       else if (t === "wrap") toggleStyle("wrap");
       else if (t === "clearClr") applyStyle({ color: undefined, fill: undefined });
       else if (t === "color" || t === "fill") {  // 공용 색 고르기 창 - 값은 #RRGGBB(대문자 - 전과 같은 꼴). 없음 = 그 색만 지운다

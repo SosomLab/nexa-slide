@@ -220,26 +220,36 @@
       onVersion(v) { if (!v || v.changes == null) return; if (lastVer == null) { lastVer = v.changes; return; } if (v.changes !== lastVer) { lastVer = v.changes; loadChanges(); if (P.tab === "hist") loadHist(); } },
     };
   }
-  /** 옆 패널 폭 조절 - 슬라이드의 오른쪽 패널(#rightSplit)과 같은 기준: 끌어서 240 ~ min(720, 화면 절반) · 두 번 누르면 처음 폭(CSS 의 기본값 392px) · 폭은 브라우저에 기억.
-   *  o: handle(끄는 띠) · panel(폭을 잴 패널) · cssVar(예 "--sideW") · key(기억할 localStorage 키) · onResize(폭이 바뀐 뒤 - 화면을 다시 맞출 때) */
+  /** 패널 크기 조절 띠(세 편집기 공통 기준) - 끌면 바로 반영 · 두 번 누르면 처음 크기(CSS 의 기본값) · 크기는 브라우저에 기억.
+   *  옆 패널의 기준 = 240 ~ min(720, 화면 절반). 슬라이드의 왼쪽 레일 · 아래 패널도 같은 함수를 쓴다(범위만 다르다).
+   *  o: handle(끄는 띠) · panel(크기를 잴 패널) · cssVar(예 "--sideW") · key(기억할 localStorage 키) · onResize(크기가 바뀐 뒤 - 화면을 다시 맞출 때)
+   *     dir(-1 = 오른쪽·아래 패널: 왼쪽·위로 끌면 커진다 - 기본 · 1 = 왼쪽 레일) · axis("x" 폭 - 기본 · "y" 높이)
+   *     min · max(숫자 = 그 값과 화면×ratio 중 작은 쪽 · 함수 = 그 값 그대로) · ratio(기본 0.5) · measure()(지금 크기 - 없으면 panel 의 폭/높이) */
   const SIDE_MIN = 240, SIDE_MAX = 720;
   function resizer(o) {
-    const doc = root.document, de = doc.documentElement;
+    const doc = root.document, de = doc.documentElement, y = o.axis === "y";
     const store = (v) => { try { if (v) root.localStorage.setItem(o.key, String(v)); else root.localStorage.removeItem(o.key); } catch (e) { /* 기억 못 해도 그대로 */ } };
-    const dir = o.dir === 1 ? 1 : -1;  // -1 = 오른쪽 패널(왼쪽으로 끌면 넓어진다 - 기본) · 1 = 왼쪽 레일(오른쪽으로 끌면 넓어진다)
-    const clamp = (w) => Math.round(Math.max(o.min || SIDE_MIN, Math.min(o.max || SIDE_MAX, root.innerWidth * (o.ratio || 0.5), w)));
+    const dir = o.dir === 1 ? 1 : -1;
+    const hi = () => (typeof o.max === "function" ? o.max() : Math.min(o.max || SIDE_MAX, (y ? root.innerHeight : root.innerWidth) * (o.ratio || 0.5)));
+    const clamp = (w) => Math.round(Math.max(o.min || SIDE_MIN, Math.min(hi(), w)));
     const set = (w) => { if (w) de.style.setProperty(o.cssVar, w + "px"); else de.style.removeProperty(o.cssVar); if (o.onResize) o.onResize(); };
+    const size = () => { if (o.measure) return o.measure(); const r = o.panel.getBoundingClientRect(); return y ? r.height : r.width; };
+    const at = (e) => (y ? e.clientY : e.clientX);
     let w0 = 0; try { w0 = +root.localStorage.getItem(o.key) || 0; } catch (e) { w0 = 0; }
     if (w0) de.style.setProperty(o.cssVar, clamp(w0) + "px");
     if (!o.handle) return;
-    o.handle.addEventListener("mousedown", (e) => {
+    let ptrAt = -1e9;
+    const down = (e) => {
+      if (e.type === "pointerdown") ptrAt = e.timeStamp; else if (e.timeStamp - ptrAt < 800) return;  // 같은 누르기의 mousedown - pointerdown 에서 이미 처리했다
       if (e.button !== 0) return;
-      e.preventDefault(); const x0 = e.clientX, start = o.panel.getBoundingClientRect().width; let last = 0;
+      e.preventDefault(); const p0 = at(e), start = size(); let last = 0;
       doc.body.classList.add("splitting");
-      const mv = (ev) => { last = clamp(start + dir * (ev.clientX - x0)); set(last); };
-      const up = () => { root.removeEventListener("mousemove", mv); root.removeEventListener("mouseup", up); doc.body.classList.remove("splitting"); if (last) store(last); };
-      root.addEventListener("mousemove", mv); root.addEventListener("mouseup", up);
-    });
+      const mv = (ev) => { last = clamp(start + dir * (at(ev) - p0)); set(last); };
+      const up = () => { for (const t of ["pointermove", "mousemove"]) root.removeEventListener(t, mv); for (const t of ["pointerup", "mouseup"]) root.removeEventListener(t, up); doc.body.classList.remove("splitting"); if (last) store(last); };
+      for (const t of ["pointermove", "mousemove"]) root.addEventListener(t, mv);
+      for (const t of ["pointerup", "mouseup"]) root.addEventListener(t, up);
+    };
+    o.handle.addEventListener("pointerdown", down); o.handle.addEventListener("mousedown", down);
     o.handle.addEventListener("dblclick", () => { store(0); set(0); });
   }
   root.NexaSide = { mount, esc, resizer };

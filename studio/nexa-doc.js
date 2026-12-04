@@ -1,6 +1,6 @@
 // nexa-doc.js - 문서 뼈대(공용) - 자동 저장의 상태기계. 세 편집기에 따로 있던 save()·scheduleSave() 를 하나로(PG-109 · PG-011).
 //   세 편집기가 같이 쓴다(시트·슬라이드는 작업 저장·구조 변경·action 을 send 훅으로).
-//   NexaDoc.saver(o) → { schedule(), save(force), cancel() }
+//   NexaDoc.saver(o) → { schedule(), save(force), cancel() }   (그 밖: read · accept = 문서 읽기 뼈대 · readMark · stillChanged · follower · history)
 //     o.state      S - deck · version · savedJson · dirty · saving · conflict 를 읽고 쓴다
 //     o.api · setStatus · banner · toast            화면의 공용 도구(nexa-shell)
 //     o.id()       문서 id · o.json() 지금 문서의 JSON 글
@@ -76,6 +76,39 @@
   function readMark(S, again) {
     const at = S.savedAt;
     return () => { if (S.savedAt === at) return false; if (again) setTimeout(again, QUIET + 50); return true; };
+  }
+
+  /** 문서 읽기(세 편집기 공통 기준 - PG-011) - 서버에서 읽어 {deck, version} 을 돌려준다. 받을 수 없으면 null(알림·이동은 여기서 끝낸다).
+   *  o.base · o.id · o.keep(다시 읽기 - 그 사이 지워졌을 수 있어 404 대신 {gone:true} 로 받는다) · o.kind(이 화면의 종류 - 다르면 그 편집기로 옮긴다)
+   *  o.toast · o.setStatus · o.what(알림에 쓸 말 - 조사까지: "덱을" · "시트를" · "문서를")
+   *  규칙: 401 = 로그인 화면으로(NexaMenu.auth401) · 읽기 실패 = 상태 "읽기 실패" + 알림(새로 열 때만 - 다시 읽기는 조용히 다음 번에) · 지워진 문서 = null(판 확인이 '지워진 문서'로 처리한다) */
+  async function read(o) {
+    let r;
+    try { r = await fetch(`${o.base || ""}/api/deck/${encodeURIComponent(o.id)}${o.keep ? "?gone=ok" : ""}`, { cache: "no-store" }); }
+    catch (e) { if (!o.keep) { if (o.setStatus) o.setStatus("error", "읽기 실패"); if (o.toast) o.toast(`${o.what || "문서를"} 불러오지 못했습니다 (서버에 닿지 않음)`, 6000); } return null; }
+    if (r.status === 401) { if (root.NexaMenu && root.NexaMenu.auth401) root.NexaMenu.auth401(r, await r.json().catch(() => null)); return null; }
+    if (!r.ok) { if (!o.keep) { if (o.setStatus) o.setStatus("error", "읽기 실패"); if (o.toast) o.toast(`${o.what || "문서를"} 불러오지 못했습니다 (${r.status})`, 6000); } return null; }
+    const deck = await r.json().catch(() => null);
+    if (!deck || deck.gone) return null;
+    const kind = deck.kind || "deck";
+    if (o.kind && kind !== o.kind) {  // 다른 종류의 문서 - 그 편집기에서 연다(다시 읽기 중이면 그대로 둔다 - 종류는 바뀌지 않는다)
+      if (!o.keep && root.NexaKinds && root.location) root.location.replace(root.NexaKinds.url({ id: o.id, kind }));
+      return null;
+    }
+    return { deck, version: r.headers.get("X-Deck-Version") };
+  }
+
+  /** 읽어 온 문서를 화면에 받아도 되는가(세 편집기 공통 기준) + 실행 취소 기록 정리. **기다림 없이** 부르고 곧바로 S.deck 을 바꾼다 -
+   *  이 검사와 바꾸는 사이에 기다림이 있으면 그때 들어온 편집이 알림 없이 덮여 사라진다.
+   *  o.keep(다시 읽기) · o.editing(글·칸을 고치는 중) · o.savedSince(readMark 가 준 함수) · o.scheduleSave · o.hist(NexaDoc.history) · o.dump()(지금 문서의 JSON 글)
+   *  다시 읽기인데 읽는 사이 내가 고쳤으면(고친 것 · 편집 중 · 저장 중 · 방금 저장) false - 읽은 것을 버린다(내 저장이 서버에서 합친다).
+   *  받을 때: 다시 읽기 = 실행 취소 기록을 봉인(되돌리면 내 편집만 거꾸로) · 새로 열기 = 기록을 비운다 */
+  function accept(S, o) {
+    const again = !!(o.keep && S.deck);
+    if (again && (S.dirty || o.editing || S.saving)) { if (S.dirty && !o.editing && o.scheduleSave) o.scheduleSave(); return false; }
+    if (again && o.savedSince && o.savedSince()) return false;
+    if (again) { if (o.hist) o.hist.seal(o.dump()); } else { S.undo = []; S.redo = []; }
+    return true;
   }
 
   /** 밖의 변경 따라가기(세 편집기 공통 기준) - 판(/api/version)을 보고 "고치는 중이면 저장해 서버에서 합치고, 아니면 다시 읽는다".
@@ -169,6 +202,6 @@
     };
   }
 
-  root.NexaDoc = { saver, stillChanged, readMark, follower, history };
+  root.NexaDoc = { saver, stillChanged, readMark, read, accept, follower, history };
   if (typeof module !== "undefined" && module.exports) module.exports = root.NexaDoc;
 })(typeof window !== "undefined" ? window : globalThis);
