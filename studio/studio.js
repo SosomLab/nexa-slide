@@ -1072,7 +1072,7 @@
       onStatus: (r) => {
         if (!(embed && r.status === 409 && r.data && r.data.needInstall)) return false;  // PowerPoint 는 설치된 글꼴만 넣는다
         const names = r.data.needInstall.map((p) => p.split(/[\\/]/).pop()).join(", ");
-        if (confirm(`PowerPoint 가 글꼴을 넣으려면 작업 공간 글꼴을 이 PC 에 설치해야 합니다(현재 사용자, 관리자 권한 불필요).\n\n${names}\n\n설치하고 계속할까요?`)) setTimeout(() => doExport(true, true), 0);
+        NexaDialog.confirm(`PowerPoint 가 글꼴을 넣으려면 작업 공간 글꼴을 이 PC 에 설치해야 합니다(현재 사용자, 관리자 권한 불필요).\n\n${names}\n\n설치하고 계속할까요?`, { title: "글꼴 설치", ok: "설치하고 계속" }).then((ok) => { if (ok) doExport(true, true); });
         return true;
       },
       done: (d) => (embed ? `글꼴을 넣은 PPTX 를 만들었습니다 - 글꼴 ${(d.typefaces || []).join(", ")} · ${d.sizeKB}KB` : "PPTX 를 만들었습니다 - ⬇ 로 다시 받기 (쓴 글꼴은 out/" + S.id + ".fonts.json 에 기록)"),
@@ -2676,10 +2676,12 @@
   }
   function goSlide(i) { if (!S.deck) return; S.cur = Math.max(0, Math.min(S.deck.slides.length - 1, i)); S.sel = null; S.cell = null; S.chkBox = S.chkBox && S.chkBox.slide === slide().id ? S.chkBox : null; closeMemo(); renderAll(); ensureThumbVisible(S.cur); }
   function dupSlide(i) { snapshot(); const c = clone(S.deck.slides[i]); c.id = newSlideId(); S.deck.slides.splice(i + 1, 0, c); S.cur = i + 1; S.sel = null; afterChange(true); }
-  function delSlide(i) {
+  async function delSlide(i) {
     if (S.deck.slides.length <= 1) return toast("마지막 슬라이드는 지울 수 없습니다");
-    if (!confirm(`슬라이드 ${i + 1}을(를) 지울까요? (Ctrl+Z 로 되돌리기 가능)`)) return;
-    snapshot(); S.deck.slides.splice(i, 1); S.sel = null; afterChange(true);
+    const sl = S.deck.slides[i], did = S.id;  // 물음이 떠 있는 동안 밖의 변경으로 순서가 바뀔 수 있다 - 지울 것은 번호가 아니라 그 슬라이드
+    if (!(await NexaDialog.confirm(`슬라이드 ${i + 1}을(를) 지울까요? (Ctrl+Z 로 되돌리기 가능)`, { title: "슬라이드 삭제", ok: "지우기", danger: true }))) return;
+    const k = S.id === did && sl ? S.deck.slides.findIndex((x) => x.id === sl.id) : -1; if (k < 0 || S.deck.slides.length <= 1) return;
+    snapshot(); S.deck.slides.splice(k, 1); S.sel = null; afterChange(true);
   }
   // ---------------------------------------------------------------- 슬라이드 추가 창 - 목적별 유형(studio/slide_types.json) 또는 레이아웃
   const AD = { tab: "type", group: "", data: null, layouts: null, mode: "add" };
@@ -3013,7 +3015,7 @@
       await shareDlg(location.origin + r.data.url); return;
     }
     if (act === "revoke") {
-      if (!confirm("이 링크를 회수할까요? 받은 사람은 더 이상 열 수 없습니다.")) return;
+      if (!(await NexaDialog.confirm("이 링크를 회수할까요? 받은 사람은 더 이상 열 수 없습니다.", { title: "공유 링크 회수", ok: "회수", danger: true }))) return;
       const r = await hubApi("POST", `/api/share/${encodeURIComponent(b.dataset.id)}`, { action: "revoke" });
       if (!r.ok) { toast("회수하지 못했습니다: " + ((r.data && r.data.error) || r.status), 4000); return; }
       toast("회수했습니다"); await shareDlg();
