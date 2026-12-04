@@ -6,6 +6,327 @@
    "wait": 3000,
    "steps": [
     {
+     "name": "[공용 동작 · 슬라이드] 찾기 옵션 ① 본문을 누르고 Ctrl+F(실제 키) → 찾기 칸 · 옵션 단추 Aa · ab · .* 세 개(모두 꺼짐)",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const e=q(\"#stage\"); e.scrollIntoView({block:'center'}); await w(100); const r=e.getBoundingClientRect(); return JSON.stringify(click(r.left+Math.min(12,r.width/2), r.top+Math.min(12,r.height/2)));",
+     "cdp": [
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "f",
+        "code": "KeyF",
+        "windowsVirtualKeyCode": 70,
+        "modifiers": 2
+       },
+       "wait": 30
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "f",
+        "code": "KeyF",
+        "windowsVirtualKeyCode": 70,
+        "modifiers": 2
+       },
+       "wait": 250
+      }
+     ],
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; await until(()=>q(\"#findDlg .fq\"),3000); await w(300); const b=qa(\"#findDlg .ftg button[data-k]\"); return (b.map(x=>x.dataset.k).join()==='caseSens,word,regex' && b.every(x=>!x.classList.contains('on'))) || JSON.stringify(b.map(x=>[x.dataset.k, x.className]));"
+    },
+    {
+     "name": "  (켜기 단추 실제 클릭)",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const B=(k)=>q(\"#findDlg .ftg\"+' button[data-k=\"'+k+'\"]'); return JSON.stringify(click(...ctr(B('word'))));",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const B=(k)=>q(\"#findDlg .ftg\"+' button[data-k=\"'+k+'\"]'); await w(300); return true;"
+    },
+    {
+     "name": "  ab(단어 단위) 켜고 '글' Enter → 2곳",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; return JSON.stringify(click(...ctr(q(\"#findDlg .fq\"))));",
+     "cdp": [
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "a",
+        "code": "KeyA",
+        "windowsVirtualKeyCode": 65,
+        "modifiers": 2
+       },
+       "wait": 30
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "a",
+        "code": "KeyA",
+        "windowsVirtualKeyCode": 65,
+        "modifiers": 2
+       },
+       "wait": 250
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "Delete",
+        "code": "Delete",
+        "windowsVirtualKeyCode": 46,
+        "modifiers": 0
+       },
+       "wait": 30
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Delete",
+        "code": "Delete",
+        "windowsVirtualKeyCode": 46,
+        "modifiers": 0
+       },
+       "wait": 250
+      },
+      {
+       "method": "Input.insertText",
+       "params": {
+        "text": "글"
+       },
+       "wait": 80
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyDown",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "modifiers": 0,
+        "text": "\r"
+       },
+       "wait": 30
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "modifiers": 0
+       },
+       "wait": 250
+      }
+     ],
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; await w(400); const r=q('#findDlg .fcnt').textContent.trim(); const on=qa(\"#findDlg .ftg button.on\").map(x=>x.dataset.k); return (r===\"2\\uacf3\" && on.join()===\"word\") || JSON.stringify({r, on});"
+    },
+    {
+     "name": "  (끄기 단추 실제 클릭)",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const B=(k)=>q(\"#findDlg .ftg\"+' button[data-k=\"'+k+'\"]'); return JSON.stringify(click(...ctr(B('word'))));",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const B=(k)=>q(\"#findDlg .ftg\"+' button[data-k=\"'+k+'\"]'); await w(300); return true;"
+    },
+    {
+     "name": "  (켜기 단추 실제 클릭)",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const B=(k)=>q(\"#findDlg .ftg\"+' button[data-k=\"'+k+'\"]'); return JSON.stringify(click(...ctr(B('regex'))));",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const B=(k)=>q(\"#findDlg .ftg\"+' button[data-k=\"'+k+'\"]'); await w(300); return true;"
+    },
+    {
+     "name": "  .*(정규식) 켜고 '^둘' Enter → 1곳",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; return JSON.stringify(click(...ctr(q(\"#findDlg .fq\"))));",
+     "cdp": [
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "a",
+        "code": "KeyA",
+        "windowsVirtualKeyCode": 65,
+        "modifiers": 2
+       },
+       "wait": 30
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "a",
+        "code": "KeyA",
+        "windowsVirtualKeyCode": 65,
+        "modifiers": 2
+       },
+       "wait": 250
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "Delete",
+        "code": "Delete",
+        "windowsVirtualKeyCode": 46,
+        "modifiers": 0
+       },
+       "wait": 30
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Delete",
+        "code": "Delete",
+        "windowsVirtualKeyCode": 46,
+        "modifiers": 0
+       },
+       "wait": 250
+      },
+      {
+       "method": "Input.insertText",
+       "params": {
+        "text": "^둘"
+       },
+       "wait": 80
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyDown",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "modifiers": 0,
+        "text": "\r"
+       },
+       "wait": 30
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "modifiers": 0
+       },
+       "wait": 250
+      }
+     ],
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; await w(400); const r=q('#findDlg .fcnt').textContent.trim(); const on=qa(\"#findDlg .ftg button.on\").map(x=>x.dataset.k); return (r===\"1\\uacf3\" && on.join()===\"regex\") || JSON.stringify({r, on});"
+    },
+    {
+     "name": "  .* 켠 채 '(' Enter → '정규식 오류'",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; return JSON.stringify(click(...ctr(q(\"#findDlg .fq\"))));",
+     "cdp": [
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "a",
+        "code": "KeyA",
+        "windowsVirtualKeyCode": 65,
+        "modifiers": 2
+       },
+       "wait": 30
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "a",
+        "code": "KeyA",
+        "windowsVirtualKeyCode": 65,
+        "modifiers": 2
+       },
+       "wait": 250
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "Delete",
+        "code": "Delete",
+        "windowsVirtualKeyCode": 46,
+        "modifiers": 0
+       },
+       "wait": 30
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Delete",
+        "code": "Delete",
+        "windowsVirtualKeyCode": 46,
+        "modifiers": 0
+       },
+       "wait": 250
+      },
+      {
+       "method": "Input.insertText",
+       "params": {
+        "text": "("
+       },
+       "wait": 80
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyDown",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "modifiers": 0,
+        "text": "\r"
+       },
+       "wait": 30
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "modifiers": 0
+       },
+       "wait": 250
+      }
+     ],
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; await w(400); const r=q('#findDlg .fcnt').textContent.trim(); const on=qa(\"#findDlg .ftg button.on\").map(x=>x.dataset.k); return (r==='정규식 오류' && on.join()==='regex') || JSON.stringify({r, on});"
+    },
+    {
+     "name": "  (끄기 단추 실제 클릭)",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const B=(k)=>q(\"#findDlg .ftg\"+' button[data-k=\"'+k+'\"]'); return JSON.stringify(click(...ctr(B('regex'))));",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const B=(k)=>q(\"#findDlg .ftg\"+' button[data-k=\"'+k+'\"]'); await w(300); return true;"
+    },
+    {
+     "name": "  옵션 모두 꺼짐(기억되므로 끈 채로) · 찾기 칸에서 Esc → 찾기 닫힘",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; return JSON.stringify(click(...ctr(q(\"#findDlg .fq\"))));",
+     "cdp": [
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "Escape",
+        "code": "Escape",
+        "windowsVirtualKeyCode": 27,
+        "modifiers": 0
+       },
+       "wait": 30
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Escape",
+        "code": "Escape",
+        "windowsVirtualKeyCode": 27,
+        "modifiers": 0
+       },
+       "wait": 250
+      }
+     ],
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; await w(400); const b=qa(\"#findDlg .ftg button.on\"); const open=!!(q(\"#findDlg .fq\") && q(\"#findDlg .fq\").offsetParent); return (!b.length && !open) || JSON.stringify({on:b.map(x=>x.dataset.k), open});"
+    },
+    {
      "name": "[공용 동작 · 슬라이드] 내보내기 ① 단추 실제 클릭 → 메뉴(서버 응답은 모의 - 0.6초 뒤 성공)",
      "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; await until(()=>window.NexaStudioLink&&window.NexaStudioLink.S.deck,8000); if(!window.__cm){ window.__cm={btn:[],dl:[],posts:[]}; const of=window.fetch; window.__of=of; window.fetch=(u,o)=>{ const s=String(u); if(s.includes('/api/export/')){ window.__cm.posts.push(s.replace(/^.*\\/api\\/export\\//,'')); const m=window.__cmMock; if(m) return new Promise(r=>setTimeout(()=>r(new Response(JSON.stringify(m.body),{status:m.status,headers:{'Content-Type':'application/json'}})),m.ms||600)); } return of(u,o); }; const b=q('#exportBtn'); new MutationObserver(()=>{ const v=(b.disabled?'D':'E')+(b.querySelector('.spin')?'S':''); const a=window.__cm.btn; if(a[a.length-1]!==v) a.push(v); }).observe(b,{childList:true,subtree:true,attributes:true}); const oc=HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click=function(){ if(this.hasAttribute('download')&&this.style.display==='none'){ window.__cm.dl.push(this.getAttribute('download')); return; } return oc.call(this); }; } window.__cm.btn=[]; window.__cm.dl=[]; window.__cm.posts=[]; window.__cmMock={status:200, body:{\"ok\": true, \"url\": \"/out/zzcmslide.pptx?v=1\"}}; return JSON.stringify(click(...ctr(q('#exportBtn'))));",
      "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; await until(()=>qa('.menu button').some(b=>b.textContent.includes(\"PPTX \\ub0b4\\ubcf4\\ub0b4\\uae30 (\\ud3b8\\uc9d1 \\uac00\\ub2a5\\ud55c \\ub3c4\\ud615)\")),3000); return true;"
@@ -464,6 +785,408 @@
    "wait": 3000,
    "steps": [
     {
+     "name": "[공용 동작 · 시트] 찾기 옵션 ① 본문을 누르고 Ctrl+F(실제 키) → 찾기 칸 · 옵션 단추 Aa · ab · .* 세 개(모두 꺼짐)",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const e=q(\"#grid td[data-r=\\\"3\\\"][data-c=\\\"3\\\"]\"); e.scrollIntoView({block:'center'}); await w(100); const r=e.getBoundingClientRect(); return JSON.stringify(click(r.left+Math.min(12,r.width/2), r.top+Math.min(12,r.height/2)));",
+     "cdp": [
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "f",
+        "code": "KeyF",
+        "windowsVirtualKeyCode": 70,
+        "modifiers": 2
+       },
+       "wait": 30
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "f",
+        "code": "KeyF",
+        "windowsVirtualKeyCode": 70,
+        "modifiers": 2
+       },
+       "wait": 250
+      }
+     ],
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; await until(()=>q(\"#fbFind\"),3000); await w(300); const b=qa(\"#fbOpts button[data-k]\"); return (b.map(x=>x.dataset.k).join()==='caseSens,word,regex' && b.every(x=>!x.classList.contains('on'))) || JSON.stringify(b.map(x=>[x.dataset.k, x.className]));"
+    },
+    {
+     "name": "  (켜기 단추 실제 클릭)",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const B=(k)=>q(\"#fbOpts\"+' button[data-k=\"'+k+'\"]'); return JSON.stringify(click(...ctr(B('word'))));",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const B=(k)=>q(\"#fbOpts\"+' button[data-k=\"'+k+'\"]'); await w(300); return true;"
+    },
+    {
+     "name": "  ab(단어 단위) 켜고 '목' Enter → 찾는 내용이 없습니다",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; return JSON.stringify(click(...ctr(q(\"#fbFind\"))));",
+     "cdp": [
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "a",
+        "code": "KeyA",
+        "windowsVirtualKeyCode": 65,
+        "modifiers": 2
+       },
+       "wait": 30
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "a",
+        "code": "KeyA",
+        "windowsVirtualKeyCode": 65,
+        "modifiers": 2
+       },
+       "wait": 250
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "Delete",
+        "code": "Delete",
+        "windowsVirtualKeyCode": 46,
+        "modifiers": 0
+       },
+       "wait": 30
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Delete",
+        "code": "Delete",
+        "windowsVirtualKeyCode": 46,
+        "modifiers": 0
+       },
+       "wait": 250
+      },
+      {
+       "method": "Input.insertText",
+       "params": {
+        "text": "목"
+       },
+       "wait": 80
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyDown",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "modifiers": 0,
+        "text": "\r"
+       },
+       "wait": 30
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "modifiers": 0
+       },
+       "wait": 250
+      }
+     ],
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; await w(400); const r=q('#fbMsg').textContent.trim(); const on=qa(\"#fbOpts button.on\").map(x=>x.dataset.k); return (r===\"\\ucc3e\\ub294 \\ub0b4\\uc6a9\\uc774 \\uc5c6\\uc2b5\\ub2c8\\ub2e4\" && on.join()===\"word\") || JSON.stringify({r, on});"
+    },
+    {
+     "name": "  ab(단어 단위) 켜고 '제목' Enter → 1 / 1",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; return JSON.stringify(click(...ctr(q(\"#fbFind\"))));",
+     "cdp": [
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "a",
+        "code": "KeyA",
+        "windowsVirtualKeyCode": 65,
+        "modifiers": 2
+       },
+       "wait": 30
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "a",
+        "code": "KeyA",
+        "windowsVirtualKeyCode": 65,
+        "modifiers": 2
+       },
+       "wait": 250
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "Delete",
+        "code": "Delete",
+        "windowsVirtualKeyCode": 46,
+        "modifiers": 0
+       },
+       "wait": 30
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Delete",
+        "code": "Delete",
+        "windowsVirtualKeyCode": 46,
+        "modifiers": 0
+       },
+       "wait": 250
+      },
+      {
+       "method": "Input.insertText",
+       "params": {
+        "text": "제목"
+       },
+       "wait": 80
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyDown",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "modifiers": 0,
+        "text": "\r"
+       },
+       "wait": 30
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "modifiers": 0
+       },
+       "wait": 250
+      }
+     ],
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; await w(400); const r=q('#fbMsg').textContent.trim(); const on=qa(\"#fbOpts button.on\").map(x=>x.dataset.k); return (r===\"1 / 1\" && on.join()===\"word\") || JSON.stringify({r, on});"
+    },
+    {
+     "name": "  (끄기 단추 실제 클릭)",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const B=(k)=>q(\"#fbOpts\"+' button[data-k=\"'+k+'\"]'); return JSON.stringify(click(...ctr(B('word'))));",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const B=(k)=>q(\"#fbOpts\"+' button[data-k=\"'+k+'\"]'); await w(300); return true;"
+    },
+    {
+     "name": "  (켜기 단추 실제 클릭)",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const B=(k)=>q(\"#fbOpts\"+' button[data-k=\"'+k+'\"]'); return JSON.stringify(click(...ctr(B('regex'))));",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const B=(k)=>q(\"#fbOpts\"+' button[data-k=\"'+k+'\"]'); await w(300); return true;"
+    },
+    {
+     "name": "  .*(정규식) 켜고 '^제' Enter → 1 / 1",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; return JSON.stringify(click(...ctr(q(\"#fbFind\"))));",
+     "cdp": [
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "a",
+        "code": "KeyA",
+        "windowsVirtualKeyCode": 65,
+        "modifiers": 2
+       },
+       "wait": 30
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "a",
+        "code": "KeyA",
+        "windowsVirtualKeyCode": 65,
+        "modifiers": 2
+       },
+       "wait": 250
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "Delete",
+        "code": "Delete",
+        "windowsVirtualKeyCode": 46,
+        "modifiers": 0
+       },
+       "wait": 30
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Delete",
+        "code": "Delete",
+        "windowsVirtualKeyCode": 46,
+        "modifiers": 0
+       },
+       "wait": 250
+      },
+      {
+       "method": "Input.insertText",
+       "params": {
+        "text": "^제"
+       },
+       "wait": 80
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyDown",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "modifiers": 0,
+        "text": "\r"
+       },
+       "wait": 30
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "modifiers": 0
+       },
+       "wait": 250
+      }
+     ],
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; await w(400); const r=q('#fbMsg').textContent.trim(); const on=qa(\"#fbOpts button.on\").map(x=>x.dataset.k); return (r===\"1 / 1\" && on.join()===\"regex\") || JSON.stringify({r, on});"
+    },
+    {
+     "name": "  .* 켠 채 '(' Enter → '정규식 오류'",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; return JSON.stringify(click(...ctr(q(\"#fbFind\"))));",
+     "cdp": [
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "a",
+        "code": "KeyA",
+        "windowsVirtualKeyCode": 65,
+        "modifiers": 2
+       },
+       "wait": 30
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "a",
+        "code": "KeyA",
+        "windowsVirtualKeyCode": 65,
+        "modifiers": 2
+       },
+       "wait": 250
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "Delete",
+        "code": "Delete",
+        "windowsVirtualKeyCode": 46,
+        "modifiers": 0
+       },
+       "wait": 30
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Delete",
+        "code": "Delete",
+        "windowsVirtualKeyCode": 46,
+        "modifiers": 0
+       },
+       "wait": 250
+      },
+      {
+       "method": "Input.insertText",
+       "params": {
+        "text": "("
+       },
+       "wait": 80
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyDown",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "modifiers": 0,
+        "text": "\r"
+       },
+       "wait": 30
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "modifiers": 0
+       },
+       "wait": 250
+      }
+     ],
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; await w(400); const r=q('#fbMsg').textContent.trim(); const on=qa(\"#fbOpts button.on\").map(x=>x.dataset.k); return (r==='정규식 오류' && on.join()==='regex') || JSON.stringify({r, on});"
+    },
+    {
+     "name": "  (끄기 단추 실제 클릭)",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const B=(k)=>q(\"#fbOpts\"+' button[data-k=\"'+k+'\"]'); return JSON.stringify(click(...ctr(B('regex'))));",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const B=(k)=>q(\"#fbOpts\"+' button[data-k=\"'+k+'\"]'); await w(300); return true;"
+    },
+    {
+     "name": "  옵션 모두 꺼짐(기억되므로 끈 채로) · 찾기 칸에서 Esc → 찾기 닫힘",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; return JSON.stringify(click(...ctr(q(\"#fbFind\"))));",
+     "cdp": [
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "Escape",
+        "code": "Escape",
+        "windowsVirtualKeyCode": 27,
+        "modifiers": 0
+       },
+       "wait": 30
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Escape",
+        "code": "Escape",
+        "windowsVirtualKeyCode": 27,
+        "modifiers": 0
+       },
+       "wait": 250
+      }
+     ],
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; await w(400); const b=qa(\"#fbOpts button.on\"); const open=!!(q(\"#fbFind\") && q(\"#fbFind\").offsetParent); return (!b.length && !open) || JSON.stringify({on:b.map(x=>x.dataset.k), open});"
+    },
+    {
      "name": "[공용 동작 · 시트] 내보내기 ① 단추 실제 클릭 → 메뉴(서버 응답은 모의 - 0.6초 뒤 성공)",
      "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; await until(()=>window.NexaSheet&&window.NexaSheet.S.deck,8000); if(!window.__cm){ window.__cm={btn:[],dl:[],posts:[]}; const of=window.fetch; window.__of=of; window.fetch=(u,o)=>{ const s=String(u); if(s.includes('/api/export/')){ window.__cm.posts.push(s.replace(/^.*\\/api\\/export\\//,'')); const m=window.__cmMock; if(m) return new Promise(r=>setTimeout(()=>r(new Response(JSON.stringify(m.body),{status:m.status,headers:{'Content-Type':'application/json'}})),m.ms||600)); } return of(u,o); }; const b=q('#exportBtn'); new MutationObserver(()=>{ const v=(b.disabled?'D':'E')+(b.querySelector('.spin')?'S':''); const a=window.__cm.btn; if(a[a.length-1]!==v) a.push(v); }).observe(b,{childList:true,subtree:true,attributes:true}); const oc=HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click=function(){ if(this.hasAttribute('download')&&this.style.display==='none'){ window.__cm.dl.push(this.getAttribute('download')); return; } return oc.call(this); }; } window.__cm.btn=[]; window.__cm.dl=[]; window.__cm.posts=[]; window.__cmMock={status:200, body:{\"ok\": true, \"url\": \"/out/zzcmsheet.xlsx?v=1\"}}; return JSON.stringify(click(...ctr(q('#exportBtn'))));",
      "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; await until(()=>qa('.menu button').some(b=>b.textContent.includes(\"\\uc5d1\\uc140 \\ub0b4\\ubcf4\\ub0b4\\uae30 (.xlsx)\")),3000); return true;"
@@ -877,6 +1600,408 @@
    "url": "/studio/page.html?deck=zzcmpage",
    "wait": 3000,
    "steps": [
+    {
+     "name": "[공용 동작 · 페이지] 찾기 옵션 ① 본문을 누르고 Ctrl+F(실제 키) → 찾기 칸 · 옵션 단추 Aa · ab · .* 세 개(모두 꺼짐)",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const e=q(\"#ed > [data-id=\\\"b01\\\"]\"); e.scrollIntoView({block:'center'}); await w(100); const r=e.getBoundingClientRect(); return JSON.stringify(click(r.left+Math.min(12,r.width/2), r.top+Math.min(12,r.height/2)));",
+     "cdp": [
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "f",
+        "code": "KeyF",
+        "windowsVirtualKeyCode": 70,
+        "modifiers": 2
+       },
+       "wait": 30
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "f",
+        "code": "KeyF",
+        "windowsVirtualKeyCode": 70,
+        "modifiers": 2
+       },
+       "wait": 250
+      }
+     ],
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; await until(()=>q(\"#fdFind\"),3000); await w(300); const b=qa(\"#fdOpts button[data-k]\"); return (b.map(x=>x.dataset.k).join()==='caseSens,word,regex' && b.every(x=>!x.classList.contains('on'))) || JSON.stringify(b.map(x=>[x.dataset.k, x.className]));"
+    },
+    {
+     "name": "  (켜기 단추 실제 클릭)",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const B=(k)=>q(\"#fdOpts\"+' button[data-k=\"'+k+'\"]'); return JSON.stringify(click(...ctr(B('word'))));",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const B=(k)=>q(\"#fdOpts\"+' button[data-k=\"'+k+'\"]'); await w(300); return true;"
+    },
+    {
+     "name": "  ab(단어 단위) 켜고 '문' Enter → 없음",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; return JSON.stringify(click(...ctr(q(\"#fdFind\"))));",
+     "cdp": [
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "a",
+        "code": "KeyA",
+        "windowsVirtualKeyCode": 65,
+        "modifiers": 2
+       },
+       "wait": 30
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "a",
+        "code": "KeyA",
+        "windowsVirtualKeyCode": 65,
+        "modifiers": 2
+       },
+       "wait": 250
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "Delete",
+        "code": "Delete",
+        "windowsVirtualKeyCode": 46,
+        "modifiers": 0
+       },
+       "wait": 30
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Delete",
+        "code": "Delete",
+        "windowsVirtualKeyCode": 46,
+        "modifiers": 0
+       },
+       "wait": 250
+      },
+      {
+       "method": "Input.insertText",
+       "params": {
+        "text": "문"
+       },
+       "wait": 80
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyDown",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "modifiers": 0,
+        "text": "\r"
+       },
+       "wait": 30
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "modifiers": 0
+       },
+       "wait": 250
+      }
+     ],
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; await w(400); const r=q('#fdInfo').textContent.trim(); const on=qa(\"#fdOpts button.on\").map(x=>x.dataset.k); return (r===\"\\uc5c6\\uc74c\" && on.join()===\"word\") || JSON.stringify({r, on});"
+    },
+    {
+     "name": "  ab(단어 단위) 켜고 '문단' Enter → 1 / 3",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; return JSON.stringify(click(...ctr(q(\"#fdFind\"))));",
+     "cdp": [
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "a",
+        "code": "KeyA",
+        "windowsVirtualKeyCode": 65,
+        "modifiers": 2
+       },
+       "wait": 30
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "a",
+        "code": "KeyA",
+        "windowsVirtualKeyCode": 65,
+        "modifiers": 2
+       },
+       "wait": 250
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "Delete",
+        "code": "Delete",
+        "windowsVirtualKeyCode": 46,
+        "modifiers": 0
+       },
+       "wait": 30
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Delete",
+        "code": "Delete",
+        "windowsVirtualKeyCode": 46,
+        "modifiers": 0
+       },
+       "wait": 250
+      },
+      {
+       "method": "Input.insertText",
+       "params": {
+        "text": "문단"
+       },
+       "wait": 80
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyDown",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "modifiers": 0,
+        "text": "\r"
+       },
+       "wait": 30
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "modifiers": 0
+       },
+       "wait": 250
+      }
+     ],
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; await w(400); const r=q('#fdInfo').textContent.trim(); const on=qa(\"#fdOpts button.on\").map(x=>x.dataset.k); return (r===\"1 / 3\" && on.join()===\"word\") || JSON.stringify({r, on});"
+    },
+    {
+     "name": "  (끄기 단추 실제 클릭)",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const B=(k)=>q(\"#fdOpts\"+' button[data-k=\"'+k+'\"]'); return JSON.stringify(click(...ctr(B('word'))));",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const B=(k)=>q(\"#fdOpts\"+' button[data-k=\"'+k+'\"]'); await w(300); return true;"
+    },
+    {
+     "name": "  (켜기 단추 실제 클릭)",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const B=(k)=>q(\"#fdOpts\"+' button[data-k=\"'+k+'\"]'); return JSON.stringify(click(...ctr(B('regex'))));",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const B=(k)=>q(\"#fdOpts\"+' button[data-k=\"'+k+'\"]'); await w(300); return true;"
+    },
+    {
+     "name": "  .*(정규식) 켜고 '^둘' Enter → 1 / 1",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; return JSON.stringify(click(...ctr(q(\"#fdFind\"))));",
+     "cdp": [
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "a",
+        "code": "KeyA",
+        "windowsVirtualKeyCode": 65,
+        "modifiers": 2
+       },
+       "wait": 30
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "a",
+        "code": "KeyA",
+        "windowsVirtualKeyCode": 65,
+        "modifiers": 2
+       },
+       "wait": 250
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "Delete",
+        "code": "Delete",
+        "windowsVirtualKeyCode": 46,
+        "modifiers": 0
+       },
+       "wait": 30
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Delete",
+        "code": "Delete",
+        "windowsVirtualKeyCode": 46,
+        "modifiers": 0
+       },
+       "wait": 250
+      },
+      {
+       "method": "Input.insertText",
+       "params": {
+        "text": "^둘"
+       },
+       "wait": 80
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyDown",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "modifiers": 0,
+        "text": "\r"
+       },
+       "wait": 30
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "modifiers": 0
+       },
+       "wait": 250
+      }
+     ],
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; await w(400); const r=q('#fdInfo').textContent.trim(); const on=qa(\"#fdOpts button.on\").map(x=>x.dataset.k); return (r===\"1 / 1\" && on.join()===\"regex\") || JSON.stringify({r, on});"
+    },
+    {
+     "name": "  .* 켠 채 '(' Enter → '정규식 오류'",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; return JSON.stringify(click(...ctr(q(\"#fdFind\"))));",
+     "cdp": [
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "a",
+        "code": "KeyA",
+        "windowsVirtualKeyCode": 65,
+        "modifiers": 2
+       },
+       "wait": 30
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "a",
+        "code": "KeyA",
+        "windowsVirtualKeyCode": 65,
+        "modifiers": 2
+       },
+       "wait": 250
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "Delete",
+        "code": "Delete",
+        "windowsVirtualKeyCode": 46,
+        "modifiers": 0
+       },
+       "wait": 30
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Delete",
+        "code": "Delete",
+        "windowsVirtualKeyCode": 46,
+        "modifiers": 0
+       },
+       "wait": 250
+      },
+      {
+       "method": "Input.insertText",
+       "params": {
+        "text": "("
+       },
+       "wait": 80
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyDown",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "modifiers": 0,
+        "text": "\r"
+       },
+       "wait": 30
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "modifiers": 0
+       },
+       "wait": 250
+      }
+     ],
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; await w(400); const r=q('#fdInfo').textContent.trim(); const on=qa(\"#fdOpts button.on\").map(x=>x.dataset.k); return (r==='정규식 오류' && on.join()==='regex') || JSON.stringify({r, on});"
+    },
+    {
+     "name": "  (끄기 단추 실제 클릭)",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const B=(k)=>q(\"#fdOpts\"+' button[data-k=\"'+k+'\"]'); return JSON.stringify(click(...ctr(B('regex'))));",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const B=(k)=>q(\"#fdOpts\"+' button[data-k=\"'+k+'\"]'); await w(300); return true;"
+    },
+    {
+     "name": "  옵션 모두 꺼짐(기억되므로 끈 채로) · 찾기 칸에서 Esc → 찾기 닫힘",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; return JSON.stringify(click(...ctr(q(\"#fdFind\"))));",
+     "cdp": [
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "Escape",
+        "code": "Escape",
+        "windowsVirtualKeyCode": 27,
+        "modifiers": 0
+       },
+       "wait": 30
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Escape",
+        "code": "Escape",
+        "windowsVirtualKeyCode": 27,
+        "modifiers": 0
+       },
+       "wait": 250
+      }
+     ],
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; await w(400); const b=qa(\"#fdOpts button.on\"); const open=!!(q(\"#fdFind\") && q(\"#fdFind\").offsetParent); return (!b.length && !open) || JSON.stringify({on:b.map(x=>x.dataset.k), open});"
+    },
     {
      "name": "[공용 동작 · 페이지] 내보내기 ① 단추 실제 클릭 → 메뉴(서버 응답은 모의 - 0.6초 뒤 성공)",
      "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; await until(()=>window.NexaPageEditor&&window.NexaPageEditor.S.deck,8000); if(!window.__cm){ window.__cm={btn:[],dl:[],posts:[]}; const of=window.fetch; window.__of=of; window.fetch=(u,o)=>{ const s=String(u); if(s.includes('/api/export/')){ window.__cm.posts.push(s.replace(/^.*\\/api\\/export\\//,'')); const m=window.__cmMock; if(m) return new Promise(r=>setTimeout(()=>r(new Response(JSON.stringify(m.body),{status:m.status,headers:{'Content-Type':'application/json'}})),m.ms||600)); } return of(u,o); }; const b=q('#btnExport'); new MutationObserver(()=>{ const v=(b.disabled?'D':'E')+(b.querySelector('.spin')?'S':''); const a=window.__cm.btn; if(a[a.length-1]!==v) a.push(v); }).observe(b,{childList:true,subtree:true,attributes:true}); const oc=HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click=function(){ if(this.hasAttribute('download')&&this.style.display==='none'){ window.__cm.dl.push(this.getAttribute('download')); return; } return oc.call(this); }; } window.__cm.btn=[]; window.__cm.dl=[]; window.__cm.posts=[]; window.__cmMock={status:200, body:{\"ok\": true, \"url\": \"/out/zzcmpage.docx?v=1\"}}; return JSON.stringify(click(...ctr(q('#btnExport'))));",
