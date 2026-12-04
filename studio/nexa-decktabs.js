@@ -48,13 +48,14 @@
     /** 탭 글·툴팁 - 기본 = (시작 덱 ★) 유형 기호 제목 */
     const tabOf = o.tab || ((d) => ({ text: `${d.start ? "★ " : ""}${kindOf(d).icon} ${d.title || d.id}`, title: `${d.title || d.id} (${unitText(d)}) · id ${d.id}${d.start ? " · 시작 덱" : ""} - 오른쪽 클릭: 제목·복제·시작 덱·삭제` }));
 
+    let moved = false;  // 사용자가 끌기 · 휠 · ‹ › 로 탭 줄을 옮겨 두었다 - 그 뒤로는 폭이 바뀌어도 지금 탭 쪽으로 되돌리지 않는다(지금 덱이 바뀌면 풀린다)
     let shown;  // 마지막으로 '보이게' 맞춘 지금 덱 - 같은 덱이면 다시 그려도 스크롤 자리를 그대로 둔다
     function render() {
       const cur = o.id(), left = nav.scrollLeft;
       nav.innerHTML = decks.map((d) => { const t = tabOf(d); return `<button data-deck="${esc(d.id)}" class="${d.id === cur ? "on" : ""}${d.start ? " start" : ""}" title="${esc(t.title)}">${esc(t.text)}</button>`; }).join("")
         + `<button data-deckadd="1" class="add" title="${esc(T.add || "새 덱 만들기 - 유형(슬라이드·시트·페이지)을 고른다")}">＋</button>`;
       nav.scrollLeft = left;  // 다시 그려도 보던 자리 그대로
-      const reveal = cur !== shown; shown = cur;
+      const reveal = cur !== shown; shown = cur; if (reveal) moved = false;
       requestAnimationFrame(() => fit(reveal));
     }
     /** 탭이 넘치면 ‹ › 를 보이고, reveal 이면(처음 · 지금 덱이 바뀜) 지금 덱 탭이 보이게.
@@ -104,18 +105,20 @@
     if (o.drag !== false) {  // 기본 켬 - 화면마다 옵션으로 켜던 것을 슬라이드에서만 켜 두어 페이지·시트에서는 끌어도 움직이지 않았다
       bar.classList.add("drag");
       nav.addEventListener("pointerdown", (e) => { if (e.button !== 0) return; drag = { x: e.clientX, l: nav.scrollLeft }; dragged = false; });
-      root.addEventListener("pointermove", (e) => { if (!drag) return; const dx = e.clientX - drag.x; if (Math.abs(dx) > 5 && !dragged) { dragged = true; nav.classList.add("dragging"); } if (dragged) { nav.scrollLeft = drag.l - dx; arrows(); } });
+      root.addEventListener("pointermove", (e) => { if (!drag) return; const dx = e.clientX - drag.x; if (Math.abs(dx) > 5 && !dragged) { dragged = true; nav.classList.add("dragging"); } if (dragged) { nav.scrollLeft = drag.l - dx; moved = true; arrows(); } });
       root.addEventListener("pointerup", () => { if (!drag) return; drag = null; nav.classList.remove("dragging"); if (dragged) setTimeout(() => { dragged = false; }, 0); });
     }
-    if (o.wheel !== false) nav.addEventListener("wheel", (e) => { if (nav.scrollWidth > nav.clientWidth && !e.shiftKey && Math.abs(e.deltaY) > Math.abs(e.deltaX)) { nav.scrollLeft += e.deltaY; arrows(); e.preventDefault(); } }, { passive: false });
+    if (o.wheel !== false) nav.addEventListener("wheel", (e) => { if (nav.scrollWidth > nav.clientWidth && !e.shiftKey && Math.abs(e.deltaY) > Math.abs(e.deltaX)) { nav.scrollLeft += e.deltaY; moved = true; arrows(); e.preventDefault(); } }, { passive: false });
     bar.addEventListener("click", (e) => {
       const b = e.target.closest("[data-dk]"); if (!b) return;
       if (b.dataset.dk === "list") o.openMenu(b, root.NexaNewDoc.menu({ decks, id: o.id(), go: o.go, make: o.make }));
-      else nav.scrollBy({ left: (b.dataset.dk === "prev" ? -1 : 1) * Math.max(120, nav.clientWidth * 0.7), behavior: "smooth" });
+      else { moved = true; nav.scrollBy({ left: (b.dataset.dk === "prev" ? -1 : 1) * Math.max(120, nav.clientWidth * 0.7), behavior: "smooth" }); }
     });
-    root.addEventListener("resize", () => requestAnimationFrame(fit));
+    // 폭이 바뀌면 ‹ › 를 다시 맞추고, 사용자가 옮겨 두지 않았으면 지금 탭도 다시 보이게(처음 그릴 때는 머리줄 폭이 아직 덜 정해져 있다).
+    //   rAF(fit) 은 rAF 시각이 reveal 로 들어가 옮겨 둔 자리까지 늘 튕겼다
+    root.addEventListener("resize", () => requestAnimationFrame(() => fit(!moved)));
     // 창 크기는 그대로인데 탭 줄만 좁아지거나 넓어질 때(머리줄의 다른 칩·단추가 나중에 채워진다 - 판 · 쪽 수 · 세션 칩 등)도 지금 덱 탭이 보이게 다시 맞춘다
-    if (root.ResizeObserver) { let w0 = -1; new root.ResizeObserver(() => { const w = nav.clientWidth; if (w !== w0) { w0 = w; requestAnimationFrame(fit); } }).observe(nav); }
+    if (root.ResizeObserver) { let w0 = -1; new root.ResizeObserver(() => { const w = nav.clientWidth; if (w !== w0) { w0 = w; requestAnimationFrame(() => fit(!moved)); } }).observe(nav); }
     if (Array.isArray(o.decks)) setList(o.decks); else refresh();
     return {
       refresh, render, set: setList, decks: () => decks,

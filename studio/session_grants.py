@@ -5,6 +5,7 @@
     python3 studio/session_grants.py source add <폴더> | rm <폴더>   [-W …]
     python3 studio/session_grants.py tool add <이름> --cwd <폴더> [--args] [--pin <파일> …] -- <명령> [인자 …]   [-W …]
     python3 studio/session_grants.py tool repin <이름> | rm <이름>   [-W …]
+    화면: 시작 페이지 작업 공간 줄의 [세션 권한] 창(관리자) - 같은 함수(apply · view)를 서버 API /api/session-grants 가 부른다
     (작업 공간 안에서는 python3 nexa.py session_grants … - 웹 세션 안에서는 거절된다)
 
 등록은 **작업 공간 밖**(사용자 폴더 hub/.studio/wsgrants/<작업 공간 키>.json)에 둔다 - 작업 공간 파일(nexa-slide.json)은 세션의 손이 닿는 곳이라
@@ -95,6 +96,71 @@ def _pins(cmd, cwd, extra):
     return pins
 
 
+def split_cmd(text):
+    """명령 한 줄 → 인자 목록. 큰따옴표로 묶은 것은 한 인자(공백 포함 경로). 셸 문법(| > & ;)은 뜻이 없다 - 셸을 거치지 않는다."""
+    out, cur, q, had = [], "", False, False
+    for ch in str(text or "").strip():
+        if ch == '"':
+            q = not q
+            had = True
+        elif ch.isspace() and not q:
+            if cur or had:
+                out.append(cur)
+            cur, had = "", False
+        else:
+            cur += ch
+    if cur or had:
+        out.append(cur)
+    return out
+
+
+def view(ws):
+    """화면·CLI 가 보이는 등록 상태 - {workspace, file, sources: [{path, exists}], tools: [{name, cmd, cwd, args, pins, changed}]}"""
+    d = load(ws)
+    return {"workspace": str(Path(ws).resolve()), "file": str(_file(ws)),
+            "sources": [{"path": p, "exists": Path(p).is_dir()} for p in d["sources"]],
+            "tools": [{"name": n, "cmd": list(t.get("cmd") or []), "cwd": t.get("cwd") or "", "args": bool(t.get("args")),
+                       "pins": sorted((t.get("pins") or {}).keys()), "changed": changed_pins(t)} for n, t in d["tools"].items()]}
+
+
+def apply(ws, op):
+    """등록을 바꾼다(화면 API · CLI 공용) - op = {"op": "source-add"|"source-rm"|"tool-add"|"tool-rm"|"tool-repin", path · name · cmd(목록 또는 한 줄) · cwd · args · pins}.
+    잘못된 값은 ValueError. 바꾼 뒤의 view(ws) 를 돌려준다."""
+    ws = Path(ws).resolve()
+    if not (ws / "nexa-slide.json").is_file():
+        raise ValueError(f"작업 공간이 아니다(nexa-slide.json 없음): {ws}")
+    d, kind = load(ws), str(op.get("op") or "")
+    if kind in ("source-add", "source-rm"):
+        if not str(op.get("path") or "").strip():
+            raise ValueError("폴더 경로를 준다")
+        p = str(check_source(op["path"])) if kind == "source-add" else str(Path(op["path"]).expanduser().resolve())
+        d["sources"] = [x for x in d["sources"] if x != p] + ([p] if kind == "source-add" else [])
+    elif kind in ("tool-add", "tool-rm", "tool-repin"):
+        name = str(op.get("name") or "").strip()
+        if not name or not name.replace("_", "").replace("-", "").isalnum() or len(name) > 40:
+            raise ValueError("도구 이름은 영문·숫자·_·- 만(40자 안)")
+        if kind == "tool-rm":
+            d["tools"].pop(name, None)
+        elif kind == "tool-repin":
+            tl = d["tools"].get(name)
+            if not tl:
+                raise ValueError(f"없는 도구: {name}")
+            tl["pins"] = {p: sha(p) for p in tl.get("pins") or {}}
+        else:
+            cmd = op.get("cmd")
+            cmd = split_cmd(cmd) if isinstance(cmd, str) else [str(x) for x in (cmd or [])]
+            if not cmd:
+                raise ValueError("명령을 준다(예: python tools/rescan_sources.py)")
+            cwd = Path(str(op.get("cwd") or ws)).expanduser().resolve()
+            if not cwd.is_dir():
+                raise ValueError(f"실행 폴더가 없다: {cwd}")
+            d["tools"][name] = {"cmd": cmd, "cwd": str(cwd), "args": bool(op.get("args")), "pins": _pins(cmd, cwd, [str(x) for x in (op.get("pins") or []) if str(x).strip()])}
+    else:
+        raise ValueError(f"모르는 작업: {kind}")
+    save(ws, d)
+    return view(ws)
+
+
 def main(argv=None):
     for st in (sys.stdout, sys.stderr):
         try:
@@ -127,32 +193,16 @@ def main(argv=None):
     ws = Path(a.workspace).resolve()
     if not (ws / "nexa-slide.json").is_file():
         sys.exit(f"작업 공간이 아니다(nexa-slide.json 없음): {ws}")
-    d = load(ws)
-    try:
+    try:  # 등록은 화면 API 와 같은 함수(apply)로
         if a.cmd == "source":
-            p = str(check_source(a.path)) if a.op == "add" else str(Path(a.path).expanduser().resolve())
-            d["sources"] = [x for x in d["sources"] if x != p] + ([p] if a.op == "add" else [])
-            save(ws, d)
+            apply(ws, {"op": "source-" + a.op, "path": a.path})
         elif a.cmd == "tool":
-            if not a.name.replace("_", "").replace("-", "").isalnum():
-                raise ValueError("도구 이름은 영문·숫자·_·- 만")
-            if a.op == "rm":
-                d["tools"].pop(a.name, None)
-            elif a.op == "repin":
-                tl = d["tools"].get(a.name)
-                if not tl:
-                    raise ValueError(f"없는 도구: {a.name}")
-                tl["pins"] = {p: sha(p) for p in tl.get("pins") or {}}
-            else:
-                if not rest:
-                    raise ValueError("명령을 준다: … tool add <이름> --cwd <폴더> -- <명령> [인자 …]")
-                cwd = Path(a.cwd or ws).expanduser().resolve()
-                if not cwd.is_dir():
-                    raise ValueError(f"실행 폴더가 없다: {cwd}")
-                d["tools"][a.name] = {"cmd": rest, "cwd": str(cwd), "args": bool(a.args), "pins": _pins(rest, cwd, a.pin)}
-            save(ws, d)
+            if a.op == "add" and not rest:
+                raise ValueError("명령을 준다: … tool add <이름> --cwd <폴더> -- <명령> [인자 …]")
+            apply(ws, {"op": "tool-" + a.op, "name": a.name, "cmd": rest, "cwd": a.cwd, "args": a.args, "pins": a.pin})
     except (ValueError, OSError) as e:
         sys.exit(str(e))
+    d = load(ws)
     print(f"작업 공간: {ws}\n등록 파일: {_file(ws)}")
     print("추가 읽기 폴더:" + ("" if d["sources"] else " (없음)"))
     for p in d["sources"]:

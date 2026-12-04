@@ -17,7 +17,8 @@ engine-request #33(추가 읽기 폴더 · 도구 실행)을 열기 전에 그 �
 
 ## 2. 추가 읽기 폴더 · 도구 실행(engine-request #33)
 
-- 등록(관리자 · 터미널): `python nexa.py session_grants source add <폴더>` · `tool add <이름> --cwd <폴더> [--args] [--pin <파일>] -- <명령> [인자 …]` · `tool repin <이름>` · `list`(엔진 쪽 `studio/session_grants.py` 는 `-W <작업 공간>` 을 하위 명령 앞이나 뒤에 - 0.25.134). 등록 파일은 작업 공간 밖 `<사용자 폴더>/hub/.studio/wsgrants/<작업 공간 키>.json`. 웹 세션 안에서는 거절된다.
+- 등록(관리자 · 시작 페이지 🔑 [세션 권한] 창 - 0.25.138 · fbcc7d0 · 또는 터미널): `python nexa.py session_grants source add <폴더>` · `tool add <이름> --cwd <폴더> [--args] [--pin <파일>] -- <명령> [인자 …]` · `tool repin <이름>` · `list`(엔진 쪽 `studio/session_grants.py` 는 `-W <작업 공간>` 을 하위 명령 앞이나 뒤에 - 0.25.134). 등록 파일은 작업 공간 밖 `<사용자 폴더>/hub/.studio/wsgrants/<작업 공간 키>.json`. 웹 세션 안에서는 거절된다.
+- 등록 화면 API: `GET/POST /api/session-grants`(`server.py` `_grants_ws` - 관리자만 · 일반 사용자 403 `grants.denied` · 대상 = `path` 의 작업 공간(`nexa-slide.json` 있어야) · 잘못된 값 400 `grants.rejected:<작업>`). 화면 · CLI 가 같은 `session_grants.apply · view · split_cmd`(명령 한 줄은 셸 없이 나눔 - 큰따옴표만 묶음). 시험 = session_grants_test ④⑤.
 - 열기: 전역 설정 '추가 읽기 폴더 허용'(`sessionAllowSources`) · '도구 실행 허용'(`sessionAllowTools`)을 관리자가 켜고, 세션 시작 창에서 세션마다 체크한다(관리자만 · claude 만). 등록이 없으면 시작을 거절한다.
 - 추가 폴더: `--add-dir` + Read allow + Edit/Write deny. 세션 환경 `NEXA_SLIDE_SOURCES`.
 - 도구: `nexa.py tool <이름>` 으로만(셸 없이 · 등록한 폴더에서). 세션에 '도구 실행' 권한이 있는지는 환경 변수가 아니라 **작업 공간 서버에 물어** 정한다. 고정 파일(등록 때 sha256)이 달라지면 거절. 접근 로그 `tool.run:<이름>[:rc=N]`(allow · deny).

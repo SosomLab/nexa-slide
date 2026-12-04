@@ -41,6 +41,9 @@
   #reqFilter { display: flex; gap: 6px; padding: 8px 14px 4px; align-items: center; }
   #reqList { flex: 1; overflow-y: auto; padding: 4px 10px 30px; } #reqList .req { cursor: pointer; } #reqList .req:hover { box-shadow: 0 0 0 1px var(--line); }
   #reqHint .warn { color: var(--warn); }
+  #ed > [data-req] { box-shadow: -3px 0 0 #E0A100; }  /* 요청이 걸린 문단(대기) - 시트의 요청 테두리와 같은 색 */
+  #ed > [data-req="draft"] { box-shadow: -3px 0 0 #E5484D; }  /* 모아 둔 요청(아직 안 보냄) */
+  #ed > [data-req="working"] { box-shadow: -3px 0 0 var(--info); }  /* AI 처리 중 */
   #ed > .req-on { box-shadow: -3px 0 0 var(--accent); }  /* 요청 대상으로 잡힌 블록 표시(요청 칸에 초점이 있을 때) */
   .sp { flex: 1; }
   header select { font: inherit; padding: 3px 4px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
@@ -164,7 +167,7 @@
     body.print-sheets .pg-paperclone { margin-left: 0 !important; margin-right: 0 !important; zoom: 1 !important; }
     body.print-sheets .pg-break.page { break-after: auto; }
     body.print-sheets .pg-between { display: none; }
-    .pg-obj.sel { outline: none; } #ed > .req-on { box-shadow: none; } #ed > .chg-on, .pg-obj.chg-on { outline: none; }
+    .pg-obj.sel { outline: none; } #ed > .req-on, #ed > [data-req] { box-shadow: none; } #ed > .chg-on, .pg-obj.chg-on { outline: none; }
     #ed .pg-table.pg-noborder td, #ed .pg-table.pg-noborder th { border-color: transparent; } #ed .pg-table.pg-innerv td + td { border-left: .5pt solid #8a8a8a; }
   }
 </style>

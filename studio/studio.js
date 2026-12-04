@@ -219,7 +219,7 @@
     if (!(await loadDeck(S.id, true))) return;  // loadDeck 가 원장도 다시 불러온다. 읽지 않았으면(읽는 사이 고쳤다 · 그 사이 지워졌다) 알리지 않는다
     const g = SIDE && SIDE.P.changes.find((x) => !SIDE.isMine(x));
     if (g && g.last > SIDE.seen()) notice(`${msg} - ${ORG[g.origin] || g.origin}${g.confidence === "inferred" ? "(추정)" : ""} · ${SIDE.chgSummary(g.summary) || "덱 설정"}. 되돌리려면 변경 탭에서(Ctrl+Z 는 내 편집만 되돌립니다).`, [{ act: "changes", label: "변경 보기", primary: true }]);
-    else toast(msg + " (바뀐 내용 없음)");
+    else if (!(S.selfChange && Date.now() - S.selfChange < 5000)) toast(msg + " (바뀐 내용 없음)");
   }
 
   // 덱 목록·설정·엔진 변경 감지 - 지금 보는 슬라이드와 상관없이 머리 아래 안내 띠로 알린다.
@@ -268,7 +268,7 @@
     TABS = NexaDeckTabs.mount({ host: "#deckBar", api, toast, openMenu, decks: S.decks, onList: (l) => { S.decks = l; },
       ids: { list: "deckList", prev: "deckPrev", next: "deckNext", nav: "deckTabs" },  // 끌기 · 휠 · 탭 글(★ 종류 기호 제목) · 안내 문구 = 공용 기본(페이지·시트와 같다)
       id: () => S.id, go: (d) => switchDeck(d.id), make: () => deckNew(),
-      retitled: (t) => { S.deck.title = t; S.savedJson = deckJson(); },
+      retitled: (t) => { S.deck.title = t; S.savedJson = deckJson(); S.selfChange = Date.now(); },  // 곧 판이 바뀌어 다시 읽는다 - 내가 한 일이니 알림은 띄우지 않는다(시트·페이지와 같다)
       beforeCopy: async (id) => { if (S.dirty && S.id === id) await save(); },  // 고치던 덱을 복제 - 편집까지 복제되게 먼저 저장
       beforeGone: () => { S.goneId = S.id; }, goneFailed: () => { S.goneId = null; },  // 지우는 중인 덱 - 폴링이 지운 id 로 다시 읽지 않게
       gone: async (next) => { if (!next) location.href = BASE + "/studio/home.html"; else if (NexaKinds.of(next).kind !== "deck") location.href = NexaKinds.url(next); else await loadDeck(next.id); } });
@@ -568,13 +568,12 @@
     const body = { action: "add", status: "draft", slide: slide().id, element: S.memo.element || null, text: t || "(첨부 참고)" };
     if (S.memo.region) body.region = S.memo.region;
     if (S.memo.elements) body.elements = S.memo.elements;  // 여러 요소 - 첫 요소는 element 에도(옛 세션·표시 호환)
-    if (ATT.memo.length) body.attachments = ATT.memo;
-    const r = await api("POST", `/api/requests/${S.id}`, body);
-    if (!r.ok) { toast("메모를 저장하지 못했습니다"); return; }
+    const r = await RQ.add(body, "memo");  // 공용 요청 모듈 - 첨부(memo 칸)를 싣고, 응답으로 목록·썸네일·표시를 다시 그린다(onChange)
+    if (!r) return;
     if (S.memo.key) keep(S.memo.key, "");
-    ATT.memo = []; attRender("memo");
-    S.reqs = r.data; S.drawing = null; closeMemo(); afterReqs();
-    toast("메모를 남겼습니다 - 아래 바에서 한꺼번에 보내기");
+    S.drawing = null; closeMemo(); renderMarks();
+    const n = S.reqs.filter((q) => q.status === "draft").length;
+    toast(`모아 두었습니다(${n}개) - 아래 바의 [요청 ${n}개 보내기]로 한꺼번에 보냅니다`, 3500);
   }
 
   // ---------------------------------------------------------------- 세션·요청 관리 - 시트 화면과 같은 뿌리(docs/collab.md 0단계)
@@ -601,22 +600,20 @@
   const attListHtml = RQ.att.listHtml, lbItems = RQ.att.lbItems, attLightbox = RQ.att.lightbox;
   async function sendDrafts() {
     const n = S.reqs.filter((r) => r.status === "draft").length; if (!n) return;
-    const r = await api("POST", `/api/requests/${S.id}`, { action: "send" });
-    if (!r.ok) { toast("보내지 못했습니다"); return; }
-    S.reqs = r.data; afterReqs(); await flushReqs(true);
+    const r = await RQ.post({ action: "send" }, { err: "보내지 못했습니다", flush: true });  // 공용 요청 모듈 - 시트·페이지의 [요청 N개 보내기]와 같은 길
+    if (!r) return;
     toast(S.session && S.session.connected ? `요청 ${n}개를 세션에 보냈습니다` : `요청 ${n}개를 대기로 올렸습니다 - 세션이 연결되면 전달됩니다`, 3500);
   }
   /** 이 슬라이드에 초안이 있으면 그 슬라이드만, 없으면 전체 초안을 지운다(Genspark 와 같은 범위) */
   async function discardDrafts() {
     const here = S.reqs.some((r) => r.status === "draft" && r.slide === slide().id);
-    const r = await api("POST", `/api/requests/${S.id}`, here ? { action: "discard", slide: slide().id } : { action: "discard" });
-    if (r.ok) { S.reqs = r.data; afterReqs(); toast(here ? "이 슬라이드의 메모를 지웠습니다" : "모든 메모를 지웠습니다"); }
+    const r = await RQ.post(here ? { action: "discard", slide: slide().id } : { action: "discard" }, { err: "지우지 못했습니다" });
+    if (r) toast(here ? "이 슬라이드에 모아 둔 요청을 지웠습니다" : "모아 둔 요청을 모두 지웠습니다");
   }
   /** 바로 요청(모드 바 ✨ 버튼) - 초안을 거치지 않고 대기로 올리고 즉시 전달 */
   async function quickRequest(text) {
-    const r = await api("POST", `/api/requests/${S.id}`, { action: "add", status: "open", slide: slide().id, element: null, text });
-    if (!r.ok) { toast("요청하지 못했습니다"); return; }
-    S.reqs = r.data; afterReqs(); await flushReqs(true);
+    const r = await RQ.post({ action: "add", status: "open", slide: slide().id, element: null, text }, { err: "요청하지 못했습니다", flush: true });
+    if (!r) return;
     toast(S.session && S.session.connected ? "세션에 바로 요청했습니다" : "요청을 남겼습니다 - 세션이 연결되면 전달됩니다", 3000);
   }
   function aiFix() {
@@ -1695,6 +1692,7 @@
   }
   function renderReqs() {
     const R = $("#tab-reqs"), s = slide(); if (!s) return;
+    const ta0 = $("#reqText"), had = ta0 && document.activeElement === ta0 ? [ta0.selectionStart, ta0.selectionEnd] : null;  // 통째로 다시 그린다 - 입력 칸의 초점·커서를 기억해 두었다 되살린다
     const open = S.reqs.filter((r) => r.status !== "done").length;
     const c = $("#reqCnt"); c.textContent = open; c.style.display = open ? "" : "none";
     const recent = S.reqs.filter(RQ.recent), older = S.reqs.length - recent.length;
@@ -1710,6 +1708,7 @@
       ${older ? `<div class="hint" style="font-size:11.5px;margin:2px 0 6px">최근 24시간에 진행된 요청과 아직 끝나지 않은 요청만 보입니다 - 이전 것은 [더보기]</div>` : ""}
       ${list.length ? RQ.threadsHtml(list) : `<div class="hint">요청이 없다.</div>`}`;
     attWire($("#reqText"), "tab"); RQ.afterRender();
+    if (had) { const ta = $("#reqText"); ta.focus(); try { ta.setSelectionRange(Math.min(had[0], ta.value.length), Math.min(had[1], ta.value.length)); } catch (e) { /* 그대로 */ } }
   }
   const openReqHist = () => RQ.openHist();
   const fuSend = (id) => RQ.fuSend(id);
@@ -1718,13 +1717,13 @@
     if (b.id === "reqAdd") {
       const t = $("#reqText").value.trim(); if (!t && !ATT.tab.length) return;
       const r = await RQ.add({ action: "add", status: "draft", slide: slide().id, element: null, text: t || "(첨부 참고)" }, "tab");
-      if (r) { keep(S.id + "/" + slide().id, ""); renderReqs(); const n = S.reqs.filter((q) => q.status === "draft").length; toast(`모아 두었습니다(${n}개) - [요청 ${n}개 보내기]로 한꺼번에 보냅니다`, 3500); }
+      if (r) { keep(S.id + "/" + slide().id, ""); renderReqs(); const n = S.reqs.filter((q) => q.status === "draft").length; toast(`모아 두었습니다(${n}개) - [요청 ${n}개 보내기]로 한꺼번에 보냅니다`, 3500); if ($("#reqText")) $("#reqText").focus(); }  // 이어서 적을 수 있게 초점 유지(시트·페이지와 같다)
       return;
     }
     if (b.id === "reqNow") {  // 바로 보내기 - 초안을 거치지 않고 대기로 올려 세션에 전달(시트·페이지와 같은 길)
       const t = $("#reqText").value.trim(); if (!t && !ATT.tab.length) return;
       const r = await RQ.add({ action: "add", status: "open", slide: slide().id, element: null, text: t || "(첨부 참고)" }, "tab", { flush: true });
-      if (r) { keep(S.id + "/" + slide().id, ""); renderReqs(); toast(S.session && S.session.connected ? "요청을 세션에 보냈습니다" : "요청을 남겼습니다 - 세션이 연결되면 전달됩니다"); }
+      if (r) { keep(S.id + "/" + slide().id, ""); renderReqs(); toast(S.session && S.session.connected ? "요청을 세션에 보냈습니다" : "요청을 남겼습니다 - 세션이 연결되면 전달됩니다"); if ($("#reqText")) $("#reqText").focus(); }
       return;
     }
     if (b.id === "reqSend") { await sendDrafts(); return; }

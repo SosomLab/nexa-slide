@@ -50,7 +50,7 @@
       };
       function key(e) {  // window 캡처 - 화면이 document 캡처에 먼저 걸어 둔 리스너(개체 지우기·옮기기 · 시트 단축키)보다도 먼저
         if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(false); return; }
-        if (e.key === "Enter" && !e.isComposing) { if (doc.activeElement && doc.activeElement.dataset.nx === "cancel") return; e.preventDefault(); e.stopPropagation(); close(true); return; }
+        if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); e.stopPropagation(); close(!(doc.activeElement && doc.activeElement.dataset.nx === "cancel")); return; }  // 초점이 [취소]에 있으면 Enter = 취소
         if (e.key === "Tab") {  // 상자 안에서만 돈다
           const f = [...back.querySelectorAll("input, button")], i = f.indexOf(doc.activeElement), n = (i + (e.shiftKey ? f.length - 1 : 1)) % f.length;
           e.preventDefault(); f[i < 0 ? 0 : n].focus();
@@ -62,7 +62,8 @@
       back.addEventListener("click", (e) => { const b = e.target.closest("[data-nx]"); if (b) close(b.dataset.nx === "ok"); });
       root.addEventListener("keydown", key, true);
       doc.body.appendChild(back); open_++;
-      if (inp) { inp.focus(); inp.select(); } else okB.focus();
+      // 처음 초점 - 입력 칸이 있으면 거기, 위험한 확인(지우기 · 배포 · 중지)은 [취소]에(Enter 한 번에 실행되지 않게), 그 밖은 [확인]
+      if (inp) { inp.focus(); inp.select(); } else if (o.danger) back.querySelector('[data-nx="cancel"]').focus(); else okB.focus();
     });
   }
   async function confirm(text, o) {

@@ -2292,6 +2292,47 @@ class H(BaseHTTPRequestHandler):
         with PREVIEW_LOCK:  # 같은 미리보기를 동시에 만들지 않게
             self.hub_call(hub.preview, (q.get("template") or [None])[0], (q.get("starter") or [None])[0], (q.get("lang") or ["ko"])[0], None if HUB else WORKSPACE)
 
+    # ---------- 웹 세션에 열 수 있는 추가 읽기 폴더 · 도구 등록(engine-request #33 의 화면 - session_grants.py 와 같은 함수) ----------
+    def _grants_ws(self, q, b=None):
+        """대상 작업 공간 - ?path= 또는 body.path, 없으면 이 서버의 작업 공간. 관리자가 아니면 403(None)."""
+        if self.role != "admin":  # 등록은 세션의 읽기·실행 범위를 넓힌다 - 전역 스위치와 같은 기준(관리자만)
+            self._event = "grants.denied"
+            self.err(403, "추가 읽기 폴더 · 도구 등록은 관리자만 할 수 있다")
+            return None
+        p = ((b or {}).get("path") or (q.get("path") or [""])[0] or "").strip()
+        ws = Path(p).expanduser() if p else (None if HUB else WORKSPACE)
+        if ws is None or not (ws / "nexa-slide.json").is_file():
+            self.err(400, "작업 공간을 찾지 못했다(path)")
+            return None
+        return ws.resolve()
+
+    def api_get_session_grants(self, _, q):
+        """{ok, workspace, file, sources: [{path, exists}], tools: [{name, cmd, cwd, args, pins, changed}], switches: {sources, tools}}"""
+        ws = self._grants_ws(q)
+        if ws is None:
+            return
+        import session_grants
+        s = hub.load_settings()
+        self.send_json({"ok": True, **session_grants.view(ws), "switches": {"sources": bool(s.get("sessionAllowSources")), "tools": bool(s.get("sessionAllowTools"))}})
+
+    def api_post_session_grants(self, _, q):
+        """{path, op: source-add|source-rm|tool-add|tool-rm|tool-repin, path2(폴더) · name · cmd · cwd · args · pins} → 바꾼 뒤의 상태. 접근 로그에 남긴다."""
+        b = self.body_json() or {}
+        ws = self._grants_ws(q, b)
+        if ws is None:
+            return
+        import session_grants
+        op = {k: b.get(k) for k in ("op", "name", "cmd", "cwd", "args", "pins")}
+        op["path"] = b.get("folder")
+        try:
+            v = session_grants.apply(ws, op)
+        except (ValueError, OSError) as e:
+            self._event = f"grants.rejected:{op.get('op')}"
+            return self.err(400, str(e))
+        self._event = f"grants.{op.get('op')}:{op.get('name') or Path(str(op.get('path') or '')).name}:{ws.parent.name}"
+        s = hub.load_settings()
+        self.send_json({"ok": True, **v, "switches": {"sources": bool(s.get("sessionAllowSources")), "tools": bool(s.get("sessionAllowTools"))}})
+
     def api_post_settings(self, _, q):
         b = self.body_json() or {}
         if any(k in b for k in hub.SESSION_KEYS) and self.role != "admin":  # AI 세션 전역 기본은 관리자만(결정 1)
