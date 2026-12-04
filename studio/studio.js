@@ -1692,6 +1692,7 @@
   }
   function renderReqs() {
     const R = $("#tab-reqs"), s = slide(); if (!s) return;
+    const ta0 = $("#reqText"), had = ta0 && document.activeElement === ta0 ? [ta0.selectionStart, ta0.selectionEnd] : null;  // 통째로 다시 그린다 - 입력 칸의 초점·커서를 기억해 두었다 되살린다
     const open = S.reqs.filter((r) => r.status !== "done").length;
     const c = $("#reqCnt"); c.textContent = open; c.style.display = open ? "" : "none";
     const recent = S.reqs.filter(RQ.recent), older = S.reqs.length - recent.length;
@@ -1707,6 +1708,7 @@
       ${older ? `<div class="hint" style="font-size:11.5px;margin:2px 0 6px">최근 24시간에 진행된 요청과 아직 끝나지 않은 요청만 보입니다 - 이전 것은 [더보기]</div>` : ""}
       ${list.length ? RQ.threadsHtml(list) : `<div class="hint">요청이 없다.</div>`}`;
     attWire($("#reqText"), "tab"); RQ.afterRender();
+    if (had) { const ta = $("#reqText"); ta.focus(); try { ta.setSelectionRange(Math.min(had[0], ta.value.length), Math.min(had[1], ta.value.length)); } catch (e) { /* 그대로 */ } }
   }
   const openReqHist = () => RQ.openHist();
   const fuSend = (id) => RQ.fuSend(id);
