@@ -45,16 +45,20 @@
     /** 탭 글·툴팁 - 기본 = (시작 덱 ★) 유형 기호 제목 */
     const tabOf = o.tab || ((d) => ({ text: `${d.start ? "★ " : ""}${kindOf(d).icon} ${d.title || d.id}`, title: `${d.title || d.id} (${unitText(d)}) · id ${d.id}${d.start ? " · 시작 덱" : ""} - 오른쪽 클릭: 제목·복제·시작 덱·삭제` }));
 
+    let shown;  // 마지막으로 '보이게' 맞춘 지금 덱 - 같은 덱이면 다시 그려도 스크롤 자리를 그대로 둔다
     function render() {
-      const cur = o.id();
+      const cur = o.id(), left = nav.scrollLeft;
       nav.innerHTML = decks.map((d) => { const t = tabOf(d); return `<button data-deck="${esc(d.id)}" class="${d.id === cur ? "on" : ""}${d.start ? " start" : ""}" title="${esc(t.title)}">${esc(t.text)}</button>`; }).join("")
         + `<button data-deckadd="1" class="add" title="${esc(T.add || "새 덱 만들기 - 유형(슬라이드·시트·페이지)을 고른다")}">＋</button>`;
-      requestAnimationFrame(fit);
+      nav.scrollLeft = left;  // 다시 그려도 보던 자리 그대로
+      const reveal = cur !== shown; shown = cur;
+      requestAnimationFrame(() => fit(reveal));
     }
-    /** 탭이 넘치면 ‹ › 를 보이고, 지금 덱 탭이 보이게 */
-    function fit() {
+    /** 탭이 넘치면 ‹ › 를 보이고, reveal 이면(처음 · 지금 덱이 바뀜) 지금 덱 탭이 보이게.
+     *  목록만 바뀐 다시 그리기(다른 창·사람이 덱을 만들거나 지움)와 끄는 중에는 스크롤 자리를 건드리지 않는다 - 끌거나 휠로 옮겨 둔 자리가 튕기던 것 */
+    function fit(reveal) {
       bar.classList.toggle("scroll", nav.scrollWidth > nav.clientWidth + 1);
-      const on = nav.querySelector("button.on"); if (on) { const l = on.offsetLeft - nav.offsetLeft, r = l + on.offsetWidth; if (l < nav.scrollLeft) nav.scrollLeft = l - 8; else if (r > nav.scrollLeft + nav.clientWidth) nav.scrollLeft = r - nav.clientWidth + 8; }
+      const on = reveal && !drag ? nav.querySelector("button.on") : null; if (on) { const l = on.offsetLeft - nav.offsetLeft, r = l + on.offsetWidth; if (l < nav.scrollLeft) nav.scrollLeft = l - 8; else if (r > nav.scrollLeft + nav.clientWidth) nav.scrollLeft = r - nav.clientWidth + 8; }
       arrows();
     }
     function arrows() { prev.disabled = nav.scrollLeft <= 0; next.disabled = nav.scrollLeft + nav.clientWidth >= nav.scrollWidth - 1; }
