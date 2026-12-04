@@ -3172,19 +3172,11 @@
     // 스플리터 셋 - 왼쪽 레일 폭 · 아래 패널 높이 · 오른쪽 패널 폭. 끌면 바로 반영, 두 번 누르면 처음 크기, 값은 브라우저에 기억.
     // 크기가 바뀌면 슬라이드를 새 영역에 맞춰(확대를 "맞춤"으로) 다시 그리고 썸네일도 새 폭에 맞춘다.
     const relayout = () => { if (S.zoom) S.zoom = null; fitThumbs(); fitStage(); };
-    const splitter = (node, cssVar, lsKey, axis, sign, min, max, measure) => {
-      node.addEventListener("pointerdown", (e) => {
-        e.preventDefault(); const p0 = axis === "x" ? e.clientX : e.clientY, v0 = measure();
-        document.body.classList.add("splitting");
-        const mv = (ev) => { const v = Math.max(min(), Math.min(max(), v0 + sign * ((axis === "x" ? ev.clientX : ev.clientY) - p0))); document.documentElement.style.setProperty(cssVar, Math.round(v) + "px"); relayout(); };
-        const up = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); document.body.classList.remove("splitting"); LS.set(lsKey, Math.round(measure())); relayout(); };
-        window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up);
-      });
-      node.addEventListener("dblclick", () => { document.documentElement.style.removeProperty(cssVar); LS.set(lsKey, ""); setTimeout(relayout, 0); });
-    };
-    splitter($("#railSplit"), "--railW", "railW", "x", 1, () => 120, () => Math.min(480, innerWidth * 0.35), () => left.getBoundingClientRect().width);
-    splitter($("#rightSplit"), "--rightW", "rightW", "x", -1, () => 240, () => Math.min(720, innerWidth * 0.5), () => $("#right").getBoundingClientRect().width);
-    splitter($("#bottomSplit"), "--bottomH", "bottomH", "y", -1, () => 72, () => Math.max(132, innerHeight * 0.55), () => $("#bottom .bpanel.on") ? $("#bottom .bpanel.on").getBoundingClientRect().height : 132);
+    // 띠는 공용(nexa-side.js 의 resizer - 시트·페이지의 옆 패널과 같은 함수). 여기는 범위와 "바뀐 뒤 다시 맞추기"만
+    NexaSide.resizer({ handle: $("#railSplit"), panel: left, cssVar: "--railW", key: "nexa-railW", dir: 1, min: 120, max: 480, ratio: 0.35, onResize: relayout });
+    NexaSide.resizer({ handle: $("#rightSplit"), panel: $("#right"), cssVar: "--rightW", key: "nexa-rightW", onResize: relayout });  // 옆 패널의 기준 범위(240 ~ min(720, 화면 절반))
+    NexaSide.resizer({ handle: $("#bottomSplit"), cssVar: "--bottomH", key: "nexa-bottomH", axis: "y", min: 72, max: () => Math.max(132, innerHeight * 0.55), onResize: relayout,
+      measure: () => ($("#bottom .bpanel.on") ? $("#bottom .bpanel.on").getBoundingClientRect().height : 132) });
     // 그 밖의 크기 변화(창 크기·패널 접기·오른쪽 패널 숨기기)도 같은 방식으로 다시 맞춘다
     if (window.ResizeObserver) { let rT = 0; new ResizeObserver(() => { clearTimeout(rT); rT = setTimeout(() => { fitThumbs(); fitStage(); }, 30); }).observe($("#vpEdit")); }
     // 캔버스
