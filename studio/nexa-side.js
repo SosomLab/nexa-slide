@@ -74,7 +74,8 @@
     }
     /** 백업 시점으로 - 확인 → 그 시점 문서를 읽어 화면(o.restore)에 넘긴다. 화면이 실행 취소에 남기고 action restore 로 저장한다 */
     async function restoreFrom(file, label) {
-      if (!confirm(`${label} 시점으로 되돌릴까요? (지금 상태는 기록에 남습니다)`)) return false;
+      const q = `${label} 시점으로 되돌릴까요? (지금 상태는 기록에 남습니다)`;
+      if (!(await (root.NexaDialog ? root.NexaDialog.confirm(q, { title: "되돌리기", ok: "되돌리기" }) : Promise.resolve(confirm(q))))) return false;
       const r = await o.api("GET", `/api/history/${encodeURIComponent(o.id())}?f=${encodeURIComponent(file)}`);
       if (!r.ok || !r.data) { o.toast("기록을 읽지 못했습니다"); return false; }
       if (!(await o.restore(r.data, file))) return false;

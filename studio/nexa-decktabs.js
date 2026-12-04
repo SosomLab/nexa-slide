@@ -13,6 +13,9 @@
    스타일은 이 파일이 싣는다(공용 스타일 PG-012 뒤에 옮긴다) */
 (function (root) {
   "use strict";
+  // 확인·입력은 공용 대화 상자(nexa-dialog.js) - 없는 화면에서는 브라우저 기본 창
+  const sure = (t, o) => (window.NexaDialog ? NexaDialog.confirm(t, o) : Promise.resolve(confirm(t)));
+  const ask = (t, v, o) => (window.NexaDialog ? NexaDialog.prompt(t, v, o) : Promise.resolve(prompt(t, v)));
   const CSS = `
 .nx-deckbar { display: flex; align-items: center; gap: 2px; max-width: 46vw; min-width: 0; }
 .nx-deckbar .dk-list { border: 0; background: var(--tone, #f4f2ee); border-radius: 8px; padding: 5px 9px; color: var(--ink2, #5b564e); font: inherit; font-size: 14px; flex: none; cursor: pointer; }
@@ -72,11 +75,11 @@
       const d = decks.find((x) => x.id === id); if (!d) return;
       o.openMenu(at, [
         { h: `${d.title || d.id} · id ${d.id}` },
-        { label: "제목 바꾸기", act: async () => { const t = (prompt("덱 제목", d.title || "") || "").trim(); if (!t || t === d.title) return; const r = await admin({ action: "retitle", id, title: t }, "제목을 바꿨습니다"); if (r && id === o.id() && o.retitled) o.retitled(t); } },
-        { label: "복제", act: async () => { const t = (prompt("복제한 덱의 제목", `${d.title || d.id} (복사)`) || "").trim(); if (!t) return; if (o.beforeCopy) await o.beforeCopy(id); const r = await admin({ action: "copy", id, title: t }, `복제했습니다: ${t}`); if (r && r.id) o.go({ id: r.id, kind: d.kind }); } },
+        { label: "제목 바꾸기", act: async () => { const t = ((await ask("덱 제목", d.title || "", { title: "제목 바꾸기", ok: "바꾸기" })) || "").trim(); if (!t || t === d.title) return; const r = await admin({ action: "retitle", id, title: t }, "제목을 바꿨습니다"); if (r && id === o.id() && o.retitled) o.retitled(t); } },
+        { label: "복제", act: async () => { const t = ((await ask("복제한 덱의 제목", `${d.title || d.id} (복사)`, { title: "복제", ok: "복제" })) || "").trim(); if (!t) return; if (o.beforeCopy) await o.beforeCopy(id); const r = await admin({ action: "copy", id, title: t }, `복제했습니다: ${t}`); if (r && r.id) o.go({ id: r.id, kind: d.kind }); } },
         { label: d.start ? "시작 덱 해제" : "시작 덱으로", on: !!d.start, act: () => admin({ action: "start", id: d.start ? "" : id }, d.start ? "시작 덱을 해제했습니다" : `시작 덱: ${d.title || d.id}`) }, "-",
         { label: "덱 삭제(휴지통)", act: async () => {
-          if (!confirm(`덱 "${d.title || d.id}" 을 지울까요? decks/.trash/ 로 옮겨지며 요청·기록·첨부·content 도 같이 갑니다.`)) return;
+          if (!(await sure(`덱 "${d.title || d.id}" 을 지울까요? decks/.trash/ 로 옮겨지며 요청·기록·첨부·content 도 같이 갑니다.`, { title: "덱 삭제", ok: "지우기", danger: true }))) return;
           const mine = id === o.id(); if (mine && o.beforeGone) o.beforeGone();
           const r = await admin({ action: "delete", id }, `휴지통으로 옮겼습니다: ${d.title || d.id}`);
           if (!r && mine && o.goneFailed) o.goneFailed();
