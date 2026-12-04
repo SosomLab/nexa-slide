@@ -219,7 +219,7 @@
     if (!(await loadDeck(S.id, true))) return;  // loadDeck 가 원장도 다시 불러온다. 읽지 않았으면(읽는 사이 고쳤다 · 그 사이 지워졌다) 알리지 않는다
     const g = SIDE && SIDE.P.changes.find((x) => !SIDE.isMine(x));
     if (g && g.last > SIDE.seen()) notice(`${msg} - ${ORG[g.origin] || g.origin}${g.confidence === "inferred" ? "(추정)" : ""} · ${SIDE.chgSummary(g.summary) || "덱 설정"}. 되돌리려면 변경 탭에서(Ctrl+Z 는 내 편집만 되돌립니다).`, [{ act: "changes", label: "변경 보기", primary: true }]);
-    else toast(msg + " (바뀐 내용 없음)");
+    else if (!(S.selfChange && Date.now() - S.selfChange < 5000)) toast(msg + " (바뀐 내용 없음)");
   }
 
   // 덱 목록·설정·엔진 변경 감지 - 지금 보는 슬라이드와 상관없이 머리 아래 안내 띠로 알린다.
@@ -268,7 +268,7 @@
     TABS = NexaDeckTabs.mount({ host: "#deckBar", api, toast, openMenu, decks: S.decks, onList: (l) => { S.decks = l; },
       ids: { list: "deckList", prev: "deckPrev", next: "deckNext", nav: "deckTabs" },  // 끌기 · 휠 · 탭 글(★ 종류 기호 제목) · 안내 문구 = 공용 기본(페이지·시트와 같다)
       id: () => S.id, go: (d) => switchDeck(d.id), make: () => deckNew(),
-      retitled: (t) => { S.deck.title = t; S.savedJson = deckJson(); },
+      retitled: (t) => { S.deck.title = t; S.savedJson = deckJson(); S.selfChange = Date.now(); },  // 곧 판이 바뀌어 다시 읽는다 - 내가 한 일이니 알림은 띄우지 않는다(시트·페이지와 같다)
       beforeCopy: async (id) => { if (S.dirty && S.id === id) await save(); },  // 고치던 덱을 복제 - 편집까지 복제되게 먼저 저장
       beforeGone: () => { S.goneId = S.id; }, goneFailed: () => { S.goneId = null; },  // 지우는 중인 덱 - 폴링이 지운 id 로 다시 읽지 않게
       gone: async (next) => { if (!next) location.href = BASE + "/studio/home.html"; else if (NexaKinds.of(next).kind !== "deck") location.href = NexaKinds.url(next); else await loadDeck(next.id); } });

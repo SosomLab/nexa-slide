@@ -579,7 +579,7 @@
     const moved = S.ti !== was.idx || S.cur.r !== was.cur.r || S.cur.c !== was.cur.c;
     if (!moved) { const i = S.deck.sheets.findIndex((s) => s.id === was.ti); S.ti = i >= 0 ? i : 0; S.sel = was.sel; S.cur = was.cur; S.anchor = was.anchor; }
     else if (S.ti >= S.deck.sheets.length) S.ti = 0;
-    renderAll(); if (msg && !(AI.at && Date.now() - AI.at < 5000)) toast(msg);  // 방금 AI 변경 알림을 띄웠으면 그것을 덮지 않는다
+    renderAll(); if (msg && !(AI.at && Date.now() - AI.at < 5000) && !(S.selfChange && Date.now() - S.selfChange < 5000)) toast(msg);  // 방금 AI 변경 알림을 띄웠으면 그것을 덮지 않는다
   }
   // 갱신 - 실시간 연결(nexa-live.js SSE, 동시 편집 2단계)이 살아 있으면 바뀔 때마다 applyVersion 이 바로 불리고, 2초 폴링은 15초 안전망만(편집기와 같다)
   // 판을 보고 "고치는 중이면 저장, 아니면 다시 읽기"는 공용(nexa-doc.js 의 follower · 세 편집기가 같은 기준). 여기는 시트 고유의 일만
@@ -2132,7 +2132,7 @@
   function bindDeckTabs() {
     if (!window.NexaDeckTabs || PREVIEW) return;
     TABS = NexaDeckTabs.mount({ host: "#deckBar", listId: "deckList", api, toast, openMenu, id: () => S.id, go: goDeck, make: newDeck,
-      retitled: (t) => { S.deck.title = t; S.savedJson = deckJson(); $("#titleText").textContent = t; },
+      retitled: (t) => { S.deck.title = t; S.savedJson = deckJson(); $("#titleText").textContent = t; S.selfChange = Date.now(); },  // 곧 판이 바뀌어 다시 읽는다 - 내가 한 일이니 '밖에서 바뀐' 알림은 띄우지 않는다
       beforeGone: () => { stopSave(); S.dirty = false; },  // 지금 덱을 지운다 - 더 저장하지 않는다
       gone: (next) => { location.href = next ? NexaKinds.url(next) : BASE + "/studio/home.html"; } });
   }

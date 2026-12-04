@@ -2499,7 +2499,7 @@
       if (box) { box.focus(); const rg = document.createRange(); rg.selectNodeContents(box); rg.collapse(false); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(rg); }
     }
     $("#docTitle").value = S.deck.title || "";
-    toast("밖에서 바뀐 문서를 다시 불러왔습니다 - 무엇이 바뀌었는지는 변경 탭", 4000);  // 바뀐 블록은 파란 점선으로 표시된다(변경 탭 - 확인함으로 끈다)
+    if (!(S.selfChange && Date.now() - S.selfChange < 5000)) toast("밖에서 바뀐 문서를 다시 불러왔습니다 - 무엇이 바뀌었는지는 변경 탭", 4000);  // 바뀐 블록은 파란 점선으로 표시된다(변경 탭 - 확인함으로 끈다)
   }
   // 실시간 연결(nexa-live.js SSE · 슬라이드·시트와 같다) - 살아 있으면 바뀔 때마다 FOLLOW.apply 가 바로 불리고 3초 폴링은 15초 안전망만. 함께 보는 사람은 머리줄 칩과 문단 왼쪽 띠
   let LIVE = null;
@@ -2531,7 +2531,7 @@
     if (!window.NexaDeckTabs) return;
     if (window.NexaMenu && NexaMenu.mount && $("#menuBtn")) NexaMenu.mount($("#menuBtn"));  // 앱 메뉴(☰) - 슬라이드·시트와 같은 것
     TABS = NexaDeckTabs.mount({ host: "#deckBar", listId: "btnDecks", api, toast, openMenu, id: () => S.id, go: goDeck, make: newDeck,
-      retitled: (t) => { S.deck.title = t; S.savedJson = deckJson(); $("#docTitle").value = t; document.title = `${t} - 페이지`; },
+      retitled: (t) => { S.deck.title = t; S.savedJson = deckJson(); $("#docTitle").value = t; document.title = `${t} - 페이지`; S.selfChange = Date.now(); },  // 곧 판이 바뀌어 다시 읽는다 - 내가 한 일이니 알림은 띄우지 않는다
       beforeGone: () => { S.gone = true; FOLLOW.stop(); stopSave(); },  // 지금 덱을 지운다 - 더 저장하지 않는다
       gone: (next) => { location.href = next ? NexaKinds.url(next) : BASE + "/studio/home.html"; } });
   }
