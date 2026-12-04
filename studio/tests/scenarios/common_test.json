@@ -198,6 +198,94 @@
      "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const T=()=>qa('#toast, .nx-toast').map(e=>e.textContent).join(' / '); const RL=async()=>(await (await fetch('/api/requests/zzcmslide',{cache:'no-store'})).json()).map(x=>x.text+':'+x.status).join(','); const B=q(\"#markSend\"); const shown=!!(B&&B.offsetParent&&B.getBoundingClientRect().width>0); await w(600); if(!(shown && B.textContent.trim()==='요청 2개 보내기')) return JSON.stringify({L:await RL(), bar:shown&&B.textContent}); B.click(); await until(async()=>!(B.offsetParent&&B.getBoundingClientRect().width>0),5000); const L=await RL(); const still=!!(B.offsetParent&&B.getBoundingClientRect().width>0); return (L==='zq1:open,zq2\\nzq3:open,zq4:open' && !still) || JSON.stringify({L, still});"
     },
     {
+     "name": "[공용 동작 · 슬라이드] 요청이 걸린 대상 표시 ① 대상을 실제로 누르고 요청 칸에 'zq5' Enter → 모아 둔 표시가 생김 · 초점이 요청 칸에 남아 이어 친 'zq6' 도 칸에 있음",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const D=()=>qa('.nx-dlg-back').map(e=>e.textContent.trim().replace(/\\s+/g,' ').slice(0,60)); const e=q(\"#stage [data-id=\\\"e1\\\"]\"); e.scrollIntoView({block:'center'}); await w(150); const r=e.getBoundingClientRect(); const a=click(r.left+Math.min(20,r.width/2), r.top+r.height/2); const b=q(\"[data-tab=reqs]\"); if(b && !b.classList.contains('on')) b.click(); await w(300); const t=q('#reqText'); t.scrollIntoView({block:'center'}); await w(100); return JSON.stringify([...a, ...click(...ctr(t))]);",
+     "cdp": [
+      {
+       "method": "Input.insertText",
+       "params": {
+        "text": "zq5"
+       },
+       "wait": 80
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyDown",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "modifiers": 0,
+        "text": "\r"
+       },
+       "wait": 30
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "modifiers": 0
+       },
+       "wait": 300
+      },
+      {
+       "method": "Input.insertText",
+       "params": {
+        "text": "zq6"
+       },
+       "wait": 80
+      }
+     ],
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const D=()=>qa('.nx-dlg-back').map(e=>e.textContent.trim().replace(/\\s+/g,' ').slice(0,60)); const RL=async()=>(await (await fetch('/api/requests/zzcmslide',{cache:'no-store'})).json()).filter(x=>x.status==='draft'); await w(800); const L=await RL(); const M=qa('#marks .mkn').filter(e=>!/open|working/.test(e.className)); const a=document.activeElement; return (L.length===1 && L[0].text==='zq5' && M.length>=1 && a===q('#reqText') && q('#reqText').value==='zq6') || JSON.stringify({L:L.map(x=>[x.text,x.element||x.range||null]), M:M.length, a:a&&(a.id||a.tagName), v:q('#reqText').value});"
+    },
+    {
+     "name": "  ② 다른 탭이 모아 둔 요청을 지우면 표시도 사라짐 · 치던 글 'zq6' · 초점 그대로",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const D=()=>qa('.nx-dlg-back').map(e=>e.textContent.trim().replace(/\\s+/g,' ').slice(0,60)); const RL=async()=>(await (await fetch('/api/requests/zzcmslide',{cache:'no-store'})).json()).filter(x=>x.status==='draft'); const of=window.__of||window.fetch; const s=(await of('/api/requests/zzcmslide',{method:'POST',headers:{'Content-Type':'application/json','X-Nexa-Tab':'zz-common-other'},body:JSON.stringify({action:'discard'})})).status; const gone=await until(()=>qa('#marks .mkn').filter(e=>!/open|working/.test(e.className)).length===0,15000); await w(300); const a=document.activeElement; const L=await RL(); const ok=s===200 && !!gone && L.length===0 && a===q('#reqText') && q('#reqText').value==='zq6'; q('#reqText').value=''; q('#reqText').dispatchEvent(new Event('input',{bubbles:true})); return ok || JSON.stringify({s, gone:!!gone, L:L.length, M:qa('#marks .mkn').filter(e=>!/open|working/.test(e.className)).length, a:a&&(a.id||a.tagName), v:q('#reqText').value});",
+     "timeout": 30000
+    },
+    {
+     "name": "[공용 동작 · 슬라이드] 위험 창 - 'zzcmsheet' 덱 탭 오른쪽 클릭 → '덱 삭제' 실제 클릭 → 처음 초점 = [취소]",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const D=()=>qa('.nx-dlg-back').map(e=>e.textContent.trim().replace(/\\s+/g,' ').slice(0,60)); const b=q('.nx-deckbar nav [data-deck=\"zzcmsheet\"]'); b.scrollIntoView({inline:'center',block:'nearest'}); await w(150); const [X,Y]=ctr(b); return JSON.stringify([P('mouseMoved',X,Y),{method:'Input.dispatchMouseEvent',params:{type:'mousePressed',x:Math.round(X),y:Math.round(Y),button:'right',buttons:2,clickCount:1},wait:40},{method:'Input.dispatchMouseEvent',params:{type:'mouseReleased',x:Math.round(X),y:Math.round(Y),button:'right',buttons:0,clickCount:1},wait:300}]);",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const D=()=>qa('.nx-dlg-back').map(e=>e.textContent.trim().replace(/\\s+/g,' ').slice(0,60)); await until(()=>qa('.menu button').some(b=>b.textContent.includes('덱 삭제')),3000); const it=qa('.menu button').find(b=>b.textContent.includes('덱 삭제')); if(!it) return 'no item'; window.__del=ctr(it); return true;"
+    },
+    {
+     "name": "  (항목 실제 클릭 → 창)",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const D=()=>qa('.nx-dlg-back').map(e=>e.textContent.trim().replace(/\\s+/g,' ').slice(0,60)); return JSON.stringify(click(...window.__del));",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const D=()=>qa('.nx-dlg-back').map(e=>e.textContent.trim().replace(/\\s+/g,' ').slice(0,60)); await until(()=>q('.nx-dlg-back'),3000); const a=document.activeElement; return (!!q('.nx-dlg-back') && !!a && !!a.closest('.nx-dlg-back') && a.textContent.trim()==='취소') || JSON.stringify({dlg:D(), a:a&&a.textContent.trim()});"
+    },
+    {
+     "name": "  바로 Enter → 창 닫힘 · 덱 그대로(지우지 않음)",
+     "cdp": [
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyDown",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "modifiers": 0,
+        "text": "\r"
+       },
+       "wait": 30
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "modifiers": 0
+       },
+       "wait": 300
+      }
+     ],
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const D=()=>qa('.nx-dlg-back').map(e=>e.textContent.trim().replace(/\\s+/g,' ').slice(0,60)); await w(800); const l=await (await fetch('/api/decks',{cache:'no-store'})).json(); const still=l.some(x=>x.id==='zzcmsheet'); return (!q('.nx-dlg-back') && still && !!q('.nx-deckbar nav [data-deck=\"zzcmsheet\"]')) || JSON.stringify({dlg:D(), still});"
+    },
+    {
      "name": "[공용 동작 · 슬라이드] 덱 제목 공용 대화 상자 - 덱 탭 오른쪽 클릭 → '제목 바꾸기' 실제 클릭 → 입력 칸에 지금 제목 · 초점",
      "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const T=()=>qa('#toast, .nx-toast').map(e=>e.textContent).join(' / '); const b=q('.nx-deckbar nav [data-deck=\"zzcmslide\"]'); b.scrollIntoView({inline:'center',block:'nearest'}); await w(150); const [X,Y]=ctr(b); return JSON.stringify([P('mouseMoved',X,Y),{method:'Input.dispatchMouseEvent',params:{type:'mousePressed',x:Math.round(X),y:Math.round(Y),button:'right',buttons:2,clickCount:1},wait:40},{method:'Input.dispatchMouseEvent',params:{type:'mouseReleased',x:Math.round(X),y:Math.round(Y),button:'right',buttons:0,clickCount:1},wait:300}]);",
      "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const T=()=>qa('#toast, .nx-toast').map(e=>e.textContent).join(' / '); await until(()=>qa('.menu button').some(b=>b.textContent.includes('제목 바꾸기')),3000); const it=qa('.menu button').find(b=>b.textContent.includes('제목 바꾸기')); if(!it) return 'no item'; window.__ttl=ctr(it); return true;"
@@ -568,6 +656,94 @@
      "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const T=()=>qa('#toast, .nx-toast').map(e=>e.textContent).join(' / '); const RL=async()=>(await (await fetch('/api/requests/zzcmsheet',{cache:'no-store'})).json()).map(x=>x.text+':'+x.status).join(','); const B=q(\"#reqDraftSend\"); const shown=!!(B&&B.offsetParent&&B.getBoundingClientRect().width>0); await w(600); if(!(shown && B.textContent.trim()==='요청 2개 보내기')) return JSON.stringify({L:await RL(), bar:shown&&B.textContent}); B.click(); await until(async()=>!(B.offsetParent&&B.getBoundingClientRect().width>0),5000); const L=await RL(); const still=!!(B.offsetParent&&B.getBoundingClientRect().width>0); return (L==='zq1:open,zq2\\nzq3:open,zq4:open' && !still) || JSON.stringify({L, still});"
     },
     {
+     "name": "[공용 동작 · 시트] 요청이 걸린 대상 표시 ① 대상을 실제로 누르고 요청 칸에 'zq5' Enter → 모아 둔 표시가 생김 · 초점이 요청 칸에 남아 이어 친 'zq6' 도 칸에 있음",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const D=()=>qa('.nx-dlg-back').map(e=>e.textContent.trim().replace(/\\s+/g,' ').slice(0,60)); const e=q(\"#grid td[data-r=\\\"1\\\"][data-c=\\\"0\\\"]\"); e.scrollIntoView({block:'center'}); await w(150); const r=e.getBoundingClientRect(); const a=click(r.left+Math.min(20,r.width/2), r.top+r.height/2); const b=q(\"[data-stab=reqs]\"); if(b && !b.classList.contains('on')) b.click(); await w(300); const t=q('#reqText'); t.scrollIntoView({block:'center'}); await w(100); return JSON.stringify([...a, ...click(...ctr(t))]);",
+     "cdp": [
+      {
+       "method": "Input.insertText",
+       "params": {
+        "text": "zq5"
+       },
+       "wait": 80
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyDown",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "modifiers": 0,
+        "text": "\r"
+       },
+       "wait": 30
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "modifiers": 0
+       },
+       "wait": 300
+      },
+      {
+       "method": "Input.insertText",
+       "params": {
+        "text": "zq6"
+       },
+       "wait": 80
+      }
+     ],
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const D=()=>qa('.nx-dlg-back').map(e=>e.textContent.trim().replace(/\\s+/g,' ').slice(0,60)); const RL=async()=>(await (await fetch('/api/requests/zzcmsheet',{cache:'no-store'})).json()).filter(x=>x.status==='draft'); await w(800); const L=await RL(); const M=qa('#gridIn .reqBox.draft'); const a=document.activeElement; return (L.length===1 && L[0].text==='zq5' && M.length>=1 && a===q('#reqText') && q('#reqText').value==='zq6') || JSON.stringify({L:L.map(x=>[x.text,x.element||x.range||null]), M:M.length, a:a&&(a.id||a.tagName), v:q('#reqText').value});"
+    },
+    {
+     "name": "  ② 다른 탭이 모아 둔 요청을 지우면 표시도 사라짐 · 치던 글 'zq6' · 초점 그대로",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const D=()=>qa('.nx-dlg-back').map(e=>e.textContent.trim().replace(/\\s+/g,' ').slice(0,60)); const RL=async()=>(await (await fetch('/api/requests/zzcmsheet',{cache:'no-store'})).json()).filter(x=>x.status==='draft'); const of=window.__of||window.fetch; const s=(await of('/api/requests/zzcmsheet',{method:'POST',headers:{'Content-Type':'application/json','X-Nexa-Tab':'zz-common-other'},body:JSON.stringify({action:'discard'})})).status; const gone=await until(()=>qa('#gridIn .reqBox.draft').length===0,15000); await w(300); const a=document.activeElement; const L=await RL(); const ok=s===200 && !!gone && L.length===0 && a===q('#reqText') && q('#reqText').value==='zq6'; q('#reqText').value=''; q('#reqText').dispatchEvent(new Event('input',{bubbles:true})); return ok || JSON.stringify({s, gone:!!gone, L:L.length, M:qa('#gridIn .reqBox.draft').length, a:a&&(a.id||a.tagName), v:q('#reqText').value});",
+     "timeout": 30000
+    },
+    {
+     "name": "[공용 동작 · 시트] 위험 창 - 'zzcmpage' 덱 탭 오른쪽 클릭 → '덱 삭제' 실제 클릭 → 처음 초점 = [취소]",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const D=()=>qa('.nx-dlg-back').map(e=>e.textContent.trim().replace(/\\s+/g,' ').slice(0,60)); const b=q('.nx-deckbar nav [data-deck=\"zzcmpage\"]'); b.scrollIntoView({inline:'center',block:'nearest'}); await w(150); const [X,Y]=ctr(b); return JSON.stringify([P('mouseMoved',X,Y),{method:'Input.dispatchMouseEvent',params:{type:'mousePressed',x:Math.round(X),y:Math.round(Y),button:'right',buttons:2,clickCount:1},wait:40},{method:'Input.dispatchMouseEvent',params:{type:'mouseReleased',x:Math.round(X),y:Math.round(Y),button:'right',buttons:0,clickCount:1},wait:300}]);",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const D=()=>qa('.nx-dlg-back').map(e=>e.textContent.trim().replace(/\\s+/g,' ').slice(0,60)); await until(()=>qa('.menu button').some(b=>b.textContent.includes('덱 삭제')),3000); const it=qa('.menu button').find(b=>b.textContent.includes('덱 삭제')); if(!it) return 'no item'; window.__del=ctr(it); return true;"
+    },
+    {
+     "name": "  (항목 실제 클릭 → 창)",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const D=()=>qa('.nx-dlg-back').map(e=>e.textContent.trim().replace(/\\s+/g,' ').slice(0,60)); return JSON.stringify(click(...window.__del));",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const D=()=>qa('.nx-dlg-back').map(e=>e.textContent.trim().replace(/\\s+/g,' ').slice(0,60)); await until(()=>q('.nx-dlg-back'),3000); const a=document.activeElement; return (!!q('.nx-dlg-back') && !!a && !!a.closest('.nx-dlg-back') && a.textContent.trim()==='취소') || JSON.stringify({dlg:D(), a:a&&a.textContent.trim()});"
+    },
+    {
+     "name": "  바로 Enter → 창 닫힘 · 덱 그대로(지우지 않음)",
+     "cdp": [
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyDown",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "modifiers": 0,
+        "text": "\r"
+       },
+       "wait": 30
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "modifiers": 0
+       },
+       "wait": 300
+      }
+     ],
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const D=()=>qa('.nx-dlg-back').map(e=>e.textContent.trim().replace(/\\s+/g,' ').slice(0,60)); await w(800); const l=await (await fetch('/api/decks',{cache:'no-store'})).json(); const still=l.some(x=>x.id==='zzcmpage'); return (!q('.nx-dlg-back') && still && !!q('.nx-deckbar nav [data-deck=\"zzcmpage\"]')) || JSON.stringify({dlg:D(), still});"
+    },
+    {
      "name": "[공용 동작 · 시트] 덱 제목 공용 대화 상자 - 덱 탭 오른쪽 클릭 → '제목 바꾸기' 실제 클릭 → 입력 칸에 지금 제목 · 초점",
      "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const T=()=>qa('#toast, .nx-toast').map(e=>e.textContent).join(' / '); const b=q('.nx-deckbar nav [data-deck=\"zzcmsheet\"]'); b.scrollIntoView({inline:'center',block:'nearest'}); await w(150); const [X,Y]=ctr(b); return JSON.stringify([P('mouseMoved',X,Y),{method:'Input.dispatchMouseEvent',params:{type:'mousePressed',x:Math.round(X),y:Math.round(Y),button:'right',buttons:2,clickCount:1},wait:40},{method:'Input.dispatchMouseEvent',params:{type:'mouseReleased',x:Math.round(X),y:Math.round(Y),button:'right',buttons:0,clickCount:1},wait:300}]);",
      "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const T=()=>qa('#toast, .nx-toast').map(e=>e.textContent).join(' / '); await until(()=>qa('.menu button').some(b=>b.textContent.includes('제목 바꾸기')),3000); const it=qa('.menu button').find(b=>b.textContent.includes('제목 바꾸기')); if(!it) return 'no item'; window.__ttl=ctr(it); return true;"
@@ -892,6 +1068,94 @@
       }
      ],
      "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const T=()=>qa('#toast, .nx-toast').map(e=>e.textContent).join(' / '); const RL=async()=>(await (await fetch('/api/requests/zzcmpage',{cache:'no-store'})).json()).map(x=>x.text+':'+x.status).join(','); const B=q(\"#reqDraftSend\"); const shown=!!(B&&B.offsetParent&&B.getBoundingClientRect().width>0); await w(600); if(!(shown && B.textContent.trim()==='요청 2개 보내기')) return JSON.stringify({L:await RL(), bar:shown&&B.textContent}); B.click(); await until(async()=>!(B.offsetParent&&B.getBoundingClientRect().width>0),5000); const L=await RL(); const still=!!(B.offsetParent&&B.getBoundingClientRect().width>0); return (L==='zq1:open,zq2\\nzq3:open,zq4:open' && !still) || JSON.stringify({L, still});"
+    },
+    {
+     "name": "[공용 동작 · 페이지] 요청이 걸린 대상 표시 ① 대상을 실제로 누르고 요청 칸에 'zq5' Enter → 모아 둔 표시가 생김 · 초점이 요청 칸에 남아 이어 친 'zq6' 도 칸에 있음",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const D=()=>qa('.nx-dlg-back').map(e=>e.textContent.trim().replace(/\\s+/g,' ').slice(0,60)); const e=q(\"#ed > [data-id=\\\"b02\\\"]\"); e.scrollIntoView({block:'center'}); await w(150); const r=e.getBoundingClientRect(); const a=click(r.left+Math.min(20,r.width/2), r.top+r.height/2); const b=q(\"[data-stab=reqs]\"); if(b && !b.classList.contains('on')) b.click(); await w(300); const t=q('#reqText'); t.scrollIntoView({block:'center'}); await w(100); return JSON.stringify([...a, ...click(...ctr(t))]);",
+     "cdp": [
+      {
+       "method": "Input.insertText",
+       "params": {
+        "text": "zq5"
+       },
+       "wait": 80
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyDown",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "modifiers": 0,
+        "text": "\r"
+       },
+       "wait": 30
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "modifiers": 0
+       },
+       "wait": 300
+      },
+      {
+       "method": "Input.insertText",
+       "params": {
+        "text": "zq6"
+       },
+       "wait": 80
+      }
+     ],
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const D=()=>qa('.nx-dlg-back').map(e=>e.textContent.trim().replace(/\\s+/g,' ').slice(0,60)); const RL=async()=>(await (await fetch('/api/requests/zzcmpage',{cache:'no-store'})).json()).filter(x=>x.status==='draft'); await w(800); const L=await RL(); const M=qa('#ed > [data-req=\"draft\"]'); const a=document.activeElement; return (L.length===1 && L[0].text==='zq5' && M.length>=1 && a===q('#reqText') && q('#reqText').value==='zq6') || JSON.stringify({L:L.map(x=>[x.text,x.element||x.range||null]), M:M.length, a:a&&(a.id||a.tagName), v:q('#reqText').value});"
+    },
+    {
+     "name": "  ② 다른 탭이 모아 둔 요청을 지우면 표시도 사라짐 · 치던 글 'zq6' · 초점 그대로",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const D=()=>qa('.nx-dlg-back').map(e=>e.textContent.trim().replace(/\\s+/g,' ').slice(0,60)); const RL=async()=>(await (await fetch('/api/requests/zzcmpage',{cache:'no-store'})).json()).filter(x=>x.status==='draft'); const of=window.__of||window.fetch; const s=(await of('/api/requests/zzcmpage',{method:'POST',headers:{'Content-Type':'application/json','X-Nexa-Tab':'zz-common-other'},body:JSON.stringify({action:'discard'})})).status; const gone=await until(()=>qa('#ed > [data-req=\"draft\"]').length===0,15000); await w(300); const a=document.activeElement; const L=await RL(); const ok=s===200 && !!gone && L.length===0 && a===q('#reqText') && q('#reqText').value==='zq6'; q('#reqText').value=''; q('#reqText').dispatchEvent(new Event('input',{bubbles:true})); return ok || JSON.stringify({s, gone:!!gone, L:L.length, M:qa('#ed > [data-req=\"draft\"]').length, a:a&&(a.id||a.tagName), v:q('#reqText').value});",
+     "timeout": 30000
+    },
+    {
+     "name": "[공용 동작 · 페이지] 위험 창 - 'zzcmslide' 덱 탭 오른쪽 클릭 → '덱 삭제' 실제 클릭 → 처음 초점 = [취소]",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const D=()=>qa('.nx-dlg-back').map(e=>e.textContent.trim().replace(/\\s+/g,' ').slice(0,60)); const b=q('.nx-deckbar nav [data-deck=\"zzcmslide\"]'); b.scrollIntoView({inline:'center',block:'nearest'}); await w(150); const [X,Y]=ctr(b); return JSON.stringify([P('mouseMoved',X,Y),{method:'Input.dispatchMouseEvent',params:{type:'mousePressed',x:Math.round(X),y:Math.round(Y),button:'right',buttons:2,clickCount:1},wait:40},{method:'Input.dispatchMouseEvent',params:{type:'mouseReleased',x:Math.round(X),y:Math.round(Y),button:'right',buttons:0,clickCount:1},wait:300}]);",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const D=()=>qa('.nx-dlg-back').map(e=>e.textContent.trim().replace(/\\s+/g,' ').slice(0,60)); await until(()=>qa('.menu button').some(b=>b.textContent.includes('덱 삭제')),3000); const it=qa('.menu button').find(b=>b.textContent.includes('덱 삭제')); if(!it) return 'no item'; window.__del=ctr(it); return true;"
+    },
+    {
+     "name": "  (항목 실제 클릭 → 창)",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const D=()=>qa('.nx-dlg-back').map(e=>e.textContent.trim().replace(/\\s+/g,' ').slice(0,60)); return JSON.stringify(click(...window.__del));",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const D=()=>qa('.nx-dlg-back').map(e=>e.textContent.trim().replace(/\\s+/g,' ').slice(0,60)); await until(()=>q('.nx-dlg-back'),3000); const a=document.activeElement; return (!!q('.nx-dlg-back') && !!a && !!a.closest('.nx-dlg-back') && a.textContent.trim()==='취소') || JSON.stringify({dlg:D(), a:a&&a.textContent.trim()});"
+    },
+    {
+     "name": "  바로 Enter → 창 닫힘 · 덱 그대로(지우지 않음)",
+     "cdp": [
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyDown",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "modifiers": 0,
+        "text": "\r"
+       },
+       "wait": 30
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "modifiers": 0
+       },
+       "wait": 300
+      }
+     ],
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const D=()=>qa('.nx-dlg-back').map(e=>e.textContent.trim().replace(/\\s+/g,' ').slice(0,60)); await w(800); const l=await (await fetch('/api/decks',{cache:'no-store'})).json(); const still=l.some(x=>x.id==='zzcmslide'); return (!q('.nx-dlg-back') && still && !!q('.nx-deckbar nav [data-deck=\"zzcmslide\"]')) || JSON.stringify({dlg:D(), still});"
     },
     {
      "name": "[공용 동작 · 페이지] 덱 제목 공용 대화 상자 - 덱 탭 오른쪽 클릭 → '제목 바꾸기' 실제 클릭 → 입력 칸에 지금 제목 · 초점",
