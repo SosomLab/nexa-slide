@@ -214,6 +214,7 @@
     numberNotes();
     pageLines();
     if (SIDE) SIDE.drawMarks();  // 블록 요소가 새로 그려졌다 - 변경 표시를 다시
+    reqMarks();  // 요청이 걸린 문단 표시도
   }
   const blockAt = (id) => blocks().find((b) => b.id === id);
   /** 선택에 걸친 문단들을 fn(문단) → 새 문단으로 바꾼다(목록 단계처럼 문단마다 값이 다른 속성) */
@@ -1903,6 +1904,14 @@
     for (const el of $("#ed").children) el.classList.toggle("req-on", on && ids.includes(el.dataset.id));
   }
   const reqIds = (r) => (Array.isArray(r.elements) && r.elements.length ? r.elements : r.element ? [r.element] : r.slide ? [r.slide] : []);
+  /** 요청이 걸린 문단 표시(data-req = draft | open | working - 왼쪽 띠). 한 문단에 여럿이면 처리 중 > 대기 > 모아 둔 것.
+   *  슬라이드의 요소 표시 · 시트의 범위 테두리와 같은 뜻 - 모아 둔 요청이 어디에 걸렸는지 보인다 */
+  function reqMarks() {
+    const rank = { working: 3, open: 2, draft: 1 }, st = new Map();
+    for (const r of S.reqs || []) { if (!rank[r.status]) continue; for (const id of reqIds(r)) if (!st.has(id) || rank[r.status] > rank[st.get(id)]) st.set(id, r.status); }
+    const TIP = { draft: "모아 둔 요청이 걸린 문단", open: "보낸 요청이 걸린 문단(대기)", working: "AI 가 처리 중인 문단" };
+    for (const el of $("#ed").children) { const s = st.get(el.dataset.id); if (s) { el.dataset.req = s; el.dataset.reqTip = TIP[s]; } else if (el.dataset.req) { delete el.dataset.req; delete el.dataset.reqTip; } }
+  }
   function gotoReq(r) {
     const ids = reqIds(r).filter((id) => blockAt(id)); if (!ids.length) return;
     const el = blockElOf(ids[0]); if (el) el.scrollIntoView({ block: "center", behavior: "smooth" });
@@ -2116,7 +2125,7 @@
       buildBody: () => { const ids = reqBlocks(), body = { slide: ids[0] || null }; if (ids.length) { body.element = ids[0]; if (ids.length > 1) body.elements = ids.slice(0, 50); } return body; },
       beforeSend: async () => { stopSave(); if (S.dirty) await save(); },  // 세션이 지금 화면 내용을 보고 고치게 먼저 저장
       emptyText: () => "최근 요청이 없습니다<br>문단을 고르고 위에 적어 보내세요.",
-      onRender: (info) => { $("#sideBtn").title = "오른쪽 패널 접기/펴기 (Ctrl+\\)" + (info.open ? ` · 열린 AI 요청 ${info.open}건` : ""); railBadgesSoon(); },
+      onRender: (info) => { $("#sideBtn").title = "오른쪽 패널 접기/펴기 (Ctrl+\\)" + (info.open ? ` · 열린 AI 요청 ${info.open}건` : ""); railBadgesSoon(); reqMarks(); },
       onDeckChanged: () => poll(),
     });
     if (!PANEL) return;
