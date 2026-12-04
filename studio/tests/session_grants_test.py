@@ -118,6 +118,10 @@ check("빼기", "scan2" not in reg()["tools"] and reg()["sources"] == [], out(r)
 
 # ③ 권한 규칙
 sys.path.insert(0, str(STUDIO))
+# 이 프로세스 안에서 부르는 agents 도 격리된 사용자 폴더를 읽게 - 안 넣으면 실제 사용자 설정(전역 스위치를 켠 PC)을 읽어 '전역 기본은 꺼짐'이 깨진다
+os.environ.update({k: v for k, v in BASE.items() if k == "NEXA_SLIDE_USER_DIR"})
+for _k in ("NEXA_SLIDE_WORKSPACE", "NEXA_SLIDE_SESSION", "NEXA_SLIDE_USER", "NEXA_SLIDE_HOME", "NEXA_SLIDE_REPO_ROOT", "NEXA_SLIDE_SOURCES"):
+    os.environ.pop(_k, None)
 import agents  # noqa: E402
 
 perms = agents.source_grants({"allow": [], "deny": []}, [SRC])
