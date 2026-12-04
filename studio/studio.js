@@ -1702,7 +1702,7 @@
       <div class="hint">◎ <b>선택</b> 모드에서 요소를 누르거나 ✐ <b>그리기</b> 모드에서 영역을 그려 메모를 단 뒤, 아래 바의 <b>보내기</b>로 한꺼번에 보낸다. 슬라이드 전체 요청은 여기에.</div>
       <textarea id="reqText" data-key="${esc(S.id + "/" + s.id)}" style="min-height:60px;font-family:var(--font);font-size:13px" placeholder="슬라이드 ${S.cur + 1} 전체에 대한 요청 - 예: 이 표를 두 장으로 나눠 줘 (Enter = 모아 두기 · Ctrl+Enter = 바로 보내기 · Shift+Enter = 줄바꿈)">${esc(typed(S.id + "/" + s.id))}</textarea>
       <div class="att" id="reqAtt"></div>
-      <div class="row"><button class="chip sm primary" id="reqAdd" title="모아 두기 (Enter) - 보내지 않고 적어 둔다. 여러 개를 모아 한꺼번에 보내면 한 번에 처리됩니다">모아 두기</button><button class="chip sm" id="reqNow" title="바로 보내기 (Ctrl+Enter) - 이 요청 하나를 지금 세션에 전달">바로 보내기</button>${RQ.attButton("tab")}${drafts ? `<button class="chip sm" id="reqSend" title="모아 둔 요청을 한꺼번에 보낸다">요청 ${drafts}개 보내기</button>` : ""}</div>
+      <div class="row"><button class="chip sm primary" id="reqHold" title="모아 두기 (Enter) - 보내지 않고 적어 둔다. 여러 개를 모아 한꺼번에 보내면 한 번에 처리됩니다">모아 두기</button><button class="chip sm" id="reqSend" title="바로 보내기 (Ctrl+Enter) - 이 요청 하나를 지금 세션에 전달">바로 보내기</button>${RQ.attButton("tab")}${drafts ? `<button class="chip sm" id="reqDraftSend" title="모아 둔 요청을 한꺼번에 보낸다">요청 ${drafts}개 보내기</button>` : ""}</div>
       ${RQ.sessionHint()}</div>
       <div class="row" style="align-items:center"><span class="seg" id="reqFilter"><button data-v="1" class="${S.reqOnlySlide ? "on" : ""}">이 슬라이드</button><button data-v="0" class="${S.reqOnlySlide ? "" : "on"}">최근 (${recent.length})</button></span><span style="flex:1"></span><button class="chip sm" id="reqMore" title="이전 요청까지 모두 찾아보기(편집 화면 위에 뜹니다)">더보기${older ? ` · 이전 ${older}` : ""}</button></div>
       ${older ? `<div class="hint" style="font-size:11.5px;margin:2px 0 6px">최근 24시간에 진행된 요청과 아직 끝나지 않은 요청만 보입니다 - 이전 것은 [더보기]</div>` : ""}
@@ -1714,19 +1714,19 @@
   const fuSend = (id) => RQ.fuSend(id);
   async function onReqClick(e) {
     const b = e.target.closest("button, a"); if (!b) return;
-    if (b.id === "reqAdd") {
+    if (b.id === "reqHold") {
       const t = $("#reqText").value.trim(); if (!t && !ATT.tab.length) return;
       const r = await RQ.add({ action: "add", status: "draft", slide: slide().id, element: null, text: t || "(첨부 참고)" }, "tab");
       if (r) { keep(S.id + "/" + slide().id, ""); renderReqs(); const n = S.reqs.filter((q) => q.status === "draft").length; toast(`모아 두었습니다(${n}개) - [요청 ${n}개 보내기]로 한꺼번에 보냅니다`, 3500); if ($("#reqText")) $("#reqText").focus(); }  // 이어서 적을 수 있게 초점 유지(시트·페이지와 같다)
       return;
     }
-    if (b.id === "reqNow") {  // 바로 보내기 - 초안을 거치지 않고 대기로 올려 세션에 전달(시트·페이지와 같은 길)
+    if (b.id === "reqSend") {  // 바로 보내기 - 초안을 거치지 않고 대기로 올려 세션에 전달(시트·페이지와 같은 길)
       const t = $("#reqText").value.trim(); if (!t && !ATT.tab.length) return;
       const r = await RQ.add({ action: "add", status: "open", slide: slide().id, element: null, text: t || "(첨부 참고)" }, "tab", { flush: true });
       if (r) { keep(S.id + "/" + slide().id, ""); renderReqs(); toast(S.session && S.session.connected ? "요청을 세션에 보냈습니다" : "요청을 남겼습니다 - 세션이 연결되면 전달됩니다"); if ($("#reqText")) $("#reqText").focus(); }
       return;
     }
-    if (b.id === "reqSend") { await sendDrafts(); return; }
+    if (b.id === "reqDraftSend") { await sendDrafts(); return; }
     if (b.closest("#reqFilter")) { S.reqOnlySlide = b.dataset.v === "1"; renderReqs(); return; }
     await RQ.click(e);
   }
@@ -3224,7 +3224,7 @@
     $("#tab-reqs").addEventListener("click", onReqClick);
     $("#tab-reqs").addEventListener("input", (e) => { if (e.target.id === "reqText") keep(e.target.dataset.key, e.target.value); });
     $("#tab-reqs").addEventListener("keydown", (e) => { // 세 편집기 같은 기준: Enter = 모아 두기(초안) · Ctrl+Enter = 바로 보내기 · Shift+Enter = 줄바꿈
-      if (e.target.id === "reqText" && e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $(e.ctrlKey || e.metaKey ? "#reqNow" : "#reqAdd").click(); }
+      if (e.target.id === "reqText" && e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $(e.ctrlKey || e.metaKey ? "#reqSend" : "#reqHold").click(); }
       RQ.keydown(e);  // 후속 입력칸 Enter = 보내기 · Esc = 닫기
     });
     $("#notesTa").addEventListener("input", onNotes);
