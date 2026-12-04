@@ -2476,7 +2476,7 @@
       { id: "right", label: "오른쪽 패널 보이기/숨기기", key: "Ctrl+\\", kw: "panel 패널", run: () => toggleRight() },
       { id: "rail", label: "슬라이드 미리보기 보이기/숨기기", key: "Ctrl+Shift+\\", kw: "rail thumbnail 미리보기 왼쪽", run: () => toggleRail() },
       { id: "zoomFit", label: "화면 맞춤", key: "Ctrl+0", kw: "zoom fit 확대", run: () => setZoom(null) },
-      { id: "find", label: "찾기/바꾸기 (덱 전체)", key: "Ctrl+H", kw: "find replace 찾기 바꾸기 검색", run: () => openFind() },
+      { id: "find", label: "찾기/바꾸기 (덱 전체)", key: "Ctrl+F", kw: "find replace 찾기 바꾸기 검색", run: () => openFind() },
       { id: "import", label: "다른 덱에서 장 가져오기", kw: "import reuse slides 가져오기 다른 덱", run: () => openImportDlg() },
       { id: "fmtcopy", label: "서식 복사", key: "Ctrl+Shift+C", kw: "format painter 서식 복사", disabled: !el, run: () => fmtCopy(false) },
       { id: "tidy", label: "자동 정리 (검사 결과 - 안으로·상자 늘리기)", kw: "tidy auto fix 정리 자동", run: () => autoTidy() },
@@ -2541,7 +2541,7 @@
     };
     q.addEventListener("input", () => { cur = 0; render(); });
     notesOn.addEventListener("change", render);
-    q.addEventListener("keydown", (e) => { if (e.key === "Enter") { go(hits.length ? (cur + 1) % hits.length : 0); e.preventDefault(); } else if (e.key === "Escape") back.remove(); e.stopPropagation(); });
+    q.addEventListener("keydown", (e) => { if (e.key === "Enter") { go(hits.length ? (cur + (e.shiftKey ? hits.length - 1 : 1)) % hits.length : 0); e.preventDefault(); } else if (e.key === "Escape") back.remove(); e.stopPropagation(); });  // Enter = 다음 · Shift+Enter = 이전(시트·페이지와 같다)
     w.addEventListener("keydown", (e) => { if (e.key === "Enter") { doReplace(false); e.preventDefault(); } else if (e.key === "Escape") back.remove(); e.stopPropagation(); });
     list.addEventListener("click", (e) => { const it = e.target.closest(".it"); if (it) go(+it.dataset.i); });
     back.addEventListener("click", (e) => { const b = e.target.closest("[data-fa]"); if (!b) return; if (b.dataset.fa === "close") back.remove(); else doReplace(b.dataset.fa === "all"); });
@@ -2862,7 +2862,7 @@
     const inField = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) || S.editing;
     const k = e.key, kl = k.toLowerCase(), ctrl = e.ctrlKey || e.metaKey;
     if (ctrl && kl === "k") { e.preventDefault(); commandPalette(); return; }
-    if (ctrl && kl === "h") { e.preventDefault(); openFind(); return; }
+    if (ctrl && !e.shiftKey && (kl === "h" || kl === "f")) { e.preventDefault(); openFind(); return; }  // Ctrl+F · Ctrl+H = 찾기/바꾸기(시트·페이지와 같은 키 - 전에는 Ctrl+H 만이라 Ctrl+F 는 브라우저 찾기가 떴다)
     if (ctrl && kl === "s") { e.preventDefault(); save(); return; }
     if (k === "F5") { e.preventDefault(); present(e.shiftKey); return; }
     if (ctrl && e.shiftKey && (k === "\\" || k === "|")) { e.preventDefault(); toggleRail(); return; }
