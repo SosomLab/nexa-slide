@@ -607,6 +607,10 @@
   /** 이 슬라이드에 초안이 있으면 그 슬라이드만, 없으면 전체 초안을 지운다(Genspark 와 같은 범위) */
   async function discardDrafts() {
     const here = S.reqs.some((r) => r.status === "draft" && r.slide === slide().id);
+    if (!here) {  // 이 장에는 없다 = 다른 장에 모아 둔 것까지 모두 지운다 - 보이지 않는 것을 지우므로 확인한다(요청 탭 막대의 [지우기]와 같은 창)
+      const n = S.reqs.filter((r) => r.status === "draft").length; if (!n) return;
+      if (!(await NexaDialog.confirm(`이 슬라이드에는 모아 둔 요청이 없습니다. 다른 슬라이드에 모아 둔 요청 ${n}개를 모두 지울까요?`, { title: "모아 둔 요청", ok: "지우기", danger: true }))) return;
+    }
     const r = await RQ.post(here ? { action: "discard", slide: slide().id } : { action: "discard" }, { err: "지우지 못했습니다" });
     if (r) toast(here ? "이 슬라이드에 모아 둔 요청을 지웠습니다" : "모아 둔 요청을 모두 지웠습니다");
   }
