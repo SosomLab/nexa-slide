@@ -188,8 +188,15 @@
      *  문서 bubble 에서 듣는다: 화면이 이미 처리한 키(defaultPrevented)와 스스로 막은 자리(stopPropagation - 매크로 편집 칸)는 건드리지 않는다. */
     function keys(o) {
       document.addEventListener("keydown", (e) => {
-        if (e.defaultPrevented || e.altKey || e.shiftKey || !(e.ctrlKey || e.metaKey)) return;
-        if (o.save && (e.key || "").toLowerCase() === "s") { e.preventDefault(); o.save(); }
+        if (e.defaultPrevented || e.altKey || e.isComposing || e.keyCode === 229 || !(e.ctrlKey || e.metaKey)) return;
+        const k = (e.key || "").toLowerCase();
+        if (k === "s") { if (o.save && !e.shiftKey) { e.preventDefault(); o.save(); } return; }
+        // 실행 취소 · 다시 실행(Ctrl+Z · Ctrl+Y · Ctrl+Shift+Z) - 글 편집 상자 · 입력 칸 · 대화상자 안에서는 그쪽 처리기(또는 브라우저)가 맡는다.
+        //   o.busy(e) 가 참이면(발표 중 · 창이 떠 있을 때 등 화면마다 다른 조건) 건드리지 않는다
+        if ((k !== "z" && k !== "y") || !o.undo || !o.redo) return;
+        const t = e.target; if (t && t.closest && t.closest("input, textarea, select, [contenteditable=true], [contenteditable=''], .dlg, .nd-box")) return;
+        if (o.busy && o.busy(e)) return;
+        e.preventDefault(); if (k === "y" || e.shiftKey) o.redo(); else o.undo();
       });
     }
     return { api, toast, setStatus, banner, closeMenu, openMenu, engineNotice, keys };
