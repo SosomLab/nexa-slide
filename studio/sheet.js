@@ -1516,7 +1516,7 @@
       if (lk === "y") { e.preventDefault(); redo(); return; }
       if (lk === "b" || lk === "i" || lk === "u") { e.preventDefault(); toggleStyle(lk); return; }
       if (lk === "a") { e.preventDefault(); S.anchor = { r: 0, c: 0 }; S.sel = { r1: 0, c1: 0, r2: G.rows - 1, c2: G.cols - 1 }; renderSel(); return; }
-      if (lk === "s") { e.preventDefault(); save(); return; }
+      if (lk === "s" && !e.shiftKey) { e.preventDefault(); save(); return; }  // Ctrl+Shift+S 는 건드리지 않는다(세 화면 같게)
       if (k === "Home") { e.preventDefault(); selectCell(0, 0); return; }
       if (k === "End") { e.preventDefault(); const L = lastCell(sheet()); selectCell(L.r, L.c, e.shiftKey); return; }  // 데이터가 있는 마지막 행·열
       if (k === " " || e.code === "Space") { e.preventDefault(); if (e.shiftKey) { S.anchor = { r: 0, c: 0 }; S.sel = { r1: 0, c1: 0, r2: G.rows - 1, c2: G.cols - 1 }; } else { S.sel = { r1: 0, r2: G.rows - 1, c1: S.sel.c1, c2: S.sel.c2 }; S.anchor = { r: 0, c: S.sel.c1 }; } renderSel(); return; }  // 열 전체 · Ctrl+Shift+Space = 모두
