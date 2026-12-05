@@ -2635,7 +2635,7 @@
   function bindDeckTabs() {
     if (!window.NexaDeckTabs) return;
     if (window.NexaMenu && NexaMenu.mount && $("#menuBtn")) NexaMenu.mount($("#menuBtn"));  // 앱 메뉴(☰) - 슬라이드·시트와 같은 것
-    shellKeys({ save: () => save() });  // 본문 밖(패널 · 창 · 개체를 고른 뒤)에서도 Ctrl+S 가 저장
+    shellKeys({ save: () => save(), undo: () => undo(), redo: () => redo() });  // 본문 밖(패널 · 창 · 개체를 고른 뒤)에서도 Ctrl+S 가 저장
     if (window.NexaKeys) NexaKeys.set([NexaKeys.ROW.save, ["찾기/바꾸기", "<kbd>Ctrl</kbd>+<kbd>F</kbd> · <kbd>Ctrl</kbd>+<kbd>H</kbd> - 문서 전체 · <kbd>Enter</kbd> 다음 · <kbd>Shift</kbd>+<kbd>Enter</kbd> 이전 · Aa/ab/.* 토글 · <kbd>Esc</kbd> 닫기"], ["글자 서식", "<kbd>Ctrl</kbd>+<kbd>B</kbd> 굵게 · <kbd>Ctrl</kbd>+<kbd>I</kbd> 기울임 · <kbd>Ctrl</kbd>+<kbd>U</kbd> 밑줄 · <kbd>Ctrl</kbd>+<kbd>K</kbd> 링크"], ["쪽", "<kbd>Ctrl</kbd>+<kbd>Enter</kbd> 쪽 나누기 · <kbd>Ctrl</kbd>+<kbd>P</kbd> 인쇄"], ["개체", "글 뒤로 보낸 개체는 <kbd>Alt</kbd>+클릭으로 고르기 · <kbd>Ctrl</kbd>+<kbd>D</kbd> 복제 · <kbd>Ctrl</kbd>+<kbd>]</kbd> 앞으로 · <kbd>Ctrl</kbd>+<kbd>[</kbd> 뒤로(<kbd>Alt</kbd> 를 더하면 맨 앞/맨 뒤) · <kbd>Esc</kbd> 선택 풀기"], NexaKeys.ROW.zoom, NexaKeys.ROW.req, ["패널", "<kbd>Ctrl</kbd>+<kbd>\\</kbd> 오른쪽 패널 · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>\\</kbd> 쪽 미리보기"], NexaKeys.ROW.help], { typing: () => true });  // F1 = 단축키 도움말(공용 - 본문은 늘 글을 치는 자리라 ? 는 글자)
     TABS = NexaDeckTabs.mount({ host: "#deckBar", listId: "btnDecks", api, toast, openMenu, id: () => S.id, go: goDeck, make: newDeck,
       retitled: (t) => { S.deck.title = t; S.savedJson = deckJson(); $("#docTitle").value = t; document.title = `${t} - 페이지`; S.selfChange = Date.now(); },  // 곧 판이 바뀌어 다시 읽는다 - 내가 한 일이니 알림은 띄우지 않는다
@@ -2683,12 +2683,7 @@
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => flow.reflow());
     $("#ed").addEventListener("keydown", onKey, true);
     // 실행 취소·다시 실행 - 글 편집 상자 밖(개체를 끌어 옮긴 직후 등 초점이 본문에 없을 때)에서도 Ctrl+Z · Ctrl+Y · Ctrl+Shift+Z. 글 편집 상자·입력 칸 안에서는 그쪽 처리기가 맡는다
-    document.addEventListener("keydown", (e) => {
-      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.isComposing) return;
-      const k = e.key.toLowerCase(); if (k !== "z" && k !== "y") return;
-      const t = e.target; if (t && t.closest && t.closest("input, textarea, select, [contenteditable=true], [contenteditable=''], .dlg, .nd-box")) return;
-      e.preventDefault(); if (k === "y" || e.shiftKey) redo(); else undo();
-    });
+    //   = 공용 NexaShell.keys({ undo, redo })(세 화면 같은 조건 - 위 shellKeys 호출)
     // 단 조각(블록 - 너비가 다른 단의 꼬리 조각) 경계: 같은 글자 자리가 화면에 두 군데(머리 조각 줄 끝 · 꼬리 조각 머리)라 브라우저가 ← → 한 번을 그 사이 이동에 쓴다 -
     //   누른 뒤 글자 자리가 그대로이고 커서가 조각 경계를 넘었으면 한 글자 더 간다(Shift 면 선택을 늘린다). 조각이 없는 문단에서는 아무 일도 하지 않는다
     $("#ed").addEventListener("keydown", (e) => {
