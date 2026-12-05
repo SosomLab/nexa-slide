@@ -2860,7 +2860,7 @@
   function toggleRight() { const n = !document.body.classList.contains("noright"); if (n && document.body.classList.contains("maxi")) setMaxi(false); /* 오른쪽을 숨기면 노트가 갈 곳이 없으니 먼저 복원 */ document.body.classList.toggle("noright", n); LS.set("noright", n ? "1" : "0"); setTimeout(() => { fitStage(); fitThumbs(); }, 0); }
   const HELP = [
     ["명령 팔레트", "<kbd>Ctrl</kbd>+<kbd>K</kbd> 또는 <kbd>/</kbd> - 넣기·발표·내보내기·검사를 글자로 찾아 <kbd>Enter</kbd>"],
-    ["찾기/바꾸기", "<kbd>Ctrl</kbd>+<kbd>H</kbd> - 덱 전체의 글·글머리·표·차트 라벨·노트. 찾기는 퍼지, 바꾸기는 글자 그대로"],
+    ["찾기/바꾸기", "<kbd>Ctrl</kbd>+<kbd>F</kbd> · <kbd>Ctrl</kbd>+<kbd>H</kbd> - 덱 전체의 글·글머리·표·차트 라벨·노트. 찾기는 퍼지, 바꾸기는 글자 그대로"],
     ["서식 복사", "<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd> 복사 · 요소 클릭 또는 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> 적용 · 서식 줄 🖌 두 번 클릭 = 여러 요소에 계속"],
     ["발표 중", "<kbd>N</kbd> 노트 · <kbd>P</kbd> 발표자 보기 · <kbd>Ctrl</kbd>+<kbd>P</kbd> 펜 · <kbd>Ctrl</kbd>+<kbd>L</kbd> 레이저 · <kbd>E</kbd> 지우기 · <kbd>Esc</kbd> 끝"],
     ["넣기", "＋ 추가 패널에서 글자를 치면 바로 걸러짐 · <kbd>Enter</kbd> = 첫 항목"],
@@ -2877,14 +2877,15 @@
     ["편집", "<kbd>Ctrl</kbd>+<kbd>Z</kbd>/<kbd>Y</kbd> · <kbd>Ctrl</kbd>+<kbd>C</kbd>/<kbd>X</kbd>/<kbd>V</kbd>/<kbd>D</kbd> · <kbd>Ctrl</kbd>+<kbd>B</kbd> 굵게 · <kbd>Ctrl</kbd>+<kbd>S</kbd> 즉시 저장"],
     ["순서", "<kbd>Ctrl</kbd>+<kbd>]</kbd> 앞으로 · <kbd>Ctrl</kbd>+<kbd>[</kbd> 뒤로 · <kbd>Alt</kbd>+<kbd>Ctrl</kbd>+<kbd>]</kbd>/<kbd>[</kbd> 맨 앞/맨 뒤"],
     ["발표", "<kbd>F5</kbd> 처음부터 · <kbd>Shift</kbd>+<kbd>F5</kbd> 현재부터 · 발표 중 <kbd>N</kbd> 노트·시간 · <kbd>Esc</kbd> 끝"],
-    ["패널", "<kbd>Ctrl</kbd>+<kbd>\\</kbd> 오른쪽 패널 · <kbd>Esc</kbd> 선택·메모 닫기 · <kbd>?</kbd> 이 도움말"],
+    ["패널", "<kbd>Ctrl</kbd>+<kbd>\\</kbd> 오른쪽 패널 · <kbd>Esc</kbd> 선택·메모 닫기 · <kbd>F1</kbd> 또는 <kbd>?</kbd> 이 도움말"],
+    NexaKeys.ROW.req,
   ];
-  function showHelp() { $("#help .box").innerHTML = `<h3 style="margin:0 0 10px">단축키</h3><table>${HELP.map(([a, b]) => `<tr><td><b>${a}</b></td><td>${b}</td></tr>`).join("")}</table><div class="hint" style="margin-top:10px">아무 곳이나 누르거나 Esc 로 닫기</div>`; $("#help").classList.add("show"); }
+  function showHelp() { NexaKeys.show(); }  // 단축키 도움말 = 공용 nexa-keys.js(세 화면 같은 창 · F1 · ?)
   let spaceDown = false;
   function onKey(e) {
     if ($("#present").classList.contains("show")) { presentKey(e); return; }
     if ($("#addDlg").classList.contains("show")) { if (e.key === "Escape") closeAddDlg(); return; }
-    if ($("#help").classList.contains("show")) { if (e.key === "Escape" || e.key === "?") $("#help").classList.remove("show"); return; }
+    if (NexaKeys.isOpen()) return;
     const inField = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) || S.editing;
     const k = e.key, kl = k.toLowerCase(), ctrl = e.ctrlKey || e.metaKey;
     if (ctrl && kl === "k") { e.preventDefault(); commandPalette(); return; }
@@ -2900,7 +2901,6 @@
     if (ctrl && e.shiftKey && kl === "c" && selEl()) { e.preventDefault(); fmtCopy(false); return; }
     if (ctrl && e.shiftKey && kl === "v" && S.fmt && selEl()) { e.preventDefault(); fmtPasteTo(selIds()); return; }
     if (k === " " && !e.repeat) { spaceDown = true; document.body.classList.add("panning"); e.preventDefault(); return; }
-    if (k === "?") { showHelp(); return; }
     if (k === "/" && !ctrl) { e.preventDefault(); commandPalette(); return; }
     if (!ctrl && !e.altKey) { if (kl === "e") return setMode("edit"); if (kl === "m") return setMode("pick"); if (kl === "d") return setMode("draw"); }
     if (ctrl && kl === "z" && !e.shiftKey) { e.preventDefault(); undo(); return; }
@@ -3257,7 +3257,7 @@
     $("#present").addEventListener("click", (e) => { const ln = e.target.closest("[data-link]"); if (ln && followLink(ln.dataset.link)) return; pStep(e.clientX < innerWidth / 3 ? -1 : 1); renderPresent(); });
     document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement && $("#present").classList.contains("show")) endPresent(); });
     setInterval(() => { if ($("#present").classList.contains("show")) renderPresent(); }, 1000);
-    $("#help").addEventListener("click", () => $("#help").classList.remove("show"));
+    NexaKeys.set(HELP, { typing: () => !!S.editing, off: () => $("#present").classList.contains("show") || $("#addDlg").classList.contains("show") });  // F1 · ? = 단축키 도움말(공용)
     // 전역
     new ResizeObserver(() => fitStage()).observe(vp);
     document.addEventListener("keydown", onKey);
