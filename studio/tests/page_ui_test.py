@@ -640,8 +640,9 @@ def order_steps(kind):
         {"name": f"  Ctrl+] → {b}{c}{a} · 맨 위 {a}(화면 겹침도 바뀜 - 3b10e9f)", "cdp": fwd, "js": want(b + c + a, a)},
         {"name": f"  Alt+Ctrl+[ → {a}{b}{c}(맨 뒤) · 맨 위 {c}", "cdp": back, "js": want(a + b + c, c)},
         {"name": f"  Ctrl+Z → {b}{c}{a} · 맨 위 {a}", "cdp": undo, "js": want(b + c + a, a)},
-        {"name": f"  {a} 다시 클릭(되돌린 뒤 초점이 본문으로 갈 수 있어 다시 고름) → 이미 맨 앞에서 Alt+Ctrl+] → 그대로", "cdpJs": pick, "cdp": front, "js": want(b + c + a, a)},
+        {"name": f"  되돌린 뒤 다시 누르지 않고 이미 맨 앞에서 Alt+Ctrl+] → 그대로(되돌린 뒤에도 고른 개체가 키를 받음 - 7391493)", "cdp": front, "js": want(b + c + a, a)},
         {"name": f"  Ctrl+Z → {b}{a}{c}(바뀔 것이 없던 키는 실행 취소 단계를 만들지 않음)", "cdp": undo, "js": want(b + a + c, c)},
+        {"name": f"  되돌린 뒤 다시 누르지 않고 Ctrl+] → {b}{c}{a} · 맨 위 {a}(개체 키가 본문으로 가지 않음)", "cdp": fwd, "js": want(b + c + a, a)},
     ]
 
 
