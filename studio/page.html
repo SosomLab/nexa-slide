@@ -25,22 +25,13 @@
   /* 본문 + 오른쪽 패널(속성 · 요청 · 기록 · 변경 - 슬라이드·시트와 같은 구조 · 공용 nexa-side.js/.css · 요청은 nexa-reqpanel.js). [AI 요청] 단추로 여닫는다 */
   #side button.chip { border: 0; cursor: pointer; font: inherit; font-size: 12px; padding: 3px 10px; background: var(--tone2); color: var(--ink); display: inline-flex; align-items: center; }
   #side button.chip:disabled { opacity: .45; cursor: default; }
-  #side .hint { color: var(--ink2); font-size: 12px; }
   #ed > .chg-on, .pg-obj.chg-on { outline: 1.5px dashed #2F6FDE; outline-offset: 3px; }  /* 확인하지 않은 변경(변경 탭 - 슬라이드·시트의 파란 점선과 같다). 인쇄에는 없다 */
   #main { flex: 1; display: flex; min-height: 0; }
   #center { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }  /* 가운데 칸 - 도구줄 + 종이. 미리보기·옆 패널은 머리줄 아래부터 끝까지(슬라이드와 같은 뼈대) */
   #side { width: var(--sideW, 392px); flex: none; border-left: 1px solid var(--line); background: #fff; display: flex; flex-direction: column; min-height: 0; position: relative; }  /* 기본 폭 = 슬라이드의 오른쪽 패널과 같다 */
-  #sideSplit { position: absolute; left: -3px; top: 0; width: 6px; height: 100%; cursor: col-resize; z-index: 3; }
-  #sideSplit:hover, .splitting #sideSplit { background: rgba(169, 31, 36, .18); }  /* 슬라이드 #rightSplit 과 같은 표시 */
-  body.noside #side { display: none; }
+  /* 손잡이 · 숨김 · 요청 칸(.compose · .tgt · .row · .hint · #reqText · #reqFilter · #reqList · #reqHint)은 nexa-side.css(시트와 같은 규칙) */
   #side h2 { margin: 0; padding: 10px 14px 4px; font-size: 14px; }
-  #side .compose { padding: 4px 14px 10px; border-bottom: 1px solid var(--tone2); display: flex; flex-direction: column; gap: 6px; }
-  #side .tgt { font-size: 12px; color: var(--ink2); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; } #side .tgt b { color: var(--ink); font-weight: 600; }
-  #side .row { display: flex; gap: 6px; align-items: center; }
-  #reqText { min-height: 72px; resize: vertical; border: 1px solid var(--line); border-radius: 10px; padding: 7px 9px; font: inherit; }
-  #reqFilter { display: flex; gap: 6px; padding: 8px 14px 4px; align-items: center; }
-  #reqList { flex: 1; overflow-y: auto; padding: 4px 10px 30px; } #reqList .req { cursor: pointer; } #reqList .req:hover { box-shadow: 0 0 0 1px var(--line); }
-  #reqHint .warn { color: var(--warn); }
+  #side .tgt b { color: var(--ink); font-weight: 600; }
   #ed > [data-req] { box-shadow: -3px 0 0 #E0A100; }  /* 요청이 걸린 문단(대기) - 시트의 요청 테두리와 같은 색 */
   #ed > [data-req="draft"] { box-shadow: -3px 0 0 #E5484D; }  /* 모아 둔 요청(아직 안 보냄) */
   #ed > [data-req="working"] { box-shadow: -3px 0 0 var(--info); }  /* AI 처리 중 */
