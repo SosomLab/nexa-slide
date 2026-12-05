@@ -373,7 +373,7 @@
   }
   let started = false;
   window.NexaSheetSide = {
-    showTab, drawMenu, get P() { return P; }, renderProps, loadChanges, restoreFrom,
+    showTab, drawMenu, drawOrder, get P() { return P; }, renderProps, loadChanges, restoreFrom,
     onPlace() { if (started) placeMarks(); },
     onAi() { if (started && SIDE) SIDE.renderChanges(); },
     onSel() { if (!started) return; renderProps(); const m = marked(), x = X(), cur = m[x.sheet().id]; $$("#draws .drw").forEach((im) => im.classList.toggle("chg", !!(cur && cur.draws.has(im.dataset.did)))); },

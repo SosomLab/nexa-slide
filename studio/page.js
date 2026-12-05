@@ -1786,12 +1786,18 @@
     drawObjects(); afterChange(true); return made;
   }
   /** 개체의 앞뒤 순서(목록 순서 = 겹칠 때 위아래 - 뒤에 있는 것이 위) - front 맨 앞 · fwd 한 단계 앞 · bwd 한 단계 뒤 · back 맨 뒤. 시트 그림의 순서와 같은 뜻 */
-  function objOrder(id, how) {
-    const all = objs().slice(), i = all.findIndex((x) => x.id === id); if (i < 0) return;
-    const j = how === "front" ? all.length - 1 : how === "back" ? 0 : how === "fwd" ? Math.min(all.length - 1, i + 1) : Math.max(0, i - 1); if (i === j) return;
+  function objOrder(id, how) {  // id = 하나 또는 여럿(여럿이면 서로의 순서는 그대로 - 시트 그림과 같은 규칙)
+    const ids = new Set(Array.isArray(id) ? id : [id]), on = (x) => ids.has(x.id);
+    let all = objs().slice(); if (!all.some(on)) return;
+    const was = all.map((x) => x.id).join();
+    if (how === "front") all = [...all.filter((x) => !on(x)), ...all.filter(on)];
+    else if (how === "back") all = [...all.filter(on), ...all.filter((x) => !on(x))];
+    else if (how === "fwd") { for (let i = all.length - 2; i >= 0; i--) if (on(all[i]) && !on(all[i + 1])) [all[i], all[i + 1]] = [all[i + 1], all[i]]; }
+    else { for (let i = 1; i < all.length; i++) if (on(all[i]) && !on(all[i - 1])) [all[i], all[i - 1]] = [all[i - 1], all[i]]; }
+    if (all.map((x) => x.id).join() === was) return;
     snapshot("format");
-    const [x] = all.splice(i, 1); all.splice(j, 0, x); S.deck.objects = all;
-    drawObjects(); afterChange(true); pickObj(id);
+    S.deck.objects = all;
+    drawObjects(); afterChange(true); if (OBJ) OBJ.select([...ids]); else pickObj([...ids][0]);
     toast({ front: "맨 앞으로", back: "맨 뒤로", fwd: "앞으로", bwd: "뒤로" }[how] + " 옮겼습니다");
   }
   /** 그 자리 아래의 개체(글 뒤로 보낸 것 포함) */
@@ -1869,6 +1875,7 @@
       },
       remove: (ids) => changeObjs(ids, () => null),
       duplicate: (ids) => dupObjs(ids),
+      order: (how, ids) => objOrder(ids, how),  // Ctrl+] [ (공용 키)
       // 안내선·붙음(공용) - 개체의 모형 좌표는 기준(쪽 · 문단)이 저마다라 종이(#paper) 기준 mm 로 맞춰 준다. 목표선 = 다른 개체의 세 선 + 본문 영역의 왼쪽·가운데·오른쪽
       box: (id) => objPaperBox(id),
       guides: (ids) => {
@@ -2531,7 +2538,7 @@
   function bindDeckTabs() {
     if (!window.NexaDeckTabs) return;
     if (window.NexaMenu && NexaMenu.mount && $("#menuBtn")) NexaMenu.mount($("#menuBtn"));  // 앱 메뉴(☰) - 슬라이드·시트와 같은 것
-    if (window.NexaKeys) NexaKeys.set([NexaKeys.ROW.save, ["찾기/바꾸기", "<kbd>Ctrl</kbd>+<kbd>F</kbd> · <kbd>Ctrl</kbd>+<kbd>H</kbd> - 문서 전체 · <kbd>Enter</kbd> 다음 · <kbd>Shift</kbd>+<kbd>Enter</kbd> 이전 · Aa/ab/.* 토글 · <kbd>Esc</kbd> 닫기"], ["글자 서식", "<kbd>Ctrl</kbd>+<kbd>B</kbd> 굵게 · <kbd>Ctrl</kbd>+<kbd>I</kbd> 기울임 · <kbd>Ctrl</kbd>+<kbd>U</kbd> 밑줄 · <kbd>Ctrl</kbd>+<kbd>K</kbd> 링크"], ["쪽", "<kbd>Ctrl</kbd>+<kbd>Enter</kbd> 쪽 나누기 · <kbd>Ctrl</kbd>+<kbd>P</kbd> 인쇄"], ["개체", "글 뒤로 보낸 개체는 <kbd>Alt</kbd>+클릭으로 고르기 · <kbd>Ctrl</kbd>+<kbd>D</kbd> 복제 · <kbd>Esc</kbd> 선택 풀기"], NexaKeys.ROW.zoom, NexaKeys.ROW.req, ["패널", "<kbd>Ctrl</kbd>+<kbd>\\</kbd> 오른쪽 패널 · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>\\</kbd> 쪽 미리보기"], NexaKeys.ROW.help], { typing: () => true });  // F1 = 단축키 도움말(공용 - 본문은 늘 글을 치는 자리라 ? 는 글자)
+    if (window.NexaKeys) NexaKeys.set([NexaKeys.ROW.save, ["찾기/바꾸기", "<kbd>Ctrl</kbd>+<kbd>F</kbd> · <kbd>Ctrl</kbd>+<kbd>H</kbd> - 문서 전체 · <kbd>Enter</kbd> 다음 · <kbd>Shift</kbd>+<kbd>Enter</kbd> 이전 · Aa/ab/.* 토글 · <kbd>Esc</kbd> 닫기"], ["글자 서식", "<kbd>Ctrl</kbd>+<kbd>B</kbd> 굵게 · <kbd>Ctrl</kbd>+<kbd>I</kbd> 기울임 · <kbd>Ctrl</kbd>+<kbd>U</kbd> 밑줄 · <kbd>Ctrl</kbd>+<kbd>K</kbd> 링크"], ["쪽", "<kbd>Ctrl</kbd>+<kbd>Enter</kbd> 쪽 나누기 · <kbd>Ctrl</kbd>+<kbd>P</kbd> 인쇄"], ["개체", "글 뒤로 보낸 개체는 <kbd>Alt</kbd>+클릭으로 고르기 · <kbd>Ctrl</kbd>+<kbd>D</kbd> 복제 · <kbd>Ctrl</kbd>+<kbd>]</kbd> 앞으로 · <kbd>Ctrl</kbd>+<kbd>[</kbd> 뒤로(<kbd>Alt</kbd> 를 더하면 맨 앞/맨 뒤) · <kbd>Esc</kbd> 선택 풀기"], NexaKeys.ROW.zoom, NexaKeys.ROW.req, ["패널", "<kbd>Ctrl</kbd>+<kbd>\\</kbd> 오른쪽 패널 · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>\\</kbd> 쪽 미리보기"], NexaKeys.ROW.help], { typing: () => true });  // F1 = 단축키 도움말(공용 - 본문은 늘 글을 치는 자리라 ? 는 글자)
     TABS = NexaDeckTabs.mount({ host: "#deckBar", listId: "btnDecks", api, toast, openMenu, id: () => S.id, go: goDeck, make: newDeck,
       retitled: (t) => { S.deck.title = t; S.savedJson = deckJson(); $("#docTitle").value = t; document.title = `${t} - 페이지`; S.selfChange = Date.now(); },  // 곧 판이 바뀌어 다시 읽는다 - 내가 한 일이니 알림은 띄우지 않는다
       beforeGone: () => { S.gone = true; FOLLOW.stop(); stopSave(); },  // 지금 덱을 지운다 - 더 저장하지 않는다
