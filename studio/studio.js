@@ -2184,8 +2184,9 @@
    *  고른 글을 먼저 읽고 → 편집을 끝내(고친 글이 덱에 들어간 뒤) → 찾기 창을 그 글로 연다. 처리했으면 true */
   function findKey(e) {
     const k = String(e.key || "").toLowerCase();
-    if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || (k !== "f" && k !== "h")) return false;
+    if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || (k !== "f" && k !== "h" && k !== "s")) return false;
     e.preventDefault();
+    if (k === "s") { endEdit(true); save(); return true; }  // 편집 중 Ctrl+S - 고친 글을 덱에 넣고 저장(전에는 편집 상자가 키를 막아 저장도 안 되고 브라우저 저장 창이 떴다)
     const picked = String((window.getSelection && window.getSelection()) || "");
     endEdit(true); openFind(picked);
     return true;
@@ -2890,7 +2891,7 @@
     const k = e.key, kl = k.toLowerCase(), ctrl = e.ctrlKey || e.metaKey;
     if (ctrl && kl === "k") { e.preventDefault(); commandPalette(); return; }
     if (ctrl && !e.shiftKey && (kl === "h" || kl === "f")) { e.preventDefault(); openFind(); return; }  // Ctrl+F · Ctrl+H = 찾기/바꾸기(시트·페이지와 같은 키 - 전에는 Ctrl+H 만이라 Ctrl+F 는 브라우저 찾기가 떴다)
-    if (ctrl && kl === "s") { e.preventDefault(); save(); return; }
+    if (ctrl && !e.shiftKey && !e.altKey && kl === "s") { e.preventDefault(); save(); return; }  // Ctrl+Shift+S · Ctrl+Alt+S 는 건드리지 않는다(세 화면 같게)
     if (k === "F5") { e.preventDefault(); present(e.shiftKey); return; }
     if (ctrl && e.shiftKey && (k === "\\" || k === "|")) { e.preventDefault(); toggleRail(); return; }
     if (ctrl && k === "\\") { e.preventDefault(); toggleRight(); return; }
