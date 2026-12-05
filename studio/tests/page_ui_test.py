@@ -1104,6 +1104,70 @@ def headrep_dbl_steps():
     ]
 
 
+def undo_keys_slide_doc():
+    """undo_keys_steps 의 슬라이드 덱 pgundoS - 글 상자 e1 · 둘째 장"""
+    return {"id": "pgundoS", "title": "실행 취소 키 시험", "slides": [{"id": "s1", "elements": [{"id": "e1", "type": "text", "x": 100, "y": 100, "w": 400, "h": 80, "text": "글 상자"}]}, {"id": "s2", "elements": []}]}
+
+
+def undo_keys_sheet_doc():
+    """undo_keys_steps 의 시트 pgundoH"""
+    return {"id": "pgundoH", "title": "실행 취소 키 시트", "kind": "sheet", "slides": [], "sheets": [{"id": "t01", "name": "S", "cells": {"A1": "값"}}]}
+
+
+def undo_keys_steps(kind):
+    """실행 취소 키 공용화(6ddacac - NexaShell.keys undo/redo/busy) - Ctrl+Z · Ctrl+Y · Ctrl+Shift+Z 가 한 번씩만(실행 취소 스택 길이) ·
+    글 편집 중 · 발표 중 · 칸 편집 중에는 문서가 안 바뀜 · Ctrl+Alt+Z 는 아무 일 없음 · 시트는 초점이 격자 밖이어도 실행 취소 · 초점이 격자로 돌아옴. 실제 키 · 마우스"""
+    cz, cy, csz, caz, esc = KEY("z", "KeyZ", 90, 2), KEY("y", "KeyY", 89, 2), KEY("Z", "KeyZ", 90, 10), KEY("z", "KeyZ", 90, 3), KEY("Escape", "Escape", 27)
+    pause = [{"method": "Runtime.evaluate", "params": {"expression": "new Promise(r=>setTimeout(r,900))", "awaitPromise": True}}]
+    M = ("const M=(type,X,Y,c)=>({method:'Input.dispatchMouseEvent',params:{type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:type==='mousePressed'?1:0,clickCount:c||1},wait:50}); "
+         "const C=(e,dbl)=>{ const r=e.getBoundingClientRect(); const X=r.left+r.width/2, Y=r.top+r.height/2; return JSON.stringify([M('mouseMoved',X,Y),M('mousePressed',X,Y),M('mouseReleased',X,Y)].concat(dbl?[M('mousePressed',X,Y,2),M('mouseReleased',X,Y,2)]:[])); }; ")
+    if kind == "slide":
+        G = ("const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s); " + M +
+             "await until(()=>window.NexaStudioLink&&NexaStudioLink.S&&NexaStudioLink.S.deck&&q('#stage [data-id=e1]'),15000); ")
+        st = "NexaStudioLink.S"
+        ex = "x:(NexaStudioLink.S.deck.slides[0].elements.find(e=>e.id==='e1')||{}).x, ed:!!NexaStudioLink.S.editing, pres:document.querySelector('#present').classList.contains('show')"
+    else:
+        G = ("const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s); " + M +
+             "await until(()=>window.NexaSheet&&NexaSheet.S&&NexaSheet.S.deck&&q('#editor'),15000); ")
+        st = "NexaSheet.S"
+        ex = "B2:String(((NexaSheet.S.deck.sheets[0]||{}).cells||{}).B2||''), edit:!!NexaSheet.S.edit, act:(document.activeElement||{}).id||''"
+
+    def res(cond):
+        return ("await new Promise(r=>setTimeout(r,500)); const S=" + st + "; const o={u:S.undo.length, r:S.redo.length, " + ex + "}; "
+                f"return ({cond}) || JSON.stringify(o);")
+    if kind == "slide":
+        right = KEY("ArrowRight", "ArrowRight", 39)
+        f5s = KEY("F5", "F5", 116, 8)
+        return [
+            {"name": "[실행 취소 키 · 슬라이드] e1 고름 · → 세 번 → 실행 취소 3단계(x 103)", "cdpJs": G + "return C(q('#stage [data-id=e1]'));", "cdp": right + right + right, "js": res("o.u===3 && o.r===0 && o.x===103")},
+            {"name": "  Ctrl+Z → 한 번만(u 2 · r 1 · x 102 - 6ddacac 공용 처리)", "cdp": cz, "js": res("o.u===2 && o.r===1 && o.x===102")},
+            {"name": "  Ctrl+Y → 다시 실행 한 번(u 3 · r 0)", "cdp": cy, "js": res("o.u===3 && o.r===0 && o.x===103")},
+            {"name": "  Ctrl+Z · Ctrl+Shift+Z → 되돌린 뒤 다시 실행 한 번", "cdp": cz + csz, "js": res("o.u===3 && o.r===0 && o.x===103")},
+            {"name": "  Ctrl+Alt+Z → 아무 일 없음", "cdp": caz, "js": res("o.u===3 && o.r===0 && o.x===103")},
+            {"name": "    (Esc - 선택 풀기)", "cdp": esc, "js": res("!o.ed")},
+            {"name": "  e1 두 번 눌러 글 편집", "cdpJs": G + "await w(600); return C(q('#stage [data-id=e1]'), true);", "cdp": pause, "js": res("o.ed")},
+            {"name": "  편집 중 'ab' · Ctrl+Z → 편집 상자 안만(문서 u · r 그대로)", "cdp": INS("ab") + cz, "js": res("o.ed && o.u===3 && o.r===0 && o.x===103")},
+            {"name": "    (Esc 두 번)", "cdp": esc + esc, "js": res("!o.ed")},
+            {"name": "  발표(Shift+F5) 중 Ctrl+Z → 문서 그대로", "cdpJs": G + "const S=NexaStudioLink.S; window.__u=[S.undo.length,S.redo.length]; return JSON.stringify([]);", "cdp": f5s + pause + cz,
+             "js": res("o.pres && o.u===window.__u[0] && o.r===window.__u[1] && o.x===103")},
+            {"name": "    (Esc - 발표 끝)", "cdp": esc, "js": res("!o.pres")},
+        ]
+    return [
+        {"name": "[실행 취소 키 · 시트] 격자 B2 '7' Enter → 실행 취소 1단계", "cdpJs": G + "q('#editor').focus(); return JSON.stringify([]);",
+         "cdp": KEY("ArrowRight", "ArrowRight", 39) + KEY("ArrowDown", "ArrowDown", 40) + INS("7") + KEY("Enter", "Enter", 13, text="\r"), "js": res("o.u===1 && o.r===0 && o.B2==='7'")},
+        {"name": "  Ctrl+Z → 한 번만(u 0 · r 1)", "cdp": cz, "js": res("o.u===0 && o.r===1 && o.B2===''")},
+        {"name": "  Ctrl+Y → 한 번만", "cdp": cy, "js": res("o.u===1 && o.r===0 && o.B2==='7'")},
+        {"name": "  Ctrl+Z · Ctrl+Shift+Z → 되돌린 뒤 다시 실행 한 번", "cdp": cz + csz, "js": res("o.u===1 && o.r===0 && o.B2==='7'")},
+        {"name": "  Ctrl+Alt+Z → 아무 일 없음", "cdp": caz, "js": res("o.u===1 && o.r===0 && o.B2==='7'")},
+        {"name": "  칸 편집 중('8') Ctrl+Z → 문서 그대로", "cdp": KEY("ArrowUp", "ArrowUp", 38) + INS("8") + cz, "js": res("o.edit && o.u===1 && o.r===0 && o.B2==='7'")},
+        {"name": "    (Esc)", "cdp": esc, "js": res("!o.edit && o.B2==='7'")},
+        {"name": "  옆 패널 [요청] 탭을 눌러 초점이 격자 밖 → Ctrl+Z → 실행 취소 · 초점이 격자로(6ddacac - 전에는 안 됨)", "cdpJs": G + "return C(q('[data-stab=reqs]'));",
+         "cdp": cz, "js": res("o.u===0 && o.r===1 && o.B2==='' && o.act==='editor'")},
+        {"name": "  도구 단추에 초점 → Ctrl+Y → 다시 실행 · 초점 격자", "cdpJs": G + "const b=q('#tools button'); b.focus(); return JSON.stringify([]);", "cdp": cy,
+         "js": res("o.u===1 && o.r===0 && o.B2==='7' && o.act==='editor'")},
+    ]
+
+
 def undo_focus_doc():
     """undo_focus_steps 의 문서 pgundo - 표 tt 2×2(q11 '가' · q22 '라') · 글상자 G(표와 겹치지 않게 아래)"""
     import page_doc
@@ -3795,6 +3859,8 @@ def main():
             {"url": "/studio/page.html?deck=pgtfrag", "wait": 3000, "steps": table_frag_steps()},
             {"url": "/studio/page.html?deck=pgmcol", "wait": 3000, "steps": multicol_table_steps()},
             {"url": "/studio/page.html?deck=pghrep", "wait": 3000, "steps": headrep_dbl_steps()},
+            {"url": "/studio/index.html#pgundoS", "wait": 3000, "steps": undo_keys_steps("slide")},
+            {"url": "/studio/sheet.html?deck=pgundoH", "wait": 3000, "steps": undo_keys_steps("sheet")},
             {"url": "/studio/page.html?deck=pgrcol", "wait": 3000, "steps": recent_color_steps("page")},
             {"url": "/studio/sheet.html?deck=pgordS", "wait": 3000, "steps": recent_color_steps("sheet")},
             {"url": "/studio/page.html?deck=pgreqid", "wait": 2500, "steps": req_steps()},
@@ -3921,6 +3987,9 @@ def main():
         check("다단 표 조각 시험 문서 pgmcol 만들기 200", st_ == 200, (st_, r_))
         st_, r_, _ = call("PUT", "/api/deck/pghrep", headrep_dbl_doc())  # 반복 머리글 두 번 누르기(63ebca2)
         check("반복 머리글 시험 문서 pghrep 만들기 200", st_ == 200, (st_, r_))
+        for _d in (undo_keys_slide_doc(), undo_keys_sheet_doc()):  # 실행 취소 키 공용화(6ddacac)
+            st_, r_, _ = call("PUT", "/api/deck/" + _d["id"], _d)
+            check(f"실행 취소 키 시험 덱 {_d['id']} 만들기 200", st_ == 200, (st_, r_))
         st_, r_, _ = call("PUT", "/api/deck/pgrcol", recent_color_doc())  # 최근 쓴 색 · 표 칸 선 색(cf841bb)
         check("최근 쓴 색 시험 문서 pgrcol 만들기 200", st_ == 200, (st_, r_))
         for did_ in ("pgbal", "pgbal2"):  # 구역 끝 단 균형(0bc87c3) - pgbal2 는 손대지 않고 PDF 비교용
