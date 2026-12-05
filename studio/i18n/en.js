@@ -538,5 +538,7 @@
   en.patterns.push(
     [/^최대 (\d+)일$/, "max $1 days"], [/^이 덱의 링크(?: \((\d+)\))?$/, (m, n) => "Links for this deck" + (n ? ` (${n})` : "")],
     [/^공유 링크 목록을 읽지 못했습니다: (.*)$/, "Could not load share links: $1"], [/^회수하지 못했습니다: (.*)$/, "Could not revoke: $1"],
+    // 0.25.156 편집 화면 링크 말풍선(title)
+    [/^Ctrl\+클릭 = 슬라이드 (.+) 로 이동$/, "Ctrl+click = go to slide $1"], [/^Ctrl\+클릭 = (.+) 열기$/, "Ctrl+click = open $1"],
   );
 })();
