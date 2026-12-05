@@ -86,7 +86,15 @@
     S.dirty = deckJson() !== S.savedJson;
     setStatus(S.dirty ? "dirty" : "saved", S.dirty ? "저장 대기" : "저장됨");
     if (!noMark) queueMicrotask(decorateAll); else decorateAll();
-    updTools(); scheduleSave();
+    updTools(); scheduleSave(); sweepCells();
+  }
+  /** 화면에서 빠진 칸(행 · 열 · 표를 지웠거나 칸을 합쳐 없어진 칸)의 편집기를 정리한다 - 다시 그리기가 끝난 뒤에 본다 */
+  let cellSweepT = 0;
+  function sweepCells() {
+    clearTimeout(cellSweepT);
+    cellSweepT = setTimeout(() => {
+      for (const [id, k] of [...cellEds]) if (!k.host.isConnected) { if (k.ce !== cur && k.ce.destroy) k.ce.destroy(); cellEds.delete(id); }
+    }, 300);
   }
   // 자동 저장 - 상태기계는 공용(nexa-doc.js). 여기서는 페이지 고유: 합친 결과를 화면에 넣을 때 실행 취소 봉인·선택 되돌리기
   const SAVER = NexaDoc.saver({
