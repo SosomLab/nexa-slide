@@ -646,6 +646,36 @@ def order_steps(kind):
     ]
 
 
+def save_key_steps(kind):
+    """Ctrl+S 공용(NexaShell.keys · bundle92) - 본문 · 격자 밖(개체를 고른 뒤 · 찾기 창 · 칸 편집 중)에서도 실제 Ctrl+S 가 저장하고 브라우저 저장 창을 막는다.
+    키 직전 덱 제목을 바꿔(자동 저장은 걸리지 않음) 키 뒤 1.5초 안 PUT 수 · 창 bubble 에서 본 defaultPrevented 를 본다"""
+    pg = kind == "page"
+    SX = "NexaPageEditor.S" if pg else "NexaSheet.S"
+    G = ("const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s); "
+         "const P=(type,X,Y)=>({method:'Input.dispatchMouseEvent',params:{type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:type==='mousePressed'?1:0,clickCount:1},wait:40}); "
+         "const C=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y),P('mouseReleased',X,Y)]; "
+         "if(!window.__k92){ window.__k92=1; window.__puts=[]; window.__keys=[]; const of=window.fetch; "
+         "window.fetch=function(u,o){ if(o&&o.method==='PUT'&&/\\/api\\/deck\\//.test(String(u))) window.__puts.push(performance.now()); return of.apply(this,arguments); }; "
+         "window.addEventListener('keydown',(e)=>{ if((e.ctrlKey||e.metaKey)&&(e.key||'').toLowerCase()==='s') window.__keys.push({t:performance.now(),dp:e.defaultPrevented}); }); } "
+         f"await until(()=>{SX}&&{SX}.deck,15000); {SX}.deck.title='Ctrl+S 시험 '+(window.__mk=(window.__mk||0)+1); ")
+    want = ("const w=(n)=>new Promise(r=>setTimeout(r,n)); await w(1500); const k=window.__keys.slice(-1)[0]; const n=k?window.__puts.filter(t=>t>=k.t-5).length:-1; "
+            "return (k && k.dp && n===1) || JSON.stringify({dp:k&&k.dp, puts:n, a:document.activeElement&&(document.activeElement.id||document.activeElement.tagName)});")
+    cs, esc = KEY("s", "KeyS", 83, 2), KEY("Escape", "Escape", 27)
+    if pg:
+        return [
+            {"name": "[Ctrl+S 공용 · 페이지] 글상자 G 테두리를 눌러 개체를 고른 뒤 Ctrl+S → 저장 1번 · 브라우저 저장 창 막힘(전에는 본문 · 칸 밖에서 저장 안 됨 - bundle92)",
+             "cdpJs": G + "const e=q('.pg-obj[data-id=\"G\"]'); e.scrollIntoView({block:'center'}); await w(200); const r=e.getBoundingClientRect(); return JSON.stringify(C(r.left+1.5, r.top+r.height/2));", "cdp": cs, "js": want},
+            {"name": "  찾기 창(Ctrl+F) 입력 칸에서 Ctrl+S → 저장 1번", "cdpJs": G + "return JSON.stringify([]);", "cdp": KEY("f", "KeyF", 70, 2) + cs, "js": want},
+            {"name": "  (Esc - 찾기 닫기)", "cdp": esc, "js": "return true;"},
+        ]
+    return [
+        {"name": "[Ctrl+S 공용 · 시트] B2 에 'x'(칸 편집 중) → Ctrl+S → 저장 1번 · 브라우저 저장 창 막힘(전에는 격자에서 편집 중이 아닐 때만)",
+         "cdpJs": G + "const c=q('#grid td[data-r=\"1\"][data-c=\"1\"]'); c.scrollIntoView({block:'center'}); await w(100); const r=c.getBoundingClientRect(); return JSON.stringify(C(r.left+r.width/2, r.top+r.height/2));",
+         "cdp": KEY("x", "KeyX", 88, text="x") + cs, "js": want},
+        {"name": "  Esc(편집 취소)", "cdp": esc, "js": "return true;"},
+    ]
+
+
 def undo_focus_doc():
     """undo_focus_steps 의 문서 pgundo - 표 tt 2×2(q11 '가' · q22 '라') · 글상자 G(표와 겹치지 않게 아래)"""
     import page_doc
@@ -3328,6 +3358,8 @@ def main():
             {"url": "/studio/page.html?deck=pgord", "wait": 3000, "steps": order_steps("page")},
             {"url": "/studio/sheet.html?deck=pgordS", "wait": 3000, "steps": order_steps("sheet")},
             {"url": "/studio/page.html?deck=pgundo", "wait": 3000, "steps": undo_focus_steps()},
+            {"url": "/studio/page.html?deck=pgundo", "wait": 3000, "steps": save_key_steps("page")},
+            {"url": "/studio/sheet.html?deck=pgordS", "wait": 3000, "steps": save_key_steps("sheet")},
             {"url": "/studio/page.html?deck=pgreqid", "wait": 2500, "steps": req_steps()},
             {"url": "/studio/page.html?deck=pgreqid", "wait": 2500, "steps": req_reload_steps()},
             {"url": "/studio/page.html?deck=pgcolid", "wait": 2500, "steps": cols_steps()},
