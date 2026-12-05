@@ -68,9 +68,9 @@ header .sp { flex: 1; }
 #toast.show { opacity: .95; }
 /* ---------- 색 고르기 창(nexa-color.js) - .menu 위에 견본 격자 ---------- */
 .menu.nx-color { min-width: 0; width: 236px; }
-.nx-pal { display: grid; grid-template-columns: repeat(8, 22px); gap: 5px; padding: 4px 6px 6px; }
-.menu .nx-pal button { display: block; width: 22px; height: 22px; border-radius: 6px; border: 0; box-shadow: inset 0 0 0 1px rgba(0,0,0,.18); padding: 0; }
-.menu .nx-pal button.on { outline: 2px solid var(--ink); outline-offset: 1px; }
+.nx-pal, .nx-recent { display: grid; grid-template-columns: repeat(8, 22px); gap: 5px; padding: 4px 6px 6px; }
+.menu .nx-pal button, .menu .nx-recent button { display: block; width: 22px; height: 22px; border-radius: 6px; border: 0; box-shadow: inset 0 0 0 1px rgba(0,0,0,.18); padding: 0; }
+.menu .nx-pal button.on, .menu .nx-recent button.on { outline: 2px solid var(--ink); outline-offset: 1px; }
 .nx-pal-custom { display: flex; align-items: center; gap: 8px; padding: 4px 8px 6px; }
 .nx-pal-custom input[type=color] { width: 36px; height: 26px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
 .menu .nx-pal-custom button { display: inline-flex; width: auto; background: var(--tone); border-radius: 999px; padding: 3px 10px; }

@@ -1861,8 +1861,17 @@
     do { i += d; } while (i >= 0 && i < n && S.deck.slides[i].hidden);
     if (i >= 0 && i < n) S.pIdx = i; else S.pIdx = Math.max(0, Math.min(n - 1, S.pIdx));
   }
+  /** 편집 화면에서 링크 따라가기(Ctrl+클릭) - #번호 · #슬라이드 id 는 그 장으로, 웹 주소 · 메일은 새 탭. 그 밖의 주소(javascript: 등)는 열지 않는다 */
+  function followEdit(v) {
+    if (v.startsWith("#")) {
+      const key = v.slice(1), n = /^\d+$/.test(key) ? +key : S.deck.slides.findIndex((s) => s.id === key) + 1;
+      if (n >= 1 && n <= S.deck.slides.length) goSlide(n - 1); else toast(`없는 슬라이드: ${v}`);
+      return;
+    }
+    if (/^(https?:|mailto:)/i.test(v)) window.open(v, "_blank", "noopener"); else toast(`열 수 없는 링크: ${v}`);
+  }
   function followLink(v) {
-    if (!v) return false;
+    if (!v || v === "[object Object]") return false;  // 시트 연결(객체)이 data-link 로 그려진 것은 링크가 아니다
     if (v.startsWith("#")) { const key = v.slice(1); const n = /^\d+$/.test(key) ? +key : S.deck.slides.findIndex((s) => s.id === key) + 1; if (n >= 1 && n <= S.deck.slides.length) { S.pIdx = n - 1; renderPresent(); return true; } toast(`없는 슬라이드: ${v}`); return true; }
     window.open(v, "_blank", "noopener"); return true;
   }
@@ -1901,6 +1910,10 @@
     }
     if (e.button !== 0 || S.editing) return;
     if (S.mode === "draw") { drawDown(e); return; }
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && S.mode !== "pick" && !e.target.closest(".hd")) {  // 링크를 Ctrl+클릭 = 이동(시트와 같다) - 링크가 걸린 요소를 선택에 더하려면 Shift+클릭
+      const ln = e.target.closest("#stage [data-link]"), lv = ln ? ln.dataset.link : "";
+      if (lv && lv !== "[object Object]") { e.preventDefault(); followEdit(lv); return; }  // 시트 연결(객체)은 링크가 아니다
+    }
     const hd = e.target.closest(".hd"), p = toSlide(e);
     if (S.mode === "pick") {
       const node = topEl(e.target);
@@ -2868,6 +2881,7 @@
     ["묶음", "<kbd>Ctrl</kbd>+<kbd>G</kbd> 묶기 · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>G</kbd> 풀기"],
     ["스마트 가이드", "끌 때 다른 요소의 가장자리·가운데, 슬라이드 가운데에 붙는다(빨간 안내선) · <kbd>Ctrl</kbd> = 자유"],
     ["모드", "<kbd>E</kbd> 편집 · <kbd>M</kbd> 선택(요청 메모) · <kbd>D</kbd> 그리기(영역 메모)"],
+    ["링크", "<kbd>Ctrl</kbd>+클릭 = 링크로 이동(다른 장 · 웹 주소) · 링크가 걸린 요소를 선택에 더하려면 <kbd>Shift</kbd>+클릭"],
     ["여러 요소", "<kbd>Shift</kbd>/<kbd>Ctrl</kbd>+클릭 더하기·빼기 · 빈 곳을 끌어 범위 선택 · <kbd>Ctrl</kbd>+<kbd>A</kbd> 이 장 전체 · 끌기·방향키로 함께 이동 · 서식 줄·속성은 공통 적용 · ✥ = 맞춤·분배·같은 크기"],
     ["최대화 배치", "아래 ⛶ 최대화 = 노트·개요·검사를 오른쪽 아래로 옮겨 슬라이드를 크게 · 🗗 복원 · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd>"],
     ["패널 크기", "왼쪽·아래·오른쪽 경계를 끌어 조절 · 두 번 클릭 = 처음 크기 · 슬라이드는 새 영역에 자동 맞춤"],

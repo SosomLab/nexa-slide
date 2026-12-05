@@ -314,7 +314,13 @@
       body.appendChild(tr);
     }
     t.appendChild(body);
-    t.addEventListener("contextmenu", (e) => { const td = e.target.closest("td,th"); if (!td) return; e.preventDefault(); tableMenu(b.id, td.dataset.id, { x: e.clientX, y: e.clientY }); });
+    t.addEventListener("contextmenu", (e) => {
+      const td = e.target.closest("td,th"); if (!td) return; e.preventDefault();
+      let cid = td.dataset.id;
+      const hr = cid ? null : td.closest("tr.pg-headrep");  // 다음 쪽에 반복된 머리글 행(보기 전용 사본) - 원래 머리글 칸의 메뉴를 연다
+      if (hr && hr._hk !== undefined) { const c = b.rows[hr._hk] && b.rows[hr._hk].cells[td.cellIndex]; cid = c ? c.id : undefined; }
+      if (cid) tableMenu(b.id, cid, { x: e.clientX, y: e.clientY });
+    });
     bindColDrag(t, b); bindRowDrag(t, b);
     bindCellRange(t, b);
     return t;
@@ -545,6 +551,14 @@
   const base6 = (c) => (/^#[0-9a-f]{8}$/i.test(c || "") ? c.slice(0, 7).toLowerCase() : c || "");  // #RRGGBBAA 의 색 부분(투명도는 따로 칸이 있다) - 색 단추의 고른 표시에 쓴다
   const withNow = (list, now) => (now && !list.some(([v]) => v === now) ? [...list, [now, "지금 색"]] : list);
   const moreColor = (html, attr, now) => html.replace(/<\/div>$/, `<button type="button" data-colormore="${attr}" data-now="${esc(now || "")}" title="다른 색 고르기(표준 색 · 직접 고르기)">색…</button></div>`);
+  /** 표 칸 '선 모양'의 선 색 - 브라우저 색 입력 대신 공용 색 창(표준 색 · 최근 쓴 색 · 직접 고르기). 고른 값은 그 입력 칸에 담아 두고 [선 적용]이 읽는다 */
+  function bindLineColor() {
+    $("#side").addEventListener("click", (e) => {
+      const inp = e.target.closest('input[type=color][data-ptb="c"]'); if (!inp || !window.NexaColor) return;
+      e.preventDefault();
+      NexaColor.open(inp, { value: inp.value, allowNone: false, onPick: (v) => { if (v && inp.isConnected && /^#[0-9a-f]{6}$/i.test(v)) inp.value = v; } });
+    }, true);
+  }
   function bindColorMore() {
     $("#side").addEventListener("click", (e) => {
       const cm = e.target.closest("[data-colormore]"); if (!cm || !window.NexaColor) return;
@@ -850,7 +864,27 @@
   function bindTableEdges() {
     const realRow = (tr) => tr.dataset.id && !tr.classList.contains("pg-headrep") && !tr.classList.contains("pg-gaprow");
     const tidOf = (tb) => { const td = tb.querySelector("td[data-id], th[data-id]"), k = td && cellEds.get(td.dataset.id); return k ? k.tid : null; };
-    const rowAt = (tb, t, y) => { for (const tr of tb.rows) { if (!realRow(tr)) continue; const r = tr.getBoundingClientRect(); if (y >= r.top && y < r.bottom) return t.rows.findIndex((x) => x.id === tr.dataset.id); } return -1; };
+    // 다단 구역에서는 같은 높이에 여러 단의 행이 있다 - x 가 그 행의 가로 범위(왼쪽 가장자리 구역 22px 포함)에 드는 행을 먼저, 없으면 높이만 맞는 첫 행
+    const rowAt = (tb, t, y, x) => {
+      let any = null;
+      for (const tr of tb.rows) {
+        if (!realRow(tr)) continue; const r = tr.getBoundingClientRect(); if (y < r.top || y >= r.bottom) continue;
+        if (x === undefined || (x >= r.left - 22 && x < r.right)) return t.rows.findIndex((q) => q.id === tr.dataset.id);
+        if (!any) any = tr;
+      }
+      return any ? t.rows.findIndex((q) => q.id === any.dataset.id) : -1;
+    };
+    /** 표가 화면에 보이는 조각들의 상자 - 조각 = 빈 행(pg-gaprow)으로 끊기거나 옆 단의 첫 행(pg-colfirst)에서 새로 시작하는 행 묶음 */
+    const fragsOf = (tb) => {
+      const out = []; let first = null, last = null;
+      const flush = () => { if (first) { const a = first.getBoundingClientRect(), z = last.getBoundingClientRect(); out.push({ top: a.top, bottom: z.bottom, left: a.left, right: a.right }); } first = last = null; };
+      for (const tr of tb.rows) {
+        if (tr.classList.contains("pg-gaprow")) { flush(); continue; }
+        if (tr.classList.contains("pg-colfirst")) flush();
+        if (!first) first = tr; last = tr;
+      }
+      flush(); return out;
+    };
     const colAt = (tb, t, x) => {
       const bx = cellBoxes(t); let best = null;
       for (const td of tb.querySelectorAll("td[data-id], th[data-id]")) {
@@ -864,12 +898,15 @@
     const edgeAt = (e) => {
       if (!e.target.closest || !e.target.closest("#paper") || e.target.closest("#objs, #objsBack .pg-obj, input, textarea, select")) return null;
       for (const tb of document.querySelectorAll("#ed table.pg-table")) {
-        const r = tb.getBoundingClientRect();
-        if (e.clientY < r.top - 14 || e.clientY >= r.bottom || e.clientX < r.left - 22 || e.clientX >= r.right) continue;
-        const rowZone = e.clientX < r.left + 3, colZone = e.clientY < r.top + 3; if (!rowZone && !colZone) continue;
+        // 표는 하나지만 화면에서는 조각으로 나뉘어 보인다(쪽을 넘으면 빈 행 pg-gaprow 뒤 · 다단 구역에서는 옆 단으로 옮겨진 pg-colfirst 부터).
+        // 가장자리 구역은 조각마다 본다: 왼쪽 22px = 행 · 위 14px = 열 · 모서리 = 표 전체. Word 처럼 어느 조각에서 골라도 그 열 · 표 전체가 골라진다
+        const r = tb.getBoundingClientRect(), multi = !!tb.querySelector("tr.pg-colrow");  // 다단 조각은 표 상자 밖(옆 단)에 그려진다 - 표 상자로 미리 거르지 않는다
+        if (!multi && (e.clientY < r.top - 14 || e.clientY >= r.bottom || e.clientX < r.left - 22 || e.clientX >= r.right)) continue;
+        const f = fragsOf(tb).find((q) => e.clientY >= q.top - 14 && e.clientY < q.bottom && e.clientX >= q.left - 22 && e.clientX < q.right); if (!f) continue;
+        const rowZone = e.clientX < f.left + 3, colZone = e.clientY < f.top + 3; if (!rowZone && !colZone) continue;
         const tid = tidOf(tb), t = tid && blockAt(tid); if (!t || t.type !== "table") continue;
         if (rowZone && colZone) return { what: "table", tid, tb, t, at: 0 };
-        const at = rowZone ? rowAt(tb, t, e.clientY) : colAt(tb, t, e.clientX); if (at < 0) continue;
+        const at = rowZone ? rowAt(tb, t, e.clientY, e.clientX) : colAt(tb, t, e.clientX); if (at < 0) continue;
         return { what: rowZone ? "row" : "col", tid, tb, t, at };
       }
       return null;
@@ -887,7 +924,7 @@
       if (drag) {
         if (!(e.buttons & 1)) { drag = null; return; }
         const t = blockAt(drag.tid); if (!t || !drag.tb.isConnected) { drag = null; return; }
-        const at = drag.what === "row" ? rowAt(drag.tb, t, e.clientY) : colAt(drag.tb, t, e.clientX);
+        const at = drag.what === "row" ? rowAt(drag.tb, t, e.clientY, e.clientX) : colAt(drag.tb, t, e.clientX);
         if (at >= 0 && at !== drag.z) { drag.z = at; pick(drag.tid, drag.what, drag.a, at); }
         e.preventDefault(); return;
       }
@@ -1992,7 +2029,7 @@
   const LSX = { get: (k, d) => { try { const v = localStorage.getItem("nexa-" + k); return v == null ? d : v; } catch (e) { return d; } },
     set: (k, v) => { try { if (v === "" || v == null) localStorage.removeItem("nexa-" + k); else localStorage.setItem("nexa-" + k, String(v)); } catch (e) { /* 기억 못 해도 그대로 */ } } };
   function bindSide() {
-    bindColorMore();
+    bindColorMore(); bindLineColor();
     if (!window.NexaSide) return;
     SIDE = NexaSide.mount({
       api, toast, LS: LSX, prefix: "page", tab: TAB, id: () => S.id, title: () => S.deck.title || S.id, ready: () => !!S.deck && !S.gone,
