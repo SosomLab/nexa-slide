@@ -49,12 +49,14 @@
     const tabOf = o.tab || ((d) => ({ text: `${d.start ? "★ " : ""}${kindOf(d).icon} ${d.title || d.id}`, title: `${d.title || d.id} (${unitText(d)}) · id ${d.id}${d.start ? " · 시작 덱" : ""} - 오른쪽 클릭: 제목·복제·시작 덱·삭제` }));
 
     let moved = false;  // 사용자가 끌기 · 휠 · ‹ › 로 탭 줄을 옮겨 두었다 - 그 뒤로는 폭이 바뀌어도 지금 탭 쪽으로 되돌리지 않는다(지금 덱이 바뀌면 풀린다)
+    let autoAt = 0;  // 우리가 스크롤 자리를 직접 맞춘 시각 - 그 직후의 scroll 이벤트는 사용자가 옮긴 것이 아니다
+    const auto = () => { autoAt = Date.now(); };
     let shown;  // 마지막으로 '보이게' 맞춘 지금 덱 - 같은 덱이면 다시 그려도 스크롤 자리를 그대로 둔다
     function render() {
       const cur = o.id(), left = nav.scrollLeft;
       nav.innerHTML = decks.map((d) => { const t = tabOf(d); return `<button data-deck="${esc(d.id)}" class="${d.id === cur ? "on" : ""}${d.start ? " start" : ""}" title="${esc(t.title)}">${esc(t.text)}</button>`; }).join("")
         + `<button data-deckadd="1" class="add" title="${esc(T.add || "새 덱 만들기 - 유형(슬라이드·시트·페이지)을 고른다")}">＋</button>`;
-      nav.scrollLeft = left;  // 다시 그려도 보던 자리 그대로
+      auto(); nav.scrollLeft = left;  // 다시 그려도 보던 자리 그대로
       const reveal = cur !== shown; shown = cur; if (reveal) moved = false;
       requestAnimationFrame(() => fit(reveal));
     }
@@ -62,7 +64,7 @@
      *  목록만 바뀐 다시 그리기(다른 창·사람이 덱을 만들거나 지움)와 끄는 중에는 스크롤 자리를 건드리지 않는다 - 끌거나 휠로 옮겨 둔 자리가 튕기던 것 */
     function fit(reveal) {
       bar.classList.toggle("scroll", nav.scrollWidth > nav.clientWidth + 1);
-      const on = reveal && !drag ? nav.querySelector("button.on") : null; if (on) { const l = on.offsetLeft - nav.offsetLeft, r = l + on.offsetWidth; if (l < nav.scrollLeft) nav.scrollLeft = l - 8; else if (r > nav.scrollLeft + nav.clientWidth) nav.scrollLeft = r - nav.clientWidth + 8; }
+      const on = reveal && !drag ? nav.querySelector("button.on") : null; if (on) { const l = on.offsetLeft - nav.offsetLeft, r = l + on.offsetWidth; if (l < nav.scrollLeft) { auto(); nav.scrollLeft = l - 8; } else if (r > nav.scrollLeft + nav.clientWidth) { auto(); nav.scrollLeft = r - nav.clientWidth + 8; } }
       arrows();
     }
     function arrows() { prev.disabled = nav.scrollLeft <= 0; next.disabled = nav.scrollLeft + nav.clientWidth >= nav.scrollWidth - 1; }
@@ -101,7 +103,7 @@
       const d = decks.find((x) => x.id === b.dataset.deck); if (d && d.id !== o.id()) o.go(d);
     });
     nav.addEventListener("contextmenu", (e) => { const b = e.target.closest("[data-deck]"); if (!b) return; e.preventDefault(); tabMenu(b.dataset.deck, { x: e.clientX, y: e.clientY }); });
-    nav.addEventListener("scroll", arrows);
+    nav.addEventListener("scroll", () => { if (Date.now() - autoAt > 150) moved = true; arrows(); });  // 터치패드 · 스크롤바 · scrollIntoView 로 옮긴 것도 '옮겨 둠' - 폭이 바뀌어도 되돌리지 않는다
     if (o.drag !== false) {  // 기본 켬 - 화면마다 옵션으로 켜던 것을 슬라이드에서만 켜 두어 페이지·시트에서는 끌어도 움직이지 않았다
       bar.classList.add("drag");
       nav.addEventListener("pointerdown", (e) => { if (e.button !== 0) return; drag = { x: e.clientX, l: nav.scrollLeft }; dragged = false; });
