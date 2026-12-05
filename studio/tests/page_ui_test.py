@@ -799,6 +799,71 @@ def slide_link_steps():
     ]
 
 
+def slide_link_hint_doc():
+    """slide_link_hint_steps 의 덱 pglinkh - slide_link_doc 와 같은 내용(링크 Ctrl+클릭 시험이 장을 옮기므로 따로 둔다)"""
+    d = slide_link_doc()
+    d["id"], d["title"] = "pglinkh", "링크 알림 시험"
+    return d
+
+
+def slide_link_hint_steps():
+    """슬라이드 편집 화면 링크 알림(e0f25df) - Ctrl 을 누르고 있는 동안 링크 위 커서 = 손(body.lnk) · 떼거나 창을 떠나면 없어짐 · 글 편집 중에는 안 붙음 ·
+    링크에 머무르면 title('Ctrl+클릭 = 슬라이드 #3 로 이동' · '… 열기') · 시트 연결(객체)은 없음 · 저장되는 덱에는 안 들어감 · 영어 화면은 영어. 실제 키 · 마우스"""
+    G = ("const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s); "
+         "await until(()=>window.NexaStudioLink&&NexaStudioLink.S&&NexaStudioLink.S.deck&&q('#stage [data-id=L1]'),15000); ")
+    K = lambda t, key, code, vk, m=0: {"method": "Input.dispatchKeyEvent", "params": {"type": t, "key": key, "code": code, "windowsVirtualKeyCode": vk, "modifiers": m}, "wait": 60}  # noqa: E731
+    cd, cu = [K("rawKeyDown", "Control", "ControlLeft", 17, 2)], [K("keyUp", "Control", "ControlLeft", 17)]
+    esc = [K("rawKeyDown", "Escape", "Escape", 27), K("keyUp", "Escape", "Escape", 27)]
+    ctrl_s = cd + [K("rawKeyDown", "s", "KeyS", 83, 2), K("keyUp", "s", "KeyS", 83, 2)] + cu
+
+    def res(cond, pre=""):
+        return ("const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s); await w(400); " + pre +
+                "const cur=(e)=>e?getComputedStyle(e).cursor:null; const tt=(s)=>{ const e=q(s); return e?e.title:null; }; "
+                "const o={lnk:document.body.classList.contains('lnk'), L1:cur(q('#stage [data-id=L1]')), h1a:cur(q('#stage [data-id=h1] [data-link]')), N1:cur(q('#stage [data-id=N1]')), editing:!!NexaStudioLink.S.editing, "
+                "tL1:tt('#stage [data-id=L1]'), tH:tt('#stage [data-id=h1] [data-link^=https]'), tK1:tt('#stage [data-id=K1]')}; "
+                f"return ({cond}) || JSON.stringify(o);")
+
+    def hover(sel):
+        return (G + f"const e=q('{sel}'); const r=e.getBoundingClientRect(); const X=Math.round(r.left+Math.min(12,r.width/2)), Y=Math.round(r.top+r.height/2); "
+                "return JSON.stringify([{method:'Input.dispatchMouseEvent',params:{type:'mouseMoved',x:X-30,y:Y+200,button:'none'},wait:60},{method:'Input.dispatchMouseEvent',params:{type:'mouseMoved',x:X,y:Y,button:'none'},wait:150}]);")
+    dbl = (G + "const e=q('#stage [data-id=N1]'); const r=e.getBoundingClientRect(); const X=Math.round(r.left+r.width/2), Y=Math.round(r.top+r.height/2); "
+           "const M=(type,c)=>({method:'Input.dispatchMouseEvent',params:{type,x:X,y:Y,button:'left',buttons:type==='mousePressed'?1:0,clickCount:c},wait:40}); "
+           "return JSON.stringify([M('mouseMoved',1),M('mousePressed',1),M('mouseReleased',1),M('mousePressed',2),M('mouseReleased',2)]);")
+    return [
+        {"name": "[링크 알림 · 슬라이드] Ctrl 누름 → 링크 요소 · 글 속 링크 조각 커서 = 손 · 링크 없는 요소는 그대로(e0f25df)", "cdpJs": G + "return JSON.stringify([]);", "cdp": cd,
+         "js": res("o.lnk && o.L1==='pointer' && o.h1a==='pointer' && o.N1!=='pointer'")},
+        {"name": "  Ctrl 뗌 → 원래 커서", "cdp": cu, "js": res("!o.lnk && o.L1!=='pointer' && o.h1a!=='pointer'")},
+        {"name": "  Ctrl 누른 채 창을 떠남(blur) → 손 모양이 남지 않음", "cdpJs": G + "return JSON.stringify([]);", "cdp": cd,
+         "js": res("!o.lnk && o.L1!=='pointer'", "window.dispatchEvent(new Event('blur')); await w(200); ")},
+        {"name": "    (Ctrl 뗌)", "cdp": cu, "js": res("!o.lnk")},
+        {"name": "  글 편집 중 Ctrl 누름 → 손 모양 안 붙음", "cdpJs": dbl, "cdp": cd, "js": res("o.editing && !o.lnk")},
+        {"name": "    (Ctrl 뗌 · Esc 두 번)", "cdp": cu + esc + esc, "js": res("!o.editing && !o.lnk")},
+        {"name": "  요소 링크 L1(#3)에 머무름 → title 'Ctrl+클릭 = 슬라이드 #3 로 이동'", "cdpJs": hover("#stage [data-id=L1]"), "js": res("o.tL1==='Ctrl+클릭 = 슬라이드 #3 로 이동'")},
+        {"name": "  글 속 링크 조각(https)에 머무름 → title '… 열기'", "cdpJs": hover("#stage [data-id=h1] [data-link^=https]"), "js": res("o.tH==='Ctrl+클릭 = https://example.com/plan 열기'")},
+        {"name": "  시트 연결 표 K1 에 머무름 → title 없음(링크 아님)", "cdpJs": hover("#stage [data-id=K1]"), "js": res("!o.tK1")},
+        {"name": "  Ctrl+S → 저장된 덱에 title 글이 없음", "cdpJs": G + "return JSON.stringify([]);", "cdp": ctrl_s,
+         "js": "await new Promise(r=>setTimeout(r,1200)); const j=await (await fetch('/api/deck/pglinkh',{cache:'no-store'})).text(); return (j.length>500 && !j.includes('Ctrl+클릭 =')) || j.slice(0,300);"},
+    ]
+
+
+def slide_link_hint_en_steps():
+    """영어 화면(?lang=en)에서 링크 title 이 영어(en.js patterns) - 끝에 언어 설정을 지워 같은 시나리오 뒤 화면에 남지 않게 한다"""
+    G = ("const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s); "
+         "await until(()=>window.NexaStudioLink&&NexaStudioLink.S&&NexaStudioLink.S.deck&&q('#stage [data-id=L1]'),15000); ")
+
+    def hover(sel):
+        return (G + f"const e=q('{sel}'); const r=e.getBoundingClientRect(); const X=Math.round(r.left+Math.min(12,r.width/2)), Y=Math.round(r.top+r.height/2); "
+                "return JSON.stringify([{method:'Input.dispatchMouseEvent',params:{type:'mouseMoved',x:X-30,y:Y+200,button:'none'},wait:60},{method:'Input.dispatchMouseEvent',params:{type:'mouseMoved',x:X,y:Y,button:'none'},wait:150}]);")
+    tt = "await new Promise(r=>setTimeout(r,500)); const t=(s)=>(document.querySelector(s)||{}).title; "
+    return [
+        {"name": "[링크 알림 · 영어 화면] L1 에 머무름 → 'Ctrl+click = go to slide #3'", "cdpJs": hover("#stage [data-id=L1]"),
+         "js": tt + "const v=t('#stage [data-id=L1]'); return v==='Ctrl+click = go to slide #3' || v;"},
+        {"name": "  https 조각 → 'Ctrl+click = open https://example.com/plan'", "cdpJs": hover("#stage [data-id=h1] [data-link^=https]"),
+         "js": tt + "const v=t('#stage [data-id=h1] [data-link^=https]'); return v==='Ctrl+click = open https://example.com/plan' || v;"},
+        {"name": "  (언어 설정 지움 - 뒤 화면은 기본 언어)", "js": "try { localStorage.removeItem('nexa-lang'); } catch (e) {} return true;"},
+    ]
+
+
 def table_frag_doc():
     """table_frag_steps 의 문서 pgtfrag - 1단 · 머리글 행이 있는 70행 표 T(3쪽에 걸침) · 머리글 없는 N · 머리글 칸이 합쳐진(AB · C) P"""
     import page_doc
@@ -3725,6 +3790,8 @@ def main():
             {"url": "/studio/sheet.html?deck=pgordS", "wait": 3000, "steps": save_key_steps("sheet")},
             {"url": "/studio/index.html#pgsave", "wait": 3000, "steps": slide_save_steps()},
             {"url": "/studio/index.html#pglink", "wait": 3000, "steps": slide_link_steps()},
+            {"url": "/studio/index.html#pglinkh", "wait": 3000, "steps": slide_link_hint_steps()},
+            {"url": "/studio/index.html?lang=en#pglinkh", "wait": 3000, "steps": slide_link_hint_en_steps()},
             {"url": "/studio/page.html?deck=pgtfrag", "wait": 3000, "steps": table_frag_steps()},
             {"url": "/studio/page.html?deck=pgmcol", "wait": 3000, "steps": multicol_table_steps()},
             {"url": "/studio/page.html?deck=pghrep", "wait": 3000, "steps": headrep_dbl_steps()},
@@ -3846,6 +3913,8 @@ def main():
         check("링크 시험 연결 원본 시트 pglinkS 만들기 200", st_ == 200, (st_, r_))
         st_, r_, _ = call("PUT", "/api/deck/pglink", slide_link_doc())  # 편집 화면 링크 Ctrl+클릭(dcd3600)
         check("링크 Ctrl+클릭 시험 덱 pglink 만들기 200", st_ == 200, (st_, r_))
+        st_, r_, _ = call("PUT", "/api/deck/pglinkh", slide_link_hint_doc())  # 편집 화면 링크 알림(e0f25df)
+        check("링크 알림 시험 덱 pglinkh 만들기 200", st_ == 200, (st_, r_))
         st_, r_, _ = call("PUT", "/api/deck/pgtfrag", table_frag_doc())  # 이어진 표 조각 열 고르기(bc1fad8)
         check("이어진 표 조각 시험 문서 pgtfrag 만들기 200", st_ == 200, (st_, r_))
         st_, r_, _ = call("PUT", "/api/deck/pgmcol", multicol_table_doc())  # 다단 표 조각 가장자리 고르기(3fdb2c8)
