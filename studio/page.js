@@ -321,6 +321,14 @@
       if (hr && hr._hk !== undefined) { const c = b.rows[hr._hk] && b.rows[hr._hk].cells[td.cellIndex]; cid = c ? c.id : undefined; }
       if (cid) tableMenu(b.id, cid, { x: e.clientX, y: e.clientY });
     });
+    // 반복된 머리글 행(다음 쪽 · 옆 단의 사본)은 고칠 수 없다 - 두 번 누르면 원래 머리글 칸으로 옮겨 가 거기서 고치게 한다(고친 글은 모든 사본에 반영된다)
+    t.addEventListener("dblclick", (e) => {
+      const td = e.target.closest("td,th"), hr = td && !td.dataset.id ? td.closest("tr.pg-headrep") : null; if (!hr || hr._hk === undefined) return;
+      const c = b.rows[hr._hk] && b.rows[hr._hk].cells[td.cellIndex]; if (!c) return;
+      e.preventDefault(); focusCellById(c.id);
+      const k = cellEds.get(c.id); if (k && k.host.isConnected && k.host.scrollIntoView) k.host.scrollIntoView({ block: "center" });
+      toast("반복된 머리글 행입니다 - 원래 머리글 칸으로 옮겼습니다(여기서 고치면 모든 쪽에 반영됩니다)");
+    });
     bindColDrag(t, b); bindRowDrag(t, b);
     bindCellRange(t, b);
     return t;

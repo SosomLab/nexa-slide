@@ -976,6 +976,69 @@ def multicol_table_steps():
     ]
 
 
+def headrep_dbl_doc():
+    """headrep_dbl_steps 의 문서 pghrep - 3쪽 넘는 표 T(머리글 1행) · 머리글 칸 합친 P(AB · C) · 머리글 2행 H · 2단 구역 표 C"""
+    import page_doc
+    cell = lambda cid, t: {"id": cid, "blocks": [{"id": cid + "p", "type": "p", "runs": [{"t": t}]}]}  # noqa: E731
+
+    def body(tid, n):
+        return [{"id": f"{tid}r{r}", "cells": [cell(f"{tid}r{r}c{c}", f"{tid}{r}-{'ABC'[c]}") for c in range(3)]} for r in range(1, n + 1)]
+
+    def head(tid, k="h", t="머리"):
+        return {"id": tid + k, "head": True, "cells": [cell(f"{tid}{k}{c}", f"{t}{'ABC'[c]}") for c in range(3)]}
+    tb = lambda tid, rows: {"id": tid, "type": "table", "cols": [34, 33, 33], "rows": rows}  # noqa: E731
+    span = {"id": "Ph", "head": True, "cells": [dict(cell("PhAB", "머리AB"), colspan=2), cell("PhC", "머리C")]}
+    d = page_doc.new_page("pghrep", "반복 머리글 두 번 누르기")
+    d["blocks"] = [{"id": "p0", "type": "p", "runs": [{"t": "첫 문단"}]}, tb("T", [head("T")] + body("T", 110)), tb("P", [span] + body("P", 70)),
+                   tb("H", [head("H"), head("H", "g", "둘째")] + body("H", 70)),
+                   {"id": "bk1", "type": "break", "kind": "section", "columns": {"count": 2, "gap": 8}}, tb("C", [head("C")] + body("C", 50)),
+                   {"id": "bk2", "type": "break", "kind": "section", "columns": {"count": 1, "gap": 8}}, {"id": "p9", "type": "p", "runs": [{"t": "끝"}]}]
+    return d
+
+
+def headrep_dbl_steps():
+    """반복된 머리글 행(다음 쪽 · 옆 단의 보기 전용 사본) 칸을 두 번 누르면 원래 머리글 칸으로(63ebca2) - 초점 · 캐럿 · 화면 안 · 알림 ·
+    이어 친 글자가 원래 칸과 모든 사본에. 한 번 누르기 · 본문 칸 두 번 누르기(낱말 고르기)는 그대로. 실제 마우스"""
+    G = ("const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s); "
+         "const PX=(type,X,Y,cc)=>({method:'Input.dispatchMouseEvent',params:{type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:type==='mousePressed'?1:0,clickCount:cc||1},wait:40}); "
+         "const TB=(tid)=>{ const td=q('#ed td[data-id=\"'+tid+'r1c0\"]'); return td&&td.closest('table'); }; const REPS=(tid)=>[...TB(tid).querySelectorAll('tr.pg-headrep')]; "
+         "await until(()=>window.NexaPageEditor&&NexaPageEditor.S&&NexaPageEditor.S.deck&&TB('T')&&TB('C')&&REPS('T').length>=2,15000); "
+         "document.querySelectorAll('[class*=toast],#toast').forEach(e=>e.textContent=''); ")
+
+    def at(tid, k, col, n=2):
+        ev = ("[PX('mouseMoved',X,Y),PX('mousePressed',X,Y),PX('mouseReleased',X,Y),PX('mousePressed',X,Y,2),PX('mouseReleased',X,Y,2)]" if n == 2 else
+              "[PX('mouseMoved',X,Y),PX('mousePressed',X,Y),PX('mouseReleased',X,Y)]")
+        return G + f"const tr=REPS('{tid}')[{k}]; tr.scrollIntoView({{block:'center'}}); await w(300); const r=tr.children[{col}].getBoundingClientRect(); const X=r.left+r.width/2, Y=r.top+r.height/2; return JSON.stringify({ev});"
+
+    def res(cond):
+        return ("await new Promise(r=>setTimeout(r,600)); const a=document.activeElement, sel=getSelection(); const an=sel.anchorNode&&(sel.anchorNode.nodeType===1?sel.anchorNode:sel.anchorNode.parentElement); "
+                "const cd=(e)=>{ const t=e&&e.closest&&e.closest('td[data-id],th[data-id]'); return t?t.dataset.id:null; }; "
+                "const ce=document.querySelector('#ed [data-id=\"'+cd(an)+'\"]'), rr=ce&&ce.getBoundingClientRect(); "
+                "const o={focus:cd(a), caret:cd(an), vis:!!rr&&rr.top>=0&&rr.bottom<=innerHeight, toast:[...document.querySelectorAll('[class*=toast],#toast')].some(e=>e.textContent.includes('반복된 머리글 행')), sel:String(sel)}; "
+                f"return ({cond}) || JSON.stringify(o);")
+    TXT = ("await new Promise(r=>setTimeout(r,900)); const S=NexaPageEditor.S; const ct=(c)=>c.blocks.map(k=>(k.runs||[]).map(r=>r.t).join('')).join('/'); "
+           "const TB=(tid)=>{ const td=document.querySelector('#ed td[data-id=\"'+tid+'r1c0\"]'); return td&&td.closest('table'); }; "
+           "const o={model:ct(S.deck.blocks.find(x=>x.id==='T').rows[0].cells[1]), reps:[...TB('T').querySelectorAll('tr.pg-headrep')].map(r=>r.children[1].textContent.trim())}; ")
+    ok = lambda cid: res(f"o.focus==='{cid}' && o.caret==='{cid}' && o.vis && o.toast")  # noqa: E731
+    return [
+        {"name": "[반복 머리글 두 번 누르기 · 페이지] 둘째 쪽 머리글 사본 B칸 두 번 → 원래 머리글 칸 Th1 에 초점 · 캐럿 · 화면 안 · 알림(전에는 반응 없음 - 63ebca2)", "cdpJs": at("T", 0, 1), "js": ok("Th1")},
+        {"name": "  이어서 'Z' → 원래 칸 'Z머리B' · 모든 사본에 반영", "cdp": INS("Z"),
+         "js": TXT + "return (o.model==='Z머리B' && o.reps.length>=2 && o.reps.every(t=>t==='Z머리B')) || JSON.stringify(o);"},
+        {"name": "  Ctrl+Z → '머리B' · 사본도", "cdp": KEY("z", "KeyZ", 90, 2), "js": TXT + "return (o.model==='머리B' && o.reps.every(t=>t==='머리B')) || JSON.stringify(o);"},
+        {"name": "  셋째 쪽 사본 C칸 두 번 → Th2", "cdpJs": at("T", 1, 2), "js": ok("Th2")},
+        {"name": "  머리글 칸 합친 표 P 사본 둘째 칸(C) 두 번 → PhC(칸 번호가 아니라 그 칸)", "cdpJs": at("P", 0, 1), "js": ok("PhC")},
+        {"name": "  P 사본 첫 칸(AB 합침) 두 번 → PhAB", "cdpJs": at("P", 0, 0), "js": ok("PhAB")},
+        {"name": "  머리글 2행 표 H 사본의 둘째 머리글 행 A칸 두 번 → 둘째 머리글 원래 칸 Hg0", "cdpJs": at("H", 1, 0), "js": ok("Hg0")},
+        {"name": "  2단 구역 표 C 옆 단 사본 B칸 두 번 → Ch1", "cdpJs": at("C", 0, 1), "js": ok("Ch1")},
+        {"name": "  (Esc)", "cdp": KEY("Escape", "Escape", 27), "js": "return true;"},
+        {"name": "  사본 한 번 누르기 → 원래 칸으로 안 감 · 알림 없음(전과 같음)", "cdpJs": at("T", 0, 0, n=1), "js": res("!o.toast && o.focus!=='Th0' && o.caret!=='Th0'")},
+        {"name": "  본문 칸 Tr5c1 두 번 → 낱말 고르기 · 알림 없음(전과 같음)",
+         "cdpJs": G + "const td=q('#ed td[data-id=\"Tr5c1\"]'); td.scrollIntoView({block:'center'}); await w(300); const r=td.getBoundingClientRect(); const X=r.left+12, Y=r.top+r.height/2; "
+                  "return JSON.stringify([PX('mouseMoved',X,Y),PX('mousePressed',X,Y),PX('mouseReleased',X,Y),PX('mousePressed',X,Y,2),PX('mouseReleased',X,Y,2)]);",
+         "js": res("o.focus==='Tr5c1' && o.sel==='T5' && !o.toast")},
+    ]
+
+
 def undo_focus_doc():
     """undo_focus_steps 의 문서 pgundo - 표 tt 2×2(q11 '가' · q22 '라') · 글상자 G(표와 겹치지 않게 아래)"""
     import page_doc
@@ -3664,6 +3727,7 @@ def main():
             {"url": "/studio/index.html#pglink", "wait": 3000, "steps": slide_link_steps()},
             {"url": "/studio/page.html?deck=pgtfrag", "wait": 3000, "steps": table_frag_steps()},
             {"url": "/studio/page.html?deck=pgmcol", "wait": 3000, "steps": multicol_table_steps()},
+            {"url": "/studio/page.html?deck=pghrep", "wait": 3000, "steps": headrep_dbl_steps()},
             {"url": "/studio/page.html?deck=pgrcol", "wait": 3000, "steps": recent_color_steps("page")},
             {"url": "/studio/sheet.html?deck=pgordS", "wait": 3000, "steps": recent_color_steps("sheet")},
             {"url": "/studio/page.html?deck=pgreqid", "wait": 2500, "steps": req_steps()},
@@ -3786,6 +3850,8 @@ def main():
         check("이어진 표 조각 시험 문서 pgtfrag 만들기 200", st_ == 200, (st_, r_))
         st_, r_, _ = call("PUT", "/api/deck/pgmcol", multicol_table_doc())  # 다단 표 조각 가장자리 고르기(3fdb2c8)
         check("다단 표 조각 시험 문서 pgmcol 만들기 200", st_ == 200, (st_, r_))
+        st_, r_, _ = call("PUT", "/api/deck/pghrep", headrep_dbl_doc())  # 반복 머리글 두 번 누르기(63ebca2)
+        check("반복 머리글 시험 문서 pghrep 만들기 200", st_ == 200, (st_, r_))
         st_, r_, _ = call("PUT", "/api/deck/pgrcol", recent_color_doc())  # 최근 쓴 색 · 표 칸 선 색(cf841bb)
         check("최근 쓴 색 시험 문서 pgrcol 만들기 200", st_ == 200, (st_, r_))
         for did_ in ("pgbal", "pgbal2"):  # 구역 끝 단 균형(0bc87c3) - pgbal2 는 손대지 않고 PDF 비교용
