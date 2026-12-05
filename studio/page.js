@@ -46,7 +46,9 @@
   function snapshot(why) { HIST.push(why); }
   /** 남의 변경을 받기 직전 - 되돌릴 때 내 편집만 거꾸로 얹게 기록을 봉인한다(다시 실행 기록은 비운다) */
   function sealUndo(now) { HIST.seal(now); }
-  const undo = () => HIST.undo(), redo = () => HIST.redo();
+  // 되돌린 뒤에도 개체가 골라져 있으면 초점을 본문에서 뺀다 - 고른 표시는 남는데 초점이 본문 글로 돌아가 개체 키(순서 · Delete · 화살표 · Ctrl+D)가 듣지 않았다
+  const objKeys = () => { const a = document.activeElement; if (OBJ && OBJ.selection().length && a && a !== document.body && a.closest && a.closest("#ed") && a.blur) a.blur(); };
+  const undo = () => { HIST.undo(); objKeys(); setTimeout(objKeys, 0); }, redo = () => { HIST.redo(); objKeys(); setTimeout(objKeys, 0); };
   function afterChange(noMark) {
     if (syncEndnotes() && ed) ed.redraw();  // 미주 묶음을 같은 변경 안에서 맞춘다(실행 취소 기록을 따로 남기지 않는다)
     S.dirty = deckJson() !== S.savedJson;
