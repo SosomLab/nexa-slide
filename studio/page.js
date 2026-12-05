@@ -1566,6 +1566,14 @@
       el._page = pos.page; keep.add(o.id);
     }
     for (const [id, el] of [...objEls]) if (!keep.has(id)) { el.remove(); objEls.delete(id); }
+    // 겹침 순서 = 목록 순서(뒤에 있는 것이 위) - 이미 붙어 있는 요소는 위에서 다시 붙이지 않으므로, 순서가 어긋난 레이어만 목록대로 다시 놓는다
+    //   (전에는 '앞으로 · 뒤로'가 목록만 바꾸고 화면은 그대로였다 - 저장 · 내보내기와 어긋남)
+    for (const sel of ["#objs", "#objsBack"]) {
+      const layer = $(sel); if (!layer) continue;
+      const want = objs().map((o) => objEls.get(o.id)).filter((el) => el && el.parentNode === layer), set = new Set(want), now = [...layer.children].filter((c) => set.has(c));
+      if (want.length < 2 || want.every((el, k) => el === now[k])) continue;
+      const mark = document.createComment(""); layer.insertBefore(mark, now[0]); for (const el of want) layer.insertBefore(el, mark); mark.remove();
+    }
     if (OBJ) { const live = OBJ.selection().filter((id) => objAt(id)); if (live.length !== OBJ.selection().length) OBJ.select(live); else OBJ.refresh(); }
   }
   /** 인쇄 직전 - 확대를 풀고 쪽 나눔을 다시 잡은 뒤(끼운 빈 자리가 인쇄의 강제 쪽 나눔이 된다) 개체를 매인 문단 안으로 옮긴다.
