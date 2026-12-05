@@ -746,6 +746,236 @@ def slide_save_steps():
     ]
 
 
+def slide_link_doc():
+    """slide_link_steps 의 덱 pglink - 운영 덱처럼 머리 오른쪽 위 작은 글 링크 3개 한 줄(h1) + 요소 링크 · 없는 장 · 링크 없는 글 · 표 칸 글 링크 · 시트 연결 표(K1 - el.link 객체)"""
+    sl = lambda i, els=None: {"id": i, "elements": els or [{"id": "t" + i, "type": "text", "x": 80, "y": 80, "w": 600, "h": 80, "text": "장 " + i}]}  # noqa: E731
+    first = [
+        {"id": "h1", "type": "text", "x": 820, "y": 16, "w": 440, "h": 30, "size": 12, "align": "right",
+         "text": "[[link:#3|요구사항 List]] · [[link:#s07|참고 자료]] · [[link:https://example.com/plan|설계/구현 목록]]"},
+        {"id": "L1", "type": "rect", "x": 80, "y": 120, "w": 200, "h": 80, "fill": "#ddeeff", "text": "도형", "link": "#3"},
+        {"id": "L3", "type": "text", "x": 560, "y": 120, "w": 200, "h": 60, "text": "없는 장", "link": "#999"},
+        {"id": "N1", "type": "text", "x": 80, "y": 240, "w": 300, "h": 60, "text": "링크 없음"},
+        {"id": "T1", "type": "table", "x": 80, "y": 400, "w": 500, "h": 120, "rows": [["[[link:#4|넷째 장]]", "가"], ["나", "다"]], "colW": [250, 250], "size": 16},
+        {"id": "K1", "type": "table", "x": 640, "y": 400, "w": 400, "h": 120, "rows": [["a", "b"], ["1", "2"]], "colW": [200, 200], "size": 16,
+         "link": {"deck": "pglinkS", "tab": "S", "range": "A1:B2"}},
+    ]
+    return {"id": "pglink", "title": "링크 Ctrl+클릭 시험", "slides": [sl("s01", first), sl("s02"), sl("s03"), sl("s04"), sl("s07")]}
+
+
+def slide_link_steps():
+    """슬라이드 편집 화면에서 링크 Ctrl+클릭 = 이동(dcd3600) - 전에는 발표 화면에서만 이동하고 편집 화면에서는 선택에 더해졌다.
+    #번호 · #슬라이드id = 그 장 · 웹 주소 = 새 탭(window.open 을 가로채 인자만 본다) · 없는 장 = 알림만 · 링크 요소 Shift+클릭 = 선택 더하기 · 시트 연결(객체)은 링크 아님(발표 화면도)"""
+    G = ("const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s); "
+         "const PX=(type,X,Y,m)=>({method:'Input.dispatchMouseEvent',params:{type,x:Math.round(X),y:Math.round(Y),modifiers:m||0,button:type==='mouseMoved'?'none':'left',buttons:type==='mousePressed'?1:0,clickCount:1},wait:50}); "
+         "if(!window.__o96){ window.__o96=1; window.__open=[]; window.open=function(){ window.__open.push([...arguments].map(String)); return null; }; } "
+         "await until(()=>window.NexaStudioLink&&NexaStudioLink.S&&NexaStudioLink.S.deck&&q('#stage [data-id=\"h1\"]'),15000); ")
+
+    def clk(sel, m=2):
+        return (G + f"const e=q('{sel}'); const r=e.getBoundingClientRect(); const X=r.left+r.width/2, Y=r.top+r.height/2; window.__o0=window.__open.length; "
+                f"const t=q('#toast'); if(t) t.textContent=''; return JSON.stringify([PX('mouseMoved',X,Y,{m}),PX('mousePressed',X,Y,{m}),PX('mouseReleased',X,Y,{m})]);")
+
+    def res(cond):
+        return ("const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s); await w(700); const L=NexaStudioLink.S; "
+                "const o={cur:L.cur, open:window.__open.slice(window.__o0), toast:(q('#toast')||{}).textContent||'', sel:L.sel, multi:(L.multi||[]).slice()}; "
+                f"return ({cond}) || JSON.stringify(o);")
+    home = {"name": "  (1장으로 - 레일 첫 썸네일)", "cdpJs": clk('#left .thumb[data-i="0"]', 0), "js": res("o.cur===0")}
+    H1 = '#stage [data-id="h1"]'
+    return [
+        {"name": "[링크 Ctrl+클릭 · 슬라이드] 머리 줄 '요구사항 List'(#3) Ctrl+클릭 → 3장으로(전에는 편집 화면에서 선택에 더함 - dcd3600)", "cdpJs": clk(H1 + ' [data-link="#3"]'), "js": res("o.cur===2 && !o.open.length")},
+        home,
+        {"name": "  머리 줄 '참고 자료'(#s07 - 슬라이드 id) → 5장으로", "cdpJs": clk(H1 + ' [data-link="#s07"]'), "js": res("o.cur===4 && !o.open.length")},
+        home,
+        {"name": "  머리 줄 '설계/구현 목록'(https) → 새 탭 · 장은 그대로", "cdpJs": clk(H1 + ' [data-link^="https"]'), "js": res("o.cur===0 && o.open.length===1 && o.open[0][0]==='https://example.com/plan' && o.open[0][1]==='_blank'")},
+        {"name": "  표 칸 글 링크 '넷째 장'(#4) → 4장으로", "cdpJs": clk('#stage [data-id="T1"] [data-link="#4"]'), "js": res("o.cur===3")},
+        home,
+        {"name": "  요소 링크 #999(없는 장) → 알림만 · 이동 없음", "cdpJs": clk('#stage [data-id="L3"]'), "js": res("o.cur===0 && /#999/.test(o.toast) && !o.open.length")},
+        {"name": "  링크 없는 N1 을 고른 뒤 링크 요소 L1 Shift+클릭 → 선택에 더함(이동 없음)", "cdpJs": clk('#stage [data-id="N1"]', 0), "js": res("o.sel==='N1'")},
+        {"name": "    (Shift+클릭)", "cdpJs": clk('#stage [data-id="L1"]', 8), "js": res("o.cur===0 && o.sel==='N1' && o.multi.includes('L1')")},
+        {"name": "  시트 연결 표 K1(링크 = 객체) Ctrl+클릭 → 이동 · 새 탭 없음", "cdpJs": clk('#stage [data-id="K1"]'), "js": res("o.cur===0 && !o.open.length")},
+        {"name": "  발표(Shift+F5) 중 K1 을 눌러도 빈 탭이 열리지 않음(전에는 '[object Object]' 탭)", "cdp": KEY("F5", "F5", 116, 8),
+         "js": "await new Promise(r=>setTimeout(r,1500)); return document.querySelector('#present').classList.contains('show');"},
+        {"name": "    (K1 누름)", "cdpJs": clk('#present [data-id="K1"]', 0), "js": res("!o.open.length")},
+        {"name": "    (Esc)", "cdp": KEY("Escape", "Escape", 27), "js": "await new Promise(r=>setTimeout(r,800)); return !document.querySelector('#present').classList.contains('show');"},
+    ]
+
+
+def table_frag_doc():
+    """table_frag_steps 의 문서 pgtfrag - 1단 · 머리글 행이 있는 70행 표 T(3쪽에 걸침) · 머리글 없는 N · 머리글 칸이 합쳐진(AB · C) P"""
+    import page_doc
+    cell = lambda cid, t: {"id": cid, "blocks": [{"id": cid + "p", "type": "p", "runs": [{"t": t}]}]}  # noqa: E731
+
+    def tb(tid, head=True, span=False):
+        rows = []
+        if head:
+            rows.append({"id": tid + "h", "head": True, "cells": [dict(cell(tid + "hAB", "머리AB"), colspan=2), cell(tid + "hC", "머리C")] if span else [cell(f"{tid}h{c}", f"머리{'ABC'[c]}") for c in range(3)]})
+        rows += [{"id": f"{tid}r{r}", "cells": [cell(f"{tid}r{r}c{c}", f"{tid}{r}-{'ABC'[c]}") for c in range(3)]} for r in range(1, 71)]
+        return {"id": tid, "type": "table", "cols": [34, 33, 33], "rows": rows}
+    d = page_doc.new_page("pgtfrag", "이어진 표 조각 열 고르기")
+    d["blocks"] = [{"id": "p0", "type": "p", "runs": [{"t": "첫 문단"}]}, tb("T"), {"id": "p1", "type": "p", "runs": [{"t": "가운데"}]}, tb("N", head=False),
+                   {"id": "p2", "type": "p", "runs": [{"t": "끝"}]}, tb("P", span=True)]
+    return d
+
+
+def table_frag_steps():
+    """쪽을 넘어 이어진 표 조각의 위 가장자리에서 열 · 표 전체 고르기(bc1fad8) - 전에는 표 상자 맨 위에서만 됐다. 실제 마우스.
+    반복 머리글 행(사본) 칸 오른쪽 클릭 = 원래 머리글 칸의 메뉴(머리글 칸이 합쳐진 표도 cellIndex 로 맞는 칸)"""
+    G = ("const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s); "
+         "const PX=(type,X,Y,m,b)=>({method:'Input.dispatchMouseEvent',params:{type,x:Math.round(X),y:Math.round(Y),modifiers:m||0,button:b===2?'right':(type==='mouseMoved'?'none':'left'),buttons:type==='mousePressed'?(b||1):0,clickCount:1},wait:60}); "
+         "const TB=(tid)=>{ const td=q('#ed td[data-id^=\"'+tid+'r1c\"]'); return td&&td.closest('table'); }; "
+         "const FRS=(tid)=>{ const tb=TB(tid); const a=[tb.querySelector('tr')]; for(const g of tb.querySelectorAll('tr.pg-gaprow')) if(g.nextElementSibling) a.push(g.nextElementSibling); return a; }; "
+         "const CX=(tid,col,k)=>{ const tr=FRS(tid)[k]; let c=0; for(const td of tr.children){ const s=td.colSpan||1; if(col>=c&&col<c+s){ const r=td.getBoundingClientRect(); return r.left+r.width*((col-c)+0.5)/s; } c+=s; } return null; }; "
+         "await until(()=>window.NexaPageEditor&&NexaPageEditor.S&&NexaPageEditor.S.deck&&TB('T')&&TB('T').querySelector('tr.pg-gaprow'),15000); ")
+
+    def edge(tid, k, col, dy, m=0, dx=None, hover=False):
+        xs = f"TB('{tid}').getBoundingClientRect().left+({dx})" if dx is not None else f"CX('{tid}',{col},{k})"
+        ev = "[PX('mouseMoved',X,Y,M)]" if hover else "[PX('mouseMoved',X,Y,M),PX('mousePressed',X,Y,M),PX('mouseReleased',X,Y,M)]"
+        return G + f"const tr=FRS('{tid}')[{k}]; tr.scrollIntoView({{block:'center'}}); await w(250); const X={xs}, Y=tr.getBoundingClientRect().top+({dy}), M={m}; return JSON.stringify({ev});"
+
+    def rrep(tid, k, col):  # k 번째 조각 머리의 반복 머리글 사본 col 번째 칸을 오른쪽 클릭
+        return G + (f"const tr=FRS('{tid}')[{k}]; tr.scrollIntoView({{block:'center'}}); await w(250); const r=tr.children[{col}].getBoundingClientRect(); const X=r.left+r.width/2, Y=r.top+r.height/2, M=0; "
+                    "return JSON.stringify([PX('mouseMoved',X,Y),PX('mousePressed',X,Y,0,2),PX('mouseReleased',X,Y,0,2)]);")
+
+    def res(cond):
+        return ("await new Promise(r=>setTimeout(r,400)); const S=NexaPageEditor.S, cs=S.csel; const b=(id)=>S.deck.blocks.find(x=>x.id===id); "
+                "const o={tpick:document.body.dataset.tpick||'', line:cs&&cs.line, tid:cs&&cs.tid, n:cs&&cs.ids.length, csel:document.querySelectorAll('#ed .pg-csel').length, rep:document.querySelectorAll('#ed tr.pg-headrep .pg-csel').length, "
+                "T:b('T').rows[0].cells.map(c=>c.id), menu:[...document.querySelectorAll('.menu button')].map(x=>x.textContent.replace('✓','').trim()+(x.disabled?'(X)':''))}; "
+                f"return ({cond}) || JSON.stringify(o);")
+    col = lambda tid, a, z, n: f"o.line && o.line.what==='col' && o.line.a==={a} && o.line.z==={z} && o.tid==='{tid}' && o.n==={n} && o.csel==={n} && o.rep===0"  # noqa: E731
+    pick = ("const bt=[...document.querySelectorAll('.menu button')].find(x=>x.textContent.trim().startsWith('오른쪽에 열 넣기')); if(bt) bt.click(); await new Promise(r=>setTimeout(r,900)); ")
+    return [
+        {"name": "[이어진 표 조각 · 페이지] 둘째 쪽 조각 위 가장자리(반복 머리글 위 5px) B열 → 커서 ↓ · 누르면 B열 전체(모든 쪽 · 사본 제외 - 전에는 표 맨 위에서만 - bc1fad8)",
+         "cdpJs": edge("T", 1, 1, -5), "js": res("o.tpick==='col' && " + col("T", 1, 1, 71))},
+        {"name": "  셋째 쪽 조각 C열 Shift+누르기 → B~C", "cdpJs": edge("T", 2, 2, -5, m=8), "js": res(col("T", 1, 2, 142))},
+        {"name": "  둘째 쪽 조각 왼쪽 위 모서리 → 표 전체", "cdpJs": edge("T", 1, 0, -5, dx=-6), "js": res("o.line && o.line.what==='table' && o.n===213")},
+        {"name": "  머리글 행 없는 표 N 의 둘째 쪽 조각(첫 실제 행 위) B열 → B열 전체", "cdpJs": edge("N", 1, 1, -5), "js": res(col("N", 1, 1, 70))},
+        {"name": "  쪽 사이 빈 행 한가운데에서는 열 구역 아님(커서 그대로)",
+         "cdpJs": G + "const g=TB('T').querySelector('tr.pg-gaprow'); g.scrollIntoView({block:'center'}); await w(250); const r=g.getBoundingClientRect(); return JSON.stringify([PX('mouseMoved',CX('T',1,1),r.top+r.height/2)]);",
+         "js": res("o.tpick===''")},
+        {"name": "  반복 머리글 사본 C칸 오른쪽 클릭 → 원래 C칸 메뉴('오른쪽 칸과 합치기' 꺼짐)", "cdpJs": rrep("T", 1, 2), "js": res("o.menu.includes('오른쪽 칸과 합치기(X)') && o.menu.includes('오른쪽에 열 넣기')")},
+        {"name": "    '오른쪽에 열 넣기' → 새 열이 C 오른쪽(끝)", "js": pick + res("o.T.length===4 && o.T[2]==='Th2' && !/^Th/.test(o.T[3])")},
+        {"name": "    Ctrl+Z → 3열", "cdp": KEY("z", "KeyZ", 90, 2), "js": res("o.T.length===3 && o.T.join()==='Th0,Th1,Th2'")},
+        {"name": "  머리글 칸이 합쳐진 표 P - 사본 둘째 칸(C) 오른쪽 클릭 → C 기준 메뉴(열 1개 · 오른쪽 합치기 꺼짐)", "cdpJs": rrep("P", 1, 1), "js": res("o.menu.includes('오른쪽 칸과 합치기(X)') && o.menu.includes('열 지우기')")},
+        {"name": "    (Esc)", "cdp": KEY("Escape", "Escape", 27), "js": "return true;"},
+        {"name": "    사본 첫 칸(AB) 오른쪽 클릭 → AB 기준 메뉴(열 2개 · 오른쪽 합치기 켬)", "cdpJs": rrep("P", 1, 0), "js": res("o.menu.includes('오른쪽 칸과 합치기') && o.menu.includes('열 2개 지우기')")},
+        {"name": "    (Esc)", "cdp": KEY("Escape", "Escape", 27), "js": "return true;"},
+    ]
+
+
+def recent_color_doc():
+    """recent_color_steps 의 문서 pgrcol - 문단 p0 + 표 tb 2×2"""
+    import page_doc
+    cell = lambda cid, t: {"id": cid, "blocks": [{"id": cid + "p", "type": "p", "runs": [{"t": t}]}]}  # noqa: E731
+    d = page_doc.new_page("pgrcol", "최근 쓴 색 시험")
+    d["blocks"] = [{"id": "p0", "type": "p", "runs": [{"t": "가나다라마바"}]},
+                   {"id": "tb", "type": "table", "cols": [50, 50], "rows": [{"id": "r1", "cells": [cell("c11", "가"), cell("c12", "나")]}, {"id": "r2", "cells": [cell("c21", "다"), cell("c22", "라")]}]},
+                   {"id": "p1", "type": "p", "runs": [{"t": "끝"}]}]
+    return d
+
+
+def recent_color_steps(kind):
+    """공용 색 창 '최근 쓴 색'(cf841bb) - 표준 색에 없는 #rrggbb 를 직접 고르면 localStorage nexa-recent-colors 에 남아 다음에 '최근 쓴 색' 줄로(세 편집기 공용).
+    페이지 표 칸 선 색 · 시트 셀 서식 창 글자색 · 채우기도 브라우저 색 입력 대신 공용 색 창. 색 값 입력(브라우저 색 창)만 JS, 나머지는 실제 클릭.
+    끝에 최근 색을 비운다(같은 시험 안의 다음 화면이 견본 수를 세는 곳에 영향이 없게)"""
+    G = ("const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s); "
+         "const PX=(type,X,Y)=>({method:'Input.dispatchMouseEvent',params:{type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:type==='mousePressed'?1:0,clickCount:1},wait:50}); "
+         "const CL=(el)=>{ if(!el) return []; el.scrollIntoView({block:'nearest'}); const r=el.getBoundingClientRect(); const X=r.left+r.width/2, Y=r.top+r.height/2; return [PX('mouseMoved',X,Y),PX('mousePressed',X,Y),PX('mouseReleased',X,Y)]; }; ")
+    LS = "JSON.parse(localStorage.getItem('nexa-recent-colors')||'[]')"
+
+    def clk(expr, pre=""):
+        return G + pre + f"return JSON.stringify(CL({expr}));"
+
+    def res(cond, extra=""):
+        return ("const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s); await w(500); const m=q('.menu.nx-color'); "
+                "const o={ls:" + LS + ", menu:!!m, rec:m?[...m.querySelectorAll('.nx-recent [data-nc]')].map(x=>x.dataset.nc):[], z:m?getComputedStyle(m).zIndex:'', "
+                "top:m?(()=>{ const r=m.getBoundingClientRect(); const e=document.elementFromPoint(r.left+r.width/2,r.top+8); return !!(e&&m.contains(e)); })():false" + extra + "}; "
+                f"return ({cond}) || JSON.stringify(o);")
+    custom = lambda v: G + f"const inp=q('.menu.nx-color input[type=color]'); if(inp) inp.value='{v}'; return JSON.stringify(CL(q('.menu.nx-color [data-nc-apply]')));"  # noqa: E731
+    std = "q('.menu.nx-color').querySelectorAll('.nx-pal:not(.pal) [data-nc]')[2]"
+    if kind == "page":
+        PW = "await until(()=>window.NexaPageEditor&&NexaPageEditor.S&&NexaPageEditor.S.deck&&q('#ed [data-id=\"p0\"]'),15000); "
+        sel = "const e=q('#ed [data-id=\"p0\"]'); e.closest('[contenteditable]').focus(); getSelection().setBaseAndExtent(e,0,e,e.childNodes.length); await w(200); "
+        run0 = ", run:NexaPageEditor.S.deck.blocks.find(x=>x.id==='p0').runs.map(r=>r.c||'-').join()"
+        tb = ", inp:(q('#sp-props input[data-ptb=\"c\"]')||{}).value, tb:JSON.stringify(NexaPageEditor.S.deck.blocks.find(x=>x.id==='tb').rows[0].cells[0].border||{})"
+        return [
+            {"name": "[최근 쓴 색 · 페이지] (최근 색 비움)", "js": PW.replace("await until", "const q=(s)=>document.querySelector(s); await until") + "localStorage.removeItem('nexa-recent-colors'); return true;"},
+            {"name": "  p0 글자를 고르고 서식 줄 글자색 → 공용 색 창(최근 줄 없음)", "cdpJs": clk("q('#fmtMarks [data-mark=\"c\"]')", PW + sel), "js": res("o.menu && !o.rec.length && !o.ls.length")},
+            {"name": "  직접 고르기 #123456 → [이 색 쓰기] → 글자에 적용 · 최근 쓴 색에 남음(cf841bb)", "cdpJs": custom("#123456"), "js": res("!o.menu && o.ls.join()==='#123456' && o.run==='#123456'", run0)},
+            {"name": "  다시 열기 → '최근 쓴 색' 줄에 #123456", "cdpJs": clk("q('#fmtMarks [data-mark=\"c\"]')", PW + sel), "js": res("o.rec.join()==='#123456'")},
+            {"name": "  표준 색 견본을 고르면 최근 쓴 색은 그대로", "cdpJs": clk(std), "js": res("!o.menu && o.ls.join()==='#123456'")},
+            {"name": "[표 칸 선 색 · 페이지] 칸 '가' 누름 → 속성 탭", "cdpJs": clk("q('#ed [data-id=\"c11p\"]')"), "js": "return true;"},
+            {"name": "    (속성 탭)", "cdpJs": clk("q('#sideTabs [data-stab=\"props\"]')"), "js": res("!!q('#sp-props input[data-ptb=\"c\"]')")},
+            {"name": "  '선 모양' 선 색 입력 누름 → 브라우저 색 창 대신 공용 색 창(최근 줄 #123456)", "cdpJs": clk("q('#sp-props input[data-ptb=\"c\"]')"), "js": res("o.menu && o.rec.join()==='#123456'", tb)},
+            {"name": "  최근 #123456 → 입력 칸 값 → [선 적용 바깥] → 칸 테두리 색 #123456", "cdpJs": clk("q('.menu.nx-color .nx-recent [data-nc]')"), "js": res("!o.menu && o.inp==='#123456'", tb)},
+            {"name": "    ([선 적용 바깥])", "cdpJs": clk("q('#sp-props [data-pt-bdx=\"box\"]')"), "js": res("o.tb.includes('#123456')", tb)},
+            {"name": "  ([요청] 탭으로 되돌림 - 고른 탭이 기억되어 같은 시험의 뒤 화면이 속성 탭으로 시작하지 않게)", "cdpJs": clk("q('#sideTabs [data-stab=\"reqs\"]')"),
+             "js": "await new Promise(r=>setTimeout(r,300)); return !!document.querySelector('#sideTabs [data-stab=\"reqs\"].on');"},
+        ]
+    SW = "await until(()=>window.NexaSheet&&NexaSheet.S&&NexaSheet.S.deck&&q('#grid td[data-r=\"1\"][data-c=\"1\"]'),15000); "
+    dlg = (", dlg:!!q('.fmtDlg'), fillOn:(q('.fmtDlg [data-k=\"fillOn\"]')||{}).checked, fill:(q('.fmtDlg [data-k=\"fill\"]')||{}).value, "
+           "b2:JSON.stringify((NexaSheet.S.deck.sheets[0].cells||{}).B2||'')")
+    return [
+        {"name": "[최근 쓴 색 · 시트] B2 고름 → 도구 줄 글자색 → 페이지에서 고른 #123456 이 최근 줄에(편집기 공용)", "cdpJs": clk("q('#grid td[data-r=\"1\"][data-c=\"1\"]')", SW), "js": "return true;"},
+        {"name": "    (글자색 단추)", "cdpJs": clk("q('#tools [data-t=\"color\"]')"), "js": res("o.menu && o.rec.join()==='#123456'")},
+        {"name": "  최근 #123456 누름 → B2 글자색 #123456(대문자 hex - 직접 고른 것과 같은 꼴)", "cdpJs": clk("q('.menu.nx-color .nx-recent [data-nc]')"), "js": res("!o.menu && o.b2.includes('\"color\":\"#123456\"')", dlg)},
+        {"name": "[셀 서식 창 색 · 시트] Ctrl+1 → 채우기 입력 누름 → 공용 색 창이 대화 상자 위(z 120)", "cdp": KEY("1", "Digit1", 49, 2), "js": res("o.dlg", dlg)},
+        {"name": "    (채우기 입력)", "cdpJs": clk("q('.fmtDlg [data-k=\"fill\"]')"), "js": res("o.menu && o.z==='120' && o.top", dlg)},
+        {"name": "  표준 색 견본 → '지정' 켜짐 · 값", "cdpJs": clk(std), "js": res("!o.menu && o.dlg && o.fillOn && o.fill==='#7f7f7f'", dlg)},
+        {"name": "  다시 열어 Esc → 색 창만 닫힘(서식 창은 남음)", "cdpJs": clk("q('.fmtDlg [data-k=\"fill\"]')"), "js": res("o.menu", dlg)},
+        {"name": "    (Esc)", "cdp": KEY("Escape", "Escape", 27), "js": res("!o.menu && o.dlg", dlg)},
+        {"name": "  다시 열어 '채우기 없음' → '지정' 꺼짐", "cdpJs": clk("q('.fmtDlg [data-k=\"fill\"]')"), "js": res("o.menu", dlg)},
+        {"name": "    (채우기 없음)", "cdpJs": clk("q('.menu.nx-color [data-nc-none]')"), "js": res("!o.menu && o.dlg && !o.fillOn", dlg)},
+        {"name": "  글자색 입력을 눌러 색 창을 띄운 채 [취소] → 서식 창 · 색 창 둘 다 닫힘", "cdpJs": clk("q('.fmtDlg [data-k=\"color\"]')"), "js": res("o.menu", dlg)},
+        {"name": "    ([취소])", "cdpJs": clk("[...document.querySelectorAll('.fmtDlg button')].find(x=>x.textContent.trim()==='취소')"), "js": res("!o.menu && !o.dlg", dlg)},
+        {"name": "  (최근 색 비움 - 뒤 화면의 견본 수에 영향 없게)", "js": "localStorage.removeItem('nexa-recent-colors'); return true;"},
+    ]
+
+
+def multicol_table_doc():
+    """multicol_table_steps 의 문서 pgmcol - 2단 구역 안에 머리글 행 있는 50행 표 C(둘째 단 머리에 사본) · 그 뒤 1단"""
+    import page_doc
+    cell = lambda cid, t: {"id": cid, "blocks": [{"id": cid + "p", "type": "p", "runs": [{"t": t}]}]}  # noqa: E731
+    rows = [{"id": "Ch", "head": True, "cells": [cell(f"Ch{c}", f"머리{'ABC'[c]}") for c in range(3)]}]
+    rows += [{"id": f"Cr{r}", "cells": [cell(f"Cr{r}c{c}", f"C{r}-{'ABC'[c]}") for c in range(3)]} for r in range(1, 51)]
+    d = page_doc.new_page("pgmcol", "다단 표 조각 고르기")
+    d["blocks"] = [{"id": "p0", "type": "p", "runs": [{"t": "첫 문단"}]}, {"id": "bk1", "type": "break", "kind": "section", "columns": {"count": 2, "gap": 8}},
+                   {"id": "C", "type": "table", "cols": [34, 33, 33], "rows": rows},
+                   {"id": "bk2", "type": "break", "kind": "section", "columns": {"count": 1, "gap": 8}}, {"id": "p9", "type": "p", "runs": [{"t": "끝"}]}]
+    return d
+
+
+def multicol_table_steps():
+    """다단 구역에서 옆 단으로 옮겨진 표 조각의 가장자리 고르기(3fdb2c8) - 조각마다 위 = 열 · 왼쪽(단 사이 틈) = 행 · 모서리 = 표 전체. 실제 마우스.
+    행은 누른 그 행(같은 높이의 첫 단 행이 아니라)이어야 한다"""
+    G = ("const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s); "
+         "const PX=(type,X,Y,m)=>({method:'Input.dispatchMouseEvent',params:{type,x:Math.round(X),y:Math.round(Y),modifiers:m||0,button:type==='mouseMoved'?'none':'left',buttons:type==='mousePressed'?1:0,clickCount:1},wait:60}); "
+         "const TB=()=>{ const td=q('#ed td[data-id=\"Cr1c0\"]'); return td&&td.closest('table'); }; "
+         "const FR2=()=>TB().querySelector('tr.pg-colfirst'); "
+         "await until(()=>window.NexaPageEditor&&NexaPageEditor.S&&NexaPageEditor.S.deck&&TB()&&TB().querySelector('tr.pg-colfirst'),15000); ")
+
+    def top(col, dx=None, m=0):
+        xs = "fr.getBoundingClientRect().left+(" + str(dx) + ")" if dx is not None else f"(()=>{{ const r=fr.children[{col}].getBoundingClientRect(); return r.left+r.width/2; }})()"
+        return G + f"const fr=FR2(); fr.scrollIntoView({{block:'center'}}); await w(250); const X={xs}, Y=fr.getBoundingClientRect().top-5, M={m}; return JSON.stringify([PX('mouseMoved',X,Y,M),PX('mousePressed',X,Y,M),PX('mouseReleased',X,Y,M)]);"
+
+    def left(nth):
+        return (G + f"const fr=FR2(); let tr=fr; for(let i=0;i<{nth};i++) tr=tr.nextElementSibling; tr.scrollIntoView({{block:'center'}}); await w(250); "
+                "window.__want=NexaPageEditor.S.deck.blocks.find(b=>b.id==='C').rows.findIndex(r=>r.id===tr.dataset.id); const r=tr.getBoundingClientRect(); const X=fr.getBoundingClientRect().left-8, Y=r.top+r.height/2; "
+                "return JSON.stringify([PX('mouseMoved',X,Y),PX('mousePressed',X,Y),PX('mouseReleased',X,Y)]);")
+
+    def res(cond):
+        return ("await new Promise(r=>setTimeout(r,400)); const cs=NexaPageEditor.S.csel; "
+                "const o={tpick:document.body.dataset.tpick||'', line:cs&&cs.line, tid:cs&&cs.tid, n:cs&&cs.ids.length, want:window.__want, rep:document.querySelectorAll('#ed tr.pg-headrep .pg-csel').length}; "
+                f"return ({cond}) || JSON.stringify(o);")
+    return [
+        {"name": "[다단 표 조각 · 페이지] 2단 구역 둘째 단으로 옮겨진 조각 위 가장자리 B열 → B열 전체(51칸 · 사본 제외 - 전에는 둘째 단에서 안 됨 - 3fdb2c8)",
+         "cdpJs": top(1), "js": res("o.tpick==='col' && o.line && o.line.what==='col' && o.line.a===1 && o.n===51 && o.rep===0")},
+        {"name": "  둘째 단 조각 왼쪽(단 사이 틈) 셋째 행 → 누른 그 행(같은 높이의 첫 단 행이 아님)", "cdpJs": left(3), "js": res("o.tpick==='row' && o.line && o.line.what==='row' && o.line.a===o.want && o.want>3")},
+        {"name": "  둘째 단 조각 왼쪽 위 모서리 → 표 전체", "cdpJs": top(0, dx=-6), "js": res("o.line && o.line.what==='table' && o.n===153")},
+        {"name": "  둘째 단 C열 Shift+누르기(앞서 고른 줄 없음 → C열만) 뒤 첫 단 맨 위 A열 Shift → A~C", "cdpJs": top(2), "js": res("o.line && o.line.what==='col' && o.line.a===2")},
+        {"name": "    (첫 단 맨 위 A열 Shift+누르기)", "cdpJs": G + "const tr=TB().querySelector('tr'); tr.scrollIntoView({block:'center'}); await w(250); const r=tr.children[0].getBoundingClientRect(); const X=r.left+r.width/2, Y=tr.getBoundingClientRect().top-5; return JSON.stringify([PX('mouseMoved',X,Y,8),PX('mousePressed',X,Y,8),PX('mouseReleased',X,Y,8)]);",
+         "js": res("o.line && o.line.what==='col' && o.line.a===2 && o.line.z===0 && o.n===153")},
+    ]
+
+
 def undo_focus_doc():
     """undo_focus_steps 의 문서 pgundo - 표 tt 2×2(q11 '가' · q22 '라') · 글상자 G(표와 겹치지 않게 아래)"""
     import page_doc
@@ -3431,6 +3661,11 @@ def main():
             {"url": "/studio/page.html?deck=pgundo", "wait": 3000, "steps": save_key_steps("page")},
             {"url": "/studio/sheet.html?deck=pgordS", "wait": 3000, "steps": save_key_steps("sheet")},
             {"url": "/studio/index.html#pgsave", "wait": 3000, "steps": slide_save_steps()},
+            {"url": "/studio/index.html#pglink", "wait": 3000, "steps": slide_link_steps()},
+            {"url": "/studio/page.html?deck=pgtfrag", "wait": 3000, "steps": table_frag_steps()},
+            {"url": "/studio/page.html?deck=pgmcol", "wait": 3000, "steps": multicol_table_steps()},
+            {"url": "/studio/page.html?deck=pgrcol", "wait": 3000, "steps": recent_color_steps("page")},
+            {"url": "/studio/sheet.html?deck=pgordS", "wait": 3000, "steps": recent_color_steps("sheet")},
             {"url": "/studio/page.html?deck=pgreqid", "wait": 2500, "steps": req_steps()},
             {"url": "/studio/page.html?deck=pgreqid", "wait": 2500, "steps": req_reload_steps()},
             {"url": "/studio/page.html?deck=pgcolid", "wait": 2500, "steps": cols_steps()},
@@ -3543,6 +3778,16 @@ def main():
         check("되돌린 뒤 초점 시험 문서 pgundo 만들기 200", st_ == 200, (st_, r_))
         st_, r_, _ = call("PUT", "/api/deck/pgsave", slide_save_doc())  # 슬라이드 편집 중 Ctrl+S(6b9a2bb)
         check("편집 중 저장 시험 덱 pgsave 만들기 200", st_ == 200, (st_, r_))
+        st_, r_, _ = call("PUT", "/api/deck/pglinkS", {"id": "pglinkS", "title": "링크 시험 연결 원본", "kind": "sheet", "slides": [], "sheets": [{"id": "t01", "name": "S", "cells": {"A1": "a", "B1": "b", "A2": 1, "B2": 2}}]})
+        check("링크 시험 연결 원본 시트 pglinkS 만들기 200", st_ == 200, (st_, r_))
+        st_, r_, _ = call("PUT", "/api/deck/pglink", slide_link_doc())  # 편집 화면 링크 Ctrl+클릭(dcd3600)
+        check("링크 Ctrl+클릭 시험 덱 pglink 만들기 200", st_ == 200, (st_, r_))
+        st_, r_, _ = call("PUT", "/api/deck/pgtfrag", table_frag_doc())  # 이어진 표 조각 열 고르기(bc1fad8)
+        check("이어진 표 조각 시험 문서 pgtfrag 만들기 200", st_ == 200, (st_, r_))
+        st_, r_, _ = call("PUT", "/api/deck/pgmcol", multicol_table_doc())  # 다단 표 조각 가장자리 고르기(3fdb2c8)
+        check("다단 표 조각 시험 문서 pgmcol 만들기 200", st_ == 200, (st_, r_))
+        st_, r_, _ = call("PUT", "/api/deck/pgrcol", recent_color_doc())  # 최근 쓴 색 · 표 칸 선 색(cf841bb)
+        check("최근 쓴 색 시험 문서 pgrcol 만들기 200", st_ == 200, (st_, r_))
         for did_ in ("pgbal", "pgbal2"):  # 구역 끝 단 균형(0bc87c3) - pgbal2 는 손대지 않고 PDF 비교용
             bd_ = _bal_doc(did_); full = page_doc.new_page(did_, bd_["title"]); full["blocks"] = bd_["blocks"]
             st_, r_, _ = call("PUT", f"/api/deck/{did_}", full)
