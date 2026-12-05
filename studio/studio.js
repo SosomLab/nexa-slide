@@ -2184,8 +2184,9 @@
    *  고른 글을 먼저 읽고 → 편집을 끝내(고친 글이 덱에 들어간 뒤) → 찾기 창을 그 글로 연다. 처리했으면 true */
   function findKey(e) {
     const k = String(e.key || "").toLowerCase();
-    if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || (k !== "f" && k !== "h")) return false;
+    if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || (k !== "f" && k !== "h" && k !== "s")) return false;
     e.preventDefault();
+    if (k === "s") { endEdit(true); save(); return true; }  // 편집 중 Ctrl+S - 고친 글을 덱에 넣고 저장(전에는 편집 상자가 키를 막아 저장도 안 되고 브라우저 저장 창이 떴다)
     const picked = String((window.getSelection && window.getSelection()) || "");
     endEdit(true); openFind(picked);
     return true;
