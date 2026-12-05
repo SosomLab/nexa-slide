@@ -314,7 +314,13 @@
       body.appendChild(tr);
     }
     t.appendChild(body);
-    t.addEventListener("contextmenu", (e) => { const td = e.target.closest("td,th"); if (!td) return; e.preventDefault(); tableMenu(b.id, td.dataset.id, { x: e.clientX, y: e.clientY }); });
+    t.addEventListener("contextmenu", (e) => {
+      const td = e.target.closest("td,th"); if (!td) return; e.preventDefault();
+      let cid = td.dataset.id;
+      const hr = cid ? null : td.closest("tr.pg-headrep");  // 다음 쪽에 반복된 머리글 행(보기 전용 사본) - 원래 머리글 칸의 메뉴를 연다
+      if (hr && hr._hk !== undefined) { const c = b.rows[hr._hk] && b.rows[hr._hk].cells[td.cellIndex]; cid = c ? c.id : undefined; }
+      if (cid) tableMenu(b.id, cid, { x: e.clientX, y: e.clientY });
+    });
     bindColDrag(t, b); bindRowDrag(t, b);
     bindCellRange(t, b);
     return t;
@@ -874,7 +880,10 @@
       for (const tb of document.querySelectorAll("#ed table.pg-table")) {
         const r = tb.getBoundingClientRect();
         if (e.clientY < r.top - 14 || e.clientY >= r.bottom || e.clientX < r.left - 22 || e.clientX >= r.right) continue;
-        const rowZone = e.clientX < r.left + 3, colZone = e.clientY < r.top + 3; if (!rowZone && !colZone) continue;
+        // 열 구역 = 조각마다의 위 가장자리(위로 14px · 아래로 3px): 표의 맨 위 + 쪽을 넘어 이어진 조각의 첫 행(쪽 사이 빈 행 pg-gaprow 다음 - 반복 머리글 행이거나 실제 행).
+        // Word 처럼 표는 하나라 어느 쪽의 조각에서 골라도 그 열 전체가 골라진다
+        const tops = [r.top]; for (const g of tb.querySelectorAll("tr.pg-gaprow")) { const nx = g.nextElementSibling; if (nx) tops.push(nx.getBoundingClientRect().top); }
+        const rowZone = e.clientX < r.left + 3, colZone = tops.some((y) => e.clientY >= y - 14 && e.clientY < y + 3); if (!rowZone && !colZone) continue;
         const tid = tidOf(tb), t = tid && blockAt(tid); if (!t || t.type !== "table") continue;
         if (rowZone && colZone) return { what: "table", tid, tb, t, at: 0 };
         const at = rowZone ? rowAt(tb, t, e.clientY) : colAt(tb, t, e.clientX); if (at < 0) continue;
