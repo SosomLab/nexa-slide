@@ -5,7 +5,9 @@
  *       off    = () => 지금은 도움말을 열지 않는가(발표 중 · 다른 창이 떠 있을 때)
  *   NexaKeys.show() · close() · isOpen() · ready()
  *   NexaKeys.ROW  = 세 화면에 같은 줄(저장 · 요청 · 확대)
- * 여는 키: F1(어디서나) · ?(글 칸 밖에서). 닫기: Esc · F1 · ? · 아무 곳이나 누르기. 창 id = #help(전의 슬라이드 도움말과 같다) */
+ * 여는 키: F1(어디서나) · ?(글 칸 밖에서). 닫기: Esc · F1 · ? · 아무 곳이나 누르기. 창 id = #help(전의 슬라이드 도움말과 같다)
+ * 초점은 옮기지 않는다 - 글 · 칸 편집 중에 열어도 편집이 끝나지 않고(편집 상자는 blur 에 편집을 끝낸다), 닫으면 치던 자리에서 이어 친다.
+ *   떠 있는 동안의 키는 capture 에서 모두 막고(글자가 들어가지 않게) 화살표 · PageUp/Down · Home/End 는 창을 굴린다 */
 (function () {
   const K = (s) => `<kbd>${s}</kbd>`;
   const ROW = {
@@ -22,14 +24,15 @@
   #help td:first-child { white-space: nowrap; width: 30%; }
   #help kbd { font: 11px Consolas, monospace; background: var(--tone, #f4f1ef); border-radius: 5px; padding: 0 5px; border: 1px solid var(--line, #d9d3cf); }
   #help .hint { margin-top: 10px; color: #7a7270; font-size: 12px; }`;
-  let rows = null, opts = {}, root = null, back = null, bound = false;
+  let rows = null, opts = {}, root = null, bound = false;
   const call = (f) => { try { return !!(f && f()); } catch (e) { return false; } };
   function build() {
     if (root) return;
     const st = document.createElement("style"); st.textContent = CSS; document.head.appendChild(st);
     root = document.getElementById("help") || document.createElement("div");
-    root.id = "help"; root.innerHTML = '<div class="box" tabindex="-1" role="dialog" aria-label="단축키"></div>';
+    root.id = "help"; root.innerHTML = '<div class="box" role="dialog" aria-label="단축키"></div>';
     if (!root.isConnected) document.body.appendChild(root);
+    root.addEventListener("mousedown", (e) => e.preventDefault());  // 누를 때 초점을 가져오지 않는다(편집 중이던 칸이 blur 로 끝나지 않게)
     root.addEventListener("click", close);
   }
   function isOpen() { return !!root && root.classList.contains("show"); }
@@ -39,19 +42,21 @@
     build();
     const list = typeof rows === "function" ? rows() : rows;
     root.firstChild.innerHTML = `<h3 style="margin:0 0 10px">단축키</h3><table>${list.map(([a, b]) => `<tr><td><b>${a}</b></td><td>${b}</td></tr>`).join("")}</table><div class="hint">아무 곳이나 누르거나 Esc 로 닫기</div>`;
-    back = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
-    root.classList.add("show"); root.firstChild.scrollTop = 0; root.firstChild.focus();  // 초점을 창으로 - 글 칸에 있던 캐럿에 글자가 들어가지 않게
+    root.classList.add("show"); root.firstChild.scrollTop = 0;
   }
   function close() {
     if (!isOpen()) return;
     root.classList.remove("show");
-    if (back && back.isConnected && back.focus) { try { back.focus(); } catch (e) { /* 그대로 */ } }
-    back = null;
   }
   function onKey(e) {
     if (isOpen()) {  // 떠 있는 동안에는 화면의 단축키가 듣지 않는다
       e.stopPropagation();
+      const mod = e.ctrlKey || e.metaKey || e.altKey, box = root.firstChild;
+      const move = { ArrowDown: 40, ArrowUp: -40, PageDown: box.clientHeight * 0.9, PageUp: -box.clientHeight * 0.9, Home: -1e6, End: 1e6 }[e.key];
       if (e.key === "Escape" || e.key === "F1" || e.key === "?") { e.preventDefault(); close(); }
+      else if (move && !mod) { e.preventDefault(); box.scrollTop += move; }
+      else if (!mod && e.key !== "F5" && e.key !== "F12") e.preventDefault();  // 글자 · Enter · Tab 이 밑의 편집 칸에 들어가지 않게(브라우저 단축키는 그대로)
+      else if (mod && !e.altKey && /^[a-z]$/i.test(e.key) && !/^[rR]$/.test(e.key)) e.preventDefault();  // Ctrl+V · Ctrl+B 같은 편집 키도 막는다(새로 고침만 그대로)
       return;
     }
     if (!rows || e.ctrlKey || e.metaKey || e.altKey) return;
