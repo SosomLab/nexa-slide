@@ -184,7 +184,15 @@
       }
       return { check, shown: () => el.classList.contains("show") };
     }
-    return { api, toast, setStatus, banner, closeMenu, openMenu, engineNotice };
+    /** 문서 수준 단축키(세 편집기 공용). keys({save}) - Ctrl+S 는 초점이 어디 있든(패널 · 창 · 개체를 고른 뒤 · 칸 편집 중) 저장한다.
+     *  문서 bubble 에서 듣는다: 화면이 이미 처리한 키(defaultPrevented)와 스스로 막은 자리(stopPropagation - 매크로 편집 칸)는 건드리지 않는다. */
+    function keys(o) {
+      document.addEventListener("keydown", (e) => {
+        if (e.defaultPrevented || e.altKey || e.shiftKey || !(e.ctrlKey || e.metaKey)) return;
+        if (o.save && (e.key || "").toLowerCase() === "s") { e.preventDefault(); o.save(); }
+      });
+    }
+    return { api, toast, setStatus, banner, closeMenu, openMenu, engineNotice, keys };
   }
   root.NexaShell = { create };
 })(typeof window !== "undefined" ? window : globalThis);
