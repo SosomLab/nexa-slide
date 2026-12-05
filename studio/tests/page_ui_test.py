@@ -646,6 +646,77 @@ def order_steps(kind):
     ]
 
 
+def undo_focus_doc():
+    """undo_focus_steps 의 문서 pgundo - 표 tt 2×2(q11 '가' · q22 '라') · 글상자 G(표와 겹치지 않게 아래)"""
+    import page_doc
+    d = page_doc.new_page("pgundo", "되돌린 뒤 초점 시험")
+    cell = lambda cid, pid, t: {"id": cid, "blocks": [{"id": pid, "type": "p", "runs": [{"t": t}]}]}  # noqa: E731
+    d["blocks"] = [{"id": "u01", "type": "p", "runs": [{"t": "첫 문단 글"}]},
+                   {"id": "tt", "type": "table", "cols": [50, 50], "rows": [{"id": "r1", "cells": [cell("c11", "q11", "가"), cell("c12", "q12", "나")]},
+                                                                          {"id": "r2", "cells": [cell("c21", "q21", "다"), cell("c22", "q22", "라")]}]},
+                   {"id": "u02", "type": "p", "runs": [{"t": "둘째 문단 글"}]}]
+    d["objects"] = [{"id": "G", "type": "shape", "shape": "rect", "anchor": "u01", "rel": "page", "x": 120, "y": 170, "w": 50, "h": 20, "fill": "#fff",
+                     "blocks": [{"id": "gb1", "type": "p", "runs": [{"t": "상자"}]}]}]
+    return d
+
+
+def undo_focus_steps():
+    """표 칸 · 글상자 안에서 되돌린 뒤에도 그 자리에서 이어 친다(6983a15) - 실제 클릭 · 실제 키. pgundo = 표 tt(q11 '가' · q22 '라') + 글상자 G('상자').
+    전에는 Ctrl+Z · Ctrl+Y 가 칸 · 글상자를 다시 그리며 초점이 빠져(BODY) 이어 친 글자가 버려졌다"""
+    G = ("const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s); "
+         "const P=(type,X,Y)=>({method:'Input.dispatchMouseEvent',params:{type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:type==='mousePressed'?1:0,clickCount:1},wait:40}); "
+         "const tc=(s)=>{ const e=q(s); return e?e.textContent:null; }; "
+         "const at=()=>{ const a=document.activeElement; if(!a||a===document.body) return 'BODY'; const o=a.closest&&a.closest('.pg-obj'); if(o) return 'obj:'+o.dataset.id; "
+         "const c=a.closest&&a.id!=='ed'&&a.closest('#ed [data-id]'); return c?c.dataset.id:(a.id||a.tagName); }; "
+         "const ST=()=>({q11:tc('#ed [data-id=\"q11\"]'), q22:tc('#ed [data-id=\"q22\"]'), G:tc('.pg-obj[data-id=\"G\"]'), at:at()}); ")
+
+    def endclk(sel):  # 그 요소의 마지막 글자 오른쪽 끝을 실제로 누른다(쉬지 않고 - 자리가 바뀌면 실행 취소 묶음이 끊긴다 · 0708086)
+        return (G + "await until(()=>window.NexaPageEditor&&NexaPageEditor.S&&NexaPageEditor.S.deck&&q('.pg-obj[data-id=\"G\"]'),15000); "
+                f"const b=q('{sel}'); b.scrollIntoView({{block:'center'}}); await w(200); const tw=document.createTreeWalker(b,NodeFilter.SHOW_TEXT); let t,l=null; while((t=tw.nextNode())) l=t; "
+                "const r=document.createRange(); r.setStart(l,l.data.length-1); r.setEnd(l,l.data.length); const x=r.getBoundingClientRect(); const X=x.right-1, Y=x.top+x.height/2; "
+                "return JSON.stringify([P('mouseMoved',X,Y),P('mousePressed',X,Y),P('mouseReleased',X,Y)]);")
+
+    def fast(*pairs):  # (선택자, 글자들) … - 자리를 먼저 잰 뒤 누르고 치기를 쉬지 않고 한 번에 보낸다(1.2초 안)
+        js = (G + "await until(()=>window.NexaPageEditor&&NexaPageEditor.S&&NexaPageEditor.S.deck&&q('.pg-obj[data-id=\"G\"]'),15000); "
+              "const KY=(c)=>{ const u=c.toUpperCase().charCodeAt(0); return [{method:'Input.dispatchKeyEvent',params:{type:'keyDown',key:c,code:'Key'+c.toUpperCase(),windowsVirtualKeyCode:u,nativeVirtualKeyCode:u,text:c},wait:20},"
+              "{method:'Input.dispatchKeyEvent',params:{type:'keyUp',key:c,code:'Key'+c.toUpperCase(),windowsVirtualKeyCode:u,nativeVirtualKeyCode:u},wait:60}]; }; "
+              "const PT=(sel)=>{ const b=q(sel); const tw=document.createTreeWalker(b,NodeFilter.SHOW_TEXT); let t,l=null; while((t=tw.nextNode())) l=t; const r=document.createRange(); r.setStart(l,l.data.length-1); r.setEnd(l,l.data.length); const x=r.getBoundingClientRect(); return [x.right-1, x.top+x.height/2]; }; "
+              "q('#ed [data-id=\"tt\"]').scrollIntoView({block:'center'}); await w(200); const ev=[]; ")
+        for i, (sel, _) in enumerate(pairs):
+            js += f"const p{i}=PT('{sel}'); "
+        for i, (_, chars) in enumerate(pairs):
+            js += f"ev.push(P('mouseMoved',p{i}[0],p{i}[1]),P('mousePressed',p{i}[0],p{i}[1]),P('mouseReleased',p{i}[0],p{i}[1])); " + "".join(f"ev.push(...KY('{c}')); " for c in chars)
+        return js + "return JSON.stringify(ev);"
+
+    def want(q11, q22, g, where):
+        return G + f"await w(500); const s=ST(); return (s.q11==={q11!r} && s.q22==={q22!r} && s.G==={g!r} && s.at==={where!r}) || JSON.stringify(s);"
+    tx = lambda c: KEY(c, "Key" + c.upper(), ord(c.upper()), text=c)  # noqa: E731
+    undo, redo = KEY("z", "KeyZ", 90, 2), KEY("y", "KeyY", 89, 2)
+    c11, c22 = '#ed [data-id="q11"]', '#ed [data-id="q22"]'
+    return [
+        {"name": "[되돌린 뒤 초점] 표 칸 q11 끝 실제 클릭 → 'kl' → '가kl' · 초점 칸 c11", "cdpJs": endclk(c11), "cdp": tx("k") + tx("l"), "js": want("가kl", "라", "상자", "c11")},
+        {"name": "  Ctrl+Z → '가' · 초점이 그 칸에 남음(전에는 BODY - 6983a15)", "cdp": undo, "js": want("가", "라", "상자", "c11")},
+        {"name": "  Ctrl+Y → '가kl' · 초점 c11", "cdp": redo, "js": want("가kl", "라", "상자", "c11")},
+        {"name": "  'm' → '가klm'(이어 친 글자가 그 칸에 들어감)", "cdp": tx("m"), "js": want("가klm", "라", "상자", "c11")},
+        {"name": "  q22 끝 클릭 'b' · q11 끝 클릭 'c' → Ctrl+Z → 'c' 빠짐 · 초점 c11", "cdpJs": endclk(c22), "cdp": tx("b"),
+         "js": want("가klm", "라b", "상자", "c22")},
+        {"name": "    (q11 끝 'c')", "cdpJs": endclk(c11), "cdp": tx("c"), "js": want("가klmc", "라b", "상자", "c11")},
+        {"name": "    Ctrl+Z → '가klm' · 초점 c11", "cdp": undo, "js": want("가klm", "라b", "상자", "c11")},
+        {"name": "  Ctrl+Z → 'b' 빠짐 · 초점이 고친 칸 c22 로 감", "cdp": undo, "js": want("가klm", "라", "상자", "c22")},
+        {"name": "  'n' → '라n'", "cdp": tx("n"), "js": want("가klm", "라n", "상자", "c22")},
+        {"name": "[되돌린 뒤 초점] 글상자 G 끝 실제 클릭 → 'xy' → '상자xy' · 초점 글상자", "cdpJs": endclk('.pg-obj[data-id="G"]'), "cdp": tx("x") + tx("y"), "js": want("가klm", "라n", "상자xy", "obj:G")},
+        {"name": "  Ctrl+Z → '상자' · 초점이 글상자에 남음(전에는 BODY)", "cdp": undo, "js": want("가klm", "라n", "상자", "obj:G")},
+        {"name": "  'z' → '상자z'", "cdp": tx("z"), "js": want("가klm", "라n", "상자z", "obj:G")},
+        {"name": "  Ctrl+Z → Ctrl+Y → '상자z' · 초점 글상자 → 'w' → '상자zw'", "cdp": undo + redo + tx("w"), "js": want("가klm", "라n", "상자zw", "obj:G")},
+        {"name": "[옮겨 치기] q11 'o' → 쉬지 않고 q22 'p' → 글상자 'q'(1.2초 안 · 한 번에 보냄)", "cdpJs": fast((c11, "o"), (c22, "p"), ('.pg-obj[data-id="G"]', "q")),
+         "js": want("가klmo", "라np", "상자zwq", "obj:G")},
+        {"name": "  Ctrl+Z → 'q' 만 되돌려짐 · 초점 글상자(자리가 바뀌면 묶음이 끊김 - 0708086)", "cdp": undo, "js": want("가klmo", "라np", "상자zw", "obj:G")},
+        {"name": "  Ctrl+Z → 'p' 만 · 초점 c22", "cdp": undo, "js": want("가klmo", "라n", "상자zw", "c22")},
+        {"name": "  Ctrl+Z → 'o' 만 · 초점 c11", "cdp": undo, "js": want("가klm", "라n", "상자zw", "c11")},
+        {"name": "  같은 칸에서 빠르게 'rst' → Ctrl+Z 한 번에 빠짐(같은 자리는 전처럼 한 묶음)", "cdpJs": fast((c11, "rst")), "cdp": undo, "js": want("가klm", "라n", "상자zw", "c11")},
+    ]
+
+
 def obj2_steps():
     J = H + OBJ_J + OBJ2_K
     out = [step(n, J + js) for n, js in OBJ2_PROBE]
@@ -3239,6 +3310,7 @@ def main():
             {"url": "/studio/page.html?deck=pgo2id", "wait": 2500, "steps": obj2_steps()},
             {"url": "/studio/page.html?deck=pgord", "wait": 3000, "steps": order_steps("page")},
             {"url": "/studio/sheet.html?deck=pgordS", "wait": 3000, "steps": order_steps("sheet")},
+            {"url": "/studio/page.html?deck=pgundo", "wait": 3000, "steps": undo_focus_steps()},
             {"url": "/studio/page.html?deck=pgreqid", "wait": 2500, "steps": req_steps()},
             {"url": "/studio/page.html?deck=pgreqid", "wait": 2500, "steps": req_reload_steps()},
             {"url": "/studio/page.html?deck=pgcolid", "wait": 2500, "steps": cols_steps()},
@@ -3347,6 +3419,8 @@ def main():
             {"type": "shape", "id": "r1", "shape": "rect", "at": "C4", "w": 120, "h": 60}, {"type": "shape", "id": "r2", "shape": "rect", "at": "C4", "dx": 30, "dy": 15, "w": 120, "h": 60},
             {"type": "shape", "id": "r3", "shape": "rect", "at": "C4", "dx": 60, "dy": 30, "w": 120, "h": 60}]}]})
         check("겹침 순서 시험 시트 pgordS 만들기 200", st_ == 200, (st_, r_))
+        st_, r_, _ = call("PUT", "/api/deck/pgundo", undo_focus_doc())  # 표 칸 · 글상자 안 되돌린 뒤 초점(6983a15)
+        check("되돌린 뒤 초점 시험 문서 pgundo 만들기 200", st_ == 200, (st_, r_))
         for did_ in ("pgbal", "pgbal2"):  # 구역 끝 단 균형(0bc87c3) - pgbal2 는 손대지 않고 PDF 비교용
             bd_ = _bal_doc(did_); full = page_doc.new_page(did_, bd_["title"]); full["blocks"] = bd_["blocks"]
             st_, r_, _ = call("PUT", f"/api/deck/{did_}", full)
