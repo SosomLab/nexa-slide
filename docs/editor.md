@@ -147,7 +147,7 @@ Genspark AI Slides 작업 화면의 조작 방식(모드 3분할 · 그 자리 �
 | 슬라이드 | PageUp/PageDown · (선택 없을 때) 방향키 · Home/End |
 | 확대 | Ctrl+휠 · Ctrl+= / Ctrl+- · Ctrl+0 맞춤 · Ctrl+1 100% · Space+끌기 이동 |
 | 편집 | Ctrl+Z/Y · Ctrl+C/X/V/D · Ctrl+B 굵게 · Delete · Enter/F2 글자 편집 · Ctrl+S 즉시 저장 |
-| 순서 | Ctrl+] / Ctrl+[ · Alt+Ctrl+] / Alt+Ctrl+[ |
+| 순서 | Ctrl+] / Ctrl+[ · Alt+Ctrl+] / Alt+Ctrl+[ - 페이지 개체 · 시트 그림 · 도형도 같은 키(0.25.144) |
 | 기타 | F5 / Shift+F5 발표 · Ctrl+\ 오른쪽 패널(시트 · 페이지도 같은 ▤ · 같은 키) · Ctrl+Shift+\ 왼쪽 미리보기 접기/펴기(페이지도 같은 ◧ · 같은 키) · Esc 선택·메모 닫기 · ? 도움말 |
 
 모드·아래 탭·패널 접힘·레일 폭은 브라우저에 기억된다(⋯ → 배치 초기화).
