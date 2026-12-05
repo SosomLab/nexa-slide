@@ -298,6 +298,7 @@
           decorate: (el, x) => P.decorate(el, x, S.deck, ctx, P.markers(c.blocks)[x.id]), renderBlock: (x) => P.blockEl(S.deck, x, ctx),
           color: ctx.color, font: ctx.font, asset: ctx.asset, onSelect: () => { cur = ce; S.cell = { tid: b.id, cid: c.id }; updTools(); }, undo, redo,
         });
+        { const old = cellEds.get(c.id); if (old && old.ce !== ce && old.ce.destroy) setTimeout(() => { if (!old.host.isConnected) old.ce.destroy(); }, 0); }  // 새 표가 끼워진 뒤에 본다 - 옛 칸이 정말 빠졌을 때만  // 다시 그려져 버려진 이 칸의 옛 편집기 - 문서에 건 selectionchange 듣개를 뗀다(쌓이면 선택이 바뀔 때마다 모두 돈다)
         cellEds.set(c.id, { ce, host, tid: b.id });
         host.addEventListener("focus", () => { cur = ce; S.cell = { tid: b.id, cid: c.id }; });
         tr.appendChild(td);
@@ -1586,7 +1587,7 @@
     for (const o of objs()) {
       const a = blockElOf(o.anchor); if (!a) continue;
       const pos = elPos(a); let el = objEls.get(o.id);
-      if (!el || el._obj !== o) { if (el) el.remove(); el = objEl(o); objEls.set(o.id, el); }
+      if (!el || el._obj !== o) { if (el) { el.remove(); if (el._ce && el._ce.destroy) el._ce.destroy(); } el = objEl(o); objEls.set(o.id, el); }
       const layer = $(o.z === "behind" ? "#objsBack" : "#objs"); if (el.parentNode !== layer) layer.appendChild(el);
       el.style.left = (o.rel === "para" ? box.l + o.x : o.x) * geo.mm + "px";
       // '위아래' 그림은 문단 위의 빈 자리에 꼭 맞아야 한다 - 문단 요소의 실제 자리(개체 층 기준)에서 잰다(#ed 는 첫 문단의 위 여백만큼 내려와 있어 box.t 로 셈하면 그만큼 어긋난다)
@@ -1600,7 +1601,7 @@
         : o.rel === "para" ? box.t * geo.mm + pos.y + o.y * geo.mm : pos.page * sheet + o.y * geo.mm) + "px";
       el._page = pos.page; keep.add(o.id);
     }
-    for (const [id, el] of [...objEls]) if (!keep.has(id)) { el.remove(); objEls.delete(id); }
+    for (const [id, el] of [...objEls]) if (!keep.has(id)) { el.remove(); if (el._ce && el._ce.destroy) el._ce.destroy(); objEls.delete(id); }
     // 겹침 순서 = 목록 순서(뒤에 있는 것이 위) - 이미 붙어 있는 요소는 위에서 다시 붙이지 않으므로, 순서가 어긋난 레이어만 목록대로 다시 놓는다
     //   (전에는 '앞으로 · 뒤로'가 목록만 바꾸고 화면은 그대로였다 - 저장 · 내보내기와 어긋남)
     for (const sel of ["#objs", "#objsBack"]) {
