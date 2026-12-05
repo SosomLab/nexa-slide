@@ -2101,6 +2101,7 @@
     const rg = document.createRange(); rg.selectNodeContents(ed); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(rg);
     ed.addEventListener("keydown", (e) => {
       e.stopPropagation();
+      if (findKey(e)) return;
       if (e.key === "Escape" || (e.key === "Enter" && (e.ctrlKey || e.metaKey))) { e.preventDefault(); endEdit(true); }
       else if (e.key === "Tab") { e.preventDefault(); const cur = S.editing && S.editing.el; endEdit(true); const el2 = elById(el.id); if (el2) { const next = moveCellCursor(el2, 0, e.shiftKey ? -1 : 1); startCellEdit(el2, next); } }
       else if (e.key === "Enter" && ed.contentEditable === "true" && !rich) { e.preventDefault(); document.execCommand("insertText", false, "\n"); }
@@ -2173,10 +2174,21 @@
     const rg = document.createRange(); rg.selectNodeContents(ed); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(rg);
     ed.addEventListener("keydown", (e) => {
       e.stopPropagation();
+      if (findKey(e)) return;
       if (e.key === "Escape" || (e.key === "Enter" && (e.ctrlKey || e.metaKey))) { e.preventDefault(); endEdit(true); }
       else if (e.key === "Enter" && ed.contentEditable === "true" && !rich) { e.preventDefault(); document.execCommand("insertText", false, "\n"); }
     });
     ed.addEventListener("blur", () => { if (window.NexaColor && NexaColor.busy()) return; endEdit(true); });  // 색 고르기 창(직접 고르기)이 초점을 가져간 동안은 편집을 끝내지 않는다
+  }
+  /** 글 · 표 칸 편집 중의 Ctrl+F · Ctrl+H - 편집 상자가 키를 모두 막아 문서 단축키에 닿지 않았다(브라우저 찾기가 떴다).
+   *  고른 글을 먼저 읽고 → 편집을 끝내(고친 글이 덱에 들어간 뒤) → 찾기 창을 그 글로 연다. 처리했으면 true */
+  function findKey(e) {
+    const k = String(e.key || "").toLowerCase();
+    if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || (k !== "f" && k !== "h")) return false;
+    e.preventDefault();
+    const picked = String((window.getSelection && window.getSelection()) || "");
+    endEdit(true); openFind(picked);
+    return true;
   }
   function endEdit(commit) {
     const E = S.editing; if (!E) return;
@@ -2520,9 +2532,10 @@
     if (withNotes && s.notes) slot("노트", null, () => String(s.notes), (v) => { s.notes = v; });
     return out;
   }
-  function openFind() {
+  function openFind(pre) {
     closeMenu(); if (!S.deck) return;
     const old = $("#findDlg"); if (old) { old.querySelector("input").focus(); return; }
+    const picked = String(typeof pre === "string" ? pre : (window.getSelection && window.getSelection()) || "").trim();  // 창을 열기 전에 고른 글(글 편집 중) - 찾을 글로 미리 채운다(시트 · 페이지와 같다)
     const back = document.createElement("div"); back.id = "findDlg";
     back.innerHTML = `<div class="box"><div class="fr"><input type="search" class="fq" placeholder="찾을 글 (Enter = 다음)" autocomplete="off"><span class="ftg"></span></div>
       <div class="fr"><input type="text" class="fw" placeholder="바꿀 글" autocomplete="off"><label class="fchk"><input type="checkbox" class="fn" checked>노트 포함</label></div>
@@ -2556,7 +2569,8 @@
     back.addEventListener("click", (e) => { const b = e.target.closest("[data-fa]"); if (!b) return; if (b.dataset.fa === "close") back.remove(); else doReplace(b.dataset.fa === "all"); });
     back.addEventListener("mousedown", (e) => { if (e.target === back) back.remove(); });
     back.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); back.remove(); } });  // 초점이 옵션 단추 · 체크 · 단추에 있어도 Esc 로 닫힌다(시트 · 페이지와 같다 - 입력 칸은 위에서 따로 처리)
-    render(); q.focus();
+    if (picked && picked.length <= 80 && !/[\r\n]/.test(picked)) q.value = picked;
+    render(); q.focus(); q.select();
   }
   // ---- 다른 덱에서 장 가져오기 - 썸네일 메뉴·팔레트. 고른 장을 지금 장 다음에(슬라이드 id 는 새로, 요소 id 는 그대로)
   async function openImportDlg() {

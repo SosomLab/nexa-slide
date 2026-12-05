@@ -390,6 +390,83 @@
      "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; await w(400); const open=!!(q(\"#findDlg .fq\") && q(\"#findDlg .fq\").offsetParent); const on=qa(\"#findDlg .ftg button.on\").map(x=>x.dataset.k); return (!open && !on.length) || JSON.stringify({open, on});"
     },
     {
+     "name": "[공용 동작 · 슬라이드] 찾기 미리 채우기 - e1 더블클릭(편집 시작 = 글 전체 골라짐) → Ctrl+F(실제 키) → 찾을 칸 = e1 글 · 전체 선택 · 초점 · 편집 끝남(9db39ee)",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const P2=(type,X,Y,n)=>({method:'Input.dispatchMouseEvent',params:{type,x:Math.round(X),y:Math.round(Y),button:'left',buttons:type==='mousePressed'?1:0,clickCount:n},wait:40}); const dbl=(X,Y)=>[P('mouseMoved',X,Y),P2('mousePressed',X,Y,1),P2('mouseReleased',X,Y,1),P2('mousePressed',X,Y,2),P2('mouseReleased',X,Y,2)]; if(window.NexaStudioLink.S.cur!==0){ location.hash='#zzcmslide/1'; await until(()=>window.NexaStudioLink.S.cur===0,3000); await w(300); } const e=q('#stage [data-id=\"e1\"]'); e.scrollIntoView({block:'center'}); await w(100); window.__t1=window.NexaStudioLink.S.deck.slides.flatMap(s=>s.elements).find(x=>x.id==='e1').text; const r=e.getBoundingClientRect(); return JSON.stringify(dbl(r.left+Math.min(20,r.width/2), r.top+r.height/2));",
+     "cdp": [
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "Shift",
+        "code": "ShiftLeft",
+        "windowsVirtualKeyCode": 16
+       },
+       "wait": 1
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Shift",
+        "code": "ShiftLeft",
+        "windowsVirtualKeyCode": 16
+       },
+       "wait": 400
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "f",
+        "code": "KeyF",
+        "windowsVirtualKeyCode": 70,
+        "modifiers": 2
+       },
+       "wait": 30
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "f",
+        "code": "KeyF",
+        "windowsVirtualKeyCode": 70,
+        "modifiers": 2
+       },
+       "wait": 250
+      }
+     ],
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const P2=(type,X,Y,n)=>({method:'Input.dispatchMouseEvent',params:{type,x:Math.round(X),y:Math.round(Y),button:'left',buttons:type==='mousePressed'?1:0,clickCount:n},wait:40}); const dbl=(X,Y)=>[P('mouseMoved',X,Y),P2('mousePressed',X,Y,1),P2('mouseReleased',X,Y,1),P2('mousePressed',X,Y,2),P2('mouseReleased',X,Y,2)]; await until(()=>q('#findDlg .fq'),3000); await w(300); const i=q(\"#findDlg .fq\"); const v=i&&i.offsetParent?{v:i.value, s:i.selectionStart, e:i.selectionEnd, f:document.activeElement===i}:null; const t=window.__t1; const one=t && !/[\\r\\n]/.test(t) && t.trim().length<=80; const r={t, v, ed:!!q('#stage .editor')}; return (!!v && one && v.v===t.trim() && v.s===0 && v.e===t.trim().length && v.f && !r.ed) || JSON.stringify(r);"
+    },
+    {
+     "name": "  Esc → 찾기 닫힘 · e1 글 그대로",
+     "cdp": [
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "Escape",
+        "code": "Escape",
+        "windowsVirtualKeyCode": 27,
+        "modifiers": 0
+       },
+       "wait": 30
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Escape",
+        "code": "Escape",
+        "windowsVirtualKeyCode": 27,
+        "modifiers": 0
+       },
+       "wait": 250
+      }
+     ],
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const P2=(type,X,Y,n)=>({method:'Input.dispatchMouseEvent',params:{type,x:Math.round(X),y:Math.round(Y),button:'left',buttons:type==='mousePressed'?1:0,clickCount:n},wait:40}); const dbl=(X,Y)=>[P('mouseMoved',X,Y),P2('mousePressed',X,Y,1),P2('mouseReleased',X,Y,1),P2('mousePressed',X,Y,2),P2('mouseReleased',X,Y,2)]; await w(400); const t=window.NexaStudioLink.S.deck.slides.flatMap(s=>s.elements).find(x=>x.id==='e1').text; return (!q('#findDlg') && t===window.__t1) || JSON.stringify({open:!!q('#findDlg'), t});"
+    },
+    {
      "name": "[공용 동작 · 슬라이드] 내보내기 ① 단추 실제 클릭 → 메뉴(서버 응답은 모의 - 0.6초 뒤 성공)",
      "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; await until(()=>window.NexaStudioLink&&window.NexaStudioLink.S.deck,8000); if(!window.__cm){ window.__cm={btn:[],dl:[],posts:[]}; const of=window.fetch; window.__of=of; window.fetch=(u,o)=>{ const s=String(u); if(s.includes('/api/export/')){ window.__cm.posts.push(s.replace(/^.*\\/api\\/export\\//,'')); const m=window.__cmMock; if(m) return new Promise(r=>setTimeout(()=>r(new Response(JSON.stringify(m.body),{status:m.status,headers:{'Content-Type':'application/json'}})),m.ms||600)); } return of(u,o); }; const b=q('#exportBtn'); new MutationObserver(()=>{ const v=(b.disabled?'D':'E')+(b.querySelector('.spin')?'S':''); const a=window.__cm.btn; if(a[a.length-1]!==v) a.push(v); }).observe(b,{childList:true,subtree:true,attributes:true}); const oc=HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click=function(){ if(this.hasAttribute('download')&&this.style.display==='none'){ window.__cm.dl.push(this.getAttribute('download')); return; } return oc.call(this); }; } window.__cm.btn=[]; window.__cm.dl=[]; window.__cm.posts=[]; window.__cmMock={status:200, body:{\"ok\": true, \"url\": \"/out/zzcmslide.pptx?v=1\"}}; return JSON.stringify(click(...ctr(q('#exportBtn'))));",
      "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; await until(()=>qa('.menu button').some(b=>b.textContent.includes(\"PPTX \\ub0b4\\ubcf4\\ub0b4\\uae30 (\\ud3b8\\uc9d1 \\uac00\\ub2a5\\ud55c \\ub3c4\\ud615)\")),3000); return true;"
@@ -1677,6 +1754,158 @@
      "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; await w(400); const open=!!(q(\"#fbFind\") && q(\"#fbFind\").offsetParent); const on=qa(\"#fbOpts button.on\").map(x=>x.dataset.k); return (!open && !on.length) || JSON.stringify({open, on});"
     },
     {
+     "name": "[공용 동작 · 시트] 찾기 미리 채우기 ① Ctrl+F → 찾을 칸을 비우고 Esc(시트는 빈 칸일 때만 채운다 - 그대로 둠)",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const P2=(type,X,Y,n)=>({method:'Input.dispatchMouseEvent',params:{type,x:Math.round(X),y:Math.round(Y),button:'left',buttons:type==='mousePressed'?1:0,clickCount:n},wait:40}); const dbl=(X,Y)=>[P('mouseMoved',X,Y),P2('mousePressed',X,Y,1),P2('mouseReleased',X,Y,1),P2('mousePressed',X,Y,2),P2('mouseReleased',X,Y,2)]; const c=q('#grid td[data-r=\"3\"][data-c=\"3\"]'); c.scrollIntoView({block:'center'}); await w(100); return JSON.stringify(click(...ctr(c)));",
+     "cdp": [
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "f",
+        "code": "KeyF",
+        "windowsVirtualKeyCode": 70,
+        "modifiers": 2
+       },
+       "wait": 30
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "f",
+        "code": "KeyF",
+        "windowsVirtualKeyCode": 70,
+        "modifiers": 2
+       },
+       "wait": 250
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "a",
+        "code": "KeyA",
+        "windowsVirtualKeyCode": 65,
+        "modifiers": 2
+       },
+       "wait": 30
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "a",
+        "code": "KeyA",
+        "windowsVirtualKeyCode": 65,
+        "modifiers": 2
+       },
+       "wait": 250
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "Delete",
+        "code": "Delete",
+        "windowsVirtualKeyCode": 46,
+        "modifiers": 0
+       },
+       "wait": 30
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Delete",
+        "code": "Delete",
+        "windowsVirtualKeyCode": 46,
+        "modifiers": 0
+       },
+       "wait": 250
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "Escape",
+        "code": "Escape",
+        "windowsVirtualKeyCode": 27,
+        "modifiers": 0
+       },
+       "wait": 30
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Escape",
+        "code": "Escape",
+        "windowsVirtualKeyCode": 27,
+        "modifiers": 0
+       },
+       "wait": 250
+      }
+     ],
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const P2=(type,X,Y,n)=>({method:'Input.dispatchMouseEvent',params:{type,x:Math.round(X),y:Math.round(Y),button:'left',buttons:type==='mousePressed'?1:0,clickCount:n},wait:40}); const dbl=(X,Y)=>[P('mouseMoved',X,Y),P2('mousePressed',X,Y,1),P2('mouseReleased',X,Y,1),P2('mousePressed',X,Y,2),P2('mouseReleased',X,Y,2)]; await w(400); const i=q('#fbFind'); return (!!i && i.value==='' && !i.offsetParent) || JSON.stringify({v:i&&i.value, open:!!(i&&i.offsetParent)});"
+    },
+    {
+     "name": "  ② 값 있는 칸('제목') 실제 클릭 → Ctrl+F → 찾을 칸 = '제목' · 전체 선택 · 초점",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const P2=(type,X,Y,n)=>({method:'Input.dispatchMouseEvent',params:{type,x:Math.round(X),y:Math.round(Y),button:'left',buttons:type==='mousePressed'?1:0,clickCount:n},wait:40}); const dbl=(X,Y)=>[P('mouseMoved',X,Y),P2('mousePressed',X,Y,1),P2('mouseReleased',X,Y,1),P2('mousePressed',X,Y,2),P2('mouseReleased',X,Y,2)]; const c=qa('#grid td').find(x=>x.textContent.trim()==='제목'); c.scrollIntoView({block:'center'}); await w(100); return JSON.stringify(click(...ctr(c)));",
+     "cdp": [
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "f",
+        "code": "KeyF",
+        "windowsVirtualKeyCode": 70,
+        "modifiers": 2
+       },
+       "wait": 30
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "f",
+        "code": "KeyF",
+        "windowsVirtualKeyCode": 70,
+        "modifiers": 2
+       },
+       "wait": 250
+      }
+     ],
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const P2=(type,X,Y,n)=>({method:'Input.dispatchMouseEvent',params:{type,x:Math.round(X),y:Math.round(Y),button:'left',buttons:type==='mousePressed'?1:0,clickCount:n},wait:40}); const dbl=(X,Y)=>[P('mouseMoved',X,Y),P2('mousePressed',X,Y,1),P2('mouseReleased',X,Y,1),P2('mousePressed',X,Y,2),P2('mouseReleased',X,Y,2)]; await until(()=>q('#fbFind')&&q('#fbFind').offsetParent,3000); await w(300); const i=q(\"#fbFind\"); const v=i&&i.offsetParent?{v:i.value, s:i.selectionStart, e:i.selectionEnd, f:document.activeElement===i}:null; return (!!v && v.v==='제목' && v.s===0 && v.e===2 && v.f) || JSON.stringify({v});"
+    },
+    {
+     "name": "  Esc → 닫힘",
+     "cdp": [
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "Escape",
+        "code": "Escape",
+        "windowsVirtualKeyCode": 27,
+        "modifiers": 0
+       },
+       "wait": 30
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Escape",
+        "code": "Escape",
+        "windowsVirtualKeyCode": 27,
+        "modifiers": 0
+       },
+       "wait": 250
+      }
+     ],
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const P2=(type,X,Y,n)=>({method:'Input.dispatchMouseEvent',params:{type,x:Math.round(X),y:Math.round(Y),button:'left',buttons:type==='mousePressed'?1:0,clickCount:n},wait:40}); const dbl=(X,Y)=>[P('mouseMoved',X,Y),P2('mousePressed',X,Y,1),P2('mouseReleased',X,Y,1),P2('mousePressed',X,Y,2),P2('mouseReleased',X,Y,2)]; await w(400); return !(q('#fbFind')&&q('#fbFind').offsetParent) || 'open';"
+    },
+    {
      "name": "[공용 동작 · 시트] 내보내기 ① 단추 실제 클릭 → 메뉴(서버 응답은 모의 - 0.6초 뒤 성공)",
      "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; await until(()=>window.NexaSheet&&window.NexaSheet.S.deck,8000); if(!window.__cm){ window.__cm={btn:[],dl:[],posts:[]}; const of=window.fetch; window.__of=of; window.fetch=(u,o)=>{ const s=String(u); if(s.includes('/api/export/')){ window.__cm.posts.push(s.replace(/^.*\\/api\\/export\\//,'')); const m=window.__cmMock; if(m) return new Promise(r=>setTimeout(()=>r(new Response(JSON.stringify(m.body),{status:m.status,headers:{'Content-Type':'application/json'}})),m.ms||600)); } return of(u,o); }; const b=q('#exportBtn'); new MutationObserver(()=>{ const v=(b.disabled?'D':'E')+(b.querySelector('.spin')?'S':''); const a=window.__cm.btn; if(a[a.length-1]!==v) a.push(v); }).observe(b,{childList:true,subtree:true,attributes:true}); const oc=HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click=function(){ if(this.hasAttribute('download')&&this.style.display==='none'){ window.__cm.dl.push(this.getAttribute('download')); return; } return oc.call(this); }; } window.__cm.btn=[]; window.__cm.dl=[]; window.__cm.posts=[]; window.__cmMock={status:200, body:{\"ok\": true, \"url\": \"/out/zzcmsheet.xlsx?v=1\"}}; return JSON.stringify(click(...ctr(q('#exportBtn'))));",
      "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; await until(()=>qa('.menu button').some(b=>b.textContent.includes(\"\\uc5d1\\uc140 \\ub0b4\\ubcf4\\ub0b4\\uae30 (.xlsx)\")),3000); return true;"
@@ -2669,6 +2898,67 @@
       }
      ],
      "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; await w(400); const open=!!(q(\"#fdFind\") && q(\"#fdFind\").offsetParent); const on=qa(\"#fdOpts button.on\").map(x=>x.dataset.k); return (!open && !on.length) || JSON.stringify({open, on});"
+    },
+    {
+     "name": "[공용 동작 · 페이지] 찾기 미리 채우기 - 둘째 문단 첫 낱말('둘째') 실제 더블클릭 → 고른 글이 생김",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const P2=(type,X,Y,n)=>({method:'Input.dispatchMouseEvent',params:{type,x:Math.round(X),y:Math.round(Y),button:'left',buttons:type==='mousePressed'?1:0,clickCount:n},wait:40}); const dbl=(X,Y)=>[P('mouseMoved',X,Y),P2('mousePressed',X,Y,1),P2('mouseReleased',X,Y,1),P2('mousePressed',X,Y,2),P2('mouseReleased',X,Y,2)]; const b=q('#ed > [data-id=\"b02\"]'); b.scrollIntoView({block:'center'}); await w(100); const tw=document.createTreeWalker(b,NodeFilter.SHOW_TEXT); let t=tw.nextNode(); while(t && !t.data.trim()) t=tw.nextNode(); const k=t.data.search(/\\S/); const r=document.createRange(); r.setStart(t,k); r.setEnd(t,k+1); const x=r.getBoundingClientRect(); window.__pk={t:t.data,k,x:[Math.round(x.left),Math.round(x.top),Math.round(x.width)]}; return JSON.stringify(dbl(x.left+x.width/2, x.top+x.height/2));",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const P2=(type,X,Y,n)=>({method:'Input.dispatchMouseEvent',params:{type,x:Math.round(X),y:Math.round(Y),button:'left',buttons:type==='mousePressed'?1:0,clickCount:n},wait:40}); const dbl=(X,Y)=>[P('mouseMoved',X,Y),P2('mousePressed',X,Y,1),P2('mouseReleased',X,Y,1),P2('mousePressed',X,Y,2),P2('mouseReleased',X,Y,2)]; await w(300); const sel=String(getSelection()||''); const st=window.NexaPageEditor&&window.NexaPageEditor.ed&&window.NexaPageEditor.ed.state?window.NexaPageEditor.ed.state().sel:null; window.__psel=sel; return (sel.trim().length>0) || JSON.stringify({sel, st, pk:window.__pk, a:(document.activeElement||{}).id||document.activeElement.tagName});"
+    },
+    {
+     "name": "  Ctrl+F → 찾을 칸 = 고른 글(덮어씀) · 전체 선택 · 초점",
+     "cdp": [
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "f",
+        "code": "KeyF",
+        "windowsVirtualKeyCode": 70,
+        "modifiers": 2
+       },
+       "wait": 30
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "f",
+        "code": "KeyF",
+        "windowsVirtualKeyCode": 70,
+        "modifiers": 2
+       },
+       "wait": 250
+      }
+     ],
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const P2=(type,X,Y,n)=>({method:'Input.dispatchMouseEvent',params:{type,x:Math.round(X),y:Math.round(Y),button:'left',buttons:type==='mousePressed'?1:0,clickCount:n},wait:40}); const dbl=(X,Y)=>[P('mouseMoved',X,Y),P2('mousePressed',X,Y,1),P2('mouseReleased',X,Y,1),P2('mousePressed',X,Y,2),P2('mouseReleased',X,Y,2)]; await until(()=>q('#fdFind')&&q('#fdFind').offsetParent,3000); await w(300); const i=q(\"#fdFind\"); const v=i&&i.offsetParent?{v:i.value, s:i.selectionStart, e:i.selectionEnd, f:document.activeElement===i}:null; const sel=String(getSelection()||''); return (!!v && v.v.trim().length>0 && v.s===0 && v.e===v.v.length && v.f && v.v.trim()==='둘째') || JSON.stringify({v, sel});"
+    },
+    {
+     "name": "  Esc → 닫힘",
+     "cdp": [
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "Escape",
+        "code": "Escape",
+        "windowsVirtualKeyCode": 27,
+        "modifiers": 0
+       },
+       "wait": 30
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Escape",
+        "code": "Escape",
+        "windowsVirtualKeyCode": 27,
+        "modifiers": 0
+       },
+       "wait": 250
+      }
+     ],
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); const click=(X,Y)=>[P('mouseMoved',X,Y),P('mousePressed',X,Y,{buttons:1}),P('mouseReleased',X,Y)]; const ctr=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; const P2=(type,X,Y,n)=>({method:'Input.dispatchMouseEvent',params:{type,x:Math.round(X),y:Math.round(Y),button:'left',buttons:type==='mousePressed'?1:0,clickCount:n},wait:40}); const dbl=(X,Y)=>[P('mouseMoved',X,Y),P2('mousePressed',X,Y,1),P2('mouseReleased',X,Y,1),P2('mousePressed',X,Y,2),P2('mouseReleased',X,Y,2)]; await w(400); return !(q('#fdFind')&&q('#fdFind').offsetParent) || 'open';"
     },
     {
      "name": "[공용 동작 · 페이지] 내보내기 ① 단추 실제 클릭 → 메뉴(서버 응답은 모의 - 0.6초 뒤 성공)",
