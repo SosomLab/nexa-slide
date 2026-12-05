@@ -42,7 +42,7 @@
   // ---------------------------------------------------------------- 공통
   // api · toast · setStatus · banner · openMenu · closeMenu = 공용 뼈대(nexa-shell.js) - 시트·페이지와 같은 것
   let ENG = null;  // 엔진·설정 변경 안내(공용 NexaShell.engineNotice - bind 에서 만든다)
-  const { api, toast, setStatus, banner, closeMenu, openMenu, engineNotice } = NexaShell.create({
+  const { api, toast, setStatus, banner, closeMenu, openMenu, engineNotice, keys: shellKeys } = NexaShell.create({
     base: BASE, tab: TAB, esc, toastMs: 2200, menuId: "menu", menuFlipGap: 4,
     // "보낼 요청" 바가 떠 있으면 토스트를 그 바로 위에(겹치지 않게), 아니면 기본 자리
     toastBottom: () => { const mb = $("#markbar"); return mb && mb.classList.contains("show") ? `${Math.max(70, window.innerHeight - mb.getBoundingClientRect().top + 10)}px` : ""; },
@@ -3261,6 +3261,7 @@
     // 전역
     new ResizeObserver(() => fitStage()).observe(vp);
     document.addEventListener("keydown", onKey);
+    shellKeys({ save: () => save() });  // onKey 뒤에 건다 - onKey 가 먼저 처리한 Ctrl+S 는 거른다(발표 중 · 추가 창에서도 저장)
     document.addEventListener("keyup", (e) => { if (e.key === " ") { spaceDown = false; if (!S.pan) document.body.classList.remove("panning"); } });
     document.addEventListener("pointerdown", (e) => { if (!e.target.closest(".menu") && !e.target.closest("#ftb") && !e.target.closest("#addBtn,#exportBtn,#moreBtn,#sessChip")) closeMenu(); });
     window.addEventListener("resize", () => { fitStage(); fitThumbs(); if ($("#present").classList.contains("show")) renderPresent(); });
