@@ -531,6 +531,9 @@
     "모든 링크는 ": "All links are listed on the ", "계정 페이지 ↗": "account page ↗", " 에서 봅니다.": ".", "내가 만든 링크만 보입니다. 회수는 만든 사람 또는 관리자가 할 수 있습니다.": "Only links you created are shown. The creator or an admin can revoke a link.",
     "공유 링크를 복사했습니다": "Share link copied", "공유 링크를 만들었습니다 - 복사해서 보내세요": "Share link created - copy and send it", "이 링크를 회수할까요? 받은 사람은 더 이상 열 수 없습니다.": "Revoke this link? Recipients will no longer be able to open it.",
     "회수했습니다": "Revoked", "비밀번호는 4자 이상": "Password must be 4+ characters",
+    // ---- 0.25.151 단축키 도움말 '링크' 줄(편집 화면 Ctrl+클릭 = 링크로 이동)
+    "+클릭 = 링크로 이동(다른 장 · 웹 주소) · 링크가 걸린 요소를 선택에 더하려면": "+click = follow the link (another slide · web address) · to add a linked element to the selection, use",
+    "+클릭": "+click",
   });
   en.patterns.push(
     [/^최대 (\d+)일$/, "max $1 days"], [/^이 덱의 링크(?: \((\d+)\))?$/, (m, n) => "Links for this deck" + (n ? ` (${n})` : "")],
