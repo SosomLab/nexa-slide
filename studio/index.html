@@ -23,6 +23,7 @@
 <script src="nexa-live.js"></script>
 <script src="nexa-shell.js"></script>
 <script src="nexa-dialog.js"></script><!-- 확인·입력 대화 상자 공용(브라우저 기본 창 대신) -->
+<script src="nexa-keys.js"></script><!-- 단축키 도움말 공용(F1 · ? - 세 화면 같은 창) -->
 <script src="nexa-zoom.js"></script><!-- 확대·축소 조작 공용(Ctrl+휠 · Ctrl+= − 0 1 · 한 걸음) -->
 <script src="nexa-export.js"></script><!-- 내보내기 공용(진행 표시 · 저장 뒤 내보내기 · 받기 · 알림) -->
 <script src="nexa-image.js"></script><!-- 그림 넣기 공용(파일 · 끌어다 놓기 · 붙여넣기 · 올리기) -->
@@ -364,8 +365,6 @@
   #present.notes #presentInfo { display: block; }
   /* 기타 */
   /* 돌림 표시(.spin)는 공용 nexa-shell.css */
-  #help { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 110; display: none; align-items: center; justify-content: center; }
-  #help.show { display: flex; }
   /* 슬라이드 추가 창 - 목적별 유형 카드 */
   #addDlg { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 110; display: none; align-items: center; justify-content: center; }
   #addDlg.show { display: flex; }
@@ -405,10 +404,6 @@
   #shareDlg td { padding: 5px 8px; border-bottom: 1px solid var(--tone2); vertical-align: top; }
   #shareDlg tr.expired td, #shareDlg tr.revoked td { color: var(--ink2); }
   #shareDlg .sh-new { background: var(--okc); border-radius: 10px; padding: 10px 12px; margin-top: 10px; }
-  #help .box { background: #fff; border-radius: 18px; padding: 18px 22px; width: min(720px, 92vw); max-height: 84vh; overflow-y: auto; box-shadow: var(--sh2); }
-  #help table { border-collapse: collapse; width: 100%; }
-  #help td { padding: 4px 8px; border-bottom: 1px solid var(--tone2); vertical-align: top; }
-  #help td:first-child { white-space: nowrap; width: 38%; }
 .menu .shpgrid{display:grid;grid-template-columns:repeat(6,40px);gap:4px;padding:4px 8px 8px}.menu .shp{width:40px;height:32px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--primary);padding:0;cursor:pointer;display:flex;align-items:center;justify-content:center}.menu .shp:hover{background:var(--tone)}
 #stageWrap.dropping{outline:3px dashed var(--primary);outline-offset:-3px}
   /* 삽입 패널 · 명령 팔레트 · 스마트 가이드 · 접는 절 */
@@ -606,7 +601,6 @@
   </aside>
 </main>
 <div id="present"><div id="presentStage"></div><div id="presentInfo"></div><div id="presentNotes"></div></div>
-<div id="help"><div class="box"></div></div>
 <div id="fontDlg"><div class="box"></div></div>
 <div id="shareDlg"><div class="box"></div></div><!-- 보기 전용 공유 링크 - 만들기·목록·회수 (studio.js shareDlg, 허브 경유일 때만) -->
 <div id="sessDlg"><div class="box"></div></div><!-- 웹 AI 세션 - 시작 창 · 진행 패널 · 턴 로그 (studio.js) -->
