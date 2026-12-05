@@ -2918,8 +2918,7 @@
     if (k === " " && !e.repeat) { spaceDown = true; document.body.classList.add("panning"); e.preventDefault(); return; }
     if (k === "/" && !ctrl) { e.preventDefault(); commandPalette(); return; }
     if (!ctrl && !e.altKey) { if (kl === "e") return setMode("edit"); if (kl === "m") return setMode("pick"); if (kl === "d") return setMode("draw"); }
-    if (ctrl && kl === "z" && !e.shiftKey) { e.preventDefault(); undo(); return; }
-    if (ctrl && (kl === "y" || (kl === "z" && e.shiftKey))) { e.preventDefault(); redo(); return; }
+    // 실행 취소 · 다시 실행(Ctrl+Z · Ctrl+Y · Ctrl+Shift+Z) = 공용 NexaShell.keys(init 의 shellKeys - 세 화면 같은 조건)
     if (ctrl && kl === "a" && S.mode === "edit" && slide()) { e.preventDefault(); setSelection(slide().elements.filter((x) => !x.locked).map((x) => x.id)); return; }
     if (ctrl && kl === "d") { e.preventDefault(); dupEl(); return; }
     if (ctrl && kl === "g") { e.preventDefault(); if (e.shiftKey) ungroupSel(); else groupSel(); return; }
@@ -3284,7 +3283,8 @@
       const ln = e.target.closest && e.target.closest("[data-link]"); if (!ln || ln.title || ln.dataset.link === "[object Object]") return;
       const v = ln.dataset.link; ln.title = v.startsWith("#") ? `Ctrl+클릭 = 슬라이드 ${v} 로 이동` : `Ctrl+클릭 = ${v} 열기`;
     });
-    shellKeys({ save: () => save() });  // onKey 뒤에 건다 - onKey 가 먼저 처리한 Ctrl+S 는 거른다(발표 중 · 추가 창에서도 저장)
+    shellKeys({ save: () => save(), undo: () => undo(), redo: () => redo(),
+      busy: () => S.editing || $("#present").classList.contains("show") || $("#addDlg").classList.contains("show") || NexaKeys.isOpen() });  // onKey 뒤에 건다 - onKey 가 먼저 처리한 Ctrl+S 는 거른다(발표 중 · 추가 창에서도 저장)
     document.addEventListener("keyup", (e) => { if (e.key === " ") { spaceDown = false; if (!S.pan) document.body.classList.remove("panning"); } });
     document.addEventListener("pointerdown", (e) => { if (!e.target.closest(".menu") && !e.target.closest("#ftb") && !e.target.closest("#addBtn,#exportBtn,#moreBtn,#sessChip")) closeMenu(); });
     window.addEventListener("resize", () => { fitStage(); fitThumbs(); if ($("#present").classList.contains("show")) renderPresent(); });
