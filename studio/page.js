@@ -864,7 +864,16 @@
   function bindTableEdges() {
     const realRow = (tr) => tr.dataset.id && !tr.classList.contains("pg-headrep") && !tr.classList.contains("pg-gaprow");
     const tidOf = (tb) => { const td = tb.querySelector("td[data-id], th[data-id]"), k = td && cellEds.get(td.dataset.id); return k ? k.tid : null; };
-    const rowAt = (tb, t, y) => { for (const tr of tb.rows) { if (!realRow(tr)) continue; const r = tr.getBoundingClientRect(); if (y >= r.top && y < r.bottom) return t.rows.findIndex((x) => x.id === tr.dataset.id); } return -1; };
+    // 다단 구역에서는 같은 높이에 여러 단의 행이 있다 - x 가 그 행의 가로 범위(왼쪽 가장자리 구역 22px 포함)에 드는 행을 먼저, 없으면 높이만 맞는 첫 행
+    const rowAt = (tb, t, y, x) => {
+      let any = null;
+      for (const tr of tb.rows) {
+        if (!realRow(tr)) continue; const r = tr.getBoundingClientRect(); if (y < r.top || y >= r.bottom) continue;
+        if (x === undefined || (x >= r.left - 22 && x < r.right)) return t.rows.findIndex((q) => q.id === tr.dataset.id);
+        if (!any) any = tr;
+      }
+      return any ? t.rows.findIndex((q) => q.id === any.dataset.id) : -1;
+    };
     /** 표가 화면에 보이는 조각들의 상자 - 조각 = 빈 행(pg-gaprow)으로 끊기거나 옆 단의 첫 행(pg-colfirst)에서 새로 시작하는 행 묶음 */
     const fragsOf = (tb) => {
       const out = []; let first = null, last = null;
@@ -897,7 +906,7 @@
         const rowZone = e.clientX < f.left + 3, colZone = e.clientY < f.top + 3; if (!rowZone && !colZone) continue;
         const tid = tidOf(tb), t = tid && blockAt(tid); if (!t || t.type !== "table") continue;
         if (rowZone && colZone) return { what: "table", tid, tb, t, at: 0 };
-        const at = rowZone ? rowAt(tb, t, e.clientY) : colAt(tb, t, e.clientX); if (at < 0) continue;
+        const at = rowZone ? rowAt(tb, t, e.clientY, e.clientX) : colAt(tb, t, e.clientX); if (at < 0) continue;
         return { what: rowZone ? "row" : "col", tid, tb, t, at };
       }
       return null;
@@ -915,7 +924,7 @@
       if (drag) {
         if (!(e.buttons & 1)) { drag = null; return; }
         const t = blockAt(drag.tid); if (!t || !drag.tb.isConnected) { drag = null; return; }
-        const at = drag.what === "row" ? rowAt(drag.tb, t, e.clientY) : colAt(drag.tb, t, e.clientX);
+        const at = drag.what === "row" ? rowAt(drag.tb, t, e.clientY, e.clientX) : colAt(drag.tb, t, e.clientX);
         if (at >= 0 && at !== drag.z) { drag.z = at; pick(drag.tid, drag.what, drag.a, at); }
         e.preventDefault(); return;
       }
