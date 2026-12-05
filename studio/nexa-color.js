@@ -43,7 +43,7 @@
     const std = (opts.presets || STD).map((x) => String(x).toLowerCase());
     h += `<div class="h">표준 색</div><div class="nx-pal">${(opts.presets || STD).map((x) => sw(x)).join("")}</div>`;
     const rc = opts.recent === false ? [] : recent().filter((x) => !std.includes(x));
-    if (rc.length) h += `<div class="h">최근 쓴 색</div><div class="nx-pal nx-recent">${rc.map((x) => sw(x)).join("")}</div>`;
+    if (rc.length) h += `<div class="h">최근 쓴 색</div><div class="nx-recent">${rc.map((x) => sw(x)).join("")}</div>`;
     const hex = /^#[0-9a-f]{6}$/i.test(css(val) || "") ? css(val) : "#c8553d";
     if (opts.custom !== false) h += `<div class="h">직접 고르기</div><div class="nx-pal-custom"><input type="color" value="${esc(hex)}" aria-label="색 직접 고르기"><button type="button" class="chip sm" data-nc-apply="1">이 색 쓰기</button></div>`;
     m.innerHTML = h;
