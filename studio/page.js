@@ -39,8 +39,8 @@
   const TYPING = (w) => w === "type" || w === "ime";
   const HIST = NexaDoc.history({
     state: S, json: () => deckJson(), max: 200, selection: () => histSel(),
-    join: (why, lastWhy, dt) => TYPING(why) && TYPING(lastWhy) && dt < 1200,
-    apply: (deck, sel) => { S.deck = deck; cur = ed; S.pick = null; layout(); const far = sel && sel.k ? sel : null; ed.refresh(far ? undefined : sel); afterChange(true); if (far) histFocus(far); },
+    join: (why, lastWhy, dt) => TYPING(why) && TYPING(lastWhy) && dt < 1200 && histAt === histWas,  // 같은 자리에서 이어 칠 때만 한 묶음(다른 칸 · 글상자로 옮겨 치면 끊는다)
+    apply: (deck, sel) => { S.deck = deck; cur = ed; S.pick = null; S.cell = null; S.box = null; histAt = histWas = "?"; layout(); const far = sel && sel.k ? sel : null; ed.refresh(far ? undefined : sel); afterChange(true); if (far) histFocus(far); },
   });
   /** 기록에 같이 적는 '글을 치던 자리' - 본문이면 본문의 선택, 표 칸 · 글상자 안이면 {k: "cell" | "box", id, s: 그 안의 선택}.
    *  (전에는 본문의 선택만 적어, 칸 · 글상자 안에서 되돌리면 다시 그려진 뒤 초점이 빠져 이어 친 글자가 버려졌다) */
@@ -67,7 +67,15 @@
     if (!sl.rangeCount || !host.contains(sl.anchorNode)) { const rg = document.createRange(); rg.selectNodeContents(host); rg.collapse(false); sl.removeAllRanges(); sl.addRange(rg); }  // 그 자리가 그 판에 없으면 끝으로
   }
   /** 바꾸기 직전의 문서를 기록한다 - 이어서 치는 글(같은 이유, 1.2초 안)은 한 묶음으로 */
-  function snapshot(why) { HIST.push(why); }
+  function snapshot(why) { histWas = histAt; histAt = histPlace(); HIST.push(why); }
+  /** 지금 글을 치는 자리의 이름 - 본문 "" · 칸 "c:칸 id" · 글상자 "b:개체 id" (이어 치는 글을 한 묶음으로 볼지 정할 때 쓴다) */
+  let histAt = "", histWas = "";
+  function histPlace() {
+    if (!cur || cur === ed) return "";
+    const k = S.cell && cellEds.get(S.cell.cid); if (k && k.ce === cur) return "c:" + S.cell.cid;
+    const el = S.box && objEls.get(S.box); if (el && el._ce === cur) return "b:" + S.box;
+    return "";
+  }
   /** 남의 변경을 받기 직전 - 되돌릴 때 내 편집만 거꾸로 얹게 기록을 봉인한다(다시 실행 기록은 비운다) */
   function sealUndo(now) { HIST.seal(now); }
   // 되돌린 뒤에도 개체가 골라져 있으면 초점을 본문에서 뺀다 - 고른 표시는 남는데 초점이 본문 글로 돌아가 개체 키(순서 · Delete · 화살표 · Ctrl+D)가 듣지 않았다
