@@ -486,6 +486,7 @@
   details.fold > summary::-webkit-details-marker { display: none; }
   details.fold > summary h3::before { content: "▸ "; color: var(--ink2); }
   details.fold[open] > summary h3::before { content: "▾ "; }
+  body.lnk #stage [data-link] { cursor: pointer !important; }  /* Ctrl 을 누른 채 링크 위 = 손 모양(Ctrl+클릭으로 이동) */
   #host .rs-el[data-link]::after { content: "🔗"; position: absolute; right: -7px; top: -7px; font-size: 10px; line-height: 1; background: #fff; border-radius: 999px; padding: 2px 3px; box-shadow: 0 1px 2px rgba(0,0,0,.35); pointer-events: none; }  /* 편집 화면에서 링크 걸린 요소 표시 */
 </style>
 </head>
