@@ -102,7 +102,11 @@ def scenario(steps_pages, limit=None):
 
 
 # ---------------------------------------------------------------- 화면 시나리오 조각
-H = ("const E=window.NexaPageEditor;const S=E.S;const idle=()=>until(async()=>(!S.dirty&&!S.saving&&document.querySelector('#status').textContent==='저장됨'),10000);"
+# 첫 줄: 편집기 전역이 생길 때까지 기다린다(15초) - 없으면 사유를 돌려준다(새로 고침 직후 초기화가 늦은 것인지 · 서버가 페이지를 못 준 것인지 갈리게 - 판정 그대로).
+# 전에는 바로 E.S 를 읽어 'Cannot read properties of undefined (reading S)' 만 남았다(bundle83 full 1회차 확대 ③).
+H = ("const __pl=await until(async()=>!!(window.NexaPageEditor&&window.NexaPageEditor.S),15000);"
+     "if(!__pl)return 'page not loaded '+JSON.stringify({rs:document.readyState,url:location.href,title:document.title,scripts:[...document.scripts].map(s=>(s.src||'').split('/').pop()).filter(Boolean).slice(0,12),body:(document.body&&document.body.innerText||'').slice(0,80)});"
+     "const E=window.NexaPageEditor;const S=E.S;const idle=()=>until(async()=>(!S.dirty&&!S.saving&&document.querySelector('#status').textContent==='저장됨'),10000);"
      "const srv=async(id)=>(await (await fetch('/api/deck/'+id,{cache:'no-store'})).json());const bid=(k)=>S.deck.blocks[k].id;"
      "const el=(id)=>document.querySelector('#ed [data-id=\"'+id+'\"]');const tx=(b)=>(b.runs||[]).map(r=>r.t).join('');"
      "const D=()=>JSON.stringify({blocks:S.deck.blocks,caret:(E.ed.selection()||{}).f,status:document.querySelector('#status').textContent});")

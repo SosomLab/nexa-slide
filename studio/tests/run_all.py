@@ -124,6 +124,40 @@ def servers():
     return pids
 
 
+def chromes():
+    """시험이 띄운 headless Chrome(프로필 Temp\\nx-smoke-*) 의 브라우저 프로세스 pid 집합 - 자식(--type=)은 세지 않는다.
+    smoke.js 는 정상 끝에 taskkill /T 로 내리지만, 바깥에서 강제로 끝나면(시간 초과 등) 부모 없이 남는다(2026-12-05 04:29 남은 것 - bundle82 full 내내 떠 있었음). 못 읽으면 None."""
+    try:
+        if os.name == "nt":
+            ps = ("Get-CimInstance Win32_Process -Filter \"Name='chrome.exe'\" | ForEach-Object { \"$($_.ProcessId)`t$($_.CommandLine)\" }")
+            out = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30).stdout
+        else:
+            out = subprocess.run(["ps", "-eo", "pid=,args="], capture_output=True, text=True, timeout=30).stdout.replace(" ", "\t", 1)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    pids = set()
+    for line in out.splitlines():
+        pid, _, cmd = line.strip().partition("\t")
+        if pid.isdigit() and "nx-smoke-" in cmd and "--headless" in cmd and "--type=" not in cmd:
+            pids.add(int(pid))
+    return pids
+
+
+def chrome_leak(before):
+    """묶음 뒤 새로 남은 시험 Chrome - 방금 끝나는 중일 수 있어 3초까지 다시 본다."""
+    if before is None:
+        return []
+    for _ in range(4):
+        now = chromes()
+        if now is None:
+            return []
+        left = sorted(now - before)
+        if not left:
+            return []
+        time.sleep(1)
+    return left
+
+
 def proc_leak(before):
     """묶음 뒤 새로 남은 server.py - 방금 내린 서버가 끝나는 중일 수 있어 3초까지 다시 본다."""
     if before is None:
@@ -166,16 +200,19 @@ def main():
     swept, busy = tmpfiles.sweep()  # 앞선 실행이 시간 초과·Ctrl+C 로 끝나 남긴 것(하루 넘은 tmpfiles.PATTERNS)
     if swept or busy:
         print(f"== Temp 잔여물 정리: 지움 {swept} · 사용 중 {busy}", flush=True)
+    old = chromes()
+    if old:  # 앞선 실행이 남긴 시험 Chrome - 판정에는 넣지 않고 알린다(내리지 않는다)
+        print(f"== 떠 있는 시험 Chrome {len(old)}개(pid {', '.join(map(str, sorted(old)[:6]))} - 앞선 실행의 잔여 · 부하가 될 수 있음)", flush=True)
     results = []
     for name, cmd, desc, _ in picked:
         print(f"\n== {name} · {desc}", flush=True)
         t0 = time.time()
-        before, sv0 = tmpfiles.leftovers(), servers()
+        before, sv0, ch0 = tmpfiles.leftovers(), servers(), chromes()
         r = subprocess.run(cmd, cwd=str(HERE), env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
         out = (r.stdout or "") + (r.stderr or "")
-        marks = [l.strip() for l in out.splitlines() if l.lstrip().startswith(("OK", "FAIL", "실패", "전부 통과", "SKIP", "KNOWN")) or "오류" in l]  # 들여 쓴 판정 줄(시나리오 안의 "   FAIL …")도 - 어느 단계가 왜 실패했는지 runall 기록에 남게
+        marks = [l.strip() for l in out.splitlines() if l.lstrip().startswith(("OK", "FAIL", "실패", "전부 통과", "SKIP", "KNOWN", "SLOW")) or "오류" in l]  # 들여 쓴 판정 줄(시나리오 안의 "   FAIL …")도 - 어느 단계가 왜 실패했는지 runall 기록에 남게
         tail = marks[-12:]
-        tail = [l for l in marks[:-12] if l.startswith("FAIL")][:12] + tail  # 끝 12줄 밖의 FAIL 줄도 보인다 - 실패 뒤에 OK 가 길게 이어지면 "실패 2" 만 남고 어느 단계인지 안 보였다
+        tail = [l for l in marks[:-12] if l.startswith(("FAIL", "SLOW"))][:16] + tail  # SLOW = 15초 넘게 걸린 단계(smoke.js · 판정 무관) - 실패가 늦어서인지 대기 없이 읽어서인지 가르는 데 쓴다  # 끝 12줄 밖의 FAIL 줄도 보인다 - 실패 뒤에 OK 가 길게 이어지면 "실패 2" 만 남고 어느 단계인지 안 보였다
         print("\n".join("   " + l for l in tail) if tail else out[-600:])
         rc = r.returncode
         if rc and tail and not any(l.startswith(("FAIL", "실패")) for l in tail):  # 판정 줄 없이 끝났다(예외·강제 종료) - 마지막 출력을 보인다
@@ -189,6 +226,10 @@ def main():
         left = proc_leak(sv0)
         if left:  # 프로세스 누수 - 시험이 띄운 서버를 내리지 않았다(내리지는 않고 알린다: 그 시험의 정리 경로를 고친다)
             print(f"   FAIL 서버 프로세스 누수 {len(left)}개(pid {', '.join(map(str, left[:6]))}) - 시험이 띄운 server.py 를 끝낼 때 내린다(작업 공간 nexa.py stop)")
+            rc = rc or 1
+        cl = chrome_leak(ch0)
+        if cl:  # 시험 Chrome 누수 - 시험이 띄운 headless Chrome 을 내리지 않았다(내리지는 않고 알린다)
+            print(f"   FAIL 시험 Chrome 누수 {len(cl)}개(pid {', '.join(map(str, cl[:6]))}) - 시험이 띄운 headless Chrome 을 끝낼 때 자식까지 내린다(taskkill /T)")
             rc = rc or 1
         results.append((name, rc, time.time() - t0))
         print(f"-- {'통과' if rc == 0 else '실패'} {name} {time.time() - t0:.0f}s", flush=True)  # 묶음마다 바로 - 엔진 배포가 이 줄로 진행을 보인다
