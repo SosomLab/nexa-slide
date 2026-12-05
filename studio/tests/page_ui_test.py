@@ -611,6 +611,40 @@ OBJ2_PROBE = [
 ]
 
 
+def order_steps(kind):
+    """개체 겹침 순서 단축키(공용 NexaObjects order 훅 · 36661ba · 3b10e9f) - 실제 클릭 · 실제 키.
+    목록 순서 · 화면(DOM) 순서 · 세 개가 겹친 자리 맨 위(elementFromPoint)가 함께 바뀌고, 바뀔 것이 없으면 실행 취소 단계도 없다"""
+    pg = kind == "page"
+    ids = ["A", "B", "C"] if pg else ["r1", "r2", "r3"]
+    sel_el = (lambda i: f"q('.pg-obj[data-id=\"{i}\"]')") if pg else (lambda i: f"q('#draws .drw[data-did=\"{i}\"]')")
+    G = ("const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; "
+         "const P=(type,X,Y)=>({method:'Input.dispatchMouseEvent',params:{type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:type==='mousePressed'?1:0,clickCount:1},wait:40}); "
+         "const els=()=>[" + ",".join(sel_el(i) for i in ids) + "]; "
+         + ("const L=()=>(NexaPageEditor.S.deck.objects||[]).map(o=>o.id).join(''); const dom=()=>qa('#objs > .pg-obj').map(e=>e.dataset.id).join(''); "
+            "const top=()=>{ const rs=els().map(e=>e.getBoundingClientRect()); const x=(Math.max(...rs.map(r=>r.left))+Math.min(...rs.map(r=>r.right)))/2, y=(Math.max(...rs.map(r=>r.top))+Math.min(...rs.map(r=>r.bottom)))/2; const e=document.elementFromPoint(x,y); return e&&e.closest('.pg-obj')?e.closest('.pg-obj').dataset.id:null; }; "
+            "const sel=()=>qa('.pg-obj.nx-sel').map(e=>e.dataset.id).join(''); " if pg else
+            "const L=()=>(NexaSheet.S.deck.sheets[0].drawings||[]).map(d=>d.id).join(''); const dom=()=>qa('#draws .drw').map(e=>e.dataset.did).join(''); "
+            "const top=()=>{ const rs=els().map(e=>e.getBoundingClientRect()); const x=(Math.max(...rs.map(r=>r.left))+Math.min(...rs.map(r=>r.right)))/2, y=(Math.max(...rs.map(r=>r.top))+Math.min(...rs.map(r=>r.bottom)))/2; const e=document.elementFromPoint(x,y); return e&&e.closest('.drw')?e.closest('.drw').dataset.did:null; }; "
+            "const sel=()=>[...(NexaSheet.S.drawSel||[])].join(''); ")
+         + "const ST=()=>({L:L(), dom:dom(), top:top(), sel:sel()}); ")
+    a, b, c = ids
+    fwd, front, back, undo = KEY("]", "BracketRight", 221, 2), KEY("]", "BracketRight", 221, 3), KEY("[", "BracketLeft", 219, 3), KEY("z", "KeyZ", 90, 2)
+    lab = "페이지" if pg else "시트"
+
+    def want(order, ttop):
+        return (G + f"await w(500); const s=ST(); return (s.L==={order!r} && s.dom==={order!r} && s.top==={ttop!r} && s.sel==={a!r}) || JSON.stringify(s);")
+    ready = ("await until(()=>window.NexaPageEditor&&NexaPageEditor.S&&NexaPageEditor.S.deck&&" if pg else "await until(()=>window.NexaSheet&&NexaSheet.S&&NexaSheet.S.deck&&") + "els().every(Boolean),15000); "
+    pick = G + ready + f"const e={sel_el(a)}; e.scrollIntoView({{block:'center'}}); await w(200); const r=e.getBoundingClientRect(); const X=r.left+8, Y=r.top+8; return JSON.stringify([P('mouseMoved',X,Y),P('mousePressed',X,Y),P('mouseReleased',X,Y)]);"
+    return [
+        {"name": f"[겹침 순서 · {lab}] {a} 실제 클릭(고름) → Ctrl+] → 목록 · 화면 순서 {b}{a}{c} · 겹친 자리 맨 위 {c} · 고른 표시 그대로", "cdpJs": pick, "cdp": fwd, "js": want(b + a + c, c)},
+        {"name": f"  Ctrl+] → {b}{c}{a} · 맨 위 {a}(화면 겹침도 바뀜 - 3b10e9f)", "cdp": fwd, "js": want(b + c + a, a)},
+        {"name": f"  Alt+Ctrl+[ → {a}{b}{c}(맨 뒤) · 맨 위 {c}", "cdp": back, "js": want(a + b + c, c)},
+        {"name": f"  Ctrl+Z → {b}{c}{a} · 맨 위 {a}", "cdp": undo, "js": want(b + c + a, a)},
+        {"name": f"  {a} 다시 클릭(되돌린 뒤 초점이 본문으로 갈 수 있어 다시 고름) → 이미 맨 앞에서 Alt+Ctrl+] → 그대로", "cdpJs": pick, "cdp": front, "js": want(b + c + a, a)},
+        {"name": f"  Ctrl+Z → {b}{a}{c}(바뀔 것이 없던 키는 실행 취소 단계를 만들지 않음)", "cdp": undo, "js": want(b + a + c, c)},
+    ]
+
+
 def obj2_steps():
     J = H + OBJ_J + OBJ2_K
     out = [step(n, J + js) for n, js in OBJ2_PROBE]
@@ -3202,6 +3236,8 @@ def main():
             {"url": "/studio/page.html?deck=pgobj", "wait": 3000, "steps": obj_steps()},
             {"url": "/studio/page.html?deck=pgobj", "wait": 3000, "steps": obj_reload_steps()},
             {"url": "/studio/page.html?deck=pgo2id", "wait": 2500, "steps": obj2_steps()},
+            {"url": "/studio/page.html?deck=pgord", "wait": 3000, "steps": order_steps("page")},
+            {"url": "/studio/sheet.html?deck=pgordS", "wait": 3000, "steps": order_steps("sheet")},
             {"url": "/studio/page.html?deck=pgreqid", "wait": 2500, "steps": req_steps()},
             {"url": "/studio/page.html?deck=pgreqid", "wait": 2500, "steps": req_reload_steps()},
             {"url": "/studio/page.html?deck=pgcolid", "wait": 2500, "steps": cols_steps()},
@@ -3302,6 +3338,14 @@ def main():
         for did_, t_ in (("pgtabS", "덱 탭 시트"), ("pgtabT", "덱 탭 시트 둘")):
             st_, r_, _ = call("PUT", f"/api/deck/{did_}", {"id": did_, "title": t_, "kind": "sheet", "slides": [], "sheets": [{"id": "t01", "name": "S", "cells": {"A1": 1}}]})
             check(f"덱 탭 시험 시트 {did_} 만들기 200", st_ == 200, (st_, r_))
+        full = page_doc.new_page("pgord", "겹침 순서 시험"); full["blocks"] = [{"id": "o01", "type": "p", "runs": [{"t": "겹침 순서 문단"}]}]  # 개체 겹침 순서 단축키(36661ba · 3b10e9f)
+        full["objects"] = [{"id": i, "type": "shape", "shape": "rect", "anchor": "o01", "rel": "page", "x": x, "y": y, "w": 40, "h": 20, "fill": f} for i, x, y, f in (("A", 30, 30, "#e57373"), ("B", 40, 35, "#81c784"), ("C", 50, 40, "#64b5f6"))]
+        st_, r_, _ = call("PUT", "/api/deck/pgord", full)
+        check("겹침 순서 시험 문서 pgord 만들기 200", st_ == 200, (st_, r_))
+        st_, r_, _ = call("PUT", "/api/deck/pgordS", {"id": "pgordS", "title": "겹침 순서 시트", "kind": "sheet", "slides": [], "sheets": [{"id": "t01", "name": "S", "cells": {"A1": "값"}, "drawings": [
+            {"type": "shape", "id": "r1", "shape": "rect", "at": "C4", "w": 120, "h": 60}, {"type": "shape", "id": "r2", "shape": "rect", "at": "C4", "dx": 30, "dy": 15, "w": 120, "h": 60},
+            {"type": "shape", "id": "r3", "shape": "rect", "at": "C4", "dx": 60, "dy": 30, "w": 120, "h": 60}]}]})
+        check("겹침 순서 시험 시트 pgordS 만들기 200", st_ == 200, (st_, r_))
         for did_ in ("pgbal", "pgbal2"):  # 구역 끝 단 균형(0bc87c3) - pgbal2 는 손대지 않고 PDF 비교용
             bd_ = _bal_doc(did_); full = page_doc.new_page(did_, bd_["title"]); full["blocks"] = bd_["blocks"]
             st_, r_, _ = call("PUT", f"/api/deck/{did_}", full)

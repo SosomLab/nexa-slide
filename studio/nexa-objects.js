@@ -13,6 +13,7 @@
 //     o.rules(id)     → {ratio: "keep"|"shift"|"none", min, line?, locked?} · o.step = [한 걸음, 큰 걸음] · o.dupOffset
 //     o.preview(id, rect | null)   끄는 중 표시(null = 되돌리기) · o.commit([{id, rect}], why)   놓을 때 모델에 쓰기("move" | "resize" | "nudge")
 //     o.remove(ids) · o.duplicate(ids) → 새 id 들 · o.onSelect(ids) · o.editing() → true 면 키를 받지 않는다 · o.multi(기본 true)
+//     o.order(how, ids)   겹침 순서 - how = front | fwd | bwd | back (Ctrl+] 앞으로 · Ctrl+[ 뒤로 · Alt 를 더하면 맨 앞 / 맨 뒤 - 슬라이드와 같은 키)
 //     o.selClass      고른 요소에 붙이는 클래스(기본 "sel") · o.onPress(id, e) 개체를 누른 직후(편집 끝내기·초점 옮기기)
 //     o.keys(e)       키를 받을지 화면이 정한다(true = 받는다 · 입력칸 검사를 건너뛴다 - 시트는 초점이 늘 숨은 입력칸에 있다). 없으면 입력칸·대화 상자 밖에서만
 //   손잡이는 개체 요소 밖에 있어도 된다([data-nxh] - o.hit 이 그 개체 id 를 돌려주면 된다 · 시트의 <img> 는 자식을 못 갖는다).
@@ -181,6 +182,8 @@
       if (e.key === "Escape") { eat(); clear(); return; }
       if (e.key === "Delete" || e.key === "Backspace") { eat(); if (free.length) { const ids = free.slice(); select(sel.filter((id) => !ids.includes(id)), true); o.remove(ids); if (o.onSelect) o.onSelect(sel.slice()); } return; }
       if (mod && (e.key === "d" || e.key === "D") && o.duplicate) { eat(); if (free.length) { const made = o.duplicate(free.slice()); if (made && made.length) select(made); } return; }
+      const br = e.key === "]" || e.code === "BracketRight" ? 1 : e.key === "[" || e.code === "BracketLeft" ? -1 : 0;
+      if (mod && br && !e.shiftKey && o.order) { eat(); if (free.length) o.order(e.altKey ? (br > 0 ? "front" : "back") : (br > 0 ? "fwd" : "bwd"), free.slice()); return; }  // 겹침 순서(슬라이드와 같은 키)
       if (mod || e.altKey) return;
       const step = o.step || [1, 8], mv = nudge(e.key, e.shiftKey, step[0], step[1]); if (!mv || !free.length) return;
       eat();
