@@ -688,6 +688,10 @@ def undo_focus_steps():
             js += f"ev.push(P('mouseMoved',p{i}[0],p{i}[1]),P('mousePressed',p{i}[0],p{i}[1]),P('mouseReleased',p{i}[0],p{i}[1])); " + "".join(f"ev.push(...KY('{c}')); " for c in chars)
         return js + "return JSON.stringify(ev);"
 
+    # 붙인 뒤부터 document 의 selectionchange 듣개 순증(같은 함수 add · remove 짝을 맞춘다) - 버려진 편집기가 남으면 늘어난다
+    LH = (G + "if(!window.__lh){ window.__lh=1; const live=new Set(); window.__sc=()=>live.size; const a=document.addEventListener.bind(document), r=document.removeEventListener.bind(document); "
+          "document.addEventListener=function(t,f,o){ if(t==='selectionchange') live.add(f); return a(t,f,o); }; document.removeEventListener=function(t,f,o){ if(t==='selectionchange') live.delete(f); return r(t,f,o); }; } ")
+
     def want(q11, q22, g, where):
         return G + f"await w(500); const s=ST(); return (s.q11==={q11!r} && s.q22==={q22!r} && s.G==={g!r} && s.at==={where!r}) || JSON.stringify(s);"
     tx = lambda c: KEY(c, "Key" + c.upper(), ord(c.upper()), text=c)  # noqa: E731
@@ -714,6 +718,11 @@ def undo_focus_steps():
         {"name": "  Ctrl+Z → 'p' 만 · 초점 c22", "cdp": undo, "js": want("가klmo", "라n", "상자zw", "c22")},
         {"name": "  Ctrl+Z → 'o' 만 · 초점 c11", "cdp": undo, "js": want("가klm", "라n", "상자zw", "c11")},
         {"name": "  같은 칸에서 빠르게 'rst' → Ctrl+Z 한 번에 빠짐(같은 자리는 전처럼 한 묶음)", "cdpJs": fast((c11, "rst")), "cdp": undo, "js": want("가klm", "라n", "상자zw", "c11")},
+        {"name": "[편집기 정리] 칸에서 ('a' · Ctrl+Z) ×20 → 다시 그린 칸 · 글상자 편집기의 selectionchange 듣개가 그 수만큼만(칸 4 + 글상자 1 = 5 · 전에는 되돌릴 때마다 쌓임 - 6fabddd)",
+         "cdpJs": LH + endclk(c11).replace(G, ""), "cdp": (tx("a") + undo) * 20,
+         "js": G + "await w(700); const n=window.__sc(); window.__sc1=n; return (n===5 && ST().q11==='가klm') || JSON.stringify({sc:n, s:ST()});"},
+        {"name": "  한 번 더 ('a' · Ctrl+Z) ×20 → 듣개 수 그대로", "cdp": (tx("a") + undo) * 20,
+         "js": G + "await w(700); const n=window.__sc(); return (n===window.__sc1 && ST().q11==='가klm' && ST().at==='c11') || JSON.stringify({sc:n, was:window.__sc1, s:ST()});"},
     ]
 
 
