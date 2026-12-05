@@ -3276,6 +3276,14 @@
     // 전역
     new ResizeObserver(() => fitStage()).observe(vp);
     document.addEventListener("keydown", onKey);
+    // 링크 알림 - Ctrl 을 누르고 있는 동안 링크 위의 커서가 손 모양(body.lnk) · 링크에 머무르면 어디로 가는지 말풍선(title)
+    const linkHint = (e) => document.body.classList.toggle("lnk", !!(e.ctrlKey || e.metaKey) && !S.editing);
+    document.addEventListener("keydown", linkHint, true); document.addEventListener("keyup", linkHint, true);
+    window.addEventListener("blur", () => document.body.classList.remove("lnk"));
+    $("#stage").addEventListener("mouseover", (e) => {
+      const ln = e.target.closest && e.target.closest("[data-link]"); if (!ln || ln.title || ln.dataset.link === "[object Object]") return;
+      const v = ln.dataset.link; ln.title = v.startsWith("#") ? `Ctrl+클릭 = 슬라이드 ${v} 로 이동` : `Ctrl+클릭 = ${v} 열기`;
+    });
     shellKeys({ save: () => save() });  // onKey 뒤에 건다 - onKey 가 먼저 처리한 Ctrl+S 는 거른다(발표 중 · 추가 창에서도 저장)
     document.addEventListener("keyup", (e) => { if (e.key === " ") { spaceDown = false; if (!S.pan) document.body.classList.remove("panning"); } });
     document.addEventListener("pointerdown", (e) => { if (!e.target.closest(".menu") && !e.target.closest("#ftb") && !e.target.closest("#addBtn,#exportBtn,#moreBtn,#sessChip")) closeMenu(); });
