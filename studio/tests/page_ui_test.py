@@ -723,6 +723,14 @@ def undo_focus_steps():
          "js": G + "await w(700); const n=window.__sc(); window.__sc1=n; return (n===5 && ST().q11==='가klm') || JSON.stringify({sc:n, s:ST()});"},
         {"name": "  한 번 더 ('a' · Ctrl+Z) ×20 → 듣개 수 그대로", "cdp": (tx("a") + undo) * 20,
          "js": G + "await w(700); const n=window.__sc(); return (n===window.__sc1 && ST().q11==='가klm' && ST().at==='c11') || JSON.stringify({sc:n, was:window.__sc1, s:ST()});"},
+        {"name": "  q22 오른쪽 클릭 → 행 지우기 → 지워진 칸의 편집기도 정리(듣개 = 남은 칸 2 + 글상자 1 = 3 · 전에는 5 그대로 - 9147baa)",
+         "cdpJs": G + "const c=q('#ed [data-id=\"q22\"]'); c.scrollIntoView({block:'center'}); await w(200); const r=c.getBoundingClientRect(); "
+                  "c.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.left+5,clientY:r.top+5,button:2})); await w(300); "
+                  "const b=[...document.querySelectorAll('.menu button')].find(x=>/^행.*지우기/.test(x.textContent.trim())); if(b) b.click(); return JSON.stringify([]);",
+         "js": G + "await w(900); const n=window.__sc(), cells=document.querySelectorAll('#ed td[data-id], #ed th[data-id]').length; return (n===3 && cells===2 && ST().q22===null) || JSON.stringify({sc:n, cells, s:ST()});"},
+        {"name": "  Ctrl+Z → 행이 돌아오고(듣개 = 칸 4 + 글상자 1) 돌아온 q22 에 'y'", "cdp": undo,
+         "js": G + "await w(900); const n=window.__sc(); return (n===5 && ST().q22==='라n') || JSON.stringify({sc:n, s:ST()});"},
+        {"name": "    (q22 'y')", "cdpJs": endclk(c22), "cdp": tx("y"), "js": want("가klm", "라ny", "상자zw", "c22")},
     ]
 
 
