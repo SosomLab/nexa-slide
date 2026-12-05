@@ -545,6 +545,14 @@
   const base6 = (c) => (/^#[0-9a-f]{8}$/i.test(c || "") ? c.slice(0, 7).toLowerCase() : c || "");  // #RRGGBBAA 의 색 부분(투명도는 따로 칸이 있다) - 색 단추의 고른 표시에 쓴다
   const withNow = (list, now) => (now && !list.some(([v]) => v === now) ? [...list, [now, "지금 색"]] : list);
   const moreColor = (html, attr, now) => html.replace(/<\/div>$/, `<button type="button" data-colormore="${attr}" data-now="${esc(now || "")}" title="다른 색 고르기(표준 색 · 직접 고르기)">색…</button></div>`);
+  /** 표 칸 '선 모양'의 선 색 - 브라우저 색 입력 대신 공용 색 창(표준 색 · 최근 쓴 색 · 직접 고르기). 고른 값은 그 입력 칸에 담아 두고 [선 적용]이 읽는다 */
+  function bindLineColor() {
+    $("#side").addEventListener("click", (e) => {
+      const inp = e.target.closest('input[type=color][data-ptb="c"]'); if (!inp || !window.NexaColor) return;
+      e.preventDefault();
+      NexaColor.open(inp, { value: inp.value, allowNone: false, onPick: (v) => { if (v && inp.isConnected && /^#[0-9a-f]{6}$/i.test(v)) inp.value = v; } });
+    }, true);
+  }
   function bindColorMore() {
     $("#side").addEventListener("click", (e) => {
       const cm = e.target.closest("[data-colormore]"); if (!cm || !window.NexaColor) return;
@@ -1992,7 +2000,7 @@
   const LSX = { get: (k, d) => { try { const v = localStorage.getItem("nexa-" + k); return v == null ? d : v; } catch (e) { return d; } },
     set: (k, v) => { try { if (v === "" || v == null) localStorage.removeItem("nexa-" + k); else localStorage.setItem("nexa-" + k, String(v)); } catch (e) { /* 기억 못 해도 그대로 */ } } };
   function bindSide() {
-    bindColorMore();
+    bindColorMore(); bindLineColor();
     if (!window.NexaSide) return;
     SIDE = NexaSide.mount({
       api, toast, LS: LSX, prefix: "page", tab: TAB, id: () => S.id, title: () => S.deck.title || S.id, ready: () => !!S.deck && !S.gone,

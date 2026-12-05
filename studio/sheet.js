@@ -1231,7 +1231,14 @@
     g("fmtp").onchange = () => { if (g("fmtp").value !== "__") g("fmt").value = g("fmtp").value; prev(); };
     g("fmt").oninput = prev; prev();
     g("color").oninput = () => (g("colorOn").checked = true); g("fill").oninput = () => (g("fillOn").checked = true);
-    const close = () => { dlg.remove(); focusGrid(); };
+    // 글자색 · 채우기 - 브라우저 색 입력 대신 공용 색 창(표준 색 · 최근 쓴 색 · 직접 고르기 · 없음 = '지정' 끔). 대화 상자 위에 뜨게 z 를 준다
+    for (const k of ["color", "fill"]) g(k).addEventListener("click", (e) => {
+      if (!window.NexaColor) return;
+      e.preventDefault();
+      NexaColor.open(g(k), { value: g(k + "On").checked ? g(k).value.toLowerCase() : "", z: 120, noneLabel: k === "fill" ? "채우기 없음" : "자동(지정 안 함)",
+        onPick: (v) => { if (!dlg.isConnected) return; if (!v) { g(k + "On").checked = false; return; } if (/^#[0-9a-f]{6}$/i.test(v)) { g(k).value = v; g(k + "On").checked = true; } } });
+    });
+    const close = () => { if (window.NexaColor) NexaColor.close(); dlg.remove(); focusGrid(); };
     const ok = () => {
       const want = { fmt: g("fmt").value.trim() || undefined, align: g("align").value || undefined, valign: g("valign").value || undefined, wrap: g("wrap").checked || undefined,
         b: g("b").checked || undefined, i: g("i").checked || undefined, u: g("u").checked || undefined, strike: g("strike").checked || undefined,

@@ -6,12 +6,17 @@
 //   창을 눌러도 글 편집 상자의 선택·초점을 뺏지 않는다(mousedown 기본 동작을 막는다). 직접 고르기의 색 입력만 초점을 가져간다 -
 //   그동안 글 편집기가 "초점을 잃었으니 편집 끝"으로 보지 않게 NexaColor.busy() 로 알린다.
 //   NexaColor.close() · NexaColor.busy() → 창이 떠 있는가 · NexaColor.STD
+//   최근 쓴 색: 표준 색에 없는 색(직접 고른 색)을 고르면 localStorage "nexa-recent-colors" 에 8개까지 적고, 세 편집기의 색 창에 '최근 쓴 색' 줄로 보인다(opts.recent === false 면 숨김).
+//   opts.z = 창의 z-index(대화 상자 위에 띄울 때)
 //   견본 단추 = [data-nc](= [data-c] - 슬라이드의 옛 팔레트 메뉴와 같은 이름) · 테마 색 묶음 = .nx-pal.pal
 (function (root) {
   "use strict";
   const STD = ["#000000", "#434343", "#7f7f7f", "#bfbfbf", "#ffffff", "#c00000", "#e5484d", "#f59e0b",
     "#ffd400", "#22a06b", "#0b8f8f", "#1a73e8", "#0b4a9e", "#7c3aed", "#c026d3", "#8b5e34"];
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const LS_RECENT = "nexa-recent-colors", RECENT_MAX = 8, HEX6 = /^#[0-9a-f]{6}$/;
+  function recent() { try { const a = JSON.parse(root.localStorage.getItem(LS_RECENT) || "[]"); return Array.isArray(a) ? a.filter((x) => typeof x === "string" && HEX6.test(x)).slice(0, RECENT_MAX) : []; } catch (e) { return []; } }
+  function remember(v) { const x = String(v || "").toLowerCase(); if (!HEX6.test(x)) return; try { root.localStorage.setItem(LS_RECENT, JSON.stringify([x, ...recent().filter((y) => y !== x)].slice(0, RECENT_MAX))); } catch (e) { /* 저장소를 못 쓰면 기억하지 않는다 */ } }
   let cur = null, pending = null;  // cur = {el, off(), opts} 떠 있는 창 · pending = 띄우려고 기다리는 중(누름이 끝난 뒤 띄운다)
 
   function close(picked, keepPending) {
@@ -35,17 +40,21 @@
     let h = "";
     if (opts.allowNone !== false) h += `<button type="button" data-nc-none="1">${val ? "" : "✓ "}${esc(opts.noneLabel || "색 없음")}</button>`;
     for (const [g, names] of Object.entries(opts.groups || {})) h += `<div class="h">${esc(g)}</div><div class="nx-pal pal">${names.map((n) => sw(n, n + " " + css(n))).join("")}</div>`;
+    const std = (opts.presets || STD).map((x) => String(x).toLowerCase());
     h += `<div class="h">표준 색</div><div class="nx-pal">${(opts.presets || STD).map((x) => sw(x)).join("")}</div>`;
+    const rc = opts.recent === false ? [] : recent().filter((x) => !std.includes(x));
+    if (rc.length) h += `<div class="h">최근 쓴 색</div><div class="nx-pal nx-recent">${rc.map((x) => sw(x)).join("")}</div>`;
     const hex = /^#[0-9a-f]{6}$/i.test(css(val) || "") ? css(val) : "#c8553d";
     if (opts.custom !== false) h += `<div class="h">직접 고르기</div><div class="nx-pal-custom"><input type="color" value="${esc(hex)}" aria-label="색 직접 고르기"><button type="button" class="chip sm" data-nc-apply="1">이 색 쓰기</button></div>`;
     m.innerHTML = h;
+    if (opts.z) m.style.zIndex = String(opts.z);
     d.body.appendChild(m);
     const r = anchor && anchor.getBoundingClientRect ? anchor.getBoundingClientRect() : null;
     let x = r ? r.left : (anchor && anchor.x) || 0, y = r ? r.bottom + 4 : (anchor && anchor.y) || 0;
     x = Math.max(6, Math.min(x, root.innerWidth - m.offsetWidth - 6));
     if (y + m.offsetHeight > root.innerHeight - 6) y = Math.max(6, (r ? r.top - 4 : y) - m.offsetHeight);
     m.style.left = x + "px"; m.style.top = y + "px";
-    const pick = (v) => { const f = opts.onPick; close(true); if (f) f(v); };
+    const pick = (v) => { const f = opts.onPick; if (v && !std.includes(String(v).toLowerCase())) remember(v); close(true); if (f) f(v); };  // 표준 색에 없는 #rrggbb 만 '최근 쓴 색'에 남는다(토큰 이름은 남기지 않는다)
     m.addEventListener("mousedown", (e) => { if (!e.target.closest("input")) e.preventDefault(); });  // 글 편집 상자의 선택·초점을 지킨다
     m.addEventListener("click", (e) => {
       const b = e.target.closest("button"); if (!b) return;
