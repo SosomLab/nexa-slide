@@ -661,18 +661,88 @@ def save_key_steps(kind):
     want = ("const w=(n)=>new Promise(r=>setTimeout(r,n)); await w(1500); const k=window.__keys.slice(-1)[0]; const n=k?window.__puts.filter(t=>t>=k.t-5).length:-1; "
             "return (k && k.dp && n===1) || JSON.stringify({dp:k&&k.dp, puts:n, a:document.activeElement&&(document.activeElement.id||document.activeElement.tagName)});")
     cs, esc = KEY("s", "KeyS", 83, 2), KEY("Escape", "Escape", 27)
+    # Ctrl+Shift+S · Ctrl+Alt+S 는 저장하지 않는다(ffefded · bundle93) - 두 키 모두 창 bubble defaultPrevented 아님 · 그 뒤 PUT 0 · 글 그대로
+    css_cas = KEY("s", "KeyS", 83, 10) + KEY("s", "KeyS", 83, 3)
+    mark = "window.__k0=window.__keys.length; window.__p0=window.__puts.length; "
+
+    def no_save(txt):  # txt = 그대로여야 할 글을 돌려주는 JS 식
+        return ("const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s); await w(1500); const ks=window.__keys.slice(window.__k0); const n=window.__puts.length-window.__p0; "
+                f"const t={txt}; return (ks.length===2 && ks.every(k=>!k.dp) && n===0 && t===window.__t0) || JSON.stringify({{ks, puts:n, t, t0:window.__t0}});")
+
+    def endclk(sel, txt):  # 그 요소의 마지막 글자 오른쪽 끝을 실제로 누른다(캐럿을 둔다)
+        return (G + mark + f"window.__t0={txt}; const b=q('{sel}'); b.scrollIntoView({{block:'center'}}); await w(200); const tw=document.createTreeWalker(b,NodeFilter.SHOW_TEXT); let t,l=null; while((t=tw.nextNode())) l=t; "
+                "const r=document.createRange(); r.setStart(l,l.data.length-1); r.setEnd(l,l.data.length); const x=r.getBoundingClientRect(); return JSON.stringify(C(x.right-1, x.top+x.height/2));")
     if pg:
+        tb, tg, tq = ("(q('#ed [data-id=\"u01\"]')||{}).textContent", "(q('.pg-obj[data-id=\"G\"]')||{}).textContent", "(q('#ed [data-id=\"q11\"]')||{}).textContent")
         return [
             {"name": "[Ctrl+S 공용 · 페이지] 글상자 G 테두리를 눌러 개체를 고른 뒤 Ctrl+S → 저장 1번 · 브라우저 저장 창 막힘(전에는 본문 · 칸 밖에서 저장 안 됨 - bundle92)",
              "cdpJs": G + "const e=q('.pg-obj[data-id=\"G\"]'); e.scrollIntoView({block:'center'}); await w(200); const r=e.getBoundingClientRect(); return JSON.stringify(C(r.left+1.5, r.top+r.height/2));", "cdp": cs, "js": want},
             {"name": "  찾기 창(Ctrl+F) 입력 칸에서 Ctrl+S → 저장 1번", "cdpJs": G + "return JSON.stringify([]);", "cdp": KEY("f", "KeyF", 70, 2) + cs, "js": want},
             {"name": "  (Esc - 찾기 닫기)", "cdp": esc, "js": "return true;"},
+            {"name": "[Ctrl+Shift/Alt+S 저장 안 함 · 페이지] 본문 끝에 캐럿 → Ctrl+Shift+S · Ctrl+Alt+S → 저장 0 · 브라우저 기본 동작 그대로 · 글 그대로(전에는 Shift · Alt 를 안 봐 저장 - bundle93)",
+             "cdpJs": endclk('#ed [data-id=\"u01\"]', tb), "cdp": css_cas, "js": no_save(tb)},
+            {"name": "  표 칸 q11 끝에 캐럿 → 같은 두 키 → 저장 0 · 글 그대로", "cdpJs": endclk('#ed [data-id=\"q11\"]', tq), "cdp": css_cas, "js": no_save(tq)},
+            {"name": "  글상자 G 글 끝에 캐럿 → 같은 두 키 → 저장 0 · 글 그대로", "cdpJs": endclk('.pg-obj[data-id=\"G\"]', tg), "cdp": css_cas, "js": no_save(tg)},
+            {"name": "  (Esc)", "cdp": esc, "js": "return true;"},
         ]
     return [
         {"name": "[Ctrl+S 공용 · 시트] B2 에 'x'(칸 편집 중) → Ctrl+S → 저장 1번 · 브라우저 저장 창 막힘(전에는 격자에서 편집 중이 아닐 때만)",
          "cdpJs": G + "const c=q('#grid td[data-r=\"1\"][data-c=\"1\"]'); c.scrollIntoView({block:'center'}); await w(100); const r=c.getBoundingClientRect(); return JSON.stringify(C(r.left+r.width/2, r.top+r.height/2));",
          "cdp": KEY("x", "KeyX", 88, text="x") + cs, "js": want},
         {"name": "  Esc(편집 취소)", "cdp": esc, "js": "return true;"},
+        {"name": "[Ctrl+Shift/Alt+S 저장 안 함 · 시트] 격자 B2 를 고른 뒤 Ctrl+Shift+S · Ctrl+Alt+S → 저장 0 · 칸 값 그대로 · 편집 시작 안 함(전에는 Ctrl+Shift+S 가 저장 - 03a4747)",
+         "cdpJs": G + mark + "window.__t0=String(NexaSheet.S.deck.sheets[0].cells.B2||''); const c=q('#grid td[data-r=\"1\"][data-c=\"1\"]'); c.scrollIntoView({block:'center'}); await w(100); const r=c.getBoundingClientRect(); return JSON.stringify(C(r.left+r.width/2, r.top+r.height/2));",
+         "cdp": css_cas, "js": no_save("String(NexaSheet.S.deck.sheets[0].cells.B2||'')+(NexaSheet.S.edit?' (편집 중)':'')")},
+    ]
+
+
+def slide_save_doc():
+    """slide_save_steps 의 슬라이드 덱 pgsave - 글 상자 e1(서식 있는 글 편집) · 표 e2(colW 는 이미 mm 값 - [1,1] 비율이면 편집 뒤 너비를 다시 재 한 번 더 저장한다)"""
+    return {"id": "pgsave", "title": "편집 중 저장 시험", "slides": [{"id": "s1", "elements": [
+        {"id": "e1", "type": "text", "x": 80, "y": 60, "w": 700, "h": 100, "text": "가나다"},
+        {"id": "e2", "type": "table", "x": 80, "y": 220, "w": 500, "h": 100, "rows": [["열 1", "열 2"], ["값", "값"]], "colW": [270, 230], "size": 16}]}]}
+
+
+def slide_save_steps():
+    """슬라이드 글 · 표 칸 편집 중 Ctrl+S(6b9a2bb) - 편집 상자가 키를 모두 막아(stopPropagation) 저장도 안 되고 브라우저 저장 창이 떴다.
+    이제 편집을 끝내(친 글 반영) 저장 1번 · Ctrl+Shift+S 는 저장하지 않고 편집 계속. 편집 상자에 단 듣개로 defaultPrevented 를 본다(창까지 올라오지 않음)"""
+    G = ("const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s); "
+         "if(!window.__k93){ window.__k93=1; window.__puts=[]; const of=window.fetch; "
+         "window.fetch=function(u,o){ if(o&&o.method==='PUT'&&/\\/api\\/deck\\//.test(String(u))) window.__puts.push(performance.now()); return of.apply(this,arguments); }; } "
+         "await until(()=>window.NexaStudioLink&&NexaStudioLink.S&&NexaStudioLink.S.deck&&q('#stage [data-id=\"e2\"]'),15000); ")
+
+    def dbl(eid, fx, fy):  # 실제 더블클릭으로 편집을 시작
+        return (G + "const P2=(type,X,Y,n)=>({method:'Input.dispatchMouseEvent',params:{type,x:Math.round(X),y:Math.round(Y),button:'left',buttons:type==='mousePressed'?1:0,clickCount:n},wait:40}); "
+                f"const e=q('#stage [data-id=\"{eid}\"]'); const r=e.getBoundingClientRect(); const X=r.left+r.width*{fx}, Y=r.top+r.height*{fy}; "
+                "return JSON.stringify([P2('mousePressed',X,Y,1),P2('mouseReleased',X,Y,1),P2('mousePressed',X,Y,2),P2('mouseReleased',X,Y,2)]);")
+    # 편집이 자리 잡은 뒤(0.8초) 편집 상자에 듣개를 단다
+    hook = ("const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s); await w(800); const ed=q('#stage .editor'); window.__dp=[]; window.__ed0=!!ed; "
+            "if(ed) ed.addEventListener('keydown',(e)=>{ if((e.ctrlKey||e.metaKey)&&(e.key||'').toLowerCase()==='s') setTimeout(()=>window.__dp.push(e.defaultPrevented),0); }); "
+            "window.__p0=window.__puts.length; return JSON.stringify([]);")
+
+    def res(eid, cond):  # cond 는 o(아래 값)를 보는 JS 식
+        return ("const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s); await w(1500); const L=NexaStudioLink.S; "
+                "const sv=await (await fetch('/api/deck/pgsave')).json(); const el=sv.slides[0].elements.find(x=>x.id==='" + eid + "'); "
+                "const o={ed0:window.__ed0, ed:!!q('#stage .editor'), editing:!!L.editing, puts:window.__puts.length-window.__p0, dp:window.__dp, sv:JSON.stringify(el.text||el.rows)}; "
+                f"return ({cond}) || JSON.stringify(o);")
+    cs, css, esc = KEY("s", "KeyS", 83, 2), KEY("s", "KeyS", 83, 10), KEY("Escape", "Escape", 27)
+    end, tx = KEY("End", "End", 35), KEY("X", "KeyX", 88, text="X")
+    saved = "o.ed0 && !o.ed && !o.editing && o.puts===1 && o.dp.length===1 && o.dp[0]===true && o.sv.includes('{t}X')"
+    kept = "o.ed0 && o.ed && o.editing && o.puts===0 && o.dp.length===1 && o.dp[0]===false"
+    return [
+        {"name": "[편집 중 Ctrl+S · 슬라이드] 글 상자 e1 을 더블클릭(편집)", "cdpJs": dbl("e1", 0.1, 0.5), "js": "await new Promise(r=>setTimeout(r,900)); return !!document.querySelector('#stage .editor');"},
+        {"name": "  0.8초 뒤 End · X · Ctrl+S → 편집 끝 · 저장 1번 · 서버 덱에 '가나다X' · 브라우저 저장 창 막힘(전에는 편집 상자가 키를 막아 저장 0 - 6b9a2bb)",
+         "cdpJs": hook, "cdp": end + tx + cs, "js": res("e1", saved.replace("{t}", "가나다"))},
+        {"name": "  다시 편집 → 안 고치고 Ctrl+S → 편집 끝 · 오류 없음", "cdpJs": dbl("e1", 0.1, 0.5), "js": "await new Promise(r=>setTimeout(r,900)); return true;"},
+        {"name": "    (결과)", "cdpJs": hook, "cdp": cs, "js": res("e1", "o.ed0 && !o.ed && !o.editing && o.puts===0 && o.dp[0]===true")},
+        {"name": "  다시 편집 → Ctrl+Shift+S → 저장 0 · 편집 계속", "cdpJs": dbl("e1", 0.1, 0.5), "js": "await new Promise(r=>setTimeout(r,900)); return true;"},
+        {"name": "    (결과)", "cdpJs": hook, "cdp": css, "js": res("e1", kept)},
+        {"name": "    (Esc)", "cdp": esc, "js": "await new Promise(r=>setTimeout(r,600)); return !document.querySelector('#stage .editor');"},
+        {"name": "[편집 중 Ctrl+S · 슬라이드] 표 e2 첫 칸을 더블클릭(칸 편집)", "cdpJs": dbl("e2", 0.1, 0.25), "js": "await new Promise(r=>setTimeout(r,900)); return !!document.querySelector('#stage .editor');"},
+        {"name": "  0.8초 뒤 End · X · Ctrl+S → 편집 끝 · 저장 1번 · 서버 덱 칸 '열 1X'", "cdpJs": hook, "cdp": end + tx + cs, "js": res("e2", saved.replace("{t}", "열 1"))},
+        {"name": "  다시 칸 편집 → Ctrl+Shift+S → 저장 0 · 편집 계속", "cdpJs": dbl("e2", 0.1, 0.25), "js": "await new Promise(r=>setTimeout(r,900)); return true;"},
+        {"name": "    (결과)", "cdpJs": hook, "cdp": css, "js": res("e2", kept)},
+        {"name": "    (Esc)", "cdp": esc, "js": "await new Promise(r=>setTimeout(r,600)); return !document.querySelector('#stage .editor');"},
     ]
 
 
@@ -3360,6 +3430,7 @@ def main():
             {"url": "/studio/page.html?deck=pgundo", "wait": 3000, "steps": undo_focus_steps()},
             {"url": "/studio/page.html?deck=pgundo", "wait": 3000, "steps": save_key_steps("page")},
             {"url": "/studio/sheet.html?deck=pgordS", "wait": 3000, "steps": save_key_steps("sheet")},
+            {"url": "/studio/index.html#pgsave", "wait": 3000, "steps": slide_save_steps()},
             {"url": "/studio/page.html?deck=pgreqid", "wait": 2500, "steps": req_steps()},
             {"url": "/studio/page.html?deck=pgreqid", "wait": 2500, "steps": req_reload_steps()},
             {"url": "/studio/page.html?deck=pgcolid", "wait": 2500, "steps": cols_steps()},
@@ -3470,6 +3541,8 @@ def main():
         check("겹침 순서 시험 시트 pgordS 만들기 200", st_ == 200, (st_, r_))
         st_, r_, _ = call("PUT", "/api/deck/pgundo", undo_focus_doc())  # 표 칸 · 글상자 안 되돌린 뒤 초점(6983a15)
         check("되돌린 뒤 초점 시험 문서 pgundo 만들기 200", st_ == 200, (st_, r_))
+        st_, r_, _ = call("PUT", "/api/deck/pgsave", slide_save_doc())  # 슬라이드 편집 중 Ctrl+S(6b9a2bb)
+        check("편집 중 저장 시험 덱 pgsave 만들기 200", st_ == 200, (st_, r_))
         for did_ in ("pgbal", "pgbal2"):  # 구역 끝 단 균형(0bc87c3) - pgbal2 는 손대지 않고 PDF 비교용
             bd_ = _bal_doc(did_); full = page_doc.new_page(did_, bd_["title"]); full["blocks"] = bd_["blocks"]
             st_, r_, _ = call("PUT", f"/api/deck/{did_}", full)
