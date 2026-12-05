@@ -40,7 +40,7 @@
   const HIST = NexaDoc.history({
     state: S, json: () => deckJson(), max: 200, selection: () => histSel(),
     join: (why, lastWhy, dt) => TYPING(why) && TYPING(lastWhy) && dt < 1200 && histAt === histWas,  // 같은 자리에서 이어 칠 때만 한 묶음(다른 칸 · 글상자로 옮겨 치면 끊는다)
-    apply: (deck, sel) => { S.deck = deck; cur = ed; S.pick = null; S.cell = null; S.box = null; histAt = histWas = "?"; layout(); const far = sel && sel.k ? sel : null; ed.refresh(far ? undefined : sel); afterChange(true); if (far) histFocus(far); },
+    apply: (deck, sel) => { S.deck = deck; cur = ed; S.pick = null; S.cell = null; S.boxId = null; histAt = histWas = "?"; layout(); const far = sel && sel.k ? sel : null; ed.refresh(far ? undefined : sel); afterChange(true); if (far) histFocus(far); },
   });
   /** 기록에 같이 적는 '글을 치던 자리' - 본문이면 본문의 선택, 표 칸 · 글상자 안이면 {k: "cell" | "box", id, s: 그 안의 선택}.
    *  (전에는 본문의 선택만 적어, 칸 · 글상자 안에서 되돌리면 다시 그려진 뒤 초점이 빠져 이어 친 글자가 버려졌다) */
@@ -48,7 +48,7 @@
     if (!ed) return null;
     if (cur && cur !== ed && cur.selection) {
       const k = S.cell && cellEds.get(S.cell.cid); if (k && k.ce === cur) return { k: "cell", id: S.cell.cid, s: cur.selection() };
-      const el = S.box && objEls.get(S.box); if (el && el._ce === cur) return { k: "box", id: S.box, s: cur.selection() };
+      const el = S.boxId && objEls.get(S.boxId); if (el && el._ce === cur) return { k: "box", id: S.boxId, s: cur.selection() };
     }
     return ed.selection();
   }
@@ -58,7 +58,7 @@
     if (w.k === "cell") { const k = cellEds.get(w.id); if (k && k.host.isConnected) { ce = k.ce; host = k.host; S.cell = { tid: k.tid, cid: w.id }; } }
     else {
       try { drawObjects(); } catch (e) { /* 쪽 나눔 뒤에 다시 그려진다 */ }  // 개체는 쪽 나눔 뒤(비동기)에 다시 그려진다 - 초점을 주려면 지금 요소가 있어야 한다
-      const el = objEls.get(w.id), body = el && el.isConnected ? el.querySelector(".pg-obj-body") : null; if (body && el._ce) { ce = el._ce; host = body; S.box = w.id; }
+      const el = objEls.get(w.id), body = el && el.isConnected ? el.querySelector(".pg-obj-body") : null; if (body && el._ce) { ce = el._ce; host = body; S.boxId = w.id; }
     }
     if (!ce) return;
     host.focus(); cur = ce;
@@ -73,7 +73,7 @@
   function histPlace() {
     if (!cur || cur === ed) return "";
     const k = S.cell && cellEds.get(S.cell.cid); if (k && k.ce === cur) return "c:" + S.cell.cid;
-    const el = S.box && objEls.get(S.box); if (el && el._ce === cur) return "b:" + S.box;
+    const el = S.boxId && objEls.get(S.boxId); if (el && el._ce === cur) return "b:" + S.boxId;
     return "";
   }
   /** 남의 변경을 받기 직전 - 되돌릴 때 내 편집만 거꾸로 얹게 기록을 봉인한다(다시 실행 기록은 비운다) */
@@ -1568,10 +1568,10 @@
       const ce = T.mount(body, {
         get: () => o.blocks, set: (bs, why) => { snapshot(why); o.blocks = bs.length ? bs : [newPara()]; afterChange(); }, newId: () => rid("p"),
         decorate: (x, b) => P.decorate(x, b, S.deck, ctx, P.markers(o.blocks)[b.id]), renderBlock: (b) => P.blockEl(S.deck, b, ctx),
-        color: ctx.color, font: ctx.font, asset: ctx.asset, onSelect: () => { cur = ce; S.box = o.id; updTools(); }, undo, redo,
+        color: ctx.color, font: ctx.font, asset: ctx.asset, onSelect: () => { cur = ce; S.boxId = o.id; updTools(); }, undo, redo,
       });
       el._ce = ce;  // 되돌린 뒤 이 글상자에 초점을 돌려줄 때 찾는다(histFocus)
-      body.addEventListener("focus", () => { cur = ce; S.box = o.id; });
+      body.addEventListener("focus", () => { cur = ce; S.boxId = o.id; });  // S.boxId = 글을 치는 글상자의 개체 id(S.box 는 본문 상자 치수 - 다른 것)
       body.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); save(); } });
     }
     for (const k of lined(o) ? ["se"] : NexaObjects.HANDLES) { const h = document.createElement("i"); h.className = "nx-h" + (k === "se" ? " pg-obj-h" : ""); h.dataset.nxh = k; h.title = "크기"; el.appendChild(h); }
