@@ -2890,7 +2890,7 @@
     const k = e.key, kl = k.toLowerCase(), ctrl = e.ctrlKey || e.metaKey;
     if (ctrl && kl === "k") { e.preventDefault(); commandPalette(); return; }
     if (ctrl && !e.shiftKey && (kl === "h" || kl === "f")) { e.preventDefault(); openFind(); return; }  // Ctrl+F · Ctrl+H = 찾기/바꾸기(시트·페이지와 같은 키 - 전에는 Ctrl+H 만이라 Ctrl+F 는 브라우저 찾기가 떴다)
-    if (ctrl && kl === "s") { e.preventDefault(); save(); return; }
+    if (ctrl && !e.shiftKey && !e.altKey && kl === "s") { e.preventDefault(); save(); return; }  // Ctrl+Shift+S · Ctrl+Alt+S 는 건드리지 않는다(세 화면 같게)
     if (k === "F5") { e.preventDefault(); present(e.shiftKey); return; }
     if (ctrl && e.shiftKey && (k === "\\" || k === "|")) { e.preventDefault(); toggleRail(); return; }
     if (ctrl && k === "\\") { e.preventDefault(); toggleRight(); return; }
