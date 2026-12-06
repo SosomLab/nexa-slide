@@ -50,6 +50,20 @@ eq("분배 반올림 - 간격 5.5 → 가운데 15.5 → 16 · 끝 31 그대로"
 eq("분배 - 같은 좌표는 들어온 순서대로(안정 정렬)", xs(O.distribute([X(0, 10), X(0, 20), X(50, 10)], "x")), [0, 20, 50]);
 eq("분배 - 2개 · 1개는 그대로(양 끝뿐)", [xs(O.distribute([X(40, 10), X(5, 10)], "x")), xs(O.distribute([X(9, 3)], "x"))], [[40, 5], [9]]);
 eq("분배 세로 - y · h 로(가로 좌표는 그대로)", [ys(O.distribute([Y(0, 10), Y(100, 10), Y(30, 10)], "y")), xs(O.distribute([Y(0, 10), Y(100, 10), Y(30, 10)], "y"))], [[0, 100, 50], [0, 0, 0]]);
+// 개체 키 → 명령(bundle110 · 241deed - 세 화면 같은 판정 · 자판 배열과 무관하게 e.code 도 · 해당 없으면 null)
+{ const kc = (key, o) => O.keyCmd(Object.assign({ key, code: "", ctrlKey: false, metaKey: false, shiftKey: false, altKey: false }, o || {}));
+  const C = { ctrlKey: true };
+  eq("키 - Esc 고름 풀기 · Delete · Backspace 지움 · Ctrl+D · Cmd+D(대문자) 복제", [kc("Escape"), kc("Delete"), kc("Backspace"), kc("d", C), kc("D", { metaKey: true })],
+     [{ cmd: "clear" }, { cmd: "remove" }, { cmd: "remove" }, { cmd: "duplicate" }, { cmd: "duplicate" }]);
+  eq("키 - 순서 Ctrl+] 앞 · Ctrl+[ 뒤 · Ctrl+Alt+] 맨 앞 · Ctrl+Alt+[ 맨 뒤", [kc("]", C), kc("[", C), kc("]", { ctrlKey: true, altKey: true }), kc("[", { ctrlKey: true, altKey: true })],
+     [{ cmd: "order", how: "fwd" }, { cmd: "order", how: "bwd" }, { cmd: "order", how: "front" }, { cmd: "order", how: "back" }]);
+  eq("키 - 순서 자판 배열: key 가 달라도 e.code BracketRight · BracketLeft 면 순서", [kc("*", { ctrlKey: true, code: "BracketRight" }), kc("ü", { ctrlKey: true, altKey: true, code: "BracketLeft" })],
+     [{ cmd: "order", how: "fwd" }, { cmd: "order", how: "back" }]);
+  eq("키 - 순서 아님: Ctrl+Shift+] · Ctrl 없는 ] · Alt+] = null", [kc("}", { ctrlKey: true, shiftKey: true, code: "BracketRight" }), kc("]", { code: "BracketRight" }), kc("]", { altKey: true })], [null, null, null]);
+  eq("키 - 화살표 4방향 · Shift = 큰 걸음", [kc("ArrowLeft"), kc("ArrowRight"), kc("ArrowUp"), kc("ArrowDown", { shiftKey: true })],
+     [{ cmd: "nudge", key: "ArrowLeft", big: false }, { cmd: "nudge", key: "ArrowRight", big: false }, { cmd: "nudge", key: "ArrowUp", big: false }, { cmd: "nudge", key: "ArrowDown", big: true }]);
+  eq("키 - Ctrl+화살표 · Alt+화살표 · Cmd+화살표 = null(화면이 따로)", [kc("ArrowLeft", C), kc("ArrowUp", { altKey: true }), kc("ArrowRight", { metaKey: true })], [null, null, null]);
+  eq("키 - 그 밖의 키 = null(글자 · Ctrl+C · Enter · Tab · d 만)", [kc("a"), kc("c", C), kc("Enter"), kc("Tab"), kc("d")], [null, null, null, null, null]); }
 eq("손잡이 8방향", O.HANDLES.length, 8);
 console.log(`RESULT ${fail ? "FAIL" : "PASS"} ${n - fail}/${n}`);
 process.exit(fail ? 1 : 0);

@@ -54,6 +54,21 @@
     else { for (let i = 1; i < b.length; i++) if (on[b[i]] && !on[b[i - 1]]) [b[i], b[i - 1]] = [b[i - 1], b[i]]; }
     return b.every((v, i) => v === i) ? null : b;
   }
+  /** 개체를 고른 상태의 키 → 명령(세 화면 같은 키). 해당 없으면 null.
+   *  { cmd: "clear" }(Esc) · { cmd: "remove" }(Delete · Backspace) · { cmd: "duplicate" }(Ctrl+D) ·
+   *  { cmd: "order", how }(Ctrl+] 한 칸 앞 · Ctrl+[ 한 칸 뒤 · Alt 를 더하면 맨 앞 · 맨 뒤 - 자판 배열과 무관하게 e.code 도 본다 · Shift 면 아님) ·
+   *  { cmd: "nudge", key, big }(화살표 · Shift = 큰 걸음 · Ctrl/Alt 가 눌렸으면 아님 - 이동량은 nudge 로) */
+  function keyCmd(e) {
+    const k = e.key, mod = !!(e.ctrlKey || e.metaKey);
+    if (k === "Escape") return { cmd: "clear" };
+    if (k === "Delete" || k === "Backspace") return { cmd: "remove" };
+    if (mod && (k === "d" || k === "D")) return { cmd: "duplicate" };
+    const br = k === "]" || e.code === "BracketRight" ? 1 : k === "[" || e.code === "BracketLeft" ? -1 : 0;
+    if (mod && br && !e.shiftKey) return { cmd: "order", how: e.altKey ? (br > 0 ? "front" : "back") : (br > 0 ? "fwd" : "bwd") };
+    if (mod || e.altKey) return null;
+    if (k === "ArrowLeft" || k === "ArrowRight" || k === "ArrowUp" || k === "ArrowDown") return { cmd: "nudge", key: k, big: !!e.shiftKey };
+    return null;
+  }
   /** 화살표 키 → [dx, dy](아니면 null) */
   function nudge(key, big, step, bigStep) {
     const d = big ? bigStep : step, m = { ArrowLeft: [-d, 0], ArrowRight: [d, 0], ArrowUp: [0, -d], ArrowDown: [0, d] }[key];
@@ -217,15 +232,13 @@
       if (!sel.length || e.isComposing || (o.editing && o.editing(e))) return;
       const t = e.target;
       if (o.keys) { if (!o.keys(e)) return; } else if (t && t.closest && t.closest("input, select, textarea, [contenteditable=true], .dlg, .nd-box")) return;
-      const free = sel.filter((id) => !rules(id).locked), mod = e.ctrlKey || e.metaKey;
+      const free = sel.filter((id) => !rules(id).locked), kc = keyCmd(e); if (!kc) return;  // 키 → 명령은 keyCmd 하나(슬라이드도 같은 함수)
       const eat = () => { e.preventDefault(); e.stopPropagation(); };  // 여기서 처리한 키는 화면의 다른 처리기(셀 이동·채우기 등)로 가지 않는다
-      if (e.key === "Escape") { eat(); clear(); return; }
-      if (e.key === "Delete" || e.key === "Backspace") { eat(); if (free.length) { const ids = free.slice(); select(sel.filter((id) => !ids.includes(id)), true); o.remove(ids); if (o.onSelect) o.onSelect(sel.slice()); } return; }
-      if (mod && (e.key === "d" || e.key === "D") && o.duplicate) { eat(); if (free.length) { const made = o.duplicate(free.slice()); if (made && made.length) select(made); } return; }
-      const br = e.key === "]" || e.code === "BracketRight" ? 1 : e.key === "[" || e.code === "BracketLeft" ? -1 : 0;
-      if (mod && br && !e.shiftKey && o.order) { eat(); if (free.length) o.order(e.altKey ? (br > 0 ? "front" : "back") : (br > 0 ? "fwd" : "bwd"), free.slice()); return; }  // 겹침 순서(슬라이드와 같은 키)
-      if (mod || e.altKey) return;
-      const step = o.step || [1, 8], mv = nudge(e.key, e.shiftKey, step[0], step[1]); if (!mv || !free.length) return;
+      if (kc.cmd === "clear") { eat(); clear(); return; }
+      if (kc.cmd === "remove") { eat(); if (free.length) { const ids = free.slice(); select(sel.filter((id) => !ids.includes(id)), true); o.remove(ids); if (o.onSelect) o.onSelect(sel.slice()); } return; }
+      if (kc.cmd === "duplicate") { if (!o.duplicate) return; eat(); if (free.length) { const made = o.duplicate(free.slice()); if (made && made.length) select(made); } return; }
+      if (kc.cmd === "order") { if (!o.order) return; eat(); if (free.length) o.order(kc.how, free.slice()); return; }  // 겹침 순서(슬라이드와 같은 키)
+      const step = o.step || [1, 8], mv = nudge(kc.key, kc.big, step[0], step[1]); if (!mv || !free.length) return;
       eat();
       o.commit(free.map((id) => { const r = o.rect(id); return { id, rect: { x: r.x + mv[0], y: r.y + mv[1], w: r.w, h: r.h } }; }), "nudge"); mark();
     }
@@ -239,6 +252,6 @@
     };
   }
 
-  root.NexaObjects = { HANDLES, snap, axisLock, inBox, bounds, align, distribute, reorder, moveBy, nudge, resize, resizeRot, guideSnap, attach, rotAngle, rotator };
+  root.NexaObjects = { HANDLES, snap, axisLock, inBox, bounds, align, distribute, reorder, moveBy, keyCmd, nudge, resize, resizeRot, guideSnap, attach, rotAngle, rotator };
   if (typeof module !== "undefined" && module.exports) module.exports = root.NexaObjects;
 })(typeof window !== "undefined" ? window : globalThis);

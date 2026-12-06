@@ -2907,7 +2907,7 @@
     if (ctrl && kl === "x" && selEl() && selEls().some((x) => !x.locked)) { S.clip = selEls().filter((x) => !x.locked).map(clone); delEl(); return; }
     if (ctrl && kl === "v" && S.clip) { e.preventDefault(); dupEl(S.clip); return; }
     if (ctrl && kl === "b" && selEl() && TEXTY.has(selEl().type)) { e.preventDefault(); mutate((x) => { const cur = x.bold === undefined ? x.type === "pill" : !!x.bold; x.bold = !cur; }); return; }
-    if (ctrl && (k === "]" || k === "[")) { e.preventDefault(); zorder(e.altKey ? (k === "]" ? "front" : "back") : (k === "]" ? "fwd" : "bwd")); return; }
+    { const kc = NexaObjects.keyCmd(e); if (kc && kc.cmd === "order") { e.preventDefault(); zorder(kc.how); return; } }  // 순서 키는 공용(페이지 · 시트 개체와 같은 판정 - 자판 배열과 무관)
     if (k === "PageDown") { goSlide(S.cur + 1); e.preventDefault(); return; }
     if (k === "PageUp") { goSlide(S.cur - 1); e.preventDefault(); return; }
     if (!selEl() && (k === "Home" || k === "End")) { goSlide(k === "Home" ? 0 : S.deck.slides.length - 1); e.preventDefault(); return; }
