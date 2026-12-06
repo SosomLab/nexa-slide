@@ -79,6 +79,23 @@ eq("pick 더하기 · 빼기(Shift · Ctrl) - 없으면 끝에 더함 · 있으�
   eq("moveBy place + Shift - 많이 움직인 축만 격자 · 잠근 축은 0: (+10,+3) → (+11,0) · (+2,+10) → (0,+11)", [dd(O.moveBy(10, 3, { shift: true, place: P8, anchor: A })), dd(O.moveBy(2, 10, { shift: true, place: P8, anchor: A }))], [[11, 0], [0, 11]]);
   eq("moveBy place free(Ctrl - 화면 place 가 반올림만) - 13.5 + 10.2 → 24 = +10.5 · y 그대로", dd(O.moveBy(10.2, 0, { place: Math.round, anchor: { x: 13.5, y: 21 } })), [10.5, 0]);
   eq("moveBy place 없음 · anchor 없음 - 이동량 그대로(전과 같음)", [O.moveBy(10, 3, {}), dd(O.moveBy(10, 3, { place: P8 })), dd(O.moveBy(10, 3, { anchor: A }))], [{ dx: 10, dy: 3, lines: null }, [10, 3], [10, 3]]); }
+// 크기 조절 변 맞춤(bundle112 · 5046603 - 슬라이드 onMove 의 크기 계산을 공용 resizeEdges 로 · 계산 그대로)
+{ const P8 = (v) => O.snap(v, 8), s = { x: 13, y: 21, w: 100, h: 50 }, b = { x: 0, y: 0, w: 100, h: 50 };
+  eq("resizeEdges 격자 변 - e (+10) → 오른쪽 변 123 → 120 · nw (-5,-5) → 왼쪽 위 (8,16) · place 없으면 그대로 (+10)",
+     [O.resizeEdges(s, "e", 10, 0, { place: P8, min: 4 }), O.resizeEdges(s, "nw", -5, -5, { place: P8, min: 4 }), O.resizeEdges(s, "e", 10, 0, { min: 4 })],
+     [{ x: 13, y: 21, w: 107, h: 50 }, { x: 8, y: 16, w: 105, h: 55 }, { x: 13, y: 21, w: 110, h: 50 }]);
+  eq("resizeEdges 그림(by w) - 모서리 se 너비 120 → 높이 60(너비 기준) · ne 는 아래 변 고정(y -10) · 변 e 는 비율 없음 · keep 없으면(Shift) 자유",
+     [O.resizeEdges(b, "se", 20, 0, { keep: true, by: "w", min: 4 }), O.resizeEdges(b, "ne", 20, 7, { keep: true, by: "w", min: 4 }), O.resizeEdges(b, "e", 20, 9, { keep: true, by: "w", min: 4 }), O.resizeEdges(b, "se", 20, 5, { keep: false, by: "w", min: 4 })],
+     [{ x: 0, y: 0, w: 120, h: 60 }, { x: 0, y: -10, w: 120, h: 60 }, { x: 0, y: 0, w: 120, h: 50 }, { x: 0, y: 0, w: 120, h: 55 }]);
+  eq("resizeEdges 도형 Shift(keep · by 없음) - resize 의 비율 유지와 같다(se +100 → 300×150) · 격자 place 는 비율 계산이 덮는다",
+     [O.resizeEdges(r0, "se", 100, 0, { keep: true, min: 4 }), O.resizeEdges(r0, "se", 100, 0, { keep: true, place: P8, min: 4 })], [{ x: 100, y: 50, w: 300, h: 150 }, { x: 100, y: 50, w: 300, h: 150 }]);
+  { const R4 = (r) => ({ x: Math.round(Math.min(r.x, r.x + r.w - 4)), y: Math.round(Math.min(r.y, r.y + r.h - 4)), w: Math.round(Math.max(4, r.w)), h: Math.round(Math.max(4, r.h)) });
+    eq("resizeEdges 돌린 요소(rot 90 · 30) - resizeRot 결과를 반올림한 것과 같고 격자 place 는 쓰지 않는다 · 그림 모서리는 keep",
+       [O.resizeEdges(s, "se", 30, 10, { rot: 90, place: P8, min: 4 }), O.resizeEdges(s, "e", 17, 3, { rot: 30, min: 4 }), O.resizeEdges(b, "se", 30, 10, { rot: 90, keep: true, by: "w", min: 4 })],
+       [R4(O.resizeRot(s, "se", 30, 10, 90, { keep: false, min: 4 })), R4(O.resizeRot(s, "e", 17, 3, 30, { keep: false, min: 4 })), R4(O.resizeRot(b, "se", 30, 10, 90, { keep: true, min: 4 }))]); }
+  eq("resizeEdges 최소 4 - se 로 크게 줄이면 4×4(왼쪽 위 기준이 아니라 끈 쪽으로 · 옛 식 그대로) · nw 로 줄이면 오른쪽 아래 고정 · min 없으면 1",
+     [O.resizeEdges({ x: 10, y: 10, w: 20, h: 20 }, "se", -100, -100, { min: 4 }), O.resizeEdges({ x: 10, y: 10, w: 20, h: 20 }, "nw", 100, 100, { min: 4 }), O.resizeEdges({ x: 10, y: 10, w: 20, h: 20 }, "e", -100, 0)],
+     [{ x: -74, y: -74, w: 4, h: 4 }, { x: 26, y: 26, w: 4, h: 4 }, { x: -71, y: 10, w: 1, h: 20 }]); }
 eq("손잡이 8방향", O.HANDLES.length, 8);
 console.log(`RESULT ${fail ? "FAIL" : "PASS"} ${n - fail}/${n}`);
 process.exit(fail ? 1 : 0);
