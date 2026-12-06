@@ -1973,21 +1973,18 @@
       drawSel(); return;
     }
     if (drag.mode === "move") {  // 잡은 요소 기준으로 격자에 맞춘 이동량을 고른 요소 모두에 - 그 뒤 스마트 가이드(다른 요소·슬라이드 가운데)에 붙인다
-      const [ax, ay] = e.shiftKey ? NexaObjects.axisLock(dx, dy) : [dx, dy], lockX = e.shiftKey && ax === 0, lockY = e.shiftKey && ay === 0;  // Shift = 더 많이 움직인 축만
-      const b0 = boxOf(o); let mx = lockX ? 0 : snap(b0.x + ax, free) - b0.x, my = lockY ? 0 : snap(b0.y + ay, free) - b0.y;
-      const guides = [];
+      // 이동량 계산은 공용(NexaObjects.moveBy - 페이지 · 시트 개체와 같은 함수): Shift = 더 많이 움직인 축만 → 잡은 요소를 격자에(Ctrl = 1px) → 묶음 상자를 안내선에
+      let box = null, targets = null;
       if (!free) {
-        const bs = drag.origs.map(boxOf), gx1 = Math.min(...bs.map((b) => b.x)) + mx, gy1 = Math.min(...bs.map((b) => b.y)) + my, gx2 = Math.max(...bs.map((b) => b.x + b.w)) + mx, gy2 = Math.max(...bs.map((b) => b.y + b.h)) + my;
+        box = NexaObjects.bounds(drag.origs.map(boxOf)); box = { x: box.x1, y: box.y1, w: box.x2 - box.x1, h: box.y2 - box.y1 };
         const moving = new Set(drag.els.map((x) => x.id)), others = slide().elements.filter((x) => !moving.has(x.id)).map(boxOf);
         const tx = [[0, "edge"], [SW / 2, "center"], [SW, "edge"]].concat(others.flatMap((b) => [[b.x, "edge"], [b.x + b.w / 2, "center"], [b.x + b.w, "edge"]]));
         const ty = [[0, "edge"], [SH / 2, "center"], [SH, "edge"]].concat(others.flatMap((b) => [[b.y, "edge"], [b.y + b.h / 2, "center"], [b.y + b.h, "edge"]]));
-        const TH = 6 / scale + 2;
-        // 붙음 계산은 공용(NexaObjects.guideSnap - 움직이는 묶음 상자의 왼쪽·가운데·오른쪽(위·가운데·아래)을 목표선 가운데 허용 범위 안에서 가장 가까운 것에)
-        const g = NexaObjects.guideSnap({ x: gx1, y: gy1, w: gx2 - gx1, h: gy2 - gy1 }, { x: tx.map(([t]) => t), y: ty.map(([t]) => t) }, TH);
-        if (g.gx !== null && !lockX) { mx += g.dx; guides.push(["v", g.gx]); }
-        if (g.gy !== null && !lockY) { my += g.dy; guides.push(["h", g.gy]); }
+        targets = { x: tx.map(([t]) => t), y: ty.map(([t]) => t) };
       }
-      drag.guides = guides;
+      const mv = NexaObjects.moveBy(dx, dy, { shift: e.shiftKey, free, place: (v) => snap(v, free), anchor: boxOf(o), box, targets, tol: 6 / scale + 2 });
+      const mx = mv.dx, my = mv.dy;
+      drag.guides = mv.lines || [];
       drag.els.forEach((x, i) => {
         const q = drag.origs[i];
         if (isLine(x)) { x.x1 = q.x1 + mx; x.x2 = q.x2 + mx; x.y1 = q.y1 + my; x.y2 = q.y2 + my; Object.assign(x, Render.lineBox(x)); } else { x.x = q.x + mx; x.y = q.y + my; }
