@@ -93,7 +93,8 @@
   function sweepCells() {
     clearTimeout(cellSweepT);
     cellSweepT = setTimeout(() => {
-      for (const [id, k] of [...cellEds]) if (!k.host.isConnected) { if (k.ce !== cur && k.ce.destroy) k.ce.destroy(); cellEds.delete(id); }
+      // 지금 편집 중인 편집기(cur)는 건드리지 않고 표에도 남긴다 - 빼 버리면 뒤에 아무도 정리하지 못한다(다음 정리 때 다시 본다)
+      for (const [id, k] of [...cellEds]) if (!k.host.isConnected && k.ce !== cur) { if (k.ce.destroy) k.ce.destroy(); cellEds.delete(id); }
     }, 300);
   }
   // 자동 저장 - 상태기계는 공용(nexa-doc.js). 여기서는 페이지 고유: 합친 결과를 화면에 넣을 때 실행 취소 봉인·선택 되돌리기
@@ -102,7 +103,7 @@
     // 병합 PUT(공용 기본과 같다) + save(force, {action, note}) 면 원장에 그 action 으로 남긴다(기록에서 되돌리기 = restore - 시트와 같다)
     send: (body, force, extra) => api("PUT", `/api/deck/${encodeURIComponent(S.id)}?base=${encodeURIComponent(S.version || "")}${force ? "&force=1" : "&merge=1"}${extra && extra.action ? `&action=${encodeURIComponent(extra.action)}${extra.note ? "&note=" + encodeURIComponent(extra.note) : ""}` : ""}`, JSON.parse(body)),
     beforeMerged: (now) => { const sel = ed.selection(); sealUndo(now); return sel; },
-    onMerged: (r, body, now, sel) => { cur = ed; layout(); ed.refresh(sel); toast(NexaMerge.notice(r.data.conflicts).text, 3500); },
+    onMerged: (r, body, now, sel) => { cur = ed; layout(); ed.refresh(sel); sweepCells(); toast(NexaMerge.notice(r.data.conflicts).text, 3500); },
   });
   const scheduleSave = SAVER.schedule, save = SAVER.save;
   const stopSave = SAVER.cancel;
@@ -2053,7 +2054,7 @@
         if (!d || d.kind !== "page" || !Array.isArray(d.blocks) || !d.blocks.length) { toast("기록을 읽지 못했습니다(페이지 문서가 아님)"); return false; }
         snapshot("restore"); S.deck = d; cur = ed; S.pick = null; pickObj(null);
         $("#docTitle").value = S.deck.title || "";
-        layout(); ed.refresh(); decorateAll(); updTools();
+        layout(); ed.refresh(); decorateAll(); updTools(); sweepCells();
         S.dirty = true; stopSave(); await save(true, { action: "restore", note: file });
         return true;
       },
@@ -2597,7 +2598,7 @@
     const cell = document.activeElement && document.activeElement.closest ? document.activeElement.closest("#ed td, #ed th") : null, cellId = cell && cell.dataset.id;  // 표 칸에서 치던 중이면 그 칸으로 돌아간다
     sealUndo(deckJson());  // 실행 취소 기록은 남긴다 - 되돌리면 내 편집만 거꾸로
     S.deck = deck; S.version = ver; S.savedJson = deckJson();
-    cur = ed; S.pick = null; layout(); ed.refresh(sel && blockAt(sel.f.id) ? sel : null); decorateAll(); updTools();
+    cur = ed; S.pick = null; layout(); ed.refresh(sel && blockAt(sel.f.id) ? sel : null); decorateAll(); updTools(); sweepCells();
     if (cellId) {  // 표가 다시 그려져 칸의 초점이 빠졌다 - 같은 칸(id)이 남아 있으면 글 끝에 커서를 둔다
       const host = [...document.querySelectorAll("#ed td, #ed th")].find((x) => x.dataset.id === cellId);
       const box = host && host.querySelector(".pg-cell");
@@ -2789,7 +2790,7 @@
       { label: "편집기 화면 배치 초기화", act: () => { try { ["nexaPageSide", "nexaPageSideW", "nexaPageRail", "nexaPageRailW"].forEach((k) => localStorage.removeItem(k)); } catch (err) { /* 저장소 없음 */ } location.reload(); } },
     ], { right: true });
     $("#bnMine").onclick = () => save(true);
-    $("#bnTheirs").onclick = async () => { if (await loadDeck()) { banner(false); cur = ed; S.pick = null; layout(); ed.refresh(); decorateAll(); setStatus("saved", "저장됨"); } };
+    $("#bnTheirs").onclick = async () => { if (await loadDeck()) { banner(false); cur = ed; S.pick = null; layout(); ed.refresh(); decorateAll(); sweepCells(); setStatus("saved", "저장됨"); } };
     document.addEventListener("mousedown", (e) => { if (!e.target.closest(".menu")) closeMenu(); });
     window.addEventListener("resize", () => { if (S.zoom === "fit") applyZoom("fit"); else pageLines(); });
     $("#selZoom").onchange = (e) => applyZoom(e.target.value);
