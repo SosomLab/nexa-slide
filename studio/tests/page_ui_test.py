@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -26,6 +27,7 @@ WORK = Path(os.environ.get("NEXA_TEST_DIR") or Path(tempfile.gettempdir()) / "ne
 USER, PROJ, PORT = WORK / "user", WORK / "projects", 5667
 B = f"http://127.0.0.1:{PORT}"
 FAILS, NOTES = [], []
+SRV_LOG = [None]  # 지금 떠 있는 시험 서버의 로그 파일(요청 줄 · 오류) - 시나리오가 시간을 넘기면 끝 20줄을 남긴다
 
 
 def check(name, cond, extra=""):
@@ -73,7 +75,10 @@ class Server:
     def __init__(self, ws):
         self.ws = ws
         e = {k: v for k, v in env(ws).items() if k != "NEXA_SLIDE_EXPERIMENTAL"}
-        self.p = subprocess.Popen([sys.executable, str(STUDIO / "server.py"), "--workspace", str(ws), "--port", str(PORT)], env=e, cwd=str(ws), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.log = _srv_log_dir() / f"server-{ws.parent.name}-{int(time.time() * 1000)}.log"  # 서버 로그를 파일로(전에는 버림) - TIMEOUT 때 끝 20줄
+        self.logf = open(self.log, "w", encoding="utf-8", errors="replace")
+        SRV_LOG[0] = self.log
+        self.p = subprocess.Popen([sys.executable, str(STUDIO / "server.py"), "--workspace", str(ws), "--port", str(PORT)], env=e, cwd=str(ws), stdout=self.logf, stderr=subprocess.STDOUT)
         for _ in range(60):
             try:
                 urllib.request.urlopen(B + "/api/decks", timeout=2).read(); return
@@ -86,19 +91,77 @@ class Server:
             self.p.wait(timeout=10)
         except subprocess.TimeoutExpired:
             self.p.kill()
+        self.logf.close()
+
+
+_SRV_DIR = []
+
+
+def _srv_log_dir():
+    """서버 로그 폴더 - 프로세스가 끝날 때 지운다(tmpfiles.process_dir)"""
+    if not _SRV_DIR:
+        _SRV_DIR.append(tmpfiles.process_dir("pgsrv"))
+    return _SRV_DIR[0]
+
+
+def _tail(path, n=20):
+    try:
+        return Path(path).read_text(encoding="utf-8", errors="replace").splitlines()[-n:]
+    except (OSError, TypeError):
+        return ["(서버 로그 없음)"]
 
 
 def deck_file(ws, i):
     return json.loads((ws / "decks" / f"{i}.json").read_text(encoding="utf-8"))
 
 
-def scenario(steps_pages, limit=None):
-    """smoke.js 로 시나리오를 돌려 (줄들, 종료 코드). limit = 이 시나리오의 시간 상한(초 - smoke 기본 240초. 쪽이 많은 본 시나리오만 늘린다 · 단계 상한은 그대로)"""
+def scenario(steps_pages, limit=None, name="page_scn"):
+    """smoke.js 로 시나리오를 돌려 (줄들, 종료 코드). limit = 이 시나리오의 시간 상한(초 - smoke 기본 240초. 쪽이 많은 본 시나리오만 늘린다 · 단계 상한은 그대로).
+    쪽이 여럿이면 쪽마다 걸린 초를 TIME 줄로 덧붙인다(판정 무관 - 시간을 넘기면 어느 쪽에서 썼는지 · 그때 서버 로그 끝 20줄도). smoke 출력을 받는 대로 읽어 시각을 잰다"""
     with tmpfiles.temp_dir("nx-page-") as d:
-        f = Path(d) / "page_scn.json"
+        f = Path(d) / f"{name}.json"
         f.write_text(json.dumps({"base": B, "pages": steps_pages, **({"timeout": limit} if limit else {})}, ensure_ascii=False), "utf-8")
-        r = subprocess.run(["node", str(HERE / "smoke.js"), str(f)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=max(600, (limit or 0) + 120))
-    return [l for l in r.stdout.splitlines() if l.startswith(("OK", "FAIL"))], r.returncode
+        p = subprocess.Popen(["node", str(HERE / "smoke.js"), str(f)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
+        err = []
+        th = threading.Thread(target=lambda: err.append(p.stderr.read()), daemon=True)  # stderr 파이프가 차서 node 가 서지 않게 따로 읽는다
+        th.start()
+        killer = threading.Timer(max(600, (limit or 0) + 120), p.kill)  # 전과 같은 바깥 상한
+        killer.start()
+        t0, out, rows, cur = time.time(), [], [], None
+        try:
+            for raw in p.stdout:
+                l, now = raw.rstrip("\n"), time.time() - t0
+                if l.startswith("== "):  # 쪽 시작(smoke: "== <url> (진입 n초)" - 이동 · 조용해짐까지 쓴 초를 앞으로 돌려 쪽 시작으로)
+                    try:
+                        ent = float(l.rsplit("(진입 ", 1)[1].split("초")[0])
+                    except (IndexError, ValueError):
+                        ent = 0.0
+                    if cur:
+                        rows.append((cur[0], now - ent - cur[1], ""))
+                    cur = (l[3:].rsplit(" (진입", 1)[0], now - ent)
+                elif l.startswith("## RESULT") and cur:
+                    rows.append((cur[0], now - cur[1], "")); cur = None  # noqa: E702
+                out.append(l)
+            p.wait()
+        finally:
+            killer.cancel()
+            th.join(5)
+        total = time.time() - t0
+    lines = [l for l in out if l.startswith(("OK", "FAIL"))]
+    timeout = any(l.startswith("FAIL TIMEOUT") for l in lines) or p.returncode not in (0, 1)
+    if cur:  # 시간을 넘겨(또는 죽어) 끝나지 않은 쪽
+        rows.append((cur[0], total - cur[1], " ←멈춤"))
+    if len(steps_pages) > 1:
+        slow = sorted(rows, key=lambda r: -r[1])[:5]
+        lines.append(f"TIME {name} 쪽 {len(rows)}/{len(steps_pages)} · 합계 {total:.1f}초(상한 {limit or 240}초) · 느린 쪽: " + " · ".join(f"{u.split('/')[-1]} {t:.1f}" for u, t, _ in slow))
+        for k in range(0, len(rows), 6):
+            lines.append(f"TIME {name} 쪽 {k + 1}~{min(k + 6, len(rows))}: " + " · ".join(f"{u.split('/')[-1]} {t:.1f}초{m}" for u, t, m in rows[k:k + 6]))
+        if timeout:
+            lines.append(f"TIME {name} 시간 초과 · 서버 로그 끝 20줄(rc {p.returncode}):")
+            lines += [f"TIME | {x[:300]}" for x in _tail(SRV_LOG[0])]
+            if err and err[0].strip():
+                lines.append(f"TIME {name} node stderr: {err[0].strip()[-300:]}")
+    return lines, p.returncode
 
 
 # ---------------------------------------------------------------- 화면 시나리오 조각
@@ -1337,7 +1400,9 @@ def slide_zorder_steps():
     for name, ids, key, want in [("맨 위 둘 C·D + Ctrl+] → 그대로 ABCD(전에는 ABDC)", "CD", fwd, "ABCD"),
                                  ("맨 아래 둘 A·B + Ctrl+[ → 그대로 ABCD(전에는 BACD)", "AB", bwd, "ABCD"),
                                  ("가운데 둘 B·C + Ctrl+] → ADBC", "BC", fwd, "ADBC"),
-                                 ("떨어진 둘 A·C + Ctrl+] → BADC", "AC", fwd, "BADC")]:
+                                 ("떨어진 둘 A·C + Ctrl+] → BADC", "AC", fwd, "BADC"),
+                                 ("자판 배열 B + Ctrl+](key '*' · code BracketRight) → ACBD(241deed - 전에는 key 만 봐서 아무것도)", "B", KEY("*", "BracketRight", 221, 2), "ACBD"),
+                                 ("자판 배열 C + Ctrl+Alt+[(key 'ü' · code BracketLeft) → CABD 맨 뒤", "C", KEY("ü", "BracketLeft", 219, 3), "CABD")]:
         out += [{"name": f"[여러 요소 순서 · 슬라이드] {name}", "cdpJs": pick(list(ids)), "cdp": key, "js": order(want)},
                 {"name": "  Ctrl+Z → ABCD", "cdp": undo, "js": order("ABCD")},
                 {"name": "    (Esc)", "cdp": esc, "js": "return true;"}]
@@ -1617,8 +1682,9 @@ def fn_steps():
 
 # 새 문서 창(716e328) - 개발 세션 탐침(newdoc_probe.py) 도우미·단계 그대로
 ND_J = ("const tick=(ms)=>new Promise(r=>setTimeout(r,ms||200));const q=(s)=>document.querySelector(s);const qa=(s)=>[...document.querySelectorAll(s)];"
-     "const openNew=async()=>{window.__p=NexaNewDoc.open({api:async(m,u,b)=>{const x=await fetch(u,{method:m,headers:{'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined});return {ok:x.ok,status:x.status,data:await x.json().catch(()=>null)};}});await until(()=>q('.nd-box'),3000);await tick(400);};"
-     "const kind=async(k)=>{q('.nd-kinds [data-kind='+k+']').click();await tick(500);};")
+     "const ndWait=async(f)=>{const t0=Date.now();while(!f()&&Date.now()-t0<30000)await tick(250);(window.__ndw=window.__ndw||[]).push(Date.now()-t0);};"
+     "const openNew=async()=>{window.__p=NexaNewDoc.open({api:async(m,u,b)=>{const x=await fetch(u,{method:m,headers:{'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined});return {ok:x.ok,status:x.status,data:await x.json().catch(()=>null)};}});await ndWait(()=>q('.nd-box')&&q('.nd-kinds [data-kind]')&&q('#ndFile'));};"
+     "const ND_ACC={deck:'.pptx',sheet:'.xlsx,.xlsm',page:'.docx'};const kind=async(k)=>{q('.nd-kinds [data-kind='+k+']').click();await ndWait(()=>q('.nd-tpl[data-tpl]')&&q('#ndFile')&&(!ND_ACC[k]||q('#ndFile').accept===ND_ACC[k]));};")
 ND_PROBE = [
     ("새 문서 창 - 종류 칩 셋의 이름은 슬라이드 · 시트 · 페이지 · 이름과 설명에 괄호('(')가 없다(제품 이름 없이 - 사용자 지시 2026-11-29)",
      "await openNew(); const bs=qa('.nd-kinds [data-kind]'); const names=bs.map(b=>b.querySelector('b').textContent.replace(/^[^가-힣A-Za-z]+/,'').trim()), descs=bs.map(b=>(b.querySelector('small')||{}).textContent||'');"
@@ -1644,18 +1710,24 @@ def newdoc_all_steps():
     """새 문서 창 - 세 종류 모두 템플릿 + 파일 가져오기(716e328 · 47ab604). 앞 5단계는 개발 세션 탐침(newdoc_probe.py) 그대로"""
     J = H + ND_J
     pick = ("const pickFile=async(url,name,type)=>{const b=await (await fetch(url,{cache:'no-store'})).blob();const dt=new DataTransfer();dt.items.add(new File([b],name,{type}));const f=q('#ndFile');f.files=dt.files;f.dispatchEvent(new Event('change',{bubbles:true}));};"
-            "const exportOf=async(id)=>(await (await fetch('/api/export/'+id,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})).json());")
+            # 실패 진단(판정 · 기대값 · 상한 그대로): ex = 내보내기 응답 요약(ok · status · url · 오류 글 · ms) · url 이 없으면 가져오기로 넘기지 않고 바로 export-failed
+            "const exportOf=async(id)=>{const t0=Date.now();let x=null,j=null;try{x=await fetch('/api/export/'+id,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});j=await x.json().catch(()=>null);}"
+            "catch(e){return {ok:false,status:null,url:null,err:String(e),ms:Date.now()-t0};}"
+            "return {ok:x.ok,status:x.status,url:(j&&j.url)||null,err:(j&&(j.error||j.message||j.detail))||(x.ok?null:'HTTP '+x.status),ms:Date.now()-t0};};"
+            "const ndErr=()=>{const e=q('#ndErr');return e?e.textContent.trim():null;};")
     return [step(n, J + js) for n, js in ND_PROBE] + [
         step("새 문서 ⑥ 파일 고르기로 PowerPoint(.pptx) 가져오기 - 내보낸 덱을 [PowerPoint 가져오기] 로 → 새 슬라이드 덱 · 장 수 같음",
-             J + pick + "const src=(await (await fetch('/api/decks')).json()).find(d=>d.title==='컨설팅 시험');const ex=await exportOf(src.id);await openNew();await kind('deck');"
+             J + pick + "const T0=Date.now();const src=(await (await fetch('/api/decks')).json()).find(d=>d.title==='컨설팅 시험');const ex=await exportOf(src.id);"
+                        "if(!ex.url)return JSON.stringify({r:'export-failed',ex,ms:Date.now()-T0});await openNew();await kind('deck');"
                         "await pickFile(ex.url,'가져온 컨설팅.pptx','application/vnd.openxmlformats-officedocument.presentationml.presentation');const r=await Promise.race([window.__p,new Promise(z=>setTimeout(()=>z('timeout'),120000))]);"
-                        "const d=r&&r.id&&await (await fetch('/api/deck/'+r.id)).json();const s0=(await (await fetch('/api/deck/'+src.id)).json()).slides.length;"
-                        "return !!d&&!d.kind&&d.slides.length===s0 || JSON.stringify({r,s0,n:d&&d.slides&&d.slides.length,kind:d&&d.kind});", timeout=150000),
+                        "const err=ndErr();const d=r&&r.id&&await (await fetch('/api/deck/'+r.id)).json();const s0=(await (await fetch('/api/deck/'+src.id)).json()).slides.length;"
+                        "return !!d&&!d.kind&&d.slides.length===s0 || JSON.stringify({r,s0,n:d&&d.slides&&d.slides.length,kind:d&&d.kind,ex,ndErr:err,ms:Date.now()-T0});", timeout=150000),
         step("새 문서 ⑦ 파일 고르기로 Excel(.xlsx) 가져오기 - 내보낸 시트를 시트 종류의 [Excel 가져오기] 로 → 새 시트 문서 · 탭 수 같음",
-             J + pick + "const src=(await (await fetch('/api/decks')).json()).find(d=>d.title==='테마 시트');const ex=await exportOf(src.id);await openNew();await kind('sheet');"
+             J + pick + "const T0=Date.now();const src=(await (await fetch('/api/decks')).json()).find(d=>d.title==='테마 시트');const ex=await exportOf(src.id);"
+                        "if(!ex.url)return JSON.stringify({r:'export-failed',ex,ms:Date.now()-T0});await openNew();await kind('sheet');"
                         "await pickFile(ex.url,'가져온 시트.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');const r=await Promise.race([window.__p,new Promise(z=>setTimeout(()=>z('timeout'),120000))]);"
-                        "const d=r&&r.id&&await (await fetch('/api/deck/'+r.id)).json();const t0=(await (await fetch('/api/deck/'+src.id)).json()).sheets.length;"
-                        "return !!d&&d.kind==='sheet'&&d.sheets.length===t0 || JSON.stringify({r,t0,n:d&&d.sheets&&d.sheets.length,kind:d&&d.kind});", timeout=150000),
+                        "const err=ndErr();const d=r&&r.id&&await (await fetch('/api/deck/'+r.id)).json();const t0=(await (await fetch('/api/deck/'+src.id)).json()).sheets.length;"
+                        "return !!d&&d.kind==='sheet'&&d.sheets.length===t0 || JSON.stringify({r,t0,n:d&&d.sheets&&d.sheets.length,kind:d&&d.kind,ex,ndErr:err,ms:Date.now()-T0});", timeout=150000),
         step("새 문서 ⑧ 시트 [자세히…] - 예전 시트 창(.nx-sn)이 있으면 그 창으로(없으면 단추 없음)",
              J + "await openNew();await kind('sheet');const m=q('#ndMore');if(!m)return !window.NexaSheetNew || 'NexaSheetNew 있는데 단추 없음';m.click();await until(()=>q('.nx-sn'),4000);const ok=!!q('.nx-sn');"
                  "document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));await tick(300);document.querySelectorAll('.nx-sn,.nd-back,.nd-box').forEach(e=>e.remove());return ok || 'no .nx-sn';"),
@@ -4114,7 +4186,10 @@ def main():
         o2_id = (r or {}).get("id") or "pgo2id"
         pages = [dict(x, url=x["url"].replace("pgcolid", col_id).replace("pgfnid", fn_id).replace("pgglid", gl_id).replace("pgo2id", o2_id)) for x in pages]
         pages = [dict(x, steps=[dict(y, js=y["js"].replace("'pgtbl'", f"'{tbl_id}'")) for y in x["steps"]]) for x in pages]
-        lines, rc = scenario(pages, limit=1200)  # 쪽 40개 넘음 - 기본 상한 240초를 넘는다(2026-11-29 약 250초 · 덱 탭 22단계를 더해 여유를 900초로 · 2026-12-03 워드식 표 · 개체 안내선 · 덱 탭 끌기를 더해 이 시나리오만 870초 안팎이 되어 1200초로 - 시간 상한일 뿐 판정은 그대로)
+        _k = next(k for k, x in enumerate(pages) if "deck=pgimgrun" in x["url"])  # 둘로 나눔(bundle110 - 하나로는 1200초 상한에 붙어 부하 때 넘김 · 쪽 · 단계 · 기대값 · 순서 그대로 · 나누는 자리 = 앞 쪽과 저장소(localStorage)를 넘겨받지 않는 곳)
+        lines, rc = scenario(pages[:_k], limit=1200, name="page_scn_a")  # 쪽 40개 넘음 - 기본 상한 240초를 넘는다(2026-11-29 약 250초 · 덱 탭 22단계를 더해 여유를 900초로 · 2026-12-03 워드식 표 · 개체 안내선 · 덱 탭 끌기를 더해 이 시나리오만 870초 안팎이 되어 1200초로 - 시간 상한일 뿐 판정은 그대로)
+        l_b, _ = scenario(pages[_k:], limit=1200, name="page_scn_b")
+        lines += l_b
         # 같은 템플릿으로 한 번 더 만들어(대화 상자에서 1번 + 여기서 1번 = 2회) 추천 묶음 확인
         call("POST", "/api/decks", {"action": "create", "kind": "page", "title": "보고서 둘", "theme": "report"})
         l2, _ = scenario([{"url": "/studio/index.html#pgslide", "wait": 2500, "steps": newdoc_rec_steps()}])  # 대화 상자로 1번 + API 로 1번 = report 2회
