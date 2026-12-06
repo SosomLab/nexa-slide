@@ -868,9 +868,11 @@
       const sorted = [...els].sort((a, b) => s.elements.indexOf(a) - s.elements.indexOf(b));
       s.elements.splice(0, s.elements.length, ...(k === "front" ? [...keep, ...sorted] : [...sorted, ...keep]));
     } else {
+      // 한 칸씩 - 가는 쪽 끝이거나 바로 옆이 같이 고른 요소(이미 끝에 막힌 것)면 그 요소는 그대로 둔다(고른 요소끼리의 순서를 지킨다)
       for (const el of order) {
-        const i = s.elements.indexOf(el); s.elements.splice(i, 1); delete el.z;
-        s.elements.splice(k === "fwd" ? Math.min(s.elements.length, i + 1) : Math.max(0, i - 1), 0, el);
+        const i = s.elements.indexOf(el), j = k === "fwd" ? i + 1 : i - 1; delete el.z;
+        if (j < 0 || j >= s.elements.length || els.includes(s.elements[j])) continue;
+        s.elements.splice(i, 1); s.elements.splice(j, 0, el);
       }
     }
     afterChange();
