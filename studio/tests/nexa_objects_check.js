@@ -64,6 +64,21 @@ eq("분배 세로 - y · h 로(가로 좌표는 그대로)", [ys(O.distribute([Y
      [{ cmd: "nudge", key: "ArrowLeft", big: false }, { cmd: "nudge", key: "ArrowRight", big: false }, { cmd: "nudge", key: "ArrowUp", big: false }, { cmd: "nudge", key: "ArrowDown", big: true }]);
   eq("키 - Ctrl+화살표 · Alt+화살표 · Cmd+화살표 = null(화면이 따로)", [kc("ArrowLeft", C), kc("ArrowUp", { altKey: true }), kc("ArrowRight", { metaKey: true })], [null, null, null]);
   eq("키 - 그 밖의 키 = null(글자 · Ctrl+C · Enter · Tab · d 만)", [kc("a"), kc("c", C), kc("Enter"), kc("Tab"), kc("d")], [null, null, null, null, null]); }
+// 고르기 계산(bundle111 · 9d03883 - 공용 attach 누름 · 슬라이드 toggleSel · 고무줄이 같은 함수)
+eq("pick 더하기 · 빼기(Shift · Ctrl) - 없으면 끝에 더함 · 있으면 뺌 · 빈 선택에 더함", [O.pick(["a"], "b", true), O.pick(["a", "b"], "a", true), O.pick([], "a", true)], [["a", "b"], ["b"], ["a"]]);
+{ const s = ["a", "b"], t = ["a"], u = O.pick(t, "b", true);
+  eq("pick 그냥 누름 - 안 고른 것 = 그것 하나 · 고른 것 = 같은 배열(=== · 여럿을 같이 끌 수 있게) / 더하기는 새 배열 · 원본 그대로", [O.pick(s, "c", false), O.pick(s, "b", false) === s, u !== t, t], [["c"], true, true, ["a"]]); }
+{ const W = { x: 0, y: 0, w: 10, h: 5 };
+  eq("marquee - 네 방향 어느 쪽으로 끌어도 같은 상자(왼쪽 위 · 양수 크기)", [O.marquee({ x: 0, y: 0 }, { x: 10, y: 5 }), O.marquee({ x: 10, y: 5 }, { x: 0, y: 0 }), O.marquee({ x: 10, y: 0 }, { x: 0, y: 5 }), O.marquee({ x: 0, y: 5 }, { x: 10, y: 0 })], [W, W, W, W]); }
+{ const it = (id, x, y, w, h) => ({ id, rect: { x, y, w, h } }), items = [it("a", 10, 10, 20, 20), it("b", 25, 25, 30, 30), it("c", 40, 5, 5, 5)], box = { x: 0, y: 0, w: 50, h: 40 };
+  eq("marqueePick - 완전히 든 것만(걸친 b 제외) · base 의 순서가 앞 · 이미 고른 것은 겹치지 않음 · inside = 상자 안 id", O.marqueePick(["c", "z"], items, box), { sel: ["c", "z", "a"], inside: ["a", "c"] });
+  eq("marqueePick - 아무것도 안 들면 base 그대로 · inside 빈 배열", O.marqueePick(["z"], items, { x: 100, y: 100, w: 5, h: 5 }), { sel: ["z"], inside: [] }); }
+// moveBy 의 place · anchor(bundle111 · 1ddddc8 - attach o.place 가 넘긴다 · 누른 개체의 자리를 격자에)
+{ const P8 = (v) => O.snap(v, 8), A = { x: 13, y: 21 }, dd = (m) => [m.dx, m.dy];
+  eq("moveBy place - 누른 개체(13,21)를 격자 8 에: (+10,+3) → x 24 · y 24 = (+11,+3)", dd(O.moveBy(10, 3, { place: P8, anchor: A })), [11, 3]);
+  eq("moveBy place + Shift - 많이 움직인 축만 격자 · 잠근 축은 0: (+10,+3) → (+11,0) · (+2,+10) → (0,+11)", [dd(O.moveBy(10, 3, { shift: true, place: P8, anchor: A })), dd(O.moveBy(2, 10, { shift: true, place: P8, anchor: A }))], [[11, 0], [0, 11]]);
+  eq("moveBy place free(Ctrl - 화면 place 가 반올림만) - 13.5 + 10.2 → 24 = +10.5 · y 그대로", dd(O.moveBy(10.2, 0, { place: Math.round, anchor: { x: 13.5, y: 21 } })), [10.5, 0]);
+  eq("moveBy place 없음 · anchor 없음 - 이동량 그대로(전과 같음)", [O.moveBy(10, 3, {}), dd(O.moveBy(10, 3, { place: P8 })), dd(O.moveBy(10, 3, { anchor: A }))], [{ dx: 10, dy: 3, lines: null }, [10, 3], [10, 3]]); }
 eq("손잡이 8방향", O.HANDLES.length, 8);
 console.log(`RESULT ${fail ? "FAIL" : "PASS"} ${n - fail}/${n}`);
 process.exit(fail ? 1 : 0);
