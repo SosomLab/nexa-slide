@@ -43,7 +43,7 @@ async function main() {
       let limit = SCENARIO_MS; try { limit = (Number(JSON.parse(fs.readFileSync(f, "utf8")).timeout) * 1000) || SCENARIO_MS; } catch (e) { /* 읽기 오류는 runScenario 가 낸다 */ }
       const run = runScenario(f, send, handlers, at); run.catch(() => {});  // 시간을 넘긴 뒤 늦게 나는 오류가 처리 안 된 거부로 프로세스를 죽이지 않게
       let fails = await within(run, limit);
-      if (fails === TIMEOUT) { timeouts++; fails = 1; console.log(`FAIL TIMEOUT ${path.basename(f)} - ${limit / 1000}초를 넘김 (멈춘 곳: ${at.where}) · 답 없는 CDP: ${JSON.stringify(Object.values(pendingWhat).map(([m, t]) => `${m} ${((Date.now() - t) / 1000).toFixed(1)}초`))} · 시각표(초): ${JSON.stringify(at.trail)}`); }
+      if (fails === TIMEOUT) { timeouts++; fails = 1; console.log(`FAIL TIMEOUT ${path.basename(f)} - ${limit / 1000}초를 넘김 (멈춘 곳: ${at.where}) · 답 없는 CDP: ${JSON.stringify(Object.values(pendingWhat).map(([m, t]) => `${m} ${((Date.now() - t) / 1000).toFixed(1)}초`))} · 시각표(초): ${JSON.stringify(at.trail)} · 콘솔 오류: ${JSON.stringify((at.errors || []).slice(-8))}`); }
       total += fails;
       console.log(`\n## RESULT ${path.basename(f)} ${fails ? "FAIL" : "OK"} ${fails} ${((Date.now() - t0) / 1000).toFixed(1)}초`);
     }
@@ -68,7 +68,7 @@ async function runScenario(file, bsend, handlers, at = {}) {
   const mark = (w) => { if (at.mark) at.mark(w); };
   mark("탭 준비");
   const send = (method, params = {}) => bsend(method, params, sid);
-  const errors = []; const inflight = new Map(); let lastNet = Date.now();
+  const errors = []; at.errors = errors; const inflight = new Map(); let lastNet = Date.now();
   // 환경 오류 - 이 PC 의 네트워크 변경 이벤트가 헤드리스 Chrome 의 localhost 요청을 끊는다(net::ERR_NETWORK_CHANGED 등). 페이지 진입 중에 필수 파일(문서·스크립트·스타일)이
   //   이렇게 끊기면 그 페이지를 한 번만 다시 연다 - 판정을 낮추는 것이 아니라 환경 재시도이고, "RETRY" 줄을 남긴다. 단계 도중의 끊김은 그대로 콘솔 오류 FAIL.
   const ENV_NET = /net::ERR_(NETWORK_CHANGED|NETWORK_IO_SUSPENDED|INTERNET_DISCONNECTED)/; const reqInfo = new Map(); const envFail = []; const reqFrom = new Map();
