@@ -862,19 +862,9 @@
   function zorder(k) {
     const s = slide(), els = selEls(); if (!els.length) return;
     snapshot();
-    const order = (k === "fwd" || k === "back") ? [...els].sort((a, b) => s.elements.indexOf(b) - s.elements.indexOf(a)) : [...els].sort((a, b) => s.elements.indexOf(a) - s.elements.indexOf(b));
-    if (k === "front" || k === "back") {  // 고른 요소들의 상대 순서를 지키며 맨 앞/뒤로
-      const keep = s.elements.filter((x) => !els.includes(x)); els.forEach((x) => delete x.z);
-      const sorted = [...els].sort((a, b) => s.elements.indexOf(a) - s.elements.indexOf(b));
-      s.elements.splice(0, s.elements.length, ...(k === "front" ? [...keep, ...sorted] : [...sorted, ...keep]));
-    } else {
-      // 한 칸씩 - 가는 쪽 끝이거나 바로 옆이 같이 고른 요소(이미 끝에 막힌 것)면 그 요소는 그대로 둔다(고른 요소끼리의 순서를 지킨다)
-      for (const el of order) {
-        const i = s.elements.indexOf(el), j = k === "fwd" ? i + 1 : i - 1; delete el.z;
-        if (j < 0 || j >= s.elements.length || els.includes(s.elements[j])) continue;
-        s.elements.splice(i, 1); s.elements.splice(j, 0, el);
-      }
-    }
+    // 계산은 공용(nexa-objects.js - 페이지 개체 · 시트 그림과 같은 규칙): 고른 요소끼리의 순서를 지키고, 끝에 막힌 요소는 그대로 둔다
+    const all = s.elements.slice(), ord = NexaObjects.reorder(all.map((x) => els.includes(x)), k); els.forEach((x) => delete x.z);
+    if (ord) s.elements.splice(0, all.length, ...ord.map((i) => all[i]));
     afterChange();
   }
   function onFtb(e) {

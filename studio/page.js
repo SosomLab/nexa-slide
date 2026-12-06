@@ -1887,12 +1887,8 @@
   function objOrder(id, how) {  // id = 하나 또는 여럿(여럿이면 서로의 순서는 그대로 - 시트 그림과 같은 규칙)
     const ids = new Set(Array.isArray(id) ? id : [id]), on = (x) => ids.has(x.id);
     let all = objs().slice(); if (!all.some(on)) return;
-    const was = all.map((x) => x.id).join();
-    if (how === "front") all = [...all.filter((x) => !on(x)), ...all.filter(on)];
-    else if (how === "back") all = [...all.filter(on), ...all.filter((x) => !on(x))];
-    else if (how === "fwd") { for (let i = all.length - 2; i >= 0; i--) if (on(all[i]) && !on(all[i + 1])) [all[i], all[i + 1]] = [all[i + 1], all[i]]; }
-    else { for (let i = 1; i < all.length; i++) if (on(all[i]) && !on(all[i - 1])) [all[i], all[i - 1]] = [all[i - 1], all[i]]; }
-    if (all.map((x) => x.id).join() === was) return;
+    const ord = NexaObjects.reorder(all.map(on), how); if (!ord) return;  // 계산은 공용(nexa-objects.js) - 바뀌는 것이 없으면 아무것도 하지 않는다
+    all = ord.map((i) => all[i]);
     snapshot("format");
     S.deck.objects = all;
     drawObjects(); afterChange(true); if (OBJ) OBJ.select([...ids]); else pickObj([...ids][0]);

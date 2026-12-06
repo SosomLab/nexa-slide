@@ -44,6 +44,16 @@
     let cur = rects[ord[0]][p]; for (const i of ord) { out[i][p] = Math.round(cur); cur += rects[i][d] + gap; }
     return out;
   }
+  /** 앞뒤 순서 바꾸기 - on[i] = i 번째가 고른 것인가(목록의 뒤쪽이 위). how: front 맨 앞 · back 맨 뒤 · fwd 한 칸 앞 · bwd 한 칸 뒤.
+   *  새 순서(옛 번호의 배열)를 돌려준다 - 바뀌는 것이 없으면 null. 고른 것끼리의 순서는 지킨다(끝에 막힌 것 · 그 옆의 고른 것은 그대로) */
+  function reorder(on, how) {
+    const a = on.map((_, i) => i); let b = a.slice();
+    if (how === "front") b = [...a.filter((i) => !on[i]), ...a.filter((i) => on[i])];
+    else if (how === "back") b = [...a.filter((i) => on[i]), ...a.filter((i) => !on[i])];
+    else if (how === "fwd") { for (let i = b.length - 2; i >= 0; i--) if (on[b[i]] && !on[b[i + 1]]) [b[i], b[i + 1]] = [b[i + 1], b[i]]; }
+    else { for (let i = 1; i < b.length; i++) if (on[b[i]] && !on[b[i - 1]]) [b[i], b[i - 1]] = [b[i - 1], b[i]]; }
+    return b.every((v, i) => v === i) ? null : b;
+  }
   /** 화살표 키 → [dx, dy](아니면 null) */
   function nudge(key, big, step, bigStep) {
     const d = big ? bigStep : step, m = { ArrowLeft: [-d, 0], ArrowRight: [d, 0], ArrowUp: [0, -d], ArrowDown: [0, d] }[key];
@@ -217,6 +227,6 @@
     };
   }
 
-  root.NexaObjects = { HANDLES, snap, axisLock, inBox, bounds, align, distribute, nudge, resize, resizeRot, guideSnap, attach, rotAngle, rotator };
+  root.NexaObjects = { HANDLES, snap, axisLock, inBox, bounds, align, distribute, reorder, nudge, resize, resizeRot, guideSnap, attach, rotAngle, rotator };
   if (typeof module !== "undefined" && module.exports) module.exports = root.NexaObjects;
 })(typeof window !== "undefined" ? window : globalThis);
