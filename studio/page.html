@@ -20,8 +20,7 @@
   header .title { font-weight: 700; font-size: 14px; border: 0; background: transparent; min-width: 140px; flex: 0 100 220px; padding: 4px 6px; border-radius: 6px; }  /* 제목은 덱 탭에도 보인다 - 탭 줄이 넓게 쓰도록 기준 폭을 줄였다(전 360px) */
   header .title:hover, header .title:focus { background: #f4f2ee; outline: none; }
   #pageInfo { padding: 3px 10px; font-size: 12px; }  /* 쪽 수·종이·글자 수 - 누르는 것이 아닌 표시 칩 */
-  .hint { color: var(--ink2); font-size: 12px; }  /* 돌림 표시(.spin)는 공용 nexa-shell.css */
-  #sessDlg .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  /* .hint · #sessDlg .row · 돌림 표시(.spin)는 공용 nexa-shell.css */
   /* 본문 + 오른쪽 패널(속성 · 요청 · 기록 · 변경 - 슬라이드·시트와 같은 구조 · 공용 nexa-side.js/.css · 요청은 nexa-reqpanel.js). [AI 요청] 단추로 여닫는다 */
   #side button.chip { border: 0; cursor: pointer; font: inherit; font-size: 12px; padding: 3px 10px; background: var(--tone2); color: var(--ink); display: inline-flex; align-items: center; }
   #side button.chip:disabled { opacity: .45; cursor: default; }
