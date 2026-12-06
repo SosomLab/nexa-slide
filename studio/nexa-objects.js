@@ -15,6 +15,7 @@
 //     o.remove(ids) · o.duplicate(ids) → 새 id 들 · o.onSelect(ids) · o.editing() → true 면 키를 받지 않는다 · o.multi(기본 true)
 //     o.order(how, ids)   겹침 순서 - how = front | fwd | bwd | back (Ctrl+] 앞으로 · Ctrl+[ 뒤로 · Alt 를 더하면 맨 앞 / 맨 뒤 - 슬라이드와 같은 키)
 //     o.selClass      고른 요소에 붙이는 클래스(기본 "sel") · o.onPress(id, e) 개체를 누른 직후(편집 끝내기·초점 옮기기)
+//     o.place(v, free)   끌어 옮길 때 누른 개체의 자리(x · y 값)를 맞추는 함수(격자 · 반올림 - free = Ctrl) · o.snapTol(k) 안내선 붙음 허용 범위(모델 단위 · 기본 6 / k)
 //     o.keys(e)       키를 받을지 화면이 정한다(true = 받는다 · 입력칸 검사를 건너뛴다 - 시트는 초점이 늘 숨은 입력칸에 있다). 없으면 입력칸·대화 상자 밖에서만
 //   손잡이는 개체 요소 밖에 있어도 된다([data-nxh] - o.hit 이 그 개체 id 를 돌려주면 된다 · 시트의 <img> 는 자식을 못 갖는다).
 //   마우스 이벤트만 오는 경우(합성 이벤트 등)도 같은 길로 받는다 - 진짜 입력은 pointer 가 먼저 와서 한 번만 처리된다.
@@ -200,7 +201,7 @@
       const handle = handleEl ? handleEl.dataset.nxh || "se" : null;
       const ids = (handle ? [id] : sel).filter((x) => !rules(x).locked); if (!ids.length) return;
       e.preventDefault(); if (doc.activeElement && doc.activeElement.blur && !o.keepFocus) doc.activeElement.blur();
-      drag = { hit: id, ids, handle, x: e.clientX, y: e.clientY, start: new Map(ids.map((x) => [x, o.rect(x)])), moved: false, last: null };
+      drag = { hit: id, ids, handle, x: e.clientX, y: e.clientY, start: new Map(ids.map((x) => [x, o.rect(x)])), anchor: o.place ? (o.box ? o.box(id) : o.rect(id)) : null, moved: false, last: null };
       for (const t of ["pointermove", "mousemove"]) win.addEventListener(t, onMove);
       for (const t of ["pointerup", "mouseup"]) win.addEventListener(t, onUp);
     }
@@ -221,8 +222,8 @@
           drag.gb = bs.length ? { x: x1, y: y1, w: x2 - x1, h: y2 - y1 } : null; drag.gt = (bs.length && o.guides(drag.ids)) || null;
         }
       }
-      // 이동량 계산은 moveBy 하나(슬라이드도 같은 함수) - 한 축 잠금 → 안내선 붙음
-      const mv = moveBy(dx, dy, { shift: e.shiftKey, free: free || !o.guides, box: drag.gb, targets: drag.gt, tol: 6 / k });
+      // 이동량 계산은 moveBy 하나(슬라이드도 같은 함수) - 한 축 잠금 → (o.place 가 있으면) 누른 개체를 격자에 → 안내선 붙음
+      const mv = moveBy(dx, dy, { shift: e.shiftKey, free: free || !o.guides, place: o.place ? (v) => o.place(v, free) : null, anchor: drag.anchor, box: drag.gb, targets: drag.gt, tol: o.snapTol ? o.snapTol(k) : 6 / k });
       dx = mv.dx; dy = mv.dy; drag.lines = mv.lines;
       return drag.ids.map((id) => { const s = drag.start.get(id); return { id, rect: { x: s.x + dx, y: s.y + dy, w: s.w, h: s.h } }; });
     }
