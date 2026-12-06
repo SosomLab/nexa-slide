@@ -1883,8 +1883,7 @@
     drawSel(); renderProps(); renderFtb();
   }
   function toggleSel(id) {  // Shift/Ctrl+클릭 - 더하거나 뺀다
-    const ids = selIds();
-    setSelection(ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]);
+    setSelection(NexaObjects.pick(selIds(), id, true));  // 규칙은 공용(페이지 · 시트 개체와 같은 함수)
   }
   function toSlide(e) { const r = $("#stage").getBoundingClientRect(); return { x: (e.clientX - r.left) / scale, y: (e.clientY - r.top) / scale }; }
   let drag = null;
@@ -1969,7 +1968,7 @@
     if (!drag.moved && Math.hypot(dx, dy) * scale < 3) return;
     drag.moved = true;
     if (drag.mode === "marquee") {
-      drag.box = { x: Math.min(drag.p0.x, p.x), y: Math.min(drag.p0.y, p.y), w: Math.abs(dx), h: Math.abs(dy) };
+      drag.box = NexaObjects.marquee(drag.p0, p);
       drawSel(); return;
     }
     if (drag.mode === "move") {  // 잡은 요소 기준으로 격자에 맞춘 이동량을 고른 요소 모두에 - 그 뒤 스마트 가이드(다른 요소·슬라이드 가운데)에 붙인다
@@ -2025,8 +2024,8 @@
     if (d.mode === "marquee") {
       if (!d.moved) { if (!d.base.length) select(null); else drawSel(); return; }
       const m = d.box, s = slide();  // 상자 안에 완전히 들어간 요소(잠긴 요소 포함 - 이동은 안 됨)
-      const inside = s.elements.filter((x) => NexaObjects.inBox(boxOf(x), m)).map((x) => x.id);  // 공용 기준 - 완전히 들어간 것만
-      setSelection([...d.base, ...inside.filter((id) => !d.base.includes(id))]);
+      const { sel: picked, inside } = NexaObjects.marqueePick(d.base, s.elements.map((x) => ({ id: x.id, rect: boxOf(x) })), m);  // 공용 기준 - 완전히 들어간 것만 · 고른 것에 더한다
+      setSelection(picked);
       if (inside.length) toast(`${selIds().length}개 선택 - 끌어서 함께 이동, 서식 줄은 고른 요소 모두에 적용`);
       return;
     }
