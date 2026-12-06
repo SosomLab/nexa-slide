@@ -55,6 +55,19 @@
     else { for (let i = 1; i < b.length; i++) if (on[b[i]] && !on[b[i - 1]]) [b[i], b[i - 1]] = [b[i - 1], b[i]]; }
     return b.every((v, i) => v === i) ? null : b;
   }
+  /** 변을 자리에 맞추는 크기 조절(슬라이드 규칙) - 끈 손잡이 쪽 변을 opt.place(v)(격자 등 · 없으면 그대로)에 맞춘 뒤 비율 규칙을 얹는다 → 정수 { x, y, w, h }.
+   *  opt.keep = 비율 유지 / opt.by === "w" 면 모서리에서만 · 너비 기준으로 높이를 맞춘다(그림), 아니면 resize 의 keep(도형) /
+   *  opt.rot(도 · 0 아님) = 돌린 개체 - resizeRot 로 계산(자리에 맞추지 않는다 - 축이 기울어 있다) / opt.min = 최소 크기(기본 1) */
+  function resizeEdges(s, handle, dx, dy, opt = {}) {
+    const h = handle, place = opt.place || ((v) => v), min = opt.min === undefined ? 1 : opt.min, corner = h.length === 2;
+    let x1 = s.x, y1 = s.y, x2 = s.x + s.w, y2 = s.y + s.h;
+    if (h.includes("w")) x1 = place(s.x + dx); if (h.includes("e")) x2 = place(s.x + s.w + dx);
+    if (h.includes("n")) y1 = place(s.y + dy); if (h.includes("s")) y2 = place(s.y + s.h + dy);
+    if (opt.by === "w") { if (opt.keep && corner) { const hh = Math.max(min, x2 - x1) / (s.w / s.h); if (h.includes("n")) y1 = y2 - hh; else y2 = y1 + hh; } }
+    else if (opt.keep && s.w > 0 && s.h > 0) { const r = resize({ x: s.x, y: s.y, w: s.w, h: s.h }, h, dx, dy, { keep: true, min }); x1 = r.x; y1 = r.y; x2 = r.x + r.w; y2 = r.y + r.h; }
+    if (opt.rot) { const r = resizeRot({ x: s.x, y: s.y, w: s.w, h: s.h }, h, dx, dy, opt.rot, { keep: opt.by === "w" ? !!opt.keep && corner : !!opt.keep, min }); x1 = r.x; y1 = r.y; x2 = r.x + r.w; y2 = r.y + r.h; }
+    return { x: Math.round(Math.min(x1, x2 - min)), y: Math.round(Math.min(y1, y2 - min)), w: Math.round(Math.max(min, x2 - x1)), h: Math.round(Math.max(min, y2 - y1)) };
+  }
   /** 눌러 고르기 - 지금 고른 것(sel)에서 id 를 눌렀을 때의 새 선택. add(Shift · Ctrl 누름) = 더하거나 뺀다 /
    *  그냥 누름 = 안 고른 것이면 그것 하나, 이미 고른 것이면 그대로(여럿을 같이 끌 수 있게 - 같은 배열을 돌려준다) */
   function pick(sel, id, add) {
@@ -267,6 +280,6 @@
     };
   }
 
-  root.NexaObjects = { HANDLES, snap, axisLock, inBox, bounds, align, distribute, reorder, moveBy, keyCmd, pick, marquee, marqueePick, nudge, resize, resizeRot, guideSnap, attach, rotAngle, rotator };
+  root.NexaObjects = { HANDLES, snap, axisLock, inBox, bounds, align, distribute, reorder, moveBy, keyCmd, pick, marquee, marqueePick, nudge, resize, resizeRot, resizeEdges, guideSnap, attach, rotAngle, rotator };
   if (typeof module !== "undefined" && module.exports) module.exports = root.NexaObjects;
 })(typeof window !== "undefined" ? window : globalThis);
