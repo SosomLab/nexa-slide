@@ -26,6 +26,24 @@
   const axisLock = (dx, dy) => (Math.abs(dx) >= Math.abs(dy) ? [dx, 0] : [0, dy]);
   /** 사각형이 고르기 상자 안에 완전히 들어가는가 */
   const inBox = (r, b) => r.x >= b.x && r.y >= b.y && r.x + r.w <= b.x + b.w && r.y + r.h <= b.y + b.h;
+  /** 사각형들을 둘러싼 상자 {x1, y1, x2, y2} */
+  const bounds = (rects) => ({ x1: Math.min(...rects.map((r) => r.x)), y1: Math.min(...rects.map((r) => r.y)), x2: Math.max(...rects.map((r) => r.x + r.w)), y2: Math.max(...rects.map((r) => r.y + r.h)) });
+  /** 정렬 - 상자 bx 의 왼쪽(l) · 가로 가운데(c) · 오른쪽(r) · 위(t) · 세로 가운데(m) · 아래(b)에 맞춘 새 위치 [{x, y}](들어온 순서 그대로 · 가운데는 반올림) */
+  const align = (rects, how, bx) => rects.map((r) => {
+    const o = { x: r.x, y: r.y };
+    if (how === "l") o.x = bx.x1; if (how === "c") o.x = Math.round((bx.x1 + bx.x2) / 2 - r.w / 2); if (how === "r") o.x = bx.x2 - r.w;
+    if (how === "t") o.y = bx.y1; if (how === "m") o.y = Math.round((bx.y1 + bx.y2) / 2 - r.h / 2); if (how === "b") o.y = bx.y2 - r.h;
+    return o;
+  });
+  /** 같은 간격 분배 - 양 끝(축 ax = "x" | "y" 로 가장 앞 · 가장 뒤)은 그대로 두고 사이 간격을 같게 한 새 위치 [{x, y}](들어온 순서 그대로 · 반올림) */
+  function distribute(rects, ax) {
+    const p = ax === "x" ? "x" : "y", d = ax === "x" ? "w" : "h", out = rects.map((r) => ({ x: r.x, y: r.y }));
+    if (rects.length < 2) return out;
+    const ord = rects.map((r, i) => i).sort((a, b) => rects[a][p] - rects[b][p]), last = rects[ord[ord.length - 1]];
+    const span = last[p] + last[d] - rects[ord[0]][p], sum = ord.reduce((t, i) => t + rects[i][d], 0), gap = (span - sum) / (ord.length - 1);
+    let cur = rects[ord[0]][p]; for (const i of ord) { out[i][p] = Math.round(cur); cur += rects[i][d] + gap; }
+    return out;
+  }
   /** 화살표 키 → [dx, dy](아니면 null) */
   function nudge(key, big, step, bigStep) {
     const d = big ? bigStep : step, m = { ArrowLeft: [-d, 0], ArrowRight: [d, 0], ArrowUp: [0, -d], ArrowDown: [0, d] }[key];
@@ -199,6 +217,6 @@
     };
   }
 
-  root.NexaObjects = { HANDLES, snap, axisLock, inBox, nudge, resize, resizeRot, guideSnap, attach, rotAngle, rotator };
+  root.NexaObjects = { HANDLES, snap, axisLock, inBox, bounds, align, distribute, nudge, resize, resizeRot, guideSnap, attach, rotAngle, rotator };
   if (typeof module !== "undefined" && module.exports) module.exports = root.NexaObjects;
 })(typeof window !== "undefined" ? window : globalThis);

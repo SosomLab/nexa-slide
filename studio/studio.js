@@ -806,8 +806,7 @@
     const b = boxOf(el);
     const al = (k) => mutate((e) => {
       if (isLine(e)) return;
-      if (k === "l") e.x = 0; if (k === "c") e.x = Math.round((SW - e.w) / 2); if (k === "r") e.x = SW - e.w;
-      if (k === "t") e.y = 0; if (k === "m") e.y = Math.round((SH - e.h) / 2); if (k === "b") e.y = SH - e.h;
+      const p = NexaObjects.align([e], k, { x1: 0, y1: 0, x2: SW, y2: SH })[0]; e.x = p.x; e.y = p.y;  // 계산은 공용(nexa-objects.js)
     });
     openMenu(anchor, [
       { h: "슬라이드 기준 정렬" },
@@ -826,17 +825,10 @@
   function multiPosMenu(anchor) {
     const els = selEls().filter((x) => !x.locked && !isLine(x)); const bs = els.map(boxOf);
     if (els.length < 2) { toast("잠기지 않은 상자 요소를 2개 이상 고르세요"); return; }
-    const X1 = Math.min(...bs.map((b) => b.x)), Y1 = Math.min(...bs.map((b) => b.y)), X2 = Math.max(...bs.map((b) => b.x + b.w)), Y2 = Math.max(...bs.map((b) => b.y + b.h));
+    const BX = NexaObjects.bounds(bs), put = (ps) => els.forEach((e, i) => { e.x = ps[i].x; e.y = ps[i].y; });  // 정렬 · 분배 계산은 공용(nexa-objects.js)
     const run = (fn) => { snapshot(); fn(); afterChange(); };
-    const al = (k) => run(() => els.forEach((e) => {
-      if (k === "l") e.x = X1; if (k === "c") e.x = Math.round((X1 + X2) / 2 - e.w / 2); if (k === "r") e.x = X2 - e.w;
-      if (k === "t") e.y = Y1; if (k === "m") e.y = Math.round((Y1 + Y2) / 2 - e.h / 2); if (k === "b") e.y = Y2 - e.h;
-    }));
-    const dist = (ax) => run(() => {  // 양 끝은 그대로, 사이 간격을 같게
-      const p = ax === "x" ? "x" : "y", d = ax === "x" ? "w" : "h", ord = [...els].sort((a, b) => a[p] - b[p]);
-      const span = ord[ord.length - 1][p] + ord[ord.length - 1][d] - ord[0][p], sum = ord.reduce((t, e) => t + e[d], 0), gap = (span - sum) / (ord.length - 1);
-      let cur = ord[0][p]; ord.forEach((e) => { e[p] = Math.round(cur); cur += e[d] + gap; });
-    });
+    const al = (k) => run(() => put(NexaObjects.align(els, k, BX)));
+    const dist = (ax) => run(() => put(NexaObjects.distribute(els, ax)));  // 양 끝은 그대로, 사이 간격을 같게
     const same = (k) => run(() => els.forEach((e) => { if (k !== "h") e.w = el.w; if (k !== "w") e.h = el.h; }));
     const el = selEl();
     openMenu(anchor, [
