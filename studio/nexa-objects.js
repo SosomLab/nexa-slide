@@ -26,6 +26,34 @@
   const axisLock = (dx, dy) => (Math.abs(dx) >= Math.abs(dy) ? [dx, 0] : [0, dy]);
   /** 사각형이 고르기 상자 안에 완전히 들어가는가 */
   const inBox = (r, b) => r.x >= b.x && r.y >= b.y && r.x + r.w <= b.x + b.w && r.y + r.h <= b.y + b.h;
+  /** 사각형들을 둘러싼 상자 {x1, y1, x2, y2} */
+  const bounds = (rects) => ({ x1: Math.min(...rects.map((r) => r.x)), y1: Math.min(...rects.map((r) => r.y)), x2: Math.max(...rects.map((r) => r.x + r.w)), y2: Math.max(...rects.map((r) => r.y + r.h)) });
+  /** 정렬 - 상자 bx 의 왼쪽(l) · 가로 가운데(c) · 오른쪽(r) · 위(t) · 세로 가운데(m) · 아래(b)에 맞춘 새 위치 [{x, y}](들어온 순서 그대로 · 가운데는 반올림) */
+  const align = (rects, how, bx) => rects.map((r) => {
+    const o = { x: r.x, y: r.y };
+    if (how === "l") o.x = bx.x1; if (how === "c") o.x = Math.round((bx.x1 + bx.x2) / 2 - r.w / 2); if (how === "r") o.x = bx.x2 - r.w;
+    if (how === "t") o.y = bx.y1; if (how === "m") o.y = Math.round((bx.y1 + bx.y2) / 2 - r.h / 2); if (how === "b") o.y = bx.y2 - r.h;
+    return o;
+  });
+  /** 같은 간격 분배 - 양 끝(축 ax = "x" | "y" 로 가장 앞 · 가장 뒤)은 그대로 두고 사이 간격을 같게 한 새 위치 [{x, y}](들어온 순서 그대로 · 반올림) */
+  function distribute(rects, ax) {
+    const p = ax === "x" ? "x" : "y", d = ax === "x" ? "w" : "h", out = rects.map((r) => ({ x: r.x, y: r.y }));
+    if (rects.length < 2) return out;
+    const ord = rects.map((r, i) => i).sort((a, b) => rects[a][p] - rects[b][p]), last = rects[ord[ord.length - 1]];
+    const span = last[p] + last[d] - rects[ord[0]][p], sum = ord.reduce((t, i) => t + rects[i][d], 0), gap = (span - sum) / (ord.length - 1);
+    let cur = rects[ord[0]][p]; for (const i of ord) { out[i][p] = Math.round(cur); cur += rects[i][d] + gap; }
+    return out;
+  }
+  /** 앞뒤 순서 바꾸기 - on[i] = i 번째가 고른 것인가(목록의 뒤쪽이 위). how: front 맨 앞 · back 맨 뒤 · fwd 한 칸 앞 · bwd 한 칸 뒤.
+   *  새 순서(옛 번호의 배열)를 돌려준다 - 바뀌는 것이 없으면 null. 고른 것끼리의 순서는 지킨다(끝에 막힌 것 · 그 옆의 고른 것은 그대로) */
+  function reorder(on, how) {
+    const a = on.map((_, i) => i); let b = a.slice();
+    if (how === "front") b = [...a.filter((i) => !on[i]), ...a.filter((i) => on[i])];
+    else if (how === "back") b = [...a.filter((i) => on[i]), ...a.filter((i) => !on[i])];
+    else if (how === "fwd") { for (let i = b.length - 2; i >= 0; i--) if (on[b[i]] && !on[b[i + 1]]) [b[i], b[i + 1]] = [b[i + 1], b[i]]; }
+    else { for (let i = 1; i < b.length; i++) if (on[b[i]] && !on[b[i - 1]]) [b[i], b[i - 1]] = [b[i - 1], b[i]]; }
+    return b.every((v, i) => v === i) ? null : b;
+  }
   /** 화살표 키 → [dx, dy](아니면 null) */
   function nudge(key, big, step, bigStep) {
     const d = big ? bigStep : step, m = { ArrowLeft: [-d, 0], ArrowRight: [d, 0], ArrowUp: [0, -d], ArrowDown: [0, d] }[key];
@@ -67,6 +95,22 @@
   }
 
   /** 회전 손잡이로 돌린 각도(도 · 시계 방향 · 0~359) - 가운데(cx, cy)에서 본 마우스(mx, my) 방향이 위쪽(손잡이 쪽)이 되게. 1° 단위 · 0·90·180·270 근처 3° 는 붙는다 · snap15(Shift) = 15° 단위 */
+  /** 끌어 옮길 때의 이동량 - 끈 거리 (dx, dy) 를 ① Shift 면 한 축으로 ② place 가 있으면 잡은 개체(anchor)의 자리를 그 함수로 맞추고(격자 · 반올림)
+   *  ③ free(Ctrl)가 아니면 움직이는 묶음 상자(box)를 목표선(targets {x, y})에 붙인다(허용 범위 tol). Shift 로 잠근 축은 붙이지 않는다.
+   *  → { dx, dy, lines: [["v" | "h", 좌표]] | null(붙음을 보지 않았을 때) } */
+  function moveBy(dx, dy, m) {
+    if (m.shift) [dx, dy] = axisLock(dx, dy);
+    const lockX = !!m.shift && dx === 0, lockY = !!m.shift && dy === 0;
+    if (m.place && m.anchor) { dx = lockX ? 0 : m.place(m.anchor.x + dx) - m.anchor.x; dy = lockY ? 0 : m.place(m.anchor.y + dy) - m.anchor.y; }
+    let lines = null;
+    if (!m.free && m.box && m.targets) {
+      const g = guideSnap({ x: m.box.x + dx, y: m.box.y + dy, w: m.box.w, h: m.box.h }, m.targets, m.tol);
+      lines = [];
+      if (g.gx !== null && !lockX) { dx += g.dx; lines.push(["v", g.gx]); }
+      if (g.gy !== null && !lockY) { dy += g.dy; lines.push(["h", g.gy]); }
+    }
+    return { dx, dy, lines };
+  }
   function rotAngle(cx, cy, mx, my, snap15) {
     let a = ((Math.atan2(my - cy, mx - cx) * 180 / Math.PI + 90) % 360 + 360) % 360;
     if (snap15) return Math.round(a / 15) * 15 % 360;
@@ -140,21 +184,17 @@
         const keep = r.ratio === "keep" ? corner && !e.shiftKey : r.ratio === "shift" ? e.shiftKey : false;  // 그림(keep) = 모서리에서만 비율 유지 · 변은 한쪽만
         return [{ id, rect: resizeRot(drag.start.get(id), drag.handle, dx, dy, +r.rot || 0, { keep, line: !!r.line, min: r.line ? 0 : r.min === undefined ? 1 : r.min }) }];
       }
-      if (e.shiftKey) [dx, dy] = axisLock(dx, dy);
-      drag.lines = null;
-      if (o.guides && !(e.ctrlKey || e.metaKey)) {  // 안내선·붙음(슬라이드의 스마트 가이드와 같은 규칙) - 움직이는 (묶음) 상자의 왼쪽·가운데·오른쪽(위·가운데·아래)을 목표선에 · Ctrl = 붙지 않음 · Shift 로 잠근 축은 그대로
+      const free = e.ctrlKey || e.metaKey;
+      if (o.guides && !free) {  // 안내선·붙음(슬라이드의 스마트 가이드와 같은 규칙) - 움직이는 (묶음) 상자의 왼쪽·가운데·오른쪽(위·가운데·아래)을 목표선에 · Ctrl = 붙지 않음 · Shift 로 잠근 축은 그대로
         if (!drag.gb) {  // 끌기 시작 때 한 번 - 묶음 상자와 목표선(같은 좌표 공간: o.box - 없으면 rect)
           const bs = drag.ids.map((id) => (o.box ? o.box(id) : drag.start.get(id))).filter(Boolean);
           const x1 = Math.min(...bs.map((b) => b.x)), y1 = Math.min(...bs.map((b) => b.y)), x2 = Math.max(...bs.map((b) => b.x + b.w)), y2 = Math.max(...bs.map((b) => b.y + b.h));
           drag.gb = bs.length ? { x: x1, y: y1, w: x2 - x1, h: y2 - y1 } : null; drag.gt = (bs.length && o.guides(drag.ids)) || null;
         }
-        if (drag.gb && drag.gt) {
-          const g = guideSnap({ x: drag.gb.x + dx, y: drag.gb.y + dy, w: drag.gb.w, h: drag.gb.h }, drag.gt, 6 / k), lockX = e.shiftKey && dx === 0, lockY = e.shiftKey && dy === 0;
-          drag.lines = [];
-          if (g.gx !== null && !lockX) { dx += g.dx; drag.lines.push(["v", g.gx]); }
-          if (g.gy !== null && !lockY) { dy += g.dy; drag.lines.push(["h", g.gy]); }
-        }
       }
+      // 이동량 계산은 moveBy 하나(슬라이드도 같은 함수) - 한 축 잠금 → 안내선 붙음
+      const mv = moveBy(dx, dy, { shift: e.shiftKey, free: free || !o.guides, box: drag.gb, targets: drag.gt, tol: 6 / k });
+      dx = mv.dx; dy = mv.dy; drag.lines = mv.lines;
       return drag.ids.map((id) => { const s = drag.start.get(id); return { id, rect: { x: s.x + dx, y: s.y + dy, w: s.w, h: s.h } }; });
     }
     function onMove(e) {
@@ -199,6 +239,6 @@
     };
   }
 
-  root.NexaObjects = { HANDLES, snap, axisLock, inBox, nudge, resize, resizeRot, guideSnap, attach, rotAngle, rotator };
+  root.NexaObjects = { HANDLES, snap, axisLock, inBox, bounds, align, distribute, reorder, moveBy, nudge, resize, resizeRot, guideSnap, attach, rotAngle, rotator };
   if (typeof module !== "undefined" && module.exports) module.exports = root.NexaObjects;
 })(typeof window !== "undefined" ? window : globalThis);

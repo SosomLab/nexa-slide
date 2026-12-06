@@ -806,8 +806,7 @@
     const b = boxOf(el);
     const al = (k) => mutate((e) => {
       if (isLine(e)) return;
-      if (k === "l") e.x = 0; if (k === "c") e.x = Math.round((SW - e.w) / 2); if (k === "r") e.x = SW - e.w;
-      if (k === "t") e.y = 0; if (k === "m") e.y = Math.round((SH - e.h) / 2); if (k === "b") e.y = SH - e.h;
+      const p = NexaObjects.align([e], k, { x1: 0, y1: 0, x2: SW, y2: SH })[0]; e.x = p.x; e.y = p.y;  // 계산은 공용(nexa-objects.js)
     });
     openMenu(anchor, [
       { h: "슬라이드 기준 정렬" },
@@ -826,17 +825,10 @@
   function multiPosMenu(anchor) {
     const els = selEls().filter((x) => !x.locked && !isLine(x)); const bs = els.map(boxOf);
     if (els.length < 2) { toast("잠기지 않은 상자 요소를 2개 이상 고르세요"); return; }
-    const X1 = Math.min(...bs.map((b) => b.x)), Y1 = Math.min(...bs.map((b) => b.y)), X2 = Math.max(...bs.map((b) => b.x + b.w)), Y2 = Math.max(...bs.map((b) => b.y + b.h));
+    const BX = NexaObjects.bounds(bs), put = (ps) => els.forEach((e, i) => { e.x = ps[i].x; e.y = ps[i].y; });  // 정렬 · 분배 계산은 공용(nexa-objects.js)
     const run = (fn) => { snapshot(); fn(); afterChange(); };
-    const al = (k) => run(() => els.forEach((e) => {
-      if (k === "l") e.x = X1; if (k === "c") e.x = Math.round((X1 + X2) / 2 - e.w / 2); if (k === "r") e.x = X2 - e.w;
-      if (k === "t") e.y = Y1; if (k === "m") e.y = Math.round((Y1 + Y2) / 2 - e.h / 2); if (k === "b") e.y = Y2 - e.h;
-    }));
-    const dist = (ax) => run(() => {  // 양 끝은 그대로, 사이 간격을 같게
-      const p = ax === "x" ? "x" : "y", d = ax === "x" ? "w" : "h", ord = [...els].sort((a, b) => a[p] - b[p]);
-      const span = ord[ord.length - 1][p] + ord[ord.length - 1][d] - ord[0][p], sum = ord.reduce((t, e) => t + e[d], 0), gap = (span - sum) / (ord.length - 1);
-      let cur = ord[0][p]; ord.forEach((e) => { e[p] = Math.round(cur); cur += e[d] + gap; });
-    });
+    const al = (k) => run(() => put(NexaObjects.align(els, k, BX)));
+    const dist = (ax) => run(() => put(NexaObjects.distribute(els, ax)));  // 양 끝은 그대로, 사이 간격을 같게
     const same = (k) => run(() => els.forEach((e) => { if (k !== "h") e.w = el.w; if (k !== "w") e.h = el.h; }));
     const el = selEl();
     openMenu(anchor, [
@@ -870,17 +862,9 @@
   function zorder(k) {
     const s = slide(), els = selEls(); if (!els.length) return;
     snapshot();
-    const order = (k === "fwd" || k === "back") ? [...els].sort((a, b) => s.elements.indexOf(b) - s.elements.indexOf(a)) : [...els].sort((a, b) => s.elements.indexOf(a) - s.elements.indexOf(b));
-    if (k === "front" || k === "back") {  // 고른 요소들의 상대 순서를 지키며 맨 앞/뒤로
-      const keep = s.elements.filter((x) => !els.includes(x)); els.forEach((x) => delete x.z);
-      const sorted = [...els].sort((a, b) => s.elements.indexOf(a) - s.elements.indexOf(b));
-      s.elements.splice(0, s.elements.length, ...(k === "front" ? [...keep, ...sorted] : [...sorted, ...keep]));
-    } else {
-      for (const el of order) {
-        const i = s.elements.indexOf(el); s.elements.splice(i, 1); delete el.z;
-        s.elements.splice(k === "fwd" ? Math.min(s.elements.length, i + 1) : Math.max(0, i - 1), 0, el);
-      }
-    }
+    // 계산은 공용(nexa-objects.js - 페이지 개체 · 시트 그림과 같은 규칙): 고른 요소끼리의 순서를 지키고, 끝에 막힌 요소는 그대로 둔다
+    const all = s.elements.slice(), ord = NexaObjects.reorder(all.map((x) => els.includes(x)), k); els.forEach((x) => delete x.z);
+    if (ord) s.elements.splice(0, all.length, ...ord.map((i) => all[i]));
     afterChange();
   }
   function onFtb(e) {
@@ -1989,21 +1973,18 @@
       drawSel(); return;
     }
     if (drag.mode === "move") {  // 잡은 요소 기준으로 격자에 맞춘 이동량을 고른 요소 모두에 - 그 뒤 스마트 가이드(다른 요소·슬라이드 가운데)에 붙인다
-      const [ax, ay] = e.shiftKey ? NexaObjects.axisLock(dx, dy) : [dx, dy], lockX = e.shiftKey && ax === 0, lockY = e.shiftKey && ay === 0;  // Shift = 더 많이 움직인 축만
-      const b0 = boxOf(o); let mx = lockX ? 0 : snap(b0.x + ax, free) - b0.x, my = lockY ? 0 : snap(b0.y + ay, free) - b0.y;
-      const guides = [];
+      // 이동량 계산은 공용(NexaObjects.moveBy - 페이지 · 시트 개체와 같은 함수): Shift = 더 많이 움직인 축만 → 잡은 요소를 격자에(Ctrl = 1px) → 묶음 상자를 안내선에
+      let box = null, targets = null;
       if (!free) {
-        const bs = drag.origs.map(boxOf), gx1 = Math.min(...bs.map((b) => b.x)) + mx, gy1 = Math.min(...bs.map((b) => b.y)) + my, gx2 = Math.max(...bs.map((b) => b.x + b.w)) + mx, gy2 = Math.max(...bs.map((b) => b.y + b.h)) + my;
+        box = NexaObjects.bounds(drag.origs.map(boxOf)); box = { x: box.x1, y: box.y1, w: box.x2 - box.x1, h: box.y2 - box.y1 };
         const moving = new Set(drag.els.map((x) => x.id)), others = slide().elements.filter((x) => !moving.has(x.id)).map(boxOf);
         const tx = [[0, "edge"], [SW / 2, "center"], [SW, "edge"]].concat(others.flatMap((b) => [[b.x, "edge"], [b.x + b.w / 2, "center"], [b.x + b.w, "edge"]]));
         const ty = [[0, "edge"], [SH / 2, "center"], [SH, "edge"]].concat(others.flatMap((b) => [[b.y, "edge"], [b.y + b.h / 2, "center"], [b.y + b.h, "edge"]]));
-        const TH = 6 / scale + 2;
-        // 붙음 계산은 공용(NexaObjects.guideSnap - 움직이는 묶음 상자의 왼쪽·가운데·오른쪽(위·가운데·아래)을 목표선 가운데 허용 범위 안에서 가장 가까운 것에)
-        const g = NexaObjects.guideSnap({ x: gx1, y: gy1, w: gx2 - gx1, h: gy2 - gy1 }, { x: tx.map(([t]) => t), y: ty.map(([t]) => t) }, TH);
-        if (g.gx !== null && !lockX) { mx += g.dx; guides.push(["v", g.gx]); }
-        if (g.gy !== null && !lockY) { my += g.dy; guides.push(["h", g.gy]); }
+        targets = { x: tx.map(([t]) => t), y: ty.map(([t]) => t) };
       }
-      drag.guides = guides;
+      const mv = NexaObjects.moveBy(dx, dy, { shift: e.shiftKey, free, place: (v) => snap(v, free), anchor: boxOf(o), box, targets, tol: 6 / scale + 2 });
+      const mx = mv.dx, my = mv.dy;
+      drag.guides = mv.lines || [];
       drag.els.forEach((x, i) => {
         const q = drag.origs[i];
         if (isLine(x)) { x.x1 = q.x1 + mx; x.x2 = q.x2 + mx; x.y1 = q.y1 + my; x.y2 = q.y2 + my; Object.assign(x, Render.lineBox(x)); } else { x.x = q.x + mx; x.y = q.y + my; }

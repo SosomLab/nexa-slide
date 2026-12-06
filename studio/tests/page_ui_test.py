@@ -1256,6 +1256,94 @@ def undo_focus_steps():
     ]
 
 
+def cell_sweep_doc():
+    """cell_sweep_steps 의 문서 pgsweep - 문단 u01 · 표 tt 2×2(c11 · c12 · c21 · c22) · 문단 u02(글상자 없음 - 듣개 수 = 칸 수)"""
+    d = undo_focus_doc()
+    d["id"], d["title"], d["objects"] = "pgsweep", "칸 편집기 정리 시험", []
+    return d
+
+
+def cell_sweep_steps():
+    """칸 편집기 정리(3ac4189) - 편집을 거치지 않는 다시 그리기(밖의 변경 받기 · 기록 되돌리기) 뒤에도 사라진 칸의 편집기를 정리(selectionchange 듣개 수 = 남은 칸 수).
+    전에는 다음 편집 때까지 남았다. 칸 나누기 → 합치기 → Ctrl+Z ×2 되풀이도 칸 수만큼만. 듣개 장치는 undo_focus_steps 와 같다(붙인 뒤의 add · remove 짝)"""
+    G = ("const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; "
+         "await until(()=>window.NexaPageEditor&&NexaPageEditor.S&&NexaPageEditor.S.deck&&q('#ed [data-id=\"q11\"]'),15000); const E=NexaPageEditor, S=E.S; "
+         "if(!window.__lh){ window.__lh=1; const live=new Set(); window.__sc=()=>live.size; const a=document.addEventListener.bind(document), r=document.removeEventListener.bind(document); "
+         "document.addEventListener=function(t,f,o){ if(t==='selectionchange') live.add(f); return a(t,f,o); }; document.removeEventListener=function(t,f,o){ if(t==='selectionchange') live.delete(f); return r(t,f,o); }; } "
+         "const cells=()=>qa('#ed td[data-id], #ed th[data-id]').length; const idle=async()=>{ await until(async()=>!S.dirty&&!S.saving,10000); }; "
+         "const ext=async(f)=>{ const r=await fetch('/api/deck/pgsweep',{cache:'no-store'}); const v=r.headers.get('X-Deck-Version'); const d=await r.json(); f(d, d.blocks.find(b=>b.id==='tt')); "
+         "const p=await fetch('/api/deck/pgsweep?base='+v+'&merge=1',{method:'PUT',headers:{'Content-Type':'application/json','X-Nexa-Tab':'zz-other-tab'},body:JSON.stringify(d)}); return p.status; }; "
+         "const R2={id:'r2',cells:[{id:'c21',blocks:[{id:'q21',type:'p',runs:[{t:'다'}]}]},{id:'c22',blocks:[{id:'q22',type:'p',runs:[{t:'라'}]}]}]}; ")
+    pick = ("const pick=async(cid)=>{ const h=q('#ed td[data-id=\"'+cid+'\"] .pg-cell'); h.focus(); const rg=document.createRange(); rg.selectNodeContents(h); rg.collapse(true); getSelection().removeAllRanges(); getSelection().addRange(rg); "
+            "document.dispatchEvent(new Event('selectionchange')); await w(450); E.side().showTab('props'); await w(300); }; "
+            "const pt=async(sel)=>{ const b=q('#sp-props '+sel); if(!b||b.disabled) return false; b.click(); await w(450); return true; }; ")
+    undo = KEY("z", "KeyZ", 90, 2)
+    chk = "await w(800); const n=window.__sc(); return (n===cells() && cells()===4) || JSON.stringify({sc:n, cells:cells(), rows:S.deck.blocks.find(b=>b.id==='tt').rows.length});"
+    cyc = (G + pick + "if(document.body.classList.contains('noside')) q('#sideBtn').click(); await w(200); window.prompt=()=>'2×2'; await pick('c11'); const a=await pt('[data-pt-act=split]'); "
+           "const n1=cells(); const first=S.deck.blocks.find(b=>b.id==='tt').rows[0].cells[0].id; await pick(first); const b=await pt('[data-pt-act=merge-right]'); window.__cyc={a,b,n1,n2:cells()}; "
+           "q('#ed td[data-id=\"'+first+'\"] .pg-cell').focus(); await w(200); return JSON.stringify([]);")
+    return [
+        {"name": "[칸 편집기 정리 · 다시 그리기] 듣개 장치 · 밖에서 첫 문단을 고침 → 다시 그린 뒤 듣개 = 칸 4",
+         "js": G + "await w(500); const st=await ext((d)=>{ d.blocks[0].runs=[{t:'밖 고침 1'}]; }); await until(()=>(q('#ed [data-id=\"u01\"]')||{}).textContent==='밖 고침 1',8000); "
+                   "await w(800); const n=window.__sc(); return (st===200 && n===4 && cells()===4) || JSON.stringify({st, sc:n, cells:cells()});"},
+        {"name": "  밖에서 둘째 행을 지움 → 밖의 변경 받기 뒤(편집 없이) 듣개 = 남은 칸 2(3ac4189 - 전에는 다음 편집 때까지 남음)",
+         "js": G + "const st=await ext((d,t)=>{ t.rows=t.rows.slice(0,1); }); await until(()=>cells()===2,8000); await w(800); const n=window.__sc(); "
+                   "return (st===200 && n===2 && cells()===2) || JSON.stringify({st, sc:n, cells:cells()});"},
+        {"name": "  밖에서 행을 되돌림 → 듣개 = 칸 4",
+         "js": G + "const st=await ext((d,t)=>{ t.rows=[t.rows[0], R2]; }); await until(()=>cells()===4,8000); await w(800); const n=window.__sc(); "
+                   "return (st===200 && n===4 && cells()===4) || JSON.stringify({st, sc:n, cells:cells()});"},
+        {"name": "  기록 탭에서 행이 하나인 판으로 [되돌리기] → 듣개 = 남은 칸 2(3ac4189)",
+         "js": G + "if(document.body.classList.contains('noside')) q('#sideBtn').click(); await w(200); window.confirm=()=>true; if(window.NexaDialog) NexaDialog.confirm=async()=>true; "
+                   "const L=await (await fetch('/api/history/pgsweep',{cache:'no-store'})).json(); let f=null; for(const h of (Array.isArray(L)?L:[])){ const d=await (await fetch('/api/history/pgsweep?f='+encodeURIComponent(h.file),{cache:'no-store'})).json(); "
+                   "const t=(d.blocks||[]).find(b=>b.id==='tt'); if(t&&t.rows.length===1){ f=h.file; break; } } if(!f) return JSON.stringify({nofile:true, n:(L||[]).length}); "
+                   "E.side().showTab('hist'); await until(()=>qa('#sp-hist [data-hf]').some(b=>b.dataset.hf===f),8000); qa('#sp-hist [data-hf]').find(b=>b.dataset.hf===f).click(); "
+                   "await until(()=>cells()===2,8000); await idle(); await w(800); const n=window.__sc(); return (n===2 && cells()===2) || JSON.stringify({f, sc:n, cells:cells()});"},
+        {"name": "  (밖에서 행을 되돌림 · 듣개 = 칸 4)",
+         "js": G + "await idle(); const st=await ext((d,t)=>{ t.rows=[t.rows[0], R2]; }); await until(()=>cells()===4,8000); await w(800); const n=window.__sc(); "
+                   "return (st===200 && n===4) || JSON.stringify({st, sc:n, cells:cells()});"},
+    ] + [
+        {"name": f"  칸 나누기 2×2 → 오른쪽과 합치기 → Ctrl+Z ×2 ({i}/3) → 표 2×2 · 듣개 = 칸 4", "cdpJs": cyc, "cdp": undo + undo,
+         "js": G + "await w(500); const c=window.__cyc||{}; const n=window.__sc(); return (c.a && c.b && c.n1===7 && c.n2===6 && n===cells() && cells()===4) || JSON.stringify({c, sc:n, cells:cells()});"}
+        for i in (1, 2, 3)
+    ] + [
+        {"name": "  (정리 - 옆 패널 닫음 · 기억 지움)", "js": G + "await idle(); if(!document.body.classList.contains('noside')) q('#sideBtn').click(); await w(200); "
+                                                       "try{ localStorage.removeItem('nexaPageSide'); localStorage.removeItem('nexa-pageSideTab'); }catch(e){} return true;"},
+    ]
+
+
+def slide_zorder_doc():
+    """slide_zorder_steps 의 덱 pgzord - 글 요소 A B C D(아래 → 위 · 겹치지 않게)"""
+    return {"id": "pgzord", "title": "여러 요소 순서 시험", "slides": [{"id": "s1", "elements": [
+        {"id": i, "type": "text", "x": 60 + k * 200, "y": 100 + k * 40, "w": 150, "h": 70, "text": i} for k, i in enumerate("ABCD")]}]}
+
+
+def slide_zorder_steps():
+    """슬라이드 여러 요소를 골라 한 칸 앞으로(Ctrl+]) · 뒤로(Ctrl+[) - 끝에 붙어 있는 요소는 그대로 · 고른 요소끼리 순서가 뒤바뀌지 않음(20ca704 - 전에는 맨 위 둘 + 앞으로 = A C B 꼴).
+    실제 클릭(Shift+클릭으로 더함) · 실제 키 · 실행 취소 한 번에 돌아옴"""
+    G = ("await until(()=>window.NexaStudioLink&&NexaStudioLink.S&&NexaStudioLink.S.deck&&document.querySelector('#stage [data-id=D]'),15000); "
+         "const MV=(type,X,Y,m)=>({method:'Input.dispatchMouseEvent',params:{type,x:Math.round(X),y:Math.round(Y),modifiers:m||0,button:type==='mouseMoved'?'none':'left',buttons:type==='mousePressed'?1:0,clickCount:1},wait:60}); "
+         "const TAP=(id,m)=>{ const r=document.querySelector('#stage [data-id=\"'+id+'\"]').getBoundingClientRect(); const X=r.left+r.width/2, Y=r.top+r.height/2; return [MV('mouseMoved',X,Y,m),MV('mousePressed',X,Y,m),MV('mouseReleased',X,Y,m)]; }; ")
+    fwd, bwd, undo = KEY("]", "BracketRight", 221, 2), KEY("[", "BracketLeft", 219, 2), KEY("z", "KeyZ", 90, 2)
+    esc = KEY("Escape", "Escape", 27)
+
+    def pick(ids):
+        return G + "return JSON.stringify([].concat(TAP('" + ids[0] + "')" + "".join(f", TAP('{i}',8)" for i in ids[1:]) + "));"
+
+    def order(want):
+        return ("await new Promise(r=>setTimeout(r,500)); const o=NexaStudioLink.S.deck.slides[0].elements.map(e=>e.id).join(''); "
+                "const dom=[...document.querySelectorAll('#stage [data-id]')].map(e=>e.dataset.id).filter(i=>'ABCD'.includes(i)).join(''); "
+                f"return (o==='{want}' && dom==='{want}') || JSON.stringify({{o, dom}});")
+    out = []
+    for name, ids, key, want in [("맨 위 둘 C·D + Ctrl+] → 그대로 ABCD(전에는 ABDC)", "CD", fwd, "ABCD"),
+                                 ("맨 아래 둘 A·B + Ctrl+[ → 그대로 ABCD(전에는 BACD)", "AB", bwd, "ABCD"),
+                                 ("가운데 둘 B·C + Ctrl+] → ADBC", "BC", fwd, "ADBC"),
+                                 ("떨어진 둘 A·C + Ctrl+] → BADC", "AC", fwd, "BADC")]:
+        out += [{"name": f"[여러 요소 순서 · 슬라이드] {name}", "cdpJs": pick(list(ids)), "cdp": key, "js": order(want)},
+                {"name": "  Ctrl+Z → ABCD", "cdp": undo, "js": order("ABCD")},
+                {"name": "    (Esc)", "cdp": esc, "js": "return true;"}]
+    return out
+
+
 def obj2_steps():
     J = H + OBJ_J + OBJ2_K
     out = [step(n, J + js) for n, js in OBJ2_PROBE]
@@ -3850,6 +3938,7 @@ def main():
             {"url": "/studio/page.html?deck=pgord", "wait": 3000, "steps": order_steps("page")},
             {"url": "/studio/sheet.html?deck=pgordS", "wait": 3000, "steps": order_steps("sheet")},
             {"url": "/studio/page.html?deck=pgundo", "wait": 3000, "steps": undo_focus_steps()},
+            {"url": "/studio/page.html?deck=pgsweep", "wait": 3000, "steps": cell_sweep_steps()},
             {"url": "/studio/page.html?deck=pgundo", "wait": 3000, "steps": save_key_steps("page")},
             {"url": "/studio/sheet.html?deck=pgordS", "wait": 3000, "steps": save_key_steps("sheet")},
             {"url": "/studio/index.html#pgsave", "wait": 3000, "steps": slide_save_steps()},
@@ -3860,6 +3949,7 @@ def main():
             {"url": "/studio/page.html?deck=pgmcol", "wait": 3000, "steps": multicol_table_steps()},
             {"url": "/studio/page.html?deck=pghrep", "wait": 3000, "steps": headrep_dbl_steps()},
             {"url": "/studio/index.html#pgundoS", "wait": 3000, "steps": undo_keys_steps("slide")},
+            {"url": "/studio/index.html#pgzord", "wait": 3000, "steps": slide_zorder_steps()},
             {"url": "/studio/sheet.html?deck=pgundoH", "wait": 3000, "steps": undo_keys_steps("sheet")},
             {"url": "/studio/page.html?deck=pgrcol", "wait": 3000, "steps": recent_color_steps("page")},
             {"url": "/studio/sheet.html?deck=pgordS", "wait": 3000, "steps": recent_color_steps("sheet")},
@@ -3973,6 +4063,8 @@ def main():
         check("겹침 순서 시험 시트 pgordS 만들기 200", st_ == 200, (st_, r_))
         st_, r_, _ = call("PUT", "/api/deck/pgundo", undo_focus_doc())  # 표 칸 · 글상자 안 되돌린 뒤 초점(6983a15)
         check("되돌린 뒤 초점 시험 문서 pgundo 만들기 200", st_ == 200, (st_, r_))
+        st_, r_, _ = call("PUT", "/api/deck/pgsweep", cell_sweep_doc())  # 칸 편집기 정리 - 다시 그리기(3ac4189)
+        check("칸 편집기 정리 시험 문서 pgsweep 만들기 200", st_ == 200, (st_, r_))
         st_, r_, _ = call("PUT", "/api/deck/pgsave", slide_save_doc())  # 슬라이드 편집 중 Ctrl+S(6b9a2bb)
         check("편집 중 저장 시험 덱 pgsave 만들기 200", st_ == 200, (st_, r_))
         st_, r_, _ = call("PUT", "/api/deck/pglinkS", {"id": "pglinkS", "title": "링크 시험 연결 원본", "kind": "sheet", "slides": [], "sheets": [{"id": "t01", "name": "S", "cells": {"A1": "a", "B1": "b", "A2": 1, "B2": 2}}]})
@@ -3987,6 +4079,8 @@ def main():
         check("다단 표 조각 시험 문서 pgmcol 만들기 200", st_ == 200, (st_, r_))
         st_, r_, _ = call("PUT", "/api/deck/pghrep", headrep_dbl_doc())  # 반복 머리글 두 번 누르기(63ebca2)
         check("반복 머리글 시험 문서 pghrep 만들기 200", st_ == 200, (st_, r_))
+        st_, r_, _ = call("PUT", "/api/deck/pgzord", slide_zorder_doc())  # 여러 요소 한 칸 순서(20ca704)
+        check("여러 요소 순서 시험 덱 pgzord 만들기 200", st_ == 200, (st_, r_))
         for _d in (undo_keys_slide_doc(), undo_keys_sheet_doc()):  # 실행 취소 키 공용화(6ddacac)
             st_, r_, _ = call("PUT", "/api/deck/" + _d["id"], _d)
             check(f"실행 취소 키 시험 덱 {_d['id']} 만들기 200", st_ == 200, (st_, r_))

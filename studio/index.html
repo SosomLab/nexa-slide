@@ -271,16 +271,14 @@
   #outlineList .n { color: var(--ink2); width: 24px; text-align: right; flex: none; }
   #foot { display: flex; align-items: center; gap: 6px; padding: 6px 12px 8px; }
   #foot .tabs2 { display: flex; gap: 2px; }
-  #foot .tabs2 button { border: 0; background: none; border-radius: 8px; padding: 4px 10px; color: var(--ink2); display: inline-flex; gap: 5px; align-items: center; }
-  #foot .tabs2 button.on { background: var(--card); color: var(--ink); font-weight: 700; box-shadow: var(--sh1); }
+  #foot .tabs2 button, body.maxi #rDock .tabs2 button { border: 0; background: none; border-radius: 8px; padding: 4px 10px; color: var(--ink2); display: inline-flex; gap: 5px; align-items: center; }
+  #foot .tabs2 button.on, body.maxi #rDock .tabs2 button.on { background: var(--card); color: var(--ink); font-weight: 700; box-shadow: var(--sh1); }
   #foot .sp { flex: 1; }
   /* 최대화 배치 - 노트·개요·검사(#bTabs + #bottom)를 오른쪽 패널 아래(#rDock)로 옮기고 가운데를 슬라이드에 */
   #layRestore, #rDock { display: none; }
   body.maxi #layMax { display: none; } body.maxi #layRestore { display: inline-flex; }
   body.maxi #rDock { display: flex; flex-direction: column; flex: none; border-top: 1px solid var(--line); background: var(--bg); padding: 6px 0 8px; }
   body.maxi #rDock .tabs2 { display: flex; gap: 2px; padding: 0 10px 4px; }
-  body.maxi #rDock .tabs2 button { border: 0; background: none; border-radius: 8px; padding: 4px 10px; color: var(--ink2); display: inline-flex; gap: 5px; align-items: center; }
-  body.maxi #rDock .tabs2 button.on { background: var(--card); color: var(--ink); font-weight: 700; box-shadow: var(--sh1); }
   body.maxi #rDock #bottom { margin: 0 10px; }
   body.maxi #rDock .bpanel { height: var(--bottomH, 160px); }
   /* 최대화 배치에서는 스플리터를 오른쪽 아래 영역 맨 위(노트 탭 위)에 - #bottom 대신 #rDock 기준으로 놓는다 */
@@ -415,7 +413,7 @@
   .menu .tile:hover { border-color: var(--p); background: #fff; }
   .menu .tile .ic { font-size: 18px; line-height: 1; color: var(--p); display: flex; align-items: center; height: 26px; }
   .menu .tile .lb { font-size: 11px; line-height: 1.15; color: var(--ink2); overflow: hidden; max-width: 100%; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; text-align: center; word-break: keep-all; }
-  #cmdpal, #findDlg, #impDlg { position: fixed; inset: 0; background: rgba(0,0,0,.25); z-index: 70; display: flex; align-items: flex-start; justify-content: center; padding-top: 12vh; }
+  #cmdpal, #findDlg, #impDlg, #chartDlg { position: fixed; inset: 0; background: rgba(0,0,0,.25); z-index: 70; display: flex; align-items: flex-start; justify-content: center; padding-top: 12vh; }
   #findDlg .box, #impDlg .box { width: min(640px, 92vw); max-height: 76vh; background: #fff; border-radius: 14px; box-shadow: 0 12px 40px rgba(0,0,0,.3); display: flex; flex-direction: column; overflow: hidden; padding: 12px 14px; box-sizing: border-box; }
   #findDlg .fr, #impDlg .fr { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
   #findDlg .fr input[type=search], #findDlg .fr input[type=text], #impDlg select { flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; font: inherit; font-size: 14px; }
@@ -461,7 +459,6 @@
   #left .sechead .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
   #left .sechead .cnt { font-size: 11px; }
   #left .thumb.secfold { display: none; }
-  #chartDlg { position: fixed; inset: 0; background: rgba(0,0,0,.25); z-index: 70; display: flex; align-items: flex-start; justify-content: center; padding-top: 12vh; }
   #chartDlg .box { width: min(760px, 94vw); max-height: 76vh; background: #fff; border-radius: 14px; box-shadow: 0 12px 40px rgba(0,0,0,.3); display: flex; flex-direction: column; overflow: hidden; padding: 12px 14px; box-sizing: border-box; }
   #chartDlg .box h3 { display: flex; align-items: baseline; gap: 8px; font-size: 14px; }
   #chartDlg .list { flex: 1; overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
