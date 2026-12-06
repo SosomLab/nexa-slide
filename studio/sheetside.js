@@ -194,22 +194,11 @@
   }
   function drawOrder(how) {
     const x = X(), ids = new Set(N().S.drawSel || []); if (!ids.size) return;
-    {  // 바뀌는 것이 없으면(이미 맨 앞 · 맨 뒤) 아무것도 하지 않는다 - 알림 · 실행 취소 단계 없음(페이지 개체와 같다)
-      const f = (x.sheet().drawings || []).map((d, i) => ids.has(x.drawId(d, i))), a = f.map((_, i) => i);
-      let b = a;
-      if (how === "front") b = [...a.filter((i) => !f[i]), ...a.filter((i) => f[i])];
-      else if (how === "back") b = [...a.filter((i) => f[i]), ...a.filter((i) => !f[i])];
-      else if (how === "fwd") { b = a.slice(); for (let i = b.length - 2; i >= 0; i--) if (f[b[i]] && !f[b[i + 1]]) [b[i], b[i + 1]] = [b[i + 1], b[i]]; }
-      else { b = a.slice(); for (let i = 1; i < b.length; i++) if (f[b[i]] && !f[b[i - 1]]) [b[i], b[i - 1]] = [b[i - 1], b[i]]; }
-      if (b.every((v, i) => v === i)) return;
-    }
+    // 계산은 공용(nexa-objects.js) - 바뀌는 것이 없으면(이미 맨 앞 · 맨 뒤) 아무것도 하지 않는다: 알림 · 실행 취소 단계 없음(페이지 개체와 같다)
+    const ord = NexaObjects.reorder((x.sheet().drawings || []).map((d, i) => ids.has(x.drawId(d, i))), how); if (!ord) return;
     x.mutate(() => {
       const sh = x.sheet(), all = (sh.drawings || []).map((d, i) => { if (ids.has(x.drawId(d, i)) && !d.id) d.id = x.drawId(d, i); return d; });
-      const on = (d) => ids.has(x.drawId(d, 0));
-      if (how === "front") sh.drawings = [...all.filter((d) => !on(d)), ...all.filter(on)];
-      else if (how === "back") sh.drawings = [...all.filter(on), ...all.filter((d) => !on(d))];
-      else if (how === "fwd") { for (let i = all.length - 2; i >= 0; i--) if (on(all[i]) && !on(all[i + 1])) [all[i], all[i + 1]] = [all[i + 1], all[i]]; sh.drawings = all; }
-      else { for (let i = 1; i < all.length; i++) if (on(all[i]) && !on(all[i - 1])) [all[i], all[i - 1]] = [all[i - 1], all[i]]; sh.drawings = all; }
+      sh.drawings = ord.map((i) => all[i]);
     });
     x.toast({ front: "맨 앞으로", back: "맨 뒤로", fwd: "앞으로", bwd: "뒤로" }[how] + " 옮겼습니다");
   }
