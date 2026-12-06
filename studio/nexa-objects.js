@@ -54,6 +54,20 @@
     else { for (let i = 1; i < b.length; i++) if (on[b[i]] && !on[b[i - 1]]) [b[i], b[i - 1]] = [b[i - 1], b[i]]; }
     return b.every((v, i) => v === i) ? null : b;
   }
+  /** 눌러 고르기 - 지금 고른 것(sel)에서 id 를 눌렀을 때의 새 선택. add(Shift · Ctrl 누름) = 더하거나 뺀다 /
+   *  그냥 누름 = 안 고른 것이면 그것 하나, 이미 고른 것이면 그대로(여럿을 같이 끌 수 있게 - 같은 배열을 돌려준다) */
+  function pick(sel, id, add) {
+    if (add) return sel.includes(id) ? sel.filter((x) => x !== id) : [...sel, id];
+    return sel.includes(id) ? sel : [id];
+  }
+  /** 고무줄 상자 - 누른 점 p0 와 지금 점 p1 → { x, y, w, h } */
+  const marquee = (p0, p1) => ({ x: Math.min(p0.x, p1.x), y: Math.min(p0.y, p1.y), w: Math.abs(p1.x - p0.x), h: Math.abs(p1.y - p0.y) });
+  /** 고무줄로 고르기 - 상자(box) 안에 완전히 들어간 것(items [{ id, rect }])을 이미 고른 것(base)에 더한다(빼지 않는다 · base 의 순서가 앞).
+   *  → { sel: 새 선택, inside: 상자 안에 든 id } */
+  function marqueePick(base, items, box) {
+    const inside = items.filter((it) => inBox(it.rect, box)).map((it) => it.id);
+    return { sel: [...base, ...inside.filter((id) => !base.includes(id))], inside };
+  }
   /** 개체를 고른 상태의 키 → 명령(세 화면 같은 키). 해당 없으면 null.
    *  { cmd: "clear" }(Esc) · { cmd: "remove" }(Delete · Backspace) · { cmd: "duplicate" }(Ctrl+D) ·
    *  { cmd: "order", how }(Ctrl+] 한 칸 앞 · Ctrl+[ 한 칸 뒤 · Alt 를 더하면 맨 앞 · 맨 뒤 - 자판 배열과 무관하게 e.code 도 본다 · Shift 면 아님) ·
@@ -181,7 +195,7 @@
       if (o.onPress) o.onPress(id, e);
       const handleEl = e.target.closest && e.target.closest("[data-nxh], .nx-h");
       const add = multi && !handleEl && (e.shiftKey || e.ctrlKey || e.metaKey);  // 손잡이 위에서는 고르기를 바꾸지 않는다 - Shift 는 비율(크기 조절)
-      if (add) select(sel.includes(id) ? sel.filter((x) => x !== id) : [...sel, id]); else if (!sel.includes(id)) select([id]);
+      { const next = pick(sel, id, add); if (next !== sel) select(next); }  // 눌러 고르기 규칙은 pick 하나(슬라이드도 같은 함수)
       if (e.button !== 0 || add || !sel.includes(id)) return;
       const handle = handleEl ? handleEl.dataset.nxh || "se" : null;
       const ids = (handle ? [id] : sel).filter((x) => !rules(x).locked); if (!ids.length) return;
@@ -252,6 +266,6 @@
     };
   }
 
-  root.NexaObjects = { HANDLES, snap, axisLock, inBox, bounds, align, distribute, reorder, moveBy, keyCmd, nudge, resize, resizeRot, guideSnap, attach, rotAngle, rotator };
+  root.NexaObjects = { HANDLES, snap, axisLock, inBox, bounds, align, distribute, reorder, moveBy, keyCmd, pick, marquee, marqueePick, nudge, resize, resizeRot, guideSnap, attach, rotAngle, rotator };
   if (typeof module !== "undefined" && module.exports) module.exports = root.NexaObjects;
 })(typeof window !== "undefined" ? window : globalThis);
