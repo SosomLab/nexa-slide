@@ -1994,18 +1994,10 @@
       const k = drag.h === "p1" ? ["x1", "y1"] : ["x2", "y2"];
       el[k[0]] = snap(o[k[0]] + dx, free); el[k[1]] = snap(o[k[1]] + dy, free); Object.assign(el, Render.lineBox(el));
     } else {
-      let x1 = o.x, y1 = o.y, x2 = o.x + o.w, y2 = o.y + o.h; const h = drag.h;
-      if (h.includes("w")) x1 = snap(o.x + dx, free); if (h.includes("e")) x2 = snap(o.x + o.w + dx, free);
-      if (h.includes("n")) y1 = snap(o.y + dy, free); if (h.includes("s")) y2 = snap(o.y + o.h + dy, free);
-      const pic = el.type === "image" || el.type === "icon";
-      if (pic && h.length === 2 && !e.shiftKey) { const ratio = o.w / o.h, w = Math.max(4, x2 - x1), hh = w / ratio; if (h.includes("n")) y1 = y2 - hh; else y2 = y1 + hh; }  // 그림 = 모서리에서 비율 유지(Shift 로 풀기)
-      else if (!pic && e.shiftKey && o.w > 0 && o.h > 0) { const r = NexaObjects.resize({ x: o.x, y: o.y, w: o.w, h: o.h }, h, dx, dy, { keep: true, min: 4 }); x1 = r.x; y1 = r.y; x2 = r.x + r.w; y2 = r.y + r.h; }  // 도형 = Shift 로 비율 유지
-      const rot0 = ROTATABLE(el) && (+o.rot || 0) % 360 ? +o.rot : 0;
-      if (rot0) {  // 돌린 요소 - 끈 거리를 요소의 축으로 돌려 계산한다(공용 NexaObjects.resizeRot - 반대쪽 모서리가 화면에서 제자리). 격자 맞춤은 하지 않는다(축이 기울어 있다)
-        const r = NexaObjects.resizeRot({ x: o.x, y: o.y, w: o.w, h: o.h }, h, dx, dy, rot0, { keep: pic ? h.length === 2 && !e.shiftKey : e.shiftKey, min: 4 });
-        x1 = r.x; y1 = r.y; x2 = r.x + r.w; y2 = r.y + r.h;
-      }
-      el.x = Math.round(Math.min(x1, x2 - 4)); el.y = Math.round(Math.min(y1, y2 - 4)); el.w = Math.round(Math.max(4, x2 - x1)); el.h = Math.round(Math.max(4, y2 - y1));
+      // 크기 계산은 공용(NexaObjects.resizeEdges): 끈 변을 격자에(Ctrl = 1px) · 그림 = 모서리에서 비율 유지(너비 기준 · Shift 로 풀기) · 도형 = Shift 로 비율 유지 ·
+      // 돌린 요소 = 끈 거리를 요소의 축으로 돌려 계산(반대쪽 모서리가 화면에서 제자리 · 격자 맞춤 없음)
+      const pic = el.type === "image" || el.type === "icon", rot0 = ROTATABLE(el) && (+o.rot || 0) % 360 ? +o.rot : 0;
+      Object.assign(el, NexaObjects.resizeEdges({ x: o.x, y: o.y, w: o.w, h: o.h }, drag.h, dx, dy, { place: (v) => snap(v, free), keep: pic ? !e.shiftKey : e.shiftKey, by: pic ? "w" : null, rot: rot0, min: 4 }));
       if (el.type === "group" && o.children) {  // 묶음 크기 조절 - 자식 위치·크기를 비율로(글자 크기는 그대로)
         const sx = el.w / (o.w || 1), sy = el.h / (o.h || 1);
         el.children = o.children.map((c) => { const k = clone(c); if (isLine(k)) { k.x1 *= sx; k.x2 *= sx; k.y1 *= sy; k.y2 *= sy; Object.assign(k, Render.lineBox(k)); } else { k.x = Math.round(k.x * sx); k.y = Math.round(k.y * sy); k.w = Math.max(4, Math.round(k.w * sx)); k.h = Math.max(4, Math.round(k.h * sy)); } return k; });
