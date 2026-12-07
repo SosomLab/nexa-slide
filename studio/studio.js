@@ -1003,7 +1003,8 @@
   function toShape(x) {
     const b = boxOf(x), o = { shape: isLine(x) ? x.type : x.type === "ellipse" ? "ellipse" : "rect", w: b.w, h: b.h };
     if (isLine(x)) { o.line = {}; if (x.color) o.line.c = x.color; if (x.width !== undefined) o.line.w = x.width; if (x.dash && x.dash !== "solid") o.line.dash = x.dash; return o; }
-    if (typeof x.fill === "string" && x.fill) o.fill = x.fill; else if (x.fill) { o.fillOther = true; o.fill = "\u0001other"; }  // 자리 표시 값 - '없음'을 고르면 바뀐 것으로 잡혀 그라데이션이 지워진다(그대로면 손대지 않음)  // 그라데이션 등 - 메뉴가 '채움 없음'으로 보이지 않게
+    if (typeof x.fill === "string" && x.fill) o.fill = x.fill; else if (x.fill && NexaShape.gradOf(x.fill) && Object.keys(x.fill).length === 1) o.fill = x.fill;  // 그라데이션 - 공용 칸이 고친다(페이지 · 시트와 같은 표기)
+    else if (x.fill) { o.fillOther = true; o.fill = "\u0001other"; }  // 자리 표시 값 - '없음'을 고르면 바뀐 것으로 잡혀 그라데이션이 지워진다(그대로면 손대지 않음)  // 그라데이션 등 - 메뉴가 '채움 없음'으로 보이지 않게
     if (x.stroke) { o.line = { c: x.stroke }; if (x.strokeWidth !== undefined) o.line.w = x.strokeWidth; if (x.strokeDash && x.strokeDash !== "solid") o.line.dash = x.strokeDash; } else o.line = null;
     if (+x.rot) o.rot = +x.rot;
     if (x.shadow) o.shadow = true;

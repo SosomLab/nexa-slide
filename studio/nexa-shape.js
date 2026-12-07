@@ -4,7 +4,9 @@
 //   NexaShape.rows(o, opt)            → 속성 칸 HTML(label + 컨트롤 쌍들 - 부르는 쪽의 .pp 안에 넣는다)
 //       o   = 도형 { shape, w, h, fill, line{c,w,dash} | null, rot, radius, shadow }
 //       opt = { unit: "mm" | "px"(모서리 단위 - 표기 · 기본값) · tokens: [[값, 이름]…](선 색에 더할 테마 색 - 없으면 #색만) }
-//   NexaShape.apply(o, key, value)    → 고친 새 도형(순수 함수). key = fill · falpha · lc · lalpha · dash · lw · rot · radius · shadow
+//   NexaShape.apply(o, key, value)    → 고친 새 도형(순수 함수). key = fill · falpha · ftype · g1 · g2 · gangle · lc · lalpha · dash · lw · rot · radius · shadow
+//       채움 = 색(글) 또는 그라데이션 { gradient: { angle, stops: [색, 색, …] | [[위치, 색], …] } }(세 화면 같은 표기 - 슬라이드 fill · shape_style.py)
+//       ftype "grad" = 지금 색에서 시작하는 두 색 그라데이션으로 · g1/g2 = 시작/끝 색 · gangle = 방향(도 · 0 = 왼→오 · 90 = 위→아래) · 색을 고르면(fill) 단색으로 돌아간다
 //   NexaShape.menu(o, a)              → 개체 오른쪽 메뉴의 항목(두 화면 같은 순서 - 아래 menu 주석)
 //   NexaShape.bind(host, a)           → host 안의 칸을 연결. a = { target(el) → 도형 id | null · get(id) → 도형 · set(id, fn) 저장(fn(도형) → 새 도형) · color(c) → CSS 색 · groups(key) → 색 창의 테마 색 묶음 }
 //
@@ -25,6 +27,14 @@
   const same = (a, b) => String(a || "").toLowerCase() === String(b || "").toLowerCase();
   const lineOf = (o) => (o.line === null ? null : o.line || {});
   const r1 = (v) => Math.round(v * 10) / 10;
+  /** 그라데이션 채움이면 { angle, colors: [색…], raw: 정지점 원본 } - 아니면 null */
+  function gradOf(f) {
+    if (!f || typeof f !== "object" || !f.gradient || typeof f.gradient !== "object" || !Array.isArray(f.gradient.stops)) return null;
+    const raw = f.gradient.stops, colors = raw.map((s) => (typeof s === "string" ? s : Array.isArray(s) && typeof s[1] === "string" ? s[1] : ""));
+    if (colors.length < 2 || colors.some((c) => !c)) return null;
+    const a = +f.gradient.angle;
+    return { angle: isFinite(a) ? ((a % 360) + 360) % 360 : 0, colors, raw };
+  }
 
   /** 고친 새 도형 - 못 고치는 값이면 그대로 돌려준다 */
   function apply(o, key, value) {
@@ -36,6 +46,21 @@
       if (!value) delete y.fill; else y.fill = HEX.test(value) && value.length === 7 && m && m[2] ? value + m[2] : value;
       return y;
     }
+    if (key === "ftype") {  // 채움 종류 - grad = 두 색 그라데이션(지금 색 → 회색 · 위에서 아래) · solid = 시작 색 단색 · none = 없음
+      if (lined || !CLOSED.includes(o.shape) || o.fillOther) return o;
+      const g = gradOf(o.fill);
+      if (value === "grad") { if (g || (o.fill && typeof o.fill !== "string")) return o; y.fill = { gradient: { angle: 90, stops: [o.fill || "#ffffff", "#9e9e9e"] } }; return y; }
+      if (value === "solid") { if (!g) return o; y.fill = g.colors[0]; return y; }
+      if (value === "none") { delete y.fill; return y; }
+      return o;
+    }
+    if (key === "g1" || key === "g2") {  // 그라데이션 시작 · 끝 색(가운데 정지점 · 위치는 그대로)
+      const g = gradOf(o.fill); if (!g || !value) return o;
+      const i = key === "g1" ? 0 : g.raw.length - 1, stops = g.raw.slice();
+      stops[i] = typeof stops[i] === "string" ? value : [stops[i][0], value, ...stops[i].slice(2)];
+      y.fill = { ...o.fill, gradient: { ...o.fill.gradient, stops } }; return y;
+    }
+    if (key === "gangle") { const g = gradOf(o.fill), v = +value; if (!g || !isFinite(v)) return o; y.fill = { ...o.fill, gradient: { ...o.fill.gradient, angle: ((Math.round(v) % 360) + 360) % 360 } }; return y; }
     if (key === "falpha") { const m = HEX.exec(o.fill || ""); if (lined || !m) return o; y.fill = "#" + m[1] + alphaHex(value); return y; }
     if (key === "lc") return setLine((l) => {  // "" = 검정(기본) · 투명도는 남긴다(기본 검정은 #333333 으로 적어 붙인다)
       const m = HEX.exec(l.c || ""), aa = m && m[2] ? m[2] : "";
@@ -67,19 +92,26 @@
   const more = (html, key, now) => html.replace(/<\/div>$/, `<button type="button" data-ns-more="${key}" data-now="${esc(now || "")}" title="다른 색 고르기(표준 색 · 직접 고르기)">색…</button></div>`);
   const num = (key, v, step, min, max) => `<input type="number" data-ns="${key}" step="${step || 1}"${min !== undefined ? ` min="${min}"` : ""}${max !== undefined ? ` max="${max}"` : ""} value="${esc(v)}">`;
 
-  /** 속성 칸(순서 = 채움 → 채움 투명도 → 선 → 선 색 → 선 굵기 → 굵기(pt) → 선 투명도 → 회전 → 모서리 → 그림자)
+  /** 속성 칸(순서 = 채움 → (그라데이션 색 → 방향) → 채움 투명도 → 선 → 선 색 → 선 굵기 → 굵기(pt) → 선 투명도 → 회전 → 모서리 → 그림자)
    *  opt: unit "mm" | "px"(모서리) · tokens [[값, 이름]…](선 색 단추에 더함) · lwUnit 굵기 단위 이름(기본 pt - 슬라이드는 px) · lw0 굵기 기본값(기본 1) ·
    *       no [칸…] 숨길 칸 · only [칸…] 이 칸만(칸 이름 = fill · falpha · line(선 · 선 색 · 굵기 묶음) · lalpha · rot · radius · shadow) - 화면 고유 칸을 사이에 끼울 때 나눠 부른다
    *  o.fillOther = 공용 모형으로 못 옮긴 채움(그라데이션 등)이 있다 - '없음' 대신 꺼진 '그라데이션' 단추가 켜진 것으로 보인다 */
   function rows(o, opt = {}) {
     const lined = isLine(o), closed = CLOSED.includes(o.shape), ln = lineOf(o), unit = opt.unit === "px" ? "px" : "mm", lwUnit = opt.lwUnit || "pt", lw0 = opt.lw0 === undefined ? 1 : +opt.lw0;  // lw0 = 굵기를 적지 않았을 때의 값(슬라이드 선·화살표는 2px)
     const show = (k) => (opt.only ? opt.only.includes(k) : !(opt.no || []).includes(k));
-    const fillNow = base6(o.fill), lcNow = ln && same(base6(ln.c), "#333333") ? "" : ln ? base6(ln.c) : "";
+    const grad = o.fillOther ? null : gradOf(o.fill), other = !!o.fillOther || !!grad, fillNow = other ? "" : base6(o.fill), lcNow = ln && same(base6(ln.c), "#333333") ? "" : ln ? base6(ln.c) : "";
     const fills = [["", "없음"], ["#ffffff", "흰색"], ["#eeeeee", "회색"], ["#fff59d", "노랑"]];
     const lcs = [["", "검정"], ...(opt.tokens || []), ["#999999", "회색"]];
     const defRadius = o.shape === "round" ? (unit === "px" ? Math.round(Math.min(+o.w || 0, +o.h || 0) / 6) : r1(Math.min(+o.w || 0, +o.h || 0) / 6)) : 0;
     let h = "";
-    if (closed && show("fill")) h += `<label>채움</label>${more(seg("fill", withNow(fills, o.fillOther ? "" : fillNow), o.fillOther ? "\u0000" : fillNow).replace(/<\/div>$/, o.fillOther ? `<button type="button" class="on" disabled title="그라데이션·투명도 채움 - 색을 고르면 단색으로 바뀐다">그라데이션</button></div>` : "</div>"), "fill", o.fillOther ? "" : o.fill)}`;
+    const sw = (c) => `<i style="display:inline-block;width:10px;height:10px;border:1px solid #999;vertical-align:-1px;background:${HEX.test(c) ? esc(c) : "transparent"}"></i> `;
+    if (closed && show("fill")) h += `<label>채움</label>${more(seg("fill", withNow(fills, fillNow), other ? "\u0000" : fillNow).replace(/<\/div>$/, o.fillOther ? `<button type="button" class="on" disabled title="그라데이션·투명도 채움 - 색을 고르면 단색으로 바뀐다">그라데이션</button></div>`
+      : `<button type="button" data-ns="ftype" data-v="grad" class="${grad ? "on" : ""}" title="두 색 그라데이션 채움 - 색을 고르면 단색으로 돌아간다">그라데이션</button></div>`), "fill", other ? "" : o.fill)}`;
+    if (closed && show("fill") && grad) {
+      const c1 = grad.colors[0], c2 = grad.colors[grad.colors.length - 1];
+      h += `<label>그라데이션 색</label><div class="pseg"><button type="button" data-ns-more="g1" data-now="${esc(c1)}" title="시작 색 고르기">${sw(c1)}시작…</button><button type="button" data-ns-more="g2" data-now="${esc(c2)}" title="끝 색 고르기">${sw(c2)}끝…</button></div>`;
+      h += `<label>방향</label>${seg("gangle", [["0", "→"], ["45", "↘"], ["90", "↓"], ["135", "↙"]], String(grad.angle))}`;
+    }
     if (closed && show("falpha") && HEX.test(o.fill || "")) h += `<label>채움 투명도(%)</label>${num("falpha", alphaPct(o.fill), 5, 0, 100)}`;
     if (show("line")) h += `<label>선</label>${seg("dash", [...(lined ? [] : [["none", "없음"]]), ["solid", "실선"], ["dash", "긴 점선"], ["dot", "점선"]], ln === null ? "none" : ln.dash || "solid")}`;
     if (ln !== null && show("line")) {
@@ -129,7 +161,7 @@
       const m = e.target.closest && e.target.closest("[data-ns-more]");
       if (m && host.contains(m) && root.NexaColor) {
         const key = m.dataset.nsMore; e.stopPropagation();
-        root.NexaColor.open(m, { value: m.dataset.now || "", groups: (a.groups && a.groups(key)) || {}, color: a.color || ((c) => c), noneLabel: key === "lc" ? "검정(기본)" : "없음", onPick: (v) => run(m, key, v || "") });
+        root.NexaColor.open(m, { value: m.dataset.now || "", groups: (a.groups && a.groups(key === "g1" || key === "g2" ? "fill" : key)) || {}, color: a.color || ((c) => c), noneLabel: key === "lc" ? "검정(기본)" : "없음", onPick: (v) => run(m, key, v || "") });
         return;
       }
       const b = e.target.closest && e.target.closest("button[data-ns]"); if (!b || !host.contains(b) || b.disabled) return;
@@ -143,5 +175,5 @@
     }, true);
   }
 
-  root.NexaShape = { LINES, CLOSED, isLine, base6, alphaPct, alphaHex, apply, rows, menu, bind };
+  root.NexaShape = { LINES, CLOSED, isLine, base6, alphaPct, alphaHex, gradOf, apply, rows, menu, bind };
 })(typeof window !== "undefined" ? window : globalThis);

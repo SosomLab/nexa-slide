@@ -20,6 +20,7 @@ from xml.sax.saxutils import escape
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import page_doc  # noqa: E402
+import shape_style  # noqa: E402
 
 TW = 1440 / 25.4      # mm → twip(1/20 pt)
 EMU = 36000           # mm → EMU
@@ -215,7 +216,13 @@ def _object(o, ctx):
     lined = shape in page_doc.OBJ_LINES
     cx, cy = int(o["w"] * EMU), int(o["h"] * EMU)
     para = o.get("rel") == "para"
-    fill, fill_a = ctx.color_alpha(o.get("fill")) if not lined else (None, "")
+    grad = shape_style.gradient(o.get("fill")) if not lined else None  # 그라데이션 채움(공용 표기 - shape_style.py)
+    fill, fill_a = ctx.color_alpha(o.get("fill")) if not lined and isinstance(o.get("fill"), str) else (None, "")
+    fill_xml = f"<a:solidFill>{_srgb(fill, fill_a)}</a:solidFill>" if fill else "<a:noFill/>"
+    if grad:
+        gs = [(p,) + tuple(ctx.color_alpha(c)) for p, c in grad[1]]
+        if all(rgb for _, rgb, _ in gs):
+            fill_xml = shape_style.grad_fill_xml(grad[0], gs)
     ln = o.get("line", {}) if "line" in o else {}
     if ln is None:
         line = "<a:ln><a:noFill/></a:ln>"
@@ -246,7 +253,7 @@ def _object(o, ctx):
             f'<wp:extent cx="{cx}" cy="{cy}"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/><wp:docPr id="{ctx.pic}" name="Shape {ctx.pic}"/><wp:cNvGraphicFramePr/>'
             f'<a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp>{"<wps:cNvCnPr/>" if lined else "<wps:cNvSpPr/>"}'
             f'<wps:spPr><a:xfrm{xattr}><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm><a:prstGeom prst="{prst}">{av}</a:prstGeom>'
-            f'{f"<a:solidFill>{_srgb(fill, fill_a)}</a:solidFill>" if fill else "<a:noFill/>"}{line}{shadow}</wps:spPr>{text}'
+            f'{fill_xml}{line}{shadow}</wps:spPr>{text}'
             f'<wps:bodyPr rot="0" vert="horz" wrap="square" lIns="{pad}" tIns="{pad}" rIns="{pad}" bIns="{pad}" anchor="{anchor}"><a:noAutofit/></wps:bodyPr>'
             f'</wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>')
 

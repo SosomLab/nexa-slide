@@ -8,6 +8,8 @@
 """
 import re
 
+import shape_style
+
 SHAPES = ("rect", "round", "ellipse", "line", "arrow")
 LINES = ("line", "arrow")
 DASH = ("solid", "dash", "dot")
@@ -49,8 +51,8 @@ def check_shape(d, where):
                 return f"{w}: {k} 는 0 보다 커야 한다"
         if "flip" in d:
             return f"{w}: flip 은 선·화살표만"
-    if "fill" in d and (not isinstance(d["fill"], str) or not _COLOR.match(d["fill"])):
-        return f"{w}: fill = #RRGGBB | #RRGGBBAA"
+    if "fill" in d and (d["fill"] is None or shape_style.check_fill(d["fill"], lambda c: bool(_COLOR.match(c)))):
+        return f"{w}: fill = #RRGGBB | #RRGGBBAA | {{gradient: {{angle, stops: [색, …]}}}}"
     ln = d.get("line")
     if ln is not None:
         if not isinstance(ln, dict):

@@ -14,6 +14,8 @@ import copy
 import datetime as dt
 import re
 
+import shape_style
+
 MARKS = ("b", "i", "u", "s", "c", "hl", "sup", "sub", "font", "size", "link", "ruby", "fn", "en", "img")
 BOOL = {"b", "i", "s", "sup", "sub"}
 # 글자처럼 놓인 그림(Word 의 '텍스트 줄 안') = 글 조각 {t: OBJ, img: {src, w(mm)?, h(mm)?, alt?}} - 글은 늘 OBJ 한 글자, 이웃과 합치지 않는다
@@ -434,8 +436,9 @@ def _check_objects(objs, anchor_ids, styles):
             return f"{w}: x·y(mm)"
         if not num(o.get("w"), 0, 2000) or not num(o.get("h"), 0, 2000) or (o["w"] == 0 and o["h"] == 0):
             return f"{w}: w·h(mm, 둘 다 0 은 안 됨)"
-        if o.get("fill") is not None and not isinstance(o["fill"], str):
-            return f"{w}: fill 은 색(글)"
+        fe = shape_style.check_fill(o.get("fill"), lambda c: True)  # 색(글 - 토큰 · #색) 또는 그라데이션
+        if fe:
+            return f"{w}: {fe}"
         ln = o.get("line")
         if ln is not None and (not isinstance(ln, dict) or ("c" in ln and not isinstance(ln["c"], str)) or ("w" in ln and not num(ln["w"], 0, 20)) or ln.get("dash", "solid") not in OBJ_DASH):
             return f"{w}: line = {{c, w(pt 0~20), dash: {' | '.join(OBJ_DASH)}}}"
