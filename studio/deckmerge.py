@@ -30,9 +30,9 @@ def _eq(a, b):
 
 
 class _M:
-    def __init__(self, prefer):
+    def __init__(self, prefer, keep_delete=None):
         assert prefer in ("ours", "theirs"), prefer
-        self.prefer, self.conflicts = prefer, []
+        self.prefer, self.conflicts, self.keep_delete = prefer, [], keep_delete
 
     def val(self, path, b, o, t):
         """값 하나 - 한쪽만 바꿨으면 그쪽, 둘 다 같게 바꿨으면 그 값, 다르게 바꿨으면 prefer(충돌로 남김)."""
@@ -88,6 +88,9 @@ class _M:
             elif ox is MISSING or tx is MISSING:  # 한쪽이 지움 - 다른 쪽이 고치지 않았으면 지우고, 고쳤으면 고친 것을 남긴다
                 other = tx if ox is MISSING else ox
                 if _eq(other, bx):
+                    continue
+                if self.keep_delete == ("ours" if ox is MISSING else "theirs"):  # 지운 쪽을 지킨다(AI 저장 보호 - 사람이 지운 것을 AI 가 고쳐도 되살리지 않는다)
+                    self.conflicts.append({"path": p, "kept": self.keep_delete, "ours": None if ox is MISSING else "(수정)", "theirs": None if tx is MISSING else "(수정)", "rule": "삭제 대 수정 - 삭제를 남김"})
                     continue
                 self.conflicts.append({"path": p, "kept": "theirs" if ox is MISSING else "ours", "ours": None if ox is MISSING else "(수정)", "theirs": None if tx is MISSING else "(수정)", "rule": "삭제 대 수정 - 수정을 남김"})
                 kept[i] = other
@@ -199,9 +202,9 @@ class _M:
         return res
 
 
-def merge3(base, ours, theirs, prefer="ours"):
-    """(병합 결과, 충돌 목록). 입력은 고치지 않는다."""
-    m = _M(prefer)
+def merge3(base, ours, theirs, prefer="ours", keep_delete=None):
+    """(병합 결과, 충돌 목록). 입력은 고치지 않는다. keep_delete = "ours"|"theirs" 면 그쪽이 지운 항목은 다른 쪽이 고쳤어도 지운 채로 둔다(기본 = 수정을 남김)."""
+    m = _M(prefer, keep_delete)
     merged = m.deck(copy.deepcopy(base), copy.deepcopy(ours), copy.deepcopy(theirs))
     for c in m.conflicts:
         c["path"] = c["path"].lstrip("/")
