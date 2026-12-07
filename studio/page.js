@@ -2812,7 +2812,7 @@
       { label: "편집기 화면 배치 초기화", act: () => { try { ["nexaPageSide", "nexaPageSideW", "nexaPageRail", "nexaPageRailW"].forEach((k) => localStorage.removeItem(k)); } catch (err) { /* 저장소 없음 */ } location.reload(); } },
     ], { right: true });
     $("#bnMine").onclick = () => save(true);
-    $("#bnTheirs").onclick = async () => { if (await loadDeck(true)) { banner(false); cur = ed; S.pick = null; layout(); ed.refresh(); decorateAll(); sweepCells(); setStatus("saved", "저장됨"); } };
+    $("#bnTheirs").onclick = async () => { const mine = S.deck ? deckJson() : null; if (await loadDeck(true)) { HIST.revive(mine); toast("밖의 버전을 불러왔습니다(내 편집은 Ctrl+Z 로 복구)", 4000); banner(false); cur = ed; S.pick = null; layout(); ed.refresh(); decorateAll(); sweepCells(); setStatus("saved", "저장됨"); } };
     document.addEventListener("mousedown", (e) => { if (!e.target.closest(".menu")) closeMenu(); });
     window.addEventListener("resize", () => { if (S.zoom === "fit") applyZoom("fit"); else pageLines(); });
     $("#selZoom").onchange = (e) => applyZoom(e.target.value);

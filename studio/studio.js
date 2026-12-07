@@ -3201,7 +3201,7 @@
     $("#railBtn").onclick = toggleRail;
     $("#renderBtn").onclick = doRender;
     api("GET", "/api/session").then((x) => x.ok && renderSession(x.data));
-    $("#bnTheirs").onclick = async () => { S.dirty = false; await reloadExternal("외부 버전을 불러왔습니다(내 편집은 Ctrl+Z 로 복구)"); };
+    $("#bnTheirs").onclick = async () => { const mine = deckJson(); S.dirty = false; await reloadExternal("외부 버전을 불러왔습니다(내 편집은 Ctrl+Z 로 복구)"); HIST.revive(mine); };  // Ctrl+Z 한 번 = 버린 내 문서(세 편집기 같다)
     $("#bnMine").onclick = async () => { S.conflict = false; await save(true); };
     // 모드 바
     $$("#modeSeg [data-mode]").forEach((b) => (b.onclick = () => setMode(b.dataset.mode)));
