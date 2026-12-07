@@ -347,6 +347,7 @@ def _shape_fx(out, shapes, pics=()):
     · 글 상자(xdr:sp)를 쓴 순서대로 도형 모양으로 - 글 상자 수가 도형 수와 다르면(예상 밖) 도형은 고치지 않는다.
     · 그림(xdr:pic)에 테두리 · 그림자 · 효과(border → pic 의 spPr 안 a:ln · shadow · effect softEdge → 그 뒤 a:effectLst · effect round · circle → prstGeom 교체
       - DrawingML 순서 xfrm, prstGeom, ln, effectLst) · 자르기(crop → blipFill 안 a:blip 뒤 · a:stretch 앞에 a:srcRect - shape_style.src_rect_xml)
+      · 투명도(opacity → a:blip 안에 a:alphaModFix - shape_style.alpha_mod_xml · DOCX 그림과 같은 글)
       - pics = 넣은 그림(insert_image 순서 · 테두리·그림자 없는 그림도)과 xdr:pic 을 순서로 짝짓는다
       (번호순 drawing 파일 = 탭 순서 · 한 drawing 안에서는 넣은 순서이고 그림이 도형보다 먼저). xdr:pic 수가 넣은 그림 수와 다르면 그림은 고치지 않는다.
     고칠 것이 없으면 파일을 다시 쓰지 않는다."""
@@ -362,7 +363,10 @@ def _shape_fx(out, shapes, pics=()):
         return shape_style.effect_geom_xml(d.get("effect"), d.get("effectLevel"), float(d.get("w") or 1), float(d.get("h") or 1))
     def pic_crop(d):  # 그림 자르기 a:srcRect(shape_style.src_rect_xml) · 없으면 ""
         return shape_style.src_rect_xml(d)
-    bordered = any(pic_add(d) or pic_geom(d) or pic_crop(d) for d in pics)  # 테두리 · 그림자 · 효과 · 자르기 중 하나라도 있는 그림이 있다
+
+    def pic_alpha(d):  # 그림 투명도 a:alphaModFix(shape_style.alpha_mod_xml - DOCX 그림과 같은 글) · 없거나 1 이면 ""
+        return shape_style.alpha_mod_xml(d)
+    bordered = any(pic_add(d) or pic_geom(d) or pic_crop(d) or pic_alpha(d) for d in pics)  # 테두리 · 그림자 · 효과 · 자르기 · 투명도 중 하나라도 있는 그림이 있다
     if not shapes and not bordered:
         return
     data = Path(out).read_bytes()
@@ -395,12 +399,15 @@ def _shape_fx(out, shapes, pics=()):
             if "<xdr:pic>" not in m.group(1):
                 return m.group(0)
             d = next(it2)
-            add, geom, crop = pic_add(d), pic_geom(d), pic_crop(d)
-            if not add and not geom and not crop:
+            add, geom, crop, alpha = pic_add(d), pic_geom(d), pic_crop(d), pic_alpha(d)
+            if not add and not geom and not crop and not alpha:
                 return m.group(0)
 
             def fix(g):
                 s = g.group(0)
+                if alpha:  # 투명도 - a:blip 안 맨 앞(CT_Blip 순서 = 효과들 다음 extLst) · 자체 닫힌 <a:blip …/> 는 열고 닫는 꼴로
+                    s = re.sub(r"<a:blip\b([^>]*?)\s*/>", lambda b: f"<a:blip{b.group(1)}>{alpha}</a:blip>", s, count=1) if re.search(r"<a:blip\b[^>]*?/>", s) \
+                        else re.sub(r"<a:blip\b[^>]*>", lambda b: b.group(0) + alpha, s, count=1)
                 if crop:  # 자르기 - blipFill 의 a:stretch 앞(= a:blip 뒤 · DrawingML 순서 blip, srcRect, stretch)
                     s = s.replace("<a:stretch>", crop + "<a:stretch>", 1)
                 if geom:  # 둥근 모서리 · 원 - 사각형 prstGeom 을 바꾼다

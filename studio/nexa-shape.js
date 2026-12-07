@@ -14,6 +14,10 @@
 //       그림 자르기 key = crop([왼, 위, 오른, 아래] 비율 배열 - 0~0.95 로 묶음 · 왼+오른 또는 위+아래가 0.95 를 넘으면 받지 않음 · 넷 다 0 · "" · null = 키 삭제)
 //         · cropL · cropT · cropR · cropB(한 변씩 - 값 = % 숫자 0~95) - 그림만 · 슬라이드 그림과 같은 표기(render.js elImage · page-render.js cropBox · cropImgCss · shape_style.check_crop)
 //         · 칸 이름 crop(효과 칸 뒤 - 슬라이드는 자체 자르기 칸이라 no 로 뺀다)
+//       그림 투명도 key = opacity(값 = 투명도 % 숫자 0~100 · 0 = 불투명 - 페이지 그림 개체의 투명도 칸과 같은 뜻 · 모델은 opacity = 1 - %/100(소수 둘째 자리) · 1(0%)이면 키 삭제) - 그림만
+//         · 칸 이름 opacity(자르기 칸 뒤 · 기본은 내지 않는다 - opt.opacity true 또는 only 에 적을 때만 · 시트 그림이 켠다 - 페이지는 자체 칸 · 슬라이드도 자체 칸)
+//       그림 대체 텍스트 key = alt(글 · 앞뒤 공백 제거 · 비면 키 삭제) - 그림만
+//         · 칸 이름 alt(맨 끝 · 글 입력 하나 - 기본은 내지 않는다 - opt.alt true 또는 only 에 적을 때만 · 페이지 그림 개체가 켠다 - 시트는 자체 칸)
 //       그림 테두리 border = 도형 line 과 같은 구조 { c, w(pt · 늘 적는다), dash } - 단 필드가 없으면 테두리 없음(도형 line 은 없으면 기본 실선 - 반대)
 //       채움 = 색(글) 또는 그라데이션 { gradient: { angle, stops: [색, 색, …] | [[위치, 색], …] } }(세 화면 같은 표기 - 슬라이드 fill · shape_style.py)
 //       ftype "grad" = 지금 색에서 시작하는 두 색 그라데이션으로 · g1/g2 = 시작/끝 색 · gangle = 방향(도 · 0 = 왼→오 · 90 = 위→아래) · 색을 고르면(fill) 단색으로 돌아간다
@@ -160,6 +164,18 @@
       const c = cropOf(o); c[CROP_KEYS[key]] = Math.max(0, Math.min(95, v)) / 100;
       return apply(o, "crop", c);
     }
+    if (key === "opacity") {  // 그림 투명도 - 값 = 투명도 %(0 = 불투명 · 0~100 으로 묶음) → opacity = 1 - %/100(소수 둘째 자리) · 1 이면 키 삭제(페이지 투명도 칸과 같은 계산)
+      const v = +value; if (!canBorder(o) || value === "" || value == null || !isFinite(v)) return o;
+      const op = Math.round((1 - Math.max(0, Math.min(100, v)) / 100) * 100) / 100;
+      if (op < 1) { y.opacity = op; return y; }
+      if (!("opacity" in o)) return o; delete y.opacity; return y;
+    }
+    if (key === "alt") {  // 그림 대체 텍스트 - 글(앞뒤 공백 제거) · 비면 키 삭제(시트 그림의 대체 텍스트 칸과 같은 규칙)
+      if (!canBorder(o) || (value != null && typeof value !== "string")) return o;
+      const v = (value || "").trim();
+      if (v) { y.alt = v; return y; }
+      if (!("alt" in o)) return o; delete y.alt; return y;
+    }
     return o;
   }
 
@@ -172,6 +188,7 @@
    *  opt: unit "mm" | "px"(모서리) · tokens [[값, 이름]…](선 색 단추에 더함) · lwUnit 굵기 단위 이름(기본 pt - 슬라이드는 px) · lw0 굵기 기본값(기본 1) ·
    *       no [칸…] 숨길 칸 · only [칸…] 이 칸만(칸 이름 = fill · falpha · line(선 · 선 색 · 굵기 묶음) · lalpha · rot · radius · shadow · border(그림 테두리 묶음)) - 화면 고유 칸을 사이에 끼울 때 나눠 부른다
    *       kind "image" = 그림 칸(테두리 → 테두리 색 → 테두리 굵기 → 굵기(pt) → 테두리 투명도 → 그림자 → 효과 → 효과 세기 → 자르기)만 - 도형 칸(채움 · 선 · 모서리)은 내지 않는다(no · only 의 칸 이름 border · shadow · effect · crop)
+   *         · 켤 때만 나오는 그림 칸 - opacity(투명도 % · 자르기 뒤 - opt.opacity true) · alt(대체 텍스트 · 맨 끝 - opt.alt true) · only 에 적어도 나온다(no 가 이긴다)
    *  o.fillOther = 공용 모형으로 못 옮긴 채움(그라데이션 등)이 있다 - '없음' 대신 꺼진 '그라데이션' 단추가 켜진 것으로 보인다 */
   function rows(o, opt = {}) {
     if (opt.kind === "image") return imageRows(o, opt);
@@ -215,9 +232,11 @@
       + `${t("투명도(%)")}${n("shalpha", Math.round((1 - s.alpha) * 100), 5, 0, 100, "그림자 투명도(%) - 0 = 불투명")}</div>`;
     return h;
   }
-  /** 그림 칸(순서 = 테두리 → 테두리 색 → 테두리 굵기 → 굵기(pt) → 테두리 투명도 → 그림자 → 그림자 값 → 효과 → 효과 세기 → 자르기) - 도형의 선 · 그림자 칸과 같은 컨트롤 · 같은 규칙(테두리는 없음이 기본인 것만 다르다) */
+  /** 그림 칸(순서 = 테두리 → 테두리 색 → 테두리 굵기 → 굵기(pt) → 테두리 투명도 → 그림자 → 그림자 값 → 효과 → 효과 세기 → 자르기 → (투명도) → (대체 텍스트)) - 도형의 선 · 그림자 칸과 같은 컨트롤 · 같은 규칙(테두리는 없음이 기본인 것만 다르다)
+   *  투명도 · 대체 텍스트는 켤 때만(opt.opacity · opt.alt true 또는 only 에 적을 때 - 자체 칸이 있는 화면에 두 번 나오지 않게) */
   function imageRows(o, opt) {
     const show = (k) => (opt.only ? opt.only.includes(k) : !(opt.no || []).includes(k)), lwUnit = opt.lwUnit || "pt", b = borderOf(o);
+    const want = (k) => (opt.only ? opt.only.includes(k) : opt[k] === true && !(opt.no || []).includes(k));  // 켤 때만 나오는 칸
     let h = "";
     if (show("border")) {
       h += `<label>테두리</label>${seg("bdash", [["none", "없음"], ["solid", "실선"], ["dash", "긴 점선"], ["dot", "점선"]], b ? b.dash || "solid" : "none")}`;
@@ -241,6 +260,8 @@
       h += `<label>자르기(%)</label><div class="pseg" style="align-items:center">${t("왼")}${n("cropL", 0, "왼쪽을 자를 비율(%)")}${t("위")}${n("cropT", 1, "위를 자를 비율(%)")}${t("오른")}${n("cropR", 2, "오른쪽을 자를 비율(%)")}${t("아래")}${n("cropB", 3, "아래를 자를 비율(%)")}`
         + `${on ? `<button type="button" data-ns="crop" data-v="" title="자르기를 모두 없앤다">자르기 없음</button>` : ""}</div>`;
     }
+    if (want("opacity")) h += `<label>투명도(%)</label>${num("opacity", typeof o.opacity === "number" && o.opacity >= 0 && o.opacity < 1 ? Math.round((1 - o.opacity) * 100) : 0, 5, 0, 100)}`;  // 그림 투명도 - 0 = 불투명(페이지 그림 개체의 투명도 칸과 같은 뜻 · 같은 라벨)
+    if (want("alt")) h += `<label>대체 텍스트</label><input type="text" data-ns="alt" value="${esc(o.alt || "")}" placeholder="그림 설명(대체 텍스트)">`;  // 대체 텍스트 - 바뀔 때(change) 저장(시트 그림의 대체 텍스트 칸과 같은 라벨)
     return h;
   }
 
@@ -278,7 +299,7 @@
     return it;
   }
 
-  /** host 안의 칸 연결 - 단추(data-ns + data-v)는 누를 때, 숫자 칸(data-ns)은 값이 바뀔 때, [색…](data-ns-more)은 공용 색 고르기 창 */
+  /** host 안의 칸 연결 - 단추(data-ns + data-v)는 누를 때, 숫자 칸 · 글 칸(data-ns)은 값이 바뀔 때(change), [색…](data-ns-more)은 공용 색 고르기 창 */
   function bind(host, a) {
     const run = (el, key, value) => { const id = a.target(el); if (id == null) return; a.set(id, (o) => apply(o, key, value)); };
     host.addEventListener("click", (e) => {
@@ -295,6 +316,7 @@
     host.addEventListener("change", (e) => {
       const i = e.target; if (!i || !i.dataset || !i.dataset.ns || i.tagName !== "INPUT" || !host.contains(i)) return;
       e.stopPropagation();
+      if (i.type === "text") return run(i, i.dataset.ns, i.value);  // 글 칸(대체 텍스트) - 비운 것도 넘긴다(키 삭제)
       if (i.value === "" || !isFinite(+i.value)) return;
       run(i, i.dataset.ns, i.value);
     }, true);

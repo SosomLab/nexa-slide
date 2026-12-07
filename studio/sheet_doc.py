@@ -5,8 +5,9 @@
  · fill("#RRGGBB" | "#RRGGBBAA") · line(null = 선 없음 | {c, w(pt 0~20), dash: solid | dash | dot}) · rot(도) · radius(px ≥ 0 · rect | round) · shadow(true | {blur, dx, dy, color, alpha} px - shape_style.check_shadow) · text(글)
  · flip(true · 선·화살표). 선·화살표는 채움·회전·모서리·그림자·글이 없고 w·h 는 한쪽이 0 이어도 된다(둘 다 0 은 안 됨).
 그림(type image · 옛 문서의 type 없는 항목)은 테두리 border({c: #RRGGBB | #RRGGBBAA, w(pt 0 < w ≤ 20), dash} - 없으면 테두리 없음) · 그림자 shadow(도형과 같은 표기)
-· 효과 effect(round | circle | softEdge) · effectLevel(1 | 2 | 3 - shape_style.check_effect) · 자르기 crop([왼, 위, 오른, 아래] 비율 0~0.95 - shape_style.check_crop)만 검사하고,
-모르는 종류는 검사하지 않는다(전부터 있던 문서를 막지 않는다). 도형의 모르는 필드도 막지 않는다(border · effect · crop 은 그림 것이라 거절).
+· 효과 effect(round | circle | softEdge) · effectLevel(1 | 2 | 3 - shape_style.check_effect) · 자르기 crop([왼, 위, 오른, 아래] 비율 0~0.95 - shape_style.check_crop)
+· 투명도 opacity(0~1 - 1 미만 = 그 불투명도 · shape_style.check_opacity)만 검사하고,
+모르는 종류는 검사하지 않는다(전부터 있던 문서를 막지 않는다). 도형의 모르는 필드도 막지 않는다(border · effect · crop · opacity 는 그림 것이라 거절).
 """
 import re
 
@@ -83,6 +84,8 @@ def check_shape(d, where):
         return f"{w}: effect 는 그림만(도형에는 쓰지 않는다)"
     if "crop" in d:
         return f"{w}: crop 은 그림만(도형에는 쓰지 않는다)"
+    if "opacity" in d:
+        return f"{w}: opacity 는 그림만(도형의 투명도는 채움 · 선 색 #RRGGBBAA)"
     return None
 
 
@@ -114,6 +117,10 @@ def validate(deck):
                         return e
                 if d.get("type") in (None, "image") and "crop" in d:  # 그림 자르기 - 페이지 그림 개체 · 슬라이드 그림과 같은 표기
                     e = shape_style.check_crop(d, f"{where} 그림 {d.get('id') or '(id 없음)'}")
+                    if e:
+                        return e
+                if d.get("type") in (None, "image") and "opacity" in d:  # 그림 투명도 - 페이지 그림 개체 · 슬라이드 그림과 같은 표기
+                    e = shape_style.check_opacity(d, f"{where} 그림 {d.get('id') or '(id 없음)'}")
                     if e:
                         return e
                 continue

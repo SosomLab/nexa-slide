@@ -2065,7 +2065,7 @@
         <label>기준</label><div>${o.rel === "para" ? "문단(문단을 따라 움직임)" : "쪽"} <span class="hint">· mm</span></div>
         <label>회전(°)</label>${num("rot", o.rot || 0, 1)}
         <label>투명도(%)</label>${num("opacity", typeof o.opacity === "number" ? Math.round((1 - o.opacity) * 100) : 0, 5)}
-        ${NexaShape.rows(o, { kind: "image", tokens: [["accent", "강조"]] })}
+        ${NexaShape.rows(o, { kind: "image", tokens: [["accent", "강조"]], alt: true })}
         <div class="full"><button class="chip sm" data-po-more="1">더 보기(메뉴)…</button> <button class="chip sm" data-po-del="1">지우기</button></div>
         <div class="full hint">끌어서 옮기고 모서리로 크기를 바꿉니다(비율 유지 · Shift 로 풀기). 글 뒤의 그림은 Alt+누르기로 고릅니다.</div></div></div>`;
     } else if (o) {

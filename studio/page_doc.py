@@ -29,6 +29,7 @@ LIST_KINDS = ("bullet", "number", "check")
 #   그림 개체 {type: "image", src, …, border?: {c, w(pt), dash}} - 테두리(없으면 테두리 없음 · shape_style.check_line)
 #     · effect?: "round" | "circle" | "softEdge" · effectLevel?: 1 | 2 | 3 - 그림 효과(슬라이드 그림과 같은 표기 · shape_style.check_effect · 도형에는 없다)
 #     · crop?: [왼, 위, 오른, 아래] 비율 0~0.95 - 그림 자르기(슬라이드 그림과 같은 표기 · shape_style.check_crop · 도형에는 없다)
+#     · opacity?: 0~1(1 미만 = 그 불투명도 · shape_style.check_opacity) · alt?: 글(대체 텍스트 - DOCX descr) - 그림 개체만
 OBJ_SHAPES = ("rect", "round", "ellipse", "line", "arrow", "bracket-l", "bracket-r", "brace-l", "brace-r")
 OBJ_LINES = ("line", "arrow")
 OBJ_DASH = ("solid", "dash", "dot")
@@ -475,7 +476,7 @@ def _check_objects(objs, anchor_ids, styles):
             return f"{w}: rot(도 · 시계 방향 · 선·화살표에는 쓰지 않는다)"
         if "radius" in o and (o.get("shape") not in ("rect", "round") or not num(o["radius"], 0, 1000)):
             return f"{w}: radius(mm 0~1000 · rect | round 만)"
-        if "opacity" in o and (not is_img or not num(o["opacity"], 0, 1)):
+        if "opacity" in o and (not is_img or shape_style.check_opacity(o)):  # 그림 투명도(0~1) - 시트 그림과 같은 검사(shape_style.check_opacity)
             return f"{w}: opacity(0~1 · 그림 개체만 - 도형의 투명도는 색 #RRGGBBAA)"
         if "shadow" in o:  # true | {blur, dx, dy, color, alpha}(px · shape_style.check_shadow - 슬라이드 · 시트와 같은 표기)
             if lined:

@@ -279,8 +279,7 @@ def _object_image(o, ctx):
     # 회전·그림자 - 도형(_object)과 같은 값(a:xfrm rot = 도 × 60000 · a:effectLst/a:outerShdw)
     rot = round(float(o.get("rot", 0)) % 360 * 60000)
     xattr = f' rot="{rot}"' if rot else ""
-    op = o.get("opacity")
-    amt = f'<a:alphaModFix amt="{round(float(op) * 100000)}"/>' if isinstance(op, (int, float)) and not isinstance(op, bool) and 0 <= op < 1 else ""  # 그림 투명도
+    amt = shape_style.alpha_mod_xml(o)  # 그림 투명도 - a:blip 안 a:alphaModFix(시트 XLSX 그림과 같은 글) · 없거나 1 이면 ""
     # 그림자 + 그림 효과 - 도형과 같은 그림자(shape_style.shadow_xml) 뒤에 부드러운 가장자리(a:softEdge) · 둥근 모서리 · 원은 prstGeom(슬라이드 그림 export_pptx.apply_effect 와 같은 값 ·
     #   수준 px 는 슬라이드와 같은 px(96dpi) - 개체 크기 mm 를 px 로 바꿔 adj 를 낸다) · 효과가 없으면 전과 같은 글
     eff, elv = o.get("effect"), o.get("effectLevel")

@@ -20,6 +20,10 @@
 그림 자르기(crop) 표기 - 슬라이드 그림과 같다(render.js elImage · export_pptx.do_image · page-render.js cropBox · cropImgCss · nexa-shape.js 자르기 칸):
     crop: [왼, 위, 오른, 아래] - 각 0 ~ 0.95 비율(숫자) · 왼 + 오른 < 1 · 위 + 아래 < 1 · 키 없음 = 자르지 않음(넷 다 0 이면 키를 지운다)
         원본 그림의 그 비율만큼을 잘라 내고 남은 부분을 상자에 채운다(PowerPoint crop · DrawingML a:srcRect 와 같은 뜻) - 페이지 · 시트 그림만(도형은 거절)
+
+그림 투명도(opacity) 표기 - 슬라이드 그림과 같다(page-render.js objectEl · sheet.js renderDrawings · nexa-shape.js 투명도 칸):
+    opacity: 숫자 0 이상 1 미만 = 그 불투명도(CSS opacity) · 1 또는 키 없음 = 불투명 - DrawingML a:blip 안 a:alphaModFix amt = round(opacity × 100000)
+        페이지 · 시트 그림만(도형은 거절 - 도형의 투명도는 색 #RRGGBBAA · check_opacity · alpha_mod_xml)
 """
 import math
 import re
@@ -229,6 +233,28 @@ def src_rect_xml(o):
         return ""
     l, t, r, b = (round(v * 100000) for v in c)
     return f'<a:srcRect l="{l}" t="{t}" r="{r}" b="{b}"/>'
+
+
+def _opacity_ok(v):
+    """그림 투명도 값으로 받는가 - 숫자(bool 아님) 0 ~ 1(1 = 불투명 · 적어도 된다)"""
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and 0 <= v <= 1
+
+
+def check_opacity(o, where=""):
+    """그림 투명도 opacity 검사 → 오류 글 또는 None(키가 없으면 None). where = 오류 글 앞에 붙일 자리.
+    숫자 0 ~ 1(0 이상 1 미만 = 그 투명도 · 1 = 불투명) - 페이지 그림 개체 · 시트 그림(도형은 부르는 쪽이 거절한다 - 도형의 투명도는 색 #RRGGBBAA)"""
+    if "opacity" not in o:
+        return None
+    if _opacity_ok(o["opacity"]):
+        return None
+    pre = f"{where}: " if where else ""
+    return f"{pre}opacity(0~1 · 그림 개체만 - 도형의 투명도는 색 #RRGGBBAA)"
+
+
+def alpha_mod_xml(o):
+    """그림 투명도 → <a:alphaModFix amt="…"/>(amt = round(opacity × 100000)) · 없거나 1(불투명)이면 "" - a:blip 안에 넣는다(DOCX · XLSX 그림 같은 글)"""
+    op = o.get("opacity") if isinstance(o, dict) else None
+    return f'<a:alphaModFix amt="{round(float(op) * 100000)}"/>' if isinstance(op, (int, float)) and not isinstance(op, bool) and 0 <= op < 1 else ""
 
 
 LN_DASH = {"dash": "dash", "dot": "sysDot"}  # 점선 표기 → DrawingML a:prstDash(DOCX 도형 선 · 그림 테두리 · XLSX 그림 테두리 같은 값)
