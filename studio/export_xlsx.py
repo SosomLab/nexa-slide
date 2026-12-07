@@ -566,6 +566,7 @@ def _export(deck, out, macros, tmp):
             if not p or not CELL.match(str(dr.get("at", ""))):
                 continue
             from PIL import Image
+            # 그림 테두리(border)는 아직 옮기지 않는다 - XlsxWriter insert_image 에 테두리 옵션이 없다(알려진 한계 · 다음 단계에 drawing XML 의 pic:spPr 에 a:ln 을 넣는다)
             iw, ih = Image.open(p).size
             r0, c0 = xl_cell_to_rowcol(dr["at"])
             ws.insert_image(r0, c0, str(p), {"x_offset": max(0, int(dr.get("dx", 0))), "y_offset": max(0, int(dr.get("dy", 0))),

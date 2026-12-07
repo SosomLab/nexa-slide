@@ -5,8 +5,12 @@
     "#RRGGBB" | "#RRGGBBAA"(끝 두 자리 = 불투명도) | 화면이 받는 색 이름(페이지 토큰)        단색
     {"gradient": {"angle": 도, "stops": [색, 색, …] 또는 [[위치 0~1, 색], …]}}              선형 그라데이션
         angle 0 = 왼 → 오 · 90 = 위 → 아래(시계 방향 - PowerPoint a:lin 과 같다) · 색만 적으면 고른 간격 · 정지점 2 ~ 8개
+
+그림 테두리(border) 표기 - 도형 선(line)과 같은 구조(nexa-shape.js bdash · bc · bw · balpha · page-render.js borderCss):
+    {"c": 색?, "w": 굵기 pt(0 < w ≤ 20)?, "dash": "solid" | "dash" | "dot"?}      필드가 없으면 테두리 없음(도형 line 과 반대)
 """
 MAX_STOPS = 8
+DASHES = ("solid", "dash", "dot")
 
 
 def _num(v):
@@ -53,6 +57,22 @@ def check_fill(v, color_ok):
     for _, c in g[1]:
         if not color_ok(c):
             return "fill.gradient.stops 의 색이 맞지 않다"
+    return None
+
+
+def check_line(v, color_ok):
+    """테두리/선 값({c, w, dash}) 검사 → 오류 글 또는 None. color_ok(색 글) → 그 화면이 받는 색인가 · 모르는 키는 거절"""
+    if not isinstance(v, dict):
+        return "{c, w(pt), dash} 객체여야 한다"
+    extra = set(v) - {"c", "w", "dash"}
+    if extra:
+        return f"모르는 키 {', '.join(sorted(extra))}(c · w · dash 만)"
+    if "c" in v and (not isinstance(v["c"], str) or not color_ok(v["c"])):
+        return "c 의 색이 맞지 않다"
+    if "w" in v and (not _num(v["w"]) or not 0 < v["w"] <= 20):
+        return "w = 굵기 pt(0 < w ≤ 20)"
+    if "dash" in v and v["dash"] not in DASHES:
+        return f"dash = {' | '.join(DASHES)}"
     return None
 
 

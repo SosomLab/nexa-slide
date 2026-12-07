@@ -26,6 +26,7 @@ LIST_KINDS = ("bullet", "number", "check")
 #   자리는 그 문단이 놓인 쪽의 왼쪽 위(rel "page") 또는 그 문단의 왼쪽 위(rel "para")에서 잰 x·y(mm). 문단이 다른 쪽으로 가면 따라간다.
 #   {id, type: "shape", shape, anchor, rel, x, y, w, h, fill?, line?: {c, w(pt), dash}|None, flip?(선이 오른쪽 위로), z?: "front"|"behind",
 #    blocks?: 안의 글(문단들 - 선에는 없다), valign?: "top"|"middle"|"bottom", pad?(mm)}
+#   그림 개체 {type: "image", src, …, border?: {c, w(pt), dash}} - 테두리(없으면 테두리 없음 · shape_style.check_line)
 OBJ_SHAPES = ("rect", "round", "ellipse", "line", "arrow", "bracket-l", "bracket-r", "brace-l", "brace-r")
 OBJ_LINES = ("line", "arrow")
 OBJ_DASH = ("solid", "dash", "dot")
@@ -442,6 +443,12 @@ def _check_objects(objs, anchor_ids, styles):
         ln = o.get("line")
         if ln is not None and (not isinstance(ln, dict) or ("c" in ln and not isinstance(ln["c"], str)) or ("w" in ln and not num(ln["w"], 0, 20)) or ln.get("dash", "solid") not in OBJ_DASH):
             return f"{w}: line = {{c, w(pt 0~20), dash: {' | '.join(OBJ_DASH)}}}"
+        if "border" in o:  # 그림 테두리 - 그림 개체만(도형은 line) · 구조는 line 과 같다(shape_style.check_line)
+            if not is_img:
+                return f"{w}: border 는 그림 개체만(도형의 선은 line)"
+            be = shape_style.check_line(o["border"], lambda c: bool(c))  # 색(글 - 토큰 · #색)
+            if be:
+                return f"{w}: border: {be}"
         if o.get("z", "front") not in ("front", "behind"):
             return f"{w}: z = front | behind"
         if o.get("valign", "top") not in ("top", "middle", "bottom"):

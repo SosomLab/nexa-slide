@@ -264,6 +264,13 @@
     const a = +f.gradient.angle;
     return { angle: isFinite(a) ? ((a % 360) + 360) % 360 : 0, stops: stops.sort((p, q) => p[0] - q[0]) };
   }
+  /** 그림 테두리(border { c, w(pt), dash } - nexa-shape.js · shape_style.check_line 과 같은 표기) → 인라인 CSS 글("" = 없음). 상자 안쪽에 그린다(border-box - 크기가 변하지 않는다).
+   *  unit "mm"(페이지 · 1pt = 0.3528mm) | "px"(시트 · 1pt = 96/72px) · 색은 safeColor(토큰 · #RRGGBBAA 의 투명도 그대로 · 기본 #333333) */
+  function borderCss(b, ctx = {}, unit = "mm") {
+    if (!b || typeof b !== "object") return "";
+    const w = typeof b.w === "number" && b.w > 0 ? Math.min(b.w, 20) : 1, len = unit === "px" ? f2(w * 96 / 72) + "px" : f2(w * PT) + "mm";
+    return `box-sizing:border-box;border:${len} ${b.dash === "dash" ? "dashed" : b.dash === "dot" ? "dotted" : "solid"} ${safeColor(b.c, ctx || {}, "#333333")}`;
+  }
   let GRAD_SEQ = 0;  // 그라데이션 정의의 id(문서 안에서 겹치지 않게)
   /** 개체의 모양 → SVG 글(단위 mm). 선 = 기본 1pt #333(line: null 이면 없음) · 채움은 닫힌 도형만 */
   function objectSvg(o, ctx = {}) {
@@ -306,6 +313,7 @@
     if (o.type === "image") {  // 떠 있는 그림 - 상자를 그림으로 채운다(자리·크기·앞뒤는 도형과 같다)
       el.className = "pg-obj image";
       const img = d.createElement("img"); img.src = ctx.asset ? ctx.asset(o.src) : o.src; img.alt = o.alt || ""; img.draggable = false; el.appendChild(img);
+      const bcss = borderCss(o.border, ctx, "mm"); if (bcss) img.style.cssText = bcss;  // 그림 테두리 - 상자 안쪽(크기 그대로)
       // 그림 개체의 회전·그림자 - 도형과 같은 필드 · 같은 방식(상자를 통째로 돌린다 · 그림에 drop-shadow)
       const irot = typeof o.rot === "number" && o.rot % 360 ? o.rot : 0;
       if (irot) { el.style.transform = `rotate(${f2(irot)}deg)`; el.style.transformOrigin = "50% 50%"; el.dataset.rot = String(f2(irot)); }
@@ -408,5 +416,5 @@
 `;
   function injectCss(d) { d = d || document; if (d.getElementById("pg-css")) return; const s = d.createElement("style"); s.id = "pg-css"; s.textContent = CSS; d.head.appendChild(s); }
 
-  root.NexaPage = { SIZES, LIST_INDENT, pageBox, colRatio, styleOf, numberLabel, markers, blockCss, decorate, tableGrid, tableClass, tableLook, rowLook, bandOf, cellLook, reserveOf, applyReserve, floatOf, applyFloat, roman, endnoteList, fillEndnotes, blockEl, objectSvg, objectEl, renderInto, CSS, injectCss };
+  root.NexaPage = { SIZES, LIST_INDENT, pageBox, colRatio, styleOf, numberLabel, markers, blockCss, decorate, tableGrid, tableClass, tableLook, rowLook, bandOf, cellLook, reserveOf, applyReserve, floatOf, applyFloat, roman, endnoteList, fillEndnotes, blockEl, objectSvg, borderCss, objectEl, renderInto, CSS, injectCss };
 })(typeof window !== "undefined" ? window : globalThis);
