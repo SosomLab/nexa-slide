@@ -21,6 +21,8 @@
 
 환경 변수 `NEXA_SLIDE_EXPERIMENTAL=<이름>[,…]`(끄기는 `-<이름>`)는 기능 켜고 끄기를 작업 공간 설정보다 먼저 정한다 — 예: `NEXA_SLIDE_EXPERIMENTAL=-page` 로 서버를 띄우면 페이지 문서를 만들 수 없다([아래 `experimental`](#nexa-slidejson), [pages.md](pages.md)).
 
+환경 변수 `NEXA_SLIDE_NO_OFFICE=1` 이면 XLSX 가져오기가 Excel(COM)로 그림·도형을 떠내지 않고 Excel 이 없을 때와 같은 길(파일 안 그림)로 간다(`sheet_theme.export_shapes` - 0.25.170). AI 세션의 탐침·자동 시험이 사용자 화면에 Excel 을 띄우지 않게 할 때 건다. 지금은 이 한 곳만 막는다 - 페이지 PDF 내보내기(Word) · PPTX 렌더(PowerPoint) 같은 다른 Office 경로는 그대로다.
+
 작업 공간 밖의 **전역(사용자) 설정** `settings.json` 의 키 목록은 [home.md](home.md#사용자-설정) — 허브 인증·로그(`sessionDays`·`publicHosts`·`accessLogDays`·`accessLogStatic`)와 보기 전용 공유 링크(`shareMaxDays` 기본 90 · `shareCreate` `any`/`admin`)는 [auth.md](auth.md).
 
 ## `nexa-slide.json`
