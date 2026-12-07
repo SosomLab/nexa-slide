@@ -463,8 +463,12 @@ def _check_objects(objs, anchor_ids, styles):
             return f"{w}: radius(mm 0~1000 · rect | round 만)"
         if "opacity" in o and (not is_img or not num(o["opacity"], 0, 1)):
             return f"{w}: opacity(0~1 · 그림 개체만 - 도형의 투명도는 색 #RRGGBBAA)"
-        if "shadow" in o and (o["shadow"] is not True or lined):
-            return f"{w}: shadow = true(선·화살표에는 쓰지 않는다)"
+        if "shadow" in o:  # true | {blur, dx, dy, color, alpha}(px · shape_style.check_shadow - 슬라이드 · 시트와 같은 표기)
+            if lined:
+                return f"{w}: shadow 는 선·화살표에는 쓰지 않는다"
+            se = shape_style.check_shadow(o["shadow"], w)
+            if se:
+                return se
         if "blocks" in o:
             if o["shape"] in OBJ_LINES:
                 return f"{w}: 선에는 글을 넣을 수 없다"

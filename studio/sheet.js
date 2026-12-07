@@ -1070,7 +1070,8 @@
     if (lined && d.flip) o.flip = true;
     if (typeof d.radius === "number") o.radius = d.radius * PX_MM;
     let svg = window.NexaPage ? NexaPage.objectSvg(o, {}) : "";
-    svg = svg.replace(/^<svg /, '<svg preserveAspectRatio="none" ' + (d.shadow === true ? 'style="filter:drop-shadow(2px 3px 3px rgba(0,0,0,.3))" ' : ""));
+    const shf = d.shadow && window.NexaPage ? NexaPage.shadowCss(d.shadow) : "";  // 그림자 - 페이지 개체와 같은 공용 규칙(true = 전과 같은 고정 값 · 객체 = {blur, dx, dy, color, alpha} px)
+    svg = svg.replace(/^<svg /, '<svg preserveAspectRatio="none" ' + (shf ? `style="filter:${esc(shf)}" ` : ""));
     if (lined) {  // 선·화살표 - SVG 를 사방으로 여유(선 굵기의 4배 · 적어도 12px)를 둔 상자로 그린다: 높이·폭이 0 이어도 뷰포트가 0 이 아니게(0 이면 Chrome 이 안 그린다). 좌표는 그대로
       const lw = d.line && typeof d.line.w === "number" ? d.line.w : 1, pp = Math.max(12, Math.ceil(lw * 96 / 72 * 4)), pm = pp * PX_MM, r3 = (v) => Math.round(v * 1000) / 1000;
       svg = svg.replace(/^<svg [^>]*>/, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${r3(-pm)} ${r3(-pm)} ${r3(w * PX_MM + 2 * pm)} ${r3(h * PX_MM + 2 * pm)}" aria-hidden="true" style="left:${-pp}px;top:${-pp}px;width:${w + 2 * pp}px;height:${h + 2 * pp}px">`);
@@ -1098,7 +1099,8 @@
       if (d.type === "shape") { out.push(shapeHtml(d, drawId(d, i), x, y)); continue; }
       const src = assetUrl(d.src); if (!src) continue;
       const id = drawId(d, i);
-      out.push(`<img class="drw" data-did="${esc(id)}" src="${esc(src)}" alt="${esc(d.alt || id)}" title="그림 ${esc(id)} - 누르면 고르기(Ctrl·Shift = 여럿) · 요청 대상" draggable="false" style="left:${x}px;top:${y}px;width:${+d.w || 120}px;height:${+d.h || 60}px${d.border && window.NexaPage ? ";" + esc(NexaPage.borderCss(d.border, {}, "px")) : ""}">`);  // 그림 테두리 - 페이지 그림 개체와 같은 공용 규칙(상자 안쪽 · 1pt = 96/72px)
+      const ishf = d.shadow && window.NexaPage ? NexaPage.shadowCss(d.shadow) : "";  // 그림 그림자 - 도형·페이지 그림 개체와 같은 공용 규칙
+      out.push(`<img class="drw" data-did="${esc(id)}" src="${esc(src)}" alt="${esc(d.alt || id)}" title="그림 ${esc(id)} - 누르면 고르기(Ctrl·Shift = 여럿) · 요청 대상" draggable="false" style="left:${x}px;top:${y}px;width:${+d.w || 120}px;height:${+d.h || 60}px${d.border && window.NexaPage ? ";" + esc(NexaPage.borderCss(d.border, {}, "px")) : ""}${ishf ? ";filter:" + esc(ishf) : ""}">`);  // 그림 테두리 - 페이지 그림 개체와 같은 공용 규칙(상자 안쪽 · 1pt = 96/72px)
     }
     const box = $("#draws"); box.innerHTML = out.join("");
     if (S.drawSel) { const have = new Set((sh.drawings || []).map(drawId)); for (const id of [...S.drawSel]) if (!have.has(id)) S.drawSel.delete(id); if (!S.drawSel.size) S.drawSel = null; }

@@ -273,9 +273,6 @@ def export(deck, out, macros=True):
         return _export(deck, out, macros, tmp)
 
 
-_SHADOW = ('<a:effectLst><a:outerShdw blurRad="57150" dist="34343" dir="3378000" algn="ctr" rotWithShape="0"><a:srgbClr val="000000"><a:alpha val="30000"/></a:srgbClr></a:outerShdw></a:effectLst>')
-
-
 def _shape_sp(block, dr):
     """글 상자 하나(<xdr:sp>…</xdr:sp>)를 도형 dr 의 모양으로 고친 글 - 타원 · 둥근 모서리 · 회전 · 투명도 · 그림자(페이지 DOCX 와 같은 값)"""
     import re
@@ -312,7 +309,7 @@ def _shape_sp(block, dr):
             head = re.sub(r"<a:solidFill>.*?</a:solidFill>", lambda _m: gx, head, count=1, flags=re.S)
         else:
             head = alpha(head, dr.get("fill"))
-        block = head + alpha(line, ln.get("c")) + (_SHADOW if dr.get("shadow") is True else "") + tail
+        block = head + alpha(line, ln.get("c")) + shape_style.shadow_xml(dr.get("shadow")) + tail
     return block
 
 
@@ -348,13 +345,18 @@ def _pic_border_rgb(c):
 def _shape_fx(out, shapes, pics=()):
     """닫힌 xlsx 의 drawing XML 을 고친다(XlsxWriter 가 못 쓰는 것):
     · 글 상자(xdr:sp)를 쓴 순서대로 도형 모양으로 - 글 상자 수가 도형 수와 다르면(예상 밖) 도형은 고치지 않는다.
-    · 그림(xdr:pic)에 테두리(border → pic 의 spPr 안 a:ln) - pics = 넣은 그림(insert_image 순서 · 테두리 없는 그림도)과 xdr:pic 을 순서로 짝짓는다
+    · 그림(xdr:pic)에 테두리 · 그림자(border → pic 의 spPr 안 a:ln · shadow → 그 뒤 a:effectLst - DrawingML 순서 xfrm, prstGeom, ln, effectLst)
+      - pics = 넣은 그림(insert_image 순서 · 테두리·그림자 없는 그림도)과 xdr:pic 을 순서로 짝짓는다
       (번호순 drawing 파일 = 탭 순서 · 한 drawing 안에서는 넣은 순서이고 그림이 도형보다 먼저). xdr:pic 수가 넣은 그림 수와 다르면 그림은 고치지 않는다.
     고칠 것이 없으면 파일을 다시 쓰지 않는다."""
     import io
     import zipfile
     pics = list(pics)
-    bordered = any(isinstance(d.get("border"), dict) for d in pics)
+
+    def pic_add(d):  # 그림 spPr 끝에 붙일 글 - 테두리(a:ln) 다음 그림자(a:effectLst) · 둘 다 없으면 ""
+        bd = d.get("border")
+        return (shape_style.line_xml(bd, _pic_border_rgb) if isinstance(bd, dict) else "") + shape_style.shadow_xml(d.get("shadow"))
+    bordered = any(pic_add(d) for d in pics)  # 테두리 또는 그림자가 있는 그림이 있다
     if not shapes and not bordered:
         return
     data = Path(out).read_bytes()
@@ -380,22 +382,22 @@ def _shape_fx(out, shapes, pics=()):
         except Exception as e:  # 예상 밖의 구조 - 도형은 고치지 않는다(사각형 글 상자로 남는다)
             print(f"[export_xlsx] 도형 모양을 고치지 못했다(사각형 글 상자로 둔다): {type(e).__name__}: {e}", file=sys.stderr)
     pic = re.compile(r"<xdr:pic>.*?</xdr:pic>", re.S)
-    if bordered and sum(len(pic.findall(t)) for t in fixed.values()) == len(pics):  # 그림 테두리
+    if bordered and sum(len(pic.findall(t)) for t in fixed.values()) == len(pics):  # 그림 테두리 · 그림자
         it2 = iter(pics)
 
         def one_pic(m):
             if "<xdr:pic>" not in m.group(1):
                 return m.group(0)
-            bd = next(it2).get("border")
-            if not isinstance(bd, dict):
+            add = pic_add(next(it2))
+            if not add:
                 return m.group(0)
-            return pic.sub(lambda g: g.group(0).replace("</xdr:spPr>", shape_style.line_xml(bd, _pic_border_rgb) + "</xdr:spPr>", 1), m.group(0), count=1)
+            return pic.sub(lambda g: g.group(0).replace("</xdr:spPr>", add + "</xdr:spPr>", 1), m.group(0), count=1)
         try:
             done = {n: anchor.sub(one_pic, t) for n, t in fixed.items()}
             if next(it2, None) is None:  # 그림이 남았다 = 앵커와 어긋남(그림 앵커가 twoCellAnchor 가 아니다 등) → 그림은 고치지 않는다
                 fixed, changed = done, True
         except Exception as e:  # 예상 밖의 구조 - 그림 테두리는 빠진다
-            print(f"[export_xlsx] 그림 테두리를 넣지 못했다(테두리 없이 둔다): {type(e).__name__}: {e}", file=sys.stderr)
+            print(f"[export_xlsx] 그림 테두리·그림자를 넣지 못했다(없이 둔다): {type(e).__name__}: {e}", file=sys.stderr)
     if not changed:
         zin.close()
         return
@@ -418,7 +420,7 @@ def _shape_rgb(c):
 
 def _export(deck, out, macros, tmp):
     shape_fx = []  # 내보낸 도형(쓴 순서) - 닫은 뒤 _shape_fx 가 drawing XML 을 고친다
-    pic_fx = []  # 넣은 그림(쓴 순서 · 테두리 없는 것도) - 닫은 뒤 _shape_fx 가 테두리 있는 그림에 a:ln 을 넣는다
+    pic_fx = []  # 넣은 그림(쓴 순서 · 테두리·그림자 없는 것도) - 닫은 뒤 _shape_fx 가 테두리·그림자 있는 그림에 a:ln · a:effectLst 를 넣는다
     import copy
     deck = copy.deepcopy(deck)
     sheet_calc.recalc(deck)  # 수식 계산값 캐시 - AI 세션이 f 만 쓴 칸도 뷰어·미리보기에서 0 이 아니라 값이 보이게(엑셀은 열 때 다시 계산)
@@ -602,7 +604,7 @@ def _export(deck, out, macros, tmp):
             r0, c0 = xl_cell_to_rowcol(dr["at"])
             ws.insert_image(r0, c0, str(p), {"x_offset": max(0, int(dr.get("dx", 0))), "y_offset": max(0, int(dr.get("dy", 0))),
                                               "x_scale": float(dr.get("w") or iw) / iw, "y_scale": float(dr.get("h") or ih) / ih, "object_position": 1})
-            pic_fx.append(dr)  # 그림 테두리(border) - XlsxWriter insert_image 에 테두리 옵션이 없어 닫은 뒤 _shape_fx 가 xdr:pic 의 spPr 에 a:ln 을 넣는다(테두리 없는 그림도 넣어 순서를 맞춘다)
+            pic_fx.append(dr)  # 그림 테두리(border) · 그림자(shadow) - XlsxWriter insert_image 에 옵션이 없어 닫은 뒤 _shape_fx 가 xdr:pic 의 spPr 에 a:ln · a:effectLst 를 넣는다(없는 그림도 넣어 순서를 맞춘다)
         for rng in merged.values():  # 값 없는 병합
             a, b = rng.split(":")
             (r1, c1), (r2, c2) = xl_cell_to_rowcol(a), xl_cell_to_rowcol(b)

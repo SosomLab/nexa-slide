@@ -1903,7 +1903,7 @@
     };
     document.addEventListener("pointerdown", down, true); document.addEventListener("mousedown", down, true);
   }
-  /** 도형의 모양 속성 칸(채움 · 선 · 회전 · 모서리 · 그림자)과 그림 개체의 테두리 칸 - 칸과 규칙은 공용(nexa-shape.js - 시트 도형 · 그림과 같은 것). 여기는 저장만(둘 다 data-po) */
+  /** 도형의 모양 속성 칸(채움 · 선 · 회전 · 모서리 · 그림자)과 그림 개체의 테두리 · 그림자 칸 - 칸과 규칙은 공용(nexa-shape.js - 시트 도형 · 그림과 같은 것). 여기는 저장만(둘 다 data-po) */
   function bindShapeProps() {
     NexaShape.bind($("#side"), {
       target: (el) => { const po = el.closest("[data-po]"); return po ? po.dataset.po : null; },
@@ -2060,7 +2060,6 @@
         <label>가로 위치</label>${num("x", r1(o.x))}<label>세로 위치</label>${num("y", r1(o.y))}<label>너비</label>${num("w", r1(o.w))}<label>높이</label>${num("h", r1(o.h))}
         <label>기준</label><div>${o.rel === "para" ? "문단(문단을 따라 움직임)" : "쪽"} <span class="hint">· mm</span></div>
         <label>회전(°)</label>${num("rot", o.rot || 0, 1)}
-        <label>그림자</label>${seg("po-shadow", [["", "없음"], ["1", "있음"]], o.shadow === true ? "1" : "")}
         <label>투명도(%)</label>${num("opacity", typeof o.opacity === "number" ? Math.round((1 - o.opacity) * 100) : 0, 5)}
         ${NexaShape.rows(o, { kind: "image", tokens: [["accent", "강조"]] })}
         <div class="full"><button class="chip sm" data-po-more="1">더 보기(메뉴)…</button> <button class="chip sm" data-po-del="1">지우기</button></div>
@@ -2134,7 +2133,6 @@
       });
       else if (d.poDash !== undefined) set({ line: d.poDash === "none" ? null : { ...(ln || {}), dash: d.poDash } });
       else if (d.poLw !== undefined) set({ line: { ...(ln || {}), w: +d.poLw } });
-      else if (d.poShadow !== undefined) set({ shadow: d.poShadow ? true : undefined });
       else if (d.poZ !== undefined) set({ z: d.poZ || undefined });
       else if (d.poMore) { const r = t.getBoundingClientRect(); return objMenu(id, { x: r.left, y: r.bottom }); }
       else if (d.poDel) changeObj(id, () => null);

@@ -271,6 +271,18 @@
     const w = typeof b.w === "number" && b.w > 0 ? Math.min(b.w, 20) : 1, len = unit === "px" ? f2(w * 96 / 72) + "px" : f2(w * PT) + "mm";
     return `box-sizing:border-box;border:${len} ${b.dash === "dash" ? "dashed" : b.dash === "dot" ? "dotted" : "solid"} ${safeColor(b.c, ctx || {}, "#333333")}`;
   }
+  /** 그림자(shadow - true | {blur, dx, dy, color, alpha} · px · 세 화면 같은 표기 = shape_style.py · nexa-shape.js) → CSS filter 값("" = 없음).
+   *  true = 전부터 쓰던 고정 글 그대로(번짐 6px · 2px, 3px · 검정 30%) · 객체 = 슬라이드 render.js shadowCss 와 같은 수식(drop-shadow(dx dy blur/2 rgba)) · 빠진 키는 기본값.
+   *  페이지 도형·그림 개체와 시트 도형·그림(sheet.js)이 같이 쓴다 */
+  const SHADOW_DEF = { blur: 6, dx: 2, dy: 3, color: "#000000", alpha: 0.3 };
+  function shadowCss(v) {
+    if (!v) return "";
+    if (v === true) return "drop-shadow(2px 3px 3px rgba(0,0,0,.3))";
+    if (typeof v !== "object") return "";
+    const n = (k) => (typeof v[k] === "number" && isFinite(v[k]) ? v[k] : SHADOW_DEF[k]);
+    const c = typeof v.color === "string" && /^#[0-9a-f]{6}$/i.test(v.color) ? v.color : SHADOW_DEF.color, h = c.slice(1);
+    return `drop-shadow(${n("dx")}px ${n("dy")}px ${n("blur") / 2}px rgba(${parseInt(h.slice(0, 2), 16)},${parseInt(h.slice(2, 4), 16)},${parseInt(h.slice(4, 6), 16)},${Math.max(0, Math.min(1, n("alpha")))}))`;
+  }
   let GRAD_SEQ = 0;  // 그라데이션 정의의 id(문서 안에서 겹치지 않게)
   /** 개체의 모양 → SVG 글(단위 mm). 선 = 기본 1pt #333(line: null 이면 없음) · 채움은 닫힌 도형만 */
   function objectSvg(o, ctx = {}) {
@@ -317,7 +329,7 @@
       // 그림 개체의 회전·그림자 - 도형과 같은 필드 · 같은 방식(상자를 통째로 돌린다 · 그림에 drop-shadow)
       const irot = typeof o.rot === "number" && o.rot % 360 ? o.rot : 0;
       if (irot) { el.style.transform = `rotate(${f2(irot)}deg)`; el.style.transformOrigin = "50% 50%"; el.dataset.rot = String(f2(irot)); }
-      if (o.shadow === true) img.style.filter = "drop-shadow(2px 3px 3px rgba(0,0,0,.3))";
+      if (o.shadow) img.style.filter = shadowCss(o.shadow);
       if (typeof o.opacity === "number" && o.opacity >= 0 && o.opacity < 1) img.style.opacity = String(f2(o.opacity));  // 투명도 - 슬라이드 그림의 opacity 와 같은 뜻
       return el;
     }
@@ -325,10 +337,10 @@
     el.innerHTML = objectSvg(o, ctx);
     // 회전(rot 도 · 시계 방향 · 가운데 기준) - 개체 상자(.pg-obj)를 통째로 돌린다: 도형 그림 · 안의 글 · 선택 테두리 · 손잡이가 같이 돈다.
     //   끌기 미리 보기는 이 회전에 옮김(translate)을 앞에 붙여 쓴다(page.js - data-rot 을 본다)
-    //   그림자(shadow) = 도형 그림에 drop-shadow(슬라이드 요소의 기본 그림자와 같은 값: 번짐 6px · 2px, 3px · 검정 30%)
+    //   그림자(shadow) = 도형 그림에 drop-shadow(shadowCss - true = 슬라이드 요소의 기본 그림자와 같은 값: 번짐 6px · 2px, 3px · 검정 30% · 객체 = 그 값)
     const rot = !OBJ_LINES.includes(o.shape) && typeof o.rot === "number" && o.rot % 360 ? o.rot : 0, svg = el.firstElementChild;
     if (rot) { el.style.transform = `rotate(${f2(rot)}deg)`; el.style.transformOrigin = "50% 50%"; el.dataset.rot = String(f2(rot)); }
-    if (svg && o.shadow === true && !OBJ_LINES.includes(o.shape)) svg.style.filter = "drop-shadow(2px 3px 3px rgba(0,0,0,.3))";
+    if (svg && o.shadow && !OBJ_LINES.includes(o.shape)) svg.style.filter = shadowCss(o.shadow);
     if (Array.isArray(o.blocks) && !OBJ_LINES.includes(o.shape)) {
       const t = d.createElement("div"); t.className = "pg-obj-text"; t.style.padding = (o.pad === undefined ? 1.5 : o.pad) + "mm";
       t.style.justifyContent = { middle: "center", bottom: "flex-end" }[o.valign] || "flex-start";
@@ -416,5 +428,5 @@
 `;
   function injectCss(d) { d = d || document; if (d.getElementById("pg-css")) return; const s = d.createElement("style"); s.id = "pg-css"; s.textContent = CSS; d.head.appendChild(s); }
 
-  root.NexaPage = { SIZES, LIST_INDENT, pageBox, colRatio, styleOf, numberLabel, markers, blockCss, decorate, tableGrid, tableClass, tableLook, rowLook, bandOf, cellLook, reserveOf, applyReserve, floatOf, applyFloat, roman, endnoteList, fillEndnotes, blockEl, objectSvg, borderCss, objectEl, renderInto, CSS, injectCss };
+  root.NexaPage = { SIZES, LIST_INDENT, pageBox, colRatio, styleOf, numberLabel, markers, blockCss, decorate, tableGrid, tableClass, tableLook, rowLook, bandOf, cellLook, reserveOf, applyReserve, floatOf, applyFloat, roman, endnoteList, fillEndnotes, blockEl, objectSvg, borderCss, shadowCss, objectEl, renderInto, CSS, injectCss };
 })(typeof window !== "undefined" ? window : globalThis);
