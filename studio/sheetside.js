@@ -78,6 +78,7 @@
         <label>크기</label><div class="two"><input type="number" min="8" data-d="w" value="${esc(+d.w || 120)}"><span>×</span><input type="number" min="8" data-d="h" value="${esc(+d.h || 60)}"></div>
         <label></label><label style="color:inherit"><input type="checkbox" data-d="lock" checked> 비율 고정</label>
         <label>대체 텍스트</label><input type="text" data-d="alt" value="${esc(d.alt || "")}" placeholder="그림 설명(엑셀 대체 텍스트)">
+        ${NexaShape.rows(d, { kind: "image" })}
         <label>순서</label>${ord}</div>
       <div class="row" style="margin-top:10px;gap:6px;flex-wrap:wrap"><button class="chip sm" data-da="natural" title="그림 파일의 원래 픽셀 크기로">원래 크기</button><button class="chip sm" data-da="dup">복제</button><button class="chip sm" data-da="req">이 그림에 요청</button><span style="flex:1"></span><button class="chip sm" data-da="del">지우기</button></div></div>`;
   }
@@ -241,7 +242,7 @@
       ...(src ? [{ label: "그림 새 탭에서 열기", act: () => window.open(src, "_blank") }] : []));
     x.openMenu({ x: e.clientX, y: e.clientY }, NexaShape.menu(d0, {
       kind: allShape ? "shape" : "image", rotate: allShape, title: one ? `${word} ${list[0][0]}` : `${word} ${list.length}개`,
-      set: (fn) => drawEdit((d) => { if (d.type !== "shape") return; const n = fn(d); for (const k of Object.keys(d)) delete d[k]; Object.assign(d, n); }),  // 고른 도형 모두에
+      set: (fn) => drawEdit((d) => { if (d.type !== "shape" && !NexaShape.canBorder(d)) return; const n = fn(d); if (n === d) return; for (const k of Object.keys(d)) delete d[k]; Object.assign(d, n); }),  // 고른 도형 모두에 · 그림은 테두리 항목만(공용 apply 가 못 고치는 값은 그대로 돌려준다)
       dup: () => drawAct("dup"), del: () => drawAct("del"), delLabel: one ? "지우기" : `지우기 (${list.length}개)`, order: drawOrder, extra,
       props: () => { document.body.classList.remove("noside"); showTab("props"); },
     }));
@@ -359,9 +360,9 @@
     const pp = $("#sp-props");
     pp.addEventListener("input", onPropsInput);
     pp.addEventListener("change", onPropsChange);
-    // 도형의 모양 속성 칸(채움 · 선 · 회전 · 모서리 · 그림자) - 칸과 규칙은 공용(nexa-shape.js - 페이지 도형과 같은 것). 여기는 저장만(고른 도형 하나)
+    // 도형의 모양 속성 칸(채움 · 선 · 회전 · 모서리 · 그림자)과 그림의 테두리 칸 - 칸과 규칙은 공용(nexa-shape.js - 페이지 도형 · 그림 개체와 같은 것). 여기는 저장만(고른 도형·그림 하나 · 실행 취소 한 단계)
     NexaShape.bind(pp, {
-      target: () => { const l = selDraws(); return l.length === 1 && l[0][1].type === "shape" ? l[0][0] : null; },
+      target: () => { const l = selDraws(); return l.length === 1 && (l[0][1].type === "shape" || NexaShape.canBorder(l[0][1])) ? l[0][0] : null; },
       set: (id, fn) => drawEdit((d) => { const n = fn(d); for (const k of Object.keys(d)) delete d[k]; Object.assign(d, n); }),
     });
     pp.addEventListener("click", onPropsClick);

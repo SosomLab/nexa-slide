@@ -17,6 +17,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common import OUT, load_deck, safe_id  # noqa: E402
+import shape_style  # noqa: E402
 import sheet_calc  # noqa: E402
 import sheet_theme  # noqa: E402
 import tmpfiles  # noqa: E402
@@ -304,7 +305,14 @@ def _shape_sp(block, dr):
     if i >= 0 and j >= 0:
         ln = dr.get("line") if isinstance(dr.get("line"), dict) else {}
         head, line, tail = block[:i], block[i:j + 7], block[j + 7:]
-        block = alpha(head, dr.get("fill")) + alpha(line, ln.get("c")) + (_SHADOW if dr.get("shadow") is True else "") + tail
+        grad = shape_style.gradient(dr.get("fill"))
+        gs = [(p,) + (_shape_rgb(c) or (None, 0)) for p, c in grad[1]] if grad else []
+        if grad and all(rgb for _, rgb, _ in gs):  # 단색 채움 조각을 그라데이션으로(투명도 % → a:alpha)
+            gx = shape_style.grad_fill_xml(grad[0], [(p, rgb[1:], f'<a:alpha val="{(100 - t) * 1000}"/>' if t else "") for p, rgb, t in gs])
+            head = re.sub(r"<a:solidFill>.*?</a:solidFill>", lambda _m: gx, head, count=1, flags=re.S)
+        else:
+            head = alpha(head, dr.get("fill"))
+        block = head + alpha(line, ln.get("c")) + (_SHADOW if dr.get("shadow") is True else "") + tail
     return block
 
 
@@ -539,7 +547,8 @@ def _export(deck, out, macros, tmp):
                 # 도형 → 글 상자(XlsxWriter 는 사각형 글 상자만 쓴다 - 둥근 모서리·타원·회전·그림자는 엑셀에서 사각형으로 보인다). 채움·선·글은 옮긴다
                 r0, c0 = xl_cell_to_rowcol(dr["at"])
                 ln = dr.get("line", {}) if "line" in dr else {}
-                fill = _shape_rgb(dr.get("fill"))
+                grad = shape_style.gradient(dr.get("fill"))  # 그라데이션 - 글 상자는 첫 색 단색으로 만들고 _shape_sp 가 a:gradFill 로 바꾼다
+                fill = _shape_rgb(grad[1][0][1] if grad else dr.get("fill"))
                 opt = {"width": max(8, int(dr.get("w") or 120)), "height": max(8, int(dr.get("h") or 60)), "x_offset": max(0, int(dr.get("dx", 0))), "y_offset": max(0, int(dr.get("dy", 0))),
                        "object_position": 1, "fill": {"color": fill[0], "transparency": fill[1]} if fill else {"none": True},
                        "align": {"vertical": "middle", "horizontal": "center"}}
@@ -557,6 +566,7 @@ def _export(deck, out, macros, tmp):
             if not p or not CELL.match(str(dr.get("at", ""))):
                 continue
             from PIL import Image
+            # 그림 테두리(border)는 아직 옮기지 않는다 - XlsxWriter insert_image 에 테두리 옵션이 없다(알려진 한계 · 다음 단계에 drawing XML 의 pic:spPr 에 a:ln 을 넣는다)
             iw, ih = Image.open(p).size
             r0, c0 = xl_cell_to_rowcol(dr["at"])
             ws.insert_image(r0, c0, str(p), {"x_offset": max(0, int(dr.get("dx", 0))), "y_offset": max(0, int(dr.get("dy", 0))),

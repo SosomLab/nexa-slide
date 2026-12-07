@@ -256,12 +256,36 @@
   const OBJ_CLOSED = ["rect", "round", "ellipse"], OBJ_LINES = ["line", "arrow"], PT = 0.3528;  // 1pt = 0.3528mm
   const safeColor = (c, ctx, dflt) => { const v = c && ctx.color ? ctx.color(c) : c; return typeof v === "string" && /^(#[0-9a-fA-F]{3,8}|[a-zA-Z]+|var\(--[\w-]+\))$/.test(v) ? v : dflt; };
   const f2 = (v) => Math.round(v * 100) / 100;
+  /** 그라데이션 채움({ gradient: { angle, stops } } - nexa-shape.js · shape_style.py 와 같은 표기) → { angle, stops: [[위치 0~1, 색], …] } · 아니면 null */
+  function gradOf(f) {
+    if (!f || typeof f !== "object" || !f.gradient || !Array.isArray(f.gradient.stops) || f.gradient.stops.length < 2) return null;
+    const raw = f.gradient.stops, n = raw.length, stops = [];
+    for (let i = 0; i < n; i++) { const s = raw[i]; if (typeof s === "string" && s) stops.push([i / (n - 1), s]); else if (Array.isArray(s) && isFinite(+s[0]) && typeof s[1] === "string" && s[1]) stops.push([Math.max(0, Math.min(1, +s[0])), s[1]]); else return null; }
+    const a = +f.gradient.angle;
+    return { angle: isFinite(a) ? ((a % 360) + 360) % 360 : 0, stops: stops.sort((p, q) => p[0] - q[0]) };
+  }
+  /** 그림 테두리(border { c, w(pt), dash } - nexa-shape.js · shape_style.check_line 과 같은 표기) → 인라인 CSS 글("" = 없음). 상자 안쪽에 그린다(border-box - 크기가 변하지 않는다).
+   *  unit "mm"(페이지 · 1pt = 0.3528mm) | "px"(시트 · 1pt = 96/72px) · 색은 safeColor(토큰 · #RRGGBBAA 의 투명도 그대로 · 기본 #333333) */
+  function borderCss(b, ctx = {}, unit = "mm") {
+    if (!b || typeof b !== "object") return "";
+    const w = typeof b.w === "number" && b.w > 0 ? Math.min(b.w, 20) : 1, len = unit === "px" ? f2(w * 96 / 72) + "px" : f2(w * PT) + "mm";
+    return `box-sizing:border-box;border:${len} ${b.dash === "dash" ? "dashed" : b.dash === "dot" ? "dotted" : "solid"} ${safeColor(b.c, ctx || {}, "#333333")}`;
+  }
+  let GRAD_SEQ = 0;  // 그라데이션 정의의 id(문서 안에서 겹치지 않게)
   /** 개체의 모양 → SVG 글(단위 mm). 선 = 기본 1pt #333(line: null 이면 없음) · 채움은 닫힌 도형만 */
   function objectSvg(o, ctx = {}) {
     const w = Math.max(o.w || 0, 0.01), h = Math.max(o.h || 0, 0.01), ln = o.line === null ? null : o.line || {};
     const sw = ln ? (ln.w === undefined ? 1 : ln.w) * PT : 0, stroke = ln && sw > 0 ? safeColor(ln.c, ctx, "#333333") : "none";
     const dash = !ln || !sw ? "" : ln.dash === "dash" ? ` stroke-dasharray="${f2(sw * 4)} ${f2(sw * 3)}"` : ln.dash === "dot" ? ` stroke-dasharray="${f2(sw)} ${f2(sw * 2)}"` : "";
-    const fill = OBJ_CLOSED.includes(o.shape) && o.fill ? safeColor(o.fill, ctx, "none") : "none";
+    let fill = "none", defs = "";
+    if (OBJ_CLOSED.includes(o.shape) && o.fill) {
+      const g = gradOf(o.fill);
+      if (g) {  // 선형 그라데이션 - 0 = 왼 → 오 · 90 = 위 → 아래(시계 방향 - 슬라이드 · PowerPoint 와 같다)
+        const id = "nxg" + (++GRAD_SEQ), a = g.angle * Math.PI / 180, dx = Math.cos(a) / 2, dy = Math.sin(a) / 2;
+        defs = `<defs><linearGradient id="${id}" x1="${f2(0.5 - dx)}" y1="${f2(0.5 - dy)}" x2="${f2(0.5 + dx)}" y2="${f2(0.5 + dy)}">${g.stops.map(([p, c]) => `<stop offset="${f2(p * 100)}%" stop-color="${safeColor(c, ctx, "#ffffff")}"/>`).join("")}</linearGradient></defs>`;
+        fill = `url(#${id})`;
+      } else if (typeof o.fill === "string") fill = safeColor(o.fill, ctx, "none");
+    }
     const at = `fill="${fill}" stroke="${stroke}" stroke-width="${f2(sw)}"${dash} stroke-linecap="round" stroke-linejoin="round"`, i = sw / 2;
     let body;
     if (o.shape === "rect" || o.shape === "round") { const r = typeof o.radius === "number" ? Math.max(0, Math.min(o.radius, Math.min(w, h) / 2)) : o.shape === "round" ? Math.min(w, h) / 6 : 0; body = `<rect x="${f2(i)}" y="${f2(i)}" width="${f2(Math.max(0, w - sw))}" height="${f2(Math.max(0, h - sw))}" rx="${f2(r)}" ${at}/>`; }
@@ -280,7 +304,7 @@
       body = `<path d="${d}" ${at}/>`;
       if (o.shape.endsWith("-r")) body = `<g transform="translate(${f2(w)},0) scale(-1,1)">${body}</g>`;
     }
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${f2(w)} ${f2(h)}" width="${f2(w)}mm" height="${f2(h)}mm" aria-hidden="true">${body}</svg>`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${f2(w)} ${f2(h)}" width="${f2(w)}mm" height="${f2(h)}mm" aria-hidden="true">${defs}${body}</svg>`;
   }
   /** 개체의 요소(자리는 부르는 쪽이 잡는다) - 모양(SVG) + 안의 글(.pg-obj-text > .pg-obj-body). ctx.noText 면 글은 그리지 않는다(편집기가 붙인다) */
   function objectEl(doc, o, ctx = {}) {
@@ -289,6 +313,7 @@
     if (o.type === "image") {  // 떠 있는 그림 - 상자를 그림으로 채운다(자리·크기·앞뒤는 도형과 같다)
       el.className = "pg-obj image";
       const img = d.createElement("img"); img.src = ctx.asset ? ctx.asset(o.src) : o.src; img.alt = o.alt || ""; img.draggable = false; el.appendChild(img);
+      const bcss = borderCss(o.border, ctx, "mm"); if (bcss) img.style.cssText = bcss;  // 그림 테두리 - 상자 안쪽(크기 그대로)
       // 그림 개체의 회전·그림자 - 도형과 같은 필드 · 같은 방식(상자를 통째로 돌린다 · 그림에 drop-shadow)
       const irot = typeof o.rot === "number" && o.rot % 360 ? o.rot : 0;
       if (irot) { el.style.transform = `rotate(${f2(irot)}deg)`; el.style.transformOrigin = "50% 50%"; el.dataset.rot = String(f2(irot)); }
@@ -391,5 +416,5 @@
 `;
   function injectCss(d) { d = d || document; if (d.getElementById("pg-css")) return; const s = d.createElement("style"); s.id = "pg-css"; s.textContent = CSS; d.head.appendChild(s); }
 
-  root.NexaPage = { SIZES, LIST_INDENT, pageBox, colRatio, styleOf, numberLabel, markers, blockCss, decorate, tableGrid, tableClass, tableLook, rowLook, bandOf, cellLook, reserveOf, applyReserve, floatOf, applyFloat, roman, endnoteList, fillEndnotes, blockEl, objectSvg, objectEl, renderInto, CSS, injectCss };
+  root.NexaPage = { SIZES, LIST_INDENT, pageBox, colRatio, styleOf, numberLabel, markers, blockCss, decorate, tableGrid, tableClass, tableLook, rowLook, bandOf, cellLook, reserveOf, applyReserve, floatOf, applyFloat, roman, endnoteList, fillEndnotes, blockEl, objectSvg, borderCss, objectEl, renderInto, CSS, injectCss };
 })(typeof window !== "undefined" ? window : globalThis);

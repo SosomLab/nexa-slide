@@ -1928,7 +1928,7 @@
     };
     document.addEventListener("pointerdown", down, true); document.addEventListener("mousedown", down, true);
   }
-  /** 도형의 모양 속성 칸(채움 · 선 · 회전 · 모서리 · 그림자) - 칸과 규칙은 공용(nexa-shape.js - 시트 도형과 같은 것). 여기는 저장만 */
+  /** 도형의 모양 속성 칸(채움 · 선 · 회전 · 모서리 · 그림자)과 그림 개체의 테두리 칸 - 칸과 규칙은 공용(nexa-shape.js - 시트 도형 · 그림과 같은 것). 여기는 저장만(둘 다 data-po) */
   function bindShapeProps() {
     NexaShape.bind($("#side"), {
       target: (el) => { const po = el.closest("[data-po]"); return po ? po.dataset.po : null; },
@@ -2087,6 +2087,7 @@
         <label>회전(°)</label>${num("rot", o.rot || 0, 1)}
         <label>그림자</label>${seg("po-shadow", [["", "없음"], ["1", "있음"]], o.shadow === true ? "1" : "")}
         <label>투명도(%)</label>${num("opacity", typeof o.opacity === "number" ? Math.round((1 - o.opacity) * 100) : 0, 5)}
+        ${NexaShape.rows(o, { kind: "image", tokens: [["accent", "강조"]] })}
         <div class="full"><button class="chip sm" data-po-more="1">더 보기(메뉴)…</button> <button class="chip sm" data-po-del="1">지우기</button></div>
         <div class="full hint">끌어서 옮기고 모서리로 크기를 바꿉니다(비율 유지 · Shift 로 풀기). 글 뒤의 그림은 Alt+누르기로 고릅니다.</div></div></div>`;
     } else if (o) {
