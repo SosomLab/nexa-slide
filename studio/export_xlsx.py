@@ -273,53 +273,10 @@ def export(deck, out, macros=True):
         return _export(deck, out, macros, tmp)
 
 
-LINE_SHAPES = ("line", "arrow")  # 선 · 화살표 도형(sheet_doc.LINES)
-
-
-def _line_ok(dr):
-    """선 · 화살표를 그릴 수 있나 - 화면(page-render.js objectSvg)이 아무것도 그리지 않는 것은 내보내지 않는다:
-    line 이 null(선 없음) · 굵기 0 이하/숫자 아님 · 길이 0(w · h 를 px 정수로 내린 것이 둘 다 0)"""
-    ln = dr.get("line", {})
-    if ln is None:
-        return False
-    ln = ln if isinstance(ln, dict) else {}
-    lw = ln.get("w", 1)
-    if not isinstance(lw, (int, float)) or isinstance(lw, bool) or not lw > 0:
-        return False
-    try:
-        w, h = int(max(0, float(dr.get("w") or 0))), int(max(0, float(dr.get("h") or 0)))
-    except (TypeError, ValueError):
-        return False
-    return bool(w or h)
-
-
-def _line_sp(block, dr):
-    """자리 표시 글 상자 하나(<xdr:sp>…</xdr:sp>) → 선 · 화살표 <xdr:cxnSp>(엑셀이 쓰는 '직선 연결선' 꼴). 자리(a:off) · 크기(a:ext)는 글 상자 것 그대로.
-    페이지 DOCX(export_docx._object)와 같은 규칙: prstGeom line(상자의 왼위 → 오른아래) · flip 이면 xfrm flipV(왼아래 → 오른위 - 화면 objectSvg 의 y1/y2 뒤바꿈) ·
-    채움 없음 · a:ln(굵기 pt × 12700 · 색 · 투명도 · 점선 = shape_style.line_xml) · 화살표면 a:ln 끝에 머리(shape_style.arrow_ends_xml - 시작 headEnd · 끝 tailEnd) ·
-    회전 · 그림자 · 글 없음(시트 선의 형식에 없다 - sheet_doc). 글 상자 구조가 예상과 다르면 그대로 돌려준다"""
-    cid = re.search(r'<xdr:cNvPr id="(\d+)"', block)
-    off = re.search(r'<a:off x="(-?\d+)" y="(-?\d+)"/>', block)
-    ext = re.search(r'<a:ext cx="(\d+)" cy="(\d+)"/>', block)
-    if not cid or not off or not ext:
-        return block
-    ln = dr.get("line") if isinstance(dr.get("line"), dict) else {}
-    line = shape_style.line_xml(ln, _pic_border_rgb)
-    if dr.get("shape") == "arrow":
-        line = line[:-len("</a:ln>")] + shape_style.arrow_ends_xml(dr) + "</a:ln>"
-    flip = ' flipV="1"' if dr.get("flip") else ""
-    name = ("Straight Arrow Connector " if dr.get("shape") == "arrow" else "Straight Connector ") + str(int(cid.group(1)) - 1)
-    return (f'<xdr:cxnSp macro=""><xdr:nvCxnSpPr><xdr:cNvPr id="{cid.group(1)}" name="{name}"/><xdr:cNvCxnSpPr/></xdr:nvCxnSpPr>'
-            f'<xdr:spPr><a:xfrm{flip}>{off.group(0)}{ext.group(0)}</a:xfrm><a:prstGeom prst="line"><a:avLst/></a:prstGeom><a:noFill/>{line}</xdr:spPr></xdr:cxnSp>')
-
-
 def _shape_sp(block, dr):
-    """글 상자 하나(<xdr:sp>…</xdr:sp>)를 도형 dr 의 모양으로 고친 글 - 타원 · 둥근 모서리 · 회전 · 투명도 · 그림자(페이지 DOCX 와 같은 값).
-    선 · 화살표는 _line_sp(글 상자를 xdr:cxnSp 로 바꾼다)"""
+    """글 상자 하나(<xdr:sp>…</xdr:sp>)를 도형 dr 의 모양으로 고친 글 - 타원 · 둥근 모서리 · 회전 · 투명도 · 그림자(페이지 DOCX 와 같은 값)"""
     import re
     shape = dr.get("shape")
-    if shape in LINE_SHAPES:
-        return _line_sp(block, dr)
     w, h = float(dr.get("w") or 120), float(dr.get("h") or 60)
     geom = None
     if shape == "ellipse":
@@ -388,7 +345,6 @@ def _pic_border_rgb(c):
 def _shape_fx(out, shapes, pics=()):
     """닫힌 xlsx 의 drawing XML 을 고친다(XlsxWriter 가 못 쓰는 것):
     · 글 상자(xdr:sp)를 쓴 순서대로 도형 모양으로 - 글 상자 수가 도형 수와 다르면(예상 밖) 도형은 고치지 않는다.
-      shapes 에는 선 · 화살표도 같은 순서로 들어 있다(자리 표시 글 상자 하나씩 - _line_sp 가 xdr:cxnSp 로 바꾼다).
     · 그림(xdr:pic)에 테두리 · 그림자 · 효과(border → pic 의 spPr 안 a:ln · shadow · effect softEdge → 그 뒤 a:effectLst · effect round · circle → prstGeom 교체
       - DrawingML 순서 xfrm, prstGeom, ln, effectLst) · 자르기(crop → blipFill 안 a:blip 뒤 · a:stretch 앞에 a:srcRect - shape_style.src_rect_xml)
       · 투명도(opacity → a:blip 안에 a:alphaModFix - shape_style.alpha_mod_xml · DOCX 그림과 같은 글)
@@ -641,16 +597,8 @@ def _export(deck, out, macros, tmp):
         if pr.get("fitWidth"):
             ws.fit_to_pages(int(pr["fitWidth"]), 0)
         for dr in t.get("drawings") or []:  # 셀에 고정한 그림(px)
-            if dr.get("type") == "shape" and dr.get("shape") in LINE_SHAPES:
-                # 선·화살표 - XlsxWriter 에 선 도형이 없어 같은 자리 · 크기의 빈 글 상자를 자리 표시로 넣고(앵커 = 닫힌 도형과 같은 계산),
-                # 닫은 뒤 _shape_fx 가 그 xdr:sp 를 선(xdr:cxnSp · prstGeom line · a:ln · 머리 · flipV - _line_sp)으로 바꾼다. 그릴 수 없는 선(굵기 0 · 길이 0 · 칸 주소 없음)은 건너뛴다
-                if _line_ok(dr) and CELL.match(str(dr.get("at", ""))):
-                    r0, c0 = xl_cell_to_rowcol(dr["at"])
-                    ws.insert_textbox(r0, c0, "", {"width": int(max(0, float(dr.get("w") or 0))), "height": int(max(0, float(dr.get("h") or 0))),
-                                                   "x_offset": max(0, int(dr.get("dx", 0))), "y_offset": max(0, int(dr.get("dy", 0))), "object_position": 1,
-                                                   "fill": {"none": True}, "line": {"none": True}})
-                    shape_fx.append(dr)  # 닫힌 도형과 같은 목록 · 같은 순서(xdr:sp 와 하나씩 짝)
-                continue
+            if dr.get("type") == "shape" and dr.get("shape") in ("line", "arrow"):
+                continue  # 선·화살표는 내보내지 않는다(XlsxWriter 에 선 도형이 없다 - 알려진 한계)
             if dr.get("type") == "shape" and CELL.match(str(dr.get("at", ""))):
                 # 도형 → 글 상자(XlsxWriter 는 사각형 글 상자만 쓴다 - 둥근 모서리·타원·회전·그림자는 엑셀에서 사각형으로 보인다). 채움·선·글은 옮긴다
                 r0, c0 = xl_cell_to_rowcol(dr["at"])
