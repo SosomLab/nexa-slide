@@ -432,7 +432,7 @@
   }
   /** 고른 칸들을 하나로 합친다 - 직사각형일 때만. 글은 왼쪽 위 칸에 차례로 모으고, 통째로 비게 된 행은 없앤다. 돌려주는 값 = 남은 칸 id(못 합치면 null) */
   function mergeRange(x, ids) {
-    const want = new Set(ids), bx = cellBoxes(x).filter((y) => want.has(y.c.id)); if (bx.length < 2) return null;
+    const want = new Set(ids), all = cellBoxes(x), bx = all.filter((y) => want.has(y.c.id)); if (bx.length < 2) return null;
     const r0 = Math.min(...bx.map((y) => y.r)), r1 = Math.max(...bx.map((y) => y.r + y.rs)), c0 = Math.min(...bx.map((y) => y.col)), c1 = Math.max(...bx.map((y) => y.col + y.cs));
     const first = bx.find((y) => y.r === r0 && y.col === c0);
     if (!first || bx.reduce((a, y) => a + y.cs * y.rs, 0) !== (r1 - r0) * (c1 - c0)) return null;
@@ -441,7 +441,11 @@
     if (!keep.blocks.length) keep.blocks = [newPara()];
     for (const row of x.rows) row.cells = row.cells.filter((c) => c === keep || !want.has(c.id));
     let rs = r1 - r0; const cs = c1 - c0;
-    for (let r = r1 - 1; r > r0; r--) if (!x.rows[r].cells.length) { x.rows.splice(r, 1); rs--; }
+    const out = all.filter((y) => !want.has(y.c.id) && y.rs > 1);  // 범위 밖의 세로 병합 칸 - 지우는 빈 행을 지나가면 같이 한 행 줄인다(안 줄이면 아래 행이 한 열씩 밀린다)
+    for (let r = r1 - 1; r > r0; r--) if (!x.rows[r].cells.length) {
+      for (const y of out) if (y.r < r && r < y.r + y.rs) { if (y.c.rowspan > 2) y.c.rowspan--; else delete y.c.rowspan; }
+      x.rows.splice(r, 1); rs--;
+    }
     if (cs > 1) keep.colspan = cs; else delete keep.colspan;
     if (rs > 1) keep.rowspan = rs; else delete keep.rowspan;
     return keep.id;
@@ -538,7 +542,7 @@
   function tAddRow(x, ri, d) {
     const at = ri + d, g = tableGrid(x); let covered = 0;
     for (let r = 0; r < at; r++) for (const y of g[r] || []) { const [cs, rs] = spanOf(y.c); if (r + rs > at) { y.c.rowspan = rs + 1; covered += cs; } }
-    x.rows.splice(at, 0, { id: rid("r"), cells: Array.from({ length: Math.max(1, x.cols.length - covered) }, newCell) });
+    x.rows.splice(at, 0, { id: rid("r"), cells: Array.from({ length: Math.max(0, x.cols.length - covered) }, newCell) });  // 모든 열이 덮였으면 칸 없는 행(예전에는 한 칸을 넣어 표가 한 열 넓어졌다)
     return x;
   }
   const tAddCol = (x, ci, d) => { x.cols.splice(ci + d, 0, x.cols[ci]); for (const r of x.rows) r.cells.splice(ci + d, 0, newCell()); return x; };
@@ -2526,7 +2530,7 @@
         if (S.csel) { clearCellRange(); renderProps(true); }
         const cells = [...e.target.closest("table").querySelectorAll(".pg-cell")].filter((c) => !c.closest("tr.pg-headrep")), k = cells.indexOf(e.target.closest(".pg-cell")) + (e.shiftKey ? -1 : 1);
         if (cells[k]) { cells[k].focus(); const r = document.createRange(); r.selectNodeContents(cells[k]); r.collapse(false); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(r); }
-        else if (!e.shiftKey && k >= cells.length) { const cc = curCell(); if (cc) { let nid = null; changeTable(cc.t.id, (x) => { tAddRow(x, x.rows.length - 1, 1); nid = x.rows[x.rows.length - 1].cells[0].id; return x; }); if (nid) focusCellEdge(nid, "start"); } }
+        else if (!e.shiftKey && k >= cells.length) { const cc = curCell(); if (cc) { let nid = null; changeTable(cc.t.id, (x) => { tAddRow(x, x.rows.length - 1, 1); nid = (x.rows[x.rows.length - 1].cells[0] || {}).id || null; return x; }); if (nid) focusCellEdge(nid, "start"); } }
       }
       else tableKey(e);
       return;
