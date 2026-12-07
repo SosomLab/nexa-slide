@@ -44,6 +44,7 @@ TESTS = [  # (이름, 실행, 설명, claude 필요)
     ("deck", [sys.executable, "deck_test.py"], "덱 관리(deck_admin) - 짧은 해시 id·복제·시작 덱·목록, /api/decks copy·start", False),
     ("merge", [sys.executable, "deckmerge_test.py"], "덱·시트 3-way 병합(deckmerge, 동시 편집 1단계) - 요소·속성·셀 단위, 삭제 대 수정, 순서, 수식 계산값 골든", False),
     ("mergesave", [sys.executable, "merge_save_test.py"], "병합 저장(PUT ?merge=1·save_deck) - 편집기 둘·AI 대 사람(사람 우선)·원장 evidence·--no-merge 409·no-base·시트 셀", False),
+    ("guard", [sys.executable, "guard_human_test.py"], "사람 변경 보호(server._guard_human · 4aefc50) - AI 가 요청 때 읽은 옛 내용으로 저장해도 그 뒤 사람이 고친 곳은 남고 AI 의 다른 변경은 들어감 · 요청 전 사람 변경 · force · 사람 저장 없음 · 같은 내용(13사례)", False),
     ("ops", [sys.executable, "deckops_test.py"], "작업(op) 저장(deckops, 동시 편집 3-4) - 저장본 → 지금 차이를 작업으로·남의 변경 위에 얹기(수정 > 삭제·되살리기·버리기) 골든 - 화면 nexa-merge.js 와 같음", False),
     ("sim", [sys.executable, "collab_sim.py", "--seed", "1"], "다중 창 시뮬레이터(collab_sim, 동시 편집 3-5) - 창 3개가 무작위 편집을 작업 저장·PUT 병합으로 섞어 보내도 자기 몫을 잃지 않고 같은 문서로 모임(덱·시트)", False),
     ("tmpfiles", [sys.executable, "tmpfiles_test.py"], "임시 파일(tmpfiles) - temp_dir·process_dir 정리, 엔진 이름·하루 넘은 것만 쓸어내기(다른 앱 nexa-* 제외), engine_tidy temp 범주, 상태 경고", False),

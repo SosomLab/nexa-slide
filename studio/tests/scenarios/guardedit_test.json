@@ -1,0 +1,84 @@
+{
+ "base": "http://127.0.0.1:5667",
+ "pages": [
+  {
+   "url": "/studio/index.html#zguardedit",
+   "wait": 3000,
+   "steps": [
+    {
+     "name": "슬라이드 글 e01 두 번 눌러 고치기 시작",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const MV=(type,X,Y,n)=>({method:'Input.dispatchMouseEvent',params:{type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:type==='mousePressed'?1:0,clickCount:n||1},wait:60}); const CEN=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; await until(()=>window.NexaStudioLink&&NexaStudioLink.S&&NexaStudioLink.S.deck&&q('#host .rs-el[data-id=e01]'),15000); const S=NexaStudioLink.S; const E=(id)=>S.deck.slides[0].elements.find(x=>x.id===id); const [X,Y]=CEN(q('#host .rs-el[data-id=e01]')); return JSON.stringify([MV('mouseMoved',X,Y),MV('mousePressed',X,Y,1),MV('mouseReleased',X,Y,1),MV('mousePressed',X,Y,2),MV('mouseReleased',X,Y,2)]);",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const MV=(type,X,Y,n)=>({method:'Input.dispatchMouseEvent',params:{type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:type==='mousePressed'?1:0,clickCount:n||1},wait:60}); const CEN=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; await until(()=>window.NexaStudioLink&&NexaStudioLink.S&&NexaStudioLink.S.deck&&q('#host .rs-el[data-id=e01]'),15000); const S=NexaStudioLink.S; const E=(id)=>S.deck.slides[0].elements.find(x=>x.id===id); await until(()=>S.editing,3000); return !!S.editing||'편집이 시작되지 않음';"
+    },
+    {
+     "name": "  (글 '사람이 친 글' 입력)",
+     "cdp": [
+      {
+       "method": "Input.insertText",
+       "params": {
+        "text": "사람이 친 글"
+       },
+       "wait": 300
+      }
+     ],
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const MV=(type,X,Y,n)=>({method:'Input.dispatchMouseEvent',params:{type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:type==='mousePressed'?1:0,clickCount:n||1},wait:60}); const CEN=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; await until(()=>window.NexaStudioLink&&NexaStudioLink.S&&NexaStudioLink.S.deck&&q('#host .rs-el[data-id=e01]'),15000); const S=NexaStudioLink.S; const E=(id)=>S.deck.slides[0].elements.find(x=>x.id===id); return /사람이 친 글/.test(S.editing&&S.editing.ed.innerText||'')||JSON.stringify((S.editing&&S.editing.ed.innerText)||null);"
+    },
+    {
+     "name": "  (고치는 사이 병합 저장이 끝난 것처럼 S.deck 이 새 객체로 바뀜 - e02 는 다른 저장이 고친 글)",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const MV=(type,X,Y,n)=>({method:'Input.dispatchMouseEvent',params:{type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:type==='mousePressed'?1:0,clickCount:n||1},wait:60}); const CEN=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; await until(()=>window.NexaStudioLink&&NexaStudioLink.S&&NexaStudioLink.S.deck&&q('#host .rs-el[data-id=e01]'),15000); const S=NexaStudioLink.S; const E=(id)=>S.deck.slides[0].elements.find(x=>x.id===id); const d=JSON.parse(JSON.stringify(S.deck)); d.slides[0].elements.find(x=>x.id==='e02').text='다른 저장의 글'; S.deck=d; await w(100); return !!S.editing||'편집이 끝나 버림';"
+    },
+    {
+     "name": "슬라이드 편집 끝(빈 곳 누름) → 친 글이 지금 문서의 e01 에 들어감(버려진 옛 요소에 쓰지 않음 · 4aefc50) · 다른 저장의 e02 는 그대로",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const MV=(type,X,Y,n)=>({method:'Input.dispatchMouseEvent',params:{type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:type==='mousePressed'?1:0,clickCount:n||1},wait:60}); const CEN=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; await until(()=>window.NexaStudioLink&&NexaStudioLink.S&&NexaStudioLink.S.deck&&q('#host .rs-el[data-id=e01]'),15000); const S=NexaStudioLink.S; const E=(id)=>S.deck.slides[0].elements.find(x=>x.id===id); const r=q('#host').getBoundingClientRect(); const X=r.right-6, Y=r.bottom-6; return JSON.stringify([MV('mouseMoved',X,Y),MV('mousePressed',X,Y,1),MV('mouseReleased',X,Y,1)]);",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const MV=(type,X,Y,n)=>({method:'Input.dispatchMouseEvent',params:{type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:type==='mousePressed'?1:0,clickCount:n||1},wait:60}); const CEN=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; await until(()=>window.NexaStudioLink&&NexaStudioLink.S&&NexaStudioLink.S.deck&&q('#host .rs-el[data-id=e01]'),15000); const S=NexaStudioLink.S; const E=(id)=>S.deck.slides[0].elements.find(x=>x.id===id); await until(()=>!S.editing,3000); await w(300); return (!S.editing&&E('e01').text==='사람이 친 글'&&E('e02').text==='다른 저장의 글')||JSON.stringify({ed:!!S.editing,e01:E('e01').text,e02:E('e02').text});"
+    },
+    {
+     "name": "  저장(Ctrl+S) → 서버 덱에도 친 글",
+     "cdp": [
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "s",
+        "code": "KeyS",
+        "windowsVirtualKeyCode": 83,
+        "modifiers": 2
+       },
+       "wait": 40
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "s",
+        "code": "KeyS",
+        "windowsVirtualKeyCode": 83,
+        "modifiers": 2
+       },
+       "wait": 800
+      }
+     ],
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const MV=(type,X,Y,n)=>({method:'Input.dispatchMouseEvent',params:{type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:type==='mousePressed'?1:0,clickCount:n||1},wait:60}); const CEN=(e)=>{ const r=e.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }; await until(()=>window.NexaStudioLink&&NexaStudioLink.S&&NexaStudioLink.S.deck&&q('#host .rs-el[data-id=e01]'),15000); const S=NexaStudioLink.S; const E=(id)=>S.deck.slides[0].elements.find(x=>x.id===id); const srv=async(id)=>(await (await fetch('/api/deck/'+id,{cache:'no-store'})).json()); let d; await until(async()=>{ d=await srv('zguardedit'); return d.slides[0].elements.find(x=>x.id==='e01').text==='사람이 친 글'; },6000); const s=d.slides[0].elements; return (s.find(x=>x.id==='e01').text==='사람이 친 글')||JSON.stringify(s.map(x=>[x.id,x.text]));"
+    }
+   ]
+  },
+  {
+   "url": "/studio/page.html?deck=zguardpage",
+   "wait": 3000,
+   "steps": [
+    {
+     "name": "페이지 (대조) 조합 없이 밖의 저장 → 4초 안에 따라옴(아래 '조합 중 그대로' 판정이 기다린 시간 안에 의미 있음)",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); await until(()=>window.NexaPageEditor&&NexaPageEditor.S&&NexaPageEditor.S.deck&&q('#ed [data-id=b02]'),15000); const S=NexaPageEditor.S; const TX=(id)=>(q('#ed [data-id='+id+']')||{}).textContent||''; const ext=async(t)=>{ const r=await fetch('/api/deck/zguardpage',{cache:'no-store'}); const d=await r.json(); d.blocks.find(b=>b.id==='b02').runs=[{t}]; const p=await fetch('/api/deck/zguardpage',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)}); return p.status; }; await w(800); const st=await ext('밖에서 먼저 고친 글'); await until(()=>TX('b02')==='밖에서 먼저 고친 글',4000); return (st<300&&TX('b02')==='밖에서 먼저 고친 글')||JSON.stringify({st,b02:TX('b02')});"
+    },
+    {
+     "name": "페이지 조합 시작(compositionstart) 상태에서 밖의 저장(b02 글 바꿈) → 다시 읽지 않음(S.version · 화면 b02 그대로 · 5fa4533)",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); await until(()=>window.NexaPageEditor&&NexaPageEditor.S&&NexaPageEditor.S.deck&&q('#ed [data-id=b02]'),15000); const S=NexaPageEditor.S; const TX=(id)=>(q('#ed [data-id='+id+']')||{}).textContent||''; const ext=async(t)=>{ const r=await fetch('/api/deck/zguardpage',{cache:'no-store'}); const d=await r.json(); d.blocks.find(b=>b.id==='b02').runs=[{t}]; const p=await fetch('/api/deck/zguardpage',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)}); return p.status; }; await w(800); const v0=S.version; q('#ed [data-id=b01]').dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true,data:''})); const st=await ext('밖에서 고친 글'); await w(4000); return (st<300&&S.version===v0&&TX('b02')==='밖에서 먼저 고친 글')||JSON.stringify({st,v0,v:S.version,b02:TX('b02')});"
+    },
+    {
+     "name": "  조합 끝(compositionend) → 밖의 저장을 따라옴(화면 b02 = 밖에서 고친 글)",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); await until(()=>window.NexaPageEditor&&NexaPageEditor.S&&NexaPageEditor.S.deck&&q('#ed [data-id=b02]'),15000); const S=NexaPageEditor.S; const TX=(id)=>(q('#ed [data-id='+id+']')||{}).textContent||''; q('#ed [data-id=b01]').dispatchEvent(new CompositionEvent('compositionend',{bubbles:true,data:''})); await until(()=>TX('b02')==='밖에서 고친 글',8000); return TX('b02')==='밖에서 고친 글'||JSON.stringify({v:S.version,b02:TX('b02')});"
+    }
+   ]
+  }
+ ]
+}
