@@ -25,13 +25,14 @@ sys.path.insert(0, str(HERE.parent))
 import tmpfiles  # noqa: E402
 TESTS = [  # (이름, 실행, 설명, claude 필요)
     ("i18n", ["node", "i18n_check.js"], "i18n.js 문법·중복 키·번역 표본", False),
+    ("keysi18n", ["node", "keys_i18n_check.js"], "단축키 도움말 표 조각(공용 · 시트 · 페이지 · 슬라이드)이 영어 사전(en.js + en.keys.js)으로 모두 바뀜 - PG-132", False),
     ("smoke", [sys.executable, "smoke_run.py"], "허브·Studio 헤드리스 클릭 스모크(데모 작업 공간 생성)", False),
     ("codex", [sys.executable, "codex_adapter_test.py"], "Codex 어댑터 - turn_cmd 인자·host 있는 실행 파일·windows.sandbox·{shell} 프롬프트(설치 불필요)", False),
     ("engcommit", [sys.executable, "engine_commit_test.py"], "엔진 세션 - 허브 대신 커밋(commit auto)·세션이 되돌린 open 은 다시 보내지 않음", False),
     ("pulse", [sys.executable, "pulse_test.py"], "처리 중 턴의 맥박(wsession.pulse) - 긴 도구 동안 지금 도구·경과·프로세스 생존(가짜 에이전트)", False),
     ("guard",[sys.executable, "settings_guard_test.py"], "paths.remember 가드 - 임시 폴더 작업 공간은 격리 없이는 최근 작업에 올리지 않음", False),
     ("reqcli", [sys.executable, "engine_request_cli_test.py"], "엔진 요청 CLI - --body-file/stdin·래퍼에 잘린 값 거부·applied --applied-commit·--reply-file", False),
-    ("regress", [sys.executable, "engine_regress_test.py"], "엔진 회귀(검증 ④) - 복제 엔진에서 변경 없음 0 · 토큰 변경 1(장별) · --allow · 깨진 덱 2 · 원본 불변", False),
+    ("regress", [sys.executable, "engine_regress_test.py"], "엔진 회귀(검증 ④) - 복제 엔진에서 변경 없음 0 · 토큰 변경 1(장별) · --allow · 깨진 덱 2 · 원본 불변 · 내장 xlsx 시각만 다르면 같음", False),
     ("wizard", [sys.executable, "template_wizard_test.py"], "회사 템플릿 마법사(0.22.26) - palette 파생·/api/project template·작업 공간 파일 3종·resolve_tokens·PPTX srgbClr·거부·금지 키·권한·git status 불변", False),
     ("e3", [sys.executable, "e3_manual_test.py"], "수동 엔진 세션(watch_engine_requests) 상태·거절", False),
     ("e4", [sys.executable, "e4_manual_stop_test.py"], "수동 세션 수명 - 파이프 닫힘·takeover·웹 끊기", False),
@@ -57,6 +58,7 @@ TESTS = [  # (이름, 실행, 설명, claude 필요)
     ("pageflow", ["node", "page_flow_check.js"], "페이지 쪽 나눔 계산 page-flow.js plan - 밀기·문단 줄 나눔·표 행 나눔·외톨이 줄 - 페이지 편집기 PG-102", False),
     ("nexadoc", ["node", "nexa_doc_check.js"], "문서 뼈대 nexa-doc.js - 자동 저장 상태기계(병합 저장·저장 중 더 고침·409·force·예약) - PG-109", False),
     ("nexaobjects", ["node", "nexa_objects_check.js"], "개체 조작 nexa-objects.js - 선택·이동·크기 계산 18사례(화면 미연결) - PG-112", False),
+    ("nexatable", ["node", "nexa_table_check.js"], "표 공용 계산 nexa-table.js - 탭 구분 글 쓰기·읽기 · HTML 표 칸 배치(병합) · 직렬화 18사례 - PG-134", False),
     ("nexafollow", ["node", "nexa_follow_check.js"], "밖의 변경 따라가기 NexaDoc.follower - 판 폴링·실시간 연결·재진입·지워진 문서 판정 계산 18사례(화면 미연결) - PG-109", False),
     ("nexahistory", ["node", "nexa_history_check.js"], "실행 취소·다시 실행 NexaDoc.history - snapshot·undo·redo·봉인 계산 16사례(화면 미연결) - PG-109", False),
     ("nexaexport", ["node", "nexa_export_check.js"], "내보내기 흐름 NexaExport - 진행 표시 · 두 번 누름 · before · onStatus · 실패 알림 · ⬇ 링크 · 받는 이름 18사례(DOM 없음) - PG-013", False),

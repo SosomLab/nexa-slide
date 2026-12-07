@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """엔진 요청 검증 ④(studio/engine_regress.py) - 0.22.24.
 격리된 사용자 설정 폴더와 엔진 **복제본**(git clone --shared, 저장소 밖)에서: (a) 변경 없음 → 0 · (b) 템플릿 토큰 하나를 바꾸면 그 덱의 모든 장이 unexpected → 1
-· (c) --allow 덱 → 0, --allow 덱:장 하나 → 여전히 1 · (d) 깨진 덱 JSON → failed·2 · (e) 원본 작업 공간 파일 mtime 불변 · (f) --json 구조 · (g) 사본이 지워진다.
+· (c) --allow 덱 → 0, --allow 덱:장 하나 → 여전히 1 · (d) 깨진 덱 JSON → failed·2 · (e) 원본 작업 공간 파일 mtime 불변 · (f) --json 구조 · (g) 사본이 지워진다 · (h) 차트 내장 xlsx 는 안의 만든 시각만 다르면 같다(a8c20dd).
 python-pptx 가 필요하다(없으면 SKIP)."""
 import json
 import os
@@ -132,6 +132,38 @@ check("(g) regress-* 사본이 지워졌다", not list(scratch.glob("regress-*")
 check("(g) 기준 엔진 engine-<해시>/ 는 남아 재사용", bool(list(scratch.glob("engine-*/studio/export_pptx.py"))))
 r = regress("--keep")
 check("(g) --keep 이면 사본이 남는다", r.returncode == 0 and bool(list(scratch.glob("regress-*"))))
+
+# (h) 차트 내장 xlsx(ppt/embeddings) - 안의 docProps/core.xml '만든 시각'만 다르면 같다 · 내용이 다르거나 못 읽으면 다르다(a8c20dd · 측정 결함 - viz-lab 덱이 초 경계에서 FAIL 하던 것)
+import io  # noqa: E402
+import zipfile  # noqa: E402
+sys.path.insert(0, str(STUDIO))
+import engine_regress  # noqa: E402
+
+
+def _xlsx(created, cell):
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, "w") as z:
+        z.writestr("docProps/core.xml", f'<?xml version="1.0"?><cp xmlns:d="x"><d:created>{created}</d:created></cp>')
+        z.writestr("xl/worksheets/sheet1.xml", f'<?xml version="1.0"?><worksheet><c><v>{cell}</v></c></worksheet>')
+    return b.getvalue()
+
+
+def _pptx(path, emb):
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("ppt/slides/slide1.xml", '<?xml version="1.0"?><sld/>')
+        z.writestr("ppt/embeddings/Microsoft_Excel_Sheet1.xlsx", emb)
+
+
+EMB = ROOT / "emb"
+EMB.mkdir(parents=True, exist_ok=True)
+for _name, _a, _b, _same in [("시각만 다름 = 같다", _xlsx("11:06:52Z", 1), _xlsx("11:06:53Z", 1), True),
+                             ("값이 다름 = 다르다", _xlsx("11:06:52Z", 1), _xlsx("11:06:52Z", 2), False),
+                             ("시각도 값도 다름 = 다르다", _xlsx("11:06:52Z", 1), _xlsx("11:06:53Z", 2), False),
+                             ("깨진 내장 파일 = 다르다", _xlsx("11:06:52Z", 1), b"not a zip", False)]:
+    _pptx(EMB / "a.pptx", _a)
+    _pptx(EMB / "b.pptx", _b)
+    _diff = engine_regress.compare(EMB / "a.pptx", EMB / "b.pptx")
+    check(f"(h) 내장 xlsx {_name}", (not _diff) == _same, str(_diff)[:300])
 
 print("\n실패:", ", ".join(FAILS) if FAILS else "없음")
 sys.exit(1 if FAILS else 0)

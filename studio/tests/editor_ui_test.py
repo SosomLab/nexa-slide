@@ -84,6 +84,11 @@ def fixture():
     decks["zzcmsheet"] = {"title": "공용 동작 시트", "kind": "sheet", "slides": [], "sheets": [{"id": "t01", "name": "S", "cells": {"A1": "제목", "A2": 1}}]}
     decks["zzcmpage"] = page_doc.new_page("zzcmpage", "공용 동작 페이지")
     decks["zzcmpage"]["blocks"] = [{"id": "b01", "type": "p", "runs": [{"t": "첫 문단"}]}, {"id": "b02", "type": "p", "runs": [{"t": "둘째 문단"}]}, {"id": "b03", "type": "p", "runs": [{"t": "셋째 문단"}]}]
+    # tblmerge_test - 슬라이드 표 병합(PG-134 2단계 · ba87668) · 셀 복사(77c35cd): T = 렌더 표 3×3 (1,1)-(2,2) 합침 · O = 표 객체 같은 꼴
+    decks["ztblmerge"] = {"title": "표 병합", "slides": [{"id": "s1", "elements": [
+        {"id": "T", "type": "table", "x": 40, "y": 60, "w": 380, "h": 180, "rows": [[f"{'abc'[c]}{r + 1}" for c in range(3)] for r in range(3)], "merge": [[1, 1, 2, 2]]},
+        {"id": "O", "type": "table-obj", "x": 520, "y": 60, "w": 380, "h": 180, "cols": [{"w": 1}] * 3,
+         "rows": [{"cells": ["a1", "b1", "c1"]}, {"cells": ["a2", {"v": "b2", "span": [2, 2]}, "c2"]}, {"cells": ["a3", "b3", "c3"]}]}]}]}
     decks["zcolortest"] = {"title": "글자별 색", "slides": [{"id": "s1", "elements": [  # textcolor_test - 글자별 색 · 공용 색 고르기 창(ea0091e · 92a0d30)
         {"id": "e01", "type": "text", "x": 60, "y": 40, "w": 700, "h": 60, "text": "가나다라마바사", "size": 28},
         {"id": "e02", "type": "rect", "x": 60, "y": 140, "w": 300, "h": 100, "text": "도형글", "fill": "surface-container"},

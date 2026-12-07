@@ -242,12 +242,12 @@ def shape_fx_check():
     # 도형이 없으면 zip 을 다시 쓰지 않는다 - 그림만 있는 문서 · 아무것도 없는 문서는 _shape_fx 전(XlsxWriter 출력)과 같은 바이트
     calls = []
     orig = export_xlsx._shape_fx
-    export_xlsx._shape_fx = lambda o, shapes: (calls.append(len(shapes)), orig(o, shapes))[1]
+    export_xlsx._shape_fx = lambda o, shapes, pics=(): (calls.append(len(shapes)), orig(o, shapes, pics))[1]
     try:
         plain = {"id": "pl", "title": "그림만", "kind": "sheet", "sheets": [{"id": "t1", "name": "가", "cells": {"A1": 1}, "drawings": [{"type": "image", "src": "assets/images/p.png", "at": "B2", "w": 40, "h": 20}]}]}
         export_xlsx.export(copy.deepcopy(plain), TMP / "pl.xlsx")
         b1 = (TMP / "pl.xlsx").read_bytes()
-        export_xlsx._shape_fx = lambda o, shapes: calls.append(-1)  # 고치는 단계를 빼고 쓴 것과 비교
+        export_xlsx._shape_fx = lambda o, shapes, pics=(): calls.append(-1)  # 고치는 단계를 빼고 쓴 것과 비교
         export_xlsx.export(copy.deepcopy(plain), TMP / "pl0.xlsx")
         b0 = (TMP / "pl0.xlsx").read_bytes()
     finally:
