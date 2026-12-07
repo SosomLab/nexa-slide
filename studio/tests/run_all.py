@@ -58,6 +58,7 @@ TESTS = [  # (이름, 실행, 설명, claude 필요)
     ("pageflow", ["node", "page_flow_check.js"], "페이지 쪽 나눔 계산 page-flow.js plan - 밀기·문단 줄 나눔·표 행 나눔·외톨이 줄 - 페이지 편집기 PG-102", False),
     ("nexadoc", ["node", "nexa_doc_check.js"], "문서 뼈대 nexa-doc.js - 자동 저장 상태기계(병합 저장·저장 중 더 고침·409·force·예약) - PG-109", False),
     ("nexaobjects", ["node", "nexa_objects_check.js"], "개체 조작 nexa-objects.js - 선택·이동·크기 계산 18사례(화면 미연결) - PG-112", False),
+    ("nexatable", ["node", "nexa_table_check.js"], "표 공용 계산 nexa-table.js - 탭 구분 글 쓰기·읽기 · HTML 표 칸 배치(병합) · 직렬화 18사례 - PG-134", False),
     ("nexafollow", ["node", "nexa_follow_check.js"], "밖의 변경 따라가기 NexaDoc.follower - 판 폴링·실시간 연결·재진입·지워진 문서 판정 계산 18사례(화면 미연결) - PG-109", False),
     ("nexahistory", ["node", "nexa_history_check.js"], "실행 취소·다시 실행 NexaDoc.history - snapshot·undo·redo·봉인 계산 16사례(화면 미연결) - PG-109", False),
     ("nexaexport", ["node", "nexa_export_check.js"], "내보내기 흐름 NexaExport - 진행 표시 · 두 번 누름 · before · onStatus · 실패 알림 · ⬇ 링크 · 받는 이름 18사례(DOM 없음) - PG-013", False),
