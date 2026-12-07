@@ -231,8 +231,74 @@ def _base_doc(i, v):
         return (BASES.get(i) or {}).get(v)
 
 
-def _meta(p, data):
-    return {"ver": ver(p), "size": len(data), "hash": ledger.sha256(data)}
+def _meta(p, data, obj=None):
+    """원장 after - 판 · 크기 · 해시 + 그 문서의 updated(AI 저장 보호가 '보낸 내용이 나온 판'을 찾는 열쇠 - _human_since)"""
+    m = {"ver": ver(p), "size": len(data), "hash": ledger.sha256(data)}
+    if isinstance(obj, dict) and isinstance(obj.get("updated"), str):
+        m["updated"] = obj["updated"]
+    return m
+
+
+def _human_since(i, request, updated):
+    """AI 저장이 바탕으로 삼은 때 뒤에 사람이(편집기) 저장한 원장 줄들 → (기준 시각 | None, 줄 목록 - 오래된 것부터).
+    두 기준 중 하나라도 걸리면 '뒤'다 - 요청 뒤에 사람이 고친 것 · AI 가 옛 내용을 읽어 둔 뒤에 사람이 고친 것을 둘 다 잡는다:
+      ① 요청을 만든 때(요청 id r<YYYYMMDDHHMMSS…>)보다 늦은 줄
+      ② 보낸 문서의 updated(그 내용이 나온 판의 저장 시각)를 남긴 원장 줄(after.updated 가 같은 첫 줄)보다 뒤의 줄
+         - 그 줄을 못 찾으면(예전 원장 · 서버 밖에서 쓴 판) 시각으로: updated + 2초(같은 저장의 원장 줄은 updated 보다 조금 늦게 찍힌다)보다 늦은 줄"""
+    ent = ledger.read(i)
+    t_req = t_upd = None
+    m = re.match(r"r(\d{14})(\d{0,3})", request or "")
+    if m:
+        try:
+            t_req = dt.datetime.strptime(m.group(1), "%Y%m%d%H%M%S").timestamp() + (int(m.group(2)) / 1000 if m.group(2) else 0)
+        except ValueError:
+            pass
+    after_idx = None  # ② 이 자리 뒤의 줄
+    if isinstance(updated, str) and updated:
+        after_idx = next((k for k, e in enumerate(ent) if (e.get("after") or {}).get("updated") == updated), None)
+        if after_idx is None:
+            try:
+                t_upd = dt.datetime.fromisoformat(updated).timestamp() + 2.0
+            except ValueError:
+                pass
+    if t_req is None and t_upd is None and after_idx is None:
+        return None, []
+    rows = []
+    for k, e in enumerate(ent):
+        if e.get("origin") != "editor" or e.get("kind") != "change" or not (e.get("before") or {}).get("backup"):
+            continue
+        ts = ledger._ts(e)
+        if (t_req is not None and ts > t_req) or (after_idx is not None and k > after_idx) or (t_upd is not None and ts > t_upd):
+            rows.append(e)
+    return (ledger._ts(rows[0]) if rows else None), rows
+
+
+def _guard_human(i, deck, theirs, request, updated, struct):
+    """AI 저장 보호 - 그 내용이 나온 때(T) 뒤에 사람이 저장한 것이 있으면, 사람의 첫 저장 직전 판(원장 before.backup)을 기준본으로 3-way 병합해
+    사람의 변경을 남긴다(같은 곳은 사람이 이긴다). 사본(draft_deck)을 거치지 않은 저장 · 옛 내용을 통째로 보낸 저장 · 요청 뒤에 사람이 고친 요소를
+    AI 가 다시 쓴 저장이 모두 여기서 걸린다(base 가 지금 판과 같아 보통의 병합이 돌지 않는 경우 포함).
+    → (병합 결과, 충돌 목록, {since, row, kept}) 또는 None(막을 것이 없다 · 기준본을 못 읽었다)."""
+    if not isinstance(theirs, dict):
+        return None
+    t, rows = _human_since(i, request, updated)
+    if not rows:
+        return None
+    if deck.get("kind") == "sheet" and (struct or any((e.get("replay") or {}).get("struct") for e in ledger.read(i) if ledger._ts(e) >= t)):
+        return None  # 행·열을 넣거나 지운 저장이 끼면 칸이 옮겨져 있다 - 위의 병합 저장(기준판 + struct)에 맡긴다
+    first = rows[0]
+    try:
+        bdoc = json.loads((DECKS / ".history" / i / first["before"]["backup"]).read_text(encoding="utf-8"))
+    except (OSError, ValueError, KeyError, TypeError):
+        return None  # 백업이 지워졌다(50개 상한) - 기준본 없이는 합칠 수 없다
+    if not isinstance(bdoc, dict):
+        return None
+    merged, conflicts = deckmerge.merge3(bdoc, deck, theirs, prefer="theirs")
+    if ledger._same_doc(merged, deck):
+        return None  # 보낸 내용이 이미 사람의 변경을 담고 있다
+    units = "sheets" if deck.get("kind") == "sheet" else "slides"
+    old = {u.get("id"): u for u in deck.get(units) or [] if isinstance(u, dict)}
+    kept = [u.get("id") for u in merged.get(units) or [] if isinstance(u, dict) and old.get(u.get("id")) != u]
+    return merged, conflicts, {"since": dt.datetime.fromtimestamp(t).isoformat(timespec="seconds"), "row": first.get("seq"), "kept": kept[:50]}
 
 
 def _structs_since(i, base):
@@ -1222,6 +1288,7 @@ class H(BaseHTTPRequestHandler):
         deck = self.body_json()
         base_doc = deck.pop("__base", None) if isinstance(deck, dict) else None  # 병합 기준본(save_deck 사본의 원본) - 서버가 그 판을 기억하지 못할 때
         struct = deck.pop("__struct", None) if isinstance(deck, dict) else None  # 시트 행·열 삽입·삭제(동시 편집 3-2) - 병합 전에 기준본·지금 파일에도 적용
+        sent_updated = deck.get("updated") if isinstance(deck, dict) else None  # 보낸 내용이 나온 판의 저장 시각 - AI 저장 보호(_guard_human)의 기준
         if not isinstance(deck, dict) or not isinstance(deck.get("slides"), list):
             return self.err(400, "덱 형식 아님(slides 목록 필요)")
         if deck.get("id", i) != i:
@@ -1295,6 +1362,17 @@ class H(BaseHTTPRequestHandler):
                 detect(i, immediate=True)  # 밖에서 바뀐 것이 있으면 먼저 그 줄을 남긴다(force 덮어쓰기에 묻히지 않게)
             except Exception as e:  # noqa: BLE001
                 sys.stderr.write(f"ledger detect {i}: {e}\n")
+            guard = None  # AI 저장 보호 - 그 내용이 나온 때 뒤에 사람이 저장한 것을 남긴다(사본을 거치지 않았거나 옛 내용으로 통째로 보낸 저장도)
+            if origin == "claude" and not force and action == "save" and p.exists():
+                try:
+                    g = _guard_human(i, deck, _load(p)[1], actor.get("request"), sent_updated, struct)
+                except Exception as e:  # noqa: BLE001 - 보호가 저장을 막지는 않는다
+                    sys.stderr.write(f"guard {i}: {e}\n")
+                    g = None
+                if g:
+                    deck, gc, guard = g
+                    conflicts = (conflicts or []) + gc
+                    actor["note"] = ((actor.get("note") or "") + f" · 사람 변경 보존 {len(guard['kept'])}곳")[:200].lstrip(" ·")
             deck["id"] = i
             deck["updated"] = dt.datetime.now().isoformat(timespec="seconds")
             old = LAST.get(i)
@@ -1305,14 +1383,18 @@ class H(BaseHTTPRequestHandler):
             seq = None
             try:
                 ev = {"merge": {"base": base, "conflicts": conflicts[:50]}} if conflicts is not None else None  # 병합 저장 - 진 값을 원장에 남긴다
+                if guard:
+                    ev["guard"] = guard  # 사람 변경 보호가 돌았다 - 언제부터의 사람 저장을 지켰는지 · 기준 줄 · 지킨 장
                 rp = {"struct": struct[:500]} if isinstance(struct, list) and struct and deck.get("kind") == "sheet" else None  # 행·열 작업 - 이 저장이 칸을 옮겼다는 기록
-                seq = ledger.record(i, old["obj"] if old else None, before, deck, _meta(p, data), origin, "exact", action, actor, ev, replay=rp)
+                seq = ledger.record(i, old["obj"] if old else None, before, deck, _meta(p, data, deck), origin, "exact", action, actor, ev, replay=rp)
             except Exception as e:  # noqa: BLE001
                 sys.stderr.write(f"ledger put {i}: {e}\n")
             _remember(i, p, data, deck)
             res = {"ok": True, "version": ver(p), "updated": deck["updated"], "seq": seq}
             if conflicts is not None:  # 병합했으면 결과 문서와 충돌 - 보낸 쪽(편집기·save_deck)이 이것을 새 기준으로 삼는다
                 res.update({"merged": True, "conflicts": conflicts, "deck": deck})
+            if guard:
+                res["guard"] = guard
             self.send_json(res)
 
     def api_get_version(self, i, q):
@@ -1398,7 +1480,7 @@ class H(BaseHTTPRequestHandler):
         data = text.encode("utf-8")
         seq = None
         try:
-            seq = ledger.record(i, old["obj"] if old else None, before, deck, _meta(p, data), origin, "exact", action, actor, evidence, replay=replay)
+            seq = ledger.record(i, old["obj"] if old else None, before, deck, _meta(p, data, deck), origin, "exact", action, actor, evidence, replay=replay)
         except Exception as e:  # noqa: BLE001
             sys.stderr.write(f"ledger {action} {i}: {e}\n")
         _remember(i, p, data, deck)

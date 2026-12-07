@@ -160,6 +160,10 @@ def via_server(url, deck_id, deck, a):
     print(f"저장됨(서버 {url}): {deck_id} · 원장 seq {res.get('seq')} · 버전 {res.get('version')}"
           + (" · 그 사이 편집기의 변경과 병합함" if res.get("merged") else ""))
     show_cells(cells_from, deck)
+    g = res.get("guard")
+    if g:  # 서버의 사람 변경 보호 - 이 저장이 바탕으로 삼은 때 뒤에 사람이 고친 것을 남겼다(보낸 내용이 옛 것이었거나 사람이 그 뒤에 고쳤다)
+        print(f"사람이 {g.get('since')} 뒤에 고친 내용을 남겼다 - {len(g.get('kept') or [])}곳({', '.join(str(k) for k in (g.get('kept') or [])[:12])}). "
+              "그곳은 사람의 값 그대로다. 더 고칠 것이 있으면 draft_deck 으로 사본을 다시 만들어 그 위에서 고칠 것(reply 에 알려 줄 것)")
     show_conflicts(res.get("conflicts") or [])
     return 0
 
