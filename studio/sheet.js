@@ -90,10 +90,11 @@
   const merges = (sh) => (sh.merges || []).map(parseRange).filter(Boolean);
   const mergeAt = (sh, r, c) => merges(sh).find((m) => inRange(m, r, c)) || null;
   function expandForMerges(sh, g) {  // 범위가 병합 셀에 걸치면 병합 전체가 들어가게 넓힌다
-    let changed = true; g = { ...g };
-    while (changed) { changed = false; for (const m of merges(sh)) if (!(m.r2 < g.r1 || m.r1 > g.r2 || m.c2 < g.c1 || m.c1 > g.c2) && (m.r1 < g.r1 || m.c1 < g.c1 || m.r2 > g.r2 || m.c2 > g.c2)) { g = { r1: Math.min(g.r1, m.r1), c1: Math.min(g.c1, m.c1), r2: Math.max(g.r2, m.r2), c2: Math.max(g.c2, m.c2) }; changed = true; } }
-    return g;
+    const R = NexaTable.expandRange({ r0: g.r1, c0: g.c1, r1: g.r2, c1: g.c2 }, merges(sh).map(toMerge));  // 공용 계산(nexa-table.js · 슬라이드·페이지와 같은 뜻)
+    return R.r0 === g.r1 && R.c0 === g.c1 && R.r1 === g.r2 && R.c1 === g.c2 ? { ...g } : { r1: R.r0, c1: R.c0, r2: R.r1, c2: R.c1 };
   }
+  // 병합 범위 {r1, c1, r2, c2}(끝 포함) ↔ 공용 꼴 {r, c, rs, cs}(nexa-table.js)
+  const toMerge = (g) => ({ r: g.r1, c: g.c1, rs: g.r2 - g.r1 + 1, cs: g.c2 - g.c1 + 1 }), fromMerge = (m) => ({ r1: m.r, c1: m.c, r2: m.r + m.rs - 1, c2: m.c + m.cs - 1 });
 
   // ---------------------------------------------------------------- 수식 - 토큰 → 구문 트리 → 계산. 사칙연산·^·&·비교·%, 셀·범위 참조(다른 탭: 이름!A1), 함수
   const ERR = ["#DIV/0!", "#VALUE!", "#REF!", "#NAME?", "#NUM!", "#N/A", "#NULL!", "#SPILL!", "#CALC!"];
@@ -1636,7 +1637,7 @@
         else { if (a >= at) a += cnt; if (b >= at) b += cnt; }
         return axis === "r" ? { ...g, r1: a, r2: b } : { ...g, c1: a, c2: b };
       };
-      if (sh.merges) { sh.merges = sh.merges.map(parseRange).filter(Boolean).map(mvRange).filter((g) => g && (g.r1 !== g.r2 || g.c1 !== g.c2)).map(rangeName); if (!sh.merges.length) delete sh.merges; }
+      if (sh.merges) { sh.merges = NexaTable.shiftMerges(merges(sh).map(toMerge), axis, at, n).map(fromMerge).map(rangeName); if (!sh.merges.length) delete sh.merges; }  // 병합 - 공용 규칙(nexa-table.js · 슬라이드 표와 같다 · 서버 sheet_struct.py 도 같은 규칙)
       for (const d of sh.drawings || []) {  // 그림·도형의 고정 칸 - 칸과 같이 옮긴다. 고정 칸이 지워지면 지운 자리에 붙인다(그 방향의 칸 안 위치는 0)
         const p = parseRef(d.at || "A1"); if (!p) continue;
         const v = mv(p);

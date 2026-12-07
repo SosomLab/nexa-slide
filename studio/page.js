@@ -344,10 +344,9 @@
   /** 두 칸을 모서리로 하는 직사각형 안의 칸 id 들 - 합친 칸이 걸치면 그 칸이 다 들어오게 넓힌다 */
   function rangeIds(t, aId, zId) {
     const bx = cellBoxes(t), a = bx.find((x) => x.c.id === aId), z = bx.find((x) => x.c.id === zId); if (!a || !z) return [];
-    let r0 = Math.min(a.r, z.r), r1 = Math.max(a.r + a.rs, z.r + z.rs), c0 = Math.min(a.col, z.col), c1 = Math.max(a.col + a.cs, z.col + z.cs);
-    const hit = (x) => x.r < r1 && x.r + x.rs > r0 && x.col < c1 && x.col + x.cs > c0;
-    for (let grown = true; grown;) { grown = false; for (const x of bx) if (hit(x) && (x.r < r0 || x.r + x.rs > r1 || x.col < c0 || x.col + x.cs > c1)) { r0 = Math.min(r0, x.r); r1 = Math.max(r1, x.r + x.rs); c0 = Math.min(c0, x.col); c1 = Math.max(c1, x.col + x.cs); grown = true; } }
-    return bx.filter(hit).map((x) => x.c.id);
+    const ms = bx.map((x) => ({ r: x.r, c: x.col, rs: x.rs, cs: x.cs, id: x.c.id }));  // 칸마다 차지하는 자리 = 공용 꼴(nexa-table.js) - 넓히기 · 겹침 판정은 시트·슬라이드와 같은 계산
+    const R = NexaTable.expandRange({ r0: Math.min(a.r, z.r), c0: Math.min(a.col, z.col), r1: Math.max(a.r + a.rs, z.r + z.rs) - 1, c1: Math.max(a.col + a.cs, z.col + z.cs) - 1 }, ms);
+    return NexaTable.mergesIn(R, ms).map((m) => m.id);
   }
   function drawCellRange() {
     for (const x of document.querySelectorAll("#ed .pg-csel")) x.classList.remove("pg-csel");
