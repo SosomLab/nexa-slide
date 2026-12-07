@@ -1,0 +1,49 @@
+{
+ "base": "http://127.0.0.1:5667",
+ "pages": [
+  {
+   "url": "/studio/sheet.html?deck=zzcmsheet&lang=en",
+   "wait": 1500,
+   "steps": [
+    {
+     "name": "시트 영어(범위 제한 #help) - 셀 글 '제목'(사전 낱말)이 그대로 · 영어 사전에는 있다",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const hang=(s)=>/[가-힣]/.test(s||''); const N=window.NexaSheet; await until(async()=>N.S.deck&&document.querySelector('#gridIn'),8000); await w(300); const t=document.querySelector('#gridIn').innerText; return I18N.t('제목')!=='제목' && t.includes('제목') && !t.includes(I18N.t('제목')) ? true : JSON.stringify({tr:I18N.t('제목'), has:t.includes('제목')});"
+    },
+    {
+     "name": "시트 영어 - F1 단축키 창에 한글이 남지 않음(en.keys)",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const hang=(s)=>/[가-힣]/.test(s||''); document.dispatchEvent(new KeyboardEvent('keydown',{key:'F1',code:'F1',bubbles:true})); await w(400); const h=document.getElementById('help'); const t=h?h.innerText:''; document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); await w(200); return h && t.length>100 && !hang(t) ? true : JSON.stringify({len:t.length, ko:(t.match(/[가-힣][가-힣 ·]*/g)||[]).slice(0,5)});"
+    },
+    {
+     "name": "시트 영어 - #help 밖에 넣은 '저장'은 그대로 · 안은 영어 · 제목 · html lang · confirm 은 그대로(범위 제한)",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const hang=(s)=>/[가-힣]/.test(s||''); if(!(window.I18N&&I18N.scoped&&I18N.effective()==='en')) return JSON.stringify({scoped:window.I18N&&I18N.scoped, eff:window.I18N&&I18N.effective()}); if(I18N.t('저장')==='저장') return 'en 사전에 저장 없음'; const out=document.createElement('div'); out.id='i18nProbeOut'; out.textContent='저장'; document.body.appendChild(out); const h=document.getElementById('help')||(()=>{ const d=document.createElement('div'); d.id='help'; document.body.appendChild(d); return d; })(); const inn=document.createElement('span'); inn.textContent='저장'; h.appendChild(inn); await w(400); const r={out:out.textContent, inn:inn.textContent, title:document.title, lang:document.documentElement.lang, native:/native code/.test(String(window.confirm))}; out.remove(); inn.remove(); return r.out==='저장' && r.inn!=='저장' && !hang(r.inn) && !/Save|Title/.test(r.title) && r.lang==='ko' && r.native ? true : JSON.stringify(r);"
+    },
+    {
+     "name": "시트 영어 - ☰ 메뉴에 언어 고르기가 없음(I18N.scoped)",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const hang=(s)=>/[가-힣]/.test(s||''); if(!window.NexaMenu) return 'NexaMenu 없음'; NexaMenu.open(); await w(400); const lb=!!document.querySelector('[data-langbtn]'); NexaMenu.close(); return !lb ? true : '언어 고르기가 있음';"
+    }
+   ]
+  },
+  {
+   "url": "/studio/page.html?deck=zzcmpage&lang=en",
+   "wait": 1500,
+   "steps": [
+    {
+     "name": "페이지 영어(범위 제한 #help) - 본문 문단 글이 모형과 같음(번역 안 됨)",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const hang=(s)=>/[가-힣]/.test(s||''); await until(async()=>window.NexaPageEditor&&NexaPageEditor.S&&NexaPageEditor.S.deck&&document.querySelector('#ed [data-id=b01]'),8000); await w(300); const S=NexaPageEditor.S; const bs=S.deck.blocks.filter(b=>b.type==='p'); const want=bs.map(b=>(b.runs||[]).map(r=>r.t).join('')); const dom=bs.map(b=>(document.querySelector('#ed [data-id='+b.id+']')||{}).innerText); return want.length && want.every((x,i)=>(dom[i]||'').trim()===x.trim()) ? true : JSON.stringify({want,dom});"
+    },
+    {
+     "name": "페이지 영어 - F1 단축키 창에 한글이 남지 않음(en.keys)",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const hang=(s)=>/[가-힣]/.test(s||''); document.dispatchEvent(new KeyboardEvent('keydown',{key:'F1',code:'F1',bubbles:true})); await w(400); const h=document.getElementById('help'); const t=h?h.innerText:''; document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); await w(200); return h && t.length>100 && !hang(t) ? true : JSON.stringify({len:t.length, ko:(t.match(/[가-힣][가-힣 ·]*/g)||[]).slice(0,5)});"
+    },
+    {
+     "name": "페이지 영어 - #help 밖 '저장' 그대로 · 안은 영어 · 제목 · html lang · confirm 그대로",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const hang=(s)=>/[가-힣]/.test(s||''); if(!(window.I18N&&I18N.scoped&&I18N.effective()==='en')) return JSON.stringify({scoped:window.I18N&&I18N.scoped, eff:window.I18N&&I18N.effective()}); if(I18N.t('저장')==='저장') return 'en 사전에 저장 없음'; const out=document.createElement('div'); out.id='i18nProbeOut'; out.textContent='저장'; document.body.appendChild(out); const h=document.getElementById('help')||(()=>{ const d=document.createElement('div'); d.id='help'; document.body.appendChild(d); return d; })(); const inn=document.createElement('span'); inn.textContent='저장'; h.appendChild(inn); await w(400); const r={out:out.textContent, inn:inn.textContent, title:document.title, lang:document.documentElement.lang, native:/native code/.test(String(window.confirm))}; out.remove(); inn.remove(); return r.out==='저장' && r.inn!=='저장' && !hang(r.inn) && !/Save|Title/.test(r.title) && r.lang==='ko' && r.native ? true : JSON.stringify(r);"
+    },
+    {
+     "name": "페이지 영어 - ☰ 메뉴에 언어 고르기가 없음",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const hang=(s)=>/[가-힣]/.test(s||''); if(!window.NexaMenu) return 'NexaMenu 없음'; NexaMenu.open(); await w(400); const lb=!!document.querySelector('[data-langbtn]'); NexaMenu.close(); return !lb ? true : '언어 고르기가 있음';"
+    }
+   ]
+  }
+ ]
+}
