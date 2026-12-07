@@ -8,6 +8,8 @@
 //       그림자 값 key = shblur · shdx · shdy(px) · shc(색 #RRGGBB · "" = 검정 기본) · shalpha(투명도 % - 0 = 불투명) - 그림자가 켜져 있을 때만(도형 · 그림 같다)
 //       그림자 shadow = true(기본값: 흐림 6 · 가로 2 · 세로 3 · #000000 · 불투명도 0.3) 또는 { blur, dx, dy, color, alpha }(바꾼 키만 적는다 - 빠진 키는 기본값 ·
 //       모두 기본값으로 돌아가면 true) - 세 화면 같은 표기(슬라이드 render.js · page-render.js shadowCss · shape_style.py check_shadow · shadow_xml)
+//       화살 머리 key = head(none | start | end | both - 화살표(shape arrow)만 · end = 키 삭제(키 없음 = end) · 모르는 값 · 선 · 다른 도형 · 그림은 그대로) - 슬라이드 화살표와 같은 표기
+//         (render.js lineSvg · page-render.js objectSvg · shape_style.check_head) · 칸 이름 head(선 칸 뒤 · 화살표일 때만 - 슬라이드는 자체 머리 칸이라 no 로 뺀다 · 메뉴에는 없다)
 //       그림 테두리 key = bdash · bc · bw · balpha(도형의 dash · lc · lw · lalpha 와 같은 규칙 - 페이지 그림 개체 · 시트 그림)
 //       그림 효과 key = effect("" 없음 | round | circle | softEdge - 없음이면 effect · effectLevel 삭제 · circle 은 effectLevel 삭제) · effectLevel(1 · 2 · 3 - round · softEdge 일 때만)
 //         - 슬라이드 그림과 같은 표기 · 같은 값(render.js effectCss · page-render.js effectCss · shape_style.py) · 칸 이름 effect(그림자 칸 뒤 - 슬라이드는 자체 효과 칸이라 no 로 뺀다)
@@ -30,6 +32,8 @@
 (function (root) {
   "use strict";
   const LINES = ["line", "arrow"], CLOSED = ["rect", "round", "ellipse"];
+  /** 화살 머리 방향(키 없음 = end) - 슬라이드 화살표 head · page-render.js objectSvg · shape_style.ARROW_HEADS 와 같은 값 */
+  const HEADS = ["none", "start", "end", "both"];
   const HEX = /^#([0-9a-f]{6})([0-9a-f]{2})?$/i;
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const isLine = (o) => LINES.includes(o && o.shape);
@@ -113,6 +117,11 @@
       const v = +value; if (!isFinite(v) || !(o.shape === "rect" || o.shape === "round")) return o;
       y.radius = Math.max(0, Math.min(r1(Math.min(+o.w || 0, +o.h || 0) / 2), r1(v))); return y;
     }
+    if (key === "head") {  // 화살 머리 방향 - 화살표만 · none | start | end | both(슬라이드 화살표와 같은 표기) · end(기본)를 고르면 키 삭제 · 모르는 값은 그대로
+      if (o.shape !== "arrow" || !HEADS.includes(value)) return o;
+      if (value !== "end") { y.head = value; return y; }
+      if (!("head" in o)) return o; delete y.head; return y;
+    }
     if (key === "shadow") { if (lined) return o; if (value && value !== "0") { if (!o.shadow) y.shadow = true; } else delete y.shadow; return y; }  // 이미 켜져 있으면(값 객체 포함) 그대로
     if (SH_KEYS[key]) {  // 그림자 값 - 켜져 있을 때만 · 바꾼 키만 적고 기본값과 같아지면 지운다(다 지워지면 true)
       if (lined || !o.shadow) return o;
@@ -184,9 +193,9 @@
   const more = (html, key, now) => html.replace(/<\/div>$/, `<button type="button" data-ns-more="${key}" data-now="${esc(now || "")}" title="다른 색 고르기(표준 색 · 직접 고르기)">색…</button></div>`);
   const num = (key, v, step, min, max) => `<input type="number" data-ns="${key}" step="${step || 1}"${min !== undefined ? ` min="${min}"` : ""}${max !== undefined ? ` max="${max}"` : ""} value="${esc(v)}">`;
 
-  /** 속성 칸(순서 = 채움 → (그라데이션 색 → 방향) → 채움 투명도 → 선 → 선 색 → 선 굵기 → 굵기(pt) → 선 투명도 → 회전 → 모서리 → 그림자)
+  /** 속성 칸(순서 = 채움 → (그라데이션 색 → 방향) → 채움 투명도 → 선 → 선 색 → 선 굵기 → 굵기(pt) → 선 투명도 → (머리 - 화살표만) → 회전 → 모서리 → 그림자)
    *  opt: unit "mm" | "px"(모서리) · tokens [[값, 이름]…](선 색 단추에 더함) · lwUnit 굵기 단위 이름(기본 pt - 슬라이드는 px) · lw0 굵기 기본값(기본 1) ·
-   *       no [칸…] 숨길 칸 · only [칸…] 이 칸만(칸 이름 = fill · falpha · line(선 · 선 색 · 굵기 묶음) · lalpha · rot · radius · shadow · border(그림 테두리 묶음)) - 화면 고유 칸을 사이에 끼울 때 나눠 부른다
+   *       no [칸…] 숨길 칸 · only [칸…] 이 칸만(칸 이름 = fill · falpha · line(선 · 선 색 · 굵기 묶음) · lalpha · head(화살 머리) · rot · radius · shadow · border(그림 테두리 묶음)) - 화면 고유 칸을 사이에 끼울 때 나눠 부른다
    *       kind "image" = 그림 칸(테두리 → 테두리 색 → 테두리 굵기 → 굵기(pt) → 테두리 투명도 → 그림자 → 효과 → 효과 세기 → 자르기)만 - 도형 칸(채움 · 선 · 모서리)은 내지 않는다(no · only 의 칸 이름 border · shadow · effect · crop)
    *         · 켤 때만 나오는 그림 칸 - opacity(투명도 % · 자르기 뒤 - opt.opacity true) · alt(대체 텍스트 · 맨 끝 - opt.alt true) · only 에 적어도 나온다(no 가 이긴다)
    *  o.fillOther = 공용 모형으로 못 옮긴 채움(그라데이션 등)이 있다 - '없음' 대신 꺼진 '그라데이션' 단추가 켜진 것으로 보인다 */
@@ -215,6 +224,7 @@
       h += `<label>굵기(${lwUnit})</label>${num("lw", ln.w === undefined ? lw0 : ln.w, 0.25, 0, 20)}`;
       if (show("lalpha") && (!ln.c || HEX.test(ln.c))) h += `<label>선 투명도(%)</label>${num("lalpha", alphaPct(ln.c), 5, 0, 100)}`;
     }
+    if (o.shape === "arrow" && show("head")) h += `<label>머리</label>${seg("head", [["none", "없음"], ["end", "끝"], ["start", "시작"], ["both", "양쪽"]], HEADS.includes(o.head) ? o.head : "end")}`;  // 화살 머리 - 슬라이드 머리 칸과 같은 라벨 · 문구 · 순서(슬라이드는 자체 칸이라 no 로 뺀다)
     if (!lined && show("rot")) h += `<label>회전(°)</label>${num("rot", o.rot || 0, 1)}`;
     if ((o.shape === "rect" || o.shape === "round") && show("radius")) h += `<label>모서리(${unit})</label>${num("radius", typeof o.radius === "number" ? o.radius : defRadius, unit === "px" ? 1 : 0.5, 0)}`;
     if (!lined && show("shadow")) h += shadowRows(o);
@@ -322,5 +332,5 @@
     }, true);
   }
 
-  root.NexaShape = { LINES, CLOSED, SHADOW_DEF, isLine, base6, alphaPct, alphaHex, gradOf, canBorder, borderOf, shadowOf, apply, rows, menu, bind };
+  root.NexaShape = { LINES, CLOSED, HEADS, SHADOW_DEF, isLine, base6, alphaPct, alphaHex, gradOf, canBorder, borderOf, shadowOf, apply, rows, menu, bind };
 })(typeof window !== "undefined" ? window : globalThis);

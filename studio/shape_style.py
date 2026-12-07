@@ -24,6 +24,10 @@
 그림 투명도(opacity) 표기 - 슬라이드 그림과 같다(page-render.js objectEl · sheet.js renderDrawings · nexa-shape.js 투명도 칸):
     opacity: 숫자 0 이상 1 미만 = 그 불투명도(CSS opacity) · 1 또는 키 없음 = 불투명 - DrawingML a:blip 안 a:alphaModFix amt = round(opacity × 100000)
         페이지 · 시트 그림만(도형은 거절 - 도형의 투명도는 색 #RRGGBBAA · check_opacity · alpha_mod_xml)
+
+화살표 머리 방향(head) 표기 - 슬라이드 선 · 화살표와 같은 이름 · 같은 값(render.js lineSvg · export_pptx.style_line · page-render.js objectSvg · nexa-shape.js 머리 칸):
+    head: "none"(머리 없음) | "start"(시작에만) | "end"(끝에만) | "both"(양쪽) · 키 없음 = "end"(전부터의 화살표 - "end" 를 고르면 키를 지운다)
+        DrawingML a:ln 안 a:headEnd(시작) · a:tailEnd(끝) type="triangle" - 페이지 · 시트의 화살표 도형(shape arrow)만(선 · 다른 도형 · 그림은 거절 · check_head · head_of · arrow_ends_xml)
 """
 import math
 import re
@@ -255,6 +259,31 @@ def alpha_mod_xml(o):
     """그림 투명도 → <a:alphaModFix amt="…"/>(amt = round(opacity × 100000)) · 없거나 1(불투명)이면 "" - a:blip 안에 넣는다(DOCX · XLSX 그림 같은 글)"""
     op = o.get("opacity") if isinstance(o, dict) else None
     return f'<a:alphaModFix amt="{round(float(op) * 100000)}"/>' if isinstance(op, (int, float)) and not isinstance(op, bool) and 0 <= op < 1 else ""
+
+
+ARROW_HEADS = ("none", "start", "end", "both")  # 화살표 머리 방향 - 슬라이드 선 · 화살표의 head 와 같은 값(키 없음 = end)
+
+
+def check_head(o, where=""):
+    """화살표 머리 방향 head 검사 → 오류 글 또는 None(키가 없으면 None). where = 오류 글 앞에 붙일 자리.
+    값만 본다(none | start | end | both) - 화살표 도형인지는 부르는 쪽이 가린다(선 · 다른 도형 · 그림은 거절)"""
+    if "head" not in o or o["head"] in ARROW_HEADS:
+        return None
+    pre = f"{where}: " if where else ""
+    return f"{pre}head = {' | '.join(ARROW_HEADS)}(화살표 머리 방향 · 없으면 end)"
+
+
+def head_of(o):
+    """화살표 머리 방향 → "none" | "start" | "end" | "both" - 키가 없거나 모르는 값이면 "end"(전부터의 화살표)"""
+    h = o.get("head") if isinstance(o, dict) else None
+    return h if h in ARROW_HEADS else "end"
+
+
+def arrow_ends_xml(o):
+    """화살표 머리 → a:ln 안 끝 자식 글(a:headEnd = 시작 · a:tailEnd = 끝 · type triangle · 이 순서 - a:ln 자식 순서 …, prstDash, …, headEnd, tailEnd).
+    head 가 없거나 end 면 전부터 DOCX 화살표가 쓰던 '<a:tailEnd type="triangle"/>' 그대로 · none 이면 ""(화살표 도형에만 부른다)"""
+    h = head_of(o)
+    return ('<a:headEnd type="triangle"/>' if h in ("start", "both") else "") + ('<a:tailEnd type="triangle"/>' if h in ("end", "both") else "")
 
 
 LN_DASH = {"dash": "dash", "dot": "sysDot"}  # 점선 표기 → DrawingML a:prstDash(DOCX 도형 선 · 그림 테두리 · XLSX 그림 테두리 같은 값)

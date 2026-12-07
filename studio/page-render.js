@@ -333,9 +333,12 @@
     else if (OBJ_LINES.includes(o.shape)) {
       const W = o.w || 0, Hh = o.h || 0, y1 = o.flip ? Hh : 0, y2 = o.flip ? 0 : Hh;
       body = `<line x1="0" y1="${f2(y1)}" x2="${f2(W)}" y2="${f2(y2)}" ${at}/>`;
-      if (o.shape === "arrow") {
-        const a = Math.atan2(y2 - y1, W), len = Math.max(2, sw * 5), wd = len * 0.4, bx = W - len * Math.cos(a), by = y2 - len * Math.sin(a);
-        body += `<polygon points="${f2(W)},${f2(y2)} ${f2(bx - wd * Math.sin(a))},${f2(by + wd * Math.cos(a))} ${f2(bx + wd * Math.sin(a))},${f2(by - wd * Math.cos(a))}" fill="${stroke}" stroke="none"/>`;
+      if (o.shape === "arrow") {  // 화살 머리 - head(none | start | end | both · 없으면 end - 슬라이드 화살표 · shape_style.ARROW_HEADS 와 같은 표기). 시작 머리는 끝 머리를 뒤집어(s = -1) 같은 수식으로
+        const a = Math.atan2(y2 - y1, W), len = Math.max(2, sw * 5), wd = len * 0.4, hd = ["none", "start", "both"].includes(o.head) ? o.head : "end";
+        const tip = (tx, ty, s) => { const bx = tx - s * len * Math.cos(a), by = ty - s * len * Math.sin(a);
+          return `<polygon points="${f2(tx)},${f2(ty)} ${f2(bx - wd * Math.sin(a))},${f2(by + wd * Math.cos(a))} ${f2(bx + wd * Math.sin(a))},${f2(by - wd * Math.cos(a))}" fill="${stroke}" stroke="none"/>`; };
+        if (hd === "end" || hd === "both") body += tip(W, y2, 1);
+        if (hd === "start" || hd === "both") body += tip(0, y1, -1);
       }
     } else {
       const brace = o.shape.startsWith("brace"), r = Math.min(brace ? w / 2 : w, h / (brace ? 4 : 2)), m = w / 2;

@@ -1068,6 +1068,7 @@
     const w = lined ? Math.max(0, +d.w || 0) : +d.w || 120, h = lined ? Math.max(0, +d.h || 0) : +d.h || 60, rot = !lined && typeof d.rot === "number" && d.rot % 360 ? d.rot : 0;
     const o = { shape: SHAPE_KINDS.includes(d.shape) ? d.shape : "rect", w: w * PX_MM, h: h * PX_MM, fill: d.fill, line: d.line };
     if (lined && d.flip) o.flip = true;
+    if (d.shape === "arrow" && typeof d.head === "string") o.head = d.head;  // 화살 머리 방향(none | start | end | both · 없으면 end - 페이지 화살표와 같은 objectSvg 규칙)
     if (typeof d.radius === "number") o.radius = d.radius * PX_MM;
     let svg = window.NexaPage ? NexaPage.objectSvg(o, {}) : "";
     const shf = d.shadow && window.NexaPage ? NexaPage.shadowCss(d.shadow) : "";  // 그림자 - 페이지 개체와 같은 공용 규칙(true = 전과 같은 고정 값 · 객체 = {blur, dx, dy, color, alpha} px)

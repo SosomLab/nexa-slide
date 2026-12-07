@@ -228,7 +228,7 @@ def _object(o, ctx):
         line = "<a:ln><a:noFill/></a:ln>"
     else:
         dash = f'<a:prstDash val="{DASH[ln["dash"]]}"/>' if ln.get("dash") in DASH else ""
-        tail = '<a:tailEnd type="triangle"/>' if shape == "arrow" else ""
+        tail = shape_style.arrow_ends_xml(o) if shape == "arrow" else ""  # 화살표 머리(head - 시작 a:headEnd · 끝 a:tailEnd) · 없거나 end 면 전과 같은 tailEnd 글
         lc, lc_a = ctx.color_alpha(ln.get("c"))
         line = f'<a:ln w="{int(float(ln.get("w", 1)) * 12700)}"><a:solidFill>{_srgb(lc or "333333", lc_a if lc else "")}</a:solidFill>{dash}{tail}</a:ln>'
     text = ""
