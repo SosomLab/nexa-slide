@@ -8,6 +8,7 @@
 import json
 import os
 import subprocess
+import shutil
 import sys
 import tempfile
 import time
@@ -334,9 +335,16 @@ def main():
         check("11 페이지 - 같은 판에서 a·b 를 나눠 고쳐 PUT ?merge=1 → 둘 다 남는다", s1 == 200 and s2 == 200 and txt == ["내가 고침", "남이 고침"] and not (r2.get("conflicts") or []), json.dumps({"st": [s1, s2], "txt": txt}, ensure_ascii=False))
         rr = subprocess.run([sys.executable, str(STUDIO / "ledger.py"), "verify", "zpg1", "--json"], env=ENV, cwd=str(WS), capture_output=True, text=True, encoding="utf-8", errors="replace")
         check("11 페이지 - ledger verify rc 0", rr.returncode == 0, rr.stdout[-300:])
-        # 서버 재시작 뒤(기준본 없음) - 예전과 같은 409 no-base
+        # 서버 재시작 뒤(메모리 기준본 BASES 비움) - 04200d3 _ledger_base: 원장 before.ver == base 의 백업(해시 검증)을 기준본으로 → 409 없이 병합
+        #   (예전 기대 = 409 no-base · 개발 세션 요청 2026-12-08 '재시작 뒤 편집기 병합 저장이 409 없이 합쳐지는지' - 결과는 재시작 전 10(i) 와 같은 기준으로 본다)
         d0, v0 = sdeck("zst9")
         struct_put("zst9", d0, v0, INS(1))
+        # 원장 백업도 없으면 여전히 409 no-base(개발 세션 요청 2026-12-08) - 같은 흐름에서 그 덱의 .history 백업을 지운다(격리 작업 공간 안)
+        d10, v10 = sdeck("zst10")
+        struct_put("zst10", d10, v10, INS(1))
+        hist10 = WS / "decks" / ".history" / "zst10"
+        if hist10.is_dir():
+            shutil.rmtree(hist10)
         srv.terminate(); srv.wait(timeout=10)
         srv = subprocess.Popen([sys.executable, str(STUDIO / "server.py"), "--workspace", str(WS), "--port", str(PORT)], env=ENV, cwd=str(WS), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         for _ in range(60):
@@ -345,7 +353,15 @@ def main():
             except Exception:  # noqa: BLE001
                 time.sleep(0.5)
         st, r = put("zst9", edited(d0, B5="B가 고침"), base=v0, merge=1)
-        check("10 서버 재시작 뒤(기준본 없음) 옛 판 저장 - 예전과 같은 409 reason no-base", st == 409 and r.get("reason") == "no-base", json.dumps({"st": st, "r": r}, ensure_ascii=False))
+        c = cells("zst9")
+        check("10 서버 재시작 뒤(메모리 기준본 없음) 행 삽입 뒤 옛 판 셀 저장 - 원장 백업을 기준본으로 409 없이 병합 · B 의 값은 옮겨진 B6 · B5 비어 있음 · 충돌 0 · 수식 C6 =B6*2 · A3 = r2(10(i) 와 같은 기준)",
+              st == 200 and r.get("merged") is True and c.get("B6") == "B가 고침" and "B5" not in c and not (r.get("conflicts") or []) and (c.get("C6") or {}).get("f") == "=B6*2" and c.get("A3") == "r2",
+              json.dumps({"st": st, "reason": r.get("reason"), "conflicts": r.get("conflicts"), "cells": c}, ensure_ascii=False)[:500])
+        f10 = WS / "decks" / "zst10.json"
+        b10 = f10.read_bytes()
+        st, r = put("zst10", edited(d10, B5="B가 고침"), base=v10, merge=1)
+        check("10 서버 재시작 뒤 원장 백업도 없으면(.history 지움) 옛 판 저장 - 여전히 409 reason no-base · 파일 그대로",
+              st == 409 and r.get("reason") == "no-base" and f10.read_bytes() == b10, json.dumps({"st": st, "r": r}, ensure_ascii=False)[:400])
         for n in notes:
             print("  ·", n)
     finally:

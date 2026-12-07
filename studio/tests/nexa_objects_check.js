@@ -105,6 +105,74 @@ eq("pick 더하기 · 빼기(Shift · Ctrl) - 없으면 끝에 더함 · 있으�
      [O.snapEdges({ x: 13, y: 21, w: 3, h: 3 }, "nw", P8, 2), O.snapEdges({ x: 10, y: 10, w: 20, h: 20 }, "se", (v, ax) => (ax === "x" ? 0 : v), 4),
       O.snapEdges(s, "se", (v, ax) => P8(v + (ax === "x" ? 2 : 3)) - (ax === "x" ? 2 : 3), 1)],
      [{ x: 14, y: 22, w: 2, h: 2 }, { x: 10, y: 10, w: 4, h: 20 }, { x: 13, y: 21, w: 97, h: 48 }]); }
+
+// 원래 크기(naturalSize - PG-133 ⑩ 247a066 · 원본 = 개발 세션 ns12_nat.js · 옛 시트 계산 대조는 뺌 · max 무작위는 5천(시드 12345))
+{
+  const N = O.naturalSize, fs = require("fs"), dir = path.join(__dirname, "..");
+  eq("원래 크기 - 자르기 없음 · 0들 · 배열 · 객체", [N(800, 600, null), N(800, 600, [0, 0, 0, 0]), N(800, 600, [0.1, 0.2, 0.15, 0]), N(800, 600, { l: 0.1, t: 0.2, r: 0.15, b: 0 })],
+     [{ w: 800, h: 600 }, { w: 800, h: 600 }, { w: 600, h: 480 }, { w: 600, h: 480 }]);
+  eq("원래 크기 - 자르기 최소 0.05 · 최소 1px", [N(1000, 1000, [0.9, 0, 0.9, 0]), N(3, 3, [0.95, 0, 0, 0])], [{ w: 50, h: 1000 }, { w: 1, h: 3 }]);
+  eq("원래 크기 - mm 변환 · digits 2 · digits 0", [N(96, 192, null, { unit: "mm" }), N(100, 50, null, { unit: "mm", digits: 2 }), N(100, 50, null, { unit: "mm", digits: 0 })],
+     [{ w: 25.4, h: 50.8 }, { w: 26.46, h: 13.23 }, { w: 26, h: 13 }]);
+  eq("원래 크기 - max 안 · 가로 초과 · 세로 초과 · 둘 다 · mm", [N(800, 600, null, { max: { w: 1280, h: 720 } }), N(2560, 720, null, { max: { w: 1280, h: 720 } }), N(400, 1440, null, { max: { w: 1280, h: 720 } }),
+     N(3000, 2000, null, { max: { w: 1280, h: 720 } }), N(1920, 1080, null, { unit: "mm", max: { w: 170, h: 247 } })],
+     [{ w: 800, h: 600 }, { w: 1280, h: 360 }, { w: 200, h: 720 }, { w: 1080, h: 720 }, { w: 170, h: 95.6 }]);
+  eq("원래 크기 - 잘못된 값 = null(0 · NaN · 문자 · undefined · 음수)", [N(0, 100, null), N(NaN, 100, null), N("abc", 100, null), N(undefined, undefined, null), N(-5, 100, null)], [null, null, null, null, null]);
+  let seed = 12345; const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  const pickCrop = () => { const k = rnd(); if (k < 0.2) return undefined; if (k < 0.3) return [0, 0, 0, 0]; if (k < 0.35) return [-0.1, 0, 0, 0]; if (k < 0.4) return [1.2, 0.5, "0.3", null]; return [0, 1, 2, 3].map(() => (rnd() < 0.4 ? 0 : Math.round(rnd() * 1000) / 1000)); };
+  const bad = [];
+  for (let i = 0; i < 5000 && bad.length < 3; i++) {
+    const mm = rnd() < 0.5, nw = 1 + Math.floor(rnd() * 8000), nh = 1 + Math.floor(rnd() * 8000), crop = pickCrop();
+    const max = mm ? { w: 50 + Math.round(rnd() * 2000) / 10, h: 50 + Math.round(rnd() * 2500) / 10 } : { w: 100 + Math.floor(rnd() * 1800), h: 100 + Math.floor(rnd() * 1000) };
+    const opts = mm ? { unit: "mm", digits: 1, max } : { max }, r = N(nw, nh, crop, opts), base = N(nw, nh, crop, mm ? { unit: "mm", digits: 6 } : {});
+    const u = mm ? 0.05 : 0.5, fit = base.w > max.w || base.h > max.h, tolW = (base.w / base.h) * ((2 * u) / r.h) + (2 * u) / r.h;
+    const inBox = r.w <= max.w + 1e-9 && r.h <= max.h + 1e-9;
+    const ratio = !fit ? (mm ? Math.abs(r.w - base.w) <= u + 1e-6 && Math.abs(r.h - base.h) <= u + 1e-6 : r.w === base.w && r.h === base.h)
+      : Math.abs(r.w / r.h - base.w / base.h) <= tolW + 1e-9 || (r.w <= 2 * u + 1e-9 || r.h <= 2 * u + 1e-9);
+    if (!inBox || !ratio) bad.push([nw, nh, crop, opts, r, base]);
+  }
+  eq("원래 크기 - max 무작위 5천: max 안 · 줄였으면 비율이 반올림 범위 안 · 아니면 그대로", bad, []);
+  function extract(src, name) {
+    const i = src.indexOf(`function ${name}(`); if (i < 0) throw new Error(name + " 없음");
+    let k = src.indexOf("{", i), depth = 0;
+    for (let j = k; j < src.length; j++) { if (src[j] === "{") depth++; else if (src[j] === "}" && --depth === 0) return src.slice(i, j + 1); }
+    throw new Error(name + " 끝 없음");
+  }
+  {  // 페이지 objNatural(page.js 원문에서 뽑아 대역으로)
+    const fn = extract(fs.readFileSync(path.join(dir, "page.js"), "utf8"), "objNatural");
+    const mk = (o, nat, crop) => {
+      const S = { box: { cw: 170, ch: 247 }, deck: { objects: [o] } }, toasts = [], snaps = [];
+      const im = { tagName: "IMG", naturalWidth: nat[0], naturalHeight: nat[1] }, el = crop ? { tagName: "SPAN", querySelector: (s) => (s === "img" ? im : null) } : im;
+      const objEls = new Map([[o.id, el]]), objAt = (id) => S.deck.objects.find((x) => x.id === id);
+      const changeObj = (id, f) => { snaps.push("format"); S.deck.objects = S.deck.objects.map((x) => (x.id === id ? f({ ...x }) : x)); };
+      const run = new Function("S", "objEls", "objAt", "changeObj", "toast", "NexaObjects", fn + "; return objNatural;")(S, objEls, objAt, changeObj, (t) => toasts.push(t), O);
+      return { S, toasts, snaps, run };
+    };
+    const o1 = { id: "o1", type: "image", src: "a.png", anchor: "p1", rel: "page", x: 30, y: 40, w: 10, h: 10, rot: 15, crop: null, border: { c: "#f00" } };
+    let t = mk({ ...o1 }, [960, 480]); t.run("o1"); const r1 = t.S.deck.objects[0];
+    eq("원래 크기 - 페이지 254×127mm → 쪽 본문 너비 170 으로 · 다른 키 그대로 · 실행 취소 한 단계", [[r1.w, r1.h], { ...r1, w: 0, h: 0 }, t.snaps.length], [[170, 85], { ...o1, w: 0, h: 0 }, 1]);
+    t = mk({ ...o1, crop: [0.25, 0, 0.25, 0.5] }, [384, 384], true); t.run("o1"); eq("원래 크기 - 페이지 자르기(래퍼 안 img)", [t.S.deck.objects[0].w, t.S.deck.objects[0].h], [50.8, 50.8]);
+    t = mk({ ...o1 }, [0, 0]); t.run("o1"); eq("원래 크기 - 페이지 그림 안 실림 = 그대로 + 알림", [t.S.deck.objects[0].w, t.toasts.length, t.snaps.length], [10, 1, 0]);
+    t = mk({ ...o1, w: 25.4, h: 12.7 }, [96, 48]); t.run("o1"); eq("원래 크기 - 페이지 이미 원래 크기 = 기록 없음 + 알림", [t.snaps.length, t.toasts.length], [0, 1]);
+    t = mk({ ...o1, type: "shape" }, [96, 48]); t.run("o1"); eq("원래 크기 - 페이지 도형 = 무시", [t.snaps.length, t.S.deck.objects[0].w], [0, 10]);
+  }
+  {  // 슬라이드 imageNatural(studio.js 원문에서 뽑아 대역으로)
+    const fn = extract(fs.readFileSync(path.join(dir, "studio.js"), "utf8"), "imageNatural");
+    const mk = (nat) => {
+      const toasts = [], log = [], im = { naturalWidth: nat[0], naturalHeight: nat[1] }, node = { querySelector: (s) => (s === "img.rs-img" ? im : null) };
+      const $ = (sel) => (/data-id="e1"/.test(sel) ? node : null);
+      const run = new Function("$", "CSS", "SW", "SH", "NexaObjects", "toast", "snapshot", "afterChange", fn + "; return imageNatural;")($, { escape: (s) => s }, 1280, 720, O, (t) => toasts.push(t), () => log.push("snap"), () => log.push("after"));
+      return { run, toasts, log };
+    };
+    const e0 = { id: "e1", type: "image", x: 100, y: 50, w: 200, h: 100, src: "a.png", rot: 10, crop: [0.1, 0, 0.1, 0], border: { c: "#000" } };
+    let t = mk([500, 300]), e = { ...e0 }; t.run(e);
+    eq("원래 크기 - 슬라이드 자르기 w·h · 다른 키 그대로 · 한 단계", [[e.w, e.h], { ...e, w: 0, h: 0 }, t.log], [[400, 300], { ...e0, w: 0, h: 0 }, ["snap", "after"]]);
+    t = mk([2560, 2160]); e = { ...e0, crop: undefined }; t.run(e); eq("원래 크기 - 슬라이드 크기(1280×720) 안으로 줄이기", [e.w, e.h], [853, 720]);
+    t = mk([0, 0]); e = { ...e0 }; t.run(e); eq("원래 크기 - 슬라이드 그림 안 실림 = 그대로 + 알림", [e.w, t.log.length, t.toasts.length], [200, 0, 1]);
+    t = mk([500, 300]); e = { ...e0, locked: true }; t.run(e); eq("원래 크기 - 슬라이드 잠김 = 무시", [e.w, t.log.length], [200, 0]);
+  }
+}
+
 eq("손잡이 8방향", O.HANDLES.length, 8);
 console.log(`RESULT ${fail ? "FAIL" : "PASS"} ${n - fail}/${n}`);
 process.exit(fail ? 1 : 0);
