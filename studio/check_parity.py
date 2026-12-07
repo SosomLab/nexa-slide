@@ -129,9 +129,11 @@ def main():
     # 채우기: 고정 예제 + 덱의 모든 fill 값
     fills = list(FILL_SAMPLES) + [e["fill"] for i in ids for s in json.loads((DECKS / f"{i}.json").read_text(encoding="utf-8"))["slides"]
                                   for e in s["elements"] if e.get("fill")]
-    # 선·테두리: 고정 예제 + 덱의 모든 stroke·선 color 값
+    # 선·테두리: 고정 예제 + 덱의 모든 stroke·선 color 값 · 그림 테두리 border.c(render.js imageBorderCss ↔ export_pptx.image_border)
     strokes = list(STROKE_SAMPLES) + [e[k] for i in ids for s in json.loads((DECKS / f"{i}.json").read_text(encoding="utf-8"))["slides"]
                                       for e in s["elements"] for k in (("stroke",) if e.get("stroke") else ()) + (("color",) if e["type"] in ("line", "arrow", "curve") and e.get("color") else ())]
+    strokes += [e["border"]["c"] for i in ids for s in json.loads((DECKS / f"{i}.json").read_text(encoding="utf-8"))["slides"]
+                for e in s["elements"] if e["type"] == "image" and isinstance(e.get("border"), dict) and isinstance(e["border"].get("c"), str) and e["border"]["c"]]
     inp = json.dumps({"tokens": tokens, "langs": LANGS, "code": code, "texts": texts, "plans": plans, "tables": tables, "bullets": bullets, "fills": fills, "conv": CONV_SAMPLES,
                       "strokes": strokes, "sizes": SHAPE_SIZES},
                      ensure_ascii=False)

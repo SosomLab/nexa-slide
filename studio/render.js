@@ -880,11 +880,19 @@
   let LAZY = true;  // 그림을 보일 때 읽기(loading=lazy) - 그림 많은 덱에서 썸네일 수십 장이 한꺼번에 내려받다 끊기지 않게. 인쇄·발표자 보기는 setLazy(false)
   function setLazy(v) { LAZY = !!v; }
   const IMG_ATTR = () => (LAZY ? ' loading="lazy" decoding="async"' : ' decoding="sync"');
+  /** 그림 테두리 border {c, w(pt), dash} → CSS(상자 안쪽 · 1pt = 4/3px · 기본 색 #333333) - page-render.js borderCss 와 같은 방식 · export_pptx.image_border 와 같은 값.
+   *  없거나 액자(effect frame)면 "" - 액자가 이긴다 */
+  function imageBorderCss(el) {
+    const b = el.border;
+    if (!b || typeof b !== "object" || el.effect === "frame") return "";
+    const w = typeof b.w === "number" && b.w > 0 ? Math.min(b.w, 20) : 1;
+    return `box-sizing:border-box;border:${R2(w * 4 / 3)}px ${b.dash === "dash" ? "dashed" : b.dash === "dot" ? "dotted" : "solid"} ${strokeCss(b.c || "#333333", "#333333")};`;
+  }
   function elImage(el) {
     const TONE = { gray: "grayscale(1)", blur: "blur(4px)", dim: "brightness(.5)", sepia: "sepia(.8)" };  // export_pptx.do_image 의 a:grayscl·a:blur·a:lum 과 같은 뜻
     const src = `${esc(root.RENDER_BASE || "/")}${esc(el.src)}`, op = (el.opacity != null && el.opacity !== 1 ? `opacity:${+el.opacity};` : "") + (TONE[el.tone] ? `filter:${TONE[el.tone]};` : "");
     const c = Array.isArray(el.crop) && el.crop.some((v) => v) ? el.crop.map((v) => Math.max(0, Math.min(0.95, +v || 0))) : null;
-    const fx = effectCss(el);
+    const fx = effectCss(el) + imageBorderCss(el);  // 테두리는 효과 래퍼에 - 둥근 모양(round · circle)을 따라가고, 그림의 투명도 · 톤(op)이 테두리에 먹지 않는다(PPTX a:ln 과 같다)
     const wrap = (inner) => (fx ? `<div class="rs-fx" style="position:absolute;inset:0;${fx}">${inner}</div>` : inner);
     const alt = esc(el.alt || "");
     if (!c) return wrap(`<img class="rs-img" src="${src}" alt="${alt}" draggable="false"${IMG_ATTR()}${op ? ` style="${op}"` : ""}>`);

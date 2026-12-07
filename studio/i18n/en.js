@@ -93,6 +93,10 @@
     "셀 테두리 - 변은 T(위) B(아래) L(왼) R(오른) 조합, 색·두께는 선택(기본 rule 색 1px). * = 그 줄 전체. 합계 행 위 굵은 선 = 행,*,T,색,2": "Cell borders - sides are any of T(top) B(bottom) L(left) R(right); color and width optional (default rule color 1px). * = whole line. Thick line above a total row = row,*,T,color,2",
     // ---- 0.22.11 글 표기·도형 테두리 선·액자 색·숨김 슬라이드·구분(섹션)
     "표·차트는 묶을 수 없습니다 - PPTX 묶음에 넣지 못합니다": "Tables and charts cannot be grouped - PPTX groups cannot contain them",
+    // ---- 그림 테두리(공용 칸 nexa-shape.js - 슬라이드 그림 속성 · 오른쪽 메뉴 · 색 창. 도형 선 칸과 같이 쓰는 문구 포함)
+    "테두리 없음": "No border", "테두리 실선": "Border solid", "테두리 긴 점선": "Border dashed", "테두리 점선": "Border dotted", "테두리 굵기": "Border width", "테두리 투명도(%)": "Border transparency (%)",
+    "굵기(pt)": "Width (pt)", "긴 점선": "Dashed (long)", "가늘게": "Thin", "검정": "Black", "회색": "Gray", "지금 색": "Current color", "색…": "Color…", "검정(기본)": "Black (default)",
+    "다른 색 고르기(표준 색 · 직접 고르기)": "Pick another color (standard colors · custom)",
     "테두리 선": "Border line", "테두리 색": "Border color", "테두리 px": "Border px", "수준 기본": "Level default", "액자 두께 - 비우면 수준(약 3·중 6·강 10)": "Frame thickness - empty = level (light 3 · medium 6 · strong 10)",
     "구분(섹션)": "Section", "장 표지 - 제목으로 자동": "Chapter cover - from the title", "PPTX 구분(섹션) 이름 - 이 슬라이드부터 새 구분이 시작된다. 장 표지(chapter) 레이아웃은 비워도 제목으로 자동": "PPTX section name - a new section starts at this slide. Chapter cover layouts use the title when empty",
     "발표·인쇄·PDF 에서 건너뛰고 PPTX 에서는 숨김 슬라이드가 된다": "Skipped in presentation, print and PDF; hidden slide in PPTX", "숨김 슬라이드": "Hidden slide", "숨김": "Hidden", "숨김 슬라이드 - 발표·인쇄에서 건너뜀": "Hidden slide - skipped in presentation and print",
