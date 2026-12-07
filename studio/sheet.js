@@ -90,10 +90,11 @@
   const merges = (sh) => (sh.merges || []).map(parseRange).filter(Boolean);
   const mergeAt = (sh, r, c) => merges(sh).find((m) => inRange(m, r, c)) || null;
   function expandForMerges(sh, g) {  // 범위가 병합 셀에 걸치면 병합 전체가 들어가게 넓힌다
-    let changed = true; g = { ...g };
-    while (changed) { changed = false; for (const m of merges(sh)) if (!(m.r2 < g.r1 || m.r1 > g.r2 || m.c2 < g.c1 || m.c1 > g.c2) && (m.r1 < g.r1 || m.c1 < g.c1 || m.r2 > g.r2 || m.c2 > g.c2)) { g = { r1: Math.min(g.r1, m.r1), c1: Math.min(g.c1, m.c1), r2: Math.max(g.r2, m.r2), c2: Math.max(g.c2, m.c2) }; changed = true; } }
-    return g;
+    const R = NexaTable.expandRange({ r0: g.r1, c0: g.c1, r1: g.r2, c1: g.c2 }, merges(sh).map(toMerge));  // 공용 계산(nexa-table.js · 슬라이드·페이지와 같은 뜻)
+    return R.r0 === g.r1 && R.c0 === g.c1 && R.r1 === g.r2 && R.c1 === g.c2 ? { ...g } : { r1: R.r0, c1: R.c0, r2: R.r1, c2: R.c1 };
   }
+  // 병합 범위 {r1, c1, r2, c2}(끝 포함) ↔ 공용 꼴 {r, c, rs, cs}(nexa-table.js)
+  const toMerge = (g) => ({ r: g.r1, c: g.c1, rs: g.r2 - g.r1 + 1, cs: g.c2 - g.c1 + 1 }), fromMerge = (m) => ({ r1: m.r, c1: m.c, r2: m.r + m.rs - 1, c2: m.c + m.cs - 1 });
 
   // ---------------------------------------------------------------- 수식 - 토큰 → 구문 트리 → 계산. 사칙연산·^·&·비교·%, 셀·범위 참조(다른 탭: 이름!A1), 함수
   const ERR = ["#DIV/0!", "#VALUE!", "#REF!", "#NAME?", "#NUM!", "#N/A", "#NULL!", "#SPILL!", "#CALC!"];
@@ -1069,7 +1070,8 @@
     if (lined && d.flip) o.flip = true;
     if (typeof d.radius === "number") o.radius = d.radius * PX_MM;
     let svg = window.NexaPage ? NexaPage.objectSvg(o, {}) : "";
-    svg = svg.replace(/^<svg /, '<svg preserveAspectRatio="none" ' + (d.shadow === true ? 'style="filter:drop-shadow(2px 3px 3px rgba(0,0,0,.3))" ' : ""));
+    const shf = d.shadow && window.NexaPage ? NexaPage.shadowCss(d.shadow) : "";  // 그림자 - 페이지 개체와 같은 공용 규칙(true = 전과 같은 고정 값 · 객체 = {blur, dx, dy, color, alpha} px)
+    svg = svg.replace(/^<svg /, '<svg preserveAspectRatio="none" ' + (shf ? `style="filter:${esc(shf)}" ` : ""));
     if (lined) {  // 선·화살표 - SVG 를 사방으로 여유(선 굵기의 4배 · 적어도 12px)를 둔 상자로 그린다: 높이·폭이 0 이어도 뷰포트가 0 이 아니게(0 이면 Chrome 이 안 그린다). 좌표는 그대로
       const lw = d.line && typeof d.line.w === "number" ? d.line.w : 1, pp = Math.max(12, Math.ceil(lw * 96 / 72 * 4)), pm = pp * PX_MM, r3 = (v) => Math.round(v * 1000) / 1000;
       svg = svg.replace(/^<svg [^>]*>/, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${r3(-pm)} ${r3(-pm)} ${r3(w * PX_MM + 2 * pm)} ${r3(h * PX_MM + 2 * pm)}" aria-hidden="true" style="left:${-pp}px;top:${-pp}px;width:${w + 2 * pp}px;height:${h + 2 * pp}px">`);
@@ -1097,7 +1099,8 @@
       if (d.type === "shape") { out.push(shapeHtml(d, drawId(d, i), x, y)); continue; }
       const src = assetUrl(d.src); if (!src) continue;
       const id = drawId(d, i);
-      out.push(`<img class="drw" data-did="${esc(id)}" src="${esc(src)}" alt="${esc(d.alt || id)}" title="그림 ${esc(id)} - 누르면 고르기(Ctrl·Shift = 여럿) · 요청 대상" draggable="false" style="left:${x}px;top:${y}px;width:${+d.w || 120}px;height:${+d.h || 60}px${d.border && window.NexaPage ? ";" + esc(NexaPage.borderCss(d.border, {}, "px")) : ""}">`);  // 그림 테두리 - 페이지 그림 개체와 같은 공용 규칙(상자 안쪽 · 1pt = 96/72px)
+      const ishf = d.shadow && window.NexaPage ? NexaPage.shadowCss(d.shadow) : "";  // 그림 그림자 - 도형·페이지 그림 개체와 같은 공용 규칙
+      out.push(`<img class="drw" data-did="${esc(id)}" src="${esc(src)}" alt="${esc(d.alt || id)}" title="그림 ${esc(id)} - 누르면 고르기(Ctrl·Shift = 여럿) · 요청 대상" draggable="false" style="left:${x}px;top:${y}px;width:${+d.w || 120}px;height:${+d.h || 60}px${d.border && window.NexaPage ? ";" + esc(NexaPage.borderCss(d.border, {}, "px")) : ""}${ishf ? ";filter:" + esc(ishf) : ""}">`);  // 그림 테두리 - 페이지 그림 개체와 같은 공용 규칙(상자 안쪽 · 1pt = 96/72px)
     }
     const box = $("#draws"); box.innerHTML = out.join("");
     if (S.drawSel) { const have = new Set((sh.drawings || []).map(drawId)); for (const id of [...S.drawSel]) if (!have.has(id)) S.drawSel.delete(id); if (!S.drawSel.size) S.drawSel = null; }
@@ -1636,7 +1639,7 @@
         else { if (a >= at) a += cnt; if (b >= at) b += cnt; }
         return axis === "r" ? { ...g, r1: a, r2: b } : { ...g, c1: a, c2: b };
       };
-      if (sh.merges) { sh.merges = sh.merges.map(parseRange).filter(Boolean).map(mvRange).filter((g) => g && (g.r1 !== g.r2 || g.c1 !== g.c2)).map(rangeName); if (!sh.merges.length) delete sh.merges; }
+      if (sh.merges) { sh.merges = NexaTable.shiftMerges(merges(sh).map(toMerge), axis, at, n).map(fromMerge).map(rangeName); if (!sh.merges.length) delete sh.merges; }  // 병합 - 공용 규칙(nexa-table.js · 슬라이드 표와 같다 · 서버 sheet_struct.py 도 같은 규칙)
       for (const d of sh.drawings || []) {  // 그림·도형의 고정 칸 - 칸과 같이 옮긴다. 고정 칸이 지워지면 지운 자리에 붙인다(그 방향의 칸 안 위치는 0)
         const p = parseRef(d.at || "A1"); if (!p) continue;
         const v = mv(p);

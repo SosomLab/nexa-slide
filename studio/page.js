@@ -344,10 +344,9 @@
   /** 두 칸을 모서리로 하는 직사각형 안의 칸 id 들 - 합친 칸이 걸치면 그 칸이 다 들어오게 넓힌다 */
   function rangeIds(t, aId, zId) {
     const bx = cellBoxes(t), a = bx.find((x) => x.c.id === aId), z = bx.find((x) => x.c.id === zId); if (!a || !z) return [];
-    let r0 = Math.min(a.r, z.r), r1 = Math.max(a.r + a.rs, z.r + z.rs), c0 = Math.min(a.col, z.col), c1 = Math.max(a.col + a.cs, z.col + z.cs);
-    const hit = (x) => x.r < r1 && x.r + x.rs > r0 && x.col < c1 && x.col + x.cs > c0;
-    for (let grown = true; grown;) { grown = false; for (const x of bx) if (hit(x) && (x.r < r0 || x.r + x.rs > r1 || x.col < c0 || x.col + x.cs > c1)) { r0 = Math.min(r0, x.r); r1 = Math.max(r1, x.r + x.rs); c0 = Math.min(c0, x.col); c1 = Math.max(c1, x.col + x.cs); grown = true; } }
-    return bx.filter(hit).map((x) => x.c.id);
+    const ms = bx.map((x) => ({ r: x.r, c: x.col, rs: x.rs, cs: x.cs, id: x.c.id }));  // 칸마다 차지하는 자리 = 공용 꼴(nexa-table.js) - 넓히기 · 겹침 판정은 시트·슬라이드와 같은 계산
+    const R = NexaTable.expandRange({ r0: Math.min(a.r, z.r), c0: Math.min(a.col, z.col), r1: Math.max(a.r + a.rs, z.r + z.rs) - 1, c1: Math.max(a.col + a.cs, z.col + z.cs) - 1 }, ms);
+    return NexaTable.mergesIn(R, ms).map((m) => m.id);
   }
   function drawCellRange() {
     for (const x of document.querySelectorAll("#ed .pg-csel")) x.classList.remove("pg-csel");
@@ -1904,7 +1903,7 @@
     };
     document.addEventListener("pointerdown", down, true); document.addEventListener("mousedown", down, true);
   }
-  /** 도형의 모양 속성 칸(채움 · 선 · 회전 · 모서리 · 그림자)과 그림 개체의 테두리 칸 - 칸과 규칙은 공용(nexa-shape.js - 시트 도형 · 그림과 같은 것). 여기는 저장만(둘 다 data-po) */
+  /** 도형의 모양 속성 칸(채움 · 선 · 회전 · 모서리 · 그림자)과 그림 개체의 테두리 · 그림자 칸 - 칸과 규칙은 공용(nexa-shape.js - 시트 도형 · 그림과 같은 것). 여기는 저장만(둘 다 data-po) */
   function bindShapeProps() {
     NexaShape.bind($("#side"), {
       target: (el) => { const po = el.closest("[data-po]"); return po ? po.dataset.po : null; },
@@ -2061,7 +2060,6 @@
         <label>가로 위치</label>${num("x", r1(o.x))}<label>세로 위치</label>${num("y", r1(o.y))}<label>너비</label>${num("w", r1(o.w))}<label>높이</label>${num("h", r1(o.h))}
         <label>기준</label><div>${o.rel === "para" ? "문단(문단을 따라 움직임)" : "쪽"} <span class="hint">· mm</span></div>
         <label>회전(°)</label>${num("rot", o.rot || 0, 1)}
-        <label>그림자</label>${seg("po-shadow", [["", "없음"], ["1", "있음"]], o.shadow === true ? "1" : "")}
         <label>투명도(%)</label>${num("opacity", typeof o.opacity === "number" ? Math.round((1 - o.opacity) * 100) : 0, 5)}
         ${NexaShape.rows(o, { kind: "image", tokens: [["accent", "강조"]] })}
         <div class="full"><button class="chip sm" data-po-more="1">더 보기(메뉴)…</button> <button class="chip sm" data-po-del="1">지우기</button></div>
@@ -2135,7 +2133,6 @@
       });
       else if (d.poDash !== undefined) set({ line: d.poDash === "none" ? null : { ...(ln || {}), dash: d.poDash } });
       else if (d.poLw !== undefined) set({ line: { ...(ln || {}), w: +d.poLw } });
-      else if (d.poShadow !== undefined) set({ shadow: d.poShadow ? true : undefined });
       else if (d.poZ !== undefined) set({ z: d.poZ || undefined });
       else if (d.poMore) { const r = t.getBoundingClientRect(); return objMenu(id, { x: r.left, y: r.bottom }); }
       else if (d.poDel) changeObj(id, () => null);

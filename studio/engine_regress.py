@@ -177,6 +177,20 @@ def normalize(name, data):
     return txt
 
 
+def _same_embedded(da, db):
+    """차트에 내장된 xlsx 두 개가 '만든 시각'(docProps/core.xml - SKIP_PARTS)만 다른가.
+    내장 xlsx 는 내보낼 때마다 새로 만들어져 시각이 초 단위로 찍힌다 - 앞뒤 내보내기가 초 경계를 넘으면 bytes 가 달라진다(내용은 같다).
+    안을 풀어 부품 목록이 같고 그 밖의 부품이 모두(XML 은 정규화해서) 같을 때만 True - 읽지 못하면 False(다른 것으로 본다)."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(da)) as za, zipfile.ZipFile(io.BytesIO(db)) as zb:
+            na, nb = set(za.namelist()), set(zb.namelist())
+            if na != nb:
+                return False
+            return all(normalize(n, za.read(n)) == normalize(n, zb.read(n)) for n in na if n not in SKIP_PARTS)
+    except (zipfile.BadZipFile, KeyError, OSError):
+        return False
+
+
 def compare(a_path, b_path):
     """두 PPTX 의 차이 → {slide(int|'other'|'parts'): [{"part", "lines"}]}."""
     out = {}
@@ -193,6 +207,8 @@ def compare(a_path, b_path):
                 continue
             ta, tb = normalize(name, da), normalize(name, db)
             if ta == tb:
+                continue
+            if name.startswith("ppt/embeddings/") and name.endswith(".xlsx") and _same_embedded(da, db):
                 continue
             if isinstance(ta, str):
                 diff = [ln.rstrip() for ln in difflib.unified_diff(ta.split("><"), tb.split("><"), "before", "after", n=0, lineterm="")]

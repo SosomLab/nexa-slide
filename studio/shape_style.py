@@ -8,9 +8,23 @@
 
 그림 테두리(border) 표기 - 도형 선(line)과 같은 구조(nexa-shape.js bdash · bc · bw · balpha · page-render.js borderCss):
     {"c": 색?, "w": 굵기 pt(0 < w ≤ 20)?, "dash": "solid" | "dash" | "dot"?}      필드가 없으면 테두리 없음(도형 line 과 반대)
+
+그림자(shadow) 표기 - 슬라이드 요소와 같다(render.js shadowCss · export_pptx.apply_shadow · page-render.js shadowCss · nexa-shape.js sh* 칸):
+    true | {"blur": px 0~100?, "dx": px -100~100?, "dy": px -100~100?, "color": "#RRGGBB"?, "alpha": 0~1?}
+        단위 = px(96dpi) · true 와 빠진 키 = 기본값(blur 6 · dx 2 · dy 3 · #000000 · 0.3) · 색 토큰은 받지 않는다
 """
+import math
+import re
+
 MAX_STOPS = 8
 DASHES = ("solid", "dash", "dot")
+SHADOW_DEF = {"blur": 6, "dx": 2, "dy": 3, "color": "#000000", "alpha": 0.3}
+_SHADOW_RANGE = {"blur": (0, 100), "dx": (-100, 100), "dy": (-100, 100), "alpha": (0, 1)}
+_HEX6 = re.compile(r"^#[0-9a-fA-F]{6}$")
+# shadow true 의 DrawingML - 전부터 페이지 DOCX · 시트 XLSX 가 쓰던 고정 글 그대로(회귀 기준 - 한 글자도 바꾸지 않는다).
+#   apply_shadow 수식(int 로 자름)으로 기본값을 풀면 dist 34342 · dir 3378596 이 되어 이 글과 다르다 → true 는 이 글, 객체만 수식으로 낸다
+SHADOW_TRUE_XML = ('<a:effectLst><a:outerShdw blurRad="57150" dist="34343" dir="3378000" algn="ctr" rotWithShape="0"><a:srgbClr val="000000"><a:alpha val="30000"/></a:srgbClr></a:outerShdw></a:effectLst>')
+_EMU_PX = 9525  # 1px(96dpi) = 9525 EMU - export_pptx.PX 와 같다
 
 
 def _num(v):
@@ -74,6 +88,48 @@ def check_line(v, color_ok):
     if "dash" in v and v["dash"] not in DASHES:
         return f"dash = {' | '.join(DASHES)}"
     return None
+
+
+def check_shadow(v, where=""):
+    """그림자 값 검사 → 오류 글 또는 None. true 또는 {blur, dx, dy, color, alpha}(위 표기 · 모르는 키 거절). where = 오류 글 앞에 붙일 자리"""
+    pre = f"{where}: " if where else ""
+    if v is True:
+        return None
+    if not isinstance(v, dict):
+        return f"{pre}shadow = true | {{blur, dx, dy, color, alpha}}"
+    extra = set(v) - set(SHADOW_DEF)
+    if extra:
+        return f"{pre}shadow: 모르는 키 {', '.join(sorted(extra))}(blur · dx · dy · color · alpha 만)"
+    for k, (lo, hi) in _SHADOW_RANGE.items():
+        if k in v and (not _num(v[k]) or not lo <= v[k] <= hi):
+            return f"{pre}shadow.{k} = {'px ' if k != 'alpha' else ''}{lo}~{hi}"
+    if "color" in v and (not isinstance(v["color"], str) or not _HEX6.match(v["color"])):
+        return f"{pre}shadow.color = #RRGGBB"
+    return None
+
+
+def shadow_spec(v):
+    """그림자 값 → 값을 채운 dict {blur, dx, dy, color, alpha} · 없거나(거짓) 모양이 틀리면 None"""
+    if v is True:
+        return dict(SHADOW_DEF)
+    if not isinstance(v, dict) or check_shadow(v):
+        return None
+    return {**SHADOW_DEF, **v}
+
+
+def shadow_xml(v):
+    """그림자 → DrawingML <a:effectLst><a:outerShdw …> 글(페이지 DOCX 도형·그림 · 시트 XLSX 도형·그림 공용) · 없으면 "".
+    true = 전부터 쓰던 고정 글(SHADOW_TRUE_XML) · 객체 = export_pptx.apply_shadow 와 같은 수식(blurRad = blur px × 9525 · dist = √(dx²+dy²) px × 9525 ·
+    dir = atan2(dy, dx) 도 × 60000 · 모두 int 로 자름 · alpha × 100000)"""
+    if v is True:
+        return SHADOW_TRUE_XML
+    s = shadow_spec(v)
+    if not s:
+        return ""
+    blur, dx, dy = float(s["blur"]), float(s["dx"]), float(s["dy"])
+    a = int(max(0.0, min(1.0, float(s["alpha"]))) * 100000)
+    return (f'<a:effectLst><a:outerShdw blurRad="{int(blur * _EMU_PX)}" dist="{int(math.hypot(dx, dy) * _EMU_PX)}" dir="{int((math.degrees(math.atan2(dy, dx)) % 360) * 60000)}" algn="ctr" rotWithShape="0">'
+            f'<a:srgbClr val="{s["color"].lstrip("#").upper()}"><a:alpha val="{a}"/></a:srgbClr></a:outerShdw></a:effectLst>')
 
 
 LN_DASH = {"dash": "dash", "dot": "sysDot"}  # 점선 표기 → DrawingML a:prstDash(DOCX 도형 선 · 그림 테두리 · XLSX 그림 테두리 같은 값)
