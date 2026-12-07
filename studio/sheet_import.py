@@ -456,6 +456,25 @@ def _import_shapes(src, tmp, tabs, dest, dest_rel, warnings):
     return False
 
 
+def _pic_props(pic, d, A):
+    """그림(xdr:pic)의 투명도 · 자르기 · 그림 효과 → 그림 칸 d 에 더한다(페이지 DOCX 가져오기와 같은 shape_style 역계산 · 우리가 만든 수준과 멀면 읽지 않는다).
+    opacity = a:blip 안 a:alphaModFix · crop = blipFill 의 a:srcRect · effect = prstGeom ellipse(원) · roundRect adj(둥근 모서리 - 크기 = 그림 w · h px) ·
+    a:effectLst 의 a:softEdge(부드러운 가장자리) · 수준 2(기본)는 키를 적지 않는다. 셋 다 없으면 d 는 그대로(전과 같은 결과)"""
+    import shape_style
+    amt = pic.find(f".//{A}blip/{A}alphaModFix")
+    op = shape_style.opacity_from_alpha_mod(amt.get("amt", "100000") if amt is not None else None)
+    if op is not None:
+        d["opacity"] = op
+    crop = shape_style.crop_from_src_rect(pic.find(f".//{A}srcRect"))
+    if crop:
+        d["crop"] = crop
+    eff = shape_style.effect_of_pic(pic, d["w"], d["h"])
+    if eff:
+        d["effect"] = eff[0]
+        if eff[1]:
+            d["effectLevel"] = eff[1]
+
+
 def _import_pictures(z, tabs, dest, dest_rel, warnings):
     """Excel 이 없을 때 - drawing XML 의 그림(pic)만, 앵커 칸 + 오프셋(EMU → px)."""
     XD = "{http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing}"
@@ -498,7 +517,9 @@ def _import_pictures(z, tabs, dest, dest_rel, warnings):
             dest.mkdir(parents=True, exist_ok=True)
             name = f"d{ti + 1:02d}-{len(tab.get('drawings') or []) + 1:02d}{Path(media).suffix.lower()}"
             (dest / name).write_bytes(z.read(media))
-            tab.setdefault("drawings", []).append({"type": "image", "src": f"{dest_rel}/{name}", "at": f"{col_name(c0)}{r0 + 1}", "dx": dx, "dy": dy, "w": max(w, 1), "h": max(h, 1)})
+            d = {"type": "image", "src": f"{dest_rel}/{name}", "at": f"{col_name(c0)}{r0 + 1}", "dx": dx, "dy": dy, "w": max(w, 1), "h": max(h, 1)}
+            _pic_props(pic, d, A)
+            tab.setdefault("drawings", []).append(d)
             moved += 1
     if skipped:
         warnings.append(f"도형·글 상자·그 밖의 그림 {skipped}개는 옮기지 않았다(Excel 이 있는 PC 에서 가져오면 그림으로 옮긴다)")

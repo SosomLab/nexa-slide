@@ -186,6 +186,61 @@ def effect_geom_xml(effect, level, w_px, h_px):
     return None
 
 
+def _level_near(got, want, tol):
+    """가져오기 역계산 - got 과 수준별 기대값 want(1~3 순)를 견줘 가장 가까운 수준 · 오차가 tol(got → 허용 오차)을 넘으면 None.
+    같은 거리면 2(기본) → 1 → 3 순(작은 그림에서 adj 가 50000 으로 묶여 수준이 겹칠 때 - 어느 수준이든 화면은 같다)"""
+    best = None
+    for lv in (2, 1, 3):
+        d = abs(got - want[lv - 1])
+        if d <= tol(want[lv - 1]) and (best is None or d < best[0]):
+            best = (d, lv)
+    return best[1] if best else None
+
+
+def effect_from_geom(prst, adj, w_px, h_px):
+    """가져오기 - 그림의 <a:prstGeom prst> · roundRect 의 adj(정수 · 없으면 None) → (effect, effectLevel) · 효과가 아니면 None.
+    effect_geom_xml 의 역: ellipse → ("circle", None) · roundRect → 크기(w_px · h_px)로 수준 1~3 의 adj 를 다시 내어 가장 가까운 수준
+    (허용 오차 = 기대 adj 의 3% 또는 2 중 큰 것 - 개체 크기를 mm 0.1 · px 정수로 읽으며 생기는 차이). 우리가 만든 값이 아니면(어느 수준과도 멀면 ·
+    adj 가 없으면 = Word 기본 둥근 사각형) None - 아무 수준으로 지어내지 않는다. effectLevel 2(기본)는 None 으로 돌려 키를 적지 않게 한다"""
+    if prst == "ellipse":
+        return "circle", None
+    if prst != "roundRect" or not isinstance(adj, int) or isinstance(adj, bool):
+        return None
+    m = max(1.0, min(float(w_px), float(h_px)))
+    want = [int(min(50000, 100000 * effect_px("round", lv) / m)) for lv in (1, 2, 3)]
+    lv = _level_near(adj, want, lambda w: max(2, w * 0.03))
+    if lv is None:
+        return None
+    return "round", (None if lv == 2 else lv)
+
+
+def soft_edge_from_rad(rad):
+    """가져오기 - <a:softEdge rad>(EMU 정수) → 부드러운 가장자리 수준 1~3 · 우리가 만든 값이 아니면(어느 수준과도 1% 넘게 다르면) None.
+    effects_xml 의 역(rad = round(px × 9525)) · 2(기본)도 2 로 돌린다(부르는 쪽이 2 면 키를 적지 않는다)"""
+    if not isinstance(rad, int) or isinstance(rad, bool):
+        return None
+    want = [int(round(float(px) * _EMU_PX)) for px in EFFECT_PX["softEdge"]]
+    return _level_near(rad, want, lambda w: w * 0.01)
+
+
+_A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+
+
+def effect_of_pic(node, w_px, h_px):
+    """가져오기 - 그림 하나를 담은 XML 요소(ElementTree · DOCX wp:anchor · XLSX xdr:pic) → (effect, effectLevel | None) · 효과가 없거나 우리 값이 아니면 None.
+    모양(prstGeom - effect_from_geom)을 먼저 보고, 아니면 a:effectLst 의 a:softEdge(soft_edge_from_rad) · 수준 2(기본)는 None(키를 적지 않는다).
+    페이지 DOCX(import_docx._float_image) · 시트 XLSX(sheet_import._pic_props) 가 같이 쓴다"""
+    geom = node.find(f".//{_A}prstGeom")
+    gd = geom.find(f"{_A}avLst/{_A}gd") if geom is not None else None
+    m = re.fullmatch(r"val (\d+)", gd.get("fmla", "")) if gd is not None else None
+    eff = effect_from_geom(geom.get("prst") if geom is not None else "", int(m.group(1)) if m else None, w_px, h_px)
+    if eff:
+        return eff
+    se = node.find(f".//{_A}effectLst/{_A}softEdge")
+    lv = soft_edge_from_rad(int(se.get("rad"))) if se is not None and (se.get("rad") or "").isdigit() else None
+    return ("softEdge", None if lv == 2 else lv) if lv else None
+
+
 def effects_xml(shadow, effect=None, level=None):
     """그림자 + 그림 효과(softEdge) → 한 <a:effectLst> 글 · 둘 다 없으면 "".
     DrawingML effectLst 자식 순서(…, outerShdw, prstShdw, reflection, softEdge)대로 그림자 뒤에 a:softEdge rad(px × 9525 EMU - export_pptx.E 와 같은 반올림).
@@ -239,6 +294,20 @@ def src_rect_xml(o):
     return f'<a:srcRect l="{l}" t="{t}" r="{r}" b="{b}"/>'
 
 
+def crop_from_src_rect(attrs):
+    """가져오기 - <a:srcRect> 속성(dict - l · t · r · b, 1/1000 % 정수 · 빠지면 0) → crop [왼, 위, 오른, 아래](소수 4자리) · 없으면 None.
+    src_rect_xml 의 역. 넷 다 0 이면 None(키 없음) · 정수가 아니거나 crop 표기로 받을 수 없는 값(음수 = 넓히기 · 0.95 넘음 · 왼 + 오른 ≥ 1)이면 None(옮기지 않는다)"""
+    if attrs is None:
+        return None
+    try:
+        c = [round(int(attrs.get(k) or 0) / 100000, 4) for k in "ltrb"]
+    except (TypeError, ValueError):
+        return None
+    if not any(c) or check_crop({"crop": c}):
+        return None
+    return c
+
+
 def _opacity_ok(v):
     """그림 투명도 값으로 받는가 - 숫자(bool 아님) 0 ~ 1(1 = 불투명 · 적어도 된다)"""
     return isinstance(v, (int, float)) and not isinstance(v, bool) and 0 <= v <= 1
@@ -259,6 +328,18 @@ def alpha_mod_xml(o):
     """그림 투명도 → <a:alphaModFix amt="…"/>(amt = round(opacity × 100000)) · 없거나 1(불투명)이면 "" - a:blip 안에 넣는다(DOCX · XLSX 그림 같은 글)"""
     op = o.get("opacity") if isinstance(o, dict) else None
     return f'<a:alphaModFix amt="{round(float(op) * 100000)}"/>' if isinstance(op, (int, float)) and not isinstance(op, bool) and 0 <= op < 1 else ""
+
+
+def opacity_from_alpha_mod(amt):
+    """가져오기 - <a:alphaModFix amt>(글 또는 None) → opacity(소수 2자리 · 0 이상 1 미만) · 없거나 불투명(1)이거나 읽을 수 없으면 None.
+    alpha_mod_xml 의 역 - 페이지 DOCX 가져오기(import_docx._float_image)가 전부터 쓰던 규칙과 같다(amt 없음 = 100000)"""
+    if amt is None:
+        return None
+    try:
+        op = round(int(amt) / 100000, 2)
+    except (TypeError, ValueError):
+        return None
+    return op if 0 <= op < 1 else None
 
 
 ARROW_HEADS = ("none", "start", "end", "both")  # 화살표 머리 방향 - 슬라이드 선 · 화살표의 head 와 같은 값(키 없음 = end)
@@ -284,6 +365,14 @@ def arrow_ends_xml(o):
     head 가 없거나 end 면 전부터 DOCX 화살표가 쓰던 '<a:tailEnd type="triangle"/>' 그대로 · none 이면 ""(화살표 도형에만 부른다)"""
     h = head_of(o)
     return ('<a:headEnd type="triangle"/>' if h in ("start", "both") else "") + ('<a:tailEnd type="triangle"/>' if h in ("end", "both") else "")
+
+
+def head_from_ends(has_head, has_tail):
+    """가져오기 - a:ln 의 머리가 있나(a:headEnd · a:tailEnd 가 있고 type 이 none 이 아니다) → head "start" | "both" · 그 밖은 None(키 없음 = end).
+    arrow_ends_xml 의 역 중 새로 읽는 것만 - 끝(tailEnd)만 · 둘 다 없음은 전부터의 가져오기(화살표 = 키 없음 · 선 그대로)를 바꾸지 않게 None"""
+    if has_head:
+        return "both" if has_tail else "start"
+    return None
 
 
 LN_DASH = {"dash": "dash", "dot": "sysDot"}  # 점선 표기 → DrawingML a:prstDash(DOCX 도형 선 · 그림 테두리 · XLSX 그림 테두리 같은 값)
