@@ -355,6 +355,8 @@ def _reddish(h):
 
 def export_shapes(src, out, text=False):
     """Excel(Windows)로 도형을 PNG 로 떠낸다 - [{sheet, type, cell, left, top, width, height, text, size, bold, png}]. Excel 이 없으면 []."""
+    if os.environ.get("NEXA_SLIDE_NO_OFFICE") == "1":
+        return []  # Excel 을 띄우지 않는다(자동 시험 · AI 세션의 탐침 - 사용자 화면에 Excel 이 뜨지 않게). Excel 이 없을 때와 같은 길(파일 안 그림)로 간다
     pwsh = shutil.which("pwsh") or shutil.which("powershell")
     if os.name != "nt" or not pwsh:
         return []
