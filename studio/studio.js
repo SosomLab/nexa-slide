@@ -2131,7 +2131,7 @@
     const th0 = edH(), pt0 = pt;
     const place = () => { if (va === "top" || !ed.isConnected) return; ed.style.paddingTop = Math.max(pad[0], pt0 - (edH() - th0) * (va === "bottom" ? 1 : 0.5)) + "px"; };
     ed.addEventListener("input", place); ed.addEventListener("nt-change", place);
-    S.editing = { el, ed, before: deckJson(), cell: rc, rich };
+    S.editing = { el, ed, before: deckJson(), cell: rc, rich, sid: slide().id };
     drawSel(); renderFtb(); ed.focus();
     const rg = document.createRange(); rg.selectNodeContents(ed); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(rg);
     ed.addEventListener("keydown", (e) => {
@@ -2204,7 +2204,7 @@
       ed.addEventListener("input", chk); ed.addEventListener("nt-change", chk); chk();
     }
     const rich = window.NexaText && TEXTY.has(el.type) ? richEdit(ed, raw) : null;  // 글·도형의 글은 보이는 서식으로 고친다(코드·글머리·표 전체는 전처럼 원문)
-    S.editing = { el, ed, before: deckJson(), rich };
+    S.editing = { el, ed, before: deckJson(), rich, sid: slide().id };
     drawSel(); renderFtb(); ed.focus();
     const rg = document.createRange(); rg.selectNodeContents(ed); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(rg);
     ed.addEventListener("keydown", (e) => {
@@ -2235,7 +2235,14 @@
     const t = R0 ? R0.text : E.ed.innerText.replace(/\r/g, "").replace(/\n$/, "");
     if (R0 && R0.lossy && commit) toast("일부 서식은 슬라이드 글에서 적을 수 없어 빠졌습니다(굵게와 기울임만 겹친 글 · 낱말 가운데의 기울임 등)", 5000);
     E.ed.remove();
-    const el = E.el;
+    // 글을 고치는 사이 병합 저장(다른 창·AI 의 저장과 합침)이 끝나면 S.deck 이 새 객체가 된다 - 처음 잡은 요소(E.el)는 버려진 문서의 것이라
+    // 거기에 쓰면 친 글이 사라진다. 지금 문서에서 같은 장·같은 id 의 요소를 다시 찾아 쓴다(지워졌으면 쓰지 않고 알린다)
+    let el = E.el;
+    if (!S.deck.slides.some((x) => x.elements.includes(el))) {
+      const s2 = S.deck.slides.find((x) => x.id === E.sid);
+      el = s2 && s2.elements.find((x) => x.id === E.el.id && x.type === E.el.type);
+      if (!el) { if (commit) toast("고치는 사이 이 요소가 다른 저장으로 없어져 글을 넣지 못했습니다", 5000); drawSel(); renderFtb(); return; }
+    }
     if (commit && E.cell) {  // 셀 하나
       const [r, c] = E.cell, old = el.type === "table" ? String((el.rows[r] || [])[c] ?? "") : cellVal((objRows(el)[r] || { cells: [] }).cells[c]);
       if (t !== old) { HIST.push("text", E.before); if (el.type === "table") { while (el.rows.length <= r) el.rows.push([]); el.rows[r][c] = t; } else objCell(el, r, c).v = t; afterChange(); refitTables(); return; }
