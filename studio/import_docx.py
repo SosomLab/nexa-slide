@@ -20,6 +20,7 @@ from xml.etree import ElementTree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import page_doc  # noqa: E402
+import shape_style  # noqa: E402 - 그림 효과 · 자르기 · 화살표 머리의 역계산(내보내기 함수 옆 - 같은 수식)
 
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 R = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
@@ -265,6 +266,11 @@ class Reader:
                 o["line"] = line
             if shape == "line" and (ln.find(A + "tailEnd") is not None or ln.find(A + "headEnd") is not None):
                 o["shape"] = "arrow"
+                # 머리 방향(head) - 시작(headEnd)에 머리가 있을 때만 새로 적는다(start · both). 끝만 · 머리 없는 끝 표시는 전처럼 키 없음(end)
+                real = lambda e: e is not None and e.get("type", "none") != "none"  # noqa: E731 - type 이 빠지면 DrawingML 기본 = none
+                hd = shape_style.head_from_ends(real(ln.find(A + "headEnd")), real(ln.find(A + "tailEnd")))
+                if hd:
+                    o["head"] = hd
         if o["shape"] in ("line", "arrow"):
             xf = sp.find(A + "xfrm")
             if xf is not None and xf.get("flipV") in ("1", "true"):
@@ -388,6 +394,16 @@ class Reader:
             op = 1
         if 0 <= op < 1:
             o["opacity"] = op
+        # 자르기(blipFill 의 a:srcRect) · 그림 효과(원 · 둥근 모서리 = prstGeom ellipse · roundRect adj / 부드러운 가장자리 = effectLst 의 a:softEdge rad)
+        #   - shape_style 의 역계산(내보내기 수식의 역 · 우리가 만든 수준과 멀면 읽지 않는다)
+        crop = shape_style.crop_from_src_rect(an.find(f".//{A}srcRect"))
+        if crop:
+            o["crop"] = crop
+        eff = shape_style.effect_of_pic(an, w * 96 / 25.4, h * 96 / 25.4)  # 크기 = 내보내기와 같은 개체 mm → px(96dpi)
+        if eff:
+            o["effect"] = eff[0]
+            if eff[1]:
+                o["effectLevel"] = eff[1]
         if ph is not None and ph.get("relativeFrom") in ("margin", "column") and not para:
             self._warn("일부 그림은 여백 기준 자리라 조금 어긋날 수 있다")
         alt = (an.find(WP + "docPr").get("descr") if an.find(WP + "docPr") is not None else "") or ""

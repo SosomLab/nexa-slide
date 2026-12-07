@@ -8,6 +8,11 @@
 //                            합친 칸이 차지한 자리를 건너뛰며 칸마다 격자 자리를 정한다(브라우저와 같은 규칙).
 //                            opt.maxCs · opt.maxRs = 상한 · opt.clip = rowspan 이 표 끝을 넘으면 끝까지만
 //     toHtml(grid)           글 격자(+ grid.spans [{r, c, rs, cs}]) → <table>(합친 칸은 왼쪽 위에 colspan·rowspan, 덮인 자리는 안 적음)
+//   2단계 = 합친 칸(병합): shiftMerges · moveLineMerges · mergesIn · expandRange · rangeGrid · pasteCells(아래 각 함수 주석)
+//   3단계 = 줄 크기:
+//     evenSizes(sizes, from, to, opts)  열 너비·행 높이 고르게 - from~to(끝 포함) 구간을 고르게 나눈 새 배열(구간 밖은 그대로)
+//                            opts.digits = 반올림 자릿수(없으면 반올림 안 함) · opts.total = 나눌 합(없으면 구간의 지금 합)
+//                            opts.keepSum = false 면 모든 칸 = 반올림한 평균(합이 조금 달라질 수 있다 - 페이지 열 비율 %)
 //   (시험: tests/nexa_table_check.js)
 (function (root) {
   "use strict";
@@ -126,6 +131,26 @@
     return { cells, clipped };
   }
 
-  root.NexaTable = { tsvField, toTsv, parseTsv, layout, toHtml, shiftMerges, moveLineMerges, mergesIn, expandRange, rangeGrid, pasteCells };
+  // ---------------------------------------------------------------- 3단계 - 줄 크기(열 너비 · 행 높이)
+  /** 크기 배열에서 from~to(끝 포함) 구간을 고르게 나눈 새 배열 - 구간 밖은 그대로, from > to 거나 범위 밖이면 원본 복사.
+   *  기본 = 구간의 합(opts.total 이 있으면 그 값)을 유지: 모든 칸 = 반올림한 평균, 반올림 나머지(단위의 배수)는 끝 칸부터 한 단위씩 몰아
+   *  합이 변하지 않게 한다(나머지가 한 단위 이하면 마지막 칸만 · 구간 안 값의 차는 반올림 단위 이하).
+   *  합이 반올림 단위의 배수가 아니면(opts.digits 보다 잘게 적힌 값) 그 끝수만큼은 합이 달라진다(단위의 절반 이하).
+   *  opts.keepSum = false = 나머지를 맞추지 않는다(모든 칸 = 반올림한 평균 - 페이지 "열 너비 고르게"의 % 규칙) */
+  function evenSizes(sizes, from, to, opts) {
+    const o = opts || {}, out = Array.from(sizes || [], Number), n = out.length;
+    if (!Number.isInteger(from) || !Number.isInteger(to) || from > to || from < 0 || to >= n) return out;
+    const k = to - from + 1, f = o.digits == null ? 0 : 10 ** o.digits, rd = (v) => (f ? Math.round(v * f) / f : v);
+    let total = 0; if (o.total != null) total = +o.total; else for (let i = from; i <= to; i++) total += out[i];
+    const each = rd(total / k);
+    for (let i = from; i <= to; i++) out[i] = each;
+    if (f && o.keepSum !== false) {
+      const m = Math.round((total - each * k) * f);  // 남거나 모자란 단위 수(|m| ≤ k/2)
+      for (let j = 0; j < Math.abs(m); j++) out[to - j] = rd(each + Math.sign(m) / f);
+    }
+    return out;
+  }
+
+  root.NexaTable = { tsvField, toTsv, parseTsv, layout, toHtml, shiftMerges, moveLineMerges, mergesIn, expandRange, rangeGrid, pasteCells, evenSizes };
   if (typeof module !== "undefined" && module.exports) module.exports = root.NexaTable;
 })(typeof window !== "undefined" ? window : globalThis);

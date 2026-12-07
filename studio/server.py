@@ -240,20 +240,14 @@ def _meta(p, data, obj=None):
 
 
 def _human_since(i, request, updated):
-    """AI 저장이 바탕으로 삼은 때 뒤에 사람이(편집기) 저장한 원장 줄들 → (기준 시각 | None, 줄 목록 - 오래된 것부터).
-    두 기준 중 하나라도 걸리면 '뒤'다 - 요청 뒤에 사람이 고친 것 · AI 가 옛 내용을 읽어 둔 뒤에 사람이 고친 것을 둘 다 잡는다:
-      ① 요청을 만든 때(요청 id r<YYYYMMDDHHMMSS…>)보다 늦은 줄
-      ② 보낸 문서의 updated(그 내용이 나온 판의 저장 시각)를 남긴 원장 줄(after.updated 가 같은 첫 줄)보다 뒤의 줄
-         - 그 줄을 못 찾으면(예전 원장 · 서버 밖에서 쓴 판) 시각으로: updated + 2초(같은 저장의 원장 줄은 updated 보다 조금 늦게 찍힌다)보다 늦은 줄"""
+    """AI 저장이 바탕으로 삼은 때 뒤에 사람이(편집기) 저장한 원장 줄들 → (줄 목록 - 오래된 것부터, 그 가운데 '판 기준'으로 잡힌 줄 목록).
+    두 기준 중 하나라도 걸리면 '뒤'다(사람의 변경을 넓게 지킨다 - 요청 뒤에 사람이 고친 곳은 AI 가 새로 읽고 다시 써도 사람이 이긴다):
+      판 기준   보낸 문서의 updated 를 남긴 원장 줄(after.updated 가 같은 첫 줄)보다 뒤의 줄 - AI 가 옛 내용을 읽어 둔 뒤에 사람이 고친 것.
+                그 줄이 없으면(예전 원장 · 서버 밖에서 쓴 판) updated 시각 + 2초보다 늦은 줄
+      요청 기준 요청을 만든 때(요청 id r<YYYYMMDDHHMMSS…>)보다 늦은 줄 - 요청을 낸 뒤에 사람이 고친 것
+    사람 저장 = origin editor 인 change · quiet(항목으로 잡히지 않는 속성만 바뀐 저장도 사람의 변경이다) 가운데 직전 백업 이름이 있는 줄."""
     ent = ledger.read(i)
-    t_req = t_upd = None
-    m = re.match(r"r(\d{14})(\d{0,3})", request or "")
-    if m:
-        try:
-            t_req = dt.datetime.strptime(m.group(1), "%Y%m%d%H%M%S").timestamp() + (int(m.group(2)) / 1000 if m.group(2) else 0)
-        except ValueError:
-            pass
-    after_idx = None  # ② 이 자리 뒤의 줄
+    after_idx = t_upd = t_req = None
     if isinstance(updated, str) and updated:
         after_idx = next((k for k, e in enumerate(ent) if (e.get("after") or {}).get("updated") == updated), None)
         if after_idx is None:
@@ -261,41 +255,81 @@ def _human_since(i, request, updated):
                 t_upd = dt.datetime.fromisoformat(updated).timestamp() + 2.0
             except ValueError:
                 pass
-    if t_req is None and t_upd is None and after_idx is None:
-        return None, []
-    rows = []
+    m = re.match(r"r(\d{14})(\d{0,3})", request or "")
+    if m:
+        try:
+            t_req = dt.datetime.strptime(m.group(1), "%Y%m%d%H%M%S").timestamp() + (int(m.group(2)) / 1000 if m.group(2) else 0)
+        except ValueError:
+            pass
+    rows, by_ver = [], []
     for k, e in enumerate(ent):
-        if e.get("origin") != "editor" or e.get("kind") != "change" or not (e.get("before") or {}).get("backup"):
+        if e.get("origin") != "editor" or e.get("kind") not in ("change", "quiet") or not (e.get("before") or {}).get("backup"):
             continue
         ts = ledger._ts(e)
-        if (t_req is not None and ts > t_req) or (after_idx is not None and k > after_idx) or (t_upd is not None and ts > t_upd):
+        v = (after_idx is not None and k > after_idx) or (t_upd is not None and ts > t_upd)
+        if v:
+            by_ver.append(e)
+        if v or (t_req is not None and ts > t_req):
             rows.append(e)
-    return (ledger._ts(rows[0]) if rows else None), rows
+    return rows, by_ver
+
+
+def _ledger_base(i, v):
+    """판 v 의 문서를 원장 백업에서 - before.ver 가 v 인 줄의 before.backup(그 저장 직전 = 판 v 의 내용). 해시가 맞을 때만.
+    서버를 다시 켰거나 기억(BASES)에서 밀려난 판으로 편집기가 병합 저장을 보냈을 때 409 로 멈추지 않게 한다."""
+    if not v or v == "0":
+        return None
+    for e in reversed(ledger.read(i)):
+        b = e.get("before") or {}
+        if str(b.get("ver")) != str(v) or not b.get("backup"):
+            continue
+        try:
+            data = (DECKS / ".history" / i / b["backup"]).read_bytes()
+            if b.get("hash") and ledger.sha256(data) != b["hash"]:
+                return None
+            obj = json.loads(data.decode("utf-8"))
+        except (OSError, ValueError):
+            return None
+        return obj if isinstance(obj, dict) else None
+    return None
 
 
 def _guard_human(i, deck, theirs, request, updated, struct):
     """AI 저장 보호 - 그 내용이 나온 때(T) 뒤에 사람이 저장한 것이 있으면, 사람의 첫 저장 직전 판(원장 before.backup)을 기준본으로 3-way 병합해
     사람의 변경을 남긴다(같은 곳은 사람이 이긴다). 사본(draft_deck)을 거치지 않은 저장 · 옛 내용을 통째로 보낸 저장 · 요청 뒤에 사람이 고친 요소를
     AI 가 다시 쓴 저장이 모두 여기서 걸린다(base 가 지금 판과 같아 보통의 병합이 돌지 않는 경우 포함).
-    → (병합 결과, 충돌 목록, {since, row, kept}) 또는 None(막을 것이 없다 · 기준본을 못 읽었다)."""
+    → (병합 결과, 충돌 목록, {since, row, kept}) · None(막을 것이 없다) · "no-base"(사람 저장은 있는데 기준 백업이 지워져 합칠 수 없다 -
+    부른 쪽이 덮어쓰지 않고 멈춘다). 사람이 지운 것을 AI 가 고쳤으면 되살리지 않는다(keep_delete)."""
     if not isinstance(theirs, dict):
         return None
-    t, rows = _human_since(i, request, updated)
+    rows, by_ver = _human_since(i, request, updated)
     if not rows:
         return None
+
+    def read(e):
+        try:
+            d = json.loads((DECKS / ".history" / i / e["before"]["backup"]).read_text(encoding="utf-8"))
+        except (OSError, ValueError, KeyError, TypeError):
+            return None  # 백업이 지워졌다(50개 상한)
+        return d if isinstance(d, dict) else None
+
+    # 기준본 = 사람의 첫 저장 직전 판. 없으면: 판 기준으로 잡힌 첫 줄의 백업이 없을 때는 합칠 수 없다(그 뒤 줄을 기준으로 삼으면 앞의 사람 변경을
+    # AI 가 되돌린 것으로 읽는다) - 덮어쓰지 않고 멈춘다(사본을 다시 만들면 풀린다). 요청 기준으로만 잡힌 오래된 줄이면 백업이 남은 첫 줄부터 지킨다
+    first, bdoc = rows[0], read(rows[0])
+    if bdoc is None:
+        if by_ver and read(by_ver[0]) is None:
+            return "no-base"
+        first = next((e for e in rows if read(e) is not None), None)
+        if first is None:
+            return None
+        bdoc = read(first)
+    t = ledger._ts(first)
     if deck.get("kind") == "sheet" and (struct or any((e.get("replay") or {}).get("struct") for e in ledger.read(i) if ledger._ts(e) >= t)):
         return None  # 행·열을 넣거나 지운 저장이 끼면 칸이 옮겨져 있다 - 위의 병합 저장(기준판 + struct)에 맡긴다
-    first = rows[0]
-    try:
-        bdoc = json.loads((DECKS / ".history" / i / first["before"]["backup"]).read_text(encoding="utf-8"))
-    except (OSError, ValueError, KeyError, TypeError):
-        return None  # 백업이 지워졌다(50개 상한) - 기준본 없이는 합칠 수 없다
-    if not isinstance(bdoc, dict):
-        return None
-    merged, conflicts = deckmerge.merge3(bdoc, deck, theirs, prefer="theirs")
+    merged, conflicts = deckmerge.merge3(bdoc, deck, theirs, prefer="theirs", keep_delete="theirs")
     if ledger._same_doc(merged, deck):
         return None  # 보낸 내용이 이미 사람의 변경을 담고 있다
-    units = "sheets" if deck.get("kind") == "sheet" else "slides"
+    units = {"sheet": "sheets", "page": "blocks"}.get(deck.get("kind"), "slides")
     old = {u.get("id"): u for u in deck.get(units) or [] if isinstance(u, dict)}
     kept = [u.get("id") for u in merged.get(units) or [] if isinstance(u, dict) and old.get(u.get("id")) != u]
     return merged, conflicts, {"since": dt.datetime.fromtimestamp(t).isoformat(timespec="seconds"), "row": first.get("seq"), "kept": kept[:50]}
@@ -370,7 +404,7 @@ def track(i):
                     pass
                 break
         try:
-            ledger.record(i, before_obj, {**last["after"], "backup": bname}, obj, _meta(p, data), "external", "unknown", "startup",
+            ledger.record(i, before_obj, {**last["after"], "backup": bname}, obj, _meta(p, data, obj), "external", "unknown", "startup",
                           {"note": "서버가 꺼진 사이에 바뀜" + ("" if bname else " - 직전 백업 없음(상세 없음)")})
         except Exception as e:  # noqa: BLE001
             sys.stderr.write(f"ledger startup {i}: {e}\n")
@@ -413,8 +447,27 @@ def detect(i, immediate=False):
     origin, conf, actor, evidence = attribute(i)
     bname = backup(i, data=last["data"], suffix="-ext")  # 덮이기 직전 상태는 서버 메모리에만 남아 있다 - 복원용으로 저장
     before = {"ver": str(last["sig"][0]), "size": last["sig"][1], "hash": last["hash"], "backup": bname}
+    # AI 가 덱 파일을 직접 썼다(save_deck 을 거치지 않음) - 서버 저장과 같은 보호: 그 내용이 나온 판 뒤의 사람 저장을 합쳐 파일을 다시 쓴다.
+    # 출처를 모르는 밖의 쓰기(사람이 옛 파일로 일부러 되돌린 것일 수 있다)는 건드리지 않는다
+    if origin == "claude" and isinstance(last.get("obj"), dict):
+        try:
+            g = _guard_human(i, obj, last["obj"], (actor or {}).get("request"), obj.get("updated"), None)
+            if g and g != "no-base":
+                merged, gc, guard = g
+                guard["raw"] = backup(i, data=data, suffix="-raw")  # 밖에서 쓴 원래 내용 - 버리지 않는다
+                merged["id"] = i
+                merged["updated"] = dt.datetime.now().isoformat(timespec="seconds")
+                text = dumps(merged)
+                atomic_write(p, text)
+                data, obj = text.encode("utf-8"), merged
+                evidence = {**(evidence or {}), "guard": guard, "merge": {"conflicts": gc[:50]}}
+                actor = {**(actor or {}), "note": f"파일을 직접 씀 - 사람 변경 보존 {len(guard['kept'])}곳"}
+            elif g == "no-base":
+                evidence = {**(evidence or {}), "guard": {"error": "no-base"}}
+        except Exception as e:  # noqa: BLE001 - 보호가 기록을 막지는 않는다
+            sys.stderr.write(f"guard detect {i}: {e}\n")
     try:
-        ledger.record(i, last["obj"], before, obj, _meta(p, data), origin, conf, "detect", actor, evidence)
+        ledger.record(i, last["obj"], before, obj, _meta(p, data, obj), origin, conf, "detect", actor, evidence)
     except Exception as e:  # noqa: BLE001
         sys.stderr.write(f"ledger detect {i}: {e}\n")
     _remember(i, p, data, obj)
@@ -1332,7 +1385,7 @@ class H(BaseHTTPRequestHandler):
             cur = ver(p)
             conflicts = None  # 병합했으면 충돌 목록(없으면 [])
             if p.exists() and base and base != cur and not force:
-                bdoc = _base_doc(i, base) if merge else None
+                bdoc = (_base_doc(i, base) or _ledger_base(i, base)) if merge else None  # 기억에 없으면 원장 백업에서(서버 재시작 · 밀려난 판)
                 if bdoc is None and merge and isinstance(base_doc, dict):
                     bdoc = base_doc
                 if bdoc is None:
@@ -1362,6 +1415,8 @@ class H(BaseHTTPRequestHandler):
                 detect(i, immediate=True)  # 밖에서 바뀐 것이 있으면 먼저 그 줄을 남긴다(force 덮어쓰기에 묻히지 않게)
             except Exception as e:  # noqa: BLE001
                 sys.stderr.write(f"ledger detect {i}: {e}\n")
+            if p.exists():
+                cur = ver(p)  # detect 가 파일을 다시 썼을 수 있다(직접 쓰기 보호)
             guard = None  # AI 저장 보호 - 그 내용이 나온 때 뒤에 사람이 저장한 것을 남긴다(사본을 거치지 않았거나 옛 내용으로 통째로 보낸 저장도)
             if origin == "claude" and not force and action == "save" and p.exists():
                 try:
@@ -1369,6 +1424,8 @@ class H(BaseHTTPRequestHandler):
                 except Exception as e:  # noqa: BLE001 - 보호가 저장을 막지는 않는다
                     sys.stderr.write(f"guard {i}: {e}\n")
                     g = None
+                if g == "no-base":  # 사람 저장이 있는데 합칠 기준이 없다 - 덮어쓰지 않는다. AI 가 사본을 다시 만들면(지금 판) 걸리지 않는다
+                    return self.send_json({"ok": False, "error": "conflict", "version": cur, "reason": "guard-no-base"}, 409)
                 if g:
                     deck, gc, guard = g
                     conflicts = (conflicts or []) + gc

@@ -78,7 +78,7 @@
         <label>크기</label><div class="two"><input type="number" min="8" data-d="w" value="${esc(+d.w || 120)}"><span>×</span><input type="number" min="8" data-d="h" value="${esc(+d.h || 60)}"></div>
         <label></label><label style="color:inherit"><input type="checkbox" data-d="lock" checked> 비율 고정</label>
         <label>대체 텍스트</label><input type="text" data-d="alt" value="${esc(d.alt || "")}" placeholder="그림 설명(엑셀 대체 텍스트)">
-        ${NexaShape.rows(d, { kind: "image" })}
+        ${NexaShape.rows(d, { kind: "image", opacity: true })}
         <label>순서</label>${ord}</div>
       <div class="row" style="margin-top:10px;gap:6px;flex-wrap:wrap"><button class="chip sm" data-da="natural" title="그림 파일의 원래 픽셀 크기로">원래 크기</button><button class="chip sm" data-da="dup">복제</button><button class="chip sm" data-da="req">이 그림에 요청</button><span style="flex:1"></span><button class="chip sm" data-da="del">지우기</button></div></div>`;
   }
@@ -100,8 +100,8 @@
   }
   /** 도형 속성 칸 → 모형. 처리했으면 true(drawChange 가 여기서 끝낸다) */
   function shapeChange(k, t) {
-    if (k === "shape") {  // 닫힌 도형끼리 · 선끼리만 바꾼다(필드가 다르다)
-      drawEdit((d) => { const L = ["line", "arrow"], C = ["rect", "round", "ellipse"], now = L.includes(d.shape) ? L : C; if (now.includes(t.value)) d.shape = t.value; if (d.shape === "ellipse") delete d.radius; });
+    if (k === "shape") {  // 닫힌 도형끼리 · 선끼리만 바꾼다(필드가 다르다) - 규칙은 공용(NexaShape.swapShape: 타원이면 radius · 화살표가 아니면 head 를 지운다 - sheet_doc 검사)
+      drawEdit((d) => { const n = NexaShape.swapShape(d, t.value); if (n === d) return; for (const x of Object.keys(d)) delete d[x]; Object.assign(d, n); });
       return true;
     }
     if (k === "flip") { drawEdit((d) => { if (t.checked) d.flip = true; else delete d.flip; }); return true; }
@@ -209,9 +209,12 @@
     if (a === "del") return x.drawDelete();
     if (a === "req") { document.body.classList.remove("noside"); showTab("reqs"); $("#reqWhole").checked = false; $("#reqText").focus(); return; }
     if (a === "natural") {
-      const im = $(`#draws .drw[data-did="${CSS.escape(list[0][0])}"]`);
+      const el = $(`#draws .drw[data-did="${CSS.escape(list[0][0])}"]`), im = el && (el.tagName === "IMG" ? el : el.querySelector("img"));  // 잘린 그림은 상자(div.drw) 안의 img
       if (!im || !im.naturalWidth) return x.toast("그림 파일을 읽지 못했습니다");
-      return drawEdit((d) => { d.w = im.naturalWidth; d.h = im.naturalHeight; });
+      // 잘린 그림 = 남은 부분의 원래 크기(원본 × 남는 비율 - 보이는 부분의 비율이 원본과 같아진다) · 자르기가 없으면 전과 같다. 계산은 공용(nexa-objects.js naturalSize - 페이지 · 슬라이드와 같은 것)
+      const n = NexaObjects.naturalSize(im.naturalWidth, im.naturalHeight, (list[0][1] || {}).crop);
+      if (!n) return x.toast("그림 파일을 읽지 못했습니다");
+      return drawEdit((d) => { d.w = n.w; d.h = n.h; });
     }
     if (a === "dup") {
       const sh = x.sheet(), have = new Set((sh.drawings || []).map(x.drawId)), out = [];

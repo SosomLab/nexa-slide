@@ -27,6 +27,10 @@ LIST_KINDS = ("bullet", "number", "check")
 #   {id, type: "shape", shape, anchor, rel, x, y, w, h, fill?, line?: {c, w(pt), dash}|None, flip?(선이 오른쪽 위로), z?: "front"|"behind",
 #    blocks?: 안의 글(문단들 - 선에는 없다), valign?: "top"|"middle"|"bottom", pad?(mm)}
 #   그림 개체 {type: "image", src, …, border?: {c, w(pt), dash}} - 테두리(없으면 테두리 없음 · shape_style.check_line)
+#     · effect?: "round" | "circle" | "softEdge" · effectLevel?: 1 | 2 | 3 - 그림 효과(슬라이드 그림과 같은 표기 · shape_style.check_effect · 도형에는 없다)
+#     · crop?: [왼, 위, 오른, 아래] 비율 0~0.95 - 그림 자르기(슬라이드 그림과 같은 표기 · shape_style.check_crop · 도형에는 없다)
+#     · opacity?: 0~1(1 미만 = 그 불투명도 · shape_style.check_opacity) · alt?: 글(대체 텍스트 - DOCX descr) - 그림 개체만
+#   화살표 도형(shape arrow)의 head?: "none" | "start" | "end" | "both" - 머리 방향(슬라이드 화살표와 같은 표기 · 없으면 end · shape_style.check_head · 선 · 다른 도형 · 그림에는 없다)
 OBJ_SHAPES = ("rect", "round", "ellipse", "line", "arrow", "bracket-l", "bracket-r", "brace-l", "brace-r")
 OBJ_LINES = ("line", "arrow")
 OBJ_DASH = ("solid", "dash", "dot")
@@ -449,6 +453,24 @@ def _check_objects(objs, anchor_ids, styles):
             be = shape_style.check_line(o["border"], lambda c: bool(c))  # 색(글 - 토큰 · #색)
             if be:
                 return f"{w}: border: {be}"
+        if "effect" in o or "effectLevel" in o:  # 그림 효과(round · circle · softEdge · 수준 1~3) - 그림 개체만 · 슬라이드 그림과 같은 표기(shape_style.check_effect)
+            if not is_img:
+                return f"{w}: effect 는 그림 개체만(도형에는 쓰지 않는다)"
+            ee = shape_style.check_effect(o, w)
+            if ee:
+                return ee
+        if "crop" in o:  # 그림 자르기([왼, 위, 오른, 아래] 비율) - 그림 개체만 · 슬라이드 그림과 같은 표기(shape_style.check_crop)
+            if not is_img:
+                return f"{w}: crop 은 그림 개체만(도형에는 쓰지 않는다)"
+            ce = shape_style.check_crop(o, w)
+            if ce:
+                return ce
+        if "head" in o:  # 화살표 머리 방향(none · start · end · both) - 화살표 도형만 · 슬라이드 화살표와 같은 표기(shape_style.check_head)
+            if is_img or o.get("shape") != "arrow":
+                return f"{w}: head 는 화살표(shape arrow)만"
+            he = shape_style.check_head(o, w)
+            if he:
+                return he
         if o.get("z", "front") not in ("front", "behind"):
             return f"{w}: z = front | behind"
         if o.get("valign", "top") not in ("top", "middle", "bottom"):
@@ -461,7 +483,7 @@ def _check_objects(objs, anchor_ids, styles):
             return f"{w}: rot(도 · 시계 방향 · 선·화살표에는 쓰지 않는다)"
         if "radius" in o and (o.get("shape") not in ("rect", "round") or not num(o["radius"], 0, 1000)):
             return f"{w}: radius(mm 0~1000 · rect | round 만)"
-        if "opacity" in o and (not is_img or not num(o["opacity"], 0, 1)):
+        if "opacity" in o and (not is_img or shape_style.check_opacity(o)):  # 그림 투명도(0~1) - 시트 그림과 같은 검사(shape_style.check_opacity)
             return f"{w}: opacity(0~1 · 그림 개체만 - 도형의 투명도는 색 #RRGGBBAA)"
         if "shadow" in o:  # true | {blur, dx, dy, color, alpha}(px · shape_style.check_shadow - 슬라이드 · 시트와 같은 표기)
             if lined:

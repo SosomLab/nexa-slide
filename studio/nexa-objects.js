@@ -6,7 +6,7 @@
 //     · 크기 = 8방향 손잡이(선은 양 끝 · 손잡이를 하나만 쓰는 화면은 se), 그림은 모서리에서 비율 유지(Shift 로 풀기) · 도형은 Shift 로 비율 유지, 최소 크기
 //     · 화살표 = 한 걸음, Shift = 큰 걸음 · Delete/Backspace = 지우기 · Ctrl+D = 복제(어긋남은 어댑터 단위) · 잠긴 것은 옮기지도 지우지도 않는다
 //   좌표 단위(px · mm)와 매이는 대상(캔버스 · 문단 · 칸)은 문서 종류의 성격이라 어댑터가 맡는다 - 이 모듈은 "모델 단위의 사각형"만 다룬다.
-//   계산(DOM 없음): snap · resize · axisLock · inBox · nudge · guideSnap · HANDLES     (시험: tests/nexa_objects_check.js)
+//   계산(DOM 없음): snap · resize · axisLock · inBox · nudge · guideSnap · naturalSize(그림 원래 크기) · HANDLES     (시험: tests/nexa_objects_check.js)
 //   붙이기: NexaObjects.attach(o) → { selection(), select(ids), clear(), refresh(), destroy() }
 //     o.layers        개체 요소가 든 레이어들(이벤트를 건다) · o.hit(target) → 개체 id | null(글 편집 중인 자리 등은 null)
 //     o.el(id)        그 개체의 요소 · o.rect(id) → {x,y,w,h}(모델 단위) · o.scale() → 화면 px ÷ 모델 단위
@@ -61,6 +61,29 @@
     if (handle.includes("w")) x1 = Math.min(place(x1, "x"), x2 - min); if (handle.includes("e")) x2 = Math.max(place(x2, "x"), x1 + min);
     if (handle.includes("n")) y1 = Math.min(place(y1, "y"), y2 - min); if (handle.includes("s")) y2 = Math.max(place(y2, "y"), y1 + min);
     return { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
+  }
+  /** 그림의 '원래 크기'(세 편집기 공용 - 시트 그림 · 페이지의 떠 있는 그림 · 슬라이드 그림) → { w, h } | null.
+   *  nw · nh = 그림 파일의 원래 px(img.naturalWidth/Height - 0 · 숫자 아님 = 아직 안 실림 → null).
+   *  crop = [왼, 위, 오른, 아래] 비율(또는 { l, t, r, b }) | null - 한 변 0~0.95 로 묶고(page-render.js cropBox · render.js elImage 와 같다),
+   *    잘렸으면 남은 부분의 원래 크기 = round(원본 × max(0.05, 1 - 양쪽)) · 최소 1px(보이는 부분의 비율이 원본과 같아진다). 자르기가 없으면 원본 그대로.
+   *  opts.unit = "px"(기본) | "mm"(px × 25.4 / 96 을 opts.digits 자리(기본 1)로 반올림 · 최소 그 자리의 1)
+   *  opts.max = { w, h }(그 단위) - 넘으면 비율을 유지한 채 그 안에 들어가게 줄인다(넘지 않으면 그대로) */
+  function naturalSize(nw, nh, crop, opts = {}) {
+    nw = +nw; nh = +nh;
+    if (!(nw > 0) || !(nh > 0) || !isFinite(nw) || !isFinite(nh)) return null;
+    const raw = Array.isArray(crop) ? crop : crop && typeof crop === "object" ? [crop.l, crop.t, crop.r, crop.b] : null;
+    const c = raw && raw.some((v) => v) ? [0, 1, 2, 3].map((i) => Math.max(0, Math.min(0.95, +raw[i] || 0))) : null;
+    const cut = c && c.some((v) => v);
+    let w = cut ? Math.max(1, Math.round(nw * Math.max(0.05, 1 - c[0] - c[2]))) : nw, h = cut ? Math.max(1, Math.round(nh * Math.max(0.05, 1 - c[1] - c[3]))) : nh;
+    const mm = opts.unit === "mm", dg = mm ? (opts.digits === undefined ? 1 : Math.max(0, opts.digits | 0)) : 0, p = Math.pow(10, dg);
+    const rnd = (v) => Math.max(1 / p, Math.round(v * p) / p);
+    if (mm) { w = w * 25.4 / 96; h = h * 25.4 / 96; }
+    const mx = opts.max, mw = mx && +mx.w > 0 ? +mx.w : Infinity, mh = mx && +mx.h > 0 ? +mx.h : Infinity;
+    if (w > mw || h > mh) {  // 비율 유지로 줄이기 - 반올림이 한계를 넘지 않게 그 자리에서 내림으로 묶는다
+      const k = Math.min(mw / w, mh / h), cap = (v, m) => Math.min(rnd(v * k), Math.max(1 / p, Math.floor(m * p + 1e-9) / p));
+      return { w: cap(w, mw), h: cap(h, mh) };
+    }
+    return mm ? { w: rnd(w), h: rnd(h) } : { w, h };
   }
   /** 변을 자리에 맞추는 크기 조절(슬라이드 규칙) - 끈 손잡이 쪽 변을 opt.place(v)(격자 등 · 없으면 그대로)에 맞춘 뒤 비율 규칙을 얹는다 → 정수 { x, y, w, h }.
    *  opt.keep = 비율 유지(resize 의 keep - 더 많이 끈 쪽 기준 · 자리에 맞추지 않는다) /
@@ -291,6 +314,6 @@
     };
   }
 
-  root.NexaObjects = { HANDLES, snap, axisLock, inBox, bounds, align, distribute, reorder, moveBy, keyCmd, pick, marquee, marqueePick, nudge, resize, resizeRot, resizeEdges, snapEdges, guideSnap, attach, rotAngle, rotator };
+  root.NexaObjects = { HANDLES, snap, axisLock, inBox, bounds, align, distribute, reorder, moveBy, keyCmd, pick, marquee, marqueePick, nudge, resize, resizeRot, resizeEdges, snapEdges, naturalSize, guideSnap, attach, rotAngle, rotator };
   if (typeof module !== "undefined" && module.exports) module.exports = root.NexaObjects;
 })(typeof window !== "undefined" ? window : globalThis);

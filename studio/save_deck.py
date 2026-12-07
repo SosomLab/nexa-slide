@@ -148,7 +148,7 @@ def via_server(url, deck_id, deck, a):
             res = {"error": str(e)}
         if e.code == 409:
             print(f"충돌: 사본을 만든 뒤 편집기가 {deck_id} 를 저장했다(버전 {res.get('version')}) - "
-                  + ("병합할 기준본이 없어 " if res.get("reason") == "no-base" else "")
+                  + ("병합할 기준본이 없어 " if res.get("reason") in ("no-base", "guard-no-base") else "")
                   + "사람의 변경을 덮지 않으려고 저장하지 않았다. draft_deck 으로 사본을 다시 만들어 같은 수정을 다시 하거나, 꼭 덮어써야 하면 --force", file=sys.stderr)
             return 2
         print(f"저장 실패 {e.code}: {res.get('error')}", file=sys.stderr)
@@ -220,7 +220,7 @@ def direct(deck_id, deck, a):
     actor = {"label": a.label or "", "request": a.request, "note": a.note}
     if os.environ.get("NEXA_SLIDE_USER"):
         actor["user"] = os.environ["NEXA_SLIDE_USER"][:40]
-    seq = ledger.record(deck_id, old_obj, before, deck, ledger.meta(p), "claude", "exact", a.action, actor)
+    seq = ledger.record(deck_id, old_obj, before, deck, {**ledger.meta(p), "updated": deck["updated"]}, "claude", "exact", a.action, actor)  # updated = 서버의 사람 변경 보호가 판을 찾는 열쇠
     if bp:
         bp.write_text(str(p.stat().st_mtime_ns), encoding="utf-8")
     if merged:

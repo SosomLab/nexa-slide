@@ -8,12 +8,28 @@
 //       그림자 값 key = shblur · shdx · shdy(px) · shc(색 #RRGGBB · "" = 검정 기본) · shalpha(투명도 % - 0 = 불투명) - 그림자가 켜져 있을 때만(도형 · 그림 같다)
 //       그림자 shadow = true(기본값: 흐림 6 · 가로 2 · 세로 3 · #000000 · 불투명도 0.3) 또는 { blur, dx, dy, color, alpha }(바꾼 키만 적는다 - 빠진 키는 기본값 ·
 //       모두 기본값으로 돌아가면 true) - 세 화면 같은 표기(슬라이드 render.js · page-render.js shadowCss · shape_style.py check_shadow · shadow_xml)
+//       화살 머리 key = head(none | start | end | both - 화살표(shape arrow)만 · end = 키 삭제(키 없음 = end) · 모르는 값 · 선 · 다른 도형 · 그림은 그대로) - 슬라이드 화살표와 같은 표기
+//         (render.js lineSvg · page-render.js objectSvg · shape_style.check_head) · 칸 이름 head(선 칸 뒤 · 화살표일 때만 - 슬라이드는 자체 머리 칸이라 no 로 뺀다 · 메뉴에는 없다)
 //       그림 테두리 key = bdash · bc · bw · balpha(도형의 dash · lc · lw · lalpha 와 같은 규칙 - 페이지 그림 개체 · 시트 그림)
+//       그림 효과 key = effect("" 없음 | round | circle | softEdge - 없음이면 effect · effectLevel 삭제 · circle 은 effectLevel 삭제) · effectLevel(1 · 2 · 3 - round · softEdge 일 때만)
+//         - 슬라이드 그림과 같은 표기 · 같은 값(render.js effectCss · page-render.js effectCss · shape_style.py) · 칸 이름 effect(그림자 칸 뒤 - 슬라이드는 자체 효과 칸이라 no 로 뺀다)
+//       그림 자르기 key = crop([왼, 위, 오른, 아래] 비율 배열 - 0~0.95 로 묶음 · 왼+오른 또는 위+아래가 0.95 를 넘으면 받지 않음 · 넷 다 0 · "" · null = 키 삭제)
+//         · cropL · cropT · cropR · cropB(한 변씩 - 값 = % 숫자 0~95) - 그림만 · 슬라이드 그림과 같은 표기(render.js elImage · page-render.js cropBox · cropImgCss · shape_style.check_crop)
+//         · 칸 이름 crop(효과 칸 뒤 - 슬라이드는 자체 자르기 칸이라 no 로 뺀다)
+//       그림 투명도 key = opacity(값 = 투명도 % 숫자 0~100 · 0 = 불투명 - 페이지 그림 개체의 투명도 칸과 같은 뜻 · 모델은 opacity = 1 - %/100(소수 둘째 자리) · 1(0%)이면 키 삭제) - 그림만
+//         · 칸 이름 opacity(자르기 칸 뒤 · 기본은 내지 않는다 - opt.opacity true 또는 only 에 적을 때만 · 시트 그림이 켠다 - 페이지는 자체 칸 · 슬라이드도 자체 칸)
+//       그림 대체 텍스트 key = alt(글 · 앞뒤 공백 제거 · 비면 키 삭제) - 그림만
+//         · 칸 이름 alt(맨 끝 · 글 입력 하나 - 기본은 내지 않는다 - opt.alt true 또는 only 에 적을 때만 · 페이지 그림 개체가 켠다 - 시트는 자체 칸)
 //       그림 테두리 border = 도형 line 과 같은 구조 { c, w(pt · 늘 적는다), dash } - 단 필드가 없으면 테두리 없음(도형 line 은 없으면 기본 실선 - 반대)
 //       채움 = 색(글) 또는 그라데이션 { gradient: { angle, stops: [색, 색, …] | [[위치, 색], …] } }(세 화면 같은 표기 - 슬라이드 fill · shape_style.py)
 //       ftype "grad" = 지금 색에서 시작하는 두 색 그라데이션으로 · g1/g2 = 시작/끝 색 · gangle = 방향(도 · 0 = 왼→오 · 90 = 위→아래) · 색을 고르면(fill) 단색으로 돌아간다
 //   NexaShape.menu(o, a)              → 개체 오른쪽 메뉴의 항목(두 화면 같은 순서 - 아래 menu 주석)
-//   NexaShape.bind(host, a)           → host 안의 칸을 연결. a = { target(el) → 도형 id | null · get(id) → 도형 · set(id, fn) 저장(fn(도형) → 새 도형) · color(c) → CSS 색 · groups(key) → 색 창의 테마 색 묶음 }
+//   NexaShape.bind(host, a)           → host 안의 칸을 연결. a = { target(el) → 도형 id | null · get(id) → 도형 · set(id, fn) 저장(fn(도형) → 새 도형) · color(c) → CSS 색 · groups(key) → 색 창의 테마 색 묶음
+  //       · shapeGroups: 도형 바꾸기(shape 칸 - select) 무리 [[이름…], …] - 없으면 SWAP_GROUPS }
+  //   NexaShape.swapShape(o, to, groups) → 도형 종류를 바꾼 새 도형(순수 함수 - 못 바꾸면 o 그대로). groups = 같이 바꿀 수 있는 무리(없으면 SWAP_GROUPS = 선 · 화살표 / 사각형 · 둥근 사각형 · 타원)
+  //       · 지금 종류(없으면 rect)와 같은 무리 안의 이름으로만 · 선(LINES)과 선 아닌 것은 무리를 어떻게 넘겨도 서로 바꾸지 않는다(채움 · 회전 · 그림자 · 글 키가 다르다)
+  //       · 같은 종류 · 모르는 이름 · 그림(canBorder) → o 그대로 · 바꾼 뒤 새 종류가 못 갖는 키를 지운다: radius(rect · round 만) · head(arrow 만) - page_doc · sheet_doc 검사와 같은 규칙
+  //       · apply(o, "shape", 이름) = swapShape(o, 이름)(기본 무리) - apply 의 인자는 그대로 두고 무리는 부르는 쪽 자료라 따로 받는다
 //
 //   규칙(두 화면 공통): 색은 "#RRGGBB" 또는 "#RRGGBBAA"(끝 두 자리 = 불투명도 - 투명도 칸이 고친다) · 색을 바꿔도 투명도는 남는다 · 선 색 기본 = 검정(#333333 - 필드 없음)
 //   · 회전 = 도(시계 방향 · 0 이면 필드 삭제) · 모서리 = 짧은 변의 반까지 · 그림자 = true | {blur, dx, dy, color, alpha}(끄면 필드 삭제 · 켜져 있을 때 '있음'을 다시 눌러도 값은 남는다) · 선·화살표에는 채움 · 회전 · 모서리 · 그림자가 없고 선을 없앨 수 없다
@@ -21,6 +37,10 @@
 (function (root) {
   "use strict";
   const LINES = ["line", "arrow"], CLOSED = ["rect", "round", "ellipse"];
+  /** 도형 바꾸기의 기본 무리(시트 도형) - 페이지는 괄호 무리를 더해 넘긴다 */
+  const SWAP_GROUPS = [LINES, CLOSED];
+  /** 화살 머리 방향(키 없음 = end) - 슬라이드 화살표 head · page-render.js objectSvg · shape_style.ARROW_HEADS 와 같은 값 */
+  const HEADS = ["none", "start", "end", "both"];
   const HEX = /^#([0-9a-f]{6})([0-9a-f]{2})?$/i;
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const isLine = (o) => LINES.includes(o && o.shape);
@@ -37,6 +57,12 @@
   /** 그림 테두리 { c, w, dash } | null(없음) */
   const borderOf = (o) => (o && o.border && typeof o.border === "object" ? o.border : null);
   const r1 = (v) => Math.round(v * 10) / 10;
+  /** 그림 효과(페이지 그림 개체 · 시트 그림) - 슬라이드 그림과 같은 이름 · 값(frame · glow 는 슬라이드 고유라 없다 - shape_style.IMAGE_EFFECTS) */
+  const EFFECTS = ["round", "circle", "softEdge"];
+  /** 그림 자르기 - 한 변의 최대 비율(render.js elImage · page-render.js cropBox · shape_style.CROP_MAX 와 같다) · 한 변씩 바꾸는 키 → 자리 */
+  const CROP_MAX = 0.95, CROP_KEYS = { cropL: 0, cropT: 1, cropR: 2, cropB: 3 };
+  /** 지금 자르기 [왼, 위, 오른, 아래](비율 · 0~0.95 로 묶음) - 없으면 [0, 0, 0, 0] */
+  const cropOf = (o) => { const c = o && Array.isArray(o.crop) ? o.crop : []; return [0, 1, 2, 3].map((i) => Math.max(0, Math.min(CROP_MAX, +c[i] || 0))); };
   /** 그림자 기본값(shadow true) - render.js SHADOW_DEF · page-render.js · shape_style.SHADOW_DEF 와 같다 */
   const SHADOW_DEF = { blur: 6, dx: 2, dy: 3, color: "#000000", alpha: 0.3 };
   const SH_KEYS = { shblur: "blur", shdx: "dx", shdy: "dy", shc: "color", shalpha: "alpha" };
@@ -51,8 +77,20 @@
     return { angle: isFinite(a) ? ((a % 360) + 360) % 360 : 0, colors, raw };
   }
 
+  /** 도형 종류를 바꾼 새 도형 - 같은 무리 안에서만(못 바꾸면 o 그대로) · 새 종류가 못 갖는 키(radius · head)를 지운다 */
+  function swapShape(o, to, groups) {
+    if (!o || canBorder(o) || typeof to !== "string" || to === o.shape) return o;
+    const cur = o.shape || "rect", g = (Array.isArray(groups) ? groups : SWAP_GROUPS).find((x) => Array.isArray(x) && x.includes(cur));
+    if (!g || !g.includes(to) || LINES.includes(cur) !== LINES.includes(to)) return o;
+    const y = { ...o, shape: to };
+    if (to !== "rect" && to !== "round") delete y.radius;  // 모서리 - 사각형 · 둥근 사각형만(page_doc · sheet_doc radius 검사)
+    if (to !== "arrow") delete y.head;  // 화살 머리 - 화살표만(page_doc · sheet_doc head 검사)
+    return y;
+  }
+
   /** 고친 새 도형 - 못 고치는 값이면 그대로 돌려준다 */
   function apply(o, key, value) {
+    if (key === "shape") return swapShape(o, value);  // 도형 바꾸기 - 기본 무리(무리를 넘기려면 swapShape)
     const y = { ...o }, lined = isLine(o), ln = lineOf(o);
     const setLine = (fn) => { if (ln === null) return y; const l = { ...ln }; fn(l); if (Object.keys(l).length) y.line = l; else delete y.line; return y; };
     if (key === "fill") {  // "" = 없음 · 색을 바꿔도 투명도는 남긴다
@@ -98,6 +136,11 @@
       const v = +value; if (!isFinite(v) || !(o.shape === "rect" || o.shape === "round")) return o;
       y.radius = Math.max(0, Math.min(r1(Math.min(+o.w || 0, +o.h || 0) / 2), r1(v))); return y;
     }
+    if (key === "head") {  // 화살 머리 방향 - 화살표만 · none | start | end | both(슬라이드 화살표와 같은 표기) · end(기본)를 고르면 키 삭제 · 모르는 값은 그대로
+      if (o.shape !== "arrow" || !HEADS.includes(value)) return o;
+      if (value !== "end") { y.head = value; return y; }
+      if (!("head" in o)) return o; delete y.head; return y;
+    }
     if (key === "shadow") { if (lined) return o; if (value && value !== "0") { if (!o.shadow) y.shadow = true; } else delete y.shadow; return y; }  // 이미 켜져 있으면(값 객체 포함) 그대로
     if (SH_KEYS[key]) {  // 그림자 값 - 켜져 있을 때만 · 바꾼 키만 적고 기본값과 같아지면 지운다(다 지워지면 true)
       if (lined || !o.shadow) return o;
@@ -123,6 +166,44 @@
       if (typeof b.w !== "number") b.w = 1;  // 테두리가 있다는 표시 - 빈 객체 {} 를 남기지 않게 굵기는 늘 적는다
       y.border = b; return y;
     }
+    if (key === "effect") {  // 그림 효과 - 그림만 · "" = 없음(effect · effectLevel 삭제) · circle 은 수준이 없어 effectLevel 삭제 · round ↔ softEdge 는 수준을 남긴다
+      if (!canBorder(o)) return o;
+      if (!value) { if (!("effect" in o) && !("effectLevel" in o)) return o; delete y.effect; delete y.effectLevel; return y; }
+      if (!EFFECTS.includes(value)) return o;
+      y.effect = value; if (value === "circle") delete y.effectLevel; return y;
+    }
+    if (key === "effectLevel") {  // 효과 세기 1 · 2 · 3(슬라이드와 같이 고른 수준을 숫자로 적는다) - round · softEdge 일 때만
+      const v = +value; if (!canBorder(o) || (o.effect !== "round" && o.effect !== "softEdge") || ![1, 2, 3].includes(v)) return o;
+      y.effectLevel = v; return y;
+    }
+    if (key === "crop") {  // 그림 자르기 [왼, 위, 오른, 아래] 비율 - 그림만 · "" · null = 없음(키 삭제) · 넷 다 0 이면 키 삭제 · 왼+오른 또는 위+아래가 0.95 를 넘으면 그대로
+      if (!canBorder(o)) return o;
+      if (value === "" || value == null) { if (!("crop" in o)) return o; delete y.crop; return y; }
+      if (!Array.isArray(value) || value.length !== 4) return o;
+      const c = value.map((v) => +v);
+      if (c.some((v) => !isFinite(v))) return o;
+      const n = c.map((v) => Math.round(Math.max(0, Math.min(CROP_MAX, v)) * 10000) / 10000);
+      if (n[0] + n[2] > CROP_MAX + 1e-9 || n[1] + n[3] > CROP_MAX + 1e-9) return o;
+      if (!n.some((v) => v)) { if (!("crop" in o)) return o; delete y.crop; return y; }
+      y.crop = n; return y;
+    }
+    if (Object.prototype.hasOwnProperty.call(CROP_KEYS, key)) {  // 한 변씩(% 숫자 0~95) - 나머지 변은 지금 값 그대로 · 규칙은 crop 과 같다
+      const v = +value; if (!canBorder(o) || value === "" || value == null || !isFinite(v)) return o;
+      const c = cropOf(o); c[CROP_KEYS[key]] = Math.max(0, Math.min(95, v)) / 100;
+      return apply(o, "crop", c);
+    }
+    if (key === "opacity") {  // 그림 투명도 - 값 = 투명도 %(0 = 불투명 · 0~100 으로 묶음) → opacity = 1 - %/100(소수 둘째 자리) · 1 이면 키 삭제(페이지 투명도 칸과 같은 계산)
+      const v = +value; if (!canBorder(o) || value === "" || value == null || !isFinite(v)) return o;
+      const op = Math.round((1 - Math.max(0, Math.min(100, v)) / 100) * 100) / 100;
+      if (op < 1) { y.opacity = op; return y; }
+      if (!("opacity" in o)) return o; delete y.opacity; return y;
+    }
+    if (key === "alt") {  // 그림 대체 텍스트 - 글(앞뒤 공백 제거) · 비면 키 삭제(시트 그림의 대체 텍스트 칸과 같은 규칙)
+      if (!canBorder(o) || (value != null && typeof value !== "string")) return o;
+      const v = (value || "").trim();
+      if (v) { y.alt = v; return y; }
+      if (!("alt" in o)) return o; delete y.alt; return y;
+    }
     return o;
   }
 
@@ -131,11 +212,14 @@
   const more = (html, key, now) => html.replace(/<\/div>$/, `<button type="button" data-ns-more="${key}" data-now="${esc(now || "")}" title="다른 색 고르기(표준 색 · 직접 고르기)">색…</button></div>`);
   const num = (key, v, step, min, max) => `<input type="number" data-ns="${key}" step="${step || 1}"${min !== undefined ? ` min="${min}"` : ""}${max !== undefined ? ` max="${max}"` : ""} value="${esc(v)}">`;
 
-  /** 속성 칸(순서 = 채움 → (그라데이션 색 → 방향) → 채움 투명도 → 선 → 선 색 → 선 굵기 → 굵기(pt) → 선 투명도 → 회전 → 모서리 → 그림자)
+  /** 속성 칸(순서 = 채움 → (그라데이션 색 → 방향) → 채움 투명도 → 선 → 선 색 → 선 굵기 → 굵기(pt) → 선 투명도 → (머리 - 화살표만) → 회전 → 모서리 → 그림자)
    *  opt: unit "mm" | "px"(모서리) · tokens [[값, 이름]…](선 색 단추에 더함) · lwUnit 굵기 단위 이름(기본 pt - 슬라이드는 px) · lw0 굵기 기본값(기본 1) ·
-   *       no [칸…] 숨길 칸 · only [칸…] 이 칸만(칸 이름 = fill · falpha · line(선 · 선 색 · 굵기 묶음) · lalpha · rot · radius · shadow · border(그림 테두리 묶음)) - 화면 고유 칸을 사이에 끼울 때 나눠 부른다
-   *       kind "image" = 그림 칸(테두리 → 테두리 색 → 테두리 굵기 → 굵기(pt) → 테두리 투명도 → 그림자)만 - 도형 칸(채움 · 선 · 모서리)은 내지 않는다(no · only 의 칸 이름 border · shadow)
-   *  o.fillOther = 공용 모형으로 못 옮긴 채움(그라데이션 등)이 있다 - '없음' 대신 꺼진 '그라데이션' 단추가 켜진 것으로 보인다 */
+   *       no [칸…] 숨길 칸 · only [칸…] 이 칸만(칸 이름 = fill · falpha · line(선 · 선 색 · 굵기 묶음) · lalpha · head(화살 머리) · rot · radius · shadow · border(그림 테두리 묶음)) - 화면 고유 칸을 사이에 끼울 때 나눠 부른다
+   *       kind "image" = 그림 칸(테두리 → 테두리 색 → 테두리 굵기 → 굵기(pt) → 테두리 투명도 → 그림자 → 효과 → 효과 세기 → 자르기)만 - 도형 칸(채움 · 선 · 모서리)은 내지 않는다(no · only 의 칸 이름 border · shadow · effect · crop)
+   *         · 켤 때만 나오는 그림 칸 - opacity(투명도 % · 자르기 뒤 - opt.opacity true) · alt(대체 텍스트 · 맨 끝 - opt.alt true) · only 에 적어도 나온다(no 가 이긴다)
+   *  o.fillOther = 공용 모형으로 못 옮긴 채움(그라데이션 등)이 있다 - '없음' 대신 꺼진 '그라데이션' 단추가 켜진 것으로 보인다
+   *  opt.shape = [[이름, 보이는 글]…] 을 넘길 때만 맨 앞에 '모양' 칸(select data-ns="shape" · 칸 이름 shape) - 지금 도형과 같은 무리(opt.shapeGroups · 없으면 SWAP_GROUPS)만 보이고
+   *       바꿀 것이 없으면 내지 않는다 · bind 의 a.shapeGroups 를 같은 무리로 준다. opt.shape 가 없으면 전과 같은 글 */
   function rows(o, opt = {}) {
     if (opt.kind === "image") return imageRows(o, opt);
     const lined = isLine(o), closed = CLOSED.includes(o.shape), ln = lineOf(o), unit = opt.unit === "px" ? "px" : "mm", lwUnit = opt.lwUnit || "pt", lw0 = opt.lw0 === undefined ? 1 : +opt.lw0;  // lw0 = 굵기를 적지 않았을 때의 값(슬라이드 선·화살표는 2px)
@@ -145,6 +229,10 @@
     const lcs = [["", "검정"], ...(opt.tokens || []), ["#999999", "회색"]];
     const defRadius = o.shape === "round" ? (unit === "px" ? Math.round(Math.min(+o.w || 0, +o.h || 0) / 6) : r1(Math.min(+o.w || 0, +o.h || 0) / 6)) : 0;
     let h = "";
+    if (Array.isArray(opt.shape) && show("shape")) {  // 도형 바꾸기(켤 때만 - 맨 앞) - 지금 도형과 같은 무리(swapShape 로 바꿀 수 있는 것)만 · 시트 '모양' 칸과 같은 라벨 · select
+      const now = o.shape || "rect", list = opt.shape.filter(([v]) => v === now || swapShape(o, v, opt.shapeGroups) !== o);
+      if (list.length > 1) h += `<label>모양</label><select data-ns="shape">${list.map(([v, l]) => `<option value="${esc(v)}"${v === now ? " selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
+    }
     const sw = (c) => `<i style="display:inline-block;width:10px;height:10px;border:1px solid #999;vertical-align:-1px;background:${HEX.test(c) ? esc(c) : "transparent"}"></i> `;
     if (closed && show("fill")) h += `<label>채움</label>${more(seg("fill", withNow(fills, fillNow), other ? "\u0000" : fillNow).replace(/<\/div>$/, o.fillOther ? `<button type="button" class="on" disabled title="그라데이션·투명도 채움 - 색을 고르면 단색으로 바뀐다">그라데이션</button></div>`
       : `<button type="button" data-ns="ftype" data-v="grad" class="${grad ? "on" : ""}" title="두 색 그라데이션 채움 - 색을 고르면 단색으로 돌아간다">그라데이션</button></div>`), "fill", other ? "" : o.fill)}`;
@@ -161,6 +249,7 @@
       h += `<label>굵기(${lwUnit})</label>${num("lw", ln.w === undefined ? lw0 : ln.w, 0.25, 0, 20)}`;
       if (show("lalpha") && (!ln.c || HEX.test(ln.c))) h += `<label>선 투명도(%)</label>${num("lalpha", alphaPct(ln.c), 5, 0, 100)}`;
     }
+    if (o.shape === "arrow" && show("head")) h += `<label>머리</label>${seg("head", [["none", "없음"], ["end", "끝"], ["start", "시작"], ["both", "양쪽"]], HEADS.includes(o.head) ? o.head : "end")}`;  // 화살 머리 - 슬라이드 머리 칸과 같은 라벨 · 문구 · 순서(슬라이드는 자체 칸이라 no 로 뺀다)
     if (!lined && show("rot")) h += `<label>회전(°)</label>${num("rot", o.rot || 0, 1)}`;
     if ((o.shape === "rect" || o.shape === "round") && show("radius")) h += `<label>모서리(${unit})</label>${num("radius", typeof o.radius === "number" ? o.radius : defRadius, unit === "px" ? 1 : 0.5, 0)}`;
     if (!lined && show("shadow")) h += shadowRows(o);
@@ -178,9 +267,11 @@
       + `${t("투명도(%)")}${n("shalpha", Math.round((1 - s.alpha) * 100), 5, 0, 100, "그림자 투명도(%) - 0 = 불투명")}</div>`;
     return h;
   }
-  /** 그림 칸(순서 = 테두리 → 테두리 색 → 테두리 굵기 → 굵기(pt) → 테두리 투명도 → 그림자 → 그림자 값) - 도형의 선 · 그림자 칸과 같은 컨트롤 · 같은 규칙(테두리는 없음이 기본인 것만 다르다) */
+  /** 그림 칸(순서 = 테두리 → 테두리 색 → 테두리 굵기 → 굵기(pt) → 테두리 투명도 → 그림자 → 그림자 값 → 효과 → 효과 세기 → 자르기 → (투명도) → (대체 텍스트)) - 도형의 선 · 그림자 칸과 같은 컨트롤 · 같은 규칙(테두리는 없음이 기본인 것만 다르다)
+   *  투명도 · 대체 텍스트는 켤 때만(opt.opacity · opt.alt true 또는 only 에 적을 때 - 자체 칸이 있는 화면에 두 번 나오지 않게) */
   function imageRows(o, opt) {
     const show = (k) => (opt.only ? opt.only.includes(k) : !(opt.no || []).includes(k)), lwUnit = opt.lwUnit || "pt", b = borderOf(o);
+    const want = (k) => (opt.only ? opt.only.includes(k) : opt[k] === true && !(opt.no || []).includes(k));  // 켤 때만 나오는 칸
     let h = "";
     if (show("border")) {
       h += `<label>테두리</label>${seg("bdash", [["none", "없음"], ["solid", "실선"], ["dash", "긴 점선"], ["dot", "점선"]], b ? b.dash || "solid" : "none")}`;
@@ -193,6 +284,19 @@
       }
     }
     if (show("shadow")) h += shadowRows(o);  // 그림 그림자 - 도형과 같은 칸
+    if (show("effect")) {  // 그림 효과 - 슬라이드 그림과 같은 표기(effect · effectLevel) · 세기는 둥근 모서리 · 부드러운 가장자리만(원은 없다)
+      const e = EFFECTS.includes(o.effect) ? o.effect : "";
+      h += `<label>효과</label>${seg("effect", [["", "없음"], ["round", "둥근 모서리"], ["circle", "원"], ["softEdge", "부드러운 가장자리"]], e)}`;
+      if (e === "round" || e === "softEdge") h += `<label>효과 세기</label>${seg("effectLevel", [["1", "약"], ["2", "중"], ["3", "강"]], String(Math.max(1, Math.min(3, +o.effectLevel || 2))))}`;
+    }
+    if (show("crop")) {  // 그림 자르기 - 왼 · 위 · 오른 · 아래 %(그림자 값 칸과 같은 숫자 칸 · 같은 bind 경로) · 자르기가 있으면 '자르기 없음'
+      const c = cropOf(o), on = c.some((v) => v), t = (w) => `<span style="color:var(--ink2,#666)">${w}</span>`;
+      const n = (key, i, title) => `<input type="number" data-ns="${key}" step="1" min="0" max="95" value="${Math.round(c[i] * 100)}" title="${esc(title)}" style="width:52px">`;
+      h += `<label>자르기(%)</label><div class="pseg" style="align-items:center">${t("왼")}${n("cropL", 0, "왼쪽을 자를 비율(%)")}${t("위")}${n("cropT", 1, "위를 자를 비율(%)")}${t("오른")}${n("cropR", 2, "오른쪽을 자를 비율(%)")}${t("아래")}${n("cropB", 3, "아래를 자를 비율(%)")}`
+        + `${on ? `<button type="button" data-ns="crop" data-v="" title="자르기를 모두 없앤다">자르기 없음</button>` : ""}</div>`;
+    }
+    if (want("opacity")) h += `<label>투명도(%)</label>${num("opacity", typeof o.opacity === "number" && o.opacity >= 0 && o.opacity < 1 ? Math.round((1 - o.opacity) * 100) : 0, 5, 0, 100)}`;  // 그림 투명도 - 0 = 불투명(페이지 그림 개체의 투명도 칸과 같은 뜻 · 같은 라벨)
+    if (want("alt")) h += `<label>대체 텍스트</label><input type="text" data-ns="alt" value="${esc(o.alt || "")}" placeholder="그림 설명(대체 텍스트)">`;  // 대체 텍스트 - 바뀔 때(change) 저장(시트 그림의 대체 텍스트 칸과 같은 라벨)
     return h;
   }
 
@@ -230,9 +334,9 @@
     return it;
   }
 
-  /** host 안의 칸 연결 - 단추(data-ns + data-v)는 누를 때, 숫자 칸(data-ns)은 값이 바뀔 때, [색…](data-ns-more)은 공용 색 고르기 창 */
+  /** host 안의 칸 연결 - 단추(data-ns + data-v)는 누를 때, 숫자 칸 · 글 칸(data-ns)은 값이 바뀔 때(change), [색…](data-ns-more)은 공용 색 고르기 창 */
   function bind(host, a) {
-    const run = (el, key, value) => { const id = a.target(el); if (id == null) return; a.set(id, (o) => apply(o, key, value)); };
+    const run = (el, key, value) => { const id = a.target(el); if (id == null) return; a.set(id, (o) => (key === "shape" ? swapShape(o, value, a.shapeGroups) : apply(o, key, value))); };  // 도형 바꾸기는 부르는 쪽 무리로
     host.addEventListener("click", (e) => {
       const m = e.target.closest && e.target.closest("[data-ns-more]");
       if (m && host.contains(m) && root.NexaColor) {
@@ -245,12 +349,14 @@
       e.stopPropagation(); run(b, b.dataset.ns, b.dataset.v);
     }, true);  // 먼저 받는다 - 화면의 옆 패널 처리기가 패널을 다시 그리기 전에
     host.addEventListener("change", (e) => {
-      const i = e.target; if (!i || !i.dataset || !i.dataset.ns || i.tagName !== "INPUT" || !host.contains(i)) return;
+      const i = e.target; if (!i || !i.dataset || !i.dataset.ns || (i.tagName !== "INPUT" && i.tagName !== "SELECT") || !host.contains(i)) return;
       e.stopPropagation();
+      if (i.tagName === "SELECT") return run(i, i.dataset.ns, i.value);  // 고르기 칸(도형 바꾸기 shape)
+      if (i.type === "text") return run(i, i.dataset.ns, i.value);  // 글 칸(대체 텍스트) - 비운 것도 넘긴다(키 삭제)
       if (i.value === "" || !isFinite(+i.value)) return;
       run(i, i.dataset.ns, i.value);
     }, true);
   }
 
-  root.NexaShape = { LINES, CLOSED, SHADOW_DEF, isLine, base6, alphaPct, alphaHex, gradOf, canBorder, borderOf, shadowOf, apply, rows, menu, bind };
+  root.NexaShape = { LINES, CLOSED, SWAP_GROUPS, HEADS, swapShape, SHADOW_DEF, isLine, base6, alphaPct, alphaHex, gradOf, canBorder, borderOf, shadowOf, apply, rows, menu, bind };
 })(typeof window !== "undefined" ? window : globalThis);
