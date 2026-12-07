@@ -2589,8 +2589,15 @@
       el.dataset.live = x.tab; el.style.boxShadow = `-3px 0 0 ${x.color || "#2F6FDB"}`; el.title = `${x.user || "다른 창"}${x.editing ? " · 편집 중" : ""}`;
     }
   }
+  // 한글 등 조합 중 - 아직 input 이 오지 않아 '고친 것 없음'으로 보이는 사이 밖의 저장(AI·다른 창)을 다시 읽으면 치던 글자가 사라진다.
+  // 조합이 끝날 때까지 다시 읽기·저장을 미룬다(슬라이드·시트의 '글·셀을 치는 중'과 같은 기준 - NexaDoc.follower 의 editing)
+  let COMPOSING = false;
+  document.addEventListener("compositionstart", () => { COMPOSING = true; }, true);
+  document.addEventListener("compositionend", () => { COMPOSING = false; }, true);
+  window.addEventListener("blur", () => { COMPOSING = false; });
   const FOLLOW = NexaDoc.follower({
     live: () => LIVE,
+    editing: () => COMPOSING,
     state: S, api, id: () => S.id, ready: () => !!S.deck && !S.gone && !S.conflict && !document.hidden,  // 충돌 배너가 떠 있거나 창이 가려져 있으면 쉰다
     before: async (v) => {
       if (ENG) await ENG.check(v);  // 엔진·설정 변경 안내 - 세 화면 같은 띠(NexaShell.engineNotice)
