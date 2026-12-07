@@ -1954,6 +1954,7 @@
     };
     OBJ = NexaObjects.attach({
       layers: [$("#objs"), $("#objsBack")],
+      place: (v, free) => (free ? v : Math.round(v)),  // 격자 1mm(종이 기준) - 떠 있는 개체에만: 옮기기 · 크기 조절의 끈 변 · Ctrl = 풀기(슬라이드와 같은 규칙)
       hit: (t) => { const el = t.closest && t.closest(".pg-obj"); if (!el || !objAt(el.dataset.id)) return null; return t.closest(".pg-obj-body") && !t.closest(".nx-h") ? null : el.dataset.id; },  // 글 안을 누르면 글 편집
       el: (id) => objEls.get(id), rect: (id) => { const o = objAt(id); return { x: o.x, y: o.y, w: o.w, h: o.h }; }, scale: () => (geo ? geo.mm : 3.78) * edScale(),
       rules: (id) => { const o = objAt(id) || {}; return { ratio: o.type === "image" ? "keep" : "shift", min: 2, line: lined(o), rot: lined(o) ? 0 : +o.rot || 0 }; }, step: [0.5, 5],
