@@ -39,7 +39,7 @@
     "PPTX 로 내보내면 슬라이드 노트로, 발표자 보기(F5 → 발표자)에서는 아래 글로 보인다": "Exported as slide notes in PPTX; shown below the slide in presenter view (F5 → presenter)",
     // ---- 0.22.19 표 오른쪽 클릭 메뉴·띠 끌어 행/열 옮기기
     "행 위에 삽입": "Insert row above", "행 아래에 삽입": "Insert row below", "열 왼쪽에 삽입": "Insert column left", "열 오른쪽에 삽입": "Insert column right",
-    "셀 서식 지우기": "Clear cell formatting", "셀 글 편집": "Edit cell text", "행 전체 선택": "Select whole row", "열 전체 선택": "Select whole column", "표 전체 선택": "Select whole table",
+    "셀 서식 지우기": "Clear cell formatting", "셀 복사": "Copy cells", "셀에 붙여넣기": "Paste into cells", "고른 셀을 복사했습니다": "Copied the selected cells", "셀에 붙였습니다": "Pasted into cells", "표가 작아 표 안에 들어가는 만큼만 붙였습니다": "The table is smaller - pasted only what fits", "클립보드에 쓰지 못했습니다(브라우저 권한)": "Could not write to the clipboard (browser permission)", "클립보드를 읽지 못했습니다(브라우저 권한)": "Could not read the clipboard (browser permission)", "셀 글 편집": "Edit cell text", "행 전체 선택": "Select whole row", "열 전체 선택": "Select whole column", "표 전체 선택": "Select whole table",
     "↕ 행 높이를 글에 맞춤": "↕ Fit row heights to text", "셀 서식을 지웠습니다(글은 그대로)": "Cell formatting cleared (text kept)",
     // ---- 0.22.18 표 P3·그림 톤·도형 효과
     "끌어서 표 이동 (표 안은 셀 선택 · Alt+끌기도 이동)": "Drag to move the table (inside = cell selection · Alt+drag also moves)", "끌어서 표 이동": "Drag to move the table", "끌어서 열 폭 조절": "Drag to resize column", "끌어서 행 높이 조절": "Drag to resize row",

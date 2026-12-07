@@ -1509,6 +1509,32 @@
     }
     return true;
   }
+  /** 고른 셀들의 바깥 사각형 {r0, c0, r1, c1}(끝 포함) */
+  function cellsRange() { const cells = cellList(); if (!cells.length) return null; const rs = cells.map((x) => x[0]), cs = cells.map((x) => x[1]); return { r0: Math.min(...rs), c0: Math.min(...cs), r1: Math.max(...rs), c1: Math.max(...cs) }; }
+  /** 고른 셀 범위를 클립보드로 - 탭 구분 글 + HTML 표(합친 셀은 colspan·rowspan) · 시트·페이지·엑셀·워드에 그대로 붙는다(공용 nexa-table.js) */
+  async function cellsCopy() {
+    const el = selEl(), R = el && S.cell && S.cell.id === el.id ? cellsRange() : null; if (!R) return;
+    const rows = el.type === "table" ? el.rows : objRows(el).map((r) => r.cells || []);
+    const grid = NexaTable.rangeGrid(R, (r, c) => cellVal((rows[r] || [])[c]), tblMerges(el)), tsv = NexaTable.toTsv(grid), html = NexaTable.toHtml(grid);
+    try {
+      if (navigator.clipboard.write && window.ClipboardItem) await navigator.clipboard.write([new ClipboardItem({ "text/plain": new Blob([tsv], { type: "text/plain" }), "text/html": new Blob([html], { type: "text/html" }) })]);
+      else await navigator.clipboard.writeText(tsv);
+      toast("고른 셀을 복사했습니다");
+    } catch (err) { toast("클립보드에 쓰지 못했습니다(브라우저 권한)"); }
+  }
+  /** 클립보드의 표(탭 구분 글)를 고른 셀의 왼쪽 위부터 붙인다 - 표 밖으로 나가는 부분은 버린다 · 한 칸짜리는 고른 범위를 다 채운다(공용 규칙) */
+  async function cellsPaste() {
+    const el0 = selEl(), id = el0 && el0.id; if (!el0 || !S.cell || S.cell.id !== id) return;
+    let text; try { text = await navigator.clipboard.readText(); } catch (err) { toast("클립보드를 읽지 못했습니다(브라우저 권한)"); return; }
+    let el = selEl(); const R = el && el.id === id && S.cell && S.cell.id === id ? cellsRange() : null;  // 기다리는 사이 선택이 바뀌었으면 그만
+    if (!R || !text) return;
+    const [nr, nc] = tblDims(el), plan = NexaTable.pasteCells(NexaTable.parseTsv(text, { pad: true }), R, nr, nc); if (!plan.cells.length) return;
+    snapshot();
+    for (const [r, c, v] of plan.cells) { if (el.type === "table") { if (el.rows[r]) el.rows[r][c] = v; } else objCell(el, r, c).v = v; }
+    afterChange();
+    setCells(el, plan.cells.map(([r, c]) => [r, c]), [R.r0, R.c0]);
+    toast(plan.clipped ? "표가 작아 표 안에 들어가는 만큼만 붙였습니다" : "셀에 붙였습니다");
+  }
   function cellsClearStyle() {  // 고른 셀의 서식만 지운다(글은 그대로) - 렌더 표는 덧씌우기에서, 표 객체는 셀 객체 키에서
     const el = selEl(); if (!el || !S.cell) return; const cells = cellList(); snapshot();
     const hit = (m) => cells.some(([r, c]) => +m[0] === r && +m[1] === c);
@@ -1527,7 +1553,7 @@
       { label: "행 위에 삽입", act: ins("r", Math.min(...rs)) }, { label: "행 아래에 삽입", act: ins("r", Math.max(...rs) + 1) },
       { label: "열 왼쪽에 삽입", act: ins("c", Math.min(...cs)) }, { label: "열 오른쪽에 삽입", act: ins("c", Math.max(...cs) + 1) },
       { label: rs.length > 1 ? `행 ${rs.length}개 삭제` : "행 삭제", disabled: nr <= 1, act: () => cellRowCol("row-") }, { label: cs.length > 1 ? `열 ${cs.length}개 삭제` : "열 삭제", disabled: nc <= 1, act: () => cellRowCol("col-") }, "-",
-      { label: cells.length > 1 ? "셀 병합" : "병합 풀기", act: () => cellMerge() }, { label: "셀 비우기", key: "Delete", act: () => cellsClearText() }, { label: "셀 서식 지우기", act: () => cellsClearStyle() },
+      { label: cells.length > 1 ? "셀 병합" : "병합 풀기", act: () => cellMerge() }, { label: "셀 복사", act: () => cellsCopy() }, { label: "셀에 붙여넣기", act: () => cellsPaste() }, { label: "셀 비우기", key: "Delete", act: () => cellsClearText() }, { label: "셀 서식 지우기", act: () => cellsClearStyle() },
       { label: "셀 글 편집", key: "Enter", act: () => startCellEdit(el, S.cell.anchor) }, "-",
       { label: "행 전체 선택", act: selLine("r", rs[0]) }, { label: "열 전체 선택", act: selLine("c", cs[0]) }, { label: "표 전체 선택", act: () => { const all = []; for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) all.push([i, j]); setCells(el, all, [0, 0]); } },
       { label: "↕ 행 높이를 글에 맞춤", act: () => { snapshot(); fitRows(el); afterChange(); } },

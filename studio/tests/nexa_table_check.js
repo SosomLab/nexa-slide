@@ -47,5 +47,16 @@ eq("줄 옮기기 - 그 축으로 한 줄짜리 병합은 줄을 따라간다", 
 eq("범위와 겹치는 병합", A(T.mergesIn({ r0: 0, c0: 0, r1: 1, c1: 1 }, [...M, { r: 0, c: 2, rs: 1, cs: 2 }])), [[1, 1, 2, 2]]);
 eq("범위 넓히기 - 걸친 병합까지(이어서 걸리는 것도) · 없으면 그대로", [T.expandRange({ r0: 0, c0: 0, r1: 1, c1: 1 }, [...M, { r: 2, c: 2, rs: 1, cs: 2 }]), T.expandRange({ r0: 0, c0: 0, r1: 0, c1: 0 }, M)], [{ r0: 0, c0: 0, r1: 2, c1: 3 }, { r0: 0, c0: 0, r1: 0, c1: 0 }]);
 
+// 범위의 글 격자 · 붙여넣기
+const TX = [["a", "b", "c"], ["d", "e", "f"], ["g", "h", "i"]], tx = (r, c) => TX[r][c];
+const rg = (R, ms) => { const g = T.rangeGrid(R, tx, ms); return [g.map((r) => r.join("")), A(g.spans)]; };
+eq("범위 격자 - 병합이 없으면 글 그대로", rg({ r0: 0, c0: 1, r1: 1, c1: 2 }, []), [["bc", "ef"], []]);
+eq("범위 격자 - 합친 칸은 왼쪽 위에만 글 · spans 는 격자 기준 자리", rg({ r0: 0, c0: 0, r1: 2, c1: 2 }, M), [["abc", "de", "g"], [[1, 1, 2, 2]]]);
+eq("범위 격자 - 범위 밖으로 나가는 병합은 잘라서", rg({ r0: 1, c0: 1, r1: 1, c1: 2 }, M), [["e"], [[0, 0, 1, 2]]]);
+eq("범위 격자 - 병합의 덮인 자리만 고르면 빈 글 · spans 없음", rg({ r0: 2, c0: 2, r1: 2, c1: 2 }, M), [[""], []]);
+eq("범위 격자 → 탭 구분 글 · HTML", [T.toTsv(T.rangeGrid({ r0: 1, c0: 0, r1: 2, c1: 2 }, tx, M)), T.toHtml(T.rangeGrid({ r0: 1, c0: 0, r1: 2, c1: 2 }, tx, M))], ["d\te\t\ng\t\t", '<table><tr><td>d</td><td colspan="2" rowspan="2">e</td></tr><tr><td>g</td></tr></table>']);
+eq("붙여넣기 - 왼쪽 위부터 · 표 밖은 버리고 clipped", [T.pasteCells([["1", "2"], ["3", "4"]], { r0: 1, c0: 1, r1: 1, c1: 1 }, 3, 3), T.pasteCells([["1", "2"], ["3", "4"]], { r0: 2, c0: 2, r1: 2, c1: 2 }, 3, 3)], [{ cells: [[1, 1, "1"], [1, 2, "2"], [2, 1, "3"], [2, 2, "4"]], clipped: false }, { cells: [[2, 2, "1"]], clipped: true }]);
+eq("붙여넣기 - 한 칸짜리는 고른 범위를 다 채운다", T.pasteCells([["x"]], { r0: 0, c0: 0, r1: 1, c1: 1 }, 3, 3), { cells: [[0, 0, "x"], [0, 1, "x"], [1, 0, "x"], [1, 1, "x"]], clipped: false });
+
 console.log(`\n${n - fail}/${n} 통과`);
 process.exit(fail ? 1 : 0);

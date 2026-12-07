@@ -107,6 +107,25 @@
     }
   }
 
-  root.NexaTable = { tsvField, toTsv, parseTsv, layout, toHtml, shiftMerges, moveLineMerges, mergesIn, expandRange };
+  /** 범위 R {r0, c0, r1, c1}(끝 포함)의 글 격자 - text(r, c) 로 글을 읽는다. 합친 칸은 왼쪽 위 자리에만 글(덮인 자리는 빈 글),
+   *  grid.spans = 범위 안으로 자른 병합(격자 기준 자리) → toTsv · toHtml 에 그대로 넘긴다 */
+  function rangeGrid(R, text, ms) {
+    const hit = mergesIn(R, ms), covered = (r, c) => hit.some((m) => r >= m.r && r < m.r + m.rs && c >= m.c && c < m.c + m.cs && !(r === m.r && c === m.c));
+    const grid = [];
+    for (let r = R.r0; r <= R.r1; r++) { const row = []; for (let c = R.c0; c <= R.c1; c++) row.push(covered(r, c) ? "" : String(text(r, c) == null ? "" : text(r, c))); grid.push(row); }
+    grid.spans = hit.filter((m) => m.r >= R.r0 && m.c >= R.c0).map((m) => ({ r: m.r - R.r0, c: m.c - R.c0, rs: Math.min(m.rs, R.r1 - m.r + 1), cs: Math.min(m.cs, R.c1 - m.c + 1) })).filter((m) => m.rs > 1 || m.cs > 1);
+    return grid;
+  }
+  /** 글 격자를 범위 R 의 왼쪽 위부터 붙일 때 바뀔 칸 - { cells: [[r, c, 글]], clipped }. 표(nr × nc) 밖으로 나가는 부분은 버리고 clipped = true.
+   *  격자가 한 칸(1×1)이면 범위 R 의 모든 칸에 그 글을 채운다(시트 · 페이지와 같은 규칙) */
+  function pasteCells(grid, R, nr, nc) {
+    const cells = [];
+    if (grid.length === 1 && grid[0].length === 1) { for (let r = R.r0; r <= Math.min(R.r1, nr - 1); r++) for (let c = R.c0; c <= Math.min(R.c1, nc - 1); c++) cells.push([r, c, grid[0][0]]); return { cells, clipped: false }; }
+    let clipped = false;
+    grid.forEach((row, i) => row.forEach((v, j) => { const r = R.r0 + i, c = R.c0 + j; if (r < nr && c < nc) cells.push([r, c, v]); else clipped = true; }));
+    return { cells, clipped };
+  }
+
+  root.NexaTable = { tsvField, toTsv, parseTsv, layout, toHtml, shiftMerges, moveLineMerges, mergesIn, expandRange, rangeGrid, pasteCells };
   if (typeof module !== "undefined" && module.exports) module.exports = root.NexaTable;
 })(typeof window !== "undefined" ? window : globalThis);
