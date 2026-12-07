@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko">
+<html lang="ko" data-i18n-scope="#help">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -12,7 +12,10 @@
 <script src="sheetnew.js"></script>
 <script src="lightbox.js"></script>
 <script src="search.js"></script>
-<!-- 시트 편집 화면(docs/sheets.md) - 표시 언어(i18n.js)는 싣지 않는다: 셀 글(데이터)까지 사전으로 바뀌기 때문(i18n 은 DOM 글을 통째로 바꾼다) -->
+<!-- 시트 편집 화면(docs/sheets.md) - 표시 언어(i18n.js)는 범위 제한으로만 싣는다(html 의 data-i18n-scope="#help" - 단축키 창만 번역): 셀 글(데이터)까지 사전으로 바뀌면 안 되기 때문 -->
+<script src="i18n/en.js"></script>
+<script src="i18n/en.keys.js"></script>
+<script src="i18n.js"></script>
 <link rel="stylesheet" href="nexa-side.css">
 <link rel="stylesheet" href="nexa-shell.css">
 <style>
