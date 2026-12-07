@@ -62,6 +62,51 @@
     return "<table>" + grid.map((row, i) => "<tr>" + row.map((v, j) => { if (covered(i, j)) return ""; const m = at(i, j); return "<td" + (m && m.cs > 1 ? ` colspan="${m.cs}"` : "") + (m && m.rs > 1 ? ` rowspan="${m.rs}"` : "") + ">" + esc(v).replace(/\n/g, '<br style="mso-data-placement:same-cell">') + "</td>"; }).join("") + "</tr>").join("") + "</table>";
   }  // 칸 안 줄바꿈 - 엑셀이 아래 행으로 나누지 않게(엑셀이 쓰는 표기 · 워드·브라우저에는 그냥 줄바꿈)
 
-  root.NexaTable = { tsvField, toTsv, parseTsv, layout, toHtml };
+  // ---------------------------------------------------------------- 2단계 - 합친 칸(병합)의 계산. 병합 하나 = { r, c, rs, cs }(왼쪽 위 자리 + 크기 · layout · toHtml 의 spans 와 같은 꼴)
+  //   화면마다 표기는 다르다(슬라이드 merge [[r, c, rs, cs]] · span [rs, cs] / 시트 "B2:C3" / 페이지 colspan · rowspan) - 어댑터가 이 꼴로 바꿔 부른다.
+  const AX = (axis) => (axis === "r" ? ["r", "rs"] : ["c", "cs"]);
+  /** 행·열을 넣거나(n > 0 - at 앞에 n 줄) 지울 때(n < 0 - at 부터 |n| 줄) 병합이 가야 할 자리 - 시트(sheet.js shiftAxis · sheet_struct.py)의 규칙.
+   *  넣는 자리가 병합 안이면 늘어나고, 지우는 줄이 병합 안이면 줄어들고(시작 줄이 지워지면 남은 줄로), 통째로 지워지거나 1×1 이 되면 없어진다. */
+  function shiftMerges(ms, axis, at, n) {
+    const [p, s] = AX(axis), out = [];
+    for (const m of ms || []) {
+      let a = m[p], b = m[p] + m[s] - 1;
+      if (n > 0) { if (a >= at) a += n; if (b >= at) b += n; }
+      else if (n < 0) {
+        const cnt = -n, end = at + cnt - 1;
+        if (a >= at && b <= end) continue;
+        const na = a > end ? a - cnt : a >= at ? at : a, nb = b > end ? b - cnt : b >= at ? at - 1 : b; a = na; b = nb;
+      }
+      const o = { ...m, [p]: a, [s]: b - a + 1 };
+      if (o.rs > 1 || o.cs > 1) out.push(o);
+    }
+    return out;
+  }
+  /** 줄 from 을 to 자리로 옮길 때의 병합 - 병합을 가르게 되면(병합 안의 줄을 빼내거나 병합 사이에 끼워 넣기) null = 옮기지 않는다(페이지 moveRow 와 같은 규칙) */
+  function moveLineMerges(ms, axis, from, to, n) {
+    const [p, s] = AX(axis), order = Array.from({ length: n }, (_, i) => i); order.splice(from, 1); order.splice(to, 0, from);
+    const at = new Map(order.map((old, nw) => [old, nw])), out = [];
+    for (const m of ms || []) {
+      const ks = []; for (let i = 0; i < m[s]; i++) ks.push(at.has(m[p] + i) ? at.get(m[p] + i) : m[p] + i);
+      const lo = Math.min(...ks);
+      if (ks.some((k, i) => k !== lo + i)) return null;  // 줄 순서가 바뀌거나 사이가 벌어진다
+      out.push({ ...m, [p]: lo });
+    }
+    return out;
+  }
+  /** 사각 범위 {r0, c0, r1, c1}(끝 포함)과 겹치는 병합들 */
+  const mergesIn = (R, ms) => (ms || []).filter((m) => m.r <= R.r1 && m.r + m.rs - 1 >= R.r0 && m.c <= R.c1 && m.c + m.cs - 1 >= R.c0);
+  /** 범위를 걸친 병합까지 넓힌다(더 넓어지지 않을 때까지 - 시트 expandForMerges · 페이지 rangeIds 와 같은 뜻) */
+  function expandRange(R, ms) {
+    let g = { ...R };
+    for (;;) {
+      const n = { ...g };
+      for (const m of mergesIn(g, ms)) { n.r0 = Math.min(n.r0, m.r); n.c0 = Math.min(n.c0, m.c); n.r1 = Math.max(n.r1, m.r + m.rs - 1); n.c1 = Math.max(n.c1, m.c + m.cs - 1); }
+      if (n.r0 === g.r0 && n.c0 === g.c0 && n.r1 === g.r1 && n.c1 === g.c1) return g;
+      g = n;
+    }
+  }
+
+  root.NexaTable = { tsvField, toTsv, parseTsv, layout, toHtml, shiftMerges, moveLineMerges, mergesIn, expandRange };
   if (typeof module !== "undefined" && module.exports) module.exports = root.NexaTable;
 })(typeof window !== "undefined" ? window : globalThis);

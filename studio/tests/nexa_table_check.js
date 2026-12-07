@@ -33,5 +33,19 @@ eq("HTML - 글은 이스케이프 · 칸 안 줄바꿈은 엑셀 표기", T.toHt
 const g = [["a", "", "b"], ["", "", "c"]]; g.spans = [{ r: 0, c: 0, rs: 2, cs: 2 }];
 eq("HTML - 합친 칸은 왼쪽 위에 colspan·rowspan, 덮인 자리는 안 적는다", T.toHtml(g), '<table><tr><td colspan="2" rowspan="2">a</td><td>b</td></tr><tr><td>c</td></tr></table>');
 
+// 합친 칸(병합) - 3×3 표에서 (1,1)-(2,2) 를 합친 것
+const M = [{ r: 1, c: 1, rs: 2, cs: 2 }], A = (ms) => ms && ms.map((m) => [m.r, m.c, m.rs, m.cs]);
+eq("넣기 - 병합 앞에 넣으면 통째로 밀린다 · 시작 자리에 넣어도 밀린다", [A(T.shiftMerges(M, "r", 0, 1)), A(T.shiftMerges(M, "r", 1, 1)), A(T.shiftMerges(M, "c", 0, 2))], [[[2, 1, 2, 2]], [[2, 1, 2, 2]], [[1, 3, 2, 2]]]);
+eq("넣기 - 병합 안에 넣으면 늘어난다 · 뒤에 넣으면 그대로", [A(T.shiftMerges(M, "r", 2, 1)), A(T.shiftMerges(M, "c", 2, 1)), A(T.shiftMerges(M, "r", 3, 1))], [[[1, 1, 3, 2]], [[1, 1, 2, 3]], [[1, 1, 2, 2]]]);
+eq("지우기 - 병합 앞 줄이면 당겨진다 · 뒤 줄이면 그대로", [A(T.shiftMerges(M, "r", 0, -1)), A(T.shiftMerges([{ r: 0, c: 0, rs: 2, cs: 2 }], "r", 2, -1))], [[[0, 1, 2, 2]], [[0, 0, 2, 2]]]);
+eq("지우기 - 병합 안의 줄이면 줄어든다(시작 줄을 지워도 남은 줄로)", [A(T.shiftMerges(M, "r", 2, -1)), A(T.shiftMerges(M, "r", 1, -1)), A(T.shiftMerges(M, "c", 1, -1))], [[[1, 1, 1, 2]], [[1, 1, 1, 2]], [[1, 1, 2, 1]]]);
+eq("지우기 - 통째로 지워지거나 1×1 이 되면 없어진다", [A(T.shiftMerges(M, "r", 1, -2)), A(T.shiftMerges([{ r: 0, c: 0, rs: 2, cs: 1 }], "r", 1, -1)), A(T.shiftMerges([{ r: 0, c: 0, rs: 3, cs: 1 }], "r", 0, -2))], [[], [], []]);
+eq("넣기·지우기 - 다른 필드는 그대로 · 원본은 바꾸지 않는다", [T.shiftMerges([{ r: 1, c: 1, rs: 2, cs: 2, id: "x" }], "r", 0, 1), M], [[{ r: 2, c: 1, rs: 2, cs: 2, id: "x" }], [{ r: 1, c: 1, rs: 2, cs: 2 }]]);
+eq("줄 옮기기 - 병합 밖의 줄이 병합을 넘어가면 병합이 통째로 밀린다", [A(T.moveLineMerges(M, "r", 0, 2, 3)), A(T.moveLineMerges(M, "c", 0, 2, 3)), A(T.moveLineMerges([{ r: 0, c: 0, rs: 2, cs: 1 }], "r", 3, 2, 4))], [[[0, 1, 2, 2]], [[1, 0, 2, 2]], [[0, 0, 2, 1]]]);
+eq("줄 옮기기 - 병합을 가르면 null(병합 안의 줄을 빼냄 · 병합 사이에 끼움)", [T.moveLineMerges(M, "r", 1, 0, 3), T.moveLineMerges(M, "r", 2, 0, 3), T.moveLineMerges(M, "c", 2, 0, 3), T.moveLineMerges([{ r: 0, c: 0, rs: 2, cs: 1 }], "r", 2, 1, 3)], [null, null, null, null]);
+eq("줄 옮기기 - 그 축으로 한 줄짜리 병합은 줄을 따라간다", A(T.moveLineMerges([{ r: 1, c: 0, rs: 1, cs: 2 }], "r", 1, 0, 3)), [[0, 0, 1, 2]]);
+eq("범위와 겹치는 병합", A(T.mergesIn({ r0: 0, c0: 0, r1: 1, c1: 1 }, [...M, { r: 0, c: 2, rs: 1, cs: 2 }])), [[1, 1, 2, 2]]);
+eq("범위 넓히기 - 걸친 병합까지(이어서 걸리는 것도) · 없으면 그대로", [T.expandRange({ r0: 0, c0: 0, r1: 1, c1: 1 }, [...M, { r: 2, c: 2, rs: 1, cs: 2 }]), T.expandRange({ r0: 0, c0: 0, r1: 0, c1: 0 }, M)], [{ r0: 0, c0: 0, r1: 2, c1: 3 }, { r0: 0, c0: 0, r1: 0, c1: 0 }]);
+
 console.log(`\n${n - fail}/${n} 통과`);
 process.exit(fail ? 1 : 0);

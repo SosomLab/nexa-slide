@@ -1454,15 +1454,28 @@
     let el = selEl(); if (!el || !S.cell) return; const cells = cellList(); if (!cells.length) return;
     const rs = cells.map((x) => x[0]), cs = cells.map((x) => x[1]), r0 = Math.min(...rs), c0 = Math.min(...cs), r1 = Math.max(...rs), c1 = Math.max(...cs);
     snapshot();
-    if (el.type === "table") {
-      const has = (el.merge || []).find((m) => +m[0] === r0 && +m[1] === c0);
-      if (has && cells.length === 1) el.merge = el.merge.filter((m) => m !== has); else { el.merge = (el.merge || []).filter((m) => !(+m[0] >= r0 && +m[0] <= r1 && +m[1] >= c0 && +m[1] <= c1)); el.merge.push([r0, c0, r1 - r0 + 1, c1 - c0 + 1]); }
-      if (!el.merge.length) delete el.merge;
-    } else {
-      const o = objCell(el, r0, c0);
-      if (o.span && cells.length === 1) delete o.span; else { for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) { const x = objCell(el, r, c); delete x.span; } if (r1 > r0 || c1 > c0) o.span = [r1 - r0 + 1, c1 - c0 + 1]; }
+    const ms = tblMerges(el), has = ms.find((m) => m.r === r0 && m.c === c0);
+    if (has && cells.length === 1) setTblMerges(el, ms.filter((m) => m !== has));
+    else {  // 범위에 걸친 병합까지 넓혀 하나로(공용 규칙 - 시트와 같다): 걸친 옛 병합은 모두 지운다(남으면 겹쳐서 새 병합이 무시된다)
+      const R = NexaTable.expandRange({ r0, c0, r1, c1 }, ms), hit = new Set(NexaTable.mergesIn(R, ms)), keep = ms.filter((m) => !hit.has(m));
+      if (R.r1 > R.r0 || R.c1 > R.c0) keep.push({ r: R.r0, c: R.c0, rs: R.r1 - R.r0 + 1, cs: R.c1 - R.c0 + 1 });
+      setTblMerges(el, keep);
     }
     afterChange(); toast("병합/풀기 - 왼쪽 위 셀의 글만 남고 덮인 셀은 가려집니다");
+  }
+  /** 표의 합친 칸 → 공용 꼴 [{r, c, rs, cs}](nexa-table.js) - 렌더 표 = el.merge [[r, c, rs, cs]] · 표 객체 = 칸의 span [rs, cs] */
+  function tblMerges(el) {
+    const n = (v) => Math.max(1, +v || 1);
+    if (el.type === "table") return (el.merge || []).map((m) => ({ r: +m[0] || 0, c: +m[1] || 0, rs: n(m[2]), cs: n(m[3]) }));
+    const out = [];
+    (el.rows || []).forEach((row, r) => (Array.isArray(row) ? row : (row && row.cells) || []).forEach((x, c) => { if (x && typeof x === "object" && Array.isArray(x.span)) out.push({ r, c, rs: n(x.span[0]), cs: n(x.span[1]) }); }));
+    return out;
+  }
+  /** 공용 꼴의 병합을 표에 다시 적는다(없으면 지운다) */
+  function setTblMerges(el, ms) {
+    if (el.type === "table") { if (ms.length) el.merge = ms.map((m) => [m.r, m.c, m.rs, m.cs]); else delete el.merge; return; }
+    for (const row of el.rows || []) for (const x of Array.isArray(row) ? row : (row && row.cells) || []) if (x && typeof x === "object") delete x.span;
+    for (const m of ms) objCell(el, m.r, m.c).span = [m.rs, m.cs];
   }
   /** 행·열 삽입·삭제(렌더 표·표 객체 공통) - at 위치에. 렌더 표의 덧씌우기(cellFill·borders·merge) 좌표도 옮긴다 */
   function shiftOverlays(el, axis, at, delta) {
@@ -1470,12 +1483,14 @@
     const fix = (arr) => (arr || []).map((m) => { const v = m[idx]; if (v == null || v === "*") return m; const n = +v; if (delta < 0 && n === at) return null; const o = [...m]; o[idx] = n >= at ? n + delta : n; return o; }).filter(Boolean);
     if (el.cellFill) { el.cellFill = fix(el.cellFill); if (!el.cellFill.length) delete el.cellFill; }
     if (el.borders) { el.borders = fix(el.borders); if (!el.borders.length) delete el.borders; }
-    if (el.merge) { el.merge = fix(el.merge); if (!el.merge.length) delete el.merge; }
+    if (el.merge) setTblMerges(el, NexaTable.shiftMerges(tblMerges(el), axis, at, delta));  // 병합 - 공용 규칙(nexa-table.js · 시트와 같다): 안에 넣으면 늘고 · 안에서 지우면 줄고 · 시작 줄을 지워도 남은 줄로
   }
   /** 행(열) from 을 to 자리로 옮긴다(렌더 표·표 객체). 렌더 표의 덧씌우기 좌표도 새 순서로 바꾼다 */
   function tableMoveLine(el, axis, from, to) {
     const [nr, nc] = tblDims(el), n = axis === "r" ? nr : nc;
     if (from === to || from < 0 || to < 0 || from >= n || to >= n) return false;
+    const ms0 = tblMerges(el), ms1 = NexaTable.moveLineMerges(ms0, axis, from, to, n);  // 병합을 가르는 옮기기는 하지 않는다(페이지와 같은 규칙)
+    if (!ms1) { toast("합친 셀을 가르게 되어 옮기지 않았습니다 - 병합을 풀고 옮기세요"); return false; }
     const order = Array.from({ length: n }, (_, i) => i); order.splice(from, 1); order.splice(to, 0, from);  // order[new] = old
     const remap = new Map(order.map((old, nw) => [old, nw]));
     const reorder = (arr) => (Array.isArray(arr) && arr.length === n ? order.map((o) => arr[o]) : arr);
@@ -1483,13 +1498,14 @@
       if (axis === "r") { el.rows = reorder(el.rows); if (el.rowH) el.rowH = reorder(el.rowH); }
       else { el.rows = el.rows.map((r) => reorder(r)); for (const k of ["colW", "colFont", "align"]) if (el[k]) el[k] = reorder(el[k]); }
       const idx = axis === "r" ? 0 : 1, fix = (lst) => (lst || []).map((m) => { const v = m[idx]; if (v == null || v === "*") return m; const o = [...m]; o[idx] = remap.has(+v) ? remap.get(+v) : +v; return o; });
-      if (el.cellFill) el.cellFill = fix(el.cellFill); if (el.borders) el.borders = fix(el.borders); if (el.merge) el.merge = fix(el.merge);
+      if (el.cellFill) el.cellFill = fix(el.cellFill); if (el.borders) el.borders = fix(el.borders); if (el.merge) setTblMerges(el, ms1);
     } else {
       const rows = objRows(el); el.rows = rows;
       if (axis === "r") el.rows = reorder(rows);
       else { rows.forEach((r) => { r.cells = r.cells || []; while (r.cells.length < nc) r.cells.push(""); r.cells = reorder(r.cells); }); el.cols = (el.cols || []).map((c) => (c && typeof c === "object" ? c : { w: c })); while (el.cols.length < nc) el.cols.push({ w: 1 }); el.cols = reorder(el.cols); }
       const idx = axis === "r" ? 0 : 1, fix = (lst) => (lst || []).map((m) => { const v = m[idx]; if (v == null || v === "*") return m; const o = [...m]; o[idx] = remap.has(+v) ? remap.get(+v) : +v; return o; });
       if (el.cellFill) el.cellFill = fix(el.cellFill); if (el.borders) el.borders = fix(el.borders);
+      if (ms0.length) setTblMerges(el, ms1);
     }
     return true;
   }
@@ -1525,9 +1541,10 @@
       else { el.rows.forEach((r) => r.splice(at, 0, "")); if (el.colW) el.colW.splice(at, 0, 1); if (el.colFont) el.colFont.splice(at, 0, ""); if (el.align) el.align.splice(at, 0, ""); }
       shiftOverlays(el, axis, at, 1);
     } else {
-      const rows = objRows(el); el.rows = rows;
+      const ms = tblMerges(el), rows = objRows(el); el.rows = rows;
       if (axis === "r") rows.splice(at, 0, { cells: Array.from({ length: nc }, () => "") });
       else { rows.forEach((r) => { r.cells = r.cells || []; while (r.cells.length < nc) r.cells.push(""); r.cells.splice(at, 0, ""); }); el.cols = (el.cols || []).map((c) => (c && typeof c === "object" ? c : { w: c })); while (el.cols.length < nc) el.cols.push({ w: 1 }); el.cols.splice(at, 0, { w: 1 }); }
+      if (ms.length) setTblMerges(el, NexaTable.shiftMerges(ms, axis, at, 1));  // 합친 칸(span) - 렌더 표와 같은 공용 규칙
     }
   }
   function tableDelete(el, axis, ats) {
@@ -1539,8 +1556,9 @@
         else { el.rows.forEach((r) => r.splice(at, 1)); for (const k of ["colW", "colFont", "align"]) if (el[k] && el[k].length > at) el[k].splice(at, 1); }
         shiftOverlays(el, axis, at, -1);
       } else {
-        const rows = objRows(el); el.rows = rows;
+        const ms = tblMerges(el), rows = objRows(el); el.rows = rows;
         if (axis === "r") rows.splice(at, 1); else { rows.forEach((r) => { if (r.cells && r.cells.length > at) r.cells.splice(at, 1); }); if (el.cols && el.cols.length > at) el.cols.splice(at, 1); }
+        if (ms.length) setTblMerges(el, NexaTable.shiftMerges(ms, axis, at, -1));
       }
     }
     return true;
