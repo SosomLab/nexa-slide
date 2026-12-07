@@ -209,9 +209,11 @@
     if (a === "del") return x.drawDelete();
     if (a === "req") { document.body.classList.remove("noside"); showTab("reqs"); $("#reqWhole").checked = false; $("#reqText").focus(); return; }
     if (a === "natural") {
-      const im = $(`#draws .drw[data-did="${CSS.escape(list[0][0])}"]`);
+      const el = $(`#draws .drw[data-did="${CSS.escape(list[0][0])}"]`), im = el && (el.tagName === "IMG" ? el : el.querySelector("img"));  // 잘린 그림은 상자(div.drw) 안의 img
       if (!im || !im.naturalWidth) return x.toast("그림 파일을 읽지 못했습니다");
-      return drawEdit((d) => { d.w = im.naturalWidth; d.h = im.naturalHeight; });
+      // 잘린 그림 = 남은 부분의 원래 크기(원본 × 남는 비율 - 보이는 부분의 비율이 원본과 같아진다) · 자르기가 없으면 전과 같다
+      const c = window.NexaPage && NexaPage.cropBox ? NexaPage.cropBox(list[0][1] || {}) : null;
+      return drawEdit((d) => { d.w = c ? Math.max(1, Math.round(im.naturalWidth * Math.max(0.05, 1 - c.l - c.r))) : im.naturalWidth; d.h = c ? Math.max(1, Math.round(im.naturalHeight * Math.max(0.05, 1 - c.t - c.b))) : im.naturalHeight; });
     }
     if (a === "dup") {
       const sh = x.sheet(), have = new Set((sh.drawings || []).map(x.drawId)), out = [];

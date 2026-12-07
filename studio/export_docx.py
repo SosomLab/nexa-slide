@@ -288,12 +288,13 @@ def _object_image(o, ctx):
     geom = shape_style.effect_geom_xml(eff, elv, float(o["w"]) * 96 / 25.4, float(o["h"]) * 96 / 25.4) or '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>'
     bd = o.get("border")  # 그림 테두리 - 도형 선(_object)과 같은 a:ln(굵기 pt × 12700 · 색 · 투명도 · 점선) · 없으면 넣지 않는다 · 시트 XLSX 그림과 같은 조립(shape_style.line_xml)
     line = shape_style.line_xml(bd, ctx.color_alpha) if isinstance(bd, dict) else ""
+    crop = shape_style.src_rect_xml(o)  # 그림 자르기 - blipFill 의 a:blip 뒤 · a:stretch 앞에 a:srcRect(슬라이드 export_pptx.do_image 의 crop 과 같은 뜻) · 없으면 "" (전과 같은 글)
     return (f'<w:r><w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="{251658240 + ctx.pic}" behindDoc="{1 if o.get("z") == "behind" else 0}" locked="0" layoutInCell="1" allowOverlap="1">'
             f'<wp:simplePos x="0" y="0"/>{pos_h}'
             f'<wp:positionV relativeFrom="{"paragraph" if para else "page"}"><wp:posOffset>{int(o["y"] * EMU)}</wp:posOffset></wp:positionV>'
             f'<wp:extent cx="{cx}" cy="{cy}"/><wp:effectExtent l="0" t="0" r="0" b="0"/>{wrap}<wp:docPr id="{ctx.pic}" name="Picture {ctx.pic}" descr="{alt}"/><wp:cNvGraphicFramePr/>'
             f'<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="{ctx.pic}" name="{name}"/><pic:cNvPicPr/></pic:nvPicPr>'
-            f'<pic:blipFill>{f"<a:blip r:embed={chr(34)}{rid}{chr(34)}>{amt}</a:blip>" if amt else f"<a:blip r:embed={chr(34)}{rid}{chr(34)}/>"}<a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm{xattr}><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm>'
+            f'<pic:blipFill>{f"<a:blip r:embed={chr(34)}{rid}{chr(34)}>{amt}</a:blip>" if amt else f"<a:blip r:embed={chr(34)}{rid}{chr(34)}/>"}{crop}<a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm{xattr}><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm>'
             f'{geom}{line}{shadow}</pic:spPr></pic:pic></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>')
 
 

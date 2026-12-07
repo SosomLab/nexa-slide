@@ -11,6 +11,9 @@
 //       그림 테두리 key = bdash · bc · bw · balpha(도형의 dash · lc · lw · lalpha 와 같은 규칙 - 페이지 그림 개체 · 시트 그림)
 //       그림 효과 key = effect("" 없음 | round | circle | softEdge - 없음이면 effect · effectLevel 삭제 · circle 은 effectLevel 삭제) · effectLevel(1 · 2 · 3 - round · softEdge 일 때만)
 //         - 슬라이드 그림과 같은 표기 · 같은 값(render.js effectCss · page-render.js effectCss · shape_style.py) · 칸 이름 effect(그림자 칸 뒤 - 슬라이드는 자체 효과 칸이라 no 로 뺀다)
+//       그림 자르기 key = crop([왼, 위, 오른, 아래] 비율 배열 - 0~0.95 로 묶음 · 왼+오른 또는 위+아래가 0.95 를 넘으면 받지 않음 · 넷 다 0 · "" · null = 키 삭제)
+//         · cropL · cropT · cropR · cropB(한 변씩 - 값 = % 숫자 0~95) - 그림만 · 슬라이드 그림과 같은 표기(render.js elImage · page-render.js cropBox · cropImgCss · shape_style.check_crop)
+//         · 칸 이름 crop(효과 칸 뒤 - 슬라이드는 자체 자르기 칸이라 no 로 뺀다)
 //       그림 테두리 border = 도형 line 과 같은 구조 { c, w(pt · 늘 적는다), dash } - 단 필드가 없으면 테두리 없음(도형 line 은 없으면 기본 실선 - 반대)
 //       채움 = 색(글) 또는 그라데이션 { gradient: { angle, stops: [색, 색, …] | [[위치, 색], …] } }(세 화면 같은 표기 - 슬라이드 fill · shape_style.py)
 //       ftype "grad" = 지금 색에서 시작하는 두 색 그라데이션으로 · g1/g2 = 시작/끝 색 · gangle = 방향(도 · 0 = 왼→오 · 90 = 위→아래) · 색을 고르면(fill) 단색으로 돌아간다
@@ -41,6 +44,10 @@
   const r1 = (v) => Math.round(v * 10) / 10;
   /** 그림 효과(페이지 그림 개체 · 시트 그림) - 슬라이드 그림과 같은 이름 · 값(frame · glow 는 슬라이드 고유라 없다 - shape_style.IMAGE_EFFECTS) */
   const EFFECTS = ["round", "circle", "softEdge"];
+  /** 그림 자르기 - 한 변의 최대 비율(render.js elImage · page-render.js cropBox · shape_style.CROP_MAX 와 같다) · 한 변씩 바꾸는 키 → 자리 */
+  const CROP_MAX = 0.95, CROP_KEYS = { cropL: 0, cropT: 1, cropR: 2, cropB: 3 };
+  /** 지금 자르기 [왼, 위, 오른, 아래](비율 · 0~0.95 로 묶음) - 없으면 [0, 0, 0, 0] */
+  const cropOf = (o) => { const c = o && Array.isArray(o.crop) ? o.crop : []; return [0, 1, 2, 3].map((i) => Math.max(0, Math.min(CROP_MAX, +c[i] || 0))); };
   /** 그림자 기본값(shadow true) - render.js SHADOW_DEF · page-render.js · shape_style.SHADOW_DEF 와 같다 */
   const SHADOW_DEF = { blur: 6, dx: 2, dy: 3, color: "#000000", alpha: 0.3 };
   const SH_KEYS = { shblur: "blur", shdx: "dx", shdy: "dy", shc: "color", shalpha: "alpha" };
@@ -137,6 +144,22 @@
       const v = +value; if (!canBorder(o) || (o.effect !== "round" && o.effect !== "softEdge") || ![1, 2, 3].includes(v)) return o;
       y.effectLevel = v; return y;
     }
+    if (key === "crop") {  // 그림 자르기 [왼, 위, 오른, 아래] 비율 - 그림만 · "" · null = 없음(키 삭제) · 넷 다 0 이면 키 삭제 · 왼+오른 또는 위+아래가 0.95 를 넘으면 그대로
+      if (!canBorder(o)) return o;
+      if (value === "" || value == null) { if (!("crop" in o)) return o; delete y.crop; return y; }
+      if (!Array.isArray(value) || value.length !== 4) return o;
+      const c = value.map((v) => +v);
+      if (c.some((v) => !isFinite(v))) return o;
+      const n = c.map((v) => Math.round(Math.max(0, Math.min(CROP_MAX, v)) * 10000) / 10000);
+      if (n[0] + n[2] > CROP_MAX + 1e-9 || n[1] + n[3] > CROP_MAX + 1e-9) return o;
+      if (!n.some((v) => v)) { if (!("crop" in o)) return o; delete y.crop; return y; }
+      y.crop = n; return y;
+    }
+    if (Object.prototype.hasOwnProperty.call(CROP_KEYS, key)) {  // 한 변씩(% 숫자 0~95) - 나머지 변은 지금 값 그대로 · 규칙은 crop 과 같다
+      const v = +value; if (!canBorder(o) || value === "" || value == null || !isFinite(v)) return o;
+      const c = cropOf(o); c[CROP_KEYS[key]] = Math.max(0, Math.min(95, v)) / 100;
+      return apply(o, "crop", c);
+    }
     return o;
   }
 
@@ -148,7 +171,7 @@
   /** 속성 칸(순서 = 채움 → (그라데이션 색 → 방향) → 채움 투명도 → 선 → 선 색 → 선 굵기 → 굵기(pt) → 선 투명도 → 회전 → 모서리 → 그림자)
    *  opt: unit "mm" | "px"(모서리) · tokens [[값, 이름]…](선 색 단추에 더함) · lwUnit 굵기 단위 이름(기본 pt - 슬라이드는 px) · lw0 굵기 기본값(기본 1) ·
    *       no [칸…] 숨길 칸 · only [칸…] 이 칸만(칸 이름 = fill · falpha · line(선 · 선 색 · 굵기 묶음) · lalpha · rot · radius · shadow · border(그림 테두리 묶음)) - 화면 고유 칸을 사이에 끼울 때 나눠 부른다
-   *       kind "image" = 그림 칸(테두리 → 테두리 색 → 테두리 굵기 → 굵기(pt) → 테두리 투명도 → 그림자 → 효과 → 효과 세기)만 - 도형 칸(채움 · 선 · 모서리)은 내지 않는다(no · only 의 칸 이름 border · shadow · effect)
+   *       kind "image" = 그림 칸(테두리 → 테두리 색 → 테두리 굵기 → 굵기(pt) → 테두리 투명도 → 그림자 → 효과 → 효과 세기 → 자르기)만 - 도형 칸(채움 · 선 · 모서리)은 내지 않는다(no · only 의 칸 이름 border · shadow · effect · crop)
    *  o.fillOther = 공용 모형으로 못 옮긴 채움(그라데이션 등)이 있다 - '없음' 대신 꺼진 '그라데이션' 단추가 켜진 것으로 보인다 */
   function rows(o, opt = {}) {
     if (opt.kind === "image") return imageRows(o, opt);
@@ -192,7 +215,7 @@
       + `${t("투명도(%)")}${n("shalpha", Math.round((1 - s.alpha) * 100), 5, 0, 100, "그림자 투명도(%) - 0 = 불투명")}</div>`;
     return h;
   }
-  /** 그림 칸(순서 = 테두리 → 테두리 색 → 테두리 굵기 → 굵기(pt) → 테두리 투명도 → 그림자 → 그림자 값 → 효과 → 효과 세기) - 도형의 선 · 그림자 칸과 같은 컨트롤 · 같은 규칙(테두리는 없음이 기본인 것만 다르다) */
+  /** 그림 칸(순서 = 테두리 → 테두리 색 → 테두리 굵기 → 굵기(pt) → 테두리 투명도 → 그림자 → 그림자 값 → 효과 → 효과 세기 → 자르기) - 도형의 선 · 그림자 칸과 같은 컨트롤 · 같은 규칙(테두리는 없음이 기본인 것만 다르다) */
   function imageRows(o, opt) {
     const show = (k) => (opt.only ? opt.only.includes(k) : !(opt.no || []).includes(k)), lwUnit = opt.lwUnit || "pt", b = borderOf(o);
     let h = "";
@@ -211,6 +234,12 @@
       const e = EFFECTS.includes(o.effect) ? o.effect : "";
       h += `<label>효과</label>${seg("effect", [["", "없음"], ["round", "둥근 모서리"], ["circle", "원"], ["softEdge", "부드러운 가장자리"]], e)}`;
       if (e === "round" || e === "softEdge") h += `<label>효과 세기</label>${seg("effectLevel", [["1", "약"], ["2", "중"], ["3", "강"]], String(Math.max(1, Math.min(3, +o.effectLevel || 2))))}`;
+    }
+    if (show("crop")) {  // 그림 자르기 - 왼 · 위 · 오른 · 아래 %(그림자 값 칸과 같은 숫자 칸 · 같은 bind 경로) · 자르기가 있으면 '자르기 없음'
+      const c = cropOf(o), on = c.some((v) => v), t = (w) => `<span style="color:var(--ink2,#666)">${w}</span>`;
+      const n = (key, i, title) => `<input type="number" data-ns="${key}" step="1" min="0" max="95" value="${Math.round(c[i] * 100)}" title="${esc(title)}" style="width:52px">`;
+      h += `<label>자르기(%)</label><div class="pseg" style="align-items:center">${t("왼")}${n("cropL", 0, "왼쪽을 자를 비율(%)")}${t("위")}${n("cropT", 1, "위를 자를 비율(%)")}${t("오른")}${n("cropR", 2, "오른쪽을 자를 비율(%)")}${t("아래")}${n("cropB", 3, "아래를 자를 비율(%)")}`
+        + `${on ? `<button type="button" data-ns="crop" data-v="" title="자르기를 모두 없앤다">자르기 없음</button>` : ""}</div>`;
     }
     return h;
   }

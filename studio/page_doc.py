@@ -28,6 +28,7 @@ LIST_KINDS = ("bullet", "number", "check")
 #    blocks?: 안의 글(문단들 - 선에는 없다), valign?: "top"|"middle"|"bottom", pad?(mm)}
 #   그림 개체 {type: "image", src, …, border?: {c, w(pt), dash}} - 테두리(없으면 테두리 없음 · shape_style.check_line)
 #     · effect?: "round" | "circle" | "softEdge" · effectLevel?: 1 | 2 | 3 - 그림 효과(슬라이드 그림과 같은 표기 · shape_style.check_effect · 도형에는 없다)
+#     · crop?: [왼, 위, 오른, 아래] 비율 0~0.95 - 그림 자르기(슬라이드 그림과 같은 표기 · shape_style.check_crop · 도형에는 없다)
 OBJ_SHAPES = ("rect", "round", "ellipse", "line", "arrow", "bracket-l", "bracket-r", "brace-l", "brace-r")
 OBJ_LINES = ("line", "arrow")
 OBJ_DASH = ("solid", "dash", "dot")
@@ -456,6 +457,12 @@ def _check_objects(objs, anchor_ids, styles):
             ee = shape_style.check_effect(o, w)
             if ee:
                 return ee
+        if "crop" in o:  # 그림 자르기([왼, 위, 오른, 아래] 비율) - 그림 개체만 · 슬라이드 그림과 같은 표기(shape_style.check_crop)
+            if not is_img:
+                return f"{w}: crop 은 그림 개체만(도형에는 쓰지 않는다)"
+            ce = shape_style.check_crop(o, w)
+            if ce:
+                return ce
         if o.get("z", "front") not in ("front", "behind"):
             return f"{w}: z = front | behind"
         if o.get("valign", "top") not in ("top", "middle", "bottom"):

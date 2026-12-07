@@ -100,6 +100,9 @@
     // ---- 그림자 값 칸(공용 칸 nexa-shape.js - 슬라이드 도형 · 글 상자 · 그림 속성)
     "그림자 값": "Shadow values", "흐림": "Blur", "가로": "Horizontal", "투명도(%)": "Transparency (%)", "흐림(px)": "Blur (px)", "가로 거리(px - 오른쪽 +)": "Horizontal offset (px - right +)",
     "세로 거리(px - 아래 +)": "Vertical offset (px - down +)", "그림자 색 고르기": "Pick shadow color", "그림자 투명도(%) - 0 = 불투명": "Shadow transparency (%) - 0 = opaque",
+    // ---- 그림 자르기 칸(공용 칸 nexa-shape.js - 페이지 그림 개체 · 시트 그림 · "위" · "아래" · "자르기 없음" 은 위에 있다)
+    "효과 세기": "Effect strength", "자르기(%)": "Crop (%)","왼": "Left", "오른": "Right", "왼쪽을 자를 비율(%)": "Share of the left side to crop (%)", "위를 자를 비율(%)": "Share of the top to crop (%)",
+    "오른쪽을 자를 비율(%)": "Share of the right side to crop (%)", "아래를 자를 비율(%)": "Share of the bottom to crop (%)", "자르기를 모두 없앤다": "Remove all cropping",
     "테두리 선": "Border line", "테두리 색": "Border color", "테두리 px": "Border px", "수준 기본": "Level default", "액자 두께 - 비우면 수준(약 3·중 6·강 10)": "Frame thickness - empty = level (light 3 · medium 6 · strong 10)",
     "구분(섹션)": "Section", "장 표지 - 제목으로 자동": "Chapter cover - from the title", "PPTX 구분(섹션) 이름 - 이 슬라이드부터 새 구분이 시작된다. 장 표지(chapter) 레이아웃은 비워도 제목으로 자동": "PPTX section name - a new section starts at this slide. Chapter cover layouts use the title when empty",
     "발표·인쇄·PDF 에서 건너뛰고 PPTX 에서는 숨김 슬라이드가 된다": "Skipped in presentation, print and PDF; hidden slide in PPTX", "숨김 슬라이드": "Hidden slide", "숨김": "Hidden", "숨김 슬라이드 - 발표·인쇄에서 건너뜀": "Hidden slide - skipped in presentation and print",

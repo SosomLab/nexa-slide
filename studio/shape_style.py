@@ -16,6 +16,10 @@
 그림 효과(effect · effectLevel) 표기 - 슬라이드 그림과 같은 이름 · 같은 값(render.js effectCss · export_pptx.apply_effect · page-render.js effectCss · nexa-shape.js 효과 칸):
     effect: "round"(둥근 모서리) | "circle"(원) | "softEdge"(부드러운 가장자리) · effectLevel: 1 | 2 | 3(없으면 2 · circle 은 쓰지 않는다)
         수준별 px(96dpi) = round 8/16/32 · softEdge 6/12/24 - 페이지 · 시트 그림만(도형은 거절 · 슬라이드의 frame · glow 는 페이지 · 시트에 없다)
+
+그림 자르기(crop) 표기 - 슬라이드 그림과 같다(render.js elImage · export_pptx.do_image · page-render.js cropBox · cropImgCss · nexa-shape.js 자르기 칸):
+    crop: [왼, 위, 오른, 아래] - 각 0 ~ 0.95 비율(숫자) · 왼 + 오른 < 1 · 위 + 아래 < 1 · 키 없음 = 자르지 않음(넷 다 0 이면 키를 지운다)
+        원본 그림의 그 비율만큼을 잘라 내고 남은 부분을 상자에 채운다(PowerPoint crop · DrawingML a:srcRect 와 같은 뜻) - 페이지 · 시트 그림만(도형은 거절)
 """
 import math
 import re
@@ -185,6 +189,46 @@ def effects_xml(shadow, effect=None, level=None):
     if sh:
         return sh[:-len("</a:effectLst>")] + soft + "</a:effectLst>"
     return f"<a:effectLst>{soft}</a:effectLst>"
+
+
+CROP_MAX = 0.95  # 한 변을 자를 수 있는 최대 비율 - render.js elImage · export_pptx.do_image 와 같다
+
+
+def check_crop(o, where=""):
+    """그림 자르기 crop 검사 → 오류 글 또는 None(키가 없으면 None). where = 오류 글 앞에 붙일 자리.
+    [왼, 위, 오른, 아래] 목록 4개 · 각 숫자(bool 아님) 0 ~ 0.95 · 왼 + 오른 < 1 · 위 + 아래 < 1"""
+    if "crop" not in o:
+        return None
+    pre = f"{where}: " if where else ""
+    c = o["crop"]
+    if not isinstance(c, list) or len(c) != 4:
+        return f"{pre}crop = [왼, 위, 오른, 아래] 비율 4개"
+    for v in c:
+        if not isinstance(v, (int, float)) or isinstance(v, bool) or not math.isfinite(v) or not 0 <= v <= CROP_MAX:
+            return f"{pre}crop 의 값은 0 ~ {CROP_MAX} 비율(숫자)"
+    if c[0] + c[2] >= 1 or c[1] + c[3] >= 1:
+        return f"{pre}crop 의 왼 + 오른 · 위 + 아래는 1 보다 작게"
+    return None
+
+
+def crop_of(o):
+    """자르기 (왼, 위, 오른, 아래) 비율 - 없거나 목록이 아니거나 넷 다 0 이면 None(0 ~ 0.95 로 묶는다 - export_pptx.do_image 와 같다)"""
+    c = o.get("crop") if isinstance(o, dict) else None
+    if not isinstance(c, (list, tuple)) or len(c) != 4 or not any(c):
+        return None
+    try:
+        return tuple(max(0.0, min(CROP_MAX, float(v or 0))) for v in c)
+    except (TypeError, ValueError):
+        return None
+
+
+def src_rect_xml(o):
+    """자르기 → <a:srcRect l t r b/>(값 = 1/1000 % 정수 = round(비율 × 100000)) · 없으면 "" - blipFill 안 a:blip 뒤 · a:stretch 앞에 넣는다"""
+    c = crop_of(o)
+    if not c:
+        return ""
+    l, t, r, b = (round(v * 100000) for v in c)
+    return f'<a:srcRect l="{l}" t="{t}" r="{r}" b="{b}"/>'
 
 
 LN_DASH = {"dash": "dash", "dot": "sysDot"}  # 점선 표기 → DrawingML a:prstDash(DOCX 도형 선 · 그림 테두리 · XLSX 그림 테두리 같은 값)
