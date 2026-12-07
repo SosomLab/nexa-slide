@@ -163,7 +163,7 @@
    *  o.state(S) · o.json() · o.max(기본 150) · o.merge3(기본 NexaMerge.merge3)
    *  o.selection()     있으면 선택을 같이 적고 되돌릴 때 돌려준다(페이지) · o.join(why, last, dt) → true 면 앞 기록에 묶는다(이어 친 글)
    *  o.beforePush(why) 기록 직전(AI 처리 중 경고 등) · o.apply(deck, sel, dir) 되돌린 문서를 화면에(dir = "undo" | "redo") · o.onChange() 단추 켜짐·꺼짐
-   *  → { push(why, before), undo(), redo(), seal(now), drop(), reset(), can() } */
+   *  → { push(why, before), undo(), redo(), seal(now), revive(mine), drop(), reset(), can() } */
   function history(o) {
     const S = o.state, max = o.max || 150; let last = null;
     const jsonOf = (e) => (typeof e === "string" ? e : e.b);
@@ -194,8 +194,16 @@
       }
       S.redo.length = 0; last = null; changed();
     }
+    /** 충돌 배너의 '밖의 것 다시 읽기' 뒤에 부른다 - mine = 버린 내 문서(JSON 글). 지금 문서와 다르면(저장 시각 updated 는 빼고 견준다) 기록에 넣어
+     *  Ctrl+Z 한 번이면 내 문서로 돌아온다(그 뒤 저장이 서버에서 합친다). seal 만으로는 '내 편집 되돌리기'라 버린 편집이 돌아오지 않는다 */
+    function revive(mine) {
+      const bare = (j) => { try { const d = JSON.parse(j); delete d.updated; return JSON.stringify(d); } catch (e) { return j; } };
+      if (!mine || bare(mine) === bare(o.json())) return false;
+      S.undo.push(mine); if (S.undo.length > max) S.undo.shift();
+      S.redo.length = 0; last = null; changed(); return true;
+    }
     return {
-      push, seal, undo: () => step(S.undo, S.redo, "undo"), redo: () => step(S.redo, S.undo, "redo"),
+      push, seal, revive, undo: () => step(S.undo, S.redo, "undo"), redo: () => step(S.redo, S.undo, "redo"),
       drop() { const e = S.undo.pop(); last = null; changed(); return e; },  // 방금 넣은 기록을 없던 일로(바뀐 것이 없었다)
       reset() { S.undo.length = 0; S.redo.length = 0; last = null; changed(); },
       can: () => ({ undo: S.undo.length > 0, redo: S.redo.length > 0 }),
