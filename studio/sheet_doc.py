@@ -2,11 +2,14 @@
 """시트 문서의 형식 검사(지금은 탭의 도형 drawings[type shape] 만) - 서버 저장 · save_deck 이 같은 함수를 쓴다.
 
 도형 필드(docs/sheets.md): type "shape" · id(글 · 탭 안에서 겹치지 않게) · shape(rect | round | ellipse | line | arrow) · at(칸 주소) · dx·dy(px) · w·h(px)
- · fill("#RRGGBB" | "#RRGGBBAA") · line(null = 선 없음 | {c, w(pt 0~20), dash: solid | dash | dot}) · rot(도) · radius(px ≥ 0 · rect | round) · shadow(true) · text(글)
+ · fill("#RRGGBB" | "#RRGGBBAA") · line(null = 선 없음 | {c, w(pt 0~20), dash: solid | dash | dot}) · rot(도) · radius(px ≥ 0 · rect | round) · shadow(true | {blur, dx, dy, color, alpha} px - shape_style.check_shadow) · text(글)
  · flip(true · 선·화살표). 선·화살표는 채움·회전·모서리·그림자·글이 없고 w·h 는 한쪽이 0 이어도 된다(둘 다 0 은 안 됨).
-그림(type image · 옛 문서의 type 없는 항목)과 모르는 종류는 검사하지 않는다(전부터 있던 문서를 막지 않는다). 도형의 모르는 필드도 막지 않는다.
+그림(type image · 옛 문서의 type 없는 항목)은 테두리 border({c: #RRGGBB | #RRGGBBAA, w(pt 0 < w ≤ 20), dash} - 없으면 테두리 없음) · 그림자 shadow(도형과 같은 표기)만 검사하고, 모르는 종류는 검사하지 않는다
+(전부터 있던 문서를 막지 않는다). 도형의 모르는 필드도 막지 않는다(border 는 그림 것이라 거절).
 """
 import re
+
+import shape_style
 
 SHAPES = ("rect", "round", "ellipse", "line", "arrow")
 LINES = ("line", "arrow")
@@ -49,8 +52,8 @@ def check_shape(d, where):
                 return f"{w}: {k} 는 0 보다 커야 한다"
         if "flip" in d:
             return f"{w}: flip 은 선·화살표만"
-    if "fill" in d and (not isinstance(d["fill"], str) or not _COLOR.match(d["fill"])):
-        return f"{w}: fill = #RRGGBB | #RRGGBBAA"
+    if "fill" in d and (d["fill"] is None or shape_style.check_fill(d["fill"], lambda c: bool(_COLOR.match(c)))):
+        return f"{w}: fill = #RRGGBB | #RRGGBBAA | {{gradient: {{angle, stops: [색, …]}}}}"
     ln = d.get("line")
     if ln is not None:
         if not isinstance(ln, dict):
@@ -65,12 +68,16 @@ def check_shape(d, where):
         return f"{w}: rot(도)"
     if "radius" in d and (d["shape"] not in ("rect", "round") or not _num(d["radius"], 0, 100000)):
         return f"{w}: radius(px 0 이상 · rect | round 만)"
-    if "shadow" in d and d["shadow"] is not True:
-        return f"{w}: shadow = true"
+    if "shadow" in d:
+        e = shape_style.check_shadow(d["shadow"], w)
+        if e:
+            return e
     if "flip" in d and d["flip"] is not True:
         return f"{w}: flip = true"
     if "text" in d and not isinstance(d["text"], str):
         return f"{w}: text 는 글"
+    if "border" in d:
+        return f"{w}: border 는 그림만(도형의 선은 line)"
     return None
 
 
@@ -88,6 +95,14 @@ def validate(deck):
             if not isinstance(d, dict):
                 return f"{where}: drawings 의 항목은 객체"
             if d.get("type") != "shape":
+                if d.get("type") in (None, "image") and "border" in d:  # 그림 테두리만 본다(그림의 다른 필드는 전처럼 막지 않는다)
+                    e = shape_style.check_line(d["border"], lambda c: bool(_COLOR.match(c)))
+                    if e:
+                        return f"{where} 그림 {d.get('id') or '(id 없음)'}: border: {e}"
+                if d.get("type") in (None, "image") and "shadow" in d:  # 그림 그림자 - 도형과 같은 표기
+                    e = shape_style.check_shadow(d["shadow"], f"{where} 그림 {d.get('id') or '(id 없음)'}")
+                    if e:
+                        return e
                 continue
             e = check_shape(d, where)
             if e:

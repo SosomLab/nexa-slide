@@ -39,7 +39,7 @@
     "PPTX 로 내보내면 슬라이드 노트로, 발표자 보기(F5 → 발표자)에서는 아래 글로 보인다": "Exported as slide notes in PPTX; shown below the slide in presenter view (F5 → presenter)",
     // ---- 0.22.19 표 오른쪽 클릭 메뉴·띠 끌어 행/열 옮기기
     "행 위에 삽입": "Insert row above", "행 아래에 삽입": "Insert row below", "열 왼쪽에 삽입": "Insert column left", "열 오른쪽에 삽입": "Insert column right",
-    "셀 서식 지우기": "Clear cell formatting", "셀 글 편집": "Edit cell text", "행 전체 선택": "Select whole row", "열 전체 선택": "Select whole column", "표 전체 선택": "Select whole table",
+    "셀 서식 지우기": "Clear cell formatting", "셀 복사": "Copy cells", "셀에 붙여넣기": "Paste into cells", "고른 셀을 복사했습니다": "Copied the selected cells", "셀에 붙였습니다": "Pasted into cells", "표가 작아 표 안에 들어가는 만큼만 붙였습니다": "The table is smaller - pasted only what fits", "클립보드에 쓰지 못했습니다(브라우저 권한)": "Could not write to the clipboard (browser permission)", "클립보드를 읽지 못했습니다(브라우저 권한)": "Could not read the clipboard (browser permission)", "셀 글 편집": "Edit cell text", "행 전체 선택": "Select whole row", "열 전체 선택": "Select whole column", "표 전체 선택": "Select whole table",
     "↕ 행 높이를 글에 맞춤": "↕ Fit row heights to text", "셀 서식을 지웠습니다(글은 그대로)": "Cell formatting cleared (text kept)",
     // ---- 0.22.18 표 P3·그림 톤·도형 효과
     "끌어서 표 이동 (표 안은 셀 선택 · Alt+끌기도 이동)": "Drag to move the table (inside = cell selection · Alt+drag also moves)", "끌어서 표 이동": "Drag to move the table", "끌어서 열 폭 조절": "Drag to resize column", "끌어서 행 높이 조절": "Drag to resize row",
@@ -55,7 +55,7 @@
     "셀 글자 크기(px) - 비우면 표 기본": "Cell font size (px) - empty = table default", "셀 테두리 - 고른 셀에": "Cell borders - selected cells", "모든 변": "All sides", "위·아래": "Top · bottom", "왼쪽·오른쪽": "Left · right", "굵은 선(2px) 위": "Thick (2px) top", "테두리 지우기": "Clear borders",
     "머리 행": "Header row",
     "표 객체 - 줄 = 행, 칸은 \" | \" (셀 서식은 남음)": "Table object - line = row, \" | \" = cell (cell formatting is kept)", 
-    "마지막 행·열은 지울 수 없습니다": "The last row or column cannot be deleted", "병합/풀기 - 왼쪽 위 셀의 글만 남고 덮인 셀은 가려집니다": "Merge/unmerge - only the top-left cell's text stays; covered cells are hidden",
+    "마지막 행·열은 지울 수 없습니다": "The last row or column cannot be deleted", "합친 셀을 가르게 되어 옮기지 않았습니다 - 병합을 풀고 옮기세요": "Not moved - it would split merged cells. Unmerge first.", "병합/풀기 - 왼쪽 위 셀의 글만 남고 덮인 셀은 가려집니다": "Merge/unmerge - only the top-left cell's text stays; covered cells are hidden",
     "셀 서식을 넣기 위해 표 객체로 바꿨습니다(서식·글은 그대로)": "Converted to a table object for cell formatting (formatting and text kept)",
     // ---- 0.22.16 덱 탭
     "새 덱": "New deck", "템플릿(시트 테마)": "Template (sheet theme)", "엔진 기본": "Engine default", "그림·PDF·글·pptx/docx/xlsx": "Images · PDF · text · pptx/docx/xlsx", "새 시트": "New sheet", "＋ 새 시트": "＋ New sheet", "새 시트 만들기": "Create a new sheet", "시트": "Sheet", "페이지": "Page", "＋ 새 페이지": "＋ New page", "글을 쓰는 문서를 AI 와 함께 만듭니다": "Create a text document together with AI", "글을 쓰는 문서 - docx·PDF 로 내보냅니다": "A text document - exports to docx · PDF", "셀을 채우는 표 문서 - AI 에게 범위를 골라 요청하고 xlsx 로 내보냅니다": "A table document of cells - select a range to ask AI, exports to xlsx", "셀을 채우는 표 문서를 AI 와 함께 만듭니다": "Create a table document of cells together with AI", "발표 자료": "Presentation", "표 · 계산": "Tables · calculation", "덱 목록 - 골라서 이동 · 새 덱": "Deck list - pick to switch · new deck", "앞의 덱 탭 보기": "Show earlier deck tabs", "뒤의 덱 탭 보기": "Show later deck tabs", "덱(장) - 누르면 바뀐다 · 끌어서 좌우 이동": "Decks - click to switch · drag to scroll",
@@ -93,6 +93,13 @@
     "셀 테두리 - 변은 T(위) B(아래) L(왼) R(오른) 조합, 색·두께는 선택(기본 rule 색 1px). * = 그 줄 전체. 합계 행 위 굵은 선 = 행,*,T,색,2": "Cell borders - sides are any of T(top) B(bottom) L(left) R(right); color and width optional (default rule color 1px). * = whole line. Thick line above a total row = row,*,T,color,2",
     // ---- 0.22.11 글 표기·도형 테두리 선·액자 색·숨김 슬라이드·구분(섹션)
     "표·차트는 묶을 수 없습니다 - PPTX 묶음에 넣지 못합니다": "Tables and charts cannot be grouped - PPTX groups cannot contain them",
+    // ---- 그림 테두리(공용 칸 nexa-shape.js - 슬라이드 그림 속성 · 오른쪽 메뉴 · 색 창. 도형 선 칸과 같이 쓰는 문구 포함)
+    "테두리 없음": "No border", "테두리 실선": "Border solid", "테두리 긴 점선": "Border dashed", "테두리 점선": "Border dotted", "테두리 굵기": "Border width", "테두리 투명도(%)": "Border transparency (%)",
+    "굵기(pt)": "Width (pt)", "긴 점선": "Dashed (long)", "가늘게": "Thin", "검정": "Black", "회색": "Gray", "지금 색": "Current color", "색…": "Color…", "검정(기본)": "Black (default)",
+    "다른 색 고르기(표준 색 · 직접 고르기)": "Pick another color (standard colors · custom)",
+    // ---- 그림자 값 칸(공용 칸 nexa-shape.js - 슬라이드 도형 · 글 상자 · 그림 속성)
+    "그림자 값": "Shadow values", "흐림": "Blur", "가로": "Horizontal", "투명도(%)": "Transparency (%)", "흐림(px)": "Blur (px)", "가로 거리(px - 오른쪽 +)": "Horizontal offset (px - right +)",
+    "세로 거리(px - 아래 +)": "Vertical offset (px - down +)", "그림자 색 고르기": "Pick shadow color", "그림자 투명도(%) - 0 = 불투명": "Shadow transparency (%) - 0 = opaque",
     "테두리 선": "Border line", "테두리 색": "Border color", "테두리 px": "Border px", "수준 기본": "Level default", "액자 두께 - 비우면 수준(약 3·중 6·강 10)": "Frame thickness - empty = level (light 3 · medium 6 · strong 10)",
     "구분(섹션)": "Section", "장 표지 - 제목으로 자동": "Chapter cover - from the title", "PPTX 구분(섹션) 이름 - 이 슬라이드부터 새 구분이 시작된다. 장 표지(chapter) 레이아웃은 비워도 제목으로 자동": "PPTX section name - a new section starts at this slide. Chapter cover layouts use the title when empty",
     "발표·인쇄·PDF 에서 건너뛰고 PPTX 에서는 숨김 슬라이드가 된다": "Skipped in presentation, print and PDF; hidden slide in PPTX", "숨김 슬라이드": "Hidden slide", "숨김": "Hidden", "숨김 슬라이드 - 발표·인쇄에서 건너뜀": "Hidden slide - skipped in presentation and print",

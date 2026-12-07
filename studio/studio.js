@@ -678,7 +678,7 @@
     if (x.type === "bullets") return ["size", "subSize", "lineHeight", "color", "subColor", "dot", "marker", "subMarker", "gap", "subGap", "spread", "pad", "shadow"];
     if (x.type === "table") return ["size", "font", "colFont", "headFill", "headColor", "rule", "gridLines", "shadow"];
     if (x.type === "table-obj") return ["style", "shadow"];
-    if (x.type === "image") return ["effect", "effectLevel", "effectColor", "frameColor", "frameWidth", "opacity", "shadow"];
+    if (x.type === "image") return ["effect", "effectLevel", "effectColor", "frameColor", "frameWidth", "opacity", "shadow", "border"];
     if (x.type === "chart") return ["size", "legend", "labels", "grid", "colors", "numFmt", "numFmt2"];
     if (x.type === "icon") return ["fill", "color", "shadow"];
     if (x.type === "code") return ["size", "lineHeight", "lineNo", "radius"];
@@ -1003,12 +1003,16 @@
   function toShape(x) {
     const b = boxOf(x), o = { shape: isLine(x) ? x.type : x.type === "ellipse" ? "ellipse" : "rect", w: b.w, h: b.h };
     if (isLine(x)) { o.line = {}; if (x.color) o.line.c = x.color; if (x.width !== undefined) o.line.w = x.width; if (x.dash && x.dash !== "solid") o.line.dash = x.dash; return o; }
-    if (typeof x.fill === "string" && x.fill) o.fill = x.fill; else if (x.fill) { o.fillOther = true; o.fill = "\u0001other"; }  // 자리 표시 값 - '없음'을 고르면 바뀐 것으로 잡혀 그라데이션이 지워진다(그대로면 손대지 않음)  // 그라데이션 등 - 메뉴가 '채움 없음'으로 보이지 않게
+    if (typeof x.fill === "string" && x.fill) o.fill = x.fill; else if (x.fill && NexaShape.gradOf(x.fill) && Object.keys(x.fill).length === 1) o.fill = x.fill;  // 그라데이션 - 공용 칸이 고친다(페이지 · 시트와 같은 표기)
+    else if (x.fill) { o.fillOther = true; o.fill = "\u0001other"; }  // 자리 표시 값 - '없음'을 고르면 바뀐 것으로 잡혀 그라데이션이 지워진다(그대로면 손대지 않음)  // 그라데이션 등 - 메뉴가 '채움 없음'으로 보이지 않게
     if (x.stroke) { o.line = { c: x.stroke }; if (x.strokeWidth !== undefined) o.line.w = x.strokeWidth; if (x.strokeDash && x.strokeDash !== "solid") o.line.dash = x.strokeDash; } else o.line = null;
     if (+x.rot) o.rot = +x.rot;
-    if (x.shadow) o.shadow = true;
+    if (x.shadow) o.shadow = x.shadow && typeof x.shadow === "object" ? { ...x.shadow } : true;  // 그림자 - 값 객체({blur, dx, dy, color, alpha})는 그대로 넘긴다(공용 칸이 값을 고친다)
+    if (imgBorderable(x)) { delete o.shape; if (NexaShape.borderOf(x)) o.border = x.border; }  // 그림 테두리 - 공용 모형의 그림(shape 없음 = NexaShape.canBorder)으로 넘긴다(페이지 · 시트 그림과 같은 칸 · 메뉴). 액자 그림은 도형 모형 그대로(테두리 없음 - 액자가 이긴다)
     return o;
   }
+  /** 그림 테두리(border {c, w(pt), dash})를 줄 수 있는 요소 - 그림이고 액자 효과가 아니다(액자는 frameColor · frameWidth 가 테두리) */
+  function imgBorderable(x) { return x.type === "image" && x.effect !== "frame"; }
   /** 공용 도형 모형에서 바뀐 것만 요소에 되돌려 쓴다 - 손대지 않은 값(그라데이션 채움 · 그림자 객체 · 모서리 토큰)은 그대로 둔다 */
   function fromShape(x, y) {
     const o = toShape(x), same = (a, b) => JSON.stringify(a === undefined ? null : a) === JSON.stringify(b === undefined ? null : b);
@@ -1023,7 +1027,8 @@
       else { const l = y.line || {}; x.stroke = l.c || "#333333"; if (l.w !== undefined) x.strokeWidth = l.w; else delete x.strokeWidth; if (l.dash) x.strokeDash = l.dash; else delete x.strokeDash; }
     }
     if (!same(o.rot, y.rot) && ROTATABLE(x)) { if (y.rot) x.rot = y.rot; else delete x.rot; }
-    if (!same(o.shadow, y.shadow) && hasShadow(x)) { if (y.shadow) x.shadow = x.shadow || true; else delete x.shadow; }
+    if (!same(o.shadow, y.shadow) && hasShadow(x)) { if (y.shadow) x.shadow = typeof y.shadow === "object" ? { ...y.shadow } : true; else delete x.shadow; }  // 공용 apply 가 켜기('있음')로는 값 객체를 덮지 않는다
+    if (!same(o.border, y.border) && imgBorderable(x)) { if (y.border) x.border = y.border; else delete x.border; }  // 그림 테두리(bdash · bc · bw · balpha)
     return x;
   }
 
@@ -1223,7 +1228,8 @@
     if (el.type === "image") h += `<div class="sec"><h3>그림</h3><div class="row"><label>경로</label><input type="text" data-k="src" value="${esc(el.src)}"></div>
         <div class="row"><label title="대체 텍스트(접근성)">대체 글</label><input type="text" data-k="alt" value="${esc(el.alt || "")}" placeholder="그림을 설명하는 한 문장(접근성 · PPTX 대체 텍스트)"></div>
         <div class="row"><label>자르기 %</label>${["l", "t", "r", "b"].map((k, i) => `<input type="number" min="0" max="95" step="1" data-crop="${i}" value="${Math.round(((el.crop || [0, 0, 0, 0])[i] || 0) * 100)}" title="${["왼쪽", "위", "오른쪽", "아래"][i]}" style="width:52px">`).join("")}</div>
-        <div class="row"><label>투명도 %</label><input type="number" min="0" max="100" step="5" data-opacity="1" value="${Math.round((el.opacity == null ? 1 : el.opacity) * 100)}" title="100 = 그대로" style="width:70px">${seg("그림자", "shadow", { shadow: el.shadow ? "on" : "off" }, [["off", "없음"], ["on", "있음"]], "off").replace('<div class="row">', '<span class="row" style="margin:0">').replace(/<\/div>$/, "</span>")}</div>${seg("톤", "tone", el, [["", "원본"], ["gray", "흑백"], ["blur", "흐리게"], ["dim", "어둡게"], ["sepia", "세피아"]], "")}<div class="row"><label>효과</label><select data-k="effect" title="프레임 효과 - 원본 파일은 그대로 두고 속성으로만 적용(PPTX 도 같은 효과)">${EFFECTS.map(([k, l]) => `<option value="${k}"${(el.effect || "") === k ? " selected" : ""}>${l}</option>`).join("")}</select>${el.effect ? seg("수준", "effectLevel", { effectLevel: String(el.effectLevel || 2) }, [["1", "약"], ["2", "중"], ["3", "강"]], "2").replace('<div class="row">', '<span class="row" style="margin:0 0 0 6px">').replace(/<\/div>$/, "</span>") : ""}</div>${el.effect === "frame" ? `${colorRow("테두리 색", "frameColor", el, true)}<div class="row"><label>테두리 px</label><input type="number" min="1" max="40" step="1" data-k="frameWidth" value="${el.frameWidth == null ? "" : el.frameWidth}" placeholder="수준 기본" title="액자 두께 - 비우면 수준(약 3·중 6·강 10)" style="width:70px"></div>` : ""}
+        <div class="row"><label>투명도 %</label><input type="number" min="0" max="100" step="5" data-opacity="1" value="${Math.round((el.opacity == null ? 1 : el.opacity) * 100)}" title="100 = 그대로" style="width:70px"></div>${seg("톤", "tone", el, [["", "원본"], ["gray", "흑백"], ["blur", "흐리게"], ["dim", "어둡게"], ["sepia", "세피아"]], "")}<div class="row"><label>효과</label><select data-k="effect" title="프레임 효과 - 원본 파일은 그대로 두고 속성으로만 적용(PPTX 도 같은 효과)">${EFFECTS.map(([k, l]) => `<option value="${k}"${(el.effect || "") === k ? " selected" : ""}>${l}</option>`).join("")}</select>${el.effect ? seg("수준", "effectLevel", { effectLevel: String(el.effectLevel || 2) }, [["1", "약"], ["2", "중"], ["3", "강"]], "2").replace('<div class="row">', '<span class="row" style="margin:0 0 0 6px">').replace(/<\/div>$/, "</span>") : ""}</div>${el.effect === "frame" ? `${colorRow("테두리 색", "frameColor", el, true)}<div class="row"><label>테두리 px</label><input type="number" min="1" max="40" step="1" data-k="frameWidth" value="${el.frameWidth == null ? "" : el.frameWidth}" placeholder="수준 기본" title="액자 두께 - 비우면 수준(약 3·중 6·강 10)" style="width:70px"></div>` : ""}
+        <div class="pp" data-nsp="1">${NexaShape.rows(toShape(el), { kind: "image", ...(imgBorderable(el) ? {} : { only: ["shadow"] }) })}</div>
         <div class="row"><button class="chip sm" data-imgpick="1" title="새 그림 파일을 올려 이 자리에 바꿔 넣습니다(폭 유지, 높이는 비율로)">그림 바꾸기</button>${el.mermaid != null ? `<button class="chip sm" data-mermaid="1" title="mermaid 코드를 고쳐 다시 그립니다(폭 유지)">다이어그램 코드 수정</button>` : ""}<span class="hint" style="margin:0">assetRoot 기준 경로 · 모서리 핸들은 비율 유지</span></div></div>`;
     // 선·화살표 - 선 종류 · 선 색 · 굵기는 공용 칸(페이지·시트의 선과 같은 이름 · 순서 · 컨트롤). 머리(화살표)는 슬라이드 고유라 뒤에
     if (isLine(el)) h += `<div class="sec"><h3>선</h3><div class="pp" data-nsp="1">${NexaShape.rows(toShape(el), { unit: "px", lwUnit: "px", lw0: 2, no: ["lalpha"] })}</div>
@@ -1448,15 +1454,28 @@
     let el = selEl(); if (!el || !S.cell) return; const cells = cellList(); if (!cells.length) return;
     const rs = cells.map((x) => x[0]), cs = cells.map((x) => x[1]), r0 = Math.min(...rs), c0 = Math.min(...cs), r1 = Math.max(...rs), c1 = Math.max(...cs);
     snapshot();
-    if (el.type === "table") {
-      const has = (el.merge || []).find((m) => +m[0] === r0 && +m[1] === c0);
-      if (has && cells.length === 1) el.merge = el.merge.filter((m) => m !== has); else { el.merge = (el.merge || []).filter((m) => !(+m[0] >= r0 && +m[0] <= r1 && +m[1] >= c0 && +m[1] <= c1)); el.merge.push([r0, c0, r1 - r0 + 1, c1 - c0 + 1]); }
-      if (!el.merge.length) delete el.merge;
-    } else {
-      const o = objCell(el, r0, c0);
-      if (o.span && cells.length === 1) delete o.span; else { for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) { const x = objCell(el, r, c); delete x.span; } if (r1 > r0 || c1 > c0) o.span = [r1 - r0 + 1, c1 - c0 + 1]; }
+    const ms = tblMerges(el), has = ms.find((m) => m.r === r0 && m.c === c0);
+    if (has && cells.length === 1) setTblMerges(el, ms.filter((m) => m !== has));
+    else {  // 범위에 걸친 병합까지 넓혀 하나로(공용 규칙 - 시트와 같다): 걸친 옛 병합은 모두 지운다(남으면 겹쳐서 새 병합이 무시된다)
+      const R = NexaTable.expandRange({ r0, c0, r1, c1 }, ms), hit = new Set(NexaTable.mergesIn(R, ms)), keep = ms.filter((m) => !hit.has(m));
+      if (R.r1 > R.r0 || R.c1 > R.c0) keep.push({ r: R.r0, c: R.c0, rs: R.r1 - R.r0 + 1, cs: R.c1 - R.c0 + 1 });
+      setTblMerges(el, keep);
     }
     afterChange(); toast("병합/풀기 - 왼쪽 위 셀의 글만 남고 덮인 셀은 가려집니다");
+  }
+  /** 표의 합친 칸 → 공용 꼴 [{r, c, rs, cs}](nexa-table.js) - 렌더 표 = el.merge [[r, c, rs, cs]] · 표 객체 = 칸의 span [rs, cs] */
+  function tblMerges(el) {
+    const n = (v) => Math.max(1, +v || 1);
+    if (el.type === "table") return (el.merge || []).map((m) => ({ r: +m[0] || 0, c: +m[1] || 0, rs: n(m[2]), cs: n(m[3]) }));
+    const out = [];
+    (el.rows || []).forEach((row, r) => (Array.isArray(row) ? row : (row && row.cells) || []).forEach((x, c) => { if (x && typeof x === "object" && Array.isArray(x.span)) out.push({ r, c, rs: n(x.span[0]), cs: n(x.span[1]) }); }));
+    return out;
+  }
+  /** 공용 꼴의 병합을 표에 다시 적는다(없으면 지운다) */
+  function setTblMerges(el, ms) {
+    if (el.type === "table") { if (ms.length) el.merge = ms.map((m) => [m.r, m.c, m.rs, m.cs]); else delete el.merge; return; }
+    for (const row of el.rows || []) for (const x of Array.isArray(row) ? row : (row && row.cells) || []) if (x && typeof x === "object") delete x.span;
+    for (const m of ms) objCell(el, m.r, m.c).span = [m.rs, m.cs];
   }
   /** 행·열 삽입·삭제(렌더 표·표 객체 공통) - at 위치에. 렌더 표의 덧씌우기(cellFill·borders·merge) 좌표도 옮긴다 */
   function shiftOverlays(el, axis, at, delta) {
@@ -1464,12 +1483,14 @@
     const fix = (arr) => (arr || []).map((m) => { const v = m[idx]; if (v == null || v === "*") return m; const n = +v; if (delta < 0 && n === at) return null; const o = [...m]; o[idx] = n >= at ? n + delta : n; return o; }).filter(Boolean);
     if (el.cellFill) { el.cellFill = fix(el.cellFill); if (!el.cellFill.length) delete el.cellFill; }
     if (el.borders) { el.borders = fix(el.borders); if (!el.borders.length) delete el.borders; }
-    if (el.merge) { el.merge = fix(el.merge); if (!el.merge.length) delete el.merge; }
+    if (el.merge) setTblMerges(el, NexaTable.shiftMerges(tblMerges(el), axis, at, delta));  // 병합 - 공용 규칙(nexa-table.js · 시트와 같다): 안에 넣으면 늘고 · 안에서 지우면 줄고 · 시작 줄을 지워도 남은 줄로
   }
   /** 행(열) from 을 to 자리로 옮긴다(렌더 표·표 객체). 렌더 표의 덧씌우기 좌표도 새 순서로 바꾼다 */
   function tableMoveLine(el, axis, from, to) {
     const [nr, nc] = tblDims(el), n = axis === "r" ? nr : nc;
     if (from === to || from < 0 || to < 0 || from >= n || to >= n) return false;
+    const ms0 = tblMerges(el), ms1 = NexaTable.moveLineMerges(ms0, axis, from, to, n);  // 병합을 가르는 옮기기는 하지 않는다(페이지와 같은 규칙)
+    if (!ms1) { toast("합친 셀을 가르게 되어 옮기지 않았습니다 - 병합을 풀고 옮기세요"); return false; }
     const order = Array.from({ length: n }, (_, i) => i); order.splice(from, 1); order.splice(to, 0, from);  // order[new] = old
     const remap = new Map(order.map((old, nw) => [old, nw]));
     const reorder = (arr) => (Array.isArray(arr) && arr.length === n ? order.map((o) => arr[o]) : arr);
@@ -1477,15 +1498,42 @@
       if (axis === "r") { el.rows = reorder(el.rows); if (el.rowH) el.rowH = reorder(el.rowH); }
       else { el.rows = el.rows.map((r) => reorder(r)); for (const k of ["colW", "colFont", "align"]) if (el[k]) el[k] = reorder(el[k]); }
       const idx = axis === "r" ? 0 : 1, fix = (lst) => (lst || []).map((m) => { const v = m[idx]; if (v == null || v === "*") return m; const o = [...m]; o[idx] = remap.has(+v) ? remap.get(+v) : +v; return o; });
-      if (el.cellFill) el.cellFill = fix(el.cellFill); if (el.borders) el.borders = fix(el.borders); if (el.merge) el.merge = fix(el.merge);
+      if (el.cellFill) el.cellFill = fix(el.cellFill); if (el.borders) el.borders = fix(el.borders); if (el.merge) setTblMerges(el, ms1);
     } else {
       const rows = objRows(el); el.rows = rows;
       if (axis === "r") el.rows = reorder(rows);
       else { rows.forEach((r) => { r.cells = r.cells || []; while (r.cells.length < nc) r.cells.push(""); r.cells = reorder(r.cells); }); el.cols = (el.cols || []).map((c) => (c && typeof c === "object" ? c : { w: c })); while (el.cols.length < nc) el.cols.push({ w: 1 }); el.cols = reorder(el.cols); }
       const idx = axis === "r" ? 0 : 1, fix = (lst) => (lst || []).map((m) => { const v = m[idx]; if (v == null || v === "*") return m; const o = [...m]; o[idx] = remap.has(+v) ? remap.get(+v) : +v; return o; });
       if (el.cellFill) el.cellFill = fix(el.cellFill); if (el.borders) el.borders = fix(el.borders);
+      if (ms0.length) setTblMerges(el, ms1);
     }
     return true;
+  }
+  /** 고른 셀들의 바깥 사각형 {r0, c0, r1, c1}(끝 포함) */
+  function cellsRange() { const cells = cellList(); if (!cells.length) return null; const rs = cells.map((x) => x[0]), cs = cells.map((x) => x[1]); return { r0: Math.min(...rs), c0: Math.min(...cs), r1: Math.max(...rs), c1: Math.max(...cs) }; }
+  /** 고른 셀 범위를 클립보드로 - 탭 구분 글 + HTML 표(합친 셀은 colspan·rowspan) · 시트·페이지·엑셀·워드에 그대로 붙는다(공용 nexa-table.js) */
+  async function cellsCopy() {
+    const el = selEl(), R = el && S.cell && S.cell.id === el.id ? cellsRange() : null; if (!R) return;
+    const rows = el.type === "table" ? el.rows : objRows(el).map((r) => r.cells || []);
+    const grid = NexaTable.rangeGrid(R, (r, c) => cellVal((rows[r] || [])[c]), tblMerges(el)), tsv = NexaTable.toTsv(grid), html = NexaTable.toHtml(grid);
+    try {
+      if (navigator.clipboard.write && window.ClipboardItem) await navigator.clipboard.write([new ClipboardItem({ "text/plain": new Blob([tsv], { type: "text/plain" }), "text/html": new Blob([html], { type: "text/html" }) })]);
+      else await navigator.clipboard.writeText(tsv);
+      toast("고른 셀을 복사했습니다");
+    } catch (err) { toast("클립보드에 쓰지 못했습니다(브라우저 권한)"); }
+  }
+  /** 클립보드의 표(탭 구분 글)를 고른 셀의 왼쪽 위부터 붙인다 - 표 밖으로 나가는 부분은 버린다 · 한 칸짜리는 고른 범위를 다 채운다(공용 규칙) */
+  async function cellsPaste() {
+    const el0 = selEl(), id = el0 && el0.id; if (!el0 || !S.cell || S.cell.id !== id) return;
+    let text; try { text = await navigator.clipboard.readText(); } catch (err) { toast("클립보드를 읽지 못했습니다(브라우저 권한)"); return; }
+    let el = selEl(); const R = el && el.id === id && S.cell && S.cell.id === id ? cellsRange() : null;  // 기다리는 사이 선택이 바뀌었으면 그만
+    if (!R || !text) return;
+    const [nr, nc] = tblDims(el), plan = NexaTable.pasteCells(NexaTable.parseTsv(text, { pad: true }), R, nr, nc); if (!plan.cells.length) return;
+    snapshot();
+    for (const [r, c, v] of plan.cells) { if (el.type === "table") { if (el.rows[r]) el.rows[r][c] = v; } else objCell(el, r, c).v = v; }
+    afterChange();
+    setCells(el, plan.cells.map(([r, c]) => [r, c]), [R.r0, R.c0]);
+    toast(plan.clipped ? "표가 작아 표 안에 들어가는 만큼만 붙였습니다" : "셀에 붙였습니다");
   }
   function cellsClearStyle() {  // 고른 셀의 서식만 지운다(글은 그대로) - 렌더 표는 덧씌우기에서, 표 객체는 셀 객체 키에서
     const el = selEl(); if (!el || !S.cell) return; const cells = cellList(); snapshot();
@@ -1505,7 +1553,7 @@
       { label: "행 위에 삽입", act: ins("r", Math.min(...rs)) }, { label: "행 아래에 삽입", act: ins("r", Math.max(...rs) + 1) },
       { label: "열 왼쪽에 삽입", act: ins("c", Math.min(...cs)) }, { label: "열 오른쪽에 삽입", act: ins("c", Math.max(...cs) + 1) },
       { label: rs.length > 1 ? `행 ${rs.length}개 삭제` : "행 삭제", disabled: nr <= 1, act: () => cellRowCol("row-") }, { label: cs.length > 1 ? `열 ${cs.length}개 삭제` : "열 삭제", disabled: nc <= 1, act: () => cellRowCol("col-") }, "-",
-      { label: cells.length > 1 ? "셀 병합" : "병합 풀기", act: () => cellMerge() }, { label: "셀 비우기", key: "Delete", act: () => cellsClearText() }, { label: "셀 서식 지우기", act: () => cellsClearStyle() },
+      { label: cells.length > 1 ? "셀 병합" : "병합 풀기", act: () => cellMerge() }, { label: "셀 복사", act: () => cellsCopy() }, { label: "셀에 붙여넣기", act: () => cellsPaste() }, { label: "셀 비우기", key: "Delete", act: () => cellsClearText() }, { label: "셀 서식 지우기", act: () => cellsClearStyle() },
       { label: "셀 글 편집", key: "Enter", act: () => startCellEdit(el, S.cell.anchor) }, "-",
       { label: "행 전체 선택", act: selLine("r", rs[0]) }, { label: "열 전체 선택", act: selLine("c", cs[0]) }, { label: "표 전체 선택", act: () => { const all = []; for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) all.push([i, j]); setCells(el, all, [0, 0]); } },
       { label: "↕ 행 높이를 글에 맞춤", act: () => { snapshot(); fitRows(el); afterChange(); } },
@@ -1519,9 +1567,10 @@
       else { el.rows.forEach((r) => r.splice(at, 0, "")); if (el.colW) el.colW.splice(at, 0, 1); if (el.colFont) el.colFont.splice(at, 0, ""); if (el.align) el.align.splice(at, 0, ""); }
       shiftOverlays(el, axis, at, 1);
     } else {
-      const rows = objRows(el); el.rows = rows;
+      const ms = tblMerges(el), rows = objRows(el); el.rows = rows;
       if (axis === "r") rows.splice(at, 0, { cells: Array.from({ length: nc }, () => "") });
       else { rows.forEach((r) => { r.cells = r.cells || []; while (r.cells.length < nc) r.cells.push(""); r.cells.splice(at, 0, ""); }); el.cols = (el.cols || []).map((c) => (c && typeof c === "object" ? c : { w: c })); while (el.cols.length < nc) el.cols.push({ w: 1 }); el.cols.splice(at, 0, { w: 1 }); }
+      if (ms.length) setTblMerges(el, NexaTable.shiftMerges(ms, axis, at, 1));  // 합친 칸(span) - 렌더 표와 같은 공용 규칙
     }
   }
   function tableDelete(el, axis, ats) {
@@ -1533,8 +1582,9 @@
         else { el.rows.forEach((r) => r.splice(at, 1)); for (const k of ["colW", "colFont", "align"]) if (el[k] && el[k].length > at) el[k].splice(at, 1); }
         shiftOverlays(el, axis, at, -1);
       } else {
-        const rows = objRows(el); el.rows = rows;
+        const ms = tblMerges(el), rows = objRows(el); el.rows = rows;
         if (axis === "r") rows.splice(at, 1); else { rows.forEach((r) => { if (r.cells && r.cells.length > at) r.cells.splice(at, 1); }); if (el.cols && el.cols.length > at) el.cols.splice(at, 1); }
+        if (ms.length) setTblMerges(el, NexaTable.shiftMerges(ms, axis, at, -1));
       }
     }
     return true;

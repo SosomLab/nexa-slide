@@ -1,0 +1,152 @@
+#!/usr/bin/env python3
+"""도형 '모양'의 공용 규칙(파이썬 쪽) - 페이지 개체 · 시트 도형이 같은 표기 · 같은 검사 · 같은 DrawingML 을 쓴다(화면 쪽 = nexa-shape.js · page-render.js objectSvg).
+
+채우기(fill) 표기 - 슬라이드 요소(common.fill_spec)와 같다:
+    "#RRGGBB" | "#RRGGBBAA"(끝 두 자리 = 불투명도) | 화면이 받는 색 이름(페이지 토큰)        단색
+    {"gradient": {"angle": 도, "stops": [색, 색, …] 또는 [[위치 0~1, 색], …]}}              선형 그라데이션
+        angle 0 = 왼 → 오 · 90 = 위 → 아래(시계 방향 - PowerPoint a:lin 과 같다) · 색만 적으면 고른 간격 · 정지점 2 ~ 8개
+
+그림 테두리(border) 표기 - 도형 선(line)과 같은 구조(nexa-shape.js bdash · bc · bw · balpha · page-render.js borderCss):
+    {"c": 색?, "w": 굵기 pt(0 < w ≤ 20)?, "dash": "solid" | "dash" | "dot"?}      필드가 없으면 테두리 없음(도형 line 과 반대)
+
+그림자(shadow) 표기 - 슬라이드 요소와 같다(render.js shadowCss · export_pptx.apply_shadow · page-render.js shadowCss · nexa-shape.js sh* 칸):
+    true | {"blur": px 0~100?, "dx": px -100~100?, "dy": px -100~100?, "color": "#RRGGBB"?, "alpha": 0~1?}
+        단위 = px(96dpi) · true 와 빠진 키 = 기본값(blur 6 · dx 2 · dy 3 · #000000 · 0.3) · 색 토큰은 받지 않는다
+"""
+import math
+import re
+
+MAX_STOPS = 8
+DASHES = ("solid", "dash", "dot")
+SHADOW_DEF = {"blur": 6, "dx": 2, "dy": 3, "color": "#000000", "alpha": 0.3}
+_SHADOW_RANGE = {"blur": (0, 100), "dx": (-100, 100), "dy": (-100, 100), "alpha": (0, 1)}
+_HEX6 = re.compile(r"^#[0-9a-fA-F]{6}$")
+# shadow true 의 DrawingML - 전부터 페이지 DOCX · 시트 XLSX 가 쓰던 고정 글 그대로(회귀 기준 - 한 글자도 바꾸지 않는다).
+#   apply_shadow 수식(int 로 자름)으로 기본값을 풀면 dist 34342 · dir 3378596 이 되어 이 글과 다르다 → true 는 이 글, 객체만 수식으로 낸다
+SHADOW_TRUE_XML = ('<a:effectLst><a:outerShdw blurRad="57150" dist="34343" dir="3378000" algn="ctr" rotWithShape="0"><a:srgbClr val="000000"><a:alpha val="30000"/></a:srgbClr></a:outerShdw></a:effectLst>')
+_EMU_PX = 9525  # 1px(96dpi) = 9525 EMU - export_pptx.PX 와 같다
+
+
+def _num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def is_gradient(v):
+    return isinstance(v, dict) and isinstance(v.get("gradient"), dict)
+
+
+def gradient(v):
+    """그라데이션 채우기 → (각도 0~360, [(위치 0~1, 색 글), …] 위치 순) · 모양이 틀리면 None"""
+    if not is_gradient(v):
+        return None
+    g = v["gradient"]
+    raw = g.get("stops")
+    if not isinstance(raw, list) or not 2 <= len(raw) <= MAX_STOPS:
+        return None
+    n, stops = len(raw), []
+    for i, st in enumerate(raw):
+        if isinstance(st, str) and st:
+            stops.append((i / (n - 1), st))
+        elif isinstance(st, (list, tuple)) and len(st) >= 2 and _num(st[0]) and isinstance(st[1], str) and st[1]:
+            stops.append((min(1.0, max(0.0, float(st[0]))), st[1]))
+        else:
+            return None
+    ang = g.get("angle", 0)
+    if not _num(ang):
+        return None
+    return float(ang) % 360, sorted(stops, key=lambda s: s[0])
+
+
+def check_fill(v, color_ok):
+    """채우기 값 검사 → 오류 글 또는 None. color_ok(색 글) → 그 화면이 받는 색인가"""
+    if v is None:
+        return None
+    if isinstance(v, str):
+        return None if color_ok(v) else "fill 의 색이 맞지 않다"
+    if not is_gradient(v) or set(v) - {"gradient"} or set(v["gradient"]) - {"angle", "stops"}:
+        return "fill = 색 | {gradient: {angle, stops}}"
+    g = gradient(v)
+    if not g:
+        return f"fill.gradient: angle(도) · stops = 색 2 ~ {MAX_STOPS}개([색, …] 또는 [[위치 0~1, 색], …])"
+    for _, c in g[1]:
+        if not color_ok(c):
+            return "fill.gradient.stops 의 색이 맞지 않다"
+    return None
+
+
+def check_line(v, color_ok):
+    """테두리/선 값({c, w, dash}) 검사 → 오류 글 또는 None. color_ok(색 글) → 그 화면이 받는 색인가 · 모르는 키는 거절"""
+    if not isinstance(v, dict):
+        return "{c, w(pt), dash} 객체여야 한다"
+    extra = set(v) - {"c", "w", "dash"}
+    if extra:
+        return f"모르는 키 {', '.join(sorted(extra))}(c · w · dash 만)"
+    if "c" in v and (not isinstance(v["c"], str) or not color_ok(v["c"])):
+        return "c 의 색이 맞지 않다"
+    if "w" in v and (not _num(v["w"]) or not 0 < v["w"] <= 20):
+        return "w = 굵기 pt(0 < w ≤ 20)"
+    if "dash" in v and v["dash"] not in DASHES:
+        return f"dash = {' | '.join(DASHES)}"
+    return None
+
+
+def check_shadow(v, where=""):
+    """그림자 값 검사 → 오류 글 또는 None. true 또는 {blur, dx, dy, color, alpha}(위 표기 · 모르는 키 거절). where = 오류 글 앞에 붙일 자리"""
+    pre = f"{where}: " if where else ""
+    if v is True:
+        return None
+    if not isinstance(v, dict):
+        return f"{pre}shadow = true | {{blur, dx, dy, color, alpha}}"
+    extra = set(v) - set(SHADOW_DEF)
+    if extra:
+        return f"{pre}shadow: 모르는 키 {', '.join(sorted(extra))}(blur · dx · dy · color · alpha 만)"
+    for k, (lo, hi) in _SHADOW_RANGE.items():
+        if k in v and (not _num(v[k]) or not lo <= v[k] <= hi):
+            return f"{pre}shadow.{k} = {'px ' if k != 'alpha' else ''}{lo}~{hi}"
+    if "color" in v and (not isinstance(v["color"], str) or not _HEX6.match(v["color"])):
+        return f"{pre}shadow.color = #RRGGBB"
+    return None
+
+
+def shadow_spec(v):
+    """그림자 값 → 값을 채운 dict {blur, dx, dy, color, alpha} · 없거나(거짓) 모양이 틀리면 None"""
+    if v is True:
+        return dict(SHADOW_DEF)
+    if not isinstance(v, dict) or check_shadow(v):
+        return None
+    return {**SHADOW_DEF, **v}
+
+
+def shadow_xml(v):
+    """그림자 → DrawingML <a:effectLst><a:outerShdw …> 글(페이지 DOCX 도형·그림 · 시트 XLSX 도형·그림 공용) · 없으면 "".
+    true = 전부터 쓰던 고정 글(SHADOW_TRUE_XML) · 객체 = export_pptx.apply_shadow 와 같은 수식(blurRad = blur px × 9525 · dist = √(dx²+dy²) px × 9525 ·
+    dir = atan2(dy, dx) 도 × 60000 · 모두 int 로 자름 · alpha × 100000)"""
+    if v is True:
+        return SHADOW_TRUE_XML
+    s = shadow_spec(v)
+    if not s:
+        return ""
+    blur, dx, dy = float(s["blur"]), float(s["dx"]), float(s["dy"])
+    a = int(max(0.0, min(1.0, float(s["alpha"]))) * 100000)
+    return (f'<a:effectLst><a:outerShdw blurRad="{int(blur * _EMU_PX)}" dist="{int(math.hypot(dx, dy) * _EMU_PX)}" dir="{int((math.degrees(math.atan2(dy, dx)) % 360) * 60000)}" algn="ctr" rotWithShape="0">'
+            f'<a:srgbClr val="{s["color"].lstrip("#").upper()}"><a:alpha val="{a}"/></a:srgbClr></a:outerShdw></a:effectLst>')
+
+
+LN_DASH = {"dash": "dash", "dot": "sysDot"}  # 점선 표기 → DrawingML a:prstDash(DOCX 도형 선 · 그림 테두리 · XLSX 그림 테두리 같은 값)
+
+
+def line_xml(b, rgb):
+    """그림 테두리(border {c, w, dash}) → DrawingML a:ln 글(굵기 pt × 12700 · 단색 · 투명도 · 점선) - 페이지 DOCX 그림 · 시트 XLSX 그림이 같이 쓴다.
+    rgb(색 글 | None) → ("RRGGBB" | None, a:alpha 요소 글 또는 "") - 색을 모르면(None) 기본 검정 #333333(불투명)."""
+    dash = f'<a:prstDash val="{LN_DASH[b["dash"]]}"/>' if b.get("dash") in LN_DASH else ""
+    lc, lc_a = rgb(b.get("c"))
+    val, a = (lc, lc_a) if lc else ("333333", "")
+    clr = f'<a:srgbClr val="{val}">{a}</a:srgbClr>' if a else f'<a:srgbClr val="{val}"/>'
+    return f'<a:ln w="{int(float(b.get("w", 1)) * 12700)}"><a:solidFill>{clr}</a:solidFill>{dash}</a:ln>'
+
+
+def grad_fill_xml(angle, stops):
+    """DrawingML a:gradFill - stops = [(위치 0~1, "RRGGBB", a:alpha 요소 글 또는 ""), …]"""
+    gs = "".join(f'<a:gs pos="{round(p * 100000)}"><a:srgbClr val="{rgb}">{a}</a:srgbClr></a:gs>' if a else f'<a:gs pos="{round(p * 100000)}"><a:srgbClr val="{rgb}"/></a:gs>'
+                 for p, rgb, a in stops)
+    return f'<a:gradFill rotWithShape="1"><a:gsLst>{gs}</a:gsLst><a:lin ang="{round(angle % 360 * 60000)}" scaled="0"/></a:gradFill>'

@@ -1,0 +1,131 @@
+// nexa-table.js - 표의 공용 계산(DOM 없음 · 슬라이드 · 시트 · 페이지가 같은 규칙을 쓴다 - PG-134).
+//   1단계 = 클립보드로 주고받는 표: 탭 구분 글(엑셀 규칙)과 HTML 표의 칸 배치.
+//     tsvField(s)            칸 하나 → 탭·줄바꿈·따옴표가 들었으면 "…" 로 감싸고 " 는 ""
+//     toTsv(grid, eol)       글 격자 [[글, …], …] → 탭 구분 글(eol 기본 "\n" · 시트는 "\r\n")
+//     parseTsv(text, opt)    탭 구분 글 → 글 격자. 끝의 줄바꿈 하나는 뺀다. opt.pad = 짧은 행을 빈 칸으로 채워 네모로
+//                            따옴표 칸 = 칸의 첫 글자가 " 이고 닫는 " 뒤가 탭·줄바꿈·끝일 때만(아니면 글자 그대로 - 엑셀과 같다)
+//     layout(tb, opt)        HTML 표(tb.rows[].cells[] · colSpan · rowSpan) → { cells: [{td, r, c, rs, cs}], rows, cols }
+//                            합친 칸이 차지한 자리를 건너뛰며 칸마다 격자 자리를 정한다(브라우저와 같은 규칙).
+//                            opt.maxCs · opt.maxRs = 상한 · opt.clip = rowspan 이 표 끝을 넘으면 끝까지만
+//     toHtml(grid)           글 격자(+ grid.spans [{r, c, rs, cs}]) → <table>(합친 칸은 왼쪽 위에 colspan·rowspan, 덮인 자리는 안 적음)
+//   (시험: tests/nexa_table_check.js)
+(function (root) {
+  "use strict";
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+  const tsvField = (s) => { s = String(s == null ? "" : s); return /[\t\n"]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  const toTsv = (grid, eol) => grid.map((row) => row.map(tsvField).join("\t")).join(eol || "\n");
+
+  function parseTsv(text, opt) {
+    let t = String(text == null ? "" : text).replace(/\r\n?/g, "\n"); if (t.endsWith("\n")) t = t.slice(0, -1);
+    const rows = [[]]; let i = 0, f = "";
+    while (i <= t.length) {
+      const ch = t[i];
+      if (f === "" && ch === '"') {  // 따옴표 칸
+        let j = i + 1, s = "";
+        for (;;) { if (j >= t.length) break; if (t[j] === '"') { if (t[j + 1] === '"') { s += '"'; j += 2; continue; } j++; break; } s += t[j++]; }
+        if (j >= t.length || t[j] === "\t" || t[j] === "\n") { f = s; i = j; continue; }
+        f = t.slice(i, j); i = j; continue;  // 닫는 " 뒤에 글이 이어진다 - 따옴표 칸이 아니다(글자 그대로)
+      }
+      if (ch === undefined) { rows[rows.length - 1].push(f); break; }
+      if (ch === "\t") { rows[rows.length - 1].push(f); f = ""; i++; continue; }
+      if (ch === "\n") { rows[rows.length - 1].push(f); f = ""; rows.push([]); i++; continue; }
+      f += ch; i++;
+    }
+    if (!(opt && opt.pad)) return rows;
+    const w = Math.max(...rows.map((r) => r.length));
+    return rows.map((r) => [...r, ...Array.from({ length: w - r.length }, () => "")]);
+  }
+
+  function layout(tb, opt) {
+    opt = opt || {};
+    const trs = [...tb.rows], taken = [], cells = []; let cols = 0, rows = trs.length;
+    trs.forEach((tr, r) => {
+      let c = 0;
+      for (const td of tr.cells) {
+        while (taken[r] && taken[r][c]) c++;
+        let cs = Math.max(1, +td.colSpan || 1), rs = Math.max(1, +td.rowSpan || 1);
+        if (opt.maxCs) cs = Math.min(cs, opt.maxCs);
+        if (opt.maxRs) rs = Math.min(rs, opt.maxRs);
+        if (opt.clip) rs = Math.min(rs, trs.length - r);
+        for (let i = 0; i < rs; i++) for (let j = 0; j < cs; j++) (taken[r + i] = taken[r + i] || [])[c + j] = true;
+        cells.push({ td, r, c, rs, cs });
+        cols = Math.max(cols, c + cs); rows = Math.max(rows, r + rs);
+        c += cs;
+      }
+    });
+    return { cells, rows, cols };
+  }
+
+  function toHtml(grid) {
+    const sp = grid.spans || [], at = (i, j) => sp.find((x) => x.r === i && x.c === j), covered = (i, j) => sp.some((x) => i >= x.r && i < x.r + x.rs && j >= x.c && j < x.c + x.cs && !(i === x.r && j === x.c));
+    return "<table>" + grid.map((row, i) => "<tr>" + row.map((v, j) => { if (covered(i, j)) return ""; const m = at(i, j); return "<td" + (m && m.cs > 1 ? ` colspan="${m.cs}"` : "") + (m && m.rs > 1 ? ` rowspan="${m.rs}"` : "") + ">" + esc(v).replace(/\n/g, '<br style="mso-data-placement:same-cell">') + "</td>"; }).join("") + "</tr>").join("") + "</table>";
+  }  // 칸 안 줄바꿈 - 엑셀이 아래 행으로 나누지 않게(엑셀이 쓰는 표기 · 워드·브라우저에는 그냥 줄바꿈)
+
+  // ---------------------------------------------------------------- 2단계 - 합친 칸(병합)의 계산. 병합 하나 = { r, c, rs, cs }(왼쪽 위 자리 + 크기 · layout · toHtml 의 spans 와 같은 꼴)
+  //   화면마다 표기는 다르다(슬라이드 merge [[r, c, rs, cs]] · span [rs, cs] / 시트 "B2:C3" / 페이지 colspan · rowspan) - 어댑터가 이 꼴로 바꿔 부른다.
+  const AX = (axis) => (axis === "r" ? ["r", "rs"] : ["c", "cs"]);
+  /** 행·열을 넣거나(n > 0 - at 앞에 n 줄) 지울 때(n < 0 - at 부터 |n| 줄) 병합이 가야 할 자리 - 시트(sheet.js shiftAxis · sheet_struct.py)의 규칙.
+   *  넣는 자리가 병합 안이면 늘어나고, 지우는 줄이 병합 안이면 줄어들고(시작 줄이 지워지면 남은 줄로), 통째로 지워지거나 1×1 이 되면 없어진다. */
+  function shiftMerges(ms, axis, at, n) {
+    const [p, s] = AX(axis), out = [];
+    for (const m of ms || []) {
+      let a = m[p], b = m[p] + m[s] - 1;
+      if (n > 0) { if (a >= at) a += n; if (b >= at) b += n; }
+      else if (n < 0) {
+        const cnt = -n, end = at + cnt - 1;
+        if (a >= at && b <= end) continue;
+        const na = a > end ? a - cnt : a >= at ? at : a, nb = b > end ? b - cnt : b >= at ? at - 1 : b; a = na; b = nb;
+      }
+      const o = { ...m, [p]: a, [s]: b - a + 1 };
+      if (o.rs > 1 || o.cs > 1) out.push(o);
+    }
+    return out;
+  }
+  /** 줄 from 을 to 자리로 옮길 때의 병합 - 병합을 가르게 되면(병합 안의 줄을 빼내거나 병합 사이에 끼워 넣기) null = 옮기지 않는다(페이지 moveRow 와 같은 규칙) */
+  function moveLineMerges(ms, axis, from, to, n) {
+    const [p, s] = AX(axis), order = Array.from({ length: n }, (_, i) => i); order.splice(from, 1); order.splice(to, 0, from);
+    const at = new Map(order.map((old, nw) => [old, nw])), out = [];
+    for (const m of ms || []) {
+      const ks = []; for (let i = 0; i < m[s]; i++) ks.push(at.has(m[p] + i) ? at.get(m[p] + i) : m[p] + i);
+      const lo = Math.min(...ks);
+      if (ks.some((k, i) => k !== lo + i)) return null;  // 줄 순서가 바뀌거나 사이가 벌어진다
+      out.push({ ...m, [p]: lo });
+    }
+    return out;
+  }
+  /** 사각 범위 {r0, c0, r1, c1}(끝 포함)과 겹치는 병합들 */
+  const mergesIn = (R, ms) => (ms || []).filter((m) => m.r <= R.r1 && m.r + m.rs - 1 >= R.r0 && m.c <= R.c1 && m.c + m.cs - 1 >= R.c0);
+  /** 범위를 걸친 병합까지 넓힌다(더 넓어지지 않을 때까지 - 시트 expandForMerges · 페이지 rangeIds 와 같은 뜻) */
+  function expandRange(R, ms) {
+    let g = { ...R };
+    for (;;) {
+      const n = { ...g };
+      for (const m of mergesIn(g, ms)) { n.r0 = Math.min(n.r0, m.r); n.c0 = Math.min(n.c0, m.c); n.r1 = Math.max(n.r1, m.r + m.rs - 1); n.c1 = Math.max(n.c1, m.c + m.cs - 1); }
+      if (n.r0 === g.r0 && n.c0 === g.c0 && n.r1 === g.r1 && n.c1 === g.c1) return g;
+      g = n;
+    }
+  }
+
+  /** 범위 R {r0, c0, r1, c1}(끝 포함)의 글 격자 - text(r, c) 로 글을 읽는다. 합친 칸은 왼쪽 위 자리에만 글(덮인 자리는 빈 글),
+   *  grid.spans = 범위 안으로 자른 병합(격자 기준 자리) → toTsv · toHtml 에 그대로 넘긴다 */
+  function rangeGrid(R, text, ms) {
+    const hit = mergesIn(R, ms), covered = (r, c) => hit.some((m) => r >= m.r && r < m.r + m.rs && c >= m.c && c < m.c + m.cs && !(r === m.r && c === m.c));
+    const grid = [];
+    for (let r = R.r0; r <= R.r1; r++) { const row = []; for (let c = R.c0; c <= R.c1; c++) row.push(covered(r, c) ? "" : String(text(r, c) == null ? "" : text(r, c))); grid.push(row); }
+    grid.spans = hit.filter((m) => m.r >= R.r0 && m.c >= R.c0).map((m) => ({ r: m.r - R.r0, c: m.c - R.c0, rs: Math.min(m.rs, R.r1 - m.r + 1), cs: Math.min(m.cs, R.c1 - m.c + 1) })).filter((m) => m.rs > 1 || m.cs > 1);
+    return grid;
+  }
+  /** 글 격자를 범위 R 의 왼쪽 위부터 붙일 때 바뀔 칸 - { cells: [[r, c, 글]], clipped }. 표(nr × nc) 밖으로 나가는 부분은 버리고 clipped = true.
+   *  격자가 한 칸(1×1)이면 범위 R 의 모든 칸에 그 글을 채운다(시트 · 페이지와 같은 규칙) */
+  function pasteCells(grid, R, nr, nc) {
+    const cells = [];
+    if (grid.length === 1 && grid[0].length === 1) { for (let r = R.r0; r <= Math.min(R.r1, nr - 1); r++) for (let c = R.c0; c <= Math.min(R.c1, nc - 1); c++) cells.push([r, c, grid[0][0]]); return { cells, clipped: false }; }
+    let clipped = false;
+    grid.forEach((row, i) => row.forEach((v, j) => { const r = R.r0 + i, c = R.c0 + j; if (r < nr && c < nc) cells.push([r, c, v]); else clipped = true; }));
+    return { cells, clipped };
+  }
+
+  root.NexaTable = { tsvField, toTsv, parseTsv, layout, toHtml, shiftMerges, moveLineMerges, mergesIn, expandRange, rangeGrid, pasteCells };
+  if (typeof module !== "undefined" && module.exports) module.exports = root.NexaTable;
+})(typeof window !== "undefined" ? window : globalThis);

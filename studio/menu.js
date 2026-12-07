@@ -128,7 +128,7 @@
 
   // 표시 언어(i18n.js) - 누르면 아래에 목록(시스템 기본 · English · 한국어)이 펼쳐지고 고르면 즉시 바뀐다
   function langItems() {
-    const I = window.I18N; if (!I) return "";
+    const I = window.I18N; if (!I || I.scoped) return "";  // 범위 제한 화면(시트 · 페이지 - 단축키 창만 번역)에는 언어 고르기를 두지 않는다
     const cur = I.lang(), opts = I.options(), now = opts.find((o) => o.value === cur) || opts[0];
     return `<button type="button" class="nx-item" data-langbtn aria-expanded="${langOpen}">${icon("globe")}<span>표시 언어</span><small>${esc(now.label)}</small></button>
       <div class="nx-lang${langOpen ? " on" : ""}" role="listbox">${opts.map((o) => `<button type="button" class="nx-item${o.value === cur ? " sel" : ""}" role="option" aria-selected="${o.value === cur}" data-lang="${o.value}"><span class="nx-ck">${o.value === cur ? "✓" : ""}</span><span>${esc(o.label)}</span></button>`).join("")}</div>`;

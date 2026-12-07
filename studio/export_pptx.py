@@ -527,7 +527,23 @@ def do_image(slide, el, page):
             etree.SubElement(blip, qn("a:grayscl"))
             dt = etree.SubElement(blip, qn("a:duotone"))
             rgb_el(dt, "#2B1D0E"); rgb_el(dt, "#F3E6CF")
+    image_border(pic, el)
     return pic
+
+
+def image_border(pic, el):
+    """그림 테두리 border {c, w(pt), dash} → a:ln(render.js imageBorderCss 와 같은 값 · 페이지·시트 그림과 같은 표기). 없거나 액자(effect frame)면 넣지 않는다 - 액자가 이긴다.
+    기본 색 = #333333(페이지·시트의 '검정') · 굵기 0 < w ≤ 20(그 밖은 1) · dash = 선 요소·도형 테두리와 같은 매핑(dot = sysDot · dash = dash)."""
+    b = el.get("border")
+    if not isinstance(b, dict) or el.get("effect") == "frame":
+        return
+    w = b.get("w")
+    w = min(float(w), 20.0) if isinstance(w, (int, float)) and not isinstance(w, bool) and w > 0 else 1.0
+    pic.line.width = Pt(w)
+    set_line_color(pic.line, b.get("c") or "#333333", "#333333")
+    if b.get("dash") in ("dash", "dot"):
+        from pptx.enum.dml import MSO_LINE_DASH_STYLE
+        pic.line.dash_style = MSO_LINE_DASH_STYLE.ROUND_DOT if b["dash"] == "dot" else MSO_LINE_DASH_STYLE.DASH
 
 
 def do_line(slide, el, page):

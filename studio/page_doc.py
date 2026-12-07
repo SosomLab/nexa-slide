@@ -14,6 +14,8 @@ import copy
 import datetime as dt
 import re
 
+import shape_style
+
 MARKS = ("b", "i", "u", "s", "c", "hl", "sup", "sub", "font", "size", "link", "ruby", "fn", "en", "img")
 BOOL = {"b", "i", "s", "sup", "sub"}
 # 글자처럼 놓인 그림(Word 의 '텍스트 줄 안') = 글 조각 {t: OBJ, img: {src, w(mm)?, h(mm)?, alt?}} - 글은 늘 OBJ 한 글자, 이웃과 합치지 않는다
@@ -24,6 +26,7 @@ LIST_KINDS = ("bullet", "number", "check")
 #   자리는 그 문단이 놓인 쪽의 왼쪽 위(rel "page") 또는 그 문단의 왼쪽 위(rel "para")에서 잰 x·y(mm). 문단이 다른 쪽으로 가면 따라간다.
 #   {id, type: "shape", shape, anchor, rel, x, y, w, h, fill?, line?: {c, w(pt), dash}|None, flip?(선이 오른쪽 위로), z?: "front"|"behind",
 #    blocks?: 안의 글(문단들 - 선에는 없다), valign?: "top"|"middle"|"bottom", pad?(mm)}
+#   그림 개체 {type: "image", src, …, border?: {c, w(pt), dash}} - 테두리(없으면 테두리 없음 · shape_style.check_line)
 OBJ_SHAPES = ("rect", "round", "ellipse", "line", "arrow", "bracket-l", "bracket-r", "brace-l", "brace-r")
 OBJ_LINES = ("line", "arrow")
 OBJ_DASH = ("solid", "dash", "dot")
@@ -434,11 +437,18 @@ def _check_objects(objs, anchor_ids, styles):
             return f"{w}: x·y(mm)"
         if not num(o.get("w"), 0, 2000) or not num(o.get("h"), 0, 2000) or (o["w"] == 0 and o["h"] == 0):
             return f"{w}: w·h(mm, 둘 다 0 은 안 됨)"
-        if o.get("fill") is not None and not isinstance(o["fill"], str):
-            return f"{w}: fill 은 색(글)"
+        fe = shape_style.check_fill(o.get("fill"), lambda c: True)  # 색(글 - 토큰 · #색) 또는 그라데이션
+        if fe:
+            return f"{w}: {fe}"
         ln = o.get("line")
         if ln is not None and (not isinstance(ln, dict) or ("c" in ln and not isinstance(ln["c"], str)) or ("w" in ln and not num(ln["w"], 0, 20)) or ln.get("dash", "solid") not in OBJ_DASH):
             return f"{w}: line = {{c, w(pt 0~20), dash: {' | '.join(OBJ_DASH)}}}"
+        if "border" in o:  # 그림 테두리 - 그림 개체만(도형은 line) · 구조는 line 과 같다(shape_style.check_line)
+            if not is_img:
+                return f"{w}: border 는 그림 개체만(도형의 선은 line)"
+            be = shape_style.check_line(o["border"], lambda c: bool(c))  # 색(글 - 토큰 · #색)
+            if be:
+                return f"{w}: border: {be}"
         if o.get("z", "front") not in ("front", "behind"):
             return f"{w}: z = front | behind"
         if o.get("valign", "top") not in ("top", "middle", "bottom"):
@@ -453,8 +463,12 @@ def _check_objects(objs, anchor_ids, styles):
             return f"{w}: radius(mm 0~1000 · rect | round 만)"
         if "opacity" in o and (not is_img or not num(o["opacity"], 0, 1)):
             return f"{w}: opacity(0~1 · 그림 개체만 - 도형의 투명도는 색 #RRGGBBAA)"
-        if "shadow" in o and (o["shadow"] is not True or lined):
-            return f"{w}: shadow = true(선·화살표에는 쓰지 않는다)"
+        if "shadow" in o:  # true | {blur, dx, dy, color, alpha}(px · shape_style.check_shadow - 슬라이드 · 시트와 같은 표기)
+            if lined:
+                return f"{w}: shadow 는 선·화살표에는 쓰지 않는다"
+            se = shape_style.check_shadow(o["shadow"], w)
+            if se:
+                return se
         if "blocks" in o:
             if o["shape"] in OBJ_LINES:
                 return f"{w}: 선에는 글을 넣을 수 없다"
