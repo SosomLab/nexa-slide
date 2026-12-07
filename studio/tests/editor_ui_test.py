@@ -107,6 +107,10 @@ def fixture():
         {"id": "e03", "type": "table", "x": 420, "y": 140, "w": 500, "h": 100, "rows": [["칸글", "b"], ["c", "d"]], "colW": [1, 1], "size": 16},
         {"id": "e04", "type": "text", "x": 60, "y": 300, "w": 600, "h": 50, "text": "요소 색", "size": 24},
         {"id": "e05", "type": "rect", "x": 700, "y": 300, "w": 200, "h": 80, "fill": {"gradient": {"angle": 0, "stops": ["#DCE3F0", "#0B4A9E"]}}}]}]}  # 속성 탭 [색…] - 그라데이션 채우기(객체 값)
+    # ctxover_test - 고른 요소 위 덮개 층(#ov 경계 손잡이 · 크기 손잡이) 우클릭 메뉴(7c7e933) · 행 높이 고르게(980d34a)
+    decks["zctxover"] = {"title": "덮개 층 우클릭", "slides": [{"id": "s1", "elements": [
+        {"id": "T", "type": "table", "x": 560, "y": 60, "w": 600, "h": 180, "rows": [["a1", "b1", "c1"], ["a2", "b2", "c2"], ["a3", "b3", "c3"]], "colW": [1, 2, 3], "rowH": [44, 60, 76], "size": 16},
+        {"id": "e01", "type": "text", "x": 80, "y": 360, "w": 400, "h": 120, "text": "글 상자", "size": 28}]}]}
     (WS / "decks").mkdir(parents=True, exist_ok=True)
     for k, v in decks.items():
         (WS / "decks" / f"{k}.json").write_text(json.dumps(v, ensure_ascii=False, indent=1), encoding="utf-8")
