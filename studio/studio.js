@@ -983,6 +983,7 @@
       { label: "붙여넣기", key: "Ctrl+V", disabled: !S.clip, act: () => dupEl(S.clip) },
       { label: "묶기", key: "Ctrl+G", disabled: selEls().length < 2, act: () => groupSel() }, { label: "묶음 풀기", key: "Ctrl+Shift+G", disabled: !el || el.type !== "group", act: () => ungroupSel() }, "-",
       { label: "글자 편집", key: "Enter", act: () => startEdit(el) }, "-",
+      ...(el.type === "image" ? [{ label: "원래 크기", disabled: isMulti() || !!el.locked, act: () => imageNatural(el) }, "-"] : []),  // 시트 · 페이지 그림 메뉴와 같은 문구(하나 · 잠기지 않은 그림만)
       ...(isTbl(el) ? [{ label: el.type === "table" ? "표 객체로 변환" : "렌더 표로 변환", act: () => { snapshot(); if (el.type === "table") ensureObj(el, "표 객체로 바꿨습니다 (Ctrl+Z 로 되돌리기)"); else objToTableEl(el); afterChange(); } }, "-"] : []),
       { label: "서식 복사", key: "Ctrl+Shift+C", act: () => fmtCopy(false) }, ...(S.fmt ? [{ label: "서식 적용", key: "Ctrl+Shift+V", act: () => fmtPasteTo(selIds()) }] : []),
       { label: `이 서식을 새 ${word} 요소의 기본으로`, act: () => setDefStyle(el) }, ...(defStyleOf(el.type) ? [{ label: `${word} 기본 서식 지우기`, act: () => { LS.set(defStyleKey(el.type), ""); toast("기본 서식을 지웠습니다"); } }] : []), "-",
@@ -2384,6 +2385,16 @@
       s.elements.push(el); ids.push(el.id); k++;
     }
     if (ids.length) { setSelection(ids); afterChange(); toast(`그림 ${ids.length}개를 넣었습니다 - assets/images/`); }
+  }
+  /** 그림 요소 → 원래 크기(그림 파일의 px · 자르기면 남은 부분 - 공용 NexaObjects.naturalSize · 시트 · 페이지와 같은 계산). 슬라이드(SW × SH)를 넘으면 비율 유지로 그 안에.
+   *  w · h 만 바꾼다(x · y · 회전 · 자르기 · 테두리는 그대로) · 실행 취소 한 단계. 화면의 img(.rs-img)가 아직 안 실렸으면 아무것도 바꾸지 않는다 */
+  function imageNatural(el) {
+    if (!el || el.type !== "image" || el.locked) return;
+    const node = $(`#host .rs-el[data-id="${CSS.escape(el.id)}"]`), im = node && node.querySelector("img.rs-img");
+    const n = im && NexaObjects.naturalSize(im.naturalWidth, im.naturalHeight, el.crop, { max: { w: SW, h: SH } });
+    if (!n) { toast("그림 파일을 아직 읽지 못했습니다 - 잠시 뒤 다시 해 주세요"); return; }
+    if (n.w === el.w && n.h === el.h) { toast("이미 원래 크기입니다"); return; }
+    snapshot(); el.w = n.w; el.h = n.h; afterChange();
   }
   function imagePick(replaceEl) {
     const f = $("#imgFile"); if (!f) return;

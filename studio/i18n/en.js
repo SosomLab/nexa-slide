@@ -550,6 +550,9 @@
     "+클릭": "+click",
     // ---- 페이지 단축키 도움말 '표' 줄(칸에서 행 · 열 옮기기)
     "칸에서": "In a cell:", "행 옮기기 ·": "move row ·", "열 옮기기": "move column",
+    // ---- 그림 '원래 크기'(공용 NexaObjects.naturalSize - 시트 · 페이지 · 슬라이드 그림 메뉴)
+    "원래 크기": "Original size", "그림 파일의 원래 픽셀 크기로": "To the image file's original pixel size",
+    "그림 파일을 아직 읽지 못했습니다 - 잠시 뒤 다시 해 주세요": "The image file has not loaded yet - try again in a moment", "이미 원래 크기입니다": "Already at original size",
   });
   en.patterns.push(
     [/^최대 (\d+)일$/, "max $1 days"], [/^이 덱의 링크(?: \((\d+)\))?$/, (m, n) => "Links for this deck" + (n ? ` (${n})` : "")],

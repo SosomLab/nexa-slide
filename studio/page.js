@@ -1850,6 +1850,16 @@
     openMenu(at, [{ label: "글 상자", act: () => insertObj("rect", true) }, "-", ...SHAPES.slice(0, 3).map(([k, t]) => ({ label: t, act: () => insertObj(k) })), "-",
       ...SHAPES.slice(3, 5).map(([k, t]) => ({ label: t, act: () => insertObj(k) })), "-", ...SHAPES.slice(5).map(([k, t]) => ({ label: t, act: () => insertObj(k) }))]);
   }
+  /** 떠 있는 그림 → 원래 크기(그림 파일의 px · 자르기면 남은 부분 - 공용 NexaObjects.naturalSize 를 mm 로). 쪽 본문(너비 cw × 높이 ch)을 넘으면 비율 유지로 그 안에.
+   *  w · h 만 바꾼다(자리 · 회전 · 자르기 · 테두리는 그대로) · 실행 취소 한 단계(changeObj). 그림이 아직 안 실렸으면 아무것도 바꾸지 않는다 */
+  function objNatural(id) {
+    const o = objAt(id); if (!o || o.type !== "image") return;
+    const el = objEls.get(id), im = el && (el.tagName === "IMG" ? el : el.querySelector("img"));  // 잘린 그림은 래퍼(span.pg-crop) 안의 img
+    const n = im && NexaObjects.naturalSize(im.naturalWidth, im.naturalHeight, o.crop, { unit: "mm", digits: 1, max: S.box ? { w: S.box.cw, h: S.box.ch } : null });
+    if (!n) { toast("그림 파일을 아직 읽지 못했습니다 - 잠시 뒤 다시 해 주세요"); return; }
+    if (n.w === o.w && n.h === o.h) { toast("이미 원래 크기입니다"); return; }
+    changeObj(id, (x) => ({ ...x, w: n.w, h: n.h }));
+  }
   function objMenu(id, at) {
     const o = objAt(id); if (!o) return;
     const set = (patch) => changeObj(id, (x) => { const y = { ...x, ...patch }; for (const k of Object.keys(y)) if (y[k] === undefined) delete y[k]; return y; });
@@ -1869,6 +1879,7 @@
     const moves = [{ label: "글 뒤로", on: o.z === "behind", act: () => set({ z: o.z === "behind" ? undefined : "behind" }) }, { label: "문단을 따라 움직임(문단 기준)", on: o.rel === "para", act: toRel }];
     if (o.type === "image") {  // 떠 있는 그림 - 채움·선·글은 없다
       return openMenu(at, NexaShape.menu(o, { ...common, kind: "image", title: `그림 · ${r1(o.w)} × ${r1(o.h)} mm`, extra: [
+        { label: "원래 크기", act: () => objNatural(id) },  // 시트 그림 메뉴와 같은 문구 · 자리(고유 항목의 첫째)
         ...PLACES.map(([k, t]) => ({ label: "배치 - " + t + (k === "char" ? "(매인 문단의 처음에 글과 함께)" : k === "inline" ? "(본문 그림으로)" : k === "topbottom" ? "(글을 밀어냄)" : k === "square" ? "(글이 그림 옆으로)" : ""), on: placeOf(o) === k, act: () => placeImage(id, k) })),
         ...(placeOf(o) === "square" ? [{ label: o.side === "right" ? "왼쪽에 놓기" : "오른쪽에 놓기", act: () => set({ side: o.side === "right" ? undefined : "right" }) }] : []), moves[1]] }));
     }
