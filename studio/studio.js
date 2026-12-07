@@ -1557,7 +1557,8 @@
       { label: "셀 글 편집", key: "Enter", act: () => startCellEdit(el, S.cell.anchor) }, "-",
       { label: "행 전체 선택", act: selLine("r", rs[0]) }, { label: "열 전체 선택", act: selLine("c", cs[0]) }, { label: "표 전체 선택", act: () => { const all = []; for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) all.push([i, j]); setCells(el, all, [0, 0]); } },
       { label: "↕ 행 높이를 글에 맞춤", act: () => { snapshot(); fitRows(el); afterChange(); } },
-      ...(el.type === "table" ? [el.colMode === "manual" ? { label: "↔ 열 너비 자동(내용에 맞춤)", act: () => { snapshot(); delete el.colMode; afterChange(); refitTables(true); } } : { label: "↔ 열 너비 사용자 지정(지금 너비 유지)", act: () => { snapshot(); el.colMode = "manual"; afterChange(); } }] : []), "-",
+      ...(el.type === "table" ? [el.colMode === "manual" ? { label: "↔ 열 너비 자동(내용에 맞춤)", act: () => { snapshot(); delete el.colMode; afterChange(); refitTables(true); } } : { label: "↔ 열 너비 사용자 지정(지금 너비 유지)", act: () => { snapshot(); el.colMode = "manual"; afterChange(); } }] : []),
+      { label: "열 너비 고르게", disabled: nc <= 1, act: () => evenLines(el, "c") }, { label: "행 높이 고르게", disabled: nr <= 1, act: () => evenLines(el, "r") }, "-",  // 고른 범위(두 줄 이상)만 · 아니면 표 전체 - 페이지와 같은 문구
     ];
   }
   function tableInsert(el, axis, at) {
@@ -1619,9 +1620,24 @@
     const arr = axis === "c" ? g0.xs : g0.ys, lo = arr[idx - 1] + 16, hi = arr[idx + 1] - 16;
     const np = Math.max(lo, Math.min(hi, pos));
     const sizes = []; for (let k = 0; k < arr.length - 1; k++) sizes.push(k === idx - 1 ? np - arr[k] : k === idx ? arr[k + 1] - np : arr[k + 1] - arr[k]);
-    const vals = sizes.map((v) => Math.round(v * 10) / 10);
+    storeLineSizes(el, axis, sizes.map((v) => Math.round(v * 10) / 10));
+  }
+  /** 열 폭(행 높이) px 배열을 표에 적는다 - 렌더 표 = colW(+ colMode manual · 자동 맞춤이 되돌리지 않게) · rowH, 표 객체 = cols[].w · rows[].h (경계 끌기 · 고르게가 같은 꼴) */
+  function storeLineSizes(el, axis, vals) {
     if (axis === "c") { if (el.type === "table") { el.colW = vals; el.colMode = "manual"; } else { el.cols = (el.cols || []).map((c) => (c && typeof c === "object" ? c : { w: c })); while (el.cols.length < vals.length) el.cols.push({ w: 1 }); vals.forEach((v, j) => { el.cols[j].w = v; }); } }
     else if (el.type === "table") el.rowH = vals; else { const rows = objRows(el); el.rows = rows; vals.forEach((v, i) => { if (rows[i]) rows[i].h = v; }); }
+  }
+  /** 열 너비(행 높이) 고르게 - 고른 셀 범위가 그 방향으로 두 줄 이상이면 그 열(행)만, 아니면 표 전체. 표 폭(높이)은 그대로(공용 NexaTable.evenSizes · 0.1 px).
+   *  저장은 경계 끌기와 같은 꼴(storeLineSizes - 열이면 사용자 지정 열 너비) · 열을 바꾼 뒤에는 끌기처럼 행 높이를 글에 다시 맞춘다 */
+  function evenLines(el, axis) {
+    const { xs, ys } = cellGeom(el), arr = axis === "c" ? xs : ys, n = arr.length - 1, R = cellList().length > 1 ? cellsRange() : null;
+    let a = R ? (axis === "c" ? R.c0 : R.r0) : 0, b = R ? (axis === "c" ? R.c1 : R.r1) : n - 1;
+    if (b <= a) { a = 0; b = n - 1; }  // 고른 범위가 한 줄뿐이면 표 전체
+    if (b <= a) return;
+    const sizes = []; for (let k = 0; k < n; k++) sizes.push(Math.round((arr[k + 1] - arr[k]) * 10) / 10);
+    snapshot(); storeLineSizes(el, axis, NexaTable.evenSizes(sizes, a, b, { digits: 1 })); afterChange();
+    if (axis === "c") setTimeout(refitTables, 0);  // 열 폭이 바뀌면 줄 나눔이 달라진다(경계 끌기와 같다 - 열은 사용자 지정이라 그대로)
+    toast(axis === "c" ? "열 너비를 고르게 했습니다 (Ctrl+Z 로 되돌리기)" : "행 높이를 고르게 했습니다 (Ctrl+Z 로 되돌리기)");
   }
   function gutterHtml(el) {  // 표가 고른 상태 - 위쪽 열 띠·왼쪽 행 띠(누르면 열·행 전체 선택), 안쪽 경계 손잡이(끌면 폭·높이)
     if (S.mode !== "edit" || el.locked) return "";

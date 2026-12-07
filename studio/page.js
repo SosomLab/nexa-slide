@@ -650,7 +650,7 @@
       changeTable(tid, (x) => { kept = mergeRange(x, ids); return x; }, ids.find((id2) => probe.rows.some((r) => r.cells.some((c) => c.id === id2))));
     }
     else if (d.ptAct === "fit") fitCols(tid, keep);
-    else if (d.ptAct === "even") ch((x) => { x.cols = x.cols.map(() => r1(100 / x.cols.length)); return x; });
+    else if (d.ptAct === "even") ch((x) => { x.cols = NexaTable.evenSizes(x.cols, 0, x.cols.length - 1, { digits: 1, total: 100, keepSum: false }); return x; });  // 공용(nexa-table.js) - 열마다 100 % ÷ 열 수(0.1 반올림 · 나머지는 맞추지 않는다 - 옛 계산 그대로)
     else if (d.ptAct === "del") changeTable(tid, () => null);
     else if (d.ptAct === "even-rows") evenRows(tid, keep);
     else if (d.ptAct === "to-text") tableToText(tid);
