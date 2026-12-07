@@ -646,7 +646,30 @@ def main():
             sys.exit(f"덱이 이미 있다: {dst} - 다른 이름을 주거나 --force")
         deck = to_deck(doc, a.deck, out, a.title)
         DECKS.mkdir(parents=True, exist_ok=True)
-        dst.write_text(json.dumps(deck, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
+        text = json.dumps(deck, ensure_ascii=False, indent=1) + "\n"
+        if dst.exists():
+            # --force 로 있는 덱을 덮는다 - 전에는 백업도 원장 줄도 없이 덮어, 서버가 꺼져 있으면 직전 상태(사람이 고친 것)를 되살릴 길이 없었다.
+            # 직전 판을 .history 에 남기고 원장에 한 줄 적는다(편집기 기록 탭에서 되돌릴 수 있다)
+            import shutil
+            import ledger
+            h = DECKS / ".history" / a.deck
+            h.mkdir(parents=True, exist_ok=True)
+            name = ledger.backup_name(h, "-import")
+            shutil.copy2(dst, h / name)
+            data = dst.read_bytes()
+            before = {**ledger.meta(dst, data), "backup": name}
+            try:
+                old_obj = json.loads(data.decode("utf-8"))
+            except ValueError:
+                old_obj = None
+            ledger.atomic_write(dst, text)
+            try:
+                ledger.record(a.deck, old_obj, before, deck, ledger.meta(dst), "external", "exact", "import",
+                              {"note": ("import_pptx --deck --force · " + src.name)[:200]})
+            except Exception as e:  # noqa: BLE001
+                print(f"경고: 변경 원장을 쓰지 못했다 - {e}", file=sys.stderr)
+        else:
+            dst.write_text(text, encoding="utf-8", newline="\n")
         nel = sum(len(s["elements"]) for s in deck["slides"])
         if a.json:
             print(json.dumps({"ok": True, "deck": a.deck, "path": _rel(dst), "slides": len(deck["slides"]), "elements": nel}, ensure_ascii=False))

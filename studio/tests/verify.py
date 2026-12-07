@@ -7,7 +7,7 @@
     quick = pycompile(바뀐 .py, 경고도 실패) · nodecheck(바뀐 .js) · parity(check_parity -W example) · runall-quick(브라우저 없이 도는 빠른 묶음)
     full  = pycompile · nodecheck · parity · runall(기본 묶음 전체 - 빠른 묶음 포함) · regress(engine_regress - 등록된 작업 공간 덱의 PPTX XML 이 main 과 같은가)
 - 결과 넷: PASS · FAIL · SKIP(판정 불가 - 통과가 아니다, 이유를 메모에) · TIMEOUT(상한 초과 → 그 단계의 프로세스 트리만 끈다).
-  상한 = 이력 중앙값(최근 3회) × 3(최소 120초 · 최대 3600초), 이력이 없으면 단계별 기본값. testlock 을 기다린 시간('== 대기' 줄)은 상한에서 뺀다.
+  상한 = 이력 중앙값(최근 3회) × 3(최소 120초 · 최대 3600초 - runall 은 5400초: 묶음이 76개로 늘어 실제 소요가 3300~3400초라 3600초 상한에 닿아 끊겼다 2026-12-08), 이력이 없으면 단계별 기본값. testlock 을 기다린 시간('== 대기' 줄)은 상한에서 뺀다.
 - 출력: <공용 루트>/out/verify/<시각>/summary.md(단계가 끝날 때마다 덧붙임 · FAIL/TIMEOUT 아래 첫 오류 5줄) · <단계>.log · out/verify/history.tsv.
   표준 출력에는 요약 표만. 종료 코드 = 실패 단계 수(FAIL + TIMEOUT). 진행은 작업판(studio/devboard.py → out/status/now.md)에.
 - 시험용: 환경 변수 NEXA_VERIFY_INJECT="parity=fail,pycompile=sleep:30" - 그 단계를 일부러 실패시키거나 늦춘다(verify 자체 점검, 체크리스트 5).
@@ -245,7 +245,7 @@ def main():
     for k, (name, argv) in enumerate(steps):
         devboard.event("step", bid, prog=f"{k + 1}/{len(steps)}", note=name, eta=int(eta(k)))
         med = hist.median(a.level, name)
-        limit = lim_env.get(name) or (min(3600, max(120, med * 3)) if med else DEFAULT_LIMIT[name])
+        limit = lim_env.get(name) or (min(5400 if name == "runall" else 3600, max(120, med * 3)) if med else DEFAULT_LIMIT[name])
         log = out / f"{name}.log"
         if name in ("pycompile", "nodecheck"):
             files = changed(".py" if name == "pycompile" else ".js")
