@@ -100,8 +100,8 @@
   }
   /** 도형 속성 칸 → 모형. 처리했으면 true(drawChange 가 여기서 끝낸다) */
   function shapeChange(k, t) {
-    if (k === "shape") {  // 닫힌 도형끼리 · 선끼리만 바꾼다(필드가 다르다)
-      drawEdit((d) => { const L = ["line", "arrow"], C = ["rect", "round", "ellipse"], now = L.includes(d.shape) ? L : C; if (now.includes(t.value)) d.shape = t.value; if (d.shape === "ellipse") delete d.radius; if (d.shape !== "arrow") delete d.head; });  // 화살 머리(head)는 화살표만 - 선으로 바꾸면 지운다(sheet_doc 검사)
+    if (k === "shape") {  // 닫힌 도형끼리 · 선끼리만 바꾼다(필드가 다르다) - 규칙은 공용(NexaShape.swapShape: 타원이면 radius · 화살표가 아니면 head 를 지운다 - sheet_doc 검사)
+      drawEdit((d) => { const n = NexaShape.swapShape(d, t.value); if (n === d) return; for (const x of Object.keys(d)) delete d[x]; Object.assign(d, n); });
       return true;
     }
     if (k === "flip") { drawEdit((d) => { if (t.checked) d.flip = true; else delete d.flip; }); return true; }

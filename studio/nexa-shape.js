@@ -24,7 +24,12 @@
 //       채움 = 색(글) 또는 그라데이션 { gradient: { angle, stops: [색, 색, …] | [[위치, 색], …] } }(세 화면 같은 표기 - 슬라이드 fill · shape_style.py)
 //       ftype "grad" = 지금 색에서 시작하는 두 색 그라데이션으로 · g1/g2 = 시작/끝 색 · gangle = 방향(도 · 0 = 왼→오 · 90 = 위→아래) · 색을 고르면(fill) 단색으로 돌아간다
 //   NexaShape.menu(o, a)              → 개체 오른쪽 메뉴의 항목(두 화면 같은 순서 - 아래 menu 주석)
-//   NexaShape.bind(host, a)           → host 안의 칸을 연결. a = { target(el) → 도형 id | null · get(id) → 도형 · set(id, fn) 저장(fn(도형) → 새 도형) · color(c) → CSS 색 · groups(key) → 색 창의 테마 색 묶음 }
+//   NexaShape.bind(host, a)           → host 안의 칸을 연결. a = { target(el) → 도형 id | null · get(id) → 도형 · set(id, fn) 저장(fn(도형) → 새 도형) · color(c) → CSS 색 · groups(key) → 색 창의 테마 색 묶음
+  //       · shapeGroups: 도형 바꾸기(shape 칸 - select) 무리 [[이름…], …] - 없으면 SWAP_GROUPS }
+  //   NexaShape.swapShape(o, to, groups) → 도형 종류를 바꾼 새 도형(순수 함수 - 못 바꾸면 o 그대로). groups = 같이 바꿀 수 있는 무리(없으면 SWAP_GROUPS = 선 · 화살표 / 사각형 · 둥근 사각형 · 타원)
+  //       · 지금 종류(없으면 rect)와 같은 무리 안의 이름으로만 · 선(LINES)과 선 아닌 것은 무리를 어떻게 넘겨도 서로 바꾸지 않는다(채움 · 회전 · 그림자 · 글 키가 다르다)
+  //       · 같은 종류 · 모르는 이름 · 그림(canBorder) → o 그대로 · 바꾼 뒤 새 종류가 못 갖는 키를 지운다: radius(rect · round 만) · head(arrow 만) - page_doc · sheet_doc 검사와 같은 규칙
+  //       · apply(o, "shape", 이름) = swapShape(o, 이름)(기본 무리) - apply 의 인자는 그대로 두고 무리는 부르는 쪽 자료라 따로 받는다
 //
 //   규칙(두 화면 공통): 색은 "#RRGGBB" 또는 "#RRGGBBAA"(끝 두 자리 = 불투명도 - 투명도 칸이 고친다) · 색을 바꿔도 투명도는 남는다 · 선 색 기본 = 검정(#333333 - 필드 없음)
 //   · 회전 = 도(시계 방향 · 0 이면 필드 삭제) · 모서리 = 짧은 변의 반까지 · 그림자 = true | {blur, dx, dy, color, alpha}(끄면 필드 삭제 · 켜져 있을 때 '있음'을 다시 눌러도 값은 남는다) · 선·화살표에는 채움 · 회전 · 모서리 · 그림자가 없고 선을 없앨 수 없다
@@ -32,6 +37,8 @@
 (function (root) {
   "use strict";
   const LINES = ["line", "arrow"], CLOSED = ["rect", "round", "ellipse"];
+  /** 도형 바꾸기의 기본 무리(시트 도형) - 페이지는 괄호 무리를 더해 넘긴다 */
+  const SWAP_GROUPS = [LINES, CLOSED];
   /** 화살 머리 방향(키 없음 = end) - 슬라이드 화살표 head · page-render.js objectSvg · shape_style.ARROW_HEADS 와 같은 값 */
   const HEADS = ["none", "start", "end", "both"];
   const HEX = /^#([0-9a-f]{6})([0-9a-f]{2})?$/i;
@@ -70,8 +77,20 @@
     return { angle: isFinite(a) ? ((a % 360) + 360) % 360 : 0, colors, raw };
   }
 
+  /** 도형 종류를 바꾼 새 도형 - 같은 무리 안에서만(못 바꾸면 o 그대로) · 새 종류가 못 갖는 키(radius · head)를 지운다 */
+  function swapShape(o, to, groups) {
+    if (!o || canBorder(o) || typeof to !== "string" || to === o.shape) return o;
+    const cur = o.shape || "rect", g = (Array.isArray(groups) ? groups : SWAP_GROUPS).find((x) => Array.isArray(x) && x.includes(cur));
+    if (!g || !g.includes(to) || LINES.includes(cur) !== LINES.includes(to)) return o;
+    const y = { ...o, shape: to };
+    if (to !== "rect" && to !== "round") delete y.radius;  // 모서리 - 사각형 · 둥근 사각형만(page_doc · sheet_doc radius 검사)
+    if (to !== "arrow") delete y.head;  // 화살 머리 - 화살표만(page_doc · sheet_doc head 검사)
+    return y;
+  }
+
   /** 고친 새 도형 - 못 고치는 값이면 그대로 돌려준다 */
   function apply(o, key, value) {
+    if (key === "shape") return swapShape(o, value);  // 도형 바꾸기 - 기본 무리(무리를 넘기려면 swapShape)
     const y = { ...o }, lined = isLine(o), ln = lineOf(o);
     const setLine = (fn) => { if (ln === null) return y; const l = { ...ln }; fn(l); if (Object.keys(l).length) y.line = l; else delete y.line; return y; };
     if (key === "fill") {  // "" = 없음 · 색을 바꿔도 투명도는 남긴다
@@ -198,7 +217,9 @@
    *       no [칸…] 숨길 칸 · only [칸…] 이 칸만(칸 이름 = fill · falpha · line(선 · 선 색 · 굵기 묶음) · lalpha · head(화살 머리) · rot · radius · shadow · border(그림 테두리 묶음)) - 화면 고유 칸을 사이에 끼울 때 나눠 부른다
    *       kind "image" = 그림 칸(테두리 → 테두리 색 → 테두리 굵기 → 굵기(pt) → 테두리 투명도 → 그림자 → 효과 → 효과 세기 → 자르기)만 - 도형 칸(채움 · 선 · 모서리)은 내지 않는다(no · only 의 칸 이름 border · shadow · effect · crop)
    *         · 켤 때만 나오는 그림 칸 - opacity(투명도 % · 자르기 뒤 - opt.opacity true) · alt(대체 텍스트 · 맨 끝 - opt.alt true) · only 에 적어도 나온다(no 가 이긴다)
-   *  o.fillOther = 공용 모형으로 못 옮긴 채움(그라데이션 등)이 있다 - '없음' 대신 꺼진 '그라데이션' 단추가 켜진 것으로 보인다 */
+   *  o.fillOther = 공용 모형으로 못 옮긴 채움(그라데이션 등)이 있다 - '없음' 대신 꺼진 '그라데이션' 단추가 켜진 것으로 보인다
+   *  opt.shape = [[이름, 보이는 글]…] 을 넘길 때만 맨 앞에 '모양' 칸(select data-ns="shape" · 칸 이름 shape) - 지금 도형과 같은 무리(opt.shapeGroups · 없으면 SWAP_GROUPS)만 보이고
+   *       바꿀 것이 없으면 내지 않는다 · bind 의 a.shapeGroups 를 같은 무리로 준다. opt.shape 가 없으면 전과 같은 글 */
   function rows(o, opt = {}) {
     if (opt.kind === "image") return imageRows(o, opt);
     const lined = isLine(o), closed = CLOSED.includes(o.shape), ln = lineOf(o), unit = opt.unit === "px" ? "px" : "mm", lwUnit = opt.lwUnit || "pt", lw0 = opt.lw0 === undefined ? 1 : +opt.lw0;  // lw0 = 굵기를 적지 않았을 때의 값(슬라이드 선·화살표는 2px)
@@ -208,6 +229,10 @@
     const lcs = [["", "검정"], ...(opt.tokens || []), ["#999999", "회색"]];
     const defRadius = o.shape === "round" ? (unit === "px" ? Math.round(Math.min(+o.w || 0, +o.h || 0) / 6) : r1(Math.min(+o.w || 0, +o.h || 0) / 6)) : 0;
     let h = "";
+    if (Array.isArray(opt.shape) && show("shape")) {  // 도형 바꾸기(켤 때만 - 맨 앞) - 지금 도형과 같은 무리(swapShape 로 바꿀 수 있는 것)만 · 시트 '모양' 칸과 같은 라벨 · select
+      const now = o.shape || "rect", list = opt.shape.filter(([v]) => v === now || swapShape(o, v, opt.shapeGroups) !== o);
+      if (list.length > 1) h += `<label>모양</label><select data-ns="shape">${list.map(([v, l]) => `<option value="${esc(v)}"${v === now ? " selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
+    }
     const sw = (c) => `<i style="display:inline-block;width:10px;height:10px;border:1px solid #999;vertical-align:-1px;background:${HEX.test(c) ? esc(c) : "transparent"}"></i> `;
     if (closed && show("fill")) h += `<label>채움</label>${more(seg("fill", withNow(fills, fillNow), other ? "\u0000" : fillNow).replace(/<\/div>$/, o.fillOther ? `<button type="button" class="on" disabled title="그라데이션·투명도 채움 - 색을 고르면 단색으로 바뀐다">그라데이션</button></div>`
       : `<button type="button" data-ns="ftype" data-v="grad" class="${grad ? "on" : ""}" title="두 색 그라데이션 채움 - 색을 고르면 단색으로 돌아간다">그라데이션</button></div>`), "fill", other ? "" : o.fill)}`;
@@ -311,7 +336,7 @@
 
   /** host 안의 칸 연결 - 단추(data-ns + data-v)는 누를 때, 숫자 칸 · 글 칸(data-ns)은 값이 바뀔 때(change), [색…](data-ns-more)은 공용 색 고르기 창 */
   function bind(host, a) {
-    const run = (el, key, value) => { const id = a.target(el); if (id == null) return; a.set(id, (o) => apply(o, key, value)); };
+    const run = (el, key, value) => { const id = a.target(el); if (id == null) return; a.set(id, (o) => (key === "shape" ? swapShape(o, value, a.shapeGroups) : apply(o, key, value))); };  // 도형 바꾸기는 부르는 쪽 무리로
     host.addEventListener("click", (e) => {
       const m = e.target.closest && e.target.closest("[data-ns-more]");
       if (m && host.contains(m) && root.NexaColor) {
@@ -324,13 +349,14 @@
       e.stopPropagation(); run(b, b.dataset.ns, b.dataset.v);
     }, true);  // 먼저 받는다 - 화면의 옆 패널 처리기가 패널을 다시 그리기 전에
     host.addEventListener("change", (e) => {
-      const i = e.target; if (!i || !i.dataset || !i.dataset.ns || i.tagName !== "INPUT" || !host.contains(i)) return;
+      const i = e.target; if (!i || !i.dataset || !i.dataset.ns || (i.tagName !== "INPUT" && i.tagName !== "SELECT") || !host.contains(i)) return;
       e.stopPropagation();
+      if (i.tagName === "SELECT") return run(i, i.dataset.ns, i.value);  // 고르기 칸(도형 바꾸기 shape)
       if (i.type === "text") return run(i, i.dataset.ns, i.value);  // 글 칸(대체 텍스트) - 비운 것도 넘긴다(키 삭제)
       if (i.value === "" || !isFinite(+i.value)) return;
       run(i, i.dataset.ns, i.value);
     }, true);
   }
 
-  root.NexaShape = { LINES, CLOSED, HEADS, SHADOW_DEF, isLine, base6, alphaPct, alphaHex, gradOf, canBorder, borderOf, shadowOf, apply, rows, menu, bind };
+  root.NexaShape = { LINES, CLOSED, SWAP_GROUPS, HEADS, swapShape, SHADOW_DEF, isLine, base6, alphaPct, alphaHex, gradOf, canBorder, borderOf, shadowOf, apply, rows, menu, bind };
 })(typeof window !== "undefined" ? window : globalThis);

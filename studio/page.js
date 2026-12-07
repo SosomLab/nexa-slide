@@ -1834,6 +1834,9 @@
       { label: "단 나누기(다음 단으로)", disabled: now < 2 || i < 0, act: () => insertBreak("column") }, { label: "문서 전체의 단 수…(쪽 설정)", act: pageSetup }]);
   }
   const SHAPES = [["rect", "사각형"], ["round", "둥근 사각형"], ["ellipse", "타원"], ["line", "선"], ["arrow", "화살표"], ["bracket-l", "대괄호 ["], ["bracket-r", "대괄호 ]"], ["brace-l", "중괄호 {"], ["brace-r", "중괄호 }"]];
+  /** 도형 바꾸기 무리(속성 칸 '모양' - 공용 NexaShape.swapShape) - 닫힌 도형 3종 / 선 2종 / 괄호 4종(page_doc 검사 · objectSvg 가 넷 다 같은 키를 쓴다 - 채움은 그리지 않음 · 글 · 회전 · 그림자 허용).
+   *  어느 무리도 글(blocks)을 갖는 종류와 못 갖는 종류(선)를 섞지 않아 글이 든 도형을 바꿔도 글은 남는다 */
+  const SHAPE_GROUPS = [["rect", "round", "ellipse"], ["line", "arrow"], ["bracket-l", "bracket-r", "brace-l", "brace-r"]];
   function insertObj(shape, text) {
     if (!geo) return;
     const paras = blocks().filter((b) => b.type === "p"), s = ed.selection(); if (!paras.length) { toast("문단이 하나는 있어야 도형을 넣을 수 있습니다"); return; }
@@ -1948,6 +1951,7 @@
       target: (el) => { const po = el.closest("[data-po]"); return po ? po.dataset.po : null; },
       set: (id, fn) => { changeObj(id, fn); renderProps(true); },
       color: (c) => ctx.color(c), groups: (k) => (k === "lc" ? { "테마 색": ["accent", "ink", "muted"] } : {}),
+      shapeGroups: SHAPE_GROUPS,  // 도형 바꾸기(모양 칸) - 무리는 위 SHAPE_GROUPS · 실행 취소 한 단계(changeObj)
     });
   }
   function bindObjects() {
@@ -2108,7 +2112,7 @@
       h += `<div class="sec"><h3>${Array.isArray(o.blocks) ? "글 상자 · " : "도형 · "}${esc(name)}</h3><div class="pp" data-po="${esc(o.id)}">
         <label>가로 위치</label>${num("x", r1(o.x))}<label>세로 위치</label>${num("y", r1(o.y))}<label>너비</label>${num("w", r1(o.w))}<label>높이</label>${num("h", r1(o.h))}
         <label>기준</label><div>${o.rel === "para" ? "문단(문단을 따라 움직임)" : "쪽"} <span class="hint">· mm</span></div>
-        ${NexaShape.rows(o, { unit: "mm", tokens: [["accent", "강조"]] })}
+        ${NexaShape.rows(o, { unit: "mm", tokens: [["accent", "강조"]], shape: SHAPES, shapeGroups: SHAPE_GROUPS })}
         <label>순서</label>${seg("po-z", [["", "글 앞"], ["behind", "글 뒤"]], o.z === "behind" ? "behind" : "")}
         <div class="full"><button class="chip sm" data-po-more="1">더 보기(메뉴)…</button> <button class="chip sm" data-po-del="1">지우기</button></div></div></div>`;
     } else if (pb && pb.type === "image") {
