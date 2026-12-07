@@ -84,18 +84,27 @@ eq("pick 더하기 · 빼기(Shift · Ctrl) - 없으면 끝에 더함 · 있으�
   eq("resizeEdges 격자 변 - e (+10) → 오른쪽 변 123 → 120 · nw (-5,-5) → 왼쪽 위 (8,16) · place 없으면 그대로 (+10)",
      [O.resizeEdges(s, "e", 10, 0, { place: P8, min: 4 }), O.resizeEdges(s, "nw", -5, -5, { place: P8, min: 4 }), O.resizeEdges(s, "e", 10, 0, { min: 4 })],
      [{ x: 13, y: 21, w: 107, h: 50 }, { x: 8, y: 16, w: 105, h: 55 }, { x: 13, y: 21, w: 110, h: 50 }]);
-  eq("resizeEdges 그림(by w) - 모서리 se 너비 120 → 높이 60(너비 기준) · ne 는 아래 변 고정(y -10) · 변 e 는 비율 없음 · keep 없으면(Shift) 자유",
-     [O.resizeEdges(b, "se", 20, 0, { keep: true, by: "w", min: 4 }), O.resizeEdges(b, "ne", 20, 7, { keep: true, by: "w", min: 4 }), O.resizeEdges(b, "e", 20, 9, { keep: true, by: "w", min: 4 }), O.resizeEdges(b, "se", 20, 5, { keep: false, by: "w", min: 4 })],
-     [{ x: 0, y: 0, w: 120, h: 60 }, { x: 0, y: -10, w: 120, h: 60 }, { x: 0, y: 0, w: 120, h: 50 }, { x: 0, y: 0, w: 120, h: 55 }]);
+  // 그림 모서리 비율 = 더 많이 끈 쪽(사용자 결정 2026-12-07 · c961a07 - by 옵션 없앰 · 시트 · 페이지와 같다) - 세로로 더 끌면 높이 기준(옛 너비 기준이면 104×52)
+  eq("resizeEdges 그림(keep · 모서리) - se (+20,0) → 120×60 · se (+4,+30) 세로로 더 → 160×80(높이 기준) · ne 는 아래 변 고정(y -10) · 변 e(keep 없음 - 부르는 쪽이 모서리에서만 keep) · Shift 면 자유",
+     [O.resizeEdges(b, "se", 20, 0, { keep: true, min: 4 }), O.resizeEdges(b, "se", 4, 30, { keep: true, min: 4 }), O.resizeEdges(b, "ne", 20, 7, { keep: true, min: 4 }), O.resizeEdges(b, "e", 20, 9, { keep: false, min: 4 }), O.resizeEdges(b, "se", 20, 5, { keep: false, min: 4 })],
+     [{ x: 0, y: 0, w: 120, h: 60 }, { x: 0, y: 0, w: 160, h: 80 }, { x: 0, y: -10, w: 120, h: 60 }, { x: 0, y: 0, w: 120, h: 50 }, { x: 0, y: 0, w: 120, h: 55 }]);
   eq("resizeEdges 도형 Shift(keep · by 없음) - resize 의 비율 유지와 같다(se +100 → 300×150) · 격자 place 는 비율 계산이 덮는다",
      [O.resizeEdges(r0, "se", 100, 0, { keep: true, min: 4 }), O.resizeEdges(r0, "se", 100, 0, { keep: true, place: P8, min: 4 })], [{ x: 100, y: 50, w: 300, h: 150 }, { x: 100, y: 50, w: 300, h: 150 }]);
   { const R4 = (r) => ({ x: Math.round(Math.min(r.x, r.x + r.w - 4)), y: Math.round(Math.min(r.y, r.y + r.h - 4)), w: Math.round(Math.max(4, r.w)), h: Math.round(Math.max(4, r.h)) });
     eq("resizeEdges 돌린 요소(rot 90 · 30) - resizeRot 결과를 반올림한 것과 같고 격자 place 는 쓰지 않는다 · 그림 모서리는 keep",
-       [O.resizeEdges(s, "se", 30, 10, { rot: 90, place: P8, min: 4 }), O.resizeEdges(s, "e", 17, 3, { rot: 30, min: 4 }), O.resizeEdges(b, "se", 30, 10, { rot: 90, keep: true, by: "w", min: 4 })],
+       [O.resizeEdges(s, "se", 30, 10, { rot: 90, place: P8, min: 4 }), O.resizeEdges(s, "e", 17, 3, { rot: 30, min: 4 }), O.resizeEdges(b, "se", 30, 10, { rot: 90, keep: true, min: 4 })],
        [R4(O.resizeRot(s, "se", 30, 10, 90, { keep: false, min: 4 })), R4(O.resizeRot(s, "e", 17, 3, 30, { keep: false, min: 4 })), R4(O.resizeRot(b, "se", 30, 10, 90, { keep: true, min: 4 }))]); }
   eq("resizeEdges 최소 4 - se 로 크게 줄이면 4×4(왼쪽 위 기준이 아니라 끈 쪽으로 · 옛 식 그대로) · nw 로 줄이면 오른쪽 아래 고정 · min 없으면 1",
      [O.resizeEdges({ x: 10, y: 10, w: 20, h: 20 }, "se", -100, -100, { min: 4 }), O.resizeEdges({ x: 10, y: 10, w: 20, h: 20 }, "nw", 100, 100, { min: 4 }), O.resizeEdges({ x: 10, y: 10, w: 20, h: 20 }, "e", -100, 0)],
-     [{ x: -74, y: -74, w: 4, h: 4 }, { x: 26, y: 26, w: 4, h: 4 }, { x: -71, y: 10, w: 1, h: 20 }]); }
+     [{ x: -74, y: -74, w: 4, h: 4 }, { x: 26, y: 26, w: 4, h: 4 }, { x: -71, y: 10, w: 1, h: 20 }]);
+  // 끈 변 격자 맞춤(c961a07 snapEdges - 시트 · 페이지 attach 크기 조절 · 반대쪽 변은 그대로 · 축 이름을 place 에 넘김 · 좌표 공간 어긋남 off 는 부르는 쪽)
+  eq("snapEdges - se 오른쪽 113 → 112 · 아래 71 → 72 · nw 왼쪽 13 → 16 · 위 21 → 24(오른쪽 아래 고정) · e 는 오른쪽만",
+     [O.snapEdges(s, "se", P8, 1), O.snapEdges(s, "nw", P8, 1), O.snapEdges(s, "e", P8, 1)],
+     [{ x: 13, y: 21, w: 99, h: 51 }, { x: 16, y: 24, w: 97, h: 47 }, { x: 13, y: 21, w: 99, h: 50 }]);
+  eq("snapEdges 최소 - 맞춘 변이 반대쪽을 넘으면 min 만큼 띄움(nw 3×3 → 2×2) · place 가 축(x/y)을 받는다(x 만 0 으로 → 너비 min 4) · 좌표 공간 어긋남(+2,+3)을 더해 맞추고 뺌",
+     [O.snapEdges({ x: 13, y: 21, w: 3, h: 3 }, "nw", P8, 2), O.snapEdges({ x: 10, y: 10, w: 20, h: 20 }, "se", (v, ax) => (ax === "x" ? 0 : v), 4),
+      O.snapEdges(s, "se", (v, ax) => P8(v + (ax === "x" ? 2 : 3)) - (ax === "x" ? 2 : 3), 1)],
+     [{ x: 14, y: 22, w: 2, h: 2 }, { x: 10, y: 10, w: 4, h: 20 }, { x: 13, y: 21, w: 97, h: 48 }]); }
 eq("손잡이 8방향", O.HANDLES.length, 8);
 console.log(`RESULT ${fail ? "FAIL" : "PASS"} ${n - fail}/${n}`);
 process.exit(fail ? 1 : 0);

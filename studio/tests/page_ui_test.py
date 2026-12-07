@@ -656,9 +656,10 @@ OBJ2_PROBE = [
     ("Ctrl+D - 복제(+5mm) · 새 것이 골라짐",
      "const o=O()[0]; await key('d',{ctrlKey:true}); const c=O()[1];"
      "return O().length===2&&c.id!==o.id&&Math.abs(c.x-o.x-5)<0.01&&Math.abs(c.y-o.y-5)<0.01&&sels().length===1&&sels()[0]===c.id||JSON.stringify([O(),sels()])"),
-    ("Shift+누르기 - 둘 다 고름 · 같이 끌기(+10mm)",
+    # 격자 1mm(c961a07 · 사용자 결정 2026-12-07 ③) - 누른 개체(b)가 종이 기준 정수 mm 에 붙고 둘이 같은 만큼 움직인다(옛 기대 = 둘 다 +10 ±0.3)
+    ("Shift+누르기 - 둘 다 고름 · 같이 끌기(+10mm · 누른 개체가 1mm 격자에)",
      "const a=O()[0], b=O()[1], g=geo(); await down(oe(0),{shiftKey:true}); const n=sels().length; await drag(oe(1), 10*g.mm, 0); const p=O();"
-     "return n===2&&Math.abs(p[0].x-a.x-10)<0.3&&Math.abs(p[1].x-b.x-10)<0.3||JSON.stringify([n,a,b,p])"),
+     "return n===2&&Math.abs(p[1].x-b.x-10)<0.8&&Math.abs(p[1].x-Math.round(p[1].x))<0.01&&Math.abs((p[0].x-a.x)-(p[1].x-b.x))<0.01||JSON.stringify([n,a,b,p])"),
     ("Shift 끌기 - 한 축으로만(가로가 더 크면 세로 0)",
      "const a=O()[0], g=geo(); const ob=oe(1), r=ob.getBoundingClientRect(), cx=r.left+r.width/2, cy=r.top+r.height/2;"
      "ob.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,cancelable:true,button:0,clientX:cx,clientY:cy}));"

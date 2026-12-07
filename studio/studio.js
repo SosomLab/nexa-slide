@@ -860,7 +860,7 @@
       } }]);
   }
   function zorder(k) {
-    const s = slide(), els = selEls(); if (!els.length) return;
+    const s = slide(), els = selEls().filter((x) => !x.locked); if (!els.length) return;  // 잠긴 요소는 뺀다(페이지 개체 · 시트 그림과 같다)
     snapshot();
     // 계산은 공용(nexa-objects.js - 페이지 개체 · 시트 그림과 같은 규칙): 고른 요소끼리의 순서를 지키고, 끝에 막힌 요소는 그대로 둔다
     const all = s.elements.slice(), ord = NexaObjects.reorder(all.map((x) => els.includes(x)), k); els.forEach((x) => delete x.z);
@@ -1994,10 +1994,10 @@
       const k = drag.h === "p1" ? ["x1", "y1"] : ["x2", "y2"];
       el[k[0]] = snap(o[k[0]] + dx, free); el[k[1]] = snap(o[k[1]] + dy, free); Object.assign(el, Render.lineBox(el));
     } else {
-      // 크기 계산은 공용(NexaObjects.resizeEdges): 끈 변을 격자에(Ctrl = 1px) · 그림 = 모서리에서 비율 유지(너비 기준 · Shift 로 풀기) · 도형 = Shift 로 비율 유지 ·
+      // 크기 계산은 공용(NexaObjects.resizeEdges): 끈 변을 격자에(Ctrl = 1px) · 그림 = 모서리에서 비율 유지(더 많이 끈 쪽 기준 · Shift 로 풀기 - 시트 · 페이지와 같다) · 도형 = Shift 로 비율 유지 ·
       // 돌린 요소 = 끈 거리를 요소의 축으로 돌려 계산(반대쪽 모서리가 화면에서 제자리 · 격자 맞춤 없음)
       const pic = el.type === "image" || el.type === "icon", rot0 = ROTATABLE(el) && (+o.rot || 0) % 360 ? +o.rot : 0;
-      Object.assign(el, NexaObjects.resizeEdges({ x: o.x, y: o.y, w: o.w, h: o.h }, drag.h, dx, dy, { place: (v) => snap(v, free), keep: pic ? !e.shiftKey : e.shiftKey, by: pic ? "w" : null, rot: rot0, min: 4 }));
+      Object.assign(el, NexaObjects.resizeEdges({ x: o.x, y: o.y, w: o.w, h: o.h }, drag.h, dx, dy, { place: (v) => snap(v, free), keep: pic ? drag.h.length === 2 && !e.shiftKey : e.shiftKey, rot: rot0, min: 4 }));
       if (el.type === "group" && o.children) {  // 묶음 크기 조절 - 자식 위치·크기를 비율로(글자 크기는 그대로)
         const sx = el.w / (o.w || 1), sy = el.h / (o.h || 1);
         el.children = o.children.map((c) => { const k = clone(c); if (isLine(k)) { k.x1 *= sx; k.x2 *= sx; k.y1 *= sy; k.y2 *= sy; Object.assign(k, Render.lineBox(k)); } else { k.x = Math.round(k.x * sx); k.y = Math.round(k.y * sy); k.w = Math.max(4, Math.round(k.w * sx)); k.h = Math.max(4, Math.round(k.h * sy)); } return k; });
@@ -2209,7 +2209,7 @@
     if (els.length > 1) toast(`요소 ${els.length}개 삭제 (Ctrl+Z 로 되돌리기)`);
   }
   function dupEl(src) {  // src = 붙여넣기(복사한 요소 하나 또는 여러 개), 없으면 지금 선택
-    const s = slide(), list = src ? (Array.isArray(src) ? src : [src]) : selEls(); if (!s || !list.length) return;
+    const s = slide(), list = src ? (Array.isArray(src) ? src : [src]) : selEls().filter((x) => !x.locked); if (!s || !list.length) return;  // 고른 것 복제 - 잠긴 요소는 뺀다(페이지 개체 · 시트 그림과 같다)
     snapshot(); const ids = [];
     for (const el of list) {
       const c = clone(el); c.id = newElId(s); delete c.locked;

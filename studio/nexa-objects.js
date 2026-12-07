@@ -55,17 +55,23 @@
     else { for (let i = 1; i < b.length; i++) if (on[b[i]] && !on[b[i - 1]]) [b[i], b[i - 1]] = [b[i - 1], b[i]]; }
     return b.every((v, i) => v === i) ? null : b;
   }
+  /** 끈 손잡이 쪽 변을 자리(격자 등)에 맞춘다 - r = 이미 계산한 상자, place(v) = 맞춘 값, min = 최소 크기 → { x, y, w, h }(반대쪽 변은 그대로) */
+  function snapEdges(r, handle, place, min) {
+    let x1 = r.x, y1 = r.y, x2 = r.x + r.w, y2 = r.y + r.h;
+    if (handle.includes("w")) x1 = Math.min(place(x1, "x"), x2 - min); if (handle.includes("e")) x2 = Math.max(place(x2, "x"), x1 + min);
+    if (handle.includes("n")) y1 = Math.min(place(y1, "y"), y2 - min); if (handle.includes("s")) y2 = Math.max(place(y2, "y"), y1 + min);
+    return { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
+  }
   /** 변을 자리에 맞추는 크기 조절(슬라이드 규칙) - 끈 손잡이 쪽 변을 opt.place(v)(격자 등 · 없으면 그대로)에 맞춘 뒤 비율 규칙을 얹는다 → 정수 { x, y, w, h }.
-   *  opt.keep = 비율 유지 / opt.by === "w" 면 모서리에서만 · 너비 기준으로 높이를 맞춘다(그림), 아니면 resize 의 keep(도형) /
+   *  opt.keep = 비율 유지(resize 의 keep - 더 많이 끈 쪽 기준 · 자리에 맞추지 않는다) /
    *  opt.rot(도 · 0 아님) = 돌린 개체 - resizeRot 로 계산(자리에 맞추지 않는다 - 축이 기울어 있다) / opt.min = 최소 크기(기본 1) */
   function resizeEdges(s, handle, dx, dy, opt = {}) {
-    const h = handle, place = opt.place || ((v) => v), min = opt.min === undefined ? 1 : opt.min, corner = h.length === 2;
+    const h = handle, place = opt.place || ((v) => v), min = opt.min === undefined ? 1 : opt.min;
     let x1 = s.x, y1 = s.y, x2 = s.x + s.w, y2 = s.y + s.h;
     if (h.includes("w")) x1 = place(s.x + dx); if (h.includes("e")) x2 = place(s.x + s.w + dx);
     if (h.includes("n")) y1 = place(s.y + dy); if (h.includes("s")) y2 = place(s.y + s.h + dy);
-    if (opt.by === "w") { if (opt.keep && corner) { const hh = Math.max(min, x2 - x1) / (s.w / s.h); if (h.includes("n")) y1 = y2 - hh; else y2 = y1 + hh; } }
-    else if (opt.keep && s.w > 0 && s.h > 0) { const r = resize({ x: s.x, y: s.y, w: s.w, h: s.h }, h, dx, dy, { keep: true, min }); x1 = r.x; y1 = r.y; x2 = r.x + r.w; y2 = r.y + r.h; }
-    if (opt.rot) { const r = resizeRot({ x: s.x, y: s.y, w: s.w, h: s.h }, h, dx, dy, opt.rot, { keep: opt.by === "w" ? !!opt.keep && corner : !!opt.keep, min }); x1 = r.x; y1 = r.y; x2 = r.x + r.w; y2 = r.y + r.h; }
+    if (opt.keep && s.w > 0 && s.h > 0) { const r = resize({ x: s.x, y: s.y, w: s.w, h: s.h }, h, dx, dy, { keep: true, min }); x1 = r.x; y1 = r.y; x2 = r.x + r.w; y2 = r.y + r.h; }
+    if (opt.rot) { const r = resizeRot({ x: s.x, y: s.y, w: s.w, h: s.h }, h, dx, dy, opt.rot, { keep: !!opt.keep, min }); x1 = r.x; y1 = r.y; x2 = r.x + r.w; y2 = r.y + r.h; }
     return { x: Math.round(Math.min(x1, x2 - min)), y: Math.round(Math.min(y1, y2 - min)), w: Math.round(Math.max(min, x2 - x1)), h: Math.round(Math.max(min, y2 - y1)) };
   }
   /** 눌러 고르기 - 지금 고른 것(sel)에서 id 를 눌렀을 때의 새 선택. add(Shift · Ctrl 누름) = 더하거나 뺀다 /
@@ -215,6 +221,7 @@
       const ids = (handle ? [id] : sel).filter((x) => !rules(x).locked); if (!ids.length) return;
       e.preventDefault(); if (doc.activeElement && doc.activeElement.blur && !o.keepFocus) doc.activeElement.blur();
       drag = { hit: id, ids, handle, x: e.clientX, y: e.clientY, start: new Map(ids.map((x) => [x, o.rect(x)])), anchor: o.place ? (o.box ? o.box(id) : o.rect(id)) : null, moved: false, last: null };
+      if (o.place && handle) { const b = o.box ? o.box(id) : null, r0 = drag.start.get(id); drag.off = b && r0 ? { x: b.x - r0.x, y: b.y - r0.y } : { x: 0, y: 0 }; }  // 격자는 o.box 의 좌표 공간(없으면 rect)
       for (const t of ["pointermove", "mousemove"]) win.addEventListener(t, onMove);
       for (const t of ["pointerup", "mouseup"]) win.addEventListener(t, onUp);
     }
@@ -225,7 +232,11 @@
       if (drag.handle) {
         const id = drag.ids[0], r = rules(id), corner = drag.handle.length === 2;
         const keep = r.ratio === "keep" ? corner && !e.shiftKey : r.ratio === "shift" ? e.shiftKey : false;  // 그림(keep) = 모서리에서만 비율 유지 · 변은 한쪽만
-        return [{ id, rect: resizeRot(drag.start.get(id), drag.handle, dx, dy, +r.rot || 0, { keep, line: !!r.line, min: r.line ? 0 : r.min === undefined ? 1 : r.min }) }];
+        const min = r.line ? 0 : r.min === undefined ? 1 : r.min, rot = +r.rot || 0;
+        let rect = resizeRot(drag.start.get(id), drag.handle, dx, dy, rot, { keep, line: !!r.line, min });
+        // 격자(o.place)가 있으면 끈 변을 격자에(Ctrl = 풀기) - 비율 유지 · 선 · 돌린 개체는 맞추지 않는다(슬라이드와 같은 규칙)
+        if (o.place && !keep && !r.line && !(rot % 360)) { const fr = e.ctrlKey || e.metaKey, off = drag.off || { x: 0, y: 0 }; rect = snapEdges(rect, drag.handle, (v, ax) => o.place(v + off[ax], fr) - off[ax], min); }
+        return [{ id, rect }];
       }
       const free = e.ctrlKey || e.metaKey;
       if (o.guides && !free) {  // 안내선·붙음(슬라이드의 스마트 가이드와 같은 규칙) - 움직이는 (묶음) 상자의 왼쪽·가운데·오른쪽(위·가운데·아래)을 목표선에 · Ctrl = 붙지 않음 · Shift 로 잠근 축은 그대로
@@ -280,6 +291,6 @@
     };
   }
 
-  root.NexaObjects = { HANDLES, snap, axisLock, inBox, bounds, align, distribute, reorder, moveBy, keyCmd, pick, marquee, marqueePick, nudge, resize, resizeRot, resizeEdges, guideSnap, attach, rotAngle, rotator };
+  root.NexaObjects = { HANDLES, snap, axisLock, inBox, bounds, align, distribute, reorder, moveBy, keyCmd, pick, marquee, marqueePick, nudge, resize, resizeRot, resizeEdges, snapEdges, guideSnap, attach, rotAngle, rotator };
   if (typeof module !== "undefined" && module.exports) module.exports = root.NexaObjects;
 })(typeof window !== "undefined" ? window : globalThis);
