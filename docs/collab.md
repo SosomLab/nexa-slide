@@ -39,6 +39,15 @@
   - 전에는 `save_deck` 이 저장 직전의 버전을 기준으로 보냈다. 그래서 AI 가 사본을 고치는 사이 사람이 저장한 내용이 409 없이 사라졌다.
   - 이제 `draft_deck` 이 사본을 만든 때의 버전을 `out/.studio/draft-<덱>.base` 에 남기고(`draft_deck.py` 74행), `save_deck --from <사본>` 이 그 값을 보낸다(`save_deck.py` 44행).
   - 그 사이 사람이 저장했으면 409 로 멈추고, 세션은 사본을 다시 만들어 사람의 변경 위에 고친다.
+- **고친 결함 — 요청 때 읽은 옛 내용으로 AI 가 저장해 사람의 글을 되돌리던 것(0.25.168 · 2026-12-07 사고 · 원장 req-mrp)**
+  - 사본의 기준 버전이 지금 판과 같으면 병합이 돌지 않아, AI 가 요청 때 읽어 둔 내용으로 저장하면 그 사이 사람이 고친 곳이 옛 값으로 돌아갔다.
+  - **서버 보호**(`server._human_since` · `_guard_human`): AI 저장(origin=claude · save · force 아님)과 출처가 AI 로 추정되는 직접 쓰기(`detect`)마다 원장에서 '보낸 내용이 나온 때 뒤의 사람(editor) 저장'을 찾는다. 기준 = ① 요청 id(`r<YYYYMMDDHHMMSS…>`) 시각보다 늦은 줄 ② 보낸 문서의 `updated` 와 같은 `after.updated` 를 가진 원장 줄의 다음 줄부터. 항목 없는 편집기 저장(quiet)도 사람 저장이다.
+  - 찾으면 그 첫 사람 저장 직전 백업을 기준본으로 3-way 병합 - 같은 곳은 사람이 이기고, 사람이 지운 항목은 AI 가 고쳤어도 지운 채(`deckmerge.merge3(keep_delete="theirs")`). 시트에서 사람이 행 · 열을 넣거나 지웠으면 기준본 · 보낸 문서를 원장 replay.struct 만큼 옮긴 뒤 합친다. 직접 쓰기는 합친 내용으로 파일을 다시 쓰고 원래 내용은 `-raw` 백업.
+  - 기준 백업이 없으면 덮지 않고 409 `guard-no-base`(save_deck 종료 코드 2) - 세션은 사본을 다시 만든다. 출처를 모르는 밖의 쓰기(external)는 건드리지 않는다.
+  - 편집기: 요청을 보내기 전에 편집을 끝내고 저장(공용 `beforeSend`) · 슬라이드 글 편집이 끝날 때 지금 문서의 같은 장 · id 요소에 씀 · 페이지 한글 조합 중에는 밖의 저장을 다시 읽지 않음 · 충돌 배너 '밖의 것 다시 읽기' 뒤 Ctrl+Z 한 번 = 버린 내 문서(`history.revive`).
+  - 병합 기준본이 서버 기억에 없으면 원장 `before.ver == base` 의 백업(해시 검증)으로(`_ledger_base` - 재시작 뒤에도 409 없이 병합).
+  - **남은 길**: 제안 받기(prefer ours) · 슬라이드/페이지 '되돌리기'가 force · AI 의 decks 직접 쓰기 권한(`agents/permissions.json` - 결정 대기) · 원장 백업 50개 상한. 밖의 변경을 받은 뒤의 Ctrl+Z 는 '내 편집 되돌리기'라 같은 칸이면 밖 글이 내 편집 전 글로 덮인다(전부터의 세 편집기 공통 의미 - 바꿀지 STATUS 결정 대기).
+  - 시험: `tests/guard_human_test.py` · `human_keep_test.py` · `build_edits_test.py` · `import_force_test.py` · `merge_save_test.py`(10 재시작 · 백업 없음) · `scenarios/guardedit_test.json` · `guardreq_test.json`. 결정 = decisions DP-P64 · P65.
 - 사람이 고치는 곳과 AI 가 고치는 곳이 겹치는지 화면에 미리 보이지 않는다. 요청 카드의 "처리 중"과 범위 상자만 있다.
 
 ## 2. 개발 목표 (사용자 관점)

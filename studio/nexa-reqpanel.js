@@ -38,7 +38,7 @@
       if (o.onRender) o.onRender({ recent, older, list, open: st.reqs.filter((q) => q.status === "open" || q.status === "working").length });
       RQ.afterRender();
     }
-    RQ = root.NexaRequests.create({ api: o.api, toast: o.toast, esc: o.esc, base: o.base, deckId: o.deckId, session: SESS, getReqs: () => st.reqs, setReqs: (l) => { st.reqs = l; },
+    RQ = root.NexaRequests.create({ api: o.api, toast: o.toast, esc: o.esc, base: o.base, deckId: o.deckId, session: SESS, beforeSend: o.beforeSend, getReqs: () => st.reqs, setReqs: (l) => { st.reqs = l; },
       onChange: () => { if (!ready()) return; render(); if (o.onChange) o.onChange(); }, target: o.target, att: { boxes: { tab: "#reqAtt", fu: "#fuAtt" } }, onDeckChanged: o.onDeckChanged });
     const drafts = () => st.reqs.filter((q) => q.status === "draft");
     /** 입력 칸의 글을 요청으로 - now = 바로 보내기(대기로 올리고 세션에 전달) · 아니면 모아 두기(초안 - 막대의 [N개 보내기]로 한꺼번에) */

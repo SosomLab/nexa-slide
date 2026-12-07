@@ -2587,14 +2587,15 @@
   }
 
   // ---------------------------------------------------------------- 시작
-  async function loadDeck() {
+  /** keep = 충돌 배너의 '밖의 것 다시 읽기' - 실행 취소 기록을 비우지 않고 봉인한다(슬라이드·시트와 같다: 버린 내 편집을 Ctrl+Z 로 되살릴 수 있다) */
+  async function loadDeck(keep) {
     if (!S.id) { setStatus("error", "문서 없음"); toast("주소에 ?deck=<문서 id> 가 필요합니다", 6000); return false; }
     // 읽기·실행 취소 정리는 공용 뼈대(nexa-doc.js 의 read · accept - 세 편집기가 같은 기준: 401 = 로그인 · 다른 종류면 그 편집기로)
     const got = await NexaDoc.read({ base: BASE, id: S.id, kind: "page", toast, setStatus, what: "문서를" });
     if (!got) return false;
     const deck = got.deck;
     if (!Array.isArray(deck.blocks) || !deck.blocks.length) deck.blocks = [{ id: "b01", type: "p", runs: [] }];
-    NexaDoc.accept(S, { keep: false });
+    if (keep && S.deck) sealUndo(deckJson()); else NexaDoc.accept(S, { keep: false });
     S.deck = deck; S.version = got.version; S.savedJson = deckJson(); S.dirty = false; S.conflict = false;
     return true;
   }
@@ -2811,7 +2812,7 @@
       { label: "편집기 화면 배치 초기화", act: () => { try { ["nexaPageSide", "nexaPageSideW", "nexaPageRail", "nexaPageRailW"].forEach((k) => localStorage.removeItem(k)); } catch (err) { /* 저장소 없음 */ } location.reload(); } },
     ], { right: true });
     $("#bnMine").onclick = () => save(true);
-    $("#bnTheirs").onclick = async () => { if (await loadDeck()) { banner(false); cur = ed; S.pick = null; layout(); ed.refresh(); decorateAll(); sweepCells(); setStatus("saved", "저장됨"); } };
+    $("#bnTheirs").onclick = async () => { const mine = S.deck ? deckJson() : null; if (await loadDeck(true)) { HIST.revive(mine); toast("밖의 버전을 불러왔습니다(내 편집은 Ctrl+Z 로 복구)", 4000); banner(false); cur = ed; S.pick = null; layout(); ed.refresh(); decorateAll(); sweepCells(); setStatus("saved", "저장됨"); } };
     document.addEventListener("mousedown", (e) => { if (!e.target.closest(".menu")) closeMenu(); });
     window.addEventListener("resize", () => { if (S.zoom === "fit") applyZoom("fit"); else pageLines(); });
     $("#selZoom").onchange = (e) => applyZoom(e.target.value);

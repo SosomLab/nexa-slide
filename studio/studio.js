@@ -582,6 +582,7 @@
     onChange: (st, changed) => { S.session = st; if (changed && $("#tab-reqs") && $("#tab-reqs").classList.contains("on")) renderReqs(); } });
   const RQ = NexaRequests.create({
     api, toast, esc, base: BASE, deckId: () => S.id, session: SESS,
+    beforeSend: async () => { if (S.editing) endEdit(true); stopSave(); if (S.dirty) await save(); },  // 세션이 지금 화면 내용을 보고 고치게 먼저 저장(시트 · 페이지와 같다)
     getReqs: () => S.reqs, setReqs: (l) => { S.reqs = l; },
     onChange: () => { renderReqs(); if (S.deck) { renderThumbs(); renderMarks(); } },
     onDeckChanged: () => poll(true),  // AI 제안을 받아 덱이 바뀜 - 바로 확인
@@ -3200,7 +3201,7 @@
     $("#railBtn").onclick = toggleRail;
     $("#renderBtn").onclick = doRender;
     api("GET", "/api/session").then((x) => x.ok && renderSession(x.data));
-    $("#bnTheirs").onclick = async () => { S.dirty = false; await reloadExternal("외부 버전을 불러왔습니다(내 편집은 Ctrl+Z 로 복구)"); };
+    $("#bnTheirs").onclick = async () => { const mine = deckJson(); S.dirty = false; await reloadExternal("외부 버전을 불러왔습니다(내 편집은 Ctrl+Z 로 복구)"); HIST.revive(mine); };  // Ctrl+Z 한 번 = 버린 내 문서(세 편집기 같다)
     $("#bnMine").onclick = async () => { S.conflict = false; await save(true); };
     // 모드 바
     $$("#modeSeg [data-mode]").forEach((b) => (b.onclick = () => setMode(b.dataset.mode)));

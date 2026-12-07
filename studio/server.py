@@ -240,7 +240,8 @@ def _meta(p, data, obj=None):
 
 
 def _human_since(i, request, updated):
-    """AI 저장이 바탕으로 삼은 때 뒤에 사람이(편집기) 저장한 원장 줄들 → (줄 목록 - 오래된 것부터, 그 가운데 '판 기준'으로 잡힌 줄 목록).
+    """AI 저장이 바탕으로 삼은 때 뒤에 사람이(편집기) 저장한 원장 줄들 → (줄 목록 - 오래된 것부터, 그 가운데 '판 기준'으로 잡힌 줄 목록,
+    보낸 문서의 판을 남긴 원장 줄의 seq | None - 시트에서 그 뒤의 행·열 작업을 보낸 문서에 옮길 때 쓴다).
     두 기준 중 하나라도 걸리면 '뒤'다(사람의 변경을 넓게 지킨다 - 요청 뒤에 사람이 고친 곳은 AI 가 새로 읽고 다시 써도 사람이 이긴다):
       판 기준   보낸 문서의 updated 를 남긴 원장 줄(after.updated 가 같은 첫 줄)보다 뒤의 줄 - AI 가 옛 내용을 읽어 둔 뒤에 사람이 고친 것.
                 그 줄이 없으면(예전 원장 · 서버 밖에서 쓴 판) updated 시각 + 2초보다 늦은 줄
@@ -271,7 +272,7 @@ def _human_since(i, request, updated):
             by_ver.append(e)
         if v or (t_req is not None and ts > t_req):
             rows.append(e)
-    return rows, by_ver
+    return rows, by_ver, (ent[after_idx].get("seq") if after_idx is not None else None)
 
 
 def _ledger_base(i, v):
@@ -294,15 +295,16 @@ def _ledger_base(i, v):
     return None
 
 
-def _guard_human(i, deck, theirs, request, updated, struct):
+def _guard_human(i, deck, theirs, request, updated, struct, merged=False):
     """AI 저장 보호 - 그 내용이 나온 때(T) 뒤에 사람이 저장한 것이 있으면, 사람의 첫 저장 직전 판(원장 before.backup)을 기준본으로 3-way 병합해
     사람의 변경을 남긴다(같은 곳은 사람이 이긴다). 사본(draft_deck)을 거치지 않은 저장 · 옛 내용을 통째로 보낸 저장 · 요청 뒤에 사람이 고친 요소를
     AI 가 다시 쓴 저장이 모두 여기서 걸린다(base 가 지금 판과 같아 보통의 병합이 돌지 않는 경우 포함).
     → (병합 결과, 충돌 목록, {since, row, kept}) · None(막을 것이 없다) · "no-base"(사람 저장은 있는데 기준 백업이 지워져 합칠 수 없다 -
-    부른 쪽이 덮어쓰지 않고 멈춘다). 사람이 지운 것을 AI 가 고쳤으면 되살리지 않는다(keep_delete)."""
+    부른 쪽이 덮어쓰지 않고 멈춘다). 사람이 지운 것을 AI 가 고쳤으면 되살리지 않는다(keep_delete).
+    merged = 보낸 문서가 이미 지금 파일과 병합됐다(칸이 지금 자리에 있다) - 시트에서 행·열 작업을 보낸 문서에 다시 옮기지 않는다."""
     if not isinstance(theirs, dict):
         return None
-    rows, by_ver = _human_since(i, request, updated)
+    rows, by_ver, ver_seq = _human_since(i, request, updated)
     if not rows:
         return None
 
@@ -324,8 +326,24 @@ def _guard_human(i, deck, theirs, request, updated, struct):
             return None
         bdoc = read(first)
     t = ledger._ts(first)
-    if deck.get("kind") == "sheet" and (struct or any((e.get("replay") or {}).get("struct") for e in ledger.read(i) if ledger._ts(e) >= t)):
-        return None  # 행·열을 넣거나 지운 저장이 끼면 칸이 옮겨져 있다 - 위의 병합 저장(기준판 + struct)에 맡긴다
+    if deck.get("kind") == "sheet":
+        # 사람의 첫 저장부터 지금까지 누가 행·열을 넣거나 지웠으면 기준본(그 전 판)과 보낸 문서의 칸이 지금 파일과 어긋나 있다 -
+        # 같은 작업을 먼저 옮긴 뒤 합쳐야 사람이 고친 셀도 AI 가 고친 셀도 제 칸에 남는다(병합 저장의 struct 처리와 같은 규칙)
+        if struct:
+            return None  # 보낸 쪽도 행·열을 바꿨다 - 서로의 위치를 다시 계산해야 한다(아직 없음). 위의 병합 저장에 맡긴다
+        ent = ledger.read(i)
+        ops = lambda ok: [o for e in ent if ok(e.get("seq") or 0) for o in ((e.get("replay") or {}).get("struct") or [])]  # noqa: E731
+        base_ops = ops(lambda q: q >= (first.get("seq") or 0))
+        if base_ops:
+            if merged:
+                deck_ops = []
+            elif ver_seq is None:
+                return None  # 보낸 문서가 어느 판의 것인지 모른다 - 얼마나 옮길지 알 수 없다
+            else:
+                deck_ops = ops(lambda q: q > ver_seq)
+            bdoc = sheet_struct.apply(bdoc, base_ops)
+            if deck_ops:
+                deck = sheet_struct.apply(deck, deck_ops)
     merged, conflicts = deckmerge.merge3(bdoc, deck, theirs, prefer="theirs", keep_delete="theirs")
     if ledger._same_doc(merged, deck):
         return None  # 보낸 내용이 이미 사람의 변경을 담고 있다
@@ -1420,7 +1438,7 @@ class H(BaseHTTPRequestHandler):
             guard = None  # AI 저장 보호 - 그 내용이 나온 때 뒤에 사람이 저장한 것을 남긴다(사본을 거치지 않았거나 옛 내용으로 통째로 보낸 저장도)
             if origin == "claude" and not force and action == "save" and p.exists():
                 try:
-                    g = _guard_human(i, deck, _load(p)[1], actor.get("request"), sent_updated, struct)
+                    g = _guard_human(i, deck, _load(p)[1], actor.get("request"), sent_updated, struct, merged=conflicts is not None)
                 except Exception as e:  # noqa: BLE001 - 보호가 저장을 막지는 않는다
                     sys.stderr.write(f"guard {i}: {e}\n")
                     g = None

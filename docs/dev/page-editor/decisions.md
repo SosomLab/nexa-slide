@@ -99,6 +99,9 @@
 | DP-P61 | 2026-12-07 | 액자 효과(effect frame) 그림은 **테두리(border)를 무시**한다 - 화면 · PPTX 모두 액자가 이기고 속성 칸에도 테두리 칸을 내지 않는다 | 액자가 이미 테두리라 둘을 겹치면 어느 쪽인지 알 수 없다 | render.js imageBorderCss · export_pptx image_border |
 | DP-P62 | 2026-12-07 | 슬라이드 표의 합친 칸 보정은 **시트 규칙**으로 - 병합 안에 행/열을 넣으면 늘이고 지우면 줄인다(시작 줄을 지우면 남은 줄로) · 걸친 병합이 있는 범위를 합치면 하나로 넓힌다 · **병합을 가르게 되는 줄 옮기기는 거절**(알림 · 실행 취소 기록 없음) · 병합 밖 줄이 병합을 넘으면 병합이 통째로 따라간다 | 세 화면의 표가 같은 계산(nexa-table.js)을 쓰고 · 병합을 조용히 깨뜨리지 않게 | nexa-table.js shiftMerges · moveLineMerges |
 | DP-P63 | 2026-12-07 | 그림자 표기는 **슬라이드 것을 세 화면 공용으로** - `shadow = true | {blur, dx, dy, color, alpha}` · 단위 px · 모든 값이 기본이면 `true` 로 되돌린다 · `true` 의 XML 은 전부터 쓰던 고정 값을 그대로 둔다(값 객체와 1~2 단위 다름) | 옛 문서 · 내보내기 결과가 바뀌지 않게 | shape_style.py shadow_xml · nexa-shape.js |
+| DP-P64 | 2026-12-08 | AI 저장의 **사람 변경 보호는 서버가** 한다 - AI 저장 · AI 로 추정되는 직접 쓰기에서 '보낸 내용이 나온 때(요청 시각 · 보낸 문서 updated 의 원장 줄) 뒤의 사람 저장'이 있으면 그 첫 저장 직전 백업을 기준본으로 3-way 병합(사람 우선 · 사람이 지운 것은 지운 채) · 기준 백업이 없으면 409 guard-no-base · 원장 after 에 updated | 세션 규약(사본 다시 만들기)만으로는 옛 내용 저장을 막지 못해 사고(원장 req-mrp) - 어느 AI 도구로 저장해도 같은 보호 | server.py _human_since · _guard_human · deckmerge keep_delete |
+| DP-P65 | 2026-12-08 | 충돌 배너 **'밖의 것 다시 읽기' 뒤 Ctrl+Z 한 번 = 버린 내 문서**(세 편집기 · history.revive) · 그 앞 기록은 봉인(seal) 그대로 '내 편집만 거꾸로' | 배너에서 밖의 것을 골라도 내 편집을 되살릴 길을 남긴다(알림 문구 '내 편집은 Ctrl+Z 로 복구'를 사실로) | nexa-doc.js history.revive |
+| DP-P66 | 2026-12-08 | 페이지 · 시트 그림 효과는 **round · circle · softEdge 만**(액자 · 광선 제외) · 페이지 표 열 옮기기 단축키 = **Alt+Shift+←/→**(행 ↑/↓ 와 대칭) · 거절 문구는 슬라이드 것('셀' 표기) | 공용 칸 · 공용 판정으로 세 화면을 맞춘다 · 액자 · 광선은 결정 대기 | nexa-shape.js · nexa-table moveLineMerges |
 
 ## 미정
 

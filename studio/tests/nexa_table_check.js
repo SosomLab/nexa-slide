@@ -58,5 +58,36 @@ eq("범위 격자 → 탭 구분 글 · HTML", [T.toTsv(T.rangeGrid({ r0: 1, c0:
 eq("붙여넣기 - 왼쪽 위부터 · 표 밖은 버리고 clipped", [T.pasteCells([["1", "2"], ["3", "4"]], { r0: 1, c0: 1, r1: 1, c1: 1 }, 3, 3), T.pasteCells([["1", "2"], ["3", "4"]], { r0: 2, c0: 2, r1: 2, c1: 2 }, 3, 3)], [{ cells: [[1, 1, "1"], [1, 2, "2"], [2, 1, "3"], [2, 2, "4"]], clipped: false }, { cells: [[2, 2, "1"]], clipped: true }]);
 eq("붙여넣기 - 한 칸짜리는 고른 범위를 다 채운다", T.pasteCells([["x"]], { r0: 0, c0: 0, r1: 1, c1: 1 }, 3, 3), { cells: [[0, 0, "x"], [0, 1, "x"], [1, 0, "x"], [1, 1, "x"]], clipped: false });
 
+
+// 고르게(evenSizes - PG-134 ④ 980d34a · 원본 = 개발 세션 ev9_even.js 단위 16 + 무작위 5천(시드 12345 · 원본 5만에서 줄임))
+{
+  const E = T.evenSizes, sum = (a, i = 0, j = a.length - 1) => { let s = 0; for (let k = i; k <= j; k++) s += a[k]; return s; };
+  eq("고르게 - 합 유지 3칸 · 나머지는 마지막 칸", E([10, 20, 70], 0, 2, { digits: 1 }), [33.3, 33.3, 33.4]);
+  eq("고르게 - 구간 밖 그대로", E([5, 10, 30, 7], 1, 2, { digits: 1 }), [5, 20, 20, 7]);
+  eq("고르게 - 나머지 마지막 칸(양)", E([0, 0, 1], 0, 2, { digits: 1 }), [0.3, 0.3, 0.4]);
+  eq("고르게 - 나머지 끝 칸부터(음)", E([0, 0, 0, 0.2], 0, 3, { digits: 1 }), [0.1, 0.1, 0, 0]);
+  eq("고르게 - 나머지 2/3", E([0, 0, 2], 0, 2, { digits: 1 }), [0.7, 0.7, 0.6]);
+  eq("고르게 - 나머지 여러 단위 = 끝 칸부터", E(Array(7).fill(0).concat([100]), 0, 7, { digits: 1 }), [12.5, 12.5, 12.5, 12.5, 12.5, 12.5, 12.5, 12.5]);
+  { const r = E(Array(30).fill(100 / 30), 0, 29, { digits: 1 }); eq("고르게 - 30칸 합 100 · 차 ≤ 0.1", [Math.abs(sum(r) - 100) < 1e-9, Math.max(...r) - Math.min(...r) <= 0.1 + 1e-9], [true, true]); }
+  eq("고르게 - from > to = 복사", E([1, 2, 3], 2, 1, { digits: 1 }), [1, 2, 3]);
+  eq("고르게 - 범위 밖 = 복사", [E([1, 2, 3], 1, 3), E([1, 2, 3], -1, 1)], [[1, 2, 3], [1, 2, 3]]);
+  eq("고르게 - 한 칸(반올림만)", [E([1, 2.25, 3], 1, 1, { digits: 1 }), E([1, 2.2, 3], 1, 1, { digits: 1 })], [[1, 2.3, 3], [1, 2.2, 3]]);
+  { const src = [1, 2, 3], r = E(src, 0, 2); eq("고르게 - 새 배열 · 원본 그대로", [r !== src, src, r], [true, [1, 2, 3], [2, 2, 2]]); }
+  eq("고르게 - digits 없음 = 반올림 안 함", E([0, 1], 0, 1), [0.5, 0.5]);
+  eq("고르게 - keepSum false = 모두 평균(페이지 %)", E([10, 20, 70], 0, 2, { digits: 1, total: 100, keepSum: false }), [33.3, 33.3, 33.3]);
+  eq("고르게 - total 지정", E([1, 1, 1, 1], 0, 3, { digits: 1, total: 100 }), [25, 25, 25, 25]);
+  eq("고르게 - 빈 배열 · null", [E([], 0, -1, { digits: 1 }), E(null, 0, 0)], [[], []]);
+  let seed = 12345, bad = [];
+  const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  for (let t = 0; t < 5000 && bad.length < 3; t++) {
+    const len = 1 + Math.floor(rnd() * 20), a = Array.from({ length: len }, () => Math.round(rnd() * 5000) / 10);
+    const i = Math.floor(rnd() * len), j = i + Math.floor(rnd() * (len - i)), r = E(a, i, j, { digits: 1 }), seg = r.slice(i, j + 1);
+    const good = r.length === len && Math.abs(sum(r) - sum(a)) < 1e-6 && r.every((v, k) => (k >= i && k <= j) || v === a[k])
+      && Math.max(...seg) - Math.min(...seg) <= 0.1 + 1e-9 && seg.every((v) => Math.abs(v * 10 - Math.round(v * 10)) < 1e-9);
+    if (!good) bad.push({ a, i, j, r });
+  }
+  eq("고르게 - 무작위 5천(0.1 격자): 길이 · 합 유지 · 구간 밖 그대로 · 구간 안 차 ≤ 0.1 · 0.1 격자", bad, []);
+}
+
 console.log(`\n${n - fail}/${n} 통과`);
 process.exit(fail ? 1 : 0);

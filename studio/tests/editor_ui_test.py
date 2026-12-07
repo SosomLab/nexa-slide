@@ -84,6 +84,18 @@ def fixture():
     decks["zzcmsheet"] = {"title": "공용 동작 시트", "kind": "sheet", "slides": [], "sheets": [{"id": "t01", "name": "S", "cells": {"A1": "제목", "A2": 1}}]}
     decks["zzcmpage"] = page_doc.new_page("zzcmpage", "공용 동작 페이지")
     decks["zzcmpage"]["blocks"] = [{"id": "b01", "type": "p", "runs": [{"t": "첫 문단"}]}, {"id": "b02", "type": "p", "runs": [{"t": "둘째 문단"}]}, {"id": "b03", "type": "p", "runs": [{"t": "셋째 문단"}]}]
+    # guardedit_test - 글 고치는 사이 병합 저장(4aefc50 endEdit) · 페이지 조합 중 다시 읽기 미룸(5fa4533)
+    decks["zguardedit"] = {"title": "편집 중 병합", "slides": [{"id": "s1", "elements": [
+        {"id": "e01", "type": "text", "x": 80, "y": 80, "w": 600, "h": 80, "text": "원래 글", "size": 28},
+        {"id": "e02", "type": "text", "x": 80, "y": 260, "w": 600, "h": 80, "text": "둘째 글", "size": 28}]}]}
+    decks["zguardpage"] = page_doc.new_page("zguardpage", "조합 중 다시 읽기")
+    decks["zguardpage"]["blocks"] = [{"id": "b01", "type": "p", "runs": [{"t": "첫 문단"}]}, {"id": "b02", "type": "p", "runs": [{"t": "둘째 문단"}]}]
+    # guardreq_test - 요청 전 저장 · 페이지 '밖의 것 다시 읽기' 뒤 Ctrl+Z(fa5801b)
+    decks["zguardreq"] = {"title": "요청 전 저장", "slides": [{"id": "s1", "elements": [{"id": "e01", "type": "text", "x": 80, "y": 80, "w": 600, "h": 80, "text": "원래 글", "size": 28}]}]}
+    decks["zguardreq2"] = {"title": "밖의 것 다시 읽기", "slides": [{"id": "s1", "elements": [{"id": "e01", "type": "text", "x": 80, "y": 80, "w": 600, "h": 80, "text": "원래 글", "size": 28}]}]}
+    decks["zguardsheet"] = {"title": "밖의 것 다시 읽기", "kind": "sheet", "slides": [], "sheets": [{"id": "t01", "name": "S", "cells": {"A2": 1}}]}
+    decks["zguardpage2"] = page_doc.new_page("zguardpage2", "밖의 것 다시 읽기")
+    decks["zguardpage2"]["blocks"] = [{"id": "b01", "type": "p", "runs": [{"t": "첫 문단"}]}, {"id": "b02", "type": "p", "runs": [{"t": "둘째 문단"}]}]
     # tblmerge_test - 슬라이드 표 병합(PG-134 2단계 · ba87668) · 셀 복사(77c35cd): T = 렌더 표 3×3 (1,1)-(2,2) 합침 · O = 표 객체 같은 꼴
     decks["ztblmerge"] = {"title": "표 병합", "slides": [{"id": "s1", "elements": [
         {"id": "T", "type": "table", "x": 40, "y": 60, "w": 380, "h": 180, "rows": [[f"{'abc'[c]}{r + 1}" for c in range(3)] for r in range(3)], "merge": [[1, 1, 2, 2]]},

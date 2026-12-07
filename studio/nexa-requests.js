@@ -41,6 +41,9 @@
     }
     /** 요청 API - 성공하면 목록을 바꾸고 화면을 다시 그린다. flush 면 세션에 보내기 신호 */
     async function post(body, opts = {}) {
+      // 요청을 만들거나 보내기 전에 화면의 고친 내용을 먼저 저장한다(o.beforeSend - 편집 끝내기 + 저장). 세션이 저장 전의 옛 내용을 읽고 고치면
+      // 그 뒤에 들어온 내 저장과 엇갈린다(서버 보호가 사람 것을 남기지만, 처음부터 지금 화면을 보고 고치게 한다). 세 편집기 · 후속 요청 공통
+      if (o.beforeSend && body && (body.action === "add" || body.action === "send")) { try { await o.beforeSend(); } catch (e) { /* 저장 실패는 저장 쪽이 알린다 - 요청은 보낸다 */ } }
       const r = await api("POST", url(), body);
       if (!r.ok) { if (opts.err !== false) toast((opts.err || "요청을 처리하지 못했습니다") + ": " + ((r.data && r.data.error) || r.status), 5000); return null; }
       if (Array.isArray(r.data)) o.setReqs(r.data); else await load();
