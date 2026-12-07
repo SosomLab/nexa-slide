@@ -29,7 +29,7 @@
   const alphaHex = (pct) => { const a = Math.round((1 - Math.max(0, Math.min(100, +pct || 0)) / 100) * 255); return a >= 255 ? "" : a.toString(16).padStart(2, "0"); };
   const same = (a, b) => String(a || "").toLowerCase() === String(b || "").toLowerCase();
   const lineOf = (o) => (o.line === null ? null : o.line || {});
-  /** 그림 테두리를 줄 수 있는 개체인가 - 그림(도형이 아니다: shape 필드도 type "shape" 도 없다. 슬라이드 어댑터 toShape 는 늘 shape 를 적어 해당 없음) */
+  /** 그림 테두리를 줄 수 있는 개체인가 - 그림(도형이 아니다: shape 필드도 type "shape" 도 없다. 슬라이드 어댑터 toShape 는 그림(액자 효과가 아닌 것)만 shape 를 빼고 넘긴다) */
   const canBorder = (o) => !!o && !o.shape && o.type !== "shape";
   /** 그림 테두리 { c, w, dash } | null(없음) */
   const borderOf = (o) => (o && o.border && typeof o.border === "object" ? o.border : null);
@@ -177,7 +177,7 @@
       it.push({ label: "실선", on: !!ln && (ln.dash || "solid") === "solid", act: set("dash", "solid") }, { label: "긴 점선", on: !!ln && ln.dash === "dash", act: set("dash", "dash") }, { label: "점선", on: !!ln && ln.dash === "dot", act: set("dash", "dot") },
         { label: `선 가늘게 (0.5${u})`, on: !!ln && ln.w === 0.5, act: set("lw", 0.5) }, { label: `선 보통 (1${u})`, on: !!ln && (ln.w === undefined || ln.w === 1), act: set("lw", 1) }, { label: `선 굵게 (2${u})`, on: !!ln && ln.w === 2, act: set("lw", 2) });
     }
-    if (!shape && canBorder(o)) {  // 그림 테두리(페이지 그림 개체 · 시트 그림) - 슬라이드는 도형 모형(toShape)으로 넘겨 여기 오지 않는다
+    if (!shape && canBorder(o)) {  // 그림 테두리(페이지 그림 개체 · 시트 그림 · 슬라이드 그림 - 슬라이드 toShape 가 그림이면 shape 를 빼고 넘긴다 · 액자 그림은 빼지 않아 여기 오지 않는다)
       const bd = borderOf(o), bk = bd ? bd.dash || "solid" : "none";
       it.push("-", ...[["none", "테두리 없음"], ["solid", "테두리 실선"], ["dash", "테두리 긴 점선"], ["dot", "테두리 점선"]].map(([v, l]) => ({ label: l, on: bk === v, act: set("bdash", v) })));
     }

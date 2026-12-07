@@ -76,6 +76,19 @@ def check_line(v, color_ok):
     return None
 
 
+LN_DASH = {"dash": "dash", "dot": "sysDot"}  # 점선 표기 → DrawingML a:prstDash(DOCX 도형 선 · 그림 테두리 · XLSX 그림 테두리 같은 값)
+
+
+def line_xml(b, rgb):
+    """그림 테두리(border {c, w, dash}) → DrawingML a:ln 글(굵기 pt × 12700 · 단색 · 투명도 · 점선) - 페이지 DOCX 그림 · 시트 XLSX 그림이 같이 쓴다.
+    rgb(색 글 | None) → ("RRGGBB" | None, a:alpha 요소 글 또는 "") - 색을 모르면(None) 기본 검정 #333333(불투명)."""
+    dash = f'<a:prstDash val="{LN_DASH[b["dash"]]}"/>' if b.get("dash") in LN_DASH else ""
+    lc, lc_a = rgb(b.get("c"))
+    val, a = (lc, lc_a) if lc else ("333333", "")
+    clr = f'<a:srgbClr val="{val}">{a}</a:srgbClr>' if a else f'<a:srgbClr val="{val}"/>'
+    return f'<a:ln w="{int(float(b.get("w", 1)) * 12700)}"><a:solidFill>{clr}</a:solidFill>{dash}</a:ln>'
+
+
 def grad_fill_xml(angle, stops):
     """DrawingML a:gradFill - stops = [(위치 0~1, "RRGGBB", a:alpha 요소 글 또는 ""), …]"""
     gs = "".join(f'<a:gs pos="{round(p * 100000)}"><a:srgbClr val="{rgb}">{a}</a:srgbClr></a:gs>' if a else f'<a:gs pos="{round(p * 100000)}"><a:srgbClr val="{rgb}"/></a:gs>'

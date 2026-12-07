@@ -1113,27 +1113,9 @@
     return grid;
   }
   /** 격자 → 탭 구분 글(엑셀 규칙 - 탭·줄바꿈·따옴표가 든 칸은 "…" 로 감싸고 " 는 "") */
-  const gridTsv = (grid) => grid.map((row) => row.map((v) => (/[\t\n"]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v)).join("\t")).join("\n");
-  const gridHtml = (grid) => {
-    const sp = grid.spans || [], at = (i, j) => sp.find((x) => x.r === i && x.c === j), covered = (i, j) => sp.some((x) => i >= x.r && i < x.r + x.rs && j >= x.c && j < x.c + x.cs && !(i === x.r && j === x.c));  // 합친 칸은 왼쪽 위 칸에 colspan·rowspan, 덮인 자리는 적지 않는다
-    return "<table>" + grid.map((row, i) => "<tr>" + row.map((v, j) => { if (covered(i, j)) return ""; const m = at(i, j); return "<td" + (m && m.cs > 1 ? ` colspan="${m.cs}"` : "") + (m && m.rs > 1 ? ` rowspan="${m.rs}"` : "") + ">" + esc(v).replace(/\n/g, '<br style="mso-data-placement:same-cell">') + "</td>"; }).join("") + "</tr>").join("") + "</table>";
-  };  // 칸 안 줄바꿈 - 엑셀이 아래 행으로 나누지 않게(엑셀이 쓰는 표기 · 워드·브라우저에는 그냥 줄바꿈)
-  /** 탭 구분 글 → 격자("…" 로 감싼 칸 안의 탭·줄바꿈·"" 처리) */
-  function parseTsv(text) {
-    const rows = [[]]; let cur2 = "", q = false; text = String(text).replace(/\r\n?/g, "\n");
-    for (let i = 0; i < text.length; i++) {
-      const ch = text[i];
-      if (q) { if (ch === '"') { if (text[i + 1] === '"') { cur2 += '"'; i++; } else q = false; } else cur2 += ch; }
-      else if (ch === '"' && !cur2) q = true;
-      else if (ch === "\t") { rows[rows.length - 1].push(cur2); cur2 = ""; }
-      else if (ch === "\n") { rows[rows.length - 1].push(cur2); cur2 = ""; rows.push([]); }
-      else cur2 += ch;
-    }
-    rows[rows.length - 1].push(cur2);
-    if (rows.length > 1 && rows[rows.length - 1].length === 1 && !rows[rows.length - 1][0]) rows.pop();  // 끝의 빈 줄
-    const w = Math.max(...rows.map((r) => r.length));
-    return rows.map((r) => [...r, ...Array.from({ length: w - r.length }, () => "")]);
-  }
+  const gridTsv = (grid) => NexaTable.toTsv(grid), gridHtml = (grid) => NexaTable.toHtml(grid);  // 공용(nexa-table.js) - 합친 칸은 colspan·rowspan · 칸 안 줄바꿈은 엑셀 표기
+  /** 탭 구분 글 → 격자(네모로 채움) - 공용 규칙(nexa-table.js · 시트와 같다) */
+  const parseTsv = (text) => NexaTable.parseTsv(text, { pad: true });
   /** HTML 의 첫 표 → 격자(엑셀·워드·웹에서 복사한 표). 합친 칸은 왼쪽 위 자리에 글, 나머지는 빈 칸. 표가 없으면 null */
   function parseHtmlGrid(html) {
     if (!/<table[\s>]/i.test(html || "")) return null;
@@ -1151,17 +1133,11 @@
       walk(node);
       return out.split("\n").map((x) => x.trim()).join("\n").replace(/^\n+|\n+$/g, "");
     };
-    const grid = [], taken = [], spans = [];
-    [...tb.rows].forEach((tr, r) => {
-      grid[r] = grid[r] || []; let c = 0;
-      for (const td of tr.cells) {
-        while (taken[r] && taken[r][c]) c++;
-        const cs = Math.max(1, Math.min(50, td.colSpan || 1)), rs = Math.max(1, Math.min(200, td.rowSpan || 1, tb.rows.length - r));  // rowspan 이 표 끝을 넘으면 끝까지만(브라우저·워드와 같다)
-        for (let i = 0; i < rs; i++) for (let j = 0; j < cs; j++) { taken[r + i] = taken[r + i] || []; taken[r + i][c + j] = true; grid[r + i] = grid[r + i] || []; grid[r + i][c + j] = i || j ? "" : text(td); }
-        if (cs > 1 || rs > 1) spans.push({ r, c, cs, rs });
-        c += cs;
-      }
-    });
+    const grid = [...tb.rows].map(() => []), spans = [];
+    for (const { td, r, c, rs, cs } of NexaTable.layout(tb, { maxCs: 50, maxRs: 200, clip: true }).cells) {  // 칸 자리 = 공용(nexa-table.js) · rowspan 이 표 끝을 넘으면 끝까지만(브라우저·워드와 같다)
+      for (let i = 0; i < rs; i++) for (let j = 0; j < cs; j++) grid[r + i][c + j] = i || j ? "" : text(td);
+      if (cs > 1 || rs > 1) spans.push({ r, c, cs, rs });
+    }
     const w = Math.max(0, ...grid.map((r) => r.length)); if (!w) return null;
     const out = Array.from({ length: grid.length }, (_, i) => Array.from({ length: w }, (_, j) => (grid[i] || [])[j] || ""));  // rowspan 이 표 끝을 넘겨도 빈 행 없이 네모로
     out.spans = spans.map((x) => ({ r: x.r, c: x.c, cs: Math.min(x.cs, w - x.c), rs: Math.min(x.rs, out.length - x.r) })).filter((x) => x.cs > 1 || x.rs > 1);  // 합친 칸 - 본문에 새 표로 넣을 때 되살린다

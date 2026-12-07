@@ -1698,7 +1698,7 @@
   }
 
   // ---------------------------------------------------------------- 복사·붙여넣기 - 탭 구분 글(엑셀과 주고받기) + 이 화면 안에서는 서식·수식까지(상대 참조 이동)
-  const tsvField = (s) => (/[\t\n"]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
+  const tsvField = NexaTable.tsvField;  // 공용(nexa-table.js)
   function copyRange(cut) {
     const sh = sheet(), g = S.sel, rows = [], cells = [];
     for (let r = g.r1; r <= g.r2; r++) { const line = [], cl = []; for (let c = g.c1; c <= g.c2; c++) { const k = key(r, c); line.push(tsvField(display(effCell(sh.cells[k])))); cl.push(sh.cells[k] == null ? null : clone(sh.cells[k])); } rows.push(line.join("\t")); cells.push(cl); }
@@ -1747,18 +1747,12 @@
       if (/normal/i.test(get("white-space") || "")) o.wrap = true;
       return o;
     };
-    const grid = [], taken = [];
-    [...tb.rows].forEach((tr, r) => {
-      grid[r] = grid[r] || []; let c = 0;
-      for (const td of tr.cells) {
-        while (taken[r] && taken[r][c]) c++;
-        const rs = Math.max(1, +td.rowSpan || 1), cs = Math.max(1, +td.colSpan || 1);
-        for (let i = 0; i < rs; i++) for (let j = 0; j < cs; j++) { (taken[r + i] = taken[r + i] || [])[c + j] = true; if (i || j) (grid[r + i] = grid[r + i] || [])[c + j] = { text: "", style: {} }; }
-        const text = [...td.childNodes].map((n) => (n.nodeName === "BR" ? "\n" : n.textContent)).join("").replace(/\u00a0/g, " ").replace(/\n$/, "");
-        grid[r][c] = { text: text.trim() === "" ? "" : text, style: styleOf2(td), span: rs > 1 || cs > 1 ? [rs, cs] : null };
-        c += cs;
-      }
-    });
+    const lay = NexaTable.layout(tb), grid = Array.from({ length: lay.rows }, () => []);  // 칸 자리 = 공용(nexa-table.js)
+    for (const { td, r, c, rs, cs } of lay.cells) {
+      for (let i = 0; i < rs; i++) for (let j = 0; j < cs; j++) if (i || j) grid[r + i][c + j] = { text: "", style: {} };
+      const text = [...td.childNodes].map((n) => (n.nodeName === "BR" ? "\n" : n.textContent)).join("").replace(/\u00a0/g, " ").replace(/\n$/, "");
+      grid[r][c] = { text: text.trim() === "" ? "" : text, style: styleOf2(td), span: rs > 1 || cs > 1 ? [rs, cs] : null };
+    }
     return grid.map((row) => Array.from({ length: Math.max(...grid.map((x) => x.length)) }, (_, j) => row[j] || { text: "", style: {} }));
   }
   /** HTML 표 붙여넣기 - 값은 입력처럼(숫자·날짜 알아봄), 서식은 칸에 · 병합은 병합으로 */
@@ -1781,24 +1775,7 @@
       S.sel = target; S.cur = { r: target.r1, c: target.c1 }; S.anchor = { ...S.cur };
     });
   }
-  function parseTsv(t) {
-    t = t.replace(/\r\n?/g, "\n"); if (t.endsWith("\n")) t = t.slice(0, -1);
-    const rows = [[]]; let i = 0, f = "";
-    while (i <= t.length) {
-      const ch = t[i];
-      if (f === "" && ch === '"') {  // 따옴표 칸
-        let j = i + 1, s = "";
-        for (;;) { if (j >= t.length) break; if (t[j] === '"') { if (t[j + 1] === '"') { s += '"'; j += 2; continue; } j++; break; } s += t[j++]; }
-        if (j >= t.length || t[j] === "\t" || t[j] === "\n") { f = s; i = j; continue; }
-        f = t.slice(i, j); i = j; continue;
-      }
-      if (ch === undefined) { rows[rows.length - 1].push(f); break; }
-      if (ch === "\t") { rows[rows.length - 1].push(f); f = ""; i++; continue; }
-      if (ch === "\n") { rows[rows.length - 1].push(f); f = ""; rows.push([]); i++; continue; }
-      f += ch; i++;
-    }
-    return rows;
-  }
+  const parseTsv = NexaTable.parseTsv;  // 탭 구분 글 → 격자 - 공용(nexa-table.js · 페이지와 같은 규칙)
   function pasteText(text) {
     const sh = sheet(), at = { r: S.sel.r1, c: S.sel.c1 }, clip = S.clip && text.replace(/\r\n?/g, "\n").replace(/\n$/, "") === S.clip.tsv.replace(/\r\n?/g, "\n") ? S.clip : null;
     const grid = clip ? clip.cells : parseTsv(text);

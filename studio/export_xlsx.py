@@ -336,36 +336,67 @@ def _shape_anchor(block, dr):
     return f'<xdr:absoluteAnchor><xdr:pos x="{nx}" y="{ny}"/><xdr:ext cx="{cy}" cy="{cx}"/>{body.group(1)}</xdr:absoluteAnchor>'
 
 
-def _shape_fx(out, shapes):
-    """닫힌 xlsx 의 drawing XML 에서 글 상자(xdr:sp)를 쓴 순서대로 도형 모양으로 고친다. 글 상자 수가 도형 수와 다르면(예상 밖) 아무것도 고치지 않는다."""
+def _pic_border_rgb(c):
+    """그림 테두리 색 "#RRGGBB" / "#RRGGBBAA" → ("RRGGBB", a:alpha 요소 글 또는 "") · 그 밖(없음·토큰)은 (None, "") = 기본 검정(shape_style.line_xml)"""
+    m = re.fullmatch(r"#([0-9a-fA-F]{6})([0-9a-fA-F]{2})?", str(c or "").strip())
+    if not m:
+        return None, ""
+    a = round(int(m.group(2), 16) / 255 * 100000) if m.group(2) else 100000
+    return m.group(1).upper(), (f'<a:alpha val="{a}"/>' if a < 100000 else "")
+
+
+def _shape_fx(out, shapes, pics=()):
+    """닫힌 xlsx 의 drawing XML 을 고친다(XlsxWriter 가 못 쓰는 것):
+    · 글 상자(xdr:sp)를 쓴 순서대로 도형 모양으로 - 글 상자 수가 도형 수와 다르면(예상 밖) 도형은 고치지 않는다.
+    · 그림(xdr:pic)에 테두리(border → pic 의 spPr 안 a:ln) - pics = 넣은 그림(insert_image 순서 · 테두리 없는 그림도)과 xdr:pic 을 순서로 짝짓는다
+      (번호순 drawing 파일 = 탭 순서 · 한 drawing 안에서는 넣은 순서이고 그림이 도형보다 먼저). xdr:pic 수가 넣은 그림 수와 다르면 그림은 고치지 않는다.
+    고칠 것이 없으면 파일을 다시 쓰지 않는다."""
     import io
-    import re
     import zipfile
-    if not shapes:
+    pics = list(pics)
+    bordered = any(isinstance(d.get("border"), dict) for d in pics)
+    if not shapes and not bordered:
         return
     data = Path(out).read_bytes()
     zin = zipfile.ZipFile(io.BytesIO(data))
     names = sorted((n for n in zin.namelist() if re.fullmatch(r"xl/drawings/drawing\d+\.xml", n)), key=lambda n: int(re.search(r"(\d+)", n.rsplit("/", 1)[-1]).group(1)))
     texts = {n: zin.read(n).decode("utf-8") for n in names}
+    anchor = re.compile(r"<xdr:twoCellAnchor[^>]*>((?:(?!</xdr:twoCellAnchor>).)*)</xdr:twoCellAnchor>", re.S)  # 앵커 하나씩
+    fixed, changed = dict(texts), False
     pat = re.compile(r"<xdr:sp[ >].*?</xdr:sp>", re.S)
-    if sum(len(pat.findall(t)) for t in texts.values()) != len(shapes):
-        return
-    anchor = re.compile(r"<xdr:twoCellAnchor[^>]*>((?:(?!</xdr:twoCellAnchor>).)*)</xdr:twoCellAnchor>", re.S)  # 앵커 하나씩(그림 앵커는 그대로 둔다)
-    it = iter(shapes)
+    if shapes and sum(len(pat.findall(t)) for t in texts.values()) == len(shapes):  # 도형 - 전과 같은 처리
+        it = iter(shapes)
 
-    def one(m):
-        if not pat.search(m.group(1)):  # 그림 앵커(<xdr:pic> - 안에 <xdr:spPr> 가 있다)는 그대로
-            return m.group(0)
-        dr = next(it)
-        block = pat.sub(lambda g: _shape_sp(g.group(0), dr), m.group(0), count=1)
-        return _shape_anchor(block, dr)
-    try:
-        fixed = {n: anchor.sub(one, t) for n, t in texts.items()}
-    except Exception as e:  # 예상 밖의 구조 - 고치지 않고 XlsxWriter 가 쓴 파일 그대로 둔다(도형은 사각형 글 상자로 남는다)
-        print(f"[export_xlsx] 도형 모양을 고치지 못했다(사각형 글 상자로 둔다): {type(e).__name__}: {e}", file=sys.stderr)
-        zin.close()
-        return
-    if next(it, None) is not None:  # 도형이 남았다 = 앵커와 어긋남 → 고치지 않는다
+        def one(m):
+            if not pat.search(m.group(1)):  # 그림 앵커(<xdr:pic> - 안에 <xdr:spPr> 가 있다)는 그대로
+                return m.group(0)
+            dr = next(it)
+            block = pat.sub(lambda g: _shape_sp(g.group(0), dr), m.group(0), count=1)
+            return _shape_anchor(block, dr)
+        try:
+            done = {n: anchor.sub(one, t) for n, t in fixed.items()}
+            if next(it, None) is None:  # 도형이 남았다 = 앵커와 어긋남 → 도형은 고치지 않는다
+                fixed, changed = done, True
+        except Exception as e:  # 예상 밖의 구조 - 도형은 고치지 않는다(사각형 글 상자로 남는다)
+            print(f"[export_xlsx] 도형 모양을 고치지 못했다(사각형 글 상자로 둔다): {type(e).__name__}: {e}", file=sys.stderr)
+    pic = re.compile(r"<xdr:pic>.*?</xdr:pic>", re.S)
+    if bordered and sum(len(pic.findall(t)) for t in fixed.values()) == len(pics):  # 그림 테두리
+        it2 = iter(pics)
+
+        def one_pic(m):
+            if "<xdr:pic>" not in m.group(1):
+                return m.group(0)
+            bd = next(it2).get("border")
+            if not isinstance(bd, dict):
+                return m.group(0)
+            return pic.sub(lambda g: g.group(0).replace("</xdr:spPr>", shape_style.line_xml(bd, _pic_border_rgb) + "</xdr:spPr>", 1), m.group(0), count=1)
+        try:
+            done = {n: anchor.sub(one_pic, t) for n, t in fixed.items()}
+            if next(it2, None) is None:  # 그림이 남았다 = 앵커와 어긋남(그림 앵커가 twoCellAnchor 가 아니다 등) → 그림은 고치지 않는다
+                fixed, changed = done, True
+        except Exception as e:  # 예상 밖의 구조 - 그림 테두리는 빠진다
+            print(f"[export_xlsx] 그림 테두리를 넣지 못했다(테두리 없이 둔다): {type(e).__name__}: {e}", file=sys.stderr)
+    if not changed:
         zin.close()
         return
     buf = io.BytesIO()
@@ -387,6 +418,7 @@ def _shape_rgb(c):
 
 def _export(deck, out, macros, tmp):
     shape_fx = []  # 내보낸 도형(쓴 순서) - 닫은 뒤 _shape_fx 가 drawing XML 을 고친다
+    pic_fx = []  # 넣은 그림(쓴 순서 · 테두리 없는 것도) - 닫은 뒤 _shape_fx 가 테두리 있는 그림에 a:ln 을 넣는다
     import copy
     deck = copy.deepcopy(deck)
     sheet_calc.recalc(deck)  # 수식 계산값 캐시 - AI 세션이 f 만 쓴 칸도 뷰어·미리보기에서 0 이 아니라 값이 보이게(엑셀은 열 때 다시 계산)
@@ -566,18 +598,18 @@ def _export(deck, out, macros, tmp):
             if not p or not CELL.match(str(dr.get("at", ""))):
                 continue
             from PIL import Image
-            # 그림 테두리(border)는 아직 옮기지 않는다 - XlsxWriter insert_image 에 테두리 옵션이 없다(알려진 한계 · 다음 단계에 drawing XML 의 pic:spPr 에 a:ln 을 넣는다)
             iw, ih = Image.open(p).size
             r0, c0 = xl_cell_to_rowcol(dr["at"])
             ws.insert_image(r0, c0, str(p), {"x_offset": max(0, int(dr.get("dx", 0))), "y_offset": max(0, int(dr.get("dy", 0))),
                                               "x_scale": float(dr.get("w") or iw) / iw, "y_scale": float(dr.get("h") or ih) / ih, "object_position": 1})
+            pic_fx.append(dr)  # 그림 테두리(border) - XlsxWriter insert_image 에 테두리 옵션이 없어 닫은 뒤 _shape_fx 가 xdr:pic 의 spPr 에 a:ln 을 넣는다(테두리 없는 그림도 넣어 순서를 맞춘다)
         for rng in merged.values():  # 값 없는 병합
             a, b = rng.split(":")
             (r1, c1), (r2, c2) = xl_cell_to_rowcol(a), xl_cell_to_rowcol(b)
             ws.merge_range(r1, c1, r2, c2, "", None)
     define_names(wb, deck)
     wb.close()
-    _shape_fx(out, shape_fx)
+    _shape_fx(out, shape_fx, pic_fx)
     return out
 
 
