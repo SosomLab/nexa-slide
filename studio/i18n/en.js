@@ -548,6 +548,8 @@
     // ---- 0.25.151 단축키 도움말 '링크' 줄(편집 화면 Ctrl+클릭 = 링크로 이동)
     "+클릭 = 링크로 이동(다른 장 · 웹 주소) · 링크가 걸린 요소를 선택에 더하려면": "+click = follow the link (another slide · web address) · to add a linked element to the selection, use",
     "+클릭": "+click",
+    // ---- 페이지 단축키 도움말 '표' 줄(칸에서 행 · 열 옮기기)
+    "칸에서": "In a cell:", "행 옮기기 ·": "move row ·", "열 옮기기": "move column",
   });
   en.patterns.push(
     [/^최대 (\d+)일$/, "max $1 days"], [/^이 덱의 링크(?: \((\d+)\))?$/, (m, n) => "Links for this deck" + (n ? ` (${n})` : "")],

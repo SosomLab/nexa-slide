@@ -1051,6 +1051,26 @@
     }, cid);
     return true;
   }
+  /** 표 사본 x 의 k 열을 이웃 열(dir = -1 왼쪽 · +1 오른쪽)과 바꾼다(순수 계산 - moveCol 이 쓴다). 합친 칸을 가르게 되면 null(x 는 그대로) · 끝 열에서 바깥쪽이면 x 그대로.
+   *  판정 = 공용 moveLineMerges(슬라이드 tableMoveLine 과 같은 규칙) - 가로로 합친 칸이 두 열의 경계를 가로지르거나 걸치면 거절, 세로로만 합친 칸(한 열 안)은 같이 옮긴다.
+   *  행마다 두 열에서 시작하는 칸의 자리를 맞바꾸고 행 안의 칸 순서를 새 격자 열 순서로 다시 놓는다(덮인 자리에는 칸이 없다) · 열 폭 비율(cols)도 같이 바꾼다 */
+  function tMoveCol(x, k, dir) {
+    const n = x.cols.length, to = k + dir; if (k < 0 || k >= n || to < 0 || to >= n) return x;
+    const bx = cellBoxes(x), ms = bx.filter((b) => b.cs > 1 || b.rs > 1).map((b) => ({ r: b.r, c: b.col, rs: b.rs, cs: b.cs }));
+    if (!NexaTable.moveLineMerges(ms, "c", k, to, n)) return null;
+    const at = new Map(bx.map((b) => [b.c, b.col === k ? to : b.col === to ? k : b.col]));  // 칸 → 새 열(두 열에 닿는 칸은 위 판정으로 모두 한 열 폭)
+    for (const row of x.rows) row.cells = row.cells.slice().sort((a, b) => at.get(a) - at.get(b));
+    const w = x.cols[k]; x.cols[k] = x.cols[to]; x.cols[to] = w;
+    return x;
+  }
+  /** 열을 왼쪽(-1)·오른쪽(+1)으로 한 줄 옮긴다(Alt+Shift+←/→ - 행 옮기기와 대칭). 대상 열 = 칸이 시작하는 열. 합친 칸을 가르게 되면 옮기지 않는다 */
+  function moveCol(tid, cid, dir) {
+    const t = blockAt(tid); if (!t) return false;
+    const b = cellBoxes(t).find((x) => x.c.id === cid), to = b ? b.col + dir : -1; if (!b || to < 0 || to >= t.cols.length) return false;
+    if (!tMoveCol(JSON.parse(JSON.stringify(t)), b.col, dir)) { toast("합친 셀을 가르게 되어 옮기지 않았습니다 - 병합을 풀고 옮기세요"); return false; }  // 슬라이드와 같은 문구(같은 규칙)
+    changeTable(tid, (x) => tMoveCol(x, b.col, dir), cid);
+    return true;
+  }
   /** 표를 위(-1)·아래(+1)로 블록 하나만큼 옮긴다 */
   function moveTable(tid, cid, dir) {
     const bs = blocks(), i = bs.findIndex((b) => b.id === tid), j = i + dir; if (i < 0 || j < 0 || j >= bs.length) return;
@@ -1211,6 +1231,7 @@
     const host = e.target.closest(".pg-cell"), cc = curCell(), mod = e.ctrlKey || e.metaKey; if (!host || !cc) return;
     if (S.csel && e.key === "Escape") { e.preventDefault(); e.stopPropagation(); clearCellRange(); renderProps(true); return; }
     if (e.altKey && e.shiftKey && !mod && (e.key === "ArrowUp" || e.key === "ArrowDown")) { e.preventDefault(); e.stopPropagation(); moveRow(S.cell.tid, S.cell.cid, e.key === "ArrowUp" ? -1 : 1); return; }  // 행 옮기기(워드와 같은 키)
+    if (e.altKey && e.shiftKey && !mod && (e.key === "ArrowLeft" || e.key === "ArrowRight")) { e.preventDefault(); e.stopPropagation(); moveCol(S.cell.tid, S.cell.cid, e.key === "ArrowLeft" ? -1 : 1); return; }  // 열 옮기기(행과 대칭)
     if (S.csel && (e.key === "Delete" || e.key === "Backspace") && !mod && !e.altKey) { e.preventDefault(); clearRangeText(); return; }
     if (S.csel && mod && !e.altKey && !e.shiftKey && ["b", "i", "u"].includes(e.key.toLowerCase())) {  // 굵게·기울임·밑줄 - 고른 범위 전체에(서식 단추와 같은 길). 칸 편집기의 단축키로 넘기지 않는다
       e.preventDefault(); e.stopPropagation(); fmtEd().toggle(e.key.toLowerCase()); updTools(); return;
@@ -1240,6 +1261,7 @@
   function tableMenu(tid, cid, at) {
     const t = blockAt(tid); if (!t) return;
     const ri = t.rows.findIndex((r) => r.cells.some((c) => c.id === cid)), ci = ri < 0 ? -1 : t.rows[ri].cells.findIndex((c) => c.id === cid); if (ri < 0) return;
+    const cb = cellBoxes(t).find((x) => x.c.id === cid) || { col: 0 };  // 칸이 시작하는 열(열 옮기기)
     const plain = tPlain(t);  // 합친 칸이 있으면 열 작업은 막는다(칸 위치 계산이 달라진다)
     const sp = spanFor(t, cid) || { rows: 1, cols: 1 }, nR = sp.rows > 1 ? ` ${sp.rows}개` : "", nC = sp.cols > 1 ? ` ${sp.cols}개` : "";  // 범위를 골랐으면 고른 줄 수만큼(워드와 같다)
     const lines = (what) => { focusCellById(cid); tableLines(tid, cid, what); };
@@ -1258,6 +1280,8 @@
       { label: "옮기기", sub: [
         { label: "행 위로 옮기기", key: "Alt+Shift+↑", disabled: ri < 1, act: () => { focusCellById(cid); moveRow(tid, cid, -1); } },
         { label: "행 아래로 옮기기", key: "Alt+Shift+↓", disabled: ri >= t.rows.length - 1, act: () => { focusCellById(cid); moveRow(tid, cid, 1); } },
+        { label: "열 왼쪽으로 옮기기", key: "Alt+Shift+←", disabled: cb.col < 1, act: () => { focusCellById(cid); moveCol(tid, cid, -1); } },
+        { label: "열 오른쪽으로 옮기기", key: "Alt+Shift+→", disabled: cb.col >= t.cols.length - 1, act: () => { focusCellById(cid); moveCol(tid, cid, 1); } },
         { label: "표 위로 옮기기", disabled: blocks().findIndex((b) => b.id === tid) < 1, act: () => moveTable(tid, cid, -1) },
         { label: "표 아래로 옮기기", disabled: blocks().findIndex((b) => b.id === tid) >= blocks().length - 1, act: () => moveTable(tid, cid, 1) }] },
       { label: "모양", sub: [
@@ -2612,7 +2636,7 @@
     if (!window.NexaDeckTabs) return;
     if (window.NexaMenu && NexaMenu.mount && $("#menuBtn")) NexaMenu.mount($("#menuBtn"));  // 앱 메뉴(☰) - 슬라이드·시트와 같은 것
     shellKeys({ save: () => save(), undo: () => undo(), redo: () => redo() });  // 본문 밖(패널 · 창 · 개체를 고른 뒤)에서도 Ctrl+S 가 저장
-    if (window.NexaKeys) NexaKeys.set([NexaKeys.ROW.save, ["찾기/바꾸기", "<kbd>Ctrl</kbd>+<kbd>F</kbd> · <kbd>Ctrl</kbd>+<kbd>H</kbd> - 문서 전체 · <kbd>Enter</kbd> 다음 · <kbd>Shift</kbd>+<kbd>Enter</kbd> 이전 · Aa/ab/.* 토글 · <kbd>Esc</kbd> 닫기"], ["글자 서식", "<kbd>Ctrl</kbd>+<kbd>B</kbd> 굵게 · <kbd>Ctrl</kbd>+<kbd>I</kbd> 기울임 · <kbd>Ctrl</kbd>+<kbd>U</kbd> 밑줄 · <kbd>Ctrl</kbd>+<kbd>K</kbd> 링크"], ["쪽", "<kbd>Ctrl</kbd>+<kbd>Enter</kbd> 쪽 나누기 · <kbd>Ctrl</kbd>+<kbd>P</kbd> 인쇄"], ["개체", "글 뒤로 보낸 개체는 <kbd>Alt</kbd>+클릭으로 고르기 · <kbd>Ctrl</kbd>+<kbd>D</kbd> 복제 · <kbd>Ctrl</kbd>+<kbd>]</kbd> 앞으로 · <kbd>Ctrl</kbd>+<kbd>[</kbd> 뒤로(<kbd>Alt</kbd> 를 더하면 맨 앞/맨 뒤) · <kbd>Esc</kbd> 선택 풀기"], NexaKeys.ROW.zoom, NexaKeys.ROW.req, ["패널", "<kbd>Ctrl</kbd>+<kbd>\\</kbd> 오른쪽 패널 · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>\\</kbd> 쪽 미리보기"], NexaKeys.ROW.help], { typing: () => true });  // F1 = 단축키 도움말(공용 - 본문은 늘 글을 치는 자리라 ? 는 글자)
+    if (window.NexaKeys) NexaKeys.set([NexaKeys.ROW.save, ["찾기/바꾸기", "<kbd>Ctrl</kbd>+<kbd>F</kbd> · <kbd>Ctrl</kbd>+<kbd>H</kbd> - 문서 전체 · <kbd>Enter</kbd> 다음 · <kbd>Shift</kbd>+<kbd>Enter</kbd> 이전 · Aa/ab/.* 토글 · <kbd>Esc</kbd> 닫기"], ["글자 서식", "<kbd>Ctrl</kbd>+<kbd>B</kbd> 굵게 · <kbd>Ctrl</kbd>+<kbd>I</kbd> 기울임 · <kbd>Ctrl</kbd>+<kbd>U</kbd> 밑줄 · <kbd>Ctrl</kbd>+<kbd>K</kbd> 링크"], ["쪽", "<kbd>Ctrl</kbd>+<kbd>Enter</kbd> 쪽 나누기 · <kbd>Ctrl</kbd>+<kbd>P</kbd> 인쇄"], ["표", "칸에서 <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>↑</kbd>/<kbd>↓</kbd> 행 옮기기 · <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>←</kbd>/<kbd>→</kbd> 열 옮기기"],["개체", "글 뒤로 보낸 개체는 <kbd>Alt</kbd>+클릭으로 고르기 · <kbd>Ctrl</kbd>+<kbd>D</kbd> 복제 · <kbd>Ctrl</kbd>+<kbd>]</kbd> 앞으로 · <kbd>Ctrl</kbd>+<kbd>[</kbd> 뒤로(<kbd>Alt</kbd> 를 더하면 맨 앞/맨 뒤) · <kbd>Esc</kbd> 선택 풀기"], NexaKeys.ROW.zoom, NexaKeys.ROW.req, ["패널", "<kbd>Ctrl</kbd>+<kbd>\\</kbd> 오른쪽 패널 · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>\\</kbd> 쪽 미리보기"], NexaKeys.ROW.help], { typing: () => true });  // F1 = 단축키 도움말(공용 - 본문은 늘 글을 치는 자리라 ? 는 글자)
     TABS = NexaDeckTabs.mount({ host: "#deckBar", listId: "btnDecks", api, toast, openMenu, id: () => S.id, go: goDeck, make: newDeck,
       retitled: (t) => { S.deck.title = t; S.savedJson = deckJson(); $("#docTitle").value = t; document.title = `${t} - 페이지`; S.selfChange = Date.now(); },  // 곧 판이 바뀌어 다시 읽는다 - 내가 한 일이니 알림은 띄우지 않는다
       beforeGone: () => { S.gone = true; FOLLOW.stop(); stopSave(); },  // 지금 덱을 지운다 - 더 저장하지 않는다
