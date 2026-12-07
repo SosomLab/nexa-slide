@@ -27,6 +27,7 @@ LIST_KINDS = ("bullet", "number", "check")
 #   {id, type: "shape", shape, anchor, rel, x, y, w, h, fill?, line?: {c, w(pt), dash}|None, flip?(선이 오른쪽 위로), z?: "front"|"behind",
 #    blocks?: 안의 글(문단들 - 선에는 없다), valign?: "top"|"middle"|"bottom", pad?(mm)}
 #   그림 개체 {type: "image", src, …, border?: {c, w(pt), dash}} - 테두리(없으면 테두리 없음 · shape_style.check_line)
+#     · effect?: "round" | "circle" | "softEdge" · effectLevel?: 1 | 2 | 3 - 그림 효과(슬라이드 그림과 같은 표기 · shape_style.check_effect · 도형에는 없다)
 OBJ_SHAPES = ("rect", "round", "ellipse", "line", "arrow", "bracket-l", "bracket-r", "brace-l", "brace-r")
 OBJ_LINES = ("line", "arrow")
 OBJ_DASH = ("solid", "dash", "dot")
@@ -449,6 +450,12 @@ def _check_objects(objs, anchor_ids, styles):
             be = shape_style.check_line(o["border"], lambda c: bool(c))  # 색(글 - 토큰 · #색)
             if be:
                 return f"{w}: border: {be}"
+        if "effect" in o or "effectLevel" in o:  # 그림 효과(round · circle · softEdge · 수준 1~3) - 그림 개체만 · 슬라이드 그림과 같은 표기(shape_style.check_effect)
+            if not is_img:
+                return f"{w}: effect 는 그림 개체만(도형에는 쓰지 않는다)"
+            ee = shape_style.check_effect(o, w)
+            if ee:
+                return ee
         if o.get("z", "front") not in ("front", "behind"):
             return f"{w}: z = front | behind"
         if o.get("valign", "top") not in ("top", "middle", "bottom"):

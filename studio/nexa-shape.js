@@ -9,6 +9,8 @@
 //       그림자 shadow = true(기본값: 흐림 6 · 가로 2 · 세로 3 · #000000 · 불투명도 0.3) 또는 { blur, dx, dy, color, alpha }(바꾼 키만 적는다 - 빠진 키는 기본값 ·
 //       모두 기본값으로 돌아가면 true) - 세 화면 같은 표기(슬라이드 render.js · page-render.js shadowCss · shape_style.py check_shadow · shadow_xml)
 //       그림 테두리 key = bdash · bc · bw · balpha(도형의 dash · lc · lw · lalpha 와 같은 규칙 - 페이지 그림 개체 · 시트 그림)
+//       그림 효과 key = effect("" 없음 | round | circle | softEdge - 없음이면 effect · effectLevel 삭제 · circle 은 effectLevel 삭제) · effectLevel(1 · 2 · 3 - round · softEdge 일 때만)
+//         - 슬라이드 그림과 같은 표기 · 같은 값(render.js effectCss · page-render.js effectCss · shape_style.py) · 칸 이름 effect(그림자 칸 뒤 - 슬라이드는 자체 효과 칸이라 no 로 뺀다)
 //       그림 테두리 border = 도형 line 과 같은 구조 { c, w(pt · 늘 적는다), dash } - 단 필드가 없으면 테두리 없음(도형 line 은 없으면 기본 실선 - 반대)
 //       채움 = 색(글) 또는 그라데이션 { gradient: { angle, stops: [색, 색, …] | [[위치, 색], …] } }(세 화면 같은 표기 - 슬라이드 fill · shape_style.py)
 //       ftype "grad" = 지금 색에서 시작하는 두 색 그라데이션으로 · g1/g2 = 시작/끝 색 · gangle = 방향(도 · 0 = 왼→오 · 90 = 위→아래) · 색을 고르면(fill) 단색으로 돌아간다
@@ -37,6 +39,8 @@
   /** 그림 테두리 { c, w, dash } | null(없음) */
   const borderOf = (o) => (o && o.border && typeof o.border === "object" ? o.border : null);
   const r1 = (v) => Math.round(v * 10) / 10;
+  /** 그림 효과(페이지 그림 개체 · 시트 그림) - 슬라이드 그림과 같은 이름 · 값(frame · glow 는 슬라이드 고유라 없다 - shape_style.IMAGE_EFFECTS) */
+  const EFFECTS = ["round", "circle", "softEdge"];
   /** 그림자 기본값(shadow true) - render.js SHADOW_DEF · page-render.js · shape_style.SHADOW_DEF 와 같다 */
   const SHADOW_DEF = { blur: 6, dx: 2, dy: 3, color: "#000000", alpha: 0.3 };
   const SH_KEYS = { shblur: "blur", shdx: "dx", shdy: "dy", shc: "color", shalpha: "alpha" };
@@ -123,6 +127,16 @@
       if (typeof b.w !== "number") b.w = 1;  // 테두리가 있다는 표시 - 빈 객체 {} 를 남기지 않게 굵기는 늘 적는다
       y.border = b; return y;
     }
+    if (key === "effect") {  // 그림 효과 - 그림만 · "" = 없음(effect · effectLevel 삭제) · circle 은 수준이 없어 effectLevel 삭제 · round ↔ softEdge 는 수준을 남긴다
+      if (!canBorder(o)) return o;
+      if (!value) { if (!("effect" in o) && !("effectLevel" in o)) return o; delete y.effect; delete y.effectLevel; return y; }
+      if (!EFFECTS.includes(value)) return o;
+      y.effect = value; if (value === "circle") delete y.effectLevel; return y;
+    }
+    if (key === "effectLevel") {  // 효과 세기 1 · 2 · 3(슬라이드와 같이 고른 수준을 숫자로 적는다) - round · softEdge 일 때만
+      const v = +value; if (!canBorder(o) || (o.effect !== "round" && o.effect !== "softEdge") || ![1, 2, 3].includes(v)) return o;
+      y.effectLevel = v; return y;
+    }
     return o;
   }
 
@@ -134,7 +148,7 @@
   /** 속성 칸(순서 = 채움 → (그라데이션 색 → 방향) → 채움 투명도 → 선 → 선 색 → 선 굵기 → 굵기(pt) → 선 투명도 → 회전 → 모서리 → 그림자)
    *  opt: unit "mm" | "px"(모서리) · tokens [[값, 이름]…](선 색 단추에 더함) · lwUnit 굵기 단위 이름(기본 pt - 슬라이드는 px) · lw0 굵기 기본값(기본 1) ·
    *       no [칸…] 숨길 칸 · only [칸…] 이 칸만(칸 이름 = fill · falpha · line(선 · 선 색 · 굵기 묶음) · lalpha · rot · radius · shadow · border(그림 테두리 묶음)) - 화면 고유 칸을 사이에 끼울 때 나눠 부른다
-   *       kind "image" = 그림 칸(테두리 → 테두리 색 → 테두리 굵기 → 굵기(pt) → 테두리 투명도 → 그림자)만 - 도형 칸(채움 · 선 · 모서리)은 내지 않는다(no · only 의 칸 이름 border · shadow)
+   *       kind "image" = 그림 칸(테두리 → 테두리 색 → 테두리 굵기 → 굵기(pt) → 테두리 투명도 → 그림자 → 효과 → 효과 세기)만 - 도형 칸(채움 · 선 · 모서리)은 내지 않는다(no · only 의 칸 이름 border · shadow · effect)
    *  o.fillOther = 공용 모형으로 못 옮긴 채움(그라데이션 등)이 있다 - '없음' 대신 꺼진 '그라데이션' 단추가 켜진 것으로 보인다 */
   function rows(o, opt = {}) {
     if (opt.kind === "image") return imageRows(o, opt);
@@ -178,7 +192,7 @@
       + `${t("투명도(%)")}${n("shalpha", Math.round((1 - s.alpha) * 100), 5, 0, 100, "그림자 투명도(%) - 0 = 불투명")}</div>`;
     return h;
   }
-  /** 그림 칸(순서 = 테두리 → 테두리 색 → 테두리 굵기 → 굵기(pt) → 테두리 투명도 → 그림자 → 그림자 값) - 도형의 선 · 그림자 칸과 같은 컨트롤 · 같은 규칙(테두리는 없음이 기본인 것만 다르다) */
+  /** 그림 칸(순서 = 테두리 → 테두리 색 → 테두리 굵기 → 굵기(pt) → 테두리 투명도 → 그림자 → 그림자 값 → 효과 → 효과 세기) - 도형의 선 · 그림자 칸과 같은 컨트롤 · 같은 규칙(테두리는 없음이 기본인 것만 다르다) */
   function imageRows(o, opt) {
     const show = (k) => (opt.only ? opt.only.includes(k) : !(opt.no || []).includes(k)), lwUnit = opt.lwUnit || "pt", b = borderOf(o);
     let h = "";
@@ -193,6 +207,11 @@
       }
     }
     if (show("shadow")) h += shadowRows(o);  // 그림 그림자 - 도형과 같은 칸
+    if (show("effect")) {  // 그림 효과 - 슬라이드 그림과 같은 표기(effect · effectLevel) · 세기는 둥근 모서리 · 부드러운 가장자리만(원은 없다)
+      const e = EFFECTS.includes(o.effect) ? o.effect : "";
+      h += `<label>효과</label>${seg("effect", [["", "없음"], ["round", "둥근 모서리"], ["circle", "원"], ["softEdge", "부드러운 가장자리"]], e)}`;
+      if (e === "round" || e === "softEdge") h += `<label>효과 세기</label>${seg("effectLevel", [["1", "약"], ["2", "중"], ["3", "강"]], String(Math.max(1, Math.min(3, +o.effectLevel || 2))))}`;
+    }
     return h;
   }
 

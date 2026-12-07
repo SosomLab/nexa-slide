@@ -283,6 +283,18 @@
     const c = typeof v.color === "string" && /^#[0-9a-f]{6}$/i.test(v.color) ? v.color : SHADOW_DEF.color, h = c.slice(1);
     return `drop-shadow(${n("dx")}px ${n("dy")}px ${n("blur") / 2}px rgba(${parseInt(h.slice(0, 2), 16)},${parseInt(h.slice(2, 4), 16)},${parseInt(h.slice(4, 6), 16)},${Math.max(0, Math.min(1, n("alpha")))}))`;
   }
+  /** 그림 효과(effect "round" | "circle" | "softEdge" · effectLevel 1~3, 없으면 2 - 슬라이드 그림과 같은 표기 · 같은 값 = render.js effectCss · shape_style.py) → img 에 줄 인라인 CSS 글("" = 없음).
+   *  round = 모서리 반경 px(8/16/32) · circle = 50% · softEdge = 가장자리 흐림 px(6/12/24 - 슬라이드와 같은 가로·세로 마스크 겹침) · 단위는 페이지 · 시트 모두 CSS px.
+   *  페이지 그림 개체(objectEl)와 시트 그림(sheet.js renderDrawings)이 같이 쓴다. 테두리(img 의 border)는 border-radius 를 저절로 따라간다 */
+  const EFFECT_PX = { softEdge: [6, 12, 24], round: [8, 16, 32] };
+  function effectCss(o) {
+    const e = o && o.effect; if (e !== "round" && e !== "circle" && e !== "softEdge") return "";
+    if (e === "circle") return "border-radius:50%";
+    const px = EFFECT_PX[e][Math.max(1, Math.min(3, +o.effectLevel || 2)) - 1];
+    if (e === "round") return `border-radius:${px}px`;
+    const g = (dir) => `linear-gradient(${dir},transparent,#000 ${px}px,#000 calc(100% - ${px}px),transparent)`, m = `${g("to right")},${g("to bottom")}`;
+    return `-webkit-mask-image:${m};-webkit-mask-composite:source-in;mask-image:${m};mask-composite:intersect`;
+  }
   let GRAD_SEQ = 0;  // 그라데이션 정의의 id(문서 안에서 겹치지 않게)
   /** 개체의 모양 → SVG 글(단위 mm). 선 = 기본 1pt #333(line: null 이면 없음) · 채움은 닫힌 도형만 */
   function objectSvg(o, ctx = {}) {
@@ -325,7 +337,7 @@
     if (o.type === "image") {  // 떠 있는 그림 - 상자를 그림으로 채운다(자리·크기·앞뒤는 도형과 같다)
       el.className = "pg-obj image";
       const img = d.createElement("img"); img.src = ctx.asset ? ctx.asset(o.src) : o.src; img.alt = o.alt || ""; img.draggable = false; el.appendChild(img);
-      const bcss = borderCss(o.border, ctx, "mm"); if (bcss) img.style.cssText = bcss;  // 그림 테두리 - 상자 안쪽(크기 그대로)
+      const bcss = [borderCss(o.border, ctx, "mm"), effectCss(o)].filter(Boolean).join(";"); if (bcss) img.style.cssText = bcss;  // 그림 테두리(상자 안쪽 · 크기 그대로) + 효과 - 한 번에 넣고 그림자 · 투명도는 뒤에 따로(지우지 않게)
       // 그림 개체의 회전·그림자 - 도형과 같은 필드 · 같은 방식(상자를 통째로 돌린다 · 그림에 drop-shadow)
       const irot = typeof o.rot === "number" && o.rot % 360 ? o.rot : 0;
       if (irot) { el.style.transform = `rotate(${f2(irot)}deg)`; el.style.transformOrigin = "50% 50%"; el.dataset.rot = String(f2(irot)); }
@@ -428,5 +440,5 @@
 `;
   function injectCss(d) { d = d || document; if (d.getElementById("pg-css")) return; const s = d.createElement("style"); s.id = "pg-css"; s.textContent = CSS; d.head.appendChild(s); }
 
-  root.NexaPage = { SIZES, LIST_INDENT, pageBox, colRatio, styleOf, numberLabel, markers, blockCss, decorate, tableGrid, tableClass, tableLook, rowLook, bandOf, cellLook, reserveOf, applyReserve, floatOf, applyFloat, roman, endnoteList, fillEndnotes, blockEl, objectSvg, borderCss, shadowCss, objectEl, renderInto, CSS, injectCss };
+  root.NexaPage = { SIZES, LIST_INDENT, pageBox, colRatio, styleOf, numberLabel, markers, blockCss, decorate, tableGrid, tableClass, tableLook, rowLook, bandOf, cellLook, reserveOf, applyReserve, floatOf, applyFloat, roman, endnoteList, fillEndnotes, blockEl, objectSvg, borderCss, shadowCss, effectCss, objectEl, renderInto, CSS, injectCss };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -4,8 +4,9 @@
 도형 필드(docs/sheets.md): type "shape" · id(글 · 탭 안에서 겹치지 않게) · shape(rect | round | ellipse | line | arrow) · at(칸 주소) · dx·dy(px) · w·h(px)
  · fill("#RRGGBB" | "#RRGGBBAA") · line(null = 선 없음 | {c, w(pt 0~20), dash: solid | dash | dot}) · rot(도) · radius(px ≥ 0 · rect | round) · shadow(true | {blur, dx, dy, color, alpha} px - shape_style.check_shadow) · text(글)
  · flip(true · 선·화살표). 선·화살표는 채움·회전·모서리·그림자·글이 없고 w·h 는 한쪽이 0 이어도 된다(둘 다 0 은 안 됨).
-그림(type image · 옛 문서의 type 없는 항목)은 테두리 border({c: #RRGGBB | #RRGGBBAA, w(pt 0 < w ≤ 20), dash} - 없으면 테두리 없음) · 그림자 shadow(도형과 같은 표기)만 검사하고, 모르는 종류는 검사하지 않는다
-(전부터 있던 문서를 막지 않는다). 도형의 모르는 필드도 막지 않는다(border 는 그림 것이라 거절).
+그림(type image · 옛 문서의 type 없는 항목)은 테두리 border({c: #RRGGBB | #RRGGBBAA, w(pt 0 < w ≤ 20), dash} - 없으면 테두리 없음) · 그림자 shadow(도형과 같은 표기)
+· 효과 effect(round | circle | softEdge) · effectLevel(1 | 2 | 3 - shape_style.check_effect)만 검사하고, 모르는 종류는 검사하지 않는다
+(전부터 있던 문서를 막지 않는다). 도형의 모르는 필드도 막지 않는다(border · effect 는 그림 것이라 거절).
 """
 import re
 
@@ -78,6 +79,8 @@ def check_shape(d, where):
         return f"{w}: text 는 글"
     if "border" in d:
         return f"{w}: border 는 그림만(도형의 선은 line)"
+    if "effect" in d or "effectLevel" in d:
+        return f"{w}: effect 는 그림만(도형에는 쓰지 않는다)"
     return None
 
 
@@ -101,6 +104,10 @@ def validate(deck):
                         return f"{where} 그림 {d.get('id') or '(id 없음)'}: border: {e}"
                 if d.get("type") in (None, "image") and "shadow" in d:  # 그림 그림자 - 도형과 같은 표기
                     e = shape_style.check_shadow(d["shadow"], f"{where} 그림 {d.get('id') or '(id 없음)'}")
+                    if e:
+                        return e
+                if d.get("type") in (None, "image") and ("effect" in d or "effectLevel" in d):  # 그림 효과 - 페이지 그림 개체 · 슬라이드 그림과 같은 표기
+                    e = shape_style.check_effect(d, f"{where} 그림 {d.get('id') or '(id 없음)'}")
                     if e:
                         return e
                 continue

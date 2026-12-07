@@ -12,6 +12,10 @@
 그림자(shadow) 표기 - 슬라이드 요소와 같다(render.js shadowCss · export_pptx.apply_shadow · page-render.js shadowCss · nexa-shape.js sh* 칸):
     true | {"blur": px 0~100?, "dx": px -100~100?, "dy": px -100~100?, "color": "#RRGGBB"?, "alpha": 0~1?}
         단위 = px(96dpi) · true 와 빠진 키 = 기본값(blur 6 · dx 2 · dy 3 · #000000 · 0.3) · 색 토큰은 받지 않는다
+
+그림 효과(effect · effectLevel) 표기 - 슬라이드 그림과 같은 이름 · 같은 값(render.js effectCss · export_pptx.apply_effect · page-render.js effectCss · nexa-shape.js 효과 칸):
+    effect: "round"(둥근 모서리) | "circle"(원) | "softEdge"(부드러운 가장자리) · effectLevel: 1 | 2 | 3(없으면 2 · circle 은 쓰지 않는다)
+        수준별 px(96dpi) = round 8/16/32 · softEdge 6/12/24 - 페이지 · 시트 그림만(도형은 거절 · 슬라이드의 frame · glow 는 페이지 · 시트에 없다)
 """
 import math
 import re
@@ -130,6 +134,57 @@ def shadow_xml(v):
     a = int(max(0.0, min(1.0, float(s["alpha"]))) * 100000)
     return (f'<a:effectLst><a:outerShdw blurRad="{int(blur * _EMU_PX)}" dist="{int(math.hypot(dx, dy) * _EMU_PX)}" dir="{int((math.degrees(math.atan2(dy, dx)) % 360) * 60000)}" algn="ctr" rotWithShape="0">'
             f'<a:srgbClr val="{s["color"].lstrip("#").upper()}"><a:alpha val="{a}"/></a:srgbClr></a:outerShdw></a:effectLst>')
+
+
+IMAGE_EFFECTS = ("round", "circle", "softEdge")  # 페이지 · 시트 그림 효과(슬라이드의 frame · glow 는 없다)
+EFFECT_PX = {"softEdge": (6, 12, 24), "round": (8, 16, 32)}  # 수준 1~3 의 px - export_pptx.EFFECT_PX · render.js EFFECT_PX 와 같다
+
+
+def check_effect(o, where=""):
+    """그림 효과 effect · effectLevel 검사 → 오류 글 또는 None(둘 다 없으면 None). where = 오류 글 앞에 붙일 자리"""
+    pre = f"{where}: " if where else ""
+    if "effect" in o and o["effect"] not in IMAGE_EFFECTS:
+        return f"{pre}effect = {' | '.join(IMAGE_EFFECTS)}"
+    if "effectLevel" in o:
+        lv = o["effectLevel"]
+        if "effect" not in o:
+            return f"{pre}effectLevel 은 effect 가 있을 때만"
+        if not isinstance(lv, int) or isinstance(lv, bool) or not 1 <= lv <= 3:
+            return f"{pre}effectLevel = 1 | 2 | 3(정수)"
+    return None
+
+
+def effect_px(effect, level):
+    """효과 수준의 px(96dpi) - export_pptx.apply_effect 와 같은 규칙(수준 없음 = 2 · 1~3 으로 묶음) · round · softEdge 밖이면 0"""
+    try:
+        lv = max(1, min(3, int(level or 2)))
+    except (TypeError, ValueError):
+        lv = 2
+    return EFFECT_PX.get(effect, (0, 0, 0))[lv - 1]
+
+
+def effect_geom_xml(effect, level, w_px, h_px):
+    """그림 효과의 모양 → <a:prstGeom> 글(round = roundRect · circle = ellipse) · 그 밖은 None(사각형 그대로).
+    round 의 adj = export_pptx.apply_effect 와 같은 수식 int(min(50000, 100000 × px / max(1, 짧은 변 px)))"""
+    if effect == "circle":
+        return '<a:prstGeom prst="ellipse"><a:avLst/></a:prstGeom>'
+    if effect == "round":
+        m = max(1.0, min(float(w_px), float(h_px)))
+        return f'<a:prstGeom prst="roundRect"><a:avLst><a:gd name="adj" fmla="val {int(min(50000, 100000 * effect_px(effect, level) / m))}"/></a:avLst></a:prstGeom>'
+    return None
+
+
+def effects_xml(shadow, effect=None, level=None):
+    """그림자 + 그림 효과(softEdge) → 한 <a:effectLst> 글 · 둘 다 없으면 "".
+    DrawingML effectLst 자식 순서(…, outerShdw, prstShdw, reflection, softEdge)대로 그림자 뒤에 a:softEdge rad(px × 9525 EMU - export_pptx.E 와 같은 반올림).
+    softEdge 가 없으면 shadow_xml(shadow) 와 글자까지 같다"""
+    sh = shadow_xml(shadow)
+    if effect != "softEdge":
+        return sh
+    soft = f'<a:softEdge rad="{int(round(float(effect_px(effect, level)) * _EMU_PX))}"/>'
+    if sh:
+        return sh[:-len("</a:effectLst>")] + soft + "</a:effectLst>"
+    return f"<a:effectLst>{soft}</a:effectLst>"
 
 
 LN_DASH = {"dash": "dash", "dot": "sysDot"}  # 점선 표기 → DrawingML a:prstDash(DOCX 도형 선 · 그림 테두리 · XLSX 그림 테두리 같은 값)
