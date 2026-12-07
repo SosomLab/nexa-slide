@@ -98,6 +98,9 @@ PUT /api/deck 로 들어왔나?
 - `before.hash` → `after.hash` 가 다음 줄로 이어지지 않으면 원장이 모르는 변경이 있었다는 뜻이다(기동 재대조가 메운다).
 - `fields` 는 장 밖(덱 수준) 키 변경(title · fontPreset 등). `items` 는 요소 200개까지(`truncated`). `items: null` 은 직전 상태를 몰라 상세가 없다는 뜻.
 - 읽을 때 모르는 필드는 무시하고 없는 필드는 기본값으로 본다. 찢어진 마지막 줄(전원 장애)은 버린다.
+- `after.updated`(0.25.168) = 그 판의 문서 `updated` - 보낸 내용이 어느 판에서 나왔는지 줄로 찾는 열쇠(save · detect · track · save_deck 직접 쓰기).
+- `evidence.guard`(0.25.168) = 사람 변경 보호가 걸린 줄 - `since`(기준 사람 저장 seq) · `row` · `kept`(남긴 곳 수) · `raw`(직접 쓰기를 합쳐 다시 쓴 경우 원래 내용 백업 이름 `…-raw.json`). actor.note 에 '사람 변경 보존 n곳'.
+- action `import`(0.25.168) = `import_pptx --deck --force` 로 있는 덱을 덮음(origin external · before.backup = `…-import.json`).
 
 ## API
 
