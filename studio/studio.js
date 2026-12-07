@@ -582,6 +582,7 @@
     onChange: (st, changed) => { S.session = st; if (changed && $("#tab-reqs") && $("#tab-reqs").classList.contains("on")) renderReqs(); } });
   const RQ = NexaRequests.create({
     api, toast, esc, base: BASE, deckId: () => S.id, session: SESS,
+    beforeSend: async () => { if (S.editing) endEdit(true); stopSave(); if (S.dirty) await save(); },  // 세션이 지금 화면 내용을 보고 고치게 먼저 저장(시트 · 페이지와 같다)
     getReqs: () => S.reqs, setReqs: (l) => { S.reqs = l; },
     onChange: () => { renderReqs(); if (S.deck) { renderThumbs(); renderMarks(); } },
     onDeckChanged: () => poll(true),  // AI 제안을 받아 덱이 바뀜 - 바로 확인
