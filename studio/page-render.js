@@ -283,6 +283,34 @@
     const c = typeof v.color === "string" && /^#[0-9a-f]{6}$/i.test(v.color) ? v.color : SHADOW_DEF.color, h = c.slice(1);
     return `drop-shadow(${n("dx")}px ${n("dy")}px ${n("blur") / 2}px rgba(${parseInt(h.slice(0, 2), 16)},${parseInt(h.slice(2, 4), 16)},${parseInt(h.slice(4, 6), 16)},${Math.max(0, Math.min(1, n("alpha")))}))`;
   }
+  /** 그림 효과(effect "round" | "circle" | "softEdge" · effectLevel 1~3, 없으면 2 - 슬라이드 그림과 같은 표기 · 같은 값 = render.js effectCss · shape_style.py) → img 에 줄 인라인 CSS 글("" = 없음).
+   *  round = 모서리 반경 px(8/16/32) · circle = 50% · softEdge = 가장자리 흐림 px(6/12/24 - 슬라이드와 같은 가로·세로 마스크 겹침) · 단위는 페이지 · 시트 모두 CSS px.
+   *  페이지 그림 개체(objectEl)와 시트 그림(sheet.js renderDrawings)이 같이 쓴다. 테두리(img 의 border)는 border-radius 를 저절로 따라간다 */
+  const EFFECT_PX = { softEdge: [6, 12, 24], round: [8, 16, 32] };
+  function effectCss(o) {
+    const e = o && o.effect; if (e !== "round" && e !== "circle" && e !== "softEdge") return "";
+    if (e === "circle") return "border-radius:50%";
+    const px = EFFECT_PX[e][Math.max(1, Math.min(3, +o.effectLevel || 2)) - 1];
+    if (e === "round") return `border-radius:${px}px`;
+    const g = (dir) => `linear-gradient(${dir},transparent,#000 ${px}px,#000 calc(100% - ${px}px),transparent)`, m = `${g("to right")},${g("to bottom")}`;
+    return `-webkit-mask-image:${m};-webkit-mask-composite:source-in;mask-image:${m};mask-composite:intersect`;
+  }
+  /** 그림 자르기(crop [왼, 위, 오른, 아래] 비율 - 슬라이드 그림과 같은 표기 · shape_style.check_crop) → null(없음 · 넷 다 0) 또는 { l, t, r, b }(각 0~0.95 로 묶음).
+   *  render.js elImage 와 같은 규칙 - 남는 폭(1 - l - r · 1 - t - b)은 그림을 키울 때 최소 0.05 로 본다(cropImgCss) */
+  const CROP_MAX = 0.95;
+  function cropBox(o) {
+    const c = o && o.crop;
+    if (!Array.isArray(c) || !c.some((v) => v)) return null;
+    const [l, t, r, b] = [0, 1, 2, 3].map((i) => Math.max(0, Math.min(CROP_MAX, +c[i] || 0)));
+    return l || t || r || b ? { l, t, r, b } : null;
+  }
+  /** 자르기의 안쪽 img CSS 글("" = 자르기 없음) - 상자(래퍼 · overflow hidden)를 기준으로 원본을 W% × H% 로 키워 왼 · 위로 민다(PowerPoint crop 과 같은 뜻 · 비율은 상자 비율).
+   *  W = 100 / max(0.05, 1 - l - r) · 왼쪽 = -l × W(세로도 같게) - render.js elImage 의 px 수식을 상자 % 로 바꾼 것. 페이지 그림 개체(objectEl)와 시트 그림(sheet.js renderDrawings)이 같이 쓴다 */
+  function cropImgCss(o) {
+    const c = cropBox(o); if (!c) return "";
+    const r4 = (v) => Math.round(v * 10000) / 10000, W = 100 / Math.max(0.05, 1 - c.l - c.r), H = 100 / Math.max(0.05, 1 - c.t - c.b);
+    return `position:absolute;left:${r4(-c.l * W)}%;top:${r4(-c.t * H)}%;width:${r4(W)}%;height:${r4(H)}%;max-width:none;max-height:none;object-fit:fill`;
+  }
   let GRAD_SEQ = 0;  // 그라데이션 정의의 id(문서 안에서 겹치지 않게)
   /** 개체의 모양 → SVG 글(단위 mm). 선 = 기본 1pt #333(line: null 이면 없음) · 채움은 닫힌 도형만 */
   function objectSvg(o, ctx = {}) {
@@ -305,9 +333,12 @@
     else if (OBJ_LINES.includes(o.shape)) {
       const W = o.w || 0, Hh = o.h || 0, y1 = o.flip ? Hh : 0, y2 = o.flip ? 0 : Hh;
       body = `<line x1="0" y1="${f2(y1)}" x2="${f2(W)}" y2="${f2(y2)}" ${at}/>`;
-      if (o.shape === "arrow") {
-        const a = Math.atan2(y2 - y1, W), len = Math.max(2, sw * 5), wd = len * 0.4, bx = W - len * Math.cos(a), by = y2 - len * Math.sin(a);
-        body += `<polygon points="${f2(W)},${f2(y2)} ${f2(bx - wd * Math.sin(a))},${f2(by + wd * Math.cos(a))} ${f2(bx + wd * Math.sin(a))},${f2(by - wd * Math.cos(a))}" fill="${stroke}" stroke="none"/>`;
+      if (o.shape === "arrow") {  // 화살 머리 - head(none | start | end | both · 없으면 end - 슬라이드 화살표 · shape_style.ARROW_HEADS 와 같은 표기). 시작 머리는 끝 머리를 뒤집어(s = -1) 같은 수식으로
+        const a = Math.atan2(y2 - y1, W), len = Math.max(2, sw * 5), wd = len * 0.4, hd = ["none", "start", "both"].includes(o.head) ? o.head : "end";
+        const tip = (tx, ty, s) => { const bx = tx - s * len * Math.cos(a), by = ty - s * len * Math.sin(a);
+          return `<polygon points="${f2(tx)},${f2(ty)} ${f2(bx - wd * Math.sin(a))},${f2(by + wd * Math.cos(a))} ${f2(bx + wd * Math.sin(a))},${f2(by - wd * Math.cos(a))}" fill="${stroke}" stroke="none"/>`; };
+        if (hd === "end" || hd === "both") body += tip(W, y2, 1);
+        if (hd === "start" || hd === "both") body += tip(0, y1, -1);
       }
     } else {
       const brace = o.shape.startsWith("brace"), r = Math.min(brace ? w / 2 : w, h / (brace ? 4 : 2)), m = w / 2;
@@ -324,13 +355,18 @@
     el.dataset.id = o.id; el.style.width = (o.w || 0) + "mm"; el.style.height = (o.h || 0) + "mm";
     if (o.type === "image") {  // 떠 있는 그림 - 상자를 그림으로 채운다(자리·크기·앞뒤는 도형과 같다)
       el.className = "pg-obj image";
-      const img = d.createElement("img"); img.src = ctx.asset ? ctx.asset(o.src) : o.src; img.alt = o.alt || ""; img.draggable = false; el.appendChild(img);
-      const bcss = borderCss(o.border, ctx, "mm"); if (bcss) img.style.cssText = bcss;  // 그림 테두리 - 상자 안쪽(크기 그대로)
+      const img = d.createElement("img"); img.src = ctx.asset ? ctx.asset(o.src) : o.src; img.alt = o.alt || ""; img.draggable = false;
+      // 자르기(crop)가 있을 때만 래퍼(span.pg-crop - 상자 크기 · overflow hidden) 안에 그림을 키워 넣는다(cropImgCss). 테두리 · 효과 · 그림자 · 투명도는 래퍼에 -
+      //   잘린 결과에 테두리 · 둥근 모양이 그려진다(슬라이드 .rs-fx 와 같은 결과). 자르기가 없으면 전과 같은 길(img 하나에 다 붙인다)
+      const crop = cropImgCss(o), box = crop ? d.createElement("span") : img;
+      if (crop) { box.className = "pg-crop"; img.style.cssText = crop; box.appendChild(img); }
+      el.appendChild(box);
+      const bcss = [borderCss(o.border, ctx, "mm"), effectCss(o)].filter(Boolean).join(";"); if (bcss) box.style.cssText = bcss;  // 그림 테두리(상자 안쪽 · 크기 그대로) + 효과 - 한 번에 넣고 그림자 · 투명도는 뒤에 따로(지우지 않게)
       // 그림 개체의 회전·그림자 - 도형과 같은 필드 · 같은 방식(상자를 통째로 돌린다 · 그림에 drop-shadow)
       const irot = typeof o.rot === "number" && o.rot % 360 ? o.rot : 0;
       if (irot) { el.style.transform = `rotate(${f2(irot)}deg)`; el.style.transformOrigin = "50% 50%"; el.dataset.rot = String(f2(irot)); }
-      if (o.shadow) img.style.filter = shadowCss(o.shadow);
-      if (typeof o.opacity === "number" && o.opacity >= 0 && o.opacity < 1) img.style.opacity = String(f2(o.opacity));  // 투명도 - 슬라이드 그림의 opacity 와 같은 뜻
+      if (o.shadow) box.style.filter = shadowCss(o.shadow);
+      if (typeof o.opacity === "number" && o.opacity >= 0 && o.opacity < 1) box.style.opacity = String(f2(o.opacity));  // 투명도 - 슬라이드 그림의 opacity 와 같은 뜻
       return el;
     }
     el.className = "pg-obj " + o.shape;
@@ -422,11 +458,13 @@
 .pg-li[data-fl][data-list="bullet"]::after, .pg-li[data-fl][data-list="check"]::after { text-align: center; }
 .pg-p[data-res] { border-top: var(--pg-res) solid transparent; background-clip: padding-box; }
 .pg-obj.image > img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; pointer-events: none; user-select: none; }
+.pg-obj.image > .pg-crop { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; overflow: hidden; box-sizing: border-box; pointer-events: none; user-select: none; }
+.pg-crop > img { display: block; pointer-events: none; user-select: none; }
 .pg-obj-text { position: absolute; inset: 0; display: flex; flex-direction: column; overflow: hidden; }
 .pg-obj-body { outline: none; min-height: 1.2em; }
 @media print { .pg-break { border: 0; margin: 0; } .pg-break::after { content: none; } }
 `;
   function injectCss(d) { d = d || document; if (d.getElementById("pg-css")) return; const s = d.createElement("style"); s.id = "pg-css"; s.textContent = CSS; d.head.appendChild(s); }
 
-  root.NexaPage = { SIZES, LIST_INDENT, pageBox, colRatio, styleOf, numberLabel, markers, blockCss, decorate, tableGrid, tableClass, tableLook, rowLook, bandOf, cellLook, reserveOf, applyReserve, floatOf, applyFloat, roman, endnoteList, fillEndnotes, blockEl, objectSvg, borderCss, shadowCss, objectEl, renderInto, CSS, injectCss };
+  root.NexaPage = { SIZES, LIST_INDENT, pageBox, colRatio, styleOf, numberLabel, markers, blockCss, decorate, tableGrid, tableClass, tableLook, rowLook, bandOf, cellLook, reserveOf, applyReserve, floatOf, applyFloat, roman, endnoteList, fillEndnotes, blockEl, objectSvg, borderCss, shadowCss, effectCss, cropBox, cropImgCss, objectEl, renderInto, CSS, injectCss };
 })(typeof window !== "undefined" ? window : globalThis);

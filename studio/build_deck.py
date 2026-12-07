@@ -148,9 +148,28 @@ def edited_slides(prev, cur):
         if sl.get("elements") != p.get("elements"):
             n = sum(1 for x, y in zip(sl["elements"], p["elements"]) if x != y) + abs(len(sl["elements"]) - len(p["elements"]))
             out.append(f"{i}번({sl['id']}) 요소 {n}개")
+        keys = sorted(k for k in set(sl) | set(p) if k not in ("id", "notes", "elements") and sl.get(k) != p.get(k))
+        if keys:  # 배치 · 배경 · 전환 같은 장 속성 - 전에는 보지 않아 다시 만들 때 말없이 사라졌다
+            out.append(f"{i}번({sl['id']}) 장 속성 {', '.join(keys)}")
     gone = set(P) - {x["id"] for x in cur["slides"]}
     out += [f"{g} 삭제됨" for g in sorted(gone)]
+    if [x["id"] for x in cur["slides"] if x["id"] in P] != [x["id"] for x in prev["slides"] if x["id"] not in gone]:
+        out.append("슬라이드 순서")
+    top = sorted(k for k in set(cur) | set(prev) if k not in ("slides", "updated", "id") and cur.get(k) != prev.get(k))
+    if top:
+        out.append(f"덱 설정 {', '.join(top)}")
     return out
+
+
+def human_saves_since_build(deck_id):
+    """마지막 빌드 기록(last-build.json)이 없을 때 - 원장에서 마지막 build 줄 뒤(없으면 전체)의 편집기 저장 수.
+    비교할 빌드 결과가 없어도 사람이 고친 적이 있는 덱을 말없이 덮지 않는다."""
+    try:
+        ent = ledger.read(deck_id)
+    except Exception:  # noqa: BLE001 - 원장을 못 읽으면 예전처럼 진행
+        return 0
+    k = max((n for n, e in enumerate(ent) if e.get("origin") == "build"), default=-1)
+    return sum(1 for e in ent[k + 1:] if e.get("origin") == "editor" and e.get("kind") in ("change", "quiet"))
 
 
 def main():
@@ -185,6 +204,11 @@ def main():
             lines += ["  " + e for e in edits]
             lines.append("옮긴 뒤 다시 실행하거나, 버려도 되면 --discard-edits")
             sys.exit(chr(10).join(lines))
+    elif out.exists() and not a.out and not a.discard_edits:
+        n = human_saves_since_build(a.id)
+        if n:
+            sys.exit(f"편집기에서 저장한 기록이 {n}번 있는데 견줄 마지막 빌드가 없어 멈춘다(다시 만들면 그 내용이 사라진다).\n"
+                     "고친 내용을 content 에 옮긴 뒤 다시 실행하거나, 버려도 되면 --discard-edits")
     old_obj, before = None, {"ver": "0", "size": 0, "hash": None, "backup": None}
     if out.exists():
         h = DECKS / ".history" / a.id

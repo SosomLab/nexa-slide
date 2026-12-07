@@ -983,6 +983,7 @@
       { label: "붙여넣기", key: "Ctrl+V", disabled: !S.clip, act: () => dupEl(S.clip) },
       { label: "묶기", key: "Ctrl+G", disabled: selEls().length < 2, act: () => groupSel() }, { label: "묶음 풀기", key: "Ctrl+Shift+G", disabled: !el || el.type !== "group", act: () => ungroupSel() }, "-",
       { label: "글자 편집", key: "Enter", act: () => startEdit(el) }, "-",
+      ...(el.type === "image" ? [{ label: "원래 크기", disabled: isMulti() || !!el.locked, act: () => imageNatural(el) }, "-"] : []),  // 시트 · 페이지 그림 메뉴와 같은 문구(하나 · 잠기지 않은 그림만)
       ...(isTbl(el) ? [{ label: el.type === "table" ? "표 객체로 변환" : "렌더 표로 변환", act: () => { snapshot(); if (el.type === "table") ensureObj(el, "표 객체로 바꿨습니다 (Ctrl+Z 로 되돌리기)"); else objToTableEl(el); afterChange(); } }, "-"] : []),
       { label: "서식 복사", key: "Ctrl+Shift+C", act: () => fmtCopy(false) }, ...(S.fmt ? [{ label: "서식 적용", key: "Ctrl+Shift+V", act: () => fmtPasteTo(selIds()) }] : []),
       { label: `이 서식을 새 ${word} 요소의 기본으로`, act: () => setDefStyle(el) }, ...(defStyleOf(el.type) ? [{ label: `${word} 기본 서식 지우기`, act: () => { LS.set(defStyleKey(el.type), ""); toast("기본 서식을 지웠습니다"); } }] : []), "-",
@@ -1229,10 +1230,10 @@
         <div class="row"><label title="대체 텍스트(접근성)">대체 글</label><input type="text" data-k="alt" value="${esc(el.alt || "")}" placeholder="그림을 설명하는 한 문장(접근성 · PPTX 대체 텍스트)"></div>
         <div class="row"><label>자르기 %</label>${["l", "t", "r", "b"].map((k, i) => `<input type="number" min="0" max="95" step="1" data-crop="${i}" value="${Math.round(((el.crop || [0, 0, 0, 0])[i] || 0) * 100)}" title="${["왼쪽", "위", "오른쪽", "아래"][i]}" style="width:52px">`).join("")}</div>
         <div class="row"><label>투명도 %</label><input type="number" min="0" max="100" step="5" data-opacity="1" value="${Math.round((el.opacity == null ? 1 : el.opacity) * 100)}" title="100 = 그대로" style="width:70px"></div>${seg("톤", "tone", el, [["", "원본"], ["gray", "흑백"], ["blur", "흐리게"], ["dim", "어둡게"], ["sepia", "세피아"]], "")}<div class="row"><label>효과</label><select data-k="effect" title="프레임 효과 - 원본 파일은 그대로 두고 속성으로만 적용(PPTX 도 같은 효과)">${EFFECTS.map(([k, l]) => `<option value="${k}"${(el.effect || "") === k ? " selected" : ""}>${l}</option>`).join("")}</select>${el.effect ? seg("수준", "effectLevel", { effectLevel: String(el.effectLevel || 2) }, [["1", "약"], ["2", "중"], ["3", "강"]], "2").replace('<div class="row">', '<span class="row" style="margin:0 0 0 6px">').replace(/<\/div>$/, "</span>") : ""}</div>${el.effect === "frame" ? `${colorRow("테두리 색", "frameColor", el, true)}<div class="row"><label>테두리 px</label><input type="number" min="1" max="40" step="1" data-k="frameWidth" value="${el.frameWidth == null ? "" : el.frameWidth}" placeholder="수준 기본" title="액자 두께 - 비우면 수준(약 3·중 6·강 10)" style="width:70px"></div>` : ""}
-        <div class="pp" data-nsp="1">${NexaShape.rows(toShape(el), { kind: "image", ...(imgBorderable(el) ? {} : { only: ["shadow"] }) })}</div>
+        <div class="pp" data-nsp="1">${NexaShape.rows(toShape(el), { kind: "image", ...(imgBorderable(el) ? { no: ["effect", "crop"] } : { only: ["shadow"] }) })}</div>
         <div class="row"><button class="chip sm" data-imgpick="1" title="새 그림 파일을 올려 이 자리에 바꿔 넣습니다(폭 유지, 높이는 비율로)">그림 바꾸기</button>${el.mermaid != null ? `<button class="chip sm" data-mermaid="1" title="mermaid 코드를 고쳐 다시 그립니다(폭 유지)">다이어그램 코드 수정</button>` : ""}<span class="hint" style="margin:0">assetRoot 기준 경로 · 모서리 핸들은 비율 유지</span></div></div>`;
-    // 선·화살표 - 선 종류 · 선 색 · 굵기는 공용 칸(페이지·시트의 선과 같은 이름 · 순서 · 컨트롤). 머리(화살표)는 슬라이드 고유라 뒤에
-    if (isLine(el)) h += `<div class="sec"><h3>선</h3><div class="pp" data-nsp="1">${NexaShape.rows(toShape(el), { unit: "px", lwUnit: "px", lw0: 2, no: ["lalpha"] })}</div>
+    // 선·화살표 - 선 종류 · 선 색 · 굵기는 공용 칸(페이지·시트의 선과 같은 이름 · 순서 · 컨트롤). 머리는 슬라이드 고유 칸(선에도 있다)이라 뒤에 - 공용 머리 칸(head)은 no 로 뺀다
+    if (isLine(el)) h += `<div class="sec"><h3>선</h3><div class="pp" data-nsp="1">${NexaShape.rows(toShape(el), { unit: "px", lwUnit: "px", lw0: 2, no: ["lalpha", "head"] })}</div>
         ${seg("머리", "head", el, [["none", "없음"], ["end", "끝"], ["start", "시작"], ["both", "양쪽"]], el.type === "arrow" ? "end" : "none")}</div>`;
     if (el.type === "code") { const lk = Render.langOf(el), ln = el.lineNo !== false; h += `<div class="sec"><h3>코드</h3>${fontInfoHtml(el)}<textarea data-k="text" style="min-height:160px">${esc(el.text || "")}</textarea>
         <div class="row"><label>언어</label><label class="switch" style="margin:0 8px 0 0" title="캔버스 코드 블록 오른쪽 위 언어 이름표 표시 여부(편집 화면에만, 모든 코드 블록 공통)"><input type="checkbox" data-langtag="1"${LS.get("langTag", "1") === "1" ? " checked" : ""}><span class="track"></span></label>
@@ -1557,7 +1558,8 @@
       { label: "셀 글 편집", key: "Enter", act: () => startCellEdit(el, S.cell.anchor) }, "-",
       { label: "행 전체 선택", act: selLine("r", rs[0]) }, { label: "열 전체 선택", act: selLine("c", cs[0]) }, { label: "표 전체 선택", act: () => { const all = []; for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) all.push([i, j]); setCells(el, all, [0, 0]); } },
       { label: "↕ 행 높이를 글에 맞춤", act: () => { snapshot(); fitRows(el); afterChange(); } },
-      ...(el.type === "table" ? [el.colMode === "manual" ? { label: "↔ 열 너비 자동(내용에 맞춤)", act: () => { snapshot(); delete el.colMode; afterChange(); refitTables(true); } } : { label: "↔ 열 너비 사용자 지정(지금 너비 유지)", act: () => { snapshot(); el.colMode = "manual"; afterChange(); } }] : []), "-",
+      ...(el.type === "table" ? [el.colMode === "manual" ? { label: "↔ 열 너비 자동(내용에 맞춤)", act: () => { snapshot(); delete el.colMode; afterChange(); refitTables(true); } } : { label: "↔ 열 너비 사용자 지정(지금 너비 유지)", act: () => { snapshot(); el.colMode = "manual"; afterChange(); } }] : []),
+      { label: "열 너비 고르게", disabled: nc <= 1, act: () => evenLines(el, "c") }, { label: "행 높이 고르게", disabled: nr <= 1, act: () => evenLines(el, "r") }, "-",  // 고른 범위(두 줄 이상)만 · 아니면 표 전체 - 페이지와 같은 문구
     ];
   }
   function tableInsert(el, axis, at) {
@@ -1619,9 +1621,24 @@
     const arr = axis === "c" ? g0.xs : g0.ys, lo = arr[idx - 1] + 16, hi = arr[idx + 1] - 16;
     const np = Math.max(lo, Math.min(hi, pos));
     const sizes = []; for (let k = 0; k < arr.length - 1; k++) sizes.push(k === idx - 1 ? np - arr[k] : k === idx ? arr[k + 1] - np : arr[k + 1] - arr[k]);
-    const vals = sizes.map((v) => Math.round(v * 10) / 10);
+    storeLineSizes(el, axis, sizes.map((v) => Math.round(v * 10) / 10));
+  }
+  /** 열 폭(행 높이) px 배열을 표에 적는다 - 렌더 표 = colW(+ colMode manual · 자동 맞춤이 되돌리지 않게) · rowH, 표 객체 = cols[].w · rows[].h (경계 끌기 · 고르게가 같은 꼴) */
+  function storeLineSizes(el, axis, vals) {
     if (axis === "c") { if (el.type === "table") { el.colW = vals; el.colMode = "manual"; } else { el.cols = (el.cols || []).map((c) => (c && typeof c === "object" ? c : { w: c })); while (el.cols.length < vals.length) el.cols.push({ w: 1 }); vals.forEach((v, j) => { el.cols[j].w = v; }); } }
     else if (el.type === "table") el.rowH = vals; else { const rows = objRows(el); el.rows = rows; vals.forEach((v, i) => { if (rows[i]) rows[i].h = v; }); }
+  }
+  /** 열 너비(행 높이) 고르게 - 고른 셀 범위가 그 방향으로 두 줄 이상이면 그 열(행)만, 아니면 표 전체. 표 폭(높이)은 그대로(공용 NexaTable.evenSizes · 0.1 px).
+   *  저장은 경계 끌기와 같은 꼴(storeLineSizes - 열이면 사용자 지정 열 너비) · 열을 바꾼 뒤에는 끌기처럼 행 높이를 글에 다시 맞춘다 */
+  function evenLines(el, axis) {
+    const { xs, ys } = cellGeom(el), arr = axis === "c" ? xs : ys, n = arr.length - 1, R = cellList().length > 1 ? cellsRange() : null;
+    let a = R ? (axis === "c" ? R.c0 : R.r0) : 0, b = R ? (axis === "c" ? R.c1 : R.r1) : n - 1;
+    if (b <= a) { a = 0; b = n - 1; }  // 고른 범위가 한 줄뿐이면 표 전체
+    if (b <= a) return;
+    const sizes = []; for (let k = 0; k < n; k++) sizes.push(Math.round((arr[k + 1] - arr[k]) * 10) / 10);
+    snapshot(); storeLineSizes(el, axis, NexaTable.evenSizes(sizes, a, b, { digits: 1 })); afterChange();
+    if (axis === "c") setTimeout(refitTables, 0);  // 열 폭이 바뀌면 줄 나눔이 달라진다(경계 끌기와 같다 - 열은 사용자 지정이라 그대로)
+    toast(axis === "c" ? "열 너비를 고르게 했습니다 (Ctrl+Z 로 되돌리기)" : "행 높이를 고르게 했습니다 (Ctrl+Z 로 되돌리기)");
   }
   function gutterHtml(el) {  // 표가 고른 상태 - 위쪽 열 띠·왼쪽 행 띠(누르면 열·행 전체 선택), 안쪽 경계 손잡이(끌면 폭·높이)
     if (S.mode !== "edit" || el.locked) return "";
@@ -2131,7 +2148,7 @@
     const th0 = edH(), pt0 = pt;
     const place = () => { if (va === "top" || !ed.isConnected) return; ed.style.paddingTop = Math.max(pad[0], pt0 - (edH() - th0) * (va === "bottom" ? 1 : 0.5)) + "px"; };
     ed.addEventListener("input", place); ed.addEventListener("nt-change", place);
-    S.editing = { el, ed, before: deckJson(), cell: rc, rich };
+    S.editing = { el, ed, before: deckJson(), cell: rc, rich, sid: slide().id };
     drawSel(); renderFtb(); ed.focus();
     const rg = document.createRange(); rg.selectNodeContents(ed); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(rg);
     ed.addEventListener("keydown", (e) => {
@@ -2204,7 +2221,7 @@
       ed.addEventListener("input", chk); ed.addEventListener("nt-change", chk); chk();
     }
     const rich = window.NexaText && TEXTY.has(el.type) ? richEdit(ed, raw) : null;  // 글·도형의 글은 보이는 서식으로 고친다(코드·글머리·표 전체는 전처럼 원문)
-    S.editing = { el, ed, before: deckJson(), rich };
+    S.editing = { el, ed, before: deckJson(), rich, sid: slide().id };
     drawSel(); renderFtb(); ed.focus();
     const rg = document.createRange(); rg.selectNodeContents(ed); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(rg);
     ed.addEventListener("keydown", (e) => {
@@ -2235,7 +2252,14 @@
     const t = R0 ? R0.text : E.ed.innerText.replace(/\r/g, "").replace(/\n$/, "");
     if (R0 && R0.lossy && commit) toast("일부 서식은 슬라이드 글에서 적을 수 없어 빠졌습니다(굵게와 기울임만 겹친 글 · 낱말 가운데의 기울임 등)", 5000);
     E.ed.remove();
-    const el = E.el;
+    // 글을 고치는 사이 병합 저장(다른 창·AI 의 저장과 합침)이 끝나면 S.deck 이 새 객체가 된다 - 처음 잡은 요소(E.el)는 버려진 문서의 것이라
+    // 거기에 쓰면 친 글이 사라진다. 지금 문서에서 같은 장·같은 id 의 요소를 다시 찾아 쓴다(지워졌으면 쓰지 않고 알린다)
+    let el = E.el;
+    if (!S.deck.slides.some((x) => x.elements.includes(el))) {
+      const s2 = S.deck.slides.find((x) => x.id === E.sid);
+      el = s2 && s2.elements.find((x) => x.id === E.el.id && x.type === E.el.type);
+      if (!el) { if (commit) toast("고치는 사이 이 요소가 다른 저장으로 없어져 글을 넣지 못했습니다", 5000); drawSel(); renderFtb(); return; }
+    }
     if (commit && E.cell) {  // 셀 하나
       const [r, c] = E.cell, old = el.type === "table" ? String((el.rows[r] || [])[c] ?? "") : cellVal((objRows(el)[r] || { cells: [] }).cells[c]);
       if (t !== old) { HIST.push("text", E.before); if (el.type === "table") { while (el.rows.length <= r) el.rows.push([]); el.rows[r][c] = t; } else objCell(el, r, c).v = t; afterChange(); refitTables(); return; }
@@ -2368,6 +2392,16 @@
       s.elements.push(el); ids.push(el.id); k++;
     }
     if (ids.length) { setSelection(ids); afterChange(); toast(`그림 ${ids.length}개를 넣었습니다 - assets/images/`); }
+  }
+  /** 그림 요소 → 원래 크기(그림 파일의 px · 자르기면 남은 부분 - 공용 NexaObjects.naturalSize · 시트 · 페이지와 같은 계산). 슬라이드(SW × SH)를 넘으면 비율 유지로 그 안에.
+   *  w · h 만 바꾼다(x · y · 회전 · 자르기 · 테두리는 그대로) · 실행 취소 한 단계. 화면의 img(.rs-img)가 아직 안 실렸으면 아무것도 바꾸지 않는다 */
+  function imageNatural(el) {
+    if (!el || el.type !== "image" || el.locked) return;
+    const node = $(`#host .rs-el[data-id="${CSS.escape(el.id)}"]`), im = node && node.querySelector("img.rs-img");
+    const n = im && NexaObjects.naturalSize(im.naturalWidth, im.naturalHeight, el.crop, { max: { w: SW, h: SH } });
+    if (!n) { toast("그림 파일을 아직 읽지 못했습니다 - 잠시 뒤 다시 해 주세요"); return; }
+    if (n.w === el.w && n.h === el.h) { toast("이미 원래 크기입니다"); return; }
+    snapshot(); el.w = n.w; el.h = n.h; afterChange();
   }
   function imagePick(replaceEl) {
     const f = $("#imgFile"); if (!f) return;

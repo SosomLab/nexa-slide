@@ -345,7 +345,9 @@ def _pic_border_rgb(c):
 def _shape_fx(out, shapes, pics=()):
     """닫힌 xlsx 의 drawing XML 을 고친다(XlsxWriter 가 못 쓰는 것):
     · 글 상자(xdr:sp)를 쓴 순서대로 도형 모양으로 - 글 상자 수가 도형 수와 다르면(예상 밖) 도형은 고치지 않는다.
-    · 그림(xdr:pic)에 테두리 · 그림자(border → pic 의 spPr 안 a:ln · shadow → 그 뒤 a:effectLst - DrawingML 순서 xfrm, prstGeom, ln, effectLst)
+    · 그림(xdr:pic)에 테두리 · 그림자 · 효과(border → pic 의 spPr 안 a:ln · shadow · effect softEdge → 그 뒤 a:effectLst · effect round · circle → prstGeom 교체
+      - DrawingML 순서 xfrm, prstGeom, ln, effectLst) · 자르기(crop → blipFill 안 a:blip 뒤 · a:stretch 앞에 a:srcRect - shape_style.src_rect_xml)
+      · 투명도(opacity → a:blip 안에 a:alphaModFix - shape_style.alpha_mod_xml · DOCX 그림과 같은 글)
       - pics = 넣은 그림(insert_image 순서 · 테두리·그림자 없는 그림도)과 xdr:pic 을 순서로 짝짓는다
       (번호순 drawing 파일 = 탭 순서 · 한 drawing 안에서는 넣은 순서이고 그림이 도형보다 먼저). xdr:pic 수가 넣은 그림 수와 다르면 그림은 고치지 않는다.
     고칠 것이 없으면 파일을 다시 쓰지 않는다."""
@@ -353,10 +355,18 @@ def _shape_fx(out, shapes, pics=()):
     import zipfile
     pics = list(pics)
 
-    def pic_add(d):  # 그림 spPr 끝에 붙일 글 - 테두리(a:ln) 다음 그림자(a:effectLst) · 둘 다 없으면 ""
+    def pic_add(d):  # 그림 spPr 끝에 붙일 글 - 테두리(a:ln) 다음 그림자 · 부드러운 가장자리(한 a:effectLst - shape_style.effects_xml) · 둘 다 없으면 ""
         bd = d.get("border")
-        return (shape_style.line_xml(bd, _pic_border_rgb) if isinstance(bd, dict) else "") + shape_style.shadow_xml(d.get("shadow"))
-    bordered = any(pic_add(d) for d in pics)  # 테두리 또는 그림자가 있는 그림이 있다
+        return (shape_style.line_xml(bd, _pic_border_rgb) if isinstance(bd, dict) else "") + shape_style.effects_xml(d.get("shadow"), d.get("effect"), d.get("effectLevel"))
+
+    def pic_geom(d):  # 그림 효과의 모양(둥근 모서리 roundRect · 원 ellipse - shape_style.effect_geom_xml) · 없으면 None(사각형 그대로) · 크기 = 넣은 크기 px(w · h 가 없으면 그림 원래 크기)
+        return shape_style.effect_geom_xml(d.get("effect"), d.get("effectLevel"), float(d.get("w") or 1), float(d.get("h") or 1))
+    def pic_crop(d):  # 그림 자르기 a:srcRect(shape_style.src_rect_xml) · 없으면 ""
+        return shape_style.src_rect_xml(d)
+
+    def pic_alpha(d):  # 그림 투명도 a:alphaModFix(shape_style.alpha_mod_xml - DOCX 그림과 같은 글) · 없거나 1 이면 ""
+        return shape_style.alpha_mod_xml(d)
+    bordered = any(pic_add(d) or pic_geom(d) or pic_crop(d) or pic_alpha(d) for d in pics)  # 테두리 · 그림자 · 효과 · 자르기 · 투명도 중 하나라도 있는 그림이 있다
     if not shapes and not bordered:
         return
     data = Path(out).read_bytes()
@@ -388,10 +398,22 @@ def _shape_fx(out, shapes, pics=()):
         def one_pic(m):
             if "<xdr:pic>" not in m.group(1):
                 return m.group(0)
-            add = pic_add(next(it2))
-            if not add:
+            d = next(it2)
+            add, geom, crop, alpha = pic_add(d), pic_geom(d), pic_crop(d), pic_alpha(d)
+            if not add and not geom and not crop and not alpha:
                 return m.group(0)
-            return pic.sub(lambda g: g.group(0).replace("</xdr:spPr>", add + "</xdr:spPr>", 1), m.group(0), count=1)
+
+            def fix(g):
+                s = g.group(0)
+                if alpha:  # 투명도 - a:blip 안 맨 앞(CT_Blip 순서 = 효과들 다음 extLst) · 자체 닫힌 <a:blip …/> 는 열고 닫는 꼴로
+                    s = re.sub(r"<a:blip\b([^>]*?)\s*/>", lambda b: f"<a:blip{b.group(1)}>{alpha}</a:blip>", s, count=1) if re.search(r"<a:blip\b[^>]*?/>", s) \
+                        else re.sub(r"<a:blip\b[^>]*>", lambda b: b.group(0) + alpha, s, count=1)
+                if crop:  # 자르기 - blipFill 의 a:stretch 앞(= a:blip 뒤 · DrawingML 순서 blip, srcRect, stretch)
+                    s = s.replace("<a:stretch>", crop + "<a:stretch>", 1)
+                if geom:  # 둥근 모서리 · 원 - 사각형 prstGeom 을 바꾼다
+                    s = s.replace('<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>', geom, 1)
+                return s.replace("</xdr:spPr>", add + "</xdr:spPr>", 1) if add else s
+            return pic.sub(fix, m.group(0), count=1)
         try:
             done = {n: anchor.sub(one_pic, t) for n, t in fixed.items()}
             if next(it2, None) is None:  # 그림이 남았다 = 앵커와 어긋남(그림 앵커가 twoCellAnchor 가 아니다 등) → 그림은 고치지 않는다
@@ -604,7 +626,7 @@ def _export(deck, out, macros, tmp):
             r0, c0 = xl_cell_to_rowcol(dr["at"])
             ws.insert_image(r0, c0, str(p), {"x_offset": max(0, int(dr.get("dx", 0))), "y_offset": max(0, int(dr.get("dy", 0))),
                                               "x_scale": float(dr.get("w") or iw) / iw, "y_scale": float(dr.get("h") or ih) / ih, "object_position": 1})
-            pic_fx.append(dr)  # 그림 테두리(border) · 그림자(shadow) - XlsxWriter insert_image 에 옵션이 없어 닫은 뒤 _shape_fx 가 xdr:pic 의 spPr 에 a:ln · a:effectLst 를 넣는다(없는 그림도 넣어 순서를 맞춘다)
+            pic_fx.append({**dr, "w": dr.get("w") or iw, "h": dr.get("h") or ih} if dr.get("effect") else dr)  # 효과(둥근 모서리 adj)는 넣은 크기 px 로 낸다(w · h 가 없으면 그림 원래 크기 - insert_image 와 같다) · 그림 테두리(border) · 그림자(shadow) - XlsxWriter insert_image 에 옵션이 없어 닫은 뒤 _shape_fx 가 xdr:pic 의 spPr 에 a:ln · a:effectLst 를 넣는다(없는 그림도 넣어 순서를 맞춘다)
         for rng in merged.values():  # 값 없는 병합
             a, b = rng.split(":")
             (r1, c1), (r2, c2) = xl_cell_to_rowcol(a), xl_cell_to_rowcol(b)
