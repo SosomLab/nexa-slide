@@ -968,7 +968,13 @@
   // ---------------------------------------------------------------- 오른쪽 클릭 메뉴
   function ctxMenu(e) {
     if (S.mode !== "edit") return;
-    const node = e.target.closest("#host .rs-el"); if (!node) return;
+    let node = e.target.closest("#host .rs-el");
+    if (!node && !S.editing && e.target.closest("#ov")) {  // 고른 요소 위의 덮개 층(표 경계 손잡이 · 행·열 띠 · 크기 손잡이)을 눌렀다 - 그 아래의 고른 요소 메뉴를 연다.
+      // 전에는 표 칸을 한 번 고른 뒤 경계 손잡이가 덮은 자리를 다시 오른쪽 클릭하면 메뉴가 뜨지 않았다(글 편집 중에는 브라우저 메뉴 그대로)
+      const pt = toSlide(e), hit = selEls().find((x) => pt.x >= x.x && pt.x <= x.x + x.w && pt.y >= x.y && pt.y <= x.y + x.h);
+      if (hit) node = $(`#host .rs-el[data-id="${CSS.escape(hit.id)}"]`);
+    }
+    if (!node) return;
     e.preventDefault(); if (!selIds().includes(node.dataset.id)) select(node.dataset.id);
     const el = selEl(), lk = selEls().every((x) => x.locked);
     let tblItems = [];
