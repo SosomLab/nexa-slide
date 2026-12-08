@@ -22,7 +22,7 @@
 편집기 머리줄에 "세션 연결됨 / 처리 중 n / 연결 없음"을 표시한다. 감시가 멈추면(세션 종료·Monitor 만료)
 하트비트가 끊겨 몇 초 안에 "연결 없음"으로 바뀐다.
 
-판정 규칙·하트비트는 requests_core.py 에 있다(웹 세션 관리자와 공유). 세션 쪽 처리 순서(요청 1건): status=working → 덱 JSON 수정 → status=done, reply 작성 (docs/claude-session.md).
+판정 규칙·하트비트는 requests_core.py 에 있다(웹 세션 관리자와 공유). 세션 쪽 처리 순서(요청 1건): request_status working → 덱 사본 수정 → save_deck → request_status done --reply (docs/claude-session.md).
 """
 import argparse
 import json

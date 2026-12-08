@@ -420,7 +420,7 @@
   }
   function updUndo() { $("#undoBtn").disabled = !S.undo.length; $("#redoBtn").disabled = !S.redo.length; }
   // 남의 변경(다른 창·AI·병합 저장)을 받은 뒤의 실행 취소는 내 편집만 되돌린다 - NexaMerge.seal/undoTarget(nexa-merge.js, 편집기와 같다 - docs/collab.md 1단계)
-  const HIST = NexaDoc.history({ state: S, json: () => deckJson(), max: 150, beforePush: () => aiBusyWarn(), onChange: () => updUndo(),
+  const HIST = NexaDoc.history({ state: S, json: () => deckJson(), max: 150, beforePush: () => aiBusyWarn(), onChange: () => updUndo(), onKept: (n) => toast(`그 뒤 다른 창·AI 가 고친 ${n}곳은 되돌리지 않았습니다(밖의 변경은 변경 탭에서 되돌립니다)`, 4000),
     apply: (deck) => { S.deck = deck; S.struct = []; afterChange(); } });  // 구조 작업은 실행 취소와 짝을 맞출 수 없어 비운다(그 저장은 예전처럼 셀 병합만)
   const undo = () => HIST.undo(), redo = () => HIST.redo();
   /** 바꾼 뒤: 다시 계산 · 그리기 · 자동 저장 예약 */
@@ -1181,15 +1181,20 @@
       + `<button class="ib add" data-addtab="1" title="${theme() && (theme().pages || []).length ? "새 탭 · 테마 페이지 추가" : "새 탭"}">＋</button>`;
   }
   function renderToolState() {
-    const sh = sheet(), own = cellObj(sh, key(S.cur.r, S.cur.c)), o = effCell(own);
-    NexaFormat.sync($("#tools"), { b: o.b, i: o.i, u: o.u, s: o.strike });  // 공용 글자 서식 단추의 켜짐 표시
-    $$('#tools [data-t="al"]').forEach((b) => b.classList.toggle("on", o.align === b.dataset.v));
-    $('#tools [data-t="wrap"]').classList.toggle("on", !!o.wrap);
+    const sh = sheet(), own = cellObj(sh, key(S.cur.r, S.cur.c)), o = effCell(own), mx = selMix();  // 범위의 값이 서로 다르면(섞임) 켜짐·값을 보이지 않는다 - 속성 패널과 같은 판정
+    NexaFormat.sync($("#tools"), { b: o.b && !mx("b"), i: o.i && !mx("i"), u: o.u && !mx("u"), s: o.strike && !mx("strike") });  // 공용 글자 서식 단추의 켜짐 표시
+    $$('#tools [data-t="al"]').forEach((b) => b.classList.toggle("on", o.align === b.dataset.v && !mx("align")));
+    $('#tools [data-t="wrap"]').classList.toggle("on", !!o.wrap && !mx("wrap"));
     $('#tools [data-t="merge"]').classList.toggle("on", !!mergeAt(sh, S.cur.r, S.cur.c));
     $('#tools [data-t="freeze"]').classList.toggle("on", !!sh.freeze);
     $("#colorBar").style.background = o.color || "#000"; $("#fillBar").style.background = o.fill || "#fff";
     fillFmtSel(o.fmt || ""); $("#sizeSel").value = String(o.size || defSize());
     if ([...$("#fontSel").options].some((x) => x.value === (o.font || ""))) $("#fontSel").value = o.font || ""; else fillFontSel(o.font || "");
+    for (const [sel, a] of [["#fmtSel", "fmt"], ["#sizeSel", "size"], ["#fontSel", "font"]]) {  // 섞인 목록은 고른 것 없이(빈 칸) - 고르면 범위 전부에 들어간다
+      const el = $(sel), m = mx(a);
+      if (m) el.selectedIndex = -1;
+      el.toggleAttribute("data-mixed", m);
+    }
     $('#tools [data-t="grid"]').classList.toggle("on", gridOn(sh));
     $('#tools [data-t="border"]').classList.toggle("on", !!o.bd && Object.keys(bdSides(o.bd)).length > 0);
     const ss = $("#styleSel"), names = Object.keys((theme() && theme().styles) || {});
@@ -1584,9 +1589,36 @@
   function applyStyle(patch) {
     mutate(() => { const sh = sheet(); eachCell(S.sel, (r, c, k) => { putCell(sh, k, { ...cellObj(sh, k), ...patch }); }); });
   }
-  /** 켜고 끄기(굵게·줄바꿈 등) - 지금 셀(스타일까지 푼 값) 기준. 스타일이 켠 것을 끌 때는 false 로 덮는다 */
+  /** 켜고 끄기의 다음 값 - 엑셀과 같게: 고른 범위에 하나라도 꺼진 칸이 있으면 켠다, 전부 켜져 있을 때만 끈다(사용자 결정 2026-12-08).
+   *  합친 칸에 가려진 칸은 세지 않는다. 범위가 아주 크면(TOGGLE_SCAN_MAX 칸 초과) 전처럼 지금 셀 기준 */
+  const TOGGLE_SCAN_MAX = 20000;
+  /** 고른 범위의 '섞임' 판정 - (속성 키) => 칸마다 값이 다른가. 속성 패널과 위 도구줄이 같이 쓴다(DP-P69 · DP-P70).
+   *  한 칸이거나 MIX_MAX 칸을 넘으면 늘 false(전처럼 지금 셀 값) · 합친 칸에 가려진 칸은 세지 않는다 · 크기는 기본 크기로 채워 견준다(안 적은 칸 = 기본) */
+  function selMix() {
+    const MIX_MAX = 2000;  // 판정하는 범위의 칸 수 상한(끄는 동안 움직일 때마다 다시 그린다)
+    const sh = sheet(), g = clampRange(S.sel), n = (g.r2 - g.r1 + 1) * (g.c2 - g.c1 + 1);
+    if (n <= 1 || n > MIX_MAX) return () => false;
+    const ms = merges(sh), effs = [], ds = defSize(), memo = {};
+    for (let r = g.r1; r <= g.r2; r++) for (let c = g.c1; c <= g.c2; c++) {
+      if (ms.some((m) => inRange(m, r, c) && !(r === m.r1 && c === m.c1))) continue;
+      effs.push(effCell(sh.cells[key(r, c)]));
+    }
+    const val = (e, a) => (a === "size" ? +(e.size || ds) : e[a] || "");
+    return (a) => (a in memo ? memo[a] : (memo[a] = effs.some((e) => val(e, a) !== val(effs[0], a))));
+  }
+  function toggleOn(t) {
+    const sh = sheet(), g = clampRange(S.sel), n = (g.r2 - g.r1 + 1) * (g.c2 - g.c1 + 1);
+    if (n <= 1 || n > TOGGLE_SCAN_MAX) return !effCell(sh.cells[key(S.cur.r, S.cur.c)])[t];
+    const ms = merges(sh);
+    for (let r = g.r1; r <= g.r2; r++) for (let c = g.c1; c <= g.c2; c++) {
+      if (ms.some((m) => inRange(m, r, c) && !(r === m.r1 && c === m.c1))) continue;
+      if (!effCell(sh.cells[key(r, c)])[t]) return true;
+    }
+    return false;
+  }
+  /** 켜고 끄기(굵게·줄바꿈 등) - 스타일까지 푼 값 기준(toggleOn). 스타일이 켠 것을 끌 때는 false 로 덮는다 */
   function toggleStyle(t) {
-    const on = !effCell(sheet().cells[key(S.cur.r, S.cur.c)])[t];
+    const on = toggleOn(t);
     mutate(() => { const sh = sheet(); eachCell(S.sel, (r, c, k) => { const o = cellObj(sh, k), st = styleOf(o.s); putCell(sh, k, { ...o, [t]: on ? true : st && st[t] ? false : undefined }); }); });
   }
   /** 테두리 - all 모든 칸 네 변 · outline 바깥 · bottom 아래 · none 지움(스타일 테두리도 {} 로 덮는다) */
@@ -2535,7 +2567,7 @@
   // 시험용(브라우저 콘솔·스모크) - 수식 계산·표시 형식을 따로 불러 볼 수 있게
   window.NexaSheet = { S, TH, VB, copyHtml, parseHtmlTable, pasteHtml, setZoom, zoom: () => Z, numFmt, bumpFmt, insertLink, formatDialog, drawDelete, autoFitCols, lastCell, noteEdit, insertImages, vbaOpen, vbaApply, macroAsk, exportXlsx, effCell, bdSides, fillVars, reload: reloadExternal, applyVersion, recalc, parseFormula, display, fmtNumber, parseNumberText, shiftFormula, setInput, parseTsv, fillSeries, fillTarget,
     // 엑셀 기능 모듈(sheetx.js)이 쓰는 안쪽 함수 - 격자·선택·고치기(실행 취소·저장 포함)
-    x: { shiftAxis, G, sheet, key, parseRef, colHidden, rowHidden, rectOf, colIndex, parseRange, rangeName, colName, cellObj, putCell, mutate, renderAll, renderSel, selectRange, selectCell, clampRange, eachCell, toast, openMenu,
+    x: { selMix, shiftAxis, G, sheet, key, parseRef, colHidden, rowHidden, rectOf, colIndex, parseRange, rangeName, colName, cellObj, putCell, mutate, renderAll, renderSel, selectRange, selectCell, clampRange, eachCell, toggleOn, toast, openMenu,
       endEdit, startEdit, focusGrid, pasteText, scrollIntoView, growSize, clone, ED, esc,
       // 패널 속성·기록·변경 탭(sheetside.js)
       api, TAB, LS, FMTS, ai: { hl: () => AI.hl, diff: (rid) => AI.diff[rid], load: loadAiDiff, show: showAi, undo: aiUndo }, paneOf, mergeAt, styleOf, defSize, rawText, normSheet, setupVba, place, drawId, drawPick, markDrawings, drawDelete, assetUrl, inRange, switchTab, save, snapshot, afterChange, setZoomRef: () => Z } };

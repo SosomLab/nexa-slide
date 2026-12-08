@@ -22,12 +22,22 @@ HERE = Path(__file__).resolve().parent
 STUDIO = HERE.parent
 sys.path.insert(0, str(STUDIO))
 import tmpfiles  # noqa: E402
+import officeutil  # noqa: E402
+import srvwait  # noqa: E402
 
 WORK = Path(os.environ.get("NEXA_TEST_DIR") or Path(tempfile.gettempdir()) / "nexa-slide-tests")
 USER, PROJ, PORT = WORK / "user", WORK / "projects", 5667
 B = f"http://127.0.0.1:{PORT}"
 FAILS, NOTES = [], []
 SRV_LOG = [None]  # 지금 떠 있는 시험 서버의 로그 파일(요청 줄 · 오류) - 시나리오가 시간을 넘기면 끝 20줄을 남긴다
+
+
+def docx_open(pw, f, timeout=180):
+    """docx_open_check.ps1(Word 로 열기) - NEXA_SLIDE_NO_OFFICE=1 이면 띄우지 않고 SKIP 줄 + 판정 불가(99)로 돌려준다(DR-P26 · 부르는 곳은 99 를 이미 '판정 불가'로 다룬다)."""
+    if not officeutil.office_ok():
+        officeutil.skip(f"Word 열기 {Path(f).name}")
+        return subprocess.CompletedProcess([], 99, stdout='{"skip": "NO_OFFICE"}', stderr="")
+    return subprocess.run([pw, "-NoProfile", "-File", str(HERE / "docx_open_check.ps1"), "-Docx", str(f)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
 
 
 def check(name, cond, extra=""):
@@ -78,12 +88,12 @@ class Server:
         self.log = _srv_log_dir() / f"server-{ws.parent.name}-{int(time.time() * 1000)}.log"  # 서버 로그를 파일로(전에는 버림) - TIMEOUT 때 끝 20줄
         self.logf = open(self.log, "w", encoding="utf-8", errors="replace")
         SRV_LOG[0] = self.log
+        if srvwait.port_busy(PORT):  # 남은 옛 서버(중단한 시험 등)가 포트를 쥐고 있으면 그 서버에 붙어 돌지 않게 바로 드러낸다
+            raise SystemExit(f"FAIL 시험 포트 {PORT} 가 이미 쓰임 - 남은 서버가 있다(python studio/tests/test_cleanup.py --dry-run 으로 확인)")
         self.p = subprocess.Popen([sys.executable, str(STUDIO / "server.py"), "--workspace", str(ws), "--port", str(PORT)], env=e, cwd=str(ws), stdout=self.logf, stderr=subprocess.STDOUT)
-        for _ in range(60):
-            try:
-                urllib.request.urlopen(B + "/api/decks", timeout=2).read(); return
-            except Exception:  # noqa: BLE001
-                time.sleep(0.5)
+        ok, why = srvwait.wait_up(self.p, B + "/api/decks")
+        if not ok:
+            raise SystemExit(f"FAIL 작업 공간 서버 시작 - {why} · 로그 {self.log}")
 
     def stop(self):
         self.p.terminate()
@@ -4485,7 +4495,10 @@ def main():
               st == 200 and data[:2] == b"PK" and r.get("name") == f"{title}.docx" and 'w:orient="landscape"' in xml and "headerReference" in xml,
               json.dumps({"st": st, "r": r, "bytes": len(data), "orient": 'w:orient="landscape"' in xml, "head": "headerReference" in xml}, ensure_ascii=False)[:400])
         st, r, _ = call("POST", f"/api/export/{pid}?pdf=1")
-        check("4 내보내기 API ?pdf=1 - Word 있으면 200 method word · 없으면 501 needPrint", (st == 200 and r.get("method") == "word" and str(r.get("url", "")).split("?")[0].endswith(".pdf")) or (st == 501 and r.get("needPrint")), json.dumps({"st": st, "r": r}, ensure_ascii=False)[:300])
+        if officeutil.office_ok():
+            check("4 내보내기 API ?pdf=1 - Word 있으면 200 method word · 없으면 501 needPrint", (st == 200 and r.get("method") == "word" and str(r.get("url", "")).split("?")[0].endswith(".pdf")) or (st == 501 and r.get("needPrint")), json.dumps({"st": st, "r": r}, ensure_ascii=False)[:300])
+        else:  # NO_OFFICE - 서버도 Word 를 띄우지 않고 Chrome 인쇄 길로(67a80d6 · DR-P26)
+            check("4 내보내기 API ?pdf=1(NO_OFFICE) - Word 대신 200 method chrome · PDF 파일(67a80d6)", st == 200 and r.get("method") == "chrome" and str(r.get("url", "")).split("?")[0].endswith(".pdf"), json.dumps({"st": st, "r": r}, ensure_ascii=False)[:300])
         NOTES.append(f"PDF 내보내기 응답 {st} · {json.dumps(r, ensure_ascii=False)[:160]}")
         # 토큰 글꼴이 DOCX styles.xml 에 - 제목(heading → title) 의 rFonts latin·ea
         try:
@@ -4535,7 +4548,7 @@ def main():
                     f.write_bytes(rr.read())
                 pw = __import__("shutil").which("pwsh") or __import__("shutil").which("powershell")
                 if pw:
-                    w = subprocess.run([pw, "-NoProfile", "-File", str(HERE / "docx_open_check.ps1"), "-Docx", str(f)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=180)
+                    w = docx_open(pw, f, 180)
                     j = json.loads((w.stdout.strip().splitlines() or ["{}"])[-1] or "{}")
                     if w.returncode == 99:
                         NOTES.append(f"표 문서 Word 열기 - 판정 불가: {j.get('skip')}")
@@ -4560,7 +4573,7 @@ def main():
         if pw_ := (__import__("shutil").which("pwsh") or __import__("shutil").which("powershell")):
             with tmpfiles.temp_dir("nx-pgfmt-") as d:
                 f = Path(d) / "f.docx"; f.write_bytes(fx)
-                w = subprocess.run([pw_, "-NoProfile", "-File", str(HERE / "docx_open_check.ps1"), "-Docx", str(f)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=180)
+                w = docx_open(pw_, f, 180)
                 j = json.loads((w.stdout.strip().splitlines() or ["{}"])[-1] or "{}")
                 if w.returncode != 99:
                     check("4 서식 문서(줄 간격·고정폭·윗주) DOCX 를 Word 로 - 경고 없이 열림", w.returncode == 0 and j.get("ok"), json.dumps(j, ensure_ascii=False)[:300])
@@ -4579,7 +4592,7 @@ def main():
         if pw_ and mx[:2] == b"PK":
             with tmpfiles.temp_dir("nx-pgmrg-") as d:
                 f = Path(d) / "m.docx"; f.write_bytes(mx)
-                w = subprocess.run([pw_, "-NoProfile", "-File", str(HERE / "docx_open_check.ps1"), "-Docx", str(f)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=180)
+                w = docx_open(pw_, f, 180)
                 j = json.loads((w.stdout.strip().splitlines() or ["{}"])[-1] or "{}")
                 if w.returncode == 99:
                     NOTES.append(f"합친 표 Word 열기 - 판정 불가: {j.get('skip')}")
@@ -4601,7 +4614,7 @@ def main():
             check("4 배치용 표(none) DOCX - tblBorders 여섯 개 모두 none", st_ == 200 and tn.count('w:val="none"') == 6 and "single" not in tn, tn[:400])
             with tmpfiles.temp_dir("nx-pgnob-") as d:
                 f = Path(d) / "n.docx"; f.write_bytes(nx)
-                w = subprocess.run([pw_, "-NoProfile", "-File", str(HERE / "docx_open_check.ps1"), "-Docx", str(f)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=180)
+                w = docx_open(pw_, f, 180)
                 j = json.loads((w.stdout.strip().splitlines() or ["{}"])[-1] or "{}")
                 if w.returncode == 99:
                     NOTES.append(f"배치용 표 Word 열기 - 판정 불가: {j.get('skip')}")
@@ -4621,7 +4634,7 @@ def main():
         if pw_ and gx[:2] == b"PK":
             with tmpfiles.temp_dir("nx-pggl-") as d:
                 f = Path(d) / "g.docx"; f.write_bytes(gx)
-                w = subprocess.run([pw_, "-NoProfile", "-File", str(HERE / "docx_open_check.ps1"), "-Docx", str(f)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+                w = docx_open(pw_, f, 240)
                 j = json.loads((w.stdout.strip().splitlines() or ["{}"])[-1] or "{}")
                 if w.returncode == 99:
                     NOTES.append(f"낱말 풀이 Word 열기 - 판정 불가: {j.get('skip')}")
@@ -4709,7 +4722,7 @@ def main():
                     f.write_bytes(rr.read())
                 pw = __import__("shutil").which("pwsh") or __import__("shutil").which("powershell")
                 if pw:
-                    w = subprocess.run([pw, "-NoProfile", "-File", str(HERE / "docx_open_check.ps1"), "-Docx", str(f)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=180)
+                    w = docx_open(pw, f, 180)
                     j = json.loads((w.stdout.strip().splitlines() or ["{}"])[-1] or "{}")
                     nimg = sum(1 for b in deck_file(ws_on, pid)["blocks"] if b.get("type") == "image")
                     if w.returncode == 99:

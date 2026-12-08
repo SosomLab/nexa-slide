@@ -80,7 +80,7 @@
   }
   function updUndo() { $("#undoBtn").disabled = !S.undo.length; $("#redoBtn").disabled = !S.redo.length; }
   // 남의 변경(다른 창·AI·병합 저장)을 받은 뒤의 실행 취소는 내 편집만 되돌린다 - NexaMerge.seal/undoTarget(nexa-merge.js, docs/collab.md 1단계)
-  const HIST = NexaDoc.history({ state: S, json: () => deckJson(), max: 150, beforePush: () => aiBusyWarn(), onChange: () => updUndo(), apply: (deck) => { S.deck = deck; afterChange(true); } });
+  const HIST = NexaDoc.history({ state: S, json: () => deckJson(), max: 150, beforePush: () => aiBusyWarn(), onChange: () => updUndo(), apply: (deck) => { S.deck = deck; afterChange(true); }, onKept: (n) => toast(`그 뒤 다른 창·AI 가 고친 ${n}곳은 되돌리지 않았습니다(밖의 변경은 변경 탭에서 되돌립니다)`, 4000) });
   const undo = () => HIST.undo(), redo = () => HIST.redo();
   /** 변경 후: 화면 갱신 + 자동 저장 예약 */
   function afterChange(full) {
@@ -95,11 +95,14 @@
   const SAVER = NexaDoc.saver({
     state: S, api, setStatus, banner, toast, id: () => S.id, json: () => deckJson(), delay: 700, errorMs: 2200,
     send: async (body, force, extra) => {
+      // S.saveMeta - 기록에서 되돌리기처럼 원장에 action 을 남길 저장(시트와 같다). 상태에 두어, 저장 중이라 미뤄진 다음 저장도 그 action 으로 나간다. 실패하면 되돌려 둔다
+      const meta = extra || S.saveMeta; S.saveMeta = null; extra = meta;
       const qs = extra ? "&" + new URLSearchParams(extra).toString() : "";
       // 병합 저장(merge=1) - 그 사이 다른 창·AI 가 저장했어도 서버가 요소 단위로 합친다(같은 곳은 나중 저장인 내 값). 409 는 기준본을 모를 때뿐
       // 작업 저장(동시 편집 3-4 다) - 큰 덱에서 조금 고쳤으면 바뀐 것만 POST /api/ops 로. 복원·강제 저장과 작업으로 보낼 수 없는 경우는 PUT
       let r = force || extra ? null : await NexaMerge.trySaveOps(api, S.id, S.version, S.savedJson, body);
       if (!r) r = await api("PUT", `/api/deck/${S.id}?base=${encodeURIComponent(S.version || "")}${force ? "&force=1" : "&merge=1"}${qs}`, JSON.parse(body));
+      if (!r.ok && meta && !S.saveMeta) S.saveMeta = meta;
       return r;
     },
     beforeMerged: (now) => { HIST.seal(now); },  // 남의 변경은 내 실행 취소에 섞지 않는다
@@ -209,8 +212,9 @@
         if (elId && elById(elId)) { S.sel = elId; renderAll(); }
       },
       restore: async (d, file) => {  // 기록의 덱으로 - 실행 취소에 남기고 action restore 로 저장한 뒤 변경 목록을 다시 읽는다(기록 탭은 공용 모듈이 다시 읽는다)
+        // 병합 저장(DR-P23) - 그 사이 다른 창·AI 가 저장한 다른 곳은 남는다(같은 곳은 되돌린 값). 전에는 덮어쓰기(force)라 그 저장분이 사라졌다
         if (!d.slides) { toast("기록을 읽지 못했습니다"); return false; }
-        snapshot(); S.deck = d; S.deck.id = S.id; S.sel = null; afterChange(true); await save(true, { action: "restore", note: file });
+        snapshot(); S.deck = d; S.deck.id = S.id; S.sel = null; afterChange(true); S.saveMeta = { action: "restore", note: file }; await save(false);
         await SIDE.loadChanges(); return true;
       },
     });
@@ -984,7 +988,8 @@
     }
     // 항목과 순서는 공용(NexaShape.menu - 페이지·시트 개체 메뉴와 같은 것): 머리 → 복제 · 지우기 → 순서 → 채움 → 선 → 회전 · 그림자 → 아래의 슬라이드 고유 항목
     const n = selIds().length, word = TYPE_KO[el.type] || el.type;
-    const extra = [...tblItems,
+    const memo = { label: isMulti() ? `이 요소 ${n}개에 요청 메모` : "이 요소에 요청 메모", act: () => openMemo({ element: el.id, elements: selIds() }) };
+    const extra = [
       { label: isMulti() ? `복사 (${n}개)` : "복사", key: "Ctrl+C", act: () => { S.clip = selEls().map(clone); toast(`요소 ${S.clip.length}개 복사`); } },
       { label: "잘라내기", key: "Ctrl+X", disabled: lk, act: () => { S.clip = selEls().filter((x) => !x.locked).map(clone); delEl(); } },
       { label: "붙여넣기", key: "Ctrl+V", disabled: !S.clip, act: () => dupEl(S.clip) },
@@ -994,17 +999,20 @@
       ...(isTbl(el) ? [{ label: el.type === "table" ? "표 객체로 변환" : "렌더 표로 변환", act: () => { snapshot(); if (el.type === "table") ensureObj(el, "표 객체로 바꿨습니다 (Ctrl+Z 로 되돌리기)"); else objToTableEl(el); afterChange(); } }, "-"] : []),
       { label: "서식 복사", key: "Ctrl+Shift+C", act: () => fmtCopy(false) }, ...(S.fmt ? [{ label: "서식 적용", key: "Ctrl+Shift+V", act: () => fmtPasteTo(selIds()) }] : []),
       { label: `이 서식을 새 ${word} 요소의 기본으로`, act: () => setDefStyle(el) }, ...(defStyleOf(el.type) ? [{ label: `${word} 기본 서식 지우기`, act: () => { LS.set(defStyleKey(el.type), ""); toast("기본 서식을 지웠습니다"); } }] : []), "-",
-      { label: isMulti() ? `이 요소 ${n}개에 요청 메모` : "이 요소에 요청 메모", act: () => openMemo({ element: el.id, elements: selIds() }) },
+      memo,
       ...(el.link && el.link.deck && !isMulti() ? ["-", { label: `시트에서 새로 고침 (${el.link.range})`, act: () => refreshLinks(el) },
         { label: "원본 시트 열기", act: () => window.open(`${sheetUrl(el.link.deck)}#${encodeURIComponent(el.link.tab)}!${el.link.range}`, "_blank") },
         { label: "시트 연결 끊기(지금 값은 남김)", act: () => { snapshot(); delete el.link; afterChange(); toast("연결을 끊었습니다 - 값은 그대로입니다"); } }] : []),
     ];
     const shaped = (x) => hasFill(x) || isLine(x);  // 채움·선 항목을 내는 종류(상자 · 원 · 칩 · 글자 · 도형 · 선 · 화살표)
-    openMenu({ x: e.clientX, y: e.clientY }, NexaShape.menu(toShape(el), {
+    const objItems = NexaShape.menu(toShape(el), {
       title: isMulti() ? `요소 ${n}개` : `${word} ${el.id}`, kind: selEls().every(shaped) ? "shape" : "image", rotate: selEls().every(ROTATABLE), unit: "px",
       set: (fn) => mutate((x) => fromShape(x, fn(toShape(x))), (x) => !x.locked),  // 고른 요소 모두에(잠긴 것은 빼고)
       dup: () => dupEl(), del: lk ? null : () => delEl(), order: zorder, extra, locked: lk,
-    }));
+    });
+    // 표 칸 메뉴(DR-P29) - 처음 화면은 표 항목(넣기 · 지우기 · 합치기 · 글)과 묶음(고르기 › · 칸 › · 모양 ›)뿐, 개체 공용 항목(복제 · 순서 · 채움 · 선 · 복사 · 서식 …)은 '표 ›' 묶음으로.
+    // 전에는 개체 항목 20여 개 아래에 표 항목 19개가 이어져 한 화면에 35개가 넘었다(기능·문구는 그대로 · 자리만)
+    openMenu({ x: e.clientX, y: e.clientY }, tblItems.length ? [...tblItems, { label: "표", sub: objItems }, "-", memo] : objItems);
   }
   /** 슬라이드 요소 → 공용 도형 모형(nexa-shape.js 의 { shape, w, h, fill, line{c,w,dash} | null, rot, shadow }) - 메뉴·속성이 세 화면에서 같은 규칙을 쓰게 하는 어댑터.
    *  테두리: 슬라이드는 stroke 가 없으면 "선 없음"(공용의 line: null) · 굵기는 px(strokeWidth) · 선·화살표는 color · width · dash */
@@ -1561,12 +1569,17 @@
       { label: "행 위에 삽입", act: ins("r", Math.min(...rs)) }, { label: "행 아래에 삽입", act: ins("r", Math.max(...rs) + 1) },
       { label: "열 왼쪽에 삽입", act: ins("c", Math.min(...cs)) }, { label: "열 오른쪽에 삽입", act: ins("c", Math.max(...cs) + 1) },
       { label: rs.length > 1 ? `행 ${rs.length}개 삭제` : "행 삭제", disabled: nr <= 1, act: () => cellRowCol("row-") }, { label: cs.length > 1 ? `열 ${cs.length}개 삭제` : "열 삭제", disabled: nc <= 1, act: () => cellRowCol("col-") }, "-",
-      { label: cells.length > 1 ? "셀 병합" : "병합 풀기", act: () => cellMerge() }, { label: "셀 복사", act: () => cellsCopy() }, { label: "셀에 붙여넣기", act: () => cellsPaste() }, { label: "셀 비우기", key: "Delete", act: () => cellsClearText() }, { label: "셀 서식 지우기", act: () => cellsClearStyle() },
-      { label: "셀 글 편집", key: "Enter", act: () => startCellEdit(el, S.cell.anchor) }, "-",
-      { label: "행 전체 선택", act: selLine("r", rs[0]) }, { label: "열 전체 선택", act: selLine("c", cs[0]) }, { label: "표 전체 선택", act: () => { const all = []; for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) all.push([i, j]); setCells(el, all, [0, 0]); } },
-      { label: "↕ 행 높이를 글에 맞춤", act: () => { snapshot(); fitRows(el); afterChange(); } },
-      ...(el.type === "table" ? [el.colMode === "manual" ? { label: "↔ 열 너비 자동(내용에 맞춤)", act: () => { snapshot(); delete el.colMode; afterChange(); refitTables(true); } } : { label: "↔ 열 너비 사용자 지정(지금 너비 유지)", act: () => { snapshot(); el.colMode = "manual"; afterChange(); } }] : []),
-      { label: "열 너비 고르게", disabled: nc <= 1, act: () => evenLines(el, "c") }, { label: "행 높이 고르게", disabled: nr <= 1, act: () => evenLines(el, "r") }, "-",  // 고른 범위(두 줄 이상)만 · 아니면 표 전체 - 페이지와 같은 문구
+      { label: cells.length > 1 ? "셀 병합" : "병합 풀기", act: () => cellMerge() },
+      { label: "셀 글 편집", key: "Enter", act: () => startCellEdit(el, S.cell.anchor) }, { label: "셀 비우기", key: "Delete", act: () => cellsClearText() }, "-",
+      // 묶음(DR-P29 - 페이지 표 메뉴의 고르기 › · 모양 › 과 같은 이름) - 처음 화면은 넣기 · 지우기 · 합치기 · 글뿐
+      { label: "고르기", sub: [
+        { label: "행 전체 선택", act: selLine("r", rs[0]) }, { label: "열 전체 선택", act: selLine("c", cs[0]) }, { label: "표 전체 선택", act: () => { const all = []; for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) all.push([i, j]); setCells(el, all, [0, 0]); } }] },
+      { label: "칸", sub: [
+        { label: "셀 복사", act: () => cellsCopy() }, { label: "셀에 붙여넣기", act: () => cellsPaste() }, { label: "셀 서식 지우기", act: () => cellsClearStyle() }] },
+      { label: "모양", sub: [
+        { label: "↕ 행 높이를 글에 맞춤", act: () => { snapshot(); fitRows(el); afterChange(); } },
+        ...(el.type === "table" ? [el.colMode === "manual" ? { label: "↔ 열 너비 자동(내용에 맞춤)", act: () => { snapshot(); delete el.colMode; afterChange(); refitTables(true); } } : { label: "↔ 열 너비 사용자 지정(지금 너비 유지)", act: () => { snapshot(); el.colMode = "manual"; afterChange(); } }] : []),
+        { label: "열 너비 고르게", disabled: nc <= 1, act: () => evenLines(el, "c") }, { label: "행 높이 고르게", disabled: nr <= 1, act: () => evenLines(el, "r") }] },  // 고른 범위(두 줄 이상)만 · 아니면 표 전체 - 페이지와 같은 문구
     ];
   }
   function tableInsert(el, axis, at) {

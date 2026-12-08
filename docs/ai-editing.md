@@ -89,10 +89,11 @@ Monitor 로 python3 "<작업 공간>/nexa.py" watch_requests --stream --takeover
 이 폴더는 nexa-slide 슬라이드 작업 공간이야. 먼저 CLAUDE.md 를 읽어(너에게도 같은 규칙이 적용돼).
 편집기에서 오는 요청을 이렇게 처리해 줘.
 1) python3 nexa.py watch_requests --label "<도구 이름>" 을 실행해. 요청이 생길 때까지 기다렸다가 JSON 으로 요청 목록을 출력하고 끝난다.
-2) 요청마다: decks/<덱>.requests.json 에서 그 요청 status 를 "working" 으로 →
+2) 요청마다: python3 nexa.py request_status <덱> <요청 id> working →
    덱을 고쳐 새 파일에 쓰고(요소 id 유지) python3 nexa.py save_deck <덱> --from <새 덱 파일> --request <요청 id> 로 저장해
    (decks/<덱>.json 을 직접 덮어쓰지 않아 — 변경 원장·백업·충돌 검사를 서버가 해) → 같은 변경을 content/<덱>.json 에도 →
-   status 를 "done", reply 에 한두 문장. 모르면 status 는 "open" 그대로 두고 reply 에 질문.
+   python3 nexa.py request_status <덱> <요청 id> done --reply "한두 문장". 모르면 request_status <덱> <요청 id> open --reply "질문"
+   (요청 파일 decks/<덱>.requests.json 은 읽기만 해 — 직접 고치지 않아).
 3) 끝나면 1) 을 다시 실행해 다음 요청을 기다려. 내가 멈추라고 할 때까지 반복해.
 ```
 

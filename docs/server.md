@@ -109,6 +109,8 @@ python3 studio/service.py start                                                 
 
 `status`: `draft`(초안 — 편집기에서 보내기 전) → `open`(대기) → `working`(세션 처리 중) → `done`(완료). 그리기 모드 요청은 `region`(슬라이드 좌표)을 가진다.
 
+AI 세션은 이 파일을 직접 고치지 않는다 - 상태 · 답은 `nexa.py request_status <덱> <요청 id> working|done|open [--reply … | --reply-file …]`(서버가 떠 있으면 `POST /api/requests/<덱>` `{"action": "update", id, status?, reply?}` 로 잠금 안에서, 없으면 원자적 파일 쓰기). 작업 공간 `.claude/settings.json` 과 웹 세션 권한이 `Edit/Write(./<덱 폴더>/*.json)` 를 거부한다(DR-P25 · 0.25.174) - 기존 작업 공간은 `python nexa.py update_launcher` 를 돌릴 때 들어간다.
+
 ## 동시 편집
 
 - 편집기는 편집 0.7초 뒤 `PUT ?base=<읽은 버전>` 으로 저장한다. 그사이 파일이 바뀌었으면 409 → "외부 버전 불러오기 / 내 편집으로 덮어쓰기" 선택.

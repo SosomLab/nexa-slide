@@ -13,6 +13,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import testlock  # noqa: F401 - 이 PC 에서 시험은 한 번에 하나(고정 포트·임시 폴더를 같이 쓴다, testlock.py)
+import srvwait  # noqa: E402
 
 for _s in (sys.stdout, sys.stderr):
     _s.reconfigure(encoding="utf-8", errors="replace")
@@ -156,16 +157,14 @@ def report(lane, out, err):
 
 def main():
     fixture()
+    if srvwait.port_busy(PORT):  # 남은 옛 서버에 붙어 돌지 않게(2026-12-08)
+        check("작업 공간 서버 시작", False, f"시험 포트 {PORT} 가 이미 쓰임 - 남은 서버(python studio/tests/test_cleanup.py --dry-run)")
+        return
     srv = subprocess.Popen([sys.executable, str(STUDIO / "server.py"), "--workspace", str(WS), "--port", str(PORT)], env=ENV, cwd=str(WS), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
-        for _ in range(60):
-            try:
-                urllib.request.urlopen(f"http://127.0.0.1:{PORT}/api/decks", timeout=2).read()
-                break
-            except Exception:  # noqa: BLE001
-                time.sleep(0.5)
-        else:
-            check("작업 공간 서버 시작", False, "5667 응답 없음")
+        ok, why = srvwait.wait_up(srv, f"http://127.0.0.1:{PORT}/api/decks")
+        if not ok:
+            check("작업 공간 서버 시작", False, why)
             return
         # 갈래마다 smoke.js 하나(Chrome 한 번, 시나리오마다 새 브라우저 컨텍스트). 시트 덱(z…)만 쓰는 갈래와 슬라이드 덱만 쓰는 갈래는 동시에,
         # 둘 다 쓰는 시나리오는 그 뒤에 혼자 - 같은 덱을 두 시나리오가 동시에 고치지 않게(205초 → 157초)

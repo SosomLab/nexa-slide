@@ -39,6 +39,11 @@ def _try(fd):
         return False
 
 
+# 이 시험 프로세스가 띄우는 서버는 시험이 (강제로) 끝나면 스스로 끝난다(server.py - 부모 pid 가 이 값과 같을 때만).
+# run_all 에게서 물려받은 값이 아니라 이 프로세스의 pid 여야 하므로 덮어쓴다
+os.environ["NEXA_SLIDE_EXIT_WITH_PARENT"] = str(os.getpid())
+
+
 def holder():
     try:
         return json.loads(INFO.read_text(encoding="utf-8"))

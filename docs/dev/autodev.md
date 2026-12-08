@@ -43,6 +43,8 @@
 | 공용 모듈(nexa-merge·nexa-live·menu 등) · 서버(`server.py`·`hub.py`) · 렌더 규칙 · 병합·원장 | `--level full` |
 | 렌더 규칙(`render.js` ↔ `common.py`·`export_pptx.py`) | `full` 의 parity · regress(등록된 작업 공간 덱의 PPTX XML 이 main 과 같음) |
 
+- **full 통과 = NO_OFFICE 기본**(DR-P26) - Office(Excel · Word · PowerPoint)를 띄우는 시험은 건너뛰고 run_all 이 '건너뜀 N(Office)' 로 센다. 내보내기(DOCX · PPTX · XLSX · PDF)를 건드린 변경은 `verify.py --level full --office` 로 한 번 더.
+- 중단한 시험이 남긴 서버 · 임시 폴더는 `python studio/tests/test_cleanup.py --dry-run` 으로 보고 정리한다(`--force` 는 내가 끊은 실행만). 시험 서버는 띄운 시험이 끝나면 스스로 끝나고(d88f64e) · 시험 포트가 이미 쓰이면 시험이 바로 실패한다(srvwait).
 - `verify.py` 결과 넷: **PASS** · **FAIL** · **SKIP**(판정 불가 - 통과가 아니다, 메모에 이유) · **TIMEOUT**(상한 = 이력 중앙값 × 3, 시험 잠금 대기는 뺀다). 종료 코드 = 실패 단계 수. 실패해도 끝까지 간다(`--fail-fast` 는 선택).
 - quick = 바뀐 `.py` 컴파일(경고도 실패) · 바뀐 `.js` `node --check` · `check_parity -W example` · run_all 의 브라우저 없는 빠른 묶음. full = 앞의 셋 + run_all 기본 묶음 전체 + `engine_regress`.
 - 회귀의 뜻: 기능 추가가 아니면 run_all 통과 · 슬라이드·시트 동작 같음 · PPTX 슬라이드 XML 같음. 공용화(A1)는 동작을 바꾸지 않는다.

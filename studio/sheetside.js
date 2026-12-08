@@ -25,18 +25,12 @@
     box.innerHTML = selDraws().length ? drawPropsHtml() : cellPropsHtml();
     const pv = $("[data-p=prev]", box); if (pv) fmtPrev();
   }
-  const MIX_MAX = 2000;  // 섞임 판정을 하는 범위의 칸 수 상한(끄는 동안 움직일 때마다 다시 그린다)
   function cellPropsHtml() {
     const x = X(), S = N().S, sh = x.sheet(), g = x.clampRange(S.sel), k = x.key(S.cur.r, S.cur.c), o = N().effCell(sh.cells[k]), raw = x.cellObj(sh, k);
     const opt = (v, cur, label) => `<option value="${esc(v)}"${v === (cur || "") ? " selected" : ""}>${esc(label)}</option>`;
     const known = x.FMTS.some(([f]) => f === (o.fmt || ""));
-    // 고른 범위의 값이 서로 다르면 '섞임'(커서 칸 값을 보이지 않는다 - 페이지 표 칸과 같은 표시 · DP-P69). 넣는 길은 그대로(범위 전부). 범위가 크면(MIX_MAX 칸 초과) 판정하지 않고 전처럼 커서 칸 값
-    const nsel = (g.r2 - g.r1 + 1) * (g.c2 - g.c1 + 1), effs = [];
-    if (nsel > 1 && nsel <= MIX_MAX) {
-      const ms = (sh.merges || []).map(x.parseRange).filter(Boolean), covered = (r, c) => ms.some((m) => r >= m.r1 && r <= m.r2 && c >= m.c1 && c <= m.c2 && !(r === m.r1 && c === m.c1));  // 합친 칸에 가려진 칸은 세지 않는다(합친 칸 하나를 고른 것이 섞임으로 보이지 않게)
-      x.eachCell(g, (r, c, kk) => { if (!covered(r, c)) effs.push(N().effCell(sh.cells[kk])); });
-    }
-    const mixed = (a) => effs.some((e) => (e[a] || "") !== (effs[0][a] || "")), mixTag = (keys) => { const m = keys.filter(mixed); return m.length ? ` <span class="hint" data-mixed="${m.join(" ")}">섞임</span>` : ""; };
+    // 고른 범위의 값이 서로 다르면 '섞임'(커서 칸 값을 보이지 않는다 - 페이지 표 칸과 같은 표시 · DP-P69). 넣는 길은 그대로(범위 전부). 판정은 sheet.js selMix(위 도구줄과 공용 - 범위가 크면 판정하지 않고 전처럼 커서 칸 값 · 합친 칸에 가려진 칸 제외)
+    const mixed = x.selMix(), mixOpt = '<option value="__mix" selected disabled hidden>섞임</option>', mixTag = (keys) => { const m = keys.filter(mixed); return m.length ? ` <span class="hint" data-mixed="${m.join(" ")}">섞임</span>` : ""; };
     const tog = (t, html, title) => `<button data-t="${t}" class="${o[t] && !mixed(t) ? "on" : ""}" title="${title}">${html}</button>`;
     const seg = (a, list) => list.map(([v, l]) => `<button data-a="${a}" data-v="${v}" class="${(o[a] || "") === v && !mixed(a) ? "on" : ""}">${l}</button>`).join("");
     const hex = (c, d) => (/^#[0-9a-f]{6}$/i.test(c || "") ? c : d);
@@ -45,17 +39,17 @@
     const sizes = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 36], cs = +(o.size || x.defSize());
     return `<div class="sec"><h3>셀 <span class="hint">${esc(sh.name)}!${esc(x.rangeName(g))}</span></h3><div class="pp">
         <label>값·수식</label><input type="text" data-p="input" value="${esc(x.rawText(sh, k))}" title="${esc(k)} - Enter 로 넣기(= 로 시작하면 수식)" spellcheck="false">
-        <label>표시 형식</label><div class="two"><select data-p="fmtp">${x.FMTS.map(([f, l]) => opt(f, known ? o.fmt : "__", l)).join("")}<option value="__"${known ? "" : " selected"}>직접 입력</option></select><input type="text" data-p="fmt" value="${esc(o.fmt || "")}" placeholder="#,##0.00" spellcheck="false"></div>
+        <label>표시 형식</label><div class="two"><select data-p="fmtp"${mixed("fmt") ? ' data-mixed="fmt"' : ""}>${mixed("fmt") ? mixOpt : ""}${x.FMTS.map(([f, l]) => opt(f, mixed("fmt") ? "__mix" : known ? o.fmt : "__", l)).join("")}<option value="__"${known || mixed("fmt") ? "" : " selected"}>직접 입력</option></select><input type="text" data-p="fmt" value="${mixed("fmt") ? "" : esc(o.fmt || "")}" placeholder="${mixed("fmt") ? "섞임" : "#,##0.00"}" spellcheck="false"></div>
         <label></label><div class="hint" data-p="prev"></div></div></div>
       <div class="sec"><h3>글꼴</h3><div class="pp">
         <label>꾸밈${mixTag(["b", "i", "u", "strike"])}</label><div class="pseg">${tog("b", "<b>가</b>", "굵게 (Ctrl+B)")}${tog("i", "<i>가</i>", "기울임 (Ctrl+I)")}${tog("u", "<u>가</u>", "밑줄 (Ctrl+U)")}${tog("strike", "<s>가</s>", "취소선 (Ctrl+5)")}</div>
-        <label>크기</label><select data-p="size">${(sizes.includes(cs) ? sizes : [...sizes, cs].sort((a, b) => a - b)).map((n) => opt(String(n), String(cs), n + "pt")).join("")}</select>
+        <label>크기</label><select data-p="size"${mixed("size") ? ' data-mixed="size"' : ""}>${mixed("size") ? mixOpt : ""}${(sizes.includes(cs) ? sizes : [...sizes, cs].sort((a, b) => a - b)).map((n) => opt(String(n), mixed("size") ? "__mix" : String(cs), n + "pt")).join("")}</select>
         <label>글자색</label><div class="pclr"><input type="color" data-p="color" value="${esc(hex(o.color, "#000000"))}"><button type="button" class="chip sm" data-colorpick-p="1" title="다른 색 고르기(표준 색 · 직접 고르기)">색…</button><span class="hint"${mixed("color") ? ' data-mixed="color"' : ""}>${mixed("color") ? "섞임" : o.color ? esc(o.color) : "기본"}</span><span style="flex:1"></span><button class="chip sm" data-clr="color"${raw.color ? "" : " disabled"}>기본으로</button></div>
         <label>채우기</label><div class="pclr"><input type="color" data-p="fill" value="${esc(hex(o.fill, "#FFFFFF"))}"><button type="button" class="chip sm" data-colorpick-p="1" title="다른 색 고르기(표준 색 · 직접 고르기)">색…</button><span class="hint"${mixed("fill") ? ' data-mixed="fill"' : ""}>${mixed("fill") ? "섞임" : o.fill ? esc(o.fill) : "없음"}</span><span style="flex:1"></span><button class="chip sm" data-clr="fill"${raw.fill ? "" : " disabled"}>없음</button></div></div></div>
       <div class="sec"><h3>맞춤</h3><div class="pp">
         <label>가로${mixTag(["align"])}</label><div class="pseg">${seg("align", [["", "일반"], ["left", "왼쪽"], ["center", "가운데"], ["right", "오른쪽"]])}</div>
         <label>세로${mixTag(["valign"])}</label><div class="pseg">${seg("valign", [["", "아래"], ["middle", "가운데"], ["top", "위"]])}</div>
-        <label>줄바꿈</label><label style="color:inherit"><input type="checkbox" data-p="wrap"${o.wrap ? " checked" : ""}> 칸 너비에서 줄을 바꾼다</label></div></div>
+        <label>줄바꿈${mixTag(["wrap"])}</label><label style="color:inherit"><input type="checkbox" data-p="wrap"${o.wrap && !mixed("wrap") ? " checked" : ""}> 칸 너비에서 줄을 바꾼다</label></div></div>
       <div class="sec"><h3>메모 <span class="hint">${esc(k)}</span></h3><div class="pp" style="grid-template-columns:1fr"><textarea data-p="note" placeholder="메모 없음 - 적으면 칸 오른쪽 위에 빨간 삼각형">${esc(raw.note || "")}</textarea></div></div>
       <div class="sec"><h3>크기 <span class="hint">열 ${esc(cols)} · 행 ${esc(rows)}</span></h3><div class="pp">
         <label>열 너비</label><div class="two"><input type="number" min="0" data-p="colw" value="${esc(cw)}" placeholder="기본"><span>px</span></div>
@@ -164,7 +158,7 @@
   }
   function onPropsClick(e) {
     const x = X(), b = e.target.closest("button"); if (!b || !$("#sp-props").contains(b)) return;
-    if (b.dataset.t) { const o = N().effCell(x.sheet().cells[x.key(N().S.cur.r, N().S.cur.c)]); return setPatch({ [b.dataset.t]: o[b.dataset.t] ? undefined : true }); }
+    if (b.dataset.t) return setPatch({ [b.dataset.t]: x.toggleOn(b.dataset.t) ? true : undefined });  // 엑셀과 같게 - 하나라도 꺼져 있으면 켠다(도구줄·단축키와 같은 판정)
     if (b.dataset.a !== undefined) return setPatch({ [b.dataset.a]: b.dataset.v || undefined });
     if (b.dataset.clr) return setPatch({ [b.dataset.clr]: undefined });
     if (b.dataset.colorpickP && window.NexaColor) {  // 공용 색 고르기 창(도구줄의 글자색·배경과 같은 창) - 고른 값은 옆의 색 칸을 고친 것과 같은 길로

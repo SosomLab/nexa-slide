@@ -2840,7 +2840,7 @@ class H(BaseHTTPRequestHandler):
             pdf, err = OUT / f"{i}.pdf", []
             pdf.unlink(missing_ok=True)
             pwsh = shutil.which("pwsh") or shutil.which("powershell")
-            if os.name == "nt" and pwsh and (q.get("via") or [""])[0] != "chrome":
+            if os.name == "nt" and pwsh and (q.get("via") or [""])[0] != "chrome" and not _no_office():
                 code, log2 = run([pwsh, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(STUDIO / "render_docx.ps1"), "-Docx", str(f), "-Pdf", str(pdf)], 300)
                 if code == 0 and pdf.exists():
                     m = re.search(r"^pages (\d+)$", log2, re.M)
@@ -2904,7 +2904,7 @@ class H(BaseHTTPRequestHandler):
         import shutil
         err = []
         pwsh = shutil.which("pwsh") or shutil.which("powershell")
-        if os.name == "nt" and pwsh and not layout:
+        if os.name == "nt" and pwsh and not layout and not _no_office():
             code, log = run([pwsh, "-NoProfile", "-File", str(STUDIO / "render_pptx.ps1"), "-Pptx", str(pptx), "-OutDir", str(OUT / i), "-Pdf", str(pdf), "-NoPng"], 300)
             if code == 0 and pdf.exists():
                 return "powerpoint", ""
@@ -3122,6 +3122,8 @@ class H(BaseHTTPRequestHandler):
             ps = shutil.which("pwsh") or shutil.which("powershell")
             if not ps:
                 return self.send_json({"ok": False, "error": "PowerShell 없음"}, 500)
+            if _no_office():
+                return self.send_json({"ok": False, "error": "Office 를 띄우지 않는 설정(NEXA_SLIDE_NO_OFFICE=1)", "noOffice": True}, 503)
             code, log2 = run([ps, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(STUDIO / "render_pptx.ps1"),
                               "-Pptx", str(OUT / f"{i}.pptx"), "-OutDir", str(OUT / i)], 300)
             if code != 0:
@@ -3199,6 +3201,12 @@ def _bind(port, auto):
              f"또는 nexa-slide.json 의 \"port\" 를 바꾼다")
 
 
+def _no_office():
+    """NEXA_SLIDE_NO_OFFICE=1 - Word·Excel·PowerPoint 를 띄우지 않는다(시험·무인 세션이 사용자 화면·PC 를 건드리지 않게 - DR-P26).
+    PDF 내보내기는 Chrome 인쇄 길로, PowerPoint 렌더는 503. XLSX 가져오기는 sheet_theme 가 같은 변수를 본다."""
+    return os.environ.get("NEXA_SLIDE_NO_OFFICE") == "1"
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", default=None, help="포트 번호 또는 auto (기본: nexa-slide.json port → 5600)")
@@ -3251,6 +3259,19 @@ def main():
             print(f"엔진 요청 자동 적용 확인 실패: {type(e).__name__}: {e}", flush=True)
     else:
         print(f"nexa-slide: {url}  작업 공간 {WORKSPACE}  (Ctrl+C 로 종료)", flush=True)
+    # 시험이 띄운 서버 - 띄운 시험 프로세스가 (강제로) 끝나면 스스로 끝난다(남은 서버가 시험 포트를 쥐어 다음 시험이 못 뜨던 것).
+    # NEXA_SLIDE_EXIT_WITH_PARENT=<띄운 프로세스 pid> 가 내 부모와 같을 때만 - 실행기(service.py·nexa.py)를 거쳐 뜬 서버는 부모가 달라 해당 없음.
+    # 자식(AI 세션 등)에게 물려주지 않게 읽고 지운다
+    _pp = os.environ.pop("NEXA_SLIDE_EXIT_WITH_PARENT", "")
+    if _pp.isdigit() and int(_pp) == os.getppid():
+        import procutil
+
+        def _parent_gone():
+            print(f"띄운 프로세스(pid {_pp})가 끝났다 - 서버를 끝낸다", flush=True)
+            threading.Timer(8.0, lambda: os._exit(0)).start()  # 정리가 매달리면 그래도 끝낸다
+            srv.shutdown()
+
+        procutil.watch_parent(int(_pp), _parent_gone)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

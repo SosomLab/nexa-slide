@@ -18,6 +18,7 @@ STUDIO = HERE.parent
 sys.path.insert(0, str(STUDIO))
 os.environ.setdefault("NEXA_SLIDE_WORKSPACE", str(STUDIO.parent / "example"))
 import tmpfiles  # noqa: E402
+import officeutil  # noqa: E402 - Office 를 띄워도 되는가(DR-P26)
 import testlock  # noqa: E402,F401 - Word 를 띄우는 시험은 한 번에 하나
 import import_docx  # noqa: E402
 
@@ -41,6 +42,8 @@ def xml_around(doc_xml, needle, n=500):
 
 
 def main():
+    if not officeutil.office_ok():
+        officeutil.skip("Word 가 만든 문서 가져오기 시험 전체"); return 0
     pw = shutil.which("pwsh") or shutil.which("powershell")
     if os.name != "nt" or not pw:
         print("SKIP 판정 불가 - Windows·PowerShell 이 아님"); return 99
