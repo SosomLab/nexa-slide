@@ -162,7 +162,8 @@
    *  바꾸지 않고 내 편집만 거꾸로 얹는다(Ctrl+Z 가 남의 변경을 지우지 않는다). 다시 실행 기록은 비운다.
    *  o.state(S) · o.json() · o.max(기본 150) · o.merge3(기본 NexaMerge.merge3)
    *  o.selection()     있으면 선택을 같이 적고 되돌릴 때 돌려준다(페이지) · o.join(why, last, dt) → true 면 앞 기록에 묶는다(이어 친 글)
-   *  o.beforePush(why) 기록 직전(AI 처리 중 경고 등) · o.apply(deck, sel, dir) 되돌린 문서를 화면에(dir = "undo" | "redo") · o.onChange() 단추 켜짐·꺼짐
+   *  o.onKept(n)       되돌릴 때 밖에서도 고쳐 그대로 둔 곳의 수(알림용)
+ *  o.beforePush(why) 기록 직전(AI 처리 중 경고 등) · o.apply(deck, sel, dir) 되돌린 문서를 화면에(dir = "undo" | "redo") · o.onChange() 단추 켜짐·꺼짐
    *  → { push(why, before), undo(), redo(), seal(now), revive(mine), drop(), reset(), can() } */
   function history(o) {
     const S = o.state, max = o.max || 150; let last = null;
@@ -183,8 +184,12 @@
       if (!from.length) return false;
       const now = o.json(), e = from.pop(); to.push(entry(now)); last = null;
       const m3 = o.merge3 || (root.NexaMerge && root.NexaMerge.merge3);
-      const deck = typeof e === "object" && e.a !== undefined ? m3(JSON.parse(e.a), JSON.parse(e.b), JSON.parse(now), "ours").merged : JSON.parse(jsonOf(e));
-      o.apply(deck, typeof e === "object" ? e.sel : undefined, dir); changed(); return true;
+      // 봉인된 항목 = 내 편집만 거꾸로 얹는다. 같은 곳을 그 뒤 밖(다른 창·AI)에서도 고쳤으면 밖의 값을 남긴다(DR-P27 - Ctrl+Z 는 내 변경만 · 전에는 되돌리는 쪽이 이겨 밖의 값이 지워졌다)
+      const sealed = typeof e === "object" && e.a !== undefined, r3 = sealed ? m3(JSON.parse(e.a), JSON.parse(e.b), JSON.parse(now), "theirs") : null;
+      const deck = sealed ? r3.merged : JSON.parse(jsonOf(e));
+      o.apply(deck, typeof e === "object" ? e.sel : undefined, dir); changed();
+      if (sealed && o.onKept && r3.conflicts && r3.conflicts.length) o.onKept(r3.conflicts.length);
+      return true;
     }
     function seal(now) {
       for (let k = 0; k < S.undo.length; k++) {

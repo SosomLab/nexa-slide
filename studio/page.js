@@ -38,7 +38,7 @@
   // 기록·되돌리기·봉인은 공용(nexa-doc.js 의 history · 세 편집기가 같은 기준). 여기는 페이지 고유: 선택을 같이 적는다 · 이어 치는 글(1.2초 안)은 한 묶음 · 되돌린 뒤 쪽 나눔과 선택
   const TYPING = (w) => w === "type" || w === "ime";
   const HIST = NexaDoc.history({
-    state: S, json: () => deckJson(), max: 200, selection: () => histSel(),
+    state: S, json: () => deckJson(), max: 200, selection: () => histSel(), onKept: (n) => toast(`그 뒤 다른 창·AI 가 고친 ${n}곳은 되돌리지 않았습니다(밖의 변경은 변경 탭에서 되돌립니다)`, 4000),
     join: (why, lastWhy, dt) => TYPING(why) && TYPING(lastWhy) && dt < 1200 && histAt === histWas,  // 같은 자리에서 이어 칠 때만 한 묶음(다른 칸 · 글상자로 옮겨 치면 끊는다)
     apply: (deck, sel) => { S.deck = deck; cur = ed; S.pick = null; S.cell = null; S.boxId = null; histAt = histWas = "?"; layout(); const far = sel && sel.k ? sel : null; ed.refresh(far ? undefined : sel); afterChange(true); if (far) histFocus(far); },
   });
@@ -101,7 +101,13 @@
   const SAVER = NexaDoc.saver({
     state: S, api, setStatus, banner, toast, id: () => S.id, json: () => deckJson(), delay: 700, onlyDirty: true, errorMs: 6000,
     // 병합 PUT(공용 기본과 같다) + save(force, {action, note}) 면 원장에 그 action 으로 남긴다(기록에서 되돌리기 = restore - 시트와 같다)
-    send: (body, force, extra) => api("PUT", `/api/deck/${encodeURIComponent(S.id)}?base=${encodeURIComponent(S.version || "")}${force ? "&force=1" : "&merge=1"}${extra && extra.action ? `&action=${encodeURIComponent(extra.action)}${extra.note ? "&note=" + encodeURIComponent(extra.note) : ""}` : ""}`, JSON.parse(body)),
+    // S.saveMeta - 상태에 두어, 저장 중이라 미뤄진 다음 저장도 그 action 으로 나간다(시트와 같다). 실패하면 되돌려 둔다
+    send: async (body, force, extra) => {
+      const meta = extra || S.saveMeta; S.saveMeta = null; extra = meta;
+      const r = await api("PUT", `/api/deck/${encodeURIComponent(S.id)}?base=${encodeURIComponent(S.version || "")}${force ? "&force=1" : "&merge=1"}${extra && extra.action ? `&action=${encodeURIComponent(extra.action)}${extra.note ? "&note=" + encodeURIComponent(extra.note) : ""}` : ""}`, JSON.parse(body));
+      if (!r.ok && meta && !S.saveMeta) S.saveMeta = meta;
+      return r;
+    },
     beforeMerged: (now) => { const sel = ed.selection(); sealUndo(now); return sel; },
     onMerged: (r, body, now, sel) => { cur = ed; layout(); ed.refresh(sel); sweepCells(); toast(NexaMerge.notice(r.data.conflicts).text, 3500); },
   });
@@ -2092,7 +2098,7 @@
         snapshot("restore"); S.deck = d; cur = ed; S.pick = null; pickObj(null);
         $("#docTitle").value = S.deck.title || "";
         layout(); ed.refresh(); decorateAll(); updTools(); sweepCells();
-        S.dirty = true; stopSave(); await save(true, { action: "restore", note: file });
+        S.dirty = true; stopSave(); S.saveMeta = { action: "restore", note: file }; await save(false);  // 병합 저장(DR-P23) - 그 사이 다른 창·AI 가 저장한 다른 곳은 남는다
         return true;
       },
       onTab: (t) => { if (t === "props") renderProps(true); },
