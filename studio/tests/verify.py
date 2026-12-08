@@ -1,7 +1,10 @@
 # -*- coding: utf-8 -*-
 """검증 진입점 - 무인 개발(docs/dev/autodev.md)이 읽는 것은 이 요약 하나다.
 
-    python studio/tests/verify.py --level quick|full [--fail-fast]
+    python studio/tests/verify.py --level quick|full [--fail-fast] [--office]
+
+- Office: 기본은 자식에 NEXA_SLIDE_NO_OFFICE=1 - Word·Excel·PowerPoint 를 띄우는 자리는 'SKIP … (NO_OFFICE)' 로 건너뛰고(실패 아님) runall 메모에 '건너뜀 N(Office)'.
+  `--office` 면 그 변수를 빼고 돌린다 - 내보내기(DOCX·PPTX·XLSX·PDF)를 건드린 변경은 --office 로 한 번 더(DR-P26).
 
 - 단계는 싼 것부터, 실패해도 끝까지 간다(--fail-fast 면 첫 실패에서 멈춤).
     quick = pycompile(바뀐 .py, 경고도 실패) · nodecheck(바뀐 .js) · parity(check_parity -W example) · runall-quick(브라우저 없이 도는 빠른 묶음)
@@ -114,9 +117,16 @@ def kill_tree(pid):
             pass
 
 
+OFFICE = [False]  # --office 면 True - 자식에 NEXA_SLIDE_NO_OFFICE 를 주지 않는다(DR-P26)
+
+
 def run_step(name, argv, log, limit, on_beat):
     """자식을 띄워 로그에 받는다 → (rc 또는 'TIMEOUT', 소요, 기다린 초). testlock '== 대기' 줄이 마지막 줄인 동안은 상한 시간에 넣지 않는다."""
     env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
+    if OFFICE[0]:
+        env.pop("NEXA_SLIDE_NO_OFFICE", None)
+    else:
+        env["NEXA_SLIDE_NO_OFFICE"] = "1"  # 기본 - 시험이 Word·Excel·PowerPoint 를 띄우지 않는다(건너뜀 줄만)
     kw = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt" else {"start_new_session": True}
     t0 = time.time()
     with open(log, "w", encoding="utf-8", newline="\n") as lf:
@@ -177,7 +187,8 @@ def memo_of(name, log, rc):
     if name.startswith("runall"):
         ok = len(re.findall(r"^-- 통과 ", text, re.M))
         bad = re.findall(r"^-- 실패 (\S+)", text, re.M)
-        return f"묶음 {ok}/{ok + len(bad)} 통과" + (f" · 실패 {', '.join(bad)}" if bad else "")
+        off = re.search(r"^건너뜀 (\d+)\(Office\)", text, re.M)
+        return f"묶음 {ok}/{ok + len(bad)} 통과" + (f" · 실패 {', '.join(bad)}" if bad else "") + (f" · 건너뜀 {off.group(1)}(Office)" if off else "")
     if name == "regress":
         try:
             import json
@@ -226,7 +237,9 @@ def main():
     ap = argparse.ArgumentParser(description="nexa-slide 검증 진입점(요약만 읽는다)")
     ap.add_argument("--level", choices=("quick", "full"), default="quick")
     ap.add_argument("--fail-fast", action="store_true")
+    ap.add_argument("--office", action="store_true", help="Office(Word·Excel·PowerPoint)를 띄우는 시험도 돌린다 - 기본은 NEXA_SLIDE_NO_OFFICE=1 로 건너뜀(DR-P26)")
     a = ap.parse_args()
+    OFFICE[0] = a.office
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     root = devboard.common_root() / "out" / "verify"
     stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -236,7 +249,7 @@ def main():
     inj, lim_env = inject(), limits_env()
     steps = steps_for(a.level)
     summary = out / "summary.md"
-    head = f"# verify {stamp} · level={a.level} · {TREE.name} · {commit()}\n\n| 단계 | 결과 | 초 | 메모 |\n|---|---|---|---|\n"
+    head = f"# verify {stamp} · level={a.level} · office={'켬' if a.office else '끔(NO_OFFICE)'} · {TREE.name} · {commit()}\n\n| 단계 | 결과 | 초 | 메모 |\n|---|---|---|---|\n"
     summary.write_text(head, encoding="utf-8")
     bid = f"verify-{stamp}"
     eta = lambda k: sum((hist.median(a.level, n) or DEFAULT_LIMIT[n] / 3) for n, _ in steps[k:])  # noqa: E731

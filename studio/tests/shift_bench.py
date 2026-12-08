@@ -7,6 +7,10 @@ common.ppt_text_shift 의 상수(SHIFT_A·SHIFT_C)를 바꿀 때 이 벤치로 �
 import json, os, subprocess, sys, time, urllib.request
 from pathlib import Path
 sys.stdout.reconfigure(encoding="utf-8")
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import officeutil  # noqa: E402
+if not officeutil.office_ok():
+    officeutil.skip("PowerPoint 렌더 기준 측정 전체"); sys.exit(0)
 from PIL import Image
 WS = Path(sys.argv[1]); PRESET = sys.argv[2] if len(sys.argv) > 2 else "-"
 ROLE = sys.argv[sys.argv.index("--role") + 1] if "--role" in sys.argv else "heading"

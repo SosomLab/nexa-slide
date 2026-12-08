@@ -95,6 +95,8 @@ TESTS = [  # (이름, 실행, 설명, claude 필요)
     ("sheetcalc", [sys.executable, "sheetcalc_test.py"], "시트 수식 계산기(sheet_calc·sheetcalc.js 같은 사례 174개 - 집계·조건·조회·글·날짜·배열·넘침·표·다른 탭·순환 참조)", False),
     ("vba", ["node", "vba_test.js"], "VBA 실행기(vba.js) - 셀에서 부르는 Function·제어문·배열·Range·ByRef·내장 함수·못 쓰는 문법은 엑셀 값 유지", False),
     ("tplrec", [sys.executable, "template_rec_test.py"], "템플릿 추천 점수(0.25.15) - 사용 ×10 · 미리 보기 ×3 · 비슷한 색 ×2 · 중복 묶음", False),
+    ("reqstatus", [sys.executable, "request_status_test.py"], "요청 상태·답 쓰기 도구(ded1469 · DR-P25) - 파일 길 12가지(working · done · open · 답만 · --reply-file · 표준 입력 · 잘린 값 거부 · 오류들 · 주의) · 서버 길(격리 5756) · 권한 deny ./<덱 폴더>/*.json(작업 공간 · 덱 폴더 이름 바꿈 · 웹 세션) · 세션 지침", False),
+    ("srvparent", [sys.executable, "server_parent_test.py"], "시험이 띄운 서버는 띄운 프로세스가 끝나면 끝난다(d88f64e · EXIT_WITH_PARENT) - 가운데 프로세스 강제 종료 → self 10초 안 포트 닫힘 · none/other 남음 · 남은 서버는 시험이 끝냄(격리 5755)", False),
     ("pgtplrec", [sys.executable, "page_tpl_rec_test.py"], "허브의 페이지 템플릿 추천(PG-071 · e7e441d) - count_used · page_template_rec · /api/home rec.used · 시작 페이지 칩 순서·N회·계획 본문 · 최근 없음 = 예전 화면(격리 허브 5751 · NO_OFFICE)", False),
     ("pptstart", [sys.executable, "pptx_start_test.py"], "PPT 파일로 시작(0.25.14) - 새로 만들기 deckFrom → init_workspace --pptx-import → 가져온 덱이 첫 덱", False),
     ("vbasafe", [sys.executable, "vba_safety_test.py"], "VBA 보안(0.25.8) - 위험 코드 검사 화면·Python 같음, 내보내기는 늘 소스로 다시 쓴 프로젝트(p-code 버림)·--no-macros·깨진 프로젝트는 매크로 없이", False),
@@ -219,7 +221,7 @@ def main():
     old = chromes()
     if old:  # 앞선 실행이 남긴 시험 Chrome - 판정에는 넣지 않고 알린다(내리지 않는다)
         print(f"== 떠 있는 시험 Chrome {len(old)}개(pid {', '.join(map(str, sorted(old)[:6]))} - 앞선 실행의 잔여 · 부하가 될 수 있음)", flush=True)
-    results = []
+    results, noff = [], {}  # noff = 묶음별 Office 건너뜀 수(officeutil.skip 이 남긴 'SKIP … (NO_OFFICE)' 줄 - DR-P26)
     for name, cmd, desc, _ in picked:
         print(f"\n== {name} · {desc}", flush=True)
         t0 = time.time()
@@ -231,6 +233,10 @@ def main():
         tail = [l for l in marks[:-12] if l.startswith(("FAIL", "SLOW"))][:16] + [l for l in marks[:-12] if l.startswith("TIME")][:60] + tail  # SLOW = 15초 넘게 걸린 단계(smoke.js · 판정 무관) - 실패가 늦어서인지 대기 없이 읽어서인지 가르는 데 쓴다  # 끝 12줄 밖의 FAIL 줄도 보인다 - 실패 뒤에 OK 가 길게 이어지면 "실패 2" 만 남고 어느 단계인지 안 보였다
         print("\n".join("   " + l for l in tail) if tail else out[-600:])
         rc = r.returncode
+        n_off = sum(1 for l in out.splitlines() if l.lstrip().startswith("SKIP") and l.rstrip().endswith("(NO_OFFICE)"))
+        if n_off:
+            noff[name] = n_off
+            print(f"   건너뜀 {n_off}(Office) - NEXA_SLIDE_NO_OFFICE=1 · 실패로 세지 않음")
         if rc and tail and not any(l.startswith(("FAIL", "실패")) for l in tail):  # 판정 줄 없이 끝났다(예외·강제 종료) - 마지막 출력을 보인다
             print("   -- 판정 줄 없이 끝남(rc %s) · 마지막 출력:\n%s" % (rc, "\n".join("      " + l for l in out.strip().splitlines()[-12:])))
         leaked = leak_check(before)
@@ -253,6 +259,8 @@ def main():
     for name, rc, dt in results:
         print(f"{'통과' if rc == 0 else '실패'}  {name:8s} {dt:5.0f}s")
     bad = [n for n, rc, _ in results if rc]
+    if noff:
+        print(f"\n건너뜀 {sum(noff.values())}(Office) - " + " · ".join(f"{k} {v}" for k, v in noff.items()))
     print("\n전부 통과" if not bad else f"\n실패: {', '.join(bad)}")
     sys.exit(1 if bad else 0)
 
