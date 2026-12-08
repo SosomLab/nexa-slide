@@ -3,7 +3,7 @@
   "tools": [
     "help", "status", "service url", "service status",
     "slide_types", "layout_samples", "check_layout", "check_parity", "check_changes", "compare", "font_report",
-    "save_deck", "build_deck", "draft_deck", "deck_admin", "deckdiff", "tidy",
+    "save_deck", "request_status", "build_deck", "draft_deck", "deck_admin", "deckdiff", "tidy",
     "set_template", "set_fonts", "scale_fonts", "embed_fonts", "palette", "content_i18n", "render_mermaid",
     "import_pptx", "import_doc", "import_docx", "sheet_import", "pdf_text", "fetch_asset",
     "export_pptx", "export_xlsx", "export_docx",
