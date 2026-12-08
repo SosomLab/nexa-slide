@@ -473,7 +473,7 @@
   });
   Object.assign(en.dict, {
     // ---- 묶음 126~128: 속성 칸 '섞임' · 슬라이드 표 메뉴 묶음(DR-P29) · 요청 상태 도구
-    "섞임": "Mixed", "고르기": "Select", "칸": "Cells",
+    "섞임": "Mixed", "칸": "Cells",
     // ---- i18n_scan 2026-12-09 에 남아 있던 문구(편집기 · 시작 페이지)
     "채움": "Fill", "흰색": "White", "노랑": "Yellow", "그라데이션": "Gradient",
     "두 색 그라데이션 채움 - 색을 고르면 단색으로 돌아간다": "Two-color gradient fill - picking a color returns to a solid fill",
@@ -491,7 +491,7 @@
     "새 덱 만들기 - 유형(슬라이드·시트·페이지)을 고른다": "New deck - choose a type (slides · sheet · page)",
     "덱 - 누르면 바뀐다 · 끌거나 휠로 좌우 이동 · 오른쪽 클릭: 제목·복제·시작 덱·삭제": "Decks - click to switch · drag or wheel to scroll · right-click: title · duplicate · start deck · delete",
     "서버가 AI(claude·codex)를 띄워 화면에서 보낸 요청을 처리합니다. 터미널 세션(Monitor)과 함께 쓸 수 없습니다.": "The server starts an AI (claude · codex) to handle requests sent from the editor. It cannot be used together with a terminal session (Monitor).",
-    "추천": "Recommended", "추천 - 새로 둘러보기": "Recommended - explore something new",
+    "추천 - 새로 둘러보기": "Recommended - explore something new",
     "또는 PPT 파일로 시작": "Or start from a PPT file", "PPT 파일 고르기…": "Choose a PPT file…", "(고르지 않음 - 시작용 내용으로 만든다)": "(none - create with starter content)",
     "시트 테마": "Sheet theme", "기본 산출물": "Standard deliverable", "이 테마로 새 시트": "New sheet with this theme", "화면 설계서": "Screen design spec", "슬라이드 덱": "Slide deck",
     "기존 시작용 내용": "Existing starter content", "기존 템플릿": "Existing templates", "시각 템플릿": "Visual template", "참고 덱": "Reference deck", "슬라이드 유형": "Slide types",
