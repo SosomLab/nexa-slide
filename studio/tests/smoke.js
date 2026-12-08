@@ -92,9 +92,15 @@ async function runScenario(file, bsend, handlers, at = {}) {
       reqInfo.delete(p.requestId); if (inflight.delete(p.requestId)) lastNet = Date.now();
     }
   };
-  const evalJs = async (js, ms = STEP_MS) => {
+  const evalJs = async (js, ms = STEP_MS, again = true) => {
     const r = await within(send("Runtime.evaluate", { expression: `(async () => { ${UNTIL} ${js.includes("return") ? js : "return (" + js + "\n)"}\n})()`, awaitPromise: true, returnByValue: true }), ms);
     if (r === TIMEOUT) throw new Error(`TIMEOUT ${ms / 1000}초 안에 끝나지 않았다`);
+    // 평가 중에 앞 단계가 시작한 이동(복제 → 새 덱 등)으로 실행 문맥이 사라지면 CDP 가 result 없이 error 만 준다 - 새 문서가 뜰 때까지 기다려 한 번만 다시(전에는 'exceptionDetails' TypeError 로 실패)
+    if (!r.result) {
+      const why = JSON.stringify(r.error || r).slice(0, 200);
+      if (again && /context|navigat|destroyed/i.test(why)) { console.log(`   (다시 평가 - 실행 문맥 바뀜: ${why})`); await new Promise((res) => setTimeout(res, 1500)); return evalJs(js, ms, false); }
+      throw new Error(`CDP 평가 실패 ${why}`);
+    }
     if (r.result.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description || r.result.exceptionDetails.text);
     return r.result.result.value;
   };

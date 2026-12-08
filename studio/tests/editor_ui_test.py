@@ -89,6 +89,16 @@ def fixture():
     decks["zzcmslide"] = {"title": "공용 동작 슬라이드", "slides": [{"id": "s1", "elements": [{"id": "e1", "type": "text", "x": 100, "y": 100, "w": 300, "h": 60, "text": "첫 글"}]},
                                                         {"id": "s2", "elements": [{"id": "e2", "type": "text", "x": 100, "y": 100, "w": 300, "h": 60, "text": "둘째 글"}]}]}
     decks["zzcmsheet"] = {"title": "공용 동작 시트", "kind": "sheet", "slides": [], "sheets": [{"id": "t01", "name": "S", "cells": {"A1": "제목", "A2": 1}}]}
+    decks["zpagemix"] = page_doc.new_page("zpagemix", "도형 섞임 페이지")  # shapemix_test - 페이지 도형 여럿 모양 칸(DP-P73 · 2077c40)
+    decks["zpagemix"]["blocks"] = [{"id": "u01", "type": "p", "runs": [{"t": "도형 섞임"}]}]
+    decks["zpagemix"]["objects"] = [{"id": "A", "type": "shape", "shape": "rect", "anchor": "u01", "rel": "page", "x": 20, "y": 40, "w": 40, "h": 20, "fill": "#ffffff"},
+                                    {"id": "B", "type": "shape", "shape": "rect", "anchor": "u01", "rel": "page", "x": 80, "y": 40, "w": 40, "h": 20, "fill": "#eeeeee"},
+                                    {"id": "L", "type": "shape", "shape": "line", "anchor": "u01", "rel": "page", "x": 20, "y": 90, "w": 60, "h": 0},
+                                    {"id": "I", "type": "image", "src": "assets/images/t.png", "anchor": "u01", "rel": "page", "x": 100, "y": 90, "w": 30, "h": 15}]
+    decks["zsheetshapes"] = {"title": "도형 섞임", "kind": "sheet", "slides": [], "sheets": [{"id": "t01", "name": "도형", "cells": {"A1": "도형"}, "drawings": [  # shapemix_test - 시트 도형 여럿(DP-P73)
+        {"type": "shape", "id": "s1", "shape": "rect", "at": "B3", "w": 80, "h": 40, "fill": "#FFFFFF", "line": {"c": "#333333", "w": 1}},
+        {"type": "shape", "id": "s2", "shape": "rect", "at": "E3", "w": 80, "h": 40, "fill": "#FFFFFF", "line": None},
+        {"type": "image", "id": "img", "src": "assets/images/t.png", "at": "H3", "w": 80, "h": 40}]}]}
     decks["zzcmpage"] = page_doc.new_page("zzcmpage", "공용 동작 페이지")
     decks["zzcmpage"]["blocks"] = [{"id": "b01", "type": "p", "runs": [{"t": "첫 문단"}]}, {"id": "b02", "type": "p", "runs": [{"t": "둘째 문단"}]}, {"id": "b03", "type": "p", "runs": [{"t": "셋째 문단"}]}]
     # guardedit_test - 글 고치는 사이 병합 저장(4aefc50 endEdit) · 페이지 조합 중 다시 읽기 미룸(5fa4533)

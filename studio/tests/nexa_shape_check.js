@@ -182,5 +182,17 @@ eq2(P.borderCss({ w: 1, c: "red;x:y" }, {}, "mm"), "box-sizing:border-box;border
   ok(sh.includes('data-mixed="shadow"'), "섞임 - 그림자 data-mixed");
 }
 
+// ---------- ⑥ 섞인 칸 이름 mixedOf(2077c40 · DP-P73) ----------
+{
+  const a = { shape: "rect", w: 10, h: 10, fill: "#ffffff", line: { c: "#333333", w: 1 } };
+  ok(J(S.mixedOf([])) === "[]" && J(S.mixedOf([a])) === "[]" && J(S.mixedOf([a, null])) === "[]", "mixedOf - 하나 이하(빈 값 빼고)면 []");
+  ok(J(S.mixedOf([a, { ...a }])) === "[]", "mixedOf - 같은 두 도형 = []");
+  ok(J(S.mixedOf([a, { ...a, fill: "#fff59d" }])) === J(["fill"]), "mixedOf - 채움만 다름 = [fill] => " + J(S.mixedOf([a, { ...a, fill: "#fff59d" }])));
+  const b = { shape: "rect", w: 10, h: 10, fill: "#eeeeee", line: null, shadow: true };
+  ok(J(S.mixedOf([a, b])) === J(["fill", "dash", "lc", "lw", "shadow"]), "mixedOf - 선 없음 · 그림자 · 채움 다름 = 다섯 칸 => " + J(S.mixedOf([a, b])));
+  ok(J(S.mixedOf([a, { ...a, line: { c: "#333333", w: 1, dash: "solid" } }])) === "[]", "mixedOf - dash 없음 = solid(기본값으로 견줌)");
+  ok(J(S.mixedOf([a, { ...a, line: { c: "#333333" } }])) === "[]", "mixedOf - 굵기 없음 = 1(기본값으로 견줌)");
+}
+
 console.log(`nexa_shape_check: 통과 ${pass} · 실패 ${fail}`);
 process.exit(fail ? 1 : 0);
