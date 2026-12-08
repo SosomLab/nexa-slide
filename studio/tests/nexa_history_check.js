@@ -40,7 +40,7 @@ function make(over = {}) {
     eq("봉인 - 되돌려도 남의 변경은 남는다(내 편집만 거꾸로)", [t.txt(), t.S.redo.length], ["A0,B남", 1]); }
   { const t = make(); t.set("a", "A1"); t.set("b", "B1"); t.H.seal(J(t.S.deck)); t.S.deck.slides[0].elements[0].text = "A남";  // 남이 a 를 다시 고침
     t.H.undo(); const x1 = t.txt(); t.H.undo(); const x2 = t.txt();
-    eq("봉인 여러 단계 - 각 단계의 '편집 뒤'는 다음 기록의 '편집 앞' · 같은 곳을 남도 고쳤으면 되돌리는 내 쪽이 이긴다", [x1, x2], ["A남,B0", "A0,B0"]); }
+    eq("봉인 여러 단계 - 각 단계의 '편집 뒤'는 다음 기록의 '편집 앞' · 같은 곳을 남도 고쳤으면 남의 값이 남는다(DR-P27 - Ctrl+Z 는 내 변경만 · 전에는 되돌리는 쪽이 이겼다)", [x1, x2], ["A남,B0", "A남,B0"]); }
   { const t = make(); t.set("a", "A1"); t.H.seal(J(t.S.deck)); const a1 = t.S.undo[0].a; t.set("b", "B1"); t.H.seal(J(t.S.deck));
     eq("두 번 봉인 - 이미 봉인된 항목은 그대로 · 새 항목만 봉인", [t.S.undo[0].a === a1, typeof t.S.undo[1], t.S.undo[1].a === J(t.S.deck)], [true, "object", true]); }
   { const t = make({ sel: true }); t.set("a", "A1"); t.H.seal(J(t.S.deck)); t.S.deck.slides[0].elements[1].text = "B남"; t.H.undo();

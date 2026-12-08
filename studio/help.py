@@ -6,6 +6,7 @@ COMMANDS = [
     ("start | stop | restart | status | url", "편집기 서버 시작·중지·상태·주소"),
     ("draft_deck <덱> [--element <id>] [--slide <id>] [--range B2:D5]", "덱 사본(out/.studio/draft-<덱>.json)을 만들고 경로·줄 번호를 알려 준다 → 사본을 Edit 로 고친다(시트 문서면 --slide 탭 --range 범위)"),
     ("save_deck <덱> --from <사본> --request <요청 id> --note \"…\"", "사본을 덱으로 저장(변경 원장에 Claude 로, 백업·충돌 검사). 덱 파일을 직접 덮어쓰지 않는다"),
+    ("request_status <덱> <요청 id> working|done|open [--reply \"…\" | --reply-file <파일>]", "요청의 상태·답 쓰기(요청 파일을 직접 고치지 않는다 - 서버가 있으면 서버가 쓴다)"),
     ("layout_samples [--json]", "레이아웃 21종과 필드 예시(새 슬라이드를 만들 때 구조 참고)"),
     ("slide_types [낱말]", "내용 성격에 맞는 슬라이드 유형 고르기(레이아웃·필드 구조)"),
     ("build_deck <덱> --force", "content/<덱>.json → decks/<덱>.json 빌드"),
@@ -40,7 +41,7 @@ def main():
     print("python3 nexa.py <명령> …   (작업 공간 폴더에서, cwd 기준)")
     for cmd, desc in COMMANDS:
         print(f"  {cmd:62s} {desc}")
-    print("요청 처리 규약: requests.json status working → draft_deck → Edit 사본 → save_deck --from --request → content 반영 → status done + reply")
+    print("요청 처리 규약: request_status <덱> <id> working → draft_deck → Edit 사본 → save_deck --from --request → content 반영 → request_status <덱> <id> done --reply")
 
 
 if __name__ == "__main__":

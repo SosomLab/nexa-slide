@@ -420,7 +420,7 @@
   }
   function updUndo() { $("#undoBtn").disabled = !S.undo.length; $("#redoBtn").disabled = !S.redo.length; }
   // 남의 변경(다른 창·AI·병합 저장)을 받은 뒤의 실행 취소는 내 편집만 되돌린다 - NexaMerge.seal/undoTarget(nexa-merge.js, 편집기와 같다 - docs/collab.md 1단계)
-  const HIST = NexaDoc.history({ state: S, json: () => deckJson(), max: 150, beforePush: () => aiBusyWarn(), onChange: () => updUndo(),
+  const HIST = NexaDoc.history({ state: S, json: () => deckJson(), max: 150, beforePush: () => aiBusyWarn(), onChange: () => updUndo(), onKept: (n) => toast(`그 뒤 다른 창·AI 가 고친 ${n}곳은 되돌리지 않았습니다(밖의 변경은 변경 탭에서 되돌립니다)`, 4000),
     apply: (deck) => { S.deck = deck; S.struct = []; afterChange(); } });  // 구조 작업은 실행 취소와 짝을 맞출 수 없어 비운다(그 저장은 예전처럼 셀 병합만)
   const undo = () => HIST.undo(), redo = () => HIST.redo();
   /** 바꾼 뒤: 다시 계산 · 그리기 · 자동 저장 예약 */
@@ -1584,9 +1584,22 @@
   function applyStyle(patch) {
     mutate(() => { const sh = sheet(); eachCell(S.sel, (r, c, k) => { putCell(sh, k, { ...cellObj(sh, k), ...patch }); }); });
   }
-  /** 켜고 끄기(굵게·줄바꿈 등) - 지금 셀(스타일까지 푼 값) 기준. 스타일이 켠 것을 끌 때는 false 로 덮는다 */
+  /** 켜고 끄기의 다음 값 - 엑셀과 같게: 고른 범위에 하나라도 꺼진 칸이 있으면 켠다, 전부 켜져 있을 때만 끈다(사용자 결정 2026-12-08).
+   *  합친 칸에 가려진 칸은 세지 않는다. 범위가 아주 크면(TOGGLE_SCAN_MAX 칸 초과) 전처럼 지금 셀 기준 */
+  const TOGGLE_SCAN_MAX = 20000;
+  function toggleOn(t) {
+    const sh = sheet(), g = clampRange(S.sel), n = (g.r2 - g.r1 + 1) * (g.c2 - g.c1 + 1);
+    if (n <= 1 || n > TOGGLE_SCAN_MAX) return !effCell(sh.cells[key(S.cur.r, S.cur.c)])[t];
+    const ms = merges(sh);
+    for (let r = g.r1; r <= g.r2; r++) for (let c = g.c1; c <= g.c2; c++) {
+      if (ms.some((m) => inRange(m, r, c) && !(r === m.r1 && c === m.c1))) continue;
+      if (!effCell(sh.cells[key(r, c)])[t]) return true;
+    }
+    return false;
+  }
+  /** 켜고 끄기(굵게·줄바꿈 등) - 스타일까지 푼 값 기준(toggleOn). 스타일이 켠 것을 끌 때는 false 로 덮는다 */
   function toggleStyle(t) {
-    const on = !effCell(sheet().cells[key(S.cur.r, S.cur.c)])[t];
+    const on = toggleOn(t);
     mutate(() => { const sh = sheet(); eachCell(S.sel, (r, c, k) => { const o = cellObj(sh, k), st = styleOf(o.s); putCell(sh, k, { ...o, [t]: on ? true : st && st[t] ? false : undefined }); }); });
   }
   /** 테두리 - all 모든 칸 네 변 · outline 바깥 · bottom 아래 · none 지움(스타일 테두리도 {} 로 덮는다) */
@@ -2535,7 +2548,7 @@
   // 시험용(브라우저 콘솔·스모크) - 수식 계산·표시 형식을 따로 불러 볼 수 있게
   window.NexaSheet = { S, TH, VB, copyHtml, parseHtmlTable, pasteHtml, setZoom, zoom: () => Z, numFmt, bumpFmt, insertLink, formatDialog, drawDelete, autoFitCols, lastCell, noteEdit, insertImages, vbaOpen, vbaApply, macroAsk, exportXlsx, effCell, bdSides, fillVars, reload: reloadExternal, applyVersion, recalc, parseFormula, display, fmtNumber, parseNumberText, shiftFormula, setInput, parseTsv, fillSeries, fillTarget,
     // 엑셀 기능 모듈(sheetx.js)이 쓰는 안쪽 함수 - 격자·선택·고치기(실행 취소·저장 포함)
-    x: { shiftAxis, G, sheet, key, parseRef, colHidden, rowHidden, rectOf, colIndex, parseRange, rangeName, colName, cellObj, putCell, mutate, renderAll, renderSel, selectRange, selectCell, clampRange, eachCell, toast, openMenu,
+    x: { shiftAxis, G, sheet, key, parseRef, colHidden, rowHidden, rectOf, colIndex, parseRange, rangeName, colName, cellObj, putCell, mutate, renderAll, renderSel, selectRange, selectCell, clampRange, eachCell, toggleOn, toast, openMenu,
       endEdit, startEdit, focusGrid, pasteText, scrollIntoView, growSize, clone, ED, esc,
       // 패널 속성·기록·변경 탭(sheetside.js)
       api, TAB, LS, FMTS, ai: { hl: () => AI.hl, diff: (rid) => AI.diff[rid], load: loadAiDiff, show: showAi, undo: aiUndo }, paneOf, mergeAt, styleOf, defSize, rawText, normSheet, setupVba, place, drawId, drawPick, markDrawings, drawDelete, assetUrl, inRange, switchTab, save, snapshot, afterChange, setZoomRef: () => Z } };

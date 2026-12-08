@@ -174,6 +174,10 @@ class WorkspaceProfile:
             prot += [f"{st}/{x}" for x in STATE_PROTECTED]
         except ValueError:
             pass
+        try:  # 덱·요청 파일 - 직접 쓰지 못하게(저장 = save_deck · 요청 상태·답 = request_status, DR-P25)
+            prot.append(rc.DECKS.resolve().relative_to(WORKSPACE.resolve()).as_posix() + "/*.json")
+        except ValueError:
+            pass
         deny = s["permissions"].setdefault("deny", [])
         for rel in prot:
             for rule in (f"Edit(./{rel})", f"Write(./{rel})"):
