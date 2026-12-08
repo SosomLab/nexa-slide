@@ -1112,11 +1112,27 @@
     const R = 8, C = 10, sel0 = ed.selection();
     openMenu(anchor, [
       { h: "표 넣기" },
-      { html: `<div class="tpick" style="display:grid;grid-template-columns:repeat(${C},16px);gap:2px;padding:6px 10px 4px">${Array.from({ length: R * C }, (_, k) => `<i data-r="${Math.floor(k / C) + 1}" data-c="${k % C + 1}" style="width:16px;height:16px;border:1px solid var(--line);background:#fff;display:block;cursor:pointer"></i>`).join("")}</div><div class="tpick-n hint" style="padding:0 10px 6px">칸 위로 움직여 크기를 고르고 누릅니다</div>`,
-        bind: (el) => {
-          const lab = el.querySelector(".tpick-n");
-          el.addEventListener("mousemove", (e) => { const c = e.target.closest("i[data-r]"); if (!c) return; for (const x of el.querySelectorAll("i[data-r]")) x.style.background = +x.dataset.r <= +c.dataset.r && +x.dataset.c <= +c.dataset.c ? "rgba(26,115,232,.3)" : "#fff"; lab.textContent = `${c.dataset.r}행 × ${c.dataset.c}열`; });
-          el.addEventListener("click", (e) => { const c = e.target.closest("i[data-r]"); if (!c) return; closeMenu(); insertTable(+c.dataset.r, +c.dataset.c, sel0); });
+      { html: `<div class="tpick" style="display:grid;grid-template-columns:repeat(${C},16px);gap:2px;padding:6px 10px 4px">${Array.from({ length: R * C }, (_, k) => `<i data-r="${Math.floor(k / C) + 1}" data-c="${k % C + 1}" style="width:16px;height:16px;border:1px solid var(--line);background:#fff;display:block;cursor:pointer"></i>`).join("")}</div><div class="tpick-n hint" style="padding:0 10px 6px">칸 위로 움직여 크기를 고르고 누릅니다 · 화살표 키 + Enter</div>`,
+        bind: (el, m) => {
+          const lab = el.querySelector(".tpick-n"), hint = lab.textContent;
+          let r = 0, c = 0;  // 지금 고른 크기(0 = 아직 없음) - 마우스와 키가 같이 쓴다
+          const paint = (nr, nc) => { r = nr; c = nc; for (const x of el.querySelectorAll("i[data-r]")) x.style.background = +x.dataset.r <= r && +x.dataset.c <= c ? "rgba(26,115,232,.3)" : "#fff"; lab.textContent = r ? `${r}행 × ${c}열` : hint; };
+          el.addEventListener("mousemove", (e) => { const x = e.target.closest("i[data-r]"); if (!x) return; const k = m.querySelector("button.kb"); if (k) k.classList.remove("kb"); paint(+x.dataset.r, +x.dataset.c); });
+          el.addEventListener("click", (e) => { const x = e.target.closest("i[data-r]"); if (!x) return; closeMenu(); insertTable(+x.dataset.r, +x.dataset.c, sel0); });
+          // 키(DP-P67) - 화살표 = 크기(첫 키는 1×1 · 8×10 안) · Enter = 넣기. 맨 아래 행에서 ↓ = 아래 항목으로(공용 메뉴 키가 받는다 · 격자 칠은 지운다), 항목을 짚은 동안은 공용 키 그대로. Esc 도 공용.
+          // bind 는 공용 onKey 등록보다 먼저 불리므로 같은 window 캡처에서 먼저 받는다
+          const onKey = (e) => {
+            if (!m.isConnected) { window.removeEventListener("keydown", onKey, true); return; }
+            if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || m.querySelector("button.kb")) return;
+            const eat = () => { e.preventDefault(); e.stopImmediatePropagation(); };
+            const d = { ArrowRight: [0, 1], ArrowLeft: [0, -1], ArrowDown: [1, 0], ArrowUp: [-1, 0] }[e.key];
+            if (d) {
+              if (!r) { eat(); paint(1, 1); return; }
+              if (e.key === "ArrowDown" && r === R) { paint(0, 0); return; }  // 격자를 벗어나 아래 항목으로
+              eat(); paint(Math.max(1, Math.min(R, r + d[0])), Math.max(1, Math.min(C, c + d[1])));
+            } else if (e.key === "Enter" && r) { eat(); window.removeEventListener("keydown", onKey, true); const nr = r, nc = c; closeMenu(); insertTable(nr, nc, sel0); }
+          };
+          window.addEventListener("keydown", onKey, true);
         } },
       "-",
       { label: "크기 직접 입력…", act: () => insertTable(0, 0, sel0) },
