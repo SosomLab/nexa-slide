@@ -75,6 +75,24 @@ def page_templates_info():
         return []
 
 
+def page_template_rec(tpls, recent):
+    """페이지 템플릿 추천 - 최근 작업 공간들의 페이지 문서가 그 템플릿으로 만들어진 횟수로 점수를 준다(PG-071).
+    각 항목에 rec = {score, used} 를 붙여 같은 순서로 돌려준다(슬라이드 template_rec 과 같은 꼴 · 같은 배점 REC_USED - 미리 보기·색 유사도는 없다).
+    읽지 못한 작업 공간은 건너뛴다. 시작 페이지는 used 가 있는 것을 앞에 보인다."""
+    used = {}
+    try:
+        import page_templates
+        for r in recent or []:
+            if not r.get("workspace") or not r.get("pages"):
+                continue
+            p = Path(r["path"])
+            for n, c in page_templates.count_used(p / load_ws_config(p).get("decks", "decks"), r["pages"]).items():
+                used[n] = used.get(n, 0) + c
+    except Exception:  # noqa: BLE001
+        used = {}
+    return [{**t, "rec": {"score": REC_USED * used.get(t.get("name"), 0), "used": used.get(t.get("name"), 0)}} for t in tpls]
+
+
 def slug(title):
     """폴더 이름 - 한글은 그대로, 파일 이름에 못 쓰는 글자·공백은 '-'."""
     s = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', "-", title.strip())
@@ -583,7 +601,7 @@ def home(current=None, refused=None):
             "current": cur, "refused": str(refused) if refused else None, "proxy": proxy_on(),
             "sessionGlobal": {k: s.get(k) for k in SESSION_KEYS if s.get(k) is not None},
             "recent": recent, "templates": template_rec(templates(current), recent), "starters": starters() if _supports_starter() else [], "sheetThemes": sheet_themes(rows),
-            "experimental": [n for n in ("page",) if experimental(n)], "pageTemplates": page_templates_info() if experimental("page") else [],
+            "experimental": [n for n in ("page",) if experimental(n)], "pageTemplates": page_template_rec(page_templates_info(), recent) if experimental("page") else [],
             "samples": s.get("samples", []), "demo": str(projects_root() / DEMO_DIR)}
 
 

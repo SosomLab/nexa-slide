@@ -1296,16 +1296,7 @@ class H(BaseHTTPRequestHandler):
         if name:
             t = page_templates.load(name)
             return self.send_json(t) if t else self.err(404, "없는 템플릿")
-        used = {}
-        for f in DECKS.glob("*.json") if DECKS.is_dir() else []:
-            if f.name.endswith(".requests.json"):
-                continue
-            try:
-                d = json.loads(f.read_text(encoding="utf-8"))
-            except (OSError, ValueError):
-                continue
-            if d.get("kind") == "page" and d.get("template"):
-                used[d["template"]] = used.get(d["template"], 0) + 1
+        used = page_templates.count_used(DECKS)
         items = [{**t, "used": used.get(t["name"], 0)} for t in page_templates.info()]
         top = sorted((t for t in items if t["used"]), key=lambda t: -t["used"])[:4]  # 자주 쓴 것 넷까지 맨 앞에(파이썬 정렬은 안정적 - 같은 횟수면 기본 순서)
         names = {t["name"] for t in top}
