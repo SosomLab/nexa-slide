@@ -92,6 +92,37 @@ def pid_alive(pid):
         return False
 
 
+def watch_parent(ppid, on_dead, every=2.0):
+    """ppid(이 프로세스를 띄운 부모)가 끝나면 on_dead() 를 한 번 부른다 - 데몬 스레드. 시험이 띄운 서버가 시험이 강제로 끊겨도 남지 않게.
+    Windows 는 시작할 때 손잡이를 쥐고 기다린다(pid 가 다시 쓰여도 속지 않는다). 손잡이를 못 얻으면(이미 끝났거나 권한 없음) pid_alive 로 본다."""
+    import threading
+
+    def run():
+        h = None
+        if os.name == "nt":
+            import ctypes
+            k = ctypes.windll.kernel32
+            k.OpenProcess.restype = ctypes.c_void_p
+            h = k.OpenProcess(0x100000 | 0x1000, False, int(ppid))  # SYNCHRONIZE | QUERY_LIMITED_INFORMATION
+        while True:
+            if h:
+                import ctypes
+                if ctypes.windll.kernel32.WaitForSingleObject(ctypes.c_void_p(h), int(every * 1000)) == 0:  # WAIT_OBJECT_0 = 끝남
+                    break
+            else:
+                time.sleep(every)
+                if not pid_alive(ppid) or (os.name != "nt" and os.getppid() != int(ppid)):
+                    break
+        try:
+            on_dead()
+        except Exception:  # noqa: BLE001
+            pass
+
+    t = threading.Thread(target=run, name="watch-parent", daemon=True)
+    t.start()
+    return t
+
+
 def kill_tree(pid, wait=3.0):
     """pid 와 그 자식을 끝낸다. pyenv 같은 래퍼(sh → cmd → python)로 떠 있어도 묶어서. 끝났으면 True."""
     try:

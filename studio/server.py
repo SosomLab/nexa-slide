@@ -3251,6 +3251,19 @@ def main():
             print(f"엔진 요청 자동 적용 확인 실패: {type(e).__name__}: {e}", flush=True)
     else:
         print(f"nexa-slide: {url}  작업 공간 {WORKSPACE}  (Ctrl+C 로 종료)", flush=True)
+    # 시험이 띄운 서버 - 띄운 시험 프로세스가 (강제로) 끝나면 스스로 끝난다(남은 서버가 시험 포트를 쥐어 다음 시험이 못 뜨던 것).
+    # NEXA_SLIDE_EXIT_WITH_PARENT=<띄운 프로세스 pid> 가 내 부모와 같을 때만 - 실행기(service.py·nexa.py)를 거쳐 뜬 서버는 부모가 달라 해당 없음.
+    # 자식(AI 세션 등)에게 물려주지 않게 읽고 지운다
+    _pp = os.environ.pop("NEXA_SLIDE_EXIT_WITH_PARENT", "")
+    if _pp.isdigit() and int(_pp) == os.getppid():
+        import procutil
+
+        def _parent_gone():
+            print(f"띄운 프로세스(pid {_pp})가 끝났다 - 서버를 끝낸다", flush=True)
+            threading.Timer(8.0, lambda: os._exit(0)).start()  # 정리가 매달리면 그래도 끝낸다
+            srv.shutdown()
+
+        procutil.watch_parent(int(_pp), _parent_gone)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
