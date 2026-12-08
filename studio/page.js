@@ -1135,7 +1135,8 @@
               if (!r) { eat(); paint(1, 1); return; }
               if (e.key === "ArrowDown" && r === R) { paint(0, 0); return; }  // 격자를 벗어나 아래 항목으로
               eat(); paint(Math.max(1, Math.min(R, r + d[0])), Math.max(1, Math.min(C, c + d[1])));
-            } else if (e.key === "Enter" && r) { eat(); window.removeEventListener("keydown", onKey, true); const nr = r, nc = c; closeMenu(); insertTable(nr, nc, sel0); }
+            } else if (e.key === "Enter" && !r) eat();  // 아직 안 골랐으면 아무 일도 없다 - 본문으로 새면 메뉴 뒤에서 문단이 생긴다
+            else if (e.key === "Enter") { eat(); window.removeEventListener("keydown", onKey, true); const nr = r, nc = c; closeMenu(); insertTable(nr, nc, sel0); }
           };
           window.addEventListener("keydown", onKey, true);
         } },
