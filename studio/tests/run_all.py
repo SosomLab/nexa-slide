@@ -50,6 +50,7 @@ TESTS = [  # (이름, 실행, 설명, claude 필요)
     ("backuppin", [sys.executable, "backup_pin_test.py"], "백업 50개 상한이 사람 변경 보호 기준본을 지우지 않음(f803640) - 요청 뒤 사람 저장 56번 → AI 옛 내용 저장에도 사람 값 · guard.row = 첫 사람 줄 · 요청 done 뒤 50개로(격리 5743)", False),
     ("proppage", [sys.executable, "proposal_page_test.py"], "페이지 제안 블록 단위(PG-081 · 45ed695) - b:<블록> 수정 · 추가 · 삭제 · '블록 순서' · 골라 받기 · 슬라이드 · 시트 제안은 그대로(서버 없음)", False),
     ("proppagesrv", [sys.executable, "proposal_page_server_test.py"], "페이지 제안 서버 흐름(격리 5747) - save_deck --propose → 블록마다 항목 · 제안 뒤 사람 저장 · b:X 만 받기 · 원장 accept", False),
+    ("proptouch", [sys.executable, "proposal_touched_test.py"], "제안 받기 전 '그 사이 바뀜'(82e3314) - proposals.touched 대조 · 격리 5753 목록·미리 보기 touched · 표시된 곳 빼고/켠 채 받기 · 같은 장 다른 요소 [] · 페이지 블록 · 시트 셀", False),
     ("buildedits", [sys.executable, "build_edits_test.py"], "build_deck 사람 편집 검사 확대(59feb7b) - 장 속성 · 순서 · 덱 설정 · last-build 없을 때 원장 editor 저장이면 멈춤 · --discard-edits(8사례)", False),
     ("ops", [sys.executable, "deckops_test.py"], "작업(op) 저장(deckops, 동시 편집 3-4) - 저장본 → 지금 차이를 작업으로·남의 변경 위에 얹기(수정 > 삭제·되살리기·버리기) 골든 - 화면 nexa-merge.js 와 같음", False),
     ("sim", [sys.executable, "collab_sim.py", "--seed", "1"], "다중 창 시뮬레이터(collab_sim, 동시 편집 3-5) - 창 3개가 무작위 편집을 작업 저장·PUT 병합으로 섞어 보내도 자기 몫을 잃지 않고 같은 문서로 모임(덱·시트)", False),
