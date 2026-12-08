@@ -125,7 +125,7 @@ except ImportError:  # 문서 폴더 없이 엔진만 배포한 경우
 
 WS = None  # 웹 AI 세션 관리자(작업 공간 서버에서만 - main 에서 만든다)
 WS_ENGINE = None  # 엔진 개발 세션 관리자(허브에서만 - wsession.EngineProfile)
-HISTORY_KEEP = 50
+HISTORY_KEEP = ledger.HISTORY_KEEP
 RENDER_LOCK = threading.Lock()
 WRITE_LOCK = threading.Lock()
 PREVIEW_LOCK = threading.Lock()
@@ -181,9 +181,7 @@ def backup(i, data=None, suffix=""):
         shutil.copy2(src, h / name)
     else:
         (h / name).write_bytes(data)
-    files = sorted(h.glob("*.json"))
-    for old in files[:-HISTORY_KEEP]:
-        old.unlink(missing_ok=True)
+    ledger.prune_backups(i, HISTORY_KEEP)  # 끝나지 않은 요청의 기준본(사람 첫 저장 직전)은 남긴다
     return name
 
 
@@ -256,12 +254,7 @@ def _human_since(i, request, updated):
                 t_upd = dt.datetime.fromisoformat(updated).timestamp() + 2.0
             except ValueError:
                 pass
-    m = re.match(r"r(\d{14})(\d{0,3})", request or "")
-    if m:
-        try:
-            t_req = dt.datetime.strptime(m.group(1), "%Y%m%d%H%M%S").timestamp() + (int(m.group(2)) / 1000 if m.group(2) else 0)
-        except ValueError:
-            pass
+    t_req = ledger.request_ts(request)
     rows, by_ver = [], []
     for k, e in enumerate(ent):
         if e.get("origin") != "editor" or e.get("kind") not in ("change", "quiet") or not (e.get("before") or {}).get("backup"):

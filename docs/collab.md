@@ -46,7 +46,8 @@
   - 기준 백업이 없으면 덮지 않고 409 `guard-no-base`(save_deck 종료 코드 2) - 세션은 사본을 다시 만든다. 출처를 모르는 밖의 쓰기(external)는 건드리지 않는다.
   - 편집기: 요청을 보내기 전에 편집을 끝내고 저장(공용 `beforeSend`) · 슬라이드 글 편집이 끝날 때 지금 문서의 같은 장 · id 요소에 씀 · 페이지 한글 조합 중에는 밖의 저장을 다시 읽지 않음 · 충돌 배너 '밖의 것 다시 읽기' 뒤 Ctrl+Z 한 번 = 버린 내 문서(`history.revive`).
   - 병합 기준본이 서버 기억에 없으면 원장 `before.ver == base` 의 백업(해시 검증)으로(`_ledger_base` - 재시작 뒤에도 409 없이 병합).
-  - **남은 길**: 제안 받기(prefer ours) · 슬라이드/페이지 '되돌리기'가 force · AI 의 decks 직접 쓰기 권한(`agents/permissions.json` - 결정 대기) · 원장 백업 50개 상한. 밖의 변경을 받은 뒤의 Ctrl+Z 는 '내 편집 되돌리기'라 같은 칸이면 밖 글이 내 편집 전 글로 덮인다(전부터의 세 편집기 공통 의미 - 바꿀지 STATUS 결정 대기).
+  - 끝나지 않은 요청의 기준본 백업(요청 뒤 사람 첫 저장 직전)은 백업 50개 상한에서 뺀다 - 사람이 오래 고쳐 백업이 돌아도 기준본이 남는다(`ledger.pinned_backups` · 0.25.171).
+  - **남은 길**: 제안 받기(prefer ours) · 슬라이드/페이지 '되돌리기'가 force · AI 의 decks 직접 쓰기 권한(`agents/permissions.json` - 결정 대기). 밖의 변경을 받은 뒤의 Ctrl+Z 는 '내 편집 되돌리기'라 같은 칸이면 밖 글이 내 편집 전 글로 덮인다(전부터의 세 편집기 공통 의미 - 바꿀지 STATUS 결정 대기).
   - 시험: `tests/guard_human_test.py` · `human_keep_test.py` · `build_edits_test.py` · `import_force_test.py` · `merge_save_test.py`(10 재시작 · 백업 없음) · `scenarios/guardedit_test.json` · `guardreq_test.json`. 결정 = decisions DP-P64 · P65.
 - 사람이 고치는 곳과 AI 가 고치는 곳이 겹치는지 화면에 미리 보이지 않는다. 요청 카드의 "처리 중"과 범위 상자만 있다.
 
@@ -150,6 +151,7 @@
   - 저장: 파일은 바꾸지 않고 `decks/.history/<덱>/proposals/<요청>.json` = `{request, base(판), baseDoc, deck(AI 사본), items(장·요소 / 탭·셀 단위 변경 목록), created}`. 요청은 `done` + reply "제안을 남겼습니다(n곳)".
   - 화면(편집기·시트 공용 - 요청 카드와 변경 탭): "제안 n곳 · 보기 · 모두 받기 · 고르기". 고르기는 장·요소(시트는 탭·셀 범위)마다 체크.
   - 받기: 고른 항목만 `기준본 → AI 사본` 으로 바꾼 문서를 만들어 지금 문서와 3-way 병합(`deckmerge`) 후 저장 - 그 사이 사람이 고친 곳은 남는다. 원장 `action: accept`(제안·고른 항목), 받은 항목은 제안에서 지운다. 버리기는 제안 파일을 지운다.
+  - 받을 단위: 슬라이드 = 장(`s:<장 id>` · 요소는 subs) · 시트 = 탭(`t:<탭 id>` · 셀 범위) · **페이지 = 본문 블록**(`b:<블록 id>` 수정 · 추가 · 삭제 · 순서는 '블록 순서' 한 항목 - 0.25.171 · 전에는 blocks 전체가 '문서 설정' 한 항목). 덱 수준 키는 '문서 설정'.
   - API: `GET /api/proposals/<덱>` · `POST /api/proposals/<덱> {action: accept|discard, request, items?}`. 시험: 제안 만들기 → 일부 받기 → 사람 변경 유지 · 나머지 버리기.
 - **첫 조각 결과(완료 - 7221aea · 검토 고침 237aca5)**
   - 설계대로: `proposals.py` · `GET/POST /api/proposals` · `save_deck --propose` · 요청 카드(편집기·시트 공용)에서 고른 것 받기·모두 받기·버리기 · 원장 `action: accept` · 변경 탭 "AI 제안 받기".
