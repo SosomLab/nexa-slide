@@ -1,0 +1,39 @@
+{
+ "base": "http://127.0.0.1:5667",
+ "pages": [
+  {
+   "url": "/studio/sheet.html?deck=zsheetmix",
+   "wait": 2500,
+   "steps": [
+    {
+     "name": "시트 범위 섞임(6902c86 · DP-P69) ① 속성 탭 · A1 하나 → [data-mixed] 0개 · 굵게 .on",
+     "js": "const q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; await until(()=>window.NexaSheet&&NexaSheet.S&&NexaSheet.S.deck,15000); const t0=Date.now(); while(!q('#sp-props [data-t=\"b\"]')&&Date.now()-t0<8000){ const b=q('[data-stab=\"props\"]'); if(b&&!b.classList.contains('on')) b.click(); await until(()=>q('#sp-props [data-t=\"b\"]'),1000);} const X=NexaSheet.x; X.selectRange({r1:0,c1:0,r2:0,c2:0}); await until(()=>q('#sp-props [data-t=\"b\"]')&&q('#sp-props [data-t=\"b\"]').classList.contains('on'),5000); const mx=qa('#sp-props [data-mixed]').map(x=>x.dataset.mixed); return (mx.length===0&&q('#sp-props [data-t=\"b\"]').classList.contains('on'))||JSON.stringify({mx,b:!!q('#sp-props [data-t=\"b\"].on'),tab:(q('[data-stab].on')||{}).dataset});"
+    },
+    {
+     "name": "  ② A1(굵게) + B1(보통) 범위 → 굵게 .on 없음 · 꾸밈 라벨 [data-mixed~=b] '섞임' · 다른 키(i u strike)는 섞임 아님",
+     "js": "const q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const X=NexaSheet.x; X.selectRange({r1:0,c1:0,r2:0,c2:1}); await until(()=>q('#sp-props [data-mixed~=\"b\"]'),5000); const m=q('#sp-props [data-mixed~=\"b\"]'); const keys=m?m.dataset.mixed:''; return (m&&m.textContent==='섞임'&&keys==='b'&&!q('#sp-props [data-t=\"b\"].on'))||JSON.stringify({keys,on:!!q('#sp-props [data-t=\"b\"].on'),mx:qa('#sp-props [data-mixed]').map(x=>x.dataset.mixed)});"
+    },
+    {
+     "name": "  ③ 그 범위에서 가로 '가운데' 누름 → A1 · B1 align center · 다시 그려져 가로 .on 1개(가운데) · align 섞임 없음",
+     "js": "const q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const c=()=>NexaSheet.S.deck.sheets[0].cells; const al=(k)=>{const o=c()[k];return o&&typeof o==='object'?o.align:undefined;}; q('#sp-props [data-a=\"align\"][data-v=\"center\"]').click(); await until(()=>qa('#sp-props [data-a=\"align\"].on').length===1,5000); const on=qa('#sp-props [data-a=\"align\"].on').map(x=>x.dataset.v); return (al('A1')==='center'&&al('B1')==='center'&&on.join()==='center'&&!q('#sp-props [data-mixed~=\"align\"]'))||JSON.stringify({a:[al('A1'),al('B1')],on,mx:qa('#sp-props [data-mixed]').map(x=>x.dataset.mixed)});"
+    },
+    {
+     "name": "  ④ A2(채우기 노랑) + B2(없음) → 채우기 hint '섞임' [data-mixed=fill] → 색 넣으면 두 칸 같은 색 · 섞임 풀림",
+     "js": "const q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const c=()=>NexaSheet.S.deck.sheets[0].cells; const fl=(k)=>{const o=c()[k];return o&&typeof o==='object'?o.fill:undefined;}; const X=NexaSheet.x; X.selectRange({r1:1,c1:0,r2:1,c2:1}); await until(()=>q('#sp-props [data-mixed=\"fill\"]'),5000); const h=q('#sp-props [data-mixed=\"fill\"]'); const t1=h&&h.textContent; const i=q('#sp-props input[data-p=\"fill\"]'); i.value='#00ff00'; i.dispatchEvent(new Event('change',{bubbles:true})); await until(()=>fl('B2')==='#00FF00'&&!q('#sp-props [data-mixed=\"fill\"]'),5000); return (t1==='섞임'&&fl('A2')==='#00FF00'&&fl('B2')==='#00FF00'&&!q('#sp-props [data-mixed=\"fill\"]'))||JSON.stringify({t1,f:[fl('A2'),fl('B2')],mx:qa('#sp-props [data-mixed]').map(x=>x.dataset.mixed)});"
+    },
+    {
+     "name": "  ⑤ 합친 칸 A3:B3 하나만 고름 → 섞임 없음",
+     "js": "const q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const X=NexaSheet.x; X.selectRange({r1:0,c1:0,r2:0,c2:0}); await new Promise(r=>setTimeout(r,300)); X.selectRange({r1:2,c1:0,r2:2,c2:1}); await new Promise(r=>setTimeout(r,500)); const s=NexaSheet.S.sel; const mx=qa('#sp-props [data-mixed]').map(x=>x.dataset.mixed); return (mx.length===0&&s.r1===2&&s.c2===1)||JSON.stringify({mx,sel:s});"
+    },
+    {
+     "name": "  ⑥ 2,000칸 넘는 범위 A1:Z100(2,600칸) → 섞임 판정 없음(커서 A1 값 - 굵게 .on)",
+     "js": "const q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const X=NexaSheet.x; X.selectRange({r1:0,c1:0,r2:99,c2:25}); await until(()=>q('#sp-props [data-t=\"b\"].on'),5000); const s=NexaSheet.S.sel, n=(s.r2-s.r1+1)*(s.c2-s.c1+1); const mx=qa('#sp-props [data-mixed]').map(x=>x.dataset.mixed); return (n>2000&&mx.length===0&&!!q('#sp-props [data-t=\"b\"].on'))||JSON.stringify({n,mx,b:!!q('#sp-props [data-t=\"b\"].on'),sel:s});"
+    },
+    {
+     "name": "  정리 - 커서를 A1 로(zsheetmix 는 editor_ui_test 가 실행마다 새로 씀)",
+     "js": "NexaSheet.x.selectRange({r1:0,c1:0,r2:0,c2:0}); return true;"
+    }
+   ]
+  }
+ ]
+}

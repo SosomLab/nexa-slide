@@ -2463,6 +2463,85 @@ _TWBTN = lambda sel: "const b=q('" + sel + "');if(!b)return '[]';b.scrollIntoVie
 _TWMORE = "const m=q('.nx-more:not([hidden])');if(!m||!q('.nx-morepop [data-act=table]'))return '[]';const [x,y]=mid(m);return JSON.stringify(click(x,y));"  # [표] 단추가 ⋯ 로 넘쳤으면 먼저 연다
 
 
+def tpick_key_steps():
+    """표 넣기 격자 키보드(PG-130 · 6c9b55c · DP-P67) - 화살표 = 크기(첫 키 1×1 · 8×10 안) · Enter = 넣기 · 맨 아래 행에서 ↓ = 아래 항목 · Esc 공용 · 본문 커서는 그대로"""
+    GS = ("const gs=()=>{const n=qa('.tpick i').filter(x=>/26,\\s*115,\\s*232/.test(x.style.background)).length;const kb=q('.menu button.kb');"
+          "return {open:!!q('.menu'),grid:qa('.tpick i').length,n,lab:(q('.tpick-n')||{}).textContent||'',kb:kb?kb.textContent.trim():null,t:S.deck.blocks.filter(b=>b.type==='table').length,o:ord(),sel:JSON.stringify(E.ed.selection())};};")
+    P1 = "const p=q('#ed [data-id=\"p1\"]');p.scrollIntoView({block:'center'});await w(250);const r=p.getBoundingClientRect();return JSON.stringify(click(r.left+20,r.top+r.height/2));"
+    OPEN = "await w(150);const [x,y]=mid(q('[data-act=table]'));return JSON.stringify(click(x,y));"
+    R_, L_, D_, U_ = KEY("ArrowRight", "ArrowRight", 39), KEY("ArrowLeft", "ArrowLeft", 37), KEY("ArrowDown", "ArrowDown", 40), KEY("ArrowUp", "ArrowUp", 38)
+    ENTER, ESC = KEY("Enter", "Enter", 13, text="\r"), KEY("Escape", "Escape", 27)
+    return [
+        tws("표 넣기 격자 키(6c9b55c · DP-P67) ⓪ 문단 p1 끝에 커서", "await w(250);return (E.ed.selection()&&E.ed.selection().f.id)==='p1'||'커서 없음';", P1, KEY("End", "End", 35)),
+        tws("  (⋯ 더 보기 - 넘쳤을 때만)", "await w(250);return true;", _TWMORE),
+        tws("  ([표] → 격자 8×10 · 칠 0 · 안내 '… 화살표 키 + Enter')",
+            GS + "await w(300);const s=gs();window.__tk={sel:s.sel,o:s.o,hint:s.lab};return (s.open&&s.grid===80&&s.n===0&&/화살표 키 \\+ Enter/.test(s.lab))||JSON.stringify(s);", OPEN),
+        tws("표 넣기 격자 키 ① → → → ↓(첫 키 = 1×1) = '2행 × 3열' · 칠해진 칸 6 · 메뉴 열림 · 짚은 항목 없음 · ⑦ 본문 커서 그대로",
+            GS + "await w(300);const s=gs();return (s.open&&s.lab==='2행 × 3열'&&s.n===6&&s.kb===null&&s.sel===window.__tk.sel)||JSON.stringify({s,sel0:window.__tk.sel});", None, R_ + R_ + R_ + D_),
+        tws("표 넣기 격자 키 ② Enter = p1 뒤에 [2x3] 표 · 메뉴 닫힘 · 새 표 첫 칸에 초점",
+            GS + "await w(500);const s=gs();const t=S.deck.blocks.find(b=>b.type==='table'&&b.rows.length===2&&b.cols.length===3);const f=fc();"
+            "return (!s.open&&s.t===3&&/p t\\w+\\[2x3\\] p/.test(s.o)&&t&&f===t.rows[0].cells[0].id)||JSON.stringify({s,f,first:t&&t.rows[0].cells[0].id});", None, ENTER),
+        tws("  (Ctrl+Z → 표 없어짐)", "await w(350);return S.deck.blocks.filter(b=>b.type==='table').length===2||ord();", None, _TWZ),
+        tws("표 넣기 격자 키 ③ 다시 p1 끝에 커서", "await w(250);return (E.ed.selection()&&E.ed.selection().f.id)==='p1'||'커서 없음';", P1, KEY("End", "End", 35)),
+        tws("  (⋯ 더 보기 - 넘쳤을 때만)", "await w(250);return true;", _TWMORE),
+        tws("  ([표] → 칠 0)", GS + "await w(300);const s=gs();window.__tk={sel:s.sel,o:s.o,hint:s.lab};return (s.open&&s.n===0)||JSON.stringify(s);", OPEN),
+        tws("  (첫 키 ← = 1행 × 1열 · 칠 1)", GS + "await w(300);const s=gs();return (s.lab==='1행 × 1열'&&s.n===1&&s.kb===null)||JSON.stringify(s);", None, L_),
+        tws("  (← ↑ 더 눌러도 1행 × 1열 · 본문 커서 그대로)", GS + "await w(300);const s=gs();return (s.lab==='1행 × 1열'&&s.n===1&&s.open&&s.sel===window.__tk.sel)||JSON.stringify({s,sel0:window.__tk.sel});", None, L_ + U_),
+        tws("  (→ 12번 = 열 10 에서 멈춤 · '1행 × 10열' · 칠 10)", GS + "await w(400);const s=gs();return (s.lab==='1행 × 10열'&&s.n===10&&s.open)||JSON.stringify(s);", None, R_ * 12),
+        tws("표 넣기 격자 키 ④ ↓ 8번(1→8행 7번 · 8번째에 격자를 벗어남) = 칠 0 · 짚은 항목 '크기 직접 입력…' · 안내 글 복원 · 표 안 생김",
+            GS + "await w(400);const s=gs();return (s.open&&s.n===0&&/^크기 직접 입력/.test(s.kb||'')&&s.lab===window.__tk.hint&&s.t===2&&s.sel===window.__tk.sel)||JSON.stringify({s,hint:window.__tk.hint});", None, D_ * 8),
+        tws("표 넣기 격자 키 ⑥ Esc = 메뉴 닫힘 · 본문 그대로", GS + "await w(350);const s=gs();return (!s.open&&s.t===2&&s.o===window.__tk.o)||JSON.stringify({s,o0:window.__tk.o});", None, ESC),
+        tws("표 넣기 격자 키 ⑤ 다시 p1 끝에 커서", "await w(250);return (E.ed.selection()&&E.ed.selection().f.id)==='p1'||'커서 없음';", P1, KEY("End", "End", 35)),
+        tws("  (⋯ 더 보기 - 넘쳤을 때만)", "await w(250);return true;", _TWMORE),
+        tws("  ([표] → 칠 0)", GS + "await w(300);const s=gs();window.__tk={sel:s.sel,o:s.o,hint:s.lab};return (s.open&&s.n===0)||JSON.stringify(s);", OPEN),
+        tws("  (아무것도 안 고른 채 Enter = 메뉴 그대로 · 표 안 생김 · 본문 그대로(ea2bee6))", GS + "await w(400);const s=gs();return (s.open&&s.t===2&&s.n===0&&s.o===window.__tk.o&&s.sel===window.__tk.sel)||JSON.stringify({s,o0:window.__tk.o});", None, ENTER),
+        tws("  (Esc = 메뉴 닫힘 · 본문 그대로)", GS + "await w(350);const s=gs();return (!s.open&&s.t===2&&s.o===window.__tk.o)||JSON.stringify({s,o0:window.__tk.o});", None, ESC),
+    ]
+
+
+def cellmix_steps():
+    """페이지 표 칸 속성 '섞임'(aaf7007 · DP-P68) - 고른 칸들의 채우기 · 세로 맞춤 · 칸 여백이 서로 다르면 기준 칸 값 대신 섞임 · 값을 고르면 고른 칸 전부"""
+    PM = ("const cv=(c,k)=>{for(const r of B('t1').rows)for(const x of r.cells)if(x.id===c)return x[k];};const ip=()=>q('#sp-props [data-ptn=cellpad]');"
+          "const mx=()=>qa('#sp-props [data-mixed]').map(x=>x.dataset.mixed).sort().join();const on=(a)=>qa('#sp-props [data-'+a+'].on').length;")
+    PT = ("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));await w(100);const T=tb('t1');T.scrollIntoView({block:'center'});await w(250);"
+          "const pt=(c)=>{const r=(cell(c).querySelector('.pg-p')||cell(c)).getBoundingClientRect();return [r.left+5,r.top+r.height/2];};")
+    ONE = lambda c: PT + f"const [a0,a1]=pt('{c}');return JSON.stringify(click(a0,a1));"  # noqa: E731
+    TWO = PT + "const [a0,a1]=pt('c11'),[b0,b1]=pt('c12');return JSON.stringify([...click(a0,a1),...click(b0,b1,{modifiers:2})]);"
+    INP = "const i=q('#sp-props [data-ptn=cellpad]');if(!i)return '[]';i.scrollIntoView({block:'center'});await w(150);const r=i.getBoundingClientRect();return JSON.stringify(click(r.left+r.width/2,r.top+r.height/2));"
+    BTN = lambda sel: "const b=q('#sp-props " + sel + "');if(!b)return '[]';b.scrollIntoView({block:'center'});await w(150);const [x,y]=mid(b);return JSON.stringify(click(x,y));"  # noqa: E731
+    return [
+        tws("칸 속성 섞임(aaf7007 · DP-P68) ① c11 하나 → data-mixed 없음 · 여백 placeholder '표와 같게'",
+            PM + "await w(400);const i=ip();return (i&&mx()===''&&i.placeholder==='표와 같게'&&i.value==='')||JSON.stringify({mx:mx(),ph:i&&i.placeholder,v:i&&i.value});", ONE("c11")),
+        tws("  (여백 4 입력 → c11 pad 4)", PM + "await w(500);return cv('c11','pad')===4||JSON.stringify([cv('c11','pad'),cv('c12','pad')]);", INP, KEY("a", "KeyA", 65, 2) + INS("4") + KEY("Enter", "Enter", 13)),
+        tws("칸 속성 섞임 ② c11(pad 4) + Ctrl c12(pad 없음) → 여백 value '' · placeholder '섞임' · [data-mixed=pad] · 채우기·세로 맞춤은 섞임 아님",
+            PM + "await w(450);const i=ip();return (csel()==='c11,c12'&&i&&i.value===''&&i.placeholder==='섞임'&&i.dataset.mixed==='pad'&&mx()==='pad')||JSON.stringify({c:csel(),v:i&&i.value,ph:i&&i.placeholder,mx:mx()});", TWO),
+        tws("칸 속성 섞임 ⑥ 섞인 여백 칸을 누름(값 없이) → 아직 c11 pad 4 · c12 없음",
+            PM + "await w(500);return (cv('c11','pad')===4&&cv('c12','pad')===undefined)||JSON.stringify({p:[cv('c11','pad'),cv('c12','pad')],c:csel()});",
+            PT + "const i=q('#sp-props [data-ptn=cellpad]');if(!i)return '[]';i.scrollIntoView({block:'center'});await w(150);const r=i.getBoundingClientRect();const T2=tb('t1');T2.scrollIntoView({block:'center'});"
+            "return JSON.stringify([...click(r.left+r.width/2,r.top+r.height/2)]);"),
+        tws("  (값 없이 다른 칸 c00 누름 → c11 pad 4 · c12 없음 그대로 - 빈 값 저장 안 됨)", PM + "await w(500);return (cv('c11','pad')===4&&cv('c12','pad')===undefined)||JSON.stringify([cv('c11','pad'),cv('c12','pad'),cv('c00','pad')]);", ONE("c00")),
+        tws("  (다시 c11 + Ctrl c12 → 섞임)", PM + "await w(450);const i=ip();return (csel()==='c11,c12'&&i&&i.dataset.mixed==='pad')||JSON.stringify({c:csel(),mx:mx()});", TWO),
+        tws("칸 속성 섞임 ③ 섞인 여백에 3 입력 → 두 칸 pad 3 · 다시 그린 칸 value '3' · data-mixed 없음 · placeholder '표와 같게'",
+            PM + "await until(()=>{const i=ip();return i&&i.value==='3'&&!i.dataset.mixed;},5000);const i=ip();return (cv('c11','pad')===3&&cv('c12','pad')===3&&i&&i.value==='3'&&!i.dataset.mixed&&i.placeholder==='표와 같게'&&mx()==='')||"
+                 "JSON.stringify({p:[cv('c11','pad'),cv('c12','pad')],v:i&&i.value,mx:mx(),ph:i&&i.placeholder,c:csel(),act:document.activeElement&&document.activeElement.outerHTML.slice(0,80)});",
+            INP, KEY("a", "KeyA", 65, 2) + INS("3") + KEY("Enter", "Enter", 13)),
+        tws("칸 속성 섞임 ④ c11 하나 고름", PM + "await w(450);return !!q('#sp-props [data-pt-fill]')||'채우기 칸 없음';", ONE("c11")),
+        tws("  (노랑 누름)", PM + "await w(450);return (cv('c11','fill')==='#fff59d'&&!cv('c12','fill'))||JSON.stringify([cv('c11','fill'),cv('c12','fill')]);", BTN('[data-pt-fill="#fff59d"]')),
+        tws("  (c11 + Ctrl c12 → 채우기 .on 0 · [data-mixed=fill])", PM + "await w(450);return (csel()==='c11,c12'&&on('pt-fill')===0&&mx()==='fill')||JSON.stringify({c:csel(),on:on('pt-fill'),mx:mx()});", TWO),
+        tws("  (하늘 누름 → 두 칸 fill 같음 · .on 1 · 섞임 없음)",
+            PM + "await until(()=>on('pt-fill')===1,5000);return (cv('c11','fill')==='#e3f2fd'&&cv('c12','fill')==='#e3f2fd'&&on('pt-fill')===1&&mx()==='')||JSON.stringify({f:[cv('c11','fill'),cv('c12','fill')],on:on('pt-fill'),mx:mx()});",
+            BTN('[data-pt-fill="#e3f2fd"]')),
+        tws("칸 속성 섞임 ⑤ c11 하나 고름", PM + "await w(450);return !!q('#sp-props [data-pt-valign]')||'세로 맞춤 칸 없음';", ONE("c11")),
+        tws("  (가운데 누름)", PM + "await w(450);return (cv('c11','valign')==='middle'&&!cv('c12','valign'))||JSON.stringify([cv('c11','valign'),cv('c12','valign')]);", BTN('[data-pt-valign="middle"]')),
+        tws("  (c11 + Ctrl c12 → 세로 맞춤 .on 0 · [data-mixed=valign])", PM + "await w(450);return (csel()==='c11,c12'&&on('pt-valign')===0&&mx()==='valign')||JSON.stringify({c:csel(),on:on('pt-valign'),mx:mx()});", TWO),
+        tws("  (아래 누름 → 두 칸 bottom · .on 1 · 섞임 없음)",
+            PM + "await until(()=>on('pt-valign')===1,5000);return (cv('c11','valign')==='bottom'&&cv('c12','valign')==='bottom'&&on('pt-valign')===1&&mx()==='')||JSON.stringify({v:[cv('c11','valign'),cv('c12','valign')],on:on('pt-valign'),mx:mx()});",
+            BTN('[data-pt-valign="bottom"]')),
+        tws("  (Ctrl+Z 여섯 번 → c11 · c12 pad · fill · valign 모두 없음)",
+            PM + "await w(600);const o=['c11','c12'].map(c=>[cv(c,'pad'),cv(c,'fill'),cv(c,'valign')]);return o.flat().every(v=>v===undefined||v==='')||JSON.stringify(o);", None, _TWZ * 6),
+    ]
+
+
 def tword_steps():
     return [
         tws("워드식 표 ⓪ 속성 탭 열기", "if(document.body.classList.contains('noside'))q('#sideBtn').click();await w(200);q('#sideTabs [data-stab=props]').click();await w(300);return !!q('#sp-props');"),
@@ -2506,6 +2585,7 @@ def tword_steps():
             "await w(500);return (window.__twl==='2행 × 3열'&&/p t\\w+\\[2x3\\] p/.test(ord())&&!q('.menu'))||JSON.stringify({l:window.__twl,o:ord()});",
             "await w(200);const g=q('.tpick i[data-r=\"2\"][data-c=\"3\"]');if(!g)return '[]';q('.tpick').addEventListener('mousemove',()=>{window.__twl=(q('.tpick-n')||{}).textContent;});const a=mid(q('.tpick i[data-r=\"1\"][data-c=\"1\"]')),b=mid(g);return JSON.stringify([P('mouseMoved',a[0],a[1]),P('mouseMoved',b[0],b[1]),...click(b[0],b[1])]);"),
         tws("  (Ctrl+Z → 표 없어짐)", "await w(350);return S.deck.blocks.filter(b=>b.type==='table').length===2||ord();", None, _TWZ),
+        *tpick_key_steps(),
         tws("워드식 표 ⑮ 칸 안에서 [표] → 막힘 알림(표 안의 표는 아직 없음) - c11 누름", "await w(300);return true;", _TWCELL("c11")),
         tws("  (⋯ 더 보기 - 넘쳤을 때만)", "await w(250);return true;", _TWMORE),
         tws("  ([표] → 알림 · 격자 안 열림)", "await w(400);return (/표 칸 안에서는/.test(toast())&&!q('.tpick'))||toast()||'알림 없음';", "await w(150);const [x,y]=mid(q('[data-act=table]'));return JSON.stringify(click(x,y));"),
@@ -2671,6 +2751,7 @@ def tword_steps4():
         tws('  (입력 칸 3 → 두 칸만 3 · c11 4 그대로 · c01 없음)', "const pm=(c)=>{for(const r of B('t1').rows)for(const x of r.cells)if(x.id===c)return x.pad;};const pc=(c)=>Math.round(parseFloat(getComputedStyle(cell(c)).paddingLeft)/3.7795*10)/10;await w(500);return (pm('c00')===3&&pm('c12')===3&&pm('c11')===4&&pm('c01')===undefined&&pc('c12')===3)||JSON.stringify([pm('c00'),pm('c12'),pm('c11'),pm('c01')]);", "const i=q('#sp-props [data-ptn=cellpad]');if(!i)return '[]';i.scrollIntoView({block:'center'});await w(150);const r=i.getBoundingClientRect();return JSON.stringify(click(r.left+r.width/2,r.top+r.height/2));", KEY("a", "KeyA", 65, 2) + INS("3") + KEY("Enter", "Enter", 13)),
         tws('  (비우기 → 두 칸 필드 지움 = 표 여백)', "const pm=(c)=>{for(const r of B('t1').rows)for(const x of r.cells)if(x.id===c)return x.pad;};const pc=(c)=>Math.round(parseFloat(getComputedStyle(cell(c)).paddingLeft)/3.7795*10)/10;await w(500);return (pm('c00')===undefined&&pm('c12')===undefined&&pm('c11')===4)||JSON.stringify([pm('c00'),pm('c12'),pm('c11')]);", "const i=q('#sp-props [data-ptn=cellpad]');if(!i)return '[]';i.scrollIntoView({block:'center'});await w(150);const r=i.getBoundingClientRect();return JSON.stringify(click(r.left+r.width/2,r.top+r.height/2));", KEY("a", "KeyA", 65, 2) + KEY("Delete", "Delete", 46) + KEY("Enter", "Enter", 13)),
         tws('  (Ctrl+Z 세 번 → 3 · 없음 · c11 도 없음)', "const pm=(c)=>{for(const r of B('t1').rows)for(const x of r.cells)if(x.id===c)return x.pad;};const pc=(c)=>Math.round(parseFloat(getComputedStyle(cell(c)).paddingLeft)/3.7795*10)/10;await w(500);return (['c00','c12','c11'].every(c=>pm(c)===undefined))||JSON.stringify([pm('c00'),pm('c12'),pm('c11')]);", None, _TWZ + _TWZ + _TWZ),
+        *cellmix_steps(),
         tws('워드식 표 ㊶ 공용 메뉴 키(6c89ade) - c11 오른쪽 클릭 → 메뉴 · 짚은 것 없음', "const ms=()=>{const m=q('.menu');const kb=m&&m.querySelector('button.kb');return {open:!!m,kb:kb?kb.textContent.trim():null,back:!!(m&&m.querySelector('button[data-back]'))};};await w(350);const s=ms();return (s.open&&s.kb===null)||JSON.stringify(s);", "document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));await w(100);const T=tb('t1');T.scrollIntoView({block:'center'});await w(250);const r=(cell('c11').querySelector('.pg-p')||cell('c11')).getBoundingClientRect();return JSON.stringify([...click(r.left+5,r.top+r.height/2),P('mousePressed',r.left+5,r.top+r.height/2,{button:'right',buttons:2}),P('mouseReleased',r.left+5,r.top+r.height/2,{button:'right'})]);"),
         tws("  (↓ → 첫 항목 '위에 행 넣기' 짚음 · ↑ 두 번 → 끝에서 돌아 마지막 앞)", "const ms=()=>{const m=q('.menu');const kb=m&&m.querySelector('button.kb');return {open:!!m,kb:kb?kb.textContent.trim():null,back:!!(m&&m.querySelector('button[data-back]'))};};await w(300);const s=ms();return (s.kb===window.__k2)||JSON.stringify({s,want:window.__k2});", "const bs=[...q('.menu').querySelectorAll('button[data-i]:not(:disabled)')];window.__k2=bs[bs.length-2].textContent.trim();return '[]';", KEY("ArrowDown", "ArrowDown", 40) + KEY("ArrowUp", "ArrowUp", 38) + KEY("ArrowUp", "ArrowUp", 38)),
         tws("  (End → 마지막 '표' 묶음 · → → 하위 열림 · 첫 항목 짚음 · ‹ 돌아가기 있음)", "const ms=()=>{const m=q('.menu');const kb=m&&m.querySelector('button.kb');return {open:!!m,kb:kb?kb.textContent.trim():null,back:!!(m&&m.querySelector('button[data-back]'))};};await w(350);const s=ms();return (s.back&&!!s.kb&&!/^‹/.test(s.kb))||JSON.stringify(s);", None, KEY("End", "End", 35) + KEY("ArrowRight", "ArrowRight", 39)),

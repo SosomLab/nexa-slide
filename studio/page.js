@@ -586,6 +586,11 @@
   function tableProps(cc, seg) {
     const { t, ri, ci, row, c, col } = cc, tot = t.cols.reduce((a, v) => a + v, 0) || 1, plain = tPlain(t), m = mergeTargets(t, ri, ci), id = esc(t.id);
     const nsel = pickedCells(t.id, c.id).length;
+    // 고른 칸들의 값이 서로 다르면 '섞임'(기준 칸 값을 보이지 않는다 - 세 화면 공통 방향 · DP-P68). 값을 고르면 전처럼 고른 칸 전부에 들어간다
+    const pcs = (() => { const want = new Set(pickedCells(t.id, c.id)), l = t.rows.flatMap((r) => r.cells.filter((x) => want.has(x.id))); return l.length ? l : [c]; })();
+    const mixed = (f) => pcs.some((x) => f(x) !== f(pcs[0])), mixTag = (k, on) => (on ? ` <span class="hint" data-mixed="${k}">섞임</span>` : "");
+    const fFill = (x) => x.fill || "", fVal = (x) => (x.valign === "middle" || x.valign === "bottom" ? x.valign : "top"), fPad = (x) => (typeof x.pad === "number" ? x.pad : "");
+    const mFill = mixed(fFill), mVal = mixed(fVal), mPad = mixed(fPad);
     const btn = (k, label, dis, title) => `<button class="chip sm" data-pt-act="${k}"${dis ? " disabled" : ""}${title ? ` title="${esc(title)}"` : ""}>${label}</button>`;
     const needPlain = plain ? "" : "합친 칸이 있는 표는 열을 넣거나 지울 수 없습니다(먼저 칸 나누기)";
     return `<div class="sec"><h3>표 <span class="hint">${t.rows.length}×${t.cols.length}</span></h3><div class="pp" data-pt="${id}">
@@ -611,9 +616,9 @@
         <label>정렬</label><div class="pseg"><button data-pt-act="sort-asc"${plain ? "" : " disabled"} title="이 열의 글로 행을 오름차순 정렬(머리글 행은 그대로)">오름차순</button><button data-pt-act="sort-desc"${plain ? "" : " disabled"} title="내림차순 정렬">내림차순</button></div>
         <div class="full">${btn("col-left", "왼쪽에 넣기")} ${btn("col-right", "오른쪽에 넣기")} ${btn("col-del", "지우기", t.cols.length < 2)}</div></div></div>
       <div class="sec"><h3>칸${nsel > 1 ? ` <span class="hint">${nsel}개 선택</span>` : ""}</h3><div class="pp" data-pt="${id}">
-        <label>채우기</label>${moreColor(seg("pt-fill", withNow(CELL_FILLS, c.fill || ""), c.fill || ""), "pt-fill", c.fill)}
-        <label>세로 맞춤</label>${seg("pt-valign", [["top", "위"], ["middle", "가운데"], ["bottom", "아래"]], c.valign === "middle" || c.valign === "bottom" ? c.valign : "top")}
-        <label>칸 여백(mm)</label><input type="number" min="0" max="10" step="0.5" data-ptn="cellpad" value="${typeof c.pad === "number" ? c.pad : ""}" placeholder="표와 같게" title="이 칸(고른 칸들)만의 여백 - 비우면 표의 칸 여백을 따른다">
+        <label>채우기${mixTag("fill", mFill)}</label>${moreColor(seg("pt-fill", withNow(CELL_FILLS, mFill ? "" : c.fill || ""), mFill ? null : c.fill || ""), "pt-fill", mFill ? "" : c.fill)}
+        <label>세로 맞춤${mixTag("valign", mVal)}</label>${seg("pt-valign", [["top", "위"], ["middle", "가운데"], ["bottom", "아래"]], mVal ? null : fVal(c))}
+        <label>칸 여백(mm)</label><input type="number" min="0" max="10" step="0.5" data-ptn="cellpad" value="${mPad ? "" : fPad(c)}" placeholder="${mPad ? "섞임" : "표와 같게"}"${mPad ? ' data-mixed="pad"' : ""} title="이 칸(고른 칸들)만의 여백 - 비우면 표의 칸 여백을 따른다">
         <label>테두리</label>${seg("pt-bd", [["clear", "기본"], ["box", "바깥 굵게"], ["bottom", "아래 굵게"], ["none", "없음"]], c.border ? "" : "clear")}
         <label>선 모양</label><div style="display:flex;gap:4px;align-items:center"><select data-ptb="w" title="선 굵기(pt)">${[0.5, 1, 1.5, 2.25, 3].map((v) => `<option value="${v}"${v === 1.5 ? " selected" : ""}>${v}pt</option>`).join("")}</select><input type="color" data-ptb="c" value="#333333" title="선 색" style="width:34px;padding:0"><select data-ptb="dash" title="선 종류"><option value="solid">실선</option><option value="dash">긴 점선</option><option value="dot">점선</option><option value="double">두 줄</option></select></div>
         <label>선 적용</label>${seg("pt-bdx", [["box", "바깥"], ["inner", "안쪽"], ["all", "모두"], ["top", "위"], ["bottom", "아래"], ["left", "왼쪽"], ["right", "오른쪽"]], "")}
@@ -1112,11 +1117,28 @@
     const R = 8, C = 10, sel0 = ed.selection();
     openMenu(anchor, [
       { h: "표 넣기" },
-      { html: `<div class="tpick" style="display:grid;grid-template-columns:repeat(${C},16px);gap:2px;padding:6px 10px 4px">${Array.from({ length: R * C }, (_, k) => `<i data-r="${Math.floor(k / C) + 1}" data-c="${k % C + 1}" style="width:16px;height:16px;border:1px solid var(--line);background:#fff;display:block;cursor:pointer"></i>`).join("")}</div><div class="tpick-n hint" style="padding:0 10px 6px">칸 위로 움직여 크기를 고르고 누릅니다</div>`,
-        bind: (el) => {
-          const lab = el.querySelector(".tpick-n");
-          el.addEventListener("mousemove", (e) => { const c = e.target.closest("i[data-r]"); if (!c) return; for (const x of el.querySelectorAll("i[data-r]")) x.style.background = +x.dataset.r <= +c.dataset.r && +x.dataset.c <= +c.dataset.c ? "rgba(26,115,232,.3)" : "#fff"; lab.textContent = `${c.dataset.r}행 × ${c.dataset.c}열`; });
-          el.addEventListener("click", (e) => { const c = e.target.closest("i[data-r]"); if (!c) return; closeMenu(); insertTable(+c.dataset.r, +c.dataset.c, sel0); });
+      { html: `<div class="tpick" style="display:grid;grid-template-columns:repeat(${C},16px);gap:2px;padding:6px 10px 4px">${Array.from({ length: R * C }, (_, k) => `<i data-r="${Math.floor(k / C) + 1}" data-c="${k % C + 1}" style="width:16px;height:16px;border:1px solid var(--line);background:#fff;display:block;cursor:pointer"></i>`).join("")}</div><div class="tpick-n hint" style="padding:0 10px 6px">칸 위로 움직여 크기를 고르고 누릅니다 · 화살표 키 + Enter</div>`,
+        bind: (el, m) => {
+          const lab = el.querySelector(".tpick-n"), hint = lab.textContent;
+          let r = 0, c = 0;  // 지금 고른 크기(0 = 아직 없음) - 마우스와 키가 같이 쓴다
+          const paint = (nr, nc) => { r = nr; c = nc; for (const x of el.querySelectorAll("i[data-r]")) x.style.background = +x.dataset.r <= r && +x.dataset.c <= c ? "rgba(26,115,232,.3)" : "#fff"; lab.textContent = r ? `${r}행 × ${c}열` : hint; };
+          el.addEventListener("mousemove", (e) => { const x = e.target.closest("i[data-r]"); if (!x) return; const k = m.querySelector("button.kb"); if (k) k.classList.remove("kb"); paint(+x.dataset.r, +x.dataset.c); });
+          el.addEventListener("click", (e) => { const x = e.target.closest("i[data-r]"); if (!x) return; closeMenu(); insertTable(+x.dataset.r, +x.dataset.c, sel0); });
+          // 키(DP-P67) - 화살표 = 크기(첫 키는 1×1 · 8×10 안) · Enter = 넣기. 맨 아래 행에서 ↓ = 아래 항목으로(공용 메뉴 키가 받는다 · 격자 칠은 지운다), 항목을 짚은 동안은 공용 키 그대로. Esc 도 공용.
+          // bind 는 공용 onKey 등록보다 먼저 불리므로 같은 window 캡처에서 먼저 받는다
+          const onKey = (e) => {
+            if (!m.isConnected) { window.removeEventListener("keydown", onKey, true); return; }
+            if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || m.querySelector("button.kb")) return;
+            const eat = () => { e.preventDefault(); e.stopImmediatePropagation(); };
+            const d = { ArrowRight: [0, 1], ArrowLeft: [0, -1], ArrowDown: [1, 0], ArrowUp: [-1, 0] }[e.key];
+            if (d) {
+              if (!r) { eat(); paint(1, 1); return; }
+              if (e.key === "ArrowDown" && r === R) { paint(0, 0); return; }  // 격자를 벗어나 아래 항목으로
+              eat(); paint(Math.max(1, Math.min(R, r + d[0])), Math.max(1, Math.min(C, c + d[1])));
+            } else if (e.key === "Enter" && !r) eat();  // 아직 안 골랐으면 아무 일도 없다 - 본문으로 새면 메뉴 뒤에서 문단이 생긴다
+            else if (e.key === "Enter") { eat(); window.removeEventListener("keydown", onKey, true); const nr = r, nc = c; closeMenu(); insertTable(nr, nc, sel0); }
+          };
+          window.addEventListener("keydown", onKey, true);
         } },
       "-",
       { label: "크기 직접 입력…", act: () => insertTable(0, 0, sel0) },
