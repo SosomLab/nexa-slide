@@ -5,7 +5,6 @@
   const en = (L.en = L.en || { name: "English", dict: {}, patterns: [] });
   const t = (s) => (window.I18N ? window.I18N.t(s) : s);
   Object.assign(en.dict, {
-    "추천": "Recommended",
     "검토 중": "In review",
     "보류": "On hold",
     "제외": "Excluded",

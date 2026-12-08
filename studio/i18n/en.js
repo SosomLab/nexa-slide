@@ -538,6 +538,9 @@
     [/^이 슬라이드만 - (.+)$/, "This slide only - $1"], [/^묶음 풀기 \(Ctrl\+Shift\+G\) - 자식 (\d+)개를 낱개로$/, "Ungroup (Ctrl+Shift+G) - $1 children to separate elements"],
     [/^줄 (높이|간격) \(지금 (.+)\)$/, (m, a, b) => `Line ${a === "높이" ? "height" : "spacing"} (now ${b})`], [/^항목 간격 px \(지금 (.+)\)$/, "Item gap px (now $1)"], [/^하위 크기 px \(지금 (.+)\)$/, (m, a) => `Sub size px (now ${a.replace("자동", "auto")})`],
     [/^(\d+) \((-\d+)\)$/, "$1 ($2)"], [/^코드 언어 - (.+)$/, "Code language - $1"],
+    // 슬라이드 요청 탭 입력 칸(studio.js - Enter = 모아 두기 · Ctrl+Enter = 바로 보내기 · Shift+Enter = 줄바꿈)
+    [/^슬라이드 (\d+) 전체에 대한 요청 - 예: (.*) \(Enter = 모아 두기$/, "Request for all of slide $1 - e.g. split this table into two slides (Enter = queue"],  // 글에 ' · ' 가 있어 i18n.js 가 조각마다 번역한다 - 첫 조각(일반 '슬라이드 N…' 패턴보다 앞) · 나머지 두 조각
+    [/^Ctrl\+Enter = 바로 보내기$/, "Ctrl+Enter = send now"], [/^Shift\+Enter = 줄바꿈\)$/, "Shift+Enter = newline)"],
     [/^슬라이드 (\d+) 전체에 대한 요청 - 예: (.*) \(Enter = 남기기, Shift\+Enter = 줄바꿈\)$/, "Request for all of slide $1 - e.g. split this table into two slides (Enter = save, Shift+Enter = newline)"],
     [/^이 슬라이드 \((\d+)\)$/, "This slide ($1)"], [/^전체 \((\d+)\)$/, "All ($1)"], [/^(\d+)자$/, "$1 chars"], [/^· (\d+)자$/, "· $1 chars"], [/^레이아웃 (\S+)$/, "layout $1"], [/^템플릿 (\S+)$/, "template $1"], [/^최소 (.+)$/, "min $1"], [/^덱 전체 (.*)$/, "Whole deck $1"],
     [/^\(작업 공간 - (.+)\)$/, "(workspace - $1)"], [/^\(덱 (\d+)개\)$/, "($1 decks)"], [/^요소 \((\d+)\) - 가려진 요소도 여기서 선택$/, "Elements ($1) - hidden elements can be selected here too"],
@@ -593,5 +596,35 @@
     [/^Ctrl\+클릭 = 슬라이드 (.+) 로 이동$/, "Ctrl+click = go to slide $1"], [/^Ctrl\+클릭 = (.+) 열기$/, "Ctrl+click = open $1"],
     // 하위 메뉴 맨 위 뒤로 단추('‹ ' + 묶음 이름 - nexa-shell.js openMenu) - 이름을 다시 번역한다(subOf 가 이 글에서 이름을 떼어 묶음 항목과 견준다)
     [/^‹ (.+)$/, (m, a) => "‹ " + t(a)],
+  );
+  // ---- 묶음 130: i18n_scan 에 남은 화면 문구(시작 페이지 추천 · 세션 권한 · 첨부 · 튜토리얼 · 요청 기록 찾기 · 변경 탭 시각)
+  Object.assign(en.dict, {
+    "추천": "Recommended", "추천 7개만 보기": "Show only the 7 recommended",
+    "추가 읽기 폴더 허용": "Allow extra read folders", "도구 실행 허용": "Allow running tools",
+    "추가 읽기 폴더 허용(작업 공간마다 관리자가 등록한 폴더를 읽기 전용으로)": "Allow extra read folders (folders an admin registered for each workspace, read-only)",
+    "도구 실행 허용(작업 공간마다 관리자가 등록한 도구를 nexa.py tool 로)": "Allow running tools (tools an admin registered for each workspace, via nexa.py tool)",
+    "세션 권한 - 웹 세션에 열 수 있는 추가 읽기 폴더 · 도구 등록(관리자)": "Session permissions - register extra read folders and tools a web session may use (admin)",
+    "그림 붙여넣기(Ctrl+V) · 끌어다 놓기 · 파일 고르기 - 만들 때 작업 공간 materials/ 에 두고 BRIEF.md 에 적는다": "Paste an image (Ctrl+V) · drag and drop · choose a file - on create it goes to the workspace materials/ folder and is listed in BRIEF.md",
+    "한 줄에 하나 - 파일 경로, 웹 주소, 메모 · 그림·파일은 붙여넣기(Ctrl+V)·끌어다 놓기·＋ 첨부": "One per line - file path, URL, note · paste (Ctrl+V), drag and drop or ＋ attach images and files",
+    "모드: 글자를 바로 고치고, 서식 줄로 굵게·색·크기를 바꿉니다. 서식 줄은 요소 종류마다 자주 쓰는 설정(글머리 종류·표 행/열·도형 종류·그림 효과·링크·그림자·회전)을 바로 보입니다. 저장은 자동입니다.":
+      "mode: edit text directly and change bold, color and size from the format bar. The format bar shows the settings used most for each element type (bullet type, table rows/columns, shape type, image effects, link, shadow, rotation). Saving is automatic.",
+    ": 글 안에": ": in text,", "첨자 ·": "sub/superscript ·",
+    "글자 링크, 숨김 슬라이드·구분(섹션), 도형 테두리 점선, 액자 색, 표 셀별 채움·테두리·격자, 차트에 누적 가로·100% 누적·콤보(막대+선, 보조 축)·축 제목·숫자 형식 - 모두 PPTX 로 그대로 나갑니다.":
+      "text links, hidden slides and sections, dashed shape borders, frame colors, per-cell table fill, borders and grid, stacked bar, 100% stacked and combo charts (bar + line, secondary axis), axis titles and number formats - all exported to PPTX as is.",
+  });
+  en.patterns.push(
+    [/^(\d+)시간$/, "$1 h"], [/^(\d+)일$/, "$1 days"],  // 변경 탭 · 요청 목록의 지난 시간(nexa-side.js ago - '분' 은 앞에 있음)
+    [/^추천 - (.+) \(점수 ([\d.]+)\)$/, (m, a, s) => "Recommended - " + a.split(" · ").map((x) => {
+      let k = x.match(/^만든 작업 공간 (\d+)개$/); if (k) return `${k[1]} workspace(s) created`;
+      k = x.match(/^미리 보기 (\d+)회$/); if (k) return `${k[1]} preview(s)`;
+      k = x.match(/^(.+) 와 비슷한 색$/); if (k) return `colors similar to ${k[1]}`;
+      return t(x);
+    }).join(" · ") + ` (score ${s})`],
+    [/^맨 위 (\d+)개는 추천 - 만든 작업 공간\(높음\)·미리 보기\(중간\)·그와 비슷한 색\(낮음\)으로 점수를 매겨 새로 고칠 때마다 다시 뽑습니다$/,
+      "The top $1 are recommended - scored by workspaces created (high) · previews (medium) · similar colors (low), picked again on every refresh"],
+    [/^맨 위 (\d+)개는 추천 - 만든 작업 공간\(높음\) · 미리 보기\(중간\) · 그와 비슷한 색\(낮음\)으로 점수를 매기고 새로 고칠 때마다 다시 뽑습니다\(색이 거의 같은 템플릿은 하나만\)$/,
+      "The top $1 are recommended - scored by workspaces created (high) · previews (medium) · similar colors (low) and picked again on every refresh (only one of templates with nearly the same colors)"],
+    [/^내용·답으로 찾기 - 기본 퍼지\(띄어쓰기·한두 글자 차이 허용\) · #4 = (.+) 4, #4,5,7-10 = 여러 개$/,
+      (m, a) => `Search content and replies - fuzzy by default (spacing and 1–2 letter differences allowed) · #4 = ${t(a).toLowerCase()} 4, #4,5,7-10 = several`],
   );
 })();
