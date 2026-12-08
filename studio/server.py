@@ -128,6 +128,7 @@ WS_ENGINE = None  # 엔진 개발 세션 관리자(허브에서만 - wsession.En
 HISTORY_KEEP = ledger.HISTORY_KEEP
 RENDER_LOCK = threading.Lock()
 WRITE_LOCK = threading.Lock()
+REQ_IO = threading.Lock()  # 요청 파일(<덱>.requests.json)을 여닫는 짧은 구간만 - 이 서버 안의 읽기(GET · 묶음 감시)와 바꿔 쓰기(os.replace)가 겹쳐 Windows PermissionError(→ 500)가 나지 않게. 잡는 순서는 WRITE_LOCK → REQ_IO
 PREVIEW_LOCK = threading.Lock()
 mimetypes.add_type("application/javascript", ".js")
 mimetypes.add_type("application/vnd.openxmlformats-officedocument.presentationml.presentation", ".pptx")
@@ -366,7 +367,9 @@ def _structs_since(i, base):
 
 def _working_requests(i):
     try:
-        return [r.get("id") for r in json.loads(req_path(i).read_text(encoding="utf-8")) if r.get("status") == "working"]
+        with REQ_IO:
+            items = json.loads(req_path(i).read_text(encoding="utf-8"))
+        return [r.get("id") for r in items if r.get("status") == "working"]
     except (OSError, ValueError):
         return []
 
@@ -2564,8 +2567,13 @@ class H(BaseHTTPRequestHandler):
 
     # ---------- 요청 메모 ----------
     def _reqs(self, i):
-        p = req_path(i)
-        return json.loads(p.read_text(encoding="utf-8")) if p.exists() else []
+        # 요청 파일은 이 서버(POST)와 AI 세션(request_status · 직접 쓰기)이 os.replace 로 바꿔 쓴다 - Windows 는 그 순간 열면 PermissionError(→ 500) 라 잠깐 다시 읽는다(procutil.read_json)
+        import procutil
+        try:
+            with REQ_IO:
+                return procutil.read_json(req_path(i))
+        except FileNotFoundError:
+            return []
 
     def api_get_requests(self, i, q):
         self.send_json(self._reqs(i))
@@ -2667,7 +2675,8 @@ class H(BaseHTTPRequestHandler):
                             r["attachments"] = new
             else:
                 return self.err(400, "action = add|update|delete|send|discard")
-            atomic_write(req_path(i), dumps(items))
+            with REQ_IO:
+                atomic_write(req_path(i), dumps(items))
         self.send_json(items)
 
     # ---------- 요청 첨부(클립보드 그림·파일) - out/attach/<덱>/<id>.<확장자>, 편집기는 /out/attach/… 로 보고 세션은 작업 공간 안 경로로 Read ----------

@@ -473,7 +473,7 @@
   });
   Object.assign(en.dict, {
     // ---- 묶음 126~128: 속성 칸 '섞임' · 슬라이드 표 메뉴 묶음(DR-P29) · 요청 상태 도구
-    "섞임": "Mixed", "칸": "Cells",
+    "섞임": "Mixed", "고르기": "Select", "칸": "Cells",  // 고르기 - 단축키 도움말(en.keys.js)에 있던 것을 여기로(도움말은 여기 dict 로 떨어진다 · 표 메뉴 묶음 이름에도 쓰임)
     // ---- i18n_scan 2026-12-09 에 남아 있던 문구(편집기 · 시작 페이지)
     "채움": "Fill", "흰색": "White", "노랑": "Yellow", "그라데이션": "Gradient",
     "두 색 그라데이션 채움 - 색을 고르면 단색으로 돌아간다": "Two-color gradient fill - picking a color returns to a solid fill",
@@ -591,5 +591,7 @@
     [/^공유 링크 목록을 읽지 못했습니다: (.*)$/, "Could not load share links: $1"], [/^회수하지 못했습니다: (.*)$/, "Could not revoke: $1"],
     // 0.25.156 편집 화면 링크 말풍선(title)
     [/^Ctrl\+클릭 = 슬라이드 (.+) 로 이동$/, "Ctrl+click = go to slide $1"], [/^Ctrl\+클릭 = (.+) 열기$/, "Ctrl+click = open $1"],
+    // 하위 메뉴 맨 위 뒤로 단추('‹ ' + 묶음 이름 - nexa-shell.js openMenu) - 이름을 다시 번역한다(subOf 가 이 글에서 이름을 떼어 묶음 항목과 견준다)
+    [/^‹ (.+)$/, (m, a) => "‹ " + t(a)],
   );
 })();

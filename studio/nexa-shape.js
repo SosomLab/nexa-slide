@@ -222,6 +222,13 @@
    *       바꿀 것이 없으면 내지 않는다 · bind 의 a.shapeGroups 를 같은 무리로 준다. opt.shape 가 없으면 전과 같은 글
    *  opt.mixed = [칸…] 여러 개를 골라 값이 서로 다른 칸(fill 채움 · dash 선 · lc 선 색 · lw 선 굵기 · shadow 그림자) - 라벨 옆 '섞임'(data-mixed) · 켜진 단추 없음 · 숫자 칸은 빈 값(placeholder 섞임 - bind 가 빈 값은 넘기지 않는다) ·
    *       그림자가 섞이면 값 줄을 내지 않는다. 판정은 부르는 쪽(같이 고치는 대상을 안다) - 없으면 전과 같은 글 */
+  /** 여러 개체(공용 모형)의 값이 서로 다른 칸 이름들 - rows 의 opt.mixed 에 그대로 넘긴다. 하나 이하면 [] */
+  function mixedOf(list) {
+    const l = (list || []).filter(Boolean); if (l.length < 2) return [];
+    const ln = (o, k, d) => (o.line === null ? null : o.line && o.line[k] !== undefined ? o.line[k] : d);
+    const get = { fill: (o) => o.fill || "", dash: (o) => (o.line === null ? "none" : (o.line && o.line.dash) || "solid"), lc: (o) => ln(o, "c", ""), lw: (o) => ln(o, "w", 1), shadow: (o) => o.shadow || "" };
+    return Object.keys(get).filter((k) => { const a = JSON.stringify(get[k](l[0])); return l.some((o) => JSON.stringify(get[k](o)) !== a); });
+  }
   function rows(o, opt = {}) {
     if (opt.kind === "image") return imageRows(o, opt);
     const mx = (k) => Array.isArray(opt.mixed) && opt.mixed.includes(k), mt = (k) => (mx(k) ? ` <span class="hint" data-mixed="${k}">섞임</span>` : ""), NONE = "\u0000\u0000";
@@ -361,5 +368,5 @@
     }, true);
   }
 
-  root.NexaShape = { LINES, CLOSED, SWAP_GROUPS, HEADS, swapShape, SHADOW_DEF, isLine, base6, alphaPct, alphaHex, gradOf, canBorder, borderOf, shadowOf, apply, rows, menu, bind };
+  root.NexaShape = { LINES, CLOSED, SWAP_GROUPS, HEADS, swapShape, SHADOW_DEF, isLine, base6, alphaPct, alphaHex, gradOf, canBorder, borderOf, shadowOf, apply, rows, mixedOf, menu, bind };
 })(typeof window !== "undefined" ? window : globalThis);

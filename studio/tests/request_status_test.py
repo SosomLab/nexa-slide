@@ -121,6 +121,43 @@ def main():
                 check("서버 길 ② done --reply → (서버) · 파일에 반영 · 다른 항목 그대로", rc == 0 and "(서버)" in o and c["r1"]["status"] == "done" and c["r1"]["reply"] == "서버로 끝냄" and c["r3"]["reply"] == "앞 답", o)
                 rc, o = rs("d1", "r2", "--reply", "답만"); c = cur()
                 check("서버 길 ③ 답만 → 상태 그대로(open) · 답", rc == 0 and c["r2"]["status"] == "open" and c["r2"]["reply"] == "답만", o)
+                # ④ 99cf074 - 요청 목록 GET 을 빠르게 되풀이하는 동안 POST update 50번(바꿔 쓰기 os.replace 와 읽기가 겹침) → 500 0건
+                import threading
+                import urllib.error
+                import urllib.request
+                base = f"http://127.0.0.1:{PORT}"
+                stop, gets, bad = threading.Event(), [0], []
+
+                def poll():
+                    while not stop.is_set() and gets[0] + len(bad) < 3000:  # 쉼 없이(39b663d 촘촘한 판) · 서버가 HTTP/1.0 이라 연결 재사용이 안 돼 연결마다 TIME_WAIT - 3000개에서 멈춰 포트 고갈(WinError 10048)을 막는다
+                        try:
+                            with urllib.request.urlopen(f"{base}/api/requests/d1", timeout=10) as r:
+                                json.loads(r.read().decode("utf-8")); gets[0] += 1
+                        except urllib.error.HTTPError as e:
+                            bad.append(f"GET {e.code}")
+                        except Exception as e:  # noqa: BLE001
+                            bad.append(f"GET {type(e).__name__}")
+                pollers = [threading.Thread(target=poll, daemon=True) for _ in range(3)]
+                for t in pollers:
+                    t.start()
+                posts = 0
+                for k in range(50):
+                    body = json.dumps({"action": "update", "id": "r3", "status": "working" if k % 2 else "open", "reply": f"되풀이 {k}"}, ensure_ascii=False).encode("utf-8")
+                    req = urllib.request.Request(f"{base}/api/requests/d1", data=body, method="POST", headers={"Content-Type": "application/json", "Origin": base})
+                    try:
+                        with urllib.request.urlopen(req, timeout=30) as r:
+                            r.read(); posts += 1
+                    except urllib.error.HTTPError as e:
+                        bad.append(f"POST {e.code} {e.read().decode('utf-8', 'replace')[:200]}")
+                    except Exception as e:  # noqa: BLE001
+                        bad.append(f"POST {type(e).__name__} {e}"[:200])
+                stop.set()
+                for t in pollers:
+                    t.join(15)
+                c = cur()
+                print(f"     ④ 겹침 표본: GET {gets[0]}번(3스레드 · 쉼 없음) · POST {posts}번")
+                check("서버 길 ④ GET 되풀이 중 POST update 50번 → 500 0건 · 오류 0 · 마지막 답 '되풀이 49'(99cf074 · 39b663d - 읽기 재시도 · 요청 파일 읽기/바꿔 쓰기 잠금)",
+                      posts == 50 and not bad and gets[0] > 0 and c["r3"]["reply"] == "되풀이 49", {"posts": posts, "gets": gets[0], "bad": bad[:5], "reply": c["r3"].get("reply"), "log": ("" if not bad else [l for l in (tmp / "server.log").read_text(encoding="utf-8", errors="replace").splitlines() if "Error" in l or "error" in l][-6:])})
         finally:
             srv.terminate()
             try:

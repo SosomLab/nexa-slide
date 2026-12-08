@@ -38,6 +38,16 @@
      "js": "const q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)], W=(n)=>new Promise(r=>setTimeout(r,n)), J=(o)=>JSON.stringify(o); const K=async(k)=>{ document.body.dispatchEvent(new KeyboardEvent('keydown',{key:k,bubbles:true,cancelable:true})); await W(120); }; const kb=()=>{ const b=q('.menu button.kb'); return b?b.textContent.replace(/[›\\s]+$/,'').trim():''; }; const OPEN=async(i)=>{ document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); await W(150); document.querySelector('[data-sel=\"e01\"]').click(); await W(250); const n=document.querySelector('#host .rs-el[data-id=\"e01\"]'); const c=n.querySelectorAll('.rs-cell')[i]; const r=c.getBoundingClientRect(); n.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:r.left+r.width/2,clientY:r.top+r.height/2})); await W(250); }; const GO=async(t)=>{ for(let j=0;j<30&&!kb().endsWith(t);j++) await K('ArrowDown'); return kb().endsWith(t); }; await OPEN(0); const g=await GO('모양'); await K('ArrowRight'); const inSub=!!qa('.menu button[data-back]').find(b=>/모양/.test(b.textContent)); await K('ArrowLeft'); const top=!q('.menu button[data-back]')&&!!qa('.menu button').find(b=>/행 위에 삽입/.test(b.textContent)); const at=kb(); await K('Escape'); await W(200); return (g&&inSub&&top&&at==='모양'&&!q('.menu'))||J({g,inSub,top,at,open:!!q('.menu')});"
     }
    ]
+  },
+  {
+   "url": "/studio/index.html?lang=en#tbl2test/1",
+   "wait": 2500,
+   "steps": [
+    {
+     "name": "영어(?lang=en) 표 칸 오른쪽 클릭 메뉴 - 묶음 이름 Select · Cells · Table(e250fb0 · DR-P29) · 묶음 이름에 한글 없음 · 하위 메뉴 뒤로 단추 '‹ Select'",
+     "js": "const W=(n)=>new Promise(r=>setTimeout(r,n)), J=(o)=>JSON.stringify(o); await until(()=>document.querySelector('[data-sel=\"e01\"]')&&document.querySelector('#host .rs-el[data-id=\"e01\"]'),15000); await W(500); document.querySelector('[data-sel=\"e01\"]').click(); await W(300); const n=document.querySelector('#host .rs-el[data-id=\"e01\"]'); const c=n.querySelectorAll('.rs-cell')[3]; const r=c.getBoundingClientRect(); n.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:r.left+r.width/2,clientY:r.top+r.height/2})); await W(300); const groups=[...document.querySelectorAll('.menu button[data-sub]')].map(x=>x.textContent.replace(/[›\\s]+$/,'').trim()); const sb=document.querySelectorAll('.menu button[data-sub]')[0]; let back=''; if(sb){ sb.click(); await W(200); const bk=[...document.querySelectorAll('.menu button')].find(x=>/^‹/.test(x.textContent.trim())); back=bk?bk.textContent.trim():''; } document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); document.querySelectorAll('.menu').forEach(m=>m.remove()); const han=groups.filter(g=>/[가-힣]/.test(g)); return (groups.length===4&&['Select','Cells','Table'].every(k=>groups.includes(k))&&!han.length&&/^‹\\s*Select$/.test(back))||J({groups,han,back});"
+    }
+   ]
   }
  ]
 }
