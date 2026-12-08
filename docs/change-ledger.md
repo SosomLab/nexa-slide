@@ -6,10 +6,12 @@
 ```
 decks/.history/<덱>/changes.jsonl     원장 - 한 줄 = 한 변경. 덱당 최근 1,000건(설정 ledger.keep)
 decks/.history/<덱>/<시각>.json        편집기 저장 직전 백업(기존)        ┐
-decks/.history/<덱>/<시각>-build.json  build 덮어쓰기 직전 백업(기존)      ├ 합쳐 최근 50개
+decks/.history/<덱>/<시각>-build.json  build 덮어쓰기 직전 백업(기존)      ├ 합쳐 최근 50개(끝나지 않은 요청의 기준본은 빼고 - 아래)
 decks/.history/<덱>/<시각>-ext.json    밖에서 바뀌기 직전 상태(0.16.0 추가) ┘
 out/.studio/ledger-<덱>.lock           교차 프로세스 잠금(서버 · build_deck · save_deck). 내용 없음
 ```
+
+끝나지 않은 요청(`<덱>.requests.json` 에서 status 가 done · rejected 가 아닌 것)마다 그 요청 뒤 첫 사람 저장(origin editor · change|quiet) 직전 백업은 사람 변경 보호의 기준본이라 50개에 세지도 지우지도 않는다(`ledger.pinned_backups` · 최대 30개 - 새 것부터 · 요청이 끝나면 다음 정리 때 함께 정리 - 0.25.171). 정리 규칙은 서버 저장과 `save_deck` 직접 쓰기가 같이 쓴다(`ledger.prune_backups`).
 
 `.history/` 는 작업 공간 `.gitignore` 에 있으므로 원장도 git 에 들어가지 않는다. 장기 보관을 대신하지 않는다 - 덱 JSON 자체를 git 으로 관리한다.
 
