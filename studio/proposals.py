@@ -184,6 +184,28 @@ def apply(base, deck, chosen):
     return out
 
 
+def touched(base, cur, its):
+    """제안이 만들어진 뒤(기준본 → 지금 문서) 누가 고친 곳 가운데 제안 항목과 겹치는 id 들 - 받으면 그곳은 제안 값이 이긴다(merge3 prefer ours).
+    받기 전에 화면이 '그 사이 바뀜'으로 보여, 방금 고친 것을 모르고 덮지 않게 한다.
+    겹침 = 같은 요소·셀(subs) · 통째 단위(페이지 블록 · 추가/삭제된 장·탭 · 지금 문서에서 지워진 장·탭) · 양쪽 다 장·탭 속성 · 순서 · 문서 설정."""
+    if not isinstance(base, dict) or not isinstance(cur, dict):
+        return []
+    now = {x["id"]: x for x in items(base, cur)}
+    out = []
+    for it in its or []:
+        c = now.get(it.get("id"))
+        if not c:
+            continue
+        mine = [s["id"] for s in it.get("subs") or []]
+        theirs = {s["id"] for s in c.get("subs") or []}
+        hit = [k for k in mine if k in theirs]
+        whole = not mine or c.get("kind") != "수정" or (it.get("more") and (c.get("more") or not theirs))
+        out += hit
+        if hit or whole:
+            out.append(it["id"])
+    return out
+
+
 def pick(its, chosen):
     """받기·버리기에 고른 id → (실제로 쓸 id, 남는 items). 모르는 id 는 버린다.
     일부 요소·셀을 이미 처리한 장·탭(part)을 통째로 고르면 남은 요소·셀만 고른 것으로 - 버린 요소가 되살아나지 않게(장·탭 속성은 빠진다)."""

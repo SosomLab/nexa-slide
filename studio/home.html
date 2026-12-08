@@ -687,9 +687,13 @@
     if (!box) { box = document.createElement("div"); box.id = "pageOpts"; $("#sheetOpts").after(box); }
     box.style.display = H.kind === "page" ? "" : "none";
     if (H.kind !== "page") return;
-    const ts = (H.home && H.home.pageTemplates) || [];
-    if (!H.pageTpl || !ts.some((t) => t.name === H.pageTpl)) H.pageTpl = (ts[0] || {}).name || "blank";
-    box.innerHTML = `<label class="f" style="margin:8px 0 4px">페이지 템플릿</label><div class="row pv-decks" style="flex-wrap:wrap;gap:6px">${ts.map((t) => `<button type="button" class="chip sm ${t.name === H.pageTpl ? "on" : ""}" data-ptpl="${pgEsc(t.name)}" title="${pgEsc(t.desc)}">${pgEsc(t.label)}</button>`).join("")}</div>`;
+    const all = (H.home && H.home.pageTemplates) || [];
+    if (!H.pageTpl || !all.some((t) => t.name === H.pageTpl)) H.pageTpl = (all[0] || {}).name || "blank";  // 기본 선택은 그대로(기본 순서의 첫 템플릿)
+    // 추천(PG-071) - 최근 작업 공간들에서 많이 쓴 템플릿 넷까지 앞에(같은 횟수면 기본 순서) · 횟수 표시. 작업 공간 새 문서 창의 '자주 쓰는 템플릿'과 같은 규칙
+    const usedN = (t) => (t.rec && t.rec.used) || 0;
+    const top = all.filter(usedN).sort((a, b) => usedN(b) - usedN(a)).slice(0, 4);
+    const ts = top.concat(all.filter((t) => !top.includes(t)));
+    box.innerHTML = `<label class="f" style="margin:8px 0 4px">페이지 템플릿</label><div class="row pv-decks" style="flex-wrap:wrap;gap:6px">${ts.map((t) => `<button type="button" class="chip sm ${t.name === H.pageTpl ? "on" : ""}" data-ptpl="${pgEsc(t.name)}" ${top.includes(t) ? 'data-rec="1" ' : ""}title="${pgEsc(t.desc)}${usedN(t) ? ` · 최근 작업 공간에서 ${usedN(t)}번 씀` : ""}">${pgEsc(t.label)}${top.includes(t) ? `<small class="ptpl-used" style="opacity:.65;margin-left:5px">${usedN(t)}회</small>` : ""}</button>`).join("")}</div>`;
     box.onclick = (e) => { const x = e.target.closest("[data-ptpl]"); if (!x) return; H.pageTpl = x.dataset.ptpl; renderPageOpts(); schedulePlan(); };
   }
   const color = (s) => { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0; return `hsl(${h % 360} 45% 45%)`; };

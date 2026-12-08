@@ -238,3 +238,21 @@ if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     for x in info():
         print(f"{x['name']:12} {x['groupLabel']:6} {x['label']} - {x['desc']} ({x['blocks']}블록)")
+
+
+def count_used(decks_dir, names=None):
+    """덱 폴더의 페이지 문서(kind page)가 쓴 템플릿 횟수 {템플릿 이름: 횟수} - 새 문서 창의 '자주 쓰는 템플릿'과 허브 추천이 같이 쓴다.
+    names 를 주면 그 덱 id 들만 읽는다(허브는 페이지 문서 목록을 이미 안다 - 큰 슬라이드 덱을 통째로 읽지 않게)."""
+    d = Path(decks_dir)
+    used = {}
+    if not d.is_dir():
+        return used
+    files = [d / f"{n}.json" for n in names] if names is not None else [f for f in d.glob("*.json") if not f.name.endswith(".requests.json")]
+    for f in files:
+        try:
+            doc = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(doc, dict) and doc.get("kind") == "page" and isinstance(doc.get("template"), str) and doc["template"]:
+            used[doc["template"]] = used.get(doc["template"], 0) + 1
+    return used

@@ -1296,16 +1296,7 @@ class H(BaseHTTPRequestHandler):
         if name:
             t = page_templates.load(name)
             return self.send_json(t) if t else self.err(404, "없는 템플릿")
-        used = {}
-        for f in DECKS.glob("*.json") if DECKS.is_dir() else []:
-            if f.name.endswith(".requests.json"):
-                continue
-            try:
-                d = json.loads(f.read_text(encoding="utf-8"))
-            except (OSError, ValueError):
-                continue
-            if d.get("kind") == "page" and d.get("template"):
-                used[d["template"]] = used.get(d["template"], 0) + 1
+        used = page_templates.count_used(DECKS)
         items = [{**t, "used": used.get(t["name"], 0)} for t in page_templates.info()]
         top = sorted((t for t in items if t["used"]), key=lambda t: -t["used"])[:4]  # 자주 쓴 것 넷까지 맨 앞에(파이썬 정렬은 안정적 - 같은 횟수면 기본 순서)
         names = {t["name"] for t in top}
@@ -1608,13 +1599,16 @@ class H(BaseHTTPRequestHandler):
             x = proposals.load(proposals.path(DECKS, i, rid)) if safe_id(rid.replace(".", "_")) else None
             if not x or not x.get("items"):
                 return self.err(404, "제안 없음")
-            return self.send_json({k: x.get(k) for k in ("request", "created", "items", "baseDoc", "deck")})
+            return self.send_json({**{k: x.get(k) for k in ("request", "created", "items", "baseDoc", "deck")}, "touched": proposals.touched(x.get("baseDoc"), _load(deck_path(i))[1], x["items"])})
         d = DECKS / ".history" / i / "proposals"
-        out = []
+        out, cur = [], None
         for f in sorted(d.glob("*.json")) if d.is_dir() else []:
             x = proposals.load(f)
             if x and x.get("items"):
-                out.append({"request": x.get("request"), "created": x.get("created"), "items": x["items"]})
+                if cur is None:
+                    cur = _load(deck_path(i))[1] or {}  # 제안이 있을 때만 지금 문서를 읽는다
+                # touched = 제안 뒤에 누가 고친 곳과 겹치는 항목(받으면 제안 값이 이긴다) - 받기 전에 화면이 표시한다
+                out.append({"request": x.get("request"), "created": x.get("created"), "items": x["items"], "touched": proposals.touched(x.get("baseDoc"), cur, x["items"])})
         self.send_json(out)
 
     def api_post_proposals(self, i, q):

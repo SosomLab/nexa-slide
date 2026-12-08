@@ -114,6 +114,10 @@ def fixture():
     decks["zctxover"] = {"title": "덮개 층 우클릭", "slides": [{"id": "s1", "elements": [
         {"id": "T", "type": "table", "x": 560, "y": 60, "w": 600, "h": 180, "rows": [["a1", "b1", "c1"], ["a2", "b2", "c2"], ["a3", "b3", "c3"]], "colW": [1, 2, 3], "rowH": [44, 60, 76], "size": 16},
         {"id": "e01", "type": "text", "x": 80, "y": 360, "w": 400, "h": 120, "text": "글 상자", "size": 28}]}]}
+    # proposal_touched_ui_test - 제안 받기 전 '그 사이 바뀜' 표시(82e3314): 제안 e1·e2 수정 뒤 사람이 e1 저장 → 장 줄·e1 줄에 표시
+    decks["zproptouch"] = {"title": "그 사이 바뀜", "slides": [{"id": "s1", "elements": [
+        {"id": "e1", "type": "text", "x": 60, "y": 60, "w": 400, "h": 80, "text": "가", "size": 24},
+        {"id": "e2", "type": "text", "x": 60, "y": 200, "w": 400, "h": 80, "text": "나", "size": 24}]}]}
     (WS / "decks").mkdir(parents=True, exist_ok=True)
     for k, v in decks.items():
         (WS / "decks" / f"{k}.json").write_text(json.dumps(v, ensure_ascii=False, indent=1), encoding="utf-8")
