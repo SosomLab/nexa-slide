@@ -60,9 +60,9 @@ codex                          # 대화형으로 연다
 이 폴더는 nexa-slide 슬라이드 작업 공간이야. AGENTS.md 와 CLAUDE.md 를 먼저 읽어(같은 규칙이 너에게도 적용돼).
 편집기 요청을 이렇게 처리해 줘.
 1) python3 nexa.py watch_requests --label "codex" 를 실행해. 요청이 생기면 JSON 목록을 출력하고 끝난다.
-2) 요청마다: decks/<덱>.requests.json 의 그 요청 status 를 "working" →
+2) 요청마다: python3 nexa.py request_status <덱> <요청 id> working →
    덱을 고친 새 파일을 만들고 python3 nexa.py save_deck <덱> --from <새 파일> --request <요청 id> --note "<한 줄>" 로 저장 →
-   같은 변경을 content/<덱>.json 에도 → status "done", reply 에 한두 문장. 모르면 status 는 "open" 그대로, reply 에 질문.
+   같은 변경을 content/<덱>.json 에도 → python3 nexa.py request_status <덱> <요청 id> done --reply "한두 문장". 모르면 request_status … open --reply "질문"(요청 파일은 직접 고치지 않는다).
 3) 끝나면 1) 을 다시 실행해. 내가 멈추라고 할 때까지 반복해.
 ```
 

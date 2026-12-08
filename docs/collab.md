@@ -47,7 +47,7 @@
   - 편집기: 요청을 보내기 전에 편집을 끝내고 저장(공용 `beforeSend`) · 슬라이드 글 편집이 끝날 때 지금 문서의 같은 장 · id 요소에 씀 · 페이지 한글 조합 중에는 밖의 저장을 다시 읽지 않음 · 충돌 배너 '밖의 것 다시 읽기' 뒤 Ctrl+Z 한 번 = 버린 내 문서(`history.revive`).
   - 병합 기준본이 서버 기억에 없으면 원장 `before.ver == base` 의 백업(해시 검증)으로(`_ledger_base` - 재시작 뒤에도 409 없이 병합).
   - 끝나지 않은 요청의 기준본 백업(요청 뒤 사람 첫 저장 직전)은 백업 50개 상한에서 뺀다 - 사람이 오래 고쳐 백업이 돌아도 기준본이 남는다(`ledger.pinned_backups` · 0.25.171).
-  - **남은 길**: 제안 받기(prefer ours) · 슬라이드/페이지 '되돌리기'가 force · AI 의 decks 직접 쓰기 권한(`agents/permissions.json` - 결정 대기). 밖의 변경을 받은 뒤의 Ctrl+Z 는 '내 편집 되돌리기'라 같은 칸이면 밖 글이 내 편집 전 글로 덮인다(전부터의 세 편집기 공통 의미 - 바꿀지 STATUS 결정 대기).
+  - **남은 길**: 제안 받기(prefer ours). 슬라이드/페이지 '되돌리기'는 병합 저장(DR-P23 · fb6a0cb) · AI 의 decks 직접 쓰기는 권한으로 막고 요청 상태·답은 `request_status`(DR-P25 · ded1469) · 밖의 변경을 받은 뒤의 Ctrl+Z 는 내 변경만 되돌리고 밖에서도 고친 같은 곳은 밖의 값을 남긴다(알림 '그 뒤 다른 창·AI 가 고친 N곳은 되돌리지 않았습니다' · DR-P27 · fb6a0cb).
   - 시험: `tests/guard_human_test.py` · `human_keep_test.py` · `build_edits_test.py` · `import_force_test.py` · `merge_save_test.py`(10 재시작 · 백업 없음) · `scenarios/guardedit_test.json` · `guardreq_test.json`. 결정 = decisions DP-P64 · P65.
 - 사람이 고치는 곳과 AI 가 고치는 곳이 겹치는지 화면에 미리 보이지 않는다. 요청 카드의 "처리 중"과 범위 상자만 있다.
 

@@ -19,6 +19,7 @@ import subprocess
 import sys
 import zipfile
 from pathlib import Path
+import officeutil  # noqa: E402 - Office 를 띄워도 되는가(DR-P26)
 
 HERE = Path(__file__).resolve().parent
 STUDIO = HERE.parent
@@ -96,6 +97,8 @@ def ref_rc(ref):
 
 
 def excel_dump(path, out):
+    if not officeutil.office_ok():
+        officeutil.skip(f"Excel 다시 계산 {Path(path).name}"); return None
     ps = shutil.which("powershell") or shutil.which("pwsh")
     if not ps:
         return None

@@ -12,7 +12,7 @@
                        │  ├─ 하트비트 → out/.studio/session.json ──▶ /api/session ──▶ 편집기 "세션 연결됨"
                        │  └─ 요청 묶음 → JSON 한 줄 출력
                        ▼
-               Claude Code 세션(알림) ──▶ status=working → 덱 JSON 수정 → status=done + reply
+               Claude Code 세션(알림) ──▶ request_status working → save_deck(덱 수정) → request_status done --reply
                                               │
                                      편집기가 2초 안에 덱·요청 다시 불러옴
 ```
@@ -78,7 +78,7 @@ Word(.docx)·Excel(.xlsx/.xlsm)·PDF 첨부는 `nexa.py import_doc <파일>` —
 
 요청 1건마다:
 
-1. `decks/<deck>.requests.json` 에서 그 요청의 `status` 를 **`working`** 으로 — 편집기에 "세션 처리 중"이 뜬다.
+1. `python3 nexa.py request_status <deck> <요청 id> working` — 편집기에 "세션 처리 중"이 뜬다. 요청 파일·덱 파일(덱 폴더의 JSON)은 Edit·Write 로 직접 고치지 않는다 - 권한으로 막혀 있다(DR-P25). 서버가 떠 있으면 서버가 잠금 안에서 쓰고, 없으면 도구가 원자적으로 쓴다.
 2. `decks/<deck>.json` 을 고친다.
    - **서버가 떠 있으면 `nexa.py save_deck <덱> --from <새 덱 파일> --request <요청 id> --note "…"` 로 저장한다** - 변경 원장에 "Claude(정확)" 로 남고
      백업과 **병합 저장**도 서버가 한다([change-ledger.md](change-ledger.md) · [collab.md](collab.md) 1단계) — **사본(draft_deck)을 만든 뒤** 편집기가 저장했으면
@@ -91,8 +91,8 @@ Word(.docx)·Excel(.xlsx/.xlsm)·PDF 첨부는 `nexa.py import_doc <파일>` —
    - 대상은 `slide`(슬라이드 id)·`element`(요소 id, 슬라이드 안에서 유일)로 찾는다.
    - 새 슬라이드는 `layouts.build_slide()` 로 만들어 끼우면 모양 규칙이 지켜진다.
    - 내용 원본을 함께 관리한다면 `content/<deck>.json` 에도 같은 변경을 옮긴다(다음 build 때 사라지지 않게).
-3. 요청의 `status` 를 **`done`**, `reply` 에 무엇을 했는지 한두 문장.
-4. 할 수 없거나 확인이 필요하면 `status` 는 `open` 그대로 두고 `reply` 에 질문을 적는다. **사용자에게 고르게 하거나 묻는 reply 면 `done` 으로 하지 않는다**(웹 세션은 질문으로 끝나는 reply 인데 `done` 이면 경고 이벤트를 남긴다). 사용자는 편집기 **[후속 요청]** 으로 답하고, 그 답은 아래 `context` 가 붙은 새 요청으로 온다.
+3. `request_status <deck> <요청 id> done --reply "무엇을 했는지 한두 문장"` - 여러 줄이거나 `< > | &` 가 든 답은 `--reply-file <파일>`(Windows python 래퍼가 인자를 자른다 - 잘린 값은 거부된다).
+4. 할 수 없거나 확인이 필요하면 `request_status <deck> <요청 id> open --reply "질문"` - `open` 그대로 두고 답에 질문을 적는다. **사용자에게 고르게 하거나 묻는 reply 면 `done` 으로 하지 않는다**(웹 세션은 질문으로 끝나는 reply 인데 `done` 이면 경고 이벤트를 남긴다). 사용자는 편집기 **[후속 요청]** 으로 답하고, 그 답은 아래 `context` 가 붙은 새 요청으로 온다.
 
 요청 파일은 서버도 쓰므로, 읽고-고치고-쓰기 사이가 길지 않게 한다(편집기가 그사이 새 요청을 추가했을 수 있다 — 쓰기 직전에 다시 읽어 합친다).
 
@@ -118,7 +118,7 @@ Word(.docx)·Excel(.xlsx/.xlsm)·PDF 첨부는 `nexa.py import_doc <파일>` —
 | 요청 전달 | Monitor 알림 → 세션이 처리 | 서버가 같은 판정(`requests_core`)으로 묶음을 만들어 `claude -p`(stdin 프롬프트 = `studio/agents/turn_prompt.md` + 요청 JSON)를 실행 |
 | 권한 | 작업 공간 `.claude/settings.json`(사람이 승인 창에서 판단) | 엔진 권한 템플릿(`agents/permissions.json` workspace+web)을 `--settings` 로, `--restricted --permission-mode dontAsk` — 작업 공간 안 Read/Edit/Write 와 `python3 nexa.py …` 만. 물음은 모두 거절. **웹 검색**은 기본 막힘 — 관리자가 전역 `sessionAllowWeb` 을 켜고 시작 창에서 "이 세션에 웹 검색 허용"을 고른 세션(claude 만)에서만 `WebSearch`·`WebFetch` 가 열린다(칩·세션 줄에 "웹 허용", 접근 로그 `session.start:…:web`, 턴 로그에 요청 URL). 그 세션의 턴 프롬프트에는 출처 URL 기록·수집 자료는 작업 공간 **루트** `research/<주제>.md`(`content/` 안이 아님 — 거기는 덱 원본) 보관·검색어에 내부 정보 금지 규칙이 덧붙는다. **git·저장소 루트**도 같은 틀 — 전역 `sessionAllowGit`·`sessionAllowPush`·`sessionRepoRoot` 를 켜고 시작 창에서 고른 세션만 git 기록(`add`·`commit`·`switch`·`merge`…)·push·저장소 루트 문서 읽기·쓰기(`--add-dir`)가 열린다. 강제 push·`reset --hard`·`clean`·`rebase`·`config`·`remote`·`git -C`·`restore` 등은 켜도 거절. 커밋 작성자는 이 PC 의 git 사용자, 메시지 끝에 `Requested-by: <세션 시작 사용자>` 트레일러. git 이 대화형으로 묻지 않게 `GIT_TERMINAL_PROMPT=0`·`GCM_INTERACTIVE=never`·`GIT_MERGE_AUTOEDIT=no` |
 | 저장 | `save_deck` | 같다 — `draft_deck`(사본+줄 번호) → Edit → `save_deck --from`. 원장 `actor.user` = 세션을 시작한 사용자 |
-| 못 고치는 파일 · 못 부르는 도구(0.25.133) | 제한 없음(사람이 판단) | `nexa.py` · `.env` · `nexa-slide.json` · `nexa-slide.local.json` · `.claude/**` · 서버 상태 파일은 고치지 못한다(설정은 `set_fonts` · `set_template` 같은 도구로). 실행기는 `studio/agents/session_tools.json` 의 도구만 부르고, 관리 명령(auth · engine_deploy · service · update_launcher · init_workspace · install_fonts …)은 거절된다 - 글꼴 설치는 사용자가 터미널에서. 관리자가 연 세션은 등록된 추가 읽기 폴더를 읽고(`sessionAllowSources`) 등록 도구를 `nexa.py tool <이름>` 으로 돌린다(`sessionAllowTools`) - [dev/session-hardening.md](dev/session-hardening.md) |
+| 못 고치는 파일 · 못 부르는 도구(0.25.133) | 덱 폴더 JSON(`decks/*.json` - 덱 · 요청 파일, 0.25.174 DR-P25)만 막음 - 나머지는 사람이 판단 | `nexa.py` · `.env` · `nexa-slide.json` · `nexa-slide.local.json` · `.claude/**` · 서버 상태 파일 · 덱 폴더 JSON 은 고치지 못한다(설정은 `set_fonts` · `set_template` 같은 도구로). 실행기는 `studio/agents/session_tools.json` 의 도구만 부르고, 관리 명령(auth · engine_deploy · service · update_launcher · init_workspace · install_fonts …)은 거절된다 - 글꼴 설치는 사용자가 터미널에서. 관리자가 연 세션은 등록된 추가 읽기 폴더를 읽고(`sessionAllowSources`) 등록 도구를 `nexa.py tool <이름>` 으로 돌린다(`sessionAllowTools`) - [dev/session-hardening.md](dev/session-hardening.md) |
 | 표시 | 칩 "세션 연결됨" | 칩 "웹 세션 · 모델 · 사용자", 칩 메뉴의 진행 패널(SSE: 턴 시작·도구·글·턴 끝·경고), 턴 로그, 모델 바꾸기(실행 중이면 턴이 끝난 뒤), 세션 중지 |
 | 끝 | 세션 종료·Monitor 만료 | [세션 중지]·유휴 `sessionIdleMinutes`(60분)·서버 종료 — 실행 중 턴의 프로세스 트리까지 끝낸다. 턴 한도 `sessionTurnMinutes`(20분) |
 | 함께 쓰기 | 웹 세션이 살아 있으면 `watch_requests` 는 `{"event":"refused","reason":"web-session"}` (`--takeover` 로도 서버를 끊지 않는다) | 수동 감시가 살아 있으면 시작을 거절한다 |

@@ -169,10 +169,18 @@ def shapes_check():
 
 
 def lines_check():
-    """시트 선·화살표(bundle39) → XLSX: (한계) 내보내지 않는다 - XlsxWriter 에 선 도형이 없다. 같은 탭의 닫힌 도형은 그대로 나가고 파일은 열린다"""
+    """시트 선·화살표(bundle39) → XLSX: ce6c9af(fb79200 재투입 · DR-P28 Excel 자동 확인 한 번 통과)부터 직선 연결선(xdr:cxnSp · prstGeom line)으로 나간다.
+    XML 대조만(Excel 은 다시 띄우지 않는다): 자리 · 크기 · 색 · 굵기 · 점선 · 투명도 · 머리(시작 headEnd · 끝 tailEnd · 양쪽 · 없음) · 뒤집힘(flipV) ·
+    그릴 수 없는 선(선 없음 · 굵기 0 · 길이 0)은 빠짐 · 같은 탭의 닫힌 도형은 그대로 · 파일은 열린다. 전에는 (한계) 선·화살표를 내보내지 않았다"""
     dr = [{"type": "shape", "id": "l1", "shape": "line", "at": "B3", "dx": 4, "dy": 12, "w": 160, "h": 0},
           {"type": "shape", "id": "a1", "shape": "arrow", "at": "B6", "w": 120, "h": 60, "flip": True, "line": {"c": "#C00000", "w": 2, "dash": "dash"}},
           {"type": "shape", "id": "v1", "shape": "line", "at": "F3", "w": 0, "h": 80},
+          {"type": "shape", "id": "a2", "shape": "arrow", "at": "F8", "w": 80, "h": 40, "head": "both", "line": {"c": "#0000FF80", "w": 3, "dash": "dot"}},
+          {"type": "shape", "id": "a3", "shape": "arrow", "at": "H3", "w": 60, "h": 30, "head": "start"},
+          {"type": "shape", "id": "a4", "shape": "arrow", "at": "H6", "w": 60, "h": 30, "head": "none"},
+          {"type": "shape", "id": "z0", "shape": "line", "at": "J3", "w": 50, "h": 0, "line": {"w": 0}},
+          {"type": "shape", "id": "zn", "shape": "line", "at": "J5", "w": 50, "h": 0, "line": None},
+          {"type": "shape", "id": "zl", "shape": "arrow", "at": "J7", "w": 0, "h": 0},
           {"type": "shape", "id": "s1", "shape": "rect", "at": "B12", "w": 100, "h": 50, "text": "남는 도형"}]
     deck = {"id": "sl", "title": "선", "kind": "sheet", "sheets": [{"id": "t1", "name": "탭", "cells": {"A1": "값"}, "drawings": dr}]}
     out = TMP / "lines.xlsx"
@@ -180,11 +188,50 @@ def lines_check():
     with zipfile.ZipFile(out) as z:
         names = z.namelist()
         x = z.read("xl/drawings/drawing1.xml").decode("utf-8") if "xl/drawings/drawing1.xml" in names else ""
-    anc = re.findall(r"<xdr:twoCellAnchor>.*?</xdr:twoCellAnchor>", x, re.S)
-    check("선·화살표 → (한계) XLSX 에 나가지 않는다 · 같은 탭의 사각형 하나만(B12 · 글 '남는 도형') · 선 모양(prst line · straightConnector) 없음",
-          len(anc) == 1 and "<xdr:row>11</xdr:row>" in anc[0] and "남는 도형" in anc[0] and not re.search(r'prst="(line|straightConnector1)"', x), [a[:200] for a in anc])
+    anc = re.findall(r"<xdr:twoCellAnchor[^>]*>.*?</xdr:twoCellAnchor>", x, re.S)
+    cx = [a for a in anc if "<xdr:cxnSp" in a]
+    sp = [a for a in anc if "<xdr:sp " in a or "<xdr:sp>" in a]
+
+    def at(a):
+        m = re.search(r"<xdr:from><xdr:col>(\d+)</xdr:col>.*?<xdr:row>(\d+)</xdr:row>", a, re.S)
+        return (int(m.group(1)), int(m.group(2))) if m else None
+
+    def ext(a):
+        m = re.search(r'<a:ext cx="(\d+)" cy="(\d+)"/>', a)
+        return (int(m.group(1)), int(m.group(2))) if m else None
+
+    by = {at(a): a for a in cx}
+    l1, a1, v1, a2, a3, a4 = (by.get(k, "") for k in ((1, 2), (1, 5), (5, 2), (5, 7), (7, 2), (7, 5)))
+    check("선·화살표 → XLSX 에 직선 연결선 6개(xdr:cxnSp · prstGeom line · 채움 없음) + 닫힌 도형 1개 - 굵기 0 · 선 없음 · 길이 0 은 빠짐(J 열 없음)",
+          len(cx) == 6 and len(sp) == 1 and all('<a:prstGeom prst="line">' in a and "<a:noFill/>" in a for a in cx) and all(at(a)[0] != 9 for a in anc),
+          [(at(a), a[:120]) for a in anc])
+    check("선 → 자리 B3 · 크기 160px × 0(px×9525 EMU) · 기본 색 333333 · 굵기 1pt(12700) · 머리 없음 · 이름 Straight Connector",
+          l1 and ext(l1) == (160 * 9525, 0) and '<a:ln w="12700"><a:solidFill><a:srgbClr val="333333"/></a:solidFill></a:ln>' in l1 and "Straight Connector " in l1 and "Arrow" not in l1,
+          l1[:600])
+    check("화살표(flip) → B6 · flipV · 색 C00000 · 굵기 2pt · 점선 dash · 끝 머리 tailEnd 만 · 이름 Straight Arrow Connector",
+          a1 and '<a:xfrm flipV="1">' in a1 and 'val="C00000"' in a1 and 'w="25400"' in a1 and '<a:prstDash val="dash"/>' in a1
+          and '<a:tailEnd type="triangle"/>' in a1 and "headEnd" not in a1 and "Straight Arrow Connector " in a1, a1[:700])
+    check("세로선 → F3 · 크기 0 × 80px · 뒤집힘 없음", v1 and ext(v1) == (0, 80 * 9525) and "flipV" not in v1, v1[:400])
+    check("화살표 양쪽 머리 · 반투명 → F8 · 색 0000FF + a:alpha 50% · 굵기 3pt · 점선 dot = sysDot · headEnd 와 tailEnd(이 순서)",
+          a2 and 'val="0000FF"' in a2 and re.search(r'<a:alpha val="50\d{3}"/>', a2) and 'w="38100"' in a2 and '<a:prstDash val="sysDot"/>' in a2
+          and a2.find("<a:headEnd") >= 0 and a2.find("<a:headEnd") < a2.find("<a:tailEnd"), a2[:700])
+    check("화살표 머리 시작 → H3 · headEnd 만 / 머리 없음 → H6 · 머리 요소 없음",
+          a3 and "<a:headEnd" in a3 and "tailEnd" not in a3 and a4 and "headEnd" not in a4 and "tailEnd" not in a4, [a3[:500], a4[:500]])
+    check("닫힌 도형은 그대로 → B12 · 글 '남는 도형' · 선 모양 아님",
+          len(sp) == 1 and "<xdr:row>11</xdr:row>" in sp[0] and "남는 도형" in sp[0] and 'prst="line"' not in sp[0], [a[:200] for a in sp])
     tabs, _, _ = sheet_import.import_xlsx(out)
     check("선·화살표 → 파일은 그대로 열린다(값 A1 · 가져오기 오류 없음)", val(tabs[0]["cells"].get("A1")) == "값", tabs[0]["cells"].get("A1"))
+    # 선 · 화살표만 있는 탭과 없는 탭 - 선이 없는 탭의 drawing 은 예전 그대로(글 상자 · 자리 표시가 섞이지 않는다)
+    deck2 = {"id": "sl2", "title": "선2", "kind": "sheet", "sheets": [
+        {"id": "t1", "name": "선만", "cells": {"A1": 1}, "drawings": [dr[0], dr[1]]},
+        {"id": "t2", "name": "도형만", "cells": {"A1": 2}, "drawings": [dr[-1]]}]}
+    out2 = TMP / "lines2.xlsx"
+    export_xlsx.export(copy.deepcopy(deck2), out2)
+    with zipfile.ZipFile(out2) as z:
+        dx = {n: z.read(n).decode("utf-8") for n in z.namelist() if re.fullmatch(r"xl/drawings/drawing\d+\.xml", n)}
+    allx = "".join(dx.values())
+    check("탭 2개(선만 · 도형만) → 연결선 2 · 글 상자 1 · 빈 자리 표시 글 상자 남지 않음",
+          len(dx) == 2 and allx.count("<xdr:cxnSp") == 2 and len(re.findall(r"<xdr:sp[ >]", allx)) == 1 and "남는 도형" in allx, {k: v.count("<xdr:cxnSp") for k, v in dx.items()})
 
 
 def _png(path, w=40, h=20):

@@ -17,6 +17,7 @@ STUDIO = HERE.parent
 sys.path.insert(0, str(STUDIO))
 os.environ.setdefault("NEXA_SLIDE_WORKSPACE", str(STUDIO.parent / "example"))
 import tmpfiles  # noqa: E402
+import officeutil  # noqa: E402 - Office 를 띄워도 되는가(DR-P26)
 import testlock  # noqa: E402,F401 - Word 를 띄우는 시험은 한 번에 하나
 import export_docx  # noqa: E402
 import page_doc  # noqa: E402
@@ -68,6 +69,8 @@ def count_tables(blocks):
 
 
 def main():
+    if not officeutil.office_ok():
+        officeutil.skip("Word 로 열기 시험 전체"); return 0
     if os.name != "nt" or not PWSH:
         print("SKIP 판정 불가 - Windows·PowerShell 이 아님"); return 99
     if word_procs():
