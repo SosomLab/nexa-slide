@@ -3,6 +3,7 @@
 
     items(base, deck)              기준본 → AI 사본의 변경을 받을 단위로 - [{id, kind, title, detail, subs?}]
                                    슬라이드: "s:<장 id>"(수정·추가·삭제) · "order"(장 순서) · "deck"(덱 속성) / 시트: "t:<탭 id>"(셀·탭 속성) · "order" · "deck"
+                                   페이지: "b:<블록 id>"(문단·표·그림 하나 - 수정·추가·삭제) · "order"(블록 순서) · "deck"(쪽 설정·스타일·머리말 등)
                                    수정된 장·탭은 subs 에 더 작은 단위(3-3) - 요소 "s:<장>:<요소>"(무엇이·글 전→후) · 셀 "t:<탭>:<셀>"(값 전→후)
     apply(base, deck, chosen)      기준본에 고른 단위만 AI 사본 것으로 바꾼 문서 - 이것을 지금 파일과 3-way 병합(deckmerge)해 저장한다
     pick(its, chosen)              요청한 id 를 받을 id 로(일부를 이미 처리한 장·탭은 남은 요소·셀로 풀어서) + 처리 뒤 남는 items
@@ -16,7 +17,8 @@ from pathlib import Path
 import deckdiff
 
 ORDER, DECK = "order", "deck"
-SKIP = ("updated", "slides", "sheets")
+SKIP = ("updated", "slides", "sheets", "blocks")
+PRE = {"slides": "s:", "sheets": "t:", "blocks": "b:"}
 SUBS_MAX = 300  # 탭 하나에서 셀 단위로 보여 줄 수 - 넘으면 탭째로만 받는다
 
 
@@ -35,7 +37,7 @@ def path(decks, deck, request):
 
 
 def _lists(d):
-    key = "sheets" if (d or {}).get("kind") == "sheet" else "slides"
+    key = {"sheet": "sheets", "page": "blocks"}.get((d or {}).get("kind"), "slides")
     return key, [x for x in (d or {}).get(key) or [] if isinstance(x, dict) and x.get("id")]
 
 
@@ -44,7 +46,7 @@ def items(base, deck):
     key, bl = _lists(base)
     _, dl = _lists(deck)
     bi, di = {x["id"]: x for x in bl}, {x["id"]: x for x in dl}
-    sheet = key == "sheets"
+    sheet, page = key == "sheets", key == "blocks"
     out = []
     for x in dl + [x for x in bl if x["id"] not in di]:
         i = x["id"]
@@ -52,7 +54,16 @@ def items(base, deck):
         if b == d:
             continue
         kind = "추가" if b is None else "삭제" if d is None else "수정"
-        if sheet:
+        if page:  # 블록 하나가 받을 단위다(더 작은 단위 없음) - 무엇이 바뀌었는지와 글 전 → 후
+            title = deckdiff.short(deckdiff._block_text(d or b)) or f"({(d or b).get('type')})"
+            subs, more, detail = [], False, ""
+            if b and d:
+                keys = [k for k in list(b) + [k for k in d if k not in b] if k != "id" and b.get(k) != d.get(k)]
+                detail = "·".join(dict.fromkeys(deckdiff.PAGE_KEYS.get(k, k) for k in keys))
+                tb, td = deckdiff.short(deckdiff._block_text(b)), deckdiff.short(deckdiff._block_text(d))
+                if tb != td:
+                    detail += f" {tb} → {td}"
+        elif sheet:
             title = (d or b).get("name") or i
             cd = deckdiff.cell_diff({"sheets": [b]} if b else {"sheets": []}, {"sheets": [d]} if d else {"sheets": []}) if d else []
             n = len(cd) if d else len((b or {}).get("cells") or {})
@@ -75,7 +86,7 @@ def items(base, deck):
                 else:
                     df = deckdiff.diff_el(eb, ed) or {"kinds": [], "before": "", "after": ""}
                     subs.append({"id": f"s:{i}:{k}", "kind": "수정", "title": k, "detail": "·".join(df["kinds"]) + (f" {df['before']} → {df['after']}" if df["before"] or df["after"] else "")})
-        it = {"id": ("t:" if sheet else "s:") + i, "kind": kind, "title": title, "detail": detail}
+        it = {"id": PRE[key] + i, "kind": kind, "title": title, "detail": detail}
         if subs:
             it["subs"] = subs
             if more:  # 요소·셀 말고도 바뀐 것(장·탭 속성) - 요소·셀을 다 처리해도 장·탭째로 남는다
@@ -83,7 +94,7 @@ def items(base, deck):
         out.append(it)
     common = [x["id"] for x in bl if x["id"] in di]
     if [x["id"] for x in dl if x["id"] in bi] != common:
-        out.append({"id": ORDER, "kind": "순서", "title": "탭 순서" if sheet else "장 순서", "detail": ""})
+        out.append({"id": ORDER, "kind": "순서", "title": "블록 순서" if page else "탭 순서" if sheet else "장 순서", "detail": ""})
     bf = {k: v for k, v in (base or {}).items() if k not in SKIP}
     df = {k: v for k, v in (deck or {}).items() if k not in SKIP}
     if bf != df:
@@ -97,7 +108,7 @@ def apply(base, deck, chosen):
     out = copy.deepcopy(base)
     key, bl = _lists(base)
     _, dl = _lists(deck)
-    pre = "t:" if key == "sheets" else "s:"
+    pre = PRE[key]
     di = {x["id"]: x for x in dl}
     lst = [copy.deepcopy(x) for x in bl]
     ids = [x["id"] for x in lst]
