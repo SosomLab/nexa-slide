@@ -96,6 +96,9 @@ def fixture():
     decks["zguardsheet"] = {"title": "밖의 것 다시 읽기", "kind": "sheet", "slides": [], "sheets": [{"id": "t01", "name": "S", "cells": {"A2": 1}}]}
     decks["zguardpage2"] = page_doc.new_page("zguardpage2", "밖의 것 다시 읽기")
     decks["zguardpage2"]["blocks"] = [{"id": "b01", "type": "p", "runs": [{"t": "첫 문단"}]}, {"id": "b02", "type": "p", "runs": [{"t": "둘째 문단"}]}]
+    # proposal_page_ui_test - 페이지 제안 블록 단위(PG-081 · 45ed695): 요청 패널에 블록마다 제안 줄 · [고른 것 받기]
+    decks["zproppage"] = page_doc.new_page("zproppage", "페이지 제안")
+    decks["zproppage"]["blocks"] = [{"id": f"b{k}", "type": "p", "runs": [{"t": t}]} for k, t in enumerate(["하나", "둘", "셋", "넷"], 1)]
     # tblmerge_test - 슬라이드 표 병합(PG-134 2단계 · ba87668) · 셀 복사(77c35cd): T = 렌더 표 3×3 (1,1)-(2,2) 합침 · O = 표 객체 같은 꼴
     decks["ztblmerge"] = {"title": "표 병합", "slides": [{"id": "s1", "elements": [
         {"id": "T", "type": "table", "x": 40, "y": 60, "w": 380, "h": 180, "rows": [[f"{'abc'[c]}{r + 1}" for c in range(3)] for r in range(3)], "merge": [[1, 1, 2, 2]]},

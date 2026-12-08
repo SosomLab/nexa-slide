@@ -1,0 +1,28 @@
+{
+ "base": "http://127.0.0.1:5667",
+ "pages": [
+  {
+   "url": "/studio/page.html?deck=zproppage",
+   "wait": 2500,
+   "steps": [
+    {
+     "name": "페이지 제안(PG-081 · 45ed695) - 요청 + 제안(b1 수정 · b9 추가 · b3 삭제) → 요청 패널에 'AI 제안 3곳' · 블록마다 줄 b:b1 · b:b9 · b:b3 · 하위 칸 없음",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const J=(m,u,b)=>fetch(u,{method:m,cache:'no-store',headers:{'Content-Type':'application/json'},body:b===undefined?undefined:JSON.stringify(b)}).then(r=>r.json()); const pits=()=>qa('#sp-reqs .prop [data-pit]:not([data-pof])').map(x=>x.dataset.pit); await until(()=>window.NexaPageEditor&&NexaPageEditor.S&&NexaPageEditor.S.doc,15000); const tb=q('[data-stab=\"reqs\"]'); if(tb&&!tb.classList.contains('on')) tb.click(); for (const r0 of (await J('GET','/api/requests/zproppage')).filter(x=>x.text==='페이지 제안 시험')) await J('POST','/api/requests/zproppage',{action:'delete',id:r0.id}); const l=await J('POST','/api/requests/zproppage',{action:'add',status:'open',text:'페이지 제안 시험'}); const rq=l[l.length-1]; window.__rid=rq.id; const d=await J('GET','/api/deck/zproppage'); const B=(id)=>d.blocks.find(b=>b.id===id); B('b1').runs=[{t:'하나(AI)'}]; d.blocks=d.blocks.filter(b=>b.id!=='b3'); d.blocks.splice(1,0,{id:'b9',type:'p',runs:[{t:'새 문단(AI)'}]}); const c=await J('POST','/api/proposals/zproppage',{action:'create',request:rq.id,deck:d}); await J('POST','/api/requests/zproppage',{action:'update',id:rq.id,status:'done',reply:'제안을 남겼습니다(3곳)'}); const ok=()=>pits().join()==='b:b1,b:b9,b:b3'; await until(ok,30000); const t=(q('#sp-reqs .prop')||{}).textContent||''; return (ok()&&c.count===3&&t.includes('AI 제안 3곳')&&t.includes('새 문단(AI)')&&!qa('#sp-reqs .prop [data-pof]').length)||JSON.stringify({c,pits:pits(),t:t.slice(0,300),reqs:((q('#sp-reqs')||{}).textContent||'').slice(0,300)});"
+    },
+    {
+     "name": "  b9 · b3 끄고 [고른 것 받기] 실제 클릭 → b1 만 반영(b3 · b4 그대로 · b9 없음) · 남은 줄 b:b9 · b:b3",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const J=(m,u,b)=>fetch(u,{method:m,cache:'no-store',headers:{'Content-Type':'application/json'},body:b===undefined?undefined:JSON.stringify(b)}).then(r=>r.json()); const pits=()=>qa('#sp-reqs .prop [data-pit]:not([data-pof])').map(x=>x.dataset.pit); q('#sp-reqs .prop [data-pit=\"b:b9\"]').checked=false; q('#sp-reqs .prop [data-pit=\"b:b3\"]').checked=false; const b=q('#sp-reqs .prop [data-pacc]'); b.scrollIntoView({block:'center'}); await w(100); const r=b.getBoundingClientRect(); const X=Math.round(r.left+r.width/2), Y=Math.round(r.top+r.height/2); const P=(type,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:X,y:Y,button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:40}); return JSON.stringify([P('mouseMoved'),P('mousePressed',{buttons:1}),P('mouseReleased')]);",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const J=(m,u,b)=>fetch(u,{method:m,cache:'no-store',headers:{'Content-Type':'application/json'},body:b===undefined?undefined:JSON.stringify(b)}).then(r=>r.json()); const pits=()=>qa('#sp-reqs .prop [data-pit]:not([data-pof])').map(x=>x.dataset.pit); const D=async()=>await J('GET','/api/deck/zproppage'); const tx=(d,id)=>{const b=d.blocks.find(x=>x.id===id); return b?b.runs.map(r=>r.t).join(''):null;}; let d=null; const ok=async()=>{ d=await D(); return tx(d,'b1')==='하나(AI)' && pits().join()==='b:b9,b:b3'; }; const t0=Date.now(); let g=false; while(!(g=await ok())&&Date.now()-t0<30000) await w(250); return (g&&d.blocks.map(b=>b.id).join()==='b1,b2,b3,b4'&&tx(d,'b3')==='셋')||JSON.stringify({ids:d&&d.blocks.map(b=>b.id),b1:d&&tx(d,'b1'),pits:pits(),waited:Date.now()-t0});"
+    },
+    {
+     "name": "  편집기가 받은 내용으로 다시 읽음('하나(AI)') · 원장 최근 줄에 accept",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const J=(m,u,b)=>fetch(u,{method:m,cache:'no-store',headers:{'Content-Type':'application/json'},body:b===undefined?undefined:JSON.stringify(b)}).then(r=>r.json()); const pits=()=>qa('#sp-reqs .prop [data-pit]:not([data-pof])').map(x=>x.dataset.pit); const ed=()=>((q('#ed')||document.body).textContent||''); await until(()=>ed().includes('하나(AI)'),30000); const l=await J('GET','/api/changes/zproppage?limit=5'); const acc=(l.entries||[]).some(e=>e.action==='accept'); return (ed().includes('하나(AI)')&&acc)||JSON.stringify({ed:ed().slice(0,200),acts:(l.entries||[]).map(e=>e.action+'/'+e.origin)});"
+    },
+    {
+     "name": "  정리 - 남은 제안 버리기 · 시험 요청 지우기",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const J=(m,u,b)=>fetch(u,{method:m,cache:'no-store',headers:{'Content-Type':'application/json'},body:b===undefined?undefined:JSON.stringify(b)}).then(r=>r.json()); const pits=()=>qa('#sp-reqs .prop [data-pit]:not([data-pof])').map(x=>x.dataset.pit); await J('POST','/api/proposals/zproppage',{action:'discard',request:window.__rid}); for (const r0 of (await J('GET','/api/requests/zproppage')).filter(x=>x.text==='페이지 제안 시험')) await J('POST','/api/requests/zproppage',{action:'delete',id:r0.id}); const p=await J('GET','/api/proposals/zproppage'); return (Array.isArray(p)&&!p.length)||JSON.stringify(p);"
+    }
+   ]
+  }
+ ]
+}
