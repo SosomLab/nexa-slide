@@ -471,6 +471,14 @@
     "요청 탭": "Requests tab", "덱 탭": "Deck tabs", 
 
   });
+  Object.assign(en.dict, {
+    // ---- 묶음 126~128: 속성 칸 '섞임' · 슬라이드 표 메뉴 묶음(DR-P29) · 요청 상태 도구
+    "섞임": "Mixed", "고르기": "Select", "칸": "Cells",
+  });
+  en.patterns.push(
+    [/^그 뒤 다른 창·AI 가 고친 (\d+)곳은 되돌리지 않았습니다\(밖의 변경은 변경 탭에서 되돌립니다\)$/, "Kept $1 later change(s) made in another window or by AI (undo those from the Changes tab)"],
+    [/^굵게 \(Ctrl\+B\) - 섞임\(누르면 모두 굵게\)$/, "Bold (Ctrl+B) - mixed (click to make all bold)"],
+  );
   en.patterns.push(
     [/^(\S+) · (\S+) 바탕 · 만들 때 함께$/, "$1 · based on $2 · created with the workspace"],  // 0.22.26 새로 만들기 ①의 회사 템플릿 카드
     [/^행 (\d+)개 삭제$/, "Delete $1 rows"], [/^열 (\d+)개 삭제$/, "Delete $1 columns"], [/^셀 \((.+)행, (.+)열\)$/, "Cell (row $1, col $2)"],
