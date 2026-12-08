@@ -474,8 +474,32 @@
   Object.assign(en.dict, {
     // ---- 묶음 126~128: 속성 칸 '섞임' · 슬라이드 표 메뉴 묶음(DR-P29) · 요청 상태 도구
     "섞임": "Mixed", "고르기": "Select", "칸": "Cells",
+    // ---- i18n_scan 2026-12-09 에 남아 있던 문구(편집기 · 시작 페이지)
+    "채움": "Fill", "흰색": "White", "노랑": "Yellow", "그라데이션": "Gradient",
+    "두 색 그라데이션 채움 - 색을 고르면 단색으로 돌아간다": "Two-color gradient fill - picking a color returns to a solid fill",
+    "행 높이": "Row height", "열 너비": "Column width", "사용자 지정": "Custom", "내용에 맞춰 나눔": "Fit to content",
+    "내용에 맞춰 열을 나눈다 - 글이 짧은 열은 좁게, 남는 너비는 글이 긴 열에. 글을 고치면 다시 맞춘다(병합 칸이 있는 표는 지금 너비 그대로)": "Size columns to their content - narrow for short text, the rest goes to long text. Refits when text changes (tables with merged cells keep their widths)",
+    "지금 열 너비를 그대로 둔다 - 열 경계를 끌거나 열 비율을 적으면 이쪽으로 바뀐다": "Keep the current column widths - dragging a column border or typing ratios switches to this",
+    "이 서식을 새 표 요소의 기본으로": "Use this format as the default for new tables",
+    "시트에서 표·차트": "Table · chart from a sheet", "슬라이드 미리보기 보이기/숨기기": "Show/hide slide thumbnails",
+    "슬라이드 미리보기 접기/펴기 (Ctrl+Shift+\\)": "Collapse/expand slide thumbnails (Ctrl+Shift+\\)",
+    "가려진 단추 더 보기": "More buttons", "다른 색 고르기(테마 색 · 표준 색 · 직접 고르기)": "More colors (theme · standard · custom)",
+    "모아 두기": "Queue", "바로 보내기": "Send now",
+    "모아 두기 (Enter) - 보내지 않고 적어 둔다. 여러 개를 모아 한꺼번에 보내면 한 번에 처리됩니다": "Queue (Enter) - note it without sending. Send several together and they are handled in one go",
+    "바로 보내기 (Ctrl+Enter) - 이 요청 하나를 지금 세션에 전달": "Send now (Ctrl+Enter) - pass this one request to the session right away",
+    "글자·모양": "Text · appearance", "끌어서 회전(Shift = 15° 단위)": "Drag to rotate (Shift = 15° steps)",
+    "새 덱 만들기 - 유형(슬라이드·시트·페이지)을 고른다": "New deck - choose a type (slides · sheet · page)",
+    "덱 - 누르면 바뀐다 · 끌거나 휠로 좌우 이동 · 오른쪽 클릭: 제목·복제·시작 덱·삭제": "Decks - click to switch · drag or wheel to scroll · right-click: title · duplicate · start deck · delete",
+    "서버가 AI(claude·codex)를 띄워 화면에서 보낸 요청을 처리합니다. 터미널 세션(Monitor)과 함께 쓸 수 없습니다.": "The server starts an AI (claude · codex) to handle requests sent from the editor. It cannot be used together with a terminal session (Monitor).",
+    "추천": "Recommended", "추천 - 새로 둘러보기": "Recommended - explore something new",
+    "또는 PPT 파일로 시작": "Or start from a PPT file", "PPT 파일 고르기…": "Choose a PPT file…", "(고르지 않음 - 시작용 내용으로 만든다)": "(none - create with starter content)",
+    "시트 테마": "Sheet theme", "기본 산출물": "Standard deliverable", "이 테마로 새 시트": "New sheet with this theme", "화면 설계서": "Screen design spec", "슬라이드 덱": "Slide deck",
+    "기존 시작용 내용": "Existing starter content", "기존 템플릿": "Existing templates", "시각 템플릿": "Visual template", "참고 덱": "Reference deck", "슬라이드 유형": "Slide types",
   });
   en.patterns.push(
+    [/^확인하지 않은 변경 (\d+)개$/, "$1 unreviewed change(s)"], [/^전체 (\d+)개$/, "All $1"], [/^더 보기 \(전체 (\d+)개\)$/, "More (all $1)"],
+    [/^추천 - (.+) 와 비슷한 색 \(점수 ([\d.]+)\)$/, "Recommended - colors similar to $1 (score $2)"],
+    [/^(.+) \((페이지|시트)\) · id (\S+) - 오른쪽 클릭: 제목·복제·시작 덱·삭제$/, (m, a, b, c) => `${a} (${b === "페이지" ? "page" : "sheet"}) · id ${c} - right-click: title · duplicate · start deck · delete`],
     [/^그 뒤 다른 창·AI 가 고친 (\d+)곳은 되돌리지 않았습니다\(밖의 변경은 변경 탭에서 되돌립니다\)$/, "Kept $1 later change(s) made in another window or by AI (undo those from the Changes tab)"],
     [/^굵게 \(Ctrl\+B\) - 섞임\(누르면 모두 굵게\)$/, "Bold (Ctrl+B) - mixed (click to make all bold)"],
   );
