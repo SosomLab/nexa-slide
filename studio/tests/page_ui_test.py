@@ -4495,7 +4495,10 @@ def main():
               st == 200 and data[:2] == b"PK" and r.get("name") == f"{title}.docx" and 'w:orient="landscape"' in xml and "headerReference" in xml,
               json.dumps({"st": st, "r": r, "bytes": len(data), "orient": 'w:orient="landscape"' in xml, "head": "headerReference" in xml}, ensure_ascii=False)[:400])
         st, r, _ = call("POST", f"/api/export/{pid}?pdf=1")
-        check("4 내보내기 API ?pdf=1 - Word 있으면 200 method word · 없으면 501 needPrint", (st == 200 and r.get("method") == "word" and str(r.get("url", "")).split("?")[0].endswith(".pdf")) or (st == 501 and r.get("needPrint")), json.dumps({"st": st, "r": r}, ensure_ascii=False)[:300])
+        if officeutil.office_ok():
+            check("4 내보내기 API ?pdf=1 - Word 있으면 200 method word · 없으면 501 needPrint", (st == 200 and r.get("method") == "word" and str(r.get("url", "")).split("?")[0].endswith(".pdf")) or (st == 501 and r.get("needPrint")), json.dumps({"st": st, "r": r}, ensure_ascii=False)[:300])
+        else:  # NO_OFFICE - 서버도 Word 를 띄우지 않고 Chrome 인쇄 길로(67a80d6 · DR-P26)
+            check("4 내보내기 API ?pdf=1(NO_OFFICE) - Word 대신 200 method chrome · PDF 파일(67a80d6)", st == 200 and r.get("method") == "chrome" and str(r.get("url", "")).split("?")[0].endswith(".pdf"), json.dumps({"st": st, "r": r}, ensure_ascii=False)[:300])
         NOTES.append(f"PDF 내보내기 응답 {st} · {json.dumps(r, ensure_ascii=False)[:160]}")
         # 토큰 글꼴이 DOCX styles.xml 에 - 제목(heading → title) 의 rFonts latin·ea
         try:
