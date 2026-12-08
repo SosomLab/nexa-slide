@@ -586,6 +586,11 @@
   function tableProps(cc, seg) {
     const { t, ri, ci, row, c, col } = cc, tot = t.cols.reduce((a, v) => a + v, 0) || 1, plain = tPlain(t), m = mergeTargets(t, ri, ci), id = esc(t.id);
     const nsel = pickedCells(t.id, c.id).length;
+    // 고른 칸들의 값이 서로 다르면 '섞임'(기준 칸 값을 보이지 않는다 - 세 화면 공통 방향 · DP-P68). 값을 고르면 전처럼 고른 칸 전부에 들어간다
+    const pcs = (() => { const want = new Set(pickedCells(t.id, c.id)), l = t.rows.flatMap((r) => r.cells.filter((x) => want.has(x.id))); return l.length ? l : [c]; })();
+    const mixed = (f) => pcs.some((x) => f(x) !== f(pcs[0])), mixTag = (k, on) => (on ? ` <span class="hint" data-mixed="${k}">섞임</span>` : "");
+    const fFill = (x) => x.fill || "", fVal = (x) => (x.valign === "middle" || x.valign === "bottom" ? x.valign : "top"), fPad = (x) => (typeof x.pad === "number" ? x.pad : "");
+    const mFill = mixed(fFill), mVal = mixed(fVal), mPad = mixed(fPad);
     const btn = (k, label, dis, title) => `<button class="chip sm" data-pt-act="${k}"${dis ? " disabled" : ""}${title ? ` title="${esc(title)}"` : ""}>${label}</button>`;
     const needPlain = plain ? "" : "합친 칸이 있는 표는 열을 넣거나 지울 수 없습니다(먼저 칸 나누기)";
     return `<div class="sec"><h3>표 <span class="hint">${t.rows.length}×${t.cols.length}</span></h3><div class="pp" data-pt="${id}">
@@ -611,9 +616,9 @@
         <label>정렬</label><div class="pseg"><button data-pt-act="sort-asc"${plain ? "" : " disabled"} title="이 열의 글로 행을 오름차순 정렬(머리글 행은 그대로)">오름차순</button><button data-pt-act="sort-desc"${plain ? "" : " disabled"} title="내림차순 정렬">내림차순</button></div>
         <div class="full">${btn("col-left", "왼쪽에 넣기")} ${btn("col-right", "오른쪽에 넣기")} ${btn("col-del", "지우기", t.cols.length < 2)}</div></div></div>
       <div class="sec"><h3>칸${nsel > 1 ? ` <span class="hint">${nsel}개 선택</span>` : ""}</h3><div class="pp" data-pt="${id}">
-        <label>채우기</label>${moreColor(seg("pt-fill", withNow(CELL_FILLS, c.fill || ""), c.fill || ""), "pt-fill", c.fill)}
-        <label>세로 맞춤</label>${seg("pt-valign", [["top", "위"], ["middle", "가운데"], ["bottom", "아래"]], c.valign === "middle" || c.valign === "bottom" ? c.valign : "top")}
-        <label>칸 여백(mm)</label><input type="number" min="0" max="10" step="0.5" data-ptn="cellpad" value="${typeof c.pad === "number" ? c.pad : ""}" placeholder="표와 같게" title="이 칸(고른 칸들)만의 여백 - 비우면 표의 칸 여백을 따른다">
+        <label>채우기${mixTag("fill", mFill)}</label>${moreColor(seg("pt-fill", withNow(CELL_FILLS, mFill ? "" : c.fill || ""), mFill ? null : c.fill || ""), "pt-fill", mFill ? "" : c.fill)}
+        <label>세로 맞춤${mixTag("valign", mVal)}</label>${seg("pt-valign", [["top", "위"], ["middle", "가운데"], ["bottom", "아래"]], mVal ? null : fVal(c))}
+        <label>칸 여백(mm)</label><input type="number" min="0" max="10" step="0.5" data-ptn="cellpad" value="${mPad ? "" : fPad(c)}" placeholder="${mPad ? "섞임" : "표와 같게"}"${mPad ? ' data-mixed="pad"' : ""} title="이 칸(고른 칸들)만의 여백 - 비우면 표의 칸 여백을 따른다">
         <label>테두리</label>${seg("pt-bd", [["clear", "기본"], ["box", "바깥 굵게"], ["bottom", "아래 굵게"], ["none", "없음"]], c.border ? "" : "clear")}
         <label>선 모양</label><div style="display:flex;gap:4px;align-items:center"><select data-ptb="w" title="선 굵기(pt)">${[0.5, 1, 1.5, 2.25, 3].map((v) => `<option value="${v}"${v === 1.5 ? " selected" : ""}>${v}pt</option>`).join("")}</select><input type="color" data-ptb="c" value="#333333" title="선 색" style="width:34px;padding:0"><select data-ptb="dash" title="선 종류"><option value="solid">실선</option><option value="dash">긴 점선</option><option value="dot">점선</option><option value="double">두 줄</option></select></div>
         <label>선 적용</label>${seg("pt-bdx", [["box", "바깥"], ["inner", "안쪽"], ["all", "모두"], ["top", "위"], ["bottom", "아래"], ["left", "왼쪽"], ["right", "오른쪽"]], "")}
