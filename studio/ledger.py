@@ -19,6 +19,7 @@ import datetime as dt
 import hashlib
 import json
 import os
+import re
 import sys
 import tempfile
 import time
@@ -92,6 +93,53 @@ def backup_name(hist_dir: Path, suffix=""):
                 pass
         t += dt.timedelta(microseconds=1)
     raise OSError("백업 이름을 잡지 못했다")
+
+
+HISTORY_KEEP = 50  # 덱마다 남기는 백업 수(-build · -ext · -raw 도 함께 센다 · 붙들어 둔 것은 따로)
+PIN_MAX = 30  # 붙들어 두는 백업의 상한(끝나지 않은 요청이 쌓여도 폴더가 끝없이 커지지 않게 - 넘으면 새 것부터 남긴다)
+
+
+def request_ts(rid):
+    """요청 id r<YYYYMMDDHHMMSS[mmm]>… 가 만들어진 때(초) | None."""
+    m = re.match(r"r(\d{14})(\d{0,3})", rid or "")
+    if not m:
+        return None
+    try:
+        return dt.datetime.strptime(m.group(1), "%Y%m%d%H%M%S").timestamp() + (int(m.group(2)) / 1000 if m.group(2) else 0)
+    except ValueError:
+        return None
+
+
+def pinned_backups(deck):
+    """상한으로 지우면 안 되는 백업 이름들 - 끝나지 않은 요청마다, 그 요청 뒤 사람(편집기)의 첫 저장 직전 백업.
+    AI 가 그 요청을 처리해 저장할 때 서버가 이 백업을 기준본으로 사람의 변경을 지킨다(server._guard_human 의 요청 기준). 편집 중에는 저장마다
+    백업이 하나씩 생겨 50개가 금방 차는데, 이것이 지워지면 더 늦은 백업이 기준본이 되어 그 사이 사람이 고친 것을 AI 가 다시 쓴 내용이 이긴다.
+    요청이 끝나면(done · rejected) 다음 정리 때 풀린다."""
+    try:
+        reqs = json.loads((DECKS / f"{deck}.requests.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return set()
+    ts = sorted({t for r in reqs if isinstance(r, dict) and r.get("status") not in ("done", "rejected")
+                 for t in [request_ts(r.get("id"))] if t is not None})
+    if not ts:
+        return set()
+    rows = [(_ts(e), e["before"]["backup"]) for e in read(deck)
+            if e.get("origin") == "editor" and e.get("kind") in ("change", "quiet") and (e.get("before") or {}).get("backup")]
+    pins = []
+    for t in ts:
+        name = next((b for s, b in rows if s > t), None)
+        if name and name not in pins:
+            pins.append(name)
+    return set(pins[-PIN_MAX:])
+
+
+def prune_backups(deck, keep=HISTORY_KEEP):
+    """오래된 백업을 지운다 - 붙들어 둔 것(pinned_backups)은 세지도 지우지도 않는다. 서버 · save_deck 이 같은 것을 쓴다."""
+    h = DECKS / ".history" / deck
+    pins = pinned_backups(deck)
+    files = [f for f in sorted(h.glob("*.json")) if f.name not in pins]
+    for old in files[:-keep]:
+        old.unlink(missing_ok=True)
 
 
 def atomic_write(path_: Path, text: str):

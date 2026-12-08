@@ -211,9 +211,7 @@ def direct(deck_id, deck, a):
             old_obj = json.loads(data.decode("utf-8"))
         except ValueError:
             old_obj = None
-        files = sorted(h.glob("*.json"))
-        for old in files[:-50]:
-            old.unlink(missing_ok=True)
+        ledger.prune_backups(deck_id)  # 서버와 같은 규칙 - 끝나지 않은 요청의 기준본은 남긴다
     deck["id"] = deck_id
     deck["updated"] = dt.datetime.now().isoformat(timespec="seconds")
     ledger.atomic_write(p, json.dumps(deck, ensure_ascii=False, indent=1))
