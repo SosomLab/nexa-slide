@@ -1233,9 +1233,7 @@
       // 채움 · 선 · 그림자는 공용 칸(NexaShape.rows - 페이지·시트의 도형 속성과 같은 이름 · 순서 · 컨트롤). 모서리(토큰) · 효과는 슬라이드 고유라 사이·뒤에 둔다. 회전은 위치·크기 절에(뒤집기와 함께)
       const sh = toShape(el), nsNo = ["rot", "radius", "lalpha", ...(hasStroke(el) ? [] : ["line"])];
       // 여러 개의 '섞임' - 공용 모형으로 옮긴 값끼리 견준다(잠긴 요소는 공용 칸이 고치지 않으니 뺀다 · 주 선택이 잠겼으면 판정 없음)
-      const shs = el.locked ? [] : mixPeers().filter((x) => !x.locked).map(toShape), shMix = (get) => shs.length > 1 && shs.some((s) => JSON.stringify(get(s)) !== JSON.stringify(get(shs[0])));
-      const lnOf = (s, k, d) => (s.line ? (s.line[k] === undefined ? d : s.line[k]) : null);
-      const nsMixed = [["fill", (s) => s.fill || ""], ["dash", (s) => (s.line === null ? "none" : s.line.dash || "solid")], ["lc", (s) => lnOf(s, "c", "")], ["lw", (s) => lnOf(s, "w", 1)], ["shadow", (s) => s.shadow || ""]].filter(([, g]) => shMix(g)).map(([k]) => k);
+      const nsMixed = el.locked ? [] : NexaShape.mixedOf(mixPeers().filter((x) => !x.locked).map(toShape));  // 공용 판정(페이지 · 시트와 같은 것)
       h += `<div class="sec"><h3>면·테두리</h3><div class="pp" data-nsp="1">${NexaShape.rows(sh, { unit: "px", lwUnit: "px", no: [...nsNo, "shadow"], mixed: nsMixed })}
         ${el.type !== "ellipse" && el.type !== "pill" && el.type !== "shape" ? `<label>모서리</label><select data-k="radius"${mixedKey(el, "radius") ? ' data-mixed="radius"' : ""}>${mixedKey(el, "radius") ? MIX_OPT : ""}${["", "r-s", "r-m", "r-l", "r-full"].map((r) => `<option value="${r}"${(el.radius || "") === r && !mixedKey(el, "radius") ? " selected" : ""}>${r || "없음"}</option>`).join("")}${typeof el.radius === "number" && !mixedKey(el, "radius") ? `<option selected value="${el.radius}">${el.radius}px</option>` : ""}</select>` : ""}
         ${NexaShape.rows(sh, { unit: "px", only: ["shadow"], mixed: nsMixed })}</div>
