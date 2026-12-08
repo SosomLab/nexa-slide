@@ -164,7 +164,7 @@
   }
   function onPropsClick(e) {
     const x = X(), b = e.target.closest("button"); if (!b || !$("#sp-props").contains(b)) return;
-    if (b.dataset.t) { const o = N().effCell(x.sheet().cells[x.key(N().S.cur.r, N().S.cur.c)]); return setPatch({ [b.dataset.t]: o[b.dataset.t] ? undefined : true }); }
+    if (b.dataset.t) return setPatch({ [b.dataset.t]: x.toggleOn(b.dataset.t) ? true : undefined });  // 엑셀과 같게 - 하나라도 꺼져 있으면 켠다(도구줄·단축키와 같은 판정)
     if (b.dataset.a !== undefined) return setPatch({ [b.dataset.a]: b.dataset.v || undefined });
     if (b.dataset.clr) return setPatch({ [b.dataset.clr]: undefined });
     if (b.dataset.colorpickP && window.NexaColor) {  // 공용 색 고르기 창(도구줄의 글자색·배경과 같은 창) - 고른 값은 옆의 색 칸을 고친 것과 같은 길로
