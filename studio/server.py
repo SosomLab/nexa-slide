@@ -2840,7 +2840,7 @@ class H(BaseHTTPRequestHandler):
             pdf, err = OUT / f"{i}.pdf", []
             pdf.unlink(missing_ok=True)
             pwsh = shutil.which("pwsh") or shutil.which("powershell")
-            if os.name == "nt" and pwsh and (q.get("via") or [""])[0] != "chrome":
+            if os.name == "nt" and pwsh and (q.get("via") or [""])[0] != "chrome" and not _no_office():
                 code, log2 = run([pwsh, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(STUDIO / "render_docx.ps1"), "-Docx", str(f), "-Pdf", str(pdf)], 300)
                 if code == 0 and pdf.exists():
                     m = re.search(r"^pages (\d+)$", log2, re.M)
@@ -2904,7 +2904,7 @@ class H(BaseHTTPRequestHandler):
         import shutil
         err = []
         pwsh = shutil.which("pwsh") or shutil.which("powershell")
-        if os.name == "nt" and pwsh and not layout:
+        if os.name == "nt" and pwsh and not layout and not _no_office():
             code, log = run([pwsh, "-NoProfile", "-File", str(STUDIO / "render_pptx.ps1"), "-Pptx", str(pptx), "-OutDir", str(OUT / i), "-Pdf", str(pdf), "-NoPng"], 300)
             if code == 0 and pdf.exists():
                 return "powerpoint", ""
@@ -3122,6 +3122,8 @@ class H(BaseHTTPRequestHandler):
             ps = shutil.which("pwsh") or shutil.which("powershell")
             if not ps:
                 return self.send_json({"ok": False, "error": "PowerShell 없음"}, 500)
+            if _no_office():
+                return self.send_json({"ok": False, "error": "Office 를 띄우지 않는 설정(NEXA_SLIDE_NO_OFFICE=1)", "noOffice": True}, 503)
             code, log2 = run([ps, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(STUDIO / "render_pptx.ps1"),
                               "-Pptx", str(OUT / f"{i}.pptx"), "-OutDir", str(OUT / i)], 300)
             if code != 0:
@@ -3197,6 +3199,12 @@ def _bind(port, auto):
         pass
     sys.exit(f"포트 {port} 를 쓸 수 없다{other}. 다른 포트: --port <N>, 빈 포트 자동: --port auto, "
              f"또는 nexa-slide.json 의 \"port\" 를 바꾼다")
+
+
+def _no_office():
+    """NEXA_SLIDE_NO_OFFICE=1 - Word·Excel·PowerPoint 를 띄우지 않는다(시험·무인 세션이 사용자 화면·PC 를 건드리지 않게 - DR-P26).
+    PDF 내보내기는 Chrome 인쇄 길로, PowerPoint 렌더는 503. XLSX 가져오기는 sheet_theme 가 같은 변수를 본다."""
+    return os.environ.get("NEXA_SLIDE_NO_OFFICE") == "1"
 
 
 def main():
