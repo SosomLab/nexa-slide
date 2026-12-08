@@ -726,10 +726,12 @@
         <button class="ib" data-f="sizePreset" title="크기 프리셋">▾</button><span class="pt" title="PowerPoint 글자 크기">${+(sz * 0.75).toFixed(2)}pt</span>`;
       if (TEXTY.has(t) || t === "bullets") h += `<button class="ib" data-f="color" title="글자색 - ${esc(el.color || "기본")}"><b style="text-decoration:underline;text-decoration-color:${swatch(el.color || "on-surface")};text-decoration-thickness:3px">A</b></button>`;
       if (TEXTY.has(t)) {
-        const bold = el.bold === undefined ? t === "pill" : !!el.bold;
-        h += `${vsep}<button class="ib${bold ? " on" : ""}" data-f="bold" title="굵게 (Ctrl+B)"><b>B</b></button>`;
-        const al = el.align || (t === "pill" || t === "ellipse" || t === "shape" ? "center" : "left");
-        h += vsep + [["left", "⯇≡", "왼쪽"], ["center", "≡", "가운데"], ["right", "≡⯈", "오른쪽"]].map(([k, i, tt]) => `<button class="ib${al === k ? " on" : ""}" data-f="align" data-v="${k}" title="${tt} 정렬">${i}</button>`).join("");
+        const alOf = (x) => x.align || (x.type === "pill" || x.type === "ellipse" || x.type === "shape" ? "center" : "left");
+        const mxB = mixedBy(boldOf), mxA = mixedBy(alOf), mxAttr = (m) => (m ? ' data-mixed="1"' : "");  // 여러 요소의 값이 다르면 켜짐 없이(속성 패널과 같은 판정 - DP-P71)
+        const bold = boldOf(el) && !mxB;
+        h += `${vsep}<button class="ib${bold ? " on" : ""}" data-f="bold"${mxAttr(mxB)} title="굵게 (Ctrl+B)${mxB ? " - 섞임(누르면 모두 굵게)" : ""}"><b>B</b></button>`;
+        const al = mxA ? "" : alOf(el);
+        h += vsep + [["left", "⯇≡", "왼쪽"], ["center", "≡", "가운데"], ["right", "≡⯈", "오른쪽"]].map(([k, i, tt]) => `<button class="ib${al === k ? " on" : ""}" data-f="align" data-v="${k}"${mxAttr(mxA)} title="${tt} 정렬">${i}</button>`).join("");
         h += `<button class="ib" data-f="spacing" title="줄 간격·세로 정렬">↕ ▾</button>`;
         if (t === "text") h += `<button class="ib" data-f="conv" data-v="bullets" title="글머리 목록으로 바꾸기 - 줄마다 항목(앞에 공백 두 칸 = 하위 항목, 글 앞의 번호·기호는 자동 감지)">≡</button>`;
       }
@@ -948,7 +950,7 @@
     if (f === "color") palette(t, el.color, false, (c) => mutate((x) => { x.color = c; }, hasColor));
     if (f === "fill") palette(t, el.fill, true, (c) => mutate((x) => { if (c) x.fill = c; else delete x.fill; }, hasFill));
     if (f === "stroke") palette(t, el.stroke, true, (c) => mutate((x) => { if (c) x.stroke = c; else delete x.stroke; }, hasStroke));
-    if (f === "bold") { const on = !(el.bold === undefined ? el.type === "pill" : !!el.bold); mutate((x) => { x.bold = on; }, (x) => TEXTY.has(x.type)); }  // 주 선택 기준으로 모두 같은 값
+    if (f === "bold") { const on = !selEls().filter((x) => TEXTY.has(x.type)).every(boldOf); mutate((x) => { x.bold = on; }, (x) => TEXTY.has(x.type)); }  // 엑셀 방식(DR-P24 와 같게) - 하나라도 보통이면 모두 굵게, 전부 굵을 때만 끈다
     if (f === "align") mutate((x) => { x.align = t.dataset.v; }, (x) => TEXTY.has(x.type));
     if (f === "spacing") {
       const lh = el.lineHeight || (el.type === "text" ? 1.4 : 1.2), va = el.valign || (el.type === "text" ? "top" : "middle");
@@ -1113,14 +1115,22 @@
     if (!found && cur) h += `<option value="${esc(cur)}" selected>${esc(cur)} (직접)</option>`;
     return h;
   }
+  /** 여러 요소를 골랐을 때의 '섞임' 판정(DP-P71) - 주 선택과 같은 종류인 요소들(속성 칸이 함께 고치는 대상)의 값이 서로 다른가.
+   *  get(x) = 견줄 값(기본값까지 채운 것). 하나만 골랐으면 늘 false. 페이지 표 칸(DP-P68)·시트 범위(DP-P69)와 같은 표시: '섞임' 글자 · 켜짐 없음 · data-mixed */
+  const mixPeers = () => { const el = selEl(); return el && isMulti() ? selEls().filter((x) => x.type === el.type) : []; };
+  const mixedBy = (get) => { const p = mixPeers(); if (p.length < 2) return false; const a = JSON.stringify(get(p[0])); return p.some((x) => JSON.stringify(get(x)) !== a); };
+  const mixedKey = (el, key, dflt) => el === selEl() && mixedBy((x) => (x[key] == null || x[key] === "" ? (dflt === undefined ? "" : dflt) : x[key]));  // 가짜 객체(표 스타일 등)를 넘긴 칸은 판정하지 않는다
+  const mixTag = (key) => ` <span class="hint" data-mixed="${key}">섞임</span>`;
+  const boldOf = (x) => (x.bold === undefined ? x.type === "pill" : !!x.bold);
+  const MIX_OPT = '<option value="__mix" selected disabled hidden>섞임</option>';
   function colorRow(label, key, el, allowNone) {
-    const v = el[key] || "", obj = typeof v === "object";  // 객체 = 그라데이션·투명도(요소 JSON 에서 고침) - 고르면 단색으로 바뀜
-    return `<div class="row"><label>${label}</label><span class="sw" style="background:${swatch(v)}"></span><select class="colorSel" data-k="${key}" data-kind="color">${obj ? `<option value="" selected disabled>${esc(fillLabel(v))}</option>` : ""}${colorOptions(obj ? "" : v, allowNone)}</select><button type="button" class="chip sm" data-colorpick="1" title="다른 색 고르기(테마 색 · 표준 색 · 직접 고르기)">색…</button></div>`;
+    const m = mixedKey(el, key), v = m ? "" : el[key] || "", obj = typeof v === "object";  // 객체 = 그라데이션·투명도(요소 JSON 에서 고침) - 고르면 단색으로 바뀜
+    return `<div class="row"><label>${label}</label><span class="sw" style="background:${m ? "transparent" : swatch(v)}"></span><select class="colorSel" data-k="${key}" data-kind="color"${m ? ` data-mixed="${key}"` : ""}>${m ? MIX_OPT : ""}${obj ? `<option value="" selected disabled>${esc(fillLabel(v))}</option>` : ""}${colorOptions(obj ? "" : v, allowNone)}</select><button type="button" class="chip sm" data-colorpick="1" title="다른 색 고르기(테마 색 · 표준 색 · 직접 고르기)">색…</button></div>`;
   }
-  const num = (label, key, el, step = 1) => `<div class="row"><label>${label}</label><input type="number" step="${step}" data-k="${key}" value="${el[key] == null ? "" : el[key]}"></div>`;
+  const num = (label, key, el, step = 1) => { const m = mixedKey(el, key); return `<div class="row"><label>${label}</label><input type="number" step="${step}" data-k="${key}" value="${m || el[key] == null ? "" : el[key]}"${m ? ` placeholder="섞임" data-mixed="${key}"` : ""}></div>`; };
   function seg(label, key, el, opts, dflt) {
-    const v = el[key] || dflt;
-    return `<div class="row"><label>${label}</label><span class="seg" data-k="${key}">${opts.map(([k, t]) => `<button data-v="${k}" class="${k === v ? "on" : ""}">${t}</button>`).join("")}</span></div>`;
+    const v = el[key] || dflt, m = mixedKey(el, key, dflt);
+    return `<div class="row"><label>${label}${m ? mixTag(key) : ""}</label><span class="seg" data-k="${key}">${opts.map(([k, t]) => `<button data-v="${k}" class="${k === v && !m ? "on" : ""}">${t}</button>`).join("")}</span></div>`;
   }
   function elLabel(e) {
     const t = e.text || (e.items && (typeof e.items[0] === "string" ? e.items[0] : e.items[0] && e.items[0].text)) || e.src || "";
@@ -1202,7 +1212,7 @@
     }
     let h = `<div class="sec"><div class="elhead"><span class="ty">${esc(TYPE_KO[el.type] || el.type)}</span><span class="id">${esc(el.id)}</span><label class="switch" title="잠금 - 끌기·삭제 막기"><input type="checkbox" data-k="locked" ${el.locked ? "checked" : ""}><span class="track"></span>잠금</label></div>`;
     if (isMulti()) { const n = selIds().length, same = selEls().filter((x) => x.type === el.type).length;
-      h += `<div class="hint multi-hint"><b>${n}개 선택</b> - 아래 값은 주 선택(${esc(el.id)}) 기준. 고치면 같은 종류 ${same}개에 함께 적용(위치·크기는 선이 아닌 모든 요소, 잠금은 전체, 글자 내용은 주 선택만).</div>`; }
+      h += `<div class="hint multi-hint"><b>${n}개 선택</b> - 아래 값은 주 선택(${esc(el.id)}) 기준(같은 종류끼리 값이 다른 칸은 '섞임'). 고치면 같은 종류 ${same}개에 함께 적용(위치·크기는 선이 아닌 모든 요소, 잠금은 전체, 글자 내용은 주 선택만).</div>`; }
     const grid = (keys) => `<div class="xywh">${keys.map((k) => `<div class="f"><label>${k}</label><input type="number" data-k="${k}" value="${el[k]}" title="${k} (px)"></div>`).join("")}</div>`;
     h += `<h3>위치·크기 <span class="hint">px · 슬라이드 1280×720</span></h3>${grid(isLine(el) ? ["x1", "y1", "x2", "y2"] : ["x", "y", "w", "h"])}
       ${!isLine(el) ? `<div class="row" style="margin-top:6px"><label>링크</label><input type="text" data-k="link" value="${esc(el.link || "")}" placeholder="https://… · #3(슬라이드 번호) · #s07(슬라이드 id)" title="발표 화면에서 누르면 이동(새 탭 또는 슬라이드). PPTX 도 같은 링크"></div>` : ""}
@@ -1210,7 +1220,7 @@
       <h3 style="margin-top:10px">순서</h3><div class="zrow"><button class="pbtn" data-z="back" title="맨 뒤로 보내기 (Alt+Ctrl+[)">⇊ 맨 뒤</button><button class="pbtn" data-z="bwd" title="뒤로 보내기 (Ctrl+[)">↓ 뒤로</button><button class="pbtn" data-z="fwd" title="앞으로 가져오기 (Ctrl+])">↑ 앞으로</button><button class="pbtn" data-z="front" title="맨 앞으로 가져오기 (Alt+Ctrl+])">⇈ 맨 앞</button></div></div>`;
     if (TEXTY.has(el.type)) {
       h += `${el.type === "text" ? `<div class="row" style="margin:0 0 6px"><button class="chip sm" data-conv="bullets" title="줄마다 항목인 글머리 목록으로 바꿉니다(앞에 공백 두 칸 = 하위 항목, 글 앞의 번호·기호는 자동 감지)">≡ 글머리 목록으로 바꾸기</button></div>` : ""}<div class="sec"><h3>글자 <span class="hint" style="cursor:help" title="인라인 표기(겹쳐 쓸 수 있다): **굵게** · ==강조== · [[토큰|색]] · __밑줄__ · *기울임* · ~~취소~~ · ^{위}_{아래} · [[bg:토큰|형광]] · [[link:url|글]]·[[link:#3|글]] · {page}">**굵게** · ==강조== · [[토큰|색]] … ⓘ</span></h3><textarea data-k="text" style="min-height:70px;font-family:var(--font);font-size:13px">${esc(el.text || "")}</textarea>
-        <div class="row"><label>크기</label><input type="number" step="1" data-k="size" value="${el.size == null ? "" : el.size}" title="px (PPT = px × 0.75 pt)"><span class="hint" style="margin:0">px</span><span class="seg" data-k="bold" style="margin-left:auto"><button data-v="0" class="${(el.bold === undefined ? el.type === "pill" : el.bold) ? "" : "on"}">보통</button><button data-v="1" class="${(el.bold === undefined ? el.type === "pill" : el.bold) ? "on" : ""}" style="font-weight:700">굵게</button></span></div>
+        <div class="row"><label>크기</label><input type="number" step="1" data-k="size" value="${mixedKey(el, "size") || el.size == null ? "" : el.size}"${mixedKey(el, "size") ? ' placeholder="섞임" data-mixed="size"' : ""} title="px (PPT = px × 0.75 pt)"><span class="hint" style="margin:0">px</span>${mixedBy(boldOf) ? mixTag("bold") : ""}<span class="seg" data-k="bold" style="margin-left:auto"><button data-v="0" class="${boldOf(el) || mixedBy(boldOf) ? "" : "on"}">보통</button><button data-v="1" class="${boldOf(el) && !mixedBy(boldOf) ? "on" : ""}" style="font-weight:700">굵게</button></span></div>
         ${seg("정렬", "align", el, [["left", "⇤ 왼쪽"], ["center", "↔ 가운데"], ["right", "⇥ 오른쪽"]], el.type === "pill" || el.type === "ellipse" ? "center" : "left")}
         ${seg("세로", "valign", el, [["top", "⤒ 위"], ["middle", "↕ 가운데"], ["bottom", "⤓ 아래"]], el.type === "text" ? "top" : "middle")}
         ${num("줄 높이", "lineHeight", el, 0.05)}${colorRow("글자색", "color", el)}
@@ -1355,6 +1365,7 @@
     if (t.dataset.slide === "hidden") { snapshot(); if (t.checked) s.hidden = true; else delete s.hidden; afterChange(true); return; }
     if (t.dataset.deckfont) { snapshot(); if (t.value) S.deck.fontPreset = t.value; else delete S.deck.fontPreset; Render.setDeckFonts(S.deck.fontPreset); afterChange(true); return; }  // 덱 전체
     if (!el || t.id === "elJson") return;
+    if (t.dataset.mixed != null && t.tagName === "INPUT" && t.value === "") return;  // '섞임'으로 비워 둔 칸을 건드리지 않고 나감 - 고른 요소들의 값을 지우지 않는다(목록의 '(없음)'은 고른 것이라 그대로 적용)
     if (t.dataset.linenosw && el) { const on = t.checked; mutate((x) => { if (on) delete x.lineNo; else x.lineNo = false; }, (x) => x.type === "code"); return; }
     if (t.dataset.langtag) { LS.set("langTag", t.checked ? "1" : "0"); renderMarks(); return; }
     if (t.dataset.lang) {  // 언어 - 목록의 이름·별칭으로. 고른 코드 요소 모두
@@ -3001,7 +3012,7 @@
     if (ctrl && kl === "c" && selEl()) { S.clip = selEls().map(clone); toast(`요소 ${S.clip.length}개 복사`); return; }
     if (ctrl && kl === "x" && selEl() && selEls().some((x) => !x.locked)) { S.clip = selEls().filter((x) => !x.locked).map(clone); delEl(); return; }
     if (ctrl && kl === "v" && S.clip) { e.preventDefault(); dupEl(S.clip); return; }
-    if (ctrl && kl === "b" && selEl() && TEXTY.has(selEl().type)) { e.preventDefault(); mutate((x) => { const cur = x.bold === undefined ? x.type === "pill" : !!x.bold; x.bold = !cur; }); return; }
+    if (ctrl && kl === "b" && selEl() && TEXTY.has(selEl().type)) { e.preventDefault(); const on = !selEls().filter((x) => TEXTY.has(x.type)).every(boldOf); mutate((x) => { x.bold = on; }, (x) => TEXTY.has(x.type)); return; }  // 서식 줄 굵게와 같은 규칙(하나라도 보통이면 모두 굵게)
     { const kc = NexaObjects.keyCmd(e); if (kc && kc.cmd === "order") { e.preventDefault(); zorder(kc.how); return; } }  // 순서 키는 공용(페이지 · 시트 개체와 같은 판정 - 자판 배열과 무관)
     if (k === "PageDown") { goSlide(S.cur + 1); e.preventDefault(); return; }
     if (k === "PageUp") { goSlide(S.cur - 1); e.preventDefault(); return; }
@@ -3237,7 +3248,7 @@
       const b = e.target.closest("[data-colorpick]"); if (!b || !window.NexaColor) return;
       const sel = b.parentNode.querySelector("select.colorSel"); if (!sel) return;
       NexaColor.open(b, {
-        value: sel.value, groups: (S.tokens && S.tokens.groups) || {}, color: (c) => Render.color(c), noneLabel: "없음", allowNone: [...sel.options].some((o) => o.value === "" && !o.disabled),
+        value: sel.value === "__mix" ? "" : sel.value, groups: (S.tokens && S.tokens.groups) || {}, color: (c) => Render.color(c), noneLabel: "없음", allowNone: [...sel.options].some((o) => o.value === "" && !o.disabled),
         onPick: (v) => {
           if (!sel.isConnected) return; const val = v || "";
           if (![...sel.options].some((o) => o.value === val)) { const o = document.createElement("option"); o.value = val; o.textContent = val + " (직접)"; sel.appendChild(o); }
