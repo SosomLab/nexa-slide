@@ -51,6 +51,12 @@ def fixture():
         "richtest": {"title": "글 편집", "slides": [{"id": "s1", "elements": [{"id": "e01", "type": "text", "x": 60, "y": 60, "w": 700, "h": 120, "text": "보통 **굵게** 뒤\n둘째 [[s1|색]] 줄", "size": 20},
                                                                        {"id": "e02", "type": "rect", "x": 60, "y": 260, "w": 300, "h": 100, "text": "상자", "fill": "surface-container"},
                                                                        {"id": "e03", "type": "table", "x": 60, "y": 420, "w": 500, "h": 100, "rows": [["**굵은** 칸", "b"], ["c", "d"]], "colW": [1, 1], "size": 16}]}]},  # richedit_test - 표기 글을 보이는 서식으로 고친다(PG-108)
+        "slidemixtest": {"title": "섞임", "slides": [{"id": "s1", "elements": [  # slidemix_test - 여러 요소 섞임(DP-P71 · P72 · 28954c7)
+            {"id": "e1", "type": "text", "x": 60, "y": 60, "w": 400, "h": 60, "text": "굵은 글", "size": 30, "bold": True, "align": "center", "color": "#C00000"},
+            {"id": "e2", "type": "text", "x": 100, "y": 160, "w": 400, "h": 60, "text": "보통 글", "size": 20},
+            {"id": "r1", "type": "rect", "x": 60, "y": 300, "w": 200, "h": 100, "fill": "#FFFFFF", "stroke": "#333333", "strokeWidth": 2, "shadow": True},
+            {"id": "r2", "type": "rect", "x": 300, "y": 300, "w": 200, "h": 100, "fill": "#EEEEEE"},
+            {"id": "r3", "type": "rect", "x": 540, "y": 300, "w": 200, "h": 100, "fill": "#CCCCCC", "locked": True}]}]},
         "grptest": {"title": "묶음", "slides": [{"id": "s1", "elements": [{"id": "e01", "type": "text", "x": 60, "y": 60, "w": 400, "h": 60, "text": "글", "size": 20}, {"id": "e02", "type": "rect", "x": 60, "y": 200, "w": 300, "h": 100, "fill": "surface-container"}]}]},
         "shapetest": {"title": "도형", "slides": [{"id": "s1", "elements": [{"id": f"e{i + 1:02d}", "type": "shape", "shape": n, "x": 40 + (i % 7) * 170, "y": 40 + (i // 7) * 165, "w": 150, "h": 110, "text": "가", "size": 14, "fill": "primary-container"} for i, n in enumerate(SHAPES)]}]},
         "fxtest": {"title": "효과", "slides": [{"id": "s1", "elements": [
