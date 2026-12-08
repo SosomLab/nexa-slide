@@ -2564,8 +2564,12 @@ class H(BaseHTTPRequestHandler):
 
     # ---------- 요청 메모 ----------
     def _reqs(self, i):
-        p = req_path(i)
-        return json.loads(p.read_text(encoding="utf-8")) if p.exists() else []
+        # 요청 파일은 이 서버(POST)와 AI 세션(request_status · 직접 쓰기)이 os.replace 로 바꿔 쓴다 - Windows 는 그 순간 열면 PermissionError(→ 500) 라 잠깐 다시 읽는다(procutil.read_json)
+        import procutil
+        try:
+            return procutil.read_json(req_path(i))
+        except FileNotFoundError:
+            return []
 
     def api_get_requests(self, i, q):
         self.send_json(self._reqs(i))

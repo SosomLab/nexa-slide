@@ -1974,10 +1974,16 @@
     document.addEventListener("pointerdown", down, true); document.addEventListener("mousedown", down, true);
   }
   /** 도형의 모양 속성 칸(채움 · 선 · 회전 · 모서리 · 그림자)과 그림 개체의 테두리 · 그림자 칸 - 칸과 규칙은 공용(nexa-shape.js - 시트 도형 · 그림과 같은 것). 여기는 저장만(둘 다 data-po) */
+  /** 모양 칸이 함께 고치는 개체들 - 주 선택(id)과 같이 고른 것 가운데 같은 무리(도형·글 상자끼리 / 선·화살표끼리). 그림이거나 혼자 골랐으면 그것 하나 */
+  function shapePeers(id) {
+    const o = objAt(id), sel = OBJ ? OBJ.selection() : [], lined = (x) => x.shape === "line" || x.shape === "arrow";
+    if (!o || o.type === "image" || !sel.includes(id)) return o ? [o] : [];
+    return sel.map(objAt).filter((x) => x && x.type !== "image" && lined(x) === lined(o));
+  }
   function bindShapeProps() {
     NexaShape.bind($("#side"), {
       target: (el) => { const po = el.closest("[data-po]"); return po ? po.dataset.po : null; },
-      set: (id, fn) => { changeObj(id, fn); renderProps(true); },
+      set: (id, fn) => { const ids = shapePeers(id).map((x) => x.id); if (ids.length > 1) changeObjs(ids, fn); else changeObj(id, fn); renderProps(true); },  // 여럿 고른 도형·글 상자는 같은 무리 모두(실행 취소 한 단계 - DP-P73)
       color: (c) => ctx.color(c), groups: (k) => (k === "lc" ? { "테마 색": ["accent", "ink", "muted"] } : {}),
       shapeGroups: SHAPE_GROUPS,  // 도형 바꾸기(모양 칸) - 무리는 위 SHAPE_GROUPS · 실행 취소 한 단계(changeObj)
     });
@@ -2137,10 +2143,11 @@
         <div class="full hint">끌어서 옮기고 모서리로 크기를 바꿉니다(비율 유지 · Shift 로 풀기). 글 뒤의 그림은 Alt+누르기로 고릅니다.</div></div></div>`;
     } else if (o) {
       const closed = ["rect", "round", "ellipse"].includes(o.shape), name = (SHAPES.find((x) => x[0] === o.shape) || [])[1] || o.shape, ln = o.line === null ? null : o.line || {};
-      h += `<div class="sec"><h3>${Array.isArray(o.blocks) ? "글 상자 · " : "도형 · "}${esc(name)}</h3><div class="pp" data-po="${esc(o.id)}">
+      const peers = shapePeers(o.id);  // 여럿이면 모양 칸은 같은 무리 모두에 - 값이 다른 칸은 '섞임'
+      h += `<div class="sec"><h3>${Array.isArray(o.blocks) ? "글 상자 · " : "도형 · "}${esc(name)}</h3>${peers.length > 1 ? `<div class="hint multi-hint" style="margin-bottom:6px"><b>${peers.length}개 선택</b> - 채움 · 선 · 그림자 등 모양 칸은 고른 ${peers.length}개에 함께 적용(값이 다른 칸은 '섞임'). 위치 · 크기 · 순서는 처음 고른 것만.</div>` : ""}<div class="pp" data-po="${esc(o.id)}">
         <label>가로 위치</label>${num("x", r1(o.x))}<label>세로 위치</label>${num("y", r1(o.y))}<label>너비</label>${num("w", r1(o.w))}<label>높이</label>${num("h", r1(o.h))}
         <label>기준</label><div>${o.rel === "para" ? "문단(문단을 따라 움직임)" : "쪽"} <span class="hint">· mm</span></div>
-        ${NexaShape.rows(o, { unit: "mm", tokens: [["accent", "강조"]], shape: SHAPES, shapeGroups: SHAPE_GROUPS })}
+        ${NexaShape.rows(o, { unit: "mm", tokens: [["accent", "강조"]], shape: SHAPES, shapeGroups: SHAPE_GROUPS, mixed: NexaShape.mixedOf(peers) })}
         <label>순서</label>${seg("po-z", [["", "글 앞"], ["behind", "글 뒤"]], o.z === "behind" ? "behind" : "")}
         <div class="full"><button class="chip sm" data-po-more="1">더 보기(메뉴)…</button> <button class="chip sm" data-po-del="1">지우기</button></div></div></div>`;
     } else if (pb && pb.type === "image") {

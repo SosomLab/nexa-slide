@@ -20,6 +20,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common import DECKS, running_server, safe_id  # noqa: E402
+import procutil  # noqa: E402
 import requests_core as rc  # noqa: E402
 
 STATUSES = ("working", "done", "open")  # 편집기가 아는 상태(nexa-requests.js ST) 가운데 세션이 쓰는 것
@@ -53,7 +54,7 @@ def via_server(deck, payload):
 
 
 def direct(path, rid, status, reply):
-    items = json.loads(path.read_text(encoding="utf-8"))
+    items = procutil.read_json(path)
     if not isinstance(items, list):
         raise ValueError("요청 파일 형식이 다르다(배열이 아님)")
     for q in items:
@@ -93,7 +94,7 @@ def main():
     if not path.is_file():
         sys.exit(f"오류: 요청 파일이 없다: {path}")
     try:
-        before = json.loads(path.read_text(encoding="utf-8"))
+        before = procutil.read_json(path)
     except (OSError, ValueError) as e:
         sys.exit(f"오류: 요청 파일을 읽지 못했다: {e}")
     cur = next((q for q in before if isinstance(q, dict) and q.get("id") == a.id), None) if isinstance(before, list) else None

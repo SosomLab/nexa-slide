@@ -59,6 +59,11 @@
         <label>틀 고정</label><span class="hint">${sh.freeze ? esc(sh.freeze) + " 왼쪽 위" : "없음"}</span>
         <label>그림</label><span class="hint">${(sh.drawings || []).length}개 - 누르면 고른다</span></div></div>`;
   }
+  /** 여럿 고른 것이 모양 칸을 같이 쓸 수 있나 - 모두 도형이고 같은 무리(닫힌 도형끼리 / 선·화살표끼리). 그러면 채움 · 선 · 그림자 칸을 보이고 모두에 적용한다(DP-P73) */
+  function shapeGroup(list) {
+    const lined = (d) => d.shape === "line" || d.shape === "arrow";
+    return list.length > 1 && list.every(([, d]) => d.type === "shape" && lined(d) === lined(list[0][1]));
+  }
   function drawPropsHtml() {
     const x = X(), list = selDraws();
     const ord = `<div class="pseg"><button data-z="back" title="맨 뒤로">⇊ 맨 뒤</button><button data-z="bwd" title="뒤로">↓ 뒤로</button><button data-z="fwd" title="앞으로">↑ 앞으로</button><button data-z="front" title="맨 앞으로">⇈ 맨 앞</button></div>`;
@@ -67,6 +72,7 @@
       const word = new Set(list.map(([, d]) => d.type === "shape")).size > 1 ? "그림·도형" : list[0][1].type === "shape" ? "도형" : "그림";
       return `<div class="sec"><h3>${word} ${list.length}개</h3><div class="hint" style="margin-bottom:8px">${list.map(([id]) => `<code>${esc(id)}</code>`).join(" · ")}</div><div class="pp">
           <label>크기</label><div class="two"><input type="number" min="8" data-d="w" value="${esc(same("w"))}" placeholder="너비"><span>×</span><input type="number" min="8" data-d="h" value="${esc(same("h"))}" placeholder="높이"></div>
+          ${shapeGroup(list) ? NexaShape.rows(list[0][1], { unit: "px", no: ["rot", "radius", "falpha", "lalpha"], mixed: NexaShape.mixedOf(list.map(([, d]) => d)) }) : ""}
           <label>순서</label>${ord}</div>
         <div class="row" style="margin-top:10px;gap:6px;flex-wrap:wrap"><button class="chip sm" data-da="req">고른 ${list.length}개에 요청</button><span style="flex:1"></span><button class="chip sm" data-da="del">지우기</button></div></div>`;
     }
@@ -367,7 +373,7 @@
     pp.addEventListener("change", onPropsChange);
     // 도형의 모양 속성 칸(채움 · 선 · 회전 · 모서리 · 그림자)과 그림의 테두리 · 그림자 칸 - 칸과 규칙은 공용(nexa-shape.js - 페이지 도형 · 그림 개체와 같은 것). 여기는 저장만(고른 도형·그림 하나 · 실행 취소 한 단계)
     NexaShape.bind(pp, {
-      target: () => { const l = selDraws(); return l.length === 1 && (l[0][1].type === "shape" || NexaShape.canBorder(l[0][1])) ? l[0][0] : null; },
+      target: () => { const l = selDraws(); return (l.length === 1 && (l[0][1].type === "shape" || NexaShape.canBorder(l[0][1]))) || shapeGroup(l) ? l[0][0] : null; },  // 여럿 = 같은 무리 도형 - set(drawEdit)이 고른 것 모두에 적용
       set: (id, fn) => drawEdit((d) => { const n = fn(d); for (const k of Object.keys(d)) delete d[k]; Object.assign(d, n); }),
     });
     pp.addEventListener("click", onPropsClick);
