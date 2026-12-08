@@ -47,6 +47,7 @@
 - quick = 바뀐 `.py` 컴파일(경고도 실패) · 바뀐 `.js` `node --check` · `check_parity -W example` · run_all 의 브라우저 없는 빠른 묶음. full = 앞의 셋 + run_all 기본 묶음 전체 + `engine_regress`.
 - 회귀의 뜻: 기능 추가가 아니면 run_all 통과 · 슬라이드·시트 동작 같음 · PPTX 슬라이드 XML 같음. 공용화(A1)는 동작을 바꾸지 않는다.
 - **브라우저(헤드리스 Chrome)를 띄우는 시험은 협업 세션만 돌린다** - 같은 PC 에서 Chrome 묶음이 동시에 돌면 임시 폴더 누수 검사·고정 포트가 서로를 실패로 만든다(2026-11-25 밤 full 실패 2건). 개발 세션은 node·python 단위 시험만. 새 Chrome 시험은 `testlock` 을 잡는다.
+- **세션·하위 작업자의 탐침은 Office 를 띄우지 않는다** - `sheet_import` · `sheet_theme` 를 돌릴 때는 `NEXA_SLIDE_NO_OFFICE=1` 을 건다(`sheet_import.py` 가 그림 있는 XLSX 에서 Excel COM 을 띄운 일 - 2026-12-08). 다른 스크립트도 실행 전에 `ComObject` · `win32com` · `*.ps1` 호출을 grep 해 Office 경로인지 본다.
 - 화면·동작 판정은 눈으로 보지 않고 **상태 덤프 + 기대 문자열**(헤드리스 시나리오 `studio/tests/scenarios/*.json` · `smoke.js`)로, 재실행 가능한 파일로 쌓는다.
 
 ## 6. 모니터링
