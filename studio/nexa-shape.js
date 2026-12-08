@@ -219,9 +219,12 @@
    *         · 켤 때만 나오는 그림 칸 - opacity(투명도 % · 자르기 뒤 - opt.opacity true) · alt(대체 텍스트 · 맨 끝 - opt.alt true) · only 에 적어도 나온다(no 가 이긴다)
    *  o.fillOther = 공용 모형으로 못 옮긴 채움(그라데이션 등)이 있다 - '없음' 대신 꺼진 '그라데이션' 단추가 켜진 것으로 보인다
    *  opt.shape = [[이름, 보이는 글]…] 을 넘길 때만 맨 앞에 '모양' 칸(select data-ns="shape" · 칸 이름 shape) - 지금 도형과 같은 무리(opt.shapeGroups · 없으면 SWAP_GROUPS)만 보이고
-   *       바꿀 것이 없으면 내지 않는다 · bind 의 a.shapeGroups 를 같은 무리로 준다. opt.shape 가 없으면 전과 같은 글 */
+   *       바꿀 것이 없으면 내지 않는다 · bind 의 a.shapeGroups 를 같은 무리로 준다. opt.shape 가 없으면 전과 같은 글
+   *  opt.mixed = [칸…] 여러 개를 골라 값이 서로 다른 칸(fill 채움 · dash 선 · lc 선 색 · lw 선 굵기 · shadow 그림자) - 라벨 옆 '섞임'(data-mixed) · 켜진 단추 없음 · 숫자 칸은 빈 값(placeholder 섞임 - bind 가 빈 값은 넘기지 않는다) ·
+   *       그림자가 섞이면 값 줄을 내지 않는다. 판정은 부르는 쪽(같이 고치는 대상을 안다) - 없으면 전과 같은 글 */
   function rows(o, opt = {}) {
     if (opt.kind === "image") return imageRows(o, opt);
+    const mx = (k) => Array.isArray(opt.mixed) && opt.mixed.includes(k), mt = (k) => (mx(k) ? ` <span class="hint" data-mixed="${k}">섞임</span>` : ""), NONE = "\u0000\u0000";
     const lined = isLine(o), closed = CLOSED.includes(o.shape), ln = lineOf(o), unit = opt.unit === "px" ? "px" : "mm", lwUnit = opt.lwUnit || "pt", lw0 = opt.lw0 === undefined ? 1 : +opt.lw0;  // lw0 = 굵기를 적지 않았을 때의 값(슬라이드 선·화살표는 2px)
     const show = (k) => (opt.only ? opt.only.includes(k) : !(opt.no || []).includes(k));
     const grad = o.fillOther ? null : gradOf(o.fill), other = !!o.fillOther || !!grad, fillNow = other ? "" : base6(o.fill), lcNow = ln && same(base6(ln.c), "#333333") ? "" : ln ? base6(ln.c) : "";
@@ -234,25 +237,25 @@
       if (list.length > 1) h += `<label>모양</label><select data-ns="shape">${list.map(([v, l]) => `<option value="${esc(v)}"${v === now ? " selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
     }
     const sw = (c) => `<i style="display:inline-block;width:10px;height:10px;border:1px solid #999;vertical-align:-1px;background:${HEX.test(c) ? esc(c) : "transparent"}"></i> `;
-    if (closed && show("fill")) h += `<label>채움</label>${more(seg("fill", withNow(fills, fillNow), other ? "\u0000" : fillNow).replace(/<\/div>$/, o.fillOther ? `<button type="button" class="on" disabled title="그라데이션·투명도 채움 - 색을 고르면 단색으로 바뀐다">그라데이션</button></div>`
-      : `<button type="button" data-ns="ftype" data-v="grad" class="${grad ? "on" : ""}" title="두 색 그라데이션 채움 - 색을 고르면 단색으로 돌아간다">그라데이션</button></div>`), "fill", other ? "" : o.fill)}`;
+    if (closed && show("fill")) h += `<label>채움${mt("fill")}</label>${more(seg("fill", withNow(fills, mx("fill") ? "" : fillNow), mx("fill") ? NONE : other ? "\u0000" : fillNow).replace(/<\/div>$/, o.fillOther ? `<button type="button" class="on" disabled title="그라데이션·투명도 채움 - 색을 고르면 단색으로 바뀐다">그라데이션</button></div>`
+      : `<button type="button" data-ns="ftype" data-v="grad" class="${grad && !mx("fill") ? "on" : ""}" title="두 색 그라데이션 채움 - 색을 고르면 단색으로 돌아간다">그라데이션</button></div>`), "fill", other ? "" : o.fill)}`;
     if (closed && show("fill") && grad) {
       const c1 = grad.colors[0], c2 = grad.colors[grad.colors.length - 1];
       h += `<label>그라데이션 색</label><div class="pseg"><button type="button" data-ns-more="g1" data-now="${esc(c1)}" title="시작 색 고르기">${sw(c1)}시작…</button><button type="button" data-ns-more="g2" data-now="${esc(c2)}" title="끝 색 고르기">${sw(c2)}끝…</button></div>`;
       h += `<label>방향</label>${seg("gangle", [["0", "→"], ["45", "↘"], ["90", "↓"], ["135", "↙"]], String(grad.angle))}`;
     }
     if (closed && show("falpha") && HEX.test(o.fill || "")) h += `<label>채움 투명도(%)</label>${num("falpha", alphaPct(o.fill), 5, 0, 100)}`;
-    if (show("line")) h += `<label>선</label>${seg("dash", [...(lined ? [] : [["none", "없음"]]), ["solid", "실선"], ["dash", "긴 점선"], ["dot", "점선"]], ln === null ? "none" : ln.dash || "solid")}`;
+    if (show("line")) h += `<label>선${mt("dash")}</label>${seg("dash", [...(lined ? [] : [["none", "없음"]]), ["solid", "실선"], ["dash", "긴 점선"], ["dot", "점선"]], mx("dash") ? NONE : ln === null ? "none" : ln.dash || "solid")}`;
     if (ln !== null && show("line")) {
-      h += `<label>선 색</label>${more(seg("lc", withNow(lcs, lcNow), lcNow), "lc", ln.c)}`;
-      h += `<label>선 굵기</label>${seg("lw", [["0.5", "가늘게"], ["1", "보통"], ["2", "굵게"]], String(ln.w === undefined ? lw0 : ln.w))}`;
-      h += `<label>굵기(${lwUnit})</label>${num("lw", ln.w === undefined ? lw0 : ln.w, 0.25, 0, 20)}`;
+      h += `<label>선 색${mt("lc")}</label>${more(seg("lc", withNow(lcs, mx("lc") ? "" : lcNow), mx("lc") ? NONE : lcNow), "lc", mx("lc") ? "" : ln.c)}`;
+      h += `<label>선 굵기${mt("lw")}</label>${seg("lw", [["0.5", "가늘게"], ["1", "보통"], ["2", "굵게"]], mx("lw") ? NONE : String(ln.w === undefined ? lw0 : ln.w))}`;
+      h += `<label>굵기(${lwUnit})</label>${mx("lw") ? num("lw", "", 0.25, 0, 20).replace("<input ", '<input placeholder="섞임" data-mixed="lw" ') : num("lw", ln.w === undefined ? lw0 : ln.w, 0.25, 0, 20)}`;
       if (show("lalpha") && (!ln.c || HEX.test(ln.c))) h += `<label>선 투명도(%)</label>${num("lalpha", alphaPct(ln.c), 5, 0, 100)}`;
     }
     if (o.shape === "arrow" && show("head")) h += `<label>머리</label>${seg("head", [["none", "없음"], ["end", "끝"], ["start", "시작"], ["both", "양쪽"]], HEADS.includes(o.head) ? o.head : "end")}`;  // 화살 머리 - 슬라이드 머리 칸과 같은 라벨 · 문구 · 순서(슬라이드는 자체 칸이라 no 로 뺀다)
     if (!lined && show("rot")) h += `<label>회전(°)</label>${num("rot", o.rot || 0, 1)}`;
     if ((o.shape === "rect" || o.shape === "round") && show("radius")) h += `<label>모서리(${unit})</label>${num("radius", typeof o.radius === "number" ? o.radius : defRadius, unit === "px" ? 1 : 0.5, 0)}`;
-    if (!lined && show("shadow")) h += shadowRows(o);
+    if (!lined && show("shadow")) h += mx("shadow") ? `<label>그림자${mt("shadow")}</label>${seg("shadow", [["", "없음"], ["1", "있음"]], NONE)}` : shadowRows(o);
     return h;
   }
   /** 그림자 칸 - 없음 / 있음 · 켜져 있으면 아래에 값 한 줄(흐림 · 가로 · 세로 px · 색 · 투명도 %) - 도형 · 그림 같은 칸 */

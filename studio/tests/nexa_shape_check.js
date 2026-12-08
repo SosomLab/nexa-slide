@@ -167,5 +167,20 @@ eq2(P.borderCss({ w: 1, c: "red;x:y" }, {}, "mm"), "box-sizing:border-box;border
   check("어댑터 - 메뉴: 잠긴 그림 = 테두리 항목 꺼짐", lk.length === 4 && lk.every((i) => i.disabled), lk);
 }
 
+// ---------- ⑤ 섞임 표시 opt.mixed(1f14ca3 · DP-P72) ----------
+{
+  const o = { shape: "rect", w: 100, h: 50, fill: "#ffffff", line: { c: "#c00000", w: 2, dash: "dash" }, shadow: true };
+  const mixOn = (h, k) => (h.match(new RegExp(`data-ns="${k}"[^>]*class="on"`, "g")) || []).length;
+  ok(S.rows(o, {}) === S.rows(o, { mixed: [] }) && S.rows(o, { unit: "px" }) === S.rows(o, { unit: "px", mixed: [] }), "섞임 - mixed 가 비면 글이 전과 같다(페이지 · 시트 영향 없음)");
+  const all = S.rows(o, { unit: "px", lwUnit: "px", mixed: ["fill", "dash", "lc", "lw", "shadow"] });
+  ok(["fill", "dash", "lc", "lw"].every((k) => all.includes(`data-mixed="${k}"`)), "섞임 - 채움 · 선 · 선 색 · 굵기 라벨 옆 data-mixed");
+  ok(["fill", "dash", "lc", "lw"].every((k) => mixOn(all, k) === 0), "섞임 - 섞인 칸의 단추는 켜짐 0 => " + ["fill", "dash", "lc", "lw"].map((k) => k + ":" + mixOn(all, k)));
+  ok(/<input placeholder="섞임" data-mixed="lw" [^>]*data-ns="lw"[^>]*value=""/.test(all), "섞임 - 굵기 입력 빈 값 · placeholder 섞임 · data-mixed=lw");
+  const one = S.rows(o, { unit: "px", mixed: ["fill"] });
+  ok(one.includes('data-mixed="fill"') && !one.includes('data-mixed="dash"') && mixOn(one, "fill") === 0 && mixOn(one, "dash") === 1, "섞임 - 채움만 섞이면 선 단추(긴 점선)는 그대로 켜짐");
+  const sh = S.rows(o, { unit: "px", only: ["shadow"], mixed: ["shadow"] });
+  ok(sh.includes('data-mixed="shadow"'), "섞임 - 그림자 data-mixed");
+}
+
 console.log(`nexa_shape_check: 통과 ${pass} · 실패 ${fail}`);
 process.exit(fail ? 1 : 0);
