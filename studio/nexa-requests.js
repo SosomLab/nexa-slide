@@ -145,16 +145,19 @@
         ${withFu && last && fu === r.id ? fuFormHtml(r) : ""}</div>`;
     }
     /** AI 제안 - 파일에 아직 반영되지 않은 큰 변경. 장(시트는 탭)마다, 펼치면 그 안의 요소(셀)마다 골라 받거나 버린다 */
+    let propTouched = new Set();  // 지금 그리는 제안에서 '그 사이 바뀐 곳'(서버 touched) - 받으면 그곳은 제안 값이 이긴다
+    const propMark = (id) => (propTouched.has(id) ? ` <span class="k prop-touched" data-ptouch="${esc(id)}" style="background:#b45309;color:#fff" title="제안이 만들어진 뒤 이곳이 바뀌었습니다 - 받으면 제안 값으로 바뀝니다(받지 않으려면 체크를 끄세요)">그 사이 바뀜</span>` : "");
     function propHtml(r) {
       const P = props[r.id]; if (!P || !P.items || !P.items.length) return "";
+      propTouched = new Set(P.touched || []);
       return `<div class="prop" data-prop="${esc(r.id)}"><div class="row" style="gap:6px"><b>AI 제안 ${P.items.length}곳</b><span class="hint" style="margin:0">아직 반영 안 됨 - 골라 받으면 지금 문서와 합쳐 저장</span></div>
-        <div class="prop-its">${P.items.map((it) => `<label><input type="checkbox" data-pit="${esc(it.id)}" checked> <span class="k">${esc(it.kind)}</span> ${esc(it.title)}${it.detail ? ` <span class="hint" style="margin:0">${esc(it.detail)}</span>` : ""}</label>${propSubs(it)}`).join("")}</div>
+        <div class="prop-its">${P.items.map((it) => `<label><input type="checkbox" data-pit="${esc(it.id)}" checked> <span class="k">${esc(it.kind)}</span> ${esc(it.title)}${propMark(it.id)}${it.detail ? ` <span class="hint" style="margin:0">${esc(it.detail)}</span>` : ""}</label>${propSubs(it)}`).join("")}</div>
         <div class="row" style="gap:6px;justify-content:flex-end"><button class="chip sm" data-pview="1" title="지금 문서와 제안을 나란히 - 바뀐 곳 테두리">보기</button><button class="chip sm" data-pdis="1">버리기</button><button class="chip sm" data-pacc="1">고른 것 받기</button><button class="chip sm primary" data-pall="1">모두 받기</button></div></div>`;
     }
     function propSubs(it) {
       if (!it.subs || !it.subs.length) return "";
       const what = it.id.startsWith("t:") ? "셀" : "요소";
-      return `<details class="prop-subs"><summary>${what} ${it.subs.length}개 하나씩 고르기</summary>${it.subs.map((s) => `<label><input type="checkbox" data-pit="${esc(s.id)}" data-pof="${esc(it.id)}" checked> <span class="k">${esc(s.kind)}</span> ${esc(s.title)}${s.detail ? ` <span class="hint" style="margin:0">${esc(s.detail)}</span>` : ""}</label>`).join("")}</details>`;
+      return `<details class="prop-subs"><summary>${what} ${it.subs.length}개 하나씩 고르기</summary>${it.subs.map((s) => `<label><input type="checkbox" data-pit="${esc(s.id)}" data-pof="${esc(it.id)}" checked> <span class="k">${esc(s.kind)}</span> ${esc(s.title)}${propMark(s.id)}${s.detail ? ` <span class="hint" style="margin:0">${esc(s.detail)}</span>` : ""}</label>`).join("")}</details>`;
     }
     /** 고른 것 - 장·탭을 통째로(그 안 요소·셀이 모두 골라져 있으면) 또는 고른 요소·셀만 */
     function propPicked(pv) {
