@@ -114,6 +114,9 @@ def fixture():
     decks["zctxover"] = {"title": "덮개 층 우클릭", "slides": [{"id": "s1", "elements": [
         {"id": "T", "type": "table", "x": 560, "y": 60, "w": 600, "h": 180, "rows": [["a1", "b1", "c1"], ["a2", "b2", "c2"], ["a3", "b3", "c3"]], "colW": [1, 2, 3], "rowH": [44, 60, 76], "size": 16},
         {"id": "e01", "type": "text", "x": 80, "y": 360, "w": 400, "h": 120, "text": "글 상자", "size": 28}]}]}
+    # sheetmix_test - 시트 셀 범위 속성 '섞임'(6902c86 · DP-P69): A1 굵게 · B1 보통 / A2 채우기 · B2 없음 / A3:B3 합친 칸
+    decks["zsheetmix"] = {"title": "섞임", "kind": "sheet", "slides": [], "sheets": [{"id": "t01", "name": "섞임", "merges": ["A3:B3"], "cells": {
+        "A1": {"v": "굵게", "b": True}, "B1": "보통", "A2": {"v": 1, "fill": "#FFFF00"}, "B2": 2, "A3": "합친 칸"}}]}
     # proposal_touched_ui_test - 제안 받기 전 '그 사이 바뀜' 표시(82e3314): 제안 e1·e2 수정 뒤 사람이 e1 저장 → 장 줄·e1 줄에 표시
     decks["zproptouch"] = {"title": "그 사이 바뀜", "slides": [{"id": "s1", "elements": [
         {"id": "e1", "type": "text", "x": 60, "y": 60, "w": 400, "h": 80, "text": "가", "size": 24},
