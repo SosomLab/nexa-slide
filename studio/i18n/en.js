@@ -591,5 +591,7 @@
     [/^공유 링크 목록을 읽지 못했습니다: (.*)$/, "Could not load share links: $1"], [/^회수하지 못했습니다: (.*)$/, "Could not revoke: $1"],
     // 0.25.156 편집 화면 링크 말풍선(title)
     [/^Ctrl\+클릭 = 슬라이드 (.+) 로 이동$/, "Ctrl+click = go to slide $1"], [/^Ctrl\+클릭 = (.+) 열기$/, "Ctrl+click = open $1"],
+    // 하위 메뉴 맨 위 뒤로 단추('‹ ' + 묶음 이름 - nexa-shell.js openMenu) - 이름을 다시 번역한다(subOf 가 이 글에서 이름을 떼어 묶음 항목과 견준다)
+    [/^‹ (.+)$/, (m, a) => "‹ " + t(a)],
   );
 })();
