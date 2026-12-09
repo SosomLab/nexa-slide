@@ -5,7 +5,7 @@
 
 ## 다음 세션 시작점
 
-(2026-12-10 · main = 이 문서를 넣은 병합 = 0.25.183 · quick 20261210-072927(44/44) · full 은 다음 큰 묶음과 함께 · 운영 반영은 개발 세션 재시작 뒤) **진행 중인 작업 없음**(다음 = PG-112 ⑧ 3단계 키 - 사용자 결정 대기: 세 화면 개체 키 차이 · 복제 거리 16px/12px/5mm · Ctrl+C/X/V/A/G · Ctrl/Alt+화살표 1px) - 브랜치 `feat/page-editor`(개발, worktree `.claude/worktrees/page-editor`) · `feat/page-collab`(협업, `.claude/worktrees/page-collab`)은 병합 뒤 main 에 맞춘다(협업 브랜치는 협업 세션이, 개발 브랜치는 개발 세션이). 12-01 저녁(0.25.104) 뒤 main 병합은 아래 "최근 main 에 들어간 것" 표(0.25.105 3ddf3e6 ~ 0.25.135 a8012d3). 12-01 저녁 판 시작점 문단(0.25.69 ~ 0.25.104 병합 목록 · 운영 재시작 시각 등)은 [journal 2026-12-04](../journal/2026-12-04.md) 끝 "STATUS 시작점에서 옮긴 것"으로 옮겼다.
+(2026-12-10 · main = 이 문서를 넣은 병합 = 0.25.184 · full 20261210-080524(91/91 · 건너뜀 8(Office) · same 32) · 운영 반영은 개발 세션 재시작 뒤) **진행 중인 작업 없음**(다음 = PG-112 ⑧ 3단계 키 - 사용자 결정 대기: 세 화면 개체 키 차이 · 복제 거리 16px/12px/5mm · Ctrl+C/X/V/A/G · Ctrl/Alt+화살표 1px) - 브랜치 `feat/page-editor`(개발, worktree `.claude/worktrees/page-editor`) · `feat/page-collab`(협업, `.claude/worktrees/page-collab`)은 병합 뒤 main 에 맞춘다(협업 브랜치는 협업 세션이, 개발 브랜치는 개발 세션이). 12-01 저녁(0.25.104) 뒤 main 병합은 아래 "최근 main 에 들어간 것" 표(0.25.105 3ddf3e6 ~ 0.25.135 a8012d3). 12-01 저녁 판 시작점 문단(0.25.69 ~ 0.25.104 병합 목록 · 운영 재시작 시각 등)은 [journal 2026-12-04](../journal/2026-12-04.md) 끝 "STATUS 시작점에서 옮긴 것"으로 옮겼다.
 
 - **12-07 밤 상황**(사용자 지시 23:3x "내용 정리 후 진행사항 최신화 · commit · main 병합 · push" - 개발 세션이 `feat/page-editor` 를 직접 main 에 병합. **full 검증 전 병합**이다 - 아래 '검증 상태'대로 협업 세션이 main 기준으로 이어서 검증한다. 운영 서버 재시작은 병합 뒤 개발 세션이):
   - **사람 변경 보존**(사용자 사고 = 글상자를 고친 뒤 AI 저장이 원복 - 원장 `req-mrp` 19:22:55 AI → 19:24:24 사용자 → 19:25:21 AI 가 요청 때 읽어 둔 옛 내용으로 통째 저장):
@@ -156,6 +156,7 @@
 
 | 날짜 | ID | 한 줄 | 커밋 |
 |---|---|---|---|
+| 2026-12-10 | 묶음 137(0.25.184) | PG-133 ⑤ 2단계 검사 · 내보내기 도형 종류 목록 = shape_style.SHAPE_KINDS · shape_kinds 2f65020(page_doc · sheet_doc · export_xlsx) · nexa_shape_check ⑦ 대조를 Python SHAPE_KINDS ↔ JS KINDS(값 · 무리 · 화면 · 순서)로 바꿈 132/132 · 회귀 단독 nexashape · shapestyle · sheetdoc · pagedoc · pagedocx · pageimport · pageword · pagewordimp · nexaexport · pageui · sheetx OK · full 20261210-080524(91/91 · 건너뜀 8(Office) · same 32)(136 몫 포함) | (병합 커밋) |
 | 2026-12-10 | 묶음 136(0.25.183) | PG-133 ⑤ 1단계 페이지 · 시트 도형 종류 목록 공용 f0f7484(NexaShape.KINDS · kindList · kindGroups · kindName · 값 · 이름 · 순서 그대로) · nexa_shape_check ⑦ 31사례(목록 · 무리 · swapShape 무리 안/밖 · radius/head 지움 · Python OBJ_SHAPES · SHAPES 파일 대조) 130/130 · 회귀 단독 shapestyle · pageui · shapemix · sheetx OK · quick 20261210-072927(44/44) | (병합 커밋) |
 | 2026-12-10 | 묶음 135(0.25.182) | PG-112 ⑧ 2단계 슬라이드 크기 조절 = 공용 attach + resizeRect 훅 a4a9703 · 회귀 11개 단독 OK(pageui · slidedrag · ux · ux5 · ux6 · ux7 · tblmerge · ctxover · slidemix · sheetx · slideattach) · slideattach 새 단계 ⑥ 크기 중 키 무시 · ⑦ 여럿이면 손잡이 없음 · ⑧ 속성 w·h · 실행 취소 한 번 · ⑨ Shift 손잡이 = 선택 그대로 · ⑤b 옛 길 크기 · 옛 길 대조 = 초기화 스크립트 방식 slidedrag 전체 '0' · '1' OK(안내선 포함) · full 20261210-060438(91/91 · 건너뜀 8(Office) · same 32) | (병합 커밋) |
 | 2026-12-10 | 묶음 134(0.25.181) | PG-112 ⑦⑧ 1단계 슬라이드 고르기 · 끌어 옮기기 = 공용 attach 7870eee · 끄는 중 개체 키 무시 8914ddd(DP-P75 · 세 화면) · DP-P76 · 회귀 11개 단독 OK · 새 시험 slideattach(①~⑤ · ④b · ④c) · page_ui_test · sheetx 끄는 중 키 단계 · 옛 길 대조(안내선 묶음 빼고 같음 - 안내선은 다시 읽기 방식 탓으로 판정 못 함 · 대조군 '1' 도 같은 16 FAIL) · full 20261210-034636(91/91 · 건너뜀 8(Office) · same 32) | (병합 커밋) |

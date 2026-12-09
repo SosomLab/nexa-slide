@@ -31,8 +31,8 @@ LIST_KINDS = ("bullet", "number", "check")
 #     · crop?: [왼, 위, 오른, 아래] 비율 0~0.95 - 그림 자르기(슬라이드 그림과 같은 표기 · shape_style.check_crop · 도형에는 없다)
 #     · opacity?: 0~1(1 미만 = 그 불투명도 · shape_style.check_opacity) · alt?: 글(대체 텍스트 - DOCX descr) - 그림 개체만
 #   화살표 도형(shape arrow)의 head?: "none" | "start" | "end" | "both" - 머리 방향(슬라이드 화살표와 같은 표기 · 없으면 end · shape_style.check_head · 선 · 다른 도형 · 그림에는 없다)
-OBJ_SHAPES = ("rect", "round", "ellipse", "line", "arrow", "bracket-l", "bracket-r", "brace-l", "brace-r")
-OBJ_LINES = ("line", "arrow")
+OBJ_SHAPES = shape_style.shape_kinds("page")  # rect · round · ellipse · line · arrow · bracket-l · bracket-r · brace-l · brace-r(목록은 shape_style.SHAPE_KINDS 한 곳)
+OBJ_LINES = shape_style.shape_kinds("page", "line")  # line · arrow
 OBJ_DASH = ("solid", "dash", "dot")
 SIZES = {"A4": (210, 297), "A5": (148, 210), "B5": (182, 257), "Letter": (215.9, 279.4), "Legal": (215.9, 355.6)}  # mm(세로 방향 기준)
 ALIGN = ("left", "center", "right", "justify")
