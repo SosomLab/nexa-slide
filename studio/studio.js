@@ -434,7 +434,7 @@
       const pts = isLine(el) ? [["p1", el.x1, el.y1], ["p2", el.x2, el.y2]]
         : [["nw", b.x, b.y], ["n", b.x + b.w / 2, b.y], ["ne", b.x + b.w, b.y], ["e", b.x + b.w, b.y + b.h / 2],
            ["se", b.x + b.w, b.y + b.h], ["s", b.x + b.w / 2, b.y + b.h], ["sw", b.x, b.y + b.h], ["w", b.x, b.y + b.h / 2]];
-      h += pts.map(([d, x, y]) => `<div class="hd" data-h="${d}" style="left:${x - hs / 2}px;top:${y - hs / 2}px;width:${hs}px;height:${hs}px;border-width:${bw}px;cursor:${d.length === 2 && d[0] !== "p" ? d + "-resize" : d === "n" || d === "s" ? "ns-resize" : d === "e" || d === "w" ? "ew-resize" : "move"}"></div>`).join("");
+      h += pts.map(([d, x, y]) => `<div class="hd" data-h="${d}" data-nxh="${d}" style="left:${x - hs / 2}px;top:${y - hs / 2}px;width:${hs}px;height:${hs}px;border-width:${bw}px;cursor:${d.length === 2 && d[0] !== "p" ? d + "-resize" : d === "n" || d === "s" ? "ns-resize" : d === "e" || d === "w" ? "ew-resize" : "move"}"></div>`).join("");
       // 회전 손잡이 - 위쪽 가운데 바깥(페이지·시트와 같은 자리 · 같은 규칙: NexaObjects.rotator). 돌릴 수 있는 요소만
       if (ROTATABLE(el)) h += `<div class="hdrot" title="끌어서 회전(Shift = 15° 단위)" style="position:absolute;background:#fff;border:${bw}px solid var(--p);border-radius:50%;pointer-events:auto;cursor:grab;left:${b.x + b.w / 2 - hs / 2}px;top:${b.y - 24 / scale - hs / 2}px;width:${hs}px;height:${hs}px"></div>`;
     }
@@ -2008,7 +2008,8 @@
       if (!node) { fmtEnd(); return; }
       fmtPasteTo([node.dataset.id]); select(node.dataset.id); return;
     }
-    if (hd && !isMulti()) { const el = selEl(); if (!el) return; drag = { mode: "resize", h: hd.dataset.h, el, orig: clone(el), p0: p, moved: false, before: deckJson() }; e.preventDefault(); return; }
+    if (hd && !isMulti()) { const el = selEl(); if (!el) return; if (OBJ && hd.dataset.h !== "p1" && hd.dataset.h !== "p2") { e._nxMove = el.id; return; }  // 크기 조절도 공용 배선이(PG-112 ⑧ 2단계) - 선 끝점(p1 · p2)은 사각형이 아니라 아래 옛 길 그대로
+      drag = { mode: "resize", h: hd.dataset.h, el, orig: clone(el), p0: p, moved: false, before: deckJson() }; e.preventDefault(); return; }
     {  // 표 이동 띠·✥ 손잡이 - 표를 끌어 옮긴다(안쪽은 셀 선택이라 바깥 띠로)
       const mv = e.target.closest(".tmove"), tsel0 = selEl();
       if (mv && tsel0 && isTbl(tsel0) && !isMulti() && !tsel0.locked) { drag = { mode: "move", el: tsel0, els: [tsel0], origs: [clone(tsel0)], orig: clone(tsel0), p0: p, moved: false, before: deckJson() }; e.preventDefault(); return; }
@@ -3329,11 +3330,24 @@
           const moving = new Set(ids), others = slide().elements.filter((x) => !moving.has(x.id)).map(boxOf);
           return { x: [0, SW / 2, SW].concat(others.flatMap((b) => [b.x, b.x + b.w / 2, b.x + b.w])), y: [0, SH / 2, SH].concat(others.flatMap((b) => [b.y, b.y + b.h / 2, b.y + b.h])) };
         },
-        onPress: (id, e) => { OBJ.select(selIds(), true); before = deckJson(); orig = new Map(); add = e.shiftKey || e.ctrlKey || e.metaKey; if (add) e.preventDefault(); },
+        onPress: (id, e) => { OBJ.select(selIds(), true); before = deckJson(); orig = new Map(); add = !(e.target.closest && e.target.closest(".hd")) && (e.shiftKey || e.ctrlKey || e.metaKey); if (add) e.preventDefault(); },  // 손잡이 위의 Shift = 비율(고르기 아님)
         onSelect: (ids) => { if (add) setSelection(ids); else if (ids.length === 1) select(ids[0]); else if (ids.length) setSelection(ids); else select(null); },
-        preview: (id, r) => {
+        // 크기 계산 = 전과 같은 식(NexaObjects.resizeEdges): 끈 변을 격자에(Ctrl = 1px) · 그림 = 모서리에서 비율 유지(Shift 로 풀기) · 도형 = Shift 로 비율 유지 · 돌린 요소 = 요소의 축으로 · 최소 4
+        resizeRect: (id, s, h, dx, dy, e) => {
+          const x = elById(id) || {}, free = e.ctrlKey || e.metaKey, pic = x.type === "image" || x.type === "icon", rot0 = ROTATABLE(x) && (+x.rot || 0) % 360 ? +x.rot : 0;
+          return NexaObjects.resizeEdges({ x: s.x, y: s.y, w: s.w, h: s.h }, h, dx, dy, { place: (v) => snap(v, free), keep: pic ? h.length === 2 && !e.shiftKey : e.shiftKey, rot: rot0, min: 4 });
+        },
+        preview: (id, r, why) => {
           if (!r) return; const x = elById(id); if (!x) return;
           if (!orig.has(id)) orig.set(id, clone(x));
+          if (why === "resize") {
+            const q = orig.get(id); Object.assign(x, { x: r.x, y: r.y, w: r.w, h: r.h });
+            if (x.type === "group" && q.children) {  // 묶음 크기 조절 - 자식 위치·크기를 비율로(글자 크기는 그대로)
+              const sx = x.w / (q.w || 1), sy = x.h / (q.h || 1);
+              x.children = q.children.map((c) => { const k = clone(c); if (isLine(k)) { k.x1 *= sx; k.x2 *= sx; k.y1 *= sy; k.y2 *= sy; Object.assign(k, Render.lineBox(k)); } else { k.x = Math.round(k.x * sx); k.y = Math.round(k.y * sy); k.w = Math.max(4, Math.round(k.w * sx)); k.h = Math.max(4, Math.round(k.h * sy)); } return k; });
+            }
+            renderElementDom(x); return;
+          }
           const q = orig.get(id), b = boxOf(q), dx = r.x - b.x, dy = r.y - b.y;
           if (isLine(x)) { x.x1 = q.x1 + dx; x.x2 = q.x2 + dx; x.y1 = q.y1 + dy; x.y2 = q.y2 + dy; Object.assign(x, Render.lineBox(x)); } else { x.x = q.x + dx; x.y = q.y + dy; }
           renderElementDom(x);
