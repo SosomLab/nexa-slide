@@ -13,8 +13,8 @@ import re
 
 import shape_style
 
-SHAPES = ("rect", "round", "ellipse", "line", "arrow")
-LINES = ("line", "arrow")
+SHAPES = shape_style.shape_kinds("sheet")  # rect · round · ellipse · line · arrow(목록은 shape_style.SHAPE_KINDS 한 곳)
+LINES = shape_style.shape_kinds("sheet", "line")  # line · arrow
 DASH = ("solid", "dash", "dot")
 _CELL = re.compile(r"^[A-Za-z]{1,3}[1-9][0-9]{0,6}$")
 _COLOR = re.compile(r"^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$")

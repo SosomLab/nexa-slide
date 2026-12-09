@@ -273,7 +273,7 @@ def export(deck, out, macros=True):
         return _export(deck, out, macros, tmp)
 
 
-LINE_SHAPES = ("line", "arrow")  # 선 · 화살표 도형(sheet_doc.LINES)
+LINE_SHAPES = shape_style.shape_kinds("sheet", "line")  # 선 · 화살표 도형(목록은 shape_style.SHAPE_KINDS)
 
 
 def _line_ok(dr):

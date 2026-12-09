@@ -34,6 +34,19 @@ import re
 
 MAX_STOPS = 8
 DASHES = ("solid", "dash", "dot")
+
+# 도형 종류 목록(PG-133 ⑤ - 화면의 nexa-shape.js KINDS 와 같은 값 · 순서 · 무리 · 화면). 검사(page_doc · sheet_doc)와 내보내기(export_xlsx · export_docx)가 여기서 꺼내 쓴다.
+#   (값, 무리 closed | line | bracket, 그 종류를 쓰는 화면) - 슬라이드는 없다(사각형 · 타원 · 선은 요소 type · 도형 25종은 render.js SHAPES)
+SHAPE_KINDS = (
+    ("rect", "closed", ("page", "sheet")), ("round", "closed", ("page", "sheet")), ("ellipse", "closed", ("page", "sheet")),
+    ("line", "line", ("page", "sheet")), ("arrow", "line", ("page", "sheet")),
+    ("bracket-l", "bracket", ("page",)), ("bracket-r", "bracket", ("page",)), ("brace-l", "bracket", ("page",)), ("brace-r", "bracket", ("page",)),
+)
+
+
+def shape_kinds(screen, group=None):
+    """그 화면("page" | "sheet")의 도형 종류 값들(목록 순서 · group 을 주면 그 무리만) - nexa-shape.js kindList 와 같다."""
+    return tuple(k for k, g, on in SHAPE_KINDS if screen in on and (group is None or g == group))
 SHADOW_DEF = {"blur": 6, "dx": 2, "dy": 3, "color": "#000000", "alpha": 0.3}
 _SHADOW_RANGE = {"blur": (0, 100), "dx": (-100, 100), "dy": (-100, 100), "alpha": (0, 1)}
 _HEX6 = re.compile(r"^#[0-9a-fA-F]{6}$")
