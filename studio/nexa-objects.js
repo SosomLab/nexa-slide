@@ -292,6 +292,7 @@
     }
     function onKey(e) {
       if (!sel.length || e.isComposing || (o.editing && o.editing(e))) return;
+      if (drag && drag.moved) { if (keyCmd(e)) { e.preventDefault(); e.stopPropagation(); } return; }  // 끄는 중에는 개체 키(지우기 · 화살표 · 복제 · 순서 · Esc)를 받지 않는다 - 끌던 개체가 지워지거나 두 번 옮겨지지 않게(세 화면 같은 기준)
       const t = e.target;
       if (o.keys) { if (!o.keys(e)) return; } else if (t && t.closest && t.closest("input, select, textarea, [contenteditable=true], .dlg, .nd-box")) return;
       const free = sel.filter((id) => !rules(id).locked), kc = keyCmd(e); if (!kc) return;  // 키 → 명령은 keyCmd 하나(슬라이드도 같은 함수)
@@ -309,7 +310,7 @@
     doc.addEventListener("mousedown", onDocDown);
     doc.addEventListener("keydown", onKey, true);
     return {
-      selection: () => sel.slice(), select, clear, refresh: mark,
+      selection: () => sel.slice(), select, clear, refresh: mark, dragging: () => !!(drag && drag.moved),  // dragging - 끌어 옮기는(크기를 바꾸는) 중인가(화면의 키 처리가 묻는다)
       destroy() { for (const L of o.layers) { L.removeEventListener("pointerdown", onDown); L.removeEventListener("mousedown", onDown); } doc.removeEventListener("mousedown", onDocDown); doc.removeEventListener("keydown", onKey, true); },
     };
   }

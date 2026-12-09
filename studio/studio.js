@@ -413,7 +413,10 @@
     const ov = $("#ov"); if (!ov || !gs || !gs.length) return;
     ov.insertAdjacentHTML("beforeend", gs.map(([d, v]) => d === "v" ? `<div class="guide" style="left:${v}px;top:0;width:0;height:${SH}px"></div>` : `<div class="guide" style="top:${v}px;left:0;height:0;width:${SW}px"></div>`).join(""));
   }
-  function drawSel() {
+  var OBJ = null;  // 공용 개체 배선(초기화에서 건다) - var: drawSel 이 초기화보다 먼저 불려도 된다
+  /** 선택 표시를 그리고, 공용 배선의 선택을 화면 상태(S.sel · S.multi)에 맞춘다(시트 markDrawings 와 같은 방식 · 조용히) */
+  function drawSel() { drawSelOv(); if (OBJ) OBJ.select(selIds(), true); }
+  function drawSelOv() {
     const ov = $("#ov"); const el = selEl();
     if (!el || S.editing || S.mode === "draw") { ov.innerHTML = drag && drag.mode === "marquee" ? marqueeHtml() : ""; drawChkBox(); return; }
     if (isMulti()) {  // 다중 선택 - 요소마다 얇은 상자 + 전체 묶음 상자(크기 조절 손잡이 없음)
@@ -2041,6 +2044,7 @@
       e.preventDefault(); return;
     }
     const id = node.dataset.id;
+    if (OBJ) { e._nxMove = id; return; }  // 고르기 · 끌어 옮기기는 공용 배선이(초기화의 NexaObjects.attach) - 아래는 끈 경우(nexa-objAttach = 0)의 옛 길
     if (add) { toggleSel(id); e.preventDefault(); return; }
     if (!selIds().includes(id)) select(id);
     const els = selEls().filter((x) => !x.locked); if (!els.length) return;
@@ -2989,6 +2993,8 @@
     if (NexaKeys.isOpen()) return;
     const inField = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) || S.editing;
     const k = e.key, kl = k.toLowerCase(), ctrl = e.ctrlKey || e.metaKey;
+    // 끄는 중(옮기기 · 크기 · 범위 선택 · 표 경계)에는 키를 받지 않는다 - 끌던 요소가 Delete 로 지워지거나 화살표로 한 번 더 옮겨지지 않게(공용 배선과 같은 기준). Shift · Ctrl 같은 보조 키는 끌기가 읽는다
+    if ((drag && drag.moved) || (OBJ && OBJ.dragging())) { if (!/^(Shift|Control|Alt|Meta)$/.test(k)) e.preventDefault(); return; }
     if (ctrl && kl === "k") { e.preventDefault(); commandPalette(); return; }
     if (ctrl && !e.shiftKey && (kl === "h" || kl === "f")) { e.preventDefault(); openFind(); return; }  // Ctrl+F · Ctrl+H = 찾기/바꾸기(시트·페이지와 같은 키 - 전에는 Ctrl+H 만이라 Ctrl+F 는 브라우저 찾기가 떴다)
     if (ctrl && !e.shiftKey && !e.altKey && kl === "s") { e.preventDefault(); save(); return; }  // Ctrl+Shift+S · Ctrl+Alt+S 는 건드리지 않는다(세 화면 같게)
@@ -3305,6 +3311,37 @@
     // 캔버스
     const stage = $("#stage"), vp = $("#vpEdit");
     stage.addEventListener("pointerdown", onDown);
+    // 요소 고르기 · 끌어 옮기기 = 공용 배선(NexaObjects.attach - 시트 · 페이지와 같은 것 · PG-112 ⑧ 1단계 '이동만'). 위 onDown 이 먼저 돌아 슬라이드 고유 갈래
+    // (팬 · 그리기 · 링크 · 서식 복사 · 손잡이 · 표 · 범위 선택)를 가르고, 요소를 누른 경우에만 e._nxMove 로 넘긴다(같은 요소의 듣개는 등록 순서대로 - 그래서 attach 를 뒤에 건다).
+    // 키 · 크기 조절 · 회전은 아직 슬라이드 고유(keys 끔). 화면 갱신은 전과 같이 모델을 바로 고치고 그 요소만 다시 그린다. 끄기 = localStorage nexa-objAttach = "0"
+    if (LS.get("objAttach", "1") === "1") {
+      let before = null, orig = null, add = false;
+      OBJ = NexaObjects.attach({
+        layers: [stage], selClass: "nx-sel", keepFocus: true,
+        keys: () => false, keepOn: () => true,
+        hit: (t, e) => (e && e._nxMove) || null,
+        el: (id) => $(`#host .rs-el[data-id="${CSS.escape(id)}"]`),
+        rect: (id) => { const b = boxOf(elById(id)); return { x: b.x, y: b.y, w: b.w, h: b.h }; },  // 사본 - boxOf 는 요소 자체를 돌려준다(끌기 시작 값이 함께 바뀌면 안 된다)
+        scale: () => scale,
+        rules: (id) => ({ locked: !!(elById(id) || {}).locked }),
+        place: (v, free) => snap(v, free), snapTol: (k) => 6 / k + 2,
+        guides: (ids) => {  // 슬라이드 테두리 · 가운데 + 움직이지 않는 요소의 세 선
+          const moving = new Set(ids), others = slide().elements.filter((x) => !moving.has(x.id)).map(boxOf);
+          return { x: [0, SW / 2, SW].concat(others.flatMap((b) => [b.x, b.x + b.w / 2, b.x + b.w])), y: [0, SH / 2, SH].concat(others.flatMap((b) => [b.y, b.y + b.h / 2, b.y + b.h])) };
+        },
+        onPress: (id, e) => { OBJ.select(selIds(), true); before = deckJson(); orig = new Map(); add = e.shiftKey || e.ctrlKey || e.metaKey; if (add) e.preventDefault(); },
+        onSelect: (ids) => { if (add) setSelection(ids); else if (ids.length === 1) select(ids[0]); else if (ids.length) setSelection(ids); else select(null); },
+        preview: (id, r) => {
+          if (!r) return; const x = elById(id); if (!x) return;
+          if (!orig.has(id)) orig.set(id, clone(x));
+          const q = orig.get(id), b = boxOf(q), dx = r.x - b.x, dy = r.y - b.y;
+          if (isLine(x)) { x.x1 = q.x1 + dx; x.x2 = q.x2 + dx; x.y1 = q.y1 + dy; x.y2 = q.y2 + dy; Object.assign(x, Render.lineBox(x)); } else { x.x = q.x + dx; x.y = q.y + dy; }
+          renderElementDom(x);
+        },
+        showGuides: (lines) => { drawSel(); drawGuides(lines || []); renderMarks(); },
+        commit: () => { HIST.push("drag", before); afterChange(); },  // 모델은 preview 가 이미 고쳤다
+      });
+    }
     // 회전 손잡이 - 규칙은 공용(NexaObjects.rotator - 페이지·시트와 같은 것). 여기는 슬라이드 고유: 끄는 동안 요소를 다시 그리고, 놓으면 끌기와 같은 길로 기록한다
     NexaObjects.rotator({
       find: (e) => (S.mode === "edit" && !S.editing && e.target.closest ? e.target.closest("#ov .hdrot") : null),

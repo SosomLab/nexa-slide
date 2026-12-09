@@ -579,6 +579,12 @@ OBJ_PROBE = [
      "||JSON.stringify({o,r:[r.left,r.top],sh:[g.sh.left,g.sh.top],mm:g.mm})"),
     ("끌어 옮기기 - x +20mm · y +10mm",
      "const o=O()[0], g=geo(); await drag(oe(0), 20*g.mm, 10*g.mm); const p=O()[0]; return Math.abs(p.x-o.x-20)<0.3&&Math.abs(p.y-o.y-10)<0.3&&oe(0).classList.contains('sel')||JSON.stringify([o,p])"),
+    ("끄는 중 키 무시(8914ddd · 세 화면 같은 기준) - 개체를 끄는 도중 Delete · → 를 눌러도 개체는 남고 끈 만큼만(x +10mm) · 놓자마자 Delete 는 지움 → 실행 취소로 돌아옴",
+     "const o=O()[0], n0=O().length, g=geo(), t=oe(0), r=t.getBoundingClientRect(), cx=r.left+r.width/2, cy=r.top+r.height/2; const K=(k)=>document.dispatchEvent(new KeyboardEvent('keydown',{key:k,bubbles:true,cancelable:true}));"
+     "t.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,cancelable:true,button:0,clientX:cx,clientY:cy}));window.dispatchEvent(new PointerEvent('pointermove',{clientX:cx+5*g.mm,clientY:cy}));K('Delete');K('ArrowRight');await tick(100);"
+     "window.dispatchEvent(new PointerEvent('pointermove',{clientX:cx+10*g.mm,clientY:cy}));window.dispatchEvent(new PointerEvent('pointerup',{}));await tick(250);"
+     "const p=O()[0], n1=O().length; K('Delete'); await tick(200); const n2=O().length; E.undo(); await tick(300); const n3=O().length, q=O()[0];"
+     "return n1===n0&&!!p&&Math.abs(p.x-o.x-10)<0.3&&Math.abs(p.y-o.y)<0.3&&n2===n0-1&&n3===n0&&!!q&&Math.abs(q.x-p.x)<0.01||JSON.stringify({n0,n1,n2,n3,o,p,q})"),
     ("크기 손잡이 - w +10mm · h +5mm",
      "const o=O()[0], g=geo(); await drag(oe(0).querySelector('.pg-obj-h'), 10*g.mm, 5*g.mm); const p=O()[0]; return Math.abs(p.w-o.w-10)<0.3&&Math.abs(p.h-o.h-5)<0.3&&Math.abs(p.x-o.x)<0.01||JSON.stringify([o,p])"),
     ("오른쪽 클릭 - 채움 회색 · 긴 점선 · 글 뒤로(#objsBack)",
