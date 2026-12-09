@@ -36,7 +36,26 @@
 //   · 그림 테두리 = 없음이 기본(끄면 필드 삭제) · 색 · 투명도 규칙은 선과 같다 · 굵기 0.25 ~ 20pt · 도형(shape 필드 · type "shape")에는 없다
 (function (root) {
   "use strict";
-  const LINES = ["line", "arrow"], CLOSED = ["rect", "round", "ellipse"];
+  /** 도형 종류 목록(PG-133 ⑤ - 보이는 이름 · 순서 · 무리를 한 곳에. 값은 각 화면의 모델 값 그대로 · on = 그 종류를 넣을 수 있는 화면).
+   *  슬라이드는 여기 없다 - 사각형 · 타원 · 선은 요소 type 이고 도형 25종은 render.js SHAPES 가 원본이다(PPTX 와의 동일성 검사가 그것을 본다).
+   *  검사 쪽 목록(page_doc.OBJ_SHAPES · sheet_doc.SHAPES)과 같아야 한다 */
+  const KINDS = [
+    { id: "rect", label: "사각형", group: "closed", on: ["page", "sheet"] }, { id: "round", label: "둥근 사각형", group: "closed", on: ["page", "sheet"] },
+    { id: "ellipse", label: "타원", group: "closed", on: ["page", "sheet"] },
+    { id: "line", label: "선", group: "line", on: ["page", "sheet"] }, { id: "arrow", label: "화살표", group: "line", on: ["page", "sheet"] },
+    { id: "bracket-l", label: "대괄호 [", group: "bracket", on: ["page"] }, { id: "bracket-r", label: "대괄호 ]", group: "bracket", on: ["page"] },
+    { id: "brace-l", label: "중괄호 {", group: "bracket", on: ["page"] }, { id: "brace-r", label: "중괄호 }", group: "bracket", on: ["page"] },
+  ];
+  /** 그 화면("page" | "sheet")의 도형 종류 [[값, 이름], …](목록 순서 · group 을 주면 그 무리만) */
+  const kindList = (screen, group) => KINDS.filter((k) => k.on.includes(screen) && (!group || k.group === group)).map((k) => [k.id, k.label]);
+  /** 그 화면의 도형 바꾸기 무리 [[값, …], …](무리가 처음 나오는 순서 - 닫힌 도형 / 선 / 괄호) */
+  function kindGroups(screen) {
+    const out = [], at = {};
+    for (const k of KINDS) { if (!k.on.includes(screen)) continue; if (!(k.group in at)) { at[k.group] = out.length; out.push([]); } out[at[k.group]].push(k.id); }
+    return out;
+  }
+  const kindName = (id) => (KINDS.find((k) => k.id === id) || {}).label || "";
+  const LINES = KINDS.filter((k) => k.group === "line").map((k) => k.id), CLOSED = KINDS.filter((k) => k.group === "closed").map((k) => k.id);
   /** 도형 바꾸기의 기본 무리(시트 도형) - 페이지는 괄호 무리를 더해 넘긴다 */
   const SWAP_GROUPS = [LINES, CLOSED];
   /** 화살 머리 방향(키 없음 = end) - 슬라이드 화살표 head · page-render.js objectSvg · shape_style.ARROW_HEADS 와 같은 값 */
@@ -368,5 +387,5 @@
     }, true);
   }
 
-  root.NexaShape = { LINES, CLOSED, SWAP_GROUPS, HEADS, swapShape, SHADOW_DEF, isLine, base6, alphaPct, alphaHex, gradOf, canBorder, borderOf, shadowOf, apply, rows, mixedOf, menu, bind };
+  root.NexaShape = { KINDS, kindList, kindGroups, kindName, LINES, CLOSED, SWAP_GROUPS, HEADS, swapShape, SHADOW_DEF, isLine, base6, alphaPct, alphaHex, gradOf, canBorder, borderOf, shadowOf, apply, rows, mixedOf, menu, bind };
 })(typeof window !== "undefined" ? window : globalThis);
