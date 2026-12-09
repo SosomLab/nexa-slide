@@ -254,6 +254,7 @@
       drag.moved = true;
       if (drag.handle) {
         const id = drag.ids[0], r = rules(id), corner = drag.handle.length === 2;
+        if (o.resizeRect) return [{ id, rect: o.resizeRect(id, drag.start.get(id), drag.handle, dx, dy, e) }];  // 크기 계산을 화면이 준다(슬라이드 - resizeEdges: 끈 변 격자 · 그림 비율 · 돌린 요소). 배선(누름 · 문턱 · 미리 보기 · 놓기)은 같다
         const keep = r.ratio === "keep" ? corner && !e.shiftKey : r.ratio === "shift" ? e.shiftKey : false;  // 그림(keep) = 모서리에서만 비율 유지 · 변은 한쪽만
         const min = r.line ? 0 : r.min === undefined ? 1 : r.min, rot = +r.rot || 0;
         let rect = resizeRot(drag.start.get(id), drag.handle, dx, dy, rot, { keep, line: !!r.line, min });
