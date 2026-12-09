@@ -1522,19 +1522,17 @@
     if (from === to || from < 0 || to < 0 || from >= n || to >= n) return false;
     const ms0 = tblMerges(el), ms1 = NexaTable.moveLineMerges(ms0, axis, from, to, n);  // 병합을 가르는 옮기기는 하지 않는다(페이지와 같은 규칙)
     if (!ms1) { toast("합친 셀을 가르게 되어 옮기지 않았습니다 - 병합을 풀고 옮기세요"); return false; }
-    const order = Array.from({ length: n }, (_, i) => i); order.splice(from, 1); order.splice(to, 0, from);  // order[new] = old
-    const remap = new Map(order.map((old, nw) => [old, nw]));
-    const reorder = (arr) => (Array.isArray(arr) && arr.length === n ? order.map((o) => arr[o]) : arr);
+    const order = NexaTable.lineOrder(n, from, to), reorder = (arr) => NexaTable.reorderLines(arr, order);  // order[new] = old · 계산은 공용(nexa-table.js)
     if (el.type === "table") {
       if (axis === "r") { el.rows = reorder(el.rows); if (el.rowH) el.rowH = reorder(el.rowH); }
       else { el.rows = el.rows.map((r) => reorder(r)); for (const k of ["colW", "colFont", "align"]) if (el[k]) el[k] = reorder(el[k]); }
-      const idx = axis === "r" ? 0 : 1, fix = (lst) => (lst || []).map((m) => { const v = m[idx]; if (v == null || v === "*") return m; const o = [...m]; o[idx] = remap.has(+v) ? remap.get(+v) : +v; return o; });
+      const idx = axis === "r" ? 0 : 1, fix = (lst) => NexaTable.remapLines(lst, idx, order);
       if (el.cellFill) el.cellFill = fix(el.cellFill); if (el.borders) el.borders = fix(el.borders); if (el.merge) setTblMerges(el, ms1);
     } else {
       const rows = objRows(el); el.rows = rows;
       if (axis === "r") el.rows = reorder(rows);
       else { rows.forEach((r) => { r.cells = r.cells || []; while (r.cells.length < nc) r.cells.push(""); r.cells = reorder(r.cells); }); el.cols = (el.cols || []).map((c) => (c && typeof c === "object" ? c : { w: c })); while (el.cols.length < nc) el.cols.push({ w: 1 }); el.cols = reorder(el.cols); }
-      const idx = axis === "r" ? 0 : 1, fix = (lst) => (lst || []).map((m) => { const v = m[idx]; if (v == null || v === "*") return m; const o = [...m]; o[idx] = remap.has(+v) ? remap.get(+v) : +v; return o; });
+      const idx = axis === "r" ? 0 : 1, fix = (lst) => NexaTable.remapLines(lst, idx, order);
       if (el.cellFill) el.cellFill = fix(el.cellFill); if (el.borders) el.borders = fix(el.borders);
       if (ms0.length) setTblMerges(el, ms1);
     }
@@ -1653,10 +1651,7 @@
   }
   /** 경계 끌기 - 이웃한 두 열(행)의 폭(높이)을 바꾼다(표 전체 크기는 그대로). xs·ys 는 시작 때의 px 경계 */
   function applyBoundary(el, axis, idx, pos, g0) {
-    const arr = axis === "c" ? g0.xs : g0.ys, lo = arr[idx - 1] + 16, hi = arr[idx + 1] - 16;
-    const np = Math.max(lo, Math.min(hi, pos));
-    const sizes = []; for (let k = 0; k < arr.length - 1; k++) sizes.push(k === idx - 1 ? np - arr[k] : k === idx ? arr[k + 1] - np : arr[k + 1] - arr[k]);
-    storeLineSizes(el, axis, sizes.map((v) => Math.round(v * 10) / 10));
+    storeLineSizes(el, axis, NexaTable.boundarySizes(axis === "c" ? g0.xs : g0.ys, idx, pos, { min: 16, digits: 1 }));  // 계산은 공용(nexa-table.js)
   }
   /** 열 폭(행 높이) px 배열을 표에 적는다 - 렌더 표 = colW(+ colMode manual · 자동 맞춤이 되돌리지 않게) · rowH, 표 객체 = cols[].w · rows[].h (경계 끌기 · 고르게가 같은 꼴) */
   function storeLineSizes(el, axis, vals) {

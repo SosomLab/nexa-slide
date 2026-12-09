@@ -13,6 +13,7 @@
 //     evenSizes(sizes, from, to, opts)  열 너비·행 높이 고르게 - from~to(끝 포함) 구간을 고르게 나눈 새 배열(구간 밖은 그대로)
 //                            opts.digits = 반올림 자릿수(없으면 반올림 안 함) · opts.total = 나눌 합(없으면 구간의 지금 합)
 //                            opts.keepSum = false 면 모든 칸 = 반올림한 평균(합이 조금 달라질 수 있다 - 페이지 열 비율 %)
+//   4단계 = 줄 옮기기 · 경계 끌기: lineOrder · reorderLines · remapLines · boundarySizes(아래 각 함수 주석)
 //   (시험: tests/nexa_table_check.js)
 (function (root) {
   "use strict";
@@ -151,6 +152,29 @@
     return out;
   }
 
-  root.NexaTable = { tsvField, toTsv, parseTsv, layout, toHtml, shiftMerges, moveLineMerges, mergesIn, expandRange, rangeGrid, pasteCells, evenSizes };
+  // 4단계 = 줄 옮기기 · 경계 끌기(슬라이드 표에서 옮겨 온 계산 - PG-134 ③ · DOM · 모델 없음)
+  /** 줄 from 을 to 자리로 옮긴 새 순서 - order[새 자리] = 옛 자리. 옮길 수 없으면(같은 자리 · 범위 밖) null */
+  function lineOrder(n, from, to) {
+    if (!(n > 0) || from === to || from < 0 || to < 0 || from >= n || to >= n) return null;
+    const order = Array.from({ length: n }, (_, i) => i); order.splice(from, 1); order.splice(to, 0, from);
+    return order;
+  }
+  /** 줄마다 하나씩 든 배열을 새 순서로(길이가 줄 수와 다르면 그대로 - 짧게 적어 둔 속성 배열) */
+  const reorderLines = (arr, order) => (Array.isArray(arr) && arr.length === order.length ? order.map((o) => arr[o]) : arr);
+  /** 줄 번호를 든 항목 목록([[r, c, …], …] - 칸 채움 · 칸 테두리)의 idx 자리(0 = 행 · 1 = 열) 번호를 새 순서로. null · "*"(모든 줄)은 그대로 */
+  function remapLines(list, idx, order) {
+    const remap = new Map(order.map((old, nw) => [old, nw]));
+    return (list || []).map((m) => { const v = m[idx]; if (v == null || v === "*") return m; const o = [...m]; o[idx] = remap.has(+v) ? remap.get(+v) : +v; return o; });
+  }
+  /** 경계 끌기 - 경계 idx(1 ~ 줄 수-1)를 pos 로 옮겼을 때의 줄 크기 배열. edges = 시작 때의 경계 자리(줄 수 + 1개 · 오름차순).
+   *  이웃한 두 줄만 바뀌고 합은 그대로. opts.min = 줄의 최소 크기(기본 16) · opts.digits = 반올림 자릿수(기본 1) */
+  function boundarySizes(edges, idx, pos, opts) {
+    const o = opts || {}, min = o.min == null ? 16 : o.min, f = Math.pow(10, o.digits == null ? 1 : o.digits);
+    const lo = edges[idx - 1] + min, hi = edges[idx + 1] - min, np = Math.max(lo, Math.min(hi, pos)), sizes = [];
+    for (let k = 0; k < edges.length - 1; k++) sizes.push(k === idx - 1 ? np - edges[k] : k === idx ? edges[k + 1] - np : edges[k + 1] - edges[k]);
+    return sizes.map((v) => Math.round(v * f) / f);
+  }
+
+  root.NexaTable = { tsvField, toTsv, parseTsv, layout, toHtml, shiftMerges, moveLineMerges, mergesIn, expandRange, rangeGrid, pasteCells, evenSizes, lineOrder, reorderLines, remapLines, boundarySizes };
   if (typeof module !== "undefined" && module.exports) module.exports = root.NexaTable;
 })(typeof window !== "undefined" ? window : globalThis);
