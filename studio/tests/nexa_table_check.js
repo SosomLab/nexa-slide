@@ -89,5 +89,48 @@ eq("붙여넣기 - 한 칸짜리는 고른 범위를 다 채운다", T.pasteCell
   eq("고르게 - 무작위 5천(0.1 격자): 길이 · 합 유지 · 구간 밖 그대로 · 구간 안 차 ≤ 0.1 · 0.1 격자", bad, []);
 }
 
+// 줄 옮기기 · 경계 끌기(PG-134 ③ 4f34b3b - 슬라이드 표 studio.js 에서 옮겨 온 계산 · 옛 식과 무작위 대조 포함)
+{
+  const L = T.lineOrder, R = T.reorderLines, M = T.remapLines, B = T.boundarySizes;
+  eq("줄 옮기기 - 앞으로(2 → 0) order[새]=옛", L(4, 2, 0), [2, 0, 1, 3]);
+  eq("줄 옮기기 - 뒤로(0 → 3)", L(4, 0, 3), [1, 2, 3, 0]);
+  eq("줄 옮기기 - 이웃(1 → 2)", L(3, 1, 2), [0, 2, 1]);
+  eq("줄 옮기기 - 옮길 수 없음 = null(같은 자리 · 범위 밖 · 음수 · 줄 0)", [L(3, 1, 1), L(3, 3, 0), L(3, 0, 3), L(3, -1, 0), L(3, 0, -1), L(0, 0, 0)], [null, null, null, null, null, null]);
+  const o = L(4, 2, 0);
+  eq("줄 배열 새 순서 - 길이 같음", R(["a", "b", "c", "d"], o), ["c", "a", "b", "d"]);
+  eq("줄 배열 - 길이 다르면 그대로(짧게 적은 속성 배열 · 같은 객체)", [R(["a", "b"], o), (() => { const s = [1, 2, 3]; return R(s, o) === s; })()], [["a", "b"], true]);
+  eq("줄 배열 - 배열 아님 · null 그대로", [R(null, o), R(undefined, o), R("x", o)], [null, undefined, "x"]);
+  { const src = [1, 2, 3, 4], r = R(src, o); eq("줄 배열 - 새 배열 · 원본 그대로", [r !== src, src], [true, [1, 2, 3, 4]]); }
+  eq("줄 번호 목록 - 행(idx 0) 새 번호", M([[2, 1, "red"], [0, 0, "blue"], [3, 2, "x"]], 0, o), [[0, 1, "red"], [1, 0, "blue"], [3, 2, "x"]]);
+  eq("줄 번호 목록 - 열(idx 1) 새 번호 · 행은 그대로", M([[5, 2, "a"], [6, 0, "b"]], 1, o), [[5, 0, "a"], [6, 1, "b"]]);
+  eq("줄 번호 목록 - null · '*' 그대로(모든 줄)", M([["*", 2, "a"], [null, 1, "b"], [2, "*", "c"]], 0, o), [["*", 2, "a"], [null, 1, "b"], [0, "*", "c"]]);
+  eq("줄 번호 목록 - 문자열 번호는 숫자로 · 범위 밖 번호는 숫자 그대로", M([["2", 0], [9, 0]], 0, o), [[0, 0], [9, 0]]);
+  eq("줄 번호 목록 - 빈 · null 목록 = []", [M([], 0, o), M(null, 0, o)], [[], []]);
+  { const it = [2, 1, "red"], src = [it], r = M(src, 0, o); eq("줄 번호 목록 - 원본 항목 그대로(복사해서 바꿈)", [r[0] !== it, it], [true, [2, 1, "red"]]); }
+  const ed = [0, 40, 100, 160, 200];
+  eq("경계 끌기 - 이웃 두 줄만 바뀜 · 합 유지", B(ed, 2, 120), [40, 80, 40, 40]);
+  eq("경계 끌기 - 최소 16(왼쪽 줄)", B(ed, 2, 0), [40, 16, 104, 40]);
+  eq("경계 끌기 - 최소 16(오른쪽 줄)", B(ed, 2, 999), [40, 104, 16, 40]);
+  eq("경계 끌기 - min 지정", B(ed, 1, 0, { min: 5 }), [5, 95, 60, 40]);
+  eq("경계 끌기 - 양 끝 고정(첫 · 마지막 경계 idx 1 · n-1 도 이웃 두 줄만)", [B(ed, 1, 30), B(ed, 3, 170)], [[30, 70, 60, 40], [40, 60, 70, 30]]);
+  eq("경계 끌기 - 반올림 digits 1(기본) · 2", [B([0, 33.33, 66.66, 100], 1, 50.04), B([0, 33.33, 66.66, 100], 1, 50.044, { digits: 2 })], [[50, 16.6, 33.3], [50.04, 16.62, 33.34]]);
+  { const r = B(ed, 2, 123.4); eq("경계 끌기 - 합 = 마지막 경계 - 첫 경계", Math.round(r.reduce((a, b) => a + b, 0) * 10) / 10, 200); }
+  // 옛 식(studio.js 4f34b3b 이전)과 무작위 대조
+  const oldOrder = (n, from, to) => { const order = Array.from({ length: n }, (_, i) => i); order.splice(from, 1); order.splice(to, 0, from); return order; };
+  const oldFix = (lst, idx, order) => { const remap = new Map(order.map((old, nw) => [old, nw])); return (lst || []).map((m) => { const v = m[idx]; if (v == null || v === "*") return m; const q = [...m]; q[idx] = remap.has(+v) ? remap.get(+v) : +v; return q; }); };
+  const oldB = (arr, idx, pos) => { const lo = arr[idx - 1] + 16, hi = arr[idx + 1] - 16, np = Math.max(lo, Math.min(hi, pos)); const s = []; for (let k = 0; k < arr.length - 1; k++) s.push(k === idx - 1 ? np - arr[k] : k === idx ? arr[k + 1] - np : arr[k + 1] - arr[k]); return s.map((v) => Math.round(v * 10) / 10); };
+  let seed = 4242, bad = [];
+  const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648, ri = (k) => Math.floor(rnd() * k);
+  for (let t = 0; t < 5000 && bad.length < 3; t++) {
+    const n = 2 + ri(12), from = ri(n); let to = ri(n); if (to === from) to = (to + 1) % n;
+    const ord = L(n, from, to), lst = Array.from({ length: ri(6) }, () => [rnd() < 0.15 ? "*" : rnd() < 0.1 ? null : ri(n + 2), ri(n), "v"]);
+    const edges = [0]; for (let k = 0; k < n; k++) edges.push(Math.round((edges[k] + 16 + rnd() * 80) * 10) / 10);
+    const idx = 1 + ri(n - 1), pos = edges[0] + rnd() * (edges[n] - edges[0]) * 1.2 - 10;
+    const g = [J(ord) === J(oldOrder(n, from, to)), J(M(lst, 0, ord)) === J(oldFix(lst, 0, ord)), J(M(lst, 1, ord)) === J(oldFix(lst, 1, ord)), n < 2 || edges[idx + 1] - edges[idx - 1] < 32 || J(B(edges, idx, pos, { min: 16, digits: 1 })) === J(oldB(edges, idx, pos))];
+    if (g.some((x) => !x)) bad.push({ n, from, to, idx, pos, g });
+  }
+  eq("줄 옮기기 · 번호 목록 · 경계 끌기 - 옛 식과 무작위 5천 같음(시드 4242)", bad, []);
+}
+
 console.log(`\n${n - fail}/${n} 통과`);
 process.exit(fail ? 1 : 0);
