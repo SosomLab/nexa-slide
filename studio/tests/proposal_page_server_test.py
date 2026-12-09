@@ -17,6 +17,7 @@ for _s in (sys.stdout, sys.stderr):
     _s.reconfigure(encoding="utf-8", errors="replace")
 
 import testlock  # noqa: F401,E402 - 이 PC 에서 시험은 한 번에 하나
+import srvwait  # noqa: E402
 
 STUDIO = Path(__file__).resolve().parents[1]
 WORK = Path(os.environ.get("NEXA_TEST_DIR") or Path(tempfile.gettempdir()) / "nexa-slide-tests") / "proppage"
@@ -98,14 +99,10 @@ def main():
     d["blocks"] = [para("b1", "하나"), para("b2", "둘"), para("b3", "셋"), para("b4", "넷")]
     (decks / "zpg.json").write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
     draft = WS / "out" / ".studio" / "draft-zpg.json"
+    srvwait.must_free(PORT)  # 남은 옛 서버에 붙어 돌지 않게(srvwait)
     srv = subprocess.Popen([sys.executable, str(STUDIO / "server.py"), "--workspace", str(WS), "--port", str(PORT)], env=ENV, cwd=str(WS), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
-        for _ in range(60):
-            try:
-                urllib.request.urlopen(f"{B}/api/decks", timeout=2).read()
-                break
-            except Exception:  # noqa: BLE001
-                time.sleep(0.5)
+        srvwait.must_up(srv, f"{B}/api/decks", 60)
         # ① 제안 - b1 수정 · b9 추가(b1 뒤) · b3 삭제
         code, out = nexa("draft_deck.py", "zpg")
         check("draft_deck - 페이지 사본", code == 0 and draft.is_file(), out)

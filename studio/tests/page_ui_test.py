@@ -2424,6 +2424,12 @@ SW = ("const w=(n)=>new Promise(r=>setTimeout(r,n));await until(()=>window.NexaP
       "const E=NexaPageEditor,S=E.S,SD=E.side();const q=(s)=>document.querySelector(s),qa=(s)=>[...document.querySelectorAll(s)];"
       "if(document.body.classList.contains('noside'))q('#sideBtn').click();await w(200);const txt=(id)=>(S.deck.blocks.find(b=>b.id===id)||{runs:[]}).runs.map(r=>r.t).join('');"
       "const marks=()=>qa('#ed > .chg-on').map(e=>e.dataset.id);const cnt=()=>({t:q('#chgCnt').textContent,h:q('#chgCnt').hidden||getComputedStyle(q('#chgCnt')).display==='none'});")
+# 두 창 되돌리기 도우미(⑦b~⑦d) - 다른 창 저장(ext · X-Nexa-Tab zz-…) · 서버 문서 · 이 창의 deck PUT 만 고르기(mine) · 그 블록 묶음의 [직전으로] 단추(btn)
+RS = ("window.confirm=()=>true;const res={},urls=[];const srvd=async()=>{const r=await fetch('/api/deck/pgside',{cache:'no-store'});return {v:r.headers.get('X-Deck-Version'),d:await r.json()};};"
+      "const bt=(d,id)=>(d.blocks.find(b=>b.id===id)||{runs:[]}).runs.map(r=>r.t).join('');const idle=()=>until(async()=>!S.dirty&&!S.saving,10000);"
+      "const ext=async(id,t,tab)=>{const {v,d}=await srvd();d.blocks.find(b=>b.id===id).runs=[{t}];const p=await fetch('/api/deck/pgside?base='+encodeURIComponent(v)+'&merge=1',{method:'PUT',headers:{'Content-Type':'application/json','X-Nexa-Tab':tab||'zz-other-tab'},body:JSON.stringify(d)});return p.status;};"
+      "const mine=(u,o)=>{const m=String((o&&o.method)||'GET').toUpperCase(),h=(o&&o.headers)||{},tab=(h.get?h.get('X-Nexa-Tab'):h['X-Nexa-Tab'])||'';return m==='PUT'&&/\\/api\\/deck\\/pgside/.test(String(u))&&!String(tab).startsWith('zz');};"
+      "const btn=async(id)=>{SD.showTab('chg');await SD.loadChanges();await w(400);const g=SD.P.changes.find(x=>(x.items||[]).some(i=>i.sid===id));if(!g)return 'no group '+id;const b=qa('#sp-chg [data-chg-restore]').find(x=>x.dataset.chgRestore===g.backup);return b||('no restore '+id+' '+g.backup);};")
 
 
 # 페이지 표 속성 탭(5c4f9b2 - 표/행/열/칸 절 · 너비·정렬 · 행 높이 · 세로 맞춤 · 넣기·지우기·합치기) - 문서 pgtprop
@@ -3768,6 +3774,43 @@ def side_steps():
                   "qa('#sp-hist [data-hf]').slice(-1)[0].click();await until(async()=>txt('k01')!==before,8000);await until(async()=>!S.dirty&&!S.saving,8000);const after=txt('k01');"
                   "const r=await (await fetch('/api/changes/pgside?group=1&limit=3',{cache:'no-store'})).json(),srv=await (await fetch('/api/deck/pgside',{cache:'no-store'})).json();const st=srv.blocks.find(b=>b.id==='k01').runs.map(r=>r.t).join('');"
                   "return rows>=2&&after!==before&&st===after&&(r.groups||[]).some(g=>g.action==='restore')&&S.undo.length>u0 || JSON.stringify({rows,before:before.slice(0,10),after:after.slice(0,10),st:st.slice(0,10),acts:(r.groups||[]).map(g=>g.action)});"),
+        # 두 창 되돌리기(DR-P23 · fb6a0cb · 묶음 131) - 슬라이드 opsave e3 의 페이지판. 되돌리기 = 병합 저장(PUT merge=1&action=restore) 이라 그 PUT 직전 다른 창 저장이 남아야 한다
+        step("옆 패널 ⑦b 두 창 되돌리기 - 다른 창이 고친 k03 묶음 [직전으로] 를 누른 사이(되돌리기 PUT 직전) 또 다른 창이 k06 저장 → k03 = 기록 값 · k06 = 그 창 값(화면·서버) · PUT 은 merge=1&action=restore · 원장 restore",
+             SW + RS + "const k3=txt('k03'),k6=txt('k06');window.__pgK6=k6;res.a0=await ext('k03','K03Y 되돌릴 고침');await until(async()=>txt('k03')==='K03Y 되돌릴 고침',8000);await idle();"
+                  "const f0=window.fetch;let hit=0;window.fetch=async(u,o={})=>{if(mine(u,o)){urls.push(String(u).replace(/^[^?]*\\?/,''));if(/action=restore/.test(String(u))&&!hit){hit=1;res.ext6=await ext('k06','K06 밖창 고침','zz-third-tab');}}return f0(u,o);};"
+                  "try{const b=await btn('k03');if(typeof b==='string')return b;b.click();await until(async()=>hit===1,8000);await idle();"
+                  "await until(async()=>{const d=(await srvd()).d;return bt(d,'k03')===k3&&bt(d,'k06')==='K06 밖창 고침';},8000);await until(async()=>txt('k03')===k3&&txt('k06')==='K06 밖창 고침',8000);}finally{window.fetch=f0;}"
+                  "const d=(await srvd()).d,lg=await (await fetch('/api/changes/pgside?group=1&limit=3',{cache:'no-store'})).json();"
+                  "Object.assign(res,{hit,urls,sk03:bt(d,'k03').slice(0,14),sk06:bt(d,'k06').slice(0,14),lk03:txt('k03').slice(0,14),lk06:txt('k06').slice(0,14),acts:(lg.groups||[]).map(g=>g.action)});"
+                  "return hit===1&&bt(d,'k03')===k3&&bt(d,'k06')==='K06 밖창 고침'&&txt('k03')===k3&&txt('k06')==='K06 밖창 고침'&&urls.some(u=>/action=restore/.test(u)&&/merge=1/.test(u)&&!/force=1/.test(u))&&res.acts.includes('restore') || JSON.stringify(res);"),
+        step("옆 패널 ⑦c 두 창 되돌리기 - 같은 블록: k04 묶음 [직전으로] PUT 직전 다른 창이 k04 를 또 고침 → k04 = 되돌린(기록) 값(화면·서버)",
+             SW + RS + "const k4=txt('k04');res.b0=await ext('k04','K04Y 되돌릴 고침');await until(async()=>txt('k04')==='K04Y 되돌릴 고침',8000);await idle();"
+                  "const f0=window.fetch;let hit=0;window.fetch=async(u,o={})=>{if(mine(u,o)){urls.push(String(u).replace(/^[^?]*\\?/,''));if(/action=restore/.test(String(u))&&!hit){hit=1;res.ext4=await ext('k04','K04 밖창 같은 곳','zz-third-tab');}}return f0(u,o);};"
+                  "try{const b=await btn('k04');if(typeof b==='string')return b;b.click();await until(async()=>hit===1,8000);await idle();"
+                  "await until(async()=>bt((await srvd()).d,'k04')===k4,8000);await until(async()=>txt('k04')===k4,8000);}finally{window.fetch=f0;}"
+                  "const d=(await srvd()).d;Object.assign(res,{hit,urls,k4:k4.slice(0,14),sk04:bt(d,'k04').slice(0,14),lk04:txt('k04').slice(0,14)});"
+                  "return hit===1&&bt(d,'k04')===k4&&txt('k04')===k4&&urls.some(u=>/action=restore/.test(u)&&/merge=1/.test(u)) || JSON.stringify(res);"),
+        step("옆 패널 ⑦d 저장 중 되돌리기 - 다른 창 둘(tab 이 달라 묶음이 둘)이 k08 · k07 을 고침 → k07 묶음 되돌리기 PUT 을 1.5초 붙잡은 사이 k08 묶음도 [직전으로] → 미뤄진 두 번째 저장도 action=restore · 둘 다 기록 값 · 끝에 k06 을 처음 글로",
+             SW + RS + "const k7=txt('k07'),k8=txt('k08');res.c8=await ext('k08','K08Y 되돌릴 고침','zz-a');await until(async()=>txt('k08')==='K08Y 되돌릴 고침',8000);await idle();"
+                  "res.c7=await ext('k07','K07Y 되돌릴 고침','zz-b');await until(async()=>txt('k07')==='K07Y 되돌릴 고침',8000);await idle();"
+                  "const b7=await btn('k07');if(typeof b7==='string')return b7;res.bk7=b7.dataset.chgRestore;const b8=await btn('k08');if(typeof b8==='string')return b8;res.bk8=b8.dataset.chgRestore;if(res.bk7===res.bk8)return JSON.stringify({sameGroup:true,...res});"
+                  "const pick=(bk)=>qa('#sp-chg [data-chg-restore]').find(x=>x.dataset.chgRestore===bk&&x.isConnected);"
+                  "const f0=window.fetch;let held=0;window.fetch=async(u,o={})=>{if(mine(u,o)){urls.push(String(u).replace(/^[^?]*\\?/,''));if(/action=restore/.test(String(u))&&!held){held=1;res.atHold={saving:!!S.saving,dirty:!!S.dirty};await w(1500);}}return f0(u,o);};"
+                  "try{const c7=pick(res.bk7);if(!c7)return JSON.stringify({noBtn:'k07',...res});c7.click();if(!(await until(async()=>held===1,8000)))return JSON.stringify({noHold:true,...res,urls});const c8=pick(res.bk8);res.c8btn=!!c8;if(!c8)return JSON.stringify({noBtn:'k08',...res,urls});c8.click();await w(50);res.saveMeta=S.saveMeta?JSON.stringify(S.saveMeta):null;await w(250);await until(async()=>urls.length>=2,10000);await idle();"
+                  "await until(async()=>{const d=(await srvd()).d;return bt(d,'k07')===k7&&bt(d,'k08')===k8;},8000);await until(async()=>txt('k07')===k7&&txt('k08')===k8,8000);}finally{window.fetch=f0;}"
+                  "const d=(await srvd()).d;Object.assign(res,{held,urls,sk07:bt(d,'k07').slice(0,14),sk08:bt(d,'k08').slice(0,14),lk07:txt('k07').slice(0,14),lk08:txt('k08').slice(0,14)});"
+                  "const ok=held===1&&urls.length>=2&&urls.every(u=>/action=restore/.test(u))&&bt(d,'k07')===k7&&bt(d,'k08')===k8&&txt('k07')===k7&&txt('k08')===k8;"
+                  "if(window.__pgK6){await ext('k06',window.__pgK6);await until(async()=>txt('k06')===window.__pgK6,8000);await idle();}return ok || JSON.stringify(res);"),
+        step("옆 패널 ⑦e 같은 묶음 [직전으로] 를 저장 중에 두 번 → 그 뒤 글자 하나 친 보통 저장은 action=restore 가 아님(1d98714 - 남은 saveMeta) · 끝에 그 글자를 지움",
+             SW + RS + "const k7=txt('k07'),k2=txt('k02');res.c7=await ext('k07','K07X 두 번 되돌릴 고침','zz-c');await until(async()=>txt('k07')==='K07X 두 번 되돌릴 고침',8000);await idle();"
+                  "const b=await btn('k07');if(typeof b==='string')return b;const bk=b.dataset.chgRestore;"
+                  "const f0=window.fetch;let held=0;window.fetch=async(u,o={})=>{if(mine(u,o)){urls.push(String(u).replace(/^[^?]*\\?/,''));if(/action=restore/.test(String(u))&&!held){held=1;await w(1500);}}return f0(u,o);};"
+                  "try{b.click();if(!(await until(async()=>held===1,8000)))return JSON.stringify({noHold:true,urls});const b2=qa('#sp-chg [data-chg-restore]').find(x=>x.dataset.chgRestore===bk&&x.isConnected);res.second=!!b2;if(b2)b2.click();await w(300);await idle();"
+                  "await until(async()=>bt((await srvd()).d,'k07')===k7&&txt('k07')===k7,8000);res.restoreUrls=urls.slice();urls.length=0;"
+                  "E.ed.focus();E.ed.select({id:'k02',off:0},{id:'k02',off:0});document.execCommand('insertText',false,'z');await until(async()=>urls.length>=1,10000);await idle();res.typeUrls=urls.slice();}finally{window.fetch=f0;}"
+                  "res.k07=txt('k07').slice(0,14);res.k02=txt('k02').slice(0,14);"
+                  "const ok=res.restoreUrls.length>=1&&res.restoreUrls.every(u=>/action=restore/.test(u))&&res.typeUrls.length>=1&&res.typeUrls.every(u=>!/action=restore/.test(u))&&txt('k07')===k7&&txt('k02')==='z'+k2;"
+                  "if(txt('k02').startsWith('z')){document.execCommand('delete');await until(async()=>txt('k02')===k2,5000);await idle();}return ok || JSON.stringify(res);"),
         step("옆 패널 ⑧ 속성 - 문단: 정렬(가운데) · 스타일 바꾸기 / 표 칸 안: 표 · 행 · 열 · 칸 절(5c4f9b2) 다음에 '표 칸의 문단' / 문서: 선택 없음",
              SW + "SD.showTab('props');E.ed.focus();E.ed.select({id:'k02',off:0},{id:'k02',off:0});await w(400);const h1=qa('#sp-props .sec h3').map(x=>x.textContent.trim());"
                   "q('#sp-props [data-pa-align=center]').click();await w(300);const al=S.deck.blocks.find(b=>b.id==='k02').align;const sel=q('#sp-props select[data-pa=style]');const nv=[...sel.options].map(o=>o.value).find(v=>v!=='body');sel.value=nv;sel.dispatchEvent(new Event('change',{bubbles:true}));await w(300);"

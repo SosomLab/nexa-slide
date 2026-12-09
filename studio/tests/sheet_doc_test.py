@@ -18,6 +18,7 @@ sys.path.insert(0, str(STUDIO))
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 import sheet_doc as SD  # noqa: E402
 import tmpfiles  # noqa: E402
+import srvwait  # noqa: E402
 
 fails = []
 n = 0
@@ -94,13 +95,10 @@ with tmpfiles.temp_dir("nx-sheetdoc-") as tmp:
     (ws / "decks").mkdir(parents=True, exist_ok=True)
     good_doc = deck(S(), L())
     (ws / "decks" / "sd.json").write_text(json.dumps(good_doc, ensure_ascii=False), encoding="utf-8")
+    srvwait.must_free(PORT)  # 남은 옛 서버에 붙어 돌지 않게(srvwait)
     srv = subprocess.Popen([sys.executable, str(STUDIO / "server.py"), "--workspace", str(ws), "--port", str(PORT)], env=env, cwd=str(ws), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
-        for _ in range(60):
-            try:
-                urllib.request.urlopen(B + "/api/decks", timeout=2).read(); break
-            except Exception:  # noqa: BLE001
-                time.sleep(0.5)
+        srvwait.must_up(srv, B + "/api/decks", 60)
         st0, d0, v0 = call("GET", "/api/deck/sd")
         bad_doc = copy.deepcopy(d0); bad_doc["sheets"][0]["drawings"][0]["shadow"] = False  # noqa: E702
         s1, r1, _ = call("PUT", "/api/deck/sd", bad_doc)

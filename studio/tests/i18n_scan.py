@@ -11,6 +11,7 @@ HERE = Path(__file__).resolve().parent
 STUDIO = HERE.parent
 sys.path.insert(0, str(HERE))
 import editor_ui_test as E  # noqa: E402
+import srvwait  # noqa: E402
 
 COLLECT = r"""
 const out=new Set(); const SKIP=new Set(['SCRIPT','STYLE','TEXTAREA','CODE','PRE','KBD']);
@@ -84,13 +85,10 @@ def scan_editor():
         {"url": "/studio/fonts.html?lang=en", "wait": 2000, "steps": [step("글꼴 페이지", "")]},
     ]}
     E.fixture()
+    srvwait.must_free(E.PORT)  # 남은 옛 서버에 붙어 돌지 않게(srvwait)
     srv = subprocess.Popen([sys.executable, str(STUDIO / "server.py"), "--workspace", str(E.WS), "--port", str(E.PORT)], env=E.ENV, cwd=str(E.WS), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
-        for _ in range(60):
-            try:
-                urllib.request.urlopen(f"http://127.0.0.1:{E.PORT}/api/decks", timeout=2).read(); break
-            except Exception:  # noqa: BLE001
-                time.sleep(0.5)
+        srvwait.must_up(srv, f"http://127.0.0.1:{E.PORT}/api/decks", 60)
         return run_smoke(sc, "editor")
     finally:
         srv.terminate()
