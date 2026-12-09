@@ -110,8 +110,10 @@
       closeMenu();
       const m = document.createElement("div"); m.className = "menu";
       const id = o.id || opts.menuId; if (id) m.id = id;
+      // 항목 이름 - 같은 낱말이 자리마다 뜻이 다르면(예: 표 묶음 '모양' ↔ 도형 종류 '모양') 항목에 i18n: { en: { label } } 을 달아 사전보다 먼저 쓴다(I18N.pick)
+      const lab = (it) => (it.i18n && window.I18N && window.I18N.pick ? window.I18N.pick(it, "label") : it.label);
       m.innerHTML = items.map((it, i) => it === "-" ? "<hr>" : it.h ? `<div class="h">${esc(it.h)}</div>` : it.html ? `<div data-i="${i}">${it.html}</div>`
-        : `<button data-i="${i}" ${it.disabled ? "disabled" : ""}${it.sub ? ' data-sub="1"' : ""}${it.back ? ' data-back="1"' : ""}>${it.on ? "✓ " : ""}${it.icon ? `<span>${it.icon}</span>` : ""}<span>${esc(it.label)}</span>${it.sub ? '<span class="k">›</span>' : it.key ? `<span class="k">${esc(it.key)}</span>` : ""}</button>`).join("");
+        : `<button data-i="${i}" ${it.disabled ? "disabled" : ""}${it.sub ? ' data-sub="1"' : ""}${it.back ? ' data-back="1"' : ""}>${it.on ? "✓ " : ""}${it.icon ? `<span>${it.icon}</span>` : ""}<span>${esc(lab(it))}</span>${it.sub ? '<span class="k">›</span>' : it.key ? `<span class="k">${esc(it.key)}</span>` : ""}</button>`).join("");
       document.body.appendChild(m);
       const rect = anchor && anchor.getBoundingClientRect ? anchor.getBoundingClientRect() : null;
       let x, y;
@@ -125,7 +127,7 @@
         const b = e.target.closest("button[data-i]"); if (!b || b.disabled) return;
         const it = items[+b.dataset.i];
         if (it.sub) {  // 묶음 - 하위 항목은 누른 항목의 높이에서 뜬다(위로 뒤집힌 긴 메뉴에서도 누른 자리 곁에 · 아래가 모자라면 화면 안으로 올린다), 돌아가면 원래 자리
-          const at = { x: parseFloat(m.style.left) || 0, y: parseFloat(m.style.top) || 0 }, sub = [{ label: "‹ " + it.label, back: true, act: () => openMenu(at, items, o) }, "-", ...it.sub];
+          const at = { x: parseFloat(m.style.left) || 0, y: parseFloat(m.style.top) || 0 }, sub = [{ label: "‹ " + lab(it), back: true, act: () => openMenu(at, items, o) }, "-", ...it.sub];
           const sm = openMenu({ x: at.x, y: Math.max(6, b.getBoundingClientRect().top - 4) }, sub, o);
           const over = sm.getBoundingClientRect().bottom - (innerHeight - 6); if (over > 0) sm.style.top = Math.max(6, parseFloat(sm.style.top) - over) + "px";
           return;
