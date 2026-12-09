@@ -232,10 +232,12 @@ eq2(P.borderCss({ w: 1, c: "red;x:y" }, {}, "mm"), "box-sizing:border-box;border
   ok(S.swapShape(br, "brace-r") === br, "swap 기본 무리 - 괄호는 무리 없음 = 그대로");
   eq2(S.swapShape({ w: 1, h: 1, type: "shape" }, "round"), { w: 1, h: 1, type: "shape", shape: "round" }, "swap shape 없는 도형(type=shape) = rect 로 보고 바꿈");
   eq2(S.apply(r, "shape", "ellipse"), S.swapShape(r, "ellipse"), "apply('shape') = swapShape(기본 무리)");
-  // 검사 쪽 목록(Python)과 같은지 - 파일 글에서 튜플만
-  const tup = (file, name) => { const m = fs.readFileSync(path.join(dir, file), "utf-8").match(new RegExp("^" + name + "\\s*=\\s*\\(([^)]*)\\)", "m")); return m ? [...m[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]) : null; };
-  eq2(tup("page_doc.py", "OBJ_SHAPES"), S.kindList("page").map((x) => x[0]), "page_doc.OBJ_SHAPES = kindList('page') 값 · 순서");
-  eq2(tup("sheet_doc.py", "SHAPES"), S.kindList("sheet").map((x) => x[0]), "sheet_doc.SHAPES = kindList('sheet') 값 · 순서");
+  // 검사 · 내보내기 쪽 목록(Python shape_style.SHAPE_KINDS - 2f65020 PG-133 ⑤ 2단계)과 값 · 순서 · 무리 · 화면까지 같은지 - 파일 글에서 튜플만 읽는다
+  const src = fs.readFileSync(path.join(dir, "shape_style.py"), "utf-8"), sk = src.match(/^SHAPE_KINDS\s*=\s*\(([\s\S]*?)\n\)/m);
+  const PY = sk ? [...sk[1].matchAll(/\(\s*"([^"]+)"\s*,\s*"([^"]+)"\s*,\s*\(([^)]*)\)\s*\)/g)].map((m) => [m[1], m[2], [...m[3].matchAll(/"([^"]+)"/g)].map((x) => x[1])]) : null;
+  eq2(PY, S.KINDS.map((k) => [k.id, k.group, k.on]), "shape_style.SHAPE_KINDS = NexaShape.KINDS(값 · 무리 · 화면 · 순서)");
+  ok(PY && PY.length === S.KINDS.length && PY.length === 9, "SHAPE_KINDS 9종을 다 읽음 => " + (PY && PY.length));
+  for (const f of ["page_doc.py", "sheet_doc.py"]) ok(/shape_kinds\("(page|sheet)"\)/.test(fs.readFileSync(path.join(dir, f), "utf-8")), f + " 가 shape_style.shape_kinds 로 목록을 받음(따로 적은 튜플 없음)");
 }
 
 console.log(`nexa_shape_check: 통과 ${pass} · 실패 ${fail}`);
