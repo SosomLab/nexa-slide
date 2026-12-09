@@ -254,7 +254,7 @@
    *  saveSel() / restoreSel(sel) 빈 자리를 고칠 때 선택 지키기 · onPages(n, {mm, H, G, gap}) 쪽 수·치수가 정해질 때마다 */
   function create(opts) {
     const host = opts.host, doc = host.ownerDocument, GAP = opts.gap || 24;
-    let timer = 0, composing = false, pages = 1, lastW = 0, stale = false;
+    let timer = 0, composing = false, pages = 1, lastW = 0, stale = false, ranAt = 0;  // ranAt - 이번 계산(pass 0)을 시작한 시각(걸린 시간 재기 - PG-102)
     const schedule = () => { if (!timer) timer = setTimeout(() => run(0), 16); };
     host.addEventListener("compositionstart", () => { composing = true; });
     host.addEventListener("compositionend", () => { composing = false; schedule(); });
@@ -551,6 +551,7 @@
 
     function run(pass) {
       timer = 0;
+      if (!pass) ranAt = performance.now();
       if (composing) return;
       if (opts.off && opts.off()) return;
       const box = opts.box(); if (!box || !host.offsetWidth) return;
@@ -599,7 +600,7 @@
         for (const k of Object.keys(g.spans)) { const s = g.spans[k]; if (!(s.bottom > s.top + 1)) continue; for (let j = 1; j < g.n; j++) lines.push({ x: (g.xs ? g.xs[j] : j * g.step) - g.gapPx / 2, top: s.top, bottom: s.bottom }); }
       }
       pages = p.pages;
-      if (opts.onPages) opts.onPages(pages, { mm, H, G, gap: GAP, changed: todo.length, passes: (pass || 0) + 1, notes: p.notes, lines });
+      if (opts.onPages) opts.onPages(pages, { mm, H, G, gap: GAP, changed: todo.length, passes: (pass || 0) + 1, notes: p.notes, lines, ms: performance.now() - ranAt, blocks: m.items.length });
     }
     /** 끼워 둔 빈 자리를 모두 걷는다(인쇄 전 - 인쇄는 브라우저가 쪽을 나눈다) */
     function clear() { clearTimeout(timer); timer = 0; for (const el of host.children) clearEl(el); }

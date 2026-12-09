@@ -17,6 +17,7 @@ import urllib.request
 from pathlib import Path
 
 import testlock  # noqa: F401 - 이 PC 에서 시험은 한 번에 하나(고정 포트·임시 폴더를 같이 쓴다, testlock.py)
+import srvwait  # noqa: E402
 for _s in (sys.stdout, sys.stderr): _s.reconfigure(encoding="utf-8", errors="replace")
 HERE = Path(__file__).resolve().parent
 STUDIO = HERE.parent
@@ -65,13 +66,10 @@ def main():
     e = lambda i, t: {"id": i, "type": "text", "x": 40, "y": 40, "w": 300, "h": 60, "text": t, "size": 20}  # noqa: E731
     (decks / "mg.json").write_text(json.dumps({"id": "mg", "title": "병합", "slides": [{"id": "s1", "elements": [e("e1", "하나"), e("e2", "둘")]}]}, ensure_ascii=False), encoding="utf-8")
     (decks / "ms.json").write_text(json.dumps({"id": "ms", "title": "시트", "kind": "sheet", "slides": [], "sheets": [{"id": "t01", "name": "S", "cells": {"A1": "제목", "B2": 1}}]}, ensure_ascii=False), encoding="utf-8")
+    srvwait.must_free(PORT)  # 남은 옛 서버에 붙어 돌지 않게(srvwait)
     srv = subprocess.Popen([sys.executable, str(STUDIO / "server.py"), "--workspace", str(WS), "--port", str(PORT)], env=ENV, cwd=str(WS), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
-        for _ in range(60):
-            try:
-                urllib.request.urlopen(f"{B}/api/decks", timeout=2).read(); break
-            except Exception:  # noqa: BLE001
-                time.sleep(0.5)
+        srvwait.must_up(srv, f"{B}/api/decks", 60)
         # 1. 편집기 둘 - 같은 판에서 다른 요소
         d0, v0 = get("mg")
         a = json.loads(json.dumps(d0)); el(a, "s1", "e1")["text"] = "A 가 고침"
@@ -346,12 +344,9 @@ def main():
         if hist10.is_dir():
             shutil.rmtree(hist10)
         srv.terminate(); srv.wait(timeout=10)
+        srvwait.must_free(PORT)  # 남은 옛 서버에 붙어 돌지 않게(srvwait)
         srv = subprocess.Popen([sys.executable, str(STUDIO / "server.py"), "--workspace", str(WS), "--port", str(PORT)], env=ENV, cwd=str(WS), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        for _ in range(60):
-            try:
-                urllib.request.urlopen(f"{B}/api/decks", timeout=2).read(); break
-            except Exception:  # noqa: BLE001
-                time.sleep(0.5)
+        srvwait.must_up(srv, f"{B}/api/decks", 60)
         st, r = put("zst9", edited(d0, B5="B가 고침"), base=v0, merge=1)
         c = cells("zst9")
         check("10 서버 재시작 뒤(메모리 기준본 없음) 행 삽입 뒤 옛 판 셀 저장 - 원장 백업을 기준본으로 409 없이 병합 · B 의 값은 옮겨진 B6 · B5 비어 있음 · 충돌 0 · 수식 C6 =B6*2 · A3 = r2(10(i) 와 같은 기준)",

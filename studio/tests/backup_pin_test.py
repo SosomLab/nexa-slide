@@ -19,6 +19,7 @@ import shutil  # noqa: E402
 import tempfile  # noqa: E402
 
 import testlock  # noqa: F401,E402 - 이 PC 에서 시험은 한 번에 하나
+import srvwait  # noqa: E402
 
 STUDIO = Path(__file__).resolve().parents[1]
 WORK = Path(os.environ.get("NEXA_TEST_DIR") or Path(tempfile.gettempdir()) / "nexa-slide-tests") / "backuppin"
@@ -86,14 +87,10 @@ def main():
     (decks / "bp.json").write_text(json.dumps({"id": "bp", "title": "붙들기", "slides": [{"id": "s1", "elements": [e("x", "처음 X")]}, {"id": "s2", "elements": [e("y", "처음 Y")]}, {"id": "s3", "elements": [e("z", "처음 Z")]}]}, ensure_ascii=False), encoding="utf-8")
     hist = decks / ".history" / "bp"
     rq = decks / "bp.requests.json"
+    srvwait.must_free(PORT)  # 남은 옛 서버에 붙어 돌지 않게(srvwait)
     srv = subprocess.Popen([sys.executable, str(STUDIO / "server.py"), "--workspace", str(WS), "--port", str(PORT)], env=ENV, cwd=str(WS), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
-        for _ in range(60):
-            try:
-                urllib.request.urlopen(f"{B}/api/decks", timeout=2).read()
-                break
-            except Exception:  # noqa: BLE001
-                time.sleep(0.5)
+        srvwait.must_up(srv, f"{B}/api/decks", 60)
         human("bp", "s2", "y", "Y 처음 저장(updated 를 찍는다)")
         time.sleep(1.2)
 

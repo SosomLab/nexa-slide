@@ -81,12 +81,16 @@
   // 되돌린 뒤에도 개체가 골라져 있으면 초점을 본문에서 뺀다 - 고른 표시는 남는데 초점이 본문 글로 돌아가 개체 키(순서 · Delete · 화살표 · Ctrl+D)가 듣지 않았다
   const objKeys = () => { const a = document.activeElement; if (OBJ && OBJ.selection().length && a && a !== document.body && a.closest && a.closest("#ed") && a.blur) a.blur(); };
   const undo = () => { HIST.undo(); objKeys(); setTimeout(objKeys, 0); }, redo = () => { HIST.redo(); objKeys(); setTimeout(objKeys, 0); };
+  // 걸린 시간(PG-102 긴 문서 성능 - 시험·콘솔에서 window.NexaPagePerf 로 본다): change = afterChange 의 동기 부분 · flow = 쪽 나눔(모든 pass) · draw = 그 뒤 쪽 틀·개체·각주 그리기(ms)
+  const PERF = (window.NexaPagePerf = { change: 0, flow: 0, draw: 0, passes: 0, blocks: 0, changed: 0, runs: 0 });
   function afterChange(noMark) {
+    const perfAt = performance.now();
     if (syncEndnotes() && ed) ed.redraw();  // 미주 묶음을 같은 변경 안에서 맞춘다(실행 취소 기록을 따로 남기지 않는다)
     S.dirty = deckJson() !== S.savedJson;
     setStatus(S.dirty ? "dirty" : "saved", S.dirty ? "저장 대기" : "저장됨");
     if (!noMark) queueMicrotask(decorateAll); else decorateAll();
     updTools(); scheduleSave(); sweepCells();
+    PERF.change = performance.now() - perfAt;
   }
   /** 화면에서 빠진 칸(행 · 열 · 표를 지웠거나 칸을 합쳐 없어진 칸)의 편집기를 정리한다 - 다시 그리기가 끝난 뒤에 본다 */
   let cellSweepT = 0;
@@ -2734,7 +2738,7 @@
       host: $("#ed"), box: () => S.box, off: () => !!S.printing || !!S.printBack,
       saveSel: () => (document.activeElement === $("#ed") ? ed.selection() : null), restoreSel: (s) => ed.select(s.a, s.f),
       noteH, noteSep, prepare: numberNotes, columns: () => (S.deck.page || {}).columns,
-      onPages: (n, info) => { geo = info; drawSheets(n); pageInfo(); drawObjects(); drawNotes(); drawColLines(info.lines); railSoon(); },
+      onPages: (n, info) => { const at = performance.now(); geo = info; drawSheets(n); pageInfo(); drawObjects(); drawNotes(); drawColLines(info.lines); railSoon(); Object.assign(PERF, { flow: info.ms, passes: info.passes, blocks: info.blocks, changed: info.changed, draw: performance.now() - at, runs: PERF.runs + 1 }); },
     });
     window.addEventListener("beforeprint", enterPrint);
     window.addEventListener("afterprint", leavePrint);

@@ -30,7 +30,7 @@
       if (!S.deck || (S.conflict && !force)) return;
       if (S.saving) { schedule(); return; }
       const body = o.json(), sid = o.id();
-      if (!force && body === S.savedJson) { S.dirty = false; o.setStatus("saved", "저장됨"); return; }
+      if (!force && body === S.savedJson) { S.dirty = false; S.saveMeta = null; o.setStatus("saved", "저장됨"); return; }  // 보낼 것이 없다 - 미뤄 둔 저장 표시(S.saveMeta - restore 등)도 지운다(남으면 다음 보통 저장이 그 action 으로 원장에 남는다)
       S.saving = true; o.setStatus("dirty", "저장 중…");
       const r = o.send ? await o.send(body, force, extra)
         : await o.api("PUT", `/api/deck/${encodeURIComponent(o.id())}?base=${encodeURIComponent(S.version || "")}${force ? "&force=1" : "&merge=1"}`, JSON.parse(body));
@@ -50,6 +50,7 @@
           if (o.onSaved) o.onSaved(r);
         }
         S.dirty = o.json() !== S.savedJson;
+        if (!S.dirty) S.saveMeta = null;  // 저장 중에 또 되돌렸지만(같은 기록) 더 보낼 것이 없다 - 표시를 남기지 않는다
         o.setStatus(S.dirty ? "dirty" : "saved", S.dirty ? "저장 대기" : "저장됨");
         if (S.dirty) schedule();
       } else if (r.status === 409) {
