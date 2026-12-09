@@ -194,5 +194,49 @@ eq2(P.borderCss({ w: 1, c: "red;x:y" }, {}, "mm"), "box-sizing:border-box;border
   ok(J(S.mixedOf([a, { ...a, line: { c: "#333333" } }])) === "[]", "mixedOf - 굵기 없음 = 1(기본값으로 견줌)");
 }
 
+// ---------- ⑦ 도형 종류 목록 · 바꾸기(PG-133 ⑤ 1단계 f0f7484 - KINDS · kindList · kindGroups · kindName · swapShape) ----------
+{
+  const fs = require("fs");
+  const PAGE = [["rect", "사각형"], ["round", "둥근 사각형"], ["ellipse", "타원"], ["line", "선"], ["arrow", "화살표"], ["bracket-l", "대괄호 ["], ["bracket-r", "대괄호 ]"], ["brace-l", "중괄호 {"], ["brace-r", "중괄호 }"]];
+  eq2(S.kindList("page"), PAGE, "kindList('page') - 9종 값 · 이름 · 순서(옛 page.js SHAPES 와 같음)");
+  eq2(S.kindList("sheet"), PAGE.slice(0, 5), "kindList('sheet') - 5종(괄호 없음 · 옛 sheet.js SHAPE_KINDS)");
+  eq2(S.kindList("sheet", "line"), [["line", "선"], ["arrow", "화살표"]], "kindList('sheet','line') - 모양 select(선 쪽)");
+  eq2(S.kindList("sheet", "closed"), PAGE.slice(0, 3), "kindList('sheet','closed') - 모양 select(닫힌 도형 쪽)");
+  eq2(S.kindList("sheet", "bracket"), [], "kindList('sheet','bracket') - 시트에는 괄호 없음");
+  eq2(S.kindList("page", "bracket").map((x) => x[0]), ["bracket-l", "bracket-r", "brace-l", "brace-r"], "kindList('page','bracket')");
+  eq2(S.kindList("slide"), [], "kindList - 모르는 화면 = []");
+  eq2(S.kindGroups("page"), [["rect", "round", "ellipse"], ["line", "arrow"], ["bracket-l", "bracket-r", "brace-l", "brace-r"]], "kindGroups('page') - 닫힌 / 선 / 괄호(넣기 메뉴 구분선 3개)");
+  eq2(S.kindGroups("sheet"), [["rect", "round", "ellipse"], ["line", "arrow"]], "kindGroups('sheet')");
+  eq2(S.kindName("brace-r"), "중괄호 }", "kindName");
+  eq2(S.kindName("nope"), "", "kindName - 모르는 값 = 빈 글");
+  eq2([S.LINES, S.CLOSED], [["line", "arrow"], ["rect", "round", "ellipse"]], "LINES · CLOSED = 목록에서 만든 것");
+  eq2(S.SWAP_GROUPS, [S.LINES, S.CLOSED], "SWAP_GROUPS = [LINES, CLOSED]");
+  ok(new Set(S.KINDS.map((k) => k.id)).size === S.KINDS.length, "KINDS - 값이 겹치지 않음");
+  // swapShape - 무리 안 바꾸기 · 무리 밖 거절 · radius/head 지움 · 그림 그대로
+  const r = { shape: "rect", w: 10, h: 10, radius: 3, fill: "#ffffff" }, ar = { shape: "arrow", w: 10, h: 0, head: "end" };
+  eq2(S.swapShape(r, "round"), { ...r, shape: "round" }, "swap 사각형 → 둥근 사각형(모서리 그대로)");
+  eq2(S.swapShape(r, "ellipse"), { shape: "ellipse", w: 10, h: 10, fill: "#ffffff" }, "swap 사각형 → 타원(radius 지움)");
+  eq2(S.swapShape(ar, "line"), { shape: "line", w: 10, h: 0 }, "swap 화살표 → 선(head 지움)");
+  eq2(S.swapShape({ shape: "line", w: 10, h: 0 }, "arrow"), { shape: "arrow", w: 10, h: 0 }, "swap 선 → 화살표");
+  ok(S.swapShape(r, "line") === r, "swap 닫힌 → 선 거절(그대로 같은 객체)");
+  ok(S.swapShape(ar, "rect") === ar, "swap 선 → 닫힌 거절");
+  ok(S.swapShape(r, "bracket-l") === r, "swap 기본 무리에서 괄호 거절");
+  ok(S.swapShape(r, "rect") === r, "swap 같은 값 = 그대로");
+  ok(S.swapShape(r, "nope") === r && S.swapShape(r, 3) === r, "swap 모르는 값 · 글이 아닌 값 = 그대로");
+  const pic = { type: "image", src: "a.png", w: 10, h: 10 };
+  ok(S.swapShape(pic, "ellipse") === pic, "swap 그림 = 그대로");
+  ok(S.swapShape(null, "rect") === null, "swap null = 그대로");
+  const PG = S.kindGroups("page"), br = { shape: "bracket-l", w: 4, h: 20, radius: 1, head: "end" };
+  eq2(S.swapShape(br, "brace-r", PG), { shape: "brace-r", w: 4, h: 20 }, "swap 페이지 무리 - 괄호 안 바꾸기(radius · head 지움)");
+  ok(S.swapShape(br, "rect", PG) === br, "swap 페이지 무리 - 괄호 → 사각형 거절");
+  ok(S.swapShape(br, "brace-r") === br, "swap 기본 무리 - 괄호는 무리 없음 = 그대로");
+  eq2(S.swapShape({ w: 1, h: 1, type: "shape" }, "round"), { w: 1, h: 1, type: "shape", shape: "round" }, "swap shape 없는 도형(type=shape) = rect 로 보고 바꿈");
+  eq2(S.apply(r, "shape", "ellipse"), S.swapShape(r, "ellipse"), "apply('shape') = swapShape(기본 무리)");
+  // 검사 쪽 목록(Python)과 같은지 - 파일 글에서 튜플만
+  const tup = (file, name) => { const m = fs.readFileSync(path.join(dir, file), "utf-8").match(new RegExp("^" + name + "\\s*=\\s*\\(([^)]*)\\)", "m")); return m ? [...m[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]) : null; };
+  eq2(tup("page_doc.py", "OBJ_SHAPES"), S.kindList("page").map((x) => x[0]), "page_doc.OBJ_SHAPES = kindList('page') 값 · 순서");
+  eq2(tup("sheet_doc.py", "SHAPES"), S.kindList("sheet").map((x) => x[0]), "sheet_doc.SHAPES = kindList('sheet') 값 · 순서");
+}
+
 console.log(`nexa_shape_check: 통과 ${pass} · 실패 ${fail}`);
 process.exit(fail ? 1 : 0);

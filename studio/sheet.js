@@ -1062,7 +1062,7 @@
     S.drawSel = null; markDrawings(); renderReqTarget(); toast(`${kindWord} ${ids.size}개를 지웠습니다 (Ctrl+Z 로 되돌리기)`);
   }
   /** 도형(type shape)의 요소 - 모양은 페이지 도형과 같은 함수(NexaPage.objectSvg · mm 기준이라 px → mm 로 바꿔 넘긴다). 회전은 상자째(rot 도 · 시계 방향), 글은 가운데 */
-  const SHAPE_KINDS = ["rect", "round", "ellipse", "line", "arrow"], SHAPE_LINES = ["line", "arrow"], PX_MM = 25.4 / 96;
+  const SHAPE_KINDS = NexaShape.kindList("sheet").map((x) => x[0]), SHAPE_LINES = NexaShape.LINES, PX_MM = 25.4 / 96;  // 도형 종류 - 목록은 공용(nexa-shape.js KINDS · 페이지와 같은 이름 · 순서)
   function shapeHtml(d, id, x, y) {
     const lined = SHAPE_LINES.includes(d.shape);
     const w = lined ? Math.max(0, +d.w || 0) : +d.w || 120, h = lined ? Math.max(0, +d.h || 0) : +d.h || 60, rot = !lined && typeof d.rot === "number" && d.rot % 360 ? d.rot : 0;
@@ -2353,8 +2353,7 @@
       { label: cellObj(sheet(), key(S.cur.r, S.cur.c)).note ? "메모 고치기…" : "메모 넣기…", key: "Shift+F2", act: noteEdit },
       ...(cellObj(sheet(), key(S.cur.r, S.cur.c)).note ? [{ label: "메모 지우기", act: () => mutate(() => { const sh = sheet(); eachCell(g, (r, c, k) => { const o = { ...cellObj(sh, k) }; if (o.note) { delete o.note; putCell(sh, k, o); } }); }) }] : []),
       { label: "그림 넣기…", act: pickImages },
-      { label: "도형 넣기 - 사각형", act: () => insertShape("rect") }, { label: "도형 넣기 - 둥근 사각형", act: () => insertShape("round") }, { label: "도형 넣기 - 타원", act: () => insertShape("ellipse") },
-      { label: "도형 넣기 - 선", act: () => insertShape("line") }, { label: "도형 넣기 - 화살표", act: () => insertShape("arrow") },
+      ...NexaShape.kindList("sheet").map(([k, t]) => ({ label: "도형 넣기 - " + t, act: () => insertShape(k) })),  // 사각형 · 둥근 사각형 · 타원 · 선 · 화살표(공용 목록)
       { label: "글 상자 넣기", act: () => insertShape("rect", true) },
       "-",
       { label: mergeAt(sheet(), S.cur.r, S.cur.c) ? "병합 해제" : "셀 병합", act: toggleMerge },

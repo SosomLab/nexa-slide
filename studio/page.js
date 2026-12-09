@@ -1865,10 +1865,10 @@
         { label: "비율 직접 입력…", act: askColW }, "-"] : []),
       { label: "단 나누기(다음 단으로)", disabled: now < 2 || i < 0, act: () => insertBreak("column") }, { label: "문서 전체의 단 수…(쪽 설정)", act: pageSetup }]);
   }
-  const SHAPES = [["rect", "사각형"], ["round", "둥근 사각형"], ["ellipse", "타원"], ["line", "선"], ["arrow", "화살표"], ["bracket-l", "대괄호 ["], ["bracket-r", "대괄호 ]"], ["brace-l", "중괄호 {"], ["brace-r", "중괄호 }"]];
+  const SHAPES = NexaShape.kindList("page");  // 도형 종류 [[값, 이름], …] - 목록은 공용(nexa-shape.js KINDS · 시트와 같은 이름 · 순서)
   /** 도형 바꾸기 무리(속성 칸 '모양' - 공용 NexaShape.swapShape) - 닫힌 도형 3종 / 선 2종 / 괄호 4종(page_doc 검사 · objectSvg 가 넷 다 같은 키를 쓴다 - 채움은 그리지 않음 · 글 · 회전 · 그림자 허용).
    *  어느 무리도 글(blocks)을 갖는 종류와 못 갖는 종류(선)를 섞지 않아 글이 든 도형을 바꿔도 글은 남는다 */
-  const SHAPE_GROUPS = [["rect", "round", "ellipse"], ["line", "arrow"], ["bracket-l", "bracket-r", "brace-l", "brace-r"]];
+  const SHAPE_GROUPS = NexaShape.kindGroups("page");
   function insertObj(shape, text) {
     if (!geo) return;
     const paras = blocks().filter((b) => b.type === "p"), s = ed.selection(); if (!paras.length) { toast("문단이 하나는 있어야 도형을 넣을 수 있습니다"); return; }
@@ -1882,8 +1882,8 @@
     if (text) { const b = objEls.get(o.id) && objEls.get(o.id).querySelector(".pg-obj-body"); if (b) b.focus(); }
   }
   function shapeMenu(at) {
-    openMenu(at, [{ label: "글 상자", act: () => insertObj("rect", true) }, "-", ...SHAPES.slice(0, 3).map(([k, t]) => ({ label: t, act: () => insertObj(k) })), "-",
-      ...SHAPES.slice(3, 5).map(([k, t]) => ({ label: t, act: () => insertObj(k) })), "-", ...SHAPES.slice(5).map(([k, t]) => ({ label: t, act: () => insertObj(k) }))]);
+    // 글 상자 / 닫힌 도형 / 선 / 괄호 - 무리마다 구분선(공용 목록의 무리 순서)
+    openMenu(at, [{ label: "글 상자", act: () => insertObj("rect", true) }, ...SHAPE_GROUPS.flatMap((g) => ["-", ...g.map((k) => ({ label: NexaShape.kindName(k), act: () => insertObj(k) }))])]);
   }
   /** 떠 있는 그림 → 원래 크기(그림 파일의 px · 자르기면 남은 부분 - 공용 NexaObjects.naturalSize 를 mm 로). 쪽 본문(너비 cw × 높이 ch)을 넘으면 비율 유지로 그 안에.
    *  w · h 만 바꾼다(자리 · 회전 · 자르기 · 테두리는 그대로) · 실행 취소 한 단계(changeObj). 그림이 아직 안 실렸으면 아무것도 바꾸지 않는다 */
@@ -1898,7 +1898,7 @@
   function objMenu(id, at) {
     const o = objAt(id); if (!o) return;
     const set = (patch) => changeObj(id, (x) => { const y = { ...x, ...patch }; for (const k of Object.keys(y)) if (y[k] === undefined) delete y[k]; return y; });
-    const ln = o.line === null ? null : o.line || {}, closed = ["rect", "round", "ellipse"].includes(o.shape), name = (SHAPES.find((x) => x[0] === o.shape) || [])[1] || o.shape;
+    const ln = o.line === null ? null : o.line || {}, closed = NexaShape.CLOSED.includes(o.shape), name = (SHAPES.find((x) => x[0] === o.shape) || [])[1] || o.shape;
     const line = (patch) => set({ line: { ...(ln || {}), ...patch } });
     const toRel = () => {  // 기준을 바꿔도 화면의 자리는 그대로 - 좌표만 다시 잰다
       const el = objEls.get(id), a = blockElOf(o.anchor); if (!el || !a) return;
@@ -2146,7 +2146,7 @@
         <div class="full"><button class="chip sm" data-po-more="1">더 보기(메뉴)…</button> <button class="chip sm" data-po-del="1">지우기</button></div>
         <div class="full hint">끌어서 옮기고 모서리로 크기를 바꿉니다(비율 유지 · Shift 로 풀기). 글 뒤의 그림은 Alt+누르기로 고릅니다.</div></div></div>`;
     } else if (o) {
-      const closed = ["rect", "round", "ellipse"].includes(o.shape), name = (SHAPES.find((x) => x[0] === o.shape) || [])[1] || o.shape, ln = o.line === null ? null : o.line || {};
+      const closed = NexaShape.CLOSED.includes(o.shape), name = (SHAPES.find((x) => x[0] === o.shape) || [])[1] || o.shape, ln = o.line === null ? null : o.line || {};
       const peers = shapePeers(o.id);  // 여럿이면 모양 칸은 같은 무리 모두에 - 값이 다른 칸은 '섞임'
       h += `<div class="sec"><h3>${Array.isArray(o.blocks) ? "글 상자 · " : "도형 · "}${esc(name)}</h3>${peers.length > 1 ? `<div class="hint multi-hint" style="margin-bottom:6px"><b>${peers.length}개 선택</b> - 채움 · 선 · 그림자 등 모양 칸은 고른 ${peers.length}개에 함께 적용(값이 다른 칸은 '섞임'). 위치 · 크기 · 순서는 처음 고른 것만.</div>` : ""}<div class="pp" data-po="${esc(o.id)}">
         <label>가로 위치</label>${num("x", r1(o.x))}<label>세로 위치</label>${num("y", r1(o.y))}<label>너비</label>${num("w", r1(o.w))}<label>높이</label>${num("h", r1(o.h))}

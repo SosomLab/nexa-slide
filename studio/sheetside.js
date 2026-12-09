@@ -96,7 +96,7 @@
     const sel = (k, list, now) => `<select data-d="${k}">${list.map(([v, l]) => `<option value="${v}"${v === now ? " selected" : ""}>${l}</option>`).join("")}</select>`;
     return `<div class="sec"><h3>도형 <span class="hint">${esc(id)}</span></h3><div class="pp">
         <label>이름(id)</label><input type="text" data-d="id" value="${esc(id)}" spellcheck="false" title="요청 대상 id - 탭 안에서 겹치지 않게">
-        <label>모양</label>${sel("shape", lined ? [["line", "선"], ["arrow", "화살표"]] : [["rect", "사각형"], ["round", "둥근 사각형"], ["ellipse", "타원"]], d.shape || "rect")}
+        <label>모양</label>${sel("shape", NexaShape.kindList("sheet", lined ? "line" : "closed"), d.shape || "rect")}
         <label>고정 칸</label><input type="text" data-d="at" value="${esc(d.at || "A1")}" spellcheck="false" title="도형 왼쪽 위가 붙는 칸">
         <label>칸 안 위치</label><div class="two"><input type="number" data-d="dx" value="${esc(+d.dx || 0)}" title="가로 px"><span>,</span><input type="number" data-d="dy" value="${esc(+d.dy || 0)}" title="세로 px"></div>
         <label>${lined ? "가로 × 세로" : "크기"}</label><div class="two"><input type="number" min="${lined ? 0 : 8}" data-d="w" value="${esc(lined ? +d.w || 0 : +d.w || 120)}"><span>×</span><input type="number" min="${lined ? 0 : 8}" data-d="h" value="${esc(lined ? +d.h || 0 : +d.h || 60)}"></div>
