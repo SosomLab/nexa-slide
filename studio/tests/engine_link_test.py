@@ -11,6 +11,7 @@ import urllib.request
 from pathlib import Path
 
 import testlock  # noqa: F401 - 이 PC 에서 시험은 한 번에 하나(고정 포트·임시 폴더를 같이 쓴다, testlock.py)
+import srvwait  # noqa: E402
 for _s in (sys.stdout, sys.stderr): _s.reconfigure(encoding="utf-8", errors="replace")
 HERE = Path(__file__).resolve().parent
 STUDIO = HERE.parent
@@ -40,14 +41,11 @@ def main():
     os.environ.update(ENV)
     sys.path.insert(0, str(STUDIO))
     import engine_requests as q
+    srvwait.must_free(PORT)  # 남은 옛 서버에 붙어 돌지 않게(srvwait)
     srv = subprocess.Popen([sys.executable, str(STUDIO / "server.py"), "--workspace", str(WS), "--port", str(PORT)], env=ENV, cwd=str(WS), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         base = f"http://127.0.0.1:{PORT}"
-        for _ in range(60):
-            try:
-                urllib.request.urlopen(base + "/api/decks", timeout=2).read(); break
-            except Exception:  # noqa: BLE001
-                time.sleep(0.5)
+        srvwait.must_up(srv, base + "/api/decks", 60)
 
         def reqs():
             with urllib.request.urlopen(base + "/api/requests/el", timeout=20) as r:

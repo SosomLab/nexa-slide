@@ -24,6 +24,7 @@ for _s in (sys.stdout, sys.stderr):
     _s.reconfigure(encoding="utf-8", errors="replace")
 
 import testlock  # noqa: F401,E402 - 이 PC 에서 시험은 한 번에 하나
+import srvwait  # noqa: E402
 
 STUDIO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(STUDIO))
@@ -165,14 +166,10 @@ def main():
     pg["blocks"] = [{"id": f"b{k}", "type": "p", "runs": [{"t": t}]} for k, t in enumerate(["하나", "둘", "셋"], 1)]
     for k, v in {"zts": slide, "zts2": {**copy.deepcopy(slide), "id": "zts2"}, "ztp": pg}.items():
         (decks / f"{k}.json").write_text(json.dumps(v, ensure_ascii=False), encoding="utf-8")
+    srvwait.must_free(PORT)  # 남은 옛 서버에 붙어 돌지 않게(srvwait)
     srv = subprocess.Popen([sys.executable, str(STUDIO / "server.py"), "--workspace", str(WS), "--port", str(PORT)], env=ENV, cwd=str(WS), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
-        for _ in range(60):
-            try:
-                urllib.request.urlopen(f"{B}/api/decks", timeout=2).read()
-                break
-            except Exception:  # noqa: BLE001
-                time.sleep(0.5)
+        srvwait.must_up(srv, f"{B}/api/decks", 60)
         # ① 슬라이드 - 제안 e1·e2 수정 → 사람이 e1 저장
         def ai12(d):
             els(d)["e1"]["text"] = "가(AI)"

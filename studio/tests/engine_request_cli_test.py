@@ -11,6 +11,7 @@ import tempfile
 from pathlib import Path
 
 import testlock  # noqa: F401 - 이 PC 에서 시험은 한 번에 하나(고정 포트·임시 폴더를 같이 쓴다, testlock.py)
+import srvwait  # noqa: E402
 
 for _s in (sys.stdout, sys.stderr):
     _s.reconfigure(encoding="utf-8", errors="replace")
@@ -220,14 +221,12 @@ def hst():
     except (OSError, ValueError, KeyError):
         return {}
 pre = {k: v.get("status") for k, v in hst().items()}
+srvwait.must_free(5691)  # 남은 옛 서버에 붙어 돌지 않게(srvwait)
 srv = subprocess.Popen([sys.executable, str(STUDIO / "server.py"), "--port", "5691"], env=HENV, cwd=str(HUSER), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
 up = False
 try:
-    for _ in range(60):
-        try:
-            urllib.request.urlopen("http://127.0.0.1:5691/", timeout=2).read(); up = True; break
-        except Exception:  # noqa: BLE001
-            time.sleep(0.5)
+    srvwait.must_up(srv, "http://127.0.0.1:5691/", 60)
+    up = True
     for _ in range(40):
         if hst().get(1, {}).get("status") == "applied":
             break

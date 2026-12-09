@@ -17,6 +17,7 @@ import urllib.request
 from pathlib import Path
 
 import testlock  # noqa: F401 - 이 PC 에서 시험은 한 번에 하나(고정 포트·임시 폴더를 같이 쓴다, testlock.py)
+import srvwait  # noqa: E402
 for _s in (sys.stdout, sys.stderr): _s.reconfigure(encoding="utf-8", errors="replace")
 HERE = Path(__file__).resolve().parent
 STUDIO = HERE.parent
@@ -130,13 +131,10 @@ def main():
         seed(i, base_doc(i))
     shutil.rmtree(hist("lvs"), ignore_errors=True)
     seed("lvs", {"id": "lvs", "title": "원장 시트", "kind": "sheet", "slides": [], "sheets": [{"id": "t01", "name": "S", "cells": {"A1": 1, "A2": 2, "B2": {"f": "=A2*2"}}}]})
+    srvwait.must_free(PORT)  # 남은 옛 서버에 붙어 돌지 않게(srvwait)
     srv = subprocess.Popen([sys.executable, str(STUDIO / "server.py"), "--workspace", str(WS), "--port", str(PORT)], env=ENV, cwd=str(WS), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
-        for _ in range(60):
-            try:
-                urllib.request.urlopen(f"{B}/api/decks", timeout=2).read(); break
-            except Exception:  # noqa: BLE001
-                time.sleep(0.5)
+        srvwait.must_up(srv, f"{B}/api/decks", 60)
         # a. 섞인 원장 - 통과
         history_mix("lv")
         rc, r = verify("lv")
@@ -241,12 +239,9 @@ def main():
         # g. quiet 줄 뒤 서버를 다시 띄워도 '서버 꺼진 사이' 줄이 생기지 않는다(시작 대조 = 마지막 쓰기)
         srv.terminate(); srv.wait(timeout=10)
         n0 = len(entries("lvq"))
+        srvwait.must_free(PORT)  # 남은 옛 서버에 붙어 돌지 않게(srvwait)
         srv = subprocess.Popen([sys.executable, str(STUDIO / "server.py"), "--workspace", str(WS), "--port", str(PORT)], env=ENV, cwd=str(WS), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        for _ in range(60):
-            try:
-                urllib.request.urlopen(f"{B}/api/decks", timeout=2).read(); break
-            except Exception:  # noqa: BLE001
-                time.sleep(0.5)
+        srvwait.must_up(srv, f"{B}/api/decks", 60)
         call("GET", "/api/changes/lvq")
         new = entries("lvq")[n0:]
         check("g. quiet 뒤 서버 재시작 - startup 줄이 생기지 않음", not any(e.get("action") == "startup" for e in new), json.dumps(new, ensure_ascii=False)[:300])

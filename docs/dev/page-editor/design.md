@@ -69,8 +69,8 @@
 | `nexa-shell.js` · `nexa-shell.css`(js 는 api·toast·상태·배너·메뉴까지 - PG-010, 나머지는 PG-011 · css 1차 bd1bfe1 = 슬라이드·시트 공통 규칙 - 세 화면 인라인 `<style>` 약 1,055줄(개발 세션 실측) 가운데 index.html 44줄 · sheet.html 43줄을 옮김: `:root` 색·그림자 토큰 · 바탕 · `.chip` · `.ib` · `.vsep`(flex none - DP-P31) · `header` · `#status` · `#sessChip` · `#sessDlg` · `.menu`. 화면만의 토큰(시트 `--grid`)과 시트 `.menu` min-width 190 은 화면에 남김 · **2차 88b50c7 = page.html 도 링크**(페이지만의 것 = `--accent` · `--muted` · `--paper` · body overflow · `#pageInfo` · `.menu` min-width 160 · `--mark` 초안 배지는 공용으로 옮김) · **종이 안 문서(`#paper` · `#printPages` · `#railMini`)는 화면 글꼴을 물려받지 않게 13px/1.5 Pretendard 줄로 묶음**(DP-P32 · fca68d2) · **3차 352e04b = `#banner` · `#notice, #engNotice` · `#toast` 도 공용**(DP-P33 - 세 화면의 것을 지움) · **4차 dcccf94 = 시트가 `nexa-side.css` 를 불러옴**(nexa-shell.css 앞 - 같은 규칙 53줄 지움 · 시트만 다른 `.pp` 64px · `.pp .pseg` 테두리 단추 · `.pclr` · `.chg-ai` · `.chg-mg` · `.chg-tbl col.n` 64px 는 남김 · 불러오는 순서 때문에 `.chg-h .chg-tg` · `.chg-fold .chip` 의 2px 여백은 공용 `.chip.sm` 3px 에 짐 - 페이지와 같음)) | api · toast · 상태 칩 · 배너 · 메뉴(openMenu) · 실행 취소 뼈대 · save/scheduleSave · loadDeck/poll/applyVersion · 확대 · 머리 막대·옆 패널 뼈대 | studio.js · sheet.js 의 중복 약 250줄, 인라인 스타일 약 880줄 |
 | `nexa-newdoc.js` | "새 문서" 대화 상자 - 슬라이드/시트/페이지 선택 + 종류별 템플릿(추천 순). 홈·세 편집기가 같이 쓴다 | home.html setKind · studio deckCreate · sheetnew.js |
 | `nexa-text.js` | **글 편집 엔진**(§5) | 새로 |
-| `nexa-format.js`(아직 없음 - PG-043·PG-108) | 글자·문단 서식 막대, 글꼴·색 고르기 | studio.js palette·colorOptions·글꼴 세트, sheet.js 글꼴 |
-| `nexa-export.js`(아직 없음 - PG-013) | 내보내기 메뉴·진행·내려받기 | studio doExport · sheet exportXlsx |
+| `nexa-format.js`(PG-043·PG-108 - 글자 서식 단추 b01a5cb · 글자색 · 형광 ea0091e) | 글자·문단 서식 막대, 글꼴·색 고르기 | studio.js palette·colorOptions·글꼴 세트, sheet.js 글꼴 |
+| `nexa-export.js`(PG-013 - 7ef64d1 · 0.25.136) | 내보내기 메뉴·진행·내려받기 | studio doExport · sheet exportXlsx |
 | 기존 공용 | nexa-merge · nexa-live · nexa-requests · wsession · menu · search · lightbox | 그대로(kind 분기만 등록부로) |
 
 ### 4-2. 화면(페이지 고유)
@@ -123,7 +123,7 @@
 |---|---|---|
 | A0 | 무인 진행 체계(규칙 · 백로그 · 작업판 · 검증 진입점 · 권한) | `verify.py --level quick` 요약 한 화면, 작업판 갱신 |
 | A1 | 공용 뼈대 - nexa-shell(js·css) 뽑기 | run_all 통과 · 슬라이드·시트 동작 같음 · PPTX XML 같음 |
-| A2 | 종류 등록부 + 새 문서 대화 상자(세 화면·홈) | 어느 화면에서든 슬라이드·시트 추가, 페이지는 숨김 |
+| A2 | 종류 등록부 + 새 문서 대화 상자(세 화면·홈) | 어느 화면에서든 슬라이드·시트 추가, 페이지는 숨김(→ DR-P13 · 3ace57c 로 기본 켬) |
 | B1 | nexa-text 엔진(모델 연산 → 입력 → 조합 → 붙여넣기) | 단위 시험 + 한글 조합 시나리오 |
 | B2 | 페이지 편집기 뼈대(page.html·js·render, 문단·글자 서식, 스타일) | 만들기 → 편집 → 저장 → 다시 열기 |
 | B3 | 목록 · 표 · 그림 · 쪽 설정 · 머리말/꼬리말/쪽 번호 · 쪽 경계 | 시나리오 |
@@ -163,7 +163,7 @@
 ### 10-3. 개체 = 본문 문단에 매기 (PG-103 1차 · DP-P15)
 - 형식은 3절 `objects`(`type: "shape"` · 9모양 · `anchor` = 본문 문단 id · `rel: "page" | "para"` · x·y·w·h mm · `z: "front" | "behind"` · 안의 글 `blocks`). 처음 메모의 `anchor: "page:<n>"`(쪽 번호 고정)은 쓰지 않는다 - 내보낸 DOCX 에서 줄 나눔이 달라져도 개체가 그 문단을 따라가게.
 - 화면: 쪽 위의 층(`#objs`, 글 뒤는 `#objsBack`)에 절대 위치로 그린다. 자리 = 매인 문단이 놓인 쪽의 왼쪽 위(`rel page`) 또는 그 문단의 왼쪽 위(`rel para`)에서 잰 mm. 끌기·크기·메뉴(채움·선·글 뒤로·다른 문단에 다시 매기)는 page.js 안에 있다(슬라이드 편집기와 공용화는 PG-109). 매인 문단이 지워지면 남은 문단에 다시 맨다.
-- 둘러싸기(`wrap`)는 아직 없다 - 개체는 글 위에 겹친다. 그림 개체도 아직 없다(그림은 본문 블록 `type: "image"`).
+- 둘러싸기(`wrap`)는 아직 없다 - 개체는 글 위에 겹친다. 그림 개체도 아직 없다(그림은 본문 블록 `type: "image"`). → 그 뒤 생김(PG-103): 떠 있는 그림 개체(`type "image"` · d1dc664) · 위아래 둘러싸기(`wrap "topbottom"` · DP-P25) · 옆으로 흐름(`wrap "square"` · DP-P26 · 2cf1c00).
 - DOCX: `wp:anchor`(positionH/V relativeFrom page|paragraph, EMU · `behindDoc` = z behind) + `wps:wsp`(도형·글 상자 · 회전 `a:xfrm rot` = 도 × 60000 · 모서리 `roundRect` + `adj` = 반지름 / 짧은 변 × 100000(최대 50000) · 그림자 `a:ln` 뒤 `a:effectLst/a:outerShdw`). 가져오기(`import_docx.py`)는 떠 있는 기본 도형·글 상자를 개체로(자리·크기·모양·선·채움·안의 글·글 뒤 - 모르는 모양·묶음·그림은 개체로 만들지 않고, 글 상자의 글은 문단으로 남긴다 - DP-P14).
 - 예시 해설지의 타원·괄호·끊어 읽기 사선·단어를 잇는 화살표는 **글 범위에 붙어야** 줄이 바뀌어도 따라간다. Word 에는 그런 기능이 없다(도형은 문단에 매일 뿐). 지금: 문단에 맨 도형을 손으로 놓기. 글 범위 표시(`mark`)로 그리고 DOCX 로는 그 순간의 위치에 도형으로 굳혀 내보내기는 Word 호환을 벗어나므로 사용자 결정(D-P04).
 
@@ -177,7 +177,7 @@
 > 2026-11-29(0.25.56)부터 인쇄는 모든 문서에서 **쪽 사본 방식**이다(10-2 의 "브라우저 인쇄" 줄 · DP-P23 · DP-P24). 아래는 **예전 방식** - 쪽 사본을 만들다 오류가 날 때만 타는 대비 길로 남아 있다(개체를 문단 안으로 · 각주를 문서 끝으로 · 빈 자리를 강제 쪽 나눔으로).
 - `beforeprint`(또는 `?print=1`)에 인쇄 상태로 들어간다: 쪽 나눔을 한 번 더 재고(이미 인쇄 매체면 다시 재지 않음 - 4075c35), 개체를 매인 문단 안으로 옮겨 붙이고, 각주는 문서 끝 목록(`.pg-endnotes`)으로 모은다. `afterprint` 에 원래대로.
 - 인쇄 매체(`page.html` 의 `@media print`): 빈 자리는 **높이 0 + `break-before: page`**(`.pg-gap` · `tr.pg-gaprow` · `#ed > .pg-pushed` 의 위 여백 0) - 화면에서 끼운 자리가 그대로 강제 쪽 나눔이 된다. 쪽 나누기 블록 `.pg-break` 는 `break-after: page`. 머리말·꼬리말·쪽 번호는 `@page` 여백 상자(`#pg-print` 스타일), 확대는 1.
-- 서버 Chrome PDF 는 `page.html?deck=<id>&print=1`(글꼴이 뜬 뒤, 최대 3초 기다림). 한계: 다단 구역(10-2) · 쪽 아래 각주(브라우저 인쇄에서는 문서 끝) - PG-110.
+- 서버 Chrome PDF 는 `page.html?deck=<id>&print=1`(글꼴이 뜬 뒤, 최대 3초 기다림). ~~한계: 다단 구역(10-2) · 쪽 아래 각주(브라우저 인쇄에서는 문서 끝) - PG-110.~~ → PG-110 으로 풀림(2026-11-29 - 모든 문서를 쪽 사본 방식으로 · d8fadfd · 2889d3f · DP-P23 · DP-P24 · 위의 문서 끝 각주는 예전 방식 - 대비 길).
 
 ### 10-4. 단어 아래 주석 (D-P01)
 - 후보: ① 윗주를 "아래"에도(run 의 `gloss`) - 화면은 `::after`, DOCX 는 대응 기능이 없어 **조합 문자 배치(EQ 필드 `\\o`/`\\s`)나 표(단어마다 칸 2줄)**로 근사 ② 줄 사이에 주석 줄을 따로 두고 탭으로 맞춤(글이 바뀌면 어긋난다) ③ 낱말 표(배치용 표 한 행에 단어 칸, 아래 행에 뜻). Word 에서 정확히 나가는 것은 ③뿐이다. 사용자 결정이 필요하다.
@@ -234,6 +234,6 @@
 | 밖의 변경 다시 읽기 직전 확인 | `NexaDoc.stillChanged` - 서버에 더 묻지 않는다. 방금 끝난 내 저장(1.5초 안, `S.savedAt`)이면 다시 읽지 않고 잠시 뒤 한 번 다시 확인 · 판 "0"·없음(지워진 문서)은 읽지 않음 | (페이지는 자체 저장 흐름) | ● | ● |
 
 - 저장·실행 취소·밖의 변경 따라가기(page.js 의 save · sealUndo · poll)는 studio.js·sheet.js 와 뼈대가 같다 → `nexa-shell.js` 에 `createDoc({load, dump, merge, onExternal})` 로 올리고 세 화면이 쓴다. 실시간 연결(nexa-live)·함께 보는 사람도 그때 페이지에 붙는다.
-  지금(2026-11-27): 아직 page.js 안에 있다(`save` · `sealUndo` · 밖의 변경 따라가기) - `nexa-shell.js` 는 api·toast·상태·배너·메뉴까지(PG-010).
+  ~~지금(2026-11-27): 아직 page.js 안에 있다(`save` · `sealUndo` · 밖의 변경 따라가기) - `nexa-shell.js` 는 api·toast·상태·배너·메뉴까지(PG-010).~~ → 2026-11-29 `nexa-shell.js` 대신 `nexa-doc.js` 하나로 세 편집기 공용(저장 saver · 따라가기 follower · 실행 취소 history · readMark · stillChanged - DR-P14 · PG-109 2~4차) · 불러오기 `NexaDoc.read` · `accept`(91f4b53 · 0.25.136) · 페이지 실시간 연결(ae76948).
 - 서식 막대 중 글자 서식 단추는 `nexa-format.js` 로 뽑았다(b01a5cb - 페이지 `#fmtMarks` · 슬라이드 `#ftb`). 문단·스타일·글꼴/색 단추는 아직 page.js bindTools 안에 있고, 시트 셀은 nexa-text 를 쓰지 않는다.
 - PG-108 1차(끝): 슬라이드 글·도형 글·표 칸 편집이 nexa-text(studio.js `richEdit` - `Render.runs` 표기 → runs, 저장은 전과 같은 표기 글 · 손대지 않은 줄은 원문 그대로)이고, 편집 중 서식 줄이 있다(eae1b41). 글머리·코드 요소는 원문 편집, 시트 셀은 nexa-text 를 쓰지 않는다.

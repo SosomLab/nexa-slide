@@ -17,6 +17,7 @@ import shutil  # noqa: E402
 import tempfile  # noqa: E402
 
 import testlock  # noqa: F401,E402 - 이 PC 에서 시험은 한 번에 하나
+import srvwait  # noqa: E402
 
 STUDIO = Path(__file__).resolve().parents[1]
 WORK = Path(os.environ.get("NEXA_TEST_DIR") or Path(tempfile.gettempdir()) / "nexa-slide-tests") / "guard"
@@ -85,16 +86,12 @@ def main():
     decks.mkdir(parents=True, exist_ok=True)
     e = lambda i, t: {"id": i, "type": "text", "x": 40, "y": 40, "w": 300, "h": 60, "text": t, "size": 20}  # noqa: E731
     (decks / "gd.json").write_text(json.dumps({"id": "gd", "title": "보호", "slides": [{"id": "s1", "elements": [e("e1", "하나"), e("e2", "둘")]}, {"id": "s2", "elements": [e("e1", "셋")]}]}, ensure_ascii=False), encoding="utf-8")
+    srvwait.must_free(PORT)  # 남은 옛 서버에 붙어 돌지 않게(srvwait)
     srv = subprocess.Popen([sys.executable, str(STUDIO / "server.py"), "--workspace", str(WS), "--port", str(PORT)], env=ENV, cwd=str(WS), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     stale = WS / "out" / "stale.json"
     stale.parent.mkdir(parents=True, exist_ok=True)
     try:
-        for _ in range(60):
-            try:
-                urllib.request.urlopen(f"{B}/api/decks", timeout=2).read()
-                break
-            except Exception:  # noqa: BLE001
-                time.sleep(0.5)
+        srvwait.must_up(srv, f"{B}/api/decks", 60)
         human("gd", "s2", "e1", "셋(처음 저장 - updated 를 찍는다)")
         time.sleep(1.2)
 

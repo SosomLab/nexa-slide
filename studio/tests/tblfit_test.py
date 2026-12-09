@@ -17,6 +17,7 @@ os.environ.setdefault("NEXA_SLIDE_WORKSPACE", str(STUDIO.parent / "example"))
 sys.path.insert(0, str(STUDIO))
 import check_layout  # noqa: E402
 import scale_fonts  # noqa: E402
+import srvwait  # noqa: E402
 
 FAILS = []
 
@@ -146,14 +147,12 @@ def cli_cases():
         r = run()
         check("14 --ratio · --fit-tables 둘 다 없으면 오류(rc ≠ 0 · '--ratio 또는 --fit-tables 가 필요하다') · 덱 그대로", r.returncode != 0 and "--ratio 또는 --fit-tables 가 필요하다" in r.stderr and f.read_bytes() == raw0, (r.returncode, r.stdout[-200:], r.stderr[-200:]))
         # 서버가 떠 있을 때 저장(51a630d - save_deck.via_server 가 보는 no_merge·propose·src 가 없어 AttributeError 로 죽었다)
+        srvwait.must_free(port)  # 남은 옛 서버에 붙어 돌지 않게(srvwait)
         srv = subprocess.Popen([sys.executable, str(STUDIO / "server.py"), "--workspace", str(ws), "--port", str(port)], env=env, cwd=str(ws), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
             up = False
-            for _ in range(60):
-                try:
-                    urllib.request.urlopen(f"http://127.0.0.1:{port}/api/decks", timeout=2).read(); up = True; break
-                except Exception:  # noqa: BLE001
-                    time.sleep(0.5)
+            srvwait.must_up(srv, f"http://127.0.0.1:{port}/api/decks", 60)
+            up = True
             n0 = nled()
             r = run("--fit-tables")
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/deck/tf", timeout=10) as rr:

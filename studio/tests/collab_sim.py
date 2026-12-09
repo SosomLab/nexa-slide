@@ -21,6 +21,7 @@ import urllib.request
 from pathlib import Path
 
 import testlock  # noqa: F401 - 이 PC 에서 시험은 한 번에 하나(고정 포트·임시 폴더를 같이 쓴다, testlock.py)
+import srvwait  # noqa: E402
 for _s in (sys.stdout, sys.stderr): _s.reconfigure(encoding="utf-8", errors="replace")
 HERE = Path(__file__).resolve().parent
 STUDIO = HERE.parent
@@ -36,6 +37,18 @@ COLS = "ABC"  # 창 i 의 몫 = 시트 i 열
 STRUCT = True  # --no-struct: 시트에 행 넣기를 섞지 않는다
 STATS = {"struct": 0, "struct-both": 0, "ops400": 0}
 LOST = []  # 저장마다 본 잃어버린 갱신(시트 - 병합 결과의 내 열이 보낸 것과 다름)
+VERS = {}  # 판 → 그 판의 문서(저장 응답으로 안 것) - 덤프의 base 문서
+SAVES = []  # 성공한 저장 차례(덱 · 창 · 방식 · 판 전→후) - 덤프의 '그 사이 저장'
+DUMPS = []  # 판정이 떨어진 저장의 전문(out/collab_sim_lost.json - 2026-12-10 · simsheet 간헐 원인 추적)
+DUMP_PATH = HERE / "out" / "collab_sim_lost.json"
+
+
+def dump_lost(deck, k, how, base, sent, got, r, ops, log):
+    DUMPS.append({"deck": deck, "win": k, "how": how, "base": base, "new": r.get("version"), "merged": r.get("merged"), "dropped": r.get("dropped"),
+                  "ops": ops, "sent": sent, "got": got, "base_doc": VERS.get(base),
+                  "saves_between": [s for s in SAVES if s["deck"] == deck][-8:], "log_tail": log[-12:]})
+    DUMP_PATH.parent.mkdir(exist_ok=True)
+    DUMP_PATH.write_text(json.dumps(DUMPS, ensure_ascii=False, indent=1), encoding="utf-8")
 NAIVE = False  # --naive: 작업 저장 응답의 결과 문서(deck)를 무시하고 새 판만 받는다 - 잃어버린 갱신이 나야 한다(시뮬레이터가 잡는지 확인)
 
 
@@ -67,6 +80,7 @@ class Win:
 
     def refresh(self):
         _, self.doc, self.version = call("GET", f"/api/deck/{self.deck}")
+        VERS[self.version] = clone(self.doc)  # 덤프의 base 문서
         self.saved = clone(self.doc)
         self.struct = []  # 다음 저장에 보낼 행·열 작업(시트)
 
@@ -79,6 +93,7 @@ class Win:
         if self.doc == self.saved:
             return
         sent = clone(self.doc)
+        ops = None
         if self.deck == "simpage":  # 페이지 문서 - 화면(page.js)처럼 PUT 병합만(작업 저장은 아직 blocks 를 다루지 않는다)
             st, r, _ = call("PUT", f"/api/deck/{self.deck}?base={self.version}&merge=1", sent)
             how = "put"
@@ -114,11 +129,15 @@ class Win:
         if self.deck == "simpage":  # 저장마다 - 병합 결과의 내 블록(글·순서) = 보낸 것
             got = r.get("deck") if r.get("deck") is not None else None
             if got is not None and mine_page(got, self.k) != mine_page(sent, self.k):
+                dump_lost(self.deck, self.k, how, self.version, sent, got, r, ops, log)
                 LOST.append(f"w{self.k} {how} 저장 결과의 내 블록: 보냄 {json.dumps(mine_page(sent, self.k), ensure_ascii=False)[:160]} ≠ 결과 {json.dumps(mine_page(got, self.k), ensure_ascii=False)[:160]}")
         if self.deck == "simsheet":  # 저장마다 - 서버가 돌려준(또는 그대로 저장한) 문서의 내 열 = 보낸 문서의 내 열(남은 내 열을 건드리지 않는다 - 행이 들어가도 순서는 같다)
             got = r.get("deck") if r.get("deck") is not None else None
             if got is not None and col_values(got, COLS[self.k]) != col_values(sent, COLS[self.k]):
+                dump_lost(self.deck, self.k, how, self.version, sent, got, r, ops, log)
                 LOST.append(f"w{self.k} {how} 저장 결과의 내 열 {COLS[self.k]}: 보냄 {json.dumps(col_values(sent, COLS[self.k]), ensure_ascii=False)[:160]} ≠ 결과 {json.dumps(col_values(got, COLS[self.k]), ensure_ascii=False)[:160]}")
+        SAVES.append({"deck": self.deck, "win": self.k, "how": how, "from": self.version, "to": r.get("version"), "merged": r.get("merged")})
+        VERS[r.get("version")] = clone(r["deck"]) if r.get("deck") is not None else clone(sent)
         if r.get("merged"):  # 화면과 같다 - 병합 결과를 받아 둔다(NexaMerge.afterSave: 보낸 뒤 고친 것이 없으므로 그대로)
             self.doc, self.saved = clone(r["deck"]), clone(r["deck"])
             self.version = r["version"]
@@ -298,17 +317,27 @@ def run(seed, steps):
                 if want != got:
                     lost.append(f"w{w.k} 열 {col} 값 순서 {json.dumps(want, ensure_ascii=False)[:200]} ≠ {json.dumps(got, ensure_ascii=False)[:200]}")
         if deck == "simpage":
-            check("simpage - 저장마다 병합 결과의 내 블록(글·순서)이 보낸 것과 같음", not LOST, f"씨앗 {seed}: {len(LOST)}건 · " + " | ".join(LOST[:3]))
+            check("simpage - 저장마다 병합 결과의 내 블록(글·순서)이 보낸 것과 같음", not LOST, f"씨앗 {seed}: {len(LOST)}건 · " + " | ".join(LOST[:3]) + (f" · 덤프 {DUMP_PATH}" if LOST else ""))
             LOST.clear()
         if deck == "simsheet":
-            check("simsheet - 저장마다 병합 결과의 내 열이 보낸 것과 같음(행이 들어간 뒤 옛 판 저장 포함)", not LOST, f"씨앗 {seed}: {len(LOST)}건 · " + " | ".join(LOST[:3]))
+            check("simsheet - 저장마다 병합 결과의 내 열이 보낸 것과 같음(행이 들어간 뒤 옛 판 저장 포함)", not LOST, f"씨앗 {seed}: {len(LOST)}건 · " + " | ".join(LOST[:3]) + (f" · 덤프 {DUMP_PATH}" if LOST else ""))
             print(f"   simsheet 구조 작업: 행 넣기 저장 {STATS['struct']} · 양쪽 행 넣기 409 {STATS['struct-both']} · 작업 저장 400 → PUT {STATS['ops400']}")
+            LOST.clear()  # 다음 덱(simpage) 판정에 시트의 건이 섞이지 않게(2026-12-10 - simpage 실패 문구가 시트 '내 열' 을 보였다)
         check(f"{deck} - 창마다 자기 몫(요소·순서·셀)이 서버 파일에 그대로(잃어버린 갱신 없음)", not lost, f"씨앗 {seed}: " + "; ".join(lost))
         for w in wins:
             w.refresh()
         check(f"{deck} - 다시 읽은 창 3개가 같은 문서로 모임", all(w.doc == wins[0].doc for w in wins) and wins[0].doc == final, f"씨앗 {seed}")
         st, led, _ = call("GET", f"/api/changes/{deck}")
         check(f"{deck} - 원장이 읽힌다", st == 200, json.dumps(led, ensure_ascii=False)[:200])
+        # 판 번호가 저장마다 바뀐다(967ee0f - Windows 파일 시각 눈금 안의 두 저장이 같은 판을 받아 병합 없이 덮던 결함) - 원장에 before.ver == after.ver 인 저장 줄 0건
+        try:
+            rows = [json.loads(x) for x in (WS / "decks" / ".history" / deck / "changes.jsonl").read_text(encoding="utf-8").splitlines() if x.strip()]
+        except (OSError, ValueError) as e:
+            rows = [{"read-error": str(e)}]
+        same = [{"seq": e.get("seq"), "kind": e.get("kind"), "action": e.get("action"), "origin": e.get("origin"), "ver": (e.get("after") or {}).get("ver")}
+                for e in rows if (e.get("before") or {}).get("ver") and (e.get("before") or {}).get("ver") == (e.get("after") or {}).get("ver")
+                and (e.get("before") or {}).get("hash") != (e.get("after") or {}).get("hash")]  # 내용이 같은 줄(quiet)은 파일을 다시 쓰지 않아 판이 그대로인 것이 맞다
+        check(f"{deck} - 원장에 판이 그대로인 저장 줄 없음(before.ver == after.ver 0건 · 967ee0f)", not same and not any("read-error" in e for e in rows), f"씨앗 {seed}: {len(same)}건 " + json.dumps(same[:8], ensure_ascii=False))
         # 원장 재생(3-5) - 사슬·백업·작업 저장 재생·끝이 파일과 맞는가
         r = subprocess.run([sys.executable, str(STUDIO / "ledger.py"), "verify", deck, "--json"], env=ENV, cwd=str(WS), capture_output=True, text=True, encoding="utf-8", errors="replace")
         try:
@@ -346,13 +375,10 @@ def main():
     pg = page_doc.new_page("simpage", "시뮬 페이지"); pg["blocks"] = [{"id": "c1", "type": "p", "runs": [{"t": "공용"}]}]
     (decks / "simpage.json").write_text(json.dumps(pg, ensure_ascii=False), encoding="utf-8")
     (decks / "simsheet.json").write_text(json.dumps({"id": "simsheet", "title": "시뮬 시트", "kind": "sheet", "slides": [], "sheets": [{"id": "t01", "name": "S", "cells": {"D1": 1}}]}, ensure_ascii=False), encoding="utf-8")
+    srvwait.must_free(PORT)  # 남은 옛 서버에 붙어 돌지 않게(srvwait)
     srv = subprocess.Popen([sys.executable, str(STUDIO / "server.py"), "--workspace", str(WS), "--port", str(PORT)], env=ENV, cwd=str(WS), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
-        for _ in range(60):
-            try:
-                urllib.request.urlopen(f"{B}/api/decks", timeout=2).read(); break
-            except Exception:  # noqa: BLE001
-                time.sleep(0.5)
+        srvwait.must_up(srv, f"{B}/api/decks", 60)
         run(seed, a.steps)
     finally:
         srv.terminate()
