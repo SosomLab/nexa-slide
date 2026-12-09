@@ -2993,6 +2993,8 @@
     if (NexaKeys.isOpen()) return;
     const inField = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) || S.editing;
     const k = e.key, kl = k.toLowerCase(), ctrl = e.ctrlKey || e.metaKey;
+    // 끄는 중(옮기기 · 크기 · 범위 선택 · 표 경계)에는 키를 받지 않는다 - 끌던 요소가 Delete 로 지워지거나 화살표로 한 번 더 옮겨지지 않게(공용 배선과 같은 기준). Shift · Ctrl 같은 보조 키는 끌기가 읽는다
+    if ((drag && drag.moved) || (OBJ && OBJ.dragging())) { if (!/^(Shift|Control|Alt|Meta)$/.test(k)) e.preventDefault(); return; }
     if (ctrl && kl === "k") { e.preventDefault(); commandPalette(); return; }
     if (ctrl && !e.shiftKey && (kl === "h" || kl === "f")) { e.preventDefault(); openFind(); return; }  // Ctrl+F · Ctrl+H = 찾기/바꾸기(시트·페이지와 같은 키 - 전에는 Ctrl+H 만이라 Ctrl+F 는 브라우저 찾기가 떴다)
     if (ctrl && !e.shiftKey && !e.altKey && kl === "s") { e.preventDefault(); save(); return; }  // Ctrl+Shift+S · Ctrl+Alt+S 는 건드리지 않는다(세 화면 같게)
