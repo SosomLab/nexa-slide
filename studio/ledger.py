@@ -144,6 +144,10 @@ def prune_backups(deck, keep=HISTORY_KEEP):
 
 def atomic_write(path_: Path, text: str):
     path_.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        prev = path_.stat().st_mtime_ns  # 바꿔 쓰기 전의 판(판 번호 = mtime_ns - server.ver · save_deck base)
+    except OSError:
+        prev = None
     fd, tmp = tempfile.mkstemp(prefix=path_.name + ".", suffix=".tmp", dir=str(path_.parent))
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
@@ -151,9 +155,28 @@ def atomic_write(path_: Path, text: str):
             f.flush()
             os.fsync(f.fileno())
         _replace(tmp, path_)
+        _bump(path_, prev)
     finally:
         if os.path.exists(tmp):
             os.remove(tmp)
+
+
+VER_STEP = 1000  # ns - NTFS 시각 단위(100ns)보다 크게
+
+
+def _bump(path_: Path, prev):
+    """같은 파일을 잇달아 쓰면 판 번호(mtime_ns)가 반드시 커지게 한다.
+    Windows 파일 시각은 시계 눈금(약 15.6ms)마다만 바뀌어, 그 안의 두 저장이 같은 판을 받는다 - 그러면 서버가
+    '그 사이 바뀐 것 없음'(base == cur)으로 보고 병합 없이 덮어쓰거나, 같은 판 번호의 다른 문서를 기준본으로 써서
+    다른 창의 변경을 되돌린다(collab_sim simsheet 간헐 실패의 원인). 시각이 직전 판 이하이면 직전 판 + 1µs 로 올린다."""
+    if prev is None:
+        return
+    try:
+        st = path_.stat()
+        if st.st_mtime_ns <= prev:
+            os.utime(path_, ns=(st.st_atime_ns, prev + VER_STEP))
+    except OSError:
+        pass
 
 
 def _replace(tmp, dst, tries=5):
