@@ -588,6 +588,10 @@
     // ---- 그림 '원래 크기'(공용 NexaObjects.naturalSize - 시트 · 페이지 · 슬라이드 그림 메뉴)
     "원래 크기": "Original size", "그림 파일의 원래 픽셀 크기로": "To the image file's original pixel size",
     "그림 파일을 아직 읽지 못했습니다 - 잠시 뒤 다시 해 주세요": "The image file has not loaded yet - try again in a moment", "이미 원래 크기입니다": "Already at original size",
+    // 시작 페이지 가져오기 안내(가운데 <code>materials/</code> 로 글이 둘로 나뉜다) · 검토 페이지 종류 이름(없으면 일반 패턴 '템플릿 (\S+)' 에 걸려 'template 유형' 이 된다 - 사전이 패턴보다 먼저)
+    "고르면 첫 덱이 그 파일에서 - 글·글머리·표·그림·차트·도형을 슬라이드 요소로 옮기고(시작용 내용 대신) 원본은 작업 공간": "When you pick one, the first deck is built from that file - its text, bullets, tables, images, charts and shapes become slide elements (instead of starter content) and the original is kept in the workspace's",
+    "에 둡니다.": "folder.",
+    "템플릿 유형": "Template type", "레이아웃 유형": "Layout type",
   });
   en.patterns.push(
     [/^최대 (\d+)일$/, "max $1 days"], [/^이 덱의 링크(?: \((\d+)\))?$/, (m, n) => "Links for this deck" + (n ? ` (${n})` : "")],

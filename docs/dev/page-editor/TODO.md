@@ -87,7 +87,8 @@
 
 ## 묶음 127 에서 남긴 시험(협업 세션 · 2026-12-09)
 
-- [~] 두 창 되돌리기(fb6a0cb · DR-P23) - 슬라이드 opsave e3 끝(129 - 되돌리기 PUT 직전 다른 창 저장이 남음) · 페이지 남음 - 슬라이드 · 페이지: A 의 다른 변경은 남음 · 되돌린 곳은 기록 값 · 원장 action restore · 같은 곳이면 되돌린 값 · 저장 중 되돌리기도 action=restore.
+- [~] 두 창 되돌리기(fb6a0cb · DR-P23) - 슬라이드 opsave e3 끝(129 - 되돌리기 PUT 직전 다른 창 저장이 남음) · **페이지는 코드 끝**(page.js restore = 병합 저장 action=restore · 공용 NexaDoc.history - 개발 세션 조사 12-09) · **페이지 시험만 남음**(묶음 131 나머지 - 내 블록 고침 → 되돌리기 PUT 직전 다른 창이 다른 블록 저장 → 되돌린 블록 = 기록 값 · 다른 블록 = 다른 창 값 · 같은 블록이면 되돌린 값 · 저장 중 되돌리기도 action=restore) - 슬라이드 · 페이지: A 의 다른 변경은 남음 · 되돌린 곳은 기록 값 · 원장 action restore · 같은 곳이면 되돌린 값 · 저장 중 되돌리기도 action=restore.
 - [x] 밖의 변경 뒤 Ctrl+Z(DR-P27) 세 화면 UI - 슬라이드 merge_edit · 시트 sheetmerge(128) · 페이지 shapemix ⑨(129) - - 같은 요소 = 밖의 값 남음 + 알림 '그 뒤 다른 창·AI 가 고친 N곳은 되돌리지 않았습니다' · 다른 요소 = 전처럼 되돌림(공용 단위는 nexahistory 가 봄).
 - [x] 슬라이드 표 묶음 메뉴(DR-P29) 키보드(ux7 · 128) · 영어 이름(ux7 · 129 - '모양' 문구는 STATUS 관찰) - ↓ → Enter 로 묶음 열고 항목 실행 · 영어 화면 묶음 이름(en.js 모양/표 충돌은 개발 세션 확인).
-- [ ] 시험 서버 시작 확인(srvwait)을 나머지 16개 시험(deck_test · tidy_test · …)에도.
+- [ ] 시험 서버 시작 확인(srvwait)을 나머지 16개 시험에도 - 0개 끝 · 16개 남음(backup_pin · collab_sim · content_i18n · deck · engine_link · engine_request_cli · guard_human · i18n_scan · ledger_verify · merge_save · proposal_page_server · proposal_touched · sheet_doc · tblfit · tidy · uxpack · shift_bench 는 측정 도구라 뺌) - 묶음 131 나머지.
+- [ ] 영어 표 메뉴 '모양 묶음 = Layout' 화면 시험(ux7 영어 단계 - 묶음 이름 Layout · 뒤로 '‹ Layout' · ← 로 돌아오면 그 묶음에 초점) · i18n_scan UI 남은 수 전/후(d12db0c) - 묶음 131 나머지.

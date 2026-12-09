@@ -1591,7 +1591,7 @@
         { label: "행 전체 선택", act: selLine("r", rs[0]) }, { label: "열 전체 선택", act: selLine("c", cs[0]) }, { label: "표 전체 선택", act: () => { const all = []; for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) all.push([i, j]); setCells(el, all, [0, 0]); } }] },
       { label: "칸", sub: [
         { label: "셀 복사", act: () => cellsCopy() }, { label: "셀에 붙여넣기", act: () => cellsPaste() }, { label: "셀 서식 지우기", act: () => cellsClearStyle() }] },
-      { label: "모양", sub: [
+      { label: "모양", i18n: { en: { label: "Layout" } }, sub: [
         { label: "↕ 행 높이를 글에 맞춤", act: () => { snapshot(); fitRows(el); afterChange(); } },
         ...(el.type === "table" ? [el.colMode === "manual" ? { label: "↔ 열 너비 자동(내용에 맞춤)", act: () => { snapshot(); delete el.colMode; afterChange(); refitTables(true); } } : { label: "↔ 열 너비 사용자 지정(지금 너비 유지)", act: () => { snapshot(); el.colMode = "manual"; afterChange(); } }] : []),
         { label: "열 너비 고르게", disabled: nc <= 1, act: () => evenLines(el, "c") }, { label: "행 높이 고르게", disabled: nr <= 1, act: () => evenLines(el, "r") }] },  // 고른 범위(두 줄 이상)만 · 아니면 표 전체 - 페이지와 같은 문구
