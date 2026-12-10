@@ -120,5 +120,91 @@
     }
     return { nums, text: words.join(" ") };
   }
-  window.NexaSearch = { matcher, exact, toggles, split, options: load };
+  /** 찾기·바꾸기 상자(세 화면 공용 - DR-P34 모양 = 작은 떠 있는 상자 · DR-P35 결과 수 = 지금 위치 / 일치 수 · DR-P36 [바꾸기] = 일치 하나씩 · DR-P37 글자 그대로).
+   *  첫 줄 = 찾을 칸 + Aa ab .* + [다음] ✕ / 둘째 줄 = 바꿀 칸 + [바꾸기][모두 바꾸기](open(true) 일 때만) / 셋째 줄 = 화면별 체크 + 결과 수.
+   *  화면은 어댑터만 준다:
+   *    key 옵션 저장 이름 · pos {top, right} 자리(px) · extras [{id, label, checked}] 셋째 줄 체크
+   *    hits(fx, ex) → [{ord: [..., 시작 자리], …}] 일치 하나가 한 항목 · 문서 순서 · ord 의 마지막 값 = 그 글 안의 시작 자리
+   *    cursor(dir) → ord 지금 커서 자리(여기서부터 찾는다) · show(hit) 그 일치로 가서 보여 준다
+   *    replace(hits, rep, fx, ex, all) → 바꾼 일치 수(실행 취소 한 번 · 낡은 항목은 건너뛴다)
+   *    seed(지금 찾을 글) → 미리 채울 글 | null(그대로) · onClose()
+   *  → { open(replace), close(), isOpen(), next(dir) } */
+  let boxCss = false;
+  function box(a) {
+    let el = null, at = null, opts = () => ({});
+    const q = (s) => el.querySelector(s);
+    const fx = () => exact(q("#fbFind").value, opts());
+    const ex = () => Object.fromEntries((a.extras || []).map((x) => [x.id, q("#" + x.id).checked]));
+    const say = (t) => { q("#fbMsg").textContent = t; };
+    const cmp = (p, r) => { for (let i = 0; i < Math.max(p.length, r.length); i++) { const d = (p[i] || 0) - (r[i] || 0); if (d) return d; } return 0; };
+    const reset = () => { at = null; say(""); };
+    function build() {
+      if (!boxCss) {
+        boxCss = true;
+        const st = document.createElement("style");
+        st.textContent = "#findBox{position:fixed;top:96px;right:380px;z-index:60;background:var(--card,#fff);border:1px solid var(--line,#ddd);border-radius:12px;box-shadow:0 4px 16px rgba(0,0,0,.14);padding:8px 10px;display:flex;flex-direction:column;gap:6px;font-size:12.5px}"
+          + "#findBox[hidden]{display:none}#findBox .row{display:flex;gap:6px;align-items:center}#findBox input:not([type]){width:220px;font:inherit;padding:4px 8px;border:1px solid var(--line,#ddd);border-radius:8px}"
+          + "#findBox .rp{display:none}#findBox.rep .rp{display:flex}#findBox .opt{gap:10px;color:var(--ink2,#555)}#findBox .opt label{display:inline-flex;gap:3px;align-items:center}#fbMsg{margin-left:auto;color:var(--ink,#222)}"
+          + "@media print{#findBox{display:none!important}}";
+        document.head.appendChild(st);
+      }
+      el = document.createElement("div"); el.id = "findBox"; el.hidden = true;
+      if (a.pos) { if (a.pos.top != null) el.style.top = a.pos.top + "px"; if (a.pos.right != null) el.style.right = a.pos.right + "px"; }
+      const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+      el.innerHTML = `<div class="row"><input id="fbFind" placeholder="찾을 내용" spellcheck="false" autocomplete="off"><span id="fbOpts"></span><button type="button" class="chip sm" id="fbNext" title="다음 찾기(Enter) · 이전(Shift+Enter)">다음</button><button type="button" class="ib" id="fbClose" title="닫기(Esc)">✕</button></div>
+        <div class="row rp"><input id="fbRep" placeholder="바꿀 내용" spellcheck="false" autocomplete="off"><button type="button" class="chip sm" id="fbOne">바꾸기</button><button type="button" class="chip sm" id="fbAll">모두 바꾸기</button></div>
+        <div class="row opt">${(a.extras || []).map((x) => `<label><input type="checkbox" id="${esc(x.id)}"${x.checked ? " checked" : ""}> ${esc(x.label)}</label>`).join("")}<span id="fbMsg"></span></div>`;
+      document.body.appendChild(el);
+      q("#fbClose").onclick = close;
+      q("#fbNext").onclick = () => next(1);
+      q("#fbOne").onclick = one;
+      q("#fbAll").onclick = all;
+      el.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); }
+        else if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); if (e.target.id === "fbRep") one(); else next(e.shiftKey ? -1 : 1); }
+      });
+      q("#fbFind").addEventListener("input", reset);
+      for (const x of a.extras || []) q("#" + x.id).addEventListener("input", reset);
+      opts = toggles(q("#fbOpts"), a.key, reset);
+    }
+    /** 다음(dir 1) · 이전(-1) 일치로. from = 여기(ord) 다음부터(없으면 지금 일치 · 처음이면 커서 자리) */
+    function next(dir, from) {
+      const f = fx();
+      if (f.empty) { reset(); return null; }
+      if (f.error) { at = null; say("정규식 오류"); return null; }
+      const hs = a.hits(f, ex());
+      if (!hs.length) { at = null; say("찾는 내용이 없습니다"); return null; }
+      const cur = from || (at ? at.ord : a.cursor(dir));
+      let i = -1;
+      if (dir > 0) { i = hs.findIndex((h) => cmp(h.ord, cur) > 0); if (i < 0) i = 0; }
+      else { for (let k = hs.length - 1; k >= 0; k--) if (cmp(hs[k].ord, cur) < 0) { i = k; break; } if (i < 0) i = hs.length - 1; }
+      at = hs[i]; a.show(at); say(`${i + 1} / ${hs.length}`);
+      q("#fbFind").focus();
+      return at;
+    }
+    /** [바꾸기] - 지금 짚은 일치 하나만 바꾸고 다음으로(짚은 것이 없으면 찾기만) */
+    function one() {
+      const f = fx(); if (f.empty || f.error || !at) { next(1); return; }
+      const rep = q("#fbRep").value, n = a.replace([at], rep, f, ex(), false);
+      const cur = at.ord.slice(); if (n) cur[cur.length - 1] += rep.length - 0.5;
+      at = null; next(1, cur);
+    }
+    function all() {
+      const f = fx(); if (f.empty) { reset(); return; }
+      if (f.error) { say("정규식 오류"); return; }
+      const hs = a.hits(f, ex()); if (!hs.length) { at = null; say("찾는 내용이 없습니다"); return; }
+      const n = a.replace(hs, q("#fbRep").value, f, ex(), true);
+      at = null; say(n ? `${n}곳을 바꿨습니다` : "바꿀 곳이 없습니다");
+    }
+    function open(replace) {
+      if (!el) build();
+      el.classList.toggle("rep", !!replace); el.hidden = false;
+      const s = a.seed ? a.seed(q("#fbFind").value) : null;
+      if (s != null && s !== q("#fbFind").value) { q("#fbFind").value = s; reset(); }
+      q("#fbFind").focus(); q("#fbFind").select();
+    }
+    function close() { if (!el || el.hidden) return; el.hidden = true; if (a.onClose) a.onClose(); }
+    return { open, close, isOpen: () => !!el && !el.hidden, next };
+  }
+  window.NexaSearch = { matcher, exact, toggles, split, options: load, box };
 })();
