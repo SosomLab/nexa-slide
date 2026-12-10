@@ -144,7 +144,7 @@ try:
             {"name": "표시 언어 en → 머리줄 번역", "js": "I18N.set('en'); await new Promise(r=>setTimeout(r,500)); const t=document.querySelector('#sessChip').textContent; I18N.set('ko'); return /session/i.test(t)"},
         ]},
     ]}
-    _shots(S, [("접속 프로필 카드 3장", "profile-admin.png", False), ("접속 프로필 카드 3장", "profile-all.png", True), ("서버 작업 카드 [세션 시작]", "profile-engine.png", False)])
+    _shots(S, [("접속 프로필 카드 3장", "profile-admin.png", False), ("접속 프로필 카드 3장", "profile-all.png", True), ("서버 작업 카드 [세션 시작]", "profile-engine.png", False), ("웹 세션 시작… → 창", "profile-editor.png", False)])
     (WORK / "smoke_scn.json").write_text(json.dumps(S, ensure_ascii=False), "utf-8")
     S2 = {"base": BASE, "login": {"id": "bob", "password": "bob-pass-123"}, "pages": [
         {"url": "/studio/home.html#start", "wait": 2500, "steps": [
