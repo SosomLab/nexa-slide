@@ -140,6 +140,17 @@ def dev_settings(repo_root, home=None):
     return {"permissions": pc_grants({"allow": allow, "deny": deny}, home)}
 
 
+def pc_roots():
+    """PC 전체 읽기(프로필 '전체')에서 --add-dir 로 넘길 뿌리 폴더 - Windows 는 있는 드라이브의 뿌리(C: · D: …), 그 밖은 /.
+    --restricted 는 파일 도구를 작업 폴더와 --add-dir 안으로 가둔다(claude --help). 제한 모드를 풀면 사용자 · 작업 공간의 설정 파일까지 읽혀
+    거기 쌓인 '항상 허용' 규칙(예: Bash(python:*))이 이 세션의 허용에 합쳐지므로(권한 규칙은 모든 설정 단계를 합친다 - 문서 permissions '설정 우선순위'),
+    제한 모드는 그대로 두고 읽을 범위만 --add-dir 로 넓힌다. 쓰기는 허용 규칙(저장소 안 Edit · Write)에 없는 곳이라 dontAsk 가 거절한다."""
+    import os
+    if os.name == "nt":
+        return [f"{ch}:\\" for ch in "ABCDEFGHIJKLMNOPQRSTUVWXYZ" if os.path.isdir(f"{ch}:\\")]
+    return ["/"]
+
+
 def pc_grants(perms, home=None):
     """PC 전체 읽기 - 작업 폴더 밖 읽기 막음을 풀고 어느 경로든 Read 를 연다(제자리). Edit·Write 는 열지 않는다(쓰기는 root grant 의 저장소 안만).
     비밀이 든 자리는 Read 도 deny 로 막는다(deny 가 먼저 평가된다)."""

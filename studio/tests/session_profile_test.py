@@ -4,7 +4,7 @@
   ① 순수 계산: profile_max(전역 · 작업 공간 상한) · profile_plan(프로필 → 웹 · grants · PC 읽기 · 저장소 아님 · 등록 없음 · 작업 공간 끔)
   ② 권한 JSON(settings_json): workspace = 웹 · git 없음 / project = WebSearch·WebFetch · git·push 허용 · 강제 push deny / all = + Read(//**) ·
      blockReadsOutsideWorkingDirectories 없음 · 비밀 자리 Read deny · 쓰기 허용은 저장소 안뿐
-  ③ 실행 인자(turn_cmd): workspace · project = --restricted / all = --restricted 없음 + --setting-sources project,local + --tools 에 PowerShell 없음 /
+  ③ 실행 인자(turn_cmd): workspace · project = --restricted / all = --restricted 유지 + --add-dir 에 저장소 + 드라이브 뿌리(agents.pc_roots - c894296 · 설정 합침을 막으려 제한 모드를 풀지 않음) · --setting-sources 없음 · PowerShell 없음 /
      개발(dev) = --restricted 없음 · PowerShell·WebFetch·WebSearch · 셋 다 --permission-mode dontAsk · dangerously/bypass 없음 · 옛 판(--restricted 없음) 분기
   ④ 개발 프로필 권한(dev_settings): 저장소 .claude/settings.json allow·deny 그대로 + ask → deny · Read(//**) · 비밀 자리 deny · mcp__* deny · Edit/Write 는 저장소 안
   ⑤ 턴 지침(git_note): project/all = '커밋 하나' · 'git add -A' 금지 · push / all = 'PC 전체 읽기'
@@ -111,12 +111,22 @@ def cmd(**k):
     return A.turn_cmd("sonnet", settings_path="x.json", flags=FL, **k)
 
 
-cw, cp, ca, cd = cmd(), cmd(allow_web=True), cmd(allow_web=True, pc=True), cmd(dev=True)
+ROOTS = agents.pc_roots()
+REPO_X = str(Path(__file__).resolve().parents[2])
+cw, cp, ca, cd = cmd(), cmd(allow_web=True, add_dirs=[REPO_X]), cmd(allow_web=True, add_dirs=[REPO_X] + ROOTS), cmd(dev=True)
+adds = lambda c: [c[i + 1] for i, x in enumerate(c) if x == "--add-dir"]  # noqa: E731
 tools = lambda c: c[c.index("--tools") + 1] if "--tools" in c else ""  # noqa: E731
 check("③ workspace · project: --restricted 있음", "--restricted" in cw and "--restricted" in cp, (cw, cp))
 check("  project: --tools 에 WebFetch · WebSearch", "WebSearch" in tools(cp) and "WebFetch" in tools(cp), tools(cp))
-check("  all: --restricted 없음 · --setting-sources project,local · --tools 에 PowerShell 없음",
-      "--restricted" not in ca and "--setting-sources" in ca and ca[ca.index("--setting-sources") + 1] == "project,local" and "PowerShell" not in tools(ca), ca)
+check("  pc_roots(): 비어 있지 않음 · Windows 는 'X:\\' 세 글자 드라이브 뿌리 · 그 밖은 '/'",
+      bool(ROOTS) and (all(len(x) == 3 and x[1:] == ":\\" and x[0].isalpha() for x in ROOTS) if os.name == "nt" else ROOTS == ["/"]), ROOTS)
+check("  all: --restricted 있음(c894296 - 제한 모드를 풀면 작업 공간 settings.local.json 의 '항상 허용'이 합쳐짐) · --setting-sources 없음 · --tools 에 PowerShell 없음",
+      "--restricted" in ca and "--setting-sources" not in ca and "PowerShell" not in tools(ca), ca)
+check("  all: --add-dir = 저장소 루트 + pc_roots() 전부 · project 는 저장소뿐(드라이브 뿌리 없음) · workspace 는 --add-dir 없음",
+      adds(ca) == [REPO_X] + ROOTS and adds(cp) == [REPO_X] and not adds(cw), {"all": adds(ca), "project": adds(cp), "workspace": adds(cw)})
+src = (Path(__file__).resolve().parents[1] / "wsession.py").read_text(encoding="utf-8")
+check("  wsession: '전체'(self.pc)일 때만 add_dirs 에 agents.pc_roots() · turn_cmd 에 pc 인자를 넘기지 않음",
+      'agents.pc_roots() if getattr(self, "pc", False)' in src and '"pc": True' not in src, "wsession.py add_dirs")
 check("  개발(dev): --restricted 없음 · --tools 에 PowerShell · WebFetch · WebSearch", "--restricted" not in cd and all(x in tools(cd) for x in ("PowerShell", "WebFetch", "WebSearch")), cd)
 bad = [c for c in (cw, cp, ca, cd) if c[c.index("--permission-mode") + 1] != "dontAsk" or any("dangerously" in x or "bypass" in x.lower() for x in c)]
 check("  넷 다 --permission-mode dontAsk · dangerously/bypass 없음", not bad, bad)

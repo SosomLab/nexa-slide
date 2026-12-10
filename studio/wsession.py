@@ -860,10 +860,9 @@ class WebSession:
             made = getattr(self, "_sid_made", True)
             cmd = ag.turn_cmd(self.model, self.session_id if made else None, self._settings_path if self.agent == "claude" else None,
                               max_turns=max_turns, budget_usd=self.limits.get("sessionBudgetUsd"), flags=self.flags, allow_web=self.allow_web,
-                              add_dirs=([self.repo_root] if self.repo_root else []) + list(getattr(self, "sources", None) or []) if self.agent == "claude" else None,
+                              add_dirs=([self.repo_root] if self.repo_root else []) + list(getattr(self, "sources", None) or []) + (agents.pc_roots() if getattr(self, "pc", False) else []) if self.agent == "claude" else None,  # '전체' 프로필 = 드라이브 뿌리까지 읽기 범위로
                               new_session_id=None if made else self.session_id, name=f"nexa-slide {self.p.kind}: {self.p.cwd.name} #{(self.session_id or '')[:8]}",
-                              **({"dev": True} if getattr(self, "dev", False) and self.agent == "claude" else {}),
-                              **({"pc": True} if getattr(self, "pc", False) and self.agent == "claude" else {}))  # /resume 목록에서 ID 앞 8자리로 찾을 수 있게
+                              **({"dev": True} if getattr(self, "dev", False) and self.agent == "claude" else {}))  # /resume 목록에서 ID 앞 8자리로 찾을 수 있게
         result, stderr_tail, rc_code = None, [], None
         self._stderr_tail = stderr_tail
         try:
