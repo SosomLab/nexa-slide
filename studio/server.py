@@ -870,7 +870,10 @@ class H(BaseHTTPRequestHandler):
             return  # 정적 파일·2초 폴링의 승인 줄은 설정으로만(부피)
         m = re.match(r"^/w/([^/]+)", u.path)
         rec = {"t": dt.datetime.now().astimezone().isoformat(timespec="milliseconds"), "result": result, "status": st, "method": method,
-               "path": share.mask_path(u.path), "user": self.user,  # 이른 거부(Host·hub-key 위조)는 share_route 가 /s/<id> 로 바꾸기 전이라 여기서 가린다 "ip": self.client_ip(), "via": "cloudflare" if self.headers.get("Cf-Ray") else "hub" if self.via_hub else "local",
+               # 경로 - 이른 거부(Host·hub-key 위조)는 share_route 가 /s/<id> 로 바꾸기 전이라 여기서 가린다.
+               # (이 주석이 한 줄 가운데에 있어 뒤의 "ip" · "via" 가 주석에 삼켜졌었다 - 8168866 뒤로 접근 로그에 접속 IP 와 경로 구분이 빠짐)
+               "path": share.mask_path(u.path), "user": self.user,
+               "ip": self.client_ip(), "via": "cloudflare" if self.headers.get("Cf-Ray") else "hub" if self.via_hub else "local",
                "ua": (self.headers.get("User-Agent") or "")[:160], "ms": int((time.monotonic() - t0) * 1000),
                "server": SERVER_NAME or (hub.ws_id(WORKSPACE) if not HUB else "hub")}
         if m:
@@ -918,6 +921,8 @@ class H(BaseHTTPRequestHandler):
             fn = getattr(self, f"api_{method.lower()}_{name.replace('-', '_')}", None)  # /api/sheet-themes → api_get_sheet_themes
             if fn is None:
                 return self.err(404, "없는 API")
+            if arg is None and method == "GET" and name in ("history", "changes"):  # 문서 id 없이 부른 경우 - 경로 계산의 TypeError 가 500 으로 나가던 것
+                return self.err(400, f"deck id required - /api/{name}/<id>")
             return fn(arg, q)
         except json.JSONDecodeError as e:
             return self.err(400, f"JSON 오류: {e}")
