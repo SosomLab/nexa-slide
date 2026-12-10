@@ -382,6 +382,17 @@ def fmt_steps():
         step("글꼴 고정폭(mono) → runs font mono · 화면 font-family 가 고정폭",
              H + B_ + "E.ed.select({id:'f1',off:0},{id:'f1',off:2});chg('#selFont','mono');await new Promise(r=>setTimeout(r,120));const r=blk('f1').runs.find(x=>x.font==='mono');"
                       "const sp=[...el('f1').querySelectorAll('span')].find(x=>x.textContent===(r&&r.t));return r&&r.t==='첫 '&&sp&&/consolas|mono/i.test(getComputedStyle(sp).fontFamily) || JSON.stringify({runs:blk('f1').runs,ff:sp&&getComputedStyle(sp).fontFamily});"),
+        step("글꼴 목록(ffdb3d2 · 시트와 같은 공용 목록) - 빈 값 '글꼴' · body · title · mono 역할 3개 · 구분선 option[disabled] · 글꼴 이름(Noto Sans KR)",
+             H + B_ + "const s=document.querySelector('#selFont');const o=[...s.options];const v=o.map(x=>x.value);const lb=(k)=>(o.find(x=>x.value===k)||{}).textContent;"
+                      "return v[0]===''&&lb('')==='글꼴'&&lb('body')==='본문 글꼴'&&lb('title')==='제목 글꼴'&&lb('mono')==='고정폭 글꼴'&&o.some(x=>x.disabled)&&v.includes('Noto Sans KR') || JSON.stringify({v:v.slice(0,20),dis:o.filter(x=>x.disabled).length});"),
+        step("  글꼴 이름(Noto Sans KR)을 고르면 run.font = 그 이름 · 화면 font-family 가 그 이름으로 시작하고 뒤에 본문 스택 · 실행 취소",
+             H + B_ + "E.ed.select({id:'f1',off:0},{id:'f1',off:2});chg('#selFont','Noto Sans KR');await new Promise(r=>setTimeout(r,150));const r=blk('f1').runs.find(x=>x.font==='Noto Sans KR');"
+                      "const sp=r&&[...el('f1').querySelectorAll('span')].find(x=>x.textContent===r.t);const ff=sp?getComputedStyle(sp).fontFamily:'';E.undo();await new Promise(r=>setTimeout(r,200));"
+                      "return !!r&&/^[\"']?Noto Sans KR[\"']?\\s*,/.test(ff)&&ff.split(',').length>1&&!blk('f1').runs.some(x=>x.font==='Noto Sans KR') || JSON.stringify({runs:blk('f1').runs,ff});"),
+        step("  목록에 없는 글꼴('휴먼명조')이 든 글자를 고르면 그 이름이 목록에 생기고 #selFont.value = 그 이름 · 실행 취소",
+             H + B_ + "E.ed.select({id:'f1',off:0},{id:'f1',off:2});E.ed.setMark('font','휴먼명조');await new Promise(r=>setTimeout(r,150));E.ed.select({id:'f1',off:1});await new Promise(r=>setTimeout(r,250));"
+                      "const s=document.querySelector('#selFont');const v=s.value,has=[...s.options].some(x=>x.value==='휴먼명조'),r=blk('f1').runs.find(x=>x.font==='휴먼명조');E.undo();await new Promise(r=>setTimeout(r,200));"
+                      "return !!r&&v==='휴먼명조'&&has || JSON.stringify({v,has,runs:blk('f1').runs});"),
         step("링크 - 고른 글에 https://example.com → runs link · 화면 .nt-link",
              H + B_ + "E.ed.select({id:'f3',off:0},{id:'f3',off:2});window.prompt=()=>'https://example.com';document.querySelector('[data-act=link]').click();await new Promise(r=>setTimeout(r,120));"
                       "const r=blk('f3').runs.find(x=>x.link);return r&&r.link==='https://example.com'&&r.t==='셋째'&&!!el('f3').querySelector('.nt-link') || JSON.stringify(blk('f3').runs);"),
@@ -3869,6 +3880,10 @@ def side_steps():
                   "q('#sp-props [data-pa-align=center]').click();await w(300);const al=S.deck.blocks.find(b=>b.id==='k02').align;const sel=q('#sp-props select[data-pa=style]');const nv=[...sel.options].map(o=>o.value).find(v=>v!=='body');sel.value=nv;sel.dispatchEvent(new Event('change',{bubbles:true}));await w(300);"
                   "const sty=S.deck.blocks.find(b=>b.id==='k02').style;const c=q('#ed .pg-cell');c.focus();const rg=document.createRange();rg.selectNodeContents(c);rg.collapse(true);getSelection().removeAllRanges();getSelection().addRange(rg);document.dispatchEvent(new Event('selectionchange'));await w(500);"
                   "const h2=qa('#sp-props .sec h3').map(x=>x.textContent.trim());return /문단/.test(h1[0]||'')&&al==='center'&&sty===nv&&/^표/.test(h2[0]||'')&&/^행/.test(h2[1]||'')&&/^열/.test(h2[2]||'')&&h2[3]==='칸'&&/표 칸의 문단/.test(h2[4]||'') || JSON.stringify({h1,al,sty,nv,h2});"),
+        step("옆 패널 ⑧-2 속성 칸 줄 간격([data-pa=line] · 21d0e8c) - 목록 '기본 · 1 · 1.15 · 1.2 · 1.4 · 1.5 · 1.6 · 1.8 · 2 · 2.5 · 3' · 1.6 고르면 block.line 1.6 · 실행 취소",
+             SW + "SD.showTab('props');E.ed.focus();E.ed.select({id:'k02',off:0},{id:'k02',off:0});await w(400);const s=q('#sp-props select[data-pa=line]');if(!s)return 'no [data-pa=line] · h3='+qa('#sp-props .sec h3').map(x=>x.textContent.trim()).join('|');"
+                  "const v=[...s.options].map(x=>x.value).join(',');s.value='1.6';s.dispatchEvent(new Event('change',{bubbles:true}));await w(300);const ln=S.deck.blocks.find(b=>b.id==='k02').line;window.NexaPageEditor.undo();await w(300);const back=S.deck.blocks.find(b=>b.id==='k02').line;"
+                  "return v===',1,1.15,1.2,1.4,1.5,1.6,1.8,2,2.5,3'&&ln===1.6&&back!==1.6 || JSON.stringify({v,ln,back});"),
         step("옆 패널 ⑨ 속성 - 도형: 너비 · 채움 고치기(문서에 들어감)",
              SW + "SD.showTab('props');const el=q('.pg-obj');const r=el.getBoundingClientRect();el.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,clientX:r.left+3,clientY:r.top+3,pointerId:1}));window.dispatchEvent(new PointerEvent('pointerup',{bubbles:true,pointerId:1}));await w(400);"
                   "const h=qa('#sp-props .sec h3').map(x=>x.textContent.trim());const inp=q('#sp-props [data-pn=w]');if(inp){inp.value='70';inp.dispatchEvent(new Event('change',{bubbles:true}));}await w(300);const f=q('#sp-props [data-ns=fill][data-v=\"#fff59d\"]');if(f)f.click();await w(300);"

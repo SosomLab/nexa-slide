@@ -522,5 +522,13 @@ check("칸 여백 - pad 4 → tcMar top·left·bottom·right 227 dxa · tcPr 순
       _p57[0][0] == ["tcW", "tcBorders", "shd", "tcMar", "vAlign"] and _p57[0][1] == [(s, str(X.tw(4)), "dxa") for s in ("top", "left", "bottom", "right")] and X.tw(4) == 227
       and _p57[1][1] == [(s, "0", "dxa") for s in ("top", "left", "bottom", "right")] and _q57[0][1] is None and _q57[1][1][0][1] == str(X.tw(2.5)), {"p": _p57, "q": _q57})
 
+# 글꼴 이름(ffdb3d2 - 페이지 #selFont 가 글꼴 이름을 run.font 로 넣는다) → w:rFonts 의 ascii · eastAsia 가 그 이름
+_fd = P.new_page("fn", "")
+_fd["blocks"] = [{"id": "fa", "type": "p", "runs": [{"t": "가나", "font": "휴먼명조"}, {"t": "ab", "font": "Noto Sans KR"}]}]
+_fx = zipfile.ZipFile(io.BytesIO(X.build(_fd))).read("word/document.xml").decode("utf-8")
+check("글꼴 이름 run.font → w:rFonts w:ascii · w:eastAsia 가 그 이름(휴먼명조 · Noto Sans KR)",
+      'w:ascii="휴먼명조"' in _fx and 'w:eastAsia="휴먼명조"' in _fx and 'w:ascii="Noto Sans KR"' in _fx and 'w:eastAsia="Noto Sans KR"' in _fx,
+      [_fx[i:i + 110] for i in range(len(_fx)) if _fx.startswith("<w:rFonts", i)][:3])
+
 print(f"\n실패 {len(fails)}" if fails else f"\n전부 통과 ({n}사례)")
 sys.exit(1 if fails else 0)
