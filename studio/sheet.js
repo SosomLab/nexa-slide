@@ -692,13 +692,9 @@
   }
   /** 글꼴 고르기 목록 - 역할 · 세트에 든 글꼴 · 무료/시스템 글꼴 목록(font_catalog.json) */
   function fillFontSel(cur) {
-    const names = new Set();
-    for (const p of Object.values((FT.tokens && FT.tokens.fontPresets) || {})) for (const r of Object.values(p || {})) for (const k of ["ea", "latin"]) if (r && r[k]) names.add(r[k]);
-    FT.catalog.forEach((n) => names.add(n));
-    if (cur && !FONT_ROLES[cur]) names.add(cur);
-    const base = fontSet() && fontSet().body ? fontSet().body.ea || fontSet().body.latin : "";
-    $("#fontSel").innerHTML = `<option value="">기본${base ? ` (${esc(base)})` : ""}</option>` + Object.entries(FONT_ROLES).filter(([k]) => k !== "body").map(([k, l]) => `<option value="${k}">${l}</option>`).join("")
-      + `<option disabled>──────</option>` + [...names].sort((a, b) => a.localeCompare(b, "ko")).map((n) => `<option value="${esc(n)}" style="font-family:${esc(famOf(n))}">${esc(n)}</option>`).join("");
+    const roles = Object.entries(FONT_ROLES).filter(([k]) => k !== "body"), base = fontSet() && fontSet().body ? fontSet().body.ea || fontSet().body.latin : "";
+    // 목록은 공용(NexaFormat - 페이지와 같은 것): 역할 · 세트에 든 글꼴 · 글꼴 목록 파일
+    $("#fontSel").innerHTML = NexaFormat.fontOptions({ first: `기본${base ? ` (${base})` : ""}`, roles, names: NexaFormat.fontNames(FT.tokens, FT.catalog, cur, Object.entries(FONT_ROLES)), base: "var(--font)" });
     $("#fontSel").value = cur || "";
   }
   function renderFontChip() {

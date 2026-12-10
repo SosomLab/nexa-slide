@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>페이지 - nexa-slide</title>
 <link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="../api/fontcss"><!-- 작업 공간 fonts/ 의 글꼴(슬라이드 · 시트와 같다 - 글꼴 고르기 목록의 글꼴이 화면 · 크롬 PDF 에 실리게) -->
 <link rel="stylesheet" href="nexa-requests.css">
 <link rel="stylesheet" href="nexa-side.css">
 <!-- 표시 언어(i18n.js)는 범위 제한으로만(html 의 data-i18n-scope="#help" - 단축키 창만 번역 · 본문 글은 데이터라 건드리지 않는다) -->
@@ -192,7 +193,7 @@
   <button class="btn" data-act="redo" title="다시 실행 (Ctrl+Y)">↷</button>
   <span class="sep"></span>
   <select id="selStyle" title="문단 스타일"></select>
-  <select id="selFont" title="글꼴"><option value="">글꼴</option><option value="body">본문 글꼴</option><option value="title">제목 글꼴</option><option value="mono">고정폭</option></select>
+  <select id="selFont" title="글꼴 - 기본(문단 스타일의 글꼴) · 본문/제목/고정폭(글꼴 세트의 역할) · 글꼴 이름"></select>
   <select id="selSize" title="글자 크기"></select>
   <span class="sep"></span>
   <span id="fmtMarks" style="display:contents"></span>

@@ -39,6 +39,23 @@
     return (first ? `<option value="">${esc(first)}</option>` : "") + all.map((v) => `<option value="${v}"${cur !== undefined && cur !== null && cur !== "" && +v === +cur ? " selected" : ""}>${v}</option>`).join("");
   }
 
+  /** 글꼴 이름 목록 - 글꼴 세트(tokens.fontPresets)에 든 글꼴(ea · latin) + 글꼴 목록 파일(font_catalog.json 의 이름들) + 지금 값(목록에 없어도 보이게). 가나다순 */
+  function fontNames(tokens, catalog, cur, roles) {
+    const names = new Set();
+    for (const p of Object.values((tokens && tokens.fontPresets) || {})) for (const r of Object.values(p || {})) for (const k of ["ea", "latin"]) if (r && r[k]) names.add(r[k]);
+    for (const n of catalog || []) if (n) names.add(n);
+    if (cur && !(roles || []).some(([v]) => v === cur)) names.add(cur);
+    return [...names].sort((a, b) => a.localeCompare(b, "ko"));
+  }
+  /** 글꼴 이름 → CSS font-family(따옴표로 감싸고 뒤에 기본 스택 - 그 글꼴이 없으면 문서 기본으로) */
+  function fontFamily(name, base) { return `'${String(name).replace(/["']/g, "")}', ${base || "sans-serif"}`; }
+  /** 글꼴 고르기 <option> 목록 - o.first = 맨 위 빈 값의 글(기본) · o.roles = [[값, 이름]…](역할 - 본문 · 제목 · 고정폭) · o.names = 글꼴 이름들 · o.base = 미리 보기의 기본 스택 */
+  function fontOptions(o) {
+    const names = o.names || [];
+    return `<option value="">${esc(o.first || "기본")}</option>` + (o.roles || []).map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join("")
+      + (names.length ? `<option disabled>──────</option>` + names.map((n) => `<option value="${esc(n)}" style="font-family:${esc(fontFamily(n, o.base))}">${esc(n)}</option>`).join("") : "");
+  }
+
   function html(keys, opts = {}) {
     const cls = opts.cls || "btn", col = opts.color ? opts.color(VALUES.c) : "#c8553d";
     return (keys || Object.keys(DEFS)).filter((k) => DEFS[k]).map((k) => {
@@ -74,5 +91,5 @@
   }
   function sync(host, marks) { for (const el of host.querySelectorAll("[data-mark]")) el.classList.toggle("on", !!(marks || {})[el.dataset.mark]); }
 
-  root.NexaFormat = { DEFS, VALUES, html, bind, sync, ALIGNS, alignHtml, syncAlign, SIZES, LINES, options };
+  root.NexaFormat = { DEFS, VALUES, html, bind, sync, ALIGNS, alignHtml, syncAlign, SIZES, LINES, options, fontNames, fontFamily, fontOptions };
 })(typeof window !== "undefined" ? window : globalThis);
