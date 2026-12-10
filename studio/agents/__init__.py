@@ -30,7 +30,18 @@ def get(name):
 
 
 def probe_all(refresh=False):
-    return {n: get(n).probe(refresh=refresh) for n in AGENTS}
+    """화면 표시용 - 기억한 결과가 있으면 바로 주고(낡았으면 뒤에서 다시 확인), 처음이면 에이전트마다 동시에 확인한다."""
+    import threading
+    out = {}
+
+    def one(n):
+        out[n] = get(n).probe(refresh=refresh, stale=True)
+    ts = [threading.Thread(target=one, args=(n,), daemon=True) for n in AGENTS]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join()
+    return {n: out[n] for n in AGENTS}
 
 
 def effective(ws_cfg=None):
