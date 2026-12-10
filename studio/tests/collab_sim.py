@@ -158,20 +158,51 @@ def col_values(d, col):
 
 
 def mine_page(d, k):
-    """페이지 문서에서 창 k 가 만든 블록 - [(id, 글)] 순서대로"""
-    return [(b["id"], "".join(r.get("t", "") for r in b.get("runs") or [])) for b in d.get("blocks") or [] if str(b.get("id", "")).startswith(f"w{k}n")]
+    """페이지 문서에서 창 k 의 몫 - 블록(문단 · 각주 · 구역 나누기)은 [(id, 종류, 글)] 순서대로 · 표 t1 의 k 번째 열 칸 글 · 내 개체 [(id, x, y)](PG-111)"""
+    txt = lambda b: "".join(r.get("t", "") + (f"[각주:{r['fn']}]" if r.get("fn") else "") for r in b.get("runs") or [])  # noqa: E731
+    bl = d.get("blocks") or []
+    blocks = [(b["id"], b.get("type"), txt(b) if b.get("type") == "p" else f"{b.get('kind')}:{(b.get('columns') or {}).get('count')}") for b in bl if str(b.get("id", "")).startswith(f"w{k}n")]
+    t1 = next((b for b in bl if b.get("id") == "t1"), None)
+    cells = [txt((next((c for c in row.get("cells") or [] if c.get("id") == f"t1r{i}c{k}"), {}).get("blocks") or [{}])[0]) for i, row in enumerate(t1.get("rows") or [])] if t1 else None
+    objs = [(o["id"], o.get("x"), o.get("y")) for o in d.get("objects") or [] if str(o.get("id", "")).startswith(f"w{k}o")]
+    return {"blocks": blocks, "cells": cells, "objects": objs}
 
 
 def edit_page(w, rnd):
     bl = w.doc.setdefault("blocks", [])
     mine = [b for b in bl if str(b.get("id", "")).startswith(f"w{w.k}n")]
+    paras = [b for b in mine if b.get("type") == "p"]
+    objs = w.doc.setdefault("objects", [])
+    myo = [o for o in objs if str(o.get("id", "")).startswith(f"w{w.k}o")]
+    fn = lambda: [{"t": "†", "fn": f"각주 w{w.k}-{rnd.randint(0, 999)}"}] if rnd.random() < 0.3 else []  # noqa: E731 - 각주 조각(30%)
     r = rnd.random()
-    if r < 0.35 or not mine:  # 문단 넣기 - 무작위 자리
-        bl.insert(rnd.randint(0, len(bl)), {"id": w.uid(), "type": "p", "runs": [{"t": f"w{w.k}-{w.n}"}]})
-    elif r < 0.65:  # 내 문단 글
-        rnd.choice(mine)["runs"] = [{"t": f"w{w.k}-글{rnd.randint(0, 9999)}"}]
-    elif r < 0.75:  # 내 문단 지우기
+    if r < 0.25 or not mine:  # 문단 넣기 - 무작위 자리(본문 맨 위 단계 · 가끔 각주)
+        bl.insert(rnd.randint(0, len(bl)), {"id": w.uid(), "type": "p", "runs": [{"t": f"w{w.k}-{w.n}"}] + fn()})
+    elif r < 0.42 and paras:  # 내 문단 글(각주를 붙이거나 뗌)
+        rnd.choice(paras)["runs"] = [{"t": f"w{w.k}-글{rnd.randint(0, 9999)}"}] + fn()
+    elif r < 0.50:  # 내 블록 지우기(문단 · 구역 나누기)
         bl.remove(rnd.choice(mine))
+    elif r < 0.57:  # 구역 나누기(그 뒤 단 수 2~3)
+        bl.insert(rnd.randint(1, len(bl)), {"id": w.uid(), "type": "break", "kind": "section", "columns": {"count": rnd.randint(2, 3)}})
+    elif r < 0.70:  # 공용 표 t1 의 내 열(k) 칸 글 - 다른 창은 다른 열(같은 행의 다른 칸)
+        t1 = next((b for b in bl if b.get("id") == "t1"), None)
+        if t1:
+            row = rnd.choice(t1["rows"])
+            c = next((c for c in row["cells"] if c.get("id") == f"{row['id']}c{w.k}"), None)
+            if c:
+                c["blocks"][0]["runs"] = [{"t": f"w{w.k}-칸{rnd.randint(0, 9999)}"}]
+    elif r < 0.78 or not myo:  # 개체 넣기(공용 문단 c1 에 매임 - 지워지지 않는 문단)
+        objs.append({"id": f"w{w.k}o{w.uid()}", "type": "shape", "shape": "rect", "anchor": "c1", "rel": "page", "x": rnd.randint(0, 150), "y": rnd.randint(0, 250), "w": 20, "h": 10})
+    elif r < 0.86:  # 내 개체 옮기기
+        o = rnd.choice(myo); o["x"], o["y"] = rnd.randint(0, 150), rnd.randint(0, 250)
+    elif r < 0.90:  # 내 개체 지우기
+        objs.remove(rnd.choice(myo))
+    elif r < 0.95:  # 쪽 설정(공용 - 누가 이겨도 된다 · 키마다 합침): 위 여백 · 쪽 번호
+        pg = w.doc.setdefault("page", {})
+        if rnd.random() < 0.5:
+            pg["margin"] = {**(pg.get("margin") or {"t": 25, "r": 20, "b": 25, "l": 20}), "t": rnd.randint(15, 30)}
+        else:
+            pg["number"] = {**(pg.get("number") or {"pos": "footer-center"}), "show": rnd.random() < 0.5}
     else:  # 공용 문단(누가 이겨도 된다). 자리 바꾸기는 넣지 않는다 - deckmerge 규칙상 양쪽이 순서를 바꾸면 theirs(설계대로, 슬라이드 시뮬도 같다)
         c = next((b for b in bl if b.get("id") == "c1"), None)
         if c:
@@ -317,7 +348,7 @@ def run(seed, steps):
                 if want != got:
                     lost.append(f"w{w.k} 열 {col} 값 순서 {json.dumps(want, ensure_ascii=False)[:200]} ≠ {json.dumps(got, ensure_ascii=False)[:200]}")
         if deck == "simpage":
-            check("simpage - 저장마다 병합 결과의 내 블록(글·순서)이 보낸 것과 같음", not LOST, f"씨앗 {seed}: {len(LOST)}건 · " + " | ".join(LOST[:3]) + (f" · 덤프 {DUMP_PATH}" if LOST else ""))
+            check("simpage - 저장마다 병합 결과의 내 몫(블록 글·순서 · 각주 · 구역 나누기 · 표 칸 · 개체 자리)이 보낸 것과 같음", not LOST, f"씨앗 {seed}: {len(LOST)}건 · " + " | ".join(LOST[:3]) + (f" · 덤프 {DUMP_PATH}" if LOST else ""))
             LOST.clear()
         if deck == "simsheet":
             check("simsheet - 저장마다 병합 결과의 내 열이 보낸 것과 같음(행이 들어간 뒤 옛 판 저장 포함)", not LOST, f"씨앗 {seed}: {len(LOST)}건 · " + " | ".join(LOST[:3]) + (f" · 덤프 {DUMP_PATH}" if LOST else ""))
@@ -372,7 +403,10 @@ def main():
     slides =[{"id": f"s{k}", "elements": [{"id": "c1", "type": "text", "x": 10, "y": 10, "w": 300, "h": 40, "text": "공용"}] if k == 1 else []} for k in range(1, 4)]
     (decks / "sim.json").write_text(json.dumps({"id": "sim", "title": "시뮬", "slides": slides}, ensure_ascii=False), encoding="utf-8")
     import page_doc
-    pg = page_doc.new_page("simpage", "시뮬 페이지"); pg["blocks"] = [{"id": "c1", "type": "p", "runs": [{"t": "공용"}]}]
+    pg = page_doc.new_page("simpage", "시뮬 페이지")
+    # 공용 문단 c1(개체가 매이는 곳 · 지우지 않음) + 공용 표 t1(3행 × 3열 - 창 k 는 k 번째 열의 칸만 고친다 · 병합은 행 · 칸 id 로 - PG-111)
+    pg["blocks"] = [{"id": "c1", "type": "p", "runs": [{"t": "공용"}]},
+                    {"id": "t1", "type": "table", "cols": [30, 30, 30], "rows": [{"id": f"t1r{i}", "cells": [{"id": f"t1r{i}c{j}", "blocks": [{"id": f"t1r{i}c{j}p", "type": "p", "runs": [{"t": "-"}]}]} for j in range(3)]} for i in range(3)]}]
     (decks / "simpage.json").write_text(json.dumps(pg, ensure_ascii=False), encoding="utf-8")
     (decks / "simsheet.json").write_text(json.dumps({"id": "simsheet", "title": "시뮬 시트", "kind": "sheet", "slides": [], "sheets": [{"id": "t01", "name": "S", "cells": {"D1": 1}}]}, ensure_ascii=False), encoding="utf-8")
     srvwait.must_free(PORT)  # 남은 옛 서버에 붙어 돌지 않게(srvwait)
