@@ -154,7 +154,7 @@
         <input type="text" id="sdModelText" placeholder="모델 ID 직접 입력" style="display:none;margin-top:6px">
         <div class="hint" id="sdHint">${esc(ag[cura].hint || "")}${ag[cura].hint && ag[cura].doc ? ` (엔진 ${esc(ag[cura].doc)})` : ""}</div>
         ${PROFILES.html(r.data, "sdProfile")}
-        <label class="nxp-save"><input type="checkbox" id="sdSave" style="margin:0"> 이 작업 공간 기본으로 저장 <select id="sdSaveAs"><option value="local">이 PC 만(nexa-slide.local.json)</option><option value="shared">공유(nexa-slide.json)</option></select></label>
+        <label class="nxp-save"><input type="checkbox" id="sdSave" style="margin:0"> 이 작업 공간 기본으로 저장 <select id="sdSaveAs" title="이 PC 만 = nexa-slide.local.json · 공유 = nexa-slide.json(저장소에 커밋되는 설정)"><option value="local">이 PC 만</option><option value="shared">공유(nexa-slide.json)</option></select></label>
         <div class="hint">한도: 유휴 ${esc(String(r.data.limits.sessionIdleMinutes))}분 · 턴 ${esc(String(r.data.limits.sessionTurnMinutes))}분 · 동시 ${esc(String(r.data.limits.sessionMax))}</div>
         <div class="row" style="justify-content:flex-end;gap:8px"><button class="chip sm" data-sd="close">취소</button><button class="chip sm primary" data-sd="start">시작</button></div>`);
       $("#sdAgent").onchange = () => { const n = $("#sdAgent").value; $("#sdModel").innerHTML = models(n); $("#sdHint").textContent = (ag[n].hint || "") + (ag[n].hint && ag[n].doc ? ` (엔진 ${ag[n].doc})` : ""); };
