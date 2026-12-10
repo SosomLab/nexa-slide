@@ -2276,7 +2276,7 @@
     e.preventDefault();
     if (k === "s") { endEdit(true); save(); return true; }  // 편집 중 Ctrl+S - 고친 글을 덱에 넣고 저장(전에는 편집 상자가 키를 막아 저장도 안 되고 브라우저 저장 창이 떴다)
     const picked = String((window.getSelection && window.getSelection()) || "");
-    endEdit(true); openFind(picked);
+    endEdit(true); openFind(picked, k === "h");
     return true;
   }
   function endEdit(commit) {
@@ -2611,7 +2611,7 @@
       { id: "right", label: "오른쪽 패널 보이기/숨기기", key: "Ctrl+\\", kw: "panel 패널", run: () => toggleRight() },
       { id: "rail", label: "슬라이드 미리보기 보이기/숨기기", key: "Ctrl+Shift+\\", kw: "rail thumbnail 미리보기 왼쪽", run: () => toggleRail() },
       { id: "zoomFit", label: "화면 맞춤", key: "Ctrl+0", kw: "zoom fit 확대", run: () => setZoom(null) },
-      { id: "find", label: "찾기/바꾸기 (덱 전체)", key: "Ctrl+F", kw: "find replace 찾기 바꾸기 검색", run: () => openFind() },
+      { id: "find", label: "찾기/바꾸기 (덱 전체)", key: "Ctrl+F", kw: "find replace 찾기 바꾸기 검색", run: () => openFind(undefined, true) },
       { id: "import", label: "다른 덱에서 장 가져오기", kw: "import reuse slides 가져오기 다른 덱", run: () => openImportDlg() },
       { id: "fmtcopy", label: "서식 복사", key: "Ctrl+Shift+C", kw: "format painter 서식 복사", disabled: !el, run: () => fmtCopy(false) },
       { id: "tidy", label: "자동 정리 (검사 결과 - 안으로·상자 늘리기)", kw: "tidy auto fix 정리 자동", run: () => autoTidy() },
@@ -2622,7 +2622,7 @@
     const all = [...cmds, ...ins];
     return all.sort((a, b) => (recent.indexOf(b.id) >= 0 ? recent.length - recent.indexOf(b.id) : 0) - (recent.indexOf(a.id) >= 0 ? recent.length - recent.indexOf(a.id) : 0));
   }
-  // ---- 찾기/바꾸기(Ctrl+H) - 덱 전체의 글·글머리·표 셀·차트 라벨·노트. 찾기는 공용 NexaSearch(퍼지·Aa·ab·.*), 바꾸기는 글자 그대로(또는 정규식)
+  // ---- 찾기/바꾸기(Ctrl+F · Ctrl+H) - 덱 전체의 글·글머리·표 셀·차트 라벨·노트. 찾기 · 바꾸기 모두 글자 그대로(Aa · ab · .* - 공용 NexaSearch.exact · DR-P37)
   function textSlots(s, withNotes) {  // → [{label, get(), set(v)}] 글을 담은 자리 전부
     const out = [];
     const slot = (label, el, get, set) => out.push({ label, el, get, set });
@@ -2639,45 +2639,52 @@
     if (withNotes && s.notes) slot("노트", null, () => String(s.notes), (v) => { s.notes = v; });
     return out;
   }
-  function openFind(pre) {
+  // 창은 공용(search.js NexaSearch.box · 세 화면 같은 모양 · 같은 규칙 - DR-P34~P37). 여기는 슬라이드 어댑터: 덱 전체의 글 자리를 훑고 · 그 장의 그 요소를 고르고 · 그 자리의 글을 바꾼다
+  /** 일치 목록(장 순서 → 글 자리 순서 → 자리 안 위치) - 일치 하나가 한 항목 [{si, k, from, to, ord}] */
+  function findHits(fx, ex) {
+    const out = [];
+    S.deck.slides.forEach((s, si) => textSlots(s, ex.fbNotes).forEach((sl, k) => {
+      for (const [from, to] of fx.spans(sl.get())) out.push({ si, k, from, to, el: sl.el ? sl.el.id : null, ord: [si, k, from] });
+    }));
+    return out;
+  }
+  function findShow(h) { goSlide(h.si); if (h.el) select(h.el); }
+  /** 일치들을 바꾼다 → 바꾼 일치 수(실행 취소 한 번). 글 자리는 지금 덱에서 다시 찾는다(그 사이 덱이 밖에서 바뀌었어도 옛 객체에 쓰지 않게) · 일치가 그 자리에 없으면 건너뛴다 */
+  function findReplace(hs, rep, fx, ex) {
+    const by = new Map();
+    for (const h of hs) { const key = h.si + ":" + h.k; if (!by.has(key)) by.set(key, []); by.get(key).push(h); }
+    const plan = [];
+    for (const list of by.values()) {
+      const s = S.deck.slides[list[0].si], sl = s && textSlots(s, ex.fbNotes)[list[0].k]; if (!sl) continue;
+      const t = sl.get(), sp = fx.spans(t);
+      let nt = t, n = 0;
+      for (const h of list.slice().sort((p, r) => r.from - p.from)) {
+        if (!sp.some(([f0, t0]) => f0 === h.from && t0 === h.to)) continue;
+        nt = nt.slice(0, h.from) + rep + nt.slice(h.to); n++;
+      }
+      if (n && nt !== t) plan.push({ sl, nt, n });
+    }
+    if (!plan.length) return 0;
+    snapshot(); let n = 0;
+    for (const x of plan) { x.sl.set(x.nt); n += x.n; }
+    afterChange(true); toast(`${n}곳을 바꿨습니다 (Ctrl+Z 로 되돌리기)`);
+    return n;
+  }
+  let findSeed = null;
+  const FIND = NexaSearch.box({
+    key: "find", pos: { top: 96, right: 404 },
+    extras: [{ id: "fbNotes", label: "노트 포함", checked: true }],
+    hits: findHits, show: findShow, replace: findReplace,
+    // 지금 장의 처음부터(이전은 지금 장 앞에서)
+    cursor: () => [S.cur, -1, -1],
+    // 미리 채우기(DP-P57) - 열기 전에 고른 글이 한 줄 · 80자 이하면 그것으로 덮어쓴다
+    seed: () => { const t = String(findSeed || "").trim(); findSeed = null; return t && t.length <= 80 && !/[\r\n]/.test(t) ? t : null; },
+  });
+  /** 찾기 상자를 연다 - pre = 미리 채울 글(없으면 지금 고른 글) · replace = 바꾸기 줄도(Ctrl+H · 명령 창), 아니면 찾기만(Ctrl+F) */
+  function openFind(pre, replace) {
     closeMenu(); if (!S.deck) return;
-    const old = $("#findDlg"); if (old) { old.querySelector("input").focus(); return; }
-    const picked = String(typeof pre === "string" ? pre : (window.getSelection && window.getSelection()) || "").trim();  // 창을 열기 전에 고른 글(글 편집 중) - 찾을 글로 미리 채운다(시트 · 페이지와 같다)
-    const back = document.createElement("div"); back.id = "findDlg";
-    back.innerHTML = `<div class="box"><div class="fr"><input type="search" class="fq" placeholder="찾을 글 (Enter = 다음)" autocomplete="off"><span class="ftg"></span></div>
-      <div class="fr"><input type="text" class="fw" placeholder="바꿀 글" autocomplete="off"><label class="fchk"><input type="checkbox" class="fn" checked>노트 포함</label></div>
-      <div class="list"></div>
-      <div class="acts"><span class="hint fcnt"></span><button class="chip sm" data-fa="one">이것만 바꾸기</button><button class="chip sm primary" data-fa="all">모두 바꾸기</button><button class="chip sm" data-fa="close">닫기</button></div></div>`;
-    document.body.appendChild(back);
-    const q = back.querySelector(".fq"), w = back.querySelector(".fw"), list = back.querySelector(".list"), cnt = back.querySelector(".fcnt"), notesOn = back.querySelector(".fn");
-    const opts = NexaSearch.toggles(back.querySelector(".ftg"), "find", () => render());
-    let hits = [], cur = 0;
-    const render = () => {
-      const m = NexaSearch.matcher(q.value, opts()); hits = [];
-      if (!m.empty && !m.error) S.deck.slides.forEach((s, si) => textSlots(s, notesOn.checked).forEach((sl) => { const t = sl.get(); if (m.test(t)) hits.push({ si, sl, t, hl: m.hl(t) }); }));
-      cur = Math.max(0, Math.min(cur, hits.length - 1));
-      cnt.textContent = m.error ? "정규식 오류" : m.empty ? "" : `${hits.length}곳`;
-      list.innerHTML = hits.length ? hits.slice(0, 200).map((h, i) => `<div class="it${i === cur ? " on" : ""}" data-i="${i}"><span class="g">${h.si + 1} · ${esc(h.sl.label)}</span><span class="l">${h.hl}</span></div>`).join("") : `<div class="hint" style="padding:10px 14px">${m.empty ? "글을 치면 덱 전체(글·글머리·표·차트 라벨·노트)에서 찾습니다 · 퍼지 찾기, Aa/ab/.* 토글" : "없습니다"}</div>`;
-    };
-    const go = (i) => { const h = hits[i]; if (!h) return; cur = i; goSlide(h.si); if (h.sl.el) select(h.sl.el.id); render(); };
-    const doReplace = (all) => {
-      const fx = NexaSearch.exact(q.value, opts()); if (fx.empty || fx.error) { toast(fx.error ? "정규식 오류" : "찾을 글을 적으세요"); return; }  // 바꾸기는 글자 그대로(퍼지 없음) - 시트 · 페이지와 같은 규칙
-      const targets = all ? hits : hits[cur] ? [hits[cur]] : []; if (!targets.length) return;
-      snapshot(); let n = 0;
-      targets.forEach((h) => { const t = h.sl.get(); const k = fx.spans(t).length; if (!k) return; n += k; const v = fx.replace(t, w.value); if (v !== t) h.sl.set(v); });
-      if (!n) { HIST.drop(); toast("바꿀 곳이 없습니다 - 찾기는 퍼지, 바꾸기는 글자 그대로입니다"); return; }
-      afterChange(true); toast(`${n}곳을 바꿨습니다 (Ctrl+Z 로 되돌리기)`); render();
-    };
-    q.addEventListener("input", () => { cur = 0; render(); });
-    notesOn.addEventListener("change", render);
-    q.addEventListener("keydown", (e) => { if (e.key === "Enter") { go(hits.length ? (cur + (e.shiftKey ? hits.length - 1 : 1)) % hits.length : 0); e.preventDefault(); } else if (e.key === "Escape") back.remove(); e.stopPropagation(); });  // Enter = 다음 · Shift+Enter = 이전(시트·페이지와 같다)
-    w.addEventListener("keydown", (e) => { if (e.key === "Enter") { doReplace(false); e.preventDefault(); } else if (e.key === "Escape") back.remove(); e.stopPropagation(); });
-    list.addEventListener("click", (e) => { const it = e.target.closest(".it"); if (it) go(+it.dataset.i); });
-    back.addEventListener("click", (e) => { const b = e.target.closest("[data-fa]"); if (!b) return; if (b.dataset.fa === "close") back.remove(); else doReplace(b.dataset.fa === "all"); });
-    back.addEventListener("mousedown", (e) => { if (e.target === back) back.remove(); });
-    back.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); back.remove(); } });  // 초점이 옵션 단추 · 체크 · 단추에 있어도 Esc 로 닫힌다(시트 · 페이지와 같다 - 입력 칸은 위에서 따로 처리)
-    if (picked && picked.length <= 80 && !/[\r\n]/.test(picked)) q.value = picked;
-    render(); q.focus(); q.select();
+    findSeed = typeof pre === "string" ? pre : String((window.getSelection && window.getSelection()) || "");
+    FIND.open(!!replace);
   }
   // ---- 다른 덱에서 장 가져오기 - 썸네일 메뉴·팔레트. 고른 장을 지금 장 다음에(슬라이드 id 는 새로, 요소 id 는 그대로)
   async function openImportDlg() {
@@ -2967,7 +2974,7 @@
   function toggleRight() { const n = !document.body.classList.contains("noright"); if (n && document.body.classList.contains("maxi")) setMaxi(false); /* 오른쪽을 숨기면 노트가 갈 곳이 없으니 먼저 복원 */ document.body.classList.toggle("noright", n); LS.set("noright", n ? "1" : "0"); setTimeout(() => { fitStage(); fitThumbs(); }, 0); }
   const HELP = [
     ["명령 팔레트", "<kbd>Ctrl</kbd>+<kbd>K</kbd> 또는 <kbd>/</kbd> - 넣기·발표·내보내기·검사를 글자로 찾아 <kbd>Enter</kbd>"],
-    ["찾기/바꾸기", "<kbd>Ctrl</kbd>+<kbd>F</kbd> · <kbd>Ctrl</kbd>+<kbd>H</kbd> - 덱 전체의 글·글머리·표·차트 라벨·노트. 찾기는 퍼지, 바꾸기는 글자 그대로"],
+    ["찾기/바꾸기", "<kbd>Ctrl</kbd>+<kbd>F</kbd> · <kbd>Ctrl</kbd>+<kbd>H</kbd> - 덱 전체의 글·글머리·표·차트 라벨·노트. 글자 그대로 찾고 바꾼다"],
     ["서식 복사", "<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd> 복사 · 요소 클릭 또는 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> 적용 · 서식 줄 🖌 두 번 클릭 = 여러 요소에 계속"],
     ["발표 중", "<kbd>N</kbd> 노트 · <kbd>P</kbd> 발표자 보기 · <kbd>Ctrl</kbd>+<kbd>P</kbd> 펜 · <kbd>Ctrl</kbd>+<kbd>L</kbd> 레이저 · <kbd>E</kbd> 지우기 · <kbd>Esc</kbd> 끝"],
     ["넣기", "＋ 추가 패널에서 글자를 치면 바로 걸러짐 · <kbd>Enter</kbd> = 첫 항목"],
@@ -2999,7 +3006,7 @@
     // 끄는 중(옮기기 · 크기 · 범위 선택 · 표 경계)에는 키를 받지 않는다 - 끌던 요소가 Delete 로 지워지거나 화살표로 한 번 더 옮겨지지 않게(공용 배선과 같은 기준). Shift · Ctrl 같은 보조 키는 끌기가 읽는다
     if ((drag && drag.moved) || (OBJ && OBJ.dragging())) { if (!/^(Shift|Control|Alt|Meta)$/.test(k)) e.preventDefault(); return; }
     if (ctrl && kl === "k") { e.preventDefault(); commandPalette(); return; }
-    if (ctrl && !e.shiftKey && (kl === "h" || kl === "f")) { e.preventDefault(); openFind(); return; }  // Ctrl+F · Ctrl+H = 찾기/바꾸기(시트·페이지와 같은 키 - 전에는 Ctrl+H 만이라 Ctrl+F 는 브라우저 찾기가 떴다)
+    if (ctrl && !e.shiftKey && (kl === "h" || kl === "f")) { e.preventDefault(); openFind(undefined, kl === "h"); return; }  // Ctrl+F · Ctrl+H = 찾기/바꾸기(시트·페이지와 같은 키 - 전에는 Ctrl+H 만이라 Ctrl+F 는 브라우저 찾기가 떴다)
     if (ctrl && !e.shiftKey && !e.altKey && kl === "s") { e.preventDefault(); save(); return; }  // Ctrl+Shift+S · Ctrl+Alt+S 는 건드리지 않는다(세 화면 같게)
     if (k === "F5") { e.preventDefault(); present(e.shiftKey); return; }
     if (ctrl && e.shiftKey && (k === "\\" || k === "|")) { e.preventDefault(); toggleRail(); return; }

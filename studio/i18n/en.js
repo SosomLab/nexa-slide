@@ -592,6 +592,9 @@
     "고르면 첫 덱이 그 파일에서 - 글·글머리·표·그림·차트·도형을 슬라이드 요소로 옮기고(시작용 내용 대신) 원본은 작업 공간": "When you pick one, the first deck is built from that file - its text, bullets, tables, images, charts and shapes become slide elements (instead of starter content) and the original is kept in the workspace's",
     "에 둡니다.": "folder.",
     "템플릿 유형": "Template type", "레이아웃 유형": "Layout type",
+    // 공용 찾기·바꾸기 상자(search.js NexaSearch.box - 슬라이드 화면에서 번역된다)
+    "찾을 내용": "Find", "바꿀 내용": "Replace with", "다음 찾기(Enter)": "Find next (Enter)", "이전(Shift+Enter)": "previous (Shift+Enter)", "닫기(Esc)": "Close (Esc)",
+    "찾는 내용이 없습니다": "No matches", "바꿀 곳이 없습니다": "Nothing to replace",
   });
   en.patterns.push(
     [/^최대 (\d+)일$/, "max $1 days"], [/^이 덱의 링크(?: \((\d+)\))?$/, (m, n) => "Links for this deck" + (n ? ` (${n})` : "")],
@@ -600,6 +603,7 @@
     [/^Ctrl\+클릭 = 슬라이드 (.+) 로 이동$/, "Ctrl+click = go to slide $1"], [/^Ctrl\+클릭 = (.+) 열기$/, "Ctrl+click = open $1"],
     // 하위 메뉴 맨 위 뒤로 단추('‹ ' + 묶음 이름 - nexa-shell.js openMenu) - 이름을 다시 번역한다(subOf 가 이 글에서 이름을 떼어 묶음 항목과 견준다)
     [/^‹ (.+)$/, (m, a) => "‹ " + t(a)],
+    [/^(\d+)곳을 바꿨습니다 \(Ctrl\+Z 로 되돌리기\)$/, "Replaced $1 (Ctrl+Z to undo)"], [/^(\d+)곳을 바꿨습니다$/, "Replaced $1"],
   );
   // ---- 묶음 130: i18n_scan 에 남은 화면 문구(시작 페이지 추천 · 세션 권한 · 첨부 · 튜토리얼 · 요청 기록 찾기 · 변경 탭 시각)
   Object.assign(en.dict, {
