@@ -30,6 +30,27 @@ USER, PROJ, HUB_PORT = WORK / "user", WORK / "projects", 5799
 BASE = f"http://127.0.0.1:{HUB_PORT}"
 ENV = {**os.environ, "NEXA_SLIDE_USER_DIR": str(USER), "NEXA_SLIDE_PROJECTS": str(PROJ), "PYTHONIOENCODING": "utf-8"}
 ENV.pop("NEXA_SLIDE_WORKSPACE", None)
+
+def _shots(scn, marks):
+    """NEXA_SMOKE_SHOTS 가 있으면 이름이 marks 의 앞부분과 맞는 단계 뒤에 화면을 남긴다(smoke.js 의 shot). '전체' 는 고른 채로 한 장 찍고 되돌리는 단계를 끼운다."""
+    out = os.environ.get("NEXA_SMOKE_SHOTS")
+    if not out:
+        return
+    Path(out).mkdir(parents=True, exist_ok=True)
+    for pg in scn["pages"]:
+        steps = []
+        for s in pg["steps"]:
+            steps.append(s)
+            for key, fn, extra in marks:
+                if s["name"].strip().startswith(key):
+                    if extra:
+                        sel = "document.querySelector('.nxp-list[data-sprof=\"smProfile\"] label.nxp[data-id=\"%s\"]').click();await new Promise(r=>setTimeout(r,300));return true;"
+                        steps.append({"name": "  (갈무리) '전체' 고른 화면", "js": sel % "all", "shot": str(Path(out) / fn)})
+                        steps.append({"name": "  (갈무리) '작업 공간' 으로 되돌림", "js": sel % "workspace"})
+                    else:
+                        s["shot"] = str(Path(out) / fn)
+        pg["steps"] = steps
+
 def svc(cmd, ws=None):
     env = dict(ENV)
     if ws: env["NEXA_SLIDE_WORKSPACE"] = str(ws)
@@ -123,6 +144,7 @@ try:
             {"name": "표시 언어 en → 머리줄 번역", "js": "I18N.set('en'); await new Promise(r=>setTimeout(r,500)); const t=document.querySelector('#sessChip').textContent; I18N.set('ko'); return /session/i.test(t)"},
         ]},
     ]}
+    _shots(S, [("접속 프로필 카드 3장", "profile-admin.png", False), ("접속 프로필 카드 3장", "profile-all.png", True), ("서버 작업 카드 [세션 시작]", "profile-engine.png", False), ("웹 세션 시작… → 창", "profile-editor.png", False)])
     (WORK / "smoke_scn.json").write_text(json.dumps(S, ensure_ascii=False), "utf-8")
     S2 = {"base": BASE, "login": {"id": "bob", "password": "bob-pass-123"}, "pages": [
         {"url": "/studio/home.html#start", "wait": 2500, "steps": [
@@ -132,6 +154,7 @@ try:
             {"name": "  일반 사용자: 막힌 카드의 라디오는 disabled · 눌러도 고른 것이 그대로(작업 공간)", "js": "const C=(k)=>[...document.querySelectorAll('.nxp-list[data-sprof=\"'+k+'\"] label.nxp')]; const ids=(k)=>C(k).map(x=>x.dataset.id).join(); const off=(k)=>C(k).filter(x=>x.classList.contains('off')).map(x=>x.dataset.id).join(); const on=(k)=>(C(k).find(x=>x.classList.contains('on'))||{dataset:{}}).dataset.id; const r=C('smProfile').find(x=>x.dataset.id==='all').querySelector('input[type=radio]'); r.click(); await new Promise(z=>setTimeout(z,200)); return (r.disabled && on('smProfile')==='workspace') || JSON.stringify({dis:r.disabled,on:on('smProfile')});"},
             {"name": "  세션 ID 배지: 시작하면 'ID xxxxxxxx' 가 주기 갱신으로 보임", "js": "true"},
         ]}]}
+    _shots(S2, [("일반 사용자 세션 시작 창", "profile-user.png", False)])
     (WORK / "smoke_scn2.json").write_text(json.dumps(S2, ensure_ascii=False), "utf-8")
     r = subprocess.run(["node", str(HERE / "smoke.js"), str(WORK / "smoke_scn.json")], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
     print(r.stdout); print(r.stderr[-2000:] if r.returncode else "")

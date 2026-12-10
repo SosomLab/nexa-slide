@@ -39,7 +39,7 @@
       RQ.afterRender();
     }
     RQ = root.NexaRequests.create({ api: o.api, toast: o.toast, esc: o.esc, base: o.base, deckId: o.deckId, session: SESS, beforeSend: o.beforeSend, getReqs: () => st.reqs, setReqs: (l) => { st.reqs = l; },
-      onChange: () => { if (!ready()) return; render(); if (o.onChange) o.onChange(); }, target: o.target, att: { boxes: { tab: "#reqAtt", fu: "#fuAtt" } }, onDeckChanged: o.onDeckChanged });
+      onChange: () => { if (!ready()) return; render(); if (o.onChange) o.onChange(); }, target: o.target, att: { ...(o.att || {}), boxes: { tab: "#reqAtt", fu: "#fuAtt", ...((o.att || {}).boxes || {}) } }, onDeckChanged: o.onDeckChanged });  // o.att = 화면 고유 첨부 칸(슬라이드 메모 팝오버 memo) · onRender
     const drafts = () => st.reqs.filter((q) => q.status === "draft");
     /** 입력 칸의 글을 요청으로 - now = 바로 보내기(대기로 올리고 세션에 전달) · 아니면 모아 두기(초안 - 막대의 [N개 보내기]로 한꺼번에) */
     async function put(now) {
@@ -82,7 +82,7 @@
       if (n) { bar.querySelector("#reqDraftMsg").textContent = `모아 둔 요청 ${n}개`; bar.querySelector("#reqDraftSend").textContent = `요청 ${n}개 보내기`; }
     }
     { const ta = $("#reqText"); if (ta && ta.placeholder) ta.placeholder = ta.placeholder.replace("Enter = 보내기", "Enter = 모아 두기 · Ctrl+Enter = 바로 보내기"); }
-    const chip = $("#sessChip"); if (chip) chip.onclick = (e) => (SESS ? SESS.menu(e.currentTarget) : null);
+    const chip = o.chip === false ? null : $("#sessChip"); if (chip) chip.onclick = (e) => (SESS ? SESS.menu(e.currentTarget) : null);
     sendB.onclick = send; holdB.onclick = hold;
     // Enter = 모아 두기 · Ctrl+Enter = 바로 보내기 · Shift+Enter = 줄바꿈(한글 조합 중 Enter 는 조합 확정만) - 세 편집기 같은 기준
     $("#reqText").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (e.ctrlKey || e.metaKey) send(); else hold(); } });
@@ -91,7 +91,7 @@
       if (o.preClick && o.preClick(e) === true) return;  // 기다리지 않는다 - 한 박자라도 늦으면 RQ.click 의 preventDefault 가 늦어 첨부 링크가 그대로 열린다(화면이 넘어감)
       if (await RQ.click(e)) return;
       const c = e.target.closest(".req[data-rid]"), r = c && st.reqs.find((q) => q.id === c.dataset.rid);
-      if (r && !e.target.closest("button, a, textarea, input, details, .fu-form") && o.target.goto) o.target.goto(r);
+      if (r && !e.target.closest("button, a, textarea, input, label, select, details, .fu-form, .prop") && o.target.goto) o.target.goto(r);  // 제안(.prop)의 항목 글 · 체크는 고르는 것이지 이동이 아니다(이동하면 목록이 다시 그려져 고른 것이 풀린다)
     });
     $("#reqList").addEventListener("keydown", (e) => RQ.keydown(e));  // 후속 입력칸 Enter = 보내기 · Esc = 닫기
     RQ.att.wire($(compose), "tab");                                    // 요청 첨부 - 붙여넣기(그림)·끌어다 놓기
