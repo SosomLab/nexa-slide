@@ -199,6 +199,16 @@ def main():
         check("ETag + If-None-Match → 304 · must-revalidate", bool(et) and code == 304 and "must-revalidate" in cc, f"etag={et} code={code} cc={cc}")
         deck_list_cache(base, req, i3)
         studio_etag(base)
+        # id 없이 부른 /api/history · /api/changes = 400 'deck id required'(2e71851 - 전에는 500 TypeError) · id 있으면 200
+        for name in ("history", "changes"):
+            code, body = None, ""
+            try:
+                urllib.request.urlopen(base + f"/api/{name}", timeout=30)
+            except urllib.error.HTTPError as e:
+                code, body = e.code, e.read().decode("utf-8", "replace")
+            check(f"GET /api/{name}(id 없음) → 400 deck id required", code == 400 and "deck id required" in body, f"{code} {body[:120]}")
+        with urllib.request.urlopen(base + f"/api/history/{i3}", timeout=30) as h:
+            check("  GET /api/history/<id> → 200", h.status == 200, str(h.status))
     finally:
         srv.terminate()
         try:
