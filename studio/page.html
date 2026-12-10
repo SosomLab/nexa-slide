@@ -113,6 +113,8 @@
   .nx-h[data-nxh=nw] { left: 0; top: 0; cursor: nwse-resize; } .nx-h[data-nxh=n] { left: 50%; top: 0; cursor: ns-resize; } .nx-h[data-nxh=ne] { left: 100%; top: 0; cursor: nesw-resize; }
   .nx-h[data-nxh=e] { left: 100%; top: 50%; cursor: ew-resize; } .nx-h[data-nxh=se] { left: 100%; top: 100%; cursor: nwse-resize; } .nx-h[data-nxh=s] { left: 50%; top: 100%; cursor: ns-resize; }
   .nx-h[data-nxh=sw] { left: 0; top: 100%; cursor: nesw-resize; } .nx-h[data-nxh=w] { left: 0; top: 50%; cursor: ew-resize; }
+  .nx-h[data-nxh=p1] { left: 0; top: 0; cursor: crosshair; } .nx-h[data-nxh=p2] { left: 100%; top: 100%; cursor: crosshair; }  /* 선 끝점 - 뒤집힌 선(nx-flip)은 왼쪽 아래 → 오른쪽 위 */
+  .nx-flip > .nx-h[data-nxh=p1] { top: 100%; } .nx-flip > .nx-h[data-nxh=p2] { top: 0; }
   .pg-gaprow > td { border: 0 !important; padding: 0 !important; background: none !important; box-shadow: none !important; }
   .nt-obj { cursor: default; } .nt-obj.sel { outline: 2px solid var(--accent); }
   /* 머리말·꼬리말 - 쪽마다 여백 안에 흐리게. 고치는 곳은 [쪽 설정] */
