@@ -959,7 +959,7 @@
     if (f === "spacing") {
       const lh = el.lineHeight || (el.type === "text" ? 1.4 : 1.2), va = el.valign || (el.type === "text" ? "top" : "middle");
       openMenu(t, [
-        { h: `줄 간격 (지금 ${lh})` }, ...[1.0, 1.2, 1.4, 1.5, 1.6, 1.8, 2.0].map((v) => ({ label: String(v), on: Math.abs(lh - v) < 0.001, act: () => mutate((x) => { x.lineHeight = v; }, (x) => TEXTY.has(x.type)) })), "-",
+        { h: `줄 간격 (지금 ${lh})` }, ...NexaFormat.LINES.map((v) => ({ label: String(v), on: Math.abs(lh - v) < 0.001, act: () => mutate((x) => { x.lineHeight = v; }, (x) => TEXTY.has(x.type)) })), "-",
         { h: "세로 정렬" }, ...[["top", "위"], ["middle", "가운데"], ["bottom", "아래"]].map(([k, l]) => ({ label: l, on: va === k, act: () => mutate((x) => { x.valign = k; }, (x) => TEXTY.has(x.type)) })),
       ]);
     }

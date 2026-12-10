@@ -325,6 +325,16 @@ class EngineProfile:
             f"sys.argv[0] = {target!r}\nrunpy.run_path({target!r}, run_name='__main__')\n", encoding="utf-8", newline="\n")
 
     def git_info(self):
+        """엔진 worktree 의 git 상태(카드 표시용). git 을 서너 번 띄우므로(Windows 에서 한 번에 0.1~0.2초 · 부하가 있으면 그 이상) 3초 기억한다 -
+        허브 카드(/api/engine)가 열 때 · 요청을 넣을 때 · 배포를 따라갈 때마다 부르는데 그때마다 0.4~0.9초가 걸렸다(느린 요청 로그 2026-12-11)."""
+        c = getattr(self, "_git_info", None)
+        if c and time.time() - c[0] < 3:
+            return dict(c[1])
+        out = self._git_info_now()
+        self._git_info = (time.time(), out)
+        return dict(out)
+
+    def _git_info_now(self):
         exists = (self.cwd / ".git").exists()
         head = self._git("rev-parse", "--short", "HEAD", cwd=self.cwd if exists else self.engine)
         main = self._git("rev-parse", "--short", "main")
