@@ -2035,7 +2035,14 @@
       },
       commit: (list, why) => {
         const by = new Map(list.map((it) => [it.id, it.rect]));
-        changeObjs([...by.keys()], (o) => { const r = by.get(o.id); if (why === "resize") { const w = r1(r.w), h = r1(r.h), n = { ...("flip" in r && lined(o) ? lineAfter(o, r) : o), x: r1(r.x), y: r1(r.y), w: w || (h ? 0 : 1), h }; return n; } return movedObj(o, r.x, r.y); });
+        changeObjs([...by.keys()], (o) => {
+          const r = by.get(o.id); if (why !== "resize") return movedObj(o, r.x, r.y);
+          if ("flip" in r && lined(o)) {  // 선 끝점 - 두 끝을 따로 반올림한다(x 와 w 를 따로 반올림하면 끌지 않은 끝이 0.1mm 움직일 수 있다)
+            const x = r1(r.x), y = r1(r.y), w = r1(r1(r.x + r.w) - x), h = r1(r1(r.y + r.h) - y);
+            return { ...lineAfter(o, r), x, y, w: w || (h ? 0 : 1), h };
+          }
+          const w = r1(r.w), h = r1(r.h); return { ...o, x: r1(r.x), y: r1(r.y), w: w || (h ? 0 : 1), h };
+        });
       },
       remove: (ids) => changeObjs(ids, () => null),
       duplicate: (ids) => dupObjs(ids),
@@ -2571,7 +2578,7 @@
   function bindTools() {
     // 글자색·형광도 공용 단추 + 공용 색 고르기 창(nexa-color.js - 슬라이드의 글 편집 서식 줄과 같다). 값 = 테마 색 이름(accent 등) 또는 #rrggbb → runs 의 c · hl
     // 정렬 단추 · 크기 · 줄 간격 목록 = 공용(NexaFormat - 세 화면 같은 것)
-    $("#fmtAlign").innerHTML = NexaFormat.alignHtml(null, { cls: "btn" }); $("#selSize").innerHTML = NexaFormat.options(NexaFormat.SIZES, "크기"); $("#selLine").innerHTML = NexaFormat.options(NexaFormat.LINES, "줄 간격");
+    { const fa = $("#fmtAlign"); if (fa) fa.outerHTML = NexaFormat.alignHtml(null, { cls: "btn" }); }  /* 단추를 도구줄에 바로(좁은 창에서 하나씩 넘치게 - 자리표 span 은 없앤다) */ $("#selSize").innerHTML = NexaFormat.options(NexaFormat.SIZES, "크기"); $("#selLine").innerHTML = NexaFormat.options(NexaFormat.LINES, "줄 간격");
     $("#fmtMarks").innerHTML = NexaFormat.html(["b", "i", "u", "s", "sup", "sub", "c", "hl"], { color: (c) => ctx.color(c) });
     NexaFormat.bind($("#fmtMarks"), () => fmtEd(), {
       after: updTools,

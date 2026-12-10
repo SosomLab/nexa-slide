@@ -141,6 +141,7 @@
   #draws .drw.shape > svg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; display: block; pointer-events: none; }
   #draws .drw.shape > .drw-text { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 4px 6px; font-size: 13px; line-height: 1.35; white-space: pre-wrap; overflow: hidden; pointer-events: none; color: #222; }
   #drawHandles .nx-h { position: absolute; z-index: 4; width: 8px; height: 8px; margin: -4px 0 0 -4px; background: var(--sel); border: 1px solid #fff; }
+  #drawHandles .nx-h[data-nxh=p1], #drawHandles .nx-h[data-nxh=p2] { cursor: crosshair; }  /* 선 · 화살표의 끝점 손잡이 */
   #drawHandles [data-nxh=nw], #drawHandles [data-nxh=se] { cursor: nwse-resize; } #drawHandles [data-nxh=ne], #drawHandles [data-nxh=sw] { cursor: nesw-resize; }
   #drawHandles [data-nxh=n], #drawHandles [data-nxh=s] { cursor: ns-resize; } #drawHandles [data-nxh=e], #drawHandles [data-nxh=w] { cursor: ew-resize; }
   #draws .drw.on { outline: 2px solid var(--sel); outline-offset: 1px; box-shadow: 0 0 0 4px rgba(26, 115, 232, .18); }
