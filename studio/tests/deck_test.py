@@ -34,6 +34,100 @@ def cli(*args):
     return r.returncode, (r.stdout + r.stderr).strip()
 
 
+LOGF = None
+
+
+def deck_list_cache(base, req, i3):
+    """/api/decks 요약 줄 캐시(DECK_ROWS · 654ce0b) - 저장 · 새 덱 · 복제 · 지우기 · 시작 덱 · 읽기 오류가 바로 목록에 보이는지."""
+    row = lambda lst, i: next((x for x in lst if x["id"] == i), None)  # noqa: E731
+    lst0 = req("GET", "/api/decks")
+    req("GET", "/api/decks")  # 두 번째는 캐시에서
+    d = req("GET", f"/api/deck/{i3}")
+    d["title"] = "캐시 새 제목"
+    v0 = row(lst0, i3)["version"]
+    time.sleep(0.05)
+    with urllib.request.urlopen(urllib.request.Request(base + f"/api/deck/{i3}?force=1", data=json.dumps(d).encode(), method="PUT",
+                                                       headers={"Content-Type": "application/json", "Origin": base}), timeout=60) as r:
+        r.read()
+    lst = req("GET", "/api/decks")
+    r3 = row(lst, i3) or {}
+    fv = str((WS / "decks" / f"{i3}.json").stat().st_mtime_ns)
+    check("목록 캐시 ① 저장(제목 변경) 직후 새 제목 · 새 version(= 파일 mtime_ns)", r3.get("title") == "캐시 새 제목" and r3.get("version") == fv and fv != v0, str(r3)[:200])
+    r = req("POST", "/api/decks", {"action": "create", "title": "캐시 새 덱"})
+    n1 = r.get("id")
+    r = req("POST", "/api/decks", {"action": "copy", "id": i3, "title": "캐시 복제"})
+    n2 = r.get("id")
+    lst = req("GET", "/api/decks")
+    check("목록 캐시 ② 새 덱 · 복제 직후 목록에 생김", bool(row(lst, n1)) and (row(lst, n2) or {}).get("title") == "캐시 복제", str([x["id"] for x in lst]))
+    req("POST", "/api/decks", {"action": "delete", "id": n1})
+    req("POST", "/api/decks", {"action": "delete", "id": n2})
+    lst = req("GET", "/api/decks")
+    check("목록 캐시 ③ 지우기 직후 목록에서 빠짐", not row(lst, n1) and not row(lst, n2), str([x["id"] for x in lst]))
+    req("POST", "/api/decks", {"action": "start", "id": i3})
+    a = row(req("GET", "/api/decks"), i3) or {}
+    req("POST", "/api/decks", {"action": "start", "id": ""})
+    b = row(req("GET", "/api/decks"), i3) or {}
+    check("목록 캐시 ④ 시작 덱 바꾼 직후 start 반영(켬 → 끔 · 캐시 줄에 남지 않음)", a.get("start") is True and b.get("start") is False, f"{a.get('start')} {b.get('start')}")
+    bad = WS / "decks" / "zzbad.json"
+    bad.write_text("{ 깨진", encoding="utf-8")
+    try:
+        e1 = row(req("GET", "/api/decks"), "zzbad") or {}
+        bad.write_text(json.dumps({"id": "zzbad", "title": "고친 덱", "slides": []}, ensure_ascii=False), encoding="utf-8")
+        e2 = row(req("GET", "/api/decks"), "zzbad") or {}
+    finally:
+        bad.unlink()
+    e3 = row(req("GET", "/api/decks"), "zzbad")
+    check("목록 캐시 ⑤ 읽기 오류 덱 줄 그대로 · 고치면 제목 · 지우면 빠짐", str(e1.get("title", "")).startswith("(읽기 오류") and e2.get("title") == "고친 덱" and e3 is None, f"{e1} {e2} {e3}")
+
+
+def studio_etag(base):
+    """엔진 화면 .js · .css = ETag 재검증(304) · HTML = no-store · 파일이 바뀌면(mtime) 200 · HEAD."""
+    def get(path, method="GET", inm=None):
+        h = {"If-None-Match": inm} if inm else {}
+        try:
+            with urllib.request.urlopen(urllib.request.Request(base + path, method=method, headers=h), timeout=30) as r:
+                return r.status, r.headers, len(r.read())
+        except urllib.error.HTTPError as e:
+            return e.code, e.headers, 0
+    c1, h1, n1 = get("/studio/page.js")
+    et, cc = h1.get("ETag"), h1.get("Cache-Control") or ""
+    c2, _, n2 = get("/studio/page.js", inm=et)
+    check("엔진 .js ① 첫 응답 200 + ETag · private, max-age=0, must-revalidate · If-None-Match → 304(본문 없음)",
+          c1 == 200 and n1 > 1000 and bool(et) and "must-revalidate" in cc and "max-age=0" in cc and c2 == 304 and n2 == 0, f"{c1} {et} {cc} {c2} {n2}")
+    c3, h3, _ = get("/studio/nexa-shell.css")
+    c3b, _, _ = get("/studio/nexa-shell.css", inm=h3.get("ETag"))
+    check("엔진 .css ② ETag · 304", c3 == 200 and bool(h3.get("ETag")) and c3b == 304, f"{c3} {h3.get('ETag')} {c3b}")
+    p = STUDIO / "page.js"
+    st = p.stat()
+    try:
+        os.utime(p, ns=(st.st_atime_ns, st.st_mtime_ns + 2_000_000_000))  # 내용은 그대로 · 수정 시각만(시험 뒤 되돌림)
+        c4, h4, n4 = get("/studio/page.js", inm=et)
+    finally:
+        os.utime(p, ns=(st.st_atime_ns, st.st_mtime_ns))
+    check("엔진 .js ③ 파일이 바뀌면(mtime) 옛 ETag 로도 200 · 새 ETag", c4 == 200 and n4 == n1 and h4.get("ETag") not in (None, et), f"{c4} {h4.get('ETag')} {et}")
+    bad = []
+    for path in ("/studio/page.html", "/studio/index.html", "/studio/"):
+        c, h, _ = get(path)
+        if c != 200 or "no-store" not in (h.get("Cache-Control") or "") or h.get("ETag"):
+            bad.append((path, c, h.get("Cache-Control"), h.get("ETag")))
+    check("엔진 HTML ④ page.html · index.html · /studio/ 는 그대로 no-store(ETag 없음)", not bad, str(bad))
+    c5, h5, n5 = get("/studio/page.js", method="HEAD")
+    c6, _, _ = get("/studio/page.js", method="HEAD", inm=h5.get("ETag"))
+    check("엔진 .js ⑤ HEAD - 200 + ETag(본문 없음) · If-None-Match → 304", c5 == 200 and bool(h5.get("ETag")) and n5 == 0 and c6 == 304, f"{c5} {h5.get('ETag')} {n5} {c6}")
+
+
+def slow_log():
+    """접근 로그 - 300ms 넘은 요청에만 ' · NNNms'(넘지 않은 줄은 전과 같은 꼴)."""
+    lines = (WORK / "deck_test.server.log").read_text(encoding="utf-8", errors="replace").splitlines()
+    reqs = [l for l in lines if '"GET ' in l or '"POST ' in l or '"PUT ' in l or '"HEAD ' in l]
+    tagged = [l for l in reqs if re.search(r" · \d+ms$", l)]
+    bad = [l for l in tagged if int(re.search(r" · (\d+)ms$", l).group(1)) < 300]
+    plain = [l for l in reqs if l.rstrip().endswith(('" 200 -', '" 304 -')) or re.search(r'" \d{3} (-|\d+)$', l)]
+    check("접근 로그 ⑥ 요청 줄 있음 · ' · NNNms' 는 300 이상만 · 나머지는 옛 꼴(\"…\" 코드 크기)",
+          len(reqs) > 10 and not bad and len(plain) + len(tagged) == len(reqs), f"reqs={len(reqs)} tagged={len(tagged)} bad={bad[:2]} odd={[l for l in reqs if l not in plain and l not in tagged][:2]}")
+    print(f"  (참고) 느린 요청 줄 {len(tagged)}개", *(t[-90:] for t in tagged[:3]), sep="\n    ")
+
+
 def main():
     for d in (USER, PROJ):
         d.mkdir(parents=True, exist_ok=True)
@@ -66,7 +160,9 @@ def main():
     check("start 해제", code == 0 and "startDeck" not in cfg, out[-200:])
     # 서버 API
     srvwait.must_free(PORT)  # 남은 옛 서버에 붙어 돌지 않게(srvwait)
-    srv = subprocess.Popen([sys.executable, str(STUDIO / "server.py"), "--workspace", str(WS), "--port", str(PORT)], env=ENV, cwd=str(WS), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    global LOGF
+    LOGF = open(WORK / "deck_test.server.log", "w", encoding="utf-8")
+    srv = subprocess.Popen([sys.executable, str(STUDIO / "server.py"), "--workspace", str(WS), "--port", str(PORT)], env=ENV, cwd=str(WS), stdout=subprocess.DEVNULL, stderr=LOGF)
     try:
         base = f"http://127.0.0.1:{PORT}"
         srvwait.must_up(srv, base + "/api/decks", 60)
@@ -101,8 +197,16 @@ def main():
         except urllib.error.HTTPError as e:
             code = e.code
         check("ETag + If-None-Match → 304 · must-revalidate", bool(et) and code == 304 and "must-revalidate" in cc, f"etag={et} code={code} cc={cc}")
+        deck_list_cache(base, req, i3)
+        studio_etag(base)
     finally:
         srv.terminate()
+        try:
+            srv.wait(timeout=20)
+        except Exception:  # noqa: BLE001
+            pass
+        LOGF.close()
+    slow_log()
     print("실패:", FAILS or "없음")
     sys.exit(1 if FAILS else 0)
 
