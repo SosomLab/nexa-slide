@@ -3335,7 +3335,7 @@
         },
         remove: () => delEl(), duplicate: () => dupEl(), order: (how) => zorder(how),
         // 복사 · 잘라내기 · 붙여넣기(DR-P31 - 공용 개체 클립보드). 모두 고르기(Ctrl+A)는 고른 것이 없어도 되어야 해서 onKey 에 둔다
-        copy: (ids) => { const list = ids.map(elById).filter(Boolean).map(clone); toast(`요소 ${list.length}개 복사`); return list; },
+        copy: (ids) => { const list = ids.map((id) => elById(id)).filter(Boolean).map(clone);  // elById(id, 장) - map 의 둘째 인자(색인)가 장으로 넘어가지 않게 toast(`요소 ${list.length}개 복사`); return list; },
         paste: (data, n) => dupEl(data, 16 * n) || [],
         hit: (t, e) => (e && e._nxMove) || null,
         el: (id) => $(`#host .rs-el[data-id="${CSS.escape(id)}"]`),
