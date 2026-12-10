@@ -585,33 +585,46 @@
 
   // ---------------------------------------------------------------- 세션·요청 관리 - 시트 화면과 같은 뿌리(docs/collab.md 0단계)
   // 세션 칩·웹 AI 세션 = wsession.js(NexaSession) · 요청 목록·카드·후속·첨부·기록 창 = nexa-requests.js(NexaRequests). 여기는 슬라이드 쪽 대상(장·요소·영역)만
-  const SESS = NexaSession.create({ api, toast, openMenu, esc, base: BASE, deckId: () => S.id,
-    onChange: (st, changed) => { S.session = st; if (changed && $("#tab-reqs") && $("#tab-reqs").classList.contains("on")) renderReqs(); } });
-  const RQ = NexaRequests.create({
-    api, toast, esc, base: BASE, deckId: () => S.id, session: SESS,
+  // 요청 탭(입력 칸 · 모아 두기/바로 보내기 · 모아 둔 요청 막대 · 필터 · 목록)은 공용 요청 패널(nexa-reqpanel.js - 시트 · 페이지와 같은 것)
+  const typedKey = () => (slide() ? S.id + "/" + slide().id : "");  // 적던 글은 장마다 따로 기억한다
+  const PANEL = NexaReqPanel.mount({
+    api, toast, openMenu, esc, base: BASE, deckId: () => S.id, state: S, compose: "#tab-reqs .compose", chip: false, ready: () => !!(S.deck && slide()),
     beforeSend: async () => { if (S.editing) endEdit(true); stopSave(); if (S.dirty) await save(); },  // 세션이 지금 화면 내용을 보고 고치게 먼저 저장(시트 · 페이지와 같다)
-    getReqs: () => S.reqs, setReqs: (l) => { S.reqs = l; },
-    onChange: () => { renderReqs(); if (S.deck) { renderThumbs(); renderMarks(); } },
-    onDeckChanged: () => poll(true),  // AI 제안을 받아 덱이 바뀜 - 바로 확인
+    buildBody: () => ({ slide: slide().id, element: null }),
     target: {  // 슬라이드 대상 - 장 · 요소(들) · 영역
       scope: "슬라이드", key: (r) => r.slide, current: () => (slide() || {}).id, num: (r) => reqIdx(r.slide),
       label: (r) => `슬라이드 ${reqIdx(r.slide) || "?"}${r.elements && r.elements.length > 1 ? ` · ${r.elements[0]} 외 ${r.elements.length - 1}` : r.element ? " · " + r.element : ""}${r.region ? " · 영역" : ""}`,
       goto: (r) => { const i = S.deck.slides.findIndex((x) => x.id === r.slide); if (i >= 0) { S.cur = i; S.sel = r.element && elById(r.element, S.deck.slides[i]) ? r.element : null; renderAll(); revealThumb(S.cur); } },
       extra: (r) => chkDelta(r),
     },
-    att: { boxes: { memo: "#memoAtt", tab: "#reqAtt", fu: "#fuAtt" }, onRender: (w) => { if (w === "memo") memoInput(); } },
+    att: { boxes: { memo: "#memoAtt" }, onRender: (w) => { if (w === "memo") memoInput(); } },
+    typed: { get: () => (typedKey() ? typed(typedKey()) : ""), set: (v) => { if (typedKey()) keep(typedKey(), v); } },
+    filter: {
+      html: (recent) => `<span class="seg"><button data-v="1" class="${S.reqOnlySlide ? "on" : ""}">이 슬라이드</button><button data-v="0" class="${S.reqOnlySlide ? "" : "on"}">최근 (${recent.length})</button></span>`,
+      test: (r) => !S.reqOnlySlide || r.slide === (slide() || {}).id,
+      click: (b) => { if (b.dataset.v === undefined) return false; S.reqOnlySlide = b.dataset.v === "1"; return true; },
+    },
+    emptyText: () => "요청이 없다.",
+    olderNote: `<div class="hint" style="font-size:11.5px;margin:2px 0 6px">최근 24시간에 진행된 요청과 아직 끝나지 않은 요청만 보입니다 - 이전 것은 [더보기]</div>`,
+    onRender: () => {
+      const open = S.reqs.filter((r) => r.status !== "done").length, c = $("#reqCnt"); if (c) { c.textContent = open; c.style.display = open ? "" : "none"; }
+      $("#reqTitle").textContent = `${agentName()} 에게 요청`;
+      // 장이 바뀌면 그 장에 적던 글로 바꾼다(입력 칸은 다시 만들지 않는다 - 초점 · 커서가 그대로)
+      const ta = $("#reqText"), k = typedKey();
+      if (ta.dataset.key !== k) { ta.dataset.key = k; ta.value = k ? typed(k) : ""; }
+      ta.placeholder = `슬라이드 ${S.cur + 1} 전체에 대한 요청 - 예: 이 표를 두 장으로 나눠 줘 (Enter = 모아 두기 · Ctrl+Enter = 바로 보내기 · Shift+Enter = 줄바꿈)`;
+    },
+    onChange: () => { if (S.deck) { renderThumbs(); renderMarks(); } },
+    onDeckChanged: () => poll(true),  // AI 제안을 받아 덱이 바뀜 - 바로 확인
   });
+  const SESS = PANEL.SESS, RQ = PANEL.RQ;
+  $("#reqSend").insertAdjacentHTML("afterend", RQ.attButton("tab"));  // ＋ 첨부 단추(누름은 공용 패널이 입력 틀에서 받는다)
   ["memo", "tab", "fu"].forEach((w) => RQ.att.slot(w));
   // 요청 첨부 - 클립보드 그림(Ctrl+V)·끌어다 놓기·📎. 올리면 out/attach/<덱>/ 에 저장되고 요청의 attachments 로 담긴다(메모 팝오버 memo · 요청 탭 tab · 후속 fu)
   const ATT = RQ.att.store;
   const attRender = (w) => RQ.att.render(w), attWire = (el, w) => RQ.att.wire(el, w), attPick = (w) => RQ.att.pick(w);
   const attListHtml = RQ.att.listHtml, lbItems = RQ.att.lbItems, attLightbox = RQ.att.lightbox;
-  async function sendDrafts() {
-    const n = S.reqs.filter((r) => r.status === "draft").length; if (!n) return;
-    const r = await RQ.post({ action: "send" }, { err: "보내지 못했습니다", flush: true });  // 공용 요청 모듈 - 시트·페이지의 [요청 N개 보내기]와 같은 길
-    if (!r) return;
-    toast(S.session && S.session.connected ? `요청 ${n}개를 세션에 보냈습니다` : `요청 ${n}개를 대기로 올렸습니다 - 세션이 연결되면 전달됩니다`, 3500);
-  }
+  const sendDrafts = () => PANEL.sendDrafts();  // 모아 둔 요청 보내기 - 아래 막대 [보내기]와 요청 탭 막대가 같은 길(공용 패널)
   /** 이 슬라이드에 초안이 있으면 그 슬라이드만, 없으면 전체 초안을 지운다(Genspark 와 같은 범위) */
   async function discardDrafts() {
     const here = S.reqs.some((r) => r.status === "draft" && r.slide === slide().id);
@@ -1779,53 +1792,9 @@
     const now = S.check.issues.filter((x) => x.slide === r.slide).length, b = +m[1];
     return `<div class="hint" style="margin:2px 0 0"><span class="bd ${now < b ? "work" : now > b ? "chk err" : "chk"}" style="margin:0">검사 ${b} → ${now}건${now > b ? " · 늘었음" : now === 0 ? " · 해결" : ""}</span></div>`;
   }
-  function renderReqs() {
-    const R = $("#tab-reqs"), s = slide(); if (!s) return;
-    const ta0 = $("#reqText"), had = ta0 && document.activeElement === ta0 ? [ta0.selectionStart, ta0.selectionEnd] : null;  // 통째로 다시 그린다 - 입력 칸의 초점·커서를 기억해 두었다 되살린다
-    const open = S.reqs.filter((r) => r.status !== "done").length;
-    const c = $("#reqCnt"); c.textContent = open; c.style.display = open ? "" : "none";
-    const recent = S.reqs.filter(RQ.recent), older = S.reqs.length - recent.length;
-    const list = recent.filter((r) => !S.reqOnlySlide || r.slide === s.id);
-    const drafts = S.reqs.filter((r) => r.status === "draft").length;
-    R.innerHTML = `<div class="sec"><h3>${agentName()} 에게 요청</h3>
-      <div class="hint">◎ <b>선택</b> 모드에서 요소를 누르거나 ✐ <b>그리기</b> 모드에서 영역을 그려 메모를 단 뒤, 아래 바의 <b>보내기</b>로 한꺼번에 보낸다. 슬라이드 전체 요청은 여기에.</div>
-      <textarea id="reqText" data-key="${esc(S.id + "/" + s.id)}" style="min-height:60px;font-family:var(--font);font-size:13px" placeholder="슬라이드 ${S.cur + 1} 전체에 대한 요청 - 예: 이 표를 두 장으로 나눠 줘 (Enter = 모아 두기 · Ctrl+Enter = 바로 보내기 · Shift+Enter = 줄바꿈)">${esc(typed(S.id + "/" + s.id))}</textarea>
-      <div class="att" id="reqAtt"></div>
-      <div class="row"><button class="chip sm primary" id="reqHold" title="모아 두기 (Enter) - 보내지 않고 적어 둔다. 여러 개를 모아 한꺼번에 보내면 한 번에 처리됩니다">모아 두기</button><button class="chip sm" id="reqSend" title="바로 보내기 (Ctrl+Enter) - 이 요청 하나를 지금 세션에 전달">바로 보내기</button>${RQ.attButton("tab")}</div>
-      ${drafts ? `<div id="reqDrafts" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:6px 8px;border-radius:8px;background:var(--tone, #f3edf7);font-size:12px"><span id="reqDraftMsg" style="flex:1;min-width:0">모아 둔 요청 ${drafts}개</span><button type="button" class="chip sm primary" id="reqDraftSend" title="모아 둔 요청을 한꺼번에 보낸다">요청 ${drafts}개 보내기</button><button type="button" class="chip sm" id="reqDraftDrop" title="모아 둔 요청을 모두 지운다">지우기</button></div>` : ""}
-      ${RQ.sessionHint()}</div>
-      <div class="row" style="align-items:center"><span class="seg" id="reqFilter"><button data-v="1" class="${S.reqOnlySlide ? "on" : ""}">이 슬라이드</button><button data-v="0" class="${S.reqOnlySlide ? "" : "on"}">최근 (${recent.length})</button></span><span style="flex:1"></span><button class="chip sm" id="reqMore" title="이전 요청까지 모두 찾아보기(편집 화면 위에 뜹니다)">더보기${older ? ` · 이전 ${older}` : ""}</button></div>
-      ${older ? `<div class="hint" style="font-size:11.5px;margin:2px 0 6px">최근 24시간에 진행된 요청과 아직 끝나지 않은 요청만 보입니다 - 이전 것은 [더보기]</div>` : ""}
-      ${list.length ? RQ.threadsHtml(list) : `<div class="hint">요청이 없다.</div>`}`;
-    attWire($("#reqText"), "tab"); RQ.afterRender();
-    if (had) { const ta = $("#reqText"); ta.focus(); try { ta.setSelectionRange(Math.min(had[0], ta.value.length), Math.min(had[1], ta.value.length)); } catch (e) { /* 그대로 */ } }
-  }
+  function renderReqs() { PANEL.render(); }  // 요청 탭 다시 그리기 = 공용 패널(목록 · 필터 · 안내 · 모아 둔 요청 막대만 - 입력 칸은 그대로 둔다)
   const openReqHist = () => RQ.openHist();
   const fuSend = (id) => RQ.fuSend(id);
-  async function onReqClick(e) {
-    const b = e.target.closest("button, a"); if (!b) return;
-    if (b.id === "reqHold") {
-      const t = $("#reqText").value.trim(); if (!t && !ATT.tab.length) return;
-      const r = await RQ.add({ action: "add", status: "draft", slide: slide().id, element: null, text: t || "(첨부 참고)" }, "tab");
-      if (r) { keep(S.id + "/" + slide().id, ""); renderReqs(); const n = S.reqs.filter((q) => q.status === "draft").length; toast(`모아 두었습니다(${n}개) - [요청 ${n}개 보내기]로 한꺼번에 보냅니다`, 3500); if ($("#reqText")) $("#reqText").focus(); }  // 이어서 적을 수 있게 초점 유지(시트·페이지와 같다)
-      return;
-    }
-    if (b.id === "reqSend") {  // 바로 보내기 - 초안을 거치지 않고 대기로 올려 세션에 전달(시트·페이지와 같은 길)
-      const t = $("#reqText").value.trim(); if (!t && !ATT.tab.length) return;
-      const r = await RQ.add({ action: "add", status: "open", slide: slide().id, element: null, text: t || "(첨부 참고)" }, "tab", { flush: true });
-      if (r) { keep(S.id + "/" + slide().id, ""); renderReqs(); toast(S.session && S.session.connected ? "요청을 세션에 보냈습니다" : "요청을 남겼습니다 - 세션이 연결되면 전달됩니다"); if ($("#reqText")) $("#reqText").focus(); }
-      return;
-    }
-    if (b.id === "reqDraftSend") { await sendDrafts(); return; }
-    if (b.id === "reqDraftDrop") {  // 시트 · 페이지의 막대와 같다 - 확인 뒤 모아 둔 요청을 모두 지운다(이 장만 지우기는 아래 떠 있는 막대의 [취소])
-      const n = S.reqs.filter((q) => q.status === "draft").length; if (!n) return;
-      if (!(await NexaDialog.confirm(`모아 둔 요청 ${n}개를 지울까요?`, { title: "모아 둔 요청", ok: "지우기", danger: true }))) return;
-      if (await RQ.post({ action: "discard" }, { err: "지우지 못했습니다" })) toast("모아 둔 요청을 지웠습니다");
-      return;
-    }
-    if (b.closest("#reqFilter")) { S.reqOnlySlide = b.dataset.v === "1"; renderReqs(); return; }
-    await RQ.click(e);
-  }
 
   // ---------------------------------------------------------------- 레이아웃 검사 (아래 "검사" 탭)
   let chkT = 0;
@@ -3443,12 +3412,6 @@
       const base = (im.dataset.src0 = im.dataset.src0 || im.getAttribute("src"));
       setTimeout(() => { if (im.isConnected) im.src = base + (base.includes("?") ? "&" : "?") + "r=" + (n + 1) + "_" + Date.now(); }, [500, 1500, 4000][n]);
     }, true);
-    $("#tab-reqs").addEventListener("click", onReqClick);
-    $("#tab-reqs").addEventListener("input", (e) => { if (e.target.id === "reqText") keep(e.target.dataset.key, e.target.value); });
-    $("#tab-reqs").addEventListener("keydown", (e) => { // 세 편집기 같은 기준: Enter = 모아 두기(초안) · Ctrl+Enter = 바로 보내기 · Shift+Enter = 줄바꿈
-      if (e.target.id === "reqText" && e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $(e.ctrlKey || e.metaKey ? "#reqSend" : "#reqHold").click(); }
-      RQ.keydown(e);  // 후속 입력칸 Enter = 보내기 · Esc = 닫기
-    });
     $("#notesTa").addEventListener("input", onNotes);
     // 발표 · 도움말
     $("#present").addEventListener("click", (e) => { const ln = e.target.closest("[data-link]"); if (ln && followLink(ln.dataset.link)) return; pStep(e.clientX < innerWidth / 3 ? -1 : 1); renderPresent(); });
