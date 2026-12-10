@@ -127,7 +127,7 @@
    *    hits(fx, ex) → [{ord: [..., 시작 자리], …}] 일치 하나가 한 항목 · 문서 순서 · ord 의 마지막 값 = 그 글 안의 시작 자리
    *    cursor(dir) → ord 지금 커서 자리(여기서부터 찾는다) · show(hit) 그 일치로 가서 보여 준다
    *    replace(hits, rep, fx, ex, all) → 바꾼 일치 수(실행 취소 한 번 · 낡은 항목은 건너뛴다)
-   *    seed(지금 찾을 글) → 미리 채울 글 | null(그대로) · onClose()
+   *    seed(지금 찾을 글) → 미리 채울 글 | null(그대로) · onClose() · refocus: false = 다음을 찾은 뒤 초점을 찾을 칸으로 되돌리지 않는다
    *  → { open(replace), close(), isOpen(), next(dir) } */
   let boxCss = false;
   function box(a) {
@@ -179,7 +179,9 @@
       if (dir > 0) { i = hs.findIndex((h) => cmp(h.ord, cur) > 0); if (i < 0) i = 0; }
       else { for (let k = hs.length - 1; k >= 0; k--) if (cmp(hs[k].ord, cur) < 0) { i = k; break; } if (i < 0) i = hs.length - 1; }
       at = hs[i]; a.show(at); say(`${i + 1} / ${hs.length}`);
-      q("#fbFind").focus();
+      // 보여 주느라 초점이 상자 밖으로 나갔으면(시트의 칸 고르기) 찾을 칸으로 되돌린다. 상자 안에 있으면 옮기지 않는다 - 입력칸으로 초점을 옮기면 본문에 고른 일치(선택)가 풀린다.
+      // refocus: false 인 화면(페이지)은 아예 되돌리지 않는다(찾은 글이 선택으로 보여야 한다)
+      if (a.refocus !== false && !el.contains(document.activeElement)) q("#fbFind").focus();
       return at;
     }
     /** [바꾸기] - 지금 짚은 일치 하나만 바꾸고 다음으로(짚은 것이 없으면 찾기만) */
