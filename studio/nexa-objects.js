@@ -297,7 +297,8 @@
       if (!sel.length || e.isComposing || (o.editing && o.editing(e))) return;
       if (drag && drag.moved) { if (keyCmd(e)) { e.preventDefault(); e.stopPropagation(); } return; }  // 끄는 중에는 개체 키(지우기 · 화살표 · 복제 · 순서 · Esc)를 받지 않는다 - 끌던 개체가 지워지거나 두 번 옮겨지지 않게(세 화면 같은 기준)
       const t = e.target;
-      if (o.keys) { if (!o.keys(e, keyCmd(e))) return; }  // 둘째 인자 = 이 키의 명령(없으면 null) - 화면이 명령마다 받을지 정할 수 있다 else if (t && t.closest && t.closest("input, select, textarea, [contenteditable=true], .dlg, .nd-box")) return;
+      // o.keys(e, 명령) - 둘째 인자 = 이 키의 명령(없으면 null · 화면이 명령마다 받을지 정할 수 있다). o.keys 가 없으면 입력칸 · 본문 편집기 · 대화 상자에서 온 키는 받지 않는다
+      if (o.keys) { if (!o.keys(e, keyCmd(e))) return; } else if (t && t.closest && t.closest("input, select, textarea, [contenteditable=true], .dlg, .nd-box")) return;
       const free = sel.filter((id) => !rules(id).locked), kc = keyCmd(e); if (!kc) return;  // 키 → 명령은 keyCmd 하나(슬라이드도 같은 함수)
       const eat = () => { e.preventDefault(); e.stopPropagation(); };  // 여기서 처리한 키는 화면의 다른 처리기(셀 이동·채우기 등)로 가지 않는다
       if (kc.cmd === "clear") { eat(); clear(); return; }
