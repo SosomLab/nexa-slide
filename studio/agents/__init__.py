@@ -78,7 +78,7 @@ GRANT_SWITCHES = tuple(GRANT_KEYS.values())  # 전역 스위치 키(사용자 �
 PROFILES = ("workspace", "project", "all")
 # label · desc = 한 줄 설명 · caps = 카드에 보이는 "할 수 있는 것" · warn = 고르면 보이는 주의(없으면 안 보임) · claudeOnly = claude 에서만
 PROFILE_INFO = {"workspace": {"label": "작업 공간", "icon": "📁", "desc": "이 작업 공간 폴더 안에서만 일합니다", "caps": ["문서 수정"]},
-                "project": {"label": "프로젝트", "icon": "🗂", "desc": "저장소 전체를 다루고 기록까지 남깁니다", "caps": ["문서 수정", "저장소 전체", "웹 검색", "커밋·push", "등록 도구"], "claudeOnly": True,
+                "project": {"label": "프로젝트", "icon": "📦", "desc": "저장소 전체를 다루고 기록까지 남깁니다", "caps": ["문서 수정", "저장소 전체", "웹 검색", "커밋·push", "등록 도구"], "claudeOnly": True,
                             "warn": "작업 공간 밖을 엽니다 - 웹 검색·push 로 작업 내용이 외부에 전달될 수 있습니다."},
                 "all": {"label": "전체", "icon": "💻", "desc": "이 PC 의 다른 폴더 자료까지 읽습니다(쓰기는 저장소 안)", "caps": ["문서 수정", "저장소 전체", "웹 검색", "커밋·push", "등록 도구", "PC 전체 읽기"], "claudeOnly": True,
                         "warn": "이 PC 의 어느 폴더든 읽습니다(비밀번호·키가 든 자리는 제외) - 웹 검색·push 로 작업 내용이 외부에 전달될 수 있습니다."}}

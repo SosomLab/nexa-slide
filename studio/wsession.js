@@ -9,27 +9,31 @@
   // 접속 프로필 고르기 칸(카드) - 세션 시작 창. 편집기 세 곳과 시작 페이지(home.html · 작업 공간 세션 + 서버 작업 세션)가 같이 쓴다
   //   list = /api/agent 의 profiles 또는 engineProfiles [{id, label, icon, desc, caps[], warn?, claudeOnly?, allowed, adminOnly}] · cur = 처음 고를 것
   //   카드 한 장 = 아이콘 · 이름 · 한 줄 설명 · 할 수 있는 것(작은 딱지). 못 고르는 것은 흐리게 + 이유. 고른 카드의 주의(warn)는 아래 한 줄로
-  const CSS = `.nxp-list{display:grid;gap:8px;margin:6px 0 4px}
+  const CSS = `.nxp-list{--nxp:var(--accent,var(--p,#2563eb));display:grid;gap:8px;margin:6px 0 4px}
+.nxp-ai{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;align-items:end}
+.nxp-ai select{width:100%}
+.nxp-save{display:flex;align-items:center;gap:8px;font-weight:400;margin-top:8px}
+.nxp-save select{width:auto;flex:none;font-size:12px;padding:4px 8px}
 .nxp{position:relative;display:grid;grid-template-columns:34px 1fr 18px;gap:10px;align-items:start;padding:10px 12px;border:1.5px solid var(--line,#d5dae1);border-radius:10px;cursor:pointer;font-weight:400;transition:border-color .12s,box-shadow .12s,background .12s}
-.nxp:hover{border-color:var(--accent,#2563eb)}
+.nxp:hover{border-color:var(--nxp)}
 .nxp input{position:absolute;opacity:0;pointer-events:none}
 .nxp .nxp-ic{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;font-size:18px;background:rgba(127,127,127,.12)}
 .nxp .nxp-t{font-weight:600;font-size:14px;line-height:1.3}
 .nxp .nxp-d{font-size:12px;opacity:.75;margin-top:2px;line-height:1.4}
 .nxp .nxp-caps{display:flex;flex-wrap:wrap;gap:4px;margin-top:7px}
 .nxp .nxp-cap{font-size:11px;line-height:1;padding:4px 7px;border-radius:999px;background:rgba(127,127,127,.14);white-space:nowrap}
-.nxp .nxp-cap.new{background:rgba(37,99,235,.14);color:var(--accent,#2563eb)}
+.nxp .nxp-cap.new{background:color-mix(in srgb,var(--nxp) 13%,transparent);color:var(--nxp)}
 .nxp .nxp-cap.new::before{content:"+ "}
 .nxp .nxp-why::before{content:"🔒 "}
 .nxp-warn::before{content:"⚠ "}
 .nxp .nxp-why{font-size:11px;margin-top:6px;opacity:.9}
 .nxp .nxp-dot{width:16px;height:16px;border-radius:50%;border:1.5px solid var(--line,#b9c0ca);margin-top:2px;display:grid;place-items:center}
-.nxp.on{border-color:var(--accent,#2563eb);box-shadow:0 0 0 3px rgba(37,99,235,.14);background:rgba(37,99,235,.04)}
-.nxp.on .nxp-dot{border-color:var(--accent,#2563eb)}
-.nxp.on .nxp-dot::after{content:"";width:8px;height:8px;border-radius:50%;background:var(--accent,#2563eb)}
+.nxp.on{border-color:var(--nxp);box-shadow:0 0 0 3px color-mix(in srgb,var(--nxp) 16%,transparent);background:color-mix(in srgb,var(--nxp) 5%,transparent)}
+.nxp.on .nxp-dot{border-color:var(--nxp)}
+.nxp.on .nxp-dot::after{content:"";width:8px;height:8px;border-radius:50%;background:var(--nxp)}
 .nxp.off{opacity:.5;cursor:not-allowed}
 .nxp.off:hover{border-color:var(--line,#d5dae1)}
-.nxp:focus-within{outline:2px solid var(--accent,#2563eb);outline-offset:2px}
+.nxp:focus-within{outline:2px solid var(--nxp);outline-offset:2px}
 .nxp-warn{font-size:12px;line-height:1.45;padding:8px 10px;border-radius:8px;background:rgba(217,119,6,.12);border:1px solid rgba(217,119,6,.35);margin-top:2px}`;
   const PROFILES = {
     label(id, d) {
@@ -40,8 +44,8 @@
       o = o || {};
       const e = (t) => String(t == null ? "" : t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
       const list = o.list || (d && d.profiles) || [], cur = o.cur || (d && d.profile) || (list[0] || {}).id;
-      if (!list.length) return "";
       if (!document.getElementById("nxp-css")) { const st = document.createElement("style"); st.id = "nxp-css"; st.textContent = CSS; document.head.appendChild(st); }
+      if (!list.length) return "";
       const seen = new Set();  // 앞 카드에 없던 것만 색으로 - 프로필을 넓히면 무엇이 더 열리는지 한눈에
       const card = (p, i) => {
         const caps = (p.caps || []).map((c) => { const nw = i > 0 && !seen.has(c); return `<span class="nxp-cap${nw ? " new" : ""}">${e(c)}</span>`; }).join("");
@@ -145,12 +149,12 @@
       const models = (name) => (r.data.models[name] || []).map((m) => `<option value="${esc(m)}" ${m === model ? "selected" : ""}>${esc(m)}</option>`).join("") + `<option value="__custom">직접 입력</option>`;
       box(`<div class="row" style="align-items:center;gap:8px"><h3 style="margin:0;flex:1">웹 세션 시작</h3><button class="chip sm" data-sd="close">닫기</button></div>
         <div class="hint">서버가 이 작업 공간에서 AI 를 턴마다 실행해 화면에서 보낸 요청을 처리합니다. 어디까지 열지는 아래 접속 프로필로 고릅니다.</div>
-        <label class="f">에이전트</label><select id="sdAgent">${opt("claude")}${opt("codex")}</select>
+        <div class="nxp-ai"><div><label class="f">에이전트</label><select id="sdAgent">${opt("claude")}${opt("codex")}</select></div>
+          <div><label class="f">모델 <span class="hint">(기본: ${esc(model)})</span></label><select id="sdModel" title="기본 모델 출처: ${esc(r.data.sources.model)}">${models(cura)}</select></div></div>
+        <input type="text" id="sdModelText" placeholder="모델 ID 직접 입력" style="display:none;margin-top:6px">
         <div class="hint" id="sdHint">${esc(ag[cura].hint || "")}${ag[cura].hint && ag[cura].doc ? ` (엔진 ${esc(ag[cura].doc)})` : ""}</div>
-        <label class="f">모델 <span class="hint">(기본: ${esc(model)} — ${esc(r.data.sources.model)})</span></label>
-        <div class="row" style="gap:6px"><select id="sdModel">${models(cura)}</select><input type="text" id="sdModelText" placeholder="모델 ID 직접 입력" style="display:none;flex:1"></div>
-        <label class="f" style="display:flex;align-items:center;gap:8px;font-weight:400"><input type="checkbox" id="sdSave"> 이 작업 공간 기본으로 저장 <select id="sdSaveAs" style="font-size:12px"><option value="local">이 PC 만(nexa-slide.local.json)</option><option value="shared">공유(nexa-slide.json)</option></select></label>
         ${PROFILES.html(r.data, "sdProfile")}
+        <label class="nxp-save"><input type="checkbox" id="sdSave" style="margin:0"> 이 작업 공간 기본으로 저장 <select id="sdSaveAs"><option value="local">이 PC 만(nexa-slide.local.json)</option><option value="shared">공유(nexa-slide.json)</option></select></label>
         <div class="hint">한도: 유휴 ${esc(String(r.data.limits.sessionIdleMinutes))}분 · 턴 ${esc(String(r.data.limits.sessionTurnMinutes))}분 · 동시 ${esc(String(r.data.limits.sessionMax))}</div>
         <div class="row" style="justify-content:flex-end;gap:8px"><button class="chip sm" data-sd="close">취소</button><button class="chip sm primary" data-sd="start">시작</button></div>`);
       $("#sdAgent").onchange = () => { const n = $("#sdAgent").value; $("#sdModel").innerHTML = models(n); $("#sdHint").textContent = (ag[n].hint || "") + (ag[n].hint && ag[n].doc ? ` (엔진 ${ag[n].doc})` : ""); };
