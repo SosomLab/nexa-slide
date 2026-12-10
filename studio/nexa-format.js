@@ -32,7 +32,7 @@
   /** 정렬 단추의 켜짐 표시 - value 와 같은 단추만 on(null · 섞임이면 모두 끔) */
   function syncAlign(host, value) { if (!host) return; for (const b of host.querySelectorAll("[data-align]")) b.classList.toggle("on", !!value && b.dataset.align === value); }
   // 고르기 목록(pt · 배) - 시트 도구줄 · 시트 속성 칸 · 페이지 서식 막대가 같은 목록을 쓴다
-  const SIZES = [8, 9, 10, 10.5, 11, 12, 14, 16, 18, 20, 24, 28, 36], LINES = [1, 1.15, 1.5, 1.6, 1.8, 2, 2.5, 3];
+  const SIZES = [8, 9, 10, 10.5, 11, 12, 14, 16, 18, 20, 24, 28, 36], LINES = [1, 1.15, 1.2, 1.4, 1.5, 1.6, 1.8, 2, 2.5, 3];  // 줄 간격 - 세 화면의 도구줄 · 속성 칸 · 메뉴가 같은 목록(슬라이드 기본 1.2 · 1.4 포함)
   /** <option> 목록 - first = 맨 위의 빈 항목 글(없으면 안 넣음) · cur = 고른 값(목록에 없으면 그 값도 끼워 넣는다 - 가져온 문서의 13pt 같은 값이 빈칸으로 보이지 않게) */
   function options(list, first, cur) {
     const all = cur !== undefined && cur !== null && cur !== "" && !list.some((v) => +v === +cur) ? [...list, +cur].sort((a, b) => a - b) : list;

@@ -2211,7 +2211,7 @@
       h += `<div class="sec"><h3>${inCell ? "표 칸의 문단" : b.type === "table" ? "표" : "문단"}${b && T.isText(b) ? ` <span class="hint">${T.length(b.runs)}자</span>` : ""}</h3><div class="pp">
         ${b && T.isText(b) ? `<label>스타일</label><select data-pa="style">${Object.entries(S.deck.styles).map(([k, v]) => `<option value="${esc(k)}"${k === style ? " selected" : ""}>${esc(v.name || k)}</option>`).join("")}</select>` : ""}
         <label>정렬</label>${seg("pa-align", [["left", "왼쪽"], ["center", "가운데"], ["right", "오른쪽"], ["justify", "양쪽"]], align)}
-        ${b && T.isText(b) ? `<label>줄 간격</label><select data-pa="line">${[["", "기본"], ["1", "1.0"], ["1.15", "1.15"], ["1.5", "1.5"], ["2", "2.0"]].map(([v, l]) => `<option value="${v}"${String(b.line || "") === v ? " selected" : ""}>${l}</option>`).join("")}</select>
+        ${b && T.isText(b) ? `<label>줄 간격</label><select data-pa="line">${NexaFormat.options(NexaFormat.LINES, "기본", b.line)}</select>
         <label>바탕</label>${moreColor(seg("pa-fill", withNow([["", "없음"], ["#e6e6e6", "회색"], ["#fff59d", "노랑"], ["#e3f2fd", "하늘"]], b.fill || ""), b.fill || ""), "pa-fill", b.fill)}
         <label>목록</label>${seg("pa-list", [["", "없음"], ["bullet", "글머리"], ["number", "번호"], ["check", "확인란"]], (b.list && b.list.kind) || "")}` : ""}
         </div>${inCell ? `<div class="hint" style="margin-top:8px">${cc ? "칸에서 오른쪽 단추 메뉴로도 같은 일을 할 수 있습니다." : "행·열·합치기는 칸에서 오른쪽 단추 메뉴."}</div>` : ""}</div>`;
