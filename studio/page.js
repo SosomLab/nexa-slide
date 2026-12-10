@@ -2514,7 +2514,7 @@
     return n;
   }
   const FIND = NexaSearch.box({
-    key: "page-find", pos: { top: 92, right: 24 },
+    key: "page-find", pos: { top: 92, right: 24 }, refocus: false,
     hits: findHits, show: findShow, replace: findReplace,
     // 커서 자리 - 처음에는 커서(선택의 끝) 뒤의 첫 것부터
     cursor: (dir) => { const sel = ed.selection(); if (!sel) return [0, dir > 0 ? -1 : Infinity]; const i = blocks().findIndex((b) => b.id === sel.f.id); return [Math.max(0, i), sel.f.off - (dir > 0 ? 0.5 : 0)]; },
