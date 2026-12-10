@@ -871,9 +871,10 @@
   }
   function zorder(k) {
     const s = slide(), els = selEls().filter((x) => !x.locked); if (!els.length) return;  // 잠긴 요소는 뺀다(페이지 개체 · 시트 그림과 같다)
-    snapshot();
     // 계산은 공용(nexa-objects.js - 페이지 개체 · 시트 그림과 같은 규칙): 고른 요소끼리의 순서를 지키고, 끝에 막힌 요소는 그대로 둔다
-    const all = s.elements.slice(), ord = NexaObjects.reorder(all.map((x) => els.includes(x)), k); els.forEach((x) => delete x.z);
+    const all = s.elements.slice(), ord = NexaObjects.reorder(all.map((x) => els.includes(x)), k);
+    if (!ord && !els.some((x) => x.z != null)) return;  // 바뀌는 것이 없으면(이미 맨 앞 · 맨 뒤) 실행 취소 기록도 남기지 않는다(페이지 · 시트와 같다)
+    snapshot(); els.forEach((x) => delete x.z);
     if (ord) s.elements.splice(0, all.length, ...ord.map((i) => all[i]));
     afterChange();
   }
@@ -2326,6 +2327,7 @@
       s.elements.push(c); ids.push(c.id);
     }
     S.sel = ids[0]; S.multi = ids.slice(1); S.multiSlide = s.id; afterChange();
+    return ids;
   }
   function addEl(kind) {
     const s = slide(); if (!s) return;
@@ -3005,6 +3007,7 @@
     if (ctrl && e.shiftKey && kl === "m") { e.preventDefault(); setMaxi(!document.body.classList.contains("maxi")); return; }
     // 확대 키(Ctrl+= · − · 0 · 1)와 Ctrl+휠은 공용 nexa-zoom.js(init 의 NexaZoom.bind)
     if (inField) return;
+    if (e.isComposing) return;  // 한글 조합 중의 키는 받지 않는다(공용 배선과 같은 기준)
     if (k === "Escape") { if (S.fmt) { fmtEnd(); return; } if (S.memo) { closeMemo(); return; } if (S.cell) { clearCells(); return; } closeMenu(); select(null); return; }
     if (ctrl && e.shiftKey && kl === "c" && selEl()) { e.preventDefault(); fmtCopy(false); return; }
     if (ctrl && e.shiftKey && kl === "v" && S.fmt && selEl()) { e.preventDefault(); fmtPasteTo(selIds()); return; }
@@ -3035,7 +3038,7 @@
     }
     if (k === "Delete" || k === "Backspace") { e.preventDefault(); delEl(); return; }
     if ((k === "Enter" || k === "F2") && !isMulti()) { e.preventDefault(); startEdit(el); return; }
-    const mv = NexaObjects.nudge(k, e.shiftKey, 1, GRID);  // 공용 기준 - 한 걸음 1px · Shift 는 큰 걸음(격자 8)
+    const mv = ctrl || e.altKey ? null : NexaObjects.nudge(k, e.shiftKey, 1, GRID);  // 공용 기준 - 한 걸음 1px · Shift 는 큰 걸음(격자 8) · Ctrl/Alt 가 붙으면 옮기지 않는다(DR-P32 - 세 화면 같게)
     const movable = selEls().filter((x) => !x.locked);
     if (mv && movable.length) {
       e.preventDefault(); snapshot();
@@ -3319,7 +3322,17 @@
       let before = null, orig = null, add = false;
       OBJ = NexaObjects.attach({
         layers: [stage], selClass: "nx-sel", keepFocus: true,
-        keys: () => false, keepOn: () => true,
+        step: [1, GRID], keepOn: () => true,
+        // 개체 키(PG-112 ⑧ 3단계 · DR-P32) - 지우기 · 복제 · 순서 · 화살표는 공용 배선이 받는다(화살표 = 1px · Shift = 격자 8 · Ctrl/Alt 가 붙으면 아님).
+        // Esc 는 슬라이드 onKey 에 둔다(서식 복사 → 메모 → 표 칸 → 선택 풀기 순서 · 메뉴 닫기). 공용 듣개는 document capture 라 onKey 의 가드를 여기서 같이 본다
+        keys: (e, kc) => {
+          if (!kc || kc.cmd === "clear") return false;
+          if ($("#present").classList.contains("show") || $("#addDlg").classList.contains("show") || NexaKeys.isOpen()) return false;
+          if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) || S.editing) return false;
+          if (kc.cmd === "remove" || kc.cmd === "nudge") { const el = selEl(); if (S.mode !== "edit" || (el && S.cell && S.cell.id === el.id)) return false; }  // 표 칸을 고른 중이면 칸 지우기 · 칸 옮기기(onKey)
+          return true;
+        },
+        remove: () => delEl(), duplicate: () => dupEl(), order: (how) => zorder(how),
         hit: (t, e) => (e && e._nxMove) || null,
         el: (id) => $(`#host .rs-el[data-id="${CSS.escape(id)}"]`),
         rect: (id) => { const b = boxOf(elById(id)); return { x: b.x, y: b.y, w: b.w, h: b.h }; },  // 사본 - boxOf 는 요소 자체를 돌려준다(끌기 시작 값이 함께 바뀌면 안 된다)
@@ -3353,7 +3366,18 @@
           renderElementDom(x);
         },
         showGuides: (lines) => { drawSel(); drawGuides(lines || []); renderMarks(); },
-        commit: () => { HIST.push("drag", before); afterChange(); },  // 모델은 preview 가 이미 고쳤다
+        commit: (list, why) => {
+          if (why === "nudge") {  // 화살표 - 누를 때마다 기록 하나(전과 같다)
+            snapshot();
+            for (const it of list) {
+              const x = elById(it.id); if (!x) continue;
+              const b = boxOf(x), dx = Math.round((it.rect.x - b.x) * 1000) / 1000, dy = Math.round((it.rect.y - b.y) * 1000) / 1000;
+              if (isLine(x)) { x.x1 += dx; x.x2 += dx; x.y1 += dy; x.y2 += dy; Object.assign(x, Render.lineBox(x)); } else { x.x += dx; x.y += dy; }
+            }
+            afterChange(); return;
+          }
+          HIST.push("drag", before); afterChange();  // 끌기 - 모델은 preview 가 이미 고쳤다
+        },
       });
     }
     // 회전 손잡이 - 규칙은 공용(NexaObjects.rotator - 페이지·시트와 같은 것). 여기는 슬라이드 고유: 끄는 동안 요소를 다시 그리고, 놓으면 끌기와 같은 길로 기록한다

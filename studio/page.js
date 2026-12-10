@@ -1925,11 +1925,11 @@
     extra.push(...moves);
     openMenu(at, NexaShape.menu(o, { ...common, kind: "shape", title: `${Array.isArray(o.blocks) ? "글 상자 · " : ""}${name} · ${r1(o.w)} × ${r1(o.h)} mm`, extra }));
   }
-  /** 개체 복제(+5mm 옆에) → 새 id 들. 메뉴와 Ctrl+D 가 같이 쓴다 */
+  /** 개체 복제(+2mm 옆에 - 격자 1mm 두 칸 · DR-P30 세 화면 같은 규칙) → 새 id 들. 메뉴와 Ctrl+D 가 같이 쓴다 */
   function dupObjs(ids) {
     const made = [];
     snapshot("format");
-    for (const id of ids) { const o = objAt(id); if (!o) continue; const c = JSON.parse(JSON.stringify(o)); c.id = rid("o"); c.x = r1(o.x + 5); c.y = r1(o.y + 5); for (const b of c.blocks || []) b.id = rid("p"); S.deck.objects = [...objs(), c]; made.push(c.id); }
+    for (const id of ids) { const o = objAt(id); if (!o) continue; const c = JSON.parse(JSON.stringify(o)); c.id = rid("o"); c.x = r1(o.x + 2); c.y = r1(o.y + 2); for (const b of c.blocks || []) b.id = rid("p"); S.deck.objects = [...objs(), c]; made.push(c.id); }
     drawObjects(); afterChange(true); return made;
   }
   /** 개체의 앞뒤 순서(목록 순서 = 겹칠 때 위아래 - 뒤에 있는 것이 위) - front 맨 앞 · fwd 한 단계 앞 · bwd 한 단계 뒤 · back 맨 뒤. 시트 그림의 순서와 같은 뜻 */

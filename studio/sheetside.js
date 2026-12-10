@@ -227,7 +227,7 @@
     if (a === "dup") {
       const sh = x.sheet(), have = new Set((sh.drawings || []).map(x.drawId)), out = [];
       x.mutate(() => {
-        for (const [id, d] of list) { let n = 2, nid = `${id}-${n}`; while (have.has(nid)) nid = `${id}-${++n}`; have.add(nid); const c = { ...x.clone(d), id: nid, dx: (+d.dx || 0) + 12, dy: (+d.dy || 0) + 12 }; sh.drawings.push(c); out.push(nid); }
+        for (const [id, d] of list) { let n = 2, nid = `${id}-${n}`; while (have.has(nid)) nid = `${id}-${++n}`; have.add(nid); const c = { ...x.clone(d), id: nid, dx: (+d.dx || 0) + 16, dy: (+d.dy || 0) + 16 }; sh.drawings.push(c); out.push(nid); }
       });
       S.drawSel = new Set(out); x.markDrawings(); x.toast(`그림 ${out.length}개를 복제했습니다`);
     }

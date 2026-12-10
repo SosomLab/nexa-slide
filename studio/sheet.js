@@ -1030,7 +1030,7 @@
           for (const [i, d] of [...(sh.drawings || []).entries()]) {
             const id = drawId(d, i); if (!want.has(id)) continue;
             let n = 2, nid = `${id}-${n}`; while (have.has(nid)) nid = `${id}-${++n}`; have.add(nid);
-            sh.drawings.push({ ...clone(d), id: nid, dx: (+d.dx || 0) + 12, dy: (+d.dy || 0) + 12 }); out.push(nid);
+            sh.drawings.push({ ...clone(d), id: nid, dx: (+d.dx || 0) + 16, dy: (+d.dy || 0) + 16 }); out.push(nid);  // 복제 거리 = 격자(8px) 두 칸(DR-P30 - 세 화면 같은 규칙)
           }
         });
         S.drawSel = new Set(out); markDrawings(); renderReqTarget(); return out;
