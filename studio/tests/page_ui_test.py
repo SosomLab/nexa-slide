@@ -611,10 +611,10 @@ OBJ_PROBE = [
     ("  ③ p2 를 시작 왼쪽으로(Ctrl -(w+10)mm) → 두 끝이 바뀜 = 머리 head 'start' · x = 새 왼쪽 끝 · 실행 취소 → 머리 그대로",
      LINE_J + "await pick(2); const o=O()[2], e0=LE(o); await dragK(hd(2,'p2'),-(o.w+10)*geo().mm,0,{ctrlKey:true}); const p=O()[2]; E.undo(); await tick(300); const b=O()[2];"
      "return p.head==='start'&&nr(p.x,e0.x1-10)&&nr(p.w,10)&&(b.head||'end')===(o.head||'end')&&nr(b.x,o.x)||JSON.stringify({o,p,b})"),
-    ("  ④ Shift 로 p2 를 +10,+4mm → 각도가 15° 단위 · ⑤ Ctrl 없이 끈 끝은 1mm 격자(Shift 없이 +3.4,+2.6mm → 끝 좌표가 정수 mm) · 실행 취소",
-     LINE_J + "await pick(2); const o=O()[2]; await dragK(hd(2,'p2'),10*geo().mm,4*geo().mm,{shiftKey:true}); const e1=LE(O()[2]), ang=Math.atan2(e1.y2-e1.y1,e1.x2-e1.x1)*180/Math.PI; E.undo(); await tick(300); await pick(2);"
+    ("  ④ Shift 로 p2 를 +10,+14mm(15.6°) → 각도 15° · ⑤ Ctrl 없이 끈 끝은 1mm 격자(Shift 없이 +3.4,+2.6mm → 끝 좌표가 정수 mm) · 실행 취소",
+     LINE_J + "await pick(2); const o=O()[2]; await dragK(hd(2,'p2'),10*geo().mm,14*geo().mm,{shiftKey:true}); const e1=LE(O()[2]), ang=Math.atan2(e1.y2-e1.y1,e1.x2-e1.x1)*180/Math.PI; E.undo(); await tick(300); await pick(2);"
      "await dragK(hd(2,'p2'),3.4*geo().mm,2.6*geo().mm,{}); const e2=LE(O()[2]); E.undo(); await tick(300); const b=O()[2]; const g=(v)=>Math.abs(v-Math.round(v))<0.05;"
-     "return Math.abs(ang/15-Math.round(ang/15))<0.02&&Math.abs(ang)>1&&g(e2.x2)&&g(e2.y2)&&JSON.stringify(b)===JSON.stringify(o)||JSON.stringify({ang,e1,e2,o,b})"),
+     "return Math.abs(Math.abs(ang)-15)<0.3&&g(e2.x2)&&g(e2.y2)&&JSON.stringify(b)===JSON.stringify(o)||JSON.stringify({ang,e1,e2,o,b})"),
     ("저장 - 서버 문서에 개체 4개(형식 검사 통과)",
      "await idle(); const d=await srv(S.id); return d.objects.length===4&&d.objects[1].blocks[0].runs[0].t==='상자 글'&&document.querySelector('#status').textContent==='저장됨'||JSON.stringify([d.objects,document.querySelector('#status').textContent])"),
     ("Delete - 고른 개체를 지운다 · 실행 취소로 돌아온다",
