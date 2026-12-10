@@ -2161,10 +2161,11 @@ class H(BaseHTTPRequestHandler):
                 allow_web = bool(b.get("allowWeb"))
                 grants = [g for g in (b.get("grants") or []) if g in agents.SESSION_GRANTS]
                 profile = str(b.get("profile") or "").lower() or None  # 접속 프로필(agents.PROFILES) - 작업 공간 밖을 여는 프로필은 관리자만
-                if profile and profile not in agents.PROFILES:
+                known, base = (agents.ENGINE_PROFILES, "engine") if ws.p.kind == "engine" else (agents.PROFILES, "workspace")
+                if profile and profile not in known:
                     self.err(400, "모르는 접속 프로필: " + profile)
                     return True
-                if (allow_web or grants or (profile and profile != "workspace")) and not self._can_allow_web():
+                if (allow_web or grants or (profile and profile != base)) and not self._can_allow_web():
                     self._event = f"{ws.p.kind}.session.denied"
                     self.err(403, "웹 검색·git·저장소 루트·추가 읽기 폴더·도구 실행 권한은 관리자만 고를 수 있다")
                     return True
@@ -2471,7 +2472,9 @@ class H(BaseHTTPRequestHandler):
         want = str((cfg or {}).get("sessionProfile") or "workspace").lower()
         cur = want if any(x["id"] == want and x["allowed"] for x in profiles) else "workspace"
         self.send_json({"ok": True, "agents": agents.probe_all(refresh=refresh), **eff, "canAllowWeb": bool(eff.get("allowWeb")) and self._can_allow_web(),
-                        "canGrant": self._can_allow_web(), "profiles": profiles, "profile": cur})
+                        "canGrant": self._can_allow_web(), "profiles": profiles, "profile": cur,
+                        # 서버 작업(엔진) 세션의 프로필 - 시작할 때마다 고른다(처음은 늘 기본)
+                        "engineProfiles": [{"id": k, **agents.ENGINE_PROFILE_INFO[k], "allowed": k == "engine" or admin, "adminOnly": k != "engine"} for k in agents.ENGINE_PROFILES], "engineProfile": "engine"})
 
     # ---------- 시작 페이지(허브) ----------
     def hub_call(self, fn, *args):

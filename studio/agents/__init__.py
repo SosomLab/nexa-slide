@@ -65,9 +65,19 @@ GRANT_SWITCHES = tuple(GRANT_KEYS.values())  # 전역 스위치 키(사용자 �
 #   all = project + PC 전체 읽기(쓰기는 저장소 안만 · 비밀이 든 자리는 읽기도 막는다) - 터미널에서 직접 연 수동 세션에 해당.
 # project · all 은 관리자(허브 관리자 · 이 PC 직접 접속)만 고른다(server._can_allow_web). 실행할 수 있는 명령은 프로필과 무관하게 정해진 것뿐이다(nexa.py · 허용된 git · 등록 도구).
 PROFILES = ("workspace", "project", "all")
-PROFILE_INFO = {"workspace": {"label": "작업 공간", "desc": "작업 공간 폴더만 · 덱 수정"},
-                "project": {"label": "프로젝트", "desc": "저장소 전체 · 웹 검색 · 커밋·push · 등록 도구"},
-                "all": {"label": "전체", "desc": "PC 전체 읽기(쓰기는 저장소 안) · 웹 검색 · 커밋·push · 등록 도구"}}
+# label · desc = 한 줄 설명 · caps = 카드에 보이는 "할 수 있는 것" · warn = 고르면 보이는 주의(없으면 안 보임) · claudeOnly = claude 에서만
+PROFILE_INFO = {"workspace": {"label": "작업 공간", "icon": "📁", "desc": "이 작업 공간 폴더 안에서만 일합니다", "caps": ["문서 수정"]},
+                "project": {"label": "프로젝트", "icon": "🗂", "desc": "저장소 전체를 다루고 기록까지 남깁니다", "caps": ["문서 수정", "저장소 전체", "웹 검색", "커밋·push", "등록 도구"], "claudeOnly": True,
+                            "warn": "작업 공간 밖을 엽니다 - 웹 검색·push 로 작업 내용이 외부에 전달될 수 있습니다."},
+                "all": {"label": "전체", "icon": "💻", "desc": "이 PC 의 다른 폴더 자료까지 읽습니다(쓰기는 저장소 안)", "caps": ["문서 수정", "저장소 전체", "웹 검색", "커밋·push", "등록 도구", "PC 전체 읽기"], "claudeOnly": True,
+                        "warn": "이 PC 의 어느 폴더든 읽습니다(비밀번호·키가 든 자리는 제외) - 웹 검색·push 로 작업 내용이 외부에 전달될 수 있습니다."}}
+# 서버 작업(엔진) 세션의 프로필 - engine = 지금까지의 제한(worktree 안 · 커밋까지) / dev = 터미널에서 연 개발 세션 수준(저장소 .claude/settings.json 의 허용·거절 목록 그대로 +
+#   PC 전체 읽기 · 웹 검색). dev 는 --restricted 없이 돈다(dontAsk 는 그대로 - 목록에 없는 것은 거절). 관리자만 고르고, 세션을 시작할 때마다 고른다(기억하지 않는다).
+ENGINE_PROFILES = ("engine", "dev")
+ENGINE_PROFILE_INFO = {"engine": {"label": "기본", "icon": "🔧", "desc": "엔진 worktree 안에서 고치고 커밋까지 합니다", "caps": ["엔진 코드 수정", "검증 실행", "커밋"]},
+                       "dev": {"label": "개발", "icon": "🚀", "desc": "터미널에서 연 개발 세션과 같은 수준으로 일합니다", "claudeOnly": True,
+                               "caps": ["엔진 코드 수정", "명령 실행", "병합·push", "서버 재시작", "PC 전체 읽기", "웹 검색"],
+                               "warn": "이 PC 에서 python·node·git·PowerShell 명령을 사람 확인 없이 실행하고 main 에 병합·push 합니다. 강제 push·reset --hard·삭제·배포(engine_deploy)는 막혀 있습니다. 믿을 수 있는 요청만 승인해 두세요."}}
 PROFILE_GRANTS = {"workspace": (), "project": ("git", "push", "root", "sources", "tools"), "all": ("git", "push", "root", "sources", "tools")}
 
 
@@ -101,6 +111,22 @@ PC_SECRET_HOME = (".ssh", ".aws", ".azure", ".gnupg", ".kube", ".docker", ".clau
                   "AppData/Roaming/nexa-slide", "AppData/Local/Google/Chrome/User Data", "AppData/Local/Microsoft/Edge/User Data", "AppData/Roaming/Mozilla",
                   "AppData/Local/Microsoft/Credentials", "AppData/Roaming/Microsoft/Credentials", "AppData/Roaming/Microsoft/Protect")
 PC_SECRET_ANY = (".env", ".env.*", "*.pem", "*.key", "*.pfx", "*.p12", "*.kdbx", "id_rsa*", "id_ed25519*", "credentials.json", ".credentials.json")
+
+
+def dev_settings(repo_root, home=None):
+    """서버 작업 세션 '개발' 프로필의 권한 JSON - 엔진 저장소 .claude/settings.json(터미널 개발 세션이 쓰는 것)의 allow·deny 를 그대로 쓰고,
+    ask(사람에게 묻는 것)는 물을 사람이 없으므로 deny 로 돌린다. 거기에 저장소 안 읽기·쓰기 · PC 전체 읽기(비밀 자리 제외) · 웹 검색을 더한다. MCP 는 열지 않는다."""
+    f = Path(repo_root) / ".claude" / "settings.json"
+    try:
+        src = json.loads(f.read_text(encoding="utf-8")).get("permissions") or {}
+    except (OSError, ValueError):
+        raise ValueError(f"'개발' 프로필은 엔진 저장소의 권한 파일이 있어야 한다: {f}")
+    r = claude_path(repo_root)
+    allow = [x for x in src.get("allow") or [] if isinstance(x, str)]
+    allow += [x for x in (f"Read({r}/**)", f"Edit({r}/**)", f"Write({r}/**)", "Glob", "Grep") + WEB_TOOLS if x not in allow]
+    deny = [x for x in (src.get("deny") or []) + (src.get("ask") or []) if isinstance(x, str)]
+    deny += [x for x in ("mcp__*", f"Edit({r}/.git/**)", f"Write({r}/.git/**)") if x not in deny]
+    return {"permissions": pc_grants({"allow": allow, "deny": deny}, home)}
 
 
 def pc_grants(perms, home=None):
