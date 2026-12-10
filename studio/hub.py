@@ -518,7 +518,7 @@ def workspace_info(path, state=False):
 
 
 SESSION_KEYS = ("sessionAgent", "sessionModel", "sessionModels", "sessionIdleMinutes", "sessionTurnMinutes", "sessionMax", "sessionMaxTurns", "sessionBudgetUsd", "engineMaxTurns", "engineTurnMinutes", "engineContinue", "agentPaths",
-                "sessionAllowWeb", "sessionAllowGit", "sessionAllowPush", "sessionRepoRoot", "sessionAllowSources", "sessionAllowTools")  # (추가 읽기 폴더 · 도구 실행 = engine-request #33) 세션 단위로 열 수 있는 권한의 전역 스위치(기본 끔) - 웹 검색 · git 기록 · push · 저장소 루트 접근
+                "sessionAllowWeb", "sessionAllowGit", "sessionAllowPush", "sessionRepoRoot", "sessionAllowSources", "sessionAllowTools", "sessionProfileMax")  # sessionProfileMax = 웹 세션 접속 프로필 상한(workspace|project|all · 없으면 all) · (추가 읽기 폴더 · 도구 실행 = engine-request #33) 세션 단위로 열 수 있는 권한의 전역 스위치(기본 끔) - 웹 검색 · git 기록 · push · 저장소 루트 접근
 
 
 def session_ws(path, op, agent=None, model=None, user=None, role=None, save_as=None, allow_web=False, grants=None, profile=None):
@@ -665,6 +665,14 @@ def update_settings(b):
                 s[k] = True
             else:
                 s.pop(k, None)
+    if "sessionProfileMax" in b:  # 접속 프로필 상한 - all 은 기본이라 지운다
+        v = str(b["sessionProfileMax"] or "").strip().lower()
+        if v in ("workspace", "project"):
+            s["sessionProfileMax"] = v
+        elif v in ("", "all"):
+            s.pop("sessionProfileMax", None)
+        else:
+            raise HubError("sessionProfileMax = workspace|project|all")
     if "sessionBudgetUsd" in b:
         v = str(b["sessionBudgetUsd"] if b["sessionBudgetUsd"] is not None else "").strip()
         if v:
