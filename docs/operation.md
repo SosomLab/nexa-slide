@@ -157,7 +157,7 @@ python3 nexa.py restart                    # 각 작업 공간 폴더에서 - �
 
 - 서버 작업의 **[배포]**(`engine_deploy.py`, 재시작 켬)는 main 반영 뒤 허브를 재시작하고, 사용자 설정 최근 작업(`recent`)에 있는 작업 공간 가운데 **배포 직전에 떠 있던 서버**를 모두 `service.py restart` 한다(단계 "작업 공간 재시작 <이름>"). 허브가 새 판으로 뜨지 않으면 main 을 되돌린다.
 - `git merge`·`git pull` 로 main 을 손으로 올렸으면 위 두 명령을 직접 돌린다. 최근 작업에 없는 작업 공간(`nexa.py start` 로만 띄운 것)은 [배포]도 건드리지 않으니 그 폴더에서 `nexa.py restart`.
-- 브라우저 화면(JS)만 바뀐 판이면 재시작 없이 새로 고침으로 반영된다(엔진 `studio/` 파일은 no-store). 서버 쪽 파이썬(`server.py`·`hub.py` 등)이 바뀌었으면 재시작이 필요하다.
+- 브라우저 화면(JS)만 바뀐 판이면 재시작 없이 새로 고침으로 반영된다(엔진 `studio/` 의 HTML 은 no-store · `.js`·`.css` 는 ETag 재검증(max-age=0 · must-revalidate - 바뀐 파일만 다시 받고 그대로면 304)). 서버 쪽 파이썬(`server.py`·`hub.py` 등)이 바뀌었으면 재시작이 필요하다.
 
 ## 포트·프로세스 점검
 
