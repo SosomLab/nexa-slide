@@ -548,7 +548,7 @@
 <!-- 웹 AI 세션 시작 -->
 <div class="modal-back" id="sessModal"><div class="modal" style="width:min(560px,100%)">
   <div class="mh"><h3>웹 세션 시작 — <span id="sessTitle"></span></h3><button type="button" class="ib" data-close>✕</button></div>
-  <div class="mb"><p class="hint" style="margin-top:0">서버가 이 작업 공간에서 AI 를 턴마다 실행해 편집기 요청을 처리합니다. 어디까지 열지는 아래 접속 프로필로 고릅니다.</p><div id="sessBody"></div><div id="sessErr"></div></div>
+  <div class="mb"><p class="hint" id="sessIntro" style="margin-top:0">서버가 이 작업 공간에서 AI 를 턴마다 실행해 편집기 요청을 처리합니다. 어디까지 열지는 아래 접속 프로필로 고릅니다.</p><div id="sessBody"></div><div id="sessErr"></div></div>
   <div class="mf"><button type="button" class="chip" data-close>취소</button><button type="button" class="chip primary" id="sessGo">시작</button></div>
 </div></div>
 <!-- 세션 권한 - 웹 세션에 열 수 있는 추가 읽기 폴더 · 도구 등록(관리자) -->
@@ -1441,6 +1441,8 @@
   async function openSessModal(path, title, agentDef, modelDef) {
     sessTarget = path;
     $("#sessTitle").textContent = title || path;
+    $("#sessIntro").textContent = path && path.engine ? "서버가 엔진 worktree 에서 AI 를 턴마다 실행해 승인된 엔진 요청을 처리합니다. 어디까지 할지는 아래 작업 프로필로 고릅니다."
+      : "서버가 이 작업 공간에서 AI 를 턴마다 실행해 편집기 요청을 처리합니다. 어디까지 열지는 아래 접속 프로필로 고릅니다.";
     $("#sessErr").innerHTML = "";
     $("#sessBody").innerHTML = '<div class="hint">에이전트·로그인 상태를 확인하는 중…</div>';
     $("#sessModal").classList.add("on");
@@ -1449,11 +1451,12 @@
     const cur = agentDef || d.agent, model = modelDef || d.model;
     const opt = (n) => { const a = d.agents[n]; const ok = a.installed && a.loggedIn; return `<option value="${n}" ${n === cur ? "selected" : ""} ${ok ? "" : "disabled"}>${esc(a.label)}${a.verified ? "" : " (미확인)"}${ok ? "" : a.installed ? " - 로그인 안 됨" : " - 미설치"}</option>`; };
     const models = (n) => (d.models[n] || []).map((m) => `<option value="${esc(m)}" ${m === model ? "selected" : ""}>${esc(m)}</option>`).join("") + `<option value="__custom">직접 입력</option>`;
-    $("#sessBody").innerHTML = `<label class="f">에이전트</label><select id="smAgent">${opt("claude")}${opt("codex")}</select><div class="hint" id="smHint">${esc(d.agents[cur].hint || "")}</div>
-      <label class="f">모델 <span class="hint">(기본 ${esc(model)}${modelDef ? " — 작업 공간" : ` — ${esc(d.sources.model)}`})</span></label>
-      <select id="smModel">${models(cur)}</select><input type="text" id="smModelText" placeholder="모델 ID 직접 입력" style="display:none;margin-top:6px">
-      <label class="f" id="sessSaveRow" style="display:flex;align-items:center;gap:8px;font-weight:400;margin-top:10px"><input type="checkbox" id="smSave" style="margin:0"> 이 작업 공간 기본으로 저장 <select id="smSaveAs" style="font-size:12px"><option value="local">이 PC 만</option><option value="shared">공유(nexa-slide.json)</option></select></label>
+    $("#sessBody").innerHTML = `<div class="nxp-ai"><div><label class="f">에이전트</label><select id="smAgent">${opt("claude")}${opt("codex")}</select></div>
+        <div><label class="f">모델 <span class="hint">(기본 ${esc(model)}${modelDef ? " — 작업 공간" : ""})</span></label><select id="smModel"${modelDef ? "" : ` title="기본 모델 출처: ${esc(d.sources.model)}"`}>${models(cur)}</select></div></div>
+      <input type="text" id="smModelText" placeholder="모델 ID 직접 입력" style="display:none;margin-top:6px">
+      <div class="hint" id="smHint">${esc(d.agents[cur].hint || "")}</div>
       ${path && path.engine ? NexaSession.profiles.html(d, "smProfile", { list: d.engineProfiles, cur: d.engineProfile, title: "작업 프로필" }) : NexaSession.profiles.html(d, "smProfile")}
+      <label class="nxp-save" id="sessSaveRow"><input type="checkbox" id="smSave" style="margin:0"> 이 작업 공간 기본으로 저장 <select id="smSaveAs"><option value="local">이 PC 만</option><option value="shared">공유(nexa-slide.json)</option></select></label>
       <div class="hint">한도: 유휴 ${esc(String(d.limits.sessionIdleMinutes))}분 · 턴 ${esc(String(d.limits.sessionTurnMinutes))}분 · 동시 ${esc(String(d.limits.sessionMax))}. 서버가 꺼져 있으면 먼저 띄웁니다.</div>`;
     NexaSession.profiles.bind($("#sessBody"), "smProfile", $("#smAgent"));
     $("#sessSaveRow").style.display = path && path.engine ? "none" : "";  // 엔진 세션은 작업 공간 기본 저장이 없다(sessBody 를 그린 뒤에 있어야 한다 - 그 전엔 null)
