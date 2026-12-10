@@ -36,7 +36,7 @@ import devboard  # noqa: E402
 # 브라우저 없이 도는 빠른 묶음(run_all.py TESTS 이름) - 지난 실행 합계 약 40초
 QUICK = ["i18n", "codex", "reqcli", "tidy", "enginetidy", "deck", "merge", "mergesave", "ops", "sim", "tmpfiles", "ledger", "struct",
          "sheetcalc", "vba", "textmodel", "pagedoc", "pagerender", "pageflow", "nexadoc", "nexaobjects", "nexafollow", "nexahistory", "backupname", "tblfit", "pptxblank", "sheetdoc", "pagedocx", "pagetpl", "pagemerge", "pagemergejs", "pagediff", "pageimport", "tplrec", "pptstart", "vbasafe", "pyshim", "sheetfont", "sheetrt", "runs", "effect", "tableobj", "chart", "docstruct"]
-DEFAULT_LIMIT = {"pycompile": 120, "nodecheck": 120, "parity": 300, "runall-quick": 900, "runall": 2700, "regress": 900}
+DEFAULT_LIMIT = {"pycompile": 120, "nodecheck": 120, "midline": 120, "parity": 300, "runall-quick": 900, "runall": 2700, "regress": 900}
 RC_SKIP = 99  # 단계가 "판정 불가"를 알리는 종료 코드
 ERR = re.compile(r"(FAIL|Error|Traceback|실패|오류|SyntaxWarning|error)", re.I)
 
@@ -209,7 +209,8 @@ def memo_of(name, log, rc):
 
 def steps_for(level):
     py = sys.executable
-    s = [("pycompile", None), ("nodecheck", None), ("parity", [py, str(STUDIO / "check_parity.py"), "-W", "example"])]
+    s = [("pycompile", None), ("nodecheck", None), ("midline", [py, str(HERE / "midline_check.py")]),  # 줄 가운데 주석이 사전 키를 삼키는 꼴(2e71851 - pycompile 로는 안 잡힘)
+         ("parity", [py, str(STUDIO / "check_parity.py"), "-W", "example"])]
     if level == "quick":
         s.append(("runall-quick", [py, str(HERE / "run_all.py"), "--exact", *QUICK]))
     else:

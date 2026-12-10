@@ -326,6 +326,11 @@ try:
     logs = "".join(p.read_text(encoding="utf-8", errors="replace") for p in sorted((USER / "hub" / "logs").glob("access-*.log")))
     check("접근 로그에 토큰 원문 없음(이른 거부 포함)", logs and not any(t in logs for t in toks))
     check("  이른 거부 줄은 /s/- 로 가려짐", '"path":"/s/-/api/deck/demo"' in logs)
+    recs = [json.loads(x) for x in logs.splitlines() if x.strip().startswith("{")]
+    miss = [r for r in recs if not r.get("ip") or not r.get("via")]
+    check("  접근 로그 기록마다 ip · via(2e71851 - 8168866 의 줄 가운데 주석이 삼켜 2026-10-17 부터 빠졌던 것)", recs and not miss,
+          f"{len(recs)}줄 · 빠짐 {len(miss)} · 예 {json.dumps(miss[:1], ensure_ascii=False)[:200]}")
+    check("  이른 거부 줄에도 ip · via", any(r.get("path") == "/s/-/api/deck/demo" and r.get("ip") and r.get("via") for r in recs))
     slog = (USER / "hub" / ".studio" / "server.log")
     stext = slog.read_text(encoding="utf-8", errors="replace") if slog.is_file() else ""
     check("허브 server.log 에 토큰 원문 없음(log_message 가림)", stext and not any(t in stext for t in toks), f"{slog} {len(stext)}자")
