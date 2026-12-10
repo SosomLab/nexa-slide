@@ -277,6 +277,7 @@
       if (drag.handle) {
         const id = drag.ids[0], r = rules(id), corner = drag.handle.length === 2;
         if (drag.handle === "p1" || drag.handle === "p2") {  // 선 끝점 - 반대쪽 끝은 제자리 · 격자(Ctrl = 풀기) · Shift = 15° 단위. rect 에 flip · swap 이 실린다(화면 commit 이 flip 과 화살 머리를 쓴다)
+          if (o.endRect) return [{ id, rect: o.endRect(id, drag.start.get(id), drag.handle, dx, dy, e) }];  // 끝점 좌표를 따로 가진 화면(슬라이드 x1 · y1 · x2 · y2 - 방향이 자유)은 계산을 직접 준다
           const fr = e.ctrlKey || e.metaKey, off = drag.off || { x: 0, y: 0 };
           return [{ id, rect: moveEnd({ ...drag.start.get(id), flip: !!r.flip }, drag.handle, dx, dy, { shift: e.shiftKey, place: o.place && !fr ? (v, ax) => o.place(v + off[ax], false) - off[ax] : null }) }];
         }
