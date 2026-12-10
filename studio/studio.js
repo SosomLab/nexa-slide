@@ -996,9 +996,9 @@
     const n = selIds().length, word = TYPE_KO[el.type] || el.type;
     const memo = { label: isMulti() ? `이 요소 ${n}개에 요청 메모` : "이 요소에 요청 메모", act: () => openMemo({ element: el.id, elements: selIds() }) };
     const extra = [
-      { label: isMulti() ? `복사 (${n}개)` : "복사", key: "Ctrl+C", act: () => { S.clip = selEls().map(clone); toast(`요소 ${S.clip.length}개 복사`); } },
-      { label: "잘라내기", key: "Ctrl+X", disabled: lk, act: () => { S.clip = selEls().filter((x) => !x.locked).map(clone); delEl(); } },
-      { label: "붙여넣기", key: "Ctrl+V", disabled: !S.clip, act: () => dupEl(S.clip) },
+      { label: isMulti() ? `복사 (${n}개)` : "복사", key: "Ctrl+C", act: () => { if (OBJ) { OBJ.copy(); return; } S.clip = selEls().map(clone); toast(`요소 ${S.clip.length}개 복사`); } },
+      { label: "잘라내기", key: "Ctrl+X", disabled: lk, act: () => { if (OBJ) { OBJ.copy(true); return; } S.clip = selEls().filter((x) => !x.locked).map(clone); delEl(); } },
+      { label: "붙여넣기", key: "Ctrl+V", disabled: OBJ ? !OBJ.hasClip() : !S.clip, act: () => { if (OBJ) OBJ.paste(); else dupEl(S.clip); } },
       { label: "묶기", key: "Ctrl+G", disabled: selEls().length < 2, act: () => groupSel() }, { label: "묶음 풀기", key: "Ctrl+Shift+G", disabled: !el || el.type !== "group", act: () => ungroupSel() }, "-",
       { label: "글자 편집", key: "Enter", act: () => startEdit(el) }, "-",
       ...(el.type === "image" ? [{ label: "원래 크기", disabled: isMulti() || !!el.locked, act: () => imageNatural(el) }, "-"] : []),  // 시트 · 페이지 그림 메뉴와 같은 문구(하나 · 잠기지 않은 그림만)
@@ -2318,12 +2318,12 @@
     snapshot(); for (const el of els) s.elements.splice(s.elements.indexOf(el), 1); S.sel = null; S.multi = []; afterChange();
     if (els.length > 1) toast(`요소 ${els.length}개 삭제 (Ctrl+Z 로 되돌리기)`);
   }
-  function dupEl(src) {  // src = 붙여넣기(복사한 요소 하나 또는 여러 개), 없으면 지금 선택
+  function dupEl(src, off) {  // src = 붙여넣기(복사한 요소 하나 또는 여러 개), 없으면 지금 선택 · off = 원본에서 떨어질 거리(기본 16 = 격자 두 칸 · 거듭 붙이면 16 × n)
     const s = slide(), list = src ? (Array.isArray(src) ? src : [src]) : selEls().filter((x) => !x.locked); if (!s || !list.length) return;  // 고른 것 복제 - 잠긴 요소는 뺀다(페이지 개체 · 시트 그림과 같다)
     snapshot(); const ids = [];
     for (const el of list) {
       const c = clone(el); c.id = newElId(s); delete c.locked;
-      if (isLine(c)) { c.x1 += 16; c.x2 += 16; c.y1 += 16; c.y2 += 16; Object.assign(c, Render.lineBox(c)); } else { c.x += 16; c.y += 16; }
+      const d = off || 16; if (isLine(c)) { c.x1 += d; c.x2 += d; c.y1 += d; c.y2 += d; Object.assign(c, Render.lineBox(c)); } else { c.x += d; c.y += d; }
       s.elements.push(c); ids.push(c.id);
     }
     S.sel = ids[0]; S.multi = ids.slice(1); S.multiSlide = s.id; afterChange();
@@ -3018,9 +3018,10 @@
     if (ctrl && kl === "a" && S.mode === "edit" && slide()) { e.preventDefault(); setSelection(slide().elements.filter((x) => !x.locked).map((x) => x.id)); return; }
     if (ctrl && kl === "d") { e.preventDefault(); dupEl(); return; }
     if (ctrl && kl === "g") { e.preventDefault(); if (e.shiftKey) ungroupSel(); else groupSel(); return; }
-    if (ctrl && kl === "c" && selEl()) { S.clip = selEls().map(clone); toast(`요소 ${S.clip.length}개 복사`); return; }
-    if (ctrl && kl === "x" && selEl() && selEls().some((x) => !x.locked)) { S.clip = selEls().filter((x) => !x.locked).map(clone); delEl(); return; }
-    if (ctrl && kl === "v" && S.clip) { e.preventDefault(); dupEl(S.clip); return; }
+    // 요소 복사 · 잘라내기 · 붙여넣기 - 공용 배선이 copy · cut · paste 이벤트로 받는다(DR-P31). 아래 세 줄은 끈 경우(nexa-objAttach = 0)의 옛 길
+    if (!OBJ && ctrl && kl === "c" && selEl()) { S.clip = selEls().map(clone); toast(`요소 ${S.clip.length}개 복사`); return; }
+    if (!OBJ && ctrl && kl === "x" && selEl() && selEls().some((x) => !x.locked)) { S.clip = selEls().filter((x) => !x.locked).map(clone); delEl(); return; }
+    if (!OBJ && ctrl && kl === "v" && S.clip) { e.preventDefault(); dupEl(S.clip); return; }
     if (ctrl && kl === "b" && selEl() && TEXTY.has(selEl().type)) { e.preventDefault(); const on = !selEls().filter((x) => TEXTY.has(x.type)).every(boldOf); mutate((x) => { x.bold = on; }, (x) => TEXTY.has(x.type)); return; }  // 서식 줄 굵게와 같은 규칙(하나라도 보통이면 모두 굵게)
     { const kc = NexaObjects.keyCmd(e); if (kc && kc.cmd === "order") { e.preventDefault(); zorder(kc.how); return; } }  // 순서 키는 공용(페이지 · 시트 개체와 같은 판정 - 자판 배열과 무관)
     if (k === "PageDown") { goSlide(S.cur + 1); e.preventDefault(); return; }
@@ -3333,6 +3334,9 @@
           return true;
         },
         remove: () => delEl(), duplicate: () => dupEl(), order: (how) => zorder(how),
+        // 복사 · 잘라내기 · 붙여넣기(DR-P31 - 공용 개체 클립보드). 모두 고르기(Ctrl+A)는 고른 것이 없어도 되어야 해서 onKey 에 둔다
+        copy: (ids) => { const list = ids.map(elById).filter(Boolean).map(clone); toast(`요소 ${list.length}개 복사`); return list; },
+        paste: (data, n) => dupEl(data, 16 * n) || [],
         hit: (t, e) => (e && e._nxMove) || null,
         el: (id) => $(`#host .rs-el[data-id="${CSS.escape(id)}"]`),
         rect: (id) => { const b = boxOf(elById(id)); return { x: b.x, y: b.y, w: b.w, h: b.h }; },  // 사본 - boxOf 는 요소 자체를 돌려준다(끌기 시작 값이 함께 바뀌면 안 된다)

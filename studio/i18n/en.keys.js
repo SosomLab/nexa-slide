@@ -16,7 +16,7 @@
     "아래로 ·": "down ·", "오른쪽으로 · 편집 중": "right · while editing:", "고른 범위에 채우기 ·": "fill the selected range ·", "오늘 날짜": "today's date",
     "행 · 열": "Rows · columns", "행·열 전체를 고르고": "select whole rows or columns, then", "지우기 ·": "delete ·", "넣기 ·": "insert ·",
     "행 숨기기 ·": "hide rows ·", "열 숨기기": "hide columns",
-    "고른 뒤": "with a selection:", "복제 ·": "duplicate ·", "뒤로(": "backward (", "를 더하면 맨 앞/맨 뒤) ·": "adds: to front / to back) ·", "선택 풀기": "clear the selection",
+    "고른 뒤": "with a selection:", "복제 ·": "duplicate ·", "복사 · 잘라내기 · 붙여넣기 ·": "copy · cut · paste ·", "모두 고르기 ·": "select all ·", "뒤로(": "backward (", "를 더하면 맨 앞/맨 뒤) ·": "adds: to front / to back) ·", "선택 풀기": "clear the selection",
     "시트 탭": "Sheet tabs", "다음 ·": "next ·", "+휠": "+wheel", "오른쪽 패널": "right panel",
     // ---- 페이지
     "- 문서 전체 ·": "- whole document ·", "이전 · Aa/ab/.* 토글 ·": "previous · Aa/ab/.* toggles ·",

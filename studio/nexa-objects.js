@@ -21,6 +21,7 @@
 //   마우스 이벤트만 오는 경우(합성 이벤트 등)도 같은 길로 받는다 - 진짜 입력은 pointer 가 먼저 와서 한 번만 처리된다.
 (function (root) {
   "use strict";
+  let CLIP = null;  // 개체 클립보드(이 화면 안) - { mark: 시스템 클립보드에 쓴 표식 글, data: 화면이 준 사본, n: 붙인 횟수 } · attach 의 복사/붙여넣기가 쓴다
   const HANDLES = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
   const snap = (v, grid) => (grid > 0 ? Math.round(v / grid) * grid : v);
   /** 한 축으로만 - 더 많이 움직인 쪽을 남긴다(Shift 끌기) */
@@ -120,6 +121,7 @@
     if (k === "Escape") return { cmd: "clear" };
     if (k === "Delete" || k === "Backspace") return { cmd: "remove" };
     if (mod && (k === "d" || k === "D")) return { cmd: "duplicate" };
+    if (mod && !e.shiftKey && !e.altKey && (k === "a" || k === "A")) return { cmd: "all" };  // 모두 고르기(DR-P31) - 복사 · 잘라내기 · 붙여넣기는 키가 아니라 copy · cut · paste 이벤트로 받는다
     const br = k === "]" || e.code === "BracketRight" ? 1 : k === "[" || e.code === "BracketLeft" ? -1 : 0;
     if (mod && br && !e.shiftKey) return { cmd: "order", how: e.altKey ? (br > 0 ? "front" : "back") : (br > 0 ? "fwd" : "bwd") };
     if (mod || e.altKey) return null;
@@ -299,6 +301,7 @@
       const free = sel.filter((id) => !rules(id).locked), kc = keyCmd(e); if (!kc) return;  // 키 → 명령은 keyCmd 하나(슬라이드도 같은 함수)
       const eat = () => { e.preventDefault(); e.stopPropagation(); };  // 여기서 처리한 키는 화면의 다른 처리기(셀 이동·채우기 등)로 가지 않는다
       if (kc.cmd === "clear") { eat(); clear(); return; }
+      if (kc.cmd === "all") { if (!o.all) return; eat(); select(o.all() || []); return; }  // 개체를 고른 채 Ctrl+A = 이 화면의 개체 모두(o.all 이 없으면 화면이 처리)
       if (kc.cmd === "remove") { eat(); if (free.length) { const ids = free.slice(); select(sel.filter((id) => !ids.includes(id)), true); o.remove(ids); if (o.onSelect) o.onSelect(sel.slice()); } return; }
       if (kc.cmd === "duplicate") { if (!o.duplicate) return; eat(); if (free.length) { const made = o.duplicate(free.slice()); if (made && made.length) select(made); } return; }
       if (kc.cmd === "order") { if (!o.order) return; eat(); if (free.length) o.order(kc.how, free.slice()); return; }  // 겹침 순서(슬라이드와 같은 키)
@@ -310,9 +313,38 @@
     for (const L of o.layers) { L.addEventListener("pointerdown", onDown); L.addEventListener("mousedown", onDown); }
     doc.addEventListener("mousedown", onDocDown);
     doc.addEventListener("keydown", onKey, true);
+    // 복사 · 잘라내기 · 붙여넣기(DR-P31 - 세 화면 같은 기준). 개체를 고른 채 Ctrl+C/X 면 그 개체들을 이 화면의 개체 클립보드(CLIP)에 담고 시스템 클립보드에는 표식 글만 쓴다.
+    // Ctrl+V 는 시스템 클립보드의 글이 그 표식일 때만 받는다(아니면 화면의 원래 붙여넣기 - 그림 · 셀 · 본문 - 로 흘려보낸다). 같은 것을 거듭 붙이면 n 번째(1, 2, …)를 화면이 어긋나게 놓는다.
+    // 화면은 o.copy(ids) → 사본 · o.paste(data, n) → 새 id 들만 준다. 화면 사이(슬라이드 → 페이지) 붙여넣기는 하지 않는다
+    const okFor = (e, cmd) => !(o.editing && o.editing(e)) && (o.keys ? !!o.keys(e, { cmd }) : !(e.target && e.target.closest && e.target.closest("input, select, textarea, [contenteditable=true], .dlg, .nd-box")));
+    function copySel(cut) {  // → 표식 글 | null. 복사 = 고른 것 전부 · 잘라내기 = 잠기지 않은 것만(지운다)
+      const ids = cut ? sel.filter((id) => !rules(id).locked) : sel.slice(); if (!o.copy || !ids.length || (cut && !o.remove)) return null;
+      const data = o.copy(ids); if (data == null) return null;
+      CLIP = { mark: `[nexa 개체 ${ids.length}개 · ${Math.random().toString(36).slice(2, 8)}]`, data, n: 0 };
+      if (cut) { select(sel.filter((id) => !ids.includes(id)), true); o.remove(ids); if (o.onSelect) o.onSelect(sel.slice()); }
+      return CLIP.mark;
+    }
+    function pasteClip() { if (!o.paste || !CLIP) return []; const made = o.paste(CLIP.data, ++CLIP.n) || []; if (made.length) select(made); return made; }
+    function onCopy(e) {
+      if (!sel.length || !o.copy || drag || !okFor(e, e.type)) return;
+      const mark = copySel(e.type === "cut"); if (!mark) return;
+      if (e.clipboardData) e.clipboardData.setData("text/plain", mark);
+      e.preventDefault(); e.stopPropagation();  // 화면의 셀 · 표 복사로 넘어가지 않는다
+    }
+    function onPaste(e) {
+      if (!o.paste || !CLIP || !e.clipboardData || e.clipboardData.getData("text/plain") !== CLIP.mark) return;
+      e.preventDefault(); e.stopPropagation();  // 표식 글이 본문 · 셀 · 입력칸에 들어가지 않게 - 붙일 수 없는 자리면 아무 일도 하지 않는다
+      const t = e.target;
+      if ((t && t.closest && t.closest("input, select, textarea, .dlg, .nd-box")) || (o.editing && o.editing(e)) || (o.keys && !o.keys(e, { cmd: "paste" }))) return;
+      pasteClip();
+    }
+    doc.addEventListener("copy", onCopy, true); doc.addEventListener("cut", onCopy, true); doc.addEventListener("paste", onPaste, true);
     return {
       selection: () => sel.slice(), select, clear, refresh: mark, dragging: () => !!(drag && drag.moved),  // dragging - 끌어 옮기는(크기를 바꾸는) 중인가(화면의 키 처리가 묻는다)
-      destroy() { for (const L of o.layers) { L.removeEventListener("pointerdown", onDown); L.removeEventListener("mousedown", onDown); } doc.removeEventListener("mousedown", onDocDown); doc.removeEventListener("keydown", onKey, true); },
+      // 메뉴용 - copy(cut) 고른 것을 개체 클립보드에(시스템 클립보드에 표식 쓰기는 되는 만큼만) · paste() 개체 클립보드를 붙임 → 새 id 들 · hasClip()
+      copy: (cut) => { const m = copySel(!!cut); try { if (m && win.navigator.clipboard && win.navigator.clipboard.writeText) win.navigator.clipboard.writeText(m).catch(() => {}); } catch (err) { /* 권한 없음 - 메뉴 붙여넣기는 된다 */ } return !!m; },
+      paste: () => pasteClip(), hasClip: () => !!CLIP,
+      destroy() { for (const L of o.layers) { L.removeEventListener("pointerdown", onDown); L.removeEventListener("mousedown", onDown); } doc.removeEventListener("mousedown", onDocDown); doc.removeEventListener("keydown", onKey, true); doc.removeEventListener("copy", onCopy, true); doc.removeEventListener("cut", onCopy, true); doc.removeEventListener("paste", onPaste, true); },
     };
   }
 
