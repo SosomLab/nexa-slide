@@ -38,7 +38,9 @@
 <script src="nexa-kinds.js"></script>
 <script src="nexa-newdoc.js"></script>
 <script src="nexa-decktabs.js"></script>
-<style id="rs-css"></style>
+<style id="rs-css">  #reqList .req { cursor: pointer; }  /* 요청 카드를 누르면 그 장으로(시트 · 페이지와 같다 - 공용 요청 패널) */
+  #reqList .req:hover { box-shadow: 0 0 0 1px var(--line); }
+</style>
 <link rel="stylesheet" href="nexa-shell.css">
 <style>
   /* 색·그림자 토큰 · 바탕 · 칩·아이콘 단추 · 머리줄 · 상태·세션 칩 · 메뉴 = 공용 nexa-shell.css(PG-012) - 여기는 슬라이드 화면만의 것 */

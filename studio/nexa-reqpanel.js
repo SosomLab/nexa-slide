@@ -91,7 +91,7 @@
       if (o.preClick && o.preClick(e) === true) return;  // 기다리지 않는다 - 한 박자라도 늦으면 RQ.click 의 preventDefault 가 늦어 첨부 링크가 그대로 열린다(화면이 넘어감)
       if (await RQ.click(e)) return;
       const c = e.target.closest(".req[data-rid]"), r = c && st.reqs.find((q) => q.id === c.dataset.rid);
-      if (r && !e.target.closest("button, a, textarea, input, details, .fu-form") && o.target.goto) o.target.goto(r);
+      if (r && !e.target.closest("button, a, textarea, input, label, select, details, .fu-form, .prop") && o.target.goto) o.target.goto(r);  // 제안(.prop)의 항목 글 · 체크는 고르는 것이지 이동이 아니다(이동하면 목록이 다시 그려져 고른 것이 풀린다)
     });
     $("#reqList").addEventListener("keydown", (e) => RQ.keydown(e));  // 후속 입력칸 Enter = 보내기 · Esc = 닫기
     RQ.att.wire($(compose), "tab");                                    // 요청 첨부 - 붙여넣기(그림)·끌어다 놓기

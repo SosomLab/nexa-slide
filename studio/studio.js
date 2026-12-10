@@ -594,7 +594,12 @@
     target: {  // 슬라이드 대상 - 장 · 요소(들) · 영역
       scope: "슬라이드", key: (r) => r.slide, current: () => (slide() || {}).id, num: (r) => reqIdx(r.slide),
       label: (r) => `슬라이드 ${reqIdx(r.slide) || "?"}${r.elements && r.elements.length > 1 ? ` · ${r.elements[0]} 외 ${r.elements.length - 1}` : r.element ? " · " + r.element : ""}${r.region ? " · 영역" : ""}`,
-      goto: (r) => { const i = S.deck.slides.findIndex((x) => x.id === r.slide); if (i >= 0) { S.cur = i; S.sel = r.element && elById(r.element, S.deck.slides[i]) ? r.element : null; renderAll(); revealThumb(S.cur); } },
+      goto: (r) => {  // 이미 그 장 · 그 요소면 다시 그리지 않는다(카드의 글을 끌어 고르는 중에 화면이 바뀌지 않게)
+        const i = S.deck.slides.findIndex((x) => x.id === r.slide); if (i < 0) return;
+        const to = r.element && elById(r.element, S.deck.slides[i]) ? r.element : null;
+        if (i === S.cur && (to === null || (!isMulti() && S.sel === to))) return;
+        S.cur = i; S.sel = to; renderAll(); revealThumb(S.cur);
+      },
       extra: (r) => chkDelta(r),
     },
     att: { boxes: { memo: "#memoAtt" }, onRender: (w) => { if (w === "memo") memoInput(); } },
