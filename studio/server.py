@@ -83,6 +83,7 @@ AI 세션(B 단계 - docs/dev/web-session-design.md · studio/agents/ · wsessio
 """
 import argparse
 import datetime as dt
+import gzip
 import http.client
 import io
 import json
@@ -680,6 +681,12 @@ def share_filter_deck(lid, data: bytes) -> bytes:
     return json.dumps(d, ensure_ascii=False).encode("utf-8")
 
 
+# 응답 압축 - 글자 종류 · 1KB 이상만. 파일은 (경로 · mtime · 크기)로 결과를 기억한다
+GZ_MIN, GZ_KEEP = 1024, 96
+GZ_TYPES = ("application/json", "application/javascript", "image/svg+xml", "application/xml")
+GZ_CACHE, GZ_LOCK = OrderedDict(), threading.Lock()
+
+
 class H(BaseHTTPRequestHandler):
     server_version = "nexa-slide/0.2"
     # 요청마다 - 인증 결과·로그용
@@ -705,10 +712,39 @@ class H(BaseHTTPRequestHandler):
         super().send_response(code, message)
 
     # ---------- 응답 도우미 ----------
+    def _gz(self, data, ctype, key=None):
+        """압축한 본문 또는 None - 브라우저가 gzip 을 받고(Accept-Encoding) 글자 종류이며 1KB 이상일 때만.
+        key(파일 경로 · mtime · 크기)를 주면 결과를 기억한다(엔진 스크립트는 바뀌기 전까지 같은 것 - 편집기를 열 때 1MB 를 300KB 로)."""
+        if len(data) < GZ_MIN or "gzip" not in (self.headers.get("Accept-Encoding") or "").lower():
+            return None
+        c = (ctype or "").split(";")[0].strip().lower()
+        if not (c.startswith("text/") or c in GZ_TYPES):
+            return None
+        if key is not None:
+            with GZ_LOCK:
+                hit = GZ_CACHE.get(key)
+                if hit is not None:
+                    GZ_CACHE.move_to_end(key)
+                    return hit
+        out = gzip.compress(data, compresslevel=6 if key is not None else 1)
+        if len(out) >= len(data):
+            return None
+        if key is not None:
+            with GZ_LOCK:
+                GZ_CACHE[key] = out
+                while len(GZ_CACHE) > GZ_KEEP:
+                    GZ_CACHE.popitem(last=False)
+        return out
+
     def send_json(self, obj, status=200, headers=None):
         b = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        z = self._gz(b, "application/json")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
+        if z is not None:
+            b = z
+            self.send_header("Content-Encoding", "gzip")
+            self.send_header("Vary", "Accept-Encoding")
         self.send_header("Content-Length", str(len(b)))
         self.send_header("Cache-Control", "no-store")
         for k, v in (headers or {}).items():
@@ -908,6 +944,7 @@ class H(BaseHTTPRequestHandler):
             return self._route(method)
         # 밖에서 들어온 X-Nexa-* 는 버리고(위조 방지) 허브가 확인한 사용자와 공유 비밀을 붙인다 - 작업 공간 서버는 비밀이 맞을 때만 사용자를 믿는다
         hdrs = {k: v for k, v in self.headers.items() if k.lower() not in HOP_HEADERS and not k.lower().startswith("x-nexa-") or k.lower() == "x-nexa-tab"}
+        hdrs = {k: v for k, v in hdrs.items() if k.lower() != "accept-encoding"}  # 같은 PC 구간은 압축 없이(아래에서 본문을 고쳐 쓴다) - 브라우저로 보낼 때 압축
         hdrs["X-Forwarded-Prefix"] = prefix
         hdrs["X-Forwarded-Host"] = self.headers.get("Host", "")
         hdrs["X-Nexa-Hub-Key"] = auth.hub_key()
@@ -944,6 +981,12 @@ class H(BaseHTTPRequestHandler):
             if kl == "location" and v.startswith("/"):
                 v = prefix + v
             self.send_header(k, v)
+        if method != "HEAD" and data and resp.status == 200 and not resp.getheader("Content-Encoding"):
+            z = self._gz(data, resp.getheader("Content-Type") or "")
+            if z is not None:
+                data = z
+                self.send_header("Content-Encoding", "gzip")
+                self.send_header("Vary", "Accept-Encoding")
         self.send_header("Content-Length", (resp.getheader("Content-Length") or "0") if method == "HEAD" else str(len(data)))
         self.end_headers()
         if method != "HEAD" and data:
@@ -1064,8 +1107,13 @@ class H(BaseHTTPRequestHandler):
                 self.end_headers()
                 return
         data = p.read_bytes()
+        z = None if head else self._gz(data, ctype, (str(p), st.st_mtime_ns, st.st_size) if cacheable else None)
         self.send_response(200)
         self.send_header("Content-Type", ctype)
+        if z is not None:
+            data = z
+            self.send_header("Content-Encoding", "gzip")
+            self.send_header("Vary", "Accept-Encoding")
         self.send_header("Content-Length", str(len(data)))
         if cacheable:
             self.send_header("ETag", etag)
