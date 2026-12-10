@@ -26,9 +26,19 @@
       for (const [a, n] of Object.entries(TOKEN_ALIAS.color)) if (t.colors && t.colors[n]) COLORS[a] = t.colors[n];
       for (const [k, v] of Object.entries(t.fonts || {})) if (v && v.css) FONTS[k] = v.css;
       for (const [a, n] of Object.entries(TOKEN_ALIAS.font)) if (t.fonts && t.fonts[n] && t.fonts[n].css) FONTS[a] = t.fonts[n].css;
+      FT.tokens = t;
     } catch (e) { /* 토큰을 못 읽으면 기본값 */ }
+    try { FT.catalog = ((await (await fetch("font_catalog.json", { cache: "no-store" })).json()).fonts || []).map((x) => x.name); } catch (e) { FT.catalog = []; }  // 글꼴 고르기 목록(시트와 같은 파일)
   }
-  const ctx = { color: (c) => COLORS[c] || c, font: (f) => FONTS[f] || f, asset: (src) => (/^(https?:|data:|\/)/.test(src) ? src : `${BASE}/${src}`) };
+  // 글꼴 고르기 - 역할(문서의 글꼴 세트를 따름)과 글꼴 이름. 목록은 공용(NexaFormat.fontOptions - 시트와 같은 것)
+  const FT = { tokens: null, catalog: [] }, FONT_ROLES = [["body", "본문 글꼴"], ["title", "제목 글꼴"], ["mono", "고정폭 글꼴"]];
+  function fillFontSel(cur) {
+    const sel = $("#selFont"); if (!sel) return;
+    sel.innerHTML = NexaFormat.fontOptions({ first: "글꼴", roles: FONT_ROLES, names: NexaFormat.fontNames(FT.tokens, FT.catalog, cur, FONT_ROLES), base: FONTS.body });
+    sel.value = cur || "";
+  }
+  // 글꼴 값 → CSS: 역할(body · title · heading · mono …)은 세트의 스택, 글꼴 이름은 따옴표로 감싸고 뒤에 본문 스택(그 글꼴이 없으면 본문 글꼴로 - 시트와 같은 규칙)
+  const ctx = { color: (c) => COLORS[c] || c, font: (f) => FONTS[f] || (f && !String(f).includes(",") ? NexaFormat.fontFamily(f, FONTS.body) : f), asset: (src) => (/^(https?:|data:|\/)/.test(src) ? src : `${BASE}/${src}`) };
   const deckJson = () => JSON.stringify(S.deck);
   const blocks = () => S.deck.blocks;
   let idSeq = 0;
@@ -2565,7 +2575,7 @@
     for (const el of $$("#tools [data-list]")) el.classList.toggle("on", !!(b && b.list && b.list.kind === el.dataset.list));
     $("#selStyle").value = (b && T.isText(b) && (b.style || "body")) || "body";
     $("#selSize").value = st.marks.size ? String(st.marks.size) : "";
-    $("#selFont").value = ["body", "title", "mono"].includes(st.marks.font) ? st.marks.font : "";
+    { const fv = st.marks.font || "", fs = $("#selFont"); if (fv && ![...fs.options].some((o) => o.value === fv)) fillFontSel(fv); fs.value = fv; }  // 목록에 없는 글꼴(가져온 문서)도 보이게
     $("#selLine").value = b && b.line ? String(b.line) : "";
     const lk = $("[data-act=link]"); if (lk) lk.classList.toggle("on", !!st.marks.link);
     const rb = $("[data-act=ruby]"); if (rb) rb.classList.toggle("on", !!st.marks.ruby);
@@ -2579,6 +2589,7 @@
     // 글자색·형광도 공용 단추 + 공용 색 고르기 창(nexa-color.js - 슬라이드의 글 편집 서식 줄과 같다). 값 = 테마 색 이름(accent 등) 또는 #rrggbb → runs 의 c · hl
     // 정렬 단추 · 크기 · 줄 간격 목록 = 공용(NexaFormat - 세 화면 같은 것)
     { const fa = $("#fmtAlign"); if (fa) fa.outerHTML = NexaFormat.alignHtml(null, { cls: "btn" }); }  /* 단추를 도구줄에 바로(좁은 창에서 하나씩 넘치게 - 자리표 span 은 없앤다) */ $("#selSize").innerHTML = NexaFormat.options(NexaFormat.SIZES, "크기"); $("#selLine").innerHTML = NexaFormat.options(NexaFormat.LINES, "줄 간격");
+    fillFontSel("");
     $("#fmtMarks").innerHTML = NexaFormat.html(["b", "i", "u", "s", "sup", "sub", "c", "hl"], { color: (c) => ctx.color(c) });
     NexaFormat.bind($("#fmtMarks"), () => fmtEd(), {
       after: updTools,
@@ -2730,7 +2741,7 @@
     { let on = "1"; try { on = localStorage.getItem("nexaPageSide") || "1"; } catch (e) { /* 기본값 */ } document.body.classList.toggle("noside", on !== "1"); }  // 처음 값 = 보임(슬라이드·시트와 같다 - engine-request #31) · 접으면 "0" 으로 기억
     if (window.NexaSide && NexaSide.resizer) NexaSide.resizer({ handle: $("#sideSplit"), panel: $("#side"), cssVar: "--sideW", key: "nexaPageSideW", onResize: () => { if (S.zoom === "fit") applyZoom("fit"); else pageLines(); } });
     P.injectCss();
-    await loadTokens();
+    await loadTokens(); fillFontSel(($("#selFont") || {}).value || "");  // 토큰 · 글꼴 목록을 읽은 뒤 고르기 목록을 다시 채운다
     if (!(await loadDeck())) return;
     document.title = `${S.deck.title || S.id} - 페이지`;
     $("#docTitle").value = S.deck.title || "";
