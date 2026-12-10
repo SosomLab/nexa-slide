@@ -1029,7 +1029,8 @@
             if (!d.id) d.id = id;  // 고친 그림은 id 를 남긴다(요청 대상이 그대로이게)
             const [c, dx] = at(Math.max(HW, r.x), "c"), [rr, dy] = at(Math.max(HH, r.y), "r"); d.at = key(rr, c); d.dx = Math.round(dx); d.dy = Math.round(dy);
             if (why === "resize" && "flip" in r && d.type === "shape" && SHAPE_LINES.includes(d.shape)) { const n = lineAfter(d, r); for (const k2 of ["flip", "head"]) { if (k2 in n) d[k2] = n[k2]; else delete d[k2]; } }  // 끝점 끌기 - 기울기 뒤집힘 · 두 끝이 바뀌면 화살 머리도
-            if (why === "resize") { d.w = Math.round(r.w); d.h = Math.round(r.h); if (d.type === "shape" && SHAPE_LINES.includes(d.shape) && !d.w && !d.h) d.w = 1; }  // 선 - 한쪽은 0 이어도 되지만 둘 다 0 은 안 된다
+            if (why === "resize" && "flip" in r) { d.w = Math.round(r.x + r.w) - Math.round(r.x); d.h = Math.round(r.y + r.h) - Math.round(r.y); if (!d.w && !d.h) d.w = 1; }  // 선 끝점 - 두 끝을 따로 반올림(끌지 않은 끝이 1px 움직이지 않게)
+            else if (why === "resize") { d.w = Math.round(r.w); d.h = Math.round(r.h); if (d.type === "shape" && SHAPE_LINES.includes(d.shape) && !d.w && !d.h) d.w = 1; }  // 선 - 한쪽은 0 이어도 되지만 둘 다 0 은 안 된다
           }
         });
       },
@@ -2397,7 +2398,7 @@
     if (window.NexaMenu && NexaMenu.mount && !PREVIEW) NexaMenu.mount($("#menuBtn")); else $("#menuBtn").remove();
     if (!S.id) { location.replace("index.html"); return; }
     $("#sizeSel").innerHTML = NexaFormat.options(NexaFormat.SIZES);  // 크기 목록 = 공용(페이지와 같다)
-    $("#alBtns").innerHTML = NexaFormat.alignHtml(["left", "center", "right"], { cls: "ib", attr: (k) => `data-t="al" data-v="${k}"` });  // 정렬 단추 = 공용 그림(선택자 data-t="al" 은 그대로)
+    { const ab = $("#alBtns"); if (ab) ab.outerHTML = NexaFormat.alignHtml(["left", "center", "right"], { cls: "ib", attr: (k) => `data-t="al" data-v="${k}"` }); }  // 정렬 단추 = 공용 그림(선택자 data-t="al" 은 그대로)
     fillFmtSel("");
     if (LS.get("sheetNoSide", "0") === "1" && !PREVIEW) document.body.classList.add("noside");
     // 옆 패널 폭(기억한 값)은 아래 NexaSide.resizer 가 넣는다
