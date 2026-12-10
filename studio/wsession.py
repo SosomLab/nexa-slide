@@ -852,7 +852,8 @@ class WebSession:
                               max_turns=max_turns, budget_usd=self.limits.get("sessionBudgetUsd"), flags=self.flags, allow_web=self.allow_web,
                               add_dirs=([self.repo_root] if self.repo_root else []) + list(getattr(self, "sources", None) or []) if self.agent == "claude" else None,
                               new_session_id=None if made else self.session_id, name=f"nexa-slide {self.p.kind}: {self.p.cwd.name} #{(self.session_id or '')[:8]}",
-                              **({"dev": True} if getattr(self, "dev", False) and self.agent == "claude" else {}))  # /resume 목록에서 ID 앞 8자리로 찾을 수 있게
+                              **({"dev": True} if getattr(self, "dev", False) and self.agent == "claude" else {}),
+                              **({"pc": True} if getattr(self, "pc", False) and self.agent == "claude" else {}))  # /resume 목록에서 ID 앞 8자리로 찾을 수 있게
         result, stderr_tail, rc_code = None, [], None
         self._stderr_tail = stderr_tail
         try:
