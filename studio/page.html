@@ -193,7 +193,7 @@
   <span class="sep"></span>
   <select id="selStyle" title="문단 스타일"></select>
   <select id="selFont" title="글꼴"><option value="">글꼴</option><option value="body">본문 글꼴</option><option value="title">제목 글꼴</option><option value="mono">고정폭</option></select>
-  <select id="selSize" title="글자 크기"><option value="">크기</option><option>8</option><option>9</option><option>10</option><option>10.5</option><option>11</option><option>12</option><option>14</option><option>16</option><option>18</option><option>20</option><option>24</option><option>28</option><option>36</option></select>
+  <select id="selSize" title="글자 크기"></select>
   <span class="sep"></span>
   <span id="fmtMarks" style="display:contents"></span>
   <button class="btn" data-act="link" title="링크 걸기·풀기 (Ctrl+K)">🔗</button>
@@ -204,11 +204,8 @@
   <button class="btn" data-act="clear" title="서식 지우기">⌫</button>
   <span class="sep"></span>
   <button class="btn" data-act="shade" title="문단 음영 - 회색 상자처럼(해설·주의)">▨</button>
-  <button class="btn" data-align="left" title="왼쪽 맞춤">⇤</button>
-  <button class="btn" data-align="center" title="가운데 맞춤">↔</button>
-  <button class="btn" data-align="right" title="오른쪽 맞춤">⇥</button>
-  <button class="btn" data-align="justify" title="양쪽 맞춤">☰</button>
-  <select id="selLine" title="줄 간격"><option value="">줄 간격</option><option>1</option><option>1.15</option><option>1.5</option><option>1.6</option><option>1.8</option><option>2</option><option>2.5</option><option>3</option></select>
+  <span id="fmtAlign" style="display:contents"></span><!-- 정렬 단추 - 공용 NexaFormat.alignHtml -->
+  <select id="selLine" title="줄 간격"></select>
   <span class="sep"></span>
   <button class="btn" data-list="bullet" title="글머리 기호">•</button>
   <button class="btn" data-list="number" title="번호 매기기">1.</button>

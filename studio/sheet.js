@@ -1262,7 +1262,7 @@
     document.querySelectorAll(".fmtDlg").forEach((x) => x.remove());
     const dlg = document.createElement("div"); dlg.className = "fmtDlg";
     const opt = (v, cur, label) => `<option value="${esc(v)}"${v === (cur || "") ? " selected" : ""}>${esc(label)}</option>`;
-    const sizes = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 36];
+    const sizes = NexaFormat.SIZES;
     dlg.innerHTML = `<b>셀 서식 - ${esc(sheet().name)}!${esc(rangeName(clampRange(S.sel)))}</b>
       <div class="sec"><h4>표시 형식</h4><div class="row"><select data-k="fmtp">${FMTS.map(([f, l]) => opt(f, FMTS.some(([x]) => x === (o.fmt || "")) ? o.fmt : "__", l)).join("")}<option value="__"${FMTS.some(([x]) => x === (o.fmt || "")) ? "" : " selected"}>직접 입력</option></select><input data-k="fmt" value="${esc(o.fmt || "")}" placeholder="예: #,##0.00 · 0.0% · yyyy-mm-dd · @"></div><div class="hint" data-k="prev"></div></div>
       <div class="sec"><h4>맞춤</h4><div class="row">가로 <select data-k="align">${opt("", o.align, "일반")}${opt("left", o.align, "왼쪽")}${opt("center", o.align, "가운데")}${opt("right", o.align, "오른쪽")}</select> 세로 <select data-k="valign">${opt("", o.valign, "아래")}${opt("middle", o.valign, "가운데")}${opt("top", o.valign, "위")}</select><label><input type="checkbox" data-k="wrap"${o.wrap ? " checked" : ""}> 줄바꿈</label></div></div>
@@ -2396,7 +2396,8 @@
     if (PREVIEW) document.body.classList.add("preview", "noside");
     if (window.NexaMenu && NexaMenu.mount && !PREVIEW) NexaMenu.mount($("#menuBtn")); else $("#menuBtn").remove();
     if (!S.id) { location.replace("index.html"); return; }
-    $("#sizeSel").innerHTML = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 36].map((n) => `<option value="${n}">${n}</option>`).join("");
+    $("#sizeSel").innerHTML = NexaFormat.options(NexaFormat.SIZES);  // 크기 목록 = 공용(페이지와 같다)
+    $("#alBtns").innerHTML = NexaFormat.alignHtml(["left", "center", "right"], { cls: "ib", attr: (k) => `data-t="al" data-v="${k}"` });  // 정렬 단추 = 공용 그림(선택자 data-t="al" 은 그대로)
     fillFmtSel("");
     if (LS.get("sheetNoSide", "0") === "1" && !PREVIEW) document.body.classList.add("noside");
     // 옆 패널 폭(기억한 값)은 아래 NexaSide.resizer 가 넣는다

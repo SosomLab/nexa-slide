@@ -8,6 +8,7 @@
 //        pick(key, 단추, apply(값 | null), 지금 값) - 색·형광 단추를 누르면 켜고 끄는 대신 색을 고르게 한다(공용 nexa-color.js 창을 띄우는 자리 - 고른 값으로 apply 를 부른다) ·
 //        focus() - 고른 뒤 편집 상자로 초점을 돌려놓는다(직접 고르기의 색 입력이 초점을 가져갔을 때)
 //   NexaFormat.sync(host, marks)  → 지금 선택의 서식(editor.state().marks)대로 단추에 on 표시
+//   NexaFormat.alignHtml(keys, opts) · syncAlign(host, value) → 정렬 단추([data-align] - 세 화면 같은 그림) · SIZES · LINES · options(list, first, cur) → 크기 · 줄 간격 고르기 목록
 (function (root) {
   "use strict";
   const DEFS = {
@@ -16,6 +17,27 @@
   };
   const VALUES = { c: "primary", hl: "#fff59d" };
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+  // 문단 정렬 단추(세 화면 같은 그림 · 같은 풍선말) - 가로줄 네 개의 길이·자리로 맞춤을 그린다(글꼴에 없는 기호가 네모로 나오지 않게 SVG)
+  const ALIGNS = {
+    left: ["왼쪽 맞춤", "M2 3.5h12M2 7h7M2 10.5h12M2 14h7"], center: ["가운데 맞춤", "M2 3.5h12M4.5 7h7M2 10.5h12M4.5 14h7"],
+    right: ["오른쪽 맞춤", "M2 3.5h12M7 7h7M2 10.5h12M7 14h7"], justify: ["양쪽 맞춤", "M2 3.5h12M2 7h12M2 10.5h12M2 14h12"],
+  };
+  /** 정렬 단추 HTML - keys = left · center · right · justify 중(없으면 넷 다). opts: cls(단추 class) · on(켜 둘 값) · attr(key) → 화면 고유 속성 글(시트 data-t="al" data-v · 슬라이드 data-f="align" data-v) */
+  function alignHtml(keys, opts = {}) {
+    const cls = opts.cls || "btn";
+    return (keys || Object.keys(ALIGNS)).filter((k) => ALIGNS[k]).map((k) => `<button type="button" class="${esc(cls)}${opts.on === k ? " on" : ""}" data-align="${k}"${opts.attr ? " " + opts.attr(k) : ""} title="${esc(ALIGNS[k][0])}">`
+      + `<svg viewBox="0 0 16 17" width="15" height="15" aria-hidden="true" style="vertical-align:-2px;pointer-events:none"><path d="${ALIGNS[k][1]}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>`).join("");
+  }
+  /** 정렬 단추의 켜짐 표시 - value 와 같은 단추만 on(null · 섞임이면 모두 끔) */
+  function syncAlign(host, value) { if (!host) return; for (const b of host.querySelectorAll("[data-align]")) b.classList.toggle("on", !!value && b.dataset.align === value); }
+  // 고르기 목록(pt · 배) - 시트 도구줄 · 시트 속성 칸 · 페이지 서식 막대가 같은 목록을 쓴다
+  const SIZES = [8, 9, 10, 10.5, 11, 12, 14, 16, 18, 20, 24, 28, 36], LINES = [1, 1.15, 1.5, 1.6, 1.8, 2, 2.5, 3];
+  /** <option> 목록 - first = 맨 위의 빈 항목 글(없으면 안 넣음) · cur = 고른 값(목록에 없으면 그 값도 끼워 넣는다 - 가져온 문서의 13pt 같은 값이 빈칸으로 보이지 않게) */
+  function options(list, first, cur) {
+    const all = cur !== undefined && cur !== null && cur !== "" && !list.some((v) => +v === +cur) ? [...list, +cur].sort((a, b) => a - b) : list;
+    return (first ? `<option value="">${esc(first)}</option>` : "") + all.map((v) => `<option value="${v}"${cur !== undefined && cur !== null && cur !== "" && +v === +cur ? " selected" : ""}>${v}</option>`).join("");
+  }
 
   function html(keys, opts = {}) {
     const cls = opts.cls || "btn", col = opts.color ? opts.color(VALUES.c) : "#c8553d";
@@ -52,5 +74,5 @@
   }
   function sync(host, marks) { for (const el of host.querySelectorAll("[data-mark]")) el.classList.toggle("on", !!(marks || {})[el.dataset.mark]); }
 
-  root.NexaFormat = { DEFS, VALUES, html, bind, sync };
+  root.NexaFormat = { DEFS, VALUES, html, bind, sync, ALIGNS, alignHtml, syncAlign, SIZES, LINES, options };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -734,7 +734,7 @@
         const bold = boldOf(el) && !mxB;
         h += `${vsep}<button class="ib${bold ? " on" : ""}" data-f="bold"${mxAttr(mxB)} title="굵게 (Ctrl+B)${mxB ? " - 섞임(누르면 모두 굵게)" : ""}"><b>B</b></button>`;
         const al = mxA ? "" : alOf(el);
-        h += vsep + [["left", "⯇≡", "왼쪽"], ["center", "≡", "가운데"], ["right", "≡⯈", "오른쪽"]].map(([k, i, tt]) => `<button class="ib${al === k ? " on" : ""}" data-f="align" data-v="${k}"${mxAttr(mxA)} title="${tt} 정렬">${i}</button>`).join("");
+        h += vsep + NexaFormat.alignHtml(["left", "center", "right"], { cls: "ib", on: al, attr: (k) => `data-f="align" data-v="${k}"${mxAttr(mxA)}` });  // 정렬 단추 = 공용 그림(선택자 data-f="align" 은 그대로)
         h += `<button class="ib" data-f="spacing" title="줄 간격·세로 정렬">↕ ▾</button>`;
         if (t === "text") h += `<button class="ib" data-f="conv" data-v="bullets" title="글머리 목록으로 바꾸기 - 줄마다 항목(앞에 공백 두 칸 = 하위 항목, 글 앞의 번호·기호는 자동 감지)">≡</button>`;
       }
