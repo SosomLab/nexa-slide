@@ -19,6 +19,7 @@ import os
 import shutil
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -28,6 +29,7 @@ from paths import load_settings  # noqa: E402
 
 PROBE_TTL = 60
 _PROBES = {}  # 이름 → (시각, 결과)
+_REFRESHING = set()  # 뒤에서 다시 확인하는 중인 이름(stale 로 옛 결과를 먼저 준 경우)
 
 
 def run(args, timeout=20, cwd=None, env=None, inp=None):
@@ -72,10 +74,23 @@ class Agent:
         return None
 
     # ---------- 확인 ----------
-    def probe(self, refresh=False):
-        """설치·로그인·판·지원 옵션. 60초 기억(refresh 로 다시)."""
+    def probe(self, refresh=False, stale=False):
+        """설치·로그인·판·지원 옵션. 60초 기억(refresh 로 다시).
+        stale = 화면 표시용 - 기억한 것이 있으면 낡았어도 바로 주고 뒤에서 다시 확인한다(CLI 를 띄우는 확인이 1~2초, 부하가 있으면 그 이상 걸려 시작 창이 그만큼 늦게 떴다).
+        세션을 실제로 시작할 때는 stale 을 쓰지 않는다(그때는 지금 상태가 필요하다)."""
         c = _PROBES.get(self.name)
         if c and not refresh and time.time() - c[0] < PROBE_TTL:
+            return c[1]
+        if c and stale and not refresh:
+            if self.name not in _REFRESHING:
+                _REFRESHING.add(self.name)
+
+                def again(me=self):
+                    try:
+                        me.probe(refresh=True)
+                    finally:
+                        _REFRESHING.discard(me.name)
+                threading.Thread(target=again, daemon=True, name=f"probe-{self.name}").start()
             return c[1]
         exe = self.executable()
         out = {"agent": self.name, "label": self.label, "installed": bool(exe), "loggedIn": False, "version": "", "path": exe or "",

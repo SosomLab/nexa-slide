@@ -6,8 +6,73 @@
    openMenu(anchor, items, opts) 은 {h} · {html} · {icon, label, act} · "-" 항목을 받는다. */
 (function () {
   "use strict";
-  const GRANTS = [["git", "git 기록", "add·commit·branch·switch·merge·stash·tag"], ["push", "push", "git push·pull·fetch - 원격으로 보냄"], ["root", "저장소 루트 접근", "작업 공간을 품은 저장소 루트의 문서(작업일지·README·docs) 읽기·쓰기"],
-    ["sources", "추가 읽기 폴더", "관리자가 이 작업 공간에 등록한 폴더(원본 문서 등)를 읽기 전용으로 - 민감한 파일이 있는지 확인하고 켠다"], ["tools", "도구 실행", "관리자가 등록한 작업 공간 도구를 nexa.py tool <이름> 으로 실행 - 도구는 세션의 제한 밖에서 돈다"]];
+  // 접속 프로필 고르기 칸(카드) - 세션 시작 창. 편집기 세 곳과 시작 페이지(home.html · 작업 공간 세션 + 서버 작업 세션)가 같이 쓴다
+  //   list = /api/agent 의 profiles 또는 engineProfiles [{id, label, icon, desc, caps[], warn?, claudeOnly?, allowed, adminOnly}] · cur = 처음 고를 것
+  //   카드 한 장 = 아이콘 · 이름 · 한 줄 설명 · 할 수 있는 것(작은 딱지). 못 고르는 것은 흐리게 + 이유. 고른 카드의 주의(warn)는 아래 한 줄로
+  const CSS = `.nxp-list{display:grid;gap:8px;margin:6px 0 4px}
+.nxp{position:relative;display:grid;grid-template-columns:34px 1fr 18px;gap:10px;align-items:start;padding:10px 12px;border:1.5px solid var(--line,#d5dae1);border-radius:10px;cursor:pointer;font-weight:400;transition:border-color .12s,box-shadow .12s,background .12s}
+.nxp:hover{border-color:var(--accent,#2563eb)}
+.nxp input{position:absolute;opacity:0;pointer-events:none}
+.nxp .nxp-ic{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;font-size:18px;background:rgba(127,127,127,.12)}
+.nxp .nxp-t{font-weight:600;font-size:14px;line-height:1.3}
+.nxp .nxp-d{font-size:12px;opacity:.75;margin-top:2px;line-height:1.4}
+.nxp .nxp-caps{display:flex;flex-wrap:wrap;gap:4px;margin-top:7px}
+.nxp .nxp-cap{font-size:11px;line-height:1;padding:4px 7px;border-radius:999px;background:rgba(127,127,127,.14);white-space:nowrap}
+.nxp .nxp-cap.new{background:rgba(37,99,235,.14);color:var(--accent,#2563eb)}
+.nxp .nxp-cap.new::before{content:"+ "}
+.nxp .nxp-why::before{content:"🔒 "}
+.nxp-warn::before{content:"⚠ "}
+.nxp .nxp-why{font-size:11px;margin-top:6px;opacity:.9}
+.nxp .nxp-dot{width:16px;height:16px;border-radius:50%;border:1.5px solid var(--line,#b9c0ca);margin-top:2px;display:grid;place-items:center}
+.nxp.on{border-color:var(--accent,#2563eb);box-shadow:0 0 0 3px rgba(37,99,235,.14);background:rgba(37,99,235,.04)}
+.nxp.on .nxp-dot{border-color:var(--accent,#2563eb)}
+.nxp.on .nxp-dot::after{content:"";width:8px;height:8px;border-radius:50%;background:var(--accent,#2563eb)}
+.nxp.off{opacity:.5;cursor:not-allowed}
+.nxp.off:hover{border-color:var(--line,#d5dae1)}
+.nxp:focus-within{outline:2px solid var(--accent,#2563eb);outline-offset:2px}
+.nxp-warn{font-size:12px;line-height:1.45;padding:8px 10px;border-radius:8px;background:rgba(217,119,6,.12);border:1px solid rgba(217,119,6,.35);margin-top:2px}`;
+  const PROFILES = {
+    label(id, d) {
+      const p = [...((d && d.profiles) || []), ...((d && d.engineProfiles) || [])].find((x) => x.id === id);
+      return p ? p.label : ({ workspace: "작업 공간", project: "프로젝트", all: "전체", engine: "기본", dev: "개발" })[id] || id || "";
+    },
+    html(d, name, o) {
+      o = o || {};
+      const e = (t) => String(t == null ? "" : t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+      const list = o.list || (d && d.profiles) || [], cur = o.cur || (d && d.profile) || (list[0] || {}).id;
+      if (!list.length) return "";
+      if (!document.getElementById("nxp-css")) { const st = document.createElement("style"); st.id = "nxp-css"; st.textContent = CSS; document.head.appendChild(st); }
+      const seen = new Set();  // 앞 카드에 없던 것만 색으로 - 프로필을 넓히면 무엇이 더 열리는지 한눈에
+      const card = (p, i) => {
+        const caps = (p.caps || []).map((c) => { const nw = i > 0 && !seen.has(c); return `<span class="nxp-cap${nw ? " new" : ""}">${e(c)}</span>`; }).join("");
+        (p.caps || []).forEach((c) => seen.add(c));
+        return `<label class="nxp" data-id="${e(p.id)}"><input type="radio" name="${name}" value="${e(p.id)}" ${p.id === cur ? "checked" : ""} data-ok="${p.allowed ? 1 : 0}" data-claude="${p.claudeOnly ? 1 : 0}" data-warn="${e(p.warn || "")}">
+          <span class="nxp-ic">${e(p.icon || "•")}</span><span><div class="nxp-t">${e(p.label)}</div><div class="nxp-d">${e(p.desc)}</div><div class="nxp-caps">${caps}</div><div class="nxp-why" hidden></div></span><span class="nxp-dot"></span></label>`;
+      };
+      return `<label class="f">${e(o.title || "접속 프로필")} <span class="hint">- 이 세션이 어디까지 할 수 있는지</span></label><div class="nxp-list" data-sprof="${name}" data-admin="${d && d.canGrant ? 1 : 0}">${list.map(card).join("")}<div class="nxp-warn" data-sprof-warn hidden></div></div>`;
+    },
+    // 고르기 칸 배선 - 못 고르는 카드(관리자만 · 설정에서 막음 · claude 전용)는 흐리게 하고 이유를 적는다
+    bind(root, name, agentSel) {
+      const box = root.querySelector(`[data-sprof="${name}"]`); if (!box) return;
+      const rs = [...box.querySelectorAll("input[type=radio]")], warn = box.querySelector("[data-sprof-warn]"), admin = box.dataset.admin === "1";
+      const sync = () => {
+        const other = agentSel && agentSel.value !== "claude";
+        rs.forEach((r) => {
+          const why = r.dataset.ok !== "1" ? (admin ? "설정에서 막아 둔 프로필입니다" : "관리자만 고를 수 있습니다") : other && r.dataset.claude === "1" ? "claude 에서만 쓸 수 있습니다" : "";
+          r.disabled = !!why; const card = r.closest(".nxp"), w = card.querySelector(".nxp-why");
+          card.classList.toggle("off", !!why); w.hidden = !why; w.textContent = why;
+        });
+        if (!rs.some((r) => r.checked && !r.disabled)) { const first = rs.find((r) => !r.disabled); rs.forEach((r) => (r.checked = r === first)); }
+        const on = rs.find((r) => r.checked);
+        rs.forEach((r) => r.closest(".nxp").classList.toggle("on", r === on));
+        const t = on ? on.dataset.warn : ""; warn.hidden = !t; warn.textContent = t;
+      };
+      rs.forEach((r) => r.addEventListener("change", sync)); if (agentSel) agentSel.addEventListener("change", sync); sync();
+    },
+    value(root, name) { const r = root.querySelector(`[data-sprof="${name}"] input[type=radio]:checked`); return r && !r.disabled ? r.value : ""; },
+    // 칩·알림에 붙이는 한 마디 - 프로필 세션이면 프로필 이름, 옛 방식 세션이면 낱권한
+    note(st) { return st.profile ? ` · ${PROFILES.label(st.profile)}` : `${st.allowWeb ? " · 웹 허용" : ""}${(st.grants || []).map((g) => " · " + g).join("")}`; },
+  };
 
   function create(o) {
     const { api, toast, openMenu, esc } = o, BASE = o.base || "";
@@ -37,7 +102,7 @@
       }
       if (act && act.othersBusy) label += ` · 다른 세션 ${act.othersBusy}`;
       const webBusy = st.connected && st.kind === "web" && st.state === "running";  // 하트비트의 state - 턴 실행 중(요청 status 와 무관하게 파랑)
-      if (st.connected && st.kind === "web") label = `웹 세션${webBusy ? ` 처리 중 (턴 ${st.turn || "?"})` : ""} · ${st.model || st.agent || ""}${st.user ? ` · ${st.user}` : ""}${st.allowWeb ? " · 웹 허용" : ""}${(st.grants || []).map((g) => " · " + g).join("")}${st.working ? ` · 요청 ${st.working}` : ""}`;
+      if (st.connected && st.kind === "web") label = `웹 세션${webBusy ? ` 처리 중 (턴 ${st.turn || "?"})` : ""} · ${st.model || st.agent || ""}${st.user ? ` · ${st.user}` : ""}${PROFILES.note(st)}${st.working ? ` · 요청 ${st.working}` : ""}`;
       c.className = "chip sm " + (st.connected ? (st.working || webBusy || (w && w.state === "busy") ? "busy" : "on") : "off");
       c.innerHTML = `<span class="dot"></span>${esc(label)} ▾`;
       if (w && w.state === "busy" && w.source === "chat" && w.prompt) c.dataset.prompt = w.prompt; else delete c.dataset.prompt;
@@ -52,7 +117,7 @@
       const st = cur || {};
       const web = st.connected && st.kind === "web";
       const items = web
-        ? [{ h: `웹 세션 · ${st.agent || ""} · ${st.model || ""}${st.user ? ` · ${st.user}` : ""}${st.allowWeb ? " · 웹 허용" : ""}${(st.grants || []).map((g) => " · " + g).join("")}` },
+        ? [{ h: `웹 세션 · ${st.agent || ""} · ${st.model || ""}${st.user ? ` · ${st.user}` : ""}${PROFILES.note(st)}` },
            ...(st.sessionId ? [{ icon: "#", label: `세션 ID ${st.sessionId.slice(0, 8)} 복사`, act: () => sidCopy(st) }, { icon: "›", label: "확인 명령(claude --resume) 복사", act: () => sidCopy(st, true) }] : []),
            { icon: "▶", label: "진행 보기", act: progress }, { icon: "⟳", label: "모델 바꾸기", act: modelDlg },
            { icon: "📄", label: "턴 로그", act: () => log(1) }, "-",
@@ -79,32 +144,27 @@
       const opt = (name) => { const a = ag[name]; const ok = a.installed && a.loggedIn; return `<option value="${name}" ${name === cura ? "selected" : ""} ${ok ? "" : "disabled"}>${esc(a.label)}${a.verified ? "" : " (미확인)"}${ok ? "" : a.installed ? " - 로그인 안 됨" : " - 미설치"}</option>`; };
       const models = (name) => (r.data.models[name] || []).map((m) => `<option value="${esc(m)}" ${m === model ? "selected" : ""}>${esc(m)}</option>`).join("") + `<option value="__custom">직접 입력</option>`;
       box(`<div class="row" style="align-items:center;gap:8px"><h3 style="margin:0;flex:1">웹 세션 시작</h3><button class="chip sm" data-sd="close">닫기</button></div>
-        <div class="hint">서버가 이 작업 공간에서 AI 를 턴마다 실행해 화면에서 보낸 요청을 처리합니다. 쓰기 범위는 이 작업 공간 폴더뿐이며 <code>nexa.py</code> 명령만 허용됩니다.</div>
+        <div class="hint">서버가 이 작업 공간에서 AI 를 턴마다 실행해 화면에서 보낸 요청을 처리합니다. 어디까지 열지는 아래 접속 프로필로 고릅니다.</div>
         <label class="f">에이전트</label><select id="sdAgent">${opt("claude")}${opt("codex")}</select>
         <div class="hint" id="sdHint">${esc(ag[cura].hint || "")}${ag[cura].hint && ag[cura].doc ? ` (엔진 ${esc(ag[cura].doc)})` : ""}</div>
         <label class="f">모델 <span class="hint">(기본: ${esc(model)} — ${esc(r.data.sources.model)})</span></label>
         <div class="row" style="gap:6px"><select id="sdModel">${models(cura)}</select><input type="text" id="sdModelText" placeholder="모델 ID 직접 입력" style="display:none;flex:1"></div>
         <label class="f" style="display:flex;align-items:center;gap:8px;font-weight:400"><input type="checkbox" id="sdSave"> 이 작업 공간 기본으로 저장 <select id="sdSaveAs" style="font-size:12px"><option value="local">이 PC 만(nexa-slide.local.json)</option><option value="shared">공유(nexa-slide.json)</option></select></label>
-        ${r.data.allowWeb ? `<label class="f" style="display:flex;align-items:center;gap:8px;font-weight:400"><input type="checkbox" id="sdWeb" ${r.data.canAllowWeb ? "" : "disabled"}> 이 세션에 웹 검색 허용(WebSearch·WebFetch) ${r.data.canAllowWeb ? "" : '<span class="hint">- 관리자만</span>'}</label>
-        <div class="hint" id="sdWebWarn" style="display:none;color:var(--err)">이 세션이 외부 웹을 검색·열람합니다 - 작업 내용·요청 내용이 검색어·URL 로 외부에 전달될 수 있습니다(claude 만).</div>` : ""}
+        ${PROFILES.html(r.data, "sdProfile")}
         <div class="hint">한도: 유휴 ${esc(String(r.data.limits.sessionIdleMinutes))}분 · 턴 ${esc(String(r.data.limits.sessionTurnMinutes))}분 · 동시 ${esc(String(r.data.limits.sessionMax))}</div>
         <div class="row" style="justify-content:flex-end;gap:8px"><button class="chip sm" data-sd="close">취소</button><button class="chip sm primary" data-sd="start">시작</button></div>`);
       $("#sdAgent").onchange = () => { const n = $("#sdAgent").value; $("#sdModel").innerHTML = models(n); $("#sdHint").textContent = (ag[n].hint || "") + (ag[n].hint && ag[n].doc ? ` (엔진 ${ag[n].doc})` : ""); };
-      if ($("#sdWeb")) $("#sdWeb").onchange = () => { $("#sdWebWarn").style.display = $("#sdWeb").checked ? "" : "none"; };
-      const av = GRANTS.filter(([k]) => (r.data.grants || {})[k]);  // git·push·저장소 루트 - 전역이 켜진 것만(관리자만 체크)
-      if (av.length) $("#sessDlg [data-sd=start]").parentElement.insertAdjacentHTML("beforebegin", `<div id="sdGrants">${av.map(([k, l, h]) => `<label class="f" style="display:flex;align-items:center;gap:8px;font-weight:400"><input type="checkbox" data-grant="${k}" ${r.data.canGrant ? "" : "disabled"}> 이 세션에 ${l} 허용 <span class="hint">- ${h}${r.data.canGrant ? "" : " · 관리자만"}</span></label>`).join("")}</div>`);
-      $$("#sdGrants [data-grant]").forEach((c) => (c.onchange = () => { if (c.dataset.grant === "push" && c.checked) { const g = $("#sdGrants [data-grant=git]"); if (g) g.checked = true; } }));
+      PROFILES.bind($("#sessDlg"), "sdProfile", $("#sdAgent"));
       $("#sdModel").onchange = () => { $("#sdModelText").style.display = $("#sdModel").value === "__custom" ? "" : "none"; };
     }
     async function start() {
       const agent = $("#sdAgent").value, model = $("#sdModel").value === "__custom" ? $("#sdModelText").value.trim() : $("#sdModel").value;
       if (!model) { toast("모델을 고르거나 입력하세요"); return; }
       const body = { action: "start", agent, model }; if ($("#sdSave").checked) body.saveAs = $("#sdSaveAs").value;
-      if ($("#sdWeb") && $("#sdWeb").checked) body.allowWeb = true;
-      const gr = $$("#sdGrants [data-grant]").filter((c) => c.checked).map((c) => c.dataset.grant); if (gr.length) body.grants = gr;
+      const profile = PROFILES.value($("#sessDlg"), "sdProfile"); if (profile) body.profile = profile;
       const r = await api("POST", "/api/wsession", body);
       if (!r.ok) { toast("시작 실패: " + ((r.data && r.data.error) || r.status), 6000); return; }
-      toast(`웹 세션 시작 - ${agent} · ${model}${r.data.allowWeb ? " · 웹 허용" : ""}${(r.data.grants || []).map((g) => " · " + g).join("")}`); render({ ...(cur || {}), connected: true, kind: "web", agent, model, user: r.data.startedBy, allowWeb: !!r.data.allowWeb, grants: r.data.grants || [], label: `web:${agent}`, open: r.data.open, working: r.data.working, last_seen: "", age: 0 });
+      toast(`웹 세션 시작 - ${agent} · ${model}${PROFILES.note(r.data)}`); render({ ...(cur || {}), connected: true, kind: "web", agent, model, user: r.data.startedBy, profile: r.data.profile || null, allowWeb: !!r.data.allowWeb, grants: r.data.grants || [], label: `web:${agent}`, open: r.data.open, working: r.data.working, last_seen: "", age: 0 });
       progress();
     }
     async function stop() {
@@ -184,5 +244,5 @@
     }
     return { render, menu, startDlg, close, flush, offNote, busy, state: () => cur };
   }
-  window.NexaSession = { create };
+  window.NexaSession = { create, profiles: PROFILES };
 })();

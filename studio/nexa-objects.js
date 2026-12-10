@@ -149,6 +149,26 @@
     const y = N ? r.y + r.h - h : (!S && opt.keep && (E || W)) ? r.y + (r.h - h) / 2 : r.y;
     return { x, y, w, h };
   }
+  /** 선 · 화살표의 끝점(모형 {x, y, w, h, flip} - 시작 = 왼쪽 끝 (x, flip ? y+h : y) · 끝 = 오른쪽 끝 (x+w, flip ? y : y+h)) */
+  function lineEnds(r) { const f = !!r.flip; return { x1: r.x, y1: f ? r.y + r.h : r.y, x2: r.x + r.w, y2: f ? r.y : r.y + r.h }; }
+  /** 두 끝점 → {x, y, w, h, flip, swap}. 끝이 시작의 왼쪽(같은 세로줄이면 위)으로 가면 두 끝을 바꾼다(swap = true - 화살 머리는 headSwap 으로 따라 옮긴다) */
+  function lineRect(x1, y1, x2, y2) {
+    const swap = x2 < x1 || (x2 === x1 && y2 < y1);
+    if (swap) { const tx = x1, ty = y1; x1 = x2; y1 = y2; x2 = tx; y2 = ty; }
+    return { x: x1, y: Math.min(y1, y2), w: x2 - x1, h: Math.abs(y2 - y1), flip: y2 < y1, swap };
+  }
+  /** 화살 머리(none | start | end | both · 없으면 end)를 두 끝이 바뀐 뒤의 값으로 */
+  function headSwap(head) { return head === "start" ? "end" : head === "none" || head === "both" ? head : "start"; }
+  /** 끝점 손잡이(p1 = 시작 · p2 = 끝) 끌기 - 반대쪽 끝은 제자리. opt.place(v, "x"|"y") = 격자 · opt.shift = 반대쪽 끝을 중심으로 15° 단위(길이는 끈 그대로) */
+  function moveEnd(start, which, dx, dy, opt) {
+    opt = opt || {};
+    const e = lineEnds(start), p1 = which === "p1", bx = p1 ? e.x2 : e.x1, by = p1 ? e.y2 : e.y1;
+    let ax = (p1 ? e.x1 : e.x2) + dx, ay = (p1 ? e.y1 : e.y2) + dy;
+    if (opt.place) { ax = opt.place(ax, "x"); ay = opt.place(ay, "y"); }
+    if (opt.shift) { const len = Math.hypot(ax - bx, ay - by), st = Math.PI / 12, a = Math.round(Math.atan2(ay - by, ax - bx) / st) * st; ax = bx + len * Math.cos(a); ay = by + len * Math.sin(a); }
+    const fix = (v) => Math.round(v * 1000) / 1000;  // 삼각 함수의 끝자리 오차(1e-15)가 w · h 에 남지 않게
+    return p1 ? lineRect(fix(ax), fix(ay), bx, by) : lineRect(bx, by, fix(ax), fix(ay));
+  }
   /** 돌린 개체(rot 도 · 시계 방향 · 가운데 기준)의 손잡이 끌기 - 끈 거리를 개체의 축으로 돌려 크기를 정하고, 반대쪽 모서리·변이 화면에서 제자리에 남게 가운데를 옮긴다. rot 가 0 이면 resize 와 같다 */
   function resizeRot(r, handle, dx, dy, rot, opt) {
     if (!rot) return resize(r, handle, dx, dy, opt);
@@ -256,6 +276,11 @@
       drag.moved = true;
       if (drag.handle) {
         const id = drag.ids[0], r = rules(id), corner = drag.handle.length === 2;
+        if (drag.handle === "p1" || drag.handle === "p2") {  // 선 끝점 - 반대쪽 끝은 제자리 · 격자(Ctrl = 풀기) · Shift = 15° 단위. rect 에 flip · swap 이 실린다(화면 commit 이 flip 과 화살 머리를 쓴다)
+          if (o.endRect) return [{ id, rect: o.endRect(id, drag.start.get(id), drag.handle, dx, dy, e) }];  // 끝점 좌표를 따로 가진 화면(슬라이드 x1 · y1 · x2 · y2 - 방향이 자유)은 계산을 직접 준다
+          const fr = e.ctrlKey || e.metaKey, off = drag.off || { x: 0, y: 0 };
+          return [{ id, rect: moveEnd({ ...drag.start.get(id), flip: !!r.flip }, drag.handle, dx, dy, { shift: e.shiftKey, place: o.place && !fr ? (v, ax) => o.place(v + off[ax], false) - off[ax] : null }) }];
+        }
         if (o.resizeRect) return [{ id, rect: o.resizeRect(id, drag.start.get(id), drag.handle, dx, dy, e) }];  // 크기 계산을 화면이 준다(슬라이드 - resizeEdges: 끈 변 격자 · 그림 비율 · 돌린 요소). 배선(누름 · 문턱 · 미리 보기 · 놓기)은 같다
         const keep = r.ratio === "keep" ? corner && !e.shiftKey : r.ratio === "shift" ? e.shiftKey : false;  // 그림(keep) = 모서리에서만 비율 유지 · 변은 한쪽만
         const min = r.line ? 0 : r.min === undefined ? 1 : r.min, rot = +r.rot || 0;
@@ -350,6 +375,6 @@
     };
   }
 
-  root.NexaObjects = { HANDLES, snap, axisLock, inBox, bounds, align, distribute, reorder, moveBy, keyCmd, pick, marquee, marqueePick, nudge, resize, resizeRot, resizeEdges, snapEdges, naturalSize, guideSnap, attach, rotAngle, rotator };
+  root.NexaObjects = { HANDLES, snap, axisLock, inBox, bounds, align, distribute, reorder, moveBy, keyCmd, pick, marquee, marqueePick, nudge, resize, resizeRot, resizeEdges, snapEdges, naturalSize, guideSnap, attach, rotAngle, rotator, lineEnds, lineRect, moveEnd, headSwap };
   if (typeof module !== "undefined" && module.exports) module.exports = root.NexaObjects;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -177,6 +177,24 @@ eq("pick 더하기 · 빼기(Shift · Ctrl) - 없으면 끝에 더함 · 있으�
   }
 }
 
+// 선 끝점(PG-112) - 모형 {x, y, w, h, flip}: 시작 = 왼쪽 끝 · 끝 = 오른쪽 끝
+{
+  const L = { x: 10, y: 20, w: 30, h: 40 }, F = { ...L, flip: true };
+  eq("끝점 - 보통 선", O.lineEnds(L), { x1: 10, y1: 20, x2: 40, y2: 60 });
+  eq("끝점 - 뒤집힌 선(왼쪽 아래 → 오른쪽 위)", O.lineEnds(F), { x1: 10, y1: 60, x2: 40, y2: 20 });
+  eq("끝점 → 상자 왕복", [O.lineRect(10, 20, 40, 60), O.lineRect(10, 60, 40, 20)], [{ x: 10, y: 20, w: 30, h: 40, flip: false, swap: false }, { x: 10, y: 20, w: 30, h: 40, flip: true, swap: false }]);
+  eq("끝이 시작의 왼쪽 = 두 끝 바꿈", O.lineRect(40, 60, 10, 20), { x: 10, y: 20, w: 30, h: 40, flip: false, swap: true });
+  eq("세로선 - 위가 시작", [O.lineRect(5, 50, 5, 10), O.lineRect(5, 10, 5, 50)], [{ x: 5, y: 10, w: 0, h: 40, flip: false, swap: true }, { x: 5, y: 10, w: 0, h: 40, flip: false, swap: false }]);
+  eq("끝(p2) 끌기 = 시작은 제자리", O.moveEnd(L, "p2", 10, 5), { x: 10, y: 20, w: 40, h: 45, flip: false, swap: false });
+  eq("시작(p1) 끌기 = 끝은 제자리", O.moveEnd(L, "p1", -10, 5), { x: 0, y: 25, w: 40, h: 35, flip: false, swap: false });
+  eq("끝을 시작 위로 = 뒤집힘", O.moveEnd(L, "p2", 0, -60), { x: 10, y: 0, w: 30, h: 20, flip: true, swap: false });
+  eq("끝을 시작 왼쪽으로 = 두 끝 바꿈 + 뒤집힘", O.moveEnd(L, "p2", -50, 0), { x: -10, y: 20, w: 20, h: 40, flip: true, swap: true });
+  eq("뒤집힌 선의 시작 끌기", O.moveEnd(F, "p1", 0, -40), { x: 10, y: 20, w: 30, h: 0, flip: false, swap: false });
+  eq("격자 - 끈 끝만 맞춤", O.moveEnd(L, "p2", 3, 3, { place: (v) => Math.round(v / 8) * 8 }), { x: 10, y: 20, w: 30, h: 44, flip: false, swap: false });
+  eq("Shift = 15° 단위(가로로 잠김)", O.moveEnd({ x: 0, y: 0, w: 100, h: 0 }, "p2", 0, 5, { shift: true }), { x: 0, y: 0, w: 100.125, h: 0, flip: false, swap: false });
+  eq("Shift = 45°", (() => { const r = O.moveEnd({ x: 0, y: 0, w: 100, h: 0 }, "p2", 0, 98, { shift: true }); return [Math.abs(r.w - r.h) < 0.01, r.flip, r.swap]; })(), [true, false, false]);
+  eq("화살 머리 - 두 끝이 바뀌면 따라 옮김", [undefined, "end", "start", "both", "none"].map(O.headSwap), ["start", "start", "end", "both", "none"]);
+}
 eq("손잡이 8방향", O.HANDLES.length, 8);
 console.log(`RESULT ${fail ? "FAIL" : "PASS"} ${n - fail}/${n}`);
 process.exit(fail ? 1 : 0);

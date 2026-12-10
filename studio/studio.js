@@ -734,7 +734,7 @@
         const bold = boldOf(el) && !mxB;
         h += `${vsep}<button class="ib${bold ? " on" : ""}" data-f="bold"${mxAttr(mxB)} title="굵게 (Ctrl+B)${mxB ? " - 섞임(누르면 모두 굵게)" : ""}"><b>B</b></button>`;
         const al = mxA ? "" : alOf(el);
-        h += vsep + [["left", "⯇≡", "왼쪽"], ["center", "≡", "가운데"], ["right", "≡⯈", "오른쪽"]].map(([k, i, tt]) => `<button class="ib${al === k ? " on" : ""}" data-f="align" data-v="${k}"${mxAttr(mxA)} title="${tt} 정렬">${i}</button>`).join("");
+        h += vsep + NexaFormat.alignHtml(["left", "center", "right"], { cls: "ib", on: al, attr: (k) => `data-f="align" data-v="${k}"${mxAttr(mxA)}` });  // 정렬 단추 = 공용 그림(선택자 data-f="align" 은 그대로)
         h += `<button class="ib" data-f="spacing" title="줄 간격·세로 정렬">↕ ▾</button>`;
         if (t === "text") h += `<button class="ib" data-f="conv" data-v="bullets" title="글머리 목록으로 바꾸기 - 줄마다 항목(앞에 공백 두 칸 = 하위 항목, 글 앞의 번호·기호는 자동 감지)">≡</button>`;
       }
@@ -2009,7 +2009,7 @@
       if (!node) { fmtEnd(); return; }
       fmtPasteTo([node.dataset.id]); select(node.dataset.id); return;
     }
-    if (hd && !isMulti()) { const el = selEl(); if (!el) return; if (OBJ && hd.dataset.h !== "p1" && hd.dataset.h !== "p2") { e._nxMove = el.id; return; }  // 크기 조절도 공용 배선이(PG-112 ⑧ 2단계) - 선 끝점(p1 · p2)은 사각형이 아니라 아래 옛 길 그대로
+    if (hd && !isMulti()) { const el = selEl(); if (!el) return; if (OBJ) { e._nxMove = el.id; return; }  // 크기 조절 · 선 끝점(p1 · p2)도 공용 배선이(PG-112 ⑧ - 끝점 계산은 attach 의 endRect 훅) · 아래는 옛 길(nexa-objAttach = 0)
       drag = { mode: "resize", h: hd.dataset.h, el, orig: clone(el), p0: p, moved: false, before: deckJson() }; e.preventDefault(); return; }
     {  // 표 이동 띠·✥ 손잡이 - 표를 끌어 옮긴다(안쪽은 셀 선택이라 바깥 띠로)
       const mv = e.target.closest(".tmove"), tsel0 = selEl();
@@ -3361,9 +3361,20 @@
           const x = elById(id) || {}, free = e.ctrlKey || e.metaKey, pic = x.type === "image" || x.type === "icon", rot0 = ROTATABLE(x) && (+x.rot || 0) % 360 ? +x.rot : 0;
           return NexaObjects.resizeEdges({ x: s.x, y: s.y, w: s.w, h: s.h }, h, dx, dy, { place: (v) => snap(v, free), keep: pic ? h.length === 2 && !e.shiftKey : e.shiftKey, rot: rot0, min: 4 });
         },
+        // 선 끝점(p1 · p2) = 전과 같은 식: 끈 끝을 격자에(Ctrl = 1px) · 반대쪽 끝은 제자리. Shift = 반대쪽 끝을 중심으로 15° 단위(페이지 · 시트와 같은 규칙)
+        endRect: (id, s, h, dx, dy, e) => {
+          const x = elById(id); if (!x) return s;
+          if (!orig.has(id)) orig.set(id, clone(x));
+          const q = orig.get(id), free = e.ctrlKey || e.metaKey, p1 = h === "p1", bx = p1 ? q.x2 : q.x1, by = p1 ? q.y2 : q.y1;
+          let ax = snap((p1 ? q.x1 : q.x2) + dx, free), ay = snap((p1 ? q.y1 : q.y2) + dy, free);
+          if (e.shiftKey) { const len = Math.hypot(ax - bx, ay - by), st = Math.PI / 12, a = Math.round(Math.atan2(ay - by, ax - bx) / st) * st; ax = Math.round((bx + len * Math.cos(a)) * 1000) / 1000; ay = Math.round((by + len * Math.sin(a)) * 1000) / 1000; }
+          const ends = p1 ? { x1: ax, y1: ay, x2: bx, y2: by } : { x1: bx, y1: by, x2: ax, y2: ay }, b = Render.lineBox({ ...q, ...ends });
+          return { x: b.x, y: b.y, w: b.w, h: b.h, ends };
+        },
         preview: (id, r, why) => {
           if (!r) return; const x = elById(id); if (!x) return;
           if (!orig.has(id)) orig.set(id, clone(x));
+          if (why === "resize" && r.ends) { Object.assign(x, r.ends); Object.assign(x, Render.lineBox(x)); renderElementDom(x); return; }  // 선 끝점
           if (why === "resize") {
             const q = orig.get(id); Object.assign(x, { x: r.x, y: r.y, w: r.w, h: r.h });
             if (x.type === "group" && q.children) {  // 묶음 크기 조절 - 자식 위치·크기를 비율로(글자 크기는 그대로)

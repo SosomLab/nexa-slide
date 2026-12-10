@@ -1645,6 +1645,12 @@
   const objs = () => (Array.isArray(S.deck.objects) ? S.deck.objects : (S.deck.objects = []));
   const objAt = (id) => objs().find((o) => o.id === id);
   const lined = (o) => o.shape === "line" || o.shape === "arrow";
+  /** 끝점을 끈 결과(rect {w, h, flip, swap})를 선 개체에 - 기울기 뒤집힘(flip)과, 두 끝이 바뀌었으면 화살 머리도 따라 옮긴다 */
+  function lineAfter(o, r) {
+    const n = { ...o, w: r.w, h: r.h }; if (r.flip) n.flip = true; else delete n.flip;
+    if (r.swap && o.shape === "arrow") { const hd = NexaObjects.headSwap(o.head); if (hd === "end") delete n.head; else n.head = hd; }
+    return n;
+  }
   const r1 = (v) => Math.round(v * 10) / 10;
   const edScale = () => { const h = $("#ed"); return h.getBoundingClientRect().width / h.offsetWidth || 1; };
   const blockElOf = (id) => [...$("#ed").children].find((e) => e.dataset.id === id);
@@ -1664,7 +1670,9 @@
       body.addEventListener("focus", () => { cur = ce; S.boxId = o.id; });  // S.boxId = 글을 치는 글상자의 개체 id(S.box 는 본문 상자 치수 - 다른 것)
       body.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "s") { e.preventDefault(); save(); } });
     }
-    for (const k of lined(o) ? ["se"] : NexaObjects.HANDLES) { const h = document.createElement("i"); h.className = "nx-h" + (k === "se" ? " pg-obj-h" : ""); h.dataset.nxh = k; h.title = "크기"; el.appendChild(h); }
+    // 손잡이 - 선 · 화살표는 양 끝(p1 = 시작 · p2 = 끝 - 끌어서 길이 · 기울기 · 방향), 그 밖은 8방향. .pg-obj-h = 끝 손잡이(전의 se 자리)
+    for (const k of lined(o) ? ["p1", "p2"] : NexaObjects.HANDLES) { const h = document.createElement("i"); h.className = "nx-h" + (k === "se" || k === "p2" ? " pg-obj-h" : ""); h.dataset.nxh = k; h.title = k[0] === "p" ? "끌어서 끝점 옮기기(Shift = 15° 단위)" : "크기"; el.appendChild(h); }
+    if (lined(o)) el.classList.toggle("nx-flip", !!o.flip);
     if (!lined(o)) { const t = document.createElement("i"); t.className = "pg-rot"; t.title = "끌어서 회전(Shift = 15° 단위)"; el.appendChild(t); }  // 회전 손잡이(선·화살표는 기울기를 크기로 정한다)
     return el;
   }
@@ -2013,16 +2021,21 @@
       place: (v, free) => (free ? v : Math.round(v)),  // 격자 1mm(종이 기준) - 떠 있는 개체에만: 옮기기 · 크기 조절의 끈 변 · Ctrl = 풀기(슬라이드와 같은 규칙)
       hit: (t) => { const el = t.closest && t.closest(".pg-obj"); if (!el || !objAt(el.dataset.id)) return null; return t.closest(".pg-obj-body") && !t.closest(".nx-h") ? null : el.dataset.id; },  // 글 안을 누르면 글 편집
       el: (id) => objEls.get(id), rect: (id) => { const o = objAt(id); return { x: o.x, y: o.y, w: o.w, h: o.h }; }, scale: () => (geo ? geo.mm : 3.78) * edScale(),
-      rules: (id) => { const o = objAt(id) || {}; return { ratio: o.type === "image" ? "keep" : "shift", min: 2, line: lined(o), rot: lined(o) ? 0 : +o.rot || 0 }; }, step: [0.5, 5],
+      rules: (id) => { const o = objAt(id) || {}; return { ratio: o.type === "image" ? "keep" : "shift", min: 2, line: lined(o), flip: !!o.flip, rot: lined(o) ? 0 : +o.rot || 0 }; }, step: [0.5, 5],
       preview: (id, r) => {
         const el = objEls.get(id), o = objAt(id); if (!el || !o) return;
         const turn = el.dataset.rot ? `rotate(${el.dataset.rot}deg)` : "";  // 돌린 개체 - 회전은 남기고 옮김만 앞에 붙인다
+        if (lined(o) && el.firstElementChild && el.firstElementChild.tagName.toLowerCase() === "svg" && (!r || "flip" in r)) {  // 선 끝점을 끄는 중 - 기울기 · 방향이 바뀌므로 선을 다시 그린다(끝나면 원래대로)
+          const t = document.createElement("div"); t.innerHTML = P.objectSvg(r ? lineAfter(o, r) : o, ctx);
+          if (t.firstElementChild) el.replaceChild(t.firstElementChild, el.firstElementChild);
+          el.classList.toggle("nx-flip", !!(r ? r.flip : o.flip));
+        }
         if (!r) { el.style.transform = turn; el.style.width = o.w + "mm"; el.style.height = o.h + "mm"; return; }
         el.style.transform = `translate(${(r.x - o.x) * geo.mm}px, ${(r.y - o.y) * geo.mm}px) ${turn}`.trim(); el.style.width = r.w + "mm"; el.style.height = r.h + "mm";
       },
       commit: (list, why) => {
         const by = new Map(list.map((it) => [it.id, it.rect]));
-        changeObjs([...by.keys()], (o) => { const r = by.get(o.id); if (why === "resize") { const w = r1(r.w), h = r1(r.h); return { ...o, x: r1(r.x), y: r1(r.y), w: w || (h ? 0 : 1), h }; } return movedObj(o, r.x, r.y); });
+        changeObjs([...by.keys()], (o) => { const r = by.get(o.id); if (why === "resize") { const w = r1(r.w), h = r1(r.h), n = { ...("flip" in r && lined(o) ? lineAfter(o, r) : o), x: r1(r.x), y: r1(r.y), w: w || (h ? 0 : 1), h }; return n; } return movedObj(o, r.x, r.y); });
       },
       remove: (ids) => changeObjs(ids, () => null),
       duplicate: (ids) => dupObjs(ids),
@@ -2557,6 +2570,8 @@
   }
   function bindTools() {
     // 글자색·형광도 공용 단추 + 공용 색 고르기 창(nexa-color.js - 슬라이드의 글 편집 서식 줄과 같다). 값 = 테마 색 이름(accent 등) 또는 #rrggbb → runs 의 c · hl
+    // 정렬 단추 · 크기 · 줄 간격 목록 = 공용(NexaFormat - 세 화면 같은 것)
+    $("#fmtAlign").innerHTML = NexaFormat.alignHtml(null, { cls: "btn" }); $("#selSize").innerHTML = NexaFormat.options(NexaFormat.SIZES, "크기"); $("#selLine").innerHTML = NexaFormat.options(NexaFormat.LINES, "줄 간격");
     $("#fmtMarks").innerHTML = NexaFormat.html(["b", "i", "u", "s", "sup", "sub", "c", "hl"], { color: (c) => ctx.color(c) });
     NexaFormat.bind($("#fmtMarks"), () => fmtEd(), {
       after: updTools,
