@@ -208,6 +208,7 @@ def _remember(i, p, data, obj):
 
 # ---------- 병합 저장의 기준본(docs/collab.md 1단계) - 이 서버가 보여 주거나 쓴 판(버전 → 문서)을 덱마다 최근 BASE_KEEP 개 기억한다 ----------
 # 편집기·AI 가 PUT ?merge=1&base=<판> 으로 보내면 그 판을 기준본으로 3-way 병합한다(deckmerge.py). 없으면(서버 재시작 등) 409 - 데이터는 잃지 않는다
+DECK_ROWS = {}  # 덱 목록(/api/decks)의 요약 줄 기억 - 파일 이름 → ((mtime_ns, 크기), 줄). api_get_decks 가 쓴다
 BASES = {}     # deck → OrderedDict(버전 → 문서)
 OPS_MAX = 2000  # 작업 저장 한 번의 작업 수 상한(편집기는 200 개가 넘으면 PUT 으로 보낸다)
 BASE_KEEP = 40
@@ -690,7 +691,14 @@ class H(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         if _is_poll(self.path):
             return  # 2초 폴링은 기록하지 않는다
-        sys.stderr.write("%s %s\n" % (self.log_date_time_string(), share.mask_path(fmt % args)))  # 공유 토큰 원문은 서버 로그에도 남기지 않는다
+        t0 = getattr(self, "_t0", None)
+        ms = int((time.perf_counter() - t0) * 1000) if t0 else 0
+        slow = " · %dms" % ms if ms >= 300 else ""  # 느린 요청만 걸린 시간을 덧붙인다(다음 성능 점검 때 로그로 센다)
+        sys.stderr.write("%s %s%s\n" % (self.log_date_time_string(), share.mask_path(fmt % args), slow))  # 공유 토큰 원문은 서버 로그에도 남기지 않는다
+
+    def parse_request(self):
+        self._t0 = time.perf_counter()  # 요청 줄을 읽은 때 - log_message 가 걸린 시간을 잰다
+        return super().parse_request()
 
     def send_response(self, code, message=None):
         self._status = code
@@ -1043,7 +1051,9 @@ class H(BaseHTTPRequestHandler):
         ctype = mimetypes.guess_type(str(p))[0] or "application/octet-stream"
         if ctype.startswith("text/") or ctype in ("application/javascript", "application/json"):
             ctype += "; charset=utf-8"
-        cacheable = not (parts and parts[0] == "studio")  # 엔진 화면 파일(HTML·JS·토큰)은 no-store, 그림·글꼴·산출물은 ETag 로 재검증(304) - 그림 많은 덱의 썸네일이 매번 다시 받지 않게
+        # 엔진 화면의 HTML · 토큰은 no-store. 그림·글꼴·산출물과 엔진의 스크립트 · 스타일(.js · .css)은 ETag 로 재검증(304) - 편집기를 열 때마다 스크립트 31개 1MB 를 다시 받지 않게.
+        # 재검증은 매번 하므로(max-age=0 · must-revalidate) 파일이 바뀌면 새로 고침만으로 반영되는 것은 전과 같다
+        cacheable = not (parts and parts[0] == "studio") or p.suffix.lower() in (".js", ".css")
         if cacheable:
             st = p.stat()
             etag = f'"{st.st_mtime_ns:x}-{st.st_size:x}"'
@@ -1309,16 +1319,34 @@ class H(BaseHTTPRequestHandler):
         out = []
         import deck_admin
         sd = deck_admin.start_deck()
+        seen = set()
         for f in sorted(DECKS.glob("*.json")):
             if f.name.endswith(".requests.json"):
                 continue
+            # 덱 파일을 매번 통째로 읽어 풀지 않는다 - (수정 시각, 크기)가 같으면 지난번에 만든 요약 줄을 다시 쓴다(덱 12개 5MB 를 요청마다 풀던 것 · 메모리가 모자랄 때 첫 호출이 수 초씩 걸렸다)
             try:
-                d = json.loads(f.read_text(encoding="utf-8"))
-                out.append({"id": f.stem, "title": d.get("title", f.stem), "slides": len(d.get("slides", [])),
-                            "updated": d.get("updated", ""), "version": ver(f), "start": f.stem == sd, "kind": d.get("kind") or "deck",
-                            **({"sheets": len(d.get("sheets") or [])} if d.get("kind") == "sheet" else {})})
-            except Exception as e:  # noqa: BLE001
-                out.append({"id": f.stem, "title": f"(읽기 오류: {e})", "slides": 0, "version": ver(f)})
+                st = f.stat()
+                key = (st.st_mtime_ns, st.st_size)
+            except OSError:
+                continue
+            seen.add(f.name)
+            hit = DECK_ROWS.get(f.name)
+            if hit and hit[0] == key:
+                row = dict(hit[1])
+            else:
+                try:
+                    d = json.loads(f.read_text(encoding="utf-8"))
+                    row = {"id": f.stem, "title": d.get("title", f.stem), "slides": len(d.get("slides", [])),
+                           "updated": d.get("updated", ""), "version": str(key[0]), "kind": d.get("kind") or "deck",
+                           **({"sheets": len(d.get("sheets") or [])} if d.get("kind") == "sheet" else {})}
+                    DECK_ROWS[f.name] = (key, dict(row))
+                except Exception as e:  # noqa: BLE001
+                    out.append({"id": f.stem, "title": f"(읽기 오류: {e})", "slides": 0, "version": ver(f)})
+                    continue
+            row["start"] = f.stem == sd
+            out.append(row)
+        for name in [n for n in DECK_ROWS if n not in seen]:  # 지워진 덱의 줄은 버린다
+            DECK_ROWS.pop(name, None)
         self.send_json(out)
 
     def api_get_deck(self, i, q):
