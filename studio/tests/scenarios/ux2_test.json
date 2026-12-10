@@ -7,11 +7,11 @@
    "steps": [
     {
      "name": "Ctrl+H → 찾기/바꾸기 창 · '효과' 2곳(글자·상자)",
-     "js": "document.dispatchEvent(new KeyboardEvent('keydown',{key:'h',ctrlKey:true,bubbles:true})); const q=await until(()=>document.querySelector('#findDlg .fq'), 3000); if(!q) return 'no dialog'; q.value='효과'; q.dispatchEvent(new Event('input',{bubbles:true})); await new Promise(r=>setTimeout(r,200)); const n=document.querySelectorAll('#findDlg .it').length; return n>=1 && document.querySelector('#findDlg .fcnt').textContent.includes('곳') ? true : 'hits='+n"
+     "js": "document.dispatchEvent(new KeyboardEvent('keydown',{key:'h',ctrlKey:true,bubbles:true})); const q=await until(()=>document.querySelector('#fbFind'), 3000); if(!q) return 'no dialog'; q.value='효과'; q.dispatchEvent(new Event('input',{bubbles:true})); q.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true})); await new Promise(r=>setTimeout(r,200)); const m=document.querySelector('#fbMsg').textContent.trim(); return /^1 \\/ [1-9]\\d*$/.test(m) ? true : 'msg='+m"
     },
     {
      "name": "  모두 바꾸기 '효과' → '효능' · 요소 글 바뀜 · Ctrl+Z 되돌림",
-     "js": "document.querySelector('#findDlg .fw').value='효능'; document.querySelector('#findDlg [data-fa=\"all\"]').click(); await new Promise(r=>setTimeout(r,300)); const changed=[...document.querySelectorAll('#host .rs-el .rs-p')].some(p=>p.textContent.includes('효능')); document.querySelector('#findDlg [data-fa=\"close\"]').click(); document.dispatchEvent(new KeyboardEvent('keydown',{key:'z',ctrlKey:true,bubbles:true})); await new Promise(r=>setTimeout(r,300)); const back=[...document.querySelectorAll('#host .rs-el .rs-p')].some(p=>p.textContent.includes('효과')); return changed && back && !document.querySelector('#findDlg') ? true : 'changed='+changed+' back='+back"
+     "js": "document.querySelector('#fbRep').value='효능'; document.querySelector('#fbAll').click(); await new Promise(r=>setTimeout(r,300)); const changed=[...document.querySelectorAll('#host .rs-el .rs-p')].some(p=>p.textContent.includes('효능')); document.querySelector('#fbClose').click(); document.dispatchEvent(new KeyboardEvent('keydown',{key:'z',ctrlKey:true,bubbles:true})); await new Promise(r=>setTimeout(r,300)); const back=[...document.querySelectorAll('#host .rs-el .rs-p')].some(p=>p.textContent.includes('효과')); return changed && back && (!document.querySelector('#findBox')||document.querySelector('#findBox').hidden) ? true : 'changed='+changed+' back='+back"
     },
     {
      "name": "서식 복사: e01(글자) 선택 → 🖌 → e02 클릭 → 크기 22 로 바뀜",

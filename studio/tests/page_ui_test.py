@@ -391,16 +391,16 @@ def fmt_steps():
                       "E.ed.select({id:'f3',off:1});document.querySelector('[data-act=link]').click();await new Promise(r=>setTimeout(r,120));const t2=document.querySelector('#toast').textContent;"
                       "return /http/.test(t1)&&still&&gone&&/먼저 고르세요/.test(t2) || JSON.stringify({t1,still,gone,t2});"),
         step("찾기 - '문단' 다음 2번 → '2 / n' · 그 자리 선택 / 바꾸기 1건 → 그 자리만 '단락'(굵은 글 안이면 굵게 유지)",
-             H + B_ + "document.querySelector('[data-act=find]').click();await until(async()=>getComputedStyle(document.querySelector('#findBar')).display!=='none',2000);const f=document.querySelector('#fdFind');f.value='문단';f.dispatchEvent(new Event('input',{bubbles:true}));"
-                      "document.querySelector('#fdNext').click();document.querySelector('#fdNext').click();await new Promise(r=>setTimeout(r,120));const info=document.querySelector('#fdInfo').textContent;const sel=E.ed.selection();"
-                      "document.querySelector('#fdRepl').value='단락';document.querySelector('#fdOne').click();await new Promise(r=>setTimeout(r,150));const f2=blk('f2').runs;"
+             H + B_ + "document.querySelector('[data-act=find]').click();await until(async()=>getComputedStyle(document.querySelector('#findBox')).display!=='none',2000);const f=document.querySelector('#fbFind');f.value='문단';f.dispatchEvent(new Event('input',{bubbles:true}));"
+                      "document.querySelector('#fbNext').click();document.querySelector('#fbNext').click();await new Promise(r=>setTimeout(r,120));const info=document.querySelector('#fbMsg').textContent;const sel=E.ed.selection();"
+                      "document.querySelector('#fbRep').value='단락';document.querySelector('#fbOne').click();await new Promise(r=>setTimeout(r,150));const f2=blk('f2').runs;"
                       "return /^2 \\/ \\d+$/.test(info)&&sel&&sel.f.id==='f2'&&tx(blk('f2'))==='둘째 단락 끝'&&f2.some(x=>x.b&&x.t==='단락')&&tx(blk('f1'))==='첫 문단 글' || JSON.stringify({info,sel,f1:tx(blk('f1')),f2});"),
-        step("찾기 - 모두 바꾸기 → 본문+표 칸 수 합계 · 실행 취소 1번에 모두 되돌아감 · Esc 로 닫힘",
-             H + B_ + "const f=document.querySelector('#fdFind');f.value='문단';f.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('#fdRepl').value='段';const u0=S.undo.length;document.querySelector('#fdAll').click();await new Promise(r=>setTimeout(r,150));"
-                      "const info=document.querySelector('#fdInfo').textContent;const cell=blk('ft').rows[0].cells[0].blocks[0].runs.map(r=>r.t).join('');const after=[tx(blk('f1')),tx(blk('f3')),cell];E.undo();await new Promise(r=>setTimeout(r,150));"
-                      "const back=[tx(blk('f1')),tx(blk('f3')),blk('ft').rows[0].cells[0].blocks[0].runs.map(r=>r.t).join('')];document.querySelector('#fdFind').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));await new Promise(r=>setTimeout(r,100));"
-                      "const closed=getComputedStyle(document.querySelector('#findBar')).display==='none';"
-                      "return /^3곳 바꿈$/.test(info)&&after.join('|')==='첫 段 글|셋째 段|칸 段'&&back.join('|')==='첫 문단 글|셋째 문단|칸 문단'&&closed || JSON.stringify({info,after,back,closed,u0,u:S.undo.length});"),
+        step("찾기 - 모두 바꾸기 → 본문+표 칸 수 합계('3곳을 바꿨습니다') · 실행 취소 1번에 모두 되돌아감 · Esc 로 닫힘",
+             H + B_ + "const f=document.querySelector('#fbFind');f.value='문단';f.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('#fbRep').value='段';const u0=S.undo.length;document.querySelector('#fbAll').click();await new Promise(r=>setTimeout(r,150));"
+                      "const info=document.querySelector('#fbMsg').textContent;const cell=blk('ft').rows[0].cells[0].blocks[0].runs.map(r=>r.t).join('');const after=[tx(blk('f1')),tx(blk('f3')),cell];E.undo();await new Promise(r=>setTimeout(r,150));"
+                      "const back=[tx(blk('f1')),tx(blk('f3')),blk('ft').rows[0].cells[0].blocks[0].runs.map(r=>r.t).join('')];document.querySelector('#fbFind').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));await new Promise(r=>setTimeout(r,100));"
+                      "const closed=getComputedStyle(document.querySelector('#findBox')).display==='none';"
+                      "return /^3곳을 바꿨습니다$/.test(info)&&after.join('|')==='첫 段 글|셋째 段|칸 段'&&back.join('|')==='첫 문단 글|셋째 문단|칸 문단'&&closed || JSON.stringify({info,after,back,closed,u0,u:S.undo.length});"),
     ]
 
 
@@ -572,6 +572,10 @@ OBJ_J = ("const tick=(ms)=>new Promise(r=>setTimeout(r,ms||200));const shape=asy
      "const b=[...document.querySelectorAll('.menu button')].find(x=>x.textContent.includes(label));if(!b)throw new Error('메뉴 없음 '+label);b.click();await tick(200);};"
      "const drag=async(target,dx,dy)=>{const r=target.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;target.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,cancelable:true,button:0,clientX:cx,clientY:cy}));"
      "window.dispatchEvent(new PointerEvent('pointermove',{clientX:cx+dx/2,clientY:cy+dy/2}));window.dispatchEvent(new PointerEvent('pointermove',{clientX:cx+dx,clientY:cy+dy}));window.dispatchEvent(new PointerEvent('pointerup',{}));await tick(250);};")
+LINE_J = ("const LE=(o)=>NexaObjects.lineEnds(o);const nr=(a,b)=>Math.abs(a-b)<0.3;const hd=(k,n)=>oe(k).querySelector('[data-nxh=\"'+n+'\"]');"
+          "const pick=async(k)=>{const t=oe(k);if(t.classList.contains('sel'))return;const r=t.getBoundingClientRect();t.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,cancelable:true,button:0,clientX:r.left+r.width/2,clientY:r.top+r.height/2}));window.dispatchEvent(new PointerEvent('pointerup',{}));await tick(250);};"
+          "const dragK=async(target,dx,dy,m)=>{const r=target.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,M=m||{};target.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,cancelable:true,button:0,clientX:cx,clientY:cy,...M}));"
+          "window.dispatchEvent(new PointerEvent('pointermove',{clientX:cx+dx/2,clientY:cy+dy/2,...M}));window.dispatchEvent(new PointerEvent('pointermove',{clientX:cx+dx,clientY:cy+dy,...M}));window.dispatchEvent(new PointerEvent('pointerup',{...M}));await tick(300);};")
 OBJ_PROBE = [
     ("타원 넣기 - 문서에 개체 1 · 첫 문단에 매임 · 화면 자리 = x·y(mm) · 고른 상태",
      "await tick(400); E.ed.focus(); E.ed.select({id:bid(0),off:0}); await shape('타원'); const o=O()[0], oel=oe(0), g=geo(), r=oel.getBoundingClientRect();"
@@ -597,6 +601,20 @@ OBJ_PROBE = [
     ("화살표·중괄호 넣기 - 선 도형은 높이 0 · 화살촉 · 중괄호 path",
      "E.ed.focus(); E.ed.select({id:bid(0),off:0}); await shape('화살표'); E.ed.focus(); E.ed.select({id:bid(0),off:0}); await shape('중괄호 {'); const a=O()[2], c=O()[3];"
      "return a.shape==='arrow'&&a.h===0&&!!oe(2).querySelector('polygon')&&c.shape==='brace-l'&&!!oe(3).querySelector('path')||JSON.stringify([a,c])"),
+    # 선 끝점(ae45e4f · PG-112) - 손잡이 p1 · p2(p2 에 .pg-obj-h 유지) · 끝점 끌기는 반대쪽 끝 제자리 · 1mm 격자(Ctrl 풀기) · Shift 15° · flip · 머리 바뀜 · 실행 취소 한 단계
+    ("선 끝점 ① 화살표를 고르면 손잡이 p1 · p2(p2 = .pg-obj-h) · p1 을 Ctrl 로 +5,+3mm → 끝(p2) 제자리 · 시작만 옮겨짐 · 실행 취소 한 번에 제자리",
+     LINE_J + "await pick(2); const h1=hd(2,'p1'), h2=hd(2,'p2'); if(!h1||!h2) return 'no p1/p2 '+oe(2).outerHTML.slice(0,300); const o=O()[2], e0=LE(o); await dragK(h1,5*geo().mm,3*geo().mm,{ctrlKey:true}); const p=O()[2], e1=LE(p); E.undo(); await tick(300); const b=O()[2];"
+     "return h2.classList.contains('pg-obj-h')&&nr(e1.x2,e0.x2)&&nr(e1.y2,e0.y2)&&nr(e1.x1,e0.x1+5)&&nr(e1.y1,e0.y1+3)&&JSON.stringify(b)===JSON.stringify(o)||JSON.stringify({e0,e1,o,p,b})"),
+    ("  ② p2 를 시작보다 위로(Ctrl 0,-10mm) → flip true · 요소에 .nx-flip · 끝이 끈 자리 · 실행 취소",
+     LINE_J + "await pick(2); const o=O()[2], e0=LE(o); await dragK(hd(2,'p2'),0,-10*geo().mm,{ctrlKey:true}); const p=O()[2], e1=LE(p), cls=oe(2).classList.contains('nx-flip'); E.undo(); await tick(300); const b=O()[2];"
+     "return !!p.flip&&cls&&nr(e1.x1,e0.x1)&&nr(e1.y1,e0.y1)&&nr(e1.y2,e0.y2-10)&&nr(e1.x2,e0.x2)&&!b.flip||JSON.stringify({o,p,cls,b})"),
+    ("  ③ p2 를 시작 왼쪽으로(Ctrl -(w+10)mm) → 두 끝이 바뀜 = 머리 head 'start' · x = 새 왼쪽 끝 · 실행 취소 → 머리 그대로",
+     LINE_J + "await pick(2); const o=O()[2], e0=LE(o); await dragK(hd(2,'p2'),-(o.w+10)*geo().mm,0,{ctrlKey:true}); const p=O()[2]; E.undo(); await tick(300); const b=O()[2];"
+     "return p.head==='start'&&nr(p.x,e0.x1-10)&&nr(p.w,10)&&(b.head||'end')===(o.head||'end')&&nr(b.x,o.x)||JSON.stringify({o,p,b})"),
+    ("  ④ Shift 로 p2 를 +10,+4mm → 각도가 15° 단위 · ⑤ Ctrl 없이 끈 끝은 1mm 격자(Shift 없이 +3.4,+2.6mm → 끝 좌표가 정수 mm) · 실행 취소",
+     LINE_J + "await pick(2); const o=O()[2]; await dragK(hd(2,'p2'),10*geo().mm,4*geo().mm,{shiftKey:true}); const e1=LE(O()[2]), ang=Math.atan2(e1.y2-e1.y1,e1.x2-e1.x1)*180/Math.PI; E.undo(); await tick(300); await pick(2);"
+     "await dragK(hd(2,'p2'),3.4*geo().mm,2.6*geo().mm,{}); const e2=LE(O()[2]); E.undo(); await tick(300); const b=O()[2]; const g=(v)=>Math.abs(v-Math.round(v))<0.05;"
+     "return Math.abs(ang/15-Math.round(ang/15))<0.02&&Math.abs(ang)>1&&g(e2.x2)&&g(e2.y2)&&JSON.stringify(b)===JSON.stringify(o)||JSON.stringify({ang,e1,e2,o,b})"),
     ("저장 - 서버 문서에 개체 4개(형식 검사 통과)",
      "await idle(); const d=await srv(S.id); return d.objects.length===4&&d.objects[1].blocks[0].runs[0].t==='상자 글'&&document.querySelector('#status').textContent==='저장됨'||JSON.stringify([d.objects,document.querySelector('#status').textContent])"),
     ("Delete - 고른 개체를 지운다 · 실행 취소로 돌아온다",
@@ -3442,7 +3460,7 @@ def imgrun_steps():
         step("글자처럼 ⑥-3 그림 투명도(ee68a60): 글 앞으로 → 속성 투명도 60 → opacity 0.4 · img opacity 0.4 → 다시 글자처럼(투명도 버림 · 저장됨)",
              IRW + 'const anc=q(\'#ed .nt-img\').closest(\'[data-id]\').dataset.id; await pickRun(anc); const e1=await ck(\'[data-pr-place=front]\'); await w(600); const O=()=>(S.deck.objects||[]).find(o=>o.type===\'image\'); const box=()=>q(\'.pg-obj.image\'); const pickC=async()=>{ const b=box(), im=b.querySelector(\'img\')||b, r=im.getBoundingClientRect(); im.dispatchEvent(new PointerEvent(\'pointerdown\',{bubbles:true,button:0,clientX:(r.left+r.right)/2,clientY:(r.top+r.bottom)/2,pointerId:1})); window.dispatchEvent(new PointerEvent(\'pointerup\',{bubbles:true,pointerId:1})); await w(400); }; await pickC(); const oi=q(\'#sp-props [data-pn="opacity"]\'); if(!oi) return \'no opacity input\'; oi.value=\'60\'; oi.dispatchEvent(new Event(\'change\',{bubbles:true})); await w(400); const o1={op:O().opacity, img:(box().querySelector(\'img\')||{style:{}}).style.opacity}; await pickC(); const e2=await ck(\'[data-po-place=char]\'); await w(600); const back={obj:(S.deck.objects||[]).filter(o=>o.type===\'image\').length, run:!!q(\'#ed .nt-img\'), op:JSON.stringify(S.deck.blocks).includes(\'opacity\')}; await E.save(); await w(800); for(const t0=Date.now();q(\'#status\').textContent!==\'저장됨\'&&Date.now()-t0<30000;) await w(250); const st=q(\'#status\').textContent; return (!e1&&o1.op===0.4&&o1.img===\'0.4\'&&!e2&&back.obj===0&&back.run&&!back.op&&st===\'저장됨\')||J({e1,o1,e2,back,st});'),
         step("글자처럼 ⑦ 찾아 바꾸기(모두 바꾸기) - 그림 조각이 든 문단의 글을 바꿔도 그림은 그대로 하나(자리도 글 사이 그대로)",
-             IRW + "const src=S.deck.blocks.flatMap(b=>b.runs||[]).find(r=>r.img).img.src; const id='rp1'; S.deck.blocks=[...S.deck.blocks.slice(0,1),{id,type:'p',runs:[{t:'그림 앞 글 '},{t:T.OBJ,img:{src,w:15,h:8}},{t:' 그림 앞 뒤 글'}]},...S.deck.blocks.slice(1)]; E.ed.refresh(); await w(500); const before=T.text(blk(id).runs); q('#fdFind').value='그림 앞'; q('#fdRepl').value='그림앞'; q('#fdAll').click(); await w(600); const r=blk(id).runs, t=T.text(r); "
+             IRW + "const src=S.deck.blocks.flatMap(b=>b.runs||[]).find(r=>r.img).img.src; const id='rp1'; S.deck.blocks=[...S.deck.blocks.slice(0,1),{id,type:'p',runs:[{t:'그림 앞 글 '},{t:T.OBJ,img:{src,w:15,h:8}},{t:' 그림 앞 뒤 글'}]},...S.deck.blocks.slice(1)]; E.ed.refresh(); await w(500); if(!q('#fbFind')||q('#findBox').hidden){ q('[data-act=find]').click(); await w(300); } const before=T.text(blk(id).runs); q('#fbFind').value='그림 앞'; q('#fbRep').value='그림앞'; q('#fbAll').click(); await w(600); const r=blk(id).runs, t=T.text(r); "
                    "return (nImg(r)===1&&t.indexOf('그림 앞')<0&&t.split('그림앞').join('그림 앞')===before&&imgOff(r)===before.indexOf(T.OBJ)-1&&T.length(r)===domLen(id))||J({before:before.replace(T.OBJ,'□'),t:t.replace(T.OBJ,'□'),n:nImg(r)});"),
         step("글자처럼 ⑧ 인쇄 사본(beforeprint)에도 줄 안 그림 - 사본의 .nt-img img 수 = 화면의 수 · afterprint 뒤 사본 없음",
              IRW + "const n0=qa('#ed .nt-img img').length; window.dispatchEvent(new Event('beforeprint')); await w(800); const n1=qa('#printPages .nt-img img').length, pp=qa('#printPages .pg-printpage').length; window.dispatchEvent(new Event('afterprint')); await w(600); "
