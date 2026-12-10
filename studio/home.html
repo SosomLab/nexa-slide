@@ -257,6 +257,7 @@
 <script src="i18n/en.js"></script>
 <script src="i18n.js"></script>
 <script src="menu.js"></script>
+<script src="wsession.js"></script><!-- 접속 프로필 고르기 칸(NexaSession.profiles - 편집기와 같은 것) -->
 <script src="nexa-dialog.js"></script><!-- 확인·입력 대화 상자 공용(편집기와 같은 것) -->
 <script src="lightbox.js"></script>
 <script src="render.js"></script>
@@ -553,7 +554,7 @@
 <!-- 웹 AI 세션 시작 -->
 <div class="modal-back" id="sessModal"><div class="modal" style="width:min(560px,100%)">
   <div class="mh"><h3>웹 세션 시작 — <span id="sessTitle"></span></h3><button type="button" class="ib" data-close>✕</button></div>
-  <div class="mb"><p class="hint" style="margin-top:0">서버가 이 작업 공간에서 AI 를 턴마다 실행해 편집기 요청을 처리합니다. 쓰기 범위는 그 작업 공간 폴더뿐이며 <code>nexa.py</code> 명령만 허용됩니다.</p><div id="sessBody"></div><div id="sessErr"></div></div>
+  <div class="mb"><p class="hint" style="margin-top:0">서버가 이 작업 공간에서 AI 를 턴마다 실행해 편집기 요청을 처리합니다. 어디까지 열지는 아래 접속 프로필로 고릅니다.</p><div id="sessBody"></div><div id="sessErr"></div></div>
   <div class="mf"><button type="button" class="chip" data-close>취소</button><button type="button" class="chip primary" id="sessGo">시작</button></div>
 </div></div>
 <!-- 세션 권한 - 웹 세션에 열 수 있는 추가 읽기 폴더 · 도구 등록(관리자) -->
@@ -1441,8 +1442,6 @@
       : s.kind === "manual" ? `<button type="button" class="svc stop" data-sess="stop" data-path="${esc(r.path)}" title="터미널 세션(watch_requests)의 요청 감시를 끝냅니다 - 그 뒤 웹 세션을 시작할 수 있다">${icon("stop", 14)}끊기</button>` : `<button type="button" class="svc" data-sess="start" data-path="${esc(r.path)}" data-title="${esc(r.title || "")}" data-agent="${esc((s.defaults || {}).agent || "")}" data-model="${esc((s.defaults || {}).model || "")}" title="웹 세션 시작(서버가 꺼져 있으면 먼저 띄움)">${icon("play", 14)}세션 시작</button>`;
     return `<div class="rm" style="margin-top:3px;font-size:12px">${btn}<span class="rdesc">${info}</span></div>`;
   }
-  const GRANTS = [["git", "git 기록", "add·commit·branch·switch·merge·stash·tag"], ["push", "push", "git push·pull·fetch - 원격으로 보냄"], ["root", "저장소 루트 접근", "작업 공간을 품은 저장소 루트의 문서(작업일지·README·docs) 읽기·쓰기"],
-    ["sources", "추가 읽기 폴더", "관리자가 이 작업 공간에 등록한 폴더(원본 문서 등)를 읽기 전용으로 - 민감한 파일이 있는지 확인하고 켠다"], ["tools", "도구 실행", "관리자가 등록한 작업 공간 도구를 nexa.py tool <이름> 으로 실행 - 도구는 세션의 제한 밖에서 돈다"]];
   // 세션 시작 창 - 에이전트·모델(전역 probe + 작업 공간 기본) · 작업 공간 기본으로 저장
   let sessTarget = null;
   async function openSessModal(path, title, agentDef, modelDef) {
@@ -1460,15 +1459,9 @@
       <label class="f">모델 <span class="hint">(기본 ${esc(model)}${modelDef ? " — 작업 공간" : ` — ${esc(d.sources.model)}`})</span></label>
       <select id="smModel">${models(cur)}</select><input type="text" id="smModelText" placeholder="모델 ID 직접 입력" style="display:none;margin-top:6px">
       <label class="f" id="sessSaveRow" style="display:flex;align-items:center;gap:8px;font-weight:400;margin-top:10px"><input type="checkbox" id="smSave" style="margin:0"> 이 작업 공간 기본으로 저장 <select id="smSaveAs" style="font-size:12px"><option value="local">이 PC 만</option><option value="shared">공유(nexa-slide.json)</option></select></label>
-      ${d.allowWeb && !(path && path.engine) ? `<label class="f" style="display:flex;align-items:center;gap:8px;font-weight:400;margin-top:6px"><input type="checkbox" id="smWeb" style="margin:0" ${d.canAllowWeb ? "" : "disabled"}> 이 세션에 웹 검색 허용(WebSearch·WebFetch) ${d.canAllowWeb ? "" : '<span class="hint">- 관리자만</span>'}</label>
-      <div class="warn" id="smWebWarn" style="display:none;font-size:12px">이 세션이 외부 웹을 검색·열람합니다 - 작업 내용·요청 내용이 검색어·URL 로 외부에 전달될 수 있습니다(claude 만, 실행 중 세션은 다시 시작해야 바뀜).</div>` : ""}
+      ${path && path.engine ? "" : NexaSession.profiles.html(d, "smProfile")}
       <div class="hint">한도: 유휴 ${esc(String(d.limits.sessionIdleMinutes))}분 · 턴 ${esc(String(d.limits.sessionTurnMinutes))}분 · 동시 ${esc(String(d.limits.sessionMax))}. 서버가 꺼져 있으면 먼저 띄웁니다.</div>`;
-    if ($("#smWeb")) $("#smWeb").onchange = () => { $("#smWebWarn").style.display = $("#smWeb").checked ? "" : "none"; };
-    if (!(path && path.engine)) {  // git·push·저장소 루트 - 전역이 켜진 것만(관리자만 체크)
-      const av = GRANTS.filter(([k]) => (d.grants || {})[k]);
-      if (av.length) $("#sessBody").insertAdjacentHTML("beforeend", `<div id="smGrants" style="margin-top:6px">${av.map(([k, l, h]) => `<label class="f" style="display:flex;align-items:center;gap:8px;font-weight:400;margin-top:2px"><input type="checkbox" data-grant="${k}" style="margin:0" ${d.canGrant ? "" : "disabled"}> 이 세션에 ${l} 허용 <span class="hint">- ${h}${d.canGrant ? "" : " · 관리자만"}</span></label>`).join("")}</div>`);
-      $$("#smGrants [data-grant]").forEach((c) => (c.onchange = () => { if (c.dataset.grant === "push" && c.checked) { const g = $("#smGrants [data-grant=git]"); if (g) g.checked = true; } }));
-    }
+    if (!(path && path.engine)) NexaSession.profiles.bind($("#sessBody"), "smProfile", $("#smAgent"));
     $("#sessSaveRow").style.display = path && path.engine ? "none" : "";  // 엔진 세션은 작업 공간 기본 저장이 없다(sessBody 를 그린 뒤에 있어야 한다 - 그 전엔 null)
     $("#smAgent").onchange = () => { const n = $("#smAgent").value; $("#smModel").innerHTML = models(n); $("#smHint").textContent = d.agents[n].hint || ""; };
     $("#smModel").onchange = () => { const c = $("#smModel").value === "__custom"; $("#smModelText").style.display = c ? "" : "none"; if (c) $("#smModelText").focus(); };  // 입력란은 선택 상자 아래 한 줄(같은 줄이면 둘 다 width:100% 라 입력란이 찌그러진다)
@@ -1481,8 +1474,7 @@
     const body = engine ? { action: "start", agent: $("#smAgent").value, model }
       : { action: "session", op: "start", path: sessTarget, agent: $("#smAgent").value, model };
     if (!engine && $("#smSave").checked) body.saveAs = $("#smSaveAs").value;
-    if ($("#smWeb") && $("#smWeb").checked) body.allowWeb = true;
-    const gr = $$("#smGrants [data-grant]").filter((c) => c.checked).map((c) => c.dataset.grant); if (gr.length) body.grants = gr;
+    const profile = engine ? "" : NexaSession.profiles.value($("#sessBody"), "smProfile"); if (profile) body.profile = profile;
     $("#sessErr").innerHTML = ""; $("#sessGo").disabled = true; $("#sessGo").textContent = "시작 중...";
     busy(true, engine ? "엔진 worktree 를 확인하고 세션을 시작하는 중..." : "서버를 확인하고 세션을 시작하는 중...");
     const r = await post(engine ? "/api/engine/session" : "/api/project", body);
@@ -1492,7 +1484,7 @@
       $("#sessErr").innerHTML = `<div class="warn" style="margin-top:10px">${esc(msg)}${/action = /.test(msg) ? "<br>허브 서버가 옛 판입니다 - 운영자가 <code>service.py restart</code> 로 새 판을 올려야 합니다." : ""}${r.data.log ? `<pre class="log">${esc(r.data.log)}</pre>` : ""}</div>`;
       return;
     }
-    closeModals(); toast(`${engine ? "엔진 개발 세션" : "웹 세션"} 시작 - ${body.agent} · ${model}${body.allowWeb ? " · 웹 허용" : ""}${(body.grants || []).map((g) => " · " + g).join("")}`); await load();
+    closeModals(); toast(`${engine ? "엔진 개발 세션" : "웹 세션"} 시작 - ${body.agent} · ${model}${body.profile ? " · " + NexaSession.profiles.label(body.profile) : ""}`); await load();
   };
   $("#rFind").addEventListener("input", renderRecent);
   $("#recent").addEventListener("click", async (e) => {
