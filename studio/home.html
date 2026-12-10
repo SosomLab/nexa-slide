@@ -257,6 +257,7 @@
 <script src="i18n/en.js"></script>
 <script src="i18n.js"></script>
 <script src="menu.js"></script>
+<script src="wsession.js"></script><!-- 접속 프로필 고르기 칸(NexaSession.profiles - 편집기와 같은 것) -->
 <script src="nexa-dialog.js"></script><!-- 확인·입력 대화 상자 공용(편집기와 같은 것) -->
 <script src="lightbox.js"></script>
 <script src="render.js"></script>
@@ -536,15 +537,9 @@
         <div><label class="f" for="sgMaxTurns">턴당 도구 반복</label><input type="text" id="sgMaxTurns" placeholder="40"></div>
         <div><label class="f" for="sgBudget">예산 ($)</label><input type="text" id="sgBudget" placeholder="없음"></div>
       </div>
-      <label class="f" style="display:flex;align-items:center;gap:8px;font-weight:400;margin-top:10px"><input type="checkbox" id="sgAllowWeb" style="margin:0"> 웹 검색 허용(WebSearch·WebFetch) - 세션 시작 창에서 세션마다 켠다</label>
-      <div class="warn" id="sgAllowWebWarn" style="display:none;font-size:12px">켜면 그 세션이 외부 웹을 검색·열람합니다. 작업 내용·요청 내용이 검색어·요청 URL 로 외부에 전달될 수 있습니다. 턴 로그에 요청한 URL 이 남습니다.</div>
-      <label class="f" style="display:flex;align-items:center;gap:8px;font-weight:400"><input type="checkbox" id="sgAllowGit" style="margin:0"> git 기록 허용(add·commit·branch·switch·merge·stash·tag)</label>
-      <label class="f" style="display:flex;align-items:center;gap:8px;font-weight:400"><input type="checkbox" id="sgAllowPush" style="margin:0"> push 허용(git push·pull·fetch - git 기록을 함께 켬)</label>
-      <label class="f" style="display:flex;align-items:center;gap:8px;font-weight:400"><input type="checkbox" id="sgRepoRoot" style="margin:0"> 저장소 루트 접근(작업 공간을 품은 저장소의 문서 읽기·쓰기)</label>
-      <label class="f" style="display:flex;align-items:center;gap:8px;font-weight:400"><input type="checkbox" id="sgAllowSources" style="margin:0"> 추가 읽기 폴더 허용(작업 공간마다 관리자가 등록한 폴더를 읽기 전용으로)</label>
-      <label class="f" style="display:flex;align-items:center;gap:8px;font-weight:400"><input type="checkbox" id="sgAllowTools" style="margin:0"> 도구 실행 허용(작업 공간마다 관리자가 등록한 도구를 nexa.py tool 로)</label>
-      <div class="warn" id="sgSrcWarn" style="display:none;font-size:12px">세션 시작 창에서 세션마다 켭니다. 폴더·도구는 작업 공간 카드의 🔑 단추로 등록합니다(터미널: python nexa.py session_grants …). 추가 읽기 폴더의 내용은 AI 서비스로 전달될 수 있으니 접속 정보·개인 정보가 든 폴더는 등록 전에 확인하세요. 등록된 도구는 세션의 권한 제한 밖에서 실행됩니다(파일이 등록 때와 달라지면 거절). 실행은 접근 로그에 남습니다.</div>
-      <div class="warn" id="sgGitWarn" style="display:none;font-size:12px">세션 시작 창에서 세션마다 켭니다. git 기록은 이 PC 의 git 사용자로 커밋하고, push 는 이 PC 의 자격 증명으로 원격에 보냅니다. 강제 push·reset --hard·clean·rebase·config·remote·git -C 는 켜도 막혀 있습니다. 작업 공간 설정에 false 를 두면 그 작업 공간에서는 꺼집니다.</div>
+      <label class="f" style="margin-top:10px">웹 세션 접속 프로필 - 고를 수 있는 가장 넓은 것</label>
+      <select id="sgProfileMax"><option value="workspace">작업 공간만 - 작업 공간 폴더 안 · 덱 수정</option><option value="project">프로젝트까지 - 저장소 전체 · 웹 검색 · 커밋·push · 등록 도구</option><option value="all">전체까지 - PC 전체 읽기(쓰기는 저장소 안)</option></select>
+      <div class="warn" id="sgProfileWarn" style="display:none;font-size:12px">프로젝트·전체 프로필은 관리자(또는 이 PC 직접 접속)만 세션 시작 창에서 고릅니다. 웹 검색·push 로 작업 내용이 외부에 전달될 수 있고, 커밋·push 는 이 PC 의 git 사용자·자격 증명으로 나갑니다. 강제 push·reset --hard·clean·rebase·config·remote 는 어느 프로필에서도 막혀 있습니다. 읽기 폴더·도구는 작업 공간 카드의 🔑 단추로 등록합니다.</div>
       <div class="hint" id="sgProbe" style="margin-top:8px"></div>
     </div>
   </div>
@@ -553,7 +548,7 @@
 <!-- 웹 AI 세션 시작 -->
 <div class="modal-back" id="sessModal"><div class="modal" style="width:min(560px,100%)">
   <div class="mh"><h3>웹 세션 시작 — <span id="sessTitle"></span></h3><button type="button" class="ib" data-close>✕</button></div>
-  <div class="mb"><p class="hint" style="margin-top:0">서버가 이 작업 공간에서 AI 를 턴마다 실행해 편집기 요청을 처리합니다. 쓰기 범위는 그 작업 공간 폴더뿐이며 <code>nexa.py</code> 명령만 허용됩니다.</p><div id="sessBody"></div><div id="sessErr"></div></div>
+  <div class="mb"><p class="hint" style="margin-top:0">서버가 이 작업 공간에서 AI 를 턴마다 실행해 편집기 요청을 처리합니다. 어디까지 열지는 아래 접속 프로필로 고릅니다.</p><div id="sessBody"></div><div id="sessErr"></div></div>
   <div class="mf"><button type="button" class="chip" data-close>취소</button><button type="button" class="chip primary" id="sessGo">시작</button></div>
 </div></div>
 <!-- 세션 권한 - 웹 세션에 열 수 있는 추가 읽기 폴더 · 도구 등록(관리자) -->
@@ -1441,8 +1436,6 @@
       : s.kind === "manual" ? `<button type="button" class="svc stop" data-sess="stop" data-path="${esc(r.path)}" title="터미널 세션(watch_requests)의 요청 감시를 끝냅니다 - 그 뒤 웹 세션을 시작할 수 있다">${icon("stop", 14)}끊기</button>` : `<button type="button" class="svc" data-sess="start" data-path="${esc(r.path)}" data-title="${esc(r.title || "")}" data-agent="${esc((s.defaults || {}).agent || "")}" data-model="${esc((s.defaults || {}).model || "")}" title="웹 세션 시작(서버가 꺼져 있으면 먼저 띄움)">${icon("play", 14)}세션 시작</button>`;
     return `<div class="rm" style="margin-top:3px;font-size:12px">${btn}<span class="rdesc">${info}</span></div>`;
   }
-  const GRANTS = [["git", "git 기록", "add·commit·branch·switch·merge·stash·tag"], ["push", "push", "git push·pull·fetch - 원격으로 보냄"], ["root", "저장소 루트 접근", "작업 공간을 품은 저장소 루트의 문서(작업일지·README·docs) 읽기·쓰기"],
-    ["sources", "추가 읽기 폴더", "관리자가 이 작업 공간에 등록한 폴더(원본 문서 등)를 읽기 전용으로 - 민감한 파일이 있는지 확인하고 켠다"], ["tools", "도구 실행", "관리자가 등록한 작업 공간 도구를 nexa.py tool <이름> 으로 실행 - 도구는 세션의 제한 밖에서 돈다"]];
   // 세션 시작 창 - 에이전트·모델(전역 probe + 작업 공간 기본) · 작업 공간 기본으로 저장
   let sessTarget = null;
   async function openSessModal(path, title, agentDef, modelDef) {
@@ -1460,15 +1453,9 @@
       <label class="f">모델 <span class="hint">(기본 ${esc(model)}${modelDef ? " — 작업 공간" : ` — ${esc(d.sources.model)}`})</span></label>
       <select id="smModel">${models(cur)}</select><input type="text" id="smModelText" placeholder="모델 ID 직접 입력" style="display:none;margin-top:6px">
       <label class="f" id="sessSaveRow" style="display:flex;align-items:center;gap:8px;font-weight:400;margin-top:10px"><input type="checkbox" id="smSave" style="margin:0"> 이 작업 공간 기본으로 저장 <select id="smSaveAs" style="font-size:12px"><option value="local">이 PC 만</option><option value="shared">공유(nexa-slide.json)</option></select></label>
-      ${d.allowWeb && !(path && path.engine) ? `<label class="f" style="display:flex;align-items:center;gap:8px;font-weight:400;margin-top:6px"><input type="checkbox" id="smWeb" style="margin:0" ${d.canAllowWeb ? "" : "disabled"}> 이 세션에 웹 검색 허용(WebSearch·WebFetch) ${d.canAllowWeb ? "" : '<span class="hint">- 관리자만</span>'}</label>
-      <div class="warn" id="smWebWarn" style="display:none;font-size:12px">이 세션이 외부 웹을 검색·열람합니다 - 작업 내용·요청 내용이 검색어·URL 로 외부에 전달될 수 있습니다(claude 만, 실행 중 세션은 다시 시작해야 바뀜).</div>` : ""}
+      ${path && path.engine ? NexaSession.profiles.html(d, "smProfile", { list: d.engineProfiles, cur: d.engineProfile, title: "작업 프로필" }) : NexaSession.profiles.html(d, "smProfile")}
       <div class="hint">한도: 유휴 ${esc(String(d.limits.sessionIdleMinutes))}분 · 턴 ${esc(String(d.limits.sessionTurnMinutes))}분 · 동시 ${esc(String(d.limits.sessionMax))}. 서버가 꺼져 있으면 먼저 띄웁니다.</div>`;
-    if ($("#smWeb")) $("#smWeb").onchange = () => { $("#smWebWarn").style.display = $("#smWeb").checked ? "" : "none"; };
-    if (!(path && path.engine)) {  // git·push·저장소 루트 - 전역이 켜진 것만(관리자만 체크)
-      const av = GRANTS.filter(([k]) => (d.grants || {})[k]);
-      if (av.length) $("#sessBody").insertAdjacentHTML("beforeend", `<div id="smGrants" style="margin-top:6px">${av.map(([k, l, h]) => `<label class="f" style="display:flex;align-items:center;gap:8px;font-weight:400;margin-top:2px"><input type="checkbox" data-grant="${k}" style="margin:0" ${d.canGrant ? "" : "disabled"}> 이 세션에 ${l} 허용 <span class="hint">- ${h}${d.canGrant ? "" : " · 관리자만"}</span></label>`).join("")}</div>`);
-      $$("#smGrants [data-grant]").forEach((c) => (c.onchange = () => { if (c.dataset.grant === "push" && c.checked) { const g = $("#smGrants [data-grant=git]"); if (g) g.checked = true; } }));
-    }
+    NexaSession.profiles.bind($("#sessBody"), "smProfile", $("#smAgent"));
     $("#sessSaveRow").style.display = path && path.engine ? "none" : "";  // 엔진 세션은 작업 공간 기본 저장이 없다(sessBody 를 그린 뒤에 있어야 한다 - 그 전엔 null)
     $("#smAgent").onchange = () => { const n = $("#smAgent").value; $("#smModel").innerHTML = models(n); $("#smHint").textContent = d.agents[n].hint || ""; };
     $("#smModel").onchange = () => { const c = $("#smModel").value === "__custom"; $("#smModelText").style.display = c ? "" : "none"; if (c) $("#smModelText").focus(); };  // 입력란은 선택 상자 아래 한 줄(같은 줄이면 둘 다 width:100% 라 입력란이 찌그러진다)
@@ -1481,8 +1468,7 @@
     const body = engine ? { action: "start", agent: $("#smAgent").value, model }
       : { action: "session", op: "start", path: sessTarget, agent: $("#smAgent").value, model };
     if (!engine && $("#smSave").checked) body.saveAs = $("#smSaveAs").value;
-    if ($("#smWeb") && $("#smWeb").checked) body.allowWeb = true;
-    const gr = $$("#smGrants [data-grant]").filter((c) => c.checked).map((c) => c.dataset.grant); if (gr.length) body.grants = gr;
+    const profile = NexaSession.profiles.value($("#sessBody"), "smProfile"); if (profile) body.profile = profile;
     $("#sessErr").innerHTML = ""; $("#sessGo").disabled = true; $("#sessGo").textContent = "시작 중...";
     busy(true, engine ? "엔진 worktree 를 확인하고 세션을 시작하는 중..." : "서버를 확인하고 세션을 시작하는 중...");
     const r = await post(engine ? "/api/engine/session" : "/api/project", body);
@@ -1492,7 +1478,7 @@
       $("#sessErr").innerHTML = `<div class="warn" style="margin-top:10px">${esc(msg)}${/action = /.test(msg) ? "<br>허브 서버가 옛 판입니다 - 운영자가 <code>service.py restart</code> 로 새 판을 올려야 합니다." : ""}${r.data.log ? `<pre class="log">${esc(r.data.log)}</pre>` : ""}</div>`;
       return;
     }
-    closeModals(); toast(`${engine ? "엔진 개발 세션" : "웹 세션"} 시작 - ${body.agent} · ${model}${body.allowWeb ? " · 웹 허용" : ""}${(body.grants || []).map((g) => " · " + g).join("")}`); await load();
+    closeModals(); toast(`${engine ? "엔진 개발 세션" : "웹 세션"} 시작 - ${body.agent} · ${model}${body.profile ? " · " + NexaSession.profiles.label(body.profile) : ""}`); await load();
   };
   $("#rFind").addEventListener("input", renderRecent);
   $("#recent").addEventListener("click", async (e) => {
@@ -2076,14 +2062,9 @@
       $("#sgAgent").value = g.sessionAgent || ""; $("#sgModel").value = g.sessionModel || "";
       $("#sgModelsClaude").value = ((g.sessionModels || {}).claude || []).join(", "); $("#sgModelsCodex").value = ((g.sessionModels || {}).codex || []).join(", ");
       $("#sgIdle").value = g.sessionIdleMinutes ?? ""; $("#sgTurn").value = g.sessionTurnMinutes ?? ""; $("#sgMax").value = g.sessionMax ?? ""; $("#sgMaxTurns").value = g.sessionMaxTurns ?? ""; $("#sgBudget").value = g.sessionBudgetUsd ?? "";
-      $("#sgAllowWeb").checked = !!g.sessionAllowWeb; $("#sgAllowWebWarn").style.display = g.sessionAllowWeb ? "" : "none";
-      $("#sgAllowWeb").onchange = () => { $("#sgAllowWebWarn").style.display = $("#sgAllowWeb").checked ? "" : "none"; };
-      $("#sgAllowGit").checked = !!g.sessionAllowGit; $("#sgAllowPush").checked = !!g.sessionAllowPush; $("#sgRepoRoot").checked = !!g.sessionRepoRoot;
-      const gw = () => { if ($("#sgAllowPush").checked) $("#sgAllowGit").checked = true; $("#sgGitWarn").style.display = $("#sgAllowGit").checked || $("#sgRepoRoot").checked ? "" : "none"; };
-      ["#sgAllowGit", "#sgAllowPush", "#sgRepoRoot"].forEach((x) => ($(x).onchange = gw)); gw();
-      $("#sgAllowSources").checked = !!g.sessionAllowSources; $("#sgAllowTools").checked = !!g.sessionAllowTools;
-      const sw = () => { $("#sgSrcWarn").style.display = $("#sgAllowSources").checked || $("#sgAllowTools").checked ? "" : "none"; };
-      ["#sgAllowSources", "#sgAllowTools"].forEach((x) => ($(x).onchange = sw)); sw();
+      $("#sgProfileMax").value = ["workspace", "project", "all"].includes(g.sessionProfileMax) ? g.sessionProfileMax : "all";
+      const pw = () => { $("#sgProfileWarn").style.display = $("#sgProfileMax").value === "workspace" ? "none" : ""; };
+      $("#sgProfileMax").onchange = pw; pw();
       $("#sgProbe").textContent = "에이전트 상태 확인 중…";
       fetch("/api/agent", { cache: "no-store" }).then((r) => r.json()).then((d) => { if (!d.ok) return; $("#sgProbe").innerHTML = ["claude", "codex"].map((n) => { const a = d.agents[n]; return `${esc(a.label)}: ${a.installed ? (a.loggedIn ? `설치됨 · 로그인됨 ${esc(a.version)}` : `설치됨 · 로그인 안 됨`) : "미설치"}${a.verified ? "" : " (미확인)"}`; }).join(" · "); }).catch(() => { $("#sgProbe").textContent = ""; });
     }
@@ -2098,8 +2079,7 @@
       const list = (s) => s.split(",").map((x) => x.trim()).filter(Boolean);
       Object.assign(body, { sessionAgent: $("#sgAgent").value, sessionModel: $("#sgModel").value.trim(), sessionModels: { claude: list($("#sgModelsClaude").value), codex: list($("#sgModelsCodex").value) },
         sessionIdleMinutes: $("#sgIdle").value.trim(), sessionTurnMinutes: $("#sgTurn").value.trim(), sessionMax: $("#sgMax").value.trim(), sessionMaxTurns: $("#sgMaxTurns").value.trim(), sessionBudgetUsd: $("#sgBudget").value.trim(),
-        sessionAllowWeb: $("#sgAllowWeb").checked, sessionAllowGit: $("#sgAllowGit").checked, sessionAllowPush: $("#sgAllowPush").checked, sessionRepoRoot: $("#sgRepoRoot").checked,
-        sessionAllowSources: $("#sgAllowSources").checked, sessionAllowTools: $("#sgAllowTools").checked });
+        sessionProfileMax: $("#sgProfileMax").value });
     }
     const r = await post("/api/settings", body);
     if (!r.ok) { toast(r.data.error || "저장하지 못했습니다", 4000); return; }

@@ -296,3 +296,12 @@ exa-slide`)은 **main** 이다(`dev/engine-requests`·`engine-dev` 는 main 에 
 ## 15. 검토 기록
 
 - 2026-10-14 협업 세션(nexa-slide-f4) 공식 문서 대조: codex `-c approval_policy="never"`·`--ignore-user-config`·stdin `-`·`thread.started.thread_id` / claude deny 우선 규칙·`dontAsk`+`--permission-prompts none`·`--restricted`·`blockReadsOutsideWorkingDirectories`·PowerShell 도구·`--strict-mcp-config`·`--max-turns`/`--max-budget-usd`·`claude auth status` / 원장 `actor.user`=시작 사용자·사용량 표시·stdin UTF-8·SSE 머리·probe 안내 링크·hooks 와 SSE — 모두 §4~§11 에 반영.
+
+## 16. 접속 프로필(0.25.187 · DR-P38~P43)
+
+- 옛 체크(웹 검색 · git · push · 저장소 루트 · 추가 폴더 · 도구)는 프로필 하나로: `agents.PROFILES` = workspace · project · all → `profile_plan(profile, is_repo, has_sources, has_tools, ws_cfg)` 가 (웹, grants, PC 읽기)를 정한다(저장소 아님 · 등록 없음 · 작업 공간 스위치 false 면 조용히 뺌). 옛 body(allowWeb · grants)는 서버가 그대로 받는다.
+- 상한 `profile_max` = 전역 `sessionProfileMax` · 작업 공간 설정 중 좁은 쪽. /api/agent 의 profiles[{id, label, icon, desc, caps, warn?, claudeOnly?, allowed, adminOnly}] · profile(기본) · engineProfiles(engine · dev) · engineProfile.
+- '전체' = `pc_grants`: blockReadsOutsideWorkingDirectories 를 빼고 Read(//**) 허용 · 비밀 자리(PC_SECRET_HOME · PC_SECRET_ANY) Read deny · 쓰기 허용은 저장소 안뿐. 실행 인자는 `--restricted` 를 빼고 `--tools <목록> --setting-sources project,local`(2efb5a4 - `--restricted` 는 파일 도구를 작업 폴더로 가둔다).
+- 서버 작업 '개발' = `dev_settings(repo)`: 엔진 저장소 `.claude/settings.json` allow · deny 그대로 + ask → deny · 저장소 안 Read/Edit/Write · Read(//**) · 비밀 자리 deny · mcp__* deny · .git 안 쓰기 deny · WebSearch/WebFetch · `--tools` 에 PowerShell · dontAsk 유지 · dangerously/bypass 없음.
+- 턴 지침(git_note): 프로젝트 · 전체는 요청 묶음마다 커밋 하나 + 바로 push · `git add -A` 금지(경로 지정) · 전체는 'PC 전체 읽기' 안내 · 개발은 '## 이 세션의 프로필 = 개발' 단락.
+- 시험: `studio/tests/session_profile_test.py`(run_all sessprof · 40단계 · 에이전트는 띄우지 않음) · smoke_run 프로필 카드(관리자 · 일반 사용자 · 서버 작업 카드 · #sgProfileMax). 미확인: 실제 claude CLI 에서 Read(//**) 가 다른 드라이브까지 읽히는지(넓은 권한을 실제로 여는 실행 - 사용자 몫).

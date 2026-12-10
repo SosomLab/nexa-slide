@@ -1240,7 +1240,7 @@
     if (grid.length > rows || grid[0].length > cols) toast(`표가 커서 ${rows}행 × ${cols}열까지만 넣었습니다`);
   }
   function bindTableClipboard() {
-    const skip = (t) => !!(t && t.closest && t.closest("#side, .dlg-back, .dlg, #findBar, input, textarea, select"));
+    const skip = (t) => !!(t && t.closest && t.closest("#side, .dlg-back, .dlg, #findBox, input, textarea, select"));
     const copy = (cut) => (e) => {
       if (!S.csel || skip(e.target) || !e.clipboardData) return;
       const t = blockAt(S.csel.tid); if (!t) return;
@@ -1504,7 +1504,7 @@
     // 붙여넣기 - 클립보드에 그림만 있을 때(글이 같이 있으면 글 붙여넣기가 먼저 - 시트와 같은 규칙). 옆 패널·대화 상자의 입력칸에서는 받지 않는다
     document.addEventListener("paste", (e) => {
       const t = e.target, inPaper = t && t.closest && t.closest("#paper");
-      if (!inPaper && t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable || (t.closest && t.closest("#side, .dlg-back, #findBar")))) return;
+      if (!inPaper && t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable || (t.closest && t.closest("#side, .dlg-back, #findBox")))) return;
       const dt = e.clipboardData; if (!dt || NexaImage.hasText(dt)) return;
       const all = NexaImage.files(dt), ok = NexaImage.files(dt, NexaImage.WORD); if (!all.length) return;
       e.preventDefault(); e.stopPropagation();
@@ -1645,6 +1645,12 @@
   const objs = () => (Array.isArray(S.deck.objects) ? S.deck.objects : (S.deck.objects = []));
   const objAt = (id) => objs().find((o) => o.id === id);
   const lined = (o) => o.shape === "line" || o.shape === "arrow";
+  /** 끝점을 끈 결과(rect {w, h, flip, swap})를 선 개체에 - 기울기 뒤집힘(flip)과, 두 끝이 바뀌었으면 화살 머리도 따라 옮긴다 */
+  function lineAfter(o, r) {
+    const n = { ...o, w: r.w, h: r.h }; if (r.flip) n.flip = true; else delete n.flip;
+    if (r.swap && o.shape === "arrow") { const hd = NexaObjects.headSwap(o.head); if (hd === "end") delete n.head; else n.head = hd; }
+    return n;
+  }
   const r1 = (v) => Math.round(v * 10) / 10;
   const edScale = () => { const h = $("#ed"); return h.getBoundingClientRect().width / h.offsetWidth || 1; };
   const blockElOf = (id) => [...$("#ed").children].find((e) => e.dataset.id === id);
@@ -1664,7 +1670,9 @@
       body.addEventListener("focus", () => { cur = ce; S.boxId = o.id; });  // S.boxId = 글을 치는 글상자의 개체 id(S.box 는 본문 상자 치수 - 다른 것)
       body.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "s") { e.preventDefault(); save(); } });
     }
-    for (const k of lined(o) ? ["se"] : NexaObjects.HANDLES) { const h = document.createElement("i"); h.className = "nx-h" + (k === "se" ? " pg-obj-h" : ""); h.dataset.nxh = k; h.title = "크기"; el.appendChild(h); }
+    // 손잡이 - 선 · 화살표는 양 끝(p1 = 시작 · p2 = 끝 - 끌어서 길이 · 기울기 · 방향), 그 밖은 8방향. .pg-obj-h = 끝 손잡이(전의 se 자리)
+    for (const k of lined(o) ? ["p1", "p2"] : NexaObjects.HANDLES) { const h = document.createElement("i"); h.className = "nx-h" + (k === "se" || k === "p2" ? " pg-obj-h" : ""); h.dataset.nxh = k; h.title = k[0] === "p" ? "끌어서 끝점 옮기기(Shift = 15° 단위)" : "크기"; el.appendChild(h); }
+    if (lined(o)) el.classList.toggle("nx-flip", !!o.flip);
     if (!lined(o)) { const t = document.createElement("i"); t.className = "pg-rot"; t.title = "끌어서 회전(Shift = 15° 단위)"; el.appendChild(t); }  // 회전 손잡이(선·화살표는 기울기를 크기로 정한다)
     return el;
   }
@@ -2013,16 +2021,21 @@
       place: (v, free) => (free ? v : Math.round(v)),  // 격자 1mm(종이 기준) - 떠 있는 개체에만: 옮기기 · 크기 조절의 끈 변 · Ctrl = 풀기(슬라이드와 같은 규칙)
       hit: (t) => { const el = t.closest && t.closest(".pg-obj"); if (!el || !objAt(el.dataset.id)) return null; return t.closest(".pg-obj-body") && !t.closest(".nx-h") ? null : el.dataset.id; },  // 글 안을 누르면 글 편집
       el: (id) => objEls.get(id), rect: (id) => { const o = objAt(id); return { x: o.x, y: o.y, w: o.w, h: o.h }; }, scale: () => (geo ? geo.mm : 3.78) * edScale(),
-      rules: (id) => { const o = objAt(id) || {}; return { ratio: o.type === "image" ? "keep" : "shift", min: 2, line: lined(o), rot: lined(o) ? 0 : +o.rot || 0 }; }, step: [0.5, 5],
+      rules: (id) => { const o = objAt(id) || {}; return { ratio: o.type === "image" ? "keep" : "shift", min: 2, line: lined(o), flip: !!o.flip, rot: lined(o) ? 0 : +o.rot || 0 }; }, step: [0.5, 5],
       preview: (id, r) => {
         const el = objEls.get(id), o = objAt(id); if (!el || !o) return;
         const turn = el.dataset.rot ? `rotate(${el.dataset.rot}deg)` : "";  // 돌린 개체 - 회전은 남기고 옮김만 앞에 붙인다
+        if (lined(o) && el.firstElementChild && el.firstElementChild.tagName.toLowerCase() === "svg" && (!r || "flip" in r)) {  // 선 끝점을 끄는 중 - 기울기 · 방향이 바뀌므로 선을 다시 그린다(끝나면 원래대로)
+          const t = document.createElement("div"); t.innerHTML = P.objectSvg(r ? lineAfter(o, r) : o, ctx);
+          if (t.firstElementChild) el.replaceChild(t.firstElementChild, el.firstElementChild);
+          el.classList.toggle("nx-flip", !!(r ? r.flip : o.flip));
+        }
         if (!r) { el.style.transform = turn; el.style.width = o.w + "mm"; el.style.height = o.h + "mm"; return; }
         el.style.transform = `translate(${(r.x - o.x) * geo.mm}px, ${(r.y - o.y) * geo.mm}px) ${turn}`.trim(); el.style.width = r.w + "mm"; el.style.height = r.h + "mm";
       },
       commit: (list, why) => {
         const by = new Map(list.map((it) => [it.id, it.rect]));
-        changeObjs([...by.keys()], (o) => { const r = by.get(o.id); if (why === "resize") { const w = r1(r.w), h = r1(r.h); return { ...o, x: r1(r.x), y: r1(r.y), w: w || (h ? 0 : 1), h }; } return movedObj(o, r.x, r.y); });
+        changeObjs([...by.keys()], (o) => { const r = by.get(o.id); if (why === "resize") { const w = r1(r.w), h = r1(r.h), n = { ...("flip" in r && lined(o) ? lineAfter(o, r) : o), x: r1(r.x), y: r1(r.y), w: w || (h ? 0 : 1), h }; return n; } return movedObj(o, r.x, r.y); });
       },
       remove: (ids) => changeObjs(ids, () => null),
       duplicate: (ids) => dupObjs(ids),
@@ -2470,79 +2483,60 @@
       if (b && line < 2) { ed.select(st.sel.a, st.sel.f); ed.blockAttrs({ line: 2 }); }
     }
   }
-  let findOpts = () => ({});  // 찾기 옵션(Aa · ab · .*) - bindTools 가 NexaSearch.toggles 로 채운다(슬라이드와 같은 단추)
-  const finder = (q) => NexaSearch.exact(q, findOpts());
-  /** 본문 문단에서 글을 찾는다(기본 = 대소문자 무시 · 글자 그대로) → [{id, from, to}]. 표 칸 안은 [모두 바꾸기]만 다룬다 */
-  function findAll(q) {
-    const out = []; if (!q) return out;
-    const fx = finder(q);
-    for (const b of blocks()) {
-      if (!T.isText(b)) continue;
-      for (const [from, to] of fx.spans(T.text(b.runs))) out.push({ id: b.id, from, to });
-    }
+  // 찾기·바꾸기 - 창은 공용(search.js NexaSearch.box · 세 화면 같은 모양 · 같은 규칙 - DR-P34~P37). 여기는 페이지 어댑터: 본문 문단을 훑고 · 그 글을 고르고 · 서식을 이으며 바꾼다
+  /** 본문 문단의 일치 목록(문서 순서) - 일치 하나가 한 항목 [{id, from, to, ord}]. 표 칸 안은 [모두 바꾸기]만 다룬다 */
+  function findHits(fx) {
+    const out = [];
+    blocks().forEach((b, i) => {
+      if (!T.isText(b)) return;
+      for (const [from, to] of fx.spans(T.text(b.runs))) out.push({ id: b.id, from, to, ord: [i, from] });
+    });
     return out;
   }
-  const FD = { hits: [], at: -1 };
-  function findNext(step = 1) {
-    FD.hits = findAll($("#fdFind").value);
-    if (!FD.hits.length) { $("#fdInfo").textContent = finder($("#fdFind").value).error ? "정규식 오류" : "없음"; return null; }
-    const s = ed.selection();
-    if (FD.at < 0 && s) {  // 처음에는 커서 뒤의 첫 것부터
-      const order = blocks().map((b) => b.id), k = FD.hits.findIndex((h) => order.indexOf(h.id) > order.indexOf(s.f.id) || (h.id === s.f.id && h.from >= s.f.off));
-      FD.at = (k < 0 ? 0 : k) - step;
-    }
-    FD.at = (FD.at + step + FD.hits.length) % FD.hits.length;
-    const h = FD.hits[FD.at];
+  function findShow(h) {
     cur = ed; ed.select({ id: h.id, off: h.from }, { id: h.id, off: h.to });
     const el = document.querySelector(`#ed > [data-id="${h.id}"]`); if (el) el.scrollIntoView({ block: "center" });
-    $("#fdInfo").textContent = `${FD.at + 1} / ${FD.hits.length}`;
-    return h;
   }
-  /** 글을 바꾼다 - 그 자리의 서식을 잇는다. 뒤에서부터 바꿔 앞의 위치가 밀리지 않게 */
-  function replaceHits(hits, repl) {
-    if (!hits.length) return 0;
-    snapshot("format");
-    let bs = blocks();
-    for (const h of hits.slice().reverse()) bs = bs.map((b) => (b.id === h.id ? { ...b, runs: T.replaceText(b.runs, h.from, h.to, repl) } : b));
-    S.deck.blocks = bs;
-    return hits.length;
-  }
-  function replaceAll() {
-    const q = $("#fdFind").value, repl = $("#fdRepl").value; if (!q) return;
-    let n = replaceHits(findAll(q), repl);
-    // 표 칸 안의 문단도 - 표 블록을 새로 만들어 갈아 끼운다
-    const fx = finder(q);
-    S.deck.blocks = blocks().map((b) => {
-      if (b.type !== "table") return b;
-      let hit = 0;
-      const rows = b.rows.map((r) => ({ ...r, cells: r.cells.map((c) => ({ ...c, blocks: (c.blocks || []).map((x) => {
-        if (!T.isText(x)) return x;
-        let runs = x.runs; const at = fx.spans(T.text(runs));
-        for (const [i, j] of at.reverse()) { runs = T.replaceText(runs, i, j, repl); hit++; }
-        return at.length ? { ...x, runs } : x;
-      }) })) }));
-      if (!hit) return b;
-      if (!n) snapshot("format");
-      n += hit; return { ...b, rows };
-    });
-    if (n) { cur = ed; ed.refresh(); afterChange(); }
-    FD.at = -1; $("#fdInfo").textContent = n ? `${n}곳 바꿈` : "없음";
-  }
-  function replaceOne() {
-    const q = $("#fdFind").value; if (!q) return;
-    const s = ed.selection(), h = FD.hits[FD.at];
-    if (h && s && s.a.id === h.id && Math.min(s.a.off, s.f.off) === h.from && Math.max(s.a.off, s.f.off) === h.to) {
-      replaceHits([h], $("#fdRepl").value); cur = ed; ed.refresh(); afterChange(); FD.at -= 1;
+  /** 일치들을 바꾼다 → 바꾼 일치 수(실행 취소 한 번). 그 자리의 서식을 잇고, 뒤에서부터 바꿔 앞의 위치가 밀리지 않게. 글이 그 사이 달라져 일치가 그 자리에 없으면 건너뛴다.
+   *  all(모두 바꾸기)이면 표 칸 안의 문단도 - 표 블록을 새로 만들어 갈아 끼운다 */
+  function findReplace(hs, repl, fx, ex, all) {
+    const live = hs.filter((h) => { const b = blockAt(h.id); return b && T.isText(b) && fx.spans(T.text(b.runs)).some(([f0, t0]) => f0 === h.from && t0 === h.to); });
+    let n = 0, bs = blocks();
+    if (live.length) {
+      snapshot("format");
+      for (const h of live.slice().sort((p, r) => (p.id === r.id ? r.from - p.from : 0))) bs = bs.map((b) => (b.id === h.id ? { ...b, runs: T.replaceText(b.runs, h.from, h.to, repl) } : b));
+      n = live.length;
     }
-    findNext(1);
+    if (all) {
+      bs = bs.map((b) => {
+        if (b.type !== "table") return b;
+        let hit = 0;
+        const rows = b.rows.map((r) => ({ ...r, cells: r.cells.map((c) => ({ ...c, blocks: (c.blocks || []).map((x) => {
+          if (!T.isText(x)) return x;
+          let runs = x.runs; const at = fx.spans(T.text(runs));
+          for (const [i, j] of at.reverse()) { runs = T.replaceText(runs, i, j, repl); hit++; }
+          return at.length ? { ...x, runs } : x;
+        }) })) }));
+        if (!hit) return b;
+        if (!n) snapshot("format");
+        n += hit; return { ...b, rows };
+      });
+    }
+    if (!n) return 0;
+    S.deck.blocks = bs; cur = ed; ed.refresh(); afterChange();
+    return n;
   }
-  function openFind() {
-    const bar = $("#findBar"); bar.style.display = "flex"; FD.at = -1; $("#fdInfo").textContent = "";
-    const st = ed.state();
-    if (st.sel && st.sel.a.id === st.sel.f.id && st.sel.a.off !== st.sel.f.off) { const b = blockAt(st.sel.a.id); if (b) $("#fdFind").value = T.text(b.runs).slice(Math.min(st.sel.a.off, st.sel.f.off), Math.max(st.sel.a.off, st.sel.f.off)); }
-    $("#fdFind").focus(); $("#fdFind").select();
-  }
-  function closeFind() { $("#findBar").style.display = "none"; ed.focus(); }
+  const FIND = NexaSearch.box({
+    key: "page-find", pos: { top: 92, right: 24 }, refocus: false,
+    hits: findHits, show: findShow, replace: findReplace,
+    // 커서 자리 - 처음에는 커서(선택의 끝) 뒤의 첫 것부터
+    cursor: (dir) => { const sel = ed.selection(); if (!sel) return [0, dir > 0 ? -1 : Infinity]; const i = blocks().findIndex((b) => b.id === sel.f.id); return [Math.max(0, i), sel.f.off - (dir > 0 ? 0.5 : 0)]; },
+    // 미리 채우기(DP-P57) - 한 문단 안에서 고른 글로 덮어쓴다
+    seed: () => { const st = ed.state(); if (!(st.sel && st.sel.a.id === st.sel.f.id && st.sel.a.off !== st.sel.f.off)) return null; const b = blockAt(st.sel.a.id); return b ? T.text(b.runs).slice(Math.min(st.sel.a.off, st.sel.f.off), Math.max(st.sel.a.off, st.sel.f.off)) : null; },
+    onClose: () => ed.focus(),
+  });
+  /** 찾기 상자를 연다 - replace = 바꾸기 줄도(Ctrl+H · 도구줄 · 메뉴), 아니면 찾기만(Ctrl+F) */
+  function openFind(replace) { FIND.open(replace !== false); }
 
   /** 나누기 넣기 - 쪽(기본) · 단("column" - 다음 단으로) · 구역("section" + columns - 여기서부터 단 수를 바꾼다) */
   function insertBreak(kind, columns) {
@@ -2576,6 +2570,8 @@
   }
   function bindTools() {
     // 글자색·형광도 공용 단추 + 공용 색 고르기 창(nexa-color.js - 슬라이드의 글 편집 서식 줄과 같다). 값 = 테마 색 이름(accent 등) 또는 #rrggbb → runs 의 c · hl
+    // 정렬 단추 · 크기 · 줄 간격 목록 = 공용(NexaFormat - 세 화면 같은 것)
+    $("#fmtAlign").innerHTML = NexaFormat.alignHtml(null, { cls: "btn" }); $("#selSize").innerHTML = NexaFormat.options(NexaFormat.SIZES, "크기"); $("#selLine").innerHTML = NexaFormat.options(NexaFormat.LINES, "줄 간격");
     $("#fmtMarks").innerHTML = NexaFormat.html(["b", "i", "u", "s", "sup", "sub", "c", "hl"], { color: (c) => ctx.color(c) });
     NexaFormat.bind($("#fmtMarks"), () => fmtEd(), {
       after: updTools,
@@ -2587,14 +2583,10 @@
     $("#selSize").onchange = (e) => { fmtEd().setMark("size", e.target.value ? +e.target.value : null); };
     $("#selFont").onchange = (e) => { fmtEd().setMark("font", e.target.value || null); };
     $("#selLine").onchange = (e) => { fmtEd().blockAttrs({ line: e.target.value ? +e.target.value : null }); };
-    $("#fdNext").onclick = () => findNext(1); $("#fdOne").onclick = replaceOne; $("#fdAll").onclick = replaceAll; $("#fdClose").onclick = closeFind;
-    $("#fdFind").oninput = () => { FD.at = -1; $("#fdInfo").textContent = ""; };
-    if (window.NexaSearch && $("#fdOpts")) findOpts = NexaSearch.toggles($("#fdOpts"), "page-find", () => { FD.at = -1; $("#fdInfo").textContent = ""; });  // 옵션이 바뀌면 처음부터 다시 찾는다
-    $("#findBar").addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); closeFind(); } else if (e.key === "Enter") { e.preventDefault(); if (e.target.id === "fdRepl") replaceOne(); else findNext(e.shiftKey ? -1 : 1); } });
     document.addEventListener("keydown", (e) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
       const k = e.key.toLowerCase();
-      if (k === "f" || k === "h") { e.preventDefault(); openFind(); } else if (k === "k") { e.preventDefault(); setLink(); }
+      if (k === "f" || k === "h") { e.preventDefault(); openFind(k === "h"); } else if (k === "k") { e.preventDefault(); setLink(); }
     });
     $("#tools").addEventListener("mousedown", (e) => { if (e.target.closest("button")) e.preventDefault(); });  // 누를 때 본문 선택을 잃지 않게
     $("#tools").addEventListener("click", (e) => {
@@ -2605,7 +2597,7 @@
       else if (!body && (b.dataset.list || ["indent", "outdent", "break", "clear", "table", "gloss"].includes(b.dataset.act))) toast("표 칸 안에서는 아직 쓸 수 없습니다");
       else if (b.dataset.list) setList(b.dataset.list);
       else ({ undo, redo, indent: () => shiftLevel(1), outdent: () => shiftLevel(-1), break: insertBreak, setup: pageSetup,
-        table: () => tablePicker(b), cols: () => colsMenu(b), shape: () => shapeMenu(b), image: () => $("#inImage").click(), link: setLink, ruby: setRuby, gloss: glossTable, fn: setFn, endnote: setEn, find: openFind,
+        table: () => tablePicker(b), cols: () => colsMenu(b), shape: () => shapeMenu(b), image: () => $("#inImage").click(), link: setLink, ruby: setRuby, gloss: glossTable, fn: setFn, endnote: setEn, find: () => openFind(true),
         shade: () => { const e0 = cur || ed, st0 = e0.state(), b0 = st0.sel && e0 === ed ? blockAt(st0.sel.f.id) : null; e0.blockAttrs({ fill: b0 && b0.fill ? null : "#e6e6e6" }); },
         clear: () => { const s = ed.selection(); if (s) { snapshot("format"); let bs = blocks(); for (const x of T.spans(bs, s.a, s.f)) bs = bs.map((y, k) => (k === x.i ? { ...y, runs: T.clearMarks(y.runs, x.from, x.to, ["link"]) } : y)); S.deck.blocks = bs; ed.refresh(s); afterChange(); } },
       })[b.dataset.act]?.();
@@ -2860,7 +2852,7 @@
     $("#moreBtn").onclick = (e) => openMenu(e.currentTarget, [
       { h: "문서" },
       { label: "쪽 설정…", act: () => pageSetup() },
-      { label: "찾기·바꾸기", key: "Ctrl+F", act: () => openFind() }, "-",
+      { label: "찾기·바꾸기", key: "Ctrl+H", act: () => openFind(true) }, "-",
       { label: "쪽 미리보기", on: !document.body.classList.contains("norail"), key: "Ctrl+Shift+\\", act: () => toggleRail() },
       { label: "편집기 화면 배치 초기화", act: () => { try { ["nexaPageSide", "nexaPageSideW", "nexaPageRail", "nexaPageRailW"].forEach((k) => localStorage.removeItem(k)); } catch (err) { /* 저장소 없음 */ } location.reload(); } },
     ], { right: true });

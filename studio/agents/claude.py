@@ -48,7 +48,7 @@ class ClaudeAgent(Agent):
             out["hint"] = f"구 판({out['version']}) - --restricted 가 없어 --setting-sources project,local 로 대신한다. 2.1.248 이상을 권한다"
 
     def turn_cmd(self, model, resume_id=None, settings_path=None, max_turns=None, budget_usd=None, flags=None, allow_web=False, add_dirs=None,
-                 new_session_id=None, name=None):
+                 new_session_id=None, name=None, dev=False, pc=False):
         """resume_id = 이어 갈 세션, new_session_id = 첫 턴에 쓸 세션 ID(미리 정해 화면에 바로 보이게 - `claude --resume <ID>` 로 확인), name = /resume 목록 표시 이름."""
         flags = flags or {}
         tools = TOOLS + (",WebFetch,WebSearch" if allow_web else "")  # 웹 검색 허용 세션 - --settings 의 allow 와 함께
@@ -57,7 +57,14 @@ class ClaudeAgent(Agent):
                "--permission-mode", "dontAsk"]
         if flags.get("--permission-prompts", True):
             cmd += ["--permission-prompts", "none"]
-        if flags.get("--restricted", True):
+        if dev:  # 서버 작업 '개발' 프로필 - 터미널 세션처럼 --restricted 없이(작업 폴더 밖 경로 · PowerShell · 웹). 허용·거절은 --settings 의 목록이 정한다(dontAsk - 없는 것은 거절)
+            if flags.get("--tools", True):
+                cmd += ["--tools", TOOLS + ",PowerShell,WebFetch,WebSearch"]
+        elif pc and flags.get("--tools", True) and flags.get("--setting-sources", True):
+            # 접속 프로필 '전체'(PC 전체 읽기) - --restricted 는 파일 도구를 작업 폴더(+ --add-dir)로 가두므로(claude --help) 쓰지 않는다.
+            # 대신 도구 목록을 명시하고 사용자 설정은 읽지 않는다(작업 공간 설정 + --settings 만). 쓰기 · 명령은 --settings 의 허용 목록이 정한다(dontAsk - 없는 것은 거절)
+            cmd += ["--tools", tools, "--setting-sources", "project,local"]
+        elif flags.get("--restricted", True):
             cmd += ["--restricted", "--tools", tools]
         else:
             cmd += ["--setting-sources", "project,local", "--disallowedTools", disallow, "--allowedTools", tools]

@@ -23,7 +23,7 @@
     "쪽": "Pages", "쪽 나누기 ·": "page break ·", "인쇄": "print",
     "개체": "Objects", "글 뒤로 보낸 개체는": "objects sent behind the text:", "+클릭으로 고르기 ·": "+click to select ·", "쪽 미리보기": "page thumbnails",
     // ---- 슬라이드(en.js 에 없던 조각)
-    "- 덱 전체의 글·글머리·표·차트 라벨·노트. 찾기는 퍼지, 바꾸기는 글자 그대로": "- text, bullets, tables, chart labels and notes in the whole deck. Find is fuzzy, replace is literal",
+    "- 덱 전체의 글·글머리·표·차트 라벨·노트. 글자 그대로 찾고 바꾼다": "- text, bullets, tables, chart labels and notes in the whole deck. Find and replace are literal",
     "복사 · 요소 클릭 또는": "copy · click an element or", "적용 · 서식 줄 🖌 두 번 클릭 = 여러 요소에 계속": "apply · double-click 🖌 on the format bar = keep applying to several elements",
     "노트 ·": "notes ·", "발표자 보기 ·": "presenter view ·", "펜 ·": "pen ·", "레이저 ·": "laser ·",
     "= 자유 ·": "= free ·", "= 가로·세로 한 축으로) · 크기 = 그림은 모서리에서 비율 유지(": "= one axis, horizontal or vertical) · resize = pictures keep their ratio from a corner (",

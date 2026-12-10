@@ -36,7 +36,7 @@
     const hex = (c, d) => (/^#[0-9a-f]{6}$/i.test(c || "") ? c : d);
     const cols = g.c1 === g.c2 ? x.colName(g.c1) : `${x.colName(g.c1)}~${x.colName(g.c2)}`, rows = g.r1 === g.r2 ? `${g.r1 + 1}` : `${g.r1 + 1}~${g.r2 + 1}`;
     const cw = (sh.cols && sh.cols[x.colName(S.cur.c)]) || "", rh = (sh.rows && sh.rows[String(S.cur.r + 1)]) || "";
-    const sizes = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 36], cs = +(o.size || x.defSize());
+    const sizes = NexaFormat.SIZES, cs = +(o.size || x.defSize());
     return `<div class="sec"><h3>셀 <span class="hint">${esc(sh.name)}!${esc(x.rangeName(g))}</span></h3><div class="pp">
         <label>값·수식</label><input type="text" data-p="input" value="${esc(x.rawText(sh, k))}" title="${esc(k)} - Enter 로 넣기(= 로 시작하면 수식)" spellcheck="false">
         <label>표시 형식</label><div class="two"><select data-p="fmtp"${mixed("fmt") ? ' data-mixed="fmt"' : ""}>${mixed("fmt") ? mixOpt : ""}${x.FMTS.map(([f, l]) => opt(f, mixed("fmt") ? "__mix" : known ? o.fmt : "__", l)).join("")}<option value="__"${known || mixed("fmt") ? "" : " selected"}>직접 입력</option></select><input type="text" data-p="fmt" value="${mixed("fmt") ? "" : esc(o.fmt || "")}" placeholder="${mixed("fmt") ? "섞임" : "#,##0.00"}" spellcheck="false"></div>
