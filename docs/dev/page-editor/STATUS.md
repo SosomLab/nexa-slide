@@ -5,6 +5,8 @@
 
 ## 다음 세션 시작점
 
+**0.25.193(2026-12-11 오전)** = 접근 로그 ip · via 빠짐 고침(2e71851 · 8168866 = 2026-10-17 부터) · id 없는 /api/history · /api/changes 400 · verify 에 midline 검사 · quick 20261211-084141 44/44(midline 포함) · share · deck 단독 통과.
+
 **아침 기준(2026-12-11 07:4x · main = fc3ab27 · 운영 반영 끝)** - **full 20261211-063810 = 92/92 통과**(pycompile · nodecheck · parity · regress 작업 공간 9 · 덱 32 same · Office 건너뜀 8 · 0.25.187~192 가 한 판에 다 든 상태).
 
 - 밤 사이 들어간 판:
@@ -170,6 +172,7 @@
 
 | 날짜 | ID | 한 줄 | 커밋 |
 |---|---|---|---|
+| 2026-12-11 | 0.25.193 | 2e71851 접근 로그 ip · via(8168866 의 줄 가운데 주석이 삼킴 - 2026-10-17 부터) · id 없는 history/changes 400 · 시험: share_test 기록마다 ip · via + 이른 거부 줄 · deck_test 400 두 건 + id 있는 history 200 · 새 studio/tests/midline_check.py(옛 server.py 를 잡고 지금 트리 0건 확인) → verify midline 단계 · quick 20261211-084141 44/44(midline 포함) · share · deck 단독 통과 | (병합 커밋) |
 | 2026-12-11 | 0.25.192 | ⑥ feat/page-fontlist(ffdb3d2 - NexaFormat.fontNames · fontOptions · fontFamily · 페이지 #selFont = 시트 #fontSel 같은 목록 · page.html ../api/fontcss) + 9f9a6bc(글머리 줄 높이 · 글 상자 줄 간격 = NexaFormat.LINES · lineList) · 시험: pageui 글꼴 3단계 + 속성 칸 줄 간격(⑧-2) · ftb 줄 간격 2단계 · page_docx 글꼴 이름 → w:rFonts · 시트 #fontSel HTML 받기 전/후 같음 · quick 20261211-062739 44/44 · pageui 단독 전부 통과(1344s) · ftb · sheetx · sheetfont · page_docx 133 | (병합 커밋) |
 | 2026-12-11 | 0.25.191 | ⑤ PG-109 슬라이드 요청 탭 = NexaReqPanel.mount(86a396e · 6339ece) · 시작 창 다듬기(7f87ec5 · ff7e4d6) · 시험: 기존 요청 시나리오 6 + smoke 고침 없이 통과 · 새 slidereq_test 8단계 · smoke 갈무리 옵션 NEXA_SMOKE_SHOTS(편집기 #sessDlg 포함) · full 20261211-041336 92/92(⑤ + 7f87ec5 · ff7e4d6 은 글만 - node --check) | (병합 커밋) |
 | 2026-12-11 | 0.25.190 | c894296 '전체' 권한 범위 - --restricted 유지 · --add-dir 저장소 + 드라이브 뿌리(agents.pc_roots) · --setting-sources 분기 제거(settings.local.json '항상 허용' 합침 방지 · DP-P80) · 시험 session_profile_test 42단계 · quick 20261211-035627 44/44 | (병합 커밋) |
