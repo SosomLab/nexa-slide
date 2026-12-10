@@ -334,8 +334,9 @@
     function onPaste(e) {
       if (!o.paste || !CLIP || !e.clipboardData || e.clipboardData.getData("text/plain") !== CLIP.mark) return;
       e.preventDefault(); e.stopPropagation();  // 표식 글이 본문 · 셀 · 입력칸에 들어가지 않게 - 붙일 수 없는 자리면 아무 일도 하지 않는다
-      const t = e.target;
-      if ((t && t.closest && t.closest("input, select, textarea, .dlg, .nd-box")) || (o.editing && o.editing(e)) || (o.keys && !o.keys(e, { cmd: "paste" }))) return;
+      // 받을 자리인지 - 화면이 o.keys 를 주면 그것을 따른다(시트는 격자 초점이 textarea#editor 라 입력칸 검사로는 가릴 수 없다). 없으면 입력칸 · 대화 상자에서만 막는다(본문 캐럿 자리는 받는다)
+      const t = e.target, blocked = o.keys ? !o.keys(e, { cmd: "paste" }) : !!(t && t.closest && t.closest("input, select, textarea, .dlg, .nd-box"));
+      if (blocked || (o.editing && o.editing(e))) return;
       pasteClip();
     }
     doc.addEventListener("copy", onCopy, true); doc.addEventListener("cut", onCopy, true); doc.addEventListener("paste", onPaste, true);
