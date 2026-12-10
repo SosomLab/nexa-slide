@@ -7,10 +7,25 @@ from pathlib import Path
 import testlock  # noqa: F401 - 이 PC 에서 시험은 한 번에 하나(고정 포트·임시 폴더를 같이 쓴다, testlock.py)
 for _s in (sys.stdout, sys.stderr): _s.reconfigure(encoding="utf-8", errors="replace")
 HERE = Path(__file__).resolve().parent
-STUDIO = Path(__file__).resolve().parents[1]  # studio/ (이 파일은 studio/tests/)
+REPO = Path(__file__).resolve().parents[2]  # 시험하는 저장소(이 파일은 studio/tests/)
 WORK = Path(os.environ.get("NEXA_TEST_DIR") or Path(tempfile.gettempdir()) / "nexa-slide-tests")  # 시험 산출물(사용자 설정·작업 공간) - 저장소 밖(허브는 엔진 안의 작업 공간을 거절한다)
 for _d in (WORK / "user", WORK / "projects"):
     _d.mkdir(parents=True, exist_ok=True)
+# 엔진 저장소 격리(PG-131) - 허브는 자기 코드가 든 저장소를 엔진으로 보고 그 git 상태(main · engine-dev ahead · landed)를 카드 머리줄에 보인다.
+#   시험하는 저장소를 그대로 쓰면 이 PC 의 실제 상태(다른 세션의 engine-dev 커밋 등)가 시험 결과를 흔든다 → 작업 트리의 파일(추적 + 새 파일 · 무시 규칙 밖)을
+#   임시 저장소(main 커밋 하나 · engine-dev 없음)에 복사해 그 사본의 service.py 로 허브를 띄운다. 사본은 다음 실행 때 지우고 다시 만든다(WORK 아래 - 지금과 같은 정리 범위).
+import shutil  # noqa: E402
+ENG = WORK / "engine-repo"
+shutil.rmtree(ENG, ignore_errors=True)
+_files = subprocess.run(["git", "ls-files", "-co", "--exclude-standard", "-z"], cwd=str(REPO), capture_output=True).stdout.decode("utf-8").split("\0")
+for _f in filter(None, _files):
+    _src = REPO / _f
+    if _src.is_file():
+        (ENG / _f).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(_src, ENG / _f)
+for _g in (["init", "-q", "-b", "main"], ["add", "-A"], ["-c", "user.name=smoke", "-c", "user.email=smoke@example.invalid", "commit", "-q", "-m", "smoke 엔진 사본"]):
+    subprocess.run(["git", *_g], cwd=str(ENG), capture_output=True)
+STUDIO = ENG / "studio"  # 허브 · CLI 는 사본에서(smoke.js 는 이 폴더 HERE 것 그대로)
 USER, PROJ, HUB_PORT = WORK / "user", WORK / "projects", 5799
 BASE = f"http://127.0.0.1:{HUB_PORT}"
 ENV = {**os.environ, "NEXA_SLIDE_USER_DIR": str(USER), "NEXA_SLIDE_PROJECTS": str(PROJ), "PYTHONIOENCODING": "utf-8"}
@@ -68,7 +83,7 @@ try:
             {"name": "  취소", "js": "document.querySelector('#sessModal [data-close]').click(); await new Promise(r=>setTimeout(r,300)); return true"},
             {"name": "설정 모달(#settings) → 웹 검색 토글 보임", "js": "location.hash='settings'; await new Promise(r=>setTimeout(r,800)); return !!document.querySelector('#setModal.on') && document.querySelector('#sgAllowWeb').checked===true"},
             {"name": "  취소", "js": "document.querySelector('#setModal [data-close]').click(); return true"},
-            {"name": "서버 작업 카드: 경로·main 배지·대기 1 배지·배너(관리자 → 세션 시작 버튼)", "js": "await new Promise(r=>setTimeout(r,800)); return document.querySelector('#engPath').textContent.length>3 && document.querySelector('#engGit').textContent.includes('main') && document.querySelector('#engGit').textContent.includes('대기 2') && !!document.querySelector('#engBanner [data-eng=\"start\"]') && document.querySelector('#engBanner').textContent.includes('처리 대기 2건')"},
+            {"name": "서버 작업 카드: 경로·main 배지·대기 1 배지·배너(관리자 → 세션 시작 버튼) · 경로 = 격리한 엔진 사본(engine-repo · PG-131)", "js": "await new Promise(r=>setTimeout(r,800)); return document.querySelector('#engPath').textContent.includes('engine-repo') &&document.querySelector('#engGit').textContent.includes('main') && document.querySelector('#engGit').textContent.includes('대기 2') && !!document.querySelector('#engBanner [data-eng=\"start\"]') && document.querySelector('#engBanner').textContent.includes('처리 대기 2건')"},
             {"name": "  지난 배포(완료)가 있으면 배포할 것이 없어도 결과 배지 '배포 완료 · 시각'·펼침 단추가 남음", "js": "const d=document.querySelector('#engDeploy'); const b=d&&[...d.querySelectorAll('.badge.ok')].find(x=>x.textContent.includes('배포 완료')); return !!b && b.textContent.includes('배포 완료') && !!d.querySelector('[data-eng=\"deploy\"]') ? true : 'deploy='+(d?d.textContent.slice(0,80):'none')"},
             {"name": "  배너가 있으면 [세션 시작]은 배너에만(하나) · 요청 추가는 카드 하단", "js": "const foot=document.querySelector('#engFoot'); return !document.querySelector('#engSess [data-eng=\"start\"]') && document.querySelectorAll('#engineCard [data-eng=\"start\"]').length===1 && foot && foot.nextElementSibling===null && foot.previousElementSibling.id==='engForm'"},
             {"name": "  ⋯(숨김 메뉴) → 터미널로 맡기기 명령 상자·복사 단추", "js": "const b=document.querySelector('[data-eng=\"manualhow\"]'); if(!b) return 'no-dots'; b.click(); await new Promise(r=>setTimeout(r,300)); const box=document.querySelector('#engManual'); if(!box) return 'no-box'; const ok=box.style.display!=='none' && box.textContent.includes('watch_engine_requests.py --stream') && !!box.querySelector('[data-eng=\"manualcopy\"]'); (document.querySelector('[data-eng=\"manualhow\"]')||b).click(); await new Promise(r=>setTimeout(r,200)); return ok ? (document.querySelector('#engManual').style.display==='none') : 'bad:'+box.textContent.slice(0,80)"},
