@@ -60,6 +60,59 @@ GRANT_KEYS = {"web": "sessionAllowWeb", "git": "sessionAllowGit", "push": "sessi
 SESSION_GRANTS = ("git", "push", "root", "sources", "tools")  # 세션 시작 때 고르는 권한(web 은 allowWeb 로 따로 간다) - 서버·허브·세션이 이 목록 하나를 쓴다
 GRANT_LABEL = {"git": "git 기록", "push": "push", "root": "저장소 루트 접근", "sources": "추가 읽기 폴더", "tools": "도구 실행"}
 GRANT_SWITCHES = tuple(GRANT_KEYS.values())  # 전역 스위치 키(사용자 설정) - 바꾸면 접근 로그에 남는다
+# 접속 프로필(사용자 결정 2026-12-11) - 세션 시작 때 하나만 고른다. 덱 수정은 모든 프로필의 기본이고, 폴더 범위가 넓어질수록 웹 검색 · git · 등록 도구가 함께 열린다.
+#   workspace = 작업 공간 폴더만(지금까지의 기본) / project = 저장소 전체 읽기·쓰기 + 웹 검색 + 커밋·push + 등록 도구·폴더 /
+#   all = project + PC 전체 읽기(쓰기는 저장소 안만 · 비밀이 든 자리는 읽기도 막는다) - 터미널에서 직접 연 수동 세션에 해당.
+# project · all 은 관리자(허브 관리자 · 이 PC 직접 접속)만 고른다(server._can_allow_web). 실행할 수 있는 명령은 프로필과 무관하게 정해진 것뿐이다(nexa.py · 허용된 git · 등록 도구).
+PROFILES = ("workspace", "project", "all")
+PROFILE_INFO = {"workspace": {"label": "작업 공간", "desc": "작업 공간 폴더만 · 덱 수정"},
+                "project": {"label": "프로젝트", "desc": "저장소 전체 · 웹 검색 · 커밋·push · 등록 도구"},
+                "all": {"label": "전체", "desc": "PC 전체 읽기(쓰기는 저장소 안) · 웹 검색 · 커밋·push · 등록 도구"}}
+PROFILE_GRANTS = {"workspace": (), "project": ("git", "push", "root", "sources", "tools"), "all": ("git", "push", "root", "sources", "tools")}
+
+
+def profile_max(ws_cfg=None):
+    """고를 수 있는 가장 넓은 프로필 - 전역 설정 sessionProfileMax(없으면 all) · 작업 공간 설정이 더 좁으면 그것."""
+    out = "all"
+    for cfg in (load_settings(), ws_cfg or {}):
+        v = str(cfg.get("sessionProfileMax") or "").lower()
+        if v in PROFILES and PROFILES.index(v) < PROFILES.index(out):
+            out = v
+    return out
+
+
+def profile_plan(profile, is_repo, has_sources, has_tools, ws_cfg=None):
+    """프로필 → (웹 검색, grants 목록, PC 전체 읽기). 쓸 수 없는 것은 조용히 뺀다(git 저장소가 아니면 git·push·root · 등록이 없으면 sources·tools).
+    작업 공간 설정이 그 권한의 스위치를 false 로 두었으면 그것도 뺀다(작업 공간에서 끄는 길은 전과 같다)."""
+    ws_cfg = ws_cfg or {}
+    off = {g for g, k in GRANT_KEYS.items() if ws_cfg.get(k) is False}
+    want = [g for g in PROFILE_GRANTS[profile] if g not in off]
+    if not is_repo:
+        want = [g for g in want if g not in ("git", "push", "root")]
+    if not has_sources:
+        want = [g for g in want if g != "sources"]
+    if not has_tools:
+        want = [g for g in want if g != "tools"]
+    return profile != "workspace" and "web" not in off, want, profile == "all"
+
+
+# PC 전체 읽기(프로필 all)에서도 읽지 못하게 막는 자리 - 자격 증명 · 키 · 브라우저 프로필 · 이 엔진의 사용자 설정(허브 키)
+PC_SECRET_HOME = (".ssh", ".aws", ".azure", ".gnupg", ".kube", ".docker", ".claude", ".codex", ".config/gh", ".git-credentials", ".netrc", ".npmrc", ".pypirc",
+                  "AppData/Roaming/nexa-slide", "AppData/Local/Google/Chrome/User Data", "AppData/Local/Microsoft/Edge/User Data", "AppData/Roaming/Mozilla",
+                  "AppData/Local/Microsoft/Credentials", "AppData/Roaming/Microsoft/Credentials", "AppData/Roaming/Microsoft/Protect")
+PC_SECRET_ANY = (".env", ".env.*", "*.pem", "*.key", "*.pfx", "*.p12", "*.kdbx", "id_rsa*", "id_ed25519*", "credentials.json", ".credentials.json")
+
+
+def pc_grants(perms, home=None):
+    """PC 전체 읽기 - 작업 폴더 밖 읽기 막음을 풀고 어느 경로든 Read 를 연다(제자리). Edit·Write 는 열지 않는다(쓰기는 root grant 의 저장소 안만).
+    비밀이 든 자리는 Read 도 deny 로 막는다(deny 가 먼저 평가된다)."""
+    perms.pop("blockReadsOutsideWorkingDirectories", None)
+    perms["allow"] += [x for x in ("Read(//**)",) if x not in perms["allow"]]
+    h = claude_path(home or Path.home())
+    deny = [r for x in PC_SECRET_HOME for r in (f"Read({h}/{x})", f"Read({h}/{x}/**)")]  # 파일이든 폴더든 막는다
+    deny += [f"Read(//**/{x})" for x in PC_SECRET_ANY]
+    perms["deny"] += [x for x in deny if x not in perms["deny"]]
+    return perms
 # git 기록 허용 - 로컬 기록만(조회는 원래 허용). push 허용은 외부 전송이라 따로
 GIT_ALLOW = ["Bash(git status*)", "Bash(git diff*)", "Bash(git log*)", "Bash(git show*)", "Bash(git rev-parse *)", "Bash(git add *)", "Bash(git commit *)",
              "Bash(git switch *)", "Bash(git checkout *)", "Bash(git merge *)", "Bash(git branch*)", "Bash(git stash*)", "Bash(git tag*)"]

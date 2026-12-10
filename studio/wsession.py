@@ -129,6 +129,14 @@ class WorkspaceProfile:
             out.append("- **push**: `git push`·`pull`·`fetch` 가능. push 전에 `git status` 와 `git log origin/<브랜치>..` 로 올라갈 커밋을 확인하고, 자격 증명 오류·거절이 나면 다시 시도하지 말고 출력 그대로 `reply` 에 적는다(대화형 로그인은 뜨지 않게 막혀 있다).")
         elif "git" in g:
             out.append("- push 는 허용되지 않았다 - 요청이 push 를 말하면 커밋까지 하고 `reply` 에 \"push 는 이 세션에 허용되지 않아 하지 않았습니다\" 라고 적는다.")
+        prof = getattr(sess, "profile", None)
+        if prof in ("project", "all") and "git" in g:
+            out.append("- **기록 규칙(이 세션의 접속 프로필 '" + agents.PROFILE_INFO[prof]["label"] + "')**: 요청 묶음을 처리해 저장하고 요청을 완료로 표시한 뒤, 그 묶음에서 바뀐 파일을 **커밋 하나**로 남기고"
+                       + (" 바로 `git push` 한다" if "push" in g else " push 는 하지 않는다") + "(요청마다 따로 묻지 않는다 - 요청 글이 '커밋하지 마라'고 하면 그 묶음은 남기지 않는다). "
+                       "바뀐 것이 없으면 커밋하지 않는다. 내가 고치지 않은 파일은 `git add` 하지 않는다(`git add -A` · `git add .` 금지 - 경로를 지정한다).")
+        if getattr(sess, "pc", False):
+            out.append("- **PC 전체 읽기**: 이 PC 의 어느 폴더든 Read·Glob·Grep 으로 읽을 수 있다(요청이 다른 폴더의 자료를 참고하라고 할 때). 고치거나 만드는 것은 여전히 저장소 안에서만 한다. "
+                       "자격 증명 · 키 · `.env` · 브라우저 프로필 같은 비밀이 든 자리는 읽지 않는다(거절된다) - 요청에 필요한 파일만 읽고, 읽은 내용 가운데 접속 정보 · 개인 정보는 덱 · reply · 커밋 메시지에 옮기지 않는다.")
         return "\n".join(out) + "\n"
 
     def prompt(self, batch, reason, sess, ag):
@@ -151,11 +159,13 @@ class WorkspaceProfile:
         r = subprocess.run(["git", "rev-parse", "--is-inside-work-tree"], cwd=str(WORKSPACE), capture_output=True, text=True)
         return r.returncode == 0 and r.stdout.strip() == "true"
 
-    def settings_json(self, allow_web=False, grants=(), repo_root=None, sources=()):
+    def settings_json(self, allow_web=False, grants=(), repo_root=None, sources=(), pc=False):
         """웹 세션 권한 JSON - 템플릿(workspace+web)에 이 작업 공간 실행기의 절대 경로 변형을 더한다.
         안내 파일(CLAUDE.md)이 `python3 <절대 경로>/nexa.py …` 로 적힌 작업 공간(허브가 만든 것)에서도 그 명령이 허용되게 - 다른 폴더의 nexa.py 는 여전히 거절.
         allow_web 면 WebFetch·WebSearch 가 열린다(agents.web_settings). grants(git·push·root)는 agents.git_grants."""
         s = agents.web_settings(allow_web)
+        if pc:  # 접속 프로필 '전체' - PC 전체 읽기(쓰기는 그대로 저장소 안만)
+            agents.pc_grants(s["permissions"])
         agents.git_grants(s["permissions"], set(grants), repo_root)
         if "sources" in grants:
             agents.source_grants(s["permissions"], sources)
@@ -510,6 +520,7 @@ class WebSession:
         self.last_activity = 0.0
         self.pending_model = None
         self.allow_web = False  # 이 세션에 웹 검색(WebSearch·WebFetch) 허용 - 전역 sessionAllowWeb 이 켜진 상태에서 관리자가 시작 때 고른다
+        self.profile, self.pc = None, False  # 접속 프로필(agents.PROFILES) · PC 전체 읽기
         self.grants, self.repo_root = [], None  # git·push·root - 같은 틀(전역 + 세션 단위). repo_root = 저장소 루트 접근 때 --add-dir 할 폴더
         self.limits, self.flags = {}, {}
         self.events = collections.deque(maxlen=1000)
@@ -541,7 +552,7 @@ class WebSession:
             d = {"kind": self.p.kind, "state": self.state, "agent": self.agent, "model": self.model, "modelActual": self.model_actual, "pendingModel": self.pending_model,
                  "sessionId": self.session_id, "cwd": str(self.p.cwd), "startedBy": self.started_by, "startedAt": self.started_at, "turns": self.turns,
                  "lastError": self.last_error, "lastActivity": dt.datetime.fromtimestamp(self.last_activity).isoformat(timespec="seconds") if self.last_activity else None,
-                 "allowWeb": self.allow_web, "grants": self.grants, "repoRoot": str(self.repo_root) if self.repo_root else None, "sources": list(getattr(self, "sources", None) or []), "limits": self.limits, "seq": self.seq, "logDir": str(self._log_dir) if self._log_dir else None}
+                 "allowWeb": self.allow_web, "grants": self.grants, "profile": getattr(self, "profile", None), "repoRoot": str(self.repo_root) if self.repo_root else None, "sources": list(getattr(self, "sources", None) or []), "limits": self.limits, "seq": self.seq, "logDir": str(self._log_dir) if self._log_dir else None}
             if self.state == "running":
                 d["pulse"] = self.pulse()
             try:
@@ -554,7 +565,7 @@ class WebSession:
 
     def _save(self, **extra):
         self.last = {"agent": self.agent, "model": self.model, "modelActual": self.model_actual, "sessionId": self.session_id, "startedBy": self.started_by,
-                     "startedAt": self.started_at, "allowWeb": self.allow_web, "grants": self.grants, "turns": self.turns, "lastError": self.last_error, "logDir": str(self._log_dir) if self._log_dir else None, **extra}
+                     "startedAt": self.started_at, "allowWeb": self.allow_web, "grants": self.grants, "profile": getattr(self, "profile", None), "turns": self.turns, "lastError": self.last_error, "logDir": str(self._log_dir) if self._log_dir else None, **extra}
         rc.write_json(self.sess_file, self.last)
 
     def emit(self, kind, **kw):
@@ -589,7 +600,7 @@ class WebSession:
         return d
 
     # ---------- 시작 · 중지 · 모델 ----------
-    def start(self, agent=None, model=None, user=None, allow_web=False, grants=None):
+    def start(self, agent=None, model=None, user=None, allow_web=False, grants=None, profile=None):
         with self.lock:
             if self.state != "off":
                 raise ValueError(f"이미 세션이 있다({self.state}) - 먼저 중지한다")
@@ -599,8 +610,21 @@ class WebSession:
             model = str(model or eff["model"]).strip()
             if agent not in agents.AGENTS:
                 raise ValueError(f"모르는 에이전트: {agent}")
+            # 접속 프로필(agents.PROFILES)로 시작하면 웹 검색 · grants 는 프로필이 정한다 - 전역 스위치는 보지 않는다(고를 수 있는 사람은 서버가 가린다 · 작업 공간 설정의 false 는 그대로 듣는다)
+            profile, pc = (str(profile or "").lower() or None) if self.p.kind != "engine" else None, False
+            if profile:
+                if profile not in agents.PROFILES:
+                    raise ValueError(f"모르는 접속 프로필: {profile} ({'|'.join(agents.PROFILES)})")
+                pmax = agents.profile_max(self.p.config())
+                if agents.PROFILES.index(profile) > agents.PROFILES.index(pmax):
+                    raise ValueError(f"이 작업 공간에서는 '{agents.PROFILE_INFO[pmax]['label']}' 프로필까지만 고를 수 있다(설정 sessionProfileMax)")
+                if profile != "workspace" and agent != "claude":
+                    raise ValueError(f"{agent} 는 '{agents.PROFILE_INFO[profile]['label']}' 프로필을 지원하지 않는다(권한 파일이 없다) - claude 로 시작하거나 '작업 공간' 프로필을 고른다")
+                import session_grants
+                reg = session_grants.load(WORKSPACE)
+                allow_web, grants, pc = agents.profile_plan(profile, self.p.is_repo(), any(Path(x).is_dir() for x in reg["sources"]), bool(reg["tools"]), self.p.config())
             allow_web = bool(allow_web) and self.p.kind != "engine"
-            if allow_web and not eff.get("allowWeb"):
+            if allow_web and not profile and not eff.get("allowWeb"):
                 raise ValueError("웹 검색은 관리자가 전역 설정(AI 세션 전역 기본 → 웹 검색 허용)을 켜야 고를 수 있다")
             if allow_web and agent != "claude":
                 raise ValueError(f"{agent} 는 웹 검색 도구를 지원하지 않는다(미확인) - claude 로 시작한다")
@@ -608,7 +632,7 @@ class WebSession:
             if "push" in grants and "git" not in grants:
                 grants.insert(0, "git")  # push 는 git 기록을 전제로 한다
             for g in grants:
-                if not eff.get("grants", {}).get(g):
+                if not profile and not eff.get("grants", {}).get(g):
                     raise ValueError(agents.GRANT_LABEL[g] + " 은 관리자가 전역 설정(AI 세션 전역 기본)을 켜야 고를 수 있다(작업 공간 설정에서 꺼져 있을 수도 있다)")
             if grants and agent != "claude":
                 raise ValueError(f"{agent} 는 git·저장소 루트·추가 읽기 폴더·도구 실행 권한을 지원하지 않는다(미확인) - claude 로 시작한다")
@@ -640,6 +664,7 @@ class WebSession:
                 raise ValueError(p["hint"] or f"{ag.label} 에 로그인되어 있지 않다")
             self.agent, self.model, self.flags, self.limits, self.allow_web = agent, model, p.get("flags") or {}, eff["limits"], allow_web
             self.grants, self.repo_root = grants, repo_root
+            self.profile, self.pc = profile, pc
             self.sources = sources if self.p.kind != "engine" else []  # 추가 읽기 폴더 - 시작 때의 등록을 세션 동안 쓴다(도중에 등록을 바꾸면 다시 시작해야 반영)
             self.model_actual = self.session_id = self.last_error = self.pending_model = None
             # claude 세션 ID 를 미리 정한다 - 첫 턴은 --session-id 로 만들고 이후 --resume. 화면이 턴 0 부터 식별자를 보이고 `claude --resume <ID>` 로 확인한다
@@ -660,7 +685,7 @@ class WebSession:
                 except OSError:
                     pass
             self._hb = {"pid": os.getpid(), "label": f"{self.p.kind}:{agent}", "mode": "web", "interval": INTERVAL, "started": self.started_at,
-                        "kind": self.p.kind, "agent": agent, "model": model, "user": self.started_by, "allowWeb": allow_web, "grants": grants,
+                        "kind": self.p.kind, "agent": agent, "model": model, "user": self.started_by, "allowWeb": allow_web, "grants": grants, "profile": profile,
                         "sessionId": self.session_id, "cwd": str(self.p.cwd)}
             REGISTRY.mkdir(parents=True, exist_ok=True)
             rc.write_json(REGISTRY / f"{self.p.key()}.json", {"key": self.p.key(), "kind": self.p.kind, "ws": str(self.p.cwd), "heartbeat": str(self.p.heartbeat_path),
@@ -790,6 +815,8 @@ class WebSession:
     def _write_settings(self):
         """권한 파일을 서버가 가진 값으로 다시 쓴다 - 세션 시작 때와 턴마다(누가 고쳐 두었어도 서버 것이 이긴다)."""
         kw = {"sources": self.sources} if getattr(self, "sources", None) else {}  # 엔진 세션 프로필은 이 인자를 받지 않는다
+        if getattr(self, "pc", False):
+            kw["pc"] = True
         self._settings_path.write_text(json.dumps(self.p.settings_json(self.allow_web, self.grants, self.repo_root, **kw), ensure_ascii=False, indent=1), encoding="utf-8")
 
     def _run_once(self, ag, n, prompt_text, max_turns, env, kw):

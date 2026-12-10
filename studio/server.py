@@ -2112,14 +2112,18 @@ class H(BaseHTTPRequestHandler):
             if act == "start":
                 allow_web = bool(b.get("allowWeb"))
                 grants = [g for g in (b.get("grants") or []) if g in agents.SESSION_GRANTS]
-                if (allow_web or grants) and not self._can_allow_web():
+                profile = str(b.get("profile") or "").lower() or None  # 접속 프로필(agents.PROFILES) - 작업 공간 밖을 여는 프로필은 관리자만
+                if profile and profile not in agents.PROFILES:
+                    self.err(400, "모르는 접속 프로필: " + profile)
+                    return True
+                if (allow_web or grants or (profile and profile != "workspace")) and not self._can_allow_web():
                     self._event = f"{ws.p.kind}.session.denied"
                     self.err(403, "웹 검색·git·저장소 루트·추가 읽기 폴더·도구 실행 권한은 관리자만 고를 수 있다")
                     return True
-                info = ws.start(b.get("agent"), b.get("model"), who, allow_web=allow_web, grants=grants)
-                self._event = f"{ws.p.kind}.session.start:{info['agent']}:{info['model']}" + (":web" if info.get("allowWeb") else "") + "".join(f":{g}" for g in info.get("grants") or [])
+                info = ws.start(b.get("agent"), b.get("model"), who, allow_web=allow_web, grants=grants, profile=profile)
+                self._event = f"{ws.p.kind}.session.start:{info['agent']}:{info['model']}" + (":profile=" + info["profile"] if info.get("profile") else "") + (":web" if info.get("allowWeb") else "") + "".join(f":{g}" for g in info.get("grants") or [])
                 if save_defaults and b.get("saveAs") in ("local", "shared"):
-                    save_defaults(b.get("saveAs"), {"sessionAgent": info["agent"], "sessionModel": info["model"]})
+                    save_defaults(b.get("saveAs"), {"sessionAgent": info["agent"], "sessionModel": info["model"], **({"sessionProfile": info["profile"]} if info.get("profile") else {})})
                 self.send_json({"ok": True, **info})
             elif act == "stop":
                 was = ws.state != "off"
@@ -2411,9 +2415,15 @@ class H(BaseHTTPRequestHandler):
         """{agents: {claude, codex}(probe), agent, model, sources, limits, models} - 작업 공간 서버는 그 설정까지, 허브는 전역만."""
         import agents
         refresh = (q.get("refresh") or ["0"])[0] == "1"
-        eff = agents.effective(None if HUB else read_config())
+        cfg = None if HUB else read_config()
+        eff = agents.effective(cfg)
+        # 접속 프로필 - 고를 수 있는 것(allowed)과 처음 골라 둘 것(작업 공간 설정 sessionProfile · 못 고르는 것이면 workspace)
+        admin, pmax = self._can_allow_web(), agents.PROFILES.index(agents.profile_max(cfg))
+        profiles = [{"id": k, **agents.PROFILE_INFO[k], "allowed": i <= pmax and (k == "workspace" or admin), "adminOnly": k != "workspace"} for i, k in enumerate(agents.PROFILES)]
+        want = str((cfg or {}).get("sessionProfile") or "workspace").lower()
+        cur = want if any(x["id"] == want and x["allowed"] for x in profiles) else "workspace"
         self.send_json({"ok": True, "agents": agents.probe_all(refresh=refresh), **eff, "canAllowWeb": bool(eff.get("allowWeb")) and self._can_allow_web(),
-                        "canGrant": self._can_allow_web()})
+                        "canGrant": self._can_allow_web(), "profiles": profiles, "profile": cur})
 
     # ---------- 시작 페이지(허브) ----------
     def hub_call(self, fn, *args):
