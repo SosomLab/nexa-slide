@@ -669,9 +669,9 @@ OBJ2_PROBE = [
     ("화살표 - 오른쪽 0.5mm · Shift+아래 5mm",
      "const o=O()[0]; await key('ArrowRight'); await key('ArrowDown',{shiftKey:true}); const p=O()[0];"
      "return Math.abs(p.x-o.x-0.5)<0.01&&Math.abs(p.y-o.y-5)<0.01&&oe(0).classList.contains('sel')||JSON.stringify([o,p,sels()])"),
-    ("Ctrl+D - 복제(+5mm) · 새 것이 골라짐",
+    ("Ctrl+D - 복제(+2mm = 격자 1mm 두 칸 · DR-P30) · 새 것이 골라짐",
      "const o=O()[0]; await key('d',{ctrlKey:true}); const c=O()[1];"
-     "return O().length===2&&c.id!==o.id&&Math.abs(c.x-o.x-5)<0.01&&Math.abs(c.y-o.y-5)<0.01&&sels().length===1&&sels()[0]===c.id||JSON.stringify([O(),sels()])"),
+     "return O().length===2&&c.id!==o.id&&Math.abs(c.x-o.x-2)<0.01&&Math.abs(c.y-o.y-2)<0.01&&sels().length===1&&sels()[0]===c.id||JSON.stringify([O(),sels()])"),
     # 격자 1mm(c961a07 · 사용자 결정 2026-12-07 ③) - 누른 개체(b)가 종이 기준 정수 mm 에 붙고 둘이 같은 만큼 움직인다(옛 기대 = 둘 다 +10 ±0.3)
     ("Shift+누르기 - 둘 다 고름 · 같이 끌기(+10mm · 누른 개체가 1mm 격자에)",
      "const a=O()[0], b=O()[1], g=geo(); await down(oe(0),{shiftKey:true}); const n=sels().length; await drag(oe(1), 10*g.mm, 0); const p=O();"
@@ -683,6 +683,35 @@ OBJ2_PROBE = [
      "const p=O()[0]; return Math.abs(p.x-a.x-8)<0.3&&Math.abs(p.y-a.y)<0.01||JSON.stringify([a,p])"),
     ("실행 취소 한 번 = 끌기 한 번",
      "const a=O()[0]; document.querySelector('[data-act=undo]').click(); await tick(250); const p=O()[0]; return Math.abs(p.x-a.x+8)<0.3||JSON.stringify([a,p])"),
+    # DR-P31(5a56ca9) - 개체 복사 · 잘라내기 · 붙여넣기 · 모두 고르기(copy · cut · paste 이벤트 · 합성 keydown 으로는 안 생겨 ClipboardEvent 를 쏜다)
+    ("개체 copy → paste 두 번 = +2mm · +4mm · 새 id · 새 것이 골라짐 · 실행 취소 두 번에 원래 수 · Ctrl+A = 개체 모두",
+     "const CE=(t,dt)=>{const ev=new ClipboardEvent(t,{clipboardData:dt||new DataTransfer(),bubbles:true,cancelable:true});(document.activeElement||document.body).dispatchEvent(ev);return ev;};"
+     "await key('Escape'); await down(oe(0)); const o=O()[0], n0=O().length, ids0=O().map(x=>x.id); const dt=new DataTransfer(); const ce=CE('copy',dt); await tick(150); const txt=dt.getData('text/plain');"
+     "const p1=new DataTransfer(); p1.setData('text/plain',txt); CE('paste',p1); await tick(250); const c1=O().find(x=>!ids0.includes(x.id)), s1=sels();"
+     "const p2=new DataTransfer(); p2.setData('text/plain',txt); CE('paste',p2); await tick(250); const c2=O().find(x=>!ids0.includes(x.id)&&(!c1||x.id!==c1.id)), n2=O().length;"
+     "const bnew=!(o.blocks||[]).length||[c1,c2].every(c=>c&&(c.blocks||[]).every((b,i)=>b.id!==o.blocks[i].id));"
+     "await key('a',{ctrlKey:true}); const all=sels().length;"
+     "document.querySelector('[data-act=undo]').click(); await tick(250); document.querySelector('[data-act=undo]').click(); await tick(250); const n3=O().length; await key('Escape');"
+     "return /^\\[nexa 개체 1개/.test(txt)&&ce.defaultPrevented&&c1&&c2&&Math.abs(c1.x-o.x-2)<0.01&&Math.abs(c1.y-o.y-2)<0.01&&Math.abs(c2.x-o.x-4)<0.01&&Math.abs(c2.y-o.y-4)<0.01&&s1.length===1&&s1[0]===c1.id&&n2===n0+2&&bnew&&all===n2&&n3===n0||JSON.stringify({txt,pd:ce.defaultPrevented,o,c1,c2,s1,n0,n2,n3,all,bnew})"),
+    ("개체 cut 뒤 본문에 캐럿을 둔 채 paste = 개체가 붙고 본문에 표식 글이 안 들어감 · 개체를 안 고른 때 Ctrl+A · copy = 본문 쪽(개체 안 고름 · 표식 아님) · 실행 취소로 제자리",
+     "const CE=(t,dt)=>{const ev=new ClipboardEvent(t,{clipboardData:dt||new DataTransfer(),bubbles:true,cancelable:true});(document.activeElement||document.body).dispatchEvent(ev);return ev;};"
+     "const body=()=>JSON.stringify(S.deck.blocks||[]); await key('Escape'); const n0=O().length, b0=body(); await down(oe(0)); const ct=new DataTransfer(); CE('cut',ct); await tick(250); const txt=ct.getData('text/plain'), n1=O().length;"
+     "E.ed.focus(); E.ed.select({id:bid(0),off:0}); await tick(150); const pd=new DataTransfer(); pd.setData('text/plain',txt); const pe=CE('paste',pd); await tick(300); const n2=O().length, b2=body();"
+     "await key('Escape'); E.ed.focus(); E.ed.select({id:bid(0),off:0}); await tick(150); const s0=sels().length; const cd=new DataTransfer(); CE('copy',cd); await tick(150); const ctxt=cd.getData('text/plain');"
+     "await key('a',{ctrlKey:true}); const sa=sels().length;"
+     "document.querySelector('[data-act=undo]').click(); await tick(250); document.querySelector('[data-act=undo]').click(); await tick(250); const n3=O().length; await key('Escape');"
+     "return /^\\[nexa 개체 1개/.test(txt)&&n1===n0-1&&n2===n0&&pe.defaultPrevented&&!/nexa 개체/.test(b2)&&b2===b0&&s0===0&&!/nexa 개체/.test(ctxt)&&sa===0&&n3===n0||JSON.stringify({txt,n0,n1,n2,n3,pd:pe.defaultPrevented,b0:b0.slice(0,120),b2:b2.slice(0,120),s0,ctxt:ctxt.slice(0,60),sa})"),
+    # 가드(c1adb90 - 1603708 에서 주석이 '입력칸 · 본문 편집기면 개체 키를 받지 않음' 가드를 삼켜 본문 Backspace 가 고른 개체를 지웠다 · node --check 로 못 잡는 꼴이라 판정으로 둔다)
+    ("가드 - 개체를 고른 채 본문에 캐럿을 두고 Backspace · Delete = 개체 그대로(수 · 고른 것) · 키는 본문 편집기로 감",
+     "await key('Escape'); await down(oe(0)); const n0=O().length, id0=O()[0].id, s0=sels(); E.ed.focus(); E.ed.select({id:bid(0),off:2}); await tick(150);"
+     "const ed=document.querySelector('#ed'); const kd=(k)=>{const ev=new KeyboardEvent('keydown',{key:k,bubbles:true,cancelable:true});ed.dispatchEvent(ev);return ev;}; kd('Backspace'); await tick(150); kd('Delete'); await tick(200);"
+     "const n1=O().length, still=O().some(o=>o.id===id0); await key('Escape');"
+     "return s0.length===1&&n1===n0&&still||JSON.stringify({n0,n1,still,s0,ae:document.activeElement&&document.activeElement.id})"),
+    ("가드 - 속성 패널 입력칸에 초점을 둔 채 Delete · 화살표 = 개체 그대로(수 · 자리)",
+     "await key('Escape'); await down(oe(0)); const o=O()[0], n0=O().length; const SD=E.side&&E.side(); if(document.body.classList.contains('noside')) document.querySelector('#sideBtn').click(); if(SD) SD.showTab('props'); await tick(400);"
+     "const i=document.querySelector('#sp-props input[data-ns]'); if(!i) return 'no props input'; i.focus(); for(const k of ['Delete','ArrowRight','ArrowDown']) i.dispatchEvent(new KeyboardEvent('keydown',{key:k,bubbles:true,cancelable:true})); await tick(250);"
+     "const p=O().find(x=>x.id===o.id), n1=O().length; i.blur(); await tick(100); await key('Escape');"
+     "return n1===n0&&p&&Math.abs(p.x-o.x)<0.01&&Math.abs(p.y-o.y)<0.01||JSON.stringify({n0,n1,o,p,inp:i.dataset.ns})"),
     ("여럿 고른 것 중 하나를 누르면 그것만 남음(n=1) · Esc - 고르기 풀림",
      "await down(oe(0)); const n=sels().length; await key('Escape'); return n===1&&sels().length===0||JSON.stringify([n,sels()])"),
     ("Delete - 고른 것 지움 · 바깥 누르면 풀림",

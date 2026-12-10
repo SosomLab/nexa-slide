@@ -63,7 +63,11 @@ eq("분배 세로 - y · h 로(가로 좌표는 그대로)", [ys(O.distribute([Y
   eq("키 - 화살표 4방향 · Shift = 큰 걸음", [kc("ArrowLeft"), kc("ArrowRight"), kc("ArrowUp"), kc("ArrowDown", { shiftKey: true })],
      [{ cmd: "nudge", key: "ArrowLeft", big: false }, { cmd: "nudge", key: "ArrowRight", big: false }, { cmd: "nudge", key: "ArrowUp", big: false }, { cmd: "nudge", key: "ArrowDown", big: true }]);
   eq("키 - Ctrl+화살표 · Alt+화살표 · Cmd+화살표 = null(화면이 따로)", [kc("ArrowLeft", C), kc("ArrowUp", { altKey: true }), kc("ArrowRight", { metaKey: true })], [null, null, null]);
-  eq("키 - 그 밖의 키 = null(글자 · Ctrl+C · Enter · Tab · d 만)", [kc("a"), kc("c", C), kc("Enter"), kc("Tab"), kc("d")], [null, null, null, null, null]); }
+  eq("키 - 그 밖의 키 = null(글자 · Ctrl+C · Enter · Tab · d 만)", [kc("a"), kc("c", C), kc("Enter"), kc("Tab"), kc("d")], [null, null, null, null, null]);
+  // 모두 고르기(DR-P31 · 5a56ca9) - Ctrl+A · Cmd+A · 대문자 = all / Shift · Alt 가 섞이면 아님 · 복사 · 잘라내기 · 붙여넣기는 키가 아니라 copy · cut · paste 이벤트(여전히 null)
+  eq("키 - Ctrl+A · Cmd+A · Ctrl+대문자 A = 모두 고르기", [kc("a", C), kc("a", { metaKey: true }), kc("A", C)], [{ cmd: "all" }, { cmd: "all" }, { cmd: "all" }]);
+  eq("키 - Ctrl+Shift+A · Ctrl+Alt+A · A 만 = null", [kc("A", { ctrlKey: true, shiftKey: true }), kc("a", { ctrlKey: true, altKey: true }), kc("A")], [null, null, null]);
+  eq("키 - Ctrl+C · Ctrl+X · Ctrl+V · Cmd+V = null(이벤트로 받음)", [kc("c", C), kc("x", C), kc("v", C), kc("v", { metaKey: true })], [null, null, null, null]); }
 // 고르기 계산(bundle111 · 9d03883 - 공용 attach 누름 · 슬라이드 toggleSel · 고무줄이 같은 함수)
 eq("pick 더하기 · 빼기(Shift · Ctrl) - 없으면 끝에 더함 · 있으면 뺌 · 빈 선택에 더함", [O.pick(["a"], "b", true), O.pick(["a", "b"], "a", true), O.pick([], "a", true)], [["a", "b"], ["b"], ["a"]]);
 { const s = ["a", "b"], t = ["a"], u = O.pick(t, "b", true);
