@@ -39,95 +39,70 @@
   }
 
   // ---------------------------------------------------------------- 찾기·바꾸기
-  const F = { at: null };
-  let findOpts = () => ({});  // Aa · ab · .* - 찾기 상자를 처음 만들 때 NexaSearch.toggles 로 채운다(슬라이드 · 페이지와 같은 단추)
-  const finder = () => NexaSearch.exact($("#fbFind").value, findOpts());
-  function findBox(replace) {
-    let b = $("#findBox");
-    if (!b) {
-      b = document.createElement("div"); b.id = "findBox";
-      b.innerHTML = `<div class="row"><input id="fbFind" placeholder="찾을 내용" spellcheck="false"><span id="fbOpts"></span><button class="chip sm" id="fbNext" title="다음 찾기(Enter) · 이전(Shift+Enter)">다음</button><button class="ib" id="fbClose" title="닫기(Esc)">✕</button></div>
-        <div class="row rp"><input id="fbRep" placeholder="바꿀 내용" spellcheck="false"><button class="chip sm" id="fbOne">바꾸기</button><button class="chip sm" id="fbAll">모두 바꾸기</button></div>
-        <div class="row opt"><label><input type="checkbox" id="fbAllTabs"> 모든 탭</label><label><input type="checkbox" id="fbWhole"> 셀 전체 일치</label><label><input type="checkbox" id="fbF"> 수식 안</label><span id="fbMsg"></span></div>`;
-      document.body.appendChild(b);
-      $("#fbClose").onclick = closeFind;
-      $("#fbNext").onclick = () => findNext(1);
-      $("#fbOne").onclick = replaceOne;
-      $("#fbAll").onclick = replaceAll;
-      b.addEventListener("keydown", (e) => {
-        if (e.key === "Escape") { e.preventDefault(); closeFind(); }
-        else if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); if (e.target.id === "fbRep") replaceOne(); else findNext(e.shiftKey ? -1 : 1); }
-      });
-      const reset = () => { F.at = null; $("#fbMsg").textContent = ""; };
-      ["#fbFind", "#fbWhole", "#fbF", "#fbAllTabs"].forEach((s) => $(s).addEventListener("input", reset));
-      findOpts = NexaSearch.toggles($("#fbOpts"), "sheet-find", reset);
-    }
-    b.classList.toggle("rep", !!replace); b.hidden = false;
-    const x = X(), S = N().S, g = x.clampRange(S.sel);
-    if (!$("#fbFind").value && g.r1 === g.r2 && g.c1 === g.c2) { const v = valOf(x.sheet().cells[x.key(S.cur.r, S.cur.c)]); if (v != null && v !== "") $("#fbFind").value = String(v); }
-    $("#fbFind").focus(); $("#fbFind").select();
-  }
-  function closeFind() { const b = $("#findBox"); if (b) b.hidden = true; X().focusGrid(); }
+  // 창은 공용(search.js NexaSearch.box - 세 화면 같은 모양 · 같은 규칙). 여기는 시트 어댑터: 칸을 훑고 · 그 칸으로 가고 · 칸 글을 바꾼다
   function cellText(raw, inF) {
     if (inF && raw && typeof raw === "object" && raw.f) return raw.f;
     return N().display(N().effCell(raw));
   }
-  function matcher() {
-    const fx = finder(); if (fx.empty || fx.error) return null;
-    const whole = $("#fbWhole").checked;
-    return (t) => { const sp = fx.spans(t); return whole ? sp.length === 1 && sp[0][0] === 0 && sp[0][1] === String(t).length : sp.length > 0; };
-  }
-  /** 찾을 칸 목록(탭 순서, 탭 안은 행 → 열) - [{ti, r, c, k}] */
-  function hits() {
-    const m = matcher(); if (!m) return [];
-    const S = N().S, x = X(), inF = $("#fbF").checked, out = [];
-    const tabs = $("#fbAllTabs").checked ? S.deck.sheets.map((_, i) => i) : [S.ti];
+  /** 일치 목록(탭 순서 · 탭 안은 행 → 열 → 칸 안 자리) - 일치 하나가 한 항목 [{ti, r, c, k, from, to, ord}]. '셀 전체 일치'면 칸 글 전체가 일치 하나일 때만 */
+  function findHits(fx, ex) {
+    const S = N().S, x = X(), out = [];
+    const tabs = ex.fbAllTabs ? S.deck.sheets.map((_, i) => i) : [S.ti];
     for (const ti of tabs) {
       const sh = S.deck.sheets[ti], ks = [];
-      for (const k of Object.keys(sh.cells)) { const p = x.parseRef(k); if (p && m(cellText(sh.cells[k], inF))) ks.push({ ti, r: p.r, c: p.c, k }); }
-      ks.sort((a, b) => a.r - b.r || a.c - b.c); out.push(...ks);
+      for (const k of Object.keys(sh.cells)) {
+        const p = x.parseRef(k); if (!p) continue;
+        const t = String(cellText(sh.cells[k], ex.fbF)), sp = fx.spans(t); if (!sp.length) continue;
+        if (ex.fbWhole) { if (sp.length === 1 && sp[0][0] === 0 && sp[0][1] === t.length) ks.push({ ti, r: p.r, c: p.c, k, from: 0, to: t.length }); }
+        else for (const [from, to] of sp) ks.push({ ti, r: p.r, c: p.c, k, from, to });
+      }
+      ks.sort((a, b) => a.r - b.r || a.c - b.c || a.from - b.from);
+      for (const h of ks) { h.ord = [h.ti, h.r, h.c, h.from]; out.push(h); }
     }
     return out;
   }
-  function goTo(h) {
+  function findShow(h) {
     const S = N().S, x = X();
     if (h.ti !== S.ti) { const b = document.querySelector(`#tabs [data-ti="${h.ti}"]`); if (b) b.click(); }
-    x.selectCell(h.r, h.c); F.at = h;
+    x.selectCell(h.r, h.c);
   }
-  function findNext(dir) {
-    const hs = hits(), msg = $("#fbMsg");
-    if (!hs.length) { msg.textContent = finder().error ? "정규식 오류" : "찾는 내용이 없습니다"; return; }
-    const S = N().S, cur = F.at || { ti: S.ti, r: S.cur.r, c: S.cur.c - (dir > 0 ? 1 : -1) };
-    const after = (h) => h.ti > cur.ti || (h.ti === cur.ti && (h.r > cur.r || (h.r === cur.r && h.c > cur.c)));
-    const before = (h) => h.ti < cur.ti || (h.ti === cur.ti && (h.r < cur.r || (h.r === cur.r && h.c < cur.c)));
-    const h = dir > 0 ? hs.find(after) || hs[0] : [...hs].reverse().find(before) || hs[hs.length - 1];
-    goTo(h); msg.textContent = `${hs.indexOf(h) + 1} / ${hs.length}`;
-    $("#fbFind").focus();
-  }
-  /** 칸 하나 바꾸기 - 수식 안이면 f 글을, 아니면 값을(수식 칸은 건너뜀). 바꿨으면 true */
-  function replaceIn(sh, k) {
-    const x = X(), rep = $("#fbRep").value, whole = $("#fbWhole").checked, inF = $("#fbF").checked, fx = finder();
-    const raw = sh.cells[k], o = x.cellObj(sh, k);
-    if (o.f) {
-      if (!inF) return false;
-      const nf = whole ? rep : fx.replace(o.f, rep); if (nf === o.f) return false;
-      x.putCell(sh, k, { ...o, f: nf.startsWith("=") ? nf : "=" + nf, v: undefined }); return true;
+  /** 일치들을 바꾼다 → 바꾼 일치 수. 수식 칸은 '수식 안'일 때만(f 글을) · 값 칸은 값을. 칸 글이 그 사이 달라져 일치가 그 자리에 없으면 건너뛴다. 실행 취소 한 번 */
+  function findReplace(hs, rep, fx, ex) {
+    const S = N().S, x = X(), by = new Map();
+    for (const h of hs) { const key = h.ti + "!" + h.k; if (!by.has(key)) by.set(key, []); by.get(key).push(h); }
+    const plan = [];
+    for (const list of by.values()) {
+      const sh = S.deck.sheets[list[0].ti], k = list[0].k, o = x.cellObj(sh, k);
+      if (o.f && !ex.fbF) continue;
+      const t = String(cellText(sh.cells[k], ex.fbF)), sp = fx.spans(t);
+      let nt = t, n = 0;
+      for (const h of list.slice().sort((p, r) => r.from - p.from)) {
+        if (!sp.some(([f0, t0]) => f0 === h.from && t0 === h.to)) continue;
+        nt = nt.slice(0, h.from) + rep + nt.slice(h.to); n++;
+      }
+      if (n && nt !== t) plan.push({ sh, k, o, nt, n });
     }
-    const t = cellText(raw, false), nt = whole ? rep : fx.replace(t, rep); if (nt === t) return false;
-    const keep = { ...o }; delete keep.v; x.putCell(sh, k, keep); N().setInput(sh, k, nt); return true;
-  }
-  function replaceOne() {
-    const S = N().S, x = X(), m = matcher(); if (!m) return;
-    const sh = x.sheet(), k = x.key(S.cur.r, S.cur.c);
-    if (m(cellText(sh.cells[k], $("#fbF").checked))) x.mutate(() => replaceIn(sh, k));
-    findNext(1);
-  }
-  function replaceAll() {
-    const S = N().S, x = X(), hs = hits(); if (!hs.length) { $("#fbMsg").textContent = "찾는 내용이 없습니다"; return; }
+    if (!plan.length) return 0;
     let n = 0;
-    x.mutate(() => { for (const h of hs) if (replaceIn(S.deck.sheets[h.ti], h.k)) n++; });
-    $("#fbMsg").textContent = `${n}칸을 바꿨습니다`; F.at = null;
+    x.mutate(() => {
+      for (const p of plan) {
+        if (p.o.f) x.putCell(p.sh, p.k, { ...p.o, f: p.nt.startsWith("=") ? p.nt : "=" + p.nt, v: undefined });
+        else { const keep = { ...p.o }; delete keep.v; x.putCell(p.sh, p.k, keep); N().setInput(p.sh, p.k, p.nt); }
+        n += p.n;
+      }
+    });
+    return n;
   }
+  const FIND = NexaSearch.box({
+    key: "sheet-find", pos: { top: 96, right: 380 },
+    extras: [{ id: "fbAllTabs", label: "모든 탭" }, { id: "fbWhole", label: "셀 전체 일치" }, { id: "fbF", label: "수식 안" }],
+    hits: findHits, show: findShow, replace: findReplace,
+    cursor: (dir) => { const S = N().S; return [S.ti, S.cur.r, S.cur.c, dir > 0 ? -1 : Infinity]; },
+    // 미리 채우기(DP-P57) - 찾을 칸이 비었고 칸 하나만 골랐을 때 그 칸 값
+    seed: (now) => { const x = X(), S = N().S, g = x.clampRange(S.sel); if (now || g.r1 !== g.r2 || g.c1 !== g.c2) return null; const v = valOf(x.sheet().cells[x.key(S.cur.r, S.cur.c)]); return v != null && v !== "" ? String(v) : null; },
+    onClose: () => X().focusGrid(),
+  });
+  const findBox = (replace) => FIND.open(replace);
 
   // ---------------------------------------------------------------- 채우기 단축키·값만 붙여넣기·자동 합계
   function fillDir(down) {  // Ctrl+D · Ctrl+R - 범위의 첫 줄(열)을 나머지로 복사, 한 줄만 고르면 위(왼쪽) 칸에서
