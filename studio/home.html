@@ -162,6 +162,8 @@
   .tg-row .tg-t { font-weight: 700; } .tg-row .tg-d { grid-column: 2 / 4; color: var(--ink2); } .tg-row .tg-s { grid-column: 3; grid-row: 1; color: var(--ink2); white-space: nowrap; font-size: 11px; }
   .tc.bad { background: #FFDAD6; color: var(--err); border-color: transparent; } .tc.known { background: var(--warnc); color: var(--warn); border-color: transparent; } .tc.now { border-color: var(--p); color: var(--p); font-weight: 700; } .tc .spin { width: 9px; height: 9px; border-width: 1.5px; }
   .empty { color: var(--ink2); padding: 10px; font-size: 13px; }
+  /* 처음 불러오는 동안(engine-request #34) - 빈 목록 대신 진행 표시 · 경과 초 · 오래 걸리는 이유 */
+  .boot { display: flex; align-items: flex-start; gap: 8px; } .boot .spin { margin-top: 3px; } .boot small { display: block; margin-top: 2px; opacity: .85; }
   /* 요청 첨부 축소판 칩·＋ 첨부 버튼 - 편집기(index.html)와 같은 모양 */
   .att { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; } .att:empty { display: none; }
   .att .a { position: relative; display: inline-flex; align-items: center; gap: 4px; max-width: 160px; border: 1px solid var(--line); border-radius: 8px; padding: 2px 4px; background: var(--card); font-size: 11px; color: var(--ink2); text-decoration: none; }
@@ -384,7 +386,7 @@
               <div class="rm" id="engSess" style="margin-top:3px;font-size:12px"></div></div></div>
           <div id="engBanner"></div>
           <div id="engDeploy"></div>
-          <div class="list" id="engList" style="margin-top:6px"></div>
+          <div class="list" id="engList" style="margin-top:6px"><div class="empty boot" data-boot="engine"><span class="spin"></span><span>서버 요청을 불러오는 중...</span></div></div>
           <form id="engForm" style="display:none;margin-top:8px;border-top:1px solid var(--line);padding-top:8px">
             <label class="f" for="erTitle">요청 제목</label><input type="text" id="erTitle" required maxlength="200" placeholder="예: 표 레이아웃에 각주 칸 추가">
             <label class="f" for="erBody">내용(무엇이 왜 필요한지 · 재현 방법) <span class="hint">- Enter = 큐에 넣기, Shift+Enter = 줄바꿈 · 그림은 Ctrl+V 로 붙여 넣기, 파일은 끌어다 놓기</span></label><textarea id="erBody" rows="3" style="width:100%;font:inherit;border:1px solid var(--line);border-radius:8px;padding:6px 9px"></textarea>
@@ -398,7 +400,7 @@
         <div class="card">
           <h3>최근 작업</h3>
           <input type="search" id="rFind" placeholder="이름·경로로 찾기" style="margin-bottom:6px">
-          <div class="list" id="recent"></div>
+          <div class="list" id="recent"><div class="empty boot" data-boot="recent"><span class="spin"></span><span>최근 작업을 불러오는 중...</span></div></div>
         </div>
       </div>
     </div>
@@ -709,8 +711,25 @@
     if (h === "open") setTimeout(() => { $("#openCard").scrollIntoView({ block: "center" }); $("#oPath").focus(); }, 30);
     window.scrollTo(0, 0);
   }
+  // 처음 불러오기 진행 표시(engine-request #34) - 허브가 막 켜졌거나 작업 공간 상태 확인이 길면 첫 응답이 몇 분 걸린다.
+  // 빈 목록 대신 경과 초와 이유를 보이고, 연결이 안 되면(서버가 아직 안 뜸) 다시 시도하는 중임을 보인다. [data-boot] 자리가 다 바뀌면 멈춘다
+  const BOOT = { t0: Date.now(), tries: 0, err: "" };
+  function bootTick() {
+    const els = $$("[data-boot]");
+    if (!els.length && H.home) { clearInterval(BOOT.timer); return; }
+    const s = Math.round((Date.now() - BOOT.t0) / 1000);
+    const why = BOOT.err ? `서버 응답이 없어 다시 연결하는 중(${BOOT.tries}번째) - 서버가 켜지는 중이면 준비되는 대로 바로 표시됩니다`
+      : s >= 8 ? "서버가 작업 공간마다 실행 상태·세션을 확인하고 있습니다. 서버를 처음 켠 뒤에는 몇 분 걸릴 수 있습니다 - 멈춘 것이 아닙니다" : "";
+    els.forEach((el) => { el.lastElementChild.innerHTML = `${el.dataset.boot === "engine" ? "서버 요청" : "최근 작업"}을 불러오는 중... ${s}초${why ? `<small>${why}</small>` : ""}`; });
+    if (!H.home) $("#where").textContent = `시작 정보를 불러오는 중 · ${s}초`;
+  }
+  BOOT.timer = setInterval(bootTick, 1000);
   async function load() {
-    const hr = await fetch("/api/home", { cache: "no-store" }); H.home = await hr.json();
+    let hr;
+    for (;;) {  // 첫 불러오기만 연결 실패를 다시 시도한다(3초 간격, 3분까지) - 다시 불러오기(설정 저장 뒤 등)는 예전처럼 바로 오류
+      try { hr = await fetch("/api/home", { cache: "no-store" }); H.home = await hr.json(); BOOT.err = ""; break; }
+      catch (e) { if (H.home || BOOT.tries >= 60) throw e; BOOT.tries++; BOOT.err = e.message; bootTick(); await new Promise((ok) => setTimeout(ok, 3000)); }
+    }
     if (NexaMenu.auth401(hr, H.home)) return;  // 허브 로그인 필요
     renderPageOpts();  // 허브 정보가 온 뒤에야 페이지가 켜져 있는지 안다 - 주소(#new)로 바로 들어오면 종류 단추를 먼저 그려 놓았다
     if (location.hash === "#new-page" && pageOn() && H.kind !== "page") { setKind("page"); schedulePlan(); }  // #new-page 로 바로 들어온 경우 - 허브 정보가 오기 전에는 페이지를 고를 수 없었다
@@ -1028,7 +1047,7 @@
   const ST_KO = { triage: "승인 대기", open: "대기", working: "처리 중", done: "완료(적용 대기)", rejected: "거절", applied: "적용됨" };
   async function loadEngine() {
     let d; try { const r = await fetch("/api/engine", { cache: "no-store" }); d = await r.json(); if (NexaMenu.auth401(r, d)) return; } catch (e) { d = null; }
-    if (!d || !d.ok) { $("#engGit").textContent = "엔진 상태를 읽지 못했습니다"; return; }
+    if (!d || !d.ok) { $("#engGit").textContent = "엔진 상태를 읽지 못했습니다"; if (H.home) $("#engList [data-boot]")?.remove(); return; }  // 시작 정보까지 왔는데도 실패면 진행 표시를 거둔다(주기 갱신이 다시 시도)
     H.engine = d;
     const admin = H.home && H.home.user && H.home.user.role === "admin", s = d.session || {}, g = d.git || {}, c = d.counts || {};
     const on = s.state && s.state !== "off", pending = (c.open || 0) + (c.triage || 0);
@@ -2114,7 +2133,8 @@
   $("#hMark").innerHTML = mark(24);
   window.addEventListener("hashchange", route);
   route();
-  load().catch((e) => toast("시작 정보를 읽지 못했습니다: " + e.message, 6000));
+  loadEngine();  // 서버 요청 카드는 /api/home 을 기다리지 않고 먼저 채운다(관리자 버튼은 load 뒤 다시 그릴 때 붙는다)
+  load().catch((e) => { toast("시작 정보를 읽지 못했습니다: " + e.message, 6000); $$("[data-boot]").forEach((el) => { el.lastElementChild.textContent = "불러오지 못했습니다 - 서버가 켜져 있는지 확인한 뒤 새로 고침하세요"; el.firstElementChild.remove(); delete el.dataset.boot; }); clearInterval(BOOT.timer); $("#where").textContent = "시작 정보를 읽지 못했습니다"; });
 })();
 </script>
 </body>
