@@ -953,6 +953,7 @@ class H(BaseHTTPRequestHandler):
         hdrs = {k: v for k, v in hdrs.items() if k.lower() != "accept-encoding"}  # 같은 PC 구간은 압축 없이(아래에서 본문을 고쳐 쓴다) - 브라우저로 보낼 때 압축
         hdrs["X-Forwarded-Prefix"] = prefix
         hdrs["X-Forwarded-Host"] = self.headers.get("Host", "")
+        hdrs["X-Nexa-Peer"] = self.client_address[0] if self.client_address else ""  # 허브에 연결한 쪽 - 작업 공간 서버가 '이 PC 의 브라우저인가'를 가른다(_local_browser)
         hdrs["X-Nexa-Hub-Key"] = auth.hub_key()
         if self.user:
             hdrs["X-Nexa-User"] = self.user
@@ -2900,6 +2901,60 @@ class H(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(data)
+
+    def _local_browser(self):
+        """이 PC 의 브라우저에서 온 요청인가(clip_native.local_request) - 이 PC 의 클립보드처럼 화면 앞에 앉은 사람에게만 뜻이 있는 것에 쓴다."""
+        import clip_native
+        return clip_native.local_request(self.headers.get, self.via_hub, self.client_address[0] if self.client_address else "")
+
+    def api_post_clip_native(self, _, q):
+        """표 복사에 PowerPoint 고유 형식을 덧붙인다 - {deck, n(장 번호 1부터), el(표 요소 하나 - table · table-obj), marker(그 복사의 id), fontPreset?} → {ok}.
+        브라우저는 글 · HTML · 그림만 올릴 수 있고 PowerPoint 는 HTML 표의 채움 · 글자색을 기본 붙여넣기에서 버린다 - 이 서버가 이 PC 의 클립보드에
+        PowerPoint 가 자기 표를 복사할 때 쓰는 형식을 더해 두면 그냥 Ctrl+V 로 서식 있는 표가 붙는다(clip_native.py · 하위 프로세스).
+        이 PC 의 브라우저에서 온 요청만 받는다(다른 기기 · 터널로 편집하는 사람의 복사가 이 PC 의 클립보드를 건드리면 안 된다) - 아니면 403(화면은 그 뒤로 부르지 않는다).
+        클립보드는 비우지 않고, 지금 클립보드의 HTML 에 그 복사의 표식이 있을 때만 덧붙인다(그 사이 다른 것을 복사했으면 409).
+        Windows 가 아니거나 python-pptx 가 없으면 501 · 끄기 = 작업 공간 nexa-slide.json 의 nativeClipboard: false."""
+        import tmpfiles
+        if HUB:
+            return self.err(404, "작업 공간 서버에서")
+        if os.name != "nt":
+            return self.err(501, "Windows 에서만")
+        if CONFIG.get("nativeClipboard") is False or not self._local_browser():
+            return self.err(403, "이 PC 의 브라우저에서만")
+        if int(self.headers.get("Content-Length") or 0) > 2 * 1024 * 1024:
+            return self.err(413, "표가 너무 크다")
+        b = self.body_json() or {}
+        i = str(b.get("deck") or "")
+        if not safe_id(i) or not deck_path(i).exists():
+            return self.err(404, "덱 없음")
+        el, marker, preset = b.get("el"), str(b.get("marker") or ""), b.get("fontPreset")
+        if not isinstance(el, dict) or el.get("type") not in ("table", "table-obj") or not re.fullmatch(r"[a-z0-9]{4,12}", marker):
+            return self.err(400, "el(표) · marker 가 필요하다")
+        try:
+            n = max(1, int(b.get("n") or 1))
+        except (TypeError, ValueError):
+            n = 1
+        if not (isinstance(preset, str) and 0 < len(preset) <= 80):
+            try:
+                preset = (load_deck(i) or {}).get("fontPreset")
+            except Exception:  # noqa: BLE001
+                preset = None
+        with tmpfiles.temp_dir("clipn") as d:
+            req = d / "req.json"
+            req.write_text(json.dumps({"el": el, "n": n, "fontPreset": preset, "marker": f'data-nexa-clip="{marker}"'}, ensure_ascii=False), encoding="utf-8")
+            try:
+                code, log = run([sys.executable, str(STUDIO / "clip_native.py"), str(req)], 30)
+            except subprocess.TimeoutExpired:
+                return self.err(504, "너무 오래 걸렸다")
+        try:
+            r = json.loads((log.strip().splitlines() or ["{}"])[-1])
+        except ValueError:
+            r = {}
+        if r.get("ok"):
+            return self.send_json({"ok": True, "bytes": r.get("bytes")})
+        why = r.get("why") or "error"
+        status = {"platform": 501, "pptx": 501, "type": 400, "gone": 409, "busy": 503}.get(why, 500)
+        return self.err(status, {"gone": "그 사이 다른 것을 복사했다", "busy": "클립보드가 잠겨 있다", "pptx": "python-pptx 가 없다"}.get(why) or str(r.get("detail") or log[-200:] or why))
 
     def api_post_image(self, _, q):
         """편집기 그림 삽입 - {name, type, data(base64)} → 작업 공간 그림 폴더(assetRoot/assets/images/<날짜-시각>-<이름>)에 저장하고 {src} 를 돌려준다(src = assetRoot 기준, image 요소의 src)."""
