@@ -715,21 +715,21 @@ OBJ2_PROBE = [
     # DR-P31(5a56ca9) - 개체 복사 · 잘라내기 · 붙여넣기 · 모두 고르기(copy · cut · paste 이벤트 · 합성 keydown 으로는 안 생겨 ClipboardEvent 를 쏜다)
     ("개체 copy → paste 두 번 = +2mm · +4mm · 새 id · 새 것이 골라짐 · 실행 취소 두 번에 원래 수 · Ctrl+A = 개체 모두",
      "const CE=(t,dt)=>{const ev=new ClipboardEvent(t,{clipboardData:dt||new DataTransfer(),bubbles:true,cancelable:true});(document.activeElement||document.body).dispatchEvent(ev);return ev;};"
-     "await key('Escape'); await down(oe(0)); const o=O()[0], n0=O().length, ids0=O().map(x=>x.id); const dt=new DataTransfer(); const ce=CE('copy',dt); await tick(150); const txt=dt.getData('text/plain');"
-     "const p1=new DataTransfer(); p1.setData('text/plain',txt); CE('paste',p1); await tick(250); const c1=O().find(x=>!ids0.includes(x.id)), s1=sels();"
-     "const p2=new DataTransfer(); p2.setData('text/plain',txt); CE('paste',p2); await tick(250); const c2=O().find(x=>!ids0.includes(x.id)&&(!c1||x.id!==c1.id)), n2=O().length;"
+     "await key('Escape'); await down(oe(0)); const o=O()[0], n0=O().length, ids0=O().map(x=>x.id); const dt=new DataTransfer(); const ce=CE('copy',dt); await tick(150); const txt=dt.getData('text/plain'), html=dt.getData('text/html');"
+     "const p1=new DataTransfer(); p1.setData('text/plain',txt); p1.setData('text/html',html); CE('paste',p1); await tick(250); const c1=O().find(x=>!ids0.includes(x.id)), s1=sels();"
+     "const p2=new DataTransfer(); p2.setData('text/plain',txt); p2.setData('text/html',html); CE('paste',p2); await tick(250); const c2=O().find(x=>!ids0.includes(x.id)&&(!c1||x.id!==c1.id)), n2=O().length;"
      "const bnew=!(o.blocks||[]).length||[c1,c2].every(c=>c&&(c.blocks||[]).every((b,i)=>b.id!==o.blocks[i].id));"
      "await key('a',{ctrlKey:true}); const all=sels().length;"
      "document.querySelector('[data-act=undo]').click(); await tick(250); document.querySelector('[data-act=undo]').click(); await tick(250); const n3=O().length; await key('Escape');"
-     "return /^\\[nexa 개체 1개/.test(txt)&&ce.defaultPrevented&&c1&&c2&&Math.abs(c1.x-o.x-2)<0.01&&Math.abs(c1.y-o.y-2)<0.01&&Math.abs(c2.x-o.x-4)<0.01&&Math.abs(c2.y-o.y-4)<0.01&&s1.length===1&&s1[0]===c1.id&&n2===n0+2&&bnew&&all===n2&&n3===n0||JSON.stringify({txt,pd:ce.defaultPrevented,o,c1,c2,s1,n0,n2,n3,all,bnew})"),
+     "return /^<div data-nexa-clip=\"/.test(html)&&ce.defaultPrevented&&c1&&c2&&Math.abs(c1.x-o.x-2)<0.01&&Math.abs(c1.y-o.y-2)<0.01&&Math.abs(c2.x-o.x-4)<0.01&&Math.abs(c2.y-o.y-4)<0.01&&s1.length===1&&s1[0]===c1.id&&n2===n0+2&&bnew&&all===n2&&n3===n0||JSON.stringify({txt,html:html.slice(0,80),pd:ce.defaultPrevented,o,c1,c2,s1,n0,n2,n3,all,bnew})"),
     ("개체 cut 뒤 본문에 캐럿을 둔 채 paste = 개체가 붙고 본문에 표식 글이 안 들어감 · 개체를 안 고른 때 Ctrl+A · copy = 본문 쪽(개체 안 고름 · 표식 아님) · 실행 취소로 제자리",
      "const CE=(t,dt)=>{const ev=new ClipboardEvent(t,{clipboardData:dt||new DataTransfer(),bubbles:true,cancelable:true});(document.activeElement||document.body).dispatchEvent(ev);return ev;};"
-     "const body=()=>JSON.stringify(S.deck.blocks||[]); await key('Escape'); const n0=O().length, b0=body(); await down(oe(0)); const ct=new DataTransfer(); CE('cut',ct); await tick(250); const txt=ct.getData('text/plain'), n1=O().length;"
-     "E.ed.focus(); E.ed.select({id:bid(0),off:0}); await tick(150); const pd=new DataTransfer(); pd.setData('text/plain',txt); const pe=CE('paste',pd); await tick(300); const n2=O().length, b2=body();"
+     "const body=()=>JSON.stringify(S.deck.blocks||[]); await key('Escape'); const n0=O().length, b0=body(); await down(oe(0)); const ct=new DataTransfer(); CE('cut',ct); await tick(250); const txt=ct.getData('text/plain'), html=ct.getData('text/html'), n1=O().length;"
+     "E.ed.focus(); E.ed.select({id:bid(0),off:0}); await tick(150); const pd=new DataTransfer(); pd.setData('text/plain',txt); pd.setData('text/html',html); const pe=CE('paste',pd); await tick(300); const n2=O().length, b2=body();"
      "await key('Escape'); E.ed.focus(); E.ed.select({id:bid(0),off:0}); await tick(150); const s0=sels().length; const cd=new DataTransfer(); CE('copy',cd); await tick(150); const ctxt=cd.getData('text/plain');"
      "await key('a',{ctrlKey:true}); const sa=sels().length;"
      "document.querySelector('[data-act=undo]').click(); await tick(250); document.querySelector('[data-act=undo]').click(); await tick(250); const n3=O().length; await key('Escape');"
-     "return /^\\[nexa 개체 1개/.test(txt)&&n1===n0-1&&n2===n0&&pe.defaultPrevented&&!/nexa 개체/.test(b2)&&b2===b0&&s0===0&&!/nexa 개체/.test(ctxt)&&sa===0&&n3===n0||JSON.stringify({txt,n0,n1,n2,n3,pd:pe.defaultPrevented,b0:b0.slice(0,120),b2:b2.slice(0,120),s0,ctxt:ctxt.slice(0,60),sa})"),
+     "return /^<div data-nexa-clip=\"/.test(html)&&n1===n0-1&&n2===n0&&pe.defaultPrevented&&!/nexa 개체/.test(b2)&&b2===b0&&s0===0&&!/nexa 개체/.test(ctxt)&&sa===0&&n3===n0||JSON.stringify({txt,n0,n1,n2,n3,pd:pe.defaultPrevented,b0:b0.slice(0,120),b2:b2.slice(0,120),s0,ctxt:ctxt.slice(0,60),sa})"),
     # 가드(c1adb90 - 1603708 에서 주석이 '입력칸 · 본문 편집기면 개체 키를 받지 않음' 가드를 삼켜 본문 Backspace 가 고른 개체를 지웠다 · node --check 로 못 잡는 꼴이라 판정으로 둔다)
     ("가드 - 개체를 고른 채 본문에 캐럿을 두고 Backspace · Delete = 개체 그대로(수 · 고른 것) · 키는 본문 편집기로 감",
      "await key('Escape'); await down(oe(0)); const n0=O().length, id0=O()[0].id, s0=sels(); E.ed.focus(); E.ed.select({id:bid(0),off:2}); await tick(150);"
