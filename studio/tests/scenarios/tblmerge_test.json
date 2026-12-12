@@ -1568,8 +1568,8 @@
      "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); return true;"
     },
     {
-     "name": "셀 복사 [T] → 클립보드 text/plain = 탭 구분(덮인 칸은 빈 칸) · text/html = 합친 칸 colspan 2 rowspan 2",
-     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); await until(()=>window.__clip,3000); const c=window.__clip||{}; return (c.plain==='a1\\tb1\\tc1\\na2\\tb2\\t\\na3\\t\\t'&&/colspan=\"2\" rowspan=\"2\"[^>]*>b2/.test(c.html||''))||JSON.stringify(c);"
+     "name": "셀 복사 [T] → 클립보드 text/plain = 탭 구분(덮인 칸은 빈 칸) · text/html = 합친 칸 colspan 2 rowspan 2(b2 칸 - 속성 순서 · 따옴표 무관 · 50094a8 공용 배선 html)",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); await until(()=>window.__clip,3000); const c=window.__clip||{}; return (c.plain==='a1\\tb1\\tc1\\na2\\tb2\\t\\na3\\t\\t'&&(()=>{try{const td=[...new DOMParser().parseFromString(c.html||'','text/html').querySelectorAll('td,th')].find(x=>x.textContent.trim()==='b2');return !!td&&td.colSpan===2&&td.rowSpan===2;}catch(e){return false;}})())||JSON.stringify(c);"
     },
     {
      "name": "  (Esc)",
