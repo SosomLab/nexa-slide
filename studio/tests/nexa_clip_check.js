@@ -216,7 +216,10 @@ function part2() {
     setTimeout(() => {
       t("그림을 더한 쓰기가 끝난 뒤 after 한 번", ok === true && wrote.length === 1 && after === 1, [ok, wrote.length, after]);
       C.writeWithPng({ html: "", plain: "", make: () => null, after: () => { after2++; } });
-      setTimeout(() => { t("그림을 못 만들어도 after 한 번(앞의 글 · HTML 이 남아 있다)", after2 === 1, after2); end(); }, 20);
+      let after3 = 0, mid = -1;  // 쓰기가 그림을 기다리지 않고 바로 끝나도(가짜 클립보드 · 일부 브라우저) after 는 그림이 끝난 뒤
+      C.writeWithPng({ html: "", plain: "", make: () => new Promise((ok) => setTimeout(() => ok({ png: 1 }), 30)), after: () => { after3++; } });
+      setTimeout(() => { mid = after3; }, 10);
+      setTimeout(() => { t("그림을 못 만들어도 after 한 번(앞의 글 · HTML 이 남아 있다)", after2 === 1, after2); t("after 는 그림이 끝난 뒤(그 전에는 부르지 않음)", mid === 0 && after3 === 1, [mid, after3]); end(); }, 80);
     }, 20);
   }, 20);
 }

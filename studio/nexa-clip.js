@@ -233,8 +233,10 @@
     png.catch(() => {});  // 아래 두 길이 각각 받는다 - 처리 안 된 거절 경고를 내지 않게
     const items = (p) => { const it = { "text/html": new root.Blob([a.html || ""], { type: "text/html" }), "image/png": p }; if (a.plain) it["text/plain"] = new root.Blob([a.plain], { type: "text/plain" }); return it; };
     const later = () => png.then((b) => nc.write([new CI(items(b))])).catch(() => {});  // ClipboardItem 이 Promise 를 받지 않는 브라우저 - 그림이 된 뒤에 쓴다
+    // after 는 그림이 끝나고(됐든 안 됐든) 쓰기도 끝난 뒤에 한 번 - 쓰기가 그림을 기다리지 않고 먼저 끝나는 환경에서도 '복사 직후'의 호출과 겹치지 않게
     const done = () => { if (a.after) try { a.after(); } catch (err) { /* 덧붙이기 실패 - 복사는 됐다 */ } };
-    try { nc.write([new CI(items(png))]).catch(later).then(done); } catch (err) { later().then(done); }
+    const fin = () => png.then(done, done);
+    try { nc.write([new CI(items(png))]).catch(later).then(fin); } catch (err) { later().then(fin); }
     return true;
   }
   /** PNG(blob)에서 왼쪽 위 w × h(px)만 잘라낸다 - 서버가 찍은 화면(창 크기)에서 개체 상자만 남길 때 → Promise<Blob | null> */
