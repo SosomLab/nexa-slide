@@ -1,0 +1,98 @@
+// 개체 클립보드(nexa-clip.js) + 공용 배선(nexa-objects.js attach)의 복사 · 붙여넣기 흐름 - 화면 없이(가짜 문서) 돌린다
+//   ① 형식: text/plain = 실제 글 · text/html = 표식 + 내용 · 보관(localStorage) · 붙여넣기 알아보기 · 묶음 상자 · 배율
+//   ② 흐름: 같은 화면 · 다른 화면(슬라이드 → 페이지) · Ctrl+Shift+V(글로) · 밖에서 복사한 것 · 옛 표식 글 · 입력칸 · 잘라내기 · 메뉴
+// 실행: node studio/tests/nexa_clip_check.js
+const store = {}; global.window = global;
+global.localStorage = { setItem: (k, v) => { store[k] = String(v); }, getItem: (k) => (k in store ? store[k] : null) };
+global.location = { pathname: "/w/ws1-abc/studio/index.html" };
+require(require("path").join(__dirname, "..", "nexa-clip.js"));
+const C = NexaClip; let fail = 0; const t = (n, c, d) => { console.log((c ? "PASS " : "FAIL ") + n + (c || d === undefined ? "" : " :: " + JSON.stringify(d))); if (!c) fail = 1; };
+const dt = (m) => ({ getData: (k) => m[k] || "" });
+const list = [
+  { kind: "text", x: 0, y: 0, w: 200, h: 40, text: "제목 <b>&\n둘째 줄", size: 15, bold: true, color: "#112233" },
+  { kind: "table", x: 0, y: 60, w: 400, h: 80, rows: [["가", "나\t다"], ["1", "2"]] },
+  { kind: "image", x: 420, y: 0, w: 100, h: 50, src: "assets/images/a.png", url: "http://127.0.0.1:5605/assets/images/a.png", alt: "그림 a" },
+  { kind: "shape", x: 10, y: 150, w: 50, h: 0, shape: "arrow", line: { c: "#000000", w: 1.5 } },
+];
+const id = C.newId();
+t("id 꼴", /^[a-z0-9]{6,12}$/.test(id), id);
+t("작업 공간 = /w/<id>", C.WS() === "/w/ws1-abc", C.WS());
+const plain = C.plain(list), html = C.html(id, list);
+t("글 = 글 상자 글 + 표는 탭 구분(칸 안 탭은 공백) + 그림 대체 글", plain === "제목 <b>&\n둘째 줄\n가\t나 다\n1\t2\n그림 a", plain);
+t("HTML = 표식 + 문단 + 표 + 그림 · 이스케이프", html.startsWith(`<div data-nexa-clip="${id}">`) && html.includes("제목 &lt;b&gt;&amp;") && html.includes("<table") && html.includes("<td>나\t다</td>") && html.includes('<img src="http://127.0.0.1:5605/assets/images/a.png" width="100" height="50" alt="그림 a">') && html.includes("font-size:15pt") && html.includes("font-weight:bold"), html);
+C.put({ id, kind: "slide", ws: C.WS(), data: [{ id: "e01" }], portable: list, plain, t: 1 });
+t("붙여넣기 알아보기 - HTML 표식", (C.match(dt({ "text/html": "<html><body><!--StartFragment-->" + html + "<!--EndFragment--></body></html>", "text/plain": "아무 글" })) || {}).id === id);
+t("다른 복사의 표식 = 아님", C.match(dt({ "text/html": '<div data-nexa-clip="zzzz9999">x</div>', "text/plain": plain })) === null);
+t("남의 HTML(표식 없음) = 아님(글이 같아도)", C.match(dt({ "text/html": "<p>x</p>", "text/plain": plain })) === null);
+t("HTML 없이 글만(서식 없이 붙여넣기) = 글이 같으면 맞음 · 줄 끝 차이 무시", (C.match(dt({ "text/plain": plain.replace(/\n/g, "\r\n") + "\r\n" })) || {}).id === id);
+t("글이 다르면 아님", C.match(dt({ "text/plain": plain + "x" })) === null);
+const b = C.bounds(list);
+t("묶음 상자", b.x === 0 && b.y === 0 && b.w === 520 && b.h === 150, b);
+t("배율 - 넘치면 줄이고 키우지는 않음", C.fit(list, 260, 1000) === 0.5 && C.fit(list, 5000, 5000) === 1 && Math.abs(C.fit(list, 1000, 75) - 0.5) < 1e-9);
+C.localize(list, { ws: "/w/ws1-abc" }, null).then((r) => { t("같은 작업 공간 = 그림 그대로", r.list === list && r.lost === 0); part2(); });
+
+function part2() {
+  // 가짜 문서로 공용 배선(nexa-objects.js attach)의 복사 → 붙여넣기 흐름을 돌려 본다: 같은 화면 · 다른 화면(슬라이드 → 페이지) · Ctrl+Shift+V · 옛 표식 · 입력칸
+  global.location = { pathname: "/studio/index.html" };
+  function fakeDoc() {
+    const H = {};
+    const doc = { addEventListener: (t, f) => { (H[t] = H[t] || []).push(f); }, removeEventListener: () => {}, activeElement: null, defaultView: { navigator: {}, addEventListener() {}, removeEventListener() {} } };
+    const layer = { ownerDocument: doc, addEventListener() {}, removeEventListener() {}, querySelectorAll: () => [] };
+    const fire = (t, e) => { for (const f of H[t] || []) f(e); return e; };
+    return { doc, layer, fire };
+  }
+  const ev = (type, data, target) => {
+    const m = { ...(data || {}) };
+    return { type, target: target || { closest: () => null }, clipboardData: { getData: (k) => m[k] || "", setData: (k, v) => { m[k] = v; } }, _m: m, prevented: false, stopped: false, preventDefault() { this.prevented = true; }, stopPropagation() { this.stopped = true; } };
+  };
+  require(require("path").join(__dirname, "..", "nexa-objects.js"));
+
+  // 화면 A = 슬라이드
+  const A = fakeDoc(), logA = [];
+  const a = NexaObjects.attach({ layers: [A.layer], el: () => null, rect: () => ({ x: 0, y: 0, w: 1, h: 1 }), scale: () => 1, hit: () => null, preview() {}, commit() {}, toast: (m) => logA.push("toast:" + m),
+    kind: "slide", copy: (ids) => ids.map((id) => ({ id, type: "text", text: "글 " + id })), paste: (data, n) => { logA.push(["paste", data.map((x) => x.id), n]); return data.map((x) => x.id + "-" + n); },
+    portable: (ids) => ids.map((id, i) => ({ kind: "text", x: 0, y: i * 50, w: 100, h: 40, text: "글 " + id })), text: (ids) => ids.map((id) => "글 " + id).join("\n"),
+    pasteForeign: (list, n) => { logA.push(["foreign", list.length, n]); return ["f" + n]; }, pasteText: (txt) => { logA.push(["text", txt]); return ["t1"]; }, remove: (ids) => logA.push(["remove", ids]) });
+  a.select(["e01", "e02"]);
+  const c1 = A.fire("copy", ev("copy"));
+  const html1 = c1._m["text/html"] || "", plain1 = c1._m["text/plain"];
+  t("복사 - text/plain = 실제 글(표식 글 아님)", plain1 === "글 e01\n글 e02", plain1);
+  t("복사 - text/html 에 표식 + 내용", /^<div data-nexa-clip="[a-z0-9]{6,12}">/.test(html1) && html1.includes("글 e01"), html1);
+  t("복사 - 이벤트를 삼킴(화면의 셀 · 표 복사로 안 감)", c1.prevented && c1.stopped);
+  const rec = NexaClip.get();
+  t("보관 - 종류 · 원본 사본 · 공용 모형 · 글", rec && rec.kind === "slide" && rec.data.length === 2 && rec.portable.length === 2 && rec.plain === plain1, rec);
+  const p1 = A.fire("paste", ev("paste", c1._m)); const p2 = A.fire("paste", ev("paste", c1._m));
+  t("같은 화면 붙여넣기 - 원본 사본으로 · 횟수 1, 2", JSON.stringify(logA.filter((x) => x[0] === "paste")) === JSON.stringify([["paste", ["e01", "e02"], 1], ["paste", ["e01", "e02"], 2]]) && p1.prevented && p2.prevented, logA);
+  t("붙인 것이 고른 것", JSON.stringify(a.selection()) === JSON.stringify(["e01-2", "e02-2"]), a.selection());
+
+  // 화면 B = 페이지(다른 문서 - 모듈 변수 CLIP 은 같은 프로세스라 남아 있으므로 종류가 다른 것으로 가른다)
+  const B = fakeDoc(), logB = [];
+  const b = NexaObjects.attach({ layers: [B.layer], el: () => null, rect: () => ({ x: 0, y: 0, w: 1, h: 1 }), scale: () => 1, hit: () => null, preview() {}, commit() {}, toast: (m) => logB.push("toast:" + m),
+    kind: "page", copy: () => [], paste: (data, n) => { logB.push(["paste", n]); return []; }, pasteForeign: (list, n) => { logB.push(["foreign", list.map((x) => x.text), n]); return ["o" + n]; } });
+  const p3 = B.fire("paste", ev("paste", c1._m));
+  t("다른 화면(슬라이드 → 페이지) - 공용 모형으로 pasteForeign", JSON.stringify(logB) === JSON.stringify([["foreign", ["글 e01", "글 e02"], 3]]) || JSON.stringify(logB) === JSON.stringify([["foreign", ["글 e01", "글 e02"], 1]]), logB);
+  t("  삼킴 + 붙인 개체 고름", p3.prevented && b.selection().length === 1, b.selection());
+  // 글로 붙여넣기(Ctrl+Shift+V)
+  B.fire("keydown", { ctrlKey: true, shiftKey: true, key: "V", target: {} });
+  const p4 = B.fire("paste", ev("paste", c1._m));
+  t("Ctrl+Shift+V - pasteText 가 없는 화면(페이지)은 흘려보냄(본문의 글 붙여넣기)", !p4.prevented && logB.length === 1, logB);
+  A.fire("keydown", { ctrlKey: true, shiftKey: true, key: "v", target: {} });
+  const p5 = A.fire("paste", ev("paste", c1._m));
+  t("Ctrl+Shift+V - pasteText 가 있는 화면(슬라이드)은 글로", p5.prevented && JSON.stringify(logA[logA.length - 1]) === JSON.stringify(["text", "글 e01\n글 e02"]), logA[logA.length - 1]);
+  const p6 = A.fire("paste", ev("paste", c1._m));
+  t("  그다음 Ctrl+V 는 다시 개체로(Shift 기억이 남지 않음)", logA[logA.length - 1][0] === "paste", logA[logA.length - 1]);
+  // 밖에서 복사한 것 · 옛 표식 · 입력칸
+  const p7 = A.fire("paste", ev("paste", { "text/plain": "그냥 글", "text/html": "<p>그냥 글</p>" }));
+  t("밖에서 복사한 것 - 건드리지 않음", !p7.prevented);
+  const p8 = B.fire("paste", ev("paste", { "text/plain": "[nexa 개체 1개 · ab12cd]" }));
+  t("옛 표식 글 - 삼키고 알림(본문에 글자로 안 들어감)", p8.prevented && logB.some((x) => typeof x === "string" && x.startsWith("toast:")), logB);
+  const inInput = { closest: (s) => (s.includes("input") ? {} : null) };
+  const p9 = A.fire("paste", ev("paste", c1._m, inInput)), nPaste = logA.filter((x) => x[0] === "paste").length;
+  t("입력칸에서 - 개체로 붙이지 않고 글이 들어가게 둠", !p9.prevented && nPaste === 3, nPaste);
+  // 잘라내기 · 메뉴
+  a.select(["e09"]); const x1 = A.fire("cut", ev("cut"));
+  t("잘라내기 - 지우고 글을 올림", x1._m["text/plain"] === "글 e09" && logA.some((x) => x[0] === "remove"), x1._m);
+  t("메뉴 - hasClip · paste()", a.hasClip() && Array.isArray(a.paste()));
+  console.log(`RESULT ${fail ? "FAIL" : "PASS"}`); process.exit(fail);
+
+}

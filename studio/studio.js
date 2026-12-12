@@ -2305,6 +2305,90 @@
     S.sel = ids[0]; S.multi = ids.slice(1); S.multiSlide = s.id; afterChange();
     return ids;
   }
+  // ---- 개체 클립보드의 공용 모형(nexa-clip.js) - 슬라이드 요소 ↔ 다른 화면(페이지 · 시트)
+  const clipCell = (c) => (c == null ? "" : Render.plain(String(typeof c === "object" ? (c.text != null ? c.text : c.t != null ? c.t : "") : c)));
+  /** 표 요소(table · table-obj · plan-table) → 글 격자 */
+  function clipRows(x) {
+    if (x.type === "plan-table") {
+      const cols = x.columns || [], keyOf = (c) => (typeof c === "string" ? c : c.key || c.id || c.label);
+      return [cols.map((c) => (typeof c === "string" ? c : c.label || c.key || "")), ...(x.rows || []).map((r) => (Array.isArray(r) ? r.map(clipCell) : cols.map((c) => clipCell(r[keyOf(c)]))))];
+    }
+    return (x.rows || []).map((r) => (Array.isArray(r) ? r : (r && r.cells) || []).map(clipCell));
+  }
+  /** 요소의 글 - 복사할 때 text/plain 으로 · 다른 화면에 글 상자로(서식 표기 ** == 는 벗긴다) */
+  function elPlain(x) {
+    if (!x) return "";
+    if (x.type === "bullets") return (x.items || []).map((it) => (typeof it === "string" ? Render.plain(it) : [Render.plain(String(it.text || "")), ...(it.sub || []).map((u) => "  " + Render.plain(String(typeof u === "string" ? u : u.text || "")))].join("\n"))).join("\n");
+    if (["table", "table-obj", "plan-table"].includes(x.type)) return clipRows(x).map((r) => r.map((c) => c.replace(/[\t\n]/g, " ")).join("\t")).join("\n");
+    if (x.type === "group") return (x.children || []).map(elPlain).filter(Boolean).join("\n");
+    if (x.type === "code" || x.type === "plan") return String(x.text || "");
+    if (x.type === "image") return String(x.alt || "");
+    return x.text ? Render.plain(String(x.text)) : "";
+  }
+  /** 요소들 → 공용 모형(px · 색은 #RRGGBB · 자리는 묶음 상자 기준). 묶음은 풀고(자식은 묶음 상자 기준 좌표) · 바꿀 수 없는 종류(차트 · 아이콘 · 도형 25종 …)는 other */
+  function elPortable(els) {
+    const out = [], hex = (v) => (v ? Render.color(v, null) : null), absUrl = (src) => { try { return new URL((window.RENDER_BASE || "/") + src, location.href).href; } catch (e) { return ""; } };
+    const mark = (x) => ({ ...(x.size ? { size: Math.round(x.size * 0.75 * 2) / 2 } : {}), ...(boldOf(x) ? { bold: true } : {}), ...(x.color && hex(x.color) ? { color: hex(x.color) } : {}), ...(x.align ? { align: x.align } : {}) });
+    const walk = (x, ox, oy) => {
+      if (x.type === "group") { for (const c of x.children || []) walk(c, ox + (+x.x || 0), oy + (+x.y || 0)); return; }
+      if (isLine(x)) {
+        const r = NexaObjects.lineRect(x.x1, x.y1, x.x2, x.y2); let head = x.head || (x.type === "arrow" ? "end" : "none"); if (r.swap) head = NexaObjects.headSwap(head);
+        out.push({ kind: "shape", x: ox + r.x, y: oy + r.y, w: r.w, h: r.h, shape: head === "none" ? "line" : "arrow", ...(r.flip ? { flip: true } : {}), ...(head !== "none" && head !== "end" ? { head } : {}),
+          line: { c: hex(x.color) || "#333333", w: Math.max(0.5, Math.round((+x.width || 2) * 0.75 * 2) / 2), ...(x.dash && x.dash !== "solid" ? { dash: x.dash } : {}) } });
+        return;
+      }
+      const base = { x: ox + (+x.x || 0), y: oy + (+x.y || 0), w: +x.w || 0, h: +x.h || 0 };
+      if (x.type === "image") out.push({ kind: "image", ...base, src: x.src, url: absUrl(x.src), ...(x.crop ? { crop: x.crop } : {}), ...(typeof x.opacity === "number" ? { opacity: x.opacity } : {}), ...(x.alt ? { alt: x.alt } : {}) });
+      else if (["rect", "pill", "ellipse"].includes(x.type)) {
+        const t = elPlain(x), f = hex(x.fill);
+        out.push({ kind: "shape", ...base, shape: x.type === "ellipse" ? "ellipse" : x.type === "pill" || x.radius ? "round" : "rect", ...(f ? { fill: f } : {}),
+          line: x.stroke && hex(x.stroke) ? { c: hex(x.stroke), w: Math.max(0.5, (+x.strokeWidth || 1) * 0.75) } : null, ...(t ? { text: t, ...mark(x) } : {}) });
+      } else if (x.type === "text") out.push({ kind: "text", ...base, text: elPlain(x), ...mark(x) });
+      else if (["bullets", "code", "plan"].includes(x.type)) out.push({ kind: "text", ...base, text: elPlain(x), ...(x.size ? { size: Math.round(x.size * 0.75 * 2) / 2 } : {}) });
+      else if (["table", "table-obj", "plan-table"].includes(x.type)) out.push({ kind: "table", ...base, rows: clipRows(x) });
+      else out.push({ kind: "other", ...base, label: x.type });
+    };
+    for (const x of els) walk(x, 0, 0);
+    const b = NexaClip.bounds(out); return out.map((it) => ({ ...it, x: it.x - b.x, y: it.y - b.y }));
+  }
+  /** 다른 화면(페이지 · 시트)에서 복사한 개체(공용 모형)를 이 슬라이드에 - 슬라이드 가운데에(크면 줄여서) · 거듭 붙이면 16px 씩 어긋나게 → 새 id 들 */
+  function addPortable(list, n) {
+    const s = slide(); if (!s || !list || !list.length) return [];
+    const use = list.filter((it) => it.kind !== "other"), skipped = list.length - use.length;
+    if (!use.length) { toast("슬라이드에 붙일 수 없는 종류의 개체입니다", 3500); return []; }
+    const b = NexaClip.bounds(use), k = NexaClip.fit(use, SW - 160, SH - 120), d = 16 * Math.max(0, n - 1), part = S.deck.part || "day1";
+    const ox = Math.round((SW - b.w * k) / 2 / GRID) * GRID + d, oy = Math.round((SH - b.h * k) / 2 / GRID) * GRID + d;
+    snapshot(); const ids = [];
+    for (const it of use) {
+      const x = Math.round(ox + (it.x - b.x) * k), y = Math.round(oy + (it.y - b.y) * k), w = Math.round(it.w * k), h = Math.round(it.h * k), p = { x, y, w: Math.max(4, w), h: Math.max(4, h) };
+      const px = (pt, dflt) => (pt ? Math.max(8, Math.round((pt / 0.75) * k)) : dflt);
+      let el;
+      if (it.kind === "image") el = { type: "image", ...p, src: it.src, ...(it.crop ? { crop: it.crop } : {}), ...(typeof it.opacity === "number" ? { opacity: it.opacity } : {}), ...(it.alt ? { alt: it.alt } : {}) };
+      else if (it.kind === "table") {
+        const cols = Math.max(1, ...it.rows.map((r) => r.length)), rows = it.rows.map((r) => Array.from({ length: cols }, (_, i) => String(r[i] == null ? "" : r[i])));
+        el = { type: "table", ...p, w: Math.max(p.w, 80 * cols), h: Math.max(p.h, 40 * rows.length), rows, colW: Array(cols).fill(1), size: 16, headFill: `${part}-container`, headColor: `on-${part}-container`, rule: "surface-container-high" };
+      } else if (it.kind === "shape" && (it.shape === "line" || it.shape === "arrow")) {
+        el = { type: it.shape, x1: x, y1: it.flip ? y + h : y, x2: x + w, y2: it.flip ? y : y + h, color: (it.line && it.line.c) || "on-surface", width: Math.max(1, Math.round(((it.line && it.line.w) || 1.5) / 0.75)),
+          ...(it.shape === "arrow" ? { head: it.head || "end" } : {}), ...(it.line && it.line.dash ? { dash: it.line.dash } : {}) };
+        Object.assign(el, Render.lineBox(el));
+      } else if (it.kind === "shape") {
+        el = { type: it.shape === "ellipse" ? "ellipse" : "rect", ...p, fill: it.fill || "surface", ...(it.shape === "round" ? { radius: "r-m" } : {}), ...(it.line && it.line.c ? { stroke: it.line.c, strokeWidth: Math.max(1, Math.round((it.line.w || 1) / 0.75)) } : {}),
+          ...(it.text ? { text: it.text, size: px(it.size, 16), color: it.color || "on-surface", ...(it.bold ? { bold: true } : {}) } : {}) };
+      } else el = { type: "text", ...p, text: it.text || "", size: px(it.size, 20), color: it.color || "on-surface", lineHeight: 1.4, ...(it.bold ? { bold: true } : {}), ...(it.align ? { align: it.align } : {}) };
+      el.id = newElId(s); s.elements.push(el); ids.push(el.id);
+    }
+    S.sel = ids[0]; S.multi = ids.slice(1); S.multiSlide = s.id; afterChange();
+    toast(skipped ? `개체 ${ids.length}개를 붙였습니다 - ${skipped}개는 슬라이드에 없는 종류라 뺐습니다` : `개체 ${ids.length}개를 붙였습니다`, skipped ? 4000 : 2000);
+    return ids;
+  }
+  /** 글로 붙여넣기(Ctrl+Shift+V) - 새 글 상자 하나에(슬라이드 가운데) → 새 id */
+  function addTextEl(text) {
+    const s = slide(), t = String(text || "").replace(/\r\n?/g, "\n").replace(/\n+$/, ""); if (!s || !t.trim()) return [];
+    const lines = t.split("\n").length, w = 640, h = Math.max(40, Math.min(560, Math.ceil((lines * 20 * 1.4 + 8) / GRID) * GRID));
+    snapshot(); const el = { id: newElId(s), type: "text", x: (SW - w) / 2, y: Math.round((SH - h) / 2 / GRID) * GRID, w, h, text: t, size: 20, color: "on-surface", lineHeight: 1.4 };
+    s.elements.push(el); S.sel = el.id; S.multi = []; afterChange(); toast("글로 붙였습니다");
+    return [el.id];
+  }
   function addEl(kind) {
     const s = slide(); if (!s) return;
     const part = S.deck.part || "day1";
@@ -3320,6 +3404,10 @@
         // 복사 · 잘라내기 · 붙여넣기(DR-P31 - 공용 개체 클립보드). 모두 고르기(Ctrl+A)는 고른 것이 없어도 되어야 해서 onKey 에 둔다
         copy: (ids) => { const list = ids.map((id) => elById(id)).filter(Boolean).map(clone); toast(`요소 ${list.length}개 복사`); return list; },  // elById(id, 장) - map 의 둘째 인자(색인)가 장으로 넘어가지 않게 감싼다
         paste: (data, n) => dupEl(data, 16 * n) || [],
+        // 화면 사이 붙여넣기 · 글로 붙여넣기(nexa-clip.js) - 글 = 요소의 글 · 공용 모형 = 페이지 · 시트가 받는 꼴 · 다른 화면에서 온 것은 가운데에 놓는다
+        kind: "slide", api, text: (ids) => ids.map((id) => elPlain(elById(id))).filter(Boolean).join("\n"),
+        portable: (ids) => elPortable(ids.map((id) => elById(id)).filter(Boolean)),
+        pasteForeign: (list, n) => addPortable(list, n), pasteText: (text) => addTextEl(text),
         hit: (t, e) => (e && e._nxMove) || null,
         el: (id) => $(`#host .rs-el[data-id="${CSS.escape(id)}"]`),
         rect: (id) => { const b = boxOf(elById(id)); return { x: b.x, y: b.y, w: b.w, h: b.h }; },  // 사본 - boxOf 는 요소 자체를 돌려준다(끌기 시작 값이 함께 바뀌면 안 된다)

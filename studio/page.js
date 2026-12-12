@@ -1887,6 +1887,59 @@
   /** 도형 바꾸기 무리(속성 칸 '모양' - 공용 NexaShape.swapShape) - 닫힌 도형 3종 / 선 2종 / 괄호 4종(page_doc 검사 · objectSvg 가 넷 다 같은 키를 쓴다 - 채움은 그리지 않음 · 글 · 회전 · 그림자 허용).
    *  어느 무리도 글(blocks)을 갖는 종류와 못 갖는 종류(선)를 섞지 않아 글이 든 도형을 바꿔도 글은 남는다 */
   const SHAPE_GROUPS = NexaShape.kindGroups("page");
+  // ---- 개체 클립보드의 공용 모형(nexa-clip.js) - 페이지 개체 ↔ 다른 화면(슬라이드 · 시트)
+  const objPlain = (o) => (Array.isArray(o.blocks) ? o.blocks.map((b) => (b.runs || []).map((r) => r.t || "").join("")).join("\n") : o.type === "image" ? o.alt || "" : "");
+  /** 개체들 → 공용 모형(px · 자리는 화면에 놓인 대로 재어 묶음 상자 기준 - 개체마다 기준(쪽 · 문단)이 달라 좌표로는 못 견준다). 괄호 도형은 other */
+  function objPortable(ids) {
+    const k = (geo ? geo.mm : 3.78) * edScale(), MM = 96 / 25.4, out = [], col = (c) => (typeof c === "string" && c ? ctx.color(c) : null);
+    const absUrl = (src) => { try { return new URL(ctx.asset(src), location.href).href; } catch (e) { return ""; } };
+    for (const id of ids) {
+      const o = objAt(id), el = objEls.get(id); if (!o || !el) continue;
+      const r = el.getBoundingClientRect(), w = (+o.w || 0) * MM, h = (+o.h || 0) * MM;  // 돌린 개체는 감싸는 상자가 커지므로 가운데로 잰다
+      const base = { x: ((r.left + r.width / 2) / k) * MM - w / 2, y: ((r.top + r.height / 2) / k) * MM - h / 2, w, h };
+      if (o.type === "image") out.push({ kind: "image", ...base, src: o.src, url: absUrl(o.src), ...(o.crop ? { crop: o.crop } : {}), ...(typeof o.opacity === "number" ? { opacity: o.opacity } : {}), ...(o.alt ? { alt: o.alt } : {}) });
+      else if (["rect", "round", "ellipse", "line", "arrow"].includes(o.shape)) {
+        const t = objPlain(o), f = col(o.fill);
+        out.push({ kind: "shape", ...base, shape: o.shape, ...(f ? { fill: f } : {}), line: o.line === null ? null : { c: col(o.line && o.line.c) || "#333333", w: o.line && typeof o.line.w === "number" ? o.line.w : 1, ...(o.line && o.line.dash ? { dash: o.line.dash } : {}) },
+          ...(o.flip ? { flip: true } : {}), ...(o.head ? { head: o.head } : {}), ...(t ? { text: t } : {}) });
+      } else out.push({ kind: "other", ...base, label: o.shape || o.type });
+    }
+    const b = NexaClip.bounds(out); return out.map((it) => ({ ...it, x: it.x - b.x, y: it.y - b.y }));
+  }
+  /** 다른 화면(슬라이드 · 시트)에서 복사한 개체(공용 모형)를 이 문서에 - 그림 · 도형 · 글은 커서가 있는 문단 옆에 떠 있는 개체로(본문 폭보다 크면 줄여서 · 거듭 붙이면 2mm 씩 어긋나게) ·
+   *  표는 본문에 표로(커서 아래) → 새 개체 id 들 */
+  function pastePortable(list, n) {
+    if (!geo || !list || !list.length) return [];
+    const tables = list.filter((it) => it.kind === "table"), use = list.filter((it) => it.kind !== "table" && it.kind !== "other"), skipped = list.length - tables.length - use.length, made = [];
+    if (use.length) {
+      const paras = blocks().filter((b) => b.type === "p"), s = ed.selection(); if (!paras.length) { toast("문단이 하나는 있어야 개체를 붙일 수 있습니다"); return []; }
+      let a = s && paras.find((b) => b.id === s.f.id);
+      if (!a) { const top = $("#scroll").getBoundingClientRect().top; a = paras.find((b) => { const e = blockElOf(b.id); return e && e.getBoundingClientRect().bottom > top; }) || paras[0]; }
+      const pos = elPos(blockElOf(a.id)), box = S.box, MM = NexaClip.PX_MM, d = 2 * Math.max(0, n - 1);
+      const b = NexaClip.bounds(use), k = NexaClip.fit(use, Math.max(20, (box.cw || 160) - 10) / MM, 220 / MM);
+      const x0 = box.l + 5 + d, y0 = box.t + (pos.y - pos.page * (geo.H + geo.G)) / geo.mm + 2 + d;
+      const paraOf = (it) => String(it.text || "").split("\n").map((line) => ({ id: rid("p"), type: "p", ...(it.align && it.align !== "left" ? { align: it.align } : {}),
+        runs: line ? [{ t: line, ...(it.size ? { size: Math.max(6, Math.round(it.size * k * 2) / 2) } : {}), ...(it.bold ? { b: true } : {}), ...(it.color ? { c: it.color } : {}) }] : [] }));
+      snapshot("format");
+      for (const it of use) {
+        const g = { id: rid("o"), anchor: a.id, rel: "page", x: r1(x0 + (it.x - b.x) * k * MM), y: r1(y0 + (it.y - b.y) * k * MM), w: r1(it.w * k * MM), h: r1(it.h * k * MM) };
+        let o;
+        if (it.kind === "image") o = { ...g, type: "image", src: it.src, ...(it.crop ? { crop: it.crop } : {}), ...(typeof it.opacity === "number" ? { opacity: it.opacity } : {}), ...(it.alt ? { alt: it.alt } : {}) };
+        else if (it.kind === "shape") {
+          const ln = it.shape === "line" || it.shape === "arrow";
+          o = { ...g, type: "shape", shape: it.shape, ...(it.fill && !ln ? { fill: it.fill } : {}), ...(it.line === null ? { line: null } : it.line ? { line: it.line } : {}), ...(ln && it.flip ? { flip: true } : {}), ...(ln && it.head ? { head: it.head } : {}),
+            ...(it.text && !ln ? { blocks: paraOf(it) } : {}) };
+          if (ln && !o.w && !o.h) o.w = 1;
+        } else o = { ...g, type: "shape", shape: "rect", line: null, blocks: paraOf(it) };  // 글 상자 - 테두리 · 채움 없는 사각형에 글
+        S.deck.objects = [...objs(), o]; made.push(o.id);
+      }
+      drawObjects(); afterChange(true);
+    }
+    for (const t of tables) { const cols = Math.max(1, ...t.rows.map((r) => r.length)); insertTableGrid(t.rows.map((r) => Array.from({ length: cols }, (_, i) => String(r[i] == null ? "" : r[i])))); }
+    const done = made.length + tables.length;
+    if (done || skipped) toast(skipped ? `개체 ${done}개를 붙였습니다 - ${skipped}개는 페이지에 없는 종류라 뺐습니다` : `개체 ${done}개를 붙였습니다`, skipped ? 4000 : 2000);
+    return made;
+  }
   function insertObj(shape, text) {
     if (!geo) return;
     const paras = blocks().filter((b) => b.type === "p"), s = ed.selection(); if (!paras.length) { toast("문단이 하나는 있어야 도형을 넣을 수 있습니다"); return; }
@@ -2069,6 +2122,9 @@
         }
         drawObjects(); afterChange(true); return made;
       },
+      // 화면 사이 붙여넣기(nexa-clip.js) - 글 = 개체 안의 글 · 공용 모형 = 슬라이드 · 시트가 받는 꼴 · 다른 화면에서 온 것은 커서가 있는 문단 옆에(표는 본문에 표로)
+      kind: "page", api, text: (ids) => ids.map((id) => objPlain(objAt(id) || {})).filter(Boolean).join("\n"),
+      portable: (ids) => objPortable(ids), pasteForeign: (list, n) => pastePortable(list, n),
       all: () => objs().map((o) => o.id),
       order: (how, ids) => objOrder(ids, how),  // Ctrl+] [ (공용 키)
       // 안내선·붙음(공용) - 개체의 모형 좌표는 기준(쪽 · 문단)이 저마다라 종이(#paper) 기준 mm 로 맞춰 준다. 목표선 = 다른 개체의 세 선 + 본문 영역의 왼쪽·가운데·오른쪽

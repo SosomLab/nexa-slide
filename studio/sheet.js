@@ -986,6 +986,51 @@
   /** 고른 것의 이름 - 모두 도형이면 "도형", 모두 그림이면 "그림", 섞였으면 "그림·도형" */
   const drawWord = (ids) => { const ks = new Set(ids.map((id) => ((drawOf(id) || {}).type === "shape" ? "도형" : "그림"))); return ks.size > 1 ? "그림·도형" : [...ks][0] || "그림"; };
   const drawIdx = (sh) => (sh.drawings || []).map((d, i) => [drawId(d, i), i]);
+  // ---- 개체 클립보드의 공용 모형(nexa-clip.js) - 시트 그림 · 도형 ↔ 다른 화면(슬라이드 · 페이지)
+  /** 그림 · 도형 → 공용 모형(px · 자리는 묶음 상자 기준) */
+  function drawPortable(ids) {
+    const out = [], absUrl = (src) => { try { return new URL(assetUrl(src), location.href).href; } catch (e) { return ""; } };
+    for (const id of ids) {
+      const d = drawOf(id), im = drawEl(id); if (!d || !im) continue;
+      const base = { x: im.offsetLeft, y: im.offsetTop, w: im.offsetWidth, h: im.offsetHeight };
+      if (d.type !== "shape") out.push({ kind: "image", ...base, src: d.src, url: absUrl(d.src), ...(d.crop ? { crop: d.crop } : {}), ...(typeof d.opacity === "number" ? { opacity: d.opacity } : {}), ...(d.alt ? { alt: d.alt } : {}) });
+      else if (["rect", "round", "ellipse", "line", "arrow"].includes(d.shape)) {
+        out.push({ kind: "shape", ...base, shape: d.shape, ...(typeof d.fill === "string" && d.fill ? { fill: d.fill } : {}), line: d.line === null ? null : { c: (d.line && d.line.c) || "#333333", w: d.line && typeof d.line.w === "number" ? d.line.w : 1, ...(d.line && d.line.dash ? { dash: d.line.dash } : {}) },
+          ...(d.flip ? { flip: true } : {}), ...(d.head ? { head: d.head } : {}), ...(d.text ? { text: String(d.text) } : {}) });
+      } else out.push({ kind: "other", ...base, label: d.shape || d.type });
+    }
+    const b = NexaClip.bounds(out); return out.map((it) => ({ ...it, x: it.x - b.x, y: it.y - b.y }));
+  }
+  /** 다른 화면(슬라이드 · 페이지)에서 복사한 개체(공용 모형)를 이 탭에 - 그림 · 도형 · 글은 지금 칸에 떠 있는 것으로(크면 줄여서 · 거듭 붙이면 16px 씩 어긋나게) · 표는 지금 칸부터 셀로 → 새 id 들 */
+  function pastePortable(list, n) {
+    if (!list || !list.length) return [];
+    if (S.edit) endEdit(true);
+    const sh = sheet(), tables = list.filter((it) => it.kind === "table"), use = list.filter((it) => it.kind !== "table" && it.kind !== "other"), skipped = list.length - tables.length - use.length, out = [];
+    if (use.length) {
+      const b = NexaClip.bounds(use), k = NexaClip.fit(use, 960, 640), at = key(S.cur.r, S.cur.c), d0 = 16 * Math.max(0, n - 1), have = new Set((sh.drawings || []).map(drawId)), stamp = Date.now().toString(36);
+      mutate(() => {
+        sh.drawings = sh.drawings || [];
+        use.forEach((it, i) => {
+          let id = (it.kind === "image" ? "pic" : "shape") + stamp + i; while (have.has(id)) id += "x"; have.add(id);
+          const g = { id, at, dx: Math.round(4 + (it.x - b.x) * k + d0), dy: Math.round(4 + (it.y - b.y) * k + d0), w: Math.round(it.w * k), h: Math.round(it.h * k) };
+          let d;
+          if (it.kind === "image") d = { type: "image", ...g, src: it.src, ...(it.crop ? { crop: it.crop } : {}), ...(typeof it.opacity === "number" ? { opacity: it.opacity } : {}), ...(it.alt ? { alt: it.alt } : {}) };
+          else if (it.kind === "shape") {
+            const ln = SHAPE_LINES.includes(it.shape);
+            d = { type: "shape", ...g, shape: SHAPE_KINDS.includes(it.shape) ? it.shape : "rect", ...(it.fill && !ln ? { fill: it.fill } : {}), ...(it.line === null ? { line: null } : it.line ? { line: it.line } : {}), ...(ln && it.flip ? { flip: true } : {}), ...(ln && it.head ? { head: it.head } : {}),
+              ...(it.text && !ln ? { text: it.text } : {}) };
+            if (ln && !d.w && !d.h) d.w = 1;
+          } else d = { type: "shape", ...g, shape: "rect", line: null, text: it.text || "" };  // 글 상자 - 테두리 · 채움 없는 사각형에 글
+          sh.drawings.push(d); out.push(id);
+        });
+      });
+      S.drawSel = new Set(out); markDrawings(); renderReqTarget();
+    }
+    for (const tb of tables) pasteText(tb.rows.map((r) => r.map((c) => String(c == null ? "" : c).replace(/[\t\n]/g, " ")).join("\t")).join("\n"));
+    const done = out.length + tables.length;
+    if (done || skipped) toast(skipped ? `개체 ${done}개를 붙였습니다 - ${skipped}개는 시트에 없는 종류라 뺐습니다` : `개체 ${done}개를 붙였습니다`, skipped ? 4000 : 2000);
+    return out;
+  }
   function attachDrawings() {
     const at = (px, axis) => { const A = axis === "c" ? G.colX : G.rowY; let i = 0; while (i + 1 < A.length - 1 && A[i + 1] <= px) i++; return [i, px - A[i]]; };
     DRW = NexaObjects.attach({
@@ -1053,6 +1098,9 @@
         });
         S.drawSel = new Set(out); markDrawings(); renderReqTarget(); return out;
       },
+      // 화면 사이 붙여넣기(nexa-clip.js) - 글 = 도형 안의 글 · 공용 모형 = 슬라이드 · 페이지가 받는 꼴 · 다른 화면에서 온 것은 지금 칸에(표는 셀로)
+      kind: "sheet", api, text: (ids) => ids.map((id) => { const d = drawOf(id) || {}; return d.type === "shape" ? d.text || "" : d.alt || ""; }).filter(Boolean).join("\n"),
+      portable: (ids) => drawPortable(ids), pasteForeign: (list, n) => pastePortable(list, n),
       all: () => (sheet().drawings || []).map(drawId),
       onSelect: (ids) => { S.drawSel = ids.length ? new Set(ids) : null; markDrawings(); renderReqTarget(); },
     });
