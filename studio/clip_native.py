@@ -15,8 +15,12 @@ clipboard/theme/theme1.xml(<a:clipboardTheme>). 표 XML 은 PPTX 내보내기(ex
 """
 import copy, io, json, os, sys, zipfile
 
-FORMAT = "Art::Table ClipFormat"
+FORMAT = "Art::Table ClipFormat"     # 표 하나
+FORMAT_SHAPES = "Art::GVML ClipFormat"   # 도형 · 글 상자 · 선 · 그림 · 묶음(여러 개)
 A = "http://schemas.openxmlformats.org/drawingml/2006/main"
+P = "http://schemas.openxmlformats.org/presentationml/2006/main"
+R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+LC = "http://schemas.openxmlformats.org/drawingml/2006/lockedCanvas"
 CT = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
       '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'
       '<Override PartName="/clipboard/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>'
@@ -30,14 +34,10 @@ CLR_MAP = dict(bg1="lt1", tx1="dk1", bg2="lt2", tx2="dk2", accent1="accent1", ac
 TABLE_TYPES = ("table", "table-obj")   # plan-table 은 표 옆에 도형(콜아웃)이 붙어 표 하나로 옮길 수 없다
 
 
-def table_package(el, page=1, font_preset=None):
-    """표 요소(table · table-obj) → 패키지 바이트. python-pptx 가 없으면 ImportError."""
+def _render(els, page, font_preset):
+    """요소들을 임시 프레젠테이션의 빈 슬라이드 한 장에 PPTX 내보내기와 같은 순서 · 같은 규칙으로 그린다 → (prs, slide). 링크는 걸지 않는다."""
     import common, export_pptx as X
-    from lxml import etree
     from pptx import Presentation
-    from pptx.opc.constants import RELATIONSHIP_TYPE as RT
-    if not isinstance(el, dict) or el.get("type") not in TABLE_TYPES:
-        raise ValueError("type")
     prs = Presentation()
     prs.slide_width, prs.slide_height = X.E(1280), X.E(720)
     common.use_fonts(font_preset or None)
@@ -45,28 +45,204 @@ def table_package(el, page=1, font_preset=None):
         s = prs.slides.add_slide(prs.slide_layouts[6])
         X._CUR["part"] = s.part
         X._RUN_LINKS.clear()
-        gf = X.do_table(s, el, page)[0]
+        for _, el in sorted(enumerate(els), key=lambda t: (t[1].get("z", 0) if isinstance(t[1].get("z", 0), (int, float)) else 0, t[0])):
+            h = X.HANDLERS.get(el.get("type"))
+            if not h:
+                continue
+            res = h(s, el, page)
+            for shp in (res if isinstance(res, list) else [res]):
+                if shp is not None:
+                    X.apply_xfrm(shp, el)
+                    X.apply_shadow(shp, el)
+                    X.apply_effect(shp, el)
+                    shp.name = "%s %s" % (el.get("id"), el.get("type"))
     finally:
         common.use_fonts(None)
-    g = copy.deepcopy(gf._element.graphic)
-    for tag in ("hlinkClick", "hlinkMouseOver"):   # 링크는 슬라이드 파트의 관계(r:id)를 가리킨다 - 패키지에는 그 관계가 없다
-        for h in list(g.iter("{%s}%s" % (A, tag))):
-            h.getparent().remove(h)
-    etree.cleanup_namespaces(g)
-    drawing = etree.tostring(g, xml_declaration=True, encoding="UTF-8", standalone=True)
-    # 테마: 기본 서식 파일의 테마 요소를 clipboardTheme 으로(표의 색 · 글꼴은 모두 직접 적혀 있어 실제로 참조되지는 않는다)
+        X._RUN_LINKS.clear()
+    return prs, s
+
+
+def _theme(prs):
+    """테마: 기본 서식 파일의 테마 요소를 clipboardTheme 으로(색 · 글꼴은 모두 직접 적혀 있어 실제로 참조되지는 않는다)."""
+    from lxml import etree
+    from pptx.opc.constants import RELATIONSHIP_TYPE as RT
     src = etree.fromstring(prs.slide_masters[0].part.part_related_by(RT.THEME).blob)
     theme = etree.Element("{%s}clipboardTheme" % A, nsmap={"a": A})
     theme.append(copy.deepcopy(src.find("{%s}themeElements" % A)))
     etree.SubElement(theme, "{%s}clrMap" % A, **CLR_MAP)
+    return etree.tostring(theme, xml_declaration=True, encoding="UTF-8", standalone=True)
+
+
+def _zip(drawing, theme, media=()):
+    """패키지로 묶는다 - media = [(이름 "image1.png", 바이트, 내용 유형)] · 그림의 관계 id 는 rId2 부터(rId1 = 테마)."""
+    ct, rels = CT, DRAW_RELS
+    if media:
+        exts = {}
+        for name, _, ctype in media:
+            exts.setdefault(name.rsplit(".", 1)[-1], ctype)
+        ct = ct.replace("<Override ", "".join('<Default Extension="%s" ContentType="%s"/>' % kv for kv in sorted(exts.items())) + "<Override ", 1)
+        rels = rels.replace("</Relationships>", "".join(
+            '<Relationship Id="rId%d" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/%s"/>' % (k, name)
+            for k, (name, _, _) in enumerate(media, 2)) + "</Relationships>")
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-        z.writestr("[Content_Types].xml", CT)
+        z.writestr("[Content_Types].xml", ct)
         z.writestr("_rels/.rels", RELS)
         z.writestr("clipboard/drawings/drawing1.xml", drawing)
-        z.writestr("clipboard/theme/theme1.xml", etree.tostring(theme, xml_declaration=True, encoding="UTF-8", standalone=True))
-        z.writestr("clipboard/drawings/_rels/drawing1.xml.rels", DRAW_RELS)
+        z.writestr("clipboard/theme/theme1.xml", theme)
+        z.writestr("clipboard/drawings/_rels/drawing1.xml.rels", rels)
+        for name, blob, _ in media:
+            z.writestr("clipboard/media/" + name, blob)
     return buf.getvalue()
+
+
+def _no_links(node):
+    for tag in ("hlinkClick", "hlinkHover", "hlinkMouseOver"):   # 링크는 슬라이드 파트의 관계(r:id)를 가리킨다 - 패키지에는 그 관계가 없다
+        for h in list(node.iter("{%s}%s" % (A, tag))):
+            h.getparent().remove(h)
+
+
+def table_package(el, page=1, font_preset=None):
+    """표 요소(table · table-obj) → "Art::Table ClipFormat" 패키지 바이트. python-pptx 가 없으면 ImportError."""
+    from lxml import etree
+    if not isinstance(el, dict) or el.get("type") not in TABLE_TYPES:
+        raise ValueError("type")
+    prs, s = _render([el], page, font_preset)
+    frames = [sh for sh in s.shapes if sh.has_table]
+    if not frames:
+        raise ValueError("type")
+    g = copy.deepcopy(frames[0]._element.graphic)
+    _no_links(g)
+    etree.cleanup_namespaces(g)
+    return _zip(etree.tostring(g, xml_declaration=True, encoding="UTF-8", standalone=True), _theme(prs))
+
+
+def _gvml(node, keep_graphic):
+    """슬라이드의 도형 XML(p:sp · p:cxnSp · p:pic · p:grpSp · p:graphicFrame) → 같은 내용의 DrawingML 도형(a:… - ECMA-376 의 CT_Gvml*).
+    달라지는 것: 이름공간(p → a) · nvPr 없음 · 글은 a:txSp(a:txBody + a:useSpRect) 안에 · graphicFrame 은 graphic 다음에 xfrm. 옮길 수 없는 것(차트 등) = None."""
+    from lxml import etree
+    q = lambda t: "{%s}%s" % (A, t)
+    kind = etree.QName(node).localname
+
+    def re_ns(src, name):   # 자식(a: 요소)은 그대로, 껍데기 이름만 a: 로
+        out = etree.Element(q(name), dict(src.attrib))
+        for ch in src:
+            out.append(copy.deepcopy(ch))
+        return out
+
+    def nv(name):   # p:nvSpPr → a:nvSpPr(cNvPr + cNv…Pr - nvPr 는 없다)
+        src, out = node.find("{%s}%s" % (P, name)), etree.Element(q(name))
+        for ch in (src if src is not None else ()):
+            ln = etree.QName(ch).localname
+            if ln == "nvPr":
+                continue
+            c = etree.SubElement(out, q(ln), dict(ch.attrib))
+            for g in ch:
+                if etree.QName(g).namespace == A and etree.QName(g).localname != "extLst":
+                    c.append(copy.deepcopy(g))
+        return out
+
+    def part(name, to=None):
+        src = node.find("{%s}%s" % (P, name))
+        return None if src is None else re_ns(src, to or name)
+    out = etree.Element(q(kind))
+    if kind == "sp":
+        out.append(nv("nvSpPr"))
+        out.append(part("spPr") if part("spPr") is not None else etree.Element(q("spPr")))
+        tx = node.find("{%s}txBody" % P)
+        if tx is not None:
+            t = etree.SubElement(out, q("txSp"))
+            t.append(re_ns(tx, "txBody"))
+            etree.SubElement(t, q("useSpRect"))
+        if part("style") is not None:
+            out.append(part("style"))
+    elif kind == "cxnSp":
+        out.append(nv("nvCxnSpPr"))
+        out.append(part("spPr") if part("spPr") is not None else etree.Element(q("spPr")))
+        if part("style") is not None:
+            out.append(part("style"))
+    elif kind == "pic":
+        if part("blipFill") is None:
+            return None
+        out.append(nv("nvPicPr"))
+        out.append(part("blipFill"))
+        out.append(part("spPr") if part("spPr") is not None else etree.Element(q("spPr")))
+        if part("style") is not None:
+            out.append(part("style"))
+    elif kind == "grpSp":
+        out.append(nv("nvGrpSpPr"))
+        out.append(part("grpSpPr") if part("grpSpPr") is not None else etree.Element(q("grpSpPr")))
+        n = 0
+        for ch in node:
+            if etree.QName(ch).localname in ("sp", "cxnSp", "pic", "grpSp", "graphicFrame"):
+                g = _gvml(ch, keep_graphic)
+                if g is not None:
+                    out.append(g)
+                    n += 1
+        if not n:
+            return None
+    elif kind == "graphicFrame":
+        g = node.find("{%s}graphic" % A)
+        if g is None or not keep_graphic(g) or part("xfrm") is None:
+            return None
+        out.append(nv("nvGraphicFramePr"))
+        out.append(copy.deepcopy(g))
+        out.append(part("xfrm"))
+    else:
+        return None
+    return out
+
+
+def shapes_package(els, page=1, font_preset=None):
+    """요소들(도형 · 글 상자 · 선 · 그림 · 묶음 · 표) → "Art::GVML ClipFormat" 패키지 바이트(슬라이드 좌표 그대로 - 붙이면 같은 자리에 놓인다).
+    차트는 옮기지 않는다(차트 부품이 따로 있어야 한다). 옮길 것이 하나도 없으면 ValueError."""
+    from lxml import etree
+    els = [e for e in (els or []) if isinstance(e, dict) and e.get("type") != "chart"]
+    if not els:
+        raise ValueError("type")
+    prs, s = _render(els, page, font_preset)
+    q = lambda t: "{%s}%s" % (A, t)
+    graphic = etree.Element(q("graphic"), nsmap={"a": A})
+    data = etree.SubElement(graphic, q("graphicData"), uri=LC)
+    root = etree.SubElement(data, "{%s}lockedCanvas" % LC, nsmap={"lc": LC})
+    nv = etree.SubElement(root, q("nvGrpSpPr"))
+    etree.SubElement(nv, q("cNvPr"), id="0", name="")
+    etree.SubElement(nv, q("cNvGrpSpPr"))
+    xf = etree.SubElement(etree.SubElement(root, q("grpSpPr")), q("xfrm"))
+    for tag, at in (("off", ("x", "y")), ("ext", ("cx", "cy")), ("chOff", ("x", "y")), ("chExt", ("cx", "cy"))):
+        etree.SubElement(xf, q(tag), **{k: "0" for k in at})
+    is_table = lambda g: (g.find(q("graphicData")) is not None and g.find(q("graphicData")).get("uri", "").endswith("/table"))
+    n = 0
+    for ch in s.shapes._spTree:
+        if etree.QName(ch).localname in ("sp", "cxnSp", "pic", "grpSp", "graphicFrame"):
+            g = _gvml(ch, is_table)
+            if g is not None:
+                root.append(g)
+                n += 1
+    if not n:
+        raise ValueError("type")
+    _no_links(root)
+    # 그림: 슬라이드 파트의 관계(r:embed)를 패키지의 그림 부품으로 옮긴다. 그림이 아닌 관계는 지운다
+    media, seen = [], {}
+    for node in root.iter():
+        for key in [k for k in node.attrib if k.startswith("{%s}" % R)]:
+            rid, new = node.attrib[key], None
+            try:
+                p = s.part.related_part(rid)
+            except KeyError:
+                p = None
+            if p is not None and str(getattr(p, "content_type", "")).startswith("image/"):
+                if rid not in seen:
+                    ext = str(p.partname).rsplit(".", 1)[-1].lower()
+                    media.append(("image%d.%s" % (len(media) + 1, ext), p.blob, p.content_type))
+                    seen[rid] = "rId%d" % (len(media) + 1)
+                new = seen[rid]
+            if new:
+                node.attrib[key] = new
+            else:
+                del node.attrib[key]
+    etree.cleanup_namespaces(graphic, keep_ns_prefixes=["a", "lc"])
+    return _zip(etree.tostring(graphic, xml_declaration=True, encoding="UTF-8", standalone=True), _theme(prs), media)
 
 
 def clipboard_add(name, data, marker=None, tries=12):
@@ -149,7 +325,10 @@ def main(argv):
         return say({"ok": False, "why": "error", "detail": "marker 가 필요하다"}, 2)
     try:
         page = int(req.get("n") or 1)
-        data = table_package(req.get("el"), page, req.get("fontPreset"))
+        els = req.get("els") if isinstance(req.get("els"), list) else [req.get("el")]
+        one = len(els) == 1 and isinstance(els[0], dict) and els[0].get("type") in TABLE_TYPES   # 표 하나 = 표 형식(칸을 고쳐 쓸 수 있는 표) · 그 밖 = 도형 형식
+        name = FORMAT if one else FORMAT_SHAPES
+        data = table_package(els[0], page, req.get("fontPreset")) if one else shapes_package(els, page, req.get("fontPreset"))
     except ImportError as e:
         return say({"ok": False, "why": "pptx", "detail": str(e)[:200]}, 3)
     except ValueError:
@@ -159,9 +338,9 @@ def main(argv):
     if out:
         with open(out, "wb") as f:
             f.write(data)
-        return say({"ok": True, "bytes": len(data), "out": out})
-    r = clipboard_add(FORMAT, data, marker)
-    return say({"ok": r == "ok", "bytes": len(data), **({} if r == "ok" else {"why": r})}, 0 if r == "ok" else 4)
+        return say({"ok": True, "bytes": len(data), "format": name, "out": out})
+    r = clipboard_add(name, data, marker)
+    return say({"ok": r == "ok", "bytes": len(data), "format": name, **({} if r == "ok" else {"why": r})}, 0 if r == "ok" else 4)
 
 
 if __name__ == "__main__":

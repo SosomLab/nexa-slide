@@ -2902,32 +2902,36 @@ class H(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def api_post_clip_native(self, _, q):
-        """표 복사에 PowerPoint 고유 형식을 덧붙인다 - {deck, n(장 번호 1부터), el(표 요소 하나 - table · table-obj), marker(그 복사의 id), fontPreset?} → {ok}.
-        브라우저는 글 · HTML · 그림만 올릴 수 있고 PowerPoint 는 HTML 표의 채움 · 글자색을 기본 붙여넣기에서 버린다 - 이 서버가 이 PC 의 클립보드에
-        PowerPoint 가 자기 표를 복사할 때 쓰는 형식을 더해 두면 그냥 Ctrl+V 로 서식 있는 표가 붙는다(clip_native.py · 하위 프로세스).
+        """요소 복사에 PowerPoint 고유 형식을 덧붙인다 - {deck, n(장 번호 1부터), els[복사한 요소들], marker(그 복사의 id), fontPreset?} → {ok, format}.
+        브라우저는 글 · HTML · 그림만 올릴 수 있고 PowerPoint 는 HTML 을 글 상자 하나로(표는 채움 · 글자색을 버리고) 붙인다 - 이 서버가 이 PC 의 클립보드에
+        PowerPoint 가 자기 것을 복사할 때 쓰는 형식을 더해 두면 그냥 Ctrl+V 로 도형은 도형으로, 표는 서식 있는 표로 붙는다(clip_native.py · 하위 프로세스).
+        표 하나 = 표 형식(Art::Table) · 그 밖(도형 · 글 상자 · 선 · 그림 · 묶음 · 여러 개) = 도형 형식(Art::GVML). 차트는 옮기지 않는다.
         이 PC 의 브라우저에서 한 복사만 받는다 - 주소(127.0.0.1 · 터널 · 공개 주소)로는 가를 수 없어, 이 PC 의 클립보드 HTML 에 그 복사의 표식(복사마다 새 난수)이
-        지금 있는지로 가른다(clip_native.clipboard_has · 읽기만). 다른 기기에서 편집하는 사람의 복사는 여기에 없으므로 409 - 화면은 한 번도 된 적이 없으면 그 뒤로 부르지 않는다.
-        클립보드는 비우지 않고 덧붙이며, 쓰기 직전에 표식을 한 번 더 본다(그 사이 다른 것을 복사했으면 409).
-        Windows 가 아니거나 python-pptx 가 없으면 501 · 끄기 = 작업 공간 nexa-slide.json 의 nativeClipboard: false."""
+        지금 있는지로 가른다(clip_native.clipboard_has · 읽기만). 다른 기기에서 편집하는 사람의 복사는 여기에 없으므로 {ok: false, reason: "gone"} - 화면은 한 번도 된 적이 없으면 그 뒤로 부르지 않는다.
+        클립보드는 비우지 않고 덧붙이며, 쓰기 직전에 표식을 한 번 더 본다(그 사이 다른 것을 복사했으면 gone).
+        Windows 가 아니거나 python-pptx 가 없으면 {ok: false, off: true} · 끄기 = 작업 공간 nexa-slide.json 의 nativeClipboard: false(같은 답). 입력이 틀리면 400 · 만들다 실패하면 500."""
         import tmpfiles
         if HUB:
             return self.err(404, "작업 공간 서버에서")
+        # 안 되는 것이 정상인 경우(다른 기기에서 편집 · Windows 아님 · 꺼짐 · 그 사이 다른 복사)는 오류가 아니라 200 {ok: false, reason} - 브라우저 콘솔에 오류를 남기지 않는다.
+        # off = 이 서버에서는 앞으로도 안 된다(화면이 더 부르지 않는다)
         if os.name != "nt":
-            return self.err(501, "Windows 에서만")
+            return self.send_json({"ok": False, "reason": "platform", "off": True})
         if CONFIG.get("nativeClipboard") is False:
-            return self.err(403, "꺼져 있다(nativeClipboard)")
-        if int(self.headers.get("Content-Length") or 0) > 2 * 1024 * 1024:
-            return self.err(413, "표가 너무 크다")
+            return self.send_json({"ok": False, "reason": "disabled", "off": True})
+        if int(self.headers.get("Content-Length") or 0) > 4 * 1024 * 1024:
+            return self.err(413, "복사한 것이 너무 크다")
         b = self.body_json() or {}
         i = str(b.get("deck") or "")
         if not safe_id(i) or not deck_path(i).exists():
             return self.err(404, "덱 없음")
-        el, marker, preset = b.get("el"), str(b.get("marker") or ""), b.get("fontPreset")
-        if not isinstance(el, dict) or el.get("type") not in ("table", "table-obj") or not re.fullmatch(r"[a-z0-9]{6,12}", marker):
-            return self.err(400, "el(표) · marker 가 필요하다")
+        els, marker, preset = b.get("els"), b.get("marker") if isinstance(b.get("marker"), str) else "", b.get("fontPreset")
+        if not isinstance(els, list) or not 1 <= len(els) <= 300 or not all(isinstance(e, dict) and isinstance(e.get("type"), str) for e in els) or not re.fullmatch(r"[a-z0-9]{6,12}", marker):
+            return self.err(400, "els(요소들) · marker 가 필요하다")
         import clip_native
-        if clip_native.clipboard_has(f'data-nexa-clip="{marker}"') is not True:  # 하위 프로세스를 띄우기 전에 - 다른 기기의 복사 · 지나간 복사는 여기서 끝난다
-            return self.err(409, "이 PC 의 클립보드에 그 복사가 없다")
+        has = clip_native.clipboard_has(f'data-nexa-clip="{marker}"')
+        if has is not True:  # 하위 프로세스를 띄우기 전에 - 다른 기기의 복사 · 지나간 복사는 여기서 끝난다
+            return self.send_json({"ok": False, "reason": "gone" if has is False else "busy"})
         try:
             n = max(1, int(b.get("n") or 1))
         except (TypeError, ValueError):
@@ -2939,7 +2943,7 @@ class H(BaseHTTPRequestHandler):
                 preset = None
         with tmpfiles.temp_dir("clipn") as d:
             req = d / "req.json"
-            req.write_text(json.dumps({"el": el, "n": n, "fontPreset": preset, "marker": f'data-nexa-clip="{marker}"'}, ensure_ascii=False), encoding="utf-8")
+            req.write_text(json.dumps({"els": els, "n": n, "fontPreset": preset, "marker": f'data-nexa-clip="{marker}"'}, ensure_ascii=False), encoding="utf-8")
             try:
                 code, log = run([sys.executable, str(STUDIO / "clip_native.py"), str(req)], 30)
             except subprocess.TimeoutExpired:
@@ -2949,10 +2953,13 @@ class H(BaseHTTPRequestHandler):
         except ValueError:
             r = {}
         if r.get("ok"):
-            return self.send_json({"ok": True, "bytes": r.get("bytes")})
+            return self.send_json({"ok": True, "bytes": r.get("bytes"), "format": r.get("format")})
         why = r.get("why") or "error"
-        status = {"platform": 501, "pptx": 501, "type": 400, "gone": 409, "busy": 503}.get(why, 500)
-        return self.err(status, {"gone": "그 사이 다른 것을 복사했다", "busy": "클립보드가 잠겨 있다", "pptx": "python-pptx 가 없다"}.get(why) or str(r.get("detail") or log[-200:] or why))
+        if why in ("gone", "busy", "type"):  # 그 사이 다른 것을 복사 · 클립보드가 잠김 · 옮길 요소가 없음(차트뿐)
+            return self.send_json({"ok": False, "reason": why})
+        if why in ("platform", "pptx"):
+            return self.send_json({"ok": False, "reason": why, "off": True})
+        return self.err(500, str(r.get("detail") or log[-200:] or why))
 
     def api_post_image(self, _, q):
         """편집기 그림 삽입 - {name, type, data(base64)} → 작업 공간 그림 폴더(assetRoot/assets/images/<날짜-시각>-<이름>)에 저장하고 {src} 를 돌려준다(src = assetRoot 기준, image 요소의 src)."""

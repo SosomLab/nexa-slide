@@ -126,7 +126,7 @@
   // ---------------------------------------------------------------- 그림(PNG)으로도 올리기
   /** 복사할 때 그림도 같이 올리는가 - 기본 켬. 끄기: localStorage nexa-clipPng = "0"(복사가 가벼워진다 - 서버가 화면을 찍지 않는다) */
   const pngOn = () => { try { return root.localStorage.getItem("nexa-clipPng") !== "0"; } catch (e) { return true; } };
-  /** 표를 복사할 때 PowerPoint 고유 형식도 같이 올리는가(슬라이드 · 이 PC 에서 편집할 때만 - 서버가 이 PC 의 클립보드에 덧붙인다) - 기본 켬. 끄기: localStorage nexa-clipNative = "0" */
+  /** 요소를 복사할 때 PowerPoint 고유 형식(도형 · 표)도 같이 올리는가(슬라이드 · 서버 PC 에서 편집할 때만 - 서버가 그 PC 의 클립보드에 덧붙인다) - 기본 켬. 끄기: localStorage nexa-clipNative = "0" */
   const nativeOn = () => { try { return root.localStorage.getItem("nexa-clipNative") !== "0"; } catch (e) { return true; } };
   const loadImg = (url) => new Promise((res) => { if (!url) { res(null); return; } const im = new root.Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = url; });
   const toBlob = (cv) => new Promise((res) => { try { cv.toBlob((b) => res(b || null), "image/png"); } catch (e) { res(null); } });  // 다른 주소의 그림이 섞이면 canvas 가 오염되어 못 꺼낸다 → null

@@ -2499,18 +2499,18 @@
       return await NexaClip.cropPng(await r.blob(), w * scale, h * scale);
     } catch (e) { return null; }
   }
-  /** 표 하나(통째 또는 고른 칸)를 복사했으면 이 PC 의 클립보드에 PowerPoint 고유 표 형식도 올린다 - PowerPoint 는 HTML 표를 그냥 붙이면(대상 스타일) 채움 · 글자색을 버리는데,
-   *  이 형식이 있으면 Ctrl+V 로 서식 있는 표가 붙는다. 서버가 한다(/api/clip-native) - 서버 PC 의 브라우저에서 편집할 때만 뜻이 있다(다른 기기에서는 서버가 409 로 답한다 -
-   *  한 번도 된 적이 없으면 그 뒤로 부르지 않는다. 꺼져 있거나 Windows 가 아니면 403 · 501).
-   *  클립보드를 비우지 않고 덧붙이며, 서버가 클립보드의 표식(cl.id)을 보고 그 사이 다른 것을 복사했으면 쓰지 않는다 */
+  /** 요소를 복사했으면 이 PC 의 클립보드에 PowerPoint 고유 형식도 올린다 - PowerPoint 는 HTML 을 글 상자 하나로(표는 채움 · 글자색을 버리고) 붙이는데,
+   *  이 형식이 있으면 그냥 Ctrl+V 로 도형은 도형으로 · 표는 서식 있는 표로 붙는다(표 하나 · 고른 칸 = 표 형식 · 그 밖 = 도형 형식 - 서버가 고른다. 차트만 있으면 하지 않는다).
+   *  서버가 한다(/api/clip-native) - 서버 PC 의 브라우저에서 편집할 때만 뜻이 있다(다른 기기에서는 서버가 {ok: false, reason: "gone"} 으로 답한다 - 한 번도 된 적이 없으면
+   *  그 뒤로 부르지 않는다. 꺼져 있거나 Windows 가 아니면 off: true). 클립보드를 비우지 않고 덧붙이며, 서버가 클립보드의 표식(cl.id)을 보고 그 사이 다른 것을 복사했으면 쓰지 않는다 */
   let nativeOff = false, nativeOk = false;
   function elNative(cl, alive) {
     const C = window.NexaClip;
-    if (nativeOff || !C || !C.nativeOn || !C.nativeOn() || !cl || !Array.isArray(cl.data) || cl.data.length !== 1 || (alive && !alive())) return;
-    const el = cl.data[0], s = slide(); if (!el || (el.type !== "table" && el.type !== "table-obj")) return;
+    if (nativeOff || !C || !C.nativeOn || !C.nativeOn() || !cl || !Array.isArray(cl.data) || !cl.data.length || (alive && !alive())) return;
+    const els = cl.data.filter((el) => el && el.type && el.type !== "chart"), s = slide(); if (!els.length) return;
     fetch(BASE + "/api/clip-native", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ deck: S.id, n: S.cur + 1, el, marker: cl.id, fontPreset: (s && s.fontPreset) || (S.deck && S.deck.fontPreset) || "" }) })
-      .then((r) => { if (r.ok) nativeOk = true; else if (r.status === 403 || r.status === 404 || r.status === 501 || (r.status === 409 && !nativeOk)) nativeOff = true; }).catch(() => {});
+      body: JSON.stringify({ deck: S.id, n: S.cur + 1, els, marker: cl.id, fontPreset: (s && s.fontPreset) || (S.deck && S.deck.fontPreset) || "" }) })
+      .then((r) => (r.ok ? r.json() : { off: r.status === 404 })).then((j) => { if (j.ok) nativeOk = true; else if (j.off || (j.reason === "gone" && !nativeOk)) nativeOff = true; }).catch(() => {});
   }
   /** 다른 화면(페이지 · 시트)에서 복사한 개체(공용 모형)를 이 슬라이드에 - 슬라이드 가운데에(크면 줄여서) · 거듭 붙이면 16px 씩 어긋나게 → 새 id 들 */
   function addPortable(list, n) {
@@ -3629,7 +3629,7 @@
         pasteForeign: (list, n) => addPortable(list, n), pasteText: (text) => (cellEl() ? (cellsPaste(text), []) : addTextEl(text)), png: (ids) => elPng(ids),
         // 표 칸을 고른 중이면 그 칸만 복사 · 잘라내기 · 그 칸에 붙여넣기(PowerPoint 와 같게)
         part: (cut) => cellsPart(cut), pastePart: (data) => cellsPastePart(data),
-        native: (cl, alive) => elNative(cl, alive),  // 표 → PowerPoint 고유 형식(이 PC 에서 편집할 때)
+        native: (cl, alive) => elNative(cl, alive),  // 요소 → PowerPoint 고유 형식(도형 · 표 - 서버 PC 에서 편집할 때)
         pasteAs: (mode, d) => (mode === "picture" ? (d.file ? addImageFiles([d.file], null) : null) : mode === "text" ? addTextEl(d.plain) : d.table ? addTableObj(d.table) : d.grid ? addTableEl(d.grid) : d.file ? addImageFiles([d.file], null) : addTextEl(d.plain)),
         hit: (t, e) => (e && e._nxMove) || null,
         el: (id) => $(`#host .rs-el[data-id="${CSS.escape(id)}"]`),
