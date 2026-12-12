@@ -128,6 +128,7 @@ WS = None  # 웹 AI 세션 관리자(작업 공간 서버에서만 - main 에서
 WS_ENGINE = None  # 엔진 개발 세션 관리자(허브에서만 - wsession.EngineProfile)
 HISTORY_KEEP = ledger.HISTORY_KEEP
 RENDER_LOCK = threading.Lock()
+CLIP_LOCK = threading.Lock()  # 개체 복사용 그림(/api/clip-png) - 헤드리스 Chrome 을 한 번에 하나만 띄운다
 WRITE_LOCK = threading.Lock()
 REQ_IO = threading.Lock()  # 요청 파일(<덱>.requests.json)을 여닫는 짧은 구간만 - 이 서버 안의 읽기(GET · 묶음 감시)와 바꿔 쓰기(os.replace)가 겹쳐 Windows PermissionError(→ 500)가 나지 않게. 잡는 순서는 WRITE_LOCK → REQ_IO
 PREVIEW_LOCK = threading.Lock()
@@ -560,7 +561,7 @@ def activity():
     return {"watcher": w, "othersBusy": sum(1 for x in out if x is not w and x["state"] == "busy"), "sessions": len(out)}
 
 
-ENGINE_UI = ("index.html", "studio.js", "sheet.html", "sheet.js", "sheetnew.js", "sheetcalc.js", "sheetx.js", "sheetside.js", "nexa-side.js", "nexa-side.css", "nexa-shell.css", "nexa-color.js", "nexa-shape.js", "nexa-decktabs.js", "nexa-image.js", "nexa-export.js", "nexa-zoom.js", "nexa-dialog.js", "nexa-keys.js", "search.js", "lightbox.js", "vba.js", "vbaworker.js", "wsession.js", "nexa-requests.js", "nexa-reqpanel.js", "nexa-requests.css", "nexa-merge.js", "nexa-doc.js", "nexa-live.js", "nexa-shell.js", "nexa-text.js", "nexa-format.js", "nexa-objects.js", "nexa-table.js", "nexa-kinds.js", "nexa-newdoc.js", "page_templates.py", "page.html", "page.js", "page-render.js", "page-flow.js", "render.js", "menu.js", "fonts.css", "i18n.js", "i18n/en.js", "i18n/en.pages.js", "i18n/en.review.js")
+ENGINE_UI = ("index.html", "studio.js", "nexa-clip.js", "sheet.html", "sheet.js", "sheetnew.js", "sheetcalc.js", "sheetx.js", "sheetside.js", "nexa-side.js", "nexa-side.css", "nexa-shell.css", "nexa-color.js", "nexa-shape.js", "nexa-decktabs.js", "nexa-image.js", "nexa-export.js", "nexa-zoom.js", "nexa-dialog.js", "nexa-keys.js", "search.js", "lightbox.js", "vba.js", "vbaworker.js", "wsession.js", "nexa-requests.js", "nexa-reqpanel.js", "nexa-requests.css", "nexa-merge.js", "nexa-doc.js", "nexa-live.js", "nexa-shell.js", "nexa-text.js", "nexa-format.js", "nexa-objects.js", "nexa-table.js", "nexa-kinds.js", "nexa-newdoc.js", "page_templates.py", "page.html", "page.js", "page-render.js", "page-flow.js", "render.js", "menu.js", "fonts.css", "i18n.js", "i18n/en.js", "i18n/en.pages.js", "i18n/en.review.js")
 
 
 def hub_ui_stamp():
@@ -2846,6 +2847,59 @@ class H(BaseHTTPRequestHandler):
             w, h = int.from_bytes(head[16:20], "big") // 2, int.from_bytes(head[20:24], "big") // 2  # -s 2 로 그렸으니 CSS px 는 절반
         self._event = f"mermaid:{png.name}"
         self.send_json({"ok": True, "src": png.resolve().relative_to(ASSET_ROOT.resolve()).as_posix(), "mmd": mmd.name, "w": w, "h": h})
+
+    def api_post_clip_png(self, _, q):
+        """개체 복사용 그림 - 슬라이드의 그 요소들만 그린 PNG(투명 바탕). {deck, n(장 번호 1부터), ids[요소 id], box{x, y, w, h}(슬라이드 px), scale?(1~3 · 기본 2)} → image/png.
+        헤드리스 Chrome/Edge 로 slide.html?…&only=…&crop=x,y 를 찍는다(1~3초 · 한 번에 하나). 창은 상자보다 작게 잡지 못할 수 있어 넉넉히 잡고, 화면(편집기)이 왼쪽 위 w × h 를 잘라 쓴다.
+        저장된 덱을 그리므로 편집기가 먼저 저장하고 부른다. 브라우저가 없으면 501(편집기는 공용 모형을 직접 그린 그림을 쓴다)."""
+        import shutil
+        import tmpfiles
+        if HUB:
+            return self.err(404, "작업 공간 서버에서")
+        b = self.body_json() or {}
+        i = str(b.get("deck") or "")
+        if not safe_id(i) or not deck_path(i).exists():
+            return self.err(404, "덱 없음")
+        try:
+            n = int(b.get("n") or 0)
+            box = b.get("box") or {}
+            x, y, w, h = (float(box.get(k) or 0) for k in ("x", "y", "w", "h"))
+            scale = max(1, min(3, int(b.get("scale") or 2)))
+        except (TypeError, ValueError):
+            return self.err(400, "n · box · scale 은 숫자")
+        ids = [str(s) for s in (b.get("ids") or []) if re.fullmatch(r"[A-Za-z0-9_.\-]{1,60}", str(s))][:200]
+        if n < 1 or not ids or not (1 <= w <= 4000 and 1 <= h <= 4000) or abs(x) > 8000 or abs(y) > 8000:
+            return self.err(400, "n · ids · box 가 필요하다")
+        browsers = [r"C:\Program Files\Google\Chrome\Application\chrome.exe", r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+                    r"C:\Program Files\Microsoft\Edge\Application\msedge.exe", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"]
+        br = next((p for p in browsers if Path(p).exists()), None) or shutil.which("chrome") or shutil.which("google-chrome") or shutil.which("msedge") or shutil.which("chromium")
+        if not br:
+            return self.err(501, "Chrome/Edge 가 없어 그림을 만들 수 없다")
+        url = (f"http://127.0.0.1:{self.server.server_port}/studio/slide.html?deck={quote(i)}&n={n}&only={quote(','.join(ids))}"
+               f"&crop={x:g},{y:g}")
+        if not CLIP_LOCK.acquire(timeout=20):
+            return self.err(429, "그림을 만드는 중이다 - 잠시 뒤 다시")
+        try:
+            with tmpfiles.temp_dir("clip") as d:
+                png = d / "clip.png"
+                cmd = [br, "--headless=new", "--disable-gpu", "--no-sandbox", f"--user-data-dir={OUT / '.chrome-profile-clip'}", "--hide-scrollbars",
+                       f"--window-size={max(640, int(w) + 1)},{max(480, int(h) + 1)}", f"--force-device-scale-factor={scale}", "--default-background-color=00000000",
+                       "--virtual-time-budget=4000", f"--screenshot={png}", url]
+                try:
+                    code, log = run(cmd, 60)
+                except subprocess.TimeoutExpired:
+                    return self.err(504, "그림을 만드는 데 너무 오래 걸렸다")
+                if not png.exists():
+                    return self.err(500, "그림을 만들지 못했다: " + (log.strip().splitlines() or ["?"])[-1][:200])
+                data = png.read_bytes()
+        finally:
+            CLIP_LOCK.release()
+        self.send_response(200)
+        self.send_header("Content-Type", "image/png")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(data)
 
     def api_post_image(self, _, q):
         """편집기 그림 삽입 - {name, type, data(base64)} → 작업 공간 그림 폴더(assetRoot/assets/images/<날짜-시각>-<이름>)에 저장하고 {src} 를 돌려준다(src = assetRoot 기준, image 요소의 src)."""

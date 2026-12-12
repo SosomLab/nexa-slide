@@ -1,0 +1,172 @@
+// 개체 클립보드(nexa-clip.js) + 공용 배선(nexa-objects.js attach)의 복사 · 붙여넣기 흐름 - 화면 없이(가짜 문서) 돌린다
+//   ① 형식: text/plain = 실제 글 · text/html = 표식 + 내용 · 보관(localStorage) · 붙여넣기 알아보기 · 묶음 상자 · 배율
+//   ② 흐름: 같은 화면 · 다른 화면(슬라이드 → 페이지) · Ctrl+Shift+V(글로) · 밖에서 복사한 것 · 옛 표식 글 · 입력칸 · 잘라내기 · 메뉴
+// 실행: node studio/tests/nexa_clip_check.js
+const store = {}; global.window = global;
+global.localStorage = { setItem: (k, v) => { store[k] = String(v); }, getItem: (k) => (k in store ? store[k] : null) };
+global.location = { pathname: "/w/ws1-abc/studio/index.html" };
+require(require("path").join(__dirname, "..", "nexa-clip.js"));
+const C = NexaClip; let fail = 0; const t = (n, c, d) => { console.log((c ? "PASS " : "FAIL ") + n + (c || d === undefined ? "" : " :: " + JSON.stringify(d))); if (!c) fail = 1; };
+const dt = (m) => ({ getData: (k) => m[k] || "" });
+const list = [
+  { kind: "text", x: 0, y: 0, w: 200, h: 40, text: "제목 <b>&\n둘째 줄", size: 15, bold: true, color: "#112233" },
+  { kind: "table", x: 0, y: 60, w: 400, h: 80, rows: [["가", "나\t다"], ["1", "2"]] },
+  { kind: "image", x: 420, y: 0, w: 100, h: 50, src: "assets/images/a.png", url: "http://127.0.0.1:5605/assets/images/a.png", alt: "그림 a" },
+  { kind: "shape", x: 10, y: 150, w: 50, h: 0, shape: "arrow", line: { c: "#000000", w: 1.5 } },
+];
+const id = C.newId();
+t("id 꼴", /^[a-z0-9]{6,12}$/.test(id), id);
+t("작업 공간 = /w/<id>", C.WS() === "/w/ws1-abc", C.WS());
+const plain = C.plain(list), html = C.html(id, list);
+t("글 = 글 상자 글 + 표는 탭 구분(칸 안 탭은 공백) + 그림 대체 글", plain === "제목 <b>&\n둘째 줄\n가\t나 다\n1\t2\n그림 a", plain);
+t("HTML = 표식 + 문단 + 표 + 그림 · 이스케이프", html.startsWith(`<div data-nexa-clip="${id}">`) && html.includes("제목 &lt;b&gt;&amp;") && html.includes("<table") && html.includes('<td style="border:1px solid #999999;padding:3pt 6pt">나\t다</td>') && html.includes('<img src="http://127.0.0.1:5605/assets/images/a.png" width="100" height="50" alt="그림 a">') && html.includes("font-size:15pt") && html.includes("font-weight:bold"), html);
+C.put({ id, kind: "slide", ws: C.WS(), data: [{ id: "e01" }], portable: list, plain, t: Date.now() });
+t("붙여넣기 알아보기 - HTML 표식", (C.match(dt({ "text/html": "<html><body><!--StartFragment-->" + html + "<!--EndFragment--></body></html>", "text/plain": "아무 글" })) || {}).id === id);
+t("다른 복사의 표식 = 아님", C.match(dt({ "text/html": '<div data-nexa-clip="zzzz9999">x</div>', "text/plain": plain })) === null);
+t("남의 HTML(표식 없음) = 아님(글이 같아도)", C.match(dt({ "text/html": "<p>x</p>", "text/plain": plain })) === null);
+t("HTML 없이 글만(서식 없이 붙여넣기) = 글이 같으면 맞음 · 줄 끝 차이 무시", (C.match(dt({ "text/plain": plain.replace(/\n/g, "\r\n") + "\r\n" })) || {}).id === id);
+t("글이 다르면 아님", C.match(dt({ "text/plain": plain + "x" })) === null);
+t("표식 읽기 idOf", C.idOf(dt({ "text/html": html })) === id && C.idOf(dt({ "text/html": "<p>x</p>" })) === "");
+{ // 글만 같은 것은 12시간 안의 복사일 때만 · 표식이 있으면 오래돼도 맞음
+  const old = { ...C.get(), t: Date.now() - 13 * 3600 * 1000 }; C.put(old);
+  t("오래된 복사 - 글만 같으면 아님 · 표식이 있으면 맞음", C.match(dt({ "text/plain": plain })) === null && (C.match(dt({ "text/html": html })) || {}).id === id);
+  C.put({ ...old, t: Date.now() });
+}
+{ // 다른 화면에 넘기기 전 다듬기
+  const cl = C.clean([{ kind: "shape", fill: "primary", color: "#11223344", line: { c: "token", w: 99 }, size: 999 }, { kind: "shape", fill: "#abcdef", line: null, size: "x" }]);
+  t("다듬기 - 색은 #RRGGBB 만 · 선 굵기 0~20 · 글자 크기 4~200", JSON.stringify(cl) === JSON.stringify([{ kind: "shape", color: "#112233", line: { c: "#333333", w: 20 }, size: 200 }, { kind: "shape", fill: "#ABCDEF", line: null }]), cl);
+}
+{ // 그림으로 그릴 때의 줄 나눔(canvas 없이 - 글자 폭 10 으로 흉내)
+  const g = { measureText: (x) => ({ width: [...x].length * 10 }) };
+  t("줄 나눔 - 낱말 단위 · 줄 바꿈 문자 · 한글은 글자 단위", JSON.stringify(C.wrap(g, "ab cd ef\n가나다라마", 50)) === JSON.stringify(["ab cd", "ef", "가나다라마"]) && JSON.stringify(C.wrap(g, "가나다라마바사", 30)) === JSON.stringify(["가나다", "라마바", "사"]), C.wrap(g, "ab cd ef\n가나다라마", 50));
+  t("그림 같이 올리기 - 기본 켬 · nexa-clipPng = 0 이면 끔", C.pngOn() === true && (localStorage.setItem("nexa-clipPng", "0"), C.pngOn() === false) && (localStorage.setItem("nexa-clipPng", "1"), C.pngOn() === true));
+}
+t("탭 구분 글 → 글 격자(네모꼴) · 탭이 없으면 표 아님", JSON.stringify(C.tsvGrid("a\tb\r\nc\n")) === JSON.stringify([["a", "b"], ["c", ""]]) && C.tsvGrid("그냥 글") === null);
+t("직접 읽은 클립보드(HTML 표식이 지워짐) - loose 면 글로 견줌", (C.match(dt({ "text/html": "<p>x</p>", "text/plain": plain }), true) || {}).id === id && C.match(dt({ "text/html": "<p>x</p>", "text/plain": plain })) === null);
+t("글로 붙여넣기 기억 - 누른 적 없으면 아님", C.asText() === false);
+const b = C.bounds(list);
+t("묶음 상자", b.x === 0 && b.y === 0 && b.w === 520 && b.h === 150, b);
+t("배율 - 넘치면 줄이고 키우지는 않음", C.fit(list, 260, 1000) === 0.5 && C.fit(list, 5000, 5000) === 1 && Math.abs(C.fit(list, 1000, 75) - 0.5) < 1e-9);
+{ // 표 서식 오가기 - 공용 모형 표 → text/html(PowerPoint 가 올리는 꼴) → htmlTable 로 다시 읽기 · PowerPoint 꼴 HTML(가짜 글) 읽기. 브라우저 없이: 필요한 DOM 만 정규식으로 흉내 낸다
+  const ent = (s) => s.replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+  const attrs = (a) => { const o = {}; const re = /([\w:-]+)\s*=\s*(?:'([^']*)'|"([^"]*)"|([^\s>]+))/g; let m; while ((m = re.exec(a))) o[m[1].toLowerCase()] = ent(m[2] !== undefined ? m[2] : m[3] !== undefined ? m[3] : m[4]); return o; };
+  const BR = String.fromCharCode(1);
+  const el = (tag, attrText, inner) => {
+    const at = attrs(attrText || "");
+    const find = (tg) => { const out = []; const re = new RegExp("<" + tg + "(\\s[^>]*)?>([\\s\\S]*?)</" + tg + ">", "gi"); let m; while ((m = re.exec(inner))) out.push(el(tg, m[1] || "", m[2])); return out; };
+    const self = {
+      tagName: tag.toUpperCase(), getAttribute: (k) => (k in at ? at[k] : null),
+      get textContent() { return ent(inner.replace(/<[^>]+>/g, "")); },
+      cloneNode: () => ({ querySelectorAll: () => [], textContent: ent(inner.replace(/<br[^>]*>/gi, BR).replace(/<[^>]+>/g, "")) }),
+      querySelectorAll: (sel) => sel.split(",").map((x) => x.trim()).flatMap((tg) => (tg === "br" ? [] : find(tg))),
+      querySelector: (sel) => self.querySelectorAll(sel)[0] || null,
+    };
+    if (tag === "table") {
+      self.rows = find("tr").map((tr) => { tr.cells = tr.querySelectorAll("td, th"); return tr; });
+      self.querySelectorAll = (sel) => (sel === "col" ? [...inner.matchAll(/<col(\s[^>]*)?>/gi)].map((m) => el("col", m[1] || "", "")) : find(sel));
+    }
+    return self;
+  };
+  global.DOMParser = class { parseFromString(h) {
+    const tm = /<table(\s[^>]*)?>([\s\S]*?)<\/table>/i.exec(h), styles = [...h.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => ({ textContent: m[1] }));
+    return { querySelector: (s) => (s === "table" && tm ? el("table", tm[1] || "", tm[2]) : null), querySelectorAll: (s) => (s === "style" ? styles : []) };
+  } };
+  t("CSS 색 - #rgb · rgb() · 테두리 값 안의 색 · 이름 · 색이 아닌 값", C.cssColor("#abc") === "#AABBCC" && C.cssColor("rgb(47, 66, 80)") === "#2F4250" && C.cssColor(".75pt solid #ECE8E8") === "#ECE8E8" && C.cssColor("white") === "#FFFFFF" && C.cssColor("windowtext") === null && C.cssColor("") === null);
+  t("CSS 길이 → px - pt · 단위 없음 · in · 길이가 아닌 값", C.cssPx("18.0pt") === 24 && C.cssPx("213pt") === 284 && C.cssPx("71") === 71 && C.cssPx("1in") === 96 && C.cssPx("auto") === null);
+  const hd = { bg: "#2F4250", c: "#FFFFFF", b: true, al: "left", va: "middle", size: 10 }, bd = { c: "#1F1B1B", al: "left", va: "middle", size: 10 };
+  const it = { kind: "table", rows: [["머리 A", "머리 B", "머리 C"], ["가\n나", "<1>", "12"], ["합침", "", "끝"]],
+    cells: [[hd, hd, hd], [bd, bd, { ...bd, al: "right", i: true }], [bd, bd, bd]], colW: [100, 200, 60], rowH: [24, 48, 24], spans: [{ r: 2, c: 0, rs: 1, cs: 2 }], rule: "#ECE8E8" };
+  const h = C.tableHtml(it);
+  t("표 HTML = 열 너비 · 행 높이 · 칸 채움 · 글자 서식 span · 병합 · 칸 안 줄바꿈 · 이스케이프",
+    h.startsWith('<table cellspacing="0" cellpadding="0" width="360" style="border-collapse:collapse;width:270pt"><col width="100" style="width:75pt">') && h.includes('<tr height="48" style="height:36pt">') && h.includes(' colspan="2" width="300"')
+    && h.includes('bgcolor="#2F4250"') && h.includes("vertical-align:middle") && h.includes('<span style="font-size:10pt;color:#FFFFFF;font-weight:bold">머리 A</span>') && h.includes("&lt;1&gt;")
+    && h.includes('가<br style="mso-data-placement:same-cell">나') && h.includes("text-align:right") && h.includes("font-style:italic") && (h.match(/<td/g) || []).length === 8, h);
+  const back = C.htmlTable("<html><body><!--StartFragment-->" + h + "<!--EndFragment--></body></html>");
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  t("표 HTML 을 다시 읽으면 같은 표 - 글 · 너비 · 높이 · 선 색", !!back && same(back.rows.map((r) => r.map((c) => (c ? c.t : null))), [["머리 A", "머리 B", "머리 C"], ["가\n나", "<1>", "12"], ["합침", null, "끝"]]) && same(back.colW, [100, 200, 60]) && same(back.rowH, [24, 48, 24]) && back.rule === "#ECE8E8", back);
+  t("표 HTML 을 다시 읽으면 같은 서식 - 채움 · 글자색 · 굵게 · 기울임 · 맞춤 · 크기 · 병합", !!back && same(back.rows[0][0], { t: "머리 A", bg: "#2F4250", c: "#FFFFFF", b: true, va: "middle", size: 10 })
+    && same(back.rows[1][2], { t: "12", c: "#1F1B1B", i: true, al: "right", va: "middle", size: 10 }) && back.rows[2][0].cs === 2 && !back.rows[2][0].rs, back && [back.rows[0][0], back.rows[1][2], back.rows[2][0]]);
+  // PowerPoint 가 표를 복사할 때 올리는 꼴: 기본 글자 크기는 <style> 의 td 규칙(18pt) · 칸 서식은 클래스(.oa1) · 글자 서식은 문단 안 span · 따옴표 없는 속성
+  const ppt = "<html><head><style><!--td{font-size:18.0pt;color:black}\n.oa1{border:.75pt solid #ECE8E8;background:#2F4250;vertical-align:middle;padding:3.6pt 7.2pt}\n.oa2{border:.75pt solid #ECE8E8;vertical-align:middle;padding:3.6pt 7.2pt}\n--></style></head><body><!--StartFragment-->"
+    + "<table border=0 cellpadding=0 cellspacing=0 width=400 style='border-collapse:collapse;width:300pt'><col width=100 style='width:75pt'><col width=300 style='width:225pt'>"
+    + "<tr height=24 style='height:18.0pt'><td height=24 class=oa1 width=100 style='height:18.0pt;width:75pt'><p style='margin-top:0pt;text-align:left'><span style='font-size:9.8pt;color:white;font-weight:bold'>구분</span></p></td>"
+    + "<td class=oa1 width=300 style='width:225pt'><p style='text-align:center'><span style='font-size:9.8pt;color:white;font-weight:bold'>설명</span></p></td></tr>"
+    + "<tr height=32 style='height:24.0pt'><td height=32 class=oa2 width=100 style='height:24.0pt;width:75pt'><p style='text-align:left'><span style='font-size:9.8pt;color:#1F1B1B;font-weight:normal;font-style:normal'>가 &amp; 나</span></p></td>"
+    + "<td class=oa2 width=300 style='width:225pt'><p style='text-align:left'><span></span><span style='font-size:9.8pt;color:#1F1B1B'>첫 줄</span></p><p style='text-align:left'><span style='font-size:9.8pt;color:#1F1B1B'>둘째 줄</span></p></td></tr>"
+    + "</table><!--EndFragment--></body></html>";
+  const pt = C.htmlTable(ppt);
+  t("PowerPoint 꼴 - 크기 · 선 색", !!pt && pt.rows.length === 2 && same(pt.colW, [100, 300]) && same(pt.rowH, [24, 32]) && pt.rule === "#ECE8E8", pt);
+  t("PowerPoint 꼴 - 머리 칸(클래스의 채움 · span 의 글자색 · 굵게 · 문단 맞춤)", !!pt && same(pt.rows[0][0], { t: "구분", bg: "#2F4250", c: "#FFFFFF", b: true, al: "left", va: "middle", size: 9.8 }) && pt.rows[0][1].al === "center", pt && pt.rows[0]);
+  t("PowerPoint 꼴 - 본문 칸(채움 없음 · 굵게 아님 · 엔티티 · 문단 둘 = 두 줄 · 빈 span 을 건너뛰고 글이 든 span 의 크기)", !!pt && same(pt.rows[1][0], { t: "가 & 나", c: "#1F1B1B", al: "left", va: "middle", size: 9.8 })
+    && same(pt.rows[1][1], { t: "첫 줄\n둘째 줄", c: "#1F1B1B", al: "left", va: "middle", size: 9.8 }), pt && pt.rows[1]);
+  t("표가 없는 HTML = null", C.htmlTable("<p>글</p>") === null && C.htmlTable("") === null);
+  delete global.DOMParser;
+}
+C.localize(list, { ws: "/w/ws1-abc" }, null).then((r) => { t("같은 작업 공간 = 그림 그대로", r.list === list && r.lost === 0); part2(); });
+
+function part2() {
+  // 가짜 문서로 공용 배선(nexa-objects.js attach)의 복사 → 붙여넣기 흐름을 돌려 본다: 같은 화면 · 다른 화면(슬라이드 → 페이지) · Ctrl+Shift+V · 옛 표식 · 입력칸
+  global.location = { pathname: "/studio/index.html" };
+  function fakeDoc() {
+    const H = {};
+    const doc = { addEventListener: (t, f) => { (H[t] = H[t] || []).push(f); }, removeEventListener: () => {}, activeElement: null, defaultView: { navigator: {}, addEventListener() {}, removeEventListener() {} } };
+    const layer = { ownerDocument: doc, addEventListener() {}, removeEventListener() {}, querySelectorAll: () => [] };
+    const fire = (t, e) => { for (const f of H[t] || []) f(e); return e; };
+    return { doc, layer, fire };
+  }
+  const ev = (type, data, target) => {
+    const m = { ...(data || {}) };
+    return { type, target: target || { closest: () => null }, clipboardData: { getData: (k) => m[k] || "", setData: (k, v) => { m[k] = v; } }, _m: m, prevented: false, stopped: false, immediate: false, preventDefault() { this.prevented = true; this.defaultPrevented = true; }, stopPropagation() { this.stopped = true; }, stopImmediatePropagation() { this.immediate = true; } };
+  };
+  require(require("path").join(__dirname, "..", "nexa-objects.js"));
+
+  // 화면 A = 슬라이드
+  const A = fakeDoc(), logA = [];
+  const a = NexaObjects.attach({ layers: [A.layer], el: () => null, rect: () => ({ x: 0, y: 0, w: 1, h: 1 }), scale: () => 1, hit: () => null, preview() {}, commit() {}, toast: (m) => logA.push("toast:" + m),
+    kind: "slide", copy: (ids) => ids.map((id) => ({ id, type: "text", text: "글 " + id })), paste: (data, n) => { logA.push(["paste", data.map((x) => x.id), n]); return data.map((x) => x.id + "-" + n); },
+    portable: (ids) => ids.map((id, i) => ({ kind: "text", x: 0, y: i * 50, w: 100, h: 40, text: "글 " + id })), text: (ids) => ids.map((id) => "글 " + id).join("\n"),
+    pasteForeign: (list, n) => { logA.push(["foreign", list.length, n]); return ["f" + n]; }, pasteText: (txt) => { logA.push(["text", txt]); return ["t1"]; }, remove: (ids) => logA.push(["remove", ids]) });
+  a.select(["e01", "e02"]);
+  const c1 = A.fire("copy", ev("copy"));
+  const html1 = c1._m["text/html"] || "", plain1 = c1._m["text/plain"];
+  t("복사 - text/plain = 실제 글(표식 글 아님)", plain1 === "글 e01\n글 e02", plain1);
+  t("복사 - text/html 에 표식 + 내용", /^<div data-nexa-clip="[a-z0-9]{6,12}">/.test(html1) && html1.includes("글 e01"), html1);
+  t("복사 - 이벤트를 삼킴(화면의 셀 · 표 복사로 안 감)", c1.prevented && c1.stopped);
+  const rec = NexaClip.get();
+  t("보관 - 종류 · 원본 사본 · 공용 모형 · 글", rec && rec.kind === "slide" && rec.data.length === 2 && rec.portable.length === 2 && rec.plain === plain1, rec);
+  const p1 = A.fire("paste", ev("paste", c1._m)); const p2 = A.fire("paste", ev("paste", c1._m));
+  t("같은 화면 붙여넣기 - 원본 사본으로 · 횟수 1, 2", JSON.stringify(logA.filter((x) => x[0] === "paste")) === JSON.stringify([["paste", ["e01", "e02"], 1], ["paste", ["e01", "e02"], 2]]) && p1.prevented && p2.prevented, logA);
+  t("붙여넣기를 받으면 같은 단계의 다른 듣개도 막음(두 번 붙지 않게)", p1.immediate === true);
+  t("붙인 것이 고른 것", JSON.stringify(a.selection()) === JSON.stringify(["e01-2", "e02-2"]), a.selection());
+
+  // 화면 B = 페이지(다른 문서 - 모듈 변수 CLIP 은 같은 프로세스라 남아 있으므로 종류가 다른 것으로 가른다)
+  const B = fakeDoc(), logB = [];
+  const b = NexaObjects.attach({ layers: [B.layer], el: () => null, rect: () => ({ x: 0, y: 0, w: 1, h: 1 }), scale: () => 1, hit: () => null, preview() {}, commit() {}, toast: (m) => logB.push("toast:" + m),
+    kind: "page", copy: () => [], paste: (data, n) => { logB.push(["paste", n]); return []; }, pasteForeign: (list, n) => { logB.push(["foreign", list.map((x) => x.text), n]); return ["o" + n]; } });
+  const p3 = B.fire("paste", ev("paste", c1._m));
+  t("다른 화면(슬라이드 → 페이지) - 공용 모형으로 pasteForeign", JSON.stringify(logB) === JSON.stringify([["foreign", ["글 e01", "글 e02"], 3]]) || JSON.stringify(logB) === JSON.stringify([["foreign", ["글 e01", "글 e02"], 1]]), logB);
+  t("  삼킴 + 붙인 개체 고름", p3.prevented && b.selection().length === 1, b.selection());
+  // 글로 붙여넣기(Ctrl+Shift+V)
+  B.fire("keydown", { ctrlKey: true, shiftKey: true, key: "V", target: {} });
+  const p4 = B.fire("paste", ev("paste", c1._m));
+  t("Ctrl+Shift+V - pasteText 가 없는 화면(페이지)은 흘려보냄(본문의 글 붙여넣기)", !p4.prevented && logB.length === 1, logB);
+  A.fire("keydown", { ctrlKey: true, shiftKey: true, key: "v", target: {} });
+  const p5 = A.fire("paste", ev("paste", c1._m));
+  t("Ctrl+Shift+V - pasteText 가 있는 화면(슬라이드)은 글로", p5.prevented && JSON.stringify(logA[logA.length - 1]) === JSON.stringify(["text", "글 e01\n글 e02"]), logA[logA.length - 1]);
+  const p6 = A.fire("paste", ev("paste", c1._m));
+  t("  그다음 Ctrl+V 는 다시 개체로(Shift 기억이 남지 않음)", logA[logA.length - 1][0] === "paste", logA[logA.length - 1]);
+  // 밖에서 복사한 것 · 옛 표식 · 입력칸
+  const p7 = A.fire("paste", ev("paste", { "text/plain": "그냥 글", "text/html": "<p>그냥 글</p>" }));
+  t("밖에서 복사한 것 - 건드리지 않음", !p7.prevented);
+  const p8 = B.fire("paste", ev("paste", { "text/plain": "[nexa 개체 1개 · ab12cd]" }));
+  t("옛 표식 글 - 삼키고 알림(본문에 글자로 안 들어감)", p8.prevented && logB.some((x) => typeof x === "string" && x.startsWith("toast:")), logB);
+  const inInput = { closest: (s) => (s.includes("input") ? {} : null) };
+  const p9 = A.fire("paste", ev("paste", c1._m, inInput)), nPaste = logA.filter((x) => x[0] === "paste").length;
+  t("입력칸에서 - 개체로 붙이지 않고 글이 들어가게 둠", !p9.prevented && nPaste === 3, nPaste);
+  // 잘라내기 · 메뉴
+  a.select(["e09"]); const x1 = A.fire("cut", ev("cut"));
+  t("잘라내기 - 지우고 글을 올림", x1._m["text/plain"] === "글 e09" && logA.some((x) => x[0] === "remove"), x1._m);
+  t("메뉴 - hasClip · paste()", a.hasClip() && Array.isArray(a.paste()));
+  console.log(`RESULT ${fail ? "FAIL" : "PASS"}`); process.exit(fail);
+
+}

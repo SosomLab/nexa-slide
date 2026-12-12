@@ -5,6 +5,8 @@
 
 ## 다음 세션 시작점
 
+**0.25.194 ~ 0.25.196(2026-12-12 ~ 13)** = #34 시작 페이지 불러오기 표시 · #35 표식 글 막기 · **클립보드 1~4단계**(화면 사이 붙여넣기 · 복사할 때 PNG 같이 · 밖에서 온 표 = 표 · Ctrl+Shift+V / Ctrl+Alt+V · 셀 범위 · 표 칸 그림 - DR-P44 · DR-P45 · DR-P31 개정) · full 20261212-233748 = 6단계 PASS · run_all 94/94(Office 8 건너뜀) · regress 32덱 같음 · clipx 54 · clipkey · slideattach · sheetx · pageui · clippng 13항 · 붙인 꼴 table-obj check_parity/export_pptx OK. 다음 후보: 페이지 · 시트 개체 서버 렌더 그림 · 페이지 본문 복사 그림 · Safari 실기 · 실제 Office 붙여넣기 눈 확인(사용자).
+
 **12-12 기준(사용자 지시 00:2x "중간에 중지되었어. 진행사항 확인하고 마무리 할 내용 기록해줘")**
 
 - 상태(12-12 00:24 · 개발 세션 확인): **main = 398b917(0.25.193) 이 운영** · 운영 트리 · page-editor · page-collab · engine-dev · feat/slide-reqpanel · feat/page-fontlist · perf/server-1 모두 main 에 없는 커밋 0 · worktree 변경 0 · 허브 5599 · 작업 공간 5605 응답 302 · 작업판 '진행 중' 없음 · 엔진 요청 큐 open 0 · triage 0. **끊긴 작업 · 미병합 · 미반영 없음**(12-12 0시대 중지는 변동 없는 대기 루프뿐). 12-11 밤에 0.25.186~193 이 들어감 · 마감 full 20261211-063810 92/92 는 0.25.192 판 - 0.25.193 은 quick 20261211-084141 44/44 + share · deck 단독.

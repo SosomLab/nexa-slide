@@ -40,13 +40,19 @@ PowerPoint 는 개체를 복사하면 클립보드에 **여러 형식을 한꺼�
 
 | 단계 | 내용 | 크기 | 위험 |
 |---|---|---|---|
-| 0 (이번 커밋) | 다른 화면 · 새로 고친 뒤 표식이 본문 · 셀에 글자로 들어가던 것 막기 + 알림 | 완료 | - |
-| 1 | 표식을 `text/html` 로 옮기고 `text/plain` = 실제 글 · `text/html` = 표/글/그림 태그. Shift 붙이기 = 글(세 화면) | 중(공용 모듈 + 화면마다 `o.text(ids)` · `o.html(ids)` · `o.pasteText`) | 시험 `slideattach` · `sheetx` · `page_ui` 의 표식 기대값 수정 |
-| 2a | 그림 개체 PNG 같이 올리기(브라우저 canvas) | 소~중 | 권한 거절 시 1단계 동작으로 물러남 |
-| 2b | 글상자 · 표 · 도형 PNG - Chrome 은 foreignObject, Safari 는 서버 헤드리스 Chrome API | 대 | 글꼴 · 그림 포함 · 속도(1~3초) · 서버에 Chrome 이 없으면 PNG 없음 |
-| 3 | 화면 사이 개체 붙여넣기(슬라이드 ↔ 페이지 · 시트 그림) | 대 | DR-P31 개정 필요 · 모형 변환표 |
+| 0 (b5742c0 · 0.25.195) | 다른 화면 · 새로 고친 뒤 표식이 본문 · 셀에 글자로 들어가던 것 막기 + 알림 | 완료 | - |
+| 1 | 표식을 `text/html` 로 옮기고 `text/plain` = 실제 글 · `text/html` = 표/글/그림 태그. Shift 붙이기 = 글(세 화면) | 중(공용 모듈 + 화면마다 `o.text(ids)` · `o.html(ids)` · `o.pasteText`) | 시험 `slideattach` · `sheetx` · `page_ui` 의 표식 기대값 수정 · **✅ 1455bfe(0.25.196)** |
+| 2a | 그림 개체 PNG 같이 올리기(브라우저 canvas) | 소~중 | 권한 거절 시 1단계 동작으로 물러남 · **✅ ddbeab4 · 0db1a5d(canvas - 페이지 · 시트 개체 · 셀 범위 · 표 칸)** |
+| 2b | 글상자 · 표 · 도형 PNG - Chrome 은 foreignObject, Safari 는 서버 헤드리스 Chrome API | 대 | 글꼴 · 그림 포함 · 속도(1~3초) · 서버에 Chrome 이 없으면 PNG 없음 · **✅ ddbeab4(슬라이드 개체 = 서버 /api/clip-png 헤드리스 Chrome · Chrome foreignObject 길은 안 씀)** |
+| 3 | 화면 사이 개체 붙여넣기(슬라이드 ↔ 페이지 · 시트 그림) | 대 | DR-P31 개정 필요 · 모형 변환표 · **✅ 1455bfe · dfebea6(DR-P31 개정 · 밖에서 온 표 = DR-P44)** |
 
 결정할 것(사용자):
 - D1. 1단계부터 진행할지(추천: 1 → 2a → 2b 순서 · 3은 따로).
 - D2. nexa 안에서 Ctrl+V 의 기본 = **개체**(추천 · PowerPoint 끼리와 같다) / 그림.
 - D3. 2b 의 Safari 길(서버 헤드리스 Chrome API)을 넣을지 - 넣지 않으면 Safari 에서 글상자 · 표 복사는 PNG 없이 글 · HTML 만 올라간다.
+
+## 5. 진행(2026-12-12 ~ 13 · 0.25.196)
+
+- 1 ~ 3단계와 4단계(시트 셀 범위 · 페이지 표 칸 범위 복사에도 그림)를 한 판으로 넣음. 사용자 결정 = DR-P44(밖에서 온 표 Ctrl+V = 편집 가능 · Ctrl+Shift+V 글 · Ctrl+Alt+V 골라 붙여넣기) · DR-P45(그림 항상 같이 · 끌 수 있게) · DR-P31 개정.
+- 시험: full 20261212-233748 = 6단계 PASS · run_all 94/94(Office 8 건너뜀) · regress 32덱 같음 · clipx 54 · clipkey · slideattach · sheetx · pageui · clippng 13항 · 붙인 꼴 table-obj check_parity/export_pptx OK.
+- 남은 것(다음 후보): 페이지 · 시트 개체의 서버 렌더 그림(지금은 canvas 근사) · 페이지 본문(표 밖) 복사에 그림 · Safari 실기 확인 · 실제 PowerPoint · Excel 클립보드로 붙여넣기 확인(사람 눈).

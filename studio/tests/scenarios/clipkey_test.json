@@ -1,0 +1,149 @@
+{
+ "base": "http://127.0.0.1:5667",
+ "pages": [
+  {
+   "url": "/studio/#tbltest/1",
+   "wait": 2500,
+   "steps": [
+    {
+     "name": "실제 키 Ctrl+Shift+V(편집 밖 · 초점 body) → paste 이벤트가 오거나(헤드리스 Chrome 실측 = 옴 · 시스템 클립보드는 비어 요소 없음) 안 오면 250ms 뒤 readText 물러남으로 글 상자 'CDP 키 글' 1개 · 요소 수는 되돌린 뒤 그대로",
+     "pre": "const S=(window.NexaStudioLink||{}).S;const __w=(ms)=>new Promise(r=>setTimeout(r,ms));const __u=async(f,ms)=>{const t=Date.now();while(Date.now()-t<ms){try{if(await f())return true;}catch(e){}await __w(100);}return false;};const N=()=>{let n=0;for(const s of S.deck.slides)n+=(s.elements||[]).length;return n;};await __u(async()=>window.NexaStudioLink&&window.NexaStudioLink.S.deck&&window.NexaStudioLink.S.id==='tbltest',10000);if(S.mode!=='edit')document.dispatchEvent(new KeyboardEvent('keydown',{key:'e',bubbles:true,cancelable:true}));await __w(200);for(let i=0;i<2;i++){document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));await __w(150);}if(document.activeElement&&document.activeElement!==document.body)document.activeElement.blur();window.__k={pe:0,kd:0,rt:0,n0:N(),u0:S.undo.length};if(!window.__kh){window.__kh=1;document.addEventListener('paste',()=>{window.__k.pe++;},true);document.addEventListener('keydown',(e)=>{if((e.key==='V'||e.key==='v')&&e.ctrlKey)window.__k.kd++;},true);try{Object.defineProperty(navigator.clipboard,'readText',{configurable:true,value:async()=>{window.__k.rt++;return 'CDP 키 글';}});}catch(e){window.__k.err=String(e);}}return true;",
+     "cdp": [
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "Control",
+        "code": "ControlLeft",
+        "windowsVirtualKeyCode": 17,
+        "nativeVirtualKeyCode": 17,
+        "modifiers": 2
+       }
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "Shift",
+        "code": "ShiftLeft",
+        "windowsVirtualKeyCode": 16,
+        "nativeVirtualKeyCode": 16,
+        "modifiers": 10
+       }
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "V",
+        "code": "KeyV",
+        "windowsVirtualKeyCode": 86,
+        "nativeVirtualKeyCode": 86,
+        "modifiers": 10
+       }
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "V",
+        "code": "KeyV",
+        "windowsVirtualKeyCode": 86,
+        "nativeVirtualKeyCode": 86,
+        "modifiers": 10
+       }
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Shift",
+        "code": "ShiftLeft",
+        "windowsVirtualKeyCode": 16,
+        "nativeVirtualKeyCode": 16,
+        "modifiers": 2
+       }
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Control",
+        "code": "ControlLeft",
+        "windowsVirtualKeyCode": 17,
+        "nativeVirtualKeyCode": 17,
+        "modifiers": 0
+       },
+       "wait": 600
+      }
+     ],
+     "js": "const S=(window.NexaStudioLink||{}).S;const __w=(ms)=>new Promise(r=>setTimeout(r,ms));const __u=async(f,ms)=>{const t=Date.now();while(Date.now()-t<ms){try{if(await f())return true;}catch(e){}await __w(100);}return false;};const N=()=>{let n=0;for(const s of S.deck.slides)n+=(s.elements||[]).length;return n;};await __w(300);const k=window.__k,n1=N();const nt=n1>k.n0?((S.deck.slides[S.cur].elements||[]).slice(-1)[0]||{}).text:null;const r={...k,n1,nt,ae:document.activeElement&&document.activeElement.tagName};if(n1>k.n0){document.querySelector('#undoBtn').click();await __w(300);}r.n2=N();return (k.kd>0&&(k.pe>0||(k.rt>0&&n1===k.n0+1&&/CDP 키 글/.test(String(nt||''))))&&r.n2===k.n0)||JSON.stringify(r);",
+     "timeout": 15000
+    },
+    {
+     "name": "기록용 덤프 - 같은 키에서 paste 이벤트(pe) · readText 호출(rt) 수",
+     "dump": true,
+     "js": "return JSON.stringify(window.__k);"
+    },
+    {
+     "name": "실제 키 Ctrl+V(편집 밖) → keydown 은 옴 · 요소 수는 되돌린 뒤 그대로(물러남 readText 를 타지 않음)",
+     "pre": "const S=(window.NexaStudioLink||{}).S;const __w=(ms)=>new Promise(r=>setTimeout(r,ms));const __u=async(f,ms)=>{const t=Date.now();while(Date.now()-t<ms){try{if(await f())return true;}catch(e){}await __w(100);}return false;};const N=()=>{let n=0;for(const s of S.deck.slides)n+=(s.elements||[]).length;return n;};await __u(async()=>window.NexaStudioLink&&window.NexaStudioLink.S.deck&&window.NexaStudioLink.S.id==='tbltest',10000);if(S.mode!=='edit')document.dispatchEvent(new KeyboardEvent('keydown',{key:'e',bubbles:true,cancelable:true}));await __w(200);for(let i=0;i<2;i++){document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));await __w(150);}if(document.activeElement&&document.activeElement!==document.body)document.activeElement.blur();window.__k={pe:0,kd:0,rt:0,n0:N(),u0:S.undo.length};if(!window.__kh){window.__kh=1;document.addEventListener('paste',()=>{window.__k.pe++;},true);document.addEventListener('keydown',(e)=>{if((e.key==='V'||e.key==='v')&&e.ctrlKey)window.__k.kd++;},true);try{Object.defineProperty(navigator.clipboard,'readText',{configurable:true,value:async()=>{window.__k.rt++;return 'CDP 키 글';}});}catch(e){window.__k.err=String(e);}}return true;",
+     "cdp": [
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "Control",
+        "code": "ControlLeft",
+        "windowsVirtualKeyCode": 17,
+        "nativeVirtualKeyCode": 17,
+        "modifiers": 2
+       }
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "V",
+        "code": "KeyV",
+        "windowsVirtualKeyCode": 86,
+        "nativeVirtualKeyCode": 86,
+        "modifiers": 2
+       }
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "V",
+        "code": "KeyV",
+        "windowsVirtualKeyCode": 86,
+        "nativeVirtualKeyCode": 86,
+        "modifiers": 2
+       }
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Control",
+        "code": "ControlLeft",
+        "windowsVirtualKeyCode": 17,
+        "nativeVirtualKeyCode": 17,
+        "modifiers": 0
+       },
+       "wait": 600
+      }
+     ],
+     "js": "const S=(window.NexaStudioLink||{}).S;const __w=(ms)=>new Promise(r=>setTimeout(r,ms));const __u=async(f,ms)=>{const t=Date.now();while(Date.now()-t<ms){try{if(await f())return true;}catch(e){}await __w(100);}return false;};const N=()=>{let n=0;for(const s of S.deck.slides)n+=(s.elements||[]).length;return n;};await __w(300);const k=window.__k,n1=N();const nt=n1>k.n0?((S.deck.slides[S.cur].elements||[]).slice(-1)[0]||{}).text:null;const r={...k,n1,nt,ae:document.activeElement&&document.activeElement.tagName};if(n1>k.n0){document.querySelector('#undoBtn').click();await __w(300);}r.n2=N();return (k.rt===0&&k.kd>0&&r.n2===k.n0)||JSON.stringify(r);",
+     "timeout": 15000
+    },
+    {
+     "name": "기록용 덤프 - Ctrl+V 때 pe · rt",
+     "dump": true,
+     "js": "return JSON.stringify(window.__k);"
+    }
+   ]
+  }
+ ]
+}

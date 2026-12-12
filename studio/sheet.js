@@ -986,6 +986,51 @@
   /** 고른 것의 이름 - 모두 도형이면 "도형", 모두 그림이면 "그림", 섞였으면 "그림·도형" */
   const drawWord = (ids) => { const ks = new Set(ids.map((id) => ((drawOf(id) || {}).type === "shape" ? "도형" : "그림"))); return ks.size > 1 ? "그림·도형" : [...ks][0] || "그림"; };
   const drawIdx = (sh) => (sh.drawings || []).map((d, i) => [drawId(d, i), i]);
+  // ---- 개체 클립보드의 공용 모형(nexa-clip.js) - 시트 그림 · 도형 ↔ 다른 화면(슬라이드 · 페이지)
+  /** 그림 · 도형 → 공용 모형(px · 자리는 묶음 상자 기준) */
+  function drawPortable(ids) {
+    const out = [], absUrl = (src) => { try { return new URL(assetUrl(src), location.href).href; } catch (e) { return ""; } };
+    for (const id of ids) {
+      const d = drawOf(id), im = drawEl(id); if (!d || !im) continue;
+      const base = { x: im.offsetLeft, y: im.offsetTop, w: im.offsetWidth, h: im.offsetHeight };
+      if (d.type !== "shape") out.push({ kind: "image", ...base, src: d.src, url: absUrl(d.src), ...(d.crop ? { crop: d.crop } : {}), ...(typeof d.opacity === "number" ? { opacity: d.opacity } : {}), ...(d.alt ? { alt: d.alt } : {}) });
+      else if (["rect", "round", "ellipse", "line", "arrow"].includes(d.shape)) {
+        out.push({ kind: "shape", ...base, shape: d.shape, ...(typeof d.fill === "string" && d.fill ? { fill: d.fill } : {}), line: d.line === null ? null : { c: (d.line && d.line.c) || "#333333", w: d.line && typeof d.line.w === "number" ? d.line.w : 1, ...(d.line && d.line.dash ? { dash: d.line.dash } : {}) },
+          ...(d.flip ? { flip: true } : {}), ...(d.head ? { head: d.head } : {}), ...(d.text ? { text: String(d.text) } : {}) });
+      } else out.push({ kind: "other", ...base, label: d.shape || d.type });
+    }
+    const b = NexaClip.bounds(out); return out.map((it) => ({ ...it, x: it.x - b.x, y: it.y - b.y }));
+  }
+  /** 다른 화면(슬라이드 · 페이지)에서 복사한 개체(공용 모형)를 이 탭에 - 그림 · 도형 · 글은 지금 칸에 떠 있는 것으로(크면 줄여서 · 거듭 붙이면 16px 씩 어긋나게) · 표는 지금 칸부터 셀로 → 새 id 들 */
+  function pastePortable(list, n) {
+    if (!list || !list.length) return [];
+    if (S.edit) endEdit(true);
+    const sh = sheet(), tables = list.filter((it) => it.kind === "table"), use = list.filter((it) => it.kind !== "table" && it.kind !== "other"), skipped = list.length - tables.length - use.length, out = [];
+    if (use.length) {
+      const b = NexaClip.bounds(use), k = NexaClip.fit(use, 960, 640), at = key(S.cur.r, S.cur.c), d0 = 16 * Math.max(0, n - 1), have = new Set((sh.drawings || []).map(drawId)), stamp = Date.now().toString(36);
+      mutate(() => {
+        sh.drawings = sh.drawings || [];
+        use.forEach((it, i) => {
+          let id = (it.kind === "image" ? "pic" : "shape") + stamp + i; while (have.has(id)) id += "x"; have.add(id);
+          const g = { id, at, dx: Math.round(4 + (it.x - b.x) * k + d0), dy: Math.round(4 + (it.y - b.y) * k + d0), w: Math.round(it.w * k), h: Math.round(it.h * k) };
+          let d;
+          if (it.kind === "image") d = { type: "image", ...g, src: it.src, ...(it.crop ? { crop: it.crop } : {}), ...(typeof it.opacity === "number" ? { opacity: it.opacity } : {}), ...(it.alt ? { alt: it.alt } : {}) };
+          else if (it.kind === "shape") {
+            const ln = SHAPE_LINES.includes(it.shape);
+            d = { type: "shape", ...g, shape: SHAPE_KINDS.includes(it.shape) ? it.shape : "rect", ...(it.fill && !ln ? { fill: it.fill } : {}), ...(it.line === null ? { line: null } : it.line ? { line: it.line } : {}), ...(ln && it.flip ? { flip: true } : {}), ...(ln && it.head ? { head: it.head } : {}),
+              ...(it.text && !ln ? { text: it.text } : {}) };
+            if (ln && !d.w && !d.h) d.w = 1;
+          } else d = { type: "shape", ...g, shape: "rect", line: null, text: it.text || "" };  // 글 상자 - 테두리 · 채움 없는 사각형에 글
+          sh.drawings.push(d); out.push(id);
+        });
+      });
+      S.drawSel = new Set(out); markDrawings(); renderReqTarget();
+    }
+    for (const tb of tables) pasteText(tb.rows.map((r) => r.map((c) => String(c == null ? "" : c).replace(/[\t\n]/g, " ")).join("\t")).join("\n"));
+    const done = out.length + tables.length;
+    if (done || skipped) toast(skipped ? `개체 ${done}개를 붙였습니다 - ${skipped}개는 시트에 없는 종류라 뺐습니다` : `개체 ${done}개를 붙였습니다`, skipped ? 4000 : 2000);
+    return out;
+  }
   function attachDrawings() {
     const at = (px, axis) => { const A = axis === "c" ? G.colX : G.rowY; let i = 0; while (i + 1 < A.length - 1 && A[i + 1] <= px) i++; return [i, px - A[i]]; };
     DRW = NexaObjects.attach({
@@ -1052,6 +1097,18 @@
           for (const { id, d } of data) { let k = 2, nid = `${id}-${k}`; while (have.has(nid)) nid = `${id}-${++k}`; have.add(nid); sh.drawings.push({ ...clone(d), id: nid, dx: (+d.dx || 0) + 16 * n, dy: (+d.dy || 0) + 16 * n }); out.push(nid); }
         });
         S.drawSel = new Set(out); markDrawings(); renderReqTarget(); return out;
+      },
+      // 화면 사이 붙여넣기(nexa-clip.js) - 글 = 도형 안의 글 · 공용 모형 = 슬라이드 · 페이지가 받는 꼴 · 다른 화면에서 온 것은 지금 칸에(표는 셀로)
+      kind: "sheet", api, text: (ids) => ids.map((id) => { const d = drawOf(id) || {}; return d.type === "shape" ? d.text || "" : d.alt || ""; }).filter(Boolean).join("\n"),
+      portable: (ids) => drawPortable(ids), pasteForeign: (list, n) => pastePortable(list, n),
+      // 골라 붙여넣기(Ctrl+Alt+V) - 그림 = 지금 칸에 그림 · 글 = 값만 · 표 = 셀(값 + 서식)
+      pasteAs: (mode, d) => {
+        if (S.edit) endEdit(true);
+        if (mode === "picture") return d.file ? insertImages([d.file]) : null;
+        if (mode === "text") return d.plain ? pasteText(d.plain) : null;
+        const g = d.html ? parseHtmlTable(d.html) : null;
+        if (g && g.length && g[0].length) return pasteHtml(g);
+        return d.plain ? pasteText(d.plain) : d.file ? insertImages([d.file]) : null;
       },
       all: () => (sheet().drawings || []).map(drawId),
       onSelect: (ids) => { S.drawSel = ids.length ? new Set(ids) : null; markDrawings(); renderReqTarget(); },
@@ -1774,6 +1831,23 @@
     return S.clip.tsv;
   }
   /** 고른 범위 → HTML 표(엑셀·워드에 붙이면 서식이 따라간다) - 굵게·기울임·밑줄·취소선·글자색·채우기·맞춤·크기·병합 */
+  /** 고른 범위 → 그림으로 그릴 표(nexa-clip.js 공용 모형의 table - 열 너비 · 행 높이 · 칸 서식 그대로). 너무 크면(3000칸 · 4000px 넘음) null */
+  function rangeItem() {
+    const sh = sheet(), g = S.sel, nr = g.r2 - g.r1 + 1, nc = g.c2 - g.c1 + 1; if (nr * nc > 3000 || !G.colX.length) return null;
+    const colW = [], rowH = [], rows = [], cells = [];
+    for (let c = g.c1; c <= g.c2; c++) colW.push(Math.max(0, (G.colX[c + 1] || 0) - (G.colX[c] || 0)));
+    for (let r = g.r1; r <= g.r2; r++) rowH.push(Math.max(0, (G.rowY[r + 1] || 0) - (G.rowY[r] || 0)));
+    const w = colW.reduce((a, v) => a + v, 0), h = rowH.reduce((a, v) => a + v, 0); if (w < 1 || h < 1 || w > 4000 || h > 4000) return null;
+    for (let r = g.r1; r <= g.r2; r++) {
+      const row = [], sts = [];
+      for (let c = g.c1; c <= g.c2; c++) {
+        const o = effCell(sh.cells[key(r, c)]);
+        row.push(String(display(o))); sts.push({ ...(o.b ? { b: true } : {}), ...(o.color ? { c: o.color } : {}), ...(o.fill ? { bg: o.fill } : {}), al: o.align || (typeof o.v === "number" ? "right" : "left"), ...(o.size ? { size: +o.size } : {}) });
+      }
+      rows.push(row); cells.push(sts);
+    }
+    return { kind: "table", x: 0, y: 0, w, h, rows, colW, rowH, cells };
+  }
   function copyHtml() {
     const sh = sheet(), g = S.sel, ms = merges(sh), skip = new Set(), out = ["<table style=\"border-collapse:collapse\">"];
     for (let r = g.r1; r <= g.r2; r++) {
@@ -2452,11 +2526,19 @@
     ed.addEventListener("blur", (e) => { if (S.edit && e.relatedTarget !== $("#fxIn")) endEdit(true); });  // 다른 곳을 누르면 입력을 넣는다(수식 줄로 옮길 때만 이어서)
     ed.addEventListener("compositionstart", () => { if (!S.edit) { S.edit = { r: S.cur.r, c: S.cur.c, mode: "enter", orig: rawText(sheet(), key(S.cur.r, S.cur.c)) }; ed.classList.add("on"); placeEditor(); } });
     $("#addRows").onclick = () => addRows(20);
-    document.addEventListener("copy", (e) => { if (document.activeElement !== ed || S.edit) return; e.preventDefault(); e.clipboardData.setData("text/plain", copyRange(false)); e.clipboardData.setData("text/html", copyHtml()); });  // HTML - 엑셀에 붙이면 서식도
-    document.addEventListener("cut", (e) => { if (document.activeElement !== ed || S.edit) return; e.preventDefault(); e.clipboardData.setData("text/plain", copyRange(true)); e.clipboardData.setData("text/html", copyHtml()); });
+    // 셀 복사 - 글(탭 구분) + HTML(엑셀에 붙이면 서식도) + 그림(엑셀처럼 범위의 모양을 그림으로도 - 다른 프로그램에 그림으로 붙일 수 있다 · nexa-clip.js)
+    const copyCells = (cut) => (e) => {
+      if (document.activeElement !== ed || S.edit) return; e.preventDefault();
+      const item = cut ? null : rangeItem(), html = copyHtml(), plain = copyRange(cut);  // 잘라내면 범위가 비므로 그림은 올리지 않는다
+      e.clipboardData.setData("text/plain", plain); e.clipboardData.setData("text/html", html);
+      if (item && window.NexaClip && NexaClip.writeWithPng) NexaClip.writeWithPng({ html, plain, make: () => NexaClip.draw([item]) });
+    };
+    document.addEventListener("copy", copyCells(false)); document.addEventListener("cut", copyCells(true));
     document.addEventListener("paste", (e) => {
       if (document.activeElement !== ed || S.edit) return; e.preventDefault();
       const t = e.clipboardData.getData("text/plain"), imgs = [...(e.clipboardData.files || [])].filter((f) => /^image\//.test(f.type));
+      // 글로 붙여넣기(Ctrl+Shift+V 뒤에 온 paste - 보통은 sheetx 의 값만 붙여넣기가 키에서 받지만, 이벤트로 온 경우도 같은 결과여야 한다): 표 서식 · 그림 없이 글(값)만
+      if (window.NexaClip && NexaClip.asText(true)) { if (t) { const keep = S.clip; S.clip = null; pasteText(t); if (keep && !keep.cut) S.clip = { ...keep, show: false }; } return; }
       if (imgs.length && !t) { insertImages(imgs); return; }  // 그림만 있으면 지금 칸에 그림(엑셀과 같다)
       const mine = S.clip && t && t.replace(/\r\n?/g, "\n").replace(/\n$/, "") === S.clip.tsv.replace(/\r\n?/g, "\n");  // 이 화면에서 복사한 것 - 수식·서식 그대로(pasteText)
       const html = !mine && e.clipboardData.getData("text/html"), grid = html ? parseHtmlTable(html) : null;
@@ -2551,7 +2633,7 @@
     const toggleSide = () => { const off = document.body.classList.toggle("noside"); LS.set("sheetNoSide", off ? "1" : ""); };  // 슬라이드(#rightBtn · Ctrl+\)와 같은 단추·같은 단축키
     $("#sideBtn").onclick = toggleSide;
     shellKeys({ save: () => save(), undo: () => { undo(); focusGrid(); }, redo: () => { redo(); focusGrid(); }, busy: () => !!S.edit });  // 격자 밖(패널 · 창 · 칸 편집 중)에서도 Ctrl+S 가 저장
-    if (window.NexaKeys) NexaKeys.set([NexaKeys.ROW.save, ["찾기/바꾸기", "<kbd>Ctrl</kbd>+<kbd>F</kbd> 찾기 · <kbd>Ctrl</kbd>+<kbd>H</kbd> 바꾸기 · <kbd>Enter</kbd> 다음 · Aa/ab/.* 토글 · <kbd>Esc</kbd> 닫기"], ["글자 서식", "<kbd>Ctrl</kbd>+<kbd>B</kbd> 굵게 · <kbd>Ctrl</kbd>+<kbd>I</kbd> 기울임 · <kbd>Ctrl</kbd>+<kbd>U</kbd> 밑줄 · <kbd>Ctrl</kbd>+<kbd>5</kbd> 취소선 · <kbd>Ctrl</kbd>+<kbd>1</kbd> 셀 서식 · <kbd>Ctrl</kbd>+<kbd>K</kbd> 링크"], ["고르기", "<kbd>Ctrl</kbd>+<kbd>A</kbd> 전체 · <kbd>Ctrl</kbd>+<kbd>Space</kbd> 열 전체 · <kbd>Ctrl</kbd>+<kbd>Home</kbd> 첫 칸 · <kbd>Ctrl</kbd>+<kbd>End</kbd> 마지막 칸"], ["채우기", "<kbd>Ctrl</kbd>+<kbd>D</kbd> 아래로 · <kbd>Ctrl</kbd>+<kbd>R</kbd> 오른쪽으로 · 편집 중 <kbd>Ctrl</kbd>+<kbd>Enter</kbd> 고른 범위에 채우기 · <kbd>Ctrl</kbd>+<kbd>;</kbd> 오늘 날짜"], ["행 · 열", "행·열 전체를 고르고 <kbd>Ctrl</kbd>+<kbd>-</kbd> 지우기 · <kbd>Ctrl</kbd>+<kbd>+</kbd> 넣기 · <kbd>Ctrl</kbd>+<kbd>9</kbd> 행 숨기기 · <kbd>Ctrl</kbd>+<kbd>0</kbd> 열 숨기기"], ["그림 · 도형", "고른 뒤 <kbd>Ctrl</kbd>+<kbd>D</kbd> 복제 · <kbd>Ctrl</kbd>+<kbd>C</kbd>/<kbd>X</kbd>/<kbd>V</kbd> 복사 · 잘라내기 · 붙여넣기 · <kbd>Ctrl</kbd>+<kbd>A</kbd> 모두 고르기 · <kbd>Ctrl</kbd>+<kbd>]</kbd> 앞으로 · <kbd>Ctrl</kbd>+<kbd>[</kbd> 뒤로(<kbd>Alt</kbd> 를 더하면 맨 앞/맨 뒤) · <kbd>Delete</kbd> 지우기 · <kbd>Esc</kbd> 선택 풀기"], ["시트 탭", "<kbd>Ctrl</kbd>+<kbd>PageDown</kbd> 다음 · <kbd>Ctrl</kbd>+<kbd>PageUp</kbd> 이전"], ["확대", "<kbd>Ctrl</kbd>+휠"], NexaKeys.ROW.req, ["패널", "<kbd>Ctrl</kbd>+<kbd>\\</kbd> 오른쪽 패널"], NexaKeys.ROW.help], { typing: () => true });  // F1 = 단축키 도움말(공용 - 격자는 늘 글을 치는 자리라 ? 는 글자)
+    if (window.NexaKeys) NexaKeys.set([NexaKeys.ROW.save, ["붙여넣기", "<kbd>Ctrl</kbd>+<kbd>V</kbd> 그대로(개체 · 표) · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> 글로 · <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>V</kbd> 골라 붙여넣기(개체 · 표 / 그림 / 글)"], ["찾기/바꾸기", "<kbd>Ctrl</kbd>+<kbd>F</kbd> 찾기 · <kbd>Ctrl</kbd>+<kbd>H</kbd> 바꾸기 · <kbd>Enter</kbd> 다음 · Aa/ab/.* 토글 · <kbd>Esc</kbd> 닫기"], ["글자 서식", "<kbd>Ctrl</kbd>+<kbd>B</kbd> 굵게 · <kbd>Ctrl</kbd>+<kbd>I</kbd> 기울임 · <kbd>Ctrl</kbd>+<kbd>U</kbd> 밑줄 · <kbd>Ctrl</kbd>+<kbd>5</kbd> 취소선 · <kbd>Ctrl</kbd>+<kbd>1</kbd> 셀 서식 · <kbd>Ctrl</kbd>+<kbd>K</kbd> 링크"], ["고르기", "<kbd>Ctrl</kbd>+<kbd>A</kbd> 전체 · <kbd>Ctrl</kbd>+<kbd>Space</kbd> 열 전체 · <kbd>Ctrl</kbd>+<kbd>Home</kbd> 첫 칸 · <kbd>Ctrl</kbd>+<kbd>End</kbd> 마지막 칸"], ["채우기", "<kbd>Ctrl</kbd>+<kbd>D</kbd> 아래로 · <kbd>Ctrl</kbd>+<kbd>R</kbd> 오른쪽으로 · 편집 중 <kbd>Ctrl</kbd>+<kbd>Enter</kbd> 고른 범위에 채우기 · <kbd>Ctrl</kbd>+<kbd>;</kbd> 오늘 날짜"], ["행 · 열", "행·열 전체를 고르고 <kbd>Ctrl</kbd>+<kbd>-</kbd> 지우기 · <kbd>Ctrl</kbd>+<kbd>+</kbd> 넣기 · <kbd>Ctrl</kbd>+<kbd>9</kbd> 행 숨기기 · <kbd>Ctrl</kbd>+<kbd>0</kbd> 열 숨기기"], ["그림 · 도형", "고른 뒤 <kbd>Ctrl</kbd>+<kbd>D</kbd> 복제 · <kbd>Ctrl</kbd>+<kbd>C</kbd>/<kbd>X</kbd>/<kbd>V</kbd> 복사 · 잘라내기 · 붙여넣기 · <kbd>Ctrl</kbd>+<kbd>A</kbd> 모두 고르기 · <kbd>Ctrl</kbd>+<kbd>]</kbd> 앞으로 · <kbd>Ctrl</kbd>+<kbd>[</kbd> 뒤로(<kbd>Alt</kbd> 를 더하면 맨 앞/맨 뒤) · <kbd>Delete</kbd> 지우기 · <kbd>Esc</kbd> 선택 풀기"], ["시트 탭", "<kbd>Ctrl</kbd>+<kbd>PageDown</kbd> 다음 · <kbd>Ctrl</kbd>+<kbd>PageUp</kbd> 이전"], ["확대", "<kbd>Ctrl</kbd>+휠"], NexaKeys.ROW.req, ["패널", "<kbd>Ctrl</kbd>+<kbd>\\</kbd> 오른쪽 패널"], NexaKeys.ROW.help], { typing: () => true });  // F1 = 단축키 도움말(공용 - 격자는 늘 글을 치는 자리라 ? 는 글자)
     document.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key === "\\") { e.preventDefault(); toggleSide(); } });
     $("#bnTheirs").onclick = async () => { const mine = deckJson(); S.dirty = false; S.conflict = false; if (S.edit) endEdit(false); await reloadExternal("밖의 버전을 불러왔습니다(내 편집은 Ctrl+Z 로 복구)"); HIST.revive(mine); };  // Ctrl+Z 한 번 = 버린 내 문서(세 편집기 같다)
     $("#bnMine").onclick = async () => { S.conflict = false; if (S.edit) endEdit(true); await save(true); };

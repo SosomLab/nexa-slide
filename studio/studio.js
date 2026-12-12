@@ -1576,9 +1576,10 @@
     } catch (err) { toast("클립보드에 쓰지 못했습니다(브라우저 권한)"); }
   }
   /** 클립보드의 표(탭 구분 글)를 고른 셀의 왼쪽 위부터 붙인다 - 표 밖으로 나가는 부분은 버린다 · 한 칸짜리는 고른 범위를 다 채운다(공용 규칙) */
-  async function cellsPaste() {
+  async function cellsPaste(given) {  // given = 붙여넣기 이벤트로 받은 글(Ctrl+V) - 없으면(메뉴) 클립보드를 읽는다
     const el0 = selEl(), id = el0 && el0.id; if (!el0 || !S.cell || S.cell.id !== id) return;
-    let text; try { text = await navigator.clipboard.readText(); } catch (err) { toast("클립보드를 읽지 못했습니다(브라우저 권한)"); return; }
+    let text = typeof given === "string" ? given : null;
+    if (text == null) { try { text = await navigator.clipboard.readText(); } catch (err) { toast("클립보드를 읽지 못했습니다(브라우저 권한)"); return; } }
     let el = selEl(); const R = el && el.id === id && S.cell && S.cell.id === id ? cellsRange() : null;  // 기다리는 사이 선택이 바뀌었으면 그만
     if (!R || !text) return;
     const [nr, nc] = tblDims(el), plan = NexaTable.pasteCells(NexaTable.parseTsv(text, { pad: true }), R, nr, nc); if (!plan.cells.length) return;
@@ -2305,6 +2306,175 @@
     S.sel = ids[0]; S.multi = ids.slice(1); S.multiSlide = s.id; afterChange();
     return ids;
   }
+  // ---- 개체 클립보드의 공용 모형(nexa-clip.js) - 슬라이드 요소 ↔ 다른 화면(페이지 · 시트)
+  const clipCell = (c) => Render.plain(cellVal(c));  // 칸 값 - 글 또는 { v, … }(서식이 있는 칸)
+  /** 표 요소(table · table-obj · plan-table) → 글 격자. plan-table = columns(머리 글) + rows[{ cells, … }] */
+  function clipRows(x) {
+    const row = (r) => (Array.isArray(r) ? r : (r && r.cells) || []).map(clipCell);
+    if (x.type === "plan-table") return [(x.columns || []).map((c) => clipCell(c && typeof c === "object" ? c.label || c.key || "" : c)), ...(x.rows || []).map(row)];
+    return (x.rows || []).map(row);
+  }
+  /** 밖에서 온 글을 요소의 글로 - 슬라이드 서식 표기(** == __ ~~ [[ ]] ^{ } _{ } *기울임* {page})로 읽히지 않게 한다.
+   *  별(*) 뒤에는 아주 좁은 공백(U+200A)을 둔다 - 기울임 표기는 '별 바로 뒤가 공백이 아닐 때'만 읽히고, 폭 없는 공백(U+200B)은 공백으로 치지 않아 `*\u200b*` 가 기울임으로 읽힌다(별이 사라짐).
+   *  나머지 겹친 표기 문자(== __ ~~ [[ ]] ^{ _{)와 {page} 는 사이에 폭 없는 공백을 끼운다. render.js MARK · common._MARK 양쪽에서 같은 결과다 */
+  const rawText = (t) => String(t == null ? "" : t).replace(/\*/g, "*\u200a").replace(/(=(?==)|_(?=[_{])|~(?=~)|\[(?=\[)|\](?=\])|\^(?=\{))/g, "$1\u200b").replace(/\{page\}/g, "{\u200bpage}");
+  /** 요소의 글 - 복사할 때 text/plain 으로 · 다른 화면에 글 상자로(서식 표기 ** == 는 벗긴다) */
+  function elPlain(x) {
+    if (!x) return "";
+    if (x.type === "bullets") return (x.items || []).map((it) => (typeof it === "string" ? Render.plain(it) : [Render.plain(String(it.text || "")), ...(it.sub || []).map((u) => "  " + Render.plain(String(typeof u === "string" ? u : u.text || "")))].join("\n"))).join("\n");
+    if (["table", "table-obj", "plan-table"].includes(x.type)) return clipRows(x).map((r) => r.map((c) => c.replace(/[\t\n]/g, " ")).join("\t")).join("\n");
+    if (x.type === "group") return (x.children || []).map(elPlain).filter(Boolean).join("\n");
+    if (x.type === "code" || x.type === "plan") return String(x.text || "");
+    if (x.type === "image") return String(x.alt || "");
+    return x.text ? Render.plain(String(x.text)) : "";
+  }
+  /** 요소들 → 공용 모형(px · 색은 #RRGGBB · 자리는 묶음 상자 기준). 묶음은 풀고(자식은 묶음 상자 기준 좌표) · 바꿀 수 없는 종류(차트 · 아이콘 · 도형 25종 …)는 other */
+  function elPortable(els) {
+    // 색 → #RRGGBB | null - 토큰은 풀고 · 반투명(#RRGGBBAA)은 색만 · 그라데이션은 첫 색 · 모르는 값은 null(Render.color 는 모르는 값을 검정으로 돌려준다)
+    const hex = (v) => {
+      if (!v) return null;
+      if (typeof v === "object") { const g = v.gradient || v, st = g && Array.isArray(g.stops) ? g.stops[0] : null; return st ? hex(typeof st === "string" ? st : Array.isArray(st) ? st[1] : st.c || st.color) : null; }  // 그라데이션 { gradient: { angle, stops: [[자리, 색, (불투명도)], …] | [색, …] } } - 첫 색
+      if (typeof v !== "string") return null;
+      if (/^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(v)) return v.slice(0, 7).toUpperCase();
+      const c = Render.color(v, "?"); return c === "?" ? null : c;
+    };
+    const out = [], absUrl = (src) => { try { return new URL((window.RENDER_BASE || "/") + src, location.href).href; } catch (e) { return ""; } };
+    const mark = (x) => ({ ...(x.size ? { size: Math.round(x.size * 0.75 * 2) / 2 } : {}), ...(boldOf(x) ? { bold: true } : {}), ...(x.color && hex(x.color) ? { color: hex(x.color) } : {}), ...(x.align ? { align: x.align } : {}) });
+    const walk = (x, ox, oy) => {
+      if (x.type === "group") { for (const c of x.children || []) walk(c, ox + (+x.x || 0), oy + (+x.y || 0)); return; }
+      if (isLine(x)) {
+        const r = NexaObjects.lineRect(x.x1, x.y1, x.x2, x.y2); let head = x.head || (x.type === "arrow" ? "end" : "none"); if (r.swap) head = NexaObjects.headSwap(head);
+        out.push({ kind: "shape", x: ox + r.x, y: oy + r.y, w: r.w, h: r.h, shape: head === "none" ? "line" : "arrow", ...(r.flip ? { flip: true } : {}), ...(head !== "none" && head !== "end" ? { head } : {}),
+          line: { c: hex(x.color) || "#333333", w: Math.min(20, Math.max(0.5, Math.round((+x.width || 2) * 0.75 * 2) / 2)), ...(x.dash && x.dash !== "solid" ? { dash: x.dash } : {}) } });
+        return;
+      }
+      const base = { x: ox + (+x.x || 0), y: oy + (+x.y || 0), w: +x.w || 0, h: +x.h || 0 };
+      if (x.type === "image") out.push({ kind: "image", ...base, src: x.src, url: absUrl(x.src), ...(x.crop ? { crop: x.crop } : {}), ...(typeof x.opacity === "number" ? { opacity: x.opacity } : {}), ...(x.alt ? { alt: x.alt } : {}) });
+      else if (["rect", "pill", "ellipse"].includes(x.type)) {
+        const t = elPlain(x), f = hex(x.fill);
+        out.push({ kind: "shape", ...base, shape: x.type === "ellipse" ? "ellipse" : x.type === "pill" || x.radius ? "round" : "rect", ...(f ? { fill: f } : {}),
+          line: x.stroke && hex(x.stroke) ? { c: hex(x.stroke), w: Math.min(20, Math.max(0.5, (+x.strokeWidth || 1) * 0.75)) } : null, ...(t ? { text: t, ...mark(x) } : {}) });
+      } else if (x.type === "text") out.push({ kind: "text", ...base, text: elPlain(x), ...mark(x) });
+      else if (["bullets", "code", "plan"].includes(x.type)) out.push({ kind: "text", ...base, text: elPlain(x), ...(x.size ? { size: Math.round(x.size * 0.75 * 2) / 2 } : {}) });
+      else if (["table", "table-obj", "plan-table"].includes(x.type)) {
+        const item = { kind: "table", ...base, rows: clipRows(x) };
+        try {  // 화면에 그리는 격자(Render.tableGrid - 칸마다 채움 · 글자색 · 굵게 · 맞춤 · 열 너비 · 행 높이 · 병합)를 같이 실어 다른 프로그램에 표로 붙을 때 모양이 남게 한다
+          const g = Render.tableGrid(x);
+          if (g && Array.isArray(g.cells) && g.cells.length && Array.isArray(g.colW) && g.cells.every((r) => r.length === g.colW.length)) {
+            item.rows = g.cells.map((r) => r.map((cl) => Render.plain(String(cl.text == null ? "" : cl.text))));
+            item.cells = g.cells.map((r) => r.map((cl) => ({ ...(cl.bold ? { b: true } : {}), ...(cl.italic ? { i: true } : {}), ...(hex(cl.color) ? { c: hex(cl.color) } : {}), ...(hex(cl.fill) ? { bg: hex(cl.fill) } : {}),
+              al: cl.align || "left", va: cl.valign || "middle", size: Math.round((+cl.size || +g.size || 16) * 0.75 * 10) / 10 })));
+            item.colW = g.colW.slice(); if (Array.isArray(g.rowH) && g.rowH.length === g.cells.length) item.rowH = g.rowH.slice();
+            if (Array.isArray(g.merge) && g.merge.length) item.spans = g.merge.map((mg) => ({ r: mg[0], c: mg[1], rs: mg[2], cs: mg[3] }));
+            if (hex(g.rule)) item.rule = hex(g.rule);
+          }
+        } catch (e) { /* 글만 */ }
+        out.push(item);
+      }
+      else out.push({ kind: "other", ...base, label: x.type });
+    };
+    for (const x of els) walk(x, 0, 0);
+    const b = NexaClip.bounds(out); return out.map((it) => ({ ...it, x: it.x - b.x, y: it.y - b.y }));
+  }
+  /** 요소들을 화면 그대로 찍은 PNG(투명 바탕 · 2배) - 서버가 헤드리스 Chrome 으로 그 요소들만 그린다(/api/clip-png · 1~3초). 저장한 덱을 그리므로 먼저 저장한다.
+   *  서버에 Chrome 이 없거나 실패하면 null(공용 배선이 공용 모형을 canvas 에 그린다) */
+  async function elPng(ids) {
+    const s = slide(), els = ids.map((id) => elById(id)).filter(Boolean); if (!s || !els.length) return null;
+    if (S.editing) return null;
+    if (S.dirty) { stopSave(); await save(); if (S.dirty) return null; }
+    const turned = (el) => {  // 돌린 요소는 감싸는 상자가 커진다(모서리가 잘리지 않게)
+      const b = boxOf(el), a = (((ROTATABLE(el) && +el.rot) || 0) * Math.PI) / 180; if (!a) return b;
+      const w = Math.abs(b.w * Math.cos(a)) + Math.abs(b.h * Math.sin(a)), h = Math.abs(b.w * Math.sin(a)) + Math.abs(b.h * Math.cos(a));
+      return { x: b.x + b.w / 2 - w / 2, y: b.y + b.h / 2 - h / 2, w, h };
+    };
+    const pad = 12, bs = els.map(turned), x = Math.floor(Math.min(...bs.map((b) => b.x))) - pad, y = Math.floor(Math.min(...bs.map((b) => b.y))) - pad;
+    const w = Math.ceil(Math.max(...bs.map((b) => b.x + b.w))) + pad - x, h = Math.ceil(Math.max(...bs.map((b) => b.y + b.h))) + pad - y, scale = 2;
+    try {
+      const r = await fetch(BASE + "/api/clip-png", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ deck: S.id, n: S.cur + 1, ids: els.map((e) => e.id), box: { x, y, w, h }, scale }) });
+      if (!r.ok || !/^image\/png/.test(r.headers.get("Content-Type") || "")) return null;
+      return await NexaClip.cropPng(await r.blob(), w * scale, h * scale);
+    } catch (e) { return null; }
+  }
+  /** 다른 화면(페이지 · 시트)에서 복사한 개체(공용 모형)를 이 슬라이드에 - 슬라이드 가운데에(크면 줄여서) · 거듭 붙이면 16px 씩 어긋나게 → 새 id 들 */
+  function addPortable(list, n) {
+    const s = slide(); if (!s || !list || !list.length) return [];
+    const use = list.filter((it) => it.kind !== "other"), skipped = list.length - use.length;
+    if (!use.length) { toast("슬라이드에 붙일 수 없는 종류의 개체입니다", 3500); return []; }
+    const b = NexaClip.bounds(use), k = NexaClip.fit(use, SW - 160, SH - 120), d = 16 * Math.max(0, n - 1), part = S.deck.part || "day1";
+    const ox = Math.round((SW - b.w * k) / 2 / GRID) * GRID + d, oy = Math.round((SH - b.h * k) / 2 / GRID) * GRID + d;
+    snapshot(); const ids = [];
+    for (const it of use) {
+      const x = Math.round(ox + (it.x - b.x) * k), y = Math.round(oy + (it.y - b.y) * k), w = Math.round(it.w * k), h = Math.round(it.h * k), p = { x, y, w: Math.max(4, w), h: Math.max(4, h) };
+      const px = (pt, dflt) => (pt ? Math.max(8, Math.round((pt / 0.75) * k)) : dflt);
+      let el;
+      if (it.kind === "image") el = { type: "image", ...p, src: it.src, ...(it.crop ? { crop: it.crop } : {}), ...(typeof it.opacity === "number" ? { opacity: it.opacity } : {}), ...(it.alt ? { alt: it.alt } : {}) };
+      else if (it.kind === "table") {
+        const cols = Math.max(1, ...it.rows.map((r) => r.length)), rows = it.rows.map((r) => Array.from({ length: cols }, (_, i) => rawText(r[i])));
+        el = { type: "table", ...p, w: Math.max(p.w, 80 * cols), h: Math.max(p.h, 40 * rows.length), rows, colW: Array(cols).fill(1), size: 16, headFill: `${part}-container`, headColor: `on-${part}-container`, rule: "surface-container-high" };
+      } else if (it.kind === "shape" && (it.shape === "line" || it.shape === "arrow")) {
+        el = { type: it.shape, x1: x, y1: it.flip ? y + h : y, x2: x + w, y2: it.flip ? y : y + h, color: (it.line && it.line.c) || "on-surface", width: Math.max(1, Math.round(((it.line && it.line.w) || 1.5) / 0.75)),
+          ...(it.shape === "arrow" ? { head: it.head || "end" } : {}), ...(it.line && it.line.dash ? { dash: it.line.dash } : {}) };
+        Object.assign(el, Render.lineBox(el));
+      } else if (it.kind === "shape") {
+        el = { type: it.shape === "ellipse" ? "ellipse" : "rect", ...p, ...(it.fill ? { fill: it.fill } : {}), ...(it.shape === "round" ? { radius: "r-m" } : {}), ...(it.line && it.line.c ? { stroke: it.line.c, strokeWidth: Math.max(1, Math.round((it.line.w || 1) / 0.75)) } : {}),
+          ...(it.text ? { text: rawText(it.text), size: px(it.size, 16), color: it.color || "on-surface", ...(it.bold ? { bold: true } : {}) } : {}) };
+      } else el = { type: "text", ...p, text: rawText(it.text), size: px(it.size, 20), color: it.color || "on-surface", lineHeight: 1.4, ...(it.bold ? { bold: true } : {}), ...(it.align ? { align: it.align } : {}) };
+      el.id = newElId(s); s.elements.push(el); ids.push(el.id);
+    }
+    S.sel = ids[0]; S.multi = ids.slice(1); S.multiSlide = s.id; afterChange();
+    toast(skipped ? `개체 ${ids.length}개를 붙였습니다 - ${skipped}개는 슬라이드에 없는 종류라 뺐습니다` : `개체 ${ids.length}개를 붙였습니다`, skipped ? 4000 : 2000);
+    return ids;
+  }
+  /** 서식까지 읽은 표(NexaClip.htmlTable - PowerPoint · Excel · Word · 웹에서 복사한 표) → 새 표 객체(table-obj) → 새 id.
+   *  칸 채움 · 글자색 · 굵게 · 기울임 · 맞춤 · 글자 크기 · 열 너비 · 행 높이 · 병합을 그대로 옮긴다(머리 행 꾸밈은 끄고 칸마다 준 서식만 쓴다). 슬라이드보다 크면 줄인다 */
+  function addTableObj(tb) {
+    const s = slide(); if (!s || !tb || !tb.rows || !tb.rows.length) return [];
+    const nr = Math.min(60, tb.rows.length), nc = Math.min(30, tb.colW.length), sum = (a) => a.reduce((x, v) => x + v, 0);
+    const tw = sum(tb.colW.slice(0, nc)), th = sum(tb.rowH.slice(0, nr)), k = Math.min(1, (SW - 64) / tw, (SH - 64) / th);
+    const most = (vals, dflt) => { const n = {}; let best = dflt, top = 0; for (const v of vals) { if (v == null) continue; n[v] = (n[v] || 0) + 1; if (n[v] > top) { top = n[v]; best = v; } } return best; };
+    const all = tb.rows.slice(0, nr).flatMap((r) => r.slice(0, nc)).filter(Boolean);
+    const basePt = most(all.map((c) => c.size), 12), base = Math.max(8, Math.round((basePt / 0.75) * k)), baseColor = most(all.map((c) => c.c), null);
+    const rows = tb.rows.slice(0, nr).map((r, i) => ({ h: Math.max(1, Math.round(tb.rowH[i])), cells: r.slice(0, nc).map((c, j) => {
+      if (!c) return "";  // 합친 칸에 가려진 칸
+      const o = { v: rawText(c.t) };
+      if (c.bg) o.fill = c.bg;
+      if (c.c && c.c !== baseColor) o.color = c.c;
+      if (c.b) o.bold = true;
+      if (c.i) o.italic = true;
+      if (c.al && c.al !== "left") o.align = c.al;
+      if (c.va) o.valign = c.va;
+      const px = c.size ? Math.max(8, Math.round((c.size / 0.75) * k)) : 0; if (px && px !== base) o.size = px;
+      const rs = Math.min(c.rs || 1, nr - i), cs = Math.min(c.cs || 1, nc - j); if (rs > 1 || cs > 1) o.span = [rs, cs];
+      return Object.keys(o).length === 1 ? o.v : o;
+    }) }));
+    const w = Math.max(40, Math.round(tw * k)), h = Math.max(20, Math.round(th * k));
+    snapshot();
+    const el = { id: newElId(s), type: "table-obj", x: Math.round((SW - w) / 2 / GRID) * GRID, y: Math.round((SH - h) / 2 / GRID) * GRID, w, h, cols: tb.colW.slice(0, nc).map((v) => ({ w: Math.max(1, Math.round(v)) })), rows,
+      style: { header: false, size: base, gridLines: true, ...(baseColor ? { color: baseColor } : {}), ...(tb.rule ? { rule: tb.rule } : {}) } };
+    s.elements.push(el); S.sel = el.id; S.multi = []; afterChange();
+    toast(tb.rows.length > nr || tb.colW.length > nc ? `표가 커서 ${nr}행 × ${nc}열까지만 넣었습니다` : `표를 붙였습니다(${nr}행 × ${nc}열) - 그림으로 붙이려면 Ctrl+Alt+V`, 3500);
+    return [el.id];
+  }
+  /** 글 격자 → 새 표 요소(슬라이드 가운데 · 칸 수에 맞춘 크기) → 새 id. 밖에서 복사한 표(PowerPoint · Excel · 웹)를 편집할 수 있는 표로 */
+  function addTableEl(grid) {
+    const s = slide(); if (!s || !grid || !grid.length) return [];
+    const nr = Math.min(40, grid.length), nc = Math.min(20, Math.max(1, ...grid.map((r) => r.length))), part = S.deck.part || "day1";
+    const rows = grid.slice(0, nr).map((r) => Array.from({ length: nc }, (_, i) => rawText(r[i])));
+    const w = Math.min(SW - 128, Math.max(240, nc * 160)), h = Math.min(SH - 160, nr * 40);
+    snapshot(); const el = { id: newElId(s), type: "table", x: Math.round((SW - w) / 2 / GRID) * GRID, y: Math.round((SH - h) / 2 / GRID) * GRID, w, h, rows, colW: Array(nc).fill(1), size: 16,
+      headFill: `${part}-container`, headColor: `on-${part}-container`, rule: "surface-container-high" };
+    s.elements.push(el); S.sel = el.id; S.multi = []; afterChange();
+    toast(grid.length > nr || grid.some((r) => r.length > nc) ? `표가 커서 ${nr}행 × ${nc}열까지만 넣었습니다` : `표를 붙였습니다(${nr}행 × ${nc}열) - 그림으로 붙이려면 Ctrl+Alt+V`, 3500);
+    return [el.id];
+  }
+  /** 글로 붙여넣기(Ctrl+Shift+V) - 새 글 상자 하나에(슬라이드 가운데) → 새 id */
+  function addTextEl(text) {
+    const s = slide(), t = String(text || "").replace(/\r\n?/g, "\n").replace(/\n+$/, ""); if (!s || !t.trim()) return [];
+    const lines = t.split("\n").length, w = 640, h = Math.max(40, Math.min(560, Math.ceil((lines * 20 * 1.4 + 8) / GRID) * GRID));
+    snapshot(); const el = { id: newElId(s), type: "text", x: (SW - w) / 2, y: Math.round((SH - h) / 2 / GRID) * GRID, w, h, text: rawText(t), size: 20, color: "on-surface", lineHeight: 1.4 };
+    s.elements.push(el); S.sel = el.id; S.multi = []; afterChange(); toast("글로 붙였습니다");
+    return [el.id];
+  }
   function addEl(kind) {
     const s = slide(); if (!s) return;
     const part = S.deck.part || "day1";
@@ -2465,9 +2635,19 @@
     document.addEventListener("paste", (e) => {
       const t = e.target, tag = (t && t.tagName) || "";
       if (tag === "INPUT" || tag === "TEXTAREA" || (t && t.isContentEditable) || (t && t.closest && t.closest("#memo, #tab-reqs, .popover, .modal-back"))) return;  // 글 입력·메모·요청 양식은 제 처리기가 맡는다
-      const files = []; for (const it of (e.clipboardData && e.clipboardData.items) || []) if (it.kind === "file") { const f = it.getAsFile(); if (f && /^image\//.test(f.type || "")) files.push(f); }
-      if (!files.length) return;
-      e.preventDefault(); addImageFiles(files, null);
+      const dt = e.clipboardData; if (!dt || e.defaultPrevented) return;
+      if (S.mode !== "edit" || S.editing || $("#present").classList.contains("show") || $("#addDlg").classList.contains("show") || (window.NexaKeys && NexaKeys.isOpen())) return;  // 발표 화면 · 대화 상자 · 도움말이 떠 있을 때는 받지 않는다(개체 키와 같은 기준)
+      const files = []; for (const it of dt.items || []) if (it.kind === "file") { const f = it.getAsFile(); if (f && /^image\//.test(f.type || "")) files.push(f); }
+      const plain = dt.getData("text/plain") || "", el0 = selEl();
+      // 표 칸을 고른 채면 그 칸들에(메뉴의 붙여넣기와 같은 길 - 탭 구분 글)
+      if (el0 && S.cell && S.cell.id === el0.id) { if (plain) { e.preventDefault(); cellsPaste(plain); } return; }
+      // 밖(PowerPoint · Excel · Word · 웹)에서 온 것 - 글로 붙여넣기(Ctrl+Shift+V) = 새 글 상자 / 표 = 편집할 수 있는 표 요소(사용자 결정 2026-12-12) / 그림 = 그림 / 글 = 새 글 상자
+      const CL = window.NexaClip || null;
+      if (CL && CL.asText(true)) { if (plain.trim()) { e.preventDefault(); addTextEl(plain); } return; }
+      const tb = CL ? CL.htmlTable(dt.getData("text/html")) : null;
+      if (tb && (tb.rows.length > 1 || tb.rows[0].length > 1)) { e.preventDefault(); addTableObj(tb); return; }  // PowerPoint · Excel · 웹의 표 → 표 객체(칸 서식 · 열 너비 · 병합까지). 한 칸짜리(Excel 한 셀 · 웹의 배치용 표)는 표가 아니라 글로
+      if (files.length) { e.preventDefault(); addImageFiles(files, null); return; }
+      if (plain.trim()) { e.preventDefault(); addTextEl(plain); }
     });
   }
   // ---- 삽입 패널: 한 단에 검색 + 묶음별 타일(하위 메뉴 없음). 글자를 치면 바로 걸러지고 Enter 는 첫 타일. Canva·Figma 의 '요소' 패널 꼴
@@ -2965,6 +3145,7 @@
     ["확대", "<kbd>Ctrl</kbd>+휠 · <kbd>Ctrl</kbd>+<kbd>=</kbd>/<kbd>-</kbd> · <kbd>Ctrl</kbd>+<kbd>0</kbd> 화면 맞춤 · <kbd>Ctrl</kbd>+<kbd>1</kbd> 100%"],
     ["화면 이동", "<kbd>Space</kbd>+끌기 · 가운데 버튼 끌기 · 휠"],
     ["요소", "끌기 = 이동(8px 격자, <kbd>Ctrl</kbd> = 자유 · <kbd>Shift</kbd> = 가로·세로 한 축으로) · 크기 = 그림은 모서리에서 비율 유지(<kbd>Shift</kbd> 풀기), 도형은 <kbd>Shift</kbd> 로 비율 유지 · 방향키 1px / <kbd>Shift</kbd> 8px · <kbd>Enter</kbd>/두 번 클릭 = 글자 편집 · <kbd>Delete</kbd> 삭제"],
+    ["붙여넣기", "<kbd>Ctrl</kbd>+<kbd>V</kbd> 그대로(개체 · 표) · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> 글로 · <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>V</kbd> 골라 붙여넣기(개체 · 표 / 그림 / 글)"],
     ["편집", "<kbd>Ctrl</kbd>+<kbd>Z</kbd>/<kbd>Y</kbd> · <kbd>Ctrl</kbd>+<kbd>C</kbd>/<kbd>X</kbd>/<kbd>V</kbd>/<kbd>D</kbd> · <kbd>Ctrl</kbd>+<kbd>B</kbd> 굵게 · <kbd>Ctrl</kbd>+<kbd>S</kbd> 즉시 저장"],
     ["순서", "<kbd>Ctrl</kbd>+<kbd>]</kbd> 앞으로 · <kbd>Ctrl</kbd>+<kbd>[</kbd> 뒤로 · <kbd>Alt</kbd>+<kbd>Ctrl</kbd>+<kbd>]</kbd>/<kbd>[</kbd> 맨 앞/맨 뒤"],
     ["발표", "<kbd>F5</kbd> 처음부터 · <kbd>Shift</kbd>+<kbd>F5</kbd> 현재부터 · 발표 중 <kbd>N</kbd> 노트·시간 · <kbd>Esc</kbd> 끝"],
@@ -3320,6 +3501,11 @@
         // 복사 · 잘라내기 · 붙여넣기(DR-P31 - 공용 개체 클립보드). 모두 고르기(Ctrl+A)는 고른 것이 없어도 되어야 해서 onKey 에 둔다
         copy: (ids) => { const list = ids.map((id) => elById(id)).filter(Boolean).map(clone); toast(`요소 ${list.length}개 복사`); return list; },  // elById(id, 장) - map 의 둘째 인자(색인)가 장으로 넘어가지 않게 감싼다
         paste: (data, n) => dupEl(data, 16 * n) || [],
+        // 화면 사이 붙여넣기 · 글로 붙여넣기(nexa-clip.js) - 글 = 요소의 글 · 공용 모형 = 페이지 · 시트가 받는 꼴 · 다른 화면에서 온 것은 가운데에 놓는다
+        kind: "slide", api, text: (ids) => ids.map((id) => elPlain(elById(id))).filter(Boolean).join("\n"),
+        portable: (ids) => elPortable(ids.map((id) => elById(id)).filter(Boolean)),
+        pasteForeign: (list, n) => addPortable(list, n), pasteText: (text) => addTextEl(text), png: (ids) => elPng(ids),
+        pasteAs: (mode, d) => (mode === "picture" ? (d.file ? addImageFiles([d.file], null) : null) : mode === "text" ? addTextEl(d.plain) : d.table ? addTableObj(d.table) : d.grid ? addTableEl(d.grid) : d.file ? addImageFiles([d.file], null) : addTextEl(d.plain)),
         hit: (t, e) => (e && e._nxMove) || null,
         el: (id) => $(`#host .rs-el[data-id="${CSS.escape(id)}"]`),
         rect: (id) => { const b = boxOf(elById(id)); return { x: b.x, y: b.y, w: b.w, h: b.h }; },  // 사본 - boxOf 는 요소 자체를 돌려준다(끌기 시작 값이 함께 바뀌면 안 된다)

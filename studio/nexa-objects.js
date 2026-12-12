@@ -22,7 +22,7 @@
 (function (root) {
   "use strict";
   const MARK_RE = /^\[nexa 개체 \d+개 · [a-z0-9]{1,8}\]$/;  // copySel 이 시스템 클립보드에 쓰는 표식 글의 꼴
-  let CLIP = null;  // 개체 클립보드(이 화면 안) - { mark: 시스템 클립보드에 쓴 표식 글, data: 화면이 준 사본, n: 붙인 횟수 } · attach 의 복사/붙여넣기가 쓴다
+  let CLIP = null;  // 개체 클립보드(이 화면 안) - { id, kind, ws, data: 화면이 준 사본, portable: 공용 모형, plain: 글, n: 붙인 횟수, mark: 옛 표식 글 } · 같은 것을 nexa-clip.js 가 localStorage 에도 둔다
   const HANDLES = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
   const snap = (v, grid) => (grid > 0 ? Math.round(v / grid) * grid : v);
   /** 한 축으로만 - 더 많이 움직인 쪽을 남긴다(Shift 끌기) */
@@ -340,42 +340,131 @@
     for (const L of o.layers) { L.addEventListener("pointerdown", onDown); L.addEventListener("mousedown", onDown); }
     doc.addEventListener("mousedown", onDocDown);
     doc.addEventListener("keydown", onKey, true);
-    // 복사 · 잘라내기 · 붙여넣기(DR-P31 - 세 화면 같은 기준). 개체를 고른 채 Ctrl+C/X 면 그 개체들을 이 화면의 개체 클립보드(CLIP)에 담고 시스템 클립보드에는 표식 글만 쓴다.
-    // Ctrl+V 는 시스템 클립보드의 글이 그 표식일 때만 받는다(아니면 화면의 원래 붙여넣기 - 그림 · 셀 · 본문 - 로 흘려보낸다). 같은 것을 거듭 붙이면 n 번째(1, 2, …)를 화면이 어긋나게 놓는다.
-    // 화면은 o.copy(ids) → 사본 · o.paste(data, n) → 새 id 들만 준다. 화면 사이(슬라이드 → 페이지) 붙여넣기는 하지 않는다
+    // 복사 · 잘라내기 · 붙여넣기(DR-P31 - 세 화면 같은 기준 · 형식과 보관은 nexa-clip.js). 개체를 고른 채 Ctrl+C/X 면
+    //   시스템 클립보드에 text/plain = 개체의 실제 글 · text/html = 그 내용 + 표식(id)을 쓰고, 사본(화면의 원본 모형 + 화면 사이 공용 모형)은 이 화면의 CLIP 과 localStorage 에 둔다.
+    // Ctrl+V 는 클립보드가 그 표식(HTML 이 없으면 그 글)일 때만 받는다(아니면 화면의 원래 붙여넣기 - 그림 · 셀 · 본문 - 로 흘려보낸다):
+    //   같은 종류 화면에서 복사한 것 = o.paste(data, n)(n = 거듭 붙인 횟수 1, 2, …) · 다른 종류 화면(슬라이드 → 페이지 · 시트 …)에서 복사한 것 = o.pasteForeign(공용 모형, n)
+    //   Ctrl+Shift+V = 글로 붙여넣기 - o.pasteText(글)(슬라이드 = 새 글 상자) · 없으면 화면의 글 붙여넣기(본문 · 셀)로 흘려보낸다
+    // 화면이 주는 것: o.kind(slide | page | sheet) · o.copy(ids) → 사본 · o.paste · o.portable(ids) → 공용 모형 · o.text(ids) → 글 · o.pasteForeign · o.pasteText · o.api(다른 작업 공간의 그림 올리기)
+    //   · o.png(ids) → Promise<Blob | null>(화면 렌더를 찍은 그림 - 없으면 공용 모형을 canvas 에 그린다) · o.pasteAs(mode, data)(Ctrl+Alt+V 골라 붙여넣기 - 밖에서 온 표 · 그림 · 글)
+    const C = () => root.NexaClip || null;
     const okFor = (e, cmd) => !(o.editing && o.editing(e)) && (o.keys ? !!o.keys(e, { cmd }) : !(e.target && e.target.closest && e.target.closest("input, select, textarea, [contenteditable=true], .dlg, .nd-box")));
-    function copySel(cut) {  // → 표식 글 | null. 복사 = 고른 것 전부 · 잘라내기 = 잠기지 않은 것만(지운다)
+    let shiftAt = 0;   // 마지막으로 Ctrl+Shift+V 를 누른 때 - paste 이벤트에는 Shift 가 실리지 않아 keydown 에서 기억한다
+    const seen = {};   // 다른 화면 · 다른 탭에서 온 복사(id)를 여기서 붙인 횟수
+    function copySel(cut) {  // → CLIP | null. 복사 = 고른 것 전부 · 잘라내기 = 잠기지 않은 것만(지운다)
       const ids = cut ? sel.filter((id) => !rules(id).locked) : sel.slice(); if (!o.copy || !ids.length || (cut && !o.remove)) return null;
       const data = o.copy(ids); if (data == null) return null;
-      CLIP = { mark: `[nexa 개체 ${ids.length}개 · ${Math.random().toString(36).slice(2, 8)}]`, data, n: 0 };
+      const c = C(), id = c ? c.newId() : Math.random().toString(36).slice(2, 10);
+      let portable = null, plain = "";
+      try { portable = o.portable ? o.portable(ids) || null : null; plain = o.text ? o.text(ids) || "" : c && portable ? c.plain(portable) : ""; } catch (err) { portable = null; }  // 공용 모형을 못 만들어도 이 화면 안 붙여넣기는 된다
+      CLIP = { id, ids, cut: !!cut, t: Date.now(), kind: o.kind || "", ws: c ? c.WS() : "", data, portable, plain, n: 0, mark: `[nexa 개체 ${ids.length}개 · ${id.slice(0, 6)}]` };
+      if (c) c.put({ id, kind: CLIP.kind, ws: CLIP.ws, data, portable, plain, t: Date.now() });
       if (cut) { select(sel.filter((id) => !ids.includes(id)), true); o.remove(ids); if (o.onSelect) o.onSelect(sel.slice()); }
-      return CLIP.mark;
+      return CLIP;
     }
-    function pasteClip() { if (!o.paste || !CLIP) return []; const made = o.paste(CLIP.data, ++CLIP.n) || []; if (made.length) select(made); return made; }
+    const clipHtml = (cl) => (C() ? C().html(cl.id, cl.portable || []) : "");
+    /** 보관한 복사(rec)를 붙인다 → 새 id 들(다른 작업 공간의 그림을 올려야 하면 나중에 붙고 [] 를 돌려준다) */
+    function pasteRec(rec) {
+      const mine = !!(CLIP && CLIP.id === rec.id), n = mine ? ++CLIP.n : (seen[rec.id] = (seen[rec.id] || 0) + 1), c = C();
+      const here = mine || !c || rec.ws === c.WS();
+      let made = [];
+      if (rec.kind === (o.kind || "") && here && o.paste) made = o.paste(mine ? CLIP.data : rec.data, n) || [];
+      else if (o.pasteForeign && rec.portable && rec.portable.length) {
+        if (!here && c && o.api) {  // 다른 작업 공간 - 그림을 이 작업 공간에 올린 뒤 붙인다
+          c.localize(c.clean ? c.clean(rec.portable) : rec.portable, rec, o.api).then((r) => { const m = o.pasteForeign(r.list, n, rec) || []; if (m.length) select(m); if (r.lost && o.toast) o.toast(`그림 ${r.lost}개는 가져오지 못했습니다`, 4000); });
+          return [];
+        }
+        made = o.pasteForeign(c && c.clean ? c.clean(rec.portable) : rec.portable, n, rec) || [];
+      } else if (o.toast) o.toast("다른 화면에서 복사한 개체라 여기에는 붙일 수 없습니다", 3500);
+      if (made.length) select(made);
+      return made;
+    }
     function onCopy(e) {
       if (!sel.length || !o.copy || drag || !okFor(e, e.type)) return;
-      const mark = copySel(e.type === "cut"); if (!mark) return;
-      if (e.clipboardData) e.clipboardData.setData("text/plain", mark);
-      e.preventDefault(); e.stopPropagation();  // 화면의 셀 · 표 복사로 넘어가지 않는다
+      const cl = copySel(e.type === "cut"); if (!cl) return;
+      if (e.clipboardData) {
+        if (C()) { e.clipboardData.setData("text/plain", cl.plain || ""); e.clipboardData.setData("text/html", clipHtml(cl)); }
+        else e.clipboardData.setData("text/plain", cl.mark);
+      }
+      eat(e);  // 화면의 셀 · 표 복사로 넘어가지 않는다
+      pushPng(cl);
     }
+    /** 그림(PNG)도 같이 올린다 - 위의 글 · HTML 은 바로 올라가 있고, 그림이 준비되면(슬라이드는 서버가 찍어 1~3초) 같은 글 · HTML 에 image/png 를 더해 한 번 더 쓴다.
+     *  사용자 입력(복사 키) 안에서 불러야 하고 https · localhost 에서만 된다. 그 사이 다른 것을 복사했으면 쓰지 않는다. 그림을 못 만들면 앞의 것이 그대로 남는다 */
+    function pushPng(cl) {
+      const c = C(); if (!c || !c.writeWithPng || !cl.portable) return;
+      c.writeWithPng({ html: clipHtml(cl), plain: cl.plain, alive: () => !!CLIP && CLIP.id === cl.id,
+        make: () => Promise.resolve().then(() => (o.png && !cl.cut ? o.png(cl.ids, cl) : null)).catch(() => null).then((b) => b || c.draw(cl.portable)) });  // 잘라낸 것은 화면에 없다 - 공용 모형으로 그린다
+    }
+    // 같은 document 에 건 화면의 다른 듣개(페이지의 표 · 그림 붙여넣기 - 같은 capture 단계)가 같은 것을 또 처리하지 않게 stopImmediatePropagation 까지 한다(이 듣개가 먼저 걸려 있다)
+    const eat = (e) => { e.preventDefault(); e.stopPropagation(); if (e.stopImmediatePropagation) e.stopImmediatePropagation(); };
+    // 받을 자리가 아닌가 - 화면이 o.keys 를 주면 그것을 따른다(시트는 격자 초점이 textarea#editor 라 입력칸 검사로는 가릴 수 없다). 없으면 입력칸 · 대화 상자에서만 막는다(본문 캐럿 자리는 받는다)
+    const blockedAt = (e) => { const t = e.target; return (o.keys ? !o.keys(e, { cmd: "paste" }) : !!(t && t.closest && t.closest("input, select, textarea, .dlg, .nd-box"))) || !!(o.editing && o.editing(e)); };
+    let pasteAt = 0;  // 마지막 paste 이벤트가 온 때(Ctrl+Shift+V 뒤에 이벤트가 왔는지 본다)
     function onPaste(e) {
-      const txt = e.clipboardData ? e.clipboardData.getData("text/plain") : "";
-      // 다른 화면 · 다른 탭 · 새로 고치기 전에 복사한 표식(이 화면의 CLIP 에 없다) - 본문 · 셀에 표식 글이 들어가지 않게 삼키고 알린다(engine-request #35)
-      if (MARK_RE.test(txt) && !(o.paste && CLIP && txt === CLIP.mark)) { e.preventDefault(); e.stopPropagation(); if (o.toast) o.toast("다른 화면(또는 새로 고치기 전)에서 복사한 개체라 여기에 붙일 수 없습니다 - 이 화면에서 다시 복사하세요", 4000); return; }
-      if (!o.paste || !CLIP || !e.clipboardData || txt !== CLIP.mark) return;
-      e.preventDefault(); e.stopPropagation();  // 표식 글이 본문 · 셀 · 입력칸에 들어가지 않게 - 붙일 수 없는 자리면 아무 일도 하지 않는다
-      // 받을 자리인지 - 화면이 o.keys 를 주면 그것을 따른다(시트는 격자 초점이 textarea#editor 라 입력칸 검사로는 가릴 수 없다). 없으면 입력칸 · 대화 상자에서만 막는다(본문 캐럿 자리는 받는다)
-      const t = e.target, blocked = o.keys ? !o.keys(e, { cmd: "paste" }) : !!(t && t.closest && t.closest("input, select, textarea, .dlg, .nd-box"));
-      if (blocked || (o.editing && o.editing(e))) return;
-      pasteClip();
+      pasteAt = Date.now();
+      const dt = e.clipboardData; if (!dt) return;
+      const txt = dt.getData("text/plain"), c = C();
+      // 보관한 것(localStorage)이 그 사이 다른 탭의 복사로 바뀌었어도 클립보드의 표식이 이 화면의 것이면 이 화면의 사본을 쓴다
+      const rec = c ? c.match(dt) || (CLIP && c.idOf && c.idOf(dt) === CLIP.id ? CLIP : null) : null;
+      if (!rec) {
+        if (!MARK_RE.test(txt)) return;  // 밖에서 복사한 것 - 화면의 원래 붙여넣기로
+        // 옛 표식 글(이 판 전에 복사했거나 nexa-clip.js 없이 복사) - 본문 · 셀에 표식 글이 들어가지 않게 삼킨다. 이 화면에서 복사한 것이면 붙인다(engine-request #35)
+        eat(e);
+        if (o.paste && CLIP && txt === CLIP.mark && okFor(e, "paste")) pasteRec(CLIP);
+        else if (o.toast) o.toast("다른 화면(또는 새로 고치기 전)에서 복사한 개체라 여기에 붙일 수 없습니다 - 이 화면에서 다시 복사하세요", 4000);
+        return;
+      }
+      const asText = Date.now() - shiftAt < 1500; shiftAt = 0;
+      if (blockedAt(e)) return;  // 입력칸 · 글 편집 중 - 개체로는 붙이지 않는다. text/plain 이 개체의 글이므로 그 글이 들어가게 둔다(전에는 표식 글이라 삼켰다)
+      if (asText) {  // 글로 붙여넣기(Ctrl+Shift+V)
+        if (!o.pasteText) return;  // 화면의 글 붙여넣기(본문 · 셀)로 흘려보낸다
+        eat(e);
+        const made = o.pasteText(rec.plain || txt, rec) || []; if (made.length) select(made);
+        return;
+      }
+      eat(e);
+      pasteRec(rec);
     }
-    doc.addEventListener("copy", onCopy, true); doc.addEventListener("cut", onCopy, true); doc.addEventListener("paste", onPaste, true);
+    function onPasteKey(e) {
+      if (!(e.ctrlKey || e.metaKey) || !(e.key === "v" || e.key === "V" || e.code === "KeyV")) return;
+      if (e.shiftKey && !e.altKey) {
+        const t0 = (shiftAt = Date.now());
+        // 편집할 수 없는 자리(슬라이드 캔버스)에서는 브라우저가 Ctrl+Shift+V 에 paste 이벤트를 내지 않을 수 있다 - 잠깐 기다려 오지 않았으면 클립보드의 글을 직접 읽어 글로 붙인다.
+        // 화면이 그 키를 따로 썼으면(슬라이드의 서식 적용 - 기본 동작을 막는다) 하지 않는다
+        if (o.pasteText && !e.repeat && !blockedAt(e)) root.setTimeout(() => {
+          if (pasteAt >= t0 || e.defaultPrevented || shiftAt !== t0) return;
+          shiftAt = 0;
+          const nc = win.navigator && win.navigator.clipboard; if (!nc || !nc.readText) return;
+          nc.readText().then((txt) => { if (txt && txt.trim()) { const made = o.pasteText(txt) || []; if (made.length) select(made); } }).catch(() => {});
+        }, 250);
+        return;
+      }
+      // 골라 붙여넣기(Ctrl+Alt+V) - 클립보드에 있는 형식 중에서 고른다: 복사한 개체 그대로 · 표 / 그림 / 글(화면의 o.pasteAs · 창과 읽기는 nexa-clip.js special). 받을 자리 기준은 붙여넣기와 같다(본문 캐럿 자리도 받는다)
+      if (e.altKey && !e.shiftKey && o.pasteAs && C() && C().special && !e.repeat && !drag && !blockedAt(e)) {
+        e.preventDefault(); e.stopPropagation();
+        C().special({ toast: o.toast, pasteAs: (mode, d) => (mode === "default" && d.rec ? pasteRec(d.rec) : o.pasteAs(mode, d)) });
+      }
+    }
+    /** 메뉴의 복사 · 잘라내기 - 키 입력이 아니라 copy 이벤트가 없다. 되는 만큼 시스템 클립보드에 같은 형식으로 쓴다(권한이 없어도 이 화면 · 다른 화면 붙여넣기는 보관한 것으로 된다) */
+    function writeClip(cl) {
+      try {
+        const nc = win.navigator.clipboard; if (!nc) return;
+        if (C() && nc.write && win.ClipboardItem) {
+          const items = { "text/html": new win.Blob([clipHtml(cl)], { type: "text/html" }) };
+          if (cl.plain) items["text/plain"] = new win.Blob([cl.plain], { type: "text/plain" });
+          nc.write([new win.ClipboardItem(items)]).catch(() => { if (nc.writeText) nc.writeText(cl.plain || cl.mark).catch(() => {}); });
+        } else if (nc.writeText) nc.writeText((C() ? cl.plain : "") || cl.mark).catch(() => {});
+      } catch (err) { /* 권한 없음 - 메뉴 붙여넣기는 된다 */ }
+    }
+    const stored = () => { const r = C() ? C().get() : null; return r && Date.now() - (+r.t || 0) < 12 * 3600 * 1000 ? r : null; };  // 메뉴 붙여넣기 - 시스템 클립보드를 읽지 못하므로 보관한 것(12시간 안)을 쓴다
+    doc.addEventListener("copy", onCopy, true); doc.addEventListener("cut", onCopy, true); doc.addEventListener("paste", onPaste, true); doc.addEventListener("keydown", onPasteKey, true);
     return {
       selection: () => sel.slice(), select, clear, refresh: mark, dragging: () => !!(drag && drag.moved),  // dragging - 끌어 옮기는(크기를 바꾸는) 중인가(화면의 키 처리가 묻는다)
-      // 메뉴용 - copy(cut) 고른 것을 개체 클립보드에(시스템 클립보드에 표식 쓰기는 되는 만큼만) · paste() 개체 클립보드를 붙임 → 새 id 들 · hasClip()
-      copy: (cut) => { const m = copySel(!!cut); try { if (m && win.navigator.clipboard && win.navigator.clipboard.writeText) win.navigator.clipboard.writeText(m).catch(() => {}); } catch (err) { /* 권한 없음 - 메뉴 붙여넣기는 된다 */ } return !!m; },
-      paste: () => pasteClip(), hasClip: () => !!CLIP,
-      destroy() { for (const L of o.layers) { L.removeEventListener("pointerdown", onDown); L.removeEventListener("mousedown", onDown); } doc.removeEventListener("mousedown", onDocDown); doc.removeEventListener("keydown", onKey, true); doc.removeEventListener("copy", onCopy, true); doc.removeEventListener("cut", onCopy, true); doc.removeEventListener("paste", onPaste, true); },
+      // 메뉴용 - copy(cut) 고른 것을 개체 클립보드에(시스템 클립보드 쓰기는 되는 만큼만) · paste() 보관한 복사를 붙임 → 새 id 들 · hasClip()
+      copy: (cut) => { const cl = copySel(!!cut); if (cl) writeClip(cl); return !!cl; },
+      paste: () => { const s = stored(), r = CLIP && (!s || s.id === CLIP.id || (+CLIP.t || 0) >= (+s.t || 0)) ? CLIP : s; return r ? pasteRec(r) : []; }, hasClip: () => !!(CLIP || stored()),  // 다른 탭 · 화면에서 더 나중에 복사한 것이 있으면 그것
+      destroy() { for (const L of o.layers) { L.removeEventListener("pointerdown", onDown); L.removeEventListener("mousedown", onDown); } doc.removeEventListener("mousedown", onDocDown); doc.removeEventListener("keydown", onKey, true); doc.removeEventListener("copy", onCopy, true); doc.removeEventListener("cut", onCopy, true); doc.removeEventListener("paste", onPaste, true); doc.removeEventListener("keydown", onPasteKey, true); },
     };
   }
 

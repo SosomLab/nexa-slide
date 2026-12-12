@@ -599,6 +599,8 @@
     render();
     return {
       render, selection, select, state, toggle, setMark: setMarkSel, blockAttrs, typeText, enter, syncBlock,
+      /** 지금 자리(고른 것은 지우고)에 글을 붙인다 - 줄마다 문단(붙여넣기와 같은 길 · 골라 붙여넣기의 '글로') */
+      pasteText(s) { if (s) paste({ getData: () => String(s) }); },
       /** 지금 자리(고른 것은 지우고)에 글자처럼 놓인 그림을 넣는다 - img = {src, w, h?, alt?}. 넣은 뒤 그 그림을 고른다 */
       insertImage(img, range) {
         if (!img || !img.src) return;
