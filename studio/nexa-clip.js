@@ -57,12 +57,33 @@
   function plain(list) {
     return (list || []).map((it) => (it.kind === "table" ? (it.rows || []).map((r) => r.map((c) => String(c == null ? "" : c).replace(/[\t\n]/g, " ")).join("\t")).join("\n") : it.kind === "image" ? it.alt || "" : it.text || "")).filter(Boolean).join("\n");
   }
+  /** 표 항목 → HTML 표. cells(칸 서식 { b, i, c, bg, al, size(pt) }) · colW · rowH(px) · spans([{ r, c, rs, cs }]) · rule(선 색)이 있으면 그 모양대로 -
+   *  PowerPoint · Word · Excel 에 붙이면 채움 · 글자색 · 굵게 · 맞춤 · 열 너비가 남는다. 없으면 선만 있는 표 */
+  function tableHtml(it) {
+    const rows = it.rows || [], m = Math.max(1, ...rows.map((r) => r.length)), pt = (px) => Math.round(px * 0.75 * 10) / 10;
+    const hide = new Set(), spanAt = {};
+    for (const sp of it.spans || []) { spanAt[sp.r + ":" + sp.c] = sp; for (let a = 0; a < sp.rs; a++) for (let b = 0; b < sp.cs; b++) if (a || b) hide.add((sp.r + a) + ":" + (sp.c + b)); }
+    const rule = it.rule || "#999999", cw = Array.isArray(it.colW) && it.colW.length === m ? it.colW : null, rh = Array.isArray(it.rowH) && it.rowH.length === rows.length ? it.rowH : null;
+    const tw = cw ? cw.reduce((a, v) => a + v, 0) : 0;
+    // PowerPoint 가 표를 복사할 때 올리는 꼴을 따른다(<col> 너비 · <tr> 높이 · 칸 = 테두리/채움/맞춤 · 글자 서식은 칸 안 <span>) - 그래야 PowerPoint · Excel · Word 가 표로 받아 모양을 살린다
+    const cols = cw ? cw.map((w) => `<col width="${Math.round(w)}" style="width:${pt(w)}pt">`).join("") : "";
+    const body = rows.map((r, i) => `<tr${rh ? ` height="${Math.round(rh[i])}" style="height:${pt(rh[i])}pt"` : ""}>` + Array.from({ length: m }, (_, j) => {
+      if (hide.has(i + ":" + j)) return "";
+      const st = (it.cells && it.cells[i] && it.cells[i][j]) || {}, sp = spanAt[i + ":" + j];
+      const w = cw ? cw.slice(j, j + (sp ? Math.max(1, sp.cs) : 1)).reduce((a, v) => a + v, 0) : 0;
+      const font = [st.size ? `font-size:${st.size}pt` : "", st.c ? `color:${st.c}` : "", st.b ? "font-weight:bold" : "", st.i ? "font-style:italic" : ""].filter(Boolean).join(";");
+      const css = [`border:1px solid ${rule}`, "padding:3pt 6pt", w ? `width:${pt(w)}pt` : "", st.bg ? `background:${st.bg}` : "", st.va ? `vertical-align:${st.va}` : "", st.al && st.al !== "left" ? `text-align:${st.al}` : "", font].filter(Boolean).join(";");
+      const text = esc(r[j] == null ? "" : r[j]).replace(/\n/g, '<br style="mso-data-placement:same-cell">');  // Excel 이 칸 안 줄바꿈을 행으로 쪼개지 않게
+      return `<td${sp ? `${sp.rs > 1 ? ` rowspan="${sp.rs}"` : ""}${sp.cs > 1 ? ` colspan="${sp.cs}"` : ""}` : ""}${w ? ` width="${Math.round(w)}"` : ""}${st.bg ? ` bgcolor="${esc(st.bg)}"` : ""} style="${esc(css)}">${font ? `<span style="${esc(font)}">${text}</span>` : text}</td>`;
+    }).join("") + "</tr>").join("");
+    return `<table cellspacing="0" cellpadding="0"${tw ? ` width="${Math.round(tw)}"` : ""} style="border-collapse:collapse${tw ? `;width:${pt(tw)}pt` : ""}">${cols}${body}</table>`;
+  }
   /** 공용 모형 → text/html(다른 프로그램에 붙였을 때의 모양 - 표는 표 · 글은 문단 · 그림은 <img>) + 표식. id 가 붙여넣기에서 이 복사를 알아보는 열쇠다 */
   function html(id, list) {
     const paras = (t, st) => String(t).split("\n").map((ln) => `<p style="margin:0${st || ""}">${esc(ln) || "&nbsp;"}</p>`).join("");
     const css = (it) => `${it.size ? `;font-size:${it.size}pt` : ""}${it.bold ? ";font-weight:bold" : ""}${it.color ? `;color:${esc(it.color)}` : ""}${it.align ? `;text-align:${esc(it.align)}` : ""}`;
     const one = (it) => {
-      if (it.kind === "table") return `<table border="1" cellspacing="0" cellpadding="4" style="border-collapse:collapse">${(it.rows || []).map((r) => `<tr>${r.map((c) => `<td>${esc(c).replace(/\n/g, "<br>")}</td>`).join("")}</tr>`).join("")}</table>`;
+      if (it.kind === "table") return tableHtml(it);
       if (it.kind === "image") return it.url ? `<img src="${esc(it.url)}" width="${Math.round(it.w)}" height="${Math.round(it.h)}" alt="${esc(it.alt || "")}">` : "";
       return it.text ? paras(it.text, css(it)) : "";
     };
@@ -240,6 +261,82 @@
     const m = Math.max(0, ...rows.map((r) => r.length)); if (!rows.length || !m) return null;
     return rows.map((r) => Array.from({ length: m }, (_, i) => (r[i] === undefined ? "" : r[i])));
   }
+  const NAMED = { white: "#FFFFFF", black: "#000000", red: "#FF0000", blue: "#0000FF", green: "#008000", yellow: "#FFFF00", gray: "#808080", grey: "#808080", silver: "#C0C0C0", navy: "#000080",
+    maroon: "#800000", orange: "#FFA500", purple: "#800080", teal: "#008080", lime: "#00FF00", aqua: "#00FFFF", fuchsia: "#FF00FF", olive: "#808000" };
+  /** CSS 색 값 → #RRGGBB | null - #rgb · #rrggbb · rgb() · 흔한 이름(값에 다른 낱말이 섞여도 찾는다 - "1pt solid #ECE8E8"). windowtext · transparent · none · auto 는 null */
+  function cssColor(v) {
+    const s = String(v == null ? "" : v).toLowerCase(); if (!s) return null;
+    let m = /rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)/.exec(s);
+    if (m) return "#" + [1, 2, 3].map((i) => Math.min(255, +m[i]).toString(16).padStart(2, "0")).join("").toUpperCase();
+    m = /#([0-9a-f]{6})(?![0-9a-f])/.exec(s); if (m) return "#" + m[1].toUpperCase();
+    m = /#([0-9a-f]{3})(?![0-9a-f])/.exec(s); if (m) return "#" + [...m[1]].map((ch) => ch + ch).join("").toUpperCase();
+    for (const w of s.split(/[^a-z]+/)) if (NAMED[w]) return NAMED[w];
+    return null;
+  }
+  /** "속성: 값; …" → { 속성: 값 }(속성 이름은 소문자) */
+  function cssDecl(text) { const o = {}; for (const part of String(text == null ? "" : text).split(";")) { const i = part.indexOf(":"); if (i > 0) o[part.slice(0, i).trim().toLowerCase()] = part.slice(i + 1).trim(); } return o; }
+  /** CSS 길이 → px | null(pt · px · in · cm · mm · 단위 없는 수 = px) */
+  function cssPx(v) {
+    const m = /^\s*(-?[\d.]+)\s*(pt|px|in|cm|mm)?\s*$/i.exec(String(v == null ? "" : v)); if (!m) return null;
+    const n = parseFloat(m[1]), u = (m[2] || "px").toLowerCase(); if (!isFinite(n)) return null;
+    return u === "pt" ? (n * 96) / 72 : u === "in" ? n * 96 : u === "cm" ? (n * 96) / 2.54 : u === "mm" ? (n * 96) / 25.4 : n;
+  }
+  /** HTML 안의 첫 표를 서식까지 읽는다 → { rows: [[칸 | null(합친 칸에 가려짐)]], colW: [px], rowH: [px], rule: 선 색 | null } | null.
+   *  칸 = { t: 글(문단은 줄바꿈), bg?, c?, b?, i?, al?(left | center | right), va?(top | middle | bottom), size?(pt), rs?, cs? }.
+   *  PowerPoint · Excel · Word 는 칸 서식을 <style> 의 규칙(td · .oa1 · .xl65)과 칸 · 문단 · span 의 style 에 나눠 싣는다 - 규칙 → 클래스 → 인라인 순서로 합쳐 읽는다 */
+  function htmlTable(html) {
+    if (!html || !/<table[\s>]/i.test(html) || !root.DOMParser) return null;
+    let doc = null; try { doc = new root.DOMParser().parseFromString(html, "text/html"); } catch (e) { doc = null; }
+    const tb = doc && doc.querySelector("table"); if (!tb) return null;
+    const rules = {};
+    for (const st of doc.querySelectorAll("style")) {
+      const css = String(st.textContent || "").replace(/<!--|-->/g, ""), re = /([^{}]+)\{([^}]*)\}/g; let m;
+      while ((m = re.exec(css))) for (const sel of m[1].split(",")) { const k = sel.trim().toLowerCase(); if (/^\.?[\w-]+$/.test(k)) rules[k] = { ...(rules[k] || {}), ...cssDecl(m[2]) }; }
+    }
+    const styleOf = (el) => {
+      if (!el) return {};
+      let o = { ...(rules[String(el.tagName || "").toLowerCase()] || {}) };
+      for (const k of String(el.getAttribute("class") || "").split(/\s+/).filter(Boolean)) o = { ...o, ...(rules["." + k.toLowerCase()] || {}) };
+      return { ...o, ...cssDecl(el.getAttribute("style")) };
+    };
+    const text = (el) => { const k = el.cloneNode(true); for (const br of k.querySelectorAll("br")) br.replaceWith("\x01"); return (k.textContent || "").replace(/[ \t\r\n\xa0]+/g, " ").replace(/ ?\x01 ?/g, "\n").trim(); };
+    const al = (v) => (/^(center|right|left)$/i.test(String(v || "")) ? String(v).toLowerCase() : null), va = (v) => (/^(top|middle|bottom)$/i.test(String(v || "")) ? String(v).toLowerCase() : /^center$/i.test(String(v || "")) ? "middle" : null);
+    const rows = [], rowH = [], cellW = [], borders = {};
+    [...tb.rows].forEach((tr, r) => {
+      rows[r] = rows[r] || []; let k = 0;
+      const trS = styleOf(tr); let h = cssPx(trS.height) || cssPx(tr.getAttribute("height"));
+      for (const td of tr.cells) {
+        while (rows[r][k] !== undefined) k++;
+        const cs = Math.max(1, Math.min(200, +td.getAttribute("colspan") || 1)), rs = Math.max(1, Math.min(500, +td.getAttribute("rowspan") || 1));
+        // 글자 서식은 글이 든 첫 span 에서(빈 span 이 앞에 있거나 한 칸에 span 이 여럿일 때 엉뚱한 기본값으로 떨어지지 않게) · <font color> 속성도 읽는다
+        const sps = [...td.querySelectorAll("span, font")], spEl = sps.find((x) => String(x.textContent || "").trim()) || sps[0] || null;
+        const st = styleOf(td), ps = [...td.querySelectorAll("p")], p0 = styleOf(ps[0]), sp = styleOf(spEl);
+        if (spEl && !sp.color && spEl.getAttribute("color")) sp.color = spEl.getAttribute("color");
+        const size = cssPx(sp["font-size"] || p0["font-size"] || st["font-size"]), wt = sp["font-weight"] || p0["font-weight"] || st["font-weight"] || "", fs = sp["font-style"] || st["font-style"] || "";
+        const cell = { t: ps.length ? ps.map(text).join("\n").replace(/\n+$/, "") : text(td) };
+        const bg = cssColor(st.background || st["background-color"] || td.getAttribute("bgcolor")), col = cssColor(sp.color || p0.color || st.color);
+        if (bg) cell.bg = bg; if (col) cell.c = col;
+        if (/bold|[6-9]00/i.test(wt) || td.querySelector("b, strong")) cell.b = true;
+        if (/italic/i.test(fs) || td.querySelector("i, em")) cell.i = true;
+        const a = al(p0["text-align"] || st["text-align"] || td.getAttribute("align")), v = va(st["vertical-align"] || td.getAttribute("valign"));
+        if (a) cell.al = a; if (v) cell.va = v;
+        if (size) cell.size = Math.round(size * 0.75 * 10) / 10;
+        if (rs > 1) cell.rs = rs; if (cs > 1) cell.cs = cs;
+        const bc = cssColor(st.border || st["border-bottom"] || st["border-color"]); if (bc) borders[bc] = (borders[bc] || 0) + 1;
+        if (cs === 1) { const w = cssPx(st.width) || cssPx(td.getAttribute("width")); if (w && !cellW[k]) cellW[k] = w; }
+        if (!h && rs === 1) h = cssPx(st.height) || cssPx(td.getAttribute("height"));
+        for (let a2 = 0; a2 < rs; a2++) for (let b2 = 0; b2 < cs; b2++) { rows[r + a2] = rows[r + a2] || []; rows[r + a2][k + b2] = a2 || b2 ? null : cell; }
+        k += cs;
+      }
+      rowH[r] = h || 0;
+    });
+    const m = Math.max(0, ...rows.map((r) => r.length)); if (!rows.length || !m) return null;
+    const cols = [...tb.querySelectorAll("col")].map((el) => cssPx(styleOf(el).width) || cssPx(el.getAttribute("width")) || 0);
+    const colW = Array.from({ length: m }, (_, i) => (cols.length === m && cols[i]) || cellW[i] || 0), known = colW.filter((v) => v > 0), avgW = known.length ? known.reduce((a, v) => a + v, 0) / known.length : 120;
+    const knownH = rowH.filter((v) => v > 0), avgH = knownH.length ? knownH.reduce((a, v) => a + v, 0) / knownH.length : 28;
+    const rule = Object.keys(borders).sort((a, b) => borders[b] - borders[a])[0] || null;
+    return { rows: rows.map((r) => Array.from({ length: m }, (_, i) => (r[i] === undefined ? { t: "" } : r[i]))), colW: colW.map((v) => v || avgW), rowH: rows.map((_, i) => rowH[i] || avgH), rule };
+  }
   /** 탭으로 나눈 글 → 글 격자 | null(탭이 없으면 표가 아니다) */
   function tsvGrid(text) {
     if (!text || !/\t/.test(text)) return null;
@@ -296,7 +393,7 @@
     let d = null; try { d = await readAll(); } catch (e) { d = null; }
     if (!d) { say("클립보드를 읽지 못했습니다 - 브라우저가 권한을 물으면 허용해 주세요(https 또는 localhost 에서만 됩니다)", 5000); return null; }
     d.rec = match({ getData: (k) => (k === "text/html" ? d.html : k === "text/plain" ? d.plain : "") }, true);
-    d.grid = htmlGrid(d.html) || tsvGrid(d.plain);
+    d.table = htmlTable(d.html); d.grid = htmlGrid(d.html) || tsvGrid(d.plain);  // table = 서식까지 읽은 표(슬라이드 표 객체로) · grid = 글 격자
     const canPic = !!(d.png || (d.rec && d.rec.portable && d.rec.portable.some((it) => it.kind !== "other"))), opts = [];
     if (d.rec) opts.push(["default", "개체로", "복사한 개체 그대로 - 편집할 수 있습니다"]);
     else if (d.grid) opts.push(["default", "표로", "편집할 수 있는 표(시트는 셀)로"]);
@@ -309,5 +406,5 @@
     if (d.png) { const t = new Date(), p2 = (n) => String(n).padStart(2, "0"); d.file = new root.File([d.png], `clip-${p2(t.getHours())}${p2(t.getMinutes())}${p2(t.getSeconds())}.png`, { type: "image/png" }); }
     return a.pasteAs(mode, d);
   }
-  root.NexaClip = { KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, draw, cropPng, wrap, writeWithPng, asText, htmlGrid, tsvGrid, readAll, choose, special, idOf, clean };
+  root.NexaClip = { KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, draw, cropPng, wrap, writeWithPng, asText, htmlGrid, htmlTable, tsvGrid, readAll, choose, special, idOf, clean, cssColor, cssPx, cssDecl, tableHtml };
 })(typeof window !== "undefined" ? window : globalThis);

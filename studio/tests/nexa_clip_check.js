@@ -19,7 +19,7 @@ t("id 꼴", /^[a-z0-9]{6,12}$/.test(id), id);
 t("작업 공간 = /w/<id>", C.WS() === "/w/ws1-abc", C.WS());
 const plain = C.plain(list), html = C.html(id, list);
 t("글 = 글 상자 글 + 표는 탭 구분(칸 안 탭은 공백) + 그림 대체 글", plain === "제목 <b>&\n둘째 줄\n가\t나 다\n1\t2\n그림 a", plain);
-t("HTML = 표식 + 문단 + 표 + 그림 · 이스케이프", html.startsWith(`<div data-nexa-clip="${id}">`) && html.includes("제목 &lt;b&gt;&amp;") && html.includes("<table") && html.includes("<td>나\t다</td>") && html.includes('<img src="http://127.0.0.1:5605/assets/images/a.png" width="100" height="50" alt="그림 a">') && html.includes("font-size:15pt") && html.includes("font-weight:bold"), html);
+t("HTML = 표식 + 문단 + 표 + 그림 · 이스케이프", html.startsWith(`<div data-nexa-clip="${id}">`) && html.includes("제목 &lt;b&gt;&amp;") && html.includes("<table") && html.includes('<td style="border:1px solid #999999;padding:3pt 6pt">나\t다</td>') && html.includes('<img src="http://127.0.0.1:5605/assets/images/a.png" width="100" height="50" alt="그림 a">') && html.includes("font-size:15pt") && html.includes("font-weight:bold"), html);
 C.put({ id, kind: "slide", ws: C.WS(), data: [{ id: "e01" }], portable: list, plain, t: Date.now() });
 t("붙여넣기 알아보기 - HTML 표식", (C.match(dt({ "text/html": "<html><body><!--StartFragment-->" + html + "<!--EndFragment--></body></html>", "text/plain": "아무 글" })) || {}).id === id);
 t("다른 복사의 표식 = 아님", C.match(dt({ "text/html": '<div data-nexa-clip="zzzz9999">x</div>', "text/plain": plain })) === null);
@@ -47,6 +47,61 @@ t("글로 붙여넣기 기억 - 누른 적 없으면 아님", C.asText() === fal
 const b = C.bounds(list);
 t("묶음 상자", b.x === 0 && b.y === 0 && b.w === 520 && b.h === 150, b);
 t("배율 - 넘치면 줄이고 키우지는 않음", C.fit(list, 260, 1000) === 0.5 && C.fit(list, 5000, 5000) === 1 && Math.abs(C.fit(list, 1000, 75) - 0.5) < 1e-9);
+{ // 표 서식 오가기 - 공용 모형 표 → text/html(PowerPoint 가 올리는 꼴) → htmlTable 로 다시 읽기 · PowerPoint 꼴 HTML(가짜 글) 읽기. 브라우저 없이: 필요한 DOM 만 정규식으로 흉내 낸다
+  const ent = (s) => s.replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+  const attrs = (a) => { const o = {}; const re = /([\w:-]+)\s*=\s*(?:'([^']*)'|"([^"]*)"|([^\s>]+))/g; let m; while ((m = re.exec(a))) o[m[1].toLowerCase()] = ent(m[2] !== undefined ? m[2] : m[3] !== undefined ? m[3] : m[4]); return o; };
+  const BR = String.fromCharCode(1);
+  const el = (tag, attrText, inner) => {
+    const at = attrs(attrText || "");
+    const find = (tg) => { const out = []; const re = new RegExp("<" + tg + "(\\s[^>]*)?>([\\s\\S]*?)</" + tg + ">", "gi"); let m; while ((m = re.exec(inner))) out.push(el(tg, m[1] || "", m[2])); return out; };
+    const self = {
+      tagName: tag.toUpperCase(), getAttribute: (k) => (k in at ? at[k] : null),
+      get textContent() { return ent(inner.replace(/<[^>]+>/g, "")); },
+      cloneNode: () => ({ querySelectorAll: () => [], textContent: ent(inner.replace(/<br[^>]*>/gi, BR).replace(/<[^>]+>/g, "")) }),
+      querySelectorAll: (sel) => sel.split(",").map((x) => x.trim()).flatMap((tg) => (tg === "br" ? [] : find(tg))),
+      querySelector: (sel) => self.querySelectorAll(sel)[0] || null,
+    };
+    if (tag === "table") {
+      self.rows = find("tr").map((tr) => { tr.cells = tr.querySelectorAll("td, th"); return tr; });
+      self.querySelectorAll = (sel) => (sel === "col" ? [...inner.matchAll(/<col(\s[^>]*)?>/gi)].map((m) => el("col", m[1] || "", "")) : find(sel));
+    }
+    return self;
+  };
+  global.DOMParser = class { parseFromString(h) {
+    const tm = /<table(\s[^>]*)?>([\s\S]*?)<\/table>/i.exec(h), styles = [...h.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => ({ textContent: m[1] }));
+    return { querySelector: (s) => (s === "table" && tm ? el("table", tm[1] || "", tm[2]) : null), querySelectorAll: (s) => (s === "style" ? styles : []) };
+  } };
+  t("CSS 색 - #rgb · rgb() · 테두리 값 안의 색 · 이름 · 색이 아닌 값", C.cssColor("#abc") === "#AABBCC" && C.cssColor("rgb(47, 66, 80)") === "#2F4250" && C.cssColor(".75pt solid #ECE8E8") === "#ECE8E8" && C.cssColor("white") === "#FFFFFF" && C.cssColor("windowtext") === null && C.cssColor("") === null);
+  t("CSS 길이 → px - pt · 단위 없음 · in · 길이가 아닌 값", C.cssPx("18.0pt") === 24 && C.cssPx("213pt") === 284 && C.cssPx("71") === 71 && C.cssPx("1in") === 96 && C.cssPx("auto") === null);
+  const hd = { bg: "#2F4250", c: "#FFFFFF", b: true, al: "left", va: "middle", size: 10 }, bd = { c: "#1F1B1B", al: "left", va: "middle", size: 10 };
+  const it = { kind: "table", rows: [["머리 A", "머리 B", "머리 C"], ["가\n나", "<1>", "12"], ["합침", "", "끝"]],
+    cells: [[hd, hd, hd], [bd, bd, { ...bd, al: "right", i: true }], [bd, bd, bd]], colW: [100, 200, 60], rowH: [24, 48, 24], spans: [{ r: 2, c: 0, rs: 1, cs: 2 }], rule: "#ECE8E8" };
+  const h = C.tableHtml(it);
+  t("표 HTML = 열 너비 · 행 높이 · 칸 채움 · 글자 서식 span · 병합 · 칸 안 줄바꿈 · 이스케이프",
+    h.startsWith('<table cellspacing="0" cellpadding="0" width="360" style="border-collapse:collapse;width:270pt"><col width="100" style="width:75pt">') && h.includes('<tr height="48" style="height:36pt">') && h.includes(' colspan="2" width="300"')
+    && h.includes('bgcolor="#2F4250"') && h.includes("vertical-align:middle") && h.includes('<span style="font-size:10pt;color:#FFFFFF;font-weight:bold">머리 A</span>') && h.includes("&lt;1&gt;")
+    && h.includes('가<br style="mso-data-placement:same-cell">나') && h.includes("text-align:right") && h.includes("font-style:italic") && (h.match(/<td/g) || []).length === 8, h);
+  const back = C.htmlTable("<html><body><!--StartFragment-->" + h + "<!--EndFragment--></body></html>");
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  t("표 HTML 을 다시 읽으면 같은 표 - 글 · 너비 · 높이 · 선 색", !!back && same(back.rows.map((r) => r.map((c) => (c ? c.t : null))), [["머리 A", "머리 B", "머리 C"], ["가\n나", "<1>", "12"], ["합침", null, "끝"]]) && same(back.colW, [100, 200, 60]) && same(back.rowH, [24, 48, 24]) && back.rule === "#ECE8E8", back);
+  t("표 HTML 을 다시 읽으면 같은 서식 - 채움 · 글자색 · 굵게 · 기울임 · 맞춤 · 크기 · 병합", !!back && same(back.rows[0][0], { t: "머리 A", bg: "#2F4250", c: "#FFFFFF", b: true, va: "middle", size: 10 })
+    && same(back.rows[1][2], { t: "12", c: "#1F1B1B", i: true, al: "right", va: "middle", size: 10 }) && back.rows[2][0].cs === 2 && !back.rows[2][0].rs, back && [back.rows[0][0], back.rows[1][2], back.rows[2][0]]);
+  // PowerPoint 가 표를 복사할 때 올리는 꼴: 기본 글자 크기는 <style> 의 td 규칙(18pt) · 칸 서식은 클래스(.oa1) · 글자 서식은 문단 안 span · 따옴표 없는 속성
+  const ppt = "<html><head><style><!--td{font-size:18.0pt;color:black}\n.oa1{border:.75pt solid #ECE8E8;background:#2F4250;vertical-align:middle;padding:3.6pt 7.2pt}\n.oa2{border:.75pt solid #ECE8E8;vertical-align:middle;padding:3.6pt 7.2pt}\n--></style></head><body><!--StartFragment-->"
+    + "<table border=0 cellpadding=0 cellspacing=0 width=400 style='border-collapse:collapse;width:300pt'><col width=100 style='width:75pt'><col width=300 style='width:225pt'>"
+    + "<tr height=24 style='height:18.0pt'><td height=24 class=oa1 width=100 style='height:18.0pt;width:75pt'><p style='margin-top:0pt;text-align:left'><span style='font-size:9.8pt;color:white;font-weight:bold'>구분</span></p></td>"
+    + "<td class=oa1 width=300 style='width:225pt'><p style='text-align:center'><span style='font-size:9.8pt;color:white;font-weight:bold'>설명</span></p></td></tr>"
+    + "<tr height=32 style='height:24.0pt'><td height=32 class=oa2 width=100 style='height:24.0pt;width:75pt'><p style='text-align:left'><span style='font-size:9.8pt;color:#1F1B1B;font-weight:normal;font-style:normal'>가 &amp; 나</span></p></td>"
+    + "<td class=oa2 width=300 style='width:225pt'><p style='text-align:left'><span></span><span style='font-size:9.8pt;color:#1F1B1B'>첫 줄</span></p><p style='text-align:left'><span style='font-size:9.8pt;color:#1F1B1B'>둘째 줄</span></p></td></tr>"
+    + "</table><!--EndFragment--></body></html>";
+  const pt = C.htmlTable(ppt);
+  t("PowerPoint 꼴 - 크기 · 선 색", !!pt && pt.rows.length === 2 && same(pt.colW, [100, 300]) && same(pt.rowH, [24, 32]) && pt.rule === "#ECE8E8", pt);
+  t("PowerPoint 꼴 - 머리 칸(클래스의 채움 · span 의 글자색 · 굵게 · 문단 맞춤)", !!pt && same(pt.rows[0][0], { t: "구분", bg: "#2F4250", c: "#FFFFFF", b: true, al: "left", va: "middle", size: 9.8 }) && pt.rows[0][1].al === "center", pt && pt.rows[0]);
+  t("PowerPoint 꼴 - 본문 칸(채움 없음 · 굵게 아님 · 엔티티 · 문단 둘 = 두 줄 · 빈 span 을 건너뛰고 글이 든 span 의 크기)", !!pt && same(pt.rows[1][0], { t: "가 & 나", c: "#1F1B1B", al: "left", va: "middle", size: 9.8 })
+    && same(pt.rows[1][1], { t: "첫 줄\n둘째 줄", c: "#1F1B1B", al: "left", va: "middle", size: 9.8 }), pt && pt.rows[1]);
+  t("표가 없는 HTML = null", C.htmlTable("<p>글</p>") === null && C.htmlTable("") === null);
+  delete global.DOMParser;
+}
 C.localize(list, { ws: "/w/ws1-abc" }, null).then((r) => { t("같은 작업 공간 = 그림 그대로", r.list === list && r.lost === 0); part2(); });
 
 function part2() {
