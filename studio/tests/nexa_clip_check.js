@@ -174,6 +174,29 @@ function part2() {
   a.select(["e09"]); const x1 = A.fire("cut", ev("cut"));
   t("잘라내기 - 지우고 글을 올림", x1._m["text/plain"] === "글 e09" && logA.some((x) => x[0] === "remove"), x1._m);
   t("메뉴 - hasClip · paste()", a.hasClip() && Array.isArray(a.paste()));
+  // 개체 안의 일부만 복사(슬라이드 표의 고른 칸 - o.part) · 그 일부를 받는 붙여넣기(o.pastePart)
+  {
+    const D = fakeDoc(), logD = []; let partOn = true, take = false, blocked = false;
+    const d = NexaObjects.attach({ layers: [D.layer], el: () => null, rect: () => ({ x: 0, y: 0, w: 1, h: 1 }), scale: () => 1, hit: () => null, preview() {}, commit() {}, toast: () => {},
+      kind: "slide", copy: (ids) => { logD.push(["copy", ids]); return ids.map((id) => ({ id, type: "table" })); }, paste: (data, n) => { logD.push(["paste", data.map((x) => x.id), n]); return ["n" + n]; },
+      portable: (ids) => ids.map(() => ({ kind: "table", x: 0, y: 0, w: 10, h: 10, rows: [["전체"]] })), text: () => "전체 글", remove: (ids) => logD.push(["remove", ids]), png: () => { logD.push(["png"]); return null; },
+      part: (cut) => (!partOn ? null : blocked ? { blocked: true } : { kind: "cells", data: [{ id: "t1-cells", type: "table-obj" }], portable: [{ kind: "table", x: 0, y: 0, w: 10, h: 10, rows: [["가", "나"]] }], plain: "가\t나", cut: () => logD.push(["partcut", cut]) }),
+      pastePart: (data, rec) => { logD.push(["pastePart", data[0].id, rec.part]); return take; } });
+    d.select(["t1"]);
+    const c = D.fire("copy", ev("copy")), r = NexaClip.get();
+    t("일부 복사 - 글 · HTML 은 그 일부만 · 개체 전체 복사(o.copy)는 부르지 않음", c._m["text/plain"] === "가\t나" && /<table/.test(c._m["text/html"]) && !c._m["text/html"].includes("전체") && c.prevented && !logD.some((x) => x[0] === "copy"), [c._m, logD]);
+    t("일부 복사 - 보관에 part 표시 · 사본 = 그 일부", r && r.part === "cells" && r.kind === "slide" && r.data[0].id === "t1-cells" && r.plain === "가\t나", r);
+    take = true; const p = D.fire("paste", ev("paste", c._m));
+    t("일부 붙여넣기 - 화면이 받으면(고른 칸) 새 개체로 붙이지 않음", p.prevented && logD.some((x) => x[0] === "pastePart" && x[1] === "t1-cells" && x[2] === "cells") && !logD.some((x) => x[0] === "paste"), logD);
+    take = false; D.fire("paste", ev("paste", c._m));
+    t("일부 붙여넣기 - 받을 자리가 없으면 새 개체로(o.paste)", logD.some((x) => x[0] === "paste" && x[1][0] === "t1-cells"), logD);
+    logD.length = 0; const x = D.fire("cut", ev("cut"));
+    t("일부 잘라내기 - 개체를 지우지 않고 part.cut 만", x._m["text/plain"] === "가\t나" && logD.some((y) => y[0] === "partcut" && y[1] === true) && !logD.some((y) => y[0] === "remove"), logD);
+    blocked = true; logD.length = 0; const b = D.fire("cut", ev("cut"));
+    t("일부 잘라내기 막힘(잠긴 표) - 아무것도 하지 않음", !b.prevented && !b._m["text/plain"] && !logD.length, [b._m, logD]);
+    blocked = false; partOn = false; logD.length = 0; const w = D.fire("copy", ev("copy"));
+    t("일부를 고른 중이 아니면 개체 전체 복사 그대로 - part 표시 없음", w._m["text/plain"] === "전체 글" && logD.some((y) => y[0] === "copy") && !NexaClip.get().part, [w._m, NexaClip.get()]);
+  }
   console.log(`RESULT ${fail ? "FAIL" : "PASS"}`); process.exit(fail);
 
 }
