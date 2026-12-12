@@ -229,7 +229,7 @@ def shapes_package(els, page=1, font_preset=None):
             rid, new = node.attrib[key], None
             try:
                 p = s.part.related_part(rid)
-            except KeyError:
+            except (KeyError, ValueError):   # 없는 관계 · 바깥을 가리키는 관계
                 p = None
             if p is not None and str(getattr(p, "content_type", "")).startswith("image/"):
                 if rid not in seen:
@@ -288,6 +288,9 @@ def clipboard_add(name, data, marker=None, tries=12):
         if not h:
             return "busy"
         p = k.GlobalLock(h)
+        if not p:
+            k.GlobalFree(h)
+            return "busy"
         ctypes.memmove(p, data, len(data))
         k.GlobalUnlock(h)
         if not u.SetClipboardData(fmt, h):
