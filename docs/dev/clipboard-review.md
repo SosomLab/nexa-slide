@@ -56,3 +56,8 @@ PowerPoint 는 개체를 복사하면 클립보드에 **여러 형식을 한꺼�
 - 1 ~ 3단계와 4단계(시트 셀 범위 · 페이지 표 칸 범위 복사에도 그림)를 한 판으로 넣음. 사용자 결정 = DR-P44(밖에서 온 표 Ctrl+V = 편집 가능 · Ctrl+Shift+V 글 · Ctrl+Alt+V 골라 붙여넣기) · DR-P45(그림 항상 같이 · 끌 수 있게) · DR-P31 개정.
 - 시험: full 20261212-233748 = 6단계 PASS · run_all 94/94(Office 8 건너뜀) · regress 32덱 같음 · clipx 54 · clipkey · slideattach · sheetx · pageui · clippng 13항 · 붙인 꼴 table-obj check_parity/export_pptx OK.
 - 남은 것(다음 후보): 페이지 · 시트 개체의 서버 렌더 그림(지금은 canvas 근사) · 페이지 본문(표 밖) 복사에 그림 · Safari 실기 확인 · 실제 PowerPoint · Excel 클립보드로 붙여넣기 확인(사람 눈).
+
+## 6. 글꼴 이름(2026-12-13 · 0.25.197)
+
+- 사용자 보고: PowerPoint 에 '원본 서식 유지'로 붙이면 글꼴만 바뀜 → text/html 의 칸 · span · 글 문단 style 에 `font-family:'X';mso-ascii-font-family:'X';mso-fareast-font-family:'Y';mso-bidi-font-family:'X'`(Office 는 mso-fareast 가 없으면 한글을 테마 글꼴로 바꾼다). 이름은 `Render.fontNames(역할)` = 작업 공간 fontPresets 의 latin · ea(없으면 css 첫 이름 · 일반 이름이면 싣지 않음). 공용 모형에 `ff` · `ffe`(한글 글꼴이 다를 때만).
+- 시험: full 20261213-010225 = 6단계 PASS · run_all 94/94(Office 8 건너뜀) · regress 32덱 같음 · clipx 55([글꼴] 포함) · slideattach · sheetx · clipkey.
