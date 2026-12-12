@@ -2351,6 +2351,20 @@
     for (const x of els) walk(x, 0, 0);
     const b = NexaClip.bounds(out); return out.map((it) => ({ ...it, x: it.x - b.x, y: it.y - b.y }));
   }
+  /** 요소들을 화면 그대로 찍은 PNG(투명 바탕 · 2배) - 서버가 헤드리스 Chrome 으로 그 요소들만 그린다(/api/clip-png · 1~3초). 저장한 덱을 그리므로 먼저 저장한다.
+   *  서버에 Chrome 이 없거나 실패하면 null(공용 배선이 공용 모형을 canvas 에 그린다) */
+  async function elPng(ids) {
+    const s = slide(), els = ids.map((id) => elById(id)).filter(Boolean); if (!s || !els.length) return null;
+    if (S.editing) return null;
+    if (S.dirty) { stopSave(); await save(); if (S.dirty) return null; }
+    const pad = 12, bs = els.map(boxOf), x = Math.floor(Math.min(...bs.map((b) => b.x))) - pad, y = Math.floor(Math.min(...bs.map((b) => b.y))) - pad;
+    const w = Math.ceil(Math.max(...bs.map((b) => b.x + b.w))) + pad - x, h = Math.ceil(Math.max(...bs.map((b) => b.y + b.h))) + pad - y, scale = 2;
+    try {
+      const r = await fetch(BASE + "/api/clip-png", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ deck: S.id, n: S.cur + 1, ids: els.map((e) => e.id), box: { x, y, w, h }, scale }) });
+      if (!r.ok || !/^image\/png/.test(r.headers.get("Content-Type") || "")) return null;
+      return await NexaClip.cropPng(await r.blob(), w * scale, h * scale);
+    } catch (e) { return null; }
+  }
   /** 다른 화면(페이지 · 시트)에서 복사한 개체(공용 모형)를 이 슬라이드에 - 슬라이드 가운데에(크면 줄여서) · 거듭 붙이면 16px 씩 어긋나게 → 새 id 들 */
   function addPortable(list, n) {
     const s = slide(); if (!s || !list || !list.length) return [];
@@ -3407,7 +3421,7 @@
         // 화면 사이 붙여넣기 · 글로 붙여넣기(nexa-clip.js) - 글 = 요소의 글 · 공용 모형 = 페이지 · 시트가 받는 꼴 · 다른 화면에서 온 것은 가운데에 놓는다
         kind: "slide", api, text: (ids) => ids.map((id) => elPlain(elById(id))).filter(Boolean).join("\n"),
         portable: (ids) => elPortable(ids.map((id) => elById(id)).filter(Boolean)),
-        pasteForeign: (list, n) => addPortable(list, n), pasteText: (text) => addTextEl(text),
+        pasteForeign: (list, n) => addPortable(list, n), pasteText: (text) => addTextEl(text), png: (ids) => elPng(ids),
         hit: (t, e) => (e && e._nxMove) || null,
         el: (id) => $(`#host .rs-el[data-id="${CSS.escape(id)}"]`),
         rect: (id) => { const b = boxOf(elById(id)); return { x: b.x, y: b.y, w: b.w, h: b.h }; },  // 사본 - boxOf 는 요소 자체를 돌려준다(끌기 시작 값이 함께 바뀌면 안 된다)

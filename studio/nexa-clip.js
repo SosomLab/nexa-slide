@@ -11,7 +11,10 @@
           { kind: "table", x, y, w, h, rows: [[글, …], …] }
           { kind: "other", x, y, w, h, label }   - 바꿀 수 없는 종류(차트 · 아이콘 …) - 받는 화면이 건너뛰고 알린다(그림으로 붙이기는 PNG 단계에서)
         x · y 는 고른 것들의 묶음 상자 왼쪽 위에서 잰다(여럿을 복사해도 서로의 자리가 남는다)
-   NexaClip.put(rec) · get() · match(dataTransfer) → rec | null · newId() · plain(list) · html(id, list) · bounds(list) · fit(list, maxW, maxH) → 배율 · localize(list, rec, api) → 그림을 이 작업 공간으로 */
+     ④ 그림으로도 올리기 - 복사할 때 image/png 를 같이 올려 Word · PowerPoint · 메일에 그림으로 붙게 한다(공용 배선이 ClipboardItem 으로 씀 - https 또는 localhost 에서만).
+        그림은 화면이 준 것(o.png - 슬라이드는 서버가 헤드리스 Chrome 으로 찍음)을 쓰고, 없으면 공용 모형을 canvas 에 그린다(draw). 끄기 = localStorage nexa-clipPng = "0"
+   NexaClip.put(rec) · get() · match(dataTransfer) → rec | null · newId() · plain(list) · html(id, list) · bounds(list) · fit(list, maxW, maxH) → 배율 · localize(list, rec, api) → 그림을 이 작업 공간으로
+           · pngOn() · draw(list) → Promise<Blob|null> · cropPng(blob, w, h) */
 (function (root) {
   "use strict";
   const KEY = "nexa-clip", PX_MM = 25.4 / 96, PT_PX = 96 / 72;
@@ -73,5 +76,101 @@
     }
     return { list: out, lost };
   }
-  root.NexaClip = { KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize };
+
+  // ---------------------------------------------------------------- 그림(PNG)으로도 올리기
+  /** 복사할 때 그림도 같이 올리는가 - 기본 켬. 끄기: localStorage nexa-clipPng = "0"(복사가 가벼워진다 - 서버가 화면을 찍지 않는다) */
+  const pngOn = () => { try { return root.localStorage.getItem("nexa-clipPng") !== "0"; } catch (e) { return true; } };
+  const loadImg = (url) => new Promise((res) => { if (!url) { res(null); return; } const im = new root.Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = url; });
+  const toBlob = (cv) => new Promise((res) => { try { cv.toBlob((b) => res(b || null), "image/png"); } catch (e) { res(null); } });  // 다른 주소의 그림이 섞이면 canvas 가 오염되어 못 꺼낸다 → null
+  /** 글을 폭에 맞춰 줄로 나눈다(낱말 단위 · 긴 낱말과 한글은 글자 단위) */
+  function wrap(g, text, maxW) {
+    const out = [];
+    for (const para of String(text || "").split("\n")) {
+      let line = "";
+      for (const tok of para.match(/\s+|[^\s]/g) || []) {
+        if (line && g.measureText(line + tok).width > maxW && tok.trim()) { out.push(line.replace(/\s+$/, "")); line = tok; } else line += tok;
+      }
+      out.push(line.replace(/\s+$/, ""));
+    }
+    return out;
+  }
+  function drawText(g, it, x, y, w, h, o) {
+    const px = Math.max(6, (it.size || o.size) * PT_PX), lh = px * 1.4, pad = o.pad;
+    g.font = `${it.bold || o.bold ? "bold " : ""}${px}px ${o.font}`; g.fillStyle = it.color || "#222222"; g.textBaseline = "middle";
+    const lines = wrap(g, it.text, Math.max(8, w - pad * 2)), al = it.align || o.align, th = lines.length * lh;
+    let ty = o.middle ? y + Math.max(pad, (h - th) / 2) : y + pad;
+    g.save(); g.beginPath(); g.rect(x, y, Math.max(1, w), Math.max(1, Math.max(h, th + pad * 2))); g.clip();
+    for (const ln of lines) {
+      const lw = g.measureText(ln).width, tx = al === "center" ? x + (w - lw) / 2 : al === "right" ? x + w - pad - lw : x + pad;
+      g.fillText(ln, tx, ty + lh / 2); ty += lh;
+    }
+    g.restore();
+  }
+  function drawShape(g, it, o) {
+    const ln = it.line, sw = ln ? (typeof ln.w === "number" ? ln.w : 1) * PT_PX : 0, x = it.x, y = it.y, w = it.w, h = it.h;
+    g.lineWidth = sw; g.strokeStyle = (ln && ln.c) || "#333333"; g.lineCap = "round"; g.lineJoin = "round";
+    g.setLineDash(!ln || !sw ? [] : ln.dash === "dash" ? [sw * 4, sw * 3] : ln.dash === "dot" ? [sw, sw * 2] : []);
+    if (it.shape === "line" || it.shape === "arrow") {
+      const x1 = x, y1 = it.flip ? y + h : y, x2 = x + w, y2 = it.flip ? y : y + h;
+      if (!sw) return;
+      g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke();
+      if (it.shape === "arrow") {  // 화살 머리 - page-render.js objectSvg 와 같은 꼴(길이 = 굵기 × 5)
+        const a = Math.atan2(y2 - y1, x2 - x1), len = Math.max(2, sw * 5), wd = len * 0.4, hd = ["none", "start", "both"].includes(it.head) ? it.head : "end";
+        const tip = (tx, ty, s) => { const bx = tx - s * len * Math.cos(a), by = ty - s * len * Math.sin(a); g.beginPath(); g.moveTo(tx, ty); g.lineTo(bx - wd * Math.sin(a), by + wd * Math.cos(a)); g.lineTo(bx + wd * Math.sin(a), by - wd * Math.cos(a)); g.closePath(); g.fillStyle = g.strokeStyle; g.fill(); };
+        g.setLineDash([]);
+        if (hd === "end" || hd === "both") tip(x2, y2, 1);
+        if (hd === "start" || hd === "both") tip(x1, y1, -1);
+      }
+      return;
+    }
+    g.beginPath();
+    if (it.shape === "ellipse") g.ellipse(x + w / 2, y + h / 2, Math.max(0, w / 2 - sw / 2), Math.max(0, h / 2 - sw / 2), 0, 0, Math.PI * 2);
+    else { const r = it.shape === "round" ? Math.min(w, h) / 6 : 0, i = sw / 2; if (g.roundRect) g.roundRect(x + i, y + i, Math.max(0, w - sw), Math.max(0, h - sw), r); else g.rect(x + i, y + i, Math.max(0, w - sw), Math.max(0, h - sw)); }
+    if (it.fill) { g.fillStyle = it.fill; g.fill(); }
+    if (sw) g.stroke();
+    if (it.text) drawText(g, it, x, y, w, h, { ...o, align: it.align || "center", middle: true });
+  }
+  function drawTable(g, it, o) {
+    const rows = it.rows || [], n = rows.length, m = Math.max(1, ...rows.map((r) => r.length)); if (!n) return;
+    const cw = it.w / m, rh = it.h / n, size = Math.max(6, Math.min(o.size, (rh * 0.5) / PT_PX));
+    g.fillStyle = "#ffffff"; g.fillRect(it.x, it.y, it.w, it.h);
+    g.fillStyle = "#f0f0f0"; g.fillRect(it.x, it.y, it.w, rh);  // 첫 행 = 머리
+    g.strokeStyle = "#999999"; g.lineWidth = 1; g.setLineDash([]);
+    for (let r = 0; r <= n; r++) { g.beginPath(); g.moveTo(it.x, it.y + r * rh); g.lineTo(it.x + it.w, it.y + r * rh); g.stroke(); }
+    for (let k = 0; k <= m; k++) { g.beginPath(); g.moveTo(it.x + k * cw, it.y); g.lineTo(it.x + k * cw, it.y + it.h); g.stroke(); }
+    rows.forEach((row, r) => row.forEach((cell, k) => { g.save(); g.beginPath(); g.rect(it.x + k * cw, it.y + r * rh, cw, rh); g.clip(); drawText(g, { text: String(cell == null ? "" : cell), size, bold: r === 0 }, it.x + k * cw, it.y + r * rh, cw, rh, { ...o, size, middle: true }); g.restore(); }));
+  }
+  /** 공용 모형을 canvas 에 그려 PNG 로(투명 바탕 · 2배) - 그림 · 도형 · 글 · 표. 화면 렌더를 찍은 그림이 없을 때(페이지 · 시트 개체 · 서버에 Chrome 이 없음 · 잘라내기)의 그림이다.
+   *  other(차트 · 아이콘 …)는 그리지 않는다 → Promise<Blob | null> */
+  async function draw(list, opt) {
+    const use = (list || []).filter((it) => it.kind !== "other"); if (!use.length || !root.document) return null;
+    const b = bounds(use), pad = 4, k = (opt && opt.scale) || 2, W = Math.ceil(b.w + pad * 2), H = Math.ceil(b.h + pad * 2);
+    if (W < 1 || H < 1 || W * H * k * k > 40e6) return null;
+    const cv = root.document.createElement("canvas"); cv.width = W * k; cv.height = H * k;
+    const g = cv.getContext("2d"); if (!g) return null;
+    let font = "sans-serif"; try { font = (opt && opt.font) || root.getComputedStyle(root.document.body).fontFamily || font; } catch (e) { /* 기본 */ }
+    const o = { font, size: 12, pad: 6, align: "left", middle: false };
+    g.scale(k, k); g.translate(pad - b.x, pad - b.y);
+    for (const it of use) {
+      g.save();
+      if (it.kind === "image") { const im = await loadImg(it.url); if (im) { if (typeof it.opacity === "number") g.globalAlpha = Math.max(0, Math.min(1, it.opacity)); g.drawImage(im, it.x, it.y, it.w, it.h); } }
+      else if (it.kind === "shape") drawShape(g, it, o);
+      else if (it.kind === "table") drawTable(g, it, o);
+      else drawText(g, it, it.x, it.y, it.w, it.h, o);
+      g.restore();
+    }
+    return toBlob(cv);
+  }
+  /** PNG(blob)에서 왼쪽 위 w × h(px)만 잘라낸다 - 서버가 찍은 화면(창 크기)에서 개체 상자만 남길 때 → Promise<Blob | null> */
+  async function cropPng(blob, w, h) {
+    if (!blob || !root.document) return null;
+    const url = root.URL.createObjectURL(blob);
+    try {
+      const im = await loadImg(url); if (!im) return null;
+      const cv = root.document.createElement("canvas"); cv.width = Math.max(1, Math.min(im.naturalWidth, Math.round(w))); cv.height = Math.max(1, Math.min(im.naturalHeight, Math.round(h)));
+      cv.getContext("2d").drawImage(im, 0, 0);
+      return await toBlob(cv);
+    } finally { root.URL.revokeObjectURL(url); }
+  }
+  root.NexaClip = { KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, draw, cropPng, wrap };
 })(typeof window !== "undefined" ? window : globalThis);
