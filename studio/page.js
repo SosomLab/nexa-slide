@@ -1237,10 +1237,10 @@
     if (dropped) toast(`표의 열이 모자라 ${dropped}칸은 붙이지 않았습니다(열을 먼저 늘립니다)`);
   }
   /** 본문에 격자를 새 표로 넣는다(엑셀·워드에서 복사한 표) - 커서가 있는 문단 아래에. 머리글 행은 켜지 않는다. 합친 칸(grid.spans)은 합친 채로 */
-  function insertTableGrid(grid) {
+  function insertTableGrid(grid, quiet) {  // quiet - 부르는 쪽이 이미 실행 취소 기록을 남겼다(개체와 표를 한 번에 붙일 때 한 단계로)
     const rows = Math.min(200, grid.length), cols = Math.min(20, grid[0].length); if (!rows || !cols) return;
     const s = ed.selection(), i = s ? blocks().findIndex((b) => b.id === s.f.id) : blocks().length - 1;
-    snapshot("paste");
+    if (!quiet) snapshot("paste");
     const tb = newTable(rows, cols); delete tb.rows[0].head;
     tb.rows.forEach((r, a) => r.cells.forEach((c, b) => { c.blocks = textParas(grid[a][b] || ""); }));
     const ids = (grid.spans || []).map((x) => { const o = []; for (let a = x.r; a < Math.min(rows, x.r + x.rs); a++) for (let b = x.c; b < Math.min(cols, x.c + x.cs); b++) o.push(tb.rows[a].cells[b].id); return o; });  // 합친 칸(복사한 표의 colspan · rowspan) - 자리를 먼저 다 잡고 합친다(합치면 행·칸이 줄어든다)
@@ -1942,7 +1942,8 @@
       }
       drawObjects(); afterChange(true);
     }
-    for (const t of tables) { const cols = Math.max(1, ...t.rows.map((r) => r.length)); insertTableGrid(t.rows.map((r) => Array.from({ length: cols }, (_, i) => String(r[i] == null ? "" : r[i])))); }
+    let snapped = made.length > 0;  // 개체를 붙였으면 기록을 이미 남겼다 - 표까지 실행 취소 한 번에 사라지게
+    for (const t of tables) { const cols = Math.max(1, ...t.rows.map((r) => r.length)); insertTableGrid(t.rows.map((r) => Array.from({ length: cols }, (_, i) => String(r[i] == null ? "" : r[i]))), snapped); snapped = true; }
     const done = made.length + tables.length;
     if (done || skipped) toast(skipped ? `개체 ${done}개를 붙였습니다 - ${skipped}개는 페이지에 없는 종류라 뺐습니다` : `개체 ${done}개를 붙였습니다`, skipped ? 4000 : 2000);
     return made;

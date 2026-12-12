@@ -2314,8 +2314,10 @@
     if (x.type === "plan-table") return [(x.columns || []).map((c) => clipCell(c && typeof c === "object" ? c.label || c.key || "" : c)), ...(x.rows || []).map(row)];
     return (x.rows || []).map(row);
   }
-  /** 밖에서 온 글을 요소의 글로 - 슬라이드 서식 표기(** == __ ~~ [[ ]] ^{ } _{ } *기울임* {page})로 읽히지 않게 표기 문자 뒤에 폭 없는 공백을 끼운다 */
-  const rawText = (t) => String(t == null ? "" : t).replace(/([*=_~^\[\]{}])(?=[*=_~\[\]{}])/g, "$1\u200b").replace(/\*(?=\S)/g, "*\u200b").replace(/\{page\}/g, "{\u200bpage}");
+  /** 밖에서 온 글을 요소의 글로 - 슬라이드 서식 표기(** == __ ~~ [[ ]] ^{ } _{ } *기울임* {page})로 읽히지 않게 한다.
+   *  별(*) 뒤에는 아주 좁은 공백(U+200A)을 둔다 - 기울임 표기는 '별 바로 뒤가 공백이 아닐 때'만 읽히고, 폭 없는 공백(U+200B)은 공백으로 치지 않아 `*\u200b*` 가 기울임으로 읽힌다(별이 사라짐).
+   *  나머지 겹친 표기 문자(== __ ~~ [[ ]] ^{ _{)와 {page} 는 사이에 폭 없는 공백을 끼운다. render.js MARK · common._MARK 양쪽에서 같은 결과다 */
+  const rawText = (t) => String(t == null ? "" : t).replace(/\*/g, "*\u200a").replace(/(=(?==)|_(?=[_{])|~(?=~)|\[(?=\[)|\](?=\])|\^(?=\{))/g, "$1\u200b").replace(/\{page\}/g, "{\u200bpage}");
   /** 요소의 글 - 복사할 때 text/plain 으로 · 다른 화면에 글 상자로(서식 표기 ** == 는 벗긴다) */
   function elPlain(x) {
     if (!x) return "";
@@ -2331,7 +2333,7 @@
     // 색 → #RRGGBB | null - 토큰은 풀고 · 반투명(#RRGGBBAA)은 색만 · 그라데이션은 첫 색 · 모르는 값은 null(Render.color 는 모르는 값을 검정으로 돌려준다)
     const hex = (v) => {
       if (!v) return null;
-      if (typeof v === "object") { const st = Array.isArray(v.stops) ? v.stops[0] : null; return st ? hex(Array.isArray(st) ? st[1] : st.c || st.color) : null; }
+      if (typeof v === "object") { const g = v.gradient || v, st = g && Array.isArray(g.stops) ? g.stops[0] : null; return st ? hex(Array.isArray(st) ? st[1] : st.c || st.color) : null; }  // 그라데이션 { gradient: { angle, stops: [[자리, 색], …] } } - 첫 색
       if (typeof v !== "string") return null;
       if (/^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(v)) return v.slice(0, 7).toUpperCase();
       const c = Render.color(v, "?"); return c === "?" ? null : c;
