@@ -21,6 +21,7 @@
 //   마우스 이벤트만 오는 경우(합성 이벤트 등)도 같은 길로 받는다 - 진짜 입력은 pointer 가 먼저 와서 한 번만 처리된다.
 (function (root) {
   "use strict";
+  const MARK_RE = /^\[nexa 개체 \d+개 · [a-z0-9]{1,8}\]$/;  // copySel 이 시스템 클립보드에 쓰는 표식 글의 꼴
   let CLIP = null;  // 개체 클립보드(이 화면 안) - { mark: 시스템 클립보드에 쓴 표식 글, data: 화면이 준 사본, n: 붙인 횟수 } · attach 의 복사/붙여넣기가 쓴다
   const HANDLES = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
   const snap = (v, grid) => (grid > 0 ? Math.round(v / grid) * grid : v);
@@ -358,7 +359,10 @@
       e.preventDefault(); e.stopPropagation();  // 화면의 셀 · 표 복사로 넘어가지 않는다
     }
     function onPaste(e) {
-      if (!o.paste || !CLIP || !e.clipboardData || e.clipboardData.getData("text/plain") !== CLIP.mark) return;
+      const txt = e.clipboardData ? e.clipboardData.getData("text/plain") : "";
+      // 다른 화면 · 다른 탭 · 새로 고치기 전에 복사한 표식(이 화면의 CLIP 에 없다) - 본문 · 셀에 표식 글이 들어가지 않게 삼키고 알린다(engine-request #35)
+      if (MARK_RE.test(txt) && !(o.paste && CLIP && txt === CLIP.mark)) { e.preventDefault(); e.stopPropagation(); if (o.toast) o.toast("다른 화면(또는 새로 고치기 전)에서 복사한 개체라 여기에 붙일 수 없습니다 - 이 화면에서 다시 복사하세요", 4000); return; }
+      if (!o.paste || !CLIP || !e.clipboardData || txt !== CLIP.mark) return;
       e.preventDefault(); e.stopPropagation();  // 표식 글이 본문 · 셀 · 입력칸에 들어가지 않게 - 붙일 수 없는 자리면 아무 일도 하지 않는다
       // 받을 자리인지 - 화면이 o.keys 를 주면 그것을 따른다(시트는 격자 초점이 textarea#editor 라 입력칸 검사로는 가릴 수 없다). 없으면 입력칸 · 대화 상자에서만 막는다(본문 캐럿 자리는 받는다)
       const t = e.target, blocked = o.keys ? !o.keys(e, { cmd: "paste" }) : !!(t && t.closest && t.closest("input, select, textarea, .dlg, .nd-box"));

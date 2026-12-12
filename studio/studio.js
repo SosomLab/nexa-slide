@@ -3305,7 +3305,7 @@
     if (LS.get("objAttach", "1") === "1") {
       let before = null, orig = null, add = false;
       OBJ = NexaObjects.attach({
-        layers: [stage], selClass: "nx-sel", keepFocus: true,
+        layers: [stage], selClass: "nx-sel", keepFocus: true, toast,
         step: [1, GRID], keepOn: () => true,
         // 개체 키(PG-112 ⑧ 3단계 · DR-P32) - 지우기 · 복제 · 순서 · 화살표는 공용 배선이 받는다(화살표 = 1px · Shift = 격자 8 · Ctrl/Alt 가 붙으면 아님).
         // Esc 는 슬라이드 onKey 에 둔다(서식 복사 → 메모 → 표 칸 → 선택 풀기 순서 · 메뉴 닫기). 공용 듣개는 document capture 라 onKey 의 가드를 여기서 같이 본다
