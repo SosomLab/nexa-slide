@@ -2333,7 +2333,7 @@
     // 색 → #RRGGBB | null - 토큰은 풀고 · 반투명(#RRGGBBAA)은 색만 · 그라데이션은 첫 색 · 모르는 값은 null(Render.color 는 모르는 값을 검정으로 돌려준다)
     const hex = (v) => {
       if (!v) return null;
-      if (typeof v === "object") { const g = v.gradient || v, st = g && Array.isArray(g.stops) ? g.stops[0] : null; return st ? hex(Array.isArray(st) ? st[1] : st.c || st.color) : null; }  // 그라데이션 { gradient: { angle, stops: [[자리, 색], …] } } - 첫 색
+      if (typeof v === "object") { const g = v.gradient || v, st = g && Array.isArray(g.stops) ? g.stops[0] : null; return st ? hex(typeof st === "string" ? st : Array.isArray(st) ? st[1] : st.c || st.color) : null; }  // 그라데이션 { gradient: { angle, stops: [[자리, 색, (불투명도)], …] | [색, …] } } - 첫 색
       if (typeof v !== "string") return null;
       if (/^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(v)) return v.slice(0, 7).toUpperCase();
       const c = Render.color(v, "?"); return c === "?" ? null : c;
