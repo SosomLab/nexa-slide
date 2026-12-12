@@ -352,14 +352,17 @@
     let shiftAt = 0;   // 마지막으로 Ctrl+Shift+V 를 누른 때 - paste 이벤트에는 Shift 가 실리지 않아 keydown 에서 기억한다
     const seen = {};   // 다른 화면 · 다른 탭에서 온 복사(id)를 여기서 붙인 횟수
     function copySel(cut) {  // → CLIP | null. 복사 = 고른 것 전부 · 잘라내기 = 잠기지 않은 것만(지운다)
-      const ids = cut ? sel.filter((id) => !rules(id).locked) : sel.slice(); if (!o.copy || !ids.length || (cut && !o.remove)) return null;
-      const data = o.copy(ids); if (data == null) return null;
+      // 개체 안의 일부만 고른 중이면(슬라이드 표의 고른 칸 - o.part(cut) → { kind, data, portable, plain, cut() } | { blocked } | null) 그것만 복사하고, 잘라내기는 개체를 지우지 않고 part.cut() 에 맡긴다
+      const part = o.part ? o.part(!!cut) || null : null; if (part && part.blocked) return null;
+      const ids = part ? sel.slice() : cut ? sel.filter((id) => !rules(id).locked) : sel.slice(); if (!part && (!o.copy || !ids.length || (cut && !o.remove))) return null;
+      const data = part ? part.data : o.copy(ids); if (data == null) return null;
       const c = C(), id = c ? c.newId() : Math.random().toString(36).slice(2, 10);
       let portable = null, plain = "";
-      try { portable = o.portable ? o.portable(ids) || null : null; plain = o.text ? o.text(ids) || "" : c && portable ? c.plain(portable) : ""; } catch (err) { portable = null; }  // 공용 모형을 못 만들어도 이 화면 안 붙여넣기는 된다
-      CLIP = { id, ids, cut: !!cut, t: Date.now(), kind: o.kind || "", ws: c ? c.WS() : "", data, portable, plain, n: 0, mark: `[nexa 개체 ${ids.length}개 · ${id.slice(0, 6)}]` };
-      if (c) c.put({ id, kind: CLIP.kind, ws: CLIP.ws, data, portable, plain, t: Date.now() });
-      if (cut) { select(sel.filter((id) => !ids.includes(id)), true); o.remove(ids); if (o.onSelect) o.onSelect(sel.slice()); }
+      try { if (part) { portable = part.portable || null; plain = part.plain || (c && portable ? c.plain(portable) : ""); } else { portable = o.portable ? o.portable(ids) || null : null; plain = o.text ? o.text(ids) || "" : c && portable ? c.plain(portable) : ""; } } catch (err) { portable = null; }  // 공용 모형을 못 만들어도 이 화면 안 붙여넣기는 된다
+      CLIP = { id, ids, cut: !!cut, t: Date.now(), kind: o.kind || "", ws: c ? c.WS() : "", data, portable, plain, n: 0, mark: `[nexa 개체 ${ids.length}개 · ${id.slice(0, 6)}]`, part: part ? part.kind || "part" : "" };
+      if (c) c.put({ id, kind: CLIP.kind, ws: CLIP.ws, data, portable, plain, t: Date.now(), ...(part ? { part: CLIP.part } : {}) });
+      if (cut && part) { if (part.cut) part.cut(); }
+      else if (cut) { select(sel.filter((id) => !ids.includes(id)), true); o.remove(ids); if (o.onSelect) o.onSelect(sel.slice()); }
       return CLIP;
     }
     const clipHtml = (cl) => (C() ? C().html(cl.id, cl.portable || []) : "");
@@ -368,6 +371,8 @@
       const mine = !!(CLIP && CLIP.id === rec.id), n = mine ? ++CLIP.n : (seen[rec.id] = (seen[rec.id] || 0) + 1), c = C();
       const here = mine || !c || rec.ws === c.WS();
       let made = [];
+      // 일부 복사(표 칸)를 받을 자리(고른 칸)가 있으면 그 자리에 - 화면이 받았으면(true) 새 개체로 붙이지 않는다
+      if (rec.part && o.pastePart && rec.kind === (o.kind || "") && here && o.pastePart(mine ? CLIP.data : rec.data, rec)) return [];
       if (rec.kind === (o.kind || "") && here && o.paste) made = o.paste(mine ? CLIP.data : rec.data, n) || [];
       else if (o.pasteForeign && rec.portable && rec.portable.length) {
         if (!here && c && o.api) {  // 다른 작업 공간 - 그림을 이 작업 공간에 올린 뒤 붙인다
@@ -394,7 +399,7 @@
     function pushPng(cl) {
       const c = C(); if (!c || !c.writeWithPng || !cl.portable) return;
       c.writeWithPng({ html: clipHtml(cl), plain: cl.plain, alive: () => !!CLIP && CLIP.id === cl.id,
-        make: () => Promise.resolve().then(() => (o.png && !cl.cut ? o.png(cl.ids, cl) : null)).catch(() => null).then((b) => b || c.draw(cl.portable)) });  // 잘라낸 것은 화면에 없다 - 공용 모형으로 그린다
+        make: () => Promise.resolve().then(() => (o.png && !cl.cut && !cl.part ? o.png(cl.ids, cl) : null)).catch(() => null).then((b) => b || c.draw(cl.portable)) });  // 잘라낸 것은 화면에 없다 - 공용 모형으로 그린다
     }
     // 같은 document 에 건 화면의 다른 듣개(페이지의 표 · 그림 붙여넣기 - 같은 capture 단계)가 같은 것을 또 처리하지 않게 stopImmediatePropagation 까지 한다(이 듣개가 먼저 걸려 있다)
     const eat = (e) => { e.preventDefault(); e.stopPropagation(); if (e.stopImmediatePropagation) e.stopImmediatePropagation(); };

@@ -1,0 +1,99 @@
+// 슬라이드 표의 '고른 칸만' 복사 · 잘라내기 · 붙여넣기(studio.js cellsEl · cellsPart · cellsPasteBlock · tableInsert) - 화면 없이, studio.js 에서 그 함수들만 떼어 가짜 표로 돌린다
+//   고른 범위만 든 표 객체(서식을 칸에 구움 · 합친 칸은 통째로) · 잘라내기 = 글만 비움 · 칸에 붙이기(글 + 서식 · 표 늘리기 · 한 칸짜리 채우기 · 합친 칸 건너뛰기) · 새 줄 크기 = 옆 줄
+// 실행: node studio/tests/slide_cells_check.js
+const fs = require("fs"), path = require("path");
+const dir = path.join(__dirname, "..");
+const src = fs.readFileSync(path.join(dir, "studio.js"), "utf8");
+global.window = global;
+for (const f of ["render.js", "nexa-table.js", "nexa-clip.js"]) require(path.join(dir, f));
+const Render = global.Render, NexaTable = global.NexaTable;
+function cut(name) { const i = src.indexOf("function " + name + "("); if (i < 0) throw new Error("없음 " + name); let d = 0; const j = src.indexOf("{", i); for (let k = j; k < src.length; k++) { if (src[k] === "{") d++; else if (src[k] === "}") { d--; if (!d) return src.slice(i, k + 1); } } }
+const line = (key) => { const l = src.split("\n").find((x) => x.includes(key)); if (!l) throw new Error("없음 " + key); return l; };
+const a = src.indexOf("  const objRows = (el) =>"), b = src.indexOf("  function cellsClearStyle() {");
+const body = [
+  "const GRID = 8, SW = 1280, SH = 720; let toasts = []; const toast = (m) => { toasts.push(m); };",
+  "let snaps = 0; const snapshot = () => { snaps++; }, afterChange = () => {}, drawSel = () => {}, renderFtb = () => {}, renderProps = () => {};",
+  "const slide = () => SL, selEl = () => SL.elements.find((x) => x.id === S.sel) || null, textToTable = () => [], startCellEdit = () => {}, fitRows = () => {}, refitTables = () => {}, evenLines = () => {}, cellRowCol = () => {};",
+  "const elPortable = (els) => els.map((x) => ({ kind: 'table', rows: Render.tableGrid(x).cells.map((r) => r.map((c) => c.text)) })), elPlain = (x) => Render.tableGrid(x).cells.map((r) => r.map((c) => Render.plain(String(c.text))).join('\\t')).join('\\n');",
+  line("const clone = (o) =>"), line("const isTbl = (x) =>"), line("const rawText = (t) =>"),
+  src.slice(a, b), cut("tableInsert"), cut("shiftOverlays"),
+  "return { cellEl, cellsEl, cellsPart, cellsPasteBlock, cellsPastePart, blockOfEl, blockOfHtml, blockOfTsv, cellsClearText, setCells, tblDims, tableInsert, objRows, cellVal, get toasts() { return toasts; }, get snaps() { return snaps; } };",
+].join("\n");
+let fail = 0; const t = (n, c, d) => { console.log((c ? "PASS " : "FAIL ") + n + (c || d === undefined ? "" : " :: " + JSON.stringify(d))); if (!c) fail = 1; };
+const mk = () => {
+  const SL = { elements: [
+    { id: "t1", type: "table", x: 100, y: 100, w: 400, h: 160, rows: [["머리1", "머리2", "머리3", "머리4"], ["a1", "a2", "a3", "a4"], ["b1", "b2", "b3", "b4"], ["c1", "c2", "c3", "c4"]], colW: [1, 1, 1, 1], size: 16, cellFill: [[2, 1, "#FFEE00"]], merge: [[2, 2, 2, 2]] },
+    { id: "t2", type: "table-obj", x: 100, y: 300, w: 300, h: 90, cols: [{ w: 100 }, { w: 150 }, { w: 50 }], rows: [{ h: 30, cells: [{ v: "가", fill: "#2F4250", color: "#FFFFFF", bold: true }, "나", "다"] }, { h: 30, cells: ["라", { v: "마", align: "right" }, "바"] }, { h: 30, cells: ["사", "아", "자"] }], style: { header: false, size: 13, gridLines: true, color: "#1F1B1B", rule: "#ECE8E8" } },
+  ] };
+  const S = { sel: "t1", cell: null };
+  const F = new Function("Render", "NexaTable", "NexaClip", "SL", "S", "OBJ", body)(Render, NexaTable, global.NexaClip, SL, S, null);
+  return { SL, S, F };
+};
+const sel = (o, id, cells) => { o.S.sel = id; o.S.cell = { id, set: new Set(cells.map(([r, c]) => `${r},${c}`)), anchor: cells[0] }; };
+const el = (o, id) => o.SL.elements.find((x) => x.id === id);
+{ // 1) 렌더 표에서 2×2 칸 범위 → 그 범위만 든 표 객체
+  const o = mk(); sel(o, "t1", [[1, 0], [1, 1], [2, 0], [2, 1]]);
+  const x = o.F.cellsEl(el(o, "t1"));
+  t("범위 표 객체 - 2행 × 2열 · 자리 · 크기", x.type === "table-obj" && x.rows.length === 2 && x.cols.length === 2 && x.x === 100 && x.y === 140 && x.w === 200 && x.h === 80, x);
+  t("범위 표 객체 - 글 · 덧씌운 채움이 칸에", o.F.cellVal(x.rows[0].cells[0]) === "a1" && o.F.cellVal(x.rows[1].cells[1]) === "b2" && x.rows[1].cells[1].fill === "#FFEE00" && x.style.header === false, x.rows);
+  const p = o.F.cellsPart(false);
+  t("part - 종류 · 사본 · 글(TSV)", p.kind === "cells" && p.data.length === 1 && p.plain === "a1\ta2\nb1\tb2" && /칸 4개를 복사/.test(o.F.toasts[0]), [p.plain, o.F.toasts]);
+}
+{ // 2) 머리 행을 포함한 범위 - 머리 서식이 칸에 구워진다 · 합친 칸에 걸치면 범위가 넓어진다
+  const o = mk(); sel(o, "t1", [[0, 0], [0, 1]]);
+  const x = o.F.cellsEl(el(o, "t1")), c0 = x.rows[0].cells[0];
+  t("머리 행 칸 - 굵게 · 채움이 칸에(새 표는 머리 행 표시 없음)", typeof c0 === "object" && c0.bold === true && !!c0.fill && x.style.header === false, c0);
+  sel(o, "t1", [[2, 2]]);
+  const y = o.F.cellsEl(el(o, "t1"));
+  t("합친 칸(2×2)의 한 칸만 골라도 통째로 - 2행 × 2열 · span", y.rows.length === 2 && y.cols.length === 2 && JSON.stringify(y.rows[0].cells[0].span) === "[2,2]" && o.F.cellVal(y.rows[1].cells[1]) === "", y.rows);
+}
+{ // 3) 잘라내기 = 칸은 남고 글만 비움
+  const o = mk(); sel(o, "t1", [[1, 0], [1, 1]]);
+  const p = o.F.cellsPart(true); p.cut();
+  t("잘라내기 - 고른 칸 글만 비고 표는 그대로(4행 × 4열)", el(o, "t1").rows[1][0] === "" && el(o, "t1").rows[1][1] === "" && el(o, "t1").rows[1][2] === "a3" && el(o, "t1").rows.length === 4 && p.plain === "a1\ta2", el(o, "t1").rows);
+  const o2 = mk(); el(o2, "t1").locked = true; sel(o2, "t1", [[1, 0]]);
+  t("잠긴 표 - 잘라내기 막음 · 복사는 됨", o2.F.cellsPart(true).blocked === true && o2.F.cellsPart(false).kind === "cells");
+}
+{ // 4) 복사한 칸을 다른 표(표 객체)의 칸에 - 글 + 서식
+  const o = mk(); sel(o, "t2", [[0, 0], [0, 1], [1, 0], [1, 1]]);
+  const data = o.F.cellsPart(false).data;
+  sel(o, "t2", [[1, 1]]);
+  const ok = o.F.cellsPastePart(data), T = el(o, "t2"), R = o.F.objRows(T);
+  t("칸에 붙이기(표 객체) - 글이 (1,1) 부터", ok === true && o.F.cellVal(R[1].cells[1]) === "가" && o.F.cellVal(R[1].cells[2]) === "나" && o.F.cellVal(R[2].cells[1]) === "라" && o.F.cellVal(R[2].cells[2]) === "마", R.map((r) => r.cells.map(o.F.cellVal)));
+  t("칸에 붙이기 - 서식(채움 · 글자색 · 굵게 · 맞춤)이 따라옴 · 표 기본과 같은 색 · 크기는 적지 않음", R[1].cells[1].fill === "#2F4250" && R[1].cells[1].color === "#FFFFFF" && R[1].cells[1].bold === true && R[2].cells[2].align === "right" && R[1].cells[2].color === undefined && R[1].cells[2].size === undefined, [R[1].cells[1], R[1].cells[2], R[2].cells[2]]);
+  t("칸에 붙이기 - 실행 취소 한 단계 · 붙인 칸이 골라짐", o.F.snaps === 1 && o.S.cell.set.size === 4, [o.F.snaps, [...o.S.cell.set]]);
+  o.S.cell = null;
+  t("칸을 고른 중이 아니면 받지 않음(새 표로 붙는다)", o.F.cellsPastePart(data) === false);
+}
+{ // 5) 표가 모자라면 늘린다 - 행 · 열 · 새 줄 크기 = 옆 줄 · 높이도 늘어남
+  const o = mk(); sel(o, "t2", [[0, 0], [0, 1], [1, 0], [1, 1]]);
+  const data = o.F.cellsPart(false).data;
+  sel(o, "t2", [[2, 2]]);
+  o.F.cellsPastePart(data); const T = el(o, "t2"), R = o.F.objRows(T);
+  t("늘리기 - 4행 × 4열 · 새 행 높이 30 · 새 열 너비 50 · 요소 높이 120", R.length === 4 && T.cols.length === 4 && R[3].h === 30 && T.cols[3].w === 50 && T.h === 120 && o.F.cellVal(R[3].cells[3]) === "마", [R.length, T.cols, T.h]);
+  t("늘리기 - 알림", /늘렸습니다/.test(o.F.toasts[o.F.toasts.length - 1]), o.F.toasts);
+}
+{ // 6) 렌더 표의 칸에 서식 있는 칸을 붙이면 표 객체로 바뀜 · 글만(TSV)이면 그대로 렌더 표
+  const o = mk(); sel(o, "t2", [[0, 0]]);
+  const data = o.F.cellsPart(false).data;
+  sel(o, "t1", [[1, 0], [1, 1], [3, 0]]);
+  o.F.cellsPastePart(data); const T = el(o, "t1"), R = o.F.objRows(T);
+  t("한 칸짜리 = 고른 칸 전부에(서식째) · 렌더 표 → 표 객체", T.type === "table-obj" && [[1, 0], [1, 1], [3, 0]].every(([r, c]) => o.F.cellVal(R[r].cells[c]) === "가" && R[r].cells[c].fill === "#2F4250") && o.F.cellVal(R[1].cells[2]) === "a3", R.map((r) => r.cells.map(o.F.cellVal)));
+  const o2 = mk(); sel(o2, "t1", [[1, 1]]);
+  o2.F.cellsPasteBlock(o2.F.blockOfTsv("x\ty\nz\tw"));
+  t("탭 구분 글 = 글만 · 렌더 표 그대로 · 합친 칸에 가려진 자리는 건너뜀", el(o2, "t1").type === "table" && el(o2, "t1").rows[1][1] === "x" && el(o2, "t1").rows[1][2] === "y" && el(o2, "t1").rows[2][1] === "z" && el(o2, "t1").rows[2][2] === "w", el(o2, "t1").rows);
+}
+{ // 7) 밖에서 온 HTML 표(NexaClip.htmlTable 꼴)를 칸에 - 서식까지 · 표기 문자 무력화
+  const o = mk(); sel(o, "t2", [[0, 0]]);
+  const tb = { rows: [[{ t: "**별**", bg: "#C00000", c: "#FFFFFF", b: true, size: 9.8 }, { t: "x", al: "center" }], [{ t: "y" }, null]], colW: [10, 10], rowH: [10, 10], rule: null };
+  o.F.cellsPasteBlock(o.F.blockOfHtml(tb), ["fill", "color", "bold", "italic", "align", "valign", "size"]);
+  const R = o.F.objRows(el(o, "t2")), c = R[0].cells[0];
+  t("HTML 표 칸 - 채움 · 글자색 · 굵게 · 크기 px(13 = 표 기본이라 생략) · 가운데", c.fill === "#C00000" && c.color === "#FFFFFF" && c.bold === true && c.size === undefined && R[0].cells[1].align === "center" && Render.plain(c.v).includes("*"), [c, R[0].cells[1]]);
+  t("HTML 표 칸 - 원본에 없는 서식은 지워짐(맞춤 right → 없음) · 가려진 칸은 빈 글", R[1].cells[1].align === undefined && o.F.cellVal(R[1].cells[1]) === "" && o.F.cellVal(R[1].cells[0]) === "y", R[1].cells);
+}
+{ // 8) 행 · 열 넣기 - 새 줄 크기 = 옆 줄(렌더 표는 비율 그대로 1)
+  const o = mk(); const T1 = el(o, "t1"); T1.rowH = [1, 2, 1, 1];
+  o.F.tableInsert(T1, "r", 2); o.F.tableInsert(T1, "c", 0);
+  t("렌더 표 - 새 행 = 앞 행(2) · 맨 앞 열 = 뒷 열(1)", JSON.stringify(T1.rowH) === "[1,2,2,1,1]" && JSON.stringify(T1.colW) === "[1,1,1,1,1]" && T1.rows.length === 5 && T1.rows[0].length === 5, [T1.rowH, T1.colW]);
+}
+console.log(`RESULT ${fail ? "FAIL" : "PASS"}`); process.exit(fail);
