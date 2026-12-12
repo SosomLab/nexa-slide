@@ -59,6 +59,11 @@
   }
   /** 표 항목 → HTML 표. cells(칸 서식 { b, i, c, bg, al, size(pt) }) · colW · rowH(px) · spans([{ r, c, rs, cs }]) · rule(선 색)이 있으면 그 모양대로 -
    *  PowerPoint · Word · Excel 에 붙이면 채움 · 글자색 · 굵게 · 맞춤 · 열 너비가 남는다. 없으면 선만 있는 표 */
+  /** 글꼴 이름(영문 · 한글) → CSS 선언(없으면 "") - Office 는 font-family 를 영문에만 쓰고 한글은 mso-fareast-font-family 를 본다(없으면 한글이 테마 글꼴로 바뀐다). 이름의 따옴표 · 세미콜론 같은 문자는 뺀다 */
+  function famCss(name, ea) {
+    const tidy = (v) => String(v == null ? "" : v).replace(/["'<>;:{}\\]/g, "").trim().slice(0, 80), n = tidy(name), e = tidy(ea) || n; if (!n) return "";
+    return `font-family:'${n}';mso-ascii-font-family:'${n}';mso-fareast-font-family:'${e}';mso-bidi-font-family:'${n}'`;
+  }
   function tableHtml(it) {
     const rows = it.rows || [], m = Math.max(1, ...rows.map((r) => r.length)), pt = (px) => Math.round(px * 0.75 * 10) / 10;
     const hide = new Set(), spanAt = {};
@@ -71,7 +76,7 @@
       if (hide.has(i + ":" + j)) return "";
       const st = (it.cells && it.cells[i] && it.cells[i][j]) || {}, sp = spanAt[i + ":" + j];
       const w = cw ? cw.slice(j, j + (sp ? Math.max(1, sp.cs) : 1)).reduce((a, v) => a + v, 0) : 0;
-      const font = [st.size ? `font-size:${st.size}pt` : "", st.c ? `color:${st.c}` : "", st.b ? "font-weight:bold" : "", st.i ? "font-style:italic" : ""].filter(Boolean).join(";");
+      const font = [famCss(st.ff, st.ffe), st.size ? `font-size:${st.size}pt` : "", st.c ? `color:${st.c}` : "", st.b ? "font-weight:bold" : "", st.i ? "font-style:italic" : ""].filter(Boolean).join(";");
       const css = [`border:1px solid ${rule}`, "padding:3pt 6pt", w ? `width:${pt(w)}pt` : "", st.bg ? `background:${st.bg}` : "", st.va ? `vertical-align:${st.va}` : "", st.al && st.al !== "left" ? `text-align:${st.al}` : "", font].filter(Boolean).join(";");
       const text = esc(r[j] == null ? "" : r[j]).replace(/\n/g, '<br style="mso-data-placement:same-cell">');  // Excel 이 칸 안 줄바꿈을 행으로 쪼개지 않게
       return `<td${sp ? `${sp.rs > 1 ? ` rowspan="${sp.rs}"` : ""}${sp.cs > 1 ? ` colspan="${sp.cs}"` : ""}` : ""}${w ? ` width="${Math.round(w)}"` : ""}${st.bg ? ` bgcolor="${esc(st.bg)}"` : ""} style="${esc(css)}">${font ? `<span style="${esc(font)}">${text}</span>` : text}</td>`;
@@ -81,7 +86,7 @@
   /** 공용 모형 → text/html(다른 프로그램에 붙였을 때의 모양 - 표는 표 · 글은 문단 · 그림은 <img>) + 표식. id 가 붙여넣기에서 이 복사를 알아보는 열쇠다 */
   function html(id, list) {
     const paras = (t, st) => String(t).split("\n").map((ln) => `<p style="margin:0${st || ""}">${esc(ln) || "&nbsp;"}</p>`).join("");
-    const css = (it) => `${it.size ? `;font-size:${it.size}pt` : ""}${it.bold ? ";font-weight:bold" : ""}${it.color ? `;color:${esc(it.color)}` : ""}${it.align ? `;text-align:${esc(it.align)}` : ""}`;
+    const css = (it) => `${famCss(it.ff, it.ffe) ? ";" + famCss(it.ff, it.ffe) : ""}${it.size ? `;font-size:${it.size}pt` : ""}${it.bold ? ";font-weight:bold" : ""}${it.color ? `;color:${esc(it.color)}` : ""}${it.align ? `;text-align:${esc(it.align)}` : ""}`;
     const one = (it) => {
       if (it.kind === "table") return tableHtml(it);
       if (it.kind === "image") return it.url ? `<img src="${esc(it.url)}" width="${Math.round(it.w)}" height="${Math.round(it.h)}" alt="${esc(it.alt || "")}">` : "";
@@ -406,5 +411,5 @@
     if (d.png) { const t = new Date(), p2 = (n) => String(n).padStart(2, "0"); d.file = new root.File([d.png], `clip-${p2(t.getHours())}${p2(t.getMinutes())}${p2(t.getSeconds())}.png`, { type: "image/png" }); }
     return a.pasteAs(mode, d);
   }
-  root.NexaClip = { KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, draw, cropPng, wrap, writeWithPng, asText, htmlGrid, htmlTable, tsvGrid, readAll, choose, special, idOf, clean, cssColor, cssPx, cssDecl, tableHtml };
+  root.NexaClip = { KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, draw, cropPng, wrap, writeWithPng, asText, htmlGrid, htmlTable, tsvGrid, readAll, choose, special, idOf, clean, cssColor, cssPx, cssDecl, tableHtml, famCss };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -2339,7 +2339,9 @@
       const c = Render.color(v, "?"); return c === "?" ? null : c;
     };
     const out = [], absUrl = (src) => { try { return new URL((window.RENDER_BASE || "/") + src, location.href).href; } catch (e) { return ""; } };
-    const mark = (x) => ({ ...(x.size ? { size: Math.round(x.size * 0.75 * 2) / 2 } : {}), ...(boldOf(x) ? { bold: true } : {}), ...(x.color && hex(x.color) ? { color: hex(x.color) } : {}), ...(x.align ? { align: x.align } : {}) });
+    // 글꼴 역할 → 설치된 글꼴 이름(ff = 영문 · ffe = 한글이 다를 때만) - 다른 프로그램에 붙였을 때 같은 글꼴로 보이게
+    const ffOf = (role) => { try { const n = Render.fontNames(role); return n.latin ? { ff: n.latin, ...(n.ea && n.ea !== n.latin ? { ffe: n.ea } : {}) } : {}; } catch (e) { return {}; } };
+    const mark = (x) => ({ ...ffOf(x.font), ...(x.size ? { size: Math.round(x.size * 0.75 * 2) / 2 } : {}), ...(boldOf(x) ? { bold: true } : {}), ...(x.color && hex(x.color) ? { color: hex(x.color) } : {}), ...(x.align ? { align: x.align } : {}) });
     const walk = (x, ox, oy) => {
       if (x.type === "group") { for (const c of x.children || []) walk(c, ox + (+x.x || 0), oy + (+x.y || 0)); return; }
       if (isLine(x)) {
@@ -2355,14 +2357,14 @@
         out.push({ kind: "shape", ...base, shape: x.type === "ellipse" ? "ellipse" : x.type === "pill" || x.radius ? "round" : "rect", ...(f ? { fill: f } : {}),
           line: x.stroke && hex(x.stroke) ? { c: hex(x.stroke), w: Math.min(20, Math.max(0.5, (+x.strokeWidth || 1) * 0.75)) } : null, ...(t ? { text: t, ...mark(x) } : {}) });
       } else if (x.type === "text") out.push({ kind: "text", ...base, text: elPlain(x), ...mark(x) });
-      else if (["bullets", "code", "plan"].includes(x.type)) out.push({ kind: "text", ...base, text: elPlain(x), ...(x.size ? { size: Math.round(x.size * 0.75 * 2) / 2 } : {}) });
+      else if (["bullets", "code", "plan"].includes(x.type)) out.push({ kind: "text", ...base, text: elPlain(x), ...ffOf(x.type === "code" ? "mono" : x.font), ...(x.size ? { size: Math.round(x.size * 0.75 * 2) / 2 } : {}) });
       else if (["table", "table-obj", "plan-table"].includes(x.type)) {
         const item = { kind: "table", ...base, rows: clipRows(x) };
         try {  // 화면에 그리는 격자(Render.tableGrid - 칸마다 채움 · 글자색 · 굵게 · 맞춤 · 열 너비 · 행 높이 · 병합)를 같이 실어 다른 프로그램에 표로 붙을 때 모양이 남게 한다
           const g = Render.tableGrid(x);
           if (g && Array.isArray(g.cells) && g.cells.length && Array.isArray(g.colW) && g.cells.every((r) => r.length === g.colW.length)) {
             item.rows = g.cells.map((r) => r.map((cl) => Render.plain(String(cl.text == null ? "" : cl.text))));
-            item.cells = g.cells.map((r) => r.map((cl) => ({ ...(cl.bold ? { b: true } : {}), ...(cl.italic ? { i: true } : {}), ...(hex(cl.color) ? { c: hex(cl.color) } : {}), ...(hex(cl.fill) ? { bg: hex(cl.fill) } : {}),
+            item.cells = g.cells.map((r) => r.map((cl) => ({ ...(cl.bold ? { b: true } : {}), ...(cl.italic ? { i: true } : {}), ...(hex(cl.color) ? { c: hex(cl.color) } : {}), ...(hex(cl.fill) ? { bg: hex(cl.fill) } : {}), ...ffOf(cl.font),
               al: cl.align || "left", va: cl.valign || "middle", size: Math.round((+cl.size || +g.size || 16) * 0.75 * 10) / 10 })));
             item.colW = g.colW.slice(); if (Array.isArray(g.rowH) && g.rowH.length === g.cells.length) item.rowH = g.rowH.slice();
             if (Array.isArray(g.merge) && g.merge.length) item.spans = g.merge.map((mg) => ({ r: mg[0], c: mg[1], rs: mg[2], cs: mg[3] }));
