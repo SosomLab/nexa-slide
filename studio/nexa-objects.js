@@ -392,13 +392,9 @@
     /** 그림(PNG)도 같이 올린다 - 위의 글 · HTML 은 바로 올라가 있고, 그림이 준비되면(슬라이드는 서버가 찍어 1~3초) 같은 글 · HTML 에 image/png 를 더해 한 번 더 쓴다.
      *  사용자 입력(복사 키) 안에서 불러야 하고 https · localhost 에서만 된다. 그 사이 다른 것을 복사했으면 쓰지 않는다. 그림을 못 만들면 앞의 것이 그대로 남는다 */
     function pushPng(cl) {
-      const c = C(), nc = win.navigator && win.navigator.clipboard, CI = win.ClipboardItem;
-      if (!c || !c.pngOn || !c.pngOn() || !nc || !nc.write || !CI || !cl.portable) return;
-      const png = Promise.resolve().then(() => (o.png && !cl.cut ? o.png(cl.ids, cl) : null)).catch(() => null)  // 잘라낸 것은 화면에 없다 - 공용 모형으로 그린다
-        .then((b) => b || c.draw(cl.portable)).then((b) => { if (!b) throw new Error("그림 없음"); if (!CLIP || CLIP.id !== cl.id) throw new Error("그 사이 다른 것을 복사"); return b; });
-      const items = (p) => { const it = { "text/html": new win.Blob([clipHtml(cl)], { type: "text/html" }), "image/png": p }; if (cl.plain) it["text/plain"] = new win.Blob([cl.plain], { type: "text/plain" }); return it; };
-      const later = () => png.then((b) => nc.write([new CI(items(b))])).catch(() => {});  // ClipboardItem 이 Promise 를 받지 않는 브라우저 - 그림이 된 뒤에 쓴다
-      try { nc.write([new CI(items(png))]).catch(later); } catch (err) { later(); }
+      const c = C(); if (!c || !c.writeWithPng || !cl.portable) return;
+      c.writeWithPng({ html: clipHtml(cl), plain: cl.plain, alive: () => !!CLIP && CLIP.id === cl.id,
+        make: () => Promise.resolve().then(() => (o.png && !cl.cut ? o.png(cl.ids, cl) : null)).catch(() => null).then((b) => b || c.draw(cl.portable)) });  // 잘라낸 것은 화면에 없다 - 공용 모형으로 그린다
     }
     function onPaste(e) {
       const dt = e.clipboardData; if (!dt) return;

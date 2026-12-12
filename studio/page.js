@@ -1255,8 +1255,14 @@
       if (!S.csel || skip(e.target) || !e.clipboardData) return;
       const t = blockAt(S.csel.tid); if (!t) return;
       const grid = rangeGrid(t, S.csel.ids); if (!grid.length) return;
-      e.clipboardData.setData("text/plain", gridTsv(grid)); e.clipboardData.setData("text/html", gridHtml(grid));
+      const plain = gridTsv(grid), html = gridHtml(grid);
+      e.clipboardData.setData("text/plain", plain); e.clipboardData.setData("text/html", html);
       e.preventDefault(); e.stopPropagation();
+      // 그림도 같이(다른 프로그램에 그림으로 붙일 수 있게 - nexa-clip.js) - 표 모양을 간단히 그린다(칸 120 × 28px)
+      if (window.NexaClip && NexaClip.writeWithPng && grid.length * grid[0].length <= 3000) {
+        const rows = grid.map((r) => r.map((v) => String(v == null ? "" : v)));
+        NexaClip.writeWithPng({ html, plain, make: () => NexaClip.draw([{ kind: "table", x: 0, y: 0, w: Math.min(4000, rows[0].length * 120), h: Math.min(4000, rows.length * 28), rows }]) });
+      }
       if (cut) clearRangeText();
     };
     document.addEventListener("copy", copy(false), true); document.addEventListener("cut", copy(true), true);
