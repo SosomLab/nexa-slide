@@ -6,7 +6,7 @@
 형식(실측 2026-12-13 - 문서화되지 않음): OPC zip - clipboard/drawings/drawing1.xml(<a:graphic> 안에 PPTX 와 같은 <a:tbl>) +
 clipboard/theme/theme1.xml(<a:clipboardTheme>). 표 XML 은 PPTX 내보내기(export_pptx.do_table)가 만드는 것을 그대로 쓴다.
 
-서버(api_post_clip_native)가 하위 프로세스로 부른다 - export_pptx 의 전역 상태(글꼴 · 링크)와 python-pptx 를 서버 프로세스에 들이지 않는다.
+서버(api_post_clip_native)가 먼저 clipboard_has 로 '이 PC 에서 한 복사인가'를 확인한 뒤 하위 프로세스로 부른다 - export_pptx 의 전역 상태(글꼴 · 링크)와 python-pptx 를 서버 프로세스에 들이지 않는다.
 클립보드는 비우지 않는다: 브라우저가 올린 글 · HTML · 그림은 그대로 두고 형식 하나만 덧붙인다(그 HTML 에 이 복사의 표식이 남아 있을 때만).
 
     python clip_native.py <요청.json>            # { el, n, fontPreset, marker } → 클립보드에 덧붙임(marker = 클립보드의 HTML 에 있어야 하는 글 - 필수)
@@ -14,7 +14,6 @@ clipboard/theme/theme1.xml(<a:clipboardTheme>). 표 XML 은 PPTX 내보내기(ex
 출력(한 줄 JSON): { ok, bytes } 또는 { ok: false, why: platform | pptx | type | gone | busy | error, detail }
 """
 import copy, io, json, os, sys, zipfile
-from urllib.parse import urlparse
 
 FORMAT = "Art::Table ClipFormat"
 A = "http://schemas.openxmlformats.org/drawingml/2006/main"
@@ -29,30 +28,6 @@ DRAW_RELS = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relation
 CLR_MAP = dict(bg1="lt1", tx1="dk1", bg2="lt2", tx2="dk2", accent1="accent1", accent2="accent2", accent3="accent3", accent4="accent4",
                accent5="accent5", accent6="accent6", hlink="hlink", folHlink="folHlink")
 TABLE_TYPES = ("table", "table-obj")   # plan-table 은 표 옆에 도형(콜아웃)이 붙어 표 하나로 옮길 수 없다
-
-
-def local_request(get, via_hub, peer):
-    """이 PC 의 브라우저에서 온 요청인가 - get(이름) = 요청 헤더 · via_hub = 허브 중계를 거쳤다(허브 키 확인됨) · peer = 이 서버에 연결한 쪽 주소.
-    주소 줄이 루프백(허브 중계면 허브가 받은 Host = X-Forwarded-Host)이고, 연결한 쪽도 루프백(허브 중계면 허브가 적은 X-Nexa-Peer - 밖에서 온 X-Nexa-* 는 허브가 버린다)이고,
-    터널 · 프록시 흔적이 없고, Origin 도 루프백이어야 한다(Origin 없는 요청 = 브라우저가 아니다 - 거절).
-    같은 PC 의 다른 프로그램은 가를 수 없다(그것은 클립보드를 직접 쓸 수 있다)."""
-    if any(get(k) for k in ("Cf-Ray", "Cf-Connecting-IP", "X-Forwarded-For", "Forwarded", "X-Real-Ip")):
-        return False
-
-    def loop(netloc):
-        try:
-            return (urlparse("//" + netloc).hostname or "").lower() in ("127.0.0.1", "localhost", "::1")
-        except ValueError:
-            return False
-    if via_hub:
-        peer = get("X-Nexa-Peer") or ""
-    host = (get("X-Forwarded-Host") if via_hub else get("Host")) or ""
-    org = get("Origin") or ""
-    try:
-        org_host = urlparse(org).netloc if org and org != "null" else ""
-    except ValueError:
-        org_host = ""
-    return peer in ("127.0.0.1", "::1") and loop(host) and bool(org_host) and loop(org_host)
 
 
 def table_package(el, page=1, font_preset=None):
@@ -111,8 +86,8 @@ def clipboard_add(name, data, marker=None, tries=12):
     k.GlobalUnlock.argtypes = [wintypes.HGLOBAL]
     k.GlobalSize.argtypes = [wintypes.HGLOBAL]; k.GlobalSize.restype = ctypes.c_size_t
     k.GlobalFree.argtypes = [wintypes.HGLOBAL]
-    fmt = u.RegisterClipboardFormatW(name)
-    if not fmt:
+    fmt = u.RegisterClipboardFormatW(name) if data is not None else 0
+    if data is not None and not fmt:
         return "busy"
     for _ in range(tries):   # 다른 프로그램(브라우저)이 잠깐 열어 두고 있을 수 있다
         if u.OpenClipboard(None):
@@ -131,6 +106,8 @@ def clipboard_add(name, data, marker=None, tries=12):
                     k.GlobalUnlock(h)
             if marker.encode("utf-8") not in html:
                 return "gone"
+        if data is None:   # 확인만(clipboard_has)
+            return "ok"
         h = k.GlobalAlloc(0x0002, len(data))   # GMEM_MOVEABLE
         if not h:
             return "busy"
@@ -143,6 +120,14 @@ def clipboard_add(name, data, marker=None, tries=12):
         return "ok"
     finally:
         u.CloseClipboard()
+
+
+def clipboard_has(marker):
+    """이 PC 의 클립보드 HTML 에 그 글(복사의 표식)이 지금 있는가 → True | False | None(알 수 없음 - Windows 가 아니거나 클립보드가 잠김). 읽기만 한다.
+    서버가 '이 복사는 이 PC 의 브라우저에서 한 것인가'를 가르는 데 쓴다 - 표식(id)은 복사할 때마다 새로 뽑는 난수라, 이 PC 의 클립보드에 그것이 있으면
+    그 복사를 한 브라우저가 이 PC 에 있다(주소 줄이 127.0.0.1 이든 터널 · 공개 주소든). 다른 기기에서 편집하는 사람의 복사는 여기에 없다."""
+    r = clipboard_add(None, None, marker) if marker else "gone"
+    return True if r == "ok" else False if r == "gone" else None
 
 
 def main(argv):

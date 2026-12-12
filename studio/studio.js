@@ -2500,16 +2500,17 @@
     } catch (e) { return null; }
   }
   /** 표 하나(통째 또는 고른 칸)를 복사했으면 이 PC 의 클립보드에 PowerPoint 고유 표 형식도 올린다 - PowerPoint 는 HTML 표를 그냥 붙이면(대상 스타일) 채움 · 글자색을 버리는데,
-   *  이 형식이 있으면 Ctrl+V 로 서식 있는 표가 붙는다. 서버가 한다(/api/clip-native · 이 PC 의 브라우저에서 편집할 때만 - 아니면 403 을 받고 그 뒤로 부르지 않는다).
+   *  이 형식이 있으면 Ctrl+V 로 서식 있는 표가 붙는다. 서버가 한다(/api/clip-native) - 서버 PC 의 브라우저에서 편집할 때만 뜻이 있다(다른 기기에서는 서버가 409 로 답한다 -
+   *  한 번도 된 적이 없으면 그 뒤로 부르지 않는다. 꺼져 있거나 Windows 가 아니면 403 · 501).
    *  클립보드를 비우지 않고 덧붙이며, 서버가 클립보드의 표식(cl.id)을 보고 그 사이 다른 것을 복사했으면 쓰지 않는다 */
-  let nativeOff = false;
+  let nativeOff = false, nativeOk = false;
   function elNative(cl, alive) {
     const C = window.NexaClip;
     if (nativeOff || !C || !C.nativeOn || !C.nativeOn() || !cl || !Array.isArray(cl.data) || cl.data.length !== 1 || (alive && !alive())) return;
     const el = cl.data[0], s = slide(); if (!el || (el.type !== "table" && el.type !== "table-obj")) return;
     fetch(BASE + "/api/clip-native", { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ deck: S.id, n: S.cur + 1, el, marker: cl.id, fontPreset: (s && s.fontPreset) || (S.deck && S.deck.fontPreset) || "" }) })
-      .then((r) => { if (r.status === 403 || r.status === 404 || r.status === 501) nativeOff = true; }).catch(() => {});
+      .then((r) => { if (r.ok) nativeOk = true; else if (r.status === 403 || r.status === 404 || r.status === 501 || (r.status === 409 && !nativeOk)) nativeOff = true; }).catch(() => {});
   }
   /** 다른 화면(페이지 · 시트)에서 복사한 개체(공용 모형)를 이 슬라이드에 - 슬라이드 가운데에(크면 줄여서) · 거듭 붙이면 16px 씩 어긋나게 → 새 id 들 */
   function addPortable(list, n) {

@@ -20,7 +20,11 @@
   "use strict";
   const KEY = "nexa-clip", PX_MM = 25.4 / 96, PT_PX = 96 / 72;
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-  const newId = () => Math.random().toString(36).slice(2, 10).padEnd(6, "0");
+  // 복사의 표식 - 서버가 '이 PC 의 클립보드에 이 표식이 있는가'로 복사한 곳을 가르므로(clip_native.clipboard_has) 짐작할 수 없는 난수로 뽑는다
+  const newId = () => {
+    try { const a = new Uint32Array(2); root.crypto.getRandomValues(a); return (a[0].toString(36) + a[1].toString(36)).slice(0, 10).padEnd(6, "0"); }
+    catch (e) { return Math.random().toString(36).slice(2, 10).padEnd(6, "0"); }
+  };
   const WS = () => { try { return (root.location.pathname.match(/^\/w\/[^/]+/) || [""])[0]; } catch (e) { return ""; } };  // 작업 공간(허브 중계 주소의 /w/<id> · 직접 열면 빈 글)
 
   /** 복사한 것을 보관한다 - rec = { id, kind(복사한 화면: slide | page | sheet), ws, data(그 화면의 원본 사본), portable, plain, t } */

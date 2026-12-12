@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PowerPoint 고유 클립보드 형식(clip_native.py) - 패키지 꼴 · 이 PC 의 브라우저 판정 · 표식이 없으면 쓰지 않음.
+"""PowerPoint 고유 클립보드 형식(clip_native.py) - 패키지 꼴 · 이 PC 에서 한 복사인가(클립보드의 표식) · 표식이 없으면 쓰지 않음.
 클립보드에는 쓰지 않는다(읽기만 - 표식이 없어 덧붙이지 않는 길) · PowerPoint 를 띄우지 않는다. 실제 붙여넣기는 사람이 확인한다.
 실행: python studio/tests/clip_native_check.py
 """
@@ -22,24 +22,10 @@ def t(name, ok, detail=None):
         fail = 1
 
 
-# ---- 이 PC 의 브라우저에서 온 요청인가
-def req(via_hub=False, peer="127.0.0.1", **h):
-    hd = {k.replace("_", "-").lower(): v for k, v in h.items()}
-    return clip_native.local_request(lambda k: hd.get(k.lower()), via_hub, peer)
-
-
-t("직접 접속 - 루프백 주소 + 루프백 Origin", req(Host="127.0.0.1:5605", Origin="http://127.0.0.1:5605") and req(Host="localhost:5605", Origin="http://localhost:5605") and req(peer="::1", Host="[::1]:5605", Origin="http://[::1]:5605"))
-t("Origin 없음(브라우저가 아니다) · null = 거절", not req(Host="127.0.0.1:5605") and not req(Host="127.0.0.1:5605", Origin="null"))
-t("다른 사이트의 Origin = 거절", not req(Host="127.0.0.1:5605", Origin="https://evil.example") and not req(Host="127.0.0.1:5605", Origin="http://127.0.0.1.evil.example"))
-t("다른 기기에서 연결(주소가 루프백이 아님) = 거절", not req(peer="192.168.0.7", Host="127.0.0.1:5605", Origin="http://127.0.0.1:5605"))
-t("공개 주소 · 내부망 주소로 연 화면 = 거절", not req(Host="slide.example.com", Origin="https://slide.example.com") and not req(Host="192.168.0.5:5605", Origin="http://192.168.0.5:5605"))
-t("터널 · 프록시 흔적 = 거절", not req(Host="127.0.0.1:5605", Origin="http://127.0.0.1:5605", Cf_Ray="abc") and not req(Host="127.0.0.1:5605", Origin="http://127.0.0.1:5605", X_Forwarded_For="1.2.3.4")
-  and not req(Host="127.0.0.1:5605", Origin="http://127.0.0.1:5605", Cf_Connecting_IP="1.2.3.4"))
-t("허브 중계 - 허브가 받은 Host · 허브에 연결한 쪽이 모두 루프백", req(via_hub=True, Host="127.0.0.1:5605", X_Forwarded_Host="localhost:5599", X_Nexa_Peer="127.0.0.1", Origin="http://localhost:5599"))
-t("허브 중계 - 허브에 다른 기기가 연결 = 거절(이 서버에 연결한 쪽은 늘 허브다)", not req(via_hub=True, Host="127.0.0.1:5605", X_Forwarded_Host="localhost:5599", X_Nexa_Peer="192.168.0.7", Origin="http://localhost:5599"))
-t("허브 중계 - 연결한 쪽 표시가 없음(옛 허브) = 거절", not req(via_hub=True, Host="127.0.0.1:5605", X_Forwarded_Host="localhost:5599", Origin="http://localhost:5599"))
-t("허브 중계 - 허브가 공개 주소로 받음 = 거절", not req(via_hub=True, Host="127.0.0.1:5605", X_Forwarded_Host="slide.example.com", X_Nexa_Peer="127.0.0.1", Origin="https://slide.example.com"))
-t("허브 중계가 아니면 X-Forwarded-Host · X-Nexa-Peer 를 믿지 않음", not req(peer="192.168.0.7", Host="192.168.0.5:5605", X_Forwarded_Host="localhost:5599", X_Nexa_Peer="127.0.0.1", Origin="http://localhost:5599"))
+# ---- 이 PC 에서 한 복사인가 = 클립보드 HTML 에 그 표식이 있는가(읽기만)
+has = clip_native.clipboard_has('data-nexa-clip="' + uuid.uuid4().hex + '"')
+t("아무도 복사한 적 없는 표식 = 없음(Windows) · 다른 OS = 알 수 없음", has in ((False, None) if os.name == "nt" else (None,)), has)
+t("빈 표식 = 없음", clip_native.clipboard_has("") is False)
 
 # ---- 패키지(하위 프로세스 - 서버가 부르는 길 그대로 · --out 이라 클립보드를 건드리지 않는다)
 EL = {"id": "t1", "type": "table-obj", "x": 64, "y": 200, "w": 600, "h": 144, "cols": [{"w": 200}, {"w": 400}],
