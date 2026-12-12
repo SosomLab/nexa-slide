@@ -131,15 +131,26 @@
     if (sw) g.stroke();
     if (it.text) drawText(g, it, x, y, w, h, { ...o, align: it.align || "center", middle: true });
   }
+  /** 표 - rows 만 있으면 같은 너비 · 높이의 칸에 첫 행을 머리처럼. colW · rowH(px) 와 cells[행][열] = { b, i, c, bg, al, size(pt) } 를 주면 그 모양대로(시트 셀 범위) */
   function drawTable(g, it, o) {
     const rows = it.rows || [], n = rows.length, m = Math.max(1, ...rows.map((r) => r.length)); if (!n) return;
-    const cw = it.w / m, rh = it.h / n, size = Math.max(6, Math.min(o.size, (rh * 0.5) / PT_PX));
+    const sum = (a) => a.reduce((s, v) => s + v, 0), plainLook = !it.cells;
+    const cws = Array.isArray(it.colW) && it.colW.length === m && sum(it.colW) > 0 ? it.colW.map((v) => (v * it.w) / sum(it.colW)) : Array(m).fill(it.w / m);
+    const rhs = Array.isArray(it.rowH) && it.rowH.length === n && sum(it.rowH) > 0 ? it.rowH.map((v) => (v * it.h) / sum(it.rowH)) : Array(n).fill(it.h / n);
+    const xs = [it.x], ys = [it.y]; for (const v of cws) xs.push(xs[xs.length - 1] + v); for (const v of rhs) ys.push(ys[ys.length - 1] + v);
     g.fillStyle = "#ffffff"; g.fillRect(it.x, it.y, it.w, it.h);
-    g.fillStyle = "#f0f0f0"; g.fillRect(it.x, it.y, it.w, rh);  // 첫 행 = 머리
-    g.strokeStyle = "#999999"; g.lineWidth = 1; g.setLineDash([]);
-    for (let r = 0; r <= n; r++) { g.beginPath(); g.moveTo(it.x, it.y + r * rh); g.lineTo(it.x + it.w, it.y + r * rh); g.stroke(); }
-    for (let k = 0; k <= m; k++) { g.beginPath(); g.moveTo(it.x + k * cw, it.y); g.lineTo(it.x + k * cw, it.y + it.h); g.stroke(); }
-    rows.forEach((row, r) => row.forEach((cell, k) => { g.save(); g.beginPath(); g.rect(it.x + k * cw, it.y + r * rh, cw, rh); g.clip(); drawText(g, { text: String(cell == null ? "" : cell), size, bold: r === 0 }, it.x + k * cw, it.y + r * rh, cw, rh, { ...o, size, middle: true }); g.restore(); }));
+    if (plainLook) { g.fillStyle = "#f0f0f0"; g.fillRect(it.x, it.y, it.w, rhs[0]); }  // 첫 행 = 머리
+    rows.forEach((row, r) => row.forEach((cell, k) => {
+      const st = (it.cells && it.cells[r] && it.cells[r][k]) || {}, w = cws[k], h = rhs[r]; if (w < 1 || h < 1) return;
+      if (st.bg) { g.fillStyle = st.bg; g.fillRect(xs[k], ys[r], w, h); }
+      const size = Math.max(6, Math.min(st.size || o.size, (h * 0.62) / PT_PX));
+      g.save(); g.beginPath(); g.rect(xs[k], ys[r], w, h); g.clip();
+      drawText(g, { text: String(cell == null ? "" : cell), size, bold: plainLook ? r === 0 : !!st.b, color: st.c, align: st.al }, xs[k], ys[r], w, h, { ...o, size, pad: 4, middle: true });
+      g.restore();
+    }));
+    g.strokeStyle = plainLook ? "#999999" : "#c8c8c8"; g.lineWidth = 1; g.setLineDash([]);
+    for (const y of ys) { g.beginPath(); g.moveTo(it.x, y); g.lineTo(it.x + it.w, y); g.stroke(); }
+    for (const x of xs) { g.beginPath(); g.moveTo(x, it.y); g.lineTo(x, it.y + it.h); g.stroke(); }
   }
   /** 공용 모형을 canvas 에 그려 PNG 로(투명 바탕 · 2배) - 그림 · 도형 · 글 · 표. 화면 렌더를 찍은 그림이 없을 때(페이지 · 시트 개체 · 서버에 Chrome 이 없음 · 잘라내기)의 그림이다.
    *  other(차트 · 아이콘 …)는 그리지 않는다 → Promise<Blob | null> */
@@ -161,6 +172,20 @@
       g.restore();
     }
     return toBlob(cv);
+  }
+  let pngSeq = 0;
+  /** 글 · HTML 을 이미 올린 복사에 그림(image/png)을 더한다 - 같은 글 · HTML + 그림을 ClipboardItem 으로 한 번 더 쓴다. 사용자 입력(복사 키) 안에서 불러야 하고 https · localhost 에서만 된다.
+   *  a = { html, plain, make() → Promise<Blob | null>, alive?() } - 그림을 못 만들었거나 그 사이 다른 것을 복사했으면(alive 가 false · 더 새 호출이 있음) 쓰지 않아 앞의 것이 그대로 남는다 → 시도했는가 */
+  function writeWithPng(a) {
+    const nc = root.navigator && root.navigator.clipboard, CI = root.ClipboardItem;
+    if (!pngOn() || !nc || !nc.write || !CI || !root.Blob) return false;
+    const seq = ++pngSeq;
+    const png = Promise.resolve().then(a.make).then((b) => { if (!b) throw new Error("그림 없음"); if (seq !== pngSeq || (a.alive && !a.alive())) throw new Error("그 사이 다른 것을 복사"); return b; });
+    png.catch(() => {});  // 아래 두 길이 각각 받는다 - 처리 안 된 거절 경고를 내지 않게
+    const items = (p) => { const it = { "text/html": new root.Blob([a.html || ""], { type: "text/html" }), "image/png": p }; if (a.plain) it["text/plain"] = new root.Blob([a.plain], { type: "text/plain" }); return it; };
+    const later = () => png.then((b) => nc.write([new CI(items(b))])).catch(() => {});  // ClipboardItem 이 Promise 를 받지 않는 브라우저 - 그림이 된 뒤에 쓴다
+    try { nc.write([new CI(items(png))]).catch(later); } catch (err) { later(); }
+    return true;
   }
   /** PNG(blob)에서 왼쪽 위 w × h(px)만 잘라낸다 - 서버가 찍은 화면(창 크기)에서 개체 상자만 남길 때 → Promise<Blob | null> */
   async function cropPng(blob, w, h) {
@@ -267,5 +292,5 @@
     if (d.png) { const t = new Date(), p2 = (n) => String(n).padStart(2, "0"); d.file = new root.File([d.png], `clip-${p2(t.getHours())}${p2(t.getMinutes())}${p2(t.getSeconds())}.png`, { type: "image/png" }); }
     return a.pasteAs(mode, d);
   }
-  root.NexaClip = { KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, draw, cropPng, wrap, asText, htmlGrid, tsvGrid, readAll, choose, special };
+  root.NexaClip = { KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, draw, cropPng, wrap, writeWithPng, asText, htmlGrid, tsvGrid, readAll, choose, special };
 })(typeof window !== "undefined" ? window : globalThis);

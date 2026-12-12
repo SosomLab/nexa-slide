@@ -1831,6 +1831,23 @@
     return S.clip.tsv;
   }
   /** 고른 범위 → HTML 표(엑셀·워드에 붙이면 서식이 따라간다) - 굵게·기울임·밑줄·취소선·글자색·채우기·맞춤·크기·병합 */
+  /** 고른 범위 → 그림으로 그릴 표(nexa-clip.js 공용 모형의 table - 열 너비 · 행 높이 · 칸 서식 그대로). 너무 크면(3000칸 · 4000px 넘음) null */
+  function rangeItem() {
+    const sh = sheet(), g = S.sel, nr = g.r2 - g.r1 + 1, nc = g.c2 - g.c1 + 1; if (nr * nc > 3000 || !G.colX.length) return null;
+    const colW = [], rowH = [], rows = [], cells = [];
+    for (let c = g.c1; c <= g.c2; c++) colW.push(Math.max(0, (G.colX[c + 1] || 0) - (G.colX[c] || 0)));
+    for (let r = g.r1; r <= g.r2; r++) rowH.push(Math.max(0, (G.rowY[r + 1] || 0) - (G.rowY[r] || 0)));
+    const w = colW.reduce((a, v) => a + v, 0), h = rowH.reduce((a, v) => a + v, 0); if (w < 1 || h < 1 || w > 4000 || h > 4000) return null;
+    for (let r = g.r1; r <= g.r2; r++) {
+      const row = [], sts = [];
+      for (let c = g.c1; c <= g.c2; c++) {
+        const o = effCell(sh.cells[key(r, c)]);
+        row.push(String(display(o))); sts.push({ ...(o.b ? { b: true } : {}), ...(o.color ? { c: o.color } : {}), ...(o.fill ? { bg: o.fill } : {}), al: o.align || (typeof o.v === "number" ? "right" : "left"), ...(o.size ? { size: +o.size } : {}) });
+      }
+      rows.push(row); cells.push(sts);
+    }
+    return { kind: "table", x: 0, y: 0, w, h, rows, colW, rowH, cells };
+  }
   function copyHtml() {
     const sh = sheet(), g = S.sel, ms = merges(sh), skip = new Set(), out = ["<table style=\"border-collapse:collapse\">"];
     for (let r = g.r1; r <= g.r2; r++) {
@@ -2509,8 +2526,14 @@
     ed.addEventListener("blur", (e) => { if (S.edit && e.relatedTarget !== $("#fxIn")) endEdit(true); });  // 다른 곳을 누르면 입력을 넣는다(수식 줄로 옮길 때만 이어서)
     ed.addEventListener("compositionstart", () => { if (!S.edit) { S.edit = { r: S.cur.r, c: S.cur.c, mode: "enter", orig: rawText(sheet(), key(S.cur.r, S.cur.c)) }; ed.classList.add("on"); placeEditor(); } });
     $("#addRows").onclick = () => addRows(20);
-    document.addEventListener("copy", (e) => { if (document.activeElement !== ed || S.edit) return; e.preventDefault(); e.clipboardData.setData("text/plain", copyRange(false)); e.clipboardData.setData("text/html", copyHtml()); });  // HTML - 엑셀에 붙이면 서식도
-    document.addEventListener("cut", (e) => { if (document.activeElement !== ed || S.edit) return; e.preventDefault(); e.clipboardData.setData("text/plain", copyRange(true)); e.clipboardData.setData("text/html", copyHtml()); });
+    // 셀 복사 - 글(탭 구분) + HTML(엑셀에 붙이면 서식도) + 그림(엑셀처럼 범위의 모양을 그림으로도 - 다른 프로그램에 그림으로 붙일 수 있다 · nexa-clip.js)
+    const copyCells = (cut) => (e) => {
+      if (document.activeElement !== ed || S.edit) return; e.preventDefault();
+      const item = cut ? null : rangeItem(), html = copyHtml(), plain = copyRange(cut);  // 잘라내면 범위가 비므로 그림은 올리지 않는다
+      e.clipboardData.setData("text/plain", plain); e.clipboardData.setData("text/html", html);
+      if (item && window.NexaClip && NexaClip.writeWithPng) NexaClip.writeWithPng({ html, plain, make: () => NexaClip.draw([item]) });
+    };
+    document.addEventListener("copy", copyCells(false)); document.addEventListener("cut", copyCells(true));
     document.addEventListener("paste", (e) => {
       if (document.activeElement !== ed || S.edit) return; e.preventDefault();
       const t = e.clipboardData.getData("text/plain"), imgs = [...(e.clipboardData.files || [])].filter((f) => /^image\//.test(f.type));
