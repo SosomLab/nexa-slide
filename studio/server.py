@@ -129,6 +129,8 @@ WS_ENGINE = None  # 엔진 개발 세션 관리자(허브에서만 - wsession.En
 HISTORY_KEEP = ledger.HISTORY_KEEP
 RENDER_LOCK = threading.Lock()
 CLIP_LOCK = threading.Lock()  # 개체 복사용 그림(/api/clip-png) - 헤드리스 Chrome 을 한 번에 하나만 띄운다
+CLIP_NATIVE_LOCK = threading.Lock()  # PowerPoint 고유 형식(/api/clip-native) - 이 PC 의 클립보드를 한 번에 한 요청만 연다
+CLIP_NATIVE_LAST = {}  # 마지막으로 만든 패키지 {key, format, data} - 한 복사에 두 번 불린다(복사 직후 · 그림 쓰기 뒤) → 둘째는 다시 만들지 않고 덧붙이기만
 WRITE_LOCK = threading.Lock()
 REQ_IO = threading.Lock()  # 요청 파일(<덱>.requests.json)을 여닫는 짧은 구간만 - 이 서버 안의 읽기(GET · 묶음 감시)와 바꿔 쓰기(os.replace)가 겹쳐 Windows PermissionError(→ 500)가 나지 않게. 잡는 순서는 WRITE_LOCK → REQ_IO
 PREVIEW_LOCK = threading.Lock()
@@ -2900,6 +2902,93 @@ class H(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(data)
+
+    def api_post_clip_native(self, _, q):
+        """요소 복사에 PowerPoint 고유 형식을 덧붙인다 - {deck, n(장 번호 1부터), els[복사한 요소들], marker(그 복사의 id), fontPreset?} → {ok, format}.
+        브라우저는 글 · HTML · 그림만 올릴 수 있고 PowerPoint 는 HTML 을 글 상자 하나로(표는 채움 · 글자색을 버리고) 붙인다 - 이 서버가 이 PC 의 클립보드에
+        PowerPoint 가 자기 것을 복사할 때 쓰는 형식을 더해 두면 그냥 Ctrl+V 로 도형은 도형으로, 표는 서식 있는 표로 붙는다.
+        패키지는 하위 프로세스(clip_native.py --out - python-pptx 를 서버에 들이지 않는다)가 만들고, 클립보드에는 이 서버가 덧붙인다(ctypes). 한 복사에 두 번 불리므로
+        (복사 직후 · 브라우저가 그림을 더해 클립보드를 다시 쓴 뒤) 마지막 패키지를 기억해 둘째는 덧붙이기만 한다.
+        표 하나 = 표 형식(Art::Table) · 그 밖(도형 · 글 상자 · 선 · 그림 · 묶음 · 여러 개) = 도형 형식(Art::GVML). 차트는 옮기지 않는다.
+        이 PC 의 브라우저에서 한 복사만 받는다 - 주소(127.0.0.1 · 터널 · 공개 주소)로는 가를 수 없어, 이 PC 의 클립보드 HTML 에 그 복사의 표식(복사마다 새 난수)이
+        지금 있는지로 가른다(clip_native.clipboard_has · 읽기만). 다른 기기에서 편집하는 사람의 복사는 여기에 없으므로 {ok: false, reason: "gone"} - 화면은 한 번도 된 적이 없으면 그 뒤로 부르지 않는다.
+        클립보드는 비우지 않고 덧붙이며, 쓰기 직전에 표식을 한 번 더 본다(그 사이 다른 것을 복사했으면 gone).
+        Windows 가 아니거나 python-pptx 가 없으면 {ok: false, off: true} · 끄기 = 작업 공간 nexa-slide.json 의 nativeClipboard: false(같은 답). 입력이 틀리면 400 · 만들다 실패하면 500."""
+        import tmpfiles
+        if HUB:
+            return self.err(404, "작업 공간 서버에서")
+        # 안 되는 것이 정상인 경우(다른 기기에서 편집 · Windows 아님 · 꺼짐 · 그 사이 다른 복사)는 오류가 아니라 200 {ok: false, reason} - 브라우저 콘솔에 오류를 남기지 않는다.
+        # off = 이 서버에서는 앞으로도 안 된다(화면이 더 부르지 않는다)
+        if os.name != "nt":
+            return self.send_json({"ok": False, "reason": "platform", "off": True})
+        if CONFIG.get("nativeClipboard") is False:
+            return self.send_json({"ok": False, "reason": "disabled", "off": True})
+        if int(self.headers.get("Content-Length") or 0) > 4 * 1024 * 1024:
+            return self.err(413, "복사한 것이 너무 크다")
+        b = self.body_json()
+        if not isinstance(b, dict):
+            return self.err(400, "본문은 JSON 객체")
+        i = str(b.get("deck") or "")
+        if not safe_id(i) or not deck_path(i).exists():
+            return self.err(404, "덱 없음")
+        els, marker, preset = b.get("els"), b.get("marker") if isinstance(b.get("marker"), str) else "", b.get("fontPreset")
+        if not isinstance(els, list) or not 1 <= len(els) <= 300 or not all(isinstance(e, dict) and isinstance(e.get("type"), str) for e in els) or not re.fullmatch(r"[a-z0-9]{6,12}", marker):
+            return self.err(400, "els(요소들) · marker 가 필요하다")
+        import hashlib
+        import clip_native
+        try:
+            n = max(1, int(b.get("n") or 1))
+        except (TypeError, ValueError):
+            n = 1
+        if not (isinstance(preset, str) and 0 < len(preset) <= 80):
+            try:
+                preset = (load_deck(i) or {}).get("fontPreset")
+            except Exception:  # noqa: BLE001
+                preset = None
+        mark = f'data-nexa-clip="{marker}"'
+        key = marker + ":" + hashlib.sha1(json.dumps([els, n, preset], ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()
+        # 클립보드는 한 번에 한 요청만 연다 - 여러 요청이 번갈아 열어 이 PC 사용자의 복사 · 붙여넣기를 막지 않게. 같은 복사의 둘째 요청은 첫 요청(패키지 만들기 약 1초)을 기다린다
+        if not CLIP_NATIVE_LOCK.acquire(timeout=8):
+            return self.send_json({"ok": False, "reason": "busy"})
+        try:
+            has = clip_native.clipboard_has(mark)
+            if has is not True:  # 패키지를 만들기 전에 - 다른 기기의 복사 · 지나간 복사는 여기서 끝난다
+                return self.send_json({"ok": False, "reason": "gone" if has is False else "busy"})
+            if CLIP_NATIVE_LAST.get("key") == key:
+                name, data = CLIP_NATIVE_LAST["format"], CLIP_NATIVE_LAST["data"]
+            else:
+                with tmpfiles.temp_dir("clipn") as d:
+                    req, out = d / "req.json", d / "out.bin"
+                    req.write_text(json.dumps({"els": els, "n": n, "fontPreset": preset}, ensure_ascii=False), encoding="utf-8")
+                    try:
+                        code, log = run([sys.executable, str(STUDIO / "clip_native.py"), str(req), "--out", str(out)], 30)
+                    except subprocess.TimeoutExpired:
+                        return self.err(504, "너무 오래 걸렸다")
+                    r = {}
+                    for line in reversed(log.splitlines()):  # 결과 = '{"ok"' 로 시작하는 마지막 줄(내보내기의 안내 줄 · 경고가 앞뒤에 섞일 수 있다)
+                        if line.startswith('{"ok"'):
+                            try:
+                                r = json.loads(line)
+                            except ValueError:
+                                r = {}
+                            break
+                    data = out.read_bytes() if r.get("ok") and out.exists() else None
+                if not data:
+                    why = r.get("why") or "error"
+                    if why == "type":  # 옮길 요소가 없음(차트뿐)
+                        return self.send_json({"ok": False, "reason": why})
+                    if why in ("platform", "pptx"):
+                        return self.send_json({"ok": False, "reason": why, "off": True})
+                    return self.err(500, str(r.get("detail") or log[-200:] or why))
+                name = str(r.get("format") or clip_native.FORMAT)
+                CLIP_NATIVE_LAST.clear()
+                CLIP_NATIVE_LAST.update(key=key, format=name, data=data)
+            res = clip_native.clipboard_add(name, data, mark)  # 비우지 않고 덧붙임 · 쓰기 직전에 표식을 한 번 더 본다
+        finally:
+            CLIP_NATIVE_LOCK.release()
+        if res == "ok":
+            return self.send_json({"ok": True, "bytes": len(data), "format": name})
+        return self.send_json({"ok": False, "reason": res})
 
     def api_post_image(self, _, q):
         """편집기 그림 삽입 - {name, type, data(base64)} → 작업 공간 그림 폴더(assetRoot/assets/images/<날짜-시각>-<이름>)에 저장하고 {src} 를 돌려준다(src = assetRoot 기준, image 요소의 src)."""

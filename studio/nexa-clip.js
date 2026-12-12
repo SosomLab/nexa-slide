@@ -20,7 +20,11 @@
   "use strict";
   const KEY = "nexa-clip", PX_MM = 25.4 / 96, PT_PX = 96 / 72;
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-  const newId = () => Math.random().toString(36).slice(2, 10).padEnd(6, "0");
+  // 복사의 표식 - 서버가 '이 PC 의 클립보드에 이 표식이 있는가'로 복사한 곳을 가르므로(clip_native.clipboard_has) 짐작할 수 없는 난수로 뽑는다
+  const newId = () => {
+    try { const a = new Uint32Array(2); root.crypto.getRandomValues(a); return (a[0].toString(36) + a[1].toString(36)).slice(0, 10).padEnd(6, "0"); }
+    catch (e) { return Math.random().toString(36).slice(2, 10).padEnd(6, "0"); }
+  };
   const WS = () => { try { return (root.location.pathname.match(/^\/w\/[^/]+/) || [""])[0]; } catch (e) { return ""; } };  // 작업 공간(허브 중계 주소의 /w/<id> · 직접 열면 빈 글)
 
   /** 복사한 것을 보관한다 - rec = { id, kind(복사한 화면: slide | page | sheet), ws, data(그 화면의 원본 사본), portable, plain, t } */
@@ -122,6 +126,8 @@
   // ---------------------------------------------------------------- 그림(PNG)으로도 올리기
   /** 복사할 때 그림도 같이 올리는가 - 기본 켬. 끄기: localStorage nexa-clipPng = "0"(복사가 가벼워진다 - 서버가 화면을 찍지 않는다) */
   const pngOn = () => { try { return root.localStorage.getItem("nexa-clipPng") !== "0"; } catch (e) { return true; } };
+  /** 요소를 복사할 때 PowerPoint 고유 형식(도형 · 표)도 같이 올리는가(슬라이드 · 서버 PC 에서 편집할 때만 - 서버가 그 PC 의 클립보드에 덧붙인다) - 기본 켬. 끄기: localStorage nexa-clipNative = "0" */
+  const nativeOn = () => { try { return root.localStorage.getItem("nexa-clipNative") !== "0"; } catch (e) { return true; } };
   const loadImg = (url) => new Promise((res) => { if (!url) { res(null); return; } const im = new root.Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = url; });
   const toBlob = (cv) => new Promise((res) => { try { cv.toBlob((b) => res(b || null), "image/png"); } catch (e) { res(null); } });  // 다른 주소의 그림이 섞이면 canvas 가 오염되어 못 꺼낸다 → null
   /** 글을 폭에 맞춰 줄로 나눈다(낱말 단위 · 긴 낱말과 한글은 글자 단위) */
@@ -218,7 +224,7 @@
   // 그림을 기다리는 사이(슬라이드는 서버가 찍는 동안) 이 화면에서 다른 것을 복사하면 앞의 그림 쓰기를 버린다 - 새 복사를 옛 개체로 덮지 않게
   if (root.document && root.document.addEventListener) for (const ty of ["copy", "cut"]) root.document.addEventListener(ty, () => { pngSeq++; }, true);
   /** 글 · HTML 을 이미 올린 복사에 그림(image/png)을 더한다 - 같은 글 · HTML + 그림을 ClipboardItem 으로 한 번 더 쓴다. 사용자 입력(복사 키) 안에서 불러야 하고 https · localhost 에서만 된다.
-   *  a = { html, plain, make() → Promise<Blob | null>, alive?() } - 그림을 못 만들었거나 그 사이 다른 것을 복사했으면(alive 가 false · 더 새 호출이 있음) 쓰지 않아 앞의 것이 그대로 남는다 → 시도했는가 */
+   *  a = { html, plain, make() → Promise<Blob | null>, alive?(), after?() } - after = 쓰기가 끝난 뒤(됐든 안 됐든 · 이 쓰기가 클립보드를 통째로 바꾸므로 덧붙일 것은 이 뒤에). 그림을 못 만들었거나 그 사이 다른 것을 복사했으면(alive 가 false · 더 새 호출이 있음) 쓰지 않아 앞의 것이 그대로 남는다 → 시도했는가 */
   function writeWithPng(a) {
     const nc = root.navigator && root.navigator.clipboard, CI = root.ClipboardItem;
     if (!pngOn() || !nc || !nc.write || !CI || !root.Blob) return false;
@@ -227,7 +233,10 @@
     png.catch(() => {});  // 아래 두 길이 각각 받는다 - 처리 안 된 거절 경고를 내지 않게
     const items = (p) => { const it = { "text/html": new root.Blob([a.html || ""], { type: "text/html" }), "image/png": p }; if (a.plain) it["text/plain"] = new root.Blob([a.plain], { type: "text/plain" }); return it; };
     const later = () => png.then((b) => nc.write([new CI(items(b))])).catch(() => {});  // ClipboardItem 이 Promise 를 받지 않는 브라우저 - 그림이 된 뒤에 쓴다
-    try { nc.write([new CI(items(png))]).catch(later); } catch (err) { later(); }
+    // after 는 그림이 끝나고(됐든 안 됐든) 쓰기도 끝난 뒤에 한 번 - 쓰기가 그림을 기다리지 않고 먼저 끝나는 환경에서도 '복사 직후'의 호출과 겹치지 않게
+    const done = () => { if (a.after) try { a.after(); } catch (err) { /* 덧붙이기 실패 - 복사는 됐다 */ } };
+    const fin = () => png.then(done, done);
+    try { nc.write([new CI(items(png))]).catch(later).then(fin); } catch (err) { later().then(fin); }
     return true;
   }
   /** PNG(blob)에서 왼쪽 위 w × h(px)만 잘라낸다 - 서버가 찍은 화면(창 크기)에서 개체 상자만 남길 때 → Promise<Blob | null> */
@@ -411,5 +420,5 @@
     if (d.png) { const t = new Date(), p2 = (n) => String(n).padStart(2, "0"); d.file = new root.File([d.png], `clip-${p2(t.getHours())}${p2(t.getMinutes())}${p2(t.getSeconds())}.png`, { type: "image/png" }); }
     return a.pasteAs(mode, d);
   }
-  root.NexaClip = { KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, draw, cropPng, wrap, writeWithPng, asText, htmlGrid, htmlTable, tsvGrid, readAll, choose, special, idOf, clean, cssColor, cssPx, cssDecl, tableHtml, famCss };
+  root.NexaClip = { KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, nativeOn, draw, cropPng, wrap, writeWithPng, asText, htmlGrid, htmlTable, tsvGrid, readAll, choose, special, idOf, clean, cssColor, cssPx, cssDecl, tableHtml, famCss };
 })(typeof window !== "undefined" ? window : globalThis);

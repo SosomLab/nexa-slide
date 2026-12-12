@@ -197,6 +197,29 @@ function part2() {
     blocked = false; partOn = false; logD.length = 0; const w = D.fire("copy", ev("copy"));
     t("일부를 고른 중이 아니면 개체 전체 복사 그대로 - part 표시 없음", w._m["text/plain"] === "전체 글" && logD.some((y) => y[0] === "copy") && !NexaClip.get().part, [w._m, NexaClip.get()]);
   }
-  console.log(`RESULT ${fail ? "FAIL" : "PASS"}`); process.exit(fail);
-
+  // 브라우저가 못 올리는 형식을 화면이 더한다(o.native - 슬라이드 표 → PowerPoint 고유 형식): 복사 직후 한 번(copy 이벤트가 끝난 뒤) · 그림을 더한 쓰기가 끝난 뒤 한 번 · 그 사이 다른 것을 복사했으면 부르지 않는다
+  const E = fakeDoc(), logE = [];
+  const e = NexaObjects.attach({ layers: [E.layer], el: () => null, rect: () => ({ x: 0, y: 0, w: 1, h: 1 }), scale: () => 1, hit: () => null, preview() {}, commit() {}, toast: () => {},
+    kind: "slide", copy: (ids) => ids.map((id) => ({ id, type: "table" })), paste: () => [], portable: (ids) => ids.map(() => ({ kind: "table", x: 0, y: 0, w: 10, h: 10, rows: [["표"]] })), text: () => "표 글",
+    native: (cl, alive) => logE.push([cl.id, cl.data[0].id, alive()]) });
+  e.select(["t1"]); E.fire("copy", ev("copy"));
+  t("고유 형식 - copy 이벤트 안에서는 부르지 않음(글 · HTML 이 아직 클립보드에 없다)", logE.length === 0 && C.nativeOn() === true, logE);
+  e.select(["t2"]); E.fire("copy", ev("copy")); const id2 = NexaClip.get().id;
+  const end = () => { console.log(`RESULT ${fail ? "FAIL" : "PASS"}`); process.exit(fail); };
+  setTimeout(() => {
+    t("고유 형식 - 이벤트 뒤에 한 번 · 그 사이 다시 복사한 앞의 것은 부르지 않음", logE.length === 1 && logE[0][0] === id2 && logE[0][1] === "t2" && logE[0][2] === true, logE);
+    t("고유 형식 끄기 - nexa-clipNative = 0", (localStorage.setItem("nexa-clipNative", "0"), C.nativeOn() === false) && (localStorage.setItem("nexa-clipNative", "1"), C.nativeOn() === true));
+    const wrote = []; let after = 0, after2 = 0;
+    Object.defineProperty(global, "navigator", { value: { clipboard: { write: (items) => { wrote.push(items); return Promise.resolve(); } } }, configurable: true });
+    global.ClipboardItem = function (o) { this.o = o; };
+    const ok = C.writeWithPng({ html: "<p>x</p>", plain: "x", make: () => ({ png: 1 }), after: () => { after++; } });
+    setTimeout(() => {
+      t("그림을 더한 쓰기가 끝난 뒤 after 한 번", ok === true && wrote.length === 1 && after === 1, [ok, wrote.length, after]);
+      C.writeWithPng({ html: "", plain: "", make: () => null, after: () => { after2++; } });
+      let after3 = 0, mid = -1;  // 쓰기가 그림을 기다리지 않고 바로 끝나도(가짜 클립보드 · 일부 브라우저) after 는 그림이 끝난 뒤
+      C.writeWithPng({ html: "", plain: "", make: () => new Promise((ok) => setTimeout(() => ok({ png: 1 }), 30)), after: () => { after3++; } });
+      setTimeout(() => { mid = after3; }, 10);
+      setTimeout(() => { t("그림을 못 만들어도 after 한 번(앞의 글 · HTML 이 남아 있다)", after2 === 1, after2); t("after 는 그림이 끝난 뒤(그 전에는 부르지 않음)", mid === 0 && after3 === 1, [mid, after3]); end(); }, 80);
+    }, 20);
+  }, 20);
 }
