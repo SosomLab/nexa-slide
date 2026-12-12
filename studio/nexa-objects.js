@@ -346,7 +346,7 @@
     //   같은 종류 화면에서 복사한 것 = o.paste(data, n)(n = 거듭 붙인 횟수 1, 2, …) · 다른 종류 화면(슬라이드 → 페이지 · 시트 …)에서 복사한 것 = o.pasteForeign(공용 모형, n)
     //   Ctrl+Shift+V = 글로 붙여넣기 - o.pasteText(글)(슬라이드 = 새 글 상자) · 없으면 화면의 글 붙여넣기(본문 · 셀)로 흘려보낸다
     // 화면이 주는 것: o.kind(slide | page | sheet) · o.copy(ids) → 사본 · o.paste · o.portable(ids) → 공용 모형 · o.text(ids) → 글 · o.pasteForeign · o.pasteText · o.api(다른 작업 공간의 그림 올리기)
-    //   · o.png(ids) → Promise<Blob | null>(화면 렌더를 찍은 그림 - 없으면 공용 모형을 canvas 에 그린다)
+    //   · o.png(ids) → Promise<Blob | null>(화면 렌더를 찍은 그림 - 없으면 공용 모형을 canvas 에 그린다) · o.pasteAs(mode, data)(Ctrl+Alt+V 골라 붙여넣기 - 밖에서 온 표 · 그림 · 글)
     const C = () => root.NexaClip || null;
     const okFor = (e, cmd) => !(o.editing && o.editing(e)) && (o.keys ? !!o.keys(e, { cmd }) : !(e.target && e.target.closest && e.target.closest("input, select, textarea, [contenteditable=true], .dlg, .nd-box")));
     let shiftAt = 0;   // 마지막으로 Ctrl+Shift+V 를 누른 때 - paste 이벤트에는 Shift 가 실리지 않아 keydown 에서 기억한다
@@ -424,7 +424,15 @@
       e.preventDefault(); e.stopPropagation();
       pasteRec(rec);
     }
-    function onPasteKey(e) { if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && (e.key === "v" || e.key === "V")) shiftAt = Date.now(); }
+    function onPasteKey(e) {
+      if (!(e.ctrlKey || e.metaKey) || !(e.key === "v" || e.key === "V" || e.code === "KeyV")) return;
+      if (e.shiftKey && !e.altKey) { shiftAt = Date.now(); return; }
+      // 골라 붙여넣기(Ctrl+Alt+V) - 클립보드에 있는 형식 중에서 고른다: 복사한 개체 그대로 · 표 / 그림 / 글(화면의 o.pasteAs · 창과 읽기는 nexa-clip.js special)
+      if (e.altKey && !e.shiftKey && o.pasteAs && C() && C().special && !e.repeat && !drag && okFor(e, "paste")) {
+        e.preventDefault(); e.stopPropagation();
+        C().special({ toast: o.toast, pasteAs: (mode, d) => (mode === "default" && d.rec ? pasteRec(d.rec) : o.pasteAs(mode, d)) });
+      }
+    }
     /** 메뉴의 복사 · 잘라내기 - 키 입력이 아니라 copy 이벤트가 없다. 되는 만큼 시스템 클립보드에 같은 형식으로 쓴다(권한이 없어도 이 화면 · 다른 화면 붙여넣기는 보관한 것으로 된다) */
     function writeClip(cl) {
       try {

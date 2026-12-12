@@ -25,6 +25,7 @@
     // ---- 슬라이드(en.js 에 없던 조각)
     "- 덱 전체의 글·글머리·표·차트 라벨·노트. 글자 그대로 찾고 바꾼다": "- text, bullets, tables, chart labels and notes in the whole deck. Find and replace are literal",
     "복사 · 요소 클릭 또는": "copy · click an element or", "적용 · 서식 줄 🖌 두 번 클릭 = 여러 요소에 계속": "apply · double-click 🖌 on the format bar = keep applying to several elements",
+    "그대로(개체 · 표) ·": "as is (objects · tables) ·", "글로 ·": "as text ·", "골라 붙여넣기(개체 · 표 / 그림 / 글)": "paste special (objects · tables / picture / text)",
     "노트 ·": "notes ·", "발표자 보기 ·": "presenter view ·", "펜 ·": "pen ·", "레이저 ·": "laser ·",
     "= 자유 ·": "= free ·", "= 가로·세로 한 축으로) · 크기 = 그림은 모서리에서 비율 유지(": "= one axis, horizontal or vertical) · resize = pictures keep their ratio from a corner (",
     "풀기), 도형은": "to release), shapes keep it with", "로 비율 유지 · 방향키 1px /": "· arrow keys 1px /",

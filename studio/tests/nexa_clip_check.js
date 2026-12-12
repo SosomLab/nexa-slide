@@ -31,6 +31,9 @@ t("글이 다르면 아님", C.match(dt({ "text/plain": plain + "x" })) === null
   t("줄 나눔 - 낱말 단위 · 줄 바꿈 문자 · 한글은 글자 단위", JSON.stringify(C.wrap(g, "ab cd ef\n가나다라마", 50)) === JSON.stringify(["ab cd", "ef", "가나다라마"]) && JSON.stringify(C.wrap(g, "가나다라마바사", 30)) === JSON.stringify(["가나다", "라마바", "사"]), C.wrap(g, "ab cd ef\n가나다라마", 50));
   t("그림 같이 올리기 - 기본 켬 · nexa-clipPng = 0 이면 끔", C.pngOn() === true && (localStorage.setItem("nexa-clipPng", "0"), C.pngOn() === false) && (localStorage.setItem("nexa-clipPng", "1"), C.pngOn() === true));
 }
+t("탭 구분 글 → 글 격자(네모꼴) · 탭이 없으면 표 아님", JSON.stringify(C.tsvGrid("a\tb\r\nc\n")) === JSON.stringify([["a", "b"], ["c", ""]]) && C.tsvGrid("그냥 글") === null);
+t("직접 읽은 클립보드(HTML 표식이 지워짐) - loose 면 글로 견줌", (C.match(dt({ "text/html": "<p>x</p>", "text/plain": plain }), true) || {}).id === id && C.match(dt({ "text/html": "<p>x</p>", "text/plain": plain })) === null);
+t("글로 붙여넣기 기억 - 누른 적 없으면 아님", C.asText() === false);
 const b = C.bounds(list);
 t("묶음 상자", b.x === 0 && b.y === 0 && b.w === 520 && b.h === 150, b);
 t("배율 - 넘치면 줄이고 키우지는 않음", C.fit(list, 260, 1000) === 0.5 && C.fit(list, 5000, 5000) === 1 && Math.abs(C.fit(list, 1000, 75) - 0.5) < 1e-9);

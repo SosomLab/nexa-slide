@@ -14,7 +14,8 @@
      ④ 그림으로도 올리기 - 복사할 때 image/png 를 같이 올려 Word · PowerPoint · 메일에 그림으로 붙게 한다(공용 배선이 ClipboardItem 으로 씀 - https 또는 localhost 에서만).
         그림은 화면이 준 것(o.png - 슬라이드는 서버가 헤드리스 Chrome 으로 찍음)을 쓰고, 없으면 공용 모형을 canvas 에 그린다(draw). 끄기 = localStorage nexa-clipPng = "0"
    NexaClip.put(rec) · get() · match(dataTransfer) → rec | null · newId() · plain(list) · html(id, list) · bounds(list) · fit(list, maxW, maxH) → 배율 · localize(list, rec, api) → 그림을 이 작업 공간으로
-           · pngOn() · draw(list) → Promise<Blob|null> · cropPng(blob, w, h) */
+           · pngOn() · draw(list) → Promise<Blob|null> · cropPng(blob, w, h)
+     ⑤ 밖에서 온 것 - asText()(Ctrl+Shift+V 인가) · htmlGrid(html) · tsvGrid(글) → 글 격자 · special({pasteAs, toast})(Ctrl+Alt+V 골라 붙여넣기 - 개체/표 · 그림 · 글) */
 (function (root) {
   "use strict";
   const KEY = "nexa-clip", PX_MM = 25.4 / 96, PT_PX = 96 / 72;
@@ -27,12 +28,12 @@
   function get() { try { return JSON.parse(root.localStorage.getItem(KEY) || "null"); } catch (e) { return null; } }
   const norm = (s) => String(s || "").replace(/\r\n?/g, "\n").replace(/\s+$/, "");
   /** 붙여넣기로 들어온 것이 nexa 개체 복사인가 → 보관한 rec | null. HTML 의 표식(id)을 먼저 보고, HTML 이 없으면(브라우저가 지웠거나 '서식 없이 붙여넣기') 글이 보관한 글과 같은지 본다 */
-  function match(dt) {
+  function match(dt, loose) {
     const rec = get(); if (!rec || !dt) return null;
     let html = ""; try { html = dt.getData("text/html") || ""; } catch (e) { html = ""; }
     const m = /data-nexa-clip="([a-z0-9]{4,12})"/.exec(html);
     if (m) return m[1] === rec.id ? rec : null;
-    if (html) return null;  // 다른 곳에서 복사한 HTML
+    if (html && !loose) return null;  // 다른 곳에서 복사한 HTML(loose = 시스템 클립보드를 직접 읽은 것 - 브라우저가 HTML 을 다듬으며 표식을 지웠을 수 있어 글로도 견준다)
     let txt = ""; try { txt = dt.getData("text/plain") || ""; } catch (e) { txt = ""; }
     return rec.plain && norm(txt) === norm(rec.plain) ? rec : null;
   }
@@ -172,5 +173,99 @@
       return await toBlob(cv);
     } finally { root.URL.revokeObjectURL(url); }
   }
-  root.NexaClip = { KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, draw, cropPng, wrap };
+
+  // ---------------------------------------------------------------- 밖에서 온 것 · 글로 붙여넣기 · 골라 붙여넣기
+  let shiftAt = 0;  // 마지막으로 Ctrl+Shift+V 를 누른 때 - paste 이벤트에는 Shift 가 실리지 않는다
+  if (root.document && root.document.addEventListener) root.document.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && (e.key === "v" || e.key === "V")) shiftAt = Date.now(); }, true);
+  /** 지금 붙여넣기가 '글로 붙여넣기'(Ctrl+Shift+V)인가 - 화면의 붙여넣기 처리기가 묻는다(표 · 그림으로 받지 않고 글로) */
+  const asText = () => Date.now() - shiftAt < 1500;
+  /** HTML 안의 첫 표 → 글 격자 [[글, …], …](네모꼴 · 합친 칸은 왼쪽 위 칸에 글 · 나머지는 빈 글) | null. PowerPoint · Excel · Word · 웹의 표 복사가 이 꼴로 온다 */
+  function htmlGrid(html) {
+    if (!html || !/<table[\s>]/i.test(html) || !root.DOMParser) return null;
+    let tb = null; try { tb = new root.DOMParser().parseFromString(html, "text/html").querySelector("table"); } catch (e) { tb = null; }
+    if (!tb) return null;
+    const text = (td) => { const k = td.cloneNode(true); for (const br of k.querySelectorAll("br")) br.replaceWith("\u0001"); return (k.textContent || "").replace(/[ \t\r\n ]+/g, " ").replace(/ ?\u0001 ?/g, "\n").trim(); };
+    const rows = [];
+    [...tb.rows].forEach((tr, r) => {
+      rows[r] = rows[r] || []; let k = 0;
+      for (const td of tr.cells) {
+        while (rows[r][k] !== undefined) k++;
+        const cs = Math.max(1, Math.min(200, +td.colSpan || 1)), rs = Math.max(1, Math.min(500, +td.rowSpan || 1)), t = text(td);
+        for (let a = 0; a < rs; a++) for (let b = 0; b < cs; b++) { rows[r + a] = rows[r + a] || []; rows[r + a][k + b] = a || b ? "" : t; }
+        k += cs;
+      }
+    });
+    const m = Math.max(0, ...rows.map((r) => r.length)); if (!rows.length || !m) return null;
+    return rows.map((r) => Array.from({ length: m }, (_, i) => (r[i] === undefined ? "" : r[i])));
+  }
+  /** 탭으로 나눈 글 → 글 격자 | null(탭이 없으면 표가 아니다) */
+  function tsvGrid(text) {
+    if (!text || !/\t/.test(text)) return null;
+    const rows = String(text).replace(/\r\n?/g, "\n").replace(/\n+$/, "").split("\n").map((l) => l.split("\t")), m = Math.max(...rows.map((r) => r.length));
+    return rows.map((r) => Array.from({ length: m }, (_, i) => r[i] || ""));
+  }
+  /** 시스템 클립보드를 읽는다(권한이 필요 - https · localhost) → { png: Blob|null, html, plain } | null */
+  async function readAll() {
+    const nc = root.navigator && root.navigator.clipboard; if (!nc || !nc.read) return null;
+    const out = { png: null, html: "", plain: "" };
+    for (const it of await nc.read()) {
+      for (const ty of it.types) {
+        if (ty === "image/png" && !out.png) out.png = await it.getType(ty);
+        else if (ty === "text/html" && !out.html) out.html = await (await it.getType(ty)).text();
+        else if (ty === "text/plain" && !out.plain) out.plain = await (await it.getType(ty)).text();
+      }
+    }
+    return out;
+  }
+  const CSS2 = `.nxc-back{position:fixed;inset:0;z-index:9000;background:rgba(0,0,0,.28);display:grid;place-items:center}
+.nxc-dlg{background:var(--card,#fff);color:var(--ink,#222);border-radius:14px;box-shadow:0 12px 40px rgba(0,0,0,.28);padding:18px 18px 14px;width:min(380px,calc(100vw - 32px));font-size:14px}
+.nxc-dlg h3{margin:0 0 10px;font-size:16px}
+.nxc-list{display:grid;gap:8px}
+.nxc-list button{display:grid;gap:2px;text-align:left;padding:10px 12px;border:1.5px solid var(--line,#d5dae1);border-radius:10px;background:transparent;color:inherit;cursor:pointer;font:inherit}
+.nxc-list button:hover,.nxc-list button:focus{border-color:var(--accent,var(--p,#2563eb));outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--accent,var(--p,#2563eb)) 16%,transparent)}
+.nxc-list button span{font-size:12px;opacity:.72}
+.nxc-opt{display:flex;gap:8px;align-items:flex-start;margin-top:12px;font-size:12px;line-height:1.45}
+.nxc-opt input{margin:2px 0 0}
+.nxc-opt span{opacity:.72}
+.nxc-foot{display:flex;justify-content:flex-end;margin-top:10px}
+.nxc-foot button{padding:6px 14px;border-radius:999px;border:1px solid var(--line,#d5dae1);background:transparent;color:inherit;cursor:pointer;font:inherit}`;
+  /** 고르기 창 - opts = [[값, 이름, 설명], …] → 고른 값 | null(취소 · Esc · 바깥 누름). 아래에 '복사할 때 그림도 같이 올리기' 스위치(④) */
+  function choose(opts) {
+    return new Promise((done) => {
+      const doc = root.document;
+      if (!doc.getElementById("nxc-css")) { const st = doc.createElement("style"); st.id = "nxc-css"; st.textContent = CSS2; doc.head.appendChild(st); }
+      const back = doc.createElement("div"); back.className = "nxc-back dlg";  // .dlg - 화면의 키 처리가 대화 상자 안의 키를 건드리지 않게(공용 가드)
+      back.innerHTML = `<div class="nxc-dlg" role="dialog" aria-modal="true"><h3>골라 붙여넣기</h3><div class="nxc-list">${opts.map(([v, l, h]) => `<button type="button" data-v="${esc(v)}"><b>${esc(l)}</b><span>${esc(h)}</span></button>`).join("")}</div>`
+        + `<label class="nxc-opt"><input type="checkbox" data-png${pngOn() ? " checked" : ""}><span>복사할 때 그림도 같이 올리기 - 다른 프로그램에 그림으로 붙일 수 있습니다(끄면 복사가 가벼워집니다)</span></label>`
+        + `<div class="nxc-foot"><button type="button" data-v="">취소</button></div></div>`;
+      const prev = doc.activeElement;
+      const close = (v) => { back.remove(); doc.removeEventListener("keydown", key, true); if (prev && prev.focus && doc.contains(prev)) try { prev.focus(); } catch (e) { /* 그대로 */ } done(v || null); };
+      const key = (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(null); } };
+      back.addEventListener("click", (e) => { const b = e.target.closest && e.target.closest("button[data-v]"); if (b) close(b.dataset.v); else if (e.target === back) close(null); });
+      back.querySelector("[data-png]").addEventListener("change", (e) => { try { root.localStorage.setItem("nexa-clipPng", e.target.checked ? "1" : "0"); } catch (err) { /* 저장소 없음 */ } });
+      doc.addEventListener("keydown", key, true); doc.body.appendChild(back);
+      const first = back.querySelector(".nxc-list button"); if (first) first.focus();
+    });
+  }
+  /** 골라 붙여넣기(Ctrl+Alt+V) - 시스템 클립보드를 읽어 있는 형식 가운데서 고르게 한다: 개체 · 표(편집 가능) / 그림 / 글.
+   *  a = { pasteAs(mode, data) - mode = default | picture | text · data = { png, file, html, plain, grid, rec } · toast } */
+  async function special(a) {
+    const say = (m, ms) => { if (a.toast) a.toast(m, ms || 3500); };
+    let d = null; try { d = await readAll(); } catch (e) { d = null; }
+    if (!d) { say("클립보드를 읽지 못했습니다 - 브라우저가 권한을 물으면 허용해 주세요(https 또는 localhost 에서만 됩니다)", 5000); return null; }
+    d.rec = match({ getData: (k) => (k === "text/html" ? d.html : k === "text/plain" ? d.plain : "") }, true);
+    d.grid = htmlGrid(d.html) || tsvGrid(d.plain);
+    const canPic = !!(d.png || (d.rec && d.rec.portable && d.rec.portable.some((it) => it.kind !== "other"))), opts = [];
+    if (d.rec) opts.push(["default", "개체로", "복사한 개체 그대로 - 편집할 수 있습니다"]);
+    else if (d.grid) opts.push(["default", "표로", "편집할 수 있는 표(시트는 셀)로"]);
+    if (canPic) opts.push(["picture", "그림으로", "보이는 모양 그대로 그림 한 장으로"]);
+    if (d.plain && d.plain.trim()) opts.push(["text", "글로", "서식 없이 글만"]);
+    if (!opts.length) { say("붙여넣을 것이 없습니다"); return null; }
+    const mode = await choose(opts); if (!mode) return null;
+    if (mode === "picture" && !d.png && d.rec) d.png = await draw(d.rec.portable);
+    if (mode === "picture" && !d.png) { say("그림을 만들지 못했습니다"); return null; }
+    if (d.png) { const t = new Date(), p2 = (n) => String(n).padStart(2, "0"); d.file = new root.File([d.png], `clip-${p2(t.getHours())}${p2(t.getMinutes())}${p2(t.getSeconds())}.png`, { type: "image/png" }); }
+    return a.pasteAs(mode, d);
+  }
+  root.NexaClip = { KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, draw, cropPng, wrap, asText, htmlGrid, tsvGrid, readAll, choose, special };
 })(typeof window !== "undefined" ? window : globalThis);
