@@ -20,12 +20,22 @@ t("작업 공간 = /w/<id>", C.WS() === "/w/ws1-abc", C.WS());
 const plain = C.plain(list), html = C.html(id, list);
 t("글 = 글 상자 글 + 표는 탭 구분(칸 안 탭은 공백) + 그림 대체 글", plain === "제목 <b>&\n둘째 줄\n가\t나 다\n1\t2\n그림 a", plain);
 t("HTML = 표식 + 문단 + 표 + 그림 · 이스케이프", html.startsWith(`<div data-nexa-clip="${id}">`) && html.includes("제목 &lt;b&gt;&amp;") && html.includes("<table") && html.includes("<td>나\t다</td>") && html.includes('<img src="http://127.0.0.1:5605/assets/images/a.png" width="100" height="50" alt="그림 a">') && html.includes("font-size:15pt") && html.includes("font-weight:bold"), html);
-C.put({ id, kind: "slide", ws: C.WS(), data: [{ id: "e01" }], portable: list, plain, t: 1 });
+C.put({ id, kind: "slide", ws: C.WS(), data: [{ id: "e01" }], portable: list, plain, t: Date.now() });
 t("붙여넣기 알아보기 - HTML 표식", (C.match(dt({ "text/html": "<html><body><!--StartFragment-->" + html + "<!--EndFragment--></body></html>", "text/plain": "아무 글" })) || {}).id === id);
 t("다른 복사의 표식 = 아님", C.match(dt({ "text/html": '<div data-nexa-clip="zzzz9999">x</div>', "text/plain": plain })) === null);
 t("남의 HTML(표식 없음) = 아님(글이 같아도)", C.match(dt({ "text/html": "<p>x</p>", "text/plain": plain })) === null);
 t("HTML 없이 글만(서식 없이 붙여넣기) = 글이 같으면 맞음 · 줄 끝 차이 무시", (C.match(dt({ "text/plain": plain.replace(/\n/g, "\r\n") + "\r\n" })) || {}).id === id);
 t("글이 다르면 아님", C.match(dt({ "text/plain": plain + "x" })) === null);
+t("표식 읽기 idOf", C.idOf(dt({ "text/html": html })) === id && C.idOf(dt({ "text/html": "<p>x</p>" })) === "");
+{ // 글만 같은 것은 12시간 안의 복사일 때만 · 표식이 있으면 오래돼도 맞음
+  const old = { ...C.get(), t: Date.now() - 13 * 3600 * 1000 }; C.put(old);
+  t("오래된 복사 - 글만 같으면 아님 · 표식이 있으면 맞음", C.match(dt({ "text/plain": plain })) === null && (C.match(dt({ "text/html": html })) || {}).id === id);
+  C.put({ ...old, t: Date.now() });
+}
+{ // 다른 화면에 넘기기 전 다듬기
+  const cl = C.clean([{ kind: "shape", fill: "primary", color: "#11223344", line: { c: "token", w: 99 }, size: 999 }, { kind: "shape", fill: "#abcdef", line: null, size: "x" }]);
+  t("다듬기 - 색은 #RRGGBB 만 · 선 굵기 0~20 · 글자 크기 4~200", JSON.stringify(cl) === JSON.stringify([{ kind: "shape", color: "#112233", line: { c: "#333333", w: 20 }, size: 200 }, { kind: "shape", fill: "#ABCDEF", line: null }]), cl);
+}
 { // 그림으로 그릴 때의 줄 나눔(canvas 없이 - 글자 폭 10 으로 흉내)
   const g = { measureText: (x) => ({ width: [...x].length * 10 }) };
   t("줄 나눔 - 낱말 단위 · 줄 바꿈 문자 · 한글은 글자 단위", JSON.stringify(C.wrap(g, "ab cd ef\n가나다라마", 50)) === JSON.stringify(["ab cd", "ef", "가나다라마"]) && JSON.stringify(C.wrap(g, "가나다라마바사", 30)) === JSON.stringify(["가나다", "라마바", "사"]), C.wrap(g, "ab cd ef\n가나다라마", 50));
@@ -51,7 +61,7 @@ function part2() {
   }
   const ev = (type, data, target) => {
     const m = { ...(data || {}) };
-    return { type, target: target || { closest: () => null }, clipboardData: { getData: (k) => m[k] || "", setData: (k, v) => { m[k] = v; } }, _m: m, prevented: false, stopped: false, preventDefault() { this.prevented = true; }, stopPropagation() { this.stopped = true; } };
+    return { type, target: target || { closest: () => null }, clipboardData: { getData: (k) => m[k] || "", setData: (k, v) => { m[k] = v; } }, _m: m, prevented: false, stopped: false, immediate: false, preventDefault() { this.prevented = true; this.defaultPrevented = true; }, stopPropagation() { this.stopped = true; }, stopImmediatePropagation() { this.immediate = true; } };
   };
   require(require("path").join(__dirname, "..", "nexa-objects.js"));
 
@@ -71,6 +81,7 @@ function part2() {
   t("보관 - 종류 · 원본 사본 · 공용 모형 · 글", rec && rec.kind === "slide" && rec.data.length === 2 && rec.portable.length === 2 && rec.plain === plain1, rec);
   const p1 = A.fire("paste", ev("paste", c1._m)); const p2 = A.fire("paste", ev("paste", c1._m));
   t("같은 화면 붙여넣기 - 원본 사본으로 · 횟수 1, 2", JSON.stringify(logA.filter((x) => x[0] === "paste")) === JSON.stringify([["paste", ["e01", "e02"], 1], ["paste", ["e01", "e02"], 2]]) && p1.prevented && p2.prevented, logA);
+  t("붙여넣기를 받으면 같은 단계의 다른 듣개도 막음(두 번 붙지 않게)", p1.immediate === true);
   t("붙인 것이 고른 것", JSON.stringify(a.selection()) === JSON.stringify(["e01-2", "e02-2"]), a.selection());
 
   // 화면 B = 페이지(다른 문서 - 모듈 변수 CLIP 은 같은 프로세스라 남아 있으므로 종류가 다른 것으로 가른다)

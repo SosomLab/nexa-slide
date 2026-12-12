@@ -28,14 +28,29 @@
   function get() { try { return JSON.parse(root.localStorage.getItem(KEY) || "null"); } catch (e) { return null; } }
   const norm = (s) => String(s || "").replace(/\r\n?/g, "\n").replace(/\s+$/, "");
   /** 붙여넣기로 들어온 것이 nexa 개체 복사인가 → 보관한 rec | null. HTML 의 표식(id)을 먼저 보고, HTML 이 없으면(브라우저가 지웠거나 '서식 없이 붙여넣기') 글이 보관한 글과 같은지 본다 */
+  const MARK = /data-nexa-clip="([a-z0-9]{4,12})"/, DAY = 12 * 3600 * 1000;
+  /** 붙여넣기로 들어온 HTML 의 표식(id) | "" */
+  function idOf(dt) { try { const m = MARK.exec((dt && dt.getData("text/html")) || ""); return m ? m[1] : ""; } catch (e) { return ""; } }
   function match(dt, loose) {
     const rec = get(); if (!rec || !dt) return null;
     let html = ""; try { html = dt.getData("text/html") || ""; } catch (e) { html = ""; }
-    const m = /data-nexa-clip="([a-z0-9]{4,12})"/.exec(html);
+    const m = MARK.exec(html);
     if (m) return m[1] === rec.id ? rec : null;
     if (html && !loose) return null;  // 다른 곳에서 복사한 HTML(loose = 시스템 클립보드를 직접 읽은 것 - 브라우저가 HTML 을 다듬으며 표식을 지웠을 수 있어 글로도 견준다)
+    if (Date.now() - (+rec.t || 0) > DAY) return null;  // 글만 같은 것은 12시간 안의 복사일 때만(며칠 전 개체의 글과 우연히 같은 글을 개체로 붙이지 않게)
     let txt = ""; try { txt = dt.getData("text/plain") || ""; } catch (e) { txt = ""; }
     return rec.plain && norm(txt) === norm(rec.plain) ? rec : null;
+  }
+  /** 다른 화면에 넘기기 전에 공용 모형의 값을 다듬는다 - 색은 #RRGGBB 만(아니면 뺌 · 선 색은 기본) · 선 굵기 0~20pt · 글자 크기 4~200pt(받는 화면의 저장 검사에 걸리지 않게) */
+  function clean(list) {
+    const hex = (v) => (typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v.toUpperCase() : typeof v === "string" && /^#[0-9a-f]{8}$/i.test(v) ? v.slice(0, 7).toUpperCase() : null);
+    return (list || []).map((it) => {
+      const o = { ...it };
+      for (const k of ["fill", "color"]) { if (k in o) { const h = hex(o[k]); if (h) o[k] = h; else delete o[k]; } }
+      if (o.line) o.line = { ...o.line, c: hex(o.line.c) || "#333333", w: Math.max(0, Math.min(20, typeof o.line.w === "number" && isFinite(o.line.w) ? o.line.w : 1)) };
+      if ("size" in o) { if (typeof o.size === "number" && isFinite(o.size)) o.size = Math.max(4, Math.min(200, o.size)); else delete o.size; }
+      return o;
+    });
   }
 
   /** 공용 모형 → text/plain: 글은 그대로 · 표는 탭 구분 · 그림은 대체 글(없으면 뺌) */
@@ -174,6 +189,8 @@
     return toBlob(cv);
   }
   let pngSeq = 0;
+  // 그림을 기다리는 사이(슬라이드는 서버가 찍는 동안) 이 화면에서 다른 것을 복사하면 앞의 그림 쓰기를 버린다 - 새 복사를 옛 개체로 덮지 않게
+  if (root.document && root.document.addEventListener) for (const ty of ["copy", "cut"]) root.document.addEventListener(ty, () => { pngSeq++; }, true);
   /** 글 · HTML 을 이미 올린 복사에 그림(image/png)을 더한다 - 같은 글 · HTML + 그림을 ClipboardItem 으로 한 번 더 쓴다. 사용자 입력(복사 키) 안에서 불러야 하고 https · localhost 에서만 된다.
    *  a = { html, plain, make() → Promise<Blob | null>, alive?() } - 그림을 못 만들었거나 그 사이 다른 것을 복사했으면(alive 가 false · 더 새 호출이 있음) 쓰지 않아 앞의 것이 그대로 남는다 → 시도했는가 */
   function writeWithPng(a) {
@@ -203,13 +220,13 @@
   let shiftAt = 0;  // 마지막으로 Ctrl+Shift+V 를 누른 때 - paste 이벤트에는 Shift 가 실리지 않는다
   if (root.document && root.document.addEventListener) root.document.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && (e.key === "v" || e.key === "V")) shiftAt = Date.now(); }, true);
   /** 지금 붙여넣기가 '글로 붙여넣기'(Ctrl+Shift+V)인가 - 화면의 붙여넣기 처리기가 묻는다(표 · 그림으로 받지 않고 글로) */
-  const asText = () => Date.now() - shiftAt < 1500;
+  const asText = (consume) => { const on = Date.now() - shiftAt < 1500; if (consume) shiftAt = 0; return on; };  // consume - 이 붙여넣기에서 쓰고 끝(다음 Ctrl+V 를 글로 오인하지 않게)
   /** HTML 안의 첫 표 → 글 격자 [[글, …], …](네모꼴 · 합친 칸은 왼쪽 위 칸에 글 · 나머지는 빈 글) | null. PowerPoint · Excel · Word · 웹의 표 복사가 이 꼴로 온다 */
   function htmlGrid(html) {
     if (!html || !/<table[\s>]/i.test(html) || !root.DOMParser) return null;
     let tb = null; try { tb = new root.DOMParser().parseFromString(html, "text/html").querySelector("table"); } catch (e) { tb = null; }
     if (!tb) return null;
-    const text = (td) => { const k = td.cloneNode(true); for (const br of k.querySelectorAll("br")) br.replaceWith("\u0001"); return (k.textContent || "").replace(/[ \t\r\n ]+/g, " ").replace(/ ?\u0001 ?/g, "\n").trim(); };
+    const text = (td) => { const k = td.cloneNode(true); for (const br of k.querySelectorAll("br")) br.replaceWith("\u0001"); return (k.textContent || "").replace(/[ \t\r\n\u00a0]+/g, " ").replace(/ ?\u0001 ?/g, "\n").trim(); };
     const rows = [];
     [...tb.rows].forEach((tr, r) => {
       rows[r] = rows[r] || []; let k = 0;
@@ -292,5 +309,5 @@
     if (d.png) { const t = new Date(), p2 = (n) => String(n).padStart(2, "0"); d.file = new root.File([d.png], `clip-${p2(t.getHours())}${p2(t.getMinutes())}${p2(t.getSeconds())}.png`, { type: "image/png" }); }
     return a.pasteAs(mode, d);
   }
-  root.NexaClip = { KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, draw, cropPng, wrap, writeWithPng, asText, htmlGrid, tsvGrid, readAll, choose, special };
+  root.NexaClip = { KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, draw, cropPng, wrap, writeWithPng, asText, htmlGrid, tsvGrid, readAll, choose, special, idOf, clean };
 })(typeof window !== "undefined" ? window : globalThis);
