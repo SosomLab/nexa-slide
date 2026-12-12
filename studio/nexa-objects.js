@@ -346,6 +346,7 @@
     //   같은 종류 화면에서 복사한 것 = o.paste(data, n)(n = 거듭 붙인 횟수 1, 2, …) · 다른 종류 화면(슬라이드 → 페이지 · 시트 …)에서 복사한 것 = o.pasteForeign(공용 모형, n)
     //   Ctrl+Shift+V = 글로 붙여넣기 - o.pasteText(글)(슬라이드 = 새 글 상자) · 없으면 화면의 글 붙여넣기(본문 · 셀)로 흘려보낸다
     // 화면이 주는 것: o.kind(slide | page | sheet) · o.copy(ids) → 사본 · o.paste · o.portable(ids) → 공용 모형 · o.text(ids) → 글 · o.pasteForeign · o.pasteText · o.api(다른 작업 공간의 그림 올리기)
+    //   · o.png(ids) → Promise<Blob | null>(화면 렌더를 찍은 그림 - 없으면 공용 모형을 canvas 에 그린다) · o.pasteAs(mode, data)(Ctrl+Alt+V 골라 붙여넣기 - 밖에서 온 표 · 그림 · 글)
     const C = () => root.NexaClip || null;
     const okFor = (e, cmd) => !(o.editing && o.editing(e)) && (o.keys ? !!o.keys(e, { cmd }) : !(e.target && e.target.closest && e.target.closest("input, select, textarea, [contenteditable=true], .dlg, .nd-box")));
     let shiftAt = 0;   // 마지막으로 Ctrl+Shift+V 를 누른 때 - paste 이벤트에는 Shift 가 실리지 않아 keydown 에서 기억한다
@@ -356,7 +357,7 @@
       const c = C(), id = c ? c.newId() : Math.random().toString(36).slice(2, 10);
       let portable = null, plain = "";
       try { portable = o.portable ? o.portable(ids) || null : null; plain = o.text ? o.text(ids) || "" : c && portable ? c.plain(portable) : ""; } catch (err) { portable = null; }  // 공용 모형을 못 만들어도 이 화면 안 붙여넣기는 된다
-      CLIP = { id, kind: o.kind || "", ws: c ? c.WS() : "", data, portable, plain, n: 0, mark: `[nexa 개체 ${ids.length}개 · ${id.slice(0, 6)}]` };
+      CLIP = { id, ids, cut: !!cut, kind: o.kind || "", ws: c ? c.WS() : "", data, portable, plain, n: 0, mark: `[nexa 개체 ${ids.length}개 · ${id.slice(0, 6)}]` };
       if (c) c.put({ id, kind: CLIP.kind, ws: CLIP.ws, data, portable, plain, t: Date.now() });
       if (cut) { select(sel.filter((id) => !ids.includes(id)), true); o.remove(ids); if (o.onSelect) o.onSelect(sel.slice()); }
       return CLIP;
@@ -386,6 +387,18 @@
         else e.clipboardData.setData("text/plain", cl.mark);
       }
       e.preventDefault(); e.stopPropagation();  // 화면의 셀 · 표 복사로 넘어가지 않는다
+      pushPng(cl);
+    }
+    /** 그림(PNG)도 같이 올린다 - 위의 글 · HTML 은 바로 올라가 있고, 그림이 준비되면(슬라이드는 서버가 찍어 1~3초) 같은 글 · HTML 에 image/png 를 더해 한 번 더 쓴다.
+     *  사용자 입력(복사 키) 안에서 불러야 하고 https · localhost 에서만 된다. 그 사이 다른 것을 복사했으면 쓰지 않는다. 그림을 못 만들면 앞의 것이 그대로 남는다 */
+    function pushPng(cl) {
+      const c = C(), nc = win.navigator && win.navigator.clipboard, CI = win.ClipboardItem;
+      if (!c || !c.pngOn || !c.pngOn() || !nc || !nc.write || !CI || !cl.portable) return;
+      const png = Promise.resolve().then(() => (o.png && !cl.cut ? o.png(cl.ids, cl) : null)).catch(() => null)  // 잘라낸 것은 화면에 없다 - 공용 모형으로 그린다
+        .then((b) => b || c.draw(cl.portable)).then((b) => { if (!b) throw new Error("그림 없음"); if (!CLIP || CLIP.id !== cl.id) throw new Error("그 사이 다른 것을 복사"); return b; });
+      const items = (p) => { const it = { "text/html": new win.Blob([clipHtml(cl)], { type: "text/html" }), "image/png": p }; if (cl.plain) it["text/plain"] = new win.Blob([cl.plain], { type: "text/plain" }); return it; };
+      const later = () => png.then((b) => nc.write([new CI(items(b))])).catch(() => {});  // ClipboardItem 이 Promise 를 받지 않는 브라우저 - 그림이 된 뒤에 쓴다
+      try { nc.write([new CI(items(png))]).catch(later); } catch (err) { later(); }
     }
     function onPaste(e) {
       const dt = e.clipboardData; if (!dt) return;
@@ -411,7 +424,15 @@
       e.preventDefault(); e.stopPropagation();
       pasteRec(rec);
     }
-    function onPasteKey(e) { if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && (e.key === "v" || e.key === "V")) shiftAt = Date.now(); }
+    function onPasteKey(e) {
+      if (!(e.ctrlKey || e.metaKey) || !(e.key === "v" || e.key === "V" || e.code === "KeyV")) return;
+      if (e.shiftKey && !e.altKey) { shiftAt = Date.now(); return; }
+      // 골라 붙여넣기(Ctrl+Alt+V) - 클립보드에 있는 형식 중에서 고른다: 복사한 개체 그대로 · 표 / 그림 / 글(화면의 o.pasteAs · 창과 읽기는 nexa-clip.js special)
+      if (e.altKey && !e.shiftKey && o.pasteAs && C() && C().special && !e.repeat && !drag && okFor(e, "paste")) {
+        e.preventDefault(); e.stopPropagation();
+        C().special({ toast: o.toast, pasteAs: (mode, d) => (mode === "default" && d.rec ? pasteRec(d.rec) : o.pasteAs(mode, d)) });
+      }
+    }
     /** 메뉴의 복사 · 잘라내기 - 키 입력이 아니라 copy 이벤트가 없다. 되는 만큼 시스템 클립보드에 같은 형식으로 쓴다(권한이 없어도 이 화면 · 다른 화면 붙여넣기는 보관한 것으로 된다) */
     function writeClip(cl) {
       try {

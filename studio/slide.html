@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <title>슬라이드 1:1 보기</title>
 <!-- 검증용: /studio/slide.html?deck=ch00&n=1 → 1280×720 한 장을 여백 없이 그린다(헤드리스 브라우저 캡처·PPT 렌더와 비교용).
-     n 을 빼면 모든 슬라이드를 세로로 이어 그린다. -->
+     n 을 빼면 모든 슬라이드를 세로로 이어 그린다.
+     &only=<요소 id,…>&crop=<x,y> 를 주면 그 요소들만 투명 바탕에 그리고 (x, y) 가 화면 왼쪽 위에 오게 옮긴다(개체 복사용 그림 - 서버 /api/clip-png 가 찍는다). -->
 <style>html,body{margin:0;background:#fff}.gap{height:24px;background:#ddd}</style>
 <link rel="stylesheet" href="fonts.css">
 <link rel="stylesheet" href="../api/fontcss"><!-- 작업 공간 fonts/ 의 글꼴 - 상대 경로: 허브 중계(/w/<id>/studio/)로 열려도 그 작업 공간 서버로 간다 -->
@@ -27,6 +28,15 @@
   document.getElementById("rs-css").textContent = Render.css();
   const list = n ? [[deck.slides[n - 1], n]] : deck.slides.map((s, i) => [s, i + 1]);
   document.getElementById("root").innerHTML = list.map(([s, p]) => Render.renderSlide(s, p)).join('<div class="gap"></div>');
+  const only = (q.get("only") || "").split(",").filter(Boolean);
+  if (only.length && n) {  // 개체 복사용 그림 - 그 요소들만 보이게(묶음의 자식은 묶음과 함께) · 슬라이드 바탕도 그리지 않는다
+    const want = new Set(only), crop = (q.get("crop") || "0,0").split(",").map((v) => parseFloat(v) || 0);
+    for (const el of document.querySelectorAll("#root .rs-slide > .rs-el")) if (want.has(el.dataset.id)) el.dataset.clip = "1";
+    const st = document.createElement("style");
+    st.textContent = `html,body{background:transparent!important;overflow:hidden}#root{position:absolute;left:${-crop[0]}px;top:${-crop[1]}px}`
+      + "#root .rs-slide{background:transparent!important;visibility:hidden}#root .rs-slide [data-clip]{visibility:visible}";
+    document.head.appendChild(st);
+  }
   await document.fonts.ready;
   document.body.dataset.ready = "1";
 })();
