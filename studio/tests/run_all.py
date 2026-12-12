@@ -43,6 +43,8 @@ TESTS = [  # (이름, 실행, 설명, claude 필요)
     ("enginetidy", [sys.executable, "engine_tidy_test.py"], "엔진 개발 영역 정리(engine_tidy) - 고아 첨부·worktree 사본·회귀 사본·오래된 로그·시험용 worktree, 남길 것·배포 중 건너뜀", False),
     ("deck", [sys.executable, "deck_test.py"], "덱 관리(deck_admin) - 짧은 해시 id·복제·시작 덱·목록, /api/decks copy·start", False),
     ("clipnative", [sys.executable, "clip_native_check.py"], "PowerPoint 고유 클립보드 형식(clip_native) - 이 PC 에서 한 복사인가(클립보드의 표식 · 읽기만) · 표 형식 패키지(부품 · 표 XML · EMU · 칸 서식 · 테마) · 도형 형식 패키지(lockedCanvas · 도형 · 선 · 묶음 · 그림 부품 · 표) · 차트 제외 · 표식 없으면 쓰지 않음(클립보드는 읽기만 · PowerPoint 안 띄움)", False),
+    ("clipnativeh", [sys.executable, "clip_native_handler_test.py"], "/api/clip-native 처리기(서버 안 띄움 · 가짜 요청) - 입력 검사 400/404/413 · 꺼짐 disabled · 표식 없음 gone(패키지 안 만듦) · 잠김 busy · 표 = Art::Table · 여러 개 = Art::GVML · 둘째 요청은 마지막 패키지 · 차트뿐 type · 만들다 실패 500 · 동시 요청 8초 뒤 busy(클립보드 has/add 바꿔치기 - 사용자 클립보드 안 건드림 · 되돌림)", False),
+    ("clipnativeapi", [sys.executable, "clip_native_api_test.py"], "/api/clip-native 서버(포트 5669 · 클립보드 읽기만) - 표식 없음 gone(빠름 · 형식 목록 그대로) · marker · els · 본문 꼴 400 · 덱 404 · 413 · nativeClipboard:false = disabled(off)", False),
     ("clippng", [sys.executable, "clip_png_test.py"], "개체 복사 그림 /api/clip-png - 실제 헤드리스 Chrome · 투명 바탕 · 그 요소만 · 작은 상자 · 입력 검사 · chrome.exe · Temp 잔여 없음(클립보드 2단계 ddbeab4)", False),
     ("merge", [sys.executable, "deckmerge_test.py"], "덱·시트 3-way 병합(deckmerge, 동시 편집 1단계) - 요소·속성·셀 단위, 삭제 대 수정, 순서, 수식 계산값 골든", False),
     ("mergesave", [sys.executable, "merge_save_test.py"], "병합 저장(PUT ?merge=1·save_deck) - 편집기 둘·AI 대 사람(사람 우선)·원장 evidence·--no-merge 409·no-base·시트 셀", False),
