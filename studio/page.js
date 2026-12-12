@@ -1267,9 +1267,9 @@
     };
     document.addEventListener("copy", copy(false), true); document.addEventListener("cut", copy(true), true);
     document.addEventListener("paste", (e) => {
-      const tg = e.target, dt = e.clipboardData; if (!dt || skip(tg) || !tg || !tg.closest || !tg.closest("#ed")) return;
+      const tg = e.target, dt = e.clipboardData; if (!dt || e.defaultPrevented || skip(tg) || !tg || !tg.closest || !tg.closest("#ed")) return;  // defaultPrevented - 개체 붙여넣기(공용 배선)가 이미 받았다
       const inCell = !!(cur !== ed && S.cell && tg.closest(".pg-cell"));
-      if (!inCell && NexaClip.asText()) return;  // 글로 붙여넣기(Ctrl+Shift+V) - 본문에는 표를 만들지 않고 글만(본문 편집기의 글 붙여넣기로)
+      if (!inCell && window.NexaClip && NexaClip.asText(true)) return;  // 글로 붙여넣기(Ctrl+Shift+V) - 본문에는 표를 만들지 않고 글만(본문 편집기의 글 붙여넣기로)
       const g = clipGrid(dt, inCell && !!S.csel); if (!g) return;
       if (inCell) { e.preventDefault(); e.stopPropagation(); pasteGrid(S.cell.tid, S.cell.cid, g.grid); }
       else if (g.table && !tg.closest(".pg-obj")) { e.preventDefault(); e.stopPropagation(); insertTableGrid(g.grid); }  // 본문 - HTML 표만 새 표로(탭 구분 글은 그대로 글)
@@ -1522,7 +1522,7 @@
     document.addEventListener("paste", (e) => {
       const t = e.target, inPaper = t && t.closest && t.closest("#paper");
       if (!inPaper && t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable || (t.closest && t.closest("#side, .dlg-back, #findBox")))) return;
-      const dt = e.clipboardData; if (!dt || NexaImage.hasText(dt)) return;
+      const dt = e.clipboardData; if (!dt || e.defaultPrevented || NexaImage.hasText(dt)) return;  // defaultPrevented - 개체 붙여넣기(공용 배선)가 이미 받았다(같이 실린 그림을 또 넣지 않는다)
       const all = NexaImage.files(dt), ok = NexaImage.files(dt, NexaImage.WORD); if (!all.length) return;
       e.preventDefault(); e.stopPropagation();
       insertImageFiles(ok, all.length > ok.length);
@@ -1898,7 +1898,7 @@
   const objPlain = (o) => (Array.isArray(o.blocks) ? o.blocks.map((b) => (b.runs || []).map((r) => r.t || "").join("")).join("\n") : o.type === "image" ? o.alt || "" : "");
   /** 개체들 → 공용 모형(px · 자리는 화면에 놓인 대로 재어 묶음 상자 기준 - 개체마다 기준(쪽 · 문단)이 달라 좌표로는 못 견준다). 괄호 도형은 other */
   function objPortable(ids) {
-    const k = (geo ? geo.mm : 3.78) * edScale(), MM = 96 / 25.4, out = [], col = (c) => (typeof c === "string" && c ? ctx.color(c) : null);
+    const k = (geo ? geo.mm : 3.78) * edScale(), MM = 96 / 25.4, out = [], col = (c) => { const v = typeof c === "string" && c ? ctx.color(c) : null; return v && /^#[0-9a-f]{6}/i.test(v) ? v.slice(0, 7) : null; };  // 색은 #RRGGBB 만 넘긴다(못 푼 토큰은 뺌)
     const absUrl = (src) => { try { return new URL(ctx.asset(src), location.href).href; } catch (e) { return ""; } };
     for (const id of ids) {
       const o = objAt(id), el = objEls.get(id); if (!o || !el) continue;
@@ -2130,6 +2130,7 @@
         drawObjects(); afterChange(true); return made;
       },
       // 화면 사이 붙여넣기(nexa-clip.js) - 글 = 개체 안의 글 · 공용 모형 = 슬라이드 · 시트가 받는 꼴 · 다른 화면에서 온 것은 커서가 있는 문단 옆에(표는 본문에 표로)
+      editing: (e) => !!(e.target && e.target.closest && e.target.closest(".pg-obj-body")),  // 개체 안의 글을 고치는 중 - 붙여넣기는 그 글에(개체로 붙이지 않는다)
       kind: "page", api, text: (ids) => ids.map((id) => objPlain(objAt(id) || {})).filter(Boolean).join("\n"),
       portable: (ids) => objPortable(ids), pasteForeign: (list, n) => pastePortable(list, n),
       // 골라 붙여넣기(Ctrl+Alt+V) - 그림 = 커서 자리에 그림 · 글 = 커서 자리에 글 · 표 = 본문에 표

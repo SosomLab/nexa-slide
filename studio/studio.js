@@ -2307,15 +2307,15 @@
     return ids;
   }
   // ---- 개체 클립보드의 공용 모형(nexa-clip.js) - 슬라이드 요소 ↔ 다른 화면(페이지 · 시트)
-  const clipCell = (c) => (c == null ? "" : Render.plain(String(typeof c === "object" ? (c.text != null ? c.text : c.t != null ? c.t : "") : c)));
-  /** 표 요소(table · table-obj · plan-table) → 글 격자 */
+  const clipCell = (c) => Render.plain(cellVal(c));  // 칸 값 - 글 또는 { v, … }(서식이 있는 칸)
+  /** 표 요소(table · table-obj · plan-table) → 글 격자. plan-table = columns(머리 글) + rows[{ cells, … }] */
   function clipRows(x) {
-    if (x.type === "plan-table") {
-      const cols = x.columns || [], keyOf = (c) => (typeof c === "string" ? c : c.key || c.id || c.label);
-      return [cols.map((c) => (typeof c === "string" ? c : c.label || c.key || "")), ...(x.rows || []).map((r) => (Array.isArray(r) ? r.map(clipCell) : cols.map((c) => clipCell(r[keyOf(c)]))))];
-    }
-    return (x.rows || []).map((r) => (Array.isArray(r) ? r : (r && r.cells) || []).map(clipCell));
+    const row = (r) => (Array.isArray(r) ? r : (r && r.cells) || []).map(clipCell);
+    if (x.type === "plan-table") return [(x.columns || []).map((c) => clipCell(c && typeof c === "object" ? c.label || c.key || "" : c)), ...(x.rows || []).map(row)];
+    return (x.rows || []).map(row);
   }
+  /** 밖에서 온 글을 요소의 글로 - 슬라이드 서식 표기(** == __ ~~ [[ ]] ^{ } _{ } *기울임* {page})로 읽히지 않게 표기 문자 뒤에 폭 없는 공백을 끼운다 */
+  const rawText = (t) => String(t == null ? "" : t).replace(/([*=_~^\[\]{}])(?=[*=_~\[\]{}])/g, "$1\u200b").replace(/\*(?=\S)/g, "*\u200b").replace(/\{page\}/g, "{\u200bpage}");
   /** 요소의 글 - 복사할 때 text/plain 으로 · 다른 화면에 글 상자로(서식 표기 ** == 는 벗긴다) */
   function elPlain(x) {
     if (!x) return "";
@@ -2328,14 +2328,22 @@
   }
   /** 요소들 → 공용 모형(px · 색은 #RRGGBB · 자리는 묶음 상자 기준). 묶음은 풀고(자식은 묶음 상자 기준 좌표) · 바꿀 수 없는 종류(차트 · 아이콘 · 도형 25종 …)는 other */
   function elPortable(els) {
-    const out = [], hex = (v) => (v ? Render.color(v, null) : null), absUrl = (src) => { try { return new URL((window.RENDER_BASE || "/") + src, location.href).href; } catch (e) { return ""; } };
+    // 색 → #RRGGBB | null - 토큰은 풀고 · 반투명(#RRGGBBAA)은 색만 · 그라데이션은 첫 색 · 모르는 값은 null(Render.color 는 모르는 값을 검정으로 돌려준다)
+    const hex = (v) => {
+      if (!v) return null;
+      if (typeof v === "object") { const st = Array.isArray(v.stops) ? v.stops[0] : null; return st ? hex(Array.isArray(st) ? st[1] : st.c || st.color) : null; }
+      if (typeof v !== "string") return null;
+      if (/^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(v)) return v.slice(0, 7).toUpperCase();
+      const c = Render.color(v, "?"); return c === "?" ? null : c;
+    };
+    const out = [], absUrl = (src) => { try { return new URL((window.RENDER_BASE || "/") + src, location.href).href; } catch (e) { return ""; } };
     const mark = (x) => ({ ...(x.size ? { size: Math.round(x.size * 0.75 * 2) / 2 } : {}), ...(boldOf(x) ? { bold: true } : {}), ...(x.color && hex(x.color) ? { color: hex(x.color) } : {}), ...(x.align ? { align: x.align } : {}) });
     const walk = (x, ox, oy) => {
       if (x.type === "group") { for (const c of x.children || []) walk(c, ox + (+x.x || 0), oy + (+x.y || 0)); return; }
       if (isLine(x)) {
         const r = NexaObjects.lineRect(x.x1, x.y1, x.x2, x.y2); let head = x.head || (x.type === "arrow" ? "end" : "none"); if (r.swap) head = NexaObjects.headSwap(head);
         out.push({ kind: "shape", x: ox + r.x, y: oy + r.y, w: r.w, h: r.h, shape: head === "none" ? "line" : "arrow", ...(r.flip ? { flip: true } : {}), ...(head !== "none" && head !== "end" ? { head } : {}),
-          line: { c: hex(x.color) || "#333333", w: Math.max(0.5, Math.round((+x.width || 2) * 0.75 * 2) / 2), ...(x.dash && x.dash !== "solid" ? { dash: x.dash } : {}) } });
+          line: { c: hex(x.color) || "#333333", w: Math.min(20, Math.max(0.5, Math.round((+x.width || 2) * 0.75 * 2) / 2)), ...(x.dash && x.dash !== "solid" ? { dash: x.dash } : {}) } });
         return;
       }
       const base = { x: ox + (+x.x || 0), y: oy + (+x.y || 0), w: +x.w || 0, h: +x.h || 0 };
@@ -2343,7 +2351,7 @@
       else if (["rect", "pill", "ellipse"].includes(x.type)) {
         const t = elPlain(x), f = hex(x.fill);
         out.push({ kind: "shape", ...base, shape: x.type === "ellipse" ? "ellipse" : x.type === "pill" || x.radius ? "round" : "rect", ...(f ? { fill: f } : {}),
-          line: x.stroke && hex(x.stroke) ? { c: hex(x.stroke), w: Math.max(0.5, (+x.strokeWidth || 1) * 0.75) } : null, ...(t ? { text: t, ...mark(x) } : {}) });
+          line: x.stroke && hex(x.stroke) ? { c: hex(x.stroke), w: Math.min(20, Math.max(0.5, (+x.strokeWidth || 1) * 0.75)) } : null, ...(t ? { text: t, ...mark(x) } : {}) });
       } else if (x.type === "text") out.push({ kind: "text", ...base, text: elPlain(x), ...mark(x) });
       else if (["bullets", "code", "plan"].includes(x.type)) out.push({ kind: "text", ...base, text: elPlain(x), ...(x.size ? { size: Math.round(x.size * 0.75 * 2) / 2 } : {}) });
       else if (["table", "table-obj", "plan-table"].includes(x.type)) out.push({ kind: "table", ...base, rows: clipRows(x) });
@@ -2358,7 +2366,12 @@
     const s = slide(), els = ids.map((id) => elById(id)).filter(Boolean); if (!s || !els.length) return null;
     if (S.editing) return null;
     if (S.dirty) { stopSave(); await save(); if (S.dirty) return null; }
-    const pad = 12, bs = els.map(boxOf), x = Math.floor(Math.min(...bs.map((b) => b.x))) - pad, y = Math.floor(Math.min(...bs.map((b) => b.y))) - pad;
+    const turned = (el) => {  // 돌린 요소는 감싸는 상자가 커진다(모서리가 잘리지 않게)
+      const b = boxOf(el), a = (((ROTATABLE(el) && +el.rot) || 0) * Math.PI) / 180; if (!a) return b;
+      const w = Math.abs(b.w * Math.cos(a)) + Math.abs(b.h * Math.sin(a)), h = Math.abs(b.w * Math.sin(a)) + Math.abs(b.h * Math.cos(a));
+      return { x: b.x + b.w / 2 - w / 2, y: b.y + b.h / 2 - h / 2, w, h };
+    };
+    const pad = 12, bs = els.map(turned), x = Math.floor(Math.min(...bs.map((b) => b.x))) - pad, y = Math.floor(Math.min(...bs.map((b) => b.y))) - pad;
     const w = Math.ceil(Math.max(...bs.map((b) => b.x + b.w))) + pad - x, h = Math.ceil(Math.max(...bs.map((b) => b.y + b.h))) + pad - y, scale = 2;
     try {
       const r = await fetch(BASE + "/api/clip-png", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ deck: S.id, n: S.cur + 1, ids: els.map((e) => e.id), box: { x, y, w, h }, scale }) });
@@ -2380,16 +2393,16 @@
       let el;
       if (it.kind === "image") el = { type: "image", ...p, src: it.src, ...(it.crop ? { crop: it.crop } : {}), ...(typeof it.opacity === "number" ? { opacity: it.opacity } : {}), ...(it.alt ? { alt: it.alt } : {}) };
       else if (it.kind === "table") {
-        const cols = Math.max(1, ...it.rows.map((r) => r.length)), rows = it.rows.map((r) => Array.from({ length: cols }, (_, i) => String(r[i] == null ? "" : r[i])));
+        const cols = Math.max(1, ...it.rows.map((r) => r.length)), rows = it.rows.map((r) => Array.from({ length: cols }, (_, i) => rawText(r[i])));
         el = { type: "table", ...p, w: Math.max(p.w, 80 * cols), h: Math.max(p.h, 40 * rows.length), rows, colW: Array(cols).fill(1), size: 16, headFill: `${part}-container`, headColor: `on-${part}-container`, rule: "surface-container-high" };
       } else if (it.kind === "shape" && (it.shape === "line" || it.shape === "arrow")) {
         el = { type: it.shape, x1: x, y1: it.flip ? y + h : y, x2: x + w, y2: it.flip ? y : y + h, color: (it.line && it.line.c) || "on-surface", width: Math.max(1, Math.round(((it.line && it.line.w) || 1.5) / 0.75)),
           ...(it.shape === "arrow" ? { head: it.head || "end" } : {}), ...(it.line && it.line.dash ? { dash: it.line.dash } : {}) };
         Object.assign(el, Render.lineBox(el));
       } else if (it.kind === "shape") {
-        el = { type: it.shape === "ellipse" ? "ellipse" : "rect", ...p, fill: it.fill || "surface", ...(it.shape === "round" ? { radius: "r-m" } : {}), ...(it.line && it.line.c ? { stroke: it.line.c, strokeWidth: Math.max(1, Math.round((it.line.w || 1) / 0.75)) } : {}),
-          ...(it.text ? { text: it.text, size: px(it.size, 16), color: it.color || "on-surface", ...(it.bold ? { bold: true } : {}) } : {}) };
-      } else el = { type: "text", ...p, text: it.text || "", size: px(it.size, 20), color: it.color || "on-surface", lineHeight: 1.4, ...(it.bold ? { bold: true } : {}), ...(it.align ? { align: it.align } : {}) };
+        el = { type: it.shape === "ellipse" ? "ellipse" : "rect", ...p, ...(it.fill ? { fill: it.fill } : {}), ...(it.shape === "round" ? { radius: "r-m" } : {}), ...(it.line && it.line.c ? { stroke: it.line.c, strokeWidth: Math.max(1, Math.round((it.line.w || 1) / 0.75)) } : {}),
+          ...(it.text ? { text: rawText(it.text), size: px(it.size, 16), color: it.color || "on-surface", ...(it.bold ? { bold: true } : {}) } : {}) };
+      } else el = { type: "text", ...p, text: rawText(it.text), size: px(it.size, 20), color: it.color || "on-surface", lineHeight: 1.4, ...(it.bold ? { bold: true } : {}), ...(it.align ? { align: it.align } : {}) };
       el.id = newElId(s); s.elements.push(el); ids.push(el.id);
     }
     S.sel = ids[0]; S.multi = ids.slice(1); S.multiSlide = s.id; afterChange();
@@ -2400,7 +2413,7 @@
   function addTableEl(grid) {
     const s = slide(); if (!s || !grid || !grid.length) return [];
     const nr = Math.min(40, grid.length), nc = Math.min(20, Math.max(1, ...grid.map((r) => r.length))), part = S.deck.part || "day1";
-    const rows = grid.slice(0, nr).map((r) => Array.from({ length: nc }, (_, i) => String(r[i] == null ? "" : r[i])));
+    const rows = grid.slice(0, nr).map((r) => Array.from({ length: nc }, (_, i) => rawText(r[i])));
     const w = Math.min(SW - 128, Math.max(240, nc * 160)), h = Math.min(SH - 160, nr * 40);
     snapshot(); const el = { id: newElId(s), type: "table", x: Math.round((SW - w) / 2 / GRID) * GRID, y: Math.round((SH - h) / 2 / GRID) * GRID, w, h, rows, colW: Array(nc).fill(1), size: 16,
       headFill: `${part}-container`, headColor: `on-${part}-container`, rule: "surface-container-high" };
@@ -2412,7 +2425,7 @@
   function addTextEl(text) {
     const s = slide(), t = String(text || "").replace(/\r\n?/g, "\n").replace(/\n+$/, ""); if (!s || !t.trim()) return [];
     const lines = t.split("\n").length, w = 640, h = Math.max(40, Math.min(560, Math.ceil((lines * 20 * 1.4 + 8) / GRID) * GRID));
-    snapshot(); const el = { id: newElId(s), type: "text", x: (SW - w) / 2, y: Math.round((SH - h) / 2 / GRID) * GRID, w, h, text: t, size: 20, color: "on-surface", lineHeight: 1.4 };
+    snapshot(); const el = { id: newElId(s), type: "text", x: (SW - w) / 2, y: Math.round((SH - h) / 2 / GRID) * GRID, w, h, text: rawText(t), size: 20, color: "on-surface", lineHeight: 1.4 };
     s.elements.push(el); S.sel = el.id; S.multi = []; afterChange(); toast("글로 붙였습니다");
     return [el.id];
   }
@@ -2576,15 +2589,17 @@
     document.addEventListener("paste", (e) => {
       const t = e.target, tag = (t && t.tagName) || "";
       if (tag === "INPUT" || tag === "TEXTAREA" || (t && t.isContentEditable) || (t && t.closest && t.closest("#memo, #tab-reqs, .popover, .modal-back"))) return;  // 글 입력·메모·요청 양식은 제 처리기가 맡는다
-      const dt = e.clipboardData; if (!dt) return;
+      const dt = e.clipboardData; if (!dt || e.defaultPrevented) return;
+      if (S.mode !== "edit" || S.editing || $("#present").classList.contains("show") || $("#addDlg").classList.contains("show") || (window.NexaKeys && NexaKeys.isOpen())) return;  // 발표 화면 · 대화 상자 · 도움말이 떠 있을 때는 받지 않는다(개체 키와 같은 기준)
       const files = []; for (const it of dt.items || []) if (it.kind === "file") { const f = it.getAsFile(); if (f && /^image\//.test(f.type || "")) files.push(f); }
       const plain = dt.getData("text/plain") || "", el0 = selEl();
       // 표 칸을 고른 채면 그 칸들에(메뉴의 붙여넣기와 같은 길 - 탭 구분 글)
       if (el0 && S.cell && S.cell.id === el0.id) { if (plain) { e.preventDefault(); cellsPaste(plain); } return; }
       // 밖(PowerPoint · Excel · Word · 웹)에서 온 것 - 글로 붙여넣기(Ctrl+Shift+V) = 새 글 상자 / 표 = 편집할 수 있는 표 요소(사용자 결정 2026-12-12) / 그림 = 그림 / 글 = 새 글 상자
-      if (NexaClip.asText()) { if (plain.trim()) { e.preventDefault(); addTextEl(plain); } return; }
-      const grid = NexaClip.htmlGrid(dt.getData("text/html"));
-      if (grid) { e.preventDefault(); addTableEl(grid); return; }
+      const CL = window.NexaClip || null;
+      if (CL && CL.asText(true)) { if (plain.trim()) { e.preventDefault(); addTextEl(plain); } return; }
+      const grid = CL ? CL.htmlGrid(dt.getData("text/html")) : null;
+      if (grid && (grid.length > 1 || grid[0].length > 1)) { e.preventDefault(); addTableEl(grid); return; }  // 한 칸짜리(Excel 한 셀 · 웹의 배치용 표)는 표가 아니라 글로
       if (files.length) { e.preventDefault(); addImageFiles(files, null); return; }
       if (plain.trim()) { e.preventDefault(); addTextEl(plain); }
     });
