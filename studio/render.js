@@ -99,6 +99,13 @@
     return f;
   }
   function setDeckFonts(name) { DECK_FP = name || null; }
+  /** 글꼴 역할 → 설치된 글꼴 이름 { latin, ea }(PPTX 에 쓰는 이름 - 없으면 css 목록의 첫 이름 · serif 같은 일반 이름이면 ""). 다른 프로그램에 복사할 때 쓴다 */
+  function fontNames(k) {
+    const fs = FO || (T && T.fonts), f = (fs && (fs[fontRole(k)] || fs.body)) || {};
+    const first = String(f.css || "").split(",")[0].trim().replace(/^['"]|['"]$/g, ""), css1 = /^(sans-serif|serif|monospace|system-ui|cursive|fantasy)?$/i.test(first) ? "" : first;
+    const latin = String(f.latin || css1 || ""), ea = String(f.ea || latin);
+    return { latin, ea };
+  }
   const font = (k) => { const fs = FO || (T && T.fonts), r = fontRole(k); return (fs && (fs[r] || fs.body) ? (fs[r] || fs.body).css : "'Malgun Gothic', sans-serif").replace(/"/g, "'"); };
 
   // ---------- 인라인 강조 ----------
@@ -1103,7 +1110,7 @@
 .rs-cell>.rs-ct{white-space:pre-wrap;word-break:keep-all;flex:1}`;
   }
 
-  const api = { setLazy, setDeckFonts, presetFonts, fontRole, setTokens, setLangs, langOf, color, colorAlpha, fillSpec, fillCss, radius, runs, plain, hlSQL, hlPython, codeLines, planRuns, tableGrid, tableMerges, chartAxis, chartData, chartFmt, comboLines, tableToObj, objToTable, iconNames, bulletRows, bulletNum, numHang, markerNum, numLabel, shapePath, shapeNames, shapeRect, strokeCss, renderElement, renderSlide, css, esc, lineBox };
+  const api = { setLazy, setDeckFonts, presetFonts, fontRole, fontNames, setTokens, setLangs, langOf, color, colorAlpha, fillSpec, fillCss, radius, runs, plain, hlSQL, hlPython, codeLines, planRuns, tableGrid, tableMerges, chartAxis, chartData, chartFmt, comboLines, tableToObj, objToTable, iconNames, bulletRows, bulletNum, numHang, markerNum, numLabel, shapePath, shapeNames, shapeRect, strokeCss, renderElement, renderSlide, css, esc, lineBox };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.Render = api;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -99,6 +99,13 @@ t("배율 - 넘치면 줄이고 키우지는 않음", C.fit(list, 260, 1000) ===
   t("PowerPoint 꼴 - 머리 칸(클래스의 채움 · span 의 글자색 · 굵게 · 문단 맞춤)", !!pt && same(pt.rows[0][0], { t: "구분", bg: "#2F4250", c: "#FFFFFF", b: true, al: "left", va: "middle", size: 9.8 }) && pt.rows[0][1].al === "center", pt && pt.rows[0]);
   t("PowerPoint 꼴 - 본문 칸(채움 없음 · 굵게 아님 · 엔티티 · 문단 둘 = 두 줄 · 빈 span 을 건너뛰고 글이 든 span 의 크기)", !!pt && same(pt.rows[1][0], { t: "가 & 나", c: "#1F1B1B", al: "left", va: "middle", size: 9.8 })
     && same(pt.rows[1][1], { t: "첫 줄\n둘째 줄", c: "#1F1B1B", al: "left", va: "middle", size: 9.8 }), pt && pt.rows[1]);
+  // 글꼴 - 다른 프로그램(PowerPoint 의 '원본 서식 유지')에 붙였을 때 같은 글꼴로: 영문 = font-family · 한글 = mso-fareast-font-family
+  t("글꼴 선언 - 영문 · 한글 이름 · 위험한 문자 빼기 · 없으면 빈 글", C.famCss("My Font 2.0") === "font-family:'My Font 2.0';mso-ascii-font-family:'My Font 2.0';mso-fareast-font-family:'My Font 2.0';mso-bidi-font-family:'My Font 2.0'"
+    && C.famCss("Lat", "Kor").includes("mso-fareast-font-family:'Kor'") && C.famCss("a';b:c<d>") .startsWith("font-family:'abcd'") && C.famCss("") === "" && C.famCss(null) === "", C.famCss("a';b:c<d>"));
+  const hf = C.tableHtml({ kind: "table", rows: [["가"]], cells: [[{ ff: "My Font", ffe: "My Font KR", size: 10 }]] });
+  t("표 HTML 에 글꼴 - 칸과 span 양쪽", (hf.match(/[;"]font-family:'My Font'/g) || []).length === 2 && hf.includes("mso-fareast-font-family:'My Font KR'"), hf);
+  const ht = C.html("abc123", [{ kind: "text", x: 0, y: 0, w: 10, h: 10, text: "글", ff: "My Font", size: 12 }]);
+  t("글 상자 HTML 에 글꼴", ht.includes("font-family:'My Font'") && ht.includes("font-size:12pt"), ht);
   t("표가 없는 HTML = null", C.htmlTable("<p>글</p>") === null && C.htmlTable("") === null);
   delete global.DOMParser;
 }
