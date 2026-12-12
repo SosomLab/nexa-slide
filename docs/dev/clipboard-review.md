@@ -61,3 +61,11 @@ PowerPoint 는 개체를 복사하면 클립보드에 **여러 형식을 한꺼�
 
 - 사용자 보고: PowerPoint 에 '원본 서식 유지'로 붙이면 글꼴만 바뀜 → text/html 의 칸 · span · 글 문단 style 에 `font-family:'X';mso-ascii-font-family:'X';mso-fareast-font-family:'Y';mso-bidi-font-family:'X'`(Office 는 mso-fareast 가 없으면 한글을 테마 글꼴로 바꾼다). 이름은 `Render.fontNames(역할)` = 작업 공간 fontPresets 의 latin · ea(없으면 css 첫 이름 · 일반 이름이면 싣지 않음). 공용 모형에 `ff` · `ffe`(한글 글꼴이 다를 때만).
 - 시험: full 20261213-010225 = 6단계 PASS · run_all 94/94(Office 8 건너뜀) · regress 32덱 같음 · clipx 55([글꼴] 포함) · slideattach · sheetx · clipkey.
+
+## 7. PowerPoint 고유 형식(2026-12-13 · 0.25.199)
+
+- 왜: 브라우저는 text/html · image/png 만 올릴 수 있어 PowerPoint 의 기본 Ctrl+V 는 HTML 표를 서식 없이(또는 테마로) 받는다. → 서버(이 PC)가 `Art::Table ClipFormat`(OPC zip · PPTX 와 같은 a:tbl) · `Art::GVML ClipFormat`(도형)을 덧붙인다(DR-P47).
+- 흐름: 복사 직후 한 번 + 브라우저가 그림을 더해 클립보드를 다시 쓴 뒤 한 번(그 쓰기가 덧붙인 형식을 지우므로). 서버는 마지막 패키지를 기억(같은 marker · 같은 내용은 다시 만들지 않음) · CLIP_NATIVE_LOCK(동시 요청 8초 뒤 busy).
+- 판정: 클립보드 HTML 의 표식(crypto 난수) - 주소 판정(루프백만)은 터널로 편집하는 서버 PC 사용자를 막아 걷어냄(b67f616).
+- 확인: 표 = 사용자 화면에서 PowerPoint 그냥 Ctrl+V 로 서식 있는 표(02시쯤) · 도형(GVML) = 확인 전 - 사용자 PowerPoint 붙여넣기 확인 대기.
+- 시험: full 20261213-032337 = 6단계 PASS · run_all 98/98(clipnative · clipnativeh · clipnativeapi 포함 · Office 8 건너뜀) · regress 32덱 같음 · clipnative_ui 12단계 · clip_native_api 34항 · clip_native_handler 24항 · clipx · slidecells_ui · slideattach.

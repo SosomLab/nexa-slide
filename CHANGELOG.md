@@ -1,5 +1,14 @@
 # 변경 이력
 
+## 0.25.199 - 2026-12-13 · 슬라이드에서 복사한 표 · 도형을 PowerPoint 에 그냥 Ctrl+V 로 서식째
+
+- **표** - 슬라이드 표(표 · 표 객체 · 고른 칸)를 복사하면 서버가 이 PC 클립보드에 PowerPoint 고유 형식(`Art::Table ClipFormat` - PPTX 와 같은 표)을 덧붙여, PowerPoint 에서 그냥 Ctrl+V 해도 서식 있는 표로 붙는다(사용자 화면 확인).
+- **도형 여러 개** - 도형 · 글 상자 · 선 등을 복사하면 PowerPoint 도형 형식(`Art::GVML ClipFormat`)을 덧붙인다(차트 제외 · **확인 전 - 사용자 PowerPoint 붙여넣기 확인 대기**).
+- 이 PC 의 브라우저에서 한 복사에만 - 서버가 클립보드 HTML 에 그 복사의 표식(난수 id)이 지금 있는지 읽어 보고 덧붙인다(비우지 않음 · 터널 주소로 편집해도 됨). 다른 기기에서 편집하면 덧붙이지 않는다(세 번 내리 안 되면 그 화면에서 더 묻지 않음). Windows 만.
+- 끄기: 작업 공간 `nexa-slide.json` 의 `nativeClipboard: false` · 이 브라우저만 = localStorage `nexa-clipNative` = `"0"`.
+- 제한: plan-table 은 빠짐 · 표 안 링크는 빠짐 · macOS/Linux 는 꺼짐.
+- 시험: full 20261213-032337 = 6단계 PASS · run_all 98/98(clipnative · clipnativeh · clipnativeapi 포함 · Office 8 건너뜀) · regress 32덱 같음 · clipnative_ui 12단계 · clip_native_api 34항 · clip_native_handler 24항 · clipx · slidecells_ui · slideattach.
+
 ## 0.25.198 - 2026-12-13 · 슬라이드 표에서 고른 칸만 복사 · 잘라내기 · 붙여넣기(PowerPoint 처럼)
 
 - **바뀐 동작** - 표의 칸을 고른 채(한 칸이어도) Ctrl+C 하면 **그 칸 범위만** 복사한다(전에는 표 전체 · 합친 칸은 통째로 들어오게 범위를 넓힘). 표 전체를 복사하려면 Esc 로 칸 선택을 푼 뒤. Ctrl+X 는 칸은 두고 **글만 비운다**(전에는 표를 지움 · 잠긴 표는 막음).
