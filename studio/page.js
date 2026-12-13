@@ -41,6 +41,9 @@
   const ctx = { color: (c) => COLORS[c] || c, font: (f) => FONTS[f] || (f && !String(f).includes(",") ? NexaFormat.fontFamily(f, FONTS.body) : f), asset: (src) => (/^(https?:|data:|\/)/.test(src) ? src : `${BASE}/${src}`) };
   const deckJson = () => JSON.stringify(S.deck);
   const blocks = () => S.deck.blocks;
+  // 서식 있는 복사(0.25.202) - 고른 블록 → Word·웹에 붙일 HTML(제목 · 목록 · 서식 · 표 · 그림 - 그림은 이 서버의 절대 주소) + 글. 이 편집기끼리는 블록 그대로(nexa-rich.js)
+  const absUrl = (u) => { try { return new URL(u, location.href).href; } catch (e) { return u; } };
+  const richCopy = (part) => (window.NexaRich ? { html: NexaRich.toHtml(part, { asset: (s) => absUrl(ctx.asset(s)), color: ctx.color, font: ctx.font, base: absUrl(BASE) }), plain: NexaRich.toPlain(part) } : null);
   let idSeq = 0;
   function newId() { const used = new Set(blocks().map((b) => b.id)); let id; do { id = "b" + Date.now().toString(36).slice(-4) + (idSeq++).toString(36); } while (used.has(id)); return id; }
 
@@ -325,7 +328,7 @@
         const ce = T.mount(host, {
           get: () => c.blocks, set: (bs, why) => { snapshot(why); c.blocks = bs.length ? bs : [newPara()]; afterChange(); }, newId: () => rid("p"),
           decorate: (el, x) => P.decorate(el, x, S.deck, ctx, P.markers(c.blocks)[x.id]), renderBlock: (x) => P.blockEl(S.deck, x, ctx),
-          color: ctx.color, font: ctx.font, asset: ctx.asset, onSelect: () => { cur = ce; S.cell = { tid: b.id, cid: c.id }; updTools(); }, undo, redo,
+          color: ctx.color, font: ctx.font, asset: ctx.asset, onSelect: () => { cur = ce; S.cell = { tid: b.id, cid: c.id }; updTools(); }, undo, redo, richCopy,
         });
         { const old = cellEds.get(c.id); if (old && old.ce !== ce && old.ce.destroy) setTimeout(() => { if (!old.host.isConnected) old.ce.destroy(); }, 0); }  // 새 표가 끼워진 뒤에 본다 - 옛 칸이 정말 빠졌을 때만  // 다시 그려져 버려진 이 칸의 옛 편집기 - 문서에 건 selectionchange 듣개를 뗀다(쌓이면 선택이 바뀔 때마다 모두 돈다)
         cellEds.set(c.id, { ce, host, tid: b.id });
@@ -1249,6 +1252,38 @@
     ed.refresh(); afterChange();
     if (grid.length > rows || grid[0].length > cols) toast(`표가 커서 ${rows}행 × ${cols}열까지만 넣었습니다`);
   }
+  /** 서식 있는 HTML(Word · 웹 · 다른 페이지) → 블록으로 붙이기(0.25.202 · nexa-rich.js). into = 붙일 편집기(본문 ed · 표 칸 · 글 상자), flat = 표·그림 블록을 문단·글자처럼.
+   *  그림: Word 의 임시 파일 주소(file://…msohtmlclip…)는 서버가 읽어 저장(/api/clip-file - 이 PC 클립보드와 글 해시가 같을 때만) · data: 는 올리기 · http(s) 는 그대로 · 그 밖은 뺀다.
+   *  서식 없는 HTML 이면 false(글 붙여넣기로). 붙였으면 true */
+  function richPaste(dt, into, flat) {
+    if (!window.NexaRich || !into) return false;
+    const html = dt.getData("text/html"); if (!html) return false;
+    let r = null; try { r = NexaRich.fromHtml(html, { id: (p) => (p === "b" && !flat ? newId() : rid(p === "b" ? "p" : p)), flat, base: absUrl(BASE) }); } catch (e) { r = null; }
+    if (!r || !r.blocks.length || !r.rich) return false;
+    const range = into.selection(); if (!range) return false;
+    const plain = dt.getData("text/plain") || "";
+    (async () => {
+      const srcs = NexaRich.imageSrcs(r.blocks), map = {};
+      const files = srcs.filter((s) => /^file:/i.test(s));
+      if (files.length) {
+        const norm = plain.replace(/\r\n?/g, "\n").replace(/\n+$/, "");
+        if (norm.trim().length >= 4 && window.crypto && crypto.subtle) {
+          try {
+            const h = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(norm)))).map((x) => x.toString(16).padStart(2, "0")).join("");
+            const res = await api("POST", "/api/clip-file", { deck: S.id, text: h, urls: files.slice(0, 60) });
+            if (res.ok && res.data && res.data.srcs) Object.assign(map, res.data.srcs);
+          } catch (e) { /* 그림 없이 붙인다 */ }
+        }
+      }
+      for (const s of srcs.filter((x) => /^data:image\/(png|jpeg|gif);base64,/i.test(x)).slice(0, 30)) {
+        try { const b = await (await fetch(s)).blob(), up = await NexaImage.upload(api, new File([b], "clip." + (b.type.split("/")[1] || "png").replace("jpeg", "jpg"), { type: b.type })); if (up.ok) map[s] = up.src; } catch (e) { /* 뺀다 */ }
+      }
+      const dropped = NexaRich.mapImages(r.blocks, (s) => (map[s] ? map[s] : /^https?:/i.test(s) || (!/^[a-z][\w+.-]*:/i.test(s) && !/^\/\//.test(s)) ? s : null));
+      into.insertBlocks(r.blocks, range);
+      if (dropped) toast(`그림 ${dropped}개는 가져오지 못했습니다(다른 기기의 클립보드 · 지원하지 않는 형식) - 그림만 따로 복사해 붙이세요`, 5000);
+    })();
+    return true;
+  }
   function bindTableClipboard() {
     const skip = (t) => !!(t && t.closest && t.closest("#side, .dlg-back, .dlg, #findBox, input, textarea, select"));
     const copy = (cut) => (e) => {
@@ -1273,7 +1308,12 @@
       const tg = e.target, dt = e.clipboardData; if (!dt || e.defaultPrevented || skip(tg) || !tg || !tg.closest || !tg.closest("#ed")) return;  // defaultPrevented - 개체 붙여넣기(공용 배선)가 이미 받았다
       const inCell = !!(cur !== ed && S.cell && tg.closest(".pg-cell"));
       if (!inCell && window.NexaClip && NexaClip.asText(true)) return;  // 글로 붙여넣기(Ctrl+Shift+V) - 본문에는 표를 만들지 않고 글만(본문 편집기의 글 붙여넣기로)
-      const g = clipGrid(dt, inCell && !!S.csel); if (!g) return;
+      const plainOnly = window.NexaClip && NexaClip.asText(true);
+      const inBox = !inCell && !!tg.closest(".pg-obj") && cur && cur !== ed;
+      // 서식 있는 HTML(Word · 웹 · 다른 페이지) - 본문은 블록(표 · 그림 포함)으로, 글 상자는 문단으로. 표 칸은 표(격자)가 아닐 때만 문단으로
+      if (!plainOnly && !inCell && (inBox || !tg.closest(".pg-obj")) && richPaste(dt, inBox ? cur : ed, inBox)) { e.preventDefault(); e.stopPropagation(); return; }
+      const g = clipGrid(dt, inCell && !!S.csel);
+      if (!g) { if (inCell && !plainOnly && richPaste(dt, cur, true)) { e.preventDefault(); e.stopPropagation(); } return; }
       if (inCell) { e.preventDefault(); e.stopPropagation(); pasteGrid(S.cell.tid, S.cell.cid, g.grid); }
       else if (g.table && !tg.closest(".pg-obj")) { e.preventDefault(); e.stopPropagation(); insertTableGrid(g.grid); }  // 본문 - HTML 표만 새 표로(탭 구분 글은 그대로 글)
     }, true);
@@ -1693,7 +1733,7 @@
       const ce = T.mount(body, {
         get: () => o.blocks, set: (bs, why) => { snapshot(why); o.blocks = bs.length ? bs : [newPara()]; afterChange(); }, newId: () => rid("p"),
         decorate: (x, b) => P.decorate(x, b, S.deck, ctx, P.markers(o.blocks)[b.id]), renderBlock: (b) => P.blockEl(S.deck, b, ctx),
-        color: ctx.color, font: ctx.font, asset: ctx.asset, onSelect: () => { cur = ce; S.boxId = o.id; updTools(); }, undo, redo,
+        color: ctx.color, font: ctx.font, asset: ctx.asset, onSelect: () => { cur = ce; S.boxId = o.id; updTools(); }, undo, redo, richCopy,
       });
       el._ce = ce;  // 되돌린 뒤 이 글상자에 초점을 돌려줄 때 찾는다(histFocus)
       body.addEventListener("focus", () => { cur = ce; S.boxId = o.id; });  // S.boxId = 글을 치는 글상자의 개체 id(S.box 는 본문 상자 치수 - 다른 것)
@@ -2840,7 +2880,7 @@
       nextStyle: (b) => { const n = P.styleOf(S.deck, b.style).next; return n === undefined ? undefined : n === "body" ? null : n; },
       decorate: (el, b) => P.decorate(el, b, S.deck, ctx, P.markers(blocks())[b.id]),
       renderBlock: (b) => (b.type === "table" ? tableEl(b) : P.blockEl(S.deck, b, ctx)),
-      color: ctx.color, font: ctx.font, asset: ctx.asset, onSelect: () => { cur = ed; updTools(); }, undo, redo,
+      color: ctx.color, font: ctx.font, asset: ctx.asset, onSelect: () => { cur = ed; updTools(); }, undo, redo, richCopy,
     });
     cur = ed;
     // 실시간 쪽 나눔 - 쪽 경계에 빈 자리를 끼운다. 인쇄(브라우저·서버 Chrome)는 브라우저가 쪽을 나누므로 쉰다

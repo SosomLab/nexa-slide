@@ -3068,6 +3068,57 @@ class H(BaseHTTPRequestHandler):
         self._event = f"clip-paste:{len(els)}"
         return self.send_json({"ok": True, "els": els, "skipped": r["skipped"]})
 
+    def api_post_clip_file(self, _, q):
+        """Word 에서 복사한 HTML 의 그림 - {deck, text(붙여넣기 글의 sha256), urls: [file:///…/msohtmlclip…/clip_image001.png, …]} → {ok, srcs: {url: src}}.
+        Word 는 그림을 HTML 에 이 PC 임시 파일 주소로 적어 브라우저가 읽지 못한다 - 이 서버가 읽어 작업 공간 그림 폴더(assets/images/<날짜-시각>-word-<n>)에 저장한다.
+        이 PC 사용자의 붙여넣기만: 글 해시가 이 PC 클립보드 글과 같고(clip_paste.proof_ok), 주소가 이 PC 클립보드 HTML 에 그대로 있으며, 임시 폴더의 msohtmlclip 그림일 때만(clip_paste.word_image)."""
+        if HUB:
+            return self.err(404, "작업 공간 서버에서")
+        if os.name != "nt":
+            return self.send_json({"ok": False, "reason": "platform", "off": True})
+        if CONFIG.get("nativeClipboard") is False:
+            return self.send_json({"ok": False, "reason": "disabled", "off": True})
+        b = self.body_json()
+        if not isinstance(b, dict):
+            return self.err(400, "본문은 JSON 객체")
+        i = str(b.get("deck") or "")
+        if not safe_id(i) or not deck_path(i).exists():
+            return self.err(404, "덱 없음")
+        text = b.get("text") if isinstance(b.get("text"), str) and re.fullmatch(r"[0-9a-f]{64}", b.get("text") or "") else None
+        urls = b.get("urls")
+        if not text or not isinstance(urls, list) or not urls or len(urls) > 60 or not all(isinstance(u, str) and len(u) < 2000 for u in urls):
+            return self.err(400, "text(sha256) 와 urls(글 목록 · 60개까지) 가 필요하다")
+        import clip_paste
+        if not CLIP_NATIVE_LOCK.acquire(timeout=8):
+            return self.send_json({"ok": False, "reason": "busy"})
+        try:
+            clip = clip_paste.clipboard_read(extra=("HTML",))
+        finally:
+            CLIP_NATIVE_LOCK.release()
+        if clip is None:
+            return self.send_json({"ok": False, "reason": "busy"})
+        if not clip_paste.proof_ok(clip, None, text):
+            return self.send_json({"ok": False, "reason": "nomatch"})
+        html = (clip.get("HTML") or b"").decode("utf-8", "replace")
+        stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+        d = ASSET_ROOT / "assets" / "images"
+        out = {}
+        for u in dict.fromkeys(urls):
+            got = clip_paste.word_image(u, html)
+            if not got:
+                continue
+            data, ext = got
+            d.mkdir(parents=True, exist_ok=True)
+            p = d / f"{stamp}-word-{len(out) + 1}{ext}"
+            n = 1
+            while p.exists():
+                n += 1
+                p = d / f"{stamp}-word-{len(out) + 1}-{n}{ext}"
+            p.write_bytes(data)
+            out[u] = p.resolve().relative_to(ASSET_ROOT.resolve()).as_posix()
+        self._event = f"clip-file:{len(out)}"
+        return self.send_json({"ok": True, "srcs": out})
+
     def api_post_image(self, _, q):
         """편집기 그림 삽입 - {name, type, data(base64)} → 작업 공간 그림 폴더(assetRoot/assets/images/<날짜-시각>-<이름>)에 저장하고 {src} 를 돌려준다(src = assetRoot 기준, image 요소의 src)."""
         import base64

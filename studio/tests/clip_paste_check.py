@@ -152,5 +152,31 @@ else:
             bad.append((n, "빈 결과", len(els)))
     t(f"예제 덱 전수 - {nslides}장 · 요소 {total}개 변환(실패 0)", not bad and nslides > 0, bad[:5])
 
+# Word 그림 주소(0.25.202) - 이 PC 클립보드 HTML 에 그대로 있고 임시 폴더의 msohtmlclip* 그림일 때만 읽는다
+#   임시 폴더 뿌리를 시험 폴더로 바꿔 끼워(_temp_roots) 사용자 임시 폴더에 아무것도 만들지 않는다
+with tmpfiles.temp_dir("clipw-test") as d:
+    old_roots = clip_paste._temp_roots
+    clip_paste._temp_roots = lambda: [d.resolve()]
+    try:
+        img = d / "msohtmlclip1" / "01" / "clip_image001.png"
+        img.parent.mkdir(parents=True)
+        img.write_bytes(b"\x89PNG\r\n\x1a\nfake")
+        other = d / "secret.png"
+        other.write_bytes(b"\x89PNG\r\n\x1a\nsecret")
+        txt = d / "msohtmlclip1" / "01" / "clip_filelist.xml"
+        txt.write_text("<xml/>", encoding="utf-8")
+        url = img.resolve().as_uri()
+        html = f'<img src="{url}">'
+        got = clip_paste.word_image(url, html)
+        t("word_image - 클립보드 HTML 에 있는 msohtmlclip 그림 → 바이트 · 확장자", got == (img.read_bytes(), ".png"), got)
+        t("word_image - HTML 에 없는 주소는 거절", clip_paste.word_image(url, "<p>다른 것</p>") is None)
+        t("word_image - msohtmlclip 밖 파일 거절", clip_paste.word_image(other.resolve().as_uri(), f'<img src="{other.resolve().as_uri()}">') is None)
+        t("word_image - 그림이 아닌 파일 거절", clip_paste.word_image(txt.resolve().as_uri(), f'<a href="{txt.resolve().as_uri()}">') is None)
+        up = (d / "msohtmlclip1" / ".." / "secret.png")
+        t("word_image - .. 로 빠져나가기 거절", clip_paste.word_image(up.as_uri() if up.is_absolute() else "file:///x", f'<img src="{up.as_uri()}">') is None)
+        t("word_image - file: 아닌 주소 거절", clip_paste.word_image("https://example.com/a.png", '<img src="https://example.com/a.png">') is None)
+    finally:
+        clip_paste._temp_roots = old_roots
+
 print("RESULT", "FAIL" if fail else "OK")
 sys.exit(fail)

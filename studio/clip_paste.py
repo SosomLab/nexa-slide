@@ -19,6 +19,7 @@ Chromium 은 붙여넣기 이벤트의 image/png 로 클립보드의 "PNG" 형�
 """
 import colorsys, hashlib, io, json, math, os, posixpath, re, struct, sys, zipfile
 import xml.etree.ElementTree as ET
+from pathlib import Path
 
 FORMAT_SHAPES = "Art::GVML ClipFormat"
 A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
@@ -74,8 +75,62 @@ def proof_ok(clip, png_sha=None, text_sha=None):
     return False
 
 
-def clipboard_read(tries=12):
-    """이 PC 클립보드에서 필요한 형식만 읽는다(읽기만) → {"GVML": bytes?, "PNG": bytes?, "text": str?, "formats": n} 또는 None(Windows 아님 · 잠김)."""
+EXTRA_FORMATS = {"HTML": "HTML Format", "XLS": "XML Spreadsheet"}  # 필요할 때만 더 읽는 형식(Word 의 그림 주소 확인 · Excel 의 수식)
+WORD_IMG_EXT = (".png", ".jpg", ".jpeg", ".gif")
+WORD_IMG_MAX = 20 * 1024 * 1024
+
+
+def _temp_roots():
+    """OS 임시 폴더 후보(서버가 다른 TEMP 로 떠도 사용자 임시 폴더를 찾게) - 읽기 확인용, 만들지 않는다."""
+    import tempfile
+    out = []
+    for d in (tempfile.gettempdir(), os.environ.get("TEMP"), os.environ.get("TMP"),
+              os.path.join(os.environ.get("LOCALAPPDATA") or "", "Temp") if os.environ.get("LOCALAPPDATA") else None):
+        if d:
+            try:
+                p = Path(d).resolve()
+            except OSError:
+                continue
+            if p not in out:
+                out.append(p)
+    return out
+
+
+def word_image(url, html):
+    """Word 가 클립보드 HTML 에 적은 그림 주소(file:///C:/…/Temp/msohtmlclip1/01/clip_image001.png) → (바이트, 확장자) 또는 None.
+    이 PC 클립보드 HTML(html)에 그 주소가 그대로 있고, OS 임시 폴더 아래 msohtmlclip* 폴더의 그림(png·jpg·gif · 20MB 이하)일 때만 - 그 밖의 파일은 읽지 않는다."""
+    import urllib.parse
+    if not isinstance(url, str) or not url.lower().startswith("file:") or not html:
+        return None
+    raw = urllib.parse.unquote(url)
+    if url not in html and raw not in html:
+        return None
+    path = urllib.parse.unquote(urllib.parse.urlparse(url).path or "")
+    if re.match(r"^/[A-Za-z]:", path):
+        path = path[1:]
+    try:
+        p = Path(path).resolve()
+    except (OSError, ValueError):
+        return None
+    if p.suffix.lower() not in WORD_IMG_EXT:
+        return None
+    ok = False
+    for root in _temp_roots():
+        try:
+            rel = p.relative_to(root)
+        except ValueError:
+            continue
+        if len(rel.parts) >= 2 and rel.parts[0].lower().startswith("msohtmlclip"):
+            ok = True
+            break
+    if not ok or not p.is_file() or p.stat().st_size > WORD_IMG_MAX:
+        return None
+    return p.read_bytes(), (".jpg" if p.suffix.lower() == ".jpeg" else p.suffix.lower())
+
+
+def clipboard_read(tries=12, extra=()):
+    """이 PC 클립보드에서 필요한 형식만 읽는다(읽기만) → {"GVML": bytes?, "PNG": bytes?, "text": str?, "formats": n} 또는 None(Windows 아님 · 잠김).
+    extra = ("HTML", "XLS") 중 더 읽을 것 - HTML 은 CF_HTML 바이트(UTF-8), XLS 는 Excel 의 XML Spreadsheet 바이트."""
     if os.name != "nt":
         return None
     import ctypes, time
@@ -90,6 +145,9 @@ def clipboard_read(tries=12):
     k.GlobalUnlock.argtypes = [wintypes.HGLOBAL]
     k.GlobalSize.argtypes = [wintypes.HGLOBAL]; k.GlobalSize.restype = ctypes.c_size_t
     want = {"GVML": u.RegisterClipboardFormatW(FORMAT_SHAPES), "PNG": u.RegisterClipboardFormatW("PNG"), "text": 13}
+    for name in extra or ():
+        if name in EXTRA_FORMATS:
+            want[name] = u.RegisterClipboardFormatW(EXTRA_FORMATS[name])
     for _ in range(tries):
         if u.OpenClipboard(None):
             break
