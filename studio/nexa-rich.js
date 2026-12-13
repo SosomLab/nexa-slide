@@ -247,6 +247,11 @@
     if (HEAD[tag]) a.style = HEAD[tag];
     else if (tag === "blockquote") a.style = "quote";
     for (const c of String(n.attrs.class || "").toLowerCase().split(/\s+/)) { if (STYLE_CLS[c]) a.style = STYLE_CLS[c]; const h = /^msoheading(\d)$/.exec(c); if (h) a.style = "h" + Math.min(3, +h[1]); }
+    // Word 사용자 지정 스타일(<p class=1> + p.1{mso-style-name:"제목 1"; mso-outline-level:1}) - h 태그 · Mso 클래스가 없다. 이름이 문서 제목(Title)이면 title, 그 밖은 개요 수준대로(목록 문단 제외 · DP-P84)
+    if (!a.style && !blk.list && !st["mso-list"] && tag !== "li") {
+      const sn = String(st["mso-style-name"] || "").replace(/\\([0-9a-f]{1,6})\s?/gi, (m, h) => String.fromCodePoint(parseInt(h, 16))).replace(/["'\\]/g, "").trim(), lv = parseInt(st["mso-outline-level"], 10);
+      if (/^(문서 제목|title|제목)$/i.test(sn)) a.style = "title"; else if (lv >= 1 && lv <= 9) a.style = "h" + Math.min(3, lv);
+    }
     const al = String(st["text-align"] || n.attrs.align || "").toLowerCase();
     if (al === "center" || al === "right" || al === "justify") a.align = al; else if (al === "left" || al === "start") a.align = undefined;
     if (!blk.list && !st["mso-list"] && tag !== "li") {

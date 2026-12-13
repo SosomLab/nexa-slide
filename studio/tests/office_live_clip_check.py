@@ -3,6 +3,7 @@
 - clip_start_note: 시작 때 형식 수 · 이름을 한 줄로 · 못 읽으면 사유(예외 없음)
 - clip_end: 비우고(EmptyClipboard) 남은 형식 수 · 비우지 못하면 사유(예외 없음) · 열고 닫기 짝
 - main: 묶음이 예외로 죽어도, Env 를 못 만들어도 끝에 clip_end 가 돈다(summary 에 '끝 - 클립보드' 줄)
+- word_truth · page_truth · keep_saved · doc_sig(0.25.209 F1 · F5 · F7): 그림 표지 · 목록 종류 · 단계별 저장 상태 · 내용 서명이 같을 때만 되돌림
 - Env.wait_calls: pend 0 · 모든 st 가 0 아닐 때까지 기다림 · 넘으면 '서버 응답 대기 초과' FAIL(초기값 st 0 을 결과로 읽지 않는다)
 실제 클립보드 · COM 은 건드리지 않는다(pywin32 모듈을 가짜로 끼우고 office_live.cb 도 가짜로 바꾼다) - pywin32 가 없어도 돈다.
 실행: python studio/tests/office_live_clip_check.py
@@ -170,6 +171,56 @@ try:
     t("wait_calls - 상한을 넘으면 '서버 응답 대기 초과' FAIL + {pend, calls} 덤프", last is not None and last[1] == "FAIL" and "서버 응답 대기 초과(3초)" in last[2] and '"pend": 1' in last[3], last)
 finally:
     L.cb = REAL_CB
+
+# ---- Word 사실 읽기(0.25.209 F1 · F5 · F7) - 가짜 Word 문서로
+from types import SimpleNamespace as NS  # noqa: E402
+
+
+class Coll(list):
+    @property
+    def Count(self):
+        return len(self)
+
+
+def wpara(text, inline=0, table=False, lt=0, lvl=1, ns=None, ls="", outline=10):
+    lf = NS(ListType=lt, ListLevelNumber=lvl, ListString=ls, ListTemplate=NS(ListLevels=lambda n: NS(NumberStyle=ns)) if ns is not None else None)
+    rng = NS(Text=text + "\r", InlineShapes=NS(Count=inline), Information=lambda k: table, ListFormat=lf, Font=NS(Bold=0))
+    return NS(Range=rng, OutlineLevel=outline)
+
+
+class FakeDoc:
+    def __init__(self, paras):
+        self.Paragraphs, self.Tables, self.Saved = Coll(paras), Coll(), True
+        self.Content, self.InlineShapes, self.Shapes = NS(Text="".join(x.Range.Text for x in paras)), NS(Count=1), NS(Count=0)
+
+
+doc = FakeDoc([wpara("앞 글/뒤", inline=1), wpara("\x01", inline=1), wpara("a/b"), wpara("칸", table=True),
+               wpara("글머리", lt=3, ns=23, ls="\uf0b7"), wpara("번호", lt=3, ns=0, ls="1."), wpara("틀 없음", lt=2), wpara("", outline=10)])
+with contextlib.redirect_stdout(io.StringIO()):
+    wp, wt = L.word_truth(doc, trace="가짜")
+t("word_truth - 글 속 그림 '/' 와 \\x01 → 그림 표지 · 그림 없는 문단의 '/' 는 그대로 · 표 안 · 빈 문단 제외(F1)", [x["t"] for x in wp] == ["앞 글" + L.PIC + "뒤", L.PIC, "a/b", "글머리", "번호", "틀 없음"], [x["t"] for x in wp])
+t("word_truth - 목록 종류는 NumberStyle 23 = 글머리(ListType 3 이어도) · 틀 없으면 ListType(F5)", [x["list"] for x in wp[3:]] == ["bullet", "number", "bullet"], [(x["list"], x["ls"]) for x in wp])
+saves = [r for r in L.RESULTS if r[1] == "INFO" and r[2].startswith("가짜 · ")]
+t("word_truth(trace) - 읽는 단계마다 저장 상태 INFO 3줄(Information · ListFormat · 표 칸)(F7)", len(saves) >= 3 and "Information(12)" in saves[-3][2] and "ListFormat" in saves[-2][2] and "Cells" in saves[-1][2], [r[2] for r in saves])
+pp, _pt, other = L.page_truth([{"type": "p", "runs": [{"t": "앞 글"}, {"t": "\ufffc", "img": {"src": "assets/images/a.png"}}, {"t": "뒤"}]}, {"type": "image", "src": "assets/images/b.png"}, {"type": "break"}])
+t("page_truth - 글 속 그림 U+FFFC · 그림 블록 → Word 와 같은 그림 표지(F1 · F2)", [x["t"] for x in pp] == ["앞 글" + L.PIC + "뒤", L.PIC] and other == ["break"], (pp, other))
+
+sig0 = L.doc_sig("word", doc)
+n0 = len(L.RESULTS)
+doc.Saved = False
+with contextlib.redirect_stdout(io.StringIO()):
+    L.keep_saved("가짜 문서", doc, True, sig0, L.doc_sig("word", doc))
+got = [r[1] for r in L.RESULTS[n0:]]
+t("keep_saved - 서명 같고 읽기로 Saved 가 바뀌면 처음 값으로 되돌림 · OK 2줄 + INFO(F7)", doc.Saved is True and got.count("OK") == 2 and "FAIL" not in got and "INFO" in got, (doc.Saved, L.RESULTS[n0:]))
+doc.Saved, doc.Content.Text = False, "바뀐 글"
+n0 = len(L.RESULTS)
+with contextlib.redirect_stdout(io.StringIO()):
+    L.keep_saved("가짜 문서", doc, True, sig0, L.doc_sig("word", doc))
+got = [r[1] for r in L.RESULTS[n0:]]
+t("keep_saved - 서명이 다르면 FAIL · 저장 상태를 되돌리지 않음(F7)", doc.Saved is False and got[0] == "FAIL", (doc.Saved, L.RESULTS[n0:]))
+xl = NS(Worksheets=[NS(Name="S1", UsedRange=NS(Address="$A$1:$B$2", Formula=(("1", "=A1"),)))])
+ppt = NS(Slides=[NS(Shapes=Coll([NS(HasTextFrame=0)]))])
+t("doc_sig - Excel(시트 이름 · 범위 · 수식 해시) · PowerPoint(도형 수 · 글 해시) 서명을 만든다", L.doc_sig("excel", xl)[0][:2] == ("S1", "$A$1:$B$2") and L.doc_sig("powerpoint", ppt)[0][0] == 1, (L.doc_sig("excel", xl), L.doc_sig("powerpoint", ppt)))
 
 print("RESULT " + ("FAIL" if fail else "PASS"))
 sys.exit(fail)

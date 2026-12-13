@@ -15,6 +15,7 @@
 """
 import argparse
 import base64
+import hashlib
 import io
 import json
 import os
@@ -670,6 +671,7 @@ def case_excel(env, a):
             skip("준 엑셀 파일", "Excel 에 열려 있지 않다(열어 두면 그 창에서 복사만 한다)")
             return
         saved0, n_deck = book.Saved, 0
+        sig0 = doc_sig("excel", book)
         for sheet in book.Worksheets:
             u = sheet.UsedRange
             nc = min(u.Columns.Count, 40)
@@ -680,6 +682,7 @@ def case_excel(env, a):
             n_deck += 1
             name = f"시트 {n_deck}({nr}×{nc}{' · 필터로 숨은 행 빼고' if sheet.FilterMode else ''})"
             truth, merges = xl_truth(sheet, rows, u.Column, nc)
+            saved_note("준 Excel 파일", book, f"{name} 사실 읽기")
             office_copy(lambda: sheet.Range(sheet.Cells(rows[0], u.Column), sheet.Cells(rows[-1], u.Column + nc - 1)).Copy())
             sheet_open(env, f"zliveu{n_deck}")
             r = sheet_paste(env, 0, 0)
@@ -699,7 +702,8 @@ def case_excel(env, a):
             fake = {"cells": {key(i, j): {"v": t["v"], "b": t["b"], "fill": t["fill"]} for (i, j), t in back.items()}, "merges": [f"{key(a1, b1)}:{key(a2, b2)}" for a1, b1, a2, b2 in back_m]}
             report_grid(f"{name} 왕복(Excel → 시트 → Excel)", compare_grid(truth, merges, fake), nr * nc)
             xl_app.CutCopyMode = False
-        check("준 파일을 바꾸지 않았다(저장 상태 그대로)", book.Saved == saved0, f"전 {saved0} · 후 {book.Saved}")
+            saved_note("준 Excel 파일", book, f"{name} 복사 · 왕복")
+        keep_saved("준 Excel 파일", book, saved0, sig0, doc_sig("excel", book))
     finally:
         try:
             own.CutCopyMode = False
@@ -796,6 +800,35 @@ def block_texts(b):
     return out
 
 
+def _md5(x):
+    return hashlib.md5(str(x).encode("utf-8", "replace")).hexdigest()[:12]
+
+
+def doc_sig(kind, o):
+    """준 파일의 내용 서명(F7) - 읽기만 했는데 저장 상태(Saved)가 바뀌었을 때 내용이 정말 그대로인지 가린다.
+    word = (글 해시 · 문단 · 표 · 그림 수) · excel = 시트마다 (이름 · 쓰인 범위 · 수식 해시) · powerpoint = 슬라이드마다 (도형 수 · 글 해시)."""
+    if kind == "word":
+        return (_md5(o.Content.Text), int(o.Paragraphs.Count), int(o.Tables.Count), int(o.InlineShapes.Count) + int(o.Shapes.Count))
+    if kind == "excel":
+        return tuple((ws.Name, ws.UsedRange.Address, _md5(ws.UsedRange.Formula)) for ws in o.Worksheets)
+    return tuple((int(sl.Shapes.Count), _md5([ppt_text(sh) for sh in sl.Shapes])) for sl in o.Slides)
+
+
+def saved_note(name, o, stage):
+    info(name, f"{stage} 뒤 저장 상태(Saved) = {o.Saved}")
+
+
+def keep_saved(name, o, saved0, sig0, sig1):
+    """끝에 - 내용 서명이 처음과 같으면 읽기 탓에 바뀐 저장 상태를 되돌리고, 다르면 FAIL(되돌리지 않는다 · F7)."""
+    same = sig0 == sig1
+    check(f"{name} 내용을 바꾸지 않았다(내용 서명 같음)", same, "" if same else f"전 {str(sig0)[:160]} · 후 {str(sig1)[:160]}")
+    now = o.Saved
+    if now != saved0 and same:
+        o.Saved = saved0
+        info(name, f"저장 상태가 읽기만으로 {saved0} → {now} 로 바뀌어 처음 값으로 되돌렸다(내용 서명 같음)")
+    check(f"{name} 저장 상태 그대로", o.Saved == saved0 or not same, f"전 {saved0} · 후 {o.Saved}")
+
+
 # ---------------------------------------------------------------- PowerPoint
 def ppt_text(sh):
     try:
@@ -889,6 +922,7 @@ def case_ppt(env, a):
         elif pres is not None:
             group("PowerPoint(준 파일) → 슬라이드")
             saved0, k = pres.Saved, DECK_W / pres.PageSetup.SlideWidth
+            sig0 = doc_sig("powerpoint", pres)
             seen, picks = set(), []
             for s in pres.Slides:
                 kinds = {int(sh.Type) for sh in s.Shapes}
@@ -978,7 +1012,8 @@ def case_ppt(env, a):
             finally:
                 p2.Saved = True
                 p2.Close()
-            check("준 PowerPoint 파일을 바꾸지 않았다(저장 상태 그대로)", pres.Saved == saved0, f"전 {saved0} · 후 {pres.Saved}")
+            saved_note("준 PowerPoint 파일", pres, "슬라이드 읽기 · 복사")
+            keep_saved("준 PowerPoint 파일", pres, saved0, sig0, doc_sig("powerpoint", pres))
 
         # ---- P4 슬라이드 요소 → PowerPoint(도형 · 표 · 차트 · 묶음이 그림이 아니라 개체로)
         group("슬라이드 → PowerPoint")
@@ -1083,23 +1118,54 @@ def wtext(s):
     return re.sub(r"[\x00-\x09\x0c-\x1f]", "", str(s or "").replace("\x0b", "\n")).replace(" ", " ")
 
 
-def word_truth(doc):
-    """Word 문서의 사실 - 본문 문단 [{t, lvl(개요 수준), list, ll, ls(번호 글자), bold}] (표 안 제외 · 빈 문단 제외) · 표 [[칸 글…]](읽는 차례)."""
-    paras = []
+PIC = "\u25a3"  # 그림 자리 표지 - Word 의 글 속 그림('/' · \x01)과 페이지의 U+FFFC · 그림 블록을 같은 글자로 견준다(F1)
+
+
+def word_list_kind(lf, lt):
+    """Word 목록 종류 - ListType 만으로는 글머리를 번호로 잘못 읽는다(F5). 그 수준의 NumberStyle 23(wdListNumberStyleBullet) = 글머리."""
+    if not lt:
+        return None
+    try:
+        return "bullet" if int(lf.ListTemplate.ListLevels(int(lf.ListLevelNumber)).NumberStyle) == 23 else "number"
+    except Exception:  # noqa: BLE001 - 목록 서식 틀이 없는 목록
+        return "bullet" if lt == 2 else "number" if lt in (3, 4, 5) else None
+
+
+def word_para_text(rng):
+    """문단 글 - 글 속 그림은 Range.Text 에 \x01 또는 '/' 로 나온다 → 그림 표지(그림 수만큼 · F1)."""
+    raw = str(rng.Text or "")
+    n = int(rng.InlineShapes.Count)
+    if n:
+        raw = raw.replace("\x01", PIC) if "\x01" in raw else raw.replace("/", PIC, n)
+    return wtext(raw)
+
+
+def word_truth(doc, trace=None):
+    """Word 문서의 사실 - 본문 문단 [{t, lvl(개요 수준), list, ll, ls(번호 글자), bold}] (표 안 제외 · 빈 문단 제외 · 그림 = PIC) · 표 [[칸 글…]](읽는 차례).
+    trace = 이름을 주면 읽는 단계마다 저장 상태(Saved)를 INFO 로 남긴다(F7 - 어느 읽기가 Saved 를 바꾸는지)."""
+    body = []
     for p in doc.Paragraphs:
         rng = p.Range
-        if rng.Information(12):  # 표 안
-            continue
-        t = wtext(rng.Text)
+        if not rng.Information(12):  # 표 안 제외
+            body.append((p, rng))
+    if trace:
+        saved_note(trace, doc, "Information(12)")
+    paras = []
+    for p, rng in body:
+        t = word_para_text(rng)
         if not t.strip():
             continue
         lf = rng.ListFormat
         lt = int(lf.ListType)
-        paras.append({"t": t, "lvl": int(p.OutlineLevel), "list": "bullet" if lt == 2 else "number" if lt in (3, 4, 5) else None, "ll": int(lf.ListLevelNumber) - 1 if lt else 0, "ls": lf.ListString if lt else "", "bold": rng.Font.Bold == -1})
+        paras.append({"t": t, "lvl": int(p.OutlineLevel), "list": word_list_kind(lf, lt), "ll": int(lf.ListLevelNumber) - 1 if lt else 0, "ls": lf.ListString if lt else "", "bold": rng.Font.Bold == -1})
+    if trace:
+        saved_note(trace, doc, "ListFormat")
     tables = []
     for tb in doc.Tables:
         cells = [(int(c.RowIndex), int(c.ColumnIndex), wtext(c.Range.Text)) for c in tb.Range.Cells]
         tables.append([t for _r, _c, t in sorted(cells)])
+    if trace:
+        saved_note(trace, doc, "표 칸(Cells)")
     return paras, tables
 
 
@@ -1109,8 +1175,10 @@ def page_truth(blocks):
     for b in blocks:
         if b.get("type") == "table":
             tables.append(["\n".join(t for x in c.get("blocks") or [] for t in block_texts(x)) for r in b.get("rows") or [] for c in r.get("cells") or []])
+        elif b.get("type") == "image":  # 그림 블록 = 그림 하나뿐인 문단(F1 · F2)
+            paras.append({"t": PIC, "style": None, "list": None, "ll": 0, "bold": False})
         elif b.get("type") == "p":
-            t = runs_text(b)
+            t = runs_text(b).replace("\ufffc", PIC)
             if t.strip():
                 runs = [r for r in b.get("runs") or [] if r.get("t", "").strip()]
                 paras.append({"t": t, "style": b.get("style"), "list": (b.get("list") or {}).get("kind"), "ll": (b.get("list") or {}).get("level", 0), "bold": bool(runs) and all(r.get("b") for r in runs)})
@@ -1122,6 +1190,8 @@ def page_truth(blocks):
 def compare_doc(name, wp, wt, blocks):
     pp, pt, other = page_truth(blocks)
     info(name, f"Word 문단 {len(wp)} · 표 {len(wt)} → 페이지 문단 {len(pp)} · 표 {len(pt)} · 그 밖 {sorted(set(map(str, other)))}")
+    if any(x["list"] for x in wp):
+        info(name, "Word 목록 글자(ListString) " + " | ".join(f"{x['t'][:8]!r} {x['ls']!r}={x['list']} L{x['ll']}" for x in wp if x["list"])[:400])
     a, b = [sq(x["t"]) for x in wp], [sq(x["t"]) for x in pp]
     same = a == b
     if not same:
@@ -1157,7 +1227,7 @@ def case_word(env, a):
         Image.new("RGB", (80, 40), (0, 112, 192)).save(png)
         d = own.Documents.Add()
         lines = ["워드 제목", "제목 하나", "제목 둘", "제목 셋", "보통 굵게 기울임 밑줄 빨강 형광", "번호 하나", "번호 둘", "글머리 하나", "글머리 둘", "표 자리", "그림 자리", "쪽 나누기 앞", "끝 문단"]
-        d.Content.Text = "\r".join(lines)
+        d.Content.Text = "\r".join(lines + [""])  # 끝 빈 문단 = 빈 문단 안 그림 자리(F2)
         P = lambda i: d.Paragraphs(i)  # noqa: E731
         for i, st in ((1, -63), (2, -2), (3, -3), (4, -4)):
             P(i).Style = st
@@ -1179,6 +1249,8 @@ def case_word(env, a):
         tb.Cell(1, 1).Shading.BackgroundPatternColor = 0xF3E2D9
         tb.Cell(2, 1).Range.Text = "가"
         tb.Cell(2, 2).Range.Text = "나"
+        last = d.Paragraphs.Last.Range
+        d.InlineShapes.AddPicture(str(png), False, True, d.Range(last.Start, last.Start))
         wp, wt = word_truth(d)
         check("숨은 Word 의 복사가 클립보드에 올라왔다", office_copy(lambda: d.Content.Copy()))
         empty = [{"id": "w01", "type": "p", "runs": [{"t": "앞 문단"}]}, {"id": "wE", "type": "p", "runs": []}]
@@ -1196,16 +1268,20 @@ def case_word(env, a):
         tbl = next((b for b in new if b.get("type") == "table"), None)
         c11 = ((tbl or {}).get("rows") or [{}])[0].get("cells", [{}])[0]
         check("병합 칸(가로 2) + 칸 채움 #D9E2F3", bool(tbl) and c11.get("colspan") == 2 and str(c11.get("fill", "")).upper() == "#D9E2F3", c11)
-        imgs = [b for b in new if b.get("src") or b.get("type") in ("image", "img")]
-        check("문서 안 그림이 그림 블록으로(작업 공간에 저장 · data: 아님)", len(imgs) == 1 and str(imgs[0].get("src", "")) and not str(imgs[0].get("src", "")).startswith("data:"), [b.get("type") for b in new])
+        srcs = [str(b.get("src") or "") for b in new if b.get("src") or b.get("type") in ("image", "img")] + [str((x.get("img") or {}).get("src") or "") for b in new for x in b.get("runs") or [] if x.get("img")]
+        check("문서 안 그림 2장이 그림으로(블록 · 글 속 그림 · 작업 공간에 저장 · data: 아님)", len(srcs) == 2 and all(x and not x.startswith("data:") for x in srcs), {"srcs": [x[:40] for x in srcs], "blocks": [b.get("type") for b in new]})
+        tail = [b for b in new if b.get("type") != "p" or runs_text(b).strip() or any(x.get("img") for x in b.get("runs") or [])]
+        check("빈 문단 안 그림 → 그림 블록", bool(tail) and tail[-1].get("type") == "image", [(b.get("type"), runs_text(b)[:8]) for b in tail[-3:]])
         check("쪽 나누기 유지", any(b.get("type") == "break" for b in new), [b.get("type") for b in new])
         # ---- W2 그림만 복사 → 그림
         office_copy(lambda: d.InlineShapes(1).Range.Copy(), "CF_BITMAP")
         page_open(env, "zlivew2", empty)
         r = env.paste("document.activeElement", PAGE_PRE + "await esc(); await caretIn('wE', 0);")
-        new = page_dump(env)["blocks"]
-        info("그림만", f"클립 {r['n']:02d} · 형식 {len(r['clip']['fmts'])} · HTML {r['clip']['h']}자 · 그림 {r['clip']['png']}바이트 · 호출 {[(c['k'], (c['res'] or {}).get('ok'), (c['res'] or {}).get('reason')) for c in r['calls']]} · 블록 {[b.get('type') for b in new]}")
-        check("그림만 복사 → 그림 블록 하나", sum(1 for b in new if b.get("src") or b.get("type") in ("image", "img")) == 1, [b.get("type") for b in new])
+        dump = page_dump(env)
+        new = dump["blocks"]
+        oimg = [o for o in dump["objects"] if o.get("type") in ("image", "img")]
+        info("그림만", f"클립 {r['n']:02d} · 형식 {len(r['clip']['fmts'])} · HTML {r['clip']['h']}자 · 그림 {r['clip']['png']}바이트 · 호출 {[(c['k'], (c['res'] or {}).get('ok'), (c['res'] or {}).get('reason')) for c in r['calls']]} · 블록 {[b.get('type') for b in new]} · 개체 {[o.get('type') for o in dump['objects']]}")
+        check("그림만 복사 → 본문 그림 블록 하나(떠 있는 개체 그림 없음 · DP-P86)", sum(1 for b in new if b.get("type") == "image") == 1 and not oimg, {"blocks": [b.get("type") for b in new], "objects": [o.get("type") for o in dump["objects"]]})
         # ---- W3 표 칸에 목록 · 글 상자에 서식 글
         cellb = lambda i, t: {"id": i, "blocks": [{"id": "q" + i, "type": "p", "runs": [{"t": t}]}]}  # noqa: E731
         blocks = [{"id": "w01", "type": "p", "runs": [{"t": "첫 문단"}]}, {"id": "tt1", "type": "table", "cols": [50, 50], "rows": [{"id": "r1", "cells": [cellb("c11", "갑"), cellb("c12", "을")]}, {"id": "r2", "cells": [cellb("c21", "병"), cellb("c22", "정")]}]}, {"id": "w03", "type": "p", "runs": [{"t": "끝"}]}]
@@ -1261,8 +1337,11 @@ def case_word(env, a):
             skip("준 Word 파일", "Word 에 열려 있지 않다")
             return
         saved0 = doc.Saved
-        wp, wt = word_truth(doc)
+        sig0 = doc_sig("word", doc)
+        info("준 Word 파일", f"시작 저장 상태(Saved) = {saved0}")
+        wp, wt = word_truth(doc, trace="준 Word 파일")
         office_copy(lambda: doc.Content.Copy())
+        saved_note("준 Word 파일", doc, "Content.Copy")
         page_open(env, "zlivew5", [{"id": "wE", "type": "p", "runs": []}])
         r = env.paste("document.activeElement", PAGE_PRE + "await esc(); await caretIn('wE', 0);")
         dump = page_dump(env)
@@ -1281,7 +1360,7 @@ def case_word(env, a):
             check(f"준 문서 왕복 · 표 {len(wt)}개 칸 글 같음", [[sq(c) for c in t] for t in wt] == [[sq(c) for c in t] for t in bt], f"표 {len(wt)} → {len(bt)}")
             n_list = sum(1 for x in wp[lo:hi] if x["list"])
             check(f"준 문서 왕복 · 목록 문단 수 같음({n_list})", n_list == sum(1 for x in bp if x["list"]), f"{n_list} → {sum(1 for x in bp if x['list'])}")
-        check("준 Word 파일을 바꾸지 않았다(저장 상태 그대로)", doc.Saved == saved0, f"전 {saved0} · 후 {doc.Saved}")
+        keep_saved("준 Word 파일", doc, saved0, sig0, doc_sig("word", doc))
     finally:
         try:
             for x in list(own.Documents):
