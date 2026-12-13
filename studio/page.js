@@ -1180,6 +1180,33 @@
     grid.spans = bx.filter((x) => x.cs > 1 || x.rs > 1).map((x) => ({ r: x.r - r0, c: x.col - c0, cs: x.cs, rs: x.rs }));  // 합친 칸(격자 안 자리 · 크기) - HTML 로 복사할 때 쓴다
     return grid;
   }
+  /** 칸 범위 → 공용 모형의 표(PowerPoint 표 형식 · 그림용 - PG-135). 열 너비 · 행 높이 = 그려진 칸의 크기(offset - 확대 배율과 무관),
+   *  칸 서식 = 채움(머리글 행은 headFill) · 첫 문단의 맞춤 · 칸 세로 맞춤 · 글이 모두 굵게/기울임이면 그것 · 첫 글 조각의 색 · 크기 */
+  function rangeTable(t, ids) {
+    const want = new Set(ids), bx = cellBoxes(t).filter((x) => want.has(x.c.id)); if (!bx.length) return null;
+    const r0 = Math.min(...bx.map((x) => x.r)), r1 = Math.max(...bx.map((x) => x.r + x.rs)), c0 = Math.min(...bx.map((x) => x.col)), c1 = Math.max(...bx.map((x) => x.col + x.cs));
+    const nr = r1 - r0, nc = c1 - c0; if (nr * nc > 3000) return null;
+    const colW = new Array(nc).fill(0), rowH = new Array(nr).fill(0), rows = Array.from({ length: nr }, () => new Array(nc).fill("")), cells = Array.from({ length: nr }, () => new Array(nc).fill(null)), spans = [];
+    const tdOf = (id) => document.querySelector(`#ed td[data-id="${CSS.escape(id)}"], #ed th[data-id="${CSS.escape(id)}"]`);
+    const hex = (v) => { const c = v && ctx.color(v); return c && /^#[0-9a-f]{6}$/i.test(c) ? c.toUpperCase() : null; };
+    for (const x of bx) {
+      const td = tdOf(x.c.id), r = x.r - r0, c = x.col - c0;
+      if (td && x.cs === 1 && !colW[c]) colW[c] = td.offsetWidth;
+      if (td && x.rs === 1 && !rowH[r]) rowH[r] = td.offsetHeight;
+      rows[r][c] = cellText(x.c);
+      const ps = (x.c.blocks || []).filter((b) => b.runs), runs = ps.flatMap((b) => b.runs).filter((q) => !q.img && String(q.t).trim()), first = runs[0] || {};
+      const row = t.rows[x.r] || {}, bg = hex(x.c.fill) || (row.head ? hex(t.headFill) : null), al = (ps[0] && ps[0].align) || null, col = hex(first.c);
+      const st = { ...(runs.length && runs.every((q) => q.b) ? { b: true } : {}), ...(runs.length && runs.every((q) => q.i) ? { i: true } : {}), ...(col ? { c: col } : {}), ...(bg ? { bg } : {}),
+        ...(al === "center" || al === "right" ? { al } : {}), va: x.c.valign === "middle" || x.c.valign === "bottom" ? x.c.valign : "top", ...(first.size ? { size: +first.size } : {}) };
+      cells[r][c] = st;
+      if (x.cs > 1 || x.rs > 1) spans.push({ r, c, rs: Math.min(x.rs, nr - r), cs: Math.min(x.cs, nc - c) });
+    }
+    const avg = (a, d) => { const k = a.filter(Boolean); return k.length ? k.reduce((p, q) => p + q, 0) / k.length : d; };
+    const cw = avg(colW, 120), rh = avg(rowH, 28);
+    const W = colW.map((w) => Math.round(w || cw)), Hh = rowH.map((h) => Math.round(h || rh));
+    const w = W.reduce((a, b) => a + b, 0), h = Hh.reduce((a, b) => a + b, 0); if (w < 1 || h < 1 || w > 4000 || h > 4000) return null;
+    return { kind: "table", x: 0, y: 0, w, h, rows, colW: W, rowH: Hh, cells: cells.map((r) => r.map((c) => c || { va: "top" })), ...(spans.length ? { spans } : {}) };
+  }
   /** 격자 → 탭 구분 글(엑셀 규칙 - 탭·줄바꿈·따옴표가 든 칸은 "…" 로 감싸고 " 는 "") */
   const gridTsv = (grid) => NexaTable.toTsv(grid), gridHtml = (grid) => NexaTable.toHtml(grid);  // 공용(nexa-table.js) - 합친 칸은 colspan·rowspan · 칸 안 줄바꿈은 엑셀 표기
   /** 탭 구분 글 → 격자(네모로 채움) - 공용 규칙(nexa-table.js · 시트와 같다) */
@@ -1297,13 +1324,14 @@
       const plain = gridTsv(grid), mk = window.NexaClip && NexaClip.markHtml ? NexaClip.markHtml(gridHtml(grid)) : { html: gridHtml(grid) }, html = mk.html;
       e.clipboardData.setData("text/plain", plain); e.clipboardData.setData("text/html", html);
       const rows0 = grid.map((r) => r.map((v) => String(v == null ? "" : v)));  // PowerPoint 표 형식도 덧붙인다(서버 PC 에서 편집할 때 - 슬라이드 표와 같은 길) - 쓰기가 끝날 때마다(복사 직후 · 그림을 더한 뒤)
-      const native = () => { if (mk.id && NexaClip.nativeSend) NexaClip.nativeSend({ base: BASE, deck: S.id, marker: mk.id, els: [NexaClip.tableObj({ kind: "table", x: 0, y: 0, w: rows0[0].length * 120, h: rows0.length * 28, rows: rows0 })] }); };
+      const item = (() => { try { return rangeTable(t, S.csel.ids); } catch (err) { return null; } })() || { kind: "table", x: 0, y: 0, w: rows0[0].length * 120, h: rows0.length * 28, rows: rows0 };  // 칸 서식 · 실제 열 너비 · 행 높이(PG-135) - 못 재면 옛 꼴(칸 120 × 28)
+      const native = () => { if (mk.id && NexaClip.nativeSend) NexaClip.nativeSend({ base: BASE, deck: S.id, marker: mk.id, els: [NexaClip.tableObj(item)] }); };
       if (!cut && rows0.length && rows0[0].length) setTimeout(native, 0);
       e.preventDefault(); e.stopPropagation();
-      // 그림도 같이(다른 프로그램에 그림으로 붙일 수 있게 - nexa-clip.js) - 표 모양을 간단히 그린다(칸 120 × 28px)
+      // 그림도 같이(다른 프로그램에 그림으로 붙일 수 있게 - nexa-clip.js) - 같은 표 모형(칸 서식 · 열 너비 · 행 높이)으로 그린다
       if (window.NexaClip && NexaClip.writeWithPng && grid.length * grid[0].length <= 3000) {
-        const rows = grid.map((r) => r.map((v) => String(v == null ? "" : v)));
-        NexaClip.writeWithPng({ html, plain, after: cut ? null : native, make: () => NexaClip.draw([{ kind: "table", x: 0, y: 0, w: Math.min(4000, rows[0].length * 120), h: Math.min(4000, rows.length * 28), rows }]) });
+        const pic = item.colW ? item : { ...item, w: Math.min(4000, item.w), h: Math.min(4000, item.h) };
+        NexaClip.writeWithPng({ html, plain, after: cut ? null : native, make: () => NexaClip.draw([pic]) });
       }
       if (cut) clearRangeText();
     };
