@@ -1310,7 +1310,7 @@
         try { const b = await (await fetch(s)).blob(), up = await NexaImage.upload(api, new File([b], "clip." + (b.type.split("/")[1] || "png").replace("jpeg", "jpg"), { type: b.type })); if (up.ok) map[s] = up.src; } catch (e) { /* 뺀다 */ }
       }
       const dropped = NexaRich.mapImages(r.blocks, (s) => (map[s] ? map[s] : /^https?:/i.test(s) || (!/^[a-z][\w+.-]*:/i.test(s) && !/^\/\//.test(s)) ? s : null));
-      into.insertBlocks(r.blocks, range);
+      into.insertBlocks(r.blocks, range, /\r?\n$/.test(plain) && r.blocks.length >= 2);  // 복사한 글이 문단 끝으로 끝나면 끝 문단은 뒤 글과 잇지 않는다(DP-P85)
       if (dropped) toast(`그림 ${dropped}개는 가져오지 못했습니다(다른 기기의 클립보드 · 지원하지 않는 형식) - 그림만 따로 복사해 붙이세요`, 5000);
     })();
     return true;
@@ -1455,6 +1455,11 @@
     if (!NexaImage.WORD.includes(file.type)) { toast("png · jpg · gif 그림만 넣을 수 있습니다"); return; }
     const r = await NexaImage.upload(api, file);  // 읽기 · 크기 재기 · 올리기 = 공용(nexa-image.js - 슬라이드·시트와 같은 함수)
     if (!r.ok) { toast("그림을 올리지 못했습니다: " + r.error, 6000); return; }
+    putImageSrc(r.src, r.nw, r.nh);
+  }
+  /** 올라간 그림(src) → 지금 자리: 본문이면 그림 블록(문단처럼) · 표 칸 · 글 상자 안이면 글자처럼 놓인 그림. nw · nh = 원래 크기(px · 96dpi) */
+  function putImageSrc(src, nw, nh) {
+    const r = { src, nw, nh };
     const w = Math.min(S.box.cw, Math.max(10, Math.round((r.nw || 400) * 25.4 / 96)));  // 원래 크기(96dpi 기준 mm), 본문 너비를 넘지 않게
     if (cur && cur !== ed) {  // 표 칸·글 상자 안 - 블록 그림을 둘 수 없으니 그 자리에 글자처럼 놓인 그림으로(그 칸·상자의 너비를 넘지 않게)
       const host = document.activeElement && document.activeElement.closest ? document.activeElement.closest(".nt-host") : null;
@@ -1596,6 +1601,11 @@
   }
   /** 서버가 바꾼 PowerPoint 도형(슬라이드 요소) → 공용 모형 → 이 문서의 떠 있는 개체 · 표(pastePortable 과 같은 자리 규칙) - 바꾸지 못한 것은 알린다 */
   function pastePpt(els, skipped) {
+    // 그림 하나뿐이면(Word · PowerPoint 에서 그림만 복사) 떠 있는 개체가 아니라 본문 그림(갈무리 그림을 붙일 때와 같은 길 · 커서 자리 - DP-P86). 그림 + 다른 도형은 개체(DR-P48)
+    if (els && els.length === 1 && els[0] && els[0].type === "image" && els[0].src && !(skipped || []).length) {
+      putImageSrc(els[0].src, +els[0].w || 0, +els[0].h || 0); toast("그림을 넣었습니다");
+      return [];
+    }
     const r = NexaClip.portableOf(els, BASE), made = pastePortable(r.list, 1), why = [...new Set([...(skipped || []), ...r.approx])];
     if (made.length && OBJ) OBJ.select(made);
     if (why.length) toast(`PowerPoint 도형을 붙였습니다 - 바꾸지 못한 것: ${why.join(" · ")}`, 5000);

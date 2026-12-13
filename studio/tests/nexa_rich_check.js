@@ -104,5 +104,22 @@ t("해석기: 숨김 빼기 · 엔티티", k && k.blocks.length === 1 && k.block
 const pg = R.fromHtml(`<p>앞</p><br clear=all style='page-break-before:always'><p>뒤</p>`);
 t("쪽 나누기", pg && pg.blocks.length === 3 && pg.blocks[1].type === "break", pg && strip(pg.blocks));
 
+// Word 사용자 지정 제목 스타일(0.25.209 · DP-P84) - <p class=1> + p.1{mso-style-name:"제목 1"; mso-outline-level:1} (h 태그 · Mso 클래스 없음)
+const ws = R.fromHtml(`<html><head><style><!--
+p.1, li.1 {mso-style-name:"제목 1"; mso-outline-level:1; font-size:16.0pt;}
+p.2 {mso-style-name:"\\C81C\\BAA9 2"; mso-outline-level:2;}
+p.5 {mso-style-name:"내 수준 5"; mso-outline-level:5;}
+p.a {mso-style-name:"문서 제목";}
+p.b {mso-style-name:Title;}
+p.c {mso-style-name:"본문 스타일";}
+p.d {mso-style-name:"목록 제목"; mso-outline-level:1;}
+--></style></head><body>
+<p class=1>큰 제목</p><p class=2>둘째 제목</p><p class=5>다섯째 수준</p><p class=a>문서 제목 글</p><p class=b>Title 글</p><p class=c>본문 글</p>
+<p class=d style='mso-list:l0 level1 lfo1'><![if !supportLists]><span style='mso-list:Ignore'>1.</span><![endif]>목록 안 제목</p><h2>h 태그는 그대로</h2>
+</body></html>`);
+const wst = ws && ws.blocks.map((b) => [(b.runs || []).map((r) => r.t).join(""), b.style || null]);
+t("Word 사용자 지정 스타일 - 개요 수준 1 → h1 · CSS 이스케이프 이름(\\C81C\\BAA9 2 = 제목 2) 수준 2 → h2 · 수준 5 → h3(최대 3) · '문서 제목' · Title → title · 수준 없는 본문 스타일 = 스타일 없음 · 목록 문단은 제목 아님 · h 태그 그대로",
+  !!wst && JSON.stringify(wst) === JSON.stringify([["큰 제목", "h1"], ["둘째 제목", "h2"], ["다섯째 수준", "h3"], ["문서 제목 글", "title"], ["Title 글", "title"], ["본문 글", null], ["목록 안 제목", null], ["h 태그는 그대로", "h2"]]), wst);
+
 console.log(bad ? `FAIL ${bad} (PASS ${ok})` : `PASS ${ok}/${ok}`);
 process.exit(bad ? 1 : 0);

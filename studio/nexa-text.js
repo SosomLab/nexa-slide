@@ -275,8 +275,10 @@
   /** base 의 문단 속성을 from 의 것으로(from 에 없는 키는 지운다) */
   const withAttrs = (base, from) => { const y = { ...base }; for (const k of PARA_KEYS) { if (from[k] !== undefined) y[k] = from[k]; else delete y[k]; } return y; };
   /** 위치에 블록들을 넣는다(서식 있는 붙여넣기) → {blocks, pos}. 첫 글 블록은 그 자리 앞 글에, 끝 글 블록은 뒤 글에 잇는다.
-   *  문단 속성: 앞(뒤) 글이 없는 쪽 문단은 붙인 문단의 속성(제목·목록 등)을, 있으면 원래 문단의 속성을 따른다(Word 와 같다). 원래 문단의 id 는 남는 문단이 잇는다 */
-  function insertBlocks(blocks, pos, list, newId) {
+   *  문단 속성: 앞(뒤) 글이 없는 쪽 문단은 붙인 문단의 속성(제목·목록 등)을, 있으면 원래 문단의 속성을 따른다(Word 와 같다). 원래 문단의 id 는 남는 문단이 잇는다
+   *  closed = 붙이는 내용이 문단 끝으로 끝난다(복사한 글이 줄바꿈으로 끝남 · 블록 2개 이상) - 끝 블록은 뒤 글과 잇지 않고 제 속성째 따로, 뒤 글은 원래 문단(속성)으로 남는다.
+   *           뒤 글이 없으면 빈 문단을 남기지 않는다(DP-P85 · Word 와 같다). 블록 하나(한 줄 복사)는 closed 여도 지금처럼 잇는다 */
+  function insertBlocks(blocks, pos, list, newId, closed) {
     const i = idx(blocks, pos.id); if (i < 0 || !isText(blocks[i]) || !list || !list.length) return { blocks, pos };
     const cur = blocks[i], [head, tail] = split(cur.runs, pos.off), hasHead = length(head) > 0, hasTail = length(tail) > 0;
     const items = list.map((b) => (isText(b) ? { ...b, runs: normalize(b.runs) } : b));
@@ -290,7 +292,10 @@
     for (let k = k0; k < items.length; k++) {
       const b = items[k], last = k === items.length - 1;
       if (!isText(b)) { made.push(b); continue; }
-      if (last) { const nid = curUsed ? b.id || newId() : cur.id; curUsed = true; made.push({ ...(hasTail ? withAttrs(b, cur) : b), id: nid, runs: join(b.runs, tail) }); pos2 = { id: nid, off: length(b.runs) }; }
+      if (last && closed) {  // 끝 문단이 닫혀 있다 - 끝 블록은 제 속성째 따로 · 뒤 글은 아래에서 원래 문단으로(없으면 빈 문단을 만들지 않고 끝 블록 끝에 커서)
+        const nid = curUsed ? b.id || newId() : cur.id; curUsed = true; made.push({ ...b, id: nid });
+        if (!hasTail) pos2 = { id: nid, off: length(b.runs) };
+      } else if (last) { const nid = curUsed ? b.id || newId() : cur.id; curUsed = true; made.push({ ...(hasTail ? withAttrs(b, cur) : b), id: nid, runs: join(b.runs, tail) }); pos2 = { id: nid, off: length(b.runs) }; }
       else made.push({ ...b, id: b.id || newId() });
     }
     if (!pos2) { const nid = curUsed ? newId() : cur.id; made.push({ ...cur, id: nid, runs: tail }); pos2 = { id: nid, off: 0 }; }  // 끝이 표·그림이면 뒤 글은 새 문단으로(커서 자리)
@@ -654,7 +659,7 @@
       /** 지금 자리(고른 것은 지우고)에 글을 붙인다 - 줄마다 문단(붙여넣기와 같은 길 · 골라 붙여넣기의 '글로') */
       pasteText(s) { if (s) paste({ getData: () => String(s) }); },
       /** 지금 자리(또는 range - 붙여넣기를 시작할 때 잡아 둔 선택)에 블록들을 넣는다(서식 있는 붙여넣기 · insertBlocks) */
-      insertBlocks(list, range) { if (list && list.length) replaceSel((bs, pos) => insertBlocks(bs, pos, list, opts.newId), "paste", range); },
+      insertBlocks(list, range, closed) { if (list && list.length) replaceSel((bs, pos) => insertBlocks(bs, pos, list, opts.newId, closed), "paste", range); },
       /** 지금 자리(고른 것은 지우고)에 글자처럼 놓인 그림을 넣는다 - img = {src, w, h?, alt?}. 넣은 뒤 그 그림을 고른다 */
       insertImage(img, range) {
         if (!img || !img.src) return;
