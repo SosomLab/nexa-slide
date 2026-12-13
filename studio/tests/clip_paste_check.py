@@ -272,6 +272,16 @@ XLS = """<?xml version="1.0"?>
  </Table></Worksheet></Workbook>""".encode("utf-8") + b"\x00"
 xr = clip_paste.xls_formulas(XLS)
 t("xls_formulas - 칸 자리(MergeAcross · Index) · 수식 R1C1 그대로 · 크기", xr["formulas"] == [[0, 3, "=RC[-3]*2"], [1, 1, "=SUM(R[-1]C[-1]:R[-1]C[-1])"], [2, 0, "=R1C1&\"원\""]] and xr["rows"] == 3 and xr["cols"] == 4, xr)
+# E2/E4(1285085) - ss:Type="String" 칸 글 = texts(수식 칸 · 숫자 칸 · 빈칸뿐인 글은 빼고 · 줄바꿈 · 줄 끝 빈칸 그대로)
+t("xls_formulas - texts = 글 칸(수식 칸 '10원' 은 빼고 · 합친 칸 자리 그대로)", xr.get("texts") == [[0, 1, "합침"]], xr.get("texts"))
+XLS2 = """<?xml version="1.0"?>
+<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">
+ <Worksheet ss:Name="S"><Table>
+  <Row><Cell><Data ss:Type="String">2026-03-27</Data></Cell><Cell><Data ss:Type="String">1</Data></Cell><Cell><Data ss:Type="String">a &#10;b</Data></Cell></Row>
+  <Row><Cell><Data ss:Type="Number">5</Data></Cell><Cell><Data ss:Type="DateTime">2026-03-27T00:00:00.000</Data></Cell><Cell><Data ss:Type="String">   </Data></Cell><Cell ss:Index="5"><Data ss:Type="String"><B>굵</B>은 글</Data></Cell></Row>
+ </Table></Worksheet></Workbook>""".encode("utf-8")
+x2 = clip_paste.xls_formulas(XLS2)
+t("xls_formulas - texts: 날짜 · 숫자처럼 보이는 글 칸 · 줄 끝 빈칸 + 줄바꿈 유지 · 숫자/날짜 칸과 빈칸뿐인 글은 뺌 · ss:Index · 안쪽 서식 글 이음", x2["texts"] == [[0, 0, "2026-03-27"], [0, 1, "1"], [0, 2, "a \nb"], [1, 4, "굵은 글"]] and x2["formulas"] == [] and x2["cols"] == 5, x2)
 for name, bad_x in (("DOCTYPE", b'<?xml version="1.0"?><!DOCTYPE x [<!ENTITY e "x">]><Workbook/>'), ("표 없음", b'<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet"/>')):
     try:
         clip_paste.xls_formulas(bad_x)
