@@ -3,6 +3,8 @@
 새 개발 세션이 대화 기록 없이 이어받기 위한 문서다. 협업 세션의 인계는 `feat/page-collab` 의 `STATUS.md` "다음 세션 시작점"과 `docs/dev/page-editor/collab-handoff/`(bee34ef)에 있다.
 이 문서의 일이 끝나면 지운다(상태의 정본은 STATUS · TODO · decisions).
 
+> **갱신 2026-12-13 저녁**: 2절의 203 · 204 와 3절의 E1 · E2 · E3 · E4 · P2 는 main 에 들어갔다(0.25.203 ~ 0.25.205 · 1285085). 남은 것은 TODO PG-136(E6 · P1 · P3 · P4 · Word 묶음)과 4절 슬라이드 글꼴 이름 지정. full 검증은 협업이 main 기준으로 다시 돈다.
+
 ## 0. 새 세션이 처음 할 일
 
 1. `git fetch origin` → `git status` → `git log --oneline HEAD..origin/main`(작업 트리 = `.claude/worktrees/page-editor` · 브랜치 `feat/page-editor`).
