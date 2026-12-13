@@ -420,5 +420,226 @@
     if (d.png) { const t = new Date(), p2 = (n) => String(n).padStart(2, "0"); d.file = new root.File([d.png], `clip-${p2(t.getHours())}${p2(t.getMinutes())}${p2(t.getSeconds())}.png`, { type: "image/png" }); }
     return a.pasteAs(mode, d);
   }
-  root.NexaClip = { KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, nativeOn, draw, cropPng, wrap, writeWithPng, asText, htmlGrid, htmlTable, tsvGrid, readAll, choose, special, idOf, clean, cssColor, cssPx, cssDecl, tableHtml, famCss };
+  // ---------------------------------------------------------------- PowerPoint 고유 형식(세 화면 공용 - 서버 /api/clip-native · /api/clip-paste)
+  /* 복사: 고른 개체(공용 모형)를 슬라이드 요소 꼴로 바꿔 서버에 보내면, 서버가 이 PC 클립보드에 PowerPoint 형식(표 = Art::Table · 그 밖 = Art::GVML)을 덧붙인다(clip_native.py).
+     붙여넣기: 붙여넣기에서 받은 그림(또는 4글자 이상의 글)의 sha256 을 보내면, 서버가 이 PC 클립보드의 것과 같을 때만 PowerPoint 도형을 슬라이드 요소로 바꿔 준다(clip_paste.py) -
+     슬라이드는 그대로 넣고 페이지 · 시트는 공용 모형으로 바꿔(portableOf) 제 개체로 넣는다. 서버 PC 에서 편집할 때만 된다(다른 기기 = gone · nomatch → 몇 번 뒤 묻지 않는다).
+     끄기 = localStorage nexa-clipNative = "0" · 작업 공간 nativeClipboard: false(off) */
+  const PPT = { off: false, ok: false, gone: 0, pOff: false, pOk: false, miss: 0 };
+  const pxOfPt = (pt, d) => (pt ? Math.round(+pt * PT_PX * 10) / 10 : d);  // 공용 모형 글자 크기 · 선 두께(pt) → 슬라이드 px (PT_PX = 1pt 의 px)
+  /** 공용 모형의 표 → 슬라이드 표 객체(table-obj) - 열 너비 · 행 높이 · 칸 서식(b · i · c · bg · al · va · size) · 병합(spans) */
+  function tableObj(it) {
+    const rows = it.rows || [], nc = Math.max(1, ...rows.map((r) => r.length)), cw = Array.isArray(it.colW) && it.colW.length === nc ? it.colW : Array(nc).fill(Math.max(40, (+it.w || nc * 120) / nc));
+    const rh = Array.isArray(it.rowH) && it.rowH.length === rows.length ? it.rowH : Array(rows.length).fill(Math.max(20, (+it.h || rows.length * 28) / Math.max(1, rows.length)));
+    const span = {}; for (const sp of it.spans || []) span[sp.r + ":" + sp.c] = [sp.rs || 1, sp.cs || 1];
+    return { type: "table-obj", x: +it.x || 0, y: +it.y || 0, w: +it.w || cw.reduce((a, v) => a + v, 0), h: +it.h || rh.reduce((a, v) => a + v, 0), cols: cw.map((w) => ({ w: Math.max(1, Math.round(w)) })),
+      rows: rows.map((r, i) => ({ h: Math.max(1, Math.round(rh[i])), cells: Array.from({ length: nc }, (_, j) => {
+        const v = String(r[j] == null ? "" : r[j]), c = (it.cells && it.cells[i] && it.cells[i][j]) || {}, o = { v };
+        if (c.bg) o.fill = c.bg; if (c.c) o.color = c.c; if (c.b) o.bold = true; if (c.i) o.italic = true;
+        if (c.al && c.al !== "left") o.align = c.al; if (c.va && c.va !== "middle") o.valign = c.va; if (c.size) o.size = pxOfPt(c.size);
+        if (span[i + ":" + j]) o.span = span[i + ":" + j];
+        return Object.keys(o).length === 1 ? v : o;
+      }) })), style: { header: false, gridLines: true, size: 14, ...(it.rule ? { rule: it.rule } : {}) } };
+  }
+  /** 공용 모형 → 슬라이드 요소(서버 clip_native 가 받는 꼴 · px · 색 #RRGGBB). other 는 뺀다 */
+  function slideEls(list) {
+    const out = [];
+    for (const it of list || []) {
+      const b = { x: +it.x || 0, y: +it.y || 0, w: +it.w || 0, h: +it.h || 0 };
+      const txt = (el) => { if (it.text) Object.assign(el, { text: String(it.text), size: pxOfPt(it.size, 14), ...(it.color ? { color: it.color } : {}), ...(it.bold ? { bold: true } : {}), ...(it.align ? { align: it.align } : {}) }); return el; };
+      if (it.kind === "image" && it.src) out.push({ type: "image", ...b, src: it.src, ...(it.crop ? { crop: it.crop } : {}), ...(typeof it.opacity === "number" ? { opacity: it.opacity } : {}) });
+      else if (it.kind === "table") out.push(tableObj(it));
+      else if (it.kind === "text") out.push(txt({ type: "text", ...b, valign: "top" }));
+      else if (it.kind === "shape" && (it.shape === "line" || it.shape === "arrow")) {
+        const ln = it.line || {}, el = { type: it.shape, x1: b.x, y1: it.flip ? b.y + b.h : b.y, x2: b.x + b.w, y2: it.flip ? b.y : b.y + b.h, color: ln.c || "#333333", width: Math.max(0.5, (+ln.w || 1) * PT_PX) };
+        if (it.shape === "arrow") el.head = it.head || "end"; if (ln.dash) el.dash = ln.dash;
+        Object.assign(el, { x: Math.min(el.x1, el.x2), y: Math.min(el.y1, el.y2), w: Math.abs(el.x2 - el.x1), h: Math.abs(el.y2 - el.y1) }); out.push(el);
+      } else if (it.kind === "shape") {
+        const el = { type: it.shape === "ellipse" ? "ellipse" : "rect", ...b, ...(it.shape === "round" ? { radius: Math.round(Math.min(b.w, b.h) * 0.15) } : {}) };
+        if (it.fill) el.fill = it.fill;
+        if (it.line && it.line.c) Object.assign(el, { stroke: it.line.c, strokeWidth: Math.max(0.5, (+it.line.w || 1) * PT_PX), ...(it.line.dash ? { strokeDash: it.line.dash } : {}) });
+        if (!el.fill && !el.stroke && it.text && el.type === "rect") el.type = "text";
+        out.push(txt(Object.assign(el, { valign: "middle", ...(it.text && !it.align ? { align: "center" } : {}) })));
+      }
+    }
+    return out.map((el, i) => ({ id: "n" + (i + 1), ...el }));
+  }
+  /** 슬라이드 서식 표기(** __ ~~ *기울임* [[색|글]] - 서버 clip_paste 가 만든 글)를 벗긴 글 */
+  const unmark = (t) => String(t == null ? "" : t).replace(/\*\u200a/g, "\u0001").replace(/\[\[[^|\]]*\|/g, "").replace(/\]\]/g, "").replace(/\*\*|__|~~/g, "").replace(/\*/g, "").replace(/\u0001/g, "*").replace(/[\u200a\u200b]/g, "");
+  /** 슬라이드 요소(서버가 바꾼 PowerPoint 도형) → 공용 모형(페이지 · 시트가 제 개체로 넣는다) → { list, approx[바꾸지 못하거나 비슷하게 바꾼 것] } */
+  function portableOf(els, base) {
+    const list = [], approx = [], url = (src) => { try { return new root.URL((base || "") + "/" + src, root.location.href).href; } catch (e) { return ""; } };
+    const pt = (px) => (px ? Math.round((+px / PT_PX) * 2) / 2 : undefined);
+    const font = (el) => ({ ...(el.size ? { size: pt(el.size) } : {}), ...(el.bold ? { bold: true } : {}), ...(/^#[0-9a-f]{6}$/i.test(el.color || "") ? { color: el.color } : {}), ...(el.align ? { align: el.align } : {}) });
+    const col = (v) => (typeof v === "string" && /^#[0-9a-f]{6}/i.test(v) ? v.slice(0, 7) : null);
+    const walk = (el, ox, oy) => {
+      const b = { x: ox + (+el.x || 0), y: oy + (+el.y || 0), w: +el.w || 0, h: +el.h || 0 };
+      if (el.type === "group") { for (const c of el.children || []) walk(c, b.x, b.y); return; }
+      if (el.type === "line" || el.type === "arrow") {
+        const x1 = ox + el.x1, y1 = oy + el.y1, x2 = ox + el.x2, y2 = oy + el.y2, swap = x1 > x2 || (x1 === x2 && y1 > y2);
+        let head = el.type === "arrow" ? el.head || "end" : "none"; if (swap) head = head === "end" ? "start" : head === "start" ? "end" : head;
+        list.push({ kind: "shape", x: Math.min(x1, x2), y: Math.min(y1, y2), w: Math.abs(x2 - x1), h: Math.abs(y2 - y1), shape: head === "none" ? "line" : "arrow", ...((x2 - x1) * (y2 - y1) < 0 ? { flip: true } : {}),
+          ...(head !== "none" && head !== "end" ? { head } : {}), line: { c: col(el.color) || "#333333", w: Math.max(0.5, Math.round(((+el.width || 1) / PT_PX) * 2) / 2), ...(el.dash ? { dash: el.dash } : {}) } });
+        return;
+      }
+      if (el.type === "curve" && Array.isArray(el.points) && el.points.length >= 2) {  // 꺾은선 - 페이지 · 시트에 없다 → 조각마다 선(마지막 조각만 화살 머리)
+        approx.push("꺾은선 → 선 조각");
+        for (let i = 1; i < el.points.length; i++) {
+          const [ax, ay] = el.points[i - 1], [bx, by] = el.points[i], last = i === el.points.length - 1;
+          walk({ type: last && el.head === "end" ? "arrow" : "line", x1: b.x + ax, y1: b.y + ay, x2: b.x + bx, y2: b.y + by, color: el.color, width: el.width }, 0, 0);
+        }
+        return;
+      }
+      if (el.type === "image") { list.push({ kind: "image", ...b, src: el.src, url: url(el.src), ...(el.crop ? { crop: el.crop } : {}), ...(typeof el.opacity === "number" ? { opacity: el.opacity } : {}), ...(el.alt ? { alt: el.alt } : {}) }); return; }
+      if (el.type === "table-obj") {
+        const rows = (el.rows || []).map((r) => (Array.isArray(r) ? r : r.cells || []).map((c) => unmark(c && typeof c === "object" ? c.v : c)));
+        const cells = (el.rows || []).map((r) => (Array.isArray(r) ? r : r.cells || []).map((c) => (c && typeof c === "object" ? { ...(c.bold ? { b: true } : {}), ...(c.italic ? { i: true } : {}), ...(col(c.color) ? { c: col(c.color) } : {}), ...(col(c.fill) ? { bg: col(c.fill) } : {}), ...(c.align ? { al: c.align } : {}), ...(c.size ? { size: pt(c.size) } : {}) } : {})));
+        list.push({ kind: "table", ...b, rows, cells, colW: (el.cols || []).map((c) => +c.w || 1), rowH: (el.rows || []).map((r) => +r.h || 1) });
+        return;
+      }
+      const text = el.text != null && String(el.text) !== "" ? unmark(el.text) : "";
+      if (el.type === "text") { list.push({ kind: "text", ...b, text, ...font(el) }); return; }
+      if (el.type === "shape") approx.push("도형 모양 → 사각형");
+      const f = col(typeof el.fill === "string" ? el.fill : el.fill && el.fill.gradient && el.fill.gradient.stops && el.fill.gradient.stops[0] && el.fill.gradient.stops[0][1]);
+      list.push({ kind: "shape", ...b, shape: el.type === "ellipse" ? "ellipse" : el.radius ? "round" : "rect", ...(f ? { fill: f } : {}),
+        line: el.stroke && col(el.stroke) ? { c: col(el.stroke), w: Math.max(0.5, Math.round(((+el.strokeWidth || 1) / PT_PX) * 2) / 2), ...(el.strokeDash ? { dash: el.strokeDash } : {}) } : null, ...(text ? { text, ...font(el) } : {}) });
+    };
+    for (const el of els || []) walk(el, 0, 0);
+    return { list, approx: [...new Set(approx)] };
+  }
+  /** 복사한 것에 PowerPoint 형식을 덧붙여 달라고 서버에 - a = { base, deck, els(슬라이드 요소), marker(그 복사의 표식 id), n?, fontPreset?, alive?() }. 결과는 기다리지 않는다 */
+  function nativeSend(a) {
+    if (PPT.off || !nativeOn() || !a || !a.deck || !a.marker || !Array.isArray(a.els) || (a.alive && !a.alive())) return;
+    const els = a.els.filter((el) => el && el.type && el.type !== "chart"); if (!els.length) return;
+    const body = JSON.stringify({ deck: a.deck, n: a.n || 1, els, marker: a.marker, fontPreset: a.fontPreset || "" });
+    if (body.length > 3500000) return;  // 서버 상한(4MB)
+    root.fetch((a.base || "") + "/api/clip-native", { method: "POST", headers: { "Content-Type": "application/json" }, body })
+      .then((r) => (r.ok ? r.json() : { off: r.status === 404 }))
+      .then((j) => {
+        if (j.ok) { PPT.ok = true; PPT.gone = 0; }
+        else if (j.off || (j.reason === "gone" && !PPT.ok && ++PPT.gone >= 3)) PPT.off = true;  // 세 번 내리 안 되면 다른 기기로 본다
+      }).catch(() => {});
+  }
+  const pngCore = (u8) => { if (u8.length < 8 || u8[0] !== 0x89 || u8[1] !== 0x50) return u8; for (let i = 8; i + 8 <= u8.length;) { const n = (u8[i] << 24 | u8[i + 1] << 16 | u8[i + 2] << 8 | u8[i + 3]) >>> 0, t = String.fromCharCode(u8[i + 4], u8[i + 5], u8[i + 6], u8[i + 7]); i += 12 + n; if (t === "IEND") return u8.subarray(0, i); } return u8; };
+  const sha256 = async (u8) => [...new Uint8Array(await root.crypto.subtle.digest("SHA-256", u8))].map((x) => x.toString(16).padStart(2, "0")).join("");
+  /** 붙여넣기 - PowerPoint 도형이면 요소로 받는다. a = { base, deck, png(File | null), plain, done(els, skipped), fallback() } → 받았으면 true(처리는 비동기 - 안 되면 fallback).
+   *  그림(또는 4글자 이상의 글)의 해시가 서버 PC 클립보드의 것과 같을 때만 서버가 바꿔 준다. 그림이 있는데 세 번 내리 nomatch 면(다른 기기) 그 뒤로 묻지 않는다 */
+  function pptPaste(a) {
+    if (PPT.pOff || !nativeOn() || !root.crypto || !root.crypto.subtle || !a || !a.deck) return false;
+    const t = String(a.plain || "").replace(/\r\n?/g, "\n").replace(/\n+$/, ""), png = a.png || null;
+    if (!png && t.trim().length < 4) return false;
+    (async () => {
+      let j = null;
+      try {
+        const body = { deck: a.deck };
+        if (png) body.png = await sha256(pngCore(new Uint8Array(await png.arrayBuffer())));
+        if (t.trim().length >= 4) body.text = await sha256(new root.TextEncoder().encode(t));
+        const r = await root.fetch((a.base || "") + "/api/clip-paste", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+        j = r.ok ? await r.json() : { off: r.status === 404 };
+      } catch (err) { j = null; }
+      if (j && j.ok && Array.isArray(j.els) && j.els.length) { PPT.pOk = true; PPT.miss = 0; try { a.done(j.els, j.skipped || []); } catch (err) { a.fallback(); } return; }
+      if (j && (j.off || (j.reason === "nomatch" && !PPT.pOk && png && ++PPT.miss >= 3))) PPT.pOff = true;
+      a.fallback();
+    })();
+    return true;
+  }
+  // ---------------------------------------------------------------- Excel 수식(0.25.202 - 서버 /api/clip-sheet) - Excel 은 HTML 에 계산값만 싣는다
+  const colA = (c) => { let s = ""; c += 1; while (c > 0) { const m = (c - 1) % 26; s = String.fromCharCode(65 + m) + s; c = Math.floor((c - 1) / 26); } return s; };
+  /** R1C1 수식 → A1 수식(r, c = 그 칸의 0 기준 자리). R[n]·C[n] = 상대(그 칸 기준) · R5·C3 = 절대($) · 행 전체(R1:R3) · 열 전체(C2:C4).
+   *  글("…")과 따옴표 시트 이름('…')은 그대로. 시트 밖으로 나가는 참조면 null */
+  function r1c1ToA1(f, r, c) {
+    let bad = false;
+    const part = (v, base) => (v == null || v === "" ? { n: base, abs: false } : v[0] === "[" ? { n: base + parseInt(v.slice(1, -1), 10), abs: false } : { n: parseInt(v, 10) - 1, abs: true });
+    const rowS = (p) => { if (p.n < 0 || p.n > 1048575) bad = true; return (p.abs ? "$" : "") + (p.n + 1); };
+    const colS = (p) => { if (p.n < 0 || p.n > 16383) bad = true; return (p.abs ? "$" : "") + (p.n >= 0 ? colA(p.n) : "A"); };
+    const re = /(^|[^A-Za-z0-9_$.])(?:R(\[-?\d+\]|\d+)?C(\[-?\d+\]|\d+)?|R(\[-?\d+\]|\d+)?:R(\[-?\d+\]|\d+)?|C(\[-?\d+\]|\d+)?:C(\[-?\d+\]|\d+)?)(?![A-Za-z0-9_(])/g;
+    const conv = (s) => s.replace(re, (m, pre, rr, cc, r1, r2, c1, c2) => {
+      const body = m.slice(pre.length);
+      if (!body.includes(":")) return pre + colS(part(cc, c)) + rowS(part(rr, r));
+      if (body[0] === "R") return pre + rowS(part(r1, r)) + ":" + rowS(part(r2, r));
+      return pre + colS(part(c1, c)) + ":" + colS(part(c2, c));
+    });
+    const out = String(f).split(/("(?:[^"]|"")*"|'(?:[^']|'')*')/).map((s, k) => (k % 2 ? s : conv(s))).join("");
+    return bad ? null : out;
+  }
+  /** Excel 에서 복사한 범위의 수식을 서버에서 받는다 - a = { base, deck, plain } → Promise<{formulas: [[행, 열, R1C1]], rows, cols} | null>(서버 PC 에서 편집하고 글이 4글자 이상일 때만 · 1.5초 넘으면 null) */
+  async function xlFormulas(a) {
+    if (PPT.pOff || !nativeOn() || !root.crypto || !root.crypto.subtle || !a || !a.deck) return null;
+    const t = String(a.plain || "").replace(/\r\n?/g, "\n").replace(/\n+$/, ""); if (t.trim().length < 4) return null;
+    const work = (async () => {
+      try {
+        const body = { deck: a.deck, text: await sha256(new root.TextEncoder().encode(t)) };
+        const r = await root.fetch((a.base || "") + "/api/clip-sheet", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+        const j = r.ok ? await r.json() : null;
+        return j && j.ok && Array.isArray(j.formulas) ? j : null;
+      } catch (err) { return null; }
+    })();
+    return Promise.race([work, new Promise((res) => setTimeout(() => res(null), a.wait || 1500))]);
+  }
+  const colN = (s) => { let n = 0; for (const ch of s.toUpperCase()) n = n * 26 + (ch.charCodeAt(0) - 64); return n - 1; };
+  /** A1 수식 → R1C1 수식(r, c = 그 칸의 0 기준 자리) - $ 는 절대(R5 · C3), 없으면 상대(R[n] · C[n]). 행 범위(2:4) · 열 범위(B:C)도.
+   *  구조적 참조(표1[...]) · 넘친 범위(H2#)처럼 R1C1 로 옮길 수 없는 것이 있으면 null(값만 보낸다) */
+  function a1ToR1C1(f, r, c) {
+    let bad = false;
+    const rel = (n, base, abs, L) => (abs ? L + (n + 1) : n === base ? L : `${L}[${n - base}]`);
+    const re = /(^|[^A-Za-z0-9_$.])(?:(\$?)([A-Za-z]{1,3})(\$?)(\d{1,7})(?![A-Za-z0-9_(#])|(\$?)(\d{1,7}):(\$?)(\d{1,7})(?![A-Za-z0-9_(])|(\$?)([A-Za-z]{1,3}):(\$?)([A-Za-z]{1,3})(?![A-Za-z0-9_(]))/g;
+    const conv = (s) => {
+      if (/[A-Za-z0-9_]\[|\d#/.test(s)) bad = true;
+      return s.replace(re, (m, pre, ca, cl, ra, rn, r1a, r1, r2a, r2, c1a, c1, c2a, c2) => {
+        if (cl !== undefined) { const cn = colN(cl), rr = +rn - 1; if (cn > 16383 || rr > 1048575) { bad = true; return m; } return pre + rel(rr, r, !!ra, "R") + rel(cn, c, !!ca, "C"); }
+        if (r1 !== undefined) return pre + rel(+r1 - 1, r, !!r1a, "R") + ":" + rel(+r2 - 1, r, !!r2a, "R");
+        return pre + rel(colN(c1), c, !!c1a, "C") + ":" + rel(colN(c2), c, !!c2a, "C");
+      });
+    };
+    const out = String(f).split(/("(?:[^"]|"")*"|'(?:[^']|'')*')/).map((s, k) => (k % 2 ? s : conv(s))).join("");
+    return bad ? null : out;
+  }
+  const xmlEsc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" })[ch]).replace(/\n/g, "&#10;").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "");
+  /** 셀 범위 → Excel 의 XML Spreadsheet(엑셀에 그냥 붙이면 수식 · 숫자 형식 · 서식 · 병합 · 열 너비 · 행 높이가 따라간다).
+   *  a = { rows: [[칸 | null]], r0, c0(원래 자리 - 수식의 상대 참조 기준), merges: [{r, c, rs, cs}](범위 기준), colW: [px], rowH: [px], sheet? }
+   *  칸 = { v, f(A1), fmt, b, i, u, strike, color, fill, align, valign(top|middle), wrap, size(pt), font(이름), bd: {t, r, b, l: 색} } → XML 글 | null(5만 칸 넘음) */
+  function xlsXml(a) {
+    const rows = (a && a.rows) || [], nr = rows.length, nc = Math.max(0, ...rows.map((x) => x.length));
+    if (!nr || !nc || nr * nc > 50000) return null;
+    const styles = new Map(), styleXml = [];
+    const styleOf = (o) => {
+      const al = [o.align ? ` ss:Horizontal="${{ left: "Left", center: "Center", right: "Right" }[o.align] || "General"}"` : "", ` ss:Vertical="${o.valign === "top" ? "Top" : o.valign === "middle" ? "Center" : "Bottom"}"`, o.wrap ? " ss:WrapText=\"1\"" : ""].join("");
+      const bd = o.bd || {}, bds = [["t", "Top"], ["r", "Right"], ["b", "Bottom"], ["l", "Left"]].filter(([k]) => bd[k]).map(([k, P]) => `<Border ss:Position="${P}" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="${xmlEsc(bd[k])}"/>`).join("");
+      const font = [o.font ? ` ss:FontName="${xmlEsc(o.font)}"` : "", o.size ? ` ss:Size="${+o.size}"` : "", o.b ? " ss:Bold=\"1\"" : "", o.i ? " ss:Italic=\"1\"" : "", o.u ? " ss:Underline=\"Single\"" : "", o.strike ? " ss:StrikeThrough=\"1\"" : "", o.color ? ` ss:Color="${xmlEsc(o.color)}"` : ""].join("");
+      const x = `<Alignment${al}/>${bds ? `<Borders>${bds}</Borders>` : ""}${font ? `<Font${font}/>` : ""}${o.fill ? `<Interior ss:Color="${xmlEsc(o.fill)}" ss:Pattern="Solid"/>` : ""}${o.fmt && o.fmt !== "General" ? `<NumberFormat ss:Format="${xmlEsc(o.fmt)}"/>` : ""}`;
+      if (!styles.has(x)) { const id = "s" + (styles.size + 21); styles.set(x, id); styleXml.push(`<Style ss:ID="${id}">${x}</Style>`); }
+      return styles.get(x);
+    };
+    const cover = new Set(), head = new Map();
+    for (const m of (a.merges || [])) { if (m.r < 0 || m.c < 0 || m.r >= nr || m.c >= nc) continue; head.set(m.r * 65536 + m.c, m); for (let i = 0; i < m.rs; i++) for (let j = 0; j < m.cs; j++) if (i || j) cover.add((m.r + i) * 65536 + m.c + j); }
+    const body = [];
+    for (let i = 0; i < nr; i++) {
+      const h = a.rowH && a.rowH[i], cells = []; let skipped = false;
+      for (let j = 0; j < nc; j++) {
+        if (cover.has(i * 65536 + j)) { skipped = true; continue; }
+        const o = (rows[i] || [])[j] || {}, m = head.get(i * 65536 + j);
+        const f = o.f && String(o.f)[0] === "=" ? a1ToR1C1(o.f, (a.r0 || 0) + i, (a.c0 || 0) + j) : null;
+        const v = o.v, type = typeof v === "number" && isFinite(v) ? "Number" : typeof v === "boolean" ? "Boolean" : typeof v === "string" && /^#(DIV\/0!|N\/A|NAME\?|NULL!|NUM!|REF!|VALUE!|SPILL!|CALC!)$/.test(v) && o.f ? "Error" : "String";
+        const data = v == null || v === "" ? "" : `<Data ss:Type="${type}">${xmlEsc(type === "Boolean" ? (v ? 1 : 0) : v)}</Data>`;
+        const st = styleOf(o);
+        cells.push(`<Cell${skipped ? ` ss:Index="${j + 1}"` : ""} ss:StyleID="${st}"${m && m.cs > 1 ? ` ss:MergeAcross="${m.cs - 1}"` : ""}${m && m.rs > 1 ? ` ss:MergeDown="${m.rs - 1}"` : ""}${f ? ` ss:Formula="${xmlEsc(f)}"` : ""}>${data}</Cell>`);
+        skipped = false;
+      }
+      body.push(`<Row${h ? ` ss:AutoFitHeight="0" ss:Height="${+(h * 0.75).toFixed(2)}"` : ""}>${cells.join("")}</Row>`);
+    }
+    const cols = (a.colW || []).slice(0, nc).map((w) => `<Column ss:AutoFitWidth="0" ss:Width="${+((w || 64) * 0.75).toFixed(2)}"/>`).join("");
+    return `<?xml version="1.0"?>\r\n<?mso-application progid="Excel.Sheet"?>\r\n<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet" xmlns:html="http://www.w3.org/TR/REC-html40">`
+      + `<Styles><Style ss:ID="Default" ss:Name="Normal"><Alignment ss:Vertical="Bottom"/></Style>${styleXml.join("")}</Styles>`
+      + `<Worksheet ss:Name="${xmlEsc(String(a.sheet || "Sheet1").slice(0, 31))}"><Table ss:ExpandedColumnCount="${nc}" ss:ExpandedRowCount="${nr}" x:FullColumns="1" x:FullRows="1">${cols}${body.join("")}</Table></Worksheet></Workbook>`;
+  }
+  /** 셀 복사에 Excel 형식(XML Spreadsheet)을 덧붙여 달라고 서버에 - a = { base, deck, marker, xml, alive?() }. 결과는 기다리지 않는다(nativeSend 와 같은 끄기 규칙) */
+  function xlsSend(a) {
+    if (PPT.off || !nativeOn() || !a || !a.deck || !a.marker || !a.xml || (a.alive && !a.alive())) return;
+    const body = JSON.stringify({ deck: a.deck, marker: a.marker, xml: a.xml }); if (body.length > 3500000) return;
+    root.fetch((a.base || "") + "/api/clip-xls", { method: "POST", headers: { "Content-Type": "application/json" }, body })
+      .then((r) => (r.ok ? r.json() : { off: r.status === 404 })).then((j) => { if (j.ok) { PPT.ok = true; PPT.gone = 0; } else if (j.off) PPT.off = true; }).catch(() => {});
+  }
+  /** 셀 · 칸 범위 복사의 HTML 에 표식을 넣는다(서버가 이 PC 의 복사인지 보는 표식 - 개체 복사의 data-nexa-clip 과 같다) → { html, id } */
+  function markHtml(html) { const id = newId(); return { id, html: /<table/i.test(html) ? html.replace(/<table/i, `<table data-nexa-clip="${id}"`) : `<div data-nexa-clip="${id}"></div>` + html }; }
+  root.NexaClip = { slideEls, tableObj, portableOf, unmark, nativeSend, pptPaste, markHtml, r1c1ToA1, xlFormulas, a1ToR1C1, xlsXml, xlsSend, KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, nativeOn, draw, cropPng, wrap, writeWithPng, asText, htmlGrid, htmlTable, tsvGrid, readAll, choose, special, idOf, clean, cssColor, cssPx, cssDecl, tableHtml, famCss };
 })(typeof window !== "undefined" ? window : globalThis);

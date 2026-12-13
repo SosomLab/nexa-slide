@@ -3025,7 +3025,7 @@ class H(BaseHTTPRequestHandler):
             return self.send_json({"ok": False, "reason": "busy"})
         if not clip_paste.proof_ok(clip, png, text):
             return self.send_json({"ok": False, "reason": "nomatch"})
-        data = clip.get("GVML")
+        data = clip.get("GVML") or clip.get("TABLE")  # 도형 형식이 먼저(원래 자리가 있다) · 표 형식만 있으면 그것
         if not data:
             return self.send_json({"ok": False, "reason": "none"})
         key = hashlib.sha1(data).hexdigest()
@@ -3067,6 +3067,139 @@ class H(BaseHTTPRequestHandler):
         CLIP_PASTE_LAST.update(key=key, els=els, skipped=r["skipped"], srcs=srcs)
         self._event = f"clip-paste:{len(els)}"
         return self.send_json({"ok": True, "els": els, "skipped": r["skipped"]})
+
+    def api_post_clip_xls(self, _, q):
+        """셀 복사에 Excel 형식을 덧붙인다 - {deck, marker(그 복사의 표식), xml(XML Spreadsheet - 화면이 만든 것 · NexaClip.xlsXml)} → {ok}.
+        브라우저 HTML 로는 수식이 Excel 에 가지 않는다 - 이 PC 클립보드에 Excel 이 읽는 XML Spreadsheet 를 더해 두면 그냥 Ctrl+V 로 수식 · 형식 · 병합 · 열 너비가 따라간다.
+        clip-native 와 같은 규칙: 이 PC 클립보드 HTML 에 그 복사의 표식이 있을 때만(다른 기기 · 그 사이 다른 복사 = gone) · 비우지 않고 덧붙임. xml 은 잘 짜인 Workbook 이어야 하고 DOCTYPE · ENTITY 금지."""
+        if HUB:
+            return self.err(404, "작업 공간 서버에서")
+        if os.name != "nt":
+            return self.send_json({"ok": False, "reason": "platform", "off": True})
+        if CONFIG.get("nativeClipboard") is False:
+            return self.send_json({"ok": False, "reason": "disabled", "off": True})
+        if int(self.headers.get("Content-Length") or 0) > 4 * 1024 * 1024:
+            return self.err(413, "복사한 것이 너무 크다")
+        b = self.body_json()
+        if not isinstance(b, dict):
+            return self.err(400, "본문은 JSON 객체")
+        i = str(b.get("deck") or "")
+        if not safe_id(i) or not deck_path(i).exists():
+            return self.err(404, "덱 없음")
+        marker, xml = b.get("marker") if isinstance(b.get("marker"), str) else "", b.get("xml")
+        if not re.fullmatch(r"[a-z0-9]{6,12}", marker) or not isinstance(xml, str) or not xml:
+            return self.err(400, "marker · xml 이 필요하다")
+        data = xml.encode("utf-8")
+        if b"<!DOCTYPE" in data or b"<!ENTITY" in data:
+            return self.err(400, "DOCTYPE · ENTITY 는 받지 않는다")
+        import xml.etree.ElementTree as ET
+        try:
+            root = ET.fromstring(data)
+        except ET.ParseError as e:
+            return self.err(400, f"XML 이 아니다: {e}")
+        if root.tag != "{urn:schemas-microsoft-com:office:spreadsheet}Workbook":
+            return self.err(400, "XML Spreadsheet(Workbook) 가 아니다")
+        import clip_native
+        if not CLIP_NATIVE_LOCK.acquire(timeout=8):
+            return self.send_json({"ok": False, "reason": "busy"})
+        try:
+            res = clip_native.clipboard_add("XML Spreadsheet", data + b"\x00", f'data-nexa-clip="{marker}"')
+        finally:
+            CLIP_NATIVE_LOCK.release()
+        if res == "ok":
+            self._event = f"clip-xls:{len(data)}"
+            return self.send_json({"ok": True, "bytes": len(data)})
+        return self.send_json({"ok": False, "reason": res})
+
+    def api_post_clip_sheet(self, _, q):
+        """Excel 에서 복사한 범위의 수식 - {deck, text(붙여넣기 글의 sha256)} → {ok, formulas: [[행, 열, "=R1C1"], …], rows, cols}.
+        Excel 은 브라우저에 주는 HTML 에 계산값만 싣는다 - 이 서버가 이 PC 클립보드의 XML Spreadsheet 형식에서 수식을 읽는다(clip_paste.xls_formulas).
+        이 PC 사용자의 붙여넣기만(글 해시가 이 PC 클립보드 글과 같을 때 - clip-paste 와 같은 판정). 형식이 없으면 {ok: false, reason: "none"}."""
+        if HUB:
+            return self.err(404, "작업 공간 서버에서")
+        if os.name != "nt":
+            return self.send_json({"ok": False, "reason": "platform", "off": True})
+        if CONFIG.get("nativeClipboard") is False:
+            return self.send_json({"ok": False, "reason": "disabled", "off": True})
+        b = self.body_json()
+        if not isinstance(b, dict):
+            return self.err(400, "본문은 JSON 객체")
+        i = str(b.get("deck") or "")
+        if not safe_id(i) or not deck_path(i).exists():
+            return self.err(404, "덱 없음")
+        text = b.get("text") if isinstance(b.get("text"), str) and re.fullmatch(r"[0-9a-f]{64}", b.get("text") or "") else None
+        if not text:
+            return self.err(400, "text(sha256) 가 필요하다")
+        import clip_paste
+        if not CLIP_NATIVE_LOCK.acquire(timeout=8):
+            return self.send_json({"ok": False, "reason": "busy"})
+        try:
+            clip = clip_paste.clipboard_read(extra=("XLS",))
+        finally:
+            CLIP_NATIVE_LOCK.release()
+        if clip is None:
+            return self.send_json({"ok": False, "reason": "busy"})
+        if not clip_paste.proof_ok(clip, None, text):
+            return self.send_json({"ok": False, "reason": "nomatch"})
+        if not clip.get("XLS"):
+            return self.send_json({"ok": False, "reason": "none"})
+        try:
+            r = clip_paste.xls_formulas(clip["XLS"])
+        except (ValueError, SyntaxError) as e:  # ET.ParseError 는 SyntaxError
+            return self.send_json({"ok": False, "reason": "format", "detail": str(e)[:200]})
+        self._event = f"clip-sheet:{len(r['formulas'])}"
+        return self.send_json({"ok": True, **r})
+
+    def api_post_clip_file(self, _, q):
+        """Word 에서 복사한 HTML 의 그림 - {deck, text(붙여넣기 글의 sha256), urls: [file:///…/msohtmlclip…/clip_image001.png, …]} → {ok, srcs: {url: src}}.
+        Word 는 그림을 HTML 에 이 PC 임시 파일 주소로 적어 브라우저가 읽지 못한다 - 이 서버가 읽어 작업 공간 그림 폴더(assets/images/<날짜-시각>-word-<n>)에 저장한다.
+        이 PC 사용자의 붙여넣기만: 글 해시가 이 PC 클립보드 글과 같고(clip_paste.proof_ok), 주소가 이 PC 클립보드 HTML 에 그대로 있으며, 임시 폴더의 msohtmlclip 그림일 때만(clip_paste.word_image)."""
+        if HUB:
+            return self.err(404, "작업 공간 서버에서")
+        if os.name != "nt":
+            return self.send_json({"ok": False, "reason": "platform", "off": True})
+        if CONFIG.get("nativeClipboard") is False:
+            return self.send_json({"ok": False, "reason": "disabled", "off": True})
+        b = self.body_json()
+        if not isinstance(b, dict):
+            return self.err(400, "본문은 JSON 객체")
+        i = str(b.get("deck") or "")
+        if not safe_id(i) or not deck_path(i).exists():
+            return self.err(404, "덱 없음")
+        text = b.get("text") if isinstance(b.get("text"), str) and re.fullmatch(r"[0-9a-f]{64}", b.get("text") or "") else None
+        urls = b.get("urls")
+        if not text or not isinstance(urls, list) or not urls or len(urls) > 60 or not all(isinstance(u, str) and len(u) < 2000 for u in urls):
+            return self.err(400, "text(sha256) 와 urls(글 목록 · 60개까지) 가 필요하다")
+        import clip_paste
+        if not CLIP_NATIVE_LOCK.acquire(timeout=8):
+            return self.send_json({"ok": False, "reason": "busy"})
+        try:
+            clip = clip_paste.clipboard_read(extra=("HTML",))
+        finally:
+            CLIP_NATIVE_LOCK.release()
+        if clip is None:
+            return self.send_json({"ok": False, "reason": "busy"})
+        if not clip_paste.proof_ok(clip, None, text):
+            return self.send_json({"ok": False, "reason": "nomatch"})
+        html = (clip.get("HTML") or b"").decode("utf-8", "replace")
+        stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+        d = ASSET_ROOT / "assets" / "images"
+        out = {}
+        for u in dict.fromkeys(urls):
+            got = clip_paste.word_image(u, html)
+            if not got:
+                continue
+            data, ext = got
+            d.mkdir(parents=True, exist_ok=True)
+            p = d / f"{stamp}-word-{len(out) + 1}{ext}"
+            n = 1
+            while p.exists():
+                n += 1
+                p = d / f"{stamp}-word-{len(out) + 1}-{n}{ext}"
+            p.write_bytes(data)
+            out[u] = p.resolve().relative_to(ASSET_ROOT.resolve()).as_posix()
+        self._event = f"clip-file:{len(out)}"
+        return self.send_json({"ok": True, "srcs": out})
 
     def api_post_image(self, _, q):
         """편집기 그림 삽입 - {name, type, data(base64)} → 작업 공간 그림 폴더(assetRoot/assets/images/<날짜-시각>-<이름>)에 저장하고 {src} 를 돌려준다(src = assetRoot 기준, image 요소의 src)."""

@@ -19,8 +19,10 @@ Chromium 은 붙여넣기 이벤트의 image/png 로 클립보드의 "PNG" 형�
 """
 import colorsys, hashlib, io, json, math, os, posixpath, re, struct, sys, zipfile
 import xml.etree.ElementTree as ET
+from pathlib import Path
 
 FORMAT_SHAPES = "Art::GVML ClipFormat"
+FORMAT_TABLE = "Art::Table ClipFormat"   # 표 하나만 복사했을 때 - a:graphic 아래 a:tbl(자리 없음)
 A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
 R = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
 LC = "{http://schemas.openxmlformats.org/drawingml/2006/lockedCanvas}"
@@ -74,8 +76,101 @@ def proof_ok(clip, png_sha=None, text_sha=None):
     return False
 
 
-def clipboard_read(tries=12):
-    """이 PC 클립보드에서 필요한 형식만 읽는다(읽기만) → {"GVML": bytes?, "PNG": bytes?, "text": str?, "formats": n} 또는 None(Windows 아님 · 잠김)."""
+EXTRA_FORMATS = {"HTML": "HTML Format", "XLS": "XML Spreadsheet"}  # 필요할 때만 더 읽는 형식(Word 의 그림 주소 확인 · Excel 의 수식)
+WORD_IMG_EXT = (".png", ".jpg", ".jpeg", ".gif")
+WORD_IMG_MAX = 20 * 1024 * 1024
+
+
+def _temp_roots():
+    """OS 임시 폴더 후보(서버가 다른 TEMP 로 떠도 사용자 임시 폴더를 찾게) - 읽기 확인용, 만들지 않는다."""
+    import tempfile
+    out = []
+    for d in (tempfile.gettempdir(), os.environ.get("TEMP"), os.environ.get("TMP"),
+              os.path.join(os.environ.get("LOCALAPPDATA") or "", "Temp") if os.environ.get("LOCALAPPDATA") else None):
+        if d:
+            try:
+                p = Path(d).resolve()
+            except OSError:
+                continue
+            if p not in out:
+                out.append(p)
+    return out
+
+
+def word_image(url, html):
+    """Word 가 클립보드 HTML 에 적은 그림 주소(file:///C:/…/Temp/msohtmlclip1/01/clip_image001.png) → (바이트, 확장자) 또는 None.
+    이 PC 클립보드 HTML(html)에 그 주소가 그대로 있고, OS 임시 폴더 아래 msohtmlclip* 폴더의 그림(png·jpg·gif · 20MB 이하)일 때만 - 그 밖의 파일은 읽지 않는다."""
+    import urllib.parse
+    if not isinstance(url, str) or not url.lower().startswith("file:") or not html:
+        return None
+    raw = urllib.parse.unquote(url)
+    if url not in html and raw not in html:
+        return None
+    path = urllib.parse.unquote(urllib.parse.urlparse(url).path or "")
+    if re.match(r"^/[A-Za-z]:", path):
+        path = path[1:]
+    try:
+        p = Path(path).resolve()
+    except (OSError, ValueError):
+        return None
+    if p.suffix.lower() not in WORD_IMG_EXT:
+        return None
+    ok = False
+    for root in _temp_roots():
+        try:
+            rel = p.relative_to(root)
+        except ValueError:
+            continue
+        if len(rel.parts) >= 2 and rel.parts[0].lower().startswith("msohtmlclip"):
+            ok = True
+            break
+    if not ok or not p.is_file() or p.stat().st_size > WORD_IMG_MAX:
+        return None
+    return p.read_bytes(), (".jpg" if p.suffix.lower() == ".jpeg" else p.suffix.lower())
+
+
+SS = "urn:schemas-microsoft-com:office:spreadsheet"
+XLS_MAX = 40 * 1024 * 1024
+
+
+def xls_formulas(data):
+    """Excel 이 복사할 때 올리는 XML Spreadsheet → {"formulas": [[행, 열, "=R1C1 수식"], …], "rows": n, "cols": n}.
+    행·열은 복사한 범위의 왼쪽 위 기준 0부터(ss:Index · MergeAcross 를 따라 센다). 수식은 R1C1 그대로 - 붙일 자리를 아는 화면이 A1 로 바꾼다.
+    HTML 에는 수식이 없어(계산값만) 이 형식에서 수식만 가져온다. DOCTYPE · ENTITY 는 거절."""
+    if not data or len(data) > XLS_MAX:
+        raise ValueError("크기")
+    b = data.split(b"\x00", 1)[0]
+    if b"<!DOCTYPE" in b[:4096] or b"<!ENTITY" in b:
+        raise ValueError("DOCTYPE")
+    root = ET.fromstring(b)
+    q = lambda n: f"{{{SS}}}{n}"  # noqa: E731
+    ws = root.find(q("Worksheet"))
+    tb = ws.find(q("Table")) if ws is not None else None
+    if tb is None:
+        raise ValueError("표 없음")
+    out, r, maxc = [], -1, 0
+    for row in tb.findall(q("Row")):
+        ri = row.get(q("Index"))
+        r = int(ri) - 1 if ri and ri.isdigit() else r + 1
+        c = -1
+        for cell in row.findall(q("Cell")):
+            ci = cell.get(q("Index"))
+            c = int(ci) - 1 if ci and ci.isdigit() else c + 1
+            f = cell.get(q("Formula"))
+            if f and f.startswith("=") and len(f) < 8192:
+                out.append([r, c, f])
+            span = cell.get(q("MergeAcross"))
+            last = c + (int(span) if span and span.isdigit() else 0)
+            maxc = max(maxc, last + 1)
+            c = last
+        if len(out) > 100000:
+            raise ValueError("수식이 너무 많다")
+    return {"formulas": out, "rows": r + 1, "cols": maxc}
+
+
+def clipboard_read(tries=12, extra=()):
+    """이 PC 클립보드에서 필요한 형식만 읽는다(읽기만) → {"GVML": bytes?, "PNG": bytes?, "text": str?, "formats": n} 또는 None(Windows 아님 · 잠김).
+    extra = ("HTML", "XLS") 중 더 읽을 것 - HTML 은 CF_HTML 바이트(UTF-8), XLS 는 Excel 의 XML Spreadsheet 바이트."""
     if os.name != "nt":
         return None
     import ctypes, time
@@ -89,7 +184,10 @@ def clipboard_read(tries=12):
     k.GlobalLock.argtypes = [wintypes.HGLOBAL]; k.GlobalLock.restype = ctypes.c_void_p
     k.GlobalUnlock.argtypes = [wintypes.HGLOBAL]
     k.GlobalSize.argtypes = [wintypes.HGLOBAL]; k.GlobalSize.restype = ctypes.c_size_t
-    want = {"GVML": u.RegisterClipboardFormatW(FORMAT_SHAPES), "PNG": u.RegisterClipboardFormatW("PNG"), "text": 13}
+    want = {"GVML": u.RegisterClipboardFormatW(FORMAT_SHAPES), "TABLE": u.RegisterClipboardFormatW(FORMAT_TABLE), "PNG": u.RegisterClipboardFormatW("PNG"), "text": 13}
+    for name in extra or ():
+        if name in EXTRA_FORMATS:
+            want[name] = u.RegisterClipboardFormatW(EXTRA_FORMATS[name])
     for _ in range(tries):
         if u.OpenClipboard(None):
             break
@@ -831,8 +929,21 @@ def convert(data):
     canvas = root.find(f".//{LC}lockedCanvas")
     if canvas is None:
         tbl = root.find(f".//{A}tbl")
-        if tbl is not None:   # 표 형식 꾸러미(a:graphic 바로 아래 표) - graphicFrame 으로 싸서 같은 길로
-            raise ValueError("표 형식")
+        if tbl is not None:   # 표 형식 꾸러미(Art::Table - a:graphic 바로 아래 표 · 자리 없음) - graphicFrame 으로 싸서 같은 길로. 자리는 왼쪽 위에서 1인치
+            graphic = root if root.tag == f"{A}graphic" else root.find(f".//{A}graphic")
+            if graphic is None:
+                raise ValueError("표 형식")
+            w = sum(_i(g.get("w")) for g in tbl.findall(f"{A}tblGrid/{A}gridCol"))
+            h = sum(_i(r.get("h")) for r in tbl.findall(f"{A}tr"))
+            frame = ET.Element("frame")
+            xfrm = ET.SubElement(frame, f"{A}xfrm")
+            ET.SubElement(xfrm, f"{A}off", x="914400", y="914400")
+            ET.SubElement(xfrm, f"{A}ext", cx=str(max(w, 9525)), cy=str(max(h, 9525)))
+            frame.append(graphic)
+            t = _table(frame, _Xf(), ctx)
+            if not t:
+                raise ValueError("표 형식")
+            return {"els": [t], "media": ctx.media, "skipped": ctx.skipped}
         raise ValueError("lockedCanvas 없음")
     gpr = canvas.find(f"{A}grpSpPr")
     xf = _Xf().child(gpr.find(f"{A}xfrm") if gpr is not None else None)

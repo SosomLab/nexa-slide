@@ -1031,6 +1031,12 @@
     if (done || skipped) toast(skipped ? `개체 ${done}개를 붙였습니다 - ${skipped}개는 시트에 없는 종류라 뺐습니다` : `개체 ${done}개를 붙였습니다`, skipped ? 4000 : 2000);
     return out;
   }
+  /** 서버가 바꾼 PowerPoint 도형(슬라이드 요소) → 공용 모형 → 이 탭의 떠 있는 그림 · 도형(표는 셀로 - pastePortable 과 같은 규칙) - 바꾸지 못한 것은 알린다 */
+  function pastePpt(els, skipped) {
+    const r = NexaClip.portableOf(els, BASE), made = pastePortable(r.list, 1), why = [...new Set([...(skipped || []), ...r.approx])];
+    if (why.length) toast(`PowerPoint 도형을 붙였습니다 - 바꾸지 못한 것: ${why.join(" · ")}`, 5000);
+    return made;
+  }
   function attachDrawings() {
     const at = (px, axis) => { const A = axis === "c" ? G.colX : G.rowY; let i = 0; while (i + 1 < A.length - 1 && A[i + 1] <= px) i++; return [i, px - A[i]]; };
     DRW = NexaObjects.attach({
@@ -1101,6 +1107,7 @@
       // 화면 사이 붙여넣기(nexa-clip.js) - 글 = 도형 안의 글 · 공용 모형 = 슬라이드 · 페이지가 받는 꼴 · 다른 화면에서 온 것은 지금 칸에(표는 셀로)
       kind: "sheet", api, text: (ids) => ids.map((id) => { const d = drawOf(id) || {}; return d.type === "shape" ? d.text || "" : d.alt || ""; }).filter(Boolean).join("\n"),
       portable: (ids) => drawPortable(ids), pasteForeign: (list, n) => pastePortable(list, n),
+      native: (cl, alive) => { if (window.NexaClip && NexaClip.nativeSend && cl && cl.portable) NexaClip.nativeSend({ base: BASE, deck: S.id, els: NexaClip.slideEls(cl.portable), marker: cl.id, alive }); },  // PowerPoint 형식 덧붙이기(슬라이드와 같은 공용 길 - nexa-clip.js)
       // 골라 붙여넣기(Ctrl+Alt+V) - 그림 = 지금 칸에 그림 · 글 = 값만 · 표 = 셀(값 + 서식)
       pasteAs: (mode, d) => {
         if (S.edit) endEdit(true);
@@ -1848,24 +1855,68 @@
     }
     return { kind: "table", x: 0, y: 0, w, h, rows, colW, rowH, cells };
   }
+  /** 셀 글꼴 → 바깥(엑셀·워드)에 줄 글꼴 이름 목록(CSS 변수는 뺀다) - 없으면 "" */
+  const outFamily = (o) => cellFamily(o).split(",").map((x) => x.trim()).filter((x) => x && !/^var\(/.test(x)).join(", ");
+  /** 표시 형식 → 엑셀 HTML 의 mso-number-format 값(따옴표는 \0022) */
+  const msoFmt = (f) => `"${String(f).replace(/\\/g, "\\\\").replace(/"/g, "\\0022")}"`;
   function copyHtml() {
     const sh = sheet(), g = S.sel, ms = merges(sh), skip = new Set(), out = ["<table style=\"border-collapse:collapse\">"];
+    for (let c = g.c1; c <= g.c2; c++) { const w = colW(sh, c); out.push(`<col width="${w}" style="width:${+(w * 0.75).toFixed(2)}pt">`); }  // 열 너비(엑셀은 px 와 pt 를 같이 읽는다)
     for (let r = g.r1; r <= g.r2; r++) {
-      out.push("<tr>");
+      const h = rowH(sh, r); out.push(`<tr height="${h}" style="height:${+(h * 0.75).toFixed(2)}pt">`);
       for (let c = g.c1; c <= g.c2; c++) {
         if (skip.has(r * 4096 + c)) continue;
         const o = effCell(sh.cells[key(r, c)]), m = ms.find((x) => x.r1 === r && x.c1 === c);
         if (m) for (let rr = m.r1; rr <= Math.min(m.r2, g.r2); rr++) for (let cc = m.c1; cc <= Math.min(m.c2, g.c2); cc++) skip.add(rr * 4096 + cc);
+        const bd = bdSides(o.bd), fam = outFamily(o);
+        const textLike = typeof o.v === "string" && !o.f && (parseNumberText(o.v) || /^(true|false)$/i.test(o.v.trim()) || o.v[0] === "=");  // 숫자처럼 보이는 글은 글로(엑셀이 숫자로 바꾸지 않게)
         const st = [o.b ? "font-weight:700" : "", o.i ? "font-style:italic" : "", o.u || o.strike ? `text-decoration:${[o.u ? "underline" : "", o.strike ? "line-through" : ""].filter(Boolean).join(" ")}` : "",
-          o.color ? `color:${o.color}` : "", o.fill ? `background:${o.fill}` : "", o.align ? `text-align:${o.align}` : "", o.valign ? `vertical-align:${o.valign}` : "", o.size ? `font-size:${+o.size}pt` : "", o.wrap ? "white-space:normal" : ""].filter(Boolean).join(";");
+          o.color ? `color:${o.color}` : "", o.fill ? `background:${o.fill}` : "", o.align ? `text-align:${o.align}` : "", o.valign ? `vertical-align:${o.valign}` : "", o.size ? `font-size:${+o.size}pt` : "", o.wrap ? "white-space:normal" : "",
+          fam ? `font-family:${fam}` : "", ...["t", "r", "b", "l"].map((s) => (bd[s] ? `border-${{ t: "top", r: "right", b: "bottom", l: "left" }[s]}:.5pt solid ${bd[s]}` : "")),
+          typeof o.v === "number" && o.fmt && o.fmt !== "General" ? `mso-number-format:${msoFmt(o.fmt)}` : textLike ? "mso-number-format:\"\\@\"" : ""].filter(Boolean).join(";");
         const span = m ? ` rowspan="${Math.min(m.r2, g.r2) - r + 1}" colspan="${Math.min(m.c2, g.c2) - c + 1}"` : "";
-        const num = typeof o.v === "number" && !o.f ? ` x:num="${o.v}"` : "";
-        out.push(`<td${span}${num}${st ? ` style="${st}"` : ""}>${esc(String(display(o))).replace(/\n/g, "<br>")}</td>`);
+        const num = typeof o.v === "number" && isFinite(o.v) ? ` x:num="${o.v}"` : "";  // 수식 칸도 계산값(v)을 숫자로
+        out.push(`<td${span}${num}${st ? ` style="${esc(st)}"` : ""}>${esc(String(display(o))).replace(/\n/g, "<br style=\"mso-data-placement:same-cell\">")}</td>`);
       }
       out.push("</tr>");
     }
     out.push("</table>");
-    return `<html><head><meta charset="utf-8"></head><body>${out.join("")}</body></html>`;
+    return `<html xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="utf-8"></head><body>${out.join("")}</body></html>`;
+  }
+  /** 고른 범위 → Excel XML Spreadsheet(NexaClip.xlsXml - 수식은 R1C1 로 · 칸 서식 · 병합 · 열 너비 · 행 높이). 5만 칸 넘거나 공용 모듈이 없으면 null */
+  function rangeXls() {
+    if (!window.NexaClip || !NexaClip.xlsXml) return null;
+    const sh = sheet(), g = S.sel; if ((g.r2 - g.r1 + 1) * (g.c2 - g.c1 + 1) > 50000) return null;
+    const rows = [], colWs = [], rowHs = [];
+    for (let r = g.r1; r <= g.r2; r++) {
+      const row = []; rowHs.push(rowH(sh, r));
+      for (let c = g.c1; c <= g.c2; c++) {
+        const raw = sh.cells[key(r, c)]; if (raw == null) { row.push(null); continue; }
+        const o = effCell(raw), fam = outFamily(o).split(",")[0].replace(/["']/g, "").trim();
+        row.push({ v: o.v, f: o.f, fmt: o.fmt, b: o.b, i: o.i, u: o.u, strike: o.strike, color: o.color, fill: o.fill, align: o.align, valign: o.valign, wrap: o.wrap, size: o.size, font: fam || undefined, bd: bdSides(o.bd) });
+      }
+      rows.push(row);
+    }
+    for (let c = g.c1; c <= g.c2; c++) colWs.push(colW(sh, c));
+    const ms = merges(sh).filter((m) => m.r1 >= g.r1 && m.r1 <= g.r2 && m.c1 >= g.c1 && m.c1 <= g.c2)
+      .map((m) => ({ r: m.r1 - g.r1, c: m.c1 - g.c1, rs: Math.min(m.r2, g.r2) - m.r1 + 1, cs: Math.min(m.c2, g.c2) - m.c1 + 1 }));
+    try { return NexaClip.xlsXml({ rows, r0: g.r1, c0: g.c1, merges: ms, colW: colWs, rowH: rowHs, sheet: sh.name }); } catch (e) { return null; }
+  }
+  /** mso-number-format 값 → 표시 형식(없음·일반 = null · 글 = "@") - 엑셀은 형식 글자마다 \ 를 붙이고 따옴표는 \0022 로 쓴다 */
+  function fmtOfMso(v) {
+    let s = String(v || "").trim(); if (!s) return null;
+    if (/^(["']).*\1$/.test(s)) s = s.slice(1, -1);
+    s = s.replace(/\\0022/gi, "\"").replace(/\\(.)/g, "$1").trim();
+    const named = { general: null, standard: null, "general number": null, fixed: "0.00", percent: "0.00%", scientific: "0.00E+00", "short date": "yyyy-mm-dd", "medium date": "dd-mmm-yy", "long date": "yyyy-mm-dd", "short time": "h:mm", "medium time": "h:mm AM/PM", "long time": "h:mm:ss" };
+    if (Object.prototype.hasOwnProperty.call(named, s.toLowerCase())) return named[s.toLowerCase()];
+    return s;
+  }
+  /** CSS 테두리 값 하나(.5pt solid windowtext · none) → 색 또는 null */
+  function bdOfCss(v) {
+    v = String(v || "").trim(); if (!v || /^(none|0)\b/i.test(v) || /\bnone\b/i.test(v) || /\bhidden\b/i.test(v)) return null;
+    const m = /#[0-9a-f]{6}\b|#[0-9a-f]{3}\b|rgb\([^)]*\)/i.exec(v);
+    if (m) { const h = m[0][0] === "#" ? (m[0].length === 4 ? "#" + m[0].slice(1).split("").map((x) => x + x).join("") : m[0]) : "#" + (m[0].match(/\d+/g) || []).slice(0, 3).map((x) => (+x).toString(16).padStart(2, "0")).join(""); return h.toUpperCase(); }
+    return /windowtext|black|auto|solid|dotted|dashed|double/i.test(v) ? "#000000" : null;
   }
   /** 엑셀 등에서 복사한 HTML 표 → [[{text, style}]] (서식은 인라인 style 과 <style> 의 .xlNN 규칙에서) - 표가 없으면 null */
   function parseHtmlTable(html) {
@@ -1886,29 +1937,71 @@
       const va = (get("vertical-align") || "").toLowerCase(); if (va === "top") o.valign = "top"; else if (va === "middle") o.valign = "middle";
       const fs2 = /([\d.]+)pt/.exec(get("font-size") || ""); if (fs2 && +fs2[1] !== defSize()) o.size = +fs2[1];
       if (/normal/i.test(get("white-space") || "")) o.wrap = true;
+      // 엑셀 HTML 의 숫자 형식 · 테두리 · 글꼴(0.25.202) - 선언 순서대로 겹쳐 쓴다(.xl 규칙의 border 뒤에 칸의 border-top:none)
+      const mf = get("mso-number-format"); if (mf != null) { const f = fmtOfMso(mf); if (f === "@") o._text = true; else if (f) o.fmt = f; }
+      const sides = {};
+      for (const d of css.split(";")) {
+        const i = d.indexOf(":"); if (i < 0) continue;
+        const k = d.slice(0, i).trim().toLowerCase(), v = d.slice(i + 1).trim();
+        if (k === "border") { const c2 = bdOfCss(v); for (const s of ["t", "r", "b", "l"]) sides[s] = c2; }
+        else { const m2 = /^border-(top|right|bottom|left)$/.exec(k); if (m2) sides[m2[1][0]] = bdOfCss(v); }
+      }
+      const got = ["t", "r", "b", "l"].filter((s) => sides[s]);
+      if (got.length === 4 && got.every((s) => sides[s] === sides.t)) o.bd = sides.t;
+      else if (got.length) { o.bd = {}; for (const s of got) o.bd[s] = sides[s]; }
+      const ff = (get("font-family") || "").split(",")[0].replace(/["']/g, "").trim(); if (ff && !/^(inherit|initial|serif|sans-serif|monospace)$/i.test(ff)) o._fam = ff;
       return o;
     };
     const lay = NexaTable.layout(tb), grid = Array.from({ length: lay.rows }, () => []);  // 칸 자리 = 공용(nexa-table.js)
     for (const { td, r, c, rs, cs } of lay.cells) {
       for (let i = 0; i < rs; i++) for (let j = 0; j < cs; j++) if (i || j) grid[r + i][c + j] = { text: "", style: {} };
       const text = [...td.childNodes].map((n) => (n.nodeName === "BR" ? "\n" : n.textContent)).join("").replace(/\u00a0/g, " ").replace(/\n$/, "");
-      grid[r][c] = { text: text.trim() === "" ? "" : text, style: styleOf2(td), span: rs > 1 || cs > 1 ? [rs, cs] : null };
+      const st = styleOf2(td), xn = td.getAttribute("x:num");
+      const num = xn != null && xn.trim() !== "" && isFinite(+xn) ? +xn : null;  // 엑셀이 준 숫자 원값(표시 글 1,234 · 12% · 날짜 대신)
+      grid[r][c] = { text: text.trim() === "" ? "" : text, style: st, span: rs > 1 || cs > 1 ? [rs, cs] : null, ...(num != null && !st._text ? { num } : {}), ...(st._text ? { asText: true } : {}) };
+      delete st._text;
     }
-    return grid.map((row) => Array.from({ length: Math.max(...grid.map((x) => x.length)) }, (_, j) => row[j] || { text: "", style: {} }));
+    const w = Math.max(...grid.map((x) => x.length)), out = grid.map((row) => Array.from({ length: w }, (_, j) => row[j] || { text: "", style: {} }));
+    // 글꼴 - 가장 많은 글꼴(원본 문서의 기본 글꼴)은 빼고 그와 다른 칸만 칸 글꼴로
+    const cnt = {}; for (const row of out) for (const cell of row) if (cell.style._fam) cnt[cell.style._fam] = (cnt[cell.style._fam] || 0) + 1;
+    const base = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0];
+    for (const row of out) for (const cell of row) { const f = cell.style._fam; delete cell.style._fam; if (f && f !== base) cell.style.font = f; }
+    // 열 너비(<col width> · span) · 행 높이(<tr height> · style height pt) - px
+    const pxOf = (el, attr) => { let px = +(el.getAttribute(attr) || 0); const m3 = new RegExp(`${attr}\\s*:\\s*([\\d.]+)\\s*(pt|px)`, "i").exec(el.getAttribute("style") || ""); if (m3) px = m3[2].toLowerCase() === "pt" ? +m3[1] / 0.75 : +m3[1]; return px > 0 ? Math.round(px) : 0; };
+    const cols = []; for (const col of tb.querySelectorAll("col")) { const n = Math.max(1, Math.min(256, +(col.getAttribute("span") || 1) || 1)), px = pxOf(col, "width"); for (let i = 0; i < n; i++) cols.push(px); }
+    const rows = [...tb.rows].map((tr) => pxOf(tr, "height"));
+    out.excel = /urn:schemas-microsoft-com:office:excel|x:num|mso-number-format|content="?Excel/i.test(html);
+    if (cols.some(Boolean)) out.cols = cols.slice(0, w);
+    if (rows.some(Boolean)) out.rows = rows;
+    return out;
   }
-  /** HTML 표 붙여넣기 - 값은 입력처럼(숫자·날짜 알아봄), 서식은 칸에 · 병합은 병합으로 */
-  function pasteHtml(grid) {
-    const sh = sheet(), at = { r: S.sel.r1, c: S.sel.c1 }, h = grid.length, w = grid[0].length, target = { r1: at.r, c1: at.c, r2: at.r + h - 1, c2: at.c + w - 1 };
+  /** HTML 표 붙여넣기 - 값은 입력처럼(숫자·날짜 알아봄), 서식은 칸에 · 병합은 병합으로. fx = 엑셀 수식({formulas: [[행, 열, R1C1]]} - NexaClip.xlFormulas) · at0 = 붙일 자리(기다리는 사이 선택이 바뀌어도) */
+  function pasteHtml(grid, fx, at0) {
+    const sh = sheet(), at = at0 || { r: S.sel.r1, c: S.sel.c1 }, h = grid.length, w = grid[0].length, target = { r1: at.r, c1: at.c, r2: at.r + h - 1, c2: at.c + w - 1 };
     mutate(() => {
       const newMerges = [];
       for (let i = 0; i < h; i++) for (let j = 0; j < w; j++) {
         const cell = grid[i][j], k = key(at.r + i, at.c + j);
-        setInput(sh, k, cell.text);
+        if (grid.excel) { const o0 = { ...cellObj(sh, k) }; delete o0.fmt; putCell(sh, k, o0); }  // 엑셀에서 온 표 = 표시 형식도 원본으로(없으면 일반)
+        if (cell.asText && cell.text !== "") { const o0 = { ...cellObj(sh, k) }; delete o0.f; delete o0.v; delete o0.sp; o0.v = cell.text; putCell(sh, k, o0); }
+        else if (cell.num != null) { const o0 = { ...cellObj(sh, k) }; delete o0.f; delete o0.sp; o0.v = cell.num; putCell(sh, k, o0); }
+        else setInput(sh, k, cell.text);
         const o = { ...cellObj(sh, k) };
-        for (const kk of ["b", "i", "u", "strike", "color", "fill", "align", "valign", "size", "wrap"]) delete o[kk];
+        for (const kk of ["b", "i", "u", "strike", "color", "fill", "align", "valign", "size", "wrap", ...(grid.excel ? ["bd", "font"] : [])]) delete o[kk];
         putCell(sh, k, { ...o, ...cell.style });
         if (cell.span) newMerges.push(rangeName({ r1: at.r + i, c1: at.c + j, r2: at.r + i + cell.span[0] - 1, c2: at.c + j + cell.span[1] - 1 }));
       }
+      // 엑셀 수식 - R1C1 을 붙인 자리의 A1 로(계산값 v 는 엑셀 것을 그대로 두고 다시 계산한다). 시트 밖으로 나가는 참조면 값만
+      let fN = 0;
+      if (fx && Array.isArray(fx.formulas)) for (const [fr, fc, f] of fx.formulas) {
+        if (!(fr >= 0 && fr < h && fc >= 0 && fc < w) || typeof f !== "string") continue;
+        const a1 = NexaClip.r1c1ToA1(f, at.r + fr, at.c + fc); if (!a1) continue;
+        const k = key(at.r + fr, at.c + fc), o = { ...cellObj(sh, k) }; delete o.sp; o.f = a1; putCell(sh, k, o); fN++;
+      }
+      if (fN) toast(`엑셀 수식 ${fN}개를 같이 붙였습니다`);
+      // 열 너비 · 행 높이 - 아직 정하지 않은(기본) 열·행에만, 기본과 눈에 띄게 다를 때(엑셀 기본 행 20px 은 우리 기본 24px 보다 작아 건너뛴다)
+      if (grid.cols) grid.cols.forEach((px, j) => { const name = colName(at.c + j); if (px > 8 && px < 2000 && Math.abs(px - DEF_W) > 4 && !(sh.cols && sh.cols[name])) (sh.cols = sh.cols || {})[name] = px; });
+      if (grid.rows) grid.rows.forEach((px, i) => { const name = String(at.r + i + 1); if (px > DEF_H + 2 && px < 2000 && !(sh.rows && sh.rows[name])) (sh.rows = sh.rows || {})[name] = px; });
       const outside = (m) => m.r2 < target.r1 || m.r1 > target.r2 || m.c2 < target.c1 || m.c1 > target.c2;  // 붙인 자리에 걸친 옛 병합은 지우고 붙인 표의 병합으로
       const keep = merges(sh).filter(outside).map(rangeName);
       if (keep.length + newMerges.length) sh.merges = [...keep, ...newMerges]; else delete sh.merges;
@@ -2529,9 +2622,14 @@
     // 셀 복사 - 글(탭 구분) + HTML(엑셀에 붙이면 서식도) + 그림(엑셀처럼 범위의 모양을 그림으로도 - 다른 프로그램에 그림으로 붙일 수 있다 · nexa-clip.js)
     const copyCells = (cut) => (e) => {
       if (document.activeElement !== ed || S.edit) return; e.preventDefault();
-      const item = cut ? null : rangeItem(), html = copyHtml(), plain = copyRange(cut);  // 잘라내면 범위가 비므로 그림은 올리지 않는다
+      const item = cut ? null : rangeItem(), mk = window.NexaClip && NexaClip.markHtml ? NexaClip.markHtml(copyHtml()) : { html: copyHtml() }, html = mk.html, plain = copyRange(cut);  // 잘라내면 범위가 비므로 그림은 올리지 않는다
       e.clipboardData.setData("text/plain", plain); e.clipboardData.setData("text/html", html);
-      if (item && window.NexaClip && NexaClip.writeWithPng) NexaClip.writeWithPng({ html, plain, make: () => NexaClip.draw([item]) });
+      // PowerPoint 표 형식도 덧붙인다(서버 PC 에서 편집할 때 - 슬라이드 표와 같은 길 · 칸 서식 · 열 너비 · 행 높이) - 쓰기가 끝날 때마다(복사 직후 · 그림을 더한 뒤)
+      // + Excel 형식(XML Spreadsheet - 수식 · 숫자 형식 · 서식 · 병합 · 열 너비 · 행 높이)도 같은 때에(엑셀에 그냥 붙이면 수식째)
+      const xls = mk.id ? rangeXls() : null;
+      const native = () => { if (item && mk.id && NexaClip.nativeSend) NexaClip.nativeSend({ base: BASE, deck: S.id, marker: mk.id, els: [NexaClip.tableObj(item)] }); if (xls && NexaClip.xlsSend) NexaClip.xlsSend({ base: BASE, deck: S.id, marker: mk.id, xml: xls }); };
+      if (item || xls) setTimeout(native, 0);
+      if (item && window.NexaClip && NexaClip.writeWithPng) NexaClip.writeWithPng({ html, plain, after: native, make: () => NexaClip.draw([item]) });
     };
     document.addEventListener("copy", copyCells(false)); document.addEventListener("cut", copyCells(true));
     document.addEventListener("paste", (e) => {
@@ -2539,10 +2637,21 @@
       const t = e.clipboardData.getData("text/plain"), imgs = [...(e.clipboardData.files || [])].filter((f) => /^image\//.test(f.type));
       // 글로 붙여넣기(Ctrl+Shift+V 뒤에 온 paste - 보통은 sheetx 의 값만 붙여넣기가 키에서 받지만, 이벤트로 온 경우도 같은 결과여야 한다): 표 서식 · 그림 없이 글(값)만
       if (window.NexaClip && NexaClip.asText(true)) { if (t) { const keep = S.clip; S.clip = null; pasteText(t); if (keep && !keep.cut) S.clip = { ...keep, show: false }; } return; }
-      if (imgs.length && !t) { insertImages(imgs); return; }  // 그림만 있으면 지금 칸에 그림(엑셀과 같다)
+      if (imgs.length && !t) {  // 그림만 있으면 지금 칸에 그림(엑셀과 같다) - PowerPoint 도형(서버 PC 클립보드의 고유 형식)이면 떠 있는 도형으로
+        const png = imgs.find((f) => f.type === "image/png");
+        if (png && window.NexaClip && NexaClip.pptPaste && NexaClip.pptPaste({ base: BASE, deck: S.id, png, plain: "", done: pastePpt, fallback: () => insertImages(imgs) })) return;
+        insertImages(imgs); return;
+      }
       const mine = S.clip && t && t.replace(/\r\n?/g, "\n").replace(/\n$/, "") === S.clip.tsv.replace(/\r\n?/g, "\n");  // 이 화면에서 복사한 것 - 수식·서식 그대로(pasteText)
       const html = !mine && e.clipboardData.getData("text/html"), grid = html ? parseHtmlTable(html) : null;
-      if (grid && grid.length && grid[0].length) { pasteHtml(grid); return; }  // 엑셀·웹 표 - 값 + 서식
+      if (grid && grid.length && grid[0].length) {  // 엑셀·웹 표 - 값 + 서식
+        if (grid.excel && (/content=["']?Excel\.Sheet/i.test(html) || /data-nexa-clip=/.test(html)) && window.NexaClip && NexaClip.xlFormulas) {  // 엑셀 - 수식은 서버가 이 PC 클립보드(XML Spreadsheet)에서(서버 PC 에서만 · 안 되면 값만)
+          const at = { r: S.sel.r1, c: S.sel.c1 };
+          NexaClip.xlFormulas({ base: BASE, deck: S.id, plain: t }).then((fx) => pasteHtml(grid, fx, at), () => pasteHtml(grid, null, at));
+          return;
+        }
+        pasteHtml(grid); return;
+      }
       if (t) pasteText(t);
     });
     W.addEventListener("dragover", (e) => { if ([...(e.dataTransfer.items || [])].some((i) => i.kind === "file")) e.preventDefault(); });

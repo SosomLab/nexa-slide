@@ -130,6 +130,15 @@ else:
       and rows[0]["cells"] == ["항목", "내용"] and isinstance(rows[1]["cells"][0], dict) and rows[1]["cells"][0].get("fill") == "#C00000" and rows[1]["cells"][0].get("bold")
       and isinstance(rows[2]["cells"][0], dict) and rows[2]["cells"][0].get("span") == [1, 2], rows)
 
+    # ---- 표 하나만(Art::Table - 자리 없는 a:graphic) → 왼쪽 위 1인치(96px)에 같은 표
+    rt, tdata = package([ELS[9]])
+    tt = (clip_paste.convert(tdata)["els"] if tdata else [])
+    t1 = tt[0] if tt else {}
+    trows = t1.get("rows") or []
+    t("표 형식(Art::Table) - 자리 1인치 · 크기 · 열 너비 · 칸 글 · 채움 · 병합", rt.get("format") == "Art::Table ClipFormat" and len(tt) == 1 and t1.get("type") == "table-obj"
+      and abs(t1.get("x", 0) - 96) < 1 and abs(t1.get("y", 0) - 96) < 1 and abs(t1.get("w", 0) - ELS[9]["w"]) < 1 and [c["w"] for c in t1.get("cols", [])] == [200, 400]
+      and trows and trows[0]["cells"] == ["항목", "내용"] and trows[1]["cells"][0].get("fill") == "#C00000" and trows[2]["cells"][0].get("span") == [1, 2], [rt, t1])
+
     # ---- 예제 덱 전수(차트 · 표 계획 빼고) - 변환이 터지지 않고 요소 수가 맞는가
     deck = json.loads((ROOT / "example" / "decks" / "demo.json").read_text(encoding="utf-8"))
     bad, total, nslides = [], 0, 0
@@ -151,6 +160,49 @@ else:
         if not rr["els"]:
             bad.append((n, "빈 결과", len(els)))
     t(f"예제 덱 전수 - {nslides}장 · 요소 {total}개 변환(실패 0)", not bad and nslides > 0, bad[:5])
+
+# Word 그림 주소(0.25.202) - 이 PC 클립보드 HTML 에 그대로 있고 임시 폴더의 msohtmlclip* 그림일 때만 읽는다
+#   임시 폴더 뿌리를 시험 폴더로 바꿔 끼워(_temp_roots) 사용자 임시 폴더에 아무것도 만들지 않는다
+with tmpfiles.temp_dir("clipw-test") as d:
+    old_roots = clip_paste._temp_roots
+    clip_paste._temp_roots = lambda: [d.resolve()]
+    try:
+        img = d / "msohtmlclip1" / "01" / "clip_image001.png"
+        img.parent.mkdir(parents=True)
+        img.write_bytes(b"\x89PNG\r\n\x1a\nfake")
+        other = d / "secret.png"
+        other.write_bytes(b"\x89PNG\r\n\x1a\nsecret")
+        txt = d / "msohtmlclip1" / "01" / "clip_filelist.xml"
+        txt.write_text("<xml/>", encoding="utf-8")
+        url = img.resolve().as_uri()
+        html = f'<img src="{url}">'
+        got = clip_paste.word_image(url, html)
+        t("word_image - 클립보드 HTML 에 있는 msohtmlclip 그림 → 바이트 · 확장자", got == (img.read_bytes(), ".png"), got)
+        t("word_image - HTML 에 없는 주소는 거절", clip_paste.word_image(url, "<p>다른 것</p>") is None)
+        t("word_image - msohtmlclip 밖 파일 거절", clip_paste.word_image(other.resolve().as_uri(), f'<img src="{other.resolve().as_uri()}">') is None)
+        t("word_image - 그림이 아닌 파일 거절", clip_paste.word_image(txt.resolve().as_uri(), f'<a href="{txt.resolve().as_uri()}">') is None)
+        up = (d / "msohtmlclip1" / ".." / "secret.png")
+        t("word_image - .. 로 빠져나가기 거절", clip_paste.word_image(up.as_uri() if up.is_absolute() else "file:///x", f'<img src="{up.as_uri()}">') is None)
+        t("word_image - file: 아닌 주소 거절", clip_paste.word_image("https://example.com/a.png", '<img src="https://example.com/a.png">') is None)
+    finally:
+        clip_paste._temp_roots = old_roots
+
+# Excel XML Spreadsheet → 수식(0.25.202) - ss:Index · MergeAcross 로 칸 자리를 센다
+XLS = """<?xml version="1.0"?>
+<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">
+ <Worksheet ss:Name="Sheet1"><Table ss:ExpandedColumnCount="4" ss:ExpandedRowCount="3">
+  <Row><Cell><Data ss:Type="Number">10</Data></Cell><Cell ss:MergeAcross="1"><Data ss:Type="String">합침</Data></Cell><Cell ss:Formula="=RC[-3]*2"><Data ss:Type="Number">20</Data></Cell></Row>
+  <Row><Cell ss:Index="2" ss:Formula="=SUM(R[-1]C[-1]:R[-1]C[-1])"><Data ss:Type="Number">10</Data></Cell></Row>
+  <Row ss:Index="3"><Cell ss:Formula="=R1C1&amp;&quot;원&quot;"><Data ss:Type="String">10원</Data></Cell></Row>
+ </Table></Worksheet></Workbook>""".encode("utf-8") + b"\x00"
+xr = clip_paste.xls_formulas(XLS)
+t("xls_formulas - 칸 자리(MergeAcross · Index) · 수식 R1C1 그대로 · 크기", xr["formulas"] == [[0, 3, "=RC[-3]*2"], [1, 1, "=SUM(R[-1]C[-1]:R[-1]C[-1])"], [2, 0, "=R1C1&\"원\""]] and xr["rows"] == 3 and xr["cols"] == 4, xr)
+for name, bad_x in (("DOCTYPE", b'<?xml version="1.0"?><!DOCTYPE x [<!ENTITY e "x">]><Workbook/>'), ("표 없음", b'<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet"/>')):
+    try:
+        clip_paste.xls_formulas(bad_x)
+        t(f"xls_formulas - {name} 거절", False)
+    except ValueError:
+        t(f"xls_formulas - {name} 거절", True)
 
 print("RESULT", "FAIL" if fail else "OK")
 sys.exit(fail)
