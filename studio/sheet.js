@@ -1953,9 +1953,26 @@
       return o;
     };
     const lay = NexaTable.layout(tb), grid = Array.from({ length: lay.rows }, () => []);  // 칸 자리 = 공용(nexa-table.js)
+    // 칸의 글 - 줄바꿈은 <br>(칸 안 Alt+Enter) 과 문단 경계에서만. HTML 원문의 줄바꿈 · 들여쓰기는 빈칸 하나다(엑셀은 긴 글과 <br> 뒤를 원문에서 줄을 나눠 들여 적는다 -
+    // 그대로 읽으면 Enter 를 친 것처럼 줄이 갈리고 둘째 줄부터 앞에 빈칸이 붙는다). 줄 앞뒤의 빈칸은 떼고, 띄어쓰기를 지키는 &nbsp;(mso-spacerun)는 남긴다
+    const cellText = (td) => {
+      let s = "";
+      const walk = (n) => {
+        for (const k of n.childNodes) {
+          if (k.nodeType === 3) { s += k.nodeValue.replace(/[ \t\r\n\f]+/g, " "); continue; }
+          if (k.nodeType !== 1) continue;
+          const tag = k.nodeName.toLowerCase(); if (tag === "br") { s += "\n"; continue; }
+          const block = /^(p|div|li|h[1-6])$/.test(tag); if (block && s && !s.endsWith("\n")) s += "\n";
+          walk(k);
+          if (block && !s.endsWith("\n")) s += "\n";
+        }
+      };
+      walk(td);
+      return s.replace(/ *\n */g, "\n").replace(/^[ \n]+|[ \n]+$/g, "");
+    };
     for (const { td, r, c, rs, cs } of lay.cells) {
       for (let i = 0; i < rs; i++) for (let j = 0; j < cs; j++) if (i || j) grid[r + i][c + j] = { text: "", style: {} };
-      const text = [...td.childNodes].map((n) => (n.nodeName === "BR" ? "\n" : n.textContent)).join("").replace(/\u00a0/g, " ").replace(/\n$/, "");
+      const text = cellText(td).replace(/\u00a0/g, " ").replace(/\n$/, "");
       const st = styleOf2(td), xn = td.getAttribute("x:num");
       const num = xn != null && xn.trim() !== "" && isFinite(+xn) ? +xn : null;  // 엑셀이 준 숫자 원값(표시 글 1,234 · 12% · 날짜 대신)
       grid[r][c] = { text: text.trim() === "" ? "" : text, style: st, span: rs > 1 || cs > 1 ? [rs, cs] : null, ...(num != null && !st._text ? { num } : {}), ...(st._text ? { asText: true } : {}) };
