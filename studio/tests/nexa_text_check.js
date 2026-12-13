@@ -162,6 +162,19 @@ eq("줄바꿈에서 줄을 나눈다(서식 유지 · 빈 줄)", T.splitLines([{
   eq("표·그림만 - 원래 문단 id 는 뒤 빈 문단이 잇는다", [endT.blocks.map((b) => b.id), endT.pos], [["tb", "im", "p"], { id: "p", off: 0 }]);
   const lastP = T.insertBlocks([{ id: "p", type: "p", runs: [{ t: "앞" }] }], { id: "p", off: 1 }, [{ id: "x1", type: "p", runs: [{ t: "A" }] }, { id: "x2", type: "p", style: "h3", runs: [{ t: "B" }] }], nid);
   eq("뒤 글이 없으면 끝 문단은 붙인 속성", lastP.blocks.map((b) => [b.id, b.style, T.text(b.runs)]), [["p", undefined, "앞A"], ["x2", "h3", "B"]]);
+  // closed = 붙이는 내용이 문단 끝으로 끝남(0.25.209 · DP-P85 · Word 와 같다) - 끝 블록은 뒤 글과 잇지 않고 제 속성째, 뒤 글은 원래 문단 속성으로
+  const AB = () => [{ id: "x1", type: "p", style: "h1", runs: [{ t: "A" }] }, { id: "x2", type: "p", list: { kind: "bullet", level: 0 }, runs: [{ t: "B" }] }];
+  const row = (r) => r.blocks.map((b) => [b.id, b.style, !!b.list, T.text(b.runs)]);
+  k = 0; const c0 = T.insertBlocks(P, { id: "p", off: 0 }, AB(), nid, true);
+  eq("closed · 문단 첫머리 - A(제목) · B(목록) 제 속성 · 뒤 글 '앞뒤'는 원래 문단(새 id) · 커서는 그 첫머리", [row(c0), c0.pos], [[["p", "h1", false, "A"], ["x2", undefined, true, "B"], ["n1", undefined, false, "앞뒤"]], { id: "n1", off: 0 }]);
+  k = 0; const c1 = T.insertBlocks(P, { id: "p", off: 1 }, AB(), nid, true);
+  eq("closed · 문단 중간 - '앞A' · B(목록 그대로) · '뒤'(원래 속성)", [row(c1), c1.pos], [[["p", undefined, false, "앞A"], ["x2", undefined, true, "B"], ["n1", undefined, false, "뒤"]], { id: "n1", off: 0 }]);
+  k = 0; const c2 = T.insertBlocks(P, { id: "p", off: 2 }, AB(), nid, true);
+  eq("closed · 문단 끝(뒤 글 없음) - 빈 문단을 남기지 않음 · 커서는 B 끝", [row(c2), c2.pos], [[["p", undefined, false, "앞뒤A"], ["x2", undefined, true, "B"]], { id: "x2", off: 1 }]);
+  k = 0; const cc = T.insertBlocks([{ id: "c", type: "p", style: "h2", runs: [{ t: "칸글" }] }], { id: "c", off: 0 }, [{ id: "y1", type: "p", runs: [{ t: "X" }] }, { id: "y2", type: "p", list: { kind: "number", level: 0 }, runs: [{ t: "Y" }] }], nid, true);
+  eq("closed · 표 칸 문단(제목 속성)에 - 뒤 글은 원래 속성(h2) 그대로 · Y 는 번호 목록", row(cc), [["c", undefined, false, "X"], ["y2", undefined, true, "Y"], ["n1", "h2", false, "칸글"]]);
+  const c3 = T.insertBlocks(P, { id: "p", off: 1 }, [{ id: "x", type: "p", style: "h2", runs: [{ t: "끼움" }] }], nid, true);
+  eq("closed 여도 블록 하나(한 줄 복사)는 지금처럼 잇는다", [c3.blocks.length, T.text(c3.blocks[0].runs), c3.blocks[0].style], [1, "앞끼움뒤", undefined]);
 }
 n++;
 console.log(fails ? `\n실패 ${fails}` : `\n전부 통과 (${n}사례)`);
