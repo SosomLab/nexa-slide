@@ -473,8 +473,21 @@ def _defrpr(txbody):
     return txbody.find(f"{A}lstStyle/{A}lvl1pPr/{A}defRPr")
 
 
-def _text(txbody, th, font_ref=None):
-    """txBody → {text(인라인 표기), size, color, bold, italic, align, valign, pad, wrap, lineHeight} 또는 None(글 없음)."""
+_FACE_BAD = re.compile(r"['\"\\;{}<>\x00-\x1f\x7f]")
+
+
+def face_name(v):
+    """run 의 글꼴 이름(a:latin · a:ea typeface) → 덱 face 로 쓸 이름 | "" - 테마 참조(+mn-lt · +mj-ea 처럼 + 로 시작)는 이름이 아니라 버린다(덱 글꼴).
+    정리 규칙은 common.font_face · render.js fontFace 와 같다(앞뒤 빈칸을 뗀 뒤 1~64자 · 따옴표 · 역슬래시 · ;{}<> · 제어 문자 금지) - 서버가 common 을 들이지 않게 여기 따로 둔다."""
+    if not isinstance(v, str) or _FACE_BAD.search(v):
+        return ""
+    s = v.strip(" \u00a0\u3000")
+    return s if 1 <= len(s) <= 64 and not s.startswith("+") else ""
+
+
+def _text(txbody, th, font_ref=None, face=False):
+    """txBody → {text(인라인 표기), size, color, bold, italic, align, valign, pad, wrap, lineHeight} 또는 None(글 없음).
+    face=True(골라 붙여넣기의 '원본 글꼴 유지')면 face = 글자 수가 가장 많은 run 의 글꼴 이름(a:latin, 없으면 a:ea · 테마 참조는 뺀다)도."""
     if txbody is None:
         return None
     bp = txbody.find(f"{A}bodyPr")
@@ -563,6 +576,21 @@ def _text(txbody, th, font_ref=None):
             out.append(s)
         lines.append("".join(out))
     o = {"text": "\n".join(lines).rstrip("\n"), "size": round(size_h / 100 / 0.75, 1)}
+    if face:
+        def rface(rp):   # run → 이름 | ""(테마 참조 · 글꼴 없음 = 덱 글꼴). run 의 latin → ea → lstStyle 기본의 latin → ea 순서로 처음 있는 것
+            for src in (rp, dflt):
+                for k in ("latin", "ea"):
+                    f = src.find(f"{A}{k}") if src is not None else None
+                    if f is not None and f.get("typeface"):
+                        return face_name(f.get("typeface"))
+            return ""
+        fw = {}
+        for t, rp in runs_all:
+            nm = rface(rp)
+            fw[nm] = fw.get(nm, 0) + len(t)
+        best = max(fw, key=fw.get) if fw else ""
+        if best:   # 덱 글꼴(테마 참조)인 글자가 가장 많으면 face 없음
+            o["face"] = best
     if base_color:
         o["color"] = base_color
     if bold_all:
@@ -621,7 +649,7 @@ def _sp(node, xf, ctx):
     if tx is None:
         tx = node.find(f"{A}txBody")
     fref = style.find(f"{A}fontRef") if style is not None else None
-    t = _text(tx, ctx.th, fref)
+    t = _text(tx, ctx.th, fref, ctx.face)
     el = {"x": b["x"], "y": b["y"], "w": b["w"], "h": b["h"]}
     if prst in ("rect", "roundRect", "snip1Rect", "round1Rect", "round2SameRect", "flowChartAlternateProcess") or prst not in PRST_TO_SHAPE and prst != "ellipse":
         el["type"] = "rect"
@@ -793,7 +821,7 @@ def _table(node, xf, ctx):
     rows_x = tbl.findall(f"{A}tr")
     if not cols or not rows_x:
         return None
-    sizes = {}
+    sizes, faces = {}, {}
     grid = []
     for tr in rows_x:
         row = []
@@ -801,8 +829,11 @@ def _table(node, xf, ctx):
             if tc.get("hMerge") in ("1", "true") or tc.get("vMerge") in ("1", "true"):
                 row.append("")
                 continue
-            t = _text(tc.find(f"{A}txBody"), ctx.th) or {"text": "", "size": None}
+            t = _text(tc.find(f"{A}txBody"), ctx.th, None, ctx.face) or {"text": "", "size": None}
             c = {"v": t["text"]}
+            if t.get("face"):
+                c["face"] = t["face"]
+                faces[t["face"]] = faces.get(t["face"], 0) + 1
             pr = tc.find(f"{A}tcPr")
             f = _fill(pr, None, ctx.th) if pr is not None else None
             if isinstance(f, str):
@@ -830,6 +861,7 @@ def _table(node, xf, ctx):
             if isinstance(c, dict) and c.get("color"):
                 cmost[c["color"]] = cmost.get(c["color"], 0) + 1
     base_color = max(cmost, key=cmost.get) if cmost else None
+    base_face = max(faces, key=faces.get) if faces else None   # 가장 많은 글꼴 = 표 전체(style.face) · 다른 칸만 칸 face(덱 JSON 이 칸마다 같은 값으로 부풀지 않게)
     rows = []
     for tr, r in zip(rows_x, grid):
         cells = []
@@ -839,6 +871,8 @@ def _table(node, xf, ctx):
                     c.pop("size")
                 if base_color and c.get("color") == base_color:
                     c.pop("color")
+                if base_face and c.get("face") == base_face:
+                    c.pop("face")
                 cells.append(c["v"] if list(c) == ["v"] else c)
             else:
                 cells.append(c)
@@ -846,6 +880,8 @@ def _table(node, xf, ctx):
     style = {"header": False, "size": base, "gridLines": True}
     if base_color:
         style["color"] = base_color
+    if base_face:
+        style["face"] = base_face
     return {"type": "table-obj", "x": b["x"], "y": b["y"], "w": b["w"], "h": b["h"], "cols": [{"w": max(1, round(w / PX))} for w in cols], "rows": rows, "style": style}
 
 
@@ -1130,8 +1166,9 @@ def _group(kids):
     return {"type": "group", "x": x, "y": y, "w": w, "h": h, "children": kids}
 
 
-def convert(data):
-    """GVML 패키지(zip 바이트) → {els, media{이름: 바이트}, skipped[...]}. 형식이 아니면 ValueError."""
+def convert(data, face=False):
+    """GVML 패키지(zip 바이트) → {els, media{이름: 바이트}, skipped[...]}. 형식이 아니면 ValueError.
+    face=True 면 글 상자 · 도형 · 표 칸에 원본 글꼴 이름(face)도 싣는다(골라 붙여넣기의 '원본 글꼴 유지') - 아니면 전과 같은 결과."""
     try:
         z = zipfile.ZipFile(io.BytesIO(data))
     except zipfile.BadZipFile:
@@ -1160,6 +1197,7 @@ def convert(data):
         theme = z.read(tn) if tn else None
     ctx = _Ctx(z, rels, Theme(theme))
     ctx.tables = []
+    ctx.face = bool(face)
     canvas = root.find(f".//{LC}lockedCanvas")
     if canvas is None:
         tbl = root.find(f".//{A}tbl")

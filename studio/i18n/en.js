@@ -177,6 +177,8 @@
     "보이는 모양 그대로 그림 한 장으로": "As one picture, the way it looks",
     "글로": "As text",
     "서식 없이 글만": "Text only, no formatting",
+    "원본 글꼴 유지": "Keep source fonts",
+    "서식 있는 표로 - 글꼴은 복사한 곳의 글꼴 이름 그대로": "As a formatted table - keeping the font names from where it was copied",
     "복사할 때 그림도 같이 올리기 - 다른 프로그램에 그림으로 붙일 수 있습니다(끄면 복사가 가벼워집니다)": "Also put a picture on the clipboard when copying - lets other programs paste it as a picture (turn off for lighter copies)",
     "붙여넣을 것이 없습니다": "Nothing to paste",
     "그림을 만들지 못했습니다": "Could not make the picture",

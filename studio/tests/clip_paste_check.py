@@ -139,6 +139,52 @@ else:
       and abs(t1.get("x", 0) - 96) < 1 and abs(t1.get("y", 0) - 96) < 1 and abs(t1.get("w", 0) - ELS[9]["w"]) < 1 and [c["w"] for c in t1.get("cols", [])] == [200, 400]
       and trows and trows[0]["cells"] == ["항목", "내용"] and trows[1]["cells"][0].get("fill") == "#C00000" and trows[2]["cells"][0].get("span") == [1, 2], [rt, t1])
 
+    # ---- 원본 글꼴 유지(골라 붙여넣기 · 서버 요청 face: true) - convert(face=True) 만 글 상자 · 도형 · 표 칸에 face. 표는 가장 많은 글꼴 = style.face · 다른 칸만 칸 face
+    def has_face(o):
+        if isinstance(o, dict):
+            return "face" in o or any(has_face(v) for v in o.values())
+        return isinstance(o, list) and any(has_face(v) for v in o)
+    FE = [{"id": "f1", "type": "text", "x": 64, "y": 64, "w": 400, "h": 80, "text": "본문 글", "size": 20, "face": "Noto Serif KR"},
+          {"id": "f2", "type": "rect", "x": 64, "y": 200, "w": 200, "h": 80, "fill": "#DEEBF7", "text": "도형", "size": 18, "face": "Segoe UI"},
+          {"id": "f3", "type": "table-obj", "x": 500, "y": 64, "w": 400, "h": 144, "cols": [{"w": 200}, {"w": 200}],
+           "rows": [{"h": 48, "cells": ["가", "나"]}, {"h": 48, "cells": [{"v": "다", "face": "Gulim"}, "라"]}, {"h": 48, "cells": ["마", "바"]}], "style": {"header": False, "size": 14, "face": "Arial"}}]
+    rf, fdata = package(FE)
+    f0 = clip_paste.convert(fdata)["els"] if fdata else []
+    f1 = clip_paste.convert(fdata, face=True)["els"] if fdata else []
+    t("원본 글꼴 - 플래그 없으면 face 없음(전과 같은 결과)", rf.get("ok") and len(f0) == 3 and not has_face(f0), f0)
+    fb = {e["type"]: e for e in f1}
+    ftab = fb.get("table-obj", {})
+    t("원본 글꼴 - 플래그 있으면 글 상자 · 도형 face", fb.get("text", {}).get("face") == "Noto Serif KR" and fb.get("rect", {}).get("face") == "Segoe UI", [e.get("face") for e in f1])
+    t("원본 글꼴 - 표: 가장 많은 글꼴 → style.face · 다른 칸만 칸 face", ftab.get("style", {}).get("face") == "Arial" and ftab["rows"][1]["cells"][0] == {"v": "다", "face": "Gulim"}
+      and ftab["rows"][0]["cells"] == ["가", "나"] and ftab["rows"][2]["cells"] == ["마", "바"], ftab)
+    strip = lambda o: ({k: strip(v) for k, v in o.items() if k != "face"} if isinstance(o, dict) else [strip(v) for v in o] if isinstance(o, list) else o)  # noqa: E731
+    cnorm = lambda c: c if isinstance(c, str) else (strip(c)["v"] if list(strip(c)) == ["v"] else strip(c))  # noqa: E731
+    t("원본 글꼴 - face 말고는 플래그 없을 때와 같다(face 만 있던 칸은 글만)", json.dumps([strip(e) for e in f1[:2]]) == json.dumps(f0[:2]) and strip(ftab.get("style", {})) == f0[2]["style"]
+      and [[cnorm(c) for c in r["cells"]] for r in ftab["rows"]] == [r["cells"] for r in f0[2]["rows"]], [f0, f1])
+
+    def rezip_draw(data, fn):
+        src = zipfile.ZipFile(io.BytesIO(data))
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            for n in src.namelist():
+                b = src.read(n)
+                z.writestr(n, fn(b) if n.startswith("clipboard/drawings/") and n.endswith(".xml") and "_rels" not in n else b)
+        return buf.getvalue()
+    if fdata:
+        th = clip_paste.convert(rezip_draw(fdata, lambda b: re.sub(rb'typeface="[^"]*"', b'typeface="+mn-lt"', b)), face=True)["els"]
+        t("원본 글꼴 - 테마 참조(+mn-lt)는 이름이 아니라 버린다(덱 글꼴)", len(th) == 3 and not has_face(th), [e.get("face") for e in th])
+        ea = clip_paste.convert(rezip_draw(fdata, lambda b: re.sub(rb'<a:latin [^>]*/>', b"", b)), face=True)["els"]
+        t("원본 글꼴 - a:latin 이 없으면 a:ea", {e["type"]: e.get("face") for e in ea if e["type"] != "table-obj"} == {"text": "Noto Serif KR", "rect": "Segoe UI"}, [e.get("face") for e in ea])
+    import xml.etree.ElementTree as ET
+    TX = ('<a:txBody xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:bodyPr/><a:p>'
+          '<a:r><a:rPr><a:latin typeface="AAA"/></a:rPr><a:t>{a}</a:t></a:r><a:r><a:rPr><a:latin typeface="BBB"/></a:rPr><a:t>{b}</a:t></a:r>'
+          '<a:r><a:rPr><a:latin typeface="+mn-lt"/></a:rPr><a:t>{c}</a:t></a:r></a:p></a:txBody>')
+    mix = lambda a, b, c, face=True: clip_paste._text(ET.fromstring(TX.format(a=a, b=b, c=c)), clip_paste.Theme(None), None, face)  # noqa: E731
+    t("원본 글꼴 - 섞이면 글자 수가 가장 많은 것 · 테마 참조 글자가 가장 많으면 face 없음 · 플래그 없으면 없음",
+      mix("가나다라마", "바", "사아").get("face") == "AAA" and mix("가", "나다라", "마").get("face") == "BBB" and "face" not in mix("가", "나", "다라마바") and "face" not in mix("가나다라마", "바", "사", False))
+    t("원본 글꼴 - 이름 정리(1~64자 · 금지 글자 · 테마 참조 · 앞뒤 빈칸)", clip_paste.face_name(" Arial ") == "Arial" and clip_paste.face_name("+mj-ea") == "" and clip_paste.face_name("a;b") == ""
+      and clip_paste.face_name("x" * 65) == "" and clip_paste.face_name("") == "" and clip_paste.face_name(None) == "")
+
     # ---- 차트 - 차트 부품 + 내장 워크북을 싣고, 받을 때는 차트 부품에 저장된 값으로 되돌린다
     CB = {"x": 100, "y": 80, "w": 600, "h": 360, "size": 14, "categories": ["1분기", "2분기", "3분기"],
           "series": [{"name": "매출", "values": [10, 20.5, 30]}, {"name": "이익", "values": [3, None, 9]}]}

@@ -113,9 +113,48 @@ t("배율 - 넘치면 줄이고 키우지는 않음", C.fit(list, 260, 1000) ===
     && ig.rows[0][3].t === "끝" && same(ig.rows[1].map((c) => c && c.t), ["가", "나", "다", "라"]) && !(ig.spans || []).length, ig && ig.rows);
   const sp = C.htmlTable("<html><body><table><tr><td colspan=2>합침</td></tr><tr><td>가</td><td>나</td></tr></table></body></html>");
   t("mso-ignore 없는 colspan 은 그대로 병합", !!sp && sp.rows[0][0].cs === 2 && sp.rows[0][1] === null, sp && sp.rows);
+  // 원본 글꼴 유지(골라 붙여넣기 - 슬라이드 글꼴 이름 2단계): htmlTable(…, { face: true }) 가 칸의 첫 글꼴 이름(span → 문단 → 칸 → 규칙)을 ff 로 · 옵션이 없으면 전과 같은 결과
+  t("첫 글꼴 이름 - 따옴표 · 쉼표 목록 · CSS 일반 이름 · 금지 글자 · 길이", C.faceOf('"맑은 고딕", monospace') === "맑은 고딕" && C.faceOf("'Malgun Gothic'") === "Malgun Gothic" && C.faceOf("Calibri, sans-serif") === "Calibri"
+    && C.faceOf("sans-serif") === "" && C.faceOf("System-UI, Arial") === "" && C.faceOf("") === "" && C.faceOf(null) === "" && C.faceOf("a;b") === "" && C.faceOf("x".repeat(65)) === "" && C.faceOf("  Arial  ") === "Arial");
+  FACE_XL = "<html><head><style><!--td{font-family:\"맑은 고딕\", monospace;font-size:11.0pt}\n.xl65{font-family:Arial, sans-serif;font-weight:700}\n.xl66{font-family:sans-serif}\n--></style></head><body><table>"
+    + "<tr><td class=xl65>머리</td><td>가</td><td>나</td></tr>"
+    + "<tr><td>다</td><td><p style='font-family:\"Noto Serif KR\"'><span>라</span></p></td><td><span style='font-family:&quot;Segoe UI&quot;'>마</span></td></tr>"
+    + "<tr><td class=xl66>바</td><td>사</td><td>아</td></tr></table></body></html>";
+  const fx = C.htmlTable(FACE_XL, { face: true }), f0 = C.htmlTable(FACE_XL), strip = (tb) => ({ ...tb, rows: tb.rows.map((r) => r.map((c) => { if (!c) return c; const o = { ...c }; delete o.ff; return o; })) });
+  t("원본 글꼴 - 칸 규칙(td) · 클래스(.xl65) · 문단 · span(엔티티 따옴표) · 일반 이름이면 없음", !!fx && same(fx.rows.map((r) => r.map((c) => c.ff || null)), [["Arial", "맑은 고딕", "맑은 고딕"], ["맑은 고딕", "Noto Serif KR", "Segoe UI"], [null, "맑은 고딕", "맑은 고딕"]]), fx && fx.rows.map((r) => r.map((c) => c.ff)));
+  t("원본 글꼴 - 옵션이 없으면 ff 없음 · 나머지는 옵션이 있을 때와 같다", !!f0 && f0.rows.every((r) => r.every((c) => !("ff" in c))) && same(f0, strip(fx)), f0);
+  t("원본 글꼴 - 가장 많은 글꼴(표 전체 style.face 감) · 없으면 null", C.faceMost(fx.rows.flat()) === "맑은 고딕" && C.faceMost(f0.rows.flat()) === null && C.faceMost([null, { ff: "B" }, { ff: "A" }, { ff: "A" }]) === "A");
+  t("원본 글꼴 - 앞의 PowerPoint 꼴(글꼴 없음)은 옵션이 있어도 같은 결과", same(C.htmlTable(ppt, { face: true }), pt), C.htmlTable(ppt, { face: true }));
+  FAKE_DP = global.DOMParser;
   delete global.DOMParser;
 }
-C.localize(list, { ws: "/w/ws1-abc" }, null).then((r) => { t("같은 작업 공간 = 그림 그대로", r.list === list && r.lost === 0); part2(); });
+var FACE_XL, FAKE_DP;  // var(초기값 없음) - 위 블록에서 먼저 채운다
+/** 골라 붙여넣기(special)의 '원본 글꼴 유지' 항목 - 가짜 클립보드 · 가짜 고르기 창. 화면이 face 를 켜고 · 표에 글꼴 이름이 있을 때만 항목 face · 고르면 tableFace 를 넘긴다 */
+function faceSpecial() {
+  const run = (html, face, pick) => new Promise((done) => {
+    let shown = "", click = null;
+    const back = { className: "", remove() {}, addEventListener: (k, f) => { if (k === "click") click = f; }, querySelector: (q) => (q === "[data-png]" ? { addEventListener() {} } : { focus() {} }) };
+    Object.defineProperty(back, "innerHTML", { set: (v) => { shown = v; }, get: () => shown });
+    global.document = { getElementById: () => ({}), createElement: () => back, head: { appendChild() {} }, body: { appendChild: () => setTimeout(() => click({ target: { closest: () => ({ dataset: { v: shown.includes(`data-v="${pick}"`) ? pick : "" } }) } }), 0) },
+      activeElement: null, addEventListener() {}, removeEventListener() {}, contains: () => false };
+    const blob = (v) => ({ text: async () => v });
+    Object.defineProperty(global, "navigator", { value: { clipboard: { read: async () => [{ types: ["text/html", "text/plain"], getType: async (ty) => blob(ty === "text/html" ? html : "원본 글꼴 시험 글\t둘") }] } }, configurable: true });
+    global.DOMParser = FAKE_DP;
+    C.special({ face, toast: () => {}, pasteAs: (mode, d) => { done({ mode, d, shown }); return []; } }).then((r) => { if (r === null) done({ mode: null, shown }); });
+  });
+  const NOFONT = "<html><body><table><tr><td>가</td><td>나</td></tr></table></body></html>";
+  return run(FACE_XL, true, "face").then((a) => {
+    t("골라 붙여넣기 - 화면이 face 를 켜고 표에 글꼴 이름이 있으면 '원본 글꼴 유지' · 고르면 mode face + tableFace(ff)", a.mode === "face" && a.shown.includes("원본 글꼴 유지") && !!a.d.tableFace && a.d.tableFace.rows[0][0].ff === "Arial" && !("ff" in a.d.table.rows[0][0]), [a.mode, a.shown]);
+    return run(FACE_XL, false, "face");
+  }).then((b) => {
+    t("골라 붙여넣기 - 화면이 face 를 켜지 않으면(페이지 · 시트) 항목 없음 · 전과 같은 항목", b.mode === null && !b.shown.includes('data-v="face"') && b.shown.includes('data-v="default"') && b.shown.includes('data-v="text"'), b.shown);
+    return run(NOFONT, true, "face");
+  }).then((c) => {
+    t("골라 붙여넣기 - 표에 글꼴 이름이 없으면 항목 없음", c.mode === null && !c.shown.includes('data-v="face"') && c.shown.includes('data-v="default"'), c.shown);
+    delete global.DOMParser; delete global.document;
+  });
+}
+C.localize(list, { ws: "/w/ws1-abc" }, null).then((r) => { t("같은 작업 공간 = 그림 그대로", r.list === list && r.lost === 0); return faceSpecial(); }).then(part2);
 
 function part2() {
   // 가짜 문서로 공용 배선(nexa-objects.js attach)의 복사 → 붙여넣기 흐름을 돌려 본다: 같은 화면 · 다른 화면(슬라이드 → 페이지) · Ctrl+Shift+V · 옛 표식 · 입력칸

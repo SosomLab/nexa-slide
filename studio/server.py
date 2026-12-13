@@ -2992,7 +2992,8 @@ class H(BaseHTTPRequestHandler):
         return self.send_json({"ok": False, "reason": res})
 
     def api_post_clip_paste(self, _, q):
-        """PowerPoint 에서 복사한 도형을 요소로 - {deck, png?(붙여넣기 그림의 sha256), text?(붙여넣기 글의 sha256)} → {ok, els, skipped} (clip_native 의 반대 방향).
+        """PowerPoint 에서 복사한 도형을 요소로 - {deck, png?(붙여넣기 그림의 sha256), text?(붙여넣기 글의 sha256), chart?, face?} → {ok, els, skipped} (clip_native 의 반대 방향).
+        face: true(골라 붙여넣기의 '원본 글꼴 유지')면 글 상자 · 도형 · 표 칸에 원본 글꼴 이름(face)도 싣는다 - 없으면 전과 같은 응답.
         PowerPoint 는 도형을 복사할 때 그림과 자기 형식(Art::GVML)만 올려 브라우저에는 그림만 보인다 - 이 서버가 이 PC 클립보드의 그 형식을 읽어 요소로 바꾼다(clip_paste.convert).
         이 PC 사용자의 붙여넣기만 받는다: 브라우저가 받은 그림(또는 4글자 이상의 글)의 해시가 이 PC 클립보드의 것과 같아야 한다(clip_paste.proof_ok) - 다른 기기의 사람은
         이 PC 클립보드를 모르므로 {ok: false, reason: "nomatch"}. 고유 형식이 없으면 "none" - 화면은 원래대로(그림 · 글) 붙인다. 안 되는 것이 정상인 경우는 200 {ok: false} (clip-native 와 같다).
@@ -3028,7 +3029,8 @@ class H(BaseHTTPRequestHandler):
         data = clip.get("GVML") or clip.get("TABLE")  # 도형 형식이 먼저(원래 자리가 있다) · 표 형식만 있으면 그것
         if not data:
             return self.send_json({"ok": False, "reason": "none"})
-        key = hashlib.sha1(data).hexdigest()
+        face = b.get("face") is True
+        key = hashlib.sha1(data).hexdigest() + (":face" if face else "")  # 글꼴 이름을 실은 변환은 따로 기억한다
 
         def reply(els, skipped):  # 차트 요소는 받겠다는 화면(슬라이드 - chart: true)에만 - 페이지 · 시트는 전처럼 뺀다(차트뿐이면 그림으로 붙는다)
             if b.get("chart") is not True and any(e.get("type") == "chart" for e in els):
@@ -3039,7 +3041,7 @@ class H(BaseHTTPRequestHandler):
         if CLIP_PASTE_LAST.get("key") == key and all((ASSET_ROOT / s).is_file() for s in CLIP_PASTE_LAST.get("srcs", [])):
             return reply(CLIP_PASTE_LAST["els"], CLIP_PASTE_LAST["skipped"])
         try:
-            r = clip_paste.convert(data)
+            r = clip_paste.convert(data, face=face)
         except ValueError as e:
             return self.send_json({"ok": False, "reason": "format", "detail": str(e)[:200]})
         except Exception as e:  # noqa: BLE001 - 모르는 꼴의 도형 - 화면은 그림으로 붙인다
