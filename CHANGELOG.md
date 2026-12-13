@@ -1,5 +1,10 @@
 # 변경 이력
 
+## 0.25.212 - 2026-12-13 · 시트 실행 취소 · 다시 실행 단추를 도구줄 맨 앞으로
+
+- **시트 ↶ ↷** - 머리줄 오른쪽에 있던 실행 취소 · 다시 실행 단추가 처음엔 꺼진 채 흐리게 있어 눈에 띄지 않던 것(사용자 '시트에 실행 취소 아이콘이 없다'). 도구줄 맨 앞(굵게 앞 · 뒤에 구분선)으로 옮겼다 - 페이지와 같은 자리 · 같은 아이콘. 좁은 창(900px)에서도 보인다.
+- 시험: 새 시나리오 sheetundo_ui(① 자리 · 머리줄에 없음 · 처음 꺼짐 ② 값 입력 → 켜짐 · 누르면 되돌리고 다시 실행 ③ 900px 창에서 보임) 통과 · 갈무리 out/status/shots/sheet-undo.png · verify quick 20261213-224634 = 5단계 PASS · 44/44 · sheetx · shell_css · sheetfill · clipkey 와 시트에서 #undoBtn 을 쓰는 시나리오(clipchart_ui · clippaste_ps · clipxls_ui · sheetmergeclip_ui · slidecells_ui · textcolor) 통과.
+
 ## 0.25.211 - 2026-12-13 · 골라 붙여넣기 '원본 글꼴 유지'(글꼴 이름 2단계)
 
 - **슬라이드 Ctrl+Alt+V → [원본 글꼴 유지]** - Excel · Word · 웹 · PowerPoint 에서 복사한 표를 붙일 때 칸의 글꼴 이름을 그대로 남긴다(PowerPoint 의 '원본 서식 유지'와 같은 뜻). 표에서 가장 많은 글꼴은 표 전체 글꼴(`style.face`), 그와 다른 칸만 칸 글꼴(`face`). 항목은 붙일 HTML 표에 글꼴 이름이 있을 때만 [표로] 다음에 보인다.
