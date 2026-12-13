@@ -185,6 +185,35 @@ else:
         c1 = clip_paste.convert(sch)["els"][0].get("colors") or [""]
         t("계열 색이 테마 색(schemeClr + lumMod)이면 꾸러미의 테마로 푼다", bool(re.fullmatch(r"#[0-9A-F]{6}", c1[0] or "")) and c1[0] != "#A91F24", c1)
 
+        # PowerPoint 가 쓰는 꼴의 차트 부품(clip_chart_xml.py - 규격대로 만든 표본)으로 바꿔 끼워 읽는다
+        import clip_chart_xml as CX
+        th = zipfile.ZipFile(io.BytesIO(d1)).read("clipboard/theme/theme1.xml").decode("utf-8")
+        acc = ["#" + re.search(r'<a:accent%d><a:srgbClr val="([0-9A-Fa-f]{6})"' % k, th).group(1).upper() for k in (1, 2, 3)]
+        swap = lambda xml: clip_paste.convert(rezip(d1, "clipboard/charts/chart1.xml", lambda b: xml.encode("utf-8")))  # noqa: E731
+        r = swap(CX.column())
+        e = r["els"][0] if r["els"] else {}
+        t("PowerPoint 꼴 - 세로 막대: 계열은 c:order 순 · 빈 값 · 테마 색(둘째는 lumMod 로 어둡게) · 제목(글 조각 이어서) · 범례 아래 · 값 표시 · 글자 크기(축 12pt → 17.7px)",
+          e.get("chart") == "column" and [s["name"] for s in e.get("series", [])] == ["첫째", "둘째", "셋째"] and e["series"][0]["values"] == [1.5, None, 3, 4] and e["series"][2]["values"] == [7, 8, 9, 10]
+          and e["categories"] == ["가 항목", "나 항목", "다 항목", "라 항목"] and e["colors"][0] == acc[0] and e["colors"][2] == acc[2] and e["colors"][1] != acc[1] and re.fullmatch(r"#[0-9A-F]{6}", e["colors"][1])
+          and e.get("title") == "분기 실적" and e.get("legend") == "bottom" and e.get("labels") is True and e.get("size") == 17.7 and "numFmt" not in e and "grid" not in e and "axisMax" not in e
+          and not r["skipped"], [e, r["skipped"]])
+        r = swap(CX.combo())
+        e = r["els"][0] if r["els"] else {}
+        t("PowerPoint 꼴 - 막대 + 선: 콤보 · 선 계열 · 보조 축 · 선 색(a:ln) · 숫자 범주 · 축 제목 · 숫자 형식(주 · 보조) · 고정 최댓값 · 눈금선 없음 · 범례 없음 · 제목 없음",
+          e.get("chart") == "combo" and e.get("lineSeries") == [1] and e.get("secondaryAxis") is True and e.get("colors") == [acc[0], acc[1]] and e.get("categories") == ["2023", "2024", "2025"]
+          and e["series"][1] == {"name": "성장률", "values": [0.1, 0.5, 0.47]} and e.get("axisTitle") == "매출(억)" and e.get("catTitle") == "연도" and e.get("numFmt") == "#,##0" and e.get("numFmt2") == "0%"
+          and e.get("axisMax") == 300 and e.get("grid") is False and e.get("legend") == "none" and "title" not in e and "labels" not in e and not r["skipped"], [e, r["skipped"]])
+        r = swap(CX.pie())
+        e = r["els"][0] if r["els"] else {}
+        t("PowerPoint 꼴 - 원형: 조각 색(c:dPt) · 백분율 표시 = 값 표시 · 범례 오른쪽(legendPos 없음) · 글 없는 제목 = 계열 이름 · 글자 크기(범례 10.8pt → 16px) · 축 항목 없음",
+          e.get("chart") == "pie" and e.get("colors") == acc and e.get("labels") is True and e.get("legend") == "right" and e.get("title") == "비중" and e.get("size") == 16
+          and e["series"] == [{"name": "비중", "values": [60, 30, 10]}] and not any(k in e for k in ("numFmt", "grid", "axisMax", "axisTitle")) and not r["skipped"], [e, r["skipped"]])
+        r = swap(CX.bar3d_multilevel())
+        e = r["els"][0] if r["els"] else {}
+        t("PowerPoint 꼴 - 3차원 누적 가로 막대 → 누적 가로 막대 · 여러 단계 범주는 가장 안쪽 단계 · 범례 위 → 아래",
+          e.get("chart") == "stackedBar" and e.get("categories") == ["1월", "2월", "3월"] and [s["values"] for s in e.get("series", [])] == [[1, 2, 3], [4, 5, 6]] and e.get("legend") == "bottom"
+          and "title" not in e and not r["skipped"], [e, r["skipped"]])
+
     # ---- 예제 덱 전수(표 계획 빼고 · 차트 포함) - 변환이 터지지 않고 요소 수가 맞는가
     deck = json.loads((ROOT / "example" / "decks" / "demo.json").read_text(encoding="utf-8"))
     bad, total, nslides = [], 0, 0
