@@ -1,5 +1,25 @@
 # 변경 이력
 
+## 0.25.202 - 2026-12-13 · Word ↔ 페이지 · Excel ↔ 시트 서식째 복사 · 붙여넣기
+
+- **Word → 페이지** - Word(또는 웹)에서 복사해 붙이면 제목(h1~h3 · 제목 · 부제) · 번호 / 글머리 목록(Word 목록 포함) · 굵게 · 기울임 · 밑줄 · 취소선 · 첨자 · 색 · 형광 · 글꼴 · 크기 · 링크 · 맞춤 · 들여쓰기 · 음영 · 표(병합 · 열 너비 · 채움 · 세로 맞춤 · 머리글) · 그림이 페이지 블록으로 들어간다. 커서 자리에서 문단을 나눠 넣는다(전에는 커서 문단 아래). 표 칸 · 글 상자 안에는 문단으로. 실행 취소 한 번.
+  - Word 그림(임시 폴더 msohtmlclip)은 서버가 이 PC 클립보드 HTML 에 그 주소가 있을 때만 그 그림 파일을 가져온다(`/api/clip-file`) · 붙여넣은 data: 그림은 작업 공간에 올림 · 웹 주소 그림은 그대로 · 그 밖은 빼고 알림. Word 에서 그림만 복사해도 그림으로 들어간다.
+- **페이지 → Word · 페이지** - 본문 · 칸 · 글 상자에서 고른 범위를 복사하면 Word 용 HTML 로 올라가 Word 에 서식째 붙고, 페이지끼리는 블록 그대로(id 만 새로) 붙는다.
+- **Excel ↔ 시트** - 셀 범위 복사 HTML 에 열 너비 · 행 높이 · 숫자 형식 · 테두리 · 글꼴 · 계산값(수식 칸 포함)을 실어 Excel 에 서식째 붙는다(숫자 꼴 글은 글로). Excel 에서 붙이면 원래 값 · 숫자 형식 · 테두리 · 글꼴 · 열 너비 · 행 높이가 들어온다.
+  - **수식도 같이** - Excel → 시트: 서버가 이 PC 클립보드의 XML Spreadsheet 에서 수식(R1C1)을 읽어 A1 수식으로(`/api/clip-sheet`). 시트 → Excel: 복사(잘라내기 포함)할 때 XML Spreadsheet 를 만들어 서버가 표식 확인 뒤 이 PC 클립보드에 덧붙임(`/api/clip-xls`).
+- PowerPoint 에서 표 하나를 복사해 붙여도 표로 받는다(Art::Table · 슬라이드 = 표 객체 · 페이지 · 시트 = 값).
+- 조건: 서버 쪽(그림 파일 · 수식 · 고유 형식)은 Windows · 서버 PC 에서 편집할 때만 · 끄기 = `nativeClipboard: false`. HTML 변환(서식 · 표 · 목록)은 어디서나.
+- 시험: full 20261213-144758 = 6단계 PASS · run_all 101/101(Office 8 건너뜀) · regress 32덱 같음 · clippaste_ps 18 · clippaste_ui · clipnative_ui · clipword 17 · clipxls 8 · clipx · sheetx · pageui · clipppt 통과.
+
+## 0.25.201 - 2026-12-13 · 페이지 · 시트도 PowerPoint 와 서식째 주고받기
+
+- **PowerPoint → 페이지 · 시트** - PowerPoint 에서 복사한 도형 · 글 상자 · 선 · 표를 페이지 · 시트에 붙이면 그림 한 장이 아니라 개체로 붙는다(페이지 = 떠 있는 개체 + 표는 본문 표 · 시트 = 도형 + 표는 셀 값). 못 바꾸면 전처럼 그림.
+- **페이지 · 시트 → PowerPoint** - 페이지 개체 · 시트 도형을 복사하면 PowerPoint 도형 형식을, 시트 셀 범위 · 페이지 표 칸 범위를 복사하면 PowerPoint 표 형식(칸 서식)을 이 PC 클립보드에 덧붙여 PowerPoint 에서 그냥 Ctrl+V 로 서식째 붙는다(잘라내기는 제외).
+- 세 화면이 같은 공용 길(nexa-clip.js)을 쓴다. 페이지 · 시트에 없는 꼴은 근사: 꺾은선 → 선 조각 · 페이지 · 시트에 없는 기본 도형 → 사각형 · 글의 서식 표기는 벗김.
+- 알려진 한계: 페이지 표 칸 범위를 PowerPoint 로 보낼 때는 값만(칸 서식 · 실제 열 너비는 아직 - TODO PG-135) · PowerPoint 표를 그림만 있는 클립보드로 페이지 · 시트에 받으면 값만(보통은 HTML 이 같이 와서 서식째 받음).
+- 조건 · 끄기는 슬라이드와 같다(Windows · 서버 PC 에서 편집할 때 · `nativeClipboard: false` · localStorage `nexa-clipNative` = `"0"`).
+- 시험: full 20261213-144758 = 6단계 PASS · run_all 101/101(Office 8 건너뜀) · regress 32덱 같음 · clippaste_ps 18 · clippaste_ui · clipnative_ui · clipword 17 · clipxls 8 · clipx · sheetx · pageui · clipppt 통과.
+
 ## 0.25.200 - 2026-12-13 · PowerPoint 에서 복사한 도형을 슬라이드에 도형으로 붙이기(사용자 확인 2026-12-13)
 
 - PowerPoint 에서 도형 · 글 상자 · 선 · 그림 · 묶음 · 표를 복사해 슬라이드에 Ctrl+V 하면 그림 한 장이 아니라 **편집할 수 있는 요소**로 붙는다(원래 자리 · 슬라이드 밖이면 가운데 · 거듭 붙이면 16px 씩). 사각형 둥근 모서리 · 타원 · 도형 24종 · 글 서식 · 선 / 화살표 · 채움 없는 자유형(곡선) · 그림(작업 공간 assets/images 에 저장) · 묶음 · 표(표 객체) · 테마 색.
