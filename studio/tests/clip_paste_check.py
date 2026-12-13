@@ -130,6 +130,15 @@ else:
       and rows[0]["cells"] == ["항목", "내용"] and isinstance(rows[1]["cells"][0], dict) and rows[1]["cells"][0].get("fill") == "#C00000" and rows[1]["cells"][0].get("bold")
       and isinstance(rows[2]["cells"][0], dict) and rows[2]["cells"][0].get("span") == [1, 2], rows)
 
+    # ---- 표 하나만(Art::Table - 자리 없는 a:graphic) → 왼쪽 위 1인치(96px)에 같은 표
+    rt, tdata = package([ELS[9]])
+    tt = (clip_paste.convert(tdata)["els"] if tdata else [])
+    t1 = tt[0] if tt else {}
+    trows = t1.get("rows") or []
+    t("표 형식(Art::Table) - 자리 1인치 · 크기 · 열 너비 · 칸 글 · 채움 · 병합", rt.get("format") == "Art::Table ClipFormat" and len(tt) == 1 and t1.get("type") == "table-obj"
+      and abs(t1.get("x", 0) - 96) < 1 and abs(t1.get("y", 0) - 96) < 1 and abs(t1.get("w", 0) - ELS[9]["w"]) < 1 and [c["w"] for c in t1.get("cols", [])] == [200, 400]
+      and trows and trows[0]["cells"] == ["항목", "내용"] and trows[1]["cells"][0].get("fill") == "#C00000" and trows[2]["cells"][0].get("span") == [1, 2], [rt, t1])
+
     # ---- 예제 덱 전수(차트 · 표 계획 빼고) - 변환이 터지지 않고 요소 수가 맞는가
     deck = json.loads((ROOT / "example" / "decks" / "demo.json").read_text(encoding="utf-8"))
     bad, total, nslides = [], 0, 0

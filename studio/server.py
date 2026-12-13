@@ -3025,7 +3025,7 @@ class H(BaseHTTPRequestHandler):
             return self.send_json({"ok": False, "reason": "busy"})
         if not clip_paste.proof_ok(clip, png, text):
             return self.send_json({"ok": False, "reason": "nomatch"})
-        data = clip.get("GVML")
+        data = clip.get("GVML") or clip.get("TABLE")  # 도형 형식이 먼저(원래 자리가 있다) · 표 형식만 있으면 그것
         if not data:
             return self.send_json({"ok": False, "reason": "none"})
         key = hashlib.sha1(data).hexdigest()

@@ -22,6 +22,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 FORMAT_SHAPES = "Art::GVML ClipFormat"
+FORMAT_TABLE = "Art::Table ClipFormat"   # 표 하나만 복사했을 때 - a:graphic 아래 a:tbl(자리 없음)
 A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
 R = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
 LC = "{http://schemas.openxmlformats.org/drawingml/2006/lockedCanvas}"
@@ -183,7 +184,7 @@ def clipboard_read(tries=12, extra=()):
     k.GlobalLock.argtypes = [wintypes.HGLOBAL]; k.GlobalLock.restype = ctypes.c_void_p
     k.GlobalUnlock.argtypes = [wintypes.HGLOBAL]
     k.GlobalSize.argtypes = [wintypes.HGLOBAL]; k.GlobalSize.restype = ctypes.c_size_t
-    want = {"GVML": u.RegisterClipboardFormatW(FORMAT_SHAPES), "PNG": u.RegisterClipboardFormatW("PNG"), "text": 13}
+    want = {"GVML": u.RegisterClipboardFormatW(FORMAT_SHAPES), "TABLE": u.RegisterClipboardFormatW(FORMAT_TABLE), "PNG": u.RegisterClipboardFormatW("PNG"), "text": 13}
     for name in extra or ():
         if name in EXTRA_FORMATS:
             want[name] = u.RegisterClipboardFormatW(EXTRA_FORMATS[name])
@@ -928,8 +929,21 @@ def convert(data):
     canvas = root.find(f".//{LC}lockedCanvas")
     if canvas is None:
         tbl = root.find(f".//{A}tbl")
-        if tbl is not None:   # 표 형식 꾸러미(a:graphic 바로 아래 표) - graphicFrame 으로 싸서 같은 길로
-            raise ValueError("표 형식")
+        if tbl is not None:   # 표 형식 꾸러미(Art::Table - a:graphic 바로 아래 표 · 자리 없음) - graphicFrame 으로 싸서 같은 길로. 자리는 왼쪽 위에서 1인치
+            graphic = root if root.tag == f"{A}graphic" else root.find(f".//{A}graphic")
+            if graphic is None:
+                raise ValueError("표 형식")
+            w = sum(_i(g.get("w")) for g in tbl.findall(f"{A}tblGrid/{A}gridCol"))
+            h = sum(_i(r.get("h")) for r in tbl.findall(f"{A}tr"))
+            frame = ET.Element("frame")
+            xfrm = ET.SubElement(frame, f"{A}xfrm")
+            ET.SubElement(xfrm, f"{A}off", x="914400", y="914400")
+            ET.SubElement(xfrm, f"{A}ext", cx=str(max(w, 9525)), cy=str(max(h, 9525)))
+            frame.append(graphic)
+            t = _table(frame, _Xf(), ctx)
+            if not t:
+                raise ValueError("표 형식")
+            return {"els": [t], "media": ctx.media, "skipped": ctx.skipped}
         raise ValueError("lockedCanvas 없음")
     gpr = canvas.find(f"{A}grpSpPr")
     xf = _Xf().child(gpr.find(f"{A}xfrm") if gpr is not None else None)
