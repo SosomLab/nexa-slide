@@ -2585,14 +2585,16 @@
     return ids;
   }
   /** 서식까지 읽은 표(NexaClip.htmlTable - PowerPoint · Excel · Word · 웹에서 복사한 표) → 새 표 객체(table-obj) → 새 id.
-   *  칸 채움 · 글자색 · 굵게 · 기울임 · 맞춤 · 글자 크기 · 열 너비 · 행 높이 · 병합을 그대로 옮긴다(머리 행 꾸밈은 끄고 칸마다 준 서식만 쓴다). 슬라이드보다 크면 줄인다 */
-  function addTableObj(tb) {
+   *  칸 채움 · 글자색 · 굵게 · 기울임 · 맞춤 · 글자 크기 · 열 너비 · 행 높이 · 병합을 그대로 옮긴다(머리 행 꾸밈은 끄고 칸마다 준 서식만 쓴다). 슬라이드보다 크면 줄인다.
+   *  opt.face(골라 붙여넣기의 '원본 글꼴 유지' - tb 는 htmlTable(…, { face: true }))면 칸 글꼴 이름(ff)도 - 가장 많은 것은 style.face · 그와 다른 칸만 칸 face. 없으면 덱 글꼴(DR-P48) */
+  function addTableObj(tb, opt) {
     const s = slide(); if (!s || !tb || !tb.rows || !tb.rows.length) return [];
     const nr = Math.min(60, tb.rows.length), nc = Math.min(30, tb.colW.length), sum = (a) => a.reduce((x, v) => x + v, 0);
     const tw = sum(tb.colW.slice(0, nc)), th = sum(tb.rowH.slice(0, nr)), k = Math.min(1, (SW - 64) / tw, (SH - 64) / th);
     const most = (vals, dflt) => { const n = {}; let best = dflt, top = 0; for (const v of vals) { if (v == null) continue; n[v] = (n[v] || 0) + 1; if (n[v] > top) { top = n[v]; best = v; } } return best; };
     const all = tb.rows.slice(0, nr).flatMap((r) => r.slice(0, nc)).filter(Boolean);
     const basePt = most(all.map((c) => c.size), 12), base = Math.max(8, Math.round((basePt / 0.75) * k)), baseColor = most(all.map((c) => c.c), null);
+    const keepFace = !!(opt && opt.face), baseFace = keepFace ? NexaClip.faceMost(all) : null;
     const rows = tb.rows.slice(0, nr).map((r, i) => ({ h: Math.max(1, Math.round(tb.rowH[i])), cells: r.slice(0, nc).map((c, j) => {
       if (!c) return "";  // 합친 칸에 가려진 칸
       const o = { v: rawText(c.t) };
@@ -2602,6 +2604,7 @@
       if (c.i) o.italic = true;
       if (c.al && c.al !== "left") o.align = c.al;
       if (c.va) o.valign = c.va;
+      if (keepFace && c.ff && c.ff !== baseFace) o.face = c.ff;
       const px = c.size ? Math.max(8, Math.round((c.size / 0.75) * k)) : 0; if (px && px !== base) o.size = px;
       const rs = Math.min(c.rs || 1, nr - i), cs = Math.min(c.cs || 1, nc - j); if (rs > 1 || cs > 1) o.span = [rs, cs];
       return Object.keys(o).length === 1 ? o.v : o;
@@ -2609,7 +2612,7 @@
     const w = Math.max(40, Math.round(tw * k)), h = Math.max(20, Math.round(th * k));
     snapshot();
     const el = { id: newElId(s), type: "table-obj", x: Math.round((SW - w) / 2 / GRID) * GRID, y: Math.round((SH - h) / 2 / GRID) * GRID, w, h, cols: tb.colW.slice(0, nc).map((v) => ({ w: Math.max(1, Math.round(v)) })), rows,
-      style: { header: false, size: base, gridLines: true, ...(baseColor ? { color: baseColor } : {}), ...(tb.rule ? { rule: tb.rule } : {}) } };
+      style: { header: false, size: base, gridLines: true, ...(baseColor ? { color: baseColor } : {}), ...(baseFace ? { face: baseFace } : {}), ...(tb.rule ? { rule: tb.rule } : {}) } };
     s.elements.push(el); S.sel = el.id; S.multi = []; afterChange();
     toast(tb.rows.length > nr || tb.colW.length > nc ? `표가 커서 ${nr}행 × ${nc}열까지만 넣었습니다` : `표를 붙였습니다(${nr}행 × ${nc}열) - 그림으로 붙이려면 Ctrl+Alt+V`, 3500);
     return [el.id];
@@ -3708,7 +3711,8 @@
         // 표 칸을 고른 중이면 그 칸만 복사 · 잘라내기 · 그 칸에 붙여넣기(PowerPoint 와 같게)
         part: (cut) => cellsPart(cut), pastePart: (data) => cellsPastePart(data),
         native: (cl, alive) => elNative(cl, alive),  // 요소 → PowerPoint 고유 형식(도형 · 표 - 서버 PC 에서 편집할 때)
-        pasteAs: (mode, d) => (mode === "picture" ? (d.file ? addImageFiles([d.file], null) : null) : mode === "text" ? addTextEl(d.plain) : d.table ? addTableObj(d.table) : d.grid ? addTableEl(d.grid) : d.file ? addImageFiles([d.file], null) : addTextEl(d.plain)),
+        pasteFace: true,  // 골라 붙여넣기에 '원본 글꼴 유지'(mode face - 밖에서 온 표의 글꼴 이름을 face 로)
+        pasteAs: (mode, d) => (mode === "picture" ? (d.file ? addImageFiles([d.file], null) : null) : mode === "text" ? addTextEl(d.plain) : mode === "face" && d.tableFace ? addTableObj(d.tableFace, { face: true }) : d.table ? addTableObj(d.table) : d.grid ? addTableEl(d.grid) : d.file ? addImageFiles([d.file], null) : addTextEl(d.plain)),
         hit: (t, e) => (e && e._nxMove) || null,
         el: (id) => $(`#host .rs-el[data-id="${CSS.escape(id)}"]`),
         rect: (id) => { const b = boxOf(elById(id)); return { x: b.x, y: b.y, w: b.w, h: b.h }; },  // 사본 - boxOf 는 요소 자체를 돌려준다(끌기 시작 값이 함께 바뀌면 안 된다)

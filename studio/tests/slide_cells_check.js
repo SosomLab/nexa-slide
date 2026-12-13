@@ -96,4 +96,24 @@ const el = (o, id) => o.SL.elements.find((x) => x.id === id);
   o.F.tableInsert(T1, "r", 2); o.F.tableInsert(T1, "c", 0);
   t("렌더 표 - 새 행 = 앞 행(2) · 맨 앞 열 = 뒷 열(1)", JSON.stringify(T1.rowH) === "[1,2,2,1,1]" && JSON.stringify(T1.colW) === "[1,1,1,1,1]" && T1.rows.length === 5 && T1.rows[0].length === 5, [T1.rowH, T1.colW]);
 }
+{ // 9) 밖에서 온 표 → 표 객체(addTableObj) - '원본 글꼴 유지'(골라 붙여넣기 · opt.face)만 칸 글꼴 이름(ff)을 face 로: 가장 많은 것 = style.face · 다른 칸만 칸 face
+  const mkAdd = () => {
+    const SL = { elements: [] }, S = { sel: null, multi: [] }, tl = [];
+    const f = new Function("NexaClip", "SL", "S", "tl", [
+      "const GRID = 8, SW = 1280, SH = 720, slide = () => SL, snapshot = () => {}, afterChange = () => {}, toast = (m) => { tl.push(m); };",
+      line("const rawText = (t) =>"), cut("newElId"), cut("addTableObj"), "return addTableObj;"].join("\n"))(global.NexaClip, SL, S, tl);
+    return { SL, add: f };
+  };
+  const tb = { colW: [100, 100], rowH: [30, 30, 30], rule: "#999999", rows: [
+    [{ t: "머리", b: true, size: 11, ff: "Arial" }, { t: "가", size: 11, ff: "맑은 고딕" }],
+    [{ t: "나", size: 11, ff: "맑은 고딕" }, { t: "다", size: 11, ff: "Segoe UI" }],
+    [{ t: "라", size: 11, ff: "맑은 고딕" }, { t: "마", size: 11 }]] };
+  const A = mkAdd(), B = mkAdd();
+  A.add(tb); B.add(tb, { face: true });
+  const a = A.SL.elements[0], b = B.SL.elements[0], faces = (e) => e.rows.map((r) => r.cells.map((c) => (c && typeof c === "object" ? c.face || null : null)));
+  t("표 객체 - 옵션이 없으면 face 없음(DR-P48 덱 글꼴 · 칸에 ff 가 있어도)", !JSON.stringify(a).includes('"face"'), a);
+  t("표 객체 - 원본 글꼴 유지: 가장 많은 글꼴 → style.face · 다른 칸만 칸 face · 글꼴 없는 칸은 표 글꼴", b.style.face === "맑은 고딕" && JSON.stringify(faces(b)) === JSON.stringify([["Arial", null], [null, "Segoe UI"], [null, null]]), [b.style, faces(b)]);
+  const strip = (e) => JSON.parse(JSON.stringify(e, (k, v) => (k === "face" ? undefined : v)).replace(/\{"v":("(?:[^"\\]|\\.)*")\}/g, "$1"));
+  t("표 객체 - face 말고는 옵션이 없을 때와 같다", JSON.stringify(strip(b)) === JSON.stringify(a), [strip(b), a]);
+}
 console.log(`RESULT ${fail ? "FAIL" : "PASS"}`); process.exit(fail);

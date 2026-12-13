@@ -15,7 +15,7 @@
         그림은 화면이 준 것(o.png - 슬라이드는 서버가 헤드리스 Chrome 으로 찍음)을 쓰고, 없으면 공용 모형을 canvas 에 그린다(draw). 끄기 = localStorage nexa-clipPng = "0"
    NexaClip.put(rec) · get() · match(dataTransfer) → rec | null · newId() · plain(list) · html(id, list) · bounds(list) · fit(list, maxW, maxH) → 배율 · localize(list, rec, api) → 그림을 이 작업 공간으로
            · pngOn() · draw(list) → Promise<Blob|null> · cropPng(blob, w, h)
-     ⑤ 밖에서 온 것 - asText()(Ctrl+Shift+V 인가) · htmlGrid(html) · tsvGrid(글) → 글 격자 · special({pasteAs, toast})(Ctrl+Alt+V 골라 붙여넣기 - 개체/표 · 그림 · 글) */
+     ⑤ 밖에서 온 것 - asText()(Ctrl+Shift+V 인가) · htmlGrid(html) · tsvGrid(글) → 글 격자 · special({pasteAs, toast, face?})(Ctrl+Alt+V 골라 붙여넣기 - 개체/표 · 원본 글꼴 유지(face - 화면이 켤 때만) · 그림 · 글) */
 (function (root) {
   "use strict";
   const KEY = "nexa-clip", PX_MM = 25.4 / 96, PT_PX = 96 / 72;
@@ -67,6 +67,20 @@
   function famCss(name, ea) {
     const tidy = (v) => String(v == null ? "" : v).replace(/["'<>;:{}\\]/g, "").trim().slice(0, 80), n = tidy(name), e = tidy(ea) || n; if (!n) return "";
     return `font-family:'${n}';mso-ascii-font-family:'${n}';mso-fareast-font-family:'${e}';mso-bidi-font-family:'${n}'`;
+  }
+  /** CSS font-family 값 → 첫 글꼴 이름 | ""(골라 붙여넣기의 '원본 글꼴 유지'). 따옴표를 벗기고, CSS 일반 이름(serif · sans-serif · monospace · system-ui …)이거나
+   *  render.js fontFace 규칙(앞뒤 빈칸을 뗀 뒤 1~64자 · 따옴표 · 역슬래시 · ;{}<> · 제어 문자 금지)에 어긋나면 "" */
+  const GENERIC_FONT = /^(serif|sans-serif|monospace|cursive|fantasy|system-ui|ui-serif|ui-sans-serif|ui-monospace|ui-rounded|emoji|math|fangsong|-apple-system|blinkmacsystemfont|inherit|initial|unset|revert|revert-layer)$/i;
+  function faceOf(v) {
+    const s = String(v == null ? "" : v).trim(), m = /^(["'])(.*?)\1/.exec(s), first = (m ? m[2] : s.split(",")[0]).replace(/^[ \u00a0\u3000]+|[ \u00a0\u3000]+$/g, "");
+    if (!first || GENERIC_FONT.test(first) || /['"\\;{}<>\u0000-\u001f\u007f]/.test(first)) return "";
+    const n = [...first].length; return n >= 1 && n <= 64 ? first : "";
+  }
+  /** htmlTable(…, { face: true }) 칸들의 글꼴 이름(ff) 가운데 가장 많은 것 | null - 표 전체 글꼴(style.face)로 쓰고 그와 다른 칸만 칸 face 로(덱 JSON 이 칸마다 같은 값으로 부풀지 않게 - 시트 parseHtmlTable 과 같은 생각) */
+  function faceMost(cells) {
+    const n = {}; let best = null, top = 0;
+    for (const c of cells || []) { const f = c && c.ff; if (!f) continue; n[f] = (n[f] || 0) + 1; if (n[f] > top) { top = n[f]; best = f; } }
+    return best;
   }
   function tableHtml(it) {
     const rows = it.rows || [], m = Math.max(1, ...rows.map((r) => r.length)), pt = (px) => Math.round(px * 0.75 * 10) / 10;
@@ -296,9 +310,9 @@
     return u === "pt" ? (n * 96) / 72 : u === "in" ? n * 96 : u === "cm" ? (n * 96) / 2.54 : u === "mm" ? (n * 96) / 25.4 : n;
   }
   /** HTML 안의 첫 표를 서식까지 읽는다 → { rows: [[칸 | null(합친 칸에 가려짐)]], colW: [px], rowH: [px], rule: 선 색 | null } | null.
-   *  칸 = { t: 글(문단은 줄바꿈), bg?, c?, b?, i?, al?(left | center | right), va?(top | middle | bottom), size?(pt), rs?, cs? }.
+   *  칸 = { t: 글(문단은 줄바꿈), bg?, c?, b?, i?, al?(left | center | right), va?(top | middle | bottom), size?(pt), rs?, cs?, ff?(opt.face 일 때만 - 첫 글꼴 이름) }.
    *  PowerPoint · Excel · Word 는 칸 서식을 <style> 의 규칙(td · .oa1 · .xl65)과 칸 · 문단 · span 의 style 에 나눠 싣는다 - 규칙 → 클래스 → 인라인 순서로 합쳐 읽는다 */
-  function htmlTable(html) {
+  function htmlTable(html, opt) {
     if (!html || !/<table[\s>]/i.test(html) || !root.DOMParser) return null;
     let doc = null; try { doc = new root.DOMParser().parseFromString(html, "text/html"); } catch (e) { doc = null; }
     const tb = doc && doc.querySelector("table"); if (!tb) return null;
@@ -335,6 +349,7 @@
         const a = al(p0["text-align"] || st["text-align"] || td.getAttribute("align")), v = va(st["vertical-align"] || td.getAttribute("valign"));
         if (a) cell.al = a; if (v) cell.va = v;
         if (size) cell.size = Math.round(size * 0.75 * 10) / 10;
+        if (opt && opt.face) { const ff = faceOf(sp["font-family"] || p0["font-family"] || st["font-family"]); if (ff) cell.ff = ff; }  // 글꼴 이름도 크기 · 색과 같은 순서(span → 문단 → 칸 → 규칙)
         const ign = cs > 1 && /colspan/i.test(st["mso-ignore"] || "");  // 엑셀의 넘쳐 보이는 글(colspan + mso-ignore:colspan) = 병합 아님 - 나머지 자리는 빈칸
         if (rs > 1) cell.rs = rs; if (cs > 1 && !ign) cell.cs = cs;
         const bc = cssColor(st.border || st["border-bottom"] || st["border-color"]); if (bc) borders[bc] = (borders[bc] || 0) + 1;
@@ -402,7 +417,8 @@
     });
   }
   /** 골라 붙여넣기(Ctrl+Alt+V) - 시스템 클립보드를 읽어 있는 형식 가운데서 고르게 한다: 개체 · 표(편집 가능) / 그림 / 글.
-   *  a = { pasteAs(mode, data) - mode = default | picture | text · data = { png, file, html, plain, grid, rec } · toast } */
+   *  a = { pasteAs(mode, data) - mode = default | face | picture | text · data = { png, file, html, plain, grid, table, tableFace, rec } · toast · face }.
+   *  face = 화면이 '원본 글꼴 유지'를 받는가(슬라이드만) - 밖에서 온 HTML 표에 글꼴 이름이 하나라도 있으면 항목 face 를 보이고 data.tableFace(htmlTable 의 { face: true } 결과)를 준다 */
   async function special(a) {
     const say = (m, ms) => { if (a.toast) a.toast(m, ms || 3500); };
     let d = null; try { d = await readAll(); } catch (e) { d = null; }
@@ -412,6 +428,10 @@
     const canPic = !!(d.png || (d.rec && d.rec.portable && d.rec.portable.some((it) => it.kind !== "other"))), opts = [];
     if (d.rec) opts.push(["default", "개체로", "복사한 개체 그대로 - 편집할 수 있습니다"]);
     else if (d.grid) opts.push(["default", "표로", "편집할 수 있는 표(시트는 셀)로"]);
+    if (a.face && !d.rec && d.table) {  // PowerPoint 의 '원본 서식 유지' - 표로와 같은 길이되 글꼴은 덱 글꼴 대신 복사한 곳의 글꼴 이름(face)
+      const tf = htmlTable(d.html, { face: true });
+      if (tf && tf.rows.some((r) => r.some((c) => c && c.ff))) { d.tableFace = tf; opts.push(["face", "원본 글꼴 유지", "서식 있는 표로 - 글꼴은 복사한 곳의 글꼴 이름 그대로"]); }
+    }
     if (canPic) opts.push(["picture", "그림으로", "보이는 모양 그대로 그림 한 장으로"]);
     if (d.plain && d.plain.trim()) opts.push(["text", "글로", "서식 없이 글만"]);
     if (!opts.length) { say("붙여넣을 것이 없습니다"); return null; }
@@ -532,7 +552,7 @@
     (async () => {
       let j = null;
       try {
-        const body = { deck: a.deck, ...(a.chart ? { chart: true } : {}) };  // chart = 차트를 차트 요소로 받는다(슬라이드만 - 페이지 · 시트에는 차트 개체가 없어 그림으로 붙는다)
+        const body = { deck: a.deck, ...(a.chart ? { chart: true } : {}), ...(a.face ? { face: true } : {}) };  // face = 원본 글꼴 이름도 받는다(서버가 요소 · 표 칸에 face)  // chart = 차트를 차트 요소로 받는다(슬라이드만 - 페이지 · 시트에는 차트 개체가 없어 그림으로 붙는다)
         if (png) body.png = await sha256(pngCore(new Uint8Array(await png.arrayBuffer())));
         if (t.trim().length >= 4) body.text = await sha256(new root.TextEncoder().encode(t));
         const r = await root.fetch((a.base || "") + "/api/clip-paste", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -642,5 +662,5 @@
   }
   /** 셀 · 칸 범위 복사의 HTML 에 표식을 넣는다(서버가 이 PC 의 복사인지 보는 표식 - 개체 복사의 data-nexa-clip 과 같다) → { html, id } */
   function markHtml(html) { const id = newId(); return { id, html: /<table/i.test(html) ? html.replace(/<table/i, `<table data-nexa-clip="${id}"`) : `<div data-nexa-clip="${id}"></div>` + html }; }
-  root.NexaClip = { slideEls, tableObj, portableOf, unmark, nativeSend, pptPaste, markHtml, r1c1ToA1, xlFormulas, a1ToR1C1, xlsXml, xlsSend, KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, nativeOn, draw, cropPng, wrap, writeWithPng, asText, htmlGrid, htmlTable, tsvGrid, readAll, choose, special, idOf, clean, cssColor, cssPx, cssDecl, tableHtml, famCss };
+  root.NexaClip = { slideEls, tableObj, portableOf, unmark, nativeSend, pptPaste, markHtml, r1c1ToA1, xlFormulas, a1ToR1C1, xlsXml, xlsSend, KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, nativeOn, draw, cropPng, wrap, writeWithPng, asText, htmlGrid, htmlTable, faceOf, faceMost, tsvGrid, readAll, choose, special, idOf, clean, cssColor, cssPx, cssDecl, tableHtml, famCss };
 })(typeof window !== "undefined" ? window : globalThis);

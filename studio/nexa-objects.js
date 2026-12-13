@@ -346,7 +346,7 @@
     //   같은 종류 화면에서 복사한 것 = o.paste(data, n)(n = 거듭 붙인 횟수 1, 2, …) · 다른 종류 화면(슬라이드 → 페이지 · 시트 …)에서 복사한 것 = o.pasteForeign(공용 모형, n)
     //   Ctrl+Shift+V = 글로 붙여넣기 - o.pasteText(글)(슬라이드 = 새 글 상자) · 없으면 화면의 글 붙여넣기(본문 · 셀)로 흘려보낸다
     // 화면이 주는 것: o.kind(slide | page | sheet) · o.copy(ids) → 사본 · o.paste · o.portable(ids) → 공용 모형 · o.text(ids) → 글 · o.pasteForeign · o.pasteText · o.api(다른 작업 공간의 그림 올리기)
-    //   · o.png(ids) → Promise<Blob | null>(화면 렌더를 찍은 그림 - 없으면 공용 모형을 canvas 에 그린다) · o.pasteAs(mode, data)(Ctrl+Alt+V 골라 붙여넣기 - 밖에서 온 표 · 그림 · 글)
+    //   · o.png(ids) → Promise<Blob | null>(화면 렌더를 찍은 그림 - 없으면 공용 모형을 canvas 에 그린다) · o.pasteAs(mode, data)(Ctrl+Alt+V 골라 붙여넣기 - 밖에서 온 표 · 그림 · 글) · o.pasteFace(true 면 고르기에 '원본 글꼴 유지' - mode = face · 슬라이드만)
     //   · o.native(cl, alive)(브라우저가 못 올리는 형식을 화면이 더한다 - 슬라이드의 요소 → PowerPoint 고유 형식 · 쓰기가 끝날 때마다 불린다)
     const C = () => root.NexaClip || null;
     const okFor = (e, cmd) => !(o.editing && o.editing(e)) && (o.keys ? !!o.keys(e, { cmd }) : !(e.target && e.target.closest && e.target.closest("input, select, textarea, [contenteditable=true], .dlg, .nd-box")));
@@ -456,7 +456,7 @@
       // 골라 붙여넣기(Ctrl+Alt+V) - 클립보드에 있는 형식 중에서 고른다: 복사한 개체 그대로 · 표 / 그림 / 글(화면의 o.pasteAs · 창과 읽기는 nexa-clip.js special). 받을 자리 기준은 붙여넣기와 같다(본문 캐럿 자리도 받는다)
       if (e.altKey && !e.shiftKey && o.pasteAs && C() && C().special && !e.repeat && !drag && !blockedAt(e)) {
         e.preventDefault(); e.stopPropagation();
-        C().special({ toast: o.toast, pasteAs: (mode, d) => (mode === "default" && d.rec ? pasteRec(d.rec) : o.pasteAs(mode, d)) });
+        C().special({ toast: o.toast, face: !!o.pasteFace, pasteAs: (mode, d) => (mode === "default" && d.rec ? pasteRec(d.rec) : o.pasteAs(mode, d)) });
       }
     }
     /** 메뉴의 복사 · 잘라내기 - 키 입력이 아니라 copy 이벤트가 없다. 되는 만큼 시스템 클립보드에 같은 형식으로 쓴다(권한이 없어도 이 화면 · 다른 화면 붙여넣기는 보관한 것으로 된다) */
