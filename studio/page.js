@@ -1337,7 +1337,7 @@
     };
     document.addEventListener("copy", copy(false), true); document.addEventListener("cut", copy(true), true);
     document.addEventListener("paste", (e) => {
-      const tg = e.target, dt = e.clipboardData; if (!dt || e.defaultPrevented || skip(tg) || !tg || !tg.closest || !tg.closest("#ed")) return;  // defaultPrevented - 개체 붙여넣기(공용 배선)가 이미 받았다
+      const tg = e.target, dt = e.clipboardData; if (!dt || e.defaultPrevented || skip(tg) || !tg || !tg.closest || !(tg.closest("#ed") || tg.closest(".pg-obj-body"))) return;  // defaultPrevented - 개체 붙여넣기(공용 배선)가 이미 받았다 · 글 상자(개체 층 #objs · #objsBack)는 #ed 밖이다
       const inCell = !!(cur !== ed && S.cell && tg.closest(".pg-cell"));
       if (!inCell && window.NexaClip && NexaClip.asText(true)) return;  // 글로 붙여넣기(Ctrl+Shift+V) - 본문에는 표를 만들지 않고 글만(본문 편집기의 글 붙여넣기로)
       const plainOnly = window.NexaClip && NexaClip.asText(true);
@@ -1345,6 +1345,8 @@
       // 서식 있는 HTML(Word · 웹 · 다른 페이지) - 본문은 블록(표 · 그림 포함)으로, 글 상자는 문단으로. 표 칸은 표(격자)가 아닐 때만 문단으로
       if (!plainOnly && !inCell && (inBox || !tg.closest(".pg-obj")) && richPaste(dt, inBox ? cur : ed, inBox)) { e.preventDefault(); e.stopPropagation(); return; }
       const g = clipGrid(dt, inCell && !!S.csel);
+      // 칸 하나에 목록을 붙일 때(Word 번호 · 글머리 목록의 글은 "1.<탭>항목" - 탭이 격자로 읽힌다) - HTML 에 표가 없고 목록이면 격자가 아니라 문단으로. 칸 범위를 골랐으면 격자 그대로
+      if (g && !g.table && inCell && !S.csel && !plainOnly && /mso-list:|<(ul|ol|li)[\s>]/i.test(dt.getData("text/html") || "") && richPaste(dt, cur, true)) { e.preventDefault(); e.stopPropagation(); return; }
       if (!g) { if (inCell && !plainOnly && richPaste(dt, cur, true)) { e.preventDefault(); e.stopPropagation(); } return; }
       if (inCell) { e.preventDefault(); e.stopPropagation(); pasteGrid(S.cell.tid, S.cell.cid, g.grid); }
       else if (g.table && !tg.closest(".pg-obj")) { e.preventDefault(); e.stopPropagation(); insertTableGrid(g.grid); }  // 본문 - HTML 표만 새 표로(탭 구분 글은 그대로 글)
