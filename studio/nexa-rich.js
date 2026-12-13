@@ -418,7 +418,7 @@
       const css = [];
       const c = color(r.c); if (c) css.push(`color:${c}`);
       const h = color(r.hl); if (h) css.push(`background:${h}`);
-      const f = fam(r.font); if (f) css.push(`font-family:${f.replace(/"/g, "'")}`);
+      const f = fam(r.font); if (f) { const first = f.split(",")[0].replace(/["']/g, "").trim(); css.push(`font-family:${f.replace(/"/g, "'")}`); if (first) css.push(`mso-fareast-font-family:'${first}'`); }  // Word 는 한글에 mso-fareast-font-family 를 본다(없으면 한글이 테마 글꼴로)
       if (r.size) css.push(`font-size:${+r.size}pt`);
       if (css.length) s = `<span style="${escH(css.join(";"))}">${s}</span>`;
       if (r.sup) s = `<sup>${s}</sup>`; if (r.sub) s = `<sub>${s}</sub>`;
@@ -427,28 +427,75 @@
       return s;
     };
     const runsHtml = (runs) => (runs || []).map(runHtml).join("") || "&nbsp;";
-    const pcss = (b) => { const css = []; if (b.align && b.align !== "left") css.push(`text-align:${b.align}`); if (b.indent) css.push(`margin-left:${b.indent}mm`); if (b.first) css.push(`text-indent:${b.first}mm`); const f = color(b.fill); if (f) css.push(`background:${f}`); return css.length ? ` style="${escH(css.join(";"))}"` : ""; };
+    const pcss = (b, more) => { const css = [...(more || [])]; if (b.align && b.align !== "left") css.push(`text-align:${b.align}`); if (b.indent) css.push(`margin-left:${b.indent}mm`); if (b.first) css.push(`text-indent:${b.first}mm`); const f = color(b.fill); if (f) css.push(`background:${f}`); return css.length ? ` style="${escH(css.join(";"))}"` : ""; };
+    // 칸 안 글의 기본 모양(o.text = { font, size(pt), c } - 화면의 본문 글꼴 · 크기) - Word 는 붙인 HTML 의 인라인 서식만 보므로 칸 · 칸 안 문단에 직접 적는다
+    const baseCss = (() => {
+      const tx = o.text || {}, css = [], f = fam(tx.font), c = color(tx.c);
+      if (f) { const first = f.split(",")[0].replace(/["']/g, "").trim(); css.push(`font-family:${f.replace(/"/g, "'")}`); if (first) css.push(`mso-fareast-font-family:'${first}'`); }
+      if (+tx.size > 0) css.push(`font-size:${+tx.size}pt`);
+      if (c) css.push(`color:${c}`);
+      return css;
+    })();
     const para = (b, inCell) => {
-      const inner = runsHtml(b.runs), st = pcss(b);
+      const inner = runsHtml(b.runs), st = pcss(b, inCell ? ["margin:0", ...baseCss] : null);
       const tg = { h1: "h1", h2: "h2", h3: "h3" }[b.style];
       if (tg) return `<${tg}${st}>${inner}</${tg}>`;
       const cls = { title: "MsoTitle", quote: "MsoQuote", caption: "MsoCaption" }[b.style];
-      return `<p${cls ? ` class="${cls}"` : ""}${inCell && !st ? " style=\"margin:0\"" : st}>${inner}</p>`;
+      return `<p${cls ? ` class="${cls}"` : ""}${st}>${inner}</p>`;
     };
+    /** 페이지 표 블록 → Word 가 읽는 표 HTML. 화면(page-render.js 의 tableLook · rowLook · cellLook 와 .pg-table CSS)과 같은 모양을 인라인으로 적는다 -
+     *  선(표 기본 선 #8a8a8a .5pt · 선 굵기/색 · 테두리 없음 · 세로선만 · 칸별 선) · 머리글 행(바탕 headFill | #f0f0f0 · 굵게) · 줄무늬(#f5f5f5) · 칸 채움 · 세로 맞춤 · 칸 여백 ·
+     *  열 너비(o.bodyMm = 본문 너비 mm 를 알면 pt · 모르면 %) · 행 높이 · 표 너비 · 맞춤 · 들여쓰기 · 합친 칸. 칸 글은 문단(<p style="margin:0">)과 글자 서식 <span> 으로 */
+    const MM_PT = 72 / 25.4, ptOf = (mm) => Math.round(mm * MM_PT * 10) / 10, pxOf = (mm) => Math.round((mm * 96) / 25.4);
+    const LINE0 = "#8a8a8a", HEAD0 = "#f0f0f0", BAND0 = "#f5f5f5";
     const table = (t) => {
-      const line = t.border === "none" ? "none" : `solid ${color(t.line && t.line.c) || "windowtext"} ${(t.line && t.line.w) || 0.5}pt`;
-      const sum = (t.cols || []).reduce((a, b) => a + b, 0) || 1, pcts = (t.cols || []).map((x) => Math.round((x / sum) * 1000) / 10);
-      const h = [`<table border="${t.border === "none" ? 0 : 1}" cellspacing="0" cellpadding="0" style="border-collapse:collapse;width:${t.width || 100}%">`, "<colgroup>", ...pcts.map((p) => `<col width="${p}%">`), "</colgroup>"];
-      const grid = []; let head = true;
-      (t.rows || []).forEach((row, ri) => {
-        if (head && !row.head) head = false;
-        const tr = [`<tr>`]; let col = 0;
-        for (const cl of row.cells || []) {
-          while (grid[ri] && grid[ri][col]) col++;
-          const cs = cl.colspan || 1, rs = cl.rowspan || 1; for (let i = 0; i < rs; i++) for (let j = 0; j < cs; j++) (grid[ri + i] = grid[ri + i] || [])[col + j] = true;
-          const w = pcts.slice(col, col + cs).reduce((a, b) => a + b, 0); col += cs;
-          const css = [`border:${line}`, "padding:1.4pt 5.4pt"], f = color(cl.fill) || (row.head && color(t.headFill)); if (f) css.push(`background:${f}`); if (cl.valign) css.push(`vertical-align:${cl.valign}`);
-          tr.push(`<td${cs > 1 ? ` colspan="${cs}"` : ""}${rs > 1 ? ` rowspan="${rs}"` : ""} width="${Math.round(w)}%" style="${escH(css.join(";"))}">${blocksHtml(cl.blocks || [], true)}</td>`);
+      const none = t.border === "none", innerv = t.border === "inner-v", rows = t.rows || [], cols = t.cols && t.cols.length ? t.cols : [1], ncol = cols.length;
+      const lw = t.line && +t.line.w > 0 ? +t.line.w : 0.5, lc = color(t.line && t.line.c) || LINE0;
+      const sum = cols.reduce((a, b) => a + b, 0) || 1, pcts = cols.map((x) => (x / sum) * 100);
+      const tPct = +t.width >= 10 && +t.width < 100 ? +t.width : 100, ind = +t.indent > 0 && t.align !== "center" && t.align !== "right" ? +t.indent : 0;
+      const tMm = +o.bodyMm > 0 ? Math.max(10, (+o.bodyMm * tPct) / 100 - (tPct === 100 ? ind : 0)) : 0;
+      const colMm = tMm ? pcts.map((p) => (tMm * p) / 100) : null;
+      const padOf = (cl, col, cs) => {
+        if (typeof cl.pad === "number" && cl.pad >= 0) return `${ptOf(cl.pad)}pt`;
+        if (none) return `0 ${col + cs >= ncol ? 0 : 6}pt 0 ${col === 0 ? 0 : 6}pt`;
+        return typeof t.pad === "number" && t.pad >= 0 ? `${ptOf(t.pad)}pt` : "3pt 5pt";
+      };
+      // 칸 자리(합친 칸 포함) - 이웃 칸과 맞닿은 선을 화면의 겹침 규칙(칸에서 지운 선이 이기고 · 그다음 굵은 쪽)으로 맞춘다
+      const place = [], at = {};
+      rows.forEach((row, ri) => { let col = 0; for (const cl of row.cells || []) { while (at[ri + ":" + col]) col++; const cs = cl.colspan || 1, rs = cl.rowspan || 1, p = { cl, row, ri, col, cs, rs }; for (let i = 0; i < rs; i++) for (let j = 0; j < cs; j++) at[(ri + i) + ":" + (col + j)] = p; place.push(p); col += cs; } });
+      const SIDES = ["top", "right", "bottom", "left"];
+      const own = (p, s) => {
+        const v = p.cl.border && p.cl.border[s];
+        if (v === "none") return { w: 0, hide: true };
+        if (v === "thick") return { w: 1.5, st: "solid", c: "#333333" };
+        if (v && typeof v === "object") return { w: +v.w > 0 ? +v.w : v.dash === "double" ? 2.25 : 0.5, st: { dash: "dashed", dot: "dotted", double: "double" }[v.dash] || "solid", c: /^#[0-9a-f]{6}$/i.test(v.c || "") ? v.c : "#333333" };
+        if (none) return { w: 0 };
+        if (innerv) return (s === "left" && p.col > 0) || (s === "right" && p.col + p.cs < ncol) ? { w: lw, st: "solid", c: lc } : { w: 0 };
+        return { w: lw, st: "solid", c: lc };
+      };
+      const near = (p, s) => (s === "top" ? at[(p.ri - 1) + ":" + p.col] : s === "bottom" ? at[(p.ri + p.rs) + ":" + p.col] : s === "left" ? at[p.ri + ":" + (p.col - 1)] : at[p.ri + ":" + (p.col + p.cs)]);
+      const OPP = { top: "bottom", bottom: "top", left: "right", right: "left" };
+      const side = (p, s) => { const a = own(p, s), q = near(p, s); if (!q) return a; const b = own(q, OPP[s]); if (a.hide || b.hide) return { w: 0 }; return b.w > a.w ? b : a; };
+      const bcss = (b) => (b.w > 0 ? `${b.w}pt ${b.st} ${b.c}` : "none");
+      const nonHead = rows.filter((r) => !r.head);
+      const tcss = ["border-collapse:collapse", tMm ? `width:${ptOf(tMm)}pt` : `width:${tPct}%`, "border:none"];
+      if (ind) tcss.push(`margin-left:${ptOf(ind)}pt`); else if (tPct < 100 && t.align === "center") tcss.push("margin-left:auto", "margin-right:auto"); else if (tPct < 100 && t.align === "right") tcss.push("margin-left:auto");
+      const h = [`<table border="${none || innerv ? 0 : 1}" cellspacing="0" cellpadding="0"${tMm ? ` width="${pxOf(tMm)}"` : ""}${tPct < 100 && (t.align === "center" || t.align === "right") ? ` align="${t.align}"` : ""} style="${escH(tcss.join(";"))}">`,
+        "<colgroup>", ...pcts.map((p, i) => (colMm ? `<col width="${pxOf(colMm[i])}" style="width:${ptOf(colMm[i])}pt">` : `<col width="${Math.round(p * 10) / 10}%">`)), "</colgroup>"];
+      rows.forEach((row, ri) => {
+        const band = t.band === true && !row.head && nonHead.indexOf(row) % 2 === 1;
+        const tr = [`<tr${+row.h > 0 ? ` style="height:${ptOf(+row.h)}pt"` : ""}>`];
+        for (const p of place.filter((x) => x.ri === ri)) {
+          const { cl, col, cs, rs } = p;
+          const wMm = colMm ? colMm.slice(col, col + cs).reduce((a, b) => a + b, 0) : 0, wPct = pcts.slice(col, col + cs).reduce((a, b) => a + b, 0);
+          const bg = color(cl.fill) || (row.head && !none ? color(t.headFill) || HEAD0 : null) || (band ? BAND0 : null);
+          const va = cl.valign === "middle" || cl.valign === "bottom" ? cl.valign : "top";
+          const css = [...SIDES.map((s) => `border-${s}:${bcss(side(p, s))}`), `padding:${padOf(cl, col, cs)}`, `vertical-align:${va}`, wMm ? `width:${ptOf(wMm)}pt` : `width:${Math.round(wPct * 10) / 10}%`];
+          if (bg) css.push(`background:${bg}`);
+          if (row.head) css.push("font-weight:bold");
+          css.push(...baseCss);
+          const bs = row.head ? (cl.blocks || []).map((b) => (b.runs ? { ...b, runs: b.runs.map((r) => (r.img ? r : { ...r, b: true })) } : b)) : cl.blocks || [];  // 머리글 행 = 굵게(화면 CSS 의 th 굵기 - Word 에는 글자에 직접)
+          tr.push(`<td${cs > 1 ? ` colspan="${cs}"` : ""}${rs > 1 ? ` rowspan="${rs}"` : ""}${wMm ? ` width="${pxOf(wMm)}"` : ` width="${Math.round(wPct)}%"`}${bg ? ` bgcolor="${escH(bg)}"` : ""} valign="${va}" style="${escH(css.join(";"))}">${blocksHtml(bs, true)}</td>`);
         }
         tr.push("</tr>"); h.push(tr.join(""));
       });

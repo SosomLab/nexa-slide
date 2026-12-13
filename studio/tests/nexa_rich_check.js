@@ -121,5 +121,30 @@ const wst = ws && ws.blocks.map((b) => [(b.runs || []).map((r) => r.t).join(""),
 t("Word 사용자 지정 스타일 - 개요 수준 1 → h1 · CSS 이스케이프 이름(\\C81C\\BAA9 2 = 제목 2) 수준 2 → h2 · 수준 5 → h3(최대 3) · '문서 제목' · Title → title · 수준 없는 본문 스타일 = 스타일 없음 · 목록 문단은 제목 아님 · h 태그 그대로",
   !!wst && JSON.stringify(wst) === JSON.stringify([["큰 제목", "h1"], ["둘째 제목", "h2"], ["다섯째 수준", "h3"], ["문서 제목 글", "title"], ["Title 글", "title"], ["본문 글", null], ["목록 안 제목", null], ["h 태그는 그대로", "h2"]]), wst);
 
+// 10. 페이지 표 → Word 용 HTML(0.25.213) - 칸 범위 복사 · 본문 범위 복사가 같은 변환기(toHtml 의 표)로. 화면 CSS 로만 그리던 선 · 머리글 바탕 · 굵게도 인라인으로
+{ const ft = { id: "t9", type: "table", cols: [50, 30, 20], line: { c: "#336699" }, rows: [
+  { id: "r1", head: true, h: 10, cells: [{ id: "a", blocks: [{ id: "p", type: "p", align: "center", runs: [{ t: "머리" }] }] }, { id: "b", colspan: 2, fill: "accent", blocks: [{ id: "p", type: "p", runs: [{ t: "합친 머리" }] }] }] },
+  { id: "r2", cells: [{ id: "c", valign: "middle", blocks: [{ id: "p", type: "p", runs: [{ t: "굵게", b: true }, { t: " 빨강", c: "#C00000", size: 12, font: "궁서" }] }] }, { id: "d", border: { bottom: "thick" }, blocks: [{ id: "p", type: "p", align: "right", runs: [{ t: "12" }] }] }, { id: "e", blocks: [{ id: "p", type: "p", runs: [] }] }] }] };
+const fh = R.toHtml([ft], { color: (c) => ({ accent: "#C8553D" })[c] || c, font: (f) => (f === "body" ? '"Pretendard", "Malgun Gothic", sans-serif' : f), bodyMm: 160, text: { font: "body", size: 9.75 } });
+const td = (fh.match(/<td[^>]*>/g) || []);
+t("Word 표: 칸 5개 · 합친 칸 colspan · 표 너비 pt · 열 너비 pt", td.length === 5 && /colspan="2"/.test(fh) && /width:453\.5pt/.test(fh) && /<col width="302" style="width:226\.8pt">/.test(fh) && /width:136\.1pt/.test(td[3] || "") && /width:226\.8pt/.test(td[1] || ""), fh.slice(0, 1200));
+t("Word 표: 선 = 표 선 색 .5pt 인라인(화면 CSS 기본 선) · 칸별 굵은 아래선", td.every((x) => /border-top:[^;]*solid/.test(x)) && /border-top:0\.5pt solid #336699/.test(td[0]) && /border-bottom:1\.5pt solid #333333/.test(td[3] || ""), td);
+t("Word 표: 머리글 바탕(#f0f0f0 기본) · 칸 채움(테마 색 → hex) · bgcolor · 머리글 굵게", /background:#f0f0f0/.test(td[0]) && /bgcolor="#f0f0f0"/.test(td[0]) && /background:#C8553D/.test(td[1]) && /bgcolor="#C8553D"/.test(td[1]) && /font-weight:bold/.test(td[0]) && /<b>머리<\/b>/.test(fh), td.slice(0, 2));
+t("Word 표: 행 높이 pt · 세로 맞춤 · 맞춤 · 칸 문단 margin:0 + 본문 글꼴 · 크기 · 글자 서식", /<tr style="height:28\.3pt">/.test(fh) && /vertical-align:middle/.test(td[2] || "") && /valign="middle"/.test(td[2] || "") && /<p style="margin:0;[^"]*font-size:9\.75pt;text-align:right">12<\/p>/.test(fh)
+  && /mso-fareast-font-family:'Pretendard'/.test(td[0]) && /<b>굵게<\/b>/.test(fh) && /color:#C00000;font-family:궁서;mso-fareast-font-family:'궁서';font-size:12pt/.test(fh), fh);
+const fh2 = R.toHtml([{ ...ft, border: "inner-v" }], {}), td2 = fh2.match(/<td[^>]*>/g) || [];
+t("Word 표: 세로선만 - 위아래 · 바깥 선 없음 · 칸 사이 세로선 · 본문 너비 모르면 %", /border-top:none/.test(td2[0]) && /border-left:none/.test(td2[0]) && /border-right:0\.5pt solid #336699/.test(td2[0]) && /border-right:none/.test(td2[1]) && /width:100%/.test(fh2) && /<col width="50%">/.test(fh2), td2);
+const fh3 = R.toHtml([{ ...ft, border: "none", band: true }], { color: (c) => ({ accent: "#C8553D" })[c] || c }), td3 = fh3.match(/<td[^>]*>/g) || [];
+t("Word 표: 테두리 없음 - 선 없음 · 머리글 바탕 없음(칸 채움은 남김) · 칸별 굵은 선은 남김", /border-top:none;border-right:none/.test(td3[0]) && !/background/.test(td3[0]) && /background:#C8553D/.test(td3[1]) && /border-bottom:1\.5pt solid #333333/.test(td3[3] || ""), td3);
+const cell = (t) => ({ id: "x", blocks: [{ id: "p", type: "p", runs: [{ t }] }] });
+const fb = R.toHtml([{ id: "tb", type: "table", cols: [1], band: true, pad: 2, rows: [{ id: "h", head: true, cells: [cell("H")] }, { id: "1", cells: [cell("1")] }, { id: "2", cells: [cell("2")] }, { id: "3", cells: [{ ...cell("3"), pad: 0 }] }] }], {}), tb = fb.match(/<td[^>]*>/g) || [];
+t("Word 표: 줄무늬(머리글 뺀 둘째 행 #f5f5f5) · 칸 여백 mm → pt · 칸만의 여백", !/f5f5f5/.test(tb[1]) && /background:#f5f5f5/.test(tb[2]) && !/f5f5f5/.test(tb[3]) && /padding:5\.7pt/.test(tb[1]) && /padding:0pt/.test(tb[3]), tb);
+const foreign = R.fromHtml(fh.replace(/ data-nexa-page="[^"]*"/, ""));  // Word 가 다시 내보낸 꼴(자기 블록 없음)로 읽기
+const ftb = foreign && foreign.blocks.find((b) => b.type === "table");
+t("Word 표 → 다시 읽기(블록 없이): 합친 칸 · 채움 · 굵게 · 맞춤 · 세로 맞춤 · 열 비율 · 선", !!ftb && ftb.rows[0].cells[1].colspan === 2 && ftb.rows[0].cells[1].fill === "#C8553D" && ftb.rows[1].cells[0].valign === "middle"
+  && ftb.rows[1].cells[0].blocks[0].runs.some((r) => r.b && r.t === "굵게") && ftb.rows[1].cells[1].blocks[0].align === "right" && JSON.stringify(ftb.cols) === "[50,30,20]" && ftb.border === undefined, ftb);
+const own = R.fromHtml(fh);
+t("Word 표 → 페이지끼리(자기 블록): 표 그대로", !!own && own.own && JSON.stringify(strip(own.blocks)) === JSON.stringify(strip([ft])), own && strip(own.blocks)); }
+
 console.log(bad ? `FAIL ${bad} (PASS ${ok})` : `PASS ${ok}/${ok}`);
 process.exit(bad ? 1 : 0);
