@@ -27,6 +27,9 @@ import threading
 import time
 from pathlib import Path
 
+import realpy  # noqa: E402 - venv 런처로 시작했으면 실제 python 으로 다시 실행(PG-137)
+realpy.ensure("verify.py")
+
 HERE = Path(__file__).resolve().parent
 STUDIO = HERE.parent
 TREE = STUDIO.parent
@@ -253,7 +256,7 @@ def main():
     steps = steps_for(a.level)
     summary = out / "summary.md"
     head = f"# verify {stamp} · level={a.level} · office={'켬' if a.office else '끔(NO_OFFICE)'} · {TREE.name} · {commit()}\n\n| 단계 | 결과 | 초 | 메모 |\n|---|---|---|---|\n"
-    summary.write_text(head, encoding="utf-8")
+    summary.write_text(realpy.note() + head, encoding="utf-8")  # 다시 실행됐으면 맨 위에 경고 한 줄(PG-137)
     bid = f"verify-{stamp}"
     eta = lambda k: sum((hist.median(a.level, n) or DEFAULT_LIMIT[n] / 3) for n, _ in steps[k:])  # noqa: E731
     devboard.event("start", bid, who=os.environ.get("NEXA_WHO", "검증"), title=f"verify {a.level} · {TREE.name}", est=round(eta(0) / 60, 1), where=TREE.name, pid=os.getpid())
