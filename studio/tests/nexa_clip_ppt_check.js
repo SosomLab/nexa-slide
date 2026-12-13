@@ -98,6 +98,32 @@ const tick = () => new Promise((r) => setTimeout(r, 30));
   for (let i = 0; i < 2; i++) { C.pptPaste({ base: "", deck: "doc", png: file, plain: "", done: () => {}, fallback: () => fb++ }); await tick(); }
   t("붙여넣기 - 한 번이라도 됐으면 nomatch 로 끄지 않는다", C.pptPaste({ base: "", deck: "doc", png: file, plain: "", done: () => {}, fallback: () => fb++ }) === true);
   await tick();
+  // Excel 수식(0.25.202) - R1C1 → A1 · 서버에서 받기(/api/clip-sheet)
+  const RC = [["=R[-2]C+R[-1]C", 4, 1, "=B3+B4"], ["=SUM(R[-3]C:R[-1]C)", 3, 2, "=SUM(C1:C3)"], ["=R1C1*RC[-1]", 5, 3, "=$A$1*C6"], ["=ROUND(RC[1],2)", 0, 0, "=ROUND(B1,2)"],
+    ["=\"R1C1\"&RC", 1, 1, "=\"R1C1\"&B2"], ["='My RC'!R2C3", 0, 0, "='My RC'!$C$2"], ["=SUM(R[-1]:R[1])", 4, 0, "=SUM(4:6)"], ["=SUM(C[1]:C[2])", 0, 0, "=SUM(B:C)"], ["=R[-1]C", 0, 0, null], ["=IF(R[-1]C>0,R[-1]C,0)", 9, 26, "=IF(AA9>0,AA9,0)"]];
+  const rcBad = RC.filter(([f, r, c, w]) => C.r1c1ToA1(f, r, c) !== w).map(([f, r, c]) => [f, C.r1c1ToA1(f, r, c)]);
+  t(`R1C1 → A1 - 상대 · 절대 · 범위 · 행/열 전체 · 글 · 시트 이름 · 함수 이름 · 밖으로 나감(${RC.length}사례)`, !rcBad.length, rcBad);
+  calls.length = 0; reply = () => ({ ok: true, formulas: [[1, 0, "=R[-1]C*2"]], rows: 2, cols: 1 });
+  const xf = await C.xlFormulas({ base: "/w/ws1-abc", deck: "doc", plain: "10\r\n20\r\n" });
+  t("Excel 수식 받기 - 글 해시 · 결과", calls.length === 1 && calls[0].url === "/w/ws1-abc/api/clip-sheet" && calls[0].body.text === nodeCrypto.createHash("sha256").update("10\n20").digest("hex") && xf && xf.formulas[0][2] === "=R[-1]C*2", [calls[0], xf]);
+  calls.length = 0;
+  t("Excel 수식 받기 - 글이 짧으면 묻지 않음", (await C.xlFormulas({ base: "", deck: "doc", plain: "1\t2" })) === null && calls.length === 0);
+  reply = () => ({ ok: false, reason: "none" });
+  t("Excel 수식 받기 - 형식 없으면 null", (await C.xlFormulas({ base: "", deck: "doc", plain: "가나다라" })) === null);
+  // 시트 → Excel(0.25.202) - A1 → R1C1 · XML Spreadsheet · 서버에 덧붙이기
+  const AR = [["=B3+B4", 4, 1, "=R[-2]C+R[-1]C"], ["=SUM(C1:C3)", 3, 2, "=SUM(R[-3]C:R[-1]C)"], ["=$A$1*C6", 5, 3, "=R1C1*RC[-1]"], ["=ROUND(B1,2)", 0, 0, "=ROUND(RC[1],2)"], ["=\"B2\"&B2", 1, 1, "=\"B2\"&RC"],
+    ["='My B2'!$C$2", 0, 0, "='My B2'!R2C3"], ["=SUM(4:6)", 4, 0, "=SUM(R[-1]:R[1])"], ["=SUM(B:C)", 0, 0, "=SUM(C[1]:C[2])"], ["=LOG10(A1)", 0, 1, "=LOG10(RC[-1])"], ["=SUM(표1[금액])", 0, 0, null], ["=H2#", 0, 0, null], ["=Sheet2!A$1", 2, 2, "=Sheet2!R1C[-2]"]];
+  const arBad = AR.filter(([f, r, c, w]) => C.a1ToR1C1(f, r, c) !== w || (w && C.r1c1ToA1(w, r, c) !== f)).map(([f, r, c]) => [f, C.a1ToR1C1(f, r, c)]);
+  t(`A1 → R1C1 · 되돌리기 같음 - 구조적 참조 · 넘친 범위는 null(${AR.length}사례)`, !arBad.length, arBad);
+  const xx = C.xlsXml({ rows: [[{ v: 10, b: true, fill: "#FFFF00", bd: { t: "#000000" } }, { v: "합침 & <x>" }, null], [{ v: 20, f: "=A1*2", fmt: "#,##0\"원\"" }, { v: true }, { v: "a\nb", wrap: true, font: "궁서", size: 12 }]],
+    r0: 3, c0: 2, merges: [{ r: 0, c: 1, rs: 1, cs: 2 }], colW: [96, 64, 64], rowH: [24, 30], sheet: "시트<1>" });
+  t("XML Spreadsheet - 병합 · 수식 R1C1(원래 자리 기준) · 형식 · 서식 · 줄바꿈 · 이스케이프 · 열 너비 · 행 높이",
+    /ss:MergeAcross="1"/.test(xx) && /ss:Formula="=R\[-4\]C\[-2\]\*2"/.test(xx) && /<NumberFormat ss:Format="#,##0&quot;원&quot;"\/>/.test(xx) && /ss:Bold="1"/.test(xx) && /<Interior ss:Color="#FFFF00" ss:Pattern="Solid"\/>/.test(xx)
+    && /<Border ss:Position="Top"/.test(xx) && /a&#10;b/.test(xx) && /합침 &amp; &lt;x&gt;/.test(xx) && /ss:Width="72"/.test(xx) && /ss:Height="22.5"/.test(xx) && /ss:Name="시트&lt;1&gt;"/.test(xx) && /<Data ss:Type="Boolean">1<\/Data>/.test(xx), xx.slice(0, 1600));
+  t("XML Spreadsheet - 5만 칸 넘으면 null", C.xlsXml({ rows: Array.from({ length: 300 }, () => new Array(200).fill(null)) }) === null);
+  calls.length = 0; reply = () => ({ ok: true });
+  C.xlsSend({ base: "/w/ws1-abc", deck: "doc", marker: "abcdef12", xml: xx }); await tick();
+  t("Excel 형식 덧붙이기 - 표식 · XML 을 서버에", calls.length === 1 && calls[0].url === "/w/ws1-abc/api/clip-xls" && calls[0].body.marker === "abcdef12" && calls[0].body.xml === xx, calls[0]);
   reply = () => ({ ok: false, reason: "platform", off: true });
   C.pptPaste({ base: "", deck: "doc", png: file, plain: "", done: () => {}, fallback: () => fb++ }); await tick();
   t("붙여넣기 - off 면 그 뒤로 묻지 않음(false)", C.pptPaste({ base: "", deck: "doc", png: file, plain: "", done: () => {}, fallback: () => fb++ }) === false);

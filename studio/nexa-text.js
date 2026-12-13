@@ -258,6 +258,45 @@
     return { blocks: [...blocks.slice(0, i), ...made, ...blocks.slice(i + 1)], pos: { id: lastB.id, off: length(paras[paras.length - 1]) } };
   }
 
+  /** 구간의 블록 사본(복사) - 첫·끝 문단은 고른 부분만, 가운데 블록(표·그림 포함)은 통째로. 미주 묶음은 뺀다 */
+  function sliceBlocks(blocks, a, b) {
+    const o = ordered(blocks, a, b); if (!o) return [];
+    const [s, e] = o, is = idx(blocks, s.id), ie = idx(blocks, e.id), out = [];
+    for (let k = is; k <= ie; k++) {
+      const x = blocks[k]; if (!x || x.type === "endnotes") continue;
+      if (!isText(x)) { out.push(x); continue; }
+      const from = k === is ? s.off : 0, to = k === ie ? e.off : length(x.runs);
+      if (is === ie && to <= from) continue;
+      out.push({ ...x, runs: slice(x.runs, from, to) });
+    }
+    return out;
+  }
+  const PARA_KEYS = ["style", "align", "list", "indent", "first", "line", "fill"];
+  /** base 의 문단 속성을 from 의 것으로(from 에 없는 키는 지운다) */
+  const withAttrs = (base, from) => { const y = { ...base }; for (const k of PARA_KEYS) { if (from[k] !== undefined) y[k] = from[k]; else delete y[k]; } return y; };
+  /** 위치에 블록들을 넣는다(서식 있는 붙여넣기) → {blocks, pos}. 첫 글 블록은 그 자리 앞 글에, 끝 글 블록은 뒤 글에 잇는다.
+   *  문단 속성: 앞(뒤) 글이 없는 쪽 문단은 붙인 문단의 속성(제목·목록 등)을, 있으면 원래 문단의 속성을 따른다(Word 와 같다). 원래 문단의 id 는 남는 문단이 잇는다 */
+  function insertBlocks(blocks, pos, list, newId) {
+    const i = idx(blocks, pos.id); if (i < 0 || !isText(blocks[i]) || !list || !list.length) return { blocks, pos };
+    const cur = blocks[i], [head, tail] = split(cur.runs, pos.off), hasHead = length(head) > 0, hasTail = length(tail) > 0;
+    const items = list.map((b) => (isText(b) ? { ...b, runs: normalize(b.runs) } : b));
+    if (items.length === 1 && isText(items[0])) {
+      const p = items[0], base = !hasHead && !hasTail ? { ...withAttrs(cur, p), id: cur.id } : cur;
+      return { blocks: blocks.map((x, k) => (k === i ? { ...base, runs: join(join(head, p.runs), tail) } : x)), pos: { id: cur.id, off: length(head) + length(p.runs) } };
+    }
+    const made = []; let curUsed = false, k0 = 0, pos2 = null;
+    if (isText(items[0])) { made.push({ ...(hasHead ? cur : withAttrs(cur, items[0])), id: cur.id, runs: join(head, items[0].runs) }); curUsed = true; k0 = 1; }
+    else if (hasHead) { made.push({ ...cur, runs: head }); curUsed = true; }
+    for (let k = k0; k < items.length; k++) {
+      const b = items[k], last = k === items.length - 1;
+      if (!isText(b)) { made.push(b); continue; }
+      if (last) { const nid = curUsed ? b.id || newId() : cur.id; curUsed = true; made.push({ ...(hasTail ? withAttrs(b, cur) : b), id: nid, runs: join(b.runs, tail) }); pos2 = { id: nid, off: length(b.runs) }; }
+      else made.push({ ...b, id: b.id || newId() });
+    }
+    if (!pos2) { const nid = curUsed ? newId() : cur.id; made.push({ ...cur, id: nid, runs: tail }); pos2 = { id: nid, off: 0 }; }  // 끝이 표·그림이면 뒤 글은 새 문단으로(커서 자리)
+    return { blocks: [...blocks.slice(0, i), ...made, ...blocks.slice(i + 1)], pos: pos2 };
+  }
+
   // ---------------------------------------------------------------- 슬라이드 글 표기(**굵게** 등) ↔ runs (PG-108)
   //   슬라이드 편집기는 덱에 글을 표기 문자열로 둔다(render.js runs / common.py runs 가 푼다). 글을 고칠 때만 이 엔진을 쓰고, 끝나면 다시 표기로 적는다.
   const MARKUP_KEYS = ["b", "i", "u", "s", "sup", "sub", "c", "hl", "link"];
@@ -589,6 +628,19 @@
       if (pending && !(pendAt && collapsed(s.a, s.f) && collapsed(pendAt, s.a))) pending = pendAt = null;
       notify();
     }
+    /** 복사·잘라내기 - opts.richCopy(블록 사본) → {html, plain} 이 있으면 서식 있는 HTML 로(Word · 다른 페이지에 서식째). 없으면 브라우저 기본 */
+    function onCopy(e, cut) {
+      if (!opts.richCopy || e.defaultPrevented || !e.clipboardData || composing || !mine(e.target)) return;
+      const s = selection(); if (!s || collapsed(s.a, s.f)) return;
+      const part = sliceBlocks(blocks(), s.a, s.f); if (!part.length) return;
+      let r = null; try { r = opts.richCopy(part); } catch (x) { r = null; }
+      if (!r || !r.html) return;
+      e.clipboardData.setData("text/plain", r.plain || ""); e.clipboardData.setData("text/html", r.html); e.preventDefault();
+      if (cut) replaceSel(null, "delete");
+    }
+    const onCopyEv = (e) => onCopy(e, false), onCutEv = (e) => onCopy(e, true);
+    host.addEventListener("copy", onCopyEv);
+    host.addEventListener("cut", onCutEv);
     host.addEventListener("beforeinput", onBeforeInput);
     host.addEventListener("compositionstart", onCompStart);
     host.addEventListener("compositionend", onCompEnd);
@@ -601,6 +653,8 @@
       render, selection, select, state, toggle, setMark: setMarkSel, blockAttrs, typeText, enter, syncBlock,
       /** 지금 자리(고른 것은 지우고)에 글을 붙인다 - 줄마다 문단(붙여넣기와 같은 길 · 골라 붙여넣기의 '글로') */
       pasteText(s) { if (s) paste({ getData: () => String(s) }); },
+      /** 지금 자리(또는 range - 붙여넣기를 시작할 때 잡아 둔 선택)에 블록들을 넣는다(서식 있는 붙여넣기 · insertBlocks) */
+      insertBlocks(list, range) { if (list && list.length) replaceSel((bs, pos) => insertBlocks(bs, pos, list, opts.newId), "paste", range); },
       /** 지금 자리(고른 것은 지우고)에 글자처럼 놓인 그림을 넣는다 - img = {src, w, h?, alt?}. 넣은 뒤 그 그림을 고른다 */
       insertImage(img, range) {
         if (!img || !img.src) return;
@@ -624,6 +678,7 @@
         host.removeEventListener("beforeinput", onBeforeInput); host.removeEventListener("compositionstart", onCompStart);
         host.removeEventListener("compositionend", onCompEnd); host.removeEventListener("input", onInput);
         host.removeEventListener("keydown", onKeyDown); host.removeEventListener("mousedown", onMouseDown); doc.removeEventListener("selectionchange", onSelChange);
+        host.removeEventListener("copy", onCopyEv); host.removeEventListener("cut", onCutEv);
       },
     };
   }
@@ -631,6 +686,6 @@
   root.NexaText = { MARKS, OBJ, marksOf, sameMarks, normalize, length, text, fromPlain, slice, split, join, marksAt, commonMarks,
     insertRuns, insertText, remove, replaceText, setMark, toggleMark, clearMarks, splitBlock, joinBlocks, plainToParagraphs,
     insertImage, imageAt, setImage, insertImageAt, stripObj,
-    isText, ordered, deleteRange, insertAt, splitAt, joinBackward, joinForward, spans, markRange, marksInRange, setBlockAttrs, insertParas, paintRun, fillRuns, mount,
+    isText, ordered, deleteRange, insertAt, splitAt, joinBackward, joinForward, spans, markRange, marksInRange, setBlockAttrs, insertParas, sliceBlocks, insertBlocks, paintRun, fillRuns, mount,
     fromPairs, markupRuns, toMarkup, splitLines };
 })(typeof window !== "undefined" ? window : globalThis);

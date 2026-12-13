@@ -144,6 +144,25 @@ eq("그림 - 슬라이드 표기로 새지 않는다(markupRuns 가 버림 · to
   eq("미주 - 슬라이드 표기(markupRuns)에서는 버려진다", T.markupRuns([{ t: "가", en: "주", b: true }, { t: "나", en: "주2" }]), [{ t: "가", b: true }, { t: "나" }]);
   eq("미주 - 글이 다른 미주끼리는 합치지 않고 같으면 합친다", [T.normalize([{ t: "a", en: "x" }, { t: "b", en: "y" }]).length, T.normalize([{ t: "a", en: "x" }, { t: "b", en: "x" }]).length], [2, 1]); }
 eq("줄바꿈에서 줄을 나눈다(서식 유지 · 빈 줄)", T.splitLines([{ t: "가\n나", b: true }, { t: "다\n\n라" }]), [[{ t: "가", b: true }], [{ t: "나", b: true }, { t: "다" }], [], [{ t: "라" }]]);
+// 서식 있는 복사·붙여넣기(0.25.202) - sliceBlocks · insertBlocks
+{
+  const D = [{ id: "a", type: "p", style: "h1", runs: [{ t: "제목글" }] }, { id: "t", type: "table", cols: [100], rows: [] }, { id: "c", type: "p", runs: [{ t: "끝문단", b: true }] }, { id: "e", type: "endnotes" }];
+  eq("구간 블록 사본 - 첫·끝은 고른 만큼 · 가운데 표는 통째", T.sliceBlocks(D, { id: "a", off: 1 }, { id: "c", off: 2 }).map((b) => [b.id, b.runs ? b.runs.map((r) => r.t).join("") : b.type]), [["a", "목글"], ["t", "table"], ["c", "끝문"]]);
+  eq("한 문단 안 · 미주 묶음은 뺀다", T.sliceBlocks(D, { id: "c", off: 3 }, { id: "a", off: 2 }).map((b) => b.id), ["a", "t", "c"]);
+  let k = 0; const nid = () => "n" + ++k;
+  const P = [{ id: "p", type: "p", runs: [{ t: "앞뒤" }] }];
+  const one = T.insertBlocks(P, { id: "p", off: 1 }, [{ id: "x", type: "p", style: "h2", runs: [{ t: "끼움", i: true }] }], nid);
+  eq("문단 하나 - 그 자리에 잇고 원래 문단 속성 유지", [one.blocks.length, one.blocks[0].style, T.text(one.blocks[0].runs), one.pos], [1, undefined, "앞끼움뒤", { id: "p", off: 3 }]);
+  const empty = T.insertBlocks([{ id: "p", type: "p", runs: [] }], { id: "p", off: 0 }, [{ id: "x", type: "p", style: "h2", runs: [{ t: "제목" }] }], nid);
+  eq("빈 문단에 문단 하나 - 붙인 문단 속성(제목)", [empty.blocks[0].id, empty.blocks[0].style], ["p", "h2"]);
+  const many = T.insertBlocks(P, { id: "p", off: 1 }, [{ id: "x1", type: "p", style: "h1", runs: [{ t: "A" }] }, { id: "tb", type: "table", cols: [100], rows: [] }, { id: "x2", type: "p", list: { kind: "bullet", level: 0 }, runs: [{ t: "B" }] }], nid);
+  eq("여러 블록 - 앞 글 + 첫 문단 · 표 · 끝 문단 + 뒤 글(뒤 글이 있으면 원래 속성)", many.blocks.map((b) => [b.id, b.type, b.style, !!b.list, b.runs ? T.text(b.runs) : ""]), [["p", "p", undefined, false, "앞A"], ["tb", "table", undefined, false, ""], ["x2", "p", undefined, false, "B뒤"]]);
+  eq("여러 블록 - 커서는 끝 문단의 붙인 글 뒤", many.pos, { id: "x2", off: 1 });
+  const endT = T.insertBlocks([{ id: "p", type: "p", runs: [] }], { id: "p", off: 0 }, [{ id: "tb", type: "table", cols: [100], rows: [] }, { id: "im", type: "image", src: "a.png" }], nid);
+  eq("표·그림만 - 원래 문단 id 는 뒤 빈 문단이 잇는다", [endT.blocks.map((b) => b.id), endT.pos], [["tb", "im", "p"], { id: "p", off: 0 }]);
+  const lastP = T.insertBlocks([{ id: "p", type: "p", runs: [{ t: "앞" }] }], { id: "p", off: 1 }, [{ id: "x1", type: "p", runs: [{ t: "A" }] }, { id: "x2", type: "p", style: "h3", runs: [{ t: "B" }] }], nid);
+  eq("뒤 글이 없으면 끝 문단은 붙인 속성", lastP.blocks.map((b) => [b.id, b.style, T.text(b.runs)]), [["p", undefined, "앞A"], ["x2", "h3", "B"]]);
+}
 n++;
 console.log(fails ? `\n실패 ${fails}` : `\n전부 통과 (${n}사례)`);
 process.exit(fails ? 1 : 0);

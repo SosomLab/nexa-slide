@@ -543,7 +543,103 @@
     })();
     return true;
   }
+  // ---------------------------------------------------------------- Excel 수식(0.25.202 - 서버 /api/clip-sheet) - Excel 은 HTML 에 계산값만 싣는다
+  const colA = (c) => { let s = ""; c += 1; while (c > 0) { const m = (c - 1) % 26; s = String.fromCharCode(65 + m) + s; c = Math.floor((c - 1) / 26); } return s; };
+  /** R1C1 수식 → A1 수식(r, c = 그 칸의 0 기준 자리). R[n]·C[n] = 상대(그 칸 기준) · R5·C3 = 절대($) · 행 전체(R1:R3) · 열 전체(C2:C4).
+   *  글("…")과 따옴표 시트 이름('…')은 그대로. 시트 밖으로 나가는 참조면 null */
+  function r1c1ToA1(f, r, c) {
+    let bad = false;
+    const part = (v, base) => (v == null || v === "" ? { n: base, abs: false } : v[0] === "[" ? { n: base + parseInt(v.slice(1, -1), 10), abs: false } : { n: parseInt(v, 10) - 1, abs: true });
+    const rowS = (p) => { if (p.n < 0 || p.n > 1048575) bad = true; return (p.abs ? "$" : "") + (p.n + 1); };
+    const colS = (p) => { if (p.n < 0 || p.n > 16383) bad = true; return (p.abs ? "$" : "") + (p.n >= 0 ? colA(p.n) : "A"); };
+    const re = /(^|[^A-Za-z0-9_$.])(?:R(\[-?\d+\]|\d+)?C(\[-?\d+\]|\d+)?|R(\[-?\d+\]|\d+)?:R(\[-?\d+\]|\d+)?|C(\[-?\d+\]|\d+)?:C(\[-?\d+\]|\d+)?)(?![A-Za-z0-9_(])/g;
+    const conv = (s) => s.replace(re, (m, pre, rr, cc, r1, r2, c1, c2) => {
+      const body = m.slice(pre.length);
+      if (!body.includes(":")) return pre + colS(part(cc, c)) + rowS(part(rr, r));
+      if (body[0] === "R") return pre + rowS(part(r1, r)) + ":" + rowS(part(r2, r));
+      return pre + colS(part(c1, c)) + ":" + colS(part(c2, c));
+    });
+    const out = String(f).split(/("(?:[^"]|"")*"|'(?:[^']|'')*')/).map((s, k) => (k % 2 ? s : conv(s))).join("");
+    return bad ? null : out;
+  }
+  /** Excel 에서 복사한 범위의 수식을 서버에서 받는다 - a = { base, deck, plain } → Promise<{formulas: [[행, 열, R1C1]], rows, cols} | null>(서버 PC 에서 편집하고 글이 4글자 이상일 때만 · 1.5초 넘으면 null) */
+  async function xlFormulas(a) {
+    if (PPT.pOff || !nativeOn() || !root.crypto || !root.crypto.subtle || !a || !a.deck) return null;
+    const t = String(a.plain || "").replace(/\r\n?/g, "\n").replace(/\n+$/, ""); if (t.trim().length < 4) return null;
+    const work = (async () => {
+      try {
+        const body = { deck: a.deck, text: await sha256(new root.TextEncoder().encode(t)) };
+        const r = await root.fetch((a.base || "") + "/api/clip-sheet", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+        const j = r.ok ? await r.json() : null;
+        return j && j.ok && Array.isArray(j.formulas) ? j : null;
+      } catch (err) { return null; }
+    })();
+    return Promise.race([work, new Promise((res) => setTimeout(() => res(null), a.wait || 1500))]);
+  }
+  const colN = (s) => { let n = 0; for (const ch of s.toUpperCase()) n = n * 26 + (ch.charCodeAt(0) - 64); return n - 1; };
+  /** A1 수식 → R1C1 수식(r, c = 그 칸의 0 기준 자리) - $ 는 절대(R5 · C3), 없으면 상대(R[n] · C[n]). 행 범위(2:4) · 열 범위(B:C)도.
+   *  구조적 참조(표1[...]) · 넘친 범위(H2#)처럼 R1C1 로 옮길 수 없는 것이 있으면 null(값만 보낸다) */
+  function a1ToR1C1(f, r, c) {
+    let bad = false;
+    const rel = (n, base, abs, L) => (abs ? L + (n + 1) : n === base ? L : `${L}[${n - base}]`);
+    const re = /(^|[^A-Za-z0-9_$.])(?:(\$?)([A-Za-z]{1,3})(\$?)(\d{1,7})(?![A-Za-z0-9_(#])|(\$?)(\d{1,7}):(\$?)(\d{1,7})(?![A-Za-z0-9_(])|(\$?)([A-Za-z]{1,3}):(\$?)([A-Za-z]{1,3})(?![A-Za-z0-9_(]))/g;
+    const conv = (s) => {
+      if (/[A-Za-z0-9_]\[|\d#/.test(s)) bad = true;
+      return s.replace(re, (m, pre, ca, cl, ra, rn, r1a, r1, r2a, r2, c1a, c1, c2a, c2) => {
+        if (cl !== undefined) { const cn = colN(cl), rr = +rn - 1; if (cn > 16383 || rr > 1048575) { bad = true; return m; } return pre + rel(rr, r, !!ra, "R") + rel(cn, c, !!ca, "C"); }
+        if (r1 !== undefined) return pre + rel(+r1 - 1, r, !!r1a, "R") + ":" + rel(+r2 - 1, r, !!r2a, "R");
+        return pre + rel(colN(c1), c, !!c1a, "C") + ":" + rel(colN(c2), c, !!c2a, "C");
+      });
+    };
+    const out = String(f).split(/("(?:[^"]|"")*"|'(?:[^']|'')*')/).map((s, k) => (k % 2 ? s : conv(s))).join("");
+    return bad ? null : out;
+  }
+  const xmlEsc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" })[ch]).replace(/\n/g, "&#10;").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "");
+  /** 셀 범위 → Excel 의 XML Spreadsheet(엑셀에 그냥 붙이면 수식 · 숫자 형식 · 서식 · 병합 · 열 너비 · 행 높이가 따라간다).
+   *  a = { rows: [[칸 | null]], r0, c0(원래 자리 - 수식의 상대 참조 기준), merges: [{r, c, rs, cs}](범위 기준), colW: [px], rowH: [px], sheet? }
+   *  칸 = { v, f(A1), fmt, b, i, u, strike, color, fill, align, valign(top|middle), wrap, size(pt), font(이름), bd: {t, r, b, l: 색} } → XML 글 | null(5만 칸 넘음) */
+  function xlsXml(a) {
+    const rows = (a && a.rows) || [], nr = rows.length, nc = Math.max(0, ...rows.map((x) => x.length));
+    if (!nr || !nc || nr * nc > 50000) return null;
+    const styles = new Map(), styleXml = [];
+    const styleOf = (o) => {
+      const al = [o.align ? ` ss:Horizontal="${{ left: "Left", center: "Center", right: "Right" }[o.align] || "General"}"` : "", ` ss:Vertical="${o.valign === "top" ? "Top" : o.valign === "middle" ? "Center" : "Bottom"}"`, o.wrap ? " ss:WrapText=\"1\"" : ""].join("");
+      const bd = o.bd || {}, bds = [["t", "Top"], ["r", "Right"], ["b", "Bottom"], ["l", "Left"]].filter(([k]) => bd[k]).map(([k, P]) => `<Border ss:Position="${P}" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="${xmlEsc(bd[k])}"/>`).join("");
+      const font = [o.font ? ` ss:FontName="${xmlEsc(o.font)}"` : "", o.size ? ` ss:Size="${+o.size}"` : "", o.b ? " ss:Bold=\"1\"" : "", o.i ? " ss:Italic=\"1\"" : "", o.u ? " ss:Underline=\"Single\"" : "", o.strike ? " ss:StrikeThrough=\"1\"" : "", o.color ? ` ss:Color="${xmlEsc(o.color)}"` : ""].join("");
+      const x = `<Alignment${al}/>${bds ? `<Borders>${bds}</Borders>` : ""}${font ? `<Font${font}/>` : ""}${o.fill ? `<Interior ss:Color="${xmlEsc(o.fill)}" ss:Pattern="Solid"/>` : ""}${o.fmt && o.fmt !== "General" ? `<NumberFormat ss:Format="${xmlEsc(o.fmt)}"/>` : ""}`;
+      if (!styles.has(x)) { const id = "s" + (styles.size + 21); styles.set(x, id); styleXml.push(`<Style ss:ID="${id}">${x}</Style>`); }
+      return styles.get(x);
+    };
+    const cover = new Set(), head = new Map();
+    for (const m of (a.merges || [])) { if (m.r < 0 || m.c < 0 || m.r >= nr || m.c >= nc) continue; head.set(m.r * 65536 + m.c, m); for (let i = 0; i < m.rs; i++) for (let j = 0; j < m.cs; j++) if (i || j) cover.add((m.r + i) * 65536 + m.c + j); }
+    const body = [];
+    for (let i = 0; i < nr; i++) {
+      const h = a.rowH && a.rowH[i], cells = []; let skipped = false;
+      for (let j = 0; j < nc; j++) {
+        if (cover.has(i * 65536 + j)) { skipped = true; continue; }
+        const o = (rows[i] || [])[j] || {}, m = head.get(i * 65536 + j);
+        const f = o.f && String(o.f)[0] === "=" ? a1ToR1C1(o.f, (a.r0 || 0) + i, (a.c0 || 0) + j) : null;
+        const v = o.v, type = typeof v === "number" && isFinite(v) ? "Number" : typeof v === "boolean" ? "Boolean" : typeof v === "string" && /^#(DIV\/0!|N\/A|NAME\?|NULL!|NUM!|REF!|VALUE!|SPILL!|CALC!)$/.test(v) && o.f ? "Error" : "String";
+        const data = v == null || v === "" ? "" : `<Data ss:Type="${type}">${xmlEsc(type === "Boolean" ? (v ? 1 : 0) : v)}</Data>`;
+        const st = styleOf(o);
+        cells.push(`<Cell${skipped ? ` ss:Index="${j + 1}"` : ""} ss:StyleID="${st}"${m && m.cs > 1 ? ` ss:MergeAcross="${m.cs - 1}"` : ""}${m && m.rs > 1 ? ` ss:MergeDown="${m.rs - 1}"` : ""}${f ? ` ss:Formula="${xmlEsc(f)}"` : ""}>${data}</Cell>`);
+        skipped = false;
+      }
+      body.push(`<Row${h ? ` ss:AutoFitHeight="0" ss:Height="${+(h * 0.75).toFixed(2)}"` : ""}>${cells.join("")}</Row>`);
+    }
+    const cols = (a.colW || []).slice(0, nc).map((w) => `<Column ss:AutoFitWidth="0" ss:Width="${+((w || 64) * 0.75).toFixed(2)}"/>`).join("");
+    return `<?xml version="1.0"?>\r\n<?mso-application progid="Excel.Sheet"?>\r\n<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet" xmlns:html="http://www.w3.org/TR/REC-html40">`
+      + `<Styles><Style ss:ID="Default" ss:Name="Normal"><Alignment ss:Vertical="Bottom"/></Style>${styleXml.join("")}</Styles>`
+      + `<Worksheet ss:Name="${xmlEsc(String(a.sheet || "Sheet1").slice(0, 31))}"><Table ss:ExpandedColumnCount="${nc}" ss:ExpandedRowCount="${nr}" x:FullColumns="1" x:FullRows="1">${cols}${body.join("")}</Table></Worksheet></Workbook>`;
+  }
+  /** 셀 복사에 Excel 형식(XML Spreadsheet)을 덧붙여 달라고 서버에 - a = { base, deck, marker, xml, alive?() }. 결과는 기다리지 않는다(nativeSend 와 같은 끄기 규칙) */
+  function xlsSend(a) {
+    if (PPT.off || !nativeOn() || !a || !a.deck || !a.marker || !a.xml || (a.alive && !a.alive())) return;
+    const body = JSON.stringify({ deck: a.deck, marker: a.marker, xml: a.xml }); if (body.length > 3500000) return;
+    root.fetch((a.base || "") + "/api/clip-xls", { method: "POST", headers: { "Content-Type": "application/json" }, body })
+      .then((r) => (r.ok ? r.json() : { off: r.status === 404 })).then((j) => { if (j.ok) { PPT.ok = true; PPT.gone = 0; } else if (j.off) PPT.off = true; }).catch(() => {});
+  }
   /** 셀 · 칸 범위 복사의 HTML 에 표식을 넣는다(서버가 이 PC 의 복사인지 보는 표식 - 개체 복사의 data-nexa-clip 과 같다) → { html, id } */
   function markHtml(html) { const id = newId(); return { id, html: /<table/i.test(html) ? html.replace(/<table/i, `<table data-nexa-clip="${id}"`) : `<div data-nexa-clip="${id}"></div>` + html }; }
-  root.NexaClip = { slideEls, tableObj, portableOf, unmark, nativeSend, pptPaste, markHtml, KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, nativeOn, draw, cropPng, wrap, writeWithPng, asText, htmlGrid, htmlTable, tsvGrid, readAll, choose, special, idOf, clean, cssColor, cssPx, cssDecl, tableHtml, famCss };
+  root.NexaClip = { slideEls, tableObj, portableOf, unmark, nativeSend, pptPaste, markHtml, r1c1ToA1, xlFormulas, a1ToR1C1, xlsXml, xlsSend, KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, nativeOn, draw, cropPng, wrap, writeWithPng, asText, htmlGrid, htmlTable, tsvGrid, readAll, choose, special, idOf, clean, cssColor, cssPx, cssDecl, tableHtml, famCss };
 })(typeof window !== "undefined" ? window : globalThis);
