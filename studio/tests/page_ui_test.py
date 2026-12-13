@@ -2650,9 +2650,9 @@ def tword_steps():
         tws('  (모양)', 'await w(300);return /‹ 모양/.test((q(\'.menu button\')||{}).textContent||\'\')||\'하위 아님\';', 'await w(150);const g=qa(\'.menu button[data-sub]\').find(x=>/모양/.test(x.textContent));if(!g)return \'[]\';const r=g.getBoundingClientRect();return JSON.stringify(click(r.left+10,r.top+r.height/2));'),
         tws('  (Esc)', 'await w(350);return (!q(\'.menu\')&&csel()===window.__rg)||JSON.stringify({m:!!q(\'.menu\'),c:csel()});', None, KEY("Escape", "Escape", 27)),
         tws('  (메뉴 없을 때 Esc → 기존 동작대로 범위 풀림)', 'await w(350);return (!csel()&&!rng())||csel();', None, KEY("Escape", "Escape", 27)),
-        tws("워드식 표 ⑫ 범위 복사(copy 이벤트) → 탭 구분 글 · HTML 표(빈 칸 자리 유지)",
+        tws("워드식 표 ⑫ 범위 복사(copy 이벤트) → 탭 구분 글 · HTML 표(빈 칸 자리 유지 · <table data-nexa-clip> 표식)",
             "await w(300);const dt=new DataTransfer();const ev=new ClipboardEvent('copy',{clipboardData:dt,bubbles:true,cancelable:true});(document.activeElement||document.body).dispatchEvent(ev);"
-            "const t=dt.getData('text/plain'),h=dt.getData('text/html');return (t==='2-0\\t\\t2-2'&&/<table>/.test(h)&&ev.defaultPrevented)||JSON.stringify({t,h:h.slice(0,80),p:ev.defaultPrevented});", _TWROW("c20")),
+            "const t=dt.getData('text/plain'),h=dt.getData('text/html');return (t==='2-0\\t\\t2-2'&&/<table data-nexa-clip=\"[a-z0-9]{6,12}\">/.test(h)&&ev.defaultPrevented)||JSON.stringify({t,h:h.slice(0,80),p:ev.defaultPrevented});", _TWROW("c20")),
         tws("워드식 표 ⑬ 칸(c11)에 탭 구분 글 붙이기 → 오른쪽·아래 칸으로 채움 · Ctrl+Z",
             "await w(200);const dt=new DataTransfer();dt.setData('text/plain','가\\t나\\n다\\t라');const h=cell('c11').querySelector('.pg-cell')||cell('c11');h.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));await w(500);"
             "const v=['c11','c12','c21','c22'].map(ctext);return v.join()==='가,나,다,라'||JSON.stringify(v);", _TWCELL("c11")),
@@ -2780,7 +2780,7 @@ def tword_steps4():
             "document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));const p=q('#ed [data-id=p2]');p.scrollIntoView({block:'center'});await w(250);const r=p.getBoundingClientRect();return JSON.stringify(click(r.right-5,r.top+r.height/2));"),
         tws("  (그 표의 큰칸 누름 → End · Shift+→ → 범위 copy → HTML 에 colspan·rowspan · 덮인 자리 없음 · TSV 는 네모)",
             "await w(400);const dt=new DataTransfer();(document.activeElement||document.body).dispatchEvent(new ClipboardEvent('copy',{clipboardData:dt,bubbles:true,cancelable:true}));const h=dt.getData('text/html'),x=dt.getData('text/plain');window.__th=h;"
-            "return (h==='<table><tr><td colspan=\"2\" rowspan=\"2\">큰칸</td><td>c</td></tr><tr><td>f</td></tr></table>'&&x==='큰칸\\t\\tc\\n\\t\\tf')||JSON.stringify({h,x});",
+            "return (/^<table data-nexa-clip=\"[a-z0-9]{6,12}\">/.test(h)&&h.replace(/ data-nexa-clip=\"[a-z0-9]+\"/,'')==='<table><tr><td colspan=\"2\" rowspan=\"2\">큰칸</td><td>c</td></tr><tr><td>f</td></tr></table>'&&x==='큰칸\\t\\tc\\n\\t\\tf')||JSON.stringify({h,x});",
             "const t=S.deck.blocks.find(b=>b.id===window.__tm);const c=cell(t.rows[0].cells[0].id);c.scrollIntoView({block:'center'});await w(250);const r=c.querySelector('.pg-p').getBoundingClientRect();return JSON.stringify(click(r.left+5,r.top+r.height/2));",
             KEY("End", "End", 35) + KEY("ArrowRight", "ArrowRight", 39, 8)),
         tws("  (그 HTML 을 t1 의 c10 칸에 붙이면 합침 없이 칸마다 - t1 구조 그대로)",
