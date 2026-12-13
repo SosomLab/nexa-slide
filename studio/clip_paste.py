@@ -11,7 +11,7 @@ Chromium 은 붙여넣기 이벤트의 image/png 로 클립보드의 "PNG" 형�
 변환 규칙은 export_pptx 의 반대다(px = EMU / 9525 · 글자 px = pt / 0.75 · 줄 간격 = spcPts / 글자 pt):
   a:sp  prstGeom rect · roundRect → rect(radius) · ellipse → ellipse · 그 밖 프리셋(PRST_TO_SHAPE) → shape · 채움 · 테두리 없는 글 = text
   a:cxnSp(·선 프리셋) → line / arrow(headEnd = 시작 · tailEnd = 끝 머리) · a:pic → image(그림은 media 로 돌려줘 서버가 작업 공간에 저장)
-  a:grpSp → group(자식은 묶음 상자 기준 · 묶음 안 묶음은 펼침) · 표(graphicFrame a:tbl) → table-obj · 차트 · 그 밖은 뺀다(skipped).
+  a:grpSp → group(자식은 묶음 상자 기준 · 묶음 안 묶음은 펼침) · 표(graphicFrame a:tbl) → table-obj · 차트(c:chart → 차트 부품의 저장된 값) → chart · 그 밖은 뺀다(skipped).
 테마 색(schemeClr)은 같이 온 clipboard/theme/theme1.xml 로 풀고 lumMod · lumOff · tint · shade · alpha 를 적용한다.
 표준 라이브러리만 쓴다(서버 프로세스 안에서 부른다).
 
@@ -27,6 +27,7 @@ A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
 R = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
 LC = "{http://schemas.openxmlformats.org/drawingml/2006/lockedCanvas}"
 PR = "{http://schemas.openxmlformats.org/package/2006/relationships}"
+C = "{http://schemas.openxmlformats.org/drawingml/2006/chart}"
 PX = 9525
 MAX_UNZIP = 60 * 1024 * 1024   # 풀어 쓰는 크기 상한(그림 포함) - 압축 폭탄 막기
 MAX_ELS = 400
@@ -134,7 +135,8 @@ XLS_MAX = 40 * 1024 * 1024
 
 
 def xls_formulas(data):
-    """Excel 이 복사할 때 올리는 XML Spreadsheet → {"formulas": [[행, 열, "=R1C1 수식"], …], "rows": n, "cols": n}.
+    """Excel 이 복사할 때 올리는 XML Spreadsheet → {"formulas": [[행, 열, "=R1C1 수식"], …], "texts": [[행, 열, 글], …], "rows": n, "cols": n}.
+    texts = Excel 이 글로 가진 칸(ss:Type="String") - HTML 에는 글 칸 표시가 없을 때가 많아 '2026-03-27' · '1' 같은 글 칸이 날짜 · 숫자로 바뀌는 것을 막는다.
     행·열은 복사한 범위의 왼쪽 위 기준 0부터(ss:Index · MergeAcross 를 따라 센다). 수식은 R1C1 그대로 - 붙일 자리를 아는 화면이 A1 로 바꾼다.
     HTML 에는 수식이 없어(계산값만) 이 형식에서 수식만 가져온다. DOCTYPE · ENTITY 는 거절."""
     if not data or len(data) > XLS_MAX:
@@ -148,7 +150,7 @@ def xls_formulas(data):
     tb = ws.find(q("Table")) if ws is not None else None
     if tb is None:
         raise ValueError("표 없음")
-    out, r, maxc = [], -1, 0
+    out, texts, r, maxc = [], [], -1, 0
     for row in tb.findall(q("Row")):
         ri = row.get(q("Index"))
         r = int(ri) - 1 if ri and ri.isdigit() else r + 1
@@ -159,13 +161,18 @@ def xls_formulas(data):
             f = cell.get(q("Formula"))
             if f and f.startswith("=") and len(f) < 8192:
                 out.append([r, c, f])
+            d = cell.find(q("Data"))
+            if not f and d is not None and d.get(q("Type")) == "String" and len(texts) < 100000:
+                t = "".join(d.itertext())
+                if t.strip() and len(t) < 8192:
+                    texts.append([r, c, t])
             span = cell.get(q("MergeAcross"))
             last = c + (int(span) if span and span.isdigit() else 0)
             maxc = max(maxc, last + 1)
             c = last
         if len(out) > 100000:
             raise ValueError("수식이 너무 많다")
-    return {"formulas": out, "rows": r + 1, "cols": maxc}
+    return {"formulas": out, "texts": texts, "rows": r + 1, "cols": maxc}
 
 
 def clipboard_read(tries=12, extra=()):
@@ -842,6 +849,228 @@ def _table(node, xf, ctx):
     return {"type": "table-obj", "x": b["x"], "y": b["y"], "w": b["w"], "h": b["h"], "cols": [{"w": max(1, round(w / PX))} for w in cols], "rows": rows, "style": style}
 
 
+# ---------------------------------------------------------------- 차트
+CHART_PLOTS = {"barChart": "bar", "bar3DChart": "bar", "lineChart": "line", "line3DChart": "line", "areaChart": "area", "area3DChart": "area",
+               "pieChart": "pie", "pie3DChart": "pie", "ofPieChart": "pie", "doughnutChart": "doughnut"}   # 덱 차트로 옮길 수 있는 종류(3차원은 평면으로) - 분산형 · 방사형 · 거품형 · 주식형 · 표면형은 뺀다
+CHART_BAR = {("col", "clustered"): "column", ("col", "standard"): "column", ("col", "stacked"): "stackedColumn", ("col", "percentStacked"): "stackedColumn100",
+             ("bar", "clustered"): "bar", ("bar", "standard"): "bar", ("bar", "stacked"): "stackedBar", ("bar", "percentStacked"): "stackedBar100"}
+MAX_CHART_PTS, MAX_CHART_SER = 400, 40
+ON = ("1", "true")
+
+
+def _cv(node, name):
+    """c:<name val="…"/> 의 val(없으면 None)."""
+    x = node.find(f"{C}{name}") if node is not None else None
+    return x.get("val") if x is not None else None
+
+
+def _chart_pts(ref):
+    """c:tx · c:cat · c:val 에 저장된 값(strCache · numCache · strLit · numLit · 여러 단계 범주는 첫 단계) → (점 수, {번호: 글})."""
+    if ref is None:
+        return 0, {}
+    cache = count = None
+    for path in (f"{C}strRef/{C}strCache", f"{C}numRef/{C}numCache", f"{C}strLit", f"{C}numLit", f"{C}multiLvlStrRef/{C}multiLvlStrCache"):
+        cache = ref.find(path)
+        if cache is not None:
+            count = _i(_cv(cache, "ptCount"))
+            if path.endswith("multiLvlStrCache"):
+                cache = cache.find(f"{C}lvl")
+            break
+    if cache is None:
+        return 0, {}
+    pts = {}
+    for pt in cache.findall(f"{C}pt"):
+        i, v = _i(pt.get("idx"), -1), pt.find(f"{C}v")
+        if 0 <= i < MAX_CHART_PTS and v is not None and v.text is not None:
+            pts[i] = v.text
+    return min(MAX_CHART_PTS, max(count or 0, max(pts) + 1 if pts else 0)), pts
+
+
+def _chart_num(t):
+    try:
+        v = float(t)
+    except (TypeError, ValueError):
+        return None
+    if v != v or v in (float("inf"), float("-inf")):
+        return None
+    return int(v) if v == int(v) and abs(v) < 1e15 else v
+
+
+def _chart_text(node):
+    """제목(c:title) 안의 글 - 직접 적은 글(c:tx/c:rich)만. 없으면 ""."""
+    tx = node.find(f"{C}tx") if node is not None else None
+    if tx is None:
+        return ""
+    return str("".join(t.text or "" for t in tx.iter(f"{A}t")).strip())[:200]
+
+
+def _chart_color(sppr, th, line=False):
+    src = (sppr.find(f"{A}ln") if line else sppr) if sppr is not None else None
+    sf = src.find(f"{A}solidFill") if src is not None else None
+    c = th.color(_color_child(sf)) if sf is not None else None
+    return c[0] if c else ""
+
+
+def _chart_size(node):
+    """c:txPr 의 기본 글자 크기(pt) 또는 None."""
+    tp = node.find(f"{C}txPr") if node is not None else None
+    for d in (tp.iter(f"{A}defRPr") if tp is not None else ()):
+        if _i(d.get("sz")) > 0:
+            return _i(d.get("sz")) / 100
+    return None
+
+
+def _chart(node, xf, ctx):
+    """graphicFrame 안 c:chart(차트 부품을 가리키는 관계) → chart 요소(export_pptx.do_chart 의 반대).
+    값은 차트 부품에 저장된 것(c:strCache · c:numCache)을 쓴다 - 내장 워크북은 열지 않는다(연결이 끊긴 차트도 보이는 그대로 옮겨진다).
+    종류: 막대(세로 · 가로 · 누적 · 100%) · 선 · 영역 · 원 · 도넛 · 세로 막대 + 선(콤보 - 선의 축이 다르면 보조 축). 그 밖(분산형 · 방사형 …)은 뺀다(skipped → 화면은 그림으로).
+    같이 옮기는 것: 제목 · 범례 자리 · 값 표시 · 계열 색(원형은 조각 색) · 눈금선 · 축 제목 · 숫자 형식 · 축 최댓값 · 글자 크기."""
+    b = _box(node.find(f"{A}xfrm"), xf)
+    ref = node.find(f"{A}graphic/{A}graphicData/{C}chart")
+    data = ctx.blob(ref.get(f"{R}id"))[0] if ref is not None else None
+    root = None
+    if b and data:
+        try:
+            root = _xml(data)
+        except ValueError:
+            root = None
+    chart = root.find(f"{C}chart") if root is not None else None
+    pa = chart.find(f"{C}plotArea") if chart is not None else None
+    if pa is None:
+        ctx.skipped.append("차트")
+        return None
+    plots, odd = [], []
+    for ch in pa:
+        name = ch.tag.replace(C, "")
+        if name in CHART_PLOTS:
+            plots.append((CHART_PLOTS[name], ch))
+        elif name.endswith("Chart"):
+            odd.append(name)
+    if not plots:
+        ctx.skipped.append("차트(옮길 수 없는 종류)")
+        return None
+    bars, lines = [p for k, p in plots if k == "bar"], [p for k, p in plots if k == "line"]
+    base = plots[0][0]
+    combo = bool(bars and lines)
+    use = bars + lines if combo else [p for k, p in plots if k == base]
+    if combo:
+        kind = "combo"
+    elif base == "bar":
+        kind = CHART_BAR.get((_cv(use[0], "barDir") or "col", _cv(use[0], "grouping") or "clustered"), "column")
+    else:
+        kind = base
+    found = []
+    for p in use:
+        for s in p.findall(f"{C}ser"):
+            found.append((_i(_cv(s, "order"), len(found)), len(found), s, p))
+    found.sort(key=lambda t: t[:2])
+    if len(use) < len(plots) or odd or len(found) > MAX_CHART_SER:
+        ctx.skipped.append("차트의 일부 계열")
+    found = found[:MAX_CHART_SER]
+    rows, cat_pts, n = [], {}, 0
+    for _, _, s, p in found:
+        tx = s.find(f"{C}tx")
+        name = _chart_pts(tx)[1].get(0) if tx is not None else None
+        if name is None and tx is not None and tx.find(f"{C}v") is not None:
+            name = tx.find(f"{C}v").text
+        cnt, vals = _chart_pts(s.find(f"{C}val"))
+        ccnt, cats = _chart_pts(s.find(f"{C}cat"))
+        if cats and not cat_pts:
+            cat_pts = cats
+        n = max(n, cnt, ccnt)
+        rows.append((str(str(name or "").strip())[:120], vals, s, p))
+    if not rows or not n:
+        ctx.skipped.append("차트(데이터 없음)")
+        return None
+    pie = kind in ("pie", "doughnut")
+    el = {"type": "chart", "chart": kind, "x": b["x"], "y": b["y"], "w": max(b["w"], 40), "h": max(b["h"], 40),
+          "categories": [str(str(cat_pts.get(k, "" if cat_pts else k + 1)))[:120] for k in range(n)],
+          "series": [{"name": nm or f"계열 {i + 1}", "values": [_chart_num(v.get(k)) for k in range(n)]} for i, (nm, v, _, _) in enumerate(rows)]}
+    th = ctx.th
+    if pie:
+        dp = {_i(_cv(d, "idx"), -1): _chart_color(d.find(f"{C}spPr"), th) for d in rows[0][2].findall(f"{C}dPt")}
+        cols = [dp.get(k, "") for k in range(n)]
+    else:
+        cols = []
+        for _, _, s, p in rows:
+            is_line = any(p is x for x in lines)
+            sp = s.find(f"{C}spPr")
+            cols.append(_chart_color(sp, th, True) if is_line else _chart_color(sp, th))
+    while cols and not cols[-1]:
+        cols.pop()
+    if cols:
+        el["colors"] = cols
+    if combo:
+        el["lineSeries"] = [i for i, r in enumerate(rows) if any(r[3] is x for x in lines)]
+        ax = lambda p: sorted(a.get("val") or "" for a in p.findall(f"{C}axId"))  # noqa: E731
+        if ax(lines[0]) != ax(bars[0]):
+            el["secondaryAxis"] = True
+    title = chart.find(f"{C}title")
+    if title is not None:
+        t = _chart_text(title)
+        if not t and _cv(chart, "autoTitleDeleted") not in ON and len(rows) == 1:   # 글을 적지 않은 제목 = PowerPoint 는 계열 이름을 보인다(계열이 하나일 때)
+            t = el["series"][0]["name"]
+        if t:
+            el["title"] = t
+    lg = chart.find(f"{C}legend")
+    el["legend"] = "none" if lg is None else "right" if (_cv(lg, "legendPos") or "r") in ("r", "tr", "l") else "bottom"   # legendPos 가 없으면 오른쪽(규격 기본값)
+    for d in [x for p in use for x in p.iter(f"{C}dLbls")]:
+        if _cv(d, "delete") not in ON and (_cv(d, "showVal") in ON or _cv(d, "showPercent") in ON):
+            el["labels"] = True
+            break
+    size = _chart_size(root)
+    cat_ax = next((a for t in ("catAx", "dateAx") for a in pa.findall(f"{C}{t}")), None)
+    if size is None and _chart_size(cat_ax):
+        size = _chart_size(cat_ax) / 0.9   # 내보내기 규칙: 범주 눈금 = 차트 글자 × 0.9
+    if size is None and _chart_size(lg):
+        size = _chart_size(lg) / 0.9
+    if size:
+        el["size"] = max(8, min(40, round(size / 0.75, 1)))
+    if not pie:
+        ids = lambda p: {a.get("val") for a in p.findall(f"{C}axId")}  # noqa: E731
+        vals = pa.findall(f"{C}valAx")
+        own = lambda p: next((a for a in vals if _cv(a, "axId") in ids(p)), None)  # noqa: E731
+        prim = own(use[0]) if own(use[0]) is not None else (vals[0] if vals else None)
+
+        def auto_max(idx):
+            """그 축의 계열들로 내보내기가 스스로 잡는 최댓값(export_pptx._chart_axis 와 같은 규칙) - 이것과 같은 최댓값은 '고정'으로 옮기지 않는다(데이터를 고치면 다시 맞춰지게)."""
+            vs = [[v for v in el["series"][i]["values"]] for i in idx]
+            if kind in ("stackedColumn", "stackedBar"):
+                flat = [sum(max(0.0, r[k] or 0.0) for r in vs) for k in range(n)]
+            else:
+                flat = [v for r in vs for v in r if v is not None]
+            hi, lo = max(flat + [0]), min(flat + [0])
+            span = max(hi - lo, 1e-9)
+            p = 10 ** math.floor(math.log10(span / 5))
+            step = next((k * p for k in (1, 2, 5, 10) if span / (k * p) <= 5.5), 10 * p)
+            return math.ceil(hi / step) * step
+
+        def axis(a, suffix, idx):
+            if a is None:
+                return
+            nf = a.find(f"{C}numFmt")
+            code = (nf.get("formatCode") or "") if nf is not None else ""
+            if code and code != "General":
+                el["numFmt" + suffix] = code[:60]
+            t = _chart_text(a.find(f"{C}title"))
+            if t:
+                el["axisTitle" + suffix] = t
+            mx = _chart_num(_cv(a.find(f"{C}scaling"), "max"))
+            if mx and idx and abs(mx - auto_max(idx)) > 1e-9 * max(1.0, abs(mx)):
+                el["axisMax" + suffix] = mx
+        line_idx = el.get("lineSeries") or []
+        axis(prim, "", [i for i in range(len(rows)) if not (el.get("secondaryAxis") and i in line_idx)])
+        if prim is not None and prim.find(f"{C}majorGridlines") is None:
+            el["grid"] = False
+        if el.get("secondaryAxis"):
+            sec = own(lines[0])
+            if sec is not None and sec is not prim:
+                axis(sec, "2", line_idx)
+        t = _chart_text(cat_ax.find(f"{C}title")) if cat_ax is not None else ""
+        if t:
+            el["catTitle"] = t
+    return el
+
 def _walk(parent, xf, ctx, out, depth=0):
     for node in parent:
         tag = node.tag.replace(A, "")
@@ -863,8 +1092,13 @@ def _walk(parent, xf, ctx, out, depth=0):
                 if el is not None and depth:   # 표는 묶음에 넣지 않는다 - 바깥으로
                     ctx.tables.append(el)
                     el = None
+            elif uri.endswith("/chart"):
+                el = _chart(node, xf, ctx)
+                if el is not None and depth:   # 차트도 묶음에 넣지 않는다(덱 묶음에 차트는 못 들어간다) - 바깥으로
+                    ctx.tables.append(el)
+                    el = None
             else:
-                ctx.skipped.append("차트" if "chart" in (uri or "") else "개체")
+                ctx.skipped.append("개체")
         elif tag == "grpSp":
             gpr = node.find(f"{A}grpSpPr")
             gx = gpr.find(f"{A}xfrm") if gpr is not None else None

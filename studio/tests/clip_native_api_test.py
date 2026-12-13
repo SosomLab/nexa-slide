@@ -337,7 +337,9 @@ def success_path_user_notice_only():
     m = marker()
     put_cf_html(f'<div data-nexa-clip="{m}"><p>차트</p></div>')
     s, j, _ = post("/api/clip-native", body(marker=m, els=[EL_CHART]))
-    check("★ 차트만(표식 있음) → 200 {ok:false, reason:type}(off 없음)", s == 200 and j.get("ok") is False and j.get("reason") == "type" and not j.get("off"), (s, j))
+    check("★ 차트만(표식 있음) → 도형 형식으로 실린다(차트 부품 + 내장 워크북)", s == 200 and j.get("ok") is True and j.get("format") == FORMAT_SHAPES, (s, j))
+    s, j, _ = post("/api/clip-native", body(marker=m, els=[{"id": "C0", "type": "chart", "x": 0, "y": 0, "w": 100, "h": 100}]))
+    check("★ 데이터 없는 차트만(표식 있음) → 200 {ok:false, reason:type}(off 없음)", s == 200 and j.get("ok") is False and j.get("reason") == "type" and not j.get("off"), (s, j))
     s, j, _ = post("/api/clip-native", body(marker=marker()))
     check("★ 같은 클립보드에 다른 표식 → gone", gone(s, j), (s, j))
 

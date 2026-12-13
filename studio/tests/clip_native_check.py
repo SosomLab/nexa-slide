@@ -96,11 +96,11 @@ else:
         pics = [n for n in z.namelist() if n.startswith("clipboard/media/")]
         t("그림 - 부품(clipboard/media) + 관계(rId2 ~) + 내용 유형 · r:embed 가 그 관계를 가리킴", len(pics) == 1 and 'Id="rId2"' in rl and "relationships/image" in rl and "../media/" + pics[0].rsplit("/", 1)[-1] in rl
           and 'r:embed="rId2"' in dr and 'Extension="png"' in z.read("[Content_Types].xml").decode("utf-8"), [pics, rl[-200:]])
-        t("차트는 옮기지 않는다(다른 요소는 그대로)", "c1 chart" not in dr and "chart" not in dr.lower().replace("flowchart", ""))
+        t("데이터 없는 차트는 뺀다(다른 요소는 그대로)", "c1 chart" not in dr and "chart" not in dr.lower().replace("flowchart", ""))
         t("링크 · 남의 관계 없음", "hlinkClick" not in dr and dr.count("r:embed") == 1 and "r:id" not in dr)
 
     code, res, _ = call({"els": [{"id": "c1", "type": "chart", "x": 0, "y": 0, "w": 10, "h": 10}], "n": 1}, "--out", "@out")
-    t("옮길 것이 없으면 거절(type)", code != 0 and res.get("ok") is False and res.get("why") == "type", res)
+    t("옮길 것이 없으면 거절(type) - 데이터 없는 차트뿐", code != 0 and res.get("ok") is False and res.get("why") == "type", res)
     # 표식이 클립보드의 HTML 에 없으면 쓰지 않는다 - 아무도 복사한 적 없는 표식이라 늘 gone(Windows) · 다른 OS 는 platform. 클립보드는 읽기만 한다
     code, res, _ = call({"els": [EL], "n": 1, "marker": 'data-nexa-clip="' + uuid.uuid4().hex + '"'})
     t("클립보드에 그 복사의 표식이 없으면 덧붙이지 않는다", code != 0 and res.get("ok") is False and res.get("why") in (("gone", "busy") if os.name == "nt" else ("platform",)), res)

@@ -55,7 +55,8 @@
         if (opt.maxRs) rs = Math.min(rs, opt.maxRs);
         if (opt.clip) rs = Math.min(rs, trs.length - r);
         for (let i = 0; i < rs; i++) for (let j = 0; j < cs; j++) (taken[r + i] = taken[r + i] || [])[c + j] = true;
-        cells.push({ td, r, c, rs, cs });
+        // 엑셀은 옆 칸으로 넘쳐 보이는 글을 colspan + mso-ignore:colspan 으로 적는다 - 병합이 아니다(자리만 차지하고 나머지 칸은 빈칸)
+        cells.push({ td, r, c, rs, cs: /mso-ignore\s*:\s*colspan/i.test(td.getAttribute("style") || "") ? 1 : cs });
         cols = Math.max(cols, c + cs); rows = Math.max(rows, r + rs);
         c += cs;
       }

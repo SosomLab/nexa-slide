@@ -1833,7 +1833,8 @@
   function copyRange(cut) {
     const sh = sheet(), g = S.sel, rows = [], cells = [];
     for (let r = g.r1; r <= g.r2; r++) { const line = [], cl = []; for (let c = g.c1; c <= g.c2; c++) { const k = key(r, c); line.push(tsvField(display(effCell(sh.cells[k])))); cl.push(sh.cells[k] == null ? null : clone(sh.cells[k])); } rows.push(line.join("\t")); cells.push(cl); }
-    S.clip = { tsv: rows.join("\r\n"), cells, g: { ...g }, ti: sh.id, show: true, cut: !!cut };
+    const inG = (m) => m.r1 >= g.r1 && m.r2 <= g.r2 && m.c1 >= g.c1 && m.c2 <= g.c2;  // 범위에 다 들어온 병합만(붙일 때 같은 자리에 다시 합친다)
+    S.clip = { tsv: rows.join("\r\n"), cells, g: { ...g }, ti: sh.id, show: true, cut: !!cut, merges: merges(sh).filter(inG).map((m) => ({ r1: m.r1 - g.r1, c1: m.c1 - g.c1, r2: m.r2 - g.r1, c2: m.c2 - g.c1 })) };
     renderSel();
     return S.clip.tsv;
   }
@@ -1907,7 +1908,7 @@
     let s = String(v || "").trim(); if (!s) return null;
     if (/^(["']).*\1$/.test(s)) s = s.slice(1, -1);
     s = s.replace(/\\0022/gi, "\"").replace(/\\(.)/g, "$1").trim();
-    const named = { general: null, standard: null, "general number": null, fixed: "0.00", percent: "0.00%", scientific: "0.00E+00", "short date": "yyyy-mm-dd", "medium date": "dd-mmm-yy", "long date": "yyyy-mm-dd", "short time": "h:mm", "medium time": "h:mm AM/PM", "long time": "h:mm:ss" };
+    const named = { general: null, standard: "#,##0.00", "general number": null, fixed: "0.00", percent: "0.00%", scientific: "0.00E+00", "short date": "yyyy-mm-dd", "medium date": "dd-mmm-yy", "long date": "yyyy-mm-dd", "short time": "h:mm", "medium time": "h:mm AM/PM", "long time": "h:mm:ss" };  // Standard = 엑셀 기본 제공 형식 4(천 단위 쉼표 · 소수 둘째 자리)
     if (Object.prototype.hasOwnProperty.call(named, s.toLowerCase())) return named[s.toLowerCase()];
     return s;
   }
@@ -1924,7 +1925,7 @@
     const doc = new DOMParser().parseFromString(html, "text/html"), tb = doc.querySelector("table"); if (!tb) return null;
     const rules = {};
     for (const st of doc.querySelectorAll("style")) for (const m of st.textContent.matchAll(/\.([\w-]+)\s*\{([^}]*)\}/g)) rules[m[1]] = (rules[m[1]] || "") + ";" + m[2];
-    const toHex = (v) => { v = String(v || "").trim(); if (/^#[0-9a-f]{6}$/i.test(v)) return v.toUpperCase(); if (/^#[0-9a-f]{3}$/i.test(v)) return ("#" + v.slice(1).split("").map((x) => x + x).join("")).toUpperCase(); const m = /rgb\((\d+),\s*(\d+),\s*(\d+)\)/i.exec(v); return m ? "#" + [m[1], m[2], m[3]].map((x) => (+x).toString(16).padStart(2, "0")).join("").toUpperCase() : null; };
+    const toHex = (v) => { v = String(v || "").trim(); if (/^#[0-9a-f]{6}$/i.test(v)) return v.toUpperCase(); if (/^#[0-9a-f]{3}$/i.test(v)) return ("#" + v.slice(1).split("").map((x) => x + x).join("")).toUpperCase(); const m = /rgb\((\d+),\s*(\d+),\s*(\d+)\)/i.exec(v); if (m) return "#" + [m[1], m[2], m[3]].map((x) => (+x).toString(16).padStart(2, "0")).join("").toUpperCase(); return /^[a-z]+$/i.test(v) && window.NexaClip && NexaClip.cssColor ? NexaClip.cssColor(v) : null; };  // 이름으로 적은 색(white · red … - 엑셀은 기본 색을 이름으로 적는다)은 공용 표로
     const styleOf2 = (td) => {
       const css = [...td.classList].map((c) => rules[c] || "").join(";") + ";" + (td.getAttribute("style") || ""), get = (k) => { let v = null; for (const m of css.matchAll(new RegExp(`(?:^|;)\\s*${k}\\s*:\\s*([^;]+)`, "gi"))) v = m[1].trim(); return v; };
       const o = {};
@@ -1953,9 +1954,26 @@
       return o;
     };
     const lay = NexaTable.layout(tb), grid = Array.from({ length: lay.rows }, () => []);  // 칸 자리 = 공용(nexa-table.js)
+    // 칸의 글 - 줄바꿈은 <br>(칸 안 Alt+Enter) 과 문단 경계에서만. HTML 원문의 줄바꿈 · 들여쓰기는 빈칸 하나다(엑셀은 긴 글과 <br> 뒤를 원문에서 줄을 나눠 들여 적는다 -
+    // 그대로 읽으면 Enter 를 친 것처럼 줄이 갈리고 둘째 줄부터 앞에 빈칸이 붙는다). 줄 앞뒤의 빈칸은 떼고, 띄어쓰기를 지키는 &nbsp;(mso-spacerun)는 남긴다
+    const cellText = (td) => {
+      let s = "";
+      const walk = (n) => {
+        for (const k of n.childNodes) {
+          if (k.nodeType === 3) { s += k.nodeValue.replace(/[ \t\r\n\f]+/g, " "); continue; }
+          if (k.nodeType !== 1) continue;
+          const tag = k.nodeName.toLowerCase(); if (tag === "br") { s += "\n"; continue; }
+          const block = /^(p|div|li|h[1-6])$/.test(tag); if (block && s && !s.endsWith("\n")) s += "\n";
+          walk(k);
+          if (block && !s.endsWith("\n")) s += "\n";
+        }
+      };
+      walk(td);
+      return s.replace(/ *\n */g, "\n").replace(/^[ \n]+|[ \n]+$/g, "");
+    };
     for (const { td, r, c, rs, cs } of lay.cells) {
       for (let i = 0; i < rs; i++) for (let j = 0; j < cs; j++) if (i || j) grid[r + i][c + j] = { text: "", style: {} };
-      const text = [...td.childNodes].map((n) => (n.nodeName === "BR" ? "\n" : n.textContent)).join("").replace(/\u00a0/g, " ").replace(/\n$/, "");
+      const text = cellText(td).replace(/\u00a0/g, " ").replace(/\n$/, "");
       const st = styleOf2(td), xn = td.getAttribute("x:num");
       const num = xn != null && xn.trim() !== "" && isFinite(+xn) ? +xn : null;  // 엑셀이 준 숫자 원값(표시 글 1,234 · 12% · 날짜 대신)
       grid[r][c] = { text: text.trim() === "" ? "" : text, style: st, span: rs > 1 || cs > 1 ? [rs, cs] : null, ...(num != null && !st._text ? { num } : {}), ...(st._text ? { asText: true } : {}) };
@@ -1978,12 +1996,15 @@
   /** HTML 표 붙여넣기 - 값은 입력처럼(숫자·날짜 알아봄), 서식은 칸에 · 병합은 병합으로. fx = 엑셀 수식({formulas: [[행, 열, R1C1]]} - NexaClip.xlFormulas) · at0 = 붙일 자리(기다리는 사이 선택이 바뀌어도) */
   function pasteHtml(grid, fx, at0) {
     const sh = sheet(), at = at0 || { r: S.sel.r1, c: S.sel.c1 }, h = grid.length, w = grid[0].length, target = { r1: at.r, c1: at.c, r2: at.r + h - 1, c2: at.c + w - 1 };
+    // 엑셀이 글로 가진 칸(XML Spreadsheet 의 ss:Type="String") - 글이 같을 때만 글로 넣는다('2026-03-27' · '1' 이 날짜 · 숫자로 바뀌지 않게)
+    const xlText = new Map(); if (fx && Array.isArray(fx.texts)) for (const [tr, tc, t] of fx.texts) if (typeof t === "string") xlText.set(tr + "," + tc, t.replace(/\r\n?/g, "\n"));
     mutate(() => {
       const newMerges = [];
       for (let i = 0; i < h; i++) for (let j = 0; j < w; j++) {
         const cell = grid[i][j], k = key(at.r + i, at.c + j);
         if (grid.excel) { const o0 = { ...cellObj(sh, k) }; delete o0.fmt; putCell(sh, k, o0); }  // 엑셀에서 온 표 = 표시 형식도 원본으로(없으면 일반)
-        if (cell.asText && cell.text !== "") { const o0 = { ...cellObj(sh, k) }; delete o0.f; delete o0.v; delete o0.sp; o0.v = cell.text; putCell(sh, k, o0); }
+        const xs = xlText.get(i + "," + j), sq = (x) => x.replace(/\s+/g, " ").trim(), xl = xs != null && cell.num == null && cell.text !== "" && sq(cell.text) === sq(xs);  // 엑셀 원래 글(줄 끝 빈칸 · 줄바꿈 그대로)
+        if ((cell.asText || xl) && cell.text !== "") { const o0 = { ...cellObj(sh, k) }; delete o0.f; delete o0.v; delete o0.sp; o0.v = xl ? xs : cell.text; putCell(sh, k, o0); }
         else if (cell.num != null) { const o0 = { ...cellObj(sh, k) }; delete o0.f; delete o0.sp; o0.v = cell.num; putCell(sh, k, o0); }
         else setInput(sh, k, cell.text);
         const o = { ...cellObj(sh, k) };
@@ -2032,6 +2053,12 @@
           const t = (grid[sr] || [])[scc]; setInput(sh, k, t == null ? "" : t);
         }
       });
+      if (clip && !fill && clip.merges && clip.merges.length) {  // 복사한 범위의 병합을 붙인 자리에 다시(붙인 자리에 걸친 옛 병합은 지운다 - 밖에서 온 표와 같다). 잘라내기면 원래 자리의 병합은 없앤다
+        const hit = (g2) => (m) => !(m.r2 < g2.r1 || m.r1 > g2.r2 || m.c2 < g2.c1 || m.c1 > g2.c2), src = clip.cut ? S.deck.sheets.find((s) => s.id === clip.ti) : null;
+        if (src && src !== sh) { const left = merges(src).filter((m) => !hit(clip.g)(m)).map(rangeName); if (left.length) src.merges = left; else delete src.merges; }
+        const keep = merges(sh).filter((m) => !hit(target)(m) && !(src === sh && hit(clip.g)(m))).map(rangeName);
+        sh.merges = [...keep, ...clip.merges.map((m) => rangeName({ r1: at.r + m.r1, c1: at.c + m.c1, r2: at.r + m.r2, c2: at.c + m.c2 }))];
+      }
       growSize(sh, target.r2, target.c2);
       if (clip && clip.cut) S.clip = null;
       S.sel = target; S.cur = { r: target.r1, c: target.c1 }; S.anchor = { ...S.cur };
