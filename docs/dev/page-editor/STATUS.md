@@ -5,6 +5,8 @@
 
 ## 다음 세션 시작점
 
+**0.25.214(2026-12-13 밤)** = 페이지 표 → Word 서식(61d9af8 · DP-P90 · PG-141) + 페이지 표 → 슬라이드 표 전체 글자색 결함 수정(addTableObj). 검증: 새 시나리오 pgword_ui · office_live W6(실물 대기 - 개발 세션) · office_live_clip_check PASS · clipcells_pg · clipword_ui · clipx · pagetblmerge · verify quick 20261213-235651 PASS 44/44. **main 병합 보류** - pageui ㉖ 칸 안 줄바꿈이 HTML 에서 `<p>` 여러 개(전에는 `<br style=mso-data-placement:same-cell>` - d91c8fb Excel 한 칸) → 개발 세션 판단 대기. 헤드리스 진짜 붙여넣기로 async 쓰기 html 에 bgcolor · mso-fareast 가 남는 것 확인.
+
 **0.25.213(2026-12-13 밤)** = PG-136 P4 PowerPoint → 슬라이드 자리(쪽 안이면 제자리 · DP-P88) · P3 표가 그림으로 붙을 때 알림 + mc:AlternateContent 읽기(DP-P89). 검증: verify quick 20261213-225824 = 5단계 PASS · 44/44 · clippaste_ui(④c · ④d 새로) · clippaste_ps · clipnative_ui 통과 · clip_paste_check PASS. 남은 PG-136: E6(실물 확인 대기) · P3 표 되살리기(실물 형식 목록 확인 대기) - 개발 세션이 Office 실물로(E6 형식별 붙여넣기 · P3 형식 목록 · P1/P4 재확인).
 
 **0.25.212(2026-12-13 밤)** = 시트 실행 취소 · 다시 실행 단추를 머리줄에서 도구줄 맨 앞으로(177454d · 사용자 지시). 검증: 새 시나리오 sheetundo_ui · 갈무리 out/status/shots/sheet-undo.png · verify quick 20261213-224634 = 5단계 PASS · 44/44 · 시트 #undoBtn 쓰는 시나리오 10개 통과.
