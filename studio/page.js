@@ -3009,6 +3009,23 @@
       const b = blocks().find((x) => x.id === host.dataset.id); if (!b || !b.runs) return;
       ed.select({ id: b.id, off: 0 }, { id: b.id, off: b.runs.reduce((a, r) => a + (r.t || "").length, 0) });
     });
+    // 종이의 빈 자리(마지막 문단 아래 · 옆 여백)를 누르면 가장 가까운 문단에 커서를 놓는다(Word 와 같다). 그대로 두면 초점이 본문을 떠나 글 입력 · 붙여넣기(Ctrl+V)가 먹지 않는다.
+    // 문단과 같은 높이(옆 여백)면 그 줄의 가까운 끝, 위면 문단 처음, 아래면 문단 끝. 개체 · 표 가장자리 · 창이 먼저 받은 누름(defaultPrevented)은 건드리지 않는다
+    $("#paper").addEventListener("mousedown", (e) => {
+      if (e.button !== 0 || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.target !== e.currentTarget) return;
+      const paras = [...$("#ed").children].filter((el) => el.dataset.id).map((el) => ({ el, r: el.getBoundingClientRect() })).filter((x) => x.r.height > 0);  // 가장 가까운 것이 표 · 그림이면 그대로 둔다(표 옆 여백 = 행 고르기)
+      if (!paras.length) return;
+      const y = e.clientY, dist = (x) => (y < x.r.top ? x.r.top - y : y > x.r.bottom ? y - x.r.bottom : 0);
+      let best = paras[0]; for (const x of paras) if (dist(x) <= dist(best)) best = x;  // 같은 거리면 뒤의 것
+      const b = blocks().find((q) => q.id === best.el.dataset.id); if (!b || !T.isText(b)) return;
+      e.preventDefault();
+      if (S.csel) { clearCellRange(); renderProps(true); }
+      cur = ed; ed.focus();
+      const inside = y >= best.r.top && y <= best.r.bottom, cx = Math.max(best.r.left + 1, Math.min(best.r.right - 1, e.clientX)), cy = Math.max(best.r.top + 1, Math.min(best.r.bottom - 1, y));
+      const rg = inside && document.caretRangeFromPoint ? document.caretRangeFromPoint(cx, cy) : null;
+      if (rg && best.el.contains(rg.startContainer)) { const s = getSelection(); s.removeAllRanges(); s.addRange(rg); }
+      else ed.select({ id: b.id, off: y < best.r.top ? 0 : T.length(b.runs) });
+    });
     bindTools(); bindObjects(); bindShapeProps(); bindRotate(); bindTableEdges(); bindTableClipboard(); decorateAll(); updTools();
     $("#inImage").onchange = async (e) => { const f = e.target.files[0]; e.target.value = ""; await insertImage(f); };
     // 그림·쪽 나누기 고르기 - 누르면 고르고(Del·Backspace 로 지움), 그림은 오른쪽 클릭으로 크기·정렬

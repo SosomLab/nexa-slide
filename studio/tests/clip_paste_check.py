@@ -4,7 +4,7 @@
 클립보드에는 쓰지 않는다(clipboard_read 는 읽기만) · PowerPoint 를 띄우지 않는다. 실제 PowerPoint 에서 복사한 것을 붙이는 확인은 사람이 한다.
 실행: python studio/tests/clip_paste_check.py
 """
-import hashlib, io, json, os, subprocess, sys, zipfile
+import hashlib, io, json, os, re, subprocess, sys, zipfile
 from pathlib import Path
 
 TESTS = Path(__file__).resolve().parent
@@ -139,11 +139,86 @@ else:
       and abs(t1.get("x", 0) - 96) < 1 and abs(t1.get("y", 0) - 96) < 1 and abs(t1.get("w", 0) - ELS[9]["w"]) < 1 and [c["w"] for c in t1.get("cols", [])] == [200, 400]
       and trows and trows[0]["cells"] == ["항목", "내용"] and trows[1]["cells"][0].get("fill") == "#C00000" and trows[2]["cells"][0].get("span") == [1, 2], [rt, t1])
 
-    # ---- 예제 덱 전수(차트 · 표 계획 빼고) - 변환이 터지지 않고 요소 수가 맞는가
+    # ---- 차트 - 차트 부품 + 내장 워크북을 싣고, 받을 때는 차트 부품에 저장된 값으로 되돌린다
+    CB = {"x": 100, "y": 80, "w": 600, "h": 360, "size": 14, "categories": ["1분기", "2분기", "3분기"],
+          "series": [{"name": "매출", "values": [10, 20.5, 30]}, {"name": "이익", "values": [3, None, 9]}]}
+    KINDS = ["column", "stackedColumn", "stackedColumn100", "bar", "stackedBar", "stackedBar100", "line", "area", "pie", "doughnut"]
+    CH = [dict(CB, id="c%d" % i, type="chart", chart=k) for i, k in enumerate(KINDS)]
+    CH.append(dict(CB, id="cc", type="chart", chart="combo", secondaryAxis=True, title="제목 A", labels=True, legend="right", numFmt="#,##0", axisTitle="값", catTitle="분기",
+                   colors=["#C00000", "#0F2540"], grid=False, axisMax=50))
+    rc, cdata = package(CH + [{"id": "r1", "type": "rect", "x": 10, "y": 10, "w": 50, "h": 50, "fill": "#C00000"}])
+    cz = zipfile.ZipFile(io.BytesIO(cdata)) if cdata else None
+    cn = set(cz.namelist()) if cz else set()
+    t("차트 꾸러미 - 차트 부품 · 그 관계 · 내장 워크북이 차트마다 · 내용 유형 · 도형 관계(chart)", rc.get("ok") and rc.get("format") == "Art::GVML ClipFormat"
+      and all(f"clipboard/charts/chart{k}.xml" in cn and f"clipboard/charts/_rels/chart{k}.xml.rels" in cn and f"clipboard/embeddings/Microsoft_Excel_Sheet{k}.xlsx" in cn for k in range(1, len(CH) + 1))
+      and cz.read("[Content_Types].xml").decode("utf-8").count("drawingml.chart+xml") == len(CH) and 'Extension="xlsx"' in cz.read("[Content_Types].xml").decode("utf-8")
+      and cz.read("clipboard/drawings/_rels/drawing1.xml.rels").decode("utf-8").count("relationships/chart") == len(CH)
+      and 'r:id="rId1"' in cz.read("clipboard/charts/chart1.xml").decode("utf-8") and cz.read("clipboard/embeddings/Microsoft_Excel_Sheet1.xlsx")[:2] == b"PK", [rc, sorted(cn)[:6]])
+    cr = clip_paste.convert(cdata) if cdata else {"els": [], "skipped": ["없음"]}
+    cc = [e for e in cr["els"] if e.get("type") == "chart"]
+    t("차트 왕복 - 종류 %d가지 · 자리 · 범주 · 계열 값(빈 칸은 빈 칸) · 건너뛴 것 없음" % len(CH), [e.get("chart") for e in cc] == KINDS + ["combo"] and not cr["skipped"] and len(cr["els"]) == len(CH) + 1
+      and all((e["x"], e["y"], e["w"], e["h"]) == (100, 80, 600, 360) and e["categories"] == CB["categories"] and e["series"][0] == CB["series"][0] for e in cc)
+      and all(e["series"] == CB["series"] for e in cc if e["chart"] not in ("pie", "doughnut")), [(e.get("chart"), e.get("series")) for e in cc][:3] + cr["skipped"])
+    co = cc[-1] if cc else {}
+    t("차트 왕복 - 콤보(선 계열 · 보조 축) · 제목 · 범례 자리 · 값 표시 · 색 · 숫자 형식 · 축 제목 · 눈금선 끔 · 고정한 축 최댓값", co.get("lineSeries") == [1] and co.get("secondaryAxis") is True and co.get("title") == "제목 A"
+      and co.get("legend") == "right" and co.get("labels") is True and co.get("colors") == ["#C00000", "#0F2540"] and co.get("numFmt") == "#,##0" and co.get("axisTitle") == "값" and co.get("catTitle") == "분기"
+      and co.get("grid") is False and co.get("axisMax") == 50, co)
+    t("차트 왕복 - 기본값: 범례 아래 · 글자 크기 14 · 스스로 잡힌 축 최댓값은 고정으로 옮기지 않는다 · 원형은 조각 색", cc and cc[0].get("legend") == "bottom" and cc[0].get("size") == 14 and "axisMax" not in cc[0] and "title" not in cc[0]
+      and "labels" not in cc[0] and len(cc[8].get("colors") or []) == 3, [cc[0] if cc else None, cc[8].get("colors") if len(cc) > 8 else None])
+    r1, d1 = package([dict(CH[0], colors=["#A91F24", "#4C7A9E"])])
+    t("차트 하나만 복사해도 도형 형식으로 실린다", r1.get("ok") and r1.get("format") == "Art::GVML ClipFormat" and [e.get("type") for e in clip_paste.convert(d1)["els"]] == ["chart"], r1)
+
+    def rezip(data, name, fn):   # 꾸러미의 한 부품을 고쳐 다시 묶는다(PowerPoint 가 만드는 다른 꼴 흉내)
+        src, buf = zipfile.ZipFile(io.BytesIO(data)), io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+            for i in src.infolist():
+                z.writestr(i.filename, fn(src.read(i.filename)) if i.filename == name else src.read(i.filename))
+        return buf.getvalue()
+    if d1:
+        odd = clip_paste.convert(rezip(d1, "clipboard/charts/chart1.xml", lambda b: b.replace(b"barChart", b"scatterChart")))
+        t("옮길 수 없는 종류(분산형)는 뺀다 - 건너뛴 것에 적는다(화면은 그림으로 붙인다)", odd["els"] == [] and any("차트" in x for x in odd["skipped"]), odd)
+        gone = clip_paste.convert(rezip(d1, "clipboard/drawings/_rels/drawing1.xml.rels", lambda b: b.replace(b"../charts/chart1.xml", b"../charts/none.xml")))
+        t("차트 부품이 없으면 뺀다(터지지 않는다)", gone["els"] == [] and gone["skipped"] == ["차트"], gone)
+        nox = rezip(d1, "clipboard/embeddings/Microsoft_Excel_Sheet1.xlsx", lambda b: b"not a workbook")
+        t("내장 워크북은 열지 않는다 - 깨져 있어도 저장된 값으로 옮긴다", [e.get("series") for e in clip_paste.convert(nox)["els"]] == [CB["series"]])
+        sch = rezip(d1, "clipboard/charts/chart1.xml", lambda b: b.replace(b'<a:srgbClr val="A91F24"/>', b'<a:schemeClr val="accent2"><a:lumMod val="75000"/></a:schemeClr>', 1))
+        c1 = clip_paste.convert(sch)["els"][0].get("colors") or [""]
+        t("계열 색이 테마 색(schemeClr + lumMod)이면 꾸러미의 테마로 푼다", bool(re.fullmatch(r"#[0-9A-F]{6}", c1[0] or "")) and c1[0] != "#A91F24", c1)
+
+        # PowerPoint 가 쓰는 꼴의 차트 부품(clip_chart_xml.py - 규격대로 만든 표본)으로 바꿔 끼워 읽는다
+        import clip_chart_xml as CX
+        th = zipfile.ZipFile(io.BytesIO(d1)).read("clipboard/theme/theme1.xml").decode("utf-8")
+        acc = ["#" + re.search(r'<a:accent%d><a:srgbClr val="([0-9A-Fa-f]{6})"' % k, th).group(1).upper() for k in (1, 2, 3)]
+        swap = lambda xml: clip_paste.convert(rezip(d1, "clipboard/charts/chart1.xml", lambda b: xml.encode("utf-8")))  # noqa: E731
+        r = swap(CX.column())
+        e = r["els"][0] if r["els"] else {}
+        t("PowerPoint 꼴 - 세로 막대: 계열은 c:order 순 · 빈 값 · 테마 색(둘째는 lumMod 로 어둡게) · 제목(글 조각 이어서) · 범례 아래 · 값 표시 · 글자 크기(축 12pt → 17.7px)",
+          e.get("chart") == "column" and [s["name"] for s in e.get("series", [])] == ["첫째", "둘째", "셋째"] and e["series"][0]["values"] == [1.5, None, 3, 4] and e["series"][2]["values"] == [7, 8, 9, 10]
+          and e["categories"] == ["가 항목", "나 항목", "다 항목", "라 항목"] and e["colors"][0] == acc[0] and e["colors"][2] == acc[2] and e["colors"][1] != acc[1] and re.fullmatch(r"#[0-9A-F]{6}", e["colors"][1])
+          and e.get("title") == "분기 실적" and e.get("legend") == "bottom" and e.get("labels") is True and e.get("size") == 17.7 and "numFmt" not in e and "grid" not in e and "axisMax" not in e
+          and not r["skipped"], [e, r["skipped"]])
+        r = swap(CX.combo())
+        e = r["els"][0] if r["els"] else {}
+        t("PowerPoint 꼴 - 막대 + 선: 콤보 · 선 계열 · 보조 축 · 선 색(a:ln) · 숫자 범주 · 축 제목 · 숫자 형식(주 · 보조) · 고정 최댓값 · 눈금선 없음 · 범례 없음 · 제목 없음",
+          e.get("chart") == "combo" and e.get("lineSeries") == [1] and e.get("secondaryAxis") is True and e.get("colors") == [acc[0], acc[1]] and e.get("categories") == ["2023", "2024", "2025"]
+          and e["series"][1] == {"name": "성장률", "values": [0.1, 0.5, 0.47]} and e.get("axisTitle") == "매출(억)" and e.get("catTitle") == "연도" and e.get("numFmt") == "#,##0" and e.get("numFmt2") == "0%"
+          and e.get("axisMax") == 300 and e.get("grid") is False and e.get("legend") == "none" and "title" not in e and "labels" not in e and not r["skipped"], [e, r["skipped"]])
+        r = swap(CX.pie())
+        e = r["els"][0] if r["els"] else {}
+        t("PowerPoint 꼴 - 원형: 조각 색(c:dPt) · 백분율 표시 = 값 표시 · 범례 오른쪽(legendPos 없음) · 글 없는 제목 = 계열 이름 · 글자 크기(범례 10.8pt → 16px) · 축 항목 없음",
+          e.get("chart") == "pie" and e.get("colors") == acc and e.get("labels") is True and e.get("legend") == "right" and e.get("title") == "비중" and e.get("size") == 16
+          and e["series"] == [{"name": "비중", "values": [60, 30, 10]}] and not any(k in e for k in ("numFmt", "grid", "axisMax", "axisTitle")) and not r["skipped"], [e, r["skipped"]])
+        r = swap(CX.bar3d_multilevel())
+        e = r["els"][0] if r["els"] else {}
+        t("PowerPoint 꼴 - 3차원 누적 가로 막대 → 누적 가로 막대 · 여러 단계 범주는 가장 안쪽 단계 · 범례 위 → 아래",
+          e.get("chart") == "stackedBar" and e.get("categories") == ["1월", "2월", "3월"] and [s["values"] for s in e.get("series", [])] == [[1, 2, 3], [4, 5, 6]] and e.get("legend") == "bottom"
+          and "title" not in e and not r["skipped"], [e, r["skipped"]])
+
+    # ---- 예제 덱 전수(표 계획 빼고 · 차트 포함) - 변환이 터지지 않고 요소 수가 맞는가
     deck = json.loads((ROOT / "example" / "decks" / "demo.json").read_text(encoding="utf-8"))
     bad, total, nslides = [], 0, 0
     for n, s in enumerate(deck.get("slides", []), 1):
-        els = [e for e in s.get("elements", []) if e.get("type") not in ("chart", "plan-table")]
+        els = [e for e in s.get("elements", []) if e.get("type") != "plan-table"]
         if not els:
             continue
         res, data = package(els)

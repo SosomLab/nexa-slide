@@ -29,6 +29,10 @@ RELS = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships
         '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="clipboard/drawings/drawing1.xml"/></Relationships>')
 DRAW_RELS = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
              '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="../theme/theme1.xml"/></Relationships>')
+C = "http://schemas.openxmlformats.org/drawingml/2006/chart"
+CHART_CT = "application/vnd.openxmlformats-officedocument.drawingml.chart+xml"
+CHART_RELS = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+              '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/package" Target="../embeddings/Microsoft_Excel_Sheet%d.xlsx"/></Relationships>')
 CLR_MAP = dict(bg1="lt1", tx1="dk1", bg2="lt2", tx2="dk2", accent1="accent1", accent2="accent2", accent3="accent3", accent4="accent4",
                accent5="accent5", accent6="accent6", hlink="hlink", folHlink="folHlink")
 TABLE_TYPES = ("table", "table-obj")   # plan-table 은 표 옆에 도형(콜아웃)이 붙어 표 하나로 옮길 수 없다
@@ -73,17 +77,22 @@ def _theme(prs):
     return etree.tostring(theme, xml_declaration=True, encoding="UTF-8", standalone=True)
 
 
-def _zip(drawing, theme, media=()):
-    """패키지로 묶는다 - media = [(이름 "image1.png", 바이트, 내용 유형)] · 그림의 관계 id 는 rId2 부터(rId1 = 테마)."""
+def _zip(drawing, theme, media=(), charts=()):
+    """패키지로 묶는다 - media = [(관계 id, 이름 "image1.png", 바이트, 내용 유형)] · charts = [(관계 id, 차트 XML 바이트, 내장 워크북 바이트 또는 None)].
+    관계 id 는 부르는 쪽이 rId2 부터 겹치지 않게 준다(rId1 = 테마). 차트 = clipboard/charts/chart<n>.xml + 그 관계(rId1 → ../embeddings/Microsoft_Excel_Sheet<n>.xlsx)."""
     ct, rels = CT, DRAW_RELS
-    if media:
-        exts = {}
-        for name, _, ctype in media:
-            exts.setdefault(name.rsplit(".", 1)[-1], ctype)
-        ct = ct.replace("<Override ", "".join('<Default Extension="%s" ContentType="%s"/>' % kv for kv in sorted(exts.items())) + "<Override ", 1)
-        rels = rels.replace("</Relationships>", "".join(
-            '<Relationship Id="rId%d" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/%s"/>' % (k, name)
-            for k, (name, _, _) in enumerate(media, 2)) + "</Relationships>")
+    exts, over, add = {}, "", ""
+    for rid, name, _, ctype in media:
+        exts.setdefault(name.rsplit(".", 1)[-1], ctype)
+        add += '<Relationship Id="%s" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/%s"/>' % (rid, name)
+    for k, (rid, _, xlsx) in enumerate(charts, 1):
+        over += '<Override PartName="/clipboard/charts/chart%d.xml" ContentType="%s"/>' % (k, CHART_CT)
+        add += '<Relationship Id="%s" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart" Target="../charts/chart%d.xml"/>' % (rid, k)
+        if xlsx:
+            exts.setdefault("xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    if exts or over:
+        ct = ct.replace("<Override ", "".join('<Default Extension="%s" ContentType="%s"/>' % kv for kv in sorted(exts.items())) + over + "<Override ", 1)
+        rels = rels.replace("</Relationships>", add + "</Relationships>")
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("[Content_Types].xml", ct)
@@ -91,9 +100,31 @@ def _zip(drawing, theme, media=()):
         z.writestr("clipboard/drawings/drawing1.xml", drawing)
         z.writestr("clipboard/theme/theme1.xml", theme)
         z.writestr("clipboard/drawings/_rels/drawing1.xml.rels", rels)
-        for name, blob, _ in media:
+        for _, name, blob, _ in media:
             z.writestr("clipboard/media/" + name, blob)
+        for k, (_, xml, xlsx) in enumerate(charts, 1):
+            z.writestr("clipboard/charts/chart%d.xml" % k, xml)
+            if xlsx:
+                z.writestr("clipboard/charts/_rels/chart%d.xml.rels" % k, CHART_RELS % k)
+                z.writestr("clipboard/embeddings/Microsoft_Excel_Sheet%d.xlsx" % k, xlsx)
     return buf.getvalue()
+
+
+def _chart_part(part):
+    """슬라이드의 차트 부품 → (차트 XML 바이트, 내장 워크북 바이트 또는 None). c:externalData 의 관계 id 는 rId1 로 맞춘다(워크북이 없으면 그 요소를 뺀다)."""
+    from lxml import etree
+    root = etree.fromstring(part.blob)
+    xlsx = None
+    for ext in root.findall("{%s}externalData" % C):
+        try:
+            xlsx = part.related_part(ext.get("{%s}id" % R)).blob
+        except (KeyError, ValueError):
+            xlsx = None
+        if xlsx:
+            ext.set("{%s}id" % R, "rId1")
+        else:
+            root.remove(ext)
+    return etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True), xlsx
 
 
 def _no_links(node):
@@ -113,13 +144,14 @@ def table_package(el, page=1, font_preset=None):
         raise ValueError("type")
     g = copy.deepcopy(frames[0]._element.graphic)
     _no_links(g)
+    _end_marks(g)
     etree.cleanup_namespaces(g)
     return _zip(etree.tostring(g, xml_declaration=True, encoding="UTF-8", standalone=True), _theme(prs))
 
 
 def _gvml(node, keep_graphic):
     """슬라이드의 도형 XML(p:sp · p:cxnSp · p:pic · p:grpSp · p:graphicFrame) → 같은 내용의 DrawingML 도형(a:… - ECMA-376 의 CT_Gvml*).
-    달라지는 것: 이름공간(p → a) · nvPr 없음 · 글은 a:txSp(a:txBody + a:useSpRect) 안에 · graphicFrame 은 graphic 다음에 xfrm. 옮길 수 없는 것(차트 등) = None."""
+    달라지는 것: 이름공간(p → a) · nvPr 없음 · 글은 a:txSp(a:txBody + a:useSpRect) 안에 · graphicFrame 은 graphic 다음에 xfrm. graphicFrame 은 keep_graphic 이 받는 것(표 · 차트)만. 옮길 수 없는 것 = None."""
     from lxml import etree
     q = lambda t: "{%s}%s" % (A, t)
     kind = etree.QName(node).localname
@@ -193,11 +225,26 @@ def _gvml(node, keep_graphic):
     return out
 
 
+def _end_marks(node):
+    """문단 끝 표식(a:endParaRPr)을 그 문단의 마지막 글자 서식과 같게 - 표식에 색 · 굵게가 없으면 PowerPoint 가 칸 · 도형 글 전체의 글꼴을 '섞임'으로 읽고
+    (TextRange.Font.Color 가 검정 · 붙인 뒤 끝에 이어 친 글이 기본 서식) 사람이 보기에도 서식이 풀린 것처럼 된다. 클립보드 패키지에만 - PPTX 내보내기는 그대로(회귀 비교 대상)."""
+    for p in node.iter("{%s}p" % A):
+        end = p.find("{%s}endParaRPr" % A)
+        runs = [r for r in p.findall("{%s}r" % A) if r.find("{%s}rPr" % A) is not None]
+        if end is None or not runs:
+            continue
+        mark = copy.deepcopy(runs[-1].find("{%s}rPr" % A))
+        mark.tag = "{%s}endParaRPr" % A
+        for h in [c for c in mark if c.tag.split("}")[-1] in ("hlinkClick", "hlinkHover", "hlinkMouseOver")]:
+            mark.remove(h)
+        p.replace(end, mark)
+
+
 def shapes_package(els, page=1, font_preset=None):
-    """요소들(도형 · 글 상자 · 선 · 그림 · 묶음 · 표) → "Art::GVML ClipFormat" 패키지 바이트(슬라이드 좌표 그대로 - 붙이면 같은 자리에 놓인다).
-    차트는 옮기지 않는다(차트 부품이 따로 있어야 한다). 옮길 것이 하나도 없으면 ValueError."""
+    """요소들(도형 · 글 상자 · 선 · 그림 · 묶음 · 표 · 차트) → "Art::GVML ClipFormat" 패키지 바이트(슬라이드 좌표 그대로 - 붙이면 같은 자리에 놓인다).
+    차트는 차트 부품(clipboard/charts) + 내장 워크북(clipboard/embeddings)을 같이 싣는다 - PowerPoint 에서 데이터를 고칠 수 있는 차트. 옮길 것이 하나도 없으면 ValueError."""
     from lxml import etree
-    els = [e for e in (els or []) if isinstance(e, dict) and e.get("type") != "chart"]
+    els = [e for e in (els or []) if isinstance(e, dict)]
     if not els:
         raise ValueError("type")
     prs, s = _render(els, page, font_preset)
@@ -211,7 +258,7 @@ def shapes_package(els, page=1, font_preset=None):
     xf = etree.SubElement(etree.SubElement(root, q("grpSpPr")), q("xfrm"))
     for tag, at in (("off", ("x", "y")), ("ext", ("cx", "cy")), ("chOff", ("x", "y")), ("chExt", ("cx", "cy"))):
         etree.SubElement(xf, q(tag), **{k: "0" for k in at})
-    is_table = lambda g: (g.find(q("graphicData")) is not None and g.find(q("graphicData")).get("uri", "").endswith("/table"))
+    is_table = lambda g: (g.find(q("graphicData")) is not None and g.find(q("graphicData")).get("uri", "").endswith(("/table", "/chart")))   # 표 · 차트
     n = 0
     for ch in s.shapes._spTree:
         if etree.QName(ch).localname in ("sp", "cxnSp", "pic", "grpSp", "graphicFrame"):
@@ -222,27 +269,38 @@ def shapes_package(els, page=1, font_preset=None):
     if not n:
         raise ValueError("type")
     _no_links(root)
-    # 그림: 슬라이드 파트의 관계(r:embed)를 패키지의 그림 부품으로 옮긴다. 그림이 아닌 관계는 지운다
-    media, seen = [], {}
-    for node in root.iter():
+    _end_marks(root)
+    # 그림 · 차트: 슬라이드 파트의 관계(r:embed · c:chart 의 r:id)를 패키지의 부품으로 옮긴다. 그 밖의 관계는 지운다(차트 부품을 못 옮긴 차트 틀은 뺀다)
+    media, charts, seen = [], [], {}
+    for node in list(root.iter()):
         for key in [k for k in node.attrib if k.startswith("{%s}" % R)]:
             rid, new = node.attrib[key], None
             try:
                 p = s.part.related_part(rid)
             except (KeyError, ValueError):   # 없는 관계 · 바깥을 가리키는 관계
                 p = None
-            if p is not None and str(getattr(p, "content_type", "")).startswith("image/"):
+            ctype = str(getattr(p, "content_type", "")) if p is not None else ""
+            if ctype.startswith("image/") or ctype == CHART_CT:
                 if rid not in seen:
-                    ext = str(p.partname).rsplit(".", 1)[-1].lower()
-                    media.append(("image%d.%s" % (len(media) + 1, ext), p.blob, p.content_type))
-                    seen[rid] = "rId%d" % (len(media) + 1)
+                    seen[rid] = "rId%d" % (len(media) + len(charts) + 2)
+                    if ctype == CHART_CT:
+                        charts.append((seen[rid],) + _chart_part(p))
+                    else:
+                        ext = str(p.partname).rsplit(".", 1)[-1].lower()
+                        media.append((seen[rid], "image%d.%s" % (len(media) + 1, ext), p.blob, p.content_type))
                 new = seen[rid]
             if new:
                 node.attrib[key] = new
             else:
                 del node.attrib[key]
+    for c in list(root.iter("{%s}chart" % C)):
+        if c.get("{%s}id" % R) is None:   # graphicFrame > graphic > graphicData > c:chart
+            frame = c.getparent().getparent().getparent()
+            frame.getparent().remove(frame)
+    if not any(etree.QName(ch).localname in ("sp", "cxnSp", "pic", "grpSp", "graphicFrame") for ch in root):
+        raise ValueError("type")
     etree.cleanup_namespaces(graphic, keep_ns_prefixes=["a", "lc"])
-    return _zip(etree.tostring(graphic, xml_declaration=True, encoding="UTF-8", standalone=True), _theme(prs), media)
+    return _zip(etree.tostring(graphic, xml_declaration=True, encoding="UTF-8", standalone=True), _theme(prs), media, charts)
 
 
 def clipboard_add(name, data, marker=None, tries=12):

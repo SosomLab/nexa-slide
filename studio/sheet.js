@@ -1908,7 +1908,7 @@
     let s = String(v || "").trim(); if (!s) return null;
     if (/^(["']).*\1$/.test(s)) s = s.slice(1, -1);
     s = s.replace(/\\0022/gi, "\"").replace(/\\(.)/g, "$1").trim();
-    const named = { general: null, standard: null, "general number": null, fixed: "0.00", percent: "0.00%", scientific: "0.00E+00", "short date": "yyyy-mm-dd", "medium date": "dd-mmm-yy", "long date": "yyyy-mm-dd", "short time": "h:mm", "medium time": "h:mm AM/PM", "long time": "h:mm:ss" };
+    const named = { general: null, standard: "#,##0.00", "general number": null, fixed: "0.00", percent: "0.00%", scientific: "0.00E+00", "short date": "yyyy-mm-dd", "medium date": "dd-mmm-yy", "long date": "yyyy-mm-dd", "short time": "h:mm", "medium time": "h:mm AM/PM", "long time": "h:mm:ss" };  // Standard = 엑셀 기본 제공 형식 4(천 단위 쉼표 · 소수 둘째 자리)
     if (Object.prototype.hasOwnProperty.call(named, s.toLowerCase())) return named[s.toLowerCase()];
     return s;
   }
@@ -1996,12 +1996,15 @@
   /** HTML 표 붙여넣기 - 값은 입력처럼(숫자·날짜 알아봄), 서식은 칸에 · 병합은 병합으로. fx = 엑셀 수식({formulas: [[행, 열, R1C1]]} - NexaClip.xlFormulas) · at0 = 붙일 자리(기다리는 사이 선택이 바뀌어도) */
   function pasteHtml(grid, fx, at0) {
     const sh = sheet(), at = at0 || { r: S.sel.r1, c: S.sel.c1 }, h = grid.length, w = grid[0].length, target = { r1: at.r, c1: at.c, r2: at.r + h - 1, c2: at.c + w - 1 };
+    // 엑셀이 글로 가진 칸(XML Spreadsheet 의 ss:Type="String") - 글이 같을 때만 글로 넣는다('2026-03-27' · '1' 이 날짜 · 숫자로 바뀌지 않게)
+    const xlText = new Map(); if (fx && Array.isArray(fx.texts)) for (const [tr, tc, t] of fx.texts) if (typeof t === "string") xlText.set(tr + "," + tc, t.replace(/\r\n?/g, "\n"));
     mutate(() => {
       const newMerges = [];
       for (let i = 0; i < h; i++) for (let j = 0; j < w; j++) {
         const cell = grid[i][j], k = key(at.r + i, at.c + j);
         if (grid.excel) { const o0 = { ...cellObj(sh, k) }; delete o0.fmt; putCell(sh, k, o0); }  // 엑셀에서 온 표 = 표시 형식도 원본으로(없으면 일반)
-        if (cell.asText && cell.text !== "") { const o0 = { ...cellObj(sh, k) }; delete o0.f; delete o0.v; delete o0.sp; o0.v = cell.text; putCell(sh, k, o0); }
+        const xs = xlText.get(i + "," + j), sq = (x) => x.replace(/\s+/g, " ").trim(), xl = xs != null && cell.num == null && cell.text !== "" && sq(cell.text) === sq(xs);  // 엑셀 원래 글(줄 끝 빈칸 · 줄바꿈 그대로)
+        if ((cell.asText || xl) && cell.text !== "") { const o0 = { ...cellObj(sh, k) }; delete o0.f; delete o0.v; delete o0.sp; o0.v = xl ? xs : cell.text; putCell(sh, k, o0); }
         else if (cell.num != null) { const o0 = { ...cellObj(sh, k) }; delete o0.f; delete o0.sp; o0.v = cell.num; putCell(sh, k, o0); }
         else setInput(sh, k, cell.text);
         const o = { ...cellObj(sh, k) };

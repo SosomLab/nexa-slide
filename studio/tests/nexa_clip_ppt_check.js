@@ -70,7 +70,11 @@ const tick = () => new Promise((r) => setTimeout(r, 30));
 (async () => {
   C.nativeSend({ base: "/w/ws1-abc", deck: "doc", marker: "abc123xyz", els: [{ type: "chart" }] });
   await tick();
-  t("덧붙이기 - 차트뿐이면 부르지 않음", calls.length === 0, calls);
+  t("덧붙이기 - 차트도 보낸다(서버가 차트 부품을 싣는다)", calls.length === 1 && calls[0].body.els.length === 1 && calls[0].body.els[0].type === "chart", calls);
+  C.nativeSend({ base: "/w/ws1-abc", deck: "doc", marker: "abc123xyz", els: [null, {}] });
+  await tick();
+  t("덧붙이기 - 요소가 없으면(type 없는 것뿐) 부르지 않음", calls.length === 1, calls);
+  calls.length = 0;
   C.nativeSend({ base: "/w/ws1-abc", deck: "doc", marker: "abc123xyz", els: E, alive: () => true });
   await tick();
   t("덧붙이기 - /api/clip-native · 문서 · 표식 · 요소", calls.length === 1 && calls[0].url === "/w/ws1-abc/api/clip-native" && calls[0].body.deck === "doc" && calls[0].body.marker === "abc123xyz" && calls[0].body.els.length === 5, calls[0]);
@@ -94,6 +98,9 @@ const tick = () => new Promise((r) => setTimeout(r, 30));
   C.pptPaste({ base: "", deck: "doc", png: null, plain: "가나다라\r\n", done: () => {}, fallback: () => fb++ });
   await tick();
   t("붙여넣기 - 글 해시(\\r\\n → \\n · 끝 줄바꿈 뗌) · none 이면 대체", calls[0].body.text === nodeCrypto.createHash("sha256").update("가나다라").digest("hex") && fb === 1, [calls[0], fb]);
+  t("붙여넣기 - 차트를 받겠다는 표시(chart)는 준 화면만(기본은 없음 - 페이지 · 시트)", !("chart" in calls[0].body), calls[0]);
+  { const n0 = calls.length, fb0 = fb; C.pptPaste({ base: "", deck: "doc", png: null, plain: "가나다라", chart: true, done: () => {}, fallback: () => fb++ }); await tick();
+    t("붙여넣기 - chart: true 를 주면 본문에 싣는다(슬라이드)", calls.length === n0 + 1 && calls[n0].body.chart === true, calls[n0]); calls.splice(n0); fb = fb0; }
   reply = () => ({ ok: false, reason: "nomatch" });
   for (let i = 0; i < 2; i++) { C.pptPaste({ base: "", deck: "doc", png: file, plain: "", done: () => {}, fallback: () => fb++ }); await tick(); }
   t("붙여넣기 - 한 번이라도 됐으면 nomatch 로 끄지 않는다", C.pptPaste({ base: "", deck: "doc", png: file, plain: "", done: () => {}, fallback: () => fb++ }) === true);
