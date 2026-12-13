@@ -1262,6 +1262,10 @@
     if (!r || !r.blocks.length || !r.rich) return false;
     const range = into.selection(); if (!range) return false;
     const plain = dt.getData("text/plain") || "";
+    // 그림만 있는 HTML(Word 에서 그림만 복사 등)이고 클립보드에 그림 파일이 같이 있으면 그림 받기 길로(그림 · PowerPoint 도형 판정) - 글이 없어 Word 그림 주소를 서버에 증명할 수도 없다
+    const onlyImages = r.blocks.every((b) => b.type === "image" || (b.type === "p" && (b.runs || []).every((x) => x.img || !String(x.t).trim())));
+    const hasFiles = window.NexaImage && NexaImage.files(dt).length > 0;
+    if (hasFiles && (onlyImages || (plain.replace(/\s/g, "").length < 4 && NexaRich.imageSrcs(r.blocks).some((s) => /^file:/i.test(s))))) { pasteImageFiles(dt); return true; }
     (async () => {
       const srcs = NexaRich.imageSrcs(r.blocks), map = {};
       const files = srcs.filter((s) => /^file:/i.test(s));
@@ -1567,17 +1571,22 @@
     if (why.length) toast(`PowerPoint 도형을 붙였습니다 - 바꾸지 못한 것: ${why.join(" · ")}`, 5000);
     return made;
   }
+  /** 클립보드의 그림 파일 → PowerPoint 도형(서버 PC 클립보드의 고유 형식)이면 개체로 · 아니면 그림(본문 · 표 칸 · 글 상자 지금 자리). 서식 붙여넣기가 그림만 있는 HTML 을 넘길 때도 이 길 */
+  function pasteImageFiles(dt) {
+    const all = NexaImage.files(dt), ok = NexaImage.files(dt, NexaImage.WORD); if (!all.length) return;
+    const png = all.find((f) => f.type === "image/png") || null, plainPaste = () => insertImageFiles(ok, all.length > ok.length);
+    if (png && !NexaClip.asText(true) && NexaClip.pptPaste && NexaClip.pptPaste({ base: BASE, deck: S.id, png, plain: "", done: pastePpt, fallback: plainPaste })) return;
+    plainPaste();
+  }
   function bindImageIntake() {
     // 붙여넣기 - 클립보드에 그림만 있을 때(글이 같이 있으면 글 붙여넣기가 먼저 - 시트와 같은 규칙). 옆 패널·대화 상자의 입력칸에서는 받지 않는다
     document.addEventListener("paste", (e) => {
       const t = e.target, inPaper = t && t.closest && t.closest("#paper");
       if (!inPaper && t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable || (t.closest && t.closest("#side, .dlg-back, #findBox")))) return;
       const dt = e.clipboardData; if (!dt || e.defaultPrevented || NexaImage.hasText(dt)) return;  // defaultPrevented - 개체 붙여넣기(공용 배선)가 이미 받았다(같이 실린 그림을 또 넣지 않는다)
-      const all = NexaImage.files(dt), ok = NexaImage.files(dt, NexaImage.WORD); if (!all.length) return;
+      if (!NexaImage.files(dt).length) return;
       e.preventDefault(); e.stopPropagation();
-      const png = all.find((f) => f.type === "image/png") || null, plainPaste = () => insertImageFiles(ok, all.length > ok.length);
-      if (png && !NexaClip.asText(true) && NexaClip.pptPaste && NexaClip.pptPaste({ base: BASE, deck: S.id, png, plain: "", done: pastePpt, fallback: plainPaste })) return;  // PowerPoint 도형(서버 PC 클립보드의 고유 형식)이면 개체로 · 아니면 그림
-      plainPaste();
+      pasteImageFiles(dt);
     }, true);
     NexaImage.bindDrop($("#scroll"), { accept: NexaImage.WORD, onFiles: (fs, e, other) => insertImageFiles(fs, other) });
   }
