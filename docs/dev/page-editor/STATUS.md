@@ -5,6 +5,10 @@
 
 ## 다음 세션 시작점
 
+**오늘(2026-12-13) 요약 - 0.25.203 ~ 0.25.210**: 203 페이지 칸 범위 → PowerPoint 표 · 204 차트 PowerPoint 주고받기 · 205 실제 Office 시험(office_live)과 그 결함 E1~E4 · P2 · 206 요청 탭 공통 구성 · 207 슬라이드 → PowerPoint 자리(P1) · 208 시험 도구(venv 런처 · office_live 클립보드 · 응답 대기) · 209 Word 붙여넣기(제목 스타일 · 끝 문단 닫힘 · 그림 하나 = 본문 그림) · 210 슬라이드 글꼴 이름 1단계. **운영 = 0.25.209**(21:05 재시작). **0.25.210 은 main 에 병합됐으나 운영 미반영 - full 통과 뒤 개발 세션이 운영 트리 pull + 재시작**(운영 트리는 정적 파일이 디스크에서 바로 나가므로 pull 이 곧 반영 - 협업은 운영 트리를 pull 하지 않는다). 남은 것: PG-136 E6(시트 → Excel 글자색) · P3(PowerPoint 표 + 도형 복사 → 표가 그림) · P4(PowerPoint → 슬라이드 자리 조금 다름) · PG-140 글꼴 2단계 = 골라 붙여넣기 '원본 글꼴 유지'(개발 세션 · Opus 서브에이전트 · page-editor 에서 구현 중).
+
+**0.25.210(2026-12-13 밤 · full 검증 전 병합 - 사용자 지시 "내용 정리 후 진행사항 최신화 · commit · main 병합 · push")** = 슬라이드 글꼴 이름 지정 1단계(e8fd8ff 엔진 · 9c3149b 편집기 · DP-P87) + 새 시나리오 slideface_ui · clip_native face 사례 · office_live 낡은 기대 2건(문서 제목 스타일 = title · 제목 스타일 문단 = 굵게). 검증: slideface_ui 단독 통과 · clip_native_check · office_live_clip_check PASS · full 20261213-211021 진행 중 - pycompile · nodecheck · midline · parity PASS(글꼴 이름 28건) · runall 72/104 시점 실패 1묶음 editor(common_test '위험 창' 덱 탭 못 찾음 · 열 띠 끌기 drop=0 - 원인 확인 전 · 새 덱 zslface 로 탭이 밀린 시험 쪽 의심). full 이 끝나면 editor 단독 재실행으로 가린 뒤 운영 반영.
+
 **0.25.209(2026-12-13 밤)** = Word 붙여넣기 다듬기 - 사용자 지정 제목 스타일(DP-P84) · 문단 끝으로 끝난 붙여넣기는 끝 문단 속성 유지(DP-P85) · 그림 하나뿐이면 본문 그림(DP-P86) · office_live F1 · F2 · F3 · F5 · F7 · main 병합 f830d3d. 검증: verify quick 20261213-203537 = 5단계 PASS · 44/44 · pageui · clipword_ui · clippaste_ps · proposal_page_ui 통과 · 단위 nexa_rich 36/36 · nexa_text 102 · office_live_clip_check PASS. 운영 반영(제품 JS 바뀜 → 재시작) · office_live 실물 재실행은 개발 세션.
 
 **0.25.208(2026-12-13 밤)** = 시험 도구 - PG-137 venv 런처 → 실제 python 으로 다시 실행(DP-P83) · PG-139 office_live 끝에 클립보드 비우기 · PG-136 준 파일 3장 = 시험 대기 부족(wait_calls) · main 병합 ee7ba51. 검증: verify quick 20261213-201824(.venv 런처로 시작 → 실제 python 으로 다시 실행 · 요약 맨 위 경고) = 5단계 PASS · 44/44 · realpy 10항 · officeclip 11항(가짜 pywin32) · .venv 로 시작한 srvparent · mergesave · clipnativeapi 통과(전: 실패). office_live 실물 실행 확인은 개발 세션(다음 실행 때). 남은 PG-136: E6 · P3 · P4 · Word 묶음.
@@ -45,7 +49,7 @@
 - 남은 것:
   - **실제 claude CLI 로 '전체' · '개발' 프로필 실행 확인 = 사용자 몫**(넓은 권한을 실제로 여는 실행 - 드라이브 뿌리 --add-dir 로 다른 드라이브를 읽는지 포함)
   - PG-112 ⑨ 슬라이드 옛 끌기 코드 삭제 = 운영에서 며칠 돈 뒤(DP-P79)
-  - 슬라이드 글꼴 이름 고르기 = 범위 밖(렌더 · PPTX 를 같이 바꿔야 함 - 지금은 역할만)
+  - 슬라이드 글꼴 이름 = 1단계 끝(0.25.210 · 요소 · 표 칸 `face` · DP-P87) · 클립보드 글꼴 보존은 2단계(PG-140)
   - 흔들림 기록 2건: pageui 콘솔 404 `/api/stream/<지워진 시험 덱>`(0.25.192 2차 1번) · slidedrag '지워진 덱의 변경 목록'(del:0 · 단독 1번) - 둘 다 다시 돌리면 통과 · 되풀이되면 원인 조사
   - 5600 포트 page-collab 고아 서버(PID 9440 - 두 세션 다 띄운 적 없음) 사용자 확인 대기
 - 다음 후보: DR-P33 세 편집기 통합 계속(서식 막대 3단계 · 개체/문서 동작 공용 모듈).

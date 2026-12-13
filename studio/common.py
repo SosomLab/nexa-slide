@@ -383,6 +383,18 @@ def font_role(k):
     return "mono" if k in ("mono", "code") else "heading" if k == "heading" else "body"
 
 
+_FACE_BAD = re.compile(r"['\"\\;{}<>\x00-\x1f\x7f]")
+
+
+def font_face(v):
+    """글꼴 이름(face) 정리(render.js fontFace 와 같은 규칙) - 문자열 · 앞뒤 빈칸(공백 · NBSP · 전각 공백)을 뗀 뒤 1~64자 ·
+    따옴표 · 역슬래시 · ;{}<> · 제어 문자가 없을 때만 그 이름, 아니면 "" """
+    if not isinstance(v, str) or _FACE_BAD.search(v):
+        return ""
+    s = v.strip(" \u00a0\u3000")
+    return s if 1 <= len(s) <= 64 else ""
+
+
 BRAND = {"name": "", "logo": "", "wordmark": "", "favicon": "", **CONFIG.get("brand", {})}
 
 _tokens = None
@@ -1233,7 +1245,7 @@ def table_cell_styles(el, cells, nc):
             cells[i][j]["bd"] = {**(cells[i][j].get("bd") or {}), **d}
 
 
-TABLE_OBJ_CELL_KEYS = ("fill", "color", "bold", "italic", "align", "valign", "font", "size", "pad", "bd")  # 셀 객체가 가질 수 있는 서식 키(우선순위 셀 > 행 > 열 > 표)
+TABLE_OBJ_CELL_KEYS = ("fill", "color", "bold", "italic", "align", "valign", "font", "face", "size", "pad", "bd")  # 셀 객체가 가질 수 있는 서식 키(우선순위 셀 > 행 > 열 > 표)
 
 
 def _num(v, dflt):
@@ -1275,9 +1287,12 @@ def table_obj_grid(el):
                         return src[k]
                 return dflt
             font = pick("font", None)
+            face = next((f for f in (font_face(src.get("face")) for src in (c, r, col, st, el)) if f), "")
             cell = {"text": "" if c.get("v") is None else str(c.get("v")), "fill": pick("fill", head_fill if hd else None),
                     "color": pick("color", head_color if hd else base_color), "bold": bool(pick("bold", hd)),
                     "align": pick("align", "left"), "font": "body" if (hd and font is None) else font_role(font if font is not None else base_font), "head": hd}
+            if face:
+                cell["face"] = face
             for k in ("italic", "size", "valign", "pad", "bd"):
                 v = pick(k, None)
                 if v is not None:
@@ -1350,10 +1365,10 @@ def table_to_obj(el):
         if i < len(rowh):
             ro["h"] = _num(rowh[i], 1)
         out_rows.append(ro)
-    style = {k: el[k] for k in ("headFill", "headColor", "rule", "gridLines", "size", "font", "color") if el.get(k) is not None}
+    style = {k: el[k] for k in ("headFill", "headColor", "rule", "gridLines", "size", "font", "face", "color") if el.get(k) is not None}
     if not header:
         style["header"] = False
-    new = {k: v for k, v in el.items() if k not in ("rows", "colW", "rowH", "colFont", "align", "merge", "cellFill", "header", "headFill", "headColor", "rule", "gridLines", "size", "font", "color")}
+    new = {k: v for k, v in el.items() if k not in ("rows", "colW", "rowH", "colFont", "align", "merge", "cellFill", "header", "headFill", "headColor", "rule", "gridLines", "size", "font", "face", "color")}
     new.update({"type": "table-obj", "cols": cols, "rows": out_rows, "style": style})
     if el.get("borders"):
         new["borders"] = el["borders"]
@@ -1380,10 +1395,12 @@ def obj_to_table(el):
         out["rowH"] = [_num(r.get("h", 1), 1) for r in rows]
     if rows and not (bool(rows[0].get("header")) if "header" in rows[0] else st.get("header", True) is not False):
         out["header"] = False
-    for k in ("headFill", "headColor", "rule", "gridLines", "size", "font", "color"):
+    for k in ("headFill", "headColor", "rule", "gridLines", "size", "font", "face", "color"):
         if st.get(k) is not None:
             out[k] = st[k]
     fills, merge, dropped = [], [], set()
+    if any(c.get("face") is not None for c in cols[:nc]):
+        dropped.add("face")
     for i, r in enumerate(rows):
         for k in TABLE_OBJ_CELL_KEYS:
             if r.get(k) is not None and k != "fill" and not (k == "font" and r.get("header") and r.get("font") == "body"):
@@ -1441,6 +1458,7 @@ def table_grid(el):
     # 본문 셀 글꼴 = colFont[열](비어 있으면 el.font, 둘 다 없으면 body) - 값은 body·heading·mono("code" 도 mono). 머리 행은 항상 본문
     fonts = el.get("colFont") or []
     def_font = font_role(el.get("font"))
+    face = font_face(el.get("face"))
     aligns = el.get("align") or []
     cells = []
     if is_plan:
@@ -1471,7 +1489,8 @@ def table_grid(el):
             cells.append([{"text": str(rc[j]), "fill": head_fill if hd else None,
                            "color": head_color if hd else el.get("color", "on-surface"), "bold": hd,
                            "align": (aligns[j] if j < len(aligns) and aligns[j] else "left"),
-                           "font": "body" if hd else font_role(fonts[j] if j < len(fonts) and fonts[j] else def_font), "head": hd}
+                           "font": "body" if hd else font_role(fonts[j] if j < len(fonts) and fonts[j] else def_font), "head": hd,
+                           **({"face": face} if face else {})}
                           for j in range(nc)])
     table_cell_styles(el, cells, nc)
     callouts = []

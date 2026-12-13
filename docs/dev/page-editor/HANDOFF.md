@@ -97,29 +97,11 @@ PowerPoint 도형 112개짜리 장이 글 · 자리 그대로 요소로 / 표 �
 4. 협업에 넘길 것: 고친 것마다 Office 없이 도는 시나리오(클립 원문을 가짜 글로 줄인 표본) · decisions.md 에 "헤드리스 Chrome 클립보드 층 흉내" 기록 · STATUS · TODO 행.
 5. 사용자에게 결과 보고(통과한 항목 · 결함 · 고친 것 · 사람이 직접 봐야 하는 것 = Chrome 의 실제 클립보드 변환).
 
-## 4. 슬라이드 글꼴 이름 지정(작업판 `slidefont` · 조사 끝 · 설계 전)
+## 4. 슬라이드 글꼴 이름 지정(작업판 `slidefont` · 1단계 끝 · 2단계 개발 중)
 
-조사(Explore · 85회 읽기)의 결론만 적는다. 다시 조사하지 않아도 되게 자리까지 남긴다.
-
-- 지금은 요소 글꼴이 **역할 3개**(body · heading · mono)뿐이다. `fontRole`(render.js:83) · `font_role`(common.py:381)이 모르는 값을 body 로 바꾼다 - `el.font = "맑은 고딕"` 은 조용히 무시된다.
-- `check_parity.py` 표본(:38-41 `colFont: ["body", "", "code", "x"]`)이 "모르는 값 = body"를 고정한다 → **`el.font` 의 뜻을 넓히지 말고 새 필드(예: `face`)를 둔다**(추천안).
-- 시트 · 페이지는 이미 한 칸에 역할 또는 이름을 받는다(`sheet.js:687` cellFamily · `page.js:41` ctx.font - 이름이면 `'이름', 본문 스택`). 고르기 목록도 공용이다(`nexa-format.js:43-57` fontNames · fontOptions · `font_catalog.json`).
-- 고칠 자리:
-
-| 파일 | 자리 | 할 일 |
-|---|---|---|
-| render.js | `font()` :109 · elBox :646 · shape :706 · elTable :980 · bullets :1043 · chart :757 | 이름 → `'이름', 세트 본문 css` |
-| render.js | `shift()` :84 | 이름에는 pptTextShift 가 없다 - 본문 값으로 쓸지 정한다(줄 위치 1~2px 차이 가능) |
-| render.js · common.py | `TABLE_OBJ_CELL_KEYS`(:334 / :1236) · tableObjGrid(:346) / table_obj_grid(:1247) · tableGrid(:441) / table_grid(:1412) · tableToObj · objToTable | 칸 · 행 · 열 · style 의 새 키를 같은 우선순위로(check_parity 가 비교) |
-| export_pptx.py | `fonts_of` :54 · `set_run` :64-99 · fill_markup_text :205 · do_table :641 · do_bullets :792 · do_chart :939 | `a:latin` · `a:ea` · `a:cs` 에 이름(이름 하나면 셋 다 같게 - DOCX · XLSX 와 같은 방식) |
-| export_pptx.py · common.py | `_blank_split` :102 · `blank_chars` :878 | 이름이면 건너뛴다(지금은 본문 글꼴의 빈 글자 기준으로 잘못 나눔) |
-| studio.js | 서식 막대 :745 · onFtb :906 · 속성 seg :1253 · :1306 · :1338 · STYLE_KEYS :702 · 칸 서식 :763 · cellApply :1494 · CELL_FMT :1570 · fontOf :1195 · 복사 ffOf :2445 | 역할 3개 + 이름 목록 · 칸 글꼴 UI(지금 없음) · 복사 HTML 에 이름 우선 |
-| nexa-clip.js · clip_paste.py | htmlTable :301 · tableObj :431 · `_text` :470 · `_table` :779 | 밖에서 온 글꼴을 남길지(선택 - DR-P48 "글꼴 이름 = 덱 역할 글꼴"을 바꾸는 일) |
-| check_parity.py · 문서 | 표본 추가("x" → body 기대는 유지) · deck-format.md:28 · fonts.md · editor.md:26 · STATUS.md:38 "범위 밖" | |
-
-- 제약: `engine_regress` 는 새 필드가 없는 기존 덱의 PPTX XML 이 한 바이트도 바뀌지 않기를 요구한다(bullets 가 `el.font` 를 읽게 고치는 것도 기존 덱을 바꾼다 - 지금도 화면 · PPTX 모두 body 고정인 불일치가 있다).
-  화면에는 작업 공간 `fonts/`(`/api/fontcss`)나 브라우저 PC 에 설치된 글꼴만 보인다. 글자 단위 글꼴은 슬라이드 글 표기에 없어 범위 밖(요소 · 칸 단위만).
-- 사용자가 이 기능을 요청한 계기: Excel → 슬라이드로 붙였을 때 엑셀 글꼴이 아니라 덱 글꼴로 나온다(설계상 한계라고 답함).
+- **1단계 끝(0.25.210 · e8fd8ff · 9c3149b · DP-P87)**: 새 필드 `face`(글꼴 이름) - 요소 · 도형 · 글머리 · 표 · 표 객체 칸 · 차트. 화면 = `'이름', 세트 본문 스택` · PPTX = latin · ea · cs 셋 다 · 편집기 = 서식 막대 · 속성 패널 고르기에 역할 3개 + 이름 목록(NexaFormat 공용) · 칸 글꼴 · 섞임 · 서식 복사. `face` 없는 덱은 그대로(engine_regress 32덱 · 화면 HTML 139장 같음). 문서 = deck-format.md '글꼴 이름' · fonts.md · editor.md. 시험 = slideface_ui · clip_native_check · check_parity.
+- **2단계(PG-140 · 개발 중)**: 골라 붙여넣기 '원본 글꼴 유지' - 다른 프로그램에서 붙인 글의 글꼴 이름을 `face` 로 남긴다(DR-P48 '글꼴 이름 = 덱 역할 글꼴'을 고르는 사람에게만 바꿈). 자리: nexa-clip.js htmlTable · tableObj / clip_paste.py `_text` · `_table`.
+- 알려진 한계: 칸에서 역할을 골라도 행 · 열 · style 의 `face` 가 이긴다 · 이름 글꼴은 줄 위치 보정값이 없어 1~2px · plan-table · code · plan 미지원 · 차트는 JSON 으로만 · 글자 단위 글꼴은 범위 밖.
 
 ## 5. 그 밖
 

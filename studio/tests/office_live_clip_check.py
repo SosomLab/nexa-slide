@@ -205,6 +205,17 @@ t("word_truth(trace) - 읽는 단계마다 저장 상태 INFO 3줄(Information �
 pp, _pt, other = L.page_truth([{"type": "p", "runs": [{"t": "앞 글"}, {"t": "\ufffc", "img": {"src": "assets/images/a.png"}}, {"t": "뒤"}]}, {"type": "image", "src": "assets/images/b.png"}, {"type": "break"}])
 t("page_truth - 글 속 그림 U+FFFC · 그림 블록 → Word 와 같은 그림 표지(F1 · F2)", [x["t"] for x in pp] == ["앞 글" + L.PIC + "뒤", L.PIC] and other == ["break"], (pp, other))
 
+ws = [L.want_style(x) for x in ({"sn": "문서 제목", "lvl": 1}, {"sn": "Title", "lvl": 10}, {"sn": "제목 1", "lvl": 1}, {"sn": "제목 3", "lvl": 3}, {"sn": "", "lvl": 10}, {"sn": "제목 4", "lvl": 4})]
+t("want_style - 스타일 이름 문서 제목 · Title = title(개요 수준보다 앞) · 개요 1~3 = h1~h3 · 그 밖 판정 안 함(0.25.210 · DP-P84 뒤 기대)", ws == ["title", "title", "h1", "h3", None, None], ws)
+p2 = doc.Paragraphs[0]
+p2.Style = NS(NameLocal="문서 제목")
+with contextlib.redirect_stdout(io.StringIO()):
+    wp2, _ = L.word_truth(doc)
+t("word_truth - 문단 스타일 이름(NameLocal)을 sn 으로 · 못 읽으면 빈 글", wp2[0]["sn"] == "문서 제목" and wp2[1]["sn"] == "", [x["sn"] for x in wp2])
+del p2.Style
+pb, _x, _y = L.page_truth([{"type": "p", "style": "h1", "runs": [{"t": "제목"}]}, {"type": "p", "style": "title", "runs": [{"t": "문서"}]}, {"type": "p", "runs": [{"t": "보통"}]}, {"type": "p", "runs": [{"t": "굵게", "b": True}]}])
+t("page_truth - 제목 스타일(h1~h3 · title) 문단은 굵은 것으로 · 보통 문단은 runs 굵게대로(0.25.210)", [x["bold"] for x in pb] == [True, True, False, True], [x["bold"] for x in pb])
+
 sig0 = L.doc_sig("word", doc)
 n0 = len(L.RESULTS)
 doc.Saved = False
