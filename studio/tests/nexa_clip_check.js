@@ -125,6 +125,16 @@ t("배율 - 넘치면 줄이고 키우지는 않음", C.fit(list, 260, 1000) ===
   t("원본 글꼴 - 옵션이 없으면 ff 없음 · 나머지는 옵션이 있을 때와 같다", !!f0 && f0.rows.every((r) => r.every((c) => !("ff" in c))) && same(f0, strip(fx)), f0);
   t("원본 글꼴 - 가장 많은 글꼴(표 전체 style.face 감) · 없으면 null", C.faceMost(fx.rows.flat()) === "맑은 고딕" && C.faceMost(f0.rows.flat()) === null && C.faceMost([null, { ff: "B" }, { ff: "A" }, { ff: "A" }]) === "A");
   t("원본 글꼴 - 앞의 PowerPoint 꼴(글꼴 없음)은 옵션이 있어도 같은 결과", same(C.htmlTable(ppt, { face: true }), pt), C.htmlTable(ppt, { face: true }));
+  // 페이지 표 → Word 용 HTML(nexa-rich.js toHtml - 칸 범위 · 본문 범위 복사가 같이 쓰는 변환기)을 시트 · 슬라이드가 읽는 htmlTable 로 - 값 · 병합 · 서식이 돌아온다
+  require(require("path").join(__dirname, "..", "nexa-rich.js"));
+  const pcell = (runs, more) => ({ id: "c", blocks: [{ id: "p", type: "p", runs }], ...(more || {}) });
+  const pgT = { id: "t", type: "table", cols: [50, 30, 20], rows: [
+    { id: "r1", head: true, cells: [pcell([{ t: "머리" }]), pcell([{ t: "합침" }], { colspan: 2, fill: "#DBE5F1" })] },
+    { id: "r2", h: 12, cells: [pcell([{ t: "빨강", c: "#C00000", size: 12 }], { valign: "middle" }), { id: "c", blocks: [{ id: "p", type: "p", align: "right", runs: [{ t: "12" }] }] }, { id: "c", blocks: [{ id: "p1", type: "p", list: { kind: "bullet", level: 0 }, runs: [{ t: "가" }] }, { id: "p2", type: "p", list: { kind: "bullet", level: 0 }, runs: [{ t: "나" }] }] }] }] };
+  const pgH = global.NexaRich.toHtml([pgT], { bodyMm: 160, text: { size: 9.75 } }), pb = C.htmlTable(pgH);
+  t("페이지 표 HTML → htmlTable: 값 · 병합 · 행열 수(목록 칸 = 줄마다)", !!pb && same(pb.rows.map((r) => r.map((c) => (c ? c.t : null))), [["머리", "합침", null], ["빨강", "12", "가\n나"]]) && pb.rows[0][1].cs === 2, pb && pb.rows);
+  t("페이지 표 HTML → htmlTable: 서식 - 머리글 바탕 · 굵게 · 채움 · 색 · 크기 · 맞춤 · 세로 맞춤 · 열 너비 · 행 높이 · 선 색", !!pb && pb.rows[0][0].bg === "#F0F0F0" && pb.rows[0][0].b === true && pb.rows[0][1].bg === "#DBE5F1" && pb.rows[1][0].c === "#C00000" && pb.rows[1][0].size === 12
+    && pb.rows[1][0].va === "middle" && pb.rows[1][1].al === "right" && !pb.rows[1][1].b && pb.rows[1][1].size === 9.8 && same(pb.colW.map(Math.round), [302, 181, 121]) && Math.round(pb.rowH[1]) === 45 && pb.rule === "#8A8A8A", pb);
   FAKE_DP = global.DOMParser;
   delete global.DOMParser;
 }

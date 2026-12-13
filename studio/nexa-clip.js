@@ -338,7 +338,7 @@
         const cs = Math.max(1, Math.min(200, +td.getAttribute("colspan") || 1)), rs = Math.max(1, Math.min(500, +td.getAttribute("rowspan") || 1));
         // 글자 서식은 글이 든 첫 span 에서(빈 span 이 앞에 있거나 한 칸에 span 이 여럿일 때 엉뚱한 기본값으로 떨어지지 않게) · <font color> 속성도 읽는다
         const sps = [...td.querySelectorAll("span, font")], spEl = sps.find((x) => String(x.textContent || "").trim()) || sps[0] || null;
-        const st = styleOf(td), ps = [...td.querySelectorAll("p")], p0 = styleOf(ps[0]), sp = styleOf(spEl);
+        const st = styleOf(td), ps = [...td.querySelectorAll("p, li")].filter((x) => !x.querySelector("p, li")), p0 = styleOf(ps[0]), sp = styleOf(spEl);  // 문단과 목록 항목(페이지 표 칸의 목록) - 안에 문단을 품은 항목은 그 문단으로
         if (spEl && !sp.color && spEl.getAttribute("color")) sp.color = spEl.getAttribute("color");
         const size = cssPx(sp["font-size"] || p0["font-size"] || st["font-size"]), wt = sp["font-weight"] || p0["font-weight"] || st["font-weight"] || "", fs = sp["font-style"] || st["font-style"] || "";
         const cell = { t: ps.length ? ps.map(text).join("\n").replace(/\n+$/, "") : text(td) };
