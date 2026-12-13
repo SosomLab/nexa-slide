@@ -2714,7 +2714,7 @@
     });
     // 서식 줄
     // 굵게 · 기울임 · 밑줄 · 취소선 - 공용 단추(nexa-format.js). 시트는 글 편집기가 아니라 고른 칸들의 서식을 켜고 끈다(취소선의 칸 속성 이름은 strike)
-    $("#tools").insertAdjacentHTML("afterbegin", NexaFormat.html(["b", "i", "u", "s"], { cls: "ib", attr: (k) => `data-t="${k}"`, title: (k) => (k === "s" ? "취소선 (Ctrl+5)" : "") }));
+    $("#undoSep").insertAdjacentHTML("afterend", NexaFormat.html(["b", "i", "u", "s"], { cls: "ib", attr: (k) => `data-t="${k}"`, title: (k) => (k === "s" ? "취소선 (Ctrl+5)" : "") }));
     NexaFormat.bind($("#tools"), () => ({ toggle: (k) => { if (S.edit) endEdit(true); toggleStyle(k === "s" ? "strike" : k); } }));
     $("#tools").addEventListener("mousedown", (e) => { if (e.target.closest("button")) e.preventDefault(); });
     $("#tools").addEventListener("click", (e) => {

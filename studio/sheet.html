@@ -277,8 +277,6 @@
   <button id="themeChip" class="chip sm" title="시트 테마">테마 없음</button>
   <button id="fontChip" class="chip sm" title="문서 글꼴 세트">글꼴</button>
   <button id="sessChip" class="chip sm off" title="요청을 처리할 AI 세션 - 눌러서 웹 세션 시작·진행 보기"><span class="dot"></span>세션 연결 없음 ▾</button>
-  <button class="ib" id="undoBtn" title="실행 취소 (Ctrl+Z)" disabled>↶</button>
-  <button class="ib" id="redoBtn" title="다시 실행 (Ctrl+Y)" disabled>↷</button>
   <button class="chip sm" id="vbaBtn" hidden title="VBA 코드 보기·고치기 - 표준 모듈의 Function 은 칸에서 부를 수 있다(이 화면에서 계산)">{ } VBA</button>
   <a id="dl" class="chip sm" style="display:none;text-decoration:none" download>⬇ 받기</a><!-- 방금 내보낸 파일 다시 받기(슬라이드와 같은 자리 - 내보내기 단추 앞) -->
   <button class="chip primary sm" id="exportBtn" title="내보내기 - 엑셀(.xlsx)">내보내기 ▾</button>
@@ -302,7 +300,11 @@
   <div id="center">
     <!-- 도구줄 · 수식 줄은 가운데 칸의 위(슬라이드의 가운데 칸과 같은 구조) - 옆 패널은 머리줄 아래부터 끝까지 -->
 <div id="tools">
-  <!-- 굵게 · 기울임 · 밑줄 · 취소선 = 공용 글자 서식 단추(nexa-format.js - 슬라이드·페이지와 같은 모양·순서). sheet.js init 가 여기 맨 앞에 넣는다 -->
+  <!-- 실행 취소 · 다시 실행 = 도구줄 맨 앞(페이지와 같은 자리 · 같은 아이콘 · 같은 문구). 머리줄에 있던 것을 옮겼다 - id 는 그대로 -->
+  <button class="ib" id="undoBtn" title="실행 취소 (Ctrl+Z)" disabled>↶</button>
+  <button class="ib" id="redoBtn" title="다시 실행 (Ctrl+Y)" disabled>↷</button>
+  <span class="vsep" id="undoSep"></span>
+  <!-- 굵게 · 기울임 · 밑줄 · 취소선 = 공용 글자 서식 단추(nexa-format.js - 슬라이드·페이지와 같은 모양·순서). sheet.js init 가 실행 취소 구분선 바로 뒤에 넣는다 -->
   <select id="fontSel" title="글꼴 - 문서 기본 · 제목/고정폭(글꼴 세트의 역할) · 글꼴 이름"></select>
   <select id="sizeSel" title="글자 크기(pt)"></select>
   <span class="vsep"></span>
