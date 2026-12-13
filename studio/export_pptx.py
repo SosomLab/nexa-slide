@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import (cur_fonts, font_role, use_fonts, BULLET_HEAVY, table_merges, table_merges, table_merges, CODE_GUTTER_W, CODE_PAD_Y, OUT, REPO, HL_ROLE, bullet_rows, num_hang, code_lines, code_style, color, color_alpha, fill_spec, load_deck,  # noqa: E402
+from common import (cur_fonts, font_face, font_role, use_fonts, BULLET_HEAVY, table_merges, table_merges, table_merges, CODE_GUTTER_W, CODE_PAD_Y, OUT, REPO, HL_ROLE, bullet_rows, num_hang, code_lines, code_style, color, color_alpha, fill_spec, load_deck,  # noqa: E402
                     pad_of, plan_runs, radius, runs, safe_id, table_grid, tokens)
 
 from lxml import etree  # noqa: E402  (python-pptx 의존성)
@@ -61,8 +61,9 @@ _RUN_LINKS = []  # (rPr, 링크, 슬라이드 part) - 글자 단위 링크([[lin
 _CUR = {"part": None}  # 지금 그리는 슬라이드의 part(export 루프가 바꾼다)
 
 
-def set_run(r, text, size, bold=False, col="#000000", font="body", highlight=None, italic=False, underline=False, st=None):
+def set_run(r, text, size, bold=False, col="#000000", font="body", highlight=None, italic=False, underline=False, st=None, face=None):
     """run 서식을 XML로 직접 쓴다(순서: solidFill → highlight → latin → ea → cs → hlinkClick).
+    face = 글꼴 이름(요소 · 표 칸의 face) - 유효하면 latin · ea · cs 셋 다 그 이름이고, 본문 글꼴 기준의 빈 글자 나누기(_blank_split)는 하지 않는다.
     st = common.runs 의 스타일 사전 - strike(취소선 sngStrike) · sup/sub(baseline ±) · bg(형광펜 = a:highlight) · link(글자 링크 - 밑줄, 색은 글자색 유지)."""
     st = st or {}
     r.text = text
@@ -90,13 +91,15 @@ def set_run(r, text, size, bold=False, col="#000000", font="body", highlight=Non
     if highlight:
         hl = etree.SubElement(rPr, qn("a:highlight"))
         rgb_el(hl, highlight)
-    latin, ea = fonts_of(font)
+    face = font_face(face)
+    latin, ea = (face, face) if face else fonts_of(font)
     etree.SubElement(rPr, qn("a:latin")).set("typeface", latin)
     etree.SubElement(rPr, qn("a:ea")).set("typeface", ea)
     etree.SubElement(rPr, qn("a:cs")).set("typeface", latin)
     if st.get("link"):
         _RUN_LINKS.append((rPr, str(st["link"]).strip(), _CUR["part"]))
-    _blank_split(r, text, font, bold)
+    if not face:
+        _blank_split(r, text, font, bold)
 
 
 def _blank_split(r, text, font, bold):
@@ -209,7 +212,7 @@ def fill_markup_text(tf, el, page, default_color="on-surface"):
         para_fmt(p, size, lh, el.get("align", "center" if el["type"] in ("pill", "ellipse") else "left"))
         for t, st in runs(line, page):
             if t:
-                set_run(p.add_run(), t, size, st.get("bold", bold), color(st.get("color")) if st.get("color") else base, font, italic=st.get("italic", False), underline=st.get("underline", False), st=st)
+                set_run(p.add_run(), t, size, st.get("bold", bold), color(st.get("color")) if st.get("color") else base, font, italic=st.get("italic", False), underline=st.get("underline", False), st=st, face=el.get("face"))
         end_para(p, size)
 
 
@@ -639,7 +642,7 @@ def do_table(slide, el, page):
             for t, st in runs(c["text"], page):
                 if t:
                     set_run(p.add_run(), t, csize, st.get("bold", c["bold"]),
-                            color(st.get("color") or c["color"]), c["font"], italic=st.get("italic", bool(c.get("italic"))), underline=st.get("underline", False), st=st)
+                            color(st.get("color") or c["color"]), c["font"], italic=st.get("italic", bool(c.get("italic"))), underline=st.get("underline", False), st=st, face=c.get("face"))
             end_para(p, csize)
             tcPr = cell._tc.get_or_add_tcPr()
             for ch in list(tcPr):
@@ -789,7 +792,7 @@ def do_bullets(slide, el, page):
             etree.SubElement(pPr, qn("a:buChar")).set("char", "●" if lvl == 0 else "–")
         for tt, st in runs(t, page):
             if tt:
-                set_run(p.add_run(), tt, sz, st.get("bold", False), color(st.get("color")) if st.get("color") else base, "body", italic=st.get("italic", False), underline=st.get("underline", False), st=st)
+                set_run(p.add_run(), tt, sz, st.get("bold", False), color(st.get("color")) if st.get("color") else base, "body", italic=st.get("italic", False), underline=st.get("underline", False), st=st, face=el.get("face"))
         end_para(p, sz)
     return shp
 
@@ -907,6 +910,21 @@ def _num_fmt(tick_labels, fmt):
         tick_labels.number_format_is_linked = False
 
 
+def _chart_face(ch, face):
+    """차트 기본 글자 서식(defRPr)의 a:ea · a:cs 도 글꼴 이름으로(ch.font.name 은 a:latin 만 쓴다 - set_run 과 같게 셋 다)"""
+    rp = ch.font._rPr
+    lat = rp.find(qn("a:latin"))
+    at = lat
+    for tag in ("a:ea", "a:cs"):
+        old = rp.find(qn(tag))
+        if old is not None:
+            rp.remove(old)
+        e = etree.Element(qn(tag))
+        e.set("typeface", face)
+        at.addnext(e)
+        at = e
+
+
 def do_chart(slide, el, page):
     """chart - PowerPoint 차트(편집 가능). 색·범례·데이터 레이블·눈금은 render.js elChart 와 같은 규칙, 그림은 PowerPoint 가 그린다.
     종류: column stackedColumn bar line area pie doughnut + stackedBar stackedColumn100 stackedBar100 combo(막대 + 선 lineSeries, secondaryAxis 보조 축).
@@ -936,7 +954,10 @@ def do_chart(slide, el, page):
         _combo(ch, lines, sec)
     size = float(el.get("size", 14))
     ch.font.size = Pt(size * 0.75)
-    ch.font.name = fonts_of("body")[0]  # 본문 글꼴(글꼴 세트)
+    face = font_face(el.get("face"))
+    ch.font.name = face or fonts_of("body")[0]  # 본문 글꼴(글꼴 세트) - 글꼴 이름(face)이 있으면 그 이름
+    if face:
+        _chart_face(ch, face)
     legend = el.get("legend")
     if legend is None:
         legend = "bottom" if (len(series) > 1 or pie) else "none"
