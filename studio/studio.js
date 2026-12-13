@@ -2593,7 +2593,7 @@
     const tw = sum(tb.colW.slice(0, nc)), th = sum(tb.rowH.slice(0, nr)), k = Math.min(1, (SW - 64) / tw, (SH - 64) / th);
     const most = (vals, dflt) => { const n = {}; let best = dflt, top = 0; for (const v of vals) { if (v == null) continue; n[v] = (n[v] || 0) + 1; if (n[v] > top) { top = n[v]; best = v; } } return best; };
     const all = tb.rows.slice(0, nr).flatMap((r) => r.slice(0, nc)).filter(Boolean);
-    const basePt = most(all.map((c) => c.size), 12), base = Math.max(8, Math.round((basePt / 0.75) * k)), baseColor = most(all.map((c) => c.c), null);
+    const basePt = most(all.map((c) => c.size), 12), base = Math.max(8, Math.round((basePt / 0.75) * k)), baseColor = most(all.map((c) => c.c || ""), "") || null;  // 색 없는 칸도 "기본"으로 센다 - 한 칸만 색이 있으면 표 전체 글자색이 그 색이 되던 것(0.25.214)
     const keepFace = !!(opt && opt.face), baseFace = keepFace ? NexaClip.faceMost(all) : null;
     const rows = tb.rows.slice(0, nr).map((r, i) => ({ h: Math.max(1, Math.round(tb.rowH[i])), cells: r.slice(0, nc).map((c, j) => {
       if (!c) return "";  // 합친 칸에 가려진 칸

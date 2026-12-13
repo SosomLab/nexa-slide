@@ -233,5 +233,34 @@ xl = NS(Worksheets=[NS(Name="S1", UsedRange=NS(Address="$A$1:$B$2", Formula=(("1
 ppt = NS(Slides=[NS(Shapes=Coll([NS(HasTextFrame=0)]))])
 t("doc_sig - Excel(시트 이름 · 범위 · 수식 해시) · PowerPoint(도형 수 · 글 해시) 서명을 만든다", L.doc_sig("excel", xl)[0][:2] == ("S1", "$A$1:$B$2") and L.doc_sig("powerpoint", ppt)[0][0] == 1, (L.doc_sig("excel", xl), L.doc_sig("powerpoint", ppt)))
 
+# ---- 페이지 표 → Word 판정(0.25.214) - 가짜 Word 표로
+def wcell(r, c, t, bg=-16777216, bold=0, color=-16777216, align=0, sa=0.0, w=100.0, tls=1, bc=0x8A8A8A, bls=1, blw=4):
+    bd = {-1: NS(LineStyle=tls, Color=bc, LineWidth=4), -3: NS(LineStyle=bls, Color=bc, LineWidth=blw)}
+    return NS(RowIndex=r, ColumnIndex=c, Range=NS(Text=t + "\r\x07", Font=NS(Bold=bold, Color=color), ParagraphFormat=NS(Alignment=align, SpaceAfter=sa)),
+              Shading=NS(BackgroundPatternColor=bg), Width=w, Borders=lambda k: bd[k])
+
+
+def wtable(cells):
+    return NS(Range=NS(Cells=Coll(cells)))
+
+
+GOOD = [wcell(1, 1, "머리 1", bg=0xF0F0F0, bold=-1, w=135), wcell(1, 2, "머리 2", bg=0xF0F0F0, bold=-1, w=315),
+        wcell(2, 1, "굵빨", bg=0xAAEEFF, bold=-1, color=0x0000C0, w=135), wcell(2, 2, "오른쪽", align=2, w=315, blw=12), wcell(3, 1, "합친 칸", w=450)]
+props = L.word_table_props(wtable(list(reversed(GOOD))))
+t("word_table_props - 칸 사실(행 · 열 차례 · BGR → #RRGGBB · 자동 색 = None · 아래 선 굵기)", [x["t"] for x in props] == ["머리 1", "머리 2", "굵빨", "오른쪽", "합친 칸"] and props[0]["bg"] == "#F0F0F0" and props[2]["bg"] == "#FFEEAA" and props[2]["color"] == "#C00000" and props[3]["bg"] is None and props[3]["blw"] == 12 and props[0]["bc"] == "#8A8A8A", props)
+res = L.pgtable_word_checks(props)
+t("pgtable_word_checks - 맞는 표는 7개 판정 모두 참", len(res) == 7 and all(ok for _n, ok, _d in res), [(n, ok) for n, ok, _d in res])
+bads = {"채움 없음": dict(i=0, bg=-16777216), "글자색 없음": dict(i=2, color=-16777216), "아래 선 보통": dict(i=3, blw=4), "문단 뒤 8pt": dict(i=1, sa=8.0), "선 없음": dict(i=4, tls=0), "너비 반반": dict(i=0, w=225)}
+for nm, ch in bads.items():
+    i = ch.pop("i")
+    src = list(GOOD)
+    base = src[i]
+    kw = {"bg": base.Shading.BackgroundPatternColor, "bold": base.Range.Font.Bold, "color": base.Range.Font.Color, "align": base.Range.ParagraphFormat.Alignment, "sa": base.Range.ParagraphFormat.SpaceAfter, "w": base.Width,
+          "tls": base.Borders(-1).LineStyle, "blw": base.Borders(-3).LineWidth}
+    kw.update(ch)
+    src[i] = wcell(base.RowIndex, base.ColumnIndex, base.Range.Text[:-2], **kw)
+    r2 = L.pgtable_word_checks(L.word_table_props(wtable(src)))
+    t(f"pgtable_word_checks - {nm} → 판정 하나 이상 거짓", any(not ok for _n, ok, _d in r2), [(n, ok) for n, ok, _d in r2])
+
 print("RESULT " + ("FAIL" if fail else "PASS"))
 sys.exit(fail)
