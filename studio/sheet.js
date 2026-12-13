@@ -1883,6 +1883,25 @@
     out.push("</table>");
     return `<html xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="utf-8"></head><body>${out.join("")}</body></html>`;
   }
+  /** 고른 범위 → Excel XML Spreadsheet(NexaClip.xlsXml - 수식은 R1C1 로 · 칸 서식 · 병합 · 열 너비 · 행 높이). 5만 칸 넘거나 공용 모듈이 없으면 null */
+  function rangeXls() {
+    if (!window.NexaClip || !NexaClip.xlsXml) return null;
+    const sh = sheet(), g = S.sel; if ((g.r2 - g.r1 + 1) * (g.c2 - g.c1 + 1) > 50000) return null;
+    const rows = [], colWs = [], rowHs = [];
+    for (let r = g.r1; r <= g.r2; r++) {
+      const row = []; rowHs.push(rowH(sh, r));
+      for (let c = g.c1; c <= g.c2; c++) {
+        const raw = sh.cells[key(r, c)]; if (raw == null) { row.push(null); continue; }
+        const o = effCell(raw), fam = outFamily(o).split(",")[0].replace(/["']/g, "").trim();
+        row.push({ v: o.v, f: o.f, fmt: o.fmt, b: o.b, i: o.i, u: o.u, strike: o.strike, color: o.color, fill: o.fill, align: o.align, valign: o.valign, wrap: o.wrap, size: o.size, font: fam || undefined, bd: bdSides(o.bd) });
+      }
+      rows.push(row);
+    }
+    for (let c = g.c1; c <= g.c2; c++) colWs.push(colW(sh, c));
+    const ms = merges(sh).filter((m) => m.r1 >= g.r1 && m.r1 <= g.r2 && m.c1 >= g.c1 && m.c1 <= g.c2)
+      .map((m) => ({ r: m.r1 - g.r1, c: m.c1 - g.c1, rs: Math.min(m.r2, g.r2) - m.r1 + 1, cs: Math.min(m.c2, g.c2) - m.c1 + 1 }));
+    try { return NexaClip.xlsXml({ rows, r0: g.r1, c0: g.c1, merges: ms, colW: colWs, rowH: rowHs, sheet: sh.name }); } catch (e) { return null; }
+  }
   /** mso-number-format 값 → 표시 형식(없음·일반 = null · 글 = "@") - 엑셀은 형식 글자마다 \ 를 붙이고 따옴표는 \0022 로 쓴다 */
   function fmtOfMso(v) {
     let s = String(v || "").trim(); if (!s) return null;
@@ -1956,9 +1975,9 @@
     if (rows.some(Boolean)) out.rows = rows;
     return out;
   }
-  /** HTML 표 붙여넣기 - 값은 입력처럼(숫자·날짜 알아봄), 서식은 칸에 · 병합은 병합으로 */
-  function pasteHtml(grid) {
-    const sh = sheet(), at = { r: S.sel.r1, c: S.sel.c1 }, h = grid.length, w = grid[0].length, target = { r1: at.r, c1: at.c, r2: at.r + h - 1, c2: at.c + w - 1 };
+  /** HTML 표 붙여넣기 - 값은 입력처럼(숫자·날짜 알아봄), 서식은 칸에 · 병합은 병합으로. fx = 엑셀 수식({formulas: [[행, 열, R1C1]]} - NexaClip.xlFormulas) · at0 = 붙일 자리(기다리는 사이 선택이 바뀌어도) */
+  function pasteHtml(grid, fx, at0) {
+    const sh = sheet(), at = at0 || { r: S.sel.r1, c: S.sel.c1 }, h = grid.length, w = grid[0].length, target = { r1: at.r, c1: at.c, r2: at.r + h - 1, c2: at.c + w - 1 };
     mutate(() => {
       const newMerges = [];
       for (let i = 0; i < h; i++) for (let j = 0; j < w; j++) {
@@ -1972,6 +1991,14 @@
         putCell(sh, k, { ...o, ...cell.style });
         if (cell.span) newMerges.push(rangeName({ r1: at.r + i, c1: at.c + j, r2: at.r + i + cell.span[0] - 1, c2: at.c + j + cell.span[1] - 1 }));
       }
+      // 엑셀 수식 - R1C1 을 붙인 자리의 A1 로(계산값 v 는 엑셀 것을 그대로 두고 다시 계산한다). 시트 밖으로 나가는 참조면 값만
+      let fN = 0;
+      if (fx && Array.isArray(fx.formulas)) for (const [fr, fc, f] of fx.formulas) {
+        if (!(fr >= 0 && fr < h && fc >= 0 && fc < w) || typeof f !== "string") continue;
+        const a1 = NexaClip.r1c1ToA1(f, at.r + fr, at.c + fc); if (!a1) continue;
+        const k = key(at.r + fr, at.c + fc), o = { ...cellObj(sh, k) }; delete o.sp; o.f = a1; putCell(sh, k, o); fN++;
+      }
+      if (fN) toast(`엑셀 수식 ${fN}개를 같이 붙였습니다`);
       // 열 너비 · 행 높이 - 아직 정하지 않은(기본) 열·행에만, 기본과 눈에 띄게 다를 때(엑셀 기본 행 20px 은 우리 기본 24px 보다 작아 건너뛴다)
       if (grid.cols) grid.cols.forEach((px, j) => { const name = colName(at.c + j); if (px > 8 && px < 2000 && Math.abs(px - DEF_W) > 4 && !(sh.cols && sh.cols[name])) (sh.cols = sh.cols || {})[name] = px; });
       if (grid.rows) grid.rows.forEach((px, i) => { const name = String(at.r + i + 1); if (px > DEF_H + 2 && px < 2000 && !(sh.rows && sh.rows[name])) (sh.rows = sh.rows || {})[name] = px; });
@@ -2598,8 +2625,10 @@
       const item = cut ? null : rangeItem(), mk = window.NexaClip && NexaClip.markHtml ? NexaClip.markHtml(copyHtml()) : { html: copyHtml() }, html = mk.html, plain = copyRange(cut);  // 잘라내면 범위가 비므로 그림은 올리지 않는다
       e.clipboardData.setData("text/plain", plain); e.clipboardData.setData("text/html", html);
       // PowerPoint 표 형식도 덧붙인다(서버 PC 에서 편집할 때 - 슬라이드 표와 같은 길 · 칸 서식 · 열 너비 · 행 높이) - 쓰기가 끝날 때마다(복사 직후 · 그림을 더한 뒤)
-      const native = () => { if (item && mk.id && NexaClip.nativeSend) NexaClip.nativeSend({ base: BASE, deck: S.id, marker: mk.id, els: [NexaClip.tableObj(item)] }); };
-      if (item) setTimeout(native, 0);
+      // + Excel 형식(XML Spreadsheet - 수식 · 숫자 형식 · 서식 · 병합 · 열 너비 · 행 높이)도 같은 때에(엑셀에 그냥 붙이면 수식째)
+      const xls = mk.id ? rangeXls() : null;
+      const native = () => { if (item && mk.id && NexaClip.nativeSend) NexaClip.nativeSend({ base: BASE, deck: S.id, marker: mk.id, els: [NexaClip.tableObj(item)] }); if (xls && NexaClip.xlsSend) NexaClip.xlsSend({ base: BASE, deck: S.id, marker: mk.id, xml: xls }); };
+      if (item || xls) setTimeout(native, 0);
       if (item && window.NexaClip && NexaClip.writeWithPng) NexaClip.writeWithPng({ html, plain, after: native, make: () => NexaClip.draw([item]) });
     };
     document.addEventListener("copy", copyCells(false)); document.addEventListener("cut", copyCells(true));
@@ -2615,7 +2644,14 @@
       }
       const mine = S.clip && t && t.replace(/\r\n?/g, "\n").replace(/\n$/, "") === S.clip.tsv.replace(/\r\n?/g, "\n");  // 이 화면에서 복사한 것 - 수식·서식 그대로(pasteText)
       const html = !mine && e.clipboardData.getData("text/html"), grid = html ? parseHtmlTable(html) : null;
-      if (grid && grid.length && grid[0].length) { pasteHtml(grid); return; }  // 엑셀·웹 표 - 값 + 서식
+      if (grid && grid.length && grid[0].length) {  // 엑셀·웹 표 - 값 + 서식
+        if (grid.excel && (/content=["']?Excel\.Sheet/i.test(html) || /data-nexa-clip=/.test(html)) && window.NexaClip && NexaClip.xlFormulas) {  // 엑셀 - 수식은 서버가 이 PC 클립보드(XML Spreadsheet)에서(서버 PC 에서만 · 안 되면 값만)
+          const at = { r: S.sel.r1, c: S.sel.c1 };
+          NexaClip.xlFormulas({ base: BASE, deck: S.id, plain: t }).then((fx) => pasteHtml(grid, fx, at), () => pasteHtml(grid, null, at));
+          return;
+        }
+        pasteHtml(grid); return;
+      }
       if (t) pasteText(t);
     });
     W.addEventListener("dragover", (e) => { if ([...(e.dataTransfer.items || [])].some((i) => i.kind === "file")) e.preventDefault(); });

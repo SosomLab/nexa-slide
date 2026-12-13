@@ -178,5 +178,22 @@ with tmpfiles.temp_dir("clipw-test") as d:
     finally:
         clip_paste._temp_roots = old_roots
 
+# Excel XML Spreadsheet → 수식(0.25.202) - ss:Index · MergeAcross 로 칸 자리를 센다
+XLS = """<?xml version="1.0"?>
+<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">
+ <Worksheet ss:Name="Sheet1"><Table ss:ExpandedColumnCount="4" ss:ExpandedRowCount="3">
+  <Row><Cell><Data ss:Type="Number">10</Data></Cell><Cell ss:MergeAcross="1"><Data ss:Type="String">합침</Data></Cell><Cell ss:Formula="=RC[-3]*2"><Data ss:Type="Number">20</Data></Cell></Row>
+  <Row><Cell ss:Index="2" ss:Formula="=SUM(R[-1]C[-1]:R[-1]C[-1])"><Data ss:Type="Number">10</Data></Cell></Row>
+  <Row ss:Index="3"><Cell ss:Formula="=R1C1&amp;&quot;원&quot;"><Data ss:Type="String">10원</Data></Cell></Row>
+ </Table></Worksheet></Workbook>""".encode("utf-8") + b"\x00"
+xr = clip_paste.xls_formulas(XLS)
+t("xls_formulas - 칸 자리(MergeAcross · Index) · 수식 R1C1 그대로 · 크기", xr["formulas"] == [[0, 3, "=RC[-3]*2"], [1, 1, "=SUM(R[-1]C[-1]:R[-1]C[-1])"], [2, 0, "=R1C1&\"원\""]] and xr["rows"] == 3 and xr["cols"] == 4, xr)
+for name, bad_x in (("DOCTYPE", b'<?xml version="1.0"?><!DOCTYPE x [<!ENTITY e "x">]><Workbook/>'), ("표 없음", b'<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet"/>')):
+    try:
+        clip_paste.xls_formulas(bad_x)
+        t(f"xls_formulas - {name} 거절", False)
+    except ValueError:
+        t(f"xls_formulas - {name} 거절", True)
+
 print("RESULT", "FAIL" if fail else "OK")
 sys.exit(fail)

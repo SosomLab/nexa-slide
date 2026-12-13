@@ -128,6 +128,45 @@ def word_image(url, html):
     return p.read_bytes(), (".jpg" if p.suffix.lower() == ".jpeg" else p.suffix.lower())
 
 
+SS = "urn:schemas-microsoft-com:office:spreadsheet"
+XLS_MAX = 40 * 1024 * 1024
+
+
+def xls_formulas(data):
+    """Excel 이 복사할 때 올리는 XML Spreadsheet → {"formulas": [[행, 열, "=R1C1 수식"], …], "rows": n, "cols": n}.
+    행·열은 복사한 범위의 왼쪽 위 기준 0부터(ss:Index · MergeAcross 를 따라 센다). 수식은 R1C1 그대로 - 붙일 자리를 아는 화면이 A1 로 바꾼다.
+    HTML 에는 수식이 없어(계산값만) 이 형식에서 수식만 가져온다. DOCTYPE · ENTITY 는 거절."""
+    if not data or len(data) > XLS_MAX:
+        raise ValueError("크기")
+    b = data.split(b"\x00", 1)[0]
+    if b"<!DOCTYPE" in b[:4096] or b"<!ENTITY" in b:
+        raise ValueError("DOCTYPE")
+    root = ET.fromstring(b)
+    q = lambda n: f"{{{SS}}}{n}"  # noqa: E731
+    ws = root.find(q("Worksheet"))
+    tb = ws.find(q("Table")) if ws is not None else None
+    if tb is None:
+        raise ValueError("표 없음")
+    out, r, maxc = [], -1, 0
+    for row in tb.findall(q("Row")):
+        ri = row.get(q("Index"))
+        r = int(ri) - 1 if ri and ri.isdigit() else r + 1
+        c = -1
+        for cell in row.findall(q("Cell")):
+            ci = cell.get(q("Index"))
+            c = int(ci) - 1 if ci and ci.isdigit() else c + 1
+            f = cell.get(q("Formula"))
+            if f and f.startswith("=") and len(f) < 8192:
+                out.append([r, c, f])
+            span = cell.get(q("MergeAcross"))
+            last = c + (int(span) if span and span.isdigit() else 0)
+            maxc = max(maxc, last + 1)
+            c = last
+        if len(out) > 100000:
+            raise ValueError("수식이 너무 많다")
+    return {"formulas": out, "rows": r + 1, "cols": maxc}
+
+
 def clipboard_read(tries=12, extra=()):
     """이 PC 클립보드에서 필요한 형식만 읽는다(읽기만) → {"GVML": bytes?, "PNG": bytes?, "text": str?, "formats": n} 또는 None(Windows 아님 · 잠김).
     extra = ("HTML", "XLS") 중 더 읽을 것 - HTML 은 CF_HTML 바이트(UTF-8), XLS 는 Excel 의 XML Spreadsheet 바이트."""
