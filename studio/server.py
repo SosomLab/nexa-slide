@@ -131,6 +131,7 @@ RENDER_LOCK = threading.Lock()
 CLIP_LOCK = threading.Lock()  # 개체 복사용 그림(/api/clip-png) - 헤드리스 Chrome 을 한 번에 하나만 띄운다
 CLIP_NATIVE_LOCK = threading.Lock()  # PowerPoint 고유 형식(/api/clip-native) - 이 PC 의 클립보드를 한 번에 한 요청만 연다
 CLIP_NATIVE_LAST = {}  # 마지막으로 만든 패키지 {key, format, data} - 한 복사에 두 번 불린다(복사 직후 · 그림 쓰기 뒤) → 둘째는 다시 만들지 않고 덧붙이기만
+CLIP_PASTE_LAST = {}  # 마지막 붙여넣기 {key(GVML sha1), els, skipped, srcs} - 같은 복사를 거듭 붙이면 그림을 다시 저장하지 않는다
 WRITE_LOCK = threading.Lock()
 REQ_IO = threading.Lock()  # 요청 파일(<덱>.requests.json)을 여닫는 짧은 구간만 - 이 서버 안의 읽기(GET · 묶음 감시)와 바꿔 쓰기(os.replace)가 겹쳐 Windows PermissionError(→ 500)가 나지 않게. 잡는 순서는 WRITE_LOCK → REQ_IO
 PREVIEW_LOCK = threading.Lock()
@@ -2989,6 +2990,83 @@ class H(BaseHTTPRequestHandler):
         if res == "ok":
             return self.send_json({"ok": True, "bytes": len(data), "format": name})
         return self.send_json({"ok": False, "reason": res})
+
+    def api_post_clip_paste(self, _, q):
+        """PowerPoint 에서 복사한 도형을 요소로 - {deck, png?(붙여넣기 그림의 sha256), text?(붙여넣기 글의 sha256)} → {ok, els, skipped} (clip_native 의 반대 방향).
+        PowerPoint 는 도형을 복사할 때 그림과 자기 형식(Art::GVML)만 올려 브라우저에는 그림만 보인다 - 이 서버가 이 PC 클립보드의 그 형식을 읽어 요소로 바꾼다(clip_paste.convert).
+        이 PC 사용자의 붙여넣기만 받는다: 브라우저가 받은 그림(또는 4글자 이상의 글)의 해시가 이 PC 클립보드의 것과 같아야 한다(clip_paste.proof_ok) - 다른 기기의 사람은
+        이 PC 클립보드를 모르므로 {ok: false, reason: "nomatch"}. 고유 형식이 없으면 "none" - 화면은 원래대로(그림 · 글) 붙인다. 안 되는 것이 정상인 경우는 200 {ok: false} (clip-native 와 같다).
+        도형 안 그림은 작업 공간 그림 폴더(assets/images/<날짜-시각>-clip-<n>)에 저장하고 요소의 src 로 준다. 같은 복사를 다시 붙이면 저장한 그림을 다시 쓴다."""
+        if HUB:
+            return self.err(404, "작업 공간 서버에서")
+        if os.name != "nt":
+            return self.send_json({"ok": False, "reason": "platform", "off": True})
+        if CONFIG.get("nativeClipboard") is False:
+            return self.send_json({"ok": False, "reason": "disabled", "off": True})
+        b = self.body_json()
+        if not isinstance(b, dict):
+            return self.err(400, "본문은 JSON 객체")
+        i = str(b.get("deck") or "")
+        if not safe_id(i) or not deck_path(i).exists():
+            return self.err(404, "덱 없음")
+        hx = lambda v: v if isinstance(v, str) and re.fullmatch(r"[0-9a-f]{64}", v) else None  # noqa: E731
+        png, text = hx(b.get("png")), hx(b.get("text"))
+        if not png and not text:
+            return self.err(400, "png 또는 text(sha256) 가 필요하다")
+        import hashlib
+        import clip_paste
+        if not CLIP_NATIVE_LOCK.acquire(timeout=8):
+            return self.send_json({"ok": False, "reason": "busy"})
+        try:
+            clip = clip_paste.clipboard_read()
+        finally:
+            CLIP_NATIVE_LOCK.release()
+        if clip is None:
+            return self.send_json({"ok": False, "reason": "busy"})
+        if not clip_paste.proof_ok(clip, png, text):
+            return self.send_json({"ok": False, "reason": "nomatch"})
+        data = clip.get("GVML")
+        if not data:
+            return self.send_json({"ok": False, "reason": "none"})
+        key = hashlib.sha1(data).hexdigest()
+        if CLIP_PASTE_LAST.get("key") == key and all((ASSET_ROOT / s).is_file() for s in CLIP_PASTE_LAST.get("srcs", [])):
+            return self.send_json({"ok": True, "els": CLIP_PASTE_LAST["els"], "skipped": CLIP_PASTE_LAST["skipped"]})
+        try:
+            r = clip_paste.convert(data)
+        except ValueError as e:
+            return self.send_json({"ok": False, "reason": "format", "detail": str(e)[:200]})
+        except Exception as e:  # noqa: BLE001 - 모르는 꼴의 도형 - 화면은 그림으로 붙인다
+            print(f"  ! clip-paste 변환 실패: {type(e).__name__}: {e}", file=sys.stderr)
+            return self.send_json({"ok": False, "reason": "format", "detail": type(e).__name__})
+        srcs, saved = [], {}
+        stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+        d = ASSET_ROOT / "assets" / "images"
+
+        def put(el):
+            m = el.pop("media", None)
+            if m and m in r["media"]:
+                if m not in saved:
+                    d.mkdir(parents=True, exist_ok=True)
+                    p = d / f"{stamp}-clip-{len(saved) + 1}{Path(m).suffix}"
+                    n = 1
+                    while p.exists():
+                        n += 1
+                        p = d / f"{stamp}-clip-{len(saved) + 1}-{n}{Path(m).suffix}"
+                    p.write_bytes(r["media"][m])
+                    saved[m] = p.resolve().relative_to(ASSET_ROOT.resolve()).as_posix()
+                    srcs.append(saved[m])
+                el["src"] = saved[m]
+            for c in el.get("children") or []:
+                put(c)
+        for el in r["els"]:
+            put(el)
+        els = [e for e in r["els"] if e.get("type") != "image" or e.get("src")]
+        if not els:
+            return self.send_json({"ok": False, "reason": "empty", "skipped": r["skipped"]})
+        CLIP_PASTE_LAST.clear()
+        CLIP_PASTE_LAST.update(key=key, els=els, skipped=r["skipped"], srcs=srcs)
+        self._event = f"clip-paste:{len(els)}"
+        return self.send_json({"ok": True, "els": els, "skipped": r["skipped"]})
 
     def api_post_image(self, _, q):
         """편집기 그림 삽입 - {name, type, data(base64)} → 작업 공간 그림 폴더(assetRoot/assets/images/<날짜-시각>-<이름>)에 저장하고 {src} 를 돌려준다(src = assetRoot 기준, image 요소의 src)."""

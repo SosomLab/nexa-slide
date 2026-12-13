@@ -2589,6 +2589,61 @@
     toast(grid.length > nr || grid.some((r) => r.length > nc) ? `표가 커서 ${nr}행 × ${nc}열까지만 넣었습니다` : `표를 붙였습니다(${nr}행 × ${nc}열) - 그림으로 붙이려면 Ctrl+Alt+V`, 3500);
     return [el.id];
   }
+  /** PowerPoint 에서 복사한 도형 → 요소(편집기 → PowerPoint 고유 형식 덧붙이기의 반대). PowerPoint 는 도형을 복사할 때 그림과 자기 형식만 올려 브라우저에는 그림만 보인다 -
+   *  서버(/api/clip-paste)가 이 PC 클립보드의 고유 형식(Art::GVML)을 읽어 요소로 바꿔 준다. 이 PC 사용자의 붙여넣기인지는 붙여넣기에서 받은 그림(또는 4글자 이상의 글)의
+   *  sha256 이 이 PC 클립보드의 것과 같은지로 가른다(서버 PC 의 클립보드를 다른 기기에 내주지 않는다). 받았으면 true(처리는 비동기 - 안 되면 fallback = 원래 붙여넣기).
+   *  끄기 = 고유 형식 덧붙이기와 같은 스위치(localStorage nexa-clipNative = "0" · 작업 공간 nativeClipboard: false). 다른 기기에서 세 번 내리 nomatch 면 그 뒤로 묻지 않는다 */
+  let pasteOff = false, pasteOk = false, pasteMiss = 0, pasteLast = "", pasteN = 0;
+  const pngCore = (u8) => { if (u8.length < 8 || u8[0] !== 0x89 || u8[1] !== 0x50) return u8; for (let i = 8; i + 8 <= u8.length;) { const n = (u8[i] << 24 | u8[i + 1] << 16 | u8[i + 2] << 8 | u8[i + 3]) >>> 0, t = String.fromCharCode(u8[i + 4], u8[i + 5], u8[i + 6], u8[i + 7]); i += 12 + n; if (t === "IEND") return u8.subarray(0, i); } return u8; };
+  const sha256 = async (u8) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", u8))].map((x) => x.toString(16).padStart(2, "0")).join("");
+  function pptPaste(png, plain, fallback) {
+    const C = window.NexaClip;
+    if (pasteOff || !C || !C.nativeOn || !C.nativeOn() || !window.crypto || !crypto.subtle || !S.id) return false;
+    const t = String(plain || "").replace(/\r\n?/g, "\n").replace(/\n+$/, "");
+    if (!png && t.trim().length < 4) return false;
+    (async () => {
+      let j = null;
+      try {
+        const body = { deck: S.id };
+        if (png) body.png = await sha256(pngCore(new Uint8Array(await png.arrayBuffer())));
+        if (t.trim().length >= 4) body.text = await sha256(new TextEncoder().encode(t));
+        const r = await fetch(BASE + "/api/clip-paste", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+        j = r.ok ? await r.json() : { off: r.status === 404 };
+      } catch (err) { j = null; }
+      if (j && j.ok && Array.isArray(j.els) && j.els.length) { pasteOk = true; pasteMiss = 0; addPptEls(j.els, j.skipped || []); return; }
+      if (j && (j.off || (j.reason === "nomatch" && !pasteOk && png && ++pasteMiss >= 3))) pasteOff = true;
+      fallback();
+    })();
+    return true;
+  }
+  /** 서버가 바꾼 PowerPoint 도형들 → 이 슬라이드에(원래 자리 그대로 - 슬라이드 밖으로 나가면 가운데로 · 크면 줄여서. 같은 것을 거듭 붙이면 16px 씩 어긋나게) → 새 id 들 */
+  function addPptEls(list, skipped) {
+    const s = slide(); if (!s) return [];
+    const els = list.map(clone), key = JSON.stringify(list);
+    pasteN = key === pasteLast ? pasteN + 1 : 0; pasteLast = key;
+    const x0 = Math.min(...els.map((e) => e.x)), y0 = Math.min(...els.map((e) => e.y)), x1 = Math.max(...els.map((e) => e.x + e.w)), y1 = Math.max(...els.map((e) => e.y + e.h));
+    const k = Math.min(1, (SW - 32) / Math.max(1, x1 - x0), (SH - 32) / Math.max(1, y1 - y0));
+    const inside = k === 1 && x0 >= 0 && y0 >= 0 && x1 <= SW && y1 <= SH;
+    const dx = (inside ? 0 : Math.round((SW - (x1 - x0) * k) / 2 - x0 * k)) + 16 * pasteN, dy = (inside ? 0 : Math.round((SH - (y1 - y0) * k) / 2 - y0 * k)) + 16 * pasteN;
+    const r1 = (v) => Math.round(v * 10) / 10;
+    const fix = (c, top) => {  // 줄이기(k) · 옮기기(top 만 - 묶음 자식은 묶음 상자 기준) · 선 상자 맞춤
+      const mx = (v) => r1(v * k + (top ? dx : 0)), my = (v) => r1(v * k + (top ? dy : 0));
+      if (isLine(c)) { c.x1 = mx(c.x1); c.x2 = mx(c.x2); c.y1 = my(c.y1); c.y2 = my(c.y2); Object.assign(c, Render.lineBox(c)); }
+      else { c.x = mx(c.x); c.y = my(c.y); c.w = r1(c.w * k); c.h = r1(c.h * k); }
+      if (k !== 1) {
+        if (c.size) c.size = Math.max(6, r1(c.size * k));
+        if (Array.isArray(c.points)) c.points = c.points.map(([px, py]) => [r1(px * k), r1(py * k)]);
+        if (Array.isArray(c.pad)) c.pad = c.pad.map((v) => r1(v * k));
+      }
+      (c.children || []).forEach((ch, i) => { fix(ch, false); ch.id = "c" + (i + 1); });
+    };
+    snapshot(); const ids = [];
+    for (const c of els) { fix(c, true); c.id = newElId(s); s.elements.push(c); ids.push(c.id); }
+    S.sel = ids[0]; S.multi = ids.slice(1); S.multiSlide = s.id; afterChange();
+    const sk = [...new Set(skipped)];
+    toast(`PowerPoint 도형 ${ids.length}개를 붙였습니다` + (sk.length ? ` - 바꾸지 못한 것: ${sk.join(" · ")}` : "") + " · 그림으로 붙이려면 Ctrl+Alt+V", sk.length ? 5000 : 2500);
+    return ids;
+  }
   /** 글로 붙여넣기(Ctrl+Shift+V) - 새 글 상자 하나에(슬라이드 가운데) → 새 id */
   function addTextEl(text) {
     const s = slide(), t = String(text || "").replace(/\r\n?/g, "\n").replace(/\n+$/, ""); if (!s || !t.trim()) return [];
@@ -2773,8 +2828,9 @@
       if (CL && CL.asText(true)) { if (plain.trim()) { e.preventDefault(); addTextEl(plain); } return; }
       const tb = CL ? CL.htmlTable(dt.getData("text/html")) : null;
       if (tb && (tb.rows.length > 1 || tb.rows[0].length > 1)) { e.preventDefault(); addTableObj(tb); return; }  // PowerPoint · Excel · 웹의 표 → 표 객체(칸 서식 · 열 너비 · 병합까지). 한 칸짜리(Excel 한 셀 · 웹의 배치용 표)는 표가 아니라 글로
-      if (files.length) { e.preventDefault(); addImageFiles(files, null); return; }
-      if (plain.trim()) { e.preventDefault(); addTextEl(plain); }
+      const plainPaste = () => { if (files.length) addImageFiles(files, null); else if (plain.trim()) addTextEl(plain); };
+      if ((files.length || plain.trim()) && pptPaste(files.find((f) => f.type === "image/png") || null, plain, plainPaste)) { e.preventDefault(); return; }  // PowerPoint 도형(이 PC 클립보드의 고유 형식)이면 요소로 · 아니면 아래와 같게
+      if (files.length || plain.trim()) { e.preventDefault(); plainPaste(); }
     });
   }
   // ---- 삽입 패널: 한 단에 검색 + 묶음별 타일(하위 메뉴 없음). 글자를 치면 바로 걸러지고 Enter 는 첫 타일. Canva·Figma 의 '요소' 패널 꼴
