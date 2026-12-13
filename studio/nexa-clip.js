@@ -335,11 +335,12 @@
         const a = al(p0["text-align"] || st["text-align"] || td.getAttribute("align")), v = va(st["vertical-align"] || td.getAttribute("valign"));
         if (a) cell.al = a; if (v) cell.va = v;
         if (size) cell.size = Math.round(size * 0.75 * 10) / 10;
-        if (rs > 1) cell.rs = rs; if (cs > 1) cell.cs = cs;
+        const ign = cs > 1 && /colspan/i.test(st["mso-ignore"] || "");  // 엑셀의 넘쳐 보이는 글(colspan + mso-ignore:colspan) = 병합 아님 - 나머지 자리는 빈칸
+        if (rs > 1) cell.rs = rs; if (cs > 1 && !ign) cell.cs = cs;
         const bc = cssColor(st.border || st["border-bottom"] || st["border-color"]); if (bc) borders[bc] = (borders[bc] || 0) + 1;
         if (cs === 1) { const w = cssPx(st.width) || cssPx(td.getAttribute("width")); if (w && !cellW[k]) cellW[k] = w; }
         if (!h && rs === 1) h = cssPx(st.height) || cssPx(td.getAttribute("height"));
-        for (let a2 = 0; a2 < rs; a2++) for (let b2 = 0; b2 < cs; b2++) { rows[r + a2] = rows[r + a2] || []; rows[r + a2][k + b2] = a2 || b2 ? null : cell; }
+        for (let a2 = 0; a2 < rs; a2++) for (let b2 = 0; b2 < cs; b2++) { rows[r + a2] = rows[r + a2] || []; rows[r + a2][k + b2] = !a2 && !b2 ? cell : ign && b2 ? { t: "" } : null; }
         k += cs;
       }
       rowH[r] = h || 0;

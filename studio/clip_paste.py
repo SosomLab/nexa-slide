@@ -135,7 +135,8 @@ XLS_MAX = 40 * 1024 * 1024
 
 
 def xls_formulas(data):
-    """Excel 이 복사할 때 올리는 XML Spreadsheet → {"formulas": [[행, 열, "=R1C1 수식"], …], "rows": n, "cols": n}.
+    """Excel 이 복사할 때 올리는 XML Spreadsheet → {"formulas": [[행, 열, "=R1C1 수식"], …], "texts": [[행, 열, 글], …], "rows": n, "cols": n}.
+    texts = Excel 이 글로 가진 칸(ss:Type="String") - HTML 에는 글 칸 표시가 없을 때가 많아 '2026-03-27' · '1' 같은 글 칸이 날짜 · 숫자로 바뀌는 것을 막는다.
     행·열은 복사한 범위의 왼쪽 위 기준 0부터(ss:Index · MergeAcross 를 따라 센다). 수식은 R1C1 그대로 - 붙일 자리를 아는 화면이 A1 로 바꾼다.
     HTML 에는 수식이 없어(계산값만) 이 형식에서 수식만 가져온다. DOCTYPE · ENTITY 는 거절."""
     if not data or len(data) > XLS_MAX:
@@ -149,7 +150,7 @@ def xls_formulas(data):
     tb = ws.find(q("Table")) if ws is not None else None
     if tb is None:
         raise ValueError("표 없음")
-    out, r, maxc = [], -1, 0
+    out, texts, r, maxc = [], [], -1, 0
     for row in tb.findall(q("Row")):
         ri = row.get(q("Index"))
         r = int(ri) - 1 if ri and ri.isdigit() else r + 1
@@ -160,13 +161,18 @@ def xls_formulas(data):
             f = cell.get(q("Formula"))
             if f and f.startswith("=") and len(f) < 8192:
                 out.append([r, c, f])
+            d = cell.find(q("Data"))
+            if not f and d is not None and d.get(q("Type")) == "String" and len(texts) < 100000:
+                t = "".join(d.itertext())
+                if t.strip() and len(t) < 8192:
+                    texts.append([r, c, t])
             span = cell.get(q("MergeAcross"))
             last = c + (int(span) if span and span.isdigit() else 0)
             maxc = max(maxc, last + 1)
             c = last
         if len(out) > 100000:
             raise ValueError("수식이 너무 많다")
-    return {"formulas": out, "rows": r + 1, "cols": maxc}
+    return {"formulas": out, "texts": texts, "rows": r + 1, "cols": maxc}
 
 
 def clipboard_read(tries=12, extra=()):

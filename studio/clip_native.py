@@ -144,6 +144,7 @@ def table_package(el, page=1, font_preset=None):
         raise ValueError("type")
     g = copy.deepcopy(frames[0]._element.graphic)
     _no_links(g)
+    _end_marks(g)
     etree.cleanup_namespaces(g)
     return _zip(etree.tostring(g, xml_declaration=True, encoding="UTF-8", standalone=True), _theme(prs))
 
@@ -224,6 +225,21 @@ def _gvml(node, keep_graphic):
     return out
 
 
+def _end_marks(node):
+    """문단 끝 표식(a:endParaRPr)을 그 문단의 마지막 글자 서식과 같게 - 표식에 색 · 굵게가 없으면 PowerPoint 가 칸 · 도형 글 전체의 글꼴을 '섞임'으로 읽고
+    (TextRange.Font.Color 가 검정 · 붙인 뒤 끝에 이어 친 글이 기본 서식) 사람이 보기에도 서식이 풀린 것처럼 된다. 클립보드 패키지에만 - PPTX 내보내기는 그대로(회귀 비교 대상)."""
+    for p in node.iter("{%s}p" % A):
+        end = p.find("{%s}endParaRPr" % A)
+        runs = [r for r in p.findall("{%s}r" % A) if r.find("{%s}rPr" % A) is not None]
+        if end is None or not runs:
+            continue
+        mark = copy.deepcopy(runs[-1].find("{%s}rPr" % A))
+        mark.tag = "{%s}endParaRPr" % A
+        for h in [c for c in mark if c.tag.split("}")[-1] in ("hlinkClick", "hlinkHover", "hlinkMouseOver")]:
+            mark.remove(h)
+        p.replace(end, mark)
+
+
 def shapes_package(els, page=1, font_preset=None):
     """요소들(도형 · 글 상자 · 선 · 그림 · 묶음 · 표 · 차트) → "Art::GVML ClipFormat" 패키지 바이트(슬라이드 좌표 그대로 - 붙이면 같은 자리에 놓인다).
     차트는 차트 부품(clipboard/charts) + 내장 워크북(clipboard/embeddings)을 같이 싣는다 - PowerPoint 에서 데이터를 고칠 수 있는 차트. 옮길 것이 하나도 없으면 ValueError."""
@@ -253,6 +269,7 @@ def shapes_package(els, page=1, font_preset=None):
     if not n:
         raise ValueError("type")
     _no_links(root)
+    _end_marks(root)
     # 그림 · 차트: 슬라이드 파트의 관계(r:embed · c:chart 의 r:id)를 패키지의 부품으로 옮긴다. 그 밖의 관계는 지운다(차트 부품을 못 옮긴 차트 틀은 뺀다)
     media, charts, seen = [], [], {}
     for node in list(root.iter()):
