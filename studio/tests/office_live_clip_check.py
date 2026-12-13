@@ -1,0 +1,175 @@
+#!/usr/bin/env python3
+"""office_live.py 의 클립보드 뒷정리(PG-139)와 서버 응답 대기(PG-136) - Office · Chrome · 실제 클립보드 없이 가짜로 확인한다.
+- clip_start_note: 시작 때 형식 수 · 이름을 한 줄로 · 못 읽으면 사유(예외 없음)
+- clip_end: 비우고(EmptyClipboard) 남은 형식 수 · 비우지 못하면 사유(예외 없음) · 열고 닫기 짝
+- main: 묶음이 예외로 죽어도, Env 를 못 만들어도 끝에 clip_end 가 돈다(summary 에 '끝 - 클립보드' 줄)
+- Env.wait_calls: pend 0 · 모든 st 가 0 아닐 때까지 기다림 · 넘으면 '서버 응답 대기 초과' FAIL(초기값 st 0 을 결과로 읽지 않는다)
+실제 클립보드 · COM 은 건드리지 않는다(pywin32 모듈을 가짜로 끼우고 office_live.cb 도 가짜로 바꾼다) - pywin32 가 없어도 돈다.
+실행: python studio/tests/office_live_clip_check.py
+"""
+import contextlib
+import io
+import sys
+import types
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE.parent))
+for _s in (sys.stdout, sys.stderr):
+    _s.reconfigure(encoding="utf-8", errors="replace")
+# pywin32 는 늘 가짜로 끼운다 - pywin32 가 없는 파이썬(run_all)에서도 돌고, 있어도 실제 클립보드 · COM 에 닿지 않는다
+_fake_cb = types.ModuleType("win32clipboard")
+_fake_cb.RegisterClipboardFormat = lambda name: 49000 + len(name)
+_fake_com = types.ModuleType("pythoncom")
+_fake_com.CoInitialize = lambda: None
+_fake_w32 = types.ModuleType("win32com")
+_fake_wc = types.ModuleType("win32com.client")
+_fake_w32.client = _fake_wc
+sys.modules.update({"win32clipboard": _fake_cb, "pythoncom": _fake_com, "win32com": _fake_w32, "win32com.client": _fake_wc})
+import tmpfiles  # noqa: E402
+
+fail = 0
+
+
+def t(name, ok, detail=None):
+    global fail
+    print(("PASS " if ok else "FAIL ") + name + ("" if ok or detail is None else " :: " + str(detail)[:600]))
+    if not ok:
+        fail = 1
+
+
+import office_live as L  # noqa: E402 - 모듈을 읽어도 클립보드는 건드리지 않는다(형식 이름 등록뿐)
+
+REAL_CB = L.cb
+
+
+class FakeCB:
+    """win32clipboard 흉내 - 형식 목록 · 열림 상태 · 비운 횟수를 기록한다."""
+
+    def __init__(self, fmts, fail_open=False, fail_empty=False):
+        self.fmts, self.fail_open, self.fail_empty = list(fmts), fail_open, fail_empty
+        self.opened, self.emptied, self.log = 0, 0, []
+
+    def OpenClipboard(self):
+        if self.fail_open:
+            raise RuntimeError("busy")
+        self.opened += 1
+        self.log.append("open")
+
+    def CloseClipboard(self):
+        self.opened -= 1
+        self.log.append("close")
+
+    def EnumClipboardFormats(self, f):
+        ids = [x[0] for x in self.fmts]
+        i = ids.index(f) + 1 if f else 0
+        return ids[i] if i < len(ids) else 0
+
+    def GetClipboardFormatName(self, f):
+        name = dict(self.fmts)[f]
+        if name is None:
+            raise Exception("표준 형식")
+        return name
+
+    def EmptyClipboard(self):
+        if self.fail_empty:
+            raise RuntimeError("denied")
+        self.emptied += 1
+        self.fmts = []
+
+
+try:
+    L.time.sleep = lambda s: None  # _clip_open 의 재시도 대기를 건너뛴다(60번 × 0.05초)
+    fc = L.cb = FakeCB([(13, None), (49999, "HTML Format"), (50001, "Art::GVML ClipFormat")])
+    note = L.clip_start_note()
+    t("시작 때 형식 3개 - 수 · 이름(표준 형식은 CF_ 이름) · '덮어씀 · 끝나면 비움'", note.startswith("- 시작 때 클립보드 형식 3개(덮어씀 · 끝나면 비움)") and "CF_UNICODETEXT" in note and "Art::GVML ClipFormat" in note
+      and fc.emptied == 0 and fc.opened == 0, [note, fc.log])
+    end = L.clip_end()
+    t("끝 - 비움(EmptyClipboard 한 번) · 남은 형식 0개 · 열고 닫기 짝", end == "- 끝 - 클립보드 비움(남은 형식 0개)\n" and fc.emptied == 1 and fc.opened == 0 and fc.log.count("open") == fc.log.count("close"), [end, fc.log])
+    L.cb = FakeCB([])
+    t("시작 때 비어 있음 = '형식 0개'(이름 목록 없음)", L.clip_start_note() == "- 시작 때 클립보드 형식 0개(덮어씀 · 끝나면 비움)\n")
+    L.cb = FakeCB([(13, None)], fail_open=True)
+    t("다른 프로그램이 쥐고 있으면 - 시작 줄 = 읽지 못함 · 끝 줄 = 비우지 못함(예외 없음)", L.clip_start_note().startswith("- 시작 때 클립보드: 읽지 못함(") and L.clip_end().startswith("- 끝 - 클립보드를 비우지 못함("))
+    fc = L.cb = FakeCB([(13, None)], fail_empty=True)
+    e2 = L.clip_end()
+    t("비우기가 거절되면 사유 · 클립보드는 닫는다", e2.startswith("- 끝 - 클립보드를 비우지 못함(") and fc.opened == 0, [e2, fc.log])
+
+    # main - 묶음이 예외로 죽어도 · Env 를 못 만들어도 끝에 비운다
+    class FakeCdp:
+        def errors(self):
+            return []
+
+    class FakeEnv:
+        closed = 0
+
+        def __init__(self, *a):
+            self.cdp = FakeCdp()
+
+        def close(self):
+            FakeEnv.closed += 1
+
+    def boom(env, a):
+        raise ValueError("묶음 안 예외")
+
+    old = (L.Env, dict(L.CASES), list(L.RESULTS), sys.argv, L.pythoncom.CoInitialize)
+    L.pythoncom.CoInitialize = lambda: None
+    try:
+        with tmpfiles.temp_dir("olclip") as d:
+            for label, env_cls in (("묶음 예외", FakeEnv), ("Env 실패", None)):
+                fc = L.cb = FakeCB([(13, None), (50001, "Art::GVML ClipFormat")])
+                L.RESULTS.clear()
+                L.CASES.clear()
+                L.CASES["boom"] = boom
+                if env_cls:
+                    L.Env = env_cls
+                else:
+                    def bad_env(*a):
+                        raise RuntimeError("서버를 못 띄움")
+                    L.Env = bad_env
+                w = d / label.replace(" ", "")
+                sys.argv = ["office_live.py", "--work", str(w), "--only", "boom"]
+                rc, exc = None, None
+                try:
+                    with contextlib.redirect_stdout(io.StringIO()):  # 기대한 실패 줄(FAIL [-] …)이 이 시험의 실패처럼 보이지 않게
+                        L.main()
+                except SystemExit as e:
+                    rc = e.code
+                except Exception as e:  # noqa: BLE001
+                    exc = e
+                sm = (w / "summary.md").read_text(encoding="utf-8")
+                t(f"main({label}) - 끝에 클립보드 비움 · summary 에 시작 줄 · 끝 줄", fc.emptied == 1 and "- 시작 때 클립보드 형식 2개" in sm and "- 끝 - 클립보드 비움(남은 형식 0개)" in sm
+                  and (rc == 1 if env_cls else exc is not None), [label, rc, exc, fc.emptied, sm[-400:]])
+            t("main(묶음 예외) - Env.close 도 불렸다", FakeEnv.closed == 1, FakeEnv.closed)
+    finally:
+        L.Env, cases, results, sys.argv, L.pythoncom.CoInitialize = old
+        L.CASES.clear(); L.CASES.update(cases); L.RESULTS[:] = results; L.STATE["summary"] = None  # noqa: E702 - 요약 파일은 지운 임시 폴더에 있었다
+
+    # Env.wait_calls - 초기값(st 0)을 결과로 읽지 않는다
+    seq = []
+
+    class SeqCdp:
+        def ev(self, js):
+            return seq.pop(0) if len(seq) > 1 else seq[0]
+
+    E = L.Env.__new__(L.Env)
+    E.cdp = SeqCdp()
+    seq[:] = [{"pend": 1, "calls": [{"k": "clip-paste", "st": 0, "res": None}]}, {"pend": 0, "calls": [{"k": "clip-paste", "st": 0, "res": None}]},
+              {"pend": 0, "calls": [{"k": "clip-paste", "st": 200, "res": {"ok": True}}]}]
+    n0 = len(L.RESULTS)
+    got = E.wait_calls(limit=5)
+    t("wait_calls - pend 1 → pend 0 이어도 st 0 이면 더 기다림 → st 200 결과", got == [{"k": "clip-paste", "st": 200, "res": {"ok": True}}] and len(L.RESULTS) == n0, got)
+    seq[:] = [{"pend": 0, "calls": []}]
+    t("wait_calls - 호출이 없으면 바로 빈 목록", E.wait_calls(limit=5) == [] and len(L.RESULTS) == n0)
+    clock = [0.0]
+    L.time.time = lambda: clock.__setitem__(0, clock[0] + 1) or clock[0]
+    seq[:] = [{"pend": 1, "calls": [{"k": "clip-paste", "st": 0, "res": None}]}]
+    with contextlib.redirect_stdout(io.StringIO()):
+        got = E.wait_calls(limit=3)
+    last = L.RESULTS[-1] if len(L.RESULTS) > n0 else None
+    t("wait_calls - 상한을 넘으면 '서버 응답 대기 초과' FAIL + {pend, calls} 덤프", last is not None and last[1] == "FAIL" and "서버 응답 대기 초과(3초)" in last[2] and '"pend": 1' in last[3], last)
+finally:
+    L.cb = REAL_CB
+
+print("RESULT " + ("FAIL" if fail else "PASS"))
+sys.exit(fail)

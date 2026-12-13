@@ -105,6 +105,34 @@ def clip_formats():
         cb.CloseClipboard()
 
 
+def clip_empty():
+    """클립보드를 비운다 - 이 시험이 쓴 Office · Chrome 꼴 내용이 남아 뒤에 도는 시험(clipnativeapi ④a '고유 형식 없음')이 걸리지 않게(PG-139)."""
+    _clip_open()
+    try:
+        cb.EmptyClipboard()
+    finally:
+        cb.CloseClipboard()
+
+
+def clip_start_note():
+    """시작 때 클립보드에 있던 형식 → summary 한 줄(시험이 덮어쓰고 끝에 비운다 - 사람이 복사해 둔 것이 있었음을 남긴다). 못 읽으면 그 사유."""
+    try:
+        f = clip_formats()
+    except Exception as e:  # noqa: BLE001 - 적기만 한다
+        return f"- 시작 때 클립보드: 읽지 못함({e})\n"
+    return f"- 시작 때 클립보드 형식 {len(f)}개(덮어씀 · 끝나면 비움){': ' + ', '.join(map(str, f[:8])) if f else ''}\n"
+
+
+def clip_end():
+    """끝날 때 클립보드 비우기 → summary 에 적을 한 줄(실패해도 예외를 내지 않는다)."""
+    try:
+        clip_empty()
+        left = clip_formats()
+        return f"- 끝 - 클립보드 비움(남은 형식 {len(left)}개)\n"
+    except Exception as e:  # noqa: BLE001
+        return f"- 끝 - 클립보드를 비우지 못함({e})\n"
+
+
 def cf_markup(raw):
     """CF_HTML 바이트 → Chrome 이 paste 의 getData('text/html') 로 주는 글(StartHTML 부터 끝까지)."""
     if not raw:
@@ -333,9 +361,23 @@ class Env:
         r = self.cdp.ev("%s\nreturn window.__nx.paste(%s, %s);" % (pre, json.dumps(arg), target_js))
         r["n"] = self.n_clip
         self.cdp.settle()
-        r["calls"] = self.cdp.ev("return window.__nx.calls.map((c) => ({ k: c.k, st: c.st, res: c.res }));")
+        r["calls"] = self.wait_calls()
         r["clip"] = {"fmts": c["fmts"], "p": len(c["p"] or ""), "h": len(c["h"] or ""), "png": len(c["png"] or b"")}
         return r
+
+    def wait_calls(self, limit=30):
+        """서버 호출이 다 끝날 때까지(pend 0 · 모든 호출의 st 가 0 아님) 기다린 뒤 호출 목록. 넘으면 '응답 대기 초과' FAIL + {pend, calls} 덤프.
+        st 0 · res null 은 기록의 초기값이다 - 끝나기 전에 읽으면 '응답 없음'처럼 보인다(부하 때 · PG-136 준 파일 3장 · 제품 결함 아님)."""
+        js = "return { pend: window.__nx.pend, calls: window.__nx.calls.map((c) => ({ k: c.k, st: c.st, res: c.res })) };"
+        t0 = time.time()
+        while True:
+            got = self.cdp.ev(js)
+            if got["pend"] == 0 and all(c["st"] != 0 for c in got["calls"]):
+                return got["calls"]
+            if time.time() - t0 > limit:
+                check(f"서버 응답 대기 초과({limit}초)", False, json.dumps(got, ensure_ascii=False)[:900])
+                return got["calls"]
+            time.sleep(0.2)
 
     def copy(self, target_js="null", pre="", kind="copy"):
         """페이지 copy → 실제 클립보드(Chrome 꼴) → 붙잡아 둔 서버 덧붙이기 호출을 보낸다. 돌려주는 것 = {pd, p, h, png, calls}."""
@@ -1267,10 +1309,11 @@ def main():
     work = Path(a.work) if a.work else tmpfiles.process_dir("live")
     work.mkdir(parents=True, exist_ok=True)
     STATE["summary"] = work / "summary.md"
-    STATE["summary"].write_text(f"# office_live {time.strftime('%Y-%m-%d %H:%M:%S')} · pid {os.getpid()} · 포트 {a.port}\n\n", encoding="utf-8", newline="")
+    STATE["summary"].write_text(f"# office_live {time.strftime('%Y-%m-%d %H:%M:%S')} · pid {os.getpid()} · 포트 {a.port}\n\n" + clip_start_note() + "\n", encoding="utf-8", newline="")
     pythoncom.CoInitialize()
-    env = Env(work, a.port, a.cdp_port)
+    env = None
     try:
+        env = Env(work, a.port, a.cdp_port)
         for name in [x.strip() for x in a.only.split(",") if x.strip()]:
             t0 = time.time()
             try:
@@ -1283,7 +1326,14 @@ def main():
                 info(f"{name} 콘솔 오류 {len(errs)}건", " | ".join(errs[:4]))
             print(f"-- {name} {time.time() - t0:.0f}초", flush=True)
     finally:
-        env.close()
+        try:
+            if env:
+                env.close()
+        finally:
+            end = clip_end()  # 실패 · 예외로 끝나도 클립보드는 비운다(PG-139)
+            print(end.strip(), flush=True)
+            with open(STATE["summary"], "a", encoding="utf-8", newline="") as f:
+                f.write(end)
     by = {}
     for g, v, _n, _e in RESULTS:
         by.setdefault(g, {"OK": 0, "FAIL": 0, "SKIP": 0, "INFO": 0})[v] += 1
