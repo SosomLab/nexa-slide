@@ -7,12 +7,13 @@
 - **시트 · 표 객체 → PowerPoint** - 붙인 PowerPoint 표 칸 글자색이 검정으로 나오던 것 - 문단 끝 표식이 서식을 갖지 않아 PowerPoint 가 칸 글꼴을 '섞임'으로 읽었다. 클립보드 꾸러미에서만 맞추고 PPTX 내보내기는 그대로.
 - 실제 Office 확인: Excel(준 파일 5시트) → 시트 → Excel 56/0(전 36/20) · 만든 표 19/0 · 페이지 · 시트 → PowerPoint 10/0 · 슬라이드 → PowerPoint 7/1.
 - 남은 것: 시트 → Excel 글자색(#C00000 이 #FF0000 으로) · 슬라이드 → PowerPoint 자리 밀림 · PowerPoint 에서 표를 다른 도형과 같이 복사하면 표가 그림으로 · Word 묶음 첫 실행(TODO PG-136).
+- 시험: full 20261213-175210(main 코드 + 시나리오) = pycompile · nodecheck · midline · parity PASS · regress 32덱 같음 · run_all 94/101 → 실패 7 다시: editor 는 차트 기대 갱신 뒤 통과 · ledger · sessprof 통과 · clipnativeapi · mergesave · pageui · srvparent 는 venv 런처로 돈 탓(서버 두 겹)이라 pyenv python.exe 직접으로 모두 통과 → 실패 0 · 새 단언 clipxls X8(넘친 글 병합 없음) · X9(글 칸 texts) · X10(Standard 형식) · nexa_table/nexa_clip mso-ignore:colspan · clip_paste xls_formulas texts · clip_native 문단 끝 표식(표 · 도형).
 
 ## 0.25.204 - 2026-12-13 · 차트를 PowerPoint 와 주고받기 · 페이지 빈 자리 붙여넣기
 
 - **슬라이드 차트 ↔ PowerPoint 차트(편집 가능)** - 슬라이드 차트를 복사하면 PowerPoint 에 데이터를 고칠 수 있는 차트로 붙는다(차트 부품 + 내장 워크북). PowerPoint 차트를 슬라이드에 붙이면 차트 요소로 - 막대(세로 · 가로 · 누적 · 100%) · 선 · 영역 · 원 · 도넛 · 콤보(보조 축) · 제목 · 범례 · 값 표시 · 계열 색 · 눈금선 · 축 제목 · 숫자 형식. 분산형 등은 그림으로. 페이지 · 시트에는 전처럼 그림으로.
 - **고침(사용자 보고) - 페이지 종이의 빈 자리(마지막 문단 아래 · 옆 여백)를 누르면 붙여넣기 · 입력이 먹지 않던 것** - 이제 가장 가까운 문단에 커서가 간다(Word 와 같다).
-- 시험: clip_paste_check 차트 꾸러미 · 왕복 11종 · 깨진 꼴 4가지 · nexa_clip_ppt_check · clip_native_check · 실제 PowerPoint 확인(슬라이드 차트 → PowerPoint 차트).
+- 시험: clip_paste_check 차트 꾸러미 · 왕복 11종 · 깨진 꼴 4가지 · nexa_clip_ppt_check · clip_native_check · 실제 PowerPoint 확인(슬라이드 차트 → PowerPoint 차트). · full 20261213-175210 통과(0.25.205 시험 줄) · 시나리오 기대 갱신: clipnative_ui ②·①c(차트도 clip-native 로) · clippaste_ui ①(본문 chart:true) · clippaste_ps 페이지 a① · 시트 b①(본문에 chart 없음).
 
 ## 0.25.203 - 2026-12-13 · 페이지 표 칸 범위를 PowerPoint 로 서식째 · 엑셀 붙여넣기 결함 고침(사용자 보고)
 
@@ -20,7 +21,7 @@
 - **고침(사용자 보고) - 엑셀에서 붙인 칸 글이 Enter 친 것처럼 갈림** - 엑셀이 HTML 원문에서 긴 글과 줄바꿈(<br>) 뒤를 줄을 나눠 들여 적는 것을 그대로 읽어, 칸 글이 여러 줄로 갈리고 둘째 줄부터 앞에 빈칸이 붙었다. 이제 줄바꿈은 칸 안 줄바꿈(<br>)과 문단 경계에서만 · 원문의 줄바꿈 · 들여쓰기는 빈칸 하나 · 줄 앞뒤 빈칸은 뗌 · 띄어쓰기를 지키는 빈칸(&nbsp;)은 남긴다.
 - **고침(사용자 보고) - 시트 안 복사 → 붙여넣기에서 합친 칸이 풀림** - 복사한 범위 안의 병합을 붙인 자리에 다시 합친다(다른 탭에 붙여도). 붙인 자리에 걸친 옛 병합은 지우고, 잘라내기면 원래 자리 병합을 없앤다. 병합이 없는 범위를 붙일 때는 붙인 자리 병합을 건드리지 않는다. 실행 취소 한 번.
 - **고침(사용자 보고) - 엑셀의 이름 색을 못 읽음** - 엑셀은 기본 색을 이름(`color:white` · `red`)으로 적는데 #RRGGBB · rgb() 만 읽어 짙은 머리글의 흰 글자가 검게 붙었다. 이제 이름 색도 읽는다(공용 표 · `windowtext` 같은 시스템 색은 색 없음).
-- 시험: 시나리오 통과(협업) · 새 시나리오 clipcells_pg · sheetmergeclip_ui(9단계) · clipxls X7(9단계).
+- 시험: 시나리오 통과(협업) · 새 시나리오 clipcells_pg · sheetmergeclip_ui(9단계) · clipxls X7(9단계). · full 20261213-175210 통과(0.25.205 시험 줄 - 16:10 의 full 161003 은 runall 도중 끊김).
 
 ## 0.25.202 - 2026-12-13 · Word ↔ 페이지 · Excel ↔ 시트 서식째 복사 · 붙여넣기
 

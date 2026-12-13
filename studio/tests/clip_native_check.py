@@ -22,6 +22,27 @@ def t(name, ok, detail=None):
         fail = 1
 
 
+def end_marks(xml, want_text):
+    """P2(1285085) - 문단마다 끝 표식(a:endParaRPr) = 마지막 글자 서식(a:rPr)과 같은 속성 · 자식(링크 빼고). want_text 문단은 solidFill · b 를 가져야 한다
+    → (같지 않은 문단 수, want_text 문단의 끝 표식 XML)"""
+    from lxml import etree
+    A = "http://schemas.openxmlformats.org/drawingml/2006/main"
+    root = etree.fromstring(xml.encode("utf-8"))
+    bad, got = 0, None
+    for para in root.iter("{%s}p" % A):
+        runs = [r for r in para.findall("{%s}r" % A) if r.find("{%s}rPr" % A) is not None]
+        end = para.find("{%s}endParaRPr" % A)
+        if not runs or end is None:
+            continue
+        last = runs[-1].find("{%s}rPr" % A)
+        kids = lambda e: [etree.tostring(c) for c in e if not c.tag.endswith(("hlinkClick", "hlinkHover", "hlinkMouseOver"))]
+        if dict(last.attrib) != dict(end.attrib) or kids(last) != kids(end):
+            bad += 1
+        if "".join(para.itertext()).strip() == want_text:
+            got = etree.tostring(end, encoding="unicode")
+    return bad, got
+
+
 # ---- 이 PC 에서 한 복사인가 = 클립보드 HTML 에 그 표식이 있는가(읽기만)
 has = clip_native.clipboard_has('data-nexa-clip="' + uuid.uuid4().hex + '"')
 t("아무도 복사한 적 없는 표식 = 없음(Windows) · 다른 OS = 알 수 없음", has in ((False, None) if os.name == "nt" else (None,)), has)
@@ -66,6 +87,8 @@ else:
         t("열 너비 · 행 높이 = EMU(px × 9525)", 'w="1905000"' in dr and 'w="3810000"' in dr and dr.count('h="457200"') == 3, dr[:500])
         t("칸 서식 - 채움 · 글자색 · 굵게 · 글", 'val="C00000"' in dr and 'val="FFFFFF"' in dr and ' b="1"' in dr and "<a:t>가</a:t>" in dr and "나 &lt;&amp;&gt;" in dr, dr[:200])
         t("슬라이드 부품을 가리키는 것이 없다(r:id · 링크)", "r:id" not in dr and "r:embed" not in dr and "hlinkClick" not in dr)
+        bad, mark = end_marks(dr, "가")
+        t("P2 표 칸 문단 끝 표식 = 마지막 글자 서식(글자색 FFFFFF · 굵게 - 없으면 PowerPoint 가 칸 글꼴을 '섞임'으로 읽는다)", bad == 0 and mark is not None and 'val="FFFFFF"' in mark and 'b="1"' in mark, [bad, mark])
         th = z.read("clipboard/theme/theme1.xml").decode("utf-8")
         t("테마 = <a:clipboardTheme>(themeElements + clrMap)", "<a:clipboardTheme " in th and "<a:themeElements>" in th and '<a:clrMap bg1="lt1" tx1="dk1"' in th and th.rstrip().endswith("</a:clipboardTheme>"), th[:200])
         ct = z.read("[Content_Types].xml").decode("utf-8")
@@ -91,6 +114,8 @@ else:
           and "</a:txBody><a:useSpRect/></a:txSp>" in dr and "<a:t>머리 상자</a:t>" in dr, dr[500:1200])
         t("선 = a:cxnSp · 묶음 = a:grpSp(안에 도형) · 표 = a:graphicFrame(a:graphic 다음에 a:xfrm)", "<a:cxnSp><a:nvCxnSpPr>" in dr and "<a:grpSp><a:nvGrpSpPr>" in dr and "<a:graphicFrame><a:nvGraphicFramePr>" in dr
           and "</a:graphic><a:xfrm>" in dr and dr.count("<a:tbl>") == 1)
+        bad, mark = end_marks(dr, "머리 상자")
+        t("P2 도형 글 문단 끝 표식 = 마지막 글자 서식(글자색 FFFFFF · 굵게)", bad == 0 and mark is not None and 'val="FFFFFF"' in mark and 'b="1"' in mark, [bad, mark])
         t("요소 이름(id 유형)이 도형 이름으로", 'name="e1 rect"' in dr and 'name="e3 arrow"' in dr, dr[:700])
         rl = z.read("clipboard/drawings/_rels/drawing1.xml.rels").decode("utf-8")
         pics = [n for n in z.namelist() if n.startswith("clipboard/media/")]

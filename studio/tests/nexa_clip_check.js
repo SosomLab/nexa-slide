@@ -107,6 +107,12 @@ t("배율 - 넘치면 줄이고 키우지는 않음", C.fit(list, 260, 1000) ===
   const ht = C.html("abc123", [{ kind: "text", x: 0, y: 0, w: 10, h: 10, text: "글", ff: "My Font", size: 12 }]);
   t("글 상자 HTML 에 글꼴", ht.includes("font-family:'My Font'") && ht.includes("font-size:12pt"), ht);
   t("표가 없는 HTML = null", C.htmlTable("<p>글</p>") === null && C.htmlTable("") === null);
+  // E1(1285085) - 엑셀이 옆 칸으로 넘쳐 보이는 글에 다는 colspan + mso-ignore:colspan = 병합 아님(글은 첫 칸 · 나머지 자리는 빈칸 · 다음 칸은 제자리)
+  const ig = C.htmlTable("<html><body><table><tr><td colspan=3 style='mso-ignore:colspan'>넘쳐 보이는 긴 글</td><td>끝</td></tr><tr><td>가</td><td>나</td><td>다</td><td>라</td></tr></table></body></html>");
+  t("엑셀 넘친 글(mso-ignore:colspan) - 병합 없음 · 첫 칸 글 · 나머지 빈칸 · 다음 칸 제자리", !!ig && ig.rows[0][0].t === "넘쳐 보이는 긴 글" && !ig.rows[0][0].cs && !!ig.rows[0][1] && ig.rows[0][1].t === "" && !!ig.rows[0][2] && ig.rows[0][2].t === ""
+    && ig.rows[0][3].t === "끝" && same(ig.rows[1].map((c) => c && c.t), ["가", "나", "다", "라"]) && !(ig.spans || []).length, ig && ig.rows);
+  const sp = C.htmlTable("<html><body><table><tr><td colspan=2>합침</td></tr><tr><td>가</td><td>나</td></tr></table></body></html>");
+  t("mso-ignore 없는 colspan 은 그대로 병합", !!sp && sp.rows[0][0].cs === 2 && sp.rows[0][1] === null, sp && sp.rows);
   delete global.DOMParser;
 }
 C.localize(list, { ws: "/w/ws1-abc" }, null).then((r) => { t("같은 작업 공간 = 그림 그대로", r.list === list && r.lost === 0); part2(); });
