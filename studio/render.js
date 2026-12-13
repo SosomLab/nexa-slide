@@ -107,6 +107,16 @@
     return { latin, ea };
   }
   const font = (k) => { const fs = FO || (T && T.fonts), r = fontRole(k); return (fs && (fs[r] || fs.body) ? (fs[r] || fs.body).css : "'Malgun Gothic', sans-serif").replace(/"/g, "'"); };
+  /** 글꼴 이름(face) 정리(common.font_face 와 같은 규칙) - 문자열 · 앞뒤 빈칸(공백 · NBSP · 전각 공백)을 뗀 뒤 1~64자 · 따옴표 · 역슬래시 · ;{}<> · 제어 문자가 없을 때만 그 이름, 아니면 "" */
+  const fontFace = (v) => {
+    if (typeof v !== "string" || /['"\\;{}<>\u0000-\u001f\u007f]/.test(v)) return "";
+    const s = v.replace(/^[ \u00a0\u3000]+|[ \u00a0\u3000]+$/g, ""), n = [...s].length;
+    return n >= 1 && n <= 64 ? s : "";
+  };
+  /** 글꼴 css - 이름(face)이 있으면 '이름', 지금 세트의 본문 스택 / 없으면 역할(k)의 스택 */
+  const fontOf = (face, k) => { const f = fontFace(face); return f ? `'${f}', ${font("body")}` : font(k); };
+  /** 줄 위치 보정용 역할 - 이름 글꼴은 pptTextShift 값이 없어 본문 값을 쓴다 */
+  const shiftRole = (face, k) => (fontFace(face) ? "body" : k);
 
   // ---------- 인라인 강조 ----------
   const MARK = /\*\*(.+?)\*\*|==(.+?)==|\[\[([#\w-]+(?:,bg:[#\w-]+)?)\|(.+?)\]\]|__(.+?)__|(?<![\w*])\*([^*\s](?:[^*]*?[^*\s])?)\*(?![\w*])|~~(.+?)~~|\^\{(.+?)\}|_\{(.+?)\}|\[\[(?:link|url):(\S+?)\|(.+?)\]\]|\[\[bg:([#\w-]+)\|(.+?)\]\]/g;
@@ -331,7 +341,7 @@
     }
     for (const [k, d] of bds) { if (Object.keys(d).length) { const [i, j] = k.split(",").map(Number); cells[i][j].bd = { ...(cells[i][j].bd || {}), ...d }; } }
   }
-  const TABLE_OBJ_CELL_KEYS = ["fill", "color", "bold", "italic", "align", "valign", "font", "size", "pad", "bd"];
+  const TABLE_OBJ_CELL_KEYS = ["fill", "color", "bold", "italic", "align", "valign", "font", "face", "size", "pad", "bd"];
   const numOr = (v, d) => { const x = +v; return x > 0 ? x : d; };
   /** 표 객체(table-obj) → tableGrid 와 같은 격자 (common.table_obj_grid 와 같은 규칙 - 셀 > 행 > 열 > style > 기본, 병합은 셀 span) */
   function tableObjGrid(el) {
@@ -352,9 +362,10 @@
       for (let j = 0; j < nc; j++) {
         const c = rc[j] && typeof rc[j] === "object" ? rc[j] : { v: rc[j] }, col = cols[j];
         const pick = (k, d) => { for (const src of [c, r, col]) if (src[k] != null) return src[k]; return d; };
-        const font = pick("font", null);
+        const font = pick("font", null), face = [c, r, col, st, el].map((src) => fontFace(src.face)).find(Boolean);
         const cell = { text: c.v == null ? "" : String(c.v), fill: pick("fill", hd ? headFill : null), color: pick("color", hd ? headColor : baseColor), bold: !!pick("bold", hd),
           align: pick("align", "left"), font: hd && font == null ? "body" : fontRole(font != null ? font : baseFont), head: hd };
+        if (face) cell.face = face;
         for (const k of ["italic", "size", "valign", "pad", "bd"]) { const v = pick(k, null); if (v != null) cell[k] = k === "bd" && typeof v === "object" ? { ...v } : v; }
         row.push(cell);
         const sp = c.span;
@@ -378,8 +389,8 @@
       const cells = []; for (let j = 0; j < nc; j++) { const v = j < r.length ? String(r[j]) : ""; const o = {}; if (fills.has(`${i},${j}`)) o.fill = fills.get(`${i},${j}`); if (spans.has(`${i},${j}`)) o.span = spans.get(`${i},${j}`); cells.push(Object.keys(o).length ? { v, ...o } : v); }
       const ro = { cells }; if (i === 0 && header) { ro.header = true; if (fonts.some(Boolean)) ro.font = "body"; } if (i < rowh.length) ro.h = numOr(rowh[i], 1); return ro;
     });
-    const style = {}; for (const k of ["headFill", "headColor", "rule", "gridLines", "size", "font", "color"]) if (el[k] != null) style[k] = el[k]; if (!header) style.header = false;
-    const drop = new Set(["rows", "colW", "rowH", "colFont", "align", "merge", "cellFill", "header", "headFill", "headColor", "rule", "gridLines", "size", "font", "color"]);
+    const style = {}; for (const k of ["headFill", "headColor", "rule", "gridLines", "size", "font", "face", "color"]) if (el[k] != null) style[k] = el[k]; if (!header) style.header = false;
+    const drop = new Set(["rows", "colW", "rowH", "colFont", "align", "merge", "cellFill", "header", "headFill", "headColor", "rule", "gridLines", "size", "font", "face", "color"]);
     const out = {}; for (const k of Object.keys(el)) if (!drop.has(k)) out[k] = el[k];
     Object.assign(out, { type: "table-obj", cols, rows: outRows, style }); if (el.borders) out.borders = el.borders;
     return out;
@@ -398,8 +409,9 @@
     if (cols.some((c) => c.align)) out.align = cols.map((c) => c.align || "");
     if (rows.some((r) => r.h != null)) out.rowH = rows.map((r) => numOr(r.h == null ? 1 : r.h, 1));
     if (rows.length && !("header" in rows[0] ? !!rows[0].header : st.header !== false)) out.header = false;
-    for (const k of ["headFill", "headColor", "rule", "gridLines", "size", "font", "color"]) if (st[k] != null) out[k] = st[k];
+    for (const k of ["headFill", "headColor", "rule", "gridLines", "size", "font", "face", "color"]) if (st[k] != null) out[k] = st[k];
     const fills = [], merge = [], dropped = new Set();
+    if (cols.some((c) => c.face != null)) dropped.add("face");
     rows.forEach((r, i) => {
       for (const k of TABLE_OBJ_CELL_KEYS) if (r[k] != null && k !== "fill" && !(k === "font" && r.header && r.font === "body")) dropped.add(k);
       if (r.fill != null) fills.push([i, null, r.fill]);
@@ -438,7 +450,7 @@
     const rowTop = (k) => (even ? rowH[0] * k : rowH.slice(0, k).reduce((a, b) => a + b, 0));
     const headFill = el.headFill || "surface-container-high", headColor = el.headColor || "on-surface";
     // 본문 셀 글꼴 = colFont[열](비어 있으면 el.font, 둘 다 없으면 body) - 값은 body·heading·mono("code" 도 mono). 머리 행은 항상 본문
-    const fonts = el.colFont || [], aligns = el.align || [], defFont = fontRole(el.font);
+    const fonts = el.colFont || [], aligns = el.align || [], defFont = fontRole(el.font), face = fontFace(el.face);
     const cells = [];
     if (isPlan) {
       const op = el.opCol == null ? 1 : el.opCol;
@@ -467,7 +479,7 @@
         const hd = (el.header !== false) && i === 0;
         cells.push(rc.slice(0, nc).map((t, j) => ({
           text: String(t), fill: hd ? headFill : null, color: hd ? headColor : (el.color || "on-surface"), bold: hd,
-          align: aligns[j] || "left", font: hd ? "body" : fontRole(fonts[j] || defFont), head: hd,
+          align: aligns[j] || "left", font: hd ? "body" : fontRole(fonts[j] || defFont), head: hd, ...(face ? { face } : {}),
         })));
       });
     }
@@ -589,7 +601,7 @@
     const size = +el.size || 20, lh = +(el.lineHeight || o.lh), L = size * lh;
     const base = color(el.color || "on-surface"), bold = el.bold !== undefined ? !!el.bold : !!o.bold;
     const align = el.align || o.align, wrap = el.wrap !== undefined ? el.wrap : o.wrap;
-    const sh = shift(el.font, size, lh);
+    const sh = shift(shiftRole(el.face, el.font), size, lh);
     return String(el.text == null ? "" : el.text).split("\n").map((line) => {
       const inner = spanRuns(line, page, base, bold) || "&#8203;";
       return wrap
@@ -643,7 +655,7 @@
     const valign = el.valign || (t === "text" ? "top" : "middle");
     const o = { lh: (t === "text" ? 1.4 : 1.2), bold: t === "pill", align: t === "pill" || t === "ellipse" ? "center" : "left", wrap: t === "text" || t === "rect" };
     const hasText = el.text != null && String(el.text) !== "";
-    return `<div class="rs-box" style="${isShape ? boxStyle(el, shape) : ""}padding:${pt}px ${pr}px ${pb}px ${pl}px;justify-content:${JUST[valign]};font-family:${font(el.font)};font-size:${+el.size || 20}px">${hasText ? textLines(el, page, o) : ""}</div>${isShape ? strokeDashSvg(el, shape) : ""}`;
+    return `<div class="rs-box" style="${isShape ? boxStyle(el, shape) : ""}padding:${pt}px ${pr}px ${pb}px ${pl}px;justify-content:${JUST[valign]};font-family:${fontOf(el.face, el.font)};font-size:${+el.size || 20}px">${hasText ? textLines(el, page, o) : ""}</div>${isShape ? strokeDashSvg(el, shape) : ""}`;
   }
 
 
@@ -703,7 +715,7 @@
     const hasText = el.text != null && String(el.text) !== "";
     if (hasText) {
       const [pt, pr, pb, pl] = padOf(el);
-      html += `<div class="rs-box" style="position:absolute;left:${R2(l)}px;top:${R2(t)}px;width:${R2(r - l)}px;height:${R2(b - t)}px;right:auto;bottom:auto;padding:${pt}px ${pr}px ${pb}px ${pl}px;justify-content:${JUST[el.valign || "middle"]};font-family:${font(el.font)};font-size:${+el.size || 20}px">${textLines(el, page, { lh: 1.2, bold: false, align: "center", wrap: true })}</div>`;
+      html += `<div class="rs-box" style="position:absolute;left:${R2(l)}px;top:${R2(t)}px;width:${R2(r - l)}px;height:${R2(b - t)}px;right:auto;bottom:auto;padding:${pt}px ${pr}px ${pb}px ${pl}px;justify-content:${JUST[el.valign || "middle"]};font-family:${fontOf(el.face, el.font)};font-size:${+el.size || 20}px">${textLines(el, page, { lh: 1.2, bold: false, align: "center", wrap: true })}</div>`;
     }
     return html;
   }
@@ -754,7 +766,7 @@
     return out.size && out.size < series.length ? out : new Set([series.length - 1]);  // 없거나 전부 선이면 마지막만 선
   }
   function elChart(el, page) {
-    const w = +el.w, h = +el.h, kind = el.chart || "column", size = +el.size || 14, fam = font("body"), ink = color("on-surface"), ink2 = color("on-surface-variant"), rule = color("outline-variant") || "#ddd";
+    const w = +el.w, h = +el.h, kind = el.chart || "column", size = +el.size || 14, fam = fontOf(el.face, "body"), ink = color("on-surface"), ink2 = color("on-surface-variant"), rule = color("outline-variant") || "#ddd";
     const { cats, series, n } = chartData(el);
     const pie = kind === "pie" || kind === "doughnut";
     const legend = el.legend === undefined ? (series.length > 1 || pie ? "bottom" : "none") : el.legend;
@@ -977,8 +989,8 @@
         const bd = c.bd || {}, SIDE = { T: "top", B: "bottom", L: "left", R: "right" };
         const side = (k, dflt) => { const v = bd[k] || dflt; return v ? `border-${SIDE[k]}:${v[1]}px solid ${strokeCss(v[0])};` : ""; };
         const bb = side("T") + side("B", isHead ? null : [g.rule, 1]) + side("L") + side("R");  // 기본 = 본문 행 아래 선(rule), 셀별 bd 가 덮어씀(export_pptx.do_table 과 같다)
-        html += `<div class="rs-cell" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;${c.fill ? `background:${color(c.fill)};` : ""}${bb}justify-content:${HJUST[c.align] || "flex-start"};align-items:${VJ[c.valign] || "center"};padding:${pad[0]}px ${pad[1]}px ${pad[2]}px ${pad[3]}px;font-family:${font(c.font)};font-size:${cs}px;line-height:${cs * 1.4}px;text-align:${c.align}${c.italic ? ";font-style:italic" : ""}">` +
-          `<div class="rs-ct" style="position:relative;top:${shift(c.font, cs, 1.4)}px">${spanRuns(c.text, page, color(c.color), c.bold) || "&#8203;"}</div></div>`;
+        html += `<div class="rs-cell" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;${c.fill ? `background:${color(c.fill)};` : ""}${bb}justify-content:${HJUST[c.align] || "flex-start"};align-items:${VJ[c.valign] || "center"};padding:${pad[0]}px ${pad[1]}px ${pad[2]}px ${pad[3]}px;font-family:${fontOf(c.face, c.font)};font-size:${cs}px;line-height:${cs * 1.4}px;text-align:${c.align}${c.italic ? ";font-style:italic" : ""}">` +
+          `<div class="rs-ct" style="position:relative;top:${shift(shiftRole(c.face, c.font), cs, 1.4)}px">${spanRuns(c.text, page, color(c.color), c.bold) || "&#8203;"}</div></div>`;
         x += g.colW[j];
       });
       y += g.rowH[i];
@@ -1040,7 +1052,7 @@
       const bu = none ? "" : `<span class="rs-bu" style="left:${marL - hang}px;width:${hang}px;height:${L}px;font-size:${pct}%;color:${bc}">${num ? esc(num.label) : lvl ? "–" : "●"}</span>`;
       return `<div class="rs-p" style="position:relative;top:${shift("body", sz, lh)}px;font-size:${sz}px;line-height:${L}px;padding-left:${marL}px;padding-bottom:${after}px">${bu}${spanRuns(t, page, base, false)}</div>`;
     }).join("");
-    return `<div class="rs-box" style="padding:${pt}px ${pr}px ${pb}px ${pl}px;justify-content:${JUST[el.valign || "top"]};font-family:${font("body")}">${rows}</div>`;
+    return `<div class="rs-box" style="padding:${pt}px ${pr}px ${pb}px ${pl}px;justify-content:${JUST[el.valign || "top"]};font-family:${fontOf(el.face, "body")}">${rows}</div>`;
   }
 
   function lineBox(el) {
@@ -1110,7 +1122,7 @@
 .rs-cell>.rs-ct{white-space:pre-wrap;word-break:keep-all;flex:1}`;
   }
 
-  const api = { setLazy, setDeckFonts, presetFonts, fontRole, fontNames, setTokens, setLangs, langOf, color, colorAlpha, fillSpec, fillCss, radius, runs, plain, hlSQL, hlPython, codeLines, planRuns, tableGrid, tableMerges, chartAxis, chartData, chartFmt, comboLines, tableToObj, objToTable, iconNames, bulletRows, bulletNum, numHang, markerNum, numLabel, shapePath, shapeNames, shapeRect, strokeCss, renderElement, renderSlide, css, esc, lineBox };
+  const api = { setLazy, setDeckFonts, presetFonts, fontRole, fontFace, fontNames, setTokens, setLangs, langOf, color, colorAlpha, fillSpec, fillCss, radius, runs, plain, hlSQL, hlPython, codeLines, planRuns, tableGrid, tableMerges, chartAxis, chartData, chartFmt, comboLines, tableToObj, objToTable, iconNames, bulletRows, bulletNum, numHang, markerNum, numLabel, shapePath, shapeNames, shapeRect, strokeCss, renderElement, renderSlide, css, esc, lineBox };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.Render = api;
 })(typeof window !== "undefined" ? window : globalThis);

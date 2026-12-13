@@ -701,15 +701,15 @@
   // 서식 복사(🖌) - 요소 종류마다 "서식"으로 치는 키. 복사한 뒤 다른 요소를 클릭하면 같은 종류의 키만 옮긴다(없는 값은 지움). Ctrl+Shift+C / Ctrl+Shift+V 도 같다
   const STYLE_KEYS = (x) => {
     if (isLine(x) || x.type === "curve") return ["color", "width", "dash", "head"];
-    if (x.type === "bullets") return ["size", "subSize", "lineHeight", "color", "subColor", "dot", "marker", "subMarker", "gap", "subGap", "spread", "pad", "shadow"];
-    if (x.type === "table") return ["size", "font", "colFont", "headFill", "headColor", "rule", "gridLines", "shadow"];
-    if (x.type === "table-obj") return ["style", "shadow"];
+    if (x.type === "bullets") return ["size", "subSize", "lineHeight", "color", "subColor", "dot", "marker", "subMarker", "gap", "subGap", "spread", "pad", "shadow", "face"];
+    if (x.type === "table") return ["size", "font", "face", "colFont", "headFill", "headColor", "rule", "gridLines", "shadow"];
+    if (x.type === "table-obj") return ["style", "face", "shadow"];
     if (x.type === "image") return ["effect", "effectLevel", "effectColor", "frameColor", "frameWidth", "opacity", "shadow", "border"];
-    if (x.type === "chart") return ["size", "legend", "labels", "grid", "colors", "numFmt", "numFmt2"];
+    if (x.type === "chart") return ["size", "face", "legend", "labels", "grid", "colors", "numFmt", "numFmt2"];
     if (x.type === "icon") return ["fill", "color", "shadow"];
     if (x.type === "code") return ["size", "lineHeight", "lineNo", "radius"];
     if (x.type === "plan") return ["size", "lineHeight", "fill", "color", "pad", "radius"];
-    return ["size", "bold", "color", "font", "align", "valign", "lineHeight", "wrap", "fill", "stroke", "strokeWidth", "strokeDash", "radius", "shadow", "pad"];  // text·pill·rect·ellipse·shape
+    return ["size", "bold", "color", "font", "face", "align", "valign", "lineHeight", "wrap", "fill", "stroke", "strokeWidth", "strokeDash", "radius", "shadow", "pad"];  // text·pill·rect·ellipse·shape
   };
   const pickStyle = (x) => { const o = { _type: x.type }; for (const k of STYLE_KEYS(x)) if (x[k] !== undefined) o[k] = clone(x[k]); return o; };
   function applyStyle(x, st) {  // 같은 종류끼리는 전부, 다른 종류끼리는 공통 키만(글자류 ↔ 글머리 등)
@@ -742,7 +742,7 @@
     if (t === "icon") h += sel("icon", "아이콘 종류", Render.iconNames(), el.icon);
     if (SIZED.has(t)) {
       const sz = el.size || defSize(el);
-      if (TEXTY.has(t) || t === "table" || t === "bullets") h += `<select data-f="font" title="글꼴 역할 - 세트의 본문·제목·고정폭 글꼴 중 어느 것을 쓰는지${t === "table" ? " (표 본문 셀 - 열별 글꼴 colFont 가 없는 열)" : ""}"><option value="body"${!el.font || el.font === "body" ? " selected" : ""}>본문 글꼴</option><option value="heading"${el.font === "heading" ? " selected" : ""}>제목 글꼴</option><option value="mono"${el.font === "mono" ? " selected" : ""}>고정폭(코드)</option></select>`;
+      if (FONT_PICK_TYPES(el)) h += fontPickHtml(`data-f="font"`, fontPickOf(el), t === "table" || t === "table-obj" ? "글꼴 - 세트의 역할(본문·제목·고정폭) 또는 글꼴 이름 (역할은 표 본문 셀 · 이름은 모든 칸)" : "글꼴 - 세트의 역할(본문·제목·고정폭) 또는 글꼴 이름", mixedBy(fontPickOf));
       h += `<input class="num" type="number" min="6" max="400" step="1" data-f="size" value="${sz}" title="글자 크기(px) - PPT pt = px × 0.75">
         <button class="ib" data-f="sizePreset" title="크기 프리셋">▾</button><span class="pt" title="PowerPoint 글자 크기">${+(sz * 0.75).toFixed(2)}pt</span>`;
       if (TEXTY.has(t) || t === "bullets") h += `<button class="ib" data-f="color" title="글자색 - ${esc(el.color || "기본")}"><b style="text-decoration:underline;text-decoration-color:${swatch(el.color || "on-surface")};text-decoration-thickness:3px">A</b></button>`;
@@ -766,6 +766,7 @@
           + `<button class="ib${cellProp(el, "bold") ? " on" : ""}" data-f="cbold" title="굵게"><b>B</b></button><button class="ib${cellProp(el, "italic") ? " on" : ""}" data-f="citalic" title="기울임"><i>I</i></button>`
           + [["left", "⇤"], ["center", "↔"], ["right", "⇥"]].map(([v, ic]) => `<button class="ib${cellProp(el, "align") === v ? " on" : ""}" data-f="calign" data-v="${v}" title="가로 ${v === "left" ? "왼쪽" : v === "center" ? "가운데" : "오른쪽"}">${ic}</button>`).join("")
           + `<button class="ib" data-f="cvalign" title="세로 정렬 - 누를 때마다 바뀜(지금 ${{ top: "위", middle: "가운데", bottom: "아래" }[va]})">${{ top: "⤒", middle: "↕", bottom: "⤓" }[va]}</button>`
+          + fontPickHtml(`data-f="cfont"`, cellProp(el, "face") || cellProp(el, "font") || "body", "칸 글꼴 - 역할 또는 글꼴 이름(표 객체로 바뀐다)")
           + `<input class="num" type="number" min="6" max="72" step="1" data-f="csize" value="${cellProp(el, "size") || ""}" placeholder="${(el.type === "table" ? el.size : (el.style || {}).size) || 16}" title="셀 글자 크기(px) - 비우면 표 기본" style="width:52px">`
           + `<button class="ib" data-f="cbd" title="셀 테두리 ▾">▢ ▾</button><button class="ib" data-f="cmerge" title="병합 / 풀기">⊞</button>`
           + `${vsep}` + [["row+", "＋행↓", "고른 셀 아래에 행"], ["row-", "－행", "고른 행 지우기"], ["col+", "＋열→", "고른 셀 오른쪽에 열"], ["col-", "－열", "고른 열 지우기"]].map(([k, l, tt]) => `<button class="ib" data-f="crowcol" data-v="${k}" title="${tt}">${l}</button>`).join("")
@@ -808,6 +809,31 @@
     F.innerHTML = h; F.classList.add("show");
   }
   // 선택한 요소 모두에 같은 변경 - ok(요소)가 거짓인 요소는 건너뛴다(그 속성이 없는 종류). 서식 줄·위치 조정·속성 탭이 쓴다
+  // 글꼴 고르기 - 역할 3개(세트의 본문 · 제목 · 고정폭) + 구분 + 글꼴 이름(공용 NexaFormat.fontNames · fontOptions - 시트 · 페이지와 같은 목록).
+  // 이름 = face(render.js fontFace 로 정리), 역할 = font. 이름이 있으면 이름이 이긴다(역할은 굵기 · 크기 등 나머지에만)
+  const FONT_ROLES = [["body", "본문 글꼴"], ["heading", "제목 글꼴"], ["mono", "고정폭(코드)"]];
+  const isFontRole = (v) => FONT_ROLES.some(([k]) => k === v);
+  /** 글꼴 고르기 <select> - attr = 속성(data-f 등) · cur = 지금 값(이름 또는 역할) · mixed = 여러 요소의 값이 다름 */
+  function fontPickHtml(attr, cur, title, mixed) {
+    const names = NexaFormat.fontNames(S.tokens, S.fontCat, cur, FONT_ROLES);
+    let o = NexaFormat.fontOptions({ roles: FONT_ROLES, names, base: "var(--font)" }).replace(/^<option value="">[^<]*<\/option>/, "");
+    if (mixed) o = `<option value="" disabled selected>섞임</option>` + o;
+    else { const k = `<option value="${esc(cur)}"`, i = o.indexOf(k); if (i >= 0) o = o.slice(0, i + k.length) + " selected" + o.slice(i + k.length); }
+    return `<select ${attr} title="${esc(title)}">${o}</select>`;
+  }
+  /** 요소의 글꼴 고르기 값 - 이름(face)이 있으면 이름, 아니면 역할. 표 객체는 style(없으면 요소)의 값 */
+  function fontPickOf(x) {
+    if (x.type === "table-obj") { const st = x.style || {}; return Render.fontFace(st.face) || Render.fontFace(x.face) || Render.fontRole(st.font); }
+    return Render.fontFace(x.face) || Render.fontRole(x.font);
+  }
+  /** 요소에 글꼴 적용 - 역할이면 face 를 지우고 font(본문 = 지움), 이름이면 face. 표 객체는 style 에(요소의 face 는 지운다 - style 이 이기므로 하나만 둔다) */
+  function setFontPick(x, v) {
+    const o = x.type === "table-obj" ? (x.style = x.style || {}) : x;
+    if (isFontRole(v)) { delete o.face; if (o !== x) delete x.face; if (v === "body") delete o.font; else o.font = v; return; }
+    const f = Render.fontFace(v); if (!f) return;
+    o.face = f; if (o !== x) delete x.face;
+  }
+  const FONT_PICK_TYPES = (x) => TEXTY.has(x.type) || x.type === "table" || x.type === "table-obj" || x.type === "bullets";
   function mutate(fn, ok) {
     const els = selEls().filter((x) => !ok || ok(x)); if (!els.length) return;
     snapshot(); for (const el of els) { fn(el); if (isLine(el)) Object.assign(el, Render.lineBox(el)); } afterChange();
@@ -903,7 +929,8 @@
     if (e.type === "change") {
       if (f === "size") mutate((x) => { x.size = Math.max(6, Math.min(400, +t.value || defSize(x))); }, (x) => SIZED.has(x.type));
       if (f === "width") mutate((x) => { x.width = +t.value || 2; }, isLine);
-      if (f === "font") mutate((x) => { if (t.value === "body") delete x.font; else x.font = t.value; }, (x) => TEXTY.has(x.type) || x.type === "table" || x.type === "bullets");
+      if (f === "font" && t.value) mutate((x) => setFontPick(x, t.value), FONT_PICK_TYPES);
+      if (f === "cfont" && t.value) cellFont(t.value);
       if (f === "shape" || f === "chart" || f === "icon" || f === "effect") mutate((x) => setProp(x, f, t.value), same);
       if (f === "opacity") { const o = Math.max(0, Math.min(100, +t.value || 0)) / 100; mutate((x) => { if (o < 1) x.opacity = o; else delete x.opacity; }, (x) => x.type === "image"); }
       return;
@@ -1156,6 +1183,11 @@
     const v = el[key] || dflt, m = mixedKey(el, key, dflt);
     return `<div class="row"><label>${label}${m ? mixTag(key) : ""}</label><span class="seg" data-k="${key}">${opts.map(([k, t]) => `<button data-v="${k}" class="${k === v && !m ? "on" : ""}">${t}</button>`).join("")}</span></div>`;
   }
+  /** 속성 패널의 글꼴 줄 - 서식 막대와 같은 고르기(같은 종류의 고른 요소에 함께) */
+  function fontPickRow(el) {
+    const mx = el === selEl() && mixedBy(fontPickOf);
+    return `<div class="row"><label>글꼴${mx ? mixTag("face") : ""}</label>${fontPickHtml(`data-fontpick="1"`, fontPickOf(el), "글꼴 - 세트의 역할(본문·제목·고정폭) 또는 글꼴 이름", mx)}</div>`;
+  }
   function elLabel(e) {
     const t = e.text || (e.items && (typeof e.items[0] === "string" ? e.items[0] : e.items[0] && e.items[0].text)) || e.src || "";
     return `${e.id} · ${TYPE_KO[e.type] || e.type}${t ? " · " + Render.plain(String(t)).slice(0, 28) : ""}`;
@@ -1208,6 +1240,11 @@
     // 표: 열별 글꼴(colFont)이 있으면 열마다 역할을 보인다(머리 행은 항상 본문)
     const cols = el.type === "table" && Array.isArray(el.colFont) && el.colFont.some(Boolean)
       ? `<br>열별(colFont) · ${el.colFont.map((f, j) => `${j + 1} ${ROLE[Render.fontRole(f || el.font)]}`).join(" · ")} · 머리 행 본문` : "";
+    const face = el.type === "table-obj" ? Render.fontFace((el.style || {}).face) || Render.fontFace(el.face) : ["code", "plan", "plan-table"].includes(el.type) ? "" : Render.fontFace(el.face);
+    if (face) {
+      let have = true; try { have = document.fonts.check(`12px "${face}"`); } catch (e) { have = true; }
+      return `<div class="finfo" title="이 요소에 실제로 적용되는 글꼴 - 역할·세트·크기">적용 글꼴 · 글꼴 이름 · <b>${esc(face)}</b> · ${px}px = ${pt}pt${bold ? " · 굵게" : ""}<br>PPTX 는 이 이름 그대로(영문 · 한글 · 기타 모두)${have ? "" : `<br><span style="color:var(--warn)">이 브라우저에 없음: ${esc(face)} - 대체 글꼴로 보이는 중(PPTX 는 받는 PC 의 글꼴)</span>`}</div>`;
+    }
     return `<div class="finfo" title="이 요소에 실제로 적용되는 글꼴 - 역할·세트·크기">적용 글꼴 · ${ROLE[fi.role] || fi.role} · <b>${esc(fi.latin || "?")}</b>${fi.ea && fi.ea !== fi.latin ? ` + ${esc(fi.ea)}(한글)` : ""} · ${px}px = ${pt}pt${bold ? " · 굵게" : ""}${heavy}<br>${esc(fi.from)}${fi.css ? ` · CSS ${esc(fi.css)}` : ""}${cols}${miss.length ? `<br><span style="color:var(--warn)">이 브라우저에 없음: ${esc(miss.join(", "))} - 대체 글꼴로 보이는 중(PPTX 는 받는 PC 의 글꼴)</span>` : ""}</div>`;
   }
   /** 글꼴 세트 선택 줄 - 선택 상자는 세트 이름만(폭 안에서 말줄임), 그 아래 보조 글줄에 고른 세트의 글꼴 구성을 줄바꿈으로 전부 보인다(Material "supporting text" 꼴). 목록(펼침)은 브라우저가 내용 폭대로 그린다.
@@ -1250,7 +1287,7 @@
         ${seg("정렬", "align", el, [["left", "⇤ 왼쪽"], ["center", "↔ 가운데"], ["right", "⇥ 오른쪽"]], el.type === "pill" || el.type === "ellipse" ? "center" : "left")}
         ${seg("세로", "valign", el, [["top", "⤒ 위"], ["middle", "↕ 가운데"], ["bottom", "⤓ 아래"]], el.type === "text" ? "top" : "middle")}
         ${num("줄 높이", "lineHeight", el, 0.05)}${colorRow("글자색", "color", el)}
-        ${seg("글꼴", "font", el, [["body", "본문"], ["heading", "제목"], ["mono", "고정폭"]], "body")}${fontInfoHtml(el)}</div>`;
+        ${fontPickRow(el)}${fontInfoHtml(el)}</div>`;
     }
     if (el.type === "shape") h += `<div class="sec"><h3>도형</h3><div class="row"><label>종류</label><select data-k="shape">${Render.shapeNames().map(([k, ko]) => `<option value="${k}"${el.shape === k ? " selected" : ""}>${ko}</option>`).join("")}</select></div><div class="hint">PowerPoint 기본 도형(기본 조정값). 글은 도형의 글 영역에 가운데.</div></div>`;
     if (["rect", "ellipse", "pill", "text", "plan", "shape"].includes(el.type)) {
@@ -1303,7 +1340,7 @@
     if (el.type === "bullets") h += `<div class="sec"><h3>글머리 - 줄마다 항목, 앞에 공백 두 칸 = 하위 항목</h3><textarea data-bul="1" style="min-height:140px;font-family:var(--font);font-size:13px">${esc(bulletsToText(el.items))}</textarea>
         ${num("크기(px)", "size", el)}${num("하위 크기", "subSize", el)}${num("줄 높이", "lineHeight", el, 0.05)}${num("항목 간격", "gap", el)}
         ${colorRow("점 색", "dot", el)}${colorRow("글자색", "color", el)}${colorRow("하위 글자색", "subColor", el)}
-        ${seg("글꼴", "font", el, [["body", "본문"], ["heading", "제목"], ["mono", "고정폭"]], "body")}${fontInfoHtml(el)}</div>
+        ${fontPickRow(el)}${fontInfoHtml(el)}</div>
         <details class="sec fold" data-fold="bul-marker"${LS.get("fold-bul-marker", "0") === "1" ? " open" : ""}><summary><h3 style="display:inline-flex;margin:0">글머리 종류 <span class="hint" title="항목 글 앞에 직접 적은 번호·기호(1. · a) · ① · - · • …)가 있으면 그것이 먼저 쓰인다">글 앞의 번호·기호가 우선</span></h3></summary>
         ${seg("항목", "marker", el, MARKER_OPTS, "●")}${seg("하위 항목", "subMarker", el, SUB_MARKER_OPTS, "–")}
         ${seg("글 앞 번호·기호 감지", "autoNum", { autoNum: el.autoNum === false ? "off" : "on" }, [["on", "켬"], ["off", "끔"]], "on")}
@@ -1318,7 +1355,7 @@
       h += `<div class="sec"><h3>표 객체 - 줄 = 행, 칸은 " | " (셀 서식은 남음)</h3><textarea data-tbl="1" style="min-height:140px">${esc(objRowsText(el))}</textarea>
         <div class="row"><label>행·열</label><button class="chip sm" data-tblop="row+" title="맨 아래에 행 추가">＋행</button><button class="chip sm" data-tblop="row-" title="맨 아래 행 지우기">－행</button><button class="chip sm" data-tblop="col+" title="맨 오른쪽에 열 추가">＋열</button><button class="chip sm" data-tblop="col-" title="맨 오른쪽 열 지우기">－열</button><span class="hint" style="margin:0">${nr}×${nc}</span></div>
         <div class="row"><label>열 비율</label><input type="text" data-objcols="1" value="${esc((el.cols || []).map((c) => (c && typeof c === "object" ? c.w == null ? 1 : c.w : c)).join(", "))}" placeholder="예: 2, 1, 1"></div>
-        ${num("크기(px)", "style.size", { "style.size": st.size })}${colorRow("머리 면", "style.headFill", { "style.headFill": st.headFill })}${colorRow("머리 글자", "style.headColor", { "style.headColor": st.headColor })}${colorRow("선 색", "style.rule", { "style.rule": st.rule })}
+        ${num("크기(px)", "style.size", { "style.size": st.size })}${fontPickRow(el)}${colorRow("머리 면", "style.headFill", { "style.headFill": st.headFill })}${colorRow("머리 글자", "style.headColor", { "style.headColor": st.headColor })}${colorRow("선 색", "style.rule", { "style.rule": st.rule })}
         ${seg("격자", "style.gridLines", { "style.gridLines": st.gridLines ? "on" : "off" }, [["off", "가로선만"], ["on", "모든 칸"]], "off")}${seg("머리 행", "style.header", { "style.header": st.header === false ? "off" : "on" }, [["on", "있음"], ["off", "없음"]], "on")}${seg("줄무늬", "style.banding", { "style.banding": st.banding ? "on" : "off" }, [["off", "없음"], ["on", "한 줄 걸러"]], "off")}
         <div class="row"><label>행 높이</label><button class="chip sm" data-act="tfit" title="글 양에 맞춰 행 높이를 다시 나눈다(표 높이도 바뀜)">↕ 글에 맞춤</button><span class="hint" style="margin:0">열·행 경계를 끌어 폭·높이 조절</span></div>
         <div class="row"><button class="chip sm" data-act="totable" title="렌더 표로 - 셀·행 단위 글자 서식은 버린다">⇄ 렌더 표로 변환</button><span class="hint" style="margin:0">표 안을 눌러 셀을 고르면 셀 서식을 넣을 수 있다</span></div></div>`;
@@ -1335,7 +1372,7 @@
         <div class="row"><label>열 비율</label><input type="text" data-list="colW" value="${esc((el.colW || []).join(", "))}"></div>
         <div class="row"><label>행 비율</label><input type="text" data-list="rowH" value="${esc((el.rowH || []).join(", "))}" placeholder="비우면 고르게 · 예: 44, 46, 70"></div>
         ${num("크기(px)", "size", el)}${colorRow("머리 면", "headFill", el)}${colorRow("머리 글자", "headColor", el)}
-        ${seg("유형", "font", el, [["body", "일반"], ["mono", "코드"], ["heading", "제목 글꼴"]], "body")}<div class="hint">일반 = 세트의 본문 글꼴 · 코드 = 고정폭(코드) 글꼴 - 본문 셀 전체(머리 행은 항상 본문). 열마다 다르게 하려면 아래 열별 글꼴.</div>
+        ${fontPickRow(el)}<div class="hint">역할(본문 · 제목 · 고정폭) = 본문 셀 전체(머리 행은 항상 본문) · 글꼴 이름 = 머리 행까지 모든 칸. 열마다 역할을 다르게 하려면 아래 열별 글꼴.</div>
         <div class="row"><label>열별 글꼴</label><input type="text" data-list="colFont" value="${esc((el.colFont || []).map((f) => f || "").join(", "))}" placeholder="비우면 위 유형 · 예: body, mono, body" title="열마다 body(일반)·mono(코드)·heading(제목 글꼴) - 빈 칸은 위 유형. 머리 행은 항상 본문"></div></div>`;
     if (el.type === "plan-table") h += `<div class="sec"><h3>실행계획 표</h3>${fontInfoHtml(el)}<div class="hint">rows[].cells · depth(들여쓰기) · hl({열 번호: "warn"|"ok"}) · note(오른쪽 설명) - 아래 JSON 에서 고친다.</div></div>`;
     h += `<div class="sec"><h3>동작</h3><div class="zrow" style="grid-template-columns:repeat(3,1fr)"><button class="pbtn" data-act="dupEl" title="복제 (Ctrl+D)">⧉ 복제</button><button class="pbtn" data-act="reqEl" title="이 요소에 요청 메모(세션에 보냄)">💬 요청</button><button class="pbtn danger" data-act="delEl" title="삭제 (Del)" style="color:var(--err)">🗑 삭제</button></div></div>
@@ -1393,6 +1430,7 @@
     if (t.dataset.slide === "hidden") { snapshot(); if (t.checked) s.hidden = true; else delete s.hidden; afterChange(true); return; }
     if (t.dataset.deckfont) { snapshot(); if (t.value) S.deck.fontPreset = t.value; else delete S.deck.fontPreset; Render.setDeckFonts(S.deck.fontPreset); afterChange(true); return; }  // 덱 전체
     if (!el || t.id === "elJson") return;
+    if (t.dataset.fontpick) { if (t.value) mutate((x) => setFontPick(x, t.value), (x) => x === el || x.type === el.type); return; }
     if (t.dataset.mixed != null && t.tagName === "INPUT" && t.value === "") return;  // '섞임'으로 비워 둔 칸을 건드리지 않고 나감 - 고른 요소들의 값을 지우지 않는다(목록의 '(없음)'은 고른 것이라 그대로 적용)
     if (t.dataset.linenosw && el) { const on = t.checked; mutate((x) => { if (on) delete x.lineNo; else x.lineNo = false; }, (x) => x.type === "code"); return; }
     if (t.dataset.langtag) { LS.set("langTag", t.checked ? "1" : "0"); renderMarks(); return; }
@@ -1488,7 +1526,15 @@
   function cellProp(el, k) {
     const a = S.cell && S.cell.anchor; if (!a) return undefined;
     const g = Render.tableGrid(el), c = g.cells[a[0]] && g.cells[a[0]][a[1]]; if (!c) return undefined;
-    return k === "fill" ? c.fill : k === "color" ? c.color : k === "bold" ? c.bold : k === "align" ? c.align : k === "valign" ? c.valign || "middle" : k === "size" ? c.size : k === "italic" ? !!c.italic : undefined;
+    return k === "fill" ? c.fill : k === "color" ? c.color : k === "bold" ? c.bold : k === "align" ? c.align : k === "valign" ? c.valign || "middle" : k === "size" ? c.size : k === "italic" ? !!c.italic : k === "font" ? c.font : k === "face" ? c.face : undefined;
+  }
+  /** 고른 칸의 글꼴 - 역할이면 칸의 face 를 지우고 font, 이름이면 face(표 객체로 바꿔서 · 실행 취소 한 번) */
+  function cellFont(v) {
+    let el = selEl(); if (!el || !S.cell || S.cell.id !== el.id) return;
+    const cells = cellList(), f = isFontRole(v) ? "" : Render.fontFace(v); if (!cells.length || (!isFontRole(v) && !f)) return;
+    snapshot(); el = ensureObj(el);
+    cells.forEach(([r, c]) => { const o = objCell(el, r, c); if (f) o.face = f; else { delete o.face; o.font = v; } });
+    afterChange();
   }
   /** 고른 셀에 서식 적용 - fill·테두리·병합은 렌더 표도 덧씌우기로 받고, 글자 서식(color·bold·italic·size·align·valign·pad·font)은 표 객체로 바꿔서 */
   function cellApply(k, v) {
@@ -1567,7 +1613,7 @@
   // ---- 고른 칸만 복사 · 잘라내기 · 붙여넣기(PowerPoint 와 같게 - 사용자 지시 2026-12-13). 공용 복사 배선(nexa-objects attach 의 part · pastePart)에 물린다
   /** 표 칸을 고른 중이면 그 표 요소 | null */
   const cellEl = () => { const el = selEl(); return el && isTbl(el) && S.cell && S.cell.id === el.id && S.cell.set.size ? el : null; };
-  const CELL_FMT = ["fill", "color", "bold", "italic", "align", "valign", "font", "size", "pad", "bd"], CELL_FMT_HTML = ["fill", "color", "bold", "italic", "align", "valign", "size"];
+  const CELL_FMT = ["fill", "color", "bold", "italic", "align", "valign", "font", "face", "size", "pad", "bd"], CELL_FMT_HTML = ["fill", "color", "bold", "italic", "align", "valign", "size"];
   /** 고른 칸 범위만 담은 새 표 객체 - 합친 칸은 통째로 들어오게 범위를 넓히고, 칸 서식은 화면에 보이는 대로(머리 행 · 줄무늬 · 덧씌운 채움 · 행/열 서식까지) 칸마다 적어 넣는다.
    *  자리 = 원래 표 안의 그 범위 자리. 표 요소로 그대로 붙일 수 있고(새 표) 칸에 붙일 때는 칸 묶음으로 푼다 */
   function cellsEl(el) {
@@ -1591,6 +1637,7 @@
         if (gc.align && gc.align !== "left") o.align = gc.align;
         if (gc.valign) o.valign = gc.valign;
         if (gc.font && gc.font !== "body") o.font = gc.font;
+        if (gc.face && gc.face !== Render.fontFace(st.face)) o.face = gc.face;
         if (gc.size) o.size = gc.size;
         if (gc.pad != null) o.pad = clone(gc.pad);
         if (gc.bd && (ownBd || rawBd(r, c))) o.bd = clone(gc.bd);
@@ -1602,7 +1649,7 @@
     const lines = st.gridLines != null ? st.gridLines : el.gridLines;
     return { id: `${el.id}-cells`, type: "table-obj", x: Math.round(el.x + sum(g.colW, 0, R.c0)), y: Math.round(el.y + sum(g.rowH, 0, R.r0)), w: Math.max(8, Math.round(sum(g.colW, R.c0, R.c1 + 1))), h: Math.max(8, Math.round(sum(g.rowH, R.r0, R.r1 + 1))),
       cols: g.colW.slice(R.c0, R.c1 + 1).map((w) => ({ w: Math.round(w * 100) / 100 })), rows,
-      style: { header: false, size: g.size || 16, ...(lines ? { gridLines: true } : {}), ...(base ? { color: base } : {}), ...(g.rule ? { rule: g.rule } : {}), ...(st.font ? { font: st.font } : {}) } };
+      style: { header: false, size: g.size || 16, ...(lines ? { gridLines: true } : {}), ...(base ? { color: base } : {}), ...(g.rule ? { rule: g.rule } : {}), ...(st.font ? { font: st.font } : {}), ...(Render.fontFace(st.face) ? { face: Render.fontFace(st.face) } : {}) } };
   }
   /** 공용 복사 배선에 넘기는 '고른 칸만' - 칸을 고른 중이 아니면 null(요소 전체 복사) · 잘라내기 = 칸은 남기고 글만 비운다 */
   function cellsPart(cut) {
@@ -1764,7 +1811,7 @@
         if (sp[0] > 1) continue;  // 세로 병합 셀은 한 행 높이로 치지 않는다
         const w = g.colW.slice(j, j + sp[1]).reduce((a, b) => a + b, 0) - pad[1] - pad[3];
         probe.style.width = Math.max(10, w) + "px"; probe.style.fontSize = sz + "px"; probe.style.fontFamily = Render.css ? "" : ""; probe.style.fontWeight = c.bold ? "700" : "400";
-        probe.innerHTML = Render.renderElement({ id: "p", type: "text", x: 0, y: 0, w: Math.max(10, w), h: 10, text: c.text, size: sz, lineHeight: 1.4, font: c.font }, 1);
+        probe.innerHTML = Render.renderElement({ id: "p", type: "text", x: 0, y: 0, w: Math.max(10, w), h: 10, text: c.text, size: sz, lineHeight: 1.4, font: c.font, ...(c.face ? { face: c.face } : {}) }, 1);
         const box = probe.querySelector(".rs-box"); if (box) { box.style.position = "static"; box.style.height = "auto"; }
         hmax = Math.max(hmax, (box ? box.scrollHeight : sz * 1.4) + pad[0] + pad[2] + 8);
       }
@@ -2442,8 +2489,8 @@
     };
     const out = [], absUrl = (src) => { try { return new URL((window.RENDER_BASE || "/") + src, location.href).href; } catch (e) { return ""; } };
     // 글꼴 역할 → 설치된 글꼴 이름(ff = 영문 · ffe = 한글이 다를 때만) - 다른 프로그램에 붙였을 때 같은 글꼴로 보이게
-    const ffOf = (role) => { try { const n = Render.fontNames(role); return n.latin ? { ff: n.latin, ...(n.ea && n.ea !== n.latin ? { ffe: n.ea } : {}) } : {}; } catch (e) { return {}; } };
-    const mark = (x) => ({ ...ffOf(x.font), ...(x.size ? { size: Math.round(x.size * 0.75 * 2) / 2 } : {}), ...(boldOf(x) ? { bold: true } : {}), ...(x.color && hex(x.color) ? { color: hex(x.color) } : {}), ...(x.align ? { align: x.align } : {}) });
+    const ffOf = (role, face) => { const f = Render.fontFace(face); if (f) return { ff: f }; try { const n = Render.fontNames(role); return n.latin ? { ff: n.latin, ...(n.ea && n.ea !== n.latin ? { ffe: n.ea } : {}) } : {}; } catch (e) { return {}; } };  // 글꼴 이름(face)이 있으면 그 이름 하나
+    const mark = (x) => ({ ...ffOf(x.font, x.face), ...(x.size ? { size: Math.round(x.size * 0.75 * 2) / 2 } : {}), ...(boldOf(x) ? { bold: true } : {}), ...(x.color && hex(x.color) ? { color: hex(x.color) } : {}), ...(x.align ? { align: x.align } : {}) });
     const walk = (x, ox, oy) => {
       if (x.type === "group") { for (const c of x.children || []) walk(c, ox + (+x.x || 0), oy + (+x.y || 0)); return; }
       if (isLine(x)) {
@@ -2459,14 +2506,14 @@
         out.push({ kind: "shape", ...base, shape: x.type === "ellipse" ? "ellipse" : x.type === "pill" || x.radius ? "round" : "rect", ...(f ? { fill: f } : {}),
           line: x.stroke && hex(x.stroke) ? { c: hex(x.stroke), w: Math.min(20, Math.max(0.5, (+x.strokeWidth || 1) * 0.75)) } : null, ...(t ? { text: t, ...mark(x) } : {}) });
       } else if (x.type === "text") out.push({ kind: "text", ...base, text: elPlain(x), ...mark(x) });
-      else if (["bullets", "code", "plan"].includes(x.type)) out.push({ kind: "text", ...base, text: elPlain(x), ...ffOf(x.type === "code" ? "mono" : x.font), ...(x.size ? { size: Math.round(x.size * 0.75 * 2) / 2 } : {}) });
+      else if (["bullets", "code", "plan"].includes(x.type)) out.push({ kind: "text", ...base, text: elPlain(x), ...ffOf(x.type === "code" ? "mono" : x.font, x.type === "bullets" ? x.face : null), ...(x.size ? { size: Math.round(x.size * 0.75 * 2) / 2 } : {}) });
       else if (["table", "table-obj", "plan-table"].includes(x.type)) {
         const item = { kind: "table", ...base, rows: clipRows(x) };
         try {  // 화면에 그리는 격자(Render.tableGrid - 칸마다 채움 · 글자색 · 굵게 · 맞춤 · 열 너비 · 행 높이 · 병합)를 같이 실어 다른 프로그램에 표로 붙을 때 모양이 남게 한다
           const g = Render.tableGrid(x);
           if (g && Array.isArray(g.cells) && g.cells.length && Array.isArray(g.colW) && g.cells.every((r) => r.length === g.colW.length)) {
             item.rows = g.cells.map((r) => r.map((cl) => Render.plain(String(cl.text == null ? "" : cl.text))));
-            item.cells = g.cells.map((r) => r.map((cl) => ({ ...(cl.bold ? { b: true } : {}), ...(cl.italic ? { i: true } : {}), ...(hex(cl.color) ? { c: hex(cl.color) } : {}), ...(hex(cl.fill) ? { bg: hex(cl.fill) } : {}), ...ffOf(cl.font),
+            item.cells = g.cells.map((r) => r.map((cl) => ({ ...(cl.bold ? { b: true } : {}), ...(cl.italic ? { i: true } : {}), ...(hex(cl.color) ? { c: hex(cl.color) } : {}), ...(hex(cl.fill) ? { bg: hex(cl.fill) } : {}), ...ffOf(cl.font, cl.face),
               al: cl.align || "left", va: cl.valign || "middle", size: Math.round((+cl.size || +g.size || 16) * 0.75 * 10) / 10 })));
             item.colW = g.colW.slice(); if (Array.isArray(g.rowH) && g.rowH.length === g.cells.length) item.rowH = g.rowH.slice();
             if (Array.isArray(g.merge) && g.merge.length) item.spans = g.merge.map((mg) => ({ r: mg[0], c: mg[1], rs: mg[2], cs: mg[3] }));
@@ -3503,6 +3550,7 @@
     Render.setTokens(S.tokens); $("#rs-css").textContent = Render.css();
     await loadFonts();
     try { S.langs = await (await fetch("code_langs.json", { cache: "no-store" })).json(); Render.setLangs(S.langs); } catch (e) { S.langs = null; }
+    try { S.fontCat = ((await (await fetch("font_catalog.json", { cache: "no-store" })).json()).fonts || []).map((x) => x.name); } catch (e) { S.fontCat = []; }  // 글꼴 고르기의 이름 목록(시트 · 페이지와 같은 파일)
     const r = await api("GET", "/api/decks"); S.decks = r.ok ? r.data : [];
     if (LS.get("noright", "0") === "1") document.body.classList.add("noright");
     if (LS.get("norail", "") === "1") document.body.classList.add("norail");
