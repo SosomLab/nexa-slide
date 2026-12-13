@@ -5,6 +5,8 @@
 
 ## 다음 세션 시작점
 
+**0.25.209(2026-12-13 밤)** = Word 붙여넣기 다듬기 - 사용자 지정 제목 스타일(DP-P84) · 문단 끝으로 끝난 붙여넣기는 끝 문단 속성 유지(DP-P85) · 그림 하나뿐이면 본문 그림(DP-P86) · office_live F1 · F2 · F3 · F5 · F7 · main 병합 f830d3d. 검증: verify quick 20261213-203537 = 5단계 PASS · 44/44 · pageui · clipword_ui · clippaste_ps · proposal_page_ui 통과 · 단위 nexa_rich 36/36 · nexa_text 102 · office_live_clip_check PASS. 운영 반영(제품 JS 바뀜 → 재시작) · office_live 실물 재실행은 개발 세션.
+
 **0.25.208(2026-12-13 밤)** = 시험 도구 - PG-137 venv 런처 → 실제 python 으로 다시 실행(DP-P83) · PG-139 office_live 끝에 클립보드 비우기 · PG-136 준 파일 3장 = 시험 대기 부족(wait_calls) · main 병합 ee7ba51. 검증: verify quick 20261213-201824(.venv 런처로 시작 → 실제 python 으로 다시 실행 · 요약 맨 위 경고) = 5단계 PASS · 44/44 · realpy 10항 · officeclip 11항(가짜 pywin32) · .venv 로 시작한 srvparent · mergesave · clipnativeapi 통과(전: 실패). office_live 실물 실행 확인은 개발 세션(다음 실행 때). 남은 PG-136: E6 · P3 · P4 · Word 묶음.
 
 **0.25.207(2026-12-13 밤)** = PG-136 P1 슬라이드 → PowerPoint 자리(4763ad9) + 0.25.204 차트 시험 등록(clipchart · clipchart_ui · paperclick_pg) + verify 상한 중앙값 = 통과만(PG-138 ✅) · main 병합 587b436. 검증: verify quick 20261213-200943 = 5단계 PASS · run_all 44/44(상한 덮어쓰기 없이 - PG-138 확인) · clipnativeapi · clipnativeh · clipchart(새) 통과 · 시나리오 clipnative_ui · clippaste_ui · clippaste_ps · clipchart_ui(새) · paperclick_pg(새) 통과 · clip_native_check(묶음 머리 상자) · clip_paste_check(왕복 자리) PASS. 남은 PG-136: E6 · P3 · P4 · 준 파일 3장(그림 457KB) clip-paste 응답 없음(세 번 재현 - 개발이 원인 봄) · Word 묶음 / PG-137 venv 런처 · PG-139 office_live 클립보드 비우기.
