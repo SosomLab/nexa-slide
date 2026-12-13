@@ -107,8 +107,12 @@ else:
     if data:
         z = zipfile.ZipFile(io.BytesIO(data))
         dr = z.read("clipboard/drawings/drawing1.xml").decode("utf-8")
-        t("뿌리 = <a:graphic> 안의 <lc:lockedCanvas>(묶음 머리 + 좌표 0)", 'uri="http://schemas.openxmlformats.org/drawingml/2006/lockedCanvas"' in dr and "<lc:lockedCanvas " in dr
-          and '<a:nvGrpSpPr><a:cNvPr id="0" name=""/><a:cNvGrpSpPr/></a:nvGrpSpPr><a:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></a:grpSpPr>' in dr, dr[:500])
+        SW, SH = 1280 * 9525, 720 * 9525  # clip_native._render 의 쪽 크기(export_pptx.E(1280) · E(720) = px × 9525 EMU - 시험 프로세스에서 export_pptx 를 부르면 작업 공간을 찾다 끝난다)
+        head = (f'<a:nvGrpSpPr><a:cNvPr id="0" name=""/><a:cNvGrpSpPr/></a:nvGrpSpPr><a:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{SW}" cy="{SH}"/>'
+                f'<a:chOff x="0" y="0"/><a:chExt cx="{SW}" cy="{SH}"/></a:xfrm></a:grpSpPr>')
+        # PG-136 P1(4763ad9) - PowerPoint 는 묶음 머리 상자를 쪽 가운데에 놓는다: 크기 0 이면 쪽 절반만큼 밀린다 → 머리 상자 = 쪽 전체(off · chOff 0 · ext = chExt = 쪽 크기)
+        t("뿌리 = <a:graphic> 안의 <lc:lockedCanvas> · 묶음 머리 상자 = 쪽 전체(off 0 · chOff 0 · ext = chExt = 쪽 크기 · 크기 0 아님 - P1)", 'uri="http://schemas.openxmlformats.org/drawingml/2006/lockedCanvas"' in dr and "<lc:lockedCanvas " in dr
+          and SW > 0 and SH > 0 and head in dr and 'cx="0" cy="0"' not in dr[:dr.find("</a:grpSpPr>")], dr[:500])
         t("슬라이드 이름공간(p:)이 남지 않는다 · nvPr 없음", "presentationml" not in dr and "<p:" not in dr and "nvPr" not in dr)
         t("도형 - 자리(EMU) · 채움 · 글은 a:txSp(a:txBody + a:useSpRect)", '<a:off x="952500" y="952500"/><a:ext cx="2857500" cy="419100"/>' in dr and 'val="0F2540"' in dr and "<a:txSp><a:txBody>" in dr
           and "</a:txBody><a:useSpRect/></a:txSp>" in dr and "<a:t>머리 상자</a:t>" in dr, dr[500:1200])
