@@ -75,3 +75,16 @@ PowerPoint 는 개체를 복사하면 클립보드에 **여러 형식을 한꺼�
 - studio/clip_paste.py(표준 라이브러리만): Art::GVML → rect(반경) · ellipse · shape 24종 · text(서식 표기) · line/arrow · 채움 없는 custGeom = curve · image · group · 표 → table-obj · 테마 색.
 - /api/clip-paste: 붙여넣은 그림 · 글 sha256 이 이 PC 클립보드와 같을 때만 변환(DR-P48). 화면은 그림(또는 앞뒤 빈칸을 뺀 4글자 이상 글) 붙일 때만 부른다. 해시: png = IEND 까지(pngCore) · text = \r\n → \n · 끝 줄바꿈만 떼고 앞뒤 빈칸은 그대로(서버 norm_text 와 같음). 끄기: **그림이 있는 붙여넣기**가 한 번도 성공 못 한 채 nomatch 세 번이면 그 화면에서 끔(글만은 다른 프로그램 글이 대부분이라 세지 않음) · off:true(platform · disabled) 나 404(허브) 는 한 번에 끔. 같은 편집기 표식 · 글 편집 중 · 표 칸 선택 · Ctrl+Shift+V · 밖 HTML 표(2칸 이상)는 부르지 않음. 슬라이드보다 크면 가운데로 옮기며 줄임.
 - 시험: full 20261213-113433 = 6단계 PASS · run_all 99/99(clippaste 포함 · Office 8 건너뜀) · regress 32덱 같음 · clippaste_ui 17단계 · clipx · slideattach · clipnative_ui.
+
+## 9. 세 화면 공용(2026-12-13 · 0.25.201)
+
+- 19c510a: 공용 nexa-clip.js 에 pptPaste · nativeSend · slideEls(공용 모형 → 슬라이드 요소) · tableObj · portableOf(서버가 바꾼 도형 → 공용 모형) · markHtml. 슬라이드는 같은 함수를 부르게만(동작 같음) · 페이지 · 시트는 attach native + 그림 붙여넣기에서 pptPaste + 칸 · 셀 범위 복사에 표식 + Art::Table.
+- 시험: full 20261213-144758 = 6단계 PASS · run_all 101/101(Office 8 건너뜀) · regress 32덱 같음 · clippaste_ps 18 · clippaste_ui · clipnative_ui · clipword 17 · clipxls 8 · clipx · sheetx · pageui · clipppt 통과.
+
+## 10. Word · Excel(2026-12-13 · 0.25.202)
+
+- Word ↔ 페이지: nexa-rich.js(새 · HTML → 블록) · nexa-text.js(sliceBlocks · insertBlocks · richCopy) · page.js richPaste(본문 = 블록 · 칸 · 글 상자 = 문단(flat) · 서식 없는 HTML 은 옛 글 붙여넣기 · HTML 표도 richPaste 가 먼저 · 칸 안 HTML 표는 격자). MsoTitle = title · MsoSubtitle = h2 · 선 없는 웹 표 = border none.
+- Word 그림: file://…msohtmlclip… = /api/clip-file(글 해시 + 클립보드 HTML 의 주소 + 임시 폴더 그림만) · data: = /api/image · http = 그대로. 그림만 복사(글 4글자 미만) = pasteImageFiles 로(80fad7c - 그림이 빠지던 퇴행).
+- Excel ↔ 시트: 복사 HTML(col width · tr height · mso-number-format · .5pt 테두리 · font-family · 수식 칸 x:num · 숫자 꼴 글 \@ · 칸 안 줄바꿈) · 붙여넣기 HTML(x:num 원값 · 형식 → fmt · 테두리 → bd · 기본 아닌 글꼴 → font · 열 너비 · 큰 행 높이). 수식: /api/clip-sheet(ProgId Excel.Sheet 또는 시트 표식일 때 · x:num 만이면 안 부름) · /api/clip-xls(잘라내기 포함).
+- PowerPoint 표 하나(Art::Table) 받기(c22755d · 서버 clip_paste.convert).
+- 시험: full 20261213-144758 = 6단계 PASS · run_all 101/101(Office 8 건너뜀) · regress 32덱 같음 · clippaste_ps 18 · clippaste_ui · clipnative_ui · clipword 17 · clipxls 8 · clipx · sheetx · pageui · clipppt 통과.
