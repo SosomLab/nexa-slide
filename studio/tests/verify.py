@@ -10,7 +10,7 @@
     quick = pycompile(바뀐 .py, 경고도 실패) · nodecheck(바뀐 .js) · parity(check_parity -W example) · runall-quick(브라우저 없이 도는 빠른 묶음)
     full  = pycompile · nodecheck · parity · runall(기본 묶음 전체 - 빠른 묶음 포함) · regress(engine_regress - 등록된 작업 공간 덱의 PPTX XML 이 main 과 같은가)
 - 결과 넷: PASS · FAIL · SKIP(판정 불가 - 통과가 아니다, 이유를 메모에) · TIMEOUT(상한 초과 → 그 단계의 프로세스 트리만 끈다).
-  상한 = 이력 중앙값(최근 3회) × 3(최소 120초 · 최대 3600초 - runall 은 5400초: 묶음이 76개로 늘어 실제 소요가 3300~3400초라 3600초 상한에 닿아 끊겼다 2026-12-08), 이력이 없으면 단계별 기본값. testlock 을 기다린 시간('== 대기' 줄)은 상한에서 뺀다.
+  상한 = 이력 중앙값(최근 통과 3회 - FAIL·TIMEOUT·SKIP 은 빼고) × 3(최소 120초 · 최대 3600초 - runall 은 5400초: 묶음이 76개로 늘어 실제 소요가 3300~3400초라 3600초 상한에 닿아 끊겼다 2026-12-08), 이력이 없으면 단계별 기본값. testlock 을 기다린 시간('== 대기' 줄)은 상한에서 뺀다.
 - 출력: <공용 루트>/out/verify/<시각>/summary.md(단계가 끝날 때마다 덧붙임 · FAIL/TIMEOUT 아래 첫 오류 5줄) · <단계>.log · out/verify/history.tsv.
   표준 출력에는 요약 표만. 종료 코드 = 실패 단계 수(FAIL + TIMEOUT). 진행은 작업판(studio/devboard.py → out/status/now.md)에.
 - 시험용: 환경 변수 NEXA_VERIFY_INJECT="parity=fail,pycompile=sleep:30" - 그 단계를 일부러 실패시키거나 늦춘다(verify 자체 점검, 체크리스트 5).
@@ -94,8 +94,10 @@ class History:
                     self.rows.append(c)
 
     def median(self, level, step):
-        """그 단계의 최근 3회(통과·실패만 - SKIP·TIMEOUT 은 소요가 의미 없다) 소요 중앙값. 수준이 달라도 같은 단계면 쓴다."""
-        xs = [float(c[2]) for c in self.rows if c[1] == step and c[3] in ("PASS", "FAIL")][-3:]
+        """그 단계의 최근 3회 통과 소요 중앙값. 수준이 달라도 같은 단계면 쓴다.
+        통과만 - SKIP·TIMEOUT 은 소요가 의미 없고, FAIL 은 몇 초 만에 끝난 것(포트 쓰임 · 시작 오류)이 섞여 중앙값을 끌어내린다
+        (runall-quick 정상 150~180초가 FAIL 6초 · 3초 탓에 상한 120초로 TIMEOUT - 2026-12-13 · TODO PG-138)."""
+        xs = [float(c[2]) for c in self.rows if c[1] == step and c[3] == "PASS"][-3:]
         return statistics.median(xs) if xs else None
 
     def add(self, level, step, sec, result):
