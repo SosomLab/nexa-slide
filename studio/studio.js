@@ -2641,8 +2641,9 @@
     const els = list.map(clone), key = JSON.stringify(list);
     pasteN = key === pasteLast ? pasteN + 1 : 0; pasteLast = key;
     const x0 = Math.min(...els.map((e) => e.x)), y0 = Math.min(...els.map((e) => e.y)), x1 = Math.max(...els.map((e) => e.x + e.w)), y1 = Math.max(...els.map((e) => e.y + e.h));
-    const k = Math.min(1, (SW - 32) / Math.max(1, x1 - x0), (SH - 32) / Math.max(1, y1 - y0));
-    const inside = k === 1 && x0 >= 0 && y0 >= 0 && x1 <= SW && y1 <= SH;
+    // 쪽 안에 다 들어 있으면(반올림 오차 0.5px 허용) 줄이지도 옮기지도 않는다 - PowerPoint 끼리 붙일 때처럼 제자리(DP-P88). 쪽을 넘칠 때만 16px 여백을 두고 줄여 가운데로
+    const inside = x0 >= -0.5 && y0 >= -0.5 && x1 <= SW + 0.5 && y1 <= SH + 0.5;
+    const k = inside ? 1 : Math.min(1, (SW - 32) / Math.max(1, x1 - x0), (SH - 32) / Math.max(1, y1 - y0));
     const dx = (inside ? 0 : Math.round((SW - (x1 - x0) * k) / 2 - x0 * k)) + 16 * pasteN, dy = (inside ? 0 : Math.round((SH - (y1 - y0) * k) / 2 - y0 * k)) + 16 * pasteN;
     const r1 = (v) => Math.round(v * 10) / 10;
     const fix = (c, top) => {  // 줄이기(k) · 옮기기(top 만 - 묶음 자식은 묶음 상자 기준) · 선 상자 맞춤

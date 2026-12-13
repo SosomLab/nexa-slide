@@ -791,6 +791,10 @@ def _pic(node, xf, ctx):
     if not data or ext not in IMG_EXT:
         ctx.skipped.append(f"그림 형식 {ext or '?'}")
         return None
+    nv = node.find(f"{A}nvPicPr/{A}cNvPr")
+    if nv is not None and TABLE_PIC.match(str(nv.get("name") or "").strip()):
+        # PowerPoint 는 표를 다른 도형과 같이 복사하면 GVML 에 표를 그림(a:pic · 이름 '표 n')으로 싣는다 - 그림은 넣되 알린다(P3 · 0.25.213)
+        ctx.skipped.append("표(그림으로 붙음 - 표만 따로 복사하면 표로)")
     ctx.n += 1
     key = f"m{ctx.n}{ext}"
     ctx.media[key] = data
@@ -1107,6 +1111,19 @@ def _chart(node, xf, ctx):
             el["catTitle"] = t
     return el
 
+MC = "{http://schemas.openxmlformats.org/markup-compatibility/2006}"
+TABLE_PIC = re.compile(r"^(표|Table)\s*\d+$", re.I)
+READ_TAGS = {f"{A}{t}" for t in ("sp", "cxnSp", "pic", "graphicFrame", "grpSp")}
+
+
+def _alt_pick(node):
+    """mc:AlternateContent → 읽을 갈래(Choice 의 자식이 우리가 읽는 도형이면 Choice, 아니면 Fallback) | None(둘 다 못 읽음)."""
+    for br in [*node.findall(f"{MC}Choice"), *node.findall(f"{MC}Fallback")]:
+        if any(ch.tag in READ_TAGS for ch in br):
+            return br
+    return None
+
+
 def _walk(parent, xf, ctx, out, depth=0):
     for node in parent:
         tag = node.tag.replace(A, "")
@@ -1114,6 +1131,13 @@ def _walk(parent, xf, ctx, out, depth=0):
             ctx.skipped.append("요소가 너무 많음")
             return
         el = None
+        if node.tag == f"{MC}AlternateContent":  # 새 판 도형 + 옛 판 대체(0.25.213 - 전에는 조용히 버림)
+            br = _alt_pick(node)
+            if br is None:
+                ctx.skipped.append("개체(읽을 수 없는 대체 내용)")
+            else:
+                _walk(br, xf, ctx, out, depth)
+            continue
         if tag == "sp":
             el = _sp(node, xf, ctx)
         elif tag == "cxnSp":
