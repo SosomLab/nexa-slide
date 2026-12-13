@@ -2910,7 +2910,7 @@ class H(BaseHTTPRequestHandler):
         PowerPoint 가 자기 것을 복사할 때 쓰는 형식을 더해 두면 그냥 Ctrl+V 로 도형은 도형으로, 표는 서식 있는 표로 붙는다.
         패키지는 하위 프로세스(clip_native.py --out - python-pptx 를 서버에 들이지 않는다)가 만들고, 클립보드에는 이 서버가 덧붙인다(ctypes). 한 복사에 두 번 불리므로
         (복사 직후 · 브라우저가 그림을 더해 클립보드를 다시 쓴 뒤) 마지막 패키지를 기억해 둘째는 덧붙이기만 한다.
-        표 하나 = 표 형식(Art::Table) · 그 밖(도형 · 글 상자 · 선 · 그림 · 묶음 · 여러 개) = 도형 형식(Art::GVML). 차트는 옮기지 않는다.
+        표 하나 = 표 형식(Art::Table) · 그 밖(도형 · 글 상자 · 선 · 그림 · 묶음 · 여러 개) = 도형 형식(Art::GVML). 차트도 도형 형식에 차트 부품 + 내장 워크북으로 싣는다.
         이 PC 의 브라우저에서 한 복사만 받는다 - 주소(127.0.0.1 · 터널 · 공개 주소)로는 가를 수 없어, 이 PC 의 클립보드 HTML 에 그 복사의 표식(복사마다 새 난수)이
         지금 있는지로 가른다(clip_native.clipboard_has · 읽기만). 다른 기기에서 편집하는 사람의 복사는 여기에 없으므로 {ok: false, reason: "gone"} - 화면은 한 번도 된 적이 없으면 그 뒤로 부르지 않는다.
         클립보드는 비우지 않고 덧붙이며, 쓰기 직전에 표식을 한 번 더 본다(그 사이 다른 것을 복사했으면 gone).
@@ -3029,8 +3029,15 @@ class H(BaseHTTPRequestHandler):
         if not data:
             return self.send_json({"ok": False, "reason": "none"})
         key = hashlib.sha1(data).hexdigest()
+
+        def reply(els, skipped):  # 차트 요소는 받겠다는 화면(슬라이드 - chart: true)에만 - 페이지 · 시트는 전처럼 뺀다(차트뿐이면 그림으로 붙는다)
+            if b.get("chart") is not True and any(e.get("type") == "chart" for e in els):
+                els, skipped = [e for e in els if e.get("type") != "chart"], list(skipped) + ["차트"]
+            if not els:
+                return self.send_json({"ok": False, "reason": "empty", "skipped": skipped})
+            return self.send_json({"ok": True, "els": els, "skipped": skipped})
         if CLIP_PASTE_LAST.get("key") == key and all((ASSET_ROOT / s).is_file() for s in CLIP_PASTE_LAST.get("srcs", [])):
-            return self.send_json({"ok": True, "els": CLIP_PASTE_LAST["els"], "skipped": CLIP_PASTE_LAST["skipped"]})
+            return reply(CLIP_PASTE_LAST["els"], CLIP_PASTE_LAST["skipped"])
         try:
             r = clip_paste.convert(data)
         except ValueError as e:
@@ -3066,7 +3073,7 @@ class H(BaseHTTPRequestHandler):
         CLIP_PASTE_LAST.clear()
         CLIP_PASTE_LAST.update(key=key, els=els, skipped=r["skipped"], srcs=srcs)
         self._event = f"clip-paste:{len(els)}"
-        return self.send_json({"ok": True, "els": els, "skipped": r["skipped"]})
+        return reply(els, r["skipped"])
 
     def api_post_clip_xls(self, _, q):
         """셀 복사에 Excel 형식을 덧붙인다 - {deck, marker(그 복사의 표식), xml(XML Spreadsheet - 화면이 만든 것 · NexaClip.xlsXml)} → {ok}.

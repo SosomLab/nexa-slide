@@ -510,7 +510,7 @@
   /** 복사한 것에 PowerPoint 형식을 덧붙여 달라고 서버에 - a = { base, deck, els(슬라이드 요소), marker(그 복사의 표식 id), n?, fontPreset?, alive?() }. 결과는 기다리지 않는다 */
   function nativeSend(a) {
     if (PPT.off || !nativeOn() || !a || !a.deck || !a.marker || !Array.isArray(a.els) || (a.alive && !a.alive())) return;
-    const els = a.els.filter((el) => el && el.type && el.type !== "chart"); if (!els.length) return;
+    const els = a.els.filter((el) => el && el.type); if (!els.length) return;  // 차트도 보낸다(서버가 차트 부품 + 내장 워크북을 싣는다)
     const body = JSON.stringify({ deck: a.deck, n: a.n || 1, els, marker: a.marker, fontPreset: a.fontPreset || "" });
     if (body.length > 3500000) return;  // 서버 상한(4MB)
     root.fetch((a.base || "") + "/api/clip-native", { method: "POST", headers: { "Content-Type": "application/json" }, body })
@@ -531,7 +531,7 @@
     (async () => {
       let j = null;
       try {
-        const body = { deck: a.deck };
+        const body = { deck: a.deck, ...(a.chart ? { chart: true } : {}) };  // chart = 차트를 차트 요소로 받는다(슬라이드만 - 페이지 · 시트에는 차트 개체가 없어 그림으로 붙는다)
         if (png) body.png = await sha256(pngCore(new Uint8Array(await png.arrayBuffer())));
         if (t.trim().length >= 4) body.text = await sha256(new root.TextEncoder().encode(t));
         const r = await root.fetch((a.base || "") + "/api/clip-paste", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
