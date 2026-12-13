@@ -1,5 +1,12 @@
 # 변경 이력
 
+## 0.25.207 - 2026-12-13 · 슬라이드 요소를 PowerPoint 에 붙이면 자리가 밀리던 것
+
+- **슬라이드 → PowerPoint** - 요소를 복사해 PowerPoint 에 붙이면 쪽의 절반(+480pt, +270pt)만큼 밀려 놓이던 것. PowerPoint 는 이 형식을 붙일 때 묶음 머리의 상자를 쪽 가운데에 놓는다 - 머리 상자를 쪽 전체로 적어 원래 자리에 붙는다(실제 PowerPoint 확인: 슬라이드 → PowerPoint 8/0 · 페이지 · 시트 → PowerPoint 10/0).
+- 시험 등록(0.25.204 차트 주고받기): 처리기 시험 clipchart · 화면 시나리오 clipchart_ui · 페이지 빈 자리 붙여넣기 paperclick_pg.
+- 검증 도구: verify 단계 상한의 이력 중앙값을 통과 기록만으로 - 몇 초 만에 끝난 실패가 섞여 상한이 120초로 떨어지던 것.
+- 시험: verify quick 20261213-200943 = 5단계 PASS · run_all 44/44(상한 덮어쓰기 없이 - PG-138 확인) · clipnativeapi · clipnativeh · clipchart(새) 통과 · 시나리오 clipnative_ui · clippaste_ui · clippaste_ps · clipchart_ui(새) · paperclick_pg(새) 통과 · clip_native_check(묶음 머리 상자) · clip_paste_check(왕복 자리) PASS.
+
 ## 0.25.206 - 2026-12-13 · 요청 탭을 세 편집기에서 같은 모양으로
 
 - **요청 탭 공통 구성**(사용자 지시) - 슬라이드 · 시트 · 페이지 요청 탭이 같은 순서 · 같은 크기: 제목 줄(제목 + 한 줄 안내) → 대상 줄 → 입력 칸 → [＋ 첨부 | 모아 두기 · 바로 보내기] → 화면 전용 칸 → 세션 안내 → 목록 머리 → 목록. 모양은 `nexa-requests.css` 한 곳에 두고 화면 html 에는 두지 않는다(DP-P82).
