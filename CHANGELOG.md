@@ -1,5 +1,11 @@
 # 변경 이력
 
+## 0.25.208 - 2026-12-13 · 시험 도구 - venv 런처 · Office 시험 뒷정리
+
+- **시험이 venv 런처로 시작하면 실제 python 으로 다시 실행** - `verify.py` · `run_all.py` 가 venv(`.venv\Scripts\python.exe`)로 시작되면 경고 한 줄을 남기고 실제 python 으로 자신을 다시 실행한다(venv 의 패키지는 그대로 본다). 런처를 거치면 시험이 띄운 서버가 두 겹이 되어 '포트 이미 쓰임' · 부모 감시 실패가 났다(DP-P83).
+- **Office 실물 시험(office_live) 뒷정리** - 시작 때 클립보드에 있던 형식을 요약에 적고, 끝날 때(실패 · 예외 포함) 클립보드를 비운다 - 남은 PowerPoint 형식에 뒤 시험이 걸리던 것. 붙여넣기 뒤 서버 응답이 끝날 때까지 기다린다(30초 넘으면 '응답 대기 초과') - 부하 때 응답 전 초기값을 '응답 없음'으로 읽던 것(제품 결함 아님).
+- 시험: verify quick 20261213-201824(.venv 런처로 시작 → 실제 python 으로 다시 실행 · 요약 맨 위 경고) = 5단계 PASS · 44/44 · realpy 10항 · officeclip 11항(가짜 pywin32) · .venv 로 시작한 srvparent · mergesave · clipnativeapi 통과(전: 실패).
+
 ## 0.25.207 - 2026-12-13 · 슬라이드 요소를 PowerPoint 에 붙이면 자리가 밀리던 것
 
 - **슬라이드 → PowerPoint** - 요소를 복사해 PowerPoint 에 붙이면 쪽의 절반(+480pt, +270pt)만큼 밀려 놓이던 것. PowerPoint 는 이 형식을 붙일 때 묶음 머리의 상자를 쪽 가운데에 놓는다 - 머리 상자를 쪽 전체로 적어 원래 자리에 붙는다(실제 PowerPoint 확인: 슬라이드 → PowerPoint 8/0 · 페이지 · 시트 → PowerPoint 10/0).

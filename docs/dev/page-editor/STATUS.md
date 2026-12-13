@@ -5,6 +5,8 @@
 
 ## 다음 세션 시작점
 
+**0.25.208(2026-12-13 밤)** = 시험 도구 - PG-137 venv 런처 → 실제 python 으로 다시 실행(DP-P83) · PG-139 office_live 끝에 클립보드 비우기 · PG-136 준 파일 3장 = 시험 대기 부족(wait_calls) · main 병합 ee7ba51. 검증: verify quick 20261213-201824(.venv 런처로 시작 → 실제 python 으로 다시 실행 · 요약 맨 위 경고) = 5단계 PASS · 44/44 · realpy 10항 · officeclip 11항(가짜 pywin32) · .venv 로 시작한 srvparent · mergesave · clipnativeapi 통과(전: 실패). office_live 실물 실행 확인은 개발 세션(다음 실행 때). 남은 PG-136: E6 · P3 · P4 · Word 묶음.
+
 **0.25.207(2026-12-13 밤)** = PG-136 P1 슬라이드 → PowerPoint 자리(4763ad9) + 0.25.204 차트 시험 등록(clipchart · clipchart_ui · paperclick_pg) + verify 상한 중앙값 = 통과만(PG-138 ✅) · main 병합 587b436. 검증: verify quick 20261213-200943 = 5단계 PASS · run_all 44/44(상한 덮어쓰기 없이 - PG-138 확인) · clipnativeapi · clipnativeh · clipchart(새) 통과 · 시나리오 clipnative_ui · clippaste_ui · clippaste_ps · clipchart_ui(새) · paperclick_pg(새) 통과 · clip_native_check(묶음 머리 상자) · clip_paste_check(왕복 자리) PASS. 남은 PG-136: E6 · P3 · P4 · 준 파일 3장(그림 457KB) clip-paste 응답 없음(세 번 재현 - 개발이 원인 봄) · Word 묶음 / PG-137 venv 런처 · PG-139 office_live 클립보드 비우기.
 
 **0.25.206(2026-12-13 밤)** = 요청 탭 공통 구성(fac47bf · DP-P82) · main 병합 848d50e. 검증: verify quick 20261213-195313 = 5단계 PASS · run_all 44/44 · smoke · pageui(1318s) · 시나리오 shell_css · sheetx · slidereq · reqtab_common(새) 통과 · 갈무리 out/status/shots/reqtab-slide · reqtab-sheet · reqtab-page.png. 참고: quick 의 runall-quick 상한이 이력 중앙값 오염(최근 3회 중 FAIL 6초 · 3초)으로 120초가 되어 TIMEOUT 두 번 → NEXA_VERIFY_LIMIT=runall-quick=900 로 다시 돌려 통과(TODO PG-138). 다음: 0.25.204 차트 시험 초안 등록(협업) · P1 lockedCanvas(개발) 뒤 Office 실물 확인.
