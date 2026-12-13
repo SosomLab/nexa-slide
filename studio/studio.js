@@ -613,7 +613,8 @@
     olderNote: `<div class="hint" style="font-size:11.5px;margin:2px 0 6px">최근 24시간에 진행된 요청과 아직 끝나지 않은 요청만 보입니다 - 이전 것은 [더보기]</div>`,
     onRender: () => {
       const open = S.reqs.filter((r) => r.status !== "done").length, c = $("#reqCnt"); if (c) { c.textContent = open; c.style.display = open ? "" : "none"; }
-      $("#reqTitle").textContent = `${agentName()} 에게 요청`;
+      $("#reqTitle").textContent = `${agentName()} 요청`;  // 세션이 없으면 "AI 요청"(시트 · 페이지와 같은 제목) · 연결되면 그 에이전트 이름
+      $("#reqTarget").textContent = `슬라이드 ${S.cur + 1}`;  // 대상 줄 - 요청 탭의 요청은 장 전체(buildBody 의 element: null) · 요소 · 영역은 메모로
       // 장이 바뀌면 그 장에 적던 글로 바꾼다(입력 칸은 다시 만들지 않는다 - 초점 · 커서가 그대로)
       const ta = $("#reqText"), k = typedKey();
       if (ta.dataset.key !== k) { ta.dataset.key = k; ta.value = k ? typed(k) : ""; }
@@ -623,7 +624,6 @@
     onDeckChanged: () => poll(true),  // AI 제안을 받아 덱이 바뀜 - 바로 확인
   });
   const SESS = PANEL.SESS, RQ = PANEL.RQ;
-  $("#reqSend").insertAdjacentHTML("afterend", RQ.attButton("tab"));  // ＋ 첨부 단추(누름은 공용 패널이 입력 틀에서 받는다)
   ["memo", "tab", "fu"].forEach((w) => RQ.att.slot(w));
   // 요청 첨부 - 클립보드 그림(Ctrl+V)·끌어다 놓기·📎. 올리면 out/attach/<덱>/ 에 저장되고 요청의 attachments 로 담긴다(메모 팝오버 memo · 요청 탭 tab · 후속 fu)
   const ATT = RQ.att.store;

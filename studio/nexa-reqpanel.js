@@ -1,6 +1,7 @@
 // nexa-reqpanel.js - AI 요청 패널의 배선(공용 컴포넌트) - 공용 요청 모듈(nexa-requests.js)과 세션 표시(wsession.js)를 화면의 패널에 붙인다.
 //   시트 · 페이지 편집기가 같이 쓴다(슬라이드 편집기는 초안·메모 흐름이 달라 SESS/RQ 만 같은 모듈을 쓴다 - docs/dev/page-editor/design.md 10-5).
 //   패널의 DOM 은 화면이 둔다(같은 id): #sessChip · #reqText · #reqSend · #reqAtt · #reqHint · #reqFilter · #reqList · #attFile, 묶는 틀 = opts.compose(기본 "#side .compose")
+//     세 화면 같은 뼈대 · 모양 = nexa-requests.css 의 "요청 탭"(h3.req-head → .compose[.tgt · #reqText · #reqAtt · .row.req-acts([＋ 첨부] #reqHold #reqSend) · #reqHint] → #reqFilter → #reqList)
 //   요청 방식(세 편집기 같은 기준 - 사용자 결정 2026-12-04): **기본 = 모아 두기**(초안 - 보내기 전에 여러 개를 적어 두고 한꺼번에) · 바로 보내기는 한 번 더 고르는 길.
 //     Enter = 모아 두기 · Ctrl+Enter = 바로 보내기 · Shift+Enter = 줄바꿈. 단추 #reqHold(모아 두기 - 주 단추) · #reqSend(바로 보내기)
 //     모아 둔 요청이 있으면 입력 칸 아래 막대 #reqDrafts 에 "모아 둔 요청 N개" + #reqDraftSend(N개 보내기) · #reqDraftDrop(지우기). 이 단추·막대는 여기서 만든다(화면 html 에는 #reqSend 만)
