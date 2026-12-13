@@ -1,4 +1,36 @@
-/* nexa-slide 요청 관리 화면 - 요청 카드·후속 요청·첨부·요청 기록 창. 편집기(index.html)와 시트 화면(sheet.html)이 같이 쓴다(nexa-requests.js) */
+/* nexa-slide 요청 관리 화면 - 요청 카드·후속 요청·첨부·요청 기록 창. 세 편집기(index.html · sheet.html · page.html)가 같이 쓴다(nexa-requests.js · nexa-reqpanel.js) */
+/* 요청 탭 - 세 편집기(슬라이드 #tab-reqs · 시트 · 페이지 #sp-reqs) 같은 구성 · 같은 값. 화면 html 에는 칸의 모양을 두지 않는다(여기 한 곳)
+   뼈대: h3.req-head(제목 + 한 줄 안내) → .compose[ .tgt(대상 #reqTarget + '전체' 체크 #reqWhole) · #reqText · #reqAtt · .row.req-acts([＋ 첨부] … #reqHold · #reqSend) · 화면 덧붙임(#reqChips) · #reqHint · #reqDrafts ] → #reqFilter → #reqList
+   화면별 규칙(.panel 의 여백 · .row 의 여백 · .hint 의 여백 · #side button.chip)을 이기도록 선택자에 .compose · id 를 붙였다 */
+#tab-reqs.panel { padding: 0; overflow: hidden; flex-direction: column; min-height: 0; }  /* 슬라이드 요청 탭 틀 = 시트 · 페이지의 .spanel 과 같게(입력 칸은 서 있고 목록만 스크롤) */
+#tab-reqs.panel.on { display: flex; }
+h3.req-head { margin: 0; padding: 10px 14px 6px; font-size: 13px; font-weight: 700; color: var(--ink); display: flex; align-items: baseline; gap: 4px 8px; flex-wrap: wrap; text-transform: none; letter-spacing: 0; }
+h3.req-head .hint { font-weight: 400; margin: 0; }
+.compose { padding: 4px 14px 10px; border-bottom: 1px solid var(--tone2); display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.compose .hint { color: var(--ink2); font-size: 12px; margin: 0; }
+.compose .tgt { font-size: 12px; color: var(--ink2); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-height: 20px; }
+.compose .tgt b { color: var(--ink); font-weight: 600; }
+.compose .tgt label { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+.compose #reqText { width: 100%; min-height: 72px; resize: vertical; border: 1px solid var(--line); border-radius: 10px; padding: 7px 9px; background: #fff; font-family: inherit; font-size: 13px; line-height: 1.5; margin: 0; }
+.compose #reqText:focus { outline: 2px solid var(--pc); outline-offset: -1px; border-color: var(--p); }
+.compose .row.req-acts { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 0; }
+.compose .req-acts > * { flex-shrink: 0; min-width: auto; }  /* 좁으면 줄을 바꾼다(줄이지 않는다) - 슬라이드의 .row > * { min-width: 0 } 도 이긴다 */
+.compose .req-acts > .att-btn { margin-right: auto; }
+.compose .req-acts > .att-btn, .compose .req-acts > button#reqHold, .compose .req-acts > button#reqSend { height: 28px; padding: 0 12px; border-radius: 999px; font-family: inherit; font-size: 12.5px; line-height: 1; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; cursor: pointer; }
+.compose .req-acts > button#reqHold, .compose .req-acts > button#reqSend { border: 1px solid var(--line); background: #fff; color: var(--ink); font-weight: 600; }
+.compose .req-acts > button#reqHold:hover, .compose .req-acts > button#reqSend:hover { background: var(--tone); }
+.compose .req-acts > button#reqHold.primary, .compose .req-acts > button#reqSend.primary { background: var(--p); border-color: var(--p); color: #fff; font-weight: 700; }
+.compose .req-acts > button#reqHold.primary:hover, .compose .req-acts > button#reqSend.primary:hover { filter: brightness(1.08); }
+.compose .req-acts > button:disabled { opacity: .45; cursor: default; }
+#reqHint .warn { color: var(--warn); }
+#reqFilter { display: flex; gap: 6px; padding: 8px 14px 4px; align-items: center; min-height: 40px; margin: 0; flex-wrap: nowrap; }  /* 구분 단추가 있든(슬라이드 · 시트) 머리 글뿐이든(페이지) 같은 높이 */
+#reqFilter > .hint { margin: 0; line-height: 28px; }
+#reqFilter .seg { height: 28px; align-items: stretch; }
+#reqFilter #reqMore { height: 28px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--tone2); color: var(--ink); font-family: inherit; font-size: 12px; font-weight: 400; display: inline-flex; align-items: center; white-space: nowrap; cursor: pointer; }
+#reqFilter #reqMore:hover { color: var(--info, var(--p)); }
+#reqList { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 10px 30px; }
+#reqList .req { cursor: pointer; }  /* 카드를 누르면 그 대상으로 */
+#reqList .req:hover { box-shadow: 0 0 0 1px var(--line); }
 /* 요청 첨부(클립보드 그림·파일) - 올린 파일의 축소판 칩. 메모 팝오버·요청 탭·요청 목록이 같이 쓴다 */
 .att { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; }
 .att:empty { display: none; }
