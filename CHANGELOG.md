@@ -1,5 +1,12 @@
 # 변경 이력
 
+## 0.25.206 - 2026-12-13 · 요청 탭을 세 편집기에서 같은 모양으로
+
+- **요청 탭 공통 구성**(사용자 지시) - 슬라이드 · 시트 · 페이지 요청 탭이 같은 순서 · 같은 크기: 제목 줄(제목 + 한 줄 안내) → 대상 줄 → 입력 칸 → [＋ 첨부 | 모아 두기 · 바로 보내기] → 화면 전용 칸 → 세션 안내 → 목록 머리 → 목록. 모양은 `nexa-requests.css` 한 곳에 두고 화면 html 에는 두지 않는다(DP-P82).
+- 슬라이드 요청 탭: 제목이 'AI 요청'(세션이 있으면 'Claude 요청' 등 - 시트 · 페이지와 같다) · 대상 줄 '슬라이드 N'(장을 바꾸면 따라 바뀜) · 입력 칸은 서 있고 목록만 스크롤 · ＋ 첨부 단추를 화면 html 로 옮김.
+- 그대로 남긴 차이: 슬라이드에는 '전체' 체크가 없다 · 페이지 목록 머리는 '최근 요청 n건' 글 · 시트의 추천 칩.
+- 시험: verify quick 20261213-195313 = 5단계 PASS · run_all 44/44 · smoke · pageui(1318s) · 시나리오 shell_css · sheetx · slidereq · reqtab_common(새) 통과 · 갈무리 out/status/shots/reqtab-slide · reqtab-sheet · reqtab-page.png. 기대 갱신: slidereq · smoke_run 제목 'AI 요청'.
+
 ## 0.25.205 - 2026-12-13 · 실제 Office 로 확인한 클립보드 결함 고침
 
 - **실제 Office 자동 시험**(`studio/tests/office_live.py` · run_all 밖 · 사람이 허락했을 때만) - 실제 Excel · PowerPoint · Word 에서 복사 → 편집기 붙여넣기, 편집기 복사 → Office 붙여넣기를 한 번에 돌려 결과를 대조한다(DP-P81).
