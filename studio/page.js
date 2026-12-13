@@ -1255,13 +1255,16 @@
       if (!S.csel || skip(e.target) || !e.clipboardData) return;
       const t = blockAt(S.csel.tid); if (!t) return;
       const grid = rangeGrid(t, S.csel.ids); if (!grid.length) return;
-      const plain = gridTsv(grid), html = gridHtml(grid);
+      const plain = gridTsv(grid), mk = window.NexaClip && NexaClip.markHtml ? NexaClip.markHtml(gridHtml(grid)) : { html: gridHtml(grid) }, html = mk.html;
       e.clipboardData.setData("text/plain", plain); e.clipboardData.setData("text/html", html);
+      const rows0 = grid.map((r) => r.map((v) => String(v == null ? "" : v)));  // PowerPoint 표 형식도 덧붙인다(서버 PC 에서 편집할 때 - 슬라이드 표와 같은 길) - 쓰기가 끝날 때마다(복사 직후 · 그림을 더한 뒤)
+      const native = () => { if (mk.id && NexaClip.nativeSend) NexaClip.nativeSend({ base: BASE, deck: S.id, marker: mk.id, els: [NexaClip.tableObj({ kind: "table", x: 0, y: 0, w: rows0[0].length * 120, h: rows0.length * 28, rows: rows0 })] }); };
+      if (!cut && rows0.length && rows0[0].length) setTimeout(native, 0);
       e.preventDefault(); e.stopPropagation();
       // 그림도 같이(다른 프로그램에 그림으로 붙일 수 있게 - nexa-clip.js) - 표 모양을 간단히 그린다(칸 120 × 28px)
       if (window.NexaClip && NexaClip.writeWithPng && grid.length * grid[0].length <= 3000) {
         const rows = grid.map((r) => r.map((v) => String(v == null ? "" : v)));
-        NexaClip.writeWithPng({ html, plain, make: () => NexaClip.draw([{ kind: "table", x: 0, y: 0, w: Math.min(4000, rows[0].length * 120), h: Math.min(4000, rows.length * 28), rows }]) });
+        NexaClip.writeWithPng({ html, plain, after: cut ? null : native, make: () => NexaClip.draw([{ kind: "table", x: 0, y: 0, w: Math.min(4000, rows[0].length * 120), h: Math.min(4000, rows.length * 28), rows }]) });
       }
       if (cut) clearRangeText();
     };
@@ -1517,6 +1520,13 @@
     for (const f of files) await insertImage(f);
     toast(files.length > 1 ? `그림 ${files.length}개를 넣었습니다` : "그림을 넣었습니다");
   }
+  /** 서버가 바꾼 PowerPoint 도형(슬라이드 요소) → 공용 모형 → 이 문서의 떠 있는 개체 · 표(pastePortable 과 같은 자리 규칙) - 바꾸지 못한 것은 알린다 */
+  function pastePpt(els, skipped) {
+    const r = NexaClip.portableOf(els, BASE), made = pastePortable(r.list, 1), why = [...new Set([...(skipped || []), ...r.approx])];
+    if (made.length && OBJ) OBJ.select(made);
+    if (why.length) toast(`PowerPoint 도형을 붙였습니다 - 바꾸지 못한 것: ${why.join(" · ")}`, 5000);
+    return made;
+  }
   function bindImageIntake() {
     // 붙여넣기 - 클립보드에 그림만 있을 때(글이 같이 있으면 글 붙여넣기가 먼저 - 시트와 같은 규칙). 옆 패널·대화 상자의 입력칸에서는 받지 않는다
     document.addEventListener("paste", (e) => {
@@ -1525,7 +1535,9 @@
       const dt = e.clipboardData; if (!dt || e.defaultPrevented || NexaImage.hasText(dt)) return;  // defaultPrevented - 개체 붙여넣기(공용 배선)가 이미 받았다(같이 실린 그림을 또 넣지 않는다)
       const all = NexaImage.files(dt), ok = NexaImage.files(dt, NexaImage.WORD); if (!all.length) return;
       e.preventDefault(); e.stopPropagation();
-      insertImageFiles(ok, all.length > ok.length);
+      const png = all.find((f) => f.type === "image/png") || null, plainPaste = () => insertImageFiles(ok, all.length > ok.length);
+      if (png && !NexaClip.asText(true) && NexaClip.pptPaste && NexaClip.pptPaste({ base: BASE, deck: S.id, png, plain: "", done: pastePpt, fallback: plainPaste })) return;  // PowerPoint 도형(서버 PC 클립보드의 고유 형식)이면 개체로 · 아니면 그림
+      plainPaste();
     }, true);
     NexaImage.bindDrop($("#scroll"), { accept: NexaImage.WORD, onFiles: (fs, e, other) => insertImageFiles(fs, other) });
   }
@@ -2134,6 +2146,7 @@
       editing: (e) => !!(e.target && e.target.closest && e.target.closest(".pg-obj-body")),  // 개체 안의 글을 고치는 중 - 붙여넣기는 그 글에(개체로 붙이지 않는다)
       kind: "page", api, text: (ids) => ids.map((id) => objPlain(objAt(id) || {})).filter(Boolean).join("\n"),
       portable: (ids) => objPortable(ids), pasteForeign: (list, n) => pastePortable(list, n),
+      native: (cl, alive) => { if (window.NexaClip && NexaClip.nativeSend && cl && cl.portable) NexaClip.nativeSend({ base: BASE, deck: S.id, els: NexaClip.slideEls(cl.portable), marker: cl.id, alive }); },  // PowerPoint 형식 덧붙이기(슬라이드와 같은 공용 길 - nexa-clip.js)
       // 골라 붙여넣기(Ctrl+Alt+V) - 그림 = 커서 자리에 그림 · 글 = 커서 자리에 글 · 표 = 본문에 표
       pasteAs: (mode, d) => {
         const asTextAt = () => { const e2 = cur || ed; if (e2 && e2.selection && e2.selection() && d.plain) e2.pasteText(d.plain); else toast("글을 넣을 자리에 커서를 두세요", 3500); };

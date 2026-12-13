@@ -1031,6 +1031,12 @@
     if (done || skipped) toast(skipped ? `개체 ${done}개를 붙였습니다 - ${skipped}개는 시트에 없는 종류라 뺐습니다` : `개체 ${done}개를 붙였습니다`, skipped ? 4000 : 2000);
     return out;
   }
+  /** 서버가 바꾼 PowerPoint 도형(슬라이드 요소) → 공용 모형 → 이 탭의 떠 있는 그림 · 도형(표는 셀로 - pastePortable 과 같은 규칙) - 바꾸지 못한 것은 알린다 */
+  function pastePpt(els, skipped) {
+    const r = NexaClip.portableOf(els, BASE), made = pastePortable(r.list, 1), why = [...new Set([...(skipped || []), ...r.approx])];
+    if (why.length) toast(`PowerPoint 도형을 붙였습니다 - 바꾸지 못한 것: ${why.join(" · ")}`, 5000);
+    return made;
+  }
   function attachDrawings() {
     const at = (px, axis) => { const A = axis === "c" ? G.colX : G.rowY; let i = 0; while (i + 1 < A.length - 1 && A[i + 1] <= px) i++; return [i, px - A[i]]; };
     DRW = NexaObjects.attach({
@@ -1101,6 +1107,7 @@
       // 화면 사이 붙여넣기(nexa-clip.js) - 글 = 도형 안의 글 · 공용 모형 = 슬라이드 · 페이지가 받는 꼴 · 다른 화면에서 온 것은 지금 칸에(표는 셀로)
       kind: "sheet", api, text: (ids) => ids.map((id) => { const d = drawOf(id) || {}; return d.type === "shape" ? d.text || "" : d.alt || ""; }).filter(Boolean).join("\n"),
       portable: (ids) => drawPortable(ids), pasteForeign: (list, n) => pastePortable(list, n),
+      native: (cl, alive) => { if (window.NexaClip && NexaClip.nativeSend && cl && cl.portable) NexaClip.nativeSend({ base: BASE, deck: S.id, els: NexaClip.slideEls(cl.portable), marker: cl.id, alive }); },  // PowerPoint 형식 덧붙이기(슬라이드와 같은 공용 길 - nexa-clip.js)
       // 골라 붙여넣기(Ctrl+Alt+V) - 그림 = 지금 칸에 그림 · 글 = 값만 · 표 = 셀(값 + 서식)
       pasteAs: (mode, d) => {
         if (S.edit) endEdit(true);
@@ -2529,9 +2536,12 @@
     // 셀 복사 - 글(탭 구분) + HTML(엑셀에 붙이면 서식도) + 그림(엑셀처럼 범위의 모양을 그림으로도 - 다른 프로그램에 그림으로 붙일 수 있다 · nexa-clip.js)
     const copyCells = (cut) => (e) => {
       if (document.activeElement !== ed || S.edit) return; e.preventDefault();
-      const item = cut ? null : rangeItem(), html = copyHtml(), plain = copyRange(cut);  // 잘라내면 범위가 비므로 그림은 올리지 않는다
+      const item = cut ? null : rangeItem(), mk = window.NexaClip && NexaClip.markHtml ? NexaClip.markHtml(copyHtml()) : { html: copyHtml() }, html = mk.html, plain = copyRange(cut);  // 잘라내면 범위가 비므로 그림은 올리지 않는다
       e.clipboardData.setData("text/plain", plain); e.clipboardData.setData("text/html", html);
-      if (item && window.NexaClip && NexaClip.writeWithPng) NexaClip.writeWithPng({ html, plain, make: () => NexaClip.draw([item]) });
+      // PowerPoint 표 형식도 덧붙인다(서버 PC 에서 편집할 때 - 슬라이드 표와 같은 길 · 칸 서식 · 열 너비 · 행 높이) - 쓰기가 끝날 때마다(복사 직후 · 그림을 더한 뒤)
+      const native = () => { if (item && mk.id && NexaClip.nativeSend) NexaClip.nativeSend({ base: BASE, deck: S.id, marker: mk.id, els: [NexaClip.tableObj(item)] }); };
+      if (item) setTimeout(native, 0);
+      if (item && window.NexaClip && NexaClip.writeWithPng) NexaClip.writeWithPng({ html, plain, after: native, make: () => NexaClip.draw([item]) });
     };
     document.addEventListener("copy", copyCells(false)); document.addEventListener("cut", copyCells(true));
     document.addEventListener("paste", (e) => {
@@ -2539,7 +2549,11 @@
       const t = e.clipboardData.getData("text/plain"), imgs = [...(e.clipboardData.files || [])].filter((f) => /^image\//.test(f.type));
       // 글로 붙여넣기(Ctrl+Shift+V 뒤에 온 paste - 보통은 sheetx 의 값만 붙여넣기가 키에서 받지만, 이벤트로 온 경우도 같은 결과여야 한다): 표 서식 · 그림 없이 글(값)만
       if (window.NexaClip && NexaClip.asText(true)) { if (t) { const keep = S.clip; S.clip = null; pasteText(t); if (keep && !keep.cut) S.clip = { ...keep, show: false }; } return; }
-      if (imgs.length && !t) { insertImages(imgs); return; }  // 그림만 있으면 지금 칸에 그림(엑셀과 같다)
+      if (imgs.length && !t) {  // 그림만 있으면 지금 칸에 그림(엑셀과 같다) - PowerPoint 도형(서버 PC 클립보드의 고유 형식)이면 떠 있는 도형으로
+        const png = imgs.find((f) => f.type === "image/png");
+        if (png && window.NexaClip && NexaClip.pptPaste && NexaClip.pptPaste({ base: BASE, deck: S.id, png, plain: "", done: pastePpt, fallback: () => insertImages(imgs) })) return;
+        insertImages(imgs); return;
+      }
       const mine = S.clip && t && t.replace(/\r\n?/g, "\n").replace(/\n$/, "") === S.clip.tsv.replace(/\r\n?/g, "\n");  // 이 화면에서 복사한 것 - 수식·서식 그대로(pasteText)
       const html = !mine && e.clipboardData.getData("text/html"), grid = html ? parseHtmlTable(html) : null;
       if (grid && grid.length && grid[0].length) { pasteHtml(grid); return; }  // 엑셀·웹 표 - 값 + 서식

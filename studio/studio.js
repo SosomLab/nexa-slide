@@ -2503,19 +2503,9 @@
    *  이 형식이 있으면 그냥 Ctrl+V 로 도형은 도형으로 · 표는 서식 있는 표로 붙는다(표 하나 · 고른 칸 = 표 형식 · 그 밖 = 도형 형식 - 서버가 고른다. 차트만 있으면 하지 않는다).
    *  서버가 한다(/api/clip-native) - 서버 PC 의 브라우저에서 편집할 때만 뜻이 있다(다른 기기에서는 서버가 {ok: false, reason: "gone"} 으로 답한다 - 한 번도 된 적 없이
    *  세 번 내리 그러면 그 뒤로 부르지 않는다. 꺼져 있거나 Windows 가 아니면 off: true). 클립보드를 비우지 않고 덧붙이며, 서버가 클립보드의 표식(cl.id)을 보고 그 사이 다른 것을 복사했으면 쓰지 않는다 */
-  let nativeOff = false, nativeOk = false, nativeGone = 0;
-  function elNative(cl, alive) {
-    const C = window.NexaClip;
-    if (nativeOff || !C || !C.nativeOn || !C.nativeOn() || !cl || !Array.isArray(cl.data) || !cl.data.length || (alive && !alive())) return;
-    const els = cl.data.filter((el) => el && el.type && el.type !== "chart"), s = slide(); if (!els.length) return;
-    const body = JSON.stringify({ deck: S.id, n: S.cur + 1, els, marker: cl.id, fontPreset: (s && s.fontPreset) || (S.deck && S.deck.fontPreset) || "" });
-    if (body.length > 3500000) return;  // 서버 상한(4MB) - 그림을 통째로 품은 요소(data:) 같은 큰 복사는 보내지 않는다
-    fetch(BASE + "/api/clip-native", { method: "POST", headers: { "Content-Type": "application/json" }, body })
-      .then((r) => (r.ok ? r.json() : { off: r.status === 404 }))
-      .then((j) => {
-        if (j.ok) { nativeOk = true; nativeGone = 0; }
-        else if (j.off || (j.reason === "gone" && !nativeOk && ++nativeGone >= 3)) nativeOff = true;  // 서버 PC 에서도 연달아 복사하면 gone 이 한 번씩 난다 - 세 번 내리 안 되면 다른 기기로 본다
-      }).catch(() => {});
+  function elNative(cl, alive) {  // 공용(nexa-clip.js nativeSend) - 세 화면이 같은 판정 · 같은 끄기 상태를 쓴다
+    const s = slide(); if (!window.NexaClip || !NexaClip.nativeSend || !cl || !Array.isArray(cl.data) || !cl.data.length) return;
+    NexaClip.nativeSend({ base: BASE, deck: S.id, n: S.cur + 1, els: cl.data, marker: cl.id, fontPreset: (s && s.fontPreset) || (S.deck && S.deck.fontPreset) || "", alive });
   }
   /** 다른 화면(페이지 · 시트)에서 복사한 개체(공용 모형)를 이 슬라이드에 - 슬라이드 가운데에(크면 줄여서) · 거듭 붙이면 16px 씩 어긋나게 → 새 id 들 */
   function addPortable(list, n) {
@@ -2593,29 +2583,8 @@
    *  서버(/api/clip-paste)가 이 PC 클립보드의 고유 형식(Art::GVML)을 읽어 요소로 바꿔 준다. 이 PC 사용자의 붙여넣기인지는 붙여넣기에서 받은 그림(또는 4글자 이상의 글)의
    *  sha256 이 이 PC 클립보드의 것과 같은지로 가른다(서버 PC 의 클립보드를 다른 기기에 내주지 않는다). 받았으면 true(처리는 비동기 - 안 되면 fallback = 원래 붙여넣기).
    *  끄기 = 고유 형식 덧붙이기와 같은 스위치(localStorage nexa-clipNative = "0" · 작업 공간 nativeClipboard: false). 다른 기기에서 세 번 내리 nomatch 면 그 뒤로 묻지 않는다 */
-  let pasteOff = false, pasteOk = false, pasteMiss = 0, pasteLast = "", pasteN = 0;
-  const pngCore = (u8) => { if (u8.length < 8 || u8[0] !== 0x89 || u8[1] !== 0x50) return u8; for (let i = 8; i + 8 <= u8.length;) { const n = (u8[i] << 24 | u8[i + 1] << 16 | u8[i + 2] << 8 | u8[i + 3]) >>> 0, t = String.fromCharCode(u8[i + 4], u8[i + 5], u8[i + 6], u8[i + 7]); i += 12 + n; if (t === "IEND") return u8.subarray(0, i); } return u8; };
-  const sha256 = async (u8) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", u8))].map((x) => x.toString(16).padStart(2, "0")).join("");
-  function pptPaste(png, plain, fallback) {
-    const C = window.NexaClip;
-    if (pasteOff || !C || !C.nativeOn || !C.nativeOn() || !window.crypto || !crypto.subtle || !S.id) return false;
-    const t = String(plain || "").replace(/\r\n?/g, "\n").replace(/\n+$/, "");
-    if (!png && t.trim().length < 4) return false;
-    (async () => {
-      let j = null;
-      try {
-        const body = { deck: S.id };
-        if (png) body.png = await sha256(pngCore(new Uint8Array(await png.arrayBuffer())));
-        if (t.trim().length >= 4) body.text = await sha256(new TextEncoder().encode(t));
-        const r = await fetch(BASE + "/api/clip-paste", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-        j = r.ok ? await r.json() : { off: r.status === 404 };
-      } catch (err) { j = null; }
-      if (j && j.ok && Array.isArray(j.els) && j.els.length) { pasteOk = true; pasteMiss = 0; addPptEls(j.els, j.skipped || []); return; }
-      if (j && (j.off || (j.reason === "nomatch" && !pasteOk && png && ++pasteMiss >= 3))) pasteOff = true;
-      fallback();
-    })();
-    return true;
-  }
+  let pasteLast = "", pasteN = 0;
+  const pptPaste = (png, plain, fallback) => !!(window.NexaClip && NexaClip.pptPaste && S.id) && NexaClip.pptPaste({ base: BASE, deck: S.id, png, plain, done: addPptEls, fallback });  // 공용(nexa-clip.js) - 페이지 · 시트와 같은 판정
   /** 서버가 바꾼 PowerPoint 도형들 → 이 슬라이드에(원래 자리 그대로 - 슬라이드 밖으로 나가면 가운데로 · 크면 줄여서. 같은 것을 거듭 붙이면 16px 씩 어긋나게) → 새 id 들 */
   function addPptEls(list, skipped) {
     const s = slide(); if (!s) return [];
