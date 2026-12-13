@@ -5,6 +5,25 @@
 
 ## 다음 세션 시작점
 
+### 협업 세션 인계(2026-12-13 16:4x · 사용자 지시 "토큰 절약을 위해 세션을 옮길 수 있게 정리")
+
+- **개발 세션 인계** = feat/page-editor 의 `docs/dev/page-editor/HANDOFF.md`.
+- **작업 자리**: worktree `.claude/worktrees/page-collab` · 브랜치 `feat/page-collab` · 파이썬 `~/.pyenv/pyenv-win/versions/3.10.5/python.exe` · `NEXA_SLIDE_NO_OFFICE=1`. 인계 도구 · 초안 = `docs/dev/page-editor/collab-handoff/`(아래).
+  - `gate_full.py --lanes1` = `verify.py --level full`(다른 저장소 pytest 가 없을 때 시작 · 요약 = `out/verify/<run>/summary.md`).
+  - `clipx_run.py <이름_test …>` = 시나리오 단독 실행(격리 서버 5667 · 이름은 `_test` 까지).
+- **① 0.25.203 full 진행 중** - page-collab 4c20030(= b77449c 35c9bac PG-135 병합 + 92e9d3b 53ecf72 · bdbb656 089cf64 cherry-pick + 시나리오 4c20030). run 폴더 `out/verify/20261213-161003` · 16:10 시작 · 예상 종료 ≈ 17:10(editor 묶음 약 26분 포함).
+  - 단독 시나리오는 이미 통과: clipcells_pg(새) · clipxls 9(X7) · sheetmergeclip_ui 11(새) · clippaste_ps · sheetx · sheetmerge · clipx.
+  - 개발 세션이 16:35 무렵부터 실제 클립보드를 쓰는 office_live 시험을 돌린다 - 이번 full 의 clipnativeapi · clippng 가 클립보드 내용 불일치로 실패하면 그 둘만 다시 돌려(`run_all.py --exact clipnativeapi clippng`) 판정.
+  - **끝나면**: summary 판정 → PASS 면 `collab-handoff/docs203.py "<worktree>" "full <run> = …"`(CHANGELOG 0.25.203 · TODO PG-135 ✅ · journal) → 경로 지정 커밋 → main 병합(`--no-ff`)·push → page-collab 을 `--ff-only origin/main` 으로 맞춤 → 개발 세션에 병합 알림(요약 표 + 병합 해시).
+- **② 0.25.204 대기**(203 병합 뒤 · 203 full 과 섞지 않음): `git merge` 1221f6b(차트 주고받기) · 3c7fc27(차트 표본 clip_chart_xml.py) · 4967a8c(페이지 빈 자리 누르고 붙여넣기). 8ed8650 은 977570e 로 이미 cherry-pick(다시 들어와도 충돌 없을 것) · 53ecf72 · 089cf64 도 같음.
+  - 초안(아직 안 돌림): `collab-handoff/clip_chart_handler_test.py` → `studio/tests/` + run_all 등록(4칸 · clipnativeh 옆 · 끝 False) · `clipchart_ui_test.json` · `paperclick_pg_test.json` → `studio/tests/scenarios/`. 생성기 mk_*.py(같은 폴더의 mk_clippaste_ps · mk_clipword 를 import).
+  - 고칠 기존 기대 3곳: clipnative_ui ②(차트만 복사 → 호출 0 → 이제 1~2번 · els=[chart]) · ①c(X+R+C1 → 차트도 실림) · clippaste_ui ①(본문 키 `deck,png` → `chart,deck,png` + chart===true). clip_native_api_test 의 차트만 기대는 개발 세션이 1221f6b 에서 이미 고침.
+  - 처리기 시험 ④b(페이지 먼저 → 슬라이드는 차트 받음)는 의도 - 개발 세션 확인.
+  - 기록: CHANGELOG 0.25.204 + 알려진 한계("실제 PowerPoint 붙여넣기는 사용자 확인 전 · 페이지/시트는 차트를 그림으로 · 분산형 등 미지원 · 내장 워크북은 읽지 않음(저장된 값)") → full → 병합.
+- **③ 사용자 상시 지시**: "병합되면 운영 반영하고 알려줘" - 운영 반영(허브 · 작업 공간 서버 재시작)은 개발 세션이 한다. 협업은 병합 알림만.
+- **④ 미커밋 작업**: 없음(이 인계 커밋 뒤 작업 트리 깨끗). scratchpad 초안은 위 collab-handoff 로 옮김.
+- **205 후보(착수 금지)**: `studio/tests/office_live.py` + `cdp_bridge.js`(실제 Office ↔ 편집기 자동 시험 · run_all 밖 · 사람이 허락했을 때만)와 거기서 나온 결함 목록 - HANDOFF.md.
+
 **0.25.194 ~ 0.25.196(2026-12-12 ~ 13)** = #34 시작 페이지 불러오기 표시 · #35 표식 글 막기 · **클립보드 1~4단계**(화면 사이 붙여넣기 · 복사할 때 PNG 같이 · 밖에서 온 표 = 표 · Ctrl+Shift+V / Ctrl+Alt+V · 셀 범위 · 표 칸 그림 - DR-P44 · DR-P45 · DR-P31 개정) · full 20261212-233748 = 6단계 PASS · run_all 94/94(Office 8 건너뜀) · regress 32덱 같음 · clipx 54 · clipkey · slideattach · sheetx · pageui · clippng 13항 · 붙인 꼴 table-obj check_parity/export_pptx OK. 다음 후보: 페이지 · 시트 개체 서버 렌더 그림 · 페이지 본문 복사 그림 · Safari 실기 · 실제 Office 붙여넣기 눈 확인(사용자).
 
 **12-12 기준(사용자 지시 00:2x "중간에 중지되었어. 진행사항 확인하고 마무리 할 내용 기록해줘")**
