@@ -299,6 +299,11 @@ def shapes_package(els, page=1, font_preset=None):
             frame.getparent().remove(frame)
     if not any(etree.QName(ch).localname in ("sp", "cxnSp", "pic", "grpSp", "graphicFrame") for ch in root):
         raise ValueError("type")
+    # 묶음 머리의 상자 = 쪽 전체(off 0 · chOff 0 · ext = chExt = 쪽 크기). PowerPoint 는 이 형식을 붙일 때 묶음 머리의 상자를 쪽 가운데에 놓는다 -
+    # 크기 0 이면 쪽의 절반만큼, 자식들의 경계 상자면 그 상자가 가운데로 밀린다(실제 PowerPoint 로 확인 2026-12-13). 쪽 전체로 적어야 원래 자리에 붙는다
+    size = {"cx": str(int(prs.slide_width)), "cy": str(int(prs.slide_height))}
+    xf.find(q("ext")).attrib.update(size)
+    xf.find(q("chExt")).attrib.update(size)
     etree.cleanup_namespaces(graphic, keep_ns_prefixes=["a", "lc"])
     return _zip(etree.tostring(graphic, xml_declaration=True, encoding="UTF-8", standalone=True), _theme(prs), media, charts)
 
