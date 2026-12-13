@@ -19,7 +19,7 @@ eq("읽기 - pad = 짧은 행을 빈 칸으로 채워 네모로(없으면 그대
 eq("왕복 - 쓰고 읽으면 같다", T.parseTsv(T.toTsv([["a\tb", 'c"d'], ["e\nf", ""]])), [["a\tb", 'c"d'], ["e\nf", ""]]);
 
 // HTML 표 칸 배치
-const tb = (rows) => ({ rows: rows.map((cells) => ({ cells: cells.map((x) => ({ id: x[0], colSpan: x[1] || 1, rowSpan: x[2] || 1 })) })) });
+const tb = (rows) => ({ rows: rows.map((cells) => ({ cells: cells.map((x) => ({ id: x[0], colSpan: x[1] || 1, rowSpan: x[2] || 1, getAttribute: (k) => (k === "style" ? x[3] || null : null) })) })) });  // x[3] = style 속성(브라우저 td 처럼 getAttribute)
 const lay = (t, o) => { const r = T.layout(t, o); return [r.cells.map((x) => [x.td.id, x.r, x.c, x.rs, x.cs]), r.rows, r.cols]; };
 eq("배치 - 합친 칸이 없으면 줄·칸 순서대로", lay(tb([[["a"], ["b"]], [["c"], ["d"]]])), [[["a", 0, 0, 1, 1], ["b", 0, 1, 1, 1], ["c", 1, 0, 1, 1], ["d", 1, 1, 1, 1]], 2, 2]);
 eq("배치 - 세로로 합친 칸 아래 행은 그 자리를 건너뛴다", lay(tb([[["a", 1, 2], ["b"]], [["c"]]])), [[["a", 0, 0, 2, 1], ["b", 0, 1, 1, 1], ["c", 1, 1, 1, 1]], 2, 2]);
@@ -27,6 +27,7 @@ eq("배치 - 가로로 합친 칸 뒤는 그만큼 밀린다", lay(tb([[["a", 2]
 eq("배치 - rowspan 이 표 끝을 넘으면: 그대로(행이 늘어난다) · clip 이면 끝까지만", [lay(tb([[["a", 1, 5], ["b"]]])), lay(tb([[["a", 1, 5], ["b"]]]), { clip: true })], [[[["a", 0, 0, 5, 1], ["b", 0, 1, 1, 1]], 5, 2], [[["a", 0, 0, 1, 1], ["b", 0, 1, 1, 1]], 1, 2]]);
 eq("배치 - 상한 maxCs · maxRs", lay(tb([[["a", 999, 999]], [], []]), { maxCs: 50, maxRs: 2 }), [[["a", 0, 0, 2, 50]], 3, 50]);
 eq("배치 - 빈 표", lay(tb([])), [[], 0, 0]);
+eq("배치 - 엑셀이 넘쳐 보이는 글에 다는 colspan + mso-ignore:colspan = 병합 아님(cs 1 · 자리는 차지해 다음 칸은 그만큼 뒤 · E1 1285085)", lay(tb([[["a", 3, 1, "mso-ignore:colspan"], ["b"]], [["c"], ["d"], ["e"], ["f"]]])), [[["a", 0, 0, 1, 1], ["b", 0, 3, 1, 1], ["c", 1, 0, 1, 1], ["d", 1, 1, 1, 1], ["e", 1, 2, 1, 1], ["f", 1, 3, 1, 1]], 2, 4]);
 
 // 글 격자 → HTML 표
 eq("HTML - 글은 이스케이프 · 칸 안 줄바꿈은 엑셀 표기", T.toHtml([["a<b", "c\nd"]]), '<table><tr><td>a&lt;b</td><td>c<br style="mso-data-placement:same-cell">d</td></tr></table>');
