@@ -1157,7 +1157,11 @@ def word_truth(doc, trace=None):
             continue
         lf = rng.ListFormat
         lt = int(lf.ListType)
-        paras.append({"t": t, "lvl": int(p.OutlineLevel), "list": word_list_kind(lf, lt), "ll": int(lf.ListLevelNumber) - 1 if lt else 0, "ls": lf.ListString if lt else "", "bold": rng.Font.Bold == -1})
+        try:
+            sn = str(p.Style.NameLocal or "")
+        except Exception:  # noqa: BLE001 - 스타일을 못 읽는 문단
+            sn = ""
+        paras.append({"t": t, "lvl": int(p.OutlineLevel), "sn": sn, "list": word_list_kind(lf, lt), "ll": int(lf.ListLevelNumber) - 1 if lt else 0, "ls": lf.ListString if lt else "", "bold": rng.Font.Bold == -1})
     if trace:
         saved_note(trace, doc, "ListFormat")
     tables = []
@@ -1167,6 +1171,17 @@ def word_truth(doc, trace=None):
     if trace:
         saved_note(trace, doc, "표 칸(Cells)")
     return paras, tables
+
+
+HEAD_STYLES = ("title", "h1", "h2", "h3")
+TITLE_NAMES = re.compile(r"^(문서 제목|title|제목)$", re.I)
+
+
+def want_style(x):
+    """Word 문단 → 기대 페이지 스타일 - 스타일 이름이 문서 제목 · Title · 제목이면 title(DP-P84), 개요 1~3 이면 h1~h3, 그 밖은 None(판정 안 함)."""
+    if TITLE_NAMES.match(str(x.get("sn") or "").strip()):
+        return "title"
+    return f"h{x['lvl']}" if x["lvl"] in (1, 2, 3) else None
 
 
 def page_truth(blocks):
@@ -1181,7 +1196,8 @@ def page_truth(blocks):
             t = runs_text(b).replace("\ufffc", PIC)
             if t.strip():
                 runs = [r for r in b.get("runs") or [] if r.get("t", "").strip()]
-                paras.append({"t": t, "style": b.get("style"), "list": (b.get("list") or {}).get("kind"), "ll": (b.get("list") or {}).get("level", 0), "bold": bool(runs) and all(r.get("b") for r in runs)})
+                # 제목 스타일(h1~h3 · title) 문단은 굵은 것으로 친다 - Word 의 제목 문단은 굵게지만 페이지는 스타일로 굵게 보이고 runs 에 b 가 없다(DP-P84 뒤)
+                paras.append({"t": t, "style": b.get("style"), "list": (b.get("list") or {}).get("kind"), "ll": (b.get("list") or {}).get("level", 0), "bold": b.get("style") in HEAD_STYLES or (bool(runs) and all(r.get("b") for r in runs))})
         else:
             other.append(b.get("type"))
     return paras, tables, other
@@ -1200,8 +1216,8 @@ def compare_doc(name, wp, wt, blocks):
         extra = f"문단 {len(a)} → {len(b)} · 다른 곳 {len(ops)} - " + " | ".join(f"{o[0]} Word[{o[1]}:{o[2]}] {[x[:16] for x in a[o[1]:o[2]][:2]]} ↔ 페이지[{o[3]}:{o[4]}] {[x[:16] for x in b[o[3]:o[4]][:2]]}" for o in ops[:3])
     check(f"{name} · 본문 문단 글이 차례대로 같다({len(a)}문단)", same, "" if same else extra)
     if same:
-        bad = [f"{i}:{x['t'][:14]!r} Word 수준 {x['lvl']} ≠ {y['style']}" for i, (x, y) in enumerate(zip(wp, pp)) if x["lvl"] in (1, 2, 3) and y["style"] != f"h{x['lvl']}"]
-        check(f"{name} · 제목 수준(개요 1~3 = h1~h3 · {sum(1 for x in wp if x['lvl'] in (1, 2, 3))}개)", not bad, f"{len(bad)}건 - " + " | ".join(bad[:4]))
+        bad = [f"{i}:{x['t'][:14]!r} Word 수준 {x['lvl']} · 스타일 {x.get('sn')!r} ≠ {y['style']}" for i, (x, y) in enumerate(zip(wp, pp)) if want_style(x) and y["style"] != want_style(x)]
+        check(f"{name} · 제목 수준(문서 제목 스타일 = title · 개요 1~3 = h1~h3 · {sum(1 for x in wp if want_style(x))}개)", not bad, f"{len(bad)}건 - " + " | ".join(bad[:4]))
         bad = [f"{i}:{x['t'][:14]!r} Word {x['list']} L{x['ll']} ≠ {y['list']} L{y['ll']}" for i, (x, y) in enumerate(zip(wp, pp)) if (x["list"], x["ll"] if x["list"] else 0) != (y["list"], y["ll"] if y["list"] else 0)]
         check(f"{name} · 목록 종류 · 수준({sum(1 for x in wp if x['list'])}문단)", not bad, f"{len(bad)}건 - " + " | ".join(bad[:4]))
         bad = [f"{i}:{x['t'][:14]!r}" for i, (x, y) in enumerate(zip(wp, pp)) if x["bold"] != y["bold"]]

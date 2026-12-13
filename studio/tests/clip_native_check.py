@@ -128,6 +128,16 @@ else:
         t("데이터 없는 차트는 뺀다(다른 요소는 그대로)", "c1 chart" not in dr and "chart" not in dr.lower().replace("flowchart", ""))
         t("링크 · 남의 관계 없음", "hlinkClick" not in dr and dr.count("r:embed") == 1 and "r:id" not in dr)
 
+    # ---- 글꼴 이름(face · 0.25.210) - 슬라이드 → PowerPoint 꾸러미에도 그 이름이 latin · ea · cs 셋 다로 실린다
+    FEL = [{"id": "f1", "type": "text", "x": 60, "y": 60, "w": 300, "h": 50, "text": "글꼴 이름 글", "size": 20, "face": "Pretendard", "font": "heading"},
+           {"id": "f2", "type": "table-obj", "x": 60, "y": 200, "w": 400, "h": 96, "cols": [{"w": 1}, {"w": 1}],
+            "rows": [{"h": 48, "cells": ["가", {"v": "나", "face": "Nanum Gothic"}]}, {"h": 48, "cells": ["다", "라"]}], "style": {"header": False, "face": "Noto Sans KR"}}]
+    code, res, data = call({"els": FEL, "n": 1, "marker": "x"}, "--out", "@out")
+    dr = zipfile.ZipFile(io.BytesIO(data)).read("clipboard/drawings/drawing1.xml").decode("utf-8") if code == 0 and data else ""
+    tri = lambda nm: all(f'<a:{k} typeface="{nm}"' in dr for k in ("latin", "ea", "cs"))  # noqa: E731
+    t("글꼴 이름(face) - 글 요소 · 표 칸(칸 face) · 표 style face 가 꾸러미에 typeface 로(latin · ea · cs 셋 다) · 역할보다 이름이 이김",
+      code == 0 and tri("Pretendard") and tri("Nanum Gothic") and tri("Noto Sans KR"), {"code": code, "res": res, "faces": sorted(set(__import__("re").findall(r'typeface="([^"+]*)"', dr)))})
+
     code, res, _ = call({"els": [{"id": "c1", "type": "chart", "x": 0, "y": 0, "w": 10, "h": 10}], "n": 1}, "--out", "@out")
     t("옮길 것이 없으면 거절(type) - 데이터 없는 차트뿐", code != 0 and res.get("ok") is False and res.get("why") == "type", res)
     # 표식이 클립보드의 HTML 에 없으면 쓰지 않는다 - 아무도 복사한 적 없는 표식이라 늘 gone(Windows) · 다른 OS 는 platform. 클립보드는 읽기만 한다
