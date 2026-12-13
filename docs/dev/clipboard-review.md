@@ -67,5 +67,11 @@ PowerPoint 는 개체를 복사하면 클립보드에 **여러 형식을 한꺼�
 - 왜: 브라우저는 text/html · image/png 만 올릴 수 있어 PowerPoint 의 기본 Ctrl+V 는 HTML 표를 서식 없이(또는 테마로) 받는다. → 서버(이 PC)가 `Art::Table ClipFormat`(OPC zip · PPTX 와 같은 a:tbl) · `Art::GVML ClipFormat`(도형)을 덧붙인다(DR-P47).
 - 흐름: 복사 직후 한 번 + 브라우저가 그림을 더해 클립보드를 다시 쓴 뒤 한 번(그 쓰기가 덧붙인 형식을 지우므로). 서버는 마지막 패키지를 기억(같은 marker · 같은 내용은 다시 만들지 않음) · CLIP_NATIVE_LOCK(동시 요청 8초 뒤 busy).
 - 판정: 클립보드 HTML 의 표식(crypto 난수) - 주소 판정(루프백만)은 터널로 편집하는 서버 PC 사용자를 막아 걷어냄(b67f616).
-- 확인: 표 = 사용자 화면에서 PowerPoint 그냥 Ctrl+V 로 서식 있는 표(02시쯤) · 도형(GVML) = 확인 전 - 사용자 PowerPoint 붙여넣기 확인 대기.
+- 확인: 표 = 사용자 화면에서 PowerPoint 그냥 Ctrl+V 로 서식 있는 표(02시쯤) · 도형(GVML) = 사용자 확인 2026-12-13.
 - 시험: full 20261213-032337 = 6단계 PASS · run_all 98/98(clipnative · clipnativeh · clipnativeapi 포함 · Office 8 건너뜀) · regress 32덱 같음 · clipnative_ui 12단계 · clip_native_api 34항 · clip_native_handler 24항 · clipx · slidecells_ui · slideattach.
+
+## 8. 반대 방향 - PowerPoint → 슬라이드 요소(2026-12-13 · 0.25.200)
+
+- studio/clip_paste.py(표준 라이브러리만): Art::GVML → rect(반경) · ellipse · shape 24종 · text(서식 표기) · line/arrow · 채움 없는 custGeom = curve · image · group · 표 → table-obj · 테마 색.
+- /api/clip-paste: 붙여넣은 그림 · 글 sha256 이 이 PC 클립보드와 같을 때만 변환(DR-P48). 화면은 그림(또는 앞뒤 빈칸을 뺀 4글자 이상 글) 붙일 때만 부른다. 해시: png = IEND 까지(pngCore) · text = \r\n → \n · 끝 줄바꿈만 떼고 앞뒤 빈칸은 그대로(서버 norm_text 와 같음). 끄기: **그림이 있는 붙여넣기**가 한 번도 성공 못 한 채 nomatch 세 번이면 그 화면에서 끔(글만은 다른 프로그램 글이 대부분이라 세지 않음) · off:true(platform · disabled) 나 404(허브) 는 한 번에 끔. 같은 편집기 표식 · 글 편집 중 · 표 칸 선택 · Ctrl+Shift+V · 밖 HTML 표(2칸 이상)는 부르지 않음. 슬라이드보다 크면 가운데로 옮기며 줄임.
+- 시험: full 20261213-113433 = 6단계 PASS · run_all 99/99(clippaste 포함 · Office 8 건너뜀) · regress 32덱 같음 · clippaste_ui 17단계 · clipx · slideattach · clipnative_ui.

@@ -1,0 +1,860 @@
+#!/usr/bin/env python3
+"""PowerPoint 에서 복사한 도형(클립보드 "Art::GVML ClipFormat") → 슬라이드 요소 - 편집기 붙여넣기의 반대 방향(clip_native.py 는 슬라이드 → PowerPoint).
+
+왜: PowerPoint 가 도형을 복사하면 클립보드에 그림(PNG · SVG · 메타파일)과 자기 형식(Art::GVML - OPC zip 안 <lc:lockedCanvas>)만 올리고
+HTML · 글은 올리지 않는다. 브라우저는 그 고유 형식을 읽을 수 없어 붙여넣기가 그림이 된다 - 서버(이 PC)가 클립보드에서 그 형식을 읽어 요소로 바꿔 준다.
+
+'이 PC 의 사용자가 지금 붙여넣는 것인가'는 브라우저가 붙여넣기에서 받은 그림(또는 글)의 해시가 이 PC 클립보드의 그것과 같은지로 가른다(proof_ok) -
+다른 기기에서 편집하는 사람은 이 PC 클립보드의 내용을 모르므로 같은 해시를 낼 수 없다(서버 PC 의 클립보드를 남에게 내주지 않는다).
+Chromium 은 붙여넣기 이벤트의 image/png 로 클립보드의 "PNG" 형식을 그대로 넘긴다(다시 굽지 않음) - 같은 바이트. 끝의 IEND 뒤 군더더기(GlobalSize 올림)는 양쪽 다 잘라 비교한다.
+
+변환 규칙은 export_pptx 의 반대다(px = EMU / 9525 · 글자 px = pt / 0.75 · 줄 간격 = spcPts / 글자 pt):
+  a:sp  prstGeom rect · roundRect → rect(radius) · ellipse → ellipse · 그 밖 프리셋(PRST_TO_SHAPE) → shape · 채움 · 테두리 없는 글 = text
+  a:cxnSp(·선 프리셋) → line / arrow(headEnd = 시작 · tailEnd = 끝 머리) · a:pic → image(그림은 media 로 돌려줘 서버가 작업 공간에 저장)
+  a:grpSp → group(자식은 묶음 상자 기준 · 묶음 안 묶음은 펼침) · 표(graphicFrame a:tbl) → table-obj · 차트 · 그 밖은 뺀다(skipped).
+테마 색(schemeClr)은 같이 온 clipboard/theme/theme1.xml 로 풀고 lumMod · lumOff · tint · shade · alpha 를 적용한다.
+표준 라이브러리만 쓴다(서버 프로세스 안에서 부른다).
+
+    python clip_paste.py <gvml.zip>     # 변환 결과 JSON(시험 · 점검용 - 그림은 이름과 크기만)
+"""
+import colorsys, hashlib, io, json, math, os, posixpath, re, struct, sys, zipfile
+import xml.etree.ElementTree as ET
+
+FORMAT_SHAPES = "Art::GVML ClipFormat"
+A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+R = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
+LC = "{http://schemas.openxmlformats.org/drawingml/2006/lockedCanvas}"
+PR = "{http://schemas.openxmlformats.org/package/2006/relationships}"
+PX = 9525
+MAX_UNZIP = 60 * 1024 * 1024   # 풀어 쓰는 크기 상한(그림 포함) - 압축 폭탄 막기
+MAX_ELS = 400
+PRST_TO_SHAPE = {  # import_pptx.PRST_TO_SHAPE 와 같은 표(render.js SHAPES / export_pptx SHAPE_PRESETS 의 반대) - 서버가 python-pptx 를 들이지 않게 여기 따로 둔다
+    "triangle": "triangle", "rtTriangle": "rtTriangle", "diamond": "diamond", "parallelogram": "parallelogram", "trapezoid": "trapezoid", "pentagon": "pentagon",
+    "hexagon": "hexagon", "octagon": "octagon", "rightArrow": "rightArrow", "leftArrow": "leftArrow", "upArrow": "upArrow", "downArrow": "downArrow",
+    "leftRightArrow": "leftRightArrow", "chevron": "chevron", "homePlate": "homePlate", "star5": "star5", "plus": "plus",
+    "wedgeRectCallout": "callout", "wedgeRoundRectCallout": "roundCallout", "can": "can", "cube": "cube",
+    "flowChartProcess": "flowChartProcess", "flowChartDecision": "flowChartDecision", "flowChartDocument": "flowChartDocument", "flowChartInputOutput": "flowChartInputOutput",
+}
+LINE_PRST = ("line", "straightConnector1", "bentConnector2", "bentConnector3", "curvedConnector3")
+ALIGN = {"l": "left", "ctr": "center", "r": "right", "just": "left", "dist": "center"}
+VALIGN = {"t": "top", "ctr": "middle", "b": "bottom"}
+IMG_EXT = {".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp"}
+
+
+# ---------------------------------------------------------------- 이 PC 의 붙여넣기인가
+def png_core(data):
+    """PNG 바이트를 IEND 조각 끝까지 자른다(클립보드 메모리 크기 올림으로 붙는 군더더기를 뺀다). PNG 가 아니면 그대로."""
+    if not data or data[:8] != b"\x89PNG\r\n\x1a\n":
+        return data or b""
+    i = 8
+    while i + 8 <= len(data):
+        n = struct.unpack(">I", data[i:i + 4])[0]
+        t = data[i + 4:i + 8]
+        i += 12 + n
+        if t == b"IEND":
+            return data[:i]
+    return data
+
+
+def norm_text(t):
+    return (t or "").replace("\r\n", "\n").replace("\r", "\n").rstrip("\n")
+
+
+def sha(b):
+    return hashlib.sha256(b).hexdigest()
+
+
+def proof_ok(clip, png_sha=None, text_sha=None):
+    """브라우저가 붙여넣기에서 받은 그림 · 글의 해시가 이 PC 클립보드의 것과 같은가. 글은 4글자 이상일 때만 증거로 친다(짧은 글은 짐작할 수 있다)."""
+    if png_sha and clip.get("PNG") and sha(png_core(clip["PNG"])) == png_sha:
+        return True
+    t = clip.get("text")
+    if text_sha and t is not None and len(norm_text(t).strip()) >= 4 and sha(norm_text(t).encode("utf-8")) == text_sha:
+        return True
+    return False
+
+
+def clipboard_read(tries=12):
+    """이 PC 클립보드에서 필요한 형식만 읽는다(읽기만) → {"GVML": bytes?, "PNG": bytes?, "text": str?, "formats": n} 또는 None(Windows 아님 · 잠김)."""
+    if os.name != "nt":
+        return None
+    import ctypes, time
+    from ctypes import wintypes
+    u, k = ctypes.windll.user32, ctypes.windll.kernel32
+    u.RegisterClipboardFormatW.argtypes = [wintypes.LPCWSTR]; u.RegisterClipboardFormatW.restype = wintypes.UINT
+    u.OpenClipboard.argtypes = [wintypes.HWND]; u.OpenClipboard.restype = wintypes.BOOL
+    u.GetClipboardData.argtypes = [wintypes.UINT]; u.GetClipboardData.restype = wintypes.HANDLE
+    u.IsClipboardFormatAvailable.argtypes = [wintypes.UINT]; u.IsClipboardFormatAvailable.restype = wintypes.BOOL
+    u.CountClipboardFormats.restype = ctypes.c_int
+    k.GlobalLock.argtypes = [wintypes.HGLOBAL]; k.GlobalLock.restype = ctypes.c_void_p
+    k.GlobalUnlock.argtypes = [wintypes.HGLOBAL]
+    k.GlobalSize.argtypes = [wintypes.HGLOBAL]; k.GlobalSize.restype = ctypes.c_size_t
+    want = {"GVML": u.RegisterClipboardFormatW(FORMAT_SHAPES), "PNG": u.RegisterClipboardFormatW("PNG"), "text": 13}
+    for _ in range(tries):
+        if u.OpenClipboard(None):
+            break
+        time.sleep(0.05)
+    else:
+        return None
+    out = {}
+    try:
+        out["formats"] = u.CountClipboardFormats()
+        for key, fmt in want.items():
+            if not fmt or not u.IsClipboardFormatAvailable(fmt):
+                continue
+            h = u.GetClipboardData(fmt)
+            p = k.GlobalLock(h) if h else None
+            if not p:
+                continue
+            try:
+                n = k.GlobalSize(h)
+                if n > 80 * 1024 * 1024:
+                    continue
+                b = ctypes.string_at(p, n)
+            finally:
+                k.GlobalUnlock(h)
+            if key == "text":
+                s = b.decode("utf-16-le", "replace")
+                out[key] = s.split("\x00", 1)[0]
+            else:
+                out[key] = b
+    finally:
+        u.CloseClipboard()
+    return out
+
+
+# ---------------------------------------------------------------- 색
+def _hex(rgb):
+    return "#%02X%02X%02X" % tuple(max(0, min(255, int(round(v)))) for v in rgb)
+
+
+def _rgb(h):
+    h = h.lstrip("#")
+    return [int(h[i:i + 2], 16) for i in (0, 2, 4)]
+
+
+SYS_DEFAULT = {"windowText": "000000", "window": "FFFFFF"}
+PRESET = {"black": "000000", "white": "FFFFFF", "red": "FF0000", "green": "008000", "blue": "0000FF", "yellow": "FFFF00", "gray": "808080"}
+
+
+class Theme:
+    """clipboard/theme/theme1.xml 의 색 체계 + clrMap(tx1 → dk1 …)."""
+
+    def __init__(self, xml_bytes):
+        self.scheme, self.map = {}, {"tx1": "dk1", "bg1": "lt1", "tx2": "dk2", "bg2": "lt2"}
+        if not xml_bytes:
+            return
+        try:
+            root = _xml(xml_bytes)
+        except ValueError:
+            return
+        cs = root.find(f".//{A}clrScheme")
+        if cs is not None:
+            for c in cs:
+                name = c.tag.replace(A, "")
+                v = None
+                for x in c:
+                    if x.tag == f"{A}srgbClr":
+                        v = x.get("val")
+                    elif x.tag == f"{A}sysClr":
+                        v = x.get("lastClr") or SYS_DEFAULT.get(x.get("val"), "000000")
+                if v:
+                    self.scheme[name] = v.upper()
+        cm = root.find(f".//{A}clrMap")
+        if cm is not None:
+            self.map.update({k: v for k, v in cm.attrib.items()})
+
+    def color(self, node, ph=None):
+        """색 노드(srgbClr · schemeClr · sysClr · prstClr · scrgbClr) → ("#RRGGBB", 불투명도 0~1) 또는 None."""
+        if node is None:
+            return None
+        tag = node.tag.replace(A, "")
+        if tag == "srgbClr":
+            base = node.get("val") or "000000"
+        elif tag == "schemeClr":
+            v = node.get("val")
+            if v == "phClr":
+                return ph
+            base = self.scheme.get(self.map.get(v, v)) or self.scheme.get(v) or "000000"
+        elif tag == "sysClr":
+            base = node.get("lastClr") or SYS_DEFAULT.get(node.get("val"), "000000")
+        elif tag == "prstClr":
+            base = PRESET.get(node.get("val"), "000000")
+        elif tag == "scrgbClr":
+            base = "%02X%02X%02X" % tuple(int(round(min(100000, int(node.get(k) or 0)) / 100000 * 255)) for k in ("r", "g", "b"))
+        else:
+            return None
+        rgb, alpha = _rgb(base), 1.0
+        h, l, s = colorsys.rgb_to_hls(*(v / 255 for v in rgb))
+        hls = False
+        for m in node:
+            t, val = m.tag.replace(A, ""), int(m.get("val") or 0) / 100000
+            if t == "alpha":
+                alpha = val
+            elif t == "lumMod":
+                if not hls:
+                    h, l, s = colorsys.rgb_to_hls(*(v / 255 for v in rgb)); hls = True
+                l = l * val
+            elif t == "lumOff":
+                if not hls:
+                    h, l, s = colorsys.rgb_to_hls(*(v / 255 for v in rgb)); hls = True
+                l = l + val
+            else:
+                if hls:
+                    rgb = [v * 255 for v in colorsys.hls_to_rgb(h, max(0, min(1, l)), s)]; hls = False
+                if t == "tint":
+                    rgb = [v + (255 - v) * (1 - val) for v in rgb]
+                elif t == "shade":
+                    rgb = [v * val for v in rgb]
+        if hls:
+            rgb = [v * 255 for v in colorsys.hls_to_rgb(h, max(0, min(1, l)), s)]
+        return (_hex(rgb), max(0.0, min(1.0, alpha)))
+
+
+def _cstr(c):
+    """("#RRGGBB", 불투명도) → 덱 색 문자열(#RRGGBB 또는 #RRGGBBAA)."""
+    if not c:
+        return None
+    hx, a = c
+    return hx if a >= 0.999 else hx + "%02X" % int(round(a * 255))
+
+
+def _color_child(node):
+    if node is None:
+        return None
+    for c in node:
+        if c.tag.replace(A, "") in ("srgbClr", "schemeClr", "sysClr", "prstClr", "scrgbClr"):
+            return c
+    return None
+
+
+# ---------------------------------------------------------------- XML
+def _xml(b):
+    if b"<!DOCTYPE" in b[:2048] or b"<!ENTITY" in b:   # 외부 · 확장 엔티티를 들이지 않는다
+        raise ValueError("DOCTYPE")
+    try:
+        return ET.fromstring(b)
+    except ET.ParseError as e:
+        raise ValueError(str(e))
+
+
+def _i(v, d=0):
+    try:
+        return int(v)
+    except (TypeError, ValueError):
+        return d
+
+
+def _px(emu):
+    return round(_i(emu) / PX, 2)
+
+
+class _Xf:
+    """묶음 안 좌표 → 바깥 좌표(EMU). x' = ox + (x - cx) * sx."""
+
+    def __init__(self, ox=0, oy=0, cx=0, cy=0, sx=1.0, sy=1.0):
+        self.ox, self.oy, self.cx, self.cy, self.sx, self.sy = ox, oy, cx, cy, sx, sy
+
+    def pt(self, x, y):
+        return self.ox + (x - self.cx) * self.sx, self.oy + (y - self.cy) * self.sy
+
+    def child(self, xfrm):
+        if xfrm is None:
+            return self
+        off, ext, cho, che = (xfrm.find(f"{A}{t}") for t in ("off", "ext", "chOff", "chExt"))
+        if off is None or ext is None:
+            return self
+        ox, oy = self.pt(_i(off.get("x")), _i(off.get("y")))
+        cx, cy = (_i(cho.get("x")), _i(cho.get("y"))) if cho is not None else (_i(off.get("x")), _i(off.get("y")))
+        cw = _i(che.get("cx")) if che is not None and _i(che.get("cx")) else _i(ext.get("cx"))
+        ch = _i(che.get("cy")) if che is not None and _i(che.get("cy")) else _i(ext.get("cy"))
+        return _Xf(ox, oy, cx, cy, _i(ext.get("cx")) / cw * self.sx if cw else self.sx, _i(ext.get("cy")) / ch * self.sy if ch else self.sy)
+
+
+def _box(xfrm, xf):
+    """도형 xfrm → (x, y, w, h) px(바깥 좌표) · rot(도) · flipH · flipV."""
+    if xfrm is None:
+        return None
+    off, ext = xfrm.find(f"{A}off"), xfrm.find(f"{A}ext")
+    if off is None or ext is None:
+        return None
+    x, y = xf.pt(_i(off.get("x")), _i(off.get("y")))
+    w, h = _i(ext.get("cx")) * xf.sx, _i(ext.get("cy")) * xf.sy
+    return {"x": round(x / PX, 2), "y": round(y / PX, 2), "w": round(w / PX, 2), "h": round(h / PX, 2),
+            "rot": _i(xfrm.get("rot")) / 60000, "flipH": xfrm.get("flipH") in ("1", "true"), "flipV": xfrm.get("flipV") in ("1", "true")}
+
+
+# ---------------------------------------------------------------- 채움 · 선
+def _fill(sppr, style, th):
+    """spPr 의 채움 → 덱 fill(색 · #RRGGBBAA · 그라데이션) | None(채우지 않음). spPr 에 채움이 없으면 style 의 fillRef."""
+    if sppr is not None:
+        if sppr.find(f"{A}noFill") is not None:
+            return None
+        sf = sppr.find(f"{A}solidFill")
+        if sf is not None:
+            return _cstr(th.color(_color_child(sf)))
+        gf = sppr.find(f"{A}gradFill")
+        if gf is not None:
+            stops = []
+            for g in gf.iter(f"{A}gs"):
+                c = th.color(_color_child(g))
+                if c:
+                    stops.append([round(_i(g.get("pos")) / 100000, 4), c[0]] + ([round(c[1], 3)] if c[1] < 0.999 else []))
+            lin = gf.find(f"{A}lin")
+            if len(stops) >= 2:
+                return {"gradient": {"angle": round(_i(lin.get("ang")) / 60000, 2) if lin is not None else 90, "stops": stops}}
+            return stops[0][1] if stops else None
+        if sppr.find(f"{A}blipFill") is not None or sppr.find(f"{A}pattFill") is not None:
+            return None
+    if style is not None:
+        fr = style.find(f"{A}fillRef")
+        if fr is not None and _i(fr.get("idx")) > 0:
+            return _cstr(th.color(_color_child(fr)))
+    return None
+
+
+def _line(ln, style, th, shape=True):
+    """a:ln → {color, width(px), dash} | None(선 없음). spPr 에 ln 이 없으면 style 의 lnRef(기본 0.75pt)."""
+    col, width, dash = None, None, None
+    if ln is not None:
+        if ln.find(f"{A}noFill") is not None:
+            return None
+        sf = ln.find(f"{A}solidFill")
+        if sf is not None:
+            col = _cstr(th.color(_color_child(sf)))
+        gf = ln.find(f"{A}gradFill")
+        if col is None and gf is not None:
+            g = gf.find(f".//{A}gs")
+            col = _cstr(th.color(_color_child(g))) if g is not None else None
+        if ln.get("w"):
+            width = _i(ln.get("w")) / PX
+        pd = ln.find(f"{A}prstDash")
+        if pd is not None and pd.get("val") not in (None, "solid"):
+            dash = "dot" if "Dot" in pd.get("val") or pd.get("val") == "dot" else "dash"
+    if col is None and style is not None:
+        lr = style.find(f"{A}lnRef")
+        if lr is not None and _i(lr.get("idx")) > 0:
+            col = _cstr(th.color(_color_child(lr)))
+    if col is None:
+        return None
+    return {"color": col, "width": round(width if width is not None else 12700 / PX, 2), "dash": dash}
+
+
+def _shadow(sppr):
+    sh = sppr.find(f"{A}effectLst/{A}outerShdw") if sppr is not None else None
+    if sh is None:
+        return None
+    dist, ang = _i(sh.get("dist")) / PX, _i(sh.get("dir")) / 60000
+    c = _color_child(sh)
+    o = {"blur": round(_i(sh.get("blurRad")) / PX, 1), "dx": round(dist * math.cos(math.radians(ang)), 1), "dy": round(dist * math.sin(math.radians(ang)), 1)}
+    if c is not None and c.tag == f"{A}srgbClr":
+        o["color"] = "#" + (c.get("val") or "000000").upper()
+        al = c.find(f"{A}alpha")
+        if al is not None:
+            o["alpha"] = round(_i(al.get("val")) / 100000, 2)
+    return o
+
+
+# ---------------------------------------------------------------- 글
+def raw_text(t):
+    """밖에서 온 글을 덱 서식 표기로 읽히지 않게(studio.js rawText 와 같은 규칙)."""
+    t = str(t or "").replace("*", "*\u200a")
+    t = re.sub(r"(=(?==)|_(?=[_{])|~(?=~)|\[(?=\[)|\](?=\])|\^(?=\{))", "\\1\u200b", t)
+    return t.replace("{page}", "{\u200bpage}")
+
+
+def _defrpr(txbody):
+    """lstStyle 의 1수준 기본 글자 속성(크기 · 색 · 굵게) - run 에 없을 때 쓴다."""
+    return txbody.find(f"{A}lstStyle/{A}lvl1pPr/{A}defRPr")
+
+
+def _text(txbody, th, font_ref=None):
+    """txBody → {text(인라인 표기), size, color, bold, italic, align, valign, pad, wrap, lineHeight} 또는 None(글 없음)."""
+    if txbody is None:
+        return None
+    bp = txbody.find(f"{A}bodyPr")
+    dflt = _defrpr(txbody)
+    paras, runs_all = [], []
+    for p in txbody.findall(f"{A}p"):
+        rs = []
+        for r in p:
+            t = r.tag.replace(A, "")
+            if t == "r":
+                rp = r.find(f"{A}rPr")
+                rs.append((r.findtext(f"{A}t") or "", rp))
+            elif t == "br":
+                rs.append(("\n", None))
+            elif t == "fld":
+                rs.append((r.findtext(f"{A}t") or "", r.find(f"{A}rPr")))
+        paras.append((p, rs))
+        runs_all += [x for x in rs if x[0] and x[0] != "\n"]
+    if not any(t.strip() for t, _ in runs_all):
+        return None
+
+    def rattr(rp, key):
+        v = rp.get(key) if rp is not None else None
+        if v is None and dflt is not None:
+            v = dflt.get(key)
+        return v
+
+    def rcolor(rp):
+        sf = rp.find(f"{A}solidFill") if rp is not None else None
+        if sf is None and dflt is not None:
+            sf = dflt.find(f"{A}solidFill")
+        c = th.color(_color_child(sf)) if sf is not None else None
+        if c is None and font_ref is not None:
+            c = th.color(_color_child(font_ref))
+        return _cstr(c) if c else None
+
+    sizes = [_i(rattr(rp, "sz")) for t, rp in runs_all if rattr(rp, "sz")]
+    weighted = {}
+    for (t, rp) in runs_all:
+        s = _i(rattr(rp, "sz"))
+        if s:
+            weighted[s] = weighted.get(s, 0) + len(t)
+    size_h = max(weighted, key=weighted.get) if weighted else (sizes[0] if sizes else 1800)
+    cw = {}
+    for t, rp in runs_all:
+        c = rcolor(rp)
+        if c:
+            cw[c] = cw.get(c, 0) + len(t)
+    base_color = max(cw, key=cw.get) if cw else None
+    bold_all = all(rattr(rp, "b") in ("1", "true") for t, rp in runs_all if t.strip())
+    lines, align, lnh = [], None, None
+    for p, rs in paras:
+        ppr = p.find(f"{A}pPr")
+        if align is None and ppr is not None and ppr.get("algn"):
+            align = ALIGN.get(ppr.get("algn"))
+        if lnh is None and ppr is not None:
+            sp = ppr.find(f"{A}lnSpc/{A}spcPts")
+            pc = ppr.find(f"{A}lnSpc/{A}spcPct")
+            if sp is not None and size_h:
+                lnh = round(_i(sp.get("val")) / size_h, 3)
+            elif pc is not None:
+                lnh = round(_i(pc.get("val")) / 100000 * 1.2, 3)
+        out = []
+        for t, rp in rs:
+            if t == "\n":
+                out.append("\n")
+                continue
+            if not t:
+                continue
+            s = raw_text(t)
+            core = s.strip()
+            if core:
+                lead, trail = s[:len(s) - len(s.lstrip())], s[len(s.rstrip()):]
+                c = rcolor(rp)
+                if rattr(rp, "u") not in (None, "none"):
+                    core = f"__{core}__"
+                if rattr(rp, "i") in ("1", "true"):
+                    core = f"*{core}*"
+                if rattr(rp, "b") in ("1", "true") and not bold_all:
+                    core = f"**{core}**"
+                if rattr(rp, "strike") not in (None, "noStrike"):
+                    core = f"~~{core}~~"
+                if c and base_color and c != base_color:
+                    core = f"[[{c}|{core}]]"
+                s = lead + core + trail
+            out.append(s)
+        lines.append("".join(out))
+    o = {"text": "\n".join(lines).rstrip("\n"), "size": round(size_h / 100 / 0.75, 1)}
+    if base_color:
+        o["color"] = base_color
+    if bold_all:
+        o["bold"] = True
+    o["align"] = align or "left"
+    if bp is not None:
+        o["valign"] = VALIGN.get(bp.get("anchor") or "t", "top")
+        ins = [bp.get(k) for k in ("tIns", "rIns", "bIns", "lIns")]
+        dflt_ins = (45720, 91440, 45720, 91440)
+        o["pad"] = [round((_i(v) if v is not None else d) / PX, 1) for v, d in zip(ins, dflt_ins)]
+        o["wrap"] = bp.get("wrap") != "none"
+    else:
+        o["valign"], o["pad"], o["wrap"] = "top", [4.8, 9.6, 4.8, 9.6], True
+    if lnh:
+        o["lineHeight"] = lnh
+    return o
+
+
+# ---------------------------------------------------------------- 도형 → 요소
+class _Ctx:
+    def __init__(self, z, rels, th):
+        self.z, self.rels, self.th = z, rels, th
+        self.media, self.skipped, self.n = {}, [], 0
+
+    def blob(self, rid):
+        tgt = self.rels.get(rid)
+        if not tgt:
+            return None, None
+        name = posixpath.normpath(posixpath.join("clipboard/drawings", tgt))
+        ext = posixpath.splitext(name)[1].lower()
+        try:
+            data = self.z.read(name)
+        except KeyError:
+            return None, None
+        return data, ext
+
+
+def _sp(node, xf, ctx):
+    """a:sp → 요소 하나(또는 None)."""
+    sppr = node.find(f"{A}spPr")
+    style = node.find(f"{A}style")
+    b = _box(sppr.find(f"{A}xfrm") if sppr is not None else None, xf)
+    if not b:
+        return None
+    geom = sppr.find(f"{A}prstGeom")
+    prst = geom.get("prst") if geom is not None else ("custGeom" if sppr.find(f"{A}custGeom") is not None else "rect")
+    if prst in LINE_PRST:
+        return _cxn(node, xf, ctx)
+    fill = _fill(sppr, style, ctx.th)
+    ln = _line(sppr.find(f"{A}ln"), style, ctx.th)
+    if prst == "custGeom" and fill is None and ln is not None:   # 채움 없는 자유형 = 꺾은선(덱 curve - export_pptx.do_curve 의 반대)
+        cv = _curve(sppr, b, ln)
+        if cv is not None:
+            return cv
+    tx = node.find(f"{A}txSp/{A}txBody")
+    if tx is None:
+        tx = node.find(f"{A}txBody")
+    fref = style.find(f"{A}fontRef") if style is not None else None
+    t = _text(tx, ctx.th, fref)
+    el = {"x": b["x"], "y": b["y"], "w": b["w"], "h": b["h"]}
+    if prst in ("rect", "roundRect", "snip1Rect", "round1Rect", "round2SameRect", "flowChartAlternateProcess") or prst not in PRST_TO_SHAPE and prst != "ellipse":
+        el["type"] = "rect"
+        if prst == "roundRect":
+            gd = geom.find(f"{A}avLst/{A}gd") if geom is not None else None
+            adj = _i((gd.get("fmla") or "val 16667").split()[-1], 16667) if gd is not None else 16667
+            el["radius"] = round(min(b["w"], b["h"]) * adj / 100000, 1)
+        if prst not in ("rect", "roundRect"):
+            ctx.skipped.append(f"모양 {prst} → 사각형")
+    elif prst == "ellipse":
+        el["type"] = "ellipse"
+    else:
+        el["type"], el["shape"] = "shape", PRST_TO_SHAPE[prst]
+    if el["type"] == "rect" and fill is None and ln is None and not el.get("radius"):
+        el["type"] = "text"   # 채움 · 테두리 없는 상자 = 글 상자
+        if t is None:
+            return None    # 보이지 않는 빈 상자
+    if fill is not None:
+        el["fill"] = fill
+    if ln is not None:
+        el["stroke"] = ln["color"]
+        el["strokeWidth"] = ln["width"]
+        if ln["dash"]:
+            el["strokeDash"] = ln["dash"]
+    if t is not None:
+        el.update(t)
+        if el["type"] == "ellipse" and "pad" in el:   # export_pptx.text_pad 의 반대 - 도형 글 영역이 안으로 들어간 만큼 더한다
+            ix, iy = b["w"] * 0.14645, b["h"] * 0.14645
+            p = el["pad"]
+            el["pad"] = [round(p[0] + iy, 1), round(p[1] + ix, 1), round(p[2] + iy, 1), round(p[3] + ix, 1)]
+        elif el.get("radius"):
+            i2 = 0.29289 * el["radius"]
+            el["pad"] = [round(v + i2, 1) for v in el["pad"]]
+        if el["type"] in ("rect", "ellipse", "shape") and "lineHeight" not in el:
+            el["lineHeight"] = 1.2
+    for k in ("rot", "flipH", "flipV"):
+        if b[k]:
+            el[k] = round(b[k], 2) if k == "rot" else True
+    sh = _shadow(sppr)
+    if sh:
+        el["shadow"] = sh
+    return el
+
+
+def _curve(sppr, b, ln):
+    """custGeom 의 경로 하나(moveTo · lnTo · 베지어는 8점으로 나눔) → curve {points(상자 기준 px), color, width, head}. 경로가 둘 이상이거나 닫혔으면 None."""
+    paths = sppr.findall(f"{A}custGeom/{A}pathLst/{A}path")
+    if len(paths) != 1 or b["rot"]:
+        return None
+    p = paths[0]
+    pw, ph = _i(p.get("w")) or b["w"] * PX, _i(p.get("h")) or b["h"] * PX
+    sx, sy = b["w"] / pw if pw else 0, b["h"] / ph if ph else 0
+    pts = []
+    for seg in p:
+        t = seg.tag.replace(A, "")
+        q = [(_i(c.get("x")) * sx, _i(c.get("y")) * sy) for c in seg.findall(f"{A}pt")]
+        if t in ("moveTo", "lnTo") and q:
+            if t == "moveTo" and pts:
+                return None
+            pts.append(q[0])
+        elif t in ("cubicBezTo", "quadBezTo") and q and pts:
+            p0 = pts[-1]
+            for k in range(1, 9):
+                u = k / 8
+                if t == "cubicBezTo" and len(q) == 3:
+                    x = (1 - u) ** 3 * p0[0] + 3 * (1 - u) ** 2 * u * q[0][0] + 3 * (1 - u) * u * u * q[1][0] + u ** 3 * q[2][0]
+                    y = (1 - u) ** 3 * p0[1] + 3 * (1 - u) ** 2 * u * q[0][1] + 3 * (1 - u) * u * u * q[1][1] + u ** 3 * q[2][1]
+                elif len(q) == 2:
+                    x = (1 - u) ** 2 * p0[0] + 2 * (1 - u) * u * q[0][0] + u * u * q[1][0]
+                    y = (1 - u) ** 2 * p0[1] + 2 * (1 - u) * u * q[0][1] + u * u * q[1][1]
+                else:
+                    return None
+                pts.append((x, y))
+        elif t == "close":
+            return None
+        else:
+            return None
+    if len(pts) < 2:
+        return None
+    if b["flipH"]:
+        pts = [(b["w"] - x, y) for x, y in pts]
+    if b["flipV"]:
+        pts = [(x, b["h"] - y) for x, y in pts]
+    lnode = sppr.find(f"{A}ln")
+    tail = lnode.find(f"{A}tailEnd") if lnode is not None else None
+    el = {"type": "curve", "x": b["x"], "y": b["y"], "w": b["w"], "h": b["h"], "points": [[round(x, 1), round(y, 1)] for x, y in pts],
+          "color": ln["color"], "width": ln["width"], "head": "end" if tail is not None and tail.get("type") not in (None, "none") else "none"}
+    return el
+
+
+def _cxn(node, xf, ctx):
+    """a:cxnSp(또는 선 프리셋의 a:sp) → line / arrow."""
+    sppr = node.find(f"{A}spPr")
+    style = node.find(f"{A}style")
+    b = _box(sppr.find(f"{A}xfrm") if sppr is not None else None, xf)
+    if not b:
+        return None
+    x1, y1, x2, y2 = b["x"], b["y"], b["x"] + b["w"], b["y"] + b["h"]
+    if b["flipH"]:
+        x1, x2 = x2, x1
+    if b["flipV"]:
+        y1, y2 = y2, y1
+    if b["rot"]:   # 선의 회전 - 가운데를 축으로 끝점을 돌린다
+        cx, cy, a = (x1 + x2) / 2, (y1 + y2) / 2, math.radians(b["rot"])
+        rot = lambda x, y: (round(cx + (x - cx) * math.cos(a) - (y - cy) * math.sin(a), 2), round(cy + (x - cx) * math.sin(a) + (y - cy) * math.cos(a), 2))  # noqa: E731
+        (x1, y1), (x2, y2) = rot(x1, y1), rot(x2, y2)
+    ln_node = sppr.find(f"{A}ln") if sppr is not None else None
+    ln = _line(ln_node, style, ctx.th) or {"color": "#000000", "width": 1.33, "dash": None}
+    head_s = ln_node is not None and (ln_node.find(f"{A}headEnd") is not None and ln_node.find(f"{A}headEnd").get("type") not in (None, "none"))
+    head_e = ln_node is not None and (ln_node.find(f"{A}tailEnd") is not None and ln_node.find(f"{A}tailEnd").get("type") not in (None, "none"))
+    head = "both" if head_s and head_e else "start" if head_s else "end" if head_e else "none"
+    el = {"type": "arrow" if head != "none" else "line", "x1": x1, "y1": y1, "x2": x2, "y2": y2, "color": ln["color"], "width": ln["width"]}
+    if head != "none":
+        el["head"] = head
+    if ln["dash"]:
+        el["dash"] = ln["dash"]
+    _line_box(el)
+    return el
+
+
+def _line_box(el):
+    el["x"], el["y"] = min(el["x1"], el["x2"]), min(el["y1"], el["y2"])
+    el["w"], el["h"] = abs(el["x2"] - el["x1"]), abs(el["y2"] - el["y1"])
+
+
+def _pic(node, xf, ctx):
+    sppr = node.find(f"{A}spPr")
+    b = _box(sppr.find(f"{A}xfrm") if sppr is not None else None, xf)
+    blip = node.find(f"{A}blipFill/{A}blip")
+    if not b or blip is None:
+        return None
+    data, ext = ctx.blob(blip.get(f"{R}embed"))
+    svg = None
+    for e in blip.iter():
+        if e.tag.endswith("}svgBlip"):
+            svg = ctx.blob(e.get(f"{R}embed"))
+    if svg and svg[0] and svg[1] == ".svg":
+        data, ext = svg
+    if not data or ext not in IMG_EXT:
+        ctx.skipped.append(f"그림 형식 {ext or '?'}")
+        return None
+    ctx.n += 1
+    key = f"m{ctx.n}{ext}"
+    ctx.media[key] = data
+    el = {"type": "image", "x": b["x"], "y": b["y"], "w": b["w"], "h": b["h"], "media": key}
+    sr = node.find(f"{A}blipFill/{A}srcRect")
+    if sr is not None and any(sr.get(k) for k in ("l", "t", "r", "b")):
+        el["crop"] = [round(max(0, min(0.95, _i(sr.get(k)) / 100000)), 4) for k in ("l", "t", "r", "b")]
+    am = blip.find(f"{A}alphaModFix")
+    if am is not None and am.get("amt"):
+        el["opacity"] = round(_i(am.get("amt")) / 100000, 3)
+    for k in ("rot", "flipH", "flipV"):
+        if b[k]:
+            el[k] = round(b[k], 2) if k == "rot" else True
+    descr = node.find(f"{A}nvPicPr/{A}cNvPr")
+    if descr is not None and descr.get("descr"):
+        el["alt"] = descr.get("descr")[:500]
+    return el
+
+
+def _table(node, xf, ctx):
+    """graphicFrame 안 a:tbl → table-obj(칸 글 · 채움 · 글자색 · 굵게 · 기울임 · 맞춤 · 크기 · 병합 · 열 너비 · 행 높이)."""
+    tbl = node.find(f"{A}graphic/{A}graphicData/{A}tbl")
+    xfrm = node.find(f"{A}xfrm")
+    b = _box(xfrm, xf)
+    if tbl is None or not b:
+        return None
+    cols = [_i(g.get("w")) for g in tbl.findall(f"{A}tblGrid/{A}gridCol")]
+    rows_x = tbl.findall(f"{A}tr")
+    if not cols or not rows_x:
+        return None
+    sizes = {}
+    grid = []
+    for tr in rows_x:
+        row = []
+        for tc in tr.findall(f"{A}tc"):
+            if tc.get("hMerge") in ("1", "true") or tc.get("vMerge") in ("1", "true"):
+                row.append("")
+                continue
+            t = _text(tc.find(f"{A}txBody"), ctx.th) or {"text": "", "size": None}
+            c = {"v": t["text"]}
+            pr = tc.find(f"{A}tcPr")
+            f = _fill(pr, None, ctx.th) if pr is not None else None
+            if isinstance(f, str):
+                c["fill"] = f
+            if t.get("color"):
+                c["color"] = t["color"]
+            if t.get("bold"):
+                c["bold"] = True
+            if t.get("align") and t["align"] != "left":
+                c["align"] = t["align"]
+            if pr is not None and pr.get("anchor") in ("t", "b"):   # 가운데(ctr)는 표 객체의 기본(export_pptx.do_table)이라 적지 않는다
+                c["valign"] = VALIGN[pr.get("anchor")]
+            if t.get("size"):
+                c["size"] = t["size"]
+                sizes[t["size"]] = sizes.get(t["size"], 0) + 1
+            rs, cs = _i(tc.get("rowSpan"), 1), _i(tc.get("gridSpan"), 1)
+            if rs > 1 or cs > 1:
+                c["span"] = [rs, cs]
+            row.append(c)
+        grid.append(row)
+    base = max(sizes, key=sizes.get) if sizes else 14
+    cmost = {}
+    for r in grid:
+        for c in r:
+            if isinstance(c, dict) and c.get("color"):
+                cmost[c["color"]] = cmost.get(c["color"], 0) + 1
+    base_color = max(cmost, key=cmost.get) if cmost else None
+    rows = []
+    for tr, r in zip(rows_x, grid):
+        cells = []
+        for c in r:
+            if isinstance(c, dict):
+                if c.get("size") == base:
+                    c.pop("size")
+                if base_color and c.get("color") == base_color:
+                    c.pop("color")
+                cells.append(c["v"] if list(c) == ["v"] else c)
+            else:
+                cells.append(c)
+        rows.append({"h": max(1, round(_i(tr.get("h")) / PX)), "cells": cells})
+    style = {"header": False, "size": base, "gridLines": True}
+    if base_color:
+        style["color"] = base_color
+    return {"type": "table-obj", "x": b["x"], "y": b["y"], "w": b["w"], "h": b["h"], "cols": [{"w": max(1, round(w / PX))} for w in cols], "rows": rows, "style": style}
+
+
+def _walk(parent, xf, ctx, out, depth=0):
+    for node in parent:
+        tag = node.tag.replace(A, "")
+        if len(out) >= MAX_ELS:
+            ctx.skipped.append("요소가 너무 많음")
+            return
+        el = None
+        if tag == "sp":
+            el = _sp(node, xf, ctx)
+        elif tag == "cxnSp":
+            el = _cxn(node, xf, ctx)
+        elif tag == "pic":
+            el = _pic(node, xf, ctx)
+        elif tag == "graphicFrame":
+            gd = node.find(f"{A}graphic/{A}graphicData")
+            uri = gd.get("uri") if gd is not None else ""
+            if uri.endswith("/table"):
+                el = _table(node, xf, ctx)
+                if el is not None and depth:   # 표는 묶음에 넣지 않는다 - 바깥으로
+                    ctx.tables.append(el)
+                    el = None
+            else:
+                ctx.skipped.append("차트" if "chart" in (uri or "") else "개체")
+        elif tag == "grpSp":
+            gpr = node.find(f"{A}grpSpPr")
+            gx = gpr.find(f"{A}xfrm") if gpr is not None else None
+            kids = []
+            _walk(node, xf.child(gx), ctx, kids, depth + 1)
+            if depth:   # 묶음 안 묶음은 펼친다(덱 묶음은 한 겹)
+                out.extend(kids)
+                continue
+            if len(kids) == 1:
+                el = kids[0]
+            elif kids:
+                el = _group(kids)
+        if el is not None:
+            out.append(el)
+
+
+def _group(kids):
+    """절대 좌표 자식들 → group(자식 좌표 = 묶음 상자 기준). 표는 들어오지 않는다."""
+    x = min(k["x"] for k in kids)
+    y = min(k["y"] for k in kids)
+    w = max(k["x"] + k["w"] for k in kids) - x
+    h = max(k["y"] + k["h"] for k in kids) - y
+    for k in kids:
+        if k["type"] in ("line", "arrow"):
+            k["x1"] -= x; k["x2"] -= x; k["y1"] -= y; k["y2"] -= y
+            _line_box(k)
+        else:
+            k["x"] -= x; k["y"] -= y
+    return {"type": "group", "x": x, "y": y, "w": w, "h": h, "children": kids}
+
+
+def convert(data):
+    """GVML 패키지(zip 바이트) → {els, media{이름: 바이트}, skipped[...]}. 형식이 아니면 ValueError."""
+    try:
+        z = zipfile.ZipFile(io.BytesIO(data))
+    except zipfile.BadZipFile:
+        raise ValueError("zip 아님")
+    if sum(i.file_size for i in z.infolist()) > MAX_UNZIP:
+        raise ValueError("너무 크다")
+    names = set(z.namelist())
+    draw = "clipboard/drawings/drawing1.xml"
+    if draw not in names:
+        cand = [n for n in names if n.startswith("clipboard/drawings/") and n.endswith(".xml")]
+        if not cand:
+            raise ValueError("drawing 없음")
+        draw = sorted(cand)[0]
+    root = _xml(z.read(draw))
+    rels = {}
+    rel_name = posixpath.join(posixpath.dirname(draw), "_rels", posixpath.basename(draw) + ".rels")
+    theme = None
+    if rel_name in names:
+        for r in _xml(z.read(rel_name)).iter(f"{PR}Relationship"):
+            rels[r.get("Id")] = r.get("Target") or ""
+            if (r.get("Type") or "").endswith("/theme"):
+                tn = posixpath.normpath(posixpath.join(posixpath.dirname(draw), r.get("Target") or ""))
+                theme = z.read(tn) if tn in names else None
+    if theme is None:
+        tn = next((n for n in names if n.startswith("clipboard/theme/") and n.endswith(".xml")), None)
+        theme = z.read(tn) if tn else None
+    ctx = _Ctx(z, rels, Theme(theme))
+    ctx.tables = []
+    canvas = root.find(f".//{LC}lockedCanvas")
+    if canvas is None:
+        tbl = root.find(f".//{A}tbl")
+        if tbl is not None:   # 표 형식 꾸러미(a:graphic 바로 아래 표) - graphicFrame 으로 싸서 같은 길로
+            raise ValueError("표 형식")
+        raise ValueError("lockedCanvas 없음")
+    gpr = canvas.find(f"{A}grpSpPr")
+    xf = _Xf().child(gpr.find(f"{A}xfrm") if gpr is not None else None)
+    # lockedCanvas 의 xfrm 은 off 0 · chOff = 원래 자리 - 원래 슬라이드 좌표를 지키려고 바깥 변환은 쓰지 않는다(크기 비율만 같으면 그대로)
+    xf = _Xf(sx=xf.sx, sy=xf.sy, cx=0, cy=0) if gpr is not None else _Xf()
+    els = []
+    _walk(canvas, xf, ctx, els)
+    els.extend(ctx.tables)
+    return {"els": els, "media": ctx.media, "skipped": ctx.skipped}
+
+
+def main(argv):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    if len(argv) < 2:
+        print("사용: python clip_paste.py <gvml.zip>")
+        return 2
+    with open(argv[1], "rb") as f:
+        r = convert(f.read())
+    r["media"] = {k: len(v) for k, v in r["media"].items()}
+    print(json.dumps(r, ensure_ascii=False, indent=1))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

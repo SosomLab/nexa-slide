@@ -1,9 +1,17 @@
 # 변경 이력
 
+## 0.25.200 - 2026-12-13 · PowerPoint 에서 복사한 도형을 슬라이드에 도형으로 붙이기
+
+- PowerPoint 에서 도형 · 글 상자 · 선 · 그림 · 묶음 · 표를 복사해 슬라이드에 Ctrl+V 하면 그림 한 장이 아니라 **편집할 수 있는 요소**로 붙는다(원래 자리 · 슬라이드 밖이면 가운데 · 거듭 붙이면 16px 씩). 사각형 둥근 모서리 · 타원 · 도형 24종 · 글 서식 · 선 / 화살표 · 채움 없는 자유형(곡선) · 그림(작업 공간 assets/images 에 저장) · 묶음 · 표(표 객체) · 테마 색.
+- 서버(이 PC)가 클립보드의 PowerPoint 도형 형식(`Art::GVML ClipFormat`)을 읽어 바꾼다 - 브라우저가 붙여넣은 그림 · 글의 해시가 이 PC 클립보드와 같을 때만(서버 PC 클립보드를 다른 기기에 내주지 않음). 못 바꾸면 전처럼 그림 · 글.
+- 제한: 서버 PC 에서 편집할 때만 · 차트는 빠짐 · 채운 자유형은 사각형으로 · 글꼴 이름은 덱의 역할 글꼴로 · Windows 만. 끄기 = `nativeClipboard: false` · localStorage `nexa-clipNative` = `"0"`(세 번 내리 맞지 않으면 그 화면에서 더 묻지 않음).
+- 0.25.199 의 도형 형식(Art::GVML) PowerPoint 붙여넣기 = 사용자 확인(2026-12-13).
+- 시험: full 20261213-113433 = 6단계 PASS · run_all 99/99(clippaste 포함 · Office 8 건너뜀) · regress 32덱 같음 · clippaste_ui 17단계 · clipx · slideattach · clipnative_ui.
+
 ## 0.25.199 - 2026-12-13 · 슬라이드에서 복사한 표 · 도형을 PowerPoint 에 그냥 Ctrl+V 로 서식째
 
 - **표** - 슬라이드 표(표 · 표 객체 · 고른 칸)를 복사하면 서버가 이 PC 클립보드에 PowerPoint 고유 형식(`Art::Table ClipFormat` - PPTX 와 같은 표)을 덧붙여, PowerPoint 에서 그냥 Ctrl+V 해도 서식 있는 표로 붙는다(사용자 화면 확인).
-- **도형 여러 개** - 도형 · 글 상자 · 선 등을 복사하면 PowerPoint 도형 형식(`Art::GVML ClipFormat`)을 덧붙인다(차트 제외 · **확인 전 - 사용자 PowerPoint 붙여넣기 확인 대기**).
+- **도형 여러 개** - 도형 · 글 상자 · 선 등을 복사하면 PowerPoint 도형 형식(`Art::GVML ClipFormat`)을 덧붙인다(차트 제외 · **사용자 확인 2026-12-13**).
 - 이 PC 의 브라우저에서 한 복사에만 - 서버가 클립보드 HTML 에 그 복사의 표식(난수 id)이 지금 있는지 읽어 보고 덧붙인다(비우지 않음 · 터널 주소로 편집해도 됨). 다른 기기에서 편집하면 덧붙이지 않는다(세 번 내리 안 되면 그 화면에서 더 묻지 않음). Windows 만.
 - 끄기: 작업 공간 `nexa-slide.json` 의 `nativeClipboard: false` · 이 브라우저만 = localStorage `nexa-clipNative` = `"0"`.
 - 제한: plan-table 은 빠짐 · 표 안 링크는 빠짐 · macOS/Linux 는 꺼짐.
