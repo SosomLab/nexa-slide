@@ -43,7 +43,8 @@
   const blocks = () => S.deck.blocks;
   // 서식 있는 복사(0.25.202) - 고른 블록 → Word·웹에 붙일 HTML(제목 · 목록 · 서식 · 표 · 그림 - 그림은 이 서버의 절대 주소) + 글. 이 편집기끼리는 블록 그대로(nexa-rich.js)
   const absUrl = (u) => { try { return new URL(u, location.href).href; } catch (e) { return u; } };
-  const richCopy = (part) => (window.NexaRich ? { html: NexaRich.toHtml(part, { asset: (s) => absUrl(ctx.asset(s)), color: ctx.color, font: ctx.font, base: absUrl(BASE) }), plain: NexaRich.toPlain(part) } : null);
+  const richOpts = () => ({ asset: (s) => absUrl(ctx.asset(s)), color: ctx.color, font: ctx.font, base: absUrl(BASE), bodyMm: S.deck ? P.pageBox(S.deck).cw : 0, text: { font: "body", size: 9.75 } });  // bodyMm = 표 열 너비를 pt 로 · text = 화면의 본문 글꼴 · 크기(#paper 13px = 9.75pt - 표 칸에 직접 적는다)
+  const richCopy = (part) => (window.NexaRich ? { html: NexaRich.toHtml(part, richOpts()), plain: NexaRich.toPlain(part) } : null);
   let idSeq = 0;
   function newId() { const used = new Set(blocks().map((b) => b.id)); let id; do { id = "b" + Date.now().toString(36).slice(-4) + (idSeq++).toString(36); } while (used.has(id)); return id; }
 
@@ -1180,6 +1181,30 @@
     grid.spans = bx.filter((x) => x.cs > 1 || x.rs > 1).map((x) => ({ r: x.r - r0, c: x.col - c0, cs: x.cs, rs: x.rs }));  // 합친 칸(격자 안 자리 · 크기) - HTML 로 복사할 때 쓴다
     return grid;
   }
+  /** 칸 범위 → 페이지 표 블록(고른 칸의 사본 · 행의 머리글 · 높이 · 열 비율 · 표 단위 서식 그대로) - 서식 있는 HTML 로 복사할 때 본문 범위 복사와 같은 변환기(NexaRich.toHtml)에 준다.
+   *  범위 안에서 고르지 않은 자리(Ctrl+누름으로 떨어진 칸을 골랐을 때 · 범위 밖에서 시작한 합친 칸이 덮은 자리)는 빈 칸 · 범위를 넘는 합친 칸은 범위까지만 */
+  function rangeBlock(t, ids) {
+    const want = new Set(ids), bx = cellBoxes(t).filter((x) => want.has(x.c.id)); if (!bx.length) return null;
+    const r0 = Math.min(...bx.map((x) => x.r)), r1 = Math.max(...bx.map((x) => x.r + x.rs)), c0 = Math.min(...bx.map((x) => x.col)), c1 = Math.max(...bx.map((x) => x.col + x.cs));
+    const nr = r1 - r0, nc = c1 - c0; if (nr * nc > 3000) return null;
+    const taken = Array.from({ length: nr }, () => new Array(nc).fill(false)), put = [];
+    for (const x of bx) {
+      const r = x.r - r0, c = x.col - c0, cs = Math.min(x.cs, nc - c), rs = Math.min(x.rs, nr - r), cell = JSON.parse(JSON.stringify(x.c));
+      if (cs > 1) cell.colspan = cs; else delete cell.colspan;
+      if (rs > 1) cell.rowspan = rs; else delete cell.rowspan;
+      for (let i = 0; i < rs; i++) for (let j = 0; j < cs; j++) taken[r + i][c + j] = true;
+      put.push({ r, c, cell });
+    }
+    for (let r = 0; r < nr; r++) for (let c = 0; c < nc; c++) if (!taken[r][c]) put.push({ r, c, cell: newCell() });
+    put.sort((a, b) => a.r - b.r || a.c - b.c);
+    const sub = JSON.parse(JSON.stringify({ ...t, rows: [] }));
+    sub.rows = t.rows.slice(r0, r1).map((row) => JSON.parse(JSON.stringify({ ...row, cells: [] })));
+    for (const p of put) sub.rows[p.r].cells.push(p.cell);
+    sub.cols = t.cols.slice(c0, c1);
+    const all = t.cols.reduce((a, b) => a + b, 0) || 1, part = sub.cols.reduce((a, b) => a + b, 0), w = ((+t.width >= 10 && +t.width < 100 ? +t.width : 100) * part) / all;  // 고른 열만큼의 표 너비(본문 너비의 %)
+    if (w < 99.5) sub.width = Math.max(10, Math.round(w)); else delete sub.width;
+    return sub;
+  }
   /** 칸 범위 → 공용 모형의 표(PowerPoint 표 형식 · 그림용 - PG-135). 열 너비 · 행 높이 = 그려진 칸의 크기(offset - 확대 배율과 무관),
    *  칸 서식 = 채움(머리글 행은 headFill) · 첫 문단의 맞춤 · 칸 세로 맞춤 · 글이 모두 굵게/기울임이면 그것 · 첫 글 조각의 색 · 크기 */
   function rangeTable(t, ids) {
@@ -1321,7 +1346,9 @@
       if (!S.csel || skip(e.target) || !e.clipboardData) return;
       const t = blockAt(S.csel.tid); if (!t) return;
       const grid = rangeGrid(t, S.csel.ids); if (!grid.length) return;
-      const plain = gridTsv(grid), mk = window.NexaClip && NexaClip.markHtml ? NexaClip.markHtml(gridHtml(grid)) : { html: gridHtml(grid) }, html = mk.html;
+      // text/html = 본문 범위 복사와 같은 변환기(NexaRich.toHtml - 선 · 채움 · 머리글 · 글자 서식 · 열 너비 · 행 높이 · 합친 칸을 Word 가 읽는 인라인으로 + 페이지끼리 되살릴 블록). 못 만들면 글만 있는 표
+      const sub = (() => { try { return rangeBlock(t, S.csel.ids); } catch (err) { return null; } })(), rc = sub ? richCopy([sub]) : null, raw = rc && rc.html ? rc.html : gridHtml(grid);
+      const plain = gridTsv(grid), mk = window.NexaClip && NexaClip.markHtml ? NexaClip.markHtml(raw) : { html: raw }, html = mk.html;
       e.clipboardData.setData("text/plain", plain); e.clipboardData.setData("text/html", html);
       const rows0 = grid.map((r) => r.map((v) => String(v == null ? "" : v)));  // PowerPoint 표 형식도 덧붙인다(서버 PC 에서 편집할 때 - 슬라이드 표와 같은 길) - 쓰기가 끝날 때마다(복사 직후 · 그림을 더한 뒤)
       const item = (() => { try { return rangeTable(t, S.csel.ids); } catch (err) { return null; } })() || { kind: "table", x: 0, y: 0, w: rows0[0].length * 120, h: rows0.length * 28, rows: rows0 };  // 칸 서식 · 실제 열 너비 · 행 높이(PG-135) - 못 재면 옛 꼴(칸 120 × 28)
