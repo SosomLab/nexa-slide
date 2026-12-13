@@ -1833,7 +1833,8 @@
   function copyRange(cut) {
     const sh = sheet(), g = S.sel, rows = [], cells = [];
     for (let r = g.r1; r <= g.r2; r++) { const line = [], cl = []; for (let c = g.c1; c <= g.c2; c++) { const k = key(r, c); line.push(tsvField(display(effCell(sh.cells[k])))); cl.push(sh.cells[k] == null ? null : clone(sh.cells[k])); } rows.push(line.join("\t")); cells.push(cl); }
-    S.clip = { tsv: rows.join("\r\n"), cells, g: { ...g }, ti: sh.id, show: true, cut: !!cut };
+    const inG = (m) => m.r1 >= g.r1 && m.r2 <= g.r2 && m.c1 >= g.c1 && m.c2 <= g.c2;  // 범위에 다 들어온 병합만(붙일 때 같은 자리에 다시 합친다)
+    S.clip = { tsv: rows.join("\r\n"), cells, g: { ...g }, ti: sh.id, show: true, cut: !!cut, merges: merges(sh).filter(inG).map((m) => ({ r1: m.r1 - g.r1, c1: m.c1 - g.c1, r2: m.r2 - g.r1, c2: m.c2 - g.c1 })) };
     renderSel();
     return S.clip.tsv;
   }
@@ -1924,7 +1925,7 @@
     const doc = new DOMParser().parseFromString(html, "text/html"), tb = doc.querySelector("table"); if (!tb) return null;
     const rules = {};
     for (const st of doc.querySelectorAll("style")) for (const m of st.textContent.matchAll(/\.([\w-]+)\s*\{([^}]*)\}/g)) rules[m[1]] = (rules[m[1]] || "") + ";" + m[2];
-    const toHex = (v) => { v = String(v || "").trim(); if (/^#[0-9a-f]{6}$/i.test(v)) return v.toUpperCase(); if (/^#[0-9a-f]{3}$/i.test(v)) return ("#" + v.slice(1).split("").map((x) => x + x).join("")).toUpperCase(); const m = /rgb\((\d+),\s*(\d+),\s*(\d+)\)/i.exec(v); return m ? "#" + [m[1], m[2], m[3]].map((x) => (+x).toString(16).padStart(2, "0")).join("").toUpperCase() : null; };
+    const toHex = (v) => { v = String(v || "").trim(); if (/^#[0-9a-f]{6}$/i.test(v)) return v.toUpperCase(); if (/^#[0-9a-f]{3}$/i.test(v)) return ("#" + v.slice(1).split("").map((x) => x + x).join("")).toUpperCase(); const m = /rgb\((\d+),\s*(\d+),\s*(\d+)\)/i.exec(v); if (m) return "#" + [m[1], m[2], m[3]].map((x) => (+x).toString(16).padStart(2, "0")).join("").toUpperCase(); return /^[a-z]+$/i.test(v) && window.NexaClip && NexaClip.cssColor ? NexaClip.cssColor(v) : null; };  // 이름으로 적은 색(white · red … - 엑셀은 기본 색을 이름으로 적는다)은 공용 표로
     const styleOf2 = (td) => {
       const css = [...td.classList].map((c) => rules[c] || "").join(";") + ";" + (td.getAttribute("style") || ""), get = (k) => { let v = null; for (const m of css.matchAll(new RegExp(`(?:^|;)\\s*${k}\\s*:\\s*([^;]+)`, "gi"))) v = m[1].trim(); return v; };
       const o = {};
@@ -2049,6 +2050,12 @@
           const t = (grid[sr] || [])[scc]; setInput(sh, k, t == null ? "" : t);
         }
       });
+      if (clip && !fill && clip.merges && clip.merges.length) {  // 복사한 범위의 병합을 붙인 자리에 다시(붙인 자리에 걸친 옛 병합은 지운다 - 밖에서 온 표와 같다). 잘라내기면 원래 자리의 병합은 없앤다
+        const hit = (g2) => (m) => !(m.r2 < g2.r1 || m.r1 > g2.r2 || m.c2 < g2.c1 || m.c1 > g2.c2), src = clip.cut ? S.deck.sheets.find((s) => s.id === clip.ti) : null;
+        if (src && src !== sh) { const left = merges(src).filter((m) => !hit(clip.g)(m)).map(rangeName); if (left.length) src.merges = left; else delete src.merges; }
+        const keep = merges(sh).filter((m) => !hit(target)(m) && !(src === sh && hit(clip.g)(m))).map(rangeName);
+        sh.merges = [...keep, ...clip.merges.map((m) => rangeName({ r1: at.r + m.r1, c1: at.c + m.c1, r2: at.r + m.r2, c2: at.c + m.c2 }))];
+      }
       growSize(sh, target.r2, target.c2);
       if (clip && clip.cut) S.clip = null;
       S.sel = target; S.cur = { r: target.r1, c: target.c1 }; S.anchor = { ...S.cur };
