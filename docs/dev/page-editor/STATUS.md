@@ -5,6 +5,8 @@
 
 ## 다음 세션 시작점
 
+**0.25.213(2026-12-13 밤)** = PG-136 P4 PowerPoint → 슬라이드 자리(쪽 안이면 제자리 · DP-P88) · P3 표가 그림으로 붙을 때 알림 + mc:AlternateContent 읽기(DP-P89). 검증: verify quick 20261213-225824 = 5단계 PASS · 44/44 · clippaste_ui(④c · ④d 새로) · clippaste_ps · clipnative_ui 통과 · clip_paste_check PASS. 남은 PG-136: E6(실물 확인 대기) · P3 표 되살리기(실물 형식 목록 확인 대기) - 개발 세션이 Office 실물로(E6 형식별 붙여넣기 · P3 형식 목록 · P1/P4 재확인).
+
 **0.25.212(2026-12-13 밤)** = 시트 실행 취소 · 다시 실행 단추를 머리줄에서 도구줄 맨 앞으로(177454d · 사용자 지시). 검증: 새 시나리오 sheetundo_ui · 갈무리 out/status/shots/sheet-undo.png · verify quick 20261213-224634 = 5단계 PASS · 44/44 · 시트 #undoBtn 쓰는 시나리오 10개 통과.
 
 **0.25.211(2026-12-13 밤)** = 골라 붙여넣기 '원본 글꼴 유지'(8ed71d0 · DR-P48 보강 2 · PG-140 표 ✅). 검증: 새 시나리오 clipface_ui 통과 · verify quick 20261213-223729 = 5단계 PASS · 44/44 · clipx · clipkey · clippaste_ui · slideattach 통과. 0.25.210 점검 끝: full 20261213-211021 의 editor 실패 2건(common_test 덱 탭 · ux7 놓을 자리 표시)은 editor 묶음 단독(1346초) · 시나리오 단독 모두 통과 → full 부하 때의 시험 흔들림(제품 아님 · 이번이 처음 - 다시 나오면 덱 탭을 이름으로 찾게 고친다). 남은 것: PowerPoint 도형에서 원본 글꼴(결정 대기).

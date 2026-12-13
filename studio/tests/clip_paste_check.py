@@ -335,5 +335,40 @@ for name, bad_x in (("DOCTYPE", b'<?xml version="1.0"?><!DOCTYPE x [<!ENTITY e "
     except ValueError:
         t(f"xls_formulas - {name} 거절", True)
 
+# ---- P3 · 0.25.213: PowerPoint 가 표를 그림(a:pic '표 n')으로 실은 것 → 그림은 넣고 알림 / mc:AlternateContent → Choice 또는 Fallback · 둘 다 못 읽으면 알림
+_r3, d3 = package([ELS[0], ELS[7]])
+if d3:
+    def redraw(data, fn):
+        src, buf = zipfile.ZipFile(io.BytesIO(data)), io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+            for i in src.infolist():
+                b = src.read(i.filename)
+                z.writestr(i.filename, fn(b.decode("utf-8")).encode("utf-8") if i.filename == "clipboard/drawings/drawing1.xml" else b)
+        return buf.getvalue()
+    MCNS = 'xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"'
+    pic_named = lambda nm: lambda x: re.sub(r'(<a:nvPicPr><a:cNvPr [^>]*?name=")[^"]*(")', lambda m: m.group(1) + nm + m.group(2), x, count=1)  # noqa: E731
+    for nm in ("표 3", "Table 12"):
+        r = clip_paste.convert(redraw(d3, pic_named(nm)))
+        t(f"그림 이름 '{nm}'(PowerPoint 가 표를 그림으로 실음) → 그림은 그대로 넣고 skipped 에 '표(그림으로 붙음 …)'", [e["type"] for e in r["els"]].count("image") == 1 and any(s.startswith("표(그림으로 붙음") for s in r["skipped"]), r["skipped"])
+    r = clip_paste.convert(redraw(d3, pic_named("그림 5")))
+    t("보통 그림 이름이면 알림 없음", not any(s.startswith("표(") for s in r["skipped"]), r["skipped"])
+
+    def wrap_sp(choice_inner, fallback=True):
+        def f(x):
+            m = re.search(r"<a:sp>.*?</a:sp>", x, re.S)
+            sp = m.group(0)
+            alt = f'<mc:AlternateContent {MCNS}><mc:Choice Requires="a14">{choice_inner(sp)}</mc:Choice>' + (f"<mc:Fallback>{sp}</mc:Fallback>" if fallback else "") + "</mc:AlternateContent>"
+            return x[:m.start()] + alt + x[m.end():]
+        return f
+    base = [e["type"] for e in clip_paste.convert(d3)["els"]]
+    r = clip_paste.convert(redraw(d3, wrap_sp(lambda sp: sp, fallback=False)))
+    t("mc:AlternateContent - Choice 가 읽는 도형이면 Choice 를 읽는다(요소 그대로)", [e["type"] for e in r["els"]] == base and not r["skipped"], ([e["type"] for e in r["els"]], base, r["skipped"]))
+    r = clip_paste.convert(redraw(d3, wrap_sp(lambda sp: '<a14:foo xmlns:a14="http://schemas.microsoft.com/office/drawing/2010/main"/>')))
+    t("mc:AlternateContent - Choice 가 모르는 것이면 Fallback 을 읽는다", [e["type"] for e in r["els"]] == base and not r["skipped"], ([e["type"] for e in r["els"]], base, r["skipped"]))
+    r = clip_paste.convert(redraw(d3, wrap_sp(lambda sp: '<a14:foo xmlns:a14="http://schemas.microsoft.com/office/drawing/2010/main"/>', fallback=False)))
+    t("mc:AlternateContent - 둘 다 못 읽으면 그 도형은 빠지고 skipped 에 남는다(조용히 버리지 않음)", len(r["els"]) == len(base) - 1 and any("대체 내용" in s for s in r["skipped"]), ([e["type"] for e in r["els"]], r["skipped"]))
+else:
+    print("SKIP P3 · AlternateContent - 꾸러미를 못 만듦", _r3)
+
 print("RESULT", "FAIL" if fail else "OK")
 sys.exit(fail)
