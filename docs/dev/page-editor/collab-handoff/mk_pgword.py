@@ -73,6 +73,17 @@ return (r.pd&&ok&&J(B())===b0)||J({r,n:[n0,tables().length],nested,m21,k,back:J(
 const g=tb.rows, c=(r,i)=>(g[r]||[])[i]||{}; const up=(v)=>String(v||'').toUpperCase();
 const ok=g.length===3&&g[0].length===2&&c(2,0).cs===2&&up(c(0,0).bg)==='#F0F0F0'&&c(0,0).b&&up(c(1,0).bg)==='#FFEEAA'&&up(c(1,0).c)==='#C00000'&&c(1,1).al==='right';
 return ok||J({n:g.length,rows:g.map(r=>r.map(x=>x&&{t:x.t,bg:x.bg,b:x.b,c:x.c,al:x.al,cs:x.cs}))});"""),
+    ("⑤b 칸 안 여러 문단(보통 문단 · 맞춤 같음) → 한 <p> 에 <br style=mso-data-placement:same-cell> 로 이음(Excel 한 칸 · DP-P91) · 목록이 섞인 칸 · 맞춤이 다른 칸은 문단 그대로 · htmlTable 은 줄바꿈으로 · 페이지에 되붙이면 문단 3개 그대로 · 실행 취소",
+     r"""const P=(i,t,k)=>Object.assign({id:i,type:'p',runs:[{t}]},k||{}); const C=(i,ps)=>({id:i,blocks:ps});
+const t={id:'tq',type:'table',cols:[34,33,33],rows:[{id:'q0',cells:[C('qa',[P('qa1','1-2'),P('qa2','둘',{runs:[{t:'둘',b:true}]}),P('qa3','셋')]),C('qb',[P('qb1','가'),P('qb2','나',{list:{kind:'bullet',level:0}})]),C('qc',[P('qc1','왼'),P('qc2','오',{align:'right'})])]}]};
+const h=NexaRich.toHtml([P('qx','앞'),t],{}); const tds=(tblOf(h).match(/<td[^>]*>[\s\S]*?<\/td>/g)||[]);
+const SC='<br style="mso-data-placement:same-cell">', a=tds[0]||'', b=tds[1]||'', c=tds[2]||'';
+const one=(a.match(/<p[ >]/g)||[]).length===1&&a.split(SC).length===3&&/<b>둘<\/b>/.test(a), mixB=!b.includes(SC)&&/<li/.test(b), mixC=!c.includes(SC)&&(c.match(/<p[ >]/g)||[]).length===2;
+const g=(NexaClip.htmlTable(h)||{rows:[[]]}).rows[0]||[]; const ht=(g[0]||{}).t==='1-2\n둘\n셋';
+const n0=tables().length; await esc(); await caretIn('w02',3); const r=await pasteBody({p:'',h}); await w(400);
+const nt=tables().filter(x=>x.id!=='tw'), cb=((((nt[0]||{}).rows||[])[0]||{}).cells||[])[0]||{}; const back=(cb.blocks||[]).map(x=>x.runs.map(y=>y.t).join('')).join('|')==='1-2|둘|셋';
+let k=0; while(k<3&&tables().length!==n0){await undo();k++;}
+return (one&&mixB&&mixC&&ht&&r.pd&&back&&tables().length===n0)||J({one,mixB,mixC,ht,g0:g[0],pd:r.pd,back,cb:(cb.blocks||[]).length,a:a.replace(/ style="[^"]*"/g,'').slice(0,300),b:b.replace(/ style="[^"]*"/g,'').slice(0,200),c:c.replace(/ style="[^"]*"/g,'').slice(0,200)});"""),
 ]
 SL_STEP = ("⑥ 슬라이드에 붙이면 표 객체 3×2 · 합친 칸 · 머리 칸 채움 · 굵게 · 칸 채움 #FFEEAA · 그 칸만 글자색 #C00000(표 전체 글자색 아님 - 0.25.214 addTableObj 고침)(서식이 더 옴) · 실행 취소",
            r"""await goS(2); await esc(); const {h,p}=JSON.parse(localStorage.getItem('pgw214')||'{}'); const ids0=ids(); const pd=await pasteEv({p,h},document.body); const nw=newEls(ids0); const t=nw[0]||{};

@@ -1244,21 +1244,22 @@ def word_table_props(tb):
         top, bot = c.Borders(-1), c.Borders(-3)  # wdBorderTop · wdBorderBottom
         cells.append({"r": int(c.RowIndex), "c": int(c.ColumnIndex), "t": wtext(rg.Text), "bg": _hex_or_none(c.Shading.BackgroundPatternColor),
                       "bold": rg.Font.Bold == -1, "color": _hex_or_none(rg.Font.Color), "align": int(rg.ParagraphFormat.Alignment), "sa": float(rg.ParagraphFormat.SpaceAfter),
-                      "w": float(c.Width), "tls": int(top.LineStyle), "bc": _hex_or_none(top.Color), "blw": int(bot.LineWidth) if int(bot.LineStyle) else 0})
+                      "w": float(c.Width), "np": int(rg.Paragraphs.Count), "lb": "\n" in wtext(rg.Text), "tls": int(top.LineStyle), "bc": _hex_or_none(top.Color), "blw": int(bot.LineWidth) if int(bot.LineStyle) else 0})
     return sorted(cells, key=lambda x: (x["r"], x["c"]))
 
 
 def pgtable_word_checks(cells):
     """페이지 시험 표(머리 2칸 · 채움 · 굵은 빨강 · 오른쪽 정렬 + 아래 굵은 선 · 가로 병합) → Word 표 사실의 판정 [(이름, 참거짓, 덤프)] (0.25.214)."""
     by = {sq(x["t"]): x for x in cells}
-    h1, h2, m11, m12, m21 = (by.get(k) or {} for k in ("머리1", "머리2", "굵빨", "오른쪽", "합친칸"))
-    out = [("칸 글 차례 · 칸 수 5(가로 병합 = 3행에 칸 하나)", [sq(x["t"]) for x in cells] == ["머리1", "머리2", "굵빨", "오른쪽", "합친칸"] and sum(1 for x in cells if x["r"] == 3) == 1, [(x["r"], x["c"], x["t"]) for x in cells]),
+    h1, h2, m11, m12, m21 = (by.get(k) or {} for k in ("머리1", "머리2", "굵빨", "오른쪽", "합친칸둘째줄"))
+    out = [("칸 글 차례 · 칸 수 5(가로 병합 = 3행에 칸 하나)", [sq(x["t"]) for x in cells] == ["머리1", "머리2", "굵빨", "오른쪽", "합친칸둘째줄"] and sum(1 for x in cells if x["r"] == 3) == 1, [(x["r"], x["c"], x["t"]) for x in cells]),
            ("머리 행 - 칸 채움 #F0F0F0 · 굵게", all(x.get("bg") == "#F0F0F0" and x.get("bold") for x in (h1, h2)), [(x.get("bg"), x.get("bold")) for x in (h1, h2)]),
            ("칸 채움 #FFEEAA · 굵게 · 글자색 #C00000", m11.get("bg") == "#FFEEAA" and m11.get("bold") and m11.get("color") == "#C00000", m11),
            ("오른쪽 정렬 · 아래 굵은 선(1.5pt 근처 ≥ 1pt · 보통 칸보다 굵게)", m12.get("align") == 2 and m12.get("blw", 0) >= 8 and m12.get("blw", 0) > h1.get("blw", 99), {"m12": (m12.get("align"), m12.get("blw")), "h1 blw": h1.get("blw")}),
            ("모든 칸에 선(위 선 있음 · 색 #8A8A8A)", bool(cells) and all(x["tls"] != 0 and x["bc"] == "#8A8A8A" for x in cells), [(x["t"], x["tls"], x["bc"]) for x in cells]),
            ("문단 뒤 간격 0(Word 기본 8pt 가 끼지 않음)", bool(cells) and all(abs(x["sa"]) < 0.5 for x in cells), [x["sa"] for x in cells]),
-           ("열 너비 비 30:70 · 병합 칸 = 두 열 합", bool(h1 and h2 and m21) and abs(h1["w"] / max(1, h1["w"] + h2["w"]) - 0.3) < 0.06 and abs(m21["w"] - h1["w"] - h2["w"]) < 3, [(x.get("t"), x.get("w")) for x in (h1, h2, m21)])]
+           ("열 너비 비 30:70 · 병합 칸 = 두 열 합", bool(h1 and h2 and m21) and abs(h1["w"] / max(1, h1["w"] + h2["w"]) - 0.3) < 0.06 and abs(m21["w"] - h1["w"] - h2["w"]) < 3, [(x.get("t"), x.get("w")) for x in (h1, h2, m21)]),
+           ("칸 안 두 문단 → Word 한 칸 · 한 문단 안 줄바꿈(same-cell br · DP-P91)", m21.get("np") == 1 and m21.get("lb") is True, {k: m21.get(k) for k in ("t", "np", "lb")})]
     return out
 
 
@@ -1377,14 +1378,14 @@ def case_word(env, a):
             wd = {sq(fr.Words(i).Text): fr.Words(i).Font for i in range(1, fr.Words.Count + 1)}
             check("글자 서식 - 굵게 · 글자색 #C00000 · 기울임", bool(wd.get("굵게") and wd["굵게"].Bold) and bool(wd.get("빨강")) and bgr_hex(wd["빨강"].Color) == "#C00000" and bool(wd.get("기울임") and wd["기울임"].Italic), {k: (v.Bold, bgr_hex(v.Color) if v.Color >= 0 else v.Color, v.Italic) for k, v in wd.items()})
 
-        # ---- W6 페이지 표 → Word(칸 범위 · 본문 범위 복사) - 칸 채움 · 선 · 굵게 · 색 · 정렬 · 간격 · 너비 · 병합(0.25.214)
+        # ---- W6 페이지 표 → Word(칸 범위 · 본문 범위 복사) - 칸 채움 · 선 · 굵게 · 색 · 정렬 · 간격 · 너비 · 병합 · 칸 안 줄바꿈(0.25.214)
         group("페이지 표 → Word")
         tc = lambda i, runs, **k: {"id": i, **k, "blocks": [{"id": "q" + i, "type": "p", "runs": runs}]}  # noqa: E731
         tw = {"id": "tw", "type": "table", "cols": [30, 70], "rows": [
             {"id": "r0", "head": True, "cells": [tc("h1", [{"t": "머리 1"}]), tc("h2", [{"t": "머리 2"}])]},
             {"id": "r1", "h": 12, "cells": [tc("m11", [{"t": "굵빨", "b": True, "c": "#C00000"}], fill="#FFEEAA"),
                                             {"id": "m12", "border": {"bottom": "thick"}, "blocks": [{"id": "qm12", "type": "p", "align": "right", "runs": [{"t": "오른쪽"}]}]}]},
-            {"id": "r2", "cells": [tc("m21", [{"t": "합친 칸"}], colspan=2)]}]}
+            {"id": "r2", "cells": [{"id": "m21", "colspan": 2, "blocks": [{"id": "qm21", "type": "p", "runs": [{"t": "합친 칸"}]}, {"id": "qm21b", "type": "p", "runs": [{"t": "둘째 줄"}]}]}]}]}
         page_open(env, "zlivew6", [{"id": "w01", "type": "p", "runs": [{"t": "표 앞"}]}, tw, {"id": "w02", "type": "p", "runs": [{"t": "표 뒤"}]}])
         for how, pre in (("칸 범위", PAGE_PRE + "await esc(); await caretIn('w01', 0); S.csel = { tid: 'tw', ids: ['h1', 'h2', 'm11', 'm12', 'm21'], a: 'h1' };"),
                          ("본문 범위", PAGE_PRE + "await esc(); E.ed.focus(); E.ed.select({ id: 'w01', off: 0 }, { id: 'w02', off: 3 }); await w(300);")):

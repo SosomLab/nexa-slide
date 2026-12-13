@@ -495,12 +495,21 @@
           if (row.head) css.push("font-weight:bold");
           css.push(...baseCss);
           const bs = row.head ? (cl.blocks || []).map((b) => (b.runs ? { ...b, runs: b.runs.map((r) => (r.img ? r : { ...r, b: true })) } : b)) : cl.blocks || [];  // 머리글 행 = 굵게(화면 CSS 의 th 굵기 - Word 에는 글자에 직접)
-          tr.push(`<td${cs > 1 ? ` colspan="${cs}"` : ""}${rs > 1 ? ` rowspan="${rs}"` : ""}${wMm ? ` width="${pxOf(wMm)}"` : ` width="${Math.round(wPct)}%"`}${bg ? ` bgcolor="${escH(bg)}"` : ""} valign="${va}" style="${escH(css.join(";"))}">${blocksHtml(bs, true)}</td>`);
+          tr.push(`<td${cs > 1 ? ` colspan="${cs}"` : ""}${rs > 1 ? ` rowspan="${rs}"` : ""}${wMm ? ` width="${pxOf(wMm)}"` : ` width="${Math.round(wPct)}%"`}${bg ? ` bgcolor="${escH(bg)}"` : ""} valign="${va}" style="${escH(css.join(";"))}">${cellHtml(bs)}</td>`);
         }
         tr.push("</tr>"); h.push(tr.join(""));
       });
       h.push("</table>");
       return h.join("");
+    };
+    /** 칸 안 블록 → HTML. 칸 안 문단이 모두 보통 문단(목록 · 제목 스타일 없음)이고 맞춤 · 들여쓰기 · 채움이 같으면 한 <p> 에 담고 문단 사이를
+     *  <br style="mso-data-placement:same-cell"> 로 잇는다 - Excel 이 칸 안 줄바꿈을 행으로 쪼개지 않게(d91c8fb · DP-P91). 섞였으면 문단 그대로(Word 충실도 우선) */
+    const SAME_CELL = "<br style=\"mso-data-placement:same-cell\">";
+    const cellHtml = (bs) => {
+      const plain = bs.length > 1 && bs.every((b) => b.type === "p" && !b.list && !b.style);
+      const look = (b) => [b.align && b.align !== "left" ? b.align : "", b.indent || 0, b.first || 0, b.fill || ""].join("|");
+      if (!plain || bs.some((b) => look(b) !== look(bs[0]))) return blocksHtml(bs, true);
+      return `<p${pcss(bs[0], ["margin:0", ...baseCss])}>${bs.map((b) => runsHtml(b.runs)).join(SAME_CELL)}</p>`;
     };
     function blocksHtml(bs, inCell) {
       const out = [], lists = [];
