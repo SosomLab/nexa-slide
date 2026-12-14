@@ -22,6 +22,10 @@
 (function (root) {
   "use strict";
   const MARK_RE = /^\[nexa 개체 \d+개 · [a-z0-9]{1,8}\]$/;  // copySel 이 시스템 클립보드에 쓰는 표식 글의 꼴
+  // 붙인 뒤의 덧붙임 알림(그림 못 가져옴 · 시트 연결 끊음 · 차트를 그림으로 - F5 · F23) - 받는 화면의 결과 알림('개체 n개를 붙였습니다 - …')을 덮지 않게
+  // 클립보드 까닭 알림의 뒤따르는 줄(NexaClip.notice - 열쇠를 매번 새로 · 결과 알림이 보인 뒤에 뜬다 · bump 로 미뤄짐)로. 까닭 알림 길이 없으면 전처럼 바로 토스트
+  let afterSeq = 0;
+  const afterSay = (msg, toast) => { if (!msg) return false; const c = root.NexaClip; if (c && c.notice && c.notice("pasteAfter:" + (++afterSeq), msg)) return true; if (toast) toast(msg, 4000); return !!toast; };
   let CLIP = null;  // 개체 클립보드(이 화면 안) - { id, kind, ws, data: 화면이 준 사본, portable: 공용 모형, plain: 글, n: 붙인 횟수, mark: 옛 표식 글 } · 같은 것을 nexa-clip.js 가 localStorage 에도 둔다
   const HANDLES = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
   const snap = (v, grid) => (grid > 0 ? Math.round(v / grid) * grid : v);
@@ -387,7 +391,7 @@
         c.moveIn(data, rec, o.assets, o.api).then((r) => {
           const m = r.data && r.data.length ? o.paste(r.data, n) || [] : []; if (m.length) select(m);
           const say = [...(r.lost ? [`그림 ${r.lost}개는 가져오지 못했습니다`] : []), ...(r.cut ? [`시트 연결 ${r.cut}개는 끊고 값만 붙였습니다`] : [])];
-          if (say.length && o.toast) o.toast(say.join(" · "), 4000);
+          afterSay(say.join(" · "), o.toast);
         });
         return [];
       }
@@ -401,7 +405,7 @@
             .then((r) => {
               const m = o.pasteForeign(r.list, n, rec) || []; if (m.length) select(m);
               const say = [...(r.n ? [`차트 ${r.n}개는 그림으로 붙였습니다`] : []), ...(r.lost ? [`그림 ${r.lost}개는 가져오지 못했습니다`] : [])];
-              if (say.length && o.toast) o.toast(say.join(" · "), 4000);
+              afterSay(say.join(" · "), o.toast);
             });
           return [];
         }
@@ -509,6 +513,6 @@
     };
   }
 
-  root.NexaObjects = { HANDLES, snap, axisLock, inBox, bounds, align, distribute, reorder, moveBy, keyCmd, pick, marquee, marqueePick, nudge, resize, resizeRot, resizeEdges, snapEdges, naturalSize, guideSnap, attach, rotAngle, rotator, lineEnds, lineRect, moveEnd, headSwap };
+  root.NexaObjects = { HANDLES, afterSay, snap, axisLock, inBox, bounds, align, distribute, reorder, moveBy, keyCmd, pick, marquee, marqueePick, nudge, resize, resizeRot, resizeEdges, snapEdges, naturalSize, guideSnap, attach, rotAngle, rotator, lineEnds, lineRect, moveEnd, headSwap };
   if (typeof module !== "undefined" && module.exports) module.exports = root.NexaObjects;
 })(typeof window !== "undefined" ? window : globalThis);
