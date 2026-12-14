@@ -1151,6 +1151,53 @@ def case_ppt(env, a):
         def chk_sd(shapes):
             check("시트 도형 → PowerPoint 도형 하나(그림 아님 · 글 · 채움 #FFEEAA)", len(shapes) == 1 and int(shapes[0].Type) != 13 and ppt_text(shapes[0]) == "시트 도형" and bgr_hex(shapes[0].Fill.ForeColor.RGB) == "#FFEEAA", [kinds_of(shapes), [ppt_text(s) for s in shapes]])
         ppt_paste(app, chk_sd)
+
+        # ---- P7 만든 PowerPoint 문서(준 파일 없이) - 글 있는 도형 · 병합 표 → 페이지 · 시트(F1 · F3 · 0.25.216) + 고른 것별 클립보드 형식(info)
+        group("PowerPoint(만든 문서) → 페이지 · 시트")
+        pres7, sl7 = ppt_new_slide(app)
+        try:
+            box = sl7.Shapes.AddShape(1, 60, 60, 220, 80)
+            box.TextFrame.TextRange.Text = "글 있는 도형"
+            box.Fill.ForeColor.RGB = 0xAAEEFF
+            bare = sl7.Shapes.AddShape(9, 320, 60, 100, 80)
+            tshape = sl7.Shapes.AddTable(2, 3, 60, 200, 360, 80)
+            tb7 = tshape.Table
+            tb7.Cell(1, 1).Merge(tb7.Cell(1, 2))
+            for (r_, c_), t_ in {(1, 1): "병합 머리", (1, 3): "셋", (2, 1): "가", (2, 2): "나", (2, 3): "다"}.items():
+                tb7.Cell(r_, c_).Shape.TextFrame.TextRange.Text = t_
+            for what, do in (("글 있는 도형", lambda: box.Copy()), ("글 없는 도형", lambda: bare.Copy()), ("도형 안 글만", lambda: box.TextFrame.TextRange.Copy()), ("병합 표", lambda: tshape.Copy())):
+                office_copy(do, "Art::GVML ClipFormat" if what != "도형 안 글만" else "HTML Format")
+                info(f"PowerPoint {what} 복사 = 클립보드 형식", ", ".join(clip_formats()))
+            # 글 있는 도형 → 페이지 본문 · 시트 = 떠 있는 도형(글 포함) - F3 pptAsk(PowerPoint 글 + 그림이면 묻는다)
+            office_copy(lambda: box.Copy(), "Art::GVML ClipFormat")
+            page_open(env, "zlivep7a", [{"id": "b01", "type": "p", "runs": [{"t": "앞"}]}, {"id": "b02", "type": "p", "runs": [{"t": "뒤"}]}])
+            r = env.paste("document.activeElement", PAGE_PRE + "await esc(); await caretIn('b02', 0);")
+            d = page_dump(env)
+            objs = [o for o in d["objects"] if "글있는도형" in sq(" ".join(block_texts(o)))]
+            info("글 있는 도형 → 페이지", f"호출 {[(c['k'], (c['res'] or {}).get('ok')) for c in r['calls']]} · 개체 {[(o.get('type'), o.get('shape')) for o in d['objects']]} · 본문 글 {[sq(' '.join(block_texts(b)))[:20] for b in d['blocks']]} · 알림 '{d['toast'][:80]}'")
+            check("글 있는 PowerPoint 도형 → 페이지 = 떠 있는 도형(글 포함 · 본문 글 아님 - F3)", len(objs) == 1 and objs[0].get("type") == "shape" and not any("글있는도형" in sq(" ".join(block_texts(b))) for b in d["blocks"]), [(o.get("type"), block_texts(o)) for o in d["objects"]])
+            sheet_open(env, "zlivep7b")
+            r = sheet_paste(env, 1, 1)
+            dr = env.cdp.ev(SHEET_PRE + "return { drawings: sh().drawings || [], cells: sh().cells || {} };")
+            info("글 있는 도형 → 시트", f"호출 {[(c['k'], (c['res'] or {}).get('ok')) for c in r['calls']]} · 개체 {[(x.get('type'), x.get('shape'), x.get('text')) for x in dr['drawings']]} · 칸 {list(dr['cells'])[:6]}")
+            check("글 있는 PowerPoint 도형 → 시트 = 도형 개체(글 포함 · 칸 글 아님 - F3)", any("글있는도형" in sq(str(x.get("text") or "")) for x in dr["drawings"]) and not any("글있는도형" in sq(str(v.get("v") if isinstance(v, dict) else v)) for v in dr["cells"].values()), dr)
+            # 병합 표 → 페이지 본문 = 표 블록 colspan 2 · 시트 = 병합 유지(F1)
+            office_copy(lambda: tshape.Copy(), "Art::GVML ClipFormat")
+            page_open(env, "zlivep7c", [{"id": "b01", "type": "p", "runs": [{"t": "앞"}]}, {"id": "b02", "type": "p", "runs": [{"t": "뒤"}]}])
+            r = env.paste("document.activeElement", PAGE_PRE + "await esc(); await caretIn('b02', 0);")
+            d = page_dump(env)
+            tbs = [b for b in d["blocks"] if b.get("type") == "table"]
+            c0 = ((tbs[0].get("rows") or [{}])[0].get("cells") or [{}])[0] if tbs else {}
+            info("병합 표 → 페이지", f"블록 {[b.get('type') for b in d['blocks']]} · 개체 {len(d['objects'])} · 알림 '{d['toast'][:80]}'")
+            check("PowerPoint 병합 표 → 페이지 = 표 블록 · 첫 칸 colspan 2 · 칸 글", len(tbs) == 1 and c0.get("colspan") == 2 and "병합머리" in sq(" ".join(t for x in c0.get("blocks") or [] for t in block_texts(x))), tbs[:1] or d["blocks"])
+            sheet_open(env, "zlivep7d")
+            r = sheet_paste(env, 0, 0)
+            sd = sheet_dump(env)
+            info("병합 표 → 시트", f"칸 {sorted(sd['cells'])[:8]} · 병합 {sd['merges']} · 알림 '{sd['toast'][:80]}'")
+            check("PowerPoint 병합 표 → 시트 = A1 '병합 머리' · 병합 A1:B1 유지", sq(cell_of(sd, "A1").get("v")) == "병합머리" and any(str(m).upper().startswith("A1:B1") for m in sd["merges"]), {"A1": cell_of(sd, "A1"), "merges": sd["merges"]})
+        finally:
+            pres7.Saved = True
+            pres7.Close()
     finally:
         if started:
             try:
@@ -1455,6 +1502,37 @@ def case_word(env, a):
             info(f"{how} → Word", f"표 {d6.Tables.Count} · 칸 {[(x['t'], x['bg'], x['bold'], x['color'], x['align'], x['sa'], round(x['w'], 1), x['tls'], x['bc'], x['blw']) for x in cells]}")
             for name, ok, dump in pgtable_word_checks(cells):
                 check(f"{how} → Word · {name}", ok, dump)
+
+        # ---- W7 Word → 슬라이드: 글 · 표 · 글 = 요소가 차례로(F2) · 글 상자 = 도형 길(F3 VML 판정) (0.25.216)
+        group("Word → 슬라이드")
+        d7 = own.Documents.Add()
+        d7.Content.Text = "표 앞 글\r표 자리\r표 뒤 글\r"
+        t7 = d7.Tables.Add(d7.Paragraphs(2).Range, 2, 2)
+        t7.Borders.Enable = True
+        for (r_, c_), t_ in {(1, 1): "ㄱ", (1, 2): "ㄴ", (2, 1): "ㄷ", (2, 2): "ㄹ"}.items():
+            t7.Cell(r_, c_).Range.Text = t_
+        office_copy(lambda: d7.Content.Copy())
+        slide_open(env, "zlivew7a", [])
+        r = env.paste("document.body", SLIDE_PRE + "await esc();")
+        d = slide_dump(env)
+        seq = [(e.get("type"), sq(str(e.get("text") or ""))[:12]) for e in sorted(d["els"], key=lambda e: (e.get("y") or 0))]
+        info("글 · 표 · 글 → 슬라이드", f"클립 {r['n']:02d} · 호출 {[(c['k'], (c['res'] or {}).get('ok')) for c in r['calls']]} · 요소(위→아래) {seq} · 알림 '{d['toast'][:100]}'")
+        kinds = [k for k, _t in seq]
+        check("Word 글 · 표 · 글 → 슬라이드 요소 3개가 위에서 아래로 글 · 표 · 글(F2 · 글이 버려지지 않음)", len(seq) == 3 and kinds[1] in ("table-obj", "table") and "표앞글" in seq[0][1] and "표뒤글" in seq[2][1], seq)
+        check("붙여넣기에서 PowerPoint 도형 길(/api/clip-paste)을 묻지 않음(Word 표 든 글 - F3)", not any(c["k"] == "clip-paste" for c in r["calls"]), r["calls"])
+        d8 = own.Documents.Add()
+        d8.Content.Text = "글 상자 옆 글\r"
+        tbx = d8.Shapes.AddTextbox(1, 100, 100, 200, 60)
+        tbx.TextFrame.TextRange.Text = "워드 글 상자"
+        office_copy(lambda: tbx.Select() or own.Selection.Copy())
+        c8 = clip_read()
+        h8 = c8["h"] or ""
+        info("Word 글 상자 복사 = 형식 · HTML 의 VML", f"형식 {c8['fmts']} · v:textbox {'<v:textbox' in h8} · v:shape {'<v:shape' in h8} · HTML {len(h8)}자 · 앞 {h8[h8.find('<v:'):h8.find('<v:') + 200] if '<v:' in h8 else '(VML 없음)'}")
+        slide_open(env, "zlivew7b", [])
+        r = env.paste("document.body", SLIDE_PRE + "await esc();")
+        d = slide_dump(env)
+        info("Word 글 상자 → 슬라이드", f"호출 {[(c['k'], (c['res'] or {}).get('ok'), (c['res'] or {}).get('reason')) for c in r['calls']]} · 요소 {[(e.get('type'), str(e.get('text') or '')[:12]) for e in d['els']]} · 알림 '{d['toast'][:100]}'")
+        check("Word 글 상자 → 슬라이드에 '워드 글 상자' 글이 들어감(도형 또는 글 상자 · 그림 한 장 아님)", any("워드글상자" in sq(str(e.get("text") or "")) for e in d["els"]), [(e.get("type"), e.get("text")) for e in d["els"]])
 
         # ---- W5 준 파일(열려 있는 문서) 통째로 → 페이지 → Word 왕복
         if not a.docx:
