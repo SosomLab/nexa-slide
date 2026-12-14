@@ -716,4 +716,8 @@
     [/^그림 (\d+)개를 (\S+) 에 넣었습니다 - 끌어 옮기기 · 모서리로 크기 · Delete 로 지우기$/, "Inserted $1 picture(s) at $2 - drag to move · corners to resize · Delete to remove"],
     [/^PowerPoint 도형을 붙였습니다 - 바꾸지 못한 것: (.+)$/, "Pasted the PowerPoint shapes - could not convert: $1"],
   );
+  // 클립보드 누락 2차(PG-180 · F23)
+  Object.assign(en.dict, {
+    "글 편집 중에는 그림을 넣을 수 없습니다 - 편집을 끝낸 뒤(Esc) 붙이세요": "Pictures cannot be inserted while editing text - finish editing (Esc), then paste",
+  });
 })();

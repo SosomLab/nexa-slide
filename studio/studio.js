@@ -2953,6 +2953,9 @@
     st.addEventListener("drop", (e) => { st.classList.remove("dropping"); if (!e.dataTransfer.files.length) return; e.preventDefault(); e.stopPropagation(); addImageFiles(e.dataTransfer.files, toSlide(e)); });
     document.addEventListener("paste", (e) => {
       const t = e.target, tag = (t && t.tagName) || "";
+      // 글 상자 · 표 칸 편집 중에 그림만 붙이면(글 없음) 편집기는 글만 받아 아무 일도 없었다 - 조용히 넘기지 않고 까닭을 알린다(PG-180). 글이 함께 있으면 전처럼 글을 붙인다
+      if (S.editing && t && t.isContentEditable && S.editing.ed && S.editing.ed.contains(t) && e.clipboardData && !e.clipboardData.getData("text/plain")
+        && [...(e.clipboardData.items || [])].some((it) => it.kind === "file" && /^image\//.test(it.type || ""))) { toast("글 편집 중에는 그림을 넣을 수 없습니다 - 편집을 끝낸 뒤(Esc) 붙이세요", 4000); return; }
       if (tag === "INPUT" || tag === "TEXTAREA" || (t && t.isContentEditable) || (t && t.closest && t.closest("#memo, #tab-reqs, .popover, .modal-back"))) return;  // 글 입력·메모·요청 양식은 제 처리기가 맡는다
       const dt = e.clipboardData; if (!dt || e.defaultPrevented) return;
       if (S.mode !== "edit" || S.editing || $("#present").classList.contains("show") || $("#addDlg").classList.contains("show") || (window.NexaKeys && NexaKeys.isOpen())) return;  // 발표 화면 · 대화 상자 · 도움말이 떠 있을 때는 받지 않는다(개체 키와 같은 기준)
