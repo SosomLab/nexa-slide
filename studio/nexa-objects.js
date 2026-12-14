@@ -348,6 +348,7 @@
     // 화면이 주는 것: o.kind(slide | page | sheet) · o.copy(ids) → 사본 · o.paste · o.portable(ids) → 공용 모형 · o.text(ids) → 글 · o.pasteForeign · o.pasteText · o.api(다른 작업 공간의 그림 올리기)
     //   · o.png(ids) → Promise<Blob | null>(화면 렌더를 찍은 그림 - 없으면 공용 모형을 canvas 에 그린다) · o.pasteAs(mode, data)(Ctrl+Alt+V 골라 붙여넣기 - 밖에서 온 표 · 그림 · 글) · o.pasteFace(true 면 고르기에 '원본 글꼴 유지' - mode = face · 슬라이드만)
     //   · o.native(cl, alive)(브라우저가 못 올리는 형식을 화면이 더한다 - 슬라이드의 요소 → PowerPoint 고유 형식 · 쓰기가 끝날 때마다 불린다)
+    //   · o.assets(사본)(원본 안의 그림 주소 자리 · 다른 덱 연결 → NexaClip.moveIn 꼴) - 있으면 다른 작업 공간에서 복사한 같은 종류도 원본 그대로(o.paste) 붙인다(F5). 없으면 공용 모형으로(전과 같다)
     const C = () => root.NexaClip || null;
     const okFor = (e, cmd) => !(o.editing && o.editing(e)) && (o.keys ? !!o.keys(e, { cmd }) : !(e.target && e.target.closest && e.target.closest("input, select, textarea, [contenteditable=true], .dlg, .nd-box")));
     let shiftAt = 0;   // 마지막으로 Ctrl+Shift+V 를 누른 때 - paste 이벤트에는 Shift 가 실리지 않아 keydown 에서 기억한다
@@ -372,9 +373,21 @@
       const mine = !!(CLIP && CLIP.id === rec.id), n = mine ? ++CLIP.n : (seen[rec.id] = (seen[rec.id] || 0) + 1), c = C();
       const here = mine || !c || rec.ws === c.WS();
       let made = [];
+      const same = rec.kind === (o.kind || ""), data = mine ? CLIP.data : rec.data;
+      // 다른 작업 공간의 원본에 그림이 없는가(화면의 o.assets 로 본다) - 칸 일부 복사는 그림이 없을 때만 그대로 받는다(F5)
+      const noPics = () => { try { const a = o.assets ? o.assets(JSON.parse(JSON.stringify(data))) : null; return !!a && !(a.pics || []).length && !(a.links || []).length; } catch (e) { return false; } };
       // 일부 복사(표 칸)를 받을 자리(고른 칸)가 있으면 그 자리에 - 화면이 받았으면(true) 새 개체로 붙이지 않는다
-      if (rec.part && o.pastePart && rec.kind === (o.kind || "") && here && o.pastePart(mine ? CLIP.data : rec.data, rec)) return [];
-      if (rec.kind === (o.kind || "") && here && o.paste) made = o.paste(mine ? CLIP.data : rec.data, n) || [];
+      if (rec.part && o.pastePart && same && data != null && (here || noPics()) && o.pastePart(data, rec)) return [];
+      if (same && here && o.paste) made = o.paste(data, n) || [];
+      else if (same && o.paste && o.assets && data != null && c && c.moveIn) {
+        // 다른 작업 공간의 같은 종류 화면(F5) - 원본 그대로 붙인다: 그림은 이 작업 공간으로 옮기고(못 가져온 그림의 개체만 뺀다) · 다른 덱 연결(시트 연결)은 끊고 값만
+        c.moveIn(data, rec, o.assets, o.api).then((r) => {
+          const m = r.data && r.data.length ? o.paste(r.data, n) || [] : []; if (m.length) select(m);
+          const say = [...(r.lost ? [`그림 ${r.lost}개는 가져오지 못했습니다`] : []), ...(r.cut ? [`시트 연결 ${r.cut}개는 끊고 값만 붙였습니다`] : [])];
+          if (say.length && o.toast) o.toast(say.join(" · "), 4000);
+        });
+        return [];
+      }
       else if (o.pasteForeign && rec.portable && rec.portable.length) {
         if (!here && c && o.api) {  // 다른 작업 공간 - 그림을 이 작업 공간에 올린 뒤 붙인다
           c.localize(c.clean ? c.clean(rec.portable) : rec.portable, rec, o.api).then((r) => { const m = o.pasteForeign(r.list, n, rec) || []; if (m.length) select(m); if (r.lost && o.toast) o.toast(`그림 ${r.lost}개는 가져오지 못했습니다`, 4000); });

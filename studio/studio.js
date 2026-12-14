@@ -2478,6 +2478,19 @@
     if (x.type === "image") return String(x.alt || "");
     return x.text ? Render.plain(String(x.text)) : "";
   }
+  /** 다른 작업 공간에서 복사한 요소(사본)의 그림 주소 자리 · 다른 덱 연결(NexaClip.moveIn 꼴 - F5). 묶음 안까지 본다.
+   *  그림 = image 요소의 src(못 가져오면 그 요소만 뺀다) · 연결 = 시트 연결 link 객체({ deck, tab, range, as } - 값은 남긴다). 글 링크(https://… · #s07)는 그대로 */
+  function elAssets(list) {
+    const pics = [], links = [];
+    const walk = (x, arr) => {
+      if (!x || typeof x !== "object") return;
+      if (x.type === "group" && Array.isArray(x.children)) for (const c of x.children) walk(c, x.children);
+      if (x.type === "image" && x.src) pics.push({ src: x.src, set: (v) => { x.src = v; }, drop: () => { const i = arr.indexOf(x); if (i >= 0) arr.splice(i, 1); } });
+      if (x.link && typeof x.link === "object") links.push({ cut: () => { delete x.link; } });
+    };
+    for (const x of list || []) walk(x, list);
+    return { pics, links };
+  }
   /** 요소들 → 공용 모형(px · 색은 #RRGGBB · 자리는 묶음 상자 기준). 묶음은 풀고(자식은 묶음 상자 기준 좌표) · 바꿀 수 없는 종류(차트 · 아이콘 · 도형 25종 …)는 other */
   function elPortable(els) {
     // 색 → #RRGGBB | null - 토큰은 풀고 · 반투명(#RRGGBBAA)은 색만 · 그라데이션은 첫 색 · 모르는 값은 null(Render.color 는 모르는 값을 검정으로 돌려준다)
@@ -2567,7 +2580,7 @@
   /** 다른 화면(페이지 · 시트)에서 복사한 개체(공용 모형)를 이 슬라이드에 - 슬라이드 가운데에(크면 줄여서) · 거듭 붙이면 16px 씩 어긋나게 → 새 id 들 */
   function addPortable(list, n) {
     const s = slide(); if (!s || !list || !list.length) return [];
-    const use = list.filter((it) => it.kind !== "other"), skipped = list.length - use.length;
+    const use = list.filter((it) => it.kind !== "other"), skipped = list.length - use.length, kinds = [...new Set(list.filter((it) => it.kind === "other").map((it) => it.label).filter(Boolean))].join(", ");
     if (!use.length) { toast("슬라이드에 붙일 수 없는 종류의 개체입니다", 3500); return []; }
     const b = NexaClip.bounds(use), k = NexaClip.fit(use, SW - 160, SH - 120), d = 16 * Math.max(0, n - 1), part = S.deck.part || "day1";
     const ox = Math.round((SW - b.w * k) / 2 / GRID) * GRID + d, oy = Math.round((SH - b.h * k) / 2 / GRID) * GRID + d;
@@ -2592,7 +2605,7 @@
       el.id = newElId(s); s.elements.push(el); ids.push(el.id);
     }
     S.sel = ids[0]; S.multi = ids.slice(1); S.multiSlide = s.id; afterChange();
-    toast(skipped ? `개체 ${ids.length}개를 붙였습니다 - ${skipped}개는 슬라이드에 없는 종류라 뺐습니다` : `개체 ${ids.length}개를 붙였습니다`, skipped ? 4000 : 2000);
+    toast(skipped ? `개체 ${ids.length}개를 붙였습니다 - ${skipped}개는 화면 사이에 옮길 수 없는 종류${kinds ? `(${kinds})` : ""}라 뺐습니다` : `개체 ${ids.length}개를 붙였습니다`, skipped ? 4000 : 2000);  // 차트 · 아이콘처럼 공용 모형에 없는 종류(슬라이드에도 있는 종류일 수 있다 - 전 문구가 틀렸다 F5)
     return ids;
   }
   /** 서식까지 읽은 표(NexaClip.htmlTable - PowerPoint · Excel · Word · 웹에서 복사한 표) → 새 표 객체(table-obj) → 새 id.
@@ -2683,9 +2696,9 @@
         let src = null, nw = 0, nh = 0;
         if (plan && plan.src) { src = plan.src; [nw, nh] = await imageSize(`${BASE}/${src}`); }
         else if (plan && plan.url) {
-          const blob = await (await fetch(plan.url)).blob(), name = /^data:/i.test(p.src) ? "image.png" : String(p.src || "").split(/[?#]/)[0].split("/").filter(Boolean).pop() || "image.png";  // image.png = 올릴 때 시각 이름(NexaImage.nameOf)
-          const up = /^image\//.test(blob.type || "") ? await NexaImage.upload(api, new File([blob], name, { type: blob.type })) : null;
-          if (up && up.ok) { src = up.src; nw = up.nw; nh = up.nh; }
+          const name = /^data:/i.test(p.src) ? "image.png" : String(p.src || "").split(/[?#]/)[0].split("/").filter(Boolean).pop() || "image.png";  // image.png = 올릴 때 시각 이름(NexaImage.nameOf)
+          const up = await NexaClip.fetchPic(plan.url, name, api, { image: true });  // 받아서 올리기 = 공용(localize · 다른 작업 공간 붙여넣기와 같은 함수 - F5)
+          if (up) { src = up.src; nw = up.nw; nh = up.nh; }
         }
         if (!src) { lost++; continue; }
         const want = p.w > 0 ? Math.round((p.w * 96) / 25.4) : nw || 320, ratio = nw > 0 && nh > 0 ? nh / nw : p.w > 0 && p.h > 0 ? p.h / p.w : 0.625;
@@ -3802,6 +3815,7 @@
         copy: (ids) => { const list = ids.map((id) => elById(id)).filter(Boolean).map(clone); toast(`요소 ${list.length}개 복사`); return list; },  // elById(id, 장) - map 의 둘째 인자(색인)가 장으로 넘어가지 않게 감싼다
         paste: (data, n) => dupEl(data, 16 * n) || [],
         // 화면 사이 붙여넣기 · 글로 붙여넣기(nexa-clip.js) - 글 = 요소의 글 · 공용 모형 = 페이지 · 시트가 받는 꼴 · 다른 화면에서 온 것은 가운데에 놓는다
+        assets: (data) => elAssets(data),  // 다른 작업 공간의 슬라이드에서 복사한 것도 원본 그대로(F5 - 그림은 옮기고 시트 연결은 끊는다)
         kind: "slide", api, text: (ids) => ids.map((id) => elPlain(elById(id))).filter(Boolean).join("\n"),
         portable: (ids) => elPortable(ids.map((id) => elById(id)).filter(Boolean)),
         pasteForeign: (list, n) => addPortable(list, n), pasteText: (text) => (cellEl() ? (cellsPaste(text), []) : addTextEl(text)), png: (ids) => elPng(ids),

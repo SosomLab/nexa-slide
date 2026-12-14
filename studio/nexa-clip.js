@@ -136,12 +136,40 @@
     for (const it of list || []) {
       if (it.kind !== "image") { out.push(it); continue; }
       try {
-        const blob = await (await root.fetch(it.url)).blob(), name = String(it.src || "image.png").split("/").pop();
-        const r = await root.NexaImage.upload(api, new root.File([blob], name, { type: blob.type || "image/png" }));
-        if (r && r.ok) out.push({ ...it, src: r.src }); else lost++;
+        const r = await fetchPic(it.url, String(it.src || "image.png").split("/").pop(), api);
+        if (r) out.push({ ...it, src: r.src }); else lost++;
       } catch (e) { lost++; }
     }
     return { list: out, lost };
+  }
+  /** 그림 주소(url)를 받아 이 작업 공간에 올린다 → NexaImage.upload 결과({ ok, src, nw, nh }) | null(올리지 못함). 받기가 실패하면 던진다(부르는 쪽이 잃은 그림으로 센다).
+   *  opt.image = 받은 것이 그림(image/*)일 때만 올린다. localize · 섞인 HTML 의 그림(studio pasteHtmlParts) · 다른 작업 공간의 같은 종류 붙여넣기(moveIn)가 같이 쓴다(F5) */
+  async function fetchPic(url, name, api, opt) {
+    if (!url || !root.NexaImage) return null;
+    const blob = await (await root.fetch(url)).blob();
+    if (opt && opt.image && !/^image\//.test(blob.type || "")) return null;
+    const r = await root.NexaImage.upload(api, new root.File([blob], name || "image.png", { type: blob.type || "image/png" }));
+    return r && r.ok ? r : null;
+  }
+  /** 그림 주소 → 올릴 때의 파일 이름(data: · 이름 없음 = image.png - 올릴 때 시각 이름) */
+  const picName = (s) => (/^data:/i.test(String(s || "")) ? "image.png" : String(s || "").split(/[?#]/)[0].split("/").filter(Boolean).pop() || "image.png");
+  /** 다른 작업 공간에서 복사한 같은 종류의 원본(rec.data)을 이 작업 공간에서 쓸 수 있게 한다(F5) - 사본을 만들고 그 안의 그림을 이 작업 공간으로 옮기고 다른 덱 연결을 끊는다.
+   *  assets(사본) = 화면이 '그림 주소 자리'를 알려 준다 → { pics: [{ src, set(새 경로), drop() }], links: [{ cut() }] } (drop = 그 그림을 가진 개체를 뺀다 · cut = 연결만 지우고 값은 남긴다).
+   *  주소 판단 = picPlan(복사한 작업 공간 뿌리 → 여기) · 같은 주소는 한 번만 받는다 → Promise<{ data, lost(못 가져온 그림 수), cut(끊은 연결 수) }> */
+  async function moveIn(data, rec, assets, api) {
+    const out = JSON.parse(JSON.stringify(data == null ? [] : data)), a = (assets && assets(out)) || {}, from = baseUrl(rec && rec.ws), here = baseUrl(WS()), got = {};
+    let lost = 0, cut = 0;
+    for (const p of a.pics || []) {
+      const s = String(p.src || "");
+      if (!(s in got)) got[s] = (async () => {
+        const plan = picPlan(s, from, here); if (!plan) return null; if (plan.src) return plan.src;
+        try { const r = await fetchPic(plan.url, picName(s), api, { image: true }); return r ? r.src : null; } catch (e) { return null; }
+      })();
+      const v = await got[s];
+      if (v) p.set(v); else { p.drop(); lost++; }
+    }
+    for (const l of a.links || []) { l.cut(); cut++; }
+    return { data: out, lost, cut };
   }
 
   // ---------------------------------------------------------------- 그림(PNG)으로도 올리기
@@ -927,5 +955,5 @@
   }
   /** 셀 · 칸 범위 복사의 HTML 에 표식을 넣는다(서버가 이 PC 의 복사인지 보는 표식 - 개체 복사의 data-nexa-clip 과 같다) → { html, id } */
   function markHtml(html) { const id = newId(); return { id, html: /<table/i.test(html) ? html.replace(/<table/i, `<table data-nexa-clip="${id}"`) : `<div data-nexa-clip="${id}"></div>` + html }; }
-  root.NexaClip = { slideEls, tableObj, portableOf, unmark, nativeSend, pptPaste, pptAsk, onNotice, notice, bump, baseUrl, appOf, textOverPic, htmlParts, htmlTables, picPlan, picPng, markEsc, slideText, htmlSlideText, richTable, markHtml, r1c1ToA1, xlFormulas, a1ToR1C1, xlsXml, xlsSend, xlsFontKeeps, xlHtmlFormula, KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, nativeOn, draw, cropPng, wrap, writeWithPng, asText, htmlGrid, htmlTable, faceOf, faceMost, tsvGrid, readAll, choose, special, idOf, clean, cssColor, cssPx, cssDecl, tableHtml, famCss };
+  root.NexaClip = { fetchPic, moveIn, slideEls, tableObj, portableOf, unmark, nativeSend, pptPaste, pptAsk, onNotice, notice, bump, baseUrl, appOf, textOverPic, htmlParts, htmlTables, picPlan, picPng, markEsc, slideText, htmlSlideText, richTable, markHtml, r1c1ToA1, xlFormulas, a1ToR1C1, xlsXml, xlsSend, xlsFontKeeps, xlHtmlFormula, KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, nativeOn, draw, cropPng, wrap, writeWithPng, asText, htmlGrid, htmlTable, faceOf, faceMost, tsvGrid, readAll, choose, special, idOf, clean, cssColor, cssPx, cssDecl, tableHtml, famCss };
 })(typeof window !== "undefined" ? window : globalThis);

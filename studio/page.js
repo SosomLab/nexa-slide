@@ -2077,6 +2077,16 @@
   const SHAPE_GROUPS = NexaShape.kindGroups("page");
   // ---- 개체 클립보드의 공용 모형(nexa-clip.js) - 페이지 개체 ↔ 다른 화면(슬라이드 · 시트)
   const objPlain = (o) => (Array.isArray(o.blocks) ? o.blocks.map((b) => (b.runs || []).map((r) => r.t || "").join("")).join("\n") : o.type === "image" ? o.alt || "" : "");
+  /** 다른 작업 공간에서 복사한 개체(사본)의 그림 주소 자리(NexaClip.moveIn 꼴 - F5) - 그림 개체의 src(못 가져오면 그 개체만 뺀다) · 글 상자 글 속 그림(못 가져오면 그 그림만 뺀다) */
+  function objAssets(list) {
+    const pics = [];
+    for (const o of list || []) {
+      if (!o || typeof o !== "object") continue;
+      if (o.type === "image" && o.src) pics.push({ src: o.src, set: (v) => { o.src = v; }, drop: () => { const i = list.indexOf(o); if (i >= 0) list.splice(i, 1); } });
+      if (Array.isArray(o.blocks)) for (const s of NexaRich.imageSrcs(o.blocks)) pics.push({ src: s, set: (v) => { NexaRich.mapImages(o.blocks, (x) => (x === s ? v : x)); }, drop: () => { NexaRich.mapImages(o.blocks, (x) => (x === s ? null : x)); } });
+    }
+    return { pics, links: [] };
+  }
   /** 개체들 → 공용 모형(px · 자리는 화면에 놓인 대로 재어 묶음 상자 기준 - 개체마다 기준(쪽 · 문단)이 달라 좌표로는 못 견준다). 괄호 도형은 other */
   function objPortable(ids) {
     const k = (geo ? geo.mm : 3.78) * edScale(), MM = 96 / 25.4, out = [], col = (c) => { const v = typeof c === "string" && c ? ctx.color(c) : null; return v && /^#[0-9a-f]{6}/i.test(v) ? v.slice(0, 7) : null; };  // 색은 #RRGGBB 만 넘긴다(못 푼 토큰은 뺌)
@@ -2321,6 +2331,7 @@
       editing: (e) => !!(e.target && e.target.closest && e.target.closest(".pg-obj-body")),  // 개체 안의 글을 고치는 중 - 붙여넣기는 그 글에(개체로 붙이지 않는다)
       kind: "page", api, text: (ids) => ids.map((id) => objPlain(objAt(id) || {})).filter(Boolean).join("\n"),
       portable: (ids) => objPortable(ids), pasteForeign: (list, n) => pastePortable(list, n),
+      assets: (data) => objAssets(data),  // 다른 작업 공간의 페이지에서 복사한 개체도 원본 그대로(F5 - 그림은 이 작업 공간으로 옮긴다)
       native: (cl, alive) => { if (window.NexaClip && NexaClip.nativeSend && cl && cl.portable) NexaClip.nativeSend({ base: BASE, deck: S.id, els: NexaClip.slideEls(cl.portable), marker: cl.id, alive }); },  // PowerPoint 형식 덧붙이기(슬라이드와 같은 공용 길 - nexa-clip.js)
       // 골라 붙여넣기(Ctrl+Alt+V) - 자리는 Ctrl+V 와 같게(F9): 그림 = 커서 자리에 그림(본문 · 표 칸 · 글 상자) · 글 = 커서 자리에 글 ·
       // 표 = 표 칸 안이면 그 칸부터 글 격자(pasteGrid - 표 속 표는 만들지 않는다) · 본문이면 커서 문단 뒤에 새 표 · 글 상자 안이면 항목을 끄고 까닭(글 상자에는 표를 넣을 수 없다)

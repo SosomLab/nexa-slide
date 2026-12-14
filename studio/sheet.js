@@ -988,6 +988,12 @@
   const drawWord = (ids) => { const ks = new Set(ids.map((id) => ((drawOf(id) || {}).type === "shape" ? "도형" : "그림"))); return ks.size > 1 ? "그림·도형" : [...ks][0] || "그림"; };
   const drawIdx = (sh) => (sh.drawings || []).map((d, i) => [drawId(d, i), i]);
   // ---- 개체 클립보드의 공용 모형(nexa-clip.js) - 시트 그림 · 도형 ↔ 다른 화면(슬라이드 · 페이지)
+  /** 다른 작업 공간에서 복사한 그림 · 도형(사본 [{ id, d }])의 그림 주소 자리(NexaClip.moveIn 꼴 - F5) - 그림의 src(못 가져오면 그 그림만 뺀다) */
+  function drawAssets(list) {
+    const pics = [];
+    for (const it of list || []) { const d = it && it.d; if (d && d.type !== "shape" && d.src) pics.push({ src: d.src, set: (v) => { d.src = v; }, drop: () => { const i = list.indexOf(it); if (i >= 0) list.splice(i, 1); } }); }
+    return { pics, links: [] };
+  }
   /** 그림 · 도형 → 공용 모형(px · 자리는 묶음 상자 기준) */
   function drawPortable(ids) {
     const out = [], absUrl = (src) => { try { return new URL(assetUrl(src), location.href).href; } catch (e) { return ""; } };
@@ -1117,6 +1123,7 @@
       // 화면 사이 붙여넣기(nexa-clip.js) - 글 = 도형 안의 글 · 공용 모형 = 슬라이드 · 페이지가 받는 꼴 · 다른 화면에서 온 것은 지금 칸에(표는 셀로)
       kind: "sheet", api, text: (ids) => ids.map((id) => { const d = drawOf(id) || {}; return d.type === "shape" ? d.text || "" : d.alt || ""; }).filter(Boolean).join("\n"),
       portable: (ids) => drawPortable(ids), pasteForeign: (list, n) => pastePortable(list, n),
+      assets: (data) => drawAssets(data),  // 다른 작업 공간의 시트에서 복사한 그림 · 도형도 원본 그대로(F5 - 그림은 이 작업 공간으로 옮긴다)
       native: (cl, alive) => { if (window.NexaClip && NexaClip.nativeSend && cl && cl.portable) NexaClip.nativeSend({ base: BASE, deck: S.id, els: NexaClip.slideEls(cl.portable), marker: cl.id, alive }); },  // PowerPoint 형식 덧붙이기(슬라이드와 같은 공용 길 - nexa-clip.js)
       // 골라 붙여넣기(Ctrl+Alt+V) - 그림 = 지금 칸에 그림 · 글 = 값만 · 표 = 셀(값 + 서식)
       pasteAs: (mode, d) => {

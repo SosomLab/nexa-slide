@@ -226,7 +226,78 @@ function faceSpecial() {
     delete global.DOMParser; delete global.document;
   });
 }
-C.localize(list, { ws: "/w/ws1-abc" }, null).then((r) => { t("같은 작업 공간 = 그림 그대로", r.list === list && r.lost === 0); return faceSpecial(); }).then(part2);
+/** F5(다른 작업 공간의 같은 종류 - 원본 그대로 · 그림 옮기기 · 시트 연결 끊기) - 가짜 fetch · NexaImage 로 */
+function f5f6() {
+  // ---- F5 그림 옮기기 · 시트 연결 끊기(moveIn) - 가짜 fetch · NexaImage
+  const keepLoc = global.location, keepFetch = global.fetch, keepFile = global.File, fetched = [];
+  global.location = { pathname: "/w/ws1-abc/studio/index.html", href: "http://h:1/w/ws1-abc/studio/index.html" };
+  global.fetch = async (url) => { fetched.push(url); if (/gone/.test(url)) throw new Error("404"); return { blob: async () => ({ type: /html/.test(url) ? "text/html" : "image/png" }) }; };
+  global.File = function (parts, name, opt) { this.name = name; this.type = opt && opt.type; };
+  global.NexaImage = { upload: async (api, f) => ({ ok: true, src: "assets/images/up-" + f.name, nw: 10, nh: 10 }) };
+  const slideAssets = (list) => {  // studio.js elAssets 와 같은 꼴(시험용 사본)
+    const pics = [], links = [];
+    const walk = (x, arr) => {
+      if (x.type === "group") for (const c of x.children) walk(c, x.children);
+      if (x.type === "image" && x.src) pics.push({ src: x.src, set: (v) => { x.src = v; }, drop: () => { const i = arr.indexOf(x); if (i >= 0) arr.splice(i, 1); } });
+      if (x.link && typeof x.link === "object") links.push({ cut: () => { delete x.link; } });
+    };
+    for (const x of list) walk(x, list);
+    return { pics, links };
+  };
+  const src = [
+    { id: "e1", type: "image", src: "assets/a.png" }, { id: "e2", type: "image", src: "assets/a.png" },
+    { id: "g", type: "group", x: 0, y: 0, w: 10, h: 10, children: [{ id: "g1", type: "image", src: "assets/gone.png" }, { id: "g2", type: "rect" }] },
+    { id: "c", type: "chart", link: { deck: "d1", tab: "T", range: "A1:B2", as: "chart" }, categories: ["가"], series: [{ name: "s", data: [1] }] },
+    { id: "t", type: "text", text: "x", link: "#s07" }, { id: "h", type: "image", src: "http://h:1/w/ws1-abc/assets/here.png" },
+  ];
+  const plan = C.picPlan("assets/a.png", C.baseUrl("/w/other"), C.baseUrl("/w/ws1-abc"));
+  t("F5 picPlan - 다른 작업 공간 뿌리 → 그 작업 공간 주소로 받기", plan && plan.url === "http://h:1/w/other/assets/a.png", plan);
+  return C.fetchPic("http://x/page.html", "p.html", null, { image: true }).then((r0) => {
+    t("F5 fetchPic - opt.image 면 그림이 아닌 것은 올리지 않음(null)", r0 === null, r0);
+    return C.moveIn(src, { ws: "/w/other" }, slideAssets, null);
+  }).then((r) => {
+    const by = (id) => r.data.find((x) => x.id === id) || {};
+    t("F5 moveIn - 다른 작업 공간 그림을 받아 올림 · 같은 주소는 한 번만 받음", by("e1").src === "assets/images/up-a.png" && by("e2").src === "assets/images/up-a.png" && fetched.filter((u) => /\/a\.png$/.test(u)).length === 1 && fetched.includes("http://h:1/w/other/assets/a.png"), [r.data, fetched]);
+    t("F5 moveIn - 여기 작업 공간 주소의 그림은 경로로(받지 않음)", by("h").src === "assets/here.png" && !fetched.some((u) => /here/.test(u)), by("h"));
+    t("F5 moveIn - 못 가져온 그림은 그 개체만 뺌(묶음 안 자식) · 개수", r.lost === 1 && by("g").children.length === 1 && by("g").children[0].id === "g2", [r.lost, by("g")]);
+    t("F5 moveIn - 시트 연결은 끊고 값은 남김 · 글 링크(#s07)는 그대로", r.cut === 1 && !("link" in by("c")) && by("c").categories[0] === "가" && by("c").series[0].data[0] === 1 && by("t").link === "#s07", [by("c"), by("t")]);
+    t("F5 moveIn - 원본(보관한 사본)은 건드리지 않음", src[0].src === "assets/a.png" && src[2].children.length === 2 && !!src[3].link, src);
+    // 공용 배선(pasteRec) - 같은 종류 · 다른 작업 공간 · 원본 있음 → o.assets 로 옮긴 뒤 o.paste
+    require(require("path").join(__dirname, "..", "nexa-objects.js"));
+    const H = {}, doc = { addEventListener: (k, f) => { (H[k] = H[k] || []).push(f); }, removeEventListener: () => {}, activeElement: null, defaultView: { navigator: {}, addEventListener() {}, removeEventListener() {} } };
+    const layer = { ownerDocument: doc, addEventListener() {}, removeEventListener() {}, querySelectorAll: () => [] }, log = [];
+    const mk = (more) => NexaObjects.attach({ layers: [layer], el: () => null, rect: () => ({ x: 0, y: 0, w: 1, h: 1 }), scale: () => 1, hit: () => null, preview() {}, commit() {}, toast: (m) => log.push("toast:" + m),
+      kind: "slide", copy: () => [], paste: (data, n) => { log.push(["paste", data.map((x) => x.id + ":" + (x.src || "")), n]); return ["p" + n]; }, pasteForeign: (list) => { log.push(["foreign", list.length]); return ["f"]; }, api: {}, ...(more || {}) });
+    const port = [{ kind: "image", x: 0, y: 0, w: 10, h: 10, src: "assets/a.png", url: "http://h:1/w/other/assets/a.png" }];
+    C.put({ id: "f5a", kind: "slide", ws: "/w/other", data: [src[0], src[3]], portable: port, plain: "", t: Date.now() });
+    const o1 = mk({ assets: slideAssets }); const got1 = o1.paste();
+    return new Promise((ok) => setTimeout(ok, 30)).then(() => {
+      t("F5 pasteRec - 다른 작업 공간의 같은 종류 = 원본 그대로(o.paste) · 그림은 옮긴 경로 · 알림(시트 연결)", got1.length === 0 && JSON.stringify(log[0]) === JSON.stringify(["paste", ["e1:assets/images/up-a.png", "c:"], 1]) && log.includes("toast:시트 연결 1개는 끊고 값만 붙였습니다"), log);
+      log.length = 0; mk({}).paste();  // 화면이 assets 를 주지 않으면 전처럼 공용 모형
+      return new Promise((ok) => setTimeout(ok, 30));
+    }).then(() => {
+      t("F5 pasteRec - o.assets 가 없는 화면은 전처럼 공용 모형(pasteForeign)", log.some((x) => x[0] === "foreign") && !log.some((x) => x[0] === "paste"), log);
+      log.length = 0; C.put({ id: "f5b", kind: "slide", ws: "/w/other", portable: port, plain: "", t: Date.now() }); mk({ assets: slideAssets }).paste();
+      return new Promise((ok) => setTimeout(ok, 30));
+    }).then(() => {
+      t("F5 pasteRec - 원본(data)이 없으면(용량 초과 등) 공용 모형으로 폴백", log.some((x) => x[0] === "foreign") && !log.some((x) => x[0] === "paste"), log);
+      log.length = 0; C.put({ id: "f5c", kind: "slide", ws: "/w/other", data: [{ id: "x1", type: "image", src: "assets/gone.png" }, { id: "x2", type: "rect" }], portable: port, plain: "", t: Date.now() }); mk({ assets: slideAssets }).paste();
+      return new Promise((ok) => setTimeout(ok, 30));
+    }).then(() => {
+      t("F5 pasteRec - 못 가져온 그림은 빼고 붙이고 '그림 n개는 가져오지 못했습니다'", JSON.stringify(log[0]) === JSON.stringify(["paste", ["x2:"], 1]) && log.includes("toast:그림 1개는 가져오지 못했습니다"), log);
+      // 칸 일부 복사(part) - 다른 작업 공간이어도 그림 · 연결이 없으면 고른 칸에 받는다 · 그림이 있으면 받지 않는다
+      log.length = 0; C.put({ id: "f5d", kind: "slide", ws: "/w/other", part: "cells", data: [{ id: "tb", type: "table-obj" }], portable: port, plain: "", t: Date.now() });
+      mk({ assets: slideAssets, pastePart: (d) => { log.push(["part", d[0].id]); return true; } }).paste();
+      C.put({ id: "f5e", kind: "slide", ws: "/w/other", part: "cells", data: [{ id: "im", type: "image", src: "assets/a.png" }], portable: port, plain: "", t: Date.now() });
+      mk({ assets: slideAssets, pastePart: (d) => { log.push(["part", d[0].id]); return true; } }).paste();
+      return new Promise((ok) => setTimeout(ok, 30));
+    }).then(() => {
+      t("F5 칸 일부 - 다른 작업 공간이어도 그림 · 연결이 없으면 고른 칸에(pastePart) · 그림이 있으면 원본 붙이기로", JSON.stringify(log.filter((x) => x[0] === "part")) === JSON.stringify([["part", "tb"]]) && log.some((x) => x[0] === "paste"), log);
+      global.location = keepLoc; global.fetch = keepFetch; global.File = keepFile; delete global.NexaImage;
+    });
+  });
+}
+C.localize(list, { ws: "/w/ws1-abc" }, null).then((r) => { t("같은 작업 공간 = 그림 그대로", r.list === list && r.lost === 0); return faceSpecial(); }).then(f5f6).then(part2);
 
 function part2() {
   // 가짜 문서로 공용 배선(nexa-objects.js attach)의 복사 → 붙여넣기 흐름을 돌려 본다: 같은 화면 · 다른 화면(슬라이드 → 페이지) · Ctrl+Shift+V · 옛 표식 · 입력칸
