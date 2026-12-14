@@ -9,6 +9,7 @@
   const TAB = (() => { try { let t = sessionStorage.getItem("nexaTab"); if (!t) { t = (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2)).slice(0, 8); sessionStorage.setItem("nexaTab", t); } return t; } catch (e) { return "t" + Date.now().toString(36); } })();
   let ENG = null;  // 엔진·설정 변경 안내(공용 NexaShell.engineNotice - bind 에서 만든다)
   const { api, toast, setStatus, banner, openMenu, closeMenu, engineNotice, keys: shellKeys } = NexaShell.create({ base: BASE, tab: TAB, cache: "no-store", toastMs: 2400 });
+  if (window.NexaClip && NexaClip.onNotice) NexaClip.onNotice((m, ms) => toast(m, ms));  // 클립보드가 낮춰 붙일 때의 까닭 알림(F10 · F11 - nexa-clip.js notice)
   const T = NexaText, P = NexaPage;
   const S = { id: new URLSearchParams(location.search).get("deck") || "", deck: null, version: null, savedJson: null, dirty: false, saving: false, conflict: false, undo: [], redo: [], lastWhy: "", lastAt: 0 };
   let ed = null;   // 본문 편집기
@@ -1676,7 +1677,7 @@
       const g = clipGrid(fdt, false);
       if (g && g.table) insertTableGrid(g.grid); else if (plain) ed.pasteText(plain);
     };
-    return NexaClip.pptPaste({ base: BASE, deck: S.id, png, plain, done: pastePpt, fallback });
+    return NexaClip.pptPaste({ base: BASE, deck: S.id, png, plain, html, done: pastePpt, fallback });
   }
   function bindImageIntake() {
     // 붙여넣기 - 클립보드에 그림만 있을 때(글이 같이 있으면 글 붙여넣기가 먼저 - 시트와 같은 규칙). 옆 패널·대화 상자의 입력칸에서는 받지 않는다

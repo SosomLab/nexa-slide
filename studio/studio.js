@@ -47,6 +47,7 @@
     // "보낼 요청" 바가 떠 있으면 토스트를 그 바로 위에(겹치지 않게), 아니면 기본 자리
     toastBottom: () => { const mb = $("#markbar"); return mb && mb.classList.contains("show") ? `${Math.max(70, window.innerHeight - mb.getBoundingClientRect().top + 10)}px` : ""; },
   });
+  if (window.NexaClip && NexaClip.onNotice) NexaClip.onNotice((m, ms) => toast(m, ms));  // 클립보드가 낮춰 붙일 때의 까닭 알림(F10 · F11 - nexa-clip.js notice)
   const slide = () => (S.deck && S.deck.slides[S.cur]) || null;
   const elById = (id, s = slide()) => (s ? s.elements.find((e) => e.id === id) : null);
   const selEl = () => (S.sel ? elById(S.sel) : null);
@@ -2679,7 +2680,7 @@
    *  sha256 이 이 PC 클립보드의 것과 같은지로 가른다(서버 PC 의 클립보드를 다른 기기에 내주지 않는다). 받았으면 true(처리는 비동기 - 안 되면 fallback = 원래 붙여넣기).
    *  끄기 = 고유 형식 덧붙이기와 같은 스위치(localStorage nexa-clipNative = "0" · 작업 공간 nativeClipboard: false). 다른 기기에서 세 번 내리 nomatch 면 그 뒤로 묻지 않는다 */
   let pasteLast = "", pasteN = 0;
-  const pptPaste = (png, plain, fallback) => !!(window.NexaClip && NexaClip.pptPaste && S.id) && NexaClip.pptPaste({ base: BASE, deck: S.id, png, plain, chart: true, done: addPptEls, fallback });  // 공용(nexa-clip.js) - 페이지 · 시트와 같은 판정
+  const pptPaste = (png, plain, fallback, html) => !!(window.NexaClip && NexaClip.pptPaste && S.id) && NexaClip.pptPaste({ base: BASE, deck: S.id, png, plain, html, chart: true, done: addPptEls, fallback });  // 공용(nexa-clip.js) - 페이지 · 시트와 같은 판정
   /** 서버가 바꾼 PowerPoint 도형들 → 이 슬라이드에(원래 자리 그대로 - 슬라이드 밖으로 나가면 가운데로 · 크면 줄여서. 같은 것을 거듭 붙이면 16px 씩 어긋나게) → 새 id 들 */
   function addPptEls(list, skipped) {
     const s = slide(); if (!s) return [];
@@ -2900,7 +2901,7 @@
       const plainPaste = () => { if (files.length && !(CL && CL.textOverPic && CL.textOverPic({ html, plain }))) addImageFiles(files, null); else if (plain.trim()) addTextEl(plain); };  // Excel 칸 · 한 칸 표 = 그림보다 글(F12)
       // PowerPoint 도형(이 PC 클립보드의 고유 형식)이면 요소로 · 아니면 아래와 같게. 물을지는 세 화면 공용 판정(NexaClip.pptAsk - Word · Excel 의 보통 글 · 표는 묻지 않는다 · F3)
       const png = files.find((f) => f.type === "image/png") || null;
-      if (CL && CL.pptAsk && CL.pptAsk({ html, plain, png }) && pptPaste(png, plain, plainPaste)) { e.preventDefault(); return; }
+      if (CL && CL.pptAsk && CL.pptAsk({ html, plain, png }) && pptPaste(png, plain, plainPaste, html)) { e.preventDefault(); return; }
       if (files.length || plain.trim()) { e.preventDefault(); plainPaste(); }
     });
   }

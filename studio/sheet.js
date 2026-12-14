@@ -43,6 +43,7 @@
     menuAfterEsc: () => { if (document.activeElement === document.body && !S.edit && typeof focusGrid === "function") focusGrid(); },  // Esc 로 메뉴를 닫은 뒤에도 화살표가 셀을 옮기게(오른쪽 클릭이 초점을 body 로 떨어뜨린다)
     guard: (method, url) => (PREVIEW && !url.startsWith("/api/sheet-preview") ? { ok: false, status: 0, data: null, headers: new Headers() } : null),  // 미리 보기 - 저장·요청 없음
   });
+  if (window.NexaClip && NexaClip.onNotice) NexaClip.onNotice((m, ms) => toast(m, ms));  // 클립보드가 낮춰 붙일 때의 까닭 알림(F10 · F11 - nexa-clip.js notice)
   /** 메뉴 - 항목을 실행한 뒤 초점이 아무 데도 없으면(메뉴 단추가 사라져 body) 격자로 돌려준다: 행 삽입 같은 항목 뒤 바로 Ctrl+Z · 화살표가 먹게. 창·입력 칸을 연 항목은 그대로 둔다 */
   const openMenu = (anchor, items, o) => shellMenu(anchor, items.map((it) => (it && typeof it === "object" && it.act ? { ...it, act: () => { const r = it.act(); setTimeout(() => { if (document.activeElement === document.body && !S.edit && typeof focusGrid === "function") focusGrid(); }, 0); return r; } } : it)), o);
   document.addEventListener("mousedown", (e) => { if (!e.target.closest(".menu")) closeMenu(); });
@@ -2719,7 +2720,7 @@
       // 글 있는 PowerPoint 도형(그림 + 글) - 슬라이드와 같은 공용 판정(NexaClip.pptAsk)이면 먼저 도형 길로 · 아니면(안 되면) 글로(F3 - 전에는 그림 + 글이면 늘 칸 글)
       const png = imgs.find((f) => f.type === "image/png") || null;
       if (!mine && t && window.NexaClip && NexaClip.pptAsk && NexaClip.pptAsk({ html: e.clipboardData.getData("text/html"), plain: t, png })
-        && NexaClip.pptPaste({ base: BASE, deck: S.id, png, plain: t, done: pastePpt, fallback: () => pasteText(t) })) return;
+        && NexaClip.pptPaste({ base: BASE, deck: S.id, png, plain: t, html: e.clipboardData.getData("text/html"), done: pastePpt, fallback: () => pasteText(t) })) return;
       if (t) pasteText(t);
     });
     W.addEventListener("dragover", (e) => { if ([...(e.dataTransfer.items || [])].some((i) => i.kind === "file")) e.preventDefault(); });

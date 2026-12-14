@@ -195,6 +195,28 @@ const tick = () => new Promise((r) => setTimeout(r, 30));
   reply = () => ({ ok: false, reason: "platform", off: true });
   C.pptPaste({ base: "", deck: "doc", png: file, plain: "", done: () => {}, fallback: () => fb++ }); await tick();
   t("붙여넣기 - off 면 그 뒤로 묻지 않음(false)", C.pptPaste({ base: "", deck: "doc", png: file, plain: "", done: () => {}, fallback: () => fb++ }) === false);
+  { // F10 · F11 - 낮춰 붙일 때의 까닭 알림(onNotice · 열쇠마다 한 번) · Excel 수식 상태(XL)가 PowerPoint 붙여넣기(PPT.pOff)와 따로 - 새로 읽은 모듈(상태 처음부터)
+    const P = require("path").join(__dirname, "..", "nexa-clip.js"); delete require.cache[require.resolve(P)]; require(P);
+    const D = global.NexaClip, notes = []; D.onNotice((m) => notes.push(m));
+    reply = (url) => (url.endsWith("/api/clip-paste") ? { ok: false, reason: "platform", off: true } : { ok: false, reason: "none" });
+    D.pptPaste({ base: "", deck: "doc", png: file, plain: "", done: () => {}, fallback: () => {} }); await tick();
+    t("F10 받기 - 서버가 못 함(platform) = 끄고 까닭 한 번", notes.length === 1 && /서버 PC 에서 편집할 때만 읽힙니다/.test(notes[0]) && D.pptPaste({ base: "", deck: "doc", png: file, plain: "", done: () => {}, fallback: () => {} }) === false, notes);
+    calls.length = 0; const x0 = await D.xlFormulas({ base: "", deck: "doc", plain: "가나다라" });
+    t("F11 - PowerPoint 붙여넣기를 꺼도 Excel 수식은 따로 묻는다(XL)", x0 === null && calls.length === 1 && calls[0].url === "/api/clip-sheet", calls);
+    reply = () => ({ ok: false, reason: "nomatch" });
+    for (let i = 0; i < 3; i++) await D.xlFormulas({ base: "", deck: "doc", plain: "가나다라" });
+    calls.length = 0;
+    t("F11 - nomatch = 값으로 붙였다는 까닭 한 번(세 번 와도 한 번) · 세 번 뒤 묻지 않음", notes.filter((m) => /수식 대신 값으로/.test(m)).length === 1 && (await D.xlFormulas({ base: "", deck: "doc", plain: "가나다라" })) === null && calls.length === 0, notes);
+    const keep = global.fetch; global.fetch = () => new Promise(() => {});
+    const P2 = require.resolve(P); delete require.cache[P2]; require(P); const E2 = global.NexaClip, n2 = []; E2.onNotice((m) => n2.push(m));
+    t("F11 - 시간을 넘기면 null · 그때마다 짧게 알림", (await E2.xlFormulas({ base: "", deck: "doc", plain: "가나다라", wait: 20 })) === null && (await E2.xlFormulas({ base: "", deck: "doc", plain: "가나다라", wait: 20 })) === null && n2.filter((m) => /제때 받지 못해/.test(m)).length === 2, n2);
+    global.fetch = keep; reply = () => ({ ok: false, reason: "gone" });
+    for (let i = 0; i < 3; i++) { E2.nativeSend({ base: "", deck: "doc", marker: "abcdef12", els: E }); await tick(); }
+    t("F10 보내기 - gone 세 번 = 끄고 까닭 한 번(PowerPoint 에 그림 · HTML 로)", n2.filter((m) => /서버 PC 에서 복사할 때만 실립니다/.test(m)).length === 1, n2);
+    reply = () => ({ ok: false, reason: "nomatch" }); const n3 = n2.length;
+    E2.pptPaste({ base: "", deck: "doc", png: null, plain: "가나다라", html: '<meta name=Generator content="Microsoft PowerPoint 15">x', done: () => {}, fallback: () => {} }); await tick();
+    t("F10 받기 - PowerPoint 가 올린 HTML 인데 nomatch = 첫 번에 까닭 알림", n2.length === n3 + 1 && /그림\(또는 글\)으로 붙습니다/.test(n2[n3]), n2);
+  }
   store["nexa-clipNative"] = "0";
   t("끄기 스위치(nexa-clipNative = 0) - 덧붙이기 · 붙여넣기 모두 안 함", (() => { const n = calls.length; C.nativeSend({ deck: "d", marker: "abcdef", els: E }); return calls.length === n; })());
   console.log("RESULT " + (fail ? "FAIL" : "PASS"));

@@ -511,6 +511,18 @@
      슬라이드는 그대로 넣고 페이지 · 시트는 공용 모형으로 바꿔(portableOf) 제 개체로 넣는다. 서버 PC 에서 편집할 때만 된다(다른 기기 = gone · nomatch → 몇 번 뒤 묻지 않는다).
      끄기 = localStorage nexa-clipNative = "0" · 작업 공간 nativeClipboard: false(off) */
   const PPT = { off: false, ok: false, gone: 0, pOff: false, pOk: false, miss: 0 };
+  // Excel 수식 받기(/api/clip-sheet)의 상태 - PowerPoint 붙여넣기(PPT.pOff)와 따로(F11 - 뜻이 다른 두 판정을 한 플래그로 쓰지 않는다)
+  const XL = { off: false, ok: false, miss: 0 };
+  // 낮춰 붙일 때의 까닭 알림(F10 · F11) - 화면이 onNotice(toast)로 알림 함수를 준다. once 면 그 열쇠는 이 창에서 한 번만(새로 고치면 다시)
+  let sayFn = null; const said = new Set();
+  function onNotice(fn) { sayFn = typeof fn === "function" ? fn : null; }
+  function notice(k, msg, once) { if (!sayFn || (once !== false && said.has(k))) return false; said.add(k); try { sayFn(msg, 5000); } catch (e) { /* 알림 실패는 무시 */ } return true; }
+  const NOTE = {
+    pptIn: "PowerPoint 고유 형식은 서버 PC 에서 편집할 때만 읽힙니다 - 이 기기에서는 PowerPoint 도형 · 표가 그림(또는 글)으로 붙습니다",
+    pptOut: "PowerPoint 고유 형식은 서버 PC 에서 복사할 때만 실립니다 - 이 기기에서 복사한 것은 PowerPoint 에 그림 · HTML 로 붙습니다",
+    xl: "수식은 서버 PC 에서 편집할 때만 따라옵니다 - 이 기기에서는 수식 대신 값으로 붙였습니다",
+    xlSlow: "수식을 제때 받지 못해 값으로 붙였습니다 - 수식이 필요하면 다시 붙여 넣으세요",
+  };
   const pxOfPt = (pt, d) => (pt ? Math.round(+pt * PT_PX * 10) / 10 : d);  // 공용 모형 글자 크기 · 선 두께(pt) → 슬라이드 px (PT_PX = 1pt 의 px)
   /** 공용 모형의 표 → 슬라이드 표 객체(table-obj) - 열 너비 · 행 높이 · 칸 서식(b · i · c · bg · al · va · size) · 병합(spans) */
   function tableObj(it) {
@@ -611,12 +623,15 @@
       .then((r) => (r.ok ? r.json() : { off: r.status === 404 }))
       .then((j) => {
         if (j.ok) { PPT.ok = true; PPT.gone = 0; }
-        else if (j.off || (j.reason === "gone" && !PPT.ok && ++PPT.gone >= 3)) PPT.off = true;  // 세 번 내리 안 되면 다른 기기로 본다
+        else if (j.off || (j.reason === "gone" && !PPT.ok && ++PPT.gone >= 3)) {  // 세 번 내리 안 되면 다른 기기로 본다
+          PPT.off = true;
+          if (j.reason === "gone" || j.reason === "platform") notice("pptOut", NOTE.pptOut);  // 까닭을 한 번 알린다(F10) - 설정으로 끈 것(disabled) · 허브(404)는 알리지 않는다
+        }
       }).catch(() => {});
   }
   const pngCore = (u8) => { if (u8.length < 8 || u8[0] !== 0x89 || u8[1] !== 0x50) return u8; for (let i = 8; i + 8 <= u8.length;) { const n = (u8[i] << 24 | u8[i + 1] << 16 | u8[i + 2] << 8 | u8[i + 3]) >>> 0, t = String.fromCharCode(u8[i + 4], u8[i + 5], u8[i + 6], u8[i + 7]); i += 12 + n; if (t === "IEND") return u8.subarray(0, i); } return u8; };
   const sha256 = async (u8) => [...new Uint8Array(await root.crypto.subtle.digest("SHA-256", u8))].map((x) => x.toString(16).padStart(2, "0")).join("");
-  /** 붙여넣기 - PowerPoint 도형이면 요소로 받는다. a = { base, deck, png(File | null), plain, done(els, skipped), fallback() } → 받았으면 true(처리는 비동기 - 안 되면 fallback).
+  /** 붙여넣기 - PowerPoint 도형이면 요소로 받는다. a = { base, deck, png(File | null), plain, html?(못 읽었을 때 PowerPoint 것이면 까닭 알림 - F10), done(els, skipped), fallback() } → 받았으면 true(처리는 비동기 - 안 되면 fallback).
    *  그림(또는 4글자 이상의 글)의 해시가 서버 PC 클립보드의 것과 같을 때만 서버가 바꿔 준다. 그림이 있는데 세 번 내리 nomatch 면(다른 기기) 그 뒤로 묻지 않는다 */
   function pptPaste(a) {
     if (PPT.pOff || !nativeOn() || !root.crypto || !root.crypto.subtle || !a || !a.deck) return false;
@@ -632,7 +647,10 @@
         j = r.ok ? await r.json() : { off: r.status === 404 };
       } catch (err) { j = null; }
       if (j && j.ok && Array.isArray(j.els) && j.els.length) { PPT.pOk = true; PPT.miss = 0; try { a.done(j.els, j.skipped || []); } catch (err) { a.fallback(); } return; }
+      const was = PPT.pOff;
       if (j && (j.off || (j.reason === "nomatch" && !PPT.pOk && png && ++PPT.miss >= 3))) PPT.pOff = true;
+      // 다른 기기로 볼 때(끄기로 바뀐 때) 또는 PowerPoint 가 올린 HTML(a.html)인데 못 읽었을 때 까닭을 한 번 알린다(F10) - 설정으로 끈 것 · 허브(404)는 알리지 않는다
+      if (j && !PPT.pOk && (j.reason === "nomatch" || j.reason === "platform") && ((PPT.pOff && !was) || appOf(a.html) === "powerpoint")) notice("pptIn", NOTE.pptIn);
       a.fallback();
     })();
     return true;
@@ -657,18 +675,27 @@
     return bad ? null : out;
   }
   /** Excel 에서 복사한 범위의 수식을 서버에서 받는다 - a = { base, deck, plain } → Promise<{formulas: [[행, 열, R1C1]], rows, cols} | null>(서버 PC 에서 편집하고 글이 4글자 이상일 때만 · 1.5초 넘으면 null) */
+  //   상태는 XL(PowerPoint 의 PPT.pOff 와 따로 - F11) · 다른 기기(nomatch · platform)로 보이면 까닭을 한 번 · 시간을 넘기면 그때마다 짧게 알린다(onNotice). 글이 4글자 미만이면 묻지도 알리지도 않는다(수식이 있는지 알 수 없다)
   async function xlFormulas(a) {
-    if (PPT.pOff || !nativeOn() || !root.crypto || !root.crypto.subtle || !a || !a.deck) return null;
+    if (XL.off || !nativeOn() || !root.crypto || !root.crypto.subtle || !a || !a.deck) return null;
     const t = String(a.plain || "").replace(/\r\n?/g, "\n").replace(/\n+$/, ""); if (t.trim().length < 4) return null;
+    const SLOW = {};
     const work = (async () => {
       try {
         const body = { deck: a.deck, text: await sha256(new root.TextEncoder().encode(t)) };
         const r = await root.fetch((a.base || "") + "/api/clip-sheet", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-        const j = r.ok ? await r.json() : null;
+        const j = r.ok ? await r.json() : { off: r.status === 404 };
+        if (j && j.ok) { XL.ok = true; XL.miss = 0; }
+        else if (j) {
+          if (j.off || (j.reason === "nomatch" && !XL.ok && ++XL.miss >= 3)) XL.off = true;  // 세 번 내리 nomatch 면 다른 기기로 본다(PowerPoint 붙여넣기와 같은 규칙 · 따로 센다)
+          if (!XL.ok && (j.reason === "nomatch" || j.reason === "platform")) notice("xl", NOTE.xl);
+        }
         return j && j.ok && Array.isArray(j.formulas) ? j : null;
       } catch (err) { return null; }
     })();
-    return Promise.race([work, new Promise((res) => setTimeout(() => res(null), a.wait || 1500))]);
+    const got = await Promise.race([work, new Promise((res) => setTimeout(() => res(SLOW), a.wait || 1500))]);
+    if (got === SLOW) { notice("xlSlow", NOTE.xlSlow, false); return null; }
+    return got;
   }
   const colN = (s) => { let n = 0; for (const ch of s.toUpperCase()) n = n * 26 + (ch.charCodeAt(0) - 64); return n - 1; };
   /** A1 수식 → R1C1 수식(r, c = 그 칸의 0 기준 자리) - $ 는 절대(R5 · C3), 없으면 상대(R[n] · C[n]). 행 범위(2:4) · 열 범위(B:C)도.
@@ -751,5 +778,5 @@
   }
   /** 셀 · 칸 범위 복사의 HTML 에 표식을 넣는다(서버가 이 PC 의 복사인지 보는 표식 - 개체 복사의 data-nexa-clip 과 같다) → { html, id } */
   function markHtml(html) { const id = newId(); return { id, html: /<table/i.test(html) ? html.replace(/<table/i, `<table data-nexa-clip="${id}"`) : `<div data-nexa-clip="${id}"></div>` + html }; }
-  root.NexaClip = { slideEls, tableObj, portableOf, unmark, nativeSend, pptPaste, pptAsk, appOf, textOverPic, htmlParts, htmlTables, richTable, markHtml, r1c1ToA1, xlFormulas, a1ToR1C1, xlsXml, xlsSend, xlsFontKeeps, xlHtmlFormula, KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, nativeOn, draw, cropPng, wrap, writeWithPng, asText, htmlGrid, htmlTable, faceOf, faceMost, tsvGrid, readAll, choose, special, idOf, clean, cssColor, cssPx, cssDecl, tableHtml, famCss };
+  root.NexaClip = { slideEls, tableObj, portableOf, unmark, nativeSend, pptPaste, pptAsk, onNotice, notice, appOf, textOverPic, htmlParts, htmlTables, richTable, markHtml, r1c1ToA1, xlFormulas, a1ToR1C1, xlsXml, xlsSend, xlsFontKeeps, xlHtmlFormula, KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, nativeOn, draw, cropPng, wrap, writeWithPng, asText, htmlGrid, htmlTable, faceOf, faceMost, tsvGrid, readAll, choose, special, idOf, clean, cssColor, cssPx, cssDecl, tableHtml, famCss };
 })(typeof window !== "undefined" ? window : globalThis);
