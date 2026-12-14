@@ -8,7 +8,7 @@
           { kind: "image", x, y, w, h, src, url, crop?, opacity?, alt? }
           { kind: "shape", x, y, w, h, shape: rect|round|ellipse|line|arrow, fill?, line?: {c, w, dash}|null, flip?, head?, text?, size?(pt), bold?, color?, align? }
           { kind: "text",  x, y, w, h, text, size?(pt), bold?, color?, align? }
-          { kind: "table", x, y, w, h, rows: [[글, …], …], cells?: [[{ b, i, c, bg, al, va, size(pt), ff }]], colW?, rowH?(px), spans?: [{ r, c, rs, cs }], rule?(선 색) } - 받는 화면은 cells · spans · 너비까지 옮긴다(F1)
+          { kind: "table", x, y, w, h, rows: [[글, …], …], cells?: [[{ b, i, u, c, bg, al, va, size(pt), ff, bd?: { t, r, b, l: 색 | { c, w(px) } } }]], colW?, rowH?(px), spans?: [{ r, c, rs, cs }], rule?(선 색) } - 받는 화면은 cells · spans · 너비까지 옮긴다(F1)
           { kind: "other", x, y, w, h, label }   - 바꿀 수 없는 종류(차트 · 아이콘 …) - 받는 화면이 건너뛰고 알린다(그림으로 붙이기는 PNG 단계에서)
         x · y 는 고른 것들의 묶음 상자 왼쪽 위에서 잰다(여럿을 복사해도 서로의 자리가 남는다)
      ④ 그림으로도 올리기 - 복사할 때 image/png 를 같이 올려 Word · PowerPoint · 메일에 그림으로 붙게 한다(공용 배선이 ClipboardItem 으로 씀 - https 또는 localhost 에서만).
@@ -517,14 +517,20 @@
     const rows = it.rows || [], nc = Math.max(1, ...rows.map((r) => r.length)), cw = Array.isArray(it.colW) && it.colW.length === nc ? it.colW : Array(nc).fill(Math.max(40, (+it.w || nc * 120) / nc));
     const rh = Array.isArray(it.rowH) && it.rowH.length === rows.length ? it.rowH : Array(rows.length).fill(Math.max(20, (+it.h || rows.length * 28) / Math.max(1, rows.length)));
     const span = {}; for (const sp of it.spans || []) span[sp.r + ":" + sp.c] = [sp.rs || 1, sp.cs || 1];
+    // 칸 선(cells[][].bd = { t, r, b, l: 색 | { c: 색, w: 굵기 px } }) → 표 객체 borders [[행, 열, 변, 색, 굵기]] - 격자선 위에 덮인다(common.table_cell_styles · render.js 같은 규칙 · 셀 bd 는 격자선에 덮인다)
+    const hex6 = (v) => { const s = String(v || ""); return /^#[0-9a-f]{3}$/i.test(s) ? "#" + [...s.slice(1)].map((x) => x + x).join("") : /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(s) ? s : null; };
+    const borders = [];
+    rows.forEach((_, i) => { for (let j = 0; j < nc; j++) { const b = it.cells && it.cells[i] && it.cells[i][j] && it.cells[i][j].bd; if (!b || typeof b !== "object") continue;
+      for (const k of ["t", "r", "b", "l"]) { const v = b[k], c = hex6(v && typeof v === "object" ? v.c : v); if (c) borders.push([i, j, k.toUpperCase(), c, Math.max(0.5, Math.min(20, +(v && v.w) || 1))]); } } });
     return { type: "table-obj", x: +it.x || 0, y: +it.y || 0, w: +it.w || cw.reduce((a, v) => a + v, 0), h: +it.h || rh.reduce((a, v) => a + v, 0), cols: cw.map((w) => ({ w: Math.max(1, Math.round(w)) })),
       rows: rows.map((r, i) => ({ h: Math.max(1, Math.round(rh[i])), cells: Array.from({ length: nc }, (_, j) => {
-        const v = String(r[j] == null ? "" : r[j]), c = (it.cells && it.cells[i] && it.cells[i][j]) || {}, o = { v };
+        const c = (it.cells && it.cells[i] && it.cells[i][j]) || {}, raw = String(r[j] == null ? "" : r[j]);
+        const v = c.u ? raw.split("\n").map((x) => (x ? `__${x}__` : x)).join("\n") : raw, o = { v };  // 밑줄 = 슬라이드 글 표기 __…__(줄마다 - PPTX run u="sng" · portableOf 의 unmark 가 벗긴다)
         if (c.bg) o.fill = c.bg; if (c.c) o.color = c.c; if (c.b) o.bold = true; if (c.i) o.italic = true;
         if (c.al && c.al !== "left") o.align = c.al; if (c.va && c.va !== "middle") o.valign = c.va; if (c.size) o.size = pxOfPt(c.size);
         if (span[i + ":" + j]) o.span = span[i + ":" + j];
         return Object.keys(o).length === 1 ? v : o;
-      }) })), style: { header: false, gridLines: true, size: 14, ...(it.rule ? { rule: it.rule } : {}) } };
+      }) })), style: { header: false, gridLines: true, size: 14, ...(it.rule ? { rule: it.rule } : {}) }, ...(borders.length ? { borders } : {}) };
   }
   /** 공용 모형 → 슬라이드 요소(서버 clip_native 가 받는 꼴 · px · 색 #RRGGBB). other 는 뺀다 */
   function slideEls(list) {

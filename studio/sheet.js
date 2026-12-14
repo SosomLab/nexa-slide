@@ -1855,15 +1855,20 @@
     for (let c = g.c1; c <= g.c2; c++) colW.push(Math.max(0, (G.colX[c + 1] || 0) - (G.colX[c] || 0)));
     for (let r = g.r1; r <= g.r2; r++) rowH.push(Math.max(0, (G.rowY[r + 1] || 0) - (G.rowY[r] || 0)));
     const w = colW.reduce((a, v) => a + v, 0), h = rowH.reduce((a, v) => a + v, 0); if (w < 1 || h < 1 || w > 4000 || h > 4000) return null;
+    // 병합 = 페이지 rangeTable 과 같은 spans(범위 안에서 시작하는 것 · 범위 밖으로 나가는 부분은 자른다 - copyHtml 과 같다) · 덮인 칸은 빈 글
+    const spans = merges(sh).filter((m) => m.r1 >= g.r1 && m.r1 <= g.r2 && m.c1 >= g.c1 && m.c1 <= g.c2)
+      .map((m) => ({ r: m.r1 - g.r1, c: m.c1 - g.c1, rs: Math.min(m.r2, g.r2) - m.r1 + 1, cs: Math.min(m.c2, g.c2) - m.c1 + 1 })).filter((s) => s.rs > 1 || s.cs > 1);
+    const hid = new Set(); for (const s of spans) for (let a = 0; a < s.rs; a++) for (let b = 0; b < s.cs; b++) if (a || b) hid.add((s.r + a) * 4096 + s.c + b);
     for (let r = g.r1; r <= g.r2; r++) {
       const row = [], sts = [];
       for (let c = g.c1; c <= g.c2; c++) {
-        const o = effCell(sh.cells[key(r, c)]);
-        row.push(String(display(o))); sts.push({ ...(o.b ? { b: true } : {}), ...(o.color ? { c: o.color } : {}), ...(o.fill ? { bg: o.fill } : {}), al: o.align || (typeof o.v === "number" ? "right" : "left"), ...(o.size ? { size: +o.size } : {}) });
+        const o = effCell(sh.cells[key(r, c)]), bd = bdSides(o.bd);
+        row.push(hid.has((r - g.r1) * 4096 + c - g.c1) ? "" : String(display(o)));
+        sts.push({ ...(o.b ? { b: true } : {}), ...(o.i ? { i: true } : {}), ...(o.u ? { u: true } : {}), ...(o.color ? { c: o.color } : {}), ...(o.fill ? { bg: o.fill } : {}), al: o.align || (typeof o.v === "number" ? "right" : "left"), ...(o.size ? { size: +o.size } : {}), ...(Object.keys(bd).length ? { bd } : {}) });  // 칸 선 = 변마다 색(시트 선은 굵기 1)
       }
       rows.push(row); cells.push(sts);
     }
-    return { kind: "table", x: 0, y: 0, w, h, rows, colW, rowH, cells };
+    return { kind: "table", x: 0, y: 0, w, h, rows, colW, rowH, cells, ...(spans.length ? { spans } : {}) };
   }
   /** 셀 글꼴 → 바깥(엑셀·워드)에 줄 글꼴 이름 목록(CSS 변수는 뺀다) - 없으면 "" */
   const outFamily = (o) => cellFamily(o).split(",").map((x) => x.trim()).filter((x) => x && !/^var\(/.test(x)).join(", ");

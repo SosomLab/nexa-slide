@@ -33,6 +33,15 @@ const tb = E[4], c00 = tb.rows[0].cells[0], c10 = tb.rows[1].cells[0], c11 = tb.
 t("표 → table-obj(열 너비 · 행 높이 · 칸 서식 · 병합)", tb.type === "table-obj" && tb.cols.map((c) => c.w).join() === "100,200" && tb.rows.map((r) => r.h).join() === "28,28"
   && c00.bold && c00.fill === "#FFFF00" && c00.align === "center" && near(c00.size, 12) && c10.span && c10.span.join() === "1,2" && c11.color === "#FF0000" && c11.valign === "top", tb);
 const t2 = C.tableObj({ kind: "table", x: 0, y: 0, rows: [["a"], ["b", "c"]] });
+{ // 시트 칸 범위(F26) - 기울임 · 밑줄(줄마다 __…__) · 칸 선(borders · 3자리 색 펼침 · 격자선 그대로) · 병합
+  const t3 = C.tableObj({ kind: "table", x: 0, y: 0, w: 200, h: 56, rows: [["가\n나", ""], ["다", "라"]], spans: [{ r: 0, c: 0, rs: 1, cs: 2 }],
+    cells: [[{ i: true, u: true, bd: { t: "#000", b: { c: "#FF0000", w: 2 } } }, {}], [{ u: true }, { bd: { l: "#123456", x: "#000000" } }]] });
+  const a = t3.rows[0].cells[0];
+  t("공용 표 → table-obj - 기울임 · 밑줄 표기 · 칸 선 borders · 병합 · 격자선 유지(F26)", a.italic === true && a.v === "__가__\n__나__" && a.span.join() === "1,2" && t3.rows[1].cells[0] === "__다__"
+    && JSON.stringify(t3.borders) === JSON.stringify([[0, 0, "T", "#000000", 1], [0, 0, "B", "#FF0000", 2], [1, 1, "L", "#123456", 1]]) && t3.style.gridLines === true, t3);
+  t("공용 표 → table-obj - 칸 선이 없으면 borders 키 없음", !("borders" in C.tableObj({ kind: "table", x: 0, y: 0, rows: [["a"]], cells: [[{ b: true }]] })));
+  t("밑줄 표기는 portableOf 가 벗긴다(되돌리면 글 그대로)", C.portableOf([t3]).list[0].rows[0][0] === "가\n나");
+}
 t("너비 정보 없는 표 = 고른 열 · 모자란 칸은 빈 글", t2.cols.length === 2 && t2.rows[0].cells.join("|") === "a|" && t2.rows[1].cells.join("|") === "b|c", t2);
 
 // ---- 서버가 바꾼 PowerPoint 도형(슬라이드 요소) → 공용 모형(페이지 · 시트)
