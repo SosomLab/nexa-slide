@@ -57,6 +57,14 @@ eq("범위 격자 - 범위 밖으로 나가는 병합은 잘라서", rg({ r0: 1,
 eq("범위 격자 - 병합의 덮인 자리만 고르면 빈 글 · spans 없음", rg({ r0: 2, c0: 2, r1: 2, c1: 2 }, M), [[""], []]);
 eq("범위 격자 → 탭 구분 글 · HTML", [T.toTsv(T.rangeGrid({ r0: 1, c0: 0, r1: 2, c1: 2 }, tx, M)), T.toHtml(T.rangeGrid({ r0: 1, c0: 0, r1: 2, c1: 2 }, tx, M))], ["d\te\t\ng\t\t", '<table><tr><td>d</td><td colspan="2" rowspan="2">e</td></tr><tr><td>g</td></tr></table>']);
 eq("붙여넣기 - 왼쪽 위부터 · 표 밖은 버리고 clipped", [T.pasteCells([["1", "2"], ["3", "4"]], { r0: 1, c0: 1, r1: 1, c1: 1 }, 3, 3), T.pasteCells([["1", "2"], ["3", "4"]], { r0: 2, c0: 2, r1: 2, c1: 2 }, 3, 3)], [{ cells: [[1, 1, "1"], [1, 2, "2"], [2, 1, "3"], [2, 2, "4"]], clipped: false }, { cells: [[2, 2, "1"]], clipped: true }]);
+{ // 잘라 붙이기 수식 참조(F7) - g = A1:B2 를 4행 · 2열 아래 · 오른쪽으로(dr 4 · dc 2)
+  const g = { r1: 0, c1: 0, r2: 1, c2: 1 }, P = (r, c, ra, ca) => ({ r, c, ra: !!ra, ca: !!ca }), mv = (ends) => T.cutRefs(ends, g, 4, 2);
+  eq("잘라 붙이기 참조 - 칸 하나가 범위 안이면 따라감 · $ 도 따라감(Excel) · 밖이면 그대로",
+    [mv([P(1, 1)]), mv([P(0, 0, true, true)]), mv([P(2, 0)])], [[P(5, 3)], [P(4, 2, true, true)], [P(2, 0)]]);
+  eq("잘라 붙이기 참조 - 범위는 전체가 안일 때만 · 일부 · 열 전체 · 행 전체는 그대로",
+    [mv([P(0, 0), P(1, 1)]), mv([P(0, 0), P(2, 1)]), mv([P(null, 0), P(null, 1)]), mv([P(0, null), P(1, null)])],
+    [[P(4, 2), P(5, 3)], [P(0, 0), P(2, 1)], [P(null, 0), P(null, 1)], [P(0, null), P(1, null)]]);
+}
 eq("붙여넣기 - 한 칸짜리는 고른 범위를 다 채운다", T.pasteCells([["x"]], { r0: 0, c0: 0, r1: 1, c1: 1 }, 3, 3), { cells: [[0, 0, "x"], [0, 1, "x"], [1, 0, "x"], [1, 1, "x"]], clipped: false });
 
 

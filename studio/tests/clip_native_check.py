@@ -95,6 +95,16 @@ else:
         t("내용 유형 - drawing · theme", "officedocument.drawing+xml" in ct and "officedocument.theme+xml" in ct)
 
     t("표 하나 = 표 형식", res.get("format") == "Art::Table ClipFormat", res)
+    # ---- 시트 칸 범위 → PowerPoint 표(F26) - NexaClip.tableObj 가 만드는 꼴: 병합(span) · 기울임 · 밑줄(__…__) · 칸 선(borders - 격자선 위에)
+    SEL = {"id": "s1", "type": "table-obj", "x": 0, "y": 0, "w": 300, "h": 84, "cols": [{"w": 100}, {"w": 100}, {"w": 100}],
+           "rows": [{"h": 28, "cells": [{"v": "__합침__", "italic": True, "span": [1, 2]}, "", "c"]},
+                    {"h": 28, "cells": [{"v": "세로", "span": [2, 1]}, "x", "y"]}, {"h": 28, "cells": ["", "z", "w"]}],
+           "style": {"header": False, "gridLines": True, "size": 14}, "borders": [[1, 2, "B", "#FF0000", 2]]}
+    code, res, data = call({"els": [SEL], "n": 1, "marker": "x"}, "--out", "@out")
+    dr = zipfile.ZipFile(io.BytesIO(data)).read("clipboard/drawings/drawing1.xml").decode("utf-8") if code == 0 and data else ""
+    t("F26 시트 칸 범위 표 - 병합(gridSpan · rowSpan · hMerge · vMerge) · 기울임 i=1 · 밑줄 u=sng(표기 __ 는 글에 안 남음) · 칸 선 색 · 굵기(2px = 19050 EMU)",
+      code == 0 and 'gridSpan="2"' in dr and 'rowSpan="2"' in dr and 'hMerge="1"' in dr and 'vMerge="1"' in dr and ' i="1"' in dr and ' u="sng"' in dr
+      and "<a:t>합침</a:t>" in dr and "__" not in dr and '<a:lnB w="19050"' in dr and 'val="FF0000"' in dr, {"code": code, "res": res, "xml": dr[:600]})
     # ---- 도형 형식(요소 여러 개 · 표가 아닌 것) - ECMA-376 의 lockedCanvas(CT_Gvml*)
     ELS = [{"id": "e1", "type": "rect", "x": 100, "y": 100, "w": 300, "h": 44, "fill": "#0F2540", "text": "머리 상자", "color": "#FFFFFF", "bold": True, "size": 15, "align": "center"},
            {"id": "e2", "type": "text", "x": 100, "y": 144, "w": 300, "h": 50, "text": "· 본문 한 줄\n· 본문 두 줄", "size": 13},

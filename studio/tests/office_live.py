@@ -376,15 +376,15 @@ class Env:
 
     def special(self, pre, mode):
         """실제 클립보드로 골라 붙여넣기(Ctrl+Alt+V) - 창이 뜨면 항목 mode(default · face · picture · text)를 누른다(없으면 취소).
-        돌려주는 것 = {opts(창의 항목), picked, toast, calls}."""
+        꺼진 항목(F9 - 이 자리에서 쓸 수 없음)이면 누르지 않고 취소한다. 돌려주는 것 = {opts(창의 항목), off({항목: 까닭}), picked, toast, calls}."""
         c = clip_read()
         arg = {"p": c["p"], "h": c["h"], "png": base64.b64encode(c["png"]).decode("ascii") if c["png"] else None}
         self.cdp.ev("window.__nx.calls.length = 0; window.__nx.feed(%s); return 1;" % json.dumps(arg))
         got = self.cdp.ev("%s\nconst t0 = document.activeElement || document.body; t0.dispatchEvent(new KeyboardEvent('keydown', { key: 'v', code: 'KeyV', ctrlKey: true, altKey: true, bubbles: true, cancelable: true }));"
                           " for (let i = 0; i < 50 && !document.querySelector('.nxc-back'); i++) await new Promise((r) => setTimeout(r, 100));"
-                          " const opts = [...document.querySelectorAll('.nxc-back .nxc-list button')].map((b) => b.dataset.v);"
-                          " const b = document.querySelector('.nxc-back .nxc-list button[data-v=%s]'); if (b) b.click(); else { const x = document.querySelector('.nxc-back button[data-v=\"\"]'); if (x) x.click(); }"
-                          " await new Promise((r) => setTimeout(r, 600)); return { opts, picked: !!b, toast: (document.querySelector('#toast') || {}).textContent || '' };" % (pre, json.dumps(mode)))
+                          " const bs = [...document.querySelectorAll('.nxc-back .nxc-list button')], opts = bs.map((b) => b.dataset.v), off = Object.fromEntries(bs.filter((b) => b.disabled).map((b) => [b.dataset.v, (b.querySelector('span') || {}).textContent || '']));"
+                          " const b = document.querySelector('.nxc-back .nxc-list button[data-v=%s]'), ok = !!b && !b.disabled; if (ok) b.click(); else { const x = document.querySelector('.nxc-back button[data-v=\"\"]'); if (x) x.click(); }"
+                          " await new Promise((r) => setTimeout(r, 600)); return { opts, off, picked: ok, toast: (document.querySelector('#toast') || {}).textContent || '' };" % (pre, json.dumps(mode)))
         self.cdp.settle()
         got["calls"] = self.wait_calls()
         self.cdp.ev("window.__nx.R = null; return 1;")
@@ -792,6 +792,9 @@ def case_excel(env, a):
         slide_open(env, "zlivexv3", [{"id": "T", "type": "table-obj", "x": 100, "y": 100, "w": 400, "h": 120, "cols": [{"w": 1}, {"w": 1}], "rows": [{"h": 60, "cells": ["ㄱ", "ㄴ"]}, {"h": 60, "cells": ["ㄷ", "ㄹ"]}]}])
         g = env.special(SLIDE_PRE + "await esc(); await down('T'); await w(200);", "default")
         d = slide_dump(env)
+        tT = next((e for e in d["els"] if e.get("id") == "T"), {})
+        check("슬라이드 표 객체만 고른 채(칸은 안 고름) [표로] = 새 표 객체 · 고른 표는 그대로(F9 - 칸을 고르면 그 칸에)", len(d["els"]) == 2 and [tcell(x).get("v") for rr in tT.get("rows") or [] for x in rr["cells"]] == ["ㄱ", "ㄴ", "ㄷ", "ㄹ"] and any(e.get("type") == "table-obj" and e.get("id") != "T" for e in d["els"]),
+              [(e.get("id"), e.get("type")) for e in d["els"]])
         info("슬라이드 표 객체를 고른 채 Ctrl+Alt+V [표로] (F9 판정)", f"요소 {[(e.get('id'), e.get('type'), len(e.get('rows') or [])) for e in d['els']]} · 원래 표 칸 {[tcell(x).get('v') for rr in (next((e for e in d['els'] if e.get('id') == 'T'), {}).get('rows') or []) for x in rr['cells']]} · 알림 '{d['toast'][:60]}'")
         pg_f9 = [{"id": "b01", "type": "p", "runs": [{"t": "첫 문단"}]},
                  {"id": "tt", "type": "table", "cols": [50, 50], "rows": [{"id": "r1", "cells": [{"id": "c11", "blocks": [{"id": "q11", "type": "p", "runs": [{"t": "칸"}]}]}, {"id": "c12", "blocks": [{"id": "q12", "type": "p", "runs": [{"t": "옆"}]}]}]}]},
@@ -804,6 +807,11 @@ def case_excel(env, a):
             seq = [(b.get("id"), b.get("type"), len(b.get("rows") or [])) for b in d["blocks"]]
             inner = [c.get("id") for b in d["blocks"] if b.get("type") == "table" for rr in b.get("rows") or [] for c in rr.get("cells") or [] if any(x.get("type") == "table" for x in c.get("blocks") or [])]
             info(f"페이지 Ctrl+Alt+V [표로] · {where} (F9 판정)", f"창 {g['opts']} · 블록 차례 {seq} · 표 속 표 칸 {inner} · 개체 {[(o.get('id'), len(o.get('blocks') or [])) for o in d['objects']]} · 알림 '{d['toast'][:60]}'")
+            tt_cells = [pcell_text(c) for b in d["blocks"] if b.get("id") == "tt" for rr in b.get("rows") or [] for c in rr.get("cells") or []]
+            if where == "표 칸 안":
+                check("페이지 표 칸 안 Ctrl+Alt+V [표로] = 그 칸부터 글 격자(Ctrl+V 와 같음 · 새 표 블록 · 표 속 표 없음 - F9 0.25.218)", [b.get("type") for b in d["blocks"]].count("table") == 1 and not inner and bool(tt_cells) and tt_cells[0] == "항목", {"seq": seq, "tt": tt_cells[:8], "inner": inner})
+            if where == "글 상자 안":
+                check("페이지 글 상자 안 Ctrl+Alt+V = 창이 뜸 · [표로] 꺼짐(까닭 '글 상자 안에는 표를 넣을 수 없습니다') · 문서 그대로(F9 0.25.218)", bool(g["opts"]) and "글 상자 안에는 표를" in (g["off"].get("default") or "") and [b.get("id") for b in d["blocks"]] == ["b01", "tt", "b02", "b03"], {"opts": g["opts"], "off": g["off"], "seq": seq})
             if where == "본문 가운데 문단":
                 ids = [b.get("id") for b in d["blocks"]]
                 new_t = [i for i, b in enumerate(d["blocks"]) if b.get("type") == "table" and b.get("id") != "tt"]
@@ -1304,6 +1312,24 @@ def case_ppt(env, a):
                 check("시트 칸 서식(채움 #FFFF00 · 글자색 #C00000 · 굵게)이 PowerPoint 표에", bgr_hex(a1.Fill.ForeColor.RGB) == "#FFFF00" and bgr_hex(a1.TextFrame.TextRange.Font.Color.RGB) == "#C00000" and bool(a1.TextFrame.TextRange.Font.Bold),
                       [bgr_hex(a1.Fill.ForeColor.RGB), bgr_hex(a1.TextFrame.TextRange.Font.Color.RGB), a1.TextFrame.TextRange.Font.Bold])
         ppt_paste(app, chk_st)
+        # ---- P6b 시트 칸 범위 - 병합 · 기울임 · 밑줄 · 칸 선(빨간 아래 선) → PowerPoint 표(F26 · 0.25.218)
+        sheet_open(env, "zlivesp2", {"A1": {"v": "병합 머리", "b": True}, "A2": {"v": "기울임", "i": True, "bd": {"b": "#FF0000"}}, "B2": {"v": "밑줄", "u": True}}, merges=["A1:B1"])
+        c = sheet_copy(env, 0, 0, 1, 1)
+        check("시트 칸 범위(병합 · 기울임 · 밑줄 · 선) 복사 뒤 Art::Table 이 클립보드에", "Art::Table ClipFormat" in c["fmts"], {"calls": c["calls"], "fmts": c["fmts"]})
+
+        def chk_st2(shapes):
+            tabs = [s for s in shapes if s.HasTable]
+            if not (len(shapes) == 1 and len(tabs) == 1):
+                check("시트 칸 2×2(병합) → PowerPoint 표 하나", False, kinds_of(shapes))
+                return
+            tb = tabs[0].Table
+            c11, a2, b2, bb = tb.Cell(1, 1).Shape, tb.Cell(2, 1).Shape.TextFrame.TextRange, tb.Cell(2, 2).Shape.TextFrame.TextRange, tb.Cell(2, 1).Borders(3)  # 3 = 아래
+            w1, w2 = tb.Columns(1).Width, tb.Columns(2).Width
+            info("시트 칸(병합 · 기울임 · 밑줄 · 선) → PowerPoint 표", f"칸 글 {ppt_shape(tabs[0], 1)['table']} · 첫 칸 너비 {round(c11.Width, 1)} · 열 {round(w1, 1)} + {round(w2, 1)} · A2 기울임 {a2.Font.Italic} · B2 밑줄 {b2.Font.Underline} '{b2.Text}' · A2 아래 선 {bgr_hex(bb.ForeColor.RGB)} {bb.Weight}pt 보임 {bb.Visible}")
+            check("병합 A1:B1 → 첫 칸이 두 열에 걸침(너비 = 두 열 · 글 '병합 머리' · 굵게)", abs(c11.Width - (w1 + w2)) <= 2 and sq(c11.TextFrame.TextRange.Text) == "병합머리" and bool(c11.TextFrame.TextRange.Font.Bold), [c11.Width, w1, w2, c11.TextFrame.TextRange.Text])
+            check("A2 기울임 · B2 밑줄(표기 __ 가 글에 남지 않음)", bool(a2.Font.Italic) and bool(b2.Font.Underline) and b2.Text == "밑줄", [a2.Font.Italic, b2.Font.Underline, b2.Text])
+            check("A2 아래 선 빨강 #FF0000(보임)", bgr_hex(bb.ForeColor.RGB) == "#FF0000" and bool(bb.Visible) and bb.Weight > 0, [bgr_hex(bb.ForeColor.RGB), bb.Visible, bb.Weight])
+        ppt_paste(app, chk_st2)
         c = env.copy("ED()", SHEET_PRE + "ED().focus(); KD('Escape', {}, ED()); await w(100); X.selectCell(0, 0); await w(100); { const el = document.querySelector('#draws .drw[data-did=\"SH\"]'), r = el.getBoundingClientRect(); el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, clientX: r.left + Math.min(6, r.width / 2), clientY: r.top + r.height / 2 })); window.dispatchEvent(new PointerEvent('pointerup', {})); await w(250); }")
         check("시트 도형 복사 뒤 Art::GVML 이 클립보드에", "Art::GVML ClipFormat" in c["fmts"], {"calls": c["calls"], "fmts": c["fmts"]})
 

@@ -43,6 +43,7 @@
     menuAfterEsc: () => { if (document.activeElement === document.body && !S.edit && typeof focusGrid === "function") focusGrid(); },  // Esc 로 메뉴를 닫은 뒤에도 화살표가 셀을 옮기게(오른쪽 클릭이 초점을 body 로 떨어뜨린다)
     guard: (method, url) => (PREVIEW && !url.startsWith("/api/sheet-preview") ? { ok: false, status: 0, data: null, headers: new Headers() } : null),  // 미리 보기 - 저장·요청 없음
   });
+  if (window.NexaClip && NexaClip.onNotice) NexaClip.onNotice((m, ms) => toast(m, ms));  // 클립보드가 낮춰 붙일 때의 까닭 알림(F10 · F11 - nexa-clip.js notice)
   /** 메뉴 - 항목을 실행한 뒤 초점이 아무 데도 없으면(메뉴 단추가 사라져 body) 격자로 돌려준다: 행 삽입 같은 항목 뒤 바로 Ctrl+Z · 화살표가 먹게. 창·입력 칸을 연 항목은 그대로 둔다 */
   const openMenu = (anchor, items, o) => shellMenu(anchor, items.map((it) => (it && typeof it === "object" && it.act ? { ...it, act: () => { const r = it.act(); setTimeout(() => { if (document.activeElement === document.body && !S.edit && typeof focusGrid === "function") focusGrid(); }, 0); return r; } } : it)), o);
   document.addEventListener("mousedown", (e) => { if (!e.target.closest(".menu")) closeMenu(); });
@@ -1855,15 +1856,20 @@
     for (let c = g.c1; c <= g.c2; c++) colW.push(Math.max(0, (G.colX[c + 1] || 0) - (G.colX[c] || 0)));
     for (let r = g.r1; r <= g.r2; r++) rowH.push(Math.max(0, (G.rowY[r + 1] || 0) - (G.rowY[r] || 0)));
     const w = colW.reduce((a, v) => a + v, 0), h = rowH.reduce((a, v) => a + v, 0); if (w < 1 || h < 1 || w > 4000 || h > 4000) return null;
+    // 병합 = 페이지 rangeTable 과 같은 spans(범위 안에서 시작하는 것 · 범위 밖으로 나가는 부분은 자른다 - copyHtml 과 같다) · 덮인 칸은 빈 글
+    const spans = merges(sh).filter((m) => m.r1 >= g.r1 && m.r1 <= g.r2 && m.c1 >= g.c1 && m.c1 <= g.c2)
+      .map((m) => ({ r: m.r1 - g.r1, c: m.c1 - g.c1, rs: Math.min(m.r2, g.r2) - m.r1 + 1, cs: Math.min(m.c2, g.c2) - m.c1 + 1 })).filter((s) => s.rs > 1 || s.cs > 1);
+    const hid = new Set(); for (const s of spans) for (let a = 0; a < s.rs; a++) for (let b = 0; b < s.cs; b++) if (a || b) hid.add((s.r + a) * 4096 + s.c + b);
     for (let r = g.r1; r <= g.r2; r++) {
       const row = [], sts = [];
       for (let c = g.c1; c <= g.c2; c++) {
-        const o = effCell(sh.cells[key(r, c)]);
-        row.push(String(display(o))); sts.push({ ...(o.b ? { b: true } : {}), ...(o.color ? { c: o.color } : {}), ...(o.fill ? { bg: o.fill } : {}), al: o.align || (typeof o.v === "number" ? "right" : "left"), ...(o.size ? { size: +o.size } : {}) });
+        const o = effCell(sh.cells[key(r, c)]), bd = bdSides(o.bd);
+        row.push(hid.has((r - g.r1) * 4096 + c - g.c1) ? "" : String(display(o)));
+        sts.push({ ...(o.b ? { b: true } : {}), ...(o.i ? { i: true } : {}), ...(o.u ? { u: true } : {}), ...(o.color ? { c: o.color } : {}), ...(o.fill ? { bg: o.fill } : {}), al: o.align || (typeof o.v === "number" ? "right" : "left"), ...(o.size ? { size: +o.size } : {}), ...(Object.keys(bd).length ? { bd } : {}) });  // 칸 선 = 변마다 색(시트 선은 굵기 1)
       }
       rows.push(row); cells.push(sts);
     }
-    return { kind: "table", x: 0, y: 0, w, h, rows, colW, rowH, cells };
+    return { kind: "table", x: 0, y: 0, w, h, rows, colW, rowH, cells, ...(spans.length ? { spans } : {}) };
   }
   /** 셀 글꼴 → 바깥(엑셀·워드)에 줄 글꼴 이름 목록(CSS 변수는 뺀다) - 없으면 "" */
   const outFamily = (o) => cellFamily(o).split(",").map((x) => x.trim()).filter((x) => x && !/^var\(/.test(x)).join(", ");
@@ -2051,6 +2057,16 @@
     });
   }
   const parseTsv = NexaTable.parseTsv;  // 탭 구분 글 → 격자 - 공용(nexa-table.js · 페이지와 같은 규칙)
+  /** 잘라 붙이기(같은 탭 안 - F7)의 수식 참조 - 잘라낸 범위 g 를 가리키던 참조(모든 탭의 수식 · 이름 정의 · 옮긴 칸 자신의 수식 포함)를 dr · dc 만큼 따라가게(Excel 과 같다).
+   *  옮긴 칸의 다른 참조는 그대로(복사와 달리 상대 이동 없음). 범위 참조는 범위 전체가 g 안일 때만(NexaTable.cutRefs). mutate 안에서 부른다(실행 취소 한 번) */
+  function cutFollow(sh, g, dr, dc) {
+    if (!dr && !dc) return;
+    const follow = (own) => (ends, nm) => ((nm == null ? own : sheetByName(nm, own || sh)) === sh ? NexaTable.cutRefs(ends, g, dr, dc) : ends);
+    for (const s2 of S.deck.sheets) for (const raw of Object.values(s2.cells)) if (raw && typeof raw === "object" && raw.f) raw.f = rewriteFormula(raw.f, follow(s2));
+    const nameDef = (v, own) => { if (typeof v !== "string" || !v) return v; const f = v[0] === "=" ? v : "=" + v, out = rewriteFormula(f, follow(own)); return v[0] === "=" ? out : out.slice(1); };  // shiftAxis 와 같은 규칙(문서 이름 = '이름!' 참조만)
+    if (S.deck.names && typeof S.deck.names === "object") for (const k of Object.keys(S.deck.names)) S.deck.names[k] = nameDef(S.deck.names[k], null);
+    for (const s2 of S.deck.sheets) if (s2.names && typeof s2.names === "object") for (const k of Object.keys(s2.names)) s2.names[k] = nameDef(s2.names[k], s2);
+  }
   function pasteText(text) {
     const sh = sheet(), at = { r: S.sel.r1, c: S.sel.c1 }, clip = S.clip && text.replace(/\r\n?/g, "\n").replace(/\n$/, "") === S.clip.tsv.replace(/\r\n?/g, "\n") ? S.clip : null;
     const grid = clip ? clip.cells : parseTsv(text);
@@ -2079,6 +2095,7 @@
         const keep = merges(sh).filter((m) => !hit(target)(m) && !(src === sh && hit(clip.g)(m))).map(rangeName);
         sh.merges = [...keep, ...clip.merges.map((m) => rangeName({ r1: at.r + m.r1, c1: at.c + m.c1, r2: at.r + m.r2, c2: at.c + m.c2 }))];
       }
+      if (clip && clip.cut && !fill && S.deck.sheets.find((s) => s.id === clip.ti) === sh) cutFollow(sh, clip.g, at.r - clip.g.r1, at.c - clip.g.c1);
       growSize(sh, target.r2, target.c2);
       if (clip && clip.cut) S.clip = null;
       S.sel = target; S.cur = { r: target.r1, c: target.c1 }; S.anchor = { ...S.cur };
@@ -2703,7 +2720,7 @@
       // 글 있는 PowerPoint 도형(그림 + 글) - 슬라이드와 같은 공용 판정(NexaClip.pptAsk)이면 먼저 도형 길로 · 아니면(안 되면) 글로(F3 - 전에는 그림 + 글이면 늘 칸 글)
       const png = imgs.find((f) => f.type === "image/png") || null;
       if (!mine && t && window.NexaClip && NexaClip.pptAsk && NexaClip.pptAsk({ html: e.clipboardData.getData("text/html"), plain: t, png })
-        && NexaClip.pptPaste({ base: BASE, deck: S.id, png, plain: t, done: pastePpt, fallback: () => pasteText(t) })) return;
+        && NexaClip.pptPaste({ base: BASE, deck: S.id, png, plain: t, html: e.clipboardData.getData("text/html"), done: pastePpt, fallback: () => pasteText(t) })) return;
       if (t) pasteText(t);
     });
     W.addEventListener("dragover", (e) => { if ([...(e.dataTransfer.items || [])].some((i) => i.kind === "file")) e.preventDefault(); });

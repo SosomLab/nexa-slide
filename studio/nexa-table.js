@@ -8,7 +8,7 @@
 //                            합친 칸이 차지한 자리를 건너뛰며 칸마다 격자 자리를 정한다(브라우저와 같은 규칙).
 //                            opt.maxCs · opt.maxRs = 상한 · opt.clip = rowspan 이 표 끝을 넘으면 끝까지만
 //     toHtml(grid)           글 격자(+ grid.spans [{r, c, rs, cs}]) → <table>(합친 칸은 왼쪽 위에 colspan·rowspan, 덮인 자리는 안 적음)
-//   2단계 = 합친 칸(병합): shiftMerges · moveLineMerges · mergesIn · expandRange · rangeGrid · pasteCells(아래 각 함수 주석)
+//   2단계 = 합친 칸(병합): shiftMerges · moveLineMerges · mergesIn · expandRange · rangeGrid · pasteCells · cutRefs(잘라 붙이기 수식 참조)(아래 각 함수 주석)
 //   3단계 = 줄 크기:
 //     evenSizes(sizes, from, to, opts)  열 너비·행 높이 고르게 - from~to(끝 포함) 구간을 고르게 나눈 새 배열(구간 밖은 그대로)
 //                            opts.digits = 반올림 자릿수(없으면 반올림 안 함) · opts.total = 나눌 합(없으면 구간의 지금 합)
@@ -132,6 +132,14 @@
     grid.forEach((row, i) => row.forEach((v, j) => { const r = R.r0 + i, c = R.c0 + j; if (r < nr && c < nc) cells.push([r, c, v]); else clipped = true; }));
     return { cells, clipped };
   }
+  /** 잘라 붙이기(시트 F7)의 수식 참조 - 참조 끝점들(ends = [{ r, c, ra, ca }] - 칸 하나 또는 범위의 두 끝 · r/c 가 null 이면 행 · 열 전체)이
+   *  잘라낸 범위 g({ r1, c1, r2, c2 }) 안을 가리키면 dr · dc 만큼 옮긴 새 끝점들, 아니면 ends 그대로(Excel 과 같게 $ 절대 참조도 따라간다).
+   *  범위 참조는 범위 전체가 g 안일 때만 따라간다(일부만 옮긴 범위 · 열 전체 A:A · 행 전체 3:5 는 그대로 - DP 후보) */
+  function cutRefs(ends, g, dr, dc) {
+    if (!ends || !ends.length || ends.some((e) => e.r == null || e.c == null)) return ends;
+    if (!ends.every((e) => e.r >= g.r1 && e.r <= g.r2 && e.c >= g.c1 && e.c <= g.c2)) return ends;
+    return ends.map((e) => ({ ...e, r: e.r + dr, c: e.c + dc }));
+  }
 
   // ---------------------------------------------------------------- 3단계 - 줄 크기(열 너비 · 행 높이)
   /** 크기 배열에서 from~to(끝 포함) 구간을 고르게 나눈 새 배열 - 구간 밖은 그대로, from > to 거나 범위 밖이면 원본 복사.
@@ -176,6 +184,6 @@
     return sizes.map((v) => Math.round(v * f) / f);
   }
 
-  root.NexaTable = { tsvField, toTsv, parseTsv, layout, toHtml, shiftMerges, moveLineMerges, mergesIn, expandRange, rangeGrid, pasteCells, evenSizes, lineOrder, reorderLines, remapLines, boundarySizes };
+  root.NexaTable = { tsvField, toTsv, parseTsv, layout, toHtml, shiftMerges, moveLineMerges, mergesIn, expandRange, rangeGrid, pasteCells, cutRefs, evenSizes, lineOrder, reorderLines, remapLines, boundarySizes };
   if (typeof module !== "undefined" && module.exports) module.exports = root.NexaTable;
 })(typeof window !== "undefined" ? window : globalThis);

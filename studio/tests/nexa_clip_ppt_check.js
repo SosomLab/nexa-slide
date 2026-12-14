@@ -33,6 +33,15 @@ const tb = E[4], c00 = tb.rows[0].cells[0], c10 = tb.rows[1].cells[0], c11 = tb.
 t("표 → table-obj(열 너비 · 행 높이 · 칸 서식 · 병합)", tb.type === "table-obj" && tb.cols.map((c) => c.w).join() === "100,200" && tb.rows.map((r) => r.h).join() === "28,28"
   && c00.bold && c00.fill === "#FFFF00" && c00.align === "center" && near(c00.size, 12) && c10.span && c10.span.join() === "1,2" && c11.color === "#FF0000" && c11.valign === "top", tb);
 const t2 = C.tableObj({ kind: "table", x: 0, y: 0, rows: [["a"], ["b", "c"]] });
+{ // 시트 칸 범위(F26) - 기울임 · 밑줄(줄마다 __…__) · 칸 선(borders · 3자리 색 펼침 · 격자선 그대로) · 병합
+  const t3 = C.tableObj({ kind: "table", x: 0, y: 0, w: 200, h: 56, rows: [["가\n나", ""], ["다", "라"]], spans: [{ r: 0, c: 0, rs: 1, cs: 2 }],
+    cells: [[{ i: true, u: true, bd: { t: "#000", b: { c: "#FF0000", w: 2 } } }, {}], [{ u: true }, { bd: { l: "#123456", x: "#000000" } }]] });
+  const a = t3.rows[0].cells[0];
+  t("공용 표 → table-obj - 기울임 · 밑줄 표기 · 칸 선 borders · 병합 · 격자선 유지(F26)", a.italic === true && a.v === "__가__\n__나__" && a.span.join() === "1,2" && t3.rows[1].cells[0] === "__다__"
+    && JSON.stringify(t3.borders) === JSON.stringify([[0, 0, "T", "#000000", 1], [0, 0, "B", "#FF0000", 2], [1, 1, "L", "#123456", 1]]) && t3.style.gridLines === true, t3);
+  t("공용 표 → table-obj - 칸 선이 없으면 borders 키 없음", !("borders" in C.tableObj({ kind: "table", x: 0, y: 0, rows: [["a"]], cells: [[{ b: true }]] })));
+  t("밑줄 표기는 portableOf 가 벗긴다(되돌리면 글 그대로)", C.portableOf([t3]).list[0].rows[0][0] === "가\n나");
+}
 t("너비 정보 없는 표 = 고른 열 · 모자란 칸은 빈 글", t2.cols.length === 2 && t2.rows[0].cells.join("|") === "a|" && t2.rows[1].cells.join("|") === "b|c", t2);
 
 // ---- 서버가 바꾼 PowerPoint 도형(슬라이드 요소) → 공용 모형(페이지 · 시트)
@@ -186,6 +195,33 @@ const tick = () => new Promise((r) => setTimeout(r, 30));
   reply = () => ({ ok: false, reason: "platform", off: true });
   C.pptPaste({ base: "", deck: "doc", png: file, plain: "", done: () => {}, fallback: () => fb++ }); await tick();
   t("붙여넣기 - off 면 그 뒤로 묻지 않음(false)", C.pptPaste({ base: "", deck: "doc", png: file, plain: "", done: () => {}, fallback: () => fb++ }) === false);
+  { // F10 · F11 - 낮춰 붙일 때의 까닭 알림(onNotice · 열쇠마다 한 번) · Excel 수식 상태(XL)가 PowerPoint 붙여넣기(PPT.pOff)와 따로 - 새로 읽은 모듈(상태 처음부터)
+    const P = require("path").join(__dirname, "..", "nexa-clip.js"); delete require.cache[require.resolve(P)]; require(P);
+    const D = global.NexaClip, notes = []; D.onNotice((m) => notes.push(m));
+    global.__nxNoticeMs = 60;  // 한 번뿐인 까닭 알림은 늦게 뜬다(PG-173) - 시험에서는 60ms
+    const late = () => new Promise((r) => setTimeout(r, 120));
+    reply = (url) => (url.endsWith("/api/clip-paste") ? { ok: false, reason: "platform", off: true } : { ok: false, reason: "none" });
+    D.pptPaste({ base: "", deck: "doc", png: file, plain: "", done: () => {}, fallback: () => {} }); await tick();
+    t("PG-173 까닭 알림(한 번뿐)은 바로 뜨지 않고 늦게 - 대체 길의 결과 알림이 먼저 보이게", notes.length === 0, notes); await late();
+    t("F10 받기 - 서버가 못 함(platform) = 끄고 까닭 한 번", notes.length === 1 && /서버 PC 에서 편집할 때만 읽힙니다/.test(notes[0]) && D.pptPaste({ base: "", deck: "doc", png: file, plain: "", done: () => {}, fallback: () => {} }) === false, notes);
+    calls.length = 0; const x0 = await D.xlFormulas({ base: "", deck: "doc", plain: "가나다라" });
+    t("F11 - PowerPoint 붙여넣기를 꺼도 Excel 수식은 따로 묻는다(XL)", x0 === null && calls.length === 1 && calls[0].url === "/api/clip-sheet", calls);
+    reply = () => ({ ok: false, reason: "nomatch" });
+    for (let i = 0; i < 3; i++) await D.xlFormulas({ base: "", deck: "doc", plain: "가나다라" });
+    calls.length = 0; await late();
+    t("F11 - nomatch = 값으로 붙였다는 까닭 한 번(세 번 와도 한 번) · 세 번 뒤 묻지 않음", notes.filter((m) => /수식 대신 값으로/.test(m)).length === 1 && (await D.xlFormulas({ base: "", deck: "doc", plain: "가나다라" })) === null && calls.length === 0, notes);
+    const keep = global.fetch; global.fetch = () => new Promise(() => {});
+    const P2 = require.resolve(P); delete require.cache[P2]; require(P); const E2 = global.NexaClip, n2 = []; E2.onNotice((m) => n2.push(m));
+    t("F11 - 시간을 넘기면 null · 그때마다 짧게 알림", (await E2.xlFormulas({ base: "", deck: "doc", plain: "가나다라", wait: 20 })) === null && (await E2.xlFormulas({ base: "", deck: "doc", plain: "가나다라", wait: 20 })) === null && n2.filter((m) => /제때 받지 못해/.test(m)).length === 2, n2);
+    global.fetch = keep; reply = () => ({ ok: false, reason: "gone" });
+    for (let i = 0; i < 3; i++) { E2.nativeSend({ base: "", deck: "doc", marker: "abcdef12", els: E }); await tick(); }
+    await late();
+    t("F10 보내기 - gone 세 번 = 끄고 까닭 한 번(PowerPoint 에 그림 · HTML 로)", n2.filter((m) => /서버 PC 에서 복사할 때만 실립니다/.test(m)).length === 1, n2);
+    reply = () => ({ ok: false, reason: "nomatch" }); const n3 = n2.length;
+    E2.pptPaste({ base: "", deck: "doc", png: null, plain: "가나다라", html: '<meta name=Generator content="Microsoft PowerPoint 15">x', done: () => {}, fallback: () => {} }); await tick(); await late();
+    delete global.__nxNoticeMs;
+    t("F10 받기 - PowerPoint 가 올린 HTML 인데 nomatch = 첫 번에 까닭 알림", n2.length === n3 + 1 && /그림\(또는 글\)으로 붙습니다/.test(n2[n3]), n2);
+  }
   store["nexa-clipNative"] = "0";
   t("끄기 스위치(nexa-clipNative = 0) - 덧붙이기 · 붙여넣기 모두 안 함", (() => { const n = calls.length; C.nativeSend({ deck: "d", marker: "abcdef", els: E }); return calls.length === n; })());
   console.log("RESULT " + (fail ? "FAIL" : "PASS"));

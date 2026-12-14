@@ -8,7 +8,7 @@
           { kind: "image", x, y, w, h, src, url, crop?, opacity?, alt? }
           { kind: "shape", x, y, w, h, shape: rect|round|ellipse|line|arrow, fill?, line?: {c, w, dash}|null, flip?, head?, text?, size?(pt), bold?, color?, align? }
           { kind: "text",  x, y, w, h, text, size?(pt), bold?, color?, align? }
-          { kind: "table", x, y, w, h, rows: [[글, …], …], cells?: [[{ b, i, c, bg, al, va, size(pt), ff }]], colW?, rowH?(px), spans?: [{ r, c, rs, cs }], rule?(선 색) } - 받는 화면은 cells · spans · 너비까지 옮긴다(F1)
+          { kind: "table", x, y, w, h, rows: [[글, …], …], cells?: [[{ b, i, u, c, bg, al, va, size(pt), ff, bd?: { t, r, b, l: 색 | { c, w(px) } } }]], colW?, rowH?(px), spans?: [{ r, c, rs, cs }], rule?(선 색) } - 받는 화면은 cells · spans · 너비까지 옮긴다(F1)
           { kind: "other", x, y, w, h, label }   - 바꿀 수 없는 종류(차트 · 아이콘 …) - 받는 화면이 건너뛰고 알린다(그림으로 붙이기는 PNG 단계에서)
         x · y 는 고른 것들의 묶음 상자 왼쪽 위에서 잰다(여럿을 복사해도 서로의 자리가 남는다)
      ④ 그림으로도 올리기 - 복사할 때 image/png 를 같이 올려 Word · PowerPoint · 메일에 그림으로 붙게 한다(공용 배선이 ClipboardItem 으로 씀 - https 또는 localhost 에서만).
@@ -455,33 +455,34 @@
 .nxc-dlg h3{margin:0 0 10px;font-size:16px}
 .nxc-list{display:grid;gap:8px}
 .nxc-list button{display:grid;gap:2px;text-align:left;padding:10px 12px;border:1.5px solid var(--line,#d5dae1);border-radius:10px;background:transparent;color:inherit;cursor:pointer;font:inherit}
-.nxc-list button:hover,.nxc-list button:focus{border-color:var(--accent,var(--p,#2563eb));outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--accent,var(--p,#2563eb)) 16%,transparent)}
+.nxc-list button:not([disabled]):hover,.nxc-list button:not([disabled]):focus{border-color:var(--accent,var(--p,#2563eb));outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--accent,var(--p,#2563eb)) 16%,transparent)}
 .nxc-list button span{font-size:12px;opacity:.72}
+.nxc-list button[disabled]{opacity:.5;cursor:default}
 .nxc-opt{display:flex;gap:8px;align-items:flex-start;margin-top:12px;font-size:12px;line-height:1.45}
 .nxc-opt input{margin:2px 0 0}
 .nxc-opt span{opacity:.72}
 .nxc-foot{display:flex;justify-content:flex-end;margin-top:10px}
 .nxc-foot button{padding:6px 14px;border-radius:999px;border:1px solid var(--line,#d5dae1);background:transparent;color:inherit;cursor:pointer;font:inherit}`;
-  /** 고르기 창 - opts = [[값, 이름, 설명], …] → 고른 값 | null(취소 · Esc · 바깥 누름). 아래에 '복사할 때 그림도 같이 올리기' 스위치(④) */
+  /** 고르기 창 - opts = [[값, 이름, 설명, 끈 까닭?], …](까닭이 있으면 그 항목은 눌리지 않고 설명 대신 까닭) → 고른 값 | null(취소 · Esc · 바깥 누름). 아래에 '복사할 때 그림도 같이 올리기' 스위치(④) */
   function choose(opts) {
     return new Promise((done) => {
       const doc = root.document;
       if (!doc.getElementById("nxc-css")) { const st = doc.createElement("style"); st.id = "nxc-css"; st.textContent = CSS2; doc.head.appendChild(st); }
       const back = doc.createElement("div"); back.className = "nxc-back dlg";  // .dlg - 화면의 키 처리가 대화 상자 안의 키를 건드리지 않게(공용 가드)
-      back.innerHTML = `<div class="nxc-dlg" role="dialog" aria-modal="true"><h3>골라 붙여넣기</h3><div class="nxc-list">${opts.map(([v, l, h]) => `<button type="button" data-v="${esc(v)}"><b>${esc(l)}</b><span>${esc(h)}</span></button>`).join("")}</div>`
+      back.innerHTML = `<div class="nxc-dlg" role="dialog" aria-modal="true"><h3>골라 붙여넣기</h3><div class="nxc-list">${opts.map(([v, l, h, no]) => `<button type="button" data-v="${esc(v)}"${no ? " disabled" : ""}><b>${esc(l)}</b><span>${esc(no || h)}</span></button>`).join("")}</div>`
         + `<label class="nxc-opt"><input type="checkbox" data-png${pngOn() ? " checked" : ""}><span>복사할 때 그림도 같이 올리기 - 다른 프로그램에 그림으로 붙일 수 있습니다(끄면 복사가 가벼워집니다)</span></label>`
         + `<div class="nxc-foot"><button type="button" data-v="">취소</button></div></div>`;
       const prev = doc.activeElement;
       const close = (v) => { back.remove(); doc.removeEventListener("keydown", key, true); if (prev && prev.focus && doc.contains(prev)) try { prev.focus(); } catch (e) { /* 그대로 */ } done(v || null); };
       const key = (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(null); } };
-      back.addEventListener("click", (e) => { const b = e.target.closest && e.target.closest("button[data-v]"); if (b) close(b.dataset.v); else if (e.target === back) close(null); });
+      back.addEventListener("click", (e) => { const b = e.target.closest && e.target.closest("button[data-v]"); if (b && !b.disabled) close(b.dataset.v); else if (e.target === back) close(null); });
       back.querySelector("[data-png]").addEventListener("change", (e) => { try { root.localStorage.setItem("nexa-clipPng", e.target.checked ? "1" : "0"); } catch (err) { /* 저장소 없음 */ } });
       doc.addEventListener("keydown", key, true); doc.body.appendChild(back);
-      const first = back.querySelector(".nxc-list button"); if (first) first.focus();
+      const first = back.querySelector(".nxc-list button:not([disabled])") || back.querySelector(".nxc-foot button"); if (first) first.focus();
     });
   }
   /** 골라 붙여넣기(Ctrl+Alt+V) - 시스템 클립보드를 읽어 있는 형식 가운데서 고르게 한다: 개체 · 표(편집 가능) / 그림 / 글.
-   *  a = { pasteAs(mode, data) - mode = default | face | picture | text · data = { png, file, html, plain, grid, table, tableFace, rec } · toast · face }.
+   *  a = { pasteAs(mode, data) - mode = default | face | picture | text · data = { png, file, html, plain, grid, table, tableFace, rec } · toast · face · off?({ table | picture | text | object: 끈 까닭 } - F9) }.
    *  face = 화면이 '원본 글꼴 유지'를 받는가(슬라이드만) - 밖에서 온 HTML 표에 글꼴 이름이 하나라도 있으면 항목 face 를 보이고 data.tableFace(htmlTable 의 { face: true } 결과)를 준다 */
   async function special(a) {
     const say = (m, ms) => { if (a.toast) a.toast(m, ms || 3500); };
@@ -499,6 +500,9 @@
     if (canPic) opts.push(["picture", "그림으로", "보이는 모양 그대로 그림 한 장으로"]);
     if (d.plain && d.plain.trim()) opts.push(["text", "글로", "서식 없이 글만"]);
     if (!opts.length) { say("붙여넣을 것이 없습니다"); return null; }
+    // 이 자리에서 쓸 수 없는 항목은 끄고 까닭을 보인다(F9 - 화면이 a.off = { table | picture | text | object: 까닭 } · 표 = 표로 · 원본 글꼴 유지 / object = 개체로)
+    const off = a.off || {}, offOf = (v) => off[v === "face" || (v === "default" && !d.rec) ? "table" : v === "default" ? "object" : v] || "";
+    for (const o of opts) { const no = offOf(o[0]); if (no) o[3] = no; }
     const mode = await choose(opts); if (!mode) return null;
     if (mode === "picture" && !d.png && d.rec) d.png = await draw(d.rec.portable);
     if (mode === "picture" && !d.png) { say("그림을 만들지 못했습니다"); return null; }
@@ -511,20 +515,47 @@
      슬라이드는 그대로 넣고 페이지 · 시트는 공용 모형으로 바꿔(portableOf) 제 개체로 넣는다. 서버 PC 에서 편집할 때만 된다(다른 기기 = gone · nomatch → 몇 번 뒤 묻지 않는다).
      끄기 = localStorage nexa-clipNative = "0" · 작업 공간 nativeClipboard: false(off) */
   const PPT = { off: false, ok: false, gone: 0, pOff: false, pOk: false, miss: 0 };
+  // Excel 수식 받기(/api/clip-sheet)의 상태 - PowerPoint 붙여넣기(PPT.pOff)와 따로(F11 - 뜻이 다른 두 판정을 한 플래그로 쓰지 않는다)
+  const XL = { off: false, ok: false, miss: 0 };
+  // 낮춰 붙일 때의 까닭 알림(F10 · F11) - 화면이 onNotice(toast)로 알림 함수를 준다. once 면 그 열쇠는 이 창에서 한 번만(새로 고치면 다시)
+  let sayFn = null; const said = new Set();
+  function onNotice(fn) { sayFn = typeof fn === "function" ? fn : null; }
+  // 한 번뿐인 까닭 알림(once)은 NOTICE_MS 뒤에 띄운다 - 대체 길의 결과 알림('그림 1개를 … 넣었습니다')이 먼저 보이고 그 뒤 까닭이 덮게(바로 띄우면 결과 알림에 덮여 안 보인다 · PG-173).
+  // 매번 뜨는 짧은 알림(once === false - 시간 넘김)은 그 자리에서 바로
+  const NOTICE_MS = 1200;
+  function notice(k, msg, once) {
+    if (!sayFn || (once !== false && said.has(k))) return false;
+    said.add(k);
+    const fn = sayFn, say = () => { try { fn(msg, 5000); } catch (e) { /* 알림 실패는 무시 */ } };
+    if (once === false || !root.setTimeout) say(); else root.setTimeout(say, root.__nxNoticeMs != null ? +root.__nxNoticeMs : NOTICE_MS);  // __nxNoticeMs = 시험 갈고리
+    return true;
+  }
+  const NOTE = {
+    pptIn: "PowerPoint 고유 형식은 서버 PC 에서 편집할 때만 읽힙니다 - 이 기기에서는 PowerPoint 도형 · 표가 그림(또는 글)으로 붙습니다",
+    pptOut: "PowerPoint 고유 형식은 서버 PC 에서 복사할 때만 실립니다 - 이 기기에서 복사한 것은 PowerPoint 에 그림 · HTML 로 붙습니다",
+    xl: "수식은 서버 PC 에서 편집할 때만 따라옵니다 - 이 기기에서는 수식 대신 값으로 붙였습니다",
+    xlSlow: "수식을 제때 받지 못해 값으로 붙였습니다 - 수식이 필요하면 다시 붙여 넣으세요",
+  };
   const pxOfPt = (pt, d) => (pt ? Math.round(+pt * PT_PX * 10) / 10 : d);  // 공용 모형 글자 크기 · 선 두께(pt) → 슬라이드 px (PT_PX = 1pt 의 px)
   /** 공용 모형의 표 → 슬라이드 표 객체(table-obj) - 열 너비 · 행 높이 · 칸 서식(b · i · c · bg · al · va · size) · 병합(spans) */
   function tableObj(it) {
     const rows = it.rows || [], nc = Math.max(1, ...rows.map((r) => r.length)), cw = Array.isArray(it.colW) && it.colW.length === nc ? it.colW : Array(nc).fill(Math.max(40, (+it.w || nc * 120) / nc));
     const rh = Array.isArray(it.rowH) && it.rowH.length === rows.length ? it.rowH : Array(rows.length).fill(Math.max(20, (+it.h || rows.length * 28) / Math.max(1, rows.length)));
     const span = {}; for (const sp of it.spans || []) span[sp.r + ":" + sp.c] = [sp.rs || 1, sp.cs || 1];
+    // 칸 선(cells[][].bd = { t, r, b, l: 색 | { c: 색, w: 굵기 px } }) → 표 객체 borders [[행, 열, 변, 색, 굵기]] - 격자선 위에 덮인다(common.table_cell_styles · render.js 같은 규칙 · 셀 bd 는 격자선에 덮인다)
+    const hex6 = (v) => { const s = String(v || ""); return /^#[0-9a-f]{3}$/i.test(s) ? "#" + [...s.slice(1)].map((x) => x + x).join("") : /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(s) ? s : null; };
+    const borders = [];
+    rows.forEach((_, i) => { for (let j = 0; j < nc; j++) { const b = it.cells && it.cells[i] && it.cells[i][j] && it.cells[i][j].bd; if (!b || typeof b !== "object") continue;
+      for (const k of ["t", "r", "b", "l"]) { const v = b[k], c = hex6(v && typeof v === "object" ? v.c : v); if (c) borders.push([i, j, k.toUpperCase(), c, Math.max(0.5, Math.min(20, +(v && v.w) || 1))]); } } });
     return { type: "table-obj", x: +it.x || 0, y: +it.y || 0, w: +it.w || cw.reduce((a, v) => a + v, 0), h: +it.h || rh.reduce((a, v) => a + v, 0), cols: cw.map((w) => ({ w: Math.max(1, Math.round(w)) })),
       rows: rows.map((r, i) => ({ h: Math.max(1, Math.round(rh[i])), cells: Array.from({ length: nc }, (_, j) => {
-        const v = String(r[j] == null ? "" : r[j]), c = (it.cells && it.cells[i] && it.cells[i][j]) || {}, o = { v };
+        const c = (it.cells && it.cells[i] && it.cells[i][j]) || {}, raw = String(r[j] == null ? "" : r[j]);
+        const v = c.u ? raw.split("\n").map((x) => (x ? `__${x}__` : x)).join("\n") : raw, o = { v };  // 밑줄 = 슬라이드 글 표기 __…__(줄마다 - PPTX run u="sng" · portableOf 의 unmark 가 벗긴다)
         if (c.bg) o.fill = c.bg; if (c.c) o.color = c.c; if (c.b) o.bold = true; if (c.i) o.italic = true;
         if (c.al && c.al !== "left") o.align = c.al; if (c.va && c.va !== "middle") o.valign = c.va; if (c.size) o.size = pxOfPt(c.size);
         if (span[i + ":" + j]) o.span = span[i + ":" + j];
         return Object.keys(o).length === 1 ? v : o;
-      }) })), style: { header: false, gridLines: true, size: 14, ...(it.rule ? { rule: it.rule } : {}) } };
+      }) })), style: { header: false, gridLines: true, size: 14, ...(it.rule ? { rule: it.rule } : {}) }, ...(borders.length ? { borders } : {}) };
   }
   /** 공용 모형 → 슬라이드 요소(서버 clip_native 가 받는 꼴 · px · 색 #RRGGBB). other 는 뺀다 */
   function slideEls(list) {
@@ -605,12 +636,15 @@
       .then((r) => (r.ok ? r.json() : { off: r.status === 404 }))
       .then((j) => {
         if (j.ok) { PPT.ok = true; PPT.gone = 0; }
-        else if (j.off || (j.reason === "gone" && !PPT.ok && ++PPT.gone >= 3)) PPT.off = true;  // 세 번 내리 안 되면 다른 기기로 본다
+        else if (j.off || (j.reason === "gone" && !PPT.ok && ++PPT.gone >= 3)) {  // 세 번 내리 안 되면 다른 기기로 본다
+          PPT.off = true;
+          if (j.reason === "gone" || j.reason === "platform") notice("pptOut", NOTE.pptOut);  // 까닭을 한 번 알린다(F10) - 설정으로 끈 것(disabled) · 허브(404)는 알리지 않는다
+        }
       }).catch(() => {});
   }
   const pngCore = (u8) => { if (u8.length < 8 || u8[0] !== 0x89 || u8[1] !== 0x50) return u8; for (let i = 8; i + 8 <= u8.length;) { const n = (u8[i] << 24 | u8[i + 1] << 16 | u8[i + 2] << 8 | u8[i + 3]) >>> 0, t = String.fromCharCode(u8[i + 4], u8[i + 5], u8[i + 6], u8[i + 7]); i += 12 + n; if (t === "IEND") return u8.subarray(0, i); } return u8; };
   const sha256 = async (u8) => [...new Uint8Array(await root.crypto.subtle.digest("SHA-256", u8))].map((x) => x.toString(16).padStart(2, "0")).join("");
-  /** 붙여넣기 - PowerPoint 도형이면 요소로 받는다. a = { base, deck, png(File | null), plain, done(els, skipped), fallback() } → 받았으면 true(처리는 비동기 - 안 되면 fallback).
+  /** 붙여넣기 - PowerPoint 도형이면 요소로 받는다. a = { base, deck, png(File | null), plain, html?(못 읽었을 때 PowerPoint 것이면 까닭 알림 - F10), done(els, skipped), fallback() } → 받았으면 true(처리는 비동기 - 안 되면 fallback).
    *  그림(또는 4글자 이상의 글)의 해시가 서버 PC 클립보드의 것과 같을 때만 서버가 바꿔 준다. 그림이 있는데 세 번 내리 nomatch 면(다른 기기) 그 뒤로 묻지 않는다 */
   function pptPaste(a) {
     if (PPT.pOff || !nativeOn() || !root.crypto || !root.crypto.subtle || !a || !a.deck) return false;
@@ -626,7 +660,10 @@
         j = r.ok ? await r.json() : { off: r.status === 404 };
       } catch (err) { j = null; }
       if (j && j.ok && Array.isArray(j.els) && j.els.length) { PPT.pOk = true; PPT.miss = 0; try { a.done(j.els, j.skipped || []); } catch (err) { a.fallback(); } return; }
+      const was = PPT.pOff;
       if (j && (j.off || (j.reason === "nomatch" && !PPT.pOk && png && ++PPT.miss >= 3))) PPT.pOff = true;
+      // 다른 기기로 볼 때(끄기로 바뀐 때) 또는 PowerPoint 가 올린 HTML(a.html)인데 못 읽었을 때 까닭을 한 번 알린다(F10) - 설정으로 끈 것 · 허브(404)는 알리지 않는다
+      if (j && !PPT.pOk && (j.reason === "nomatch" || j.reason === "platform") && ((PPT.pOff && !was) || appOf(a.html) === "powerpoint")) notice("pptIn", NOTE.pptIn);
       a.fallback();
     })();
     return true;
@@ -651,18 +688,27 @@
     return bad ? null : out;
   }
   /** Excel 에서 복사한 범위의 수식을 서버에서 받는다 - a = { base, deck, plain } → Promise<{formulas: [[행, 열, R1C1]], rows, cols} | null>(서버 PC 에서 편집하고 글이 4글자 이상일 때만 · 1.5초 넘으면 null) */
+  //   상태는 XL(PowerPoint 의 PPT.pOff 와 따로 - F11) · 다른 기기(nomatch · platform)로 보이면 까닭을 한 번 · 시간을 넘기면 그때마다 짧게 알린다(onNotice). 글이 4글자 미만이면 묻지도 알리지도 않는다(수식이 있는지 알 수 없다)
   async function xlFormulas(a) {
-    if (PPT.pOff || !nativeOn() || !root.crypto || !root.crypto.subtle || !a || !a.deck) return null;
+    if (XL.off || !nativeOn() || !root.crypto || !root.crypto.subtle || !a || !a.deck) return null;
     const t = String(a.plain || "").replace(/\r\n?/g, "\n").replace(/\n+$/, ""); if (t.trim().length < 4) return null;
+    const SLOW = {};
     const work = (async () => {
       try {
         const body = { deck: a.deck, text: await sha256(new root.TextEncoder().encode(t)) };
         const r = await root.fetch((a.base || "") + "/api/clip-sheet", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-        const j = r.ok ? await r.json() : null;
+        const j = r.ok ? await r.json() : { off: r.status === 404 };
+        if (j && j.ok) { XL.ok = true; XL.miss = 0; }
+        else if (j) {
+          if (j.off || (j.reason === "nomatch" && !XL.ok && ++XL.miss >= 3)) XL.off = true;  // 세 번 내리 nomatch 면 다른 기기로 본다(PowerPoint 붙여넣기와 같은 규칙 · 따로 센다)
+          if (!XL.ok && (j.reason === "nomatch" || j.reason === "platform")) notice("xl", NOTE.xl);
+        }
         return j && j.ok && Array.isArray(j.formulas) ? j : null;
       } catch (err) { return null; }
     })();
-    return Promise.race([work, new Promise((res) => setTimeout(() => res(null), a.wait || 1500))]);
+    const got = await Promise.race([work, new Promise((res) => setTimeout(() => res(SLOW), a.wait || 1500))]);
+    if (got === SLOW) { notice("xlSlow", NOTE.xlSlow, false); return null; }
+    return got;
   }
   const colN = (s) => { let n = 0; for (const ch of s.toUpperCase()) n = n * 26 + (ch.charCodeAt(0) - 64); return n - 1; };
   /** A1 수식 → R1C1 수식(r, c = 그 칸의 0 기준 자리) - $ 는 절대(R5 · C3), 없으면 상대(R[n] · C[n]). 행 범위(2:4) · 열 범위(B:C)도.
@@ -745,5 +791,5 @@
   }
   /** 셀 · 칸 범위 복사의 HTML 에 표식을 넣는다(서버가 이 PC 의 복사인지 보는 표식 - 개체 복사의 data-nexa-clip 과 같다) → { html, id } */
   function markHtml(html) { const id = newId(); return { id, html: /<table/i.test(html) ? html.replace(/<table/i, `<table data-nexa-clip="${id}"`) : `<div data-nexa-clip="${id}"></div>` + html }; }
-  root.NexaClip = { slideEls, tableObj, portableOf, unmark, nativeSend, pptPaste, pptAsk, appOf, textOverPic, htmlParts, htmlTables, richTable, markHtml, r1c1ToA1, xlFormulas, a1ToR1C1, xlsXml, xlsSend, xlsFontKeeps, xlHtmlFormula, KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, nativeOn, draw, cropPng, wrap, writeWithPng, asText, htmlGrid, htmlTable, faceOf, faceMost, tsvGrid, readAll, choose, special, idOf, clean, cssColor, cssPx, cssDecl, tableHtml, famCss };
+  root.NexaClip = { slideEls, tableObj, portableOf, unmark, nativeSend, pptPaste, pptAsk, onNotice, notice, appOf, textOverPic, htmlParts, htmlTables, richTable, markHtml, r1c1ToA1, xlFormulas, a1ToR1C1, xlsXml, xlsSend, xlsFontKeeps, xlHtmlFormula, KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, nativeOn, draw, cropPng, wrap, writeWithPng, asText, htmlGrid, htmlTable, faceOf, faceMost, tsvGrid, readAll, choose, special, idOf, clean, cssColor, cssPx, cssDecl, tableHtml, famCss };
 })(typeof window !== "undefined" ? window : globalThis);

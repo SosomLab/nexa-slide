@@ -9,6 +9,7 @@
   const TAB = (() => { try { let t = sessionStorage.getItem("nexaTab"); if (!t) { t = (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2)).slice(0, 8); sessionStorage.setItem("nexaTab", t); } return t; } catch (e) { return "t" + Date.now().toString(36); } })();
   let ENG = null;  // 엔진·설정 변경 안내(공용 NexaShell.engineNotice - bind 에서 만든다)
   const { api, toast, setStatus, banner, openMenu, closeMenu, engineNotice, keys: shellKeys } = NexaShell.create({ base: BASE, tab: TAB, cache: "no-store", toastMs: 2400 });
+  if (window.NexaClip && NexaClip.onNotice) NexaClip.onNotice((m, ms) => toast(m, ms));  // 클립보드가 낮춰 붙일 때의 까닭 알림(F10 · F11 - nexa-clip.js notice)
   const T = NexaText, P = NexaPage;
   const S = { id: new URLSearchParams(location.search).get("deck") || "", deck: null, version: null, savedJson: null, dirty: false, saving: false, conflict: false, undo: [], redo: [], lastWhy: "", lastAt: 0 };
   let ed = null;   // 본문 편집기
@@ -1676,7 +1677,7 @@
       const g = clipGrid(fdt, false);
       if (g && g.table) insertTableGrid(g.grid); else if (plain) ed.pasteText(plain);
     };
-    return NexaClip.pptPaste({ base: BASE, deck: S.id, png, plain, done: pastePpt, fallback });
+    return NexaClip.pptPaste({ base: BASE, deck: S.id, png, plain, html, done: pastePpt, fallback });
   }
   function bindImageIntake() {
     // 붙여넣기 - 클립보드에 그림만 있을 때(글이 같이 있으면 글 붙여넣기가 먼저 - 시트와 같은 규칙). 옆 패널·대화 상자의 입력칸에서는 받지 않는다
@@ -2302,12 +2303,19 @@
       kind: "page", api, text: (ids) => ids.map((id) => objPlain(objAt(id) || {})).filter(Boolean).join("\n"),
       portable: (ids) => objPortable(ids), pasteForeign: (list, n) => pastePortable(list, n),
       native: (cl, alive) => { if (window.NexaClip && NexaClip.nativeSend && cl && cl.portable) NexaClip.nativeSend({ base: BASE, deck: S.id, els: NexaClip.slideEls(cl.portable), marker: cl.id, alive }); },  // PowerPoint 형식 덧붙이기(슬라이드와 같은 공용 길 - nexa-clip.js)
-      // 골라 붙여넣기(Ctrl+Alt+V) - 그림 = 커서 자리에 그림 · 글 = 커서 자리에 글 · 표 = 본문에 표
-      pasteAs: (mode, d) => {
+      // 골라 붙여넣기(Ctrl+Alt+V) - 자리는 Ctrl+V 와 같게(F9): 그림 = 커서 자리에 그림(본문 · 표 칸 · 글 상자) · 글 = 커서 자리에 글 ·
+      // 표 = 표 칸 안이면 그 칸부터 글 격자(pasteGrid - 표 속 표는 만들지 않는다) · 본문이면 커서 문단 뒤에 새 표 · 글 상자 안이면 항목을 끄고 까닭(글 상자에는 표를 넣을 수 없다)
+      pasteCtx: (e) => {
+        const tg = e.target && e.target.closest ? e.target : null;
+        if (tg && tg.closest(".pg-obj-body")) return { box: true, off: { table: "글 상자 안에는 표를 넣을 수 없습니다 - 본문을 누른 뒤 붙이세요" } };
+        return tg && tg.closest(".pg-cell") && S.cell && cur && cur !== ed ? { cell: { tid: S.cell.tid, cid: S.cell.cid } } : {};
+      },
+      pasteAs: (mode, d, ctx) => {
         const asTextAt = () => { const e2 = cur || ed; if (e2 && e2.selection && e2.selection() && d.plain) e2.pasteText(d.plain); else toast("글을 넣을 자리에 커서를 두세요", 3500); };
         if (mode === "picture") return d.file ? insertImageFiles([d.file]) : null;
         if (mode === "text") return asTextAt();
-        if (d.grid) return insertTableGrid(d.grid);
+        if (d.grid && ctx && ctx.cell) return pasteGrid(ctx.cell.tid, ctx.cell.cid, d.grid);
+        if (d.grid && !(ctx && ctx.box)) return insertTableGrid(d.grid);
         return d.file ? insertImageFiles([d.file]) : asTextAt();
       },
       all: () => objs().map((o) => o.id),
