@@ -223,9 +223,28 @@ function faceSpecial() {
     return run(NOFONT, false, "text", { off: { table: "글 상자 안에는 표를 넣을 수 없습니다" } });
   }).then((x) => {
     t("골라 붙여넣기 - 화면이 off 로 끈 항목(F9 글 상자 안 [표로]) = 눌리지 않고 설명 대신 까닭 · 다른 항목은 그대로", x.mode === "text" && x.shown.includes('data-v="default" disabled><b>표로</b><span>글 상자 안에는 표를 넣을 수 없습니다</span>') && x.shown.includes('data-v="text"><b>'), x.shown);
+    // F17: PowerPoint 도형 '개체로' - 화면이 ppt 를 주고 공용 판정(pptAsk)이면 항목 ppt · 고르면 mode ppt · 고유 형식을 끄면 까닭과 함께 꺼짐
+    return run(PPTH, false, "ppt", { ppt: true });
+  }).then((p1) => {
+    t("F17 골라 붙여넣기 - PowerPoint 글(도형) + 화면 ppt = '개체로'(mode ppt) · 표로 · 글로도 그대로", p1.mode === "ppt" && p1.shown.includes('data-v="ppt"><b>개체로</b>') && p1.shown.includes('data-v="text"'), p1.shown);
+    return run(PPTH, false, "ppt");
+  }).then((p2) => {
+    t("F17 골라 붙여넣기 - 화면이 ppt 를 주지 않으면(페이지 · 시트) 항목 없음", p2.mode === null && !p2.shown.includes('data-v="ppt"'), p2.shown);
+    return run(FACE_XL, false, "ppt", { ppt: true });
+  }).then((p3) => {
+    t("F17 골라 붙여넣기 - 표가 든 HTML(표 길이 먼저) = 항목 없음", p3.mode === null && !p3.shown.includes('data-v="ppt"'), p3.shown);
+    localStorage.setItem("nexa-clipNative", "0");
+    return run(PPTH, false, "none", { ppt: true });
+  }).then((p4) => {
+    localStorage.setItem("nexa-clipNative", "1");
+    t("F17 골라 붙여넣기 - 고유 형식을 끄면 '개체로'는 눌리지 않고 까닭", p4.mode === null && p4.shown.includes('data-v="ppt" disabled><b>개체로</b><span>PowerPoint 고유 형식 주고받기가 꺼져 있습니다'), p4.shown);
+    return run(PPTH, false, "none", { ppt: true, off: { object: "여기에는 개체를 붙일 수 없습니다" } });
+  }).then((p5) => {
+    t("F17 골라 붙여넣기 - 화면이 개체 자리를 끄면(off.object) 그 까닭", p5.mode === null && p5.shown.includes('data-v="ppt" disabled><b>개체로</b><span>여기에는 개체를 붙일 수 없습니다'), p5.shown);
     delete global.DOMParser; delete global.document;
   });
 }
+const PPTH = '<html><head><meta name=ProgId content=PowerPoint.Slide></head><body><p>도형 글</p></body></html>';
 /** F5(다른 작업 공간의 같은 종류 - 원본 그대로 · 그림 옮기기 · 시트 연결 끊기) · F6(회전 rot · 묶음 회전 계산 · 서식 rich) - 가짜 fetch · NexaImage 로 */
 function f5f6() {
   const near = (a, b) => Math.abs(a - b) < 1e-6, nearBox = (r, e) => ["x", "y", "w", "h", "rot"].every((k) => near(r[k], e[k]));

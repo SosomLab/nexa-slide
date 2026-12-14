@@ -2749,6 +2749,12 @@
    *  끄기 = 고유 형식 덧붙이기와 같은 스위치(localStorage nexa-clipNative = "0" · 작업 공간 nativeClipboard: false). 다른 기기에서 세 번 내리 nomatch 면 그 뒤로 묻지 않는다 */
   let pasteLast = "", pasteN = 0;
   const pptPaste = (png, plain, fallback, html) => !!(window.NexaClip && NexaClip.pptPaste && S.id) && NexaClip.pptPaste({ base: BASE, deck: S.id, png, plain, html, chart: true, done: addPptEls, fallback });  // 공용(nexa-clip.js) - 페이지 · 시트와 같은 판정
+  /** 골라 붙여넣기의 PowerPoint 도형 '개체로'(F17) - Ctrl+V 와 같은 길(pptPaste). 서버가 못 바꾸면(다른 기기 · 고유 형식 없음) Ctrl+V 의 대체 길과 같게 그림(없으면 서식 있는 글) */
+  function pptAs(d) {
+    const fb = () => (d.file ? addImageFiles([d.file], null) : d.plain && d.plain.trim() ? addRichText(d.html, d.plain) : null);
+    if (!pptPaste(d.file || null, d.plain || "", fb, d.html || "")) fb();
+    return [];
+  }
   /** 서버가 바꾼 PowerPoint 도형들 → 이 슬라이드에(원래 자리 그대로 - 슬라이드 밖으로 나가면 가운데로 · 크면 줄여서. 같은 것을 거듭 붙이면 16px 씩 어긋나게) → 새 id 들 */
   function addPptEls(list, skipped) {
     const s = slide(); if (!s) return [];
@@ -3836,8 +3842,9 @@
         part: (cut) => cellsPart(cut), pastePart: (data) => cellsPastePart(data),
         native: (cl, alive) => elNative(cl, alive),  // 요소 → PowerPoint 고유 형식(도형 · 표 - 서버 PC 에서 편집할 때)
         pasteFace: true,  // 골라 붙여넣기에 '원본 글꼴 유지'(mode face - 밖에서 온 표의 글꼴 이름을 face 로)
+        pastePpt: true,  // 골라 붙여넣기에 PowerPoint 도형 '개체로'(mode ppt - Ctrl+V 와 같은 PowerPoint 도형 길 · F17)
         // 골라 붙여넣기 - 표 칸을 고른 채 [표로](원본 글꼴 유지 포함)면 Ctrl+V 와 같이 그 칸부터 채운다(F9 - 서식째 · 칸 없이 표만 골랐으면 새 표)
-        pasteAs: (mode, d) => (mode === "picture" ? (d.file ? addImageFiles([d.file], null) : null) : mode === "text" ? addTextEl(d.plain)
+        pasteAs: (mode, d) => (mode === "ppt" ? pptAs(d) : mode === "picture" ? (d.file ? addImageFiles([d.file], null) : null) : mode === "text" ? addTextEl(d.plain)
           : cellEl() && (d.table || d.grid) ? (d.table ? cellsPasteBlock(blockOfHtml(d.table), CELL_FMT_HTML) : cellsPasteBlock(d.grid.map((r) => r.map((v) => ({ v })))), [])
           : mode === "face" && d.tableFace ? addTableObj(d.tableFace, { face: true }) : d.table ? addTableObj(d.table) : d.grid ? addTableEl(d.grid) : d.file ? addImageFiles([d.file], null) : addTextEl(d.plain)),
         hit: (t, e) => (e && e._nxMove) || null,

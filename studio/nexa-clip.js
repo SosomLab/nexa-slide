@@ -691,7 +691,10 @@
     d.table = htmlTable(d.html); d.grid = htmlGrid(d.html) || tsvGrid(d.plain);  // table = 서식까지 읽은 표(슬라이드 표 객체로) · grid = 글 격자
     const canPic = !!(d.png || (d.rec && d.rec.portable && d.rec.portable.some((it) => it.kind !== "other"))), opts = [];
     if (d.rec) opts.push(["default", "개체로", "복사한 개체 그대로 - 편집할 수 있습니다"]);
-    else if (d.grid) opts.push(["default", "표로", "편집할 수 있는 표(시트는 셀)로"]);
+    // PowerPoint 도형(이 PC 클립보드의 고유 형식) - 화면이 a.ppt 를 주면(슬라이드) Ctrl+V 와 같은 공용 판정(pptAsk)일 때 '개체로'(mode ppt · F17). 화면의 pasteAs 가 pptPaste 길을 탄다
+    const pptOk = !d.rec && !!a.ppt && pptAsk({ html: d.html, plain: d.plain, png: d.png });
+    if (pptOk) opts.push(["ppt", "개체로", "PowerPoint 도형 그대로 - 편집할 수 있는 요소로"]);
+    if (!d.rec && d.grid) opts.push(["default", "표로", "편집할 수 있는 표(시트는 셀)로"]);
     if (a.face && !d.rec && d.table) {  // PowerPoint 의 '원본 서식 유지' - 표로와 같은 길이되 글꼴은 덱 글꼴 대신 복사한 곳의 글꼴 이름(face)
       const tf = htmlTable(d.html, { face: true });
       if (tf && tf.rows.some((r) => r.some((c) => c && c.ff))) { d.tableFace = tf; opts.push(["face", "원본 글꼴 유지", "서식 있는 표로 - 글꼴은 복사한 곳의 글꼴 이름 그대로"]); }
@@ -702,6 +705,8 @@
     // 이 자리에서 쓸 수 없는 항목은 끄고 까닭을 보인다(F9 - 화면이 a.off = { table | picture | text | object: 까닭 } · 표 = 표로 · 원본 글꼴 유지 / object = 개체로)
     const off = a.off || {}, offOf = (v) => off[v === "face" || (v === "default" && !d.rec) ? "table" : v === "default" ? "object" : v] || "";
     for (const o of opts) { const no = offOf(o[0]); if (no) o[3] = no; }
+    const pOpt = opts.find((o) => o[0] === "ppt"), pNo = pOpt ? pptOffWhy(off) : "";  // PowerPoint '개체로' - 서버 PC 가 아니라고 본 뒤 · 설정으로 끔 · 화면이 끈 개체 자리면 까닭과 함께 끈다(F9 방식)
+    if (pNo) pOpt[3] = pNo;
     const mode = await choose(opts); if (!mode) return null;
     if (mode === "picture" && !d.png && d.rec) d.png = await draw(d.rec.portable);
     if (mode === "picture" && !d.png) { say("그림을 만들지 못했습니다"); return null; }
@@ -744,7 +749,23 @@
     pptOut: "PowerPoint 고유 형식은 서버 PC 에서 복사할 때만 실립니다 - 이 기기에서 복사한 것은 PowerPoint 에 그림 · HTML 로 붙습니다",
     xl: "수식은 서버 PC 에서 편집할 때만 따라옵니다 - 이 기기에서는 수식 대신 값으로 붙였습니다",
     xlSlow: "수식을 제때 받지 못해 값으로 붙였습니다 - 수식이 필요하면 다시 붙여 넣으세요",
+    pptSet: "PowerPoint 고유 형식 주고받기가 꺼져 있습니다 - 그림 · 글로 붙여 주세요",
+    // 받는 화면에 없는 종류를 그림으로 붙였을 때(F13 - 서버가 차트를 뺐고 남은 것이 없어 그림으로)
+    chartPic: "차트는 그림으로 넣었습니다 - 이 화면에는 차트 개체가 없습니다",
+    // 큰 범위 복사에서 상한 때문에 빠진 형식(F25 - 이 창에서 한 번)
+    bigPic: "범위가 커서 그림 · PowerPoint 표 형식은 싣지 않았습니다 - 다른 프로그램에는 글 · HTML 표로 붙습니다",
+    bigXls: "범위가 커서 Excel 형식은 싣지 않았습니다 - Excel 에는 HTML 표로 붙습니다(수식은 값으로)",
+    bigNative: "복사한 것이 커서 PowerPoint 고유 형식은 싣지 않았습니다 - PowerPoint 에는 그림 · HTML 로 붙습니다",
   };
+  /** 골라 붙여넣기의 PowerPoint '개체로'를 끌 까닭 | ""(F17) - 화면이 끈 개체 자리(off.object) · 설정으로 끔 · 다른 기기로 본 뒤(PPT.pOff) */
+  function pptOffWhy(off) { return (off && off.object) || (!nativeOn() ? NOTE.pptSet : PPT.pOff ? NOTE.pptIn : ""); }
+  /** 큰 범위 복사에서 상한 때문에 형식이 빠졌다 - 그 까닭을 이 창에서 한 번 알린다(F25). what = "pic"(3000칸 · 4000px - 그림과 PowerPoint 표) | "xls"(5만 칸 - Excel XML) | "native"(본문 3.5MB).
+   *  그 형식을 원래 싣지 않는 때(그림 끔 · 고유 형식 끔 · 다른 기기로 본 뒤)에는 알리지 않는다 → 알렸는가 */
+  function bigNote(what) {
+    const nat = !PPT.off && nativeOn();
+    if (what === "pic" ? !(pngOn() || nat) : !nat) return false;
+    return notice("big:" + what, what === "xls" ? NOTE.bigXls : what === "native" ? NOTE.bigNative : NOTE.bigPic);
+  }
   const pxOfPt = (pt, d) => (pt ? Math.round(+pt * PT_PX * 10) / 10 : d);  // 공용 모형 글자 크기 · 선 두께(pt) → 슬라이드 px (PT_PX = 1pt 의 px)
   /** 공용 모형의 표 → 슬라이드 표 객체(table-obj) - 열 너비 · 행 높이 · 칸 서식(b · i · c · bg · al · va · size) · 병합(spans) */
   function tableObj(it) {
