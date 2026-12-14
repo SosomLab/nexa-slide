@@ -877,6 +877,20 @@
     }
     return out.map((el, i) => ({ id: "n" + (i + 1), ...el }));
   }
+  /** 슬라이드 글 표기를 막으려 넣은 글자(별 뒤 U+200A · 겹친 표기 사이와 기울임 앞뒤의 U+200B)를 벗긴 글 - 슬라이드 복사가 싣는 text/plain · 공용 모형 글(PG-174).
+   *  요소의 원 글 · 같은 화면 사본(rec.data) · PPTX 내보내기에는 쓰지 않는다(표기 막음이 거기서는 필요하다) */
+  const zwOff = (t) => String(t == null ? "" : t).replace(/\* /g, "*").replace(/[ ​]/g, "");
+  /** 공용 모형 목록의 글(text · 표 rows · label · alt)에 zwOff - 새 목록(원본은 그대로) · rich run 은 slideRich 가 이미 벗겼다 */
+  function zwPortable(list) {
+    if (!Array.isArray(list)) return list;
+    return list.map((it) => {
+      if (!it || typeof it !== "object") return it;
+      const o = { ...it };
+      for (const k of ["text", "label", "alt"]) if (typeof o[k] === "string") o[k] = zwOff(o[k]);
+      if (Array.isArray(o.rows)) o.rows = o.rows.map((r) => (Array.isArray(r) ? r.map((c) => (typeof c === "string" ? zwOff(c) : c)) : r));
+      return o;
+    });
+  }
   /** 슬라이드 서식 표기(** __ ~~ *기울임* [[색|글]] - 서버 clip_paste 가 만든 글)를 벗긴 글 */
   const unmark = (t) => String(t == null ? "" : t).replace(/\*\u200a/g, "\u0001").replace(/\[\[[^|\]]*\|/g, "").replace(/\]\]/g, "").replace(/\*\*|__|~~/g, "").replace(/\*/g, "").replace(/\u0001/g, "*").replace(/[\u200a\u200b]/g, "");
   /** 슬라이드 요소(서버가 바꾼 PowerPoint 도형) → 공용 모형(페이지 · 시트가 제 개체로 넣는다) → { list, approx[바꾸지 못하거나 비슷하게 바꾼 것] } */
@@ -1091,5 +1105,5 @@
   }
   /** 셀 · 칸 범위 복사의 HTML 에 표식을 넣는다(서버가 이 PC 의 복사인지 보는 표식 - 개체 복사의 data-nexa-clip 과 같다) → { html, id } */
   function markHtml(html) { const id = newId(); return { id, html: /<table/i.test(html) ? html.replace(/<table/i, `<table data-nexa-clip="${id}"`) : `<div data-nexa-clip="${id}"></div>` + html }; }
-  root.NexaClip = { slideRich, slideCopy, fileSrcs, clipFiles, bigNote, fetchPic, moveIn, grpXf, xfPt, xfBox, rotNorm, slideEls, tableObj, portableOf, unmark, nativeSend, pptPaste, pptAsk, onNotice, notice, bump, baseUrl, appOf, textOverPic, htmlParts, sheetParts, htmlTables, picPlan, picPng, markEsc, slideText, htmlSlideText, richTable, markHtml, r1c1ToA1, xlFormulas, a1ToR1C1, xlsXml, xlsSend, xlsFontKeeps, xlHtmlFormula, KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, nativeOn, draw, cropPng, wrap, writeWithPng, asText, htmlGrid, htmlTable, faceOf, faceMost, tsvGrid, readAll, choose, special, idOf, clean, cssColor, cssPx, cssDecl, tableHtml, famCss };
+  root.NexaClip = { slideRich, slideCopy, fileSrcs, clipFiles, bigNote, fetchPic, moveIn, grpXf, xfPt, xfBox, rotNorm, slideEls, tableObj, portableOf, unmark, zwOff, zwPortable, nativeSend, pptPaste, pptAsk, onNotice, notice, bump, baseUrl, appOf, textOverPic, htmlParts, sheetParts, htmlTables, picPlan, picPng, markEsc, slideText, htmlSlideText, richTable, markHtml, r1c1ToA1, xlFormulas, a1ToR1C1, xlsXml, xlsSend, xlsFontKeeps, xlHtmlFormula, KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, nativeOn, draw, cropPng, wrap, writeWithPng, asText, htmlGrid, htmlTable, faceOf, faceMost, tsvGrid, readAll, choose, special, idOf, clean, cssColor, cssPx, cssDecl, tableHtml, famCss };
 })(typeof window !== "undefined" ? window : globalThis);

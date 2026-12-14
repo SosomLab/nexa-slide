@@ -170,6 +170,13 @@ t("배율 - 넘치면 줄이고 키우지는 않음", C.fit(list, 260, 1000) ===
         && same(C.sheetParts([{ kind: "text", text: "\n가\n\n나\n" }]).map((x) => x.text), ["가", "", "나"]) && C.sheetParts(null).length === 0);
       t("PG-179 sheetParts - hOf 가 없거나 0 이면 tb 행 수", same(C.sheetParts([{ kind: "table", tb: { rows: [[1], [2], [3]] } }, { kind: "text", text: "끝" }], () => 0).map((x) => x.r), [0, 3]));
     }
+    // PG-174: 표기 막음 글자(별 뒤 U+200A · 기울임 앞뒤 · 겹친 표기 사이 U+200B)는 복사 글 · 공용 모형 글에서 뺀다 - 원본 목록은 그대로
+    {
+      t("PG-174 zwOff - 기울임 앞뒤 U+200B · 별 뒤 U+200A · {page} 막음", C.zwOff("앞​기울임​뒤 * 별 {​page} =​=") === "앞기울임뒤 *별 {page} ==" && C.zwOff(null) === "" && C.zwOff("그대로") === "그대로");
+      const src = [{ kind: "text", text: "a​b", rich: [{ runs: [{ t: "ab" }] }] }, { kind: "table", rows: [["x​", 3], ["* ", null]] }, { kind: "other", label: "chart" }, null];
+      const zp = C.zwPortable(src);
+      t("PG-174 zwPortable - text · 표 rows 의 글만 · 숫자 · null 그대로 · 원본 목록은 그대로", zp[0].text === "ab" && same(zp[1].rows, [["x", 3], ["*", null]]) && zp[2].label === "chart" && zp[3] === null && src[0].text === "a​b" && src[1].rows[0][0] === "x​" && zp[0].rich === src[0].rich);
+    }
     // F8: 서식 있는 글 → 슬라이드 글 표기(slideText · htmlSlideText) - 서식이 없으면 전과 같은 글(회귀 없음)
     const ZW = "\u200b";
     t("F8 htmlSlideText - 서식 없는 HTML(Word 보통 문단 · 웹 p) = null(부르는 쪽은 전처럼 글 상자)", C.htmlSlideText("<p>글만</p>") === null && C.htmlSlideText('<html><head><meta name=ProgId content=Word.Document></head><body><p class=MsoNormal>첫 줄</p><p class=MsoNormal>둘째 줄</p></body></html>') === null && C.htmlSlideText("") === null);

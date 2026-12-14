@@ -1659,7 +1659,7 @@
     const x = cellsEl(el); if (!x) return null;
     const n = x.rows.length * x.cols.length;
     toast(cut ? `칸 ${n}개를 잘라냈습니다(칸은 남고 글만 비움)` : `칸 ${n}개를 복사했습니다 - 표 전체를 복사하려면 Esc 를 누른 뒤에`, 3000);
-    return { kind: "cells", data: [x], portable: elPortable([x]), plain: elPlain(x), cut: () => cellsClearText() };
+    return { kind: "cells", data: [x], portable: elPortable([x]), plain: NexaClip.zwOff(elPlain(x)), cut: () => cellsClearText() };  // 표기 막음 글자는 복사 글에서 뺀다(PG-174)
   }
   // 붙일 칸 묶음 [[{ v, 서식… } | null(합친 칸에 가려짐)]] - 복사한 칸 범위(표 객체) / 밖에서 온 HTML 표(서식까지) / 탭 구분 글(글만)
   const blockOfEl = (x) => { const st = x.style || {}; return objRows(x).map((r) => (r.cells || []).map((c) => { const o = c && typeof c === "object" ? clone(c) : { v: c == null ? "" : String(c) }; if (o.color == null && st.color) o.color = st.color; if (o.size == null && st.size) o.size = st.size; return o; })); };
@@ -2547,7 +2547,7 @@
       else out.push({ kind: "other", ...base, label: x.type });
     };
     for (const x of els) walk(x, null);
-    const b = NexaClip.bounds(out); return out.map((it) => ({ ...it, x: it.x - b.x, y: it.y - b.y }));
+    const b = NexaClip.bounds(out); return NexaClip.zwPortable(out.map((it) => ({ ...it, x: it.x - b.x, y: it.y - b.y })));  // 표기 막음 글자는 모형 글에서 뺀다(PG-174)
   }
   /** 요소들을 화면 그대로 찍은 PNG(투명 바탕 · 2배) - 서버가 헤드리스 Chrome 으로 그 요소들만 그린다(/api/clip-png · 1~3초). 저장한 덱을 그리므로 먼저 저장한다.
    *  서버에 Chrome 이 없거나 실패하면 null(공용 배선이 공용 모형을 canvas 에 그린다) */
@@ -3855,7 +3855,7 @@
         paste: (data, n) => dupEl(data, 16 * n) || [],
         // 화면 사이 붙여넣기 · 글로 붙여넣기(nexa-clip.js) - 글 = 요소의 글 · 공용 모형 = 페이지 · 시트가 받는 꼴 · 다른 화면에서 온 것은 가운데에 놓는다
         assets: (data) => elAssets(data),  // 다른 작업 공간의 슬라이드에서 복사한 것도 원본 그대로(F5 - 그림은 옮기고 시트 연결은 끊는다)
-        kind: "slide", api, text: (ids) => ids.map((id) => elPlain(elById(id))).filter(Boolean).join("\n"),
+        kind: "slide", api, text: (ids) => NexaClip.zwOff(ids.map((id) => elPlain(elById(id))).filter(Boolean).join("\n")),  // text/plain - 표기 막음 글자는 뺀다(PG-174)
         portable: (ids) => elPortable(ids.map((id) => elById(id)).filter(Boolean)),
         pasteForeign: (list, n) => addPortable(list, n), pasteText: (text) => (cellEl() ? (cellsPaste(text), []) : addTextEl(text)), png: (ids) => elPng(ids),
         // 표 칸을 고른 중이면 그 칸만 복사 · 잘라내기 · 그 칸에 붙여넣기(PowerPoint 와 같게)
