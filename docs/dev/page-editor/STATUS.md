@@ -5,6 +5,8 @@
 
 ## 다음 세션 시작점
 
+**12-15 사고 기록 · 새 규칙** = C 드라이브 0(12-14 02:37) 원인 = 12-13 15:43 협업 세션 서브에이전트(a78cb60b)가 `python3 - <<'EOF'` 실행 → pyenv-win 래퍼로 대화형 REPL → 콘솔 없는 백그라운드에서 3.14 _pyrepl 오류 무한 반복 · TaskStop 뒤에도 python.exe 생존 → 출력 파일 11시간 88.8GB. 규칙(main 0a74b3b · CLAUDE.md · 전역 §4): 표준 입력으로 스크립트 금지 · 인자 없는 python 금지 · 스크립트는 파일 + 실제 python.exe · 백그라운드 멈춘 뒤 tasklist 로 자식 확인 · 서브에이전트 지시에 같이 적기. 0.25.214 실물 Word 재실행 40/0(굵은 문단 판정 고친 뒤 · 개발 세션).
+
 **0.25.214(2026-12-13 밤 ~ 14)** = 페이지 표 → Word 서식(61d9af8 · DP-P90 · PG-141) + 칸 안 줄바꿈 = same-cell br(DP-P91 · 개발 세션 결정) + 페이지 표 → 슬라이드 표 전체 글자색 결함 수정(addTableObj). 검증: 새 시나리오 pgword_ui(⑤b 포함) · clipcells_pg · clipword_ui · clipx · office_live_clip_check PASS · pageui 통과(1419초) · verify quick 20261214-003040 = 5단계 PASS · 44/44. 실물 Word(12-15 01:20 · 개발 세션 · 운영 79b6bb7) = 페이지 표 → Word 18/0 · 페이지 → Word 7/0 · Word → 페이지(만든 문서) 14/1 - 1건은 시험 쪽(제목 문단을 굵기로 견줌 → 뺌) · PG-141 ✅. office_live `--work` 엔진 안 = 시작 전 알림. 헤드리스 진짜 붙여넣기로 async 쓰기 html 에 bgcolor · mso-fareast 가 남는 것 확인.
 
 **0.25.213(2026-12-13 밤)** = PG-136 P4 PowerPoint → 슬라이드 자리(쪽 안이면 제자리 · DP-P88) · P3 표가 그림으로 붙을 때 알림 + mc:AlternateContent 읽기(DP-P89). 검증: verify quick 20261213-225824 = 5단계 PASS · 44/44 · clippaste_ui(④c · ④d 새로) · clippaste_ps · clipnative_ui 통과 · clip_paste_check PASS. 남은 PG-136: E6(실물 확인 대기) · P3 표 되살리기(실물 형식 목록 확인 대기) - 개발 세션이 Office 실물로(E6 형식별 붙여넣기 · P3 형식 목록 · P1/P4 재확인).
