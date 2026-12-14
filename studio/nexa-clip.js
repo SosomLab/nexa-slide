@@ -653,14 +653,30 @@
       + `<Styles><Style ss:ID="Default" ss:Name="Normal"><Alignment ss:Vertical="Bottom"/></Style>${styleXml.join("")}</Styles>`
       + `<Worksheet ss:Name="${xmlEsc(String(a.sheet || "Sheet1").slice(0, 31))}"><Table ss:ExpandedColumnCount="${nc}" ss:ExpandedRowCount="${nr}" x:FullColumns="1" x:FullRows="1">${cols}${body.join("")}</Table></Worksheet></Workbook>`;
   }
-  /** 셀 복사에 Excel 형식(XML Spreadsheet)을 덧붙여 달라고 서버에 - a = { base, deck, marker, xml, alive?() }. 결과는 기다리지 않는다(nativeSend 와 같은 끄기 규칙) */
+  // Excel 기본 56색 팔레트 - Excel 은 XML Spreadsheet 의 글자색(Font ss:Color)을 이 중 가까운 색으로 바꿔 읽는다(#C00000 → #FF0000).
+  // 채움 · 테두리 색과 HTML 의 글자색은 그대로 간다 · 문서에 <Colors> 팔레트를 실어도 붙여넣기는 무시한다(실제 Excel 실험 - PG-136 E6)
+  const XL56 = new Set("000000 FFFFFF FF0000 00FF00 0000FF FFFF00 FF00FF 00FFFF 800000 008000 000080 808000 800080 008080 C0C0C0 808080 9999FF 993366 FFFFCC CCFFFF 660066 FF8080 0066CC CCCCFF 00CCFF CCFFCC FFFF99 99CCFF FF99CC CC99FF FFCC99 3366FF 33CCCC 99CC00 FFCC00 FF9900 FF6600 666699 969696 003366 339966 003300 333300 993300 333399 333333".split(" "));
+  /** 칸들(xlsXml 의 rows)의 글자색이 모두 XML Spreadsheet 로 그대로 가는가(팔레트 색 · 색 없음) */
+  function xlsFontKeeps(rows) {
+    const hex = (s) => { const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(String(s).trim()); return m ? (m[1].length === 3 ? m[1].replace(/./g, "$&$&") : m[1]).toUpperCase() : null; };
+    return (rows || []).every((row) => (row || []).every((o) => !o || !o.color || XL56.has(hex(o.color))));
+  }
+  /** 칸 수식(A1 · 원래 자리 r, c) → 엑셀 HTML 의 x:fmla(표의 왼쪽 위 = A1 로 옮긴 A1 - Excel 은 붙인 자리만큼 모든 참조를 옮긴다 · $ 절대 참조도).
+   *  i, j = 표 안 자리. 절대 참조가 있거나 표 왼쪽 · 위로 나가면 null(그 수식은 HTML 로 바르게 못 보낸다) */
+  function xlHtmlFormula(f, r, c, i, j) {
+    const rc = f && String(f)[0] === "=" ? a1ToR1C1(f, r, c) : null;
+    if (!rc || /[RC]\d/.test(rc.replace(/"(?:[^"]|"")*"|'(?:[^']|'')*'/g, ""))) return null;
+    return r1c1ToA1(rc, i, j);
+  }
+  /** 셀 복사에 Excel 형식(XML Spreadsheet)을 덧붙여 달라고 서버에 - a = { base, deck, marker, xml, excel?, alive?() }. 결과는 기다리지 않는다(nativeSend 와 같은 끄기 규칙).
+   *  excel: false = Excel 이 고르지 않게 이 앱 이름의 형식으로만(Excel 은 HTML 을 읽는다 - 글자색 그대로 · 시트끼리 붙일 때 수식은 이 형식에서) */
   function xlsSend(a) {
     if (PPT.off || !nativeOn() || !a || !a.deck || !a.marker || !a.xml || (a.alive && !a.alive())) return;
-    const body = JSON.stringify({ deck: a.deck, marker: a.marker, xml: a.xml }); if (body.length > 3500000) return;
+    const body = JSON.stringify({ deck: a.deck, marker: a.marker, xml: a.xml, ...(a.excel === false ? { excel: false } : {}) }); if (body.length > 3500000) return;
     root.fetch((a.base || "") + "/api/clip-xls", { method: "POST", headers: { "Content-Type": "application/json" }, body })
       .then((r) => (r.ok ? r.json() : { off: r.status === 404 })).then((j) => { if (j.ok) { PPT.ok = true; PPT.gone = 0; } else if (j.off) PPT.off = true; }).catch(() => {});
   }
   /** 셀 · 칸 범위 복사의 HTML 에 표식을 넣는다(서버가 이 PC 의 복사인지 보는 표식 - 개체 복사의 data-nexa-clip 과 같다) → { html, id } */
   function markHtml(html) { const id = newId(); return { id, html: /<table/i.test(html) ? html.replace(/<table/i, `<table data-nexa-clip="${id}"`) : `<div data-nexa-clip="${id}"></div>` + html }; }
-  root.NexaClip = { slideEls, tableObj, portableOf, unmark, nativeSend, pptPaste, markHtml, r1c1ToA1, xlFormulas, a1ToR1C1, xlsXml, xlsSend, KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, nativeOn, draw, cropPng, wrap, writeWithPng, asText, htmlGrid, htmlTable, faceOf, faceMost, tsvGrid, readAll, choose, special, idOf, clean, cssColor, cssPx, cssDecl, tableHtml, famCss };
+  root.NexaClip = { slideEls, tableObj, portableOf, unmark, nativeSend, pptPaste, markHtml, r1c1ToA1, xlFormulas, a1ToR1C1, xlsXml, xlsSend, xlsFontKeeps, xlHtmlFormula, KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, nativeOn, draw, cropPng, wrap, writeWithPng, asText, htmlGrid, htmlTable, faceOf, faceMost, tsvGrid, readAll, choose, special, idOf, clean, cssColor, cssPx, cssDecl, tableHtml, famCss };
 })(typeof window !== "undefined" ? window : globalThis);

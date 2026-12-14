@@ -77,7 +77,7 @@ def proof_ok(clip, png_sha=None, text_sha=None):
     return False
 
 
-EXTRA_FORMATS = {"HTML": "HTML Format", "XLS": "XML Spreadsheet"}  # 필요할 때만 더 읽는 형식(Word 의 그림 주소 확인 · Excel 의 수식)
+EXTRA_FORMATS = {"HTML": "HTML Format", "XLS": "XML Spreadsheet", "XLSN": "NexaSlide XML Spreadsheet"}  # 필요할 때만 더 읽는 형식(Word 의 그림 주소 확인 · Excel 의 수식 · 우리 시트가 Excel 몫이 아니게 실은 XML)
 WORD_IMG_EXT = (".png", ".jpg", ".jpeg", ".gif")
 WORD_IMG_MAX = 20 * 1024 * 1024
 
