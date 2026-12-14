@@ -6,6 +6,12 @@ import os
 import re
 import subprocess
 import sys
+
+# 인자를 받지 않는다 - 예전에는 --help 같은 인자를 무시하고 전체 UI 시험(5667)을 시작했다(2026-12-15 서브에이전트 사고). 시험 잠금 · 서버를 잡기 전에 끝낸다.
+# 모듈로 불릴 때(i18n_scan · clipx_run - 그쪽 인자가 sys.argv 에 있다)는 보지 않는다.
+if __name__ == "__main__" and sys.argv[1:]:
+    print((__doc__ or "").strip() + "\n\n사용법: python studio/tests/editor_ui_test.py (인자 없음 - scenarios/*.json 전부 · 시나리오 하나만은 docs/dev/page-editor/collab-handoff/clipx_run.py <이름>)")
+    sys.exit(0 if sys.argv[1] in ("-h", "--help") else 2)
 import tempfile
 import time
 import urllib.request

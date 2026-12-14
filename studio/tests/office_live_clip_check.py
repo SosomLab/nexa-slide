@@ -273,5 +273,10 @@ t("bold_mismatch - 보통 문단의 굵기가 다르면 잡는다", len(bm2[0]) 
 
 t("work_in_engine - 엔진 저장소 안 = 참 · 밖 = 거짓(--work 를 시작 전에 거절)", L.work_in_engine(L.STUDIO.parent / "out" / "live") and not L.work_in_engine(L.STUDIO.parent.parent / "elsewhere-live"), (L.STUDIO.parent,))
 
+# ---- 시트 → Excel 형식 이름(PG-136 E6 · 0.25.215)
+t("xls_format_ok - 팔레트 밖 글자색 범위 = NexaSlide XML Spreadsheet 만 · 보통 = XML Spreadsheet 만",
+  L.xls_format_ok(["HTML Format", "NexaSlide XML Spreadsheet"], True) and not L.xls_format_ok(["HTML Format", "XML Spreadsheet"], True) and not L.xls_format_ok(["XML Spreadsheet", "NexaSlide XML Spreadsheet"], True)
+  and L.xls_format_ok(["HTML Format", "XML Spreadsheet"], False) and not L.xls_format_ok(["NexaSlide XML Spreadsheet"], False) and not L.xls_format_ok([], False), None)
+
 print("RESULT " + ("FAIL" if fail else "PASS"))
 sys.exit(fail)

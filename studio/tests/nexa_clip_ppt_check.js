@@ -131,6 +131,20 @@ const tick = () => new Promise((r) => setTimeout(r, 30));
   calls.length = 0; reply = () => ({ ok: true });
   C.xlsSend({ base: "/w/ws1-abc", deck: "doc", marker: "abcdef12", xml: xx }); await tick();
   t("Excel 형식 덧붙이기 - 표식 · XML 을 서버에", calls.length === 1 && calls[0].url === "/w/ws1-abc/api/clip-xls" && calls[0].body.marker === "abcdef12" && calls[0].body.xml === xx, calls[0]);
+  t("Excel 형식 덧붙이기 - excel 플래그를 안 주면 본문에 excel 키 없음(= XML Spreadsheet)", !("excel" in calls[0].body), calls[0].body);
+  calls.length = 0; C.xlsSend({ base: "", deck: "doc", marker: "abcdef12", xml: xx, excel: false }); await tick();
+  t("Excel 형식 덧붙이기 - excel: false 면 본문에 excel: false(서버가 NexaSlide XML Spreadsheet 로 · PG-136 E6)", calls.length === 1 && calls[0].body.excel === false, calls[0] && calls[0].body);
+  calls.length = 0; C.xlsSend({ base: "", deck: "doc", marker: "abcdef12", xml: xx, excel: true }); await tick();
+  t("Excel 형식 덧붙이기 - excel: true 는 키를 싣지 않음", calls.length === 1 && !("excel" in calls[0].body), calls[0] && calls[0].body);
+  // xlsFontKeeps - XML Spreadsheet 글자색이 그대로 가는가(Excel 기본 56색 팔레트 · 색 없음 = 참)
+  const FK = [[[[{ color: "#FF0000" }, { color: "#fff" }], [null, {}]], true], [[[{ color: "#C00000" }]], false], [[[{ color: "#c00000" }]], false], [[[{ color: "#003366" }, { v: 1 }]], true], [[], true], [[[{ color: "#1F4E79" }], [{ color: "#FFFFFF" }]], false]];
+  const fkBad = FK.filter(([rows, w]) => C.xlsFontKeeps(rows) !== w).map(([rows]) => [JSON.stringify(rows), C.xlsFontKeeps(rows)]);
+  t("xlsFontKeeps - 팔레트 색(대소문자 · 3자리) · 색 없음 = 참 / #C00000 · #1F4E79 = 거짓", fkBad.length === 0, fkBad);
+  // xlHtmlFormula(f, r, c, i, j) - 원래 자리 (r, c) 의 수식 → 표 왼쪽 위 = A1 기준 A1(표 안 자리 i, j). 절대 참조 · 표 왼쪽 · 위 밖 참조면 null
+  const HF = [["=SUM(B2:B3)", 3, 1, 3, 1, "=SUM(B2:B3)"], ["=C3+C4", 4, 2, 3, 1, "=B2+B3"], ["=$A$1+A2", 2, 0, 2, 0, null], ["=A$1", 1, 0, 1, 0, null], ["=A2", 1, 1, 1, 0, null], ["=B1", 2, 1, 0, 0, null],
+    ['="R1C1"&A1', 1, 0, 1, 0, '="R1C1"&A1'], ["=D5*2", 4, 2, 0, 0, "=B1*2"], ["12", 0, 0, 0, 0, null], ["", 0, 0, 0, 0, null]];
+  const hfBad = HF.filter(([f, r, c, i, j, w]) => C.xlHtmlFormula(f, r, c, i, j) !== w).map(([f, r, c, i, j, w]) => [f, [r, c, i, j], C.xlHtmlFormula(f, r, c, i, j), w]);
+  t("xlHtmlFormula - 표 기준 A1 로 옮김 · $ 절대 참조 → null · 표 왼쪽 · 위 밖 → null · 글 안 \"R1C1\" 무시 · 수식 아님 → null", hfBad.length === 0, hfBad);
   reply = () => ({ ok: false, reason: "platform", off: true });
   C.pptPaste({ base: "", deck: "doc", png: file, plain: "", done: () => {}, fallback: () => fb++ }); await tick();
   t("붙여넣기 - off 면 그 뒤로 묻지 않음(false)", C.pptPaste({ base: "", deck: "doc", png: file, plain: "", done: () => {}, fallback: () => fb++ }) === false);

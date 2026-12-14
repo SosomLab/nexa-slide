@@ -482,6 +482,16 @@ SHEET_PRE = "const N = window.NexaSheet, X = N.x, S = N.S; const sh = () => X.sh
 SHEET_READY = "window.NexaSheet && NexaSheet.S && NexaSheet.S.deck && NexaSheet.x.sheet() && NexaSheet.x.sheet().cells"
 
 
+XLS_EXCEL, XLS_NEXA = "XML Spreadsheet", "NexaSlide XML Spreadsheet"
+
+
+def xls_format_ok(fmts, nexa):
+    """시트 셀 복사 뒤 클립보드 형식 판정(PG-136 E6 · 0.25.215) - nexa = 팔레트 밖 글자색이 있고 수식이 모두 x:fmla 로 가는 범위
+    → Excel 몫이 아닌 'NexaSlide XML Spreadsheet' 만(Excel 이 HTML 을 읽어 글자색 그대로) / 아니면 'XML Spreadsheet'(수식 R1C1 · 글자색만 56색 팔레트)."""
+    fmts = list(fmts or [])
+    return (XLS_NEXA in fmts and XLS_EXCEL not in fmts) if nexa else (XLS_EXCEL in fmts and XLS_NEXA not in fmts)
+
+
 def sheet_dump(env):
     return env.cdp.ev(SHEET_PRE + "return { cells: sh().cells || {}, merges: sh().merges || [], cols: sh().cols || {}, rows: sh().rows || {}, toast: (document.querySelector('#toast') || {}).textContent || '' };")
 
@@ -645,7 +655,8 @@ def case_excel(env, a):
         c = sheet_copy(env, 0, 0, 4, 3)
         check("복사를 화면이 처리했다 · HTML 에 표식(data-nexa-clip)", c["pd"] and "data-nexa-clip" in c["h"], {"pd": c["pd"], "h": c["h"][:200]})
         xls = [x for x in c["calls"] if x["k"] == "clip-xls"]
-        check("서버가 엑셀 형식(XML Spreadsheet)을 클립보드에 덧붙였다", any((x["res"] or {}).get("ok") for x in xls) and "XML Spreadsheet" in c["fmts"], {"calls": c["calls"], "fmts": c["fmts"]})
+        check("팔레트 밖 글자색(D3 #C00000) · 수식 모두 x:fmla → 서버가 'NexaSlide XML Spreadsheet' 만 덧붙임 · 'XML Spreadsheet' 없음(Excel 이 HTML 을 읽게 - E6)", any((x["res"] or {}).get("ok") for x in xls) and xls_format_ok(c["fmts"], True), {"calls": c["calls"], "fmts": c["fmts"]})
+        check("HTML 의 B4 에 x:fmla=\"=SUM(B2:B3)\"(표 왼쪽 위 = A1 기준)", 'x:fmla="=SUM(B2:B3)"' in c["h"], c["h"][c["h"].find("x:fmla") - 40:c["h"].find("x:fmla") + 60] if "x:fmla" in c["h"] else "x:fmla 없음")
         ws2 = wb.Worksheets.Add()
         ws2.Activate()
         ws2.Range("A1").Select()
@@ -662,6 +673,42 @@ def case_excel(env, a):
         check("B4 가 수식으로(=SUM(B2:B3)) · 값 1200.25", g("B4").Formula == "=SUM(B2:B3)" and abs(g("B4").Value2 - 1200.25) < 1e-9, [g("B4").Formula, g("B4").Value2])
         check("A5:C5 병합", bool(g("A5").MergeCells) and g("A5").MergeArea.Address == "$A$5:$C$5", [g("A5").MergeCells, g("A5").MergeArea.Address])
         info("열 너비 · 행 높이", f"B 열 {ws2.Columns(2).Width}pt(시트 112.5pt) · 2행 {ws2.Rows(2).RowHeight}pt(시트 30pt) - Excel 의 기본 붙여넣기는 열 너비 · 행 높이를 옮기지 않는다(Excel 끼리도 같다 - 판정하지 않음)")
+
+        # ---- X3d 같은 클립보드를 다른 시트 문서에 → 'NexaSlide XML Spreadsheet' 에서 수식째(/api/clip-sheet 가 XLSN 도 읽음 · 0.25.215)
+        group("시트 → 시트(다른 문서 · Excel 몫이 아닌 형식의 수식)")
+        sheet_open(env, "zlivex3d")
+        r = sheet_paste(env, 0, 0)
+        d = sheet_dump(env)
+        b4 = cell_of(d, "B4")
+        info("붙여넣기", f"클립 {r['n']:02d} · 형식 {r['clip']['fmts']} · 서버 호출 {[(x['k'], (x['res'] or {}).get('ok'), (x['res'] or {}).get('reason')) for x in r['calls']]} · 알림 '{d['toast']}'")
+        check("B4 = 수식 =SUM(B2:B3) · 값 1200.25(XLSN 에서 읽음)", b4.get("f") == "=SUM(B2:B3)" and abs(float(b4.get("v") or 0) - 1200.25) < 1e-9, b4)
+
+        # ---- X3b 팔레트 색만 쓰는 범위(A1:C4 - D3 #C00000 빼고) → 전처럼 'XML Spreadsheet'(수식 R1C1)
+        group("시트 → Excel (팔레트 색만 · XML Spreadsheet)")
+        sheet_open(env, "zlivex3b", cells, cols={"B": 150}, rows={"2": 40}, merges=["A5:C5"])
+        env.cdp.ev(SHEET_PRE + "for (let i = 0; i < 50 && !(sh().cells.B4 && sh().cells.B4.v === 1200.25); i++) await w(100); return 1;")
+        c = sheet_copy(env, 0, 0, 3, 2)
+        xls = [x for x in c["calls"] if x["k"] == "clip-xls"]
+        check("팔레트 색만(흰 글자) → 'XML Spreadsheet' · 'NexaSlide XML Spreadsheet' 없음", any((x["res"] or {}).get("ok") for x in xls) and xls_format_ok(c["fmts"], False), {"calls": c["calls"], "fmts": c["fmts"]})
+        ws3 = wb.Worksheets.Add()
+        ws3.Activate()
+        ws3.Range("A1").Select()
+        ws3.Paste()
+        g3 = lambda addr: ws3.Range(addr)  # noqa: E731
+        check("A1 흰 글자 · B4 수식 =SUM(B2:B3)", bgr_hex(g3("A1").Font.Color) == "#FFFFFF" and g3("B4").Formula == "=SUM(B2:B3)", [bgr_hex(g3("A1").Font.Color), g3("B4").Formula])
+
+        # ---- X3c 절대 참조 수식 + 팔레트 밖 글자색 → x:fmla 로 못 보내 XML Spreadsheet(수식 맞음 · 글자색은 팔레트 색 = 알려진 한계)
+        group("시트 → Excel (절대 참조 + #C00000 · 알려진 한계)")
+        sheet_open(env, "zlivex3c", {"A1": 1, "A2": 2, "A3": {"f": "=$A$1+A2", "v": 3, "color": "#C00000"}})
+        env.cdp.ev(SHEET_PRE + "for (let i = 0; i < 50 && !(sh().cells.A3 && sh().cells.A3.v === 3); i++) await w(100); return 1;")
+        c = sheet_copy(env, 0, 0, 2, 0)
+        check("절대 참조 수식이 있으면 'XML Spreadsheet'(수식을 R1C1 로 바르게) · HTML 에 그 칸 x:fmla 없음", xls_format_ok(c["fmts"], False) and "x:fmla" not in c["h"], {"fmts": c["fmts"], "fmla": "x:fmla" in c["h"]})
+        ws4 = wb.Worksheets.Add()
+        ws4.Activate()
+        ws4.Range("A1").Select()
+        ws4.Paste()
+        check("A3 수식 =$A$1+A2 · 값 3", ws4.Range("A3").Formula == "=$A$1+A2" and ws4.Range("A3").Value2 == 3, [ws4.Range("A3").Formula, ws4.Range("A3").Value2])
+        info("A3 글자색(알려진 한계 - XML Spreadsheet 글자색은 56색 팔레트로)", f"{bgr_hex(ws4.Range('A3').Font.Color)} (원래 #C00000 · 기대 #FF0000)")
 
         # ---- X4 사용자 파일(열려 있는 것) - 범위를 그대로 붙여 Excel 의 사실과 칸마다 대조 + 시트 → Excel 왕복
         if not a.xlsx:

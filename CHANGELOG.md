@@ -1,5 +1,13 @@
 # 변경 이력
 
+## 0.25.215 - 2026-12-15 · 시트 → Excel 글자색이 비슷한 색으로 바뀌던 것(PG-136 E6)
+
+- **시트 셀을 Excel 에 붙이면 글자색이 달라지던 것** - #C00000 이 #FF0000 으로(#1F4E79 → #003366 등). 실제 Excel 실험으로 원인 확정: Excel 은 XML Spreadsheet 형식의 **글자색만** 기본 56색 팔레트의 가까운 색으로 바꿔 읽는다(채움 · 테두리 색은 그대로 · 문서에 팔레트를 실어도 무시 · HTML 과 함께 있으면 늘 XML 을 고름). HTML 은 글자색이 그대로이고, `<html xmlns:x>` 안의 `x:fmla` 로 수식도 간다.
+- 고침(842d6df · DP-P92): 범위에 **팔레트 밖 글자색이 있고 모든 수식을 x:fmla 로 바르게 보낼 수 있으면** XML 을 Excel 이 고르지 않는 `NexaSlide XML Spreadsheet` 이름으로 실어 Excel 이 HTML 을 읽게 한다. 절대 참조(`$`) · 표 왼쪽 · 위 밖을 가리키는 수식이 있으면 전처럼 `XML Spreadsheet`(수식은 맞고 글자색만 팔레트 색 = 알려진 한계). 우리 시트끼리(다른 창 · 다른 문서) 붙일 때는 서버가 `NexaSlide XML Spreadsheet` 도 읽어 수식이 그대로 온다.
+- 시트 셀 복사 HTML 의 수식 칸에 `x:fmla`(표 왼쪽 위 = A1 기준)가 붙는다.
+- 시험 도구: `editor_ui_test.py` 가 인자를 받으면 시험을 시작하지 않고 사용법만 찍고 끝난다(`--help` = 0 · 그 밖 = 2 - 예전에는 인자를 무시하고 전체 UI 시험을 시작했다).
+- 시험: clipxls_ui X1(B4 x:fmla) · 새 X2b(팔레트 밖 글자색 → 본문 excel:false · 절대 참조 수식이 끼면 excel 키 없음 · R1C1 =SUM(R2C2:R[-1]C)) · nexa_clip_ppt_check(xlsSend excel 플래그 · xlsFontKeeps 6사례 · xlHtmlFormula 10사례) · office_live X3 판정 갱신(NexaSlide XML Spreadsheet 만) + 새 X3b(팔레트 색만 = XML Spreadsheet · 수식 · 흰 글자) · X3c(절대 참조 + #C00000 = XML 길 · 수식 맞음 · 글자색은 info) · X3d(같은 클립보드를 다른 시트 문서에 = XLSN 에서 수식째) + 가짜 사례(xls_format_ok) · clipx · sheetx · clipxls_ui · clipnativeapi · clipppt · officeclip 통과 · verify quick 20261215-015112 = 5단계 PASS · 44/44. 실제 Excel(개발 세션): Excel → 시트 19/0 · 시트 → Excel 10/1(남은 1 = 이번에 고친 형식 이름 판정).
+
 ## 0.25.214 - 2026-12-13 · 페이지 표를 Word 에 붙이면 서식이 빠지던 것
 
 - **페이지 표 → Word** - 칸 범위(칸 여러 개 고르기)로 복사하면 칸 채움 · 선 · 굵게 · 글자색 · 정렬 · 열 너비 · 병합이 빠지고 글만 붙던 것(본문 범위 복사도 일부 빠짐). 칸 범위 · 본문 범위 복사가 **같은 표 HTML 변환기**를 쓰고, 화면 CSS 로 보이던 모양(머리 행 채움 #F0F0F0 · 선 #8A8A8A 0.5pt · 굵은 선 1.5pt · 칸 여백 · 너비 pt · 행 높이)을 인라인 스타일과 `bgcolor` · `width` 속성으로 싣는다(61d9af8 · DP-P90). 한글 글꼴은 `mso-fareast-font-family` 로 같이.

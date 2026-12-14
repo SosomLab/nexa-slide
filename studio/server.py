@@ -3078,7 +3078,7 @@ class H(BaseHTTPRequestHandler):
         return reply(els, r["skipped"])
 
     def api_post_clip_xls(self, _, q):
-        """셀 복사에 Excel 형식을 덧붙인다 - {deck, marker(그 복사의 표식), xml(XML Spreadsheet - 화면이 만든 것 · NexaClip.xlsXml)} → {ok}.
+        """셀 복사에 Excel 형식을 덧붙인다 - {deck, marker(그 복사의 표식), xml(XML Spreadsheet - 화면이 만든 것 · NexaClip.xlsXml), excel?(false = 이 앱 이름의 형식으로만)} → {ok}.
         브라우저 HTML 로는 수식이 Excel 에 가지 않는다 - 이 PC 클립보드에 Excel 이 읽는 XML Spreadsheet 를 더해 두면 그냥 Ctrl+V 로 수식 · 형식 · 병합 · 열 너비가 따라간다.
         clip-native 와 같은 규칙: 이 PC 클립보드 HTML 에 그 복사의 표식이 있을 때만(다른 기기 · 그 사이 다른 복사 = gone) · 비우지 않고 덧붙임. xml 은 잘 짜인 Workbook 이어야 하고 DOCTYPE · ENTITY 금지."""
         if HUB:
@@ -3111,8 +3111,11 @@ class H(BaseHTTPRequestHandler):
         import clip_native
         if not CLIP_NATIVE_LOCK.acquire(timeout=8):
             return self.send_json({"ok": False, "reason": "busy"})
+        # excel: false = 이 앱 이름의 형식으로만(Excel 이 XML 대신 HTML 을 읽게 - XML 의 글자색은 56색 팔레트로 바뀐다 · PG-136 E6) - 시트끼리 붙일 때 수식은 이 형식에서(clip-sheet)
+        import clip_paste
+        fmt = "XML Spreadsheet" if b.get("excel") is not False else clip_paste.EXTRA_FORMATS["XLSN"]
         try:
-            res = clip_native.clipboard_add("XML Spreadsheet", data + b"\x00", f'data-nexa-clip="{marker}"')
+            res = clip_native.clipboard_add(fmt, data + b"\x00", f'data-nexa-clip="{marker}"')
         finally:
             CLIP_NATIVE_LOCK.release()
         if res == "ok":
@@ -3143,17 +3146,18 @@ class H(BaseHTTPRequestHandler):
         if not CLIP_NATIVE_LOCK.acquire(timeout=8):
             return self.send_json({"ok": False, "reason": "busy"})
         try:
-            clip = clip_paste.clipboard_read(extra=("XLS",))
+            clip = clip_paste.clipboard_read(extra=("XLS", "XLSN"))
         finally:
             CLIP_NATIVE_LOCK.release()
         if clip is None:
             return self.send_json({"ok": False, "reason": "busy"})
         if not clip_paste.proof_ok(clip, None, text):
             return self.send_json({"ok": False, "reason": "nomatch"})
-        if not clip.get("XLS"):
+        xls = clip.get("XLS") or clip.get("XLSN")  # XLSN = 우리 시트가 Excel 몫이 아니게 실은 것(clip-xls excel: false)
+        if not xls:
             return self.send_json({"ok": False, "reason": "none"})
         try:
-            r = clip_paste.xls_formulas(clip["XLS"])
+            r = clip_paste.xls_formulas(xls)
         except (ValueError, SyntaxError) as e:  # ET.ParseError 는 SyntaxError
             return self.send_json({"ok": False, "reason": "format", "detail": str(e)[:200]})
         self._event = f"clip-sheet:{len(r['formulas'])}"
