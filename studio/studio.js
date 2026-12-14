@@ -2554,6 +2554,15 @@
     const s = slide(); if (!window.NexaClip || !NexaClip.nativeSend || !cl || !Array.isArray(cl.data) || !cl.data.length) return;
     NexaClip.nativeSend({ base: BASE, deck: S.id, n: S.cur + 1, els: cl.data, marker: cl.id, fontPreset: (s && s.fontPreset) || (S.deck && S.deck.fontPreset) || "", alive });
   }
+  /** 공용 모형의 서식 있는 표 → 표 객체(공용 NexaClip.tableObj - 열 너비 · 행 높이 · 칸 서식 · 병합) · p = 자리 { x, y } · k = 배율(너비 · 높이 · 글자 크기에) */
+  function portableTable(it, p, k) {
+    const sc = (a) => (Array.isArray(a) ? a.map((v) => (+v || 0) * k) : a);
+    const cells = Array.isArray(it.cells) ? it.cells.map((r) => (r || []).map((c) => (c && c.size ? { ...c, size: c.size * k } : c))) : it.cells;
+    const el = NexaClip.tableObj({ ...it, x: p.x, y: p.y, w: 0, h: 0, colW: sc(it.colW), rowH: sc(it.rowH), cells });
+    for (const r of el.rows) r.cells = r.cells.map((c) => (c && typeof c === "object" ? { ...c, v: rawText(c.v), ...(c.size ? { size: Math.max(8, Math.round(c.size)) } : {}) } : rawText(c)));
+    el.w = Math.max(4, el.cols.reduce((a, c) => a + c.w, 0)); el.h = Math.max(4, el.rows.reduce((a, r) => a + r.h, 0));
+    return el;
+  }
   /** 다른 화면(페이지 · 시트)에서 복사한 개체(공용 모형)를 이 슬라이드에 - 슬라이드 가운데에(크면 줄여서) · 거듭 붙이면 16px 씩 어긋나게 → 새 id 들 */
   function addPortable(list, n) {
     const s = slide(); if (!s || !list || !list.length) return [];
@@ -2567,6 +2576,7 @@
       const px = (pt, dflt) => (pt ? Math.max(8, Math.round((pt / 0.75) * k)) : dflt);
       let el;
       if (it.kind === "image") el = { type: "image", ...p, src: it.src, ...(it.crop ? { crop: it.crop } : {}), ...(typeof it.opacity === "number" ? { opacity: it.opacity } : {}), ...(it.alt ? { alt: it.alt } : {}) };
+      else if (it.kind === "table" && (it.cells || it.spans || it.colW)) el = portableTable(it, p, k);  // 칸 서식 · 병합 · 너비가 실린 표 = 표 객체(F1 - 전에는 렌더 표에 글만)
       else if (it.kind === "table") {
         const cols = Math.max(1, ...it.rows.map((r) => r.length)), rows = it.rows.map((r) => Array.from({ length: cols }, (_, i) => rawText(r[i])));
         el = { type: "table", ...p, w: Math.max(p.w, 80 * cols), h: Math.max(p.h, 40 * rows.length), rows, colW: Array(cols).fill(1), size: 16, headFill: `${part}-container`, headColor: `on-${part}-container`, rule: "surface-container-high" };
@@ -2588,7 +2598,17 @@
    *  칸 채움 · 글자색 · 굵게 · 기울임 · 맞춤 · 글자 크기 · 열 너비 · 행 높이 · 병합을 그대로 옮긴다(머리 행 꾸밈은 끄고 칸마다 준 서식만 쓴다). 슬라이드보다 크면 줄인다.
    *  opt.face(골라 붙여넣기의 '원본 글꼴 유지' - tb 는 htmlTable(…, { face: true }))면 칸 글꼴 이름(ff)도 - 가장 많은 것은 style.face · 그와 다른 칸만 칸 face. 없으면 덱 글꼴(DR-P48) */
   function addTableObj(tb, opt) {
-    const s = slide(); if (!s || !tb || !tb.rows || !tb.rows.length) return [];
+    const s = slide(), m = s ? tableObjEl(tb, opt) : null; if (!m) return [];
+    const { nr, nc } = m, w = m.el.w, h = m.el.h;
+    snapshot();
+    const el = { id: newElId(s), type: "table-obj", x: Math.round((SW - w) / 2 / GRID) * GRID, y: Math.round((SH - h) / 2 / GRID) * GRID, ...m.el };
+    s.elements.push(el); S.sel = el.id; S.multi = []; afterChange();
+    toast(m.cut ? `표가 커서 ${nr}행 × ${nc}열까지만 넣었습니다` : `표를 붙였습니다(${nr}행 × ${nc}열) - 그림으로 붙이려면 Ctrl+Alt+V`, 3500);
+    return [el.id];
+  }
+  /** htmlTable 꼴 표 → { el: 표 객체(id · 자리 없음 · 슬라이드 −64px 안으로 줄임), nr, nc, cut(60행 × 30열을 넘어 잘랐는가) } | null - addTableObj · 섞인 HTML 붙이기(F2) 공용 */
+  function tableObjEl(tb, opt) {
+    if (!tb || !tb.rows || !tb.rows.length) return null;
     const nr = Math.min(60, tb.rows.length), nc = Math.min(30, tb.colW.length), sum = (a) => a.reduce((x, v) => x + v, 0);
     const tw = sum(tb.colW.slice(0, nc)), th = sum(tb.rowH.slice(0, nr)), k = Math.min(1, (SW - 64) / tw, (SH - 64) / th);
     const most = (vals, dflt) => { const n = {}; let best = dflt, top = 0; for (const v of vals) { if (v == null) continue; n[v] = (n[v] || 0) + 1; if (n[v] > top) { top = n[v]; best = v; } } return best; };
@@ -2610,12 +2630,37 @@
       return Object.keys(o).length === 1 ? o.v : o;
     }) }));
     const w = Math.max(40, Math.round(tw * k)), h = Math.max(20, Math.round(th * k));
-    snapshot();
-    const el = { id: newElId(s), type: "table-obj", x: Math.round((SW - w) / 2 / GRID) * GRID, y: Math.round((SH - h) / 2 / GRID) * GRID, w, h, cols: tb.colW.slice(0, nc).map((v) => ({ w: Math.max(1, Math.round(v)) })), rows,
+    const el = { type: "table-obj", w, h, cols: tb.colW.slice(0, nc).map((v) => ({ w: Math.max(1, Math.round(v)) })), rows,
       style: { header: false, size: base, gridLines: true, ...(baseColor ? { color: baseColor } : {}), ...(baseFace ? { face: baseFace } : {}), ...(tb.rule ? { rule: tb.rule } : {}) } };
-    s.elements.push(el); S.sel = el.id; S.multi = []; afterChange();
-    toast(tb.rows.length > nr || tb.colW.length > nc ? `표가 커서 ${nr}행 × ${nc}열까지만 넣었습니다` : `표를 붙였습니다(${nr}행 × ${nc}열) - 그림으로 붙이려면 Ctrl+Alt+V`, 3500);
-    return [el.id];
+    return { el, nr, nc, cut: tb.rows.length > nr || tb.colW.length > nc };
+  }
+  /** 표와 글이 섞인 HTML(Word · 웹 · 페이지 본문 범위 - NexaClip.htmlParts) → 글은 글 상자 · 표는 표 객체로 차례대로 위에서 아래로(F2 - 전에는 첫 표만 남고 글은 버려졌다) → 새 id 들.
+   *  글 상자 = addTextEl 과 같은 꼴(너비 640 · 줄 수에 맞춘 높이 · 20px) · 표 = addTableObj 와 같은 변환(tableObjEl). 가운데 맞춤 · 사이 16px · 다 들어가면 세로 가운데, 넘치면 위 32px 부터(넘친다고 알림).
+   *  실행 취소 한 번에 모두 사라진다. 빠진 것(그림 · 잘린 표)은 알림에 */
+  function addHtmlParts(r, opt) {
+    const s = slide(); if (!s || !r || !r.parts || !r.parts.length) return [];
+    const GAP = 16, made = [], cut = [];
+    for (const p of r.parts) {
+      if (p.kind === "table") { const m = tableObjEl(p.tb, opt); if (!m) continue; if (m.cut) cut.push(`${m.nr}행 × ${m.nc}열`); made.push(m.el); continue; }
+      const t = String(p.text || "").replace(/\r\n?/g, "\n").replace(/\n+$/, ""); if (!t.trim()) continue;
+      const lines = t.split("\n").length, w = 640, h = Math.max(40, Math.min(560, Math.ceil((lines * 20 * 1.4 + 8) / GRID) * GRID));
+      made.push({ type: "text", w, h, text: rawText(t), size: 20, color: "on-surface", lineHeight: 1.4 });
+    }
+    if (!made.length) return [];
+    const total = made.reduce((a, el) => a + el.h, 0) + GAP * (made.length - 1), over = total > SH - 64;
+    let y = over ? 32 : Math.round((SH - total) / 2 / GRID) * GRID;
+    snapshot(); const ids = [];
+    for (const m of made) {
+      const { type, w, h, ...rest } = m, el = { id: newElId(s), type, x: type === "text" ? (SW - w) / 2 : Math.round((SW - w) / 2 / GRID) * GRID, y, w, h, ...rest };
+      s.elements.push(el); ids.push(el.id); y += h + GAP;
+    }
+    S.sel = ids[0]; S.multi = ids.slice(1); S.multiSlide = s.id; afterChange();
+    const nt = made.filter((el) => el.type !== "text").length, nx = made.length - nt, more = [];
+    if (cut.length) more.push(`큰 표는 ${cut.join(", ")}까지만 넣었습니다`);
+    if (r.images) more.push(`그림 ${r.images}개는 넣지 않았습니다(그림만 따로 복사해 붙이세요)`);
+    if (over) more.push("슬라이드 아래로 넘쳤습니다");
+    toast([`표 ${nt}개와 글 상자 ${nx}개를 차례로 붙였습니다`, ...more].join(" · "), more.length ? 6000 : 3500);  // 조각을 " · " 로 - 표시 언어가 조각마다 번역한다
+    return ids;
   }
   /** 글 격자 → 새 표 요소(슬라이드 가운데 · 칸 수에 맞춘 크기) → 새 id. 밖에서 복사한 표(PowerPoint · Excel · 웹)를 편집할 수 있는 표로 */
   function addTableEl(grid) {
@@ -2846,10 +2891,16 @@
       // 밖(PowerPoint · Excel · Word · 웹)에서 온 것 - 글로 붙여넣기(Ctrl+Shift+V) = 새 글 상자 / 표 = 편집할 수 있는 표 요소(사용자 결정 2026-12-12) / 그림 = 그림 / 글 = 새 글 상자
       const CL = window.NexaClip || null;
       if (CL && CL.asText(true)) { if (plain.trim()) { e.preventDefault(); addTextEl(plain); } return; }
-      const tb = CL ? CL.htmlTable(dt.getData("text/html")) : null;
+      const html = dt.getData("text/html") || "";
+      // 표와 글이 섞인 HTML(Word · 웹 · 페이지 본문 범위) - 글은 글 상자 · 표는 표 객체로 차례대로(F2). 표 하나뿐이면 아래 표 길(전과 같다)
+      const parts = CL && CL.htmlParts ? CL.htmlParts(html) : null;
+      if (parts && parts.parts.length > 1 && parts.parts.some((p) => p.kind === "table")) { e.preventDefault(); addHtmlParts(parts); return; }
+      const tb = CL ? CL.htmlTable(html) : null;
       if (tb && (tb.rows.length > 1 || tb.rows[0].length > 1)) { e.preventDefault(); addTableObj(tb); return; }  // PowerPoint · Excel · 웹의 표 → 표 객체(칸 서식 · 열 너비 · 병합까지). 한 칸짜리(Excel 한 셀 · 웹의 배치용 표)는 표가 아니라 글로
       const plainPaste = () => { if (files.length) addImageFiles(files, null); else if (plain.trim()) addTextEl(plain); };
-      if ((files.length || plain.trim()) && pptPaste(files.find((f) => f.type === "image/png") || null, plain, plainPaste)) { e.preventDefault(); return; }  // PowerPoint 도형(이 PC 클립보드의 고유 형식)이면 요소로 · 아니면 아래와 같게
+      // PowerPoint 도형(이 PC 클립보드의 고유 형식)이면 요소로 · 아니면 아래와 같게. 물을지는 세 화면 공용 판정(NexaClip.pptAsk - Word · Excel 의 보통 글 · 표는 묻지 않는다 · F3)
+      const png = files.find((f) => f.type === "image/png") || null;
+      if (CL && CL.pptAsk && CL.pptAsk({ html, plain, png }) && pptPaste(png, plain, plainPaste)) { e.preventDefault(); return; }
       if (files.length || plain.trim()) { e.preventDefault(); plainPaste(); }
     });
   }

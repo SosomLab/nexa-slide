@@ -101,7 +101,7 @@ const el = (o, id) => o.SL.elements.find((x) => x.id === id);
     const SL = { elements: [] }, S = { sel: null, multi: [] }, tl = [];
     const f = new Function("NexaClip", "SL", "S", "tl", [
       "const GRID = 8, SW = 1280, SH = 720, slide = () => SL, snapshot = () => {}, afterChange = () => {}, toast = (m) => { tl.push(m); };",
-      line("const rawText = (t) =>"), cut("newElId"), cut("addTableObj"), "return addTableObj;"].join("\n"))(global.NexaClip, SL, S, tl);
+      line("const rawText = (t) =>"), cut("newElId"), cut("addTableObj"), cut("tableObjEl"), "return addTableObj;"].join("\n"))(global.NexaClip, SL, S, tl);
     return { SL, add: f };
   };
   const tb = { colW: [100, 100], rowH: [30, 30, 30], rule: "#999999", rows: [
@@ -115,5 +115,29 @@ const el = (o, id) => o.SL.elements.find((x) => x.id === id);
   t("표 객체 - 원본 글꼴 유지: 가장 많은 글꼴 → style.face · 다른 칸만 칸 face · 글꼴 없는 칸은 표 글꼴", b.style.face === "맑은 고딕" && JSON.stringify(faces(b)) === JSON.stringify([["Arial", null], [null, "Segoe UI"], [null, null]]), [b.style, faces(b)]);
   const strip = (e) => JSON.parse(JSON.stringify(e, (k, v) => (k === "face" ? undefined : v)).replace(/\{"v":("(?:[^"\\]|\\.)*")\}/g, "$1"));
   t("표 객체 - face 말고는 옵션이 없을 때와 같다", JSON.stringify(strip(b)) === JSON.stringify(a), [strip(b), a]);
+}
+{ // 10) F2 표와 글이 섞인 HTML → 글 상자 · 표 객체를 차례대로 위에서 아래로(addHtmlParts) · 실행 취소 한 번 · 알림(빠진 그림 · 넘침)
+  //     F1 다른 화면에서 온 서식 있는 표(공용 모형) → 표 객체(portableTable - 공용 NexaClip.tableObj · 배율)
+  const mk2 = () => {
+    const SL = { id: "s1", elements: [] }, S = { sel: null, multi: [] }, tl = [], snaps = { n: 0 };
+    const f = new Function("NexaClip", "SL", "S", "tl", "snaps", [
+      "const GRID = 8, SW = 1280, SH = 720, slide = () => SL, snapshot = () => { snaps.n++; }, afterChange = () => {}, toast = (m) => { tl.push(m); };",
+      line("const rawText = (t) =>"), cut("newElId"), cut("tableObjEl"), cut("addHtmlParts"), cut("portableTable"), "return { addHtmlParts, portableTable };"].join("\n"))(global.NexaClip, SL, S, tl, snaps);
+    return { SL, S, tl, snaps, ...f };
+  };
+  const tb = { colW: [100, 100], rowH: [30, 30], rule: "#999999", rows: [[{ t: "가", bg: "#FFFF00", b: true }, { t: "나" }], [{ t: "다", cs: 2 }, null]] };
+  const A = mk2(), ids = A.addHtmlParts({ parts: [{ kind: "text", text: "앞 글\n둘째 줄" }, { kind: "table", tb }, { kind: "text", text: "뒤 글" }], images: 1 });
+  const E = A.SL.elements;
+  t("F2 섞인 HTML - 글 상자 · 표 객체 · 글 상자 차례 · 새 id 셋 · 모두 고름", ids.length === 3 && E.map((e) => e.type).join() === "text,table-obj,text" && A.S.sel === ids[0] && A.S.multi.join() === ids.slice(1).join(), E.map((e) => e.type));
+  t("F2 섞인 HTML - 위에서 아래로 16px 사이 · 겹치지 않음 · 가운데 맞춤", E[1].y === E[0].y + E[0].h + 16 && E[2].y === E[1].y + E[1].h + 16 && E[0].x === (1280 - E[0].w) / 2 && Math.abs(E[1].x + E[1].w / 2 - 640) <= 8, E.map((e) => [e.x, e.y, e.w, e.h]));
+  t("F2 섞인 HTML - 표는 서식 · 병합째(addTableObj 와 같은 변환)", E[1].rows[0].cells[0].fill === "#FFFF00" && E[1].rows[0].cells[0].bold === true && JSON.stringify(E[1].rows[1].cells[0].span) === "[1,2]", E[1].rows);
+  t("F2 섞인 HTML - 실행 취소 한 번(기록 1) · 알림 = 개수 · 빠진 그림", A.snaps.n === 1 && A.tl.length === 1 && A.tl[0].includes("표 1개와 글 상자 2개") && A.tl[0].includes("그림 1개는 넣지 않았습니다"), A.tl);
+  const B = mk2(), many = Array.from({ length: 6 }, () => ({ kind: "text", text: "줄\n".repeat(8) + "끝" }));
+  B.addHtmlParts({ parts: [many[0], { kind: "table", tb }, ...many.slice(1)], images: 0 });
+  t("F2 섞인 HTML - 슬라이드보다 길면 위 32px 부터 · 넘친다고 알림", B.SL.elements[0].y === 32 && B.tl[0].includes("슬라이드 아래로 넘쳤습니다"), [B.SL.elements[0].y, B.tl]);
+  const it = { kind: "table", x: 0, y: 0, w: 300, h: 60, rows: [["가", "나*"], ["합침", ""]], cells: [[{ b: true, bg: "#FFFF00", size: 12 }, { c: "#FF0000", al: "right", va: "top", size: 12 }], [{ size: 12 }, { size: 12 }]], colW: [100, 200], rowH: [30, 30], spans: [{ r: 1, c: 0, rs: 1, cs: 2 }], rule: "#8A8A8A" };
+  const P = B.portableTable(it, { x: 40, y: 48 }, 0.5), c0 = P.rows[0].cells[0], c1 = P.rows[0].cells[1];
+  t("F1 다른 화면의 표 → 표 객체 - 자리 · 배율(열 너비 · 행 높이 · 글자 크기) · 선 색", P.type === "table-obj" && P.x === 40 && P.y === 48 && P.w === 150 && P.h === 30 && P.cols.map((c) => c.w).join() === "50,100" && c0.size === 8 && P.style.rule === "#8A8A8A", P);
+  t("F1 다른 화면의 표 → 표 객체 - 칸 서식(채움 · 굵게 · 글자색 · 맞춤 · 세로 맞춤) · 병합 · 슬라이드 표기 막음(*)", c0.fill === "#FFFF00" && c0.bold && c1.color === "#FF0000" && c1.align === "right" && c1.valign === "top" && JSON.stringify(P.rows[1].cells[0].span) === "[1,2]" && c1.v === "나*\u200a", P.rows);
 }
 console.log(`RESULT ${fail ? "FAIL" : "PASS"}`); process.exit(fail);

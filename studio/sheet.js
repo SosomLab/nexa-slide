@@ -1006,28 +1006,37 @@
     if (!list || !list.length) return [];
     if (S.edit) endEdit(true);
     const sh = sheet(), tables = list.filter((it) => it.kind === "table"), use = list.filter((it) => it.kind !== "table" && it.kind !== "other"), skipped = list.length - tables.length - use.length, out = [];
-    if (use.length) {
-      const b = NexaClip.bounds(use), k = NexaClip.fit(use, 960, 640), at = key(S.cur.r, S.cur.c), d0 = 16 * Math.max(0, n - 1), have = new Set((sh.drawings || []).map(drawId)), stamp = Date.now().toString(36);
-      mutate(() => {
-        sh.drawings = sh.drawings || [];
-        use.forEach((it, i) => {
-          let id = (it.kind === "image" ? "pic" : "shape") + stamp + i; while (have.has(id)) id += "x"; have.add(id);
-          const g = { id, at, dx: Math.round(4 + (it.x - b.x) * k + d0), dy: Math.round(4 + (it.y - b.y) * k + d0), w: Math.round(it.w * k), h: Math.round(it.h * k) };
-          let d;
-          if (it.kind === "image") d = { type: "image", ...g, src: it.src, ...(it.crop ? { crop: it.crop } : {}), ...(typeof it.opacity === "number" ? { opacity: it.opacity } : {}), ...(it.alt ? { alt: it.alt } : {}) };
-          else if (it.kind === "shape") {
-            const ln = SHAPE_LINES.includes(it.shape);
-            d = { type: "shape", ...g, shape: SHAPE_KINDS.includes(it.shape) ? it.shape : "rect", ...(it.fill && !ln ? { fill: it.fill } : {}), ...(it.line === null ? { line: null } : it.line ? { line: it.line } : {}), ...(ln && it.flip ? { flip: true } : {}), ...(ln && it.head ? { head: it.head } : {}),
-              ...(it.text && !ln ? { text: it.text } : {}) };
-            if (ln && !d.w && !d.h) d.w = 1;
-          } else d = { type: "shape", ...g, shape: "rect", line: null, text: it.text || "" };  // 글 상자 - 테두리 · 채움 없는 사각형에 글
-          sh.drawings.push(d); out.push(id);
-        });
+    // 표 - 칸 서식 · 병합 · 너비가 실린 표 = 공용 표 HTML(NexaClip.tableHtml) → 시트의 HTML 표 읽기(parseHtmlTable - 엑셀 · 웹 표와 같은 길)로 값 + 서식 + 병합 + 열 너비(F1 - 전에는 값만).
+    // 여러 표면 앞 표 아래에 한 행 띄어 차례로 · 그림 · 도형과 함께 실행 취소 한 번에
+    // 서식 정보가 하나도 없는 표(옛 복사 - NexaClip.richTable)는 전처럼 글 붙여넣기(pasteText - 붙인 자리의 칸 서식을 남긴다). 모형에 선 색이 없으면 선(bd)을 만들지 않는다(tableHtml bare)
+    const plainT = [], grids = [];
+    for (const tb of tables) { const g = NexaClip.richTable(tb) ? parseHtmlTable(NexaClip.tableHtml(tb, { bare: true })) : null; if (g && g.length && g[0].length) grids.push(g); else if ((tb.rows || []).length) plainT.push(tb); }
+    if (!use.length && !grids.length && !plainT.length) { if (skipped) toast(`개체 0개를 붙였습니다 - ${skipped}개는 시트에 없는 종류라 뺐습니다`, 4000); return []; }
+    const b = NexaClip.bounds(use), k = use.length ? NexaClip.fit(use, 960, 640) : 1, at = key(S.cur.r, S.cur.c), d0 = 16 * Math.max(0, n - 1), have = new Set((sh.drawings || []).map(drawId)), stamp = Date.now().toString(36);
+    const t0 = { r: S.sel.r1, c: S.sel.c1 };
+    if (use.length || grids.length) mutate(() => {
+      if (use.length) sh.drawings = sh.drawings || [];
+      use.forEach((it, i) => {
+        let id = (it.kind === "image" ? "pic" : "shape") + stamp + i; while (have.has(id)) id += "x"; have.add(id);
+        const g = { id, at, dx: Math.round(4 + (it.x - b.x) * k + d0), dy: Math.round(4 + (it.y - b.y) * k + d0), w: Math.round(it.w * k), h: Math.round(it.h * k) };
+        let d;
+        if (it.kind === "image") d = { type: "image", ...g, src: it.src, ...(it.crop ? { crop: it.crop } : {}), ...(typeof it.opacity === "number" ? { opacity: it.opacity } : {}), ...(it.alt ? { alt: it.alt } : {}) };
+        else if (it.kind === "shape") {
+          const ln = SHAPE_LINES.includes(it.shape);
+          d = { type: "shape", ...g, shape: SHAPE_KINDS.includes(it.shape) ? it.shape : "rect", ...(it.fill && !ln ? { fill: it.fill } : {}), ...(it.line === null ? { line: null } : it.line ? { line: it.line } : {}), ...(ln && it.flip ? { flip: true } : {}), ...(ln && it.head ? { head: it.head } : {}),
+            ...(it.text && !ln ? { text: it.text } : {}) };
+          if (ln && !d.w && !d.h) d.w = 1;
+        } else d = { type: "shape", ...g, shape: "rect", line: null, text: it.text || "" };  // 글 상자 - 테두리 · 채움 없는 사각형에 글
+        sh.drawings.push(d); out.push(id);
       });
-      S.drawSel = new Set(out); markDrawings(); renderReqTarget();
-    }
-    for (const tb of tables) pasteText(tb.rows.map((r) => r.map((c) => String(c == null ? "" : c).replace(/[\t\n]/g, " ")).join("\t")).join("\n"));
-    const done = out.length + tables.length;
+      if (!grids.length) return;
+      let r0 = t0.r, c2 = t0.c;
+      for (const g of grids) { pasteHtml(g, null, { r: r0, c: t0.c }, true); r0 = S.sel.r2 + 2; c2 = Math.max(c2, S.sel.c2); }
+      S.sel = { r1: t0.r, c1: t0.c, r2: Math.max(t0.r, r0 - 2), c2 }; S.cur = { ...t0 }; S.anchor = { ...t0 };
+    });
+    if (use.length) { S.drawSel = new Set(out); markDrawings(); renderReqTarget(); }
+    for (const tb of plainT) pasteText(tb.rows.map((r) => r.map((c) => String(c == null ? "" : c).replace(/[\t\n]/g, " ")).join("\t")).join("\n"));
+    const done = out.length + grids.length + plainT.length;
     if (done || skipped) toast(skipped ? `개체 ${done}개를 붙였습니다 - ${skipped}개는 시트에 없는 종류라 뺐습니다` : `개체 ${done}개를 붙였습니다`, skipped ? 4000 : 2000);
     return out;
   }
@@ -2001,11 +2010,11 @@
     return out;
   }
   /** HTML 표 붙여넣기 - 값은 입력처럼(숫자·날짜 알아봄), 서식은 칸에 · 병합은 병합으로. fx = 엑셀 수식({formulas: [[행, 열, R1C1]]} - NexaClip.xlFormulas) · at0 = 붙일 자리(기다리는 사이 선택이 바뀌어도) */
-  function pasteHtml(grid, fx, at0) {
+  function pasteHtml(grid, fx, at0, quiet) {  // quiet - 부르는 쪽이 이미 mutate 안이다(여러 표를 실행 취소 한 번에 - 다른 화면에서 온 표)
     const sh = sheet(), at = at0 || { r: S.sel.r1, c: S.sel.c1 }, h = grid.length, w = grid[0].length, target = { r1: at.r, c1: at.c, r2: at.r + h - 1, c2: at.c + w - 1 };
     // 엑셀이 글로 가진 칸(XML Spreadsheet 의 ss:Type="String") - 글이 같을 때만 글로 넣는다('2026-03-27' · '1' 이 날짜 · 숫자로 바뀌지 않게)
     const xlText = new Map(); if (fx && Array.isArray(fx.texts)) for (const [tr, tc, t] of fx.texts) if (typeof t === "string") xlText.set(tr + "," + tc, t.replace(/\r\n?/g, "\n"));
-    mutate(() => {
+    (quiet ? (fn) => fn() : mutate)(() => {
       const newMerges = [];
       for (let i = 0; i < h; i++) for (let j = 0; j < w; j++) {
         const cell = grid[i][j], k = key(at.r + i, at.c + j);
@@ -2687,6 +2696,10 @@
         }
         pasteHtml(grid); return;
       }
+      // 글 있는 PowerPoint 도형(그림 + 글) - 슬라이드와 같은 공용 판정(NexaClip.pptAsk)이면 먼저 도형 길로 · 아니면(안 되면) 글로(F3 - 전에는 그림 + 글이면 늘 칸 글)
+      const png = imgs.find((f) => f.type === "image/png") || null;
+      if (!mine && t && window.NexaClip && NexaClip.pptAsk && NexaClip.pptAsk({ html: e.clipboardData.getData("text/html"), plain: t, png })
+        && NexaClip.pptPaste({ base: BASE, deck: S.id, png, plain: t, done: pastePpt, fallback: () => pasteText(t) })) return;
       if (t) pasteText(t);
     });
     W.addEventListener("dragover", (e) => { if ([...(e.dataTransfer.items || [])].some((i) => i.kind === "file")) e.preventDefault(); });
