@@ -197,7 +197,7 @@
 | F11 | P2 | (d) | Excel · 다른 창 시트 → 시트 **수식이 값으로** 바뀔 때 알림 없음(다른 기기 · 4자 미만 · 1.5초 초과) · xlFormulas 가 PowerPoint 끄기 판정(PPT.pOff)을 같이 씀 | 수식을 잃은 줄 모름 | nexa-clip xlFormulas 587~598 · sheet.js 2022 | S |
 | F12 | P2 | (a)? | Excel **한 칸** · Word **글+그림**이 슬라이드에서 그림으로 붙을 수 있음(plainPaste 가 files 먼저) - 추측 | 실물 클립보드 형식 확인 필요 | studio.js 2851 | S(실물 확인 뒤) |
 | F26 | P2 | (e) | 시트 칸 범위 → PowerPoint 표에 **병합(spans) · 기울임 · 밑줄 · 테두리 안 실림**(페이지 rangeTable 은 spans 를 줌) · OL P6 은 병합 없는 2×2 만 봄 | 세 편집기 중 시트만 | sheet.js rangeItem 1843 | S |
-| T1 | **P1** | (c) | **실물 없는 Office 조합 8개**(슬라이드 ↔ Excel · Word · 페이지 ↔ Excel · 시트 ↔ Word) + PowerPoint → 편집기 3개는 `--pptx` 일 때만 · ⑧ 실물 0 | 가짜로 통과해도 실제 Office 가 다르게 읽은 예가 많았음(PG-136) | office_live.py case_excel 571 · case_word 1273 · case_ppt 919 | M(office_live 묶음 추가 · 실행은 개발 세션) |
+| T1 | **P1** 🚧 시험 작성 끝 · 실물 대기(office_live X5~X8 · W8~W10 · P8 · D9) | (c) | **실물 없는 Office 조합 8개**(슬라이드 ↔ Excel · Word · 페이지 ↔ Excel · 시트 ↔ Word) + PowerPoint → 편집기 3개는 `--pptx` 일 때만 · ⑧ 실물 0 | 가짜로 통과해도 실제 Office 가 다르게 읽은 예가 많았음(PG-136) | office_live.py case_excel 571 · case_word 1273 · case_ppt 919 | M(office_live 묶음 추가 · 실행은 개발 세션) |
 | T2 | P2 | (b) | 구현 있는데 시험 없음 - 시트 칸 범위 → 슬라이드 · 페이지 · Word / 시트 개체 → 페이지 / Word → 시트 / Word 표 → 슬라이드 / 페이지 칸 범위 → 페이지 본문 / 다른 창 시트 → 시트(XML 수식) / 슬라이드 잘라내기 → PowerPoint / 그림 → 글 상자 | 회귀를 못 잡음 | 각 절 '없음' 칸 | M(시나리오 한두 개) |
 | D1~D4 | P2 | (f) | 문서가 낡거나 과장(차트 · Ctrl+V 표 요소 · Excel 너비/높이) | 사용자 안내가 틀림 | 4절 | S |
 | F13 | P3 | (d) | PowerPoint **차트만** 붙이면 페이지 · 시트에서 그림이 되는데 '그림을 넣었습니다'뿐(skipped '차트'를 버림) | 섞였을 땐 알리는데 혼자면 안 알림 | nexa-clip 561~563 · server.py 3035 | S |
