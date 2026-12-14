@@ -96,14 +96,15 @@ await down('to1'); const b=await copyEv(); const rb=LSC()||{}; keep('TO',b); awa
 const ta=(ra.portable||[])[0]||{}, tb=(rb.portable||[])[0]||{};
 const ok=a.pd&&b.pd&&ta.kind==='table'&&Array.isArray(ta.cells)&&Array.isArray(ta.colW)&&tb.kind==='table'&&J(tb.spans||[])===J([{r:1,c:0,rs:1,cs:2}])&&up(((tb.cells||[])[0]||[])[0]&&tb.cells[0][0].bg)==='#FFEEAA'&&(tb.cells[0][0]||{}).b===true&&tb.colW[1]/tb.colW[0]>2.9&&tb.colW[1]/tb.colW[0]<3.1;
 return ok||J({a:a.pd,b:b.pd,ta:{k:ta.kind,colW:ta.colW,c0:ta.cells&&ta.cells[0]},tb:{spans:tb.spans,colW:tb.colW,c0:tb.cells&&tb.cells[0],rule:tb.rule}});"""),
-    ("①c 다른 작업 공간에서 온 복사(nexa-clip 기록의 ws='/w/zzother' · id 를 바꿔 here=false 길 - localize → pasteForeign = addPortable) → to1 은 표 객체 서식째(머리A 채움 #FFEEAA · 굵게 · 합침칸 span [1,2] · 열 비율 1:3) · rt1 은 표 객체 2×2 · 각각 실행 취소 한 번",
+    # 0.25.220 F5(030d992) - 다른 작업 공간이라도 같은 종류(슬라이드 → 슬라이드)면 원본 그대로(NexaClip.moveIn → dupEl · 자리 +16) - 전에는 공용 모형(addPortable · 가운데 · 렌더 표도 표 객체)
+    ("①c 다른 작업 공간에서 온 복사(nexa-clip 기록의 ws='/w/zzother' · id 를 바꿔 here=false 길 - F5 원본 그대로 = moveIn → o.paste) → to1 은 표 객체 서식째(머리A 채움 #FFEEAA · 굵게 · 합침칸 span [1,2] · 열 비율 1:3 · 자리 x 516 = 원본 +16) · rt1 은 원본 종류(렌더 표 table) 2×2 · 자리 x 56 · 각각 실행 취소 한 번",
      r"""await goS(3); await esc(); const ids0=ids();
 const c=await foreign('TO','zgfor01'); if(!c) return 'no TO'; const pd=await pasteEv(c,document.body); await until(()=>newEls(ids0).length>=1,6000); await w(300);
 const nw=newEls(ids0), t=nw[0]||{}; const cw=(t.cols||[]).map(x=>x.w);
-const okT=nw.length===1&&t.type==='table-obj'&&(t.rows||[]).length===3&&up(cellOf(t,0,0).fill)==='#FFEEAA'&&cellOf(t,0,0).bold===true&&cellOf(t,0,1).bold===true&&J(cellOf(t,1,0).span)===J([1,2])&&cellOf(t,1,0).v==='합침칸'&&cellOf(t,2,1).v==='값2'&&cw.length===2&&cw[1]/cw[0]>2.8&&cw[1]/cw[0]<3.2;
+const okT=nw.length===1&&t.type==='table-obj'&&(t.rows||[]).length===3&&up(cellOf(t,0,0).fill)==='#FFEEAA'&&cellOf(t,0,0).bold===true&&cellOf(t,0,1).bold===true&&J(cellOf(t,1,0).span)===J([1,2])&&cellOf(t,1,0).v==='합침칸'&&cellOf(t,2,1).v==='값2'&&cw.length===2&&cw[1]/cw[0]>2.8&&cw[1]/cw[0]<3.2&&t.x===516&&t.y===56;
 await undo(); const back1=J(ids())===J(ids0);
 const c2=await foreign('RT','zgfor02'); const pd2=await pasteEv(c2,document.body); await until(()=>newEls(ids0).length>=1,6000); await w(300);
-const n2=newEls(ids0), t2=n2[0]||{}; const okR=n2.length===1&&t2.type==='table-obj'&&J((t2.rows||[]).map(r=>r.cells.map(x=>x&&typeof x==='object'?x.v:x)))===J([['R머리1','R머리2'],['R값1','R값2']]);
+const n2=newEls(ids0), t2=n2[0]||{}; const okR=n2.length===1&&t2.type==='table'&&t2.x===56&&t2.y===56&&J((t2.rows||[]).map(r=>(Array.isArray(r)?r:r.cells||[]).map(x=>x&&typeof x==='object'?x.v:x)))===J([['R머리1','R머리2'],['R값1','R값2']]);
 await undo(); const back2=J(ids())===J(ids0);
 return (pd&&okT&&back1&&pd2&&okR&&back2)||J({pd,okT,back1,t:{type:t.type,cols:t.cols,rows:(t.rows||[]).map(r=>r.cells)},pd2,okR,back2,t2:{type:t2.type,rows:(t2.rows||[]).map(r=>r.cells)}});"""),
     ("② (준비) 슬라이드 2 의 표 2개(표 객체 ta · 렌더 표 tb) + 도형 sh1 을 같이 골라 복사 → 공용 모형 table · table · shape · 보관 MIX",
