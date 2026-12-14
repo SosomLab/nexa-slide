@@ -2554,6 +2554,15 @@
     const s = slide(); if (!window.NexaClip || !NexaClip.nativeSend || !cl || !Array.isArray(cl.data) || !cl.data.length) return;
     NexaClip.nativeSend({ base: BASE, deck: S.id, n: S.cur + 1, els: cl.data, marker: cl.id, fontPreset: (s && s.fontPreset) || (S.deck && S.deck.fontPreset) || "", alive });
   }
+  /** 공용 모형의 서식 있는 표 → 표 객체(공용 NexaClip.tableObj - 열 너비 · 행 높이 · 칸 서식 · 병합) · p = 자리 { x, y } · k = 배율(너비 · 높이 · 글자 크기에) */
+  function portableTable(it, p, k) {
+    const sc = (a) => (Array.isArray(a) ? a.map((v) => (+v || 0) * k) : a);
+    const cells = Array.isArray(it.cells) ? it.cells.map((r) => (r || []).map((c) => (c && c.size ? { ...c, size: c.size * k } : c))) : it.cells;
+    const el = NexaClip.tableObj({ ...it, x: p.x, y: p.y, w: 0, h: 0, colW: sc(it.colW), rowH: sc(it.rowH), cells });
+    for (const r of el.rows) r.cells = r.cells.map((c) => (c && typeof c === "object" ? { ...c, v: rawText(c.v), ...(c.size ? { size: Math.max(8, Math.round(c.size)) } : {}) } : rawText(c)));
+    el.w = Math.max(4, el.cols.reduce((a, c) => a + c.w, 0)); el.h = Math.max(4, el.rows.reduce((a, r) => a + r.h, 0));
+    return el;
+  }
   /** 다른 화면(페이지 · 시트)에서 복사한 개체(공용 모형)를 이 슬라이드에 - 슬라이드 가운데에(크면 줄여서) · 거듭 붙이면 16px 씩 어긋나게 → 새 id 들 */
   function addPortable(list, n) {
     const s = slide(); if (!s || !list || !list.length) return [];
@@ -2567,6 +2576,7 @@
       const px = (pt, dflt) => (pt ? Math.max(8, Math.round((pt / 0.75) * k)) : dflt);
       let el;
       if (it.kind === "image") el = { type: "image", ...p, src: it.src, ...(it.crop ? { crop: it.crop } : {}), ...(typeof it.opacity === "number" ? { opacity: it.opacity } : {}), ...(it.alt ? { alt: it.alt } : {}) };
+      else if (it.kind === "table" && (it.cells || it.spans || it.colW)) el = portableTable(it, p, k);  // 칸 서식 · 병합 · 너비가 실린 표 = 표 객체(F1 - 전에는 렌더 표에 글만)
       else if (it.kind === "table") {
         const cols = Math.max(1, ...it.rows.map((r) => r.length)), rows = it.rows.map((r) => Array.from({ length: cols }, (_, i) => rawText(r[i])));
         el = { type: "table", ...p, w: Math.max(p.w, 80 * cols), h: Math.max(p.h, 40 * rows.length), rows, colW: Array(cols).fill(1), size: 16, headFill: `${part}-container`, headColor: `on-${part}-container`, rule: "surface-container-high" };

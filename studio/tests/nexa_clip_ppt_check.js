@@ -58,6 +58,23 @@ t("그림 - src 그대로 · url = 작업 공간 기준 절대 주소", L[8].kin
 const T = L[9];
 t("표 - 글(표기 벗김) · 칸 서식 · 열 너비 · 행 높이", T.kind === "table" && T.rows[0].join() === "가,나" && T.cells[0][0].b && T.cells[0][0].bg === "#FFFF00" && near(T.cells[1][1].size, 12) && T.colW.join() === "80,120" && T.rowH.join() === "30,30", T);
 t("왕복(공용 모형 → 슬라이드 → 공용 모형) - 상자 자리 · 채움 · 글", (() => { const b = C.portableOf(C.slideEls([P[0]])).list[0]; return b.shape === "round" && b.x === 0 && b.w === 200 && b.fill === "#1F4E79" && b.text === "상자" && near(b.size, 12) && near(b.line.w, 1.5); })());
+// ---- F1: PowerPoint 표의 병합 · 세로 맞춤 · 선 색도 공용 모형에(받는 페이지 · 시트가 되살린다) · 왕복(공용 모형 → 표 객체 → 공용 모형)에서 병합이 남는다
+{
+  const tp = C.portableOf([{ type: "table-obj", x: 0, y: 0, w: 300, h: 60, cols: [{ w: 100 }, { w: 200 }], style: { rule: "#8A8A8A" }, rows: [{ h: 30, cells: [{ v: "합침", span: [1, 2], valign: "top" }, ""] }, { h: 30, cells: ["가", { v: "나", valign: "middle" }] }] }]).list[0];
+  t("F1 portableOf 표 - 병합(spans) · 세로 맞춤(위 · 가운데는 기본이라 뺌) · 선 색(rule)", JSON.stringify(tp.spans) === JSON.stringify([{ r: 0, c: 0, rs: 1, cs: 2 }]) && tp.cells[0][0].va === "top" && !("va" in tp.cells[1][1]) && tp.rule === "#8A8A8A", tp);
+  const back = C.portableOf([C.tableObj(P[4])]).list[0];
+  t("F1 왕복 - 공용 모형 표 → 표 객체 → 공용 모형: 병합 · 칸 서식 · 열 너비가 남는다", JSON.stringify(back.spans) === JSON.stringify(P[4].spans) && back.cells[0][0].b && back.cells[0][0].bg === "#FFFF00" && back.cells[1][1].va === "top" && back.colW.join() === "100,200", back);
+  t("F1 옛 표(병합 없음)는 spans · rule 이 없다", !("spans" in L[9]) && !("rule" in L[9]), L[9]);
+}
+// ---- F1: 페이지 받는 길 - 공용 모형 표 → 공용 표 HTML(tableHtml) → 서식 있는 HTML 변환기(nexa-rich fromHtml)로 페이지 표 블록. 채움 · 굵게 · 맞춤 · 글자색 · 병합 · 열 너비 비율 · 선
+{
+  require(require("path").join(__dirname, "..", "nexa-rich.js"));
+  const r = global.NexaRich.fromHtml(C.tableHtml(P[4])), tb = r && r.blocks.find((b) => b.type === "table");
+  const c00 = tb && tb.rows[0].cells[0], c10 = tb && tb.rows[1].cells[0], c11 = tb && tb.rows[1].cells[1];
+  t("F1 페이지 - 표 블록 하나 · 2행 · 열 너비 비율 1:2 · 선 있음", !!tb && tb.rows.length === 2 && tb.cols.join() === "33,67" && tb.border !== "none", tb);
+  t("F1 페이지 - 칸 채움 · 굵게 · 가운데 맞춤", !!c00 && c00.fill === "#FFFF00" && c00.blocks[0].runs[0].b === true && c00.blocks[0].align === "center", c00);
+  t("F1 페이지 - 병합(둘째 행 첫 칸 colspan 2 · 가려진 칸 없음)", !!c10 && c10.colspan === 2 && tb.rows[1].cells.length === 1 && !c11, tb && tb.rows[1]);
+}
 t("unmark - 서식 표기 · 폭 없는 공백 제거", C.unmark("a**b**[[#123456|c]]​==d") === "abc==d", C.unmark("a**b**[[#123456|c]]​==d"));
 const mk = C.markHtml("<html><body><table border=1><tr><td>x</td></tr></table></body></html>");
 t("markHtml - 표에 표식 · id", /^[a-z0-9]{6,12}$/.test(mk.id) && mk.html.includes(`<table data-nexa-clip="${mk.id}" border=1>`), mk);

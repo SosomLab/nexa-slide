@@ -8,7 +8,7 @@
           { kind: "image", x, y, w, h, src, url, crop?, opacity?, alt? }
           { kind: "shape", x, y, w, h, shape: rect|round|ellipse|line|arrow, fill?, line?: {c, w, dash}|null, flip?, head?, text?, size?(pt), bold?, color?, align? }
           { kind: "text",  x, y, w, h, text, size?(pt), bold?, color?, align? }
-          { kind: "table", x, y, w, h, rows: [[글, …], …] }
+          { kind: "table", x, y, w, h, rows: [[글, …], …], cells?: [[{ b, i, c, bg, al, va, size(pt), ff }]], colW?, rowH?(px), spans?: [{ r, c, rs, cs }], rule?(선 색) } - 받는 화면은 cells · spans · 너비까지 옮긴다(F1)
           { kind: "other", x, y, w, h, label }   - 바꿀 수 없는 종류(차트 · 아이콘 …) - 받는 화면이 건너뛰고 알린다(그림으로 붙이기는 PNG 단계에서)
         x · y 는 고른 것들의 묶음 상자 왼쪽 위에서 잰다(여럿을 복사해도 서로의 자리가 남는다)
      ④ 그림으로도 올리기 - 복사할 때 image/png 를 같이 올려 Word · PowerPoint · 메일에 그림으로 붙게 한다(공용 배선이 ClipboardItem 으로 씀 - https 또는 localhost 에서만).
@@ -514,8 +514,11 @@
       if (el.type === "image") { list.push({ kind: "image", ...b, src: el.src, url: url(el.src), ...(el.crop ? { crop: el.crop } : {}), ...(typeof el.opacity === "number" ? { opacity: el.opacity } : {}), ...(el.alt ? { alt: el.alt } : {}) }); return; }
       if (el.type === "table-obj") {
         const rows = (el.rows || []).map((r) => (Array.isArray(r) ? r : r.cells || []).map((c) => unmark(c && typeof c === "object" ? c.v : c)));
-        const cells = (el.rows || []).map((r) => (Array.isArray(r) ? r : r.cells || []).map((c) => (c && typeof c === "object" ? { ...(c.bold ? { b: true } : {}), ...(c.italic ? { i: true } : {}), ...(col(c.color) ? { c: col(c.color) } : {}), ...(col(c.fill) ? { bg: col(c.fill) } : {}), ...(c.align ? { al: c.align } : {}), ...(c.size ? { size: pt(c.size) } : {}) } : {})));
-        list.push({ kind: "table", ...b, rows, cells, colW: (el.cols || []).map((c) => +c.w || 1), rowH: (el.rows || []).map((r) => +r.h || 1) });
+        const cells = (el.rows || []).map((r) => (Array.isArray(r) ? r : r.cells || []).map((c) => (c && typeof c === "object" ? { ...(c.bold ? { b: true } : {}), ...(c.italic ? { i: true } : {}), ...(col(c.color) ? { c: col(c.color) } : {}), ...(col(c.fill) ? { bg: col(c.fill) } : {}), ...(c.align ? { al: c.align } : {}), ...(/^(top|bottom)$/.test(c.valign || "") ? { va: c.valign } : {}), ...(c.size ? { size: pt(c.size) } : {}) } : {})));
+        // 병합(칸의 span [행 수, 열 수]) - 받는 화면(페이지 표 · 시트 병합)이 되살린다(F1)
+        const spans = []; (el.rows || []).forEach((r, i) => (Array.isArray(r) ? r : r.cells || []).forEach((c, j) => { const s = c && typeof c === "object" && Array.isArray(c.span) ? c.span : null; if (s && ((+s[0] || 1) > 1 || (+s[1] || 1) > 1)) spans.push({ r: i, c: j, rs: Math.max(1, +s[0] || 1), cs: Math.max(1, +s[1] || 1) }); }));
+        const rule = col(el.style && el.style.rule);
+        list.push({ kind: "table", ...b, rows, cells, colW: (el.cols || []).map((c) => +c.w || 1), rowH: (el.rows || []).map((r) => +r.h || 1), ...(spans.length ? { spans } : {}), ...(rule ? { rule } : {}) });
         return;
       }
       const text = el.text != null && String(el.text) !== "" ? unmark(el.text) : "";

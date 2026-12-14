@@ -1300,9 +1300,25 @@
     tb.rows.forEach((r, a) => r.cells.forEach((c, b) => { c.blocks = textParas(grid[a][b] || ""); }));
     const ids = (grid.spans || []).map((x) => { const o = []; for (let a = x.r; a < Math.min(rows, x.r + x.rs); a++) for (let b = x.c; b < Math.min(cols, x.c + x.cs); b++) o.push(tb.rows[a].cells[b].id); return o; });  // 합친 칸(복사한 표의 colspan · rowspan) - 자리를 먼저 다 잡고 합친다(합치면 행·칸이 줄어든다)
     for (const g of ids) if (g.length > 1) mergeRange(tb, g);
+    putTableBlock(tb, i);
+    if (grid.length > rows || grid[0].length > cols) toast(`표가 커서 ${rows}행 × ${cols}열까지만 넣었습니다`);
+  }
+  /** 표 블록을 본문의 i 번째 블록 다음에(뒤가 글 문단이 아니면 빈 문단도) - insertTableGrid · insertTableBlock 공용 */
+  function putTableBlock(tb, i) {
     S.deck.blocks = [...blocks().slice(0, i + 1), tb, ...(blocks()[i + 1] && T.isText(blocks()[i + 1]) ? [] : [newPara()]), ...blocks().slice(i + 1)];
     ed.refresh(); afterChange();
-    if (grid.length > rows || grid[0].length > cols) toast(`표가 커서 ${rows}행 × ${cols}열까지만 넣었습니다`);
+  }
+  /** 다 만든 표 블록을 커서가 있는 문단 아래에 - quiet 는 insertTableGrid 와 같다(부르는 쪽이 실행 취소 기록을 남겼다) */
+  function insertTableBlock(tb, quiet) {
+    const s = ed.selection(), i = s ? blocks().findIndex((b) => b.id === s.f.id) : blocks().length - 1;
+    if (!quiet) snapshot("paste");
+    putTableBlock(tb, i);
+  }
+  /** 공용 모형의 서식 있는 표 → 페이지 표 블록 | null - 공용 표 HTML(NexaClip.tableHtml - 칸 채움 · 글자 서식 · 맞춤 · 선 · 병합 · 열 너비)을 서식 있는 HTML 변환기(NexaRich.fromHtml)로 읽는다 */
+  function portableTableBlock(t) {
+    if (!window.NexaRich || !NexaClip.tableHtml) return null;
+    let r = null; try { r = NexaRich.fromHtml(NexaClip.tableHtml(t), { id: (p) => (p === "b" ? newId() : rid(p)), base: absUrl(BASE) }); } catch (e) { r = null; }
+    return (r && r.blocks.find((b) => b.type === "table")) || null;
   }
   /** 서식 있는 HTML(Word · 웹 · 다른 페이지) → 블록으로 붙이기(0.25.202 · nexa-rich.js). into = 붙일 편집기(본문 ed · 표 칸 · 글 상자), flat = 표·그림 블록을 문단·글자처럼.
    *  그림: Word 의 임시 파일 주소(file://…msohtmlclip…)는 서버가 읽어 저장(/api/clip-file - 이 PC 클립보드와 글 해시가 같을 때만) · data: 는 올리기 · http(s) 는 그대로 · 그 밖은 뺀다.
@@ -2071,7 +2087,13 @@
       drawObjects(); afterChange(true);
     }
     let snapped = made.length > 0;  // 개체를 붙였으면 기록을 이미 남겼다 - 표까지 실행 취소 한 번에 사라지게
-    for (const t of tables) { const cols = Math.max(1, ...t.rows.map((r) => r.length)); insertTableGrid(t.rows.map((r) => Array.from({ length: cols }, (_, i) => String(r[i] == null ? "" : r[i]))), snapped); snapped = true; }
+    for (const t of tables) {
+      // 칸 서식 · 병합 · 너비가 실린 표 = 공용 표 HTML(NexaClip.tableHtml) → 서식 있는 HTML 변환기(nexa-rich - Word · 웹 표 붙여넣기와 같은 것)로 페이지 표 블록(F1 - 전에는 글 격자만)
+      const tb = t.cells || t.spans || t.colW ? portableTableBlock(t) : null;
+      if (tb) insertTableBlock(tb, snapped);
+      else { const cols = Math.max(1, ...t.rows.map((r) => r.length)); insertTableGrid(t.rows.map((r) => Array.from({ length: cols }, (_, i) => String(r[i] == null ? "" : r[i]))), snapped); }
+      snapped = true;
+    }
     const done = made.length + tables.length;
     if (done || skipped) toast(skipped ? `개체 ${done}개를 붙였습니다 - ${skipped}개는 페이지에 없는 종류라 뺐습니다` : `개체 ${done}개를 붙였습니다`, skipped ? 4000 : 2000);
     return made;
