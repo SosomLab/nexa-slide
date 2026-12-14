@@ -2077,6 +2077,16 @@
   const SHAPE_GROUPS = NexaShape.kindGroups("page");
   // ---- 개체 클립보드의 공용 모형(nexa-clip.js) - 페이지 개체 ↔ 다른 화면(슬라이드 · 시트)
   const objPlain = (o) => (Array.isArray(o.blocks) ? o.blocks.map((b) => (b.runs || []).map((r) => r.t || "").join("")).join("\n") : o.type === "image" ? o.alt || "" : "");
+  /** 다른 작업 공간에서 복사한 개체(사본)의 그림 주소 자리(NexaClip.moveIn 꼴 - F5) - 그림 개체의 src(못 가져오면 그 개체만 뺀다) · 글 상자 글 속 그림(못 가져오면 그 그림만 뺀다) */
+  function objAssets(list) {
+    const pics = [];
+    for (const o of list || []) {
+      if (!o || typeof o !== "object") continue;
+      if (o.type === "image" && o.src) pics.push({ src: o.src, set: (v) => { o.src = v; }, drop: () => { const i = list.indexOf(o); if (i >= 0) list.splice(i, 1); } });
+      if (Array.isArray(o.blocks)) for (const s of NexaRich.imageSrcs(o.blocks)) pics.push({ src: s, set: (v) => { NexaRich.mapImages(o.blocks, (x) => (x === s ? v : x)); }, drop: () => { NexaRich.mapImages(o.blocks, (x) => (x === s ? null : x)); } });
+    }
+    return { pics, links: [] };
+  }
   /** 개체들 → 공용 모형(px · 자리는 화면에 놓인 대로 재어 묶음 상자 기준 - 개체마다 기준(쪽 · 문단)이 달라 좌표로는 못 견준다). 괄호 도형은 other */
   function objPortable(ids) {
     const k = (geo ? geo.mm : 3.78) * edScale(), MM = 96 / 25.4, out = [], col = (c) => { const v = typeof c === "string" && c ? ctx.color(c) : null; return v && /^#[0-9a-f]{6}/i.test(v) ? v.slice(0, 7) : null; };  // 색은 #RRGGBB 만 넘긴다(못 푼 토큰은 뺌)
@@ -2084,15 +2094,24 @@
     for (const id of ids) {
       const o = objAt(id), el = objEls.get(id); if (!o || !el) continue;
       const r = el.getBoundingClientRect(), w = (+o.w || 0) * MM, h = (+o.h || 0) * MM;  // 돌린 개체는 감싸는 상자가 커지므로 가운데로 잰다
-      const base = { x: ((r.left + r.width / 2) / k) * MM - w / 2, y: ((r.top + r.height / 2) / k) * MM - h / 2, w, h };
+      const rot = o.shape === "line" || o.shape === "arrow" ? 0 : NexaClip.rotNorm(o.rot);  // 회전(F6 - 선 · 화살표는 끝점으로)
+      const base = { x: ((r.left + r.width / 2) / k) * MM - w / 2, y: ((r.top + r.height / 2) / k) * MM - h / 2, w, h, ...(rot ? { rot } : {}) };
       if (o.type === "image") out.push({ kind: "image", ...base, src: o.src, url: absUrl(o.src), ...(o.crop ? { crop: o.crop } : {}), ...(typeof o.opacity === "number" ? { opacity: o.opacity } : {}), ...(o.alt ? { alt: o.alt } : {}) });
       else if (["rect", "round", "ellipse", "line", "arrow"].includes(o.shape)) {
         const t = objPlain(o), f = col(o.fill);
         out.push({ kind: "shape", ...base, shape: o.shape, ...(f ? { fill: f } : {}), line: o.line === null ? null : { c: col(o.line && o.line.c) || "#333333", w: o.line && typeof o.line.w === "number" ? o.line.w : 1, ...(o.line && o.line.dash ? { dash: o.line.dash } : {}) },
-          ...(o.flip ? { flip: true } : {}), ...(o.head ? { head: o.head } : {}), ...(t ? { text: t } : {}) });
+          ...(o.flip ? { flip: true } : {}), ...(o.head ? { head: o.head } : {}), ...(t ? { text: t, ...objTextFmt(o, col) } : {}) });
       } else out.push({ kind: "other", ...base, label: o.shape || o.type });
     }
     const b = NexaClip.bounds(out); return out.map((it) => ({ ...it, x: it.x - b.x, y: it.y - b.y }));
+  }
+  /** 개체 글의 서식 → 공용 모형 글 필드(F6): rich = 블록 사본(받는 슬라이드가 slideText 로 슬라이드 글 표기로) · 글 전체가 한 값인 것만 요소 단위로 - size(pt) · bold · color(#RRGGBB) · align.
+   *  rich 를 모르는 쪽(시트 · PowerPoint 고유 형식 · 옛 판)도 요소 단위 값은 쓴다 */
+  function objTextFmt(o, col) {
+    const bs = Array.isArray(o.blocks) ? o.blocks : []; if (!bs.length) return {};
+    const runs = bs.flatMap((b) => (b.runs || []).filter((x) => !x.img && String(x.t || "").trim())), one = (vals) => { const s = new Set(vals); return s.size === 1 ? [...s][0] : undefined; };
+    const size = runs.length ? one(runs.map((x) => +x.size || 0)) : 0, c = runs.length ? one(runs.map((x) => (x.c ? col(x.c) || "?" : ""))) : "", al = one(bs.filter((b) => b.type === "p").map((b) => b.align || "left"));
+    return { rich: JSON.parse(JSON.stringify(bs)), ...(size ? { size } : {}), ...(runs.length && runs.every((x) => x.b) ? { bold: true } : {}), ...(c && c !== "?" ? { color: c } : {}), ...(al && al !== "left" ? { align: al } : {}) };
   }
   /** 다른 화면(슬라이드 · 시트)에서 복사한 개체(공용 모형)를 이 문서에 - 그림 · 도형 · 글은 커서가 있는 문단 옆에 떠 있는 개체로(본문 폭보다 크면 줄여서 · 거듭 붙이면 2mm 씩 어긋나게) ·
    *  표는 본문에 표로(커서 아래) → 새 개체 id 들 */
@@ -2106,12 +2125,17 @@
       const pos = elPos(blockElOf(a.id)), box = S.box, MM = NexaClip.PX_MM, d = 2 * Math.max(0, n - 1);
       const b = NexaClip.bounds(use), k = NexaClip.fit(use, Math.max(20, (box.cw || 160) - 10) / MM, 220 / MM);
       const x0 = box.l + 5 + d, y0 = box.t + (pos.y - pos.page * (geo.H + geo.G)) / geo.mm + 2 + d;
-      const paraOf = (it) => String(it.text || "").split("\n").map((line) => ({ id: rid("p"), type: "p", ...(it.align && it.align !== "left" ? { align: it.align } : {}),
-        runs: line ? [{ t: line, ...(it.size ? { size: Math.max(6, Math.round(it.size * k * 2) / 2) } : {}), ...(it.bold ? { b: true } : {}), ...(it.color ? { c: it.color } : {}) }] : [] }));
+      // 서식 있는 글(rich - 슬라이드 글 상자 · 도형 글을 페이지 블록 꼴로 · F6 ③) → 문단 · run 그대로(알려진 서식만 · 크기는 배율). 없으면 아래 글 길(전과 같다)
+      const RUNK = ["t", "b", "i", "u", "s", "sup", "sub", "c", "hl", "link"];
+      const richParas = (it) => it.rich.filter((b) => b && b.type === "p").map((b) => ({ id: rid("p"), type: "p", ...(b.align && b.align !== "left" ? { align: b.align } : {}),
+        runs: (b.runs || []).filter((r) => r && !r.img && typeof r.t === "string" && r.t).map((r) => { const o = {}; for (const key of RUNK) if (r[key] != null && r[key] !== false) o[key] = r[key]; if (+r.size > 0) o.size = Math.max(6, Math.round(+r.size * k * 2) / 2); return o; }) }));
+      const paraOf = (it) => (Array.isArray(it.rich) && it.rich.some((b) => b && b.type === "p" && (b.runs || []).some((r) => r && r.t)) ? richParas(it) : String(it.text || "").split("\n").map((line) => ({ id: rid("p"), type: "p", ...(it.align && it.align !== "left" ? { align: it.align } : {}),
+        runs: line ? [{ t: line, ...(it.size ? { size: Math.max(6, Math.round(it.size * k * 2) / 2) } : {}), ...(it.bold ? { b: true } : {}), ...(it.color ? { c: it.color } : {}) }] : [] })));
       snapshot("format");
       for (const it of use) {
         const g = { id: rid("o"), anchor: a.id, rel: "page", x: r1(x0 + (it.x - b.x) * k * MM), y: r1(y0 + (it.y - b.y) * k * MM), w: r1(it.w * k * MM), h: r1(it.h * k * MM) };
         let o;
+        if (it.rot && !(it.kind === "shape" && (it.shape === "line" || it.shape === "arrow"))) g.rot = it.rot;  // 회전(F6 - 선 · 화살표 제외)
         if (it.kind === "image") o = { ...g, type: "image", src: it.src, ...(it.crop ? { crop: it.crop } : {}), ...(typeof it.opacity === "number" ? { opacity: it.opacity } : {}), ...(it.alt ? { alt: it.alt } : {}) };
         else if (it.kind === "shape") {
           const ln = it.shape === "line" || it.shape === "arrow";
@@ -2321,6 +2345,7 @@
       editing: (e) => !!(e.target && e.target.closest && e.target.closest(".pg-obj-body")),  // 개체 안의 글을 고치는 중 - 붙여넣기는 그 글에(개체로 붙이지 않는다)
       kind: "page", api, text: (ids) => ids.map((id) => objPlain(objAt(id) || {})).filter(Boolean).join("\n"),
       portable: (ids) => objPortable(ids), pasteForeign: (list, n) => pastePortable(list, n),
+      assets: (data) => objAssets(data),  // 다른 작업 공간의 페이지에서 복사한 개체도 원본 그대로(F5 - 그림은 이 작업 공간으로 옮긴다)
       native: (cl, alive) => { if (window.NexaClip && NexaClip.nativeSend && cl && cl.portable) NexaClip.nativeSend({ base: BASE, deck: S.id, els: NexaClip.slideEls(cl.portable), marker: cl.id, alive }); },  // PowerPoint 형식 덧붙이기(슬라이드와 같은 공용 길 - nexa-clip.js)
       // 골라 붙여넣기(Ctrl+Alt+V) - 자리는 Ctrl+V 와 같게(F9): 그림 = 커서 자리에 그림(본문 · 표 칸 · 글 상자) · 글 = 커서 자리에 글 ·
       // 표 = 표 칸 안이면 그 칸부터 글 격자(pasteGrid - 표 속 표는 만들지 않는다) · 본문이면 커서 문단 뒤에 새 표 · 글 상자 안이면 항목을 끄고 까닭(글 상자에는 표를 넣을 수 없다)

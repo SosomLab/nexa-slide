@@ -988,6 +988,12 @@
   const drawWord = (ids) => { const ks = new Set(ids.map((id) => ((drawOf(id) || {}).type === "shape" ? "도형" : "그림"))); return ks.size > 1 ? "그림·도형" : [...ks][0] || "그림"; };
   const drawIdx = (sh) => (sh.drawings || []).map((d, i) => [drawId(d, i), i]);
   // ---- 개체 클립보드의 공용 모형(nexa-clip.js) - 시트 그림 · 도형 ↔ 다른 화면(슬라이드 · 페이지)
+  /** 다른 작업 공간에서 복사한 그림 · 도형(사본 [{ id, d }])의 그림 주소 자리(NexaClip.moveIn 꼴 - F5) - 그림의 src(못 가져오면 그 그림만 뺀다) */
+  function drawAssets(list) {
+    const pics = [];
+    for (const it of list || []) { const d = it && it.d; if (d && d.type !== "shape" && d.src) pics.push({ src: d.src, set: (v) => { d.src = v; }, drop: () => { const i = list.indexOf(it); if (i >= 0) list.splice(i, 1); } }); }
+    return { pics, links: [] };
+  }
   /** 그림 · 도형 → 공용 모형(px · 자리는 묶음 상자 기준) */
   function drawPortable(ids) {
     const out = [], absUrl = (src) => { try { return new URL(assetUrl(src), location.href).href; } catch (e) { return ""; } };
@@ -996,7 +1002,8 @@
       const base = { x: im.offsetLeft, y: im.offsetTop, w: im.offsetWidth, h: im.offsetHeight };
       if (d.type !== "shape") out.push({ kind: "image", ...base, src: d.src, url: absUrl(d.src), ...(d.crop ? { crop: d.crop } : {}), ...(typeof d.opacity === "number" ? { opacity: d.opacity } : {}), ...(d.alt ? { alt: d.alt } : {}) });
       else if (["rect", "round", "ellipse", "line", "arrow"].includes(d.shape)) {
-        out.push({ kind: "shape", ...base, shape: d.shape, ...(typeof d.fill === "string" && d.fill ? { fill: d.fill } : {}), line: d.line === null ? null : { c: (d.line && d.line.c) || "#333333", w: d.line && typeof d.line.w === "number" ? d.line.w : 1, ...(d.line && d.line.dash ? { dash: d.line.dash } : {}) },
+        const rot = SHAPE_LINES.includes(d.shape) ? 0 : NexaClip.rotNorm(d.rot);  // 회전(F6 - 도형만 · 그림은 시트에 회전이 없다)
+        out.push({ kind: "shape", ...base, ...(rot ? { rot } : {}), shape: d.shape, ...(typeof d.fill === "string" && d.fill ? { fill: d.fill } : {}), line: d.line === null ? null : { c: (d.line && d.line.c) || "#333333", w: d.line && typeof d.line.w === "number" ? d.line.w : 1, ...(d.line && d.line.dash ? { dash: d.line.dash } : {}) },
           ...(d.flip ? { flip: true } : {}), ...(d.head ? { head: d.head } : {}), ...(d.text ? { text: String(d.text) } : {}) });
       } else out.push({ kind: "other", ...base, label: d.shape || d.type });
     }
@@ -1025,9 +1032,9 @@
         else if (it.kind === "shape") {
           const ln = SHAPE_LINES.includes(it.shape);
           d = { type: "shape", ...g, shape: SHAPE_KINDS.includes(it.shape) ? it.shape : "rect", ...(it.fill && !ln ? { fill: it.fill } : {}), ...(it.line === null ? { line: null } : it.line ? { line: it.line } : {}), ...(ln && it.flip ? { flip: true } : {}), ...(ln && it.head ? { head: it.head } : {}),
-            ...(it.text && !ln ? { text: it.text } : {}) };
+            ...(it.text && !ln ? { text: it.text } : {}), ...(it.rot && !ln ? { rot: it.rot } : {}) };  // 회전(F6 - 도형 · 글 상자만 · 그림은 시트에 회전이 없어 버린다)
           if (ln && !d.w && !d.h) d.w = 1;
-        } else d = { type: "shape", ...g, shape: "rect", line: null, text: it.text || "" };  // 글 상자 - 테두리 · 채움 없는 사각형에 글
+        } else d = { type: "shape", ...g, shape: "rect", line: null, text: it.text || "", ...(it.rot ? { rot: it.rot } : {}) };  // 글 상자 - 테두리 · 채움 없는 사각형에 글
         sh.drawings.push(d); out.push(id);
       });
       if (!grids.length) return;
@@ -1117,6 +1124,7 @@
       // 화면 사이 붙여넣기(nexa-clip.js) - 글 = 도형 안의 글 · 공용 모형 = 슬라이드 · 페이지가 받는 꼴 · 다른 화면에서 온 것은 지금 칸에(표는 셀로)
       kind: "sheet", api, text: (ids) => ids.map((id) => { const d = drawOf(id) || {}; return d.type === "shape" ? d.text || "" : d.alt || ""; }).filter(Boolean).join("\n"),
       portable: (ids) => drawPortable(ids), pasteForeign: (list, n) => pastePortable(list, n),
+      assets: (data) => drawAssets(data),  // 다른 작업 공간의 시트에서 복사한 그림 · 도형도 원본 그대로(F5 - 그림은 이 작업 공간으로 옮긴다)
       native: (cl, alive) => { if (window.NexaClip && NexaClip.nativeSend && cl && cl.portable) NexaClip.nativeSend({ base: BASE, deck: S.id, els: NexaClip.slideEls(cl.portable), marker: cl.id, alive }); },  // PowerPoint 형식 덧붙이기(슬라이드와 같은 공용 길 - nexa-clip.js)
       // 골라 붙여넣기(Ctrl+Alt+V) - 그림 = 지금 칸에 그림 · 글 = 값만 · 표 = 셀(값 + 서식)
       pasteAs: (mode, d) => {

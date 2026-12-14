@@ -226,7 +226,122 @@ function faceSpecial() {
     delete global.DOMParser; delete global.document;
   });
 }
-C.localize(list, { ws: "/w/ws1-abc" }, null).then((r) => { t("같은 작업 공간 = 그림 그대로", r.list === list && r.lost === 0); return faceSpecial(); }).then(part2);
+/** F5(다른 작업 공간의 같은 종류 - 원본 그대로 · 그림 옮기기 · 시트 연결 끊기) · F6(회전 rot · 묶음 회전 계산 · 서식 rich) - 가짜 fetch · NexaImage 로 */
+function f5f6() {
+  const near = (a, b) => Math.abs(a - b) < 1e-6, nearBox = (r, e) => ["x", "y", "w", "h", "rot"].every((k) => near(r[k], e[k]));
+  // ---- F6 ① 회전 - clean 이 다듬고 보관(JSON)을 지나도 남는다
+  {
+    const cl = C.clean([{ kind: "shape", shape: "rect", rot: -30 }, { kind: "shape", shape: "line", rot: 10 }, { kind: "table", rows: [], rot: 5 }, { kind: "image", rot: 360 }, { kind: "text", rot: "x" }, { kind: "text", rot: 12.34, rich: "x" }, { kind: "shape", shape: "ellipse", rich: [{ type: "p", runs: [{ t: "a", b: true }] }] }]);
+    t("F6 rot - clean: 음수는 0~360 · 선 · 표 · 0(360) · 숫자 아님은 뺌 · 0.1 단위 · rich 는 배열만", cl[0].rot === 330 && !("rot" in cl[1]) && !("rot" in cl[2]) && !("rot" in cl[3]) && !("rot" in cl[4]) && cl[5].rot === 12.3 && !("rich" in cl[5]) && Array.isArray(cl[6].rich), cl);
+    const keep = C.get(); C.put({ id: "rot1", kind: "page", ws: "", portable: cl, plain: "", t: Date.now() });
+    const back = C.clean(C.get().portable); C.put(keep);
+    t("F6 rot - 보관(localStorage JSON) 왕복 뒤에도 rot · rich 그대로", back[0].rot === 330 && back[5].rot === 12.3 && back[6].rich[0].runs[0].b === true, back);
+    const se = C.slideEls([{ kind: "shape", shape: "rect", x: 0, y: 0, w: 10, h: 10, rot: 45 }, { kind: "shape", shape: "line", x: 0, y: 0, w: 10, h: 0, rot: 45 }, { kind: "image", src: "a.png", x: 0, y: 0, w: 5, h: 5, rot: 10 }, { kind: "table", rows: [["a"]], x: 0, y: 0, w: 5, h: 5, rot: 10 }]);
+    t("F6 rot - PowerPoint 고유 형식(slideEls) 요소에 rot(선 · 표 제외)", se[0].rot === 45 && !("rot" in se[1]) && se[2].rot === 10 && !("rot" in se[3]), se);
+  }
+  // ---- F6 ② 묶음의 회전 · 뒤집기 → 자식 상자(render.js transform: rotate · scaleX · scaleY · 가운데 기준)
+  {
+    t("F6 xfPt · xfBox - 변환 없음(null = 맨 위 요소 · 묶음 밖 선)이면 좌표 그대로(던지지 않음 - 0.25.220 clipx 회귀)", JSON.stringify(C.xfPt(null, 5, 6)) === "[5,6]" && C.xfBox(null, 10, 20, 100, 50, 0).x === 10, C.xfPt(null, 5, 6));
+    const g90 = C.grpXf({ x: 100, y: 100, w: 200, h: 100, rot: 90 });
+    t("F6 묶음 90° - 자식 중심을 묶음 중심 기준으로 돌림 + 회전 더함", nearBox(C.xfBox(g90, 0, 0, 20, 10, 0), { x: 235, y: 55, w: 20, h: 10, rot: 90 }) && C.xfBox(g90, 0, 0, 20, 10, 30).rot === 120, C.xfBox(g90, 0, 0, 20, 10, 0));
+    const p = C.xfPt(g90, 0, 0), q = C.xfPt(g90, 200, 0);
+    t("F6 묶음 90° - 선 끝점도 같은 변환", near(p[0], 250) && near(p[1], 50) && near(q[0], 250) && near(q[1], 250), [p, q]);
+    const gh = C.grpXf({ x: 100, y: 100, w: 200, h: 100, flipH: true });
+    t("F6 묶음 좌우 뒤집기 - 자리는 거울 · 글은 서 있게(0°) · 자식 30° → 330°", nearBox(C.xfBox(gh, 0, 0, 20, 10, 0), { x: 280, y: 100, w: 20, h: 10, rot: 0 }) && C.xfBox(gh, 0, 0, 20, 10, 30).rot === 330, C.xfBox(gh, 0, 0, 20, 10, 30));
+    const gv = C.grpXf({ x: 0, y: 0, w: 100, h: 100, flipV: true });
+    t("F6 묶음 상하 뒤집기 - 180°", nearBox(C.xfBox(gv, 0, 0, 10, 10, 0), { x: 0, y: 90, w: 10, h: 10, rot: 180 }), C.xfBox(gv, 0, 0, 10, 10, 0));
+    const outer = C.grpXf({ x: 0, y: 0, w: 100, h: 100, rot: 180 }), inner = C.grpXf({ x: 0, y: 0, w: 50, h: 50 }, outer);
+    t("F6 묶음 안 묶음 - 바깥 변환을 이어 받음", nearBox(C.xfBox(inner, 0, 0, 10, 10, 0), { x: 90, y: 90, w: 10, h: 10, rot: 180 }), C.xfBox(inner, 0, 0, 10, 10, 0));
+    t("F6 변환 없음 = 그대로", nearBox(C.xfBox(null, 5, 6, 7, 8, 0), { x: 5, y: 6, w: 7, h: 8, rot: 0 }));
+  }
+  // ---- F6 ③ 슬라이드 글 → rich(페이지 블록) - 표기 해석은 슬라이드 화면의 Render.runs 그대로 · slideText 로 되돌리면 같은 서식(PG-175 기울임)
+  {
+    const R = require("../render.js"), runs = (global.Render || R).runs;
+    const src = "가 **굵게** \u200b*기울임*\u200b __밑줄__ [[#FF0000|빨강]] a*\u200ab\n둘째 [[link:https://x.y/|웹]] [[link:#3|쪽]]";
+    const rich = C.slideRich(src, { align: "center", size: 15, color: "#112233" }, runs, null), all = rich ? rich.flatMap((b) => b.runs) : [], by = (s) => all.find((r) => r.t === s) || {};
+    t("F6 ③ slideRich - 줄 = 문단 · 맞춤은 문단 · 요소 크기 · 글자색은 run 마다", rich && rich.length === 2 && rich[0].align === "center" && by("굵게").size === 15 && by("가 ").c === "#112233", rich);
+    t("F6 ③ slideRich - 굵게 · 기울임 · 밑줄 · 색 run", by("굵게").b === true && by("기울임").i === true && by("밑줄").u === true && by("빨강").c === "#FF0000", all);
+    t("F6 ③ slideRich - 폭 없는 빈칸(U+200B) · 별 막음(U+200A)이 run 에 남지 않음", all.every((r) => !/[\u200a\u200b]/.test(r.t)) && all.some((r) => r.t.includes("a*b")), all.map((r) => r.t));
+    t("F6 ③ slideRich - 웹 링크만 남기고 슬라이드 번호 링크(#3)는 글만", by("웹").link === "https://x.y/" && !("link" in by("쪽")), [by("웹"), by("쪽")]);
+    const st = C.slideText(rich), back = runs(st.text.split("\n")[0]), it = back.find((r) => r[0].replace(/\u200b/g, "") === "기울임");
+    t("F6 ③ 왕복 - slideText 로 되돌리면 기울임 · 굵게 · 맞춤이 남음(PG-175)", st.rich && st.align === "center" && it && it[1].italic === true && back.some((r) => r[0] === "굵게" && r[1].bold), [st, back]);
+    t("F6 ③ slideRich - 글이 없으면 null · 서식 없으면 run 하나", C.slideRich("  ", {}, runs) === null && JSON.stringify(C.slideRich("그냥", {}, runs)) === JSON.stringify([{ type: "p", runs: [{ t: "그냥" }] }]));
+    t("F6 clean - rich 통과(배열)", Array.isArray(C.clean([{ kind: "text", text: "x", rich }])[0].rich));
+  }
+  // ---- F5 그림 옮기기 · 시트 연결 끊기(moveIn) - 가짜 fetch · NexaImage
+  const keepLoc = global.location, keepFetch = global.fetch, keepFile = global.File, fetched = [];
+  global.location = { pathname: "/w/ws1-abc/studio/index.html", href: "http://h:1/w/ws1-abc/studio/index.html" };
+  global.fetch = async (url) => { fetched.push(url); if (/gone/.test(url)) throw new Error("404"); return { blob: async () => ({ type: /html/.test(url) ? "text/html" : "image/png" }) }; };
+  global.File = function (parts, name, opt) { this.name = name; this.type = opt && opt.type; };
+  global.NexaImage = { upload: async (api, f) => ({ ok: true, src: "assets/images/up-" + f.name, nw: 10, nh: 10 }) };
+  const slideAssets = (list) => {  // studio.js elAssets 와 같은 꼴(시험용 사본)
+    const pics = [], links = [];
+    const walk = (x, arr, up) => {
+      if (x.type === "group") { const empty = () => { if (x.children.length) return; const i = arr.indexOf(x); if (i >= 0) { arr.splice(i, 1); if (up) up(); } }; for (const c of x.children) walk(c, x.children, empty); }
+      if (x.type === "image" && x.src) pics.push({ src: x.src, set: (v) => { x.src = v; }, drop: () => { const i = arr.indexOf(x); if (i >= 0) { arr.splice(i, 1); if (up) up(); } } });
+      if (x.link && typeof x.link === "object") links.push({ cut: () => { delete x.link; } });
+    };
+    for (const x of list) walk(x, list, null);
+    return { pics, links };
+  };
+  const src = [
+    { id: "e1", type: "image", src: "assets/a.png" }, { id: "e2", type: "image", src: "assets/a.png" },
+    { id: "g", type: "group", x: 0, y: 0, w: 10, h: 10, children: [{ id: "g1", type: "image", src: "assets/gone.png" }, { id: "g2", type: "rect" }] },
+    { id: "c", type: "chart", link: { deck: "d1", tab: "T", range: "A1:B2", as: "chart" }, categories: ["가"], series: [{ name: "s", data: [1] }] },
+    { id: "t", type: "text", text: "x", link: "#s07" }, { id: "h", type: "image", src: "http://h:1/w/ws1-abc/assets/here.png" },
+    { id: "eg", type: "group", x: 0, y: 0, w: 10, h: 10, children: [{ id: "eg1", type: "image", src: "assets/gone.png" }, { id: "eg2", type: "group", children: [{ id: "eg3", type: "image", src: "assets/gone2.png" }] }] },
+  ];
+  const plan = C.picPlan("assets/a.png", C.baseUrl("/w/other"), C.baseUrl("/w/ws1-abc"));
+  t("F5 picPlan - 다른 작업 공간 뿌리 → 그 작업 공간 주소로 받기", plan && plan.url === "http://h:1/w/other/assets/a.png", plan);
+  return C.fetchPic("http://x/page.html", "p.html", null, { image: true }).then((r0) => {
+    t("F5 fetchPic - opt.image 면 그림이 아닌 것은 올리지 않음(null)", r0 === null, r0);
+    return C.moveIn(src, { ws: "/w/other" }, slideAssets, null);
+  }).then((r) => {
+    const by = (id) => r.data.find((x) => x.id === id) || {};
+    t("F5 moveIn - 다른 작업 공간 그림을 받아 올림 · 같은 주소는 한 번만 받음", by("e1").src === "assets/images/up-a.png" && by("e2").src === "assets/images/up-a.png" && fetched.filter((u) => /\/a\.png$/.test(u)).length === 1 && fetched.includes("http://h:1/w/other/assets/a.png"), [r.data, fetched]);
+    t("F5 moveIn - 여기 작업 공간 주소의 그림은 경로로(받지 않음)", by("h").src === "assets/here.png" && !fetched.some((u) => /here/.test(u)), by("h"));
+    t("F5 moveIn - 못 가져온 그림은 그 개체만 뺌(묶음 안 자식 - 하나 남으면 묶음 유지) · 개수", r.lost === 3 && by("g").children.length === 1 && by("g").children[0].id === "g2", [r.lost, by("g")]);
+    t("F5 moveIn - 자식 그림을 모두 못 가져와 빈 묶음이 되면 묶음째 뺌(묶음 안 묶음까지)", !r.data.some((x) => x.id === "eg"), r.data.map((x) => x.id));
+    const pp = C.portableOf([{ type: "rect", x: 0, y: 0, w: 10, h: 10, rot: 30 }, { type: "image", src: "a.png", x: 0, y: 0, w: 5, h: 5, rot: -90 }, { type: "line", x1: 0, y1: 0, x2: 5, y2: 5, rot: 30 }], "");
+    t("F6 portableOf(PowerPoint → 페이지 · 시트) - 요소 rot 을 공용 모형에(선은 없음)", pp.list[0].rot === 30 && pp.list[1].rot === 270 && !("rot" in pp.list[2]), pp.list);
+    t("F5 moveIn - 시트 연결은 끊고 값은 남김 · 글 링크(#s07)는 그대로", r.cut === 1 && !("link" in by("c")) && by("c").categories[0] === "가" && by("c").series[0].data[0] === 1 && by("t").link === "#s07", [by("c"), by("t")]);
+    t("F5 moveIn - 원본(보관한 사본)은 건드리지 않음", src[0].src === "assets/a.png" && src[2].children.length === 2 && !!src[3].link, src);
+    // 공용 배선(pasteRec) - 같은 종류 · 다른 작업 공간 · 원본 있음 → o.assets 로 옮긴 뒤 o.paste
+    require(require("path").join(__dirname, "..", "nexa-objects.js"));
+    const H = {}, doc = { addEventListener: (k, f) => { (H[k] = H[k] || []).push(f); }, removeEventListener: () => {}, activeElement: null, defaultView: { navigator: {}, addEventListener() {}, removeEventListener() {} } };
+    const layer = { ownerDocument: doc, addEventListener() {}, removeEventListener() {}, querySelectorAll: () => [] }, log = [];
+    const mk = (more) => NexaObjects.attach({ layers: [layer], el: () => null, rect: () => ({ x: 0, y: 0, w: 1, h: 1 }), scale: () => 1, hit: () => null, preview() {}, commit() {}, toast: (m) => log.push("toast:" + m),
+      kind: "slide", copy: () => [], paste: (data, n) => { log.push(["paste", data.map((x) => x.id + ":" + (x.src || "")), n]); return ["p" + n]; }, pasteForeign: (list) => { log.push(["foreign", list.length]); return ["f"]; }, api: {}, ...(more || {}) });
+    const port = [{ kind: "image", x: 0, y: 0, w: 10, h: 10, src: "assets/a.png", url: "http://h:1/w/other/assets/a.png" }];
+    C.put({ id: "f5a", kind: "slide", ws: "/w/other", data: [src[0], src[3]], portable: port, plain: "", t: Date.now() });
+    const o1 = mk({ assets: slideAssets }); const got1 = o1.paste();
+    return new Promise((ok) => setTimeout(ok, 30)).then(() => {
+      t("F5 pasteRec - 다른 작업 공간의 같은 종류 = 원본 그대로(o.paste) · 그림은 옮긴 경로 · 알림(시트 연결)", got1.length === 0 && JSON.stringify(log[0]) === JSON.stringify(["paste", ["e1:assets/images/up-a.png", "c:"], 1]) && log.includes("toast:시트 연결 1개는 끊고 값만 붙였습니다"), log);
+      log.length = 0; mk({}).paste();  // 화면이 assets 를 주지 않으면 전처럼 공용 모형
+      return new Promise((ok) => setTimeout(ok, 30));
+    }).then(() => {
+      t("F5 pasteRec - o.assets 가 없는 화면은 전처럼 공용 모형(pasteForeign)", log.some((x) => x[0] === "foreign") && !log.some((x) => x[0] === "paste"), log);
+      log.length = 0; C.put({ id: "f5b", kind: "slide", ws: "/w/other", portable: port, plain: "", t: Date.now() }); mk({ assets: slideAssets }).paste();
+      return new Promise((ok) => setTimeout(ok, 30));
+    }).then(() => {
+      t("F5 pasteRec - 원본(data)이 없으면(용량 초과 등) 공용 모형으로 폴백", log.some((x) => x[0] === "foreign") && !log.some((x) => x[0] === "paste"), log);
+      log.length = 0; C.put({ id: "f5c", kind: "slide", ws: "/w/other", data: [{ id: "x1", type: "image", src: "assets/gone.png" }, { id: "x2", type: "rect" }], portable: port, plain: "", t: Date.now() }); mk({ assets: slideAssets }).paste();
+      return new Promise((ok) => setTimeout(ok, 30));
+    }).then(() => {
+      t("F5 pasteRec - 못 가져온 그림은 빼고 붙이고 '그림 n개는 가져오지 못했습니다'", JSON.stringify(log[0]) === JSON.stringify(["paste", ["x2:"], 1]) && log.includes("toast:그림 1개는 가져오지 못했습니다"), log);
+      // 칸 일부 복사(part) - 다른 작업 공간이어도 그림 · 연결이 없으면 고른 칸에 받는다 · 그림이 있으면 받지 않는다
+      log.length = 0; C.put({ id: "f5d", kind: "slide", ws: "/w/other", part: "cells", data: [{ id: "tb", type: "table-obj" }], portable: port, plain: "", t: Date.now() });
+      mk({ assets: slideAssets, pastePart: (d) => { log.push(["part", d[0].id]); return true; } }).paste();
+      C.put({ id: "f5e", kind: "slide", ws: "/w/other", part: "cells", data: [{ id: "im", type: "image", src: "assets/a.png" }], portable: port, plain: "", t: Date.now() });
+      mk({ assets: slideAssets, pastePart: (d) => { log.push(["part", d[0].id]); return true; } }).paste();
+      return new Promise((ok) => setTimeout(ok, 30));
+    }).then(() => {
+      t("F5 칸 일부 - 다른 작업 공간이어도 그림 · 연결이 없으면 고른 칸에(pastePart) · 그림이 있으면 원본 붙이기로", JSON.stringify(log.filter((x) => x[0] === "part")) === JSON.stringify([["part", "tb"]]) && log.some((x) => x[0] === "paste"), log);
+      global.location = keepLoc; global.fetch = keepFetch; global.File = keepFile; delete global.NexaImage;
+    });
+  });
+}
+C.localize(list, { ws: "/w/ws1-abc" }, null).then((r) => { t("같은 작업 공간 = 그림 그대로", r.list === list && r.lost === 0); return faceSpecial(); }).then(f5f6).then(part2);
 
 function part2() {
   // 가짜 문서로 공용 배선(nexa-objects.js attach)의 복사 → 붙여넣기 흐름을 돌려 본다: 같은 화면 · 다른 화면(슬라이드 → 페이지) · Ctrl+Shift+V · 옛 표식 · 입력칸
@@ -324,6 +439,14 @@ function part2() {
     const y = mk({}); y.F.fire("keydown", { ...key });
     t("F9 Ctrl+Alt+V - pasteCtx 가 없으면 글 편집 중에는 전처럼 막힘", got.length === 1, got.length);
     NexaClip.special = keep;
+  }
+  { // 0.25.220 - 공용 모형(portable)이 던져도 text/plain 과 이 화면 사본(rec.data)은 실리고 · 콘솔에 오류를 남긴다(조용한 '빈 복사' 아님 - xfPt 회귀)
+    const F = fakeDoc(), errs = [], keepErr = console.error; console.error = (...a) => errs.push(String(a[0]));
+    const f = NexaObjects.attach({ layers: [F.layer], el: () => null, rect: () => ({ x: 0, y: 0, w: 1, h: 1 }), scale: () => 1, hit: () => null, preview() {}, commit() {}, toast: () => {},
+      kind: "slide", copy: (ids) => ids.map((id) => ({ id, type: "line" })), paste: () => [], portable: () => { throw new TypeError("xf"); }, text: () => "선 글" });
+    f.select(["l1"]); const w = ev("copy"); F.fire("copy", w); console.error = keepErr;
+    const rec = NexaClip.get();
+    t("portable 이 던져도 text/plain · rec.data 는 남고 · 콘솔 '[clip] 공용 모형 실패'", w._m["text/plain"] === "선 글" && rec && Array.isArray(rec.data) && rec.data[0].id === "l1" && !rec.portable && errs.some((x) => x.includes("[clip] 공용 모형 실패")), [w._m, rec && rec.data, errs]);
   }
   // 브라우저가 못 올리는 형식을 화면이 더한다(o.native - 슬라이드 표 → PowerPoint 고유 형식): 복사 직후 한 번(copy 이벤트가 끝난 뒤) · 그림을 더한 쓰기가 끝난 뒤 한 번 · 그 사이 다른 것을 복사했으면 부르지 않는다
   const E = fakeDoc(), logE = [];

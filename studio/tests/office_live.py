@@ -1372,6 +1372,53 @@ def case_ppt(env, a):
             check("본문 범위 그림 → PowerPoint 그림 하나", len(shapes) == 1 and "그림" in kinds_of(shapes), kinds_of(shapes))
         ppt_paste(app, chk_pbi)
 
+        # ---- P9 회전(F6 · 0.25.220) - 페이지 · 시트 회전 도형 → PowerPoint 같은 각도 / PowerPoint 30° 도형 · 그림 → 페이지(둘 다 30°) · 시트(도형만 - 시트 그림은 회전 모형이 없다)
+        group("회전 주고받기(F6) - 페이지 · 시트 ↔ PowerPoint")
+        near = lambda v, want: v is not None and abs(((float(v) - want + 180) % 360) - 180) <= 1  # noqa: E731
+        page_open(env, "zlivep9r", [{"id": "b01", "type": "p", "runs": [{"t": "첫 문단"}]}],
+                  [{"id": "PR30", "type": "shape", "shape": "rect", "anchor": "b01", "rel": "page", "x": 40, "y": 60, "w": 50, "h": 20, "rot": 30, "fill": "#ffeeaa", "line": {"c": "#333333", "w": 1}}])
+        c = env.copy("null", PAGE_PRE + "await esc(); await down(q('.pg-obj[data-id=\"PR30\"]'));")
+        check("페이지 회전 도형 복사 뒤 Art::GVML 이 클립보드에", "Art::GVML ClipFormat" in c["fmts"], {"calls": c["calls"], "fmts": c["fmts"]})
+
+        def chk_pr(shapes):
+            check("페이지 30° 도형 → PowerPoint 도형 하나 · Rotation 30", len(shapes) == 1 and near(shapes[0].Rotation, 30), [kinds_of(shapes), [float(x.Rotation) for x in shapes]])
+        ppt_paste(app, chk_pr)
+        sheet_open(env, "zlivesp9r", {"A1": "회전"}, drawings=[{"type": "shape", "id": "SR", "shape": "rect", "at": "C2", "w": 120, "h": 50, "rot": 20, "fill": "#AAEEFF", "line": {"c": "#333333", "w": 1}}])
+        c = env.copy("ED()", SHEET_PRE + "ED().focus(); KD('Escape', {}, ED()); await w(100); X.selectCell(0, 0); await w(100); { const el = document.querySelector('#draws .drw[data-did=\"SR\"]'), r = el.getBoundingClientRect(); el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, clientX: r.left + Math.min(6, r.width / 2), clientY: r.top + r.height / 2 })); window.dispatchEvent(new PointerEvent('pointerup', {})); await w(250); }")
+        check("시트 회전 도형 복사 뒤 Art::GVML 이 클립보드에", "Art::GVML ClipFormat" in c["fmts"], {"calls": c["calls"], "fmts": c["fmts"]})
+
+        def chk_sr(shapes):
+            check("시트 20° 도형 → PowerPoint 도형 하나 · Rotation 20", len(shapes) == 1 and near(shapes[0].Rotation, 20), [kinds_of(shapes), [float(x.Rotation) for x in shapes]])
+        ppt_paste(app, chk_sr)
+        pres9, sl9 = ppt_new_slide(app)
+        try:
+            from PIL import Image
+            png9 = env.work / "live-rot.png"
+            Image.new("RGB", (80, 40), (0, 160, 80)).save(png9)
+            rb = sl9.Shapes.AddShape(1, 60, 60, 160, 60)
+            rb.Fill.ForeColor.RGB = 0xAAEEFF
+            rb.Rotation = 30
+            pc = sl9.Shapes.AddPicture(str(png9), False, True, 300, 60, 120, 60)
+            pc.Rotation = 30
+            check("PowerPoint 30° 도형 + 그림 복사가 클립보드에", office_copy(lambda: sl9.Shapes.Range().Copy(), "Art::GVML ClipFormat"))
+            page_open(env, "zlivep9p", [{"id": "b01", "type": "p", "runs": [{"t": "앞"}]}, {"id": "b02", "type": "p", "runs": [{"t": "뒤"}]}])
+            r = env.paste("document.activeElement", PAGE_PRE + "await esc(); await caretIn('b02', 0);")
+            d = page_dump(env)
+            info("PowerPoint 30° 도형 · 그림 → 페이지", f"호출 {[(x['k'], (x['res'] or {}).get('ok')) for x in r['calls']]} · 개체 {[(o.get('type'), o.get('shape'), o.get('rot')) for o in d['objects']]} · 알림 '{d['toast'][:80]}'")
+            sh9 = [o for o in d["objects"] if o.get("type") == "shape"]
+            im9 = [o for o in d["objects"] if o.get("type") == "image"]
+            check("PowerPoint 30° 도형 · 그림 → 페이지 개체 둘 다 rot 30", len(sh9) == 1 and len(im9) == 1 and near(sh9[0].get("rot"), 30) and near(im9[0].get("rot"), 30), [(o.get("type"), o.get("rot")) for o in d["objects"]])
+            office_copy(lambda: sl9.Shapes.Range().Copy(), "Art::GVML ClipFormat")
+            sheet_open(env, "zlivep9s")
+            r = sheet_paste(env, 1, 1)
+            dr = env.cdp.ev(SHEET_PRE + "return { drawings: sh().drawings || [], toast: (document.querySelector('#toast') || {}).textContent || '' };")
+            info("PowerPoint 30° 도형 · 그림 → 시트", f"호출 {[(x['k'], (x['res'] or {}).get('ok')) for x in r['calls']]} · 개체 {[(x.get('type'), x.get('shape'), x.get('rot')) for x in dr['drawings']]} · 알림 '{dr['toast'][:80]}'")
+            shs = [x for x in dr["drawings"] if x.get("type") == "shape"]
+            ims = [x for x in dr["drawings"] if x.get("type") != "shape"]
+            check("PowerPoint 30° 도형 → 시트 도형 rot 30 · 그림은 회전 없음(시트 모형)", len(shs) == 1 and near(shs[0].get("rot"), 30) and len(ims) == 1 and not ims[0].get("rot"), [(x.get("type"), x.get("rot")) for x in dr["drawings"]])
+        finally:
+            pres9.Saved = True
+            pres9.Close()
         # ---- P7 만든 PowerPoint 문서(준 파일 없이) - 글 있는 도형 · 병합 표 → 페이지 · 시트(F1 · F3 · 0.25.216) + 고른 것별 클립보드 형식(info)
         group("PowerPoint(만든 문서) → 페이지 · 시트")
         pres7, sl7 = ppt_new_slide(app)
