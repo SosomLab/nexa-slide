@@ -15,6 +15,8 @@
   `git merge --ff-only origin/main` 으로 main 에 맞춰 push 한다(그래야 다음 확인 때 `HEAD..origin/main` 에 바깥 변경만 보인다).
 - **OS 임시 폴더는 `studio/tmpfiles.py` 로만** - `tmpfiles.temp_dir(prefix)`(with 블록) 또는 `process_dir(prefix)`(프로세스 끝에 지움). 직접 `mkdtemp` 금지, 연 파일은 닫고 끝낸다. `run_all.py` 의 누수 시험이 Temp 에 남긴 것을 잡는다(쌓이면 로그온이 느려진다 - `docs/dev/temp-files-design.md`).
 - **Windows pyenv-win 주의**: `python`/`python3` 는 .bat 래퍼라 인자를 cmd 로 다시 해석한다 - 여러 줄 인자는 첫 줄에서 잘리고(`|| goto :error` 가 붙음) `< > | &` 는 리다이렉트가 되어 엉뚱한 파일(예: `10.0`)이 생긴다. `python -c` 여러 줄 금지(스크립트 파일로), 긴 본문은 `--body-file`/`--reply-file`, 그런 문자가 꼭 필요하면 `~/.pyenv/pyenv-win/versions/<판>/python.exe` 를 직접 부른다. 커밋 전 `git status` 로 낯선 파일을 확인한다.
+  **표준 입력으로 스크립트를 넘기지 않는다**(`python3 - <<EOF` · `echo … | python` 금지 - 2026-12-13 사고): 래퍼를 거치면 대화형 REPL 로 뜨고, 콘솔이 없는 백그라운드에서는 3.14 REPL 이 같은 오류를 끝없이 찍어 출력 파일이 디스크를 채운다(11시간 · 88.8GB · C 드라이브 0). 스크립트는 파일로 쓰고 실제 `python.exe` 를 부른다. 인자 없는 `python` 도 띄우지 않는다. 파이썬이 있는지는 `ls ~/.pyenv/pyenv-win/versions/` 로 본다.
+  **백그라운드 작업을 멈춘 뒤에는 자식이 남았는지 본다** - `TaskStop` 은 셸만 멈추고 래퍼가 띄운 `python.exe` 는 살아남을 수 있다. `tasklist` 로 확인하고, 남았으면(직접 끝낼 수 없으면) 사용자에게 PID 를 알린다. 서브에이전트에 맡길 때도 이 두 줄을 지시에 넣는다.
 - 사용자 답변은 **항상 한국어** — 다른 세션·에이전트 메시지, 자동 알림, 영어 도구 출력에 이어 답할 때도, 짧은 답변도 예외 없음.
 - 문서·주석·커밋 메시지는 한국어.
 - **페이지 편집기(세 번째 문서 종류) 무인 개발**: 규칙 = `docs/dev/autodev.md`, 설계·결정·백로그·상태 = `docs/dev/page-editor/`(design · decisions · TODO · STATUS). 작업은 브랜치 `feat/page-editor`(worktree `.claude/worktrees/page-editor`)에서만, 한 사이클 = `/autodev`(연속은 `/loop /autodev`).
