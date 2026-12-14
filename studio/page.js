@@ -2125,8 +2125,12 @@
       const pos = elPos(blockElOf(a.id)), box = S.box, MM = NexaClip.PX_MM, d = 2 * Math.max(0, n - 1);
       const b = NexaClip.bounds(use), k = NexaClip.fit(use, Math.max(20, (box.cw || 160) - 10) / MM, 220 / MM);
       const x0 = box.l + 5 + d, y0 = box.t + (pos.y - pos.page * (geo.H + geo.G)) / geo.mm + 2 + d;
-      const paraOf = (it) => String(it.text || "").split("\n").map((line) => ({ id: rid("p"), type: "p", ...(it.align && it.align !== "left" ? { align: it.align } : {}),
-        runs: line ? [{ t: line, ...(it.size ? { size: Math.max(6, Math.round(it.size * k * 2) / 2) } : {}), ...(it.bold ? { b: true } : {}), ...(it.color ? { c: it.color } : {}) }] : [] }));
+      // 서식 있는 글(rich - 슬라이드 글 상자 · 도형 글을 페이지 블록 꼴로 · F6 ③) → 문단 · run 그대로(알려진 서식만 · 크기는 배율). 없으면 아래 글 길(전과 같다)
+      const RUNK = ["t", "b", "i", "u", "s", "sup", "sub", "c", "hl", "link"];
+      const richParas = (it) => it.rich.filter((b) => b && b.type === "p").map((b) => ({ id: rid("p"), type: "p", ...(b.align && b.align !== "left" ? { align: b.align } : {}),
+        runs: (b.runs || []).filter((r) => r && !r.img && typeof r.t === "string" && r.t).map((r) => { const o = {}; for (const key of RUNK) if (r[key] != null && r[key] !== false) o[key] = r[key]; if (+r.size > 0) o.size = Math.max(6, Math.round(+r.size * k * 2) / 2); return o; }) }));
+      const paraOf = (it) => (Array.isArray(it.rich) && it.rich.some((b) => b && b.type === "p" && (b.runs || []).some((r) => r && r.t)) ? richParas(it) : String(it.text || "").split("\n").map((line) => ({ id: rid("p"), type: "p", ...(it.align && it.align !== "left" ? { align: it.align } : {}),
+        runs: line ? [{ t: line, ...(it.size ? { size: Math.max(6, Math.round(it.size * k * 2) / 2) } : {}), ...(it.bold ? { b: true } : {}), ...(it.color ? { c: it.color } : {}) }] : [] })));
       snapshot("format");
       for (const it of use) {
         const g = { id: rid("o"), anchor: a.id, rel: "page", x: r1(x0 + (it.x - b.x) * k * MM), y: r1(y0 + (it.y - b.y) * k * MM), w: r1(it.w * k * MM), h: r1(it.h * k * MM) };

@@ -2482,13 +2482,14 @@
    *  그림 = image 요소의 src(못 가져오면 그 요소만 뺀다) · 연결 = 시트 연결 link 객체({ deck, tab, range, as } - 값은 남긴다). 글 링크(https://… · #s07)는 그대로 */
   function elAssets(list) {
     const pics = [], links = [];
-    const walk = (x, arr) => {
+    // up = 이 요소를 가진 묶음이 비었는지 보는 함수 - 자식 그림을 모두 못 가져와 빈 묶음이 되면 묶음째 뺀다(자식이 하나라도 남으면 유지)
+    const walk = (x, arr, up) => {
       if (!x || typeof x !== "object") return;
-      if (x.type === "group" && Array.isArray(x.children)) for (const c of x.children) walk(c, x.children);
-      if (x.type === "image" && x.src) pics.push({ src: x.src, set: (v) => { x.src = v; }, drop: () => { const i = arr.indexOf(x); if (i >= 0) arr.splice(i, 1); } });
+      if (x.type === "group" && Array.isArray(x.children)) { const empty = () => { if (x.children.length) return; const i = arr.indexOf(x); if (i >= 0) { arr.splice(i, 1); if (up) up(); } }; for (const c of x.children) walk(c, x.children, empty); }
+      if (x.type === "image" && x.src) pics.push({ src: x.src, set: (v) => { x.src = v; }, drop: () => { const i = arr.indexOf(x); if (i >= 0) { arr.splice(i, 1); if (up) up(); } } });
       if (x.link && typeof x.link === "object") links.push({ cut: () => { delete x.link; } });
     };
-    for (const x of list || []) walk(x, list);
+    for (const x of list || []) walk(x, list, null);
     return { pics, links };
   }
   /** 요소들 → 공용 모형(px · 색은 #RRGGBB · 자리는 묶음 상자 기준). 묶음은 풀고(자식은 묶음 상자 기준 좌표) · 바꿀 수 없는 종류(차트 · 아이콘 · 도형 25종 …)는 other */
@@ -2504,7 +2505,11 @@
     const out = [], absUrl = (src) => { try { return new URL((window.RENDER_BASE || "/") + src, location.href).href; } catch (e) { return ""; } };
     // 글꼴 역할 → 설치된 글꼴 이름(ff = 영문 · ffe = 한글이 다를 때만) - 다른 프로그램에 붙였을 때 같은 글꼴로 보이게
     const ffOf = (role, face) => { const f = Render.fontFace(face); if (f) return { ff: f }; try { const n = Render.fontNames(role); return n.latin ? { ff: n.latin, ...(n.ea && n.ea !== n.latin ? { ffe: n.ea } : {}) } : {}; } catch (e) { return {}; } };  // 글꼴 이름(face)이 있으면 그 이름 하나
-    const mark = (x) => ({ ...ffOf(x.font, x.face), ...(x.size ? { size: Math.round(x.size * 0.75 * 2) / 2 } : {}), ...(boldOf(x) ? { bold: true } : {}), ...(x.color && hex(x.color) ? { color: hex(x.color) } : {}), ...(x.align ? { align: x.align } : {}) });
+    // 글의 서식 → rich(페이지 블록 꼴 - 페이지 → 슬라이드와 같은 필드 · F6 ③). 줄 = 문단 · 줄 안 표기는 Render.runs 로 풀어 run 서식(b i u s sup sub c hl link)으로 ·
+    // 요소 단위 크기 · 굵게 · 글자색은 run 마다 · 맞춤은 문단에(pill · ellipse 는 화면처럼 가운데). 색 토큰은 #hex 로(못 풀면 뺌). 글 링크는 https · mailto 만(슬라이드 번호 #3 은 페이지에 뜻이 없다).
+    // 표기를 막은 글자(rawText - 별 뒤 U+200A · 겹친 표기 사이 U+200B)와 기울임 앞뒤의 폭 없는 빈칸은 run 에 남기지 않는다(PG-175)
+    const richOf = (x) => (typeof x.text === "string" && Render.runs ? NexaClip.slideRich(x.text, { align: x.align || (x.type === "pill" || x.type === "ellipse" ? "center" : ""), ...(x.size ? { size: Math.round(x.size * 0.75 * 2) / 2 } : {}), bold: boldOf(x), color: hex(x.color) }, Render.runs, hex) : null);
+    const mark = (x) => { const rich = richOf(x); return { ...ffOf(x.font, x.face), ...(x.size ? { size: Math.round(x.size * 0.75 * 2) / 2 } : {}), ...(boldOf(x) ? { bold: true } : {}), ...(x.color && hex(x.color) ? { color: hex(x.color) } : {}), ...(x.align ? { align: x.align } : {}), ...(rich ? { rich } : {}) }; };
     // m = 이 요소의 좌표를 슬라이드 좌표로 바꾸는 변환(묶음 안이면 묶음의 자리 · 회전 · 뒤집기 - render.js transform 과 같은 순서 · NexaClip.grpXf). 회전 = 묶음 회전 + 자기 회전(F6)
     const walk = (x, m) => {
       if (x.type === "group") { const gm = NexaClip.grpXf(x, m); for (const c of x.children || []) walk(c, gm); return; }

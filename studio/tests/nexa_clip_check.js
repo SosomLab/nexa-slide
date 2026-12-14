@@ -253,6 +253,20 @@ function f5f6() {
     t("F6 묶음 안 묶음 - 바깥 변환을 이어 받음", nearBox(C.xfBox(inner, 0, 0, 10, 10, 0), { x: 90, y: 90, w: 10, h: 10, rot: 180 }), C.xfBox(inner, 0, 0, 10, 10, 0));
     t("F6 변환 없음 = 그대로", nearBox(C.xfBox(null, 5, 6, 7, 8, 0), { x: 5, y: 6, w: 7, h: 8, rot: 0 }));
   }
+  // ---- F6 ③ 슬라이드 글 → rich(페이지 블록) - 표기 해석은 슬라이드 화면의 Render.runs 그대로 · slideText 로 되돌리면 같은 서식(PG-175 기울임)
+  {
+    const R = require("../render.js"), runs = (global.Render || R).runs;
+    const src = "가 **굵게** \u200b*기울임*\u200b __밑줄__ [[#FF0000|빨강]] a*\u200ab\n둘째 [[link:https://x.y/|웹]] [[link:#3|쪽]]";
+    const rich = C.slideRich(src, { align: "center", size: 15, color: "#112233" }, runs, null), all = rich ? rich.flatMap((b) => b.runs) : [], by = (s) => all.find((r) => r.t === s) || {};
+    t("F6 ③ slideRich - 줄 = 문단 · 맞춤은 문단 · 요소 크기 · 글자색은 run 마다", rich && rich.length === 2 && rich[0].align === "center" && by("굵게").size === 15 && by("가 ").c === "#112233", rich);
+    t("F6 ③ slideRich - 굵게 · 기울임 · 밑줄 · 색 run", by("굵게").b === true && by("기울임").i === true && by("밑줄").u === true && by("빨강").c === "#FF0000", all);
+    t("F6 ③ slideRich - 폭 없는 빈칸(U+200B) · 별 막음(U+200A)이 run 에 남지 않음", all.every((r) => !/[\u200a\u200b]/.test(r.t)) && all.some((r) => r.t.includes("a*b")), all.map((r) => r.t));
+    t("F6 ③ slideRich - 웹 링크만 남기고 슬라이드 번호 링크(#3)는 글만", by("웹").link === "https://x.y/" && !("link" in by("쪽")), [by("웹"), by("쪽")]);
+    const st = C.slideText(rich), back = runs(st.text.split("\n")[0]), it = back.find((r) => r[0].replace(/\u200b/g, "") === "기울임");
+    t("F6 ③ 왕복 - slideText 로 되돌리면 기울임 · 굵게 · 맞춤이 남음(PG-175)", st.rich && st.align === "center" && it && it[1].italic === true && back.some((r) => r[0] === "굵게" && r[1].bold), [st, back]);
+    t("F6 ③ slideRich - 글이 없으면 null · 서식 없으면 run 하나", C.slideRich("  ", {}, runs) === null && JSON.stringify(C.slideRich("그냥", {}, runs)) === JSON.stringify([{ type: "p", runs: [{ t: "그냥" }] }]));
+    t("F6 clean - rich 통과(배열)", Array.isArray(C.clean([{ kind: "text", text: "x", rich }])[0].rich));
+  }
   // ---- F5 그림 옮기기 · 시트 연결 끊기(moveIn) - 가짜 fetch · NexaImage
   const keepLoc = global.location, keepFetch = global.fetch, keepFile = global.File, fetched = [];
   global.location = { pathname: "/w/ws1-abc/studio/index.html", href: "http://h:1/w/ws1-abc/studio/index.html" };
@@ -261,12 +275,12 @@ function f5f6() {
   global.NexaImage = { upload: async (api, f) => ({ ok: true, src: "assets/images/up-" + f.name, nw: 10, nh: 10 }) };
   const slideAssets = (list) => {  // studio.js elAssets 와 같은 꼴(시험용 사본)
     const pics = [], links = [];
-    const walk = (x, arr) => {
-      if (x.type === "group") for (const c of x.children) walk(c, x.children);
-      if (x.type === "image" && x.src) pics.push({ src: x.src, set: (v) => { x.src = v; }, drop: () => { const i = arr.indexOf(x); if (i >= 0) arr.splice(i, 1); } });
+    const walk = (x, arr, up) => {
+      if (x.type === "group") { const empty = () => { if (x.children.length) return; const i = arr.indexOf(x); if (i >= 0) { arr.splice(i, 1); if (up) up(); } }; for (const c of x.children) walk(c, x.children, empty); }
+      if (x.type === "image" && x.src) pics.push({ src: x.src, set: (v) => { x.src = v; }, drop: () => { const i = arr.indexOf(x); if (i >= 0) { arr.splice(i, 1); if (up) up(); } } });
       if (x.link && typeof x.link === "object") links.push({ cut: () => { delete x.link; } });
     };
-    for (const x of list) walk(x, list);
+    for (const x of list) walk(x, list, null);
     return { pics, links };
   };
   const src = [
@@ -274,6 +288,7 @@ function f5f6() {
     { id: "g", type: "group", x: 0, y: 0, w: 10, h: 10, children: [{ id: "g1", type: "image", src: "assets/gone.png" }, { id: "g2", type: "rect" }] },
     { id: "c", type: "chart", link: { deck: "d1", tab: "T", range: "A1:B2", as: "chart" }, categories: ["가"], series: [{ name: "s", data: [1] }] },
     { id: "t", type: "text", text: "x", link: "#s07" }, { id: "h", type: "image", src: "http://h:1/w/ws1-abc/assets/here.png" },
+    { id: "eg", type: "group", x: 0, y: 0, w: 10, h: 10, children: [{ id: "eg1", type: "image", src: "assets/gone.png" }, { id: "eg2", type: "group", children: [{ id: "eg3", type: "image", src: "assets/gone2.png" }] }] },
   ];
   const plan = C.picPlan("assets/a.png", C.baseUrl("/w/other"), C.baseUrl("/w/ws1-abc"));
   t("F5 picPlan - 다른 작업 공간 뿌리 → 그 작업 공간 주소로 받기", plan && plan.url === "http://h:1/w/other/assets/a.png", plan);
@@ -284,7 +299,10 @@ function f5f6() {
     const by = (id) => r.data.find((x) => x.id === id) || {};
     t("F5 moveIn - 다른 작업 공간 그림을 받아 올림 · 같은 주소는 한 번만 받음", by("e1").src === "assets/images/up-a.png" && by("e2").src === "assets/images/up-a.png" && fetched.filter((u) => /\/a\.png$/.test(u)).length === 1 && fetched.includes("http://h:1/w/other/assets/a.png"), [r.data, fetched]);
     t("F5 moveIn - 여기 작업 공간 주소의 그림은 경로로(받지 않음)", by("h").src === "assets/here.png" && !fetched.some((u) => /here/.test(u)), by("h"));
-    t("F5 moveIn - 못 가져온 그림은 그 개체만 뺌(묶음 안 자식) · 개수", r.lost === 1 && by("g").children.length === 1 && by("g").children[0].id === "g2", [r.lost, by("g")]);
+    t("F5 moveIn - 못 가져온 그림은 그 개체만 뺌(묶음 안 자식 - 하나 남으면 묶음 유지) · 개수", r.lost === 3 && by("g").children.length === 1 && by("g").children[0].id === "g2", [r.lost, by("g")]);
+    t("F5 moveIn - 자식 그림을 모두 못 가져와 빈 묶음이 되면 묶음째 뺌(묶음 안 묶음까지)", !r.data.some((x) => x.id === "eg"), r.data.map((x) => x.id));
+    const pp = C.portableOf([{ type: "rect", x: 0, y: 0, w: 10, h: 10, rot: 30 }, { type: "image", src: "a.png", x: 0, y: 0, w: 5, h: 5, rot: -90 }, { type: "line", x1: 0, y1: 0, x2: 5, y2: 5, rot: 30 }], "");
+    t("F6 portableOf(PowerPoint → 페이지 · 시트) - 요소 rot 을 공용 모형에(선은 없음)", pp.list[0].rot === 30 && pp.list[1].rot === 270 && !("rot" in pp.list[2]), pp.list);
     t("F5 moveIn - 시트 연결은 끊고 값은 남김 · 글 링크(#s07)는 그대로", r.cut === 1 && !("link" in by("c")) && by("c").categories[0] === "가" && by("c").series[0].data[0] === 1 && by("t").link === "#s07", [by("c"), by("t")]);
     t("F5 moveIn - 원본(보관한 사본)은 건드리지 않음", src[0].src === "assets/a.png" && src[2].children.length === 2 && !!src[3].link, src);
     // 공용 배선(pasteRec) - 같은 종류 · 다른 작업 공간 · 원본 있음 → o.assets 로 옮긴 뒤 o.paste

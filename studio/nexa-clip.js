@@ -565,6 +565,25 @@
     while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
     return { text: lines.join("\n"), rich: true, ...fields, lost: [...lost] };
   }
+  /** 슬라이드 글(표기가 든 글) → 페이지 블록 [{ type: "p", align?, runs: [{ t, b?, i?, u?, s?, sup?, sub?, c?, hl?, link?, size? }] }] | null(글 없음) - slideText 의 반대 방향(F6 ③ · 공용 모형 rich).
+   *  runs = Render.runs(슬라이드 화면의 표기 해석 - 규칙을 여기에 다시 두지 않는다) · col = 색 → #RRGGBB | null(토큰 풀기 - 못 풀면 뺀다).
+   *  el = 요소 단위 { align, size(pt), bold, color(#hex) } - 크기 · 굵게 · 글자색은 run 마다 · 맞춤은 문단에. 줄 = 문단. 글 링크는 https · mailto 만(슬라이드 번호 #3 은 페이지에 뜻이 없다).
+   *  표기를 막은 글자(별 뒤 U+200A · 겹친 표기 사이 U+200B)와 기울임 앞뒤의 폭 없는 빈칸은 run 에 남기지 않는다(PG-175) */
+  function slideRich(text, el, runs, col) {
+    if (typeof text !== "string" || !text.trim() || typeof runs !== "function") return null;
+    const e = el || {}, cf = typeof col === "function" ? col : (v) => (typeof v === "string" && HEX6.test(v) ? v.toUpperCase() : null), al = e.align && e.align !== "left" ? e.align : "";
+    const base = { ...(e.size ? { size: e.size } : {}), ...(e.bold ? { b: true } : {}), ...(e.color && cf(e.color) ? { c: cf(e.color) } : {}) };
+    const blocks = text.split("\n").map((line) => {
+      const out = [];
+      for (const [t, st0] of runs(line)) {
+        const st = st0 || {}, s = String(t).replace(/\*\u200a/g, "*").replace(/[\u200a\u200b]/g, ""); if (!s) continue;
+        const c = st.color ? cf(st.color) : null, hl = st.bg ? cf(st.bg) : null, ln = typeof st.link === "string" && /^(https?:|mailto:)\S+$/i.test(st.link) ? st.link : null;
+        out.push({ t: s, ...base, ...(st.bold ? { b: true } : {}), ...(st.italic ? { i: true } : {}), ...(st.underline ? { u: true } : {}), ...(st.strike ? { s: true } : {}), ...(st.sup ? { sup: true } : {}), ...(st.sub ? { sub: true } : {}), ...(c ? { c } : {}), ...(hl ? { hl } : {}), ...(ln ? { link: ln } : {}) });
+      }
+      return { type: "p", ...(al ? { align: al } : {}), runs: out };
+    });
+    return blocks.some((b) => b.runs.length) ? blocks : null;
+  }
   /** 표가 없는 서식 있는 HTML(Word · 웹 · 페이지 본문 · PowerPoint 글) → slideText 결과 | null(서식이 없거나 옮길 것이 없음 - 부르는 쪽은 전처럼 서식 없는 글로). Excel · 여러 칸 표는 null (F8) */
   function htmlSlideText(html) {
     const R = root.NexaRich; if (!R || !html || appOf(html) === "excel") return null;
@@ -779,7 +798,7 @@
     const font = (el) => ({ ...(el.size ? { size: pt(el.size) } : {}), ...(el.bold ? { bold: true } : {}), ...(/^#[0-9a-f]{6}$/i.test(el.color || "") ? { color: el.color } : {}), ...(el.align ? { align: el.align } : {}) });
     const col = (v) => (typeof v === "string" && /^#[0-9a-f]{6}/i.test(v) ? v.slice(0, 7) : null);
     const walk = (el, ox, oy) => {
-      const b = { x: ox + (+el.x || 0), y: oy + (+el.y || 0), w: +el.w || 0, h: +el.h || 0 };
+      const b = { x: ox + (+el.x || 0), y: oy + (+el.y || 0), w: +el.w || 0, h: +el.h || 0, ...(el.type !== "group" && rotNorm(el.rot) ? { rot: rotNorm(el.rot) } : {}) };  // 회전(F6 - clip_paste 가 xfrm rot 을 준다 · 묶음 회전은 풀지 않는다 · 선 · 표는 받는 쪽이 버린다)
       if (el.type === "group") { for (const c of el.children || []) walk(c, b.x, b.y); return; }
       if (el.type === "line" || el.type === "arrow") {
         const x1 = ox + el.x1, y1 = oy + el.y1, x2 = ox + el.x2, y2 = oy + el.y2, swap = x1 > x2 || (x1 === x2 && y1 > y2);
@@ -981,5 +1000,5 @@
   }
   /** 셀 · 칸 범위 복사의 HTML 에 표식을 넣는다(서버가 이 PC 의 복사인지 보는 표식 - 개체 복사의 data-nexa-clip 과 같다) → { html, id } */
   function markHtml(html) { const id = newId(); return { id, html: /<table/i.test(html) ? html.replace(/<table/i, `<table data-nexa-clip="${id}"`) : `<div data-nexa-clip="${id}"></div>` + html }; }
-  root.NexaClip = { fetchPic, moveIn, grpXf, xfPt, xfBox, rotNorm, slideEls, tableObj, portableOf, unmark, nativeSend, pptPaste, pptAsk, onNotice, notice, bump, baseUrl, appOf, textOverPic, htmlParts, htmlTables, picPlan, picPng, markEsc, slideText, htmlSlideText, richTable, markHtml, r1c1ToA1, xlFormulas, a1ToR1C1, xlsXml, xlsSend, xlsFontKeeps, xlHtmlFormula, KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, nativeOn, draw, cropPng, wrap, writeWithPng, asText, htmlGrid, htmlTable, faceOf, faceMost, tsvGrid, readAll, choose, special, idOf, clean, cssColor, cssPx, cssDecl, tableHtml, famCss };
+  root.NexaClip = { slideRich, fetchPic, moveIn, grpXf, xfPt, xfBox, rotNorm, slideEls, tableObj, portableOf, unmark, nativeSend, pptPaste, pptAsk, onNotice, notice, bump, baseUrl, appOf, textOverPic, htmlParts, htmlTables, picPlan, picPng, markEsc, slideText, htmlSlideText, richTable, markHtml, r1c1ToA1, xlFormulas, a1ToR1C1, xlsXml, xlsSend, xlsFontKeeps, xlHtmlFormula, KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, nativeOn, draw, cropPng, wrap, writeWithPng, asText, htmlGrid, htmlTable, faceOf, faceMost, tsvGrid, readAll, choose, special, idOf, clean, cssColor, cssPx, cssDecl, tableHtml, famCss };
 })(typeof window !== "undefined" ? window : globalThis);
