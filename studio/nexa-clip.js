@@ -648,12 +648,18 @@
   function onNotice(fn) { sayFn = typeof fn === "function" ? fn : null; }
   // 한 번뿐인 까닭 알림(once)은 NOTICE_MS 뒤에 띄운다 - 대체 길의 결과 알림('그림 1개를 … 넣었습니다')이 먼저 보이고 그 뒤 까닭이 덮게(바로 띄우면 결과 알림에 덮여 안 보인다 · PG-173).
   // 매번 뜨는 짧은 알림(once === false - 시간 넘김)은 그 자리에서 바로
-  const NOTICE_MS = 1200;
+  // 대기 중인 까닭 알림은 차례로(wait) - 사이에 짧은 알림이 뜨면 그 시각부터 다시 잰다(가장 최근 알림이 NOTICE_MS 는 보인 뒤 까닭 · 지우지 않는다 - once 가 이미 찍혀 있어 지우면 다시는 못 본다)
+  const NOTICE_MS = 1200, wait = []; let tmr = null;
+  const gap = () => (root.__nxNoticeMs != null ? +root.__nxNoticeMs : NOTICE_MS);  // __nxNoticeMs = 시험 갈고리
+  function arm() { if (tmr && root.clearTimeout) root.clearTimeout(tmr); tmr = wait.length ? root.setTimeout(fire, gap()) : null; }
+  function fire() { tmr = null; const say = wait.shift(); if (say) say(); arm(); }  // 하나 띄우고 다음 것은 다시 한 간격 뒤
   function notice(k, msg, once) {
     if (!sayFn || (once !== false && said.has(k))) return false;
     said.add(k);
     const fn = sayFn, say = () => { try { fn(msg, 5000); } catch (e) { /* 알림 실패는 무시 */ } };
-    if (once === false || !root.setTimeout) say(); else root.setTimeout(say, root.__nxNoticeMs != null ? +root.__nxNoticeMs : NOTICE_MS);  // __nxNoticeMs = 시험 갈고리
+    if (!root.setTimeout) say();
+    else if (once === false) { say(); if (tmr) arm(); }  // 짧은 알림은 바로 · 대기 중인 까닭은 뒤로 미룸
+    else { wait.push(say); if (!tmr) arm(); }
     return true;
   }
   const NOTE = {

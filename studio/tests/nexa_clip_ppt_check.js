@@ -219,6 +219,16 @@ const tick = () => new Promise((r) => setTimeout(r, 30));
     t("F10 보내기 - gone 세 번 = 끄고 까닭 한 번(PowerPoint 에 그림 · HTML 로)", n2.filter((m) => /서버 PC 에서 복사할 때만 실립니다/.test(m)).length === 1, n2);
     reply = () => ({ ok: false, reason: "nomatch" }); const n3 = n2.length;
     E2.pptPaste({ base: "", deck: "doc", png: null, plain: "가나다라", html: '<meta name=Generator content="Microsoft PowerPoint 15">x', done: () => {}, fallback: () => {} }); await tick(); await late();
+    { // PG-173 후속 - 까닭 알림 대기 중 짧은 알림 → 짧은 것 먼저 · 까닭은 그 시각부터 다시 한 간격 뒤 · 까닭 둘은 차례로(이어 붙이지 않음)
+      const P3 = require.resolve(P); delete require.cache[P3]; require(P); const Q = global.NexaClip, q = [], at = []; const t0 = Date.now();
+      Q.onNotice((m) => { q.push(m); at.push(Date.now() - t0); });
+      Q.notice("r1", "까닭1"); Q.notice("r2", "까닭2"); await new Promise((r) => setTimeout(r, 40)); Q.notice("s", "짧은", false);
+      t("PG-173 후속 - 대기 중 짧은 알림은 바로 · 까닭은 아직", q.join("|") === "짧은", q);
+      await new Promise((r) => setTimeout(r, 40));
+      t("PG-173 후속 - 처음 잰 시각(60ms)이 지나도 까닭은 미뤄짐(짧은 알림 뒤 60ms)", q.join("|") === "짧은", [q, at]);
+      await late(); await late();
+      t("PG-173 후속 - 순서 = 짧은 → 까닭1 → 까닭2 · 까닭끼리도 한 간격", q.join("|") === "짧은|까닭1|까닭2" && at[1] - at[0] >= 50 && at[2] - at[1] >= 50, [q, at]);
+    }
     delete global.__nxNoticeMs;
     t("F10 받기 - PowerPoint 가 올린 HTML 인데 nomatch = 첫 번에 까닭 알림", n2.length === n3 + 1 && /그림\(또는 글\)으로 붙습니다/.test(n2[n3]), n2);
   }
