@@ -138,15 +138,16 @@ const el = (o, id) => o.SL.elements.find((x) => x.id === id);
   const it = { kind: "table", x: 0, y: 0, w: 300, h: 60, rows: [["가", "나*"], ["합침", ""]], cells: [[{ b: true, bg: "#FFFF00", size: 12 }, { c: "#FF0000", al: "right", va: "top", size: 12 }], [{ size: 12 }, { size: 12 }]], colW: [100, 200], rowH: [30, 30], spans: [{ r: 1, c: 0, rs: 1, cs: 2 }], rule: "#8A8A8A" };
   const P = B.portableTable(it, { x: 40, y: 48 }, 0.5), c0 = P.rows[0].cells[0], c1 = P.rows[0].cells[1];
   t("F1 다른 화면의 표 → 표 객체 - 자리 · 배율(열 너비 · 행 높이 · 글자 크기) · 선 색", P.type === "table-obj" && P.x === 40 && P.y === 48 && P.w === 150 && P.h === 30 && P.cols.map((c) => c.w).join() === "50,100" && c0.size === 8 && P.style.rule === "#8A8A8A", P);
-  { // F8: 글 조각에 블록이 있으면 서식째(NexaClip.slideText → 요소 필드) · 서식 없는 블록은 전과 같은 글 상자
+  { // F8 · F4: 글 조각에 블록이 있으면 서식째(NexaClip.slideText → 요소 필드) · 서식 없는 블록은 전과 같은 글 상자 · 그림 조각 = 그림 요소
     const C = mk2(), rich = [{ id: "p1", type: "p", align: "center", runs: [{ t: "가 " }, { t: "굵게", b: true }] }, { id: "p2", type: "p", align: "center", list: { kind: "bullet", level: 0 }, runs: [{ t: "항목" }] }];
     const plainB = [{ id: "p3", type: "p", runs: [{ t: "서식 없는 글 a*b" }] }];
-    C.addHtmlParts({ parts: [{ kind: "text", text: "가 굵게\n항목", blocks: rich }, { kind: "table", tb }, { kind: "text", text: "서식 없는 글 a*b", blocks: plainB }], images: 0 });
-    const [x0, , x2] = C.SL.elements, ref = mk2(); ref.addHtmlParts({ parts: [{ kind: "text", text: "서식 없는 글 a*b" }], images: 0 });
+    C.addHtmlParts({ parts: [{ kind: "text", text: "가 굵게\n항목", blocks: rich }, { kind: "table", tb }, { kind: "text", text: "서식 없는 글 a*b", blocks: plainB }, { kind: "image", src: "assets/images/a.png", w: 300, h: 150 }], images: 0 });
+    const [x0, , x2, x3] = C.SL.elements, ref = mk2(); ref.addHtmlParts({ parts: [{ kind: "text", text: "서식 없는 글 a*b" }], images: 0 });
     const runs = Render.runs(x0.text.split("\n")[0]);
     t("F8 섞인 HTML - 서식 있는 글 조각 = 슬라이드 글 표기 + 요소 맞춤 · 목록 글머리 · render.js 가 굵게로 읽는다", x0.type === "text" && x0.text === "가 **굵게**\n• 항목" && x0.align === "center" && runs[1][0] === "굵게" && runs[1][1].bold === true, [x0, runs]);
     const pick = (e) => ({ w: e.w, h: e.h, text: e.text, size: e.size, color: e.color, lineHeight: e.lineHeight, align: e.align, bold: e.bold });
     t("F8 회귀 - 서식 없는 블록 조각 = 블록 없는 조각과 같은 글 상자(글 · 크기 · 색 · 높이)", JSON.stringify(pick(x2)) === JSON.stringify(pick(ref.SL.elements[0])), [pick(x2), pick(ref.SL.elements[0])]);
+    t("F4 섞인 HTML - 그림 조각 = 그림 요소(주소 · 크기) · 알림에 그림 수 · 실행 취소 한 번", x3.type === "image" && x3.src === "assets/images/a.png" && x3.w === 300 && x3.h === 150 && C.snaps.n === 1 && C.tl[0].startsWith("표 1개, 글 상자 2개, 그림 1개를 차례로"), [x3, C.tl]);
   }
   t("F1 다른 화면의 표 → 표 객체 - 칸 서식(채움 · 굵게 · 글자색 · 맞춤 · 세로 맞춤) · 병합 · 슬라이드 표기 막음(*)", c0.fill === "#FFFF00" && c0.bold && c1.color === "#FF0000" && c1.align === "right" && c1.valign === "top" && JSON.stringify(P.rows[1].cells[0].span) === "[1,2]" && c1.v === "나*\u200a", P.rows);
 }

@@ -182,6 +182,17 @@ t("배율 - 넘치면 줄이고 키우지는 않음", C.fit(list, 260, 1000) ===
     t("F8 htmlParts 글 조각 = 글 + 블록 · 서식 있는 조각 rich · 서식 없는 조각은 text 가 rawText(글)와 같다", !!mt && mt.rich && mt.text === "**굵은 앞 글**" && m8.parts[0].text === "굵은 앞 글" && !!mt2 && mt2.rich === false && mt2.text === C.markEsc(m8.parts[2].text), [mt, mt2]);
     const r0 = C.htmlParts(W), plainSame = r0.parts.filter((p) => p.kind === "text").every((p) => { const x = C.slideText(p.blocks); return x.rich === false && x.text === C.markEsc(p.text); });
     t("F8 회귀 - 서식 없는 Word 섞인 HTML(F2 사례)의 글 조각 = 전과 같은 글", plainSame);
+    // F4: 페이지 본문 범위의 그림 → 그림 조각(htmlParts { pics }) · 주소 길(picPlan)
+    const pgI = global.NexaRich.toHtml([{ id: "b1", type: "p", runs: [{ t: "앞 글" }] }, { id: "b2", type: "image", src: "assets/images/a.png", w: 80 }, { id: "b3", type: "p", runs: [{ t: "사이 " }, { t: "￼", img: { src: "assets/images/b.png", w: 40 } }] }, { id: "b4", type: "p", runs: [{ t: "￼", img: { src: "file:///C:/x.png" } }] }], { base: "http://h/w/ws1" });
+    const ri = C.htmlParts(pgI, { pics: true });
+    t("F4 htmlParts pics - 페이지 본문(data-nexa-page) 그림 블록 · 글자처럼 놓인 그림 = 그림 조각(문단 글 뒤) · file: 그림 = 개수 · 복사한 곳 base", !!ri && ri.parts.map((p) => p.kind).join() === "text,image,text,image" && ri.parts[1].src === "assets/images/a.png" && ri.parts[1].w === 80 && ri.parts[2].text === "사이" && ri.parts[3].src === "assets/images/b.png" && ri.images === 1 && ri.base === "http://h/w/ws1", ri);
+    t("F4 htmlParts - pics 없이 · 표 없는 페이지 HTML = null(전과 같다) · Word HTML 의 그림은 pics 여도 개수만", C.htmlParts(pgI) === null && C.htmlParts(W, { pics: true }).parts.every((p) => p.kind !== "image") && C.htmlParts(W, { pics: true }).images === 1);
+    const H = "http://h/w/ws1";
+    t("F4 picPlan - 같은 작업 공간 = 경로 그대로 · 다른 작업 공간 = 받아 올림 · 절대 주소 · data: · file: = null",
+      same(C.picPlan("assets/images/a.png", H, H), { src: "assets/images/a.png" }) && same(C.picPlan("assets/images/a.png", "", H), { src: "assets/images/a.png" })
+      && same(C.picPlan("assets/images/a.png", "http://h/w/ws2", H), { url: "http://h/w/ws2/assets/images/a.png" }) && same(C.picPlan("http://h/w/ws1/assets/x.png", H, H), { src: "assets/x.png" })
+      && same(C.picPlan("/w/ws1/assets/x.png", H, H), { src: "assets/x.png" }) && same(C.picPlan("/w/ws2/assets/x.png", "http://h/w/ws2", H), { url: "http://h/w/ws2/assets/x.png" })
+      && same(C.picPlan("https://e.com/p.png", H, H), { url: "https://e.com/p.png" }) && same(C.picPlan("data:image/png;base64,AA", H, H), { url: "data:image/png;base64,AA" }) && C.picPlan("file:///C:/x.png", H, H) === null && C.picPlan("", H, H) === null);
   }
   FAKE_DP = global.DOMParser;
   delete global.DOMParser;

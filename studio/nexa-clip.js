@@ -387,14 +387,25 @@
    *  글 · 문단 나누기는 서식 있는 HTML 변환기(nexa-rich.js fromHtml - 페이지 붙여넣기와 같은 것)가 · 표는 htmlTable 이(서식째) 읽는다. 표 블록과 원문의 맨 바깥 표 수가 같으면
    *  원문 표 글(+ <style>)을, 아니면 그 표 블록을 다시 HTML 로(toHtml) 읽는다. 한 칸짜리 표(배치용)는 글로. NexaRich 가 없거나 표가 없으면 null (F2 - 전에는 첫 표만 남고 글은 버려졌다) */
   function htmlParts(html, opt) {
-    const R = root.NexaRich; if (!R || !html || !/<table[\s>]/i.test(html)) return null;
+    const R = root.NexaRich, own = /data-nexa-page="/.test(String(html || "")), pics = !!(opt && opt.pics) && own;  // 그림 조각은 이 편집기(페이지 본문)가 복사한 것만(F4) - Word 임시 파일 · 웹 그림은 전처럼 개수만
+    if (!R || !html || !(/<table[\s>]/i.test(html) || (pics && /<img[\s>]/i.test(html)))) return null;
     let r = null, n = 0; try { r = R.fromHtml(html, { id: (p) => p + "x" + (++n) }); } catch (e) { r = null; }
     if (!r || !r.blocks || !r.blocks.length) return null;
     const raw = htmlTables(html), tbs = r.blocks.filter((b) => b.type === "table"), css = (String(html).match(/<style[\s\S]*?<\/style>/gi) || []).join("");
     const parts = []; let buf = [], k = 0, images = 0;
     // 글 조각 = 글(서식 없는 글 - 전과 같다) + 블록(슬라이드 글 표기로 옮길 때 - slideText · F8)
     const flush = () => { const t = R.toPlain(buf).replace(/\r\n?/g, "\n").replace(/^\n+|\s+$/g, ""), bs = buf; buf = []; if (!t.trim()) return; const last = parts[parts.length - 1]; if (last && last.kind === "text") { last.text += "\n" + t; last.blocks.push(...bs); } else parts.push({ kind: "text", text: t, blocks: bs }); };
+    const pic = (im) => ({ kind: "image", src: im.src, ...(im.w ? { w: im.w } : {}), ...(im.h ? { h: im.h } : {}), ...(im.alt ? { alt: im.alt } : {}) });  // w · h = mm(페이지 블록 단위)
+    const usable = (s) => !!s && !/^(file|about|javascript|blob):/i.test(s);
     for (const b of r.blocks) {
+      if (pics && b.type === "image" && usable(b.src)) { flush(); parts.push(pic(b)); continue; }
+      if (pics && b.type === "p" && (b.runs || []).some((x) => x.img && usable(x.img.src))) {  // 글자처럼 놓인 그림(페이지 본문 그림) - 문단 글 뒤에 그림 조각으로
+        const txt = b.runs.filter((x) => !x.img);
+        if (txt.some((x) => String(x.t).trim())) buf.push({ ...b, runs: txt });
+        flush();
+        for (const x of b.runs) if (x.img) { if (usable(x.img.src)) parts.push(pic(x.img)); else images++; }
+        continue;
+      }
       images += (R.imageSrcs([b]) || []).length;
       if (b.type !== "table") { buf.push(b); continue; }
       const src = raw.length === tbs.length ? css + raw[k] : R.toHtml([b]); k++;
@@ -403,7 +414,21 @@
       else buf.push(b);  // 한 칸짜리 · 못 읽은 표 = 글
     }
     flush();
-    return parts.length ? { parts, images } : null;
+    const base = /data-nexa-base="([^"]*)"/.exec(String(html));
+    return parts.length ? { parts, images, ...(base ? { base: base[1].replace(/&amp;/g, "&").replace(/&quot;/g, "\"") } : {}) } : null;
+  }
+  /** 이 편집기(페이지)가 복사한 그림 주소 → 이 작업 공간(here = 절대 주소 · 예: http://host/w/ws1)에서 쓸 길(F4) - 순수 함수.
+   *  { src } = 이 작업 공간 자산 경로 그대로 · { url } = 받아서 올려야 함(다른 작업 공간 · 다른 서버 · data:) · null = 쓸 수 없음(file: 등).
+   *  from = 복사한 쪽의 data-nexa-base(없으면 같은 곳으로 본다) */
+  function picPlan(src, from, here) {
+    const s = String(src || "").trim(), h = String(here || "").replace(/\/+$/, ""), f = String(from || "").replace(/\/+$/, "");
+    if (!s || /^(file|about|javascript|blob):/i.test(s)) return null;
+    if (/^data:image\//i.test(s)) return { url: s };
+    if (/^[a-z][\w+.-]*:/i.test(s)) return h && s.startsWith(h + "/") ? { src: s.slice(h.length + 1) } : /^https?:/i.test(s) ? { url: s } : null;
+    if (s.startsWith("//")) return { url: "https:" + s };
+    const origin = (u) => { const m = /^[a-z][\w+.-]*:\/\/[^/]+/i.exec(u); return m ? m[0] : ""; };
+    if (s.startsWith("/")) { const p = h.slice(origin(h).length); return p && s.startsWith(p + "/") ? { src: s.slice(p.length + 1) } : { url: (origin(f) || origin(h)) + s }; }
+    return !f || f === h ? { src: s } : { url: f + "/" + s };
   }
 
   // ---------------------------------------------------------------- 서식 있는 글 → 슬라이드 글 요소(F8)
@@ -495,7 +520,16 @@
     const st = slideText(r.blocks);
     return st.rich && st.text.trim() ? st : null;
   }
-
+  /** 그림 주소들 → 위에서 아래로 이어 그린 PNG(원래 크기 · 4000px 안으로) - 페이지 본문에서 그림만 골라 복사할 때 클립보드에 그림도(F4) → Promise<Blob | null> */
+  async function picPng(urls) {
+    if (!root.document) return null;
+    const ims = (await Promise.all((urls || []).slice(0, 20).map(loadImg))).filter((im) => im && im.naturalWidth && im.naturalHeight); if (!ims.length) return null;
+    const W = Math.max(...ims.map((im) => im.naturalWidth)), H = ims.reduce((a, im) => a + im.naturalHeight, 0), k = Math.min(1, 4000 / W, 4000 / H);
+    const cv = root.document.createElement("canvas"); cv.width = Math.max(1, Math.round(W * k)); cv.height = Math.max(1, Math.round(H * k));
+    const g = cv.getContext("2d"); if (!g) return null;
+    let y = 0; for (const im of ims) { const w = im.naturalWidth * k, h = im.naturalHeight * k; g.drawImage(im, 0, y, w, h); y += h; }
+    return toBlob(cv);
+  }
   /** 붙여넣기 HTML 을 만든 프로그램 → "powerpoint" | "word" | "excel" | ""(그 밖 · 모름) - Office 가 싣는 <meta name=ProgId> · <meta name=Generator> 로 */
   function appOf(html) {
     const s = String(html || "").slice(0, 4000), m = /<meta[^>]*name=["']?ProgId["']?[^>]*content=["']?(PowerPoint|Word|Excel)\./i.exec(s) || /<meta[^>]*content=["']?(PowerPoint|Word|Excel)\.[^>]*name=["']?ProgId/i.exec(s) || /<meta[^>]*name=["']?Generator["']?[^>]*content=["']?Microsoft (PowerPoint|Word|Excel)\b/i.exec(s);
@@ -874,5 +908,5 @@
   }
   /** 셀 · 칸 범위 복사의 HTML 에 표식을 넣는다(서버가 이 PC 의 복사인지 보는 표식 - 개체 복사의 data-nexa-clip 과 같다) → { html, id } */
   function markHtml(html) { const id = newId(); return { id, html: /<table/i.test(html) ? html.replace(/<table/i, `<table data-nexa-clip="${id}"`) : `<div data-nexa-clip="${id}"></div>` + html }; }
-  root.NexaClip = { slideEls, tableObj, portableOf, unmark, nativeSend, pptPaste, pptAsk, onNotice, notice, appOf, textOverPic, htmlParts, htmlTables, markEsc, slideText, htmlSlideText, richTable, markHtml, r1c1ToA1, xlFormulas, a1ToR1C1, xlsXml, xlsSend, xlsFontKeeps, xlHtmlFormula, KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, nativeOn, draw, cropPng, wrap, writeWithPng, asText, htmlGrid, htmlTable, faceOf, faceMost, tsvGrid, readAll, choose, special, idOf, clean, cssColor, cssPx, cssDecl, tableHtml, famCss };
+  root.NexaClip = { slideEls, tableObj, portableOf, unmark, nativeSend, pptPaste, pptAsk, onNotice, notice, appOf, textOverPic, htmlParts, htmlTables, picPlan, picPng, markEsc, slideText, htmlSlideText, richTable, markHtml, r1c1ToA1, xlFormulas, a1ToR1C1, xlsXml, xlsSend, xlsFontKeeps, xlHtmlFormula, KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, nativeOn, draw, cropPng, wrap, writeWithPng, asText, htmlGrid, htmlTable, faceOf, faceMost, tsvGrid, readAll, choose, special, idOf, clean, cssColor, cssPx, cssDecl, tableHtml, famCss };
 })(typeof window !== "undefined" ? window : globalThis);

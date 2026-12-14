@@ -688,6 +688,7 @@
   // 표와 글이 섞인 HTML 을 슬라이드에 나눠 붙일 때(F2) - 조각은 " · " 로 나뉘어 따로 번역된다
   en.patterns.push(
     [/^표 (\d+)개와 글 상자 (\d+)개를 차례로 붙였습니다$/, "Pasted $1 table(s) and $2 text box(es) in order"],
+    [/^표 (\d+)개, 글 상자 (\d+)개, 그림 (\d+)개를 차례로 붙였습니다$/, "Pasted $1 table(s), $2 text box(es) and $3 picture(s) in order"],  // 페이지 본문 그림(F4)
     [/^큰 표는 (.+)까지만 넣었습니다$/, (m, a) => `Large tables were cut to ${a.replace(/(\d+)행 × (\d+)열/g, "$1 rows × $2 columns")}`],
     [/^그림 (\d+)개는 넣지 않았습니다\(그림만 따로 복사해 붙이세요\)$/, "Left out $1 picture(s) (copy the pictures separately and paste them)"],
   );

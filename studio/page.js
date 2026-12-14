@@ -46,6 +46,25 @@
   const absUrl = (u) => { try { return new URL(u, location.href).href; } catch (e) { return u; } };
   const richOpts = () => ({ asset: (s) => absUrl(ctx.asset(s)), color: ctx.color, font: ctx.font, base: absUrl(BASE), bodyMm: S.deck ? P.pageBox(S.deck).cw : 0, text: { font: "body", size: 9.75 } });  // bodyMm = 표 열 너비를 pt 로 · text = 화면의 본문 글꼴 · 크기(#paper 13px = 9.75pt - 표 칸에 직접 적는다)
   const richCopy = (part) => (window.NexaRich ? { html: NexaRich.toHtml(part, richOpts()), plain: NexaRich.toPlain(part) } : null);
+  /** 본문 범위 복사(F4) - richCopy 에 더해 공용 클립보드 길(nexa-clip.js)을 탄다:
+   *  그림만 고른 범위 = 그림(PNG - NexaClip.picPng)도 같이 · 표 하나만 고른 범위 = 칸 범위 복사와 같은 PowerPoint 표 형식(표식 + nativeSend) · 그림(표 모형 draw).
+   *  섞인 범위는 HTML 그대로(PowerPoint 도 HTML 을 읽는다 - 섞인 범위의 고유 형식은 만들지 않는다) */
+  function bodyCopy(part, cut) {
+    const r = richCopy(part); if (!r || !r.html || !window.NexaClip) return r;
+    const C = NexaClip, filled = part.filter((b) => !(b.type === "p" && !(b.runs || []).some((x) => x.img || String(x.t || "").trim())));  // 빈 문단은 세지 않는다
+    const pics = filled.every((b) => b.type === "image" || (b.type === "p" && (b.runs || []).every((x) => x.img || !String(x.t || "").trim())))
+      ? filled.flatMap((b) => (b.type === "image" ? [b.src] : (b.runs || []).filter((x) => x.img).map((x) => x.img.src))).filter(Boolean) : [];
+    if (pics.length) { if (C.writeWithPng && C.picPng) C.writeWithPng({ html: r.html, plain: r.plain, make: () => C.picPng(pics.map((s) => absUrl(ctx.asset(s)))) }); return r; }
+    const tb = filled.length === 1 && filled[0].type === "table" ? blockAt(filled[0].id) : null;
+    if (!tb || !C.markHtml) return r;
+    const ids = (tb.rows || []).flatMap((row) => (row.cells || []).map((c) => c.id));
+    const item = (() => { try { return rangeTable(tb, ids); } catch (err) { return null; } })(); if (!item) return r;
+    const mk = C.markHtml(r.html);
+    const native = () => { if (mk.id && C.nativeSend) C.nativeSend({ base: BASE, deck: S.id, marker: mk.id, els: [C.tableObj(item)] }); };
+    if (!cut) setTimeout(native, 0);
+    if (C.writeWithPng && item.rows.length * item.rows[0].length <= 3000) C.writeWithPng({ html: mk.html, plain: r.plain, after: cut ? null : native, make: () => C.draw([item]) });
+    return { ...r, html: mk.html };
+  }
   let idSeq = 0;
   function newId() { const used = new Set(blocks().map((b) => b.id)); let id; do { id = "b" + Date.now().toString(36).slice(-4) + (idSeq++).toString(36); } while (used.has(id)); return id; }
 
@@ -3003,7 +3022,7 @@
       nextStyle: (b) => { const n = P.styleOf(S.deck, b.style).next; return n === undefined ? undefined : n === "body" ? null : n; },
       decorate: (el, b) => P.decorate(el, b, S.deck, ctx, P.markers(blocks())[b.id]),
       renderBlock: (b) => (b.type === "table" ? tableEl(b) : P.blockEl(S.deck, b, ctx)),
-      color: ctx.color, font: ctx.font, asset: ctx.asset, onSelect: () => { cur = ed; updTools(); }, undo, redo, richCopy,
+      color: ctx.color, font: ctx.font, asset: ctx.asset, onSelect: () => { cur = ed; updTools(); }, undo, redo, richCopy: bodyCopy,
     });
     cur = ed;
     // 실시간 쪽 나눔 - 쪽 경계에 빈 자리를 끼운다. 인쇄(브라우저·서버 Chrome)는 브라우저가 쪽을 나누므로 쉰다
