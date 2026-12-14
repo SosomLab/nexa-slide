@@ -243,6 +243,33 @@ const tick = () => new Promise((r) => setTimeout(r, 30));
     delete global.__nxNoticeMs;
     t("F10 받기 - PowerPoint 가 올린 HTML 인데 nomatch = 첫 번에 까닭 알림", n2.length === n3 + 1 && /그림\(또는 글\)으로 붙습니다/.test(n2[n3]), n2);
   }
+  { // F13 · F25 (클립보드 누락 P3 1차) - 새 모듈 상태로
+    const PP = require("path").join(__dirname, "..", "nexa-clip.js"); delete require.cache[require.resolve(PP)]; require(PP);
+    const Q = global.NexaClip, q = [], waitN = () => new Promise((r) => setTimeout(r, 60));
+    global.__nxNoticeMs = 10; Q.onNotice((m) => q.push(m));
+    let fb2 = 0; reply = () => ({ ok: false, reason: "empty", skipped: ["차트"] });
+    Q.pptPaste({ base: "", deck: "doc", png: file, plain: "", done: () => {}, fallback: () => fb2++ }); await tick(); await waitN();
+    t("F13 차트만(서버가 차트를 빼 남은 것 없음 · empty) = 그림 대체 + '차트는 그림으로' 알림(결과 알림 뒤)", fb2 === 1 && q.length === 1 && /^차트는 그림으로 넣었습니다/.test(q[0]), [fb2, q]);
+    Q.pptPaste({ base: "", deck: "doc", png: file, plain: "", done: () => {}, fallback: () => fb2++ }); await tick(); await waitN();
+    t("F13 차트 알림은 붙일 때마다(한 번뿐이 아님)", fb2 === 2 && q.length === 2, q);
+    reply = () => ({ ok: false, reason: "empty", skipped: [] });
+    Q.pptPaste({ base: "", deck: "doc", png: file, plain: "", done: () => {}, fallback: () => fb2++ }); await tick(); await waitN();
+    reply = () => ({ ok: false, reason: "empty", skipped: ["차트"] });
+    Q.pptPaste({ base: "", deck: "doc", png: null, plain: "가나다라마", done: () => {}, fallback: () => fb2++ }); await tick(); await waitN();
+    t("F13 - 빠진 것이 차트가 아니거나 그림이 없으면(글로 대체) 알리지 않음", fb2 === 4 && q.length === 2, q);
+    q.length = 0;
+    t("F25 bigNote - 그림 · PowerPoint 표 상한(pic) = 한 번만", Q.bigNote("pic") === true && Q.bigNote("pic") === false, q);
+    await waitN();
+    t("F25 bigNote - 알림 글", q.length === 1 && /^범위가 커서 그림 · PowerPoint 표 형식은 싣지 않았습니다/.test(q[0]), q);
+    store["nexa-clipNative"] = "0";
+    t("F25 bigNote - 고유 형식을 끈 때 xls · native 는 알리지 않음(그림은 그림이 켜져 있으면 알림)", Q.bigNote("xls") === false && Q.bigNote("native") === false, q);
+    store["nexa-clipNative"] = "1";
+    const n0 = calls.length; Q.nativeSend({ base: "", deck: "doc", marker: "big123", els: [{ type: "text", text: "x".repeat(3600000) }] }); await waitN();
+    t("F25 nativeSend 본문 상한(3.5MB) - 보내지 않고 한 번 알림", calls.length === n0 && q.some((m) => /^복사한 것이 커서 PowerPoint 고유 형식은/.test(m)), q);
+    Q.xlsSend({ base: "", deck: "doc", marker: "big123", xml: "x".repeat(3600000) }); await waitN();
+    t("F25 xlsSend 본문 상한 - 보내지 않고 한 번 알림", calls.length === n0 && q.some((m) => /^범위가 커서 Excel 형식은/.test(m)), q);
+    delete global.__nxNoticeMs;
+  }
   store["nexa-clipNative"] = "0";
   t("끄기 스위치(nexa-clipNative = 0) - 덧붙이기 · 붙여넣기 모두 안 함", (() => { const n = calls.length; C.nativeSend({ deck: "d", marker: "abcdef", els: E }); return calls.length === n; })());
   console.log("RESULT " + (fail ? "FAIL" : "PASS"));

@@ -2598,6 +2598,20 @@
     toast(`그림 ${added.length}개를 ${at} 에 넣었습니다 - 끌어 옮기기 · 모서리로 크기 · Delete 로 지우기`);
     return true;
   }
+  /** 이 작업 공간에 이미 있는 그림 경로들 → 지금 칸에 떠 있는 그림(insertImages 와 같은 자리 · 크기 규칙 - 서버가 저장한 Word 그림 · F18) */
+  async function insertImageSrcs(srcs) {
+    const size = (src) => new Promise((res) => { const im = new Image(); im.onload = () => res([im.naturalWidth || 240, im.naturalHeight || 160]); im.onerror = () => res([240, 160]); im.src = assetUrl(src); });
+    const at = key(S.cur.r, S.cur.c), added = [];
+    for (const src of srcs || []) {
+      const [nw, nh] = await size(src), [w, h] = NexaImage.fit(nw, nh, 600, 400);
+      added.push({ type: "image", id: "pic" + Date.now().toString(36) + added.length, src, at, dx: added.length * 16, dy: added.length * 16, w, h });
+    }
+    if (!added.length) return false;
+    mutate(() => { const sh = sheet(); sh.drawings = [...(sh.drawings || []), ...added]; });
+    S.drawSel = new Set(added.map((d) => d.id)); markDrawings(); renderReqTarget();
+    toast(`그림 ${added.length}개를 ${at} 에 넣었습니다 - 끌어 옮기기 · 모서리로 크기 · Delete 로 지우기`);
+    return true;
+  }
   function pickImages() { const inp = document.createElement("input"); inp.type = "file"; inp.accept = "image/*"; inp.multiple = true; inp.onchange = () => insertImages(inp.files); inp.click(); }
   function gridMenu(e) {
     const im = e.target.closest("#draws .drw");
@@ -2702,6 +2716,9 @@
       const xls = mk.id ? rangeXls() : null, excel = !xls || xls.fontKeeps || !!hi.fxLost;
       const native = () => { if (item && mk.id && NexaClip.nativeSend) NexaClip.nativeSend({ base: BASE, deck: S.id, marker: mk.id, els: [NexaClip.tableObj(item)] }); if (xls && NexaClip.xlsSend) NexaClip.xlsSend({ base: BASE, deck: S.id, marker: mk.id, xml: xls.xml, excel }); };
       if (item || xls) setTimeout(native, 0);
+      // 상한 때문에 빠진 형식은 한 번 알린다(F25 - 3000칸 · 4000px = 그림 · PowerPoint 표 / 5만 칸 = Excel 형식)
+      const nCell = (S.sel.r2 - S.sel.r1 + 1) * (S.sel.c2 - S.sel.c1 + 1);
+      if (window.NexaClip && NexaClip.bigNote) { if (!cut && !item && G.colX.length) NexaClip.bigNote("pic"); if (mk.id && !xls && nCell > 50000) NexaClip.bigNote("xls"); }
       if (item && window.NexaClip && NexaClip.writeWithPng) NexaClip.writeWithPng({ html, plain, after: native, make: () => NexaClip.draw([item]) });
     };
     document.addEventListener("copy", copyCells(false)); document.addEventListener("cut", copyCells(true));
@@ -2729,7 +2746,14 @@
       const png = imgs.find((f) => f.type === "image/png") || null;
       if (!mine && t && window.NexaClip && NexaClip.pptAsk && NexaClip.pptAsk({ html: e.clipboardData.getData("text/html"), plain: t, png })
         && NexaClip.pptPaste({ base: BASE, deck: S.id, png, plain: t, html: e.clipboardData.getData("text/html"), done: pastePpt, fallback: () => pasteText(t) })) return;
+      // Word 의 글 + 그림 - 글은 칸에 · 그림(HTML 의 이 PC 임시 파일 주소)은 서버가 읽어 이 작업 공간에 두면 지금 칸에 떠 있는 그림으로(F18 - 공용 NexaClip.clipFiles · 페이지 · 슬라이드와 같은 길)
+      const fsrc = !mine && t && t.trim().length >= 4 && window.NexaClip && NexaClip.fileSrcs && NexaClip.clipFiles ? NexaClip.fileSrcs(e.clipboardData.getData("text/html")) : [];
       if (t) pasteText(t);
+      if (fsrc.length) NexaClip.clipFiles({ api, deck: S.id, plain: t, urls: fsrc }).then((map) => {
+        const srcs = fsrc.map((u) => map[u]).filter(Boolean), lost = fsrc.length - srcs.length;
+        if (srcs.length) insertImageSrcs(srcs);
+        if (lost) toast(`그림 ${lost}개는 가져오지 못했습니다(다른 기기의 클립보드 · 지원하지 않는 형식) - 그림만 따로 복사해 붙이세요`, 5000);
+      }, () => {});
     });
     W.addEventListener("dragover", (e) => { if ([...(e.dataTransfer.items || [])].some((i) => i.kind === "file")) e.preventDefault(); });
     W.addEventListener("drop", (e) => { const fs2 = [...(e.dataTransfer.files || [])]; if (!fs2.some((f) => /^image\//.test(f.type))) return; e.preventDefault(); const td = document.elementFromPoint(e.clientX, e.clientY); const c = td && td.closest("td[data-r]"); if (c) selectCell(+c.dataset.r, +c.dataset.c); insertImages(fs2); });
