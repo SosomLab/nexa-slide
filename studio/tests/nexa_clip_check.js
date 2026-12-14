@@ -241,6 +241,7 @@ function f5f6() {
   }
   // ---- F6 ② 묶음의 회전 · 뒤집기 → 자식 상자(render.js transform: rotate · scaleX · scaleY · 가운데 기준)
   {
+    t("F6 xfPt · xfBox - 변환 없음(null = 맨 위 요소 · 묶음 밖 선)이면 좌표 그대로(던지지 않음 - 0.25.220 clipx 회귀)", JSON.stringify(C.xfPt(null, 5, 6)) === "[5,6]" && C.xfBox(null, 10, 20, 100, 50, 0).x === 10, C.xfPt(null, 5, 6));
     const g90 = C.grpXf({ x: 100, y: 100, w: 200, h: 100, rot: 90 });
     t("F6 묶음 90° - 자식 중심을 묶음 중심 기준으로 돌림 + 회전 더함", nearBox(C.xfBox(g90, 0, 0, 20, 10, 0), { x: 235, y: 55, w: 20, h: 10, rot: 90 }) && C.xfBox(g90, 0, 0, 20, 10, 30).rot === 120, C.xfBox(g90, 0, 0, 20, 10, 0));
     const p = C.xfPt(g90, 0, 0), q = C.xfPt(g90, 200, 0);

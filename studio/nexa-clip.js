@@ -60,7 +60,7 @@
     const e = cx + L.a * (gx - cx) + L.c * (gy - cy), f = cy + L.b * (gx - cx) + L.d * (gy - cy);  // 자식 (0, 0) = 묶음 왼쪽 위 → 가운데 기준으로 돌린 자리
     return { a: m.a * L.a + m.c * L.b, b: m.b * L.a + m.d * L.b, c: m.a * L.c + m.c * L.d, d: m.b * L.c + m.d * L.d, e: m.a * e + m.c * f + m.e, f: m.b * e + m.d * f + m.f };
   }
-  const xfPt = (m, x, y) => [m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f];
+  const xfPt = (m, x, y) => { const M = m || XF0; return [M.a * x + M.c * y + M.e, M.b * x + M.d * y + M.f]; };  // m = null = 맨 위(묶음 밖) - 그대로
   /** 변환 m 안의 상자(돌리기 전 x y w h · 자기 회전 rot) → 맨 위 좌표의 { x, y, w, h, rot }(가운데를 옮기고 크기는 그대로 · 회전 = 묶음 회전 + 자기 회전).
    *  뒤집힌 묶음(한 축) 안이면 자식도 거울에 비친 것이라 각도의 방향이 바뀐다 - 좌우 뒤집기로 놓고 남은 회전을 고른다(글이 거꾸로 서지 않게 - 화면도 좌우 뒤집기의 글은 읽히게 그린다) */
   function xfBox(m, x, y, w, h, rot) {
