@@ -228,7 +228,15 @@ SHIM = r"""
   Object.defineProperty(navigator, "clipboard", { configurable: true, value: {
     write: async (items) => { const it = {}; for (const x of items) for (const t of x.types) { const b = await x.getType(t); it[t] = t === "image/png" ? await b64(b) : await b.text(); } nx.W.push(it); },
     writeText: async (t) => { nx.W.push({ "text/plain": String(t) }); },
-    read: async () => [], readText: async () => "" } });
+    read: async () => (nx.R ? [{ types: Object.keys(nx.R), getType: async (t) => nx.R[t] }] : []), readText: async () => (nx.R && nx.R["text/plain"] ? await nx.R["text/plain"].text() : "") } });
+  nx.R = null;
+  nx.feed = (c) => {  // 골라 붙여넣기용 - 실제 클립보드 내용을 navigator.clipboard.read 가 돌려주게(헤드리스 Chrome 은 OS 클립보드를 못 읽는다)
+    const R = {};
+    if (c.h) R["text/html"] = new Blob([c.h], { type: "text/html" });
+    if (c.p) R["text/plain"] = new Blob([c.p], { type: "text/plain" });
+    if (c.png) R["image/png"] = new Blob([Uint8Array.from(atob(c.png), (ch) => ch.charCodeAt(0))], { type: "image/png" });
+    nx.R = Object.keys(R).length ? R : null;
+  };
   nx.paste = (c, t) => {
     const dt = new DataTransfer();
     if (c.png) dt.items.add(new File([Uint8Array.from(atob(c.png), (ch) => ch.charCodeAt(0))], "image.png", { type: "image/png" }));
@@ -365,6 +373,22 @@ class Env:
         r["calls"] = self.wait_calls()
         r["clip"] = {"fmts": c["fmts"], "p": len(c["p"] or ""), "h": len(c["h"] or ""), "png": len(c["png"] or b"")}
         return r
+
+    def special(self, pre, mode):
+        """실제 클립보드로 골라 붙여넣기(Ctrl+Alt+V) - 창이 뜨면 항목 mode(default · face · picture · text)를 누른다(없으면 취소).
+        돌려주는 것 = {opts(창의 항목), picked, toast, calls}."""
+        c = clip_read()
+        arg = {"p": c["p"], "h": c["h"], "png": base64.b64encode(c["png"]).decode("ascii") if c["png"] else None}
+        self.cdp.ev("window.__nx.calls.length = 0; window.__nx.feed(%s); return 1;" % json.dumps(arg))
+        got = self.cdp.ev("%s\nconst t0 = document.activeElement || document.body; t0.dispatchEvent(new KeyboardEvent('keydown', { key: 'v', code: 'KeyV', ctrlKey: true, altKey: true, bubbles: true, cancelable: true }));"
+                          " for (let i = 0; i < 50 && !document.querySelector('.nxc-back'); i++) await new Promise((r) => setTimeout(r, 100));"
+                          " const opts = [...document.querySelectorAll('.nxc-back .nxc-list button')].map((b) => b.dataset.v);"
+                          " const b = document.querySelector('.nxc-back .nxc-list button[data-v=%s]'); if (b) b.click(); else { const x = document.querySelector('.nxc-back button[data-v=\"\"]'); if (x) x.click(); }"
+                          " await new Promise((r) => setTimeout(r, 600)); return { opts, picked: !!b, toast: (document.querySelector('#toast') || {}).textContent || '' };" % (pre, json.dumps(mode)))
+        self.cdp.settle()
+        got["calls"] = self.wait_calls()
+        self.cdp.ev("window.__nx.R = null; return 1;")
+        return got
 
     def wait_calls(self, limit=30):
         """서버 호출이 다 끝날 때까지(pend 0 · 모든 호출의 st 가 0 아님) 기다린 뒤 호출 목록. 넘으면 '응답 대기 초과' FAIL + {pend, calls} 덤프.
@@ -710,6 +734,131 @@ def case_excel(env, a):
         check("A3 수식 =$A$1+A2 · 값 3", ws4.Range("A3").Formula == "=$A$1+A2" and ws4.Range("A3").Value2 == 3, [ws4.Range("A3").Formula, ws4.Range("A3").Value2])
         info("A3 글자색(알려진 한계 - XML Spreadsheet 글자색은 56색 팔레트로)", f"{bgr_hex(ws4.Range('A3').Font.Color)} (원래 #C00000 · 기대 #FF0000)")
 
+        # ---- X5 Excel(만든 표) → 슬라이드 · 페이지 (PG-145 T1 · 0.25.217) + F12(Excel 한 칸 → 슬라이드)
+        group("Excel → 슬라이드 · 페이지")
+        ws5 = wb.Worksheets.Add()
+        ws5.Range("A1:C3").Value = (("항목", "수량", "비고"), ("가", 10, "첫째"), ("나", 20, "둘째"))
+        h5 = ws5.Range("A1:C1")
+        h5.Font.Bold = True
+        h5.Font.Color = 0xFFFFFF
+        h5.Interior.Color = 0x794E1F  # #1F4E79
+        ws5.Range("A1:C4").Borders.LineStyle = 1
+        ws5.Range("A4:C4").Merge()
+        ws5.Range("A4").Value = "병합 줄"
+        rng5 = ws5.Range("A1:C4")
+        check("숨은 Excel 의 복사가 클립보드에 올라왔다(A1:C4)", office_copy(lambda: rng5.Copy()))
+        slide_open(env, "zlivexs1", [])
+        r = env.paste("document.body", SLIDE_PRE + "await esc();")
+        d = slide_dump(env)
+        tob = [e for e in d["els"] if e.get("type") == "table-obj"]
+        info("Excel 범위 → 슬라이드", f"클립 {r['n']:02d} · 형식 {len(r['clip']['fmts'])}개 · 호출 {[(c['k'], (c['res'] or {}).get('ok')) for c in r['calls']]} · 요소 {[e.get('type') for e in d['els']]} · 알림 '{d['toast'][:80]}'")
+        check("Excel 범위 → 슬라이드 = 표 객체 하나 · 4행 × 3열", len(d["els"]) == 1 and len(tob) == 1 and len(tob[0].get("rows") or []) == 4 and len(tob[0]["rows"][0]["cells"]) == 3, [(e.get("type"), len(e.get("rows") or [])) for e in d["els"]])
+        if tob:
+            rw = tob[0]["rows"]
+            h0, m0 = tcell(rw[0]["cells"][0]), tcell(rw[3]["cells"][0])
+            check("머리 칸 '항목' · 채움 #1F4E79 · 흰 글자 · 굵게", sq(h0.get("v")) == "항목" and str(h0.get("fill", "")).upper() == "#1F4E79" and str(h0.get("color", "")).upper() == "#FFFFFF" and bool(h0.get("bold")), h0)
+            check("값 칸 B2 = 10 · C3 = '둘째'", sq(tcell(rw[1]["cells"][1]).get("v")) == "10" and sq(tcell(rw[2]["cells"][2]).get("v")) == "둘째", [rw[1]["cells"], rw[2]["cells"]])
+            check("병합 줄 A4:C4 = 첫 칸 span [1, 3]", sq(m0.get("v")) == "병합줄" and list(m0.get("span") or []) == [1, 3], m0)
+        office_copy(lambda: ws5.Range("B2").Copy())
+        slide_open(env, "zlivexs2", [])
+        r = env.paste("document.body", SLIDE_PRE + "await esc();")
+        d = slide_dump(env)
+        info("Excel 한 칸(B2) → 슬라이드 (F12 판정)", f"형식 {r['clip']['fmts']} · 그림 {r['clip']['png']}바이트 · 호출 {[(c['k'], (c['res'] or {}).get('ok')) for c in r['calls']]} · 요소 {[(e.get('type'), el_texts(e)) for e in d['els']]}")
+        check("Excel 한 칸 → 슬라이드 = 그림이 아니라 글 '10'(F12 판정)", len(d["els"]) == 1 and d["els"][0].get("type") != "image" and sq(" ".join(el_texts(d["els"][0]))) == "10", [(e.get("type"), el_texts(e)) for e in d["els"]])
+        office_copy(lambda: rng5.Copy())
+        page_open(env, "zlivexp1", [{"id": "b01", "type": "p", "runs": [{"t": "앞"}]}, {"id": "b02", "type": "p", "runs": [{"t": "뒤"}]}])
+        r = env.paste("document.activeElement", PAGE_PRE + "await esc(); await caretIn('b02', 0);")
+        d = page_dump(env)
+        tbs = [b for b in d["blocks"] if b.get("type") == "table"]
+        info("Excel 범위 → 페이지", f"블록 {[b.get('type') for b in d['blocks']]} · 개체 {len(d['objects'])} · 알림 '{d['toast'][:80]}'")
+        check("Excel 범위 → 페이지 = 표 블록 하나 · 4행 · 머리 글", len(tbs) == 1 and len(tbs[0].get("rows") or []) == 4 and [pcell_text(c) for c in tbs[0]["rows"][0]["cells"]] == ["항목", "수량", "비고"], tbs[:1] or d["blocks"])
+        if tbs:
+            p0, p3 = tbs[0]["rows"][0]["cells"][0], tbs[0]["rows"][3]["cells"][0]
+            check("머리 칸 채움 #1F4E79 · 병합 줄 colspan 3", str(p0.get("fill", "")).upper() == "#1F4E79" and p3.get("colspan") == 3 and pcell_text(p3) == "병합줄", [{k: v for k, v in p0.items() if k != "blocks"}, {k: v for k, v in p3.items() if k != "blocks"}])
+
+        # ---- X6 골라 붙여넣기(Ctrl+Alt+V) 실물 - 슬라이드 [그림으로] · [글로] · 페이지 [표로] 를 표 칸 · 글 상자 안에서(F9 판정 info)
+        group("골라 붙여넣기(Ctrl+Alt+V) · Excel 범위")
+        office_copy(lambda: rng5.Copy())
+        slide_open(env, "zlivexv1", [])
+        g = env.special(SLIDE_PRE + "await esc();", "picture")
+        d = slide_dump(env)
+        info("슬라이드 Ctrl+Alt+V 창 항목", f"{g['opts']} · 알림 '{g['toast'][:60]}'")
+        check("슬라이드 Ctrl+Alt+V 창 = 표로 · 그림으로 · 글로", g["opts"][:1] == ["default"] and "picture" in g["opts"] and "text" in g["opts"], g)
+        check("[그림으로] → 그림 요소 하나", [e.get("type") for e in d["els"]] == ["image"], [e.get("type") for e in d["els"]])
+        slide_open(env, "zlivexv2", [])
+        g = env.special(SLIDE_PRE + "await esc();", "text")
+        d = slide_dump(env)
+        check("[글로] → 글 상자 하나(표 글이 들어감)", [e.get("type") for e in d["els"]] == ["text"] and "항목" in sq(" ".join(el_texts(d["els"][0]))) and "병합줄" in sq(" ".join(el_texts(d["els"][0]))), [(e.get("type"), el_texts(e)) for e in d["els"]])
+        slide_open(env, "zlivexv3", [{"id": "T", "type": "table-obj", "x": 100, "y": 100, "w": 400, "h": 120, "cols": [{"w": 1}, {"w": 1}], "rows": [{"h": 60, "cells": ["ㄱ", "ㄴ"]}, {"h": 60, "cells": ["ㄷ", "ㄹ"]}]}])
+        g = env.special(SLIDE_PRE + "await esc(); await down('T'); await w(200);", "default")
+        d = slide_dump(env)
+        info("슬라이드 표 객체를 고른 채 Ctrl+Alt+V [표로] (F9 판정)", f"요소 {[(e.get('id'), e.get('type'), len(e.get('rows') or [])) for e in d['els']]} · 원래 표 칸 {[tcell(x).get('v') for rr in (next((e for e in d['els'] if e.get('id') == 'T'), {}).get('rows') or []) for x in rr['cells']]} · 알림 '{d['toast'][:60]}'")
+        pg_f9 = [{"id": "b01", "type": "p", "runs": [{"t": "첫 문단"}]},
+                 {"id": "tt", "type": "table", "cols": [50, 50], "rows": [{"id": "r1", "cells": [{"id": "c11", "blocks": [{"id": "q11", "type": "p", "runs": [{"t": "칸"}]}]}, {"id": "c12", "blocks": [{"id": "q12", "type": "p", "runs": [{"t": "옆"}]}]}]}]},
+                 {"id": "b02", "type": "p", "runs": [{"t": "가운데 문단"}]}, {"id": "b03", "type": "p", "runs": [{"t": "끝 문단"}]}]
+        box_f9 = [{"id": "BX", "type": "shape", "shape": "rect", "anchor": "b01", "rel": "page", "x": 30, "y": 60, "w": 60, "h": 25, "line": {"c": "#333333", "w": 1}, "blocks": [{"id": "bq", "type": "p", "runs": [{"t": "상자 글"}]}]}]
+        for where, pre in (("본문 가운데 문단", "await caretIn('b02', 0);"), ("표 칸 안", "await cellCaret('c11', true);"), ("글 상자 안", "await boxCaret('BX');")):
+            page_open(env, "zlivexv4", pg_f9, box_f9)
+            g = env.special(PAGE_PRE + "await esc(); " + pre, "default")
+            d = page_dump(env)
+            seq = [(b.get("id"), b.get("type"), len(b.get("rows") or [])) for b in d["blocks"]]
+            inner = [c.get("id") for b in d["blocks"] if b.get("type") == "table" for rr in b.get("rows") or [] for c in rr.get("cells") or [] if any(x.get("type") == "table" for x in c.get("blocks") or [])]
+            info(f"페이지 Ctrl+Alt+V [표로] · {where} (F9 판정)", f"창 {g['opts']} · 블록 차례 {seq} · 표 속 표 칸 {inner} · 개체 {[(o.get('id'), len(o.get('blocks') or [])) for o in d['objects']]} · 알림 '{d['toast'][:60]}'")
+            if where == "본문 가운데 문단":
+                ids = [b.get("id") for b in d["blocks"]]
+                new_t = [i for i, b in enumerate(d["blocks"]) if b.get("type") == "table" and b.get("id") != "tt"]
+                check("페이지 본문 Ctrl+Alt+V [표로] = 새 표가 커서 자리(가운데 문단 앞뒤)에", len(new_t) == 1 and ids.index("b02") - 1 <= new_t[0] <= ids.index("b02") + 1, seq)
+
+        # ---- X7 슬라이드 · 페이지 → Excel (PG-145 T1)
+        group("슬라이드 · 페이지 → Excel")
+        st_els = [{"id": "T", "type": "table-obj", "x": 100, "y": 100, "w": 480, "h": 150, "cols": [{"w": 1}, {"w": 2}],
+                   "rows": [{"h": 50, "cells": [{"v": "항목", "fill": "#1F4E79", "color": "#FFFFFF", "bold": True}, {"v": "내용", "fill": "#1F4E79", "color": "#FFFFFF", "bold": True}]},
+                            {"h": 50, "cells": ["가", {"v": "빨강", "color": "#C00000"}]}, {"h": 50, "cells": [{"v": "합친 줄", "span": [1, 2]}, ""]}]},
+                  {"id": "X", "type": "text", "x": 100, "y": 300, "w": 400, "h": 50, "text": "슬라이드 글"}]
+        slide_open(env, "zlivese", st_els)
+        c = env.copy("document.body", SLIDE_PRE + "await esc(); await down('T');")
+        check("슬라이드 표 객체 복사를 화면이 처리했다(HTML 에 표)", c["pd"] and "<table" in c["h"], {"pd": c["pd"], "h": c["h"][:200]})
+        ws7 = wb.Worksheets.Add()
+        ws7.Activate()
+        ws7.Range("A1").Select()
+        ws7.Paste()
+        g7 = lambda addr: ws7.Range(addr)  # noqa: E731
+        info("슬라이드 표 → Excel", f"A1:B3 = {[[g7(a).Value2 for a in rw] for rw in (('A1', 'B1'), ('A2', 'B2'), ('A3', 'B3'))]} · 형식 {c['fmts']}")
+        check("슬라이드 표 → Excel 칸 글(A1 '항목' · B2 '빨강' · A3 '합친 줄')", g7("A1").Value2 == "항목" and g7("B2").Value2 == "빨강" and g7("A3").Value2 == "합친 줄", [g7("A1").Value2, g7("B2").Value2, g7("A3").Value2])
+        check("머리 칸 채움 #1F4E79 · 흰 글자 · 굵게", bgr_hex(g7("A1").Interior.Color) == "#1F4E79" and bgr_hex(g7("A1").Font.Color) == "#FFFFFF" and bool(g7("A1").Font.Bold), [bgr_hex(g7("A1").Interior.Color), bgr_hex(g7("A1").Font.Color), g7("A1").Font.Bold])
+        check("B2 글자색 #C00000 · 합친 줄 A3:B3 병합", bgr_hex(g7("B2").Font.Color) == "#C00000" and bool(g7("A3").MergeCells) and g7("A3").MergeArea.Address == "$A$3:$B$3", [bgr_hex(g7("B2").Font.Color), g7("A3").MergeCells, g7("A3").MergeArea.Address])
+        tc7 = lambda i, ps, **k: {"id": i, **k, "blocks": [{"id": i + p_[0], "type": "p", "runs": [{"t": p_[1]}]} for p_ in ps]}  # noqa: E731
+        pt7 = {"id": "pt", "type": "table", "cols": [40, 60], "rows": [
+            {"id": "pr1", "head": True, "cells": [tc7("a1", [("x", "머리 1")], fill="#FFEEAA"), tc7("a2", [("x", "머리 2")])]},
+            {"id": "pr2", "cells": [tc7("b1", [("x", "첫 줄"), ("y", "둘째 줄")]), tc7("b2", [("x", "옆 칸")])]},
+            {"id": "pr3", "cells": [tc7("c1", [("x", "합친 칸")], colspan=2)]}]}
+        page_open(env, "zlivepe", [{"id": "w01", "type": "p", "runs": [{"t": "표 앞"}]}, pt7, {"id": "w02", "type": "p", "runs": [{"t": "표 뒤"}]}])
+        c = env.copy("null", PAGE_PRE + "await esc(); await caretIn('w01', 0); S.csel = { tid: 'pt', ids: ['a1', 'a2', 'b1', 'b2', 'c1'], a: 'a1' };")
+        env.cdp.ev("if (window.NexaPageEditor) NexaPageEditor.S.csel = null; return 1;")
+        check("페이지 표 칸 범위 복사를 화면이 처리했다(HTML 에 표)", c["pd"] and "<table" in c["h"], {"pd": c["pd"], "h": c["h"][:200]})
+        ws8 = wb.Worksheets.Add()
+        ws8.Activate()
+        ws8.Range("A1").Select()
+        ws8.Paste()
+        g8 = lambda addr: ws8.Range(addr)  # noqa: E731
+        info("페이지 표 → Excel", f"A1:B4 = {[[g8(a).Value2 for a in rw] for rw in (('A1', 'B1'), ('A2', 'B2'), ('A3', 'B3'), ('A4', 'B4'))]}")
+        check("페이지 표 → Excel 칸 글(A1 '머리 1' · B2 '옆 칸')", g8("A1").Value2 == "머리 1" and g8("B2").Value2 == "옆 칸", [g8("A1").Value2, g8("B2").Value2])
+        check("칸 안 두 문단이 한 칸에(같은 칸 줄바꿈 - DP-P91 · 아래 행이 밀리지 않음)", str(g8("A2").Value2 or "").replace("\r", "").split("\n") == ["첫 줄", "둘째 줄"] and g8("A3").Value2 == "합친 칸", [repr(g8("A2").Value2), g8("A3").Value2])
+        check("머리 칸 채움 #FFEEAA · 합친 칸 A3:B3 병합", bgr_hex(g8("A1").Interior.Color) == "#FFEEAA" and bool(g8("A3").MergeCells) and g8("A3").MergeArea.Address == "$A$3:$B$3", [bgr_hex(g8("A1").Interior.Color), g8("A3").MergeCells, g8("A3").MergeArea.Address])
+
+        # ---- X8 잘라내기 실물 - 슬라이드 표 객체 잘라내기 → Excel (⑧)
+        group("잘라내기 → Excel")
+        slide_open(env, "zlivecut", st_els)
+        c = env.copy("document.body", SLIDE_PRE + "await esc(); await down('T');", kind="cut")
+        left = env.cdp.ev(SLIDE_PRE + "return els().map((e) => e.id);")
+        check("슬라이드 표 객체 잘라내기 = 화면이 처리 · 표가 슬라이드에서 빠짐(글 상자는 남음)", c["pd"] and left == ["X"], {"pd": c["pd"], "left": left})
+        ws9 = wb.Worksheets.Add()
+        ws9.Activate()
+        ws9.Range("A1").Select()
+        ws9.Paste()
+        check("잘라낸 표 → Excel 칸 글 · 머리 채움", ws9.Range("A1").Value2 == "항목" and ws9.Range("B2").Value2 == "빨강" and bgr_hex(ws9.Range("A1").Interior.Color) == "#1F4E79", [ws9.Range("A1").Value2, ws9.Range("B2").Value2, bgr_hex(ws9.Range("A1").Interior.Color)])
+        own.CutCopyMode = False
+
         # ---- X4 사용자 파일(열려 있는 것) - 범위를 그대로 붙여 Excel 의 사실과 칸마다 대조 + 시트 → Excel 왕복
         if not a.xlsx:
             return
@@ -831,6 +980,16 @@ def el_texts(el):
     for ch in el.get("children") or []:
         out += el_texts(ch)
     return out
+
+
+def tcell(x):
+    """슬라이드 표 객체 칸 → {v, fill, color, bold, span ...}(글만인 칸은 문자열)."""
+    return x if isinstance(x, dict) else {"v": x}
+
+
+def pcell_text(c):
+    """페이지 표 칸 하나의 글(문단 여럿은 이어서)."""
+    return sq(" ".join(t for x in (c or {}).get("blocks") or [] for t in block_texts(x)))
 
 
 def runs_text(b):
@@ -1195,6 +1354,43 @@ def case_ppt(env, a):
             sd = sheet_dump(env)
             info("병합 표 → 시트", f"칸 {sorted(sd['cells'])[:8]} · 병합 {sd['merges']} · 알림 '{sd['toast'][:80]}'")
             check("PowerPoint 병합 표 → 시트 = A1 '병합 머리' · 병합 A1:B1 유지", sq(cell_of(sd, "A1").get("v")) == "병합머리" and any(str(m).upper().startswith("A1:B1") for m in sd["merges"]), {"A1": cell_of(sd, "A1"), "merges": sd["merges"]})
+            # ---- P8 만든 PowerPoint → 슬라이드(준 파일 없이 · PG-145 T1) - 글 있는 도형 · 병합 표
+            group("PowerPoint(만든 문서) → 슬라이드")
+            office_copy(lambda: box.Copy(), "Art::GVML ClipFormat")
+            slide_open(env, "zlivep8a", [])
+            r = env.paste("document.body", SLIDE_PRE + "await esc();")
+            d = slide_dump(env)
+            info("글 있는 도형 → 슬라이드", f"호출 {[(c['k'], (c['res'] or {}).get('ok')) for c in r['calls']]} · 요소 {[(e.get('type'), el_texts(e)) for e in d['els']]}")
+            check("PowerPoint 글 있는 도형 → 슬라이드 = 도형 하나(글 · 채움 #FFEEAA · 그림 아님)", len(d["els"]) == 1 and d["els"][0].get("type") not in ("image", "text") and "글있는도형" in sq(" ".join(el_texts(d["els"][0]))) and str(d["els"][0].get("fill", "")).upper() == "#FFEEAA", d["els"])
+            office_copy(lambda: tshape.Copy(), "Art::GVML ClipFormat")
+            slide_open(env, "zlivep8b", [])
+            r = env.paste("document.body", SLIDE_PRE + "await esc();")
+            d = slide_dump(env)
+            tob = [e for e in d["els"] if e.get("type") == "table-obj"]
+            info("병합 표 → 슬라이드", f"요소 {[(e.get('type'), len(e.get('rows') or [])) for e in d['els']]}")
+            c0 = tcell(tob[0]["rows"][0]["cells"][0]) if tob else {}
+            check("PowerPoint 병합 표 → 슬라이드 = 표 객체 2×3 · 첫 칸 '병합 머리' span [1, 2]", len(d["els"]) == 1 and len(tob) == 1 and len(tob[0]["rows"]) == 2 and sq(c0.get("v")) == "병합머리" and list(c0.get("span") or []) == [1, 2], tob[:1] or d["els"])
+
+            # ---- D9 판정 - PowerPoint 선 · 글 상자 → 페이지 · 시트가 개체로 들어오는가(docs/pages.md:103 · sheets.md:183)
+            group("PowerPoint 선 · 글 상자 → 페이지 · 시트 (D9)")
+            ln9 = sl7.Shapes.AddLine(60, 330, 300, 330)
+            ln9.Line.ForeColor.RGB = 0x0000C0  # #C00000
+            tb9 = sl7.Shapes.AddTextbox(1, 340, 310, 220, 40)
+            tb9.TextFrame.TextRange.Text = "PPT 글 상자"
+            rng9 = sl7.Shapes.Range([ln9.Name, tb9.Name])
+            office_copy(lambda: rng9.Copy(), "Art::GVML ClipFormat")
+            info("선 + 글 상자 복사 = 클립보드 형식", ", ".join(clip_formats()))
+            page_open(env, "zlivep9a", [{"id": "b01", "type": "p", "runs": [{"t": "앞"}]}, {"id": "b02", "type": "p", "runs": [{"t": "뒤"}]}])
+            r = env.paste("document.activeElement", PAGE_PRE + "await esc(); await caretIn('b02', 0);")
+            d = page_dump(env)
+            info("선 + 글 상자 → 페이지", f"호출 {[(c['k'], (c['res'] or {}).get('ok')) for c in r['calls']]} · 개체 {[(o.get('type'), o.get('shape'), sq(' '.join(block_texts(o)))[:12]) for o in d['objects']]} · 본문 {[sq(' '.join(block_texts(b)))[:12] for b in d['blocks']]} · 알림 '{d['toast'][:80]}'")
+            check("PowerPoint 선 + 글 상자 → 페이지 = 떠 있는 개체 2개(선 · 글 'PPT 글 상자' · 그림 아님 - D9)", len(d["objects"]) == 2 and all(o.get("type") == "shape" for o in d["objects"]) and any("PPT글상자" in sq(" ".join(block_texts(o))) for o in d["objects"]),
+                  [(o.get("type"), o.get("shape")) for o in d["objects"]])
+            sheet_open(env, "zlivep9b")
+            r = sheet_paste(env, 1, 1)
+            dr = env.cdp.ev(SHEET_PRE + "return { drawings: sh().drawings || [], cells: sh().cells || {} };")
+            info("선 + 글 상자 → 시트", f"호출 {[(c['k'], (c['res'] or {}).get('ok')) for c in r['calls']]} · 개체 {[(x.get('type'), x.get('shape'), x.get('text')) for x in dr['drawings']]} · 칸 {list(dr['cells'])[:6]}")
+            check("PowerPoint 선 + 글 상자 → 시트 = 개체 2개(선 · 글 상자 글 · 칸 글 아님 - D9)", len(dr["drawings"]) == 2 and any("PPT글상자" in sq(str(x.get("text") or "")) for x in dr["drawings"]) and not dr["cells"], dr)
         finally:
             pres7.Saved = True
             pres7.Close()
@@ -1524,15 +1720,100 @@ def case_word(env, a):
         d8.Content.Text = "글 상자 옆 글\r"
         tbx = d8.Shapes.AddTextbox(1, 100, 100, 200, 60)
         tbx.TextFrame.TextRange.Text = "워드 글 상자"
-        office_copy(lambda: tbx.Select() or own.Selection.Copy())
+        # 숨은 Word 는 Shape.Select 가 먹지 않는 때가 있다(실물 12-15: 형식이 DataObject · Ole Private Data 뿐) - 방법을 차례로 · HTML 이 올라온 첫 방법을 쓴다
+        def w7_select():
+            d8.Activate()
+            d8.Shapes(1).Select()
+            own.Selection.Copy()
+
+        def w7_range():
+            d8.Activate()
+            d8.Shapes.Range([1]).Select()
+            own.Selection.Copy()
+
+        def w7_anchor():  # 글 상자가 매인 문단째(사용자가 문단을 고른 꼴 - 글 + 글 상자)
+            tbx.Anchor.Paragraphs(1).Range.Copy()
+
+        how = ""
+        for nm, fn in (("Shapes(1).Select", w7_select), ("Shapes.Range.Select", w7_range), ("매인 문단 Range.Copy", w7_anchor)):
+            try:
+                if office_copy(fn) and "워드글상자" in sq(clip_read()["h"] or ""):
+                    how = nm
+                    break
+            except Exception as ex:  # noqa: BLE001 - 방법마다 COM 이 거절할 수 있다
+                info(f"Word 글 상자 복사 방법 {nm}", f"COM 오류 {str(ex)[:120]}")
         c8 = clip_read()
         h8 = c8["h"] or ""
-        info("Word 글 상자 복사 = 형식 · HTML 의 VML", f"형식 {c8['fmts']} · v:textbox {'<v:textbox' in h8} · v:shape {'<v:shape' in h8} · HTML {len(h8)}자 · 앞 {h8[h8.find('<v:'):h8.find('<v:') + 200] if '<v:' in h8 else '(VML 없음)'}")
-        slide_open(env, "zlivew7b", [])
+        info("Word 글 상자 복사 = 방법 · 형식 · HTML 의 VML", f"방법 {how or '(모두 안 됨)'} · 형식 {c8['fmts']} · v:textbox {'<v:textbox' in h8} · v:shape {'<v:shape' in h8} · HTML {len(h8)}자 · 앞 {h8[h8.find('<v:'):h8.find('<v:') + 200] if '<v:' in h8 else '(VML 없음)'}")
+        if not how:
+            skip("Word 글 상자 → 슬라이드에 '워드 글 상자' 글이 들어감", f"Word 복사가 클립보드에 올라오지 않음(HTML 에 글 상자 글 없음 · 형식 {c8['fmts']}) - 시험 환경 · 제품 판정 아님")
+        else:
+            slide_open(env, "zlivew7b", [])
+            r = env.paste("document.body", SLIDE_PRE + "await esc();")
+            d = slide_dump(env)
+            info("Word 글 상자 → 슬라이드", f"방법 {how} · 호출 {[(c['k'], (c['res'] or {}).get('ok'), (c['res'] or {}).get('reason')) for c in r['calls']]} · 요소 {[(e.get('type'), str(e.get('text') or '')[:12]) for e in d['els']]} · 알림 '{d['toast'][:100]}'")
+            check(f"Word 글 상자({how}) → 슬라이드에 '워드 글 상자' 글이 들어감(도형 또는 글 상자 · 그림 한 장 아님)", any("워드글상자" in sq(" ".join(el_texts(e))) for e in d["els"]), [(e.get("type"), el_texts(e)) for e in d["els"]])
+
+        # ---- W8 슬라이드 → Word · 시트 → Word (PG-145 T1 · 0.25.217)
+        group("슬라이드 · 시트 → Word")
+        slide_open(env, "zlivesw", [{"id": "T", "type": "table-obj", "x": 100, "y": 100, "w": 480, "h": 100, "cols": [{"w": 1}, {"w": 1}],
+                                     "rows": [{"h": 50, "cells": [{"v": "항목", "fill": "#1F4E79", "color": "#FFFFFF", "bold": True}, {"v": "내용", "fill": "#1F4E79", "color": "#FFFFFF", "bold": True}]}, {"h": 50, "cells": ["가", "나"]}]},
+                                    {"id": "X", "type": "text", "x": 100, "y": 260, "w": 400, "h": 50, "text": "슬라이드 글"}])
+        c = env.copy("document.body", SLIDE_PRE + "await esc(); await down('T'); await down('X', { shiftKey: true });")
+        check("슬라이드 표 객체 + 글 상자 복사를 화면이 처리했다", c["pd"] and "<table" in c["h"], {"pd": c["pd"], "h": c["h"][:200]})
+        d8w = own.Documents.Add()
+        d8w.Content.Paste()
+        wp, wt = word_truth(d8w)
+        info("슬라이드 → Word", f"문단 {[x['t'][:12] for x in wp]} · 표 {wt}")
+        check("슬라이드 표 → Word 표 하나(칸 글)", len(wt) == 1 and [sq(t) for t in wt[0]] == ["항목", "내용", "가", "나"], wt)
+        check("슬라이드 글 상자 글이 Word 에", any("슬라이드글" in sq(x["t"]) for x in wp), [x["t"] for x in wp])
+        if d8w.Tables.Count:
+            wc1 = d8w.Tables(1).Range.Cells(1)
+            check("머리 칸 채움 #1F4E79 · 굵게", bgr_hex(wc1.Shading.BackgroundPatternColor) == "#1F4E79" and bool(wc1.Range.Font.Bold), [bgr_hex(wc1.Shading.BackgroundPatternColor) if wc1.Shading.BackgroundPatternColor >= 0 else wc1.Shading.BackgroundPatternColor, wc1.Range.Font.Bold])
+        cells_sw = {"A1": {"v": "품목", "b": True, "fill": "#FFFF00"}, "B1": {"v": "금액", "b": True, "fill": "#FFFF00"}, "A2": "가", "B2": {"v": 1200, "fmt": "#,##0"}, "A3": {"v": "합친 칸"}}
+        sheet_open(env, "zlivesw2", cells_sw, merges=["A3:B3"])
+        c = sheet_copy(env, 0, 0, 2, 1)
+        check("시트 칸 범위 복사를 화면이 처리했다(HTML 에 표)", c["pd"] and "<table" in c["h"], {"pd": c["pd"], "h": c["h"][:200]})
+        d9w = own.Documents.Add()
+        d9w.Content.Paste()
+        wp, wt = word_truth(d9w)
+        info("시트 → Word", f"표 {wt} · 문단 {[x['t'][:12] for x in wp]}")
+        check("시트 → Word 표 하나 · 칸 글(1200 은 표시 형식 '1,200')", len(wt) == 1 and [sq(t) for t in wt[0]][:4] == ["품목", "금액", "가", "1,200"] and "합친칸" in [sq(t) for t in wt[0]], wt)
+        if d9w.Tables.Count:
+            wc1 = d9w.Tables(1).Range.Cells(1)
+            check("시트 머리 칸 채움 #FFFF00 · 굵게 · 합친 칸 = 칸 5개(병합)", bgr_hex(wc1.Shading.BackgroundPatternColor) == "#FFFF00" and bool(wc1.Range.Font.Bold) and d9w.Tables(1).Range.Cells.Count == 5,
+                  [bgr_hex(wc1.Shading.BackgroundPatternColor) if wc1.Shading.BackgroundPatternColor >= 0 else wc1.Shading.BackgroundPatternColor, wc1.Range.Font.Bold, d9w.Tables(1).Range.Cells.Count])
+
+        # ---- W9 Word → 시트 (PG-145 T1)
+        group("Word → 시트")
+        d10 = own.Documents.Add()
+        d10.Content.Text = "표 자리\r"
+        t10 = d10.Tables.Add(d10.Paragraphs(1).Range, 3, 2)
+        t10.Borders.Enable = True
+        for (r_, c_), t_ in {(1, 1): "머리 가", (1, 2): "머리 나", (2, 1): "값 1", (2, 2): "값 2", (3, 1): "합친 줄"}.items():
+            t10.Cell(r_, c_).Range.Text = t_
+        t10.Rows(1).Range.Font.Bold = True
+        t10.Rows(1).Shading.BackgroundPatternColor = 0xAAEEFF  # #FFEEAA
+        t10.Cell(3, 1).Merge(t10.Cell(3, 2))
+        check("숨은 Word 의 표 복사가 클립보드에 올라왔다", office_copy(lambda: t10.Range.Copy()))
+        sheet_open(env, "zlivews")
+        r = sheet_paste(env, 0, 0)
+        sd = sheet_dump(env)
+        info("Word 표 → 시트", f"칸 {[(k, cell_of(sd, k).get('v')) for k in sorted(sd['cells'])][:8]} · 병합 {sd['merges']} · 알림 '{sd['toast'][:80]}'")
+        check("Word 표 → 시트 칸 글(A1 '머리 가' · B2 '값 2' · A3 '합친 줄')", sq(cell_of(sd, "A1").get("v")) == "머리가" and sq(cell_of(sd, "B2").get("v")) == "값2" and sq(cell_of(sd, "A3").get("v")) == "합친줄", {k: cell_of(sd, k) for k in ("A1", "B2", "A3")})
+        check("머리 칸 굵게 · 채움 #FFEEAA · 병합 A3:B3", bool(cell_of(sd, "A1").get("b")) and str(cell_of(sd, "A1").get("fill", "")).upper() == "#FFEEAA" and "A3:B3" in sd["merges"], [cell_of(sd, "A1"), sd["merges"]])
+
+        # ---- W10 Word 글 + 그림 → 슬라이드 (F12 판정 - plainPaste 가 그림 파일을 먼저 쓰는가)
+        group("Word 글 + 그림 → 슬라이드")
+        d11 = own.Documents.Add()
+        d11.Content.Text = "그림 앞 글\r그림 자리\r그림 뒤 글\r"
+        d11.InlineShapes.AddPicture(str(png), False, True, d11.Paragraphs(2).Range)
+        check("숨은 Word 의 글 + 그림 복사가 클립보드에 올라왔다", office_copy(lambda: d11.Content.Copy()))
+        slide_open(env, "zlivewf", [])
         r = env.paste("document.body", SLIDE_PRE + "await esc();")
         d = slide_dump(env)
-        info("Word 글 상자 → 슬라이드", f"호출 {[(c['k'], (c['res'] or {}).get('ok'), (c['res'] or {}).get('reason')) for c in r['calls']]} · 요소 {[(e.get('type'), str(e.get('text') or '')[:12]) for e in d['els']]} · 알림 '{d['toast'][:100]}'")
-        check("Word 글 상자 → 슬라이드에 '워드 글 상자' 글이 들어감(도형 또는 글 상자 · 그림 한 장 아님)", any("워드글상자" in sq(str(e.get("text") or "")) for e in d["els"]), [(e.get("type"), e.get("text")) for e in d["els"]])
+        info("Word 글 + 그림 → 슬라이드 (F12 판정)", f"형식 {r['clip']} · 호출 {[(c['k'], (c['res'] or {}).get('ok')) for c in r['calls']]} · 요소 {[(e.get('type'), el_texts(e)[:2]) for e in d['els']]} · 알림 '{d['toast'][:100]}'")
+        check("Word 글 + 그림 → 슬라이드에 글이 들어감(그림 한 장만이 아님 - F12 판정)", any("그림앞글" in sq(" ".join(el_texts(e))) for e in d["els"]), [(e.get("type"), el_texts(e)) for e in d["els"]])
 
         # ---- W5 준 파일(열려 있는 문서) 통째로 → 페이지 → Word 왕복
         if not a.docx:
