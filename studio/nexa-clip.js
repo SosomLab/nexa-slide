@@ -520,7 +520,16 @@
   // 낮춰 붙일 때의 까닭 알림(F10 · F11) - 화면이 onNotice(toast)로 알림 함수를 준다. once 면 그 열쇠는 이 창에서 한 번만(새로 고치면 다시)
   let sayFn = null; const said = new Set();
   function onNotice(fn) { sayFn = typeof fn === "function" ? fn : null; }
-  function notice(k, msg, once) { if (!sayFn || (once !== false && said.has(k))) return false; said.add(k); try { sayFn(msg, 5000); } catch (e) { /* 알림 실패는 무시 */ } return true; }
+  // 한 번뿐인 까닭 알림(once)은 NOTICE_MS 뒤에 띄운다 - 대체 길의 결과 알림('그림 1개를 … 넣었습니다')이 먼저 보이고 그 뒤 까닭이 덮게(바로 띄우면 결과 알림에 덮여 안 보인다 · PG-173).
+  // 매번 뜨는 짧은 알림(once === false - 시간 넘김)은 그 자리에서 바로
+  const NOTICE_MS = 1200;
+  function notice(k, msg, once) {
+    if (!sayFn || (once !== false && said.has(k))) return false;
+    said.add(k);
+    const fn = sayFn, say = () => { try { fn(msg, 5000); } catch (e) { /* 알림 실패는 무시 */ } };
+    if (once === false || !root.setTimeout) say(); else root.setTimeout(say, root.__nxNoticeMs != null ? +root.__nxNoticeMs : NOTICE_MS);  // __nxNoticeMs = 시험 갈고리
+    return true;
+  }
   const NOTE = {
     pptIn: "PowerPoint 고유 형식은 서버 PC 에서 편집할 때만 읽힙니다 - 이 기기에서는 PowerPoint 도형 · 표가 그림(또는 글)으로 붙습니다",
     pptOut: "PowerPoint 고유 형식은 서버 PC 에서 복사할 때만 실립니다 - 이 기기에서 복사한 것은 PowerPoint 에 그림 · HTML 로 붙습니다",
