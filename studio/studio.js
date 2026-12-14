@@ -2337,6 +2337,8 @@
       set: (bs) => { st.undo.push(st.blocks); st.redo = []; st.blocks = bs.length ? bs : [blank()]; setTimeout(() => ed.dispatchEvent(new Event("nt-change")), 0); },
       undo: () => { if (st.undo.length) { st.redo.push(st.blocks); st.blocks = st.undo.pop(); st.ed.refresh(); } },
       redo: () => { if (st.redo.length) { st.undo.push(st.blocks); st.blocks = st.redo.pop(); st.ed.refresh(); } },
+      // 고른 글 복사 - 서식(기울임 · 굵게 · 밑줄 · 색 …)을 HTML 로 · 표기를 막은 폭 없는 글자는 빼고(PG-175 - 전에는 브라우저 기본 복사). 색 토큰은 #hex 로
+      richCopy: (part) => (window.NexaClip && NexaClip.slideCopy ? NexaClip.slideCopy(part, (v) => { if (typeof v !== "string") return null; if (/^#[0-9a-f]{6}/i.test(v)) return v.slice(0, 7).toUpperCase(); const c = Render.color(v, "?"); return /^#[0-9a-f]{6}$/i.test(String(c)) ? String(c).toUpperCase() : null; }) : null),
     });
     /** 지금 글 → {text: 표기 글, lossy: 표기로 못 적어 빠진 서식이 있다} */
     st.text = () => {
@@ -2967,18 +2969,33 @@
       const CL = window.NexaClip || null;
       if (CL && CL.asText(true)) { if (plain.trim()) { e.preventDefault(); addTextEl(plain); } return; }
       const html = dt.getData("text/html") || "";
-      // 표와 글이 섞인 HTML(Word · 웹 · 페이지 본문 범위) - 글은 글 상자 · 표는 표 객체로 차례대로(F2). 표 하나뿐이면 아래 표 길(전과 같다)
-      // 페이지 본문 범위의 그림(data-nexa-page)은 그림 요소로(F4) - 그림이 섞였으면 이 길(그림만이어도)
-      const parts = CL && CL.htmlParts ? CL.htmlParts(html, { pics: true }) : null;
-      if (parts && parts.parts.some((p) => p.kind === "image")) { e.preventDefault(); pasteHtmlParts(parts); return; }
-      if (parts && parts.parts.length > 1 && parts.parts.some((p) => p.kind === "table")) { e.preventDefault(); addHtmlParts(parts); return; }
-      const tb = CL ? CL.htmlTable(html) : null;
-      if (tb && (tb.rows.length > 1 || tb.rows[0].length > 1)) { e.preventDefault(); addTableObj(tb); return; }  // PowerPoint · Excel · 웹의 표 → 표 객체(칸 서식 · 열 너비 · 병합까지). 한 칸짜리(Excel 한 셀 · 웹의 배치용 표)는 표가 아니라 글로
-      const plainPaste = () => { if (files.length && !(CL && CL.textOverPic && CL.textOverPic({ html, plain }))) addImageFiles(files, null); else if (plain.trim()) addRichText(html, plain); };  // Excel 칸 · 한 칸 표 = 그림보다 글(F12) · 서식 있는 글 = 슬라이드 글 표기로(F8 - 없으면 전과 같은 글 상자)
-      // PowerPoint 도형(이 PC 클립보드의 고유 형식)이면 요소로 · 아니면 아래와 같게. 물을지는 세 화면 공용 판정(NexaClip.pptAsk - Word · Excel 의 보통 글 · 표는 묻지 않는다 · F3)
-      const png = files.find((f) => f.type === "image/png") || null;
-      if (CL && CL.pptAsk && CL.pptAsk({ html, plain, png }) && pptPaste(png, plain, plainPaste, html)) { e.preventDefault(); return; }
-      if (files.length || plain.trim()) { e.preventDefault(); plainPaste(); }
+      // 아래 길 - pd = 받았다(기본 동작 막기). Word 그림(file:// 주소)을 서버에서 받아 본 뒤에 다시 탈 수 있게 함수로(그때는 이미 막았다)
+      const route = (pd) => {
+        // 표와 글이 섞인 HTML(Word · 웹 · 페이지 본문 범위) - 글은 글 상자 · 표는 표 객체로 차례대로(F2). 표 하나뿐이면 아래 표 길(전과 같다)
+        // 페이지 본문 범위의 그림(data-nexa-page)은 그림 요소로(F4) - 그림이 섞였으면 이 길(그림만이어도)
+        const parts = CL && CL.htmlParts ? CL.htmlParts(html, { pics: true }) : null;
+        if (parts && parts.parts.some((p) => p.kind === "image")) { pd(); pasteHtmlParts(parts); return; }
+        if (parts && parts.parts.length > 1 && parts.parts.some((p) => p.kind === "table")) { pd(); addHtmlParts(parts); return; }
+        const tb = CL ? CL.htmlTable(html) : null;
+        if (tb && (tb.rows.length > 1 || tb.rows[0].length > 1)) { pd(); addTableObj(tb); return; }  // PowerPoint · Excel · 웹의 표 → 표 객체(칸 서식 · 열 너비 · 병합까지). 한 칸짜리(Excel 한 셀 · 웹의 배치용 표)는 표가 아니라 글로
+        const plainPaste = () => { if (files.length && !(CL && CL.textOverPic && CL.textOverPic({ html, plain }))) addImageFiles(files, null); else if (plain.trim()) addRichText(html, plain); };  // Excel 칸 · 한 칸 표 = 그림보다 글(F12) · 서식 있는 글 = 슬라이드 글 표기로(F8 - 없으면 전과 같은 글 상자)
+        // PowerPoint 도형(이 PC 클립보드의 고유 형식)이면 요소로 · 아니면 아래와 같게. 물을지는 세 화면 공용 판정(NexaClip.pptAsk - Word · Excel 의 보통 글 · 표는 묻지 않는다 · F3)
+        const png = files.find((f) => f.type === "image/png") || null;
+        if (CL && CL.pptAsk && CL.pptAsk({ html, plain, png }) && pptPaste(png, plain, plainPaste, html)) { pd(); return; }
+        if (files.length || plain.trim()) { pd(); plainPaste(); }
+      };
+      // Word 의 글 + 그림 - 그림은 HTML 에 이 PC 임시 파일 주소(file://)로 온다. 서버가 읽어 이 작업 공간에 두면(NexaClip.clipFiles - 페이지와 같은 공용 길 · 서버 PC 에서만)
+      // 글 상자 · 표 · 그림 요소로 차례대로(F18 - 전에는 그림 또는 글 한쪽만). 못 받으면(다른 기기) 전과 같은 길
+      const fsrc = CL && CL.fileSrcs && CL.clipFiles && plain.trim().length >= 4 && CL.appOf(html) !== "excel" ? CL.fileSrcs(html) : [];  // Excel 범위(표 · 칸 그림)는 전과 같은 표 길
+      if (fsrc.length && S.id) {
+        e.preventDefault();
+        CL.clipFiles({ api, deck: S.id, plain, urls: fsrc }).then((map) => {
+          const p2 = Object.keys(map).length ? CL.htmlParts(html, { pics: true, files: map }) : null;
+          if (p2 && p2.parts.some((p) => p.kind === "image")) pasteHtmlParts(p2); else route(() => {});
+        }, () => route(() => {}));
+        return;
+      }
+      route(() => e.preventDefault());
     });
   }
   // ---- 삽입 패널: 한 단에 검색 + 묶음별 타일(하위 메뉴 없음). 글자를 치면 바로 걸러지고 Enter 는 첫 타일. Canva·Figma 의 '요소' 패널 꼴

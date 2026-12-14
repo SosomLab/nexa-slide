@@ -1357,16 +1357,7 @@
     (async () => {
       const srcs = NexaRich.imageSrcs(r.blocks), map = {};
       const files = srcs.filter((s) => /^file:/i.test(s));
-      if (files.length) {
-        const norm = plain.replace(/\r\n?/g, "\n").replace(/\n+$/, "");
-        if (norm.trim().length >= 4 && window.crypto && crypto.subtle) {
-          try {
-            const h = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(norm)))).map((x) => x.toString(16).padStart(2, "0")).join("");
-            const res = await api("POST", "/api/clip-file", { deck: S.id, text: h, urls: files.slice(0, 60) });
-            if (res.ok && res.data && res.data.srcs) Object.assign(map, res.data.srcs);
-          } catch (e) { /* 그림 없이 붙인다 */ }
-        }
-      }
+      if (files.length && NexaClip.clipFiles) Object.assign(map, await NexaClip.clipFiles({ api, deck: S.id, plain, urls: files }));  // Word 그림 = 세 화면 공용 길(F18 - 슬라이드 · 시트도 같은 함수)
       for (const s of srcs.filter((x) => /^data:image\/(png|jpeg|gif);base64,/i.test(x)).slice(0, 30)) {
         try { const b = await (await fetch(s)).blob(), up = await NexaImage.upload(api, new File([b], "clip." + (b.type.split("/")[1] || "png").replace("jpeg", "jpg"), { type: b.type })); if (up.ok) map[s] = up.src; } catch (e) { /* 뺀다 */ }
       }

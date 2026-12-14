@@ -193,9 +193,40 @@ t("배율 - 넘치면 줄이고 키우지는 않음", C.fit(list, 260, 1000) ===
       && same(C.picPlan("assets/images/a.png", "http://h/w/ws2", H), { url: "http://h/w/ws2/assets/images/a.png" }) && same(C.picPlan("http://h/w/ws1/assets/x.png", H, H), { src: "assets/x.png" })
       && same(C.picPlan("/w/ws1/assets/x.png", H, H), { src: "assets/x.png" }) && same(C.picPlan("/w/ws2/assets/x.png", "http://h/w/ws2", H), { url: "http://h/w/ws2/assets/x.png" })
       && same(C.picPlan("https://e.com/p.png", H, H), { url: "https://e.com/p.png" }) && same(C.picPlan("data:image/png;base64,AA", H, H), { url: "data:image/png;base64,AA" }) && C.picPlan("file:///C:/x.png", H, H) === null && C.picPlan("", H, H) === null);
+    // F18: Word 그림(file:// 임시 파일) - 주소 모으기(fileSrcs) · 서버가 준 경로로 그림 조각(htmlParts { files }) · 받기(clipFiles - 글 해시 · 4글자 · 60개)
+    const WP = '<html><head><meta name=ProgId content=Word.Document></head><body><p class=MsoNormal>글 첫 줄</p><p class=MsoNormal><img src="file:///C:/T/msohtmlclip1/01/clip_image001.png" width=96 height=48>그림 뒤</p><p>웹 <img src="https://e.com/w.png"></p></body></html>';
+    const fs1 = C.fileSrcs(WP);
+    t("F18 fileSrcs - file: 그림만 · 같은 것은 한 번 · 없으면 빈 목록", same(fs1, ["file:///C:/T/msohtmlclip1/01/clip_image001.png"]) && same(C.fileSrcs("<p>x</p>"), []) && same(C.fileSrcs(""), []), fs1);
+    const rf = C.htmlParts(WP, { pics: true, files: { [fs1[0]]: "assets/images/w-1.png" } }), kf = rf ? rf.parts.map((p) => p.kind).join() : "";
+    t("F18 htmlParts files - 받은 Word 그림 = 그림 조각(이 작업 공간 경로 · 그 문단 글 뒤) · 받지 못한 웹 그림 = 개수", kf === "text,image,text" && rf.parts[1].src === "assets/images/w-1.png" && rf.parts[0].text === "글 첫 줄\n그림 뒤" && rf.parts[2].text === "웹" && rf.images === 1, rf);
+    t("F18 htmlParts - files 가 비었거나 없으면 전과 같다(표 없는 Word HTML = null)", C.htmlParts(WP, { pics: true }) === null && C.htmlParts(WP, { pics: true, files: {} }) === null, C.htmlParts(WP, { pics: true, files: {} }));
   }
   FAKE_DP = global.DOMParser;
   delete global.DOMParser;
+}
+/** F18 clipFiles(가짜 api) · PG-175 slideCopy */
+function gaps5() {
+  const calls = [];
+  const api = async (m, url, body) => { calls.push({ m, url, body }); return { ok: true, data: { srcs: { [body.urls[0]]: "assets/images/w-1.png", "file:///other.png": "assets/x.png" } } }; };
+  const U = ["file:///C:/a.png", "file:///C:/a.png", "https://e.com/x.png", "file:///C:/b.png"];
+  return C.clipFiles({ api, deck: "d1", plain: "가나다라\r\n", urls: U }).then(async (map) => {
+    const want = require("crypto").createHash("sha256").update("가나다라").digest("hex");
+    t("F18 clipFiles - /api/clip-file · 글 해시(\\r\\n → \\n · 끝 줄바꿈 뗌) · file: 만 · 같은 것 한 번 · 보낸 주소의 답만", calls.length === 1 && calls[0].url === "/api/clip-file" && calls[0].body.text === want && JSON.stringify(calls[0].body.urls) === JSON.stringify(["file:///C:/a.png", "file:///C:/b.png"]) && JSON.stringify(map) === JSON.stringify({ "file:///C:/a.png": "assets/images/w-1.png" }), [calls, map]);
+    calls.length = 0;
+    const m2 = await C.clipFiles({ api, deck: "d1", plain: "가나", urls: U }), m3 = await C.clipFiles({ api, deck: "d1", plain: "가나다라", urls: ["https://e.com/x.png"] });
+    const m4 = await C.clipFiles({ api: async () => { throw new Error("x"); }, deck: "d1", plain: "가나다라", urls: U }), m5 = await C.clipFiles({ api: async () => ({ ok: true, data: { ok: false, reason: "nomatch" } }), deck: "d1", plain: "가나다라", urls: U });
+    t("F18 clipFiles - 글 4글자 미만 · file: 없음 = 묻지 않음 · 실패 · nomatch = 빈 객체", calls.length === 0 && [m2, m3, m4, m5].every((m) => JSON.stringify(m) === "{}"), [m2, m3, m4, m5]);
+    // PG-175: 슬라이드 글 편집 중 고른 글 → HTML · 글(기울임 · 굵게 · 색 · 폭 없는 글자 빼기)
+    const part = [{ id: "l1", type: "p", runs: [{ t: "\u200b" }, { t: "기울임", i: true }, { t: "\u200b 보통 " }, { t: "굵게", b: true, c: "primary" }, { t: " a*\u200ab" }] }, { id: "l2", type: "p", runs: [{ t: "둘째", u: true, link: "#3", font: "title" }] }];
+    const r = C.slideCopy(part, (v) => (v === "primary" ? "#1f4e79" : null)), ownM = /data-nexa-page="([^"]*)"/.exec(r ? r.html : ""), bl = ownM ? JSON.parse(decodeURIComponent(ownM[1])) : [];
+    const runs = bl.flatMap((b) => b.runs), by = (x) => runs.find((q) => q.t === x) || {};
+    t("PG-175 slideCopy - 글 = 폭 없는 글자 · 별 막음 없음 · 줄 = 문단", !!r && r.plain === "기울임 보통 굵게 a*b\n둘째" && !/[\u200a\u200b]/.test(r.html), r && r.plain);
+    t("PG-175 slideCopy - HTML = 기울임(font-style · <i>) · 굵게 · 색 토큰 → #hex · 슬라이드 번호 링크 · 글꼴 역할은 뺌", !!r && /italic|<i>|<em>/.test(r.html) && by("기울임").i === true && by("굵게").b === true && by("굵게").c === "#1F4E79" && by("둘째").u === true && !("link" in by("둘째")) && !("font" in by("둘째")), runs);
+    t("PG-175 slideCopy - 받는 쪽(nexa-rich fromHtml) 이 기울임을 읽음", (() => { const fr = global.NexaRich.fromHtml(r.html, {}); return fr.blocks.flatMap((b) => b.runs || []).some((q) => q.t === "기울임" && q.i); })());
+    const plainHtml = '<p><span style="font-style:italic">기울임</span> 보통</p>', fr2 = global.NexaRich.fromHtml(plainHtml, {});
+    t("PG-175 받는 쪽 - 밖의 HTML 의 font-style:italic 도 읽음(nexa-rich)", fr2.blocks.flatMap((b) => b.runs || []).some((q) => q.t === "기울임" && q.i), fr2.blocks);
+    t("PG-175 slideCopy - 글이 없으면 null", C.slideCopy([{ type: "p", runs: [{ t: "\u200b" }] }]) === null && C.slideCopy(null) === null);
+  });
 }
 var FACE_XL, FAKE_DP;  // var(초기값 없음) - 위 블록에서 먼저 채운다
 /** 골라 붙여넣기(special)의 '원본 글꼴 유지' 항목 - 가짜 클립보드 · 가짜 고르기 창. 화면이 face 를 켜고 · 표에 글꼴 이름이 있을 때만 항목 face · 고르면 tableFace 를 넘긴다 */
@@ -360,7 +391,7 @@ function f5f6() {
     });
   });
 }
-C.localize(list, { ws: "/w/ws1-abc" }, null).then((r) => { t("같은 작업 공간 = 그림 그대로", r.list === list && r.lost === 0); return faceSpecial(); }).then(f5f6).then(part2);
+C.localize(list, { ws: "/w/ws1-abc" }, null).then((r) => { t("같은 작업 공간 = 그림 그대로", r.list === list && r.lost === 0); return faceSpecial(); }).then(f5f6).then(gaps5).then(part2);
 
 function part2() {
   // 가짜 문서로 공용 배선(nexa-objects.js attach)의 복사 → 붙여넣기 흐름을 돌려 본다: 같은 화면 · 다른 화면(슬라이드 → 페이지) · Ctrl+Shift+V · 옛 표식 · 입력칸
