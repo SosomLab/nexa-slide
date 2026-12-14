@@ -2064,6 +2064,28 @@
       S.sel = target; S.cur = { r: target.r1, c: target.c1 }; S.anchor = { ...S.cur };
     });
   }
+  /** 표와 문단이 섞인 HTML 조각(NexaClip.htmlParts) → 지금 칸부터 위에서 아래로(PG-179) - 문단 = 한 행 한 칸(첫 열) · 표 = 표 하나만 붙일 때와 같은 pasteHtml · 실행 취소 한 번.
+   *  놓는 차례는 공용 순수 함수(NexaClip.sheetParts) · 표 행 수 = 이 시트의 표 읽기(parseHtmlTable) 결과 */
+  function pasteHtmlParts(parts) {
+    const grids = new Map();
+    for (const p of parts) if (p.kind === "table") { const g = p.html ? parseHtmlTable(p.html) : null; if (g && g.length && g[0].length) grids.set(p, g); }
+    const plan = NexaClip.sheetParts(parts.filter((p) => p.kind !== "table" || grids.has(p)), (p) => grids.get(p).length);
+    if (!plan.length) return;
+    const sh = sheet(), t0 = { r: S.sel.r1, c: S.sel.c1 }; let r2 = t0.r, c2 = t0.c;
+    mutate(() => {
+      for (const it of plan) {
+        if (it.kind === "table") { pasteHtml(grids.get(it.part), null, { r: t0.r + it.r, c: t0.c }, true); r2 = Math.max(r2, S.sel.r2); c2 = Math.max(c2, S.sel.c2); continue; }
+        const k = key(t0.r + it.r, t0.c);
+        setInput(sh, k, it.text);
+        const o = { ...cellObj(sh, k) };
+        for (const kk of ["b", "i", "u", "strike", "color"]) delete o[kk];
+        putCell(sh, k, { ...o, ...it.style });
+        r2 = Math.max(r2, t0.r + it.r);
+      }
+      growSize(sh, r2, c2);
+      S.sel = { r1: t0.r, c1: t0.c, r2, c2 }; S.cur = { ...t0 }; S.anchor = { ...t0 };
+    });
+  }
   const parseTsv = NexaTable.parseTsv;  // 탭 구분 글 → 격자 - 공용(nexa-table.js · 페이지와 같은 규칙)
   /** 잘라 붙이기(같은 탭 안 - F7)의 수식 참조 - 잘라낸 범위 g 를 가리키던 참조(모든 탭의 수식 · 이름 정의 · 옮긴 칸 자신의 수식 포함)를 dr · dc 만큼 따라가게(Excel 과 같다).
    *  옮긴 칸의 다른 참조는 그대로(복사와 달리 상대 이동 없음). 범위 참조는 범위 전체가 g 안일 때만(NexaTable.cutRefs). mutate 안에서 부른다(실행 취소 한 번) */
@@ -2740,6 +2762,11 @@
           NexaClip.xlFormulas({ base: BASE, deck: S.id, plain: t }).then((fx) => pasteHtml(grid, fx, at), () => pasteHtml(grid, null, at));
           return;
         }
+        // Word · 웹의 표 + 표 밖 문단(PG-179 - 전에는 첫 표만 들어가고 문단은 알림 없이 사라졌다) - 슬라이드 F2 와 같은 공용 조각(NexaClip.htmlParts)으로 위에서 아래로.
+        // Excel(엑셀 꼴 표) · 이 앱 복사(data-nexa-clip)는 타지 않는다 · 표 하나뿐이고 앞뒤 글이 없으면 전과 같은 pasteHtml
+        const own = grid.excel || /content=["']?Excel\.Sheet/i.test(html) || /data-nexa-clip=/.test(html);
+        const hp = !own && window.NexaClip && NexaClip.htmlParts && NexaClip.sheetParts ? NexaClip.htmlParts(html) : null;
+        if (hp && hp.parts.length > 1 && hp.parts.some((p) => p.kind === "table")) { pasteHtmlParts(hp.parts); wordPics(t); return; }
         pasteHtml(grid); return;
       }
       // 글 있는 PowerPoint 도형(그림 + 글) - 슬라이드와 같은 공용 판정(NexaClip.pptAsk)이면 먼저 도형 길로 · 아니면(안 되면) 글로(F3 - 전에는 그림 + 글이면 늘 칸 글)
@@ -2747,13 +2774,16 @@
       if (!mine && t && window.NexaClip && NexaClip.pptAsk && NexaClip.pptAsk({ html: e.clipboardData.getData("text/html"), plain: t, png })
         && NexaClip.pptPaste({ base: BASE, deck: S.id, png, plain: t, html: e.clipboardData.getData("text/html"), done: pastePpt, fallback: () => pasteText(t) })) return;
       // Word 의 글 + 그림 - 글은 칸에 · 그림(HTML 의 이 PC 임시 파일 주소)은 서버가 읽어 이 작업 공간에 두면 지금 칸에 떠 있는 그림으로(F18 - 공용 NexaClip.clipFiles · 페이지 · 슬라이드와 같은 길)
-      const fsrc = !mine && t && t.trim().length >= 4 && window.NexaClip && NexaClip.fileSrcs && NexaClip.clipFiles ? NexaClip.fileSrcs(e.clipboardData.getData("text/html")) : [];
       if (t) pasteText(t);
-      if (fsrc.length) NexaClip.clipFiles({ api, deck: S.id, plain: t, urls: fsrc }).then((map) => {
-        const srcs = fsrc.map((u) => map[u]).filter(Boolean), lost = fsrc.length - srcs.length;
-        if (srcs.length) insertImageSrcs(srcs);
-        if (lost) toast(`그림 ${lost}개는 가져오지 못했습니다(다른 기기의 클립보드 · 지원하지 않는 형식) - 그림만 따로 복사해 붙이세요`, 5000);
-      }, () => {});
+      if (!mine) wordPics(t);
+      function wordPics(t2) {  // PG-179 의 표 + 문단 길도 같은 그림 처리
+        const fsrc = t2 && t2.trim().length >= 4 && window.NexaClip && NexaClip.fileSrcs && NexaClip.clipFiles ? NexaClip.fileSrcs(e.clipboardData.getData("text/html")) : [];
+        if (fsrc.length) NexaClip.clipFiles({ api, deck: S.id, plain: t2, urls: fsrc }).then((map) => {
+          const srcs = fsrc.map((u) => map[u]).filter(Boolean), lost = fsrc.length - srcs.length;
+          if (srcs.length) insertImageSrcs(srcs);
+          if (lost) toast(`그림 ${lost}개는 가져오지 못했습니다(다른 기기의 클립보드 · 지원하지 않는 형식) - 그림만 따로 복사해 붙이세요`, 5000);
+        }, () => {});
+      }
     });
     W.addEventListener("dragover", (e) => { if ([...(e.dataTransfer.items || [])].some((i) => i.kind === "file")) e.preventDefault(); });
     W.addEventListener("drop", (e) => { const fs2 = [...(e.dataTransfer.files || [])]; if (!fs2.some((f) => /^image\//.test(f.type))) return; e.preventDefault(); const td = document.elementFromPoint(e.clientX, e.clientY); const c = td && td.closest("td[data-r]"); if (c) selectCell(+c.dataset.r, +c.dataset.c); insertImages(fs2); });

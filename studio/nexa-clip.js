@@ -465,12 +465,44 @@
       if (b.type !== "table") { buf.push(b); continue; }
       const src = raw.length === tbs.length ? css + raw[k] : R.toHtml([b]); k++;
       let tb = null; try { tb = htmlTable(src, opt); } catch (e) { tb = null; }
-      if (tb && tb.rows.length && (tb.rows.length > 1 || tb.rows[0].length > 1)) { flush(); parts.push({ kind: "table", tb }); }
+      // html = 읽은 표 글(<style> 포함) - 시트가 자기 표 읽기(parseHtmlTable)로 다시 읽는다(PG-179 - 표 하나만 붙일 때와 같은 결과)
+      if (tb && tb.rows.length && (tb.rows.length > 1 || tb.rows[0].length > 1)) { flush(); parts.push({ kind: "table", tb, html: src }); }
       else buf.push(b);  // 한 칸짜리 · 못 읽은 표 = 글
     }
     flush();
     const base = /data-nexa-base="([^"]*)"/.exec(String(html));
     return parts.length ? { parts, images, ...(base ? { base: base[1].replace(/&amp;/g, "&").replace(/&quot;/g, "\"") } : {}) } : null;
+  }
+  /** htmlParts 조각 → 시트에 위에서 아래로 놓을 차례(PG-179 - Word 문단 + 표 → 시트에서 표 밖 문단이 사라졌다) · 순수 함수.
+   *  글 조각 = 문단 하나가 한 행 한 칸(첫 열 · 문단 안 줄바꿈은 칸 안 줄바꿈 · 앞뒤 빈 문단은 뺀다) · 서식은 문단 통째일 때의 굵게 · 기울임 · 밑줄 · 취소선 · 글자색만(시트 표 읽기가 칸에 주는 수준).
+   *  표 조각 = 그 아래 행부터 hOf(조각) 행(시트의 parseHtmlTable 행 수 · 없으면 tb 행 수) · 표 사이 빈 행 없음(Word 문서 순서 그대로).
+   *  → [{ kind: "cell", r, text, style } | { kind: "table", r, part }] (r = 붙일 자리에서 몇 행 아래) */
+  function sheetParts(parts, hOf) {
+    const R = root.NexaRich, out = []; let r = 0;
+    const styleOf = (b) => {
+      const runs = (b.runs || []).filter((x) => !x.img && String(x.t || "").trim()), all = (k) => runs.length > 0 && runs.every((x) => !!x[k]), st = {};
+      if (all("b")) st.b = true; if (all("i")) st.i = true; if (all("u")) st.u = true; if (all("s")) st.strike = true;
+      const c = runs.length && typeof runs[0].c === "string" ? runs[0].c.toUpperCase() : "";
+      if (/^#[0-9A-F]{6}$/.test(c) && c !== "#000000" && runs.every((x) => typeof x.c === "string" && x.c.toUpperCase() === c)) st.color = c;
+      return st;
+    };
+    for (const p of parts || []) {
+      if (!p) continue;
+      if (p.kind === "table") { const h = Math.max(1, Math.round(+(hOf ? hOf(p) : 0)) || (p.tb && p.tb.rows ? p.tb.rows.length : 1)); out.push({ kind: "table", r, part: p }); r += h; continue; }
+      if (p.kind !== "text") continue;
+      const cells = [];
+      if (R && Array.isArray(p.blocks) && p.blocks.length) {
+        for (const b of p.blocks) {
+          const t = R.toPlain([b]).replace(/\r\n?/g, "\n");
+          if (b.type === "p") cells.push({ text: t.replace(/\s+$/, ""), style: styleOf(b) });
+          else for (const line of t.split("\n")) cells.push({ text: line.replace(/\s+$/, ""), style: {} });
+        }
+      } else for (const line of String(p.text || "").split("\n")) cells.push({ text: line.replace(/\s+$/, ""), style: {} });
+      while (cells.length && !cells[0].text.trim()) cells.shift();
+      while (cells.length && !cells[cells.length - 1].text.trim()) cells.pop();
+      for (const c of cells) out.push({ kind: "cell", r: r++, text: c.text, style: c.style });
+    }
+    return out;
   }
   /** HTML 의 그림 가운데 이 PC 파일 주소(file:// - Word 가 그림을 임시 파일 주소로 적는다)인 것 → [주소](같은 것은 한 번 · F18). 주소는 NexaRich.fromHtml 이 읽은 그대로(htmlParts · mapImages 의 열쇠와 같다) */
   function fileSrcs(html) {
@@ -1059,5 +1091,5 @@
   }
   /** 셀 · 칸 범위 복사의 HTML 에 표식을 넣는다(서버가 이 PC 의 복사인지 보는 표식 - 개체 복사의 data-nexa-clip 과 같다) → { html, id } */
   function markHtml(html) { const id = newId(); return { id, html: /<table/i.test(html) ? html.replace(/<table/i, `<table data-nexa-clip="${id}"`) : `<div data-nexa-clip="${id}"></div>` + html }; }
-  root.NexaClip = { slideRich, slideCopy, fileSrcs, clipFiles, bigNote, fetchPic, moveIn, grpXf, xfPt, xfBox, rotNorm, slideEls, tableObj, portableOf, unmark, nativeSend, pptPaste, pptAsk, onNotice, notice, bump, baseUrl, appOf, textOverPic, htmlParts, htmlTables, picPlan, picPng, markEsc, slideText, htmlSlideText, richTable, markHtml, r1c1ToA1, xlFormulas, a1ToR1C1, xlsXml, xlsSend, xlsFontKeeps, xlHtmlFormula, KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, nativeOn, draw, cropPng, wrap, writeWithPng, asText, htmlGrid, htmlTable, faceOf, faceMost, tsvGrid, readAll, choose, special, idOf, clean, cssColor, cssPx, cssDecl, tableHtml, famCss };
+  root.NexaClip = { slideRich, slideCopy, fileSrcs, clipFiles, bigNote, fetchPic, moveIn, grpXf, xfPt, xfBox, rotNorm, slideEls, tableObj, portableOf, unmark, nativeSend, pptPaste, pptAsk, onNotice, notice, bump, baseUrl, appOf, textOverPic, htmlParts, sheetParts, htmlTables, picPlan, picPng, markEsc, slideText, htmlSlideText, richTable, markHtml, r1c1ToA1, xlFormulas, a1ToR1C1, xlsXml, xlsSend, xlsFontKeeps, xlHtmlFormula, KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, nativeOn, draw, cropPng, wrap, writeWithPng, asText, htmlGrid, htmlTable, faceOf, faceMost, tsvGrid, readAll, choose, special, idOf, clean, cssColor, cssPx, cssDecl, tableHtml, famCss };
 })(typeof window !== "undefined" ? window : globalThis);

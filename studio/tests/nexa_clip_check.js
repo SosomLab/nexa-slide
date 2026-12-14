@@ -157,6 +157,19 @@ t("배율 - 넘치면 줄이고 키우지는 않음", C.fit(list, 260, 1000) ===
     t("F2 htmlTables - 맨 바깥 표만(표 안의 표는 그 안에)", (() => { const a = C.htmlTables('<table><tr><td><table><tr><td>안</td></tr></table></td></tr></table><p>x</p><table><tr><td>둘</td></tr></table>'); return a.length === 2 && a[0].includes("안") && a[1].includes("둘"); })());
     const pg = global.NexaRich.toHtml([{ id: "b1", type: "p", runs: [{ t: "페이지 앞 글" }] }, pgT, { id: "b2", type: "p", runs: [{ t: "페이지 뒤 글" }] }], { bodyMm: 160 }), rp = C.htmlParts(pg);
     t("F2 htmlParts - 페이지 본문 범위(data-nexa-page 블록) = 글 · 표 · 글 · 표는 병합째", !!rp && rp.parts.map((p) => p.kind).join() === "text,table,text" && rp.parts[0].text === "페이지 앞 글" && rp.parts[1].tb.rows[0][1].cs === 2, rp && rp.parts);
+    // PG-179: Word 문단 + 표 → 시트에 놓는 차례(sheetParts) - 문단 = 한 행 한 칸 · 표는 그 아래 행부터 · 표 사이 빈 행 없음 · 표 조각엔 다시 읽을 html
+    {
+      const WM = '<html><head><meta name=ProgId content=Word.Document></head><body><p class=MsoNormal>머리 문단입니다</p><p class=MsoNormal><b>굵은 문단</b></p>'
+        + '<table border=1><tr><td>항목</td><td>값</td></tr><tr><td>사과</td><td>3</td></tr></table><p class=MsoNormal>사이</p>'
+        + '<table border=1><tr><td>가</td><td>나</td></tr><tr><td>1</td><td>2</td></tr><tr><td>3</td><td>4</td></tr></table><table border=1><tr><td>x</td><td>y</td></tr><tr><td>5</td><td>6</td></tr></table><p class=MsoNormal>꼬리 문단</p></body></html>';
+      const hp = C.htmlParts(WM), plan = hp ? C.sheetParts(hp.parts, (p) => p.tb.rows.length) : [];
+      const desc = plan.map((x) => (x.kind === "table" ? `T${x.r}:${x.part.tb.rows.length}` : `${x.r}:${x.text}${x.style.b ? "*" : ""}`)).join("|");
+      t("PG-179 sheetParts - 차례 = 머리 · 굵은 문단(굵게) · 표(2행) · 사이 · 표(3행) · 표(2행 · 빈 행 없음) · 꼬리", desc === "0:머리 문단입니다|1:굵은 문단*|T2:2|4:사이|T5:3|T8:2|10:꼬리 문단", desc);
+      t("PG-179 htmlParts - 표 조각에 다시 읽을 html(표 글)", !!hp && hp.parts.filter((p) => p.kind === "table").every((p) => /^[\s\S]*<table[\s\S]*<\/table>$/i.test(p.html)), hp && hp.parts);
+      t("PG-179 sheetParts - 표 하나뿐 = 표 하나(r 0) · 빈 조각 · 앞뒤 빈 문단은 뺌", same(C.sheetParts(C.htmlParts('<table><tr><td>가</td><td>나</td></tr></table>').parts, () => 1).map((x) => [x.kind, x.r]), [["table", 0]])
+        && same(C.sheetParts([{ kind: "text", text: "\n가\n\n나\n" }]).map((x) => x.text), ["가", "", "나"]) && C.sheetParts(null).length === 0);
+      t("PG-179 sheetParts - hOf 가 없거나 0 이면 tb 행 수", same(C.sheetParts([{ kind: "table", tb: { rows: [[1], [2], [3]] } }, { kind: "text", text: "끝" }], () => 0).map((x) => x.r), [0, 3]));
+    }
     // F8: 서식 있는 글 → 슬라이드 글 표기(slideText · htmlSlideText) - 서식이 없으면 전과 같은 글(회귀 없음)
     const ZW = "\u200b";
     t("F8 htmlSlideText - 서식 없는 HTML(Word 보통 문단 · 웹 p) = null(부르는 쪽은 전처럼 글 상자)", C.htmlSlideText("<p>글만</p>") === null && C.htmlSlideText('<html><head><meta name=ProgId content=Word.Document></head><body><p class=MsoNormal>첫 줄</p><p class=MsoNormal>둘째 줄</p></body></html>') === null && C.htmlSlideText("") === null);
