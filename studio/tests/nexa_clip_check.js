@@ -157,6 +157,42 @@ t("배율 - 넘치면 줄이고 키우지는 않음", C.fit(list, 260, 1000) ===
     t("F2 htmlTables - 맨 바깥 표만(표 안의 표는 그 안에)", (() => { const a = C.htmlTables('<table><tr><td><table><tr><td>안</td></tr></table></td></tr></table><p>x</p><table><tr><td>둘</td></tr></table>'); return a.length === 2 && a[0].includes("안") && a[1].includes("둘"); })());
     const pg = global.NexaRich.toHtml([{ id: "b1", type: "p", runs: [{ t: "페이지 앞 글" }] }, pgT, { id: "b2", type: "p", runs: [{ t: "페이지 뒤 글" }] }], { bodyMm: 160 }), rp = C.htmlParts(pg);
     t("F2 htmlParts - 페이지 본문 범위(data-nexa-page 블록) = 글 · 표 · 글 · 표는 병합째", !!rp && rp.parts.map((p) => p.kind).join() === "text,table,text" && rp.parts[0].text === "페이지 앞 글" && rp.parts[1].tb.rows[0][1].cs === 2, rp && rp.parts);
+    // F8: 서식 있는 글 → 슬라이드 글 표기(slideText · htmlSlideText) - 서식이 없으면 전과 같은 글(회귀 없음)
+    const ZW = "\u200b";
+    t("F8 htmlSlideText - 서식 없는 HTML(Word 보통 문단 · 웹 p) = null(부르는 쪽은 전처럼 글 상자)", C.htmlSlideText("<p>글만</p>") === null && C.htmlSlideText('<html><head><meta name=ProgId content=Word.Document></head><body><p class=MsoNormal>첫 줄</p><p class=MsoNormal>둘째 줄</p></body></html>') === null && C.htmlSlideText("") === null);
+    t("F8 htmlSlideText - 글꼴 · 크기만 다른 글(옮길 표기가 없음) = null", C.htmlSlideText('<p>보통 <span style="font-family:Gulim;font-size:20pt">큰 글</span> 끝</p><p>둘째 문단은 더 길게 써서 가장 많은 크기가 되게 합니다</p>') === null);
+    t("F8 htmlSlideText - Excel HTML = null(칸 길 · F12 그대로)", C.htmlSlideText('<html><head><meta name=ProgId content=Excel.Sheet></head><body><table><tr><td><b>굵게</b></td></tr></table></body></html>') === null);
+    t("F8 htmlSlideText - 여러 칸 표 = null(표 길)", C.htmlSlideText("<table><tr><td><b>가</b></td><td>나</td></tr></table>") === null);
+    const W8 = '<html><head><meta name=ProgId content=Word.Document></head><body><h1>제목 하나</h1><p class=MsoNormal>보통 <b>굵게</b> <i>기울임</i> <u>밑줄</u> <span style="color:#C00000">빨강</span> <span style="background:yellow">형광</span> <s>취소</s> m<sup>2</sup> 끝_</p>'
+      + '<ul><li>가<b>나</b></li><li>다<ul><li>안쪽</li></ul></li></ul><ol><li>하나</li><li>둘</li></ol><p style="text-align:center">가운데 <a href="https://x.com/a">링크</a> a*b <b><i>굵기울</i></b></p></body></html>';
+    const s8 = C.htmlSlideText(W8), L8 = s8 ? s8.text.split("\n") : [];
+    t("F8 줄 안 서식 - 굵게 · 기울임(앞뒤 폭 없는 빈칸) · 밑줄 · 부분 글자색 · 형광 · 취소선 · 위첨자 · 표기 글자 막기(끝_)",
+      !!s8 && s8.rich && L8[1] === `보통 **굵게** ${ZW}*기울임*${ZW} __밑줄__ [[#C00000|빨강]] [[bg:#FFFF00|형광]] ~~취소~~ m^{2} 끝_`, L8);
+    t("F8 제목 문단(섞임) = 그 줄 굵게 · 목록 = 글머리(수준마다 빈칸 4) · 번호", L8[0] === "**제목 하나**" && L8[2] === "• 가**나**" && L8[3] === "• 다" && L8[4] === "    ◦ 안쪽" && L8[5] === "1. 하나" && L8[6] === "2. 둘", L8);
+    t("F8 링크 · 글 속 * 막기 · 굵게+기울임 겹침 · 맞춤이 섞이면 요소 맞춤 없음(버린 것에 적음)", L8[7] === `가운데 [[link:https://x.com/a|링크]] a*\u200ab **${ZW}*굵기울*${ZW}**` && !s8.align && s8.lost.includes("align-mixed"), [L8[7], s8 && s8.lost]);
+    const u8 = C.htmlSlideText('<p style="text-align:center;color:#1F4E79">가 <b>나</b></p><p style="text-align:center"><span style="color:#1F4E79">다</span></p>');
+    t("F8 요소 수준 - 모든 문단 맞춤 · 모든 글자색이 한 값이면 요소 align · color(줄 안 색 표기 없음)", !!u8 && u8.text === "가 **나**\n다" && u8.align === "center" && u8.color === "#1F4E79" && !u8.size, u8);
+    const h8 = C.htmlSlideText("<h2>둘째 제목</h2><h2>또 <i>제목</i></h2>");
+    t("F8 요소 수준 - 모든 문단이 같은 제목 = 요소 굵게 + 크기(h2 = 28px) · 줄에 ** 없음", !!h8 && h8.bold === true && h8.size === 28 && h8.text === `둘째 제목\n또 ${ZW}*제목*${ZW}`, h8);
+    const e8 = C.htmlSlideText("<p><b>a**b</b> [[x|y]] ==z== {page} c<u>_</u></p>");
+    t("F8 글 속 표기 글자는 막는다(rawText 와 같은 규칙) · 표기 글자로 끝나는 밑줄은 닫기 앞에 폭 없는 빈칸", !!e8 && e8.text === `**a*\u200a*\u200ab** [\u200b[x|y]\u200b] =\u200b=z=\u200b= {\u200bpage} c__${"_"}${ZW}__`, e8 && e8.text);
+    t("F8 markEsc = studio.js rawText 와 같은 규칙", (() => { const src = require("fs").readFileSync(require("path").join(__dirname, "..", "studio.js"), "utf8"), l = src.split("\n").find((x) => x.includes("const rawText = (t) =>")); const raw = new Function(l.trim() + " return rawText;")(); return ["a*b", "==x== __u__ _{s} ~~t~~ [[c|d]] ^{e} {page}", "x_y [a] ~b"].every((s) => raw(s) === C.markEsc(s)); })());
+    // htmlParts 의 글 조각에 블록이 실린다 - 섞인 HTML 의 글 상자도 서식째(slideText)
+    const m8 = C.htmlParts('<p><b>굵은 앞 글</b></p><table><tr><td>가</td><td>나</td></tr></table><p>뒤 글</p>'), mt = m8 && m8.parts[0].blocks ? C.slideText(m8.parts[0].blocks) : null, mt2 = m8 && C.slideText(m8.parts[2].blocks);
+    t("F8 htmlParts 글 조각 = 글 + 블록 · 서식 있는 조각 rich · 서식 없는 조각은 text 가 rawText(글)와 같다", !!mt && mt.rich && mt.text === "**굵은 앞 글**" && m8.parts[0].text === "굵은 앞 글" && !!mt2 && mt2.rich === false && mt2.text === C.markEsc(m8.parts[2].text), [mt, mt2]);
+    const r0 = C.htmlParts(W), plainSame = r0.parts.filter((p) => p.kind === "text").every((p) => { const x = C.slideText(p.blocks); return x.rich === false && x.text === C.markEsc(p.text); });
+    t("F8 회귀 - 서식 없는 Word 섞인 HTML(F2 사례)의 글 조각 = 전과 같은 글", plainSame);
+    // F4: 페이지 본문 범위의 그림 → 그림 조각(htmlParts { pics }) · 주소 길(picPlan)
+    const pgI = global.NexaRich.toHtml([{ id: "b1", type: "p", runs: [{ t: "앞 글" }] }, { id: "b2", type: "image", src: "assets/images/a.png", w: 80 }, { id: "b3", type: "p", runs: [{ t: "사이 " }, { t: "￼", img: { src: "assets/images/b.png", w: 40 } }] }, { id: "b4", type: "p", runs: [{ t: "￼", img: { src: "file:///C:/x.png" } }] }], { base: "http://h/w/ws1" });
+    const ri = C.htmlParts(pgI, { pics: true });
+    t("F4 htmlParts pics - 페이지 본문(data-nexa-page) 그림 블록 · 글자처럼 놓인 그림 = 그림 조각(문단 글 뒤) · file: 그림 = 개수 · 복사한 곳 base", !!ri && ri.parts.map((p) => p.kind).join() === "text,image,text,image" && ri.parts[1].src === "assets/images/a.png" && ri.parts[1].w === 80 && ri.parts[2].text === "사이" && ri.parts[3].src === "assets/images/b.png" && ri.images === 1 && ri.base === "http://h/w/ws1", ri);
+    t("F4 htmlParts - pics 없이 · 표 없는 페이지 HTML = null(전과 같다) · Word HTML 의 그림은 pics 여도 개수만", C.htmlParts(pgI) === null && C.htmlParts(W, { pics: true }).parts.every((p) => p.kind !== "image") && C.htmlParts(W, { pics: true }).images === 1);
+    const H = "http://h/w/ws1";
+    t("F4 picPlan - 같은 작업 공간 = 경로 그대로 · 다른 작업 공간 = 받아 올림 · 절대 주소 · data: · file: = null",
+      same(C.picPlan("assets/images/a.png", H, H), { src: "assets/images/a.png" }) && same(C.picPlan("assets/images/a.png", "", H), { src: "assets/images/a.png" })
+      && same(C.picPlan("assets/images/a.png", "http://h/w/ws2", H), { url: "http://h/w/ws2/assets/images/a.png" }) && same(C.picPlan("http://h/w/ws1/assets/x.png", H, H), { src: "assets/x.png" })
+      && same(C.picPlan("/w/ws1/assets/x.png", H, H), { src: "assets/x.png" }) && same(C.picPlan("/w/ws2/assets/x.png", "http://h/w/ws2", H), { url: "http://h/w/ws2/assets/x.png" })
+      && same(C.picPlan("https://e.com/p.png", H, H), { url: "https://e.com/p.png" }) && same(C.picPlan("data:image/png;base64,AA", H, H), { url: "data:image/png;base64,AA" }) && C.picPlan("file:///C:/x.png", H, H) === null && C.picPlan("", H, H) === null);
   }
   FAKE_DP = global.DOMParser;
   delete global.DOMParser;

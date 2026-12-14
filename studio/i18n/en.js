@@ -165,6 +165,7 @@
     "서버가 엔진 worktree 에서 AI 를 턴마다 실행해 승인된 엔진 요청을 처리합니다. 어디까지 할지는 아래 작업 프로필로 고릅니다.": "The server runs the AI one turn at a time in the engine worktree to handle approved engine requests. Choose how far it can go with the work profile below.",
     "고정폭 글꼴": "Monospace font",
     "글로 붙였습니다": "Pasted as text",
+    "서식째 글로 붙였습니다 - 서식 없이 붙이려면 Ctrl+Shift+V": "Pasted as formatted text - Ctrl+Shift+V pastes without formatting",
     "슬라이드에 붙일 수 없는 종류의 개체입니다": "This kind of object cannot be pasted into a slide",
     "슬라이드 아래로 넘쳤습니다": "Overflowed below the slide",
     "다른 화면에서 복사한 개체라 여기에는 붙일 수 없습니다": "This object was copied in another screen and cannot be pasted here",
@@ -687,6 +688,7 @@
   // 표와 글이 섞인 HTML 을 슬라이드에 나눠 붙일 때(F2) - 조각은 " · " 로 나뉘어 따로 번역된다
   en.patterns.push(
     [/^표 (\d+)개와 글 상자 (\d+)개를 차례로 붙였습니다$/, "Pasted $1 table(s) and $2 text box(es) in order"],
+    [/^표 (\d+)개, 글 상자 (\d+)개, 그림 (\d+)개를 차례로 붙였습니다$/, "Pasted $1 table(s), $2 text box(es) and $3 picture(s) in order"],  // 페이지 본문 그림(F4)
     [/^큰 표는 (.+)까지만 넣었습니다$/, (m, a) => `Large tables were cut to ${a.replace(/(\d+)행 × (\d+)열/g, "$1 rows × $2 columns")}`],
     [/^그림 (\d+)개는 넣지 않았습니다\(그림만 따로 복사해 붙이세요\)$/, "Left out $1 picture(s) (copy the pictures separately and paste them)"],
   );

@@ -633,12 +633,12 @@
       if (pending && !(pendAt && collapsed(s.a, s.f) && collapsed(pendAt, s.a))) pending = pendAt = null;
       notify();
     }
-    /** 복사·잘라내기 - opts.richCopy(블록 사본) → {html, plain} 이 있으면 서식 있는 HTML 로(Word · 다른 페이지에 서식째). 없으면 브라우저 기본 */
+    /** 복사·잘라내기 - opts.richCopy(블록 사본, 잘라내기인가) → {html, plain} 이 있으면 서식 있는 HTML 로(Word · 다른 페이지에 서식째). 없으면 브라우저 기본 */
     function onCopy(e, cut) {
       if (!opts.richCopy || e.defaultPrevented || !e.clipboardData || composing || !mine(e.target)) return;
       const s = selection(); if (!s || collapsed(s.a, s.f)) return;
       const part = sliceBlocks(blocks(), s.a, s.f); if (!part.length) return;
-      let r = null; try { r = opts.richCopy(part); } catch (x) { r = null; }
+      let r = null; try { r = opts.richCopy(part, !!cut); } catch (x) { r = null; }
       if (!r || !r.html) return;
       e.clipboardData.setData("text/plain", r.plain || ""); e.clipboardData.setData("text/html", r.html); e.preventDefault();
       if (cut) replaceSel(null, "delete");
