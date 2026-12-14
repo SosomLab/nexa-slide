@@ -896,7 +896,7 @@
     if (PPT.off || !nativeOn() || !a || !a.deck || !a.marker || !Array.isArray(a.els) || (a.alive && !a.alive())) return;
     const els = a.els.filter((el) => el && el.type); if (!els.length) return;  // 차트도 보낸다(서버가 차트 부품 + 내장 워크북을 싣는다)
     const body = JSON.stringify({ deck: a.deck, n: a.n || 1, els, marker: a.marker, fontPreset: a.fontPreset || "" });
-    if (body.length > 3500000) return;  // 서버 상한(4MB)
+    if (body.length > 3500000) { bigNote("native"); return; }  // 서버 상한(4MB) - 빠졌다고 한 번 알린다(F25)
     root.fetch((a.base || "") + "/api/clip-native", { method: "POST", headers: { "Content-Type": "application/json" }, body })
       .then((r) => (r.ok ? r.json() : { off: r.status === 404 }))
       .then((j) => {
@@ -930,9 +930,12 @@
       // 다른 기기로 볼 때(끄기로 바뀐 때) 또는 PowerPoint 가 올린 HTML(a.html)인데 못 읽었을 때 까닭을 한 번 알린다(F10) - 설정으로 끈 것 · 허브(404)는 알리지 않는다
       if (j && !PPT.pOk && (j.reason === "nomatch" || j.reason === "platform") && ((PPT.pOff && !was) || appOf(a.html) === "powerpoint")) notice("pptIn", NOTE.pptIn);
       a.fallback();
+      // 서버가 받는 화면에 없는 종류(차트 - 페이지 · 시트)를 빼고 남은 것이 없어 그림으로 붙였다 - 결과 알림('그림을 넣었습니다') 뒤에 까닭을(F13 - 전에는 '차트'를 버렸다)
+      if (j && j.reason === "empty" && png && Array.isArray(j.skipped) && j.skipped.includes("차트")) notice("pptChart:" + (++chartSeq), NOTE.chartPic);
     })();
     return true;
   }
+  let chartSeq = 0;  // 차트 알림은 붙일 때마다(열쇠를 새로 - once 의 '결과 알림 뒤에 띄우기'만 쓴다)
   // ---------------------------------------------------------------- Excel 수식(0.25.202 - 서버 /api/clip-sheet) - Excel 은 HTML 에 계산값만 싣는다
   const colA = (c) => { let s = ""; c += 1; while (c > 0) { const m = (c - 1) % 26; s = String.fromCharCode(65 + m) + s; c = Math.floor((c - 1) / 26); } return s; };
   /** R1C1 수식 → A1 수식(r, c = 그 칸의 0 기준 자리). R[n]·C[n] = 상대(그 칸 기준) · R5·C3 = 절대($) · 행 전체(R1:R3) · 열 전체(C2:C4).

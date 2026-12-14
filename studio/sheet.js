@@ -2716,6 +2716,9 @@
       const xls = mk.id ? rangeXls() : null, excel = !xls || xls.fontKeeps || !!hi.fxLost;
       const native = () => { if (item && mk.id && NexaClip.nativeSend) NexaClip.nativeSend({ base: BASE, deck: S.id, marker: mk.id, els: [NexaClip.tableObj(item)] }); if (xls && NexaClip.xlsSend) NexaClip.xlsSend({ base: BASE, deck: S.id, marker: mk.id, xml: xls.xml, excel }); };
       if (item || xls) setTimeout(native, 0);
+      // 상한 때문에 빠진 형식은 한 번 알린다(F25 - 3000칸 · 4000px = 그림 · PowerPoint 표 / 5만 칸 = Excel 형식)
+      const nCell = (S.sel.r2 - S.sel.r1 + 1) * (S.sel.c2 - S.sel.c1 + 1);
+      if (window.NexaClip && NexaClip.bigNote) { if (!cut && !item && G.colX.length) NexaClip.bigNote("pic"); if (mk.id && !xls && nCell > 50000) NexaClip.bigNote("xls"); }
       if (item && window.NexaClip && NexaClip.writeWithPng) NexaClip.writeWithPng({ html, plain, after: native, make: () => NexaClip.draw([item]) });
     };
     document.addEventListener("copy", copyCells(false)); document.addEventListener("cut", copyCells(true));

@@ -63,6 +63,7 @@
     const mk = C.markHtml(r.html);
     const native = () => { if (mk.id && C.nativeSend) C.nativeSend({ base: BASE, deck: S.id, marker: mk.id, els: [C.tableObj(item)] }); };
     if (!cut) setTimeout(native, 0);
+    if (!cut && item.rows.length * item.rows[0].length > 3000 && C.bigNote) C.bigNote("pic");  // 상한 때문에 그림이 빠졌다 - 한 번 알린다(F25)
     if (C.writeWithPng && item.rows.length * item.rows[0].length <= 3000) C.writeWithPng({ html: mk.html, plain: r.plain, after: cut ? null : native, make: () => C.draw([item]) });
     return { ...r, html: mk.html };
   }
@@ -1413,6 +1414,7 @@
       if (!cut && rows0.length && rows0[0].length) setTimeout(native, 0);
       e.preventDefault(); e.stopPropagation();
       // 그림도 같이(다른 프로그램에 그림으로 붙일 수 있게 - nexa-clip.js) - 같은 표 모형(칸 서식 · 열 너비 · 행 높이)으로 그린다
+      if (window.NexaClip && !cut && grid.length * grid[0].length > 3000 && NexaClip.bigNote) NexaClip.bigNote("pic");  // 상한 때문에 그림이 빠졌다 - 한 번 알린다(F25)
       if (window.NexaClip && NexaClip.writeWithPng && grid.length * grid[0].length <= 3000) {
         const pic = item.colW ? item : { ...item, w: Math.min(4000, item.w), h: Math.min(4000, item.h) };
         NexaClip.writeWithPng({ html, plain, after: cut ? null : native, make: () => NexaClip.draw([pic]) });
