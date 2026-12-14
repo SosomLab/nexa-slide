@@ -3179,10 +3179,10 @@ def b3_steps():
              B3PG + B3MENU + has + "const order=qa('header > button, header > a').filter(e=>getComputedStyle(e).display!=='none').map(e=>e.id); const exp=await menu('#btnExport'), more=await menu('#moreBtn'); "
              "const ix=['btnPrint','btnExport','moreBtn','sideBtn'].map(i=>order.indexOf(i)); const okO=ix.every(i=>i>=0)&&ix.every((v,k)=>k===0||v>ix[k-1]); "
              "return (okO&&has(exp,['Word 문서 (.docx)','PDF (Word 로 변환)','PDF (화면 그대로)','인쇄…'])&&has(more,['쪽 설정…','찾기·바꾸기','편집기 화면 배치 초기화']))||JSON.stringify({order,exp,more});"),
-        step("그림 ① 붙여넣기 - 클립보드에 글이 같이 있으면 그림을 넣지 않음(글이 먼저) · 그림만이면 그림 블록 1개(본문 너비 안)",
+        step("그림 ① 붙여넣기 - 클립보드에 글이 같이 있으면 그림을 넣지 않음(글이 먼저 - 0.25.216 부터 그림 + 글은 도형 길을 물은 뒤 글을 넣는다 · DP-P95) · 그림만이면 그림 블록 1개(본문 너비 안)",
              B3PG + B3PNG + "const imgs=()=>S.deck.blocks.filter(b=>b.type==='image'); E.ed.focus(); const p0=q('#ed > .pg-p'); const rg=document.createRange(); rg.selectNodeContents(p0); rg.collapse(false); getSelection().removeAllRanges(); getSelection().addRange(rg); await w(200); "
-             "const withText=await pasteImg(p0,true); await w(600); const n0=imgs().length; const prevented=await pasteImg(p0,false); await until(()=>imgs().length===1,6000); await w(500); const b=imgs()[0]||{}; "
-             "return (!withText&&n0===0&&prevented&&imgs().length===1&&b.w>0&&b.w<=S.box.cw&&/^assets\\//.test(b.src||''))||JSON.stringify({withText,n0,prevented,n:imgs().length,b});"),
+             "const withText=await pasteImg(p0,true); await w(600); const n0=imgs().length; const p1=q('#ed > .pg-p'); const prevented=await pasteImg(p1,false); await until(()=>imgs().length===1,6000); await w(500); const b=imgs()[0]||{}; "
+             "return (n0===0&&prevented&&imgs().length===1&&b.w>0&&b.w<=S.box.cw&&/^assets\\//.test(b.src||''))||JSON.stringify({withText,n0,prevented,n:imgs().length,b});"),
         step("그림 ② 배치 - 글 앞(개체로 · 보이던 자리 0.5px 안 · #objs) → 글 뒤(z behind · #objsBack) - 속성 단추는 mousedown 뒤에도 눌린다(keepOn)",
              B3PG + B3CK + "const objs=()=>S.deck.objects||[]; const imgs=()=>S.deck.blocks.filter(b=>b.type==='image'); const bel=q('#ed > .pg-image'); bel.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true})); await w(300); "
              "const places=qa('#sp-props [data-pb-place]').map(b=>b.dataset.pbPlace+(b.classList.contains('on')?'*':'')); const br=bel.querySelector('img').getBoundingClientRect(); const e1=await ck('[data-pb-place=front]'); await w(500); "
@@ -4055,7 +4055,7 @@ def newdoc_on_steps():
                   "return !!o&&o.textContent.trim()==='▭ 대화 상자 덱' || JSON.stringify({on:o&&o.textContent,dlg:!!nd()});"),
         # 716e328 부터 시트도 [만들기] 가 바로 만든다(테마 칸) - 예전 시트 창(.nx-sn)은 [자세히…](#ndMore). 바로 만들기는 newdoc_all_steps ⑤ 에서
         step("새 문서 대화 상자 - 시트를 고르면 테마 칸 · [자세히…] → 예전 시트 창(.nx-sn)으로 넘어감",
-             ND + "await open();nd().querySelector('[data-kind=sheet]').click();await new Promise(r=>setTimeout(r,300));const cards=nd().querySelectorAll('.nd-tpl[data-tpl]').length,m=nd().querySelector('#ndMore');if(!m)return JSON.stringify({cards,more:false});"
+             ND + "await open();nd().querySelector('[data-kind=sheet]').click();await until(async()=>nd()&&nd().querySelectorAll('.nd-tpl[data-tpl]').length>=2&&nd().querySelector('#ndMore'),5000);const cards=nd().querySelectorAll('.nd-tpl[data-tpl]').length,m=nd().querySelector('#ndMore');if(!m)return JSON.stringify({cards,more:false});"
                   "m.click();await until(async()=>document.querySelector('.nx-sn'),5000);"
                   "const ok=cards>=2&&!!document.querySelector('.nx-sn')&&!nd();const sn=document.querySelector('.nx-sn');if(sn)sn.remove();return ok || JSON.stringify({cards,sn:!!document.querySelector('.nx-sn'),dlg:!!nd()});"),
         step("새 문서 대화 상자 - 페이지 + 템플릿 '보고서'(report) 로 만들면 page.html 로 가고 문서 template = report",

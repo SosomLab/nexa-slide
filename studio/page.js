@@ -1667,6 +1667,7 @@
    *  Word · Excel 의 보통 글 · 표 · 표가 든 HTML · nexa 개체 복사는 묻지 않는다). 아니면(서버가 nomatch) 그때의 글 · HTML 로 원래 본문 붙여넣기(서식 있는 HTML → 표 → 글)를 그대로 (F3) */
   function pptFirst(dt) {
     if (!window.NexaClip || !NexaClip.pptAsk || !NexaClip.pptPaste || !window.NexaImage) return false;
+    if (!NexaImage.hasText(dt)) return false;  // 그림만 = 그림 받기 길(bindImageIntake → pasteImageFiles 가 도형 길을 먼저 묻는다)
     const plain = dt.getData("text/plain") || "", html = dt.getData("text/html") || "", png = NexaImage.files(dt).find((f) => f.type === "image/png") || null;
     if (!NexaClip.pptAsk({ html, plain, png })) return false;
     const kept = { "text/plain": plain, "text/html": html }, fdt = { getData: (k) => kept[k] || "", items: [], files: [], types: Object.keys(kept).filter((k) => kept[k]) };  // 이벤트가 끝나면 클립보드 글을 다시 읽을 수 없다 - 붙일 때의 글을 잡아 둔다
