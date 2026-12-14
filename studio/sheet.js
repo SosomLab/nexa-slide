@@ -1002,7 +1002,8 @@
       const base = { x: im.offsetLeft, y: im.offsetTop, w: im.offsetWidth, h: im.offsetHeight };
       if (d.type !== "shape") out.push({ kind: "image", ...base, src: d.src, url: absUrl(d.src), ...(d.crop ? { crop: d.crop } : {}), ...(typeof d.opacity === "number" ? { opacity: d.opacity } : {}), ...(d.alt ? { alt: d.alt } : {}) });
       else if (["rect", "round", "ellipse", "line", "arrow"].includes(d.shape)) {
-        out.push({ kind: "shape", ...base, shape: d.shape, ...(typeof d.fill === "string" && d.fill ? { fill: d.fill } : {}), line: d.line === null ? null : { c: (d.line && d.line.c) || "#333333", w: d.line && typeof d.line.w === "number" ? d.line.w : 1, ...(d.line && d.line.dash ? { dash: d.line.dash } : {}) },
+        const rot = SHAPE_LINES.includes(d.shape) ? 0 : NexaClip.rotNorm(d.rot);  // 회전(F6 - 도형만 · 그림은 시트에 회전이 없다)
+        out.push({ kind: "shape", ...base, ...(rot ? { rot } : {}), shape: d.shape, ...(typeof d.fill === "string" && d.fill ? { fill: d.fill } : {}), line: d.line === null ? null : { c: (d.line && d.line.c) || "#333333", w: d.line && typeof d.line.w === "number" ? d.line.w : 1, ...(d.line && d.line.dash ? { dash: d.line.dash } : {}) },
           ...(d.flip ? { flip: true } : {}), ...(d.head ? { head: d.head } : {}), ...(d.text ? { text: String(d.text) } : {}) });
       } else out.push({ kind: "other", ...base, label: d.shape || d.type });
     }
@@ -1031,9 +1032,9 @@
         else if (it.kind === "shape") {
           const ln = SHAPE_LINES.includes(it.shape);
           d = { type: "shape", ...g, shape: SHAPE_KINDS.includes(it.shape) ? it.shape : "rect", ...(it.fill && !ln ? { fill: it.fill } : {}), ...(it.line === null ? { line: null } : it.line ? { line: it.line } : {}), ...(ln && it.flip ? { flip: true } : {}), ...(ln && it.head ? { head: it.head } : {}),
-            ...(it.text && !ln ? { text: it.text } : {}) };
+            ...(it.text && !ln ? { text: it.text } : {}), ...(it.rot && !ln ? { rot: it.rot } : {}) };  // 회전(F6 - 도형 · 글 상자만 · 그림은 시트에 회전이 없어 버린다)
           if (ln && !d.w && !d.h) d.w = 1;
-        } else d = { type: "shape", ...g, shape: "rect", line: null, text: it.text || "" };  // 글 상자 - 테두리 · 채움 없는 사각형에 글
+        } else d = { type: "shape", ...g, shape: "rect", line: null, text: it.text || "", ...(it.rot ? { rot: it.rot } : {}) };  // 글 상자 - 테두리 · 채움 없는 사각형에 글
         sh.drawings.push(d); out.push(id);
       });
       if (!grids.length) return;

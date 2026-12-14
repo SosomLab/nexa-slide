@@ -2505,15 +2505,16 @@
     // 글꼴 역할 → 설치된 글꼴 이름(ff = 영문 · ffe = 한글이 다를 때만) - 다른 프로그램에 붙였을 때 같은 글꼴로 보이게
     const ffOf = (role, face) => { const f = Render.fontFace(face); if (f) return { ff: f }; try { const n = Render.fontNames(role); return n.latin ? { ff: n.latin, ...(n.ea && n.ea !== n.latin ? { ffe: n.ea } : {}) } : {}; } catch (e) { return {}; } };  // 글꼴 이름(face)이 있으면 그 이름 하나
     const mark = (x) => ({ ...ffOf(x.font, x.face), ...(x.size ? { size: Math.round(x.size * 0.75 * 2) / 2 } : {}), ...(boldOf(x) ? { bold: true } : {}), ...(x.color && hex(x.color) ? { color: hex(x.color) } : {}), ...(x.align ? { align: x.align } : {}) });
-    const walk = (x, ox, oy) => {
-      if (x.type === "group") { for (const c of x.children || []) walk(c, ox + (+x.x || 0), oy + (+x.y || 0)); return; }
+    // m = 이 요소의 좌표를 슬라이드 좌표로 바꾸는 변환(묶음 안이면 묶음의 자리 · 회전 · 뒤집기 - render.js transform 과 같은 순서 · NexaClip.grpXf). 회전 = 묶음 회전 + 자기 회전(F6)
+    const walk = (x, m) => {
+      if (x.type === "group") { const gm = NexaClip.grpXf(x, m); for (const c of x.children || []) walk(c, gm); return; }
       if (isLine(x)) {
-        const r = NexaObjects.lineRect(x.x1, x.y1, x.x2, x.y2); let head = x.head || (x.type === "arrow" ? "end" : "none"); if (r.swap) head = NexaObjects.headSwap(head);
-        out.push({ kind: "shape", x: ox + r.x, y: oy + r.y, w: r.w, h: r.h, shape: head === "none" ? "line" : "arrow", ...(r.flip ? { flip: true } : {}), ...(head !== "none" && head !== "end" ? { head } : {}),
+        const p1 = NexaClip.xfPt(m, +x.x1 || 0, +x.y1 || 0), p2 = NexaClip.xfPt(m, +x.x2 || 0, +x.y2 || 0), r = NexaObjects.lineRect(p1[0], p1[1], p2[0], p2[1]); let head = x.head || (x.type === "arrow" ? "end" : "none"); if (r.swap) head = NexaObjects.headSwap(head);
+        out.push({ kind: "shape", x: r.x, y: r.y, w: r.w, h: r.h, shape: head === "none" ? "line" : "arrow", ...(r.flip ? { flip: true } : {}), ...(head !== "none" && head !== "end" ? { head } : {}),
           line: { c: hex(x.color) || "#333333", w: Math.min(20, Math.max(0.5, Math.round((+x.width || 2) * 0.75 * 2) / 2)), ...(x.dash && x.dash !== "solid" ? { dash: x.dash } : {}) } });
         return;
       }
-      const base = { x: ox + (+x.x || 0), y: oy + (+x.y || 0), w: +x.w || 0, h: +x.h || 0 };
+      const bx = NexaClip.xfBox(m, +x.x || 0, +x.y || 0, +x.w || 0, +x.h || 0, +x.rot || 0), base = { x: bx.x, y: bx.y, w: bx.w, h: bx.h, ...(bx.rot ? { rot: bx.rot } : {}) };  // 표 · 목록처럼 모형에 회전이 없는 종류는 clean 이 뺀다
       if (x.type === "image") out.push({ kind: "image", ...base, src: x.src, url: absUrl(x.src), ...(x.crop ? { crop: x.crop } : {}), ...(typeof x.opacity === "number" ? { opacity: x.opacity } : {}), ...(x.alt ? { alt: x.alt } : {}) });
       else if (["rect", "pill", "ellipse"].includes(x.type)) {
         const t = elPlain(x), f = hex(x.fill);
@@ -2522,7 +2523,7 @@
       } else if (x.type === "text") out.push({ kind: "text", ...base, text: elPlain(x), ...mark(x) });
       else if (["bullets", "code", "plan"].includes(x.type)) out.push({ kind: "text", ...base, text: elPlain(x), ...ffOf(x.type === "code" ? "mono" : x.font, x.type === "bullets" ? x.face : null), ...(x.size ? { size: Math.round(x.size * 0.75 * 2) / 2 } : {}) });
       else if (["table", "table-obj", "plan-table"].includes(x.type)) {
-        const item = { kind: "table", ...base, rows: clipRows(x) };
+        const item = { kind: "table", ...base, rows: clipRows(x) }; delete item.rot;  // 표는 모형에 회전이 없다
         try {  // 화면에 그리는 격자(Render.tableGrid - 칸마다 채움 · 글자색 · 굵게 · 맞춤 · 열 너비 · 행 높이 · 병합)를 같이 실어 다른 프로그램에 표로 붙을 때 모양이 남게 한다
           const g = Render.tableGrid(x);
           if (g && Array.isArray(g.cells) && g.cells.length && Array.isArray(g.colW) && g.cells.every((r) => r.length === g.colW.length)) {
@@ -2538,7 +2539,7 @@
       }
       else out.push({ kind: "other", ...base, label: x.type });
     };
-    for (const x of els) walk(x, 0, 0);
+    for (const x of els) walk(x, null);
     const b = NexaClip.bounds(out); return out.map((it) => ({ ...it, x: it.x - b.x, y: it.y - b.y }));
   }
   /** 요소들을 화면 그대로 찍은 PNG(투명 바탕 · 2배) - 서버가 헤드리스 Chrome 으로 그 요소들만 그린다(/api/clip-png · 1~3초). 저장한 덱을 그리므로 먼저 저장한다.
@@ -2582,6 +2583,8 @@
     const s = slide(); if (!s || !list || !list.length) return [];
     const use = list.filter((it) => it.kind !== "other"), skipped = list.length - use.length, kinds = [...new Set(list.filter((it) => it.kind === "other").map((it) => it.label).filter(Boolean))].join(", ");
     if (!use.length) { toast("슬라이드에 붙일 수 없는 종류의 개체입니다", 3500); return []; }
+    // 페이지 개체의 서식 있는 글(rich - 페이지 블록) → 슬라이드 글 표기 + 요소 단위 맞춤 · 글자색 · 크기 · 굵게(F6 - 섞인 HTML 의 글 상자 · addRichText 와 같은 기준 NexaClip.slideText). 서식이 없으면 null(전과 같은 글)
+    const richOf = (it) => { if (!Array.isArray(it.rich) || !it.rich.length || !NexaClip.slideText) return null; try { const st = NexaClip.slideText(it.rich); return st && st.rich && String(st.text).trim() ? st : null; } catch (e) { return null; } };
     const b = NexaClip.bounds(use), k = NexaClip.fit(use, SW - 160, SH - 120), d = 16 * Math.max(0, n - 1), part = S.deck.part || "day1";
     const ox = Math.round((SW - b.w * k) / 2 / GRID) * GRID + d, oy = Math.round((SH - b.h * k) / 2 / GRID) * GRID + d;
     snapshot(); const ids = [];
@@ -2599,9 +2602,14 @@
           ...(it.shape === "arrow" ? { head: it.head || "end" } : {}), ...(it.line && it.line.dash ? { dash: it.line.dash } : {}) };
         Object.assign(el, Render.lineBox(el));
       } else if (it.kind === "shape") {
+        const st = richOf(it);
         el = { type: it.shape === "ellipse" ? "ellipse" : "rect", ...p, ...(it.fill ? { fill: it.fill } : {}), ...(it.shape === "round" ? { radius: "r-m" } : {}), ...(it.line && it.line.c ? { stroke: it.line.c, strokeWidth: Math.max(1, Math.round((it.line.w || 1) / 0.75)) } : {}),
-          ...(it.text ? { text: rawText(it.text), size: px(it.size, 16), color: it.color || "on-surface", ...(it.bold ? { bold: true } : {}) } : {}) };
-      } else el = { type: "text", ...p, text: rawText(it.text), size: px(it.size, 20), color: it.color || "on-surface", lineHeight: 1.4, ...(it.bold ? { bold: true } : {}), ...(it.align ? { align: it.align } : {}) };
+          ...(it.text ? { text: st ? st.text : rawText(it.text), size: st && st.size ? Math.max(8, Math.round(st.size * k)) : px(it.size, 16), color: (st && st.color) || it.color || "on-surface", ...((st && st.bold) || it.bold ? { bold: true } : {}), ...((st && st.align) || it.align ? { align: (st && st.align) || it.align } : {}) } : {}) };  // 맞춤도(F6 - 전에는 빠졌다)
+      } else {
+        const st = richOf(it);
+        el = { type: "text", ...p, text: st ? st.text : rawText(it.text), size: st && st.size ? Math.max(8, Math.round(st.size * k)) : px(it.size, 20), color: (st && st.color) || it.color || "on-surface", lineHeight: 1.4, ...((st && st.bold) || it.bold ? { bold: true } : {}), ...((st && st.align) || it.align ? { align: (st && st.align) || it.align } : {}) };
+      }
+      if (it.rot && ROTATABLE(el)) el.rot = it.rot;  // 회전(F6 - 공용 모형 rot · 선 · 표는 없음)
       el.id = newElId(s); s.elements.push(el); ids.push(el.id);
     }
     S.sel = ids[0]; S.multi = ids.slice(1); S.multiSlide = s.id; afterChange();

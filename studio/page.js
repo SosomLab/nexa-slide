@@ -2094,15 +2094,24 @@
     for (const id of ids) {
       const o = objAt(id), el = objEls.get(id); if (!o || !el) continue;
       const r = el.getBoundingClientRect(), w = (+o.w || 0) * MM, h = (+o.h || 0) * MM;  // 돌린 개체는 감싸는 상자가 커지므로 가운데로 잰다
-      const base = { x: ((r.left + r.width / 2) / k) * MM - w / 2, y: ((r.top + r.height / 2) / k) * MM - h / 2, w, h };
+      const rot = o.shape === "line" || o.shape === "arrow" ? 0 : NexaClip.rotNorm(o.rot);  // 회전(F6 - 선 · 화살표는 끝점으로)
+      const base = { x: ((r.left + r.width / 2) / k) * MM - w / 2, y: ((r.top + r.height / 2) / k) * MM - h / 2, w, h, ...(rot ? { rot } : {}) };
       if (o.type === "image") out.push({ kind: "image", ...base, src: o.src, url: absUrl(o.src), ...(o.crop ? { crop: o.crop } : {}), ...(typeof o.opacity === "number" ? { opacity: o.opacity } : {}), ...(o.alt ? { alt: o.alt } : {}) });
       else if (["rect", "round", "ellipse", "line", "arrow"].includes(o.shape)) {
         const t = objPlain(o), f = col(o.fill);
         out.push({ kind: "shape", ...base, shape: o.shape, ...(f ? { fill: f } : {}), line: o.line === null ? null : { c: col(o.line && o.line.c) || "#333333", w: o.line && typeof o.line.w === "number" ? o.line.w : 1, ...(o.line && o.line.dash ? { dash: o.line.dash } : {}) },
-          ...(o.flip ? { flip: true } : {}), ...(o.head ? { head: o.head } : {}), ...(t ? { text: t } : {}) });
+          ...(o.flip ? { flip: true } : {}), ...(o.head ? { head: o.head } : {}), ...(t ? { text: t, ...objTextFmt(o, col) } : {}) });
       } else out.push({ kind: "other", ...base, label: o.shape || o.type });
     }
     const b = NexaClip.bounds(out); return out.map((it) => ({ ...it, x: it.x - b.x, y: it.y - b.y }));
+  }
+  /** 개체 글의 서식 → 공용 모형 글 필드(F6): rich = 블록 사본(받는 슬라이드가 slideText 로 슬라이드 글 표기로) · 글 전체가 한 값인 것만 요소 단위로 - size(pt) · bold · color(#RRGGBB) · align.
+   *  rich 를 모르는 쪽(시트 · PowerPoint 고유 형식 · 옛 판)도 요소 단위 값은 쓴다 */
+  function objTextFmt(o, col) {
+    const bs = Array.isArray(o.blocks) ? o.blocks : []; if (!bs.length) return {};
+    const runs = bs.flatMap((b) => (b.runs || []).filter((x) => !x.img && String(x.t || "").trim())), one = (vals) => { const s = new Set(vals); return s.size === 1 ? [...s][0] : undefined; };
+    const size = runs.length ? one(runs.map((x) => +x.size || 0)) : 0, c = runs.length ? one(runs.map((x) => (x.c ? col(x.c) || "?" : ""))) : "", al = one(bs.filter((b) => b.type === "p").map((b) => b.align || "left"));
+    return { rich: JSON.parse(JSON.stringify(bs)), ...(size ? { size } : {}), ...(runs.length && runs.every((x) => x.b) ? { bold: true } : {}), ...(c && c !== "?" ? { color: c } : {}), ...(al && al !== "left" ? { align: al } : {}) };
   }
   /** 다른 화면(슬라이드 · 시트)에서 복사한 개체(공용 모형)를 이 문서에 - 그림 · 도형 · 글은 커서가 있는 문단 옆에 떠 있는 개체로(본문 폭보다 크면 줄여서 · 거듭 붙이면 2mm 씩 어긋나게) ·
    *  표는 본문에 표로(커서 아래) → 새 개체 id 들 */
@@ -2122,6 +2131,7 @@
       for (const it of use) {
         const g = { id: rid("o"), anchor: a.id, rel: "page", x: r1(x0 + (it.x - b.x) * k * MM), y: r1(y0 + (it.y - b.y) * k * MM), w: r1(it.w * k * MM), h: r1(it.h * k * MM) };
         let o;
+        if (it.rot && !(it.kind === "shape" && (it.shape === "line" || it.shape === "arrow"))) g.rot = it.rot;  // 회전(F6 - 선 · 화살표 제외)
         if (it.kind === "image") o = { ...g, type: "image", src: it.src, ...(it.crop ? { crop: it.crop } : {}), ...(typeof it.opacity === "number" ? { opacity: it.opacity } : {}), ...(it.alt ? { alt: it.alt } : {}) };
         else if (it.kind === "shape") {
           const ln = it.shape === "line" || it.shape === "arrow";

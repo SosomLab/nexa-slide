@@ -226,8 +226,33 @@ function faceSpecial() {
     delete global.DOMParser; delete global.document;
   });
 }
-/** F5(다른 작업 공간의 같은 종류 - 원본 그대로 · 그림 옮기기 · 시트 연결 끊기) - 가짜 fetch · NexaImage 로 */
+/** F5(다른 작업 공간의 같은 종류 - 원본 그대로 · 그림 옮기기 · 시트 연결 끊기) · F6(회전 rot · 묶음 회전 계산 · 서식 rich) - 가짜 fetch · NexaImage 로 */
 function f5f6() {
+  const near = (a, b) => Math.abs(a - b) < 1e-6, nearBox = (r, e) => ["x", "y", "w", "h", "rot"].every((k) => near(r[k], e[k]));
+  // ---- F6 ① 회전 - clean 이 다듬고 보관(JSON)을 지나도 남는다
+  {
+    const cl = C.clean([{ kind: "shape", shape: "rect", rot: -30 }, { kind: "shape", shape: "line", rot: 10 }, { kind: "table", rows: [], rot: 5 }, { kind: "image", rot: 360 }, { kind: "text", rot: "x" }, { kind: "text", rot: 12.34, rich: "x" }, { kind: "shape", shape: "ellipse", rich: [{ type: "p", runs: [{ t: "a", b: true }] }] }]);
+    t("F6 rot - clean: 음수는 0~360 · 선 · 표 · 0(360) · 숫자 아님은 뺌 · 0.1 단위 · rich 는 배열만", cl[0].rot === 330 && !("rot" in cl[1]) && !("rot" in cl[2]) && !("rot" in cl[3]) && !("rot" in cl[4]) && cl[5].rot === 12.3 && !("rich" in cl[5]) && Array.isArray(cl[6].rich), cl);
+    const keep = C.get(); C.put({ id: "rot1", kind: "page", ws: "", portable: cl, plain: "", t: Date.now() });
+    const back = C.clean(C.get().portable); C.put(keep);
+    t("F6 rot - 보관(localStorage JSON) 왕복 뒤에도 rot · rich 그대로", back[0].rot === 330 && back[5].rot === 12.3 && back[6].rich[0].runs[0].b === true, back);
+    const se = C.slideEls([{ kind: "shape", shape: "rect", x: 0, y: 0, w: 10, h: 10, rot: 45 }, { kind: "shape", shape: "line", x: 0, y: 0, w: 10, h: 0, rot: 45 }, { kind: "image", src: "a.png", x: 0, y: 0, w: 5, h: 5, rot: 10 }, { kind: "table", rows: [["a"]], x: 0, y: 0, w: 5, h: 5, rot: 10 }]);
+    t("F6 rot - PowerPoint 고유 형식(slideEls) 요소에 rot(선 · 표 제외)", se[0].rot === 45 && !("rot" in se[1]) && se[2].rot === 10 && !("rot" in se[3]), se);
+  }
+  // ---- F6 ② 묶음의 회전 · 뒤집기 → 자식 상자(render.js transform: rotate · scaleX · scaleY · 가운데 기준)
+  {
+    const g90 = C.grpXf({ x: 100, y: 100, w: 200, h: 100, rot: 90 });
+    t("F6 묶음 90° - 자식 중심을 묶음 중심 기준으로 돌림 + 회전 더함", nearBox(C.xfBox(g90, 0, 0, 20, 10, 0), { x: 235, y: 55, w: 20, h: 10, rot: 90 }) && C.xfBox(g90, 0, 0, 20, 10, 30).rot === 120, C.xfBox(g90, 0, 0, 20, 10, 0));
+    const p = C.xfPt(g90, 0, 0), q = C.xfPt(g90, 200, 0);
+    t("F6 묶음 90° - 선 끝점도 같은 변환", near(p[0], 250) && near(p[1], 50) && near(q[0], 250) && near(q[1], 250), [p, q]);
+    const gh = C.grpXf({ x: 100, y: 100, w: 200, h: 100, flipH: true });
+    t("F6 묶음 좌우 뒤집기 - 자리는 거울 · 글은 서 있게(0°) · 자식 30° → 330°", nearBox(C.xfBox(gh, 0, 0, 20, 10, 0), { x: 280, y: 100, w: 20, h: 10, rot: 0 }) && C.xfBox(gh, 0, 0, 20, 10, 30).rot === 330, C.xfBox(gh, 0, 0, 20, 10, 30));
+    const gv = C.grpXf({ x: 0, y: 0, w: 100, h: 100, flipV: true });
+    t("F6 묶음 상하 뒤집기 - 180°", nearBox(C.xfBox(gv, 0, 0, 10, 10, 0), { x: 0, y: 90, w: 10, h: 10, rot: 180 }), C.xfBox(gv, 0, 0, 10, 10, 0));
+    const outer = C.grpXf({ x: 0, y: 0, w: 100, h: 100, rot: 180 }), inner = C.grpXf({ x: 0, y: 0, w: 50, h: 50 }, outer);
+    t("F6 묶음 안 묶음 - 바깥 변환을 이어 받음", nearBox(C.xfBox(inner, 0, 0, 10, 10, 0), { x: 90, y: 90, w: 10, h: 10, rot: 180 }), C.xfBox(inner, 0, 0, 10, 10, 0));
+    t("F6 변환 없음 = 그대로", nearBox(C.xfBox(null, 5, 6, 7, 8, 0), { x: 5, y: 6, w: 7, h: 8, rot: 0 }));
+  }
   // ---- F5 그림 옮기기 · 시트 연결 끊기(moveIn) - 가짜 fetch · NexaImage
   const keepLoc = global.location, keepFetch = global.fetch, keepFile = global.File, fetched = [];
   global.location = { pathname: "/w/ws1-abc/studio/index.html", href: "http://h:1/w/ws1-abc/studio/index.html" };

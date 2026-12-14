@@ -5,9 +5,11 @@
         (전에는 그 화면의 변수에만 있어 슬라이드 → 페이지 · 시트로는 붙일 수 없었다)
      ③ 화면 사이 공용 모형(portable) - 화면마다 개체 모형이 다르다(슬라이드 px · 요소 / 페이지 mm · 개체 · 블록 / 시트 셀 기준 px). 복사하는 화면이 공용 모형으로도 적어 두고
         받는 화면이 제 모형으로 바꾼다. 공용 모형의 길이 단위 = px(96dpi) · 색 = #RRGGBB(토큰은 복사하는 쪽이 푼다):
-          { kind: "image", x, y, w, h, src, url, crop?, opacity?, alt? }
-          { kind: "shape", x, y, w, h, shape: rect|round|ellipse|line|arrow, fill?, line?: {c, w, dash}|null, flip?, head?, text?, size?(pt), bold?, color?, align? }
-          { kind: "text",  x, y, w, h, text, size?(pt), bold?, color?, align? }
+          { kind: "image", x, y, w, h, src, url, crop?, opacity?, alt?, rot? }
+          { kind: "shape", x, y, w, h, shape: rect|round|ellipse|line|arrow, fill?, line?: {c, w, dash}|null, flip?, head?, text?, size?(pt), bold?, color?, align?, rot?, rich? }
+          { kind: "text",  x, y, w, h, text, size?(pt), bold?, color?, align?, rot?, rich? }
+        rot = 회전(도 · 시계 방향 · 상자 가운데 기준 - x y w h 는 돌리기 전 상자) · 선 · 화살표 · 표에는 없다(F6). 모르는 쪽(옛 판)은 무시해 돌지 않은 채로 붙는다
+        rich = 글의 서식(페이지 블록 - nexa-rich 꼴 [{ type: "p", align?, runs: [{ t, b?, i?, u?, s?, c?, … }] }]) - 받는 슬라이드가 slideText 로 슬라이드 글 표기로 옮긴다. 모르면 text 그대로(F6)
           { kind: "table", x, y, w, h, rows: [[글, …], …], cells?: [[{ b, i, u, c, bg, al, va, size(pt), ff, bd?: { t, r, b, l: 색 | { c, w(px) } } }]], colW?, rowH?(px), spans?: [{ r, c, rs, cs }], rule?(선 색) } - 받는 화면은 cells · spans · 너비까지 옮긴다(F1)
           { kind: "other", x, y, w, h, label }   - 바꿀 수 없는 종류(차트 · 아이콘 …) - 받는 화면이 건너뛰고 알린다(그림으로 붙이기는 PNG 단계에서)
         x · y 는 고른 것들의 묶음 상자 왼쪽 위에서 잰다(여럿을 복사해도 서로의 자리가 남는다)
@@ -45,6 +47,28 @@
     let txt = ""; try { txt = dt.getData("text/plain") || ""; } catch (e) { txt = ""; }
     return rec.plain && norm(txt) === norm(rec.plain) ? rec : null;
   }
+  /** 회전(도) → 0 이상 360 미만 · 0.1 단위(숫자가 아니면 0) */
+  const rotNorm = (v) => { const n = typeof v === "number" ? v : parseFloat(v); if (!isFinite(n)) return 0; const r = Math.round((((n % 360) + 360) % 360) * 10) / 10; return r >= 360 ? 0 : r; };
+  // 묶음의 회전 · 뒤집기 → 자식 좌표의 변환(F6). render.js 의 transform(rotate(rot) scaleX(-1) scaleY(-1) · 가운데 기준 = 뒤집은 뒤 회전)과 같은 순서.
+  // 변환 m = { a, b, c, d, e, f } - 점 (x, y) → (a x + c y + e, b x + d y + f). 자식의 x · y 는 묶음 상자 왼쪽 위 기준
+  const XF0 = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
+  /** 바깥 변환 outer 안의 묶음 g({ x, y, w, h, rot?, flipH?, flipV? }) → 그 자식 좌표를 바깥(맨 위) 좌표로 바꾸는 변환 */
+  function grpXf(g, outer) {
+    const m = outer || XF0, gx = +g.x || 0, gy = +g.y || 0, cx = gx + (+g.w || 0) / 2, cy = gy + (+g.h || 0) / 2, t = ((+g.rot || 0) * Math.PI) / 180;
+    const sx = g.flipH ? -1 : 1, sy = g.flipV ? -1 : 1, cs = Math.cos(t), sn = Math.sin(t);
+    const L = { a: cs * sx, b: sn * sx, c: -sn * sy, d: cs * sy };  // R(t) · S
+    const e = cx + L.a * (gx - cx) + L.c * (gy - cy), f = cy + L.b * (gx - cx) + L.d * (gy - cy);  // 자식 (0, 0) = 묶음 왼쪽 위 → 가운데 기준으로 돌린 자리
+    return { a: m.a * L.a + m.c * L.b, b: m.b * L.a + m.d * L.b, c: m.a * L.c + m.c * L.d, d: m.b * L.c + m.d * L.d, e: m.a * e + m.c * f + m.e, f: m.b * e + m.d * f + m.f };
+  }
+  const xfPt = (m, x, y) => [m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f];
+  /** 변환 m 안의 상자(돌리기 전 x y w h · 자기 회전 rot) → 맨 위 좌표의 { x, y, w, h, rot }(가운데를 옮기고 크기는 그대로 · 회전 = 묶음 회전 + 자기 회전).
+   *  뒤집힌 묶음(한 축) 안이면 자식도 거울에 비친 것이라 각도의 방향이 바뀐다 - 좌우 뒤집기로 놓고 남은 회전을 고른다(글이 거꾸로 서지 않게 - 화면도 좌우 뒤집기의 글은 읽히게 그린다) */
+  function xfBox(m, x, y, w, h, rot) {
+    const [cx, cy] = xfPt(m || XF0, x + w / 2, y + h / 2), M = m || XF0, t = ((+rot || 0) * Math.PI) / 180;
+    let vx = M.a * Math.cos(t) + M.c * Math.sin(t), vy = M.b * Math.cos(t) + M.d * Math.sin(t);
+    if (M.a * M.d - M.b * M.c < 0) { vx = -vx; vy = -vy; }
+    return { x: cx - w / 2, y: cy - h / 2, w, h, rot: rotNorm((Math.atan2(vy, vx) * 180) / Math.PI) };
+  }
   /** 다른 화면에 넘기기 전에 공용 모형의 값을 다듬는다 - 색은 #RRGGBB 만(아니면 뺌 · 선 색은 기본) · 선 굵기 0~20pt · 글자 크기 4~200pt(받는 화면의 저장 검사에 걸리지 않게) */
   function clean(list) {
     const hex = (v) => (typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v.toUpperCase() : typeof v === "string" && /^#[0-9a-f]{8}$/i.test(v) ? v.slice(0, 7).toUpperCase() : null);
@@ -53,6 +77,8 @@
       for (const k of ["fill", "color"]) { if (k in o) { const h = hex(o[k]); if (h) o[k] = h; else delete o[k]; } }
       if (o.line) o.line = { ...o.line, c: hex(o.line.c) || "#333333", w: Math.max(0, Math.min(20, typeof o.line.w === "number" && isFinite(o.line.w) ? o.line.w : 1)) };
       if ("size" in o) { if (typeof o.size === "number" && isFinite(o.size)) o.size = Math.max(4, Math.min(200, o.size)); else delete o.size; }
+      if ("rot" in o) { const r = o.kind === "table" || (o.kind === "shape" && (o.shape === "line" || o.shape === "arrow")) ? 0 : rotNorm(o.rot); if (r) o.rot = r; else delete o.rot; }  // 회전 = 0~360 미만(0 · 숫자 아님 · 선 · 표면 뺌)
+      if ("rich" in o && !Array.isArray(o.rich)) delete o.rich;
       return o;
     });
   }
@@ -725,13 +751,13 @@
   function slideEls(list) {
     const out = [];
     for (const it of list || []) {
-      const b = { x: +it.x || 0, y: +it.y || 0, w: +it.w || 0, h: +it.h || 0 };
+      const b = { x: +it.x || 0, y: +it.y || 0, w: +it.w || 0, h: +it.h || 0, ...(it.kind !== "table" && rotNorm(it.rot) ? { rot: rotNorm(it.rot) } : {}) };  // 회전 = 요소 rot(PPTX 내보내기와 같은 xfrm - F6) · 선은 아래에서 x1 … 로 다시 만든다
       const txt = (el) => { if (it.text) Object.assign(el, { text: String(it.text), size: pxOfPt(it.size, 14), ...(it.color ? { color: it.color } : {}), ...(it.bold ? { bold: true } : {}), ...(it.align ? { align: it.align } : {}) }); return el; };
       if (it.kind === "image" && it.src) out.push({ type: "image", ...b, src: it.src, ...(it.crop ? { crop: it.crop } : {}), ...(typeof it.opacity === "number" ? { opacity: it.opacity } : {}) });
       else if (it.kind === "table") out.push(tableObj(it));
       else if (it.kind === "text") out.push(txt({ type: "text", ...b, valign: "top" }));
       else if (it.kind === "shape" && (it.shape === "line" || it.shape === "arrow")) {
-        const ln = it.line || {}, el = { type: it.shape, x1: b.x, y1: it.flip ? b.y + b.h : b.y, x2: b.x + b.w, y2: it.flip ? b.y : b.y + b.h, color: ln.c || "#333333", width: Math.max(0.5, (+ln.w || 1) * PT_PX) };
+        const ln = it.line || {}; delete b.rot; const el = { type: it.shape, x1: b.x, y1: it.flip ? b.y + b.h : b.y, x2: b.x + b.w, y2: it.flip ? b.y : b.y + b.h, color: ln.c || "#333333", width: Math.max(0.5, (+ln.w || 1) * PT_PX) };
         if (it.shape === "arrow") el.head = it.head || "end"; if (ln.dash) el.dash = ln.dash;
         Object.assign(el, { x: Math.min(el.x1, el.x2), y: Math.min(el.y1, el.y2), w: Math.abs(el.x2 - el.x1), h: Math.abs(el.y2 - el.y1) }); out.push(el);
       } else if (it.kind === "shape") {
@@ -955,5 +981,5 @@
   }
   /** 셀 · 칸 범위 복사의 HTML 에 표식을 넣는다(서버가 이 PC 의 복사인지 보는 표식 - 개체 복사의 data-nexa-clip 과 같다) → { html, id } */
   function markHtml(html) { const id = newId(); return { id, html: /<table/i.test(html) ? html.replace(/<table/i, `<table data-nexa-clip="${id}"`) : `<div data-nexa-clip="${id}"></div>` + html }; }
-  root.NexaClip = { fetchPic, moveIn, slideEls, tableObj, portableOf, unmark, nativeSend, pptPaste, pptAsk, onNotice, notice, bump, baseUrl, appOf, textOverPic, htmlParts, htmlTables, picPlan, picPng, markEsc, slideText, htmlSlideText, richTable, markHtml, r1c1ToA1, xlFormulas, a1ToR1C1, xlsXml, xlsSend, xlsFontKeeps, xlHtmlFormula, KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, nativeOn, draw, cropPng, wrap, writeWithPng, asText, htmlGrid, htmlTable, faceOf, faceMost, tsvGrid, readAll, choose, special, idOf, clean, cssColor, cssPx, cssDecl, tableHtml, famCss };
+  root.NexaClip = { fetchPic, moveIn, grpXf, xfPt, xfBox, rotNorm, slideEls, tableObj, portableOf, unmark, nativeSend, pptPaste, pptAsk, onNotice, notice, bump, baseUrl, appOf, textOverPic, htmlParts, htmlTables, picPlan, picPng, markEsc, slideText, htmlSlideText, richTable, markHtml, r1c1ToA1, xlFormulas, a1ToR1C1, xlsXml, xlsSend, xlsFontKeeps, xlHtmlFormula, KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, nativeOn, draw, cropPng, wrap, writeWithPng, asText, htmlGrid, htmlTable, faceOf, faceMost, tsvGrid, readAll, choose, special, idOf, clean, cssColor, cssPx, cssDecl, tableHtml, famCss };
 })(typeof window !== "undefined" ? window : globalThis);
