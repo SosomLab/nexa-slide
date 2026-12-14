@@ -397,6 +397,25 @@
     flush();
     return parts.length ? { parts, images } : null;
   }
+  /** 붙여넣기 HTML 을 만든 프로그램 → "powerpoint" | "word" | "excel" | ""(그 밖 · 모름) - Office 가 싣는 <meta name=ProgId> · <meta name=Generator> 로 */
+  function appOf(html) {
+    const s = String(html || "").slice(0, 4000), m = /<meta[^>]*name=["']?ProgId["']?[^>]*content=["']?(PowerPoint|Word|Excel)\./i.exec(s) || /<meta[^>]*content=["']?(PowerPoint|Word|Excel)\.[^>]*name=["']?ProgId/i.exec(s) || /<meta[^>]*name=["']?Generator["']?[^>]*content=["']?Microsoft (PowerPoint|Word|Excel)\b/i.exec(s);
+    return m ? m[1].toLowerCase() : "";
+  }
+  // Word · Excel HTML 에 그림이 아닌 그리기 개체(글 상자 · 도형 - VML)가 있는가. 그림(_x0000_t75)과 도형 틀 선언(v:shapetype)은 빼고 본다
+  const DRAWING = /<v:(?:rect|roundrect|oval|line|polyline|curve|arc|group|textbox)\b|<v:shape\b(?![^>]*_x0000_t75)/i;
+  /** 붙여넣기에서 PowerPoint 도형 길(pptPaste - 서버 /api/clip-paste)을 먼저 물어볼 것인가(세 화면 공용 판정 - F3). a = { html, plain, png(File | null) }.
+   *  묻지 않는다: 그림도 4글자 이상의 글도 없음 · nexa 개체 복사(표식) · HTML 에 표(표 길이 먼저 - DR-P44) · Word · Excel 의 글(그리기 개체가 없는 보통 글 · 표 - 글 · 표 길로) ·
+   *  그림 없이 글만인데 PowerPoint 에서 온 HTML 이 아님. 그 밖(그림이 있음 · PowerPoint 글)은 묻는다 - 서버가 이 PC 클립보드의 PowerPoint 고유 형식과 해시로 가른다 */
+  function pptAsk(a) {
+    const html = String((a && a.html) || ""), t = String((a && a.plain) || "").trim(), png = !!(a && a.png);
+    if (!png && t.length < 4) return false;
+    if (MARK.test(html) || /<table[\s>]/i.test(html)) return false;
+    const app = appOf(html);
+    if ((app === "word" || app === "excel") && t && !DRAWING.test(html)) return false;
+    if (!png && app !== "powerpoint") return false;
+    return true;
+  }
   /** 탭으로 나눈 글 → 글 격자 | null(탭이 없으면 표가 아니다) */
   function tsvGrid(text) {
     if (!text || !/\t/.test(text)) return null;
@@ -695,5 +714,5 @@
   }
   /** 셀 · 칸 범위 복사의 HTML 에 표식을 넣는다(서버가 이 PC 의 복사인지 보는 표식 - 개체 복사의 data-nexa-clip 과 같다) → { html, id } */
   function markHtml(html) { const id = newId(); return { id, html: /<table/i.test(html) ? html.replace(/<table/i, `<table data-nexa-clip="${id}"`) : `<div data-nexa-clip="${id}"></div>` + html }; }
-  root.NexaClip = { slideEls, tableObj, portableOf, unmark, nativeSend, pptPaste, htmlParts, htmlTables, markHtml, r1c1ToA1, xlFormulas, a1ToR1C1, xlsXml, xlsSend, KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, nativeOn, draw, cropPng, wrap, writeWithPng, asText, htmlGrid, htmlTable, faceOf, faceMost, tsvGrid, readAll, choose, special, idOf, clean, cssColor, cssPx, cssDecl, tableHtml, famCss };
+  root.NexaClip = { slideEls, tableObj, portableOf, unmark, nativeSend, pptPaste, pptAsk, appOf, htmlParts, htmlTables, markHtml, r1c1ToA1, xlFormulas, a1ToR1C1, xlsXml, xlsSend, KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, nativeOn, draw, cropPng, wrap, writeWithPng, asText, htmlGrid, htmlTable, faceOf, faceMost, tsvGrid, readAll, choose, special, idOf, clean, cssColor, cssPx, cssDecl, tableHtml, famCss };
 })(typeof window !== "undefined" ? window : globalThis);

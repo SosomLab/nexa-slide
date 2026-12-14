@@ -75,6 +75,22 @@ t("왕복(공용 모형 → 슬라이드 → 공용 모형) - 상자 자리 · �
   t("F1 페이지 - 칸 채움 · 굵게 · 가운데 맞춤", !!c00 && c00.fill === "#FFFF00" && c00.blocks[0].runs[0].b === true && c00.blocks[0].align === "center", c00);
   t("F1 페이지 - 병합(둘째 행 첫 칸 colspan 2 · 가려진 칸 없음)", !!c10 && c10.colspan === 2 && tb.rows[1].cells.length === 1 && !c11, tb && tb.rows[1]);
 }
+// ---- F3: PowerPoint 도형 길을 먼저 물을지(세 화면 공용 판정 pptAsk) · 만든 프로그램(appOf)
+{
+  const png = { type: "image/png" }, meta = (app) => `<html><head><meta name=ProgId content=${app}.Document><meta name=Generator content="Microsoft ${app} 15"></head><body>`;
+  const PPTH = '<html><head><meta name=ProgId content=PowerPoint.Slide><meta name=Generator content="Microsoft PowerPoint 15"></head><body><p>상자 글</p></body></html>';
+  t("F3 appOf - PowerPoint · Word · Excel · 모름", C.appOf(PPTH) === "powerpoint" && C.appOf(meta("Word") + "<p>x</p>") === "word" && C.appOf('<meta name=ProgId content=Excel.Sheet>') === "excel" && C.appOf("<p>x</p>") === "" && C.appOf("") === "");
+  t("F3 pptAsk - PowerPoint 그림 + 글(글 있는 도형) = 묻는다", C.pptAsk({ html: PPTH, plain: "상자 글입니다", png }) === true);
+  t("F3 pptAsk - PowerPoint 글만(그림 없음 · 4글자 이상) = 묻는다 · 3글자 이하 = 안 묻는다", C.pptAsk({ html: PPTH, plain: "상자 글입니다", png: null }) === true && C.pptAsk({ html: PPTH, plain: "상자", png: null }) === false);
+  t("F3 pptAsk - 그림만(어느 프로그램이든) = 묻는다(전과 같다 - Word 그림 · 도형 DP-P86)", C.pptAsk({ html: "", plain: "", png }) === true && C.pptAsk({ html: meta("Word") + "<p></p>", plain: "", png }) === true);
+  t("F3 pptAsk - Word 의 보통 글(그림이 같이 와도) = 안 묻는다", C.pptAsk({ html: meta("Word") + "<p class=MsoNormal>보통 글입니다</p>", plain: "보통 글입니다", png }) === false);
+  t("F3 pptAsk - Excel 칸 · 표가 든 HTML = 안 묻는다(표 길이 먼저)", C.pptAsk({ html: '<meta name=ProgId content=Excel.Sheet><table><tr><td>1</td></tr></table>', plain: "1234", png }) === false && C.pptAsk({ html: PPTH.replace("<p>상자 글</p>", "<table><tr><td>가</td><td>나</td></tr></table>"), plain: "가\t나 다", png }) === false);
+  t("F3 pptAsk - Word 글 상자(VML 도형 · 그림이 아닌 것) = 묻는다 · Word 그림(_x0000_t75)과 도형 틀 선언(v:shapetype)만 = 안 묻는다",
+    C.pptAsk({ html: meta("Word") + '<v:shapetype id="_x0000_t202"></v:shapetype><v:shape id="Text Box 1" type="#_x0000_t202"><v:textbox><p>상자 글</p></v:textbox></v:shape>', plain: "상자 글입니다", png }) === true
+    && C.pptAsk({ html: meta("Word") + '<v:shapetype id="_x0000_t75"></v:shapetype><v:shape id="Picture 1" type="#_x0000_t75"><v:imagedata src="x.png"/></v:shape><p>그림 설명 글</p>', plain: "그림 설명 글", png }) === false);
+  t("F3 pptAsk - nexa 개체 복사(표식) = 안 묻는다 · 출처 모를 글만 = 안 묻는다 · 출처 모를 그림 + 글 = 묻는다(슬라이드 전과 같다)",
+    C.pptAsk({ html: '<div data-nexa-clip="abc123"></div><p>x</p>', plain: "글입니다", png }) === false && C.pptAsk({ html: "<p>웹 글입니다</p>", plain: "웹 글입니다", png: null }) === false && C.pptAsk({ html: "", plain: "그림과 글입니다", png }) === true);
+}
 t("unmark - 서식 표기 · 폭 없는 공백 제거", C.unmark("a**b**[[#123456|c]]​==d") === "abc==d", C.unmark("a**b**[[#123456|c]]​==d"));
 const mk = C.markHtml("<html><body><table border=1><tr><td>x</td></tr></table></body></html>");
 t("markHtml - 표에 표식 · id", /^[a-z0-9]{6,12}$/.test(mk.id) && mk.html.includes(`<table data-nexa-clip="${mk.id}" border=1>`), mk);

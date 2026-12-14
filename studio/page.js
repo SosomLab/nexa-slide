@@ -1385,6 +1385,8 @@
       if (!inCell && window.NexaClip && NexaClip.asText(true)) return;  // 글로 붙여넣기(Ctrl+Shift+V) - 본문에는 표를 만들지 않고 글만(본문 편집기의 글 붙여넣기로)
       const plainOnly = window.NexaClip && NexaClip.asText(true);
       const inBox = !inCell && !!tg.closest(".pg-obj") && cur && cur !== ed;
+      // 글 있는 PowerPoint 도형(그림 + 글) - 본문에서는 슬라이드와 같은 공용 판정(NexaClip.pptAsk)이면 먼저 도형 길로(떠 있는 개체) · 아니면(안 되면) 아래 글 붙여넣기 그대로(F3)
+      if (!plainOnly && !inCell && !tg.closest(".pg-obj") && pptFirst(dt)) { e.preventDefault(); e.stopPropagation(); return; }
       // 서식 있는 HTML(Word · 웹 · 다른 페이지) - 본문은 블록(표 · 그림 포함)으로, 글 상자는 문단으로. 표 칸은 표(격자)가 아닐 때만 문단으로
       if (!plainOnly && !inCell && (inBox || !tg.closest(".pg-obj")) && richPaste(dt, inBox ? cur : ed, inBox)) { e.preventDefault(); e.stopPropagation(); return; }
       const g = clipGrid(dt, inCell && !!S.csel);
@@ -1660,6 +1662,20 @@
     const png = all.find((f) => f.type === "image/png") || null, plainPaste = () => insertImageFiles(ok, all.length > ok.length);
     if (png && !NexaClip.asText(true) && NexaClip.pptPaste && NexaClip.pptPaste({ base: BASE, deck: S.id, png, plain: "", done: pastePpt, fallback: plainPaste })) return;
     plainPaste();
+  }
+  /** 본문 붙여넣기 - 글 있는 PowerPoint 도형(그림 + 글)이면 도형 길(서버 /api/clip-paste)로 → 받았으면 true(처리는 비동기). 물을지는 세 화면 공용 판정(NexaClip.pptAsk -
+   *  Word · Excel 의 보통 글 · 표 · 표가 든 HTML · nexa 개체 복사는 묻지 않는다). 아니면(서버가 nomatch) 그때의 글 · HTML 로 원래 본문 붙여넣기(서식 있는 HTML → 표 → 글)를 그대로 (F3) */
+  function pptFirst(dt) {
+    if (!window.NexaClip || !NexaClip.pptAsk || !NexaClip.pptPaste || !window.NexaImage) return false;
+    const plain = dt.getData("text/plain") || "", html = dt.getData("text/html") || "", png = NexaImage.files(dt).find((f) => f.type === "image/png") || null;
+    if (!NexaClip.pptAsk({ html, plain, png })) return false;
+    const kept = { "text/plain": plain, "text/html": html }, fdt = { getData: (k) => kept[k] || "", items: [], files: [], types: Object.keys(kept).filter((k) => kept[k]) };  // 이벤트가 끝나면 클립보드 글을 다시 읽을 수 없다 - 붙일 때의 글을 잡아 둔다
+    const fallback = () => {
+      if (richPaste(fdt, ed, false)) return;
+      const g = clipGrid(fdt, false);
+      if (g && g.table) insertTableGrid(g.grid); else if (plain) ed.pasteText(plain);
+    };
+    return NexaClip.pptPaste({ base: BASE, deck: S.id, png, plain, done: pastePpt, fallback });
   }
   function bindImageIntake() {
     // 붙여넣기 - 클립보드에 그림만 있을 때(글이 같이 있으면 글 붙여넣기가 먼저 - 시트와 같은 규칙). 옆 패널·대화 상자의 입력칸에서는 받지 않는다

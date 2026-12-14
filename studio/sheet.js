@@ -2689,6 +2689,10 @@
         }
         pasteHtml(grid); return;
       }
+      // 글 있는 PowerPoint 도형(그림 + 글) - 슬라이드와 같은 공용 판정(NexaClip.pptAsk)이면 먼저 도형 길로 · 아니면(안 되면) 글로(F3 - 전에는 그림 + 글이면 늘 칸 글)
+      const png = imgs.find((f) => f.type === "image/png") || null;
+      if (!mine && t && window.NexaClip && NexaClip.pptAsk && NexaClip.pptAsk({ html: e.clipboardData.getData("text/html"), plain: t, png })
+        && NexaClip.pptPaste({ base: BASE, deck: S.id, png, plain: t, done: pastePpt, fallback: () => pasteText(t) })) return;
       if (t) pasteText(t);
     });
     W.addEventListener("dragover", (e) => { if ([...(e.dataTransfer.items || [])].some((i) => i.kind === "file")) e.preventDefault(); });
