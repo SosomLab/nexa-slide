@@ -2643,6 +2643,8 @@
     const GAP = 16, made = [], cut = [];
     for (const p of r.parts) {
       if (p.kind === "table") { const m = tableObjEl(p.tb, opt); if (!m) continue; if (m.cut) cut.push(`${m.nr}행 × ${m.nc}열`); made.push(m.el); continue; }
+      const st = p.blocks && typeof NexaClip !== "undefined" && NexaClip.slideText ? NexaClip.slideText(p.blocks) : null;  // 서식 있는 글 → 슬라이드 글 표기(F8) - 서식이 없으면 전과 같은 글
+      if (st && st.rich) { made.push(textElOf(st)); continue; }
       const t = String(p.text || "").replace(/\r\n?/g, "\n").replace(/\n+$/, ""); if (!t.trim()) continue;
       const lines = t.split("\n").length, w = 640, h = Math.max(40, Math.min(560, Math.ceil((lines * 20 * 1.4 + 8) / GRID) * GRID));
       made.push({ type: "text", w, h, text: rawText(t), size: 20, color: "on-surface", lineHeight: 1.4 });
@@ -2662,6 +2664,21 @@
     if (over) more.push("슬라이드 아래로 넘쳤습니다");
     toast([`표 ${nt}개와 글 상자 ${nx}개를 차례로 붙였습니다`, ...more].join(" · "), more.length ? 6000 : 3500);  // 조각을 " · " 로 - 표시 언어가 조각마다 번역한다
     return ids;
+  }
+  /** NexaClip.slideText 결과 → 글 상자(자리 없음 - addTextEl 과 같은 꼴 · 너비 640 · 줄 수 × 글자 크기에 맞춘 높이). 요소 수준 서식(맞춤 · 글자색 · 크기 · 굵게)은 글 상자 전체가 한 값일 때만 실려 온다(F8) */
+  function textElOf(st) {
+    const size = st.size || 20, lines = String(st.text).split("\n").length, w = 640, h = Math.max(40, Math.min(560, Math.ceil((lines * size * 1.4 + 8) / GRID) * GRID));
+    return { type: "text", w, h, text: st.text, size, color: st.color || "on-surface", lineHeight: 1.4, ...(st.align ? { align: st.align } : {}), ...(st.bold ? { bold: true } : {}) };
+  }
+  /** 서식 있는 글(Word · 웹 · 페이지 본문 · PowerPoint 글 - 표 없음)을 새 글 상자 하나에 - 슬라이드 글 표기로 옮길 서식이 없으면 전처럼 서식 없는 글(addTextEl)(F8) → 새 id */
+  function addRichText(html, plain) {
+    const st = html && window.NexaClip && NexaClip.htmlSlideText ? NexaClip.htmlSlideText(html) : null;
+    if (!st) return addTextEl(plain);
+    const s = slide(); if (!s) return [];
+    const m = textElOf(st);
+    snapshot(); const el = { id: newElId(s), type: "text", x: (SW - m.w) / 2, y: Math.round((SH - m.h) / 2 / GRID) * GRID, ...m };
+    s.elements.push(el); S.sel = el.id; S.multi = []; afterChange(); toast("서식째 글로 붙였습니다 - 서식 없이 붙이려면 Ctrl+Shift+V");
+    return [el.id];
   }
   /** 글 격자 → 새 표 요소(슬라이드 가운데 · 칸 수에 맞춘 크기) → 새 id. 밖에서 복사한 표(PowerPoint · Excel · 웹)를 편집할 수 있는 표로 */
   function addTableEl(grid) {
@@ -2898,7 +2915,7 @@
       if (parts && parts.parts.length > 1 && parts.parts.some((p) => p.kind === "table")) { e.preventDefault(); addHtmlParts(parts); return; }
       const tb = CL ? CL.htmlTable(html) : null;
       if (tb && (tb.rows.length > 1 || tb.rows[0].length > 1)) { e.preventDefault(); addTableObj(tb); return; }  // PowerPoint · Excel · 웹의 표 → 표 객체(칸 서식 · 열 너비 · 병합까지). 한 칸짜리(Excel 한 셀 · 웹의 배치용 표)는 표가 아니라 글로
-      const plainPaste = () => { if (files.length && !(CL && CL.textOverPic && CL.textOverPic({ html, plain }))) addImageFiles(files, null); else if (plain.trim()) addTextEl(plain); };  // Excel 칸 · 한 칸 표 = 그림보다 글(F12)
+      const plainPaste = () => { if (files.length && !(CL && CL.textOverPic && CL.textOverPic({ html, plain }))) addImageFiles(files, null); else if (plain.trim()) addRichText(html, plain); };  // Excel 칸 · 한 칸 표 = 그림보다 글(F12) · 서식 있는 글 = 슬라이드 글 표기로(F8 - 없으면 전과 같은 글 상자)
       // PowerPoint 도형(이 PC 클립보드의 고유 형식)이면 요소로 · 아니면 아래와 같게. 물을지는 세 화면 공용 판정(NexaClip.pptAsk - Word · Excel 의 보통 글 · 표는 묻지 않는다 · F3)
       const png = files.find((f) => f.type === "image/png") || null;
       if (CL && CL.pptAsk && CL.pptAsk({ html, plain, png }) && pptPaste(png, plain, plainPaste, html)) { e.preventDefault(); return; }

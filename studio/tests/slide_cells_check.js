@@ -5,7 +5,7 @@ const fs = require("fs"), path = require("path");
 const dir = path.join(__dirname, "..");
 const src = fs.readFileSync(path.join(dir, "studio.js"), "utf8");
 global.window = global;
-for (const f of ["render.js", "nexa-table.js", "nexa-clip.js"]) require(path.join(dir, f));
+for (const f of ["render.js", "nexa-table.js", "nexa-rich.js", "nexa-clip.js"]) require(path.join(dir, f));
 const Render = global.Render, NexaTable = global.NexaTable;
 function cut(name) { const i = src.indexOf("function " + name + "("); if (i < 0) throw new Error("없음 " + name); let d = 0; const j = src.indexOf("{", i); for (let k = j; k < src.length; k++) { if (src[k] === "{") d++; else if (src[k] === "}") { d--; if (!d) return src.slice(i, k + 1); } } }
 const line = (key) => { const l = src.split("\n").find((x) => x.includes(key)); if (!l) throw new Error("없음 " + key); return l; };
@@ -122,7 +122,7 @@ const el = (o, id) => o.SL.elements.find((x) => x.id === id);
     const SL = { id: "s1", elements: [] }, S = { sel: null, multi: [] }, tl = [], snaps = { n: 0 };
     const f = new Function("NexaClip", "SL", "S", "tl", "snaps", [
       "const GRID = 8, SW = 1280, SH = 720, slide = () => SL, snapshot = () => { snaps.n++; }, afterChange = () => {}, toast = (m) => { tl.push(m); };",
-      line("const rawText = (t) =>"), cut("newElId"), cut("tableObjEl"), cut("addHtmlParts"), cut("portableTable"), "return { addHtmlParts, portableTable };"].join("\n"))(global.NexaClip, SL, S, tl, snaps);
+      line("const rawText = (t) =>"), cut("newElId"), cut("tableObjEl"), cut("addHtmlParts"), cut("textElOf"), cut("portableTable"), "return { addHtmlParts, portableTable };"].join("\n"))(global.NexaClip, SL, S, tl, snaps);
     return { SL, S, tl, snaps, ...f };
   };
   const tb = { colW: [100, 100], rowH: [30, 30], rule: "#999999", rows: [[{ t: "가", bg: "#FFFF00", b: true }, { t: "나" }], [{ t: "다", cs: 2 }, null]] };
@@ -138,6 +138,16 @@ const el = (o, id) => o.SL.elements.find((x) => x.id === id);
   const it = { kind: "table", x: 0, y: 0, w: 300, h: 60, rows: [["가", "나*"], ["합침", ""]], cells: [[{ b: true, bg: "#FFFF00", size: 12 }, { c: "#FF0000", al: "right", va: "top", size: 12 }], [{ size: 12 }, { size: 12 }]], colW: [100, 200], rowH: [30, 30], spans: [{ r: 1, c: 0, rs: 1, cs: 2 }], rule: "#8A8A8A" };
   const P = B.portableTable(it, { x: 40, y: 48 }, 0.5), c0 = P.rows[0].cells[0], c1 = P.rows[0].cells[1];
   t("F1 다른 화면의 표 → 표 객체 - 자리 · 배율(열 너비 · 행 높이 · 글자 크기) · 선 색", P.type === "table-obj" && P.x === 40 && P.y === 48 && P.w === 150 && P.h === 30 && P.cols.map((c) => c.w).join() === "50,100" && c0.size === 8 && P.style.rule === "#8A8A8A", P);
+  { // F8: 글 조각에 블록이 있으면 서식째(NexaClip.slideText → 요소 필드) · 서식 없는 블록은 전과 같은 글 상자
+    const C = mk2(), rich = [{ id: "p1", type: "p", align: "center", runs: [{ t: "가 " }, { t: "굵게", b: true }] }, { id: "p2", type: "p", align: "center", list: { kind: "bullet", level: 0 }, runs: [{ t: "항목" }] }];
+    const plainB = [{ id: "p3", type: "p", runs: [{ t: "서식 없는 글 a*b" }] }];
+    C.addHtmlParts({ parts: [{ kind: "text", text: "가 굵게\n항목", blocks: rich }, { kind: "table", tb }, { kind: "text", text: "서식 없는 글 a*b", blocks: plainB }], images: 0 });
+    const [x0, , x2] = C.SL.elements, ref = mk2(); ref.addHtmlParts({ parts: [{ kind: "text", text: "서식 없는 글 a*b" }], images: 0 });
+    const runs = Render.runs(x0.text.split("\n")[0]);
+    t("F8 섞인 HTML - 서식 있는 글 조각 = 슬라이드 글 표기 + 요소 맞춤 · 목록 글머리 · render.js 가 굵게로 읽는다", x0.type === "text" && x0.text === "가 **굵게**\n• 항목" && x0.align === "center" && runs[1][0] === "굵게" && runs[1][1].bold === true, [x0, runs]);
+    const pick = (e) => ({ w: e.w, h: e.h, text: e.text, size: e.size, color: e.color, lineHeight: e.lineHeight, align: e.align, bold: e.bold });
+    t("F8 회귀 - 서식 없는 블록 조각 = 블록 없는 조각과 같은 글 상자(글 · 크기 · 색 · 높이)", JSON.stringify(pick(x2)) === JSON.stringify(pick(ref.SL.elements[0])), [pick(x2), pick(ref.SL.elements[0])]);
+  }
   t("F1 다른 화면의 표 → 표 객체 - 칸 서식(채움 · 굵게 · 글자색 · 맞춤 · 세로 맞춤) · 병합 · 슬라이드 표기 막음(*)", c0.fill === "#FFFF00" && c0.bold && c1.color === "#FF0000" && c1.align === "right" && c1.valign === "top" && JSON.stringify(P.rows[1].cells[0].span) === "[1,2]" && c1.v === "나*\u200a", P.rows);
 }
 console.log(`RESULT ${fail ? "FAIL" : "PASS"}`); process.exit(fail);
