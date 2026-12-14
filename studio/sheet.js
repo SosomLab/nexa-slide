@@ -1007,16 +1007,14 @@
     if (S.edit) endEdit(true);
     const sh = sheet(), tables = list.filter((it) => it.kind === "table"), use = list.filter((it) => it.kind !== "table" && it.kind !== "other"), skipped = list.length - tables.length - use.length, out = [];
     // 표 - 칸 서식 · 병합 · 너비가 실린 표 = 공용 표 HTML(NexaClip.tableHtml) → 시트의 HTML 표 읽기(parseHtmlTable - 엑셀 · 웹 표와 같은 길)로 값 + 서식 + 병합 + 열 너비(F1 - 전에는 값만).
-    // 서식 없는 표(옛 복사)는 값만 같은 길로. 여러 표면 앞 표 아래에 한 행 띄어 차례로 · 그림 · 도형과 함께 실행 취소 한 번에
-    const grids = tables.map((tb) => {
-      const g = tb.cells || tb.spans || tb.colW ? parseHtmlTable(NexaClip.tableHtml(tb)) : null; if (g && g.length && g[0].length) return g;
-      const rows = tb.rows || [], w = Math.max(0, ...rows.map((r) => r.length)); if (!rows.length || !w) return null;
-      return rows.map((r) => Array.from({ length: w }, (_, j) => ({ text: String(r[j] == null ? "" : r[j]), style: {} })));
-    }).filter(Boolean);
-    if (!use.length && !grids.length) { if (skipped) toast(`개체 0개를 붙였습니다 - ${skipped}개는 시트에 없는 종류라 뺐습니다`, 4000); return []; }
+    // 여러 표면 앞 표 아래에 한 행 띄어 차례로 · 그림 · 도형과 함께 실행 취소 한 번에
+    // 서식 정보가 하나도 없는 표(옛 복사 - NexaClip.richTable)는 전처럼 글 붙여넣기(pasteText - 붙인 자리의 칸 서식을 남긴다). 모형에 선 색이 없으면 선(bd)을 만들지 않는다(tableHtml bare)
+    const plainT = [], grids = [];
+    for (const tb of tables) { const g = NexaClip.richTable(tb) ? parseHtmlTable(NexaClip.tableHtml(tb, { bare: true })) : null; if (g && g.length && g[0].length) grids.push(g); else if ((tb.rows || []).length) plainT.push(tb); }
+    if (!use.length && !grids.length && !plainT.length) { if (skipped) toast(`개체 0개를 붙였습니다 - ${skipped}개는 시트에 없는 종류라 뺐습니다`, 4000); return []; }
     const b = NexaClip.bounds(use), k = use.length ? NexaClip.fit(use, 960, 640) : 1, at = key(S.cur.r, S.cur.c), d0 = 16 * Math.max(0, n - 1), have = new Set((sh.drawings || []).map(drawId)), stamp = Date.now().toString(36);
     const t0 = { r: S.sel.r1, c: S.sel.c1 };
-    mutate(() => {
+    if (use.length || grids.length) mutate(() => {
       if (use.length) sh.drawings = sh.drawings || [];
       use.forEach((it, i) => {
         let id = (it.kind === "image" ? "pic" : "shape") + stamp + i; while (have.has(id)) id += "x"; have.add(id);
@@ -1037,7 +1035,8 @@
       S.sel = { r1: t0.r, c1: t0.c, r2: Math.max(t0.r, r0 - 2), c2 }; S.cur = { ...t0 }; S.anchor = { ...t0 };
     });
     if (use.length) { S.drawSel = new Set(out); markDrawings(); renderReqTarget(); }
-    const done = out.length + grids.length;
+    for (const tb of plainT) pasteText(tb.rows.map((r) => r.map((c) => String(c == null ? "" : c).replace(/[\t\n]/g, " ")).join("\t")).join("\n"));
+    const done = out.length + grids.length + plainT.length;
     if (done || skipped) toast(skipped ? `개체 ${done}개를 붙였습니다 - ${skipped}개는 시트에 없는 종류라 뺐습니다` : `개체 ${done}개를 붙였습니다`, skipped ? 4000 : 2000);
     return out;
   }

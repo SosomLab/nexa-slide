@@ -81,6 +81,11 @@ t("배율 - 넘치면 줄이고 키우지는 않음", C.fit(list, 260, 1000) ===
     h.startsWith('<table cellspacing="0" cellpadding="0" width="360" style="border-collapse:collapse;width:270pt"><col width="100" style="width:75pt">') && h.includes('<tr height="48" style="height:36pt">') && h.includes(' colspan="2" width="300"')
     && h.includes('bgcolor="#2F4250"') && h.includes("vertical-align:middle") && h.includes('<span style="font-size:10pt;color:#FFFFFF;font-weight:bold">머리 A</span>') && h.includes("&lt;1&gt;")
     && h.includes('가<br style="mso-data-placement:same-cell">나') && h.includes("text-align:right") && h.includes("font-style:italic") && (h.match(/<td/g) || []).length === 8, h);
+  // 시트 회귀 막기(F1 보완) - 서식 정보가 없는 옛 표 = richTable 거짓(받는 시트는 pasteText 길) · 선 색이 없는 표 + bare = 선을 적지 않는다(시트가 bd 를 만들지 않게)
+  t("F1 richTable - 글만 있는 옛 표 · 빈 칸 서식뿐 = 거짓 / 칸 서식 · 병합 · 너비 가운데 하나 = 참", !C.richTable({ kind: "table", rows: [["가", "나"]] }) && !C.richTable({ kind: "table", rows: [["가"]], cells: [[{}]] })
+    && C.richTable({ kind: "table", rows: [["가"]], cells: [[{ b: true }]] }) && C.richTable({ kind: "table", rows: [["가", ""]], spans: [{ r: 0, c: 0, rs: 1, cs: 2 }] }) && C.richTable({ kind: "table", rows: [["가"]], colW: [80] }) && !C.richTable(null));
+  { const nb = C.tableHtml({ kind: "table", rows: [["가", "나"]], cells: [[{ b: true }, {}]] }, { bare: true }), wr = C.tableHtml({ ...it }, { bare: true });
+    t("F1 tableHtml bare - 선 색 없는 표 = border 없음 · 선 색 있는 표 = 그 색 · bare 아니면 전처럼 #999999", !/border:1px/.test(nb) && /font-weight:bold/.test(nb) && wr.includes("border:1px solid #ECE8E8") && C.tableHtml({ kind: "table", rows: [["가"]] }).includes("border:1px solid #999999"), nb); }
   const back = C.htmlTable("<html><body><!--StartFragment-->" + h + "<!--EndFragment--></body></html>");
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   t("표 HTML 을 다시 읽으면 같은 표 - 글 · 너비 · 높이 · 선 색", !!back && same(back.rows.map((r) => r.map((c) => (c ? c.t : null))), [["머리 A", "머리 B", "머리 C"], ["가\n나", "<1>", "12"], ["합침", null, "끝"]]) && same(back.colW, [100, 200, 60]) && same(back.rowH, [24, 48, 24]) && back.rule === "#ECE8E8", back);

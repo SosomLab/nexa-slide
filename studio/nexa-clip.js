@@ -82,11 +82,18 @@
     for (const c of cells || []) { const f = c && c.ff; if (!f) continue; n[f] = (n[f] || 0) + 1; if (n[f] > top) { top = n[f]; best = f; } }
     return best;
   }
-  function tableHtml(it) {
+  /** 공용 모형 표에 서식 정보(칸 서식 · 병합 · 너비)가 하나라도 있는가 - 없으면 서식 없는 옛 복사(받는 시트는 글 붙여넣기 길로 - 붙인 자리의 칸 서식을 남긴다) */
+  function richTable(it) {
+    if (!it) return false;
+    const cells = Array.isArray(it.cells) && it.cells.some((r) => Array.isArray(r) && r.some((c) => c && typeof c === "object" && Object.keys(c).length));
+    return !!(cells || (Array.isArray(it.spans) && it.spans.length) || (Array.isArray(it.colW) && it.colW.length));
+  }
+  /** opt.bare - 모형에 선 색(rule)이 없으면 선을 적지 않는다(받는 시트가 원본에 없던 선을 얻지 않게). 없으면 늘 선(#999999 - 다른 프로그램에 붙일 때) */
+  function tableHtml(it, opt) {
     const rows = it.rows || [], m = Math.max(1, ...rows.map((r) => r.length)), pt = (px) => Math.round(px * 0.75 * 10) / 10;
     const hide = new Set(), spanAt = {};
     for (const sp of it.spans || []) { spanAt[sp.r + ":" + sp.c] = sp; for (let a = 0; a < sp.rs; a++) for (let b = 0; b < sp.cs; b++) if (a || b) hide.add((sp.r + a) + ":" + (sp.c + b)); }
-    const rule = it.rule || "#999999", cw = Array.isArray(it.colW) && it.colW.length === m ? it.colW : null, rh = Array.isArray(it.rowH) && it.rowH.length === rows.length ? it.rowH : null;
+    const rule = it.rule || (opt && opt.bare ? "" : "#999999"), cw = Array.isArray(it.colW) && it.colW.length === m ? it.colW : null, rh = Array.isArray(it.rowH) && it.rowH.length === rows.length ? it.rowH : null;
     const tw = cw ? cw.reduce((a, v) => a + v, 0) : 0;
     // PowerPoint 가 표를 복사할 때 올리는 꼴을 따른다(<col> 너비 · <tr> 높이 · 칸 = 테두리/채움/맞춤 · 글자 서식은 칸 안 <span>) - 그래야 PowerPoint · Excel · Word 가 표로 받아 모양을 살린다
     const cols = cw ? cw.map((w) => `<col width="${Math.round(w)}" style="width:${pt(w)}pt">`).join("") : "";
@@ -95,7 +102,7 @@
       const st = (it.cells && it.cells[i] && it.cells[i][j]) || {}, sp = spanAt[i + ":" + j];
       const w = cw ? cw.slice(j, j + (sp ? Math.max(1, sp.cs) : 1)).reduce((a, v) => a + v, 0) : 0;
       const font = [famCss(st.ff, st.ffe), st.size ? `font-size:${st.size}pt` : "", st.c ? `color:${st.c}` : "", st.b ? "font-weight:bold" : "", st.i ? "font-style:italic" : ""].filter(Boolean).join(";");
-      const css = [`border:1px solid ${rule}`, "padding:3pt 6pt", w ? `width:${pt(w)}pt` : "", st.bg ? `background:${st.bg}` : "", st.va ? `vertical-align:${st.va}` : "", st.al && st.al !== "left" ? `text-align:${st.al}` : "", font].filter(Boolean).join(";");
+      const css = [rule ? `border:1px solid ${rule}` : "", "padding:3pt 6pt", w ? `width:${pt(w)}pt` : "", st.bg ? `background:${st.bg}` : "", st.va ? `vertical-align:${st.va}` : "", st.al && st.al !== "left" ? `text-align:${st.al}` : "", font].filter(Boolean).join(";");
       const text = esc(r[j] == null ? "" : r[j]).replace(/\n/g, '<br style="mso-data-placement:same-cell">');  // Excel 이 칸 안 줄바꿈을 행으로 쪼개지 않게
       return `<td${sp ? `${sp.rs > 1 ? ` rowspan="${sp.rs}"` : ""}${sp.cs > 1 ? ` colspan="${sp.cs}"` : ""}` : ""}${w ? ` width="${Math.round(w)}"` : ""}${st.bg ? ` bgcolor="${esc(st.bg)}"` : ""} style="${esc(css)}">${font ? `<span style="${esc(font)}">${text}</span>` : text}</td>`;
     }).join("") + "</tr>").join("");
@@ -714,5 +721,5 @@
   }
   /** 셀 · 칸 범위 복사의 HTML 에 표식을 넣는다(서버가 이 PC 의 복사인지 보는 표식 - 개체 복사의 data-nexa-clip 과 같다) → { html, id } */
   function markHtml(html) { const id = newId(); return { id, html: /<table/i.test(html) ? html.replace(/<table/i, `<table data-nexa-clip="${id}"`) : `<div data-nexa-clip="${id}"></div>` + html }; }
-  root.NexaClip = { slideEls, tableObj, portableOf, unmark, nativeSend, pptPaste, pptAsk, appOf, htmlParts, htmlTables, markHtml, r1c1ToA1, xlFormulas, a1ToR1C1, xlsXml, xlsSend, KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, nativeOn, draw, cropPng, wrap, writeWithPng, asText, htmlGrid, htmlTable, faceOf, faceMost, tsvGrid, readAll, choose, special, idOf, clean, cssColor, cssPx, cssDecl, tableHtml, famCss };
+  root.NexaClip = { slideEls, tableObj, portableOf, unmark, nativeSend, pptPaste, pptAsk, appOf, htmlParts, htmlTables, richTable, markHtml, r1c1ToA1, xlFormulas, a1ToR1C1, xlsXml, xlsSend, KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, nativeOn, draw, cropPng, wrap, writeWithPng, asText, htmlGrid, htmlTable, faceOf, faceMost, tsvGrid, readAll, choose, special, idOf, clean, cssColor, cssPx, cssDecl, tableHtml, famCss };
 })(typeof window !== "undefined" ? window : globalThis);
