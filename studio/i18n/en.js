@@ -182,6 +182,7 @@
     "서식 있는 표로 - 글꼴은 복사한 곳의 글꼴 이름 그대로": "As a formatted table - keeping the font names from where it was copied",
     "복사할 때 그림도 같이 올리기 - 다른 프로그램에 그림으로 붙일 수 있습니다(끄면 복사가 가벼워집니다)": "Also put a picture on the clipboard when copying - lets other programs paste it as a picture (turn off for lighter copies)",
     "붙여넣을 것이 없습니다": "Nothing to paste",
+    "글 상자 안에는 표를 넣을 수 없습니다 - 본문을 누른 뒤 붙이세요": "A table cannot go inside a text box - click the body text, then paste",
     // 낮춰 붙일 때의 까닭 알림(F10 · F11 - nexa-clip.js NOTE)
     "PowerPoint 고유 형식은 서버 PC 에서 편집할 때만 읽힙니다 - 이 기기에서는 PowerPoint 도형 · 표가 그림(또는 글)으로 붙습니다": "PowerPoint's own format can only be read when editing on the server PC - on this device PowerPoint shapes and tables are pasted as pictures (or text)",
     "PowerPoint 고유 형식은 서버 PC 에서 복사할 때만 실립니다 - 이 기기에서 복사한 것은 PowerPoint 에 그림 · HTML 로 붙습니다": "PowerPoint's own format is only added when copying on the server PC - what you copy on this device pastes into PowerPoint as a picture or HTML",

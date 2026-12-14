@@ -3765,7 +3765,10 @@
         part: (cut) => cellsPart(cut), pastePart: (data) => cellsPastePart(data),
         native: (cl, alive) => elNative(cl, alive),  // 요소 → PowerPoint 고유 형식(도형 · 표 - 서버 PC 에서 편집할 때)
         pasteFace: true,  // 골라 붙여넣기에 '원본 글꼴 유지'(mode face - 밖에서 온 표의 글꼴 이름을 face 로)
-        pasteAs: (mode, d) => (mode === "picture" ? (d.file ? addImageFiles([d.file], null) : null) : mode === "text" ? addTextEl(d.plain) : mode === "face" && d.tableFace ? addTableObj(d.tableFace, { face: true }) : d.table ? addTableObj(d.table) : d.grid ? addTableEl(d.grid) : d.file ? addImageFiles([d.file], null) : addTextEl(d.plain)),
+        // 골라 붙여넣기 - 표 칸을 고른 채 [표로](원본 글꼴 유지 포함)면 Ctrl+V 와 같이 그 칸부터 채운다(F9 - 서식째 · 칸 없이 표만 골랐으면 새 표)
+        pasteAs: (mode, d) => (mode === "picture" ? (d.file ? addImageFiles([d.file], null) : null) : mode === "text" ? addTextEl(d.plain)
+          : cellEl() && (d.table || d.grid) ? (d.table ? cellsPasteBlock(blockOfHtml(d.table), CELL_FMT_HTML) : cellsPasteBlock(d.grid.map((r) => r.map((v) => ({ v })))), [])
+          : mode === "face" && d.tableFace ? addTableObj(d.tableFace, { face: true }) : d.table ? addTableObj(d.table) : d.grid ? addTableEl(d.grid) : d.file ? addImageFiles([d.file], null) : addTextEl(d.plain)),
         hit: (t, e) => (e && e._nxMove) || null,
         el: (id) => $(`#host .rs-el[data-id="${CSS.escape(id)}"]`),
         rect: (id) => { const b = boxOf(elById(id)); return { x: b.x, y: b.y, w: b.w, h: b.h }; },  // 사본 - boxOf 는 요소 자체를 돌려준다(끌기 시작 값이 함께 바뀌면 안 된다)

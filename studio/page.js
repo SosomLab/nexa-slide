@@ -2303,12 +2303,19 @@
       kind: "page", api, text: (ids) => ids.map((id) => objPlain(objAt(id) || {})).filter(Boolean).join("\n"),
       portable: (ids) => objPortable(ids), pasteForeign: (list, n) => pastePortable(list, n),
       native: (cl, alive) => { if (window.NexaClip && NexaClip.nativeSend && cl && cl.portable) NexaClip.nativeSend({ base: BASE, deck: S.id, els: NexaClip.slideEls(cl.portable), marker: cl.id, alive }); },  // PowerPoint 형식 덧붙이기(슬라이드와 같은 공용 길 - nexa-clip.js)
-      // 골라 붙여넣기(Ctrl+Alt+V) - 그림 = 커서 자리에 그림 · 글 = 커서 자리에 글 · 표 = 본문에 표
-      pasteAs: (mode, d) => {
+      // 골라 붙여넣기(Ctrl+Alt+V) - 자리는 Ctrl+V 와 같게(F9): 그림 = 커서 자리에 그림(본문 · 표 칸 · 글 상자) · 글 = 커서 자리에 글 ·
+      // 표 = 표 칸 안이면 그 칸부터 글 격자(pasteGrid - 표 속 표는 만들지 않는다) · 본문이면 커서 문단 뒤에 새 표 · 글 상자 안이면 항목을 끄고 까닭(글 상자에는 표를 넣을 수 없다)
+      pasteCtx: (e) => {
+        const tg = e.target && e.target.closest ? e.target : null;
+        if (tg && tg.closest(".pg-obj-body")) return { box: true, off: { table: "글 상자 안에는 표를 넣을 수 없습니다 - 본문을 누른 뒤 붙이세요" } };
+        return tg && tg.closest(".pg-cell") && S.cell && cur && cur !== ed ? { cell: { tid: S.cell.tid, cid: S.cell.cid } } : {};
+      },
+      pasteAs: (mode, d, ctx) => {
         const asTextAt = () => { const e2 = cur || ed; if (e2 && e2.selection && e2.selection() && d.plain) e2.pasteText(d.plain); else toast("글을 넣을 자리에 커서를 두세요", 3500); };
         if (mode === "picture") return d.file ? insertImageFiles([d.file]) : null;
         if (mode === "text") return asTextAt();
-        if (d.grid) return insertTableGrid(d.grid);
+        if (d.grid && ctx && ctx.cell) return pasteGrid(ctx.cell.tid, ctx.cell.cid, d.grid);
+        if (d.grid && !(ctx && ctx.box)) return insertTableGrid(d.grid);
         return d.file ? insertImageFiles([d.file]) : asTextAt();
       },
       all: () => objs().map((o) => o.id),

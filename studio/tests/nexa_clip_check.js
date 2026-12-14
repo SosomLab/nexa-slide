@@ -164,7 +164,7 @@ t("배율 - 넘치면 줄이고 키우지는 않음", C.fit(list, 260, 1000) ===
 var FACE_XL, FAKE_DP;  // var(초기값 없음) - 위 블록에서 먼저 채운다
 /** 골라 붙여넣기(special)의 '원본 글꼴 유지' 항목 - 가짜 클립보드 · 가짜 고르기 창. 화면이 face 를 켜고 · 표에 글꼴 이름이 있을 때만 항목 face · 고르면 tableFace 를 넘긴다 */
 function faceSpecial() {
-  const run = (html, face, pick) => new Promise((done) => {
+  const run = (html, face, pick, more) => new Promise((done) => {
     let shown = "", click = null;
     const back = { className: "", remove() {}, addEventListener: (k, f) => { if (k === "click") click = f; }, querySelector: (q) => (q === "[data-png]" ? { addEventListener() {} } : { focus() {} }) };
     Object.defineProperty(back, "innerHTML", { set: (v) => { shown = v; }, get: () => shown });
@@ -173,7 +173,7 @@ function faceSpecial() {
     const blob = (v) => ({ text: async () => v });
     Object.defineProperty(global, "navigator", { value: { clipboard: { read: async () => [{ types: ["text/html", "text/plain"], getType: async (ty) => blob(ty === "text/html" ? html : "원본 글꼴 시험 글\t둘") }] } }, configurable: true });
     global.DOMParser = FAKE_DP;
-    C.special({ face, toast: () => {}, pasteAs: (mode, d) => { done({ mode, d, shown }); return []; } }).then((r) => { if (r === null) done({ mode: null, shown }); });
+    C.special({ face, toast: () => {}, ...(more || {}), pasteAs: (mode, d) => { done({ mode, d, shown }); return []; } }).then((r) => { if (r === null) done({ mode: null, shown }); });
   });
   const NOFONT = "<html><body><table><tr><td>가</td><td>나</td></tr></table></body></html>";
   return run(FACE_XL, true, "face").then((a) => {
@@ -184,6 +184,9 @@ function faceSpecial() {
     return run(NOFONT, true, "face");
   }).then((c) => {
     t("골라 붙여넣기 - 표에 글꼴 이름이 없으면 항목 없음", c.mode === null && !c.shown.includes('data-v="face"') && c.shown.includes('data-v="default"'), c.shown);
+    return run(NOFONT, false, "text", { off: { table: "글 상자 안에는 표를 넣을 수 없습니다" } });
+  }).then((x) => {
+    t("골라 붙여넣기 - 화면이 off 로 끈 항목(F9 글 상자 안 [표로]) = 눌리지 않고 설명 대신 까닭 · 다른 항목은 그대로", x.mode === "text" && x.shown.includes('data-v="default" disabled><b>표로</b><span>글 상자 안에는 표를 넣을 수 없습니다</span>') && x.shown.includes('data-v="text"><b>'), x.shown);
     delete global.DOMParser; delete global.document;
   });
 }
@@ -274,6 +277,17 @@ function part2() {
     t("일부 잘라내기 막힘(잠긴 표) - 아무것도 하지 않음", !b.prevented && !b._m["text/plain"] && !logD.length, [b._m, logD]);
     blocked = false; partOn = false; logD.length = 0; const w = D.fire("copy", ev("copy"));
     t("일부를 고른 중이 아니면 개체 전체 복사 그대로 - part 표시 없음", w._m["text/plain"] === "전체 글" && logD.some((y) => y[0] === "copy") && !NexaClip.get().part, [w._m, NexaClip.get()]);
+  }
+  { // F9 - Ctrl+Alt+V: 글 편집 중(o.editing)이어도 화면이 pasteCtx 를 주면 창을 띄우고 자리(ctx)를 pasteAs 셋째 인자로 · ctx.off 를 창에 · pasteCtx 가 없으면 전처럼 막힘
+    const keep = NexaClip.special, got = []; NexaClip.special = (a) => { got.push(a); return Promise.resolve(null); };
+    const mk = (more) => { const F = fakeDoc(), logF = []; NexaObjects.attach({ layers: [F.layer], el: () => null, rect: () => ({ x: 0, y: 0, w: 1, h: 1 }), scale: () => 1, hit: () => null, preview() {}, commit() {}, toast: () => {},
+      kind: "page", copy: () => [], paste: () => [], portable: () => [], text: () => "", editing: () => true, pasteAs: (m, d, ctx) => { logF.push([m, ctx]); return []; }, ...more }); return { F, logF }; };
+    const key = { ctrlKey: true, altKey: true, key: "v", target: { closest: () => null }, preventDefault() {}, stopPropagation() {} };
+    const x = mk({ pasteCtx: () => ({ box: true, off: { table: "까닭" } }) }); x.F.fire("keydown", { ...key });
+    t("F9 Ctrl+Alt+V - 글 편집 중 + pasteCtx = 창을 띄움 · off 를 넘김 · pasteAs 에 ctx", got.length === 1 && got[0].off && got[0].off.table === "까닭" && (got[0].pasteAs("text", {}), x.logF[0][1] && x.logF[0][1].box === true), [got.length, x.logF]);
+    const y = mk({}); y.F.fire("keydown", { ...key });
+    t("F9 Ctrl+Alt+V - pasteCtx 가 없으면 글 편집 중에는 전처럼 막힘", got.length === 1, got.length);
+    NexaClip.special = keep;
   }
   // 브라우저가 못 올리는 형식을 화면이 더한다(o.native - 슬라이드 표 → PowerPoint 고유 형식): 복사 직후 한 번(copy 이벤트가 끝난 뒤) · 그림을 더한 쓰기가 끝난 뒤 한 번 · 그 사이 다른 것을 복사했으면 부르지 않는다
   const E = fakeDoc(), logE = [];

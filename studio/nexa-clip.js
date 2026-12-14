@@ -455,33 +455,34 @@
 .nxc-dlg h3{margin:0 0 10px;font-size:16px}
 .nxc-list{display:grid;gap:8px}
 .nxc-list button{display:grid;gap:2px;text-align:left;padding:10px 12px;border:1.5px solid var(--line,#d5dae1);border-radius:10px;background:transparent;color:inherit;cursor:pointer;font:inherit}
-.nxc-list button:hover,.nxc-list button:focus{border-color:var(--accent,var(--p,#2563eb));outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--accent,var(--p,#2563eb)) 16%,transparent)}
+.nxc-list button:not([disabled]):hover,.nxc-list button:not([disabled]):focus{border-color:var(--accent,var(--p,#2563eb));outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--accent,var(--p,#2563eb)) 16%,transparent)}
 .nxc-list button span{font-size:12px;opacity:.72}
+.nxc-list button[disabled]{opacity:.5;cursor:default}
 .nxc-opt{display:flex;gap:8px;align-items:flex-start;margin-top:12px;font-size:12px;line-height:1.45}
 .nxc-opt input{margin:2px 0 0}
 .nxc-opt span{opacity:.72}
 .nxc-foot{display:flex;justify-content:flex-end;margin-top:10px}
 .nxc-foot button{padding:6px 14px;border-radius:999px;border:1px solid var(--line,#d5dae1);background:transparent;color:inherit;cursor:pointer;font:inherit}`;
-  /** 고르기 창 - opts = [[값, 이름, 설명], …] → 고른 값 | null(취소 · Esc · 바깥 누름). 아래에 '복사할 때 그림도 같이 올리기' 스위치(④) */
+  /** 고르기 창 - opts = [[값, 이름, 설명, 끈 까닭?], …](까닭이 있으면 그 항목은 눌리지 않고 설명 대신 까닭) → 고른 값 | null(취소 · Esc · 바깥 누름). 아래에 '복사할 때 그림도 같이 올리기' 스위치(④) */
   function choose(opts) {
     return new Promise((done) => {
       const doc = root.document;
       if (!doc.getElementById("nxc-css")) { const st = doc.createElement("style"); st.id = "nxc-css"; st.textContent = CSS2; doc.head.appendChild(st); }
       const back = doc.createElement("div"); back.className = "nxc-back dlg";  // .dlg - 화면의 키 처리가 대화 상자 안의 키를 건드리지 않게(공용 가드)
-      back.innerHTML = `<div class="nxc-dlg" role="dialog" aria-modal="true"><h3>골라 붙여넣기</h3><div class="nxc-list">${opts.map(([v, l, h]) => `<button type="button" data-v="${esc(v)}"><b>${esc(l)}</b><span>${esc(h)}</span></button>`).join("")}</div>`
+      back.innerHTML = `<div class="nxc-dlg" role="dialog" aria-modal="true"><h3>골라 붙여넣기</h3><div class="nxc-list">${opts.map(([v, l, h, no]) => `<button type="button" data-v="${esc(v)}"${no ? " disabled" : ""}><b>${esc(l)}</b><span>${esc(no || h)}</span></button>`).join("")}</div>`
         + `<label class="nxc-opt"><input type="checkbox" data-png${pngOn() ? " checked" : ""}><span>복사할 때 그림도 같이 올리기 - 다른 프로그램에 그림으로 붙일 수 있습니다(끄면 복사가 가벼워집니다)</span></label>`
         + `<div class="nxc-foot"><button type="button" data-v="">취소</button></div></div>`;
       const prev = doc.activeElement;
       const close = (v) => { back.remove(); doc.removeEventListener("keydown", key, true); if (prev && prev.focus && doc.contains(prev)) try { prev.focus(); } catch (e) { /* 그대로 */ } done(v || null); };
       const key = (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(null); } };
-      back.addEventListener("click", (e) => { const b = e.target.closest && e.target.closest("button[data-v]"); if (b) close(b.dataset.v); else if (e.target === back) close(null); });
+      back.addEventListener("click", (e) => { const b = e.target.closest && e.target.closest("button[data-v]"); if (b && !b.disabled) close(b.dataset.v); else if (e.target === back) close(null); });
       back.querySelector("[data-png]").addEventListener("change", (e) => { try { root.localStorage.setItem("nexa-clipPng", e.target.checked ? "1" : "0"); } catch (err) { /* 저장소 없음 */ } });
       doc.addEventListener("keydown", key, true); doc.body.appendChild(back);
-      const first = back.querySelector(".nxc-list button"); if (first) first.focus();
+      const first = back.querySelector(".nxc-list button:not([disabled])") || back.querySelector(".nxc-foot button"); if (first) first.focus();
     });
   }
   /** 골라 붙여넣기(Ctrl+Alt+V) - 시스템 클립보드를 읽어 있는 형식 가운데서 고르게 한다: 개체 · 표(편집 가능) / 그림 / 글.
-   *  a = { pasteAs(mode, data) - mode = default | face | picture | text · data = { png, file, html, plain, grid, table, tableFace, rec } · toast · face }.
+   *  a = { pasteAs(mode, data) - mode = default | face | picture | text · data = { png, file, html, plain, grid, table, tableFace, rec } · toast · face · off?({ table | picture | text | object: 끈 까닭 } - F9) }.
    *  face = 화면이 '원본 글꼴 유지'를 받는가(슬라이드만) - 밖에서 온 HTML 표에 글꼴 이름이 하나라도 있으면 항목 face 를 보이고 data.tableFace(htmlTable 의 { face: true } 결과)를 준다 */
   async function special(a) {
     const say = (m, ms) => { if (a.toast) a.toast(m, ms || 3500); };
@@ -499,6 +500,9 @@
     if (canPic) opts.push(["picture", "그림으로", "보이는 모양 그대로 그림 한 장으로"]);
     if (d.plain && d.plain.trim()) opts.push(["text", "글로", "서식 없이 글만"]);
     if (!opts.length) { say("붙여넣을 것이 없습니다"); return null; }
+    // 이 자리에서 쓸 수 없는 항목은 끄고 까닭을 보인다(F9 - 화면이 a.off = { table | picture | text | object: 까닭 } · 표 = 표로 · 원본 글꼴 유지 / object = 개체로)
+    const off = a.off || {}, offOf = (v) => off[v === "face" || (v === "default" && !d.rec) ? "table" : v === "default" ? "object" : v] || "";
+    for (const o of opts) { const no = offOf(o[0]); if (no) o[3] = no; }
     const mode = await choose(opts); if (!mode) return null;
     if (mode === "picture" && !d.png && d.rec) d.png = await draw(d.rec.portable);
     if (mode === "picture" && !d.png) { say("그림을 만들지 못했습니다"); return null; }

@@ -454,9 +454,12 @@
         return;
       }
       // 골라 붙여넣기(Ctrl+Alt+V) - 클립보드에 있는 형식 중에서 고른다: 복사한 개체 그대로 · 표 / 그림 / 글(화면의 o.pasteAs · 창과 읽기는 nexa-clip.js special). 받을 자리 기준은 붙여넣기와 같다(본문 캐럿 자리도 받는다)
-      if (e.altKey && !e.shiftKey && o.pasteAs && C() && C().special && !e.repeat && !drag && !blockedAt(e)) {
+      // 화면이 o.pasteCtx(e) 를 주면 글 편집 중(o.editing - 페이지 글 상자)에도 창을 띄우고, 그 자리(ctx)를 pasteAs 셋째 인자로 · ctx.off = 이 자리에서 끌 항목과 까닭(F9)
+      const editingOk = !!o.pasteCtx && !!(o.editing && o.editing(e)) && !(o.keys ? !o.keys(e, { cmd: "paste" }) : !!(e.target && e.target.closest && e.target.closest("input, select, textarea, .dlg, .nd-box")));
+      if (e.altKey && !e.shiftKey && o.pasteAs && C() && C().special && !e.repeat && !drag && (editingOk || !blockedAt(e))) {
         e.preventDefault(); e.stopPropagation();
-        C().special({ toast: o.toast, face: !!o.pasteFace, pasteAs: (mode, d) => (mode === "default" && d.rec ? pasteRec(d.rec) : o.pasteAs(mode, d)) });
+        const ctx = o.pasteCtx ? o.pasteCtx(e) || null : null;
+        C().special({ toast: o.toast, face: !!o.pasteFace, off: ctx && ctx.off, pasteAs: (mode, d) => (mode === "default" && d.rec ? pasteRec(d.rec) : o.pasteAs(mode, d, ctx)) });
       }
     }
     /** 메뉴의 복사 · 잘라내기 - 키 입력이 아니라 copy 이벤트가 없다. 되는 만큼 시스템 클립보드에 같은 형식으로 쓴다(권한이 없어도 이 화면 · 다른 화면 붙여넣기는 보관한 것으로 된다) */
