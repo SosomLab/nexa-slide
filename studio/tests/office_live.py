@@ -1324,6 +1324,12 @@ def case_ppt(env, a):
                 check("시트 칸 서식(채움 #FFFF00 · 글자색 #C00000 · 굵게)이 PowerPoint 표에", bgr_hex(a1.Fill.ForeColor.RGB) == "#FFFF00" and bgr_hex(a1.TextFrame.TextRange.Font.Color.RGB) == "#C00000" and bool(a1.TextFrame.TextRange.Font.Bold),
                       [bgr_hex(a1.Fill.ForeColor.RGB), bgr_hex(a1.TextFrame.TextRange.Font.Color.RGB), a1.TextFrame.TextRange.Font.Bold])
         ppt_paste(app, chk_st)
+        c = env.copy("ED()", SHEET_PRE + "ED().focus(); KD('Escape', {}, ED()); await w(100); X.selectCell(0, 0); await w(100); { const el = document.querySelector('#draws .drw[data-did=\"SH\"]'), r = el.getBoundingClientRect(); el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, clientX: r.left + Math.min(6, r.width / 2), clientY: r.top + r.height / 2 })); window.dispatchEvent(new PointerEvent('pointerup', {})); await w(250); }")
+        check("시트 도형 복사 뒤 Art::GVML 이 클립보드에", "Art::GVML ClipFormat" in c["fmts"], {"calls": c["calls"], "fmts": c["fmts"]})
+
+        def chk_sd(shapes):
+            check("시트 도형 → PowerPoint 도형 하나(그림 아님 · 글 · 채움 #FFEEAA)", len(shapes) == 1 and int(shapes[0].Type) != 13 and ppt_text(shapes[0]) == "시트 도형" and bgr_hex(shapes[0].Fill.ForeColor.RGB) == "#FFEEAA", [kinds_of(shapes), [ppt_text(s) for s in shapes]])
+        ppt_paste(app, chk_sd)
         # ---- P6b 시트 칸 범위 - 병합 · 기울임 · 밑줄 · 칸 선(빨간 아래 선) → PowerPoint 표(F26 · 0.25.218)
         sheet_open(env, "zlivesp2", {"A1": {"v": "병합 머리", "b": True}, "A2": {"v": "기울임", "i": True, "bd": {"b": "#FF0000"}}, "B2": {"v": "밑줄", "u": True}}, merges=["A1:B1"])
         c = sheet_copy(env, 0, 0, 1, 1)
@@ -1342,12 +1348,6 @@ def case_ppt(env, a):
             check("A2 기울임 · B2 밑줄(표기 __ 가 글에 남지 않음)", bool(a2.Font.Italic) and bool(b2.Font.Underline) and b2.Text == "밑줄", [a2.Font.Italic, b2.Font.Underline, b2.Text])
             check("A2 아래 선 빨강 #FF0000(보임)", bgr_hex(bb.ForeColor.RGB) == "#FF0000" and bool(bb.Visible) and bb.Weight > 0, [bgr_hex(bb.ForeColor.RGB), bb.Visible, bb.Weight])
         ppt_paste(app, chk_st2)
-        c = env.copy("ED()", SHEET_PRE + "ED().focus(); KD('Escape', {}, ED()); await w(100); X.selectCell(0, 0); await w(100); { const el = document.querySelector('#draws .drw[data-did=\"SH\"]'), r = el.getBoundingClientRect(); el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, clientX: r.left + Math.min(6, r.width / 2), clientY: r.top + r.height / 2 })); window.dispatchEvent(new PointerEvent('pointerup', {})); await w(250); }")
-        check("시트 도형 복사 뒤 Art::GVML 이 클립보드에", "Art::GVML ClipFormat" in c["fmts"], {"calls": c["calls"], "fmts": c["fmts"]})
-
-        def chk_sd(shapes):
-            check("시트 도형 → PowerPoint 도형 하나(그림 아님 · 글 · 채움 #FFEEAA)", len(shapes) == 1 and int(shapes[0].Type) != 13 and ppt_text(shapes[0]) == "시트 도형" and bgr_hex(shapes[0].Fill.ForeColor.RGB) == "#FFEEAA", [kinds_of(shapes), [ppt_text(s) for s in shapes]])
-        ppt_paste(app, chk_sd)
 
         # ---- P5b 페이지 본문 범위 - 표 하나만 = PowerPoint 표(Art::Table) · 그림만 = 그림(F4 · 0.25.219)
         group("페이지 본문 범위(표 하나 · 그림만) → PowerPoint")
@@ -1904,7 +1904,7 @@ def case_word(env, a):
         d13 = own.Documents.Add()
         d13.Content.Paste()
         info("페이지 그림 → Word", f"그림 {d13.InlineShapes.Count} · 떠 있는 {d13.Shapes.Count} · 글 {wtext(d13.Content.Text)[:60]!r}")
-        check("페이지 그림 → Word 그림 하나(글 없음)", d13.InlineShapes.Count + d13.Shapes.Count == 1 and not sq(wtext(d13.Content.Text)), [d13.InlineShapes.Count, d13.Shapes.Count, wtext(d13.Content.Text)[:60]])
+        check("페이지 그림 → Word 그림 하나(글 없음 - 본문 안 그림 자리 '/' · 빈칸 · 문단 끝은 뺌)", d13.InlineShapes.Count + d13.Shapes.Count == 1 and not re.sub(r"[\s/\x01]", "", wtext(d13.Content.Text)), [d13.InlineShapes.Count, d13.Shapes.Count, wtext(d13.Content.Text)[:60]])
 
         # ---- W5 준 파일(열려 있는 문서) 통째로 → 페이지 → Word 왕복
         if not a.docx:
