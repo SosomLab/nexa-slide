@@ -411,6 +411,14 @@
   }
   // Word · Excel HTML 에 그림이 아닌 그리기 개체(글 상자 · 도형 - VML)가 있는가. 그림(_x0000_t75)과 도형 틀 선언(v:shapetype)은 빼고 본다
   const DRAWING = /<v:(?:rect|roundrect|oval|line|polyline|curve|arc|group|textbox)\b|<v:shape\b(?![^>]*_x0000_t75)/i;
+  /** 그림 파일과 글이 같이 왔을 때 글이 먼저인가(F12 · 세 화면 공용) - Excel 의 칸(한 칸 포함 - Excel 은 칸 그림을 같이 싣는다) · 한 칸짜리 표 HTML 이면 글.
+   *  Word 글 + 그림 · PowerPoint 도형(글 없음) · 갈무리 그림(글 없음)은 거짓(그림 길 그대로). 페이지 · 시트는 글이 있으면 이미 글이 먼저다 */
+  function textOverPic(a) {
+    const html = String((a && a.html) || ""), t = String((a && a.plain) || "").trim();
+    if (!t) return false;
+    if (appOf(html) === "excel") return true;
+    return /<table[\s>]/i.test(html) && (html.match(/<t[dh][\s>]/gi) || []).length === 1;
+  }
   /** 붙여넣기에서 PowerPoint 도형 길(pptPaste - 서버 /api/clip-paste)을 먼저 물어볼 것인가(세 화면 공용 판정 - F3). a = { html, plain, png(File | null) }.
    *  묻지 않는다: 그림도 4글자 이상의 글도 없음 · nexa 개체 복사(표식) · HTML 에 표(표 길이 먼저 - DR-P44) · Word · Excel 의 글(그리기 개체가 없는 보통 글 · 표 - 글 · 표 길로) ·
    *  그림 없이 글만인데 PowerPoint 에서 온 HTML 이 아님. 그 밖(그림이 있음 · PowerPoint 글)은 묻는다 - 서버가 이 PC 클립보드의 PowerPoint 고유 형식과 해시로 가른다 */
@@ -737,5 +745,5 @@
   }
   /** 셀 · 칸 범위 복사의 HTML 에 표식을 넣는다(서버가 이 PC 의 복사인지 보는 표식 - 개체 복사의 data-nexa-clip 과 같다) → { html, id } */
   function markHtml(html) { const id = newId(); return { id, html: /<table/i.test(html) ? html.replace(/<table/i, `<table data-nexa-clip="${id}"`) : `<div data-nexa-clip="${id}"></div>` + html }; }
-  root.NexaClip = { slideEls, tableObj, portableOf, unmark, nativeSend, pptPaste, pptAsk, appOf, htmlParts, htmlTables, richTable, markHtml, r1c1ToA1, xlFormulas, a1ToR1C1, xlsXml, xlsSend, xlsFontKeeps, xlHtmlFormula, KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, nativeOn, draw, cropPng, wrap, writeWithPng, asText, htmlGrid, htmlTable, faceOf, faceMost, tsvGrid, readAll, choose, special, idOf, clean, cssColor, cssPx, cssDecl, tableHtml, famCss };
+  root.NexaClip = { slideEls, tableObj, portableOf, unmark, nativeSend, pptPaste, pptAsk, appOf, textOverPic, htmlParts, htmlTables, richTable, markHtml, r1c1ToA1, xlFormulas, a1ToR1C1, xlsXml, xlsSend, xlsFontKeeps, xlHtmlFormula, KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, nativeOn, draw, cropPng, wrap, writeWithPng, asText, htmlGrid, htmlTable, faceOf, faceMost, tsvGrid, readAll, choose, special, idOf, clean, cssColor, cssPx, cssDecl, tableHtml, famCss };
 })(typeof window !== "undefined" ? window : globalThis);

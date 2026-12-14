@@ -1969,6 +1969,9 @@
       const ff = (get("font-family") || "").split(",")[0].replace(/["']/g, "").trim(); if (ff && !/^(inherit|initial|serif|sans-serif|monospace)$/i.test(ff)) o._fam = ff;
       return o;
     };
+    // 칸 안의 글이 모두 굵은가 - <b> · <strong> · style font-weight(bold · 600 이상)인 조상 아래(mso-bidi-font-weight 는 오른쪽에서 왼쪽 글자용이라 보지 않는다)
+    const boldAt = (n, td) => { for (let x = n.parentNode; x && x !== td; x = x.parentNode) { if (/^(b|strong)$/i.test(x.nodeName)) return true; const m = /(?:^|;)\s*font-weight\s*:\s*([^;]+)/i.exec((x.getAttribute && x.getAttribute("style")) || ""); if (m) { const v = m[1].trim().toLowerCase(); return v === "bold" || +v >= 600; } } return false; };
+    const innerBold = (td) => { const tw = td.ownerDocument.createTreeWalker(td, 4); let n, any = false; while ((n = tw.nextNode())) { if (!n.nodeValue.trim()) continue; if (!boldAt(n, td)) return false; any = true; } return any; };
     const lay = NexaTable.layout(tb), grid = Array.from({ length: lay.rows }, () => []);  // 칸 자리 = 공용(nexa-table.js)
     // 칸의 글 - 줄바꿈은 <br>(칸 안 Alt+Enter) 과 문단 경계에서만. HTML 원문의 줄바꿈 · 들여쓰기는 빈칸 하나다(엑셀은 긴 글과 <br> 뒤를 원문에서 줄을 나눠 들여 적는다 -
     // 그대로 읽으면 Enter 를 친 것처럼 줄이 갈리고 둘째 줄부터 앞에 빈칸이 붙는다). 줄 앞뒤의 빈칸은 떼고, 띄어쓰기를 지키는 &nbsp;(mso-spacerun)는 남긴다
@@ -1991,6 +1994,7 @@
       for (let i = 0; i < rs; i++) for (let j = 0; j < cs; j++) if (i || j) grid[r + i][c + j] = { text: "", style: {} };
       const text = cellText(td).replace(/\u00a0/g, " ").replace(/\n$/, "");
       const st = styleOf2(td), xn = td.getAttribute("x:num");
+      if (!st.b && innerBold(td)) st.b = true;  // Word 는 굵게를 칸이 아니라 안쪽 <b> 에 싣는다(Excel 은 칸 style)
       const num = xn != null && xn.trim() !== "" && isFinite(+xn) ? +xn : null;  // 엑셀이 준 숫자 원값(표시 글 1,234 · 12% · 날짜 대신)
       grid[r][c] = { text: text.trim() === "" ? "" : text, style: st, span: rs > 1 || cs > 1 ? [rs, cs] : null, ...(num != null && !st._text ? { num } : {}), ...(st._text ? { asText: true } : {}) };
       delete st._text;

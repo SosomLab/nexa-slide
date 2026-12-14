@@ -2897,7 +2897,7 @@
       if (parts && parts.parts.length > 1 && parts.parts.some((p) => p.kind === "table")) { e.preventDefault(); addHtmlParts(parts); return; }
       const tb = CL ? CL.htmlTable(html) : null;
       if (tb && (tb.rows.length > 1 || tb.rows[0].length > 1)) { e.preventDefault(); addTableObj(tb); return; }  // PowerPoint · Excel · 웹의 표 → 표 객체(칸 서식 · 열 너비 · 병합까지). 한 칸짜리(Excel 한 셀 · 웹의 배치용 표)는 표가 아니라 글로
-      const plainPaste = () => { if (files.length) addImageFiles(files, null); else if (plain.trim()) addTextEl(plain); };
+      const plainPaste = () => { if (files.length && !(CL && CL.textOverPic && CL.textOverPic({ html, plain }))) addImageFiles(files, null); else if (plain.trim()) addTextEl(plain); };  // Excel 칸 · 한 칸 표 = 그림보다 글(F12)
       // PowerPoint 도형(이 PC 클립보드의 고유 형식)이면 요소로 · 아니면 아래와 같게. 물을지는 세 화면 공용 판정(NexaClip.pptAsk - Word · Excel 의 보통 글 · 표는 묻지 않는다 · F3)
       const png = files.find((f) => f.type === "image/png") || null;
       if (CL && CL.pptAsk && CL.pptAsk({ html, plain, png }) && pptPaste(png, plain, plainPaste)) { e.preventDefault(); return; }
