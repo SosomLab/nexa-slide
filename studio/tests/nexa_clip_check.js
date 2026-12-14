@@ -440,6 +440,14 @@ function part2() {
     t("F9 Ctrl+Alt+V - pasteCtx 가 없으면 글 편집 중에는 전처럼 막힘", got.length === 1, got.length);
     NexaClip.special = keep;
   }
+  { // 0.25.220 - 공용 모형(portable)이 던져도 text/plain 과 이 화면 사본(rec.data)은 실리고 · 콘솔에 오류를 남긴다(조용한 '빈 복사' 아님 - xfPt 회귀)
+    const F = fakeDoc(), errs = [], keepErr = console.error; console.error = (...a) => errs.push(String(a[0]));
+    const f = NexaObjects.attach({ layers: [F.layer], el: () => null, rect: () => ({ x: 0, y: 0, w: 1, h: 1 }), scale: () => 1, hit: () => null, preview() {}, commit() {}, toast: () => {},
+      kind: "slide", copy: (ids) => ids.map((id) => ({ id, type: "line" })), paste: () => [], portable: () => { throw new TypeError("xf"); }, text: () => "선 글" });
+    f.select(["l1"]); const w = ev("copy"); F.fire("copy", w); console.error = keepErr;
+    const rec = NexaClip.get();
+    t("portable 이 던져도 text/plain · rec.data 는 남고 · 콘솔 '[clip] 공용 모형 실패'", w._m["text/plain"] === "선 글" && rec && Array.isArray(rec.data) && rec.data[0].id === "l1" && !rec.portable && errs.some((x) => x.includes("[clip] 공용 모형 실패")), [w._m, rec && rec.data, errs]);
+  }
   // 브라우저가 못 올리는 형식을 화면이 더한다(o.native - 슬라이드 표 → PowerPoint 고유 형식): 복사 직후 한 번(copy 이벤트가 끝난 뒤) · 그림을 더한 쓰기가 끝난 뒤 한 번 · 그 사이 다른 것을 복사했으면 부르지 않는다
   const E = fakeDoc(), logE = [];
   const e = NexaObjects.attach({ layers: [E.layer], el: () => null, rect: () => ({ x: 0, y: 0, w: 1, h: 1 }), scale: () => 1, hit: () => null, preview() {}, commit() {}, toast: () => {},

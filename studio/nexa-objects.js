@@ -360,7 +360,9 @@
       const data = part ? part.data : o.copy(ids); if (data == null) return null;
       const c = C(), id = c ? c.newId() : Math.random().toString(36).slice(2, 10);
       let portable = null, plain = "";
-      try { if (part) { portable = part.portable || null; plain = part.plain || (c && portable ? c.plain(portable) : ""); } else { portable = o.portable ? o.portable(ids) || null : null; plain = o.text ? o.text(ids) || "" : c && portable ? c.plain(portable) : ""; } } catch (err) { portable = null; }  // 공용 모형을 못 만들어도 이 화면 안 붙여넣기는 된다
+      // 공용 모형과 글을 따로 만든다 - 공용 모형이 던져도 이 화면 안 붙여넣기(data)와 text/plain 은 된다 · 조용히 넘기지 않고 콘솔에 남긴다(시나리오가 '빈 복사'가 아니라 오류로 잡게 - 0.25.220 xfPt 회귀)
+      try { portable = part ? part.portable || null : o.portable ? o.portable(ids) || null : null; } catch (err) { portable = null; console.error("[clip] 공용 모형 실패", err); }
+      try { plain = part ? part.plain || (c && portable ? c.plain(portable) : "") : o.text ? o.text(ids) || "" : c && portable ? c.plain(portable) : ""; } catch (err) { plain = ""; console.error("[clip] 복사 글 실패", err); }
       CLIP = { id, ids, cut: !!cut, t: Date.now(), kind: o.kind || "", ws: c ? c.WS() : "", data, portable, plain, n: 0, mark: `[nexa 개체 ${ids.length}개 · ${id.slice(0, 6)}]`, part: part ? part.kind || "part" : "" };
       if (c) c.put({ id, kind: CLIP.kind, ws: CLIP.ws, data, portable, plain, t: Date.now(), ...(part ? { part: CLIP.part } : {}) });
       if (cut && part) { if (part.cut) part.cut(); }
