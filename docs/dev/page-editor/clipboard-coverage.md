@@ -37,9 +37,9 @@
 |---|---|---|---|---|---|
 | 슬라이드(같은 작업 공간) | ①~⑦ | O | pasteRec → dupEl(사본 그대로 · 차트 · 묶음 · 회전 포함) | sc slideattach Ⓙ~Ⓝ · clipx ⑧a ⑧b ⑤a | - |
 | 슬라이드 | ② 칸 범위 | O | cellsPart · cellsPastePart · DR-P46 | sc slidecells ①~⑦ | 60×30 상한(알림) |
-| 슬라이드(**다른 작업 공간**) | ②④⑤⑥ | △ | pasteRec here=false → addPortable 2558 | 없음 | 차트 · 아이콘 · 도형 25종 빠짐(알림 글 '슬라이드에 없는 종류'가 틀림) · 묶음 풀림 · 회전 · 표 서식 사라짐 (F5) |
+| 슬라이드(**다른 작업 공간**) | ②④⑤⑥ | ✅ 원본 그대로(+16) | pasteRec here=false → o.assets · fetchPic | sc clip220_ui ① ~ ⑤ | 그림은 옮겨 올림 · 다른 덱 연결은 끊고 값만 · 못 가져온 그림은 빼고 알림 (F5 ✅) |
 | 슬라이드 | ⑧ | O | 잘라내기 · Ctrl+Shift+V · Ctrl+Alt+V(special → pasteAs 3716) · snapshot | sc clipx ⑥a ⑩c ⑩d · slidecells ④a ⑨ | Ctrl+Alt+V 가 칸 선택을 안 봄 (F9) |
-| 페이지 개체 | ③④ | O(근사) | objPortable → addPortable | sc clipx ④a 검토10 | 글 run 서식 · 회전 빠짐 (F6) |
+| 페이지 개체 | ③④ | O | objPortable → addPortable | sc clipx ④a · clip220_ui ⑥ ⑧ ⑪ | 회전 · 글 서식(slideText) 그대로 (F6 ✅) |
 | 페이지 칸 범위 | ② | O | markHtml → htmlTable → addTableObj | sc pgword ⑥ | 칸 선 = 색 하나 |
 | 페이지 본문 범위 | ① | ✅ 글 상자(서식째) · 표 객체 · 그림 차례로 | pasteHtmlParts · picPlan | 있음(0.25.219) | 같은 작업 공간 그림 = 경로 그대로 · 다른 곳 = 받아서 올림 (F2 · F4 ✅ · D1 ✅) |
 | 시트 칸 범위 | ② | O(추측) | htmlTable → addTableObj | 없음 | 수식 · 숫자 형식 = 보이는 글 · 한 칸이면 그림일 수 (F12) |
@@ -63,7 +63,7 @@
 
 | 보내는 쪽 → 자리 | 종류 | 상태 | 근거 | 시험 | 한계 |
 |---|---|---|---|---|---|
-| 슬라이드 → 개체 | ③④ 글 상자 | O | pastePortable 2046 | sc clipx ② ②' ⑦ | 회전 · 묶음 · 글 서식 일부 (F6) |
+| 슬라이드 → 개체 | ③④ 글 상자 | O | pastePortable 2046 | sc clipx ② ②' ⑦ · clip220_ui ⑥ ⑦ ⑨ ⑩ | 회전 · 묶음 회전(풀어 자식에) · 글 서식(rich) 그대로 (F6 ✅) |
 | 슬라이드 → 본문 | ② 표 요소 | △ 글 격자 | pastePortable 2074 → insertTableGrid(t.rows 만) | sc clipx ② [PPT]⑤ | **칸 서식 · 병합 · 너비 버림 · 알림 없음 (F1)** |
 | 슬라이드 → | ⑤ 차트 · 아이콘 | X(알림) / △ Ctrl+Alt+V 그림으로 | portable other | sc clipx ⑦ | - |
 | 페이지 → 본문 | 본문 범위 | O | data-nexa-page | sc clipword W9~W11 · pgword ③ | - |
@@ -122,7 +122,7 @@
 | 슬라이드 → Excel | ② | O(코드상 · HTML) | tableHtml 85 | 가짜 HTML 모양만 | XML Spreadsheet 없음 · 칸마다 선 없음 · **실물 없음** |
 | 슬라이드 → Excel · Word | ⑤ 차트 | △ PNG | html 이 비어 있음 | 없음 | 데이터 없음 · 알림 없음 (F25) |
 | 슬라이드 → Word | ①② | △ / O(코드상) | html 문단 css · tableHtml | 없음 | 글 run 서식 · bullets 목록 사라짐 · **실물 없음** |
-| 페이지 개체 → PowerPoint | ④⑥ | O GVML(서버 PC) | nativeSend | OL P5 · sc clippaste_ps c① | 회전 · 글 서식 (F6) |
+| 페이지 개체 → PowerPoint | ④⑥ | O GVML(서버 PC) | nativeSend | OL P5 · P9 · sc clippaste_ps c① | 회전 그대로 (F6 ✅ · 실물 P9 는 개발 세션) |
 | 페이지 칸 범위 → PowerPoint | ② | O Art::Table(서식 · 너비 · 병합) | rangeTable 1210 | OL P5 · sc clipcells C1 C2 | - |
 | 페이지 본문 범위 → PowerPoint | ① | ✅ 표 하나 = PowerPoint 표 · 그림만 = 그림 · 섞임 = HTML | page.js bodyCopy | 있음(0.25.219 · office_live P5b) | (F4 ✅) |
 | 페이지 → Word | ①② 본문 · 칸 범위 | O | toHtml · DP-P90 · DP-P91 | OL W4 W6 · sc pgword | - |
@@ -188,8 +188,8 @@
 | F2 | **P1** ✅ 0.25.216 · 0784813 · DP-P94 · 시험 clipgaps_ui | (d)(a) | 슬라이드에 **표와 글이 섞인 HTML**(Word · 웹 · 페이지 본문 범위)을 붙이면 첫 표만 표 객체 · 나머지 글은 버림 · 알림 없음 | 말없이 내용이 사라짐 | studio.js 2849~2850(htmlTable 이 먼저 return) · **협업 세션 확인** · 시험 없음 | S~M |
 | F3 | **P1** ✅ 0.25.216 · 13f2a37 · DP-P95 · 시험 clipgaps_ui | (e) | 글 있는 PowerPoint 도형이 **페이지 · 시트에서 도형이 아니라 글로** - 그림+글이 오면 pptPaste 를 안 부름(슬라이드는 글 해시로 부름) | 알려진 P3 실물 결과의 원인 후보 · 세 화면이 다르게 판단 | sheet.js 2667~2669 `imgs.length && !t` · page.js 1645 · 1653 hasText · studio.js 2852 · **협업 세션 확인(시트 줄)** | S |
 | F4 | P2 ✅ 0.25.219 · 7cecc56 · DP-P101 · clip219_ui ⑤ · office_live W12 · P5b | (g)(a) | 페이지 **본문 범위 복사는 nexa-clip 을 안 탐**(markHtml · png · native · localStorage 없음) → 슬라이드에서 글 상자 하나 · 그림만이면 아무 일 없음(알림 없음) · PowerPoint 엔 HTML 만 | 공용 모듈 밖 길 · 시험 0 | nexa-text onCopy 637 · nexa-rich toPlain 539 | M |
-| F5 | P2 | (e) | **다른 작업 공간의 슬라이드 → 슬라이드**가 손실 길(addPortable) - 차트 · 아이콘 · 도형 25종 빠짐 · 알림 글 틀림 · 묶음 · 회전 · 표 서식 사라짐 | 같은 종류 문서끼리인데 낮춰짐 | nexa-objects pasteRec 373 here=false | M |
-| F6 | P2 | (d)(e) | 화면 사이 개체 이동에서 **회전 · 묶음 · 도형 글 서식(크기 · 굵게 · 색 · 맞춤)** 이 조용히 사라짐 - 공용 모형에 rot · 글 run 서식 없음 | 같은 화면 안에선 남아 비대칭 | nexa-clip 머리 주석 8~12 · page.js objPortable 2033 · objPlain 2026 · sheet drawPortable 996 | M~L(공용 모형 확장) |
+| F5 | P2 ✅ 0.25.220 · 030d992 · DP-P104 · clip220_ui | (e) | **다른 작업 공간의 슬라이드 → 슬라이드**가 손실 길(addPortable) - 차트 · 아이콘 · 도형 25종 빠짐 · 알림 글 틀림 · 묶음 · 회전 · 표 서식 사라짐 | 같은 종류 문서끼리인데 낮춰짐 | nexa-objects pasteRec 373 here=false | M |
+| F6 | P2 ✅ 0.25.220 · 57002d7 · d37b37b · DP-P105 · clip220_ui · OL P9 | (d)(e) | 화면 사이 개체 이동에서 **회전 · 묶음 · 도형 글 서식(크기 · 굵게 · 색 · 맞춤)** 이 조용히 사라짐 - 공용 모형에 rot · 글 run 서식 없음 | 같은 화면 안에선 남아 비대칭 | nexa-clip 머리 주석 8~12 · page.js objPortable 2033 · objPlain 2026 · sheet drawPortable 996 | M~L(공용 모형 확장) |
 | F7 | P2 ✅ 0.25.218 · DP-P96 · clip218_ui | (a) | 시트 **잘라 붙이기 수식 참조** - 옮긴 범위 안 참조가 옛 자리를 가리키고 밖의 참조도 안 따라감(Excel 은 둘 다 따라감) | 계산이 틀어짐 | sheet.js pasteText 2050 | M |
 | F8 | P2 ✅ 0.25.219 · 35b4a67 · DP-P100 · clip219_ui ① · PPTX XML · office_live W11 | (a) | Word · 웹 **서식 글 → 슬라이드** 변환 없음(굵게 · 색 · 목록 · 제목 → 글만) - 페이지는 nexa-rich 가 함 | 슬라이드 글 표기 · bullets 가 있는데 안 씀 | studio.js addTextEl | M |
 | F9 | P2 ✅ 0.25.218 · DP-P99 · clip218_ui | (e) | **Ctrl+Alt+V 자리 문제** - 슬라이드는 칸 선택을 안 봐 새 표 · 글 상자가 생김 · 페이지 [표로]는 칸 · 글 상자 안이면 문서 끝(추측) · **실물 확인 12-15**: 슬라이드 표 객체 고른 채 [표로] = 새 표 객체 · 페이지 표 칸 안 [표로] = 그 표 뒤에 새 표 블록(Ctrl+V 는 칸 글 격자) · 글 상자 안 Ctrl+Alt+V = 창이 뜨지 않음 · 본문 [표로] = 커서 문단 뒤(맞음) · [표로]는 글 격자라 Ctrl+V(서식째)와 다름 | 골라 붙여넣기만 다른 데로 감 | studio.js pasteAs 3716 · page.js pasteAs 2271 · insertTableGrid 1297 | S~M |
