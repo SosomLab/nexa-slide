@@ -262,5 +262,16 @@ for nm, ch in bads.items():
     r2 = L.pgtable_word_checks(L.word_table_props(wtable(src)))
     t(f"pgtable_word_checks - {nm} → 판정 하나 이상 거짓", any(not ok for _n, ok, _d in r2), [(n, ok) for n, ok, _d in r2])
 
+# ---- 통째로 굵은 문단 비교(0.25.214 실물 FAIL '굵은 문단 0개') - 제목 문단은 빼고 견줌
+wpb = [{"t": "문서", "lvl": 10, "sn": "Title", "bold": False}, {"t": "제목", "lvl": 1, "sn": "제목 1", "bold": False}, {"t": "보통", "lvl": 10, "sn": "표준", "bold": False}, {"t": "굵게", "lvl": 10, "sn": "표준", "bold": True}]
+ppb, _x, _y = L.page_truth([{"type": "p", "style": "title", "runs": [{"t": "문서"}]}, {"type": "p", "style": "h1", "runs": [{"t": "제목"}]}, {"type": "p", "runs": [{"t": "보통"}]}, {"type": "p", "runs": [{"t": "굵게", "b": True}]}])
+bm = L.bold_mismatch(wpb, ppb)
+t("bold_mismatch - Word 제목 스타일이 굵지 않아도(새 Word 테마) 제목 문단은 빼고 견줌 → 어긋남 0 · 견준 2문단", bm == ([], 2), bm)
+ppb[3]["bold"] = False
+bm2 = L.bold_mismatch(wpb, ppb)
+t("bold_mismatch - 보통 문단의 굵기가 다르면 잡는다", len(bm2[0]) == 1 and "굵게" in bm2[0][0], bm2)
+
+t("work_in_engine - 엔진 저장소 안 = 참 · 밖 = 거짓(--work 를 시작 전에 거절)", L.work_in_engine(L.STUDIO.parent / "out" / "live") and not L.work_in_engine(L.STUDIO.parent.parent / "elsewhere-live"), (L.STUDIO.parent,))
+
 print("RESULT " + ("FAIL" if fail else "PASS"))
 sys.exit(fail)

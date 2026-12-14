@@ -1203,6 +1203,13 @@ def page_truth(blocks):
     return paras, tables, other
 
 
+def bold_mismatch(wp, pp):
+    """통째로 굵은 문단 비교 → (어긋난 것 [글], 견준 문단 수). 제목 문단(Word 기대가 title · h1~h3 이거나 페이지가 제목 스타일)은 뺀다 -
+    Word 제목 스타일은 판(테마)마다 굵기가 달라(새 Word 의 제목 1 · 문서 제목은 굵지 않음) 굵기로 견줄 수 없고, 제목 여부는 제목 수준 판정이 본다(0.25.214 실물 '굵은 문단 0개' FAIL)."""
+    pairs = [(i, x, y) for i, (x, y) in enumerate(zip(wp, pp)) if want_style(x) not in HEAD_STYLES and y.get("style") not in HEAD_STYLES]
+    return [f"{i}:{x['t'][:14]!r} Word {x['bold']} ≠ 페이지 {y['bold']}" for i, x, y in pairs if x["bold"] != y["bold"]], len(pairs)
+
+
 def compare_doc(name, wp, wt, blocks):
     pp, pt, other = page_truth(blocks)
     info(name, f"Word 문단 {len(wp)} · 표 {len(wt)} → 페이지 문단 {len(pp)} · 표 {len(pt)} · 그 밖 {sorted(set(map(str, other)))}")
@@ -1220,8 +1227,8 @@ def compare_doc(name, wp, wt, blocks):
         check(f"{name} · 제목 수준(문서 제목 스타일 = title · 개요 1~3 = h1~h3 · {sum(1 for x in wp if want_style(x))}개)", not bad, f"{len(bad)}건 - " + " | ".join(bad[:4]))
         bad = [f"{i}:{x['t'][:14]!r} Word {x['list']} L{x['ll']} ≠ {y['list']} L{y['ll']}" for i, (x, y) in enumerate(zip(wp, pp)) if (x["list"], x["ll"] if x["list"] else 0) != (y["list"], y["ll"] if y["list"] else 0)]
         check(f"{name} · 목록 종류 · 수준({sum(1 for x in wp if x['list'])}문단)", not bad, f"{len(bad)}건 - " + " | ".join(bad[:4]))
-        bad = [f"{i}:{x['t'][:14]!r}" for i, (x, y) in enumerate(zip(wp, pp)) if x["bold"] != y["bold"]]
-        check(f"{name} · 통째로 굵은 문단({sum(1 for x in wp if x['bold'])}개)", not bad, f"{len(bad)}건 - " + " | ".join(bad[:5]))
+        bad, n_b = bold_mismatch(wp, pp)
+        check(f"{name} · 통째로 굵은 문단(제목 문단 빼고 {n_b}문단 중 Word 굵게 {sum(1 for x, y in zip(wp, pp) if x['bold'] and want_style(x) not in HEAD_STYLES and y.get('style') not in HEAD_STYLES)}개)", not bad, f"{len(bad)}건 - " + " | ".join(bad[:5]))
     else:
         junk = [y["t"][:20] for y in pp for x in wp if x["ls"] and sq(y["t"]) == sq(x["ls"] + x["t"])]
         check(f"{name} · 번호 · 글머리 글자가 본문 글로 섞이지 않았다", not junk, junk[:4])
@@ -1446,6 +1453,15 @@ def case_word(env, a):
 CASES = {"excel": case_excel, "ppt": case_ppt, "word": case_word}
 
 
+def work_in_engine(work):
+    """작업 폴더가 엔진 저장소(studio 의 부모) 안인가 - 서버는 엔진 안 작업 공간을 거절한다(시작 페이지로 뜸) → 격리 서버가 '뜨지 않았다(rc 1)'만 남던 것을 시작 전에 알린다."""
+    try:
+        Path(work).resolve().relative_to(STUDIO.parent.resolve())
+        return True
+    except ValueError:
+        return False
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--xlsx")
@@ -1458,6 +1474,9 @@ def main():
     ap.add_argument("--rows", type=int, default=30, help="준 엑셀 파일에서 시트마다 볼 행 수")
     ap.add_argument("--slides", type=int, default=4, help="준 PowerPoint 파일에서 볼 슬라이드 수(도형 종류가 새로 나오는 장부터)")
     a = ap.parse_args()
+    if a.work and work_in_engine(a.work):
+        print(f"작업 폴더가 엔진 저장소 안이다: {a.work} - 서버가 엔진 안 작업 공간을 거절한다(--work 를 엔진 밖으로 · 안 주면 임시 폴더)")
+        return 2
     work = Path(a.work) if a.work else tmpfiles.process_dir("live")
     work.mkdir(parents=True, exist_ok=True)
     STATE["summary"] = work / "summary.md"
@@ -1499,4 +1518,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
