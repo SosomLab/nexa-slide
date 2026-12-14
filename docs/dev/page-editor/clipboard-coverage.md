@@ -122,7 +122,7 @@
 | 슬라이드 → Excel | ② | O(코드상 · HTML) | tableHtml 85 | 가짜 HTML 모양만 | XML Spreadsheet 없음 · 칸마다 선 없음 · **실물 없음** |
 | 슬라이드 → Excel · Word | ⑤ 차트 | △ PNG | html 이 비어 있음 | 없음 | 데이터 없음 · 알림 없음 (F25) |
 | 슬라이드 → Word | ①② | △ / O(코드상) | html 문단 css · tableHtml | 없음 | 글 run 서식 · bullets 목록 사라짐 · **실물 없음** |
-| 페이지 개체 → PowerPoint | ④⑥ | O GVML(서버 PC) | nativeSend | OL P5 · P9 · sc clippaste_ps c① | 회전 그대로 (F6 ✅ · 실물 P9 는 개발 세션) |
+| 페이지 개체 → PowerPoint | ④⑥ | O GVML(서버 PC) | nativeSend | OL P5 · P9 · sc clippaste_ps c① | 회전 그대로 (F6 ✅ · 실물 P9 7/0) |
 | 페이지 칸 범위 → PowerPoint | ② | O Art::Table(서식 · 너비 · 병합) | rangeTable 1210 | OL P5 · sc clipcells C1 C2 | - |
 | 페이지 본문 범위 → PowerPoint | ① | ✅ 표 하나 = PowerPoint 표 · 그림만 = 그림 · 섞임 = HTML | page.js bodyCopy | 있음(0.25.219 · office_live P5b) | (F4 ✅) |
 | 페이지 → Word | ①② 본문 · 칸 범위 | O | toHtml · DP-P90 · DP-P91 | OL W4 W6 · sc pgword | - |
