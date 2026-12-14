@@ -92,7 +92,9 @@ t("왕복: 블록 그대로", back && back.own && JSON.stringify(strip(back.bloc
 t("왕복: id 새로", back && back.blocks.every((x, k) => x.id !== doc[k].id), back && back.blocks.map((x) => x.id));
 const other = R.fromHtml(html, { base: "http://localhost:5611/d" });
 const sameSrv = R.fromHtml(html, { base: "http://localhost:5605/other" });
-t("왕복: 같은 서버면 상대 주소 그대로", sameSrv && sameSrv.blocks[5].src === "assets/images/x.png", sameSrv && sameSrv.blocks[5]);
+t("왕복: 같은 서버의 다른 작업 공간이면 그림 절대 주소(D2 - 이 작업 공간 자산을 가리키지 않게)", sameSrv && sameSrv.blocks[5].src === "http://localhost:5605/d/assets/images/x.png", sameSrv && sameSrv.blocks[5]);
+const sameWs = R.fromHtml(html, { base: "http://LOCALHOST:5605/d/" });
+t("왕복: 같은 작업 공간(뿌리 주소 같음 · 끝 / · 대소문자 무시)이면 상대 주소 그대로", sameWs && sameWs.blocks[5].src === "assets/images/x.png", sameWs && sameWs.blocks[5]);
 t("왕복: 다른 서버면 그림 절대 주소", other && other.blocks[5].src === "http://localhost:5605/d/assets/images/x.png", other && other.blocks[5]);
 const flatBack = R.fromHtml(html, { flat: true });
 t("왕복 flat: 표 · 그림 블록 풀기", flatBack && flatBack.blocks.every((x) => x.type === "p") && flatBack.blocks.some((x) => x.runs.some((r) => r.img)), flatBack && strip(flatBack.blocks));

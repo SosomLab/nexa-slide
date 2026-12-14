@@ -960,6 +960,18 @@ def page_open(env, deck_id, blocks, objects=None):
     env.cdp.ev(CLEAR_LS)
 
 
+def page_pic(env, name="live-pagepic.png"):
+    """작은 PNG 를 격리 서버에 올리고(/api/image) 그 src(assets/images/…)를 돌려준다 - 페이지 그림 블록용."""
+    from PIL import Image
+    png = env.work / name
+    Image.new("RGB", (120, 60), (192, 0, 0)).save(png)
+    r = env.api("POST", "/api/image", {"name": name, "type": "image/png", "data": base64.b64encode(png.read_bytes()).decode("ascii")})
+    return r["src"]
+
+
+PAGE_PIC_SEL = PAGE_PRE + "await esc(); E.ed.focus(); E.ed.select({ id: 'g01', off: 1 }, { id: 'g02', off: 0 }); await w(300);"  # 앞 문단 끝 ~ 뒤 문단 처음 = 가운데 블록만(빈 조각은 세지 않음 - F4)
+
+
 def page_dump(env):
     return env.cdp.ev(PAGE_PRE + "return { blocks: B(), objects: O(), toast: toastT() };")
 
@@ -1336,6 +1348,29 @@ def case_ppt(env, a):
         def chk_sd(shapes):
             check("시트 도형 → PowerPoint 도형 하나(그림 아님 · 글 · 채움 #FFEEAA)", len(shapes) == 1 and int(shapes[0].Type) != 13 and ppt_text(shapes[0]) == "시트 도형" and bgr_hex(shapes[0].Fill.ForeColor.RGB) == "#FFEEAA", [kinds_of(shapes), [ppt_text(s) for s in shapes]])
         ppt_paste(app, chk_sd)
+
+        # ---- P5b 페이지 본문 범위 - 표 하나만 = PowerPoint 표(Art::Table) · 그림만 = 그림(F4 · 0.25.219)
+        group("페이지 본문 범위(표 하나 · 그림만) → PowerPoint")
+        cell5 = lambda i, t, **k: {"id": i, "blocks": [{"id": "q" + i, "type": "p", "runs": [{"t": t}]}], **k}  # noqa: E731
+        page_open(env, "zlivep5b", [{"id": "g01", "type": "p", "runs": [{"t": "앞"}]},
+                                    {"id": "gt", "type": "table", "cols": [50, 50], "rows": [{"id": "r1", "cells": [cell5("t11", "갑", fill="#FFFF00"), cell5("t12", "을")]}, {"id": "r2", "cells": [cell5("t21", "병"), cell5("t22", "정")]}]},
+                                    {"id": "g02", "type": "p", "runs": [{"t": "뒤"}]}])
+        c = env.copy("null", PAGE_PIC_SEL)
+        check("본문 범위 = 표 하나 → 표식 · clip-native 호출 · Art::Table 이 클립보드에(F4)", "data-nexa-clip" in c["h"] and any(x["k"] == "clip-native" for x in c["calls"]) and "Art::Table ClipFormat" in c["fmts"], {"calls": c["calls"], "fmts": c["fmts"]})
+
+        def chk_pbt(shapes):
+            tabs = [s for s in shapes if s.HasTable]
+            ok = len(shapes) == 1 and len(tabs) == 1 and ppt_shape(tabs[0], 1)["table"] == [["갑", "을"], ["병", "정"]]
+            check("본문 범위 표 → PowerPoint 표 하나(칸 글 · 채움 #FFFF00)", ok and bgr_hex(tabs[0].Table.Cell(1, 1).Shape.Fill.ForeColor.RGB) == "#FFFF00", [kinds_of(shapes), tabs and ppt_shape(tabs[0], 1)["table"]])
+        ppt_paste(app, chk_pbt)
+        src = page_pic(env)
+        page_open(env, "zlivep5c", [{"id": "g01", "type": "p", "runs": [{"t": "앞"}]}, {"id": "gi", "type": "image", "src": src, "w": 40}, {"id": "g02", "type": "p", "runs": [{"t": "뒤"}]}])
+        c = env.copy("null", PAGE_PIC_SEL)
+        check("본문 범위 = 그림만 → <img> + PNG 가 클립보드에 · clip-native 없음(F4)", "<img" in c["h"] and c["png"] > 0 and not any(x["k"] == "clip-native" for x in c["calls"]), {"png": c["png"], "calls": c["calls"], "fmts": c["fmts"]})
+
+        def chk_pbi(shapes):
+            check("본문 범위 그림 → PowerPoint 그림 하나", len(shapes) == 1 and "그림" in kinds_of(shapes), kinds_of(shapes))
+        ppt_paste(app, chk_pbi)
 
         # ---- P7 만든 PowerPoint 문서(준 파일 없이) - 글 있는 도형 · 병합 표 → 페이지 · 시트(F1 · F3 · 0.25.216) + 고른 것별 클립보드 형식(info)
         group("PowerPoint(만든 문서) → 페이지 · 시트")
@@ -1840,6 +1875,36 @@ def case_word(env, a):
         d = slide_dump(env)
         info("Word 글 + 그림 → 슬라이드 (F12 판정)", f"형식 {r['clip']} · 호출 {[(c['k'], (c['res'] or {}).get('ok')) for c in r['calls']]} · 요소 {[(e.get('type'), el_texts(e)[:2]) for e in d['els']]} · 알림 '{d['toast'][:100]}'")
         check("Word 글 + 그림 → 슬라이드에 글이 들어감(그림 한 장만이 아님 - F12 판정)", any("그림앞글" in sq(" ".join(el_texts(e))) for e in d["els"]), [(e.get("type"), el_texts(e)) for e in d["els"]])
+
+        # ---- W11 Word 서식 글 → 슬라이드 글 상자에 서식째(F8 · 0.25.219)
+        group("Word 서식 글 → 슬라이드")
+        d12 = own.Documents.Add()
+        d12.Content.Text = "보통 굵게 기울임 밑줄 빨강\r글머리 하나\r글머리 둘\r"
+        d12.Range(3, 5).Font.Bold = True
+        d12.Range(6, 9).Font.Italic = True
+        d12.Range(10, 12).Font.Underline = 1
+        d12.Range(13, 15).Font.Color = 0x0000C0  # #C00000
+        d12.Range(d12.Paragraphs(2).Range.Start, d12.Paragraphs(3).Range.End).ListFormat.ApplyBulletDefault()
+        check("숨은 Word 의 서식 글 복사가 클립보드에 올라왔다", office_copy(lambda: d12.Content.Copy()))
+        slide_open(env, "zlivew11", [])
+        r = env.paste("document.body", SLIDE_PRE + "await esc();")
+        d = slide_dump(env)
+        tx = "\n".join(str(e.get("text") or "") for e in d["els"] if e.get("type") == "text")
+        info("Word 서식 글 → 슬라이드", f"호출 {[(c['k'], (c['res'] or {}).get('ok')) for c in r['calls']]} · 요소 {[(e.get('type'), e.get('bold'), e.get('size'), e.get('color')) for e in d['els']]} · 글 {tx!r}"[:900])
+        check("글 상자 하나 · 굵게 **굵게** · 밑줄 __밑줄__ · 기울임 *기울임* · 빨강 [[#C00000|빨강]](F8)", len(d["els"]) == 1 and d["els"][0].get("type") == "text" and "**굵게**" in tx and "__밑줄__" in tx
+              and "*기울임*" in tx and bool(re.search(r"\[\[#C00000\|빨강\]\]", tx, re.I)), tx)
+        check("글머리 두 줄이 목록 표시와 함께(글머리 글자 + 빈칸 + 글)", bool(re.search(r"^\s*\S \s*글머리 하나\s*$", tx, re.M)) and bool(re.search(r"^\s*\S \s*글머리 둘\s*$", tx, re.M)), tx)
+
+        # ---- W12 페이지 그림만 고른 본문 범위 → Word 그림(F4 · 0.25.219)
+        group("페이지 그림 범위 → Word")
+        src = page_pic(env)
+        page_open(env, "zlivew12", [{"id": "g01", "type": "p", "runs": [{"t": "앞"}]}, {"id": "gi", "type": "image", "src": src, "w": 40}, {"id": "g02", "type": "p", "runs": [{"t": "뒤"}]}])
+        c = env.copy("null", PAGE_PIC_SEL)
+        check("페이지 그림만 범위 복사 = 화면이 처리 · HTML 에 <img> · 그림(PNG)도 클립보드에", c["pd"] and "<img" in c["h"] and c["png"] > 0 and "PNG" in c["fmts"], {"pd": c["pd"], "png": c["png"], "fmts": c["fmts"], "h": c["h"][:200]})
+        d13 = own.Documents.Add()
+        d13.Content.Paste()
+        info("페이지 그림 → Word", f"그림 {d13.InlineShapes.Count} · 떠 있는 {d13.Shapes.Count} · 글 {wtext(d13.Content.Text)[:60]!r}")
+        check("페이지 그림 → Word 그림 하나(글 없음)", d13.InlineShapes.Count + d13.Shapes.Count == 1 and not sq(wtext(d13.Content.Text)), [d13.InlineShapes.Count, d13.Shapes.Count, wtext(d13.Content.Text)[:60]])
 
         # ---- W5 준 파일(열려 있는 문서) 통째로 → 페이지 → Word 왕복
         if not a.docx:

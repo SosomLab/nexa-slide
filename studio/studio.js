@@ -2643,6 +2643,9 @@
     const GAP = 16, made = [], cut = [];
     for (const p of r.parts) {
       if (p.kind === "table") { const m = tableObjEl(p.tb, opt); if (!m) continue; if (m.cut) cut.push(`${m.nr}행 × ${m.nc}열`); made.push(m.el); continue; }
+      if (p.kind === "image") { if (p.src && p.w > 0 && p.h > 0) made.push({ type: "image", w: p.w, h: p.h, src: p.src, ...(p.alt ? { alt: p.alt } : {}) }); continue; }  // 그림 = pasteHtmlParts 가 주소 · 크기(px)를 정해 둔 것(F4)
+      const st = p.blocks && typeof NexaClip !== "undefined" && NexaClip.slideText ? NexaClip.slideText(p.blocks) : null;  // 서식 있는 글 → 슬라이드 글 표기(F8) - 서식이 없으면 전과 같은 글
+      if (st && st.rich) { made.push(textElOf(st)); continue; }
       const t = String(p.text || "").replace(/\r\n?/g, "\n").replace(/\n+$/, ""); if (!t.trim()) continue;
       const lines = t.split("\n").length, w = 640, h = Math.max(40, Math.min(560, Math.ceil((lines * 20 * 1.4 + 8) / GRID) * GRID));
       made.push({ type: "text", w, h, text: rawText(t), size: 20, color: "on-surface", lineHeight: 1.4 });
@@ -2656,12 +2659,51 @@
       s.elements.push(el); ids.push(el.id); y += h + GAP;
     }
     S.sel = ids[0]; S.multi = ids.slice(1); S.multiSlide = s.id; afterChange();
-    const nt = made.filter((el) => el.type !== "text").length, nx = made.length - nt, more = [];
+    const nt = made.filter((el) => el.type === "table-obj").length, ni = made.filter((el) => el.type === "image").length, nx = made.length - nt - ni, more = [];
     if (cut.length) more.push(`큰 표는 ${cut.join(", ")}까지만 넣었습니다`);
     if (r.images) more.push(`그림 ${r.images}개는 넣지 않았습니다(그림만 따로 복사해 붙이세요)`);
     if (over) more.push("슬라이드 아래로 넘쳤습니다");
-    toast([`표 ${nt}개와 글 상자 ${nx}개를 차례로 붙였습니다`, ...more].join(" · "), more.length ? 6000 : 3500);  // 조각을 " · " 로 - 표시 언어가 조각마다 번역한다
+    toast([ni ? `표 ${nt}개, 글 상자 ${nx}개, 그림 ${ni}개를 차례로 붙였습니다` : `표 ${nt}개와 글 상자 ${nx}개를 차례로 붙였습니다`, ...more].join(" · "), more.length ? 6000 : 3500);  // 조각을 " · " 로 - 표시 언어가 조각마다 번역한다
     return ids;
+  }
+  /** NexaClip.slideText 결과 → 글 상자(자리 없음 - addTextEl 과 같은 꼴 · 너비 640 · 줄 수 × 글자 크기에 맞춘 높이). 요소 수준 서식(맞춤 · 글자색 · 크기 · 굵게)은 글 상자 전체가 한 값일 때만 실려 온다(F8) */
+  function textElOf(st) {
+    const size = st.size || 20, lines = String(st.text).split("\n").length, w = 640, h = Math.max(40, Math.min(560, Math.ceil((lines * size * 1.4 + 8) / GRID) * GRID));
+    return { type: "text", w, h, text: st.text, size, color: st.color || "on-surface", lineHeight: 1.4, ...(st.align ? { align: st.align } : {}), ...(st.bold ? { bold: true } : {}) };
+  }
+  /** 섞인 HTML 조각(htmlParts)에 그림 조각이 있으면(페이지 본문 범위 - F4) 그림을 이 작업 공간에서 쓸 수 있게 한 뒤 addHtmlParts 로.
+   *  같은 작업 공간의 자산 = 경로 그대로(원래 크기만 잰다) · 다른 작업 공간 · data: = 받아서 올린다(개체 붙이기의 그림 가져오기와 같은 길 - NexaImage.upload) · 못 쓰는 그림은 '넣지 않은 그림' 수에.
+   *  크기 = 페이지에서의 너비(mm)를 px 로 · 없으면 원래 크기 - 640 × 400 안으로(그림 넣기와 같은 한도) */
+  async function pasteHtmlParts(r) {
+    const here = NexaClip.baseUrl(BASE), parts = []; let lost = 0;  // 작업 공간 뿌리(D1 - 복사한 쪽 data-nexa-base 와 같은 규칙)
+    for (const p of r.parts) {
+      if (p.kind !== "image") { parts.push(p); continue; }
+      const plan = NexaClip.picPlan(p.src, r.base, here);
+      try {
+        let src = null, nw = 0, nh = 0;
+        if (plan && plan.src) { src = plan.src; [nw, nh] = await imageSize(`${BASE}/${src}`); }
+        else if (plan && plan.url) {
+          const blob = await (await fetch(plan.url)).blob(), name = /^data:/i.test(p.src) ? "image.png" : String(p.src || "").split(/[?#]/)[0].split("/").filter(Boolean).pop() || "image.png";  // image.png = 올릴 때 시각 이름(NexaImage.nameOf)
+          const up = /^image\//.test(blob.type || "") ? await NexaImage.upload(api, new File([blob], name, { type: blob.type })) : null;
+          if (up && up.ok) { src = up.src; nw = up.nw; nh = up.nh; }
+        }
+        if (!src) { lost++; continue; }
+        const want = p.w > 0 ? Math.round((p.w * 96) / 25.4) : nw || 320, ratio = nw > 0 && nh > 0 ? nh / nw : p.w > 0 && p.h > 0 ? p.h / p.w : 0.625;
+        const [w, h] = NexaImage.fit(want, Math.round(want * ratio), IMG_MAX[0], IMG_MAX[1], 8);
+        parts.push({ ...p, src, w, h });
+      } catch (e) { lost++; }
+    }
+    return addHtmlParts({ ...r, parts, images: (r.images || 0) + lost });
+  }
+  /** 서식 있는 글(Word · 웹 · 페이지 본문 · PowerPoint 글 - 표 없음)을 새 글 상자 하나에 - 슬라이드 글 표기로 옮길 서식이 없으면 전처럼 서식 없는 글(addTextEl)(F8) → 새 id */
+  function addRichText(html, plain) {
+    const st = html && window.NexaClip && NexaClip.htmlSlideText ? NexaClip.htmlSlideText(html) : null;
+    if (!st) return addTextEl(plain);
+    const s = slide(); if (!s) return [];
+    const m = textElOf(st);
+    snapshot(); const el = { id: newElId(s), type: "text", x: (SW - m.w) / 2, y: Math.round((SH - m.h) / 2 / GRID) * GRID, ...m };
+    s.elements.push(el); S.sel = el.id; S.multi = []; afterChange(); toast("서식째 글로 붙였습니다 - 서식 없이 붙이려면 Ctrl+Shift+V");
+    return [el.id];
   }
   /** 글 격자 → 새 표 요소(슬라이드 가운데 · 칸 수에 맞춘 크기) → 새 id. 밖에서 복사한 표(PowerPoint · Excel · 웹)를 편집할 수 있는 표로 */
   function addTableEl(grid) {
@@ -2894,11 +2936,13 @@
       if (CL && CL.asText(true)) { if (plain.trim()) { e.preventDefault(); addTextEl(plain); } return; }
       const html = dt.getData("text/html") || "";
       // 표와 글이 섞인 HTML(Word · 웹 · 페이지 본문 범위) - 글은 글 상자 · 표는 표 객체로 차례대로(F2). 표 하나뿐이면 아래 표 길(전과 같다)
-      const parts = CL && CL.htmlParts ? CL.htmlParts(html) : null;
+      // 페이지 본문 범위의 그림(data-nexa-page)은 그림 요소로(F4) - 그림이 섞였으면 이 길(그림만이어도)
+      const parts = CL && CL.htmlParts ? CL.htmlParts(html, { pics: true }) : null;
+      if (parts && parts.parts.some((p) => p.kind === "image")) { e.preventDefault(); pasteHtmlParts(parts); return; }
       if (parts && parts.parts.length > 1 && parts.parts.some((p) => p.kind === "table")) { e.preventDefault(); addHtmlParts(parts); return; }
       const tb = CL ? CL.htmlTable(html) : null;
       if (tb && (tb.rows.length > 1 || tb.rows[0].length > 1)) { e.preventDefault(); addTableObj(tb); return; }  // PowerPoint · Excel · 웹의 표 → 표 객체(칸 서식 · 열 너비 · 병합까지). 한 칸짜리(Excel 한 셀 · 웹의 배치용 표)는 표가 아니라 글로
-      const plainPaste = () => { if (files.length && !(CL && CL.textOverPic && CL.textOverPic({ html, plain }))) addImageFiles(files, null); else if (plain.trim()) addTextEl(plain); };  // Excel 칸 · 한 칸 표 = 그림보다 글(F12)
+      const plainPaste = () => { if (files.length && !(CL && CL.textOverPic && CL.textOverPic({ html, plain }))) addImageFiles(files, null); else if (plain.trim()) addRichText(html, plain); };  // Excel 칸 · 한 칸 표 = 그림보다 글(F12) · 서식 있는 글 = 슬라이드 글 표기로(F8 - 없으면 전과 같은 글 상자)
       // PowerPoint 도형(이 PC 클립보드의 고유 형식)이면 요소로 · 아니면 아래와 같게. 물을지는 세 화면 공용 판정(NexaClip.pptAsk - Word · Excel 의 보통 글 · 표는 묻지 않는다 · F3)
       const png = files.find((f) => f.type === "image/png") || null;
       if (CL && CL.pptAsk && CL.pptAsk({ html, plain, png }) && pptPaste(png, plain, plainPaste, html)) { e.preventDefault(); return; }

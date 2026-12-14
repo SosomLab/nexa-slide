@@ -87,7 +87,7 @@ def run(ws):
     orig = (clip_paste.clipboard_read, clip_paste.convert, clip_native.clipboard_has, clip_native.clipboard_add)
     conv0 = clip_paste.convert
     clip_paste.clipboard_read = lambda *a, **k: dict(clip)
-    clip_paste.convert = lambda data: (conv_n.__setitem__(0, conv_n[0] + 1), conv0(data))[1]   # 몇 번 바꿨는가(캐시 확인)
+    clip_paste.convert = lambda data, **k: (conv_n.__setitem__(0, conv_n[0] + 1), conv0(data, **k))[1]   # 몇 번 바꿨는가(캐시 확인)
     clip_native.clipboard_has = lambda m: True
     clip_native.clipboard_add = lambda n, d, m=None, **k: (added.append((n, d, m)), "ok")[1]
 

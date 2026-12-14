@@ -387,13 +387,25 @@
    *  글 · 문단 나누기는 서식 있는 HTML 변환기(nexa-rich.js fromHtml - 페이지 붙여넣기와 같은 것)가 · 표는 htmlTable 이(서식째) 읽는다. 표 블록과 원문의 맨 바깥 표 수가 같으면
    *  원문 표 글(+ <style>)을, 아니면 그 표 블록을 다시 HTML 로(toHtml) 읽는다. 한 칸짜리 표(배치용)는 글로. NexaRich 가 없거나 표가 없으면 null (F2 - 전에는 첫 표만 남고 글은 버려졌다) */
   function htmlParts(html, opt) {
-    const R = root.NexaRich; if (!R || !html || !/<table[\s>]/i.test(html)) return null;
+    const R = root.NexaRich, own = /data-nexa-page="/.test(String(html || "")), pics = !!(opt && opt.pics) && own;  // 그림 조각은 이 편집기(페이지 본문)가 복사한 것만(F4) - Word 임시 파일 · 웹 그림은 전처럼 개수만
+    if (!R || !html || !(/<table[\s>]/i.test(html) || (pics && /<img[\s>]/i.test(html)))) return null;
     let r = null, n = 0; try { r = R.fromHtml(html, { id: (p) => p + "x" + (++n) }); } catch (e) { r = null; }
     if (!r || !r.blocks || !r.blocks.length) return null;
     const raw = htmlTables(html), tbs = r.blocks.filter((b) => b.type === "table"), css = (String(html).match(/<style[\s\S]*?<\/style>/gi) || []).join("");
     const parts = []; let buf = [], k = 0, images = 0;
-    const flush = () => { const t = R.toPlain(buf).replace(/\r\n?/g, "\n").replace(/^\n+|\s+$/g, ""); buf = []; if (!t.trim()) return; const last = parts[parts.length - 1]; if (last && last.kind === "text") last.text += "\n" + t; else parts.push({ kind: "text", text: t }); };
+    // 글 조각 = 글(서식 없는 글 - 전과 같다) + 블록(슬라이드 글 표기로 옮길 때 - slideText · F8)
+    const flush = () => { const t = R.toPlain(buf).replace(/\r\n?/g, "\n").replace(/^\n+|\s+$/g, ""), bs = buf; buf = []; if (!t.trim()) return; const last = parts[parts.length - 1]; if (last && last.kind === "text") { last.text += "\n" + t; last.blocks.push(...bs); } else parts.push({ kind: "text", text: t, blocks: bs }); };
+    const pic = (im) => ({ kind: "image", src: im.src, ...(im.w ? { w: im.w } : {}), ...(im.h ? { h: im.h } : {}), ...(im.alt ? { alt: im.alt } : {}) });  // w · h = mm(페이지 블록 단위)
+    const usable = (s) => !!s && !/^(file|about|javascript|blob):/i.test(s);
     for (const b of r.blocks) {
+      if (pics && b.type === "image" && usable(b.src)) { flush(); parts.push(pic(b)); continue; }
+      if (pics && b.type === "p" && (b.runs || []).some((x) => x.img && usable(x.img.src))) {  // 글자처럼 놓인 그림(페이지 본문 그림) - 문단 글 뒤에 그림 조각으로
+        const txt = b.runs.filter((x) => !x.img);
+        if (txt.some((x) => String(x.t).trim())) buf.push({ ...b, runs: txt });
+        flush();
+        for (const x of b.runs) if (x.img) { if (usable(x.img.src)) parts.push(pic(x.img)); else images++; }
+        continue;
+      }
       images += (R.imageSrcs([b]) || []).length;
       if (b.type !== "table") { buf.push(b); continue; }
       const src = raw.length === tbs.length ? css + raw[k] : R.toHtml([b]); k++;
@@ -402,7 +414,121 @@
       else buf.push(b);  // 한 칸짜리 · 못 읽은 표 = 글
     }
     flush();
-    return parts.length ? { parts, images } : null;
+    const base = /data-nexa-base="([^"]*)"/.exec(String(html));
+    return parts.length ? { parts, images, ...(base ? { base: base[1].replace(/&amp;/g, "&").replace(/&quot;/g, "\"") } : {}) } : null;
+  }
+  /** 이 편집기(페이지)가 복사한 그림 주소 → 이 작업 공간(here = 절대 주소 · 예: http://host/w/ws1)에서 쓸 길(F4) - 순수 함수.
+   *  { src } = 이 작업 공간 자산 경로 그대로 · { url } = 받아서 올려야 함(다른 작업 공간 · 다른 서버 · data:) · null = 쓸 수 없음(file: 등).
+   *  from = 복사한 쪽의 data-nexa-base(없으면 같은 곳으로 본다) */
+  function picPlan(src, from, here) {
+    const s = String(src || "").trim(), h = String(here || "").replace(/\/+$/, ""), f = String(from || "").replace(/\/+$/, "");
+    if (!s || /^(file|about|javascript|blob):/i.test(s)) return null;
+    if (/^data:image\//i.test(s)) return { url: s };
+    if (/^[a-z][\w+.-]*:/i.test(s)) return h && s.startsWith(h + "/") ? { src: s.slice(h.length + 1) } : /^https?:/i.test(s) ? { url: s } : null;
+    if (s.startsWith("//")) return { url: "https:" + s };
+    const origin = (u) => { const m = /^[a-z][\w+.-]*:\/\/[^/]+/i.exec(u); return m ? m[0] : ""; };
+    if (s.startsWith("/")) { const p = h.slice(origin(h).length); return p && s.startsWith(p + "/") ? { src: s.slice(p.length + 1) } : { url: (origin(f) || origin(h)) + s }; }
+    return !f || f === h ? { src: s } : { url: f + "/" + s };
+  }
+
+  // ---------------------------------------------------------------- 서식 있는 글 → 슬라이드 글 요소(F8)
+  // 슬라이드 글 요소(render.js textLines · common.py 같은 규칙)가 이미 가진 표기로만 옮긴다 - 새 필드 · 새 요소 종류를 만들지 않는다:
+  //   줄 안 = **굵게** *기울임* __밑줄__ ~~취소선~~ ^{위} _{아래} [[#색|글]] [[bg:#색|글]] [[#색,bg:#색|글]] [[link:주소|글]] · 요소 = align · color · size · bold
+  /** 슬라이드 글 표기 막기 - studio.js rawText 와 같은 규칙(바꾸면 같이) */
+  const markEsc = (t) => String(t == null ? "" : t).replace(/\*/g, "*\u200a").replace(/(=(?==)|_(?=[_{])|~(?=~)|\[(?=\[)|\](?=\])|\^(?=\{))/g, "$1\u200b").replace(/\{page\}/g, "{\u200bpage}");
+  const HEX6 = /^#[0-9a-f]{6}$/i, DELIM = /[*_~=[\]^{}]/, ZW = "\u200b";
+  const HEAD_PX = { title: 40, h1: 32, h2: 28, h3: 24 }, BUL = ["•", "◦", "▪"];
+  /** 조각들 잇기 - 앞 조각 끝과 뒷 조각 앞이 둘 다 표기 글자(* _ ~ = [ ] ^ { })면 사이에 폭 없는 빈칸(앞뒤 표기가 붙어 잘못 읽히지 않게) */
+  const joinMarks = (list) => list.reduce((a, s) => (a && s && DELIM.test(a.slice(-1)) && DELIM.test(s[0]) ? a + ZW + s : a + s), "");
+  /** 글 조각 하나 → 슬라이드 글 표기. r = nexa-rich 글 조각 서식(b i u s sup sub c hl link), base = 요소 글자색(같으면 적지 않음), lost = 버린 것 모음 */
+  function markRun(text, r, base, lost) {
+    let s = markEsc(text); if (!s) return "";
+    const wrap = (a, inner, z) => a + inner + (DELIM.test(inner.slice(-1)) ? ZW : "") + z;  // 안 글이 표기 글자로 끝나면 닫는 표기와 붙지 않게
+    const link = r.link && /^(https?:|mailto:)\S+$/i.test(r.link) && !/[|\]]/.test(r.link) ? r.link : null;
+    if (r.link && !link) lost.add("link");
+    if (r.sup || r.sub) { if (s.includes("}")) lost.add("sup/sub"); else s = wrap(r.sup ? "^{" : "_{", s, "}"); }
+    if (r.i) {  // *기울임* - 안 글은 빈칸으로 시작 · 끝나지 않고 * 가 없어야 한다(render.js · common.py MARK) · 앞뒤에 폭 없는 빈칸(한글 \w 가 JS · Python 에서 달라 앞뒤 글자에 따라 갈리지 않게)
+      const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(s);
+      if (m[2] && !m[2].includes("*")) s = m[1] + ZW + "*" + m[2] + "*" + ZW + m[3]; else if (m[2]) lost.add("italic");
+    }
+    if (r.s) s = wrap("~~", s, "~~");
+    if (r.u && !link) s = wrap("__", s, "__");
+    if (r.b) s = wrap("**", s, "**");
+    const c = r.c && HEX6.test(r.c) ? r.c.toUpperCase() : null, bg = r.hl && HEX6.test(r.hl) ? r.hl.toUpperCase() : null;
+    if (r.c && !c) lost.add("color-token");
+    if (r.hl && !bg) lost.add("highlight-token");
+    const col = c && c !== base ? c : null;
+    if (link) { if (col || bg) lost.add("link-color"); return wrap(`[[link:${link}|`, s, "]]"); }
+    if (col || bg) s = wrap(`[[${col && bg ? `${col},bg:${bg}` : col || "bg:" + bg}|`, s, "]]");
+    return s;
+  }
+  /** 페이지 블록(nexa-rich fromHtml · htmlParts 의 글 조각 blocks) → 슬라이드 글 요소 필드 { text(표기 막음까지 끝난 글), rich, align?, color?, size?, bold?, lost[버린 서식] } - 순수 함수(F8).
+   *  rich = 서식 없는 글과 다른 것이 있다. false 면 text = 서식 없는 글(htmlParts 의 text 를 rawText 한 것과 같다) - 부르는 쪽은 전과 같은 길로.
+   *  목록 = 글머리 · 번호 글자 + 수준마다 빈칸 4 · 제목 문단 = 굵게(모두 같은 제목이면 요소 굵게 + 크기) · 맞춤 · 글자색 = 모든 문단 · 글자가 한 값일 때만 요소에 */
+  function slideText(blocks) {
+    const R = root.NexaRich, paras = [], lost = new Set();
+    const flat = (bs) => { for (const b of bs || []) { if (!b) continue; if (b.type === "p") paras.push(b); else if (b.type === "table") for (const row of b.rows || []) for (const cl of row.cells || []) flat(cl.blocks); else if (b.type === "image") { lost.add("image"); if (b.caption) paras.push({ type: "p", runs: [{ t: String(b.caption) }] }); } } };
+    flat(blocks);
+    const words = (b) => (b.runs || []).filter((x) => !x.img && String(x.t || "").trim());
+    const full = paras.filter((b) => words(b).length);
+    const plainText = () => markEsc((R ? R.toPlain(blocks) : full.map((b) => (b.runs || []).filter((x) => !x.img).map((x) => x.t).join("")).join("\n")).replace(/\r\n?/g, "\n").replace(/^\n+|\s+$/g, ""));
+    if (!full.length) return { text: plainText(), rich: false, lost: [...lost] };
+    // 요소 수준 - 모든 문단이 같은 값일 때만
+    const hd = full.every((b) => HEAD_PX[b.style] && b.style === full[0].style) ? full[0].style : null;
+    const al = full.every((b) => (b.align || "left") === (full[0].align || "left")) ? full[0].align || "left" : null;
+    if (!al) lost.add("align-mixed");
+    const colors = new Set(full.flatMap((b) => words(b).map((x) => (x.c && HEX6.test(x.c) ? x.c.toUpperCase() : ""))));
+    const color = colors.size === 1 && [...colors][0] ? [...colors][0] : null;
+    const fields = { ...(al === "center" || al === "right" ? { align: al } : al && al !== "left" ? (lost.add("justify"), {}) : {}), ...(color ? { color } : {}), ...(hd ? { size: HEAD_PX[hd], bold: true } : {}) };
+    const lines = []; let cnt = [], rich = Object.keys(fields).length > 0;
+    for (const b of paras) {
+      for (const k of ["indent", "first", "fill"]) if (b[k]) lost.add(k);
+      if (b.style === "quote" || b.style === "caption") lost.add(b.style);
+      let pre = "", cont = "";
+      if (b.list) {
+        const lv = Math.max(0, Math.min(8, +b.list.level || 0)), kind = b.list.kind;
+        cnt = cnt.slice(0, lv + 1); while (cnt.length < lv + 1) cnt.push(0);
+        cnt[lv] = kind === "number" ? cnt[lv] + 1 : 0;
+        const mark = kind === "number" ? cnt[lv] + "." : kind === "check" ? (b.list.done ? "☑" : "☐") : BUL[lv % BUL.length];
+        pre = "    ".repeat(lv) + mark + " "; cont = "    ".repeat(lv) + " ".repeat(mark.length + 1);
+      } else cnt = [];
+      const head = !hd && HEAD_PX[b.style];  // 제목 문단(요소 전체가 같은 제목이 아니면) = 그 줄 굵게
+      const segs = [[]];
+      for (const x of b.runs || []) {
+        if (x.img) { lost.add("image"); continue; }
+        if (x.font) lost.add("font"); if (x.size) lost.add("size"); if (x.ruby) lost.add("ruby");
+        String(x.t == null ? "" : x.t).split("\n").forEach((piece, i) => { if (i) segs.push([]); if (piece) segs[segs.length - 1].push({ ...x, t: piece, ...(head ? { b: true } : {}) }); });
+      }
+      segs.forEach((sg, i) => {
+        const marked = sg.map((x) => markRun(x.t, x, color, lost)), raw = sg.map((x) => markEsc(x.t));
+        if (marked.join("") !== raw.join("")) rich = true;
+        lines.push((i ? cont : pre) + joinMarks(marked));
+      });
+      if (pre) rich = true;
+    }
+    if (!rich) return { text: plainText(), rich: false, lost: [...lost] };
+    while (lines.length && !lines[0].trim()) lines.shift();
+    while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
+    return { text: lines.join("\n"), rich: true, ...fields, lost: [...lost] };
+  }
+  /** 표가 없는 서식 있는 HTML(Word · 웹 · 페이지 본문 · PowerPoint 글) → slideText 결과 | null(서식이 없거나 옮길 것이 없음 - 부르는 쪽은 전처럼 서식 없는 글로). Excel · 여러 칸 표는 null (F8) */
+  function htmlSlideText(html) {
+    const R = root.NexaRich; if (!R || !html || appOf(html) === "excel") return null;
+    let r = null; try { r = R.fromHtml(html, {}); } catch (e) { r = null; }
+    if (!r || !r.blocks || !r.blocks.length || !r.rich) return null;
+    if (r.blocks.some((b) => b.type === "table" && !((b.rows || []).length === 1 && (b.rows[0].cells || []).length === 1))) return null;
+    const st = slideText(r.blocks);
+    return st.rich && st.text.trim() ? st : null;
+  }
+  /** 그림 주소들 → 위에서 아래로 이어 그린 PNG(원래 크기 · 4000px 안으로) - 페이지 본문에서 그림만 골라 복사할 때 클립보드에 그림도(F4) → Promise<Blob | null> */
+  async function picPng(urls) {
+    if (!root.document) return null;
+    const ims = (await Promise.all((urls || []).slice(0, 20).map(loadImg))).filter((im) => im && im.naturalWidth && im.naturalHeight); if (!ims.length) return null;
+    const W = Math.max(...ims.map((im) => im.naturalWidth)), H = ims.reduce((a, im) => a + im.naturalHeight, 0), k = Math.min(1, 4000 / W, 4000 / H);
+    const cv = root.document.createElement("canvas"); cv.width = Math.max(1, Math.round(W * k)); cv.height = Math.max(1, Math.round(H * k));
+    const g = cv.getContext("2d"); if (!g) return null;
+    let y = 0; for (const im of ims) { const w = im.naturalWidth * k, h = im.naturalHeight * k; g.drawImage(im, 0, y, w, h); y += h; }
+    return toBlob(cv);
   }
   /** 붙여넣기 HTML 을 만든 프로그램 → "powerpoint" | "word" | "excel" | ""(그 밖 · 모름) - Office 가 싣는 <meta name=ProgId> · <meta name=Generator> 로 */
   function appOf(html) {
@@ -522,14 +648,24 @@
   function onNotice(fn) { sayFn = typeof fn === "function" ? fn : null; }
   // 한 번뿐인 까닭 알림(once)은 NOTICE_MS 뒤에 띄운다 - 대체 길의 결과 알림('그림 1개를 … 넣었습니다')이 먼저 보이고 그 뒤 까닭이 덮게(바로 띄우면 결과 알림에 덮여 안 보인다 · PG-173).
   // 매번 뜨는 짧은 알림(once === false - 시간 넘김)은 그 자리에서 바로
-  const NOTICE_MS = 1200;
+  // 대기 중인 까닭 알림은 차례로(wait) - 사이에 짧은 알림이 뜨면 그 시각부터 다시 잰다(가장 최근 알림이 NOTICE_MS 는 보인 뒤 까닭 · 지우지 않는다 - once 가 이미 찍혀 있어 지우면 다시는 못 본다)
+  const NOTICE_MS = 1200, wait = []; let tmr = null;
+  const gap = () => (root.__nxNoticeMs != null ? +root.__nxNoticeMs : NOTICE_MS);  // __nxNoticeMs = 시험 갈고리
+  function arm() { if (tmr && root.clearTimeout) root.clearTimeout(tmr); tmr = wait.length ? root.setTimeout(fire, gap()) : null; }
+  function fire() { tmr = null; const say = wait.shift(); if (say) say(); arm(); }  // 하나 띄우고 다음 것은 다시 한 간격 뒤(띄우는 동안 tmr = null 이라 그 토스트의 bump 는 아무것도 안 함)
+  /** 방금 다른 알림이 떴다 - 대기 중인 까닭이 있으면 지금부터 다시 잰다(없으면 아무것도 안 함). 편집기 토스트(nexa-shell toast)가 부른다 */
+  function bump() { if (tmr) arm(); }
   function notice(k, msg, once) {
     if (!sayFn || (once !== false && said.has(k))) return false;
     said.add(k);
     const fn = sayFn, say = () => { try { fn(msg, 5000); } catch (e) { /* 알림 실패는 무시 */ } };
-    if (once === false || !root.setTimeout) say(); else root.setTimeout(say, root.__nxNoticeMs != null ? +root.__nxNoticeMs : NOTICE_MS);  // __nxNoticeMs = 시험 갈고리
+    if (!root.setTimeout) say();
+    else if (once === false) { say(); bump(); }  // 짧은 알림은 바로 · 대기 중인 까닭은 뒤로 미룸
+    else { wait.push(say); if (!tmr) arm(); }
     return true;
   }
+  /** 작업 공간 뿌리의 절대 주소(끝에 /) - base = '/w/<id>' 또는 ''(직접 연 서버 = 서버 뿌리). 복사의 data-nexa-base · 붙일 때의 '여기'가 같은 규칙(D1) */
+  function baseUrl(base) { try { return new URL(String(base || "").replace(/\/+$/, "") + "/", root.location ? root.location.href : "http://localhost/").href; } catch (e) { return String(base || "") + "/"; } }
   const NOTE = {
     pptIn: "PowerPoint 고유 형식은 서버 PC 에서 편집할 때만 읽힙니다 - 이 기기에서는 PowerPoint 도형 · 표가 그림(또는 글)으로 붙습니다",
     pptOut: "PowerPoint 고유 형식은 서버 PC 에서 복사할 때만 실립니다 - 이 기기에서 복사한 것은 PowerPoint 에 그림 · HTML 로 붙습니다",
@@ -791,5 +927,5 @@
   }
   /** 셀 · 칸 범위 복사의 HTML 에 표식을 넣는다(서버가 이 PC 의 복사인지 보는 표식 - 개체 복사의 data-nexa-clip 과 같다) → { html, id } */
   function markHtml(html) { const id = newId(); return { id, html: /<table/i.test(html) ? html.replace(/<table/i, `<table data-nexa-clip="${id}"`) : `<div data-nexa-clip="${id}"></div>` + html }; }
-  root.NexaClip = { slideEls, tableObj, portableOf, unmark, nativeSend, pptPaste, pptAsk, onNotice, notice, appOf, textOverPic, htmlParts, htmlTables, richTable, markHtml, r1c1ToA1, xlFormulas, a1ToR1C1, xlsXml, xlsSend, xlsFontKeeps, xlHtmlFormula, KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, nativeOn, draw, cropPng, wrap, writeWithPng, asText, htmlGrid, htmlTable, faceOf, faceMost, tsvGrid, readAll, choose, special, idOf, clean, cssColor, cssPx, cssDecl, tableHtml, famCss };
+  root.NexaClip = { slideEls, tableObj, portableOf, unmark, nativeSend, pptPaste, pptAsk, onNotice, notice, bump, baseUrl, appOf, textOverPic, htmlParts, htmlTables, picPlan, picPng, markEsc, slideText, htmlSlideText, richTable, markHtml, r1c1ToA1, xlFormulas, a1ToR1C1, xlsXml, xlsSend, xlsFontKeeps, xlHtmlFormula, KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, nativeOn, draw, cropPng, wrap, writeWithPng, asText, htmlGrid, htmlTable, faceOf, faceMost, tsvGrid, readAll, choose, special, idOf, clean, cssColor, cssPx, cssDecl, tableHtml, famCss };
 })(typeof window !== "undefined" ? window : globalThis);
