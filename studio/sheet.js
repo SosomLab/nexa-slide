@@ -2051,6 +2051,16 @@
     });
   }
   const parseTsv = NexaTable.parseTsv;  // 탭 구분 글 → 격자 - 공용(nexa-table.js · 페이지와 같은 규칙)
+  /** 잘라 붙이기(같은 탭 안 - F7)의 수식 참조 - 잘라낸 범위 g 를 가리키던 참조(모든 탭의 수식 · 이름 정의 · 옮긴 칸 자신의 수식 포함)를 dr · dc 만큼 따라가게(Excel 과 같다).
+   *  옮긴 칸의 다른 참조는 그대로(복사와 달리 상대 이동 없음). 범위 참조는 범위 전체가 g 안일 때만(NexaTable.cutRefs). mutate 안에서 부른다(실행 취소 한 번) */
+  function cutFollow(sh, g, dr, dc) {
+    if (!dr && !dc) return;
+    const follow = (own) => (ends, nm) => ((nm == null ? own : sheetByName(nm, own || sh)) === sh ? NexaTable.cutRefs(ends, g, dr, dc) : ends);
+    for (const s2 of S.deck.sheets) for (const raw of Object.values(s2.cells)) if (raw && typeof raw === "object" && raw.f) raw.f = rewriteFormula(raw.f, follow(s2));
+    const nameDef = (v, own) => { if (typeof v !== "string" || !v) return v; const f = v[0] === "=" ? v : "=" + v, out = rewriteFormula(f, follow(own)); return v[0] === "=" ? out : out.slice(1); };  // shiftAxis 와 같은 규칙(문서 이름 = '이름!' 참조만)
+    if (S.deck.names && typeof S.deck.names === "object") for (const k of Object.keys(S.deck.names)) S.deck.names[k] = nameDef(S.deck.names[k], null);
+    for (const s2 of S.deck.sheets) if (s2.names && typeof s2.names === "object") for (const k of Object.keys(s2.names)) s2.names[k] = nameDef(s2.names[k], s2);
+  }
   function pasteText(text) {
     const sh = sheet(), at = { r: S.sel.r1, c: S.sel.c1 }, clip = S.clip && text.replace(/\r\n?/g, "\n").replace(/\n$/, "") === S.clip.tsv.replace(/\r\n?/g, "\n") ? S.clip : null;
     const grid = clip ? clip.cells : parseTsv(text);
@@ -2079,6 +2089,7 @@
         const keep = merges(sh).filter((m) => !hit(target)(m) && !(src === sh && hit(clip.g)(m))).map(rangeName);
         sh.merges = [...keep, ...clip.merges.map((m) => rangeName({ r1: at.r + m.r1, c1: at.c + m.c1, r2: at.r + m.r2, c2: at.c + m.c2 }))];
       }
+      if (clip && clip.cut && !fill && S.deck.sheets.find((s) => s.id === clip.ti) === sh) cutFollow(sh, clip.g, at.r - clip.g.r1, at.c - clip.g.c1);
       growSize(sh, target.r2, target.c2);
       if (clip && clip.cut) S.clip = null;
       S.sel = target; S.cur = { r: target.r1, c: target.c1 }; S.anchor = { ...S.cur };
