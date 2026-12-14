@@ -1279,6 +1279,55 @@ def case_ppt(env, a):
                   rc and [bgr_hex(rc.Fill.ForeColor.RGB), rc.Left, rc.Top, rc.Width, rc.Height])
         ppt_paste(app, chk_slide)
 
+        # ---- P4b 슬라이드 → PowerPoint 덮임 보강(F24 · PG-168) - 회전 · 선 · 화살표 · 그림 · 아이콘 · 도형 25종 · 글 run 서식
+        group("슬라이드 → PowerPoint (회전 · 선 · 그림 · 아이콘 · 도형 · 글 서식)")
+        pic4 = page_pic(env, "live-p4b.png")
+        els4 = [
+            {"id": "RR", "type": "rect", "x": 60, "y": 60, "w": 200, "h": 80, "rot": 30, "fill": "#1F4E79", "color": "#FFFFFF", "text": "돈 사각형", "size": 18},
+            {"id": "LN", "type": "line", "x1": 320, "y1": 60, "x2": 520, "y2": 60, "x": 320, "y": 60, "w": 200, "h": 0, "color": "#333333", "width": 2},
+            {"id": "AR", "type": "arrow", "x1": 320, "y1": 140, "x2": 520, "y2": 200, "x": 320, "y": 140, "w": 200, "h": 60, "color": "#C00000", "width": 3},
+            {"id": "IM", "type": "image", "x": 600, "y": 60, "w": 160, "h": 80, "src": pic4},
+            {"id": "IC", "type": "icon", "icon": "check", "x": 820, "y": 60, "w": 80, "h": 80, "fill": "#00B050"},
+            {"id": "TR", "type": "shape", "shape": "triangle", "x": 60, "y": 260, "w": 160, "h": 120, "fill": "#ED7D31"},
+            {"id": "TX", "type": "text", "x": 300, "y": 260, "w": 600, "h": 60, "size": 20, "text": "보통 **굵게** *기울임* __밑줄__ [[#FF0000|빨강]]"},
+        ]
+        slide_open(env, "zlives4b", els4)
+        ids4 = [e["id"] for e in els4]
+        c = env.copy("document.body", SLIDE_PRE + "await esc(); await down(%s); for (const i of %s) await down(i, { shiftKey: true });" % (json.dumps(ids4[0]), json.dumps(ids4[1:])))
+        check("복사 뒤 Art::GVML 이 클립보드에", "Art::GVML ClipFormat" in c["fmts"], {"calls": [x for x in c["calls"] if x["k"] == "clip-native"], "fmts": c["fmts"]})
+
+        def chk_s4b(shapes):
+            kinds = kinds_of(shapes)
+            info("PowerPoint 에 들어간 것(P4b)", f"{len(shapes)}개 {kinds} · 회전 {[round(float(x.Rotation)) for x in shapes]} · 자동 도형 {[int(x.AutoShapeType) if int(x.Type) == 1 else None for x in shapes]}")
+            check("요소 7개가 개체 7개로", len(shapes) == 7, kinds)
+            rr = next((x for x in shapes if ppt_text(x) == "돈 사각형"), None)
+            check("30° 사각형 → Rotation 30 · 글 · 채움 #1F4E79", bool(rr) and abs(((float(rr.Rotation) - 30 + 180) % 360) - 180) <= 1 and bgr_hex(rr.Fill.ForeColor.RGB) == "#1F4E79",
+                  rr and [float(rr.Rotation), bgr_hex(rr.Fill.ForeColor.RGB)])
+            lines = [x for x in shapes if int(x.Type) == 9 or (int(x.Type) == 1 and x.Connector)]
+            arrows = [x for x in lines if int(x.Line.EndArrowheadStyle) != 1 or int(x.Line.BeginArrowheadStyle) != 1]
+            check("선 · 화살표 → 선 2개 · 그중 화살 머리 있는 것 1개(#C00000)", len(lines) == 2 and len(arrows) == 1 and bgr_hex(arrows[0].Line.ForeColor.RGB) == "#C00000",
+                  [(int(x.Type), int(x.Line.BeginArrowheadStyle), int(x.Line.EndArrowheadStyle), bgr_hex(x.Line.ForeColor.RGB)) for x in lines])
+            check("그림 → 그림 하나", kinds.count("그림") >= 1, kinds)
+            tri = [x for x in shapes if int(x.Type) == 1 and int(x.AutoShapeType) == 7]
+            check("삼각형(도형 25종) → PowerPoint 이등변 삼각형(AutoShapeType 7) · 채움 #ED7D31", len(tri) == 1 and bgr_hex(tri[0].Fill.ForeColor.RGB) == "#ED7D31", [int(x.AutoShapeType) for x in shapes if int(x.Type) == 1])
+            others = [x for x in shapes if x is not rr and x not in lines and x not in tri and int(x.Type) != 13 and "굵게" not in ppt_text(x)]
+            info("아이콘 → PowerPoint", f"{[(PPT_KIND.get(int(x.Type), int(x.Type)), x.Width, x.Height) for x in others]}")
+            check("아이콘이 빠지지 않음(개체 하나로)", len(others) == 1, [PPT_KIND.get(int(x.Type), int(x.Type)) for x in others])
+            tx = next((x for x in shapes if "굵게" in ppt_text(x)), None)
+            if not tx:
+                check("글 상자(서식 글) → 글 있는 개체", False, kinds)
+                return
+            tr = tx.TextFrame.TextRange
+            runs = {}
+            for k in range(1, tr.Runs().Count + 1):
+                rn = tr.Runs(k)
+                runs[rn.Text.strip("\u200b ")] = rn
+            info("글 run(P4b)", f"{[(t, bool(r.Font.Bold), bool(r.Font.Italic), int(r.Font.Underline), bgr_hex(r.Font.Color.RGB)) for t, r in runs.items()]} · U+200B {tr.Text.count(chr(0x200b))}개")
+            ok = all(k in runs for k in ("굵게", "기울임", "밑줄", "빨강"))
+            check("글 run 서식 - 굵게 · 기울임 · 밑줄 · 빨강 #FF0000 · 표기 글자(** · __ · [[)가 글에 없음", ok and bool(runs["굵게"].Font.Bold) and bool(runs["기울임"].Font.Italic) and bool(runs["밑줄"].Font.Underline)
+                  and bgr_hex(runs["빨강"].Font.Color.RGB) == "#FF0000" and not any(m in tr.Text for m in ("**", "__", "[[")), [tr.Text, list(runs)])
+        ppt_paste(app, chk_s4b)
+
         # ---- P5 페이지 개체 · 페이지 표 칸 범위 → PowerPoint
         group("페이지 · 시트 → PowerPoint")
         cell = lambda i, t, **k: {"id": i, "blocks": [{"id": "q" + i, "type": "p", "runs": [{"t": t, **({"b": True} if k.get("b") else {})}]}], **{x: y for x, y in k.items() if x != "b"}}  # noqa: E731
