@@ -211,7 +211,7 @@
 | F21 | P3 | (a) | 시트 골라 붙여넣기에 서식만 · 행/열 바꿈 · 수식만 · 빈칸 건너뛰기 없음 | Excel 사용자 기대 | sheet.js pasteAs 1112 | M |
 | F22 | P3 | (a) | 슬라이드 개체에 표가 여러 개면 시트에서 같은 칸에 덮어씀(추측) · 표마다 실행 취소 기록 따로(추측) | - | sheet.js 1029 | S |
 | F23 | P3 | (e) | 슬라이드 차트 → 페이지 · 시트는 빠짐(그림으로도 안 붙음) · PowerPoint 차트는 그림으로 붙음 · 슬라이드 차트 → Excel · Word = PNG 만(데이터 없음 · 알림 없음) | 길마다 다름 | elPortable 2525 other | S~M |
-| F24 | P3 ✅ 시험 추가 2026-12-15 · office_live P4b(실물은 개발 세션) | (c) | OL P4(슬라이드 → PowerPoint)가 회전 · 선/화살표 · 그림 · 아이콘 · 도형 25종 · 글 run 서식을 안 봄 | 실물 덮임 빈틈 | office_live case_ppt P4 | S |
+| F24 | P3 ✅ 시험 추가 · office_live P4b 실물 8/0(2026-12-15 08:32 · 84cdf17) | (c) | OL P4(슬라이드 → PowerPoint)가 회전 · 선/화살표 · 그림 · 아이콘 · 도형 25종 · 글 run 서식을 안 봄 | 실물 덮임 빈틈 | office_live case_ppt P4 | S |
 | F25 | P3 | (d) | 큰 범위 복사(3000칸 = 그림 · PowerPoint 표 / 5만 칸 = Excel XML)에서 형식이 조용히 빠짐 | - | sheet.js rangeItem 1844 · rangeXls 1890 | S |
 | F27 | P3 | (e) | 칸 안 여러 문단의 TSV 가 길마다 다름(본문 범위 = 빈칸 · 칸 범위 = 줄바꿈) · 12시간 안 같은 글이면 메모장 글도 개체로 붙음(세 화면 공통) | - | nexa-rich toPlain 544 · page.js cellText 1173 · nexa-clip match 43 | S |
 
