@@ -347,6 +347,7 @@
     //   Ctrl+Shift+V = 글로 붙여넣기 - o.pasteText(글)(슬라이드 = 새 글 상자) · 없으면 화면의 글 붙여넣기(본문 · 셀)로 흘려보낸다
     // 화면이 주는 것: o.kind(slide | page | sheet) · o.copy(ids) → 사본 · o.paste · o.portable(ids) → 공용 모형 · o.text(ids) → 글 · o.pasteForeign · o.pasteText · o.api(다른 작업 공간의 그림 올리기)
     //   · o.png(ids) → Promise<Blob | null>(화면 렌더를 찍은 그림 - 없으면 공용 모형을 canvas 에 그린다) · o.pasteAs(mode, data)(Ctrl+Alt+V 골라 붙여넣기 - 밖에서 온 표 · 그림 · 글) · o.pasteFace(true 면 고르기에 '원본 글꼴 유지' - mode = face · 슬라이드만)
+    //   · o.pastePpt(true 면 고르기에 PowerPoint 도형 '개체로' - mode = ppt · 화면의 pasteAs 가 PowerPoint 도형 길(pptPaste)로 · 슬라이드만 · F17)
     //   · o.native(cl, alive)(브라우저가 못 올리는 형식을 화면이 더한다 - 슬라이드의 요소 → PowerPoint 고유 형식 · 쓰기가 끝날 때마다 불린다)
     //   · o.assets(사본)(원본 안의 그림 주소 자리 · 다른 덱 연결 → NexaClip.moveIn 꼴) - 있으면 다른 작업 공간에서 복사한 같은 종류도 원본 그대로(o.paste) 붙인다(F5). 없으면 공용 모형으로(전과 같다)
     const C = () => root.NexaClip || null;
@@ -474,7 +475,7 @@
       if (e.altKey && !e.shiftKey && o.pasteAs && C() && C().special && !e.repeat && !drag && (editingOk || !blockedAt(e))) {
         e.preventDefault(); e.stopPropagation();
         const ctx = o.pasteCtx ? o.pasteCtx(e) || null : null;
-        C().special({ toast: o.toast, face: !!o.pasteFace, off: ctx && ctx.off, pasteAs: (mode, d) => (mode === "default" && d.rec ? pasteRec(d.rec) : o.pasteAs(mode, d, ctx)) });
+        C().special({ toast: o.toast, face: !!o.pasteFace, ppt: !!o.pastePpt, off: ctx && ctx.off, pasteAs: (mode, d) => (mode === "default" && d.rec ? pasteRec(d.rec) : o.pasteAs(mode, d, ctx)) });
       }
     }
     /** 메뉴의 복사 · 잘라내기 - 키 입력이 아니라 copy 이벤트가 없다. 되는 만큼 시스템 클립보드에 같은 형식으로 쓴다(권한이 없어도 이 화면 · 다른 화면 붙여넣기는 보관한 것으로 된다) */
