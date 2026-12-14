@@ -5,6 +5,8 @@
 
 ## 다음 세션 시작점
 
+**0.25.216(2026-12-15)** = 클립보드 P1 세 건 - F1 다른 화면 · PowerPoint 표를 서식째(bb60992 · a229e77 · DP-P93 · PG-142 ✅) · F2 슬라이드에 표 + 글 HTML 을 차례로 쌓기(0784813 · DP-P94 · PG-143 ✅) · F3 공용 pptAsk 로 글 있는 PowerPoint 도형 = 도형(13f2a37 · DP-P95 · PG-144 ✅) · 서버 ENGINE_UI 에 nexa-rich.js. 검증: 새 시나리오 clipgaps_ui · verify quick(20261215 · 병합 직후) = 5단계 PASS · 44/44 · clipgaps_ui · clipx · clipcells_pg · sheetx · pgword_ui · clipxls_ui · clipword_ui · clippaste_ui · clippaste_ps · clipnative_ui · clipchart_ui 통과 · pageui 3번(1282 · 1314 · 1315초): 첫 실행에서 페이지 그림만 붙여넣기 회귀를 찾아 고침(6774061) · 뒤 두 번은 그림 · 클립보드 단계 모두 통과, 실행마다 다른 시간 판정 1건씩(새 문서 시트 테마 칸 300ms - 기다림으로 고침 · 실시간 ① 1초 안 반영이 1968ms) = 부하 흔들림으로 봄(이번 변경과 무관한 화면). office_live 새 P7 · W7 실물 = 개발 세션. PG-136 E6 실물 ✅(Excel → 시트 19/0 · 시트 → Excel 12/0 · X3d 1/0 · X3b 2/0 · X3c 2/0). 다음: PG-145 T1 · 실물 시험 없는 Office 조합 8개 묶음.
+
 **0.25.215(2026-12-15)** = PG-136 E6 시트 → Excel 글자색(842d6df · DP-P92 - 팔레트 밖 글자색 범위는 NexaSlide XML Spreadsheet + HTML x:fmla) + editor_ui_test 인자 막기. 검증: clipxls_ui(X1 · 새 X2b) · nexa_clip_ppt_check · office_live X3 갱신 + X3b · X3c · X3d(실물 = 개발 세션) · clipx · sheetx · clipxls_ui · clipnativeapi · clipppt · officeclip 통과 · verify quick 20261215-015112 = 5단계 PASS · 44/44. F1 · F2 · F3(PG-142~144)은 개발 세션 서브에이전트가 feat/clip-gaps 에서 구현 중.
 
 **12-15 사고 기록 · 새 규칙** = C 드라이브 0(12-14 02:37) 원인 = 12-13 15:43 협업 세션 서브에이전트(a78cb60b)가 `python3 - <<'EOF'` 실행 → pyenv-win 래퍼로 대화형 REPL → 콘솔 없는 백그라운드에서 3.14 _pyrepl 오류 무한 반복 · TaskStop 뒤에도 python.exe 생존 → 출력 파일 11시간 88.8GB. 규칙(main 0a74b3b · CLAUDE.md · 전역 §4): 표준 입력으로 스크립트 금지 · 인자 없는 python 금지 · 스크립트는 파일 + 실제 python.exe · 백그라운드 멈춘 뒤 tasklist 로 자식 확인 · 서브에이전트 지시에 같이 적기. 0.25.214 실물 Word 재실행 40/0(굵은 문단 판정 고친 뒤 · 개발 세션).
