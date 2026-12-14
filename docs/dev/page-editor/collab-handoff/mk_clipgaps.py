@@ -207,6 +207,12 @@ return (ok&&back)||J({pd,got,back});"""),
 const got={H2:C('H2'),I2:C('I2'),H3:C('H3'),I3:C('I3')};
 const ok=C('H2').v==='P1'&&C('I3').v==='P4'&&up(C('H2').fill)==='#DDEEFF'&&C('H2').b===true&&up(C('I2').fill)==='#DDEEFF'&&C('I2').b===true&&up(C('H3').fill)==='#DDEEFF';
 const k=await undoTo(s0); return (ok&&snap()===s0)||J({pd,got,k});"""),
+    ("②d Word 표 HTML(굵게 = 칸 안쪽 <b style='mso-bidi-font-weight:normal'> · span font-weight:bold) → parseHtmlTable 굵게 [[참,참],[거짓(일부만 굵게),참]] · B40 에 붙이면 B40 · C40 · C41 굵게 · B40 채움 #FFEEAA · B41 굵게 아님 · 실행 취소 (0.25.217)",
+     r"""const H="<html><head><meta name=ProgId content=Word.Document></head><body><table border=1><tr><td style='background:#FFEEAA'><p class=MsoNormal><b style='mso-bidi-font-weight:normal'><span style='color:black'>머리 가</span><span lang=EN-US><o:p></o:p></span></b></p></td><td style='background:#FFEEAA'><p class=MsoNormal><b style='mso-bidi-font-weight:normal'>머리 나</b></p></td></tr><tr><td><p class=MsoNormal>값 <b>1</b></p></td><td><p class=MsoNormal><span style='font-weight:bold'>값 2</span></p></td></tr></table></body></html>";
+const g=window.NexaSheet.parseHtmlTable(H); const st=g.map(r=>r.map(c=>!!c.style.b));
+const s0=snap(); await focusG(39,1); const pd=await pasteEv({p:'머리 가\t머리 나\n값 1\t값 2',h:H},ED()); await until(()=>C('B40').v==='머리 가',4000); await w(300);
+const ok=J(st)===J([[true,true],[false,true]])&&C('B40').b===true&&up(C('B40').fill)==='#FFEEAA'&&C('C40').b===true&&!C('B41').b&&C('C41').b===true;
+const k=await undoTo(s0); return (ok&&snap()===s0)||J({st,pd,B40:C('B40'),C40:C('C40'),B41:C('B41'),C41:C('C41'),k});"""),
     ("②b 선 색(rule) 없는 서식 표(굵게만) → B30:C31 어디에도 bd 없음 · N1 굵게 / 대조: 같은 표에 rule #FF0000 → B35 에 bd 있음 · 각각 실행 취소",
      r"""const s0=snap(); const T=(rows,rule)=>[{kind:'table',x:0,y:0,w:200,h:60,rows,cells:[[{b:true},{}],[{},{}]],...(rule?{rule}:{})}];
 await focusG(29,1); const pd=await pasteEv(fake('zgbare01',T([['N1','N2'],['N3','N4']])),ED()); await until(()=>C('B30').v==='N1',4000); await w(300);

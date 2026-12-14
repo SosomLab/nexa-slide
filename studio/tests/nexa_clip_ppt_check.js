@@ -83,6 +83,11 @@ t("왕복(공용 모형 → 슬라이드 → 공용 모형) - 상자 자리 · �
   t("F3 pptAsk - PowerPoint 그림 + 글(글 있는 도형) = 묻는다", C.pptAsk({ html: PPTH, plain: "상자 글입니다", png }) === true);
   t("F3 pptAsk - PowerPoint 글만(그림 없음 · 4글자 이상) = 묻는다 · 3글자 이하 = 안 묻는다", C.pptAsk({ html: PPTH, plain: "상자 글입니다", png: null }) === true && C.pptAsk({ html: PPTH, plain: "상자", png: null }) === false);
   t("F3 pptAsk - 그림만(어느 프로그램이든) = 묻는다(전과 같다 - Word 그림 · 도형 DP-P86)", C.pptAsk({ html: "", plain: "", png }) === true && C.pptAsk({ html: meta("Word") + "<p></p>", plain: "", png }) === true);
+  t("F12 textOverPic - Excel 칸(한 칸 · 범위) = 글 먼저 · 한 칸 표 HTML(출처 모름) = 글 먼저", C.textOverPic({ html: '<meta name=ProgId content=Excel.Sheet><table><tr><td>10</td></tr></table>', plain: "10\r\n" }) === true
+    && C.textOverPic({ html: "<table><tr><td>가</td></tr></table>", plain: "가" }) === true);
+  t("F12 textOverPic - Word 글 + 그림 · PowerPoint 도형(글 없음) · 갈무리 그림(글 · HTML 없음) · 두 칸 웹 표 = 거짓(그림 길 그대로)", C.textOverPic({ html: meta("Word") + "<p>글</p><img src=x>", plain: "글" }) === false
+    && C.textOverPic({ html: "", plain: "" }) === false && C.textOverPic({ html: PPTH, plain: "" }) === false && C.textOverPic({ html: "<table><tr><td>가</td><td>나</td></tr></table>", plain: "가\t나" }) === false
+    && C.textOverPic({ html: '<meta name=ProgId content=Excel.Sheet><table><tr><td></td></tr></table>', plain: "  " }) === false);
   t("F3 pptAsk - Word 의 보통 글(그림이 같이 와도) = 안 묻는다", C.pptAsk({ html: meta("Word") + "<p class=MsoNormal>보통 글입니다</p>", plain: "보통 글입니다", png }) === false);
   t("F3 pptAsk - Excel 칸 · 표가 든 HTML = 안 묻는다(표 길이 먼저)", C.pptAsk({ html: '<meta name=ProgId content=Excel.Sheet><table><tr><td>1</td></tr></table>', plain: "1234", png }) === false && C.pptAsk({ html: PPTH.replace("<p>상자 글</p>", "<table><tr><td>가</td><td>나</td></tr></table>"), plain: "가\t나 다", png }) === false);
   t("F3 pptAsk - Word 글 상자(VML 도형 · 그림이 아닌 것) = 묻는다 · Word 그림(_x0000_t75)과 도형 틀 선언(v:shapetype)만 = 안 묻는다",

@@ -139,25 +139,25 @@
 | 조합 | 실물 | 가짜 클립보드 단위 · 시나리오 |
 |---|---|---|
 | 슬라이드 → PowerPoint | 있음(P4) | 있음 |
-| 슬라이드 → Excel | **없음** | HTML 모양만 |
-| 슬라이드 → Word | **없음** | HTML 모양만 |
-| PowerPoint → 슬라이드 | `--pptx` 준 파일일 때만(기본 SKIP) | 있음 |
-| Excel → 슬라이드 | **없음** | 부분(clipface · nexa_clip_check htmlTable) |
-| Word → 슬라이드 | **없음** | 없음 |
+| 슬라이드 → Excel | 있음(X7 · X8 잘라내기 · 12-15) | HTML 모양만 |
+| 슬라이드 → Word | 있음(W8 · 12-15) | HTML 모양만 |
+| PowerPoint → 슬라이드 | 있음(P8 만든 문서 · 12-15) + `--pptx` 준 파일 | 있음 |
+| Excel → 슬라이드 | 있음(X5 · X6 Ctrl+Alt+V · 12-15) | 부분(clipface · nexa_clip_check htmlTable) |
+| Word → 슬라이드 | 있음(W7 · W10 · 12-15) | 없음 |
 | 페이지 → PowerPoint | 있음(P5) | 부분 |
-| 페이지 → Excel | **없음** | 없음(pgword ⑤b 가 HTML 만) |
+| 페이지 → Excel | 있음(X7 · 12-15) | 없음(pgword ⑤b 가 HTML 만) |
 | 페이지 → Word | 있음(W4 · W6) | 부분 |
-| PowerPoint → 페이지 | `--pptx` 일 때만 | 있음 |
-| Excel → 페이지 | **없음** | 없음 |
+| PowerPoint → 페이지 | 있음(P7 · D9 만든 문서 · 12-15) + `--pptx` | 있음 |
+| Excel → 페이지 | 있음(X5 · X6 [표로] · 12-15) | 없음 |
 | Word → 페이지 | 있음(W1~W3 · W5) | 부분 |
 | 시트 → PowerPoint | 있음(P6) | 부분 |
 | 시트 → Excel | 있음(X3 · X4) | 있음 |
-| 시트 → Word | **없음** | 없음 |
-| PowerPoint → 시트 | `--pptx` 일 때만 | 부분 |
+| 시트 → Word | 있음(W8 · 12-15) | 없음 |
+| PowerPoint → 시트 | 있음(P7 · D9 만든 문서 · 12-15) + `--pptx` | 부분 |
 | Excel → 시트 | 있음(X1 · X2 · X4) | 있음 |
-| Word → 시트 | **없음** | 없음 |
+| Word → 시트 | 있음(W9 · 12-15) | 없음 |
 
-- 실물 없음 8 · 조건부 3 · 있음 7. **⑧ 잘라내기 · 골라 붙여넣기는 실물 단계가 하나도 없다.** ⑤ 차트는 슬라이드 → PowerPoint 한 방향만 · ③ 그림은 Word → 페이지만.
+- (12-15 PG-145 T1 뒤) 18 조합 모두 실물 있음 - 실물(2026-12-15 04:01~04:04 · 개발 세션 · 운영 658a0bc) = 21 묶음 · 실패 2(F12 · Word → 시트 굵게 → 0.25.217 에서 고침). ⑧ 잘라내기(슬라이드 → Excel) · 골라 붙여넣기(Excel → 슬라이드 · 페이지) 실물 단계 생김. (그 전: 실물 없음 8 · 조건부 3 · 있음 7 · ⑧ 실물 0) ⑤ 차트는 슬라이드 → PowerPoint 한 방향만 · ③ 그림은 Word → 페이지만.
 
 ## 4. 문서 ↔ 코드 불일치
 
@@ -171,7 +171,7 @@
 | D6 | docs/editor.md:125 | PowerPoint 고유 형식 = 표 · 도형 | 차트 · 묶음도 | P3 |
 | D7 | docs/server.md:75 | clip-native 본문 {deck, n, els, marker} | fontPreset? 도 받음 | P3 |
 | D8 | docs/server.md:74 | clip-paste `chart?` 이름만 | false 면 차트를 skipped '차트' · 차트뿐이면 empty → 그림 | P3 설명 부족 |
-| D9 | docs/pages.md:103 · sheets.md:183 | PowerPoint 도형 · 글 상자 · 선이 개체로 들어옴 | 페이지 · 시트는 글이 함께 오면 pptPaste 를 안 부름(F3) | ? P2 후보 - 실물 클립보드 형식으로 판정 |
+| D9 | docs/pages.md:103 · sheets.md:183 | PowerPoint 도형 · 글 상자 · 선이 개체로 들어옴 | 페이지 · 시트는 글이 함께 오면 pptPaste 를 안 부름(F3) | ✅ 문서 맞음 - F3(0.25.216 pptAsk) 뒤 실물 D9: 선 + 글 상자 → 페이지 · 시트 개체 2개(12-15) |
 | D10 | docs/editor.md:72 vs 120 | Ctrl+Shift+V = 서식 적용 / 글로 붙이기 | S.fmt && selEl() 이면 서식 적용 · 아니면 글로 - 도움말에 조건 없음 | P3 |
 | D11 | sheets.md(메뉴) | 오른쪽 클릭 '붙여넣기' = Ctrl+V 같음으로 읽힘 | readText → 글만(서식 · 수식 · 그림 · PowerPoint 없음) | P3 |
 | D12 | docs/pages.md:105 | 칸 범위 복사 → "엑셀 · 워드에 표로" | Excel 은 HTML 만(xlsSend 없음) · 실물 · 단위 없음 | P3 근거 없음 |
@@ -192,12 +192,12 @@
 | F6 | P2 | (d)(e) | 화면 사이 개체 이동에서 **회전 · 묶음 · 도형 글 서식(크기 · 굵게 · 색 · 맞춤)** 이 조용히 사라짐 - 공용 모형에 rot · 글 run 서식 없음 | 같은 화면 안에선 남아 비대칭 | nexa-clip 머리 주석 8~12 · page.js objPortable 2033 · objPlain 2026 · sheet drawPortable 996 | M~L(공용 모형 확장) |
 | F7 | P2 | (a) | 시트 **잘라 붙이기 수식 참조** - 옮긴 범위 안 참조가 옛 자리를 가리키고 밖의 참조도 안 따라감(Excel 은 둘 다 따라감) | 계산이 틀어짐 | sheet.js pasteText 2050 | M |
 | F8 | P2 | (a) | Word · 웹 **서식 글 → 슬라이드** 변환 없음(굵게 · 색 · 목록 · 제목 → 글만) - 페이지는 nexa-rich 가 함 | 슬라이드 글 표기 · bullets 가 있는데 안 씀 | studio.js addTextEl | M |
-| F9 | P2 | (e) | **Ctrl+Alt+V 자리 문제** - 슬라이드는 칸 선택을 안 봐 새 표 · 글 상자가 생김 · 페이지 [표로]는 칸 · 글 상자 안이면 문서 끝(추측) · [표로]는 글 격자라 Ctrl+V(서식째)와 다름 | 골라 붙여넣기만 다른 데로 감 | studio.js pasteAs 3716 · page.js pasteAs 2271 · insertTableGrid 1297 | S~M |
+| F9 | P2 | (e) | **Ctrl+Alt+V 자리 문제** - 슬라이드는 칸 선택을 안 봐 새 표 · 글 상자가 생김 · 페이지 [표로]는 칸 · 글 상자 안이면 문서 끝(추측) · **실물 확인 12-15**: 슬라이드 표 객체 고른 채 [표로] = 새 표 객체 · 페이지 표 칸 안 [표로] = 그 표 뒤에 새 표 블록(Ctrl+V 는 칸 글 격자) · 글 상자 안 Ctrl+Alt+V = 창이 뜨지 않음 · 본문 [표로] = 커서 문단 뒤(맞음) · [표로]는 글 격자라 Ctrl+V(서식째)와 다름 | 골라 붙여넣기만 다른 데로 감 | studio.js pasteAs 3716 · page.js pasteAs 2271 · insertTableGrid 1297 | S~M |
 | F10 | P2 | (d) | **다른 기기**에서 PowerPoint 고유 형식이 안 될 때(받기 = 그림 · 보내기 = HTML · PNG) 까닭 알림 없음 | 사용자가 왜 그림인지 모름 | nexa-clip nativeSend 539~541 · pptPaste fallback | S |
 | F11 | P2 | (d) | Excel · 다른 창 시트 → 시트 **수식이 값으로** 바뀔 때 알림 없음(다른 기기 · 4자 미만 · 1.5초 초과) · xlFormulas 가 PowerPoint 끄기 판정(PPT.pOff)을 같이 씀 | 수식을 잃은 줄 모름 | nexa-clip xlFormulas 587~598 · sheet.js 2022 | S |
-| F12 | P2 | (a)? | Excel **한 칸** · Word **글+그림**이 슬라이드에서 그림으로 붙을 수 있음(plainPaste 가 files 먼저) - 추측 | 실물 클립보드 형식 확인 필요 | studio.js 2851 | S(실물 확인 뒤) |
+| F12 | P2 ✅ 0.25.217(textOverPic) | (a) | Excel **한 칸** · Word **글+그림**이 슬라이드에서 그림으로 붙을 수 있음(plainPaste 가 files 먼저) - 실물 12-15: Excel 한 칸 = 그림(결함 확정 → 고침) · Word 글 + 그림 = 글 들어감(문제 없음) | 실물 클립보드 형식 확인 필요 | studio.js 2851 | S(실물 확인 뒤) |
 | F26 | P2 | (e) | 시트 칸 범위 → PowerPoint 표에 **병합(spans) · 기울임 · 밑줄 · 테두리 안 실림**(페이지 rangeTable 은 spans 를 줌) · OL P6 은 병합 없는 2×2 만 봄 | 세 편집기 중 시트만 | sheet.js rangeItem 1843 | S |
-| T1 | **P1** 🚧 시험 작성 끝 · 실물 대기(office_live X5~X8 · W8~W10 · P8 · D9) | (c) | **실물 없는 Office 조합 8개**(슬라이드 ↔ Excel · Word · 페이지 ↔ Excel · 시트 ↔ Word) + PowerPoint → 편집기 3개는 `--pptx` 일 때만 · ⑧ 실물 0 | 가짜로 통과해도 실제 Office 가 다르게 읽은 예가 많았음(PG-136) | office_live.py case_excel 571 · case_word 1273 · case_ppt 919 | M(office_live 묶음 추가 · 실행은 개발 세션) |
+| T1 | **P1** ✅ 12-15 실물 21 묶음 · 실패 2(→ 0.25.217) | (c) | **실물 없는 Office 조합 8개**(슬라이드 ↔ Excel · Word · 페이지 ↔ Excel · 시트 ↔ Word) + PowerPoint → 편집기 3개는 `--pptx` 일 때만 · ⑧ 실물 0 | 가짜로 통과해도 실제 Office 가 다르게 읽은 예가 많았음(PG-136) | office_live.py case_excel 571 · case_word 1273 · case_ppt 919 | M(office_live 묶음 추가 · 실행은 개발 세션) |
 | T2 | P2 | (b) | 구현 있는데 시험 없음 - 시트 칸 범위 → 슬라이드 · 페이지 · Word / 시트 개체 → 페이지 / Word → 시트 / Word 표 → 슬라이드 / 페이지 칸 범위 → 페이지 본문 / 다른 창 시트 → 시트(XML 수식) / 슬라이드 잘라내기 → PowerPoint / 그림 → 글 상자 | 회귀를 못 잡음 | 각 절 '없음' 칸 | M(시나리오 한두 개) |
 | D1~D4 | P2 | (f) | 문서가 낡거나 과장(차트 · Ctrl+V 표 요소 · Excel 너비/높이) | 사용자 안내가 틀림 | 4절 | S |
 | F13 | P3 | (d) | PowerPoint **차트만** 붙이면 페이지 · 시트에서 그림이 되는데 '그림을 넣었습니다'뿐(skipped '차트'를 버림) | 섞였을 땐 알리는데 혼자면 안 알림 | nexa-clip 561~563 · server.py 3035 | S |
