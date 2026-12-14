@@ -1,5 +1,13 @@
 # 변경 이력
 
+## 0.25.217 - 2026-12-15 · Excel 한 칸이 슬라이드에 그림으로 · Word 표 머리 굵게가 시트에서 빠지던 것(PG-145 T1 실물)
+
+- **Excel 칸 하나를 슬라이드에 붙이면 그림이 되던 것**(F12 · PG-154) - Excel 은 칸을 복사할 때 칸 그림도 같이 싣고, 한 칸짜리는 표가 아니라서 슬라이드가 그림 파일을 먼저 넣었다. 그림과 글이 같이 오면 글이 먼저인지를 공용 판정 `NexaClip.textOverPic` 이 정한다 - Excel 의 칸 · 한 칸짜리 표 HTML 이면 글 상자. Word 글 + 그림 · PowerPoint 도형(글 없음) · 갈무리 그림(글 없음)은 그대로 그림 길. 페이지 · 시트는 글이 있으면 이미 글이 먼저라 바뀌지 않는다.
+- **Word 표를 시트에 붙이면 머리 칸 굵게가 빠지던 것**(PG-171) - Word 는 굵게를 칸(td)이 아니라 칸 안쪽 `<b style='mso-bidi-font-weight:normal'>` 에 싣는데 시트의 HTML 표 읽기는 칸 style 만 봤다(Excel 은 칸 style). 칸 안의 글이 모두 `<b>` · `<strong>` · font-weight 굵게 아래면 굵게로 읽는다(일부만 굵으면 굵게 아님). 채움 · 값 · 병합은 전부터 맞았다.
+- 실물 시험(PG-145 T1 ✅): 실물(2026-12-15 04:01~04:04 · 개발 세션 · 운영 658a0bc) = 21 묶음 · 실패 2 - 나머지 묶음 모두 0 FAIL(Excel → 슬라이드 · 페이지 · Ctrl+Alt+V 4 · 슬라이드 · 페이지 → Excel 8 · 잘라내기 2 · PowerPoint → 슬라이드 2 · D9 2 · 슬라이드 · 시트 → Word 7 · Word → 시트 · Word 글 + 그림 → 슬라이드 2 · Word → 슬라이드 3/0 등). 실패 2건이 위의 두 결함.
+- 실물로 판정된 것: F9 = 슬라이드 표 객체를 고른 채 [표로] → 새 표 객체(고른 표 칸에 붙지 않음) · 페이지 본문 [표로] = 커서 문단 뒤 표(맞음) · **표 칸 안 [표로] = 그 표 뒤에 새 표 블록**(Ctrl+V 는 칸에 글 격자 - 다름) · **글 상자 안 Ctrl+Alt+V = 창이 뜨지 않음** / D9 = PowerPoint 선 + 글 상자 → 페이지 · 시트 개체 2개(문서 맞음) / W7 = Word 글 상자 복사 HTML 에 v:shape(v:textbox 는 없음)로 그리기 개체가 잡혀 슬라이드에 글이 들어감 / DP-P91 = 페이지 칸 안 두 문단 → Excel 한 칸.
+- 시험: nexa_clip_ppt_check F12 textOverPic 2사례 · clipgaps_ui ②d(Word 표 HTML 굵게 = 칸 안쪽 b · span font-weight → parseHtmlTable · 시트에 붙이기 · 일부만 굵으면 굵게 아님) · verify quick 5단계 PASS · 44/44 · clippaste_ui · clipx · sheetx · clipword_ui · clipxls_ui · clipface_ui · clipgaps_ui 통과.
+
 ## 0.25.216 - 2026-12-15 · 표 · 글 · PowerPoint 도형이 다른 화면에서 말없이 바뀌던 것(F1 · F2 · F3)
 
 - **다른 화면 · PowerPoint 에서 온 표가 서식 없이 들어가던 것**(F1 · bb60992 · DP-P93) - 슬라이드 · PowerPoint 표를 페이지 · 시트 · 다른 작업 공간 슬라이드에 붙이면 공용 모형의 칸 서식 · 병합 · 열 너비를 받는 쪽이 쓰지 않아 글 격자 · 값 · 렌더 표만 남았다. 받는 쪽이 이미 있는 변환기를 다시 쓴다: 페이지 = 공용 표 HTML → nexa-rich(Word · 웹 표 붙여넣기와 같은 길)로 표 블록 · 시트 = 공용 표 HTML → pasteHtml(Excel · 웹 표와 같은 길) · 다른 작업 공간 슬라이드 = 표 객체. 시트에 표 여러 개가 오면 한 행 띄어 아래로 차례로 · 그림 · 도형과 함께 실행 취소 한 번. PowerPoint 표의 병합 · 세로 맞춤 · 선 색도 공용 모형에 싣는다.
