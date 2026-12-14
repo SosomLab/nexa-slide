@@ -11,7 +11,8 @@
         rot = 회전(도 · 시계 방향 · 상자 가운데 기준 - x y w h 는 돌리기 전 상자) · 선 · 화살표 · 표에는 없다(F6). 모르는 쪽(옛 판)은 무시해 돌지 않은 채로 붙는다
         rich = 글의 서식(페이지 블록 - nexa-rich 꼴 [{ type: "p", align?, runs: [{ t, b?, i?, u?, s?, c?, … }] }]) - 받는 슬라이드가 slideText 로 슬라이드 글 표기로 옮긴다. 모르면 text 그대로(F6)
           { kind: "table", x, y, w, h, rows: [[글, …], …], cells?: [[{ b, i, u, c, bg, al, va, size(pt), ff, bd?: { t, r, b, l: 색 | { c, w(px) } } }]], colW?, rowH?(px), spans?: [{ r, c, rs, cs }], rule?(선 색) } - 받는 화면은 cells · spans · 너비까지 옮긴다(F1)
-          { kind: "other", x, y, w, h, label }   - 바꿀 수 없는 종류(차트 · 아이콘 …) - 받는 화면이 건너뛰고 알린다(그림으로 붙이기는 PNG 단계에서)
+          { kind: "other", x, y, w, h, label, svg? }   - 바꿀 수 없는 종류(차트 · 아이콘 …) - 받는 화면이 건너뛰고 알린다(그림으로 붙이기는 PNG 단계에서)
+            svg = 화면에 그린 차트 SVG 글(chartSvg - 200KB 안) - 받는 화면에서 붙일 때 공용 배선이 그림으로 그려 올려 image(was: "chart")로 바꾼다(svgPics · F23)
         x · y 는 고른 것들의 묶음 상자 왼쪽 위에서 잰다(여럿을 복사해도 서로의 자리가 남는다)
      ④ 그림으로도 올리기 - 복사할 때 image/png 를 같이 올려 Word · PowerPoint · 메일에 그림으로 붙게 한다(공용 배선이 ClipboardItem 으로 씀 - https 또는 localhost 에서만).
         그림은 화면이 준 것(o.png - 슬라이드는 서버가 헤드리스 Chrome 으로 찍음)을 쓰고, 없으면 공용 모형을 canvas 에 그린다(draw). 끄기 = localStorage nexa-clipPng = "0"
@@ -154,6 +155,47 @@
   }
   /** 받는 화면의 자리(maxW × maxH px)에 들어가게 줄이는 배율(키우지는 않는다) */
   function fit(list, maxW, maxH) { const b = bounds(list); return Math.min(1, b.w > 0 ? maxW / b.w : 1, b.h > 0 ? maxH / b.h : 1); }
+  /** 차트 SVG(F23 - 슬라이드 차트 → 페이지 · 시트는 빠졌다) - 복사 때 화면 HTML(Render.renderElement)의 SVG 를 모형 other 에 싣고, 받는 화면이 붙일 때 그림으로 그려 올린다(svgPics).
+   *  붙일 때 만드는 까닭: 붙이지 않은 복사가 작업 공간에 그림을 남기지 않고 · 다른 작업 공간에서도 그 작업 공간에 올리면 된다 */
+  const SVG_MAX = 200 * 1024;
+  /** 요소 HTML → 따로 그릴 수 있는 SVG 글(xmlns 붙이고 style · class 는 뺀다) | null(SVG 없음 · foreignObject · 그림 · 바깥 참조 · 200KB 넘음 - canvas 가 오염되거나 커서 싣지 않는다) · 순수 함수 */
+  function chartSvg(html) {
+    const s = String(html || ""), a = s.indexOf("<svg"), b = s.lastIndexOf("</svg>"); if (a < 0 || b < a) return null;
+    let svg = s.slice(a, b + 6);
+    if (/<foreignObject\b|<image\b|<use\b|<script\b|href\s*=|url\(|@import/i.test(svg)) return null;
+    svg = svg.replace(/^<svg\b([^>]*)>/, (m, at) => `<svg xmlns="http://www.w3.org/2000/svg"${at.replace(/\s(?:style|class|xmlns)="[^"]*"/g, "")}>`);
+    if (!/^<svg [^>]*\bwidth="[\d.]+"[^>]*\bheight="[\d.]+"/.test(svg) || svg.length > SVG_MAX) return null;
+    return svg;
+  }
+  /** SVG 글 → PNG(2배) → Promise<Blob | null> (브라우저에서만 · 그리지 못하면 null) */
+  function svgPng(svg, w, h) {
+    if (!root.document || !root.Image) return Promise.resolve(null);
+    return new Promise((res) => {
+      const im = new root.Image(), k = 2;
+      im.onload = () => {
+        try {
+          const cv = root.document.createElement("canvas"); cv.width = Math.max(1, Math.round((+w || im.naturalWidth || 1) * k)); cv.height = Math.max(1, Math.round((+h || im.naturalHeight || 1) * k));
+          cv.getContext("2d").drawImage(im, 0, 0, cv.width, cv.height);
+          cv.toBlob((bl) => res(bl || null), "image/png");
+        } catch (e) { res(null); }
+      };
+      im.onerror = () => res(null);
+      im.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+    });
+  }
+  /** 공용 모형의 svg 가 실린 other(차트) → 그림으로 그려 이 작업 공간에 올린 image({ ...자리, src, alt, was: 차트 종류 }) - 못 그리면 other 그대로(svg 만 뺀다 · 받는 화면이 전처럼 빼고 알린다).
+   *  draw = 그리는 함수(시험용 · 없으면 svgPng) → Promise<{ list, n(그림으로 바꾼 수), lost(못 바꾼 수) }> */
+  async function svgPics(list, api, draw) {
+    const out = []; let n = 0, lost = 0; const mk = typeof draw === "function" ? draw : svgPng;
+    for (const it of list || []) {
+      if (!(it && it.kind === "other" && typeof it.svg === "string" && it.svg)) { out.push(it); continue; }
+      const { svg, label, kind, ...rest } = it; let r = null;
+      try { const bl = await mk(svg, it.w, it.h); if (bl && root.NexaImage) r = await root.NexaImage.upload(api, new root.File([bl], "chart.png", { type: "image/png" })); } catch (e) { r = null; }
+      if (r && r.ok && r.src) { out.push({ ...rest, kind: "image", src: r.src, alt: "차트", was: String(label || "chart") }); n++; }
+      else { out.push({ ...rest, kind, ...(label ? { label } : {}) }); lost++; }
+    }
+    return { list: out, n, lost };
+  }
   /** 다른 작업 공간에서 복사한 그림 - 그림 파일은 작업 공간마다 따로 있어 경로(src)를 그대로 쓸 수 없다. 받아서 이 작업 공간에 올리고 src 를 바꾼다(같은 작업 공간이면 그대로).
    *  올리지 못한 그림은 목록에서 뺀다 → { list, lost } */
   async function localize(list, rec, api) {
@@ -1105,5 +1147,5 @@
   }
   /** 셀 · 칸 범위 복사의 HTML 에 표식을 넣는다(서버가 이 PC 의 복사인지 보는 표식 - 개체 복사의 data-nexa-clip 과 같다) → { html, id } */
   function markHtml(html) { const id = newId(); return { id, html: /<table/i.test(html) ? html.replace(/<table/i, `<table data-nexa-clip="${id}"`) : `<div data-nexa-clip="${id}"></div>` + html }; }
-  root.NexaClip = { slideRich, slideCopy, fileSrcs, clipFiles, bigNote, fetchPic, moveIn, grpXf, xfPt, xfBox, rotNorm, slideEls, tableObj, portableOf, unmark, zwOff, zwPortable, nativeSend, pptPaste, pptAsk, onNotice, notice, bump, baseUrl, appOf, textOverPic, htmlParts, sheetParts, htmlTables, picPlan, picPng, markEsc, slideText, htmlSlideText, richTable, markHtml, r1c1ToA1, xlFormulas, a1ToR1C1, xlsXml, xlsSend, xlsFontKeeps, xlHtmlFormula, KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, nativeOn, draw, cropPng, wrap, writeWithPng, asText, htmlGrid, htmlTable, faceOf, faceMost, tsvGrid, readAll, choose, special, idOf, clean, cssColor, cssPx, cssDecl, tableHtml, famCss };
+  root.NexaClip = { slideRich, slideCopy, fileSrcs, clipFiles, bigNote, fetchPic, moveIn, grpXf, xfPt, xfBox, rotNorm, slideEls, tableObj, portableOf, unmark, zwOff, zwPortable, chartSvg, svgPng, svgPics, nativeSend, pptPaste, pptAsk, onNotice, notice, bump, baseUrl, appOf, textOverPic, htmlParts, sheetParts, htmlTables, picPlan, picPng, markEsc, slideText, htmlSlideText, richTable, markHtml, r1c1ToA1, xlFormulas, a1ToR1C1, xlsXml, xlsSend, xlsFontKeeps, xlHtmlFormula, KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, nativeOn, draw, cropPng, wrap, writeWithPng, asText, htmlGrid, htmlTable, faceOf, faceMost, tsvGrid, readAll, choose, special, idOf, clean, cssColor, cssPx, cssDecl, tableHtml, famCss };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -392,8 +392,17 @@
         return [];
       }
       else if (o.pasteForeign && rec.portable && rec.portable.length) {
-        if (!here && c && o.api) {  // 다른 작업 공간 - 그림을 이 작업 공간에 올린 뒤 붙인다
-          c.localize(c.clean ? c.clean(rec.portable) : rec.portable, rec, o.api).then((r) => { const m = o.pasteForeign(r.list, n, rec) || []; if (m.length) select(m); if (r.lost && o.toast) o.toast(`그림 ${r.lost}개는 가져오지 못했습니다`, 4000); });
+        // 차트(svg 가 실린 other - F23)는 붙일 때 그림으로 그려 이 작업 공간에 올린 뒤 붙인다(그 순서: 다른 작업 공간 그림 옮기기 → 차트 그리기 - 그린 그림에는 옮길 주소가 없다)
+        const charts = !!(c && c.svgPics && o.api) && rec.portable.some((it) => it && it.kind === "other" && typeof it.svg === "string" && it.svg);
+        if ((!here && c && o.api) || charts) {  // 다른 작업 공간 - 그림을 이 작업 공간에 올린 뒤 붙인다
+          const list0 = c.clean ? c.clean(rec.portable) : rec.portable;
+          (here ? Promise.resolve({ list: list0, lost: 0 }) : c.localize(list0, rec, o.api))
+            .then((r) => (charts ? c.svgPics(r.list, o.api).then((s) => ({ list: s.list, lost: r.lost, n: s.n })) : { ...r, n: 0 }))
+            .then((r) => {
+              const m = o.pasteForeign(r.list, n, rec) || []; if (m.length) select(m);
+              const say = [...(r.n ? [`차트 ${r.n}개는 그림으로 붙였습니다`] : []), ...(r.lost ? [`그림 ${r.lost}개는 가져오지 못했습니다`] : [])];
+              if (say.length && o.toast) o.toast(say.join(" · "), 4000);
+            });
           return [];
         }
         made = o.pasteForeign(c && c.clean ? c.clean(rec.portable) : rec.portable, n, rec) || [];

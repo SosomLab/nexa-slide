@@ -2544,7 +2544,10 @@
         } catch (e) { /* 글만 */ }
         out.push(item);
       }
-      else out.push({ kind: "other", ...base, label: x.type });
+      else if (x.type === "chart") {  // 차트 = 화면의 SVG 를 실어 받는 화면이 붙일 때 그림으로(F23 · NexaClip.svgPics) - 못 실으면 전처럼 other
+        let svg = null; try { svg = NexaClip.chartSvg ? NexaClip.chartSvg(Render.renderElement({ ...x, x: 0, y: 0, rot: 0 }, S.cur + 1)) : null; } catch (e) { svg = null; }
+        out.push({ kind: "other", ...base, label: x.type, ...(svg ? { svg } : {}) });
+      } else out.push({ kind: "other", ...base, label: x.type });
     };
     for (const x of els) walk(x, null);
     const b = NexaClip.bounds(out); return NexaClip.zwPortable(out.map((it) => ({ ...it, x: it.x - b.x, y: it.y - b.y })));  // 표기 막음 글자는 모형 글에서 뺀다(PG-174)
