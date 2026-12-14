@@ -652,16 +652,20 @@
   const NOTICE_MS = 1200, wait = []; let tmr = null;
   const gap = () => (root.__nxNoticeMs != null ? +root.__nxNoticeMs : NOTICE_MS);  // __nxNoticeMs = 시험 갈고리
   function arm() { if (tmr && root.clearTimeout) root.clearTimeout(tmr); tmr = wait.length ? root.setTimeout(fire, gap()) : null; }
-  function fire() { tmr = null; const say = wait.shift(); if (say) say(); arm(); }  // 하나 띄우고 다음 것은 다시 한 간격 뒤
+  function fire() { tmr = null; const say = wait.shift(); if (say) say(); arm(); }  // 하나 띄우고 다음 것은 다시 한 간격 뒤(띄우는 동안 tmr = null 이라 그 토스트의 bump 는 아무것도 안 함)
+  /** 방금 다른 알림이 떴다 - 대기 중인 까닭이 있으면 지금부터 다시 잰다(없으면 아무것도 안 함). 편집기 토스트(nexa-shell toast)가 부른다 */
+  function bump() { if (tmr) arm(); }
   function notice(k, msg, once) {
     if (!sayFn || (once !== false && said.has(k))) return false;
     said.add(k);
     const fn = sayFn, say = () => { try { fn(msg, 5000); } catch (e) { /* 알림 실패는 무시 */ } };
     if (!root.setTimeout) say();
-    else if (once === false) { say(); if (tmr) arm(); }  // 짧은 알림은 바로 · 대기 중인 까닭은 뒤로 미룸
+    else if (once === false) { say(); bump(); }  // 짧은 알림은 바로 · 대기 중인 까닭은 뒤로 미룸
     else { wait.push(say); if (!tmr) arm(); }
     return true;
   }
+  /** 작업 공간 뿌리의 절대 주소(끝에 /) - base = '/w/<id>' 또는 ''(직접 연 서버 = 서버 뿌리). 복사의 data-nexa-base · 붙일 때의 '여기'가 같은 규칙(D1) */
+  function baseUrl(base) { try { return new URL(String(base || "").replace(/\/+$/, "") + "/", root.location ? root.location.href : "http://localhost/").href; } catch (e) { return String(base || "") + "/"; } }
   const NOTE = {
     pptIn: "PowerPoint 고유 형식은 서버 PC 에서 편집할 때만 읽힙니다 - 이 기기에서는 PowerPoint 도형 · 표가 그림(또는 글)으로 붙습니다",
     pptOut: "PowerPoint 고유 형식은 서버 PC 에서 복사할 때만 실립니다 - 이 기기에서 복사한 것은 PowerPoint 에 그림 · HTML 로 붙습니다",
@@ -923,5 +927,5 @@
   }
   /** 셀 · 칸 범위 복사의 HTML 에 표식을 넣는다(서버가 이 PC 의 복사인지 보는 표식 - 개체 복사의 data-nexa-clip 과 같다) → { html, id } */
   function markHtml(html) { const id = newId(); return { id, html: /<table/i.test(html) ? html.replace(/<table/i, `<table data-nexa-clip="${id}"`) : `<div data-nexa-clip="${id}"></div>` + html }; }
-  root.NexaClip = { slideEls, tableObj, portableOf, unmark, nativeSend, pptPaste, pptAsk, onNotice, notice, appOf, textOverPic, htmlParts, htmlTables, picPlan, picPng, markEsc, slideText, htmlSlideText, richTable, markHtml, r1c1ToA1, xlFormulas, a1ToR1C1, xlsXml, xlsSend, xlsFontKeeps, xlHtmlFormula, KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, nativeOn, draw, cropPng, wrap, writeWithPng, asText, htmlGrid, htmlTable, faceOf, faceMost, tsvGrid, readAll, choose, special, idOf, clean, cssColor, cssPx, cssDecl, tableHtml, famCss };
+  root.NexaClip = { slideEls, tableObj, portableOf, unmark, nativeSend, pptPaste, pptAsk, onNotice, notice, bump, baseUrl, appOf, textOverPic, htmlParts, htmlTables, picPlan, picPng, markEsc, slideText, htmlSlideText, richTable, markHtml, r1c1ToA1, xlFormulas, a1ToR1C1, xlsXml, xlsSend, xlsFontKeeps, xlHtmlFormula, KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, nativeOn, draw, cropPng, wrap, writeWithPng, asText, htmlGrid, htmlTable, faceOf, faceMost, tsvGrid, readAll, choose, special, idOf, clean, cssColor, cssPx, cssDecl, tableHtml, famCss };
 })(typeof window !== "undefined" ? window : globalThis);

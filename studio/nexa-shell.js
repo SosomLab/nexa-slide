@@ -99,6 +99,7 @@
       const t = $("#toast"); t.textContent = msg; t.classList.add("show");
       if (opts.toastBottom) t.style.bottom = opts.toastBottom();
       clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("show"), ms);
+      if (root.NexaClip && root.NexaClip.bump) root.NexaClip.bump();  // 대기 중인 클립보드 까닭 알림은 이 알림이 보인 뒤로 미룬다(PG-173 후속 · NexaClip 없는 화면은 그냥 지나감)
     }
     function setStatus(kind, text) { const s = $("#status"); s.className = "chip sm " + kind; s.textContent = text; }
     function banner(on, msg) { $("#banner").classList.toggle("show", !!on); if (msg) $("#bannerMsg").textContent = msg; }

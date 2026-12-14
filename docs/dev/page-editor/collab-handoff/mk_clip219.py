@@ -113,13 +113,13 @@ return ok||J({pd:c.pd,n:calls('clip-native'),h:c.h.slice(0,300)});"""),
 const gone=!B().some(b=>b.id==='tq'&&b.type==='table')&&tables().length===0; const n=calls('clip-native');
 const back=await undoTo(b0);
 return (c.pd&&n===0&&gone&&back)||J({pd:c.pd,n,gone,tables:tables().length,back,h:c.h.slice(0,200)});"""),
-    ("⑦ (재현) 다른 작업 공간(같은 서버 · 허브 중계 /w/zzother 흉내 - data-nexa-base 를 바꿈) 페이지에서 복사한 그림(상대 경로 assets/…)을 이 페이지에 붙임 → 그림 경로가 그대로 상대(= 이 작업 공간 자산을 가리킴 · 깨짐)면 재현 / 대조: 다른 서버(포트 5999)면 절대 주소로 바뀜",
+    ("⑦ D2 다른 작업 공간(같은 서버 · 허브 중계 /w/zzother 흉내 - data-nexa-base 를 바꿈) 페이지에서 복사한 그림(상대 경로 assets/…)을 이 페이지에 붙임 → 그 작업 공간의 절대 주소(http://127.0.0.1:5667/w/zzother/assets/images/t.png - 이 작업 공간 자산을 가리키지 않음) · 다른 서버(포트 5999)도 절대 주소 · 실행 취소 한 번",
      r"""await rng('pg',len('pg'),'p02',0); const c=await copyEv(); const b0=J(B()); const ids0=imgBlocks().map(x=>x.id+x.src);
 const paste=async(base)=>{const h=c.h.replace(/data-nexa-base="[^"]*"/,'data-nexa-base="'+base+'"'); await esc(); await caretIn('p03',len('p03')); const r=await pasteBody({p:c.p,h}); await w(500);
   const nw=imgBlocks().filter(x=>!ids0.includes(x.id+x.src)); const out={pd:r.pd,bi:r.bi,src:nw.map(x=>x.src)}; out.back=await undoTo(b0); return out;};
 const same=await paste('http://127.0.0.1:5667/w/zzother'), other=await paste('http://127.0.0.1:5999/w/zzother');
-const repro=same.src.length>0&&same.src.every(s=>s==='assets/images/t.png'), ctl=other.src.length>0&&other.src.every(s=>s==='http://127.0.0.1:5999/w/zzother/assets/images/t.png');
-return J({repro,ctl,from:(/data-nexa-base="([^"]*)"/.exec(c.h)||[])[1],sameOrigin:same,otherOrigin:other});"""),
+const okS=same.pd&&same.src.length>0&&same.src.every(s=>s==='http://127.0.0.1:5667/w/zzother/assets/images/t.png')&&same.back, okO=other.pd&&other.src.length>0&&other.src.every(s=>s==='http://127.0.0.1:5999/w/zzother/assets/images/t.png')&&other.back;
+return (okS&&okO)||J({okS,okO,from:(/data-nexa-base="([^"]*)"/.exec(c.h)||[])[1],sameOrigin:same,otherOrigin:other});"""),
     ("(쪽 끝) 늦춰 저장이 끝날 때까지 기다림", r"""await until(()=>!S.dirty,8000); return true;"""),
 ]
 
@@ -158,13 +158,14 @@ const r1=await one('notepad',{p:'메모장 첫 줄\r\n둘째 줄 a*b'},{y:328,w:
 const r2=await one('plainHtml',{p:'보통 글',h:'<meta charset="utf-8"><p>보통 글</p>'},{y:344,w:640,h:40,text:'보통 글'});
 const r3=await one('excelOne',{p:'10\r\n',h:XL_HEAD+'<table border=0 cellpadding=0 cellspacing=0><tr><td align=right>10</td></tr></table></body></html>',f:[await pngFile()]},{y:344,w:640,h:40,text:'10'});
 return (r1&&r2&&r3)||J(out);"""),
-    # 격리 서버는 /w/<id> 없이 직접 열려 page.js 의 data-nexa-base(absUrl(BASE='')) = 페이지 주소 전체 → 같은 작업 공간인데 picPlan 이 '다른 곳'으로 보고 그림이 빠진다(제품 결함 의심 - ④a' 가 재현).
-    # ④a 판정은 허브 중계와 같은 꼴(복사한 곳 base = 이 작업 공간 주소)로 바꿔 본다
-    ("④a' (재현) 직접 연 서버(/w/<id> 없음) 그대로 - 페이지 본문 범위를 같은 작업 공간 슬라이드에 붙이면 data-nexa-base 가 페이지 주소(…/studio/page.html?deck=…)라 그림이 '넣지 않은 그림'으로 빠지는지",
+    # 격리 서버는 /w/<id> 없이 직접 열린다 - 작업 공간 서버(5605)를 직접 여는 실사용 길. 전에는 data-nexa-base 가 페이지 주소 전체라 그림이 빠졌다(D1 · NexaClip.baseUrl 로 고침)
+    ("④a' D1 직접 연 서버(/w/<id> 없음) 그대로 - 페이지 본문 범위를 같은 작업 공간 슬라이드에 붙이면 복사한 쪽 data-nexa-base = 서버 뿌리(…:5667/) · 그림 요소가 들어감(assets/images/t.png · 엉뚱한 주소를 받지 않음 · '넣지 않은 그림' 알림 없음) · 실행 취소 한 번",
      r"""await goS(2); await esc(); const c=load('PG9'); if(!c) return 'no PG9'; const u0=nU(/page\.html\?deck=zc9page\/assets/);
-const {pd,nw,ids0}=await pasteNew(c,3,8000); await until(()=>newEls(ids0).length>=4,2500); const tst=toastT(); const types=newEls(ids0).map(e=>e.type);
+const {pd,nw,ids0}=await pasteNew(c,4,8000); const tst=toastT(); const types=newEls(ids0).map(e=>e.type), pics=J(newEls(ids0).filter(e=>e.type==='image').map(e=>e.src));
 await undo(); const back=J(ids())===J(ids0);
-return J({repro:!types.includes('image')&&/그림 1개는 넣지 않았습니다/.test(tst),types,base:sessionStorage.getItem('zc9_base'),here:new URL('/',location.href).href.replace(/\/+$/,''),fetchedWrong:nU(/page\.html\?deck=zc9page\/assets/)-u0,tst,back});"""),
+const base=sessionStorage.getItem('zc9_base'), wrong=nU(/page\.html\?deck=zc9page\/assets/)-u0;
+const ok=pd&&J(types)===J(['text','table-obj','text','image'])&&base===new URL('/',location.href).href&&wrong===0&&pics===J(['assets/images/t.png'])&&!/넣지 않았습니다/.test(tst);
+return (ok&&back)||J({types,pics,base,here:new URL('/',location.href).href,fetchedWrong:wrong,tst,back});"""),
     ("④a F4 페이지 본문 범위(PG9 = 서식 글 · 표 · 글 · 그림 - 복사한 곳 base = 이 작업 공간 주소 · 허브 중계와 같은 꼴)를 같은 작업 공간 슬라이드에 Ctrl+V → 글 상자(서식째 '서식 **굵은** 글') · 표 객체 2×2 · 글 상자 · 그림 요소(assets/images/t.png · 올림 없음) 차례(y 증가) · 알림 '표 1개, 글 상자 2개, 그림 1개를 차례로 붙였습니다' · 실행 취소 한 번",
      r"""await goS(2); await esc(); const c0=load('PG9'); if(!c0) return 'no PG9'; const u0=nU(/\/api\/image/);
 const c={p:c0.p,h:c0.h.replace(/data-nexa-base="[^"]*"/,'data-nexa-base="'+new URL('/',location.href).href.replace(/\/+$/,'')+'"')};
@@ -231,7 +232,7 @@ def steps(prefix, help_, lst, timeout=60000):
     return [{"name": n, "js": prefix + help_ + "\n" + js, "timeout": timeout, **({"dump": True} if "(info)" in n or "(재현)" in n else {})} for n, js in lst]
 
 
-doc = {"base": "http://127.0.0.1:5667", "timeout": 600, "ignoreErrors": "127\\.0\\.0\\.1:5999", "pages": [
+doc = {"base": "http://127.0.0.1:5667", "timeout": 600, "ignoreErrors": "127\\.0\\.0\\.1:5999|/w/zzother/assets/", "pages": [
     {"url": "/studio/#tbltest/1", "wait": 2500, "steps": [{"name": "클립 219 시험 문서 만들기(슬라이드 zc9slide · 페이지 zc9page · 시트 zc9sheet) · 복사 PNG 끔", "js": MAKE}]},
     {"url": "/studio/page.html?deck=zc9page", "wait": 2500, "steps": steps(PPRE, PG_HELP, PG1)},
     {"url": "/studio/#zc9slide/1", "wait": 2500, "steps": steps(SPRE, SL_HELP, SL)},

@@ -2675,7 +2675,7 @@
    *  같은 작업 공간의 자산 = 경로 그대로(원래 크기만 잰다) · 다른 작업 공간 · data: = 받아서 올린다(개체 붙이기의 그림 가져오기와 같은 길 - NexaImage.upload) · 못 쓰는 그림은 '넣지 않은 그림' 수에.
    *  크기 = 페이지에서의 너비(mm)를 px 로 · 없으면 원래 크기 - 640 × 400 안으로(그림 넣기와 같은 한도) */
   async function pasteHtmlParts(r) {
-    const here = new URL(BASE || "/", location.href).href.replace(/\/+$/, ""), parts = []; let lost = 0;
+    const here = NexaClip.baseUrl(BASE), parts = []; let lost = 0;  // 작업 공간 뿌리(D1 - 복사한 쪽 data-nexa-base 와 같은 규칙)
     for (const p of r.parts) {
       if (p.kind !== "image") { parts.push(p); continue; }
       const plan = NexaClip.picPlan(p.src, r.base, here);

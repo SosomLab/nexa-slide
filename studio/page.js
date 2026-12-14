@@ -44,7 +44,7 @@
   const blocks = () => S.deck.blocks;
   // 서식 있는 복사(0.25.202) - 고른 블록 → Word·웹에 붙일 HTML(제목 · 목록 · 서식 · 표 · 그림 - 그림은 이 서버의 절대 주소) + 글. 이 편집기끼리는 블록 그대로(nexa-rich.js)
   const absUrl = (u) => { try { return new URL(u, location.href).href; } catch (e) { return u; } };
-  const richOpts = () => ({ asset: (s) => absUrl(ctx.asset(s)), color: ctx.color, font: ctx.font, base: absUrl(BASE), bodyMm: S.deck ? P.pageBox(S.deck).cw : 0, text: { font: "body", size: 9.75 } });  // bodyMm = 표 열 너비를 pt 로 · text = 화면의 본문 글꼴 · 크기(#paper 13px = 9.75pt - 표 칸에 직접 적는다)
+  const richOpts = () => ({ asset: (s) => absUrl(ctx.asset(s)), color: ctx.color, font: ctx.font, base: NexaClip.baseUrl(BASE), bodyMm: S.deck ? P.pageBox(S.deck).cw : 0, text: { font: "body", size: 9.75 } });  // bodyMm = 표 열 너비를 pt 로 · text = 화면의 본문 글꼴 · 크기(#paper 13px = 9.75pt - 표 칸에 직접 적는다)
   const richCopy = (part) => (window.NexaRich ? { html: NexaRich.toHtml(part, richOpts()), plain: NexaRich.toPlain(part) } : null);
   /** 본문 범위 복사(F4) - richCopy 에 더해 공용 클립보드 길(nexa-clip.js)을 탄다:
    *  그림만 고른 범위 = 그림(PNG - NexaClip.picPng)도 같이 · 표 하나만 고른 범위 = 칸 범위 복사와 같은 PowerPoint 표 형식(표식 + nativeSend) · 그림(표 모형 draw).
@@ -1337,7 +1337,7 @@
   /** 공용 모형의 서식 있는 표 → 페이지 표 블록 | null - 공용 표 HTML(NexaClip.tableHtml - 칸 채움 · 글자 서식 · 맞춤 · 선 · 병합 · 열 너비)을 서식 있는 HTML 변환기(NexaRich.fromHtml)로 읽는다 */
   function portableTableBlock(t) {
     if (!window.NexaRich || !NexaClip.tableHtml) return null;
-    let r = null; try { r = NexaRich.fromHtml(NexaClip.tableHtml(t), { id: (p) => (p === "b" ? newId() : rid(p)), base: absUrl(BASE) }); } catch (e) { r = null; }
+    let r = null; try { r = NexaRich.fromHtml(NexaClip.tableHtml(t), { id: (p) => (p === "b" ? newId() : rid(p)), base: NexaClip.baseUrl(BASE) }); } catch (e) { r = null; }
     return (r && r.blocks.find((b) => b.type === "table")) || null;
   }
   /** 서식 있는 HTML(Word · 웹 · 다른 페이지) → 블록으로 붙이기(0.25.202 · nexa-rich.js). into = 붙일 편집기(본문 ed · 표 칸 · 글 상자), flat = 표·그림 블록을 문단·글자처럼.
@@ -1346,7 +1346,7 @@
   function richPaste(dt, into, flat) {
     if (!window.NexaRich || !into) return false;
     const html = dt.getData("text/html"); if (!html) return false;
-    let r = null; try { r = NexaRich.fromHtml(html, { id: (p) => (p === "b" && !flat ? newId() : rid(p === "b" ? "p" : p)), flat, base: absUrl(BASE) }); } catch (e) { r = null; }
+    let r = null; try { r = NexaRich.fromHtml(html, { id: (p) => (p === "b" && !flat ? newId() : rid(p === "b" ? "p" : p)), flat, base: NexaClip.baseUrl(BASE) }); } catch (e) { r = null; }
     if (!r || !r.blocks.length || !r.rich) return false;
     const range = into.selection(); if (!range) return false;
     const plain = dt.getData("text/plain") || "";

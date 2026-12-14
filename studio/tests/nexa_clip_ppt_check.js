@@ -229,6 +229,17 @@ const tick = () => new Promise((r) => setTimeout(r, 30));
       await late(); await late();
       t("PG-173 후속 - 순서 = 짧은 → 까닭1 → 까닭2 · 까닭끼리도 한 간격", q.join("|") === "짧은|까닭1|까닭2" && at[1] - at[0] >= 50 && at[2] - at[1] >= 50, [q, at]);
     }
+    { // bump - 편집기 토스트(nexa-shell)가 부른다: 대기 중이면 다시 잼 · 까닭이 그 토스트로 떠서 bump 가 되돌아와도 다음 까닭은 한 간격 뒤(끝없이 밀리지 않음)
+      const P4 = require.resolve(P); delete require.cache[P4]; require(P); const Q = global.NexaClip, q = [], at = []; const t0 = Date.now();
+      Q.onNotice((m) => { q.push(m); at.push(Date.now() - t0); Q.bump(); });  // 까닭이 토스트로 뜨면 토스트가 bump
+      t("bump - 대기 없으면 아무것도 안 함", (Q.bump(), q.length === 0), q);
+      Q.notice("a", "까닭A"); Q.notice("b", "까닭B"); await new Promise((r) => setTimeout(r, 40)); Q.bump();  // 편집기 결과 알림
+      await new Promise((r) => setTimeout(r, 40));
+      t("bump - 편집기 알림 뒤 다시 잼(처음 잰 60ms 가 지나도 아직)", q.length === 0, [q, at]);
+      await late(); await late();
+      t("bump - 까닭 토스트의 bump 가 되돌아와도 A → B 차례 · 한 간격씩 · 둘 다 뜸", q.join("|") === "까닭A|까닭B" && at[0] >= 90 && at[1] - at[0] >= 50, [q, at]);
+      t("baseUrl - 작업 공간 뿌리 절대 주소(끝 /) · 빈 base = 서버 뿌리(D1)", ((o) => Q.baseUrl("/w/ws1") === o + "/w/ws1/" && Q.baseUrl("") === o + "/" && Q.baseUrl("/w/ws1/") === o + "/w/ws1/")(new URL(global.location ? global.location.href : "http://localhost/").origin), [Q.baseUrl("/w/ws1"), Q.baseUrl("")]);
+    }
     delete global.__nxNoticeMs;
     t("F10 받기 - PowerPoint 가 올린 HTML 인데 nomatch = 첫 번에 까닭 알림", n2.length === n3 + 1 && /그림\(또는 글\)으로 붙습니다/.test(n2[n3]), n2);
   }

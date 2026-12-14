@@ -144,8 +144,9 @@
         const bs = JSON.parse(decodeURIComponent(decode(own[1]))), b0 = /data-nexa-base="([^"]*)"/.exec(html), from = b0 ? decode(b0[1]) : null;
         if (Array.isArray(bs) && bs.length) {
           const out = freshIds(bs, id, !!o.flat);
-          const origin = (u) => { const m = /^[a-z][\w+.-]*:\/\/[^/]+/i.exec(String(u || "")); return m ? m[0].toLowerCase() : String(u || ""); };  // 같은 서버(작업 공간)면 상대 주소가 그대로 맞는다
-          if (from && o.base && origin(from) !== origin(o.base)) mapImages(out, (s) => (/^(https?:|data:|\/)/.test(s) ? s : from.replace(/\/$/, "") + "/" + s));
+          // 같은 작업 공간(뿌리 주소 전체가 같다)일 때만 상대 주소가 그대로 맞는다 - 같은 서버의 다른 작업 공간(/w/다른)이면 절대 주소로(D2 · 전에는 origin 만 견줘 이 작업 공간 자산을 가리켰다)
+          const rootOf = (u) => String(u || "").replace(/\/+$/, "").replace(/^[a-z][\w+.-]*:\/\/[^/]+/i, (m) => m.toLowerCase());
+          if (from && o.base && rootOf(from) !== rootOf(o.base)) mapImages(out, (s) => (/^(https?:|data:|\/)/.test(s) ? s : from.replace(/\/+$/, "") + "/" + s));
           return { blocks: out, rich: true, own: true };
         }
       } catch (e) { /* 깨진 표식 - 보통 HTML 로 읽는다 */ }
