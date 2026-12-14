@@ -166,6 +166,7 @@
     "고정폭 글꼴": "Monospace font",
     "글로 붙였습니다": "Pasted as text",
     "슬라이드에 붙일 수 없는 종류의 개체입니다": "This kind of object cannot be pasted into a slide",
+    "슬라이드 아래로 넘쳤습니다": "Overflowed below the slide",
     "다른 화면에서 복사한 개체라 여기에는 붙일 수 없습니다": "This object was copied in another screen and cannot be pasted here",
     "문단이 하나는 있어야 개체를 붙일 수 있습니다": "At least one paragraph is needed to paste an object",
     "골라 붙여넣기": "Paste special",
@@ -676,5 +677,11 @@
       "The top $1 are recommended - scored by workspaces created (high) · previews (medium) · similar colors (low) and picked again on every refresh (only one of templates with nearly the same colors)"],
     [/^내용·답으로 찾기 - 기본 퍼지\(띄어쓰기·한두 글자 차이 허용\) · #4 = (.+) 4, #4,5,7-10 = 여러 개$/,
       (m, a) => `Search content and replies - fuzzy by default (spacing and 1–2 letter differences allowed) · #4 = ${t(a).toLowerCase()} 4, #4,5,7-10 = several`],
+  );
+  // 표와 글이 섞인 HTML 을 슬라이드에 나눠 붙일 때(F2) - 조각은 " · " 로 나뉘어 따로 번역된다
+  en.patterns.push(
+    [/^표 (\d+)개와 글 상자 (\d+)개를 차례로 붙였습니다$/, "Pasted $1 table(s) and $2 text box(es) in order"],
+    [/^큰 표는 (.+)까지만 넣었습니다$/, (m, a) => `Large tables were cut to ${a.replace(/(\d+)행 × (\d+)열/g, "$1 rows × $2 columns")}`],
+    [/^그림 (\d+)개는 넣지 않았습니다\(그림만 따로 복사해 붙이세요\)$/, "Left out $1 picture(s) (copy the pictures separately and paste them)"],
   );
 })();

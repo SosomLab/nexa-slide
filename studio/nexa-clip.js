@@ -367,6 +367,36 @@
     const rule = Object.keys(borders).sort((a, b) => borders[b] - borders[a])[0] || null;
     return { rows: rows.map((r) => Array.from({ length: m }, (_, i) => (r[i] === undefined ? { t: "" } : r[i]))), colW: colW.map((v) => v || avgW), rowH: rows.map((_, i) => rowH[i] || avgH), rule };
   }
+  /** HTML 의 맨 바깥 표들 → [<table…>…</table> 글] (표 안의 표는 바깥 표에 든 채로) */
+  function htmlTables(html) {
+    const s = String(html || ""), re = /<(\/?)table\b[^>]*>/gi, out = []; let m, depth = 0, at = -1;
+    while ((m = re.exec(s))) {
+      if (!m[1]) { if (!depth) at = m.index; depth++; }
+      else if (depth) { depth--; if (!depth && at >= 0) { out.push(s.slice(at, re.lastIndex)); at = -1; } }
+    }
+    return out;
+  }
+  /** 표와 글이 섞인 HTML(Word · 웹 · 페이지 본문 범위) → 차례대로 { parts: [{ kind: "text", text } | { kind: "table", tb(htmlTable 꼴) }], images: 빠진 그림 수 } | null.
+   *  글 · 문단 나누기는 서식 있는 HTML 변환기(nexa-rich.js fromHtml - 페이지 붙여넣기와 같은 것)가 · 표는 htmlTable 이(서식째) 읽는다. 표 블록과 원문의 맨 바깥 표 수가 같으면
+   *  원문 표 글(+ <style>)을, 아니면 그 표 블록을 다시 HTML 로(toHtml) 읽는다. 한 칸짜리 표(배치용)는 글로. NexaRich 가 없거나 표가 없으면 null (F2 - 전에는 첫 표만 남고 글은 버려졌다) */
+  function htmlParts(html, opt) {
+    const R = root.NexaRich; if (!R || !html || !/<table[\s>]/i.test(html)) return null;
+    let r = null, n = 0; try { r = R.fromHtml(html, { id: (p) => p + "x" + (++n) }); } catch (e) { r = null; }
+    if (!r || !r.blocks || !r.blocks.length) return null;
+    const raw = htmlTables(html), tbs = r.blocks.filter((b) => b.type === "table"), css = (String(html).match(/<style[\s\S]*?<\/style>/gi) || []).join("");
+    const parts = []; let buf = [], k = 0, images = 0;
+    const flush = () => { const t = R.toPlain(buf).replace(/\r\n?/g, "\n").replace(/^\n+|\s+$/g, ""); buf = []; if (!t.trim()) return; const last = parts[parts.length - 1]; if (last && last.kind === "text") last.text += "\n" + t; else parts.push({ kind: "text", text: t }); };
+    for (const b of r.blocks) {
+      images += (R.imageSrcs([b]) || []).length;
+      if (b.type !== "table") { buf.push(b); continue; }
+      const src = raw.length === tbs.length ? css + raw[k] : R.toHtml([b]); k++;
+      let tb = null; try { tb = htmlTable(src, opt); } catch (e) { tb = null; }
+      if (tb && tb.rows.length && (tb.rows.length > 1 || tb.rows[0].length > 1)) { flush(); parts.push({ kind: "table", tb }); }
+      else buf.push(b);  // 한 칸짜리 · 못 읽은 표 = 글
+    }
+    flush();
+    return parts.length ? { parts, images } : null;
+  }
   /** 탭으로 나눈 글 → 글 격자 | null(탭이 없으면 표가 아니다) */
   function tsvGrid(text) {
     if (!text || !/\t/.test(text)) return null;
@@ -665,5 +695,5 @@
   }
   /** 셀 · 칸 범위 복사의 HTML 에 표식을 넣는다(서버가 이 PC 의 복사인지 보는 표식 - 개체 복사의 data-nexa-clip 과 같다) → { html, id } */
   function markHtml(html) { const id = newId(); return { id, html: /<table/i.test(html) ? html.replace(/<table/i, `<table data-nexa-clip="${id}"`) : `<div data-nexa-clip="${id}"></div>` + html }; }
-  root.NexaClip = { slideEls, tableObj, portableOf, unmark, nativeSend, pptPaste, markHtml, r1c1ToA1, xlFormulas, a1ToR1C1, xlsXml, xlsSend, KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, nativeOn, draw, cropPng, wrap, writeWithPng, asText, htmlGrid, htmlTable, faceOf, faceMost, tsvGrid, readAll, choose, special, idOf, clean, cssColor, cssPx, cssDecl, tableHtml, famCss };
+  root.NexaClip = { slideEls, tableObj, portableOf, unmark, nativeSend, pptPaste, htmlParts, htmlTables, markHtml, r1c1ToA1, xlFormulas, a1ToR1C1, xlsXml, xlsSend, KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, nativeOn, draw, cropPng, wrap, writeWithPng, asText, htmlGrid, htmlTable, faceOf, faceMost, tsvGrid, readAll, choose, special, idOf, clean, cssColor, cssPx, cssDecl, tableHtml, famCss };
 })(typeof window !== "undefined" ? window : globalThis);

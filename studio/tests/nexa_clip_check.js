@@ -135,6 +135,24 @@ t("배율 - 넘치면 줄이고 키우지는 않음", C.fit(list, 260, 1000) ===
   t("페이지 표 HTML → htmlTable: 값 · 병합 · 행열 수(목록 칸 = 줄마다)", !!pb && same(pb.rows.map((r) => r.map((c) => (c ? c.t : null))), [["머리", "합침", null], ["빨강", "12", "가\n나"]]) && pb.rows[0][1].cs === 2, pb && pb.rows);
   t("페이지 표 HTML → htmlTable: 서식 - 머리글 바탕 · 굵게 · 채움 · 색 · 크기 · 맞춤 · 세로 맞춤 · 열 너비 · 행 높이 · 선 색", !!pb && pb.rows[0][0].bg === "#F0F0F0" && pb.rows[0][0].b === true && pb.rows[0][1].bg === "#DBE5F1" && pb.rows[1][0].c === "#C00000" && pb.rows[1][0].size === 12
     && pb.rows[1][0].va === "middle" && pb.rows[1][1].al === "right" && !pb.rows[1][1].b && pb.rows[1][1].size === 9.8 && same(pb.colW.map(Math.round), [302, 181, 121]) && Math.round(pb.rowH[1]) === 45 && pb.rule === "#8A8A8A", pb);
+  // F2: 표와 글이 섞인 HTML → 차례대로 글 · 표 조각(htmlParts) - 슬라이드가 글 상자 · 표 객체로 쌓는다. 글 나누기 = nexa-rich · 표 = htmlTable(서식째 · <style> 규칙 포함)
+  {
+    const W = '<html><head><meta name=ProgId content=Word.Document><style><!-- .hd { background:#DBE5F1; font-weight:bold } --></style></head><body><p class=MsoNormal>앞 글 첫 줄</p><p class=MsoNormal>앞 글 둘째 줄</p>'
+      + '<table border=1><tr><td class=hd>머리 1</td><td class=hd>머리 2</td></tr><tr><td>가</td><td>나</td></tr></table><p class=MsoNormal>사이 글</p>'
+      + '<table border=1><tr><td colspan=2>합침</td></tr><tr><td>1</td><td>2</td></tr></table><p class=MsoNormal>뒤 글<img src="file:///C:/x.png"></p></body></html>';
+    const r = C.htmlParts(W), k = r ? r.parts.map((p) => p.kind).join() : "";
+    t("F2 htmlParts - 글 · 표 · 글 · 표 · 글 차례 · 앞 글은 줄 둘", k === "text,table,text,table,text" && r.parts[0].text === "앞 글 첫 줄\n앞 글 둘째 줄" && r.parts[2].text === "사이 글" && r.parts[4].text.startsWith("뒤 글"), r && r.parts);
+    t("F2 htmlParts - 표는 서식째(<style> 규칙의 채움 · 굵게) · 둘째 표 병합", !!r && r.parts[1].tb.rows[0][0].bg === "#DBE5F1" && r.parts[1].tb.rows[0][0].b === true && r.parts[3].tb.rows[0][0].cs === 2 && r.parts[3].tb.rows[0][1] === null, r && [r.parts[1].tb.rows[0], r.parts[3].tb.rows[0]]);
+    t("F2 htmlParts - 빠진 그림 수", !!r && r.images === 1, r && r.images);
+    const one = C.htmlParts('<html><body><table><tr><td>가</td><td>나</td></tr></table></body></html>');
+    t("F2 htmlParts - 표 하나뿐 = 조각 하나(부르는 쪽은 전처럼 표 길)", !!one && one.parts.length === 1 && one.parts[0].kind === "table", one);
+    const lay = C.htmlParts('<html><body><p>위</p><table><tr><td>배치용 한 칸</td></tr></table><p>아래</p></body></html>');
+    t("F2 htmlParts - 한 칸짜리 표(배치용) = 글로 합침", !!lay && lay.parts.length === 1 && lay.parts[0].kind === "text" && lay.parts[0].text === "위\n배치용 한 칸\n아래", lay);
+    t("F2 htmlParts - 표가 없는 HTML · 빈 글 = null", C.htmlParts("<p>글만</p>") === null && C.htmlParts("") === null);
+    t("F2 htmlTables - 맨 바깥 표만(표 안의 표는 그 안에)", (() => { const a = C.htmlTables('<table><tr><td><table><tr><td>안</td></tr></table></td></tr></table><p>x</p><table><tr><td>둘</td></tr></table>'); return a.length === 2 && a[0].includes("안") && a[1].includes("둘"); })());
+    const pg = global.NexaRich.toHtml([{ id: "b1", type: "p", runs: [{ t: "페이지 앞 글" }] }, pgT, { id: "b2", type: "p", runs: [{ t: "페이지 뒤 글" }] }], { bodyMm: 160 }), rp = C.htmlParts(pg);
+    t("F2 htmlParts - 페이지 본문 범위(data-nexa-page 블록) = 글 · 표 · 글 · 표는 병합째", !!rp && rp.parts.map((p) => p.kind).join() === "text,table,text" && rp.parts[0].text === "페이지 앞 글" && rp.parts[1].tb.rows[0][1].cs === 2, rp && rp.parts);
+  }
   FAKE_DP = global.DOMParser;
   delete global.DOMParser;
 }
