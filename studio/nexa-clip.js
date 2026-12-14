@@ -8,7 +8,7 @@
           { kind: "image", x, y, w, h, src, url, crop?, opacity?, alt? }
           { kind: "shape", x, y, w, h, shape: rect|round|ellipse|line|arrow, fill?, line?: {c, w, dash}|null, flip?, head?, text?, size?(pt), bold?, color?, align? }
           { kind: "text",  x, y, w, h, text, size?(pt), bold?, color?, align? }
-          { kind: "table", x, y, w, h, rows: [[글, …], …] }
+          { kind: "table", x, y, w, h, rows: [[글, …], …], cells?: [[{ b, i, c, bg, al, va, size(pt), ff }]], colW?, rowH?(px), spans?: [{ r, c, rs, cs }], rule?(선 색) } - 받는 화면은 cells · spans · 너비까지 옮긴다(F1)
           { kind: "other", x, y, w, h, label }   - 바꿀 수 없는 종류(차트 · 아이콘 …) - 받는 화면이 건너뛰고 알린다(그림으로 붙이기는 PNG 단계에서)
         x · y 는 고른 것들의 묶음 상자 왼쪽 위에서 잰다(여럿을 복사해도 서로의 자리가 남는다)
      ④ 그림으로도 올리기 - 복사할 때 image/png 를 같이 올려 Word · PowerPoint · 메일에 그림으로 붙게 한다(공용 배선이 ClipboardItem 으로 씀 - https 또는 localhost 에서만).
@@ -82,11 +82,18 @@
     for (const c of cells || []) { const f = c && c.ff; if (!f) continue; n[f] = (n[f] || 0) + 1; if (n[f] > top) { top = n[f]; best = f; } }
     return best;
   }
-  function tableHtml(it) {
+  /** 공용 모형 표에 서식 정보(칸 서식 · 병합 · 너비)가 하나라도 있는가 - 없으면 서식 없는 옛 복사(받는 시트는 글 붙여넣기 길로 - 붙인 자리의 칸 서식을 남긴다) */
+  function richTable(it) {
+    if (!it) return false;
+    const cells = Array.isArray(it.cells) && it.cells.some((r) => Array.isArray(r) && r.some((c) => c && typeof c === "object" && Object.keys(c).length));
+    return !!(cells || (Array.isArray(it.spans) && it.spans.length) || (Array.isArray(it.colW) && it.colW.length));
+  }
+  /** opt.bare - 모형에 선 색(rule)이 없으면 선을 적지 않는다(받는 시트가 원본에 없던 선을 얻지 않게). 없으면 늘 선(#999999 - 다른 프로그램에 붙일 때) */
+  function tableHtml(it, opt) {
     const rows = it.rows || [], m = Math.max(1, ...rows.map((r) => r.length)), pt = (px) => Math.round(px * 0.75 * 10) / 10;
     const hide = new Set(), spanAt = {};
     for (const sp of it.spans || []) { spanAt[sp.r + ":" + sp.c] = sp; for (let a = 0; a < sp.rs; a++) for (let b = 0; b < sp.cs; b++) if (a || b) hide.add((sp.r + a) + ":" + (sp.c + b)); }
-    const rule = it.rule || "#999999", cw = Array.isArray(it.colW) && it.colW.length === m ? it.colW : null, rh = Array.isArray(it.rowH) && it.rowH.length === rows.length ? it.rowH : null;
+    const rule = it.rule || (opt && opt.bare ? "" : "#999999"), cw = Array.isArray(it.colW) && it.colW.length === m ? it.colW : null, rh = Array.isArray(it.rowH) && it.rowH.length === rows.length ? it.rowH : null;
     const tw = cw ? cw.reduce((a, v) => a + v, 0) : 0;
     // PowerPoint 가 표를 복사할 때 올리는 꼴을 따른다(<col> 너비 · <tr> 높이 · 칸 = 테두리/채움/맞춤 · 글자 서식은 칸 안 <span>) - 그래야 PowerPoint · Excel · Word 가 표로 받아 모양을 살린다
     const cols = cw ? cw.map((w) => `<col width="${Math.round(w)}" style="width:${pt(w)}pt">`).join("") : "";
@@ -95,7 +102,7 @@
       const st = (it.cells && it.cells[i] && it.cells[i][j]) || {}, sp = spanAt[i + ":" + j];
       const w = cw ? cw.slice(j, j + (sp ? Math.max(1, sp.cs) : 1)).reduce((a, v) => a + v, 0) : 0;
       const font = [famCss(st.ff, st.ffe), st.size ? `font-size:${st.size}pt` : "", st.c ? `color:${st.c}` : "", st.b ? "font-weight:bold" : "", st.i ? "font-style:italic" : ""].filter(Boolean).join(";");
-      const css = [`border:1px solid ${rule}`, "padding:3pt 6pt", w ? `width:${pt(w)}pt` : "", st.bg ? `background:${st.bg}` : "", st.va ? `vertical-align:${st.va}` : "", st.al && st.al !== "left" ? `text-align:${st.al}` : "", font].filter(Boolean).join(";");
+      const css = [rule ? `border:1px solid ${rule}` : "", "padding:3pt 6pt", w ? `width:${pt(w)}pt` : "", st.bg ? `background:${st.bg}` : "", st.va ? `vertical-align:${st.va}` : "", st.al && st.al !== "left" ? `text-align:${st.al}` : "", font].filter(Boolean).join(";");
       const text = esc(r[j] == null ? "" : r[j]).replace(/\n/g, '<br style="mso-data-placement:same-cell">');  // Excel 이 칸 안 줄바꿈을 행으로 쪼개지 않게
       return `<td${sp ? `${sp.rs > 1 ? ` rowspan="${sp.rs}"` : ""}${sp.cs > 1 ? ` colspan="${sp.cs}"` : ""}` : ""}${w ? ` width="${Math.round(w)}"` : ""}${st.bg ? ` bgcolor="${esc(st.bg)}"` : ""} style="${esc(css)}">${font ? `<span style="${esc(font)}">${text}</span>` : text}</td>`;
     }).join("") + "</tr>").join("");
@@ -367,6 +374,55 @@
     const rule = Object.keys(borders).sort((a, b) => borders[b] - borders[a])[0] || null;
     return { rows: rows.map((r) => Array.from({ length: m }, (_, i) => (r[i] === undefined ? { t: "" } : r[i]))), colW: colW.map((v) => v || avgW), rowH: rows.map((_, i) => rowH[i] || avgH), rule };
   }
+  /** HTML 의 맨 바깥 표들 → [<table…>…</table> 글] (표 안의 표는 바깥 표에 든 채로) */
+  function htmlTables(html) {
+    const s = String(html || ""), re = /<(\/?)table\b[^>]*>/gi, out = []; let m, depth = 0, at = -1;
+    while ((m = re.exec(s))) {
+      if (!m[1]) { if (!depth) at = m.index; depth++; }
+      else if (depth) { depth--; if (!depth && at >= 0) { out.push(s.slice(at, re.lastIndex)); at = -1; } }
+    }
+    return out;
+  }
+  /** 표와 글이 섞인 HTML(Word · 웹 · 페이지 본문 범위) → 차례대로 { parts: [{ kind: "text", text } | { kind: "table", tb(htmlTable 꼴) }], images: 빠진 그림 수 } | null.
+   *  글 · 문단 나누기는 서식 있는 HTML 변환기(nexa-rich.js fromHtml - 페이지 붙여넣기와 같은 것)가 · 표는 htmlTable 이(서식째) 읽는다. 표 블록과 원문의 맨 바깥 표 수가 같으면
+   *  원문 표 글(+ <style>)을, 아니면 그 표 블록을 다시 HTML 로(toHtml) 읽는다. 한 칸짜리 표(배치용)는 글로. NexaRich 가 없거나 표가 없으면 null (F2 - 전에는 첫 표만 남고 글은 버려졌다) */
+  function htmlParts(html, opt) {
+    const R = root.NexaRich; if (!R || !html || !/<table[\s>]/i.test(html)) return null;
+    let r = null, n = 0; try { r = R.fromHtml(html, { id: (p) => p + "x" + (++n) }); } catch (e) { r = null; }
+    if (!r || !r.blocks || !r.blocks.length) return null;
+    const raw = htmlTables(html), tbs = r.blocks.filter((b) => b.type === "table"), css = (String(html).match(/<style[\s\S]*?<\/style>/gi) || []).join("");
+    const parts = []; let buf = [], k = 0, images = 0;
+    const flush = () => { const t = R.toPlain(buf).replace(/\r\n?/g, "\n").replace(/^\n+|\s+$/g, ""); buf = []; if (!t.trim()) return; const last = parts[parts.length - 1]; if (last && last.kind === "text") last.text += "\n" + t; else parts.push({ kind: "text", text: t }); };
+    for (const b of r.blocks) {
+      images += (R.imageSrcs([b]) || []).length;
+      if (b.type !== "table") { buf.push(b); continue; }
+      const src = raw.length === tbs.length ? css + raw[k] : R.toHtml([b]); k++;
+      let tb = null; try { tb = htmlTable(src, opt); } catch (e) { tb = null; }
+      if (tb && tb.rows.length && (tb.rows.length > 1 || tb.rows[0].length > 1)) { flush(); parts.push({ kind: "table", tb }); }
+      else buf.push(b);  // 한 칸짜리 · 못 읽은 표 = 글
+    }
+    flush();
+    return parts.length ? { parts, images } : null;
+  }
+  /** 붙여넣기 HTML 을 만든 프로그램 → "powerpoint" | "word" | "excel" | ""(그 밖 · 모름) - Office 가 싣는 <meta name=ProgId> · <meta name=Generator> 로 */
+  function appOf(html) {
+    const s = String(html || "").slice(0, 4000), m = /<meta[^>]*name=["']?ProgId["']?[^>]*content=["']?(PowerPoint|Word|Excel)\./i.exec(s) || /<meta[^>]*content=["']?(PowerPoint|Word|Excel)\.[^>]*name=["']?ProgId/i.exec(s) || /<meta[^>]*name=["']?Generator["']?[^>]*content=["']?Microsoft (PowerPoint|Word|Excel)\b/i.exec(s);
+    return m ? m[1].toLowerCase() : "";
+  }
+  // Word · Excel HTML 에 그림이 아닌 그리기 개체(글 상자 · 도형 - VML)가 있는가. 그림(_x0000_t75)과 도형 틀 선언(v:shapetype)은 빼고 본다
+  const DRAWING = /<v:(?:rect|roundrect|oval|line|polyline|curve|arc|group|textbox)\b|<v:shape\b(?![^>]*_x0000_t75)/i;
+  /** 붙여넣기에서 PowerPoint 도형 길(pptPaste - 서버 /api/clip-paste)을 먼저 물어볼 것인가(세 화면 공용 판정 - F3). a = { html, plain, png(File | null) }.
+   *  묻지 않는다: 그림도 4글자 이상의 글도 없음 · nexa 개체 복사(표식) · HTML 에 표(표 길이 먼저 - DR-P44) · Word · Excel 의 글(그리기 개체가 없는 보통 글 · 표 - 글 · 표 길로) ·
+   *  그림 없이 글만인데 PowerPoint 에서 온 HTML 이 아님. 그 밖(그림이 있음 · PowerPoint 글)은 묻는다 - 서버가 이 PC 클립보드의 PowerPoint 고유 형식과 해시로 가른다 */
+  function pptAsk(a) {
+    const html = String((a && a.html) || ""), t = String((a && a.plain) || "").trim(), png = !!(a && a.png);
+    if (!png && t.length < 4) return false;
+    if (MARK.test(html) || /<table[\s>]/i.test(html)) return false;
+    const app = appOf(html);
+    if ((app === "word" || app === "excel") && t && !DRAWING.test(html)) return false;
+    if (!png && app !== "powerpoint") return false;
+    return true;
+  }
   /** 탭으로 나눈 글 → 글 격자 | null(탭이 없으면 표가 아니다) */
   function tsvGrid(text) {
     if (!text || !/\t/.test(text)) return null;
@@ -514,8 +570,11 @@
       if (el.type === "image") { list.push({ kind: "image", ...b, src: el.src, url: url(el.src), ...(el.crop ? { crop: el.crop } : {}), ...(typeof el.opacity === "number" ? { opacity: el.opacity } : {}), ...(el.alt ? { alt: el.alt } : {}) }); return; }
       if (el.type === "table-obj") {
         const rows = (el.rows || []).map((r) => (Array.isArray(r) ? r : r.cells || []).map((c) => unmark(c && typeof c === "object" ? c.v : c)));
-        const cells = (el.rows || []).map((r) => (Array.isArray(r) ? r : r.cells || []).map((c) => (c && typeof c === "object" ? { ...(c.bold ? { b: true } : {}), ...(c.italic ? { i: true } : {}), ...(col(c.color) ? { c: col(c.color) } : {}), ...(col(c.fill) ? { bg: col(c.fill) } : {}), ...(c.align ? { al: c.align } : {}), ...(c.size ? { size: pt(c.size) } : {}) } : {})));
-        list.push({ kind: "table", ...b, rows, cells, colW: (el.cols || []).map((c) => +c.w || 1), rowH: (el.rows || []).map((r) => +r.h || 1) });
+        const cells = (el.rows || []).map((r) => (Array.isArray(r) ? r : r.cells || []).map((c) => (c && typeof c === "object" ? { ...(c.bold ? { b: true } : {}), ...(c.italic ? { i: true } : {}), ...(col(c.color) ? { c: col(c.color) } : {}), ...(col(c.fill) ? { bg: col(c.fill) } : {}), ...(c.align ? { al: c.align } : {}), ...(/^(top|bottom)$/.test(c.valign || "") ? { va: c.valign } : {}), ...(c.size ? { size: pt(c.size) } : {}) } : {})));
+        // 병합(칸의 span [행 수, 열 수]) - 받는 화면(페이지 표 · 시트 병합)이 되살린다(F1)
+        const spans = []; (el.rows || []).forEach((r, i) => (Array.isArray(r) ? r : r.cells || []).forEach((c, j) => { const s = c && typeof c === "object" && Array.isArray(c.span) ? c.span : null; if (s && ((+s[0] || 1) > 1 || (+s[1] || 1) > 1)) spans.push({ r: i, c: j, rs: Math.max(1, +s[0] || 1), cs: Math.max(1, +s[1] || 1) }); }));
+        const rule = col(el.style && el.style.rule);
+        list.push({ kind: "table", ...b, rows, cells, colW: (el.cols || []).map((c) => +c.w || 1), rowH: (el.rows || []).map((r) => +r.h || 1), ...(spans.length ? { spans } : {}), ...(rule ? { rule } : {}) });
         return;
       }
       const text = el.text != null && String(el.text) !== "" ? unmark(el.text) : "";
@@ -678,5 +737,5 @@
   }
   /** 셀 · 칸 범위 복사의 HTML 에 표식을 넣는다(서버가 이 PC 의 복사인지 보는 표식 - 개체 복사의 data-nexa-clip 과 같다) → { html, id } */
   function markHtml(html) { const id = newId(); return { id, html: /<table/i.test(html) ? html.replace(/<table/i, `<table data-nexa-clip="${id}"`) : `<div data-nexa-clip="${id}"></div>` + html }; }
-  root.NexaClip = { slideEls, tableObj, portableOf, unmark, nativeSend, pptPaste, markHtml, r1c1ToA1, xlFormulas, a1ToR1C1, xlsXml, xlsSend, xlsFontKeeps, xlHtmlFormula, KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, nativeOn, draw, cropPng, wrap, writeWithPng, asText, htmlGrid, htmlTable, faceOf, faceMost, tsvGrid, readAll, choose, special, idOf, clean, cssColor, cssPx, cssDecl, tableHtml, famCss };
+  root.NexaClip = { slideEls, tableObj, portableOf, unmark, nativeSend, pptPaste, pptAsk, appOf, htmlParts, htmlTables, richTable, markHtml, r1c1ToA1, xlFormulas, a1ToR1C1, xlsXml, xlsSend, xlsFontKeeps, xlHtmlFormula, KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, nativeOn, draw, cropPng, wrap, writeWithPng, asText, htmlGrid, htmlTable, faceOf, faceMost, tsvGrid, readAll, choose, special, idOf, clean, cssColor, cssPx, cssDecl, tableHtml, famCss };
 })(typeof window !== "undefined" ? window : globalThis);
