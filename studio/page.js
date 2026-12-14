@@ -13,6 +13,7 @@
   const T = NexaText, P = NexaPage;
   const S = { id: new URLSearchParams(location.search).get("deck") || "", deck: null, version: null, savedJson: null, dirty: false, saving: false, conflict: false, undo: [], redo: [], lastWhy: "", lastAt: 0 };
   let ed = null;   // 본문 편집기
+  let edLast = null;  // 본문의 마지막 캐럿 자리 { a, f }(개체만 고른 채 밖의 글을 붙일 때 돌아갈 자리 - F20)
   let flow = null; // 실시간 쪽 나눔(page-flow.js)
   let cur = null;  // 지금 글을 치고 있는 편집기 - 본문이거나 표 칸(칸마다 따로 붙는다). 서식 막대는 이것에 건다
   // 색·글꼴 토큰 → CSS 값. 작업 공간 토큰(tokens.json)을 읽어 오는 것은 서식 막대 작업(PG-043)에서 - 그 전에는 기본값
@@ -1367,6 +1368,35 @@
     })();
     return true;
   }
+  /** 개체만 고르고 캐럿이 없을 때 밖에서 온 글 · HTML 붙여넣기(F20) - 전에는 초점이 본문 밖(개체를 고르면 본문 초점을 뺀다)이라 어느 듣개도 받지 않아 아무 일도 없었다.
+   *  본문의 마지막 캐럿 자리(edLast - 지워졌으면 본문 끝 문단의 끝)로 캐럿을 돌려 본문 붙여넣기와 같은 길로(글로 붙여넣기 · PowerPoint 도형 · 서식 있는 HTML · 표 · 글).
+   *  그림만 = 그림 받기 길(bindImageIntake) · nexa 개체 복사 = 공용 개체 붙여넣기가 받는다 → 받았으면 true */
+  function pasteNoCaret(e) {
+    const tg = e.target, dt = e.clipboardData;
+    if (!dt || e.defaultPrevented || !ed || !OBJ || !OBJ.selection().length || !tg || !tg.closest || tg.isContentEditable) return false;
+    if (tg.closest("#ed, .pg-obj-body, #side, .dlg-back, .dlg, .nxc-back, #findBox, input, textarea, select")) return false;
+    if ((cur && cur.selection && cur.selection()) || ed.selection()) return false;
+    const plain = dt.getData("text/plain") || "", html = dt.getData("text/html") || "";
+    if (!plain.trim() && !html) return false;
+    if (window.NexaClip && (NexaClip.match(dt) || (NexaClip.idOf && NexaClip.idOf(dt)))) return false;
+    const live = new Set(blocks().map((b) => b.id)), sl = getSelection();
+    sl.removeAllRanges();
+    if (edLast && live.has(edLast.f.id)) try { ed.select(edLast.f); } catch (err) { /* 본문 끝으로 */ }
+    if (!ed.selection()) {
+      const paras = [...document.querySelectorAll("#ed > [data-id]")].filter((el) => { const b = blocks().find((x) => x.id === el.dataset.id); return b && b.type === "p"; }), last = paras[paras.length - 1];
+      if (!last) return false;
+      const rg = document.createRange(); rg.selectNodeContents(last); rg.collapse(false); sl.removeAllRanges(); sl.addRange(rg);
+    }
+    if (!ed.selection()) return false;
+    e.preventDefault(); e.stopPropagation();
+    OBJ.select([]); ed.focus(); cur = ed;
+    toast("개체를 고른 채라 본문의 마지막 커서 자리에 붙였습니다", 3000);
+    if (window.NexaClip && NexaClip.asText(true)) { if (plain) ed.pasteText(plain); return true; }
+    if (pptFirst(dt) || richPaste(dt, ed, false)) return true;
+    const g = clipGrid(dt, false);
+    if (g && g.table) insertTableGrid(g.grid); else if (plain) ed.pasteText(plain);
+    return true;
+  }
   function bindTableClipboard() {
     const skip = (t) => !!(t && t.closest && t.closest("#side, .dlg-back, .dlg, #findBox, input, textarea, select"));
     const copy = (cut) => (e) => {
@@ -1391,6 +1421,7 @@
     };
     document.addEventListener("copy", copy(false), true); document.addEventListener("cut", copy(true), true);
     document.addEventListener("paste", (e) => {
+      if (pasteNoCaret(e)) return;  // 개체만 고르고 캐럿이 없을 때(F20)
       const tg = e.target, dt = e.clipboardData; if (!dt || e.defaultPrevented || skip(tg) || !tg || !tg.closest || !(tg.closest("#ed") || tg.closest(".pg-obj-body"))) return;  // defaultPrevented - 개체 붙여넣기(공용 배선)가 이미 받았다 · 글 상자(개체 층 #objs · #objsBack)는 #ed 밖이다
       const inCell = !!(cur !== ed && S.cell && tg.closest(".pg-cell"));
       if (!inCell && window.NexaClip && NexaClip.asText(true)) return;  // 글로 붙여넣기(Ctrl+Shift+V) - 본문에는 표를 만들지 않고 글만(본문 편집기의 글 붙여넣기로)
@@ -3038,7 +3069,7 @@
       nextStyle: (b) => { const n = P.styleOf(S.deck, b.style).next; return n === undefined ? undefined : n === "body" ? null : n; },
       decorate: (el, b) => P.decorate(el, b, S.deck, ctx, P.markers(blocks())[b.id]),
       renderBlock: (b) => (b.type === "table" ? tableEl(b) : P.blockEl(S.deck, b, ctx)),
-      color: ctx.color, font: ctx.font, asset: ctx.asset, onSelect: () => { cur = ed; updTools(); }, undo, redo, richCopy: bodyCopy,
+      color: ctx.color, font: ctx.font, asset: ctx.asset, onSelect: () => { cur = ed; const s0 = ed && ed.selection(); if (s0) edLast = s0; updTools(); }, undo, redo, richCopy: bodyCopy,  // edLast = 마지막 캐럿 자리(F20)
     });
     cur = ed;
     // 실시간 쪽 나눔 - 쪽 경계에 빈 자리를 끼운다. 인쇄(브라우저·서버 Chrome)는 브라우저가 쪽을 나누므로 쉰다
