@@ -163,20 +163,20 @@
 
 | # | 문서 자리 | 문서 | 코드 실제 | 판정 |
 |---|---|---|---|---|
-| D1 | docs/server.md:75 | clip-native = "Art::GVML(차트 제외)" | clip_native 가 차트 부품 + 내장 워크북을 싣는다(1221f6b) · OL P4 확인 | P2 낡음 |
-| D2 | docs/editor.md:127 | PowerPoint 도형 붙이기에서 "차트는 빠지고" | 슬라이드는 chart:true 로 차트를 받는다(studio.js 2637) - 빠지는 건 페이지 · 시트 | P2 낡음 |
-| D3 | docs/editor.md:119 | Ctrl+V 로 밖의 "탭 글만 있으면 표 요소" | htmlTable 이 없으면 plainPaste → 글 상자. 표 요소는 Ctrl+Alt+V [표로]만 | P2 문서가 된다 · 코드 없음 |
-| D4 | docs/sheets.md:181 | 셀 범위 복사 → "열 너비 · 행 높이 … Excel 에 붙는다" | rangeXls 는 싣지만 Excel 기본 붙여넣기가 옮기지 않는다(office_live 664 info) | P2 과장 |
-| D5 | docs/editor.md:120 · 도움말 studio.js 3351 | 골라 붙여넣기 = 표로 · 그림으로 · 글로 | '원본 글꼴 유지'(0.25.211)가 있다 | P3 문서 없음 |
-| D6 | docs/editor.md:125 | PowerPoint 고유 형식 = 표 · 도형 | 차트 · 묶음도 | P3 |
-| D7 | docs/server.md:75 | clip-native 본문 {deck, n, els, marker} | fontPreset? 도 받음 | P3 |
-| D8 | docs/server.md:74 | clip-paste `chart?` 이름만 | false 면 차트를 skipped '차트' · 차트뿐이면 empty → 그림 | P3 설명 부족 |
+| D1 | docs/server.md:75 | clip-native = "Art::GVML(차트 제외)" | clip_native 가 차트 부품 + 내장 워크북을 싣는다(1221f6b) · OL P4 확인 | P2 낡음 · ✅ 문서가 이미 맞음(2026-12-15 대조) |
+| D2 | docs/editor.md:127 | PowerPoint 도형 붙이기에서 "차트는 빠지고" | 슬라이드는 chart:true 로 차트를 받는다(studio.js 2637) - 빠지는 건 페이지 · 시트 | P2 낡음 · ✅ 문서가 이미 맞음(2026-12-15 대조) |
+| D3 | docs/editor.md:119 | Ctrl+V 로 밖의 "탭 글만 있으면 표 요소" | htmlTable 이 없으면 plainPaste → 글 상자. 표 요소는 Ctrl+Alt+V [표로]만 | P2 문서가 된다 · 코드 없음 · ✅ 문서가 이미 맞음(2026-12-15 대조) |
+| D4 | docs/sheets.md:181 | 셀 범위 복사 → "열 너비 · 행 높이 … Excel 에 붙는다" | rangeXls 는 싣지만 Excel 기본 붙여넣기가 옮기지 않는다(office_live 664 info) | P2 과장 · ✅ 문서가 이미 맞음(2026-12-15 대조) |
+| D5 | docs/editor.md:120 · 도움말 studio.js 3351 | 골라 붙여넣기 = 표로 · 그림으로 · 글로 | '원본 글꼴 유지'(0.25.211)가 있다 | P3 문서 없음 · ✅ 문서 고침 2026-12-15(협업 세션) |
+| D6 | docs/editor.md:125 | PowerPoint 고유 형식 = 표 · 도형 | 차트 · 묶음도 | P3 · ✅ 문서 고침 2026-12-15(협업 세션) |
+| D7 | docs/server.md:75 | clip-native 본문 {deck, n, els, marker} | fontPreset? 도 받음 | P3 · ✅ 문서 고침 2026-12-15(협업 세션) |
+| D8 | docs/server.md:74 | clip-paste `chart?` 이름만 | false 면 차트를 skipped '차트' · 차트뿐이면 empty → 그림 | P3 설명 부족 · ✅ 문서 고침 2026-12-15(협업 세션) |
 | D9 | docs/pages.md:103 · sheets.md:183 | PowerPoint 도형 · 글 상자 · 선이 개체로 들어옴 | 페이지 · 시트는 글이 함께 오면 pptPaste 를 안 부름(F3) | ✅ 문서 맞음 - F3(0.25.216 pptAsk) 뒤 실물 D9: 선 + 글 상자 → 페이지 · 시트 개체 2개(12-15) |
-| D10 | docs/editor.md:72 vs 120 | Ctrl+Shift+V = 서식 적용 / 글로 붙이기 | S.fmt && selEl() 이면 서식 적용 · 아니면 글로 - 도움말에 조건 없음 | P3 |
-| D11 | sheets.md(메뉴) | 오른쪽 클릭 '붙여넣기' = Ctrl+V 같음으로 읽힘 | readText → 글만(서식 · 수식 · 그림 · PowerPoint 없음) | P3 |
+| D10 | docs/editor.md:72 vs 120 | Ctrl+Shift+V = 서식 적용 / 글로 붙이기 | S.fmt && selEl() 이면 서식 적용 · 아니면 글로 - 도움말에 조건 없음 | P3 · ✅ 문서 고침 2026-12-15(협업 세션) |
+| D11 | sheets.md(메뉴) | 오른쪽 클릭 '붙여넣기' = Ctrl+V 같음으로 읽힘 | readText → 글만(서식 · 수식 · 그림 · PowerPoint 없음) | P3 · ✅ 문서를 사실대로(2026-12-15 · 오른쪽 클릭 = 글만) · 코드(메뉴도 Ctrl+V 와 같게)는 PG-178 |
 | D12 | docs/pages.md:105 | 칸 범위 복사 → "엑셀 · 워드에 표로" | Excel 은 HTML 만(xlsSend 없음) · 실물 · 단위 없음 | P3 근거 없음 |
-| D13 | docs/dev/clipboard-review.md:3~9 · 75 · 84~90 | '지금 동작' = 표식 글만 · 0.25.202 에서 끝 | 0.25.196 뒤 실제 글 · 차트(1221f6b) · face(0.25.211) · DP-P86/88/91 · 0.25.214 빠짐 | P3 낡음 |
-| D14 | docs/dev/feature-comparison.md:84(+82 · 146) | 표 가져오기 = 탭 구분 붙여넣기(0.22.14) | 지금은 서식 · 병합 · 너비째 표 객체 + PowerPoint 고유 형식 | P3 낡음 |
+| D13 | docs/dev/clipboard-review.md:3~9 · 75 · 84~90 | '지금 동작' = 표식 글만 · 0.25.202 에서 끝 | 0.25.196 뒤 실제 글 · 차트(1221f6b) · face(0.25.211) · DP-P86/88/91 · 0.25.214 빠짐 | P3 낡음 · ✅ 문서 고침 2026-12-15(협업 세션) |
+| D14 | docs/dev/feature-comparison.md:84(+82 · 146) | 표 가져오기 = 탭 구분 붙여넣기(0.22.14) | 지금은 서식 · 병합 · 너비째 표 객체 + PowerPoint 고유 형식 | P3 낡음 · ✅ 문서 고침 2026-12-15(협업 세션) |
 
 ## 5. 누락 · 약한 곳 (우선순위)
 

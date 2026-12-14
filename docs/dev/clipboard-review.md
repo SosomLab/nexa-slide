@@ -1,5 +1,7 @@
 # 개체 복사 - PowerPoint 처럼 "그냥 붙이면 그림 · Shift 붙이면 글" 기술 검토 (engine-request #35, 2026-12-12)
 
+> **지난 검토(2026-12-12 기준)** - 아래 '지금 동작'은 그때의 동작이다. 그 뒤 0.25.196(실제 글 · HTML · 그림을 클립보드에 · 화면 사이 개체) · 0.25.204(차트) · 0.25.211(원본 글꼴 face) · DP-P86/88/91 · 0.25.214~220(표 · 서식 · 회전 · 다른 작업 공간)으로 바뀌었다. 지금 동작 = [클립보드 덮임 점검](page-editor/clipboard-coverage.md) · `docs/editor.md` · `docs/pages.md` · `docs/sheets.md`.
+
 ## 1. 지금 동작(확인 결과)
 
 - 개체를 고른 채 Ctrl+C 를 누르면 공용 모듈(`studio/nexa-objects.js` attach · DR-P31)이 개체 사본을 **그 화면 문서 안의 변수(CLIP)** 에 넣는다. 시스템 클립보드에는 표식 글 `[nexa 개체 N개 · xxxxxx]` 하나만 쓴다(nexa-clip 에 그렇게 보이는 까닭).
