@@ -1017,12 +1017,15 @@
     // 표 - 칸 서식 · 병합 · 너비가 실린 표 = 공용 표 HTML(NexaClip.tableHtml) → 시트의 HTML 표 읽기(parseHtmlTable - 엑셀 · 웹 표와 같은 길)로 값 + 서식 + 병합 + 열 너비(F1 - 전에는 값만).
     // 여러 표면 앞 표 아래에 한 행 띄어 차례로 · 그림 · 도형과 함께 실행 취소 한 번에
     // 서식 정보가 하나도 없는 표(옛 복사 - NexaClip.richTable)는 전처럼 글 붙여넣기(pasteText - 붙인 자리의 칸 서식을 남긴다). 모형에 선 색이 없으면 선(bd)을 만들지 않는다(tableHtml bare)
-    const plainT = [], grids = [];
-    for (const tb of tables) { const g = NexaClip.richTable(tb) ? parseHtmlTable(NexaClip.tableHtml(tb, { bare: true })) : null; if (g && g.length && g[0].length) grids.push(g); else if ((tb.rows || []).length) plainT.push(tb); }
+    // F22 · PG-166: 서식 없는 표도 서식 표와 같은 차례(모형 순서 · 앞 표 아래 한 행 띄어) · 같은 실행 취소 안에 - 전에는 표마다 pasteText 라 지금 칸에 겹쳐 덮고 실행 취소도 따로였다.
+    // 서식 없는 표 하나만 있을 때만 전처럼 pasteText(고른 범위 채우기 등 글 붙여넣기 규칙 그대로)
+    const plainT = [], grids = [], seq = [];
+    for (const tb of tables) { const g = NexaClip.richTable(tb) ? parseHtmlTable(NexaClip.tableHtml(tb, { bare: true })) : null; if (g && g.length && g[0].length) { grids.push(g); seq.push({ g }); } else if ((tb.rows || []).length) { plainT.push(tb); seq.push({ rows: tb.rows }); } }
     if (!use.length && !grids.length && !plainT.length) { if (skipped) toast(`개체 0개를 붙였습니다 - ${skipped}개는 시트에 없는 종류라 뺐습니다`, 4000); return []; }
+    const lone = !use.length && !grids.length && plainT.length === 1;
     const b = NexaClip.bounds(use), k = use.length ? NexaClip.fit(use, 960, 640) : 1, at = key(S.cur.r, S.cur.c), d0 = 16 * Math.max(0, n - 1), have = new Set((sh.drawings || []).map(drawId)), stamp = Date.now().toString(36);
     const t0 = { r: S.sel.r1, c: S.sel.c1 };
-    if (use.length || grids.length) mutate(() => {
+    if (!lone) mutate(() => {
       if (use.length) sh.drawings = sh.drawings || [];
       use.forEach((it, i) => {
         let id = (it.kind === "image" ? "pic" : "shape") + stamp + i; while (have.has(id)) id += "x"; have.add(id);
@@ -1037,13 +1040,18 @@
         } else d = { type: "shape", ...g, shape: "rect", line: null, text: it.text || "", ...(it.rot ? { rot: it.rot } : {}) };  // 글 상자 - 테두리 · 채움 없는 사각형에 글
         sh.drawings.push(d); out.push(id);
       });
-      if (!grids.length) return;
+      if (!seq.length) return;
       let r0 = t0.r, c2 = t0.c;
-      for (const g of grids) { pasteHtml(g, null, { r: r0, c: t0.c }, true); r0 = S.sel.r2 + 2; c2 = Math.max(c2, S.sel.c2); }
+      for (const s of seq) {
+        if (s.g) { pasteHtml(s.g, null, { r: r0, c: t0.c }, true); r0 = S.sel.r2 + 2; c2 = Math.max(c2, S.sel.c2); continue; }
+        const w = Math.max(1, ...s.rows.map((r) => (Array.isArray(r) ? r.length : 0)));
+        s.rows.forEach((r, i) => { for (let j = 0; j < w; j++) { const v = Array.isArray(r) ? r[j] : null; setInput(sh, key(r0 + i, t0.c + j), String(v == null ? "" : v).replace(/[\t\n]/g, " ")); } });
+        growSize(sh, r0 + s.rows.length - 1, t0.c + w - 1); c2 = Math.max(c2, t0.c + w - 1); r0 += s.rows.length + 1;
+      }
       S.sel = { r1: t0.r, c1: t0.c, r2: Math.max(t0.r, r0 - 2), c2 }; S.cur = { ...t0 }; S.anchor = { ...t0 };
     });
     if (use.length) { S.drawSel = new Set(out); markDrawings(); renderReqTarget(); }
-    for (const tb of plainT) pasteText(tb.rows.map((r) => r.map((c) => String(c == null ? "" : c).replace(/[\t\n]/g, " ")).join("\t")).join("\n"));
+    if (lone) pasteText(plainT[0].rows.map((r) => r.map((c) => String(c == null ? "" : c).replace(/[\t\n]/g, " ")).join("\t")).join("\n"));
     const done = out.length + grids.length + plainT.length;
     if (done || skipped) toast(skipped ? `개체 ${done}개를 붙였습니다 - ${skipped}개는 시트에 없는 종류라 뺐습니다` : `개체 ${done}개를 붙였습니다`, skipped ? 4000 : 2000);
     return out;
