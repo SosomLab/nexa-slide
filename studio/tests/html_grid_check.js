@@ -101,6 +101,21 @@ for (const f of Object.keys(base)) for (const k of Object.keys(base[f])) {
   else { fail++; console.log("FAIL", f, k, JSON.stringify(firstDiff(base[f][k], got))); }
 }
 for (const f of Object.keys(now)) if (!(f in base)) { fail++; console.log("FAIL 기준선에 없는 예제", f, "(--update 는 리팩터링 전에만)"); }
+// 낮은 층 자체(nexa-htmlgrid.js) - 출처 판정 · Excel 메타 · 덮인 자리 표시(기준선 밖 · 낮은 층이 생긴 뒤에만)
+if (global.NexaHtmlGrid) {
+  const HG = global.NexaHtmlGrid, rd = (f) => fs.readFileSync(path.join(FIX, f), "utf8"), chk = (name, cond, info) => { if (cond) pass++; else { fail++; console.log("FAIL 낮은 층", name, JSON.stringify(info)); } };
+  const want = { "excel_basic.html": "excel", "excel_overflow.html": "excel", "word_basic.html": "word", "word_mixed.html": "word", "ppt_table.html": "ppt", "own_sheet_copy.html": "own", "own_page_range.html": "own", "web_thead.html": "web", "gsheets.html": "web" };
+  const got = Object.fromEntries(Object.keys(want).map((f) => [f, HG.srcOf(rd(f))]));
+  chk("출처 판정(srcOf)", JSON.stringify(got) === JSON.stringify(want), got);
+  chk("Word 는 Excel 아님 · Excel 꼴 = isExcel", !HG.isExcel(rd("word_basic.html")) && HG.isExcel(rd("excel_basic.html")) && HG.isExcel(rd("own_sheet_copy.html")) && !HG.isExcel(rd("web_thead.html")));
+  const g = HG.htmlGrid(rd("excel_basic.html"), { css: "clip", text: "flat" }), at = (r, c) => g.grid[r][c];
+  chk("Excel 메타 · 병합 원점 · 덮인 자리", !!g && g.rows === 4 && g.cols === 3 && at(1, 1).xl.num === "1234" && at(3, 2).xl.str === "'0012" && at(2, 0).rs === 2 && at(3, 0).of === at(2, 0) && at(2, 2).of === at(2, 1) && at(0, 0).st["font-weight"] === "700" && at(2, 0).text === "세로\n병합", g && g.cells.map((x) => [x.r, x.c, x.rs, x.cs]));
+  const o = HG.htmlGrid(rd("excel_overflow.html"), { span: { ignore: "inline" } });
+  chk("엑셀 넘친 글(mso-ignore) = cs 1 · 자리 3 · 옆 자리는 덮임", !!o && o.cells[0].cs === 1 && o.cells[0].occ === 3 && o.cells[0].ign === true && o.grid[0][2].of === o.cells[0]);
+  const th = HG.htmlGrid(rd("web_thead.html"));
+  chk("thead · tfoot 행 · th 표시", !!th && th.rows === 4 && th.cells[0].th && !th.cells[3].th && th.grid[3][1].of === th.grid[3][0]);
+  chk("place - DOM 이 아닌 나무(자체 칸 목록 · span 함수)", JSON.stringify(HG.place([["a", "b"], ["c"]], (tr) => tr, (td) => (td === "a" ? { rs: 2, cs: 1 } : { rs: 1, cs: 1 })).cells.map((x) => [x.td, x.r, x.c])) === JSON.stringify([["a", 0, 0], ["b", 0, 1], ["c", 1, 1]]));
+}
 for (const [k, v] of Object.entries(per)) console.log((v.ok === v.n ? "PASS " : "FAIL ") + k + " " + v.ok + "/" + v.n);
 console.log(fail ? `FAIL html_grid ${pass}/${pass + fail}` : `PASS html_grid ${pass}/${pass}`);
 process.exit(fail ? 1 : 0);
