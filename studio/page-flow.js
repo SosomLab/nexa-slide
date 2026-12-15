@@ -656,6 +656,9 @@
         const a = m.applied.filter((b) => b.id === id), d = p.breaks.filter((b) => b.id === id);
         if (!sameBreaks(a, d)) todo.push([byId.get(id), d]);
       }
+      // 들여다보기(시험 · 콘솔) - 이번 계산의 pass 마다 "바뀜"으로 잡힌 블록과 끼워 둔 것(a) · 끼울 것(d). host._pgLog = [{pass, diff: [{id, kind, a, d}]}]
+      if (!pass) host._pgLog = [];
+      if (host._pgLog && host._pgLog.length < 12) { const f = (b) => b.type + ":" + (b.at === undefined ? "" : b.at) + ":" + Math.round(b.h * 10) / 10; host._pgLog.push({ pass: pass || 0, diff: todo.map(([it, d]) => ({ id: it.id, kind: it.kind, a: m.applied.filter((b) => b.id === it.id).map(f), d: d.map(f) })) }); }
       if (todo.length) {
         const sel = opts.saveSel ? opts.saveSel() : null;
         for (const [it] of todo) clearEl(it.el);
