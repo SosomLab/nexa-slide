@@ -104,7 +104,7 @@ else:
     t("rect 글 - 굵게 · 다른 색 run 표기 · 크기 · 색 · 맞춤", e1.get("text") == "굵은 **강조** 와 [[#FFC000|색 글자]]" and near(e1.get("size"), 20, 0.1) and e1.get("color") == "#FFFFFF"
       and e1.get("align") == "center" and e1.get("valign") == "middle", {k: e1.get(k) for k in ("text", "size", "color", "align", "valign")})
     e2 = next((e for e in by.get("text", [])), {})
-    t("text - 자리 · 두 줄 · 기울임 · 줄 간격 · 여백", box(e2, ELS[1]) and e2.get("text") == "첫 줄\n둘째 줄 *기울임*" and near(e2.get("lineHeight"), 1.5, 0.01)
+    t("text - 자리 · 두 줄 · 기울임 · 줄 간격 · 여백", box(e2, ELS[1]) and e2.get("text") == "첫 줄\n둘째 줄 \u200b*기울임*\u200b" and near(e2.get("lineHeight"), 1.5, 0.01)
       and e2.get("pad") == [4, 8, 4, 8] and near(e2.get("size"), 24, 0.1), e2)
     e3 = next((e for e in by.get("ellipse", [])), {})
     t("ellipse - 자리 · 채움 · 글", box(e3, ELS[2]) and e3.get("fill") == "#70AD47" and e3.get("text") == "원", e3)
