@@ -876,6 +876,17 @@ def case_excel(env, a):
         d = sheet_dump(env)
         check("C3 에 붙이면 수식 참조가 그 자리로(D6 = SUM(D4:D5) · E6 = AVERAGE(E4:E5))", cell_of(d, "D6").get("f") == "=SUM(D4:D5)" and cell_of(d, "E6").get("f") == "=AVERAGE(E4:E5)", [cell_of(d, "D6"), cell_of(d, "E6")])
         check("C3 에 붙인 병합 = C7:E7", "C7:E7" in d["merges"], d["merges"])
+        # ---- X1b 일반 서식 칸에 ' 로 적은 글 '0012(PG-185 x:str) - Excel HTML 의 td 가 글임을 어떻게 적는지 본다(FAIL 이어도 알려진 한계 후보 - INFO 의 td 원문이 목적)
+        ws.Range("H1").Value = "코드2"
+        ws.Range("H2").Value = "'0012"
+        office_copy(lambda: ws.Range("H1:H2").Copy())
+        sheet_open(env, "zlivex1s")
+        r = sheet_paste(env, 0, 0)
+        d = sheet_dump(env)
+        raw = (env.work / "clips" / f"{r['n']:02d}.html").read_text(encoding="utf-8") if (env.work / "clips" / f"{r['n']:02d}.html").is_file() else ""
+        tds = re.findall(r"<td\b[^>]*>(?:(?!</td>).)*0012(?:(?!</td>).)*</td>", raw, re.S | re.I)
+        info("일반 서식 '0012 칸의 td 원문", (tds[0] if tds else "0012 가 든 td 없음 · HTML " + str(len(raw)) + "자").replace("\r", "").replace("\n", " ")[:600])
+        check("시트 값 글 0012 · 앞의 0 유지(일반 서식 칸에 ' 로 적은 글)", cell_of(d, "A2").get("v") == "0012", cell_of(d, "A2"))
         own.CutCopyMode = False
 
         # ---- X3 시트 → Excel(만든 시트)
