@@ -537,11 +537,15 @@
     return `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"></head><body>`
       + `<div data-nexa-page="${json}"${o.base ? ` data-nexa-base="${escH(o.base)}"` : ""}>${blocksHtml(blocks, false)}</div></body></html>`;
   }
-  function toPlain(blocks) {
-    const lines = [];
+  /** 블록 → 글. opt.tsv = 표 칸을 페이지 칸 범위 복사와 같은 TSV 칸으로(칸 안 문단 = 줄바꿈 · 탭 · 줄바꿈 · 따옴표가 든 칸은 따옴표로 감싼다 - NexaTable.tsvField 와 같은 규칙 · PG-170 F27).
+   *  opt 없음 = 전과 같다(칸 안 문단 = 빈칸 · 탭 · 줄바꿈 = 빈칸 - 공용 조각 htmlParts · 슬라이드 글 표기처럼 칸을 한 줄 글로 읽는 곳) */
+  function toPlain(blocks, opt) {
+    const lines = [], tsv = !!(opt && opt.tsv);
     const runsText = (runs) => (runs || []).filter((r) => !r.img).map((r) => r.t).join("");
+    const field = (s) => (/[\t\n"]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s);
     for (const b of blocks || []) {
       if (b.type === "p") lines.push(runsText(b.runs));
+      else if (b.type === "table" && tsv) for (const r of b.rows || []) lines.push((r.cells || []).map((c) => field((c.blocks || []).filter((x) => x && Array.isArray(x.runs)).map((x) => runsText(x.runs)).join("\n"))).join("\t"));
       else if (b.type === "table") for (const r of b.rows || []) lines.push((r.cells || []).map((c) => (c.blocks || []).map((x) => runsText(x.runs)).join(" ").replace(/[\t\n]/g, " ")).join("\t"));
       else if (b.type === "image" && b.caption) lines.push(b.caption);
     }
