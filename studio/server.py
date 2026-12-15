@@ -2634,11 +2634,12 @@ class H(BaseHTTPRequestHandler):
         return True
 
     def api_get_tidy(self, _, q):
-        """정리 대상 보고 {items, summary, tidy(옮겨 둔 것), total}."""
+        """정리 대상 보고 {items, summary, tidy(옮겨 둔 것), total}. ?only=image(쉼표로 여럿) 면 그 범주만 계산(가벼운 그림 목록) - 없으면 전체."""
         if not self._tidy_ok():
             return
         import tidy
-        self.send_json({"ok": True, **tidy.scan()})
+        only = [c.strip() for c in (q.get("only") or [""])[0].split(",") if c.strip()]
+        self.send_json({"ok": True, **tidy.scan(only or None)})
 
     def api_post_tidy(self, _, q):
         """{action: clean, categories: [...], paths: [...], includeKept} → out/.tidy/<시각>/ 로 옮김 · {action: purge} · {action: restore, stamp} · {action: archive, all, out}."""
