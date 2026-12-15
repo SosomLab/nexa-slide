@@ -2781,12 +2781,16 @@
       const png = imgs.find((f) => f.type === "image/png") || null;
       if (!mine && t && window.NexaClip && NexaClip.pptAsk && NexaClip.pptAsk({ html: e.clipboardData.getData("text/html"), plain: t, png })
         && NexaClip.pptPaste({ base: BASE, deck: S.id, png, plain: t, html: e.clipboardData.getData("text/html"), done: pastePpt, fallback: () => pasteText(t) })) return;
-      // Word 의 글 + 그림 - 글은 칸에 · 그림(HTML 의 이 PC 임시 파일 주소)은 서버가 읽어 이 작업 공간에 두면 지금 칸에 떠 있는 그림으로(F18 - 공용 NexaClip.clipFiles · 페이지 · 슬라이드와 같은 길)
-      if (t) pasteText(t);
+      // Word 의 글 + 그림 - 글은 칸에 · 그림(HTML 의 file:// 임시 파일 · 브라우저가 읽어 넣은 data:)은 이 작업 공간에 두면 지금 칸에 떠 있는 그림으로(F18 - 공용 NexaClip.pastePics · clipPics · 페이지 · 슬라이드와 같은 기준)
+      // 그림이 있으면 글은 HTML 문단에서(PG-179 와 같은 한 행 한 칸) - 서식 없는 글(text/plain)은 본문 안 그림 자리를 빈칸으로 적어 칸 글 앞에 샌다(' 그림 자리')
+      const pics = picSrcs(t);
+      const tp = pics.length && NexaClip.htmlParts ? (NexaClip.htmlParts(e.clipboardData.getData("text/html"), { pics: true, files: Object.fromEntries(pics.map((x) => [x, x])) }) || { parts: [] }).parts.filter((p) => p.kind !== "image") : [];
+      if (tp.length) pasteHtmlParts(tp); else if (t) pasteText(t);
       if (!mine) wordPics(t);
+      function picSrcs(t2) { return !mine && t2 && t2.trim().length >= 4 && window.NexaClip && NexaClip.pastePics && NexaClip.clipPics ? NexaClip.pastePics(e.clipboardData.getData("text/html")) : []; }
       function wordPics(t2) {  // PG-179 의 표 + 문단 길도 같은 그림 처리
-        const fsrc = t2 && t2.trim().length >= 4 && window.NexaClip && NexaClip.fileSrcs && NexaClip.clipFiles ? NexaClip.fileSrcs(e.clipboardData.getData("text/html")) : [];
-        if (fsrc.length) NexaClip.clipFiles({ api, deck: S.id, plain: t2, urls: fsrc }).then((map) => {
+        const fsrc = picSrcs(t2);
+        if (fsrc.length) NexaClip.clipPics({ api, deck: S.id, plain: t2, urls: fsrc }).then((map) => {
           const srcs = fsrc.map((u) => map[u]).filter(Boolean), lost = fsrc.length - srcs.length;
           if (srcs.length) insertImageSrcs(srcs);
           if (lost) toast(`그림 ${lost}개는 가져오지 못했습니다(다른 기기의 클립보드 · 지원하지 않는 형식) - 그림만 따로 복사해 붙이세요`, 5000);
