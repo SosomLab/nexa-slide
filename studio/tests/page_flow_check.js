@@ -260,6 +260,47 @@ const ubrief = (r) => r.breaks.map((b) => b.type === "colsplit" ? `${b.id}:colsp
   const t0 = Date.now(), items = [ub("b0", 0, 700), upara("b1", 700, 600), { id: "b2", kind: "obj", top: 1450, bottom: 1550, cols: 1 }];
   const r = F.plan(items, H, G, null, BAL), cs = r.breaks.filter((b) => b.type === "colsplit");
   check("73 너비가 다른 단의 문단 나눔 + 구역 끝 균형 - 끝나고(1초 안) 나눔이 있으며 뒤 1단 블록은 그 아래", Date.now() - t0 < 1000 && cs.length >= 1 && r.pages >= 1 && !("b2" in r.place && r.place.b2 > 0), ubrief(r) + " " + J(r.place) + " " + (Date.now() - t0) + "ms"); }
+// 너비가 다른 단의 표를 행 단위로 나눈다(PG-101 ② - colTable 을 같은 너비 단과 함께 쓴다). 행 높이는 지금 그린 너비로 잰 것(rows) ·
+//   조각마다 놓인 단 ucol · 표를 그릴 너비의 단 tcol = 조각이 놓인 단 가운데 가장 좁은 단(표는 열 격자가 하나라 모든 조각이 제 단을 넘치지 않는 너비)
+const ut = (list, ws, cnt, bad) => withRows(stack(list.map((x) => (typeof x === "number" ? { h: x, hs: ws.map(() => x) } : { hs: ws.map(() => x.h), ...x })))
+  .map((x) => ({ ...x, cols: ws.length, ws, xs: ws.reduce((a, w, k) => a.concat(k ? a[k - 1] + ws[k - 1] + 10 : 0), []) })), cnt, bad);
+const ucb = (r) => r.breaks.map((b) => b.type === "colrow" ? `${b.id}:colrow@${b.row}:${b.dcol}:u${b.ucol}:${Math.round(b.dy)}${b.head ? ":h" + b.head : ""}${b.page ? ":p" : ""}` : `${b.id}:${b.type}:${Math.round(b.h)}${b.page ? ":p" : ""}`).join(" ");
+{ // ① 1:2 2단 - 800 뒤 행 10개(50씩) 표: 4행은 첫 단(좁은 단), 5번째 행부터 둘째 단(넓은 단) 머리 · 그릴 너비 = 좁은 첫 단(tcol 0)
+  const r = F.plan(ut([800, { h: 500, kind: "table" }, 300], [100, 200], 10), H, G, null, CS);
+  check("84 너비 1:2 - 넘치는 표가 행 단위로 다음 단으로(@4 · dcol 1 · ucol 1) · 그릴 너비는 좁은 단(tcol 0) · 뒤 블록이 이동을 받는다",
+    ucb(r) === "b1:colrow@4:1:u1:-1000 b2:push:-1000" && J(r.place) === J({ b0: 0, b1: 0, b2: 1 }) && J(r.tcol) === J({ b1: 0 }) && r.pages === 1, ucb(r) + " " + J(r.place) + " " + J(r.tcol)); }
+{ // ① 1:2:1 3단 - 2500 짜리 표(행 25): 10행씩 세 단(@10 ucol 1 · @20 ucol 2) · 그릴 너비 = 가장 좁은 단(0 과 2 가 같으면 먼저 놓인 0)
+  const r = F.plan(ut([{ h: 2500, kind: "table" }], [100, 200, 100], 25), H, G, null, CS);
+  check("85 너비 1:2:1 - 세 단에 걸치는 표(@10 u1 · @20 u2) · tcol 0",
+    ucb(r) === "b0:colrow@10:1:u1:-1000 b0:colrow@20:2:u2:-2000" && J(r.tcol) === J({ b0: 0 }) && r.pages === 1, ucb(r) + " " + J(r.tcol)); }
+{ // ① 1:2:1 - 둘째 단(넓은 단)에서 시작해 셋째 단(좁은 단)으로 → 그릴 너비 = 셋째 단(tcol 2) · 조각은 둘째 단 x 에서 셋째 단 x 로(ucol 2 · dcol 1)
+  const r = F.plan(ut([1000, { h: 1500, kind: "table" }], [100, 200, 100], 15), H, G, null, CS);
+  check("86 너비 1:2:1 - 넓은 단에서 좁은 단으로 넘어가는 표는 좁은 단의 너비로 그린다(tcol 2)",
+    ucb(r) === "b1:push:-1000 b1:colrow@10:1:u2:-1000" && r.place.b1 === 1 && J(r.tcol) === J({ b1: 2 }), ucb(r) + " " + J(r.place) + " " + J(r.tcol)); }
+{ // ② 머리글 되풀이 - 같은 너비 단과 같다(head 50 · 다음 단 머리에 사본 · 뒤 블록의 이동은 그대로)
+  const r = F.plan(ut([800, { h: 500, kind: "table", headH: 50 }, 300], [100, 200], 10), H, G, null, CS);
+  check("87 너비 1:2 - 머리글 행 되풀이(head 50 · 뒤 블록 -1000 · 1쪽)", ucb(r) === "b1:colrow@4:1:u1:-1000:h50 b2:push:-1000" && r.pages === 1, ucb(r) + " p" + r.pages); }
+{ // ③ 합친 칸(rowspan)이 걸친 행 앞에서는 나누지 않는다 - 한 행 앞(@3)에서 묶음째 넘긴다
+  const r = F.plan(ut([800, { h: 500, kind: "table" }], [100, 200, 100], 10, [4]), H, G, null, CS);
+  check("88 너비 1:2:1 - rowspan 이 걸친 행은 묶음째 다음 단으로(@3)", ucb(r) === "b1:colrow@3:1:u1:-950", ucb(r)); }
+{ // ④ 마지막 단을 넘으면 다음 쪽 첫 단(dcol -1 · ucol 0 · 쪽 넘김) · 그릴 너비 = 좁은 첫 단
+  const r = F.plan(ut([900, 800, { h: 500, kind: "table" }, 100], [100, 200], 10), H, G, null, CS);
+  check("89 너비 1:2 - 마지막 단의 표는 나머지 행을 다음 쪽 첫 단으로(dcol -1 · u0 · 2쪽 · tcol 0)",
+    ucb(r) === "b1:push:-900 b2:colrow@4:-1:u0:200:p b3:push:200" && r.place.b2 === 1 && J(r.tcol) === J({ b2: 0 }) && r.pages === 2, ucb(r) + " " + J(r.place) + " " + J(r.tcol) + " p" + r.pages); }
+{ // ⑤ 안 넘치는 표는 그대로(나눔 · tcol 없음) / 첫 행도 안 들어가면 표째 다음 단(같은 너비와 같다)
+  const r = F.plan(ut([300, { h: 500, kind: "table" }], [100, 200], 10), H, G, null, CS);
+  const r2 = F.plan(ut([960, { h: 500, kind: "table" }], [100, 200], 10), H, G, null, CS);
+  check("90 너비가 다른 단 - 안 넘치는 표는 그대로 · 첫 행도 안 들어가면 표째 다음 단(나눔 없음)",
+    ucb(r) === "" && !r.tcol && r.place.b1 === 0 && !r2.breaks.some((b) => b.type === "colrow") && r2.place.b1 === 1, ucb(r) + " " + J(r.tcol) + " / " + ucb(r2) + " " + J(r2.place)); }
+{ // ⑤ 놓인 단의 너비로 재면 들어가는 표(hs) - 행으로 재면 넘쳐도 나누지 않는다(놓인 단의 너비로 그리면 들어간다)
+  const r = F.plan(ut([800, { h: 500, kind: "table", hs: [150, 100] }], [100, 200], 10), H, G, null, CS);
+  check("91 너비가 다른 단 - 그 단의 너비로 재어 들어가면 나누지 않는다(hs 로 판정)", ucb(r) === "" && !r.tcol, ucb(r)); }
+{ // colSplit 이 꺼져 있으면 전과 같이 통째로
+  const r = F.plan(ut([800, { h: 500, kind: "table" }], [100, 200], 10), H, G, null);
+  check("92 너비가 다른 단 - colSplit 이 꺼져 있으면 표째 다음 단(전과 같다)", ucb(r) === "b1:push:-800" && r.place.b1 === 1 && !r.tcol, ucb(r) + " " + J(r.place)); }
+{ // ⑥ 같은 너비 단 - 나뉜 조각에 ucol 이 없고 tcol 도 없다(전과 같은 모양)
+  const r = F.plan(withRows(two([800, { h: 500, kind: "table", headH: 50 }, 300]), 10), H, G, null, CS), b = r.breaks.find((x) => x.type === "colrow");
+  check("93 같은 너비 단 - colrow 는 전과 같은 모양(ucol 없음 · tcol 없음)", J(b) === J({ id: "b1", type: "colrow", row: 4, dcol: 1, dy: -1000, head: 50, page: false }) && !r.tcol, J(b) + " " + J(r.tcol)); }
 // ── 종이의 빈 자리를 눌렀을 때 고를 조각(pickNear - PG-101 단 사이 틈을 누르면 옆 단으로 가던 것)
 { const P = (sec, pg, l, r, t, b) => ({ sec, pg, left: l, right: r, top: t, bottom: b });
   // 2단 같은 너비: 단 0 = 100~300 · 틈 300~320 · 단 1 = 320~520. 단 0 = a(0~100) b(100~200) · 단 1 = c(0~150) d(150~300)
