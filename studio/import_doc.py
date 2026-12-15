@@ -26,6 +26,7 @@ from pathlib import Path, PurePosixPath
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common import OUT  # noqa: E402
+from markup_esc import mark_edges, mark_esc, mark_join, mark_wrap  # noqa: E402 - 표기 막기 · 잇기(render.js 와 같은 규칙)
 from import_pptx import _allowed_roots, _inside, _rel  # noqa: E402 - 같은 경로 제한·상대 경로 표기
 
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
@@ -116,7 +117,9 @@ def _docx_styles(z):
 
 
 def _runs(p, imgs, rels, z):
-    """문단의 글(굵게 **…**)과 그림 경로."""
+    """문단의 글(굵게 **…**)과 그림 경로. 글은 먼저 막는다(mark_esc - 글 속 * == [[ {page} 가 표기로 읽히지 않게 · PG-183).
+    굵게의 앞뒤 빈칸은 전처럼 뗀다 - str.strip 이 아니라 mark_edges 로(strip 은 별 뒤 막음 글자 U+200A 도 떼어 `**a***` 처럼 깨진다).
+    조각 경계는 mark_join(표기 글자가 붙으면 U+200B) - 이웃한 굵은 조각(**a**\u200b**b**)은 하나로 합친다."""
     parts, pics = [], []
     for r in p.iter():
         if r.tag == W + "r":
@@ -125,12 +128,14 @@ def _runs(p, imgs, rels, z):
             t = "".join(x.text or "" if x.tag == W + "t" else "\t" if x.tag == W + "tab" else "\n" if x.tag in (W + "br", W + "cr") else ""
                         for x in r)
             if t:
-                parts.append(f"**{t.strip()}**" if on and t.strip() else t)
+                e = mark_esc(t)
+                core = mark_edges(e)[1]
+                parts.append(mark_wrap("**", core, "**") if on and core else e)
         elif r.tag == A + "blip":
             target = rels.get(r.get(R + "embed"))
             if target and target in z.namelist():
                 pics.append(imgs.put(z.read(target), PurePosixPath(target).suffix, "word"))
-    txt = re.sub(r"\*\*\*\*", "", "".join(parts))
+    txt = mark_join(parts).replace("**\u200b**", "")
     return txt.strip(), pics
 
 

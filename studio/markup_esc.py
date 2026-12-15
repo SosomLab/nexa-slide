@@ -23,3 +23,36 @@ def mark_unesc(t):
     """mark_esc 와 표기 생성(기울임 앞뒤 · 조각 경계의 U+200B)이 넣은 막음 글자를 뺀다 - 편집 상자 · 복사 글에 보이지 않게.
     별 뒤 U+200A 를 먼저 떼고 남은 U+200A · U+200B 를 모두 지운다(글에 원래 있던 두 글자도 같이 빠진다)."""
     return _ZW.sub("", str("" if t is None else t).replace("*\u200a", "*"))
+
+
+# ---------- 서식 → 표기 글 만들기(render.js Render.markJoin · markWrap · markItalic 과 같은 규칙 · PG-183) ----------
+_DELIM = re.compile(r"[*_~=\[\]^{}]")
+_ZWS = "\u200b"
+_EDGE = re.compile(r"^([^\S\u200a]*)(.*?)([^\S\u200a]*)$", re.S)  # 앞뒤 빈칸 - 별 뒤 막음 글자(U+200A)는 빈칸으로 떼지 않는다
+
+
+def mark_join(parts):
+    """조각들 잇기 - 앞 조각 끝과 뒷 조각 앞이 둘 다 표기 글자(* _ ~ = [ ] ^ { })면 사이에 폭 없는 빈칸(앞뒤 표기가 붙어 잘못 읽히지 않게)."""
+    out = ""
+    for s in parts:
+        if out and s and _DELIM.match(out[-1]) and _DELIM.match(s[0]):
+            out += _ZWS
+        out += s
+    return out
+
+
+def mark_wrap(a, inner, z):
+    """감싸기 a + 안 글 + z - 안 글이 닫는 표기의 첫 글자로 끝나면(`__a_` + `__` 등) 사이에 폭 없는 빈칸."""
+    return a + inner + (_ZWS if inner and z and inner[-1] == z[0] else "") + z
+
+
+def mark_italic(s):
+    """기울임 *…* - 막은 글 s 의 앞뒤 빈칸은 밖으로 · 표기 양쪽에 폭 없는 빈칸. 안 글이 비었거나 별이 있으면 None(적을 수 없다)."""
+    m = re.match(r"^(\s*)(.*?)(\s*)$", s, re.S)
+    return m.group(1) + _ZWS + "*" + m.group(2) + "*" + _ZWS + m.group(3) if m.group(2) and "*" not in m.group(2) else None
+
+
+def mark_edges(s):
+    """(앞 빈칸, 가운데, 뒤 빈칸) - 표기로 감쌀 가운데만 떼어 낸다. str.strip 과 달리 별 뒤 막음 글자(U+200A)는 가운데에 남긴다."""
+    m = _EDGE.match(s)
+    return m.group(1), m.group(2), m.group(3)

@@ -23,7 +23,7 @@ from pathlib import Path
 
 if str(Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-from markup_esc import mark_esc  # noqa: E402 - 표기 막기 규칙(common 을 들이지 않는다 - 서버가 쓴다)
+from markup_esc import mark_edges, mark_esc, mark_italic, mark_join, mark_wrap  # noqa: E402 - 표기 막기 규칙(common 을 들이지 않는다 - 서버가 쓴다)
 
 FORMAT_SHAPES = "Art::GVML ClipFormat"
 FORMAT_TABLE = "Art::Table ClipFormat"   # 표 하나만 복사했을 때 - a:graphic 아래 a:tbl(자리 없음)
@@ -470,6 +470,27 @@ def raw_text(t):
     return mark_esc(t or "")
 
 
+def _mark_run(t, ital, u, b, strike, color):
+    """글 조각 하나 → 슬라이드 글 표기(u 밑줄 · ital 기울임 · b 굵게 · strike 취소선 · color 글자색 | None) - 글은 먼저 막고(raw_text) 앞뒤 빈칸은 표기 밖에 둔다.
+    빈칸은 str.strip 이 아니라 mark_edges 로 뗀다 - strip 은 별 뒤 막음 글자(U+200A)도 떼어 `**a***` 처럼 표기가 깨졌다(PG-183).
+    기울임은 양쪽에 U+200B(앞뒤 글자가 낱말 글자 · 별이어도 읽히게) · 감싸기는 안 글이 닫는 표기 첫 글자로 끝나면 U+200B(render.js markItalic · markWrap 과 같다)."""
+    lead, core, trail = mark_edges(raw_text(t))
+    if not core:
+        return lead + trail
+    if u:
+        core = mark_wrap("__", core, "__")
+    if ital:
+        it = mark_italic(core)
+        core = it if it is not None else core
+    if b:
+        core = mark_wrap("**", core, "**")
+    if strike:
+        core = mark_wrap("~~", core, "~~")
+    if color:
+        core = mark_wrap(f"[[{color}|", core, "]]")
+    return lead + core + trail
+
+
 def _defrpr(txbody):
     """lstStyle 의 1수준 기본 글자 속성(크기 · 색 · 굵게) - run 에 없을 때 쓴다."""
     return txbody.find(f"{A}lstStyle/{A}lvl1pPr/{A}defRPr")
@@ -559,24 +580,14 @@ def _text(txbody, th, font_ref=None, face=False):
                 continue
             if not t:
                 continue
-            s = raw_text(t)
-            core = s.strip()
-            if core:
-                lead, trail = s[:len(s) - len(s.lstrip())], s[len(s.rstrip()):]
-                c = rcolor(rp)
-                if rattr(rp, "u") not in (None, "none"):
-                    core = f"__{core}__"
-                if rattr(rp, "i") in ("1", "true"):
-                    core = f"*{core}*"
-                if rattr(rp, "b") in ("1", "true") and not bold_all:
-                    core = f"**{core}**"
-                if rattr(rp, "strike") not in (None, "noStrike"):
-                    core = f"~~{core}~~"
-                if c and base_color and c != base_color:
-                    core = f"[[{c}|{core}]]"
-                s = lead + core + trail
-            out.append(s)
-        lines.append("".join(out))
+            ital, c = rattr(rp, "i") in ("1", "true"), rcolor(rp)
+            flags = (rattr(rp, "u") not in (None, "none"), rattr(rp, "b") in ("1", "true") and not bold_all,
+                     rattr(rp, "strike") not in (None, "noStrike"), c if c and base_color and c != base_color else None)
+            # 기울임 표기의 안 글에는 별을 둘 수 없다 - 별 글자만 기울임 없이 나눈다(NexaText.toMarkup 과 같은 규칙 · PG-183)
+            for piece in (re.split(r"(\*+)", t) if ital and "*" in t else [t]):
+                if piece:
+                    out.append(_mark_run(piece, ital and piece[0] != "*", *flags))
+        lines.append(mark_join(out))   # 조각 경계의 표기 글자가 붙어 잘못 읽히지 않게 U+200B(render.js markJoin)
     o = {"text": "\n".join(lines).rstrip("\n"), "size": round(size_h / 100 / 0.75, 1)}
     if face:
         def rface(rp):   # run → 이름 | ""(테마 참조 · 글꼴 없음 = 덱 글꼴). run 의 latin → ea → lstStyle 기본의 latin → ea 순서로 처음 있는 것
