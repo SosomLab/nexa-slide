@@ -1,5 +1,6 @@
 // 클립보드 P3 3차(feat/clip-gaps9) 단위 검사 - 화면 · 서버 없이 page.js · sheet.js 원문에서 함수를 떼어 node 로 확인.
 // ① PG-158(F14) 페이지 표 칸에 HTML 표 붙이기 - 칸 서식(글 서식 · 채움 · 세로 맞춤) 옮김 · 병합은 풀고 왼쪽 위에만 · 버린 것 알림 한 번 · html 없으면 글 격자(전과 같다)
+// ② PG-165(F21) 시트 골라 붙여넣기 - spCell 규칙 · 창 항목(pasteMore) · 이 화면 복사의 행/열 바꿈(병합 뒤집기 · 수식 → 값 · 알림) · 서식만 · 수식만 · 빈 칸 건너뛰기 · 실행 취소 한 번
 // node clip_gaps9_check.js
 const fs = require("fs"), path = require("path"), dir = path.join(__dirname, "..");
 let n = 0, bad = 0;
@@ -97,9 +98,73 @@ function fnOf(src, name) {  // "  function name(" 부터 짝이 맞는 닫는 �
   console.log(`  ① PG-158 칸 서식 붙이기: ${n - bad}/${n}`);
 })();
 
-module.exports = { ok, fnOf, srcOf, dir, done: () => [n, bad] };
-if (require.main === module) {
-  const more = [];
-  for (const f of more) require(path.join(__dirname, f));
-  console.log(`${n - bad}/${n} 통과`); process.exit(bad ? 1 : 0);
-}
+// ---------------------------------------------------------------- ② PG-165
+(function pg165() {
+  const n0 = n, bad0 = bad, src = srcOf("sheet.js");
+  const a = src.indexOf("  const colName = "), b = src.indexOf("\n", src.indexOf("  const inRange = "));
+  const lineOf = (name) => { const i = src.indexOf("  const " + name + " = "); return src.slice(i, src.indexOf("\n", i)); };
+  const code = `
+    ${src.slice(a, b)}
+    ${lineOf("cellObj")}
+    ${fnOf(src, "putCell")}
+    ${lineOf("merges")}
+    const clone = (o) => JSON.parse(JSON.stringify(o));
+    function eachCell(g, fn) { for (let r = g.r1; r <= g.r2; r++) for (let c = g.c1; c <= g.c2; c++) fn(r, c, key(r, c)); }
+    const shiftFormula = (f, dr, dc) => f + "@" + dr + "," + dc;  // 가짜 - 옮긴 거리만 적는다
+    const growSize = () => {}, toasts = [], toast = (m) => toasts.push(m), window = { NexaClip: null };
+    const sh = { id: "t01", cells: {} }, S = { clip: null, sel: { r1: 0, c1: 0, r2: 0, c2: 0 }, cur: null, anchor: null };
+    let undo = 0; const sheet = () => sh, mutate = (fn) => { undo++; return fn(); };
+    ${src.slice(src.indexOf("  const SP_MODES = "), src.indexOf("\n", src.indexOf("  const SP_MODES = ")))}
+    ${lineOf("clipOf")}
+    ${fnOf(src, "pasteMore")}
+    ${fnOf(src, "spCell")}
+    ${fnOf(src, "spLost")}
+    ${fnOf(src, "pasteClipAs")}
+    return { sh, S, spCell, pasteMore, pasteClipAs, toasts, undos: () => undo };`;
+  const mk = () => new Function(code)();
+  // spCell 순수 규칙
+  let A = mk();
+  const t = { v: 1, b: true, fill: "#FF0000", note: "메모" }, s = { f: "=A1", v: 9, i: true, color: "#00FF00", note: "원본 메모" }, fx = (f) => f + "!";
+  ok("② 서식만 = 원본 서식 + 자리 값 · 메모", JSON.stringify(A.spCell("fmt", t, s, fx)) === JSON.stringify({ i: true, color: "#00FF00", v: 1, note: "메모" }), A.spCell("fmt", t, s, fx));
+  ok("② 수식만 = 자리 서식 · 메모 + 원본 수식(옮김)", JSON.stringify(A.spCell("formula", t, s, fx)) === JSON.stringify({ b: true, fill: "#FF0000", note: "메모", v: 9, f: "=A1!" }), A.spCell("formula", t, s, fx));
+  ok("② 빈 칸 건너뛰기 = 빈 원본은 null", A.spCell("skip", t, { fill: "#000000" }, fx) === null && A.spCell("skip", t, {}, fx) === null && A.spCell("skip", t, { v: "" }, fx) === null);
+  ok("② 빈 칸 건너뛰기 = 값 있으면 원본(수식 옮김)", JSON.stringify(A.spCell("skip", t, s, fx)) === JSON.stringify({ ...s, f: "=A1!" }));
+  ok("② 행/열 바꿈 = 수식은 값으로", JSON.stringify(A.spCell("transpose", t, s, fx)) === JSON.stringify({ v: 9, i: true, color: "#00FF00", note: "원본 메모" }));
+  // 창 항목
+  A.S.clip = { tsv: "a\tb", cells: [[1, 2]], g: { r1: 0, c1: 0, r2: 0, c2: 1 }, ti: "t01", merges: [] };
+  const m1 = A.pasteMore({ plain: "a\tb\r\n", html: "" });
+  ok("② 이 화면 복사 = 넷 다 켬", m1.map((o) => o[0]).join() === "fmt,formula,transpose,skip" && m1.every((o) => !o[3]), m1);
+  A.S.clip.cut = true;
+  ok("② 잘라낸 것 = 끄고 까닭", A.pasteMore({ plain: "a\tb" }).every((o) => /잘라낸 것은/.test(o[3] || "")));
+  ok("② 밖의 HTML 표 = 넷", A.pasteMore({ plain: "x", html: "<table><tr><td>x</td></tr></table>" }).length === 4);
+  ok("② 표 없는 글 · 개체 = 없음", A.pasteMore({ plain: "x\ty", html: "" }).length === 0 && A.pasteMore({ plain: "x", html: "<table>", rec: {} }).length === 0);
+  // 이 화면 복사 붙이기 - 2×3 원본(B1 = 수식 · A2:B2 병합) → 행/열 바꿈
+  A = mk();
+  const clip = { tsv: "", cut: false, ti: "t01", g: { r1: 0, c1: 0, r2: 1, c2: 2 }, cells: [[{ v: 1, b: true }, { f: "=A1*2", v: 2 }, null], [{ v: "x" }, null, 3]], merges: [{ r1: 1, c1: 0, r2: 1, c2: 1 }] };
+  A.S.sel = { r1: 4, c1: 4, r2: 4, c2: 4 };
+  A.pasteClipAs("transpose", clip);
+  const C = A.sh.cells;
+  ok("③ 행/열 바꿈 - 자리", C.E5 && C.E5.v === 1 && C.E5.b === true && C.F5 === "x" && C.E6 === 2 && C.F7 === 3 && C.E7 === undefined, C);
+  ok("③ 행/열 바꿈 - 수식은 값 · 알림", !(C.E6 && C.E6.f) && A.toasts.some((m) => /수식 1개는 값으로/.test(m)), A.toasts);
+  ok("③ 행/열 바꿈 - 병합 뒤집힘(F5:F6)", JSON.stringify(A.sh.merges) === JSON.stringify(["F5:F6"]), A.sh.merges);
+  ok("③ 실행 취소 한 번", A.undos() === 1);
+  ok("③ 고른 범위 = 3행 × 2열", JSON.stringify(A.S.sel) === JSON.stringify({ r1: 4, c1: 4, r2: 6, c2: 5 }), A.S.sel);
+  // 서식만 · 수식만 · 빈 칸 건너뛰기
+  A = mk(); A.sh.cells = { A3: { v: 7, fill: "#123456" }, B3: "keep", C3: { v: 5, note: "n" } }; A.S.sel = { r1: 2, c1: 0, r2: 2, c2: 0 };
+  const c2 = { tsv: "", ti: "t01", g: { r1: 0, c1: 0, r2: 0, c2: 2 }, cells: [[{ v: 1, b: true }, null, { f: "=A1", v: 1, i: true }]], merges: [] };
+  A.pasteClipAs("fmt", c2);
+  ok("④ 서식만", JSON.stringify(A.sh.cells.A3) === JSON.stringify({ b: true, v: 7 }) && A.sh.cells.B3 === "keep" && JSON.stringify(A.sh.cells.C3) === JSON.stringify({ i: true, v: 5, note: "n" }), A.sh.cells);
+  A = mk(); A.sh.cells = { A3: { v: 7, fill: "#123456" }, B3: "keep" }; A.S.sel = { r1: 2, c1: 0, r2: 2, c2: 0 };
+  A.pasteClipAs("formula", c2);
+  ok("④ 수식만(수식 옮김 · 자리 서식)", JSON.stringify(A.sh.cells.A3) === JSON.stringify({ fill: "#123456", v: 1 }) && A.sh.cells.B3 === undefined && A.sh.cells.C3.f === "=A1@2,0" && !A.sh.cells.C3.i, A.sh.cells);
+  A = mk(); A.sh.cells = { A3: 7, B3: "keep" }; A.S.sel = { r1: 2, c1: 0, r2: 2, c2: 0 };
+  A.pasteClipAs("skip", c2);
+  ok("④ 빈 칸 건너뛰기", A.sh.cells.B3 === "keep" && A.sh.cells.A3.v === 1 && A.sh.cells.C3.f === "=A1@2,0", A.sh.cells);
+  // 수식만은 병합을 건드리지 않는다
+  A = mk(); A.sh.merges = ["A1:B1"]; A.S.sel = { r1: 0, c1: 0, r2: 0, c2: 0 };
+  A.pasteClipAs("formula", { ...clip, merges: [{ r1: 0, c1: 0, r2: 0, c2: 1 }] });
+  ok("④ 수식만 = 병합 그대로", JSON.stringify(A.sh.merges) === JSON.stringify(["A1:B1"]), A.sh.merges);
+  console.log(`  ② PG-165 시트 골라 붙여넣기: ${n - n0 - (bad - bad0)}/${n - n0}`);
+})();
+
+console.log(`${n - bad}/${n} 통과`); process.exit(bad ? 1 : 0);

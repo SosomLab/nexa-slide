@@ -830,7 +830,7 @@
     });
   }
   /** 골라 붙여넣기(Ctrl+Alt+V) - 시스템 클립보드를 읽어 있는 형식 가운데서 고르게 한다: 개체 · 표(편집 가능) / 그림 / 글.
-   *  a = { pasteAs(mode, data) - mode = default | face | picture | text · data = { png, file, html, plain, grid, table, tableFace, rec } · toast · face · off?({ table | picture | text | object: 끈 까닭 } - F9) }.
+   *  a = { pasteAs(mode, data) - mode = default | face | picture | text | (more 의 값) · data = { png, file, html, plain, grid, table, tableFace, rec } · toast · face · off?({ table | picture | text | object: 끈 까닭 } - F9) · more?(data) → 더할 항목(PG-165) }.
    *  face = 화면이 '원본 글꼴 유지'를 받는가(슬라이드만) - 밖에서 온 HTML 표에 글꼴 이름이 하나라도 있으면 항목 face 를 보이고 data.tableFace(htmlTable 의 { face: true } 결과)를 준다 */
   async function special(a) {
     const say = (m, ms) => { if (a.toast) a.toast(m, ms || 3500); };
@@ -844,6 +844,8 @@
     const pptOk = !d.rec && !!a.ppt && pptAsk({ html: d.html, plain: d.plain, png: d.png });
     if (pptOk) opts.push(["ppt", "개체로", "PowerPoint 도형 그대로 - 편집할 수 있는 요소로"]);
     if (!d.rec && d.grid) opts.push(["default", "표로", "편집할 수 있는 표(시트는 셀)로"]);
+    // 화면이 더하는 항목(a.more(d) → [[값, 이름, 설명, 끈 까닭?], …] - 시트의 서식만 · 수식만 · 행/열 바꿈 · 빈 칸 건너뛰기 · PG-165). 고르면 그 값이 화면의 pasteAs mode 로 간다
+    if (typeof a.more === "function") { let more = []; try { more = a.more(d) || []; } catch (e) { more = []; } for (const o of more) if (Array.isArray(o) && o[0] && o[1]) opts.push(o.slice(0, 4)); }
     if (a.face && !d.rec && d.table) {  // PowerPoint 의 '원본 서식 유지' - 표로와 같은 길이되 글꼴은 덱 글꼴 대신 복사한 곳의 글꼴 이름(face)
       const tf = htmlTable(d.html, { face: true });
       if (tf && tf.rows.some((r) => r.some((c) => c && c.ff))) { d.tableFace = tf; opts.push(["face", "원본 글꼴 유지", "서식 있는 표로 - 글꼴은 복사한 곳의 글꼴 이름 그대로"]); }

@@ -488,7 +488,7 @@
       if (e.altKey && !e.shiftKey && o.pasteAs && C() && C().special && !e.repeat && !drag && (editingOk || !blockedAt(e))) {
         e.preventDefault(); e.stopPropagation();
         const ctx = o.pasteCtx ? o.pasteCtx(e) || null : null;
-        C().special({ toast: o.toast, face: !!o.pasteFace, ppt: !!o.pastePpt, off: ctx && ctx.off, pasteAs: (mode, d) => (mode === "default" && d.rec ? pasteRec(d.rec) : o.pasteAs(mode, d, ctx)) });
+        C().special({ toast: o.toast, face: !!o.pasteFace, ppt: !!o.pastePpt, off: ctx && ctx.off, more: o.pasteMore ? (d) => o.pasteMore(d, ctx) : null, pasteAs: (mode, d) => (mode === "default" && d.rec ? pasteRec(d.rec) : o.pasteAs(mode, d, ctx)) });
       }
     }
     /** 메뉴의 복사 · 잘라내기 - 키 입력이 아니라 copy 이벤트가 없다. 되는 만큼 시스템 클립보드에 같은 형식으로 쓴다(권한이 없어도 이 화면 · 다른 화면 붙여넣기는 보관한 것으로 된다) */

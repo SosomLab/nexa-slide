@@ -1132,9 +1132,11 @@
       portable: (ids) => drawPortable(ids), pasteForeign: (list, n) => pastePortable(list, n),
       assets: (data) => drawAssets(data),  // 다른 작업 공간의 시트에서 복사한 그림 · 도형도 원본 그대로(F5 - 그림은 이 작업 공간으로 옮긴다)
       native: (cl, alive) => { if (window.NexaClip && NexaClip.nativeSend && cl && cl.portable) NexaClip.nativeSend({ base: BASE, deck: S.id, els: NexaClip.slideEls(cl.portable), marker: cl.id, alive }); },  // PowerPoint 형식 덧붙이기(슬라이드와 같은 공용 길 - nexa-clip.js)
-      // 골라 붙여넣기(Ctrl+Alt+V) - 그림 = 지금 칸에 그림 · 글 = 값만 · 표 = 셀(값 + 서식)
+      // 골라 붙여넣기(Ctrl+Alt+V) - 그림 = 지금 칸에 그림 · 글 = 값만 · 표 = 셀(값 + 서식) · 서식만 · 수식만 · 행/열 바꿈 · 빈 칸 건너뛰기(pasteMore - PG-165)
+      pasteMore: (d) => pasteMore(d),
       pasteAs: (mode, d) => {
         if (S.edit) endEdit(true);
+        if (SP_MODES.includes(mode)) return pasteSpecial(mode, d);  // 서식만 · 수식만 · 행/열 바꿈 · 빈 칸 건너뛰기(PG-165)
         if (mode === "picture") return d.file ? insertImages([d.file]) : null;
         if (mode === "text") return d.plain ? pasteText(d.plain) : null;
         const g = d.html ? parseHtmlTable(d.html) : null;
@@ -2149,6 +2151,103 @@
       if (clip && clip.cut) S.clip = null;
       S.sel = target; S.cur = { r: target.r1, c: target.c1 }; S.anchor = { ...S.cur };
     });
+  }
+
+  // ---------------------------------------------------------------- 골라 붙여넣기 - 서식만 · 수식만 · 행/열 바꿈 · 빈 칸 건너뛰기(PG-165 · F21 - Excel 의 '선택하여 붙여넣기')
+  // 원본 = 이 화면에서 복사한 범위(S.clip - 수식 · 서식 · 병합 그대로) 또는 밖에서 온 HTML 표(parseHtmlTable → pasteHtml 을 돌린 뒤 붙이기 전 칸과 섞는다).
+  // 잘라낸 것은 고를 수 없다(Excel 과 같다 - 항목을 끄고 까닭). 한 mutate(실행 취소 한 번)
+  const SP_MODES = ["fmt", "formula", "transpose", "skip"], SP_BODY = ["v", "f", "sp"];
+  /** 붙이려는 글이 이 화면에서 복사한 범위인가(pasteText 와 같은 판정) → S.clip | null */
+  const clipOf = (text) => (S.clip && text && text.replace(/\r\n?/g, "\n").replace(/\n$/, "") === S.clip.tsv.replace(/\r\n?/g, "\n") ? S.clip : null);
+  /** 골라 붙여넣기 창에 더할 항목 - [값, 이름, 설명, 끈 까닭?] (nexa-clip special 의 more) */
+  function pasteMore(d) {
+    const clip = clipOf(d.plain), tbl = !clip && !d.rec && /<table[\s>]/i.test(d.html || "");
+    if (!clip && !tbl) return [];
+    const no = clip && clip.cut ? "잘라낸 것은 골라 붙일 수 없습니다 - 복사(Ctrl+C)한 뒤 고르세요" : "";
+    return [
+      ["fmt", "서식만", "값은 그대로 두고 글자 · 색 · 채움 · 테두리 · 표시 형식 · 병합만", no],
+      ["formula", "수식만", "서식 없이 수식 · 값만(붙일 자리의 서식은 그대로)", no],
+      ["transpose", "행/열 바꿈", "행과 열을 바꿔서 - 수식은 값으로", no],
+      ["skip", "빈 칸 건너뛰기", "원본의 빈 칸은 붙일 자리의 값을 지우지 않습니다", no],
+    ];
+  }
+  /** 칸 하나의 결과(순수 - 단위 검사가 뗀다). t = 붙일 자리의 원래 칸 객체 · s = 원본 칸 객체(빈 칸 = {}) · fx(f) = 옮긴 자리로 고친 수식 → 새 칸 객체 | null(그대로 둔다).
+   *  서식만 = 원본의 서식(값 v · 수식 f · 넘침 sp · 메모 note 빼고 모두) + 자리의 값 · 메모 / 수식만 = 자리의 서식 · 메모 + 원본의 값 · 수식 /
+   *  빈 칸 건너뛰기 = 원본이 빈 칸(값 · 수식 없음)이면 null, 아니면 원본 그대로(보통 붙이기와 같다) / 행/열 바꿈 = 원본 그대로이되 수식은 계산된 값으로(보수적 - 참조를 뒤집어 옮기지 않는다) */
+  function spCell(mode, t, s, fx) {
+    const body = (o) => { const x = {}; for (const k of SP_BODY) if (o[k] !== undefined) x[k] = o[k]; return x; };
+    const look = (o) => { const x = {}; for (const k of Object.keys(o)) if (!SP_BODY.includes(k) && k !== "note") x[k] = o[k]; return x; };
+    const note = (o) => (o.note ? { note: o.note } : {});
+    const moved = (o) => { const x = body(o); delete x.sp; if (x.f) x.f = fx(x.f); return x; };
+    if (mode === "fmt") return { ...look(s), ...body(t), ...note(t) };
+    if (mode === "formula") return { ...look(t), ...note(t), ...moved(s) };
+    if (mode === "skip") { if ((s.v == null || s.v === "") && !s.f) return null; const x = { ...s }; if (x.f) x.f = fx(x.f); return x; }
+    if (mode === "transpose") { const x = { ...s }; delete x.f; delete x.sp; return x; }
+    return null;
+  }
+  /** 골라 붙여넣기의 네 항목 - 이 화면 복사면 pasteClipAs · 밖의 HTML 표면 pasteHtmlAs */
+  function pasteSpecial(mode, d) {
+    const clip = clipOf(d.plain);
+    if (clip) { if (clip.cut) { toast("잘라낸 것은 골라 붙일 수 없습니다 - 복사(Ctrl+C)한 뒤 고르세요", 4000); return null; } return pasteClipAs(mode, clip); }
+    const g = d.html ? parseHtmlTable(d.html) : null;
+    if (g && g.length && g[0].length) return pasteHtmlAs(mode, g);
+    toast("이 항목으로 붙일 표가 없습니다", 3000); return null;
+  }
+  /** 행/열 바꿈에서 값으로 바꾼 수식 - 매번 알린다 */
+  function spLost(n) { if (!n) return; const m = `행/열을 바꿔 붙이며 수식 ${n}개는 값으로 붙였습니다`; if (!(window.NexaClip && NexaClip.notice && NexaClip.notice("spT", m, false))) toast(m, 4000); }
+  /** 이 화면에서 복사한 범위를 골라 붙인다 - pasteText 의 이 화면 길과 같은 자리 · 채우기(값 하나면 고른 범위 전체) · 병합(행/열 바꿈이면 뒤집어서 · 수식만은 병합을 건드리지 않는다) */
+  function pasteClipAs(mode, clip) {
+    const sh = sheet(), src = clip.cells, h0 = src.length, w0 = Math.max(...src.map((r) => r.length)), tr = mode === "transpose";
+    const h = tr ? w0 : h0, w = tr ? h0 : w0, sel = S.sel, fill = h === 1 && w === 1 && (sel.r1 !== sel.r2 || sel.c1 !== sel.c2);
+    const target = fill ? { ...sel } : { r1: sel.r1, c1: sel.c1, r2: sel.r1 + h - 1, c2: sel.c1 + w - 1 };
+    let lost = 0;
+    mutate(() => {
+      eachCell(target, (r, c, k) => {
+        const i = (r - target.r1) % h, j = (c - target.c1) % w, si = tr ? j : i, sj = tr ? i : j, raw = (src[si] || [])[sj];
+        const s = raw == null ? {} : typeof raw === "object" ? clone(raw) : { v: raw };
+        if (tr && s.f) lost++;
+        const out = spCell(mode, { ...cellObj(sh, k) }, s, (f) => shiftFormula(f, r - (clip.g.r1 + si), c - (clip.g.c1 + sj)));
+        if (out) putCell(sh, k, out);
+      });
+      if (!fill && mode !== "formula" && clip.merges && clip.merges.length) {  // 복사한 범위의 병합(붙인 자리에 걸친 옛 병합은 지운다 - pasteText 와 같다)
+        const hit = (m) => !(m.r2 < target.r1 || m.r1 > target.r2 || m.c2 < target.c1 || m.c1 > target.c2);
+        const ms = clip.merges.map((m) => (tr ? { r1: m.c1, c1: m.r1, r2: m.c2, c2: m.r2 } : m));
+        const all = [...merges(sh).filter((m) => !hit(m)).map(rangeName), ...ms.map((m) => rangeName({ r1: target.r1 + m.r1, c1: target.c1 + m.c1, r2: target.r1 + m.r2, c2: target.c1 + m.c2 }))];
+        if (all.length) sh.merges = all; else delete sh.merges;
+      }
+      growSize(sh, target.r2, target.c2);
+      S.sel = target; S.cur = { r: target.r1, c: target.c1 }; S.anchor = { ...S.cur };
+    });
+    spLost(lost);
+  }
+  /** 밖에서 온 HTML 표를 골라 붙인다 - 행/열 바꿈은 격자를 뒤집어(병합도 · 열 너비 · 행 높이 · 수식(x:fmla)은 버린다) pasteHtml, 나머지는 pasteHtml 을 돌린 뒤 붙이기 전 칸과 섞는다(spCell).
+   *  수식만 = 서식 · 병합 · 열 너비 없이 · 붙이기 전 병합 그대로 / 서식만 = 수식(x:fmla) 없이 / 빈 칸 건너뛰기 = 원본의 빈 칸(합친 칸이 덮은 자리는 빼고)은 붙이기 전 그대로 */
+  function pasteHtmlAs(mode, g0) {
+    const sh = sheet(), at = { r: S.sel.r1, c: S.sel.c1 }, tr = mode === "transpose", h0 = g0.length, w0 = Math.max(...g0.map((r) => r.length));
+    let g, lost = 0;
+    if (tr) {
+      g = Array.from({ length: w0 }, (_, i) => Array.from({ length: h0 }, (_, j) => { const c = (g0[j] || [])[i] || { text: "", style: {} }; return c.span ? { ...c, span: [c.span[1], c.span[0]] } : c; }));
+      lost = g0.fx && Array.isArray(g0.fx.formulas) ? g0.fx.formulas.length : 0;
+    } else {
+      g = g0.map((r) => r.map((c) => (mode === "formula" ? { ...c, style: {}, span: null } : c)));
+      if (mode !== "fmt" && g0.fx) g.fx = g0.fx;
+      if (mode !== "formula") { if (g0.cols) g.cols = g0.cols; if (g0.rows) g.rows = g0.rows; }
+    }
+    if (g0.excel && mode !== "formula") g.excel = true;
+    const h = g.length, w = g[0].length, area = { r1: at.r, c1: at.c, r2: at.r + h - 1, c2: at.c + w - 1 }, before = new Map(), ms0 = sh.merges ? clone(sh.merges) : null;
+    eachCell(area, (r, c, k) => before.set(k, sh.cells[k] == null ? null : clone(sh.cells[k])));
+    const covered = new Set(); g.forEach((row, i) => row.forEach((c, j) => { if (c && c.span) for (let a = 0; a < c.span[0]; a++) for (let b = 0; b < c.span[1]; b++) if (a || b) covered.add((i + a) + ":" + (j + b)); }));
+    mutate(() => {
+      pasteHtml(g, null, at, true);
+      if (tr) return;
+      eachCell(area, (r, c, k) => {
+        const t = before.get(k), tO = t == null ? {} : typeof t === "object" ? t : { v: t }, i = r - at.r, j = c - at.c;
+        if (mode === "skip") { const s = (g[i] || [])[j]; if (s && s.text === "" && s.num == null && !covered.has(i + ":" + j)) { if (t == null) delete sh.cells[k]; else sh.cells[k] = t; } return; }
+        putCell(sh, k, spCell(mode, tO, { ...cellObj(sh, k) }, (f) => f));
+      });
+      if (mode === "formula") { if (ms0) sh.merges = ms0; else delete sh.merges; }
+    });
+    spLost(lost);
   }
 
   // ---------------------------------------------------------------- 탭
