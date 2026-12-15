@@ -1893,7 +1893,7 @@
   const msoFmt = (f) => `"${String(f).replace(/\\/g, "\\\\").replace(/"/g, "\\0022")}"`;
   /** info(선택) - 수식 칸 중 x:fmla 로 못 보낸 것(절대 참조 · 표 밖 왼쪽 · 위 참조)이 있으면 info.fxLost = true */
   function copyHtml(info) {
-    const sh = sheet(), g = S.sel, ms = merges(sh), skip = new Set(), out = ["<table style=\"border-collapse:collapse\">"];
+    const sh = sheet(), g = S.sel, ms = merges(sh), skip = new Set(), out = ["<table style=\"border-collapse:collapse\">"]; let fxLost = false;
     for (let c = g.c1; c <= g.c2; c++) { const w = colW(sh, c); out.push(`<col width="${w}" style="width:${+(w * 0.75).toFixed(2)}pt">`); }  // 열 너비(엑셀은 px 와 pt 를 같이 읽는다)
     for (let r = g.r1; r <= g.r2; r++) {
       const h = rowH(sh, r); out.push(`<tr height="${h}" style="height:${+(h * 0.75).toFixed(2)}pt">`);
@@ -1911,12 +1911,13 @@
         const num = typeof o.v === "number" && isFinite(o.v) ? ` x:num="${o.v}"` : "";  // 수식 칸도 계산값(v)을 숫자로
         // 수식 = x:fmla(표 왼쪽 위 기준 A1 - Excel 이 XML Spreadsheet 없이 HTML 을 읽을 때 수식째 · PG-136 E6)
         const xf = o.f && window.NexaClip && NexaClip.xlHtmlFormula ? NexaClip.xlHtmlFormula(o.f, r, c, r - g.r1, c - g.c1) : null;
-        if (o.f && !xf && info) info.fxLost = true;
+        if (o.f && !xf) { fxLost = true; if (info) info.fxLost = true; }
         out.push(`<td${span}${num}${xf ? ` x:fmla="${esc(xf)}"` : ""}${st ? ` style="${esc(st)}"` : ""}>${esc(String(display(o))).replace(/\n/g, "<br style=\"mso-data-placement:same-cell\">")}</td>`);
       }
       out.push("</tr>");
     }
     out.push("</table>");
+    if (!fxLost) out[0] = "<table data-nexa-fx=\"all\" style=\"border-collapse:collapse\">";  // 수식이 모두 x:fmla 로 실렸다(수식이 없어도) - 받는 쪽이 값으로 붙는다는 알림을 내지 않는다(PG-181)
     return `<html xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="utf-8"></head><body>${out.join("")}</body></html>`;
   }
   /** 고른 범위 → { xml: Excel XML Spreadsheet(NexaClip.xlsXml - 수식은 R1C1 로 · 칸 서식 · 병합 · 열 너비 · 행 높이), fontKeeps: 글자색이 그 형식으로 그대로 가는가 }.
@@ -1994,7 +1995,7 @@
     // 칸 안의 글이 모두 굵은가 - <b> · <strong> · style font-weight(bold · 600 이상)인 조상 아래(mso-bidi-font-weight 는 오른쪽에서 왼쪽 글자용이라 보지 않는다)
     const boldAt = (n, td) => { for (let x = n.parentNode; x && x !== td; x = x.parentNode) { if (/^(b|strong)$/i.test(x.nodeName)) return true; const m = /(?:^|;)\s*font-weight\s*:\s*([^;]+)/i.exec((x.getAttribute && x.getAttribute("style")) || ""); if (m) { const v = m[1].trim().toLowerCase(); return v === "bold" || +v >= 600; } } return false; };
     const innerBold = (td) => { const tw = td.ownerDocument.createTreeWalker(td, 4); let n, any = false; while ((n = tw.nextNode())) { if (!n.nodeValue.trim()) continue; if (!boldAt(n, td)) return false; any = true; } return any; };
-    const lay = NexaTable.layout(tb), grid = Array.from({ length: lay.rows }, () => []);  // 칸 자리 = 공용(nexa-table.js)
+    const lay = NexaTable.layout(tb), grid = Array.from({ length: lay.rows }, () => []), fmlas = [];  // 칸 자리 = 공용(nexa-table.js) · fmlas = 칸의 x:fmla [행, 열, 수식]
     // 칸의 글 - 줄바꿈은 <br>(칸 안 Alt+Enter) 과 문단 경계에서만. HTML 원문의 줄바꿈 · 들여쓰기는 빈칸 하나다(엑셀은 긴 글과 <br> 뒤를 원문에서 줄을 나눠 들여 적는다 -
     // 그대로 읽으면 Enter 를 친 것처럼 줄이 갈리고 둘째 줄부터 앞에 빈칸이 붙는다). 줄 앞뒤의 빈칸은 떼고, 띄어쓰기를 지키는 &nbsp;(mso-spacerun)는 남긴다
     const cellText = (td) => {
@@ -2015,10 +2016,11 @@
     for (const { td, r, c, rs, cs } of lay.cells) {
       for (let i = 0; i < rs; i++) for (let j = 0; j < cs; j++) if (i || j) grid[r + i][c + j] = { text: "", style: {} };
       const text = cellText(td).replace(/\u00a0/g, " ").replace(/\n$/, "");
-      const st = styleOf2(td), xn = td.getAttribute("x:num");
+      const st = styleOf2(td), xn = td.getAttribute("x:num"), xf = td.getAttribute("x:fmla");
       if (!st.b && innerBold(td)) st.b = true;  // Word 는 굵게를 칸이 아니라 안쪽 <b> 에 싣는다(Excel 은 칸 style)
       const num = xn != null && xn.trim() !== "" && isFinite(+xn) ? +xn : null;  // 엑셀이 준 숫자 원값(표시 글 1,234 · 12% · 날짜 대신)
       grid[r][c] = { text: text.trim() === "" ? "" : text, style: st, span: rs > 1 || cs > 1 ? [rs, cs] : null, ...(num != null && !st._text ? { num } : {}), ...(st._text ? { asText: true } : {}) };
+      if (xf && xf.trim()) fmlas.push([r, c, xf.trim()]);
       delete st._text;
     }
     const w = Math.max(...grid.map((x) => x.length)), out = grid.map((row) => Array.from({ length: w }, (_, j) => row[j] || { text: "", style: {} }));
@@ -2033,11 +2035,22 @@
     out.excel = /urn:schemas-microsoft-com:office:excel|x:num|mso-number-format|content="?Excel/i.test(html);
     if (cols.some(Boolean)) out.cols = cols.slice(0, w);
     if (rows.some(Boolean)) out.rows = rows;
+    // 이 앱 시트가 복사한 HTML 의 x:fmla(표 왼쪽 위 = A1 기준 - copyHtml)를 수식으로(PG-181) - 같은 기기의 원본(Excel 형식 · 서버)이 없을 때 pasteHtml 이 쓴다.
+    // out.fx = { formulas: [[행, 열, R1C1]](Excel 수식 받기와 같은 꼴) · lost: 되살리지 못한 x:fmla 수(절대 참조 · 이 엔진이 모르는 함수) } · out.fxAll = 보낸 쪽이 수식을 모두 x:fmla 로 실었다(data-nexa-fx="all").
+    // Excel 이 준 HTML 의 x:fmla 는 받지 않는다(기준 자리가 같은 꼴인지 실물로 확인하지 못했다 - 전처럼 값 · 서버 PC 면 Excel 형식에서 수식)
+    const ownHtml = /data-nexa-clip=/.test(html) && !/content=["']?Excel\.Sheet/i.test(html) && !(window.NexaClip && NexaClip.appOf && NexaClip.appOf(html) === "excel");
+    if (ownHtml && fmlas.length && window.NexaClip && NexaClip.xlHtmlBack) {
+      const fns = window.NexaCalc && Array.isArray(NexaCalc.FUNCS) ? NexaCalc.FUNCS : null, formulas = []; let lost = 0;
+      for (const [r, c, xf] of fmlas) { const rc = NexaClip.xlHtmlBack(xf, r, c, fns); if (rc) formulas.push([r, c, rc]); else lost++; }
+      out.fx = { formulas, lost };
+    }
+    if (ownHtml && /data-nexa-fx="all"/.test(html)) out.fxAll = true;
     return out;
   }
   /** HTML 표 붙여넣기 - 값은 입력처럼(숫자·날짜 알아봄), 서식은 칸에 · 병합은 병합으로. fx = 엑셀 수식({formulas: [[행, 열, R1C1]]} - NexaClip.xlFormulas) · at0 = 붙일 자리(기다리는 사이 선택이 바뀌어도) */
   function pasteHtml(grid, fx, at0, quiet) {  // quiet - 부르는 쪽이 이미 mutate 안이다(여러 표를 실행 취소 한 번에 - 다른 화면에서 온 표)
     const sh = sheet(), at = at0 || { r: S.sel.r1, c: S.sel.c1 }, h = grid.length, w = grid[0].length, target = { r1: at.r, c1: at.c, r2: at.r + h - 1, c2: at.c + w - 1 };
+    if (!(fx && Array.isArray(fx.formulas) && fx.formulas.length) && grid.fx && grid.fx.formulas.length) fx = { formulas: grid.fx.formulas };  // 같은 기기의 원본(서버 Excel 형식)이 없으면 HTML 의 x:fmla 로(PG-181) - 같은 R1C1 길
     // 엑셀이 글로 가진 칸(XML Spreadsheet 의 ss:Type="String") - 글이 같을 때만 글로 넣는다('2026-03-27' · '1' 이 날짜 · 숫자로 바뀌지 않게)
     const xlText = new Map(); if (fx && Array.isArray(fx.texts)) for (const [tr, tc, t] of fx.texts) if (typeof t === "string") xlText.set(tr + "," + tc, t.replace(/\r\n?/g, "\n"));
     (quiet ? (fn) => fn() : mutate)(() => {
@@ -2657,7 +2670,8 @@
     if (grid && grid.length && grid[0].length) {  // 엑셀·웹 표 - 값 + 서식
       if (grid.excel && (/content=["']?Excel\.Sheet/i.test(html) || /data-nexa-clip=/.test(html)) && window.NexaClip && NexaClip.xlFormulas) {  // 엑셀 - 수식은 서버가 이 PC 클립보드(XML Spreadsheet)에서(서버 PC 에서만 · 안 되면 값만)
         const at = { r: S.sel.r1, c: S.sel.c1 };
-        NexaClip.xlFormulas({ base: BASE, deck: S.id, plain: t }).then((fx) => pasteHtml(grid, fx, at), () => pasteHtml(grid, null, at));
+        const quiet = !!grid.fxAll && !(grid.fx && grid.fx.lost);  // 이 앱이 수식을 모두 x:fmla 로 실었고 모두 되살릴 수 있다(PG-181) - 서버가 없어도 값으로 붙지 않는다
+        NexaClip.xlFormulas({ base: BASE, deck: S.id, plain: t, quiet }).then((fx) => pasteHtml(grid, fx, at), () => pasteHtml(grid, null, at));
         return;
       }
       // Word · 웹의 표 + 표 밖 문단(PG-179 - 전에는 첫 표만 들어가고 문단은 알림 없이 사라졌다) - 슬라이드 F2 와 같은 공용 조각(NexaClip.htmlParts)으로 위에서 아래로.
