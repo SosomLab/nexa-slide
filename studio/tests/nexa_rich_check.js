@@ -99,6 +99,11 @@ t("왕복: 다른 서버면 그림 절대 주소", other && other.blocks[5].src 
 const flatBack = R.fromHtml(html, { flat: true });
 t("왕복 flat: 표 · 그림 블록 풀기", flatBack && flatBack.blocks.every((x) => x.type === "p") && flatBack.blocks.some((x) => x.runs.some((r) => r.img)), flatBack && strip(flatBack.blocks));
 t("글: 문단 줄 · 표 탭", R.toPlain(doc) === "제목\n굵은 색 링크\n가\n나\n머리\na\tb", R.toPlain(doc));
+{ // PG-170(F27) 본문 범위 글의 표 = 칸 범위 복사와 같은 TSV(opt.tsv) - 칸 안 문단 = 줄바꿈 · 탭 · 줄바꿈 · 따옴표 칸은 따옴표로 감쌈 · 글이 아닌 블록은 뺌 · opt 없음 = 전과 같다
+  const tb = [{ type: "table", rows: [{ cells: [{ blocks: [{ type: "p", runs: [{ t: "가" }] }, { type: "p", runs: [{ t: "나" }] }] }, { blocks: [{ type: "p", runs: [{ t: "말 \"인용\"" }] }] }] }, { cells: [{ blocks: [{ type: "p", runs: [{ t: "a\tb" }] }, { type: "image", src: "x.png" }] }, { blocks: [{ type: "p", runs: [{ t: "보통" }] }] }] }] }];
+  t("PG-170 toPlain tsv - 칸 범위 TSV 와 같은 꼴", R.toPlain(tb, { tsv: true }) === "\"가\n나\"\t\"말 \"\"인용\"\"\"\n\"a\tb\"\t보통", R.toPlain(tb, { tsv: true }));
+  t("PG-170 toPlain - opt 없으면 전과 같다(빈칸)", R.toPlain(tb) === "가 나\t말 \"인용\"\na b \t보통", R.toPlain(tb));
+}
 
 // 9. 해석기 - 조건부 주석 · 숨김 · 스크립트 · 엔티티
 const k = R.fromHtml(`<p>A&amp;B&nbsp;&#xAC00;<!--[if gte vml 1]><v:shape>숨김</v:shape><![endif]--><span style="display:none">숨김</span><script>x()</script><![if !supportLineBreakNewLine]><br><![endif]></p>`);

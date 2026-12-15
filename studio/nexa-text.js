@@ -394,6 +394,8 @@
   //   opts: get() → blocks · set(blocks, why) 저장(why = "type" | "delete" | "enter" | "format" | "paste" | "ime" - 실행 취소 묶음용)
   //         newId() · nextStyle(block) → 문단 끝에서 Enter 뒤의 스타일(없으면 물려받음) · renderBlock(block) → 글이 아닌 블록의 요소
   //         decorate(el, block) 문단 요소 꾸미기(스타일·정렬) · color(c) · font(f) 토큰 → CSS 값 · onSelect(state) · undo() · redo()
+  //         pasteHtml(html, plain) → 붙일 블록 [{ type: "p", runs }] | null(선택 - 붙여넣기(Ctrl+V)의 text/html 을 화면이 블록으로 바꾼다 · null = 전처럼 text/plain 글.
+  //           슬라이드 글 편집만 준다(PG-182 - 슬라이드 글 표기로 옮길 수 있는 서식만) · 페이지는 제 paste 듣개(richPaste)가 먼저 받는다)
   function mount(host, opts) {
     const doc = host.ownerDocument, win = doc.defaultView;
     host.contentEditable = "true"; host.spellcheck = false; host.classList.add("nt-host");
@@ -541,8 +543,14 @@
         return splitAt(bs, pos, opts.newId(), atEnd && opts.nextStyle ? opts.nextStyle(b) : undefined);
       }, "enter");
     }
-    function paste(dt) {
-      const plain = dt ? dt.getData("text/plain") : ""; if (!plain) return;
+    function paste(dt, rich) {
+      const plain = dt ? dt.getData("text/plain") : "";
+      if (rich && opts.pasteHtml && dt) {  // 서식 있는 붙여넣기(화면이 opts.pasteHtml 을 줄 때만 - PG-182) - 못 바꾸면(null) 아래 글 붙여넣기
+        let html = "", list = null; try { html = dt.getData("text/html") || ""; } catch (x) { html = ""; }
+        if (html) { try { list = opts.pasteHtml(html, plain); } catch (x) { list = null; } }
+        if (list && list.length) { replaceSel((bs, pos) => insertBlocks(bs, pos, list, opts.newId), "paste"); return; }
+      }
+      if (!plain) return;
       replaceSel((bs, pos) => insertParas(bs, pos, plainToParagraphs(plain, usePending(pos) || marksInRange(bs, pos, pos)), opts.newId), "paste");
     }
     /** 서식 켜고 끄기 - 선택이 비었으면 다음 입력에 쓸 서식으로 켜 둔다 */
@@ -591,7 +599,7 @@
       if (t === "insertText" || t === "insertReplacementText") typeText(e.data != null ? e.data : (e.dataTransfer ? e.dataTransfer.getData("text/plain") : ""));
       else if (t === "insertParagraph") enter();
       else if (t === "insertLineBreak") typeText("\n");
-      else if (t === "insertFromPaste" || t === "insertFromDrop" || t === "insertFromYank") paste(e.dataTransfer);
+      else if (t === "insertFromPaste" || t === "insertFromDrop" || t === "insertFromYank") paste(e.dataTransfer, t === "insertFromPaste");  // 서식 있는 붙여넣기는 붙여넣기만(끌어 놓기 · yank 는 전처럼 글)
       else if (t.startsWith("delete")) del(/Forward/.test(t), e);
       else if (FMT[t]) toggle(FMT[t]);
       else if (t === "historyUndo") { if (opts.undo) opts.undo(); }
@@ -657,7 +665,7 @@
     return {
       render, selection, select, state, toggle, setMark: setMarkSel, blockAttrs, typeText, enter, syncBlock,
       /** 지금 자리(고른 것은 지우고)에 글을 붙인다 - 줄마다 문단(붙여넣기와 같은 길 · 골라 붙여넣기의 '글로') */
-      pasteText(s) { if (s) paste({ getData: () => String(s) }); },
+      pasteText(s) { if (s) paste({ getData: (k) => (k === "text/plain" ? String(s) : "") }); },  // 글만(text/html 은 빈 글 - 골라 붙여넣기의 '글로')
       /** 지금 자리(또는 range - 붙여넣기를 시작할 때 잡아 둔 선택)에 블록들을 넣는다(서식 있는 붙여넣기 · insertBlocks) */
       insertBlocks(list, range, closed) { if (list && list.length) replaceSel((bs, pos) => insertBlocks(bs, pos, list, opts.newId, closed), "paste", range); },
       /** 지금 자리(고른 것은 지우고)에 글자처럼 놓인 그림을 넣는다 - img = {src, w, h?, alt?}. 넣은 뒤 그 그림을 고른다 */

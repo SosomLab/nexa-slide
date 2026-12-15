@@ -282,6 +282,18 @@ function gaps5() {
     const PD = "data:image/png;base64,AAAA", SV = "data:image/svg+xml;base64,AAAA";
     const mp = await C.clipPics({ api, deck: "d1", plain: "가나다라", urls: ["file:///C:/a.png", PD, PD, SV, "https://e.com/x.png"] });
     const mq = await C.clipPics({ api, deck: "d1", plain: "가나다라", urls: [PD] }), nq = calls.length;
+    // PG-163 webPics - 웹 http(s) 그림: 브라우저가 받아 올리기 · 이 작업 공간 자산 = 경로 그대로 · 그림 아님 · 받기 실패 · 시간 넘김 = failed(주소 그대로 둘 것)
+    {
+      const ups2 = [], seen = [];
+      global.fetch = (u) => { seen.push(u); if (/cors/.test(u)) return Promise.reject(new Error("CORS")); if (/slow/.test(u)) return new Promise(() => {}); return Promise.resolve({ blob: async () => new Blob([Buffer.from("x")], { type: /page/.test(u) ? "text/html" : "image/png" }) }); };
+      global.NexaImage = { upload: async (a2, f) => { ups2.push(f.name); return { ok: true, src: "assets/images/web-" + ups2.length + ".png", nw: 1, nh: 1 }; } };
+      const W = await C.webPics({ api, here: "http://h:1/w/ws1-abc/", wait: 30, urls: ["https://e.com/a/pic.png?x=1", "https://e.com/a/pic.png?x=1", "http://h:1/w/ws1-abc/assets/images/own.png", "https://cors.e.com/b.png", "https://e.com/page.html", "https://slow.e.com/c.png", "data:image/png;base64,AAAA", "file:///C:/x.png"] });
+      t("PG-163 webPics - 받은 것 = 올린 경로(같은 것 한 번 · 이름 = 주소 끝) · 이 작업 공간 = 경로 그대로 · CORS · 그림 아님 · 시간 넘김 = failed · data: · file: 은 보지 않음",
+        W.map["https://e.com/a/pic.png?x=1"] === "assets/images/web-1.png" && W.map["http://h:1/w/ws1-abc/assets/images/own.png"] === "assets/images/own.png" && ups2.length === 1 && ups2[0] === "pic.png"
+        && JSON.stringify(W.failed.slice().sort()) === JSON.stringify(["https://cors.e.com/b.png", "https://e.com/page.html", "https://slow.e.com/c.png"]) && !seen.some((u) => /^(data|file):/.test(u)), [W, ups2, seen]);
+      const W2 = await C.webPics({ api: null, here: "http://h:1/w/ws1-abc/", urls: ["https://e.com/z.png"] }), W3 = await C.webPics({ api, urls: [] });
+      t("PG-163 webPics - api 없음 = failed · 빈 목록 = 빈 결과", W2.failed.length === 1 && !Object.keys(W2.map).length && !W3.failed.length && !Object.keys(W3.map).length, [W2, W3]);
+    }
     global.fetch = keepFetch; delete global.NexaImage;
     t("F18 clipPics - file: = /api/clip-file 한 번 · data:png = 올리기 한 번(같은 것 한 번) · svg · https = 없음 · data: 만이면 clip-file 묻지 않음",
       calls.length === 1 && calls[0].url === "/api/clip-file" && JSON.stringify(calls[0].body.urls) === JSON.stringify(["file:///C:/a.png"]) && JSON.stringify(mp) === JSON.stringify({ "file:///C:/a.png": "assets/images/w-1.png", [PD]: "assets/images/up-1.png" })
@@ -296,6 +308,17 @@ function gaps5() {
     const plainHtml = '<p><span style="font-style:italic">기울임</span> 보통</p>', fr2 = global.NexaRich.fromHtml(plainHtml, {});
     t("PG-175 받는 쪽 - 밖의 HTML 의 font-style:italic 도 읽음(nexa-rich)", fr2.blocks.flatMap((b) => b.runs || []).some((q) => q.t === "기울임" && q.i), fr2.blocks);
     t("PG-175 slideCopy - 글이 없으면 null", C.slideCopy([{ type: "p", runs: [{ t: "\u200b" }] }]) === null && C.slideCopy(null) === null);
+    // PG-182: 슬라이드 글 편집 중 붙여넣기 - studio.js richEdit 의 pasteHtml 과 같은 길(htmlSlideText → 줄마다 Render.runs → NexaText.fromPairs · 막음 글자 빼기)
+    {
+      require("../nexa-text.js"); const RJ = require("../render.js"), RN = (global.Render || RJ).runs, NT = global.NexaText;
+      const hook = (html) => { const st = C.htmlSlideText(html); if (!st || !st.rich) return null; const zw = (s) => String(s).replace(/\* /g, "*").replace(/[ ​]/g, "");
+        const l = st.text.split("\n").map((ln) => ({ type: "p", runs: NT.fromPairs(RN(ln)).map((q) => ({ ...q, t: zw(q.t), ...(st.bold ? { b: true } : {}), ...(st.color && !q.c ? { c: st.color } : {}) })).filter((q) => q.t) })); return l.some((b) => b.runs.length) ? l : null; };
+      const got = hook(r.html), gr = got ? got.flatMap((b) => b.runs) : [], g = (x) => gr.find((q) => q.t === x) || {};
+      t("PG-182 슬라이드 복사 HTML → 편집 중 붙여넣기 블록 - 줄 = 문단 · 기울임 · 굵게 · 막음 글자 없음 · 별 글자 그대로", !!got && got.length === 2 && g("기울임").i === true && g("굵게").b === true && gr.every((q) => !/[ ​]/.test(q.t)) && gr.some((q) => q.t.includes("a*b")), got);
+      t("PG-182 서식 없는 HTML · 표만 · Excel = null(전처럼 글)", hook("<p>그냥 글</p>") === null && hook("<table><tr><td>a</td><td>b</td></tr></table>") === null && hook('<html><head><meta name=ProgId content=Excel.Sheet></head><body><p><b>굵게</b></p></body></html>') === null, [hook("<p>그냥 글</p>")]);
+      const red = hook('<p><span style="color:#FF0000">전부 빨강</span></p>');
+      t("PG-182 글 전체가 한 색(요소 수준 color) = run 색으로", !!red && red[0].runs[0].c === "#FF0000", red);
+    }
   });
 }
 var FACE_XL, FAKE_DP;  // var(초기값 없음) - 위 블록에서 먼저 채운다
@@ -529,6 +552,15 @@ function part2() {
   a.select(["e09"]); const x1 = A.fire("cut", ev("cut"));
   t("잘라내기 - 지우고 글을 올림", x1._m["text/plain"] === "글 e09" && logA.some((x) => x[0] === "remove"), x1._m);
   t("메뉴 - hasClip · paste()", a.hasClip() && Array.isArray(a.paste()));
+  { // PG-178 메뉴가 시스템 클립보드를 직접 읽은 얇은 객체(pasteFrom) - 개체 복사면 Ctrl+V 와 같은 pasteRec · 아니면 null(화면 붙여넣기로)
+    const c9 = A.fire("copy", ev("copy")), r9 = NexaClip.get(), nB = logB.length;
+    const g1 = b.pasteFrom({ getData: (k) => c9._m[k] || "" });
+    t("PG-178 pasteFrom - 표식 있는 HTML = 다른 화면 개체로(pasteForeign)", Array.isArray(g1) && logB.length === nB + 1 && logB[logB.length - 1][0] === "foreign", logB.slice(nB));
+    const g2 = b.pasteFrom({ getData: (k) => (k === "text/html" ? "<p>다듬어진 HTML(표식 빠짐)</p>" : k === "text/plain" ? r9.plain : "") });
+    t("PG-178 pasteFrom - 표식이 빠진 HTML 이라도 글이 같으면 개체(loose)", Array.isArray(g2) && logB[logB.length - 1][0] === "foreign", logB.slice(nB));
+    t("PG-178 pasteFrom - 밖에서 복사한 것 = null", b.pasteFrom({ getData: (k) => (k === "text/plain" ? "그냥 글" : k === "text/html" ? "<p>그냥 글</p>" : "") }) === null);
+    t("PG-178 pasteFrom - 빈 것 = null", b.pasteFrom({ getData: () => "" }) === null && b.pasteFrom(null) === null);
+  }
   // 개체 안의 일부만 복사(슬라이드 표의 고른 칸 - o.part) · 그 일부를 받는 붙여넣기(o.pastePart)
   {
     const D = fakeDoc(), logD = []; let partOn = true, take = false, blocked = false;

@@ -588,6 +588,22 @@
     }
     return map;
   }
+  /** 웹 HTML 의 http(s) 그림 → 이 작업 공간에 받아 올리기(PG-163 · F19) - 브라우저가 받는다(fetchPic · CORS 가 막거나 그림이 아니면 못 받음). 서버가 주소를 대신 받지 않는다(SSRF).
+   *  a = { api, urls, here(작업 공간 뿌리 절대 주소 - baseUrl), wait?(하나당 ms · 기본 6000) } → Promise<{ map: { [주소]: 작업 공간 경로 }, failed: [못 받은 주소] }>.
+   *  이 작업 공간 자산 주소(picPlan src)는 경로 그대로 · 같은 주소는 한 번 · 30개까지(넘는 것은 failed) */
+  async function webPics(a) {
+    const urls = [...new Set(((a && a.urls) || []).map(String).filter((u) => /^https?:\/\//i.test(u) || u.startsWith("//")))], map = {}, failed = [], wait = a && a.wait > 0 ? a.wait : 6000;
+    await Promise.all(urls.map(async (u, k) => {
+      const plan = picPlan(u, "", a && a.here);
+      if (plan && plan.src) { map[u] = plan.src; return; }
+      if (!plan || !plan.url || k >= 30 || !a.api) { failed.push(u); return; }
+      try {
+        const up = await Promise.race([fetchPic(plan.url, picName(u), a.api, { image: true }), new Promise((res) => root.setTimeout(() => res(null), wait))]);
+        if (up && up.src) map[u] = up.src; else failed.push(u);
+      } catch (e) { failed.push(u); }
+    }));
+    return { map, failed };
+  }
   /** 이 편집기(페이지)가 복사한 그림 주소 → 이 작업 공간(here = 절대 주소 · 예: http://host/w/ws1)에서 쓸 길(F4) - 순수 함수.
    *  { src } = 이 작업 공간 자산 경로 그대로 · { url } = 받아서 올려야 함(다른 작업 공간 · 다른 서버 · data:) · null = 쓸 수 없음(file: 등).
    *  from = 복사한 쪽의 data-nexa-base(없으면 같은 곳으로 본다) */
@@ -1067,7 +1083,7 @@
     const out = String(f).split(/("(?:[^"]|"")*"|'(?:[^']|'')*')/).map((s, k) => (k % 2 ? s : conv(s))).join("");
     return bad ? null : out;
   }
-  /** Excel 에서 복사한 범위의 수식을 서버에서 받는다 - a = { base, deck, plain } → Promise<{formulas: [[행, 열, R1C1]], rows, cols} | null>(서버 PC 에서 편집하고 글이 4글자 이상일 때만 · 1.5초 넘으면 null) */
+  /** Excel 에서 복사한 범위의 수식을 서버에서 받는다 - a = { base, deck, plain, quiet?(값으로 붙는다는 알림을 내지 않음 - PG-181) } → Promise<{formulas: [[행, 열, R1C1]], rows, cols} | null>(서버 PC 에서 편집하고 글이 4글자 이상일 때만 · 1.5초 넘으면 null) */
   //   상태는 XL(PowerPoint 의 PPT.pOff 와 따로 - F11) · 다른 기기(nomatch · platform)로 보이면 까닭을 한 번 · 시간을 넘기면 그때마다 짧게 알린다(onNotice). 글이 4글자 미만이면 묻지도 알리지도 않는다(수식이 있는지 알 수 없다)
   async function xlFormulas(a) {
     if (XL.off || !nativeOn() || !root.crypto || !root.crypto.subtle || !a || !a.deck) return null;
@@ -1081,13 +1097,13 @@
         if (j && j.ok) { XL.ok = true; XL.miss = 0; }
         else if (j) {
           if (j.off || (j.reason === "nomatch" && !XL.ok && ++XL.miss >= 3)) XL.off = true;  // 세 번 내리 nomatch 면 다른 기기로 본다(PowerPoint 붙여넣기와 같은 규칙 · 따로 센다)
-          if (!XL.ok && (j.reason === "nomatch" || j.reason === "platform")) notice("xl", NOTE.xl);
+          if (!XL.ok && !a.quiet && (j.reason === "nomatch" || j.reason === "platform")) notice("xl", NOTE.xl);  // quiet = HTML 의 x:fmla 로 수식을 모두 되살릴 수 있다(PG-181 - 값으로 붙지 않으니 알리지 않는다)
         }
         return j && j.ok && Array.isArray(j.formulas) ? j : null;
       } catch (err) { return null; }
     })();
     const got = await Promise.race([work, new Promise((res) => setTimeout(() => res(SLOW), a.wait || 1500))]);
-    if (got === SLOW) { notice("xlSlow", NOTE.xlSlow, false); return null; }
+    if (got === SLOW) { if (!a.quiet) notice("xlSlow", NOTE.xlSlow, false); return null; }
     return got;
   }
   const colN = (s) => { let n = 0; for (const ch of s.toUpperCase()) n = n * 26 + (ch.charCodeAt(0) - 64); return n - 1; };
@@ -1161,6 +1177,20 @@
     if (!rc || /[RC]\d/.test(rc.replace(/"(?:[^"]|"")*"|'(?:[^']|'')*'/g, ""))) return null;
     return r1c1ToA1(rc, i, j);
   }
+  /** 시트 HTML 의 x:fmla(표 왼쪽 위 = A1 기준 A1 · i, j = 표 안 자리 - xlHtmlFormula 가 싣는 꼴) → R1C1 | null - xlHtmlFormula 의 반대(PG-181).
+   *  받는 쪽은 이 R1C1 을 붙인 자리에서 r1c1ToA1 로 푼다(Excel 수식 받기 fx.formulas 와 같은 꼴). 절대 참조($)가 있거나 읽지 못하면 null(값으로 둔다).
+   *  fns(선택) = 이 시트 엔진이 아는 함수 이름 목록 - 모르는 함수가 끼면 null(_xlfn. 접두사는 떼고 본다) */
+  function xlHtmlBack(xf, i, j, fns) {
+    const f = String(xf == null ? "" : xf).trim(); if (f[0] !== "=" || f.length < 2) return null;
+    const bare = f.replace(/"(?:[^"]|"")*"|'(?:[^']|'')*'/g, "");
+    if (Array.isArray(fns)) {
+      const known = new Set(fns.map((x) => String(x).toUpperCase()));
+      if ((bare.match(/[A-Za-z_][\w.]*(?=\s*\()/g) || []).some((n) => !known.has(n.toUpperCase().replace(/^(?:_XL(?:FN|WS)\.)+/, "")))) return null;
+    }
+    const rc = a1ToR1C1(f, i, j);
+    if (!rc || /[RC]\d/.test(rc.replace(/"(?:[^"]|"")*"|'(?:[^']|'')*'/g, ""))) return null;
+    return rc;
+  }
   /** 셀 복사에 Excel 형식(XML Spreadsheet)을 덧붙여 달라고 서버에 - a = { base, deck, marker, xml, excel?, alive?() }. 결과는 기다리지 않는다(nativeSend 와 같은 끄기 규칙).
    *  excel: false = Excel 이 고르지 않게 이 앱 이름의 형식으로만(Excel 은 HTML 을 읽는다 - 글자색 그대로 · 시트끼리 붙일 때 수식은 이 형식에서) */
   function xlsSend(a) {
@@ -1171,5 +1201,5 @@
   }
   /** 셀 · 칸 범위 복사의 HTML 에 표식을 넣는다(서버가 이 PC 의 복사인지 보는 표식 - 개체 복사의 data-nexa-clip 과 같다) → { html, id } */
   function markHtml(html) { const id = newId(); return { id, html: /<table/i.test(html) ? html.replace(/<table/i, `<table data-nexa-clip="${id}"`) : `<div data-nexa-clip="${id}"></div>` + html }; }
-  root.NexaClip = { slideRich, slideCopy, fileSrcs, clipFiles, pastePics, clipPics, bigNote, fetchPic, moveIn, grpXf, xfPt, xfBox, rotNorm, slideEls, tableObj, portableOf, unmark, zwOff, zwPortable, chartSvg, svgPng, svgPics, nativeSend, pptPaste, pptAsk, onNotice, notice, bump, baseUrl, appOf, textOverPic, htmlParts, sheetParts, htmlTables, picPlan, picPng, markEsc, slideText, htmlSlideText, richTable, markHtml, r1c1ToA1, xlFormulas, a1ToR1C1, xlsXml, xlsSend, xlsFontKeeps, xlHtmlFormula, KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, nativeOn, draw, cropPng, wrap, writeWithPng, asText, htmlGrid, htmlTable, faceOf, faceMost, tsvGrid, readAll, choose, special, idOf, clean, cssColor, cssPx, cssDecl, tableHtml, famCss };
+  root.NexaClip = { slideRich, slideCopy, fileSrcs, clipFiles, pastePics, clipPics, webPics, bigNote, fetchPic, moveIn, grpXf, xfPt, xfBox, rotNorm, slideEls, tableObj, portableOf, unmark, zwOff, zwPortable, chartSvg, svgPng, svgPics, nativeSend, pptPaste, pptAsk, onNotice, notice, bump, baseUrl, appOf, textOverPic, htmlParts, sheetParts, htmlTables, picPlan, picPng, markEsc, slideText, htmlSlideText, richTable, markHtml, r1c1ToA1, xlFormulas, a1ToR1C1, xlsXml, xlsSend, xlsFontKeeps, xlHtmlFormula, xlHtmlBack, KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, nativeOn, draw, cropPng, wrap, writeWithPng, asText, htmlGrid, htmlTable, faceOf, faceMost, tsvGrid, readAll, choose, special, idOf, clean, cssColor, cssPx, cssDecl, tableHtml, famCss };
 })(typeof window !== "undefined" ? window : globalThis);

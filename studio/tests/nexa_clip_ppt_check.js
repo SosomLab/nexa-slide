@@ -192,6 +192,14 @@ const tick = () => new Promise((r) => setTimeout(r, 30));
     ['="R1C1"&A1', 1, 0, 1, 0, '="R1C1"&A1'], ["=D5*2", 4, 2, 0, 0, "=B1*2"], ["12", 0, 0, 0, 0, null], ["", 0, 0, 0, 0, null]];
   const hfBad = HF.filter(([f, r, c, i, j, w]) => C.xlHtmlFormula(f, r, c, i, j) !== w).map(([f, r, c, i, j, w]) => [f, [r, c, i, j], C.xlHtmlFormula(f, r, c, i, j), w]);
   t("xlHtmlFormula - 표 기준 A1 로 옮김 · $ 절대 참조 → null · 표 왼쪽 · 위 밖 → null · 글 안 \"R1C1\" 무시 · 수식 아님 → null", hfBad.length === 0, hfBad);
+  // PG-181 xlHtmlBack(x:fmla, i, j, fns) - xlHtmlFormula 의 반대: 표 기준 A1 → R1C1(받는 쪽이 붙인 자리에서 r1c1ToA1) · 절대 참조 · 모르는 함수 · 수식 아님 → null
+  const FNS = ["SUM", "IF", "TEXTJOIN"];
+  const HB = [["=SUM(B2:B3)", 3, 1, FNS, "=SUM(R[-2]C:R[-1]C)"], ["=$A$1+A2", 2, 0, FNS, null], ["=MYFN(A1)", 1, 0, FNS, null], ["=MYFN(A1)", 1, 0, null, "=MYFN(R[-1]C)"], ["=_xlfn.TEXTJOIN(\",\",1,A1:A2)", 2, 0, FNS, "=_xlfn.TEXTJOIN(\",\",1,R[-2]C:R[-1]C)"],
+    ['="SUM(x)"&A1', 1, 0, [], '="SUM(x)"&R[-1]C'], ["12", 0, 0, FNS, null], ["", 0, 0, FNS, null], [null, 0, 0, FNS, null]];
+  const hbBad = HB.filter(([f, i, j, fns, w]) => C.xlHtmlBack(f, i, j, fns) !== w).map(([f, i, j, fns, w]) => [f, [i, j], C.xlHtmlBack(f, i, j, fns), w]);
+  t("PG-181 xlHtmlBack - R1C1 · $ 절대 참조 → null · 모르는 함수 → null(fns 없으면 보지 않음) · _xlfn. 접두사 떼고 · 글 안 함수 이름 무시 · 수식 아님 → null", hbBad.length === 0, hbBad);
+  const rt = C.xlHtmlBack(C.xlHtmlFormula("=C3+C4", 4, 2, 3, 1), 3, 1, null), rtA1 = rt && C.r1c1ToA1(rt, 10, 5);
+  t("PG-181 왕복 - 복사(C5 =C3+C4 · 표 B2:C5) → x:fmla → 붙인 자리 F11 = F9+F10", rtA1 === "=F9+F10", [rt, rtA1]);
   reply = () => ({ ok: false, reason: "platform", off: true });
   C.pptPaste({ base: "", deck: "doc", png: file, plain: "", done: () => {}, fallback: () => fb++ }); await tick();
   t("붙여넣기 - off 면 그 뒤로 묻지 않음(false)", C.pptPaste({ base: "", deck: "doc", png: file, plain: "", done: () => {}, fallback: () => fb++ }) === false);
@@ -213,6 +221,7 @@ const tick = () => new Promise((r) => setTimeout(r, 30));
     const keep = global.fetch; global.fetch = () => new Promise(() => {});
     const P2 = require.resolve(P); delete require.cache[P2]; require(P); const E2 = global.NexaClip, n2 = []; E2.onNotice((m) => n2.push(m));
     t("F11 - 시간을 넘기면 null · 그때마다 짧게 알림", (await E2.xlFormulas({ base: "", deck: "doc", plain: "가나다라", wait: 20 })) === null && (await E2.xlFormulas({ base: "", deck: "doc", plain: "가나다라", wait: 20 })) === null && n2.filter((m) => /제때 받지 못해/.test(m)).length === 2, n2);
+    { const k0 = n2.length; t("PG-181 quiet - x:fmla 로 수식을 되살리면 시간을 넘겨도 값으로 붙였다는 알림을 내지 않음", (await E2.xlFormulas({ base: "", deck: "doc", plain: "가나다라", wait: 20, quiet: true })) === null && n2.length === k0, n2.slice(k0)); }
     global.fetch = keep; reply = () => ({ ok: false, reason: "gone" });
     for (let i = 0; i < 3; i++) { E2.nativeSend({ base: "", deck: "doc", marker: "abcdef12", els: E }); await tick(); }
     await late();

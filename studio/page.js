@@ -46,7 +46,7 @@
   // 서식 있는 복사(0.25.202) - 고른 블록 → Word·웹에 붙일 HTML(제목 · 목록 · 서식 · 표 · 그림 - 그림은 이 서버의 절대 주소) + 글. 이 편집기끼리는 블록 그대로(nexa-rich.js)
   const absUrl = (u) => { try { return new URL(u, location.href).href; } catch (e) { return u; } };
   const richOpts = () => ({ asset: (s) => absUrl(ctx.asset(s)), color: ctx.color, font: ctx.font, base: NexaClip.baseUrl(BASE), bodyMm: S.deck ? P.pageBox(S.deck).cw : 0, text: { font: "body", size: 9.75 } });  // bodyMm = 표 열 너비를 pt 로 · text = 화면의 본문 글꼴 · 크기(#paper 13px = 9.75pt - 표 칸에 직접 적는다)
-  const richCopy = (part) => (window.NexaRich ? { html: NexaRich.toHtml(part, richOpts()), plain: NexaRich.toPlain(part) } : null);
+  const richCopy = (part) => (window.NexaRich ? { html: NexaRich.toHtml(part, richOpts()), plain: NexaRich.toPlain(part, { tsv: true }) } : null);  // 표 = 칸 범위 복사(cellText · gridTsv)와 같은 TSV(PG-170 - 칸 안 문단 = 줄바꿈 · 따옴표로 감싼 칸)
   /** 본문 범위 복사(F4) - richCopy 에 더해 공용 클립보드 길(nexa-clip.js)을 탄다:
    *  그림만 고른 범위 = 그림(PNG - NexaClip.picPng)도 같이 · 표 하나만 고른 범위 = 칸 범위 복사와 같은 PowerPoint 표 형식(표식 + nativeSend) · 그림(표 모형 draw).
    *  섞인 범위는 HTML 그대로(PowerPoint 도 HTML 을 읽는다 - 섞인 범위의 고유 형식은 만들지 않는다) */
@@ -1343,7 +1343,8 @@
     return (r && r.blocks.find((b) => b.type === "table")) || null;
   }
   /** 서식 있는 HTML(Word · 웹 · 다른 페이지) → 블록으로 붙이기(0.25.202 · nexa-rich.js). into = 붙일 편집기(본문 ed · 표 칸 · 글 상자), flat = 표·그림 블록을 문단·글자처럼.
-   *  그림: Word 의 임시 파일 주소(file://…msohtmlclip…)는 서버가 읽어 저장(/api/clip-file - 이 PC 클립보드와 글 해시가 같을 때만) · data: 는 올리기 · http(s) 는 그대로 · 그 밖은 뺀다.
+   *  그림: Word 의 임시 파일 주소(file://…msohtmlclip…)는 서버가 읽어 저장(/api/clip-file - 이 PC 클립보드와 글 해시가 같을 때만) · data: 는 올리기 · 그 밖은 뺀다.
+   *  http(s) = 브라우저가 받아 이 작업 공간에 올린다(PG-163 · NexaClip.webPics) - 못 받으면(CORS · 그림 아님) 빼지 않고 주소 그대로 두고 알린다(빼면 전보다 나빠진다 - 온라인에서는 보이던 그림).
    *  서식 없는 HTML 이면 false(글 붙여넣기로). 붙였으면 true */
   function richPaste(dt, into, flat) {
     if (!window.NexaRich || !into) return false;
@@ -1358,10 +1359,14 @@
     if (hasFiles && (onlyImages || (plain.replace(/\s/g, "").length < 4 && NexaRich.imageSrcs(r.blocks).some((s) => /^file:/i.test(s))))) { pasteImageFiles(dt); return true; }
     (async () => {
       // file:// = 서버가 받기(/api/clip-file) · data: = 올리기 - 세 화면 공용 받기(NexaClip.clipPics · F18). 페이지는 웹 HTML 의 data: 그림도 받는다(슬라이드 · 시트는 Word HTML 만 - pastePics)
-      const map = await NexaClip.clipPics({ api, deck: S.id, plain, urls: NexaRich.imageSrcs(r.blocks) });
+      const srcs = NexaRich.imageSrcs(r.blocks), map = await NexaClip.clipPics({ api, deck: S.id, plain, urls: srcs });
+      const web = NexaClip.webPics ? await NexaClip.webPics({ api, here: NexaClip.baseUrl(BASE), urls: srcs.filter((s) => !map[s] && /^https?:/i.test(s)) }) : { map: {}, failed: [] };
+      Object.assign(map, web.map);
       const dropped = NexaRich.mapImages(r.blocks, (s) => (map[s] ? map[s] : /^https?:/i.test(s) || (!/^[a-z][\w+.-]*:/i.test(s) && !/^\/\//.test(s)) ? s : null));
       into.insertBlocks(r.blocks, range, /\r?\n$/.test(plain) && r.blocks.length >= 2);  // 복사한 글이 문단 끝으로 끝나면 끝 문단은 뒤 글과 잇지 않는다(DP-P85)
       if (dropped) toast(`그림 ${dropped}개는 가져오지 못했습니다(다른 기기의 클립보드 · 지원하지 않는 형식) - 그림만 따로 복사해 붙이세요`, 5000);
+      const kept = web.failed.length, km = `외부 주소 그대로 둔 그림 ${kept}개(오프라인에서는 보이지 않습니다)`;
+      if (kept && !NexaClip.notice("webPic", km, false)) toast(km, 5000);  // 못 받은 웹 그림(PG-163) - 주소 그대로 · 붙일 때마다 알림
     })();
     return true;
   }
