@@ -83,6 +83,13 @@ require(path.join(dir, "nexa-rich.js"));
     + "<table><tr><td class=xl1 style='border:.5pt solid #000000'>a</td><td class=xl1 style='border:.5pt solid #000000'>b</td></tr><tr><td class=xl2 style='border-right:.5pt solid #000000;border-bottom:.5pt solid #000000;border-left:.5pt solid #000000'>합</td><td class=xl3>c</td></tr></table></body></html>";
   const X = C.htmlTable(xl);
   ok("① htmlTable - 칸마다 다르면 rule 과 같은 변은 빼고 다른 변만(굵은 위 선 · 선 없음)", !!X && X.rule === "#000000" && !("bd" in X.rows[0][0]) && same(X.rows[1][0].bd, { t: { c: "#C00000", w: 2 } }) && same(X.rows[1][1].bd, { t: { w: 0 }, r: { w: 0 }, b: { w: 0 }, l: { w: 0 } }), X && X.rows);
+  // 0.25.224 PG-160d - 칸 style 에 색 없이 windowtext 만(실제 Excel) · 합계 행 위만 굵은 빨강 → rule #000000 로 접히고 그 변만 남음 · 모두 windowtext 같은 선 = rule 하나(전과 같은 꼴)
+  const wt = "<html><head><style>.w1{border:.5pt solid windowtext}\n.w2{border-top:1.5pt solid #C00000;border-right:.5pt solid windowtext;border-bottom:.5pt solid windowtext;border-left:.5pt solid windowtext}</style></head><body>"
+    + "<table><tr><td class=w1>a</td><td class=w1>b</td></tr><tr><td class=w2>합</td><td class=w2>c</td></tr></table></body></html>";
+  const WT = C.htmlTable(wt), WU = C.htmlTable("<table><tr><td style='border:.5pt solid windowtext'>a</td><td style='border:.5pt solid windowtext'>b</td></tr></table>");
+  ok("0.25.224 PG-160d htmlTable - windowtext 가는 선 + 한 변만 굵은 빨강 = rule #000000 · bd 는 그 행 위 변만 · 모두 windowtext = rule 하나 · bd 없음",
+    !!WT && WT.rule === "#000000" && !("bd" in WT.rows[0][0]) && !("bd" in WT.rows[0][1]) && same(WT.rows[1][0].bd, { t: { c: "#C00000", w: 2 } }) && same(WT.rows[1][1].bd, { t: { c: "#C00000", w: 2 } })
+    && !!WU && WU.rule === "#000000" && WU.rows[0].every((c) => !("bd" in c)), [WT && WT.rule, WT && WT.rows, WU]);
   // 오가기 - 모형 → HTML → 모형: 다른 변이 그대로 돌아온다
   const back = C.htmlTable(C.tableHtml(it));
   ok("① tableHtml → htmlTable 오가기 - 굵은 아래 선 · 점선 왼쪽 선 · 선 없음 위 선", !!back && back.rule === "#ECE8E8" && same(back.rows[0][0].bd, { b: { c: "#C00000", w: 2 } }) && same(back.rows[1][0].bd, { t: { w: 0 }, l: { c: "#0000FF", w: 1, dash: "dot" } }) && !("bd" in back.rows[1][1]), back && back.rows);

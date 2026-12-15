@@ -2201,9 +2201,12 @@
     const h = tr ? w0 : h0, w = tr ? h0 : w0, sel = S.sel, fill = h === 1 && w === 1 && (sel.r1 !== sel.r2 || sel.c1 !== sel.c2);
     const target = fill ? { ...sel } : { r1: sel.r1, c1: sel.c1, r2: sel.r1 + h - 1, c2: sel.c1 + w - 1 };
     let lost = 0;
+    // 빈 칸 건너뛰기: 원본 병합이 덮은 자리(왼쪽 위 칸 말고)는 빈 칸이 아니다 - 붙일 자리를 비운다(병합 밑에 옛 값이 숨어 남지 않게 · 밖 HTML 길 pasteHtmlAs 와 같다 · 0.25.224 PG-165)
+    const covered = new Set(); if (mode === "skip") for (const m of clip.merges || []) for (let rr = m.r1; rr <= m.r2; rr++) for (let cc = m.c1; cc <= m.c2; cc++) if (rr !== m.r1 || cc !== m.c1) covered.add(rr + ":" + cc);
     mutate(() => {
       eachCell(target, (r, c, k) => {
         const i = (r - target.r1) % h, j = (c - target.c1) % w, si = tr ? j : i, sj = tr ? i : j, raw = (src[si] || [])[sj];
+        if (covered.has(si + ":" + sj)) { delete sh.cells[k]; return; }
         const s = raw == null ? {} : typeof raw === "object" ? clone(raw) : { v: raw };
         if (tr && s.f) lost++;
         const out = spCell(mode, { ...cellObj(sh, k) }, s, (f) => shiftFormula(f, r - (clip.g.r1 + si), c - (clip.g.c1 + sj)));

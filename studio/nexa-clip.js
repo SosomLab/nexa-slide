@@ -541,7 +541,8 @@
         if (opt && opt.face) { const ff = faceOf(sp["font-family"] || p0["font-family"] || st["font-family"]); if (ff) cell.ff = ff; }  // 글꼴 이름도 크기 · 색과 같은 순서(span → 문단 → 칸 → 규칙)
         const ign = cs > 1 && /colspan/i.test(st["mso-ignore"] || "");  // 엑셀의 넘쳐 보이는 글(colspan + mso-ignore:colspan) = 병합 아님 - 나머지 자리는 빈칸
         if (rs > 1) cell.rs = rs; if (cs > 1 && !ign) cell.cs = cs;
-        const bc = cssColor(st.border || st["border-bottom"] || st["border-color"]); if (bc) borders[bc] = (borders[bc] || 0) + 1;
+        // rule 을 셀 때의 색 = 칸 선(bdOfCss)과 같은 읽기 - windowtext · auto · 색 없는 선 = #000000(전에는 cssColor 가 null 이라 rule 이 비어 bdFold 가 기본 선을 못 뺐다 · 0.25.224 PG-160d)
+        const bv = st.border || st["border-bottom"], bs = bv ? bdOfCss(bv) : null, bc = bs ? (bs.w > 0 ? String(bs.c).toUpperCase() : null) : cssColor(st["border-color"]); if (bc) borders[bc] = (borders[bc] || 0) + 1;
         // 칸 선(변마다 - F16): border-top … 가 있으면 그것 · 없으면 border. 모든 칸이 같으면 아래 bdFold 가 지운다(전과 같은 rule 하나)
         const bdv = {}; for (const [k, s] of [["t", "top"], ["r", "right"], ["b", "bottom"], ["l", "left"]]) { const v = bdOfCss(st["border-" + s] != null ? st["border-" + s] : st.border); if (v) bdv[k] = v; }
         if (Object.keys(bdv).length) cell.bd = bdv;
