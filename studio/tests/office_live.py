@@ -204,19 +204,47 @@ class ClipBusy(RuntimeError):
     """클립보드 열기 · 닫기 · 비우기를 짧게 거듭해도 못 함 - 남이 쥐고 있다(경합 · PG-184)."""
 
 
+def _winerr(e):
+    w = getattr(e, "winerror", None)
+    return w if w is not None else (e.args[0] if getattr(e, "args", None) and isinstance(e.args[0], int) else None)
+
+
 def _clip_close():
-    for _ in range(10):  # 50ms × 10 (PG-184 - 실물 Excel 묶음이 CloseClipboard 오류로 멈췄다)
+    """닫기 - 50ms × 10 거듭. 1418(ERROR_CLIPBOARD_NOT_OPEN = 이 스레드에 열린 클립보드가 없다)은 이미 닫힌 것이라 성공으로 친다:
+    첫 닫기가 다른 오류를 내면서 실제로는 닫혔으면 거듭한 닫기가 모두 1418 이 되어, 요약에는 마지막 1418 만 남고 읽은 값까지 버렸다
+    (0.25.226 실물 live26 · 27 excel - 숨은 Excel 이 복사한 것을 읽는 단계에서만 매번 RACE 22 · PG-184 보완 3). 실패 글에는 첫 오류를 남긴다."""
+    first = None
+    for _ in range(10):
         try:
             cb.CloseClipboard()
             return
         except Exception as e:  # noqa: BLE001
-            last = e
+            if _winerr(e) == 1418:
+                if first is not None:
+                    _note("INFO", f"클립보드 닫기 - 첫 닫기 오류({str(first)[:200]}) 뒤 이미 닫혀 있음(1418) · 닫힌 것으로 침")
+                return
+            first = first or e
             time.sleep(0.05)
-    raise ClipBusy(f"클립보드를 닫지 못했다({last})")
+    raise ClipBusy(f"클립보드를 닫지 못했다({first})")
+
+
+def _close_after(where):
+    """읽은 뒤 닫기 - 실패해도 읽은 값은 그대로 쓴다(닫기는 우리 쪽 순서 문제 · 경합으로 세지 않는다 · PG-184 보완 3)."""
+    try:
+        _clip_close()
+    except ClipBusy as e:
+        _note("INFO", f"클립보드 닫기 - {where} 뒤 {str(e)[:200]} · 읽은 값은 그대로 쓴다(경합으로 세지 않음)")
+
+
+OWN_OFFICE = {"excel.exe", "winword.exe", "powerpnt.exe"}  # 시험이 띄운 Office - 그쪽이 쥐고 있는 것은 경합이 아니다(우리가 시킨 복사 · 늦은 그리기)
 
 
 def _busy(e, where):
-    """클립보드를 거듭해도 못 열고 · 못 닫음 → 이 단계는 RACE(PG-184 ③)."""
+    """클립보드를 거듭해도 못 열고 · 못 쓰고 · 못 비움 → 이 단계는 RACE(PG-184 ③). 임자가 시험이 띄운 Office 면 RACE 로 세지 않는다(보완 3)."""
+    own = clip_owner()
+    if own in OWN_OFFICE:
+        _note("INFO", f"클립보드 - {where} {str(e)[:200]} · 임자 {own}(시험이 띄운 Office) - 경합으로 세지 않음")
+        return
     STATE["races"] += 1
     STATE["race_open"] = STATE["race_open"] or str(e)[:200]
     _note("INFO", f"경합 - {where} {str(e)[:200]} · 이 단계의 FAIL 은 RACE 로 센다")
@@ -243,7 +271,7 @@ def _clip_formats():
             except Exception:  # noqa: BLE001 - 표준 형식은 이름이 없다
                 out.append({1: "CF_TEXT", 2: "CF_BITMAP", 3: "CF_METAFILEPICT", 8: "CF_DIB", 13: "CF_UNICODETEXT", 14: "CF_ENHMETAFILE", 15: "CF_HDROP", 17: "CF_DIBV5"}.get(f, str(f)))
     finally:
-        _clip_close()
+        _close_after("형식 읽기")
 
 
 def clip_empty():
@@ -291,7 +319,8 @@ def cf_markup(raw):
 
 
 def clip_read():
-    """실제 클립보드 → {fmts, p(글), h(HTML), png(바이트 · 없으면 None), rtf}. 읽기 전에 경합을 본다(clip_guard · PG-184) - 못 열면 빈 내용(RACE)."""
+    """실제 클립보드 → {fmts, p(글), h(HTML), png(바이트 · 없으면 None), rtf}. 읽기 전에 경합을 본다(clip_guard · PG-184) - 못 열면 빈 내용(RACE · 임자가 시험의 Office 면 RACE 아님).
+    읽은 뒤 닫기에 실패해도 읽은 값은 쓴다(보완 3)."""
     clip_guard("읽기 전")
     try:
         return _clip_read()
@@ -311,7 +340,7 @@ def _clip_read():
                 return None
         p, raw, png, rtf = get(cb.CF_UNICODETEXT), get(CF_HTML), get(CF_PNG), get(CF_RTF)
     finally:
-        _clip_close()
+        _close_after("읽기")
     if png is None and any(x in fmts for x in ("CF_DIB", "CF_BITMAP", "CF_DIBV5")):  # Chrome 은 비트맵을 PNG 로 바꿔 준다
         try:
             from PIL import ImageGrab

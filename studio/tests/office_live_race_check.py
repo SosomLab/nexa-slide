@@ -69,8 +69,42 @@ ok("표시 없이 임자가 바뀜 = 경합(다시 복사 없음 → RACE)", L.c
 world["owner"] = ""; L.clip_mark(None)
 calls["close_fail"] = 3; got = L.clip_read()
 ok("닫기 3번 실패 뒤 풀림 = 읽기 정상", got["fmts"] == [] and L.STATE["race_open"] is None, got)
-calls["close_fail"] = 100; got = L.clip_read()
-ok("닫기 끝내 실패 → 빈 내용 · RACE", got["p"] is None and bool(L.STATE["race_open"]), L.STATE["race_open"])
+calls["close_fail"] = 100; got = L.clip_read(); calls["close_fail"] = 0
+ok("읽은 뒤 닫기가 끝내 실패 → 경합 아님(보완 3 - 우리 쪽 순서 문제 · 읽은 값은 씀)", L.STATE["race_open"] is None and got["fmts"] == [], L.STATE["race_open"])
+
+# 9 보완 3 - 닫기 1418(이미 닫힘) = 성공 · 읽은 값 유지 · RACE 아님 (실물 live26 · 27 excel)
+class E1418(Exception):
+    winerror = 1418
+
+
+cbm.IsClipboardFormatAvailable = lambda f: f == 13
+cbm.GetClipboardData = lambda f: "읽은 글" if f == 13 else None
+mode = {"k": "1418"}
+def _close2():
+    if mode["k"] == "1418":
+        raise E1418(1418, "CloseClipboard", "스레드에 열려 있는 클립보드가 없습니다.")
+    if mode["k"] == "first-then-1418":
+        mode["k"] = "1418"
+        raise OSError("첫 닫기 오류(실제로는 닫힘)")
+cbm.CloseClipboard = _close2
+world["owner"] = "excel.exe"; L.clip_mark(None)
+got = L.clip_read()
+ok("닫기 1418 → 읽은 글 그대로 · RACE 아님", got["p"] == "읽은 글" and L.STATE["race_open"] is None, (got, L.STATE["race_open"]))
+mode["k"] = "first-then-1418"; n0 = len(L.RESULTS)
+got = L.clip_read()
+ok("첫 닫기 다른 오류 → 다시 닫기 1418 = 닫힌 것 · 읽은 글 그대로 · 첫 오류를 INFO 로", got["p"] == "읽은 글" and L.STATE["race_open"] is None and any("첫 닫기 오류" in r[2] for r in L.RESULTS[n0:]), L.RESULTS[n0:])
+mode["k"] = "ok"
+# 열기 실패 · 임자가 시험이 띄운 Office → RACE 아님 / rdpclip → RACE
+keep_open = cbm.OpenClipboard
+cbm.OpenClipboard = lambda *a: (_ for _ in ()).throw(OSError("열기 막힘"))
+L.time.sleep = lambda s: None  # 60 × 50ms 를 기다리지 않게
+world["owner"] = "excel.exe"; L.clip_mark(None)
+got = L.clip_read()
+ok("열기 실패 · 임자 excel.exe(시험의 Office) → 빈 내용 · RACE 아님", got["p"] is None and L.STATE["race_open"] is None, L.STATE["race_open"])
+world["owner"] = "rdpclip.exe"; L.STATE["mark"] = None
+got = L.clip_read()
+ok("열기 실패 · 임자 rdpclip.exe → RACE", got["p"] is None and bool(L.STATE["race_open"]), L.STATE["race_open"])
+cbm.OpenClipboard = keep_open; cbm.CloseClipboard = _close; world["owner"] = ""; L.clip_mark(None)
 calls["close_fail"] = 100; end = L.clip_end(); calls["close_fail"] = 0
 ok("끝 비우기 - 끝내 못 하면 '경합 의심' 한 줄", "비우지 못함" in end and "경합 의심" in end, end)
 ok("끝 비우기 - 정상", "클립보드 비움" in L.clip_end())
