@@ -149,6 +149,13 @@
     return out.length ? out : [["", { ...b }]];
   }
   const plain = (s) => runs(s).map((r) => r[0]).join("");
+  // ---------- 표기 막기(PG-183 - 막음 규칙은 여기 하나 · common.mark_esc · mark_unesc(markup_esc.py)와 같다) ----------
+  //   studio.js rawText · nexa-clip.js markEsc · zwOff 는 이것을 부른다(Render 가 없는 화면 · 단위 검사에서만 제 사본). runs 는 막음 글자를 지우지 않는다(PPTX a:t 그대로 - PG-174)
+  /** 글 → 표기로 읽히지 않는 글. 별(*) 뒤에는 아주 좁은 공백(U+200A) - 기울임 표기는 '별 바로 뒤가 공백이 아닐 때'만 읽히고, 폭 없는 공백(U+200B)은
+   *  공백으로 치지 않아 `*​*` 가 기울임으로 읽힌다. 나머지 겹친 표기 글자(== __ ~~ [[ ]] ^{ _{)와 {page} 는 사이에 폭 없는 공백 */
+  const markEsc = (t) => String(t == null ? "" : t).replace(/\*/g, "* ").replace(/(=(?==)|_(?=[_{])|~(?=~)|\[(?=\[)|\](?=\])|\^(?=\{))/g, "$1​").replace(/\{page\}/g, "{​page}");
+  /** 막음 글자 빼기 - 별 뒤 U+200A 를 떼고 남은 U+200A · U+200B(기울임 앞뒤 · 조각 경계 · 겹친 표기 사이)를 모두 지운다. 편집 상자 · 복사 글에 보이지 않게 */
+  const markUnesc = (t) => String(t == null ? "" : t).replace(/\* /g, "*").replace(/[ ​]/g, "");
 
   // ---------- 코드 하이라이트 (concept.html hlSQL() 이식 - common.py hl_sql 과 같은 결과) ----------
   // 역할: k 예약어·타입·함수(굵게) · tb 테이블·CTE · al 테이블 별칭(기울임) · ca 결과 컬럼 별칭(기울임)
@@ -1124,7 +1131,7 @@
 .rs-cell>.rs-ct{white-space:pre-wrap;word-break:keep-all;flex:1}`;
   }
 
-  const api = { setLazy, setDeckFonts, presetFonts, fontRole, fontFace, fontNames, setTokens, setLangs, langOf, color, colorAlpha, fillSpec, fillCss, radius, runs, plain, hlSQL, hlPython, codeLines, planRuns, tableGrid, tableMerges, chartAxis, chartData, chartFmt, comboLines, tableToObj, objToTable, iconNames, bulletRows, bulletNum, numHang, markerNum, numLabel, shapePath, shapeNames, shapeRect, strokeCss, renderElement, renderSlide, css, esc, lineBox };
+  const api = { setLazy, setDeckFonts, presetFonts, fontRole, fontFace, fontNames, setTokens, setLangs, langOf, color, colorAlpha, fillSpec, fillCss, radius, runs, plain, markEsc, markUnesc, hlSQL, hlPython, codeLines, planRuns, tableGrid, tableMerges, chartAxis, chartData, chartFmt, comboLines, tableToObj, objToTable, iconNames, bulletRows, bulletNum, numHang, markerNum, numLabel, shapePath, shapeNames, shapeRect, strokeCss, renderElement, renderSlide, css, esc, lineBox };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.Render = api;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -716,8 +716,8 @@
   // ---------------------------------------------------------------- 서식 있는 글 → 슬라이드 글 요소(F8)
   // 슬라이드 글 요소(render.js textLines · common.py 같은 규칙)가 이미 가진 표기로만 옮긴다 - 새 필드 · 새 요소 종류를 만들지 않는다:
   //   줄 안 = **굵게** *기울임* __밑줄__ ~~취소선~~ ^{위} _{아래} [[#색|글]] [[bg:#색|글]] [[#색,bg:#색|글]] [[link:주소|글]] · 요소 = align · color · size · bold
-  /** 슬라이드 글 표기 막기 - studio.js rawText 와 같은 규칙(바꾸면 같이) */
-  const markEsc = (t) => String(t == null ? "" : t).replace(/\*/g, "*\u200a").replace(/(=(?==)|_(?=[_{])|~(?=~)|\[(?=\[)|\](?=\])|\^(?=\{))/g, "$1\u200b").replace(/\{page\}/g, "{\u200bpage}");
+  /** 슬라이드 글 표기 막기 - 규칙은 Render.markEsc 하나(PG-183 · studio.js rawText 도 그것을 부른다). Render 가 없는 화면(페이지 · 시트) · 단위 검사에서만 뒤의 사본 */
+  const markEsc = (t) => (root.Render && root.Render.markEsc ? root.Render.markEsc(t) : String(t == null ? "" : t).replace(/\*/g, "*\u200a").replace(/(=(?==)|_(?=[_{])|~(?=~)|\[(?=\[)|\](?=\])|\^(?=\{))/g, "$1\u200b").replace(/\{page\}/g, "{\u200bpage}"));
   const HEX6 = /^#[0-9a-f]{6}$/i, DELIM = /[*_~=[\]^{}]/, ZW = "\u200b";
   const HEAD_PX = { title: 40, h1: 32, h2: 28, h3: 24 }, BUL = ["•", "◦", "▪"];
   /** 조각들 잇기 - 앞 조각 끝과 뒷 조각 앞이 둘 다 표기 글자(* _ ~ = [ ] ^ { })면 사이에 폭 없는 빈칸(앞뒤 표기가 붙어 잘못 읽히지 않게) */
@@ -804,7 +804,7 @@
     const blocks = text.split("\n").map((line) => {
       const out = [];
       for (const [t, st0] of runs(line)) {
-        const st = st0 || {}, s = String(t).replace(/\*\u200a/g, "*").replace(/[\u200a\u200b]/g, ""); if (!s) continue;
+        const st = st0 || {}, s = zwOff(t); if (!s) continue;
         const c = st.color ? cf(st.color) : null, hl = st.bg ? cf(st.bg) : null, ln = typeof st.link === "string" && /^(https?:|mailto:)\S+$/i.test(st.link) ? st.link : null;
         out.push({ t: s, ...base, ...(st.bold ? { b: true } : {}), ...(st.italic ? { i: true } : {}), ...(st.underline ? { u: true } : {}), ...(st.strike ? { s: true } : {}), ...(st.sup ? { sup: true } : {}), ...(st.sub ? { sub: true } : {}), ...(c ? { c } : {}), ...(hl ? { hl } : {}), ...(ln ? { link: ln } : {}) });
       }
@@ -819,7 +819,7 @@
     const R = root.NexaRich; if (!R || !Array.isArray(blocks)) return null;
     const cf = typeof col === "function" ? col : (v) => (typeof v === "string" && HEX6.test(v) ? v.toUpperCase() : null);
     const bs = blocks.filter((b) => b && b.type === "p").map((b, k) => ({ id: "s" + (k + 1), type: "p", ...(b.align ? { align: b.align } : {}), runs: (b.runs || []).filter((r) => r && !r.img).map((r) => {
-      const o = { ...r, t: String(r.t == null ? "" : r.t).replace(/\*\u200a/g, "*").replace(/[\u200a\u200b]/g, "") };
+      const o = { ...r, t: zwOff(r.t) };
       for (const k2 of ["c", "hl"]) if (o[k2]) { const v = cf(o[k2]); if (v && HEX6.test(v)) o[k2] = v.toUpperCase(); else delete o[k2]; }
       if (o.link && !(typeof o.link === "string" && /^(https?:|mailto:)\S+$/i.test(o.link))) delete o.link;
       delete o.font; delete o.img;
@@ -1064,7 +1064,7 @@
   }
   /** 슬라이드 글 표기를 막으려 넣은 글자(별 뒤 U+200A · 겹친 표기 사이와 기울임 앞뒤의 U+200B)를 벗긴 글 - 슬라이드 복사가 싣는 text/plain · 공용 모형 글(PG-174).
    *  요소의 원 글 · 같은 화면 사본(rec.data) · PPTX 내보내기에는 쓰지 않는다(표기 막음이 거기서는 필요하다) */
-  const zwOff = (t) => String(t == null ? "" : t).replace(/\* /g, "*").replace(/[ ​]/g, "");
+  const zwOff = (t) => (root.Render && root.Render.markUnesc ? root.Render.markUnesc(t) : String(t == null ? "" : t).replace(/\* /g, "*").replace(/[ ​]/g, ""));
   /** 공용 모형 목록의 글(text · 표 rows · label · alt)에 zwOff - 새 목록(원본은 그대로) · rich run 은 slideRich 가 이미 벗겼다 */
   function zwPortable(list) {
     if (!Array.isArray(list)) return list;

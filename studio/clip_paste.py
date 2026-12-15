@@ -21,6 +21,10 @@ import colorsys, hashlib, io, json, math, os, posixpath, re, struct, sys, zipfil
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+if str(Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+from markup_esc import mark_esc  # noqa: E402 - 표기 막기 규칙(common 을 들이지 않는다 - 서버가 쓴다)
+
 FORMAT_SHAPES = "Art::GVML ClipFormat"
 FORMAT_TABLE = "Art::Table ClipFormat"   # 표 하나만 복사했을 때 - a:graphic 아래 a:tbl(자리 없음)
 A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
@@ -462,10 +466,8 @@ def _shadow(sppr):
 
 # ---------------------------------------------------------------- 글
 def raw_text(t):
-    """밖에서 온 글을 덱 서식 표기로 읽히지 않게(studio.js rawText 와 같은 규칙)."""
-    t = str(t or "").replace("*", "*\u200a")
-    t = re.sub(r"(=(?==)|_(?=[_{])|~(?=~)|\[(?=\[)|\](?=\])|\^(?=\{))", "\\1\u200b", t)
-    return t.replace("{page}", "{\u200bpage}")
+    """밖에서 온 글을 덱 서식 표기로 읽히지 않게 - markup_esc.mark_esc(studio.js rawText · Render.markEsc 와 같은 규칙 · PG-183)."""
+    return mark_esc(t or "")
 
 
 def _defrpr(txbody):

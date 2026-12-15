@@ -2479,8 +2479,9 @@
   }
   /** 밖에서 온 글을 요소의 글로 - 슬라이드 서식 표기(** == __ ~~ [[ ]] ^{ } _{ } *기울임* {page})로 읽히지 않게 한다.
    *  별(*) 뒤에는 아주 좁은 공백(U+200A)을 둔다 - 기울임 표기는 '별 바로 뒤가 공백이 아닐 때'만 읽히고, 폭 없는 공백(U+200B)은 공백으로 치지 않아 `*\u200b*` 가 기울임으로 읽힌다(별이 사라짐).
-   *  나머지 겹친 표기 문자(== __ ~~ [[ ]] ^{ _{)와 {page} 는 사이에 폭 없는 공백을 끼운다. render.js MARK · common._MARK 양쪽에서 같은 결과다 */
-  const rawText = (t) => String(t == null ? "" : t).replace(/\*/g, "*\u200a").replace(/(=(?==)|_(?=[_{])|~(?=~)|\[(?=\[)|\](?=\])|\^(?=\{))/g, "$1\u200b").replace(/\{page\}/g, "{\u200bpage}");
+   *  나머지 겹친 표기 문자(== __ ~~ [[ ]] ^{ _{)와 {page} 는 사이에 폭 없는 공백을 끼운다. render.js MARK · common._MARK 양쪽에서 같은 결과다.
+   *  규칙은 Render.markEsc 하나(PG-183) - 뒤의 사본은 Render 없이 이 줄만 떼어 도는 단위 검사용(slide_cells_check) */
+  const rawText = (t) => (typeof Render !== "undefined" && Render.markEsc ? Render.markEsc(t) : String(t == null ? "" : t).replace(/\*/g, "*\u200a").replace(/(=(?==)|_(?=[_{])|~(?=~)|\[(?=\[)|\](?=\])|\^(?=\{))/g, "$1\u200b").replace(/\{page\}/g, "{\u200bpage}"));
   /** 요소의 글 - 복사할 때 text/plain 으로 · 다른 화면에 글 상자로(서식 표기 ** == 는 벗긴다) */
   function elPlain(x) {
     if (!x) return "";
