@@ -611,6 +611,40 @@
     return { schedule, run: () => run(0), reflow, rerun, clear, pages: () => pages, gap: GAP };
   }
 
-  root.NexaPageFlow = { plan, create, colGeom };
+  /** 종이의 빈 자리(단 사이 틈 · 옆 여백 · 문단 아래)를 눌렀을 때 커서를 놓을 조각 고르기(PG-101 - 틈을 누르면 같은 높이의 옆 단으로 가던 것).
+   *  pieces = 화면에 보이는 블록 조각 [{sec, pg, top, bottom, left, right}] - 문서 순서(나뉜 문단은 머리 · 꼬리 조각마다 하나), sec = 구역 번호, pg = 쪽 번호.
+   *  secs[sec] = {n, L: [단 왼쪽 x], R: [단 오른쪽 x]} - 단이 하나인 구역은 없어도 된다. 좌표는 모두 같은 기준(화면 px).
+   *  고르는 법: 먼저 세로로 가장 가까운 조각(같은 거리면 뒤의 것 - 예전과 같다). 그 조각의 구역이 1단이면 그대로(multi false).
+   *  다단이면 누른 x 가 속한 단을 정하고(단 안 = 그 단 · 틈 = 가까운 쪽 단(왼쪽 절반 → 왼쪽 단) · 왼쪽 여백 = 첫 단 · 오른쪽 여백 = 마지막 단)
+   *  같은 구역 · 같은 쪽에서 그 단에 놓인 조각 가운데 세로로 가장 가까운 것을 고른다(그 단이 비었으면 앞 단부터, 그래도 없으면 뒤 단).
+   *  돌려줌 = {k: 고른 조각 번호, multi, col: 고른 단, side: "end"(누른 점이 조각 오른쪽) | "start"(왼쪽) | "in", x, y: 커서를 찾을 점(조각 안으로 1px 들인 것)} 또는 null */
+  function pickNear(pieces, x, y, secs) {
+    const dist = (p) => (y < p.top ? p.top - y : y > p.bottom ? y - p.bottom : 0);
+    const nearest = (ks) => { let b = -1; for (const k of ks) if (b < 0 || dist(pieces[k]) <= dist(pieces[b])) b = k; return b; };
+    const all = pieces.map((_, k) => k).filter((k) => pieces[k].bottom - pieces[k].top > 0);
+    const v = nearest(all); if (v < 0) return null;
+    const out = (k, multi, col) => {
+      const p = pieces[k];
+      return { k, multi, col, side: x >= p.right ? "end" : x <= p.left ? "start" : "in", x: Math.max(p.left + 1, Math.min(p.right - 1, x)), y: Math.max(p.top + 1, Math.min(p.bottom - 1, y)) };
+    };
+    const g = secs && secs[pieces[v].sec];
+    if (!g || !(g.n > 1)) return out(v, false, 0);
+    const colAt = (px) => {
+      if (px < g.L[0]) return 0;
+      for (let j = 0; j < g.n; j++) {
+        if (px <= g.R[j]) return px >= g.L[j] ? j : (px < (g.R[j - 1] + g.L[j]) / 2 ? j - 1 : j);  // 단 안이면 그 단 · 틈이면 가운데로 나눠 가까운 쪽
+      }
+      return g.n - 1;
+    };
+    const want = colAt(x), same = all.filter((k) => pieces[k].sec === pieces[v].sec && pieces[k].pg === pieces[v].pg);
+    const order = [want]; for (let j = want - 1; j >= 0; j--) order.push(j); for (let j = want + 1; j < g.n; j++) order.push(j);
+    for (const c of order) {
+      const ks = same.filter((k) => colAt((pieces[k].left + pieces[k].right) / 2) === c);
+      if (ks.length) return out(nearest(ks), true, c);
+    }
+    return out(v, true, want);
+  }
+
+  root.NexaPageFlow = { plan, create, colGeom, pickNear };
   if (typeof module !== "undefined" && module.exports) module.exports = root.NexaPageFlow;
 })(typeof window !== "undefined" ? window : globalThis);

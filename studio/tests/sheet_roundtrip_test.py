@@ -318,11 +318,11 @@ def shape_fx_check():
     anchors = re.findall(r"<xdr:(twoCellAnchor|absoluteAnchor)[^>]*>(.*?)</xdr:\1>", x, re.S)
     shp = [(k, b) for k, b in anchors if re.search(r"<xdr:sp[ >]", b)]
     kinds = [k for k, _ in shp]
-    want = ["absoluteAnchor" if (a_ % 360) in range(45, 135) or (a_ % 360) in range(225, 315) else "twoCellAnchor" for a_ in angs]
-    ab = [b for k, b in shp if k == "absoluteAnchor"]
-    ok_ext = all(re.search(r'<xdr:ext cx="381000" cy="1524000"/>', b) and re.search(r'<a:ext cx="1524000" cy="381000"/>', b) for b in ab)
+    # PG-129: 그 각도도 칸 앵커(twoCellAnchor - from/to = 가로·세로 바꾼 상자의 칸)로 바뀌었다 - 칸 · 오프셋은 xlsx_rot_anchor_test 가 본다
+    want = ["twoCellAnchor"] * len(angs)
+    ok_ext = all(re.search(r'<a:ext cx="1524000" cy="381000"/>', b) for _, b in shp)
     pics = sum(1 for k, b in anchors if "<xdr:pic>" in b)
-    check("회전 앵커 - 45~134°·225~314°(-45 = 315 · 405 = 45 포함)만 absoluteAnchor · 앵커 ext 는 가로·세로 바꿈(40×160px) · xfrm ext 는 돌리기 전(160×40px) · 그림 앵커 그대로 · 도형 수 그대로",
+    check("회전 앵커 - 모든 각도가 twoCellAnchor(45~134°·225~314° 는 from/to 가 돌린 상자 - PG-129) · xfrm ext 는 돌리기 전(160×40px) · 그림 앵커 그대로 · 도형 수 그대로",
           kinds == want and ok_ext and pics == 1 and len(shp) == len(angs), {"kinds": kinds, "want": want, "ok_ext": ok_ext, "pics": pics})
     # 큰 시트에서 zip 다시 쓰기 비용(수치만)
     big = {"id": "bg", "title": "큰", "kind": "sheet", "sheets": [{"id": "t1", "name": "큰", "cells": {f"{chr(65 + c)}{r + 1}": r * 10 + c for r in range(20000) for c in range(10)},

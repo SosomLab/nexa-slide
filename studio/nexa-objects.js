@@ -6,7 +6,7 @@
 //     · 크기 = 8방향 손잡이(선은 양 끝 · 손잡이를 하나만 쓰는 화면은 se), 그림은 모서리에서 비율 유지(Shift 로 풀기) · 도형은 Shift 로 비율 유지, 최소 크기
 //     · 화살표 = 한 걸음, Shift = 큰 걸음 · Delete/Backspace = 지우기 · Ctrl+D = 복제(어긋남은 어댑터 단위) · 잠긴 것은 옮기지도 지우지도 않는다
 //   좌표 단위(px · mm)와 매이는 대상(캔버스 · 문단 · 칸)은 문서 종류의 성격이라 어댑터가 맡는다 - 이 모듈은 "모델 단위의 사각형"만 다룬다.
-//   계산(DOM 없음): snap · resize · axisLock · inBox · nudge · guideSnap · naturalSize(그림 원래 크기) · HANDLES     (시험: tests/nexa_objects_check.js)
+//   계산(DOM 없음): snap · resize · axisLock · inBox · nudge · guideSnap · naturalSize(그림 원래 크기) · HANDLES · textKey · textResult(개체 글 그 자리 편집)     (시험: tests/nexa_objects_check.js)
 //   붙이기: NexaObjects.attach(o) → { selection(), select(ids), clear(), refresh(), destroy() }
 //     o.layers        개체 요소가 든 레이어들(이벤트를 건다) · o.hit(target) → 개체 id | null(글 편집 중인 자리 등은 null)
 //     o.el(id)        그 개체의 요소 · o.rect(id) → {x,y,w,h}(모델 단위) · o.scale() → 화면 px ÷ 모델 단위
@@ -164,6 +164,22 @@
   }
   /** 화살 머리(none | start | end | both · 없으면 end)를 두 끝이 바뀐 뒤의 값으로 */
   function headSwap(head) { return head === "start" ? "end" : head === "none" || head === "both" ? head : "start"; }
+  /** 개체 글을 그 자리에서 고칠 때의 열쇠(서식 없는 글 - 시트 도형 글 · PG-129). multi = 여러 줄을 받는 글인가.
+   *  → "commit"(넣고 끝 - Ctrl/Cmd+Enter · Esc · 한 줄 글의 Enter - Esc 가 넣기인 것은 슬라이드 글 편집(endEdit(true)) · 페이지 개체 글(치는 대로 모형에 들어감)과 한 기준) · "newline"(줄바꿈 - 브라우저 기본에 맡긴다) · null(그 칸의 기본 동작).
+   *  한글 조합 중(isComposing · keyCode 229)에는 늘 null - Enter · Esc 가 조합만 끝내고 편집은 끝내지 않는다 */
+  function textKey(e, multi) {
+    if (!e || e.isComposing || e.keyCode === 229) return null;
+    if (e.key === "Escape") return e.ctrlKey || e.metaKey || e.altKey || e.shiftKey ? null : "commit";
+    if (e.key !== "Enter" || e.altKey) return null;
+    if (e.ctrlKey || e.metaKey) return "commit";
+    return multi ? "newline" : "commit";
+  }
+  /** 고친 글을 넣을지 - 줄 끝 \r 은 뺀다 · 공백만 남으면 글을 지운다(value null - 속성 탭 글 칸과 같은 규칙).
+   *  {same: true} 면 바뀐 것이 없다(모델을 고치지 않는다 - 헛저장 · 빈 실행 취소 단계가 생기지 않게) */
+  function textResult(old, next) {
+    const v = String(next == null ? "" : next).replace(/\r\n?/g, "\n"), value = v.trim() ? v : null;
+    return { same: (value || "") === (old == null ? "" : String(old)), value };
+  }
   /** 끝점 손잡이(p1 = 시작 · p2 = 끝) 끌기 - 반대쪽 끝은 제자리. opt.place(v, "x"|"y") = 격자 · opt.shift = 반대쪽 끝을 중심으로 15° 단위(길이는 끈 그대로) */
   function moveEnd(start, which, dx, dy, opt) {
     opt = opt || {};
@@ -519,6 +535,6 @@
     };
   }
 
-  root.NexaObjects = { HANDLES, afterSay, snap, axisLock, inBox, bounds, align, distribute, reorder, moveBy, keyCmd, pick, marquee, marqueePick, nudge, resize, resizeRot, resizeEdges, snapEdges, naturalSize, guideSnap, attach, rotAngle, rotator, lineEnds, lineRect, moveEnd, headSwap };
+  root.NexaObjects = { HANDLES, afterSay, snap, axisLock, inBox, bounds, align, distribute, reorder, moveBy, keyCmd, pick, marquee, marqueePick, nudge, resize, resizeRot, resizeEdges, snapEdges, naturalSize, guideSnap, attach, rotAngle, rotator, lineEnds, lineRect, moveEnd, headSwap, textKey, textResult };
   if (typeof module !== "undefined" && module.exports) module.exports = root.NexaObjects;
 })(typeof window !== "undefined" ? window : globalThis);

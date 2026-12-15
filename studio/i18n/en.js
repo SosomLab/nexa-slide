@@ -735,6 +735,7 @@
   // 클립보드 누락 2차(PG-180 · F23)
   Object.assign(en.dict, {
     "글 편집 중에는 그림을 넣을 수 없습니다 - 편집을 끝낸 뒤(Esc) 붙이세요": "Pictures cannot be inserted while editing text - finish editing (Esc), then paste",
+    "고치는 사이 이 도형이 없어져 글을 넣지 못했습니다": "The shape was removed while you were editing - the text was not applied",  // 시트 도형 글 그 자리 편집(PG-129)
   });
   en.patterns.push(
     [/^차트 (\d+)개는 그림으로 붙였습니다$/, "Pasted $1 chart(s) as pictures"],

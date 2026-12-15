@@ -204,5 +204,17 @@ eq("손잡이 8방향", O.HANDLES.length, 8);
   const a4 = O.afterSay("그림 1개는 가져오지 못했습니다", tf);
   eq("F23 afterSay - 뒤따르는 알림(매번 새 열쇠 · 토스트 안 덮음) · 빈 글 무시 · NexaClip 없으면 바로 토스트", [a1, a2, a3, a4, keys.length, keys[0][0] !== keys[1][0], toasts], [true, true, false, true, 2, true, ["그림 1개는 가져오지 못했습니다"]]);
 }
+// 개체 글 그 자리 편집(PG-129 - 시트 도형 글) - 열쇠 표 · 넣을지 판정
+{
+  const K = (o, multi) => O.textKey({ key: "x", ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, isComposing: false, keyCode: 0, ...o }, multi);
+  eq("textKey 여러 줄 - Enter 줄바꿈 · Shift+Enter 줄바꿈 · Ctrl/Cmd+Enter 넣기 · Esc 넣기(슬라이드 · 페이지와 같음) · 다른 키 null",
+    [K({ key: "Enter" }, true), K({ key: "Enter", shiftKey: true }, true), K({ key: "Enter", ctrlKey: true }, true), K({ key: "Enter", metaKey: true }, true), K({ key: "Escape" }, true), K({ key: "a" }, true), K({ key: "Delete" }, true), K({ key: "ArrowLeft" }, true)],
+    ["newline", "newline", "commit", "commit", "commit", null, null, null]);
+  eq("textKey 한 줄 - Enter 넣기 · Alt+Enter · Ctrl+Esc 는 받지 않음", [K({ key: "Enter" }, false), K({ key: "Enter", altKey: true }, false), K({ key: "Escape", ctrlKey: true }, false)], ["commit", null, null]);
+  eq("textKey 한글 조합 중 - Enter · Esc · Ctrl+Enter 모두 null(조합만 끝낸다) · keyCode 229 도", [K({ key: "Enter", isComposing: true }, true), K({ key: "Escape", isComposing: true }, true), K({ key: "Enter", ctrlKey: true, isComposing: true }, true), K({ key: "Enter", keyCode: 229 }, false), O.textKey(null, true)], [null, null, null, null, null]);
+  eq("textResult - 같으면 same(헛저장 없음) · 바뀌면 값 · 공백만 = 지움 · \\r 정리 · 없던 글에 빈 글 = same",
+    [O.textResult("글 상자", "글 상자"), O.textResult("글 상자", "새 글"), O.textResult("글 상자", "  \n"), O.textResult(undefined, ""), O.textResult(undefined, "   "), O.textResult("가\n나", "가\r\n나"), O.textResult("가", "가 "), O.textResult(null, "첫 글")],
+    [{ same: true, value: "글 상자" }, { same: false, value: "새 글" }, { same: false, value: null }, { same: true, value: null }, { same: true, value: null }, { same: true, value: "가\n나" }, { same: false, value: "가 " }, { same: false, value: "첫 글" }]);
+}
 console.log(`RESULT ${fail ? "FAIL" : "PASS"} ${n - fail}/${n}`);
 process.exit(fail ? 1 : 0);

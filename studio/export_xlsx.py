@@ -356,9 +356,30 @@ def _shape_sp(block, dr):
     return block
 
 
+def _rot_cells(ws, dr, r0, c0, opt):
+    """회전이 45°~134° · 225°~314° 인 도형의 앵커 칸(PG-129) - 엑셀은 그 범위에서 앵커를 "돌린 뒤 상자"(가로·세로가 바뀐 것 · 가운데 그대로)로 읽는다(_shape_anchor).
+    그 상자를 이 탭의 열 너비 · 행 높이(숨김 = 0)로 칸 + 오프셋으로 바꾼다 - XlsxWriter 가 글 상자 앵커를 셈하는 것과 같은 함수(_position_object_pixels · _emus)로.
+    돌려줌 = (from 열, from 행, from 열 오프셋, from 행 오프셋, to 열, to 행, to 열 오프셋, to 행 오프셋) EMU · 그 각도가 아니거나 셈하지 못하면 None(_shape_anchor 가 예전의 절대 자리 앵커로)"""
+    rot = dr.get("rot")
+    if not isinstance(rot, (int, float)) or isinstance(rot, bool):
+        return None
+    a = float(rot) % 360
+    if not (45 <= a < 135 or 225 <= a < 315):
+        return None
+    try:
+        w, h = opt["width"], opt["height"]
+        x_abs, y_abs = ws._position_object_pixels(c0, r0, opt["x_offset"], opt["y_offset"], w, h, 1)[8:10]  # 돌리기 전 상자의 왼쪽 위(px · 시트 왼쪽 위에서)
+        nx, ny = max(0, x_abs + (w - h) / 2), max(0, y_abs + (h - w) / 2)  # 가운데가 같은 세로×가로 상자 - 시트 밖(음수)이면 0 으로(예전 절대 자리 앵커와 같다)
+        return tuple(ws._position_object_emus(0, 0, nx, ny, h, w, 1)[:8])
+    except Exception:  # noqa: BLE001 - XlsxWriter 내부가 바뀌었으면 예전 길(절대 자리 앵커)
+        return None
+
+
 def _shape_anchor(block, dr):
     """회전이 45°~134° · 225°~314° 인 도형의 앵커 - 엑셀은 그 범위에서 앵커를 "돌린 뒤 상자"(가로·세로가 바뀐 것)로 읽는다. XlsxWriter 가 쓴 칸 앵커는 돌리기 전 상자라
-    그대로 두면 엑셀에서 가로·세로가 뒤바뀐다 → 가운데가 같은 세로×가로 상자의 절대 자리 앵커로 바꾼다(xfrm 의 off·ext 는 돌리기 전 그대로). 그 밖의 각도는 그대로"""
+    그대로 두면 엑셀에서 가로·세로가 뒤바뀐다 → 가운데가 같은 세로×가로 상자로 앵커를 바꾼다(xfrm 의 off·ext 는 돌리기 전 그대로). 그 밖의 각도는 그대로.
+    PG-129: 내보낼 때 그 상자의 칸(dr["_rotCells"] - _rot_cells)을 셈해 두었으면 twoCellAnchor 의 from/to 만 바꾼다(여는 태그 · editAs 는 다른 각도와 같게 - 행 · 열을 넣거나
+    지우면 칸과 같이 움직인다). 셈한 것이 없거나 from/to 가 없으면 예전처럼 절대 자리 앵커(absoluteAnchor - 칸을 따라가지 않는다)"""
     import re
     rot = dr.get("rot")
     if not isinstance(rot, (int, float)) or isinstance(rot, bool):
@@ -366,6 +387,14 @@ def _shape_anchor(block, dr):
     a = float(rot) % 360
     if not (45 <= a < 135 or 225 <= a < 315):
         return block
+    cells = dr.get("_rotCells")
+    if cells and len(cells) == 8 and re.search(r"<xdr:sp[ >]", block):
+        c1, r1, x1, y1, c2, r2, x2, y2 = (int(v) for v in cells)
+        ft = (f"<xdr:from><xdr:col>{c1}</xdr:col><xdr:colOff>{x1}</xdr:colOff><xdr:row>{r1}</xdr:row><xdr:rowOff>{y1}</xdr:rowOff></xdr:from>"
+              f"<xdr:to><xdr:col>{c2}</xdr:col><xdr:colOff>{x2}</xdr:colOff><xdr:row>{r2}</xdr:row><xdr:rowOff>{y2}</xdr:rowOff></xdr:to>")
+        new, k = re.subn(r"<xdr:from>.*?</xdr:from>\s*<xdr:to>.*?</xdr:to>", lambda _m: ft, block, count=1, flags=re.S)
+        if k:
+            return new
     off = re.search(r'<a:off x="(-?\d+)" y="(-?\d+)"/>', block)
     ext = re.search(r'<a:ext cx="(\d+)" cy="(\d+)"/>', block)
     body = re.search(r"(<xdr:sp[ >].*</xdr:clientData>|<xdr:sp[ >].*<xdr:clientData/>)", block, re.S)
@@ -668,7 +697,8 @@ def _export(deck, out, macros, tmp):
                     if ln.get("dash") in ("dash", "dot"):
                         opt["line"]["dash_type"] = "dash" if ln["dash"] == "dash" else "round_dot"
                 ws.insert_textbox(r0, c0, str(dr.get("text") or ""), opt)
-                shape_fx.append(dr)  # 닫은 뒤 drawing XML 에서 모양·회전·투명도·그림자를 고친다(_shape_fx - 쓴 순서 그대로)
+                cells = _rot_cells(ws, dr, r0, c0, opt)  # 45°~134° · 225°~314° - 돌린 뒤 상자의 칸(열 너비 · 행 높이 · 숨김은 위에서 다 정했다)
+                shape_fx.append({**dr, "_rotCells": cells} if cells else dr)  # 닫은 뒤 drawing XML 에서 모양·회전·투명도·그림자를 고친다(_shape_fx - 쓴 순서 그대로)
                 continue
             p = sheet_theme.image_path(theme, dr.get("src")) if dr.get("type") == "image" else None
             if not p or not CELL.match(str(dr.get("at", ""))):

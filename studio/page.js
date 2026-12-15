@@ -3224,8 +3224,55 @@
     });
     // 종이의 빈 자리(마지막 문단 아래 · 옆 여백)를 누르면 가장 가까운 문단에 커서를 놓는다(Word 와 같다). 그대로 두면 초점이 본문을 떠나 글 입력 · 붙여넣기(Ctrl+V)가 먹지 않는다.
     // 문단과 같은 높이(옆 여백)면 그 줄의 가까운 끝, 위면 문단 처음, 아래면 문단 끝. 개체 · 표 가장자리 · 창이 먼저 받은 누름(defaultPrevented)은 건드리지 않는다
+    // 다단 구역(PG-101): 단 사이 틈은 #ed 자신이 받는다(블록은 단 너비로 좁혀져 있다) - 그대로 두면 브라우저가 같은 높이의 옆 단 문단에 커서를 놓았다.
+    //   보이는 조각(블록 · 나뉜 문단의 머리/꼬리 조각 · 옮긴 표 행)과 단 자리를 모아 NexaPageFlow.pickNear 로 누른 x 의 단에서 세로로 가장 가까운 조각을 고른다.
+    //   1단 구역이면 null(예전 길 그대로 - #ed 를 누른 것은 브라우저에 맡기고, 여백은 아래의 예전 규칙)
+    const gapPick = (e) => {
+      const host = $("#ed"); if (![...host.children].some((el) => (el._pgN || 1) > 1)) return null;  // 다단 구역이 없는 문서 - 사각형을 재지 않는다
+      const hr = host.getBoundingClientRect(), z = hr.width / (host.offsetWidth || 1) || 1;
+      const sheets = [...document.querySelectorAll("#sheets > .pg-sheet")].map((s) => s.getBoundingClientRect());
+      const pageOf = (yy) => { let b = 0, d = Infinity; sheets.forEach((r, k) => { const dd = yy < r.top ? r.top - yy : yy > r.bottom ? yy - r.bottom : 0; if (dd < d) { d = dd; b = k; } }); return b; };
+      const union = (rs) => { rs = rs.filter((r) => r.width > 0 && r.height > 0); return rs.length ? { left: Math.min(...rs.map((r) => r.left)), right: Math.max(...rs.map((r) => r.right)), top: Math.min(...rs.map((r) => r.top)), bottom: Math.max(...rs.map((r) => r.bottom)) } : null; };
+      const pieces = [], secs = {}; let sec = 0, multi = false;
+      for (const el of host.children) {
+        if (!el.dataset.id) continue;
+        const isSec = el.classList.contains("pg-break") && el.classList.contains("section"); if (isSec) sec++;
+        if (el.classList.contains("pg-break")) { if (isSec) sec++; continue; }  // 나누기 블록(단 · 구역 · 쪽 - 높이 1px 줄)은 조각이 아니다 - 글 조각보다 가까워 뽑히면 글이 아니라 브라우저가 옆 단에 커서를 놓았다(PG-101 검증)
+        const n = el._pgN || 1, s = sec;
+        if (n > 1 && !secs[s]) {
+          multi = true; const L = [], R = [];
+          for (let k = 0; k < n; k++) { const x0 = el._pgXs ? el._pgXs[k] || 0 : k * (el._pgStep || 0), w = el._pgWs ? el._pgWs[k] || 0 : (el._pgStep || 0) - (el._pgGap || 0); L.push(hr.left + x0 * z); R.push(hr.left + (x0 + w) * z); }
+          secs[s] = { n, L, R };
+        }
+        const add = (r) => { if (r && r.bottom - r.top > 0) pieces.push({ el, sec: s, pg: pageOf((r.top + r.bottom) / 2), top: r.top, bottom: r.bottom, left: r.left, right: r.right }); };
+        const parts = n > 1 ? [...el.children].filter((c) => c.classList.contains("pg-colpart")) : [];
+        if (parts.length) {  // 나뉜 문단 - 머리 조각(조각 밖의 글) · 꼬리 조각마다 글자 사각형을 묶는다
+          const segs = new Map([[null, []], ...parts.map((p) => [p, []])]), w = document.createTreeWalker(el, 4), rg = document.createRange(); let t;
+          while ((t = w.nextNode())) { const pe = t.parentElement.closest(".pg-colpart"), key = pe && pe.parentNode === el ? pe : null; rg.selectNodeContents(t); segs.get(key).push(...rg.getClientRects()); }
+          for (const rs of segs.values()) add(union(rs));
+        } else if (n > 1 && el.tagName === "TABLE" && el.querySelector("tr.pg-colrow")) {  // 행을 옆 단으로 옮긴 표 - 행마다
+          for (const tr of el.rows) add(tr.getBoundingClientRect());
+        } else add(el.getBoundingClientRect());
+        if (isSec) sec++;  // 구역 나누기 블록은 저 혼자 한 구역(한 단 - 본문 너비)
+      }
+      if (!multi) return null;
+      const r = NexaPageFlow.pickNear(pieces, e.clientX, e.clientY, secs);
+      return r && r.multi ? { ...r, el: pieces[r.k].el } : null;
+    };
     $("#paper").addEventListener("mousedown", (e) => {
-      if (e.button !== 0 || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.target !== e.currentTarget) return;
+      if (e.button !== 0 || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || (e.target !== e.currentTarget && e.target !== $("#ed"))) return;
+      const gp = gapPick(e);
+      if (gp) {  // 다단 구역 - 고른 단의 조각 안으로 x · y 를 들여 그 줄을 찾는다(왼쪽 단 = 줄 끝 · 오른쪽 단 = 줄 처음 - 아래 여백 규칙과 같다)
+        const b = blocks().find((q) => q.id === gp.el.dataset.id); if (!b || !T.isText(b)) return;  // 표 · 그림이면 그대로 둔다
+        e.preventDefault();
+        if (S.csel) { clearCellRange(); renderProps(true); }
+        cur = ed; ed.focus();
+        const rg = document.caretRangeFromPoint ? document.caretRangeFromPoint(gp.x, gp.y) : null;
+        if (rg && gp.el.contains(rg.startContainer)) { const s = getSelection(); s.removeAllRanges(); s.addRange(rg); }
+        else ed.select({ id: b.id, off: e.clientY < gp.y ? 0 : T.length(b.runs) });
+        return;
+      }
+      if (e.target !== e.currentTarget) return;  // 1단 구역에서 #ed 를 누른 것은 전처럼 브라우저에 맡긴다
       const paras = [...$("#ed").children].filter((el) => el.dataset.id).map((el) => ({ el, r: el.getBoundingClientRect() })).filter((x) => x.r.height > 0);  // 가장 가까운 것이 표 · 그림이면 그대로 둔다(표 옆 여백 = 행 고르기)
       if (!paras.length) return;
       const y = e.clientY, dist = (x) => (y < x.r.top ? x.r.top - y : y > x.r.bottom ? y - x.r.bottom : 0);

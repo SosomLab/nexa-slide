@@ -31,6 +31,7 @@
     dirty: false, saving: false, conflict: false, undo: [], redo: [], decks: [],
     ti: 0, cur: { r: 0, c: 0 }, anchor: { r: 0, c: 0 }, sel: { r1: 0, c1: 0, r2: 0, c2: 0 },
     edit: null,  // {r, c, mode:"enter"|"edit", orig}
+    shapeEd: null,  // 도형 글을 그 자리에서 고치는 중 {id, tab, box, ta}(startShapeEdit - PG-129)
     clip: null, reqs: [], reqTab: LS.get("sheetReqTab", "1") !== "0", reqDone: false, fu: null, reqCur: null, session: null,
   };
   const sheet = () => S.deck.sheets[S.ti];
@@ -480,7 +481,7 @@
     await loadTheme(deck.theme);
     await setupVba(deck);  // VBA 사용자 함수 - recalc 전에
     // 여기부터 끝까지는 기다림 없이 한 번에 - 아래 검사와 S.deck 을 바꾸는 사이에 기다림이 있으면 그때 들어온 편집이 알림 없이 덮여 사라진다(테마·VBA 를 검사 앞으로 옮긴 이유)
-    if (!NexaDoc.accept(S, { keep: keepView, editing: S.edit, savedSince, scheduleSave, hist: HIST, dump: deckJson })) return false;  // 다시 읽는 사이 내가 고쳤다 - 읽은 것을 버린다. 내 저장이 서버에서 합친다
+    if (!NexaDoc.accept(S, { keep: keepView, editing: S.edit || S.shapeEd, savedSince, scheduleSave, hist: HIST, dump: deckJson })) return false;  // 다시 읽는 사이 내가 고쳤다 - 읽은 것을 버린다. 내 저장이 서버에서 합친다
     if (!keepView) S.struct = [];
     S.version = got.version;
     if (!keepView) { const z = +LS.get(`sheetZoom-${S.id}`, 1) || 1; Z = 1; $("#gridIn").style.zoom = ""; if (z !== 1) setTimeout(() => setZoom(z), 0); renderZoom(); }
@@ -595,7 +596,7 @@
       if (window.NexaSheetSide) NexaSheetSide.onVersion(v);  // 변경 원장이 바뀌었으면 변경 탭·표시 갱신
       if (TABS) TABS.onVersion(v);  // 덱 목록이 바뀌었으면 덱 탭
     },
-    editing: () => !!S.edit, save: async () => { stopSave(); await save(); },
+    editing: () => !!(S.edit || S.shapeEd), save: async () => { stopSave(); await save(); },  // 도형 글 편집 중도 칸 편집 중과 같이 미룬다(다시 그리면 편집 칸이 날아간다)
     reload: () => reloadExternal("밖에서 바뀐 시트를 다시 불러왔습니다"),
   });
   const poll = FOLLOW.poll, applyVersion = FOLLOW.apply;
@@ -1079,7 +1080,7 @@
         const host = $("#gridIn"); if (!lines || !host) return;
         host.insertAdjacentHTML("beforeend", lines.map(([d, v]) => (d === "v" ? `<div class="nx-guide" style="left:${v}px;top:0;width:0;height:100%"></div>` : `<div class="nx-guide" style="top:${v}px;left:0;height:0;width:100%"></div>`)).join(""));
       },
-      keys: (e) => !S.edit && !e.isComposing && (document.activeElement === $("#editor") || document.activeElement === document.body),
+      keys: (e) => !S.edit && !S.shapeEd && !e.isComposing && (document.activeElement === $("#editor") || document.activeElement === document.body),
       keepOn: () => true,  // 칸·머리를 누르면 풀린다(onGridDown) - 속성 탭·메뉴를 누를 때는 그대로 둔다
       preview: (id, r) => {
         const im = drawEl(id); if (!im || !r) return;
@@ -1156,13 +1157,61 @@
       commit: (t, a) => mutate(() => { const o = drawOf(t.id); if (!o) return; if (!o.id) o.id = t.id; if (a) o.rot = a; else delete o.rot; }),
       cancel: (t) => { S.drawSel = new Set([t.id]); markDrawings(); renderReqTarget(); },  // Esc - 회전만 그만두고 고르기는 남긴다
     });
-    // 도형을 두 번 누르면 속성 탭의 글 칸으로(시트 도형의 글은 속성 탭에서 고친다)
+    // 도형을 두 번 누르면 그 자리에서 글 고치기(PG-129 - startShapeEdit) · 글이 없는 선 · 화살표는 전처럼 속성 탭으로
     $("#gridIn").addEventListener("dblclick", (e) => {
+      if (e.target.closest && e.target.closest("#shapeEd")) return;  // 편집 칸 안의 두 번 누름 = 낱말 고르기(브라우저 기본)
       const el = e.target.closest && e.target.closest("#draws .drw.shape"); if (!el) return;
-      e.preventDefault(); e.stopPropagation(); document.body.classList.remove("noside");
+      e.preventDefault(); e.stopPropagation();
+      if (startShapeEdit(el.dataset.did)) return;
+      document.body.classList.remove("noside");
       const tab = $("#sideTabs [data-stab=props]"); if (tab) tab.click();
       setTimeout(() => { const ta = $("#sp-props [data-d=text]"); if (ta) { ta.focus(); ta.select(); } }, 60);
     }, true);
+  }
+  /** 도형 글을 그 자리에서 고치기(PG-129). 시트 도형의 글은 서식 없는 한 덩어리(text)라 nexa-text(runs · 문단) 대신 textarea 하나를 도형 상자 위에 띄운다.
+   *  상자 · 회전 · 글꼴 크기 · 줄 간격 · 가운데 맞춤은 그려진 글(.drw-text)과 같게 - 페이지 개체 글처럼 상자와 같이 돈다.
+   *  편집 칸은 #draws 밖(#gridIn 바로 아래)이라 그림을 다시 그려도(renderDrawings) 날아가지 않고, 확대는 #gridIn 의 zoom 이 같이 먹는다.
+   *  열쇠 · 넣을지 판정은 공용(NexaObjects.textKey · textResult): Enter = 줄바꿈 · Ctrl+Enter · Esc · 밖을 누르기 = 넣기(슬라이드 · 페이지 글 편집과 같다) · 한글 조합 중에는 조합만.
+   *  편집 중에는 S.shapeEd 가 있어 따라가기(follower) · 다시 읽기(accept)가 칸 편집 중과 같이 미뤄진다. 글이 들어갈 수 없는 도형(선 · 화살표)이면 false */
+  function startShapeEdit(id) {
+    if (S.shapeEd) endShapeEdit(true);
+    const d = drawOf(id), el = drawEl(id);
+    if (!d || d.type !== "shape" || SHAPE_LINES.includes(d.shape) || !el) return false;
+    if (S.edit) endEdit(true);
+    S.drawSel = new Set([String(id)]); markDrawings(); renderReqTarget();
+    const box = document.createElement("div"), ta = document.createElement("textarea"), shown = el.querySelector(".drw-text"), cs = getComputedStyle(shown || el);
+    box.id = "shapeEd";
+    Object.assign(box.style, { left: el.style.left, top: el.style.top, width: el.offsetWidth + "px", height: el.offsetHeight + "px", transform: el.style.transform || "" });
+    ta.value = d.text || ""; ta.rows = 1; ta.spellcheck = false; ta.setAttribute("aria-label", "도형 글"); ta.style.fontFamily = cs.fontFamily;
+    box.appendChild(ta); $("#gridIn").appendChild(box);
+    el.classList.add("sed");  // 그려진 글은 편집 동안 감춘다(겹쳐 보이지 않게)
+    S.shapeEd = { id: String(id), tab: sheet().id, box, ta };
+    const fit = () => { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight, Math.max(16, box.clientHeight - 8)) + "px"; };  // 글 높이만큼 - 상자 안 세로 가운데(그려진 글과 같은 자리)
+    ta.addEventListener("input", fit);
+    ta.addEventListener("keydown", (e) => {
+      const k = NexaObjects.textKey(e, true);
+      if (k === "commit" || k === "cancel") { e.preventDefault(); e.stopPropagation(); endShapeEdit(k === "commit", true); return; }
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key || "").toLowerCase() === "s") { endShapeEdit(true, true); return; }  // Ctrl+S - 글을 넣고 문서 단축키(저장)로 그대로 보낸다
+      e.stopPropagation();  // 그 밖의 키(화살표 · Delete · Ctrl+Z · Ctrl+A …)는 이 칸 몫 - 칸 이동 · 개체 키 · 문서 실행 취소로 새지 않게
+    });
+    ta.addEventListener("blur", () => { if (!document.hasFocus()) return; endShapeEdit(true, false); });  // 밖을 누르면 넣기(창을 잠시 떠난 것은 편집을 이어 간다)
+    ta.focus({ preventScroll: true }); ta.select(); fit();  // 들어 있던 글을 모두 고른다(전의 속성 탭 글 칸 · 슬라이드 글 편집과 같다)
+    return true;
+  }
+  /** 도형 글 편집을 끝낸다 - commit 이면 바뀐 경우만 mutate 한 번(실행 취소 한 단계) · refocus 면 격자로 초점(열쇠로 끝냈을 때) */
+  function endShapeEdit(commit, refocus) {
+    const E = S.shapeEd; if (!E) return;
+    S.shapeEd = null;
+    const v = E.ta.value; E.box.remove();
+    const el0 = drawEl(E.id); if (el0) el0.classList.remove("sed");
+    if (commit) {
+      // 고치는 사이 병합 저장으로 S.deck 이 새 객체가 될 수 있다 - 지금 문서에서 같은 탭 · 같은 id 를 다시 찾는다(슬라이드 endEdit 과 같은 까닭)
+      const sh = (S.deck.sheets || []).find((t) => t.id === E.tab), d = sh && (sh.drawings || []).find((x, i) => drawId(x, i) === E.id);
+      if (!d) toast("고치는 사이 이 도형이 없어져 글을 넣지 못했습니다", 5000);
+      else { const r = NexaObjects.textResult(d.text, v); if (!r.same) mutate(() => { if (!d.id) d.id = E.id; if (r.value === null) delete d.text; else d.text = r.value; }); }
+    }
+    if (window.NexaSheetSide) NexaSheetSide.renderProps();  // 속성 탭 글 칸도 새 값으로(그 탭의 칸을 고치는 중이면 칸을 떠날 때)
+    if (refocus) focusGrid();
   }
   function drawDelete() {
     const ids = new Set(S.drawSel || []); if (!ids.size) return;
@@ -1227,6 +1276,7 @@
     const box = $("#draws"); box.innerHTML = out.join("");
     if (S.drawSel) { const have = new Set((sh.drawings || []).map(drawId)); for (const id of [...S.drawSel]) if (!have.has(id)) S.drawSel.delete(id); if (!S.drawSel.size) S.drawSel = null; }
     markDrawings();
+    if (S.shapeEd) { const x = sh.id === S.shapeEd.tab ? drawEl(S.shapeEd.id) : null; if (x) { x.classList.add("sed"); Object.assign(S.shapeEd.box.style, { left: x.style.left, top: x.style.top }); } }  // 도형 글 편집 중에 다시 그렸다 - 그려진 글은 계속 감추고 편집 칸을 도형 자리에 맞춘다
     $$("img", box).forEach((i) => { i.onerror = () => { (i.closest(".drw") || i).style.visibility = "hidden"; }; });  // 잘린 그림은 상자(div.drw)째 감춘다(테두리만 남지 않게)
   }
   function rectOf(g) { return { x: G.colX[g.c1], y: G.rowY[g.r1], w: G.colX[g.c2 + 1] - G.colX[g.c1], h: G.rowY[g.r2 + 1] - G.rowY[g.r1] }; }
@@ -2591,6 +2641,7 @@
   // ---------------------------------------------------------------- 끌기(범위 선택·열 너비·행 높이·패널 폭)
   function onGridDown(e) {
     if (e.button !== 0 && e.button !== 2) return;
+    if (e.target.closest("#shapeEd")) return;  // 도형 글 편집 칸 안 - 글 고르기 · 커서 옮기기는 그 칸 몫(칸 고르기 · 격자 초점으로 가지 않게)
     if (e.button === 0 && e.target.closest("#fillHandle")) { startFill(e); return; }
     const rzc = e.target.closest("[data-rzc]"), rzr = e.target.closest("[data-rzr]");
     if (rzc || rzr) { e.preventDefault(); startResize(e, rzc ? "c" : "r", +(rzc || rzr).dataset[rzc ? "rzc" : "rzr"]); return; }
@@ -2897,7 +2948,7 @@
       const rr = e.target.closest("[data-rzr]"); if (rr) { e.preventDefault(); autoFitRows(+rr.dataset.rzr); return; }  // 행 경계 두 번 = 기본 높이(줄바꿈 칸은 줄 수만큼)
       const td = e.target.closest("td[data-r]"); if (td) { e.preventDefault(); startEdit("edit"); }
     });
-    W.addEventListener("click", (e) => { if (!S.edit && !e.target.closest("button")) focusGrid(); });
+    W.addEventListener("click", (e) => { if (!S.edit && !S.shapeEd && !e.target.closest("button")) focusGrid(); });
     const ed = ED();
     ed.addEventListener("keydown", onEditorKey);
     ed.addEventListener("input", onEditorInput);
@@ -3015,7 +3066,7 @@
     const toggleSide = () => { const off = document.body.classList.toggle("noside"); LS.set("sheetNoSide", off ? "1" : ""); };  // 슬라이드(#rightBtn · Ctrl+\)와 같은 단추·같은 단축키
     $("#sideBtn").onclick = toggleSide;
     shellKeys({ save: () => save(), undo: () => { undo(); focusGrid(); }, redo: () => { redo(); focusGrid(); }, busy: () => !!S.edit });  // 격자 밖(패널 · 창 · 칸 편집 중)에서도 Ctrl+S 가 저장
-    if (window.NexaKeys) NexaKeys.set([NexaKeys.ROW.save, ["붙여넣기", "<kbd>Ctrl</kbd>+<kbd>V</kbd> 그대로(개체 · 표) · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> 글로 · <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>V</kbd> 골라 붙여넣기(개체 · 표 / 그림 / 글)"], ["찾기/바꾸기", "<kbd>Ctrl</kbd>+<kbd>F</kbd> 찾기 · <kbd>Ctrl</kbd>+<kbd>H</kbd> 바꾸기 · <kbd>Enter</kbd> 다음 · Aa/ab/.* 토글 · <kbd>Esc</kbd> 닫기"], ["글자 서식", "<kbd>Ctrl</kbd>+<kbd>B</kbd> 굵게 · <kbd>Ctrl</kbd>+<kbd>I</kbd> 기울임 · <kbd>Ctrl</kbd>+<kbd>U</kbd> 밑줄 · <kbd>Ctrl</kbd>+<kbd>5</kbd> 취소선 · <kbd>Ctrl</kbd>+<kbd>1</kbd> 셀 서식 · <kbd>Ctrl</kbd>+<kbd>K</kbd> 링크"], ["고르기", "<kbd>Ctrl</kbd>+<kbd>A</kbd> 전체 · <kbd>Ctrl</kbd>+<kbd>Space</kbd> 열 전체 · <kbd>Ctrl</kbd>+<kbd>Home</kbd> 첫 칸 · <kbd>Ctrl</kbd>+<kbd>End</kbd> 마지막 칸"], ["채우기", "<kbd>Ctrl</kbd>+<kbd>D</kbd> 아래로 · <kbd>Ctrl</kbd>+<kbd>R</kbd> 오른쪽으로 · 편집 중 <kbd>Ctrl</kbd>+<kbd>Enter</kbd> 고른 범위에 채우기 · <kbd>Ctrl</kbd>+<kbd>;</kbd> 오늘 날짜"], ["행 · 열", "행·열 전체를 고르고 <kbd>Ctrl</kbd>+<kbd>-</kbd> 지우기 · <kbd>Ctrl</kbd>+<kbd>+</kbd> 넣기 · <kbd>Ctrl</kbd>+<kbd>9</kbd> 행 숨기기 · <kbd>Ctrl</kbd>+<kbd>0</kbd> 열 숨기기"], ["그림 · 도형", "고른 뒤 <kbd>Ctrl</kbd>+<kbd>D</kbd> 복제 · <kbd>Ctrl</kbd>+<kbd>C</kbd>/<kbd>X</kbd>/<kbd>V</kbd> 복사 · 잘라내기 · 붙여넣기 · <kbd>Ctrl</kbd>+<kbd>A</kbd> 모두 고르기 · <kbd>Ctrl</kbd>+<kbd>]</kbd> 앞으로 · <kbd>Ctrl</kbd>+<kbd>[</kbd> 뒤로(<kbd>Alt</kbd> 를 더하면 맨 앞/맨 뒤) · <kbd>Delete</kbd> 지우기 · <kbd>Esc</kbd> 선택 풀기"], ["시트 탭", "<kbd>Ctrl</kbd>+<kbd>PageDown</kbd> 다음 · <kbd>Ctrl</kbd>+<kbd>PageUp</kbd> 이전"], ["확대", "<kbd>Ctrl</kbd>+휠"], NexaKeys.ROW.req, ["패널", "<kbd>Ctrl</kbd>+<kbd>\\</kbd> 오른쪽 패널"], NexaKeys.ROW.help], { typing: () => true });  // F1 = 단축키 도움말(공용 - 격자는 늘 글을 치는 자리라 ? 는 글자)
+    if (window.NexaKeys) NexaKeys.set([NexaKeys.ROW.save, ["붙여넣기", "<kbd>Ctrl</kbd>+<kbd>V</kbd> 그대로(개체 · 표) · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> 글로 · <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>V</kbd> 골라 붙여넣기(개체 · 표 / 그림 / 글)"], ["찾기/바꾸기", "<kbd>Ctrl</kbd>+<kbd>F</kbd> 찾기 · <kbd>Ctrl</kbd>+<kbd>H</kbd> 바꾸기 · <kbd>Enter</kbd> 다음 · Aa/ab/.* 토글 · <kbd>Esc</kbd> 닫기"], ["글자 서식", "<kbd>Ctrl</kbd>+<kbd>B</kbd> 굵게 · <kbd>Ctrl</kbd>+<kbd>I</kbd> 기울임 · <kbd>Ctrl</kbd>+<kbd>U</kbd> 밑줄 · <kbd>Ctrl</kbd>+<kbd>5</kbd> 취소선 · <kbd>Ctrl</kbd>+<kbd>1</kbd> 셀 서식 · <kbd>Ctrl</kbd>+<kbd>K</kbd> 링크"], ["고르기", "<kbd>Ctrl</kbd>+<kbd>A</kbd> 전체 · <kbd>Ctrl</kbd>+<kbd>Space</kbd> 열 전체 · <kbd>Ctrl</kbd>+<kbd>Home</kbd> 첫 칸 · <kbd>Ctrl</kbd>+<kbd>End</kbd> 마지막 칸"], ["채우기", "<kbd>Ctrl</kbd>+<kbd>D</kbd> 아래로 · <kbd>Ctrl</kbd>+<kbd>R</kbd> 오른쪽으로 · 편집 중 <kbd>Ctrl</kbd>+<kbd>Enter</kbd> 고른 범위에 채우기 · <kbd>Ctrl</kbd>+<kbd>;</kbd> 오늘 날짜"], ["행 · 열", "행·열 전체를 고르고 <kbd>Ctrl</kbd>+<kbd>-</kbd> 지우기 · <kbd>Ctrl</kbd>+<kbd>+</kbd> 넣기 · <kbd>Ctrl</kbd>+<kbd>9</kbd> 행 숨기기 · <kbd>Ctrl</kbd>+<kbd>0</kbd> 열 숨기기"], ["그림 · 도형", "고른 뒤 <kbd>Ctrl</kbd>+<kbd>D</kbd> 복제 · <kbd>Ctrl</kbd>+<kbd>C</kbd>/<kbd>X</kbd>/<kbd>V</kbd> 복사 · 잘라내기 · 붙여넣기 · <kbd>Ctrl</kbd>+<kbd>A</kbd> 모두 고르기 · <kbd>Ctrl</kbd>+<kbd>]</kbd> 앞으로 · <kbd>Ctrl</kbd>+<kbd>[</kbd> 뒤로(<kbd>Alt</kbd> 를 더하면 맨 앞/맨 뒤) · <kbd>Delete</kbd> 지우기 · <kbd>Esc</kbd> 선택 풀기 · 도형을 두 번 누르면 그 자리에서 글 고치기(<kbd>Enter</kbd> 줄바꿈 · <kbd>Ctrl</kbd>+<kbd>Enter</kbd> 또는 밖을 누르기 = 넣기 · <kbd>Esc</kbd> 도 넣기)"], ["시트 탭", "<kbd>Ctrl</kbd>+<kbd>PageDown</kbd> 다음 · <kbd>Ctrl</kbd>+<kbd>PageUp</kbd> 이전"], ["확대", "<kbd>Ctrl</kbd>+휠"], NexaKeys.ROW.req, ["패널", "<kbd>Ctrl</kbd>+<kbd>\\</kbd> 오른쪽 패널"], NexaKeys.ROW.help], { typing: () => true });  // F1 = 단축키 도움말(공용 - 격자는 늘 글을 치는 자리라 ? 는 글자)
     document.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key === "\\") { e.preventDefault(); toggleSide(); } });
     $("#bnTheirs").onclick = async () => { const mine = deckJson(); S.dirty = false; S.conflict = false; if (S.edit) endEdit(false); await reloadExternal("밖의 버전을 불러왔습니다(내 편집은 Ctrl+Z 로 복구)"); HIST.revive(mine); };  // Ctrl+Z 한 번 = 버린 내 문서(세 편집기 같다)
     $("#bnMine").onclick = async () => { S.conflict = false; if (S.edit) endEdit(true); await save(true); };
