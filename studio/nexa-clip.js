@@ -564,6 +564,28 @@
     } catch (e) { /* 그림 없이 */ }
     return map;
   }
+  /** 붙여넣기 HTML 에서 이 작업 공간으로 받아 올 그림 주소 → [주소](같은 것은 한 번 · 세 화면 공용 기준 - F18). 주소는 NexaRich.fromHtml 이 읽은 그대로(htmlParts files · mapImages 의 열쇠).
+   *  file:// = Word 임시 파일(서버가 /api/clip-file 로) · data:image = Word 가 file:// 로 적은 그림을 브라우저(Windows Chrome)가 읽어 넣은 것 - 실물 Word HTML 은
+   *  <img src="data:image/png;base64,…"> 이고 file:// 는 VML 조건부 주석(<!--[if gte vml 1]> v:imagedata)에만 남아 읽히지 않는다(0.25.221 실물 F18 - fileSrcs 가 빈 목록이었다).
+   *  data: 는 Word HTML(ProgId · Generator)일 때만 - 웹 · PowerPoint HTML 의 data: 그림은 전과 같다. Excel HTML = 빈 목록(표 · 칸 그림 길 그대로) */
+  function pastePics(html) {
+    const R = root.NexaRich, s = String(html || ""); if (!R || !s) return [];
+    const app = appOf(s), word = app === "word";
+    if (app === "excel" || !(/file:/i.test(s) || (word && /data:image\//i.test(s)))) return [];
+    let r = null; try { r = R.fromHtml(s, {}); } catch (e) { r = null; }
+    return r && r.blocks ? [...new Set((R.imageSrcs(r.blocks) || []).filter((x) => /^file:/i.test(String(x)) || (word && DATA_PIC.test(String(x)))))] : [];
+  }
+  const DATA_PIC = /^data:image\/(png|jpeg|gif);base64,/i;
+  /** 붙여넣기 그림 주소들 → 이 작업 공간 경로(세 화면 공용 받기 - F18). file:// = clipFiles(서버가 이 PC 클립보드와 글 해시로 증명) · data:image(png · jpeg · gif) = 올리기(NexaImage.upload · 30개까지).
+   *  a = { api, deck, plain, urls } → Promise<{ [주소]: 작업 공간 경로 }>(못 받은 것은 없다) */
+  async function clipPics(a) {
+    const urls = [...new Set(((a && a.urls) || []).map(String))], map = {};
+    if (urls.some((u) => /^file:/i.test(u))) Object.assign(map, await clipFiles({ ...a, urls }));
+    for (const u of urls.filter((x) => DATA_PIC.test(x)).slice(0, 30)) {
+      try { const up = await fetchPic(u, "image.png", a.api, { image: true }); if (up && up.src) map[u] = up.src; } catch (e) { /* 뺀다 */ }
+    }
+    return map;
+  }
   /** 이 편집기(페이지)가 복사한 그림 주소 → 이 작업 공간(here = 절대 주소 · 예: http://host/w/ws1)에서 쓸 길(F4) - 순수 함수.
    *  { src } = 이 작업 공간 자산 경로 그대로 · { url } = 받아서 올려야 함(다른 작업 공간 · 다른 서버 · data:) · null = 쓸 수 없음(file: 등).
    *  from = 복사한 쪽의 data-nexa-base(없으면 같은 곳으로 본다) */
@@ -1147,5 +1169,5 @@
   }
   /** 셀 · 칸 범위 복사의 HTML 에 표식을 넣는다(서버가 이 PC 의 복사인지 보는 표식 - 개체 복사의 data-nexa-clip 과 같다) → { html, id } */
   function markHtml(html) { const id = newId(); return { id, html: /<table/i.test(html) ? html.replace(/<table/i, `<table data-nexa-clip="${id}"`) : `<div data-nexa-clip="${id}"></div>` + html }; }
-  root.NexaClip = { slideRich, slideCopy, fileSrcs, clipFiles, bigNote, fetchPic, moveIn, grpXf, xfPt, xfBox, rotNorm, slideEls, tableObj, portableOf, unmark, zwOff, zwPortable, chartSvg, svgPng, svgPics, nativeSend, pptPaste, pptAsk, onNotice, notice, bump, baseUrl, appOf, textOverPic, htmlParts, sheetParts, htmlTables, picPlan, picPng, markEsc, slideText, htmlSlideText, richTable, markHtml, r1c1ToA1, xlFormulas, a1ToR1C1, xlsXml, xlsSend, xlsFontKeeps, xlHtmlFormula, KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, nativeOn, draw, cropPng, wrap, writeWithPng, asText, htmlGrid, htmlTable, faceOf, faceMost, tsvGrid, readAll, choose, special, idOf, clean, cssColor, cssPx, cssDecl, tableHtml, famCss };
+  root.NexaClip = { slideRich, slideCopy, fileSrcs, clipFiles, pastePics, clipPics, bigNote, fetchPic, moveIn, grpXf, xfPt, xfBox, rotNorm, slideEls, tableObj, portableOf, unmark, zwOff, zwPortable, chartSvg, svgPng, svgPics, nativeSend, pptPaste, pptAsk, onNotice, notice, bump, baseUrl, appOf, textOverPic, htmlParts, sheetParts, htmlTables, picPlan, picPng, markEsc, slideText, htmlSlideText, richTable, markHtml, r1c1ToA1, xlFormulas, a1ToR1C1, xlsXml, xlsSend, xlsFontKeeps, xlHtmlFormula, KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, nativeOn, draw, cropPng, wrap, writeWithPng, asText, htmlGrid, htmlTable, faceOf, faceMost, tsvGrid, readAll, choose, special, idOf, clean, cssColor, cssPx, cssDecl, tableHtml, famCss };
 })(typeof window !== "undefined" ? window : globalThis);

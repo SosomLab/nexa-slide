@@ -2990,12 +2990,12 @@
         if (CL && CL.pptAsk && CL.pptAsk({ html, plain, png }) && pptPaste(png, plain, plainPaste, html)) { pd(); return; }
         if (files.length || plain.trim()) { pd(); plainPaste(); }
       };
-      // Word 의 글 + 그림 - 그림은 HTML 에 이 PC 임시 파일 주소(file://)로 온다. 서버가 읽어 이 작업 공간에 두면(NexaClip.clipFiles - 페이지와 같은 공용 길 · 서버 PC 에서만)
+      // Word 의 글 + 그림 - 그림은 HTML 에 이 PC 임시 파일 주소(file://) 또는 브라우저가 읽어 넣은 data: 로 온다. 이 작업 공간에 두면(NexaClip.pastePics · clipPics - 페이지 · 시트와 같은 공용 기준)
       // 글 상자 · 표 · 그림 요소로 차례대로(F18 - 전에는 그림 또는 글 한쪽만). 못 받으면(다른 기기) 전과 같은 길
-      const fsrc = CL && CL.fileSrcs && CL.clipFiles && plain.trim().length >= 4 && CL.appOf(html) !== "excel" ? CL.fileSrcs(html) : [];  // Excel 범위(표 · 칸 그림)는 전과 같은 표 길
+      const fsrc = CL && CL.pastePics && CL.clipPics && plain.trim().length >= 4 ? CL.pastePics(html) : [];  // Excel 범위(표 · 칸 그림)는 빈 목록 = 전과 같은 표 길
       if (fsrc.length && S.id) {
         e.preventDefault();
-        CL.clipFiles({ api, deck: S.id, plain, urls: fsrc }).then((map) => {
+        CL.clipPics({ api, deck: S.id, plain, urls: fsrc }).then((map) => {
           const p2 = Object.keys(map).length ? CL.htmlParts(html, { pics: true, files: map }) : null;
           if (p2 && p2.parts.some((p) => p.kind === "image")) pasteHtmlParts(p2); else route(() => {});
         }, () => route(() => {}));

@@ -240,6 +240,24 @@ t("배율 - 넘치면 줄이고 키우지는 않음", C.fit(list, 260, 1000) ===
     const rf = C.htmlParts(WP, { pics: true, files: { [fs1[0]]: "assets/images/w-1.png" } }), kf = rf ? rf.parts.map((p) => p.kind).join() : "";
     t("F18 htmlParts files - 받은 Word 그림 = 그림 조각(이 작업 공간 경로 · 그 문단 글 뒤) · 받지 못한 웹 그림 = 개수", kf === "text,image,text" && rf.parts[1].src === "assets/images/w-1.png" && rf.parts[0].text === "글 첫 줄\n그림 뒤" && rf.parts[2].text === "웹" && rf.images === 1, rf);
     t("F18 htmlParts - files 가 비었거나 없으면 전과 같다(표 없는 Word HTML = null)", C.htmlParts(WP, { pics: true }) === null && C.htmlParts(WP, { pics: true, files: {} }) === null, C.htmlParts(WP, { pics: true, files: {} }));
+    // F18 실물(0.25.221 office_live W13 클립보드 덤프 꼴): Windows Chrome 은 Word 의 file:// 그림을 <img src="data:…"> 로 읽어 넣는다 - file:// 는 VML 조건부 주석(읽지 않음)에만.
+    // 가짜 HTML(<img src="file://…">)만 보던 fileSrcs 는 빈 목록 → 슬라이드 · 시트가 그림을 버리고 글만 붙였다(페이지는 data: 를 올려서 됐다)
+    const DU = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC";
+    const WR = '<html xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">\r\n<head>\r\n<meta http-equiv=Content-Type content="text/html; charset=utf-8">\r\n<meta name=ProgId content=Word.Document>\r\n<meta name=Generator content="Microsoft Word 15">\r\n<style>\r\n<!--\r\np.MsoNormal {margin:0cm; font-size:10.0pt;}\r\n-->\r\n</style>\r\n</head>\r\n<body lang=KO style=\'tab-interval:40.0pt;word-wrap:break-word\'>\r\n<!--StartFragment-->\r\n\r\n'
+      + '<p class=MsoNormal><a name="OLE_LINK8">그림 앞 글<span lang=EN-US> F18<o:p></o:p></span></a></p>\r\n\r\n'
+      + '<p class=MsoNormal><span style=\'mso-bookmark:OLE_LINK8\'><span style=\'mso-ansi-language:\r\nKO;mso-no-proof:yes\'><!--[if gte vml 1]><v:shapetype id="_x0000_t75"\r\n coordsize="21600,21600" o:spt="75" o:preferrelative="t" path="m@4@5l@4@11@9@11@9@5xe"\r\n filled="f" stroked="f">\r\n <v:stroke joinstyle="miter"/>\r\n <o:lock v:ext="edit" aspectratio="t"/>\r\n</v:shapetype><v:shape id="Picture_x0020_1" o:spid="_x0000_i1025" type="#_x0000_t75"\r\n style=\'width:60pt;height:30pt;visibility:visible;mso-wrap-style:square\'>\r\n <v:imagedata src="file:///C:/Users/u/AppData/Local/Temp/msohtmlclip1/01/clip_image001.png"\r\n  o:title=""/>\r\n</v:shape><![endif]--><![if !vml]><img width=80 height=40\r\nsrc="' + DU + '"\r\nv:shapes="Picture_x0020_1"><![endif]></span>그림 자리<span lang=EN-US><o:p></o:p></span></span></p>\r\n\r\n'
+      + '<span style=\'mso-bookmark:OLE_LINK8\'></span>\r\n\r\n<p class=MsoNormal><span lang=EN-US><o:p>&nbsp;</o:p></span></p>\r\n\r\n<!--EndFragment-->\r\n</body>\r\n\r\n</html>';
+    t("F18 실물 꼴 - fileSrcs 는 빈 목록(원인 재현 - file:// 는 VML 주석 안에만) · pastePics = 브라우저가 넣은 data: 그림 하나", same(C.fileSrcs(WR), []) && same(C.pastePics(WR), [DU]), C.pastePics(WR).map((x) => x.slice(0, 30)));
+    t("F18 실물 꼴 - 그림 없이는 전과 같다(htmlParts = null · textOverPic = 거짓 · 갈래 판정은 Word 글 + 그림 = 그림 받기 길)", C.htmlParts(WR, { pics: true }) === null && C.textOverPic({ html: WR, plain: "그림 앞 글 F18\r\n 그림 자리\r\n\r\n" }) === false);
+    const rr = C.htmlParts(WR, { pics: true, files: { [DU]: "assets/images/w-9.png" } }), kr = rr ? rr.parts.map((p) => p.kind).join() : "";
+    t("F18 실물 꼴 htmlParts files - 글 상자 글('그림 앞 글 F18\\n그림 자리' - 그림 자리 빈칸 · 끝 빈 문단 없음) + 그림 조각(작업 공간 경로 · 크기)", kr === "text,image" && rr.parts[0].text === "그림 앞 글 F18\n그림 자리" && rr.parts[1].src === "assets/images/w-9.png" && rr.parts[1].w > 0 && rr.images === 0, rr);
+    const sp = C.sheetParts(rr ? rr.parts.filter((p) => p.kind !== "image") : []);
+    t("F18 실물 꼴 sheetParts - 시트 칸 = 문단마다 한 행('그림 앞 글 F18' · '그림 자리' - 앞 빈칸 없음)", same(sp.map((x) => [x.r, x.text]), [[0, "그림 앞 글 F18"], [1, "그림 자리"]]), sp);
+    const XLD = '<html xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta name=ProgId content=Excel.Sheet></head><body><table><tr><td>가<img src="' + DU + '"></td><td>나</td></tr></table></body></html>';
+    const PPD = '<html><head><meta name=ProgId content=PowerPoint.Slide></head><body><p>글 하나<img src="' + DU + '"></p></body></html>';
+    t("F18 pastePics - Excel(data: · file:) = 빈 목록 · 웹 · PowerPoint HTML 의 data: = 빈 목록(전과 같다) · 옛 꼴 Word(<img file://>) = file 주소 · 빈 HTML = 빈 목록",
+      same(C.pastePics(XLD), []) && same(C.pastePics(XLD.replace(DU, "file:///C:/x.png")), []) && same(C.pastePics('<p>웹 <img src="' + DU + '"></p>'), []) && same(C.pastePics(PPD), [])
+      && same(C.pastePics(WP), ["file:///C:/T/msohtmlclip1/01/clip_image001.png"]) && same(C.pastePics(""), []) && same(C.pastePics(null), []));
   }
   FAKE_DP = global.DOMParser;
   delete global.DOMParser;
@@ -256,6 +274,18 @@ function gaps5() {
     const m2 = await C.clipFiles({ api, deck: "d1", plain: "가나", urls: U }), m3 = await C.clipFiles({ api, deck: "d1", plain: "가나다라", urls: ["https://e.com/x.png"] });
     const m4 = await C.clipFiles({ api: async () => { throw new Error("x"); }, deck: "d1", plain: "가나다라", urls: U }), m5 = await C.clipFiles({ api: async () => ({ ok: true, data: { ok: false, reason: "nomatch" } }), deck: "d1", plain: "가나다라", urls: U });
     t("F18 clipFiles - 글 4글자 미만 · file: 없음 = 묻지 않음 · 실패 · nomatch = 빈 객체", calls.length === 0 && [m2, m3, m4, m5].every((m) => JSON.stringify(m) === "{}"), [m2, m3, m4, m5]);
+    // F18 clipPics - 세 화면 공용 받기: file:// = clip-file · data:image(png · jpeg · gif) = 올리기 · 그 밖 = 없음
+    const keepFetch = global.fetch, ups = [];
+    global.fetch = async (u) => ({ blob: async () => new Blob([Buffer.from("x")], { type: /^data:image\/(\w+)/.exec(u) ? "image/" + /^data:image\/(\w+)/.exec(u)[1] : "text/plain" }) });
+    global.NexaImage = { upload: async (a2, f) => { ups.push([f.name, f.type]); return { ok: true, src: "assets/images/up-" + ups.length + ".png", nw: 1, nh: 1 }; } };
+    calls.length = 0;
+    const PD = "data:image/png;base64,AAAA", SV = "data:image/svg+xml;base64,AAAA";
+    const mp = await C.clipPics({ api, deck: "d1", plain: "가나다라", urls: ["file:///C:/a.png", PD, PD, SV, "https://e.com/x.png"] });
+    const mq = await C.clipPics({ api, deck: "d1", plain: "가나다라", urls: [PD] }), nq = calls.length;
+    global.fetch = keepFetch; delete global.NexaImage;
+    t("F18 clipPics - file: = /api/clip-file 한 번 · data:png = 올리기 한 번(같은 것 한 번) · svg · https = 없음 · data: 만이면 clip-file 묻지 않음",
+      calls.length === 1 && calls[0].url === "/api/clip-file" && JSON.stringify(calls[0].body.urls) === JSON.stringify(["file:///C:/a.png"]) && JSON.stringify(mp) === JSON.stringify({ "file:///C:/a.png": "assets/images/w-1.png", [PD]: "assets/images/up-1.png" })
+      && nq === 1 && JSON.stringify(mq) === JSON.stringify({ [PD]: "assets/images/up-2.png" }) && ups.length === 2 && ups[0][1] === "image/png", [calls, mp, mq, ups]);
     // PG-175: 슬라이드 글 편집 중 고른 글 → HTML · 글(기울임 · 굵게 · 색 · 폭 없는 글자 빼기)
     const part = [{ id: "l1", type: "p", runs: [{ t: "\u200b" }, { t: "기울임", i: true }, { t: "\u200b 보통 " }, { t: "굵게", b: true, c: "primary" }, { t: " a*\u200ab" }] }, { id: "l2", type: "p", runs: [{ t: "둘째", u: true, link: "#3", font: "title" }] }];
     const r = C.slideCopy(part, (v) => (v === "primary" ? "#1f4e79" : null)), ownM = /data-nexa-page="([^"]*)"/.exec(r ? r.html : ""), bl = ownM ? JSON.parse(decodeURIComponent(ownM[1])) : [];
