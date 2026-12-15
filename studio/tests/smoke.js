@@ -75,8 +75,11 @@ async function runScenario(file, bsend, handlers, at = {}) {
   // 콘솔 오류로 치지 않는 것 - 기본 목록 + 시나리오의 ignoreErrors(정규식 글) - 예: 일부러 틀린 그림 주소
   // fontfile·wsfonts = 이 PC 에 없는 글꼴(Pretendard 등)의 404 - 대체 글꼴로 그려지는 환경 차이라 오류가 아니다(배포 시험이 늘 smoke·editor 실패로 보이던 원인)
   const IGNORE = new RegExp("favicon|net::ERR_ABORTED|api\/engine\/notice|api\/image|api\/fontfile\/|wsfonts" + (sc.ignoreErrors ? "|" + sc.ignoreErrors : ""));
+  // 느린 서버 흉내(PG-117 재현) - 쪽 또는 시나리오의 slowApi {pattern: "<정규식>", ms} 면 맞는 요청을 ms 만큼 늦춰 보낸다(CDP Fetch · 그 밖은 바로)
+  const slow = { re: null, ms: 0, on: false };
   handlers[sid] = (d) => {
     const p = d.params;
+    if (d.method === "Fetch.requestPaused") { const go = () => send("Fetch.continueRequest", { requestId: p.requestId }).catch(() => {}); if (slow.re && slow.re.test(p.request.url)) setTimeout(go, slow.ms); else go(); return; }
     // 브라우저 기본 창(alert · confirm · prompt · beforeunload)이 뜨면 CDP 가 멈춘다 - 뜬 순간 바로 찍어 TIMEOUT 이어도 원인이 남게(판정은 바꾸지 않는다)
     if (d.method === "Page.javascriptDialogOpening") console.log(`DIALOG ${p.type} ${JSON.stringify(String(p.message || "").slice(0, 200))} @ ${p.url} (멈춘 곳: ${at.where})`);
     if (d.method === "Runtime.consoleAPICalled" && (p.type === "error")) errors.push("console.error: " + p.args.map((a) => a.value || a.description || "").join(" "));
@@ -128,6 +131,14 @@ async function runScenario(file, bsend, handlers, at = {}) {
         if (ready) break;
         await sleep(100);
       }
+      // 편집기 화면(/studio/ - 슬라이드 · 페이지 · 시트)은 준비 표지(body[data-ready="1"] - 입력 리스너 · 첫 그리기 · 따라 읽기까지)를 더 기다린다(PG-117: 문서는 보이는데 리스너가 아직 없던 틈).
+      // 문서가 없거나 인쇄(?print=1)로 일찍 끝나면 표지가 서지 않으므로 8초까지만 - 못 보면 NOREADY 한 줄(판정과 무관)
+      let ed = false; try { ed = await evalJs(`location.pathname.startsWith("/studio/") && !/[?&]print=1/.test(location.search)`, 5000); } catch (e) { ed = false; }
+      if (ed) {
+        let ok = false;
+        for (let i = 0; i < 80 && !ok; i++) { try { ok = await evalJs(`document.body && document.body.dataset.ready === "1"`, 5000); } catch (e) { ok = false; } if (!ok) await sleep(100); }
+        if (!ok) console.log(`NOREADY 준비 표지 없음(8초) ${url}`);
+      }
     };
     if (sc.login) {
       await nav(sc.base + "/login");
@@ -138,6 +149,8 @@ async function runScenario(file, bsend, handlers, at = {}) {
       errors.length = 0;
       at.where = `${p.url} 진입`;
       envFail.length = 0;
+      { const sa = p.slowApi || sc.slowApi; slow.re = sa ? new RegExp(sa.pattern) : null; slow.ms = sa ? Number(sa.ms) || 0 : 0;
+        if (sa && !slow.on) { await send("Fetch.enable", { patterns: [{ urlPattern: "*" }] }); slow.on = true; console.log(`SLOWAPI ${sa.pattern} +${slow.ms}ms`); } }
       mark(`이동 ${p.url}`); const t0 = Date.now(); await nav(sc.base + p.url); mark("이동 끝"); await sleep(150); await settle(p.wait || 1500); mark("조용해짐");
       if (envFail.length) {  // 환경 오류 재시도(한 번) - 위 ENV_NET 설명
         console.log(`RETRY 환경 오류로 페이지 다시 열기(한 번): ${p.url} - ${JSON.stringify(envFail.slice(0, 4))} · 그때 콘솔 ${JSON.stringify(errors.slice(0, 4))}`);

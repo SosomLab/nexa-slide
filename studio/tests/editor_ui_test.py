@@ -155,6 +155,42 @@ def fixture():
     decks["zgap101c"]["page"]["columns"] = {"count": 2, "gap": 16}
     decks["zgap101c"]["blocks"] = [{"id": "t1", "type": "table", "cols": [50, 50], "rows": [{"id": f"r{k}", "cells": [{"id": f"x{k}a", "blocks": [P_(f"q{k}a", f"칸 {k}")]}, {"id": f"x{k}b", "blocks": [P_(f"q{k}b", "b")]}]} for k in range(3)]},
                                    {"id": "g2", "type": "break", "kind": "column"}, P_("g3", "오른쪽 글")]
+    # colrow101_test - 너비가 다른 단에서 표 행 나눔(PG-101 ②): 머리글 행 + 6행마다 세로 합침(rowspan 2)
+    def ctb(tid, n, head=True):
+        rows = []
+        for k in range(n):
+            r = {"id": f"{tid}r{k}", "cells": [{"id": f"{tid}c{k}a", "blocks": [P_(f"{tid}p{k}a", "머리" if head and k == 0 else f"행{k}")]}, {"id": f"{tid}c{k}b", "blocks": [P_(f"{tid}p{k}b", "b")]}]}
+            if head and k == 0:
+                r["head"] = True
+            if k and k % 6 == 0 and k + 1 < n:
+                r["cells"][0]["rowspan"] = 2
+            if k > 1 and (k - 1) % 6 == 0 and k - 1 > 0:
+                r["cells"] = r["cells"][1:]
+            rows.append(r)
+        return {"id": tid, "type": "table", "cols": [50, 50], "rows": rows}
+    for did, ws, pre, n in (("zcr12", [1, 2], [], 70), ("zcr121", [1, 2, 1], [P_("m0", "첫 단 글"), {"id": "m1", "type": "break", "kind": "column"}], 130), ("zcr21", [2, 1], [], 70), ("zcr121a", [1, 2, 1], [], 70)):  # zcr121a = 1:2:1 첫 단 시작 - 뒤 단이 모두 시작 단 이상이라 세 단에 걸쳐 나눔
+        decks[did] = page_doc.new_page(did, "단 너비 표 " + did)
+        decks[did]["page"]["columns"] = {"count": len(ws), "gap": 10, "widths": ws}
+        decks[did]["blocks"] = [*pre, P_("h0", "표 앞"), ctb("tb", n), P_("h9", "표 뒤")]
+    decks["zcr12b"] = page_doc.new_page("zcr12b", "단 너비 표 zcr12b")  # 1:2 둘째(넓은) 단 시작 - 다음 쪽 첫 단이 좁아 통째로 쪽 넘김
+    decks["zcr12b"]["page"]["columns"] = {"count": 2, "gap": 10, "widths": [1, 2]}
+    decks["zcr12b"]["blocks"] = [P_("m0", "첫 단 글"), {"id": "m1", "type": "break", "kind": "column"}, P_("h0", "표 앞"), ctb("tb", 70), P_("h9", "표 뒤")]
+    decks["zcrfn"] = page_doc.new_page("zcrfn", "단 너비 표 각주")  # 2:1 넓은 단 시작(통째 길로 되돌림) + 표 앞 · 표 칸 · 표 뒤 각주
+    decks["zcrfn"]["page"]["columns"] = {"count": 2, "gap": 10, "widths": [2, 1]}
+    tfn = ctb("tb", 70)
+    tfn["rows"][30]["cells"][-1]["blocks"] = [{"id": "tbfn", "type": "p", "runs": [{"t": "칸", "fn": "표 칸 각주"}]}]
+    decks["zcrfn"]["blocks"] = [{"id": "h0", "type": "p", "runs": [{"t": "표 앞"}, {"t": "글", "fn": "앞 각주"}]}, tfn, {"id": "h9", "type": "p", "runs": [{"t": "표 뒤"}, {"t": "글", "fn": "뒤 각주"}]}]
+    decks["zcrlong"] = page_doc.new_page("zcrlong", "긴 다단 문서")  # 쪽 나눔 시간 재기 - 2단(1:2) · 긴 문단(5개마다 각주) · 10문단마다 표 · 쪽 10 넘음
+    decks["zcrlong"]["page"]["columns"] = {"count": 2, "gap": 10, "widths": [1, 2]}
+    lb = []
+    for k in range(120):
+        lb.append({"id": f"L{k}", "type": "p", "runs": [{"t": f"{k}번 문단 " + "긴 글을 여러 줄로 채우는 본문입니다. " * 6}] + ([{"t": "주", "fn": f"각주 {k}"}] if k % 5 == 0 else [])})
+        if k % 10 == 9:
+            lb.append(ctb(f"T{k}", 14))
+    decks["zcrlong"]["blocks"] = lb
+    decks["zcrsmall"] = page_doc.new_page("zcrsmall", "안 넘치는 표")
+    decks["zcrsmall"]["page"]["columns"] = {"count": 2, "gap": 10, "widths": [1, 2]}
+    decks["zcrsmall"]["blocks"] = [P_("k0", "왼 단"), ctb("ta", 4, False), {"id": "k1", "type": "break", "kind": "column"}, ctb("tw", 4, False), P_("k2", "오른 단")]
     decks["zzcmpage"] = page_doc.new_page("zzcmpage", "공용 동작 페이지")
     decks["zzcmpage"]["blocks"] = [{"id": "b01", "type": "p", "runs": [{"t": "첫 문단"}]}, {"id": "b02", "type": "p", "runs": [{"t": "둘째 문단"}]}, {"id": "b03", "type": "p", "runs": [{"t": "셋째 문단"}]}]
     # guardedit_test - 글 고치는 사이 병합 저장(4aefc50 endEdit) · 페이지 조합 중 다시 읽기 미룸(5fa4533)
