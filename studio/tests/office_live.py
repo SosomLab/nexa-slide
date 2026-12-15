@@ -11,7 +11,9 @@
     붙여넣기 = 실제 클립보드의 글(CF_UNICODETEXT) · HTML(CF_HTML 의 StartHTML 부터 - Chrome 이 getData('text/html') 로 주는 꼴) · 그림(PNG 형식 바이트, 없으면 비트맵 → PNG)을 DataTransfer 에 담아 paste 이벤트로.
     복사 = copy 이벤트가 담은 글 · HTML 과 navigator.clipboard.write 가 쓴 그림을 실제 클립보드에 쓴다(Chrome 꼴 CF_HTML). 그동안 서버의 덧붙이기 호출(clip-native · clip-xls · clip-png)은 붙잡아 두었다가 쓴 뒤에 보낸다.
   그 밖(Office 의 클립보드 내용 · 편집기 코드 · 서버의 클립보드 읽기/쓰기 · Office 의 붙여넣기)은 전부 실물이다.
-- 출력: 단계마다 `OK|FAIL|SKIP 이름` 한 줄 · 끝에 묶음별 표. 같은 내용을 <work>/summary.md 에 단계가 끝날 때마다 덧붙인다(도는 중에도 볼 수 있게).
+- 클립보드 경합(PG-184): 쓴 직후 순번 · 임자를 기억해 읽기 · Office 붙이기 직전에 견준다. 남(rdpclip 등)이 바꿨으면 '경합' INFO 를 적고 복사부터 한 번 다시 ·
+  두 번째도 경합이거나 클립보드를 50ms × 10 거듭해도 못 열고 · 닫으면 다음 복사까지 그 단계의 FAIL 을 RACE 로 센다(종료 코드 3 = FAIL 없음 · RACE 있음). 시작 때 rdpclip 이 떠 있으면 요약 맨 위에 경고.
+- 출력: 단계마다 `OK|FAIL|RACE|SKIP 이름` 한 줄 · 끝에 묶음별 표. 같은 내용을 <work>/summary.md 에 단계가 끝날 때마다 덧붙인다(도는 중에도 볼 수 있게).
 """
 import argparse
 import base64
@@ -48,7 +50,88 @@ CF_HTML = cb.RegisterClipboardFormat("HTML Format")
 CF_PNG = cb.RegisterClipboardFormat("PNG")
 CF_RTF = cb.RegisterClipboardFormat("Rich Text Format")
 RESULTS = []  # (묶음, 판정, 이름, 덧글)
-STATE = {"group": "-", "summary": None, "t0": time.time()}
+STATE = {"group": "-", "summary": None, "t0": time.time(), "mark": None, "race_open": None, "races": 0}
+
+
+# ---------------------------------------------------------------- 클립보드 경합(PG-184)
+# 원격 데스크톱 클립보드 공유(rdpclip.exe) 같은 남이 우리가 쓴 내용을 덮으면 묶음마다 흩어진 FAIL 이 났다(0.25.224 실물 4번).
+# 쓴 직후 순번 · 임자를 기억해 두고(clip_mark) 읽기 · Office 붙이기 직전에 견준다(clip_guard) - 남이 바꿨으면 '경합'으로 적고 복사부터 한 번만 다시,
+# 두 번째도 경합이면 다음 복사까지 그 단계의 FAIL 을 RACE 로 센다(판정 못 함 - 제품 결함으로 세지 않는다).
+import ctypes  # noqa: E402
+
+_U32, _K32 = ctypes.windll.user32, ctypes.windll.kernel32
+CLIP_OK_OWNERS = {"", "python.exe", "pythonw.exe", "excel.exe", "winword.exe", "powerpnt.exe", "chrome.exe"}  # "" = 창 없이 연 쪽(우리 · pywin32)
+
+
+def clip_seq():
+    return int(_U32.GetClipboardSequenceNumber())
+
+
+def clip_owner():
+    """클립보드 임자 창의 프로세스 이름(소문자) - 임자 창이 없으면 "" · 이름을 못 읽으면 'pid N'."""
+    hwnd = _U32.GetClipboardOwner()
+    if not hwnd:
+        return ""
+    pid = ctypes.c_ulong()
+    _U32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    h = _K32.OpenProcess(0x1000, False, pid.value)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not h:
+        return f"pid {pid.value}"
+    try:
+        buf, n = ctypes.create_unicode_buffer(520), ctypes.c_ulong(520)
+        return os.path.basename(buf.value).lower() if _K32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(n)) else f"pid {pid.value}"
+    finally:
+        _K32.CloseHandle(h)
+
+
+def clip_mark(redo=None):
+    """우리(또는 우리가 시킨 Office)가 클립보드에 쓴 직후 - 순번 · 임자 · 다시 복사하는 함수를 기억한다. 새 복사 = 새 단계라 RACE 표시를 거둔다."""
+    STATE["mark"] = {"seq": clip_seq(), "owner": clip_owner(), "redo": redo}
+    STATE["race_open"] = None
+
+
+def _race_why(m):
+    """경합이면 그 까닭 글 · 아니면 None. 순번만 바뀌고 임자가 같으면 경합이 아니다(Office 가 늦게 그리는 형식을 채울 때도 순번이 오른다)."""
+    if not m:
+        return None
+    seq, own = clip_seq(), clip_owner()
+    if own not in CLIP_OK_OWNERS:
+        return f"임자 {own}(순번 {m['seq']} → {seq})"
+    if seq != m["seq"] and own != m["owner"]:
+        return f"임자 {m['owner'] or '-'} → {own or '-'}(순번 {m['seq']} → {seq})"
+    return None
+
+
+def clip_guard(where=""):
+    """읽기 · 붙이기 직전 확인 - 깨끗하면 True. 경합이면 '경합' 줄을 적고 복사부터 한 번 다시 · 그래도 경합이면 False(이 단계 FAIL → RACE)."""
+    m = STATE["mark"]
+    why = _race_why(m)
+    if not why:
+        if m:
+            m["seq"], m["owner"] = clip_seq(), clip_owner()
+        return True
+    STATE["races"] += 1
+    _note("INFO", f"경합 - {where} {why} · 복사부터 한 번 다시")
+    if m and m.get("redo"):
+        try:
+            m["redo"]()  # 다시 복사 → clip_mark 가 새로 기억한다
+        except Exception as e:  # noqa: BLE001 - 다시 복사가 죽어도 판정은 RACE 쪽으로
+            why = f"다시 복사 실패({str(e)[:200]})"
+        else:
+            why = _race_why(STATE["mark"])
+            if not why:
+                return True
+    STATE["race_open"] = why or "다시 복사할 수 없음"
+    _note("INFO", f"경합 - {where} 두 번째도 {STATE['race_open']} · 이 단계의 FAIL 은 RACE 로 센다")
+    return False
+
+
+def rdpclip_running():
+    try:
+        out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq rdpclip.exe", "/NH"], capture_output=True, text=True, timeout=20).stdout
+    except Exception:  # noqa: BLE001 - 못 보면 없다고 치지 않고 None
+        return None
+    return "rdpclip.exe" in out.lower()
 
 
 # ---------------------------------------------------------------- 판정 · 요약
@@ -62,6 +145,9 @@ def _note(verdict, name, extra=""):
 
 
 def check(name, cond, extra=""):
+    if not cond and STATE["race_open"]:  # 이 단계의 클립보드를 남이 덮었다 - 판정 못 함(PG-184)
+        _note("RACE", name, f"[경합: {STATE['race_open']}] " + str(extra)[:800])
+        return False
     _note("OK" if cond else "FAIL", name, "" if cond else str(extra)[:900])
     return bool(cond)
 
@@ -76,6 +162,7 @@ def info(name, text):
 
 def group(name):
     STATE["group"] = name
+    STATE["mark"], STATE["race_open"] = None, None  # 새 묶음 - 앞 묶음의 경합 표시를 넘기지 않는다(PG-184)
     print(f"\n== {name} ({time.time() - STATE['t0']:.0f}초)", flush=True)
 
 
@@ -87,10 +174,40 @@ def _clip_open():
             return
         except Exception:  # noqa: BLE001 - 다른 프로그램이 잠깐 쥐고 있다
             time.sleep(0.05)
-    raise RuntimeError("클립보드를 열지 못했다(다른 프로그램이 쥐고 있다)")
+    raise ClipBusy(f"클립보드를 열지 못했다(다른 프로그램이 쥐고 있다 · 임자 {clip_owner() or '-'})")
+
+
+class ClipBusy(RuntimeError):
+    """클립보드 열기 · 닫기 · 비우기를 짧게 거듭해도 못 함 - 남이 쥐고 있다(경합 · PG-184)."""
+
+
+def _clip_close():
+    for _ in range(10):  # 50ms × 10 (PG-184 - 실물 Excel 묶음이 CloseClipboard 오류로 멈췄다)
+        try:
+            cb.CloseClipboard()
+            return
+        except Exception as e:  # noqa: BLE001
+            last = e
+            time.sleep(0.05)
+    raise ClipBusy(f"클립보드를 닫지 못했다({last})")
+
+
+def _busy(e, where):
+    """클립보드를 거듭해도 못 열고 · 못 닫음 → 이 단계는 RACE(PG-184 ③)."""
+    STATE["races"] += 1
+    STATE["race_open"] = STATE["race_open"] or str(e)[:200]
+    _note("INFO", f"경합 - {where} {str(e)[:200]} · 이 단계의 FAIL 은 RACE 로 센다")
 
 
 def clip_formats():
+    try:
+        return _clip_formats()
+    except ClipBusy as e:
+        _busy(e, "형식 읽기")
+        return []
+
+
+def _clip_formats():
     _clip_open()
     try:
         out, f = [], 0
@@ -103,7 +220,7 @@ def clip_formats():
             except Exception:  # noqa: BLE001 - 표준 형식은 이름이 없다
                 out.append({1: "CF_TEXT", 2: "CF_BITMAP", 3: "CF_METAFILEPICT", 8: "CF_DIB", 13: "CF_UNICODETEXT", 14: "CF_ENHMETAFILE", 15: "CF_HDROP", 17: "CF_DIBV5"}.get(f, str(f)))
     finally:
-        cb.CloseClipboard()
+        _clip_close()
 
 
 def clip_empty():
@@ -112,13 +229,13 @@ def clip_empty():
     try:
         cb.EmptyClipboard()
     finally:
-        cb.CloseClipboard()
+        _clip_close()
 
 
 def clip_start_note():
     """시작 때 클립보드에 있던 형식 → summary 한 줄(시험이 덮어쓰고 끝에 비운다 - 사람이 복사해 둔 것이 있었음을 남긴다). 못 읽으면 그 사유."""
     try:
-        f = clip_formats()
+        f = _clip_formats()  # 경합 처리 없이(시작 줄은 사유만 적는다)
     except Exception as e:  # noqa: BLE001 - 적기만 한다
         return f"- 시작 때 클립보드: 읽지 못함({e})\n"
     return f"- 시작 때 클립보드 형식 {len(f)}개(덮어씀 · 끝나면 비움){': ' + ', '.join(map(str, f[:8])) if f else ''}\n"
@@ -126,12 +243,16 @@ def clip_start_note():
 
 def clip_end():
     """끝날 때 클립보드 비우기 → summary 에 적을 한 줄(실패해도 예외를 내지 않는다)."""
-    try:
-        clip_empty()
-        left = clip_formats()
-        return f"- 끝 - 클립보드 비움(남은 형식 {len(left)}개)\n"
-    except Exception as e:  # noqa: BLE001
-        return f"- 끝 - 클립보드를 비우지 못함({e})\n"
+    last = None
+    for _ in range(10):  # 50ms × 10 (PG-184 ④ - 남이 쥐고 있으면 잠깐 뒤 다시)
+        try:
+            clip_empty()
+            left = _clip_formats()
+            return f"- 끝 - 클립보드 비움(남은 형식 {len(left)}개)\n"
+        except Exception as e:  # noqa: BLE001
+            last = e
+            time.sleep(0.05)
+    return f"- 끝 - 클립보드를 비우지 못함({last} · 임자 {clip_owner() or '-'} - 경합 의심)\n"
 
 
 def cf_markup(raw):
@@ -147,8 +268,17 @@ def cf_markup(raw):
 
 
 def clip_read():
-    """실제 클립보드 → {fmts, p(글), h(HTML), png(바이트 · 없으면 None), rtf}."""
-    fmts = clip_formats()
+    """실제 클립보드 → {fmts, p(글), h(HTML), png(바이트 · 없으면 None), rtf}. 읽기 전에 경합을 본다(clip_guard · PG-184) - 못 열면 빈 내용(RACE)."""
+    clip_guard("읽기 전")
+    try:
+        return _clip_read()
+    except ClipBusy as e:
+        _busy(e, "읽기")
+        return {"fmts": [], "p": None, "h": "", "png": None, "rtf": None}
+
+
+def _clip_read():
+    fmts = _clip_formats()
     _clip_open()
     try:
         def get(fmt):
@@ -158,7 +288,7 @@ def clip_read():
                 return None
         p, raw, png, rtf = get(cb.CF_UNICODETEXT), get(CF_HTML), get(CF_PNG), get(CF_RTF)
     finally:
-        cb.CloseClipboard()
+        _clip_close()
     if png is None and any(x in fmts for x in ("CF_DIB", "CF_BITMAP", "CF_DIBV5")):  # Chrome 은 비트맵을 PNG 로 바꿔 준다
         try:
             from PIL import ImageGrab
@@ -182,8 +312,17 @@ def _chrome_cf_html(html, url):
     return (head % (n0, n0 + len(b_pre) + len(b_html) + len(b_post), n0 + len(b_pre), n0 + len(b_pre) + len(b_html), url)).encode("utf-8") + b_pre + b_html + b_post + b"\x00"
 
 
-def clip_write(p, h, png, url):
-    """Chrome 이 복사 때 하듯 실제 클립보드에 쓴다(글 · HTML · 그림). 이 PC 의 클립보드를 덮어쓴다."""
+def clip_write(p, h, png, url, redo=None):
+    """Chrome 이 복사 때 하듯 실제 클립보드에 쓴다(글 · HTML · 그림). 이 PC 의 클립보드를 덮어쓴다. 쓴 뒤 순번 · 임자를 기억한다(PG-184)."""
+    try:
+        _clip_write(p, h, png, url)
+    except ClipBusy as e:
+        _busy(e, "쓰기")
+        return
+    clip_mark(redo)
+
+
+def _clip_write(p, h, png, url):
     dib = None
     if png:
         from PIL import Image
@@ -201,7 +340,7 @@ def clip_write(p, h, png, url):
             cb.SetClipboardData(CF_PNG, png)
             cb.SetClipboardData(cb.CF_DIB, dib)
     finally:
-        cb.CloseClipboard()
+        _clip_close()
 
 
 # ---------------------------------------------------------------- 헤드리스 Chrome(CDP 다리)
@@ -420,7 +559,7 @@ class Env:
         for it in got["W"]:  # 나중에 쓴 것이 이긴다(브라우저도 통째로 바꿔 쓴다)
             p, h = it.get("text/plain", p), it.get("text/html", h)
             png = base64.b64decode(it["image/png"]) if it.get("image/png") else png
-        clip_write(p, h, png, self.base + "/")
+        clip_write(p, h, png, self.base + "/", redo=lambda: self.copy(target_js, pre, kind))
         self.cdp.ev("window.__nx.release(); return 1;")
         time.sleep(0.3)
         self.cdp.settle()
@@ -457,6 +596,7 @@ def office_copy(do, want="HTML Format"):
         do()
         time.sleep(0.3)
         if want in clip_formats():
+            clip_mark(lambda: office_copy(do, want))
             return True
         time.sleep(1.0)
     return False
@@ -684,6 +824,7 @@ def case_excel(env, a):
         ws2 = wb.Worksheets.Add()
         ws2.Activate()
         ws2.Range("A1").Select()
+        clip_guard("Office 붙이기 전")
         ws2.Paste()
         g = lambda addr: ws2.Range(addr)  # noqa: E731
         check("A1 글 · 굵게 · 채움 #1F4E79 · 흰 글자", g("A1").Value2 == "품목" and bool(g("A1").Font.Bold) and bgr_hex(g("A1").Interior.Color) == "#1F4E79" and bgr_hex(g("A1").Font.Color) == "#FFFFFF",
@@ -717,6 +858,7 @@ def case_excel(env, a):
         ws3 = wb.Worksheets.Add()
         ws3.Activate()
         ws3.Range("A1").Select()
+        clip_guard("Office 붙이기 전")
         ws3.Paste()
         g3 = lambda addr: ws3.Range(addr)  # noqa: E731
         check("A1 흰 글자 · B4 수식 =SUM(B2:B3)", bgr_hex(g3("A1").Font.Color) == "#FFFFFF" and g3("B4").Formula == "=SUM(B2:B3)", [bgr_hex(g3("A1").Font.Color), g3("B4").Formula])
@@ -730,6 +872,7 @@ def case_excel(env, a):
         ws4 = wb.Worksheets.Add()
         ws4.Activate()
         ws4.Range("A1").Select()
+        clip_guard("Office 붙이기 전")
         ws4.Paste()
         check("A3 수식 =$A$1+A2 · 값 3", ws4.Range("A3").Formula == "=$A$1+A2" and ws4.Range("A3").Value2 == 3, [ws4.Range("A3").Formula, ws4.Range("A3").Value2])
         info("A3 글자색(알려진 한계 - XML Spreadsheet 글자색은 56색 팔레트로)", f"{bgr_hex(ws4.Range('A3').Font.Color)} (원래 #C00000 · 기대 #FF0000)")
@@ -829,6 +972,7 @@ def case_excel(env, a):
         ws7 = wb.Worksheets.Add()
         ws7.Activate()
         ws7.Range("A1").Select()
+        clip_guard("Office 붙이기 전")
         ws7.Paste()
         g7 = lambda addr: ws7.Range(addr)  # noqa: E731
         info("슬라이드 표 → Excel", f"A1:B3 = {[[g7(a).Value2 for a in rw] for rw in (('A1', 'B1'), ('A2', 'B2'), ('A3', 'B3'))]} · 형식 {c['fmts']}")
@@ -847,6 +991,7 @@ def case_excel(env, a):
         ws8 = wb.Worksheets.Add()
         ws8.Activate()
         ws8.Range("A1").Select()
+        clip_guard("Office 붙이기 전")
         ws8.Paste()
         g8 = lambda addr: ws8.Range(addr)  # noqa: E731
         info("페이지 표 → Excel", f"A1:B4 = {[[g8(a).Value2 for a in rw] for rw in (('A1', 'B1'), ('A2', 'B2'), ('A3', 'B3'), ('A4', 'B4'))]}")
@@ -863,6 +1008,7 @@ def case_excel(env, a):
         ws9 = wb.Worksheets.Add()
         ws9.Activate()
         ws9.Range("A1").Select()
+        clip_guard("Office 붙이기 전")
         ws9.Paste()
         check("잘라낸 표 → Excel 칸 글 · 머리 채움", ws9.Range("A1").Value2 == "항목" and ws9.Range("B2").Value2 == "빨강" and bgr_hex(ws9.Range("A1").Interior.Color) == "#1F4E79", [ws9.Range("A1").Value2, ws9.Range("B2").Value2, bgr_hex(ws9.Range("A1").Interior.Color)])
         own.CutCopyMode = False
@@ -901,6 +1047,7 @@ def case_excel(env, a):
             wsr = wb.Worksheets.Add()
             wsr.Activate()
             wsr.Range("A1").Select()
+            clip_guard("Office 붙이기 전")
             wsr.Paste()
             back, back_m = xl_truth(wsr, list(range(1, nr + 1)), 1, nc)
             fake = {"cells": {key(i, j): {"v": t["v"], "b": t["b"], "fill": t["fill"]} for (i, j), t in back.items()}, "merges": [f"{key(a1, b1)}:{key(a2, b2)}" for a1, b1, a2, b2 in back_m]}
@@ -1118,6 +1265,7 @@ def ppt_paste(app, do_check):
     pres, sl = ppt_new_slide(app)
     try:
         try:
+            clip_guard("Office 붙이기 전")
             sl.Shapes.Paste()
         except Exception as e:  # noqa: BLE001
             check("PowerPoint 에 붙여넣기가 됐다", False, str(e)[:300])
@@ -1232,6 +1380,7 @@ def case_ppt(env, a):
             office_copy(lambda: s.Shapes.Range().Copy(), "Art::GVML ClipFormat")
             p2, sl2 = ppt_new_slide(app)
             try:
+                clip_guard("Office 붙이기 전")
                 sl2.Shapes.Paste()
                 STATE["ppt_keeps_pos"] = all(abs(sl2.Shapes(i).Left - s.Shapes(i).Left) <= 1 and abs(sl2.Shapes(i).Top - s.Shapes(i).Top) <= 1 for i in range(1, min(sl2.Shapes.Count, s.Shapes.Count) + 1))
                 info("대조 실험", f"PowerPoint → PowerPoint(창 없는 새 문서) 붙여넣기에서 자리 그대로 = {STATE['ppt_keeps_pos']} · 첫 도형 ({s.Shapes(1).Left:.0f},{s.Shapes(1).Top:.0f}) → ({sl2.Shapes(1).Left:.0f},{sl2.Shapes(1).Top:.0f}) · 쪽 크기 {pres.PageSetup.SlideWidth:.0f}×{pres.PageSetup.SlideHeight:.0f} → {p2.PageSetup.SlideWidth:.0f}×{p2.PageSetup.SlideHeight:.0f}")
@@ -1889,6 +2038,7 @@ def case_word(env, a):
         c = env.copy("null", PAGE_PRE + "await esc(); E.ed.focus(); E.ed.select({ id: 'k0', off: 0 }, { id: 'k5', off: 4 }); await w(300);")
         check("복사를 화면이 처리했다(HTML 에 제목 · 목록 · 표)", c["pd"] and "<h1" in c["h"] and "<table" in c["h"] and "<li" in c["h"], {"pd": c["pd"], "h": c["h"][:300]})
         d2 = own.Documents.Add()
+        clip_guard("Office 붙이기 전")
         d2.Content.Paste()
         wp, wt = word_truth(d2)
         by = {sq(x["t"]): x for x in wp}
@@ -1920,6 +2070,7 @@ def case_word(env, a):
             env.cdp.ev("if (window.NexaPageEditor) NexaPageEditor.S.csel = null; return 1;")
             check(f"{how} 복사를 화면이 처리했다(HTML 에 표 · bgcolor · mso-fareast)", c["pd"] and "<table" in c["h"] and "bgcolor=" in c["h"] and "mso-fareast" in c["h"], {"pd": c["pd"], "h": c["h"][:300]})
             d6 = own.Documents.Add()
+            clip_guard("Office 붙이기 전")
             d6.Content.Paste()
             if not d6.Tables.Count:
                 check(f"{how} → Word 표 하나", False, wtext(d6.Content.Text)[:200])
@@ -1992,6 +2143,7 @@ def case_word(env, a):
         c = env.copy("document.body", SLIDE_PRE + "await esc(); await down('T'); await down('X', { shiftKey: true });")
         check("슬라이드 표 객체 + 글 상자 복사를 화면이 처리했다", c["pd"] and "<table" in c["h"], {"pd": c["pd"], "h": c["h"][:200]})
         d8w = own.Documents.Add()
+        clip_guard("Office 붙이기 전")
         d8w.Content.Paste()
         wp, wt = word_truth(d8w)
         info("슬라이드 → Word", f"문단 {[x['t'][:12] for x in wp]} · 표 {wt}")
@@ -2005,6 +2157,7 @@ def case_word(env, a):
         c = sheet_copy(env, 0, 0, 2, 1)
         check("시트 칸 범위 복사를 화면이 처리했다(HTML 에 표)", c["pd"] and "<table" in c["h"], {"pd": c["pd"], "h": c["h"][:200]})
         d9w = own.Documents.Add()
+        clip_guard("Office 붙이기 전")
         d9w.Content.Paste()
         wp, wt = word_truth(d9w)
         info("시트 → Word", f"표 {wt} · 문단 {[x['t'][:12] for x in wp]}")
@@ -2072,6 +2225,7 @@ def case_word(env, a):
         c = env.copy("null", PAGE_PIC_SEL)
         check("페이지 그림만 범위 복사 = 화면이 처리 · HTML 에 <img> · 그림(PNG)도 클립보드에", c["pd"] and "<img" in c["h"] and c["png"] > 0 and "PNG" in c["fmts"], {"pd": c["pd"], "png": c["png"], "fmts": c["fmts"], "h": c["h"][:200]})
         d13 = own.Documents.Add()
+        clip_guard("Office 붙이기 전")
         d13.Content.Paste()
         info("페이지 그림 → Word", f"그림 {d13.InlineShapes.Count} · 떠 있는 {d13.Shapes.Count} · 글 {wtext(d13.Content.Text)[:60]!r}")
         check("페이지 그림 → Word 그림 하나(글 없음 - 본문 안 그림 자리 '/' · 빈칸 · 문단 끝은 뺌)", d13.InlineShapes.Count + d13.Shapes.Count == 1 and not re.sub(r"[\s/\x01]", "", wtext(d13.Content.Text)), [d13.InlineShapes.Count, d13.Shapes.Count, wtext(d13.Content.Text)[:60]])
@@ -2151,6 +2305,7 @@ def case_word(env, a):
         if ps:
             c = env.copy("null", PAGE_PRE + "await esc(); E.ed.focus(); E.ed.select({ id: %s, off: 0 }, { id: %s, off: %d }); await w(400);" % (json.dumps(ps[0]["id"]), json.dumps(ps[-1]["id"]), len(runs_text(ps[-1]))))
             d3 = own.Documents.Add()
+            clip_guard("Office 붙이기 전")
             d3.Content.Paste()
             bp, bt = word_truth(d3)
             a1, b1 = [sq(x["t"]) for x in wp], [sq(x["t"]) for x in bp]
@@ -2200,7 +2355,12 @@ def main():
     work = Path(a.work) if a.work else tmpfiles.process_dir("live")
     work.mkdir(parents=True, exist_ok=True)
     STATE["summary"] = work / "summary.md"
-    STATE["summary"].write_text(f"# office_live {time.strftime('%Y-%m-%d %H:%M:%S')} · pid {os.getpid()} · 포트 {a.port}\n\n" + clip_start_note() + "\n", encoding="utf-8", newline="")
+    rdp = rdpclip_running()
+    warn = ("> ⚠️ rdpclip.exe(원격 데스크톱 클립보드 공유)가 떠 있다 - 원격 쪽 클립보드가 밀려 들어와 경합(RACE)이 날 수 있다. 결과가 흩어지면 원격 접속을 끊고 다시 돌린다.\n\n" if rdp
+            else "> rdpclip.exe 가 떠 있는지 보지 못했다(tasklist 실패)\n\n" if rdp is None else "")
+    if warn:
+        print(warn.strip(), flush=True)
+    STATE["summary"].write_text(f"# office_live {time.strftime('%Y-%m-%d %H:%M:%S')} · pid {os.getpid()} · 포트 {a.port}\n\n" + warn + clip_start_note() + "\n", encoding="utf-8", newline="")
     pythoncom.CoInitialize()
     env = None
     try:
@@ -2227,14 +2387,17 @@ def main():
                 f.write(end)
     by = {}
     for g, v, _n, _e in RESULTS:
-        by.setdefault(g, {"OK": 0, "FAIL": 0, "SKIP": 0, "INFO": 0})[v] += 1
-    lines = ["", "| 묶음 | OK | FAIL | SKIP |", "|---|---|---|---|"] + [f"| {g} | {c['OK']} | {c['FAIL']} | {c['SKIP']} |" for g, c in by.items()]
+        by.setdefault(g, {"OK": 0, "FAIL": 0, "SKIP": 0, "INFO": 0, "RACE": 0})[v] += 1
+    lines = ["", "| 묶음 | OK | FAIL | RACE | SKIP |", "|---|---|---|---|---|"] + [f"| {g} | {c['OK']} | {c['FAIL']} | {c['RACE']} | {c['SKIP']} |" for g, c in by.items()]
     fails = [(g, n) for g, v, n, _e in RESULTS if v == "FAIL"]
+    races = [(g, n) for g, v, n, _e in RESULTS if v == "RACE"]
     lines += ["", f"실패 {len(fails)}건(위 FAIL 줄 · 같은 내용이 {STATE['summary']} 에)"]
+    if races or STATE["races"]:
+        lines += [f"경합(RACE) {len(races)}건 · 경합 감지 {STATE['races']}번 - 클립보드를 남이 덮어 판정 못 한 것(제품 결함으로 세지 않음 · 경합 없을 때 다시){' · rdpclip 떠 있음' if rdp else ''}"]
     print("\n".join(lines))
     with open(STATE["summary"], "a", encoding="utf-8", newline="") as f:
         f.write("\n".join(lines) + "\n")
-    sys.exit(1 if fails else 0)
+    sys.exit(1 if fails else 3 if races else 0)  # 3 = 실패는 없지만 경합으로 판정 못 한 단계가 있다(PG-184)
 
 
 if __name__ == "__main__":

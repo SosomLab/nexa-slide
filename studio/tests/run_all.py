@@ -56,6 +56,7 @@ TESTS = [  # (이름, 실행, 설명, claude 필요)
     ("clipchart",[sys.executable, "clip_chart_handler_test.py"], "차트 주고받기(1221f6b · 0.25.204) 처리기(서버 안 띄움 · 클립보드 바꿔치기) - PowerPoint 꼴 차트 부품 → 슬라이드 차트(chart:true) · 페이지/시트는 그림 · 못 읽는 차트는 그림 · clip-native 차트 꾸러미(차트 부품 + 내장 워크북)", False),
     ("realpy",[sys.executable, "realpy_check.py"], "시험 진입점이 venv 런처로 시작하면 실제 python 으로 다시 실행하는 계획(PG-137) - 명령 · PYTHONPATH(venv site-packages) · 반복 방지 표시 · 요약 경고 줄", False),
     ("officeclip",[sys.executable, "office_live_clip_check.py"], "office_live 클립보드 뒷정리(PG-139) · 서버 응답 대기(PG-136) - 가짜 pywin32 · 시작 줄 · 끝에 비움(예외 · Env 실패 때도) · wait_calls 대기/초과", False),
+    ("officerace",[sys.executable, "office_live_race_check.py"], "office_live 클립보드 경합(PG-184) - 가짜 순번 · 임자 · 복사부터 한 번 다시 · 두 번째도 경합이면 RACE · 닫기 · 비우기 거듭", False),
     ("clipnativeapi", [sys.executable, "clip_native_api_test.py"], "/api/clip-native 서버(포트 5669 · 클립보드 읽기만) - 표식 없음 gone(빠름 · 형식 목록 그대로) · marker · els · 본문 꼴 400 · 덱 404 · 413 · nativeClipboard:false = disabled(off)", False),
     ("clippng", [sys.executable, "clip_png_test.py"], "개체 복사 그림 /api/clip-png - 실제 헤드리스 Chrome · 투명 바탕 · 그 요소만 · 작은 상자 · 입력 검사 · chrome.exe · Temp 잔여 없음(클립보드 2단계 ddbeab4)", False),
     ("merge", [sys.executable, "deckmerge_test.py"], "덱·시트 3-way 병합(deckmerge, 동시 편집 1단계) - 요소·속성·셀 단위, 삭제 대 수정, 순서, 수식 계산값 골든", False),
