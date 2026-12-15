@@ -51,7 +51,8 @@ pg2 = [
     step("  같은 높이 · 틈 왼쪽 절반 → 머리 조각(왼쪽 단) 그 줄 끝(꼬리 아님)", f"[(()=>{{const t={TAIL}; return (R('e1').right+t.left)/2-3;}})(), (()=>{{const t={TAIL}; return (t.top+t.bottom)/2;}})()]", "c&&c.id==='e1'&&!c.part&&c.off>0"),
 ]
 # (info) 고른 조각이 표(글 아님)면 gapPick 은 그대로 둔다 - 그때 브라우저가 커서를 어디에 놓는지
-pg3 = [step("(info) 표가 있는 왼쪽 단 · 틈 왼쪽 절반(표 둘째 행 높이) → 커서 자리", "[(R('t1').right+R('g3').left)/2-3, (()=>{const r=B('t1').rows[1].getBoundingClientRect(); return (r.top+r.bottom)/2;})()]", "", dump=True)]
+pg3 = [step("⑥ 표가 있는 왼쪽 단 · 틈 왼쪽 절반(표 둘째 행 높이) → 표(t1) 안 · #ed 뿌리 아님 · 옆 단(g3) 아님(그 높이의 행 고르기)", "[(R('t1').right+R('g3').left)/2-3, (()=>{const r=B('t1').rows[1].getBoundingClientRect(); return (r.top+r.bottom)/2;})()]", "c&&c.id==='t1'"),
+       step("  틈 오른쪽 절반 → 오른쪽 단 g3 처음(전과 같음)", "[(R('t1').right+R('g3').left)/2+3, (()=>{const r=B('t1').rows[1].getBoundingClientRect(); return (r.top+r.bottom)/2;})()]", "c&&c.id==='g3'&&c.off===0")]
 doc = {"base": "http://127.0.0.1:5667", "timeout": 300, "pages": [
     {"url": "/studio/page.html?deck=zgap101", "wait": 2500, "steps": pg1},
     {"url": "/studio/page.html?deck=zgap101b", "wait": 2500, "steps": pg2},
