@@ -251,10 +251,14 @@
     if (!/^<svg [^>]*\bwidth="[\d.]+"[^>]*\bheight="[\d.]+"/.test(svg) || svg.length > SVG_MAX) return null;
     return svg;
   }
-  /** SVG 글 → PNG(2배) → Promise<Blob | null> (브라우저에서만 · 그리지 못하면 null) */
-  function svgPng(svg, w, h) {
+  /** SVG 글 → PNG(2배) → Promise<Blob | null> (브라우저에서만 · 그리지 못하면 null)
+   *  ms = 시간 상한(기본 10초 · 시험용 인자) - onload · onerror · toBlob 이 그 안에 오지 않으면 null(= svgPics 가 lost 로 센다 · 0.25.224) */
+  function svgPng(svg, w, h, ms) {
     if (!root.document || !root.Image) return Promise.resolve(null);
-    return new Promise((res) => {
+    return new Promise((done) => {
+      let tm = null;
+      const res = (v) => { if (tm === null) return; clearTimeout(tm); tm = null; done(v); };
+      tm = setTimeout(() => { tm = null; done(null); }, +ms > 0 ? +ms : 10000);
       const im = new root.Image(), k = 2;
       im.onload = () => {
         try {

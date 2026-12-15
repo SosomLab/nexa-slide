@@ -186,7 +186,17 @@ async function pg170() {
   console.log(`  ② PG-170 메모장 글 개체 아님: ${n - n0 - (bad - b0)}/${n - n0}`);
 }
 
-pg170().then(() => {
+// ③ svgPng 시간 상한(0.25.224) - 그림이 onload · onerror 를 끝내 부르지 않아도 상한이 지나면 null(svgPics 가 lost 로 센다)
+async function svgLimit() {
+  const keepDoc = global.document, keepImg = global.Image; let made = 0;
+  global.document = { createElement: () => ({}) }; global.Image = function () { made++; };  // 콜백을 끝내 부르지 않는 가짜 그림
+  const t0 = Date.now(); const r = await C.svgPng('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"></svg>', 10, 10, 40); const dt = Date.now() - t0;
+  ok("③ svgPng - 콜백이 오지 않으면 상한(40ms) 뒤 null", r === null && made === 1 && dt >= 35 && dt < 2000, [r, made, dt]);
+  if (keepDoc === undefined) delete global.document; else global.document = keepDoc;
+  if (keepImg === undefined) delete global.Image; else global.Image = keepImg;
+}
+
+pg170().then(svgLimit).then(() => {
   console.log(`${n - bad}/${n} ${bad ? "실패 있음" : "통과"}`);
   process.exit(bad ? 1 : 0);
 });

@@ -7,6 +7,8 @@
 - **문단 기준 페이지 개체를 다른 문서에 붙이면 자리가 어긋나던 것**(PG-177 · 0dfa960 · DP-P122) - 본문 위끝에서 같은 높이 · 그 높이를 넘지 않는 마지막 블록에 맨다.
 - **칸 선이 화면 사이에서 '가장 많은 색 하나'로 뭉개지던 것**(PG-160 · F16 · c2d9075 · 26880f6 · DP-P123) - 슬라이드 · 페이지 · 시트 · Excel 사이에서 칸마다 · 변마다 선(합계 행 위 굵은 선 등)이 그대로. Excel 의 windowtext 선도 기본 선으로 접힌다(처음 묶음에서 칸마다 선으로 늘던 것을 협업 세션 시험이 잡아 고침).
 - **개체를 복사한 뒤 메모장 등에서 같은 글을 복사해 붙여도 개체로 붙던 것**(PG-170 뒤 절반 · 466a034 · DP-P124) - 복사 때 HTML 을 썼는데 붙일 때 HTML 이 없으면 글로 붙인다(세 화면 · 시트 메뉴 붙여넣기도).
+- **차트를 그림으로 바꿀 때 브라우저가 답하지 않으면 붙여넣기가 멈추던 것**(nexa-clip svgPng) - 10초 안에 그려지지 않으면 그 차트는 못 가져온 그림으로 세어 '그림 n개는 가져오지 못했습니다' 알림으로 간다.
+- 시험: clip222 차트 단계(6a · 6b · 6e · 8b)가 150초를 넘기던 것은 코드가 아니라 쌓인 시험 작업 공간 탓 - /api/tidy 한 번이 77초(그림 1215개 · 덱 134개)이고 단계마다 두 번 부른다. 그 단계만 상한 6분 · 시나리오 30분으로(같은 코드로 3번 실패 · 이전 판 nexa-clip.js 로 되돌려도 같음).
 - 알려진 것(다음으로): 슬라이드 글 속 `*` 가 표기로 읽힐 수 있음(toMarkup 막음 · render.js 와 common.py 규칙 차이 - PG-183).
 - 시험: 새 시나리오 clip224_ui(PG-158 · PG-165 a~g · PG-177 · PG-160 a~g · PG-170 - 판정 54) · 단위 clip_gaps9_check · clip_gaps10_check(windowtext 포함) · 의도된 변화 clip223 PG-178f(메모장 글 = 글) · clip220 PG-177 판정 · clipface ④c · clipx ⑩i(골라 붙여넣기 항목) · check_parity -W example 모두 같음(렌더 · 내보내기 코드는 이번 판에 바뀌지 않음) · verify quick PASS · 44/44 · clip224 · clip223 · clip222 · clip221 · clip220 · clip219 · clip218 · t2gaps · clipx · clipgaps · clippaste · clipcells_pg · sheetx · slidecells · clipface · clipword · pgword · slideface · clipxls · clipchart_ui · clipnative 통과 · pageui 통과(1340초)
 
