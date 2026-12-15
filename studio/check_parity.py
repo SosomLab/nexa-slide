@@ -71,6 +71,15 @@ CONV_SAMPLES = [
     {"type": "table", "id": "t2", "x": 0, "y": 0, "w": 300, "h": 100, "rows": [["a", "b"], ["1", "2"]], "header": False},
     {"type": "table", "id": "t3", "x": 0, "y": 0, "w": 300, "h": 100, "rows": [["a", "b"], ["1", "2"]], "font": "x", "face": "나눔고딕"},
 ]
+# 인라인 표기 예제(PG-183) - 비ASCII 낱말 글자에 붙은 기울임(화면 = 기준) · 막은 글자(별 뒤 U+200A · U+200B) · 표기 생성이 넣는 U+200B · 색 토큰 글자 · 겹친 표기
+INLINE_SAMPLES = [
+    "*강조*입니다", "가*x*나", "한글 *기울임*은 조사", "café*x* · １*２*３ · *Ü*ber", "a *\u200ab*\u200a c · 끝*\u200a",
+    "**a**\u200b*b*\u200bc", "**a***b*", "가\u200b*x*\u200b나 \u200b*x*\u200b*\u200a\u200b*y*\u200b",
+    "[[빨강|글]] [[s1|글]]", "[[#C00000|글]] [[#c00000,bg:#FFF59D|둘]]", "[[bg:형광|글]] [[bg:s2|형광]]", "==a== ==b==c =\u200b=d=\u200b=",
+    "x^{2} H_{2}O ^\u200b{3} _\u200b{4}", "[[link:https://example.com/a?b=1|링크]] [[link:#3|3장]] [\u200b[link:#3|막음]\u200b]",
+    "__a_\u200b__ ~~취소~~ ~\u200b~글~\u200b~", "{\u200bpage} 쪽 {page} a_\u200b{page}", "**[[s1|\u200b*굵은 기울임 색*\u200b]]**",
+    "*a* *가* 가*a*", "_*b*_ *_c_*",
+]
 # 글꼴 이름(face) 정리 - 앞뒤 빈칸(공백 · NBSP · 전각) 떼기 · 64자 경계 · 금지 글자(따옴표 · 역슬래시 · ;{}<> · 제어 문자) · 문자열 아님 · 이모지(길이 셈)
 FACE_SAMPLES = ["Arial", " 맑은 고딕 ", "\u00a0Noto Sans KR\u3000", "", "   ", "a" * 64, "a" * 65, "가" * 64, "😀" * 64, "😀" * 33 + "a" * 32,
                 "Bad'Q", 'Bad"Q', "Bad\\B", "a;b", "a{b", "a}b", "a<b", "a>b", "tab\there", "nl\nhere", "del\x7f", "\tArial", "Font & Co", 5, None, True, ["Arial"], {"a": 1}]
@@ -124,7 +133,7 @@ def main():
     ids = sys.argv[1:] or [p.stem for p in DECKS.glob("*.json") if not p.name.endswith(".requests.json")]
     # 언어별 하이라이트 예제(tests/fixtures/code_samples.json - 35개 언어·별칭·줄 번호 끔·이모지)
     extra = STUDIO.parent / "tests" / "fixtures" / "code_samples.json"
-    code, texts, plans, tables = list(SAMPLES) + (json.loads(extra.read_text(encoding="utf-8")) if extra.is_file() else []), [], [], list(TABLE_SAMPLES)
+    code, texts, plans, tables = list(SAMPLES) + (json.loads(extra.read_text(encoding="utf-8")) if extra.is_file() else []), list(INLINE_SAMPLES), [], list(TABLE_SAMPLES)
     bullets = list(BULLET_SAMPLES)
     for i in ids:
         for s in json.loads((DECKS / f"{i}.json").read_text(encoding="utf-8"))["slides"]:
