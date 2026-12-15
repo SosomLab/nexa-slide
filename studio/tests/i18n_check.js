@@ -24,7 +24,7 @@ for (const s of ["세션 없음 · 마지막 · claude haiku · 10/14 17:41 · �
 // PG-172i - 사용자 글이 든 알림은 묶음을 번역하지 않음("whole" 패턴) · 조각 번역이 필요한 알림은 그대로 조각 번역
 for (const [s, want] of [["찾을 수 없는 링크 대상: #없는탭!A1 · 닫기", "Link target not found: #없는탭!A1 · 닫기"], ["열 수 없는 링크 주소: 닫기 · 저장", "Cannot open link address: 닫기 · 저장"],
   ["PowerPoint 도형을 붙였습니다 - 바꾸지 못한 것: 차트 · 그림", "Pasted the PowerPoint shapes - could not convert: Chart · Image"],
-  ["개체 2개를 붙였습니다 · 그림 1개는 가져오지 못했습니다", "Pasted 2 object(s) · Could not bring in 1 picture(s)"], ["시작 페이지 · 포트 3", "Start page · Port 3"]]) {
+  ["개체 2개를 붙였습니다 · 그림 1개는 가져오지 못했습니다", "Pasted 2 object(s) · Could not bring in 1 picture(s)"], ["시작 페이지 · 포트 3", "Start page · Port 3"], ["차트 1개는 그림으로 붙였습니다 · 그림 1개는 가져오지 못했습니다", "Pasted 1 chart(s) as pictures · could not bring in 1 picture(s)"]]) {
   const v = w.I18N.t(s); const ok = v === want; console.log(ok ? "  ok" : "  FAIL", s, "→", v); if (!ok) bad = 1;
 }
 if (w.I18N.options().length < 3) bad = 1;

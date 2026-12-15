@@ -5,6 +5,8 @@
 
 ## 다음 세션 시작점
 
+**0.25.222(2026-12-15)** = 클립보드 P3 2차 - PG-179 Word 문단 + 표 → 시트(DP-P111) · F22 여러 표 · 칸 값 그대로 · F23 슬라이드 차트 → 페이지 · 시트 그림 + 덧붙임 알림(DP-P112) · F18 실물 Word data: 그림(DP-P113 · 4aca146) · fetchPic 실패 응답 거르기(DP-P114 · 협업 39a591d) · PG-180 · PG-174 복사 쪽. 다음 = 0.25.223(feat/clip-gaps8 - PG-178 · 182 · 181 · 163 · 170 앞 절반) 검증 · 실물 office_live 222 + 223 은 개발 세션.
+
 **0.25.221(2026-12-15)** = 클립보드 P3 1차 - F17 슬라이드 골라 붙여넣기 PowerPoint 도형 '개체로'(DP-P106 · PG-161) · F18 Word 글 + 그림 세 화면(DP-P107 · PG-162 · 시트는 nexa-rich.js 를 협업 세션이 실음 6bc0cd3) · F20 페이지 개체를 고른 채 글 붙이기(DP-P108 · PG-164) · PG-175 슬라이드 글 복사 서식 · F13 차트 알림 · F25 큰 범위 알림(DP-P109 · PG-157 · 169) · PG-172 붙여넣기 알림 영어(DP-P110 · 사용자 글 = whole 패턴). 새 PG-182(편집 중 붙여넣기 서식). 다음 = 0.25.222(feat/clip-gaps6 - PG-179 · F22 · PG-180 · PG-174 · F23 일부) 검증.
 
 **0.25.220(2026-12-15)** = 클립보드 P2 3차 - F5 다른 작업 공간 개체 = 원본 그대로(그림 옮기기 · 연결 끊기 · DP-P104 · PG-147) · F6 회전 · 묶음 회전 · 글 서식(rich)이 화면 사이로(DP-P105 · PG-148 · PG-175 개체 길). 구현 = feat/clip-gaps4(개발 세션 서브에이전트) + 협업 세션(F6 회귀 xfPt 2b764af · 복사 처리 공용 모형/글 분리 + 콘솔 오류 84ff5de - SEM 승인). 검증: verify quick PASS · 44/44 · runs_test · clip220_ui · clipx · clipgaps_ui · clippaste_ui · clip219_ui · clip218_ui · clipcells_pg · sheetx · slidecells_ui · clipface_ui · clipword_ui · pgword_ui · slideface_ui · clipxls_ui 통과 · pageui 통과(1320초 - xfPt 고치기 전 묶음) · 단위 nexa_clip_check · nexa_clip_ppt_check · nexa_objects_check 90/90 · nexa_rich_check · slide_cells_check · page_render_check PASS. office_live P9 실물(2026-12-15 08:25 · 4974c57) 7/0 - 페이지 30° 도형 → PowerPoint Rotation 30 · 시트 20° → 20 · PowerPoint 30° 도형 + 그림 → 페이지 둘 다 rot 30 · 시트 도형 rot 30 / 그림 회전 없음 - 실물 확인 끝. 남은 것: PG-172(새 알림 4개 영어) · PG-174 · PG-177(문단 기준 개체 자리).

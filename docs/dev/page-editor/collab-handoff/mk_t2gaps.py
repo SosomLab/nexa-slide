@@ -4,11 +4,11 @@
 #   1 시트 칸 범위(굵게 · 채움 · 병합 · 숫자 형식 2×3) → 슬라이드 = 표 객체 · 실행 취소
 #   2 시트 칸 범위 → 페이지 본문 = 표 블록(칸 글 · colspan · 굵게 · 채움)
 #   3 시트 개체(도형 · 그림) → 페이지 = 개체(종류 · 크기 비 · 글 · 채움)
-#   4 Word HTML(문단 + 표 · mso 꼴 · 머리 굵게) → 시트 = 칸 글 · 굵게 (+ (info) 표 밖 문단이 어디로 가는가)
+#   4 Word HTML(문단 + 표 + 문단 · mso 꼴 · 머리 굵게) → 시트 = 문단 · 표 · 문단 위에서 아래로(0.25.222 PG-179 - 전에는 표 밖 문단이 사라짐 ⚠)
 #   5 Word 표 HTML(병합 · 채움) → 슬라이드 = 표 객체 서식째
 #   6 페이지 표 칸 범위 복사 → 같은 본문 다른 자리 = 새 표 블록(칸 글 · 서식)
 #   7 다른 창 시트 → 시트(수식 범위 · 새로 연 창이라 S.clip 없음 · /api/clip-sheet nomatch = 다른 기기 흉내) = 값 + 알림
-#   8 그림 → 글 상자 안(슬라이드 글 편집 중 = (info) · 페이지 글 상자 안 = 글자처럼 놓인 그림)
+#   8 그림 → 글 상자 안(슬라이드 글 편집 중 = 알림 한 줄(0.25.222 PG-180) · 페이지 글 상자 안 = 글자처럼 놓인 그림)
 # 단계 이름에 '(info)' 가 붙은 것 = 판정 없이 값을 덤프한다(dump)
 import json
 from pathlib import Path
@@ -104,16 +104,13 @@ const pl=(x)=>x.p.replace(/\r\n/g,'\n').replace(/\n$/,'');
 const ok=a.pd&&pl(a)==='제목\t합침\t\n값\t1,234.50\t25%'&&/<table[^>]*data-nexa-clip=/.test(a.h)&&/colspan="2"/.test(a.h)&&b.pd&&pl(b)==='10\n20\n30\n60'&&/x:fmla/.test(b.h)
   &&rs.kind==='sheet'&&J((rs.portable||[]).map(x=>x.kind))===J(['shape'])&&ri.kind==='sheet'&&J((ri.portable||[]).map(x=>x.kind))===J(['image']);
 return ok||J({a:{pd:a.pd,p:a.p,h:a.h.slice(0,600)},b:{pd:b.pd,p:b.p,fmla:/x:fmla/.test(b.h)},rs:{kind:rs.kind,portable:rs.portable},ri:{kind:ri.kind,portable:ri.portable}});"""),
-    ("T2-4 Word 꼴 HTML(문단 + 2×2 표 · MsoTableGrid · 머리 칸 <b style=mso-bidi-font-weight:normal> · 머리 첫 칸 채움 #FFEEAA)을 B10 에 Ctrl+V → B10 '항목' 굵게 · 채움 #FFEEAA · C10 '값' 굵게 · B11 '사과' 굵게 아님 · C11 = 3(숫자) · /api/clip-paste 0번 · 실행 취소",
+    ("T2-4 Word 꼴 HTML(머리 문단 + 2×2 표 · MsoTableGrid · 머리 칸 <b style=mso-bidi-font-weight:normal> · 머리 첫 칸 채움 #FFEEAA + 꼬리 문단)을 B10 에 Ctrl+V(0.25.222 PG-179 - 표 밖 문단도 위에서 아래로) → B10 '머리 문단입니다' · B11 '항목' 굵게 · 채움 #FFEEAA · C11 '값' 굵게 · B12 '사과' 굵게 아님 · C12 = 3(숫자) · B13 '꼬리 문단' · 고른 범위 B10:C13 · /api/clip-paste 0번 · 실행 취소 한 번에 제자리",
      r"""await focusG(9,1); const before=J(sh().cells); const cp0=nT('/api/clip-paste'); const pd=await pasteEv(WMIX,ED()); await w(400);
-const b10=co('B10'),c10=co('C10'),b11=co('B11'),c11=co('C11');
-const ok=pd&&b10.v==='항목'&&b10.b===true&&up(b10.fill)==='#FFEEAA'&&c10.v==='값'&&c10.b===true&&b11.v==='사과'&&!b11.b&&c11.v===3&&nT('/api/clip-paste')===cp0;
+const b10=co('B10'),b11=co('B11'),c11=co('C11'),b12=co('B12'),c12=co('C12'),b13=co('B13'); const g=S.sel;
+const ok=pd&&b10.v==='머리 문단입니다'&&!b10.b&&b11.v==='항목'&&b11.b===true&&up(b11.fill)==='#FFEEAA'&&c11.v==='값'&&c11.b===true&&b12.v==='사과'&&!b12.b&&c12.v===3&&b13.v==='꼬리 문단'
+  &&g.r1===9&&g.c1===1&&g.r2===12&&g.c2===2&&nT('/api/clip-paste')===cp0;
 await undo(); const back=J(sh().cells)===before;
-return (ok&&back)||J({pd,b10,c10,b11,c11,cp:nT('/api/clip-paste')-cp0,back,all:colB(8,13,['A','B','C','D'])});"""),
-    ("(info) T2-4 같은 Word HTML 을 B10 에 붙였을 때 표 밖 문단('머리 문단입니다' · '꼬리 문단')이 어디로 가는가 - B8:D13 칸 · 알림",
-     r"""await focusG(9,1); const before=J(sh().cells); const pd=await pasteEv(WMIX,ED()); await w(400); const got=colB(8,13,['A','B','C','D']); const tst=toastT();
-const has=(t)=>Object.values(sh().cells).some(v=>J(v).includes(t)); await undo(); const back=J(sh().cells)===before;
-return J({pd,cells:got,paraHead:has('머리 문단'),paraTail:has('꼬리 문단'),tst,back});"""),
+return (ok&&back)||J({pd,b10,b11,c11,b12,c12,b13,sel:g,cp:nT('/api/clip-paste')-cp0,back,all:colB(8,14,['A','B','C','D'])});"""),
     ("(쪽 끝) 늦춰 저장이 끝날 때까지 기다림", r"""await until(()=>!S.dirty,8000); return true;"""),
 ]
 
@@ -137,16 +134,17 @@ const {pd,nw,ids0}=await pasteWait({p:'워드 머리\r\n가\t나\r\n',h},1); con
 const ok=pd&&nw.length===1&&t.type==='table-obj'&&J(gridOf(t))===J([['워드 머리',''],['가','나']])&&J(a.span)===J([1,2])&&a.bold===true&&up(a.fill)==='#FFEEAA'&&up(d.fill)==='#C6E0B4'&&!cellOf(t,1,0).bold&&nT('/api/clip-paste')===cp0;
 await undo(); const back=J(ids())===J(ids0);
 return (ok&&back)||J({pd,nw:nw.map(e=>e.type),rows:(t.rows||[]).map(r=>r.cells),tst,cp:nT('/api/clip-paste')-cp0,back});"""),
-    ("(info) T2-8a 슬라이드 글 상자 tx1 글 편집 중(Enter) 그림 파일만 든 클립보드 Ctrl+V(paste → beforeinput insertFromPaste) → 편집 상자 안 그림 · 새 요소 · 글 바뀜 · 알림 · /api/clip-paste 호출",
+    ("T2-8a 슬라이드 글 상자 tx1 글 편집 중(Enter) 그림 파일만 든 클립보드 Ctrl+V(paste → beforeinput insertFromPaste · 0.25.222 PG-180) → 알림 '글 편집 중에는 그림을 넣을 수 없습니다 - 편집을 끝낸 뒤(Esc) 붙이세요' · 편집 상자 안 그림 없음 · 새 요소 없음 · 글 그대로 · /api/image 올리기 없음",
      r"""await goS(1); await esc(); await down('tx1'); KD('Enter'); await until(()=>S.editing,3000); const ed=S.editing&&S.editing.ed; if(!ed) return J({edit:false});
 const ids0=ids(), t0=EL('tx1').text, cp0=nT('/api/clip-paste'), u0=performance.getEntriesByType('resource').filter(x=>/\/api\/image/.test(x.name)).length;
 const tb=q('#toast'); if(tb) tb.textContent='';  // 앞 단계 알림이 남아 있으면 이 단계 알림으로 오인한다
 const dt=new DataTransfer(); dt.items.add(await pngFile()); const ev=CE('paste',dt,ed); let bi=null;
 if(!ev.defaultPrevented){const b=new InputEvent('beforeinput',{inputType:'insertFromPaste',dataTransfer:dt,bubbles:true,cancelable:true}); ed.dispatchEvent(b); bi=b.defaultPrevented;}
-await w(2000); const inEd=ed.querySelectorAll('img').length, edText=ed.innerText, tst=toastT(); KD('Escape',{},ed); await w(500);
+await until(()=>/편집 중에는/.test(toastT()),3000); await w(800); const inEd=ed.querySelectorAll('img').length, tst=toastT(); KD('Escape',{},ed); await w(500);
 const nw=newEls(ids0), t1=(EL('tx1')||{}).text, ups=performance.getEntriesByType('resource').filter(x=>/\/api\/image/.test(x.name)).length-u0;
 if(nw.length) await undo();
-return J({edit:true,pasteDefaultPrevented:ev.defaultPrevented,beforeinputPrevented:bi,imgInEditor:inEd,edText,newEls:nw.map(e=>e.type),textSame:t1===t0,t1,uploads:ups,clipPaste:nT('/api/clip-paste')-cp0,tst,editingAfter:!!S.editing});"""),
+const ok=tst==='글 편집 중에는 그림을 넣을 수 없습니다 - 편집을 끝낸 뒤(Esc) 붙이세요'&&inEd===0&&nw.length===0&&t1===t0&&ups===0;
+return ok||J({pasteDefaultPrevented:ev.defaultPrevented,beforeinputPrevented:bi,imgInEditor:inEd,newEls:nw.map(e=>e.type),textSame:t1===t0,t1,uploads:ups,clipPaste:nT('/api/clip-paste')-cp0,tst});"""),
     ("(쪽 끝) 늦춰 저장이 끝날 때까지 기다림", r"""const ok=await until(()=>!S.dirty,15000); return ok?true:'dirty 가 풀리지 않음';"""),
 ]
 

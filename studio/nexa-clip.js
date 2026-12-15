@@ -11,7 +11,8 @@
         rot = 회전(도 · 시계 방향 · 상자 가운데 기준 - x y w h 는 돌리기 전 상자) · 선 · 화살표 · 표에는 없다(F6). 모르는 쪽(옛 판)은 무시해 돌지 않은 채로 붙는다
         rich = 글의 서식(페이지 블록 - nexa-rich 꼴 [{ type: "p", align?, runs: [{ t, b?, i?, u?, s?, c?, … }] }]) - 받는 슬라이드가 slideText 로 슬라이드 글 표기로 옮긴다. 모르면 text 그대로(F6)
           { kind: "table", x, y, w, h, rows: [[글, …], …], cells?: [[{ b, i, u, c, bg, al, va, size(pt), ff, bd?: { t, r, b, l: 색 | { c, w(px) } } }]], colW?, rowH?(px), spans?: [{ r, c, rs, cs }], rule?(선 색) } - 받는 화면은 cells · spans · 너비까지 옮긴다(F1)
-          { kind: "other", x, y, w, h, label }   - 바꿀 수 없는 종류(차트 · 아이콘 …) - 받는 화면이 건너뛰고 알린다(그림으로 붙이기는 PNG 단계에서)
+          { kind: "other", x, y, w, h, label, svg? }   - 바꿀 수 없는 종류(차트 · 아이콘 …) - 받는 화면이 건너뛰고 알린다(그림으로 붙이기는 PNG 단계에서)
+            svg = 화면에 그린 차트 SVG 글(chartSvg - 200KB 안) - 받는 화면에서 붙일 때 공용 배선이 그림으로 그려 올려 image(was: "chart")로 바꾼다(svgPics · F23)
         x · y 는 고른 것들의 묶음 상자 왼쪽 위에서 잰다(여럿을 복사해도 서로의 자리가 남는다)
      ④ 그림으로도 올리기 - 복사할 때 image/png 를 같이 올려 Word · PowerPoint · 메일에 그림으로 붙게 한다(공용 배선이 ClipboardItem 으로 씀 - https 또는 localhost 에서만).
         그림은 화면이 준 것(o.png - 슬라이드는 서버가 헤드리스 Chrome 으로 찍음)을 쓰고, 없으면 공용 모형을 canvas 에 그린다(draw). 끄기 = localStorage nexa-clipPng = "0"
@@ -154,6 +155,47 @@
   }
   /** 받는 화면의 자리(maxW × maxH px)에 들어가게 줄이는 배율(키우지는 않는다) */
   function fit(list, maxW, maxH) { const b = bounds(list); return Math.min(1, b.w > 0 ? maxW / b.w : 1, b.h > 0 ? maxH / b.h : 1); }
+  /** 차트 SVG(F23 - 슬라이드 차트 → 페이지 · 시트는 빠졌다) - 복사 때 화면 HTML(Render.renderElement)의 SVG 를 모형 other 에 싣고, 받는 화면이 붙일 때 그림으로 그려 올린다(svgPics).
+   *  붙일 때 만드는 까닭: 붙이지 않은 복사가 작업 공간에 그림을 남기지 않고 · 다른 작업 공간에서도 그 작업 공간에 올리면 된다 */
+  const SVG_MAX = 200 * 1024;
+  /** 요소 HTML → 따로 그릴 수 있는 SVG 글(xmlns 붙이고 style · class 는 뺀다) | null(SVG 없음 · foreignObject · 그림 · 바깥 참조 · 200KB 넘음 - canvas 가 오염되거나 커서 싣지 않는다) · 순수 함수 */
+  function chartSvg(html) {
+    const s = String(html || ""), a = s.indexOf("<svg"), b = s.lastIndexOf("</svg>"); if (a < 0 || b < a) return null;
+    let svg = s.slice(a, b + 6);
+    if (/<foreignObject\b|<image\b|<use\b|<script\b|href\s*=|url\(|@import/i.test(svg)) return null;
+    svg = svg.replace(/^<svg\b([^>]*)>/, (m, at) => `<svg xmlns="http://www.w3.org/2000/svg"${at.replace(/\s(?:style|class|xmlns)="[^"]*"/g, "")}>`);
+    if (!/^<svg [^>]*\bwidth="[\d.]+"[^>]*\bheight="[\d.]+"/.test(svg) || svg.length > SVG_MAX) return null;
+    return svg;
+  }
+  /** SVG 글 → PNG(2배) → Promise<Blob | null> (브라우저에서만 · 그리지 못하면 null) */
+  function svgPng(svg, w, h) {
+    if (!root.document || !root.Image) return Promise.resolve(null);
+    return new Promise((res) => {
+      const im = new root.Image(), k = 2;
+      im.onload = () => {
+        try {
+          const cv = root.document.createElement("canvas"); cv.width = Math.max(1, Math.round((+w || im.naturalWidth || 1) * k)); cv.height = Math.max(1, Math.round((+h || im.naturalHeight || 1) * k));
+          cv.getContext("2d").drawImage(im, 0, 0, cv.width, cv.height);
+          cv.toBlob((bl) => res(bl || null), "image/png");
+        } catch (e) { res(null); }
+      };
+      im.onerror = () => res(null);
+      im.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+    });
+  }
+  /** 공용 모형의 svg 가 실린 other(차트) → 그림으로 그려 이 작업 공간에 올린 image({ ...자리, src, alt, was: 차트 종류 }) - 못 그리면 other 그대로(svg 만 뺀다 · 받는 화면이 전처럼 빼고 알린다).
+   *  draw = 그리는 함수(시험용 · 없으면 svgPng) → Promise<{ list, n(그림으로 바꾼 수), lost(못 바꾼 수) }> */
+  async function svgPics(list, api, draw) {
+    const out = []; let n = 0, lost = 0; const mk = typeof draw === "function" ? draw : svgPng;
+    for (const it of list || []) {
+      if (!(it && it.kind === "other" && typeof it.svg === "string" && it.svg)) { out.push(it); continue; }
+      const { svg, label, kind, ...rest } = it; let r = null;
+      try { const bl = await mk(svg, it.w, it.h); if (bl && root.NexaImage) r = await root.NexaImage.upload(api, new root.File([bl], "chart.png", { type: "image/png" })); } catch (e) { r = null; }
+      if (r && r.ok && r.src) { out.push({ ...rest, kind: "image", src: r.src, alt: "차트", was: String(label || "chart") }); n++; }
+      else { out.push({ ...rest, kind, ...(label ? { label } : {}) }); lost++; }
+    }
+    return { list: out, n, lost };
+  }
   /** 다른 작업 공간에서 복사한 그림 - 그림 파일은 작업 공간마다 따로 있어 경로(src)를 그대로 쓸 수 없다. 받아서 이 작업 공간에 올리고 src 를 바꾼다(같은 작업 공간이면 그대로).
    *  올리지 못한 그림은 목록에서 뺀다 → { list, lost } */
   async function localize(list, rec, api) {
@@ -172,8 +214,10 @@
    *  opt.image = 받은 것이 그림(image/*)일 때만 올린다. localize · 섞인 HTML 의 그림(studio pasteHtmlParts) · 다른 작업 공간의 같은 종류 붙여넣기(moveIn)가 같이 쓴다(F5) */
   async function fetchPic(url, name, api, opt) {
     if (!url || !root.NexaImage) return null;
-    const blob = await (await root.fetch(url)).blob();
-    if (opt && opt.image && !/^image\//.test(blob.type || "")) return null;
+    // 응답이 실패(404 등)거나 그림이 아니면(오류 JSON · HTML) 올리지 않는다 - 전에는 localize 가 오류 응답째 .png 로 올렸다(0.25.222 clip222 7a · opt.image 는 이제 늘 켬)
+    const res = await root.fetch(url); if (!res || !res.ok) return null;
+    const blob = await res.blob(), ty = blob.type || (res.headers && res.headers.get ? res.headers.get("Content-Type") || "" : "");
+    if (!/^image\//i.test(ty)) return null;
     const r = await root.NexaImage.upload(api, new root.File([blob], name || "image.png", { type: blob.type || "image/png" }));
     return r && r.ok ? r : null;
   }
@@ -465,12 +509,44 @@
       if (b.type !== "table") { buf.push(b); continue; }
       const src = raw.length === tbs.length ? css + raw[k] : R.toHtml([b]); k++;
       let tb = null; try { tb = htmlTable(src, opt); } catch (e) { tb = null; }
-      if (tb && tb.rows.length && (tb.rows.length > 1 || tb.rows[0].length > 1)) { flush(); parts.push({ kind: "table", tb }); }
+      // html = 읽은 표 글(<style> 포함) - 시트가 자기 표 읽기(parseHtmlTable)로 다시 읽는다(PG-179 - 표 하나만 붙일 때와 같은 결과)
+      if (tb && tb.rows.length && (tb.rows.length > 1 || tb.rows[0].length > 1)) { flush(); parts.push({ kind: "table", tb, html: src }); }
       else buf.push(b);  // 한 칸짜리 · 못 읽은 표 = 글
     }
     flush();
     const base = /data-nexa-base="([^"]*)"/.exec(String(html));
     return parts.length ? { parts, images, ...(base ? { base: base[1].replace(/&amp;/g, "&").replace(/&quot;/g, "\"") } : {}) } : null;
+  }
+  /** htmlParts 조각 → 시트에 위에서 아래로 놓을 차례(PG-179 - Word 문단 + 표 → 시트에서 표 밖 문단이 사라졌다) · 순수 함수.
+   *  글 조각 = 문단 하나가 한 행 한 칸(첫 열 · 문단 안 줄바꿈은 칸 안 줄바꿈 · 앞뒤 빈 문단은 뺀다) · 서식은 문단 통째일 때의 굵게 · 기울임 · 밑줄 · 취소선 · 글자색만(시트 표 읽기가 칸에 주는 수준).
+   *  표 조각 = 그 아래 행부터 hOf(조각) 행(시트의 parseHtmlTable 행 수 · 없으면 tb 행 수) · 표 사이 빈 행 없음(Word 문서 순서 그대로).
+   *  → [{ kind: "cell", r, text, style } | { kind: "table", r, part }] (r = 붙일 자리에서 몇 행 아래) */
+  function sheetParts(parts, hOf) {
+    const R = root.NexaRich, out = []; let r = 0;
+    const styleOf = (b) => {
+      const runs = (b.runs || []).filter((x) => !x.img && String(x.t || "").trim()), all = (k) => runs.length > 0 && runs.every((x) => !!x[k]), st = {};
+      if (all("b")) st.b = true; if (all("i")) st.i = true; if (all("u")) st.u = true; if (all("s")) st.strike = true;
+      const c = runs.length && typeof runs[0].c === "string" ? runs[0].c.toUpperCase() : "";
+      if (/^#[0-9A-F]{6}$/.test(c) && c !== "#000000" && runs.every((x) => typeof x.c === "string" && x.c.toUpperCase() === c)) st.color = c;
+      return st;
+    };
+    for (const p of parts || []) {
+      if (!p) continue;
+      if (p.kind === "table") { const h = Math.max(1, Math.round(+(hOf ? hOf(p) : 0)) || (p.tb && p.tb.rows ? p.tb.rows.length : 1)); out.push({ kind: "table", r, part: p }); r += h; continue; }
+      if (p.kind !== "text") continue;
+      const cells = [];
+      if (R && Array.isArray(p.blocks) && p.blocks.length) {
+        for (const b of p.blocks) {
+          const t = R.toPlain([b]).replace(/\r\n?/g, "\n");
+          if (b.type === "p") cells.push({ text: t.replace(/\s+$/, ""), style: styleOf(b) });
+          else for (const line of t.split("\n")) cells.push({ text: line.replace(/\s+$/, ""), style: {} });
+        }
+      } else for (const line of String(p.text || "").split("\n")) cells.push({ text: line.replace(/\s+$/, ""), style: {} });
+      while (cells.length && !cells[0].text.trim()) cells.shift();
+      while (cells.length && !cells[cells.length - 1].text.trim()) cells.pop();
+      for (const c of cells) out.push({ kind: "cell", r: r++, text: c.text, style: c.style });
+    }
+    return out;
   }
   /** HTML 의 그림 가운데 이 PC 파일 주소(file:// - Word 가 그림을 임시 파일 주소로 적는다)인 것 → [주소](같은 것은 한 번 · F18). 주소는 NexaRich.fromHtml 이 읽은 그대로(htmlParts · mapImages 의 열쇠와 같다) */
   function fileSrcs(html) {
@@ -488,6 +564,28 @@
       const res = await a.api("POST", "/api/clip-file", { deck: a.deck, text: await sha256(new root.TextEncoder().encode(t)), urls });
       if (res && res.ok && res.data && res.data.srcs && typeof res.data.srcs === "object") for (const u of urls) if (typeof res.data.srcs[u] === "string" && res.data.srcs[u]) map[u] = res.data.srcs[u];
     } catch (e) { /* 그림 없이 */ }
+    return map;
+  }
+  /** 붙여넣기 HTML 에서 이 작업 공간으로 받아 올 그림 주소 → [주소](같은 것은 한 번 · 세 화면 공용 기준 - F18). 주소는 NexaRich.fromHtml 이 읽은 그대로(htmlParts files · mapImages 의 열쇠).
+   *  file:// = Word 임시 파일(서버가 /api/clip-file 로) · data:image = Word 가 file:// 로 적은 그림을 브라우저(Windows Chrome)가 읽어 넣은 것 - 실물 Word HTML 은
+   *  <img src="data:image/png;base64,…"> 이고 file:// 는 VML 조건부 주석(<!--[if gte vml 1]> v:imagedata)에만 남아 읽히지 않는다(0.25.221 실물 F18 - fileSrcs 가 빈 목록이었다).
+   *  data: 는 Word HTML(ProgId · Generator)일 때만 - 웹 · PowerPoint HTML 의 data: 그림은 전과 같다. Excel HTML = 빈 목록(표 · 칸 그림 길 그대로) */
+  function pastePics(html) {
+    const R = root.NexaRich, s = String(html || ""); if (!R || !s) return [];
+    const app = appOf(s), word = app === "word";
+    if (app === "excel" || !(/file:/i.test(s) || (word && /data:image\//i.test(s)))) return [];
+    let r = null; try { r = R.fromHtml(s, {}); } catch (e) { r = null; }
+    return r && r.blocks ? [...new Set((R.imageSrcs(r.blocks) || []).filter((x) => /^file:/i.test(String(x)) || (word && DATA_PIC.test(String(x)))))] : [];
+  }
+  const DATA_PIC = /^data:image\/(png|jpeg|gif);base64,/i;
+  /** 붙여넣기 그림 주소들 → 이 작업 공간 경로(세 화면 공용 받기 - F18). file:// = clipFiles(서버가 이 PC 클립보드와 글 해시로 증명) · data:image(png · jpeg · gif) = 올리기(NexaImage.upload · 30개까지).
+   *  a = { api, deck, plain, urls } → Promise<{ [주소]: 작업 공간 경로 }>(못 받은 것은 없다) */
+  async function clipPics(a) {
+    const urls = [...new Set(((a && a.urls) || []).map(String))], map = {};
+    if (urls.some((u) => /^file:/i.test(u))) Object.assign(map, await clipFiles({ ...a, urls }));
+    for (const u of urls.filter((x) => DATA_PIC.test(x)).slice(0, 30)) {
+      try { const up = await fetchPic(u, "image.png", a.api, { image: true }); if (up && up.src) map[u] = up.src; } catch (e) { /* 뺀다 */ }
+    }
     return map;
   }
   /** 이 편집기(페이지)가 복사한 그림 주소 → 이 작업 공간(here = 절대 주소 · 예: http://host/w/ws1)에서 쓸 길(F4) - 순수 함수.
@@ -845,6 +943,20 @@
     }
     return out.map((el, i) => ({ id: "n" + (i + 1), ...el }));
   }
+  /** 슬라이드 글 표기를 막으려 넣은 글자(별 뒤 U+200A · 겹친 표기 사이와 기울임 앞뒤의 U+200B)를 벗긴 글 - 슬라이드 복사가 싣는 text/plain · 공용 모형 글(PG-174).
+   *  요소의 원 글 · 같은 화면 사본(rec.data) · PPTX 내보내기에는 쓰지 않는다(표기 막음이 거기서는 필요하다) */
+  const zwOff = (t) => String(t == null ? "" : t).replace(/\* /g, "*").replace(/[ ​]/g, "");
+  /** 공용 모형 목록의 글(text · 표 rows · label · alt)에 zwOff - 새 목록(원본은 그대로) · rich run 은 slideRich 가 이미 벗겼다 */
+  function zwPortable(list) {
+    if (!Array.isArray(list)) return list;
+    return list.map((it) => {
+      if (!it || typeof it !== "object") return it;
+      const o = { ...it };
+      for (const k of ["text", "label", "alt"]) if (typeof o[k] === "string") o[k] = zwOff(o[k]);
+      if (Array.isArray(o.rows)) o.rows = o.rows.map((r) => (Array.isArray(r) ? r.map((c) => (typeof c === "string" ? zwOff(c) : c)) : r));
+      return o;
+    });
+  }
   /** 슬라이드 서식 표기(** __ ~~ *기울임* [[색|글]] - 서버 clip_paste 가 만든 글)를 벗긴 글 */
   const unmark = (t) => String(t == null ? "" : t).replace(/\*\u200a/g, "\u0001").replace(/\[\[[^|\]]*\|/g, "").replace(/\]\]/g, "").replace(/\*\*|__|~~/g, "").replace(/\*/g, "").replace(/\u0001/g, "*").replace(/[\u200a\u200b]/g, "");
   /** 슬라이드 요소(서버가 바꾼 PowerPoint 도형) → 공용 모형(페이지 · 시트가 제 개체로 넣는다) → { list, approx[바꾸지 못하거나 비슷하게 바꾼 것] } */
@@ -1059,5 +1171,5 @@
   }
   /** 셀 · 칸 범위 복사의 HTML 에 표식을 넣는다(서버가 이 PC 의 복사인지 보는 표식 - 개체 복사의 data-nexa-clip 과 같다) → { html, id } */
   function markHtml(html) { const id = newId(); return { id, html: /<table/i.test(html) ? html.replace(/<table/i, `<table data-nexa-clip="${id}"`) : `<div data-nexa-clip="${id}"></div>` + html }; }
-  root.NexaClip = { slideRich, slideCopy, fileSrcs, clipFiles, bigNote, fetchPic, moveIn, grpXf, xfPt, xfBox, rotNorm, slideEls, tableObj, portableOf, unmark, nativeSend, pptPaste, pptAsk, onNotice, notice, bump, baseUrl, appOf, textOverPic, htmlParts, htmlTables, picPlan, picPng, markEsc, slideText, htmlSlideText, richTable, markHtml, r1c1ToA1, xlFormulas, a1ToR1C1, xlsXml, xlsSend, xlsFontKeeps, xlHtmlFormula, KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, nativeOn, draw, cropPng, wrap, writeWithPng, asText, htmlGrid, htmlTable, faceOf, faceMost, tsvGrid, readAll, choose, special, idOf, clean, cssColor, cssPx, cssDecl, tableHtml, famCss };
+  root.NexaClip = { slideRich, slideCopy, fileSrcs, clipFiles, pastePics, clipPics, bigNote, fetchPic, moveIn, grpXf, xfPt, xfBox, rotNorm, slideEls, tableObj, portableOf, unmark, zwOff, zwPortable, chartSvg, svgPng, svgPics, nativeSend, pptPaste, pptAsk, onNotice, notice, bump, baseUrl, appOf, textOverPic, htmlParts, sheetParts, htmlTables, picPlan, picPng, markEsc, slideText, htmlSlideText, richTable, markHtml, r1c1ToA1, xlFormulas, a1ToR1C1, xlsXml, xlsSend, xlsFontKeeps, xlHtmlFormula, KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, nativeOn, draw, cropPng, wrap, writeWithPng, asText, htmlGrid, htmlTable, faceOf, faceMost, tsvGrid, readAll, choose, special, idOf, clean, cssColor, cssPx, cssDecl, tableHtml, famCss };
 })(typeof window !== "undefined" ? window : globalThis);

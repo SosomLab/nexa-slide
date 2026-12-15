@@ -157,6 +157,45 @@ t("배율 - 넘치면 줄이고 키우지는 않음", C.fit(list, 260, 1000) ===
     t("F2 htmlTables - 맨 바깥 표만(표 안의 표는 그 안에)", (() => { const a = C.htmlTables('<table><tr><td><table><tr><td>안</td></tr></table></td></tr></table><p>x</p><table><tr><td>둘</td></tr></table>'); return a.length === 2 && a[0].includes("안") && a[1].includes("둘"); })());
     const pg = global.NexaRich.toHtml([{ id: "b1", type: "p", runs: [{ t: "페이지 앞 글" }] }, pgT, { id: "b2", type: "p", runs: [{ t: "페이지 뒤 글" }] }], { bodyMm: 160 }), rp = C.htmlParts(pg);
     t("F2 htmlParts - 페이지 본문 범위(data-nexa-page 블록) = 글 · 표 · 글 · 표는 병합째", !!rp && rp.parts.map((p) => p.kind).join() === "text,table,text" && rp.parts[0].text === "페이지 앞 글" && rp.parts[1].tb.rows[0][1].cs === 2, rp && rp.parts);
+    // PG-179: Word 문단 + 표 → 시트에 놓는 차례(sheetParts) - 문단 = 한 행 한 칸 · 표는 그 아래 행부터 · 표 사이 빈 행 없음 · 표 조각엔 다시 읽을 html
+    {
+      const WM = '<html><head><meta name=ProgId content=Word.Document></head><body><p class=MsoNormal>머리 문단입니다</p><p class=MsoNormal><b>굵은 문단</b></p>'
+        + '<table border=1><tr><td>항목</td><td>값</td></tr><tr><td>사과</td><td>3</td></tr></table><p class=MsoNormal>사이</p>'
+        + '<table border=1><tr><td>가</td><td>나</td></tr><tr><td>1</td><td>2</td></tr><tr><td>3</td><td>4</td></tr></table><table border=1><tr><td>x</td><td>y</td></tr><tr><td>5</td><td>6</td></tr></table><p class=MsoNormal>꼬리 문단</p></body></html>';
+      const hp = C.htmlParts(WM), plan = hp ? C.sheetParts(hp.parts, (p) => p.tb.rows.length) : [];
+      const desc = plan.map((x) => (x.kind === "table" ? `T${x.r}:${x.part.tb.rows.length}` : `${x.r}:${x.text}${x.style.b ? "*" : ""}`)).join("|");
+      t("PG-179 sheetParts - 차례 = 머리 · 굵은 문단(굵게) · 표(2행) · 사이 · 표(3행) · 표(2행 · 빈 행 없음) · 꼬리", desc === "0:머리 문단입니다|1:굵은 문단*|T2:2|4:사이|T5:3|T8:2|10:꼬리 문단", desc);
+      t("PG-179 htmlParts - 표 조각에 다시 읽을 html(표 글)", !!hp && hp.parts.filter((p) => p.kind === "table").every((p) => /^[\s\S]*<table[\s\S]*<\/table>$/i.test(p.html)), hp && hp.parts);
+      t("PG-179 sheetParts - 표 하나뿐 = 표 하나(r 0) · 빈 조각 · 앞뒤 빈 문단은 뺌", same(C.sheetParts(C.htmlParts('<table><tr><td>가</td><td>나</td></tr></table>').parts, () => 1).map((x) => [x.kind, x.r]), [["table", 0]])
+        && same(C.sheetParts([{ kind: "text", text: "\n가\n\n나\n" }]).map((x) => x.text), ["가", "", "나"]) && C.sheetParts(null).length === 0);
+      t("PG-179 sheetParts - hOf 가 없거나 0 이면 tb 행 수", same(C.sheetParts([{ kind: "table", tb: { rows: [[1], [2], [3]] } }, { kind: "text", text: "끝" }], () => 0).map((x) => x.r), [0, 3]));
+    }
+    // PG-174: 표기 막음 글자(별 뒤 U+200A · 기울임 앞뒤 · 겹친 표기 사이 U+200B)는 복사 글 · 공용 모형 글에서 뺀다 - 원본 목록은 그대로
+    {
+      t("PG-174 zwOff - 기울임 앞뒤 U+200B · 별 뒤 U+200A · {page} 막음", C.zwOff("앞​기울임​뒤 * 별 {​page} =​=") === "앞기울임뒤 *별 {page} ==" && C.zwOff(null) === "" && C.zwOff("그대로") === "그대로");
+      const src = [{ kind: "text", text: "a​b", rich: [{ runs: [{ t: "ab" }] }] }, { kind: "table", rows: [["x​", 3], ["* ", null]] }, { kind: "other", label: "chart" }, null];
+      const zp = C.zwPortable(src);
+      t("PG-174 zwPortable - text · 표 rows 의 글만 · 숫자 · null 그대로 · 원본 목록은 그대로", zp[0].text === "ab" && same(zp[1].rows, [["x", 3], ["*", null]]) && zp[2].label === "chart" && zp[3] === null && src[0].text === "a​b" && src[1].rows[0][0] === "x​" && zp[0].rich === src[0].rich);
+    }
+    // F23 · PG-167: 슬라이드 차트 → 모형 other 에 SVG(chartSvg) → 붙일 때 그림으로 그려 올린 image(was 표식 · svgPics)
+    {
+      const el = '<div class="rs-el" data-id="c1" data-type="chart" style="left:0px"><svg width="320" height="200" viewBox="0 0 320 200" style="position:absolute;left:0;top:0"><rect x="1" y="2" width="3" height="4" fill="#4472C4"/><text x="5" y="6" font-family="\'Pretendard\', sans-serif">가</text></svg></div>';
+      const sv = C.chartSvg(el);
+      t("F23 chartSvg - SVG 만 · xmlns 붙임 · style 뺌 · 크기 남김", !!sv && sv.startsWith('<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200" viewBox="0 0 320 200">') && sv.endsWith("</svg>") && !/position:absolute/.test(sv), sv);
+      t("F23 chartSvg - 싣지 않음: SVG 없음 · foreignObject · 그림 · 바깥 참조 · 200KB 넘음", C.chartSvg("<div>x</div>") === null && C.chartSvg('<svg width="1" height="1"><foreignObject/></svg>') === null && C.chartSvg('<svg width="1" height="1"><image href="a.png"/></svg>') === null
+        && C.chartSvg('<svg width="1" height="1"><rect fill="url(http://x/y)"/></svg>') === null && C.chartSvg('<svg width="1" height="1">' + "<g/>".repeat(60000) + "</svg>") === null && C.chartSvg('<svg viewBox="0 0 1 1"></svg>') === null);
+      const cl = C.clean([{ kind: "other", x: 0, y: 0, w: 320, h: 200, label: "chart", svg: sv }, { kind: "image", x: 0, y: 0, w: 1, h: 1, src: "a.png", was: "chart" }]);
+      t("F23 clean - svg · was 통과", cl[0].svg === sv && cl[1].was === "chart");
+      const up = []; global.NexaImage = { upload: async (api, f) => { up.push([api, f.name, f.type]); return f.size ? { ok: true, src: "assets/images/chart-1.png" } : { ok: false }; } };
+      const draw = async (s2, w, h) => (s2 === "bad" ? null : new Blob([`png ${w}x${h}`], { type: "image/png" }));
+      const list = [{ kind: "other", x: 10, y: 20, w: 320, h: 200, rot: 15, label: "chart", svg: sv }, { kind: "other", x: 0, y: 0, w: 5, h: 5, label: "chart", svg: "bad" }, { kind: "other", x: 0, y: 0, w: 5, h: 5, label: "icon" }, { kind: "text", x: 0, y: 0, w: 1, h: 1, text: "글" }];
+      C.svgPics(list, "API", draw).then((r) => {
+        const a = r.list[0];
+        t("F23 svgPics - 차트 → image(자리 · 크기 · 회전 그대로 · src = 올린 경로 · was = chart · svg 없음)", a.kind === "image" && a.x === 10 && a.y === 20 && a.w === 320 && a.h === 200 && a.rot === 15 && a.src === "assets/images/chart-1.png" && a.was === "chart" && !("svg" in a) && !("label" in a) && up.length === 1 && up[0][0] === "API" && up[0][2] === "image/png", r.list);
+        t("F23 svgPics - 못 그린 차트 = other 그대로(svg 만 뺌) · svg 없는 other · 다른 종류는 그대로 · n 1 · lost 1", r.list[1].kind === "other" && r.list[1].label === "chart" && !("svg" in r.list[1]) && r.list[2] === list[2] && r.list[3] === list[3] && r.n === 1 && r.lost === 1, r);
+        delete global.NexaImage;
+      }, (e) => t("F23 svgPics - 던짐", false, String(e)));
+    }
     // F8: 서식 있는 글 → 슬라이드 글 표기(slideText · htmlSlideText) - 서식이 없으면 전과 같은 글(회귀 없음)
     const ZW = "\u200b";
     t("F8 htmlSlideText - 서식 없는 HTML(Word 보통 문단 · 웹 p) = null(부르는 쪽은 전처럼 글 상자)", C.htmlSlideText("<p>글만</p>") === null && C.htmlSlideText('<html><head><meta name=ProgId content=Word.Document></head><body><p class=MsoNormal>첫 줄</p><p class=MsoNormal>둘째 줄</p></body></html>') === null && C.htmlSlideText("") === null);
@@ -201,6 +240,24 @@ t("배율 - 넘치면 줄이고 키우지는 않음", C.fit(list, 260, 1000) ===
     const rf = C.htmlParts(WP, { pics: true, files: { [fs1[0]]: "assets/images/w-1.png" } }), kf = rf ? rf.parts.map((p) => p.kind).join() : "";
     t("F18 htmlParts files - 받은 Word 그림 = 그림 조각(이 작업 공간 경로 · 그 문단 글 뒤) · 받지 못한 웹 그림 = 개수", kf === "text,image,text" && rf.parts[1].src === "assets/images/w-1.png" && rf.parts[0].text === "글 첫 줄\n그림 뒤" && rf.parts[2].text === "웹" && rf.images === 1, rf);
     t("F18 htmlParts - files 가 비었거나 없으면 전과 같다(표 없는 Word HTML = null)", C.htmlParts(WP, { pics: true }) === null && C.htmlParts(WP, { pics: true, files: {} }) === null, C.htmlParts(WP, { pics: true, files: {} }));
+    // F18 실물(0.25.221 office_live W13 클립보드 덤프 꼴): Windows Chrome 은 Word 의 file:// 그림을 <img src="data:…"> 로 읽어 넣는다 - file:// 는 VML 조건부 주석(읽지 않음)에만.
+    // 가짜 HTML(<img src="file://…">)만 보던 fileSrcs 는 빈 목록 → 슬라이드 · 시트가 그림을 버리고 글만 붙였다(페이지는 data: 를 올려서 됐다)
+    const DU = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC";
+    const WR = '<html xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">\r\n<head>\r\n<meta http-equiv=Content-Type content="text/html; charset=utf-8">\r\n<meta name=ProgId content=Word.Document>\r\n<meta name=Generator content="Microsoft Word 15">\r\n<style>\r\n<!--\r\np.MsoNormal {margin:0cm; font-size:10.0pt;}\r\n-->\r\n</style>\r\n</head>\r\n<body lang=KO style=\'tab-interval:40.0pt;word-wrap:break-word\'>\r\n<!--StartFragment-->\r\n\r\n'
+      + '<p class=MsoNormal><a name="OLE_LINK8">그림 앞 글<span lang=EN-US> F18<o:p></o:p></span></a></p>\r\n\r\n'
+      + '<p class=MsoNormal><span style=\'mso-bookmark:OLE_LINK8\'><span style=\'mso-ansi-language:\r\nKO;mso-no-proof:yes\'><!--[if gte vml 1]><v:shapetype id="_x0000_t75"\r\n coordsize="21600,21600" o:spt="75" o:preferrelative="t" path="m@4@5l@4@11@9@11@9@5xe"\r\n filled="f" stroked="f">\r\n <v:stroke joinstyle="miter"/>\r\n <o:lock v:ext="edit" aspectratio="t"/>\r\n</v:shapetype><v:shape id="Picture_x0020_1" o:spid="_x0000_i1025" type="#_x0000_t75"\r\n style=\'width:60pt;height:30pt;visibility:visible;mso-wrap-style:square\'>\r\n <v:imagedata src="file:///C:/Users/u/AppData/Local/Temp/msohtmlclip1/01/clip_image001.png"\r\n  o:title=""/>\r\n</v:shape><![endif]--><![if !vml]><img width=80 height=40\r\nsrc="' + DU + '"\r\nv:shapes="Picture_x0020_1"><![endif]></span>그림 자리<span lang=EN-US><o:p></o:p></span></span></p>\r\n\r\n'
+      + '<span style=\'mso-bookmark:OLE_LINK8\'></span>\r\n\r\n<p class=MsoNormal><span lang=EN-US><o:p>&nbsp;</o:p></span></p>\r\n\r\n<!--EndFragment-->\r\n</body>\r\n\r\n</html>';
+    t("F18 실물 꼴 - fileSrcs 는 빈 목록(원인 재현 - file:// 는 VML 주석 안에만) · pastePics = 브라우저가 넣은 data: 그림 하나", same(C.fileSrcs(WR), []) && same(C.pastePics(WR), [DU]), C.pastePics(WR).map((x) => x.slice(0, 30)));
+    t("F18 실물 꼴 - 그림 없이는 전과 같다(htmlParts = null · textOverPic = 거짓 · 갈래 판정은 Word 글 + 그림 = 그림 받기 길)", C.htmlParts(WR, { pics: true }) === null && C.textOverPic({ html: WR, plain: "그림 앞 글 F18\r\n 그림 자리\r\n\r\n" }) === false);
+    const rr = C.htmlParts(WR, { pics: true, files: { [DU]: "assets/images/w-9.png" } }), kr = rr ? rr.parts.map((p) => p.kind).join() : "";
+    t("F18 실물 꼴 htmlParts files - 글 상자 글('그림 앞 글 F18\\n그림 자리' - 그림 자리 빈칸 · 끝 빈 문단 없음) + 그림 조각(작업 공간 경로 · 크기)", kr === "text,image" && rr.parts[0].text === "그림 앞 글 F18\n그림 자리" && rr.parts[1].src === "assets/images/w-9.png" && rr.parts[1].w > 0 && rr.images === 0, rr);
+    const sp = C.sheetParts(rr ? rr.parts.filter((p) => p.kind !== "image") : []);
+    t("F18 실물 꼴 sheetParts - 시트 칸 = 문단마다 한 행('그림 앞 글 F18' · '그림 자리' - 앞 빈칸 없음)", same(sp.map((x) => [x.r, x.text]), [[0, "그림 앞 글 F18"], [1, "그림 자리"]]), sp);
+    const XLD = '<html xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta name=ProgId content=Excel.Sheet></head><body><table><tr><td>가<img src="' + DU + '"></td><td>나</td></tr></table></body></html>';
+    const PPD = '<html><head><meta name=ProgId content=PowerPoint.Slide></head><body><p>글 하나<img src="' + DU + '"></p></body></html>';
+    t("F18 pastePics - Excel(data: · file:) = 빈 목록 · 웹 · PowerPoint HTML 의 data: = 빈 목록(전과 같다) · 옛 꼴 Word(<img file://>) = file 주소 · 빈 HTML = 빈 목록",
+      same(C.pastePics(XLD), []) && same(C.pastePics(XLD.replace(DU, "file:///C:/x.png")), []) && same(C.pastePics('<p>웹 <img src="' + DU + '"></p>'), []) && same(C.pastePics(PPD), [])
+      && same(C.pastePics(WP), ["file:///C:/T/msohtmlclip1/01/clip_image001.png"]) && same(C.pastePics(""), []) && same(C.pastePics(null), []));
   }
   FAKE_DP = global.DOMParser;
   delete global.DOMParser;
@@ -217,6 +274,18 @@ function gaps5() {
     const m2 = await C.clipFiles({ api, deck: "d1", plain: "가나", urls: U }), m3 = await C.clipFiles({ api, deck: "d1", plain: "가나다라", urls: ["https://e.com/x.png"] });
     const m4 = await C.clipFiles({ api: async () => { throw new Error("x"); }, deck: "d1", plain: "가나다라", urls: U }), m5 = await C.clipFiles({ api: async () => ({ ok: true, data: { ok: false, reason: "nomatch" } }), deck: "d1", plain: "가나다라", urls: U });
     t("F18 clipFiles - 글 4글자 미만 · file: 없음 = 묻지 않음 · 실패 · nomatch = 빈 객체", calls.length === 0 && [m2, m3, m4, m5].every((m) => JSON.stringify(m) === "{}"), [m2, m3, m4, m5]);
+    // F18 clipPics - 세 화면 공용 받기: file:// = clip-file · data:image(png · jpeg · gif) = 올리기 · 그 밖 = 없음
+    const keepFetch = global.fetch, ups = [];
+    global.fetch = async (u) => ({ ok: true, blob: async () => new Blob([Buffer.from("x")], { type: /^data:image\/(\w+)/.exec(u) ? "image/" + /^data:image\/(\w+)/.exec(u)[1] : "text/plain" }) });
+    global.NexaImage = { upload: async (a2, f) => { ups.push([f.name, f.type]); return { ok: true, src: "assets/images/up-" + ups.length + ".png", nw: 1, nh: 1 }; } };
+    calls.length = 0;
+    const PD = "data:image/png;base64,AAAA", SV = "data:image/svg+xml;base64,AAAA";
+    const mp = await C.clipPics({ api, deck: "d1", plain: "가나다라", urls: ["file:///C:/a.png", PD, PD, SV, "https://e.com/x.png"] });
+    const mq = await C.clipPics({ api, deck: "d1", plain: "가나다라", urls: [PD] }), nq = calls.length;
+    global.fetch = keepFetch; delete global.NexaImage;
+    t("F18 clipPics - file: = /api/clip-file 한 번 · data:png = 올리기 한 번(같은 것 한 번) · svg · https = 없음 · data: 만이면 clip-file 묻지 않음",
+      calls.length === 1 && calls[0].url === "/api/clip-file" && JSON.stringify(calls[0].body.urls) === JSON.stringify(["file:///C:/a.png"]) && JSON.stringify(mp) === JSON.stringify({ "file:///C:/a.png": "assets/images/w-1.png", [PD]: "assets/images/up-1.png" })
+      && nq === 1 && JSON.stringify(mq) === JSON.stringify({ [PD]: "assets/images/up-2.png" }) && ups.length === 2 && ups[0][1] === "image/png", [calls, mp, mq, ups]);
     // PG-175: 슬라이드 글 편집 중 고른 글 → HTML · 글(기울임 · 굵게 · 색 · 폭 없는 글자 빼기)
     const part = [{ id: "l1", type: "p", runs: [{ t: "\u200b" }, { t: "기울임", i: true }, { t: "\u200b 보통 " }, { t: "굵게", b: true, c: "primary" }, { t: " a*\u200ab" }] }, { id: "l2", type: "p", runs: [{ t: "둘째", u: true, link: "#3", font: "title" }] }];
     const r = C.slideCopy(part, (v) => (v === "primary" ? "#1f4e79" : null)), ownM = /data-nexa-page="([^"]*)"/.exec(r ? r.html : ""), bl = ownM ? JSON.parse(decodeURIComponent(ownM[1])) : [];
@@ -322,7 +391,7 @@ function f5f6() {
   // ---- F5 그림 옮기기 · 시트 연결 끊기(moveIn) - 가짜 fetch · NexaImage
   const keepLoc = global.location, keepFetch = global.fetch, keepFile = global.File, fetched = [];
   global.location = { pathname: "/w/ws1-abc/studio/index.html", href: "http://h:1/w/ws1-abc/studio/index.html" };
-  global.fetch = async (url) => { fetched.push(url); if (/gone/.test(url)) throw new Error("404"); return { blob: async () => ({ type: /html/.test(url) ? "text/html" : "image/png" }) }; };
+  global.fetch = async (url) => { fetched.push(url); if (/gone/.test(url)) throw new Error("404"); if (/e404/.test(url)) return { ok: false, status: 404, blob: async () => ({ type: "application/json" }) }; return { ok: true, blob: async () => ({ type: /html/.test(url) ? "text/html" : "image/png" }) }; };
   global.File = function (parts, name, opt) { this.name = name; this.type = opt && opt.type; };
   global.NexaImage = { upload: async (api, f) => ({ ok: true, src: "assets/images/up-" + f.name, nw: 10, nh: 10 }) };
   const slideAssets = (list) => {  // studio.js elAssets 와 같은 꼴(시험용 사본)
@@ -346,6 +415,9 @@ function f5f6() {
   t("F5 picPlan - 다른 작업 공간 뿌리 → 그 작업 공간 주소로 받기", plan && plan.url === "http://h:1/w/other/assets/a.png", plan);
   return C.fetchPic("http://x/page.html", "p.html", null, { image: true }).then((r0) => {
     t("F5 fetchPic - opt.image 면 그림이 아닌 것은 올리지 않음(null)", r0 === null, r0);
+    return Promise.all([C.fetchPic("http://x/assets/images/e404.png", "e404.png", null), C.fetchPic("http://x/page.html", "p.png", null), C.fetchPic("http://x/assets/ok.png", "ok.png", null)]);
+  }).then(([e1, e2, e3]) => {
+    t("0.25.222 fetchPic - 실패 응답(404 · 오류 JSON)은 opt 없이도 올리지 않음 · 그림이 아닌 응답도 · 그림은 올림(localize 길 - clip222 7a)", e1 === null && e2 === null && !!e3 && e3.src === "assets/images/up-ok.png", [e1, e2, e3]);
     return C.moveIn(src, { ws: "/w/other" }, slideAssets, null);
   }).then((r) => {
     const by = (id) => r.data.find((x) => x.id === id) || {};

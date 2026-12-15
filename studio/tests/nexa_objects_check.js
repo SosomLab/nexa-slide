@@ -196,5 +196,13 @@ eq("pick 더하기 · 빼기(Shift · Ctrl) - 없으면 끝에 더함 · 있으�
   eq("화살 머리 - 두 끝이 바뀌면 따라 옮김", [undefined, "end", "start", "both", "none"].map(O.headSwap), ["start", "start", "end", "both", "none"]);
 }
 eq("손잡이 8방향", O.HANDLES.length, 8);
+{ // F23 보완 - 붙인 뒤 덧붙임 알림(차트를 그림으로 · 그림 못 가져옴 · 시트 연결 끊음)은 받는 화면의 결과 토스트를 덮지 않게 까닭 알림의 뒤따르는 줄(NexaClip.notice · 매번 새 열쇠)로 · 길이 없으면 바로 토스트
+  const keys = [], toasts = [], tf = (m) => toasts.push(m);
+  global.NexaClip = { notice: (k, m) => { keys.push([k, m]); return true; } };
+  const a1 = O.afterSay("차트 1개는 그림으로 붙였습니다", tf), a2 = O.afterSay("차트 1개는 그림으로 붙였습니다", tf), a3 = O.afterSay("", tf);
+  delete global.NexaClip;
+  const a4 = O.afterSay("그림 1개는 가져오지 못했습니다", tf);
+  eq("F23 afterSay - 뒤따르는 알림(매번 새 열쇠 · 토스트 안 덮음) · 빈 글 무시 · NexaClip 없으면 바로 토스트", [a1, a2, a3, a4, keys.length, keys[0][0] !== keys[1][0], toasts], [true, true, false, true, 2, true, ["그림 1개는 가져오지 못했습니다"]]);
+}
 console.log(`RESULT ${fail ? "FAIL" : "PASS"} ${n - fail}/${n}`);
 process.exit(fail ? 1 : 0);

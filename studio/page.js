@@ -1357,12 +1357,8 @@
     const hasFiles = window.NexaImage && NexaImage.files(dt).length > 0;
     if (hasFiles && (onlyImages || (plain.replace(/\s/g, "").length < 4 && NexaRich.imageSrcs(r.blocks).some((s) => /^file:/i.test(s))))) { pasteImageFiles(dt); return true; }
     (async () => {
-      const srcs = NexaRich.imageSrcs(r.blocks), map = {};
-      const files = srcs.filter((s) => /^file:/i.test(s));
-      if (files.length && NexaClip.clipFiles) Object.assign(map, await NexaClip.clipFiles({ api, deck: S.id, plain, urls: files }));  // Word 그림 = 세 화면 공용 길(F18 - 슬라이드 · 시트도 같은 함수)
-      for (const s of srcs.filter((x) => /^data:image\/(png|jpeg|gif);base64,/i.test(x)).slice(0, 30)) {
-        try { const b = await (await fetch(s)).blob(), up = await NexaImage.upload(api, new File([b], "clip." + (b.type.split("/")[1] || "png").replace("jpeg", "jpg"), { type: b.type })); if (up.ok) map[s] = up.src; } catch (e) { /* 뺀다 */ }
-      }
+      // file:// = 서버가 받기(/api/clip-file) · data: = 올리기 - 세 화면 공용 받기(NexaClip.clipPics · F18). 페이지는 웹 HTML 의 data: 그림도 받는다(슬라이드 · 시트는 Word HTML 만 - pastePics)
+      const map = await NexaClip.clipPics({ api, deck: S.id, plain, urls: NexaRich.imageSrcs(r.blocks) });
       const dropped = NexaRich.mapImages(r.blocks, (s) => (map[s] ? map[s] : /^https?:/i.test(s) || (!/^[a-z][\w+.-]*:/i.test(s) && !/^\/\//.test(s)) ? s : null));
       into.insertBlocks(r.blocks, range, /\r?\n$/.test(plain) && r.blocks.length >= 2);  // 복사한 글이 문단 끝으로 끝나면 끝 문단은 뒤 글과 잇지 않는다(DP-P85)
       if (dropped) toast(`그림 ${dropped}개는 가져오지 못했습니다(다른 기기의 클립보드 · 지원하지 않는 형식) - 그림만 따로 복사해 붙이세요`, 5000);
