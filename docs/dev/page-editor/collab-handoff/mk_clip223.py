@@ -2,7 +2,7 @@
 # 본보기 = mk_clip222.py · mk_clip221.py · mk_t2gaps.py - clipx_test 의 준비 · 도우미를 빌려 덱 이름만 바꾼다. 서버 PC 클립보드를 읽는 길(/api/clip-*)은 모두 가짜 응답.
 # 판정:
 #   PG-178 시트 오른쪽 클릭 '붙여넣기'(navigator.clipboard.read 가짜) = Ctrl+V 와 같은 결과 - Excel 꼴 HTML 표(서식 · 병합) · 그림만 → 칸에 그림 · 슬라이드 도형(개체 기록) → 떠 있는 도형 ·
-#          read 거절(NotAllowedError) + readText 거절 → 'Ctrl+V 로 붙여넣으세요…' 알림 · read 거절 + readText 허용 → 글 · read() 없음 → 글만 / (info) 개체 복사 뒤 같은 글만 든 클립보드
+#          read 거절(NotAllowedError) + readText 거절 → 'Ctrl+V 로 붙여넣으세요…' 알림 · read 거절 + readText 허용 → 글 · read() 없음 → 글만 / 개체 복사 뒤 같은 글만 든 클립보드 = 글(0.25.224 PG-170 뒤 절반부터 판정 - 전에는 info)
 #   PG-182 페이지 굵게 · 기울임 글 → 슬라이드 글 편집 중 Ctrl+V = 표기(** *) · 폭 없는 글자는 표기 막음 자리에만 / Ctrl+Shift+V = 글 / 표 · Excel HTML = 글 / 여러 줄 = 문단 / 표 칸 편집도 같음
 #   PG-181 같은 기기 원본 없음(nomatch · S.clip · 기록 지움) - B2:B4(B4 =SUM(B2:B3)) → D10 = D12 =SUM(D10:D11) · '수식 대신 값' 알림 없음 / 절대 참조 · 모르는 함수 = 값 + 알림 / Excel HTML 의 x:fmla = 전처럼 값
 #   PG-163 페이지 본문에 웹 HTML(받을 수 있는 그림 + 글) → img src = 작업 공간 경로 / 못 받음 · 404 JSON · 그림 아닌 응답 → 외부 주소 그대로 + 알림 '외부 주소 그대로 둔 그림 1개(…)' / 영어 / 슬라이드 · 시트는 그 알림 없음
@@ -299,11 +299,13 @@ const ok=pd&&J(g)===J([[null,null],['표 앞 문단',null],['머리','첫 줄\n�
     ("PG-163t 시트 J10 에 웹 HTML(글 + 받을 수 없는 그림) Ctrl+V → 페이지 전용 알림('외부 주소 그대로 둔 그림…') 없음 · 글은 붙음 · 실행 취소",
      r"""forget(); await focusG(9,9); const s0=snap(); clrT(); const W=watchT(); const pd=await pasteEv({p:P_WEB,h:H_FAIL},ED()); await w(2500); W.stop(); const g=blk(9,9,3,1).map(r=>r[0]&&r[0].v);
 const ok=pd&&J(g).includes('웹 글 앞')&&!W.seen.some(s=>/외부 주소|web address/.test(s.t)); const back=await undoTo(s0); return (ok&&back)||J({pd,g,seen:W.seen,back});"""),
-    ("(info) PG-178 개체(시트 도형 SH) 복사 뒤 같은 글만 든 클립보드(메모장 꼴 - HTML 없음)를 B15 오른쪽 클릭 '붙여넣기' · Ctrl+V → 개체로 붙는가(12시간 안 기록)",
+    # 0.25.224 PG-170 뒤 절반(466a034 - rec.html) 부터 판정: 전에는 (info) 로 '개체로 붙음'을 덤프했다(의도한 변화)
+    ("PG-178f(PG-170 뒤 절반) 개체(시트 도형 SH) 복사 뒤 같은 글만 든 클립보드(메모장 꼴 - HTML 없음) → B15 오른쪽 클릭 '붙여넣기' · Ctrl+V 모두 글(B15 '시트 도형' · 새 도형 없음) · 기록 html true · 실행 취소",
      r"""await focusG(0,0); await downD('SH'); const c=await copyEv('copy',ED()); const rec=LSC()||{}; await focusG(0,0);
-const ids0=DID(); const s0=snap(); rdSet({'text/plain':c.p}); const mp=await menuPaste(14,1); await w(1500); window.__rd=null; const m=newDr(ids0).map(d=>d.type+':'+(d.text||'')); const mc=blk(14,1,1,1)[0][0]; await undoTo(s0);
-const ids1=DID(); await focusG(14,1); await pasteEv({p:c.p},ED()); await w(1500); const v=newDr(ids1).map(d=>d.type+':'+(d.text||'')); const vc=blk(14,1,1,1)[0][0]; await undoTo(s0); localStorage.removeItem('nexa-clip');
-return J({copyText:c.p,recKind:rec.kind,menu:{mp,newDr:m,cell:mc},ctrlV:{newDr:v,cell:vc}});"""),
+const ids0=DID(); const s0=snap(); rdSet({'text/plain':c.p}); const mp=await menuPaste(14,1); await w(1500); window.__rd=null; const m=newDr(ids0).map(d=>d.type+':'+(d.text||'')); const mc=blk(14,1,1,1)[0][0]; const b1=await undoTo(s0);
+const ids1=DID(); await focusG(14,1); await pasteEv({p:c.p},ED()); await w(1500); const v=newDr(ids1).map(d=>d.type+':'+(d.text||'')); const vc=blk(14,1,1,1)[0][0]; const b2=await undoTo(s0); localStorage.removeItem('nexa-clip');
+const ok=rec.html===true&&String(c.p).trim()==='시트 도형'&&mp===true&&m.length===0&&mc&&mc.v==='시트 도형'&&v.length===0&&vc&&vc.v==='시트 도형';
+return (ok&&b1&&b2)||J({copyText:c.p,recKind:rec.kind,html:rec.html,menu:{mp,newDr:m,cell:mc},ctrlV:{newDr:v,cell:vc},b1,b2});"""),
     ("(쪽 끝) 늦춰 저장이 끝날 때까지 기다림", r"""await until(()=>!S.dirty,8000); return true;"""),
 ]
 # 새로 연 시트 창(까닭 알림 · XL 상태 처음) - 모르는 함수 · Excel HTML 의 x:fmla

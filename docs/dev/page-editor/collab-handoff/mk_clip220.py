@@ -219,7 +219,8 @@ return (ok&&back)||J({pd,n:nw.length,o,im,back,tst:toastT()});"""),
 for(const [id,nm] of [['PI','PI45'],['PT8','PT8'],['PT11','PT11']]){await esc(); await downC(id); const c=await copyEv(); keep(nm,c); const r=LSC()||{}; out[nm]=(r.portable||[]).map(x=>x.kind+(x.rot?'@'+x.rot:'')+(x.rich?'+rich':''));}
 await esc(); await downC('PBR'); const e2=oe('PR2'), rr=e2.getBoundingClientRect(); await down(e2,{shiftKey:true,clientX:rr.left+rr.width/2,clientY:rr.top+rr.height/2}); const cb=await copyEv(); keep('PBR',cb); const rb=LSC()||{}; out.PBR=(rb.portable||[]).map(x=>x.kind+':'+(x.shape||x.label||''));
 await esc(); await downC('PA'); const ca=await copyEv(); keep('PA',ca); const pa=oe('PA').getBoundingClientRect(), b4=q('#ed [data-id="p04"]').getBoundingClientRect(), b1=q('#ed [data-id="p01"]').getBoundingClientRect();
-sessionStorage.setItem('zc20_pa',J({obj:O().find(o=>o.id==='PA'),dTopToAnchor:Math.round(pa.top-b4.top),dTopToFirst:Math.round(pa.top-b1.top),dLeftToFirst:Math.round(pa.left-b1.left)})); await esc();
+const edT=q('#ed').getBoundingClientRect().top, paO=O().find(o=>o.id==='PA');
+sessionStorage.setItem('zc20_pa',J({obj:paO,dTopToAnchor:Math.round(pa.top-b4.top),dTopToFirst:Math.round(pa.top-b1.top),dLeftToFirst:Math.round(pa.left-b1.left),topEd:pa.top-edT,ppm:pa.height/paO.h})); await esc();
 const ok=J(out.PI45)===J(['image@45'])&&J(out.PT8)===J(['shape+rich'])&&J(out.PT11)===J(['shape+rich'])&&J(out.PBR.slice().sort())===J(['other:bracket-l','shape:rect']);
 return ok||J(out);"""),
     ("⑥a F6 슬라이드 30° 도형(R30) → 페이지 개체 rot 30 · 글 '삼십' · 실행 취소",
@@ -319,13 +320,17 @@ const back=await undoObjs(ids0); return (ok&&back)||J({pd,ps,back});"""),
 
 # ---------------------------------------------------------------- 다른 페이지 문서 - (info) 문단 기준 개체 자리
 PGB = [
-    ("(info) 문단 기준 페이지 개체 PA(원본 문서에서 p04 에 매임 · rel para)를 다른 문서(zc20pageb · p04 없음)에 Ctrl+V → anchor · rel · x · y · 화면 자리(첫 블록 위끝 기준)를 원본과 견줌 · 실행 취소",
-     r"""const c=load('PA'); if(!c) return 'no PA'; const src=JSON.parse(sessionStorage.getItem('zc20_pa')||'null');
-const {pd,nw,ids0}=await pasteObj(c,1,8000,'q02'); const o=nw[0]||{}; await w(300); const el=oe(o.id), b1=q('#ed [data-id="q01"]');
-const pr=el&&el.getBoundingClientRect(), r1=b1&&b1.getBoundingClientRect();
-const got={anchor:o.anchor,rel:o.rel,x:o.x,y:o.y,dTopToFirst:pr&&r1?Math.round(pr.top-r1.top):null,dLeftToFirst:pr&&r1?Math.round(pr.left-r1.left):null};
+    # 0.25.224 PG-177(0dfa960) 부터 판정 - 전에는 (info) 로 첫 블록에 매여 +103px 이 +19px 로 어긋나는 것을 덤프했다
+    ("PG-177 문단 기준 페이지 개체 PA(원본 문서 p04 + 3mm · rel para)를 다른 문서(zc20pageb · p04 없음)에 Ctrl+V → 매인 블록 = 본문 위끝 기준 원본 높이를 넘지 않는 마지막 블록(문서 끝을 넘으면 마지막 블록 q03 · dy 는 그 블록 높이 안) · rel para · x 원본 + 2mm · 화면 위끝 = 그 블록 위끝 + dy + 2mm(±2px) · 문서 끝 안이면 원본 높이 + 2mm · _top 없음 · 실행 취소",
+     r"""const c=load('PA'); if(!c) return 'no PA'; const src=JSON.parse(sessionStorage.getItem('zc20_pa')||'null'); if(!src||!src.ppm) return 'no src geo';
+const {pd,nw,ids0}=await pasteObj(c,1,8000,'q02'); const o=nw[0]||{}; await w(300); const el=oe(o.id), e0=q('#ed').getBoundingClientRect().top;
+const pr=el&&el.getBoundingClientRect(), ppm=pr?pr.height/o.h:0, vis=pr?pr.top-e0:null, ySrc=src.topEd/src.ppm;
+const L=B().map(b=>{const x=q('#ed [data-id="'+b.id+'"]'); if(!x) return null; const r=x.getBoundingClientRect(); return {id:b.id,top:(r.top-e0)/ppm,h:r.height/ppm};}).filter(Boolean);
+let best=null,last=null; for(const x of L){ if(!last||x.top+x.h>=last.top+last.h) last=x; if(x.top<=ySrc+0.05&&(!best||x.top>=best.top)) best=x; }
+const end=ySrc>last.top+last.h, ex=end?{...last,dy:Math.max(0,Math.min(ySrc-last.top,last.h))}:best?{...best,dy:ySrc-best.top}:{...L[0],dy:ySrc-L[0].top};
+const ok=pd&&nw.length===1&&o.anchor===ex.id&&o.rel==='para'&&Math.abs(o.x-src.obj.x-2)<0.01&&Math.abs(o.y-(ex.dy+2))<=0.3&&Math.abs(vis-(ex.top+ex.dy+2)*ppm)<=2&&(end||Math.abs(vis-(ySrc+2)*ppm)<=2)&&!('_top' in o);
 const back=await undoObjs(ids0);
-return J({pd,src:src&&{anchor:src.obj.anchor,rel:src.obj.rel,x:src.obj.x,y:src.obj.y,dTopToAnchor:src.dTopToAnchor,dTopToFirst:src.dTopToFirst,dLeftToFirst:src.dLeftToFirst},got,back});"""),
+return (ok&&back)||J({pd,src:{anchor:src.obj.anchor,y:src.obj.y,topEd:src.topEd,ppm:src.ppm,ySrc},got:{anchor:o.anchor,rel:o.rel,x:o.x,y:o.y,vis,ppm},ex,end,back});"""),
     ("(쪽 끝) 늦춰 저장이 끝날 때까지 기다림 · 복사 PNG 설정 되돌림", r"""await until(()=>!S.dirty,8000); localStorage.removeItem('nexa-clipPng'); return true;"""),
 ]
 
