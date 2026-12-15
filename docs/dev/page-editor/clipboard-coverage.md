@@ -173,7 +173,7 @@
 | D8 | docs/server.md:74 | clip-paste `chart?` 이름만 | false 면 차트를 skipped '차트' · 차트뿐이면 empty → 그림 | P3 설명 부족 · ✅ 문서 고침 2026-12-15(협업 세션) |
 | D9 | docs/pages.md:103 · sheets.md:183 | PowerPoint 도형 · 글 상자 · 선이 개체로 들어옴 | 페이지 · 시트는 글이 함께 오면 pptPaste 를 안 부름(F3) | ✅ 문서 맞음 - F3(0.25.216 pptAsk) 뒤 실물 D9: 선 + 글 상자 → 페이지 · 시트 개체 2개(12-15) |
 | D10 | docs/editor.md:72 vs 120 | Ctrl+Shift+V = 서식 적용 / 글로 붙이기 | S.fmt && selEl() 이면 서식 적용 · 아니면 글로 - 도움말에 조건 없음 | P3 · ✅ 문서 고침 2026-12-15(협업 세션) |
-| D11 | sheets.md(메뉴) | 오른쪽 클릭 '붙여넣기' = Ctrl+V 같음으로 읽힘 | readText → 글만(서식 · 수식 · 그림 · PowerPoint 없음) | P3 · ✅ 문서를 사실대로(2026-12-15 · 오른쪽 클릭 = 글만) · 코드(메뉴도 Ctrl+V 와 같게)는 PG-178 |
+| D11 | sheets.md(메뉴) | 오른쪽 클릭 '붙여넣기' = Ctrl+V 같음으로 읽힘 | readText → 글만(서식 · 수식 · 그림 · PowerPoint 없음) | P3 · ✅ 문서를 사실대로(2026-12-15 · 오른쪽 클릭 = 글만) · 코드(메뉴도 Ctrl+V 와 같게)는 PG-178 · 코드 ✅ 0.25.223(f2c9acb · 메뉴 = Ctrl+V 와 같은 길) · 남는 차이: 옛 브라우저(clipboard.read 없음)는 글만 · 브라우저가 다듬은 HTML · 그림은 한 장 · 메뉴에 Ctrl+Shift+V 없음 |
 | D12 | docs/pages.md:105 | 칸 범위 복사 → "엑셀 · 워드에 표로" | Excel 은 HTML 만(xlsSend 없음) · 실물 · 단위 없음 | P3 근거 없음 · ✅ 근거 있음 - office_live X7(페이지 표 칸 → Excel 칸 글 · 채움 · 병합) · W6(칸 범위 → Word 표) 실물 12-15 통과 · 문서 그대로 |
 | D13 | docs/dev/clipboard-review.md:3~9 · 75 · 84~90 | '지금 동작' = 표식 글만 · 0.25.202 에서 끝 | 0.25.196 뒤 실제 글 · 차트(1221f6b) · face(0.25.211) · DP-P86/88/91 · 0.25.214 빠짐 | P3 낡음 · ✅ 문서 고침 2026-12-15(협업 세션) |
 | D14 | docs/dev/feature-comparison.md:84(+82 · 146) | 표 가져오기 = 탭 구분 붙여넣기(0.22.14) | 지금은 서식 · 병합 · 너비째 표 객체 + PowerPoint 고유 형식 | P3 낡음 · ✅ 문서 고침 2026-12-15(협업 세션) |
@@ -206,14 +206,14 @@
 | F16 | P3 | (a) | 칸 선(칸마다 색 · 굵기)이 양방향에서 '가장 많은 색 하나'로 | - | htmlTable 355 · 367 · elPortable cells | M |
 | F17 | P3 ✅ 0.25.221 · 209c9f8 · DP-P106 · clip221_ui | (e) | 슬라이드 Ctrl+Alt+V 에 PowerPoint 도형 **'개체로'** 항목 없음(그림 · 글만) | Ctrl+V 와 비대칭 | nexa-clip special 422 | S |
 | F18 | P3 ✅ 0.25.221 · 91f38a9 · 6bc0cd3 · 4aca146(실물 data: 그림) · DP-P107 · DP-P113 · clip221_ui | (d)(g) | Word **/api/clip-file**(file:// 그림) 길이 페이지에만 · 시트 · 슬라이드는 글+그림이면 그림 또는 글 한쪽만 | - | studio.js 2837 · sheet.js 2667 | S~M |
-| F19 | P3 | (d) | 웹 HTML 의 http 그림을 작업 공간에 안 올리고 외부 주소 그대로(png · jpg · gif 규칙 우회 · 오프라인 깨짐) | - | page.js richPaste 1337 | S |
+| F19 | P3 ✅ 0.25.223(페이지만 - 슬라이드 · 시트는 전과 같음) · 848f393 · 7507569 · DP-P116 · clip223_ui | (d) | 웹 HTML 의 http 그림을 작업 공간에 안 올리고 외부 주소 그대로(png · jpg · gif 규칙 우회 · 오프라인 깨짐) | - | page.js richPaste 1337 | S |
 | F20 | P3 ✅ 0.25.221 · 7107c77 · DP-P108 · clip221_ui | (a) | 페이지에서 개체만 고르고 캐럿이 없을 때 밖의 글 · HTML 붙이기 = 아무 일 없음(추측) | - | page.js 1367 | S |
 | F21 | P3 | (a) | 시트 골라 붙여넣기에 서식만 · 행/열 바꿈 · 수식만 · 빈칸 건너뛰기 없음 | Excel 사용자 기대 | sheet.js pasteAs 1112 | M |
 | F22 | P3 ✅ 0.25.222 · 7b2722f · 39a591d · DP-P111 · clip222_ui | (a) | 슬라이드 개체에 표가 여러 개면 시트에서 같은 칸에 덮어씀(추측) · 표마다 실행 취소 기록 따로(추측) | - | sheet.js 1029 | S |
 | F23 | P3 일부 ✅ 0.25.222(슬라이드 차트 → 페이지 · 시트 = 그림) · 2092c56 · DP-P112 · clip222_ui | (e) | 슬라이드 차트 → 페이지 · 시트는 빠짐(그림으로도 안 붙음) · PowerPoint 차트는 그림으로 붙음 · 슬라이드 차트 → Excel · Word = PNG 만(데이터 없음 · 알림 없음) | 길마다 다름 | elPortable 2525 other | S~M |
 | F24 | P3 ✅ 시험 추가 · office_live P4b 실물 8/0(2026-12-15 08:32 · 84cdf17) | (c) | OL P4(슬라이드 → PowerPoint)가 회전 · 선/화살표 · 그림 · 아이콘 · 도형 25종 · 글 run 서식을 안 봄 | 실물 덮임 빈틈 | office_live case_ppt P4 | S |
 | F25 | P3 ✅ 0.25.221 · 0f0b29b · DP-P109 · clip221_ui | (d) | 큰 범위 복사(3000칸 = 그림 · PowerPoint 표 / 5만 칸 = Excel XML)에서 형식이 조용히 빠짐 | - | sheet.js rangeItem 1844 · rangeXls 1890 | S |
-| F27 | P3 | (e) | 칸 안 여러 문단의 TSV 가 길마다 다름(본문 범위 = 빈칸 · 칸 범위 = 줄바꿈) · 12시간 안 같은 글이면 메모장 글도 개체로 붙음(세 화면 공통) | - | nexa-rich toPlain 544 · page.js cellText 1173 · nexa-clip match 43 | S |
+| F27 | P3 앞 절반 ✅ 0.25.223(본문 범위 TSV) · e9d2342 · 7507569 · DP-P119 · 뒤 절반(메모장 글이 개체로) 대기 · clip223_ui | (e) | 칸 안 여러 문단의 TSV 가 길마다 다름(본문 범위 = 빈칸 · 칸 범위 = 줄바꿈) · 12시간 안 같은 글이면 메모장 글도 개체로 붙음(세 화면 공통) | - | nexa-rich toPlain 544 · page.js cellText 1173 · nexa-clip match 43 | S |
 
 알려짐(다시 넣지 않음): E6 · P3 표 되살리기 · PowerPoint 도형 원본 글꼴 · 섞인 칸 Excel 행 쪼개짐.
 

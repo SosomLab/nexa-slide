@@ -719,6 +719,10 @@
     [/^찾을 수 없는 링크 대상: (.+)$/, "Link target not found: $1", "whole"],
     [/^열 수 없는 링크 주소: (.+)$/, "Cannot open link address: $1", "whole"],
   );
+  // 클립보드 P3 2차(PG-163 · F19 - 페이지 본문에 붙인 웹 그림을 받지 못해 주소 그대로)
+  en.patterns.push(
+    [/^외부 주소 그대로 둔 그림 (\d+)개\(오프라인에서는 보이지 않습니다\)$/, "Kept $1 picture(s) at their web address (they will not show offline)"],
+  );
   // 클립보드 누락 2차(PG-180 · F23)
   Object.assign(en.dict, {
     "글 편집 중에는 그림을 넣을 수 없습니다 - 편집을 끝낸 뒤(Esc) 붙이세요": "Pictures cannot be inserted while editing text - finish editing (Esc), then paste",

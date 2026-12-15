@@ -509,6 +509,9 @@
       // 메뉴용 - copy(cut) 고른 것을 개체 클립보드에(시스템 클립보드 쓰기는 되는 만큼만) · paste() 보관한 복사를 붙임 → 새 id 들 · hasClip()
       copy: (cut) => { const cl = copySel(!!cut); if (cl) writeClip(cl); return !!cl; },
       paste: () => { const s = stored(), r = CLIP && (!s || s.id === CLIP.id || (+CLIP.t || 0) >= (+s.t || 0)) ? CLIP : s; return r ? pasteRec(r) : []; }, hasClip: () => !!(CLIP || stored()),  // 다른 탭 · 화면에서 더 나중에 복사한 것이 있으면 그것
+      // 메뉴 붙여넣기가 시스템 클립보드를 직접 읽은 것(navigator.clipboard.read() 로 만든 얇은 객체 { getData }) - 개체 복사면 Ctrl+V(onPaste)와 같은 pasteRec → 새 id 들 · 아니면 null(화면의 붙여넣기로).
+      // 직접 읽은 HTML 은 브라우저가 다듬어 표식이 빠졌을 수 있어 글로도 견준다(loose - 골라 붙여넣기 special 과 같은 기준 · PG-178)
+      pasteFrom: (dt) => { const c = C(); const rec = c && dt ? c.match(dt, true) || (CLIP && c.idOf && c.idOf(dt) === CLIP.id ? CLIP : null) : null; return rec ? pasteRec(rec) : null; },
       destroy() { for (const L of o.layers) { L.removeEventListener("pointerdown", onDown); L.removeEventListener("mousedown", onDown); } doc.removeEventListener("mousedown", onDocDown); doc.removeEventListener("keydown", onKey, true); doc.removeEventListener("copy", onCopy, true); doc.removeEventListener("cut", onCopy, true); doc.removeEventListener("paste", onPaste, true); doc.removeEventListener("keydown", onPasteKey, true); },
     };
   }

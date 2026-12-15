@@ -195,16 +195,17 @@ return (ok&&back)||J({pd,im,objs:O().length-o0,blocks:B().length-bl0,imgBlocks,t
 
 # ---------------------------------------------------------------- 다른 창 시트 - T2-7
 SHB = [
-    ("T2-7 다른 창 시트(새로 연 화면 = S.clip 없음)에 수식 범위 FX(E1:E4 · E3 =E1+E2 · E4 =SUM(E1:E3)) 를 G1 에 Ctrl+V · /api/clip-sheet nomatch(다른 기기 흉내) → G1:G4 = 10 · 20 · 30 · 60 값만(수식 없음) · /api/clip-sheet 1번 · 알림 '수식은 서버 PC 에서 편집할 때만 따라옵니다…' · 실행 취소",
+    ("T2-7 다른 창 시트(새로 연 화면 = S.clip 없음)에 수식 범위 FX(E1:E4 · E3 =E1+E2 · E4 =SUM(E1:E3)) 를 G1 에 Ctrl+V · /api/clip-sheet nomatch(다른 기기 흉내) → 0.25.223 PG-181: HTML 의 x:fmla 로 수식을 되살림 - G1:G4 = 10 · 20 · 30 · 60 · G3 =G1+G2 · G4 =SUM(G1:G3) · /api/clip-sheet 1번 · '수식은 서버 PC …' 알림 없음(2초 기다림) · 실행 취소",
      r"""const c=load('FX'); if(!c) return 'no FX'; await focusG(0,6); const before=J(sh().cells), s0=nT('/api/clip-sheet'); const clip0=!!S.clip;
-const pd=await pasteEv(c,ED()); await until(()=>sh().cells.G4!=null,5000); await until(()=>/수식은 서버 PC/.test(toastT()),4000); const tst=toastT();
+const pd=await pasteEv(c,ED()); await until(()=>sh().cells.G4!=null,5000); await w(2000); const tst=toastT();
 const g=['G1','G2','G3','G4'].map(k=>{const v=sh().cells[k];return v&&typeof v==='object'?{v:v.v,f:v.f}:{v};});
-const ok=!clip0&&pd&&J(g.map(x=>x.v))===J([10,20,30,60])&&g.every(x=>!x.f)&&nT('/api/clip-sheet')-s0===1&&/^수식은 서버 PC 에서 편집할 때만 따라옵니다/.test(tst);
+const ok=!clip0&&pd&&J(g.map(x=>x.v))===J([10,20,30,60])&&!g[0].f&&!g[1].f&&g[2].f==='=G1+G2'&&g[3].f==='=SUM(G1:G3)'&&nT('/api/clip-sheet')-s0===1&&!/수식은 서버 PC/.test(tst);
 await undo(); const back=J(sh().cells)===before;
 return (ok&&back)||J({clip0,pd,g,calls:nT('/api/clip-sheet')-s0,tst,back});"""),
-    ("(info) T2-7 다른 창 시트 수식 범위 HTML 의 x:fmla(서버 없이도 HTML 에 실린 수식) - 받는 쪽 parseHtmlTable 이 읽는가 · 보낸 x:fmla 값",
+    ("T2-7b 다른 창 시트 수식 범위 HTML 의 x:fmla(0.25.223 PG-181) - 보낸 x:fmla 2개 · <table data-nexa-fx=\"all\"> · 받는 쪽 parseHtmlTable 의 fx.formulas 2개(E3 · E4 자리) · lost 0 · fxAll",
      r"""const c=load('FX'); if(!c) return 'no FX'; const g=N.parseHtmlTable(c.h)||[]; const fm=[...(c.h.matchAll(/x:fmla="([^"]*)"/g))].map(m=>m[1]);
-return J({sent:fm,parsedHasFormula:J(g).includes('=E')||J(g).includes('fmla'),parsed:g.map(r=>r.map(x=>x.text+(x.num!=null?'#'+x.num:'')))});"""),
+const fx=g.fx||{}; const ok=fm.length===2&&/data-nexa-fx="all"/.test(c.h)&&Array.isArray(fx.formulas)&&J(fx.formulas.map(x=>[x[0],x[1]]))===J([[2,0],[3,0]])&&fx.lost===0&&g.fxAll===true;
+return ok||J({sent:fm,fxAll:g.fxAll,fx:g.fx,parsed:g.map(r=>r.map(x=>x.text+(x.num!=null?'#'+x.num:'')))});"""),
     ("(쪽 끝) 늦춰 저장이 끝날 때까지 기다림 · 복사 PNG 설정 되돌림", r"""await until(()=>!S.dirty,8000); localStorage.removeItem('nexa-clipPng'); return true;"""),
 ]
 
