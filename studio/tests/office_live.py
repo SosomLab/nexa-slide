@@ -1600,7 +1600,8 @@ def case_ppt(env, a):
                 ch11 = sl11.Shapes.AddChart2(-1, 51, 60, 60, 400, 250)  # 51 = xlColumnClustered(내장 워크북 기본 값)
             except Exception as e:  # noqa: BLE001
                 ch11 = None
-                skip("PowerPoint 차트 만들기", str(e)[:200])
+                # 요약에 까닭이 남게 - 예외 형식 · repr(pywintypes.com_error 면 HRESULT · 원본 글 · excepinfo 까지) · 부른 인자
+                skip("PowerPoint 차트 만들기", f"AddChart2(-1, 51, 60, 60, 400, 250) 실패 - {type(e).__name__}: {e!r}"[:700])
             if ch11 is not None:
                 check("숨은 PowerPoint 의 차트 복사가 클립보드에 올라왔다(Art::GVML)", office_copy(lambda: ch11.Copy(), "Art::GVML ClipFormat"), clip_formats())
                 wait_chart = "for (let i = 0; i < 40 && !/차트는 그림으로/.test(toastT()); i++) await w(100); return toastT();"
@@ -2033,6 +2034,7 @@ def case_word(env, a):
         check("머리 칸 굵게 · 채움 #FFEEAA · 병합 A3:B3", bool(cell_of(sd, "A1").get("b")) and str(cell_of(sd, "A1").get("fill", "")).upper() == "#FFEEAA" and "A3:B3" in sd["merges"], [cell_of(sd, "A1"), sd["merges"]])
 
         # ---- W10 Word 글 + 그림 → 슬라이드 (F12 판정 - plainPaste 가 그림 파일을 먼저 쓰는가)
+        #      0.25.222(F18 실물 4aca146) 뒤로는 글 상자 + 그림 요소가 된다 - 글 요소 판정만 두고 요소 · 알림은 info(알림 글 '글로 붙였습니다' 는 판정하지 않는다)
         group("Word 글 + 그림 → 슬라이드")
         d11 = own.Documents.Add()
         d11.Content.Text = "그림 앞 글\r그림 자리\r그림 뒤 글\r"
@@ -2088,7 +2090,8 @@ def case_word(env, a):
             cf = [c for c in r["calls"] if c["k"] == "clip-file"]
             res = (cf[0]["res"] if cf else None) or {}
             info("Word 글 + 그림 → 슬라이드 (F18)", f"형식 {r['clip']['fmts']} · 호출 {[(c['k'], (c['res'] or {}).get('ok')) for c in r['calls']]} · 요소 {[(e.get('type'), el_texts(e)[:1], e.get('src')) for e in d['els']]} · 알림 '{d['toast'][:80]}'")
-            check("Word 글 + 그림 → 슬라이드 = /api/clip-file 이 그림을 받음(ok)", res.get("ok") is True and bool(res.get("srcs")), cf or r["calls"])
+            ups = [c for c in r["calls"] if c["k"] == "image" and (c["res"] or {}).get("ok") and (c["res"] or {}).get("src")]
+            check("Word 글 + 그림 → 슬라이드 = 그림을 받음(/api/clip-file ok 또는 /api/image 올리기 - 실물 Chrome 은 data: 그림 · 0.25.222)", (res.get("ok") is True and bool(res.get("srcs"))) or bool(ups), r["calls"])
             check("Word 글 + 그림 → 슬라이드 = 글 상자('그림 앞 글 F18') + 그림 요소(assets/…)", any(e.get("type") == "text" and "그림앞글F18" in sq(" ".join(el_texts(e))) for e in d["els"])
                   and any(e.get("type") == "image" and str(e.get("src", "")).startswith("assets/") for e in d["els"]), [(e.get("type"), el_texts(e), e.get("src")) for e in d["els"]])
             office_copy(lambda: d14.Content.Copy())
@@ -2100,6 +2103,31 @@ def case_word(env, a):
             info("Word 글 + 그림 → 시트 (F18)", f"호출 {[(c['k'], (c['res'] or {}).get('ok')) for c in r['calls']]} · 칸 {[(k, cell_of(sd, k).get('v')) for k in sorted(sd['cells'])[:4]]} · 개체 {[(x.get('type'), x.get('at'), x.get('src')) for x in dr['drawings']]} · 알림 '{sd['toast'][:100]}'")
             check("Word 글 + 그림 → 시트 = B2 '그림 앞 글 F18' · 떠 있는 그림 하나(at B2 · assets/…)", sq(cell_of(sd, "B2").get("v")) == "그림앞글F18"
                   and [(x.get("type"), x.get("at")) for x in dr["drawings"]] == [("image", "B2")] and str(dr["drawings"][0].get("src", "")).startswith("assets/"), {"B2": cell_of(sd, "B2"), "drawings": dr["drawings"], "toast": sd["toast"]})
+
+        # ---- W14 PG-179(0.25.222) Word 문단 + 2×2 표 + 문단 → 시트 = 첫 열에 위 문단 · 그 아래 표 · 표 아래 문단(전에는 표만 들어가고 문단이 사라졌다)
+        group("Word 문단 + 표 → 시트 (PG-179)")
+        d15 = own.Documents.Add()
+        d15.Content.Text = "머리 문단 W14\r표 자리\r꼬리 문단 W14\r"
+        t15 = d15.Tables.Add(d15.Paragraphs(2).Range, 2, 2)
+        t15.Borders.Enable = True
+        for (r_, c_), t_ in {(1, 1): "항목", (1, 2): "값", (2, 1): "사과", (2, 2): "3"}.items():
+            t15.Cell(r_, c_).Range.Text = t_
+        t15.Rows(1).Range.Font.Bold = True
+        if not office_copy(lambda: d15.Content.Copy()):
+            check("숨은 Word 의 문단 + 표 복사가 클립보드에 올라왔다", False, clip_formats())
+        else:
+            sheet_open(env, "zlivew14")
+            r = sheet_paste(env, 1, 1)
+            time.sleep(0.8)
+            sd = sheet_dump(env)
+            colv = lambda col: {k: cell_of(sd, k).get("v") for k in sorted(sd["cells"]) if re.fullmatch(col + r"\d+", k)}  # noqa: E731
+            info("Word 문단 + 표 → 시트", f"호출 {[(c['k'], (c['res'] or {}).get('ok')) for c in r['calls']]} · B 열 {colv('B')} · C 열 {colv('C')} · 알림 '{sd['toast'][:80]}'")
+            check("Word 문단 + 표 → 시트 B2 = 위 문단 '머리 문단 W14'", sq(cell_of(sd, "B2").get("v")) == "머리문단W14", colv("B"))
+            check("그 아래 표 B3:C4(B3 '항목' 굵게 · C3 '값' · B4 '사과' · C4 3)", sq(cell_of(sd, "B3").get("v")) == "항목" and bool(cell_of(sd, "B3").get("b")) and sq(cell_of(sd, "C3").get("v")) == "값"
+                  and sq(cell_of(sd, "B4").get("v")) == "사과" and str(cell_of(sd, "C4").get("v")) in ("3", "3.0"), {k: cell_of(sd, k) for k in ("B3", "C3", "B4", "C4")})
+            tail = [k for k, v in colv("B").items() if sq(v) == "꼬리문단W14"]
+            check("표 아래 문단 '꼬리 문단 W14' = B 열 5행(표 바로 아래 · Word 가 표 뒤에 빈 문단을 넣으면 6행까지)", tail in (["B5"], ["B6"]), colv("B"))
+            check("문단은 첫 열(B)에만 - C 열은 표 칸뿐(C3 · C4)", set(colv("C")) <= {"C3", "C4"}, colv("C"))
 
         # ---- W5 준 파일(열려 있는 문서) 통째로 → 페이지 → Word 왕복
         if not a.docx:

@@ -146,9 +146,9 @@ await until(()=>shownImgs(nw).length===2&&shownImgs(nw).every(i=>i.complete&&i.n
 const shown=im.length===2&&im.every(i=>i.c&&i.nw>0); const tst=toastT();
 await undo(); const back=J(ids())===J(ids0);
 return (sa.length===5&&pd&&same&&okSrc&&fetched===1&&ups===1&&shown&&back)||J({sa,pd,n:nw.length,types:nw.map(e=>e.type),same,diff:nw.map((e,i)=>norm(e,16)===norm(orig[i]||{},0)?'=':norm(e,16)+' ≠ '+norm(orig[i]||{},0)),srcs,fetched,ups,im,tst,back});"""),
-    ("② F5 다른 작업 공간의 시트 연결 차트 → 차트가 값(categories · series)째 붙고 link 없음 · 알림 '시트 연결 1개는 끊고 값만 붙였습니다' · 실행 취소",
+    ("② F5 다른 작업 공간의 시트 연결 차트 → 차트가 값(categories · series)째 붙고 link 없음 · 알림 '시트 연결 1개는 끊고 값만 붙였습니다'(0.25.222 부터 결과 알림 뒤 따로 - 기다려 읽음) · 실행 취소",
      r"""await goS(3); await esc(); await downC('lc1'); const c0=await copyEv(); await esc(); const o=elsOf(3).find(e=>e.id==='lc1')||{};
-await goS(2); await esc(); const {pd,nw,ids0}=await pasteWait(foreign(c0),1,8000); const e=nw[0]||{}; const tst=toastT();
+await goS(2); await esc(); const {pd,nw,ids0}=await pasteWait(foreign(c0),1,8000); const e=nw[0]||{}; const tst=await (async()=>{await until(()=>/시트 연결 1개는/.test(toastT()),5000); return toastT();})();  // 0.25.222 afterSay - 결과 알림 뒤 따로
 const ok=pd&&nw.length===1&&e.type==='chart'&&J(e.categories)===J(o.categories)&&J(e.series)===J(o.series)&&!('link' in e)&&!!o.link&&e.x===o.x+16&&/시트 연결 1개는 끊고 값만 붙였습니다/.test(tst);
 await undo(); const back=J(ids())===J(ids0);
 return (ok&&back)||J({pd,n:nw.length,e:{type:e.type,cat:e.categories,ser:e.series,link:e.link,x:e.x},srcLink:o.link,tst,back});"""),
@@ -165,7 +165,7 @@ await until(()=>/가져오지 못했습니다/.test(toastT()),8000); await w(800
 return (sa.length===1&&pd&&nw.length===0&&/^그림 2개는 가져오지 못했습니다/.test(tst))||J({sa,pd,nw:nw.map(e=>e.type+':'+J(e.children||[])),tst});"""),
     ("③c F5 없는 그림 + 도형 묶음(다른 작업 공간) → 묶음 유지 · 자식 = 도형 하나 · 알림 '그림 1개는 가져오지 못했습니다' · 실행 취소",
      r"""await goS(6); await esc(); const sa=await selAll(); const c0=await copyEv(); await esc();
-await goS(2); await esc(); window.__FAKE={k:'/w/zzother/assets/images/t.png'}; const {pd,nw,ids0}=await pasteWait(foreign(c0),1,8000); window.__FAKE=null; const g=nw[0]||{}; const tst=toastT();
+await goS(2); await esc(); window.__FAKE={k:'/w/zzother/assets/images/t.png'}; const {pd,nw,ids0}=await pasteWait(foreign(c0),1,8000); window.__FAKE=null; const g=nw[0]||{}; await until(()=>/가져오지 못했습니다/.test(toastT()),5000); const tst=toastT();  // 0.25.222 afterSay - 결과 알림 뒤 따로
 const ok=sa.length===1&&pd&&nw.length===1&&g.type==='group'&&(g.children||[]).length===1&&g.children[0].type==='rect'&&g.x===116&&/^그림 1개는 가져오지 못했습니다/.test(tst);
 await undo(); const back=J(ids())===J(ids0);
 return (ok&&back)||J({sa,pd,nw:nw.map(e=>({t:e.type,x:e.x,ch:(e.children||[]).map(c=>c.type)})),tst,back});"""),

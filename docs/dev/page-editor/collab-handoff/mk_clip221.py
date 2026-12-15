@@ -9,6 +9,7 @@
 #   F13  clip-paste 응답 empty + skipped 차트 + 그림 대체 → 페이지 · 시트 '차트는 그림으로 넣었습니다' 알림(붙일 때마다)
 #   F25  시트 3001칸 이상 복사 → 알림 한 번(같은 창 두 번째는 없음) · 그 형식을 원래 안 싣는 때(그림 끔 + 고유 형식 끔)는 없음 · 작은 범위는 없음
 #   PG-172 page.html · sheet.html ?lang=en - 골라 붙여넣기 창 · 알림이 영어 / 한국어(기본) 화면은 그대로 / 사용자 글(링크 주소 · 셀 글)이 든 알림은 번역으로 망가지지 않음
+#   0.25.222 D1 · D3(F18 실물 4aca146) - Word HTML 실물 꼴(VML 주석 안 file:// · 보이는 img = data:) · 옛 꼴(file://) 한 건은 clip-file 길 · pastePics 기준 · 웹 data: · 시트 탭 한 칸
 # 단계 이름에 '(info)' · '(재현)' 이 붙은 것 = 판정 없이 값을 덤프한다(dump)
 import json
 from pathlib import Path
@@ -51,6 +52,24 @@ WORD_IMG = WORD_HEAD + "\r\n".join([
     "<![if !vml]><img width=128 height=64 src=\"" + IMG2 + "\" v:shapes=\"그림_x0020_1\"><![endif]></span><o:p></o:p></p>",
 ]) + WORD_TAIL
 WORD_IMG_PLAIN = "그림 위 글\r\n\r\n"
+# 0.25.222 D1 - 실물 꼴(Windows Chrome): file:// 는 VML 조건부 주석 안에만 · 보이는 <img> 는 브라우저가 읽어 넣은 data:image(진짜 1px PNG) · 그림 뒤 같은 문단에 글 '그림 자리'
+PNG1 = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+WPIC = ("<!--[if gte vml 1]><v:shape id=\"Picture_x0020_1\" o:spid=\"_x0000_i1025\" type=\"#_x0000_t75\" style='width:60pt;height:30pt;visibility:visible;mso-wrap-style:square'>"
+        "<v:imagedata src=\"" + IMG1 + "\" o:title=\"\"/></v:shape><![endif]--><![if !vml]><img width=80 height=40 src=\"" + PNG1 + "\" v:shapes=\"Picture_x0020_1\"><![endif]>")
+WORD_REAL = WORD_HEAD + "\r\n".join([
+    "<p class=MsoNormal>그림 위 글<o:p></o:p></p>",
+    "<p class=MsoNormal><span lang=EN-US>" + WPIC + "</span>그림 자리<o:p></o:p></p>",
+]) + WORD_TAIL
+WORD_REAL_PLAIN = "그림 위 글\r\n 그림 자리\r\n"
+# D3 - 시트 Word 글 + 그림 · 문단 안에 탭(PG-179 규칙 = 한 칸)
+WORD_TAB = WORD_HEAD + "\r\n".join([
+    "<p class=MsoNormal>탭<span style='mso-tab-count:1'>\t</span>안 글<o:p></o:p></p>",
+    "<p class=MsoNormal><span lang=EN-US>" + WPIC + "</span><o:p></o:p></p>",
+]) + WORD_TAIL
+WORD_TAB_PLAIN = "탭\t안 글\r\n \r\n"
+# D3 - 웹 HTML 의 data: 그림(Word 아님 - 전과 같음) · PowerPoint HTML 의 data: 그림(전과 같음)
+WEB_DATA = "<meta charset=\"utf-8\"><p>웹 글 앞</p><p><img src=\"" + PNG1 + "\" width=40 height=20></p><p>웹 글 뒤</p>"
+WEB_DATA_PLAIN = "웹 글 앞\n\n웹 글 뒤"
 XL_IMG = ("<html xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:x=\"urn:schemas-microsoft-com:office:excel\">"
           "<head><meta name=ProgId content=Excel.Sheet><meta name=Generator content=\"Microsoft Excel 15\"></head><body><!--StartFragment-->"
           "<table border=0 cellpadding=0 cellspacing=0><tr><td>엑셀 가</td><td>엑셀 나</td></tr><tr><td>엑셀 다</td><td><img width=64 height=32 src=\"" + IMG2 + "\"></td></tr></table>"
@@ -60,6 +79,7 @@ PPT_HTML = ("<html xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schem
             "<head><meta http-equiv=Content-Type content=\"text/html; charset=utf-8\"><meta name=ProgId content=PowerPoint.Slide><meta name=Generator content=\"Microsoft PowerPoint 15\"></head>"
             "<body><!--StartFragment--><div v:shape=\"_x0000_s1026\" class=O><div style='mso-line-spacing:\"100 0 0\"'><span lang=KO>상자 글 입니다</span></div></div><!--EndFragment--></body></html>")
 PPT_PLAIN = "상자 글 입니다"
+PPT_DATA = PPT_HTML.replace("<span lang=KO>상자 글 입니다</span>", "<span lang=KO>상자 글 입니다</span><img src=\"" + PNG1 + "\">")
 PPT_EL = {"type": "rect", "x": 100, "y": 120, "w": 200, "h": 80, "fill": "#336699", "text": "상자 글", "size": 18}
 TBL_HTML = "<table><tr><td>가</td><td>나</td></tr><tr><td>다</td><td>라</td></tr></table>"
 TBL_TSV = "가\t나\n다\t라\n"
@@ -67,7 +87,10 @@ TBL_TSV = "가\t나\n다\t라\n"
 CONSTS = ("const IMG2=" + json.dumps(IMG2) + ", WH=" + json.dumps(WORD_IMG, ensure_ascii=False) + ", WP=" + json.dumps(WORD_IMG_PLAIN, ensure_ascii=False)
           + ", XH=" + json.dumps(XL_IMG, ensure_ascii=False) + ", XP=" + json.dumps(XL_IMG_PLAIN, ensure_ascii=False)
           + ", PPTH=" + json.dumps(PPT_HTML, ensure_ascii=False) + ", PPTP=" + json.dumps(PPT_PLAIN, ensure_ascii=False) + ", PPTEL=" + json.dumps(PPT_EL, ensure_ascii=False)
-          + ", TH=" + json.dumps(TBL_HTML, ensure_ascii=False) + ", TT=" + json.dumps(TBL_TSV, ensure_ascii=False) + ";\n")
+          + ", TH=" + json.dumps(TBL_HTML, ensure_ascii=False) + ", TT=" + json.dumps(TBL_TSV, ensure_ascii=False)
+          + ", PNG1=" + json.dumps(PNG1) + ", WR=" + json.dumps(WORD_REAL, ensure_ascii=False) + ", WRP=" + json.dumps(WORD_REAL_PLAIN, ensure_ascii=False)
+          + ", WTB=" + json.dumps(WORD_TAB, ensure_ascii=False) + ", WTBP=" + json.dumps(WORD_TAB_PLAIN, ensure_ascii=False)
+          + ", WEBH=" + json.dumps(WEB_DATA, ensure_ascii=False) + ", WEBP=" + json.dumps(WEB_DATA_PLAIN, ensure_ascii=False) + ", PPTDH=" + json.dumps(PPT_DATA, ensure_ascii=False) + ";\n")
 
 # 알림 · 창 문구(제품 NOTE · en.js 와 같은 글 - 바뀌면 판정이 알린다)
 KO = {
@@ -91,10 +114,11 @@ NOTES = "const KO=" + json.dumps(KO, ensure_ascii=False) + ", EN=" + json.dumps(
 COMMON = r"""
 const tap=()=>{if(window.__T)return;window.__T={};window.__R={'/api/clip-paste':{ok:false,reason:'none'},'/api/clip-sheet':{ok:false,reason:'nomatch'},'/api/clip-native':{ok:true},'/api/clip-xls':{ok:true},'/api/clip-file':{ok:false,reason:'nomatch'},'/api/clip-png':{ok:false,reason:'stub'}};
   const f0=window.fetch.bind(window);
-  window.fetch=async(u,o)=>{const s=String(u&&u.url||u); const k=Object.keys(window.__R).find(x=>s.includes(x)); if(!k) return f0(u,o);
+  window.fetch=async(u,o)=>{const s=String(u&&u.url||u); if(s.includes('/api/image')&&o&&o.method==='POST') window.__IU=(window.__IU||0)+1; const k=Object.keys(window.__R).find(x=>s.includes(x)); if(!k) return f0(u,o);
     let b=null;try{b=JSON.parse((o||{}).body||'null');}catch(e){} (window.__T[k]=window.__T[k]||[]).push(b); const r=window.__R[k]; const v=typeof r==='function'?r(b):r;
     return new Response(JSON.stringify(v||{}),{status:200,headers:{'Content-Type':'application/json'}});};};
 tap(); window.__nxNoticeMs=80;
+const nI=()=>window.__IU||0; const NEWPIC=/^assets\/images\/.+\.png$/;
 const nT=(k)=>(window.__T[k]||[]).length; const lastT=(k)=>(window.__T[k]||[]).slice(-1)[0]||null;
 const up=(v)=>String(v||'').toUpperCase(); const zw=(s)=>(String(s==null?'':s).match(/[\u200a\u200b]/g)||[]).length; const strip=(s)=>String(s==null?'':s).replace(/[\u200a\u200b]/g,'');
 const pngFile=async()=>new File([await mkPng(40,30)],'clip.png',{type:'image/png'});
@@ -187,14 +211,20 @@ return ok||J({op:!!op,bp,off,closed,r,called});"""),
      r"""await esc(); await closeDlg(); rdSet({'text/html':PPTH,'text/plain':PPTP,'image/png':await mkPng(40,30)});
 const pr=NexaClip.special({toast:()=>{},pasteAs:()=>null}); const op=await until(()=>dlg(),4000); const bs=dlgBtns(); await closeDlg(); await pr;
 return (!!op&&!bs.includes('ppt')&&bs.includes('picture')&&bs.includes('text'))||J({op:!!op,bs});"""),
-    ("F18a 슬라이드 Word 글 + 그림(file://…clip_image002 · VML 쪽 001 은 무시) Ctrl+V → /api/clip-file 한 번 {deck, text 해시, urls=[clip_image002]} · 응답 srcs → 글 상자('그림 위 글') 다음 그림 요소(src assets/images/t.png) 차례로 · 실행 취소",
+    ("F18a 실물 꼴(0.25.222 D1) 슬라이드 Word 글 + 그림(VML 주석 안 file://…clip_image001 · 보이는 <img> = data:image 1px PNG · 그림 뒤 '그림 자리') Ctrl+V → /api/image 올리기 1번 · /api/clip-file 0번 · 글 상자('그림 위 글' 포함) + 그림 요소 하나(src = 새로 올린 assets/images/…) · 실행 취소",
+     r"""await goS(2); await esc(); window.__R['/api/clip-file']={ok:false,reason:'nomatch'}; const n0=nT('/api/clip-file'), i0=nI();
+const {pd,nw,ids0}=await pasteWait({p:WRP,h:WR},2,8000); await w(400); const nw2=newEls(ids0); const ty=nw2.map(e=>e.type), txs=nw2.filter(e=>e.type==='text').map(e=>strip(e.text)), ims=nw2.filter(e=>e.type==='image');
+const ok=pd&&nT('/api/clip-file')===n0&&nI()-i0===1&&ims.length===1&&NEWPIC.test(ims[0].src||'')&&txs.some(t=>t.includes('그림 위 글'))&&ty.every(t=>t==='text'||t==='image');
+const back=await undoTo(ids0);
+return (ok&&back)||J({pd,clipFile:nT('/api/clip-file')-n0,ups:nI()-i0,nw:nw2.map(e=>({type:e.type,text:e.text,src:e.src})),back});"""),
+    ("F18a' 옛 꼴(<img src=file://…clip_image002> - clip-file 길) 슬라이드 Word 글 + 그림 Ctrl+V → /api/clip-file 한 번 {deck, text 해시, urls=[clip_image002]} · /api/image 0번 · 응답 srcs → 글 상자('그림 위 글') 다음 그림 요소(src assets/images/t.png) 차례로 · 실행 취소",
      r"""await goS(2); await esc(); window.__R['/api/clip-file']=(b)=>({ok:true,srcs:{[IMG2]:'assets/images/t.png'}}); const n0=nT('/api/clip-file');
-const {pd,nw,ids0}=await pasteWait({p:WP,h:WH},2,8000); const b=lastT('/api/clip-file')||{}; const ty=nw.map(e=>e.type), tx=nw.find(e=>e.type==='text')||{}, im=nw.find(e=>e.type==='image')||{};
+const i0=nI(); const {pd,nw,ids0}=await pasteWait({p:WP,h:WH},2,8000); const b=lastT('/api/clip-file')||{}; const ty=nw.map(e=>e.type), tx=nw.find(e=>e.type==='text')||{}, im=nw.find(e=>e.type==='image')||{};
 const ok=pd&&nT('/api/clip-file')-n0===1&&J(Object.keys(b).sort())===J(['deck','text','urls'])&&b.deck==='zc21slide'&&HEX.test(b.text||'')&&J(b.urls)===J([IMG2])
-  &&nw.length===2&&ty[0]==='text'&&ty[1]==='image'&&strip(tx.text)==='그림 위 글'&&im.src==='assets/images/t.png';
+  &&nw.length===2&&ty[0]==='text'&&ty[1]==='image'&&strip(tx.text)==='그림 위 글'&&im.src==='assets/images/t.png'&&nI()===i0;
 window.__R['/api/clip-file']={ok:false,reason:'nomatch'}; const back=await undoTo(ids0);
 return (ok&&back)||J({pd,calls:nT('/api/clip-file')-n0,b,nw:nw.map(e=>({type:e.type,text:e.text,src:e.src})),back});"""),
-    ("F18b 슬라이드 같은 Word 글 + 그림 · /api/clip-file nomatch(다른 기기) → 전과 같이 글 상자 하나('그림 위 글') · 그림 요소 없음 · 실행 취소",
+    ("F18b 슬라이드 같은 옛 꼴 Word 글 + 그림 · /api/clip-file nomatch(다른 기기) → 전과 같이 글 상자 하나('그림 위 글') · 그림 요소 없음 · 실행 취소",
      r"""await goS(2); await esc(); window.__R['/api/clip-file']={ok:false,reason:'nomatch'}; const n0=nT('/api/clip-file');
 const {pd,nw,ids0}=await pasteWait({p:WP,h:WH},1,8000); await w(600); const nw2=newEls(ids0);
 const ok=pd&&nT('/api/clip-file')-n0===1&&nw2.length===1&&nw2[0].type==='text'&&strip(nw2[0].text)==='그림 위 글';
@@ -205,6 +235,14 @@ const {pd,nw,ids0}=await pasteWait({p:XP,h:XH},1,8000); const e=nw[0]||{}; const
 const ok=pd&&nT('/api/clip-file')===n0&&nw.length===1&&e.type==='table-obj'&&rows.length===2&&rows[0][0]==='엑셀 가';
 window.__R['/api/clip-file']={ok:false,reason:'nomatch'}; const back=await undoTo(ids0);
 return (ok&&back)||J({pd,calls:nT('/api/clip-file')-n0,nw:nw.map(e=>e.type),rows,back});"""),
+    ("D3a 받아 올 그림 기준(NexaClip.pastePics - 세 화면 공용) → 실물 Word = [data: 하나] · 옛 Word = [file://…clip_image002] · 웹 HTML 의 data: = [] · PowerPoint HTML 의 data: = [] · Excel HTML = [] (웹 · PowerPoint · Excel 은 전과 같은 길)",
+     r"""const P=(h)=>NexaClip.pastePics(h); const a=P(WR), b=P(WH), c=P(WEBH), d=P(PPTDH), e=P(XH);
+const ok=a.length===1&&/^data:image\/png;base64,/.test(a[0])&&J(b)===J([IMG2])&&c.length===0&&d.length===0&&e.length===0;
+return ok||J({word:a.map(x=>x.slice(0,40)),old:b,web:c.map(x=>x.slice(0,40)),ppt:d.map(x=>x.slice(0,40)),xl:e});"""),
+    ("D3b 슬라이드 웹 HTML(글 + data: 그림 · Word 아님) Ctrl+V → /api/clip-file 0번 · Word 그림 받기 길을 타지 않음(전과 같은 길) - 결과 요소는 기록",
+     r"""await goS(2); await esc(); const n0=nT('/api/clip-file'), i0=nI(); const ids0=ids(); const pd=await pasteEv({p:WEBP,h:WEBH},document.body); await until(()=>newEls(ids0).length>=1,6000); await w(1200);
+const nw=newEls(ids0); const r={pd,clipFile:nT('/api/clip-file')-n0,ups:nI()-i0,nw:nw.map(e=>({type:e.type,text:e.text&&strip(e.text),src:e.src}))}; const back=await undoTo(ids0);
+return (pd&&r.clipFile===0&&nw.length>=1&&back)||J({...r,back});"""),
     ("PG-175a 슬라이드 글 편집 중 tx1 전체 고름 · Ctrl+C → 기본 동작 막음 · text/html 에 <i>기울임 · <b>굵게 · <u>밑줄 · color:#FF0000 빨강 · text/plain = '가 기울임 굵게 밑줄 빨강 끝' · 글 · HTML 에 U+200B/U+200A 없음 · 표기(** __ [[) 없음 · 덱 그대로",
      r"""await goS(1); const t0=EL('tx1').text; const st=await edStart('tx1'); if(!st) return 'no edit'; await edSel(0); const c=await edCopy('copy'); const ended=await edEnd(); sessionStorage.setItem('zc21_175',J(c));
 const H=c.h||'';
@@ -260,7 +298,18 @@ const pressObj=async(id)=>{await downC(id); getSelection().removeAllRanges(); aw
 PG_KO = [
     ("(info) 화면 언어 - navigator.language · I18N.effective · 번역 범위(data-i18n-scope)",
      r"""return J({nav:navigator.language,eff:window.I18N&&I18N.effective(),lang:window.I18N&&I18N.lang(),scope:document.documentElement.getAttribute('data-i18n-scope'),ls:localStorage.getItem('nexa-lang')});"""),
-    ("F18d 페이지 Word 글 + 그림 Ctrl+V(회귀) → /api/clip-file 한 번(urls=[clip_image002]) · 본문에 문단 '그림 위 글' + 그림 블록(src assets/images/t.png) · 실행 취소",
+    ("D3c 페이지 실물 꼴 Word 글 + 그림(data:) Ctrl+V(회귀) → 본문에 문단 '그림 위 글' · 그림이 들어감(그림 블록 또는 글자처럼 놓인 그림 하나 늘어남 · 새로 올린 assets/images/… · 파일 이름은 따지지 않음) · /api/clip-file 0번 · 실행 취소",
+     r"""await esc(); await caretIn('p03',0); const b0=J(B()); const n0=nT('/api/clip-file'), i0=nI(), g0=imgN();
+const pd=await pasteEv({p:WRP,h:WR}); await until(()=>imgN()>g0,6000); await w(400);
+const srcs=[...B().filter(b=>b.type==='image').map(b=>b.src),...B().flatMap(b=>(b.runs||[]).filter(r=>r.img).map(r=>r.img.src))];
+const ok=pd&&imgN()-g0===1&&nT('/api/clip-file')===n0&&nI()-i0===1&&srcs.some(s=>NEWPIC.test(s||'')&&s!=='assets/images/t.png')&&B().some(b=>b.type==='p'&&runsT(b).includes('그림 위 글'));
+const back=await undoB(b0); return (ok&&back)||J({pd,img:imgN()-g0,clipFile:nT('/api/clip-file')-n0,ups:nI()-i0,blocks:B().map(b=>b.type+':'+(b.src||runsT(b))),back});"""),
+    ("D3d 페이지 웹 HTML(글 + data: 그림) Ctrl+V(회귀 - 페이지는 전에도 웹 data: 를 올렸다) → 그림 하나 늘어남 · /api/image 1번 · /api/clip-file 0번 · '웹 글 앞' · '웹 글 뒤' 문단 · 실행 취소",
+     r"""await esc(); await caretIn('p03',0); const b0=J(B()); const n0=nT('/api/clip-file'), i0=nI(), g0=imgN();
+const pd=await pasteEv({p:WEBP,h:WEBH}); await until(()=>imgN()>g0,6000); await w(400); const tx=btext();
+const ok=pd&&imgN()-g0===1&&nI()-i0===1&&nT('/api/clip-file')===n0&&tx.includes('웹 글 앞')&&tx.includes('웹 글 뒤');
+const back=await undoB(b0); return (ok&&back)||J({pd,img:imgN()-g0,ups:nI()-i0,clipFile:nT('/api/clip-file')-n0,tx,back});"""),
+    ("F18d 페이지 옛 꼴 Word 글 + 그림 Ctrl+V(회귀) → /api/clip-file 한 번(urls=[clip_image002]) · 본문에 문단 '그림 위 글' + 그림 블록(src assets/images/t.png) · 실행 취소",
      r"""await esc(); await caretIn('p03',0); const b0=J(B()); window.__R['/api/clip-file']=(b)=>({ok:true,srcs:{[IMG2]:'assets/images/t.png'}}); const n0=nT('/api/clip-file');
 const pd=await pasteEv({p:WP,h:WH}); await until(()=>B().some(b=>b.type==='image'&&b.src==='assets/images/t.png'),6000); await w(300); const bb=lastT('/api/clip-file')||{};
 const ok=pd&&nT('/api/clip-file')-n0===1&&J(bb.urls)===J([IMG2])&&B().some(b=>b.type==='p'&&runsT(b)==='그림 위 글')&&B().some(b=>b.type==='image'&&b.src==='assets/images/t.png');
@@ -348,8 +397,16 @@ const bigCopy=async()=>{ED().focus(); X.selectRange(X.clampRange({r1:0,c1:0,r2:1
 const tdOf=(r,c)=>q('td[data-r="'+r+'"][data-c="'+c+'"]');
 """
 SH_KO = [
-    ("(재현) F18 시트 - sheet.html 에 nexa-rich.js 가 없어 NexaClip.fileSrcs 가 늘 [] → /api/clip-file 을 부르지 않음(그림 · 못 가져온 수 알림 모두 없음). 견줌: 같은 HTML 의 fileSrcs",
-     r"""return J({NexaRich:typeof window.NexaRich,fileSrcs:NexaClip.fileSrcs(WH),scripts:qa('script[src]').map(s=>s.getAttribute('src')).filter(s=>/rich|clip/.test(s))});"""),
+    ("F18h 실물 꼴(0.25.222 D1) 시트 B2 에서 Word 글 + 그림(data:) Ctrl+V → B2 '그림 위 글' · B3 '그림 자리'(앞 빈칸 없음) · 떠 있는 그림 하나(새로 올린 assets/images/…) · /api/image 1번 · /api/clip-file 0번 · 실행 취소",
+     r"""await focusG(1,1); const s0=snap(), d0=DID(); const n0=nT('/api/clip-file'), i0=nI(); clrT();
+const pd=await pasteEv({p:WRP,h:WR},ED()); await until(()=>newDr(d0).length>=1,6000); await w(500); const nw=newDr(d0), d=nw[0]||{}, tst=toastT();
+const ok=pd&&cv('B2')==='그림 위 글'&&cv('B3')==='그림 자리'&&nw.length===1&&d.type==='image'&&NEWPIC.test(d.src||'')&&d.src!=='assets/images/t.png'&&nI()-i0===1&&nT('/api/clip-file')===n0;
+const back=await undoTo(s0); return (ok&&back)||J({pd,b2:cv('B2'),b3:cv('B3'),b4:cv('B4'),c2:cv('C2'),nw,ups:nI()-i0,clipFile:nT('/api/clip-file')-n0,tst,back});"""),
+    ("D3e 시트 B2 에서 Word 글 + 그림 · 문단 안에 탭('탭<tab>안 글') Ctrl+V → 열로 나뉘지 않고 한 칸(B2 에 '탭' · '안 글' 모두 · C2 비어 있음 - PG-179 규칙 · 의도된 변화) · 그림 하나 · 실행 취소",
+     r"""await focusG(1,1); const s0=snap(), d0=DID();
+const pd=await pasteEv({p:WTBP,h:WTB},ED()); await until(()=>newDr(d0).length>=1,6000); await w(500); const b2=String(cv('B2')==null?'':cv('B2')), c2=cv('C2'), b3=cv('B3');
+const ok=pd&&b2.includes('탭')&&b2.includes('안 글')&&(c2==null||c2==='')&&newDr(d0).length===1;
+const back=await undoTo(s0); return (ok&&back)||J({pd,b2,c2,b3,nw:newDr(d0),back});"""),
     ("F18e 시트 A6 에서 Word 글 + 그림 Ctrl+V · /api/clip-file 응답 srcs → A6 = '그림 위 글' · 떠 있는 그림 하나(at A6 · src assets/images/t.png) · 알림 '그림 1개를 A6 에 넣었습니다 - …' · 실행 취소",
      r"""await focusG(5,0); const s0=snap(), d0=DID(); window.__R['/api/clip-file']=(b)=>({ok:true,srcs:{[IMG2]:'assets/images/t.png'}}); const n0=nT('/api/clip-file'); clrT();
 const pd=await pasteEv({p:WP,h:WH},ED()); await until(()=>newDr(d0).length>=1,6000); await w(400); const nw=newDr(d0), d=nw[0]||{}, b=lastT('/api/clip-file')||{}, tst=toastT();
