@@ -30,7 +30,7 @@
   };
   const WS = () => { try { return (root.location.pathname.match(/^\/w\/[^/]+/) || [""])[0]; } catch (e) { return ""; } };  // 작업 공간(허브 중계 주소의 /w/<id> · 직접 열면 빈 글)
 
-  /** 복사한 것을 보관한다 - rec = { id, kind(복사한 화면: slide | page | sheet), ws, data(그 화면의 원본 사본), portable, plain, t } */
+  /** 복사한 것을 보관한다 - rec = { id, kind(복사한 화면: slide | page | sheet), ws, data(그 화면의 원본 사본), portable, plain, t, html?(시스템 클립보드에 text/html 표식을 썼는가 - PG-170 · 없으면 옛 rec) } */
   function put(rec) { try { root.localStorage.setItem(KEY, JSON.stringify(rec)); return true; } catch (e) { return false; } }  // 용량 초과 · 사생활 보호 모드 - 그 화면 안 붙여넣기는 된다(attach 의 CLIP)
   function get() { try { return JSON.parse(root.localStorage.getItem(KEY) || "null"); } catch (e) { return null; } }
   const norm = (s) => String(s || "").replace(/\r\n?/g, "\n").replace(/\s+$/, "");
@@ -44,6 +44,9 @@
     const m = MARK.exec(html);
     if (m) return m[1] === rec.id ? rec : null;
     if (html && !loose) return null;  // 다른 곳에서 복사한 HTML(loose = 시스템 클립보드를 직접 읽은 것 - 브라우저가 HTML 을 다듬으며 표식을 지웠을 수 있어 글로도 견준다)
+    // 복사 때 text/html(표식)을 클립보드에 썼는데(rec.html) 지금은 HTML 이 아예 없다 = 그 뒤 메모장 같은 곳에서 같은 글을 복사한 것 - 개체가 아니다(loose 여도 · PG-170 F27).
+    // 글 일치는 HTML 쓰기가 실패했거나 표시가 없는 옛 rec · HTML 은 있는데 표식만 빠진 loose 길(골라 붙여넣기 · 메뉴 붙여넣기)에만 남는다
+    if (!html && rec.html === true) return null;
     if (Date.now() - (+rec.t || 0) > DAY) return null;  // 글만 같은 것은 12시간 안의 복사일 때만(며칠 전 개체의 글과 우연히 같은 글을 개체로 붙이지 않게)
     let txt = ""; try { txt = dt.getData("text/plain") || ""; } catch (e) { txt = ""; }
     return rec.plain && norm(txt) === norm(rec.plain) ? rec : null;

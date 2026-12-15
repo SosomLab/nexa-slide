@@ -128,5 +128,58 @@ require(path.join(dir, "nexa-rich.js"));
   console.log(`  ① PG-160 칸 선 칸마다: ${n - n0 - (bad - b0)}/${n - n0}`);
 })();
 
-console.log(`${n - bad}/${n} ${bad ? "실패 있음" : "통과"}`);
-process.exit(bad ? 1 : 0);
+// ---------------------------------------------------------------- ② PG-170(F27 뒤 절반) 메모장 글이 개체로 붙지 않게 - rec.html
+async function pg170() {
+  const n0 = n, b0 = bad;
+  const dt = (m) => ({ getData: (k) => m[k] || "" });
+  const base = { id: "abc123", kind: "slide", ws: "", data: [{ id: "e1" }], portable: [], plain: "같은 글\n둘째", t: Date.now() };
+  const mark = '<div data-nexa-clip="abc123"></div><p>같은 글</p>';
+  C.put({ ...base, html: true });
+  ok("② 메모장 꼴(text/plain 만 · 같은 글) = 개체 아님 - loose 여도", C.match(dt({ "text/plain": "같은 글\r\n둘째\r\n" })) === null && C.match(dt({ "text/plain": "같은 글\n둘째" }), true) === null);
+  ok("② 표식 있는 HTML = 개체(loose 든 아니든)", (C.match(dt({ "text/html": mark, "text/plain": "x" })) || {}).id === "abc123" && (C.match(dt({ "text/html": mark }), true) || {}).id === "abc123");
+  ok("② loose + 표식 없는 HTML(다듬어진 HTML) + 같은 글 = 개체 · loose 아니면 아님(전과 같음)", (C.match(dt({ "text/html": "<p>같은 글</p>", "text/plain": "같은 글\n둘째" }), true) || {}).id === "abc123" && C.match(dt({ "text/html": "<p>같은 글</p>", "text/plain": "같은 글\n둘째" })) === null);
+  C.put({ ...base });
+  ok("② 옛 rec(표시 없음) + text/plain 만 = 전과 같이 개체", (C.match(dt({ "text/plain": "같은 글\n둘째" })) || {}).id === "abc123" && (C.match(dt({ "text/plain": "같은 글\n둘째" }), true) || {}).id === "abc123");
+  C.put({ ...base, html: false });
+  ok("② HTML 쓰기 실패(html: false) + text/plain 만 = 글 일치로 개체 · 다른 글 = 아님", (C.match(dt({ "text/plain": "같은 글\n둘째" })) || {}).id === "abc123" && C.match(dt({ "text/plain": "다른 글" })) === null);
+  C.put({ ...base, html: true, t: Date.now() - 13 * 3600 * 1000 });
+  ok("② 오래된 복사(12시간) - 표식이면 개체 · 글만이면 아님(전과 같음)", (C.match(dt({ "text/html": mark })) || {}).id === "abc123" && C.match(dt({ "text/html": "<p>x</p>", "text/plain": base.plain }), true) === null);
+
+  // 복사 길마다 표시 - nexa-objects attach(가짜 문서): copy 이벤트(setData) · 메뉴 복사(clipboard.write 성공 / 실패 → writeText 폴백 / write 없음 → writeText / 클립보드 없음)
+  require(path.join(dir, "nexa-objects.js"));
+  const keepLoc = global.location; global.location = { pathname: "/studio/index.html" };
+  const mkDoc = (nav) => { const H = {}; const doc = { addEventListener: (t, f) => { (H[t] = H[t] || []).push(f); }, removeEventListener: () => {}, activeElement: null, defaultView: { navigator: nav, addEventListener() {}, removeEventListener() {}, Blob: class { constructor(p) { this.p = p; } }, ClipboardItem: function (o) { this.o = o; } } };
+    const layer = { ownerDocument: doc, addEventListener() {}, removeEventListener() {}, querySelectorAll: () => [] }; return { doc, layer, fire: (t, e) => { for (const f of H[t] || []) f(e); return e; } }; };
+  const ev = (type, data) => { const m = { ...(data || {}) }; return { type, target: { closest: () => null }, clipboardData: { getData: (k) => m[k] || "", setData: (k, v) => { m[k] = v; } }, _m: m, preventDefault() {}, stopPropagation() {}, stopImmediatePropagation() {} }; };
+  const att = (D) => { const a = NexaObjects.attach({ layers: [D.layer], el: () => null, rect: () => ({ x: 0, y: 0, w: 1, h: 1 }), scale: () => 1, hit: () => null, preview() {}, commit() {}, toast() {},
+    kind: "slide", copy: (ids) => ids.map((id) => ({ id })), paste: (d) => d.map((x) => x.id), portable: (ids) => ids.map((id) => ({ kind: "text", x: 0, y: 0, w: 10, h: 10, text: "글 " + id })), text: (ids) => ids.map((id) => "글 " + id).join("\n"), remove() {} }); a.select(["e1"]); return a; };
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const keepNav = Object.getOwnPropertyDescriptor(global, "navigator");
+  Object.defineProperty(global, "navigator", { value: {}, configurable: true });  // 그림 더하기(writeWithPng)는 끔 - 이 판정은 rec 표시만 본다
+  const D1 = mkDoc({}); att(D1); const c1 = D1.fire("copy", ev("copy"));
+  ok("② copy 이벤트 - text/html 을 쓰고 rec.html = true · 그 뒤 메모장 꼴(글만)은 개체 아님", C.get().html === true && /data-nexa-clip/.test(c1._m["text/html"] || "") && C.match(dt({ "text/plain": c1._m["text/plain"] })) === null && (C.match(dt(c1._m)) || {}).id === C.get().id, C.get());
+  let wrote = 0, texts = 0;
+  const a2 = att(mkDoc({ clipboard: { write: () => { wrote++; return Promise.resolve(); }, writeText: () => { texts++; return Promise.resolve(); } } }));
+  a2.copy(false); const r2a = C.get().html; await wait(10);
+  ok("② 메뉴 복사 - 쓰기 전 false · clipboard.write 가 끝나면 true", r2a === false && C.get().html === true && wrote === 1 && texts === 0, [r2a, C.get().html, wrote, texts]);
+  const a3 = att(mkDoc({ clipboard: { write: () => Promise.reject(new Error("권한")), writeText: () => { texts++; return Promise.resolve(); } } }));
+  a3.copy(false); await wait(10);
+  ok("② 메뉴 복사 - write 실패 → writeText(글만) 폴백 = html false(글 일치로 알아봄)", C.get().html === false && texts === 1 && (C.match(dt({ "text/plain": "글 e1" })) || {}).id === C.get().id, [C.get().html, texts]);
+  const a4 = att(mkDoc({ clipboard: { writeText: () => { texts++; return Promise.resolve(); } } }));
+  a4.copy(false); await wait(10);
+  ok("② 메뉴 복사 - write 없음 → writeText = html false", C.get().html === false && texts === 2);
+  const a5 = att(mkDoc({})); a5.copy(false); await wait(10);
+  ok("② 메뉴 복사 - 클립보드 없음 = html false", C.get().html === false);
+  // 쓰기가 끝나기 전에 다른 복사가 오면 앞 복사의 표시를 새 rec 에 덮지 않는다
+  let fin = null; const a6 = att(mkDoc({ clipboard: { write: () => new Promise((r) => { fin = r; }), writeText: () => Promise.resolve() } }));
+  a6.copy(false); C.put({ ...base, id: "zzz999", html: false }); fin(); await wait(10);
+  ok("② 메뉴 복사 - 그 사이 다른 복사가 보관되면 그 rec 은 그대로", C.get().id === "zzz999" && C.get().html === false);
+  if (keepNav) Object.defineProperty(global, "navigator", keepNav); else delete global.navigator;
+  global.location = keepLoc;
+  console.log(`  ② PG-170 메모장 글 개체 아님: ${n - n0 - (bad - b0)}/${n - n0}`);
+}
+
+pg170().then(() => {
+  console.log(`${n - bad}/${n} ${bad ? "실패 있음" : "통과"}`);
+  process.exit(bad ? 1 : 0);
+});
