@@ -138,6 +138,17 @@ def clip_after(where=""):
     return False
 
 
+def copy_race(r):
+    """화면 복사 결과 → 경합이면 까닭 글 · 아니면 None. 서버 덧붙이기 응답 reason 'gone' · 임자가 허용 밖 · 쓴 뒤 임자와 순번이 같이 바뀜."""
+    gone = [c.get("k") for c in (r.get("calls") or []) if isinstance(c.get("res"), dict) and c["res"].get("reason") == "gone"]
+    if gone:
+        return f"서버 덧붙이기 gone({', '.join(map(str, gone))} · 임자 {clip_owner() or '-'})"
+    own = clip_owner()
+    if own not in CLIP_OK_OWNERS:
+        return f"임자 {own}"
+    return _race_why(STATE["mark"])
+
+
 def rdpclip_running():
     try:
         out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq rdpclip.exe", "/NH"], capture_output=True, text=True, timeout=20).stdout
@@ -557,8 +568,24 @@ class Env:
                 return got["calls"]
             time.sleep(0.2)
 
-    def copy(self, target_js="null", pre="", kind="copy"):
-        """페이지 copy → 실제 클립보드(Chrome 꼴) → 붙잡아 둔 서버 덧붙이기 호출을 보낸다. 돌려주는 것 = {pd, p, h, png, calls}."""
+    def copy(self, target_js="null", pre="", kind="copy", again=True):
+        """페이지 copy → 실제 클립보드(Chrome 꼴) → 붙잡아 둔 서버 덧붙이기 호출을 보낸다. 돌려주는 것 = {pd, p, h, png, calls}.
+        덧붙이기(clip-native · clip-xls · clip-png) 응답이 'gone'(그 사이 남이 덮음)이거나 임자가 우리 · Office · Chrome 밖이면 '경합'으로 적고 복사부터 한 번 다시 ·
+        그래도면 이 단계의 FAIL 을 RACE 로(PG-184 보완 - 0.25.226 실물 '복사 뒤 Art::GVML' · 'XML Spreadsheet 덧붙임' FAIL 이 rdpclip 이 덮은 꼴이었다)."""
+        r = self._copy(target_js, pre, kind)
+        why = copy_race(r)
+        if not why or not again:
+            return r
+        STATE["races"] += 1
+        _note("INFO", f"경합 - 화면 복사 뒤 {why} · 복사부터 한 번 다시")
+        r = self._copy(target_js, pre, kind)
+        why = copy_race(r)
+        if why:
+            STATE["race_open"] = why
+            _note("INFO", f"경합 - 화면 복사 뒤 두 번째도 {why} · 이 단계의 FAIL 은 RACE 로 센다")
+        return r
+
+    def _copy(self, target_js="null", pre="", kind="copy"):
         pd = self.cdp.ev("%s\nreturn window.__nx.copy(%s, %s);" % (pre, target_js, json.dumps(kind)))
         last, n = -1, 0
         for _ in range(40):  # 그림 쓰기(navigator.clipboard.write)는 늦게 온다 - 더 오지 않을 때까지(최대 8초)
@@ -573,7 +600,7 @@ class Env:
         for it in got["W"]:  # 나중에 쓴 것이 이긴다(브라우저도 통째로 바꿔 쓴다)
             p, h = it.get("text/plain", p), it.get("text/html", h)
             png = base64.b64decode(it["image/png"]) if it.get("image/png") else png
-        clip_write(p, h, png, self.base + "/", redo=lambda: self.copy(target_js, pre, kind))
+        clip_write(p, h, png, self.base + "/", redo=lambda: self.copy(target_js, pre, kind, again=False))
         self.cdp.ev("window.__nx.release(); return 1;")
         time.sleep(0.3)
         self.cdp.settle()
@@ -1274,6 +1301,47 @@ def ppt_new_slide(app):
     return pres, pres.Slides.Add(1, 12)  # 빈 레이아웃
 
 
+def ppt_chart(app, work):
+    """차트 도형 하나가 든 PowerPoint 문서 → (pres, 차트 도형, 어떻게) · 다 안 되면 (None, None, 까닭들).
+    ① 시험이 python-pptx 로 만든 pptx(막대 차트 · 내장 워크북)를 창 없이 · 읽기 전용으로 열기 - 숨은 PowerPoint 의 AddChart2 는 com_error -2147467259 로
+       계속 실패했다(P11 F13 SKIP · 차트 데이터용 Excel 을 띄우는 단계로 보임). 여는 것은 Excel 을 띄우지 않는다.
+    ② AddChart2(-1, 51, …) ③ AddChart(51, …)(옛 방식) - ①이 안 될 때(python-pptx 가 없는 파이썬 등)."""
+    why = []
+    try:
+        from pptx import Presentation as PptxDoc
+        from pptx.chart.data import CategoryChartData
+        from pptx.enum.chart import XL_CHART_TYPE
+        from pptx.util import Pt
+        doc = PptxDoc()
+        sl = doc.slides.add_slide(doc.slide_layouts[6])  # 빈 레이아웃
+        cd = CategoryChartData()
+        cd.categories = ["가", "나", "다"]
+        cd.add_series("값", (3, 5, 2))
+        sl.shapes.add_chart(XL_CHART_TYPE.COLUMN_CLUSTERED, Pt(60), Pt(60), Pt(400), Pt(250), cd)
+        f = Path(work) / "live-chart.pptx"
+        doc.save(str(f))
+        pres = app.Presentations.Open(str(f), -1, 0, 0)  # 읽기 전용(msoTrue) · Untitled 아님 · 창 없이
+        shs = pres.Slides(1).Shapes
+        for i in range(1, shs.Count + 1):
+            if shs(i).HasChart:
+                return pres, shs(i), "python-pptx 로 만든 pptx 를 열어 그 차트"
+        pres.Saved = True
+        pres.Close()
+        why.append("python-pptx pptx 에 차트 도형이 없음")
+    except Exception as e:  # noqa: BLE001 - 다음 방법으로
+        why.append(f"python-pptx pptx 열기: {type(e).__name__}: {e!r}"[:300])
+    for name, make in (("AddChart2(-1, 51, 60, 60, 400, 250)", lambda s: s.Shapes.AddChart2(-1, 51, 60, 60, 400, 250)),
+                       ("AddChart(51, 60, 60, 400, 250)", lambda s: s.Shapes.AddChart(51, 60, 60, 400, 250))):
+        pres, s = ppt_new_slide(app)
+        try:
+            return pres, make(s), name
+        except Exception as e:  # noqa: BLE001
+            why.append(f"{name}: {type(e).__name__}: {e!r}"[:300])
+            pres.Saved = True
+            pres.Close()
+    return None, None, " · ".join(why)
+
+
 def ppt_paste(app, do_check):
     """편집기에서 복사한 것을 PowerPoint 새 슬라이드에 붙여 do_check(도형 목록)를 부른다. 저장하지 않고 닫는다."""
     pres, sl = ppt_new_slide(app)
@@ -1757,15 +1825,12 @@ def case_ppt(env, a):
 
         # ---- P11 F13(0.25.221) PowerPoint 차트만 → 페이지 · 시트(차트 개체가 없는 화면) = 그림 + '차트는 그림으로 넣었습니다' 알림
         group("PowerPoint 차트만 → 페이지 · 시트 (F13)")
-        pres11, sl11 = ppt_new_slide(app)
+        pres11, ch11, how11 = ppt_chart(app, env.work)  # python-pptx pptx 열기 → AddChart2 → AddChart(까닭은 요약에)
         try:
-            try:
-                ch11 = sl11.Shapes.AddChart2(-1, 51, 60, 60, 400, 250)  # 51 = xlColumnClustered(내장 워크북 기본 값)
-            except Exception as e:  # noqa: BLE001
-                ch11 = None
-                # 요약에 까닭이 남게 - 예외 형식 · repr(pywintypes.com_error 면 HRESULT · 원본 글 · excepinfo 까지) · 부른 인자
-                skip("PowerPoint 차트 만들기", f"AddChart2(-1, 51, 60, 60, 400, 250) 실패 - {type(e).__name__}: {e!r}"[:700])
-            if ch11 is not None:
+            if ch11 is None:
+                skip("PowerPoint 차트 만들기", f"세 방법 모두 실패 - {how11}"[:900])
+            else:
+                info("PowerPoint 차트 만들기", how11)
                 check("숨은 PowerPoint 의 차트 복사가 클립보드에 올라왔다(Art::GVML)", office_copy(lambda: ch11.Copy(), "Art::GVML ClipFormat"), clip_formats())
                 wait_chart = "for (let i = 0; i < 40 && !/차트는 그림으로/.test(toastT()); i++) await w(100); return toastT();"
                 page_open(env, "zlivef13a", [{"id": "b01", "type": "p", "runs": [{"t": "앞"}]}, {"id": "b02", "type": "p", "runs": [{"t": "뒤"}]}])
@@ -1785,8 +1850,9 @@ def case_ppt(env, a):
                 info("차트 → 시트", f"호출 {[(c['k'], (c['res'] or {}).get('ok'), (c['res'] or {}).get('reason')) for c in r['calls']]} · 개체 {[x.get('type') for x in dr['drawings']]} · 알림 '{tst[:100]}'")
                 check("PowerPoint 차트만 → 시트 = 떠 있는 그림 하나 · 알림 '차트는 그림으로 넣었습니다'(F13)", [x.get("type") for x in dr["drawings"]] == ["image"] and "차트는 그림으로" in tst, {"drawings": dr["drawings"], "toast": tst})
         finally:
-            pres11.Saved = True
-            pres11.Close()
+            if pres11 is not None:
+                pres11.Saved = True
+                pres11.Close()
     finally:
         if started:
             try:
