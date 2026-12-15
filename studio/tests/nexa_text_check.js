@@ -74,12 +74,38 @@ eq("표기 → runs - 굵게·색·겹침·링크·형광·첨자", P2("가 **�
    [{ t: "가 " }, { t: "굵게", b: true }, { t: " " }, { t: "색 굵게", b: true, c: "s1" }, { t: " " }, { t: "밑", u: true }, { t: " " }, { t: "취", s: true }, { t: " x" }, { t: "2", sup: true }, { t: " H" }, { t: "2", sub: true },
     { t: "O " }, { t: "이동", link: "#3" }, { t: " " }, { t: "형광", hl: "warn" }, { t: " " }, { t: "강조", b: true, c: "primary" }]);
 for (const m of ["보통 글", "**굵게** 뒤", "==강조==", "[[s1|색]] 글", "__밑줄__", "앞 *기울임* 뒤", "~~취소~~", "x^{2}", "H_{2}O", "[[link:https://a.b/c|링크]]", "[[bg:warn|형광]]", "**[[s1|굵은 색]]**", "**[[s1|*굵은 기울임 색*]]**", "{page} 쪽", ""]) {
-  eq("표기 → runs → 표기 그대로: " + m, T.toMarkup(P2(m)), m);
+  eq("표기 → runs → 표기 그대로(기울임 양쪽 U+200B 는 PG-183 막음 - 빼고 견줌): " + m, T.toMarkup(P2(m)).replace(/\u200b/g, ""), m);
 }
 for (const [name, runs] of [["굵게 + 밑줄 + 형광", [{ t: "가", b: true, u: true, hl: "#fff59d" }]], ["취소선 + 기울임(색 안)", [{ t: "앞 " }, { t: "가", s: true, i: true, c: "s1" }]]]) {
   eq("runs → 표기 → runs 그대로: " + name, P2(T.toMarkup(runs)), T.markupRuns(runs));
 }
-eq("표기로 못 적는 조합은 달라진다(굵게와 기울임만 겹침) - 부르는 쪽이 알아낸다", J(P2(T.toMarkup([{ t: "가", b: true, i: true }]))) !== J([{ t: "가", b: true, i: true }]), true);
+eq("굵게와 기울임만 겹침 - 기울임 양쪽 U+200B 로 이제 적힌다(PG-183)", P2(T.toMarkup([{ t: "가", b: true, i: true }])), [{ t: "가", b: true, i: true }]);
+eq("표기로 못 적는 조합은 달라진다(빈칸으로 시작하는 기울임 - 빈칸은 기울임 밖으로) - 부르는 쪽이 알아낸다", P2(T.toMarkup([{ t: " 가", i: true }])), [{ t: " " }, { t: "가", i: true }]);
+// PG-183 - toMarkup 은 run 글을 막고(Render.markEsc) 기울임 양쪽 · 조각 경계에 U+200B · fromPairs 는 막음 글자를 뺀다 → 왕복이 원래 runs 와 같다
+for (const [name, rs] of [
+  ["글 속 별", [{ t: "a *b* c" }]], ["글 속 ==", [{ t: "x ==y== z" }]], ["글 속 [[", [{ t: "[[s1|가]] [[link:#3|x]] [[bg:warn|y]]" }]],
+  ["글 속 첨자 · 취소 · 밑줄 · 굵게 표기", [{ t: "H_{2} x^{2} ~~s~~ __u__ **b**" }]], ["글 속 {page} 는 쪽 번호 자리로 남는다", [{ t: "{page} 쪽" }]],
+  ["막아 둔 쪽 번호 글은 글로 남는다", [{ t: "{\u200bpage} 쪽" }]], ["굵게 뒤 기울임", [{ t: "a", b: true }, { t: "b", i: true }]],
+  ["한글 사이 기울임", [{ t: "가" }, { t: "x", i: true }, { t: "나" }]], ["기울임 뒤 한글 조사", [{ t: "강조", i: true }, { t: "입니다" }]],
+  ["빈칸 낀 기울임(가운데)", [{ t: "앞 " }, { t: "기 울", i: true }, { t: " 뒤" }]], ["기울임 + 굵게 이웃", [{ t: "a", i: true }, { t: "b", b: true }]],
+  ["밑줄 끝 _ · 이웃 =", [{ t: "a_", u: true }, { t: "b=" }, { t: "=c", b: true, c: "primary" }]], ["] 끝 색 · 형광", [{ t: "[x]", c: "s1" }, { t: "]" }, { t: "y", hl: "#FFF59D" }]],
+  ["별 끝 굵게 · 별 앞 글", [{ t: "a*", b: true }, { t: "*b" }]], ["첨자 · 취소 이웃", [{ t: "x" }, { t: "2", sup: true }, { t: "_", sub: true }, { t: "~", s: true }, { t: "~" }]],
+  ["링크 안 굵게 · 색 + 형광", [{ t: "문서", b: true, link: "https://a.b/c" }, { t: " " }, { t: "가", c: "#C00000", hl: "#FFF59D" }]],
+]) eq("toMarkup 왕복(PG-183): " + name, P2(T.toMarkup(rs)), T.markupRuns(rs));
+eq("기울임 글 속 별은 그 글자만 기울임 밖으로(PG-183)", P2(T.toMarkup([{ t: "x*y", i: true }])), [{ t: "x", i: true }, { t: "*" }, { t: "y", i: true }]);
+eq("글 속 _{page} 는 아래 첨자로 읽히지 않는다 - 쪽 번호 자리는 그대로", RR.runs(T.toMarkup([{ t: "a_{page}" }]), 3).map((r) => [r[0].replace(/\u200b/g, ""), !!r[1].sub]), [["a_3", false]]);
+eq("fromPairs 는 막음 글자를 뺀다(막아 둔 {\u200bpage} 는 그대로) - 편집 상자 · 복사에 보이지 않게", P2("a *\u200ab*\u200a =\u200b= \u200b*x*\u200b {\u200bpage}"), [{ t: "a *b* == " }, { t: "x", i: true }, { t: " {\u200bpage}" }]);
+eq("손대지 않은 줄 판정 - 막은 글의 줄도 fromPairs 두 번이 같다(richEdit orig.key)", J(P2("a *\u200ab*\u200a [\u200b[x|y]\u200b]")) === J(P2("a *\u200ab*\u200a [\u200b[x|y]\u200b]")), true);
+// 막음 규칙 사본(studio.js rawText · nexa-clip.js markEsc · zwOff · joinMarks · wrapMark · italicMark - Render 가 없을 때)이 Render 의 규칙과 같다
+{
+  const fs = require("fs"), path = require("path"), line = (f, k) => fs.readFileSync(path.join(__dirname, "..", f), "utf8").split("\n").find((x) => x.includes(k)).trim();
+  const raw = new Function("const Render = undefined; " + line("studio.js", "const rawText = (t) =>") + " return rawText;")();
+  const C = new Function("const root = {}; " + [line("nexa-clip.js", "const markEsc = (t) =>"), line("nexa-clip.js", "DELIM = /[*_~=[\\]^{}]/, ZW ="), line("nexa-clip.js", "const RM = () =>"), line("nexa-clip.js", "const joinMarks = (list) =>"), line("nexa-clip.js", "const wrapMark = (a, inner, z) =>"), line("nexa-clip.js", "const italicMark = (s) =>"), line("nexa-clip.js", "const zwOff = (t) =>")].join("\n") + " return { markEsc, joinMarks, wrapMark, italicMark, zwOff };")();
+  const S = ["a*b", "==x== __u__ _{s} ~~t~~ [[c|d]] ^{e} {page}", "x_y [a] ~b", "*\u200a* \u200b끝*", ""];
+  eq("사본 = Render 규칙: rawText · markEsc · zwOff", S.map((x) => [raw(x), C.markEsc(x), C.zwOff(C.markEsc(x))]), S.map((x) => [RR.markEsc(x), RR.markEsc(x), RR.markUnesc(RR.markEsc(x))]));
+  const JL = [["**a**", "\u200b*b*\u200b", "c"], ["x=", "=y"], ["a_", "_b"], ["[x]", "]"]], WL = [["__", "a_", "__"], ["**", "a", "**"], ["[[s1|", "a]", "]]"]], IL = ["가", " 가 나 ", "a*\u200ab", "  "];
+  eq("사본 = Render 규칙: joinMarks · wrapMark · italicMark", [JL.map(C.joinMarks), WL.map((a) => C.wrapMark(...a)), IL.map(C.italicMark)], [JL.map(RR.markJoin), WL.map((a) => RR.markWrap(...a)), IL.map(RR.markItalic)]);
+}
 eq("대괄호 꼴 - 링크가 있으면 링크만(깨진 글을 만들지 않고, 빠진 서식은 견줘서 알 수 있다) · 색 + 형광은 한 꼴로", [T.toMarkup([{ t: "가", link: "#2", c: "s2", hl: "warn" }]), T.toMarkup([{ t: "가", c: "s2", hl: "warn" }]), J(P2(T.toMarkup([{ t: "가", link: "#2", c: "s2" }]))) !== J([{ t: "가", c: "s2", link: "#2" }])],
    ["[[link:#2|가]]", "[[s2,bg:warn|가]]", true]);
 eq("색 + 형광 왕복 - [[색,bg:색|글]] 을 풀면 둘 다 남고 다시 적으면 같은 글(토큰 · hex · 굵게와 겹침)", ["[[s2,bg:warn|가]]", "앞 [[#c00000,bg:#fff59d|빨강 형광]] 뒤", "**[[s1,bg:s2|굵은 색 형광]]**"].map((m) => [J(P2(m).filter((r) => r.c).map((r) => [r.c, r.hl])), T.toMarkup(P2(m)) === m]),

@@ -2340,14 +2340,13 @@
       // 고른 글 복사 - 서식(기울임 · 굵게 · 밑줄 · 색 …)을 HTML 로 · 표기를 막은 폭 없는 글자는 빼고(PG-175 - 전에는 브라우저 기본 복사). 색 토큰은 #hex 로
       richCopy: (part) => (window.NexaClip && NexaClip.slideCopy ? NexaClip.slideCopy(part, (v) => { if (typeof v !== "string") return null; if (/^#[0-9a-f]{6}/i.test(v)) return v.slice(0, 7).toUpperCase(); const c = Render.color(v, "?"); return /^#[0-9a-f]{6}$/i.test(String(c)) ? String(c).toUpperCase() : null; }) : null),
       // 글 편집 중 붙여넣기(Ctrl+V)의 서식 있는 HTML(슬라이드 · 페이지 · Word · 웹의 글) → 캔버스에 붙일 때와 같은 F8 길(NexaClip.htmlSlideText - 슬라이드 글 표기)로 줄마다 문단(PG-182).
-      //   표기 → runs 는 화면의 표기 해석(Render.runs) 그대로 · 표기를 막은 글자(별 뒤 U+200A · U+200B)는 run 글에서 뺀다(PG-174 - 주의: toMarkup 은 글 속 `*` 를 막지 않는다 · PG-183).
+      //   표기 → runs 는 화면의 표기 해석(Render.runs) 그대로 · 표기를 막은 글자(별 뒤 U+200A · U+200B)는 fromPairs 가 run 글에서 뺀다(PG-174 · PG-183 - 다시 적을 때 toMarkup 이 Render.markEsc 로 다시 막는다).
       //   요소 수준 서식(글 전체가 한 색 · 제목 = 굵게)은 그 줄 run 에(맞춤은 편집 중에 옮길 자리가 없어 뺀다). 표 · 그림만 · Excel · 서식 없는 HTML · 글로 붙여넣기(Ctrl+Shift+V) = null(전처럼 글)
       pasteHtml: (html) => {
         if (!html || !window.NexaClip || !NexaClip.htmlSlideText || (NexaClip.asText && NexaClip.asText())) return null;
         const st = NexaClip.htmlSlideText(html); if (!st || !st.rich) return null;
-        const zw = (s) => String(s == null ? "" : s).replace(/\* /g, "*").replace(/[ ​]/g, "");
         const list = String(st.text).split("\n").map((ln) => ({ id: "l" + (++seq), type: "p",
-          runs: T.fromPairs(Render.runs(ln)).map((r) => ({ ...r, t: zw(r.t), ...(st.bold ? { b: true } : {}), ...(st.color && !r.c ? { c: st.color } : {}) })).filter((r) => r.t) }));
+          runs: T.fromPairs(Render.runs(ln)).map((r) => ({ ...r, ...(st.bold ? { b: true } : {}), ...(st.color && !r.c ? { c: st.color } : {}) })).filter((r) => r.t) }));
         return list.some((b) => b.runs.length) ? list : null;
       },
     });
@@ -2479,8 +2478,9 @@
   }
   /** 밖에서 온 글을 요소의 글로 - 슬라이드 서식 표기(** == __ ~~ [[ ]] ^{ } _{ } *기울임* {page})로 읽히지 않게 한다.
    *  별(*) 뒤에는 아주 좁은 공백(U+200A)을 둔다 - 기울임 표기는 '별 바로 뒤가 공백이 아닐 때'만 읽히고, 폭 없는 공백(U+200B)은 공백으로 치지 않아 `*\u200b*` 가 기울임으로 읽힌다(별이 사라짐).
-   *  나머지 겹친 표기 문자(== __ ~~ [[ ]] ^{ _{)와 {page} 는 사이에 폭 없는 공백을 끼운다. render.js MARK · common._MARK 양쪽에서 같은 결과다 */
-  const rawText = (t) => String(t == null ? "" : t).replace(/\*/g, "*\u200a").replace(/(=(?==)|_(?=[_{])|~(?=~)|\[(?=\[)|\](?=\])|\^(?=\{))/g, "$1\u200b").replace(/\{page\}/g, "{\u200bpage}");
+   *  나머지 겹친 표기 문자(== __ ~~ [[ ]] ^{ _{)와 {page} 는 사이에 폭 없는 공백을 끼운다. render.js MARK · common._MARK 양쪽에서 같은 결과다.
+   *  규칙은 Render.markEsc 하나(PG-183) - 뒤의 사본은 Render 없이 이 줄만 떼어 도는 단위 검사용(slide_cells_check) */
+  const rawText = (t) => (typeof Render !== "undefined" && Render.markEsc ? Render.markEsc(t) : String(t == null ? "" : t).replace(/\*/g, "*\u200a").replace(/(=(?==)|_(?=[_{])|~(?=~)|\[(?=\[)|\](?=\])|\^(?=\{))/g, "$1\u200b").replace(/\{page\}/g, "{\u200bpage}"));
   /** 요소의 글 - 복사할 때 text/plain 으로 · 다른 화면에 글 상자로(서식 표기 ** == 는 벗긴다) */
   function elPlain(x) {
     if (!x) return "";

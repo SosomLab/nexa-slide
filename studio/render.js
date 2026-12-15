@@ -119,8 +119,10 @@
   const shiftRole = (face, k) => (fontFace(face) ? "body" : k);
 
   // ---------- 인라인 강조 ----------
-  const MARK = /\*\*(.+?)\*\*|==(.+?)==|\[\[([#\w-]+(?:,bg:[#\w-]+)?)\|(.+?)\]\]|__(.+?)__|(?<![\w*])\*([^*\s](?:[^*]*?[^*\s])?)\*(?![\w*])|~~(.+?)~~|\^\{(.+?)\}|_\{(.+?)\}|\[\[(?:link|url):(\S+?)\|(.+?)\]\]|\[\[bg:([#\w-]+)\|(.+?)\]\]/g;
+  const MARK = /\*\*(.+?)\*\*|==(.+?)==|\[\[([#A-Za-z0-9_-]+(?:,bg:[#A-Za-z0-9_-]+)?)\|(.+?)\]\]|__(.+?)__|(?<![A-Za-z0-9_*])\*([^*\s](?:[^*]*?[^*\s])?)\*(?![A-Za-z0-9_*])|~~(.+?)~~|\^\{(.+?)\}|_\{(.+?)\}|\[\[(?:link|url):(\S+?)\|(.+?)\]\]|\[\[bg:([#A-Za-z0-9_-]+)\|(.+?)\]\]/g;
   // [[색,bg:색|글]] = 글자색과 형광을 같이([[…]] 꼴은 서로 겹쳐 적을 수 없어 한 꼴로 적는다)
+  // 낱말 글자는 [A-Za-z0-9_] 로 적는다(\w 아님 - PG-183): JS 의 \w 는 ASCII · Python 의 \w 는 유니코드라 `*강조*는` · `가*x*나` 가 화면과 PPTX 에서 갈렸다.
+  //   기준은 화면(한글 조사가 붙은 `*강조*는` 도 기울임) - common._MARK 도 같은 글자로 적는다(re.ASCII 는 \s 까지 바꿔 막음 글자 U+200A 가 깨져 쓰지 않는다)
   // **굵게** ==강조== [[색|글]] __밑줄__ *기울임* ~~취소선~~ ^{위첨자} _{아래첨자} [[link:url|글]](글자 링크, #3 = 슬라이드) [[bg:색|글]](형광펜 배경) - common._MARK 와 같다
   function runs(text, page, base) {
     // 강조는 겹쳐 쓸 수 있다 - 안쪽 글을 다시 풀어 바깥 스타일과 합친다(예: [[s1|**굵은 색 글자**]], **[[s1|색]]**). common.runs 와 같은 규칙
@@ -147,6 +149,22 @@
     return out.length ? out : [["", { ...b }]];
   }
   const plain = (s) => runs(s).map((r) => r[0]).join("");
+  // ---------- 표기 막기(PG-183 - 막음 규칙은 여기 하나 · common.mark_esc · mark_unesc(markup_esc.py)와 같다) ----------
+  //   studio.js rawText · nexa-clip.js markEsc · zwOff 는 이것을 부른다(Render 가 없는 화면 · 단위 검사에서만 제 사본). runs 는 막음 글자를 지우지 않는다(PPTX a:t 그대로 - PG-174)
+  /** 글 → 표기로 읽히지 않는 글. 별(*) 뒤에는 아주 좁은 공백(U+200A) - 기울임 표기는 '별 바로 뒤가 공백이 아닐 때'만 읽히고, 폭 없는 공백(U+200B)은
+   *  공백으로 치지 않아 `*\u200b*` 가 기울임으로 읽힌다. 나머지 겹친 표기 글자(== __ ~~ [[ ]] ^{ _{)와 {page} 는 사이에 폭 없는 공백 */
+  const markEsc = (t) => String(t == null ? "" : t).replace(/\*/g, "*\u200a").replace(/(=(?==)|_(?=[_{])|~(?=~)|\[(?=\[)|\](?=\])|\^(?=\{))/g, "$1\u200b").replace(/\{page\}/g, "{\u200bpage}");
+  /** 막음 글자 빼기 - 별 뒤 U+200A 를 떼고 남은 U+200A · U+200B(기울임 앞뒤 · 조각 경계 · 겹친 표기 사이)를 모두 지운다. 편집 상자 · 복사 글에 보이지 않게 */
+  const markUnesc = (t) => String(t == null ? "" : t).replace(/\*\u200a/g, "*").replace(/[\u200a\u200b]/g, "");
+  // 서식 → 표기 글을 만드는 공용 규칙(PG-183) - NexaText.toMarkup(슬라이드 글 편집)과 NexaClip.markRun(서식 있는 붙여넣기)이 같이 쓴다. 넣는 막음 글자는 모두 U+200B(markUnesc 가 뺀다)
+  const MARK_DELIM = /[*_~=[\]^{}]/, MARK_ZW = "\u200b";
+  /** 조각들 잇기 - 앞 조각 끝과 뒷 조각 앞이 둘 다 표기 글자(* _ ~ = [ ] ^ { })면 사이에 폭 없는 빈칸(앞뒤 표기가 붙어 잘못 읽히지 않게) */
+  const markJoin = (list) => list.reduce((a, s) => (a && s && MARK_DELIM.test(a.slice(-1)) && MARK_DELIM.test(s[0]) ? a + MARK_ZW + s : a + s), "");
+  /** 감싸기 a + 안 글 + z - 안 글이 닫는 표기의 첫 글자로 끝나면(`__a_` + `__` · `==a=` + `==` · `[[c|a]` + `]]`) 사이에 폭 없는 빈칸(게으른 짝 맞춤이 먼저 닫지 않게) */
+  const markWrap = (a, inner, z) => a + inner + (inner && z && inner.slice(-1) === z[0] ? MARK_ZW : "") + z;
+  /** 기울임 *…* - 막은 글 s 의 앞뒤 빈칸은 밖으로 · 표기 양쪽에 폭 없는 빈칸(앞뒤 글자가 낱말 글자 · 별이어도 읽히게).
+   *  안 글이 비었거나 별(*)이 있으면 적을 수 없다 → null(기울임 표기의 안 글은 [^*] - 막힌 별 `*\u200a` 도 안 된다. 부르는 쪽이 별을 밖으로 빼서 나눈다) */
+  const markItalic = (s) => { const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(String(s)); return m[2] && !m[2].includes("*") ? m[1] + MARK_ZW + "*" + m[2] + "*" + MARK_ZW + m[3] : null; };
 
   // ---------- 코드 하이라이트 (concept.html hlSQL() 이식 - common.py hl_sql 과 같은 결과) ----------
   // 역할: k 예약어·타입·함수(굵게) · tb 테이블·CTE · al 테이블 별칭(기울임) · ca 결과 컬럼 별칭(기울임)
@@ -1122,7 +1140,7 @@
 .rs-cell>.rs-ct{white-space:pre-wrap;word-break:keep-all;flex:1}`;
   }
 
-  const api = { setLazy, setDeckFonts, presetFonts, fontRole, fontFace, fontNames, setTokens, setLangs, langOf, color, colorAlpha, fillSpec, fillCss, radius, runs, plain, hlSQL, hlPython, codeLines, planRuns, tableGrid, tableMerges, chartAxis, chartData, chartFmt, comboLines, tableToObj, objToTable, iconNames, bulletRows, bulletNum, numHang, markerNum, numLabel, shapePath, shapeNames, shapeRect, strokeCss, renderElement, renderSlide, css, esc, lineBox };
+  const api = { setLazy, setDeckFonts, presetFonts, fontRole, fontFace, fontNames, setTokens, setLangs, langOf, color, colorAlpha, fillSpec, fillCss, radius, runs, plain, markEsc, markUnesc, markJoin, markWrap, markItalic, hlSQL, hlPython, codeLines, planRuns, tableGrid, tableMerges, chartAxis, chartData, chartFmt, comboLines, tableToObj, objToTable, iconNames, bulletRows, bulletNum, numHang, markerNum, numLabel, shapePath, shapeNames, shapeRect, strokeCss, renderElement, renderSlide, css, esc, lineBox };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.Render = api;
 })(typeof window !== "undefined" ? window : globalThis);
