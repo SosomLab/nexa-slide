@@ -7,8 +7,8 @@ OUT = Path(__file__).resolve().parents[4] / "studio" / "tests" / "scenarios" / "
 P = r"""const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s);
 await until(()=>window.NexaPageEditor&&window.NexaPageEditor.S&&q('#ed > [data-id]'),15000); const E=window.NexaPageEditor, PF=window.NexaPagePerf;
 const settle=async()=>{let n=-1,k=0; for(let i=0;i<60&&k<4;i++){await w(150); if(PF.runs===n)k++; else {k=0; n=PF.runs;}}};
-await settle(); const p0=PF.passes, c0=PF.changed; E.flow.rerun(); await settle(); const host=q('#ed');
-return JSON.stringify({first:{passes:p0,changed:c0},rerun:{passes:PF.passes,changed:PF.changed},log:host._pgLog===undefined?'없음(진단 커밋 아님)':host._pgLog});"""
+await settle(); const p0=PF.passes, c0=PF.changed; E.flow.rerun(); await settle(); const host=q("#ed"); const h9=q("#ed > [data-id=h9]"), pv=h9&&h9.previousElementSibling; const ex=h9?{zoom:host.getBoundingClientRect().width/(host.offsetWidth||1),pvTag:pv&&(pv.tagName+"."+pv.className),pvBottom:pv&&pv.getBoundingClientRect().bottom,h9Top:h9.getBoundingClientRect().top,h9Mt:getComputedStyle(h9).marginTop}:null;
+return JSON.stringify({first:{passes:p0,changed:c0},rerun:{passes:PF.passes,changed:PF.changed},ex,log:host._pgLog===undefined?'없음(진단 커밋 아님)':host._pgLog});"""
 doc = {"base": "http://127.0.0.1:5667", "timeout": 300, "pages": [
     {"url": f"/studio/page.html?deck={d}", "wait": 2500, "steps": [{"name": f"(dump) {d} 다시 돌리기 한 번 - passes · changed · _pgLog", "dump": True, "js": P}]}
     for d in ("zcr21h", "zcrlong")]}

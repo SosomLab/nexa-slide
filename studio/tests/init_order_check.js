@@ -33,6 +33,30 @@ for (const s of SCREENS) {
   for (const re of s.more) { const j = at(L, re); check(`${s.file} ${re.source.slice(5, 45)} 도 첫 await 없이 달린다`, j > iLoad && !awaitsBetween(L, iLoad, j).length, { j }); }
   if (iReady >= 0) check(`${s.file} 준비 표지는 입력 리스너 뒤`, iReady > iIn, { iIn, iReady });
 }
+// 슬라이드(studio.js) - 첫 그리기(renderAll)가 init 이 아니라 loadDeck 안에 있다. 그래서 두 곳을 본다:
+//   ① loadDeck 안 - renderAll 뒤로 함수 끝까지 기다림이 없어야 한다(다시 읽기 keep 전용 `if (keep) await` 만 허용 - 그때는 리스너가 이미 달려 있다).
+//      고치기 전에는 renderAll 뒤 `await SIDE.loadChanges()` 가 있어 FAIL(/api/changes 가 느리면 덱은 보이는데 리스너가 없다)
+//   ② init - `await loadDeck(` 줄과 onKey 를 다는 줄 사이에 init 수준 await 가 없어야 한다(sheet · page 와 같은 판정)
+//   ③ 렌더 그림 목록(미리 보기 칸만 씀)은 loadDeck 에서 기다리지 않는다 - 고치기 전 `await loadPngs()` 로 FAIL
+function fnBody(file, head) {
+  const src = fs.readFileSync(path.join(__dirname, "..", file), "utf8").split("\n");
+  const a = src.findIndex((l) => l.startsWith(head));
+  if (a < 0) return null;
+  const b = src.findIndex((l, i) => i > a && l === "  }");
+  return b < 0 ? null : src.slice(a, b + 1);
+}
+{ const D = fnBody("studio.js", "  async function loadDeck(");
+  const iDraw = D ? at(D, /^ {4}renderAll\(\);/) : -1;
+  check("studio.js loadDeck · 첫 그리기(renderAll) 줄을 찾음", iDraw >= 0, { iDraw });
+  if (iDraw >= 0) {
+    const w = D.slice(iDraw + 1).filter((l) => /\bawait\b/.test(l) && !/^\s*\/\//.test(l) && !/^\s*if \(keep\) await /.test(l));
+    check("studio.js loadDeck 그린 뒤 함수 끝까지 기다림 없음(keep 다시 읽기만 예외)", !w.length, w.map((l) => l.trim().slice(0, 80)));
+  }
+  check("studio.js loadDeck 이 렌더 그림 목록(loadPngs)을 기다리지 않는다", D && !D.some((l) => /await loadPngs\(/.test(l)), "await loadPngs");
+  const L = initBody("studio.js"), iLoad = L ? at(L, /^ {4}await loadDeck\(/) : -1, iIn = L ? at(L, /^ {4}document\.addEventListener\("keydown", onKey\);/) : -1;
+  check("studio.js init · loadDeck · onKey 줄을 찾음", iLoad >= 0 && iIn > iLoad, { iLoad, iIn });
+  if (iLoad >= 0 && iIn > iLoad) { const w = awaitsBetween(L, iLoad, iIn); check("studio.js 덱을 읽은 뒤 onKey 를 달기 전에 init 수준 await 가 없다", !w.length, w.map((i) => L[i - 1].trim().slice(0, 80))); }
+}
 { const L = initBody("studio.js"); const iReady = L ? at(L, /^ {4}document\.body\.dataset\.ready = "1";/) : -1, iLoad = L ? at(L, /^ {4}await loadDeck\(/) : -1;
   check("studio.js 준비 표지는 init 안 · 첫 loadDeck 뒤", iReady > iLoad && iLoad >= 0, { iLoad, iReady }); }
 { const t = fs.readFileSync(path.join(__dirname, "..", "sheet.js"), "utf8");

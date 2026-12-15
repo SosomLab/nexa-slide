@@ -129,6 +129,7 @@
     const deck = got.deck;
     if (!NexaDoc.accept(S, { keep: keep && S.id === id, editing: S.editing, savedSince, scheduleSave, hist: HIST, dump: deckJson })) return false;  // 다시 읽는 사이 내가 고쳤다 - 읽은 것을 버린다
     if (SIDE && S.id !== id) SIDE.reset();  // 덱을 바꿨다(한 창에서 여러 덱) - 앞 덱의 변경 목록·묶음별 표시를 비우고 아래에서 새로 받는다
+    if (S.id !== id) S.pngs = [];  // 앞 덱의 렌더 그림을 새 덱에 보이지 않게 - 새 목록은 아래에서 기다리지 않고 받는다(PG-117)
     S.id = id; S.deck = deck; S.version = got.version; S.savedJson = deckJson();
     Render.setDeckFonts(deck.fontPreset);  // 덱 글꼴 세트(있으면)
     S.dirty = false; S.conflict = false; banner(false);
@@ -137,10 +138,17 @@
     if (S.sel && !selEl()) S.sel = null;
     setStatus("saved", "저장됨"); updUndo();
     renderDeckTabs();
-    await loadReqs(); await loadPngs();
+    await loadReqs();  // 요청 표시(썸네일 배지 · 캔버스 표시)는 첫 그리기에 들어가므로 기다린다 - 아직 문서를 그리기 전이라 "보이는데 입력이 안 먹는" 구간이 아니다
+    // 아래 둘은 기다리지 않는다(PG-117) - 첫 loadDeck 가 끝나야 init 이 입력 리스너를 다는데, 그리기 뒤에 기다리면 서버가 느릴 때 덱은 보이는데 키 · 마우스가 안 먹었다.
+    //   렌더 그림 목록 = 미리 보기 칸만(도착하면 renderPng · 그 사이 덱을 바꿨으면 loadPngs 가 버린다) · 변경 목록 = 옆 패널 · 배지만(loadChanges 가 덱 id 를 비교해 버리고 도착하면 redraw)
+    loadPngs().then(() => { if (S.id === id) renderPng(); }).catch(() => {});
     S.chkBox = null; scheduleCheck(50);
     renderAll(); revealThumb(S.cur, true);
-    if (SIDE) { if (SIDE.tab() === "hist") SIDE.loadHist(); await SIDE.loadChanges(); }
+    if (SIDE) {
+      if (SIDE.tab() === "hist") SIDE.loadHist();
+      if (keep) await SIDE.loadChanges();  // 다시 읽기(reloadExternal)는 받은 원장으로 무엇이 바뀌었는지 알리므로 기다린다 - 리스너는 이미 달려 있다
+      else SIDE.loadChanges().catch(() => {});
+    }
     if (!keep) refreshLinks(null, true);  // 시트 연결 - 원본이 바뀌었으면 따라 바꾼다(바뀐 것이 있을 때만 알림)
     return true;
   }
@@ -1044,9 +1052,9 @@
     const n = selIds().length, word = TYPE_KO[el.type] || el.type;
     const memo = { label: isMulti() ? `이 요소 ${n}개에 요청 메모` : "이 요소에 요청 메모", act: () => openMemo({ element: el.id, elements: selIds() }) };
     const extra = [
-      { label: isMulti() ? `복사 (${n}개)` : "복사", key: "Ctrl+C", act: () => { if (OBJ) { OBJ.copy(); return; } S.clip = selEls().map(clone); toast(`요소 ${S.clip.length}개 복사`); } },
-      { label: "잘라내기", key: "Ctrl+X", disabled: lk, act: () => { if (OBJ) { OBJ.copy(true); return; } S.clip = selEls().filter((x) => !x.locked).map(clone); delEl(); } },
-      { label: "붙여넣기", key: "Ctrl+V", disabled: OBJ ? !OBJ.hasClip() : !S.clip, act: () => { if (OBJ) OBJ.paste(); else dupEl(S.clip); } },
+      { label: isMulti() ? `복사 (${n}개)` : "복사", key: "Ctrl+C", act: () => OBJ.copy() },
+      { label: "잘라내기", key: "Ctrl+X", disabled: lk, act: () => OBJ.copy(true) },
+      { label: "붙여넣기", key: "Ctrl+V", disabled: !OBJ.hasClip(), act: () => OBJ.paste() },
       { label: "묶기", key: "Ctrl+G", disabled: selEls().length < 2, act: () => groupSel() }, { label: "묶음 풀기", key: "Ctrl+Shift+G", disabled: !el || el.type !== "group", act: () => ungroupSel() }, "-",
       { label: "글자 편집", key: "Enter", act: () => startEdit(el) }, "-",
       ...(el.type === "image" ? [{ label: "원래 크기", disabled: isMulti() || !!el.locked, act: () => imageNatural(el) }, "-"] : []),  // 시트 · 페이지 그림 메뉴와 같은 문구(하나 · 잠기지 않은 그림만)
@@ -1103,7 +1111,7 @@
   }
 
   // ---------------------------------------------------------------- PPT 렌더 미리보기 · 내보내기
-  async function loadPngs() { const r = await api("GET", `/api/render/${S.id}`); S.pngs = r.ok ? r.data.slides : []; }
+  async function loadPngs() { const id = S.id, r = await api("GET", `/api/render/${id}`); if (id !== S.id) return; S.pngs = r.ok ? r.data.slides : []; }  // 기다리는 사이 덱을 바꿨으면 옛 덱의 목록을 버린다(loadDeck 가 기다리지 않고 부른다)
   function renderPng() {
     if (!S.preview) return;
     const u = S.pngs[S.cur];
@@ -1714,16 +1722,6 @@
   /** 공용 복사 배선에서 온 '칸 복사'를 고른 칸에 - 칸을 고른 중이 아니면 false(새 표로 붙는다) */
   function cellsPastePart(data) { const x = cellEl() && data && data[0]; if (!x || x.type !== "table-obj") return false; return cellsPasteBlock(blockOfEl(x)); }
   /** 고른 셀 범위를 클립보드로(공용 배선이 없을 때의 옛 길) - 탭 구분 글 + HTML 표(합친 셀은 colspan·rowspan) */
-  async function cellsCopy() {
-    const el = selEl(), R = el && S.cell && S.cell.id === el.id ? cellsRange() : null; if (!R) return;
-    const rows = el.type === "table" ? el.rows : objRows(el).map((r) => r.cells || []);
-    const grid = NexaTable.rangeGrid(R, (r, c) => cellVal((rows[r] || [])[c]), tblMerges(el)), tsv = NexaTable.toTsv(grid), html = NexaTable.toHtml(grid);
-    try {
-      if (navigator.clipboard.write && window.ClipboardItem) await navigator.clipboard.write([new ClipboardItem({ "text/plain": new Blob([tsv], { type: "text/plain" }), "text/html": new Blob([html], { type: "text/html" }) })]);
-      else await navigator.clipboard.writeText(tsv);
-      toast("고른 셀을 복사했습니다");
-    } catch (err) { toast("클립보드에 쓰지 못했습니다(브라우저 권한)"); }
-  }
   /** 클립보드의 표를 고른 셀의 왼쪽 위부터 붙인다 - given = 붙여넣기 이벤트로 받은 탭 구분 글(글만) · 없으면(메뉴) 클립보드를 읽어 HTML 표면 서식까지 */
   async function cellsPaste(given) {
     const el0 = cellEl(), id = el0 && el0.id; if (!el0) return;
@@ -1762,7 +1760,7 @@
       { label: "고르기", sub: [
         { label: "행 전체 선택", act: selLine("r", rs[0]) }, { label: "열 전체 선택", act: selLine("c", cs[0]) }, { label: "표 전체 선택", act: () => { const all = []; for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) all.push([i, j]); setCells(el, all, [0, 0]); } }] },
       { label: "칸", sub: [
-        { label: "셀 복사", key: "Ctrl+C", act: () => (OBJ ? OBJ.copy() : cellsCopy()) }, { label: "셀 잘라내기", key: "Ctrl+X", disabled: !OBJ || !!el.locked, act: () => { if (OBJ) OBJ.copy(true); } }, { label: "셀에 붙여넣기", key: "Ctrl+V", act: () => cellsPaste() }, { label: "셀 서식 지우기", act: () => cellsClearStyle() }] },
+        { label: "셀 복사", key: "Ctrl+C", act: () => OBJ.copy() }, { label: "셀 잘라내기", key: "Ctrl+X", disabled: !!el.locked, act: () => OBJ.copy(true) }, { label: "셀에 붙여넣기", key: "Ctrl+V", act: () => cellsPaste() }, { label: "셀 서식 지우기", act: () => cellsClearStyle() }] },
       { label: "모양", i18n: { en: { label: "Layout" } }, sub: [
         { label: "↕ 행 높이를 글에 맞춤", act: () => { snapshot(); fitRows(el); afterChange(); } },
         ...(el.type === "table" ? [el.colMode === "manual" ? { label: "↔ 열 너비 자동(내용에 맞춤)", act: () => { snapshot(); delete el.colMode; afterChange(); refitTables(true); } } : { label: "↔ 열 너비 사용자 지정(지금 너비 유지)", act: () => { snapshot(); el.colMode = "manual"; afterChange(); } }] : []),
@@ -2136,8 +2134,7 @@
       if (!node) { fmtEnd(); return; }
       fmtPasteTo([node.dataset.id]); select(node.dataset.id); return;
     }
-    if (hd && !isMulti()) { const el = selEl(); if (!el) return; if (OBJ) { e._nxMove = el.id; return; }  // 크기 조절 · 선 끝점(p1 · p2)도 공용 배선이(PG-112 ⑧ - 끝점 계산은 attach 의 endRect 훅) · 아래는 옛 길(nexa-objAttach = 0)
-      drag = { mode: "resize", h: hd.dataset.h, el, orig: clone(el), p0: p, moved: false, before: deckJson() }; e.preventDefault(); return; }
+    if (hd && !isMulti()) { const el = selEl(); if (!el) return; e._nxMove = el.id; return; }  // 크기 조절 · 선 끝점(p1 · p2)도 공용 배선이(PG-112 ⑧ - 끝점 계산은 attach 의 endRect 훅)
     {  // 표 이동 띠·✥ 손잡이 - 표를 끌어 옮긴다(안쪽은 셀 선택이라 바깥 띠로)
       const mv = e.target.closest(".tmove"), tsel0 = selEl();
       if (mv && tsel0 && isTbl(tsel0) && !isMulti() && !tsel0.locked) { drag = { mode: "move", el: tsel0, els: [tsel0], origs: [clone(tsel0)], orig: clone(tsel0), p0: p, moved: false, before: deckJson() }; e.preventDefault(); return; }
@@ -2173,12 +2170,7 @@
       e.preventDefault(); return;
     }
     const id = node.dataset.id;
-    if (OBJ) { e._nxMove = id; return; }  // 고르기 · 끌어 옮기기는 공용 배선이(초기화의 NexaObjects.attach) - 아래는 끈 경우(nexa-objAttach = 0)의 옛 길
-    if (add) { toggleSel(id); e.preventDefault(); return; }
-    if (!selIds().includes(id)) select(id);
-    const els = selEls().filter((x) => !x.locked); if (!els.length) return;
-    drag = { mode: "move", el: elById(id), els, origs: els.map(clone), orig: clone(elById(id)), p0: p, moved: false, before: deckJson() };
-    e.preventDefault();
+    e._nxMove = id;  // 고르기 · 끌어 옮기기는 공용 배선이(초기화의 NexaObjects.attach)
   }
   function onMove(e) {
     if (S.pan) { const vp = $("#vpEdit"); vp.scrollLeft = S.pan.l - (e.clientX - S.pan.x); vp.scrollTop = S.pan.t - (e.clientY - S.pan.y); return; }
@@ -2220,20 +2212,7 @@
         renderElementDom(x);
       });
       drawSel(); drawGuides(drag.guides); renderMarks(); return;
-    } else if (drag.h === "p1" || drag.h === "p2") {
-      const k = drag.h === "p1" ? ["x1", "y1"] : ["x2", "y2"];
-      el[k[0]] = snap(o[k[0]] + dx, free); el[k[1]] = snap(o[k[1]] + dy, free); Object.assign(el, Render.lineBox(el));
-    } else {
-      // 크기 계산은 공용(NexaObjects.resizeEdges): 끈 변을 격자에(Ctrl = 1px) · 그림 = 모서리에서 비율 유지(더 많이 끈 쪽 기준 · Shift 로 풀기 - 시트 · 페이지와 같다) · 도형 = Shift 로 비율 유지 ·
-      // 돌린 요소 = 끈 거리를 요소의 축으로 돌려 계산(반대쪽 모서리가 화면에서 제자리 · 격자 맞춤 없음)
-      const pic = el.type === "image" || el.type === "icon", rot0 = ROTATABLE(el) && (+o.rot || 0) % 360 ? +o.rot : 0;
-      Object.assign(el, NexaObjects.resizeEdges({ x: o.x, y: o.y, w: o.w, h: o.h }, drag.h, dx, dy, { place: (v) => snap(v, free), keep: pic ? drag.h.length === 2 && !e.shiftKey : e.shiftKey, rot: rot0, min: 4 }));
-      if (el.type === "group" && o.children) {  // 묶음 크기 조절 - 자식 위치·크기를 비율로(글자 크기는 그대로)
-        const sx = el.w / (o.w || 1), sy = el.h / (o.h || 1);
-        el.children = o.children.map((c) => { const k = clone(c); if (isLine(k)) { k.x1 *= sx; k.x2 *= sx; k.y1 *= sy; k.y2 *= sy; Object.assign(k, Render.lineBox(k)); } else { k.x = Math.round(k.x * sx); k.y = Math.round(k.y * sy); k.w = Math.max(4, Math.round(k.w * sx)); k.h = Math.max(4, Math.round(k.h * sy)); } return k; });
-      }
     }
-    renderElementDom(el); drawSel(); renderMarks();
   }
   function onUp() {
     if (S.pan) { S.pan = null; document.body.classList.remove("panning"); return; }
@@ -3550,10 +3529,7 @@
     if (ctrl && kl === "a" && S.mode === "edit" && slide()) { e.preventDefault(); setSelection(slide().elements.filter((x) => !x.locked).map((x) => x.id)); return; }
     if (ctrl && kl === "d") { e.preventDefault(); dupEl(); return; }
     if (ctrl && kl === "g") { e.preventDefault(); if (e.shiftKey) ungroupSel(); else groupSel(); return; }
-    // 요소 복사 · 잘라내기 · 붙여넣기 - 공용 배선이 copy · cut · paste 이벤트로 받는다(DR-P31). 아래 세 줄은 끈 경우(nexa-objAttach = 0)의 옛 길
-    if (!OBJ && ctrl && kl === "c" && selEl()) { S.clip = selEls().map(clone); toast(`요소 ${S.clip.length}개 복사`); return; }
-    if (!OBJ && ctrl && kl === "x" && selEl() && selEls().some((x) => !x.locked)) { S.clip = selEls().filter((x) => !x.locked).map(clone); delEl(); return; }
-    if (!OBJ && ctrl && kl === "v" && S.clip) { e.preventDefault(); dupEl(S.clip); return; }
+    // 요소 복사 · 잘라내기 · 붙여넣기 - 공용 배선이 copy · cut · paste 이벤트로 받는다(DR-P31)
     if (ctrl && kl === "b" && selEl() && TEXTY.has(selEl().type)) { e.preventDefault(); const on = !selEls().filter((x) => TEXTY.has(x.type)).every(boldOf); mutate((x) => { x.bold = on; }, (x) => TEXTY.has(x.type)); return; }  // 서식 줄 굵게와 같은 규칙(하나라도 보통이면 모두 굵게)
     { const kc = NexaObjects.keyCmd(e); if (kc && kc.cmd === "order") { e.preventDefault(); zorder(kc.how); return; } }  // 순서 키는 공용(페이지 · 시트 개체와 같은 판정 - 자판 배열과 무관)
     if (k === "PageDown") { goSlide(S.cur + 1); e.preventDefault(); return; }
@@ -3851,97 +3827,95 @@
     stage.addEventListener("pointerdown", onDown);
     // 요소 고르기 · 끌어 옮기기 = 공용 배선(NexaObjects.attach - 시트 · 페이지와 같은 것 · PG-112 ⑧ 1단계 '이동만'). 위 onDown 이 먼저 돌아 슬라이드 고유 갈래
     // (팬 · 그리기 · 링크 · 서식 복사 · 손잡이 · 표 · 범위 선택)를 가르고, 요소를 누른 경우에만 e._nxMove 로 넘긴다(같은 요소의 듣개는 등록 순서대로 - 그래서 attach 를 뒤에 건다).
-    // 키 · 크기 조절 · 회전은 아직 슬라이드 고유(keys 끔). 화면 갱신은 전과 같이 모델을 바로 고치고 그 요소만 다시 그린다. 끄기 = localStorage nexa-objAttach = "0"
-    if (LS.get("objAttach", "1") === "1") {
-      let before = null, orig = null, add = false;
-      OBJ = NexaObjects.attach({
-        layers: [stage], selClass: "nx-sel", keepFocus: true, toast,
-        step: [1, GRID], keepOn: () => true,
-        // 개체 키(PG-112 ⑧ 3단계 · DR-P32) - 지우기 · 복제 · 순서 · 화살표는 공용 배선이 받는다(화살표 = 1px · Shift = 격자 8 · Ctrl/Alt 가 붙으면 아님).
-        // Esc 는 슬라이드 onKey 에 둔다(서식 복사 → 메모 → 표 칸 → 선택 풀기 순서 · 메뉴 닫기). 공용 듣개는 document capture 라 onKey 의 가드를 여기서 같이 본다
-        keys: (e, kc) => {
-          if (!kc || kc.cmd === "clear") return false;
-          if ($("#present").classList.contains("show") || $("#addDlg").classList.contains("show") || NexaKeys.isOpen()) return false;
-          if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) || S.editing) return false;
-          if (kc.cmd === "remove" || kc.cmd === "nudge") { const el = selEl(); if (S.mode !== "edit" || (el && S.cell && S.cell.id === el.id)) return false; }  // 표 칸을 고른 중이면 칸 지우기 · 칸 옮기기(onKey)
-          return true;
-        },
-        remove: () => delEl(), duplicate: () => dupEl(), order: (how) => zorder(how),
-        // 복사 · 잘라내기 · 붙여넣기(DR-P31 - 공용 개체 클립보드). 모두 고르기(Ctrl+A)는 고른 것이 없어도 되어야 해서 onKey 에 둔다
-        copy: (ids) => { const list = ids.map((id) => elById(id)).filter(Boolean).map(clone); toast(`요소 ${list.length}개 복사`); return list; },  // elById(id, 장) - map 의 둘째 인자(색인)가 장으로 넘어가지 않게 감싼다
-        paste: (data, n) => dupEl(data, 16 * n) || [],
-        // 화면 사이 붙여넣기 · 글로 붙여넣기(nexa-clip.js) - 글 = 요소의 글 · 공용 모형 = 페이지 · 시트가 받는 꼴 · 다른 화면에서 온 것은 가운데에 놓는다
-        assets: (data) => elAssets(data),  // 다른 작업 공간의 슬라이드에서 복사한 것도 원본 그대로(F5 - 그림은 옮기고 시트 연결은 끊는다)
-        kind: "slide", api, text: (ids) => NexaClip.zwOff(ids.map((id) => elPlain(elById(id))).filter(Boolean).join("\n")),  // text/plain - 표기 막음 글자는 뺀다(PG-174)
-        portable: (ids) => elPortable(ids.map((id) => elById(id)).filter(Boolean)),
-        pasteForeign: (list, n) => addPortable(list, n), pasteText: (text) => (cellEl() ? (cellsPaste(text), []) : addTextEl(text)), png: (ids) => elPng(ids),
-        // 표 칸을 고른 중이면 그 칸만 복사 · 잘라내기 · 그 칸에 붙여넣기(PowerPoint 와 같게)
-        part: (cut) => cellsPart(cut), pastePart: (data) => cellsPastePart(data),
-        native: (cl, alive) => elNative(cl, alive),  // 요소 → PowerPoint 고유 형식(도형 · 표 - 서버 PC 에서 편집할 때)
-        pasteFace: true,  // 골라 붙여넣기에 '원본 글꼴 유지'(mode face - 밖에서 온 표의 글꼴 이름을 face 로)
-        pastePpt: true,  // 골라 붙여넣기에 PowerPoint 도형 '개체로'(mode ppt - Ctrl+V 와 같은 PowerPoint 도형 길 · F17)
-        // 골라 붙여넣기 - 표 칸을 고른 채 [표로](원본 글꼴 유지 포함)면 Ctrl+V 와 같이 그 칸부터 채운다(F9 - 서식째 · 칸 없이 표만 골랐으면 새 표)
-        pasteAs: (mode, d) => (mode === "ppt" ? pptAs(d) : mode === "picture" ? (d.file ? addImageFiles([d.file], null) : null) : mode === "text" ? addTextEl(d.plain)
-          : cellEl() && (d.table || d.grid) ? (d.table ? cellsPasteBlock(blockOfHtml(d.table), CELL_FMT_HTML) : cellsPasteBlock(d.grid.map((r) => r.map((v) => ({ v })))), [])
-          : mode === "face" && d.tableFace ? addTableObj(d.tableFace, { face: true }) : d.table ? addTableObj(d.table) : d.grid ? addTableEl(d.grid) : d.file ? addImageFiles([d.file], null) : addTextEl(d.plain)),
-        hit: (t, e) => (e && e._nxMove) || null,
-        el: (id) => $(`#host .rs-el[data-id="${CSS.escape(id)}"]`),
-        rect: (id) => { const b = boxOf(elById(id)); return { x: b.x, y: b.y, w: b.w, h: b.h }; },  // 사본 - boxOf 는 요소 자체를 돌려준다(끌기 시작 값이 함께 바뀌면 안 된다)
-        scale: () => scale,
-        rules: (id) => ({ locked: !!(elById(id) || {}).locked }),
-        place: (v, free) => snap(v, free), snapTol: (k) => 6 / k + 2,
-        guides: (ids) => {  // 슬라이드 테두리 · 가운데 + 움직이지 않는 요소의 세 선
-          const moving = new Set(ids), others = slide().elements.filter((x) => !moving.has(x.id)).map(boxOf);
-          return { x: [0, SW / 2, SW].concat(others.flatMap((b) => [b.x, b.x + b.w / 2, b.x + b.w])), y: [0, SH / 2, SH].concat(others.flatMap((b) => [b.y, b.y + b.h / 2, b.y + b.h])) };
-        },
-        onPress: (id, e) => { OBJ.select(selIds(), true); before = deckJson(); orig = new Map(); add = !(e.target.closest && e.target.closest(".hd")) && (e.shiftKey || e.ctrlKey || e.metaKey); if (add) e.preventDefault(); },  // 손잡이 위의 Shift = 비율(고르기 아님)
-        onSelect: (ids) => { if (add) setSelection(ids); else if (ids.length === 1) select(ids[0]); else if (ids.length) setSelection(ids); else select(null); },
-        // 크기 계산 = 전과 같은 식(NexaObjects.resizeEdges): 끈 변을 격자에(Ctrl = 1px) · 그림 = 모서리에서 비율 유지(Shift 로 풀기) · 도형 = Shift 로 비율 유지 · 돌린 요소 = 요소의 축으로 · 최소 4
-        resizeRect: (id, s, h, dx, dy, e) => {
-          const x = elById(id) || {}, free = e.ctrlKey || e.metaKey, pic = x.type === "image" || x.type === "icon", rot0 = ROTATABLE(x) && (+x.rot || 0) % 360 ? +x.rot : 0;
-          return NexaObjects.resizeEdges({ x: s.x, y: s.y, w: s.w, h: s.h }, h, dx, dy, { place: (v) => snap(v, free), keep: pic ? h.length === 2 && !e.shiftKey : e.shiftKey, rot: rot0, min: 4 });
-        },
-        // 선 끝점(p1 · p2) = 전과 같은 식: 끈 끝을 격자에(Ctrl = 1px) · 반대쪽 끝은 제자리. Shift = 반대쪽 끝을 중심으로 15° 단위(페이지 · 시트와 같은 규칙)
-        endRect: (id, s, h, dx, dy, e) => {
-          const x = elById(id); if (!x) return s;
-          if (!orig.has(id)) orig.set(id, clone(x));
-          const q = orig.get(id), free = e.ctrlKey || e.metaKey, p1 = h === "p1", bx = p1 ? q.x2 : q.x1, by = p1 ? q.y2 : q.y1;
-          let ax = snap((p1 ? q.x1 : q.x2) + dx, free), ay = snap((p1 ? q.y1 : q.y2) + dy, free);
-          if (e.shiftKey) { const len = Math.hypot(ax - bx, ay - by), st = Math.PI / 12, a = Math.round(Math.atan2(ay - by, ax - bx) / st) * st; ax = Math.round((bx + len * Math.cos(a)) * 1000) / 1000; ay = Math.round((by + len * Math.sin(a)) * 1000) / 1000; }
-          const ends = p1 ? { x1: ax, y1: ay, x2: bx, y2: by } : { x1: bx, y1: by, x2: ax, y2: ay }, b = Render.lineBox({ ...q, ...ends });
-          return { x: b.x, y: b.y, w: b.w, h: b.h, ends };
-        },
-        preview: (id, r, why) => {
-          if (!r) return; const x = elById(id); if (!x) return;
-          if (!orig.has(id)) orig.set(id, clone(x));
-          if (why === "resize" && r.ends) { Object.assign(x, r.ends); Object.assign(x, Render.lineBox(x)); renderElementDom(x); return; }  // 선 끝점
-          if (why === "resize") {
-            const q = orig.get(id); Object.assign(x, { x: r.x, y: r.y, w: r.w, h: r.h });
-            if (x.type === "group" && q.children) {  // 묶음 크기 조절 - 자식 위치·크기를 비율로(글자 크기는 그대로)
-              const sx = x.w / (q.w || 1), sy = x.h / (q.h || 1);
-              x.children = q.children.map((c) => { const k = clone(c); if (isLine(k)) { k.x1 *= sx; k.x2 *= sx; k.y1 *= sy; k.y2 *= sy; Object.assign(k, Render.lineBox(k)); } else { k.x = Math.round(k.x * sx); k.y = Math.round(k.y * sy); k.w = Math.max(4, Math.round(k.w * sx)); k.h = Math.max(4, Math.round(k.h * sy)); } return k; });
-            }
-            renderElementDom(x); return;
+    // 키 · 크기 조절 · 회전은 아직 슬라이드 고유(keys 끔). 화면 갱신은 전과 같이 모델을 바로 고치고 그 요소만 다시 그린다(옛 끌기 길 · nexa-objAttach 스위치는 PG-112 ⑨ 에서 지움)
+    let before = null, orig = null, add = false;
+    OBJ = NexaObjects.attach({
+      layers: [stage], selClass: "nx-sel", keepFocus: true, toast,
+      step: [1, GRID], keepOn: () => true,
+      // 개체 키(PG-112 ⑧ 3단계 · DR-P32) - 지우기 · 복제 · 순서 · 화살표는 공용 배선이 받는다(화살표 = 1px · Shift = 격자 8 · Ctrl/Alt 가 붙으면 아님).
+      // Esc 는 슬라이드 onKey 에 둔다(서식 복사 → 메모 → 표 칸 → 선택 풀기 순서 · 메뉴 닫기). 공용 듣개는 document capture 라 onKey 의 가드를 여기서 같이 본다
+      keys: (e, kc) => {
+        if (!kc || kc.cmd === "clear") return false;
+        if ($("#present").classList.contains("show") || $("#addDlg").classList.contains("show") || NexaKeys.isOpen()) return false;
+        if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) || S.editing) return false;
+        if (kc.cmd === "remove" || kc.cmd === "nudge") { const el = selEl(); if (S.mode !== "edit" || (el && S.cell && S.cell.id === el.id)) return false; }  // 표 칸을 고른 중이면 칸 지우기 · 칸 옮기기(onKey)
+        return true;
+      },
+      remove: () => delEl(), duplicate: () => dupEl(), order: (how) => zorder(how),
+      // 복사 · 잘라내기 · 붙여넣기(DR-P31 - 공용 개체 클립보드). 모두 고르기(Ctrl+A)는 고른 것이 없어도 되어야 해서 onKey 에 둔다
+      copy: (ids) => { const list = ids.map((id) => elById(id)).filter(Boolean).map(clone); toast(`요소 ${list.length}개 복사`); return list; },  // elById(id, 장) - map 의 둘째 인자(색인)가 장으로 넘어가지 않게 감싼다
+      paste: (data, n) => dupEl(data, 16 * n) || [],
+      // 화면 사이 붙여넣기 · 글로 붙여넣기(nexa-clip.js) - 글 = 요소의 글 · 공용 모형 = 페이지 · 시트가 받는 꼴 · 다른 화면에서 온 것은 가운데에 놓는다
+      assets: (data) => elAssets(data),  // 다른 작업 공간의 슬라이드에서 복사한 것도 원본 그대로(F5 - 그림은 옮기고 시트 연결은 끊는다)
+      kind: "slide", api, text: (ids) => NexaClip.zwOff(ids.map((id) => elPlain(elById(id))).filter(Boolean).join("\n")),  // text/plain - 표기 막음 글자는 뺀다(PG-174)
+      portable: (ids) => elPortable(ids.map((id) => elById(id)).filter(Boolean)),
+      pasteForeign: (list, n) => addPortable(list, n), pasteText: (text) => (cellEl() ? (cellsPaste(text), []) : addTextEl(text)), png: (ids) => elPng(ids),
+      // 표 칸을 고른 중이면 그 칸만 복사 · 잘라내기 · 그 칸에 붙여넣기(PowerPoint 와 같게)
+      part: (cut) => cellsPart(cut), pastePart: (data) => cellsPastePart(data),
+      native: (cl, alive) => elNative(cl, alive),  // 요소 → PowerPoint 고유 형식(도형 · 표 - 서버 PC 에서 편집할 때)
+      pasteFace: true,  // 골라 붙여넣기에 '원본 글꼴 유지'(mode face - 밖에서 온 표의 글꼴 이름을 face 로)
+      pastePpt: true,  // 골라 붙여넣기에 PowerPoint 도형 '개체로'(mode ppt - Ctrl+V 와 같은 PowerPoint 도형 길 · F17)
+      // 골라 붙여넣기 - 표 칸을 고른 채 [표로](원본 글꼴 유지 포함)면 Ctrl+V 와 같이 그 칸부터 채운다(F9 - 서식째 · 칸 없이 표만 골랐으면 새 표)
+      pasteAs: (mode, d) => (mode === "ppt" ? pptAs(d) : mode === "picture" ? (d.file ? addImageFiles([d.file], null) : null) : mode === "text" ? addTextEl(d.plain)
+        : cellEl() && (d.table || d.grid) ? (d.table ? cellsPasteBlock(blockOfHtml(d.table), CELL_FMT_HTML) : cellsPasteBlock(d.grid.map((r) => r.map((v) => ({ v })))), [])
+        : mode === "face" && d.tableFace ? addTableObj(d.tableFace, { face: true }) : d.table ? addTableObj(d.table) : d.grid ? addTableEl(d.grid) : d.file ? addImageFiles([d.file], null) : addTextEl(d.plain)),
+      hit: (t, e) => (e && e._nxMove) || null,
+      el: (id) => $(`#host .rs-el[data-id="${CSS.escape(id)}"]`),
+      rect: (id) => { const b = boxOf(elById(id)); return { x: b.x, y: b.y, w: b.w, h: b.h }; },  // 사본 - boxOf 는 요소 자체를 돌려준다(끌기 시작 값이 함께 바뀌면 안 된다)
+      scale: () => scale,
+      rules: (id) => ({ locked: !!(elById(id) || {}).locked }),
+      place: (v, free) => snap(v, free), snapTol: (k) => 6 / k + 2,
+      guides: (ids) => {  // 슬라이드 테두리 · 가운데 + 움직이지 않는 요소의 세 선
+        const moving = new Set(ids), others = slide().elements.filter((x) => !moving.has(x.id)).map(boxOf);
+        return { x: [0, SW / 2, SW].concat(others.flatMap((b) => [b.x, b.x + b.w / 2, b.x + b.w])), y: [0, SH / 2, SH].concat(others.flatMap((b) => [b.y, b.y + b.h / 2, b.y + b.h])) };
+      },
+      onPress: (id, e) => { OBJ.select(selIds(), true); before = deckJson(); orig = new Map(); add = !(e.target.closest && e.target.closest(".hd")) && (e.shiftKey || e.ctrlKey || e.metaKey); if (add) e.preventDefault(); },  // 손잡이 위의 Shift = 비율(고르기 아님)
+      onSelect: (ids) => { if (add) setSelection(ids); else if (ids.length === 1) select(ids[0]); else if (ids.length) setSelection(ids); else select(null); },
+      // 크기 계산 = 전과 같은 식(NexaObjects.resizeEdges): 끈 변을 격자에(Ctrl = 1px) · 그림 = 모서리에서 비율 유지(Shift 로 풀기) · 도형 = Shift 로 비율 유지 · 돌린 요소 = 요소의 축으로 · 최소 4
+      resizeRect: (id, s, h, dx, dy, e) => {
+        const x = elById(id) || {}, free = e.ctrlKey || e.metaKey, pic = x.type === "image" || x.type === "icon", rot0 = ROTATABLE(x) && (+x.rot || 0) % 360 ? +x.rot : 0;
+        return NexaObjects.resizeEdges({ x: s.x, y: s.y, w: s.w, h: s.h }, h, dx, dy, { place: (v) => snap(v, free), keep: pic ? h.length === 2 && !e.shiftKey : e.shiftKey, rot: rot0, min: 4 });
+      },
+      // 선 끝점(p1 · p2) = 전과 같은 식: 끈 끝을 격자에(Ctrl = 1px) · 반대쪽 끝은 제자리. Shift = 반대쪽 끝을 중심으로 15° 단위(페이지 · 시트와 같은 규칙)
+      endRect: (id, s, h, dx, dy, e) => {
+        const x = elById(id); if (!x) return s;
+        if (!orig.has(id)) orig.set(id, clone(x));
+        const q = orig.get(id), free = e.ctrlKey || e.metaKey, p1 = h === "p1", bx = p1 ? q.x2 : q.x1, by = p1 ? q.y2 : q.y1;
+        let ax = snap((p1 ? q.x1 : q.x2) + dx, free), ay = snap((p1 ? q.y1 : q.y2) + dy, free);
+        if (e.shiftKey) { const len = Math.hypot(ax - bx, ay - by), st = Math.PI / 12, a = Math.round(Math.atan2(ay - by, ax - bx) / st) * st; ax = Math.round((bx + len * Math.cos(a)) * 1000) / 1000; ay = Math.round((by + len * Math.sin(a)) * 1000) / 1000; }
+        const ends = p1 ? { x1: ax, y1: ay, x2: bx, y2: by } : { x1: bx, y1: by, x2: ax, y2: ay }, b = Render.lineBox({ ...q, ...ends });
+        return { x: b.x, y: b.y, w: b.w, h: b.h, ends };
+      },
+      preview: (id, r, why) => {
+        if (!r) return; const x = elById(id); if (!x) return;
+        if (!orig.has(id)) orig.set(id, clone(x));
+        if (why === "resize" && r.ends) { Object.assign(x, r.ends); Object.assign(x, Render.lineBox(x)); renderElementDom(x); return; }  // 선 끝점
+        if (why === "resize") {
+          const q = orig.get(id); Object.assign(x, { x: r.x, y: r.y, w: r.w, h: r.h });
+          if (x.type === "group" && q.children) {  // 묶음 크기 조절 - 자식 위치·크기를 비율로(글자 크기는 그대로)
+            const sx = x.w / (q.w || 1), sy = x.h / (q.h || 1);
+            x.children = q.children.map((c) => { const k = clone(c); if (isLine(k)) { k.x1 *= sx; k.x2 *= sx; k.y1 *= sy; k.y2 *= sy; Object.assign(k, Render.lineBox(k)); } else { k.x = Math.round(k.x * sx); k.y = Math.round(k.y * sy); k.w = Math.max(4, Math.round(k.w * sx)); k.h = Math.max(4, Math.round(k.h * sy)); } return k; });
           }
-          const q = orig.get(id), b = boxOf(q), dx = r.x - b.x, dy = r.y - b.y;
-          if (isLine(x)) { x.x1 = q.x1 + dx; x.x2 = q.x2 + dx; x.y1 = q.y1 + dy; x.y2 = q.y2 + dy; Object.assign(x, Render.lineBox(x)); } else { x.x = q.x + dx; x.y = q.y + dy; }
-          renderElementDom(x);
-        },
-        showGuides: (lines) => { drawSel(); drawGuides(lines || []); renderMarks(); },
-        commit: (list, why) => {
-          if (why === "nudge") {  // 화살표 - 누를 때마다 기록 하나(전과 같다)
-            snapshot();
-            for (const it of list) {
-              const x = elById(it.id); if (!x) continue;
-              const b = boxOf(x), dx = Math.round((it.rect.x - b.x) * 1000) / 1000, dy = Math.round((it.rect.y - b.y) * 1000) / 1000;
-              if (isLine(x)) { x.x1 += dx; x.x2 += dx; x.y1 += dy; x.y2 += dy; Object.assign(x, Render.lineBox(x)); } else { x.x += dx; x.y += dy; }
-            }
-            afterChange(); return;
+          renderElementDom(x); return;
+        }
+        const q = orig.get(id), b = boxOf(q), dx = r.x - b.x, dy = r.y - b.y;
+        if (isLine(x)) { x.x1 = q.x1 + dx; x.x2 = q.x2 + dx; x.y1 = q.y1 + dy; x.y2 = q.y2 + dy; Object.assign(x, Render.lineBox(x)); } else { x.x = q.x + dx; x.y = q.y + dy; }
+        renderElementDom(x);
+      },
+      showGuides: (lines) => { drawSel(); drawGuides(lines || []); renderMarks(); },
+      commit: (list, why) => {
+        if (why === "nudge") {  // 화살표 - 누를 때마다 기록 하나(전과 같다)
+          snapshot();
+          for (const it of list) {
+            const x = elById(it.id); if (!x) continue;
+            const b = boxOf(x), dx = Math.round((it.rect.x - b.x) * 1000) / 1000, dy = Math.round((it.rect.y - b.y) * 1000) / 1000;
+            if (isLine(x)) { x.x1 += dx; x.x2 += dx; x.y1 += dy; x.y2 += dy; Object.assign(x, Render.lineBox(x)); } else { x.x += dx; x.y += dy; }
           }
-          HIST.push("drag", before); afterChange();  // 끌기 - 모델은 preview 가 이미 고쳤다
-        },
-      });
-    }
+          afterChange(); return;
+        }
+        HIST.push("drag", before); afterChange();  // 끌기 - 모델은 preview 가 이미 고쳤다
+      },
+    });
     // 회전 손잡이 - 규칙은 공용(NexaObjects.rotator - 페이지·시트와 같은 것). 여기는 슬라이드 고유: 끄는 동안 요소를 다시 그리고, 놓으면 끌기와 같은 길로 기록한다
     NexaObjects.rotator({
       find: (e) => (S.mode === "edit" && !S.editing && e.target.closest ? e.target.closest("#ov .hdrot") : null),
