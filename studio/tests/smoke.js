@@ -134,7 +134,7 @@ async function runScenario(file, bsend, handlers, at = {}) {
       // 편집기 화면(/studio/ - 슬라이드 · 페이지 · 시트)은 준비 표지(body[data-ready="1"] - 입력 리스너 · 첫 그리기 · 따라 읽기까지)를 더 기다린다(PG-117: 문서는 보이는데 리스너가 아직 없던 틈).
       // 문서가 없거나 인쇄(?print=1)로 일찍 끝나면 표지가 서지 않으므로 8초까지만 - 못 보면 NOREADY 한 줄(판정과 무관)
       let ed = false; try { ed = await evalJs(`location.pathname.startsWith("/studio/") && !/[?&]print=1/.test(location.search)`, 5000); } catch (e) { ed = false; }
-      if (ed) {
+      if (ed && !nav.noReady) {  // 쪽의 noReady: true = 표지를 기다리지 않음(PG-186 재현 - 보이자마자 입력)
         let ok = false;
         for (let i = 0; i < 80 && !ok; i++) { try { ok = await evalJs(`document.body && document.body.dataset.ready === "1"`, 5000); } catch (e) { ok = false; } if (!ok) await sleep(100); }
         if (!ok) console.log(`NOREADY 준비 표지 없음(8초) ${url}`);
@@ -151,7 +151,7 @@ async function runScenario(file, bsend, handlers, at = {}) {
       envFail.length = 0;
       { const sa = p.slowApi || sc.slowApi; slow.re = sa ? new RegExp(sa.pattern) : null; slow.ms = sa ? Number(sa.ms) || 0 : 0;
         if (sa && !slow.on) { await send("Fetch.enable", { patterns: [{ urlPattern: "*" }] }); slow.on = true; console.log(`SLOWAPI ${sa.pattern} +${slow.ms}ms`); } }
-      mark(`이동 ${p.url}`); const t0 = Date.now(); await nav(sc.base + p.url); mark("이동 끝"); await sleep(150); await settle(p.wait || 1500); mark("조용해짐");
+      mark(`이동 ${p.url}`); const t0 = Date.now(); nav.noReady = !!p.noReady; await nav(sc.base + p.url); mark("이동 끝"); await sleep(150); await settle(p.wait || 1500); mark("조용해짐");
       if (envFail.length) {  // 환경 오류 재시도(한 번) - 위 ENV_NET 설명
         console.log(`RETRY 환경 오류로 페이지 다시 열기(한 번): ${p.url} - ${JSON.stringify(envFail.slice(0, 4))} · 그때 콘솔 ${JSON.stringify(errors.slice(0, 4))}`);
         errors.length = 0; envFail.length = 0;

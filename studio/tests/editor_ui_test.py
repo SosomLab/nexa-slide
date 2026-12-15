@@ -188,6 +188,14 @@ def fixture():
         if k % 10 == 9:
             lb.append(ctb(f"T{k}", 14))
     decks["zcrlong"]["blocks"] = lb
+    decks["zcr21h"] = page_doc.new_page("zcr21h", "단 너비 표 zcr21h")  # 2:1 넓은 단 머리에서 넘침 - 통째(넘친 채)
+    decks["zcr21h"]["page"]["columns"] = {"count": 2, "gap": 10, "widths": [2, 1]}
+    decks["zcr21h"]["blocks"] = [ctb("tb", 70), P_("h9", "표 뒤")]
+    decks["zcr12c"] = page_doc.new_page("zcr12c", "단 너비 표 zcr12c")  # 1:2 좁은 단에서 첫 행(긴 칸)도 안 들어가 넓은 단으로 - 통째
+    decks["zcr12c"]["page"]["columns"] = {"count": 2, "gap": 10, "widths": [1, 2]}
+    tbig = ctb("tb", 6, False)
+    tbig["rows"][0]["cells"][0]["blocks"] = [P_("tbbig", " ".join(f"긴칸{k:03d}" for k in range(120)))]
+    decks["zcr12c"]["blocks"] = [*[P_(f"h{k}", f"앞 글 {k}") for k in range(12)], tbig, P_("h99", "표 뒤")]
     decks["zcrsmall"] = page_doc.new_page("zcrsmall", "안 넘치는 표")
     decks["zcrsmall"]["page"]["columns"] = {"count": 2, "gap": 10, "widths": [1, 2]}
     decks["zcrsmall"]["blocks"] = [P_("k0", "왼 단"), ctb("ta", 4, False), {"id": "k1", "type": "break", "kind": "column"}, ctb("tw", 4, False), P_("k2", "오른 단")]

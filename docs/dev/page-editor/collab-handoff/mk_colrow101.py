@@ -3,7 +3,7 @@
 import json
 from pathlib import Path
 
-OUT = Path(__file__).resolve().parents[4] / "studio" / "tests" / "scenarios" / "hold" / "colrow101_test.json"
+OUT = Path(__file__).resolve().parents[4] / "studio" / "tests" / "scenarios" / "colrow101_test.json"
 P = r"""const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const J=(o)=>JSON.stringify(o);
 await until(()=>window.NexaPageEditor&&window.NexaPageEditor.S&&q('#ed > [data-id]'),15000); const E=window.NexaPageEditor, S=E.S, PF=window.NexaPagePerf;
 const settle=async()=>{let n=-1,k=0; for(let i=0;i<60&&k<4;i++){await w(150); if(PF.runs===n)k++; else {k=0; n=PF.runs;}}};
@@ -52,14 +52,21 @@ const t2=JSON.parse(JSON.stringify(t)); t2.rows.splice(3,1); S.deck.blocks=S.dec
 RERUN = {"name": "  다시 돌려 changed 0 · 처음 passes ≤ 7 · 다시 돌린 passes 1~2(두 번 돌려 둘째도 0)",
          "js": P + r"""const p0=PF.passes; E.flow.rerun(); await settle(); const c1=PF.changed; E.flow.rerun(); await settle(); return (c1===0&&PF.changed===0&&p0<=7&&PF.passes<=2)||J({p0,c1,passes:PF.passes,changed:PF.changed});"""}
 WHOLE = r"""const t=tb(), rs=rows(); const ls=new Set(rs.map(r=>Math.round(r.getBoundingClientRect().left))); const cr=document.querySelectorAll('#ed tr.pg-colrow').length;"""
+# 규칙(개발 6d8bea0): 가장 좁은 단에서만 행 나눔 · 넓은 단 가운데서 넘치면 표째 다음 단(거기가 가장 좁고 넘치면 거기서 나눔) · 넓은 단 머리서 넘치면 통째(넘침)
+def AT(c, p, split, name):
+    """표 첫 행 = p쪽 c단 · 표 너비 = c단 너비 · split 이면 옮겨 그린 행이 있고 조각 왼쪽 = 놓인 단 x(±1) · 아니면 옮겨 그린 행 0 · 모든 조각 제 단 안"""
+    return {"name": name, "js": P + WHOLE + r"""const q0=rs[0].getBoundingClientRect(), tw=t.getBoundingClientRect().width, wc=W(t,""" + str(c) + r""")-(t._pgInd||0)*z;
+const lf=rs.filter(r=>r.classList.contains('pg-colrow')&&!r.classList.contains('pg-headrep')).map(r=>{const x=r.getBoundingClientRect().left; return Math.round(Math.abs(x-X(t,colOf(t,x))));}).filter(d=>d>1);
+const ok=colOf(t,q0.left)===""" + str(c) + r"""&&pageOf(q0)===""" + str(p) + r"""&&Math.abs(tw-wc)<=1&&""" + ("cr>0&&!lf.length" if split else "cr===0") + r"""&&""" + RIGHT_OK + r""";
+return ok||J({c0:colOf(t,q0.left),p0:pageOf(q0),tw,wc,cr,lf:lf.slice(0,4),xs:t._pgXs,ws:t._pgWs});"""}
+
+
 pg121 = [
-    {"name": "④ 1:2:1 가운데(넓은) 단 시작 - 뒤 단(셋째)이 시작 단보다 좁아 나누지 않음(통째) · 옮겨 그린 행 0 · 표 너비 = 가운데 단 너비",
-     "js": P + WHOLE + r"""const tw=t.getBoundingClientRect().width, w1=W(t,1)-(t._pgInd||0)*z; return (cr===0&&colOf(t,rs[0].getBoundingClientRect().left)===1&&Math.abs(tw-w1)<=1)||J({cr,first:colOf(t,rs[0].getBoundingClientRect().left),tw,w1,ls:[...ls].slice(0,5)});"""},
+    AT(2, 0, True, "④ 1:2:1 가운데(넓은) 단 가운데서 넘침 → 표째 셋째(가장 좁은) 단으로 · 거기서 행 나눔(다음 쪽 첫 단) · 표 너비 = 셋째 단 · 조각 왼쪽 = 놓인 단 x"),
     RERUN,
 ]
 pg21 = [
-    {"name": "⑦ 2:1 넓은 단 시작 - 뒤 단이 좁아 나누지 않음(통째 · 전 동작) · 옮겨 그린 행 0 · 표 너비 = 넓은 단 너비",
-     "js": P + WHOLE + r"""const tw=t.getBoundingClientRect().width, w0=W(t,0)-(t._pgInd||0)*z; return (cr===0&&Math.abs(tw-w0)<=1)||J({cr,tw,w0});"""},
+    AT(1, 0, True, "⑦ 2:1 넓은 단 가운데서 넘침 → 표째 둘째(가장 좁은) 단으로 · 거기서 행 나눔(다음 쪽 첫 단 - 넓어도 좁은 너비 그대로) · 표 너비 = 둘째 단"),
     RERUN,
 ]
 pg121a = [
@@ -75,18 +82,27 @@ pgsmall = [
 return (Math.abs(wa-ea)<=1&&Math.abs(wb-eb)<=1&&!document.querySelector('#ed tr.pg-colrow'))||J({wa,ea,wb,eb});"""},
 ]
 pg12b = [
-    {"name": "⑧ 1:2 둘째(넓은) 단 시작 · 쪽 넘김 - 다음 쪽 첫 단이 좁아 나누지 않음(통째로 다음 쪽) · 옮겨 그린 행 0 · 표 너비 = 둘째 단 너비 · 첫 행 = 1쪽 둘째 단 · 행이 2쪽 이상으로 이어짐",
-     "js": P + WHOLE + r"""const tw=t.getBoundingClientRect().width, w1=W(t,1)-(t._pgInd||0)*z, q0=rs[0].getBoundingClientRect(), pl=pageOf(rs[rs.length-1].getBoundingClientRect());
-return (cr===0&&Math.abs(tw-w1)<=1&&colOf(t,q0.left)===1&&pageOf(q0)===0&&pl>=1)||J({cr,tw,w1,c0:colOf(t,q0.left),p0:pageOf(q0),pl});"""},
+    AT(0, 1, True, "⑧ 1:2 둘째(넓은) 단 가운데서 넘침 → 표째 다음 쪽 첫(가장 좁은) 단으로 · 거기서 행 나눔 · 표 너비 = 첫 단"),
     RERUN,
 ]
-pgfn = [
-    {"name": "⑨ 각주 든 2:1 넓은 단 시작(통째 길로 되돌림) - 옮겨 그린 행 0 · 각주 3개가 모두 참조와 같은 쪽 각주 칸에 · 각주 칸이 그 쪽 본문(표 행 · 문단) 아래(겹침 없음)",
-     "js": P + WHOLE + r"""const bad=[]; const refs=[...document.querySelectorAll('#ed [data-fn]')];
+FN = r"""const bad=[]; const refs=[...document.querySelectorAll('#ed [data-fn]')];
 for(const r of refs){const p=pageOf(r.getBoundingClientRect()); const box=q('.pg-fnotes[data-page="'+(p+1)+'"]'); if(!box||![...box.querySelectorAll('.pg-fnote')].some(n=>n.textContent.includes(r.dataset.fn))) bad.push({fn:r.dataset.fn,p});}
 const body=[...rows(),el('h0'),el('h9')].map(e=>e.getBoundingClientRect()); const ov=[];
 for(const box of document.querySelectorAll('.pg-fnotes')){const k=+box.dataset.page-1, top=box.getBoundingClientRect().top; const mb=Math.max(...body.filter(b=>pageOf(b)===k).map(b=>b.bottom)); if(mb>top+1) ov.push({k,mb:Math.round(mb),top:Math.round(top)});}
-return (cr===0&&refs.length===3&&!bad.length&&!ov.length)||J({cr,refs:refs.length,bad,ov});"""},
+return (refs.length===3&&!bad.length&&!ov.length)||J({refs:refs.length,bad,ov});"""
+pgfn = [
+    AT(1, 0, True, "⑨ 각주 든 2:1 - zcr21 과 같은 자리(표째 둘째 단 · 행 나눔)"),
+    {"name": "  각주 3개가 모두 참조와 같은 쪽 각주 칸에 · 각주 칸이 그 쪽 본문(표 행 · 문단) 아래(겹침 없음)", "js": P + FN},
+    RERUN,
+]
+RERUN_INFO = dict(RERUN, name="  (info) 다시 돌려 passes · changed - 통째로 넘친 표 뒤 문단 push 가 pass 마다 1.6px 기어감(전부터 · PG-188)", dump=True,
+                  js=P + r"""const p0=PF.passes; E.flow.rerun(); await settle(); return J({p0,passes:PF.passes,changed:PF.changed});""")
+pg21h = [
+    AT(0, 0, False, "⑩ 2:1 넓은 단 머리에서 넘침 → 그 단에 통째(넘친 채 · 예전과 같음) · 옮겨 그린 행 0 · 표 너비 = 넓은 단"),
+    RERUN_INFO,
+]
+pg12c = [
+    AT(1, 0, False, "⑪ 1:2 좁은 단에서 첫 행(아주 긴 칸)도 안 들어가 넓은 단으로 → 통째 · 옮겨 그린 행 0 · 표 너비 = 넓은 단"),
     RERUN,
 ]
 pglong = [
@@ -103,6 +119,8 @@ doc = {"base": "http://127.0.0.1:5667", "timeout": 600, "pages": [
     {"url": "/studio/page.html?deck=zcr121a", "wait": 2500, "steps": pg121a},
     {"url": "/studio/page.html?deck=zcr12b", "wait": 2500, "steps": pg12b},
     {"url": "/studio/page.html?deck=zcrfn", "wait": 2500, "steps": pgfn},
+    {"url": "/studio/page.html?deck=zcr21h", "wait": 2500, "steps": pg21h},
+    {"url": "/studio/page.html?deck=zcr12c", "wait": 2500, "steps": pg12c},
     {"url": "/studio/page.html?deck=zcrsmall", "wait": 2500, "steps": pgsmall},
     {"url": "/studio/page.html?deck=zcrlong", "wait": 2500, "steps": pglong}]}
 OUT.write_text(json.dumps(doc, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")

@@ -285,5 +285,47 @@ const ubrief = (r) => r.breaks.map((b) => b.type === "colsplit" ? `${b.id}:colsp
   check("82 다단 구역 아래 1단 구역을 누르면 multi 아님(예전 길) · 다단 구역 높이의 틈은 단 규칙", q(305, 380, mix) === "5/0/in/1@305,380" && q(305, 50, mix) === "0/0/end/m@299,50", q(305, 380, mix) + " " + q(305, 50, mix));
   check("83 조각이 없으면 null", F.pickNear([], 10, 10, {}) === null, "not null");
 }
+// 너비가 다른 단의 표 행 나눔(PG-101 ② · uTable) - 표가 놓인 단이 가장 좁은 단일 때만 나눈다(표 너비 = 그 단 너비). 아니면 예전처럼 통째
+{
+  // rh(c) = 단 c 의 너비로 잰 행 높이. 행 N 개 · fnAt = 각주가 달린 행 → 높이
+  const utab = (id, top, N, ws, rh, extra) => {
+    const at = (c) => ({ rows: Array.from({ length: N }, (_, i) => ({ top: i * rh[c], bottom: (i + 1) * rh[c], ok: !(extra && extra.block && extra.block.includes(i)), fn: (extra && extra.fn && extra.fn[i]) || 0 })), h: N * rh[c], headH: (extra && extra.headH) || 0 });
+    const wc = (extra && extra.wc) || 0, xs = ws.map((_, i) => ws.slice(0, i).reduce((a, x) => a + x + 20, 0));
+    return { id, kind: "table", top, bottom: top + N * rh[wc], hs: ws.map((_, c) => N * rh[c]), ws, rowsAt: at, cols: ws.length, xs, fn: extra && extra.fn ? Object.values(extra.fn).reduce((a, x) => a + x, 0) : 0 };
+  };
+  const ublk = (id, top, h, ws) => ({ id, kind: "obj", top, bottom: top + h, hs: ws.map(() => h), cols: ws.length, xs: ws.map((_, i) => ws.slice(0, i).reduce((a, x) => a + x + 20, 0)) });
+  const same = (ws) => ws.map(() => 50);
+  { const ws = [200, 400], r = F.plan([utab("t", 0, 30, ws, same(ws))], H, G, null, CS);  // 1:2 첫(좁은) 단 시작 - 20행 뒤부터 둘째 단
+    check("84 너비가 다른 단 표 - 가장 좁은 단에서 시작하면 행부터 다음 단으로(ucol 1)", rbrief(r) === "t:colrow@20:1:-1000" && r.breaks[0].ucol === 1 && r.place.t === 0 && r.pages === 1, rbrief(r) + J(r.place)); }
+  { const ws = [400, 200], r = F.plan([utab("t", 0, 30, ws, same(ws))], H, G, null, CS);  // 2:1 넓은 단 머리에서 시작 - 줄이지 않는다(통째 · 예전과 같다)
+    check("85 넓은 단 머리에서 넘치는 표 - 나누지 않는다(통째 · 그 단에)", rbrief(r) === "" && r.place.t === 0, rbrief(r) + J(r.place)); }
+  { const ws = [400, 200], r = F.plan([ublk("a", 0, 300, ws), utab("t", 300, 30, ws, [25, 50])], H, G, null, CS);
+    // 2:1 넓은 단 가운데에서 넘친다(넓은 너비로 750 → 1050) - 표째 좁은 단으로(예전과 같다), 거기서도 넘치면(1500) 그 단부터 행 단위로 다음 쪽 첫 단에(표 너비 = 좁은 단)
+    check("86 넓은 단에서 넘쳐 좁은 단으로 간 표 - 거기서 행 단위로 다음 쪽 첫 단에(dcol -1 · ucol 0 · 쪽 넘김)", rbrief(r) === "t:push:-300 t:colrow@20:-1:200:p" && r.breaks[1].ucol === 0 && r.place.t === 1 && r.pages === 2, rbrief(r) + J(r.place) + " p" + r.pages); }
+  { const ws = [200, 400, 200], r = F.plan([ublk("a", 0, 1000, ws), utab("t", 1000, 30, ws, same(ws))], H, G, null, CS);  // 1:2:1 - 첫 단이 차서 가운데(넓은) 단으로 간 표
+    check("87 가운데(넓은) 단으로 넘어간 표 - 줄이지 않는다(통째 · colrow 없음)", rbrief(r) === "t:push:-1000" && r.place.t === 1, rbrief(r) + J(r.place)); }
+  { const ws = [200, 400, 200], r = F.plan([utab("t", 0, 50, ws, same(ws))], H, G, null, CS);  // 1:2:1 첫 단 시작 - 세 단에 걸쳐
+    check("88 1:2:1 첫 단 시작 - 둘째 · 셋째 단에 걸쳐 나눔(표 너비는 첫 단 그대로)", rbrief(r) === "t:colrow@20:1:-1000 t:colrow@40:2:-2000" && r.breaks.map((b) => b.ucol).join() === "1,2" && r.pages === 1, rbrief(r)); }
+  { const ws = [200, 400], r = F.plan([utab("t", 0, 30, ws, same(ws), { headH: 50 })], H, G, null, CS);  // 머리글 되풀이 - 조각 머리에 50
+    check("89 머리글 행 되풀이 - 다음 단 조각 머리에 자리(head 50)", r.breaks.length === 1 && r.breaks[0].head === 50 && r.breaks[0].row === 20, J(r.breaks)); }
+  { const ws = [200, 400], r = F.plan([utab("t", 0, 30, ws, same(ws), { block: [20] })], H, G, null, CS);  // 20행 앞에서는 못 나눈다(합친 칸) → 19행 앞에서
+    check("90 합친 칸이 걸친 행 앞에서는 나누지 않는다 - 한 행 앞에서", r.breaks.length === 1 && r.breaks[0].row === 19, J(r.breaks)); }
+  { const ws = [200, 400], t = utab("t", 0, 30, ws, same(ws)), b = ublk("z", 1500, 100, ws), r = F.plan([t, b], H, G, null, CS);  // 뒤 블록 - 둘째 단의 조각(10행 = 500) 바로 아래
+    check("91 나뉜 표 뒤의 블록은 마지막 조각 아래(둘째 단 500)에", rbrief(r) === "t:colrow@20:1:-1000 z:push:-1000" && r.place.z === 1, rbrief(r) + J(r.place)); }
+  { const ws = [200, 400], r = F.plan([utab("t", 0, 30, ws, same(ws), { fn: { 25: 120 } })], H, G, null, CS);  // 25행의 각주 120 - 둘째 단 조각이 놓인 쪽 아래에 자리
+    check("92 행의 각주 자리는 그 행이 놓인 쪽에", J(r.notes) === J({ 0: 120 }) && rbrief(r).startsWith("t:colrow@"), J(r.notes) + " " + rbrief(r)); }
+  { const ws = [200, 400], r = F.plan([utab("t", 0, 10, ws, same(ws))], H, G, null, CS);  // 안 넘친다 - 그대로
+    check("93 안 넘치는 표는 그대로", rbrief(r) === "" && r.place.t === 0, rbrief(r)); }
+  { const ws = [200, 400], t = utab("t", 0, 30, ws, same(ws)); delete t.rowsAt; const r = F.plan([t], H, G, null, CS);  // 행을 잴 수 없다(옛 꼴) - 통째
+    check("94 행을 잴 수 없는 표(rowsAt 없음)는 예전처럼 통째", rbrief(r) === "" && r.place.t === 0, rbrief(r)); }
+  { const ws = [200, 400], a = F.plan([utab("t", 0, 30, ws, same(ws))], H, G, null, CS), b = F.plan([utab("t", 0, 30, ws, same(ws))], H, G, null, CS);
+    check("95 같은 입력이면 같은 결과(되돌림 없이 미리 따져 본다)", J(a.breaks) === J(b.breaks) && J(a.place) === J(b.place), J(a.breaks)); }
+  { const ws = [200, 400], r = F.plan([ublk("a", 0, 950, ws), utab("t", 950, 15, ws, same(ws))], H, G, null, CS);
+    // 좁은 단 끝에 걸린 표 - 첫 행(50)은 들어간다(950+50 = 1000) → 1행 뒤에서 나눔. 표 너비는 첫 단 그대로
+    check("96 좁은 단 끝에 걸린 표 - 들어가는 행만 남기고 나눔", rbrief(r) === "t:colrow@1:1:-1000" && r.place.t === 0, rbrief(r)); }
+  { const ws = [200, 400], r = F.plan([ublk("a", 0, 980, ws), utab("t", 980, 30, ws, same(ws))], H, G, null, CS);
+    // 첫 행도 안 들어간다 → 표째 둘째(넓은) 단으로 - 줄이지 않고 통째(30행 1500 은 넘치지만 예전 동작 그대로)
+    check("97 첫 행도 안 들어가 넓은 단으로 넘어간 표 - 통째", rbrief(r) === "t:push:-980" && r.place.t === 1, rbrief(r) + J(r.place)); }
+}
 console.log(`RESULT ${fail ? "FAIL" : "PASS"} ${n - fail}/${n}`);
 process.exit(fail ? 1 : 0);
