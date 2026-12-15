@@ -285,7 +285,7 @@ function gaps5() {
     // PG-163 webPics - 웹 http(s) 그림: 브라우저가 받아 올리기 · 이 작업 공간 자산 = 경로 그대로 · 그림 아님 · 받기 실패 · 시간 넘김 = failed(주소 그대로 둘 것)
     {
       const ups2 = [], seen = [];
-      global.fetch = (u) => { seen.push(u); if (/cors/.test(u)) return Promise.reject(new Error("CORS")); if (/slow/.test(u)) return new Promise(() => {}); return Promise.resolve({ blob: async () => new Blob([Buffer.from("x")], { type: /page/.test(u) ? "text/html" : "image/png" }) }); };
+      global.fetch = (u) => { seen.push(u); if (/cors/.test(u)) return Promise.reject(new Error("CORS")); if (/slow/.test(u)) return new Promise(() => {}); return Promise.resolve({ ok: true, blob: async () => new Blob([Buffer.from("x")], { type: /page/.test(u) ? "text/html" : "image/png" }) }); };
       global.NexaImage = { upload: async (a2, f) => { ups2.push(f.name); return { ok: true, src: "assets/images/web-" + ups2.length + ".png", nw: 1, nh: 1 }; } };
       const W = await C.webPics({ api, here: "http://h:1/w/ws1-abc/", wait: 30, urls: ["https://e.com/a/pic.png?x=1", "https://e.com/a/pic.png?x=1", "http://h:1/w/ws1-abc/assets/images/own.png", "https://cors.e.com/b.png", "https://e.com/page.html", "https://slow.e.com/c.png", "data:image/png;base64,AAAA", "file:///C:/x.png"] });
       t("PG-163 webPics - 받은 것 = 올린 경로(같은 것 한 번 · 이름 = 주소 끝) · 이 작업 공간 = 경로 그대로 · CORS · 그림 아님 · 시간 넘김 = failed · data: · file: 은 보지 않음",
