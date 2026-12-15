@@ -2949,6 +2949,9 @@
     if (!S.id) { location.replace("index.html"); return; }
     $("#sizeSel").innerHTML = NexaFormat.options(NexaFormat.SIZES);  // 크기 목록 = 공용(페이지와 같다)
     { const ab = $("#alBtns"); if (ab) ab.outerHTML = NexaFormat.alignHtml(["left", "center", "right"], { cls: "ib", attr: (k) => `data-t="al" data-v="${k}"` }); }  // 정렬 단추 = 공용 그림(선택자 data-t="al" 은 그대로)
+    // 글자색 · 배경 단추 = 공용 c · hl(아래 NexaFormat.bind 가 배선) - 문서를 읽기 전에 넣는다(renderToolState 가 #colorBar · #fillBar 를 칠한다)
+    $('#tools [data-t="clearClr"]').insertAdjacentHTML("beforebegin", NexaFormat.html(["c", "hl"], { cls: "clr", attr: (k) => `data-t="${k === "c" ? "color" : "fill"}"`, title: (k) => (k === "c" ? "글자색" : "배경(채우기)"),
+      label: (k) => (k === "c" ? '<span>A</span><span class="bar" id="colorBar" style="background:#000"></span>' : '<span>▧</span><span class="bar" id="fillBar" style="background:#fff"></span>') }));
     fillFmtSel("");
     if (LS.get("sheetNoSide", "0") === "1" && !PREVIEW) document.body.classList.add("noside");
     // 옆 패널 폭(기억한 값)은 아래 NexaSide.resizer 가 넣는다
@@ -3057,7 +3060,17 @@
     // 서식 줄
     // 굵게 · 기울임 · 밑줄 · 취소선 - 공용 단추(nexa-format.js). 시트는 글 편집기가 아니라 고른 칸들의 서식을 켜고 끈다(취소선의 칸 속성 이름은 strike)
     $("#undoSep").insertAdjacentHTML("afterend", NexaFormat.html(["b", "i", "u", "s"], { cls: "ib", attr: (k) => `data-t="${k}"`, title: (k) => (k === "s" ? "취소선 (Ctrl+5)" : "") }));
-    NexaFormat.bind($("#tools"), () => ({ toggle: (k) => { if (S.edit) endEdit(true); toggleStyle(k === "s" ? "strike" : k); } }));
+    // 글자색 · 배경 - 공용 색 단추(c · hl - 페이지 · 슬라이드와 같은 배선). 시트 고유: 단추 안은 지금 칸 색 막대(#colorBar · #fillBar - 전과 같은 그림) · hl = 칸 배경(fill)
+    //   누르면 공용 색 고르기 창(지금 값 = 막대의 색) · 고른 값은 #RRGGBB 대문자로 고른 칸 전체에(applyStyle - 실행 취소 한 단계) · 없음 = 그 색만 지운다 · 키보드 click 도 같은 길
+    const barHex = (sel) => { const bar = $(sel), m = /rgb\((\d+), (\d+), (\d+)\)/.exec(bar ? getComputedStyle(bar).backgroundColor : ""); return m ? "#" + [m[1], m[2], m[3]].map((x) => (+x).toString(16).padStart(2, "0")).join("") : ""; };
+    NexaFormat.bind($("#tools"), () => ({
+      toggle: (k) => { if (S.edit) endEdit(true); toggleStyle(k === "s" ? "strike" : k); },
+      state: () => { if (S.edit) endEdit(true); return { marks: { c: barHex("#colorBar"), hl: barHex("#fillBar") } }; },  // 색 창을 열기 전 - 칸 편집을 넣고 지금 칸 색(막대)을 값으로
+      setMark: (k, v) => { if (S.edit) endEdit(true); applyStyle({ [k === "c" ? "color" : "fill"]: v ? String(v).toUpperCase() : undefined }); },
+    }), {
+      pick: (k, anchor, apply, now) => NexaColor.open(anchor, { value: now || "", noneLabel: k === "c" ? "색 없음(기본 글자색)" : "배경 없음", onPick: apply }),
+      after: (k) => { if (k === "c" || k === "hl") focusGrid(); },  // 색을 고른 뒤 격자로 초점(전과 같다) - 굵게 등은 전처럼 그대로
+    });
     $("#tools").addEventListener("mousedown", (e) => { if (e.target.closest("button")) e.preventDefault(); });
     $("#tools").addEventListener("click", (e) => {
       const b = e.target.closest("button[data-t]"); if (!b) return;
@@ -3067,12 +3080,6 @@
       if (t === "al") { const cur = cellObj(sheet(), key(S.cur.r, S.cur.c)).align; applyStyle({ align: cur === b.dataset.v ? undefined : b.dataset.v }); }
       else if (t === "wrap") toggleStyle("wrap");
       else if (t === "clearClr") applyStyle({ color: undefined, fill: undefined });
-      else if (t === "color" || t === "fill") {  // 공용 색 고르기 창 - 값은 #RRGGBB(대문자 - 전과 같은 꼴). 없음 = 그 색만 지운다
-        const bar = $(t === "color" ? "#colorBar" : "#fillBar"), m = /rgb\((\d+), (\d+), (\d+)\)/.exec(bar ? getComputedStyle(bar).backgroundColor : "");
-        const now = m ? "#" + [m[1], m[2], m[3]].map((x) => (+x).toString(16).padStart(2, "0")).join("") : "";
-        NexaColor.open(b, { value: now, noneLabel: t === "color" ? "색 없음(기본 글자색)" : "배경 없음", onPick: (v) => { applyStyle({ [t]: v ? String(v).toUpperCase() : undefined }); focusGrid(); } });
-        return;
-      }
       else if (t === "merge") toggleMerge();
       else if (t === "rowcol") { rowColMenu(b); return; }
       else if (t === "freeze") toggleFreeze();

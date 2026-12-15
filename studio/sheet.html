@@ -312,8 +312,7 @@
   <select id="fontSel" title="글꼴 - 문서 기본 · 제목/고정폭(글꼴 세트의 역할) · 글꼴 이름"></select>
   <select id="sizeSel" title="글자 크기(pt)"></select>
   <span class="vsep"></span>
-  <button type="button" class="clr" data-t="color" title="글자색"><span>A</span><span class="bar" id="colorBar" style="background:#000"></span></button>
-  <button type="button" class="clr" data-t="fill" title="배경(채우기)"><span>▧</span><span class="bar" id="fillBar" style="background:#fff"></span></button>
+  <!-- 글자색 · 배경 = 공용 글자 서식 단추 c · hl(nexa-format.js · data-t color/fill 은 그대로). sheet.js init 가 '색 지우기' 바로 앞에 넣는다 -->
   <button class="ib" data-t="clearClr" title="글자색·배경 지우기">⌫색</button>
   <span class="vsep"></span>
   <span id="alBtns" style="display:contents"></span><!-- 정렬 단추 - 공용 NexaFormat.alignHtml -->
