@@ -526,6 +526,15 @@ function part2() {
   a.select(["e09"]); const x1 = A.fire("cut", ev("cut"));
   t("잘라내기 - 지우고 글을 올림", x1._m["text/plain"] === "글 e09" && logA.some((x) => x[0] === "remove"), x1._m);
   t("메뉴 - hasClip · paste()", a.hasClip() && Array.isArray(a.paste()));
+  { // PG-178 메뉴가 시스템 클립보드를 직접 읽은 얇은 객체(pasteFrom) - 개체 복사면 Ctrl+V 와 같은 pasteRec · 아니면 null(화면 붙여넣기로)
+    const c9 = A.fire("copy", ev("copy")), r9 = NexaClip.get(), nB = logB.length;
+    const g1 = b.pasteFrom({ getData: (k) => c9._m[k] || "" });
+    t("PG-178 pasteFrom - 표식 있는 HTML = 다른 화면 개체로(pasteForeign)", Array.isArray(g1) && logB.length === nB + 1 && logB[logB.length - 1][0] === "foreign", logB.slice(nB));
+    const g2 = b.pasteFrom({ getData: (k) => (k === "text/html" ? "<p>다듬어진 HTML(표식 빠짐)</p>" : k === "text/plain" ? r9.plain : "") });
+    t("PG-178 pasteFrom - 표식이 빠진 HTML 이라도 글이 같으면 개체(loose)", Array.isArray(g2) && logB[logB.length - 1][0] === "foreign", logB.slice(nB));
+    t("PG-178 pasteFrom - 밖에서 복사한 것 = null", b.pasteFrom({ getData: (k) => (k === "text/plain" ? "그냥 글" : k === "text/html" ? "<p>그냥 글</p>" : "") }) === null);
+    t("PG-178 pasteFrom - 빈 것 = null", b.pasteFrom({ getData: () => "" }) === null && b.pasteFrom(null) === null);
+  }
   // 개체 안의 일부만 복사(슬라이드 표의 고른 칸 - o.part) · 그 일부를 받는 붙여넣기(o.pastePart)
   {
     const D = fakeDoc(), logD = []; let partOn = true, take = false, blocked = false;

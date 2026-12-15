@@ -2643,6 +2643,75 @@
     return true;
   }
   function pickImages() { const inp = document.createElement("input"); inp.type = "file"; inp.accept = "image/*"; inp.multiple = true; inp.onchange = () => insertImages(inp.files); inp.click(); }
+  /** 붙여넣기 본체 - Ctrl+V(paste 이벤트의 clipboardData)와 오른쪽 클릭 '붙여넣기'(menuPaste - navigator.clipboard.read() 로 만든 얇은 객체)가 같이 탄다(PG-178).
+   *  dt = { getData(형식) → 글, files: [File] } - 그림 · Excel 표 · Word 글 + 그림 · PowerPoint 도형 · 이 화면 복사(S.clip) 판정이 모두 여기. 글로 붙여넣기(Ctrl+Shift+V)는 부르는 쪽이 먼저 가른다 */
+  function pasteData(dt) {
+    const t = dt.getData("text/plain"), imgs = [...(dt.files || [])].filter((f) => /^image\//.test(f.type));
+    if (imgs.length && !t) {  // 그림만 있으면 지금 칸에 그림(엑셀과 같다) - PowerPoint 도형(서버 PC 클립보드의 고유 형식)이면 떠 있는 도형으로
+      const png = imgs.find((f) => f.type === "image/png");
+      if (png && window.NexaClip && NexaClip.pptPaste && NexaClip.pptPaste({ base: BASE, deck: S.id, png, plain: "", done: pastePpt, fallback: () => insertImages(imgs) })) return;
+      insertImages(imgs); return;
+    }
+    const mine = S.clip && t && t.replace(/\r\n?/g, "\n").replace(/\n$/, "") === S.clip.tsv.replace(/\r\n?/g, "\n");  // 이 화면에서 복사한 것 - 수식·서식 그대로(pasteText)
+    const html = !mine && dt.getData("text/html"), grid = html ? parseHtmlTable(html) : null;
+    if (grid && grid.length && grid[0].length) {  // 엑셀·웹 표 - 값 + 서식
+      if (grid.excel && (/content=["']?Excel\.Sheet/i.test(html) || /data-nexa-clip=/.test(html)) && window.NexaClip && NexaClip.xlFormulas) {  // 엑셀 - 수식은 서버가 이 PC 클립보드(XML Spreadsheet)에서(서버 PC 에서만 · 안 되면 값만)
+        const at = { r: S.sel.r1, c: S.sel.c1 };
+        NexaClip.xlFormulas({ base: BASE, deck: S.id, plain: t }).then((fx) => pasteHtml(grid, fx, at), () => pasteHtml(grid, null, at));
+        return;
+      }
+      // Word · 웹의 표 + 표 밖 문단(PG-179 - 전에는 첫 표만 들어가고 문단은 알림 없이 사라졌다) - 슬라이드 F2 와 같은 공용 조각(NexaClip.htmlParts)으로 위에서 아래로.
+      // Excel(엑셀 꼴 표) · 이 앱 복사(data-nexa-clip)는 타지 않는다 · 표 하나뿐이고 앞뒤 글이 없으면 전과 같은 pasteHtml
+      const own = grid.excel || /content=["']?Excel\.Sheet/i.test(html) || /data-nexa-clip=/.test(html);
+      const hp = !own && window.NexaClip && NexaClip.htmlParts && NexaClip.sheetParts ? NexaClip.htmlParts(html) : null;
+      if (hp && hp.parts.length > 1 && hp.parts.some((p) => p.kind === "table")) { pasteHtmlParts(hp.parts); wordPics(t); return; }
+      pasteHtml(grid); return;
+    }
+    // 글 있는 PowerPoint 도형(그림 + 글) - 슬라이드와 같은 공용 판정(NexaClip.pptAsk)이면 먼저 도형 길로 · 아니면(안 되면) 글로(F3 - 전에는 그림 + 글이면 늘 칸 글)
+    const png = imgs.find((f) => f.type === "image/png") || null;
+    if (!mine && t && window.NexaClip && NexaClip.pptAsk && NexaClip.pptAsk({ html: dt.getData("text/html"), plain: t, png })
+      && NexaClip.pptPaste({ base: BASE, deck: S.id, png, plain: t, html: dt.getData("text/html"), done: pastePpt, fallback: () => pasteText(t) })) return;
+    // Word 의 글 + 그림 - 글은 칸에 · 그림(HTML 의 file:// 임시 파일 · 브라우저가 읽어 넣은 data:)은 이 작업 공간에 두면 지금 칸에 떠 있는 그림으로(F18 - 공용 NexaClip.pastePics · clipPics · 페이지 · 슬라이드와 같은 기준)
+    // 그림이 있으면 글은 HTML 문단에서(PG-179 와 같은 한 행 한 칸) - 서식 없는 글(text/plain)은 본문 안 그림 자리를 빈칸으로 적어 칸 글 앞에 샌다(' 그림 자리')
+    const pics = picSrcs(t);
+    const tp = pics.length && NexaClip.htmlParts ? (NexaClip.htmlParts(dt.getData("text/html"), { pics: true, files: Object.fromEntries(pics.map((x) => [x, x])) }) || { parts: [] }).parts.filter((p) => p.kind !== "image") : [];
+    if (tp.length) pasteHtmlParts(tp); else if (t) pasteText(t);
+    if (!mine) wordPics(t);
+    function picSrcs(t2) { return !mine && t2 && t2.trim().length >= 4 && window.NexaClip && NexaClip.pastePics && NexaClip.clipPics ? NexaClip.pastePics(dt.getData("text/html")) : []; }
+    function wordPics(t2) {  // PG-179 의 표 + 문단 길도 같은 그림 처리
+      const fsrc = picSrcs(t2);
+      if (fsrc.length) NexaClip.clipPics({ api, deck: S.id, plain: t2, urls: fsrc }).then((map) => {
+        const srcs = fsrc.map((u) => map[u]).filter(Boolean), lost = fsrc.length - srcs.length;
+        if (srcs.length) insertImageSrcs(srcs);
+        if (lost) toast(`그림 ${lost}개는 가져오지 못했습니다(다른 기기의 클립보드 · 지원하지 않는 형식) - 그림만 따로 복사해 붙이세요`, 5000);
+      }, () => {});
+    }
+  }
+  /** 오른쪽 클릭 '붙여넣기'(PG-178) - 시스템 클립보드를 navigator.clipboard.read() 로 읽어(text/html · text/plain · image/*) Ctrl+V 와 같은 pasteData 로.
+   *  HTML 은 다듬지 않은 원문을 청한다(unsanitized - 크롬 122+ · 모르는 브라우저는 그 인자를 무시하고 다듬은 HTML 을 준다 → 표식 · x:fmla · <style> 이 빠질 수 있다 = Ctrl+V 와의 차이).
+   *  화면 사이 개체(공용 모형 - HTML 표식 data-nexa-clip + 보관한 복사)는 Ctrl+V 처럼 공용 개체 붙여넣기(DRW.pasteFrom)가 먼저 받는다.
+   *  read() 가 없거나 거절되면 전처럼 readText → 글로 · 그것도 막히면 Ctrl+V 를 쓰라고 알린다 */
+  async function menuPaste() {
+    const nc = navigator.clipboard; let dt = null;
+    if (nc && nc.read) {
+      try {
+        let items; try { items = await nc.read({ unsanitized: ["text/html"] }); } catch (er) { if (er && er.name === "NotAllowedError") throw er; items = await nc.read(); }  // 인자를 못 받는 브라우저(TypeError 등)는 인자 없이 한 번 더
+        const got = { "text/html": "", "text/plain": "" }, files = [];
+        for (const it of items || []) for (const ty of it.types || []) {
+          if ((ty === "text/html" || ty === "text/plain") && !got[ty]) got[ty] = await (await it.getType(ty)).text();
+          else if (/^image\//.test(ty) && !files.length) { const b = await it.getType(ty); files.push(new File([b], `clip.${(ty.split("/")[1] || "png").replace(/[^a-z0-9]/gi, "") || "png"}`, { type: ty })); }
+        }
+        dt = { getData: (k) => got[k] || "", files };
+      } catch (er) { dt = null; }
+    }
+    if (dt) {
+      if (S.edit) endEdit(true);
+      if (DRW && DRW.pasteFrom && DRW.pasteFrom(dt)) return;  // 다른 화면 · 이 화면에서 복사한 개체(그림 · 도형) - Ctrl+V 와 같은 길
+      if (dt.getData("text/plain") || dt.files.length) pasteData(dt);
+      return;
+    }
+    try { pasteText(await navigator.clipboard.readText()); } catch (er) { toast("Ctrl+V 로 붙여넣으세요(브라우저가 클립보드 읽기를 막았습니다)", 4000); }
+  }
   function gridMenu(e) {
     const im = e.target.closest("#draws .drw");
     if (im && window.NexaSheetSide) { e.preventDefault(); NexaSheetSide.drawMenu(e); return; }  // 그림 - 슬라이드 요소 메뉴처럼(sheetside.js)
@@ -2653,7 +2722,7 @@
       { h: `${sheet().name}!${rangeName(g)}` },
       { label: "잘라내기", key: "Ctrl+X", act: () => { document.execCommand("cut") || copyRange(true); } },
       { label: "복사", key: "Ctrl+C", act: () => { document.execCommand("copy") || copyRange(); } },
-      { label: "붙여넣기", key: "Ctrl+V", act: async () => { try { pasteText(await navigator.clipboard.readText()); } catch (er) { toast("Ctrl+V 로 붙여넣으세요(브라우저가 클립보드 읽기를 막았습니다)", 4000); } } },
+      { label: "붙여넣기", key: "Ctrl+V", act: menuPaste },  // Ctrl+V 와 같은 길(PG-178 - 전에는 readText 로 글만)
       { label: "내용 지우기", key: "Delete", act: () => clearRange(g) },
       { label: "셀 서식…", key: "Ctrl+1", act: formatDialog },
       { label: "서식 지우기", act: () => mutate(() => { const sh = sheet(); eachCell(g, (r, c, k) => { const o = cellObj(sh, k); putCell(sh, k, { v: o.v, f: o.f }); }); }) },
@@ -2754,48 +2823,9 @@
     document.addEventListener("copy", copyCells(false)); document.addEventListener("cut", copyCells(true));
     document.addEventListener("paste", (e) => {
       if (document.activeElement !== ed || S.edit) return; e.preventDefault();
-      const t = e.clipboardData.getData("text/plain"), imgs = [...(e.clipboardData.files || [])].filter((f) => /^image\//.test(f.type));
       // 글로 붙여넣기(Ctrl+Shift+V 뒤에 온 paste - 보통은 sheetx 의 값만 붙여넣기가 키에서 받지만, 이벤트로 온 경우도 같은 결과여야 한다): 표 서식 · 그림 없이 글(값)만
-      if (window.NexaClip && NexaClip.asText(true)) { if (t) { const keep = S.clip; S.clip = null; pasteText(t); if (keep && !keep.cut) S.clip = { ...keep, show: false }; } return; }
-      if (imgs.length && !t) {  // 그림만 있으면 지금 칸에 그림(엑셀과 같다) - PowerPoint 도형(서버 PC 클립보드의 고유 형식)이면 떠 있는 도형으로
-        const png = imgs.find((f) => f.type === "image/png");
-        if (png && window.NexaClip && NexaClip.pptPaste && NexaClip.pptPaste({ base: BASE, deck: S.id, png, plain: "", done: pastePpt, fallback: () => insertImages(imgs) })) return;
-        insertImages(imgs); return;
-      }
-      const mine = S.clip && t && t.replace(/\r\n?/g, "\n").replace(/\n$/, "") === S.clip.tsv.replace(/\r\n?/g, "\n");  // 이 화면에서 복사한 것 - 수식·서식 그대로(pasteText)
-      const html = !mine && e.clipboardData.getData("text/html"), grid = html ? parseHtmlTable(html) : null;
-      if (grid && grid.length && grid[0].length) {  // 엑셀·웹 표 - 값 + 서식
-        if (grid.excel && (/content=["']?Excel\.Sheet/i.test(html) || /data-nexa-clip=/.test(html)) && window.NexaClip && NexaClip.xlFormulas) {  // 엑셀 - 수식은 서버가 이 PC 클립보드(XML Spreadsheet)에서(서버 PC 에서만 · 안 되면 값만)
-          const at = { r: S.sel.r1, c: S.sel.c1 };
-          NexaClip.xlFormulas({ base: BASE, deck: S.id, plain: t }).then((fx) => pasteHtml(grid, fx, at), () => pasteHtml(grid, null, at));
-          return;
-        }
-        // Word · 웹의 표 + 표 밖 문단(PG-179 - 전에는 첫 표만 들어가고 문단은 알림 없이 사라졌다) - 슬라이드 F2 와 같은 공용 조각(NexaClip.htmlParts)으로 위에서 아래로.
-        // Excel(엑셀 꼴 표) · 이 앱 복사(data-nexa-clip)는 타지 않는다 · 표 하나뿐이고 앞뒤 글이 없으면 전과 같은 pasteHtml
-        const own = grid.excel || /content=["']?Excel\.Sheet/i.test(html) || /data-nexa-clip=/.test(html);
-        const hp = !own && window.NexaClip && NexaClip.htmlParts && NexaClip.sheetParts ? NexaClip.htmlParts(html) : null;
-        if (hp && hp.parts.length > 1 && hp.parts.some((p) => p.kind === "table")) { pasteHtmlParts(hp.parts); wordPics(t); return; }
-        pasteHtml(grid); return;
-      }
-      // 글 있는 PowerPoint 도형(그림 + 글) - 슬라이드와 같은 공용 판정(NexaClip.pptAsk)이면 먼저 도형 길로 · 아니면(안 되면) 글로(F3 - 전에는 그림 + 글이면 늘 칸 글)
-      const png = imgs.find((f) => f.type === "image/png") || null;
-      if (!mine && t && window.NexaClip && NexaClip.pptAsk && NexaClip.pptAsk({ html: e.clipboardData.getData("text/html"), plain: t, png })
-        && NexaClip.pptPaste({ base: BASE, deck: S.id, png, plain: t, html: e.clipboardData.getData("text/html"), done: pastePpt, fallback: () => pasteText(t) })) return;
-      // Word 의 글 + 그림 - 글은 칸에 · 그림(HTML 의 file:// 임시 파일 · 브라우저가 읽어 넣은 data:)은 이 작업 공간에 두면 지금 칸에 떠 있는 그림으로(F18 - 공용 NexaClip.pastePics · clipPics · 페이지 · 슬라이드와 같은 기준)
-      // 그림이 있으면 글은 HTML 문단에서(PG-179 와 같은 한 행 한 칸) - 서식 없는 글(text/plain)은 본문 안 그림 자리를 빈칸으로 적어 칸 글 앞에 샌다(' 그림 자리')
-      const pics = picSrcs(t);
-      const tp = pics.length && NexaClip.htmlParts ? (NexaClip.htmlParts(e.clipboardData.getData("text/html"), { pics: true, files: Object.fromEntries(pics.map((x) => [x, x])) }) || { parts: [] }).parts.filter((p) => p.kind !== "image") : [];
-      if (tp.length) pasteHtmlParts(tp); else if (t) pasteText(t);
-      if (!mine) wordPics(t);
-      function picSrcs(t2) { return !mine && t2 && t2.trim().length >= 4 && window.NexaClip && NexaClip.pastePics && NexaClip.clipPics ? NexaClip.pastePics(e.clipboardData.getData("text/html")) : []; }
-      function wordPics(t2) {  // PG-179 의 표 + 문단 길도 같은 그림 처리
-        const fsrc = picSrcs(t2);
-        if (fsrc.length) NexaClip.clipPics({ api, deck: S.id, plain: t2, urls: fsrc }).then((map) => {
-          const srcs = fsrc.map((u) => map[u]).filter(Boolean), lost = fsrc.length - srcs.length;
-          if (srcs.length) insertImageSrcs(srcs);
-          if (lost) toast(`그림 ${lost}개는 가져오지 못했습니다(다른 기기의 클립보드 · 지원하지 않는 형식) - 그림만 따로 복사해 붙이세요`, 5000);
-        }, () => {});
-      }
+      if (window.NexaClip && NexaClip.asText(true)) { const t = e.clipboardData.getData("text/plain"); if (t) { const keep = S.clip; S.clip = null; pasteText(t); if (keep && !keep.cut) S.clip = { ...keep, show: false }; } return; }
+      pasteData(e.clipboardData);  // 오른쪽 클릭 '붙여넣기'(menuPaste)와 같은 함수(PG-178)
     });
     W.addEventListener("dragover", (e) => { if ([...(e.dataTransfer.items || [])].some((i) => i.kind === "file")) e.preventDefault(); });
     W.addEventListener("drop", (e) => { const fs2 = [...(e.dataTransfer.files || [])]; if (!fs2.some((f) => /^image\//.test(f.type))) return; e.preventDefault(); const td = document.elementFromPoint(e.clientX, e.clientY); const c = td && td.closest("td[data-r]"); if (c) selectCell(+c.dataset.r, +c.dataset.c); insertImages(fs2); });
