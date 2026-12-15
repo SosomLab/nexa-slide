@@ -205,12 +205,12 @@
 | F15 | P3 | (g)(e) | **같은 HTML 표를 읽는 길이 넷**(페이지 칸 parseHtmlGrid · 페이지 본문 NexaRich · 슬라이드 NexaClip.htmlTable · 시트 parseHtmlTable) + 시트 복사 copyHtml 단독 - DR-P49('Excel HTML ↔ 시트 셀 서식은 nexa-clip 에서')와 어긋남 | 서식 규칙이 따로 놀 위험 | sheet.js 1923 · 1863 · page.js 1240 | L |
 | F16 | P3 | (a) | 칸 선(칸마다 색 · 굵기)이 양방향에서 '가장 많은 색 하나'로 | - | htmlTable 355 · 367 · elPortable cells | M |
 | F17 | P3 ✅ 0.25.221 · 209c9f8 · DP-P106 · clip221_ui | (e) | 슬라이드 Ctrl+Alt+V 에 PowerPoint 도형 **'개체로'** 항목 없음(그림 · 글만) | Ctrl+V 와 비대칭 | nexa-clip special 422 | S |
-| F18 | P3 ✅ 0.25.221 · 91f38a9 · 6bc0cd3 · DP-P107 · clip221_ui | (d)(g) | Word **/api/clip-file**(file:// 그림) 길이 페이지에만 · 시트 · 슬라이드는 글+그림이면 그림 또는 글 한쪽만 | - | studio.js 2837 · sheet.js 2667 | S~M |
+| F18 | P3 ✅ 0.25.221 · 91f38a9 · 6bc0cd3 · 4aca146(실물 data: 그림) · DP-P107 · DP-P113 · clip221_ui | (d)(g) | Word **/api/clip-file**(file:// 그림) 길이 페이지에만 · 시트 · 슬라이드는 글+그림이면 그림 또는 글 한쪽만 | - | studio.js 2837 · sheet.js 2667 | S~M |
 | F19 | P3 | (d) | 웹 HTML 의 http 그림을 작업 공간에 안 올리고 외부 주소 그대로(png · jpg · gif 규칙 우회 · 오프라인 깨짐) | - | page.js richPaste 1337 | S |
 | F20 | P3 ✅ 0.25.221 · 7107c77 · DP-P108 · clip221_ui | (a) | 페이지에서 개체만 고르고 캐럿이 없을 때 밖의 글 · HTML 붙이기 = 아무 일 없음(추측) | - | page.js 1367 | S |
 | F21 | P3 | (a) | 시트 골라 붙여넣기에 서식만 · 행/열 바꿈 · 수식만 · 빈칸 건너뛰기 없음 | Excel 사용자 기대 | sheet.js pasteAs 1112 | M |
-| F22 | P3 | (a) | 슬라이드 개체에 표가 여러 개면 시트에서 같은 칸에 덮어씀(추측) · 표마다 실행 취소 기록 따로(추측) | - | sheet.js 1029 | S |
-| F23 | P3 | (e) | 슬라이드 차트 → 페이지 · 시트는 빠짐(그림으로도 안 붙음) · PowerPoint 차트는 그림으로 붙음 · 슬라이드 차트 → Excel · Word = PNG 만(데이터 없음 · 알림 없음) | 길마다 다름 | elPortable 2525 other | S~M |
+| F22 | P3 ✅ 0.25.222 · 7b2722f · 39a591d · DP-P111 · clip222_ui | (a) | 슬라이드 개체에 표가 여러 개면 시트에서 같은 칸에 덮어씀(추측) · 표마다 실행 취소 기록 따로(추측) | - | sheet.js 1029 | S |
+| F23 | P3 일부 ✅ 0.25.222(슬라이드 차트 → 페이지 · 시트 = 그림) · 2092c56 · DP-P112 · clip222_ui | (e) | 슬라이드 차트 → 페이지 · 시트는 빠짐(그림으로도 안 붙음) · PowerPoint 차트는 그림으로 붙음 · 슬라이드 차트 → Excel · Word = PNG 만(데이터 없음 · 알림 없음) | 길마다 다름 | elPortable 2525 other | S~M |
 | F24 | P3 ✅ 시험 추가 · office_live P4b 실물 8/0(2026-12-15 08:32 · 84cdf17) | (c) | OL P4(슬라이드 → PowerPoint)가 회전 · 선/화살표 · 그림 · 아이콘 · 도형 25종 · 글 run 서식을 안 봄 | 실물 덮임 빈틈 | office_live case_ppt P4 | S |
 | F25 | P3 ✅ 0.25.221 · 0f0b29b · DP-P109 · clip221_ui | (d) | 큰 범위 복사(3000칸 = 그림 · PowerPoint 표 / 5만 칸 = Excel XML)에서 형식이 조용히 빠짐 | - | sheet.js rangeItem 1844 · rangeXls 1890 | S |
 | F27 | P3 | (e) | 칸 안 여러 문단의 TSV 가 길마다 다름(본문 범위 = 빈칸 · 칸 범위 = 줄바꿈) · 12시간 안 같은 글이면 메모장 글도 개체로 붙음(세 화면 공통) | - | nexa-rich toPlain 544 · page.js cellText 1173 · nexa-clip match 43 | S |
