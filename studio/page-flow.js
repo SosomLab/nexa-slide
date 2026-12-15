@@ -207,6 +207,44 @@
       return true;
     }
 
+    // 너비가 다른 단의 표를 단 경계에서 행 단위로 나눈다(PG-101 ②) - 표는 DOM 하나라 조각마다 다른 너비로 그릴 수 없다.
+    //   그래서 **표가 놓인 단이 가장 좁은 단일 때만** 나눈다(표 너비 = 그 단 너비 · 뒤에 올 단은 모두 그 이상이라 어느 조각도 제 단을 넘지 않는다 - 넓은 단에서는 왼쪽에 붙는다).
+    //   가장 좁은 단이 아닌 데서 넘치면 예전처럼 표째 다음 단으로 한 번 옮기고(거기가 가장 좁은 단이고 그래도 넘치면 거기서부터 행 단위로), 아니면 통째로 둔다.
+    //   it.ws = 단 너비(px) · it.rowsAt(c) → 단 c 의 너비로 잰 {rows: [{top, bottom, ok, fn}](표 위 끝 기준), h: 표 높이, headH}. 미리 따져 보고 들어가므로 되돌릴 일이 없다
+    function uTable(it) {
+      const ws = it.ws, minW = Math.min.apply(null, ws), narrow = (c) => ws[c] <= minW + 0.01;
+      const hAt = (c) => (typeof it.hs === "function" ? it.hs(c) : it.hs[c]), hm = it.bottom - it.top, fn = it.fn || 0;
+      const first = it.rowsAt(col); if (!first || first.rows.length < 2) return false;
+      const whole = () => { take(fn); place[it.id] = col; shift += hAt(col) - hm; return true; };
+      if (!narrow(col)) {
+        if (it.top + shift > slotTop() + EPS) moveSlot(it);
+        if (!narrow(col) || it.top + hAt(col) + shift <= room(fn) + EPS) return whole();
+      }
+      let head = col, s = it.rowsAt(head), R = s.rows, from = 0, base = 0; const m = R.length, st = it.top;
+      for (let guard = 0; guard < 5000; guard++) {
+        let k = from; while (k < m && st + R[k].bottom + shift <= room(R[k].fn || 0) + EPS) { take(R[k].fn || 0); k++; }
+        if (k >= m) break;
+        while (k > from && !R[k].ok) { k--; untake(R[k].fn || 0); }
+        if (k === from) {
+          if (from === 0 && st + shift > slotTop() + EPS) {  // 첫 행(묶음)도 안 들어간다 - 표째 다음 단으로. 거기가 더 넓은 단이면 줄이지 않고 통째로 둔다
+            moveSlot(it); if (!narrow(col)) return whole();
+            head = col; s = it.rowsAt(head); R = s.rows; continue;
+          }
+          do { take(R[k].fn || 0); k++; } while (k < m && !R[k].ok);
+          if (k >= m) break;
+        }
+        mark(st + R[k - 1].bottom + shift);
+        let paged = false; if (col < n - 1) col++; else { page++; col = 0; paged = true; }
+        const dy = slotTop() - (st + R[k].top + shift), hh = s.headH > 0 && s.headH < H / 2 ? s.headH : 0;
+        shift += dy + hh; base += dy; carry += dy;
+        out.push({ id: it.id, type: "colrow", row: k, dcol: col - head, ucol: col, dy: base, head: hh, page: paged });
+        from = k;
+      }
+      place[it.id] = head;
+      shift += s.h - hm;  // 잰 너비와 놓인 단의 너비가 다를 때의 높이 차 - 놓인 단의 너비로 다시 재면 0
+      return true;
+    }
+
     const CS = !!(opt && opt.colSplit);
     for (const it of items) {
       const cn = it.cols > 1 ? it.cols : 1;
@@ -231,6 +269,7 @@
         const hAt = (c) => (typeof it.hs === "function" ? it.hs(c) : it.hs[c]), hm = it.bottom - it.top;
         let h = hAt(col); const over = it.top + h + shift > room(fn) + EPS;
         if (over && CS && it.kind === "p" && it.seg && uPara(it)) { /* 단 경계에서 나눴다(조각마다 제 단의 너비로) */ }
+        else if (over && CS && it.kind === "table" && it.rowsAt && it.ws && uTable(it)) { /* 행 사이에서 나눴거나 통째로 놓았다(가장 좁은 단에서만 나눈다) */ }
         else { if (over && it.top + shift > slotTop() + EPS) { moveSlot(it); h = hAt(col); } take(fn); place[it.id] = col; shift += h - hm; }
       } else if (n > 1) {
         const over = it.bottom + shift > room(fn) + EPS;
@@ -329,8 +368,10 @@
           const ws = el._pgWs, wc = el._pgWc || 0, hc = {};
           it.xs = el._pgXs; it.nosplit = true;
           if (it.kind === "p" && opts.colSplit && !noSplit(el) && !el.dataset.fl) { it.seg = segOf(it); const cs = doc.defaultView.getComputedStyle(el); it.padB = (parseFloat(cs.paddingBottom) || 0) + (parseFloat(cs.borderBottomWidth) || 0); }
+          if (it.kind === "table" && it.rows && it.rows.length) { it.ws = ws; it.rowsAt = rowsOf(it); }  // 표 - 그 너비로 잰 행(끼워 둔 빈 행 · 머리글 사본은 뺀다)
           it.hs = (c) => {
             if (!(ws[c] > 0) || Math.abs(ws[c] - ws[wc]) < 0.01) return it.bottom - it.top;
+            if (it.rowsAt) return it.rowsAt(c).h;  // 표는 사본으로 잰다 - 제자리에서 너비만 바꿔 재면 끼워 둔 머리글 사본의 높이가 섞인다
             const kk = ws[c].toFixed(2); if (hc[kk] !== undefined) return hc[kk];
             const old = el.style.width; el.style.width = Math.max(10, ws[c] - (el._pgInd || 0)) + "px"; const h = el.getBoundingClientRect().height / z; el.style.width = old;
             return (hc[kk] = h);
@@ -339,6 +380,29 @@
         A += own + inner; items.push(it);
       }
       return { items, applied };
+    }
+    /** 너비가 다른 단 - 표를 단 c 의 너비로 잰 행(plan 의 uTable · 높이 it.hs 가 쓴다). 지금 너비와 같으면 잰 것 그대로, 다르면 사본을 그 너비로 잠깐 붙여 잰다
+     *  (끼워 둔 빈 행 · 머리글 사본 · 행 옮김은 사본에서 걷는다). 행의 ok(나눌 수 있는 자리) · fn(각주 높이)은 너비와 무관하므로 잰 것을 쓴다 */
+    function rowsOf(it) {
+      const el = it.el, ws = el._pgWs, wc = el._pgWc || 0, cache = {}, N = it.rows.length;
+      const flag = (i) => ({ ok: it.rows[i].ok, fn: it.rows[i].fn || 0 });
+      const own = () => ({ rows: it.rows.map((r, i) => ({ top: r.top - it.top, bottom: r.bottom - it.top, ...flag(i) })), h: it.bottom - it.top, headH: it.headH || 0 });
+      return (c) => {
+        if (!(ws[c] > 0) || Math.abs(ws[c] - ws[wc]) < 0.01) return cache.own || (cache.own = own());
+        const kk = ws[c].toFixed(2); if (cache[kk]) return cache[kk];
+        const cl = el.cloneNode(true); cl.removeAttribute("data-id"); cl.classList.remove("pg-pushed");
+        for (const tr of [...cl.rows]) {
+          if (tr.classList.contains("pg-gaprow") || tr.classList.contains("pg-headrep")) { tr.remove(); continue; }
+          tr.classList.remove("pg-colrow", "pg-colfirst"); tr.style.position = ""; tr.style.left = ""; tr.style.top = "";
+        }
+        Object.assign(cl.style, { position: "absolute", left: "-99999px", top: "0", marginTop: "0", visibility: "hidden", pointerEvents: "none", width: Math.max(10, ws[c] - (el._pgInd || 0)) + "px" });
+        host.appendChild(cl);
+        const r0 = cl.getBoundingClientRect(), z = it.z, trs = [...cl.rows];
+        const res = trs.length !== N ? own() : { rows: trs.map((tr, i) => { const rr = tr.getBoundingClientRect(); return { top: (rr.top - r0.top) / z, bottom: (rr.bottom - r0.top) / z, ...flag(i) }; }), h: r0.height / z, headH: 0 };
+        if (trs.length === N && it.headN) res.headH = res.rows[it.headN - 1].bottom - res.rows[0].top;
+        cl.remove();
+        return (cache[kk] = res);
+      };
     }
     /** 너비가 다른 단 - 문단의 글자 위치 off 부터를 단 c 의 너비로 잰 조각(plan 의 uPara 가 쓴다). 문단의 사본을 그 너비로 잠깐 붙여 잰다(끼워 둔 것은 사본에서 걷는다).
      *  off 0 = 문단 상자 그대로 · off > 0 = 꼬리 조각(앞 글을 지우고 들여쓰기 · 위아래 여백 없이 - 화면의 .pg-colpart 블록과 같은 모양) */
@@ -488,7 +552,8 @@
         return;
       }
       if (b.type === "colrow") {  // 그 행부터(다음 조각 앞까지)를 보이는 곳만 옮긴다 - 뒤에서부터 끼우므로 뒤 조각의 행은 이미 옮겨져 있다
-        const left = b.dcol * (el._pgStep || 0) + "px", top = b.dy + "px", heads = b.head && it.headN ? it.headN : 0;
+        const hc = b.ucol === undefined ? -1 : b.ucol - b.dcol, uneq = hc >= 0 && el._pgXs && el._pgXs[hc] !== undefined && el._pgXs[b.ucol] !== undefined;  // 너비가 다른 단 - 단마다의 왼쪽 x 차이만큼
+        const left = (uneq ? el._pgXs[b.ucol] - el._pgXs[hc] : b.dcol * (el._pgStep || 0)) + "px", top = b.dy + "px", heads = b.head && it.headN ? it.headN : 0;
         for (let k = b.row; k < it.rows.length; k++) {
           const tr = it.rows[k].tr; if (!tr || !tr.isConnected || tr._pgCR) break;
           tr._pgCR = { dcol: b.dcol, dy: b.dy, first: k === b.row, head: heads > 0 }; tr.classList.add("pg-colrow"); if (k === b.row && !heads) tr.classList.add("pg-colfirst");
@@ -546,8 +611,14 @@
       while (tail.nextSibling) s2.appendChild(tail.nextSibling);
       s2.insertBefore(tail, s2.firstChild); span.after(s2); el.insertBefore(g, s2);
     }
-    const key = (list, id) => list.filter((b) => b.id === id).map((b) => `${b.type}:${b.at === undefined ? "" : b.at}`).join(",");
-    const near = (a, b) => a.length === b.length && a.every((x, i) => Math.abs(x.h - b[i].h) <= 1.5);
+    // 끼워 둔 것과 끼울 것 견주기 - **차례는 보지 않는다**: 잰 쪽은 밀기 → 놓인 단 → 행·줄 조각 차례로 읽고 끼울 쪽은 놓인 단(col)을 끝에 붙이므로,
+    //   차례까지 보면 첫 단이 아닌 데서 나뉜 표·문단이 늘 "바뀜"으로 잡혀 걷고 다시 끼우기를 헛돈다(화면은 같고 계산만 세 번 더)
+    const sameBreaks = (a, d) => {
+      if (a.length !== d.length) return false;
+      const k = (b) => `${b.type}:${b.at === undefined ? "" : b.at}`, s = (l) => l.map((b) => ({ k: k(b), h: b.h })).sort((x, y) => (x.k < y.k ? -1 : x.k > y.k ? 1 : x.h - y.h));
+      const A = s(a), D = s(d);
+      return A.every((x, i) => x.k === D[i].k && Math.abs(x.h - D[i].h) <= 1.5);
+    };
 
     function run(pass) {
       timer = 0;
@@ -583,7 +654,7 @@
       const ids = new Set([...m.applied, ...p.breaks].map((b) => b.id)), todo = [];
       for (const id of ids) {
         const a = m.applied.filter((b) => b.id === id), d = p.breaks.filter((b) => b.id === id);
-        if (key(m.applied, id) !== key(p.breaks, id) || !near(a, d)) todo.push([byId.get(id), d]);
+        if (!sameBreaks(a, d)) todo.push([byId.get(id), d]);
       }
       if (todo.length) {
         const sel = opts.saveSel ? opts.saveSel() : null;
