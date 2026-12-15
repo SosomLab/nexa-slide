@@ -10,7 +10,7 @@
  *       grid: [[칸 | { of: 칸 }(덮인 자리) | undefined]], colEls: [<col>], src: excel | word | ppt | own | web, excel: 시트의 Excel 판정 }
  *     opt.find  : "strict"(기본 - /<table[\s>]/) | "loose"(/<table/ - 시트. <table/> 도 표로) - 남긴 차이
  *     opt.span  : { from: "prop"(기본 - td.colSpan · rowSpan) | "attr"(getAttribute + 수로 · "3px" = 1 - 슬라이드 htmlTable), maxCs, maxRs, clip(행 끝에서 자름), ignore: "inline"(기본 - 칸 style 속성 - 페이지 칸 · 시트) | "css"(규칙까지 합친 style - opt.css "clip" 과 함께 - htmlTable · htmlGrid) | false(넘친 글도 병합으로 - 지금 쓰는 곳 없음) }
- *     opt.css   : "clip"(태그 · .클래스 규칙(대소문자 무시) → 인라인을 합친 객체 - htmlTable) | "sheet"(.클래스 규칙(대소문자 그대로 · 쉼표 목록은 끝 선택자만) + 인라인 선언 글 - 선언 차례가 뜻을 가진다) | 없음
+ *     opt.css   : "clip"(태그 · .클래스 규칙(대소문자 무시) → 인라인을 합친 객체 - htmlTable) | "sheet"(.클래스 규칙(쉼표 목록의 선택자마다 · 대소문자 그대로 · 태그 규칙은 넣지 않음 - 남긴 차이) + 인라인 선언 글 - 선언 차례가 뜻을 가진다) | 없음
  *     opt.text  : "flat"(br = 줄 · 나머지 글은 빈칸 하나로 - htmlTable · htmlGrid) | "lines"(문단 · 목록 · tr 경계도 줄 · 줄마다 다듬기 - 페이지 칸) | "cell"(문단 · 목록 경계 · &nbsp; 는 남김 - 시트) | 없음
  *   NexaHtmlGrid.place(trs, cellsOf, spanOf) → { cells: [{ td, r, c, rs, cs, occ }], rows, cols } - 칸 자리(합친 칸이 덮은 자리를 건너뜀 · 브라우저와 같은 규칙). DOM 이 아닌 나무(NexaRich)도 쓴다
  *   작은 도우미(넷이 따로 갖던 것 가운데 동작이 같은 것): cssColor · cssDecl · cssPx · bdOfCss · appOf · flatText · blockText · isExcel · srcOf
@@ -130,10 +130,15 @@
     for (const k of String(el.getAttribute("class") || "").split(/\s+/).filter(Boolean)) o = { ...o, ...(rules["." + k.toLowerCase()] || {}) };
     return { ...o, ...cssDecl(el.getAttribute("style")) };
   }
-  /** sheet 꼴 - "{ 바로 앞의 .클래스" 규칙 글을 이어 붙인다(대소문자 그대로) */
+  /** sheet 꼴 - 쉼표 목록의 선택자마다 끝의 .클래스(td.num 도 num)에 규칙 글을 이어 붙인다(대소문자 그대로).
+   *  태그 규칙(td { … })은 넣지 않는다 - Excel 은 td 에 문서 기본 글꼴 · 크기 · 세로 맞춤 · 숫자 형식을 적어, 넣으면 모든 칸에 서식이 붙는다(남긴 차이 - clip 과 다르다).
+   *  규칙 나누기는 clip 과 같다(@media 같은 묶음 안의 규칙은 읽지 않는다) */
   function rulesSheet(doc) {
     const rules = {};
-    for (const st of doc.querySelectorAll("style")) for (const m of st.textContent.matchAll(/\.([\w-]+)\s*\{([^}]*)\}/g)) rules[m[1]] = (rules[m[1]] || "") + ";" + m[2];
+    for (const st of doc.querySelectorAll("style")) {
+      const css = String(st.textContent || "").replace(/<!--|-->/g, ""), re = /([^{}]+)\{([^}]*)\}/g; let m;
+      while ((m = re.exec(css))) for (const sel of m[1].split(",")) { const k = /\.([\w-]+)$/.exec(sel.trim()); if (k) rules[k[1]] = (rules[k[1]] || "") + ";" + m[2]; }
+    }
     return rules;
   }
   const cssSheet = (rules, td) => [...td.classList].map((c) => rules[c] || "").join(";") + ";" + (td.getAttribute("style") || "");

@@ -124,6 +124,13 @@ if (global.NexaHtmlGrid) {
         && c2.ign && c2.cs === 1 && JSON.stringify(t2) === JSON.stringify([["긴 글", ""], ["a", "b"]]) && !c3.ign && c3.cs === 2 && JSON.stringify(t3) === JSON.stringify([["진짜 병합", ""], ["a", "b"]]), { t1, t2, t3, c1: [c1.cs, c1.occ, c1.ign], c2: [c2.cs, c2.ign], c3: [c3.cs, c3.ign] });
     } finally { HG.htmlGrid = real; }
   }
+  {  // 시트 규칙("sheet") - 쉼표 목록의 선택자마다 규칙 적용 · 태그 규칙(td)은 넣지 않음 · @media 안 규칙은 읽지 않음 · td.num 꼴은 끝 .클래스로(전과 같음)
+    const s = HG.htmlGrid("<style><!--td {font-size:20pt} .a, .b {color:red} td.n {text-align:right} @media print { .a { color:blue } }--></style><table><tr><td class=a>1</td><td class=b>2</td><td class=n>3</td><td>4</td></tr></table>", { css: "sheet" });
+    const cs = s ? s.cells.map((x) => x.css) : [];
+    chk("시트 규칙 - 쉼표 목록 전부 · 태그 규칙 없음 · @media 무시", cs.length === 4 && /color:red/.test(cs[0]) && /color:red/.test(cs[1]) && !/blue/.test(cs.join("")) && /text-align:right/.test(cs[2]) && !/font-size/.test(cs.join("")), cs);
+    const w = parseHtmlTable(rd("web_class.html"));
+    chk("시트 parseHtmlTable - 쉼표 목록 앞 선택자(.hd) 칸도 서식", !!w && JSON.stringify(w[0][0].style) === JSON.stringify(w[0][1].style) && w[0][0].style.fill === "#004080", w && w[0]);
+  }
   chk("place - DOM 이 아닌 나무(자체 칸 목록 · span 함수)", JSON.stringify(HG.place([["a", "b"], ["c"]], (tr) => tr, (td) => (td === "a" ? { rs: 2, cs: 1 } : { rs: 1, cs: 1 })).cells.map((x) => [x.td, x.r, x.c])) === JSON.stringify([["a", 0, 0], ["b", 0, 1], ["c", 1, 1]]));
 }
 for (const [k, v] of Object.entries(per)) console.log((v.ok === v.n ? "PASS " : "FAIL ") + k + " " + v.ok + "/" + v.n);
