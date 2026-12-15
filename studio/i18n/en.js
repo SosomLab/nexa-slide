@@ -178,6 +178,13 @@
     "그림으로": "As a picture",
     "보이는 모양 그대로 그림 한 장으로": "As one picture, the way it looks",
     "글로": "As text",
+    // 시트 골라 붙여넣기 더한 항목(PG-165 · F21 - sheet.js pasteMore)
+    "서식만": "Formats only", "값은 그대로 두고 글자 · 색 · 채움 · 테두리 · 표시 형식 · 병합만": "Keep the values; paste only font, color, fill, borders, number format and merges",
+    "수식만": "Formulas only", "서식 없이 수식 · 값만(붙일 자리의 서식은 그대로)": "Formulas and values without formatting (the target keeps its formatting)",
+    "행/열 바꿈": "Transpose", "행과 열을 바꿔서 - 수식은 값으로": "Swap rows and columns - formulas become values",
+    "빈 칸 건너뛰기": "Skip blanks", "원본의 빈 칸은 붙일 자리의 값을 지우지 않습니다": "Blank cells in the source do not clear the target",
+    "잘라낸 것은 골라 붙일 수 없습니다 - 복사(Ctrl+C)한 뒤 고르세요": "Cut cells cannot be pasted this way - copy them (Ctrl+C) first",
+    "이 항목으로 붙일 표가 없습니다": "No table to paste with this option",
     "서식 없이 글만": "Text only, no formatting",
     "원본 글꼴 유지": "Keep source fonts",
     "서식 있는 표로 - 글꼴은 복사한 곳의 글꼴 이름 그대로": "As a formatted table - keeping the font names from where it was copied",
@@ -714,6 +721,8 @@
     [/^개체 (\d+)개를 붙였습니다 - (\d+)개는 화면 사이에 옮길 수 없는 종류(?:\((.+)\))?라 뺐습니다$/, (m, a, b, k) => `Pasted ${a} object(s) - left out ${b} of a kind that cannot move between screens${k ? ` (${k})` : ""}`],
     [/^그림 (\d+)개를 넣었습니다$/, "Inserted $1 pictures"],
     [/^그림 (\d+)개를 (\S+) 에 넣었습니다 - 끌어 옮기기 · 모서리로 크기 · Delete 로 지우기$/, "Inserted $1 picture(s) at $2 - drag to move · corners to resize · Delete to remove"],
+    [/^행\/열을 바꿔 붙이며 수식 (\d+)개는 값으로 붙였습니다$/, "Transposed - pasted $1 formula(s) as values"],  // PG-165 sheet.js spLost
+    [/^표 칸에 붙였습니다 - 바꾸지 못한 것: (.+)$/, (m, a) => "Pasted into the table cells - could not keep: " + a.split(" · ").map((x) => (x === "병합" ? "merged cells" : x === "그림" ? "pictures" : x === "칸 서식" ? "cell formatting" : t(x))).join(" · ")],  // PG-158 · F14 page.js pasteGrid
     [/^PowerPoint 도형을 붙였습니다 - 바꾸지 못한 것: (.+)$/, (m, a) => "Pasted the PowerPoint shapes - could not convert: " + a.split(" · ").map(t).join(" · ")],  // 묶음 = 종류 이름 목록 → 조각 번역
     // 묶음 = 사용자 글(링크 주소) - "whole" = 조각 번역보다 먼저 · 묶음은 번역하지 않는다(i18n.js tr1 · PG-172i)
     [/^찾을 수 없는 링크 대상: (.+)$/, "Link target not found: $1", "whole"],

@@ -358,7 +358,8 @@
     const okFor = (e, cmd) => !(o.editing && o.editing(e)) && (o.keys ? !!o.keys(e, { cmd }) : !(e.target && e.target.closest && e.target.closest("input, select, textarea, [contenteditable=true], .dlg, .nd-box")));
     let shiftAt = 0;   // 마지막으로 Ctrl+Shift+V 를 누른 때 - paste 이벤트에는 Shift 가 실리지 않아 keydown 에서 기억한다
     const seen = {};   // 다른 화면 · 다른 탭에서 온 복사(id)를 여기서 붙인 횟수
-    function copySel(cut) {  // → CLIP | null. 복사 = 고른 것 전부 · 잘라내기 = 잠기지 않은 것만(지운다)
+    // html = 이 복사가 시스템 클립보드에 text/html(표식)을 바로 쓰는가(copy 이벤트의 setData = true · 메뉴 복사 = 쓰기가 끝난 뒤 htmlDone 으로 · 못 쓰면 false) - rec.html(PG-170 · NexaClip.match)
+    function copySel(cut, html) {  // → CLIP | null. 복사 = 고른 것 전부 · 잘라내기 = 잠기지 않은 것만(지운다)
       // 개체 안의 일부만 고른 중이면(슬라이드 표의 고른 칸 - o.part(cut) → { kind, data, portable, plain, cut() } | { blocked } | null) 그것만 복사하고, 잘라내기는 개체를 지우지 않고 part.cut() 에 맡긴다
       const part = o.part ? o.part(!!cut) || null : null; if (part && part.blocked) return null;
       const ids = part ? sel.slice() : cut ? sel.filter((id) => !rules(id).locked) : sel.slice(); if (!part && (!o.copy || !ids.length || (cut && !o.remove))) return null;
@@ -369,7 +370,7 @@
       try { portable = part ? part.portable || null : o.portable ? o.portable(ids) || null : null; } catch (err) { portable = null; console.error("[clip] 공용 모형 실패", err); }
       try { plain = part ? part.plain || (c && portable ? c.plain(portable) : "") : o.text ? o.text(ids) || "" : c && portable ? c.plain(portable) : ""; } catch (err) { plain = ""; console.error("[clip] 복사 글 실패", err); }
       CLIP = { id, ids, cut: !!cut, t: Date.now(), kind: o.kind || "", ws: c ? c.WS() : "", data, portable, plain, n: 0, mark: `[nexa 개체 ${ids.length}개 · ${id.slice(0, 6)}]`, part: part ? part.kind || "part" : "" };
-      if (c) c.put({ id, kind: CLIP.kind, ws: CLIP.ws, data, portable, plain, t: Date.now(), ...(part ? { part: CLIP.part } : {}) });
+      if (c) c.put({ id, kind: CLIP.kind, ws: CLIP.ws, data, portable, plain, t: Date.now(), html: !!html, ...(part ? { part: CLIP.part } : {}) });
       if (cut && part) { if (part.cut) part.cut(); }
       else if (cut) { select(sel.filter((id) => !ids.includes(id)), true); o.remove(ids); if (o.onSelect) o.onSelect(sel.slice()); }
       return CLIP;
@@ -416,7 +417,7 @@
     }
     function onCopy(e) {
       if (!sel.length || !o.copy || drag || !okFor(e, e.type)) return;
-      const cl = copySel(e.type === "cut"); if (!cl) return;
+      const cl = copySel(e.type === "cut", !!(e.clipboardData && C())); if (!cl) return;  // 아래에서 바로 text/html 을 쓴다(PG-170)
       if (e.clipboardData) {
         if (C()) { e.clipboardData.setData("text/plain", cl.plain || ""); e.clipboardData.setData("text/html", clipHtml(cl)); }
         else e.clipboardData.setData("text/plain", cl.mark);
@@ -488,7 +489,7 @@
       if (e.altKey && !e.shiftKey && o.pasteAs && C() && C().special && !e.repeat && !drag && (editingOk || !blockedAt(e))) {
         e.preventDefault(); e.stopPropagation();
         const ctx = o.pasteCtx ? o.pasteCtx(e) || null : null;
-        C().special({ toast: o.toast, face: !!o.pasteFace, ppt: !!o.pastePpt, off: ctx && ctx.off, pasteAs: (mode, d) => (mode === "default" && d.rec ? pasteRec(d.rec) : o.pasteAs(mode, d, ctx)) });
+        C().special({ toast: o.toast, face: !!o.pasteFace, ppt: !!o.pastePpt, off: ctx && ctx.off, more: o.pasteMore ? (d) => o.pasteMore(d, ctx) : null, pasteAs: (mode, d) => (mode === "default" && d.rec ? pasteRec(d.rec) : o.pasteAs(mode, d, ctx)) });
       }
     }
     /** 메뉴의 복사 · 잘라내기 - 키 입력이 아니라 copy 이벤트가 없다. 되는 만큼 시스템 클립보드에 같은 형식으로 쓴다(권한이 없어도 이 화면 · 다른 화면 붙여넣기는 보관한 것으로 된다) */
@@ -498,10 +499,12 @@
         if (C() && nc.write && win.ClipboardItem) {
           const items = { "text/html": new win.Blob([clipHtml(cl)], { type: "text/html" }) };
           if (cl.plain) items["text/plain"] = new win.Blob([cl.plain], { type: "text/plain" });
-          nc.write([new win.ClipboardItem(items)]).then(() => native(cl), () => { if (nc.writeText) nc.writeText(cl.plain || cl.mark).catch(() => {}); });
+          nc.write([new win.ClipboardItem(items)]).then(() => { htmlDone(cl); native(cl); }, () => { if (nc.writeText) nc.writeText(cl.plain || cl.mark).catch(() => {}); });  // 글만 쓴 폴백 = rec.html 은 false 그대로(글 일치로 알아본다)
         } else if (nc.writeText) nc.writeText((C() ? cl.plain : "") || cl.mark).catch(() => {});
       } catch (err) { /* 권한 없음 - 메뉴 붙여넣기는 된다 */ }
     }
+    /** 메뉴 복사의 HTML 쓰기가 끝났다 - 보관한 rec 이 아직 이 복사면 html = true 로(그 뒤 클립보드에 HTML 이 아예 없으면 다른 곳에서 같은 글을 복사한 것 - PG-170) */
+    function htmlDone(cl) { const c = C(); if (!c || !c.get || !c.put) return; const r = c.get(); if (r && r.id === cl.id && !r.html) c.put({ ...r, html: true }); }
     const stored = () => { const r = C() ? C().get() : null; return r && Date.now() - (+r.t || 0) < 12 * 3600 * 1000 ? r : null; };  // 메뉴 붙여넣기 - 시스템 클립보드를 읽지 못하므로 보관한 것(12시간 안)을 쓴다
     doc.addEventListener("copy", onCopy, true); doc.addEventListener("cut", onCopy, true); doc.addEventListener("paste", onPaste, true); doc.addEventListener("keydown", onPasteKey, true);
     return {
