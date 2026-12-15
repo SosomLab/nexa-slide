@@ -748,7 +748,8 @@
         "b": "#000000"
        }
       },
-      "span": null
+      "span": null,
+      "asText": true
      }
     ]
    ],
@@ -5836,7 +5837,12 @@
     [
      {
       "text": "항목",
-      "style": {},
+      "style": {
+       "b": true,
+       "color": "#FFFFFF",
+       "fill": "#004080",
+       "align": "center"
+      },
       "span": null
      },
      {

@@ -1959,7 +1959,7 @@
     return /windowtext|black|auto|solid|dotted|dashed|double/i.test(v) ? "#000000" : null;
   }
   /** 엑셀 등에서 복사한 HTML 표 → [[{text, style}]] (서식은 인라인 style 과 <style> 의 .xlNN 규칙에서) - 표가 없으면 null.
-   *  표 찾기 · 칸 자리 · 칸 style 글 · 칸 글 · Excel 판정 = 공용 낮은 층(NexaHtmlGrid.htmlGrid - 남긴 차이: "loose"(<table/> 도 표) · "sheet" 규칙(.클래스만 · 대소문자 그대로) · "cell" 글(&nbsp; 남김)).
+   *  표 찾기 · 칸 자리 · 칸 style 글 · 칸 글 · Excel 판정 = 공용 낮은 층(NexaHtmlGrid.htmlGrid - 남긴 차이: "loose"(<table/> 도 표) · "sheet" 규칙(.클래스만 - 쉼표 목록은 선택자마다 · 태그 규칙(td {…})은 넣지 않음 · 대소문자 그대로) · "cell" 글(&nbsp; 남김)).
    *  여기는 시트 칸 모형(값 · 서식 · 병합 · 숫자 원값 · 수식)으로 옮기기만 */
   function parseHtmlTable(html) {
     const g = NexaHtmlGrid.htmlGrid(html, { find: "loose", css: "sheet", text: "cell" }); if (!g) return null;
@@ -2003,6 +2003,7 @@
       const st = styleOf2(css), xn = xl.num, xf = xl.fmla;
       if (!st.b && innerBold(td)) st.b = true;  // Word 는 굵게를 칸이 아니라 안쪽 <b> 에 싣는다(Excel 은 칸 style)
       const num = xn != null && xn.trim() !== "" && isFinite(+xn) ? +xn : null;  // 엑셀이 준 숫자 원값(표시 글 1,234 · 12% · 날짜 대신)
+      if (xl.str != null && !(xf && xf.trim())) st._text = true;  // x:str = 엑셀이 글이라고 적은 칸(일반 서식에 ' 로 친 '0012 · 옛 형식) - 글 서식(@)처럼 글 그대로(앞의 0 유지). 수식 칸의 x:str 은 글 결과값이라 수식을 살린다(PG-185)
       grid[r][c] = { text: text.trim() === "" ? "" : text, style: st, span: rs > 1 || cs > 1 ? [rs, cs] : null, ...(num != null && !st._text ? { num } : {}), ...(st._text ? { asText: true } : {}) };
       if (xf && xf.trim()) fmlas.push([r, c, xf.trim()]);
       delete st._text;

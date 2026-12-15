@@ -114,6 +114,29 @@ if (global.NexaHtmlGrid) {
   chk("엑셀 넘친 글(mso-ignore) = cs 1 · 자리 3 · 옆 자리는 덮임", !!o && o.cells[0].cs === 1 && o.cells[0].occ === 3 && o.cells[0].ign === true && o.grid[0][2].of === o.cells[0]);
   const th = HG.htmlGrid(rd("web_thead.html"));
   chk("thead · tfoot 행 · th 표시", !!th && th.rows === 4 && th.cells[0].th && !th.cells[3].th && th.grid[3][1].of === th.grid[3][0]);
+  {  // 슬라이드 글 격자 NexaClip.htmlGrid - 엑셀 넘친 글(인라인 · 규칙의 mso-ignore:colspan)은 htmlTable 과 같은 기준으로 병합 아님(cs 1 · 자리만) - 글 격자 = Excel 에서 보이는 칸 자리
+    const real = HG.htmlGrid, seen = []; HG.htmlGrid = (h, o) => { const r = real(h, o); seen.push(r); return r; };
+    try {
+      const t1 = C.htmlGrid(rd("excel_overflow.html")), c1 = seen.pop().cells[0];
+      const t2 = C.htmlGrid("<style>.xl9{mso-ignore:colspan}</style><table><tr><td colspan=2 class=xl9>긴 글</td></tr><tr><td>a</td><td>b</td></tr></table>"), c2 = seen.pop().cells[0];
+      const t3 = C.htmlGrid("<table><tr><td colspan=2>진짜 병합</td></tr><tr><td>a</td><td>b</td></tr></table>"), c3 = seen.pop().cells[0];
+      chk("글 격자(NexaClip.htmlGrid) - 넘친 글은 병합 아님(인라인 · 규칙) · 진짜 병합은 그대로", c1.ign && c1.cs === 1 && c1.occ === 3 && JSON.stringify(t1[0]) === JSON.stringify(["넘쳐 보이는 아주 긴 제목 글", "", ""]) && t1[1][0] === "1,234.50"
+        && c2.ign && c2.cs === 1 && JSON.stringify(t2) === JSON.stringify([["긴 글", ""], ["a", "b"]]) && !c3.ign && c3.cs === 2 && JSON.stringify(t3) === JSON.stringify([["진짜 병합", ""], ["a", "b"]]), { t1, t2, t3, c1: [c1.cs, c1.occ, c1.ign], c2: [c2.cs, c2.ign], c3: [c3.cs, c3.ign] });
+    } finally { HG.htmlGrid = real; }
+  }
+  {  // 시트 규칙("sheet") - 쉼표 목록의 선택자마다 규칙 적용 · 태그 규칙(td)은 넣지 않음 · @media 안 규칙은 읽지 않음 · td.num 꼴은 끝 .클래스로(전과 같음)
+    const s = HG.htmlGrid("<style><!--td {font-size:20pt} .a, .b {color:red} td.n {text-align:right} @media print { .a { color:blue } }--></style><table><tr><td class=a>1</td><td class=b>2</td><td class=n>3</td><td>4</td></tr></table>", { css: "sheet" });
+    const cs = s ? s.cells.map((x) => x.css) : [];
+    chk("시트 규칙 - 쉼표 목록 전부 · 태그 규칙 없음 · @media 무시", cs.length === 4 && /color:red/.test(cs[0]) && /color:red/.test(cs[1]) && !/blue/.test(cs.join("")) && /text-align:right/.test(cs[2]) && !/font-size/.test(cs.join("")), cs);
+    const w = parseHtmlTable(rd("web_class.html"));
+    chk("시트 parseHtmlTable - 쉼표 목록 앞 선택자(.hd) 칸도 서식", !!w && JSON.stringify(w[0][0].style) === JSON.stringify(w[0][1].style) && w[0][0].style.fill === "#004080", w && w[0]);
+  }
+  {  // x:str(PG-185) - 엑셀이 글이라고 적은 칸 = 글 그대로(앞의 0 유지) · 숫자 칸은 그대로 · 수식 칸의 x:str(글 결과값)은 수식을 살린다
+    const e = parseHtmlTable(rd("excel_basic.html"));
+    const f = parseHtmlTable("<html xmlns:x=\"urn:schemas-microsoft-com:office:excel\"><table><tr><td x:str=\"'0012\">0012</td><td x:num=\"7\">7</td><td x:str=\"ab\" x:fmla=\"=A1&amp;&quot;b&quot;\">ab</td><td x:str>0034</td></tr></table></html>");
+    chk("시트 x:str = 글 칸(asText · 숫자 원값 없음) · x:num 칸 그대로 · 수식 칸의 x:str 은 글 아님", !!e && e[3][2].text === "0012" && e[3][2].asText === true && e[3][2].num === undefined && e[1][1].num === 1234 && !e[1][1].asText
+      && !!f && f[0][0].asText === true && f[0][1].num === 7 && !f[0][1].asText && !f[0][2].asText && f[0][3].asText === true, { e: e && [e[3][2], e[1][1]], f: f && f[0] });
+  }
   chk("place - DOM 이 아닌 나무(자체 칸 목록 · span 함수)", JSON.stringify(HG.place([["a", "b"], ["c"]], (tr) => tr, (td) => (td === "a" ? { rs: 2, cs: 1 } : { rs: 1, cs: 1 })).cells.map((x) => [x.td, x.r, x.c])) === JSON.stringify([["a", 0, 0], ["b", 0, 1], ["c", 1, 1]]));
 }
 for (const [k, v] of Object.entries(per)) console.log((v.ok === v.n ? "PASS " : "FAIL ") + k + " " + v.ok + "/" + v.n);
