@@ -131,6 +131,12 @@ if (global.NexaHtmlGrid) {
     const w = parseHtmlTable(rd("web_class.html"));
     chk("시트 parseHtmlTable - 쉼표 목록 앞 선택자(.hd) 칸도 서식", !!w && JSON.stringify(w[0][0].style) === JSON.stringify(w[0][1].style) && w[0][0].style.fill === "#004080", w && w[0]);
   }
+  {  // x:str(PG-185) - 엑셀이 글이라고 적은 칸 = 글 그대로(앞의 0 유지) · 숫자 칸은 그대로 · 수식 칸의 x:str(글 결과값)은 수식을 살린다
+    const e = parseHtmlTable(rd("excel_basic.html"));
+    const f = parseHtmlTable("<html xmlns:x=\"urn:schemas-microsoft-com:office:excel\"><table><tr><td x:str=\"'0012\">0012</td><td x:num=\"7\">7</td><td x:str=\"ab\" x:fmla=\"=A1&amp;&quot;b&quot;\">ab</td><td x:str>0034</td></tr></table></html>");
+    chk("시트 x:str = 글 칸(asText · 숫자 원값 없음) · x:num 칸 그대로 · 수식 칸의 x:str 은 글 아님", !!e && e[3][2].text === "0012" && e[3][2].asText === true && e[3][2].num === undefined && e[1][1].num === 1234 && !e[1][1].asText
+      && !!f && f[0][0].asText === true && f[0][1].num === 7 && !f[0][1].asText && !f[0][2].asText && f[0][3].asText === true, { e: e && [e[3][2], e[1][1]], f: f && f[0] });
+  }
   chk("place - DOM 이 아닌 나무(자체 칸 목록 · span 함수)", JSON.stringify(HG.place([["a", "b"], ["c"]], (tr) => tr, (td) => (td === "a" ? { rs: 2, cs: 1 } : { rs: 1, cs: 1 })).cells.map((x) => [x.td, x.r, x.c])) === JSON.stringify([["a", 0, 0], ["b", 0, 1], ["c", 1, 1]]));
 }
 for (const [k, v] of Object.entries(per)) console.log((v.ok === v.n ? "PASS " : "FAIL ") + k + " " + v.ok + "/" + v.n);

@@ -400,6 +400,11 @@ return (ok&&b1&&b2)||J({html:rec.html,p:c.p,ctrlV:{newDr:vN,cell:vC},menu:{mp,ne
     ("PG-170h 같은 복사를 그대로(HTML 표식 + 글) B30 Ctrl+V = 개체(떠 있는 도형 하나) · 칸 B30 빈 채 · 실행 취소",
      r"""const c=load('SH'); if(!c) return 'no SH'; await focusG(29,1); const m0=snapM(), ids0=DID(); const pd=await pasteEv(c,ED()); await until(()=>newDr(ids0).length>=1,6000); await w(500); const nw=newDr(ids0).map(d=>d.type);
 const ok=pd&&nw.length===1&&nw[0]==='shape'&&co('B30')==null; const back=await undoTo(m0); localStorage.removeItem('nexa-clip'); return (ok&&back)||J({pd,nw,b30:co('B30'),back});"""),
+    ("PG-185 x:str 엑셀 HTML(일반 서식 칸 '0012 · x:num 7 · 수식 칸 x:str) → 시트 B35 Ctrl+V → B35 글 '0012'(앞의 0 유지) · C35 숫자 7 · D35 값 0012b · 수식 없음(Excel HTML 의 x:fmla 는 전처럼 받지 않음 - 수식 칸의 x:str 은 글 칸 판정에 안 씀) · 실행 취소",
+     r"""S.clip=null; localStorage.removeItem('nexa-clip'); const H=XLHEAD+'<table><tr><td x:str="\'0012">0012</td><td align=right x:num="7">7</td><td x:str="0012b" x:fmla="=B35&amp;&quot;b&quot;">0012b</td></tr></table>'+XLTAIL;
+await focusG(34,1); const m0=snapM(); const pd=await pasteEv({h:H,p:'0012\t7\t0012b\r\n'},ED()); await until(()=>co('D35')!=null,6000); await w(500);
+const g={B35:co('B35'),C35:co('C35'),D35:co('D35')}; const ok=pd&&g.B35&&g.B35.v==='0012'&&g.C35&&g.C35.v===7&&g.D35&&g.D35.v==='0012b'&&!g.D35.f;
+const back=await undoTo(m0); return (ok&&back)||J({pd,g,back});"""),
     ("(쪽 끝) 늦춰 저장이 끝날 때까지 기다림", r"""await until(()=>!S.dirty,8000); return true;"""),
 ]
 SH_EN = [

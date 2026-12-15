@@ -2003,6 +2003,7 @@
       const st = styleOf2(css), xn = xl.num, xf = xl.fmla;
       if (!st.b && innerBold(td)) st.b = true;  // Word 는 굵게를 칸이 아니라 안쪽 <b> 에 싣는다(Excel 은 칸 style)
       const num = xn != null && xn.trim() !== "" && isFinite(+xn) ? +xn : null;  // 엑셀이 준 숫자 원값(표시 글 1,234 · 12% · 날짜 대신)
+      if (xl.str != null && !(xf && xf.trim())) st._text = true;  // x:str = 엑셀이 글이라고 적은 칸(일반 서식에 ' 로 친 '0012 · 옛 형식) - 글 서식(@)처럼 글 그대로(앞의 0 유지). 수식 칸의 x:str 은 글 결과값이라 수식을 살린다(PG-185)
       grid[r][c] = { text: text.trim() === "" ? "" : text, style: st, span: rs > 1 || cs > 1 ? [rs, cs] : null, ...(num != null && !st._text ? { num } : {}), ...(st._text ? { asText: true } : {}) };
       if (xf && xf.trim()) fmlas.push([r, c, xf.trim()]);
       delete st._text;
