@@ -4009,6 +4009,7 @@
     FOLLOW.start(2000);
     // 실시간 연결(동시 편집 2단계) - 바뀌면 바로 applyVersion · 함께 보는 사람은 캔버스 테두리와 머리줄 칩. 내 위치는 1초마다 보고 바뀐 때만 보낸다
     if (window.NexaLive) { LIVE = NexaLive.create({ api, base: BASE, deckId: () => S.id, tab: TAB, onVersion: (v) => applyVersion(v), onPresence: () => renderMarks(), chip: "#sessChip" }); setInterval(livePresence, 1000); }
+    document.body.dataset.ready = "1";  // 준비 끝 표지(세 편집기 · 보기 화면 같은 이름 - PG-117) - 리스너 · 첫 그리기 · 따라 읽기까지. 덱이 없어 시작 페이지로 가거나 예외면 서지 않는다
   }
   window.NexaStudioLink = { refreshLinks, sheetLinkDialog, S };  // 시트 연결 - 시험·다른 모듈용
   init().catch((e) => { console.error(e); setStatus("error", "오류"); toast("초기화 오류: " + e.message, 6000); });
