@@ -134,6 +134,11 @@ def fixture():
         {"type": "shape", "id": "s1", "shape": "rect", "at": "B3", "w": 80, "h": 40, "fill": "#FFFFFF", "line": {"c": "#333333", "w": 1}},
         {"type": "shape", "id": "s2", "shape": "rect", "at": "E3", "w": 80, "h": 40, "fill": "#FFFFFF", "line": None},
         {"type": "image", "id": "img", "src": "assets/images/t.png", "at": "H3", "w": 80, "h": 40}]}]}
+    decks["zshapeed"] = {"title": "도형 글 편집", "kind": "sheet", "slides": [], "sheets": [{"id": "t01", "name": "도형", "cells": {"A1": "a"}, "drawings": [  # shapeed_test - 시트 도형 글 그 자리 편집(PG-129)
+        {"type": "shape", "id": "s1", "shape": "rect", "at": "B3", "w": 160, "h": 80, "text": "원래 글"},
+        {"type": "shape", "id": "s2", "shape": "rect", "at": "F3", "w": 140, "h": 70, "rot": 30, "text": "돈 도형"},
+        {"type": "shape", "id": "ln", "shape": "line", "at": "B12", "w": 120, "h": 0},
+        {"type": "shape", "id": "ar", "shape": "arrow", "at": "F12", "w": 120, "h": 40}]}]}
     decks["zzcmpage"] = page_doc.new_page("zzcmpage", "공용 동작 페이지")
     decks["zzcmpage"]["blocks"] = [{"id": "b01", "type": "p", "runs": [{"t": "첫 문단"}]}, {"id": "b02", "type": "p", "runs": [{"t": "둘째 문단"}]}, {"id": "b03", "type": "p", "runs": [{"t": "셋째 문단"}]}]
     # guardedit_test - 글 고치는 사이 병합 저장(4aefc50 endEdit) · 페이지 조합 중 다시 읽기 미룸(5fa4533)
