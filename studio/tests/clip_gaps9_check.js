@@ -1,0 +1,105 @@
+// 클립보드 P3 3차(feat/clip-gaps9) 단위 검사 - 화면 · 서버 없이 page.js · sheet.js 원문에서 함수를 떼어 node 로 확인.
+// ① PG-158(F14) 페이지 표 칸에 HTML 표 붙이기 - 칸 서식(글 서식 · 채움 · 세로 맞춤) 옮김 · 병합은 풀고 왼쪽 위에만 · 버린 것 알림 한 번 · html 없으면 글 격자(전과 같다)
+// node clip_gaps9_check.js
+const fs = require("fs"), path = require("path"), dir = path.join(__dirname, "..");
+let n = 0, bad = 0;
+const ok = (name, cond, info) => { n++; if (!cond) { bad++; console.log("  실패", name, info === undefined ? "" : JSON.stringify(info).slice(0, 400)); } };
+const srcOf = (file) => fs.readFileSync(path.join(dir, file), "utf8");
+function fnOf(src, name) {  // "  function name(" 부터 짝이 맞는 닫는 중괄호까지
+  const i = src.indexOf("  function " + name + "("); if (i < 0) throw new Error("없음 " + name);
+  let d = 0, j = src.indexOf("{", i);
+  for (; j < src.length; j++) { if (src[j] === "{") d++; else if (src[j] === "}") { d--; if (!d) break; } }
+  return src.slice(i, j + 1);
+}
+
+// ---------------------------------------------------------------- ① PG-158
+(function pg158() {
+  const src = srcOf("page.js");
+  const P = require(path.join(dir, "page-render.js")), NP = P.tableGrid ? P : (globalThis.NexaPage || P.NexaPage);
+  require(path.join(dir, "nexa-rich.js")); const R = globalThis.NexaRich;
+  const code = `
+    let seq = 0; const rid = (p) => p + "_" + (++seq), newPara = () => ({ id: rid("p"), type: "p", runs: [] }), newCell = () => ({ id: rid("c"), blocks: [newPara()] });
+    const P = NP, tableGrid = (t) => P.tableGrid(t), spanOf = (c) => [c.colspan > 1 ? c.colspan : 1, c.rowspan > 1 ? c.rowspan : 1];
+    const textParas = (text) => String(text).split("\\n").map((line) => ({ id: rid("p"), type: "p", runs: line ? [{ t: line }] : [] }));
+    const window = { NexaRich: R, NexaClip }, BASE = "";
+    const S = { deck: { blocks: [] }, csel: null }, blocks = () => S.deck.blocks, blockAt = (id) => blocks().find((b) => b.id === id);
+    const toasts = [], toast = (m) => toasts.push(m), setCellRange = () => {};
+    function changeTable(tid, fn) { const i = blocks().findIndex((b) => b.id === tid); const next = fn(JSON.parse(JSON.stringify(blocks()[i]))); S.deck.blocks = blocks().map((b, k) => (k === i ? next : b)); }
+    ${fnOf(src, "cellBoxes")}
+    ${fnOf(src, "spanFor")}
+    ${fnOf(src, "tAddRow")}
+    ${fnOf(src, "gridLooks")}
+    ${fnOf(src, "putCellLook")}
+    ${fnOf(src, "pasteGrid")}
+    return { S, pasteGrid, toasts };`;
+  const notes = [], said = new Set();
+  const NexaClip = { baseUrl: () => "http://x/", notice: (k, m) => { if (said.has(k)) return false; said.add(k); notes.push(m); return true; } };
+  const mk = () => new Function("NP", "R", "NexaClip", code)(NP, R, NexaClip);
+  const table = (nr, nc) => ({ id: "t1", type: "table", cols: Array(nc).fill(100 / nc), rows: Array.from({ length: nr }, (_, r) => ({ id: "r" + r, cells: Array.from({ length: nc }, (_, c) => ({ id: `k${r}${c}`, blocks: [{ id: "q", type: "p", runs: [{ t: "old" }] }] })) })) });
+  const cell = (S, r, c) => S.deck.blocks[0].rows[r].cells[c];
+  const txt = (cl) => (cl.blocks || []).map((b) => (b.runs || []).map((x) => x.t).join("")).join("\n");
+
+  // (a) Excel 꼴 HTML - 굵게 · 색 · 채움 · 가운데 · 세로 가운데
+  const xl = `<table><tr><td style="font-weight:700;color:#C00000;background:#FFFF00;text-align:center;vertical-align:middle">가</td><td>나</td></tr><tr><td><i>다</i></td><td>라</td></tr></table>`;
+  let A = mk(); A.S.deck.blocks = [table(3, 3)];
+  A.pasteGrid("t1", "k00", [["가", "나"], ["다", "라"]], xl);
+  const c00 = cell(A.S, 0, 0), r00 = (c00.blocks[0].runs || [])[0] || {};
+  ok("① 글 들어감", txt(c00) === "가" && txt(cell(A.S, 0, 1)) === "나" && txt(cell(A.S, 1, 1)) === "라", [txt(c00), txt(cell(A.S, 0, 1))]);
+  ok("① 굵게 · 색", r00.b === true && /^#C00000$/i.test(r00.c || ""), r00);
+  ok("① 채움 · 세로 맞춤", /^#FFFF00$/i.test(c00.fill || "") && c00.valign === "middle", c00);
+  ok("① 문단 맞춤", c00.blocks[0].align === "center", c00.blocks[0]);
+  ok("① 기울임", ((cell(A.S, 1, 0).blocks[0].runs || [])[0] || {}).i === true, cell(A.S, 1, 0));
+  ok("① 붙이지 않은 칸 그대로", txt(cell(A.S, 2, 2)) === "old" && txt(cell(A.S, 0, 2)) === "old");
+  ok("① 열 너비 그대로", A.S.deck.blocks[0].cols.length === 3 && A.S.deck.blocks[0].cols.every((w) => Math.abs(w - 100 / 3) < 1e-9));
+  ok("① 버린 것 없음 = 알림 없음", notes.length === 0, notes);
+
+  // (b) 병합 - 풀어서 왼쪽 위에만 · 알림 한 번
+  const mg = `<table><tr><td colspan="2" style="background:#00B050">합침</td></tr><tr><td>x</td><td>y</td></tr></table>`;
+  A = mk(); A.S.deck.blocks = [table(2, 2)];
+  A.pasteGrid("t1", "k00", [["합침", ""], ["x", "y"]], mg);
+  ok("② 병합 풀림 = 칸 넷", A.S.deck.blocks[0].rows.every((r) => r.cells.length === 2 && r.cells.every((c) => !c.colspan && !c.rowspan)));
+  ok("② 왼쪽 위에 값 · 채움", txt(cell(A.S, 0, 0)) === "합침" && /^#00B050$/i.test(cell(A.S, 0, 0).fill || ""), cell(A.S, 0, 0));
+  ok("② 덮인 자리 = 빈 글", txt(cell(A.S, 0, 1)) === "", cell(A.S, 0, 1));
+  ok("② 알림 = 병합", notes.length === 1 && /바꾸지 못한 것: 병합$/.test(notes[0]), notes);
+  A.pasteGrid("t1", "k00", [["합침", ""], ["x", "y"]], mg);
+  ok("② 알림은 한 번", notes.length === 1, notes);
+
+  // (c) html 없음(골라 붙여넣기 [표로] · 탭 글) = 글 격자 그대로 · 칸 서식 그대로
+  A = mk(); const t0 = table(2, 2); t0.rows[0].cells[0].fill = "#123456"; A.S.deck.blocks = [t0];
+  A.pasteGrid("t1", "k00", [["p", "q"]], null);
+  ok("③ html 없음 = 글만 · 칸 채움 그대로", txt(cell(A.S, 0, 0)) === "p" && cell(A.S, 0, 0).fill === "#123456", cell(A.S, 0, 0));
+
+  // (d) 행이 모자라면 늘림 + 서식 · 열 넘침 알림(전과 같다)
+  A = mk(); A.S.deck.blocks = [table(1, 1)];
+  A.pasteGrid("t1", "k00", [["a", "b"], ["c", "d"]], `<table><tr><td><b>a</b></td><td>b</td></tr><tr><td>c</td><td>d</td></tr></table>`);
+  ok("④ 행 늘림", A.S.deck.blocks[0].rows.length === 2 && txt(cell(A.S, 1, 0)) === "c");
+  ok("④ 굵게", ((cell(A.S, 0, 0).blocks[0].runs || [])[0] || {}).b === true, cell(A.S, 0, 0));
+  ok("④ 열 넘침 알림", A.toasts.some((m) => /열이 모자라 2칸/.test(m)), A.toasts);
+
+  // (e) 이 편집기 칸 범위 복사(data-nexa-page) - 칸 선 · 여백까지
+  const blk = [{ id: "tX", type: "table", cols: [50, 50], rows: [{ id: "r", cells: [{ id: "a", fill: "#DDEEFF", pad: 1, border: { top: "thick" }, blocks: [{ id: "p", type: "p", runs: [{ t: "안", u: true }] }] }, { id: "b", blocks: [{ id: "p2", type: "p", runs: [{ t: "녕" }] }] }] }] }];
+  const own = `<div data-nexa-page="${encodeURIComponent(JSON.stringify(blk))}"><table><tr><td>안</td><td>녕</td></tr></table></div>`;
+  A = mk(); A.S.deck.blocks = [table(1, 2)];
+  A.pasteGrid("t1", "k00", [["안", "녕"]], own);
+  const o0 = cell(A.S, 0, 0);
+  ok("⑤ 내부 복사 = 채움 · 여백 · 선 · 밑줄", o0.fill === "#DDEEFF" && o0.pad === 1 && o0.border && o0.border.top === "thick" && o0.blocks[0].runs[0].u === true, o0);
+  ok("⑤ 칸 id 그대로", o0.id === "k00");
+
+  // (f) 범위에 값 하나 채우기 - 서식도 같이
+  A = mk(); A.S.deck.blocks = [table(2, 2)]; A.S.csel = { tid: "t1", ids: ["k00", "k01", "k10"] };
+  A.pasteGrid("t1", "k00", [["v"]], `<table><tr><td style="background:#FF0000">v</td></tr></table>`);
+  ok("⑥ 채우기 + 채움", ["k00", "k01", "k10"].every((id) => { const c = A.S.deck.blocks[0].rows.flatMap((r) => r.cells).find((x) => x.id === id); return txt(c) === "v" && /^#FF0000$/i.test(c.fill || ""); }) && txt(cell(A.S, 1, 1)) === "old");
+
+  // (g) 그림 - file: 은 빼고 알림
+  A = mk(); A.S.deck.blocks = [table(1, 1)];
+  A.pasteGrid("t1", "k00", [["g"]], `<table><tr><td>g<img src="file:///C:/x.png"></td></tr></table>`);
+  ok("⑦ file: 그림 뺌 · 알림", !JSON.stringify(cell(A.S, 0, 0)).includes("file:") && notes.some((m) => /그림/.test(m)), notes);
+  console.log(`  ① PG-158 칸 서식 붙이기: ${n - bad}/${n}`);
+})();
+
+module.exports = { ok, fnOf, srcOf, dir, done: () => [n, bad] };
+if (require.main === module) {
+  const more = [];
+  for (const f of more) require(path.join(__dirname, f));
+  console.log(`${n - bad}/${n} 통과`); process.exit(bad ? 1 : 0);
+}

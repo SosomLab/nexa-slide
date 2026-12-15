@@ -1293,25 +1293,54 @@
     if (grid.length === 1 && grid[0].length === 1 && !wantOne) return null;
     return { grid, table: !!fromHtml };
   }
-  /** 격자를 표 칸에 붙인다 - 고른 범위의 왼쪽 위(범위가 없으면 그 칸)부터 칸마다. 행이 모자라면 아래에 늘리고, 열이 모자라면 넘치는 열은 버린다(알림). 범위에 값 하나면 범위 전체에 채운다 */
-  function pasteGrid(tid, cid, grid) {
+  /** HTML 표의 칸 서식(PG-158 · F14) - 본문 붙여넣기와 같은 변환기(NexaRich.fromHtml - Excel · Word · 웹 · 이 편집기의 칸 범위 복사)로 읽은 첫 표의 칸을 격자 자리("행:열")로.
+   *  칸 모형이 가진 것만 옮긴다: 글(굵게 · 기울임 · 밑줄 · 색 · 크기 · 글꼴 · 문단 맞춤) · 채움 · 세로 맞춤 · 칸 여백 · 칸 선. 격자(parseHtmlGrid)와 행 수가 다르면 null(자리를 믿을 수 없다 - 글만).
+   *  → { at: Map, merged: 합친 칸이 있었다, pics: 뺀 그림 수 } | null */
+  function gridLooks(html, grid) {
+    if (!html || !window.NexaRich) return null;
+    let r = null; try { r = NexaRich.fromHtml(html, { id: (p) => rid(p === "b" ? "p" : p), base: NexaClip.baseUrl(BASE) }); } catch (e) { r = null; }
+    const tb = r && r.blocks.find((b) => b.type === "table"); if (!tb || !tb.rows || tb.rows.length !== grid.length) return null;
+    // 그림 - 받아 올리는 길(richPaste 의 clipPics · webPics)은 비동기라 칸 격자에서는 하지 않는다: 이 작업 공간 상대 주소 · http(s) 만 두고 file: · data: 는 뺀다(알림)
+    const pics = NexaRich.mapImages ? NexaRich.mapImages([{ type: "table", rows: tb.rows }], (s) => (/^(file|data):/i.test(s) ? null : s)) : 0;
+    const at = new Map(); let merged = false;
+    for (const b of cellBoxes(tb)) {
+      if (b.cs > 1 || b.rs > 1) merged = true;
+      at.set(b.r + ":" + b.col, b.c);
+    }
+    return { at, merged, pics };
+  }
+  /** 칸 c 에 원본 칸 s 의 글 · 서식을 넣는다(열 너비 · 행 높이 · 병합은 건드리지 않는다 - gridLooks) */
+  function putCellLook(c, s) {
+    c.blocks = JSON.parse(JSON.stringify(s.blocks && s.blocks.length ? s.blocks : [{ type: "p", runs: [] }])).map((p) => ({ ...p, id: rid("p") }));
+    for (const k of ["fill", "valign", "pad", "border"]) { if (s[k] != null) c[k] = JSON.parse(JSON.stringify(s[k])); else delete c[k]; }
+  }
+  /** 격자를 표 칸에 붙인다 - 고른 범위의 왼쪽 위(범위가 없으면 그 칸)부터 칸마다. 행이 모자라면 아래에 늘리고, 열이 모자라면 넘치는 열은 버린다(알림). 범위에 값 하나면 범위 전체에 채운다.
+   *  html = 격자가 HTML 표에서 왔다(Ctrl+V) - 칸 서식도 옮긴다(PG-158 · gridLooks). 합친 칸은 풀어 왼쪽 위 칸에만 값(전과 같다) · 열 너비는 붙일 표 그대로 · 버린 것은 한 번 알린다.
+   *  골라 붙여넣기 [표로](pasteAs)는 html 없이 부른다 - 글 격자 그대로(F9 · DP-P99) */
+  function pasteGrid(tid, cid, grid, html) {
     const t = blockAt(tid); if (!t) return;
     const sp = spanFor(t, cid); if (!sp) return;
     const one = grid.length === 1 && grid[0].length === 1, fill = one && S.csel && S.csel.tid === tid && S.csel.ids.length > 1 ? new Set(S.csel.ids) : null;
+    const lk = gridLooks(html, grid), look = (i, j) => (lk ? lk.at.get(i + ":" + j) : null);
     let dropped = 0, first = null, last = null;
     changeTable(tid, (x) => {
-      if (fill) { for (const r of x.rows) for (const c of r.cells) if (fill.has(c.id)) c.blocks = textParas(grid[0][0]); return x; }
+      if (fill) { const s = look(0, 0); for (const r of x.rows) for (const c of r.cells) if (fill.has(c.id)) { if (s) putCellLook(c, s); else c.blocks = textParas(grid[0][0]); } return x; }
       while (x.rows.length < sp.r0 + grid.length) tAddRow(x, x.rows.length - 1, 1);
       const bx = cellBoxes(x);
       grid.forEach((row, i) => row.forEach((v, j) => {
         const col = sp.c0 + j; if (col >= x.cols.length) { if (v) dropped++; return; }
         const b = bx.find((q) => q.r === sp.r0 + i && q.col === col); if (!b) return;  // 합친 칸이 덮은 자리 - 건너뛴다
-        b.c.blocks = textParas(v); if (!first) first = b.c.id; last = b.c.id;
+        const s = look(i, j);
+        if (s) putCellLook(b.c, s); else b.c.blocks = textParas(v);  // 원본에서 합친 칸이 덮은 자리(s 없음)는 빈 글 - 전과 같다
+        if (!first) first = b.c.id; last = b.c.id;
       }));
       return x;
     }, cid);
     if (!fill && first && last && first !== last) { setCellRange(tid, first, last); if (S.csel) S.csel.z = last; }
     if (dropped) toast(`표의 열이 모자라 ${dropped}칸은 붙이지 않았습니다(열을 먼저 늘립니다)`);
+    const lost = [...(lk && lk.merged && !fill ? ["병합"] : []), ...(lk && lk.pics ? ["그림"] : []), ...(html && !lk ? ["칸 서식"] : [])];
+    const msg = `표 칸에 붙였습니다 - 바꾸지 못한 것: ${lost.join(" · ")}`;
+    if (lost.length && window.NexaClip && NexaClip.notice) NexaClip.notice("gridLook:" + lost.join("|"), msg);  // 이 창에서 종류마다 한 번(까닭 알림 - F14)
   }
   /** 본문에 격자를 새 표로 넣는다(엑셀·워드에서 복사한 표) - 커서가 있는 문단 아래에. 머리글 행은 켜지 않는다. 합친 칸(grid.spans)은 합친 채로 */
   function insertTableGrid(grid, quiet) {  // quiet - 부르는 쪽이 이미 실행 취소 기록을 남겼다(개체와 표를 한 번에 붙일 때 한 단계로)
@@ -1438,7 +1467,7 @@
       // 칸 하나에 목록을 붙일 때(Word 번호 · 글머리 목록의 글은 "1.<탭>항목" - 탭이 격자로 읽힌다) - HTML 에 표가 없고 목록이면 격자가 아니라 문단으로. 칸 범위를 골랐으면 격자 그대로
       if (g && !g.table && inCell && !S.csel && !plainOnly && /mso-list:|<(ul|ol|li)[\s>]/i.test(dt.getData("text/html") || "") && richPaste(dt, cur, true)) { e.preventDefault(); e.stopPropagation(); return; }
       if (!g) { if (inCell && !plainOnly && richPaste(dt, cur, true)) { e.preventDefault(); e.stopPropagation(); } return; }
-      if (inCell) { e.preventDefault(); e.stopPropagation(); pasteGrid(S.cell.tid, S.cell.cid, g.grid); }
+      if (inCell) { e.preventDefault(); e.stopPropagation(); pasteGrid(S.cell.tid, S.cell.cid, g.grid, g.table && !plainOnly ? dt.getData("text/html") : null); }  // HTML 표 = 칸 서식도(PG-158) · 글로 붙여넣기는 글 격자
       else if (g.table && !tg.closest(".pg-obj")) { e.preventDefault(); e.stopPropagation(); insertTableGrid(g.grid); }  // 본문 - HTML 표만 새 표로(탭 구분 글은 그대로 글)
     }, true);
   }
