@@ -5,7 +5,7 @@
 import json
 from pathlib import Path
 
-OUT = Path(__file__).resolve().parents[4] / "studio" / "tests" / "scenarios" / "hold" / "slowapi_slide_test.json"
+OUT = Path(__file__).resolve().parents[4] / "studio" / "tests" / "scenarios" / "slowapi_slide_test.json"
 
 
 def deck(i, n):
