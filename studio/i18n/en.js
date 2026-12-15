@@ -719,4 +719,12 @@
     [/^찾을 수 없는 링크 대상: (.+)$/, "Link target not found: $1", "whole"],
     [/^열 수 없는 링크 주소: (.+)$/, "Cannot open link address: $1", "whole"],
   );
+  // 클립보드 누락 2차(PG-180 · F23)
+  Object.assign(en.dict, {
+    "글 편집 중에는 그림을 넣을 수 없습니다 - 편집을 끝낸 뒤(Esc) 붙이세요": "Pictures cannot be inserted while editing text - finish editing (Esc), then paste",
+  });
+  en.patterns.push(
+    [/^차트 (\d+)개는 그림으로 붙였습니다$/, "Pasted $1 chart(s) as pictures"],
+    [/^차트 (\d+)개는 그림으로 붙였습니다 · 그림 (\d+)개는 가져오지 못했습니다$/, "Pasted $1 chart(s) as pictures · could not bring in $2 picture(s)"],
+  );
 })();

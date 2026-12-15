@@ -1659,7 +1659,7 @@
     const x = cellsEl(el); if (!x) return null;
     const n = x.rows.length * x.cols.length;
     toast(cut ? `칸 ${n}개를 잘라냈습니다(칸은 남고 글만 비움)` : `칸 ${n}개를 복사했습니다 - 표 전체를 복사하려면 Esc 를 누른 뒤에`, 3000);
-    return { kind: "cells", data: [x], portable: elPortable([x]), plain: elPlain(x), cut: () => cellsClearText() };
+    return { kind: "cells", data: [x], portable: elPortable([x]), plain: NexaClip.zwOff(elPlain(x)), cut: () => cellsClearText() };  // 표기 막음 글자는 복사 글에서 뺀다(PG-174)
   }
   // 붙일 칸 묶음 [[{ v, 서식… } | null(합친 칸에 가려짐)]] - 복사한 칸 범위(표 객체) / 밖에서 온 HTML 표(서식까지) / 탭 구분 글(글만)
   const blockOfEl = (x) => { const st = x.style || {}; return objRows(x).map((r) => (r.cells || []).map((c) => { const o = c && typeof c === "object" ? clone(c) : { v: c == null ? "" : String(c) }; if (o.color == null && st.color) o.color = st.color; if (o.size == null && st.size) o.size = st.size; return o; })); };
@@ -2544,10 +2544,13 @@
         } catch (e) { /* 글만 */ }
         out.push(item);
       }
-      else out.push({ kind: "other", ...base, label: x.type });
+      else if (x.type === "chart") {  // 차트 = 화면의 SVG 를 실어 받는 화면이 붙일 때 그림으로(F23 · NexaClip.svgPics) - 못 실으면 전처럼 other
+        let svg = null; try { svg = NexaClip.chartSvg ? NexaClip.chartSvg(Render.renderElement({ ...x, x: 0, y: 0, rot: 0 }, S.cur + 1)) : null; } catch (e) { svg = null; }
+        out.push({ kind: "other", ...base, label: x.type, ...(svg ? { svg } : {}) });
+      } else out.push({ kind: "other", ...base, label: x.type });
     };
     for (const x of els) walk(x, null);
-    const b = NexaClip.bounds(out); return out.map((it) => ({ ...it, x: it.x - b.x, y: it.y - b.y }));
+    const b = NexaClip.bounds(out); return NexaClip.zwPortable(out.map((it) => ({ ...it, x: it.x - b.x, y: it.y - b.y })));  // 표기 막음 글자는 모형 글에서 뺀다(PG-174)
   }
   /** 요소들을 화면 그대로 찍은 PNG(투명 바탕 · 2배) - 서버가 헤드리스 Chrome 으로 그 요소들만 그린다(/api/clip-png · 1~3초). 저장한 덱을 그리므로 먼저 저장한다.
    *  서버에 Chrome 이 없거나 실패하면 null(공용 배선이 공용 모형을 canvas 에 그린다) */
@@ -2953,6 +2956,9 @@
     st.addEventListener("drop", (e) => { st.classList.remove("dropping"); if (!e.dataTransfer.files.length) return; e.preventDefault(); e.stopPropagation(); addImageFiles(e.dataTransfer.files, toSlide(e)); });
     document.addEventListener("paste", (e) => {
       const t = e.target, tag = (t && t.tagName) || "";
+      // 글 상자 · 표 칸 편집 중에 그림만 붙이면(글 없음) 편집기는 글만 받아 아무 일도 없었다 - 조용히 넘기지 않고 까닭을 알린다(PG-180). 글이 함께 있으면 전처럼 글을 붙인다
+      if (S.editing && t && t.isContentEditable && S.editing.ed && S.editing.ed.contains(t) && e.clipboardData && !e.clipboardData.getData("text/plain")
+        && [...(e.clipboardData.items || [])].some((it) => it.kind === "file" && /^image\//.test(it.type || ""))) { toast("글 편집 중에는 그림을 넣을 수 없습니다 - 편집을 끝낸 뒤(Esc) 붙이세요", 4000); return; }
       if (tag === "INPUT" || tag === "TEXTAREA" || (t && t.isContentEditable) || (t && t.closest && t.closest("#memo, #tab-reqs, .popover, .modal-back"))) return;  // 글 입력·메모·요청 양식은 제 처리기가 맡는다
       const dt = e.clipboardData; if (!dt || e.defaultPrevented) return;
       if (S.mode !== "edit" || S.editing || $("#present").classList.contains("show") || $("#addDlg").classList.contains("show") || (window.NexaKeys && NexaKeys.isOpen())) return;  // 발표 화면 · 대화 상자 · 도움말이 떠 있을 때는 받지 않는다(개체 키와 같은 기준)
@@ -3852,7 +3858,7 @@
         paste: (data, n) => dupEl(data, 16 * n) || [],
         // 화면 사이 붙여넣기 · 글로 붙여넣기(nexa-clip.js) - 글 = 요소의 글 · 공용 모형 = 페이지 · 시트가 받는 꼴 · 다른 화면에서 온 것은 가운데에 놓는다
         assets: (data) => elAssets(data),  // 다른 작업 공간의 슬라이드에서 복사한 것도 원본 그대로(F5 - 그림은 옮기고 시트 연결은 끊는다)
-        kind: "slide", api, text: (ids) => ids.map((id) => elPlain(elById(id))).filter(Boolean).join("\n"),
+        kind: "slide", api, text: (ids) => NexaClip.zwOff(ids.map((id) => elPlain(elById(id))).filter(Boolean).join("\n")),  // text/plain - 표기 막음 글자는 뺀다(PG-174)
         portable: (ids) => elPortable(ids.map((id) => elById(id)).filter(Boolean)),
         pasteForeign: (list, n) => addPortable(list, n), pasteText: (text) => (cellEl() ? (cellsPaste(text), []) : addTextEl(text)), png: (ids) => elPng(ids),
         // 표 칸을 고른 중이면 그 칸만 복사 · 잘라내기 · 그 칸에 붙여넣기(PowerPoint 와 같게)
