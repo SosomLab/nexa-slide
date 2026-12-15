@@ -1,0 +1,28 @@
+{
+ "base": "http://127.0.0.1:5667",
+ "timeout": 300,
+ "pages": [
+  {
+   "url": "/studio/page.html?deck=zcr21h",
+   "wait": 2500,
+   "steps": [
+    {
+     "name": "(dump) zcr21h 다시 돌리기 한 번 - passes · changed · _pgLog",
+     "dump": true,
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s);\nawait until(()=>window.NexaPageEditor&&window.NexaPageEditor.S&&q('#ed > [data-id]'),15000); const E=window.NexaPageEditor, PF=window.NexaPagePerf;\nconst settle=async()=>{let n=-1,k=0; for(let i=0;i<60&&k<4;i++){await w(150); if(PF.runs===n)k++; else {k=0; n=PF.runs;}}};\nawait settle(); const p0=PF.passes, c0=PF.changed; E.flow.rerun(); await settle(); const host=q('#ed');\nreturn JSON.stringify({first:{passes:p0,changed:c0},rerun:{passes:PF.passes,changed:PF.changed},log:host._pgLog===undefined?'없음(진단 커밋 아님)':host._pgLog});"
+    }
+   ]
+  },
+  {
+   "url": "/studio/page.html?deck=zcrlong",
+   "wait": 2500,
+   "steps": [
+    {
+     "name": "(dump) zcrlong 다시 돌리기 한 번 - passes · changed · _pgLog",
+     "dump": true,
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s);\nawait until(()=>window.NexaPageEditor&&window.NexaPageEditor.S&&q('#ed > [data-id]'),15000); const E=window.NexaPageEditor, PF=window.NexaPagePerf;\nconst settle=async()=>{let n=-1,k=0; for(let i=0;i<60&&k<4;i++){await w(150); if(PF.runs===n)k++; else {k=0; n=PF.runs;}}};\nawait settle(); const p0=PF.passes, c0=PF.changed; E.flow.rerun(); await settle(); const host=q('#ed');\nreturn JSON.stringify({first:{passes:p0,changed:c0},rerun:{passes:PF.passes,changed:PF.changed},log:host._pgLog===undefined?'없음(진단 커밋 아님)':host._pgLog});"
+    }
+   ]
+  }
+ ]
+}
