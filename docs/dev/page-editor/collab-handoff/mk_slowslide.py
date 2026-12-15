@@ -14,7 +14,8 @@ def deck(i, n):
 
 
 H = r"""const w=(n)=>new Promise(r=>setTimeout(r,n)); const J=(o)=>JSON.stringify(o); const L=()=>window.NexaStudioLink&&window.NexaStudioLink.S;
-const E=(id)=>document.querySelector('#host .rs-el[data-id="'+id+'"]'); const D=(id)=>{const S=L(); if(!S||!S.deck) return null; for(const s of S.deck.slides) for(const e of s.elements||[]) if(e.id===id) return e; return null;};
+const E=(id)=>document.querySelector('#host .rs-el[data-id="'+id+'"]'); const D=(id)=>{const S=L(); if(!S||!S.deck) return null; const sl=S.deck.slides[S.cur||0]; for(const e of (sl&&sl.elements)||[]) if(e.id===id) return e; return null;}; const D2=(id)=>{const S=L(); const sl=S&&S.deck&&S.deck.slides[1]; return !!(sl&&(sl.elements||[]).some(e=>e.id===id));};
+const toasts=()=>[...document.querySelectorAll('.toast, #toast')].map(e=>e.textContent).join('|');
 const chg=()=>performance.getEntriesByType('resource').filter(e=>e.name.includes('/api/changes')).length;
 """
 PUT = "".join(f"await fetch('/api/deck/{d['id']}',{{method:'PUT',headers:{{'Content-Type':'application/json'}},body:JSON.stringify({json.dumps(d, ensure_ascii=False)})}});" for d in (deck("zslowa", 2), deck("zslowb", 3)))
@@ -36,9 +37,11 @@ return J([{method:'Input.dispatchMouseEvent',params:{type:'mousePressed',x,y,but
         {"name": "  이어서 Delete → 덱에서 지워짐 · 그때 /api/changes 아직 안 옴",
          "cdp": [{"method": "Input.dispatchKeyEvent", "params": {"type": "rawKeyDown", "key": "Delete", "code": "Delete", "windowsVirtualKeyCode": 46}}, {"method": "Input.dispatchKeyEvent", "params": {"type": "keyUp", "key": "Delete", "code": "Delete", "windowsVirtualKeyCode": 46}, "wait": 200}],
          "js": H + r"""const gone=await until(()=>!D('e02'),800); return (!!gone&&chg()===0)||J({gone:!D('e02'),el:!!E('e02'),changes:chg(),sel:L().sel,act:document.activeElement&&document.activeElement.tagName,els:[...document.querySelectorAll('#host .rs-el')].map(e=>e.dataset.id),t:window.__t});"""},
-        {"name": "① 준비 표지가 /api/changes 응답보다 먼저 섰음(기록한 시각) · ③ 늦게 온 응답 뒤에도 지운 것 유지 · (실패 글에 다시 그리기 시각)",
+        {"name": "① 준비 표지가 /api/changes 응답보다 먼저 섰음(기록한 시각) · ③ 늦게 온 응답 뒤에도 지운 것 유지(지금 장 덱 · 화면 = [e01] · 2장 e02 그대로 · 1.2초 뒤 서버 1장에 e02 없음 · '합쳐 저장' 알림 없음)",
          "js": H + r"""await until(()=>chg()>0,6000); await w(400); clearInterval(window.__tk); const T=window.__t;
-return (T.ready!==null&&T.chg!==null&&T.ready<T.chg&&!D('e02')&&!E('e02')&&!!D('e01'))||J({t:T,e02:!!D('e02'),e01:!!D('e01')});"""},
+await w(1200); const sv=await (await fetch('/api/deck/zslowa',{cache:'no-store'})).json(); const sd=sv.deck||sv.data||sv; const s0=((sd.slides||[])[0]||{}).elements||[]; const els=[...document.querySelectorAll('#host .rs-el')].map(e=>e.dataset.id);
+const ok=T.ready!==null&&T.chg!==null&&T.ready<T.chg&&!D('e02')&&!E('e02')&&!!D('e01')&&D2('e02')&&JSON.stringify(els)==='["e01"]'&&!s0.some(e=>e.id==='e02')&&!/합쳐 저장/.test(toasts());
+return ok||J({t:T,D_e02:!!D('e02'),E_e02:!!E('e02'),e01:!!D('e01'),slide2_e02:D2('e02'),els,server0:s0.map(e=>e.id),toasts:toasts().slice(0,200)});"""},
         {"name": "④ 실행 취소 한 번 → 사각형 돌아옴",
          "cdp": [{"method": "Input.dispatchKeyEvent", "params": {"type": "rawKeyDown", "key": "z", "code": "KeyZ", "windowsVirtualKeyCode": 90, "modifiers": 2}}, {"method": "Input.dispatchKeyEvent", "params": {"type": "keyUp", "key": "z", "code": "KeyZ", "windowsVirtualKeyCode": 90, "modifiers": 2}, "wait": 300}],
          "js": H + r"""const ok=await until(()=>D('e02')&&E('e02'),1500); return !!ok||J({e02:!!D('e02')});"""},
