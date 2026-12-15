@@ -1959,7 +1959,7 @@
     return /windowtext|black|auto|solid|dotted|dashed|double/i.test(v) ? "#000000" : null;
   }
   /** 엑셀 등에서 복사한 HTML 표 → [[{text, style}]] (서식은 인라인 style 과 <style> 의 .xlNN 규칙에서) - 표가 없으면 null.
-   *  표 찾기 · 칸 자리 · 칸 style 글 · 칸 글 · Excel 판정 = 공용 낮은 층(NexaHtmlGrid.htmlGrid - 남긴 차이: "loose"(<table/> 도 표) · "sheet" 규칙(.클래스만 · 대소문자 그대로) · "cell" 글(&nbsp; 남김)).
+   *  표 찾기 · 칸 자리 · 칸 style 글 · 칸 글 · Excel 판정 = 공용 낮은 층(NexaHtmlGrid.htmlGrid - 남긴 차이: "loose"(<table/> 도 표) · "sheet" 규칙(.클래스만 - 쉼표 목록은 선택자마다 · 태그 규칙(td {…})은 넣지 않음 · 대소문자 그대로) · "cell" 글(&nbsp; 남김)).
    *  여기는 시트 칸 모형(값 · 서식 · 병합 · 숫자 원값 · 수식)으로 옮기기만 */
   function parseHtmlTable(html) {
     const g = NexaHtmlGrid.htmlGrid(html, { find: "loose", css: "sheet", text: "cell" }); if (!g) return null;

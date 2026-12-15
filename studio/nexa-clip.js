@@ -458,10 +458,11 @@
   /** 지금 붙여넣기가 '글로 붙여넣기'(Ctrl+Shift+V)인가 - 화면의 붙여넣기 처리기가 묻는다(표 · 그림으로 받지 않고 글로) */
   const asText = (consume) => { const on = Date.now() - shiftAt < 1500; if (consume) shiftAt = 0; return on; };  // consume - 이 붙여넣기에서 쓰고 끝(다음 Ctrl+V 를 글로 오인하지 않게)
   /** HTML 안의 첫 표 → 글 격자 [[글, …], …](네모꼴 · 합친 칸은 왼쪽 위 칸에 글 · 나머지는 빈 글) | null. PowerPoint · Excel · Word · 웹의 표 복사가 이 꼴로 온다.
-   *  칸 자리 · 글 = 공용 낮은 층(HG.htmlGrid - colSpan · rowSpan 200 · 500 까지 · 엑셀 넘친 글(mso-ignore)도 병합으로 본다 - 남긴 차이) */
+   *  칸 자리 · 글 = 공용 낮은 층(HG.htmlGrid - colSpan · rowSpan 200 · 500 까지). 엑셀 넘친 글(colspan + mso-ignore:colspan)은 htmlTable 과 같은 기준(규칙까지 합친 style - ignore "css")으로
+   *  병합이 아니라 한 칸으로 읽는다 - 글은 원래 칸에 · 넘친 자리는 빈 글(Excel 에서 보이는 칸 자리와 같다) */
   function htmlGrid(html) {
     if (!html) return null;
-    const g = HG.htmlGrid(html, { span: { maxCs: 200, maxRs: 500, ignore: false }, text: "flat" });
+    const g = HG.htmlGrid(html, { span: { maxCs: 200, maxRs: 500, ignore: "css" }, css: "clip", text: "flat" });
     if (!g || !g.rows || !g.cols) return null;
     return g.grid.map((r) => Array.from({ length: g.cols }, (_, i) => (r[i] === undefined || r[i].of ? "" : r[i].text)));
   }
