@@ -196,7 +196,18 @@ async function svgLimit() {
   if (keepImg === undefined) delete global.Image; else global.Image = keepImg;
 }
 
-pg170().then(svgLimit).then(() => {
+// ④ 0.25.225 W14 - 시트 parseHtmlTable 의 엑셀 꼴 판정(out.excel)이 실물 Word HTML(머리에 xmlns:x …office:excel)을 엑셀로 보지 않는다
+function wordNotExcel() {
+  const src = srcOf("sheet.js"), m = /^\s*out\.excel = (.+);$/m.exec(src);
+  if (!m) { ok("④ sheet.js out.excel 줄을 찾음", false); return; }
+  const isXl = new Function("html", "return " + m[1] + ";");
+  const WORD = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta name=ProgId content=Word.Document></head><body><p class=MsoNormal>머리</p><table class=MsoNormalTable><tr><td>항목</td><td>값</td></tr></table><p class=MsoNormal>꼬리</p></body></html>';
+  const XL = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta name=ProgId content=Excel.Sheet></head><body><table><tr><td>1</td></tr></table></body></html>';
+  ok("④ W14 실물 Word HTML(xmlns:x 있음) = 엑셀 아님", isXl(WORD) === false);
+  ok("④ 엑셀 HTML = 엑셀 · 웹 표 = 아님 · ProgId 없는 mso-number-format = 엑셀(전과 같음)", isXl(XL) === true && isXl("<table><tr><td>1</td></tr></table>") === false && isXl('<td style="mso-number-format:0">1</td>') === true);
+}
+
+pg170().then(svgLimit).then(wordNotExcel).then(() => {
   console.log(`${n - bad}/${n} ${bad ? "실패 있음" : "통과"}`);
   process.exit(bad ? 1 : 0);
 });

@@ -2032,7 +2032,8 @@
     const pxOf = (el, attr) => { let px = +(el.getAttribute(attr) || 0); const m3 = new RegExp(`${attr}\\s*:\\s*([\\d.]+)\\s*(pt|px)`, "i").exec(el.getAttribute("style") || ""); if (m3) px = m3[2].toLowerCase() === "pt" ? +m3[1] / 0.75 : +m3[1]; return px > 0 ? Math.round(px) : 0; };
     const cols = []; for (const col of tb.querySelectorAll("col")) { const n = Math.max(1, Math.min(256, +(col.getAttribute("span") || 1) || 1)), px = pxOf(col, "width"); for (let i = 0; i < n; i++) cols.push(px); }
     const rows = [...tb.rows].map((tr) => pxOf(tr, "height"));
-    out.excel = /urn:schemas-microsoft-com:office:excel|x:num|mso-number-format|content="?Excel/i.test(html);
+    // Word 문서는 엑셀이 아니다 - 실물 Word HTML 머리에도 xmlns:x(…office:excel)가 있어 엑셀 꼴로 읽혀 표 + 문단(PG-179)이 표만 붙었다(0.25.225 · W14)
+    out.excel = !/content=["']?Word\.Document/i.test(html) && /urn:schemas-microsoft-com:office:excel|x:num|mso-number-format|content="?Excel/i.test(html);
     if (cols.some(Boolean)) out.cols = cols.slice(0, w);
     if (rows.some(Boolean)) out.rows = rows;
     // 이 앱 시트가 복사한 HTML 의 x:fmla(표 왼쪽 위 = A1 기준 - copyHtml)를 수식으로(PG-181) - 같은 기기의 원본(Excel 형식 · 서버)이 없을 때 pasteHtml 이 쓴다.
