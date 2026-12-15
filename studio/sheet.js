@@ -1958,15 +1958,14 @@
     if (m) { const h = m[0][0] === "#" ? (m[0].length === 4 ? "#" + m[0].slice(1).split("").map((x) => x + x).join("") : m[0]) : "#" + (m[0].match(/\d+/g) || []).slice(0, 3).map((x) => (+x).toString(16).padStart(2, "0")).join(""); return h.toUpperCase(); }
     return /windowtext|black|auto|solid|dotted|dashed|double/i.test(v) ? "#000000" : null;
   }
-  /** 엑셀 등에서 복사한 HTML 표 → [[{text, style}]] (서식은 인라인 style 과 <style> 의 .xlNN 규칙에서) - 표가 없으면 null */
+  /** 엑셀 등에서 복사한 HTML 표 → [[{text, style}]] (서식은 인라인 style 과 <style> 의 .xlNN 규칙에서) - 표가 없으면 null.
+   *  표 찾기 · 칸 자리 · 칸 style 글 · 칸 글 · Excel 판정 = 공용 낮은 층(NexaHtmlGrid.htmlGrid - 남긴 차이: "loose"(<table/> 도 표) · "sheet" 규칙(.클래스만 · 대소문자 그대로) · "cell" 글(&nbsp; 남김)).
+   *  여기는 시트 칸 모형(값 · 서식 · 병합 · 숫자 원값 · 수식)으로 옮기기만 */
   function parseHtmlTable(html) {
-    if (!/<table/i.test(html)) return null;
-    const doc = new DOMParser().parseFromString(html, "text/html"), tb = doc.querySelector("table"); if (!tb) return null;
-    const rules = {};
-    for (const st of doc.querySelectorAll("style")) for (const m of st.textContent.matchAll(/\.([\w-]+)\s*\{([^}]*)\}/g)) rules[m[1]] = (rules[m[1]] || "") + ";" + m[2];
+    const g = NexaHtmlGrid.htmlGrid(html, { find: "loose", css: "sheet", text: "cell" }); if (!g) return null;
     const toHex = (v) => { v = String(v || "").trim(); if (/^#[0-9a-f]{6}$/i.test(v)) return v.toUpperCase(); if (/^#[0-9a-f]{3}$/i.test(v)) return ("#" + v.slice(1).split("").map((x) => x + x).join("")).toUpperCase(); const m = /rgb\((\d+),\s*(\d+),\s*(\d+)\)/i.exec(v); if (m) return "#" + [m[1], m[2], m[3]].map((x) => (+x).toString(16).padStart(2, "0")).join("").toUpperCase(); return /^[a-z]+$/i.test(v) && window.NexaClip && NexaClip.cssColor ? NexaClip.cssColor(v) : null; };  // 이름으로 적은 색(white · red … - 엑셀은 기본 색을 이름으로 적는다)은 공용 표로
-    const styleOf2 = (td) => {
-      const css = [...td.classList].map((c) => rules[c] || "").join(";") + ";" + (td.getAttribute("style") || ""), get = (k) => { let v = null; for (const m of css.matchAll(new RegExp(`(?:^|;)\\s*${k}\\s*:\\s*([^;]+)`, "gi"))) v = m[1].trim(); return v; };
+    const styleOf2 = (css) => {  // css = 칸의 .클래스 규칙 글 + 인라인 style(낮은 층 "sheet" - 선언 차례 그대로)
+      const get = (k) => { let v = null; for (const m of css.matchAll(new RegExp(`(?:^|;)\\s*${k}\\s*:\\s*([^;]+)`, "gi"))) v = m[1].trim(); return v; };
       const o = {};
       const fw = get("font-weight"); if (fw && (fw === "bold" || +fw >= 600)) o.b = true;
       if (/italic/i.test(get("font-style") || "")) o.i = true;
@@ -1995,28 +1994,13 @@
     // 칸 안의 글이 모두 굵은가 - <b> · <strong> · style font-weight(bold · 600 이상)인 조상 아래(mso-bidi-font-weight 는 오른쪽에서 왼쪽 글자용이라 보지 않는다)
     const boldAt = (n, td) => { for (let x = n.parentNode; x && x !== td; x = x.parentNode) { if (/^(b|strong)$/i.test(x.nodeName)) return true; const m = /(?:^|;)\s*font-weight\s*:\s*([^;]+)/i.exec((x.getAttribute && x.getAttribute("style")) || ""); if (m) { const v = m[1].trim().toLowerCase(); return v === "bold" || +v >= 600; } } return false; };
     const innerBold = (td) => { const tw = td.ownerDocument.createTreeWalker(td, 4); let n, any = false; while ((n = tw.nextNode())) { if (!n.nodeValue.trim()) continue; if (!boldAt(n, td)) return false; any = true; } return any; };
-    const lay = NexaTable.layout(tb), grid = Array.from({ length: lay.rows }, () => []), fmlas = [];  // 칸 자리 = 공용(nexa-table.js) · fmlas = 칸의 x:fmla [행, 열, 수식]
-    // 칸의 글 - 줄바꿈은 <br>(칸 안 Alt+Enter) 과 문단 경계에서만. HTML 원문의 줄바꿈 · 들여쓰기는 빈칸 하나다(엑셀은 긴 글과 <br> 뒤를 원문에서 줄을 나눠 들여 적는다 -
+    const grid = Array.from({ length: g.rows }, () => []), fmlas = [];  // 칸 자리 = 공용 낮은 층(nexa-htmlgrid.js · 상한 없음) · fmlas = 칸의 x:fmla [행, 열, 수식]
+    // 칸의 글(낮은 층 "cell") - 줄바꿈은 <br>(칸 안 Alt+Enter) 과 문단 경계에서만. HTML 원문의 줄바꿈 · 들여쓰기는 빈칸 하나다(엑셀은 긴 글과 <br> 뒤를 원문에서 줄을 나눠 들여 적는다 -
     // 그대로 읽으면 Enter 를 친 것처럼 줄이 갈리고 둘째 줄부터 앞에 빈칸이 붙는다). 줄 앞뒤의 빈칸은 떼고, 띄어쓰기를 지키는 &nbsp;(mso-spacerun)는 남긴다
-    const cellText = (td) => {
-      let s = "";
-      const walk = (n) => {
-        for (const k of n.childNodes) {
-          if (k.nodeType === 3) { s += k.nodeValue.replace(/[ \t\r\n\f]+/g, " "); continue; }
-          if (k.nodeType !== 1) continue;
-          const tag = k.nodeName.toLowerCase(); if (tag === "br") { s += "\n"; continue; }
-          const block = /^(p|div|li|h[1-6])$/.test(tag); if (block && s && !s.endsWith("\n")) s += "\n";
-          walk(k);
-          if (block && !s.endsWith("\n")) s += "\n";
-        }
-      };
-      walk(td);
-      return s.replace(/ *\n */g, "\n").replace(/^[ \n]+|[ \n]+$/g, "");
-    };
-    for (const { td, r, c, rs, cs } of lay.cells) {
+    for (const { td, r, c, rs, cs, css, text: raw, xl } of g.cells) {  // 엑셀 넘친 글(mso-ignore:colspan)은 cs = 1(자리만 차지 - 병합 아님)
       for (let i = 0; i < rs; i++) for (let j = 0; j < cs; j++) if (i || j) grid[r + i][c + j] = { text: "", style: {} };
-      const text = cellText(td).replace(/\u00a0/g, " ").replace(/\n$/, "");
-      const st = styleOf2(td), xn = td.getAttribute("x:num"), xf = td.getAttribute("x:fmla");
+      const text = raw.replace(/ /g, " ").replace(/\n$/, "");
+      const st = styleOf2(css), xn = xl.num, xf = xl.fmla;
       if (!st.b && innerBold(td)) st.b = true;  // Word 는 굵게를 칸이 아니라 안쪽 <b> 에 싣는다(Excel 은 칸 style)
       const num = xn != null && xn.trim() !== "" && isFinite(+xn) ? +xn : null;  // 엑셀이 준 숫자 원값(표시 글 1,234 · 12% · 날짜 대신)
       grid[r][c] = { text: text.trim() === "" ? "" : text, style: st, span: rs > 1 || cs > 1 ? [rs, cs] : null, ...(num != null && !st._text ? { num } : {}), ...(st._text ? { asText: true } : {}) };
@@ -2030,10 +2014,10 @@
     for (const row of out) for (const cell of row) { const f = cell.style._fam; delete cell.style._fam; if (f && f !== base) cell.style.font = f; }
     // 열 너비(<col width> · span) · 행 높이(<tr height> · style height pt) - px
     const pxOf = (el, attr) => { let px = +(el.getAttribute(attr) || 0); const m3 = new RegExp(`${attr}\\s*:\\s*([\\d.]+)\\s*(pt|px)`, "i").exec(el.getAttribute("style") || ""); if (m3) px = m3[2].toLowerCase() === "pt" ? +m3[1] / 0.75 : +m3[1]; return px > 0 ? Math.round(px) : 0; };
-    const cols = []; for (const col of tb.querySelectorAll("col")) { const n = Math.max(1, Math.min(256, +(col.getAttribute("span") || 1) || 1)), px = pxOf(col, "width"); for (let i = 0; i < n; i++) cols.push(px); }
-    const rows = [...tb.rows].map((tr) => pxOf(tr, "height"));
-    // Word 문서는 엑셀이 아니다 - 실물 Word HTML 머리에도 xmlns:x(…office:excel)가 있어 엑셀 꼴로 읽혀 표 + 문단(PG-179)이 표만 붙었다(0.25.225 · W14)
-    out.excel = !/content=["']?Word\.Document/i.test(html) && /urn:schemas-microsoft-com:office:excel|x:num|mso-number-format|content="?Excel/i.test(html);
+    const cols = []; for (const col of g.colEls) { const n = Math.max(1, Math.min(256, +(col.getAttribute("span") || 1) || 1)), px = pxOf(col, "width"); for (let i = 0; i < n; i++) cols.push(px); }
+    const rows = g.trs.map((tr) => pxOf(tr, "height"));
+    // Word 문서는 엑셀이 아니다 - 실물 Word HTML 머리에도 xmlns:x(…office:excel)가 있어 엑셀 꼴로 읽혀 표 + 문단(PG-179)이 표만 붙었다(0.25.225 · W14) - 판정 = 낮은 층 isExcel
+    out.excel = NexaHtmlGrid.isExcel(html);
     if (cols.some(Boolean)) out.cols = cols.slice(0, w);
     if (rows.some(Boolean)) out.rows = rows;
     // 이 앱 시트가 복사한 HTML 의 x:fmla(표 왼쪽 위 = A1 기준 - copyHtml)를 수식으로(PG-181) - 같은 기기의 원본(Excel 형식 · 서버)이 없을 때 pasteHtml 이 쓴다.
