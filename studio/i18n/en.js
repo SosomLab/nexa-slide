@@ -714,6 +714,9 @@
     [/^개체 (\d+)개를 붙였습니다 - (\d+)개는 화면 사이에 옮길 수 없는 종류(?:\((.+)\))?라 뺐습니다$/, (m, a, b, k) => `Pasted ${a} object(s) - left out ${b} of a kind that cannot move between screens${k ? ` (${k})` : ""}`],
     [/^그림 (\d+)개를 넣었습니다$/, "Inserted $1 pictures"],
     [/^그림 (\d+)개를 (\S+) 에 넣었습니다 - 끌어 옮기기 · 모서리로 크기 · Delete 로 지우기$/, "Inserted $1 picture(s) at $2 - drag to move · corners to resize · Delete to remove"],
-    [/^PowerPoint 도형을 붙였습니다 - 바꾸지 못한 것: (.+)$/, "Pasted the PowerPoint shapes - could not convert: $1"],
+    [/^PowerPoint 도형을 붙였습니다 - 바꾸지 못한 것: (.+)$/, (m, a) => "Pasted the PowerPoint shapes - could not convert: " + a.split(" · ").map(t).join(" · ")],  // 묶음 = 종류 이름 목록 → 조각 번역
+    // 묶음 = 사용자 글(링크 주소) - "whole" = 조각 번역보다 먼저 · 묶음은 번역하지 않는다(i18n.js tr1 · PG-172i)
+    [/^찾을 수 없는 링크 대상: (.+)$/, "Link target not found: $1", "whole"],
+    [/^열 수 없는 링크 주소: (.+)$/, "Cannot open link address: $1", "whole"],
   );
 })();
