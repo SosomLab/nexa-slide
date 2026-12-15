@@ -293,6 +293,11 @@ function gaps5() {
         && JSON.stringify(W.failed.slice().sort()) === JSON.stringify(["https://cors.e.com/b.png", "https://e.com/page.html", "https://slow.e.com/c.png"]) && !seen.some((u) => /^(data|file):/.test(u)), [W, ups2, seen]);
       const W2 = await C.webPics({ api: null, here: "http://h:1/w/ws1-abc/", urls: ["https://e.com/z.png"] }), W3 = await C.webPics({ api, urls: [] });
       t("PG-163 webPics - api 없음 = failed · 빈 목록 = 빈 결과", W2.failed.length === 1 && !Object.keys(W2.map).length && !W3.failed.length && !Object.keys(W3.map).length, [W2, W3]);
+      const n0 = seen.length, W4 = await C.webPics({ api, here: "http://h:1/", urls: ["http://h:1/w/other/assets/images/t.png", "http://h:1/assets/images/mine.png", "http://h:1/w/ws1-abc/assets/x.png"] });
+      const W5 = await C.webPics({ api, here: "http://h:1/w/ws1-abc/", urls: ["http://h:1/w/other/assets/images/t.png"] });
+      t("0.25.223 webPics - 같은 서버 다른 작업 공간(서버 뿌리 here + /w/other/… · /w/ws1 here + /w/other/…) = 절대 주소 그대로(map · failed 아님 · 받지 않음) · 서버 뿌리 자산 = 경로(D2 · clip219 ⑦)",
+        !("http://h:1/w/other/assets/images/t.png" in W4.map) && !("http://h:1/w/ws1-abc/assets/x.png" in W4.map) && W4.map["http://h:1/assets/images/mine.png"] === "assets/images/mine.png" && !W4.failed.length
+        && !Object.keys(W5.map).length && !W5.failed.length && seen.length === n0, [W4, W5, seen.slice(n0)]);
     }
     global.fetch = keepFetch; delete global.NexaImage;
     t("F18 clipPics - file: = /api/clip-file 한 번 · data:png = 올리기 한 번(같은 것 한 번) · svg · https = 없음 · data: 만이면 clip-file 묻지 않음",

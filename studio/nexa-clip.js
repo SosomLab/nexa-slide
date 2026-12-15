@@ -593,7 +593,10 @@
    *  이 작업 공간 자산 주소(picPlan src)는 경로 그대로 · 같은 주소는 한 번 · 30개까지(넘는 것은 failed) */
   async function webPics(a) {
     const urls = [...new Set(((a && a.urls) || []).map(String).filter((u) => /^https?:\/\//i.test(u) || u.startsWith("//")))], map = {}, failed = [], wait = a && a.wait > 0 ? a.wait : 6000;
+    const h = String((a && a.here) || "").replace(/\/+$/, ""), og = (x) => { const m = /^https?:\/\/[^/]+/i.exec(x); return m ? m[0].toLowerCase() : ""; };
     await Promise.all(urls.map(async (u, k) => {
+      // 같은 서버(origin) = 웹 그림이 아님 - 이 작업 공간 자산이면 경로로, 다른 작업 공간(/w/<id>/…)이면 절대 주소 그대로 · 받지도 세지도 않는다(D2 · 0.25.223 clip219 ⑦ - 서버 뿌리로 연 화면에서 /w/다른것 이 자기 자산으로 잡혔다)
+      if (h && og(u) && og(u) === og(h)) { const rest = u.startsWith(h + "/") ? u.slice(h.length + 1) : null; if (rest && !(og(h) === h && /^w\/[^/]+\//.test(rest))) map[u] = rest; return; }
       const plan = picPlan(u, "", a && a.here);
       if (plan && plan.src) { map[u] = plan.src; return; }
       if (!plan || !plan.url || k >= 30 || !a.api) { failed.push(u); return; }

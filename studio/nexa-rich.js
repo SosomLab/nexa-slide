@@ -543,7 +543,11 @@
     const lines = [], tsv = !!(opt && opt.tsv);
     const runsText = (runs) => (runs || []).filter((r) => !r.img).map((r) => r.t).join("");
     const field = (s) => (/[\t\n"]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s);
-    for (const b of blocks || []) {
+    // tsv(본문 범위 복사) = 범위 양 끝의 빈 문단 조각은 적지 않는다 - page.js bodyCopy 의 filled 와 같은 기준(표만 고른 범위면 칸 범위 복사와 같은 글 · 0.25.223 PG-170a). 가운데 빈 문단은 그대로
+    const empty = (b) => b && b.type === "p" && !(b.runs || []).some((x) => x.img || String(x.t || "").trim());
+    let list = blocks || [];
+    if (tsv) { let i = 0, j = list.length; while (i < j && empty(list[i])) i++; while (j > i && empty(list[j - 1])) j--; list = list.slice(i, j); }
+    for (const b of list) {
       if (b.type === "p") lines.push(runsText(b.runs));
       else if (b.type === "table" && tsv) for (const r of b.rows || []) lines.push((r.cells || []).map((c) => field((c.blocks || []).filter((x) => x && Array.isArray(x.runs)).map((x) => runsText(x.runs)).join("\n"))).join("\t"));
       else if (b.type === "table") for (const r of b.rows || []) lines.push((r.cells || []).map((c) => (c.blocks || []).map((x) => runsText(x.runs)).join(" ").replace(/[\t\n]/g, " ")).join("\t"));

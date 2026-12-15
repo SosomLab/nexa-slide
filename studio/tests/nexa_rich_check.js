@@ -103,6 +103,10 @@ t("글: 문단 줄 · 표 탭", R.toPlain(doc) === "제목\n굵은 색 링크\n�
   const tb = [{ type: "table", rows: [{ cells: [{ blocks: [{ type: "p", runs: [{ t: "가" }] }, { type: "p", runs: [{ t: "나" }] }] }, { blocks: [{ type: "p", runs: [{ t: "말 \"인용\"" }] }] }] }, { cells: [{ blocks: [{ type: "p", runs: [{ t: "a\tb" }] }, { type: "image", src: "x.png" }] }, { blocks: [{ type: "p", runs: [{ t: "보통" }] }] }] }] }];
   t("PG-170 toPlain tsv - 칸 범위 TSV 와 같은 꼴", R.toPlain(tb, { tsv: true }) === "\"가\n나\"\t\"말 \"\"인용\"\"\"\n\"a\tb\"\t보통", R.toPlain(tb, { tsv: true }));
   t("PG-170 toPlain - opt 없으면 전과 같다(빈칸)", R.toPlain(tb) === "가 나\t말 \"인용\"\na b \t보통", R.toPlain(tb));
+  const E = () => ({ type: "p", runs: [{ t: "" }] }), P = (s) => ({ type: "p", runs: [{ t: s }] });
+  t("0.25.223 PG-170a toPlain tsv - 범위 양 끝 빈 문단은 적지 않음(표만 고른 범위 = 칸 범위 TSV 그대로) · 가운데 빈 문단은 그대로 · opt 없음은 전과 같다",
+    R.toPlain([E(), ...tb, E()], { tsv: true }) === R.toPlain(tb, { tsv: true }) && R.toPlain([P("앞"), E(), ...tb, E(), P("뒤")], { tsv: true }) === "앞\n\n" + R.toPlain(tb, { tsv: true }) + "\n\n뒤"
+    && R.toPlain([E(), ...tb, E()]) === "\n" + R.toPlain(tb) + "\n", [R.toPlain([E(), ...tb, E()], { tsv: true })]);
 }
 
 // 9. 해석기 - 조건부 주석 · 숨김 · 스크립트 · 엔티티
