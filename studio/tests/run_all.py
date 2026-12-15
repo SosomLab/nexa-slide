@@ -45,7 +45,7 @@ TESTS = [  # (이름, 실행, 설명, claude 필요)
     ("editor", [sys.executable, "editor_ui_test.py"], "편집기 UI - 그림·도형·차트·묶음·표·링크·그림자·삽입 패널·팔레트·발표자 보기(scenarios/*.json)", False),
     ("tidy", [sys.executable, "tidy_test.py"], "작업 공간 정리·보관(tidy.py) - 보고·옮김·되돌림·비움·zip, 요청 첨부 정리 API", False),
     ("tidyfast", [sys.executable, "tidy_fast_test.py"], "정리 점검 그림 갈래 빠르게(tidy._ref_index) - 옛 _referenced 기준 구현과 판정·scan 결과 글자 그대로 같음(씨앗 12) · scan(['image']) · 그림 1500·참조 6만 5초 안(서버 없음)", False),
-    ("enginetidy",[sys.executable, "engine_tidy_test.py"], "엔진 개발 영역 정리(engine_tidy) - 고아 첨부·worktree 사본·회귀 사본·오래된 로그·시험용 worktree, 남길 것·배포 중 건너뜀", False),
+    ("enginetidy", [sys.executable, "engine_tidy_test.py"], "엔진 개발 영역 정리(engine_tidy) - 고아 첨부·worktree 사본·회귀 사본·오래된 로그·시험용 worktree, 남길 것·배포 중 건너뜀", False),
     ("deck", [sys.executable, "deck_test.py"], "덱 관리(deck_admin) - 짧은 해시 id·복제·시작 덱·목록, /api/decks copy·start", False),
     ("clipnative", [sys.executable, "clip_native_check.py"], "PowerPoint 고유 클립보드 형식(clip_native) - 이 PC 에서 한 복사인가(클립보드의 표식 · 읽기만) · 표 형식 패키지(부품 · 표 XML · EMU · 칸 서식 · 테마) · 도형 형식 패키지(lockedCanvas · 도형 · 선 · 묶음 · 그림 부품 · 표) · 차트 제외 · 표식 없으면 쓰지 않음(클립보드는 읽기만 · PowerPoint 안 띄움)", False),
     ("cliprich", ["node", "nexa_rich_check.js"], "서식 있는 HTML ↔ 페이지 블록(nexa-rich.js) - Word 꼴(제목 · mso-list 번호/글머리 · 서식 · 기본 글꼴/크기 빼기 · 빈 문단) · 표(병합 · 열 너비 · 채움 · 머리글) · 그림(블록 · 글자처럼 · 주소 바꾸기) · 웹 목록 · 엑셀 표 · flat · 페이지 → HTML → 페이지 왕복", False),
