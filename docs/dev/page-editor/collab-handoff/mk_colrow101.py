@@ -3,7 +3,7 @@
 import json
 from pathlib import Path
 
-OUT = Path(__file__).resolve().parents[4] / "studio" / "tests" / "scenarios" / "hold" / "colrow101_test.json"
+OUT = Path(__file__).resolve().parents[4] / "studio" / "tests" / "scenarios" / "colrow101_test.json"
 P = r"""const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const J=(o)=>JSON.stringify(o);
 await until(()=>window.NexaPageEditor&&window.NexaPageEditor.S&&q('#ed > [data-id]'),15000); const E=window.NexaPageEditor, S=E.S, PF=window.NexaPagePerf;
 const settle=async()=>{let n=-1,k=0; for(let i=0;i<60&&k<4;i++){await w(150); if(PF.runs===n)k++; else {k=0; n=PF.runs;}}};
@@ -95,9 +95,11 @@ pgfn = [
     {"name": "  각주 3개가 모두 참조와 같은 쪽 각주 칸에 · 각주 칸이 그 쪽 본문(표 행 · 문단) 아래(겹침 없음)", "js": P + FN},
     RERUN,
 ]
+RERUN_INFO = dict(RERUN, name="  (info) 다시 돌려 passes · changed - 통째로 넘친 표 뒤 문단 push 가 pass 마다 1.6px 기어감(전부터 · PG-188)", dump=True,
+                  js=P + r"""const p0=PF.passes; E.flow.rerun(); await settle(); return J({p0,passes:PF.passes,changed:PF.changed});""")
 pg21h = [
     AT(0, 0, False, "⑩ 2:1 넓은 단 머리에서 넘침 → 그 단에 통째(넘친 채 · 예전과 같음) · 옮겨 그린 행 0 · 표 너비 = 넓은 단"),
-    RERUN,
+    RERUN_INFO,
 ]
 pg12c = [
     AT(1, 0, False, "⑪ 1:2 좁은 단에서 첫 행(아주 긴 칸)도 안 들어가 넓은 단으로 → 통째 · 옮겨 그린 행 0 · 표 너비 = 넓은 단"),
