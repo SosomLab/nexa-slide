@@ -5,6 +5,8 @@
 
 ## 다음 세션 시작점
 
+**0.25.227(2026-12-15)** = PG-159(F15) HTML 표 읽기 공용 낮은 층 nexa-htmlgrid.js(개발 feat/html-grid · 협업 검증 29a2199) - 동작 그대로(리팩터링) · 시나리오 20 기대값 그대로 통과 · verify full 의 editor 실패 2건은 main 에서도 같음(기대값이 앞선 의도된 변경을 못 따라감 - 따로 고침). 남긴 차이 = PG-185. 다음 = 운영 반영 뒤 실물 office_live 전체(개발 세션).
+
 **0.25.226(2026-12-15)** = PG-183 표기 막음(개발 feat/markup-esc · 협업 검증 ca12f0e) - 글 속 `*` 가 기울임으로 읽히던 것 · 화면 기준 기울임 판정(DP-P126~129). engine_regress 덱 33개 · 1171장 변화 0. 의도된 PPTX 변화 = 한글이 붙은 `*…*` · 한글 토큰 `[[…]]`(starters lecture-course ch00 1건).
 
 **0.25.225(2026-12-15)** = 실물 Word 문단 + 표 → 시트가 표만 붙던 것(W14 · PG-179 · DP-P125 · 협업 0122401) · office_live 경합 보완(붙이는 동안 덮이면 RACE · 197cbec). 실물(live24): Word 묶음은 W14 말고 OK · Excel ↔ 시트 OK · Excel → 슬라이드 · 페이지 · 골라 붙여넣기 · 슬라이드 · 페이지 → Excel 은 RACE 로 미확인 · P11 F13 SKIP 그대로. 다음 = W14 실물 다시(개발 세션) · PG-183(feat/markup-esc) 검증.
