@@ -305,10 +305,17 @@
   // ---------------------------------------------------------------- 슬라이드 글 표기(**굵게** 등) ↔ runs (PG-108)
   //   슬라이드 편집기는 덱에 글을 표기 문자열로 둔다(render.js runs / common.py runs 가 푼다). 글을 고칠 때만 이 엔진을 쓰고, 끝나면 다시 표기로 적는다.
   const MARKUP_KEYS = ["b", "i", "u", "s", "sup", "sub", "c", "hl", "link"];
-  /** render.js runs() 의 결과 [[글, {bold, italic, underline, strike, sup, sub, color, bg, link}]] → runs */
+  /** 표기 막음 글자 빼기(Render.markUnesc - 별 뒤 U+200A · 기울임 앞뒤 · 조각 경계 · 겹친 표기 사이 U+200B) - 편집 상자 · 복사에 보이지 않게(PG-183).
+   *  막아 둔 쪽 번호 글 {\u200bpage} 만은 그대로 둔다 - 빼면 다시 적을 때 쪽 번호 자리({page})가 된다. Render 가 없으면 그대로 */
+  const unescRun = (t) => {
+    const R = root.Render; if (!R || !R.markUnesc) return t;
+    return R.markUnesc(String(t).split("{\u200bpage}").join("\u0001")).split("\u0001").join("{\u200bpage}");
+  };
+  /** render.js runs() 의 결과 [[글, {bold, italic, underline, strike, sup, sub, color, bg, link}]] → runs.
+   *  run 글의 막음 글자는 뺀다(unescRun) - 편집 상자를 여는 자리(studio.js richEdit)와 '손대지 않은 줄' 판정 · 다시 적은 표기의 견줌이 모두 이 함수를 거쳐 같은 변환이다 */
   function fromPairs(pairs) {
     return normalize((pairs || []).map((p) => {
-      const st = p[1] || {}, r = { t: p[0] };
+      const st = p[1] || {}, r = { t: unescRun(p[0]) };
       if (st.bold) r.b = true; if (st.italic) r.i = true; if (st.underline) r.u = true; if (st.strike) r.s = true;
       if (st.sup) r.sup = true; if (st.sub) r.sub = true; if (st.color) r.c = st.color; if (st.bg) r.hl = st.bg; if (st.link) r.link = st.link;
       return r;
