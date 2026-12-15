@@ -1,0 +1,8567 @@
+{
+ "excel_basic.html": {
+  "clip.htmlTable": {
+   "rows": [
+    [
+     {
+      "t": "품목",
+      "bg": "#D9E1F2",
+      "c": "#000000",
+      "b": true,
+      "al": "center",
+      "va": "middle",
+      "size": 11
+     },
+     {
+      "t": "수량",
+      "bg": "#D9E1F2",
+      "c": "#000000",
+      "b": true,
+      "al": "center",
+      "va": "middle",
+      "size": 11,
+      "bd": {
+       "l": {
+        "w": 0
+       }
+      }
+     },
+     {
+      "t": "날짜",
+      "bg": "#D9E1F2",
+      "c": "#000000",
+      "b": true,
+      "al": "center",
+      "va": "middle",
+      "size": 11,
+      "bd": {
+       "l": {
+        "w": 0
+       }
+      }
+     }
+    ],
+    [
+     {
+      "t": "001",
+      "c": "#000000",
+      "va": "middle",
+      "size": 11,
+      "bd": {
+       "t": {
+        "w": 0
+       }
+      }
+     },
+     {
+      "t": "1,234",
+      "c": "#000000",
+      "va": "middle",
+      "size": 11,
+      "bd": {
+       "t": {
+        "w": 0
+       },
+       "l": {
+        "w": 0
+       }
+      }
+     },
+     {
+      "t": "2026-03-27",
+      "c": "#000000",
+      "va": "middle",
+      "size": 11,
+      "bd": {
+       "t": {
+        "w": 0
+       },
+       "l": {
+        "w": 0
+       }
+      }
+     }
+    ],
+    [
+     {
+      "t": "세로\n병합",
+      "c": "#FF0000",
+      "i": true,
+      "va": "middle",
+      "size": 11,
+      "rs": 2,
+      "bd": {
+       "r": {
+        "c": "#C00000",
+        "w": 1.33,
+        "dash": "dash"
+       },
+       "b": {
+        "c": "#000000",
+        "w": 2.67,
+        "dash": "double"
+       },
+       "l": {
+        "w": 0
+       }
+      }
+     },
+     {
+      "t": "12.34%",
+      "c": "#000000",
+      "va": "top",
+      "size": 9,
+      "cs": 2,
+      "bd": {
+       "l": {
+        "w": 0
+       }
+      }
+     },
+     null
+    ],
+    [
+     null,
+     {
+      "t": "-5",
+      "c": "#000000",
+      "va": "middle",
+      "size": 11,
+      "bd": {
+       "t": {
+        "w": 0
+       },
+       "l": {
+        "w": 0
+       }
+      }
+     },
+     {
+      "t": "0012",
+      "c": "#000000",
+      "va": "middle",
+      "size": 11,
+      "bd": {
+       "t": {
+        "w": 0
+       },
+       "l": {
+        "w": 0
+       }
+      }
+     }
+    ]
+   ],
+   "colW": [
+    72,
+    145.33333333333334,
+    145.33333333333334
+   ],
+   "rowH": [
+    22,
+    22,
+    40,
+    22
+   ],
+   "rule": "#000000"
+  },
+  "clip.htmlTable.face": {
+   "rows": [
+    [
+     {
+      "t": "품목",
+      "bg": "#D9E1F2",
+      "c": "#000000",
+      "b": true,
+      "al": "center",
+      "va": "middle",
+      "size": 11,
+      "ff": "맑은 고딕"
+     },
+     {
+      "t": "수량",
+      "bg": "#D9E1F2",
+      "c": "#000000",
+      "b": true,
+      "al": "center",
+      "va": "middle",
+      "size": 11,
+      "ff": "맑은 고딕",
+      "bd": {
+       "l": {
+        "w": 0
+       }
+      }
+     },
+     {
+      "t": "날짜",
+      "bg": "#D9E1F2",
+      "c": "#000000",
+      "b": true,
+      "al": "center",
+      "va": "middle",
+      "size": 11,
+      "ff": "맑은 고딕",
+      "bd": {
+       "l": {
+        "w": 0
+       }
+      }
+     }
+    ],
+    [
+     {
+      "t": "001",
+      "c": "#000000",
+      "va": "middle",
+      "size": 11,
+      "ff": "맑은 고딕",
+      "bd": {
+       "t": {
+        "w": 0
+       }
+      }
+     },
+     {
+      "t": "1,234",
+      "c": "#000000",
+      "va": "middle",
+      "size": 11,
+      "ff": "맑은 고딕",
+      "bd": {
+       "t": {
+        "w": 0
+       },
+       "l": {
+        "w": 0
+       }
+      }
+     },
+     {
+      "t": "2026-03-27",
+      "c": "#000000",
+      "va": "middle",
+      "size": 11,
+      "ff": "맑은 고딕",
+      "bd": {
+       "t": {
+        "w": 0
+       },
+       "l": {
+        "w": 0
+       }
+      }
+     }
+    ],
+    [
+     {
+      "t": "세로\n병합",
+      "c": "#FF0000",
+      "i": true,
+      "va": "middle",
+      "size": 11,
+      "ff": "맑은 고딕",
+      "rs": 2,
+      "bd": {
+       "r": {
+        "c": "#C00000",
+        "w": 1.33,
+        "dash": "dash"
+       },
+       "b": {
+        "c": "#000000",
+        "w": 2.67,
+        "dash": "double"
+       },
+       "l": {
+        "w": 0
+       }
+      }
+     },
+     {
+      "t": "12.34%",
+      "c": "#000000",
+      "va": "top",
+      "size": 9,
+      "ff": "맑은 고딕",
+      "cs": 2,
+      "bd": {
+       "l": {
+        "w": 0
+       }
+      }
+     },
+     null
+    ],
+    [
+     null,
+     {
+      "t": "-5",
+      "c": "#000000",
+      "va": "middle",
+      "size": 11,
+      "ff": "맑은 고딕",
+      "bd": {
+       "t": {
+        "w": 0
+       },
+       "l": {
+        "w": 0
+       }
+      }
+     },
+     {
+      "t": "0012",
+      "c": "#000000",
+      "va": "middle",
+      "size": 11,
+      "ff": "맑은 고딕",
+      "bd": {
+       "t": {
+        "w": 0
+       },
+       "l": {
+        "w": 0
+       }
+      }
+     }
+    ]
+   ],
+   "colW": [
+    72,
+    145.33333333333334,
+    145.33333333333334
+   ],
+   "rowH": [
+    22,
+    22,
+    40,
+    22
+   ],
+   "rule": "#000000"
+  },
+  "clip.htmlGrid": [
+   [
+    "품목",
+    "수량",
+    "날짜"
+   ],
+   [
+    "001",
+    "1,234",
+    "2026-03-27"
+   ],
+   [
+    "세로\n병합",
+    "12.34%",
+    ""
+   ],
+   [
+    "",
+    "-5",
+    "0012"
+   ]
+  ],
+  "page.parseHtmlGrid": {
+   "grid": [
+    [
+     "품목",
+     "수량",
+     "날짜"
+    ],
+    [
+     "001",
+     "1,234",
+     "2026-03-27"
+    ],
+    [
+     "세로\n병합",
+     "12.34%",
+     ""
+    ],
+    [
+     "",
+     "-5",
+     "0012"
+    ]
+   ],
+   "spans": [
+    {
+     "r": 2,
+     "c": 0,
+     "cs": 1,
+     "rs": 2
+    },
+    {
+     "r": 2,
+     "c": 1,
+     "cs": 2,
+     "rs": 1
+    }
+   ]
+  },
+  "rich.fromHtml": {
+   "blocks": [
+    {
+     "id": "t25",
+     "type": "table",
+     "cols": [
+      20,
+      40,
+      40
+     ],
+     "rows": [
+      {
+       "id": "r1",
+       "cells": [
+        {
+         "id": "c6",
+         "blocks": [
+          {
+           "id": "p5",
+           "type": "p",
+           "align": "center",
+           "runs": [
+            {
+             "t": "품목",
+             "b": true
+            }
+           ]
+          }
+         ],
+         "fill": "#D9E1F2",
+         "valign": "middle"
+        },
+        {
+         "id": "c8",
+         "blocks": [
+          {
+           "id": "p7",
+           "type": "p",
+           "align": "center",
+           "runs": [
+            {
+             "t": "수량",
+             "b": true
+            }
+           ]
+          }
+         ],
+         "fill": "#D9E1F2",
+         "valign": "middle"
+        },
+        {
+         "id": "c10",
+         "blocks": [
+          {
+           "id": "p9",
+           "type": "p",
+           "align": "center",
+           "runs": [
+            {
+             "t": "날짜",
+             "b": true
+            }
+           ]
+          }
+         ],
+         "fill": "#D9E1F2",
+         "valign": "middle"
+        }
+       ]
+      },
+      {
+       "id": "r2",
+       "cells": [
+        {
+         "id": "c12",
+         "blocks": [
+          {
+           "id": "p11",
+           "type": "p",
+           "runs": [
+            {
+             "t": "001"
+            }
+           ]
+          }
+         ],
+         "valign": "middle"
+        },
+        {
+         "id": "c14",
+         "blocks": [
+          {
+           "id": "p13",
+           "type": "p",
+           "runs": [
+            {
+             "t": "1,234"
+            }
+           ]
+          }
+         ],
+         "valign": "middle"
+        },
+        {
+         "id": "c16",
+         "blocks": [
+          {
+           "id": "p15",
+           "type": "p",
+           "runs": [
+            {
+             "t": "2026-03-27"
+            }
+           ]
+          }
+         ],
+         "valign": "middle"
+        }
+       ]
+      },
+      {
+       "id": "r3",
+       "cells": [
+        {
+         "id": "c18",
+         "blocks": [
+          {
+           "id": "p17",
+           "type": "p",
+           "runs": [
+            {
+             "t": "세로\n병합",
+             "i": true,
+             "u": true,
+             "c": "#FF0000"
+            }
+           ]
+          }
+         ],
+         "rowspan": 2,
+         "valign": "middle"
+        },
+        {
+         "id": "c20",
+         "blocks": [
+          {
+           "id": "p19",
+           "type": "p",
+           "runs": [
+            {
+             "t": "12.34%",
+             "size": 9
+            }
+           ]
+          }
+         ],
+         "colspan": 2
+        }
+       ]
+      },
+      {
+       "id": "r4",
+       "cells": [
+        {
+         "id": "c22",
+         "blocks": [
+          {
+           "id": "p21",
+           "type": "p",
+           "runs": [
+            {
+             "t": "-5"
+            }
+           ]
+          }
+         ],
+         "valign": "middle"
+        },
+        {
+         "id": "c24",
+         "blocks": [
+          {
+           "id": "p23",
+           "type": "p",
+           "runs": [
+            {
+             "t": "0012"
+            }
+           ]
+          }
+         ],
+         "valign": "middle"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "rich": true,
+   "own": false
+  },
+  "sheet.parseHtmlTable": {
+   "grid": [
+    [
+     {
+      "text": "품목",
+      "style": {
+       "b": true,
+       "fill": "#D9E1F2",
+       "align": "center",
+       "bd": "#000000"
+      },
+      "span": null
+     },
+     {
+      "text": "수량",
+      "style": {
+       "b": true,
+       "fill": "#D9E1F2",
+       "align": "center",
+       "bd": {
+        "t": "#000000",
+        "r": "#000000",
+        "b": "#000000"
+       }
+      },
+      "span": null
+     },
+     {
+      "text": "날짜",
+      "style": {
+       "b": true,
+       "fill": "#D9E1F2",
+       "align": "center",
+       "bd": {
+        "t": "#000000",
+        "r": "#000000",
+        "b": "#000000"
+       }
+      },
+      "span": null
+     }
+    ],
+    [
+     {
+      "text": "001",
+      "style": {
+       "bd": {
+        "r": "#000000",
+        "b": "#000000",
+        "l": "#000000"
+       }
+      },
+      "span": null,
+      "asText": true
+     },
+     {
+      "text": "1,234",
+      "style": {
+       "fmt": "#,##0",
+       "bd": {
+        "r": "#000000",
+        "b": "#000000"
+       }
+      },
+      "span": null,
+      "num": 1234
+     },
+     {
+      "text": "2026-03-27",
+      "style": {
+       "fmt": "yyyy\\-mm\\-dd",
+       "bd": {
+        "r": "#000000",
+        "b": "#000000"
+       }
+      },
+      "span": null,
+      "num": 46108
+     }
+    ],
+    [
+     {
+      "text": "세로\n병합",
+      "style": {
+       "i": true,
+       "u": true,
+       "color": "#FF0000",
+       "wrap": true,
+       "bd": {
+        "t": "#000000",
+        "r": "#C00000",
+        "b": "#000000"
+       }
+      },
+      "span": [
+       2,
+       1
+      ]
+     },
+     {
+      "text": "12.34%",
+      "style": {
+       "valign": "top",
+       "size": 9,
+       "fmt": "0.00%",
+       "bd": {
+        "t": "#000000",
+        "r": "#000000",
+        "b": "#000000"
+       }
+      },
+      "span": [
+       1,
+       2
+      ],
+      "num": 0.1234
+     },
+     {
+      "text": "",
+      "style": {}
+     }
+    ],
+    [
+     {
+      "text": "",
+      "style": {}
+     },
+     {
+      "text": "-5",
+      "style": {
+       "fmt": "#,##0",
+       "bd": {
+        "r": "#000000",
+        "b": "#000000"
+       }
+      },
+      "span": null
+     },
+     {
+      "text": "0012",
+      "style": {
+       "fmt": "#,##0",
+       "bd": {
+        "r": "#000000",
+        "b": "#000000"
+       }
+      },
+      "span": null
+     }
+    ]
+   ],
+   "excel": true,
+   "cols": [
+    72,
+    145,
+    145
+   ],
+   "rows": [
+    22,
+    22,
+    40,
+    22
+   ]
+  }
+ },
+ "excel_overflow.html": {
+  "clip.htmlTable": {
+   "rows": [
+    [
+     {
+      "t": "넘쳐 보이는 아주 긴 제목 글",
+      "bg": "#FFFFFF",
+      "c": "#1F4E78",
+      "b": true,
+      "size": 10,
+      "bd": {
+       "t": {
+        "w": 0
+       },
+       "r": {
+        "w": 0
+       },
+       "b": {
+        "w": 0
+       },
+       "l": {
+        "w": 0
+       }
+      }
+     },
+     {
+      "t": ""
+     },
+     {
+      "t": ""
+     }
+    ],
+    [
+     {
+      "t": "1,234.50",
+      "bg": "#FFFF00",
+      "al": "right",
+      "size": 10,
+      "bd": {
+       "t": {
+        "w": 0
+       },
+       "r": {
+        "w": 0
+       },
+       "b": {
+        "w": 0
+       },
+       "l": {
+        "w": 0
+       }
+      }
+     },
+     {
+      "t": "테두리 아래",
+      "size": 10,
+      "bd": {
+       "t": {
+        "w": 0
+       },
+       "r": {
+        "w": 0
+       },
+       "b": {
+        "c": "#0070C0",
+        "w": 1
+       },
+       "l": {
+        "w": 0
+       }
+      }
+     },
+     {
+      "t": "주황",
+      "bg": "#FFC000",
+      "b": true,
+      "size": 10,
+      "bd": {
+       "t": {
+        "w": 0
+       },
+       "r": {
+        "w": 0
+       },
+       "b": {
+        "w": 0
+       },
+       "l": {
+        "w": 0
+       }
+      }
+     }
+    ],
+    [
+     {
+      "t": "",
+      "size": 10,
+      "bd": {
+       "t": {
+        "w": 0
+       },
+       "r": {
+        "w": 0
+       },
+       "b": {
+        "w": 0
+       },
+       "l": {
+        "w": 0
+       }
+      }
+     },
+     {
+      "t": "1234.5",
+      "bg": "#FFFFFF",
+      "c": "#1F4E78",
+      "b": true,
+      "size": 10,
+      "bd": {
+       "t": {
+        "w": 0
+       },
+       "r": {
+        "w": 0
+       },
+       "b": {
+        "w": 0
+       },
+       "l": {
+        "w": 0
+       }
+      }
+     },
+     {
+      "t": "빨강 14",
+      "c": "#FF0000",
+      "size": 14,
+      "bd": {
+       "t": {
+        "w": 0
+       },
+       "r": {
+        "w": 0
+       },
+       "b": {
+        "w": 0
+       },
+       "l": {
+        "w": 0
+       }
+      }
+     }
+    ]
+   ],
+   "colW": [
+    120,
+    120,
+    120
+   ],
+   "rowH": [
+    20,
+    20,
+    20
+   ],
+   "rule": null
+  },
+  "clip.htmlTable.face": {
+   "rows": [
+    [
+     {
+      "t": "넘쳐 보이는 아주 긴 제목 글",
+      "bg": "#FFFFFF",
+      "c": "#1F4E78",
+      "b": true,
+      "size": 10,
+      "ff": "Arial",
+      "bd": {
+       "t": {
+        "w": 0
+       },
+       "r": {
+        "w": 0
+       },
+       "b": {
+        "w": 0
+       },
+       "l": {
+        "w": 0
+       }
+      }
+     },
+     {
+      "t": ""
+     },
+     {
+      "t": ""
+     }
+    ],
+    [
+     {
+      "t": "1,234.50",
+      "bg": "#FFFF00",
+      "al": "right",
+      "size": 10,
+      "ff": "Arial",
+      "bd": {
+       "t": {
+        "w": 0
+       },
+       "r": {
+        "w": 0
+       },
+       "b": {
+        "w": 0
+       },
+       "l": {
+        "w": 0
+       }
+      }
+     },
+     {
+      "t": "테두리 아래",
+      "size": 10,
+      "ff": "Segoe UI",
+      "bd": {
+       "t": {
+        "w": 0
+       },
+       "r": {
+        "w": 0
+       },
+       "b": {
+        "c": "#0070C0",
+        "w": 1
+       },
+       "l": {
+        "w": 0
+       }
+      }
+     },
+     {
+      "t": "주황",
+      "bg": "#FFC000",
+      "b": true,
+      "size": 10,
+      "ff": "Arial",
+      "bd": {
+       "t": {
+        "w": 0
+       },
+       "r": {
+        "w": 0
+       },
+       "b": {
+        "w": 0
+       },
+       "l": {
+        "w": 0
+       }
+      }
+     }
+    ],
+    [
+     {
+      "t": "",
+      "size": 10,
+      "ff": "Arial",
+      "bd": {
+       "t": {
+        "w": 0
+       },
+       "r": {
+        "w": 0
+       },
+       "b": {
+        "w": 0
+       },
+       "l": {
+        "w": 0
+       }
+      }
+     },
+     {
+      "t": "1234.5",
+      "bg": "#FFFFFF",
+      "c": "#1F4E78",
+      "b": true,
+      "size": 10,
+      "ff": "Arial",
+      "bd": {
+       "t": {
+        "w": 0
+       },
+       "r": {
+        "w": 0
+       },
+       "b": {
+        "w": 0
+       },
+       "l": {
+        "w": 0
+       }
+      }
+     },
+     {
+      "t": "빨강 14",
+      "c": "#FF0000",
+      "size": 14,
+      "ff": "Arial",
+      "bd": {
+       "t": {
+        "w": 0
+       },
+       "r": {
+        "w": 0
+       },
+       "b": {
+        "w": 0
+       },
+       "l": {
+        "w": 0
+       }
+      }
+     }
+    ]
+   ],
+   "colW": [
+    120,
+    120,
+    120
+   ],
+   "rowH": [
+    20,
+    20,
+    20
+   ],
+   "rule": null
+  },
+  "clip.htmlGrid": [
+   [
+    "넘쳐 보이는 아주 긴 제목 글",
+    "",
+    ""
+   ],
+   [
+    "1,234.50",
+    "테두리 아래",
+    "주황"
+   ],
+   [
+    "",
+    "1234.5",
+    "빨강 14"
+   ]
+  ],
+  "page.parseHtmlGrid": {
+   "grid": [
+    [
+     "넘쳐 보이는 아주 긴 제목 글",
+     "",
+     ""
+    ],
+    [
+     "1,234.50",
+     "테두리 아래",
+     "주황"
+    ],
+    [
+     "",
+     "1234.5",
+     "빨강 14"
+    ]
+   ],
+   "spans": []
+  },
+  "rich.fromHtml": {
+   "blocks": [
+    {
+     "id": "t18",
+     "type": "table",
+     "cols": [
+      33,
+      33,
+      33
+     ],
+     "rows": [
+      {
+       "id": "r1",
+       "cells": [
+        {
+         "id": "c5",
+         "blocks": [
+          {
+           "id": "p4",
+           "type": "p",
+           "runs": [
+            {
+             "t": "넘쳐 보이는 아주 긴 제목 글",
+             "b": true,
+             "c": "#1F4E78"
+            }
+           ]
+          }
+         ],
+         "colspan": 3
+        }
+       ]
+      },
+      {
+       "id": "r2",
+       "cells": [
+        {
+         "id": "c7",
+         "blocks": [
+          {
+           "id": "p6",
+           "type": "p",
+           "align": "right",
+           "runs": [
+            {
+             "t": "1,234.50"
+            }
+           ]
+          }
+         ],
+         "fill": "#FFFF00"
+        },
+        {
+         "id": "c9",
+         "blocks": [
+          {
+           "id": "p8",
+           "type": "p",
+           "runs": [
+            {
+             "t": "테두리 아래",
+             "font": "Segoe UI"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "c11",
+         "blocks": [
+          {
+           "id": "p10",
+           "type": "p",
+           "runs": [
+            {
+             "t": "주황",
+             "b": true
+            }
+           ]
+          }
+         ],
+         "fill": "#FFC000"
+        }
+       ]
+      },
+      {
+       "id": "r3",
+       "cells": [
+        {
+         "id": "c12",
+         "blocks": [
+          {
+           "id": "p13",
+           "type": "p",
+           "runs": []
+          }
+         ]
+        },
+        {
+         "id": "c15",
+         "blocks": [
+          {
+           "id": "p14",
+           "type": "p",
+           "runs": [
+            {
+             "t": "1234.5",
+             "b": true,
+             "c": "#1F4E78"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "c17",
+         "blocks": [
+          {
+           "id": "p16",
+           "type": "p",
+           "runs": [
+            {
+             "t": "빨강 14",
+             "c": "#FF0000",
+             "size": 14
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "rich": true,
+   "own": false
+  },
+  "sheet.parseHtmlTable": {
+   "grid": [
+    [
+     {
+      "text": "넘쳐 보이는 아주 긴 제목 글",
+      "style": {
+       "b": true,
+       "color": "#1F4E78"
+      },
+      "span": null
+     },
+     {
+      "text": "",
+      "style": {}
+     },
+     {
+      "text": "",
+      "style": {}
+     }
+    ],
+    [
+     {
+      "text": "1,234.50",
+      "style": {
+       "fill": "#FFFF00",
+       "align": "right",
+       "fmt": "#,##0.00"
+      },
+      "span": null,
+      "num": 1234.5
+     },
+     {
+      "text": "테두리 아래",
+      "style": {
+       "bd": {
+        "b": "#0070C0"
+       }
+      },
+      "span": null
+     },
+     {
+      "text": "주황",
+      "style": {
+       "b": true,
+       "fill": "#FFC000"
+      },
+      "span": null
+     }
+    ],
+    [
+     {
+      "text": "",
+      "style": {},
+      "span": null
+     },
+     {
+      "text": "1234.5",
+      "style": {
+       "b": true,
+       "color": "#1F4E78"
+      },
+      "span": null,
+      "num": 1234.5
+     },
+     {
+      "text": "빨강 14",
+      "style": {
+       "color": "#FF0000",
+       "size": 14
+      },
+      "span": null
+     }
+    ]
+   ],
+   "excel": true,
+   "cols": [
+    100,
+    100,
+    100
+   ],
+   "rows": [
+    20,
+    20,
+    20
+   ]
+  }
+ },
+ "gsheets.html": {
+  "clip.htmlTable": {
+   "rows": [
+    [
+     {
+      "t": "구글",
+      "bg": "#D9EAD3",
+      "b": true,
+      "va": "bottom"
+     },
+     {
+      "t": "42",
+      "al": "right",
+      "va": "bottom"
+     }
+    ],
+    [
+     {
+      "t": "합친 칸\n두 줄",
+      "va": "bottom",
+      "cs": 2
+     },
+     null
+    ]
+   ],
+   "colW": [
+    100,
+    120
+   ],
+   "rowH": [
+    21,
+    21
+   ],
+   "rule": "#CCCCCC"
+  },
+  "clip.htmlTable.face": {
+   "rows": [
+    [
+     {
+      "t": "구글",
+      "bg": "#D9EAD3",
+      "b": true,
+      "va": "bottom"
+     },
+     {
+      "t": "42",
+      "al": "right",
+      "va": "bottom"
+     }
+    ],
+    [
+     {
+      "t": "합친 칸\n두 줄",
+      "va": "bottom",
+      "cs": 2
+     },
+     null
+    ]
+   ],
+   "colW": [
+    100,
+    120
+   ],
+   "rowH": [
+    21,
+    21
+   ],
+   "rule": "#CCCCCC"
+  },
+  "clip.htmlGrid": [
+   [
+    "구글",
+    "42"
+   ],
+   [
+    "합친 칸\n두 줄",
+    ""
+   ]
+  ],
+  "page.parseHtmlGrid": {
+   "grid": [
+    [
+     "구글",
+     "42"
+    ],
+    [
+     "합친 칸\n두 줄",
+     ""
+    ]
+   ],
+   "spans": [
+    {
+     "r": 1,
+     "c": 0,
+     "cs": 2,
+     "rs": 1
+    }
+   ]
+  },
+  "rich.fromHtml": {
+   "blocks": [
+    {
+     "id": "t9",
+     "type": "table",
+     "cols": [
+      45,
+      55
+     ],
+     "rows": [
+      {
+       "id": "r1",
+       "cells": [
+        {
+         "id": "c4",
+         "blocks": [
+          {
+           "id": "p3",
+           "type": "p",
+           "runs": [
+            {
+             "t": "구글",
+             "b": true
+            }
+           ]
+          }
+         ],
+         "fill": "#D9EAD3",
+         "valign": "bottom"
+        },
+        {
+         "id": "c6",
+         "blocks": [
+          {
+           "id": "p5",
+           "type": "p",
+           "align": "right",
+           "runs": [
+            {
+             "t": "42"
+            }
+           ]
+          }
+         ],
+         "valign": "bottom"
+        }
+       ]
+      },
+      {
+       "id": "r2",
+       "cells": [
+        {
+         "id": "c8",
+         "blocks": [
+          {
+           "id": "p7",
+           "type": "p",
+           "runs": [
+            {
+             "t": "합친 칸\n두 줄"
+            }
+           ]
+          }
+         ],
+         "colspan": 2,
+         "valign": "bottom"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "rich": true,
+   "own": false
+  },
+  "sheet.parseHtmlTable": {
+   "grid": [
+    [
+     {
+      "text": "구글",
+      "style": {
+       "b": true,
+       "fill": "#D9EAD3"
+      },
+      "span": null
+     },
+     {
+      "text": "42",
+      "style": {
+       "align": "right"
+      },
+      "span": null
+     }
+    ],
+    [
+     {
+      "text": "합친 칸\n두 줄",
+      "style": {},
+      "span": [
+       1,
+       2
+      ]
+     },
+     {
+      "text": "",
+      "style": {}
+     }
+    ]
+   ],
+   "excel": false,
+   "cols": [
+    100,
+    120
+   ],
+   "rows": [
+    21,
+    21
+   ]
+  }
+ },
+ "no_table.html": {
+  "clip.htmlTable": null,
+  "clip.htmlTable.face": null,
+  "clip.htmlGrid": null,
+  "page.parseHtmlGrid": null,
+  "rich.fromHtml": {
+   "blocks": [
+    {
+     "id": "b1",
+     "type": "p",
+     "runs": [
+      {
+       "t": "표가 없는 글"
+      }
+     ]
+    },
+    {
+     "id": "b2",
+     "type": "p",
+     "runs": [
+      {
+       "t": "tablet 이라는 낱말 <table 흉내"
+      }
+     ]
+    }
+   ],
+   "rich": false,
+   "own": false
+  },
+  "sheet.parseHtmlTable": null
+ },
+ "own_page_range.html": {
+  "clip.htmlTable": {
+   "rows": [
+    [
+     {
+      "t": "머리",
+      "bg": "#D9E1F2",
+      "b": true,
+      "va": "top"
+     },
+     {
+      "t": "가로 합침",
+      "bg": "#F0F0F0",
+      "b": true,
+      "al": "center",
+      "va": "middle",
+      "cs": 2
+     },
+     null
+    ],
+    [
+     {
+      "t": "첫 문단\n둘째",
+      "c": "#C00000",
+      "i": true,
+      "va": "top",
+      "rs": 2
+     },
+     {
+      "t": "1,000",
+      "al": "right",
+      "va": "top"
+     },
+     {
+      "t": "",
+      "va": "top"
+     }
+    ],
+    [
+     null,
+     {
+      "t": "밑줄",
+      "va": "top"
+     },
+     {
+      "t": "크게",
+      "va": "top",
+      "size": 14
+     }
+    ]
+   ],
+   "colW": [
+    120,
+    120,
+    120
+   ],
+   "rowH": [
+    28,
+    28,
+    28
+   ],
+   "rule": "#8A8A8A"
+  },
+  "clip.htmlTable.face": {
+   "rows": [
+    [
+     {
+      "t": "머리",
+      "bg": "#D9E1F2",
+      "b": true,
+      "va": "top"
+     },
+     {
+      "t": "가로 합침",
+      "bg": "#F0F0F0",
+      "b": true,
+      "al": "center",
+      "va": "middle",
+      "cs": 2
+     },
+     null
+    ],
+    [
+     {
+      "t": "첫 문단\n둘째",
+      "c": "#C00000",
+      "i": true,
+      "va": "top",
+      "rs": 2
+     },
+     {
+      "t": "1,000",
+      "al": "right",
+      "va": "top"
+     },
+     {
+      "t": "",
+      "va": "top"
+     }
+    ],
+    [
+     null,
+     {
+      "t": "밑줄",
+      "va": "top"
+     },
+     {
+      "t": "크게",
+      "va": "top",
+      "size": 14,
+      "ff": "Consolas"
+     }
+    ]
+   ],
+   "colW": [
+    120,
+    120,
+    120
+   ],
+   "rowH": [
+    28,
+    28,
+    28
+   ],
+   "rule": "#8A8A8A"
+  },
+  "clip.htmlGrid": [
+   [
+    "머리",
+    "가로 합침",
+    ""
+   ],
+   [
+    "첫 문단\n둘째",
+    "1,000",
+    ""
+   ],
+   [
+    "",
+    "밑줄",
+    "크게"
+   ]
+  ],
+  "page.parseHtmlGrid": {
+   "grid": [
+    [
+     "머리",
+     "가로 합침",
+     ""
+    ],
+    [
+     "첫 문단\n둘째",
+     "1,000",
+     ""
+    ],
+    [
+     "",
+     "밑줄",
+     "크게"
+    ]
+   ],
+   "spans": [
+    {
+     "r": 0,
+     "c": 1,
+     "cs": 2,
+     "rs": 1
+    },
+    {
+     "r": 1,
+     "c": 0,
+     "cs": 1,
+     "rs": 2
+    }
+   ]
+  },
+  "rich.fromHtml": {
+   "blocks": [
+    {
+     "id": "b1",
+     "type": "p",
+     "runs": [
+      {
+       "t": "앞 글"
+      }
+     ]
+    },
+    {
+     "id": "t2",
+     "type": "table",
+     "cols": [
+      30,
+      40,
+      30
+     ],
+     "rows": [
+      {
+       "id": "r3",
+       "head": true,
+       "cells": [
+        {
+         "id": "c4",
+         "fill": "#D9E1F2",
+         "blocks": [
+          {
+           "id": "p5",
+           "type": "p",
+           "run": {
+            "b": true
+           },
+           "runs": [
+            {
+             "t": "머리",
+             "b": true
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "c6",
+         "colspan": 2,
+         "valign": "middle",
+         "blocks": [
+          {
+           "id": "p7",
+           "type": "p",
+           "align": "center",
+           "runs": [
+            {
+             "t": "가로 합침"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": "r8",
+       "cells": [
+        {
+         "id": "c9",
+         "rowspan": 2,
+         "blocks": [
+          {
+           "id": "p10",
+           "type": "p",
+           "runs": [
+            {
+             "t": "첫 문단"
+            }
+           ]
+          },
+          {
+           "id": "p11",
+           "type": "p",
+           "run": {
+            "i": true,
+            "c": "#C00000"
+           },
+           "runs": [
+            {
+             "t": "둘째",
+             "i": true,
+             "c": "#C00000"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "c12",
+         "blocks": [
+          {
+           "id": "p13",
+           "type": "p",
+           "align": "right",
+           "runs": [
+            {
+             "t": "1,000"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "c14",
+         "border": {
+          "b": "#FF0000"
+         },
+         "blocks": [
+          {
+           "id": "p15",
+           "type": "p",
+           "runs": [
+            {
+             "t": ""
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": "r16",
+       "cells": [
+        {
+         "id": "c17",
+         "blocks": [
+          {
+           "id": "p18",
+           "type": "p",
+           "run": {
+            "u": true
+           },
+           "runs": [
+            {
+             "t": "밑줄",
+             "u": true
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "c19",
+         "blocks": [
+          {
+           "id": "p20",
+           "type": "p",
+           "run": {
+            "size": 14,
+            "font": "Consolas"
+           },
+           "runs": [
+            {
+             "t": "크게",
+             "size": 14,
+             "font": "Consolas"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "b21",
+     "type": "p",
+     "runs": [
+      {
+       "t": "뒤 글"
+      }
+     ]
+    }
+   ],
+   "rich": true,
+   "own": true
+  },
+  "sheet.parseHtmlTable": {
+   "grid": [
+    [
+     {
+      "text": "머리",
+      "style": {
+       "b": true,
+       "fill": "#D9E1F2",
+       "valign": "top"
+      },
+      "span": null
+     },
+     {
+      "text": "가로 합침",
+      "style": {
+       "b": true,
+       "fill": "#F0F0F0",
+       "valign": "middle"
+      },
+      "span": [
+       1,
+       2
+      ]
+     },
+     {
+      "text": "",
+      "style": {}
+     }
+    ],
+    [
+     {
+      "text": "첫 문단\n둘째",
+      "style": {
+       "valign": "top"
+      },
+      "span": [
+       2,
+       1
+      ]
+     },
+     {
+      "text": "1,000",
+      "style": {
+       "valign": "top"
+      },
+      "span": null
+     },
+     {
+      "text": "",
+      "style": {
+       "valign": "top"
+      },
+      "span": null
+     }
+    ],
+    [
+     {
+      "text": "",
+      "style": {}
+     },
+     {
+      "text": "밑줄",
+      "style": {
+       "valign": "top"
+      },
+      "span": null
+     },
+     {
+      "text": "크게",
+      "style": {
+       "valign": "top"
+      },
+      "span": null
+     }
+    ]
+   ],
+   "excel": false
+  }
+ },
+ "own_page_range_nomark.html": {
+  "clip.htmlTable": {
+   "rows": [
+    [
+     {
+      "t": "머리",
+      "bg": "#D9E1F2",
+      "b": true,
+      "va": "top"
+     },
+     {
+      "t": "가로 합침",
+      "bg": "#F0F0F0",
+      "b": true,
+      "al": "center",
+      "va": "middle",
+      "cs": 2
+     },
+     null
+    ],
+    [
+     {
+      "t": "첫 문단\n둘째",
+      "c": "#C00000",
+      "i": true,
+      "va": "top",
+      "rs": 2
+     },
+     {
+      "t": "1,000",
+      "al": "right",
+      "va": "top"
+     },
+     {
+      "t": "",
+      "va": "top"
+     }
+    ],
+    [
+     null,
+     {
+      "t": "밑줄",
+      "va": "top"
+     },
+     {
+      "t": "크게",
+      "va": "top",
+      "size": 14
+     }
+    ]
+   ],
+   "colW": [
+    120,
+    120,
+    120
+   ],
+   "rowH": [
+    28,
+    28,
+    28
+   ],
+   "rule": "#8A8A8A"
+  },
+  "clip.htmlTable.face": {
+   "rows": [
+    [
+     {
+      "t": "머리",
+      "bg": "#D9E1F2",
+      "b": true,
+      "va": "top"
+     },
+     {
+      "t": "가로 합침",
+      "bg": "#F0F0F0",
+      "b": true,
+      "al": "center",
+      "va": "middle",
+      "cs": 2
+     },
+     null
+    ],
+    [
+     {
+      "t": "첫 문단\n둘째",
+      "c": "#C00000",
+      "i": true,
+      "va": "top",
+      "rs": 2
+     },
+     {
+      "t": "1,000",
+      "al": "right",
+      "va": "top"
+     },
+     {
+      "t": "",
+      "va": "top"
+     }
+    ],
+    [
+     null,
+     {
+      "t": "밑줄",
+      "va": "top"
+     },
+     {
+      "t": "크게",
+      "va": "top",
+      "size": 14,
+      "ff": "Consolas"
+     }
+    ]
+   ],
+   "colW": [
+    120,
+    120,
+    120
+   ],
+   "rowH": [
+    28,
+    28,
+    28
+   ],
+   "rule": "#8A8A8A"
+  },
+  "clip.htmlGrid": [
+   [
+    "머리",
+    "가로 합침",
+    ""
+   ],
+   [
+    "첫 문단\n둘째",
+    "1,000",
+    ""
+   ],
+   [
+    "",
+    "밑줄",
+    "크게"
+   ]
+  ],
+  "page.parseHtmlGrid": {
+   "grid": [
+    [
+     "머리",
+     "가로 합침",
+     ""
+    ],
+    [
+     "첫 문단\n둘째",
+     "1,000",
+     ""
+    ],
+    [
+     "",
+     "밑줄",
+     "크게"
+    ]
+   ],
+   "spans": [
+    {
+     "r": 0,
+     "c": 1,
+     "cs": 2,
+     "rs": 1
+    },
+    {
+     "r": 1,
+     "c": 0,
+     "cs": 1,
+     "rs": 2
+    }
+   ]
+  },
+  "rich.fromHtml": {
+   "blocks": [
+    {
+     "id": "b1",
+     "type": "p",
+     "runs": [
+      {
+       "t": "앞 글"
+      }
+     ]
+    },
+    {
+     "id": "t20",
+     "type": "table",
+     "cols": [
+      33,
+      33,
+      33
+     ],
+     "rows": [
+      {
+       "id": "r2",
+       "cells": [
+        {
+         "id": "c6",
+         "blocks": [
+          {
+           "id": "p5",
+           "type": "p",
+           "runs": [
+            {
+             "t": "머리",
+             "b": true
+            }
+           ]
+          }
+         ],
+         "fill": "#D9E1F2"
+        },
+        {
+         "id": "c8",
+         "blocks": [
+          {
+           "id": "p7",
+           "type": "p",
+           "align": "center",
+           "runs": [
+            {
+             "t": "가로 합침",
+             "b": true
+            }
+           ]
+          }
+         ],
+         "colspan": 2,
+         "fill": "#F0F0F0",
+         "valign": "middle"
+        }
+       ]
+      },
+      {
+       "id": "r3",
+       "cells": [
+        {
+         "id": "c10",
+         "blocks": [
+          {
+           "id": "p9",
+           "type": "p",
+           "runs": [
+            {
+             "t": "첫 문단\n"
+            },
+            {
+             "t": "둘째",
+             "i": true,
+             "c": "#C00000"
+            }
+           ]
+          }
+         ],
+         "rowspan": 2
+        },
+        {
+         "id": "c12",
+         "blocks": [
+          {
+           "id": "p11",
+           "type": "p",
+           "align": "right",
+           "runs": [
+            {
+             "t": "1,000"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "c14",
+         "blocks": [
+          {
+           "id": "p15",
+           "type": "p",
+           "runs": []
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": "r4",
+       "cells": [
+        {
+         "id": "c17",
+         "blocks": [
+          {
+           "id": "p16",
+           "type": "p",
+           "runs": [
+            {
+             "t": "밑줄",
+             "u": true
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "c19",
+         "blocks": [
+          {
+           "id": "p18",
+           "type": "p",
+           "runs": [
+            {
+             "t": "크게",
+             "font": "Consolas",
+             "size": 14
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "b21",
+     "type": "p",
+     "runs": [
+      {
+       "t": "뒤 글"
+      }
+     ]
+    }
+   ],
+   "rich": true,
+   "own": false
+  },
+  "sheet.parseHtmlTable": {
+   "grid": [
+    [
+     {
+      "text": "머리",
+      "style": {
+       "b": true,
+       "fill": "#D9E1F2",
+       "valign": "top"
+      },
+      "span": null
+     },
+     {
+      "text": "가로 합침",
+      "style": {
+       "b": true,
+       "fill": "#F0F0F0",
+       "valign": "middle"
+      },
+      "span": [
+       1,
+       2
+      ]
+     },
+     {
+      "text": "",
+      "style": {}
+     }
+    ],
+    [
+     {
+      "text": "첫 문단\n둘째",
+      "style": {
+       "valign": "top"
+      },
+      "span": [
+       2,
+       1
+      ]
+     },
+     {
+      "text": "1,000",
+      "style": {
+       "valign": "top"
+      },
+      "span": null
+     },
+     {
+      "text": "",
+      "style": {
+       "valign": "top"
+      },
+      "span": null
+     }
+    ],
+    [
+     {
+      "text": "",
+      "style": {}
+     },
+     {
+      "text": "밑줄",
+      "style": {
+       "valign": "top"
+      },
+      "span": null
+     },
+     {
+      "text": "크게",
+      "style": {
+       "valign": "top"
+      },
+      "span": null
+     }
+    ]
+   ],
+   "excel": false
+  }
+ },
+ "own_sheet_copy.html": {
+  "clip.htmlTable": {
+   "rows": [
+    [
+     {
+      "t": "이름",
+      "bg": "#FFF2CC",
+      "b": true,
+      "al": "center"
+     },
+     {
+      "t": "값",
+      "bg": "#FFF2CC",
+      "b": true,
+      "al": "center"
+     },
+     {
+      "t": "비고",
+      "c": "#C00000",
+      "i": true
+     }
+    ],
+    [
+     {
+      "t": "007"
+     },
+     {
+      "t": "10"
+     },
+     {
+      "t": "세로\n병합",
+      "va": "middle",
+      "rs": 2
+     }
+    ],
+    [
+     {
+      "t": "합"
+     },
+     {
+      "t": "20",
+      "size": 12
+     },
+     null
+    ],
+    [
+     {
+      "t": "가로 병합",
+      "cs": 2
+     },
+     null,
+     {
+      "t": "30"
+     }
+    ]
+   ],
+   "colW": [
+    80,
+    100,
+    64
+   ],
+   "rowH": [
+    21,
+    21,
+    28,
+    21
+   ],
+   "rule": "#000000"
+  },
+  "clip.htmlTable.face": {
+   "rows": [
+    [
+     {
+      "t": "이름",
+      "bg": "#FFF2CC",
+      "b": true,
+      "al": "center"
+     },
+     {
+      "t": "값",
+      "bg": "#FFF2CC",
+      "b": true,
+      "al": "center"
+     },
+     {
+      "t": "비고",
+      "c": "#C00000",
+      "i": true
+     }
+    ],
+    [
+     {
+      "t": "007"
+     },
+     {
+      "t": "10"
+     },
+     {
+      "t": "세로\n병합",
+      "va": "middle",
+      "rs": 2
+     }
+    ],
+    [
+     {
+      "t": "합"
+     },
+     {
+      "t": "20",
+      "size": 12,
+      "ff": "Consolas"
+     },
+     null
+    ],
+    [
+     {
+      "t": "가로 병합",
+      "cs": 2
+     },
+     null,
+     {
+      "t": "30"
+     }
+    ]
+   ],
+   "colW": [
+    80,
+    100,
+    64
+   ],
+   "rowH": [
+    21,
+    21,
+    28,
+    21
+   ],
+   "rule": "#000000"
+  },
+  "clip.htmlGrid": [
+   [
+    "이름",
+    "값",
+    "비고"
+   ],
+   [
+    "007",
+    "10",
+    "세로\n병합"
+   ],
+   [
+    "합",
+    "20",
+    ""
+   ],
+   [
+    "가로 병합",
+    "",
+    "30"
+   ]
+  ],
+  "page.parseHtmlGrid": {
+   "grid": [
+    [
+     "이름",
+     "값",
+     "비고"
+    ],
+    [
+     "007",
+     "10",
+     "세로\n병합"
+    ],
+    [
+     "합",
+     "20",
+     ""
+    ],
+    [
+     "가로 병합",
+     "",
+     "30"
+    ]
+   ],
+   "spans": [
+    {
+     "r": 1,
+     "c": 2,
+     "cs": 1,
+     "rs": 2
+    },
+    {
+     "r": 3,
+     "c": 0,
+     "cs": 2,
+     "rs": 1
+    }
+   ]
+  },
+  "rich.fromHtml": {
+   "blocks": [
+    {
+     "id": "t25",
+     "type": "table",
+     "cols": [
+      33,
+      41,
+      26
+     ],
+     "rows": [
+      {
+       "id": "r1",
+       "cells": [
+        {
+         "id": "c6",
+         "blocks": [
+          {
+           "id": "p5",
+           "type": "p",
+           "align": "center",
+           "runs": [
+            {
+             "t": "이름",
+             "b": true
+            }
+           ]
+          }
+         ],
+         "fill": "#FFF2CC"
+        },
+        {
+         "id": "c8",
+         "blocks": [
+          {
+           "id": "p7",
+           "type": "p",
+           "align": "center",
+           "runs": [
+            {
+             "t": "값",
+             "b": true
+            }
+           ]
+          }
+         ],
+         "fill": "#FFF2CC"
+        },
+        {
+         "id": "c10",
+         "blocks": [
+          {
+           "id": "p9",
+           "type": "p",
+           "runs": [
+            {
+             "t": "비고",
+             "i": true,
+             "c": "#C00000"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": "r2",
+       "cells": [
+        {
+         "id": "c12",
+         "blocks": [
+          {
+           "id": "p11",
+           "type": "p",
+           "runs": [
+            {
+             "t": "007"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "c14",
+         "blocks": [
+          {
+           "id": "p13",
+           "type": "p",
+           "runs": [
+            {
+             "t": "10"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "c16",
+         "blocks": [
+          {
+           "id": "p15",
+           "type": "p",
+           "runs": [
+            {
+             "t": "세로\n병합"
+            }
+           ]
+          }
+         ],
+         "rowspan": 2,
+         "valign": "middle"
+        }
+       ]
+      },
+      {
+       "id": "r3",
+       "cells": [
+        {
+         "id": "c18",
+         "blocks": [
+          {
+           "id": "p17",
+           "type": "p",
+           "runs": [
+            {
+             "t": "합"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "c20",
+         "blocks": [
+          {
+           "id": "p19",
+           "type": "p",
+           "runs": [
+            {
+             "t": "20",
+             "font": "Consolas",
+             "size": 12
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": "r4",
+       "cells": [
+        {
+         "id": "c22",
+         "blocks": [
+          {
+           "id": "p21",
+           "type": "p",
+           "runs": [
+            {
+             "t": "가로 병합",
+             "u": true,
+             "s": true
+            }
+           ]
+          }
+         ],
+         "colspan": 2
+        },
+        {
+         "id": "c24",
+         "blocks": [
+          {
+           "id": "p23",
+           "type": "p",
+           "runs": [
+            {
+             "t": "30"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "rich": true,
+   "own": false
+  },
+  "sheet.parseHtmlTable": {
+   "grid": [
+    [
+     {
+      "text": "이름",
+      "style": {
+       "b": true,
+       "fill": "#FFF2CC",
+       "align": "center",
+       "bd": "#000000"
+      },
+      "span": null
+     },
+     {
+      "text": "값",
+      "style": {
+       "b": true,
+       "fill": "#FFF2CC",
+       "align": "center"
+      },
+      "span": null
+     },
+     {
+      "text": "비고",
+      "style": {
+       "i": true,
+       "color": "#C00000"
+      },
+      "span": null
+     }
+    ],
+    [
+     {
+      "text": "007",
+      "style": {},
+      "span": null,
+      "asText": true
+     },
+     {
+      "text": "10",
+      "style": {
+       "fmt": "#,##0"
+      },
+      "span": null,
+      "num": 10
+     },
+     {
+      "text": "세로\n병합",
+      "style": {
+       "valign": "middle",
+       "wrap": true
+      },
+      "span": [
+       2,
+       1
+      ]
+     }
+    ],
+    [
+     {
+      "text": "합",
+      "style": {},
+      "span": null
+     },
+     {
+      "text": "20",
+      "style": {
+       "size": 12
+      },
+      "span": null,
+      "num": 20
+     },
+     {
+      "text": "",
+      "style": {}
+     }
+    ],
+    [
+     {
+      "text": "가로 병합",
+      "style": {
+       "u": true,
+       "strike": true
+      },
+      "span": [
+       1,
+       2
+      ]
+     },
+     {
+      "text": "",
+      "style": {}
+     },
+     {
+      "text": "30",
+      "style": {},
+      "span": null,
+      "num": 30
+     }
+    ]
+   ],
+   "excel": true,
+   "cols": [
+    80,
+    100,
+    64
+   ],
+   "rows": [
+    21,
+    21,
+    28,
+    21
+   ],
+   "fx": {
+    "formulas": [
+     [
+      2,
+      1,
+      "=R[-1]C*2"
+     ],
+     [
+      3,
+      2,
+      "=SUM(R[-2]C[-1]:R[-1]C[-1])"
+     ]
+    ],
+    "lost": 0
+   },
+   "fxAll": true
+  }
+ },
+ "own_tablehtml.html": {
+  "clip.htmlTable": {
+   "rows": [
+    [
+     {
+      "t": "머리 A",
+      "bg": "#2F4250",
+      "c": "#FFFFFF",
+      "b": true,
+      "al": "center",
+      "va": "middle",
+      "size": 10
+     },
+     {
+      "t": "머리 B",
+      "bg": "#2F4250",
+      "c": "#FFFFFF",
+      "b": true,
+      "al": "center",
+      "va": "middle",
+      "size": 10
+     },
+     {
+      "t": "머리 C",
+      "bg": "#2F4250",
+      "c": "#FFFFFF",
+      "b": true,
+      "al": "center",
+      "va": "middle",
+      "size": 10
+     }
+    ],
+    [
+     {
+      "t": "가\n나",
+      "c": "#1F1B1B",
+      "va": "top",
+      "size": 10
+     },
+     {
+      "t": "<1> & 2",
+      "c": "#1F1B1B",
+      "i": true,
+      "va": "top",
+      "size": 10,
+      "bd": {
+       "b": {
+        "c": "#C00000",
+        "w": 2,
+        "dash": "dash"
+       }
+      }
+     },
+     {
+      "t": "12",
+      "c": "#1F1B1B",
+      "al": "right",
+      "va": "top",
+      "size": 10
+     }
+    ],
+    [
+     {
+      "t": "합침",
+      "c": "#1F1B1B",
+      "va": "top",
+      "size": 10,
+      "cs": 2
+     },
+     null,
+     {
+      "t": "끝",
+      "bg": "#FFF2CC",
+      "c": "#1F1B1B",
+      "va": "top",
+      "size": 10
+     }
+    ],
+    [
+     {
+      "t": "세로",
+      "c": "#1F1B1B",
+      "va": "top",
+      "size": 10,
+      "rs": 2
+     },
+     {
+      "t": "x",
+      "c": "#1F1B1B",
+      "va": "top",
+      "size": 10
+     },
+     {
+      "t": "y",
+      "c": "#1F1B1B",
+      "va": "top",
+      "size": 10
+     }
+    ],
+    [
+     null,
+     {
+      "t": "z",
+      "c": "#1F1B1B",
+      "va": "top",
+      "size": 10
+     },
+     {
+      "t": "w",
+      "c": "#1F1B1B",
+      "va": "top",
+      "size": 10,
+      "bd": {
+       "t": {
+        "w": 0
+       },
+       "l": {
+        "c": "#0000FF",
+        "w": 1
+       }
+      }
+     }
+    ]
+   ],
+   "colW": [
+    100,
+    200,
+    60
+   ],
+   "rowH": [
+    24,
+    48,
+    24,
+    24,
+    24
+   ],
+   "rule": "#ECE8E8"
+  },
+  "clip.htmlTable.face": {
+   "rows": [
+    [
+     {
+      "t": "머리 A",
+      "bg": "#2F4250",
+      "c": "#FFFFFF",
+      "b": true,
+      "al": "center",
+      "va": "middle",
+      "size": 10,
+      "ff": "맑은 고딕"
+     },
+     {
+      "t": "머리 B",
+      "bg": "#2F4250",
+      "c": "#FFFFFF",
+      "b": true,
+      "al": "center",
+      "va": "middle",
+      "size": 10,
+      "ff": "맑은 고딕"
+     },
+     {
+      "t": "머리 C",
+      "bg": "#2F4250",
+      "c": "#FFFFFF",
+      "b": true,
+      "al": "center",
+      "va": "middle",
+      "size": 10,
+      "ff": "맑은 고딕"
+     }
+    ],
+    [
+     {
+      "t": "가\n나",
+      "c": "#1F1B1B",
+      "va": "top",
+      "size": 10
+     },
+     {
+      "t": "<1> & 2",
+      "c": "#1F1B1B",
+      "i": true,
+      "va": "top",
+      "size": 10,
+      "bd": {
+       "b": {
+        "c": "#C00000",
+        "w": 2,
+        "dash": "dash"
+       }
+      }
+     },
+     {
+      "t": "12",
+      "c": "#1F1B1B",
+      "al": "right",
+      "va": "top",
+      "size": 10
+     }
+    ],
+    [
+     {
+      "t": "합침",
+      "c": "#1F1B1B",
+      "va": "top",
+      "size": 10,
+      "cs": 2
+     },
+     null,
+     {
+      "t": "끝",
+      "bg": "#FFF2CC",
+      "c": "#1F1B1B",
+      "va": "top",
+      "size": 10
+     }
+    ],
+    [
+     {
+      "t": "세로",
+      "c": "#1F1B1B",
+      "va": "top",
+      "size": 10,
+      "rs": 2
+     },
+     {
+      "t": "x",
+      "c": "#1F1B1B",
+      "va": "top",
+      "size": 10
+     },
+     {
+      "t": "y",
+      "c": "#1F1B1B",
+      "va": "top",
+      "size": 10
+     }
+    ],
+    [
+     null,
+     {
+      "t": "z",
+      "c": "#1F1B1B",
+      "va": "top",
+      "size": 10
+     },
+     {
+      "t": "w",
+      "c": "#1F1B1B",
+      "va": "top",
+      "size": 10,
+      "bd": {
+       "t": {
+        "w": 0
+       },
+       "l": {
+        "c": "#0000FF",
+        "w": 1
+       }
+      }
+     }
+    ]
+   ],
+   "colW": [
+    100,
+    200,
+    60
+   ],
+   "rowH": [
+    24,
+    48,
+    24,
+    24,
+    24
+   ],
+   "rule": "#ECE8E8"
+  },
+  "clip.htmlGrid": [
+   [
+    "머리 A",
+    "머리 B",
+    "머리 C"
+   ],
+   [
+    "가\n나",
+    "<1> & 2",
+    "12"
+   ],
+   [
+    "합침",
+    "",
+    "끝"
+   ],
+   [
+    "세로",
+    "x",
+    "y"
+   ],
+   [
+    "",
+    "z",
+    "w"
+   ]
+  ],
+  "page.parseHtmlGrid": {
+   "grid": [
+    [
+     "머리 A",
+     "머리 B",
+     "머리 C"
+    ],
+    [
+     "가\n나",
+     "<1> & 2",
+     "12"
+    ],
+    [
+     "합침",
+     "",
+     "끝"
+    ],
+    [
+     "세로",
+     "x",
+     "y"
+    ],
+    [
+     "",
+     "z",
+     "w"
+    ]
+   ],
+   "spans": [
+    {
+     "r": 2,
+     "c": 0,
+     "cs": 2,
+     "rs": 1
+    },
+    {
+     "r": 3,
+     "c": 0,
+     "cs": 1,
+     "rs": 2
+    }
+   ]
+  },
+  "rich.fromHtml": {
+   "blocks": [
+    {
+     "id": "t32",
+     "type": "table",
+     "cols": [
+      28,
+      56,
+      17
+     ],
+     "rows": [
+      {
+       "id": "r1",
+       "cells": [
+        {
+         "id": "c7",
+         "blocks": [
+          {
+           "id": "p6",
+           "type": "p",
+           "align": "center",
+           "runs": [
+            {
+             "t": "머리 A",
+             "b": true,
+             "c": "#FFFFFF",
+             "font": "맑은 고딕"
+            }
+           ]
+          }
+         ],
+         "fill": "#2F4250",
+         "valign": "middle"
+        },
+        {
+         "id": "c9",
+         "blocks": [
+          {
+           "id": "p8",
+           "type": "p",
+           "align": "center",
+           "runs": [
+            {
+             "t": "머리 B",
+             "b": true,
+             "c": "#FFFFFF",
+             "font": "맑은 고딕"
+            }
+           ]
+          }
+         ],
+         "fill": "#2F4250",
+         "valign": "middle"
+        },
+        {
+         "id": "c11",
+         "blocks": [
+          {
+           "id": "p10",
+           "type": "p",
+           "align": "center",
+           "runs": [
+            {
+             "t": "머리 C",
+             "b": true,
+             "c": "#FFFFFF",
+             "font": "맑은 고딕"
+            }
+           ]
+          }
+         ],
+         "fill": "#2F4250",
+         "valign": "middle"
+        }
+       ]
+      },
+      {
+       "id": "r2",
+       "cells": [
+        {
+         "id": "c13",
+         "blocks": [
+          {
+           "id": "p12",
+           "type": "p",
+           "runs": [
+            {
+             "t": "가\n나",
+             "c": "#1F1B1B"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "c15",
+         "blocks": [
+          {
+           "id": "p14",
+           "type": "p",
+           "runs": [
+            {
+             "t": "<1> & 2",
+             "i": true,
+             "c": "#1F1B1B"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "c17",
+         "blocks": [
+          {
+           "id": "p16",
+           "type": "p",
+           "align": "right",
+           "runs": [
+            {
+             "t": "12",
+             "c": "#1F1B1B"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": "r3",
+       "cells": [
+        {
+         "id": "c19",
+         "blocks": [
+          {
+           "id": "p18",
+           "type": "p",
+           "runs": [
+            {
+             "t": "합침",
+             "c": "#1F1B1B"
+            }
+           ]
+          }
+         ],
+         "colspan": 2
+        },
+        {
+         "id": "c21",
+         "blocks": [
+          {
+           "id": "p20",
+           "type": "p",
+           "runs": [
+            {
+             "t": "끝",
+             "c": "#1F1B1B"
+            }
+           ]
+          }
+         ],
+         "fill": "#FFF2CC"
+        }
+       ]
+      },
+      {
+       "id": "r4",
+       "cells": [
+        {
+         "id": "c23",
+         "blocks": [
+          {
+           "id": "p22",
+           "type": "p",
+           "runs": [
+            {
+             "t": "세로",
+             "c": "#1F1B1B"
+            }
+           ]
+          }
+         ],
+         "rowspan": 2
+        },
+        {
+         "id": "c25",
+         "blocks": [
+          {
+           "id": "p24",
+           "type": "p",
+           "runs": [
+            {
+             "t": "x",
+             "c": "#1F1B1B"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "c27",
+         "blocks": [
+          {
+           "id": "p26",
+           "type": "p",
+           "runs": [
+            {
+             "t": "y",
+             "c": "#1F1B1B"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": "r5",
+       "cells": [
+        {
+         "id": "c29",
+         "blocks": [
+          {
+           "id": "p28",
+           "type": "p",
+           "runs": [
+            {
+             "t": "z",
+             "c": "#1F1B1B"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "c31",
+         "blocks": [
+          {
+           "id": "p30",
+           "type": "p",
+           "runs": [
+            {
+             "t": "w",
+             "c": "#1F1B1B"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "rich": true,
+   "own": false
+  },
+  "sheet.parseHtmlTable": {
+   "grid": [
+    [
+     {
+      "text": "머리 A",
+      "style": {
+       "b": true,
+       "color": "#FFFFFF",
+       "fill": "#2F4250",
+       "align": "center",
+       "valign": "middle",
+       "size": 10,
+       "bd": "#ECE8E8"
+      },
+      "span": null
+     },
+     {
+      "text": "머리 B",
+      "style": {
+       "b": true,
+       "color": "#FFFFFF",
+       "fill": "#2F4250",
+       "align": "center",
+       "valign": "middle",
+       "size": 10,
+       "bd": "#ECE8E8"
+      },
+      "span": null
+     },
+     {
+      "text": "머리 C",
+      "style": {
+       "b": true,
+       "color": "#FFFFFF",
+       "fill": "#2F4250",
+       "align": "center",
+       "valign": "middle",
+       "size": 10,
+       "bd": "#ECE8E8"
+      },
+      "span": null
+     }
+    ],
+    [
+     {
+      "text": "가\n나",
+      "style": {
+       "color": "#1F1B1B",
+       "valign": "top",
+       "size": 10,
+       "bd": "#ECE8E8"
+      },
+      "span": null
+     },
+     {
+      "text": "<1> & 2",
+      "style": {
+       "i": true,
+       "color": "#1F1B1B",
+       "valign": "top",
+       "size": 10,
+       "bd": {
+        "t": "#ECE8E8",
+        "r": "#ECE8E8",
+        "b": "#C00000",
+        "l": "#ECE8E8"
+       }
+      },
+      "span": null
+     },
+     {
+      "text": "12",
+      "style": {
+       "color": "#1F1B1B",
+       "align": "right",
+       "valign": "top",
+       "size": 10,
+       "bd": "#ECE8E8"
+      },
+      "span": null
+     }
+    ],
+    [
+     {
+      "text": "합침",
+      "style": {
+       "color": "#1F1B1B",
+       "valign": "top",
+       "size": 10,
+       "bd": "#ECE8E8"
+      },
+      "span": [
+       1,
+       2
+      ]
+     },
+     {
+      "text": "",
+      "style": {}
+     },
+     {
+      "text": "끝",
+      "style": {
+       "color": "#1F1B1B",
+       "fill": "#FFF2CC",
+       "valign": "top",
+       "size": 10,
+       "bd": "#ECE8E8"
+      },
+      "span": null
+     }
+    ],
+    [
+     {
+      "text": "세로",
+      "style": {
+       "color": "#1F1B1B",
+       "valign": "top",
+       "size": 10,
+       "bd": "#ECE8E8"
+      },
+      "span": [
+       2,
+       1
+      ]
+     },
+     {
+      "text": "x",
+      "style": {
+       "color": "#1F1B1B",
+       "valign": "top",
+       "size": 10,
+       "bd": "#ECE8E8"
+      },
+      "span": null
+     },
+     {
+      "text": "y",
+      "style": {
+       "color": "#1F1B1B",
+       "valign": "top",
+       "size": 10,
+       "bd": "#ECE8E8"
+      },
+      "span": null
+     }
+    ],
+    [
+     {
+      "text": "",
+      "style": {}
+     },
+     {
+      "text": "z",
+      "style": {
+       "color": "#1F1B1B",
+       "valign": "top",
+       "size": 10,
+       "bd": "#ECE8E8"
+      },
+      "span": null
+     },
+     {
+      "text": "w",
+      "style": {
+       "color": "#1F1B1B",
+       "valign": "top",
+       "size": 10,
+       "bd": {
+        "r": "#ECE8E8",
+        "b": "#ECE8E8"
+       }
+      },
+      "span": null
+     }
+    ]
+   ],
+   "excel": false,
+   "cols": [
+    100,
+    200,
+    60
+   ],
+   "rows": [
+    24,
+    48,
+    24,
+    24,
+    24
+   ]
+  }
+ },
+ "own_tablehtml_bare.html": {
+  "clip.htmlTable": {
+   "rows": [
+    [
+     {
+      "t": "머리 A",
+      "bg": "#2F4250",
+      "c": "#FFFFFF",
+      "b": true,
+      "al": "center",
+      "va": "middle",
+      "size": 10
+     },
+     {
+      "t": "머리 B",
+      "bg": "#2F4250",
+      "c": "#FFFFFF",
+      "b": true,
+      "al": "center",
+      "va": "middle",
+      "size": 10
+     },
+     {
+      "t": "머리 C",
+      "bg": "#2F4250",
+      "c": "#FFFFFF",
+      "b": true,
+      "al": "center",
+      "va": "middle",
+      "size": 10
+     }
+    ],
+    [
+     {
+      "t": "가\n나",
+      "c": "#1F1B1B",
+      "va": "top",
+      "size": 10
+     },
+     {
+      "t": "<1> & 2",
+      "c": "#1F1B1B",
+      "i": true,
+      "va": "top",
+      "size": 10,
+      "bd": {
+       "b": {
+        "c": "#C00000",
+        "w": 2,
+        "dash": "dash"
+       }
+      }
+     },
+     {
+      "t": "12",
+      "c": "#1F1B1B",
+      "al": "right",
+      "va": "top",
+      "size": 10
+     }
+    ],
+    [
+     {
+      "t": "합침",
+      "c": "#1F1B1B",
+      "va": "top",
+      "size": 10,
+      "cs": 2
+     },
+     null,
+     {
+      "t": "끝",
+      "bg": "#FFF2CC",
+      "c": "#1F1B1B",
+      "va": "top",
+      "size": 10
+     }
+    ],
+    [
+     {
+      "t": "세로",
+      "c": "#1F1B1B",
+      "va": "top",
+      "size": 10,
+      "rs": 2
+     },
+     {
+      "t": "x",
+      "c": "#1F1B1B",
+      "va": "top",
+      "size": 10
+     },
+     {
+      "t": "y",
+      "c": "#1F1B1B",
+      "va": "top",
+      "size": 10
+     }
+    ],
+    [
+     null,
+     {
+      "t": "z",
+      "c": "#1F1B1B",
+      "va": "top",
+      "size": 10
+     },
+     {
+      "t": "w",
+      "c": "#1F1B1B",
+      "va": "top",
+      "size": 10,
+      "bd": {
+       "t": {
+        "w": 0
+       },
+       "l": {
+        "c": "#0000FF",
+        "w": 1
+       }
+      }
+     }
+    ]
+   ],
+   "colW": [
+    100,
+    200,
+    60
+   ],
+   "rowH": [
+    24,
+    48,
+    24,
+    24,
+    24
+   ],
+   "rule": "#C00000"
+  },
+  "clip.htmlTable.face": {
+   "rows": [
+    [
+     {
+      "t": "머리 A",
+      "bg": "#2F4250",
+      "c": "#FFFFFF",
+      "b": true,
+      "al": "center",
+      "va": "middle",
+      "size": 10,
+      "ff": "맑은 고딕"
+     },
+     {
+      "t": "머리 B",
+      "bg": "#2F4250",
+      "c": "#FFFFFF",
+      "b": true,
+      "al": "center",
+      "va": "middle",
+      "size": 10,
+      "ff": "맑은 고딕"
+     },
+     {
+      "t": "머리 C",
+      "bg": "#2F4250",
+      "c": "#FFFFFF",
+      "b": true,
+      "al": "center",
+      "va": "middle",
+      "size": 10,
+      "ff": "맑은 고딕"
+     }
+    ],
+    [
+     {
+      "t": "가\n나",
+      "c": "#1F1B1B",
+      "va": "top",
+      "size": 10
+     },
+     {
+      "t": "<1> & 2",
+      "c": "#1F1B1B",
+      "i": true,
+      "va": "top",
+      "size": 10,
+      "bd": {
+       "b": {
+        "c": "#C00000",
+        "w": 2,
+        "dash": "dash"
+       }
+      }
+     },
+     {
+      "t": "12",
+      "c": "#1F1B1B",
+      "al": "right",
+      "va": "top",
+      "size": 10
+     }
+    ],
+    [
+     {
+      "t": "합침",
+      "c": "#1F1B1B",
+      "va": "top",
+      "size": 10,
+      "cs": 2
+     },
+     null,
+     {
+      "t": "끝",
+      "bg": "#FFF2CC",
+      "c": "#1F1B1B",
+      "va": "top",
+      "size": 10
+     }
+    ],
+    [
+     {
+      "t": "세로",
+      "c": "#1F1B1B",
+      "va": "top",
+      "size": 10,
+      "rs": 2
+     },
+     {
+      "t": "x",
+      "c": "#1F1B1B",
+      "va": "top",
+      "size": 10
+     },
+     {
+      "t": "y",
+      "c": "#1F1B1B",
+      "va": "top",
+      "size": 10
+     }
+    ],
+    [
+     null,
+     {
+      "t": "z",
+      "c": "#1F1B1B",
+      "va": "top",
+      "size": 10
+     },
+     {
+      "t": "w",
+      "c": "#1F1B1B",
+      "va": "top",
+      "size": 10,
+      "bd": {
+       "t": {
+        "w": 0
+       },
+       "l": {
+        "c": "#0000FF",
+        "w": 1
+       }
+      }
+     }
+    ]
+   ],
+   "colW": [
+    100,
+    200,
+    60
+   ],
+   "rowH": [
+    24,
+    48,
+    24,
+    24,
+    24
+   ],
+   "rule": "#C00000"
+  },
+  "clip.htmlGrid": [
+   [
+    "머리 A",
+    "머리 B",
+    "머리 C"
+   ],
+   [
+    "가\n나",
+    "<1> & 2",
+    "12"
+   ],
+   [
+    "합침",
+    "",
+    "끝"
+   ],
+   [
+    "세로",
+    "x",
+    "y"
+   ],
+   [
+    "",
+    "z",
+    "w"
+   ]
+  ],
+  "page.parseHtmlGrid": {
+   "grid": [
+    [
+     "머리 A",
+     "머리 B",
+     "머리 C"
+    ],
+    [
+     "가\n나",
+     "<1> & 2",
+     "12"
+    ],
+    [
+     "합침",
+     "",
+     "끝"
+    ],
+    [
+     "세로",
+     "x",
+     "y"
+    ],
+    [
+     "",
+     "z",
+     "w"
+    ]
+   ],
+   "spans": [
+    {
+     "r": 2,
+     "c": 0,
+     "cs": 2,
+     "rs": 1
+    },
+    {
+     "r": 3,
+     "c": 0,
+     "cs": 1,
+     "rs": 2
+    }
+   ]
+  },
+  "rich.fromHtml": {
+   "blocks": [
+    {
+     "id": "t32",
+     "type": "table",
+     "cols": [
+      28,
+      56,
+      17
+     ],
+     "rows": [
+      {
+       "id": "r1",
+       "cells": [
+        {
+         "id": "c7",
+         "blocks": [
+          {
+           "id": "p6",
+           "type": "p",
+           "align": "center",
+           "runs": [
+            {
+             "t": "머리 A",
+             "b": true,
+             "c": "#FFFFFF",
+             "font": "맑은 고딕"
+            }
+           ]
+          }
+         ],
+         "fill": "#2F4250",
+         "valign": "middle"
+        },
+        {
+         "id": "c9",
+         "blocks": [
+          {
+           "id": "p8",
+           "type": "p",
+           "align": "center",
+           "runs": [
+            {
+             "t": "머리 B",
+             "b": true,
+             "c": "#FFFFFF",
+             "font": "맑은 고딕"
+            }
+           ]
+          }
+         ],
+         "fill": "#2F4250",
+         "valign": "middle"
+        },
+        {
+         "id": "c11",
+         "blocks": [
+          {
+           "id": "p10",
+           "type": "p",
+           "align": "center",
+           "runs": [
+            {
+             "t": "머리 C",
+             "b": true,
+             "c": "#FFFFFF",
+             "font": "맑은 고딕"
+            }
+           ]
+          }
+         ],
+         "fill": "#2F4250",
+         "valign": "middle"
+        }
+       ]
+      },
+      {
+       "id": "r2",
+       "cells": [
+        {
+         "id": "c13",
+         "blocks": [
+          {
+           "id": "p12",
+           "type": "p",
+           "runs": [
+            {
+             "t": "가\n나",
+             "c": "#1F1B1B"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "c15",
+         "blocks": [
+          {
+           "id": "p14",
+           "type": "p",
+           "runs": [
+            {
+             "t": "<1> & 2",
+             "i": true,
+             "c": "#1F1B1B"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "c17",
+         "blocks": [
+          {
+           "id": "p16",
+           "type": "p",
+           "align": "right",
+           "runs": [
+            {
+             "t": "12",
+             "c": "#1F1B1B"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": "r3",
+       "cells": [
+        {
+         "id": "c19",
+         "blocks": [
+          {
+           "id": "p18",
+           "type": "p",
+           "runs": [
+            {
+             "t": "합침",
+             "c": "#1F1B1B"
+            }
+           ]
+          }
+         ],
+         "colspan": 2
+        },
+        {
+         "id": "c21",
+         "blocks": [
+          {
+           "id": "p20",
+           "type": "p",
+           "runs": [
+            {
+             "t": "끝",
+             "c": "#1F1B1B"
+            }
+           ]
+          }
+         ],
+         "fill": "#FFF2CC"
+        }
+       ]
+      },
+      {
+       "id": "r4",
+       "cells": [
+        {
+         "id": "c23",
+         "blocks": [
+          {
+           "id": "p22",
+           "type": "p",
+           "runs": [
+            {
+             "t": "세로",
+             "c": "#1F1B1B"
+            }
+           ]
+          }
+         ],
+         "rowspan": 2
+        },
+        {
+         "id": "c25",
+         "blocks": [
+          {
+           "id": "p24",
+           "type": "p",
+           "runs": [
+            {
+             "t": "x",
+             "c": "#1F1B1B"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "c27",
+         "blocks": [
+          {
+           "id": "p26",
+           "type": "p",
+           "runs": [
+            {
+             "t": "y",
+             "c": "#1F1B1B"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": "r5",
+       "cells": [
+        {
+         "id": "c29",
+         "blocks": [
+          {
+           "id": "p28",
+           "type": "p",
+           "runs": [
+            {
+             "t": "z",
+             "c": "#1F1B1B"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "c31",
+         "blocks": [
+          {
+           "id": "p30",
+           "type": "p",
+           "runs": [
+            {
+             "t": "w",
+             "c": "#1F1B1B"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "rich": true,
+   "own": false
+  },
+  "sheet.parseHtmlTable": {
+   "grid": [
+    [
+     {
+      "text": "머리 A",
+      "style": {
+       "b": true,
+       "color": "#FFFFFF",
+       "fill": "#2F4250",
+       "align": "center",
+       "valign": "middle",
+       "size": 10
+      },
+      "span": null
+     },
+     {
+      "text": "머리 B",
+      "style": {
+       "b": true,
+       "color": "#FFFFFF",
+       "fill": "#2F4250",
+       "align": "center",
+       "valign": "middle",
+       "size": 10
+      },
+      "span": null
+     },
+     {
+      "text": "머리 C",
+      "style": {
+       "b": true,
+       "color": "#FFFFFF",
+       "fill": "#2F4250",
+       "align": "center",
+       "valign": "middle",
+       "size": 10
+      },
+      "span": null
+     }
+    ],
+    [
+     {
+      "text": "가\n나",
+      "style": {
+       "color": "#1F1B1B",
+       "valign": "top",
+       "size": 10
+      },
+      "span": null
+     },
+     {
+      "text": "<1> & 2",
+      "style": {
+       "i": true,
+       "color": "#1F1B1B",
+       "valign": "top",
+       "size": 10,
+       "bd": {
+        "b": "#C00000"
+       }
+      },
+      "span": null
+     },
+     {
+      "text": "12",
+      "style": {
+       "color": "#1F1B1B",
+       "align": "right",
+       "valign": "top",
+       "size": 10
+      },
+      "span": null
+     }
+    ],
+    [
+     {
+      "text": "합침",
+      "style": {
+       "color": "#1F1B1B",
+       "valign": "top",
+       "size": 10
+      },
+      "span": [
+       1,
+       2
+      ]
+     },
+     {
+      "text": "",
+      "style": {}
+     },
+     {
+      "text": "끝",
+      "style": {
+       "color": "#1F1B1B",
+       "fill": "#FFF2CC",
+       "valign": "top",
+       "size": 10
+      },
+      "span": null
+     }
+    ],
+    [
+     {
+      "text": "세로",
+      "style": {
+       "color": "#1F1B1B",
+       "valign": "top",
+       "size": 10
+      },
+      "span": [
+       2,
+       1
+      ]
+     },
+     {
+      "text": "x",
+      "style": {
+       "color": "#1F1B1B",
+       "valign": "top",
+       "size": 10
+      },
+      "span": null
+     },
+     {
+      "text": "y",
+      "style": {
+       "color": "#1F1B1B",
+       "valign": "top",
+       "size": 10
+      },
+      "span": null
+     }
+    ],
+    [
+     {
+      "text": "",
+      "style": {}
+     },
+     {
+      "text": "z",
+      "style": {
+       "color": "#1F1B1B",
+       "valign": "top",
+       "size": 10
+      },
+      "span": null
+     },
+     {
+      "text": "w",
+      "style": {
+       "color": "#1F1B1B",
+       "valign": "top",
+       "size": 10
+      },
+      "span": null
+     }
+    ]
+   ],
+   "excel": false,
+   "cols": [
+    100,
+    200,
+    60
+   ],
+   "rows": [
+    24,
+    48,
+    24,
+    24,
+    24
+   ]
+  }
+ },
+ "ppt_table.html": {
+  "clip.htmlTable": {
+   "rows": [
+    [
+     {
+      "t": "구분",
+      "bg": "#2F4250",
+      "c": "#FFFFFF",
+      "b": true,
+      "al": "left",
+      "va": "middle",
+      "size": 9.8
+     },
+     {
+      "t": "설명",
+      "bg": "#2F4250",
+      "c": "#FFFFFF",
+      "b": true,
+      "al": "center",
+      "va": "middle",
+      "size": 9.8
+     }
+    ],
+    [
+     {
+      "t": "가 & 나",
+      "c": "#1F1B1B",
+      "al": "left",
+      "va": "middle",
+      "size": 9.8,
+      "bd": {
+       "b": {
+        "c": "#C00000",
+        "w": 2
+       }
+      }
+     },
+     {
+      "t": "첫 줄\n둘째 줄",
+      "c": "#1F1B1B",
+      "al": "left",
+      "va": "middle",
+      "size": 9.8,
+      "bd": {
+       "b": {
+        "c": "#C00000",
+        "w": 2
+       }
+      }
+     }
+    ]
+   ],
+   "colW": [
+    100,
+    300
+   ],
+   "rowH": [
+    24,
+    32
+   ],
+   "rule": "#ECE8E8"
+  },
+  "clip.htmlTable.face": {
+   "rows": [
+    [
+     {
+      "t": "구분",
+      "bg": "#2F4250",
+      "c": "#FFFFFF",
+      "b": true,
+      "al": "left",
+      "va": "middle",
+      "size": 9.8,
+      "ff": "Segoe UI"
+     },
+     {
+      "t": "설명",
+      "bg": "#2F4250",
+      "c": "#FFFFFF",
+      "b": true,
+      "al": "center",
+      "va": "middle",
+      "size": 9.8,
+      "ff": "맑은 고딕"
+     }
+    ],
+    [
+     {
+      "t": "가 & 나",
+      "c": "#1F1B1B",
+      "al": "left",
+      "va": "middle",
+      "size": 9.8,
+      "ff": "맑은 고딕",
+      "bd": {
+       "b": {
+        "c": "#C00000",
+        "w": 2
+       }
+      }
+     },
+     {
+      "t": "첫 줄\n둘째 줄",
+      "c": "#1F1B1B",
+      "al": "left",
+      "va": "middle",
+      "size": 9.8,
+      "ff": "맑은 고딕",
+      "bd": {
+       "b": {
+        "c": "#C00000",
+        "w": 2
+       }
+      }
+     }
+    ]
+   ],
+   "colW": [
+    100,
+    300
+   ],
+   "rowH": [
+    24,
+    32
+   ],
+   "rule": "#ECE8E8"
+  },
+  "clip.htmlGrid": [
+   [
+    "구분",
+    "설명"
+   ],
+   [
+    "가 & 나",
+    "첫 줄 둘째 줄"
+   ]
+  ],
+  "page.parseHtmlGrid": {
+   "grid": [
+    [
+     "구분",
+     "설명"
+    ],
+    [
+     "가 & 나",
+     "첫 줄\n\n둘째 줄"
+    ]
+   ],
+   "spans": []
+  },
+  "rich.fromHtml": {
+   "blocks": [
+    {
+     "id": "t12",
+     "type": "table",
+     "cols": [
+      25,
+      75
+     ],
+     "rows": [
+      {
+       "id": "r1",
+       "cells": [
+        {
+         "id": "c4",
+         "blocks": [
+          {
+           "id": "p3",
+           "type": "p",
+           "runs": [
+            {
+             "t": "구분",
+             "font": "Segoe UI",
+             "b": true,
+             "c": "#FFFFFF"
+            }
+           ]
+          }
+         ],
+         "fill": "#2F4250",
+         "valign": "middle"
+        },
+        {
+         "id": "c6",
+         "blocks": [
+          {
+           "id": "p5",
+           "type": "p",
+           "align": "center",
+           "runs": [
+            {
+             "t": "설명",
+             "b": true,
+             "c": "#FFFFFF"
+            }
+           ]
+          }
+         ],
+         "fill": "#2F4250",
+         "valign": "middle"
+        }
+       ]
+      },
+      {
+       "id": "r2",
+       "cells": [
+        {
+         "id": "c8",
+         "blocks": [
+          {
+           "id": "p7",
+           "type": "p",
+           "runs": [
+            {
+             "t": "가 & 나",
+             "c": "#1F1B1B"
+            }
+           ]
+          }
+         ],
+         "valign": "middle"
+        },
+        {
+         "id": "c11",
+         "blocks": [
+          {
+           "id": "p9",
+           "type": "p",
+           "runs": [
+            {
+             "t": "첫 줄",
+             "c": "#1F1B1B"
+            }
+           ]
+          },
+          {
+           "id": "p10",
+           "type": "p",
+           "runs": [
+            {
+             "t": "둘째 줄",
+             "i": true,
+             "c": "#1F1B1B"
+            }
+           ]
+          }
+         ],
+         "valign": "middle"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "rich": true,
+   "own": false
+  },
+  "sheet.parseHtmlTable": {
+   "grid": [
+    [
+     {
+      "text": "구분",
+      "style": {
+       "fill": "#2F4250",
+       "valign": "middle",
+       "bd": "#ECE8E8",
+       "b": true
+      },
+      "span": null
+     },
+     {
+      "text": "설명",
+      "style": {
+       "fill": "#2F4250",
+       "valign": "middle",
+       "bd": "#ECE8E8",
+       "b": true
+      },
+      "span": null
+     }
+    ],
+    [
+     {
+      "text": "가 & 나",
+      "style": {
+       "valign": "middle",
+       "bd": {
+        "t": "#ECE8E8",
+        "r": "#ECE8E8",
+        "b": "#C00000",
+        "l": "#ECE8E8"
+       }
+      },
+      "span": null
+     },
+     {
+      "text": "첫 줄\n\n둘째 줄",
+      "style": {
+       "valign": "middle",
+       "bd": {
+        "t": "#ECE8E8",
+        "r": "#ECE8E8",
+        "b": "#C00000",
+        "l": "#ECE8E8"
+       }
+      },
+      "span": null
+     }
+    ]
+   ],
+   "excel": false,
+   "cols": [
+    100,
+    300
+   ],
+   "rows": [
+    24,
+    32
+   ]
+  }
+ },
+ "web_borders.html": {
+  "clip.htmlTable": {
+   "rows": [
+    [
+     {
+      "t": "파랑 점선",
+      "bg": "#FF0000",
+      "bd": {
+       "t": {
+        "c": "#0000FF",
+        "w": 2,
+        "dash": "dash"
+       },
+       "r": {
+        "c": "#0000FF",
+        "w": 2,
+        "dash": "dash"
+       },
+       "b": {
+        "c": "#0000FF",
+        "w": 2,
+        "dash": "dash"
+       },
+       "l": {
+        "c": "#0000FF",
+        "w": 2,
+        "dash": "dash"
+       }
+      }
+     },
+     {
+      "t": "변마다",
+      "bd": {
+       "t": {
+        "c": "#00FF00",
+        "w": 3,
+        "dash": "double"
+       },
+       "r": {
+        "c": "#000080",
+        "w": 3,
+        "dash": "dot"
+       },
+       "b": {
+        "w": 0
+       },
+       "l": {
+        "c": "#000000",
+        "w": 5
+       }
+      }
+     },
+     {
+      "t": "선 없음",
+      "bd": {
+       "t": {
+        "w": 0
+       },
+       "r": {
+        "w": 0
+       },
+       "b": {
+        "w": 0
+       },
+       "l": {
+        "w": 0
+       }
+      }
+     }
+    ],
+    [
+     {
+      "t": "#abc",
+      "c": "#008080",
+      "bd": {
+       "t": {
+        "c": "#AABBCC",
+        "w": 1.33
+       },
+       "r": {
+        "c": "#AABBCC",
+        "w": 1.33
+       },
+       "b": {
+        "c": "#AABBCC",
+        "w": 1.33
+       },
+       "l": {
+        "c": "#AABBCC",
+        "w": 1.33
+       }
+      }
+     },
+     {
+      "t": "hidden",
+      "bd": {
+       "t": {
+        "w": 0
+       },
+       "r": {
+        "w": 0
+       },
+       "b": {
+        "w": 0
+       },
+       "l": {
+        "w": 0
+       }
+      }
+     },
+     {
+      "t": "8자리 색",
+      "bd": {
+       "t": {
+        "c": "#ECE8E8",
+        "w": 1
+       },
+       "r": {
+        "c": "#ECE8E8",
+        "w": 1
+       },
+       "b": {
+        "c": "#ECE8E8",
+        "w": 1
+       },
+       "l": {
+        "c": "#ECE8E8",
+        "w": 1
+       }
+      }
+     }
+    ],
+    [
+     {
+      "t": "나눈 선언"
+     },
+     {
+      "t": "반 인치",
+      "bd": {
+       "t": {
+        "c": "#000000",
+        "w": 20
+       },
+       "r": {
+        "c": "#000000",
+        "w": 20
+       },
+       "b": {
+        "c": "#000000",
+        "w": 20
+       },
+       "l": {
+        "c": "#000000",
+        "w": 20
+       }
+      }
+     },
+     {
+      "t": "1cm",
+      "bd": {
+       "t": {
+        "c": "#808080",
+        "w": 20
+       },
+       "r": {
+        "c": "#808080",
+        "w": 20
+       },
+       "b": {
+        "c": "#808080",
+        "w": 20
+       },
+       "l": {
+        "c": "#808080",
+        "w": 20
+       }
+      }
+     }
+    ]
+   ],
+   "colW": [
+    120,
+    120,
+    120
+   ],
+   "rowH": [
+    40,
+    40,
+    40
+   ],
+   "rule": "#0000FF"
+  },
+  "clip.htmlTable.face": {
+   "rows": [
+    [
+     {
+      "t": "파랑 점선",
+      "bg": "#FF0000",
+      "bd": {
+       "t": {
+        "c": "#0000FF",
+        "w": 2,
+        "dash": "dash"
+       },
+       "r": {
+        "c": "#0000FF",
+        "w": 2,
+        "dash": "dash"
+       },
+       "b": {
+        "c": "#0000FF",
+        "w": 2,
+        "dash": "dash"
+       },
+       "l": {
+        "c": "#0000FF",
+        "w": 2,
+        "dash": "dash"
+       }
+      }
+     },
+     {
+      "t": "변마다",
+      "bd": {
+       "t": {
+        "c": "#00FF00",
+        "w": 3,
+        "dash": "double"
+       },
+       "r": {
+        "c": "#000080",
+        "w": 3,
+        "dash": "dot"
+       },
+       "b": {
+        "w": 0
+       },
+       "l": {
+        "c": "#000000",
+        "w": 5
+       }
+      }
+     },
+     {
+      "t": "선 없음",
+      "bd": {
+       "t": {
+        "w": 0
+       },
+       "r": {
+        "w": 0
+       },
+       "b": {
+        "w": 0
+       },
+       "l": {
+        "w": 0
+       }
+      }
+     }
+    ],
+    [
+     {
+      "t": "#abc",
+      "c": "#008080",
+      "bd": {
+       "t": {
+        "c": "#AABBCC",
+        "w": 1.33
+       },
+       "r": {
+        "c": "#AABBCC",
+        "w": 1.33
+       },
+       "b": {
+        "c": "#AABBCC",
+        "w": 1.33
+       },
+       "l": {
+        "c": "#AABBCC",
+        "w": 1.33
+       }
+      }
+     },
+     {
+      "t": "hidden",
+      "bd": {
+       "t": {
+        "w": 0
+       },
+       "r": {
+        "w": 0
+       },
+       "b": {
+        "w": 0
+       },
+       "l": {
+        "w": 0
+       }
+      }
+     },
+     {
+      "t": "8자리 색",
+      "bd": {
+       "t": {
+        "c": "#ECE8E8",
+        "w": 1
+       },
+       "r": {
+        "c": "#ECE8E8",
+        "w": 1
+       },
+       "b": {
+        "c": "#ECE8E8",
+        "w": 1
+       },
+       "l": {
+        "c": "#ECE8E8",
+        "w": 1
+       }
+      }
+     }
+    ],
+    [
+     {
+      "t": "나눈 선언"
+     },
+     {
+      "t": "반 인치",
+      "bd": {
+       "t": {
+        "c": "#000000",
+        "w": 20
+       },
+       "r": {
+        "c": "#000000",
+        "w": 20
+       },
+       "b": {
+        "c": "#000000",
+        "w": 20
+       },
+       "l": {
+        "c": "#000000",
+        "w": 20
+       }
+      }
+     },
+     {
+      "t": "1cm",
+      "bd": {
+       "t": {
+        "c": "#808080",
+        "w": 20
+       },
+       "r": {
+        "c": "#808080",
+        "w": 20
+       },
+       "b": {
+        "c": "#808080",
+        "w": 20
+       },
+       "l": {
+        "c": "#808080",
+        "w": 20
+       }
+      }
+     }
+    ]
+   ],
+   "colW": [
+    120,
+    120,
+    120
+   ],
+   "rowH": [
+    40,
+    40,
+    40
+   ],
+   "rule": "#0000FF"
+  },
+  "clip.htmlGrid": [
+   [
+    "파랑 점선",
+    "변마다",
+    "선 없음"
+   ],
+   [
+    "#abc",
+    "hidden",
+    "8자리 색"
+   ],
+   [
+    "나눈 선언",
+    "반 인치",
+    "1cm"
+   ]
+  ],
+  "page.parseHtmlGrid": {
+   "grid": [
+    [
+     "파랑 점선",
+     "변마다",
+     "선 없음"
+    ],
+    [
+     "#abc",
+     "hidden",
+     "8자리 색"
+    ],
+    [
+     "나눈 선언",
+     "반 인치",
+     "1cm"
+    ]
+   ],
+   "spans": []
+  },
+  "rich.fromHtml": {
+   "blocks": [
+    {
+     "id": "t22",
+     "type": "table",
+     "cols": [
+      33,
+      33,
+      33
+     ],
+     "rows": [
+      {
+       "id": "r1",
+       "cells": [
+        {
+         "id": "c5",
+         "blocks": [
+          {
+           "id": "p4",
+           "type": "p",
+           "runs": [
+            {
+             "t": "파랑 점선"
+            }
+           ]
+          }
+         ],
+         "fill": "#FF0000"
+        },
+        {
+         "id": "c7",
+         "blocks": [
+          {
+           "id": "p6",
+           "type": "p",
+           "runs": [
+            {
+             "t": "변마다"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "c9",
+         "blocks": [
+          {
+           "id": "p8",
+           "type": "p",
+           "runs": [
+            {
+             "t": "선 없음"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": "r2",
+       "cells": [
+        {
+         "id": "c11",
+         "blocks": [
+          {
+           "id": "p10",
+           "type": "p",
+           "runs": [
+            {
+             "t": "#abc",
+             "c": "#008080"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "c13",
+         "blocks": [
+          {
+           "id": "p12",
+           "type": "p",
+           "runs": [
+            {
+             "t": "hidden"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "c15",
+         "blocks": [
+          {
+           "id": "p14",
+           "type": "p",
+           "runs": [
+            {
+             "t": "8자리 색"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": "r3",
+       "cells": [
+        {
+         "id": "c17",
+         "blocks": [
+          {
+           "id": "p16",
+           "type": "p",
+           "runs": [
+            {
+             "t": "나눈 선언"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "c19",
+         "blocks": [
+          {
+           "id": "p18",
+           "type": "p",
+           "runs": [
+            {
+             "t": "반 인치"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "c21",
+         "blocks": [
+          {
+           "id": "p20",
+           "type": "p",
+           "runs": [
+            {
+             "t": "1cm"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "rich": true,
+   "own": false
+  },
+  "sheet.parseHtmlTable": {
+   "grid": [
+    [
+     {
+      "text": "파랑 점선",
+      "style": {
+       "bd": "#0000FF"
+      },
+      "span": null
+     },
+     {
+      "text": "변마다",
+      "style": {
+       "bd": {
+        "t": "#00FF00",
+        "r": "#000000",
+        "l": "#000000"
+       }
+      },
+      "span": null
+     },
+     {
+      "text": "선 없음",
+      "style": {},
+      "span": null
+     }
+    ],
+    [
+     {
+      "text": "#abc",
+      "style": {
+       "color": "#008080",
+       "bd": "#AABBCC"
+      },
+      "span": null
+     },
+     {
+      "text": "hidden",
+      "style": {},
+      "span": null
+     },
+     {
+      "text": "8자리 색",
+      "style": {
+       "bd": "#ECE8E8"
+      },
+      "span": null
+     }
+    ],
+    [
+     {
+      "text": "나눈 선언",
+      "style": {},
+      "span": null
+     },
+     {
+      "text": "반 인치",
+      "style": {
+       "bd": "#000000"
+      },
+      "span": null
+     },
+     {
+      "text": "1cm",
+      "style": {
+       "bd": "#000000"
+      },
+      "span": null
+     }
+    ]
+   ],
+   "excel": false
+  }
+ },
+ "web_class.html": {
+  "clip.htmlTable": {
+   "rows": [
+    [
+     {
+      "t": "항목",
+      "bg": "#004080",
+      "c": "#FFFFFF",
+      "b": true,
+      "al": "center",
+      "size": 9
+     },
+     {
+      "t": "값",
+      "bg": "#004080",
+      "c": "#FFFFFF",
+      "b": true,
+      "al": "center",
+      "size": 9
+     }
+    ],
+    [
+     {
+      "t": "메모 칸",
+      "c": "#333333",
+      "i": true,
+      "va": "top",
+      "size": 9
+     },
+     {
+      "t": "3.14",
+      "c": "#333333",
+      "size": 9
+     }
+    ],
+    [
+     {
+      "t": "소문자 클래스",
+      "c": "#333333",
+      "i": true,
+      "va": "top",
+      "size": 9
+     },
+     {
+      "t": "2.71",
+      "c": "#333333",
+      "size": 9
+     }
+    ]
+   ],
+   "colW": [
+    240,
+    240
+   ],
+   "rowH": [
+    28,
+    28,
+    28
+   ],
+   "rule": "#CCCCCC"
+  },
+  "clip.htmlTable.face": {
+   "rows": [
+    [
+     {
+      "t": "항목",
+      "bg": "#004080",
+      "c": "#FFFFFF",
+      "b": true,
+      "al": "center",
+      "size": 9
+     },
+     {
+      "t": "값",
+      "bg": "#004080",
+      "c": "#FFFFFF",
+      "b": true,
+      "al": "center",
+      "size": 9
+     }
+    ],
+    [
+     {
+      "t": "메모 칸",
+      "c": "#333333",
+      "i": true,
+      "va": "top",
+      "size": 9
+     },
+     {
+      "t": "3.14",
+      "c": "#333333",
+      "size": 9
+     }
+    ],
+    [
+     {
+      "t": "소문자 클래스",
+      "c": "#333333",
+      "i": true,
+      "va": "top",
+      "size": 9
+     },
+     {
+      "t": "2.71",
+      "c": "#333333",
+      "size": 9
+     }
+    ]
+   ],
+   "colW": [
+    240,
+    240
+   ],
+   "rowH": [
+    28,
+    28,
+    28
+   ],
+   "rule": "#CCCCCC"
+  },
+  "clip.htmlGrid": [
+   [
+    "항목",
+    "값"
+   ],
+   [
+    "메모 칸",
+    "3.14"
+   ],
+   [
+    "소문자 클래스",
+    "2.71"
+   ]
+  ],
+  "page.parseHtmlGrid": {
+   "grid": [
+    [
+     "항목",
+     "값"
+    ],
+    [
+     "메모 칸",
+     "3.14"
+    ],
+    [
+     "소문자 클래스",
+     "2.71"
+    ]
+   ],
+   "spans": []
+  },
+  "rich.fromHtml": {
+   "blocks": [
+    {
+     "id": "t16",
+     "type": "table",
+     "cols": [
+      50,
+      50
+     ],
+     "rows": [
+      {
+       "id": "r1",
+       "cells": [
+        {
+         "id": "c5",
+         "blocks": [
+          {
+           "id": "p4",
+           "type": "p",
+           "align": "center",
+           "runs": [
+            {
+             "t": "항목",
+             "b": true,
+             "c": "#FFFFFF"
+            }
+           ]
+          }
+         ],
+         "fill": "#004080"
+        },
+        {
+         "id": "c7",
+         "blocks": [
+          {
+           "id": "p6",
+           "type": "p",
+           "align": "center",
+           "runs": [
+            {
+             "t": "값",
+             "b": true,
+             "c": "#FFFFFF"
+            }
+           ]
+          }
+         ],
+         "fill": "#004080"
+        }
+       ]
+      },
+      {
+       "id": "r2",
+       "cells": [
+        {
+         "id": "c9",
+         "blocks": [
+          {
+           "id": "p8",
+           "type": "p",
+           "runs": [
+            {
+             "t": "메모 칸",
+             "i": true,
+             "c": "#333333"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "c11",
+         "blocks": [
+          {
+           "id": "p10",
+           "type": "p",
+           "align": "right",
+           "runs": [
+            {
+             "t": "3.14",
+             "c": "#333333",
+             "font": "Consolas"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": "r3",
+       "cells": [
+        {
+         "id": "c13",
+         "blocks": [
+          {
+           "id": "p12",
+           "type": "p",
+           "runs": [
+            {
+             "t": "소문자 클래스",
+             "i": true,
+             "c": "#333333"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "c15",
+         "blocks": [
+          {
+           "id": "p14",
+           "type": "p",
+           "align": "right",
+           "runs": [
+            {
+             "t": "2.71",
+             "c": "#333333",
+             "font": "Consolas"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "rich": true,
+   "own": false
+  },
+  "sheet.parseHtmlTable": {
+   "grid": [
+    [
+     {
+      "text": "항목",
+      "style": {},
+      "span": null
+     },
+     {
+      "text": "값",
+      "style": {
+       "b": true,
+       "color": "#FFFFFF",
+       "fill": "#004080",
+       "align": "center"
+      },
+      "span": null
+     }
+    ],
+    [
+     {
+      "text": "메모 칸",
+      "style": {
+       "i": true,
+       "valign": "top",
+       "bd": "#CCCCCC"
+      },
+      "span": null
+     },
+     {
+      "text": "3.14",
+      "style": {
+       "align": "right"
+      },
+      "span": null
+     }
+    ],
+    [
+     {
+      "text": "소문자 클래스",
+      "style": {
+       "i": true,
+       "valign": "top",
+       "bd": "#CCCCCC"
+      },
+      "span": null
+     },
+     {
+      "text": "2.71",
+      "style": {},
+      "span": null
+     }
+    ]
+   ],
+   "excel": false
+  }
+ },
+ "web_images.html": {
+  "clip.htmlTable": {
+   "rows": [
+    [
+     {
+      "t": "그림 옆 글"
+     },
+     {
+      "t": ""
+     }
+    ],
+    [
+     {
+      "t": "너비 120"
+     },
+     {
+      "t": "너비 80"
+     }
+    ]
+   ],
+   "colW": [
+    120,
+    80
+   ],
+   "rowH": [
+    28,
+    28
+   ],
+   "rule": null
+  },
+  "clip.htmlTable.face": {
+   "rows": [
+    [
+     {
+      "t": "그림 옆 글"
+     },
+     {
+      "t": ""
+     }
+    ],
+    [
+     {
+      "t": "너비 120"
+     },
+     {
+      "t": "너비 80"
+     }
+    ]
+   ],
+   "colW": [
+    120,
+    80
+   ],
+   "rowH": [
+    28,
+    28
+   ],
+   "rule": null
+  },
+  "clip.htmlGrid": [
+   [
+    "그림 옆 글",
+    ""
+   ],
+   [
+    "너비 120",
+    "너비 80"
+   ]
+  ],
+  "page.parseHtmlGrid": {
+   "grid": [
+    [
+     "그림 옆 글",
+     ""
+    ],
+    [
+     "너비 120",
+     "너비 80"
+    ]
+   ],
+   "spans": []
+  },
+  "rich.fromHtml": {
+   "blocks": [
+    {
+     "id": "t11",
+     "type": "table",
+     "cols": [
+      60,
+      40
+     ],
+     "rows": [
+      {
+       "id": "r1",
+       "cells": [
+        {
+         "id": "c4",
+         "blocks": [
+          {
+           "id": "p3",
+           "type": "p",
+           "runs": [
+            {
+             "t": "￼",
+             "img": {
+              "src": "https://example.com/a.png",
+              "w": 10.6,
+              "h": 7.9,
+              "alt": "그림 A"
+             }
+            },
+            {
+             "t": " 그림 옆 글"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "c6",
+         "blocks": [
+          {
+           "id": "p5",
+           "type": "p",
+           "runs": [
+            {
+             "t": "￼",
+             "img": {
+              "src": "file:///C:/Users/x/AppData/Local/Temp/msohtmlclip1/01/clip_image002.png",
+              "w": 20,
+              "h": 10
+             }
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": "r2",
+       "cells": [
+        {
+         "id": "c8",
+         "blocks": [
+          {
+           "id": "p7",
+           "type": "p",
+           "runs": [
+            {
+             "t": "너비 120"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "c10",
+         "blocks": [
+          {
+           "id": "p9",
+           "type": "p",
+           "runs": [
+            {
+             "t": "너비 80"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "rich": true,
+   "own": false
+  },
+  "sheet.parseHtmlTable": {
+   "grid": [
+    [
+     {
+      "text": "그림 옆 글",
+      "style": {},
+      "span": null
+     },
+     {
+      "text": "",
+      "style": {},
+      "span": null
+     }
+    ],
+    [
+     {
+      "text": "너비 120",
+      "style": {},
+      "span": null
+     },
+     {
+      "text": "너비 80",
+      "style": {},
+      "span": null
+     }
+    ]
+   ],
+   "excel": false
+  }
+ },
+ "web_nested.html": {
+  "clip.htmlTable": {
+   "rows": [
+    [
+     {
+      "t": "바깥 1"
+     },
+     {
+      "t": "안쪽 표 앞 글 안 A안 B안 합침 안쪽 표 뒤 글"
+     }
+    ],
+    [
+     {
+      "t": "바깥 합침",
+      "bg": "#EEEEFF",
+      "cs": 2
+     },
+     null
+    ]
+   ],
+   "colW": [
+    120,
+    120
+   ],
+   "rowH": [
+    28,
+    28
+   ],
+   "rule": null
+  },
+  "clip.htmlTable.face": {
+   "rows": [
+    [
+     {
+      "t": "바깥 1"
+     },
+     {
+      "t": "안쪽 표 앞 글 안 A안 B안 합침 안쪽 표 뒤 글"
+     }
+    ],
+    [
+     {
+      "t": "바깥 합침",
+      "bg": "#EEEEFF",
+      "cs": 2
+     },
+     null
+    ]
+   ],
+   "colW": [
+    120,
+    120
+   ],
+   "rowH": [
+    28,
+    28
+   ],
+   "rule": null
+  },
+  "clip.htmlGrid": [
+   [
+    "바깥 1",
+    "안쪽 표 앞 글 안 A안 B안 합침 안쪽 표 뒤 글"
+   ],
+   [
+    "바깥 합침",
+    ""
+   ]
+  ],
+  "page.parseHtmlGrid": {
+   "grid": [
+    [
+     "바깥 1",
+     "안쪽 표 앞 글\n안 A안 B\n안 합침\n안쪽 표 뒤 글"
+    ],
+    [
+     "바깥 합침",
+     ""
+    ]
+   ],
+   "spans": [
+    {
+     "r": 1,
+     "c": 0,
+     "cs": 2,
+     "rs": 1
+    }
+   ]
+  },
+  "rich.fromHtml": {
+   "blocks": [
+    {
+     "id": "t13",
+     "type": "table",
+     "cols": [
+      50,
+      50
+     ],
+     "rows": [
+      {
+       "id": "r1",
+       "cells": [
+        {
+         "id": "c4",
+         "blocks": [
+          {
+           "id": "p3",
+           "type": "p",
+           "runs": [
+            {
+             "t": "바깥 1"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "c10",
+         "blocks": [
+          {
+           "id": "p5",
+           "type": "p",
+           "runs": [
+            {
+             "t": "안쪽 표 앞 글"
+            }
+           ]
+          },
+          {
+           "id": "p6",
+           "type": "p",
+           "runs": [
+            {
+             "t": "안 A"
+            }
+           ]
+          },
+          {
+           "id": "p7",
+           "type": "p",
+           "runs": [
+            {
+             "t": "안 B"
+            }
+           ]
+          },
+          {
+           "id": "p8",
+           "type": "p",
+           "runs": [
+            {
+             "t": "안 합침"
+            }
+           ]
+          },
+          {
+           "id": "p9",
+           "type": "p",
+           "runs": [
+            {
+             "t": "안쪽 표 뒤 글"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": "r2",
+       "cells": [
+        {
+         "id": "c12",
+         "blocks": [
+          {
+           "id": "p11",
+           "type": "p",
+           "runs": [
+            {
+             "t": "바깥 합침"
+            }
+           ]
+          }
+         ],
+         "colspan": 2,
+         "fill": "#EEEEFF"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "b14",
+     "type": "p",
+     "runs": [
+      {
+       "t": "표 뒤 문단"
+      }
+     ]
+    }
+   ],
+   "rich": true,
+   "own": false
+  },
+  "sheet.parseHtmlTable": {
+   "grid": [
+    [
+     {
+      "text": "바깥 1",
+      "style": {},
+      "span": null
+     },
+     {
+      "text": "안쪽 표 앞 글 안 A안 B안 합침 안쪽 표 뒤 글",
+      "style": {},
+      "span": null
+     }
+    ],
+    [
+     {
+      "text": "바깥 합침",
+      "style": {
+       "fill": "#EEEEFF"
+      },
+      "span": [
+       1,
+       2
+      ]
+     },
+     {
+      "text": "",
+      "style": {}
+     }
+    ]
+   ],
+   "excel": false
+  }
+ },
+ "web_spans_edge.html": {
+  "clip.htmlTable": {
+   "rows": [
+    [
+     {
+      "t": "끝을 넘는 세로 병합",
+      "rs": 5
+     },
+     {
+      "t": "a"
+     },
+     {
+      "t": "colspan 0"
+     },
+     {
+      "t": ""
+     }
+    ],
+    [
+     null,
+     {
+      "t": ""
+     },
+     {
+      "t": ""
+     },
+     {
+      "t": ""
+     }
+    ],
+    [
+     null,
+     {
+      "t": "rowspan 0"
+     },
+     {
+      "t": "b"
+     },
+     {
+      "t": ""
+     }
+    ],
+    [
+     null,
+     {
+      "t": "3px"
+     },
+     {
+      "t": ""
+     },
+     {
+      "t": ""
+     }
+    ],
+    [
+     null,
+     {
+      "t": ""
+     },
+     {
+      "t": ""
+     },
+     {
+      "t": "c d"
+     }
+    ]
+   ],
+   "colW": [
+    120,
+    120,
+    120,
+    120
+   ],
+   "rowH": [
+    28,
+    28,
+    28,
+    28,
+    28
+   ],
+   "rule": null
+  },
+  "clip.htmlTable.face": {
+   "rows": [
+    [
+     {
+      "t": "끝을 넘는 세로 병합",
+      "rs": 5
+     },
+     {
+      "t": "a"
+     },
+     {
+      "t": "colspan 0"
+     },
+     {
+      "t": ""
+     }
+    ],
+    [
+     null,
+     {
+      "t": ""
+     },
+     {
+      "t": ""
+     },
+     {
+      "t": ""
+     }
+    ],
+    [
+     null,
+     {
+      "t": "rowspan 0"
+     },
+     {
+      "t": "b"
+     },
+     {
+      "t": ""
+     }
+    ],
+    [
+     null,
+     {
+      "t": "3px"
+     },
+     {
+      "t": ""
+     },
+     {
+      "t": ""
+     }
+    ],
+    [
+     null,
+     {
+      "t": ""
+     },
+     {
+      "t": ""
+     },
+     {
+      "t": "c d"
+     }
+    ]
+   ],
+   "colW": [
+    120,
+    120,
+    120,
+    120
+   ],
+   "rowH": [
+    28,
+    28,
+    28,
+    28,
+    28
+   ],
+   "rule": null
+  },
+  "clip.htmlGrid": [
+   [
+    "끝을 넘는 세로 병합",
+    "a",
+    "colspan 0",
+    ""
+   ],
+   [
+    "",
+    "",
+    "",
+    ""
+   ],
+   [
+    "",
+    "rowspan 0",
+    "b",
+    ""
+   ],
+   [
+    "",
+    "3px",
+    "",
+    ""
+   ],
+   [
+    "",
+    "",
+    "",
+    "c d"
+   ]
+  ],
+  "page.parseHtmlGrid": {
+   "grid": [
+    [
+     "끝을 넘는 세로 병합",
+     "a",
+     "colspan 0",
+     ""
+    ],
+    [
+     "",
+     "",
+     "",
+     ""
+    ],
+    [
+     "",
+     "rowspan 0",
+     "b",
+     ""
+    ],
+    [
+     "",
+     "3px",
+     "",
+     ""
+    ],
+    [
+     "",
+     "",
+     "",
+     "c d"
+    ]
+   ],
+   "spans": [
+    {
+     "r": 0,
+     "c": 0,
+     "cs": 1,
+     "rs": 5
+    },
+    {
+     "r": 3,
+     "c": 1,
+     "cs": 3,
+     "rs": 1
+    }
+   ]
+  },
+  "rich.fromHtml": {
+   "blocks": [
+    {
+     "id": "t24",
+     "type": "table",
+     "cols": [
+      25,
+      25,
+      25,
+      25
+     ],
+     "rows": [
+      {
+       "id": "r1",
+       "cells": [
+        {
+         "id": "c7",
+         "blocks": [
+          {
+           "id": "p6",
+           "type": "p",
+           "runs": [
+            {
+             "t": "끝을 넘는 세로 병합"
+            }
+           ]
+          }
+         ],
+         "rowspan": 5
+        },
+        {
+         "id": "c9",
+         "blocks": [
+          {
+           "id": "p8",
+           "type": "p",
+           "runs": [
+            {
+             "t": "a"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "c11",
+         "blocks": [
+          {
+           "id": "p10",
+           "type": "p",
+           "runs": [
+            {
+             "t": "colspan 0"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": "r2",
+       "cells": []
+      },
+      {
+       "id": "r3",
+       "cells": [
+        {
+         "id": "c13",
+         "blocks": [
+          {
+           "id": "p12",
+           "type": "p",
+           "runs": [
+            {
+             "t": "rowspan 0"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "c15",
+         "blocks": [
+          {
+           "id": "p14",
+           "type": "p",
+           "runs": [
+            {
+             "t": "b"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": "r4",
+       "cells": [
+        {
+         "id": "c17",
+         "blocks": [
+          {
+           "id": "p16",
+           "type": "p",
+           "runs": [
+            {
+             "t": "3px"
+            }
+           ]
+          }
+         ],
+         "colspan": 3
+        }
+       ]
+      },
+      {
+       "id": "r5",
+       "cells": [
+        {
+         "id": "c18",
+         "blocks": [
+          {
+           "id": "p19",
+           "type": "p",
+           "runs": []
+          }
+         ]
+        },
+        {
+         "id": "c20",
+         "blocks": [
+          {
+           "id": "p21",
+           "type": "p",
+           "runs": []
+          }
+         ]
+        },
+        {
+         "id": "c23",
+         "blocks": [
+          {
+           "id": "p22",
+           "type": "p",
+           "runs": [
+            {
+             "t": "c  d"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "border": "none"
+    }
+   ],
+   "rich": true,
+   "own": false
+  },
+  "sheet.parseHtmlTable": {
+   "grid": [
+    [
+     {
+      "text": "끝을 넘는 세로 병합",
+      "style": {},
+      "span": [
+       5,
+       1
+      ]
+     },
+     {
+      "text": "a",
+      "style": {},
+      "span": null
+     },
+     {
+      "text": "colspan 0",
+      "style": {},
+      "span": null
+     },
+     {
+      "text": "",
+      "style": {}
+     }
+    ],
+    [
+     {
+      "text": "",
+      "style": {}
+     },
+     {
+      "text": "",
+      "style": {}
+     },
+     {
+      "text": "",
+      "style": {}
+     },
+     {
+      "text": "",
+      "style": {}
+     }
+    ],
+    [
+     {
+      "text": "",
+      "style": {}
+     },
+     {
+      "text": "rowspan 0",
+      "style": {},
+      "span": null
+     },
+     {
+      "text": "b",
+      "style": {},
+      "span": null
+     },
+     {
+      "text": "",
+      "style": {}
+     }
+    ],
+    [
+     {
+      "text": "",
+      "style": {}
+     },
+     {
+      "text": "3px",
+      "style": {},
+      "span": [
+       1,
+       3
+      ]
+     },
+     {
+      "text": "",
+      "style": {}
+     },
+     {
+      "text": "",
+      "style": {}
+     }
+    ],
+    [
+     {
+      "text": "",
+      "style": {}
+     },
+     {
+      "text": "",
+      "style": {},
+      "span": null
+     },
+     {
+      "text": "",
+      "style": {},
+      "span": null
+     },
+     {
+      "text": "c  d",
+      "style": {},
+      "span": null
+     }
+    ]
+   ],
+   "excel": false
+  }
+ },
+ "web_text_lists.html": {
+  "clip.htmlTable": {
+   "rows": [
+    [
+     {
+      "t": "첫 줄\n둘째 줄\n셋째 줄"
+     },
+     {
+      "t": "항목 하나\n안 항목",
+      "b": true
+     },
+     {
+      "t": "블록 하나블록 둘꼬리 글"
+     }
+    ],
+    [
+     {
+      "t": "원문의 줄바꿈과 여러 칸"
+     },
+     {
+      "t": "문단"
+     },
+     {
+      "t": "굵은 보통",
+      "b": true
+     }
+    ],
+    [
+     {
+      "t": "\n빈 문단 뒤"
+     },
+     {
+      "t": "<꺾쇠> \"따옴표\" ★ →"
+     },
+     {
+      "t": "font 태그",
+      "c": "#FF6600"
+     }
+    ]
+   ],
+   "colW": [
+    120,
+    120,
+    120
+   ],
+   "rowH": [
+    28,
+    28,
+    28
+   ],
+   "rule": null
+  },
+  "clip.htmlTable.face": {
+   "rows": [
+    [
+     {
+      "t": "첫 줄\n둘째 줄\n셋째 줄"
+     },
+     {
+      "t": "항목 하나\n안 항목",
+      "b": true
+     },
+     {
+      "t": "블록 하나블록 둘꼬리 글"
+     }
+    ],
+    [
+     {
+      "t": "원문의 줄바꿈과 여러 칸"
+     },
+     {
+      "t": "문단"
+     },
+     {
+      "t": "굵은 보통",
+      "b": true
+     }
+    ],
+    [
+     {
+      "t": "\n빈 문단 뒤"
+     },
+     {
+      "t": "<꺾쇠> \"따옴표\" ★ →"
+     },
+     {
+      "t": "font 태그",
+      "c": "#FF6600"
+     }
+    ]
+   ],
+   "colW": [
+    120,
+    120,
+    120
+   ],
+   "rowH": [
+    28,
+    28,
+    28
+   ],
+   "rule": null
+  },
+  "clip.htmlGrid": [
+   [
+    "첫 줄\n둘째 줄\n셋째 줄",
+    "항목 하나항목 둘안 항목",
+    "블록 하나블록 둘꼬리 글"
+   ],
+   [
+    "원문의 줄바꿈과 여러 칸",
+    "제목 칸문단",
+    "굵은 보통"
+   ],
+   [
+    "빈 문단 뒤",
+    "<꺾쇠> \"따옴표\" ★ →",
+    "font 태그"
+   ]
+  ],
+  "page.parseHtmlGrid": {
+   "grid": [
+    [
+     "첫 줄\n둘째 줄\n셋째 줄",
+     "항목 하나\n항목 둘\n안 항목",
+     "블록 하나\n블록 둘\n꼬리 글"
+    ],
+    [
+     "원문의 줄바꿈과 여러 칸",
+     "제목 칸\n문단",
+     "굵은 보통"
+    ],
+    [
+     "빈 문단 뒤",
+     "<꺾쇠> \"따옴표\" ★ →",
+     "font 태그"
+    ]
+   ],
+   "spans": []
+  },
+  "rich.fromHtml": {
+   "blocks": [
+    {
+     "id": "t28",
+     "type": "table",
+     "cols": [
+      33,
+      33,
+      33
+     ],
+     "rows": [
+      {
+       "id": "r1",
+       "cells": [
+        {
+         "id": "c5",
+         "blocks": [
+          {
+           "id": "p4",
+           "type": "p",
+           "runs": [
+            {
+             "t": "첫 줄\n둘째 줄\n셋째 줄"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "c9",
+         "blocks": [
+          {
+           "id": "p6",
+           "type": "p",
+           "list": {
+            "kind": "bullet",
+            "level": 0
+           },
+           "runs": [
+            {
+             "t": "항목 하나"
+            }
+           ]
+          },
+          {
+           "id": "p7",
+           "type": "p",
+           "list": {
+            "kind": "bullet",
+            "level": 0
+           },
+           "runs": [
+            {
+             "t": "항목 "
+            },
+            {
+             "t": "둘",
+             "b": true
+            }
+           ]
+          },
+          {
+           "id": "p8",
+           "type": "p",
+           "list": {
+            "kind": "bullet",
+            "level": 1
+           },
+           "runs": [
+            {
+             "t": "안 항목"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "c13",
+         "blocks": [
+          {
+           "id": "p10",
+           "type": "p",
+           "runs": [
+            {
+             "t": "블록 하나"
+            }
+           ]
+          },
+          {
+           "id": "p11",
+           "type": "p",
+           "runs": [
+            {
+             "t": "블록 둘"
+            }
+           ]
+          },
+          {
+           "id": "p12",
+           "type": "p",
+           "runs": [
+            {
+             "t": "꼬리 글"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": "r2",
+       "cells": [
+        {
+         "id": "c15",
+         "blocks": [
+          {
+           "id": "p14",
+           "type": "p",
+           "runs": [
+            {
+             "t": "원문의 줄바꿈과 여러 칸"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "c18",
+         "blocks": [
+          {
+           "id": "p16",
+           "type": "p",
+           "style": "h3",
+           "runs": [
+            {
+             "t": "제목 칸"
+            }
+           ]
+          },
+          {
+           "id": "p17",
+           "type": "p",
+           "runs": [
+            {
+             "t": "문단"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "c20",
+         "blocks": [
+          {
+           "id": "p19",
+           "type": "p",
+           "runs": [
+            {
+             "t": "굵은",
+             "b": true
+            },
+            {
+             "t": " 보통"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": "r3",
+       "cells": [
+        {
+         "id": "c23",
+         "blocks": [
+          {
+           "id": "p22",
+           "type": "p",
+           "runs": [
+            {
+             "t": "빈 문단 뒤"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "c25",
+         "blocks": [
+          {
+           "id": "p24",
+           "type": "p",
+           "runs": [
+            {
+             "t": "<꺾쇠> \"따옴표\" ★ →"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "c27",
+         "blocks": [
+          {
+           "id": "p26",
+           "type": "p",
+           "runs": [
+            {
+             "t": "font 태그",
+             "c": "#FF6600",
+             "font": "Gulim"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "border": "none"
+    }
+   ],
+   "rich": true,
+   "own": false
+  },
+  "sheet.parseHtmlTable": {
+   "grid": [
+    [
+     {
+      "text": "첫 줄\n둘째 줄\n셋째 줄",
+      "style": {},
+      "span": null
+     },
+     {
+      "text": "항목 하나\n항목 둘\n안 항목",
+      "style": {},
+      "span": null
+     },
+     {
+      "text": "블록 하나\n블록 둘\n꼬리 글",
+      "style": {},
+      "span": null
+     }
+    ],
+    [
+     {
+      "text": "원문의 줄바꿈과 여러 칸",
+      "style": {},
+      "span": null
+     },
+     {
+      "text": "제목 칸\n문단",
+      "style": {},
+      "span": null
+     },
+     {
+      "text": "굵은 보통",
+      "style": {},
+      "span": null
+     }
+    ],
+    [
+     {
+      "text": "빈 문단 뒤",
+      "style": {},
+      "span": null
+     },
+     {
+      "text": "<꺾쇠> \"따옴표\" ★ →",
+      "style": {},
+      "span": null
+     },
+     {
+      "text": "font 태그",
+      "style": {},
+      "span": null
+     }
+    ]
+   ],
+   "excel": false
+  }
+ },
+ "web_thead.html": {
+  "clip.htmlTable": {
+   "rows": [
+    [
+     {
+      "t": "이름",
+      "bg": "#EEEEEE",
+      "al": "left"
+     },
+     {
+      "t": "나이"
+     },
+     {
+      "t": "도시"
+     }
+    ],
+    [
+     {
+      "t": "홍길동"
+     },
+     {
+      "t": "30",
+      "al": "right"
+     },
+     {
+      "t": "서울"
+     }
+    ],
+    [
+     {
+      "t": "김&이",
+      "c": "#CC0000"
+     },
+     {
+      "t": "41",
+      "b": true,
+      "al": "right"
+     },
+     {
+      "t": "부산",
+      "i": true
+     }
+    ],
+    [
+     {
+      "t": "합계",
+      "cs": 2
+     },
+     null,
+     {
+      "t": "2"
+     }
+    ]
+   ],
+   "colW": [
+    120,
+    120,
+    120
+   ],
+   "rowH": [
+    28,
+    28,
+    28,
+    28
+   ],
+   "rule": null
+  },
+  "clip.htmlTable.face": {
+   "rows": [
+    [
+     {
+      "t": "이름",
+      "bg": "#EEEEEE",
+      "al": "left"
+     },
+     {
+      "t": "나이"
+     },
+     {
+      "t": "도시"
+     }
+    ],
+    [
+     {
+      "t": "홍길동"
+     },
+     {
+      "t": "30",
+      "al": "right"
+     },
+     {
+      "t": "서울"
+     }
+    ],
+    [
+     {
+      "t": "김&이",
+      "c": "#CC0000"
+     },
+     {
+      "t": "41",
+      "b": true,
+      "al": "right"
+     },
+     {
+      "t": "부산",
+      "i": true
+     }
+    ],
+    [
+     {
+      "t": "합계",
+      "cs": 2
+     },
+     null,
+     {
+      "t": "2"
+     }
+    ]
+   ],
+   "colW": [
+    120,
+    120,
+    120
+   ],
+   "rowH": [
+    28,
+    28,
+    28,
+    28
+   ],
+   "rule": null
+  },
+  "clip.htmlGrid": [
+   [
+    "이름",
+    "나이",
+    "도시"
+   ],
+   [
+    "홍길동",
+    "30",
+    "서울"
+   ],
+   [
+    "김&이",
+    "41",
+    "부산"
+   ],
+   [
+    "합계",
+    "",
+    "2"
+   ]
+  ],
+  "page.parseHtmlGrid": {
+   "grid": [
+    [
+     "이름",
+     "나이",
+     "도시"
+    ],
+    [
+     "홍길동",
+     "30",
+     "서울"
+    ],
+    [
+     "김&이",
+     "41",
+     "부산"
+    ],
+    [
+     "합계",
+     "",
+     "2"
+    ]
+   ],
+   "spans": [
+    {
+     "r": 3,
+     "c": 0,
+     "cs": 2,
+     "rs": 1
+    }
+   ]
+  },
+  "rich.fromHtml": {
+   "blocks": [
+    {
+     "id": "t27",
+     "type": "table",
+     "cols": [
+      33,
+      33,
+      33
+     ],
+     "rows": [
+      {
+       "id": "r1",
+       "head": true,
+       "cells": [
+        {
+         "id": "c6",
+         "blocks": [
+          {
+           "id": "p5",
+           "type": "p",
+           "runs": [
+            {
+             "t": "이름",
+             "b": true
+            }
+           ]
+          }
+         ],
+         "fill": "#EEEEEE"
+        },
+        {
+         "id": "c8",
+         "blocks": [
+          {
+           "id": "p7",
+           "type": "p",
+           "runs": [
+            {
+             "t": "나이",
+             "b": true
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "c10",
+         "blocks": [
+          {
+           "id": "p9",
+           "type": "p",
+           "runs": [
+            {
+             "t": "도시",
+             "b": true
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": "r2",
+       "cells": [
+        {
+         "id": "c12",
+         "blocks": [
+          {
+           "id": "p11",
+           "type": "p",
+           "runs": [
+            {
+             "t": "홍길동"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "c14",
+         "blocks": [
+          {
+           "id": "p13",
+           "type": "p",
+           "align": "right",
+           "runs": [
+            {
+             "t": "30"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "c16",
+         "blocks": [
+          {
+           "id": "p15",
+           "type": "p",
+           "runs": [
+            {
+             "t": "서울"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": "r3",
+       "cells": [
+        {
+         "id": "c18",
+         "blocks": [
+          {
+           "id": "p17",
+           "type": "p",
+           "runs": [
+            {
+             "t": "김&이",
+             "c": "#CC0000"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "c20",
+         "blocks": [
+          {
+           "id": "p19",
+           "type": "p",
+           "align": "right",
+           "runs": [
+            {
+             "t": "41",
+             "b": true
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "c22",
+         "blocks": [
+          {
+           "id": "p21",
+           "type": "p",
+           "runs": [
+            {
+             "t": "부산",
+             "i": true
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": "r4",
+       "cells": [
+        {
+         "id": "c24",
+         "blocks": [
+          {
+           "id": "p23",
+           "type": "p",
+           "runs": [
+            {
+             "t": "합계"
+            }
+           ]
+          }
+         ],
+         "colspan": 2
+        },
+        {
+         "id": "c26",
+         "blocks": [
+          {
+           "id": "p25",
+           "type": "p",
+           "runs": [
+            {
+             "t": "2"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "rich": true,
+   "own": false
+  },
+  "sheet.parseHtmlTable": {
+   "grid": [
+    [
+     {
+      "text": "이름",
+      "style": {
+       "fill": "#EEEEEE",
+       "align": "left"
+      },
+      "span": null
+     },
+     {
+      "text": "나이",
+      "style": {},
+      "span": null
+     },
+     {
+      "text": "도시",
+      "style": {},
+      "span": null
+     }
+    ],
+    [
+     {
+      "text": "홍길동",
+      "style": {},
+      "span": null
+     },
+     {
+      "text": "30",
+      "style": {
+       "align": "right"
+      },
+      "span": null
+     },
+     {
+      "text": "서울",
+      "style": {},
+      "span": null
+     }
+    ],
+    [
+     {
+      "text": "김&이",
+      "style": {
+       "color": "#CC0000"
+      },
+      "span": null
+     },
+     {
+      "text": "41",
+      "style": {
+       "b": true,
+       "align": "right"
+      },
+      "span": null
+     },
+     {
+      "text": "부산",
+      "style": {},
+      "span": null
+     }
+    ],
+    [
+     {
+      "text": "합계",
+      "style": {},
+      "span": [
+       1,
+       2
+      ]
+     },
+     {
+      "text": "",
+      "style": {}
+     },
+     {
+      "text": "2",
+      "style": {},
+      "span": null
+     }
+    ]
+   ],
+   "excel": false
+  }
+ },
+ "word_basic.html": {
+  "clip.htmlTable": {
+   "rows": [
+    [
+     {
+      "t": "머리 가",
+      "bg": "#D9D9D9",
+      "b": true,
+      "al": "center",
+      "va": "top",
+      "size": 11
+     },
+     {
+      "t": "가로 병합",
+      "c": "#2F5496",
+      "va": "top",
+      "cs": 2,
+      "bd": {
+       "l": {
+        "w": 0
+       }
+      }
+     },
+     null
+    ],
+    [
+     {
+      "t": "첫 문단\n둘째 문단",
+      "i": true,
+      "va": "top",
+      "rs": 2,
+      "bd": {
+       "t": {
+        "w": 0
+       }
+      }
+     },
+     {
+      "t": "1,000",
+      "va": "top",
+      "bd": {
+       "t": {
+        "w": 0
+       },
+       "l": {
+        "w": 0
+       }
+      }
+     },
+     {
+      "t": "",
+      "va": "top",
+      "bd": {
+       "t": {
+        "w": 0
+       },
+       "l": {
+        "w": 0
+       }
+      }
+     }
+    ],
+    [
+     null,
+     {
+      "t": "밑줄 과 굵게",
+      "b": true,
+      "al": "right",
+      "va": "bottom",
+      "bd": {
+       "t": {
+        "w": 0
+       },
+       "l": {
+        "w": 0
+       }
+      }
+     },
+     {
+      "t": "Times 12",
+      "va": "top",
+      "size": 12,
+      "bd": {
+       "t": {
+        "w": 0
+       },
+       "l": {
+        "w": 0
+       }
+      }
+     }
+    ]
+   ],
+   "colW": [
+    150.93333333333334,
+    150.93333333333334,
+    150.93333333333334
+   ],
+   "rowH": [
+    28,
+    28,
+    28
+   ],
+   "rule": "#000000"
+  },
+  "clip.htmlTable.face": {
+   "rows": [
+    [
+     {
+      "t": "머리 가",
+      "bg": "#D9D9D9",
+      "b": true,
+      "al": "center",
+      "va": "top",
+      "size": 11
+     },
+     {
+      "t": "가로 병합",
+      "c": "#2F5496",
+      "va": "top",
+      "cs": 2,
+      "bd": {
+       "l": {
+        "w": 0
+       }
+      }
+     },
+     null
+    ],
+    [
+     {
+      "t": "첫 문단\n둘째 문단",
+      "i": true,
+      "va": "top",
+      "rs": 2,
+      "bd": {
+       "t": {
+        "w": 0
+       }
+      }
+     },
+     {
+      "t": "1,000",
+      "va": "top",
+      "bd": {
+       "t": {
+        "w": 0
+       },
+       "l": {
+        "w": 0
+       }
+      }
+     },
+     {
+      "t": "",
+      "va": "top",
+      "bd": {
+       "t": {
+        "w": 0
+       },
+       "l": {
+        "w": 0
+       }
+      }
+     }
+    ],
+    [
+     null,
+     {
+      "t": "밑줄 과 굵게",
+      "b": true,
+      "al": "right",
+      "va": "bottom",
+      "bd": {
+       "t": {
+        "w": 0
+       },
+       "l": {
+        "w": 0
+       }
+      }
+     },
+     {
+      "t": "Times 12",
+      "va": "top",
+      "size": 12,
+      "ff": "Times New Roman",
+      "bd": {
+       "t": {
+        "w": 0
+       },
+       "l": {
+        "w": 0
+       }
+      }
+     }
+    ]
+   ],
+   "colW": [
+    150.93333333333334,
+    150.93333333333334,
+    150.93333333333334
+   ],
+   "rowH": [
+    28,
+    28,
+    28
+   ],
+   "rule": "#000000"
+  },
+  "clip.htmlGrid": [
+   [
+    "머리 가",
+    "가로 병합",
+    ""
+   ],
+   [
+    "첫 문단 둘째 문단",
+    "1,000",
+    ""
+   ],
+   [
+    "",
+    "밑줄 과 굵게",
+    "Times 12"
+   ]
+  ],
+  "page.parseHtmlGrid": {
+   "grid": [
+    [
+     "머리 가",
+     "가로 병합",
+     ""
+    ],
+    [
+     "첫 문단\n\n둘째 문단",
+     "1,000",
+     ""
+    ],
+    [
+     "",
+     "밑줄 과 굵게",
+     "Times 12"
+    ]
+   ],
+   "spans": [
+    {
+     "r": 0,
+     "c": 1,
+     "cs": 2,
+     "rs": 1
+    },
+    {
+     "r": 1,
+     "c": 0,
+     "cs": 1,
+     "rs": 2
+    }
+   ]
+  },
+  "rich.fromHtml": {
+   "blocks": [
+    {
+     "id": "t20",
+     "type": "table",
+     "cols": [
+      33,
+      33,
+      33
+     ],
+     "rows": [
+      {
+       "id": "r1",
+       "cells": [
+        {
+         "id": "c5",
+         "blocks": [
+          {
+           "id": "p4",
+           "type": "p",
+           "align": "center",
+           "runs": [
+            {
+             "t": "머리 가",
+             "size": 11,
+             "b": true
+            }
+           ]
+          }
+         ],
+         "fill": "#D9D9D9"
+        },
+        {
+         "id": "c7",
+         "blocks": [
+          {
+           "id": "p6",
+           "type": "p",
+           "align": "justify",
+           "runs": [
+            {
+             "t": "가로 병합",
+             "c": "#2F5496"
+            }
+           ]
+          }
+         ],
+         "colspan": 2
+        }
+       ]
+      },
+      {
+       "id": "r2",
+       "cells": [
+        {
+         "id": "c10",
+         "blocks": [
+          {
+           "id": "p8",
+           "type": "p",
+           "align": "justify",
+           "runs": [
+            {
+             "t": "첫 문단"
+            }
+           ]
+          },
+          {
+           "id": "p9",
+           "type": "p",
+           "align": "justify",
+           "runs": [
+            {
+             "t": "둘째 문단",
+             "i": true
+            }
+           ]
+          }
+         ],
+         "rowspan": 2
+        },
+        {
+         "id": "c12",
+         "blocks": [
+          {
+           "id": "p11",
+           "type": "p",
+           "align": "justify",
+           "runs": [
+            {
+             "t": "1,000"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "c14",
+         "blocks": [
+          {
+           "id": "p15",
+           "type": "p",
+           "runs": []
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": "r3",
+       "cells": [
+        {
+         "id": "c17",
+         "blocks": [
+          {
+           "id": "p16",
+           "type": "p",
+           "align": "right",
+           "runs": [
+            {
+             "t": "밑줄",
+             "u": true
+            },
+            {
+             "t": " 과 "
+            },
+            {
+             "t": "굵게",
+             "b": true
+            }
+           ]
+          }
+         ],
+         "valign": "bottom"
+        },
+        {
+         "id": "c19",
+         "blocks": [
+          {
+           "id": "p18",
+           "type": "p",
+           "align": "justify",
+           "runs": [
+            {
+             "t": "Times 12",
+             "font": "Times New Roman",
+             "size": 12
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "rich": true,
+   "own": false
+  },
+  "sheet.parseHtmlTable": {
+   "grid": [
+    [
+     {
+      "text": "머리 가",
+      "style": {
+       "fill": "#D9D9D9",
+       "bd": "#000000",
+       "b": true
+      },
+      "span": null
+     },
+     {
+      "text": "가로 병합",
+      "style": {
+       "bd": {
+        "t": "#000000",
+        "r": "#000000",
+        "b": "#000000"
+       }
+      },
+      "span": [
+       1,
+       2
+      ]
+     },
+     {
+      "text": "",
+      "style": {}
+     }
+    ],
+    [
+     {
+      "text": "첫 문단\n\n둘째 문단",
+      "style": {
+       "bd": {
+        "r": "#000000",
+        "b": "#000000",
+        "l": "#000000"
+       }
+      },
+      "span": [
+       2,
+       1
+      ]
+     },
+     {
+      "text": "1,000",
+      "style": {
+       "bd": {
+        "r": "#000000",
+        "b": "#000000"
+       }
+      },
+      "span": null
+     },
+     {
+      "text": "",
+      "style": {
+       "bd": {
+        "r": "#000000",
+        "b": "#000000"
+       }
+      },
+      "span": null
+     }
+    ],
+    [
+     {
+      "text": "",
+      "style": {}
+     },
+     {
+      "text": "밑줄 과 굵게",
+      "style": {
+       "bd": {
+        "r": "#000000",
+        "b": "#000000"
+       }
+      },
+      "span": null
+     },
+     {
+      "text": "Times 12",
+      "style": {
+       "bd": {
+        "r": "#000000",
+        "b": "#000000"
+       }
+      },
+      "span": null
+     }
+    ]
+   ],
+   "excel": false
+  }
+ },
+ "word_mixed.html": {
+  "clip.htmlTable": {
+   "rows": [
+    [
+     {
+      "t": "빨강",
+      "bg": "#FFFF00",
+      "c": "#FF0000"
+     },
+     {
+      "t": "줄\n바꿈",
+      "bd": {
+       "l": {
+        "w": 0
+       }
+      }
+     }
+    ],
+    [
+     {
+      "t": "조건부",
+      "bd": {
+       "t": {
+        "w": 0
+       }
+      }
+     },
+     {
+      "t": "작게",
+      "al": "center",
+      "size": 8,
+      "bd": {
+       "t": {
+        "w": 0
+       },
+       "l": {
+        "w": 0
+       }
+      }
+     }
+    ]
+   ],
+   "colW": [
+    200,
+    200
+   ],
+   "rowH": [
+    28,
+    28
+   ],
+   "rule": "#000000"
+  },
+  "clip.htmlTable.face": {
+   "rows": [
+    [
+     {
+      "t": "빨강",
+      "bg": "#FFFF00",
+      "c": "#FF0000"
+     },
+     {
+      "t": "줄\n바꿈",
+      "bd": {
+       "l": {
+        "w": 0
+       }
+      }
+     }
+    ],
+    [
+     {
+      "t": "조건부",
+      "bd": {
+       "t": {
+        "w": 0
+       }
+      }
+     },
+     {
+      "t": "작게",
+      "al": "center",
+      "size": 8,
+      "bd": {
+       "t": {
+        "w": 0
+       },
+       "l": {
+        "w": 0
+       }
+      }
+     }
+    ]
+   ],
+   "colW": [
+    200,
+    200
+   ],
+   "rowH": [
+    28,
+    28
+   ],
+   "rule": "#000000"
+  },
+  "clip.htmlGrid": [
+   [
+    "빨강",
+    "줄\n바꿈"
+   ],
+   [
+    "조건부",
+    "작게"
+   ]
+  ],
+  "page.parseHtmlGrid": {
+   "grid": [
+    [
+     "빨강",
+     "줄\n바꿈"
+    ],
+    [
+     "조건부",
+     "작게"
+    ]
+   ],
+   "spans": []
+  },
+  "rich.fromHtml": {
+   "blocks": [
+    {
+     "id": "b1",
+     "type": "p",
+     "runs": [
+      {
+       "t": "앞 문단",
+       "b": true
+      },
+      {
+       "t": " - 표 위의 글"
+      }
+     ]
+    },
+    {
+     "id": "b2",
+     "type": "p",
+     "list": {
+      "kind": "number",
+      "level": 0
+     },
+     "runs": [
+      {
+       "t": "목록 하나"
+      }
+     ]
+    },
+    {
+     "id": "t13",
+     "type": "table",
+     "cols": [
+      50,
+      50
+     ],
+     "rows": [
+      {
+       "id": "r3",
+       "cells": [
+        {
+         "id": "c6",
+         "blocks": [
+          {
+           "id": "p5",
+           "type": "p",
+           "runs": [
+            {
+             "t": "빨강",
+             "c": "#FF0000"
+            }
+           ]
+          }
+         ],
+         "fill": "#FFFF00"
+        },
+        {
+         "id": "c8",
+         "blocks": [
+          {
+           "id": "p7",
+           "type": "p",
+           "runs": [
+            {
+             "t": "줄\n바꿈"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": "r4",
+       "cells": [
+        {
+         "id": "c10",
+         "blocks": [
+          {
+           "id": "p9",
+           "type": "p",
+           "runs": [
+            {
+             "t": "조건부"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "c12",
+         "blocks": [
+          {
+           "id": "p11",
+           "type": "p",
+           "align": "center",
+           "runs": [
+            {
+             "t": "작게",
+             "size": 8
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "b14",
+     "type": "p",
+     "runs": [
+      {
+       "t": "뒤 문단"
+      }
+     ]
+    }
+   ],
+   "rich": true,
+   "own": false
+  },
+  "sheet.parseHtmlTable": {
+   "grid": [
+    [
+     {
+      "text": "빨강",
+      "style": {
+       "fill": "#FFFF00",
+       "bd": "#000000"
+      },
+      "span": null
+     },
+     {
+      "text": "줄\n바꿈",
+      "style": {
+       "bd": {
+        "t": "#000000",
+        "r": "#000000",
+        "b": "#000000"
+       }
+      },
+      "span": null
+     }
+    ],
+    [
+     {
+      "text": "조건부",
+      "style": {
+       "bd": {
+        "r": "#000000",
+        "b": "#000000",
+        "l": "#000000"
+       }
+      },
+      "span": null
+     },
+     {
+      "text": "작게",
+      "style": {
+       "bd": {
+        "r": "#000000",
+        "b": "#000000"
+       }
+      },
+      "span": null
+     }
+    ]
+   ],
+   "excel": false
+  }
+ }
+}

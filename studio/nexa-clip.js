@@ -22,6 +22,9 @@
 (function (root) {
   "use strict";
   const KEY = "nexa-clip", PX_MM = 25.4 / 96, PT_PX = 96 / 72;
+  // HTML 표 읽기 공용 낮은 층(nexa-htmlgrid.js - 세 화면이 이 파일보다 먼저 싣는다 · node 시험은 require) - 색 · 길이 · 선 · 출처 도우미도 거기 하나(PG-159 · F15)
+  const HG = root.NexaHtmlGrid || (typeof module !== "undefined" && typeof require === "function" ? require("./nexa-htmlgrid.js") : null);
+  const { cssColor, cssDecl, cssPx, bdOfCss, appOf } = HG;
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   // 복사의 표식 - 서버가 '이 PC 의 클립보드에 이 표식이 있는가'로 복사한 곳을 가르므로(clip_native.clipboard_has) 짐작할 수 없는 난수로 뽑는다
   const newId = () => {
@@ -121,7 +124,7 @@
   // ---------------------------------------------------------------- 칸 선(칸마다 · 변마다 - F16 · PG-160)
   // 공용 모형 칸 bd = { t, r, b, l: 변 } - 변 = 색(옛 꼴 - 굵기 1px) | { c: 색, w: 굵기(px - 이 모형의 길이 단위 · F26 부터 px), dash?: dash | dot | double } | { w: 0 }(선 없음). 없는 변 = 모름(받는 쪽 기본 선 - rule).
   // 모든 칸 · 모든 변이 같은 선이면 bd 를 싣지 않고 rule 하나로 접는다(전과 같은 모형 - bdFold)
-  const BD_W0 = 1, BD_SIDES = ["t", "r", "b", "l"], BD_CSS = { dash: "dashed", dot: "dotted", double: "double" }, BD_OF_CSS = { dashed: "dash", dotted: "dot", double: "double" };
+  const BD_W0 = 1, BD_SIDES = ["t", "r", "b", "l"], BD_CSS = { dash: "dashed", dot: "dotted", double: "double" };
   /** 색 → #rrggbb(#rgb 는 늘림 · #rrggbbaa 는 그대로 - 옛 tableObj 와 같다) | null */
   const bdHex = (v) => { const s = String(v || ""); return /^#[0-9a-f]{3}$/i.test(s) ? "#" + [...s.slice(1)].map((x) => x + x).join("") : /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(s) ? s : null; };
   /** 칸 선 한 변 → { c, w(px), dash? } | { w: 0 }(선 없음) | null(모름) - 옛 꼴(색 글)도 읽는다 */
@@ -139,16 +142,7 @@
   /** 변 → CSS 값("1.5pt solid #C00000" | "none") */
   const bdPt = (px) => Math.round(px * 0.75 * 100) / 100, bdPx = (pt) => Math.round(((pt * 4) / 3) * 100) / 100;
   const bdCss = (s) => (s && s.w > 0 ? `${bdPt(s.w)}pt ${BD_CSS[s.dash] || "solid"} ${String(s.c).slice(0, 7)}` : "none");
-  /** CSS 테두리 값(border · border-top …) → 변 | null(값 없음). 굵기 없으면 1px · 색 없으면 검정(windowtext · auto) */
-  function bdOfCss(v) {
-    const s = String(v == null ? "" : v).trim().toLowerCase(); if (!s) return null;
-    if (/^(none|hidden)\b|^0(?![\d.])/.test(s) || /\b(none|hidden)\b/.test(s)) return { w: 0 };
-    const wm = /(-?[\d.]+(?:pt|px|in|cm|mm)?)(?![\w#])/.exec(s.replace(/#[0-9a-f]+|rgba?\([^)]*\)/g, " ")), kw = /\b(thin|medium|thick)\b/.exec(s);
-    const px = wm ? cssPx(wm[1]) : kw ? { thin: 1, medium: 3, thick: 5 }[kw[1]] : 1;
-    if (px != null && px <= 0) return { w: 0 };
-    const dm = /\b(dashed|dotted|double)\b/.exec(s);
-    return { c: cssColor(s) || "#000000", w: Math.min(20, Math.round((px == null ? 1 : px) * 100) / 100), ...(dm ? { dash: BD_OF_CSS[dm[1]] } : {}) };
-  }
+  // CSS 테두리 값 → 변 = bdOfCss(공용 낮은 층 nexa-htmlgrid.js - 위 HG)
   /** 칸 서식 격자(cells[][] - null 칸 = 합친 칸에 가려짐)의 bd 를 다듬는다(제자리) → rule.
    *  ① 모든 칸 · 모든 변이 같은 선(선 없음 포함)이면 bd 를 지우고 rule = 그 색(선 없음이면 rule 그대로) - 전과 같은 모형
    *  ② 아니면 rule(그대로)의 기본 선(같은 색 · 1.34px(1pt) 이하 · 실선)과 같은 변은 빼고(받는 쪽 기본 선과 같다) 나머지만 { c, w, dash? } | { w: 0 } 로. 빈 bd 는 지운다 */
@@ -463,75 +457,33 @@
   if (root.document && root.document.addEventListener) root.document.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && (e.key === "v" || e.key === "V")) shiftAt = Date.now(); }, true);
   /** 지금 붙여넣기가 '글로 붙여넣기'(Ctrl+Shift+V)인가 - 화면의 붙여넣기 처리기가 묻는다(표 · 그림으로 받지 않고 글로) */
   const asText = (consume) => { const on = Date.now() - shiftAt < 1500; if (consume) shiftAt = 0; return on; };  // consume - 이 붙여넣기에서 쓰고 끝(다음 Ctrl+V 를 글로 오인하지 않게)
-  /** HTML 안의 첫 표 → 글 격자 [[글, …], …](네모꼴 · 합친 칸은 왼쪽 위 칸에 글 · 나머지는 빈 글) | null. PowerPoint · Excel · Word · 웹의 표 복사가 이 꼴로 온다 */
+  /** HTML 안의 첫 표 → 글 격자 [[글, …], …](네모꼴 · 합친 칸은 왼쪽 위 칸에 글 · 나머지는 빈 글) | null. PowerPoint · Excel · Word · 웹의 표 복사가 이 꼴로 온다.
+   *  칸 자리 · 글 = 공용 낮은 층(HG.htmlGrid - colSpan · rowSpan 200 · 500 까지 · 엑셀 넘친 글(mso-ignore)도 병합으로 본다 - 남긴 차이) */
   function htmlGrid(html) {
-    if (!html || !/<table[\s>]/i.test(html) || !root.DOMParser) return null;
-    let tb = null; try { tb = new root.DOMParser().parseFromString(html, "text/html").querySelector("table"); } catch (e) { tb = null; }
-    if (!tb) return null;
-    const text = (td) => { const k = td.cloneNode(true); for (const br of k.querySelectorAll("br")) br.replaceWith("\u0001"); return (k.textContent || "").replace(/[ \t\r\n\u00a0]+/g, " ").replace(/ ?\u0001 ?/g, "\n").trim(); };
-    const rows = [];
-    [...tb.rows].forEach((tr, r) => {
-      rows[r] = rows[r] || []; let k = 0;
-      for (const td of tr.cells) {
-        while (rows[r][k] !== undefined) k++;
-        const cs = Math.max(1, Math.min(200, +td.colSpan || 1)), rs = Math.max(1, Math.min(500, +td.rowSpan || 1)), t = text(td);
-        for (let a = 0; a < rs; a++) for (let b = 0; b < cs; b++) { rows[r + a] = rows[r + a] || []; rows[r + a][k + b] = a || b ? "" : t; }
-        k += cs;
-      }
-    });
-    const m = Math.max(0, ...rows.map((r) => r.length)); if (!rows.length || !m) return null;
-    return rows.map((r) => Array.from({ length: m }, (_, i) => (r[i] === undefined ? "" : r[i])));
+    if (!html) return null;
+    const g = HG.htmlGrid(html, { span: { maxCs: 200, maxRs: 500, ignore: false }, text: "flat" });
+    if (!g || !g.rows || !g.cols) return null;
+    return g.grid.map((r) => Array.from({ length: g.cols }, (_, i) => (r[i] === undefined || r[i].of ? "" : r[i].text)));
   }
-  const NAMED = { white: "#FFFFFF", black: "#000000", red: "#FF0000", blue: "#0000FF", green: "#008000", yellow: "#FFFF00", gray: "#808080", grey: "#808080", silver: "#C0C0C0", navy: "#000080",
-    maroon: "#800000", orange: "#FFA500", purple: "#800080", teal: "#008080", lime: "#00FF00", aqua: "#00FFFF", fuchsia: "#FF00FF", olive: "#808000" };
-  /** CSS 색 값 → #RRGGBB | null - #rgb · #rrggbb · rgb() · 흔한 이름(값에 다른 낱말이 섞여도 찾는다 - "1pt solid #ECE8E8"). windowtext · transparent · none · auto 는 null */
-  function cssColor(v) {
-    const s = String(v == null ? "" : v).toLowerCase(); if (!s) return null;
-    let m = /rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)/.exec(s);
-    if (m) return "#" + [1, 2, 3].map((i) => Math.min(255, +m[i]).toString(16).padStart(2, "0")).join("").toUpperCase();
-    m = /#([0-9a-f]{6})(?![0-9a-f])/.exec(s); if (m) return "#" + m[1].toUpperCase();
-    m = /#([0-9a-f]{3})(?![0-9a-f])/.exec(s); if (m) return "#" + [...m[1]].map((ch) => ch + ch).join("").toUpperCase();
-    for (const w of s.split(/[^a-z]+/)) if (NAMED[w]) return NAMED[w];
-    return null;
-  }
-  /** "속성: 값; …" → { 속성: 값 }(속성 이름은 소문자) */
-  function cssDecl(text) { const o = {}; for (const part of String(text == null ? "" : text).split(";")) { const i = part.indexOf(":"); if (i > 0) o[part.slice(0, i).trim().toLowerCase()] = part.slice(i + 1).trim(); } return o; }
-  /** CSS 길이 → px | null(pt · px · in · cm · mm · 단위 없는 수 = px) */
-  function cssPx(v) {
-    const m = /^\s*(-?[\d.]+)\s*(pt|px|in|cm|mm)?\s*$/i.exec(String(v == null ? "" : v)); if (!m) return null;
-    const n = parseFloat(m[1]), u = (m[2] || "px").toLowerCase(); if (!isFinite(n)) return null;
-    return u === "pt" ? (n * 96) / 72 : u === "in" ? n * 96 : u === "cm" ? (n * 96) / 2.54 : u === "mm" ? (n * 96) / 25.4 : n;
-  }
+  // CSS 색 · 선언 · 길이 = cssColor · cssDecl · cssPx(공용 낮은 층 nexa-htmlgrid.js - 위 HG)
   /** HTML 안의 첫 표를 서식까지 읽는다 → { rows: [[칸 | null(합친 칸에 가려짐)]], colW: [px], rowH: [px], rule: 선 색 | null } | null.
    *  칸 = { t: 글(문단은 줄바꿈), bg?, c?, b?, i?, al?(left | center | right), va?(top | middle | bottom), size?(pt), rs?, cs?, ff?(opt.face 일 때만 - 첫 글꼴 이름) }.
-   *  PowerPoint · Excel · Word 는 칸 서식을 <style> 의 규칙(td · .oa1 · .xl65)과 칸 · 문단 · span 의 style 에 나눠 싣는다 - 규칙 → 클래스 → 인라인 순서로 합쳐 읽는다 */
+   *  PowerPoint · Excel · Word 는 칸 서식을 <style> 의 규칙(td · .oa1 · .xl65)과 칸 · 문단 · span 의 style 에 나눠 싣는다 - 규칙 → 클래스 → 인라인 순서로 합쳐 읽는다.
+   *  칸 자리 · 칸 style · 표 찾기 = 공용 낮은 층(HG.htmlGrid - colspan 은 속성 글을 수로("3px" = 1) · 규칙까지 합친 mso-ignore - 남긴 차이). 여기는 표 객체 모형으로 옮기기만 */
   function htmlTable(html, opt) {
-    if (!html || !/<table[\s>]/i.test(html) || !root.DOMParser) return null;
-    let doc = null; try { doc = new root.DOMParser().parseFromString(html, "text/html"); } catch (e) { doc = null; }
-    const tb = doc && doc.querySelector("table"); if (!tb) return null;
-    const rules = {};
-    for (const st of doc.querySelectorAll("style")) {
-      const css = String(st.textContent || "").replace(/<!--|-->/g, ""), re = /([^{}]+)\{([^}]*)\}/g; let m;
-      while ((m = re.exec(css))) for (const sel of m[1].split(",")) { const k = sel.trim().toLowerCase(); if (/^\.?[\w-]+$/.test(k)) rules[k] = { ...(rules[k] || {}), ...cssDecl(m[2]) }; }
-    }
-    const styleOf = (el) => {
-      if (!el) return {};
-      let o = { ...(rules[String(el.tagName || "").toLowerCase()] || {}) };
-      for (const k of String(el.getAttribute("class") || "").split(/\s+/).filter(Boolean)) o = { ...o, ...(rules["." + k.toLowerCase()] || {}) };
-      return { ...o, ...cssDecl(el.getAttribute("style")) };
-    };
-    const text = (el) => { const k = el.cloneNode(true); for (const br of k.querySelectorAll("br")) br.replaceWith("\x01"); return (k.textContent || "").replace(/[ \t\r\n\xa0]+/g, " ").replace(/ ?\x01 ?/g, "\n").trim(); };
+    if (!html) return null;
+    const g = HG.htmlGrid(html, { span: { from: "attr", maxCs: 200, maxRs: 500, ignore: "css" }, css: "clip" }); if (!g) return null;
+    const styleOf = g.styleOf, text = HG.flatText;
     const al = (v) => (/^(center|right|left)$/i.test(String(v || "")) ? String(v).toLowerCase() : null), va = (v) => (/^(top|middle|bottom)$/i.test(String(v || "")) ? String(v).toLowerCase() : /^center$/i.test(String(v || "")) ? "middle" : null);
-    const rows = [], rowH = [], cellW = [], borders = {};
-    [...tb.rows].forEach((tr, r) => {
-      rows[r] = rows[r] || []; let k = 0;
+    const rowH = [], cellW = [], borders = {}, made = new Map(), byRow = g.trs.map(() => []);
+    for (const p of g.cells) byRow[p.r].push(p);
+    g.trs.forEach((tr, r) => {
       const trS = styleOf(tr); let h = cssPx(trS.height) || cssPx(tr.getAttribute("height"));
-      for (const td of tr.cells) {
-        while (rows[r][k] !== undefined) k++;
-        const cs = Math.max(1, Math.min(200, +td.getAttribute("colspan") || 1)), rs = Math.max(1, Math.min(500, +td.getAttribute("rowspan") || 1));
+      for (const p of byRow[r]) {
+        const td = p.td, k = p.c, cs = p.occ, rs = p.rs, st = p.st;
         // 글자 서식은 글이 든 첫 span 에서(빈 span 이 앞에 있거나 한 칸에 span 이 여럿일 때 엉뚱한 기본값으로 떨어지지 않게) · <font color> 속성도 읽는다
         const sps = [...td.querySelectorAll("span, font")], spEl = sps.find((x) => String(x.textContent || "").trim()) || sps[0] || null;
-        const st = styleOf(td), ps = [...td.querySelectorAll("p, li")].filter((x) => !x.querySelector("p, li")), p0 = styleOf(ps[0]), sp = styleOf(spEl);  // 문단과 목록 항목(페이지 표 칸의 목록) - 안에 문단을 품은 항목은 그 문단으로
+        const ps = [...td.querySelectorAll("p, li")].filter((x) => !x.querySelector("p, li")), p0 = styleOf(ps[0]), sp = styleOf(spEl);  // 문단과 목록 항목(페이지 표 칸의 목록) - 안에 문단을 품은 항목은 그 문단으로
         if (spEl && !sp.color && spEl.getAttribute("color")) sp.color = spEl.getAttribute("color");
         const size = cssPx(sp["font-size"] || p0["font-size"] || st["font-size"]), wt = sp["font-weight"] || p0["font-weight"] || st["font-weight"] || "", fs = sp["font-style"] || st["font-style"] || "";
         const cell = { t: ps.length ? ps.map(text).join("\n").replace(/\n+$/, "") : text(td) };
@@ -543,22 +495,23 @@
         if (a) cell.al = a; if (v) cell.va = v;
         if (size) cell.size = Math.round(size * 0.75 * 10) / 10;
         if (opt && opt.face) { const ff = faceOf(sp["font-family"] || p0["font-family"] || st["font-family"]); if (ff) cell.ff = ff; }  // 글꼴 이름도 크기 · 색과 같은 순서(span → 문단 → 칸 → 규칙)
-        const ign = cs > 1 && /colspan/i.test(st["mso-ignore"] || "");  // 엑셀의 넘쳐 보이는 글(colspan + mso-ignore:colspan) = 병합 아님 - 나머지 자리는 빈칸
+        const ign = p.ign;  // 엑셀의 넘쳐 보이는 글(colspan + mso-ignore:colspan) = 병합 아님 - 나머지 자리는 빈칸
         if (rs > 1) cell.rs = rs; if (cs > 1 && !ign) cell.cs = cs;
         // rule 을 셀 때의 색 = 칸 선(bdOfCss)과 같은 읽기 - windowtext · auto · 색 없는 선 = #000000(전에는 cssColor 가 null 이라 rule 이 비어 bdFold 가 기본 선을 못 뺐다 · 0.25.224 PG-160d)
         const bv = st.border || st["border-bottom"], bs = bv ? bdOfCss(bv) : null, bc = bs ? (bs.w > 0 ? String(bs.c).toUpperCase() : null) : cssColor(st["border-color"]); if (bc) borders[bc] = (borders[bc] || 0) + 1;
         // 칸 선(변마다 - F16): border-top … 가 있으면 그것 · 없으면 border. 모든 칸이 같으면 아래 bdFold 가 지운다(전과 같은 rule 하나)
-        const bdv = {}; for (const [k, s] of [["t", "top"], ["r", "right"], ["b", "bottom"], ["l", "left"]]) { const v = bdOfCss(st["border-" + s] != null ? st["border-" + s] : st.border); if (v) bdv[k] = v; }
+        const bdv = {}; for (const [k2, s] of [["t", "top"], ["r", "right"], ["b", "bottom"], ["l", "left"]]) { const v2 = bdOfCss(st["border-" + s] != null ? st["border-" + s] : st.border); if (v2) bdv[k2] = v2; }
         if (Object.keys(bdv).length) cell.bd = bdv;
         if (cs === 1) { const w = cssPx(st.width) || cssPx(td.getAttribute("width")); if (w && !cellW[k]) cellW[k] = w; }
         if (!h && rs === 1) h = cssPx(st.height) || cssPx(td.getAttribute("height"));
-        for (let a2 = 0; a2 < rs; a2++) for (let b2 = 0; b2 < cs; b2++) { rows[r + a2] = rows[r + a2] || []; rows[r + a2][k + b2] = !a2 && !b2 ? cell : ign && b2 ? { t: "" } : null; }
-        k += cs;
+        made.set(p, cell);
       }
       rowH[r] = h || 0;
     });
+    // 격자 - 원점 = 칸 · 덮인 자리 = null(엑셀 넘친 글의 옆 자리는 빈칸 { t: "" }) · 빈 자리는 아래에서 빈칸으로
+    const rows = g.grid.map((row) => { const o = []; row.forEach((x, i) => { if (x === undefined) return; if (!x.of) { o[i] = made.get(x); return; } o[i] = x.of.ign && i !== x.of.c ? { t: "" } : null; }); return o; });
     const m = Math.max(0, ...rows.map((r) => r.length)); if (!rows.length || !m) return null;
-    const cols = [...tb.querySelectorAll("col")].map((el) => cssPx(styleOf(el).width) || cssPx(el.getAttribute("width")) || 0);
+    const cols = g.colEls.map((el) => cssPx(styleOf(el).width) || cssPx(el.getAttribute("width")) || 0);
     const colW = Array.from({ length: m }, (_, i) => (cols.length === m && cols[i]) || cellW[i] || 0), known = colW.filter((v) => v > 0), avgW = known.length ? known.reduce((a, v) => a + v, 0) / known.length : 120;
     const knownH = rowH.filter((v) => v > 0), avgH = knownH.length ? knownH.reduce((a, v) => a + v, 0) / knownH.length : 28;
     const rule = Object.keys(borders).sort((a, b) => borders[b] - borders[a])[0] || null; bdFold(rows, rule);  // rule 은 전과 같게(가장 많은 색) - 칸 선은 다를 때만 남는다
@@ -853,10 +806,7 @@
     return toBlob(cv);
   }
   /** 붙여넣기 HTML 을 만든 프로그램 → "powerpoint" | "word" | "excel" | ""(그 밖 · 모름) - Office 가 싣는 <meta name=ProgId> · <meta name=Generator> 로 */
-  function appOf(html) {
-    const s = String(html || "").slice(0, 4000), m = /<meta[^>]*name=["']?ProgId["']?[^>]*content=["']?(PowerPoint|Word|Excel)\./i.exec(s) || /<meta[^>]*content=["']?(PowerPoint|Word|Excel)\.[^>]*name=["']?ProgId/i.exec(s) || /<meta[^>]*name=["']?Generator["']?[^>]*content=["']?Microsoft (PowerPoint|Word|Excel)\b/i.exec(s);
-    return m ? m[1].toLowerCase() : "";
-  }
+  // appOf(html) = 공용 낮은 층(nexa-htmlgrid.js - 위 HG)
   // Word · Excel HTML 에 그림이 아닌 그리기 개체(글 상자 · 도형 - VML)가 있는가. 그림(_x0000_t75)과 도형 틀 선언(v:shapetype)은 빼고 본다
   const DRAWING = /<v:(?:rect|roundrect|oval|line|polyline|curve|arc|group|textbox)\b|<v:shape\b(?![^>]*_x0000_t75)/i;
   /** 그림 파일과 글이 같이 왔을 때 글이 먼저인가(F12 · 세 화면 공용) - Excel 의 칸(한 칸 포함 - Excel 은 칸 그림을 같이 싣는다) · 한 칸짜리 표 HTML 이면 글.

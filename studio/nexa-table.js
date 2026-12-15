@@ -43,25 +43,19 @@
     return rows.map((r) => [...r, ...Array.from({ length: w - r.length }, () => "")]);
   }
 
+  // 칸 자리 계산 = HTML 표 읽기 공용 낮은 층(nexa-htmlgrid.js place - PG-159 · 세 화면이 이 파일보다 먼저 싣는다 · node 시험은 require)
+  const HG = root.NexaHtmlGrid || (typeof module !== "undefined" && typeof require === "function" ? require("./nexa-htmlgrid.js") : null);
   function layout(tb, opt) {
     opt = opt || {};
-    const trs = [...tb.rows], taken = [], cells = []; let cols = 0, rows = trs.length;
-    trs.forEach((tr, r) => {
-      let c = 0;
-      for (const td of tr.cells) {
-        while (taken[r] && taken[r][c]) c++;
-        let cs = Math.max(1, +td.colSpan || 1), rs = Math.max(1, +td.rowSpan || 1);
-        if (opt.maxCs) cs = Math.min(cs, opt.maxCs);
-        if (opt.maxRs) rs = Math.min(rs, opt.maxRs);
-        if (opt.clip) rs = Math.min(rs, trs.length - r);
-        for (let i = 0; i < rs; i++) for (let j = 0; j < cs; j++) (taken[r + i] = taken[r + i] || [])[c + j] = true;
-        // 엑셀은 옆 칸으로 넘쳐 보이는 글을 colspan + mso-ignore:colspan 으로 적는다 - 병합이 아니다(자리만 차지하고 나머지 칸은 빈칸)
-        cells.push({ td, r, c, rs, cs: /mso-ignore\s*:\s*colspan/i.test(td.getAttribute("style") || "") ? 1 : cs });
-        cols = Math.max(cols, c + cs); rows = Math.max(rows, r + rs);
-        c += cs;
-      }
+    const P = HG.place([...tb.rows], (tr) => tr.cells, (td, r, n) => {
+      let cs = Math.max(1, +td.colSpan || 1), rs = Math.max(1, +td.rowSpan || 1);
+      if (opt.maxCs) cs = Math.min(cs, opt.maxCs);
+      if (opt.maxRs) rs = Math.min(rs, opt.maxRs);
+      if (opt.clip) rs = Math.min(rs, n - r);
+      // 엑셀은 옆 칸으로 넘쳐 보이는 글을 colspan + mso-ignore:colspan 으로 적는다 - 병합이 아니다(자리만 차지하고 나머지 칸은 빈칸)
+      return /mso-ignore\s*:\s*colspan/i.test(td.getAttribute("style") || "") ? { rs, cs: 1, occ: cs } : { rs, cs };
     });
-    return { cells, rows, cols };
+    return { cells: P.cells.map(({ td, r, c, rs, cs }) => ({ td, r, c, rs, cs })), rows: P.rows, cols: P.cols };
   }
 
   function toHtml(grid) {
