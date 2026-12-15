@@ -25,7 +25,7 @@
 | `tests/vba_safety_test.py` | `vbasafe-*`(접두사 규칙 밖) | 시험마다 |
 | `tests/xlsm_crosscheck.py` | `nexa-xcheck-*` | 수동 실행, `--keep` 없을 때 |
 
-`<임시 폴더>/nexa-slide-tests/`(약 2,600개 항목)는 실행마다 같은 폴더를 다시 쓰므로 늘어나지 않는다 - 누수 아님.
+`<임시 폴더>/nexa-slide-tests/` 는 실행마다 같은 폴더를 다시 쓴다 - 다만 시험이 만들고 지우지 않는 것(붙여넣기 · 끌어 놓기 그림 `<날짜>-<시각>-*.png` · 해시 시험 덱 `zhash*` · 휴지통)은 **쌓였다**(2026-12-15 약 6,500개 · 72MB · 그림 1,449개 - 쌓인 그림 탓에 `/api/tidy` 한 번이 77초). 그래서 ① 고정물(`editor_ui_test.clear_test_made` · 꼴은 `TEST_MADE` 한 곳)이 실행 앞에 지우고 ② slidedrag 가 끝에 zhash 덱을 지우며 ③ `run_all.py` 가 실행 하나로 파일이 200개 넘게 늘면 `주의` 줄을 찍는다(판정 무관). 통째로 비우기는 `tests/test_cleanup.py`(시험이 도는 중이면 하지 않음).
 
 ## 4. 예방 설계
 

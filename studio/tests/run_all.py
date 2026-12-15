@@ -213,6 +213,15 @@ def proc_leak(before):
     return left
 
 
+PILE_WARN = 200  # 실행 하나가 시험 작업 공간(<NEXA_TEST_DIR>/projects)에 이만큼 넘게 남기면 알린다 - 실행마다 같은 폴더를 다시 쓰므로 지우지 않는 산출물은 쌓인다(2026-12-15 그림 1,449개 · /api/tidy 77초)
+
+
+def pile_count(work):
+    """시험 작업 공간의 파일 수(없으면 0)."""
+    p = Path(work) / "projects"
+    return sum(1 for f in p.rglob("*") if f.is_file()) if p.is_dir() else 0
+
+
 def leak_check(before):
     """시험 뒤 새로 남은 것(tmpfiles.PATTERNS) - 방금 끝난 자식이 아직 지우는 중일 수 있어 2초까지 다시 본다."""
     for _ in range(5):
@@ -243,6 +252,7 @@ def main():
     old = chromes()
     if old:  # 앞선 실행이 남긴 시험 Chrome - 판정에는 넣지 않고 알린다(내리지 않는다)
         print(f"== 떠 있는 시험 Chrome {len(old)}개(pid {', '.join(map(str, sorted(old)[:6]))} - 앞선 실행의 잔여 · 부하가 될 수 있음)", flush=True)
+    pile0 = pile_count(work)
     results, noff = [], {}  # noff = 묶음별 Office 건너뜀 수(officeutil.skip 이 남긴 'SKIP … (NO_OFFICE)' 줄 - DR-P26)
     for name, cmd, desc, _ in picked:
         print(f"\n== {name} · {desc}", flush=True)
@@ -283,6 +293,9 @@ def main():
     bad = [n for n, rc, _ in results if rc]
     if noff:
         print(f"\n건너뜀 {sum(noff.values())}(Office) - " + " · ".join(f"{k} {v}" for k, v in noff.items()))
+    pile1 = pile_count(work)
+    if pile1 - pile0 > PILE_WARN:  # 판정에는 넣지 않는다 - 시험이 남긴 것을 고정물(editor_ui_test.TEST_MADE)이 지우는지 본다
+        print(f"\n주의 시험 작업 공간 파일 {pile0} → {pile1}(+{pile1 - pile0}) - 시험이 만든 것을 지우지 않는다(editor_ui_test.TEST_MADE 에 꼴을 더한다 · test_cleanup.py)")
     print("\n전부 통과" if not bad else f"\n실패: {', '.join(bad)}")
     sys.exit(1 if bad else 0)
 

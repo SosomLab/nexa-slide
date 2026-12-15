@@ -4,6 +4,7 @@
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 
@@ -42,7 +43,35 @@ def check(name, cond, extra=""):
         FAILS.append(name)
 
 
+# 시험이 만든 것 - 실행마다 같은 작업 공간을 다시 쓰므로 지우지 않으면 쌓인다(2026-12-15 그림 1,449개 · 72MB · /api/tidy 77초).
+# 그림: 붙여넣기 · 끌어 놓기 · 올리기가 저장하는 이름은 늘 "<날짜>-<시각>-<이름>"(clip · chart · 붙임 · drop · web · none · t 사본 …)
+# - 고정물이 쓰는 t.png · m<n>.png · brand/ 는 이 꼴이 아니다. 덱: zhash<n>(slidedrag 해시 시험) · 휴지통(지운 덱).
+TEST_MADE = {"image": re.compile(r"^20\d{6}-\d{6}-"), "deck": re.compile(r"^zhash\d+(\.requests)?\.json$"), "history": re.compile(r"^zhash\d+$")}
+
+
+def clear_test_made():
+    """앞 실행이 남긴 시험 산출물을 지운다(작업 공간 서버가 뜨기 전 · testlock 을 잡은 뒤). 지운 수를 돌려준다."""
+    n = 0
+    img, decks = WS / "assets" / "images", WS / "decks"
+    for f in (img.iterdir() if img.is_dir() else []):
+        if f.is_file() and TEST_MADE["image"].match(f.name):
+            f.unlink(missing_ok=True)
+            n += 1
+    for f in (decks.iterdir() if decks.is_dir() else []):
+        if f.is_file() and TEST_MADE["deck"].match(f.name):
+            f.unlink(missing_ok=True)
+            n += 1
+    for d in [decks / ".trash"] + [h for h in ((decks / ".history").iterdir() if (decks / ".history").is_dir() else []) if TEST_MADE["history"].match(h.name)]:
+        if d.is_dir():
+            n += sum(1 for _ in d.rglob("*"))
+            shutil.rmtree(d, ignore_errors=True)
+    return n
+
+
 def fixture():
+    gone = clear_test_made()
+    if gone:
+        print(f"앞 실행이 남긴 시험 산출물 {gone}개 지움(그림 · zhash 덱 · 휴지통)")
     if not (WS / "nexa-slide.json").is_file():
         subprocess.run([sys.executable, str(STUDIO / "init_workspace.py"), str(WS.parent), "--title", "ui시험", "--port", str(PORT)], env=ENV, capture_output=True, text=True, encoding="utf-8")
     (WS / "assets" / "images").mkdir(parents=True, exist_ok=True)
