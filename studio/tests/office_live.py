@@ -126,6 +126,18 @@ def clip_guard(where=""):
     return False
 
 
+def clip_after(where=""):
+    """붙인 뒤 확인 - 붙이는 동안(화면 → 서버 /api/clip-paste 가 실제 클립보드를 다시 읽는다) 남이 덮었으면 이 단계 FAIL → RACE.
+    이미 붙였으므로 다시 하지 않는다(문서에 두 번 들어간다) - 0.25.224 실물 '시트 → 시트(다른 문서)' 의 잡히지 않은 경합(PG-184 보완)."""
+    why = _race_why(STATE["mark"])
+    if not why:
+        return True
+    STATE["races"] += 1
+    STATE["race_open"] = STATE["race_open"] or why
+    _note("INFO", f"경합 - {where} {why} · 붙이는 동안 바뀜 · 이 단계의 FAIL 은 RACE 로 센다")
+    return False
+
+
 def rdpclip_running():
     try:
         out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq rdpclip.exe", "/NH"], capture_output=True, text=True, timeout=20).stdout
@@ -510,6 +522,7 @@ class Env:
         r["n"] = self.n_clip
         self.cdp.settle()
         r["calls"] = self.wait_calls()
+        clip_after("화면 붙이기")
         r["clip"] = {"fmts": c["fmts"], "p": len(c["p"] or ""), "h": len(c["h"] or ""), "png": len(c["png"] or b"")}
         return r
 
@@ -526,6 +539,7 @@ class Env:
                           " await new Promise((r) => setTimeout(r, 600)); return { opts, off, picked: ok, toast: (document.querySelector('#toast') || {}).textContent || '' };" % (pre, json.dumps(mode)))
         self.cdp.settle()
         got["calls"] = self.wait_calls()
+        clip_after("골라 붙여넣기")
         self.cdp.ev("window.__nx.R = null; return 1;")
         return got
 

@@ -74,6 +74,15 @@ ok("닫기 끝내 실패 → 빈 내용 · RACE", got["p"] is None and bool(L.ST
 calls["close_fail"] = 100; end = L.clip_end(); calls["close_fail"] = 0
 ok("끝 비우기 - 끝내 못 하면 '경합 의심' 한 줄", "비우지 못함" in end and "경합 의심" in end, end)
 ok("끝 비우기 - 정상", "클립보드 비움" in L.clip_end())
+# 6 붙이는 동안 바뀜(PG-184 보완) - 다시 하지 않고 RACE
+rd = []
+world["owner"] = ""; L.clip_mark(lambda: rd.append(1))
+ok("붙인 뒤 그대로면 True", L.clip_after("t6") is True and L.STATE["race_open"] is None)
+world["owner"] = "excel.exe"; world["seq"] += 1
+ok("붙이는 동안 임자 · 순번이 바뀜 → False · RACE · 다시 복사 안 함", L.clip_after("t6") is False and bool(L.STATE["race_open"]) and rd == [], rd)
+L.check("붙인 뒤 판정", False, "z")
+ok("그 단계 FAIL → RACE(붙인 뒤)", L.RESULTS[-1][1] == "RACE")
+world["owner"] = ""
 ok("rdpclip 확인은 True/False/None", L.rdpclip_running() in (True, False, None))
 print(f"{n - bad}/{n}")
 print("RESULT", "FAIL" if bad else "PASS")
