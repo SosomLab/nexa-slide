@@ -1245,6 +1245,7 @@
       const row = t.rows[x.r] || {}, bg = hex(x.c.fill) || (row.head ? hex(t.headFill) : null), al = (ps[0] && ps[0].align) || null, col = hex(first.c);
       const st = { ...(runs.length && runs.every((q) => q.b) ? { b: true } : {}), ...(runs.length && runs.every((q) => q.i) ? { i: true } : {}), ...(col ? { c: col } : {}), ...(bg ? { bg } : {}),
         ...(al === "center" || al === "right" ? { al } : {}), va: x.c.valign === "middle" || x.c.valign === "bottom" ? x.c.valign : "top", ...(first.size ? { size: +first.size } : {}) };
+      const bd = NexaClip.bdOfPage ? NexaClip.bdOfPage(x.c.border) : null; if (bd) st.bd = bd;  // 칸이 정한 선(F16 - 변마다 색 · 굵기 · 점선) · 표 기본 선은 싣지 않는다(전과 같다)
       cells[r][c] = st;
       if (x.cs > 1 || x.rs > 1) spans.push({ r, c, rs: Math.min(x.rs, nr - r), cs: Math.min(x.cs, nc - c) });
     }
@@ -1252,6 +1253,7 @@
     const cw = avg(colW, 120), rh = avg(rowH, 28);
     const W = colW.map((w) => Math.round(w || cw)), Hh = rowH.map((h) => Math.round(h || rh));
     const w = W.reduce((a, b) => a + b, 0), h = Hh.reduce((a, b) => a + b, 0); if (w < 1 || h < 1 || w > 4000 || h > 4000) return null;
+    if (NexaClip.bdFold) NexaClip.bdFold(cells, null);  // 모든 칸이 같은 선이면 rule 하나로(아래 rule 이 없으므로 칸 bd 만 지워진다 - 모양은 받는 쪽 기본 선)
     return { kind: "table", x: 0, y: 0, w, h, rows, colW: W, rowH: Hh, cells: cells.map((r) => r.map((c) => c || { va: "top" })), ...(spans.length ? { spans } : {}) };
   }
   /** 격자 → 탭 구분 글(엑셀 규칙 - 탭·줄바꿈·따옴표가 든 칸은 "…" 로 감싸고 " 는 "") */
@@ -1369,7 +1371,12 @@
   function portableTableBlock(t) {
     if (!window.NexaRich || !NexaClip.tableHtml) return null;
     let r = null; try { r = NexaRich.fromHtml(NexaClip.tableHtml(t), { id: (p) => (p === "b" ? newId() : rid(p)), base: NexaClip.baseUrl(BASE) }); } catch (e) { r = null; }
-    return (r && r.blocks.find((b) => b.type === "table")) || null;
+    const tb = (r && r.blocks.find((b) => b.type === "table")) || null;
+    // 칸 선(F16) - 표 HTML 변환기(nexa-rich)는 표 전체 선만 읽는다 → 모형 칸 bd 를 칸 border 로 직접(합친 칸은 왼쪽 위 칸 자리)
+    if (tb && Array.isArray(t.cells) && NexaClip.pageOfBd) {
+      const at = {}; (tb.rows || []).forEach((row, ri) => { let col = 0; for (const cl of row.cells || []) { while (at[ri + ":" + col]) col++; const cs = cl.colspan || 1, rs = cl.rowspan || 1; for (let i = 0; i < rs; i++) for (let j = 0; j < cs; j++) at[(ri + i) + ":" + (col + j)] = i || j ? 1 : 2; const b = NexaClip.pageOfBd(t.cells[ri] && t.cells[ri][col] && t.cells[ri][col].bd); if (b) cl.border = { ...(cl.border || {}), ...b }; col += cs; } });
+    }
+    return tb;
   }
   /** 서식 있는 HTML(Word · 웹 · 다른 페이지) → 블록으로 붙이기(0.25.202 · nexa-rich.js). into = 붙일 편집기(본문 ed · 표 칸 · 글 상자), flat = 표·그림 블록을 문단·글자처럼.
    *  그림: Word 의 임시 파일 주소(file://…msohtmlclip…)는 서버가 읽어 저장(/api/clip-file - 이 PC 클립보드와 글 해시가 같을 때만) · data: 는 올리기 · 그 밖은 뺀다.

@@ -10,7 +10,7 @@
           { kind: "text",  x, y, w, h, text, size?(pt), bold?, color?, align?, rot?, rich? }
         rot = 회전(도 · 시계 방향 · 상자 가운데 기준 - x y w h 는 돌리기 전 상자) · 선 · 화살표 · 표에는 없다(F6). 모르는 쪽(옛 판)은 무시해 돌지 않은 채로 붙는다
         rich = 글의 서식(페이지 블록 - nexa-rich 꼴 [{ type: "p", align?, runs: [{ t, b?, i?, u?, s?, c?, … }] }]) - 받는 슬라이드가 slideText 로 슬라이드 글 표기로 옮긴다. 모르면 text 그대로(F6)
-          { kind: "table", x, y, w, h, rows: [[글, …], …], cells?: [[{ b, i, u, c, bg, al, va, size(pt), ff, bd?: { t, r, b, l: 색 | { c, w(px) } } }]], colW?, rowH?(px), spans?: [{ r, c, rs, cs }], rule?(선 색) } - 받는 화면은 cells · spans · 너비까지 옮긴다(F1)
+          { kind: "table", x, y, w, h, rows: [[글, …], …], cells?: [[{ b, i, u, c, bg, al, va, size(pt), ff, bd?: { t, r, b, l: 색 | { c, w(px), dash? } | { w: 0 }(선 없음) } - 없는 변 = 모름(rule) · F16 }]], colW?, rowH?(px), spans?: [{ r, c, rs, cs }], rule?(선 색) } - 받는 화면은 cells · spans · 너비까지 옮긴다(F1)
           { kind: "other", x, y, w, h, label, svg? }   - 바꿀 수 없는 종류(차트 · 아이콘 …) - 받는 화면이 건너뛰고 알린다(그림으로 붙이기는 PNG 단계에서)
             svg = 화면에 그린 차트 SVG 글(chartSvg - 200KB 안) - 받는 화면에서 붙일 때 공용 배선이 그림으로 그려 올려 image(was: "chart")로 바꾼다(svgPics · F23)
         x · y 는 고른 것들의 묶음 상자 왼쪽 위에서 잰다(여럿을 복사해도 서로의 자리가 남는다)
@@ -115,7 +115,84 @@
     const cells = Array.isArray(it.cells) && it.cells.some((r) => Array.isArray(r) && r.some((c) => c && typeof c === "object" && Object.keys(c).length));
     return !!(cells || (Array.isArray(it.spans) && it.spans.length) || (Array.isArray(it.colW) && it.colW.length));
   }
-  /** opt.bare - 모형에 선 색(rule)이 없으면 선을 적지 않는다(받는 시트가 원본에 없던 선을 얻지 않게). 없으면 늘 선(#999999 - 다른 프로그램에 붙일 때) */
+  // ---------------------------------------------------------------- 칸 선(칸마다 · 변마다 - F16 · PG-160)
+  // 공용 모형 칸 bd = { t, r, b, l: 변 } - 변 = 색(옛 꼴 - 굵기 1px) | { c: 색, w: 굵기(px - 이 모형의 길이 단위 · F26 부터 px), dash?: dash | dot | double } | { w: 0 }(선 없음). 없는 변 = 모름(받는 쪽 기본 선 - rule).
+  // 모든 칸 · 모든 변이 같은 선이면 bd 를 싣지 않고 rule 하나로 접는다(전과 같은 모형 - bdFold)
+  const BD_W0 = 1, BD_SIDES = ["t", "r", "b", "l"], BD_CSS = { dash: "dashed", dot: "dotted", double: "double" }, BD_OF_CSS = { dashed: "dash", dotted: "dot", double: "double" };
+  /** 색 → #rrggbb(#rgb 는 늘림 · #rrggbbaa 는 그대로 - 옛 tableObj 와 같다) | null */
+  const bdHex = (v) => { const s = String(v || ""); return /^#[0-9a-f]{3}$/i.test(s) ? "#" + [...s.slice(1)].map((x) => x + x).join("") : /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(s) ? s : null; };
+  /** 칸 선 한 변 → { c, w(px), dash? } | { w: 0 }(선 없음) | null(모름) - 옛 꼴(색 글)도 읽는다 */
+  function bdSide(v) {
+    if (v == null || v === false || v === "") return null;
+    if (v === "none") return { w: 0 };
+    if (typeof v === "string") { const c = bdHex(v); return c ? { c, w: BD_W0 } : null; }
+    if (typeof v !== "object") return null;
+    if ("w" in v && +v.w === 0) return { w: 0 };
+    const c = bdHex(v.c); if (!c) return null;
+    const w = +v.w > 0 ? Math.min(20, Math.round(+v.w * 100) / 100) : BD_W0;
+    return { c, w, ...(BD_CSS[v.dash] ? { dash: v.dash } : {}) };
+  }
+  const bdKey = (s) => (s ? (s.w ? `${String(s.c).slice(0, 7).toUpperCase()}|${s.w}|${s.dash || ""}` : "none") : "");
+  /** 변 → CSS 값("1.5pt solid #C00000" | "none") */
+  const bdPt = (px) => Math.round(px * 0.75 * 100) / 100, bdPx = (pt) => Math.round(((pt * 4) / 3) * 100) / 100;
+  const bdCss = (s) => (s && s.w > 0 ? `${bdPt(s.w)}pt ${BD_CSS[s.dash] || "solid"} ${String(s.c).slice(0, 7)}` : "none");
+  /** CSS 테두리 값(border · border-top …) → 변 | null(값 없음). 굵기 없으면 1px · 색 없으면 검정(windowtext · auto) */
+  function bdOfCss(v) {
+    const s = String(v == null ? "" : v).trim().toLowerCase(); if (!s) return null;
+    if (/^(none|hidden)\b|^0(?![\d.])/.test(s) || /\b(none|hidden)\b/.test(s)) return { w: 0 };
+    const wm = /(-?[\d.]+(?:pt|px|in|cm|mm)?)(?![\w#])/.exec(s.replace(/#[0-9a-f]+|rgba?\([^)]*\)/g, " ")), kw = /\b(thin|medium|thick)\b/.exec(s);
+    const px = wm ? cssPx(wm[1]) : kw ? { thin: 1, medium: 3, thick: 5 }[kw[1]] : 1;
+    if (px != null && px <= 0) return { w: 0 };
+    const dm = /\b(dashed|dotted|double)\b/.exec(s);
+    return { c: cssColor(s) || "#000000", w: Math.min(20, Math.round((px == null ? 1 : px) * 100) / 100), ...(dm ? { dash: BD_OF_CSS[dm[1]] } : {}) };
+  }
+  /** 칸 서식 격자(cells[][] - null 칸 = 합친 칸에 가려짐)의 bd 를 다듬는다(제자리) → rule.
+   *  ① 모든 칸 · 모든 변이 같은 선(선 없음 포함)이면 bd 를 지우고 rule = 그 색(선 없음이면 rule 그대로) - 전과 같은 모형
+   *  ② 아니면 rule(그대로)의 기본 선(같은 색 · 1.34px(1pt) 이하 · 실선)과 같은 변은 빼고(받는 쪽 기본 선과 같다) 나머지만 { c, w, dash? } | { w: 0 } 로. 빈 bd 는 지운다 */
+  function bdFold(cells, rule) {
+    const list = []; for (const r of cells || []) for (const c of r || []) if (c && typeof c === "object") list.push(c);
+    const sides = list.map((c) => { const b = c.bd && typeof c.bd === "object" ? c.bd : typeof c.bd === "string" ? { t: c.bd, r: c.bd, b: c.bd, l: c.bd } : {}; const o = {}; for (const k of BD_SIDES) o[k] = bdSide(b[k]); return o; });
+    const keys = new Set(); let full = true;
+    for (const o of sides) for (const k of BD_SIDES) { if (o[k]) keys.add(bdKey(o[k])); else full = false; }
+    if (!keys.size || (full && keys.size === 1)) {
+      for (const c of list) delete c.bd;
+      const one = sides.length && sides[0].t; return one && one.w > 0 && keys.size === 1 && full ? rule || String(one.c).slice(0, 7).toUpperCase() : rule || null;
+    }
+    const R = rule ? String(rule).slice(0, 7).toUpperCase() : null;
+    list.forEach((c, i) => {
+      const o = {}; for (const k of BD_SIDES) { const s = sides[i][k]; if (!s) continue; if (R && s.w > 0 && !s.dash && String(s.c).slice(0, 7).toUpperCase() === R && s.w <= 1.34) continue; o[k] = s; }
+      if (Object.keys(o).length) c.bd = o; else delete c.bd;
+    });
+    return rule || null;
+  }
+  /** 페이지 표 칸 선(border.{top,right,bottom,left} = "none" | "thick" | { w(pt), c, dash }) → 공용 모형 bd(굵기 px) | null(칸이 정한 선 없음) */
+  function bdOfPage(border) {
+    if (!border || typeof border !== "object") return null;
+    const o = {};
+    [["top", "t"], ["right", "r"], ["bottom", "b"], ["left", "l"]].forEach(([s, k]) => {
+      const v = border[s]; if (v == null) return;
+      if (v === "none") o[k] = { w: 0 };
+      else if (v === "thick") o[k] = { c: "#333333", w: 2 };  // 1.5pt
+      else if (typeof v === "object") { const c = bdHex(v.c) || "#333333"; o[k] = { c: c.slice(0, 7).toUpperCase(), w: bdPx(+v.w > 0 ? +v.w : v.dash === "double" ? 2.25 : 0.5), ...(BD_CSS[v.dash] ? { dash: v.dash } : {}) }; }
+    });
+    return Object.keys(o).length ? o : null;
+  }
+  /** 공용 모형 bd → 페이지 표 칸 border(굵기 pt) | null(정한 변 없음 - 모르는 변은 표 기본 선) */
+  function pageOfBd(bd) {
+    if (!bd) return null;
+    const b = typeof bd === "string" ? { t: bd, r: bd, b: bd, l: bd } : bd, o = {};
+    [["t", "top"], ["r", "right"], ["b", "bottom"], ["l", "left"]].forEach(([k, s]) => { const v = bdSide(b[k]); if (!v) return; o[s] = v.w > 0 ? { w: bdPt(v.w), c: String(v.c).slice(0, 7).toUpperCase(), ...(v.dash ? { dash: v.dash } : {}) } : "none"; });
+    return Object.keys(o).length ? o : null;
+  }
+  /** 슬라이드 칸 bd({ T|B|L|R: [색, 굵기 px] } - Render.tableGrid · common.table_cell_styles) → 공용 모형 bd | null. col = 색 → #RRGGBB | null */
+  function bdOfSlide(bd, col) {
+    if (!bd || typeof bd !== "object") return null;
+    const o = {};
+    for (const K of ["T", "R", "B", "L"]) { const v = bd[K]; if (!Array.isArray(v)) continue; const c = col(v[0]), px = +v[1]; if (!c) continue; o[K.toLowerCase()] = isFinite(px) && px <= 0 ? { w: 0 } : { c, w: Math.min(20, isFinite(px) && px > 0 ? px : 1) }; }
+    return Object.keys(o).length ? o : null;
+  }
+  /** opt.bare - 모형에 선 색(rule)이 없으면 선을 적지 않는다(받는 시트가 원본에 없던 선을 얻지 않게). 없으면 늘 선(#999999 - 다른 프로그램에 붙일 때).
+   *  칸 bd(변마다 선 - F16)가 있는 칸은 네 변을 따로(border-top:1.5pt solid #…) - 모르는 변은 rule 기본 선 · 선 없음 = none */
   function tableHtml(it, opt) {
     const rows = it.rows || [], m = Math.max(1, ...rows.map((r) => r.length)), pt = (px) => Math.round(px * 0.75 * 10) / 10;
     const hide = new Set(), spanAt = {};
@@ -129,7 +206,11 @@
       const st = (it.cells && it.cells[i] && it.cells[i][j]) || {}, sp = spanAt[i + ":" + j];
       const w = cw ? cw.slice(j, j + (sp ? Math.max(1, sp.cs) : 1)).reduce((a, v) => a + v, 0) : 0;
       const font = [famCss(st.ff, st.ffe), st.size ? `font-size:${st.size}pt` : "", st.c ? `color:${st.c}` : "", st.b ? "font-weight:bold" : "", st.i ? "font-style:italic" : ""].filter(Boolean).join(";");
-      const css = [rule ? `border:1px solid ${rule}` : "", "padding:3pt 6pt", w ? `width:${pt(w)}pt` : "", st.bg ? `background:${st.bg}` : "", st.va ? `vertical-align:${st.va}` : "", st.al && st.al !== "left" ? `text-align:${st.al}` : "", font].filter(Boolean).join(";");
+      const bd = st.bd && typeof st.bd === "object" ? st.bd : typeof st.bd === "string" ? { t: st.bd, r: st.bd, b: st.bd, l: st.bd } : null, own = bd ? BD_SIDES.map((k) => bdSide(bd[k])) : [];
+      const line = own.some(Boolean)  // 칸 선(F16) - 정한 변은 그 선 · 모르는 변은 rule 기본 선(없으면 적지 않음)
+        ? BD_SIDES.map((k, n) => (own[n] ? `border-${{ t: "top", r: "right", b: "bottom", l: "left" }[k]}:${bdCss(own[n])}` : rule ? `border-${{ t: "top", r: "right", b: "bottom", l: "left" }[k]}:1px solid ${rule}` : "")).filter(Boolean).join(";")
+        : rule ? `border:1px solid ${rule}` : "";
+      const css = [line, "padding:3pt 6pt", w ? `width:${pt(w)}pt` : "", st.bg ? `background:${st.bg}` : "", st.va ? `vertical-align:${st.va}` : "", st.al && st.al !== "left" ? `text-align:${st.al}` : "", font].filter(Boolean).join(";");
       const text = esc(r[j] == null ? "" : r[j]).replace(/\n/g, '<br style="mso-data-placement:same-cell">');  // Excel 이 칸 안 줄바꿈을 행으로 쪼개지 않게
       return `<td${sp ? `${sp.rs > 1 ? ` rowspan="${sp.rs}"` : ""}${sp.cs > 1 ? ` colspan="${sp.cs}"` : ""}` : ""}${w ? ` width="${Math.round(w)}"` : ""}${st.bg ? ` bgcolor="${esc(st.bg)}"` : ""} style="${esc(css)}">${font ? `<span style="${esc(font)}">${text}</span>` : text}</td>`;
     }).join("") + "</tr>").join("");
@@ -458,6 +539,9 @@
         const ign = cs > 1 && /colspan/i.test(st["mso-ignore"] || "");  // 엑셀의 넘쳐 보이는 글(colspan + mso-ignore:colspan) = 병합 아님 - 나머지 자리는 빈칸
         if (rs > 1) cell.rs = rs; if (cs > 1 && !ign) cell.cs = cs;
         const bc = cssColor(st.border || st["border-bottom"] || st["border-color"]); if (bc) borders[bc] = (borders[bc] || 0) + 1;
+        // 칸 선(변마다 - F16): border-top … 가 있으면 그것 · 없으면 border. 모든 칸이 같으면 아래 bdFold 가 지운다(전과 같은 rule 하나)
+        const bdv = {}; for (const [k, s] of [["t", "top"], ["r", "right"], ["b", "bottom"], ["l", "left"]]) { const v = bdOfCss(st["border-" + s] != null ? st["border-" + s] : st.border); if (v) bdv[k] = v; }
+        if (Object.keys(bdv).length) cell.bd = bdv;
         if (cs === 1) { const w = cssPx(st.width) || cssPx(td.getAttribute("width")); if (w && !cellW[k]) cellW[k] = w; }
         if (!h && rs === 1) h = cssPx(st.height) || cssPx(td.getAttribute("height"));
         for (let a2 = 0; a2 < rs; a2++) for (let b2 = 0; b2 < cs; b2++) { rows[r + a2] = rows[r + a2] || []; rows[r + a2][k + b2] = !a2 && !b2 ? cell : ign && b2 ? { t: "" } : null; }
@@ -469,7 +553,7 @@
     const cols = [...tb.querySelectorAll("col")].map((el) => cssPx(styleOf(el).width) || cssPx(el.getAttribute("width")) || 0);
     const colW = Array.from({ length: m }, (_, i) => (cols.length === m && cols[i]) || cellW[i] || 0), known = colW.filter((v) => v > 0), avgW = known.length ? known.reduce((a, v) => a + v, 0) / known.length : 120;
     const knownH = rowH.filter((v) => v > 0), avgH = knownH.length ? knownH.reduce((a, v) => a + v, 0) / knownH.length : 28;
-    const rule = Object.keys(borders).sort((a, b) => borders[b] - borders[a])[0] || null;
+    const rule = Object.keys(borders).sort((a, b) => borders[b] - borders[a])[0] || null; bdFold(rows, rule);  // rule 은 전과 같게(가장 많은 색) - 칸 선은 다를 때만 남는다
     return { rows: rows.map((r) => Array.from({ length: m }, (_, i) => (r[i] === undefined ? { t: "" } : r[i]))), colW: colW.map((v) => v || avgW), rowH: rows.map((_, i) => rowH[i] || avgH), rule };
   }
   /** HTML 의 맨 바깥 표들 → [<table…>…</table> 글] (표 안의 표는 바깥 표에 든 채로) */
@@ -918,16 +1002,22 @@
     return notice("big:" + what, what === "xls" ? NOTE.bigXls : what === "native" ? NOTE.bigNative : NOTE.bigPic);
   }
   const pxOfPt = (pt, d) => (pt ? Math.round(+pt * PT_PX * 10) / 10 : d);  // 공용 모형 글자 크기 · 선 두께(pt) → 슬라이드 px (PT_PX = 1pt 의 px)
+  /** 칸 선(cells[][].bd = { t, r, b, l: 변 } - bdSide) → 슬라이드 표 객체 borders [[행, 열, 변, 색, 굵기 px]] - 격자선 위에 덮인다(common.table_cell_styles · render.js 같은 규칙).
+   *  선 없음({ w: 0 })과 모르는 변은 싣지 않는다(격자선 그대로 - 슬라이드 borders 에 '선 지움'이 없다 · 0 굵기는 PPTX 에서 가는 선이 될 수 있다). nr · nc = 옮길 행 · 열 수 */
+  function bdBorders(cells, nr, nc) {
+    const out = [];
+    for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) {
+      const b = cells && cells[i] && cells[i][j] && cells[i][j].bd; if (!b || typeof b !== "object") continue;
+      for (const k of BD_SIDES) { const s = bdSide(b[k]); if (s && s.w > 0) out.push([i, j, k.toUpperCase(), s.c, Math.max(0.5, Math.min(20, s.w))]); }
+    }
+    return out;
+  }
   /** 공용 모형의 표 → 슬라이드 표 객체(table-obj) - 열 너비 · 행 높이 · 칸 서식(b · i · c · bg · al · va · size) · 병합(spans) */
   function tableObj(it) {
     const rows = it.rows || [], nc = Math.max(1, ...rows.map((r) => r.length)), cw = Array.isArray(it.colW) && it.colW.length === nc ? it.colW : Array(nc).fill(Math.max(40, (+it.w || nc * 120) / nc));
     const rh = Array.isArray(it.rowH) && it.rowH.length === rows.length ? it.rowH : Array(rows.length).fill(Math.max(20, (+it.h || rows.length * 28) / Math.max(1, rows.length)));
     const span = {}; for (const sp of it.spans || []) span[sp.r + ":" + sp.c] = [sp.rs || 1, sp.cs || 1];
-    // 칸 선(cells[][].bd = { t, r, b, l: 색 | { c: 색, w: 굵기 px } }) → 표 객체 borders [[행, 열, 변, 색, 굵기]] - 격자선 위에 덮인다(common.table_cell_styles · render.js 같은 규칙 · 셀 bd 는 격자선에 덮인다)
-    const hex6 = (v) => { const s = String(v || ""); return /^#[0-9a-f]{3}$/i.test(s) ? "#" + [...s.slice(1)].map((x) => x + x).join("") : /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(s) ? s : null; };
-    const borders = [];
-    rows.forEach((_, i) => { for (let j = 0; j < nc; j++) { const b = it.cells && it.cells[i] && it.cells[i][j] && it.cells[i][j].bd; if (!b || typeof b !== "object") continue;
-      for (const k of ["t", "r", "b", "l"]) { const v = b[k], c = hex6(v && typeof v === "object" ? v.c : v); if (c) borders.push([i, j, k.toUpperCase(), c, Math.max(0.5, Math.min(20, +(v && v.w) || 1))]); } } });
+    const borders = bdBorders(it.cells, rows.length, nc);
     return { type: "table-obj", x: +it.x || 0, y: +it.y || 0, w: +it.w || cw.reduce((a, v) => a + v, 0), h: +it.h || rh.reduce((a, v) => a + v, 0), cols: cw.map((w) => ({ w: Math.max(1, Math.round(w)) })),
       rows: rows.map((r, i) => ({ h: Math.max(1, Math.round(rh[i])), cells: Array.from({ length: nc }, (_, j) => {
         const c = (it.cells && it.cells[i] && it.cells[i][j]) || {}, raw = String(r[j] == null ? "" : r[j]);
@@ -1008,6 +1098,16 @@
         // 병합(칸의 span [행 수, 열 수]) - 받는 화면(페이지 표 · 시트 병합)이 되살린다(F1)
         const spans = []; (el.rows || []).forEach((r, i) => (Array.isArray(r) ? r : r.cells || []).forEach((c, j) => { const s = c && typeof c === "object" && Array.isArray(c.span) ? c.span : null; if (s && ((+s[0] || 1) > 1 || (+s[1] || 1) > 1)) spans.push({ r: i, c: j, rs: Math.max(1, +s[0] || 1), cs: Math.max(1, +s[1] || 1) }); }));
         const rule = col(el.style && el.style.rule);
+        // 칸 선(F16) - 칸 bd({ T: [색, px] }) 위에 표 borders [[행, 열, 변, 색?, 굵기?]](행 · 열 null · "*" = 줄 전체 - render.js tableCellStyles 와 같은 덮기) → 칸 bd(px). 모두 같으면 bdFold 가 rule 하나로
+        const tix = (v) => (v == null || v === "" || v === "*" ? null : Number.isInteger(+v) && +v >= 0 ? +v : false);
+        cells.forEach((r, i) => r.forEach((cl, j) => { const src = (el.rows[i] && (Array.isArray(el.rows[i]) ? el.rows[i] : el.rows[i].cells || [])[j]) || null; const b = src && typeof src === "object" ? bdOfSlide(src.bd, col) : null; if (b) cl.bd = b; }));
+        for (const bb of el.borders || []) {
+          if (!Array.isArray(bb) || bb.length < 3) continue;
+          const r = tix(bb[0]), c = tix(bb[1]), sd = String(bb[2] || "").toUpperCase(), cc = col(bb.length > 3 && bb[3] ? bb[3] : rule), w = bb.length > 4 && bb[4] != null && bb[4] !== "" && !isNaN(+bb[4]) ? +bb[4] : 1;
+          if (r === false || c === false || !sd || !cc) continue;
+          cells.forEach((row, i) => { if (r != null && i !== r) return; row.forEach((cl, j) => { if (c != null && j !== c) return; const b = { ...(cl.bd || {}) }; for (const K of sd) if ("TBLR".includes(K)) b[K.toLowerCase()] = w <= 0 ? { w: 0 } : { c: cc, w: Math.min(20, w) }; cl.bd = b; }); });
+        }
+        bdFold(cells, rule);
         list.push({ kind: "table", ...b, rows, cells, colW: (el.cols || []).map((c) => +c.w || 1), rowH: (el.rows || []).map((r) => +r.h || 1), ...(spans.length ? { spans } : {}), ...(rule ? { rule } : {}) });
         return;
       }
@@ -1203,5 +1303,5 @@
   }
   /** 셀 · 칸 범위 복사의 HTML 에 표식을 넣는다(서버가 이 PC 의 복사인지 보는 표식 - 개체 복사의 data-nexa-clip 과 같다) → { html, id } */
   function markHtml(html) { const id = newId(); return { id, html: /<table/i.test(html) ? html.replace(/<table/i, `<table data-nexa-clip="${id}"`) : `<div data-nexa-clip="${id}"></div>` + html }; }
-  root.NexaClip = { slideRich, slideCopy, fileSrcs, clipFiles, pastePics, clipPics, webPics, bigNote, fetchPic, moveIn, grpXf, xfPt, xfBox, rotNorm, slideEls, tableObj, portableOf, unmark, zwOff, zwPortable, chartSvg, svgPng, svgPics, nativeSend, pptPaste, pptAsk, onNotice, notice, bump, baseUrl, appOf, textOverPic, htmlParts, sheetParts, htmlTables, picPlan, picPng, markEsc, slideText, htmlSlideText, richTable, markHtml, r1c1ToA1, xlFormulas, a1ToR1C1, xlsXml, xlsSend, xlsFontKeeps, xlHtmlFormula, xlHtmlBack, KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, nativeOn, draw, cropPng, wrap, writeWithPng, asText, htmlGrid, htmlTable, faceOf, faceMost, tsvGrid, readAll, choose, special, idOf, clean, cssColor, cssPx, cssDecl, tableHtml, famCss };
+  root.NexaClip = { bdSide, bdOfCss, bdFold, bdOfPage, pageOfBd, bdOfSlide, bdBorders, slideRich, slideCopy, fileSrcs, clipFiles, pastePics, clipPics, webPics, bigNote, fetchPic, moveIn, grpXf, xfPt, xfBox, rotNorm, slideEls, tableObj, portableOf, unmark, zwOff, zwPortable, chartSvg, svgPng, svgPics, nativeSend, pptPaste, pptAsk, onNotice, notice, bump, baseUrl, appOf, textOverPic, htmlParts, sheetParts, htmlTables, picPlan, picPng, markEsc, slideText, htmlSlideText, richTable, markHtml, r1c1ToA1, xlFormulas, a1ToR1C1, xlsXml, xlsSend, xlsFontKeeps, xlHtmlFormula, xlHtmlBack, KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, nativeOn, draw, cropPng, wrap, writeWithPng, asText, htmlGrid, htmlTable, faceOf, faceMost, tsvGrid, readAll, choose, special, idOf, clean, cssColor, cssPx, cssDecl, tableHtml, famCss };
 })(typeof window !== "undefined" ? window : globalThis);
