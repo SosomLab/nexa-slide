@@ -692,4 +692,31 @@
     [/^큰 표는 (.+)까지만 넣었습니다$/, (m, a) => `Large tables were cut to ${a.replace(/(\d+)행 × (\d+)열/g, "$1 rows × $2 columns")}`],
     [/^그림 (\d+)개는 넣지 않았습니다\(그림만 따로 복사해 붙이세요\)$/, "Left out $1 picture(s) (copy the pictures separately and paste them)"],
   );
+  // 페이지 · 시트의 붙여넣기 알림 · 골라 붙여넣기 창(PG-172 - page.html · sheet.html 의 번역 범위에 #toast · .nxc-back 을 더했다) · 클립보드 누락 P3 1차(F13 · F17 · F18 · F20 · F25)
+  Object.assign(en.dict, {
+    "PowerPoint 도형 그대로 - 편집할 수 있는 요소로": "The PowerPoint shapes as they are - as editable elements",
+    "PowerPoint 고유 형식 주고받기가 꺼져 있습니다 - 그림 · 글로 붙여 주세요": "Exchanging PowerPoint's own format is turned off - paste as a picture or as text",
+    "차트는 그림으로 넣었습니다 - 이 화면에는 차트 개체가 없습니다": "The chart was inserted as a picture - this screen has no chart objects",
+    "범위가 커서 그림 · PowerPoint 표 형식은 싣지 않았습니다 - 다른 프로그램에는 글 · HTML 표로 붙습니다": "The range is large, so no picture or PowerPoint table format was added - other programs get text and an HTML table",
+    "범위가 커서 Excel 형식은 싣지 않았습니다 - Excel 에는 HTML 표로 붙습니다(수식은 값으로)": "The range is large, so no Excel format was added - Excel gets an HTML table (formulas become values)",
+    "복사한 것이 커서 PowerPoint 고유 형식은 싣지 않았습니다 - PowerPoint 에는 그림 · HTML 로 붙습니다": "What you copied is large, so PowerPoint's own format was not added - PowerPoint gets a picture or HTML",
+    "개체를 고른 채라 본문의 마지막 커서 자리에 붙였습니다": "Objects were selected, so it was pasted at the last cursor position in the body",
+    "그림을 넣었습니다": "Inserted the picture",
+    "그림을 넣을 자리에 커서를 두세요": "Put the cursor where the picture should go",
+    "png · jpg · gif 그림만 넣을 수 있습니다": "Only png, jpg and gif pictures can be inserted",
+  });
+  en.patterns.push(
+    [/^시트 연결 (\d+)개는 끊고 값만 붙였습니다$/, "Cut $1 sheet link(s) and pasted only the values"],
+    [/^그림 (\d+)개는 가져오지 못했습니다$/, "Could not bring in $1 picture(s)"],
+    [/^그림 (\d+)개는 가져오지 못했습니다\(다른 기기의 클립보드 · 지원하지 않는 형식\) - 그림만 따로 복사해 붙이세요$/, "Could not bring in $1 picture(s) (clipboard of another device · unsupported format) - copy the pictures separately and paste them"],
+    [/^개체 (\d+)개를 붙였습니다$/, "Pasted $1 object(s)"],
+    [/^개체 (\d+)개를 붙였습니다 - (\d+)개는 (페이지|시트)에 없는 종류라 뺐습니다$/, (m, a, b, w) => `Pasted ${a} object(s) - left out ${b} of a kind the ${w === "시트" ? "sheet" : "page"} does not have`],
+    [/^개체 (\d+)개를 붙였습니다 - (\d+)개는 화면 사이에 옮길 수 없는 종류(?:\((.+)\))?라 뺐습니다$/, (m, a, b, k) => `Pasted ${a} object(s) - left out ${b} of a kind that cannot move between screens${k ? ` (${k})` : ""}`],
+    [/^그림 (\d+)개를 넣었습니다$/, "Inserted $1 pictures"],
+    [/^그림 (\d+)개를 (\S+) 에 넣었습니다 - 끌어 옮기기 · 모서리로 크기 · Delete 로 지우기$/, "Inserted $1 picture(s) at $2 - drag to move · corners to resize · Delete to remove"],
+    [/^PowerPoint 도형을 붙였습니다 - 바꾸지 못한 것: (.+)$/, (m, a) => "Pasted the PowerPoint shapes - could not convert: " + a.split(" · ").map(t).join(" · ")],  // 묶음 = 종류 이름 목록 → 조각 번역
+    // 묶음 = 사용자 글(링크 주소) - "whole" = 조각 번역보다 먼저 · 묶음은 번역하지 않는다(i18n.js tr1 · PG-172i)
+    [/^찾을 수 없는 링크 대상: (.+)$/, "Link target not found: $1", "whole"],
+    [/^열 수 없는 링크 주소: (.+)$/, "Cannot open link address: $1", "whole"],
+  );
 })();

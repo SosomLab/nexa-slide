@@ -1551,6 +1551,78 @@ def case_ppt(env, a):
         finally:
             pres7.Saved = True
             pres7.Close()
+
+        # ---- P10 F17(0.25.221) 슬라이드 골라 붙여넣기(Ctrl+Alt+V)의 PowerPoint 도형 '개체로'(ppt) - 글 있는 도형 · 글 없는 도형
+        group("PowerPoint 도형 → 슬라이드 Ctrl+Alt+V '개체로' (F17)")
+        pres10, sl10 = ppt_new_slide(app)
+        try:
+            box10 = sl10.Shapes.AddShape(1, 60, 60, 220, 80)
+            box10.TextFrame.TextRange.Text = "개체로 글 도형"
+            box10.Fill.ForeColor.RGB = 0xAAEEFF  # #FFEEAA
+            bare10 = sl10.Shapes.AddShape(9, 320, 60, 100, 80)  # 타원 · 글 없음
+            bare10.Fill.ForeColor.RGB = 0xC0C000  # #00C0C0
+            for what, shp, kw, deck in (("글 있는 도형", box10, "개체로글도형", "zlivef17a"), ("글 없는 도형", bare10, None, "zlivef17b")):
+                if not office_copy(lambda s=shp: s.Copy(), "Art::GVML ClipFormat"):
+                    check(f"PowerPoint {what} 복사가 클립보드에 올라왔다(Art::GVML)", False, clip_formats())
+                    continue
+                slide_open(env, deck, [])
+                g = env.special(SLIDE_PRE + "await esc();", "ppt")
+                d = slide_dump(env)
+                cp = [c for c in g["calls"] if c["k"] == "clip-paste"]
+                res = (cp[0]["res"] if cp else None) or {}
+                ed = env.cdp.ev(SLIDE_PRE + "const id = S.sel; KD('Enter'); await w(500); const ok = !!(S.editing && S.editing.el && S.editing.el.id === id);"
+                                " if (S.editing) KD('Escape', {}, S.editing.ed); await w(300); return { id, ok };") if d["els"] else {"id": None, "ok": False}
+                info(f"{what} → 슬라이드 Ctrl+Alt+V", f"창 항목 {g['opts']} · 꺼짐 {g['off']} · 고름 {g['picked']} · clip-paste {res.get('ok')} {res.get('reason', '')} · 요소 {[(e.get('type'), el_texts(e)[:1]) for e in d['els']]} · 편집 {ed.get('ok')} · 알림 '{g['toast'][:80]}'")
+                check(f"{what} → Ctrl+Alt+V 창에 '개체로'(ppt) 항목이 있고 켜짐", "ppt" in g["opts"] and "ppt" not in g["off"], {"opts": g["opts"], "off": g["off"]})
+                if kw:
+                    check(f"{what} → [개체로] = 서버가 도형을 읽음(clip-paste ok) · 요소 하나(그림 · 글 상자 아님) · 글 '개체로 글 도형'", g["picked"] and res.get("ok") is True and len(d["els"]) == 1
+                          and d["els"][0].get("type") not in ("image", "text") and kw in sq(" ".join(el_texts(d["els"][0]))), {"calls": g["calls"], "els": d["els"]})
+                    check(f"{what} → [개체로] 결과는 편집할 수 있는 요소(Enter 로 글 편집이 열림)", bool(ed.get("ok")), ed)
+                else:
+                    # 의심: navigator.clipboard.read 의 PNG(브라우저가 다시 만든 것)와 paste 이벤트의 PNG 해시가 달라 서버가 nomatch - 이 다리는 두 길 모두 같은 원본 PNG 를 준다(아래 Ctrl+V 와 견줌)
+                    info(f"{what} → [개체로] 결과(nomatch 인가)", f"clip-paste {res.get('ok')} reason={res.get('reason')} · 요소 {[e.get('type') for e in d['els']]}")
+                    office_copy(lambda s=shp: s.Copy(), "Art::GVML ClipFormat")
+                    slide_open(env, deck + "v", [])
+                    r = env.paste("document.body", SLIDE_PRE + "await esc();")
+                    d2 = slide_dump(env)
+                    cp2 = [c for c in r["calls"] if c["k"] == "clip-paste"]
+                    res2 = (cp2[0]["res"] if cp2 else None) or {}
+                    info(f"{what} → 같은 것을 Ctrl+V(견줌)", f"clip-paste {res2.get('ok')} reason={res2.get('reason')} · 요소 {[e.get('type') for e in d2['els']]} · 그림 {r['clip']['png']}바이트")
+        finally:
+            pres10.Saved = True
+            pres10.Close()
+
+        # ---- P11 F13(0.25.221) PowerPoint 차트만 → 페이지 · 시트(차트 개체가 없는 화면) = 그림 + '차트는 그림으로 넣었습니다' 알림
+        group("PowerPoint 차트만 → 페이지 · 시트 (F13)")
+        pres11, sl11 = ppt_new_slide(app)
+        try:
+            try:
+                ch11 = sl11.Shapes.AddChart2(-1, 51, 60, 60, 400, 250)  # 51 = xlColumnClustered(내장 워크북 기본 값)
+            except Exception as e:  # noqa: BLE001
+                ch11 = None
+                skip("PowerPoint 차트 만들기", str(e)[:200])
+            if ch11 is not None:
+                check("숨은 PowerPoint 의 차트 복사가 클립보드에 올라왔다(Art::GVML)", office_copy(lambda: ch11.Copy(), "Art::GVML ClipFormat"), clip_formats())
+                wait_chart = "for (let i = 0; i < 40 && !/차트는 그림으로/.test(toastT()); i++) await w(100); return toastT();"
+                page_open(env, "zlivef13a", [{"id": "b01", "type": "p", "runs": [{"t": "앞"}]}, {"id": "b02", "type": "p", "runs": [{"t": "뒤"}]}])
+                r = env.paste("document.activeElement", PAGE_PRE + "await esc(); await caretIn('b02', 0);")
+                tst = env.cdp.ev(PAGE_PRE + wait_chart)
+                d = page_dump(env)
+                cp = [c for c in r["calls"] if c["k"] == "clip-paste"]
+                res = (cp[0]["res"] if cp else None) or {}
+                n_img = sum(1 for b in d["blocks"] if b.get("type") == "image") + sum(1 for o in d["objects"] if o.get("type") == "image")
+                info("차트 → 페이지", f"clip-paste {res.get('ok')} reason={res.get('reason')} skipped={res.get('skipped')} · 블록 {[b.get('type') for b in d['blocks']]} · 개체 {[o.get('type') for o in d['objects']]} · 알림 '{tst[:100]}'")
+                check("PowerPoint 차트만 → 페이지 = 그림 하나 · 알림 '차트는 그림으로 넣었습니다'(F13)", n_img == 1 and "차트는 그림으로" in tst, {"res": res, "blocks": [b.get("type") for b in d["blocks"]], "toast": tst})
+                office_copy(lambda: ch11.Copy(), "Art::GVML ClipFormat")
+                sheet_open(env, "zlivef13b")
+                r = sheet_paste(env, 1, 1)
+                tst = env.cdp.ev(SHEET_PRE + "const toastT = () => (document.querySelector('#toast') || {}).textContent || ''; " + wait_chart)
+                dr = env.cdp.ev(SHEET_PRE + "return { drawings: sh().drawings || [] };")
+                info("차트 → 시트", f"호출 {[(c['k'], (c['res'] or {}).get('ok'), (c['res'] or {}).get('reason')) for c in r['calls']]} · 개체 {[x.get('type') for x in dr['drawings']]} · 알림 '{tst[:100]}'")
+                check("PowerPoint 차트만 → 시트 = 떠 있는 그림 하나 · 알림 '차트는 그림으로 넣었습니다'(F13)", [x.get("type") for x in dr["drawings"]] == ["image"] and "차트는 그림으로" in tst, {"drawings": dr["drawings"], "toast": tst})
+        finally:
+            pres11.Saved = True
+            pres11.Close()
     finally:
         if started:
             try:
@@ -2001,6 +2073,33 @@ def case_word(env, a):
         d13.Content.Paste()
         info("페이지 그림 → Word", f"그림 {d13.InlineShapes.Count} · 떠 있는 {d13.Shapes.Count} · 글 {wtext(d13.Content.Text)[:60]!r}")
         check("페이지 그림 → Word 그림 하나(글 없음 - 본문 안 그림 자리 '/' · 빈칸 · 문단 끝은 뺌)", d13.InlineShapes.Count + d13.Shapes.Count == 1 and not re.sub(r"[\s/\x01]", "", wtext(d13.Content.Text)), [d13.InlineShapes.Count, d13.Shapes.Count, wtext(d13.Content.Text)[:60]])
+
+        # ---- W13 F18(0.25.221) Word 글 + 그림 → 슬라이드 = 글 상자 + 그림 요소 · 시트 = 칸 글 + 떠 있는 그림(서버 /api/clip-file 이 file:// 그림을 작업 공간에)
+        group("Word 글 + 그림 → 슬라이드 · 시트 (F18)")
+        d14 = own.Documents.Add()
+        d14.Content.Text = "그림 앞 글 F18\r그림 자리\r"
+        d14.InlineShapes.AddPicture(str(png), False, True, d14.Paragraphs(2).Range)
+        if not office_copy(lambda: d14.Content.Copy()):
+            check("숨은 Word 의 글 + 그림 복사가 클립보드에 올라왔다", False, clip_formats())
+        else:
+            slide_open(env, "zlivew13a", [])
+            r = env.paste("document.body", SLIDE_PRE + "await esc();")
+            d = slide_dump(env)
+            cf = [c for c in r["calls"] if c["k"] == "clip-file"]
+            res = (cf[0]["res"] if cf else None) or {}
+            info("Word 글 + 그림 → 슬라이드 (F18)", f"형식 {r['clip']['fmts']} · 호출 {[(c['k'], (c['res'] or {}).get('ok')) for c in r['calls']]} · 요소 {[(e.get('type'), el_texts(e)[:1], e.get('src')) for e in d['els']]} · 알림 '{d['toast'][:80]}'")
+            check("Word 글 + 그림 → 슬라이드 = /api/clip-file 이 그림을 받음(ok)", res.get("ok") is True and bool(res.get("srcs")), cf or r["calls"])
+            check("Word 글 + 그림 → 슬라이드 = 글 상자('그림 앞 글 F18') + 그림 요소(assets/…)", any(e.get("type") == "text" and "그림앞글F18" in sq(" ".join(el_texts(e))) for e in d["els"])
+                  and any(e.get("type") == "image" and str(e.get("src", "")).startswith("assets/") for e in d["els"]), [(e.get("type"), el_texts(e), e.get("src")) for e in d["els"]])
+            office_copy(lambda: d14.Content.Copy())
+            sheet_open(env, "zlivew13b")
+            r = sheet_paste(env, 1, 1)
+            time.sleep(1.5)  # 그림은 칸 글 뒤에 따로(clipFiles 응답 뒤 insertImageSrcs)
+            sd = sheet_dump(env)
+            dr = env.cdp.ev(SHEET_PRE + "return { drawings: sh().drawings || [] };")
+            info("Word 글 + 그림 → 시트 (F18)", f"호출 {[(c['k'], (c['res'] or {}).get('ok')) for c in r['calls']]} · 칸 {[(k, cell_of(sd, k).get('v')) for k in sorted(sd['cells'])[:4]]} · 개체 {[(x.get('type'), x.get('at'), x.get('src')) for x in dr['drawings']]} · 알림 '{sd['toast'][:100]}'")
+            check("Word 글 + 그림 → 시트 = B2 '그림 앞 글 F18' · 떠 있는 그림 하나(at B2 · assets/…)", sq(cell_of(sd, "B2").get("v")) == "그림앞글F18"
+                  and [(x.get("type"), x.get("at")) for x in dr["drawings"]] == [("image", "B2")] and str(dr["drawings"][0].get("src", "")).startswith("assets/"), {"B2": cell_of(sd, "B2"), "drawings": dr["drawings"], "toast": sd["toast"]})
 
         # ---- W5 준 파일(열려 있는 문서) 통째로 → 페이지 → Word 왕복
         if not a.docx:

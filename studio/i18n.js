@@ -37,6 +37,8 @@
     const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(s), core = m[2];
     if (!core || !/[가-힣]/.test(core)) return s;
     let out = X && X[core] !== undefined ? X[core] : EN[core];
+    // 셋째 칸이 "whole" 인 패턴(묶음 = 사용자 글: 링크 주소 · 파일 이름 · 칸 글)은 조각(' · ') 번역보다 먼저 - 사용자 글의 ' · 닫기' 가 번역되지 않게(PG-172)
+    if (out === undefined) for (const [re, rep, w] of PATTERNS) { if (w === "whole" && re.test(core)) { out = core.replace(re, rep); break; } }
     if (out === undefined && core.includes(" · ")) {  // 조각마다(정확 일치·패턴) - 조각이 하나라도 바뀌면 그 결과
       const src = core.split(" · "), parts = src.map((p) => tr1(p, X)); if (parts.some((p, i) => p !== src[i])) out = parts.join(" · ");
     }
