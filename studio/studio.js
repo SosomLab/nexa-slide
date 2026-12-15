@@ -2339,6 +2339,17 @@
       redo: () => { if (st.redo.length) { st.undo.push(st.blocks); st.blocks = st.redo.pop(); st.ed.refresh(); } },
       // 고른 글 복사 - 서식(기울임 · 굵게 · 밑줄 · 색 …)을 HTML 로 · 표기를 막은 폭 없는 글자는 빼고(PG-175 - 전에는 브라우저 기본 복사). 색 토큰은 #hex 로
       richCopy: (part) => (window.NexaClip && NexaClip.slideCopy ? NexaClip.slideCopy(part, (v) => { if (typeof v !== "string") return null; if (/^#[0-9a-f]{6}/i.test(v)) return v.slice(0, 7).toUpperCase(); const c = Render.color(v, "?"); return /^#[0-9a-f]{6}$/i.test(String(c)) ? String(c).toUpperCase() : null; }) : null),
+      // 글 편집 중 붙여넣기(Ctrl+V)의 서식 있는 HTML(슬라이드 · 페이지 · Word · 웹의 글) → 캔버스에 붙일 때와 같은 F8 길(NexaClip.htmlSlideText - 슬라이드 글 표기)로 줄마다 문단(PG-182).
+      //   표기 → runs 는 화면의 표기 해석(Render.runs) 그대로 · 표기를 막은 글자(별 뒤 U+200A · U+200B)는 run 글에서 뺀다(PG-174 - 저장할 때 toMarkup 이 다시 막는다).
+      //   요소 수준 서식(글 전체가 한 색 · 제목 = 굵게)은 그 줄 run 에(맞춤은 편집 중에 옮길 자리가 없어 뺀다). 표 · 그림만 · Excel · 서식 없는 HTML · 글로 붙여넣기(Ctrl+Shift+V) = null(전처럼 글)
+      pasteHtml: (html) => {
+        if (!html || !window.NexaClip || !NexaClip.htmlSlideText || (NexaClip.asText && NexaClip.asText())) return null;
+        const st = NexaClip.htmlSlideText(html); if (!st || !st.rich) return null;
+        const zw = (s) => String(s == null ? "" : s).replace(/\* /g, "*").replace(/[ ​]/g, "");
+        const list = String(st.text).split("\n").map((ln) => ({ id: "l" + (++seq), type: "p",
+          runs: T.fromPairs(Render.runs(ln)).map((r) => ({ ...r, t: zw(r.t), ...(st.bold ? { b: true } : {}), ...(st.color && !r.c ? { c: st.color } : {}) })).filter((r) => r.t) }));
+        return list.some((b) => b.runs.length) ? list : null;
+      },
     });
     /** 지금 글 → {text: 표기 글, lossy: 표기로 못 적어 빠진 서식이 있다} */
     st.text = () => {

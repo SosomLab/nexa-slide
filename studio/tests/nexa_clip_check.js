@@ -296,6 +296,17 @@ function gaps5() {
     const plainHtml = '<p><span style="font-style:italic">기울임</span> 보통</p>', fr2 = global.NexaRich.fromHtml(plainHtml, {});
     t("PG-175 받는 쪽 - 밖의 HTML 의 font-style:italic 도 읽음(nexa-rich)", fr2.blocks.flatMap((b) => b.runs || []).some((q) => q.t === "기울임" && q.i), fr2.blocks);
     t("PG-175 slideCopy - 글이 없으면 null", C.slideCopy([{ type: "p", runs: [{ t: "\u200b" }] }]) === null && C.slideCopy(null) === null);
+    // PG-182: 슬라이드 글 편집 중 붙여넣기 - studio.js richEdit 의 pasteHtml 과 같은 길(htmlSlideText → 줄마다 Render.runs → NexaText.fromPairs · 막음 글자 빼기)
+    {
+      require("../nexa-text.js"); const RJ = require("../render.js"), RN = (global.Render || RJ).runs, NT = global.NexaText;
+      const hook = (html) => { const st = C.htmlSlideText(html); if (!st || !st.rich) return null; const zw = (s) => String(s).replace(/\* /g, "*").replace(/[ ​]/g, "");
+        const l = st.text.split("\n").map((ln) => ({ type: "p", runs: NT.fromPairs(RN(ln)).map((q) => ({ ...q, t: zw(q.t), ...(st.bold ? { b: true } : {}), ...(st.color && !q.c ? { c: st.color } : {}) })).filter((q) => q.t) })); return l.some((b) => b.runs.length) ? l : null; };
+      const got = hook(r.html), gr = got ? got.flatMap((b) => b.runs) : [], g = (x) => gr.find((q) => q.t === x) || {};
+      t("PG-182 슬라이드 복사 HTML → 편집 중 붙여넣기 블록 - 줄 = 문단 · 기울임 · 굵게 · 막음 글자 없음 · 별 글자 그대로", !!got && got.length === 2 && g("기울임").i === true && g("굵게").b === true && gr.every((q) => !/[ ​]/.test(q.t)) && gr.some((q) => q.t.includes("a*b")), got);
+      t("PG-182 서식 없는 HTML · 표만 · Excel = null(전처럼 글)", hook("<p>그냥 글</p>") === null && hook("<table><tr><td>a</td><td>b</td></tr></table>") === null && hook('<html><head><meta name=ProgId content=Excel.Sheet></head><body><p><b>굵게</b></p></body></html>') === null, [hook("<p>그냥 글</p>")]);
+      const red = hook('<p><span style="color:#FF0000">전부 빨강</span></p>');
+      t("PG-182 글 전체가 한 색(요소 수준 color) = run 색으로", !!red && red[0].runs[0].c === "#FF0000", red);
+    }
   });
 }
 var FACE_XL, FAKE_DP;  // var(초기값 없음) - 위 블록에서 먼저 채운다
