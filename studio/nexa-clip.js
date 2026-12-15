@@ -720,18 +720,23 @@
   const markEsc = (t) => (root.Render && root.Render.markEsc ? root.Render.markEsc(t) : String(t == null ? "" : t).replace(/\*/g, "*\u200a").replace(/(=(?==)|_(?=[_{])|~(?=~)|\[(?=\[)|\](?=\])|\^(?=\{))/g, "$1\u200b").replace(/\{page\}/g, "{\u200bpage}"));
   const HEX6 = /^#[0-9a-f]{6}$/i, DELIM = /[*_~=[\]^{}]/, ZW = "\u200b";
   const HEAD_PX = { title: 40, h1: 32, h2: 28, h3: 24 }, BUL = ["•", "◦", "▪"];
+  // 표기 생성 규칙(잇기 · 감싸기 · 기울임)은 Render.markJoin · markWrap · markItalic 하나(PG-183 - NexaText.toMarkup 과 같은 함수). Render 가 없는 화면 · 단위 검사에서만 아래 사본(같은 규칙 - 바꾸면 같이)
+  const RM = () => (root.Render && root.Render.markJoin ? root.Render : null);
   /** 조각들 잇기 - 앞 조각 끝과 뒷 조각 앞이 둘 다 표기 글자(* _ ~ = [ ] ^ { })면 사이에 폭 없는 빈칸(앞뒤 표기가 붙어 잘못 읽히지 않게) */
-  const joinMarks = (list) => list.reduce((a, s) => (a && s && DELIM.test(a.slice(-1)) && DELIM.test(s[0]) ? a + ZW + s : a + s), "");
+  const joinMarks = (list) => (RM() ? RM().markJoin(list) : list.reduce((a, s) => (a && s && DELIM.test(a.slice(-1)) && DELIM.test(s[0]) ? a + ZW + s : a + s), ""));
+  /** 감싸기 - 안 글이 닫는 표기의 첫 글자로 끝나면 사이에 폭 없는 빈칸(Render.markWrap) */
+  const wrapMark = (a, inner, z) => (RM() ? RM().markWrap(a, inner, z) : a + inner + (inner && z && inner.slice(-1) === z[0] ? ZW : "") + z);
+  /** 기울임 - 앞뒤 빈칸은 밖 · 양쪽 폭 없는 빈칸 · 안 글이 비었거나 별이 있으면 null(Render.markItalic) */
+  const italicMark = (s) => { if (RM()) return RM().markItalic(s); const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(String(s)); return m[2] && !m[2].includes("*") ? m[1] + ZW + "*" + m[2] + "*" + ZW + m[3] : null; };
   /** 글 조각 하나 → 슬라이드 글 표기. r = nexa-rich 글 조각 서식(b i u s sup sub c hl link), base = 요소 글자색(같으면 적지 않음), lost = 버린 것 모음 */
   function markRun(text, r, base, lost) {
     let s = markEsc(text); if (!s) return "";
-    const wrap = (a, inner, z) => a + inner + (DELIM.test(inner.slice(-1)) ? ZW : "") + z;  // 안 글이 표기 글자로 끝나면 닫는 표기와 붙지 않게
+    const wrap = wrapMark;  // 안 글이 닫는 표기 글자로 끝나면 닫는 표기와 붙지 않게
     const link = r.link && /^(https?:|mailto:)\S+$/i.test(r.link) && !/[|\]]/.test(r.link) ? r.link : null;
     if (r.link && !link) lost.add("link");
     if (r.sup || r.sub) { if (s.includes("}")) lost.add("sup/sub"); else s = wrap(r.sup ? "^{" : "_{", s, "}"); }
-    if (r.i) {  // *기울임* - 안 글은 빈칸으로 시작 · 끝나지 않고 * 가 없어야 한다(render.js · common.py MARK) · 앞뒤에 폭 없는 빈칸(한글 \w 가 JS · Python 에서 달라 앞뒤 글자에 따라 갈리지 않게)
-      const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(s);
-      if (m[2] && !m[2].includes("*")) s = m[1] + ZW + "*" + m[2] + "*" + ZW + m[3]; else if (m[2]) lost.add("italic");
+    if (r.i) {  // *기울임* - 안 글은 빈칸으로 시작 · 끝나지 않고 * 가 없어야 한다(render.js · common.py MARK) · 앞뒤에 폭 없는 빈칸(앞뒤 글자가 낱말 글자 · 별이어도 읽히게)
+      const it = italicMark(s); if (it != null) s = it; else if (s.trim()) lost.add("italic");
     }
     if (r.s) s = wrap("~~", s, "~~");
     if (r.u && !link) s = wrap("__", s, "__");

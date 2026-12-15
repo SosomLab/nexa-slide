@@ -318,22 +318,36 @@
   //   글자처럼 놓인 그림(img 조각)은 슬라이드 글에 없다 - 버린다(슬라이드로 새지 않게)
   function markupRuns(runs) { return normalize((runs || []).filter((r) => r && !r.img).map((r) => { const o = { t: r.t }; for (const k of MARKUP_KEYS) if (r[k]) o[k] = k === "u" ? true : r[k]; return o; })); }
   /** runs → 표기 글. 안쪽부터 첨자 · 취소선 · 기울임 · 밑줄 · 형광 · 색 · 굵게 · 링크 순으로 감싼다(굵게 + primary 색 = ==강조==).
-   *  표기로 못 적는 조합(굵게와 기울임만 겹침 · 낱말 가운데 기울임 등)은 다시 풀어 보면 달라진다 - 부르는 쪽이 fromPairs(파서(결과))와 견줘 알아낸다 */
+   *  표기로 못 적는 조합(기울임 앞뒤 빈칸 · 기울임 안의 별 · 대괄호 꼴 겹침 · 첨자 안의 } 등)은 다시 풀어 보면 달라진다 - 부르는 쪽이 fromPairs(파서(결과))와 견줘 알아낸다.
+   *  PG-183: run 글은 Render.markEsc 로 막고(글 속 * == [[ {page} 가 표기로 읽히지 않게) · 기울임은 Render.markItalic(앞뒤 빈칸은 밖 · 양쪽 U+200B) ·
+   *  감싸기는 Render.markWrap · 이웃 조각 잇기는 Render.markJoin - NexaClip.markRun(서식 있는 붙여넣기)과 같은 함수다. 기울임 글 속의 별은 그 글자만 기울임 밖으로 뺀다.
+   *  Render 가 없는 화면(페이지 편집기 - 슬라이드 표기를 쓰지 않는다)에서는 막지 않고 예전처럼 이어 붙인다.
+   *  왕복: fromPairs(Render.runs(toMarkup(runs))) 의 (글 · 서식) = markupRuns(runs) - 위의 못 적는 조합만 빼고(nexa_text_check) */
   function toMarkup(runs) {
-    return markupRuns(runs).map((r) => {
-      let s = r.t;
-      if (r.sup) s = "^{" + s + "}"; else if (r.sub) s = "_{" + s + "}";
-      if (r.s) s = "~~" + s + "~~";
-      if (r.i) s = "*" + s + "*";
-      if (r.u) s = "__" + s + "__";
+    const R = root.Render && root.Render.markEsc ? root.Render : null;
+    // {page}(쪽 번호 자리)는 막지 않는다 - 편집 상자에 보이는 {page} 는 덱의 자리 표시였다(막아 둔 글 {\u200bpage} 는 fromPairs 가 그대로 두어 글로 남는다)
+    //   ({ 는 남겨 앞의 _ ^ 가 _\u200b{page} 로 막히게 - 아래 첨자 _{page} 로 읽히지 않게)
+    const E = R ? (t) => R.markEsc(String(t).split("{page}").join("{\u0001")).split("{\u0001").join("{page}") : (t) => String(t), W = R ? R.markWrap : (a, s, z) => a + s + z, I = R ? R.markItalic : (s) => "*" + s + "*", J = R ? R.markJoin : (l) => l.join("");
+    const list = [];
+    for (const r of markupRuns(runs)) {
+      if (!(R && r.i && r.t.includes("*"))) { list.push(r); continue; }
+      const { i, ...noI } = r;  // 기울임 표기의 안 글에는 별을 둘 수 없다 - 별 글자만 기울임 없이
+      for (const p of r.t.split(/(\*+)/)) if (p) list.push(p[0] === "*" ? { ...noI, t: p } : { ...r, t: p });
+    }
+    return J(list.map((r) => {
+      let s = E(r.t);
+      if (r.sup) s = W("^{", s, "}"); else if (r.sub) s = W("_{", s, "}");
+      if (r.s) s = W("~~", s, "~~");
+      if (r.i) { const it = I(s); if (it != null) s = it; }  // 빈칸뿐인 기울임은 적지 않는다(표기가 없다)
+      if (r.u) s = W("__", s, "__");
       // [[…|…]] 꼴(형광 · 색 · 링크)은 서로 겹쳐 적을 수 없다(안쪽의 ]] 에서 끊긴다) - 색과 형광은 한 꼴([[색,bg:색|글]])로, 링크가 있으면 링크만 적는다. 빠진 것은 부르는 쪽이 알아낸다
       const strong = r.b && r.c === "primary" && !r.link;
-      if (r.hl && !r.link && (!r.c || strong)) s = "[[bg:" + r.hl + "|" + s + "]]";
-      if (r.c && !strong && !r.link) s = "[[" + r.c + (r.hl ? ",bg:" + r.hl : "") + "|" + s + "]]";  // 색 + 형광은 한 꼴로 [[색,bg:색|글]]
-      if (strong) s = "==" + s + "=="; else if (r.b) s = "**" + s + "**";
-      if (r.link) s = "[[link:" + r.link + "|" + s + "]]";
+      if (r.hl && !r.link && (!r.c || strong)) s = W("[[bg:" + r.hl + "|", s, "]]");
+      if (r.c && !strong && !r.link) s = W("[[" + r.c + (r.hl ? ",bg:" + r.hl : "") + "|", s, "]]");  // 색 + 형광은 한 꼴로 [[색,bg:색|글]]
+      if (strong) s = W("==", s, "=="); else if (r.b) s = W("**", s, "**");
+      if (r.link) s = W("[[link:" + r.link + "|", s, "]]");
       return s;
-    }).join("");
+    }));
   }
   /** runs 를 줄바꿈에서 나눈다 - 슬라이드 글은 한 줄이 한 문단이라 문단 안 줄바꿈도 줄 나눔이 된다 */
   function splitLines(runs) {
