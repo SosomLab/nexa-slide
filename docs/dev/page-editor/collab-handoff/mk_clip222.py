@@ -377,10 +377,11 @@ const back=await undoDr(ids0); return (ok&&back)||J({pd,nw,ps,seen:W.seen,od,ups
 
 def steps(prefix, help_, lst, timeout=60000):
     # '(info)' · '(재현)' 단계 = 판정 없이 결과 글을 찍는다(smoke dump)
-    return [{"name": n, "js": prefix + help_ + "\n" + js, "timeout": timeout, **({"dump": True} if ("(info)" in n or "(재현)" in n) else {})} for n, js in lst]
+    # tidyCharts(= /api/tidy · 작업 공간 전체 훑기)를 두 번 부르는 단계는 6분 - 쌓인 시험 작업 공간(그림 1200개 넘게)에서 한 번 77초(0.25.224 실측)
+    return [{"name": n, "js": prefix + help_ + "\n" + js, "timeout": max(timeout, 360000) if "tidyCharts()" in js else timeout, **({"dump": True} if ("(info)" in n or "(재현)" in n) else {})} for n, js in lst]
 
 
-doc = {"base": "http://127.0.0.1:5667", "timeout": 900, "ignoreErrors": "127\\.0\\.0\\.1:5999|/w/zzother/|none2?\\.png|sheet-range|zc22nolink", "pages": [
+doc = {"base": "http://127.0.0.1:5667", "timeout": 1800, "ignoreErrors": "127\\.0\\.0\\.1:5999|/w/zzother/|none2?\\.png|sheet-range|zc22nolink", "pages": [
     {"url": "/studio/#tbltest/1", "wait": 2500, "steps": [{"name": "클립 222 시험 문서 만들기(슬라이드 zc22slide · 페이지 zc22page · 시트 zc22sheet) · 복사 PNG 끔 · 표시 언어 기억", "js": MAKE}]},
     {"url": "/studio/#zc22slide/1", "wait": 2500, "steps": steps(SPRE, SL_HELP, SL1, 150000)},
     {"url": "/studio/page.html?deck=zc22page", "wait": 2500, "steps": steps(PPRE, PG_HELP, PG, 150000)},

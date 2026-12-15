@@ -1245,6 +1245,7 @@
       const row = t.rows[x.r] || {}, bg = hex(x.c.fill) || (row.head ? hex(t.headFill) : null), al = (ps[0] && ps[0].align) || null, col = hex(first.c);
       const st = { ...(runs.length && runs.every((q) => q.b) ? { b: true } : {}), ...(runs.length && runs.every((q) => q.i) ? { i: true } : {}), ...(col ? { c: col } : {}), ...(bg ? { bg } : {}),
         ...(al === "center" || al === "right" ? { al } : {}), va: x.c.valign === "middle" || x.c.valign === "bottom" ? x.c.valign : "top", ...(first.size ? { size: +first.size } : {}) };
+      const bd = NexaClip.bdOfPage ? NexaClip.bdOfPage(x.c.border) : null; if (bd) st.bd = bd;  // 칸이 정한 선(F16 - 변마다 색 · 굵기 · 점선) · 표 기본 선은 싣지 않는다(전과 같다)
       cells[r][c] = st;
       if (x.cs > 1 || x.rs > 1) spans.push({ r, c, rs: Math.min(x.rs, nr - r), cs: Math.min(x.cs, nc - c) });
     }
@@ -1252,6 +1253,7 @@
     const cw = avg(colW, 120), rh = avg(rowH, 28);
     const W = colW.map((w) => Math.round(w || cw)), Hh = rowH.map((h) => Math.round(h || rh));
     const w = W.reduce((a, b) => a + b, 0), h = Hh.reduce((a, b) => a + b, 0); if (w < 1 || h < 1 || w > 4000 || h > 4000) return null;
+    if (NexaClip.bdFold) NexaClip.bdFold(cells, null);  // 모든 칸이 같은 선이면 rule 하나로(아래 rule 이 없으므로 칸 bd 만 지워진다 - 모양은 받는 쪽 기본 선)
     return { kind: "table", x: 0, y: 0, w, h, rows, colW: W, rowH: Hh, cells: cells.map((r) => r.map((c) => c || { va: "top" })), ...(spans.length ? { spans } : {}) };
   }
   /** 격자 → 탭 구분 글(엑셀 규칙 - 탭·줄바꿈·따옴표가 든 칸은 "…" 로 감싸고 " 는 "") */
@@ -1293,25 +1295,54 @@
     if (grid.length === 1 && grid[0].length === 1 && !wantOne) return null;
     return { grid, table: !!fromHtml };
   }
-  /** 격자를 표 칸에 붙인다 - 고른 범위의 왼쪽 위(범위가 없으면 그 칸)부터 칸마다. 행이 모자라면 아래에 늘리고, 열이 모자라면 넘치는 열은 버린다(알림). 범위에 값 하나면 범위 전체에 채운다 */
-  function pasteGrid(tid, cid, grid) {
+  /** HTML 표의 칸 서식(PG-158 · F14) - 본문 붙여넣기와 같은 변환기(NexaRich.fromHtml - Excel · Word · 웹 · 이 편집기의 칸 범위 복사)로 읽은 첫 표의 칸을 격자 자리("행:열")로.
+   *  칸 모형이 가진 것만 옮긴다: 글(굵게 · 기울임 · 밑줄 · 색 · 크기 · 글꼴 · 문단 맞춤) · 채움 · 세로 맞춤 · 칸 여백 · 칸 선. 격자(parseHtmlGrid)와 행 수가 다르면 null(자리를 믿을 수 없다 - 글만).
+   *  → { at: Map, merged: 합친 칸이 있었다, pics: 뺀 그림 수 } | null */
+  function gridLooks(html, grid) {
+    if (!html || !window.NexaRich) return null;
+    let r = null; try { r = NexaRich.fromHtml(html, { id: (p) => rid(p === "b" ? "p" : p), base: NexaClip.baseUrl(BASE) }); } catch (e) { r = null; }
+    const tb = r && r.blocks.find((b) => b.type === "table"); if (!tb || !tb.rows || tb.rows.length !== grid.length) return null;
+    // 그림 - 받아 올리는 길(richPaste 의 clipPics · webPics)은 비동기라 칸 격자에서는 하지 않는다: 이 작업 공간 상대 주소 · http(s) 만 두고 file: · data: 는 뺀다(알림)
+    const pics = NexaRich.mapImages ? NexaRich.mapImages([{ type: "table", rows: tb.rows }], (s) => (/^(file|data):/i.test(s) ? null : s)) : 0;
+    const at = new Map(); let merged = false;
+    for (const b of cellBoxes(tb)) {
+      if (b.cs > 1 || b.rs > 1) merged = true;
+      at.set(b.r + ":" + b.col, b.c);
+    }
+    return { at, merged, pics };
+  }
+  /** 칸 c 에 원본 칸 s 의 글 · 서식을 넣는다(열 너비 · 행 높이 · 병합은 건드리지 않는다 - gridLooks) */
+  function putCellLook(c, s) {
+    c.blocks = JSON.parse(JSON.stringify(s.blocks && s.blocks.length ? s.blocks : [{ type: "p", runs: [] }])).map((p) => ({ ...p, id: rid("p") }));
+    for (const k of ["fill", "valign", "pad", "border"]) { if (s[k] != null) c[k] = JSON.parse(JSON.stringify(s[k])); else delete c[k]; }
+  }
+  /** 격자를 표 칸에 붙인다 - 고른 범위의 왼쪽 위(범위가 없으면 그 칸)부터 칸마다. 행이 모자라면 아래에 늘리고, 열이 모자라면 넘치는 열은 버린다(알림). 범위에 값 하나면 범위 전체에 채운다.
+   *  html = 격자가 HTML 표에서 왔다(Ctrl+V) - 칸 서식도 옮긴다(PG-158 · gridLooks). 합친 칸은 풀어 왼쪽 위 칸에만 값(전과 같다) · 열 너비는 붙일 표 그대로 · 버린 것은 한 번 알린다.
+   *  골라 붙여넣기 [표로](pasteAs)는 html 없이 부른다 - 글 격자 그대로(F9 · DP-P99) */
+  function pasteGrid(tid, cid, grid, html) {
     const t = blockAt(tid); if (!t) return;
     const sp = spanFor(t, cid); if (!sp) return;
     const one = grid.length === 1 && grid[0].length === 1, fill = one && S.csel && S.csel.tid === tid && S.csel.ids.length > 1 ? new Set(S.csel.ids) : null;
+    const lk = gridLooks(html, grid), look = (i, j) => (lk ? lk.at.get(i + ":" + j) : null);
     let dropped = 0, first = null, last = null;
     changeTable(tid, (x) => {
-      if (fill) { for (const r of x.rows) for (const c of r.cells) if (fill.has(c.id)) c.blocks = textParas(grid[0][0]); return x; }
+      if (fill) { const s = look(0, 0); for (const r of x.rows) for (const c of r.cells) if (fill.has(c.id)) { if (s) putCellLook(c, s); else c.blocks = textParas(grid[0][0]); } return x; }
       while (x.rows.length < sp.r0 + grid.length) tAddRow(x, x.rows.length - 1, 1);
       const bx = cellBoxes(x);
       grid.forEach((row, i) => row.forEach((v, j) => {
         const col = sp.c0 + j; if (col >= x.cols.length) { if (v) dropped++; return; }
         const b = bx.find((q) => q.r === sp.r0 + i && q.col === col); if (!b) return;  // 합친 칸이 덮은 자리 - 건너뛴다
-        b.c.blocks = textParas(v); if (!first) first = b.c.id; last = b.c.id;
+        const s = look(i, j);
+        if (s) putCellLook(b.c, s); else b.c.blocks = textParas(v);  // 원본에서 합친 칸이 덮은 자리(s 없음)는 빈 글 - 전과 같다
+        if (!first) first = b.c.id; last = b.c.id;
       }));
       return x;
     }, cid);
     if (!fill && first && last && first !== last) { setCellRange(tid, first, last); if (S.csel) S.csel.z = last; }
     if (dropped) toast(`표의 열이 모자라 ${dropped}칸은 붙이지 않았습니다(열을 먼저 늘립니다)`);
+    const lost = [...(lk && lk.merged && !fill ? ["병합"] : []), ...(lk && lk.pics ? ["그림"] : []), ...(html && !lk ? ["칸 서식"] : [])];
+    const msg = `표 칸에 붙였습니다 - 바꾸지 못한 것: ${lost.join(" · ")}`;
+    if (lost.length && window.NexaClip && NexaClip.notice) NexaClip.notice("gridLook:" + lost.join("|"), msg);  // 이 창에서 종류마다 한 번(까닭 알림 - F14)
   }
   /** 본문에 격자를 새 표로 넣는다(엑셀·워드에서 복사한 표) - 커서가 있는 문단 아래에. 머리글 행은 켜지 않는다. 합친 칸(grid.spans)은 합친 채로 */
   function insertTableGrid(grid, quiet) {  // quiet - 부르는 쪽이 이미 실행 취소 기록을 남겼다(개체와 표를 한 번에 붙일 때 한 단계로)
@@ -1340,7 +1371,12 @@
   function portableTableBlock(t) {
     if (!window.NexaRich || !NexaClip.tableHtml) return null;
     let r = null; try { r = NexaRich.fromHtml(NexaClip.tableHtml(t), { id: (p) => (p === "b" ? newId() : rid(p)), base: NexaClip.baseUrl(BASE) }); } catch (e) { r = null; }
-    return (r && r.blocks.find((b) => b.type === "table")) || null;
+    const tb = (r && r.blocks.find((b) => b.type === "table")) || null;
+    // 칸 선(F16) - 표 HTML 변환기(nexa-rich)는 표 전체 선만 읽는다 → 모형 칸 bd 를 칸 border 로 직접(합친 칸은 왼쪽 위 칸 자리)
+    if (tb && Array.isArray(t.cells) && NexaClip.pageOfBd) {
+      const at = {}; (tb.rows || []).forEach((row, ri) => { let col = 0; for (const cl of row.cells || []) { while (at[ri + ":" + col]) col++; const cs = cl.colspan || 1, rs = cl.rowspan || 1; for (let i = 0; i < rs; i++) for (let j = 0; j < cs; j++) at[(ri + i) + ":" + (col + j)] = i || j ? 1 : 2; const b = NexaClip.pageOfBd(t.cells[ri] && t.cells[ri][col] && t.cells[ri][col].bd); if (b) cl.border = { ...(cl.border || {}), ...b }; col += cs; } });
+    }
+    return tb;
   }
   /** 서식 있는 HTML(Word · 웹 · 다른 페이지) → 블록으로 붙이기(0.25.202 · nexa-rich.js). into = 붙일 편집기(본문 ed · 표 칸 · 글 상자), flat = 표·그림 블록을 문단·글자처럼.
    *  그림: Word 의 임시 파일 주소(file://…msohtmlclip…)는 서버가 읽어 저장(/api/clip-file - 이 PC 클립보드와 글 해시가 같을 때만) · data: 는 올리기 · 그 밖은 뺀다.
@@ -1438,7 +1474,7 @@
       // 칸 하나에 목록을 붙일 때(Word 번호 · 글머리 목록의 글은 "1.<탭>항목" - 탭이 격자로 읽힌다) - HTML 에 표가 없고 목록이면 격자가 아니라 문단으로. 칸 범위를 골랐으면 격자 그대로
       if (g && !g.table && inCell && !S.csel && !plainOnly && /mso-list:|<(ul|ol|li)[\s>]/i.test(dt.getData("text/html") || "") && richPaste(dt, cur, true)) { e.preventDefault(); e.stopPropagation(); return; }
       if (!g) { if (inCell && !plainOnly && richPaste(dt, cur, true)) { e.preventDefault(); e.stopPropagation(); } return; }
-      if (inCell) { e.preventDefault(); e.stopPropagation(); pasteGrid(S.cell.tid, S.cell.cid, g.grid); }
+      if (inCell) { e.preventDefault(); e.stopPropagation(); pasteGrid(S.cell.tid, S.cell.cid, g.grid, g.table && !plainOnly ? dt.getData("text/html") : null); }  // HTML 표 = 칸 서식도(PG-158) · 글로 붙여넣기는 글 격자
       else if (g.table && !tg.closest(".pg-obj")) { e.preventDefault(); e.stopPropagation(); insertTableGrid(g.grid); }  // 본문 - HTML 표만 새 표로(탭 구분 글은 그대로 글)
     }, true);
   }
@@ -2102,6 +2138,52 @@
   const SHAPE_GROUPS = NexaShape.kindGroups("page");
   // ---- 개체 클립보드의 공용 모형(nexa-clip.js) - 페이지 개체 ↔ 다른 화면(슬라이드 · 시트)
   const objPlain = (o) => (Array.isArray(o.blocks) ? o.blocks.map((b) => (b.runs || []).map((r) => r.t || "").join("")).join("\n") : o.type === "image" ? o.alt || "" : "");
+  /** 문단 기준(rel para) 개체의 본문 위끝(#ed) 기준 y(mm · PG-177) - 화면에서 잰다(elPos · 줌 보정). 화면 자리 = 매인 문단의 y + o.y 와 같은 셈(drawObjects).
+   *  쪽 기준 개체 · 잴 수 없을 때(화면 없음 · 쪽 계산 전 · 단위 검사)는 null */
+  function objDocY(o) {
+    if (!o || o.rel !== "para" || !geo) return null;
+    try { const a = blockElOf(o.anchor); if (!a || !a.isConnected) return null; const y = elPos(a).y / geo.mm + (+o.y || 0); return isFinite(y) ? r1(y) : null; } catch (e) { return null; }
+  }
+  /** 본문 위끝 기준 y(mm)에 매일 블록(PG-177) - 그 y 를 넘지 않는 마지막 블록(위끝이 가장 아래인 것 · 다단이라 차례와 다를 수 있다) · 첫 블록보다 위면 첫 블록 · 문서 끝(마지막 블록 아래끝)을 넘으면
+   *  마지막 블록에 매고 dy 는 그 블록 높이 안으로 줄인다 → { id, dy } | null(잴 수 없다 - 부르는 쪽이 전처럼 첫 블록에) */
+  function anchorAtY(y) {
+    if (!geo || typeof y !== "number" || !isFinite(y)) return null;
+    let best = null, first = null, last = null;
+    try {
+      for (const b of blocks()) {
+        const el = blockElOf(b.id); if (!el || !el.isConnected) continue;
+        const top = elPos(el).y / geo.mm, x = { id: b.id, top, h: el.getBoundingClientRect().height / edScale() / geo.mm };
+        if (!first) first = x;
+        if (!last || top + x.h >= last.top + last.h) last = x;  // 문서 끝 = 아래끝이 가장 아래인 블록
+        if (top <= y && (!best || top >= best.top)) best = x;
+      }
+    } catch (e) { return null; }
+    if (!first) return null;
+    if (y > last.top + last.h) return { id: last.id, dy: r1(Math.max(0, Math.min(y - last.top, last.h))) };  // 문서 끝을 넘음
+    if (!best) return { id: first.id, dy: r1(y - first.top) };  // 첫 블록보다 위
+    return { id: best.id, dy: r1(y - best.top) };
+  }
+  /** 개체 복사 - 개체 사본(공용 개체 클립보드의 data). 문단 기준 개체에는 본문 위끝 기준 y(_top - 모형이 아닌 붙일 때만 쓰는 값 · PG-177)를 덧붙인다 */
+  function objCopy(ids) {
+    return ids.map(objAt).filter(Boolean).map((o) => { const c = JSON.parse(JSON.stringify(o)), y = objDocY(o); if (y != null) c._top = y; return c; });
+  }
+  /** 개체 붙여넣기(같은 작업 공간 · moveIn 뒤의 다른 작업 공간) - 거듭 붙이면 2mm 씩 어긋나게 · 매인 문단이 없으면(다른 문서) 첫 블록에 맨다.
+   *  문단 기준 개체는 복사 때 잰 본문 위끝 기준 y(_top)에 가장 가까운 블록에 매고 dy 를 다시 셈한다(PG-177 - 전에는 첫 블록에 문단 기준 좌표를 그대로 써 보이는 자리가 어긋났다). 잴 수 없으면 전처럼 */
+  function objPaste(data, n) {
+    const made = [], ids = new Set((S.deck.blocks || []).map((b) => b.id));
+    snapshot("format");
+    for (const o of data) {
+      const c = JSON.parse(JSON.stringify(o)), y0 = c._top; delete c._top;
+      c.id = rid("o"); c.x = r1((+o.x || 0) + 2 * n); c.y = r1((+o.y || 0) + 2 * n);
+      if (c.anchor && !ids.has(c.anchor) && S.deck.blocks && S.deck.blocks[0]) {
+        const at = c.rel === "para" ? anchorAtY(y0) : null;
+        if (at) { c.anchor = at.id; c.y = r1(at.dy + 2 * n); } else c.anchor = S.deck.blocks[0].id;
+      }
+      for (const b of c.blocks || []) b.id = rid("p");
+      S.deck.objects = [...objs(), c]; made.push(c.id);
+    }
+    drawObjects(); afterChange(true); return made;
+  }
   /** 다른 작업 공간에서 복사한 개체(사본)의 그림 주소 자리(NexaClip.moveIn 꼴 - F5) - 그림 개체의 src(못 가져오면 그 개체만 뺀다) · 글 상자 글 속 그림(못 가져오면 그 그림만 뺀다) */
   function objAssets(list) {
     const pics = [];
@@ -2354,18 +2436,8 @@
       remove: (ids) => changeObjs(ids, () => null),
       duplicate: (ids) => dupObjs(ids),
       // 복사 · 잘라내기 · 붙여넣기 · 모두 고르기(DR-P31 - 공용 개체 클립보드). 거듭 붙이면 2mm 씩 어긋나게 · 매인 문단이 없어졌으면 첫 블록에 맨다
-      copy: (ids) => ids.map(objAt).filter(Boolean).map((o) => JSON.parse(JSON.stringify(o))),
-      paste: (data, n) => {
-        const made = [], ids = new Set((S.deck.blocks || []).map((b) => b.id));
-        snapshot("format");
-        for (const o of data) {
-          const c = JSON.parse(JSON.stringify(o)); c.id = rid("o"); c.x = r1((+o.x || 0) + 2 * n); c.y = r1((+o.y || 0) + 2 * n);
-          if (c.anchor && !ids.has(c.anchor) && S.deck.blocks && S.deck.blocks[0]) c.anchor = S.deck.blocks[0].id;
-          for (const b of c.blocks || []) b.id = rid("p");
-          S.deck.objects = [...objs(), c]; made.push(c.id);
-        }
-        drawObjects(); afterChange(true); return made;
-      },
+      copy: (ids) => objCopy(ids),
+      paste: (data, n) => objPaste(data, n),  // 문단 기준 개체를 다른 문서에 붙이면 본문 위끝 기준 y 로 매인 블록을 다시 고른다(PG-177)
       // 화면 사이 붙여넣기(nexa-clip.js) - 글 = 개체 안의 글 · 공용 모형 = 슬라이드 · 시트가 받는 꼴 · 다른 화면에서 온 것은 커서가 있는 문단 옆에(표는 본문에 표로)
       editing: (e) => !!(e.target && e.target.closest && e.target.closest(".pg-obj-body")),  // 개체 안의 글을 고치는 중 - 붙여넣기는 그 글에(개체로 붙이지 않는다)
       kind: "page", api, text: (ids) => ids.map((id) => objPlain(objAt(id) || {})).filter(Boolean).join("\n"),

@@ -2340,7 +2340,7 @@
       // 고른 글 복사 - 서식(기울임 · 굵게 · 밑줄 · 색 …)을 HTML 로 · 표기를 막은 폭 없는 글자는 빼고(PG-175 - 전에는 브라우저 기본 복사). 색 토큰은 #hex 로
       richCopy: (part) => (window.NexaClip && NexaClip.slideCopy ? NexaClip.slideCopy(part, (v) => { if (typeof v !== "string") return null; if (/^#[0-9a-f]{6}/i.test(v)) return v.slice(0, 7).toUpperCase(); const c = Render.color(v, "?"); return /^#[0-9a-f]{6}$/i.test(String(c)) ? String(c).toUpperCase() : null; }) : null),
       // 글 편집 중 붙여넣기(Ctrl+V)의 서식 있는 HTML(슬라이드 · 페이지 · Word · 웹의 글) → 캔버스에 붙일 때와 같은 F8 길(NexaClip.htmlSlideText - 슬라이드 글 표기)로 줄마다 문단(PG-182).
-      //   표기 → runs 는 화면의 표기 해석(Render.runs) 그대로 · 표기를 막은 글자(별 뒤 U+200A · U+200B)는 run 글에서 뺀다(PG-174 - 저장할 때 toMarkup 이 다시 막는다).
+      //   표기 → runs 는 화면의 표기 해석(Render.runs) 그대로 · 표기를 막은 글자(별 뒤 U+200A · U+200B)는 run 글에서 뺀다(PG-174 - 주의: toMarkup 은 글 속 `*` 를 막지 않는다 · PG-183).
       //   요소 수준 서식(글 전체가 한 색 · 제목 = 굵게)은 그 줄 run 에(맞춤은 편집 중에 옮길 자리가 없어 뺀다). 표 · 그림만 · Excel · 서식 없는 HTML · 글로 붙여넣기(Ctrl+Shift+V) = null(전처럼 글)
       pasteHtml: (html) => {
         if (!html || !window.NexaClip || !NexaClip.htmlSlideText || (NexaClip.asText && NexaClip.asText())) return null;
@@ -2551,6 +2551,8 @@
             item.colW = g.colW.slice(); if (Array.isArray(g.rowH) && g.rowH.length === g.cells.length) item.rowH = g.rowH.slice();
             if (Array.isArray(g.merge) && g.merge.length) item.spans = g.merge.map((mg) => ({ r: mg[0], c: mg[1], rs: mg[2], cs: mg[3] }));
             if (hex(g.rule)) item.rule = hex(g.rule);
+            // 칸 선(F16 - 격자선 · borders 를 푼 칸 bd { T: [색, px] }) → 공용 모형 칸 bd(px). rule 기본 선과 같은 변은 빠지고 모두 같으면 접힌다(전과 같은 모형)
+            if (NexaClip.bdOfSlide && NexaClip.bdFold) { g.cells.forEach((r, i) => r.forEach((cl, j) => { const b = NexaClip.bdOfSlide(cl.bd, hex); if (b) item.cells[i][j].bd = b; })); NexaClip.bdFold(item.cells, item.rule || null); }
           }
         } catch (e) { /* 글만 */ }
         out.push(item);
@@ -2673,8 +2675,9 @@
       return Object.keys(o).length === 1 ? o.v : o;
     }) }));
     const w = Math.max(40, Math.round(tw * k)), h = Math.max(20, Math.round(th * k));
+    const borders = window.NexaClip && NexaClip.bdBorders ? NexaClip.bdBorders(tb.rows, nr, nc) : [];  // 칸 선(F16 - htmlTable 이 rule 과 다른 변만 남긴다) → borders [[행, 열, 변, 색, 굵기 px]]
     const el = { type: "table-obj", w, h, cols: tb.colW.slice(0, nc).map((v) => ({ w: Math.max(1, Math.round(v)) })), rows,
-      style: { header: false, size: base, gridLines: true, ...(baseColor ? { color: baseColor } : {}), ...(baseFace ? { face: baseFace } : {}), ...(tb.rule ? { rule: tb.rule } : {}) } };
+      style: { header: false, size: base, gridLines: true, ...(baseColor ? { color: baseColor } : {}), ...(baseFace ? { face: baseFace } : {}), ...(tb.rule ? { rule: tb.rule } : {}) }, ...(borders.length ? { borders } : {}) };
     return { el, nr, nc, cut: tb.rows.length > nr || tb.colW.length > nc };
   }
   /** 표와 글이 섞인 HTML(Word · 웹 · 페이지 본문 범위 - NexaClip.htmlParts) → 글은 글 상자 · 표는 표 객체로 차례대로 위에서 아래로(F2 - 전에는 첫 표만 남고 글은 버려졌다) → 새 id 들.
