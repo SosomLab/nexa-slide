@@ -157,6 +157,45 @@ t("배율 - 넘치면 줄이고 키우지는 않음", C.fit(list, 260, 1000) ===
     t("F2 htmlTables - 맨 바깥 표만(표 안의 표는 그 안에)", (() => { const a = C.htmlTables('<table><tr><td><table><tr><td>안</td></tr></table></td></tr></table><p>x</p><table><tr><td>둘</td></tr></table>'); return a.length === 2 && a[0].includes("안") && a[1].includes("둘"); })());
     const pg = global.NexaRich.toHtml([{ id: "b1", type: "p", runs: [{ t: "페이지 앞 글" }] }, pgT, { id: "b2", type: "p", runs: [{ t: "페이지 뒤 글" }] }], { bodyMm: 160 }), rp = C.htmlParts(pg);
     t("F2 htmlParts - 페이지 본문 범위(data-nexa-page 블록) = 글 · 표 · 글 · 표는 병합째", !!rp && rp.parts.map((p) => p.kind).join() === "text,table,text" && rp.parts[0].text === "페이지 앞 글" && rp.parts[1].tb.rows[0][1].cs === 2, rp && rp.parts);
+    // PG-179: Word 문단 + 표 → 시트에 놓는 차례(sheetParts) - 문단 = 한 행 한 칸 · 표는 그 아래 행부터 · 표 사이 빈 행 없음 · 표 조각엔 다시 읽을 html
+    {
+      const WM = '<html><head><meta name=ProgId content=Word.Document></head><body><p class=MsoNormal>머리 문단입니다</p><p class=MsoNormal><b>굵은 문단</b></p>'
+        + '<table border=1><tr><td>항목</td><td>값</td></tr><tr><td>사과</td><td>3</td></tr></table><p class=MsoNormal>사이</p>'
+        + '<table border=1><tr><td>가</td><td>나</td></tr><tr><td>1</td><td>2</td></tr><tr><td>3</td><td>4</td></tr></table><table border=1><tr><td>x</td><td>y</td></tr><tr><td>5</td><td>6</td></tr></table><p class=MsoNormal>꼬리 문단</p></body></html>';
+      const hp = C.htmlParts(WM), plan = hp ? C.sheetParts(hp.parts, (p) => p.tb.rows.length) : [];
+      const desc = plan.map((x) => (x.kind === "table" ? `T${x.r}:${x.part.tb.rows.length}` : `${x.r}:${x.text}${x.style.b ? "*" : ""}`)).join("|");
+      t("PG-179 sheetParts - 차례 = 머리 · 굵은 문단(굵게) · 표(2행) · 사이 · 표(3행) · 표(2행 · 빈 행 없음) · 꼬리", desc === "0:머리 문단입니다|1:굵은 문단*|T2:2|4:사이|T5:3|T8:2|10:꼬리 문단", desc);
+      t("PG-179 htmlParts - 표 조각에 다시 읽을 html(표 글)", !!hp && hp.parts.filter((p) => p.kind === "table").every((p) => /^[\s\S]*<table[\s\S]*<\/table>$/i.test(p.html)), hp && hp.parts);
+      t("PG-179 sheetParts - 표 하나뿐 = 표 하나(r 0) · 빈 조각 · 앞뒤 빈 문단은 뺌", same(C.sheetParts(C.htmlParts('<table><tr><td>가</td><td>나</td></tr></table>').parts, () => 1).map((x) => [x.kind, x.r]), [["table", 0]])
+        && same(C.sheetParts([{ kind: "text", text: "\n가\n\n나\n" }]).map((x) => x.text), ["가", "", "나"]) && C.sheetParts(null).length === 0);
+      t("PG-179 sheetParts - hOf 가 없거나 0 이면 tb 행 수", same(C.sheetParts([{ kind: "table", tb: { rows: [[1], [2], [3]] } }, { kind: "text", text: "끝" }], () => 0).map((x) => x.r), [0, 3]));
+    }
+    // PG-174: 표기 막음 글자(별 뒤 U+200A · 기울임 앞뒤 · 겹친 표기 사이 U+200B)는 복사 글 · 공용 모형 글에서 뺀다 - 원본 목록은 그대로
+    {
+      t("PG-174 zwOff - 기울임 앞뒤 U+200B · 별 뒤 U+200A · {page} 막음", C.zwOff("앞​기울임​뒤 * 별 {​page} =​=") === "앞기울임뒤 *별 {page} ==" && C.zwOff(null) === "" && C.zwOff("그대로") === "그대로");
+      const src = [{ kind: "text", text: "a​b", rich: [{ runs: [{ t: "ab" }] }] }, { kind: "table", rows: [["x​", 3], ["* ", null]] }, { kind: "other", label: "chart" }, null];
+      const zp = C.zwPortable(src);
+      t("PG-174 zwPortable - text · 표 rows 의 글만 · 숫자 · null 그대로 · 원본 목록은 그대로", zp[0].text === "ab" && same(zp[1].rows, [["x", 3], ["*", null]]) && zp[2].label === "chart" && zp[3] === null && src[0].text === "a​b" && src[1].rows[0][0] === "x​" && zp[0].rich === src[0].rich);
+    }
+    // F23 · PG-167: 슬라이드 차트 → 모형 other 에 SVG(chartSvg) → 붙일 때 그림으로 그려 올린 image(was 표식 · svgPics)
+    {
+      const el = '<div class="rs-el" data-id="c1" data-type="chart" style="left:0px"><svg width="320" height="200" viewBox="0 0 320 200" style="position:absolute;left:0;top:0"><rect x="1" y="2" width="3" height="4" fill="#4472C4"/><text x="5" y="6" font-family="\'Pretendard\', sans-serif">가</text></svg></div>';
+      const sv = C.chartSvg(el);
+      t("F23 chartSvg - SVG 만 · xmlns 붙임 · style 뺌 · 크기 남김", !!sv && sv.startsWith('<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200" viewBox="0 0 320 200">') && sv.endsWith("</svg>") && !/position:absolute/.test(sv), sv);
+      t("F23 chartSvg - 싣지 않음: SVG 없음 · foreignObject · 그림 · 바깥 참조 · 200KB 넘음", C.chartSvg("<div>x</div>") === null && C.chartSvg('<svg width="1" height="1"><foreignObject/></svg>') === null && C.chartSvg('<svg width="1" height="1"><image href="a.png"/></svg>') === null
+        && C.chartSvg('<svg width="1" height="1"><rect fill="url(http://x/y)"/></svg>') === null && C.chartSvg('<svg width="1" height="1">' + "<g/>".repeat(60000) + "</svg>") === null && C.chartSvg('<svg viewBox="0 0 1 1"></svg>') === null);
+      const cl = C.clean([{ kind: "other", x: 0, y: 0, w: 320, h: 200, label: "chart", svg: sv }, { kind: "image", x: 0, y: 0, w: 1, h: 1, src: "a.png", was: "chart" }]);
+      t("F23 clean - svg · was 통과", cl[0].svg === sv && cl[1].was === "chart");
+      const up = []; global.NexaImage = { upload: async (api, f) => { up.push([api, f.name, f.type]); return f.size ? { ok: true, src: "assets/images/chart-1.png" } : { ok: false }; } };
+      const draw = async (s2, w, h) => (s2 === "bad" ? null : new Blob([`png ${w}x${h}`], { type: "image/png" }));
+      const list = [{ kind: "other", x: 10, y: 20, w: 320, h: 200, rot: 15, label: "chart", svg: sv }, { kind: "other", x: 0, y: 0, w: 5, h: 5, label: "chart", svg: "bad" }, { kind: "other", x: 0, y: 0, w: 5, h: 5, label: "icon" }, { kind: "text", x: 0, y: 0, w: 1, h: 1, text: "글" }];
+      C.svgPics(list, "API", draw).then((r) => {
+        const a = r.list[0];
+        t("F23 svgPics - 차트 → image(자리 · 크기 · 회전 그대로 · src = 올린 경로 · was = chart · svg 없음)", a.kind === "image" && a.x === 10 && a.y === 20 && a.w === 320 && a.h === 200 && a.rot === 15 && a.src === "assets/images/chart-1.png" && a.was === "chart" && !("svg" in a) && !("label" in a) && up.length === 1 && up[0][0] === "API" && up[0][2] === "image/png", r.list);
+        t("F23 svgPics - 못 그린 차트 = other 그대로(svg 만 뺌) · svg 없는 other · 다른 종류는 그대로 · n 1 · lost 1", r.list[1].kind === "other" && r.list[1].label === "chart" && !("svg" in r.list[1]) && r.list[2] === list[2] && r.list[3] === list[3] && r.n === 1 && r.lost === 1, r);
+        delete global.NexaImage;
+      }, (e) => t("F23 svgPics - 던짐", false, String(e)));
+    }
     // F8: 서식 있는 글 → 슬라이드 글 표기(slideText · htmlSlideText) - 서식이 없으면 전과 같은 글(회귀 없음)
     const ZW = "\u200b";
     t("F8 htmlSlideText - 서식 없는 HTML(Word 보통 문단 · 웹 p) = null(부르는 쪽은 전처럼 글 상자)", C.htmlSlideText("<p>글만</p>") === null && C.htmlSlideText('<html><head><meta name=ProgId content=Word.Document></head><body><p class=MsoNormal>첫 줄</p><p class=MsoNormal>둘째 줄</p></body></html>') === null && C.htmlSlideText("") === null);
