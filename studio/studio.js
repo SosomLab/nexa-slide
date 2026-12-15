@@ -129,6 +129,7 @@
     const deck = got.deck;
     if (!NexaDoc.accept(S, { keep: keep && S.id === id, editing: S.editing, savedSince, scheduleSave, hist: HIST, dump: deckJson })) return false;  // 다시 읽는 사이 내가 고쳤다 - 읽은 것을 버린다
     if (SIDE && S.id !== id) SIDE.reset();  // 덱을 바꿨다(한 창에서 여러 덱) - 앞 덱의 변경 목록·묶음별 표시를 비우고 아래에서 새로 받는다
+    if (S.id !== id) S.pngs = [];  // 앞 덱의 렌더 그림을 새 덱에 보이지 않게 - 새 목록은 아래에서 기다리지 않고 받는다(PG-117)
     S.id = id; S.deck = deck; S.version = got.version; S.savedJson = deckJson();
     Render.setDeckFonts(deck.fontPreset);  // 덱 글꼴 세트(있으면)
     S.dirty = false; S.conflict = false; banner(false);
@@ -137,10 +138,17 @@
     if (S.sel && !selEl()) S.sel = null;
     setStatus("saved", "저장됨"); updUndo();
     renderDeckTabs();
-    await loadReqs(); await loadPngs();
+    await loadReqs();  // 요청 표시(썸네일 배지 · 캔버스 표시)는 첫 그리기에 들어가므로 기다린다 - 아직 문서를 그리기 전이라 "보이는데 입력이 안 먹는" 구간이 아니다
+    // 아래 둘은 기다리지 않는다(PG-117) - 첫 loadDeck 가 끝나야 init 이 입력 리스너를 다는데, 그리기 뒤에 기다리면 서버가 느릴 때 덱은 보이는데 키 · 마우스가 안 먹었다.
+    //   렌더 그림 목록 = 미리 보기 칸만(도착하면 renderPng · 그 사이 덱을 바꿨으면 loadPngs 가 버린다) · 변경 목록 = 옆 패널 · 배지만(loadChanges 가 덱 id 를 비교해 버리고 도착하면 redraw)
+    loadPngs().then(() => { if (S.id === id) renderPng(); }).catch(() => {});
     S.chkBox = null; scheduleCheck(50);
     renderAll(); revealThumb(S.cur, true);
-    if (SIDE) { if (SIDE.tab() === "hist") SIDE.loadHist(); await SIDE.loadChanges(); }
+    if (SIDE) {
+      if (SIDE.tab() === "hist") SIDE.loadHist();
+      if (keep) await SIDE.loadChanges();  // 다시 읽기(reloadExternal)는 받은 원장으로 무엇이 바뀌었는지 알리므로 기다린다 - 리스너는 이미 달려 있다
+      else SIDE.loadChanges().catch(() => {});
+    }
     if (!keep) refreshLinks(null, true);  // 시트 연결 - 원본이 바뀌었으면 따라 바꾼다(바뀐 것이 있을 때만 알림)
     return true;
   }
@@ -1103,7 +1111,7 @@
   }
 
   // ---------------------------------------------------------------- PPT 렌더 미리보기 · 내보내기
-  async function loadPngs() { const r = await api("GET", `/api/render/${S.id}`); S.pngs = r.ok ? r.data.slides : []; }
+  async function loadPngs() { const id = S.id, r = await api("GET", `/api/render/${id}`); if (id !== S.id) return; S.pngs = r.ok ? r.data.slides : []; }  // 기다리는 사이 덱을 바꿨으면 옛 덱의 목록을 버린다(loadDeck 가 기다리지 않고 부른다)
   function renderPng() {
     if (!S.preview) return;
     const u = S.pngs[S.cur];
