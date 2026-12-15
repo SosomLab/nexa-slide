@@ -1,6 +1,7 @@
 // 클립보드 P3 3차(feat/clip-gaps9) 단위 검사 - 화면 · 서버 없이 page.js · sheet.js 원문에서 함수를 떼어 node 로 확인.
 // ① PG-158(F14) 페이지 표 칸에 HTML 표 붙이기 - 칸 서식(글 서식 · 채움 · 세로 맞춤) 옮김 · 병합은 풀고 왼쪽 위에만 · 버린 것 알림 한 번 · html 없으면 글 격자(전과 같다)
 // ② PG-165(F21) 시트 골라 붙여넣기 - spCell 규칙 · 창 항목(pasteMore) · 이 화면 복사의 행/열 바꿈(병합 뒤집기 · 수식 → 값 · 알림) · 서식만 · 수식만 · 빈 칸 건너뛰기 · 실행 취소 한 번
+// ③ PG-177 문단 기준 페이지 개체를 다른 문서에 붙일 때 - 복사 때 잰 본문 위끝 기준 y 로 매인 블록 · dy 다시 셈 · 문서 끝 넘음 · 같은 문서 · 잴 수 없음 · 옛 복사는 전처럼
 // node clip_gaps9_check.js
 const fs = require("fs"), path = require("path"), dir = path.join(__dirname, "..");
 let n = 0, bad = 0;
@@ -165,6 +166,55 @@ function fnOf(src, name) {  // "  function name(" 부터 짝이 맞는 닫는 �
   A.pasteClipAs("formula", { ...clip, merges: [{ r1: 0, c1: 0, r2: 0, c2: 1 }] });
   ok("④ 수식만 = 병합 그대로", JSON.stringify(A.sh.merges) === JSON.stringify(["A1:B1"]), A.sh.merges);
   console.log(`  ② PG-165 시트 골라 붙여넣기: ${n - n0 - (bad - bad0)}/${n - n0}`);
+})();
+
+// ---------------------------------------------------------------- ③ PG-177
+(function pg177() {
+  const n0 = n, bad0 = bad, src = srcOf("page.js");
+  const code = `
+    let seq = 0; const rid = (p) => p + "_" + (++seq), r1 = (v) => Math.round(v * 10) / 10, edScale = () => 2;
+    const S = { deck: { blocks: [], objects: [] } }, blocks = () => S.deck.blocks, objs = () => S.deck.objects || [], objAt = (id) => objs().find((o) => o.id === id);
+    let geo = null; const els = new Map(), blockElOf = (id) => els.get(id), elPos = (el) => ({ y: el._y, page: 0 });
+    const snapshot = () => {}, drawObjects = () => {}, afterChange = () => {};
+    ${fnOf(src, "objDocY")}
+    ${fnOf(src, "anchorAtY")}
+    ${fnOf(src, "objCopy")}
+    ${fnOf(src, "objPaste")}
+    // 문서 = 블록 id 와 위끝(px · elPos 는 줌 보정된 값) · 높이(px · 화면 값이라 edScale 로 나눈다)
+    const doc = (list, mm) => { geo = mm ? { mm } : null; els.clear(); S.deck.blocks = list.map(([id, y, h]) => { els.set(id, { _y: y, isConnected: true, getBoundingClientRect: () => ({ height: h * 2 }) }); return { id, type: "p", runs: [] }; }); };
+    return { S, doc, objCopy, objPaste, anchorAtY };`;
+  const A = new Function(code)();
+  // 원본 문서: 블록 a(0px) · b(100px) · c(400px) - 1mm = 4px. 개체는 c 에 매인 문단 기준 dy 10mm → 본문 위끝 기준 y = 100 + 10 = 110mm
+  A.doc([["a", 0, 100], ["b", 100, 300], ["c", 400, 40]], 4);
+  A.S.deck.objects = [{ id: "o1", type: "shape", anchor: "c", rel: "para", x: 5, y: 10, w: 20, h: 10 }, { id: "o2", type: "shape", anchor: "b", rel: "page", x: 5, y: 30, w: 20, h: 10 }];
+  const data = A.objCopy(["o1", "o2"]);
+  ok("③ 복사 - 문단 기준에만 _top(본문 위끝 기준 mm)", data[0]._top === 110 && data[1]._top === undefined, data);
+  ok("③ 복사 - 원본 개체는 그대로", A.S.deck.objects[0]._top === undefined);
+  // 다른 문서: p(0px · 높이 200) · q(320px = 80mm · 높이 200px) · r(800px = 200mm) → 110mm 는 q 에서 30mm
+  A.doc([["p", 0, 200], ["q", 320, 200], ["r", 800, 40]], 4); A.S.deck.objects = [];
+  let m = A.objPaste(data, 0), o = A.S.deck.objects.find((x) => x.id === m[0]);
+  ok("③ 다른 문서 - 그 y 를 넘지 않는 마지막 블록 · dy 다시 셈", o.anchor === "q" && o.y === 30 && o._top === undefined, o);
+  ok("③ 쪽 기준 개체 = 전처럼 첫 블록", A.S.deck.objects.find((x) => x.id === m[1]).anchor === "p");
+  m = A.objPaste(data, 1); o = A.S.deck.objects.find((x) => x.id === m[0]);
+  ok("③ 거듭 붙이기 = 2mm 어긋남", o.anchor === "q" && o.y === 32, o);
+  // 문서 끝을 넘음: 짧은 문서(끝 = 50mm) → 마지막 블록 · dy 는 블록 높이(100px = 25mm) 안
+  A.doc([["p", 0, 100], ["z", 100, 100]], 4); A.S.deck.objects = [];
+  m = A.objPaste(data, 0); o = A.S.deck.objects[0];
+  ok("③ 문서 끝을 넘음 = 마지막 블록 · dy ≤ 블록 높이", o.anchor === "z" && o.y === 25, o);
+  // 같은 문서(매인 문단 있음) = 전과 같다
+  A.doc([["a", 0, 100], ["b", 100, 300], ["c", 400, 40]], 4); A.S.deck.objects = [];
+  m = A.objPaste(data, 0); o = A.S.deck.objects[0];
+  ok("③ 같은 문서 = 매인 문단 · 좌표 그대로", o.anchor === "c" && o.y === 10 && o._top === undefined, o);
+  // 잴 수 없음(geo 없음) = 전처럼 첫 블록 · 문단 기준 좌표 그대로
+  A.doc([["p", 0, 200], ["q", 320, 200]], 0); A.S.deck.objects = [];
+  m = A.objPaste(data, 0); o = A.S.deck.objects[0];
+  ok("③ 잴 수 없음 = 첫 블록 · 좌표 그대로", o.anchor === "p" && o.y === 10, o);
+  ok("③ 잴 수 없을 때 복사 = _top 없음", A.objCopy([]).length === 0);
+  // 옛 복사(_top 없음) = 전처럼
+  A.doc([["p", 0, 200], ["q", 320, 200]], 4); A.S.deck.objects = [];
+  m = A.objPaste([{ id: "o9", type: "shape", anchor: "gone", rel: "para", x: 1, y: 7, w: 2, h: 2 }], 0); o = A.S.deck.objects[0];
+  ok("③ _top 없는 옛 복사 = 첫 블록 · 좌표 그대로", o.anchor === "p" && o.y === 7, o);
+  console.log(`  ③ PG-177 문단 기준 개체 자리: ${n - n0 - (bad - bad0)}/${n - n0}`);
 })();
 
 console.log(`${n - bad}/${n} 통과`); process.exit(bad ? 1 : 0);

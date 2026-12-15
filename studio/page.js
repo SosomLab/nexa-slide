@@ -2131,6 +2131,52 @@
   const SHAPE_GROUPS = NexaShape.kindGroups("page");
   // ---- 개체 클립보드의 공용 모형(nexa-clip.js) - 페이지 개체 ↔ 다른 화면(슬라이드 · 시트)
   const objPlain = (o) => (Array.isArray(o.blocks) ? o.blocks.map((b) => (b.runs || []).map((r) => r.t || "").join("")).join("\n") : o.type === "image" ? o.alt || "" : "");
+  /** 문단 기준(rel para) 개체의 본문 위끝(#ed) 기준 y(mm · PG-177) - 화면에서 잰다(elPos · 줌 보정). 화면 자리 = 매인 문단의 y + o.y 와 같은 셈(drawObjects).
+   *  쪽 기준 개체 · 잴 수 없을 때(화면 없음 · 쪽 계산 전 · 단위 검사)는 null */
+  function objDocY(o) {
+    if (!o || o.rel !== "para" || !geo) return null;
+    try { const a = blockElOf(o.anchor); if (!a || !a.isConnected) return null; const y = elPos(a).y / geo.mm + (+o.y || 0); return isFinite(y) ? r1(y) : null; } catch (e) { return null; }
+  }
+  /** 본문 위끝 기준 y(mm)에 매일 블록(PG-177) - 그 y 를 넘지 않는 마지막 블록(위끝이 가장 아래인 것 · 다단이라 차례와 다를 수 있다) · 첫 블록보다 위면 첫 블록 · 문서 끝(마지막 블록 아래끝)을 넘으면
+   *  마지막 블록에 매고 dy 는 그 블록 높이 안으로 줄인다 → { id, dy } | null(잴 수 없다 - 부르는 쪽이 전처럼 첫 블록에) */
+  function anchorAtY(y) {
+    if (!geo || typeof y !== "number" || !isFinite(y)) return null;
+    let best = null, first = null, last = null;
+    try {
+      for (const b of blocks()) {
+        const el = blockElOf(b.id); if (!el || !el.isConnected) continue;
+        const top = elPos(el).y / geo.mm, x = { id: b.id, top, h: el.getBoundingClientRect().height / edScale() / geo.mm };
+        if (!first) first = x;
+        if (!last || top + x.h >= last.top + last.h) last = x;  // 문서 끝 = 아래끝이 가장 아래인 블록
+        if (top <= y && (!best || top >= best.top)) best = x;
+      }
+    } catch (e) { return null; }
+    if (!first) return null;
+    if (y > last.top + last.h) return { id: last.id, dy: r1(Math.max(0, Math.min(y - last.top, last.h))) };  // 문서 끝을 넘음
+    if (!best) return { id: first.id, dy: r1(y - first.top) };  // 첫 블록보다 위
+    return { id: best.id, dy: r1(y - best.top) };
+  }
+  /** 개체 복사 - 개체 사본(공용 개체 클립보드의 data). 문단 기준 개체에는 본문 위끝 기준 y(_top - 모형이 아닌 붙일 때만 쓰는 값 · PG-177)를 덧붙인다 */
+  function objCopy(ids) {
+    return ids.map(objAt).filter(Boolean).map((o) => { const c = JSON.parse(JSON.stringify(o)), y = objDocY(o); if (y != null) c._top = y; return c; });
+  }
+  /** 개체 붙여넣기(같은 작업 공간 · moveIn 뒤의 다른 작업 공간) - 거듭 붙이면 2mm 씩 어긋나게 · 매인 문단이 없으면(다른 문서) 첫 블록에 맨다.
+   *  문단 기준 개체는 복사 때 잰 본문 위끝 기준 y(_top)에 가장 가까운 블록에 매고 dy 를 다시 셈한다(PG-177 - 전에는 첫 블록에 문단 기준 좌표를 그대로 써 보이는 자리가 어긋났다). 잴 수 없으면 전처럼 */
+  function objPaste(data, n) {
+    const made = [], ids = new Set((S.deck.blocks || []).map((b) => b.id));
+    snapshot("format");
+    for (const o of data) {
+      const c = JSON.parse(JSON.stringify(o)), y0 = c._top; delete c._top;
+      c.id = rid("o"); c.x = r1((+o.x || 0) + 2 * n); c.y = r1((+o.y || 0) + 2 * n);
+      if (c.anchor && !ids.has(c.anchor) && S.deck.blocks && S.deck.blocks[0]) {
+        const at = c.rel === "para" ? anchorAtY(y0) : null;
+        if (at) { c.anchor = at.id; c.y = r1(at.dy + 2 * n); } else c.anchor = S.deck.blocks[0].id;
+      }
+      for (const b of c.blocks || []) b.id = rid("p");
+      S.deck.objects = [...objs(), c]; made.push(c.id);
+    }
+    drawObjects(); afterChange(true); return made;
+  }
   /** 다른 작업 공간에서 복사한 개체(사본)의 그림 주소 자리(NexaClip.moveIn 꼴 - F5) - 그림 개체의 src(못 가져오면 그 개체만 뺀다) · 글 상자 글 속 그림(못 가져오면 그 그림만 뺀다) */
   function objAssets(list) {
     const pics = [];
@@ -2383,18 +2429,8 @@
       remove: (ids) => changeObjs(ids, () => null),
       duplicate: (ids) => dupObjs(ids),
       // 복사 · 잘라내기 · 붙여넣기 · 모두 고르기(DR-P31 - 공용 개체 클립보드). 거듭 붙이면 2mm 씩 어긋나게 · 매인 문단이 없어졌으면 첫 블록에 맨다
-      copy: (ids) => ids.map(objAt).filter(Boolean).map((o) => JSON.parse(JSON.stringify(o))),
-      paste: (data, n) => {
-        const made = [], ids = new Set((S.deck.blocks || []).map((b) => b.id));
-        snapshot("format");
-        for (const o of data) {
-          const c = JSON.parse(JSON.stringify(o)); c.id = rid("o"); c.x = r1((+o.x || 0) + 2 * n); c.y = r1((+o.y || 0) + 2 * n);
-          if (c.anchor && !ids.has(c.anchor) && S.deck.blocks && S.deck.blocks[0]) c.anchor = S.deck.blocks[0].id;
-          for (const b of c.blocks || []) b.id = rid("p");
-          S.deck.objects = [...objs(), c]; made.push(c.id);
-        }
-        drawObjects(); afterChange(true); return made;
-      },
+      copy: (ids) => objCopy(ids),
+      paste: (data, n) => objPaste(data, n),  // 문단 기준 개체를 다른 문서에 붙이면 본문 위끝 기준 y 로 매인 블록을 다시 고른다(PG-177)
       // 화면 사이 붙여넣기(nexa-clip.js) - 글 = 개체 안의 글 · 공용 모형 = 슬라이드 · 시트가 받는 꼴 · 다른 화면에서 온 것은 커서가 있는 문단 옆에(표는 본문에 표로)
       editing: (e) => !!(e.target && e.target.closest && e.target.closest(".pg-obj-body")),  // 개체 안의 글을 고치는 중 - 붙여넣기는 그 글에(개체로 붙이지 않는다)
       kind: "page", api, text: (ids) => ids.map((id) => objPlain(objAt(id) || {})).filter(Boolean).join("\n"),
