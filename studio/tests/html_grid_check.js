@@ -1,0 +1,121 @@
+// html_grid_check.js - HTML 표 읽기 특성 고정 시험(PG-159 · F15). 서버 · 브라우저 · 클립보드 없이 node 로.
+//   같은 HTML 표를 읽는 길(페이지 칸 parseHtmlGrid · 페이지 본문 NexaRich.fromHtml · 슬라이드 NexaClip.htmlTable(+ htmlGrid 글 격자) · 시트 parseHtmlTable)에
+//   고정 예제(fixtures/html_grid/*.html)를 넣은 출력이 기준선(fixtures/html_grid/baseline.json)과 글자 그대로 같은지 본다 - 공용 낮은 층으로 옮기는 리팩터링이 동작을 바꾸지 않았다는 증거.
+//   DOM 이 필요한 읽기는 mini_dom.js(저장소의 NexaRich.parse 위의 작은 DOM)로 돌린다 - 브라우저와 똑같지는 않지만 바꾸기 전 · 뒤를 같은 DOM 으로 견준다.
+//   page.js · sheet.js 의 읽기는 원문에서 함수를 떼어(fnOf) 돌린다(화면 없이).
+// 실행: node studio/tests/html_grid_check.js            - 기준선과 견줌(다르면 예제 · 읽기마다 첫 차이를 보이고 실패)
+//       node studio/tests/html_grid_check.js --update   - 기준선을 지금 출력으로 다시 쓴다(리팩터링 중에는 쓰지 않는다 - 기준선은 바꾸기 전 출력)
+//       node studio/tests/html_grid_check.js --fixtures - 이 앱이 내보내는 표 HTML 예제(own_*.html)를 코드로 다시 만든다(NexaClip.tableHtml · NexaRich.toHtml)
+"use strict";
+const fs = require("fs"), path = require("path");
+const DIR = path.join(__dirname, ".."), FIX = path.join(__dirname, "fixtures", "html_grid"), BASE = path.join(FIX, "baseline.json");
+const store = {}; global.window = global;
+global.localStorage = { setItem: (k, v) => { store[k] = String(v); }, getItem: (k) => (k in store ? store[k] : null) };
+global.location = { pathname: "/w/ws1/studio/index.html", href: "http://h/w/ws1/studio/index.html" };
+global.DOMParser = require("./mini_dom.js").DOMParser;
+global.NexaCalc = { FUNCS: ["SUM", "AVERAGE", "MAX", "MIN", "IF"] };
+if (fs.existsSync(path.join(DIR, "nexa-htmlgrid.js"))) require(path.join(DIR, "nexa-htmlgrid.js"));
+require(path.join(DIR, "nexa-table.js"));
+require(path.join(DIR, "nexa-rich.js"));
+require(path.join(DIR, "nexa-clip.js"));
+const C = global.NexaClip, R = global.NexaRich;
+
+function fnOf(src, name) {  // "  function name(" 부터 짝이 맞는 닫는 중괄호까지 | null - 글 · 정규식 · 주석 · 템플릿 글 안의 중괄호는 세지 않는다
+  const i = src.indexOf("\n  function " + name + "("); if (i < 0) return null;
+  let d = 0, j = src.indexOf("{", i), prev = "";
+  const tpl = [];  // 템플릿 글 안 ${ } 깊이
+  for (; j < src.length; j++) {
+    const ch = src[j];
+    if (ch === "/" && src[j + 1] === "/") { j = src.indexOf("\n", j); continue; }
+    if (ch === "/" && src[j + 1] === "*") { j = src.indexOf("*/", j + 2) + 1; continue; }
+    if (ch === "\"" || ch === "'") { for (j++; src[j] !== ch; j++) if (src[j] === "\\") j++; prev = "a"; continue; }
+    if (ch === "`" || (ch === "}" && tpl.length && tpl[tpl.length - 1] === d)) {
+      if (ch === "}") { tpl.pop(); d--; }
+      for (j++; src[j] !== "`"; j++) { if (src[j] === "\\") j++; else if (src[j] === "$" && src[j + 1] === "{") { j++; d++; tpl.push(d); break; } }
+      prev = "a"; continue;
+    }
+    if (ch === "/" && /[(,=:[!&|?{};+\-*%<>~^]|^$|return$/.test(prev)) {  // 정규식
+      let cls = false; for (j++; j < src.length; j++) { const c = src[j]; if (c === "\\") { j++; continue; } if (c === "[") cls = true; else if (c === "]") cls = false; else if (c === "/" && !cls) break; }
+      prev = "a"; continue;
+    }
+    if (ch === "{") d++; else if (ch === "}") { d--; if (!d) break; }
+    if (!/\s/.test(ch)) prev = /[\w$]/.test(ch) ? (/\w/.test(prev) ? prev + ch : ch).slice(-6) : ch;
+  }
+  return src.slice(i + 1, j + 1);
+}
+const pick = (file, names, ret, pre) => {
+  const src = fs.readFileSync(path.join(DIR, file), "utf8"), code = names.map((n) => fnOf(src, n)).filter(Boolean).join("\n");
+  return new Function((pre || "") + code + "\nreturn " + ret + ";")();
+};
+// 페이지 칸 격자 · 시트 표 읽기 - 원문에서 뗀다(낮은 층으로 옮긴 뒤에도 같은 이름 · 도우미가 없으면 건너뛴다)
+const parseHtmlGrid = pick("page.js", ["parseHtmlGrid"], "parseHtmlGrid");
+const parseHtmlTable = pick("sheet.js", ["fmtOfMso", "bdOfCss", "parseHtmlTable"], "parseHtmlTable", "const defSize = () => 11;\n");
+
+const READERS = {
+  "clip.htmlTable": (h) => C.htmlTable(h),
+  "clip.htmlTable.face": (h) => C.htmlTable(h, { face: true }),
+  "clip.htmlGrid": (h) => C.htmlGrid(h),
+  "page.parseHtmlGrid": (h) => { const g = parseHtmlGrid(h); return g ? { grid: [...g], spans: g.spans } : g; },
+  "rich.fromHtml": (h) => { let n = 0; return R.fromHtml(h, { id: (p) => p + (++n) }); },
+  "sheet.parseHtmlTable": (h) => { const g = parseHtmlTable(h); return g ? { grid: [...g], excel: g.excel, cols: g.cols, rows: g.rows, fx: g.fx, fxAll: g.fxAll } : g; },
+};
+const run = (fn, h) => { try { const v = fn(h); return v === undefined ? "undefined" : JSON.parse(JSON.stringify(v)); } catch (e) { return { error: String(e && e.message) }; } };
+
+// ---------------------------------------------------------------- 이 앱이 내보내는 표 HTML 예제 만들기
+function makeOwn() {
+  const hd = { bg: "#2F4250", c: "#FFFFFF", b: true, al: "center", va: "middle", size: 10, ff: "맑은 고딕" }, bd = { c: "#1F1B1B", al: "left", va: "top", size: 10 };
+  const it = { kind: "table", rows: [["머리 A", "머리 B", "머리 C"], ["가\n나", "<1> & 2", "12"], ["합침", "", "끝"], ["세로", "x", "y"], ["", "z", "w"]],
+    cells: [[hd, hd, hd], [bd, { ...bd, i: true, bd: { b: { c: "#C00000", w: 2, dash: "dash" } } }, { ...bd, al: "right" }], [bd, bd, { ...bd, bg: "#FFF2CC" }], [bd, bd, bd], [bd, bd, { ...bd, bd: { t: { w: 0 }, l: "#0000FF" } }]],
+    colW: [100, 200, 60], rowH: [24, 48, 24, 24, 24], spans: [{ r: 2, c: 0, rs: 1, cs: 2 }, { r: 3, c: 0, rs: 2, cs: 1 }], rule: "#ECE8E8" };
+  fs.writeFileSync(path.join(FIX, "own_tablehtml.html"), "<html><body><!--StartFragment-->" + C.tableHtml(it) + "<!--EndFragment--></body></html>\n");
+  fs.writeFileSync(path.join(FIX, "own_tablehtml_bare.html"), C.tableHtml({ ...it, rule: undefined }, { bare: true }) + "\n");
+  const p = (t, x) => ({ id: "p" + t, type: "p", ...(x || {}), runs: [{ t, ...((x && x.run) || {}) }] });
+  const tb = { id: "t1", type: "table", cols: [30, 40, 30], rows: [
+    { id: "r1", head: true, cells: [{ id: "c1", fill: "#D9E1F2", blocks: [p("머리", { run: { b: true } })] }, { id: "c2", colspan: 2, valign: "middle", blocks: [p("가로 합침", { align: "center" })] }] },
+    { id: "r2", cells: [{ id: "c3", rowspan: 2, blocks: [p("첫 문단"), p("둘째", { run: { i: true, c: "#C00000" } })] }, { id: "c4", blocks: [p("1,000", { align: "right" })] }, { id: "c5", border: { b: "#FF0000" }, blocks: [p("")] }] },
+    { id: "r3", cells: [{ id: "c6", blocks: [p("밑줄", { run: { u: true } })] }, { id: "c7", blocks: [p("크게", { run: { size: 14, font: "Consolas" } })] }] }] };
+  const ph = R.toHtml([p("앞 글"), tb, p("뒤 글")], {});
+  fs.writeFileSync(path.join(FIX, "own_page_range.html"), ph + "\n");
+  fs.writeFileSync(path.join(FIX, "own_page_range_nomark.html"), ph.replace(/\sdata-nexa-page="[^"]*"/g, "").replace(/\sdata-nexa-base="[^"]*"/g, "") + "\n");
+  console.log("이 앱 표 HTML 예제를 다시 만들었습니다: own_tablehtml · own_tablehtml_bare · own_page_range · own_page_range_nomark");
+}
+
+// ---------------------------------------------------------------- 견주기 · 기준선
+function outputs() {
+  const files = fs.readdirSync(FIX).filter((f) => f.endsWith(".html")).sort(), out = {};
+  for (const f of files) { const h = fs.readFileSync(path.join(FIX, f), "utf8"); out[f] = {}; for (const [k, fn] of Object.entries(READERS)) out[f][k] = run(fn, h); }
+  return out;
+}
+const firstDiff = (a, b) => { const x = JSON.stringify(a), y = JSON.stringify(b); let i = 0; while (i < x.length && x[i] === y[i]) i++; return { at: i, base: x.slice(Math.max(0, i - 60), i + 80), now: y.slice(Math.max(0, i - 60), i + 80) }; };
+const arg = process.argv[2] || "";
+if (arg === "--fixtures") { makeOwn(); process.exit(0); }
+const now = outputs();
+if (arg === "--update") { fs.writeFileSync(BASE, JSON.stringify(now, null, 1) + "\n"); console.log("기준선을 썼습니다:", Object.keys(now).length, "예제 ×", Object.keys(READERS).length, "읽기"); process.exit(0); }
+if (!fs.existsSync(BASE)) { console.log("FAIL 기준선 없음 - --update 로 먼저 만든다"); process.exit(1); }
+const base = JSON.parse(fs.readFileSync(BASE, "utf8"));
+let pass = 0, fail = 0; const per = {};
+for (const f of Object.keys(base)) for (const k of Object.keys(base[f])) {
+  per[k] = per[k] || { ok: 0, n: 0 }; per[k].n++;
+  const got = now[f] ? now[f][k] : "(예제 없음)";
+  if (JSON.stringify(got) === JSON.stringify(base[f][k])) { pass++; per[k].ok++; }
+  else { fail++; console.log("FAIL", f, k, JSON.stringify(firstDiff(base[f][k], got))); }
+}
+for (const f of Object.keys(now)) if (!(f in base)) { fail++; console.log("FAIL 기준선에 없는 예제", f, "(--update 는 리팩터링 전에만)"); }
+// 낮은 층 자체(nexa-htmlgrid.js) - 출처 판정 · Excel 메타 · 덮인 자리 표시(기준선 밖 · 낮은 층이 생긴 뒤에만)
+if (global.NexaHtmlGrid) {
+  const HG = global.NexaHtmlGrid, rd = (f) => fs.readFileSync(path.join(FIX, f), "utf8"), chk = (name, cond, info) => { if (cond) pass++; else { fail++; console.log("FAIL 낮은 층", name, JSON.stringify(info)); } };
+  const want = { "excel_basic.html": "excel", "excel_overflow.html": "excel", "word_basic.html": "word", "word_mixed.html": "word", "ppt_table.html": "ppt", "own_sheet_copy.html": "own", "own_page_range.html": "own", "web_thead.html": "web", "gsheets.html": "web" };
+  const got = Object.fromEntries(Object.keys(want).map((f) => [f, HG.srcOf(rd(f))]));
+  chk("출처 판정(srcOf)", JSON.stringify(got) === JSON.stringify(want), got);
+  chk("Word 는 Excel 아님 · Excel 꼴 = isExcel", !HG.isExcel(rd("word_basic.html")) && HG.isExcel(rd("excel_basic.html")) && HG.isExcel(rd("own_sheet_copy.html")) && !HG.isExcel(rd("web_thead.html")));
+  const g = HG.htmlGrid(rd("excel_basic.html"), { css: "clip", text: "flat" }), at = (r, c) => g.grid[r][c];
+  chk("Excel 메타 · 병합 원점 · 덮인 자리", !!g && g.rows === 4 && g.cols === 3 && at(1, 1).xl.num === "1234" && at(3, 2).xl.str === "'0012" && at(2, 0).rs === 2 && at(3, 0).of === at(2, 0) && at(2, 2).of === at(2, 1) && at(0, 0).st["font-weight"] === "700" && at(2, 0).text === "세로\n병합", g && g.cells.map((x) => [x.r, x.c, x.rs, x.cs]));
+  const o = HG.htmlGrid(rd("excel_overflow.html"), { span: { ignore: "inline" } });
+  chk("엑셀 넘친 글(mso-ignore) = cs 1 · 자리 3 · 옆 자리는 덮임", !!o && o.cells[0].cs === 1 && o.cells[0].occ === 3 && o.cells[0].ign === true && o.grid[0][2].of === o.cells[0]);
+  const th = HG.htmlGrid(rd("web_thead.html"));
+  chk("thead · tfoot 행 · th 표시", !!th && th.rows === 4 && th.cells[0].th && !th.cells[3].th && th.grid[3][1].of === th.grid[3][0]);
+  chk("place - DOM 이 아닌 나무(자체 칸 목록 · span 함수)", JSON.stringify(HG.place([["a", "b"], ["c"]], (tr) => tr, (td) => (td === "a" ? { rs: 2, cs: 1 } : { rs: 1, cs: 1 })).cells.map((x) => [x.td, x.r, x.c])) === JSON.stringify([["a", 0, 0], ["b", 0, 1], ["c", 1, 1]]));
+}
+for (const [k, v] of Object.entries(per)) console.log((v.ok === v.n ? "PASS " : "FAIL ") + k + " " + v.ok + "/" + v.n);
+console.log(fail ? `FAIL html_grid ${pass}/${pass + fail}` : `PASS html_grid ${pass}/${pass}`);
+process.exit(fail ? 1 : 0);

@@ -1,0 +1,184 @@
+/* nexa-htmlgrid.js - HTML 표 읽기의 공용 낮은 층(PG-159 · F15 · DR-P49). 세 화면의 표 읽기 넷이 같은 사실을 여기서 읽고, 각자 제 모형으로 옮기는 얇은 어댑터만 갖는다:
+ *     슬라이드 NexaClip.htmlTable(서식째 → 표 객체) · NexaClip.htmlGrid(글 격자) / 페이지 칸 parseHtmlGrid(글 격자 + 병합) / 페이지 본문 NexaRich tableOf(블록 - 자체 파서 나무) / 시트 parseHtmlTable(칸 값 + 서식 + Excel 메타).
+ *   이 층은 해석을 덜 한 사실만 준다(병합 원점 · 덮인 자리 · 칸 style · 칸 글 · Excel 메타 · 출처). 모형마다 다른 해석(글자 서식 고르기 · 기본값 빼기 · 단위)은 어댑터 몫.
+ *   읽기마다 달랐던 세부(span 읽는 법 · CSS 규칙 모으는 법 · 칸 글 걷기)는 옵션 이름으로 남겼다 - 옮기면서 출력을 글자 그대로 지키기 위해서이고(특성 고정 시험 tests/html_grid_check.js),
+ *   나중에 하나로 맞출 후보다(옵션마다 주석에 '남긴 차이').
+ *
+ *   NexaHtmlGrid.htmlGrid(html | <table> 요소, opt) → null | {
+ *       doc, tb, trs: [<tr>], rows(격자 행 수), cols(격자 열 수),
+ *       cells: [{ td, r, c, rs, cs, ign(엑셀 넘친 글 - colspan 은 자리만), th, st?(opt.css "clip"), css?(opt.css "sheet"), text?(opt.text), xl: { num, str, fmla }(속성 원문 | null) }] (문서 차례),
+ *       grid: [[칸 | { of: 칸 }(덮인 자리) | undefined]], colEls: [<col>], src: excel | word | ppt | own | web, excel: 시트의 Excel 판정 }
+ *     opt.find  : "strict"(기본 - /<table[\s>]/) | "loose"(/<table/ - 시트. <table/> 도 표로) - 남긴 차이
+ *     opt.span  : { from: "prop"(기본 - td.colSpan · rowSpan) | "attr"(getAttribute + 수로 · "3px" = 1 - 슬라이드 htmlTable), maxCs, maxRs, clip(행 끝에서 자름), ignore: "inline"(기본 - 칸 style 속성) | "css"(규칙까지 합친 style - htmlTable) | false(htmlGrid) }
+ *     opt.css   : "clip"(태그 · .클래스 규칙(대소문자 무시) → 인라인을 합친 객체 - htmlTable) | "sheet"(.클래스 규칙(대소문자 그대로 · 쉼표 목록은 끝 선택자만) + 인라인 선언 글 - 선언 차례가 뜻을 가진다) | 없음
+ *     opt.text  : "flat"(br = 줄 · 나머지 글은 빈칸 하나로 - htmlTable · htmlGrid) | "lines"(문단 · 목록 · tr 경계도 줄 · 줄마다 다듬기 - 페이지 칸) | "cell"(문단 · 목록 경계 · &nbsp; 는 남김 - 시트) | 없음
+ *   NexaHtmlGrid.place(trs, cellsOf, spanOf) → { cells: [{ td, r, c, rs, cs, occ }], rows, cols } - 칸 자리(합친 칸이 덮은 자리를 건너뜀 · 브라우저와 같은 규칙). DOM 이 아닌 나무(NexaRich)도 쓴다
+ *   작은 도우미(넷이 따로 갖던 것 가운데 동작이 같은 것): cssColor · cssDecl · cssPx · bdOfCss · appOf · flatText · blockText · isExcel · srcOf
+ *   DOM 이 필요한 것(htmlGrid · flatText · blockText)은 브라우저 DOMParser 를 · place 와 도우미는 문자열만으로 돈다.
+ */
+(function (root) {
+  "use strict";
+  // ---------------------------------------------------------------- 색 · 길이 · 선언
+  const NAMED = { white: "#FFFFFF", black: "#000000", red: "#FF0000", blue: "#0000FF", green: "#008000", yellow: "#FFFF00", gray: "#808080", grey: "#808080", silver: "#C0C0C0", navy: "#000080",
+    maroon: "#800000", orange: "#FFA500", purple: "#800080", teal: "#008080", lime: "#00FF00", aqua: "#00FFFF", fuchsia: "#FF00FF", olive: "#808000" };
+  /** CSS 색 값 → #RRGGBB | null - #rgb · #rrggbb · rgb() · 흔한 이름(값에 다른 낱말이 섞여도 찾는다 - "1pt solid #ECE8E8"). windowtext · transparent · none · auto 는 null */
+  function cssColor(v) {
+    const s = String(v == null ? "" : v).toLowerCase(); if (!s) return null;
+    let m = /rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)/.exec(s);
+    if (m) return "#" + [1, 2, 3].map((i) => Math.min(255, +m[i]).toString(16).padStart(2, "0")).join("").toUpperCase();
+    m = /#([0-9a-f]{6})(?![0-9a-f])/.exec(s); if (m) return "#" + m[1].toUpperCase();
+    m = /#([0-9a-f]{3})(?![0-9a-f])/.exec(s); if (m) return "#" + [...m[1]].map((ch) => ch + ch).join("").toUpperCase();
+    for (const w of s.split(/[^a-z]+/)) if (NAMED[w]) return NAMED[w];
+    return null;
+  }
+  /** "속성: 값; …" → { 속성: 값 }(속성 이름은 소문자) */
+  function cssDecl(text) { const o = {}; for (const part of String(text == null ? "" : text).split(";")) { const i = part.indexOf(":"); if (i > 0) o[part.slice(0, i).trim().toLowerCase()] = part.slice(i + 1).trim(); } return o; }
+  /** CSS 길이 → px | null(pt · px · in · cm · mm · 단위 없는 수 = px) */
+  function cssPx(v) {
+    const m = /^\s*(-?[\d.]+)\s*(pt|px|in|cm|mm)?\s*$/i.exec(String(v == null ? "" : v)); if (!m) return null;
+    const n = parseFloat(m[1]), u = (m[2] || "px").toLowerCase(); if (!isFinite(n)) return null;
+    return u === "pt" ? (n * 96) / 72 : u === "in" ? n * 96 : u === "cm" ? (n * 96) / 2.54 : u === "mm" ? (n * 96) / 25.4 : n;
+  }
+  const BD_OF_CSS = { dashed: "dash", dotted: "dot", double: "double" };
+  /** CSS 테두리 값(border · border-top …) → 변 { c, w(px), dash? } | { w: 0 }(선 없음) | null(값 없음). 굵기 없으면 1px · 색 없으면 검정(windowtext · auto) - 공용 모형 칸 bd(F16 · PG-160) */
+  function bdOfCss(v) {
+    const s = String(v == null ? "" : v).trim().toLowerCase(); if (!s) return null;
+    if (/^(none|hidden)\b|^0(?![\d.])/.test(s) || /\b(none|hidden)\b/.test(s)) return { w: 0 };
+    const wm = /(-?[\d.]+(?:pt|px|in|cm|mm)?)(?![\w#])/.exec(s.replace(/#[0-9a-f]+|rgba?\([^)]*\)/g, " ")), kw = /\b(thin|medium|thick)\b/.exec(s);
+    const px = wm ? cssPx(wm[1]) : kw ? { thin: 1, medium: 3, thick: 5 }[kw[1]] : 1;
+    if (px != null && px <= 0) return { w: 0 };
+    const dm = /\b(dashed|dotted|double)\b/.exec(s);
+    return { c: cssColor(s) || "#000000", w: Math.min(20, Math.round((px == null ? 1 : px) * 100) / 100), ...(dm ? { dash: BD_OF_CSS[dm[1]] } : {}) };
+  }
+
+  // ---------------------------------------------------------------- 출처
+  /** HTML 을 만든 Office 앱(ProgId · Generator 메타) → "powerpoint" | "word" | "excel" | "" */
+  function appOf(html) {
+    const s = String(html || "").slice(0, 4000), m = /<meta[^>]*name=["']?ProgId["']?[^>]*content=["']?(PowerPoint|Word|Excel)\./i.exec(s) || /<meta[^>]*content=["']?(PowerPoint|Word|Excel)\.[^>]*name=["']?ProgId/i.exec(s) || /<meta[^>]*name=["']?Generator["']?[^>]*content=["']?Microsoft (PowerPoint|Word|Excel)\b/i.exec(s);
+    return m ? m[1].toLowerCase() : "";
+  }
+  /** 시트의 'Excel 표인가' 판정(숫자 원값 · 형식을 믿는가) - Word 문서 머리에도 xmlns:x(…office:excel)가 있어 Word.Document 는 빼고 본다(0.25.225 · W14) */
+  const isExcel = (html) => !/content=["']?Word\.Document/i.test(html) && /urn:schemas-microsoft-com:office:excel|x:num|mso-number-format|content="?Excel/i.test(html);
+  /** 출처 한 낱말 - own(이 앱이 복사 - 표식) · excel · word · ppt(ProgId · Generator) · excel(ProgId 없는 Excel 꼴 - isExcel) · web */
+  function srcOf(html) {
+    const s = String(html || "");
+    if (/data-nexa-(clip|page)=/.test(s)) return "own";
+    const a = appOf(s); if (a) return a === "powerpoint" ? "ppt" : a;
+    return isExcel(s) ? "excel" : "web";
+  }
+
+  // ---------------------------------------------------------------- 칸 글
+  /** 칸 글(flat) - <br> 만 줄바꿈 · 나머지 빈칸(줄바꿈 · 탭 · &nbsp;)은 빈칸 하나 · 앞뒤 다듬기 */
+  const flatText = (el) => { const k = el.cloneNode(true); for (const br of k.querySelectorAll("br")) br.replaceWith("\x01"); return (k.textContent || "").replace(/[ \t\r\n\xa0]+/g, " ").replace(/ ?\x01 ?/g, "\n").trim(); };
+  /** 칸 글(블록 걷기) - <br> 과 블록 요소(block 정규식) 경계에서 줄바꿈 · 글 노드의 빈칸(ws 정규식)은 빈칸 하나. 다듬기는 부르는 쪽(페이지 · 시트가 다르다) */
+  function blockText(td, block, ws) {
+    let s = "";
+    const walk = (n) => {
+      for (const k of n.childNodes) {
+        if (k.nodeType === 3) { s += k.nodeValue.replace(ws, " "); continue; }
+        if (k.nodeType !== 1) continue;
+        const tag = k.nodeName.toLowerCase(); if (tag === "br") { s += "\n"; continue; }
+        const b = block.test(tag); if (b && s && !s.endsWith("\n")) s += "\n";
+        walk(k);
+        if (b && !s.endsWith("\n")) s += "\n";
+      }
+    };
+    walk(td);
+    return s;
+  }
+  const TEXT = {
+    flat: flatText,
+    // 페이지 칸(남긴 차이 - tr 도 경계 · 빈칸 = \s(&nbsp; 포함) · 줄마다 다듬기)
+    lines: (td) => blockText(td, /^(p|div|li|h[1-6]|tr)$/, /\s+/g).split("\n").map((x) => x.trim()).join("\n").replace(/^\n+|\n+$/g, ""),
+    // 시트(남긴 차이 - 빈칸 = 공백 · 탭 · 줄바꿈만(&nbsp; = mso-spacerun 은 남김) · 줄 앞뒤 빈칸만 떼기)
+    cell: (td) => blockText(td, /^(p|div|li|h[1-6])$/, /[ \t\r\n\f]+/g).replace(/ *\n */g, "\n").replace(/^[ \n]+|[ \n]+$/g, ""),
+  };
+
+  // ---------------------------------------------------------------- 칸 자리
+  /** 행들 → 칸 자리. cellsOf(tr) = 칸 목록 · spanOf(td, r, 행 수) = { rs, cs, occ?(차지하는 열 수 - 없으면 cs) }.
+   *  합친 칸이 덮은 자리는 건너뛴다(브라우저 · Word 와 같은 규칙) → { cells: [{ td, r, c, rs, cs, occ }], rows(행 수 · 끝을 넘는 rowspan 포함), cols } */
+  function place(trs, cellsOf, spanOf) {
+    const taken = [], cells = []; let cols = 0, rows = trs.length;
+    trs.forEach((tr, r) => {
+      let c = 0;
+      for (const td of cellsOf(tr)) {
+        while (taken[r] && taken[r][c]) c++;
+        const sp = spanOf(td, r, trs.length), rs = sp.rs, cs = sp.cs, occ = sp.occ || cs;
+        for (let i = 0; i < rs; i++) for (let j = 0; j < occ; j++) (taken[r + i] = taken[r + i] || [])[c + j] = true;
+        cells.push({ td, r, c, rs, cs, occ });
+        cols = Math.max(cols, c + occ); rows = Math.max(rows, r + rs);
+        c += occ;
+      }
+    });
+    return { cells, rows, cols };
+  }
+
+  // ---------------------------------------------------------------- CSS 규칙
+  /** clip 꼴 - 태그 · .클래스 규칙(선택자가 tag 나 .cls 하나일 때만 · 소문자) → { "td": {…}, ".xl65": {…} } */
+  function rulesClip(doc) {
+    const rules = {};
+    for (const st of doc.querySelectorAll("style")) {
+      const css = String(st.textContent || "").replace(/<!--|-->/g, ""), re = /([^{}]+)\{([^}]*)\}/g; let m;
+      while ((m = re.exec(css))) for (const sel of m[1].split(",")) { const k = sel.trim().toLowerCase(); if (/^\.?[\w-]+$/.test(k)) rules[k] = { ...(rules[k] || {}), ...cssDecl(m[2]) }; }
+    }
+    return rules;
+  }
+  /** clip 꼴 칸 style - 태그 규칙 → 클래스 규칙(속성 차례) → 인라인 */
+  function styleClip(rules, el) {
+    if (!el) return {};
+    let o = { ...(rules[String(el.tagName || "").toLowerCase()] || {}) };
+    for (const k of String(el.getAttribute("class") || "").split(/\s+/).filter(Boolean)) o = { ...o, ...(rules["." + k.toLowerCase()] || {}) };
+    return { ...o, ...cssDecl(el.getAttribute("style")) };
+  }
+  /** sheet 꼴 - "{ 바로 앞의 .클래스" 규칙 글을 이어 붙인다(대소문자 그대로) */
+  function rulesSheet(doc) {
+    const rules = {};
+    for (const st of doc.querySelectorAll("style")) for (const m of st.textContent.matchAll(/\.([\w-]+)\s*\{([^}]*)\}/g)) rules[m[1]] = (rules[m[1]] || "") + ";" + m[2];
+    return rules;
+  }
+  const cssSheet = (rules, td) => [...td.classList].map((c) => rules[c] || "").join(";") + ";" + (td.getAttribute("style") || "");
+
+  // ---------------------------------------------------------------- 표 하나 읽기
+  /** HTML(또는 <table> 요소)의 첫 표 → 칸 자리 · 칸 사실 | null (머리 주석 참고) */
+  function htmlGrid(src, opt) {
+    opt = opt || {};
+    let doc = null, tb = null, html = "";
+    if (src && typeof src === "object" && src.nodeType === 1) { tb = src; doc = src.ownerDocument; }
+    else {
+      html = String(src == null ? "" : src);
+      if (!(opt.find === "loose" ? /<table/i : /<table[\s>]/i).test(html) || !root.DOMParser) return null;
+      try { doc = new root.DOMParser().parseFromString(html, "text/html"); } catch (e) { doc = null; }
+      tb = doc && doc.querySelector("table");
+    }
+    if (!tb) return null;
+    const sp = opt.span || {}, from = sp.from || "prop", ign = sp.ignore === undefined ? "inline" : sp.ignore;
+    const rules = opt.css === "clip" ? rulesClip(doc) : opt.css === "sheet" ? rulesSheet(doc) : null;
+    const stOf = (td) => (opt.css === "clip" ? styleClip(rules, td) : null);
+    const trs = [...tb.rows], sts = new Map();
+    const P = place(trs, (tr) => tr.cells, (td, r, n) => {
+      let cs = Math.max(1, (from === "attr" ? +td.getAttribute("colspan") : +td.colSpan) || 1), rs = Math.max(1, (from === "attr" ? +td.getAttribute("rowspan") : +td.rowSpan) || 1);
+      if (sp.maxCs) cs = Math.min(cs, sp.maxCs);
+      if (sp.maxRs) rs = Math.min(rs, sp.maxRs);
+      if (sp.clip) rs = Math.min(rs, n - r);
+      const st = stOf(td); if (st) sts.set(td, st);
+      // 엑셀은 옆 칸으로 넘쳐 보이는 글을 colspan + mso-ignore:colspan 으로 적는다 - 병합이 아니다(자리만 차지하고 나머지 칸은 빈칸)
+      const off = ign === "inline" ? /mso-ignore\s*:\s*colspan/i.test(td.getAttribute("style") || "") : ign === "css" ? cs > 1 && /colspan/i.test((st && st["mso-ignore"]) || "") : false;
+      return off ? { rs, cs: 1, occ: cs } : { rs, cs };
+    });
+    const grid = Array.from({ length: P.rows }, () => []), tf = opt.text ? TEXT[opt.text] : null;
+    const cells = P.cells.map((p) => {
+      const td = p.td, cell = { td, r: p.r, c: p.c, rs: p.rs, cs: p.cs, ign: p.occ !== p.cs, occ: p.occ, th: /^th$/i.test(td.tagName || ""),
+        xl: { num: td.getAttribute("x:num"), str: td.getAttribute("x:str"), fmla: td.getAttribute("x:fmla") } };
+      if (opt.css === "clip") cell.st = sts.get(td) || styleClip(rules, td);
+      else if (opt.css === "sheet") cell.css = cssSheet(rules, td);
+      if (tf) cell.text = tf(td);
+      for (let i = 0; i < p.rs; i++) for (let j = 0; j < p.occ; j++) grid[p.r + i][p.c + j] = i || j ? { of: cell } : cell;
+      return cell;
+    });
+    return { doc, tb, trs, rows: P.rows, cols: P.cols, cells, grid, colEls: [...tb.querySelectorAll("col")], rules, styleOf: (el) => (opt.css === "clip" ? styleClip(rules, el) : {}),
+      src: html ? srcOf(html) : "web", excel: html ? isExcel(html) : false };
+  }
+
+  root.NexaHtmlGrid = { htmlGrid, place, cssColor, cssDecl, cssPx, bdOfCss, appOf, isExcel, srcOf, flatText, blockText, TEXT };
+  if (typeof module !== "undefined" && module.exports) module.exports = root.NexaHtmlGrid;
+})(typeof window !== "undefined" ? window : globalThis);

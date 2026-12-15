@@ -19,6 +19,8 @@
  */
 (function (root) {
   "use strict";
+  // HTML 표 읽기 공용 낮은 층(nexa-htmlgrid.js - 세 화면이 이 파일보다 먼저 싣는다 · node 시험은 require) - 표 칸 자리(place)를 거기서(PG-159 · F15)
+  const HG = root.NexaHtmlGrid || (typeof module !== "undefined" && typeof require === "function" ? require("./nexa-htmlgrid.js") : null);
   const OBJ = "￼";
   const VOID = new Set(["br", "img", "col", "meta", "link", "hr", "input", "area", "base", "wbr", "source", "param", "embed"]);
   const RAW = new Set(["style", "script", "title", "textarea", "xml"]);
@@ -307,17 +309,11 @@
   /** <table> → 페이지 표 블록(200행 × 20열까지) */
   function tableOf(n, c) {
     const trs = rowsOf(n).slice(0, 200); if (!trs.length) return null;
-    const taken = [], place = [];
-    trs.forEach((tr, r) => {
-      let col = 0;
-      for (const td of tr.kids.filter((k) => k.tag === "td" || k.tag === "th")) {
-        while (taken[r] && taken[r][col]) col++;
-        const cs = Math.max(1, Math.min(20, parseInt(td.attrs.colspan, 10) || 1)), rs = Math.max(1, Math.min(trs.length - r, parseInt(td.attrs.rowspan, 10) || 1));
-        for (let i = 0; i < rs; i++) for (let j = 0; j < cs; j++) (taken[r + i] = taken[r + i] || [])[col + j] = true;
-        place.push({ td, r, col, rs, cs }); col += cs;
-      }
-    });
-    const ncol = Math.min(20, Math.max(1, ...taken.map((x) => (x ? x.length : 0))));
+    // 칸 자리 = 공용 낮은 층(nexa-htmlgrid.js place - 이 파서 나무에도 같은 규칙) · span 은 속성 글의 앞 숫자(parseInt) · colspan 20 · rowspan 은 표 끝까지(남긴 차이)
+    const P = HG.place(trs, (tr) => tr.kids.filter((k) => k.tag === "td" || k.tag === "th"),
+      (td, r, nr) => ({ cs: Math.max(1, Math.min(20, parseInt(td.attrs.colspan, 10) || 1)), rs: Math.max(1, Math.min(nr - r, parseInt(td.attrs.rowspan, 10) || 1)) }));
+    const place = P.cells.map((p) => ({ td: p.td, r: p.r, col: p.c, rs: p.rs, cs: p.cs }));
+    const ncol = Math.min(20, Math.max(1, P.cols));
     // 열 너비 - <col width> · 한 칸짜리 칸의 width · style width (pt · px) → 비율
     const w = new Array(ncol).fill(0);
     let ci = 0; each(n, (k) => { if (k.tag === "table" && k !== n) return false; if (k.tag === "col") { const span = Math.max(1, Math.min(20, parseInt(k.attrs.span, 10) || 1)), v = mm(styleOf(k, c.rules).width) || (/^\d+(\.\d+)?$/.test(k.attrs.width || "") ? +k.attrs.width : null); for (let s = 0; s < span && ci < ncol; s++, ci++) if (v && !w[ci]) w[ci] = v; } });
