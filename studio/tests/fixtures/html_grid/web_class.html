@@ -1,0 +1,16 @@
+<html><head><style>
+/* 웹 표 - 칸 서식이 클래스에만 */
+table.grid { border-collapse: collapse; }
+td { font-size: 12px; color: #333; }
+.hd, .hd2 { background: #004080; color: #fff; font-weight: bold; text-align: center; }
+td.num { text-align: right; font-family: Consolas, monospace; }
+.note { font-style: italic; vertical-align: top; border: 1px solid #ccc; }
+.Wide { width: 240px; }
+@media print { .hd { background: none; } }
+</style></head><body>
+<table class="grid">
+<tr><td class="hd">항목</td><td class="hd2 Wide">값</td></tr>
+<tr><td class="note">메모 칸</td><td class="num">3.14</td></tr>
+<tr><td class="note wide">소문자 클래스</td><td class="NUM">2.71</td></tr>
+</table>
+</body></html>
