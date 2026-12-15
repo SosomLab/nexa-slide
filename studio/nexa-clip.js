@@ -586,6 +586,22 @@
     }
     return map;
   }
+  /** 웹 HTML 의 http(s) 그림 → 이 작업 공간에 받아 올리기(PG-163 · F19) - 브라우저가 받는다(fetchPic · CORS 가 막거나 그림이 아니면 못 받음). 서버가 주소를 대신 받지 않는다(SSRF).
+   *  a = { api, urls, here(작업 공간 뿌리 절대 주소 - baseUrl), wait?(하나당 ms · 기본 6000) } → Promise<{ map: { [주소]: 작업 공간 경로 }, failed: [못 받은 주소] }>.
+   *  이 작업 공간 자산 주소(picPlan src)는 경로 그대로 · 같은 주소는 한 번 · 30개까지(넘는 것은 failed) */
+  async function webPics(a) {
+    const urls = [...new Set(((a && a.urls) || []).map(String).filter((u) => /^https?:\/\//i.test(u) || u.startsWith("//")))], map = {}, failed = [], wait = a && a.wait > 0 ? a.wait : 6000;
+    await Promise.all(urls.map(async (u, k) => {
+      const plan = picPlan(u, "", a && a.here);
+      if (plan && plan.src) { map[u] = plan.src; return; }
+      if (!plan || !plan.url || k >= 30 || !a.api) { failed.push(u); return; }
+      try {
+        const up = await Promise.race([fetchPic(plan.url, picName(u), a.api, { image: true }), new Promise((res) => root.setTimeout(() => res(null), wait))]);
+        if (up && up.src) map[u] = up.src; else failed.push(u);
+      } catch (e) { failed.push(u); }
+    }));
+    return { map, failed };
+  }
   /** 이 편집기(페이지)가 복사한 그림 주소 → 이 작업 공간(here = 절대 주소 · 예: http://host/w/ws1)에서 쓸 길(F4) - 순수 함수.
    *  { src } = 이 작업 공간 자산 경로 그대로 · { url } = 받아서 올려야 함(다른 작업 공간 · 다른 서버 · data:) · null = 쓸 수 없음(file: 등).
    *  from = 복사한 쪽의 data-nexa-base(없으면 같은 곳으로 본다) */
@@ -1183,5 +1199,5 @@
   }
   /** 셀 · 칸 범위 복사의 HTML 에 표식을 넣는다(서버가 이 PC 의 복사인지 보는 표식 - 개체 복사의 data-nexa-clip 과 같다) → { html, id } */
   function markHtml(html) { const id = newId(); return { id, html: /<table/i.test(html) ? html.replace(/<table/i, `<table data-nexa-clip="${id}"`) : `<div data-nexa-clip="${id}"></div>` + html }; }
-  root.NexaClip = { slideRich, slideCopy, fileSrcs, clipFiles, pastePics, clipPics, bigNote, fetchPic, moveIn, grpXf, xfPt, xfBox, rotNorm, slideEls, tableObj, portableOf, unmark, zwOff, zwPortable, chartSvg, svgPng, svgPics, nativeSend, pptPaste, pptAsk, onNotice, notice, bump, baseUrl, appOf, textOverPic, htmlParts, sheetParts, htmlTables, picPlan, picPng, markEsc, slideText, htmlSlideText, richTable, markHtml, r1c1ToA1, xlFormulas, a1ToR1C1, xlsXml, xlsSend, xlsFontKeeps, xlHtmlFormula, xlHtmlBack, KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, nativeOn, draw, cropPng, wrap, writeWithPng, asText, htmlGrid, htmlTable, faceOf, faceMost, tsvGrid, readAll, choose, special, idOf, clean, cssColor, cssPx, cssDecl, tableHtml, famCss };
+  root.NexaClip = { slideRich, slideCopy, fileSrcs, clipFiles, pastePics, clipPics, webPics, bigNote, fetchPic, moveIn, grpXf, xfPt, xfBox, rotNorm, slideEls, tableObj, portableOf, unmark, zwOff, zwPortable, chartSvg, svgPng, svgPics, nativeSend, pptPaste, pptAsk, onNotice, notice, bump, baseUrl, appOf, textOverPic, htmlParts, sheetParts, htmlTables, picPlan, picPng, markEsc, slideText, htmlSlideText, richTable, markHtml, r1c1ToA1, xlFormulas, a1ToR1C1, xlsXml, xlsSend, xlsFontKeeps, xlHtmlFormula, xlHtmlBack, KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, nativeOn, draw, cropPng, wrap, writeWithPng, asText, htmlGrid, htmlTable, faceOf, faceMost, tsvGrid, readAll, choose, special, idOf, clean, cssColor, cssPx, cssDecl, tableHtml, famCss };
 })(typeof window !== "undefined" ? window : globalThis);

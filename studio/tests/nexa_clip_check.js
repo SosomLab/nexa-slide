@@ -282,6 +282,18 @@ function gaps5() {
     const PD = "data:image/png;base64,AAAA", SV = "data:image/svg+xml;base64,AAAA";
     const mp = await C.clipPics({ api, deck: "d1", plain: "가나다라", urls: ["file:///C:/a.png", PD, PD, SV, "https://e.com/x.png"] });
     const mq = await C.clipPics({ api, deck: "d1", plain: "가나다라", urls: [PD] }), nq = calls.length;
+    // PG-163 webPics - 웹 http(s) 그림: 브라우저가 받아 올리기 · 이 작업 공간 자산 = 경로 그대로 · 그림 아님 · 받기 실패 · 시간 넘김 = failed(주소 그대로 둘 것)
+    {
+      const ups2 = [], seen = [];
+      global.fetch = (u) => { seen.push(u); if (/cors/.test(u)) return Promise.reject(new Error("CORS")); if (/slow/.test(u)) return new Promise(() => {}); return Promise.resolve({ blob: async () => new Blob([Buffer.from("x")], { type: /page/.test(u) ? "text/html" : "image/png" }) }); };
+      global.NexaImage = { upload: async (a2, f) => { ups2.push(f.name); return { ok: true, src: "assets/images/web-" + ups2.length + ".png", nw: 1, nh: 1 }; } };
+      const W = await C.webPics({ api, here: "http://h:1/w/ws1-abc/", wait: 30, urls: ["https://e.com/a/pic.png?x=1", "https://e.com/a/pic.png?x=1", "http://h:1/w/ws1-abc/assets/images/own.png", "https://cors.e.com/b.png", "https://e.com/page.html", "https://slow.e.com/c.png", "data:image/png;base64,AAAA", "file:///C:/x.png"] });
+      t("PG-163 webPics - 받은 것 = 올린 경로(같은 것 한 번 · 이름 = 주소 끝) · 이 작업 공간 = 경로 그대로 · CORS · 그림 아님 · 시간 넘김 = failed · data: · file: 은 보지 않음",
+        W.map["https://e.com/a/pic.png?x=1"] === "assets/images/web-1.png" && W.map["http://h:1/w/ws1-abc/assets/images/own.png"] === "assets/images/own.png" && ups2.length === 1 && ups2[0] === "pic.png"
+        && JSON.stringify(W.failed.slice().sort()) === JSON.stringify(["https://cors.e.com/b.png", "https://e.com/page.html", "https://slow.e.com/c.png"]) && !seen.some((u) => /^(data|file):/.test(u)), [W, ups2, seen]);
+      const W2 = await C.webPics({ api: null, here: "http://h:1/w/ws1-abc/", urls: ["https://e.com/z.png"] }), W3 = await C.webPics({ api, urls: [] });
+      t("PG-163 webPics - api 없음 = failed · 빈 목록 = 빈 결과", W2.failed.length === 1 && !Object.keys(W2.map).length && !W3.failed.length && !Object.keys(W3.map).length, [W2, W3]);
+    }
     global.fetch = keepFetch; delete global.NexaImage;
     t("F18 clipPics - file: = /api/clip-file 한 번 · data:png = 올리기 한 번(같은 것 한 번) · svg · https = 없음 · data: 만이면 clip-file 묻지 않음",
       calls.length === 1 && calls[0].url === "/api/clip-file" && JSON.stringify(calls[0].body.urls) === JSON.stringify(["file:///C:/a.png"]) && JSON.stringify(mp) === JSON.stringify({ "file:///C:/a.png": "assets/images/w-1.png", [PD]: "assets/images/up-1.png" })
