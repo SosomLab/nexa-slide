@@ -140,15 +140,14 @@ return (okDlg&&okT&&backT&&okP&&backP)||J({op:!!op,bs,off,still,closed,okT0,tx,b
     ("(쪽 끝) 늦춰 저장이 끝날 때까지 기다림", r"""await until(()=>!S.dirty,8000); return true;"""),
 ]
 PG_EN = [
-    # 개발 세션 기대는 '까닭이 영어 · 한글 없음'이지만 page.html 은 data-i18n-scope="#help"(단축키 창만 번역)라 창 글이 한국어로 남는다 -
-    # 이 단계는 지금 동작(사전에는 영어가 있음 · 화면 창은 범위 밖이라 한국어 그대로)을 판정한다. 제품이 창까지 번역하게 바뀌면 이 판정을 뒤집는다(결함 의심 - 보고)
-    ("②e F9 영어 화면(page.html?lang=en) 글 상자 Ctrl+Alt+V → 사전(i18n/en.js · I18N.t)에는 영어 까닭이 있음 / 화면 창은 번역 범위(#help) 밖이라 까닭이 한국어 그대로(현 동작 - 결함 의심) · 표시 언어 되돌림",
+    # 0.25.221 PG-172(02d9396) - page.html 번역 범위에 #toast · .nxc-back(골라 붙여넣기 창)을 더해 창 글도 번역된다 → 뒤집음(의도한 변경 - 전에는 '까닭이 한국어 그대로'를 판정)
+    ("②e F9 영어 화면(page.html?lang=en) 글 상자 Ctrl+Alt+V → 사전(i18n/en.js · I18N.t)에 영어 까닭 · 화면 창의 꺼진 항목 까닭도 영어(PG-172 - 번역 범위에 .nxc-back) · 창에 한글 없음 · 표시 언어 되돌림",
      r"""const eff=window.I18N&&I18N.effective(), tEN=window.I18N?I18N.t(OFF_KO):'', scoped=!!(window.I18N&&I18N.scoped);
 await esc(); const body=await boxCaret('PB'); if(!body) return 'no .pg-obj-body';
 rdSet({'text/html':XT,'text/plain':XTSV}); altV(); const op=await until(()=>dlg(),4000); await w(300); const off=offBtns(); const dtx=(dlg()||{}).textContent||''; KD('Escape'); await w(400);
 const pv=sessionStorage.getItem('zc8_lang'); if(pv==null||pv==='\u0000') localStorage.removeItem('nexa-lang'); else localStorage.setItem('nexa-lang',pv);
 const r=(off[0]||{}).t||'';
-const ok=eff==='en'&&scoped&&tEN===OFF_EN&&!!op&&off.length===1&&off[0].v==='default'&&r===OFF_KO;
+const ok=eff==='en'&&scoped&&tEN===OFF_EN&&!!op&&off.length===1&&off[0].v==='default'&&r===OFF_EN&&!hasKo(dtx);
 return ok||J({eff,scoped,tEN,op:!!op,off,dialogHasKo:hasKo(dtx),dtx:dtx.slice(0,300)});"""),
 ]
 
