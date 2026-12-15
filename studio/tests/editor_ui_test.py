@@ -139,6 +139,22 @@ def fixture():
         {"type": "shape", "id": "s2", "shape": "rect", "at": "F3", "w": 140, "h": 70, "rot": 30, "text": "돈 도형"},
         {"type": "shape", "id": "ln", "shape": "line", "at": "B12", "w": 120, "h": 0},
         {"type": "shape", "id": "ar", "shape": "arrow", "at": "F12", "w": 120, "h": 40}]}]}
+    # gap101_test - 단 사이 틈 클릭(PG-101): 2단(같은 너비 · 단 나누기로 양쪽 같은 높이) → 3단(너비 1:2:1 · 가운데 단이 길다) → 1단
+    P_ = lambda i, t: {"id": i, "type": "p", "runs": [{"t": t}]}  # noqa: E731
+    decks["zgap101"] = page_doc.new_page("zgap101", "단 사이 틈")
+    decks["zgap101"]["page"]["columns"] = {"count": 2, "gap": 16}
+    decks["zgap101"]["blocks"] = [P_("a1", "왼쪽 첫 줄"), P_("a2", "왼쪽 둘째 줄"), {"id": "a3", "type": "break", "kind": "column"}, P_("a4", "오른쪽 첫 줄"), P_("a5", "오른쪽 둘째 줄"),
+                                  {"id": "s1", "type": "break", "kind": "section", "columns": {"count": 3, "gap": 12, "widths": [1, 2, 1]}},
+                                  P_("c1", "왼 단"), {"id": "c2", "type": "break", "kind": "column"}, P_("c3", "가운데 단"), *[P_(f"c3{k}", f"가운데 {k}") for k in range(8)],
+                                  {"id": "c4", "type": "break", "kind": "column"}, P_("c5", "오른 단"),
+                                  {"id": "s2", "type": "break", "kind": "section", "columns": {"count": 1}}, P_("d1", "한 단 구역 글")]
+    decks["zgap101b"] = page_doc.new_page("zgap101b", "나뉜 문단")
+    decks["zgap101b"]["page"]["columns"] = {"count": 2, "gap": 16}
+    decks["zgap101b"]["blocks"] = [P_("e1", " ".join(f"긴문단{k:03d}" for k in range(700)))]
+    decks["zgap101c"] = page_doc.new_page("zgap101c", "표 옆 틈")  # 고른 조각이 표면 그대로 둔다(return) - 그때 커서가 어디로 가는지 info
+    decks["zgap101c"]["page"]["columns"] = {"count": 2, "gap": 16}
+    decks["zgap101c"]["blocks"] = [{"id": "t1", "type": "table", "cols": [50, 50], "rows": [{"id": f"r{k}", "cells": [{"id": f"x{k}a", "blocks": [P_(f"q{k}a", f"칸 {k}")]}, {"id": f"x{k}b", "blocks": [P_(f"q{k}b", "b")]}]} for k in range(3)]},
+                                   {"id": "g2", "type": "break", "kind": "column"}, P_("g3", "오른쪽 글")]
     decks["zzcmpage"] = page_doc.new_page("zzcmpage", "공용 동작 페이지")
     decks["zzcmpage"]["blocks"] = [{"id": "b01", "type": "p", "runs": [{"t": "첫 문단"}]}, {"id": "b02", "type": "p", "runs": [{"t": "둘째 문단"}]}, {"id": "b03", "type": "p", "runs": [{"t": "셋째 문단"}]}]
     # guardedit_test - 글 고치는 사이 병합 저장(4aefc50 endEdit) · 페이지 조합 중 다시 읽기 미룸(5fa4533)
