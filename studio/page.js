@@ -3237,6 +3237,7 @@
       for (const el of host.children) {
         if (!el.dataset.id) continue;
         const isSec = el.classList.contains("pg-break") && el.classList.contains("section"); if (isSec) sec++;
+        if (el.classList.contains("pg-break")) { if (isSec) sec++; continue; }  // 나누기 블록(단 · 구역 · 쪽 - 높이 1px 줄)은 조각이 아니다 - 글 조각보다 가까워 뽑히면 글이 아니라 브라우저가 옆 단에 커서를 놓았다(PG-101 검증)
         const n = el._pgN || 1, s = sec;
         if (n > 1 && !secs[s]) {
           multi = true; const L = [], R = [];
