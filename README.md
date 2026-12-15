@@ -132,6 +132,7 @@ nexa-slide/
 │   ├─ check_layout.py      레이아웃 검사 — 겹침·넘침·최소 글자(pt)·슬라이드 밖·고정폭 정렬
 │   ├─ ledger.py · deckdiff.py   변경 원장(decks/.history/<덱>/changes.jsonl) · 덱 비교(장·요소 diff) — docs/change-ledger.md
 │   ├─ save_deck.py · check_changes.py   Claude 세션용 저장(원장에 Claude 로) · 비교 규칙 golden 검사
+│   ├─ markup_esc.py       슬라이드 글 표기 막기(글 속 * · ** · [[ · {page} 가 표기로 읽히지 않게) - render.js Render.markEsc 와 같은 규칙
 │   ├─ templates/          디자인 템플릿 17종 — lecture(기본) · lecture-large · 목적별 4(brief·notice·schedule·proposal) · 검토로 들인 시각 템플릿 11(keynote·archive·blueprint·swiss·editorial·ledger·signal·forest·graphite·casebook·electric). tokens.json · template.json · design/
 │   ├─ sheet.html · sheet.js · export_xlsx.py · sheet_import.py · sheet_theme.py · sheet_themes/   시트 화면 · XLSX 내보내기 · 엑셀 가져오기 · 시트 테마 — docs/sheets.md
 │   ├─ page.html · page.js · page-render.js · page-flow.js · page_doc.py · page_templates.py   페이지 화면 · 그리기 · 실시간 쪽 나눔 · 형식 검사 · 페이지 템플릿 11종 — docs/pages.md
