@@ -982,6 +982,8 @@
       S.csel = ids.length > 1 ? { tid, ids, a: ids[0], z: ids[ids.length - 1], line: { what, a, z } } : null;
       drawCellRange(); renderProps(true); updTools();
     };
+    // 다단 틈 클릭(gapPick)에서 고른 조각이 표일 때 - 그 높이의 행 고르기(가장자리 길과 같은 pick). 함수 속성이라 정의 전 접근(TDZ) 걱정이 없다
+    bindTableEdges.rowPick = (tb, x, y) => { const tid = tidOf(tb), t = tid && blockAt(tid); if (!t || t.type !== "table") return false; const at = rowAt(tb, t, y, x); if (at < 0) return false; pick(tid, "row", at, at); return true; };
     let drag = null;
     document.addEventListener("mousemove", (e) => {
       if (drag) {
@@ -3263,8 +3265,13 @@
       if (e.button !== 0 || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || (e.target !== e.currentTarget && e.target !== $("#ed"))) return;
       const gp = gapPick(e);
       if (gp) {  // 다단 구역 - 고른 단의 조각 안으로 x · y 를 들여 그 줄을 찾는다(왼쪽 단 = 줄 끝 · 오른쪽 단 = 줄 처음 - 아래 여백 규칙과 같다)
-        const b = blocks().find((q) => q.id === gp.el.dataset.id); if (!b || !T.isText(b)) return;  // 표 · 그림이면 그대로 둔다
+        const b = blocks().find((q) => q.id === gp.el.dataset.id); if (!b) return;
         e.preventDefault();
+        if (!T.isText(b)) {  // 글이 아닌 조각 - 브라우저에 맡기면 커서가 블록 밖(#ed 뿌리)에 놓였다(PG-101 info ⑥): 표 = 그 높이의 행 고르기(표 가장자리 길과 같은 pick) · 그림 등 = 블록 고르기 · 그 밖은 커서 그대로
+          if (b.type === "table" && bindTableEdges.rowPick && bindTableEdges.rowPick(gp.el, gp.x, gp.y)) return;
+          if (gp.el.classList.contains("nt-obj") && !gp.el.classList.contains("pg-table") && !gp.el.classList.contains("pg-endnotes")) { S.pick = b.id; markPick(); }
+          return;
+        }
         if (S.csel) { clearCellRange(); renderProps(true); }
         cur = ed; ed.focus();
         const rg = document.caretRangeFromPoint ? document.caretRangeFromPoint(gp.x, gp.y) : null;
