@@ -88,6 +88,7 @@ TESTS = [  # (이름, 실행, 설명, claude 필요)
     ("nexaclip", ["node", "nexa_clip_check.js"], "개체 클립보드 nexa-clip.js + 공용 배선의 복사·붙여넣기 흐름 62사례(화면 미연결) - 실제 글 + HTML 표식 · 보관 · 화면 사이(슬라이드 → 페이지) · Ctrl+Shift+V 글로 · 옛 표식 · 입력칸 · PowerPoint 표 ↔ 표 객체(3e919ce)", False),
     ("slidecells", ["node", "slide_cells_check.js"], "슬라이드 표의 고른 칸만 복사 · 잘라내기 · 붙여넣기 18사례(화면 미연결 - studio.js 의 함수를 떼어 가짜 표로) - 범위만 든 표 객체 · 서식 굽기 · 합친 칸 · 글만 비우기 · 칸에 붙이기(서식 · 표 늘리기) · 새 줄 크기 = 옆 줄", False),
     ("nexaobjects", ["node", "nexa_objects_check.js"], "개체 조작 nexa-objects.js - 선택·이동·크기 계산 18사례(화면 미연결) - PG-112 · 원래 크기 naturalSize(단위 · max 무작위 5천 · 페이지/슬라이드 원문 함수 · PG-133 ⑩)", False),
+    ("sheetdrawpane", ["node", "sheet_draw_pane_check.js"], "시트 틀 고정과 그림 · 도형(sheet.js 원문 순수 함수를 떼어 - 화면 미연결) - 매인 칸 → 사분면 · 층 이동량 · 고정 경계 자르기 · 손잡이는 머리글 밖 · 모서리 층 z 2 · 끌어 놓은 자리의 사분면 · 틀 고정 없으면 불변(배선 정적)", False),
     ("nexatable", ["node", "nexa_table_check.js"], "표 공용 계산 nexa-table.js - 탭 구분 글 쓰기·읽기 · HTML 표 칸 배치(병합) · 직렬화 18사례 - PG-134 · 고르게 evenSizes(16 + 무작위 5천 · PG-134 ④)", False),
     ("pagetblmerge", ["node", "page_table_merge_check.js"], "페이지 표 합친 칸 계산 - page.js 원문 cellBoxes · mergeRange · tAddRow · tRemRow · tMoveCol: 재현 2건 · 무작위 합치기/행 넣기·지우기 2만 · 열 옮기기(세로 병합 같이 · 가로 병합 거절 · 되돌리기) 2만 - 격자 온전(PG-134 ③⑤)", False),
     ("nexashape", ["node", "nexa_shape_check.js"], "공용 모양 칸 nexa-shape.js - 그라데이션 apply · rows · objectSvg · 그림 테두리 apply · rows · 메뉴 · borderCss · 슬라이드 어댑터 테두리 왕복(PG-133 ①②)", False),

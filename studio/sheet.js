@@ -789,7 +789,7 @@
   }
   let vRaf = 0, vTim = 0;
   function onGridScroll() {  // 그린 범위 끝에 가까워지면 다시 그린다
-    if (S.deck && sheet().freeze) { placeSel(); placePins(); if (window.NexaSheetX && NexaSheetX.placeFilterBtns) NexaSheetX.placeFilterBtns(); }  // 틀 고정 - 필터 단추도 고정된 머리글을 따라간다 · - 고정 칸 쪽 선택 표시가 따라오고 스크롤 쪽은 고정 칸 밑으로
+    if (S.deck && sheet().freeze) { placeSel(); placePins(); placeDraws(); if (window.NexaSheetX && NexaSheetX.placeFilterBtns) NexaSheetX.placeFilterBtns(); }  // 틀 고정 - 필터 단추도 고정된 머리글을 따라간다 · - 고정 칸 쪽 선택 표시가 따라오고 스크롤 쪽은 고정 칸 밑으로
     if (G.rows <= VIRT || vRaf) return;
     // 다음 화면 그리기 때 한 번 - 창이 가려져 있거나 바쁘면 rAF 가 오지 않아 그린 범위가 그대로 남는다(멀리 간 칸이 안 그려짐) → 150ms 안에 안 오면 타이머로
     const redraw = () => {
@@ -961,7 +961,7 @@
   function drawHandles(one) {
     let box = $("#drawHandles");
     if (!box) {
-      box = document.createElement("div"); box.id = "drawHandles"; $("#gridIn").appendChild(box);
+      box = document.createElement("div"); box.id = "drawHandles"; drawUi().appendChild(box);
       for (const k of NexaObjects.HANDLES) { const h = document.createElement("i"); h.className = "nx-h"; h.dataset.nxh = k; h.title = "끌어서 크기(모서리 = 비율 그대로 · Shift = 풀기)"; if (k === "se") h.id = "drawHandle"; box.appendChild(h); }
       { const h = document.createElement("i"); h.className = "nx-h"; h.dataset.nxh = "p1"; h.dataset.end = "1"; h.title = "끌어서 끝점 옮기기(Shift = 15° 단위)"; h.hidden = true; box.appendChild(h); }  // 선 · 화살표의 시작 끝점(끝 쪽은 #drawHandle 이 p2 로)
       const rt = document.createElement("i"); rt.className = "drw-rot"; rt.title = "끌어서 회전(Shift = 15° 단위)"; box.appendChild(rt);  // 도형만(그림은 숨긴다)
@@ -982,8 +982,52 @@
     if (DRW) DRW.select([...(S.drawSel || [])], true);  // 고른 것은 S.drawSel 이 기준(속성 탭·요청·메뉴가 직접 쓴다) - 공용 모듈에 알린다
     $$("#draws .drw").forEach((im) => im.classList.toggle("on", !!(S.drawSel && S.drawSel.has(im.dataset.did))));
     drawHandles(S.drawSel && S.drawSel.size === 1 ? drawEl([...S.drawSel][0]) : null);
+    placeDraws();
     if (window.NexaSheetSide) NexaSheetSide.onSel();
   }
+  /** 손잡이 상자(#drawHandles) · 도형 글 편집 칸(#shapeEd)을 담는 층 - 틀 고정 때 고른 그림의 사분면을 따라 옮기고 자른다(placeDraws) */
+  function drawUi() {
+    let u = $("#drawUi");
+    if (!u) { u = document.createElement("div"); u.id = "drawUi"; $("#gridIn").appendChild(u); }
+    return u;
+  }
+  // ---- 틀 고정과 그림 · 도형(엑셀과 같게 - 매인 칸 at 의 사분면 · data-pin 과 같은 규칙). 계산은 순수 함수(sheet_draw_pane_check.js 가 떼어 시험)
+  /** 매인 칸(r, c)의 사분면 열쇠 - 두 글자 "행열"(1 = 고정 쪽): "00" 스크롤 · "10" 고정 행 띠 · "01" 고정 열 띠 · "11" 모서리 */
+  function drawQ(r, c, fz) { return `${r < fz.r ? 1 : 0}${c < fz.c ? 1 : 0}`; }
+  /** 사분면 q 층의 자리 - 이동량(dx·dy = 고정 쪽은 스크롤만큼) · 자를 선(l·t = 층 좌표, 이보다 왼쪽·위는 고정 칸이 덮는다 · null = 자르지 않음) ·
+   *  손잡이 층의 자를 선(hl·ht - 머리글도 덮지 않게) · 쌓임(z - 모서리 = 2: 모서리 고정 칸(2) 위 · 나머지 1: 같은 1 인 고정 칸보다 뒤에 있어 위) */
+  function drawPane(q, fz, sx, sy, colX, rowY) {
+    const fr = q[0] === "1", fc = q[1] === "1", dx = fc ? sx : 0, dy = fr ? sy : 0;
+    const l = fz.c && !fc ? sx + colX[fz.c] - dx : null, t = fz.r && !fr ? sy + rowY[fz.r] - dy : null;
+    return { dx, dy, l, t, hl: Math.max(l == null ? -Infinity : l, sx + colX[0] - dx), ht: Math.max(t == null ? -Infinity : t, sy + rowY[0] - dy), z: fr && fc ? 2 : 1 };
+  }
+  /** 자를 선 → clip-path(층 좌표 · 오른쪽 · 아래는 끝없이). 둘 다 없으면 "" */
+  function drawClip(l, t) {
+    if (l == null && t == null) return "";
+    const B = 1e7, x = l == null ? -B : l, y = t == null ? -B : t;
+    return `polygon(${x}px ${y}px, ${B}px ${y}px, ${B}px ${B}px, ${x}px ${B}px)`;
+  }
+  /** 끌어 놓은 왼쪽 위(층 좌표 x·y, 그 층의 이동량 dx·dy) → 내용 좌표. 화면에서 고정 칸 자리에 놓았으면 고정 사분면 좌표로(매인 칸이 고정 쪽으로 바뀜), 아니면 스크롤 쪽 좌표로 */
+  function drawDrop(x, y, dx, dy, fz, sx, sy, colX, rowY) {
+    const xd = x + dx, yd = y + dy;
+    return [fz.c && xd < sx + colX[fz.c] ? xd - sx : xd, fz.r && yd < sy + rowY[fz.r] ? yd - sy : yd];
+  }
+  /** 틀 고정 - 그림 · 도형 층(.drw-q)과 손잡이 층(#drawUi)을 지금 스크롤에 맞춘다: 고정 사분면에 매인 것은 스크롤만큼 옮기고, 스크롤 쪽은 고정 칸 경계에서 자른다.
+   *  경계를 걸친 그림은 매인 칸의 사분면으로 통째로(나눠 그리지 않는다). 돌린 도형은 층이 잘라 돌리지 않은 좌표로 잘린다. 틀 고정이 없으면 아무것도 하지 않는다(층도 없다).
+   *  스크롤마다 부른다 - 스크롤 값만 읽고 스타일만 쓴다 */
+  function placeDraws() {
+    const layers = $$("#draws > .drw-q"), ui = $("#drawUi");
+    if (!layers.length && !(ui && ui.style.zIndex)) return;
+    const fz = frz(), on = !!(fz.r || fz.c), X = on ? sx() : 0, Y = on ? sy() : 0, at = (q) => drawPane(q, fz, X, Y, G.colX, G.rowY);
+    for (const L of layers) { const p = at(L.dataset.q); L.dataset.dx = p.dx; L.dataset.dy = p.dy; Object.assign(L.style, { transform: p.dx || p.dy ? `translate(${p.dx}px, ${p.dy}px)` : "", clipPath: drawClip(p.l, p.t), zIndex: p.z }); }
+    if (!ui) return;
+    const id = S.shapeEd ? S.shapeEd.id : S.drawSel && S.drawSel.size === 1 ? [...S.drawSel][0] : null, el = on && id ? drawEl(id) : null, L = el && el.closest(".drw-q");
+    if (!L) { Object.assign(ui.style, { transform: "", clipPath: "", zIndex: "" }); return; }
+    const p = at(L.dataset.q);
+    Object.assign(ui.style, { transform: p.dx || p.dy ? `translate(${p.dx}px, ${p.dy}px)` : "", clipPath: drawClip(p.hl, p.ht), zIndex: 4 });  // 손잡이 = 제 그림 바로 위 · 머리글 자리는 잘라 머리글이 맨 위
+  }
+  /** 그림 요소가 든 사분면 층의 이동량 [dx, dy](틀 고정이 없으면 [0, 0]) */
+  const drawShift = (el) => { const L = el && el.closest(".drw-q"); return L ? [+L.dataset.dx || 0, +L.dataset.dy || 0] : [0, 0]; };
   const drawOf = (id) => (sheet().drawings || []).find((d, i) => drawId(d, i) === String(id));
   /** 고른 것의 이름 - 모두 도형이면 "도형", 모두 그림이면 "그림", 섞였으면 "그림·도형" */
   const drawWord = (ids) => { const ks = new Set(ids.map((id) => ((drawOf(id) || {}).type === "shape" ? "도형" : "그림"))); return ks.size > 1 ? "그림·도형" : [...ks][0] || "그림"; };
@@ -1063,6 +1107,7 @@
   }
   function attachDrawings() {
     const at = (px, axis) => { const A = axis === "c" ? G.colX : G.rowY; let i = 0; while (i + 1 < A.length - 1 && A[i + 1] <= px) i++; return [i, px - A[i]]; };
+    let gShift = [0, 0];  // 안내선을 그리는 층의 이동량(틀 고정 - guides 가 정한다)
     DRW = NexaObjects.attach({
       layers: [$("#gridIn")], selClass: "on", keepFocus: true, step: [1, 8], toast,
       place: (v, free) => (free ? v : Math.round(v / 8) * 8),  // 격자 8px - 떠 있는 개체(그림 · 도형)에만: 옮기기 · 크기 조절의 끈 변 · Ctrl = 풀기(슬라이드와 같다)
@@ -1072,13 +1117,14 @@
       onPress: () => { if (S.edit) endEdit(true); focusGrid(); },
       // 안내선·붙음(공용) - 목표선 = 다른 그림·도형의 왼쪽·가운데·오른쪽(위·가운데·아래) · 좌표는 격자 px(rect 와 같다)
       guides: (ids) => {
-        const others = [...document.querySelectorAll("#draws .drw")].filter((im) => !ids.includes(im.dataset.did)).map((im) => ({ x: im.offsetLeft, y: im.offsetTop, w: im.offsetWidth, h: im.offsetHeight }));
+        gShift = drawShift(drawEl(ids[0]));  // 틀 고정 - 목표선 · 안내선은 끄는 그림의 층 좌표로(다른 사분면의 그림은 화면에 보이는 자리로 바꿔 넣는다 · 틀 고정이 없으면 0)
+        const others = [...document.querySelectorAll("#draws .drw")].filter((im) => !ids.includes(im.dataset.did)).map((im) => { const [ox, oy] = drawShift(im); return { x: im.offsetLeft + ox - gShift[0], y: im.offsetTop + oy - gShift[1], w: im.offsetWidth, h: im.offsetHeight }; });
         return { x: others.flatMap((r) => [r.x, r.x + r.w / 2, r.x + r.w]), y: others.flatMap((r) => [r.y, r.y + r.h / 2, r.y + r.h]) };
       },
       showGuides: (lines) => {
         for (const x of document.querySelectorAll("#gridIn > .nx-guide")) x.remove();
         const host = $("#gridIn"); if (!lines || !host) return;
-        host.insertAdjacentHTML("beforeend", lines.map(([d, v]) => (d === "v" ? `<div class="nx-guide" style="left:${v}px;top:0;width:0;height:100%"></div>` : `<div class="nx-guide" style="top:${v}px;left:0;height:0;width:100%"></div>`)).join(""));
+        host.insertAdjacentHTML("beforeend", lines.map(([d, v]) => (d === "v" ? `<div class="nx-guide" style="left:${v + gShift[0]}px;top:0;width:0;height:100%"></div>` : `<div class="nx-guide" style="top:${v + gShift[1]}px;left:0;height:0;width:100%"></div>`)).join(""));
       },
       keys: (e) => !S.edit && !S.shapeEd && !e.isComposing && (document.activeElement === $("#editor") || document.activeElement === document.body),
       keepOn: () => true,  // 칸·머리를 누르면 풀린다(onGridDown) - 속성 탭·메뉴를 누를 때는 그대로 둔다
@@ -1098,7 +1144,9 @@
           for (const { id, rect: r } of list) {
             const d = sh.drawings[idx.get(id)]; if (!d) continue;
             if (!d.id) d.id = id;  // 고친 그림은 id 를 남긴다(요청 대상이 그대로이게)
-            const [c, dx] = at(Math.max(HW, r.x), "c"), [rr, dy] = at(Math.max(HH, r.y), "r"); d.at = key(rr, c); d.dx = Math.round(dx); d.dy = Math.round(dy);
+            let rx = r.x, ry = r.y;
+            if (why === "move") { const fz = frz(); if (fz.r || fz.c) { const [sdx, sdy] = drawShift(drawEl(id)); [rx, ry] = drawDrop(rx, ry, sdx, sdy, fz, sx(), sy(), G.colX, G.rowY); } }  // 틀 고정 - 끌어 놓은 자리(화면)의 사분면으로 매인 칸을 정한다(놓은 뒤 새 사분면 규칙)
+            const [c, dx] = at(Math.max(HW, rx), "c"), [rr, dy] = at(Math.max(HH, ry), "r"); d.at = key(rr, c); d.dx = Math.round(dx); d.dy = Math.round(dy);
             if (why === "resize" && "flip" in r && d.type === "shape" && SHAPE_LINES.includes(d.shape)) { const n = lineAfter(d, r); for (const k2 of ["flip", "head"]) { if (k2 in n) d[k2] = n[k2]; else delete d[k2]; } }  // 끝점 끌기 - 기울기 뒤집힘 · 두 끝이 바뀌면 화살 머리도
             if (why === "resize" && "flip" in r) { d.w = Math.round(r.x + r.w) - Math.round(r.x); d.h = Math.round(r.y + r.h) - Math.round(r.y); if (!d.w && !d.h) d.w = 1; }  // 선 끝점 - 두 끝을 따로 반올림(끌지 않은 끝이 1px 움직이지 않게)
             else if (why === "resize") { d.w = Math.round(r.w); d.h = Math.round(r.h); if (d.type === "shape" && SHAPE_LINES.includes(d.shape) && !d.w && !d.h) d.w = 1; }  // 선 - 한쪽은 0 이어도 되지만 둘 다 0 은 안 된다
@@ -1170,7 +1218,7 @@
   }
   /** 도형 글을 그 자리에서 고치기(PG-129). 시트 도형의 글은 서식 없는 한 덩어리(text)라 nexa-text(runs · 문단) 대신 textarea 하나를 도형 상자 위에 띄운다.
    *  상자 · 회전 · 글꼴 크기 · 줄 간격 · 가운데 맞춤은 그려진 글(.drw-text)과 같게 - 페이지 개체 글처럼 상자와 같이 돈다.
-   *  편집 칸은 #draws 밖(#gridIn 바로 아래)이라 그림을 다시 그려도(renderDrawings) 날아가지 않고, 확대는 #gridIn 의 zoom 이 같이 먹는다.
+   *  편집 칸은 #draws 밖(#gridIn 의 손잡이 층 #drawUi)이라 그림을 다시 그려도(renderDrawings) 날아가지 않고, 확대는 #gridIn 의 zoom 이 같이 먹는다.
    *  열쇠 · 넣을지 판정은 공용(NexaObjects.textKey · textResult): Enter = 줄바꿈 · Ctrl+Enter · Esc · 밖을 누르기 = 넣기(슬라이드 · 페이지 글 편집과 같다) · 한글 조합 중에는 조합만.
    *  편집 중에는 S.shapeEd 가 있어 따라가기(follower) · 다시 읽기(accept)가 칸 편집 중과 같이 미뤄진다. 글이 들어갈 수 없는 도형(선 · 화살표)이면 false */
   function startShapeEdit(id) {
@@ -1183,7 +1231,7 @@
     box.id = "shapeEd";
     Object.assign(box.style, { left: el.style.left, top: el.style.top, width: el.offsetWidth + "px", height: el.offsetHeight + "px", transform: el.style.transform || "" });
     ta.value = d.text || ""; ta.rows = 1; ta.spellcheck = false; ta.setAttribute("aria-label", "도형 글"); ta.style.fontFamily = cs.fontFamily;
-    box.appendChild(ta); $("#gridIn").appendChild(box);
+    box.appendChild(ta); drawUi().appendChild(box);  // 손잡이 층(#drawUi) 안 - 틀 고정 때 도형과 같은 사분면 이동 · 자르기(placeDraws)
     el.classList.add("sed");  // 그려진 글은 편집 동안 감춘다(겹쳐 보이지 않게)
     S.shapeEd = { id: String(id), tab: sheet().id, box, ta };
     const fit = () => { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight, Math.max(16, box.clientHeight - 8)) + "px"; };  // 글 높이만큼 - 상자 안 세로 가운데(그려진 글과 같은 자리)
@@ -1256,10 +1304,11 @@
   }
   /** 탭 그림(drawings) - 셀 at 의 왼쪽 위 + (dx, dy)px 에 w×h. 격자와 같이 움직이고, 누르면 그림 고르기(onGridDown) */
   function renderDrawings() {
-    const sh = sheet(), out = [];
+    const sh = sheet(), out = [], fz = frz(), fzOn = !!(fz.r || fz.c), qs = [];  // 틀 고정이면 그림마다 매인 칸의 사분면(drawQ) - 층으로 묶는다(placeDraws)
     for (const [i, d] of (sh.drawings || []).entries()) {
       if (d.type && d.type !== "image" && d.type !== "shape") continue;
       const p = parseRef(d.at || "A1"); if (!p) continue;
+      qs[out.length] = drawQ(p.r, p.c, fz);
       const x = (G.colX[Math.min(p.c, G.colX.length - 1)] || HW) + (+d.dx || 0), y = (G.rowY[Math.min(p.r, G.rowY.length - 1)] || HH) + (+d.dy || 0);
       if (d.type === "shape") { out.push(shapeHtml(d, drawId(d, i), x, y)); continue; }
       const src = assetUrl(d.src); if (!src) continue;
@@ -1273,7 +1322,9 @@
       if (icrop) out.push(`<div class="drw crop" data-did="${esc(id)}" title="${ititle}" style="${ibox};overflow:hidden"><img src="${esc(src)}" alt="${esc(d.alt || id)}" draggable="false" style="${esc(icrop)};pointer-events:none"></div>`);  // 잘린 그림 - 상자(div.drw)에 테두리 · 효과 · 그림자 · 안쪽 img 만 fill
       else out.push(`<img class="drw" data-did="${esc(id)}" src="${esc(src)}" alt="${esc(d.alt || id)}" title="${ititle}" draggable="false" style="${ibox}">`);  // 그림 테두리 - 페이지 그림 개체와 같은 공용 규칙(상자 안쪽 · 1pt = 96/72px)
     }
-    const box = $("#draws"); box.innerHTML = out.join("");
+    const box = $("#draws");
+    if (!fzOn) box.innerHTML = out.join("");  // 틀 고정이 없으면 전과 같다(층 없음)
+    else box.innerHTML = ["00", "10", "01", "11"].map((q) => { const h = out.filter((x, i) => qs[i] === q).join(""); return h ? `<div class="drw-q" data-q="${q}">${h}</div>` : ""; }).join("");  // 스크롤 → 고정 행 띠 → 고정 열 띠 → 모서리(뒤가 위)
     if (S.drawSel) { const have = new Set((sh.drawings || []).map(drawId)); for (const id of [...S.drawSel]) if (!have.has(id)) S.drawSel.delete(id); if (!S.drawSel.size) S.drawSel = null; }
     markDrawings();
     if (S.shapeEd) { const x = sh.id === S.shapeEd.tab ? drawEl(S.shapeEd.id) : null; if (x) { x.classList.add("sed"); Object.assign(S.shapeEd.box.style, { left: x.style.left, top: x.style.top }); } }  // 도형 글 편집 중에 다시 그렸다 - 그려진 글은 계속 감추고 편집 칸을 도형 자리에 맞춘다
