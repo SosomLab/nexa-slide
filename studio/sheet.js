@@ -1018,14 +1018,13 @@
     // 여러 표면 앞 표 아래에 한 행 띄어 차례로 · 그림 · 도형과 함께 실행 취소 한 번에
     // 서식 정보가 하나도 없는 표(옛 복사 - NexaClip.richTable)는 전처럼 글 붙여넣기(pasteText - 붙인 자리의 칸 서식을 남긴다). 모형에 선 색이 없으면 선(bd)을 만들지 않는다(tableHtml bare)
     // F22 · PG-166: 서식 없는 표도 서식 표와 같은 차례(모형 순서 · 앞 표 아래 한 행 띄어) · 같은 실행 취소 안에 - 전에는 표마다 pasteText 라 지금 칸에 겹쳐 덮고 실행 취소도 따로였다.
-    // 서식 없는 표 하나만 있을 때만 전처럼 pasteText(고른 범위 채우기 등 글 붙여넣기 규칙 그대로)
+    // 서식 없는 표가 하나뿐이어도 같은 길(칸마다 setInput · 한 mutate) - 공용 모형의 칸 값은 이미 칸 단위라 TSV 따옴표 해석(pasteText)을 거치면 값이 바뀐다(0.25.222 clip222 3c)
     const plainT = [], grids = [], seq = [];
     for (const tb of tables) { const g = NexaClip.richTable(tb) ? parseHtmlTable(NexaClip.tableHtml(tb, { bare: true })) : null; if (g && g.length && g[0].length) { grids.push(g); seq.push({ g }); } else if ((tb.rows || []).length) { plainT.push(tb); seq.push({ rows: tb.rows }); } }
     if (!use.length && !grids.length && !plainT.length) { if (skipped) toast(`개체 0개를 붙였습니다 - ${skipped}개는 시트에 없는 종류라 뺐습니다`, 4000); return []; }
-    const lone = !use.length && !grids.length && plainT.length === 1;
     const b = NexaClip.bounds(use), k = use.length ? NexaClip.fit(use, 960, 640) : 1, at = key(S.cur.r, S.cur.c), d0 = 16 * Math.max(0, n - 1), have = new Set((sh.drawings || []).map(drawId)), stamp = Date.now().toString(36);
     const t0 = { r: S.sel.r1, c: S.sel.c1 };
-    if (!lone) mutate(() => {
+    mutate(() => {
       if (use.length) sh.drawings = sh.drawings || [];
       use.forEach((it, i) => {
         let id = (it.kind === "image" ? "pic" : "shape") + stamp + i; while (have.has(id)) id += "x"; have.add(id);
@@ -1051,7 +1050,6 @@
       S.sel = { r1: t0.r, c1: t0.c, r2: Math.max(t0.r, r0 - 2), c2 }; S.cur = { ...t0 }; S.anchor = { ...t0 };
     });
     if (use.length) { S.drawSel = new Set(out); markDrawings(); renderReqTarget(); }
-    if (lone) pasteText(plainT[0].rows.map((r) => r.map((c) => String(c == null ? "" : c).replace(/[\t\n]/g, " ")).join("\t")).join("\n"));
     const done = out.length + grids.length + plainT.length;
     if (done || skipped) toast(skipped ? `개체 ${done}개를 붙였습니다 - ${skipped}개는 시트에 없는 종류라 뺐습니다` : `개체 ${done}개를 붙였습니다`, skipped ? 4000 : 2000);
     return out;

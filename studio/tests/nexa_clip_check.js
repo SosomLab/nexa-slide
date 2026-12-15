@@ -276,7 +276,7 @@ function gaps5() {
     t("F18 clipFiles - 글 4글자 미만 · file: 없음 = 묻지 않음 · 실패 · nomatch = 빈 객체", calls.length === 0 && [m2, m3, m4, m5].every((m) => JSON.stringify(m) === "{}"), [m2, m3, m4, m5]);
     // F18 clipPics - 세 화면 공용 받기: file:// = clip-file · data:image(png · jpeg · gif) = 올리기 · 그 밖 = 없음
     const keepFetch = global.fetch, ups = [];
-    global.fetch = async (u) => ({ blob: async () => new Blob([Buffer.from("x")], { type: /^data:image\/(\w+)/.exec(u) ? "image/" + /^data:image\/(\w+)/.exec(u)[1] : "text/plain" }) });
+    global.fetch = async (u) => ({ ok: true, blob: async () => new Blob([Buffer.from("x")], { type: /^data:image\/(\w+)/.exec(u) ? "image/" + /^data:image\/(\w+)/.exec(u)[1] : "text/plain" }) });
     global.NexaImage = { upload: async (a2, f) => { ups.push([f.name, f.type]); return { ok: true, src: "assets/images/up-" + ups.length + ".png", nw: 1, nh: 1 }; } };
     calls.length = 0;
     const PD = "data:image/png;base64,AAAA", SV = "data:image/svg+xml;base64,AAAA";
@@ -391,7 +391,7 @@ function f5f6() {
   // ---- F5 그림 옮기기 · 시트 연결 끊기(moveIn) - 가짜 fetch · NexaImage
   const keepLoc = global.location, keepFetch = global.fetch, keepFile = global.File, fetched = [];
   global.location = { pathname: "/w/ws1-abc/studio/index.html", href: "http://h:1/w/ws1-abc/studio/index.html" };
-  global.fetch = async (url) => { fetched.push(url); if (/gone/.test(url)) throw new Error("404"); return { blob: async () => ({ type: /html/.test(url) ? "text/html" : "image/png" }) }; };
+  global.fetch = async (url) => { fetched.push(url); if (/gone/.test(url)) throw new Error("404"); if (/e404/.test(url)) return { ok: false, status: 404, blob: async () => ({ type: "application/json" }) }; return { ok: true, blob: async () => ({ type: /html/.test(url) ? "text/html" : "image/png" }) }; };
   global.File = function (parts, name, opt) { this.name = name; this.type = opt && opt.type; };
   global.NexaImage = { upload: async (api, f) => ({ ok: true, src: "assets/images/up-" + f.name, nw: 10, nh: 10 }) };
   const slideAssets = (list) => {  // studio.js elAssets 와 같은 꼴(시험용 사본)
@@ -415,6 +415,9 @@ function f5f6() {
   t("F5 picPlan - 다른 작업 공간 뿌리 → 그 작업 공간 주소로 받기", plan && plan.url === "http://h:1/w/other/assets/a.png", plan);
   return C.fetchPic("http://x/page.html", "p.html", null, { image: true }).then((r0) => {
     t("F5 fetchPic - opt.image 면 그림이 아닌 것은 올리지 않음(null)", r0 === null, r0);
+    return Promise.all([C.fetchPic("http://x/assets/images/e404.png", "e404.png", null), C.fetchPic("http://x/page.html", "p.png", null), C.fetchPic("http://x/assets/ok.png", "ok.png", null)]);
+  }).then(([e1, e2, e3]) => {
+    t("0.25.222 fetchPic - 실패 응답(404 · 오류 JSON)은 opt 없이도 올리지 않음 · 그림이 아닌 응답도 · 그림은 올림(localize 길 - clip222 7a)", e1 === null && e2 === null && !!e3 && e3.src === "assets/images/up-ok.png", [e1, e2, e3]);
     return C.moveIn(src, { ws: "/w/other" }, slideAssets, null);
   }).then((r) => {
     const by = (id) => r.data.find((x) => x.id === id) || {};

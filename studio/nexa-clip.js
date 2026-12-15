@@ -214,8 +214,10 @@
    *  opt.image = 받은 것이 그림(image/*)일 때만 올린다. localize · 섞인 HTML 의 그림(studio pasteHtmlParts) · 다른 작업 공간의 같은 종류 붙여넣기(moveIn)가 같이 쓴다(F5) */
   async function fetchPic(url, name, api, opt) {
     if (!url || !root.NexaImage) return null;
-    const blob = await (await root.fetch(url)).blob();
-    if (opt && opt.image && !/^image\//.test(blob.type || "")) return null;
+    // 응답이 실패(404 등)거나 그림이 아니면(오류 JSON · HTML) 올리지 않는다 - 전에는 localize 가 오류 응답째 .png 로 올렸다(0.25.222 clip222 7a · opt.image 는 이제 늘 켬)
+    const res = await root.fetch(url); if (!res || !res.ok) return null;
+    const blob = await res.blob(), ty = blob.type || (res.headers && res.headers.get ? res.headers.get("Content-Type") || "" : "");
+    if (!/^image\//i.test(ty)) return null;
     const r = await root.NexaImage.upload(api, new root.File([blob], name || "image.png", { type: blob.type || "image/png" }));
     return r && r.ok ? r : null;
   }

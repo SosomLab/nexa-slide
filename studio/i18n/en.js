@@ -725,6 +725,6 @@
   });
   en.patterns.push(
     [/^차트 (\d+)개는 그림으로 붙였습니다$/, "Pasted $1 chart(s) as pictures"],
-    [/^차트 (\d+)개는 그림으로 붙였습니다 · 그림 (\d+)개는 가져오지 못했습니다$/, "Pasted $1 chart(s) as pictures · could not bring in $2 picture(s)"],
+    [/^차트 (\d+)개는 그림으로 붙였습니다 · 그림 (\d+)개는 가져오지 못했습니다$/, "Pasted $1 chart(s) as pictures · could not bring in $2 picture(s)", "whole"],  // whole = 조각(" · ") 번역보다 먼저 - 합친 문구 그대로(clip222 8c')
   );
 })();
