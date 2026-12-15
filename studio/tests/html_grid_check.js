@@ -114,6 +114,16 @@ if (global.NexaHtmlGrid) {
   chk("엑셀 넘친 글(mso-ignore) = cs 1 · 자리 3 · 옆 자리는 덮임", !!o && o.cells[0].cs === 1 && o.cells[0].occ === 3 && o.cells[0].ign === true && o.grid[0][2].of === o.cells[0]);
   const th = HG.htmlGrid(rd("web_thead.html"));
   chk("thead · tfoot 행 · th 표시", !!th && th.rows === 4 && th.cells[0].th && !th.cells[3].th && th.grid[3][1].of === th.grid[3][0]);
+  {  // 슬라이드 글 격자 NexaClip.htmlGrid - 엑셀 넘친 글(인라인 · 규칙의 mso-ignore:colspan)은 htmlTable 과 같은 기준으로 병합 아님(cs 1 · 자리만) - 글 격자 = Excel 에서 보이는 칸 자리
+    const real = HG.htmlGrid, seen = []; HG.htmlGrid = (h, o) => { const r = real(h, o); seen.push(r); return r; };
+    try {
+      const t1 = C.htmlGrid(rd("excel_overflow.html")), c1 = seen.pop().cells[0];
+      const t2 = C.htmlGrid("<style>.xl9{mso-ignore:colspan}</style><table><tr><td colspan=2 class=xl9>긴 글</td></tr><tr><td>a</td><td>b</td></tr></table>"), c2 = seen.pop().cells[0];
+      const t3 = C.htmlGrid("<table><tr><td colspan=2>진짜 병합</td></tr><tr><td>a</td><td>b</td></tr></table>"), c3 = seen.pop().cells[0];
+      chk("글 격자(NexaClip.htmlGrid) - 넘친 글은 병합 아님(인라인 · 규칙) · 진짜 병합은 그대로", c1.ign && c1.cs === 1 && c1.occ === 3 && JSON.stringify(t1[0]) === JSON.stringify(["넘쳐 보이는 아주 긴 제목 글", "", ""]) && t1[1][0] === "1,234.50"
+        && c2.ign && c2.cs === 1 && JSON.stringify(t2) === JSON.stringify([["긴 글", ""], ["a", "b"]]) && !c3.ign && c3.cs === 2 && JSON.stringify(t3) === JSON.stringify([["진짜 병합", ""], ["a", "b"]]), { t1, t2, t3, c1: [c1.cs, c1.occ, c1.ign], c2: [c2.cs, c2.ign], c3: [c3.cs, c3.ign] });
+    } finally { HG.htmlGrid = real; }
+  }
   chk("place - DOM 이 아닌 나무(자체 칸 목록 · span 함수)", JSON.stringify(HG.place([["a", "b"], ["c"]], (tr) => tr, (td) => (td === "a" ? { rs: 2, cs: 1 } : { rs: 1, cs: 1 })).cells.map((x) => [x.td, x.r, x.c])) === JSON.stringify([["a", 0, 0], ["b", 0, 1], ["c", 1, 1]]));
 }
 for (const [k, v] of Object.entries(per)) console.log((v.ok === v.n ? "PASS " : "FAIL ") + k + " " + v.ok + "/" + v.n);

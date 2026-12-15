@@ -9,7 +9,7 @@
  *       cells: [{ td, r, c, rs, cs, ign(엑셀 넘친 글 - colspan 은 자리만), th, st?(opt.css "clip"), css?(opt.css "sheet"), text?(opt.text), xl: { num, str, fmla }(속성 원문 | null) }] (문서 차례),
  *       grid: [[칸 | { of: 칸 }(덮인 자리) | undefined]], colEls: [<col>], src: excel | word | ppt | own | web, excel: 시트의 Excel 판정 }
  *     opt.find  : "strict"(기본 - /<table[\s>]/) | "loose"(/<table/ - 시트. <table/> 도 표로) - 남긴 차이
- *     opt.span  : { from: "prop"(기본 - td.colSpan · rowSpan) | "attr"(getAttribute + 수로 · "3px" = 1 - 슬라이드 htmlTable), maxCs, maxRs, clip(행 끝에서 자름), ignore: "inline"(기본 - 칸 style 속성) | "css"(규칙까지 합친 style - htmlTable) | false(htmlGrid) }
+ *     opt.span  : { from: "prop"(기본 - td.colSpan · rowSpan) | "attr"(getAttribute + 수로 · "3px" = 1 - 슬라이드 htmlTable), maxCs, maxRs, clip(행 끝에서 자름), ignore: "inline"(기본 - 칸 style 속성 - 페이지 칸 · 시트) | "css"(규칙까지 합친 style - opt.css "clip" 과 함께 - htmlTable · htmlGrid) | false(넘친 글도 병합으로 - 지금 쓰는 곳 없음) }
  *     opt.css   : "clip"(태그 · .클래스 규칙(대소문자 무시) → 인라인을 합친 객체 - htmlTable) | "sheet"(.클래스 규칙(대소문자 그대로 · 쉼표 목록은 끝 선택자만) + 인라인 선언 글 - 선언 차례가 뜻을 가진다) | 없음
  *     opt.text  : "flat"(br = 줄 · 나머지 글은 빈칸 하나로 - htmlTable · htmlGrid) | "lines"(문단 · 목록 · tr 경계도 줄 · 줄마다 다듬기 - 페이지 칸) | "cell"(문단 · 목록 경계 · &nbsp; 는 남김 - 시트) | 없음
  *   NexaHtmlGrid.place(trs, cellsOf, spanOf) → { cells: [{ td, r, c, rs, cs, occ }], rows, cols } - 칸 자리(합친 칸이 덮은 자리를 건너뜀 · 브라우저와 같은 규칙). DOM 이 아닌 나무(NexaRich)도 쓴다
