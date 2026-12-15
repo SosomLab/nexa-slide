@@ -83,8 +83,8 @@ const watchT=()=>{const seen=[],t0=performance.now(); let last=toastT(); const m
 const picStat=async(img)=>{if(!img) return null; await until(()=>img.complete&&img.naturalWidth>0,6000); const c=document.createElement('canvas'); c.width=img.naturalWidth||1; c.height=img.naturalHeight||1; const g=c.getContext('2d'); g.drawImage(img,0,0); let d; try{d=g.getImageData(0,0,c.width,c.height).data;}catch(e){return {taint:String(e)};}
   let op=0; const cols=new Set(); for(let i=0;i<d.length;i+=4){if(d[i+3]>16){op++; if(cols.size<64) cols.add((d[i]>>4)+','+(d[i+1]>>4)+','+(d[i+2]>>4));}} return {nw:c.width,nh:c.height,op,ratio:Math.round(op/(c.width*c.height)*1000)/1000,cols:cols.size};};
 const blobStat=async(bl)=>{if(!bl) return null; try{const bm=await createImageBitmap(bl); const c=document.createElement('canvas'); c.width=bm.width; c.height=bm.height; const g=c.getContext('2d'); g.drawImage(bm,0,0); const d=g.getImageData(0,0,c.width,c.height).data; let op=0; for(let i=3;i<d.length;i+=4) if(d[i]>16) op++; return {w:c.width,h:c.height,op};}catch(e){return {err:String(e)};}};
-// 작업 공간의 chart*.png(어느 덱도 쓰지 않는 그림 = /api/tidy 의 image 항목 · 백업이 가리키는 것 포함) - 붙인 뒤 실행 취소 · 저장하면 새로 만든 것이 여기 보인다
-const tidyCharts=async()=>{try{const r=await (await fetch('/api/tidy')).json(); return (r.items||[]).filter(i=>i.category==='image'&&/-chart(-\d+)?\.png$/.test(i.path)).map(i=>i.path).sort();}catch(e){return ['ERR '+e];}};
+// 작업 공간의 chart*.png(어느 덱도 쓰지 않는 그림 = /api/tidy?only=image 의 image 항목(0.25.228 - 그림 갈래만 · 쌓인 작업 공간에서도 1~2초) · 백업이 가리키는 것 포함) - 붙인 뒤 실행 취소 · 저장하면 새로 만든 것이 여기 보인다
+const tidyCharts=async()=>{try{const r=await (await fetch('/api/tidy?only=image')).json(); return (r.items||[]).filter(i=>i.category==='image'&&/-chart(-\d+)?\.png$/.test(i.path)).map(i=>i.path).sort();}catch(e){return ['ERR '+e];}};
 const foreign=(c)=>{const r=LSC(); if(!r||!c) return null; const fid='zf'+Math.random().toString(36).slice(2,9); r.id=fid; r.ws='/w/zzother'; localStorage.setItem('nexa-clip',J(r));
   const h=/data-nexa-clip="[a-z0-9]+"/.test(c.h||'')?c.h.replace(/data-nexa-clip="[a-z0-9]+"/,'data-nexa-clip="'+fid+'"'):'<div data-nexa-clip="'+fid+'"></div>'+(c.h||''); return {p:c.p,h};};
 // 같은 작업 공간 그대로 기록만 바꾼다(새 id · mut(rec))
@@ -377,11 +377,10 @@ const back=await undoDr(ids0); return (ok&&back)||J({pd,nw,ps,seen:W.seen,od,ups
 
 def steps(prefix, help_, lst, timeout=60000):
     # '(info)' · '(재현)' 단계 = 판정 없이 결과 글을 찍는다(smoke dump)
-    # tidyCharts(= /api/tidy · 작업 공간 전체 훑기)를 두 번 부르는 단계는 6분 - 쌓인 시험 작업 공간(그림 1200개 넘게)에서 한 번 77초(0.25.224 실측)
-    return [{"name": n, "js": prefix + help_ + "\n" + js, "timeout": max(timeout, 360000) if "tidyCharts()" in js else timeout, **({"dump": True} if ("(info)" in n or "(재현)" in n) else {})} for n, js in lst]
+    return [{"name": n, "js": prefix + help_ + "\n" + js, "timeout": timeout, **({"dump": True} if ("(info)" in n or "(재현)" in n) else {})} for n, js in lst]
 
 
-doc = {"base": "http://127.0.0.1:5667", "timeout": 1800, "ignoreErrors": "127\\.0\\.0\\.1:5999|/w/zzother/|none2?\\.png|sheet-range|zc22nolink", "pages": [
+doc = {"base": "http://127.0.0.1:5667", "timeout": 900, "ignoreErrors": "127\\.0\\.0\\.1:5999|/w/zzother/|none2?\\.png|sheet-range|zc22nolink", "pages": [
     {"url": "/studio/#tbltest/1", "wait": 2500, "steps": [{"name": "클립 222 시험 문서 만들기(슬라이드 zc22slide · 페이지 zc22page · 시트 zc22sheet) · 복사 PNG 끔 · 표시 언어 기억", "js": MAKE}]},
     {"url": "/studio/#zc22slide/1", "wait": 2500, "steps": steps(SPRE, SL_HELP, SL1, 150000)},
     {"url": "/studio/page.html?deck=zc22page", "wait": 2500, "steps": steps(PPRE, PG_HELP, PG, 150000)},
