@@ -88,46 +88,28 @@ def _norm(ref):
     return ref.lstrip("/")
 
 
-def _referenced(refs, rel):
-    """rel(assetRoot 기준 경로)이 참조 집합에 있나 - 전체 경로·파일 이름·끝부분 일치."""
-    name = rel.rsplit("/", 1)[-1]
+def _ref_index(refs):
+    """참조 집합 → 정규화한 참조의 '마지막 / 뒤 조각'(파일 이름) 집합. scan 이 그림마다 참조 전체(수만 개)를 돌며
+    _norm 을 다시 하던 것(그림 1378 · 참조 6만 → 77초)을 참조마다 한 번 정규화 + 그림마다 집합 조회 한 번으로.
+    옛 판정(_referenced)은 n == rel · n.endswith("/" + rel) · n == name · n.endswith("/" + name) 중 하나였다(n = _norm(참조) 가 빈 것은 건너뜀,
+    name = rel 의 마지막 조각). name 에는 '/' 가 없으니 뒤의 둘을 합하면 'n 의 마지막 조각 == name' 이고, 앞의 둘은 rel 이 '/'+name(또는 name 자체)으로
+    끝나므로 뒤의 둘에 이미 들어간다. 그래서 넷의 합 = '마지막 조각 == name' - 좁히지도 넓히지도 않는다(동등성 시험 tests/tidy_fast_test.py)."""
+    out = set()
     for r in refs:
         n = _norm(r)
-        if not n:
-            continue
-        if n == rel or n.endswith("/" + rel) or n == name or n.endswith("/" + name):
-            return True
-    return False
+        if n:
+            out.add(n.rsplit("/", 1)[-1])
+    return out
 
 
-def scan():
-    """정리 대상 보고 {items: [...], summary: {category: {count, size}}, workspace}."""
+def _referenced(index, rel):
+    """rel(assetRoot 기준 경로)이 참조 색인(_ref_index)에 있나 - 전체 경로·파일 이름·끝부분 일치(이름만 같아도 참조로 보는 보수적 규칙)."""
+    return rel.rsplit("/", 1)[-1] in index
+
+
+def _scan_images(hist, trash):
+    """3. 참조 없는 그림 - assets/images·assets/import 중 살아 있는 덱·내용·템플릿·브랜드가 참조하지 않는 것. 백업·휴지통이 참조하면 kept."""
     items = []
-    # 1. 산출물
-    if OUT.is_dir():
-        for f in sorted(OUT.iterdir()):
-            if f.is_file() and f.suffix.lower() in (".pptx", ".pdf") or f.name.endswith(".fonts.json"):
-                items.append(_item(f, "output", "내보내기 결과 - 다시 내보내면 생긴다"))
-            elif f.is_dir() and f.name == "import":
-                items.append(_item(f, "output", "가져오기 추출물(out/import) - 다시 가져오면 생긴다"))
-            elif f.is_dir() and f.name.startswith(".chrome-profile"):
-                items.append(_item(f, "output", "브라우저 프로필(PDF·비교용 임시)"))
-            elif f.is_dir() and not f.name.startswith(".") and f.name != "attach":
-                pngs = [x for x in f.glob("*.png")]
-                if pngs and all(re.fullmatch(r"(slide|web)-\d+\.png", x.name) for x in pngs):
-                    items.append(_item(f, "output", "PowerPoint 렌더·비교 그림 - 다시 렌더하면 생긴다"))
-    # 2. 백업·휴지통
-    hist = DECKS / ".history"
-    if hist.is_dir():
-        for d in sorted(hist.iterdir()):
-            if d.is_dir():
-                live = (DECKS / f"{d.name}.json").is_file()
-                items.append(_item(d, "backup", f"자동 백업·변경 원장({'있는' if live else '없는'} 덱 {d.name}) - 되돌리기에 쓰인다"))
-    trash = DECKS / ".trash"
-    if trash.is_dir():
-        for d in sorted(trash.iterdir()):
-            items.append(_item(d, "backup", "지운 덱(휴지통) - 되살릴 수 있다"))
-    # 3. 참조 없는 그림
     live_json = [f for f in DECKS.glob("*.json") if not f.name.endswith(".requests.json")] if DECKS.is_dir() else []
     live_json += list(CONTENT.glob("*.json")) if CONTENT.is_dir() else []
     live_json += [f for f in Path(__file__).resolve().parent.glob("templates/*/template.json")]  # 템플릿이 가리키는 그림(거의 없음)
@@ -137,6 +119,7 @@ def scan():
         if isinstance(v, str):
             refs.add(v)
     kept = _refs([*(hist.rglob("*.json") if hist.is_dir() else []), *(trash.rglob("*.json") if trash.is_dir() else [])])
+    refs, kept = _ref_index(refs), _ref_index(kept)  # 참조마다 정규화 한 번 - 그림마다는 집합 조회만
     for sub in ("assets/images", "assets/import"):
         base = ASSET_ROOT / sub
         if not base.is_dir():
@@ -153,12 +136,49 @@ def scan():
             if _referenced(refs, key):
                 continue
             why = "어느 덱·내용도 쓰지 않는 그림"
-            if _referenced(kept, key):
+            in_kept = _referenced(kept, key)
+            if in_kept:
                 why += " - 백업·휴지통의 덱이 참조(되살리면 필요할 수 있음)"
-            items.append({**_item(f, "image", why), "kept": _referenced(kept, key)})
+            items.append({**_item(f, "image", why), "kept": in_kept})
+    return items
+
+
+def scan(categories=None):
+    """정리 대상 보고 {items: [...], summary: {category: {count, size}}, workspace}.
+    categories(선택) = 계산할 범주 목록(예: ["image"]) - 나머지 범주는 건너뛴다(가벼운 그림 목록 - GET /api/tidy?only=image).
+    image 의 참조(refs)·보관 참조(kept) 계산은 범주를 골라도 생략하지 않는다. clean 은 언제나 전체 scan."""
+    want = {c for c in (categories or []) if c in CATEGORIES} or set(CATEGORIES)
+    items = []
+    hist = DECKS / ".history"
+    trash = DECKS / ".trash"
+    # 1. 산출물
+    if "output" in want and OUT.is_dir():
+        for f in sorted(OUT.iterdir()):
+            if f.is_file() and f.suffix.lower() in (".pptx", ".pdf") or f.name.endswith(".fonts.json"):
+                items.append(_item(f, "output", "내보내기 결과 - 다시 내보내면 생긴다"))
+            elif f.is_dir() and f.name == "import":
+                items.append(_item(f, "output", "가져오기 추출물(out/import) - 다시 가져오면 생긴다"))
+            elif f.is_dir() and f.name.startswith(".chrome-profile"):
+                items.append(_item(f, "output", "브라우저 프로필(PDF·비교용 임시)"))
+            elif f.is_dir() and not f.name.startswith(".") and f.name != "attach":
+                pngs = [x for x in f.glob("*.png")]
+                if pngs and all(re.fullmatch(r"(slide|web)-\d+\.png", x.name) for x in pngs):
+                    items.append(_item(f, "output", "PowerPoint 렌더·비교 그림 - 다시 렌더하면 생긴다"))
+    # 2. 백업·휴지통
+    if "backup" in want and hist.is_dir():
+        for d in sorted(hist.iterdir()):
+            if d.is_dir():
+                live = (DECKS / f"{d.name}.json").is_file()
+                items.append(_item(d, "backup", f"자동 백업·변경 원장({'있는' if live else '없는'} 덱 {d.name}) - 되돌리기에 쓰인다"))
+    if "backup" in want and trash.is_dir():
+        for d in sorted(trash.iterdir()):
+            items.append(_item(d, "backup", "지운 덱(휴지통) - 되살릴 수 있다"))
+    # 3. 참조 없는 그림
+    if "image" in want:
+        items += _scan_images(hist, trash)
     # 4. 고아 첨부
     att = OUT / "attach"
-    if att.is_dir():
+    if "attach" in want and att.is_dir():
         for d in sorted(att.iterdir()):
             if not d.is_dir():
                 continue
@@ -178,11 +198,11 @@ def scan():
                     items.append(_item(f, "attach", "어느 요청도 참조하지 않는 첨부(지운 초안·바뀐 첨부)"))
     # 5. 세션 로그
     sess = STATE / "sessions"
-    if sess.is_dir():
+    if "log" in want and sess.is_dir():
         for d in sorted(sess.iterdir()):
             items.append(_item(d, "log", "웹 세션 턴 로그"))
     log = STATE / "server.log"
-    if log.is_file() and log.stat().st_size > 1_000_000:
+    if "log" in want and log.is_file() and log.stat().st_size > 1_000_000:
         items.append(_item(log, "log", "서버 로그(1MB 초과) - 비우면 새로 쓴다"))
     summary = {c: {"count": 0, "size": 0} for c in CATEGORIES}
     for it in items:

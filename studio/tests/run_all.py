@@ -44,6 +44,7 @@ TESTS = [  # (이름, 실행, 설명, claude 필요)
     ("englist", [sys.executable, "englist_test.py"], "서버 작업 목록 - 카드 5건·검색 API·/engine 페이지", False),
     ("editor", [sys.executable, "editor_ui_test.py"], "편집기 UI - 그림·도형·차트·묶음·표·링크·그림자·삽입 패널·팔레트·발표자 보기(scenarios/*.json)", False),
     ("tidy", [sys.executable, "tidy_test.py"], "작업 공간 정리·보관(tidy.py) - 보고·옮김·되돌림·비움·zip, 요청 첨부 정리 API", False),
+    ("tidyfast", [sys.executable, "tidy_fast_test.py"], "정리 점검 그림 갈래 빠르게(tidy._ref_index) - 옛 _referenced 기준 구현과 판정·scan 결과 글자 그대로 같음(씨앗 12) · scan(['image']) · 그림 1500·참조 6만 5초 안(서버 없음)", False),
     ("enginetidy", [sys.executable, "engine_tidy_test.py"], "엔진 개발 영역 정리(engine_tidy) - 고아 첨부·worktree 사본·회귀 사본·오래된 로그·시험용 worktree, 남길 것·배포 중 건너뜀", False),
     ("deck", [sys.executable, "deck_test.py"], "덱 관리(deck_admin) - 짧은 해시 id·복제·시작 덱·목록, /api/decks copy·start", False),
     ("clipnative", [sys.executable, "clip_native_check.py"], "PowerPoint 고유 클립보드 형식(clip_native) - 이 PC 에서 한 복사인가(클립보드의 표식 · 읽기만) · 표 형식 패키지(부품 · 표 XML · EMU · 칸 서식 · 테마) · 도형 형식 패키지(lockedCanvas · 도형 · 선 · 묶음 · 그림 부품 · 표) · 차트 제외 · 표식 없으면 쓰지 않음(클립보드는 읽기만 · PowerPoint 안 띄움)", False),
@@ -212,6 +213,15 @@ def proc_leak(before):
     return left
 
 
+PILE_WARN = 200  # 실행 하나가 시험 작업 공간(<NEXA_TEST_DIR>/projects)에 이만큼 넘게 남기면 알린다 - 실행마다 같은 폴더를 다시 쓰므로 지우지 않는 산출물은 쌓인다(2026-12-15 그림 1,449개 · /api/tidy 77초)
+
+
+def pile_count(work):
+    """시험 작업 공간의 파일 수(없으면 0)."""
+    p = Path(work) / "projects"
+    return sum(1 for f in p.rglob("*") if f.is_file()) if p.is_dir() else 0
+
+
 def leak_check(before):
     """시험 뒤 새로 남은 것(tmpfiles.PATTERNS) - 방금 끝난 자식이 아직 지우는 중일 수 있어 2초까지 다시 본다."""
     for _ in range(5):
@@ -242,6 +252,7 @@ def main():
     old = chromes()
     if old:  # 앞선 실행이 남긴 시험 Chrome - 판정에는 넣지 않고 알린다(내리지 않는다)
         print(f"== 떠 있는 시험 Chrome {len(old)}개(pid {', '.join(map(str, sorted(old)[:6]))} - 앞선 실행의 잔여 · 부하가 될 수 있음)", flush=True)
+    pile0 = pile_count(work)
     results, noff = [], {}  # noff = 묶음별 Office 건너뜀 수(officeutil.skip 이 남긴 'SKIP … (NO_OFFICE)' 줄 - DR-P26)
     for name, cmd, desc, _ in picked:
         print(f"\n== {name} · {desc}", flush=True)
@@ -282,6 +293,9 @@ def main():
     bad = [n for n, rc, _ in results if rc]
     if noff:
         print(f"\n건너뜀 {sum(noff.values())}(Office) - " + " · ".join(f"{k} {v}" for k, v in noff.items()))
+    pile1 = pile_count(work)
+    if pile1 - pile0 > PILE_WARN:  # 판정에는 넣지 않는다 - 시험이 남긴 것을 고정물(editor_ui_test.TEST_MADE)이 지우는지 본다
+        print(f"\n주의 시험 작업 공간 파일 {pile0} → {pile1}(+{pile1 - pile0}) - 시험이 만든 것을 지우지 않는다(editor_ui_test.TEST_MADE 에 꼴을 더한다 · test_cleanup.py)")
     print("\n전부 통과" if not bad else f"\n실패: {', '.join(bad)}")
     sys.exit(1 if bad else 0)
 

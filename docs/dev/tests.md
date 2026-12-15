@@ -30,6 +30,7 @@ python studio/tests/verify.py --level quick|full   # 검증 진입점(무인 개
 | englist | `englist_test.py` | 서버 작업 카드 최근 5건·`total`, `GET /api/engine/requests?q=`·`?status=`, `/engine` 페이지(검색·강조·상태 칩·펼치기·거절·삭제) | Node, Chrome |
 | editor | `editor_ui_test.py` + `scenarios/*.json` | 편집기 UI — 시험용 작업 공간(덱 4개)을 만들어 작업 공간 서버(5667)를 띄우고 시나리오를 돌린다: 그림 삽입(API·Ctrl+V·끌어다 놓기), 삽입 패널(도형·다이어그램·차트·아이콘 타일), 표 행·열 단추·글머리 감지 스위치, 묶기/풀기, 링크·그림자·자르기 속성·발표자 보기, 명령 팔레트·접는 절·스마트 가이드, 글꼴 세트 선택 상자 넘침, 요청 기록 창(퍼지·단어 단위·정규식 토글) | Node, Chrome |
 | tidy | `tidy_test.py` | 작업 공간 정리·보관(`tidy.py`) — 산출물·참조 없는 그림(백업 참조 표시)·고아 첨부·세션 로그·백업 보고, clean(옮김)·restore·purge, archive zip 제외 규칙, 작업 공간 서버 `/api/tidy`, 요청 첨부 삭제(discard·update) | - |
+| tidyfast | `tidy_fast_test.py` | 정리 점검 그림 갈래 빠르게(`tidy._ref_index`) — 옛 `_referenced` 기준 구현과 판정·`scan` 결과 글자 그대로 같음(씨앗 12) · `scan(['image'])` · 그림 1500·참조 6만 5초 안(서버 없음) | - |
 | enginetidy | `engine_tidy_test.py` | 엔진 개발 영역 정리(`engine_tidy.py`) — 고아 첨부·worktree 첨부 사본(끝난 요청만)·회귀 사본·임시 파일·최근 N개 밖 로그·시험용 worktree 보고, 남길 것(열린 요청 첨부·새 파일·기준 엔진 사본·outbox) 제외, 고른 범주만 지움, 배포 중이면 로그·worktree 건너뜀(격리 사용자 설정 폴더) | - |
 | deck | `deck_test.py` | 덱 관리(`deck_admin`) — 짧은 해시 id 생성, 복제(content 포함), 시작 덱(`startDeck`)·목록 ★, 작업 공간 서버 `/api/decks` copy·start | - |
 | vba | `vba_test.js` | 0.25.3 - VBA 실행기(`vba.js`): 셀에서 부르는 Function·제어문·배열·Range 인자·ByRef·내장 함수, 못 쓰는 문법은 엑셀 저장값 유지(25가지) · 0.25.8 보안 한도(배열·문자열·깊이·Like 폭주·깨진 모듈)·Worker 주고받기(pack·serve)·계산 중(Pending) 칸은 저장값 유지 | Node |

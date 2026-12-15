@@ -929,6 +929,10 @@
       }
      ],
      "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s), qa=(s)=>[...document.querySelectorAll(s)]; const S=window.NexaStudioLink.S; const E=(id)=>{for(const s of S.deck.slides)for(const e of s.elements||[])if(e.id===id)return e;return null;}; const sel=()=>[S.sel,...(S.multi||[])].filter(Boolean).sort().join(); const gs0=()=>qa('#ov .guide').map(g=>g.style.width==='0px'?'v'+parseFloat(g.style.left):'h'+parseFloat(g.style.top)).sort().join(','); const gs=()=>window.__gl!==undefined?window.__gl:gs0(); const B=(id)=>{const e=E(id); return e?[e.x,e.y,e.w,e.h].map(v=>Math.round(v*100)/100).join(','):'없음';}; const P=(type,X,Y,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:30}); const click=(X,Y,o)=>[P('mouseMoved',X,Y,o),P('mousePressed',X,Y,Object.assign({buttons:1},o||{})),P('mouseReleased',X,Y,o)]; const kk=()=>q('#stage').getBoundingClientRect().width/1280; await w(300); return (B('gg')==='920,600,200,100'&&E('gg').children[1].x===100)||JSON.stringify({g:B('gg')});"
+    },
+    {
+     "name": "뒷정리 - 해시 시험이 만든 zhash 덱 지우기(시험 작업 공간에 쌓이지 않게 · 고정물도 실행 앞에 지운다)",
+     "js": "const l=await (await fetch('/api/decks')).json(); const z=l.map(x=>x.id).filter(i=>/^zhash\\d+$/.test(i)); for(const id of z){await fetch('/api/decks',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'delete',id})});} const l2=await (await fetch('/api/decks')).json(); const left=l2.map(x=>x.id).filter(i=>/^zhash\\d+$/.test(i)); return left.length===0?true:JSON.stringify({z,left})"
     }
    ]
   }
