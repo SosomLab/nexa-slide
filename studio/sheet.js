@@ -2928,12 +2928,6 @@
       if (w) toast(`엑셀에서 가져오며 바뀐 것\n${w}`, 12000);
     }
     { const t = LS.get(typedKey(), ""); if (t) $("#reqText").value = t; }
-    if (!PREVIEW) await loadReqs();
-    if (!PREVIEW) { const v = await api("GET", `/api/version/${encodeURIComponent(S.id)}`); if (v.ok && v.data.session) renderSession(v.data.session, v.data.activity); }
-    scrollIntoView(S.cur.r, S.cur.c); focusGrid();
-    if (!PREVIEW) FOLLOW.start(2000);
-    // 실시간 연결(동시 편집 2단계) - 바뀌면 바로 applyVersion · 함께 보는 사람은 격자 테두리와 머리줄 칩. 내 위치는 1초마다 보고 바뀐 때만 보낸다
-    if (window.NexaLive && !PREVIEW) { LIVE = NexaLive.create({ api, base: BASE, deckId: () => S.id, tab: TAB, onVersion: (v) => applyVersion(v), onPresence: () => renderMarks(), chip: "#sessChip" }); setInterval(livePresence, 1000); }
 
     const W = $("#gridWrap");
     W.addEventListener("scroll", onGridScroll, { passive: true });
@@ -3103,9 +3097,18 @@
     $("#zoomPct").onclick = (e) => openMenu(e.currentTarget, [50, 75, 90, 100, 125, 150, 200].map((n) => ({ label: n + "%", act: () => setZoom(n / 100) })));
     NexaZoom.bind({ host: W, get: () => Z, set: (z, a) => setZoom(z, a ? [a.x, a.y] : undefined), keys: false });  // Ctrl+휠(공용). 키는 받지 않는다 - 시트의 Ctrl+− · Ctrl++ 는 행·열 지우기·넣기(엑셀과 같다)
     window.addEventListener("beforeunload", (e) => { if (S.dirty) { save(); e.preventDefault(); e.returnValue = ""; } });
+    // 여기까지 입력 리스너를 다 단 뒤에 기다린다(PG-117 · PG-114) - 문서(loadDeck)를 그린 뒤 요청 목록 · 판을 기다리는 동안에는 리스너가 없어,
+    //   서버가 느리면 문서는 보이는데 친 글자 · Enter 가 편집을 시작하지 않았다. 문서를 읽은 뒤에는 이 아래까지 기다림 없이 리스너를 단다
+    scrollIntoView(S.cur.r, S.cur.c); focusGrid();
+    if (!PREVIEW) await loadReqs();
+    if (!PREVIEW) { const v = await api("GET", `/api/version/${encodeURIComponent(S.id)}`); if (v.ok && v.data.session) renderSession(v.data.session, v.data.activity); }
+    if (!PREVIEW) FOLLOW.start(2000);
+    // 실시간 연결(동시 편집 2단계) - 바뀌면 바로 applyVersion · 함께 보는 사람은 격자 테두리와 머리줄 칩. 내 위치는 1초마다 보고 바뀐 때만 보낸다
+    if (window.NexaLive && !PREVIEW) { LIVE = NexaLive.create({ api, base: BASE, deckId: () => S.id, tab: TAB, onVersion: (v) => applyVersion(v), onPresence: () => renderMarks(), chip: "#sessChip" }); setInterval(livePresence, 1000); }
+    document.body.dataset.ready = "1";  // 준비 끝 표지(세 편집기 · 보기 화면 같은 이름) - 리스너 · 첫 그리기 · 따라 읽기까지. 중간에 끝나거나(문서 없음) 예외면 서지 않는다
   }
   // 시험용(브라우저 콘솔·스모크) - 수식 계산·표시 형식을 따로 불러 볼 수 있게
-  window.NexaSheet = { S, TH, VB, copyHtml, parseHtmlTable, pasteHtml, setZoom, zoom: () => Z, numFmt, bumpFmt, insertLink, formatDialog, drawDelete, autoFitCols, lastCell, noteEdit, insertImages, vbaOpen, vbaApply, macroAsk, exportXlsx, effCell, bdSides, fillVars, reload: reloadExternal, applyVersion, recalc, parseFormula, display, fmtNumber, parseNumberText, shiftFormula, setInput, parseTsv, fillSeries, fillTarget,
+  window.NexaSheet = { S, TH, VB, ready: () => document.body.dataset.ready === "1", copyHtml, parseHtmlTable, pasteHtml, setZoom, zoom: () => Z, numFmt, bumpFmt, insertLink, formatDialog, drawDelete, autoFitCols, lastCell, noteEdit, insertImages, vbaOpen, vbaApply, macroAsk, exportXlsx, effCell, bdSides, fillVars, reload: reloadExternal, applyVersion, recalc, parseFormula, display, fmtNumber, parseNumberText, shiftFormula, setInput, parseTsv, fillSeries, fillTarget,
     // 엑셀 기능 모듈(sheetx.js)이 쓰는 안쪽 함수 - 격자·선택·고치기(실행 취소·저장 포함)
     x: { selMix, shiftAxis, G, sheet, key, parseRef, colHidden, rowHidden, rectOf, colIndex, parseRange, rangeName, colName, cellObj, putCell, mutate, renderAll, renderSel, selectRange, selectCell, clampRange, eachCell, toggleOn, toast, openMenu,
       endEdit, startEdit, focusGrid, pasteText, scrollIntoView, growSize, clone, ED, esc,

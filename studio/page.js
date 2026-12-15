@@ -3343,6 +3343,7 @@
     if (window.NexaLive) { LIVE = NexaLive.create({ api, base: BASE, deckId: () => S.id, tab: TAB, onVersion: (v) => FOLLOW.apply(v), onPresence: () => renderOthers(), chip: "#sessChip" }); setInterval(livePresence, 1000); }
     const first = blocks().find(T.isText); if (first) { ed.focus(); ed.select({ id: first.id, off: T.length(first.runs) }); }
     window.NexaPageEditor = { S, ed, save, undo, redo, poll, flow, live: () => LIVE, side: () => SIDE, rail: { draw: drawRail, page: currentPage, go: scrollToPage } };  // 시험·디버깅용
+    document.body.dataset.ready = "1";  // 준비 끝 표지(세 편집기 · 보기 화면 같은 이름 - PG-117) - 리스너 · 첫 그리기 · 요청 · 따라 읽기까지. 인쇄(?print=1)로 일찍 끝나거나 예외면 서지 않는다
   }
   init();
 })();

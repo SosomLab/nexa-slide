@@ -30,6 +30,7 @@ import tmpfiles  # noqa: E402
 TESTS = [  # (이름, 실행, 설명, claude 필요)
     ("i18n", ["node", "i18n_check.js"], "i18n.js 문법·중복 키·번역 표본", False),
     ("keysi18n", ["node", "keys_i18n_check.js"], "단축키 도움말 표 조각(공용 · 시트 · 페이지 · 슬라이드)이 영어 사전(en.js + en.keys.js)으로 모두 바뀜 - PG-132", False),
+    ("initorder", ["node", "init_order_check.js"], "편집기 init 순서 정적 판정(PG-117 · PG-114) - 문서를 읽은 뒤 입력 리스너를 달기 전에 await 가 없다(시트 · 페이지) · 준비 끝 표지 body.dataset.ready 가 리스너 뒤 · init 안(세 편집기)", False),
     ("smoke", [sys.executable, "smoke_run.py"], "허브·Studio 헤드리스 클릭 스모크(데모 작업 공간 생성)", False),
     ("codex", [sys.executable, "codex_adapter_test.py"], "Codex 어댑터 - turn_cmd 인자·host 있는 실행 파일·windows.sandbox·{shell} 프롬프트(설치 불필요)", False),
     ("engcommit", [sys.executable, "engine_commit_test.py"], "엔진 세션 - 허브 대신 커밋(commit auto)·세션이 되돌린 open 은 다시 보내지 않음", False),
