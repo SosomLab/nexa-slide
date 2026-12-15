@@ -207,9 +207,9 @@ eq("손잡이 8방향", O.HANDLES.length, 8);
 // 개체 글 그 자리 편집(PG-129 - 시트 도형 글) - 열쇠 표 · 넣을지 판정
 {
   const K = (o, multi) => O.textKey({ key: "x", ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, isComposing: false, keyCode: 0, ...o }, multi);
-  eq("textKey 여러 줄 - Enter 줄바꿈 · Shift+Enter 줄바꿈 · Ctrl/Cmd+Enter 넣기 · Esc 취소 · 다른 키 null",
+  eq("textKey 여러 줄 - Enter 줄바꿈 · Shift+Enter 줄바꿈 · Ctrl/Cmd+Enter 넣기 · Esc 넣기(슬라이드 · 페이지와 같음) · 다른 키 null",
     [K({ key: "Enter" }, true), K({ key: "Enter", shiftKey: true }, true), K({ key: "Enter", ctrlKey: true }, true), K({ key: "Enter", metaKey: true }, true), K({ key: "Escape" }, true), K({ key: "a" }, true), K({ key: "Delete" }, true), K({ key: "ArrowLeft" }, true)],
-    ["newline", "newline", "commit", "commit", "cancel", null, null, null]);
+    ["newline", "newline", "commit", "commit", "commit", null, null, null]);
   eq("textKey 한 줄 - Enter 넣기 · Alt+Enter · Ctrl+Esc 는 받지 않음", [K({ key: "Enter" }, false), K({ key: "Enter", altKey: true }, false), K({ key: "Escape", ctrlKey: true }, false)], ["commit", null, null]);
   eq("textKey 한글 조합 중 - Enter · Esc · Ctrl+Enter 모두 null(조합만 끝낸다) · keyCode 229 도", [K({ key: "Enter", isComposing: true }, true), K({ key: "Escape", isComposing: true }, true), K({ key: "Enter", ctrlKey: true, isComposing: true }, true), K({ key: "Enter", keyCode: 229 }, false), O.textKey(null, true)], [null, null, null, null, null]);
   eq("textResult - 같으면 same(헛저장 없음) · 바뀌면 값 · 공백만 = 지움 · \\r 정리 · 없던 글에 빈 글 = same",

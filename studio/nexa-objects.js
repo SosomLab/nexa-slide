@@ -165,11 +165,11 @@
   /** 화살 머리(none | start | end | both · 없으면 end)를 두 끝이 바뀐 뒤의 값으로 */
   function headSwap(head) { return head === "start" ? "end" : head === "none" || head === "both" ? head : "start"; }
   /** 개체 글을 그 자리에서 고칠 때의 열쇠(서식 없는 글 - 시트 도형 글 · PG-129). multi = 여러 줄을 받는 글인가.
-   *  → "commit"(넣고 끝 - Ctrl/Cmd+Enter · 한 줄 글의 Enter) · "cancel"(버리고 끝 - Esc) · "newline"(줄바꿈 - 브라우저 기본에 맡긴다) · null(그 칸의 기본 동작).
+   *  → "commit"(넣고 끝 - Ctrl/Cmd+Enter · Esc · 한 줄 글의 Enter - Esc 가 넣기인 것은 슬라이드 글 편집(endEdit(true)) · 페이지 개체 글(치는 대로 모형에 들어감)과 한 기준) · "newline"(줄바꿈 - 브라우저 기본에 맡긴다) · null(그 칸의 기본 동작).
    *  한글 조합 중(isComposing · keyCode 229)에는 늘 null - Enter · Esc 가 조합만 끝내고 편집은 끝내지 않는다 */
   function textKey(e, multi) {
     if (!e || e.isComposing || e.keyCode === 229) return null;
-    if (e.key === "Escape") return e.ctrlKey || e.metaKey || e.altKey || e.shiftKey ? null : "cancel";
+    if (e.key === "Escape") return e.ctrlKey || e.metaKey || e.altKey || e.shiftKey ? null : "commit";
     if (e.key !== "Enter" || e.altKey) return null;
     if (e.ctrlKey || e.metaKey) return "commit";
     return multi ? "newline" : "commit";
