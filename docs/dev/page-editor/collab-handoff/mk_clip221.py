@@ -9,6 +9,7 @@
 #   F13  clip-paste 응답 empty + skipped 차트 + 그림 대체 → 페이지 · 시트 '차트는 그림으로 넣었습니다' 알림(붙일 때마다)
 #   F25  시트 3001칸 이상 복사 → 알림 한 번(같은 창 두 번째는 없음) · 그 형식을 원래 안 싣는 때(그림 끔 + 고유 형식 끔)는 없음 · 작은 범위는 없음
 #   PG-172 page.html · sheet.html ?lang=en - 골라 붙여넣기 창 · 알림이 영어 / 한국어(기본) 화면은 그대로 / 사용자 글(링크 주소 · 셀 글)이 든 알림은 번역으로 망가지지 않음
+#   0.25.223 PG-182 - PG-175e(글 편집 중 Ctrl+V 왕복 · 서식 유지)를 (info) 에서 판정으로(의도된 변화)
 #   0.25.222 D1 · D3(F18 실물 4aca146) - Word HTML 실물 꼴(VML 주석 안 file:// · 보이는 img = data:) · 옛 꼴(file://) 한 건은 clip-file 길 · pastePics 기준 · 웹 data: · 시트 탭 한 칸
 # 단계 이름에 '(info)' · '(재현)' 이 붙은 것 = 판정 없이 값을 덤프한다(dump)
 import json
@@ -262,7 +263,7 @@ return (ok&&back)||J({pd:c.pd,line:L,p:c.p,h:H.slice(0,500),t1,back});"""),
 const {pd,nw,ids0}=await pasteWait({p:c.p,h:c.h},1,8000); const e=nw[0]||{};
 const ok=pd&&nw.length===1&&e.type==='text'&&rich4(e.text)&&strip(e.text).replace(/\*\*|__|\*|\[\[#FF0000\||\]\]/gi,'')==='가 기울임 굵게 밑줄 빨강 끝';
 const back=await undoTo(ids0); return (ok&&back)||J({pd,nw:nw.map(e=>({type:e.type,text:e.text})),back});"""),
-    ("PG-175e (info) 왕복(편집 중 Ctrl+V 는 글만 쓰는 기존 동작 - 이번 범위 밖 · 개발 판단 · 새 TODO) - PG-175a 복사를 같은 슬라이드의 다른 글 상자 tx2('받을 곳') 글 편집 중 끝에 Ctrl+V → tx2 글에 서식(*기울임* · **굵게** · __밑줄__ · [[#FF0000|빨강]])이 살아 있음 · 실행 취소",
+    ("PG-175e 왕복(0.25.223 PG-182 - 글 편집 중 Ctrl+V 도 서식째) - PG-175a 복사를 같은 슬라이드의 다른 글 상자 tx2('받을 곳') 글 편집 중 끝에 Ctrl+V → tx2 글에 서식(*기울임* · **굵게** · __밑줄__ · [[#FF0000|빨강]])이 살아 있음 · 실행 취소",
      r"""await goS(1); const c=JSON.parse(sessionStorage.getItem('zc21_175')||'null'); if(!c) return 'PG-175a 복사 없음'; const t0=EL('tx2').text;
 const st=await edStart('tx2'); if(!st) return 'no edit'; await edSel(edLine().t.length,edLine().t.length); const ed=S.editing.ed, tg=ed.querySelector('[data-id]')||ed;
 const dt=new DataTransfer(); dt.setData('text/plain',c.p); dt.setData('text/html',c.h); const ev=CE('paste',dt,tg); let bi=null;
@@ -270,7 +271,7 @@ if(!ev.defaultPrevented){const b=new InputEvent('beforeinput',{inputType:'insert
 await w(600); const runs=J(S.editing.rich.blocks.map(b=>b.runs)); await edEnd(); const t1=(EL('tx2')||{}).text;
 const ok=strip(t1).startsWith('받을 곳')&&rich4(t1);
 let k=0; while(k<3&&(EL('tx2')||{}).text!==t0){await undo();k++;} const back=(EL('tx2')||{}).text===t0;
-return J({ok,pd:ev.defaultPrevented,bi,runs:runs.slice(0,600),t1,back});"""),
+return (ok&&back)||J({ok,pd:ev.defaultPrevented,bi,runs:runs.slice(0,600),t1,back});"""),
     ("(쪽 끝) 늦춰 저장이 끝날 때까지 기다림", r"""const ok=await until(()=>!S.dirty,15000); return ok?true:'dirty 가 풀리지 않음';"""),
 ]
 # 새로 연 창(PPT 상태 처음) - 다른 기기 판정
