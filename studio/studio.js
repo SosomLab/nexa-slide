@@ -777,7 +777,8 @@
           + `<button class="ib" data-f="cvalign" title="세로 정렬 - 누를 때마다 바뀜(지금 ${{ top: "위", middle: "가운데", bottom: "아래" }[va]})">${{ top: "⤒", middle: "↕", bottom: "⤓" }[va]}</button>`
           + fontPickHtml(`data-f="cfont"`, cellProp(el, "face") || cellProp(el, "font") || "body", "칸 글꼴 - 역할 또는 글꼴 이름(표 객체로 바뀐다)")
           + `<input class="num" type="number" min="6" max="72" step="1" data-f="csize" value="${cellProp(el, "size") || ""}" placeholder="${(el.type === "table" ? el.size : (el.style || {}).size) || 16}" title="셀 글자 크기(px) - 비우면 표 기본" style="width:52px">`
-          + `<button class="ib" data-f="cbd" title="셀 테두리 ▾">▢ ▾</button><button class="ib" data-f="cmerge" title="병합 / 풀기">⊞</button>`
+          + `<button class="ib" data-f="cbd" title="셀 테두리 ▾">▢ ▾</button><button class="ib" data-f="cmerge" title="병합 / 풀기">⊞</button><button class="ib" data-f="csplit" title="칸 나누기…">⊟</button>`
+          + `<button class="ib" data-f="csort" data-v="asc" title="이 열로 정렬 - 오름차순">▲</button><button class="ib" data-f="csort" data-v="desc" title="이 열로 정렬 - 내림차순">▼</button>`
           + `${vsep}` + [["row+", "＋행↓", "고른 셀 아래에 행"], ["row-", "－행", "고른 행 지우기"], ["col+", "＋열→", "고른 셀 오른쪽에 열"], ["col-", "－열", "고른 열 지우기"]].map(([k, l, tt]) => `<button class="ib" data-f="crowcol" data-v="${k}" title="${tt}">${l}</button>`).join("")
           + `<button class="ib" data-f="cclear" title="셀 선택 해제 (Esc)">✕</button>`;
       } else if (isTbl(el)) {
@@ -960,6 +961,8 @@
     if (f === "cvalign") { const o = ["top", "middle", "bottom"], v = o[(o.indexOf(cellProp(el, "valign") || "middle") + 1) % 3]; cellApply("valign", v === "middle" ? null : v); }
     if (f === "csize" && e.type === "change") { const v = parseFloat(t.value); cellApply("size", v > 0 ? v : null); }
     if (f === "cmerge") cellMerge();
+    if (f === "csplit") cellSplitAsk();
+    if (f === "csort") cellSort(t.dataset.v === "desc");
     if (f === "crowcol") cellRowCol(t.dataset.v);
     if (f === "cclear") clearCells();
     if (f === "cbd") cellBorderMenu(t, el);
@@ -1674,6 +1677,120 @@
     }
     return true;
   }
+  // ---- 칸 나누기 · 행 정렬(PG-134 ④) - 계산은 공용(NexaTable.splitCell · sortRows - 페이지 표와 같은 규칙), 여기는 슬라이드 표 두 모형에 적기만
+  const TBL_MAX_COLS = 20, TBL_MAX_ROWS = 60;  // 표 한도 - 열 = 표 붙이기(addTableEl) · 페이지 칸 나누기와 같은 20 · 행 = 칸 붙여넣기가 늘리는 한도 60
+  /** 덧씌우기 목록([[행, 열, …]] - cellFill · borders)의 행 · 열 번호를 옛 → 새 첫 줄(at)로. null · "*" · "" · 못 읽는 값 · 표 밖 번호는 그대로 */
+  function remapCellList(list, rowAt, colAt) {
+    const mv = (v, at) => { if (v == null || v === "*" || v === "") return v; const k = parseInt(v, 10); return isNaN(k) || k < 0 || k >= at.length ? v : at[k]; };
+    return (list || []).map((m) => { if (!Array.isArray(m)) return m; const o = [...m]; o[0] = mv(m[0], rowAt); o[1] = mv(m[1], colAt); return o; });
+  }
+  /** 줄 크기(비율) 배열을 나눈 뒤 줄로 - 가른 옛 줄의 크기를 조각 수만큼 고르게(공용 evenSizes · 0.0001 · 조각 합 = 옛 크기라 표 전체 크기는 그대로) */
+  function spreadSizes(sizes, from, at) {
+    let out = from.map((o) => +sizes[o] || 1);
+    at.forEach((i, o) => { const k = from.filter((x) => x === o).length; if (k > 1) out = NexaTable.evenSizes(out, i, i + k - 1, { total: +sizes[o] || 1, digits: 4 }); });
+    return out;
+  }
+  /** 칸 나누기 계획(공용) - 한도를 넘으면 알리고 null */
+  function splitPlan(el, r, c, n, m) {
+    const [nr, nc] = tblDims(el), plan = NexaTable.splitCell({ rows: nr, cols: nc, merges: tblMerges(el) }, r, c, n, m); if (!plan) return null;
+    if (plan.cols > TBL_MAX_COLS) { toast(`열이 너무 많아집니다(${TBL_MAX_COLS}열까지)`); return null; }
+    if (plan.rows > TBL_MAX_ROWS) { toast(`행이 너무 많아집니다(${TBL_MAX_ROWS}행까지)`); return null; }
+    return plan;
+  }
+  /** 칸 나누기를 표에 적는다(렌더 표 · 표 객체) → 바뀐 표 요소(머리 행을 아래로 가르는 렌더 표는 표 객체로 바뀐다 - 렌더 표는 첫 행만 머리라 새 행을 머리로 적을 수 없다).
+   *  글은 첫 조각(원래 칸)에 · 다른 조각은 원래 칸의 칸 서식(채움 · 글 서식 · 테두리)을 복제 · 가른 열 너비 · 행 높이는 조각 수만큼 고르게(표 크기 그대로) ·
+   *  열(행) 서식은 가른 줄의 것을 조각 줄에 복제 · 덧씌우기(cellFill · borders)의 번호는 옛 줄 → 새 첫 줄, 원래 칸을 콕 집은 항목은 조각마다 복제 · 병합 = 계획의 merges */
+  function tableSplit(el, plan) {
+    const [nr, nc] = tblDims(el), { box, parts, rowFrom, colFrom, rowAt, colAt } = plan, nr2 = plan.rows, nc2 = plan.cols;
+    if (el.type === "table" && el.header !== false && rowFrom[1] === 0 && nr2 > nr) el = ensureObj(el, "머리 행을 나누려고 표 객체로 바꿨습니다(서식·글은 그대로)");
+    const exact = (v, k) => v != null && v !== "*" && v !== "" && parseInt(v, 10) === k;
+    for (const k of ["cellFill", "borders"]) {
+      if (!el[k]) continue;
+      const src = el[k].filter((e) => Array.isArray(e) && exact(e[0], box.r) && exact(e[1], box.c)), out = remapCellList(el[k], rowAt, colAt);
+      for (const p of parts.slice(1)) for (const e of src) { const o = [...e]; o[0] = p.r; o[1] = p.c; out.push(o); }
+      el[k] = out;
+    }
+    if (el.type === "table") {
+      const rows = Array.from({ length: nr2 }, () => Array(nc2).fill(""));
+      (el.rows || []).forEach((row, i) => (row || []).forEach((v, j) => { if (i < nr && j < nc) rows[rowAt[i]][colAt[j]] = v; }));
+      el.rows = rows;
+      if (nc2 > nc) {
+        const cw = (el.colW || []).slice(0, nc); while (cw.length < nc) cw.push(1);
+        el.colW = spreadSizes(cw, colFrom, colAt);
+        for (const k of ["colFont", "align"]) if (Array.isArray(el[k]) && el[k].length) el[k] = colFrom.map((o) => (o < el[k].length ? el[k][o] : ""));
+      }
+      if (nr2 > nr) {
+        let rh = Array.isArray(el.rowH) ? el.rowH.map(Number) : [];
+        if (!rh.length || rh.some((v) => !(v > 0))) rh = Array(nr).fill(1); else { const avg = rh.reduce((a, b) => a + b, 0) / rh.length; rh = rh.slice(0, nr); while (rh.length < nr) rh.push(avg); }
+        el.rowH = spreadSizes(rh, rowFrom, rowAt);
+      }
+    } else {
+      const rows0 = objRows(el), st = el.style || {}, hd = (o) => { const x = rows0[o] || {}; return "header" in x ? !!x.header : o === 0 && st.header !== false; };
+      const split = (from, o) => from.filter((x) => x === o).length > 1, rhs = spreadSizes(rows0.map((x) => (x && x.h != null ? +x.h || 1 : 1)), rowFrom, rowAt);
+      const rows = rowFrom.map((o, i) => {
+        const s = rows0[o] || { cells: [] }, first = rowAt[o] === i, row = first ? { ...s } : clone(Object.fromEntries(Object.entries(s).filter(([k]) => k !== "cells" && k !== "h")));
+        if (!first && hd(o)) row.header = true;
+        if (split(rowFrom, o)) row.h = rhs[i];
+        row.cells = Array(nc2).fill("");
+        return row;
+      });
+      rows0.forEach((s, i) => (s.cells || []).forEach((v, j) => { if (j < nc) rows[rowAt[i]].cells[colAt[j]] = v && typeof v === "object" ? (({ span, ...rest }) => rest)(v) : v; }));
+      const src = rows[parts[0].r].cells[parts[0].c], fmt = src && typeof src === "object" ? Object.fromEntries(CELL_FMT.filter((k) => src[k] != null).map((k) => [k, clone(src[k])])) : {};
+      for (const p of parts.slice(1)) rows[p.r].cells[p.c] = Object.keys(fmt).length ? { v: "", ...clone(fmt) } : "";
+      el.rows = rows;
+      if (nc2 > nc) {
+        const cols0 = (el.cols || []).map((c) => (c && typeof c === "object" ? c : { w: c })); while (cols0.length < nc) cols0.push({ w: 1 });
+        const ws = spreadSizes(cols0.map((c) => (c.w == null ? 1 : +c.w || 1)), colFrom, colAt);
+        el.cols = colFrom.map((o, j) => ({ ...clone(cols0[o]), ...(split(colFrom, o) ? { w: ws[j] } : {}) }));
+      }
+    }
+    setTblMerges(el, plan.merges);
+    return el;
+  }
+  /** 행 정렬(렌더 표 · 표 객체) - 열 col 의 글로(공용 sortRows - 페이지와 같은 규칙: 머리글 행 위 · 빈 칸 끝 · 수는 수로 · 합친 칸이 있으면 하지 않음).
+   *  행의 칸(글 · 서식) · 행 높이 · 덧씌우기(cellFill · borders)의 행 번호가 같이 옮겨 간다(줄 전체 null · "*" 항목은 자리에 남는다) → true | false(못 함 - 까닭 알림) | "same"(차례 그대로) */
+  function tableSortRows(el, col, desc) {
+    const [nr] = tblDims(el), st = el.style || {}, obj = el.type === "table-obj", rows = obj ? objRows(el) : el.rows || [];
+    const head = rows.map((x, i) => (obj ? ("header" in x ? !!x.header : i === 0 && st.header !== false) : i === 0 && el.header !== false));
+    const keys = rows.map((x) => [Render.plain(obj ? cellVal((x.cells || [])[col]) : String((x || [])[col] == null ? "" : x[col]))]);
+    const res = NexaTable.sortRows(keys, 0, { desc, head, merges: tblMerges(el) });
+    if (!res.order) { toast("합친 칸이 있는 표는 정렬할 수 없습니다(먼저 칸을 나눕니다)"); return false; }
+    const order = res.order; if (order.every((o, i) => o === i)) return "same";
+    if (obj) {
+      const was0 = head[order[0]];
+      el.rows = order.map((o) => rows[o]);
+      if (!was0 && st.header !== false && el.rows[0] && !("header" in el.rows[0])) el.rows[0].header = false;  // 머리글이 없던 표 - 첫 행에 온 본문 행이 머리글로 보이지 않게
+    } else {
+      el.rows = order.map((o) => rows[o]);
+      if (Array.isArray(el.rowH) && el.rowH.length && el.rowH.every((v) => +v > 0)) {
+        const avg = el.rowH.reduce((a, b) => a + +b, 0) / el.rowH.length, rh = el.rowH.slice(0, nr); while (rh.length < nr) rh.push(avg);
+        el.rowH = NexaTable.reorderLines(rh, order);
+      }
+    }
+    for (const k of ["cellFill", "borders"]) if (el[k]) el[k] = NexaTable.remapLines(el[k], 0, order);
+    return true;
+  }
+  /** 칸 나누기 창(서식 줄 · 오른쪽 클릭) - 열 수 × 행 수를 묻는다(페이지와 같은 물음 · 기본값 · 1~10) · 칸 하나(합친 칸이면 그 칸)를 골랐을 때만 */
+  async function cellSplitAsk() {
+    const el = selEl(); if (!el || !isTbl(el) || el.locked || !S.cell || S.cell.id !== el.id) return;
+    const bx = NexaTable.cellBoxes(cellList(), tblMerges(el)); if (bx.length !== 1) { toast("칸 하나를 고른 뒤에 나눕니다"); return; }
+    const b = bx[0], ans = await NexaDialog.prompt("칸 나누기 - 열 수 × 행 수", b.cs > 1 || b.rs > 1 ? `${b.cs}×${b.rs}` : "2×1", { title: "칸 나누기", ok: "나누기" }); if (!ans) return;
+    if (selEl() !== el) { toast("그 사이 표가 바뀌어 그만두었습니다 - 다시 해 주세요", 4000); return; }
+    const mm = ans.match(/(\d+)\D+(\d+)/) || (/^\s*\d+\s*$/.test(ans) ? [0, ans.trim(), "1"] : null); if (!mm) { toast("열 수 × 행 수 꼴로 적어 주세요(예: 2×1)"); return; }
+    const n = Math.max(1, Math.min(10, +mm[1])), m = Math.max(1, Math.min(10, +mm[2]));
+    if (n === 1 && m === 1 && b.cs === 1 && b.rs === 1) return;
+    const plan = splitPlan(el, b.r, b.c, n, m); if (!plan) return;
+    snapshot(); const e2 = tableSplit(el, plan); afterChange();
+    setCells(e2, plan.parts.map((p) => [p.r, p.c]), [plan.parts[0].r, plan.parts[0].c]);
+    toast(`칸을 ${n}열 × ${m}행으로 나눴습니다 (Ctrl+Z 로 되돌리기)`);
+  }
+  /** 이 열로 정렬(서식 줄 · 오른쪽 클릭) - 커서가 있는 칸(주 칸)의 열 기준 · 실행 취소 한 단계 */
+  function cellSort(desc) {
+    const el = selEl(); if (!el || !isTbl(el) || el.locked || !S.cell || S.cell.id !== el.id || !S.cell.anchor) return;
+    snapshot(); const r = tableSortRows(el, S.cell.anchor[1], desc);
+    if (r !== true) { HIST.drop(); if (r === "same") toast("이미 그 차례입니다"); return; }
+    afterChange(); toast(desc ? "이 열로 내림차순 정렬했습니다 (Ctrl+Z 로 되돌리기)" : "이 열로 오름차순 정렬했습니다 (Ctrl+Z 로 되돌리기)");
+  }
   /** 고른 셀들의 바깥 사각형 {r0, c0, r1, c1}(끝 포함) */
   function cellsRange() { const cells = cellList(); if (!cells.length) return null; const rs = cells.map((x) => x[0]), cs = cells.map((x) => x[1]); return { r0: Math.min(...rs), c0: Math.min(...cs), r1: Math.max(...rs), c1: Math.max(...cs) }; }
   // ---- 고른 칸만 복사 · 잘라내기 · 붙여넣기(PowerPoint 와 같게 - 사용자 지시 2026-12-13). 공용 복사 배선(nexa-objects attach 의 part · pastePart)에 물린다
@@ -1804,6 +1921,7 @@
   /** 오른쪽 클릭 메뉴의 표 항목 - 셀 기준 행·열 삽입·삭제·병합·비우기·서식·선택 */
   function tableCtxItems(el) {
     const cells = cellList(), rs = [...new Set(cells.map((x) => x[0]))], cs = [...new Set(cells.map((x) => x[1]))], [nr, nc] = tblDims(el);
+    const ms = tblMerges(el), oneBox = NexaTable.cellBoxes(cells, ms).length === 1;  // 칸 나누기 = 칸 하나(합친 칸이면 그 칸) · 정렬 = 합친 칸이 없는 표만(페이지와 같다)
     const ins = (axis, at) => () => { snapshot(); tableInsert(el, axis, at); S.cell = null; afterChange(); };
     const selLine = (axis, k) => () => { const list = axis === "c" ? Array.from({ length: nr }, (_, i) => [i, k]) : Array.from({ length: nc }, (_, j) => [k, j]); S.cell = { id: el.id, set: new Set(list.map(([r, c]) => cellKey(r, c))), anchor: list[0], line: [axis, k] }; drawSel(); renderFtb(); renderProps(); };
     return [
@@ -1812,6 +1930,7 @@
       { label: "열 왼쪽에 삽입", act: ins("c", Math.min(...cs)) }, { label: "열 오른쪽에 삽입", act: ins("c", Math.max(...cs) + 1) },
       { label: rs.length > 1 ? `행 ${rs.length}개 삭제` : "행 삭제", disabled: nr <= 1, act: () => cellRowCol("row-") }, { label: cs.length > 1 ? `열 ${cs.length}개 삭제` : "열 삭제", disabled: nc <= 1, act: () => cellRowCol("col-") }, "-",
       { label: cells.length > 1 ? "셀 병합" : "병합 풀기", act: () => cellMerge() },
+      { label: "칸 나누기…", disabled: !oneBox || !!el.locked, act: () => cellSplitAsk() },
       { label: "셀 글 편집", key: "Enter", act: () => startCellEdit(el, S.cell.anchor) }, { label: "셀 비우기", key: "Delete", act: () => cellsClearText() }, "-",
       // 묶음(DR-P29 - 페이지 표 메뉴의 고르기 › · 모양 › 과 같은 이름) - 처음 화면은 넣기 · 지우기 · 합치기 · 글뿐
       { label: "고르기", sub: [
@@ -1822,6 +1941,9 @@
         { label: "↕ 행 높이를 글에 맞춤", act: () => { snapshot(); fitRows(el); afterChange(); } },
         ...(el.type === "table" ? [el.colMode === "manual" ? { label: "↔ 열 너비 자동(내용에 맞춤)", act: () => { snapshot(); delete el.colMode; afterChange(); refitTables(true); } } : { label: "↔ 열 너비 사용자 지정(지금 너비 유지)", act: () => { snapshot(); el.colMode = "manual"; afterChange(); } }] : []),
         { label: "열 너비 고르게", disabled: nc <= 1, act: () => evenLines(el, "c") }, { label: "행 높이 고르게", disabled: nr <= 1, act: () => evenLines(el, "r") }] },  // 고른 범위(두 줄 이상)만 · 아니면 표 전체 - 페이지와 같은 문구
+      { label: "정렬", i18n: { en: { label: "Sort" } }, sub: [  // 페이지 표 메뉴의 정렬 › 과 같은 이름 · 차례 - 커서가 있는 칸의 열 기준
+        { label: "이 열로 정렬 - 오름차순", disabled: ms.length > 0 || !!el.locked, act: () => cellSort(false) },
+        { label: "이 열로 정렬 - 내림차순", disabled: ms.length > 0 || !!el.locked, act: () => cellSort(true) }] },
     ];
   }
   function tableInsert(el, axis, at) {
