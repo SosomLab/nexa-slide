@@ -99,7 +99,7 @@ RERUN_INFO = dict(RERUN, name="  (info) 다시 돌려 passes · changed - 통째
                   js=P + r"""const p0=PF.passes; E.flow.rerun(); await settle(); return J({p0,passes:PF.passes,changed:PF.changed});""")
 pg21h = [
     AT(0, 0, False, "⑩ 2:1 넓은 단 머리에서 넘침 → 그 단에 통째(넘친 채 · 예전과 같음) · 옮겨 그린 행 0 · 표 너비 = 넓은 단"),
-    RERUN_INFO,
+    RERUN,  # PG-188 고친 뒤(74028d8) 판정으로 올림 - 전: info p0 4 · passes 4 · changed 1 → 후: p0 3 · passes 2 · changed 0
 ]
 pg12c = [
     AT(1, 0, False, "⑪ 1:2 좁은 단에서 첫 행(아주 긴 칸)도 안 들어가 넓은 단으로 → 통째 · 옮겨 그린 행 0 · 표 너비 = 넓은 단"),

@@ -654,7 +654,7 @@ def obj_steps():
         step("개체 ⑩ 다른 쪽으로 끌면(한 쪽 높이만큼 아래) 그 쪽의 문단에 다시 매임 · 쪽 안 높이(y) 그대로",
              J + "const o=ob(),a0=o.anchor,k0=sheetOf(be().getBoundingClientRect().top);const st=shs()[1].getBoundingClientRect().top-shs()[0].getBoundingClientRect().top;await drag(be(),0,st);await tick(300);"
                  "const p=ob(),k1=sheetOf(be().getBoundingClientRect().top),ae=el(p.anchor),ka=ae?sheetOf(ae.getBoundingClientRect().top):-9;"
-                 "return k1===k0+1&&p.anchor!==a0&&ka===k1&&p.rel==='page'&&Math.abs(p.y-o.y)<0.6 || JSON.stringify({k0,k1,ka,a0,p});"),
+                 "return k1===k0+1&&p.anchor!==a0&&ka===k1&&p.rel==='page'&&Math.abs(p.y-o.y)<0.6 || JSON.stringify({k0,k1,ka,a0,oy:o.y,dy:+(p.y-o.y).toFixed(3),st,o,p});"),
         step("개체 ⑪ 매인 문단을 Backspace 로 앞 문단에 합치면(문단이 없어짐) 남은 문단에 다시 매임",
              J + "await tick(300);const p=ob();const ids=S.deck.blocks.map(b=>b.id);return !ids.includes(window.__ba)&&ids.includes(p.anchor)&&p.anchor!==window.__ba || JSON.stringify({gone:window.__ba,anchor:p.anchor,still:ids.includes(window.__ba)});",
              pre=OBJ_J + OBJ_X + "window.__ba=ob().anchor;E.ed.focus();E.ed.select({id:window.__ba,off:0});", cdp=KEY("Backspace", "Backspace", 8), wait=150),
