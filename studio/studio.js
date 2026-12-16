@@ -1471,7 +1471,7 @@
       const ix = (v) => (v === "*" || v === "" ? null : parseInt(v, 10)), okIx = (v) => v == null || !isNaN(v);
       const rows = t.value.split(";").map((x) => x.split(",").map((v) => v.trim())).filter((m) => m.length >= 3 && m[2]);
       if (t.dataset.cellfill) { const a = rows.map((m) => [ix(m[0]), ix(m[1]), m[2]]).filter((m) => okIx(m[0]) && okIx(m[1])); if (a.length) el.cellFill = a; else delete el.cellFill; }
-      else { const a = rows.filter((m) => /^[TBLRtblr]+$/.test(m[2])).map((m) => { const o = [ix(m[0]), ix(m[1]), m[2].toUpperCase()]; if (m[3] || (m[4] && !isNaN(+m[4]))) o.push(m[3] || ""); if (m[4] && !isNaN(+m[4])) o.push(+m[4]); return o; }).filter((m) => okIx(m[0]) && okIx(m[1])); if (a.length) el.borders = a; else delete el.borders; }
+      else { const a = rows.filter((m) => /^[TBLRtblr]+$/.test(m[2])).map((m) => { const o = [ix(m[0]), ix(m[1]), m[2].toUpperCase()]; if (m[3] || (m[4] && !isNaN(+m[4]))) o.push(m[3] || ""); if (m[4] && !isNaN(+m[4])) o.push(+m[4]); if (m[5] === "dash" || m[5] === "dot") { if (o.length < 4) o.push(""); if (o.length < 5) o.push(1); o.push(m[5]); } return o; }).filter((m) => okIx(m[0]) && okIx(m[1])); if (a.length) el.borders = a; else delete el.borders; }
     }
     else if (t.dataset.bul) el.items = textToBullets(t.value);
     else if (t.dataset.tbl) { if (el.type === "table-obj") setObjRowsText(el, t.value); else el.rows = textToTable(t.value); }
