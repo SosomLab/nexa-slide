@@ -318,7 +318,7 @@
     // 키는 window 캡처에서 - 문서 캡처에 걸린 개체 키(nexa-objects 의 화살표 = 고른 개체 옮기기)보다 먼저 받고 막는다
     root.addEventListener("keydown", (e) => {
       if (e.target !== h || off() || e.altKey || e.ctrlKey || e.metaKey) return;
-      if (!h.getClientRects().length) { h.blur(); return; }  // 패널을 접어 손잡이가 숨었다 - 숨은 패널은 0 으로 재여 최소 폭으로 줄던 것(PG-190 ⑩b) · 키는 화면에 넘긴다
+      if (h.getClientRects && !h.getClientRects().length) { if (h.blur) h.blur(); return; }  // 패널을 접어 손잡이가 숨었다 - 숨은 패널은 0 으로 재여 최소 폭으로 줄던 것(PG-190 ⑩b) · 키는 화면에 넘긴다
       const cur = shown || Math.round(size()), w = paneMath.key(e.key, e.shiftKey, cur, limits(), dir, y);
       if (w == null) return;
       e.preventDefault(); e.stopPropagation();
