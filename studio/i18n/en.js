@@ -741,4 +741,18 @@
     [/^차트 (\d+)개는 그림으로 붙였습니다$/, "Pasted $1 chart(s) as pictures"],
     [/^차트 (\d+)개는 그림으로 붙였습니다 · 그림 (\d+)개는 가져오지 못했습니다$/, "Pasted $1 chart(s) as pictures · could not bring in $2 picture(s)", "whole"],  // whole = 조각(" · ") 번역보다 먼저 - 합친 문구 그대로(clip222 8c')
   );
+  // 미리보기를 이미지로 복사(NexaClip.shotItems - 슬라이드 썸네일 · PowerPoint 렌더 미리보기)
+  Object.assign(en.dict, {
+    "선명한 이미지로 복사(100%)": "Copy as sharp image (100%)", "썸네일 이미지로 복사(보이는 크기)": "Copy as thumbnail image (shown size)", "이미지를 만드는 중…": "Making the image…",
+    "이 주소에서는 클립보드에 그림을 쓸 수 없습니다(https 또는 localhost 에서만 됩니다)": "Images cannot be written to the clipboard at this address (https or localhost only)",
+    "클립보드에 쓰지 못했습니다 - 권한이 거절되었습니다(창에 초점이 있는지 · 주소 표시줄의 클립보드 권한을 확인하세요)": "Could not write to the clipboard - permission denied (check that the window has focus and the clipboard permission in the address bar)",
+    "그림이 없습니다": "No image", "그림 크기를 맞추지 못했습니다": "Could not resize the image", "저장하지 못해 그릴 수 없습니다": "Could not save, so the slide cannot be drawn",
+    "Chrome/Edge 가 없어 그림을 만들 수 없다": "Chrome/Edge is not installed on the server, so the image cannot be made", "그림을 만드는 중이다 - 잠시 뒤 다시": "Another image is being made - try again shortly",
+    "그림을 만드는 데 너무 오래 걸렸다": "Making the image took too long", "page 는 0 부터의 쪽 번호": "page must be a page number from 0", "box 가 필요하다(쪽 크기 px)": "box (page size in px) is required",
+  });
+  en.patterns.push(
+    [/^이미지를 복사했습니다\((\d+) × (\d+)\)$/, "Copied the image ($1 × $2)"], [/^PowerPoint 렌더 (\d+)$/, "PowerPoint render $1"],
+    [/^이미지를 만들지 못했습니다 - (.+)$/, (m, a) => `Could not make the image - ${t(a)}`], [/^클립보드에 쓰지 못했습니다 - (.+)$/, (m, a) => `Could not write to the clipboard - ${t(a)}`],
+    [/^렌더 그림을 읽지 못했습니다 - HTTP (\d+)$/, "Could not read the rendered image - HTTP $1"],
+  );
 })();
