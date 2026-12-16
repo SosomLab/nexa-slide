@@ -70,6 +70,14 @@ t("lead false = 구분선 없이", C.shotItems(o, false).length === 2 && C.shotI
   er = null;
   try { await C.shotFetch({ base: "/w/x", body: { deck: "d1", page: 1, box: { x: 0, y: 0, w: 794, h: 1123 }, scale: 1 }, w: 794, h: 1123, flush: () => true }); } catch (e) { er = e; }
   t("서버 까닭을 그대로 · 주소 = <base>/api/clip-png · 쪽 번호 실어 보냄", er && er.message === "Chrome/Edge 가 없어 그림을 만들 수 없다" && sent.u === "/w/x/api/clip-png" && sent.body.page === 1, [er && er.message, sent]);
+  // 서버가 찍기 실패 표식을 읽어 422 + 까닭(shotmark.py · PG-189) - 흰 그림이 아니라 '만들지 못했습니다 - <까닭>' 알림 · 클립보드에 그림이 들어가지 않음
+  global.fetch = () => Promise.resolve({ ok: false, status: 422, headers: { get: () => "application/json" }, json: () => Promise.resolve({ ok: false, error: "5쪽이 없습니다(전체 3쪽)" }) });
+  deny = false; say.length = 0; wrote.length = 0;
+  const pgShot = () => C.shotFetch({ base: "", body: { deck: "d1", page: 4, box: { x: 0, y: 0, w: 794, h: 1123 }, scale: 1 }, w: 794, h: 1123, flush: () => true });
+  r = await C.shotCopy({ ...o, make: pgShot }, "full");
+  let put = "none"; try { put = await wrote[0][0].x["image/png"]; } catch (e) { put = "rejected"; }
+  t("422 까닭 = '이미지를 만들지 못했습니다 - 5쪽이 없습니다(전체 3쪽)' · ok false · 클립보드 쓰기는 거절(그림 없음)",
+    r.ok === false && say[1] === "이미지를 만들지 못했습니다 - 5쪽이 없습니다(전체 3쪽)" && put === "rejected", [r, say, put]);
   console.log(fail ? "FAIL" : "ALL PASS");
   process.exit(fail);
 })();
