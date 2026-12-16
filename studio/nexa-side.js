@@ -312,9 +312,13 @@
     h.addEventListener("pointerdown", down); h.addEventListener("mousedown", down);
     h.addEventListener("dblclick", () => { if (!off()) api.reset(); });
     h.addEventListener("focus", aria);
+    // Tab 으로 초점을 받은 손잡이는 다른 곳을 누르면 놓는다 - 슬라이드 개체 누름은 preventDefault 라 초점이 안 옮아 ← 가 패널로 오던 것(PG-190 ⑥b)
+    const let_go = (e) => { if (doc.activeElement === h && e.target !== h) h.blur(); };
+    root.addEventListener("pointerdown", let_go, true); root.addEventListener("mousedown", let_go, true);
     // 키는 window 캡처에서 - 문서 캡처에 걸린 개체 키(nexa-objects 의 화살표 = 고른 개체 옮기기)보다 먼저 받고 막는다
     root.addEventListener("keydown", (e) => {
       if (e.target !== h || off() || e.altKey || e.ctrlKey || e.metaKey) return;
+      if (!h.getClientRects().length) { h.blur(); return; }  // 패널을 접어 손잡이가 숨었다 - 숨은 패널은 0 으로 재여 최소 폭으로 줄던 것(PG-190 ⑩b) · 키는 화면에 넘긴다
       const cur = shown || Math.round(size()), w = paneMath.key(e.key, e.shiftKey, cur, limits(), dir, y);
       if (w == null) return;
       e.preventDefault(); e.stopPropagation();

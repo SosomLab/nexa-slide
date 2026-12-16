@@ -65,6 +65,10 @@ SL = [
     dict(name="⑩ 접으면 손잡이 숨음(norail · noright) · 펴면 다시", cdp=CLR,
          js=SL0 + "document.body.classList.add('norail','noright'); await w(200); const a=[R.getBoundingClientRect().width,G.getBoundingClientRect().width]; document.body.classList.remove('norail','noright'); await w(300); const b=[R.getBoundingClientRect().width,G.getBoundingClientRect().width];\n"
             "return a[0]===0&&a[1]===0&&b[0]>0&&b[1]>0||J({a,b});"),
+    dict(name="⑩b 오른쪽 손잡이에 초점인 채 패널을 접으면 초점을 쥐고 있지 않음 · 실제 ← 가 (숨은) 패널 폭을 바꾸지 않음",
+         pre="(()=>{const g=document.querySelector('#rightSplit'); window.__rw=document.querySelector('#right').getBoundingClientRect().width; g.focus(); document.body.classList.add('noright'); return 1;})()",
+         cdp=[{"method": "Input.dispatchKeyEvent", "params": {"type": "rawKeyDown", "key": "ArrowLeft", "code": "ArrowLeft", "windowsVirtualKeyCode": 37}}, {"method": "Input.dispatchKeyEvent", "params": {"type": "keyUp", "key": "ArrowLeft", "code": "ArrowLeft", "windowsVirtualKeyCode": 37}, "wait": 300}],
+         js=SL0 + "const act=document.activeElement, held=act===G; document.body.classList.remove('noright'); await w(300); const r=W('#right'), k=LS('nexa-rightW'); if(Math.abs(r-window.__rw)>1) await dbl(G); G.blur(); return !held&&Math.abs(r-window.__rw)<=1||J({held,act:act&&(act.id||act.tagName),r,r0:window.__rw,k});"),
     dict(name="⑪ 아래 패널(#bottomSplit · 가로 띠) - ↑ = +8 높이 · 두 번 누름 = 처음 높이 · 열쇠",
          js=SL0 + "const B=q('#bottomSplit'); if(!B||!B.getBoundingClientRect().height) return J({bottom:false}); const h0=Hh('#bottom'); await key(B,'ArrowUp'); const h1=Hh('#bottom'); const k=LS('nexa-bottomH'); await dbl(B); const h2=Hh('#bottom');\n"
             "return Math.abs(h1-h0-8)<=1&&+k===Math.round(h1)&&Math.abs(h2-h0)<=1&&LS('nexa-bottomH')===null||J({h0,h1,h2,k,a:aria(B)});"),
