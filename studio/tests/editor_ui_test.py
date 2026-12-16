@@ -199,6 +199,12 @@ def fixture():
     decks["zcrsmall"] = page_doc.new_page("zcrsmall", "안 넘치는 표")
     decks["zcrsmall"]["page"]["columns"] = {"count": 2, "gap": 10, "widths": [1, 2]}
     decks["zcrsmall"]["blocks"] = [P_("k0", "왼 단"), ctb("ta", 4, False), {"id": "k1", "type": "break", "kind": "column"}, ctb("tw", 4, False), P_("k2", "오른 단")]
+    # 돌린 그림의 글 비켜 가기(PG-129 · 3994c3b - rotwrap_test): 문단마다 옆으로 흐름(square) 그림 하나 - 0° · 45°(100×10 = 외접 상자가 원래보다 좁음) · 90°(30×20 → 20×30) · 오른쪽 30°
+    decks["zrotwrap"] = page_doc.new_page("zrotwrap", "돌린 그림 비켜 가기")
+    _rw = "돌린 그림 옆으로 글이 흐르는지 보는 긴 본문입니다. " * 9
+    decks["zrotwrap"]["blocks"] = [P_(f"r{k}", f"{k}번 " + _rw) for k in range(5)]
+    decks["zrotwrap"]["objects"] = [{"id": f"g{k}", "type": "image", "src": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "anchor": f"r{k}", "rel": "para", "wrap": "square", "x": 0, "y": 2, **o}
+                                    for k, o in enumerate([{"w": 30, "h": 20}, {"w": 100, "h": 10, "rot": 45}, {"w": 30, "h": 20, "rot": 90}, {"w": 40, "h": 10, "rot": 30, "side": "right"}, {"w": 30, "h": 20, "rot": 180}])]
     decks["zzcmpage"] = page_doc.new_page("zzcmpage", "공용 동작 페이지")
     decks["zzcmpage"]["blocks"] = [{"id": "b01", "type": "p", "runs": [{"t": "첫 문단"}]}, {"id": "b02", "type": "p", "runs": [{"t": "둘째 문단"}]}, {"id": "b03", "type": "p", "runs": [{"t": "셋째 문단"}]}]
     # guardedit_test - 글 고치는 사이 병합 저장(4aefc50 endEdit) · 페이지 조합 중 다시 읽기 미룸(5fa4533)
