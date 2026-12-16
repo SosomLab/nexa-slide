@@ -1,5 +1,15 @@
 # 변경 이력
 
+## 0.25.238 - 2026-12-17 · 슬라이드 표 테두리 종류 · 굵기 · 색
+
+- **슬라이드 표 칸 선을 페이지 표처럼 고른다**(PG-134 ④ 첫 조각 · 06da03a · bd0f832 · 5ad6b38 · 9746de8 · c76820a) - 셀 모드 ▢▾ 위에 '선 모양'(굵기 0.5 ~ 6px · 색 · 실선/긴 점선/점선)과 '선 적용'(바깥 · 안쪽 · 모두 · 위 · 아래 · 왼쪽 · 오른쪽 · 지우기 - 페이지 표와 같은 이름 · 순서). 예전 항목(모든 변 · 위 … · 테두리 지우기)은 아래에 그대로.
+  - 걸 변 계산은 공용 `NexaTable.cellBoxes` · `borderSides`(페이지 표 setCellBordersX 도 이 함수로 - 옛 식과 무작위 3천 사례 같음). 합친 칸은 왼쪽 위 칸에 걸고 바깥 변은 합친 칸 상자 끝을 따른다. 실행 취소 한 단계.
+  - 렌더 표 = `borders` 여섯째 자리 · 격자를 켠 표 객체도 `borders`(격자가 칸 bd 를 덮어서) · 격자를 끈 표 객체 = 칸 `bd` 변 값 셋째 자리.
+- **덱 표기**: 칸 선 종류 `"dash"`(긴 점선) · `"dot"`(점선) - 없거나 `solid` · 모르는 값 = 실선(옛 덱 그대로). 렌더 규칙 두 곳(render.js `lineDash` · `cssDash` / common.py `line_dash`) · PPTX `a:prstDash` dash · sysDot(점선 없는 덱은 XML 글자 그대로 - regress same 33).
+- **클립보드**: 슬라이드 ↔ 페이지 · 시트 칸 복사에서 선 종류가 남는다(nexa-clip slideDash · bdOfSlide · bdBorders · portableOf) - 전에는 점선이 실선으로 바뀌었다(clipgaps10 판정이 뒤집힘 · 의도). 페이지/시트 → PowerPoint 붙여넣기에서도 점선이 점선으로.
+- 시험: 새 시나리오 tblborder_test(①~⑩ - 바깥 · 실행 취소 · 안쪽 · 합친 칸 · 격자 켠/끈 표 객체 · 지우기 · PPTX prstDash · 슬라이드 ↔ 페이지 칸 복사 · 색 창 뒤 메뉴 다시 열림 · 영어) · 단위 nexatable · slidecells · nexaclip · clipgaps10 · check_parity 같음 · engine_regress same 33(기준 origin/main ddd5b36) · 표 시나리오 tbl · tbledit · tblmerge · slidecells_ui · clipcells_pg · clipx · common · pageui 전부(1487초) · quick 20261217-000023 46/46 · full 20261217-000911.
+- 남은 것: 실물 PowerPoint 에서 점선이 화면과 비슷하게 보이는지(결정 대기 · Office 허락) · 합친 칸 오른쪽 · 아래 변을 화면은 왼쪽 위 칸 bd 로, PPTX 는 덮인 칸마다 자기 bd 로 쓰는 차이(TODO) · 격자를 켠 표 객체에서 예전 '모든 변' 항목이 효과 없음(전부터 · TODO).
+
 ## 0.25.237 - 2026-12-16 · 패널 크기 조절 공용 컴포넌트 · 쪽 그림 아래 띠
 
 - **세 편집기의 패널 크기 조절 띠를 공용 컴포넌트 하나로**(PG-190 · 사용자 요청 · c4afd0d) - 슬라이드 왼쪽 미리보기 · 오른쪽 · 아래 패널, 페이지 쪽 레일 · 옆 패널, 시트 옆 패널이 `NexaSide.resizer` 하나로 돈다.
