@@ -2985,7 +2985,9 @@
 
     const W = $("#gridWrap");
     W.addEventListener("scroll", onGridScroll, { passive: true });
-    { let rt = 0; window.addEventListener("resize", () => { if (!S.deck || !sheet().freeze) return; clearTimeout(rt); rt = setTimeout(() => { const was = !!S.fzOff; if (!!effFz(sheet()).off !== was) { renderGrid(); renderSel(); } }, 150); }); }  // 창 크기가 바뀌면 틀 고정을 풀지 다시 본다
+    // 창 크기 · 옆 패널 폭이 바뀌면(격자 보이는 너비가 바뀜) 틀 고정을 풀지 다시 본다 - 옆 패널 폭은 아래 NexaSide.resizer 의 onResize(놓을 때)가 부른다
+    let fzT = 0; const fzRecheck = () => { if (!S.deck || !sheet().freeze) return; clearTimeout(fzT); fzT = setTimeout(() => { const was = !!S.fzOff; if (!!effFz(sheet()).off !== was) { renderGrid(); renderSel(); } }, 150); };
+    window.addEventListener("resize", fzRecheck);
     bindDrawRotate();  // 도형 회전 손잡이 · 두 번 눌러 글 칸으로
     attachDrawings();  // 그림 조작 - onGridDown 보다 먼저 건다(같은 누르기에서 고르기가 먼저)
     W.addEventListener("mousedown", onGridDown);
@@ -3134,7 +3136,9 @@
     });
     // Enter = 보내기, Shift+Enter = 줄바꿈(편집기 요청 칸과 같다 - 한글 조합 중 Enter 는 조합 확정만)
     $("#reqWhole").addEventListener("change", renderReqTarget);
-    NexaSide.resizer({ handle: $("#sideSplit"), panel: $("#side"), cssVar: "--sideW", key: "nexa-sheetSideW" });  // 슬라이드·페이지와 같은 폭 조절(공용)
+    // 옆 패널 폭 = 공용 크기 띠(슬라이드 · 페이지와 같은 컴포넌트 - 끌기 · 두 번 누름 · 키 · 기억 · 가운데 최소). 시트에는 왼쪽 미리보기가 없다.
+    // 격자 · 도구줄 넘침(⋯ - ResizeObserver) · 틀 고정 그림 층은 CSS 배치를 따라온다 - 놓을 때 틀 고정을 풀지만 다시 본다
+    NexaSide.resizer({ handle: $("#sideSplit"), panel: $("#side"), cssVar: "--sideW", key: "nexa-sheetSideW", onResize: (w, a) => { if (!a.live) fzRecheck(); } });
     $("#vbaClose").addEventListener("click", async () => { const cur = VB.draft && VB.draft[VB.sel]; if (cur && cur.code !== $("#vbaCode").value) cur.code = $("#vbaCode").value; if (VB.draft && JSON.stringify(VB.draft) !== JSON.stringify(VB.mods) && !(await sure("적용하지 않은 코드 변경이 있습니다. 버리고 닫을까요?", { title: "VBA", ok: "버리고 닫기", danger: true }))) return; $("#vbaDlg").classList.remove("show"); focusGrid(); });
     $("#vbaApply").addEventListener("click", vbaApply);
     $("#vbaRevert").addEventListener("click", () => { VB.draft = VB.mods.map((m) => ({ ...m })); $("#vbaCode").dataset.i = ""; vbaRender(); });

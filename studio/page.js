@@ -1703,9 +1703,10 @@
     });
     let raf = 0;
     $("#scroll").addEventListener("scroll", () => { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; railMark(); }); }, { passive: true });
-    // 폭 조절 - 슬라이드 레일과 같은 범위(120 ~ min(480, 화면의 35%)) · 두 번 누르면 처음 폭(226px)
+    // 폭 조절 = 공용 크기 띠(슬라이드 레일과 같은 컴포넌트 · 같은 범위 120 ~ min(480, 화면의 35%) · 가운데 최소 360 · 두 번 누르면 처음 폭 226px · ← → 키)
+    // 바뀌면 쪽 레일 축척(railGeo - 레일 폭에서 셈)을 다시 그리고 종이 자리를 맞춘다. 끄는 동안은 맞춤 확대 · 레일만, 놓을 때 쪽 표시(pageLines)까지 - 본문 너비(mm)는 그대로라 쪽 나눔은 바뀌지 않는다
     if (window.NexaSide && NexaSide.resizer) NexaSide.resizer({ handle: $("#railSplit"), panel: $("#rail"), cssVar: "--railW", key: "nexaPageRailW", dir: 1, min: 120, max: 480, ratio: 0.35,
-      onResize: () => { if (S.zoom === "fit") applyZoom("fit"); else pageLines(); railSig = ""; railSoon(60); } });
+      onResize: (w, a) => { if (S.zoom === "fit") applyZoom("fit"); else if (!a.live) pageLines(); railSig = ""; railSoon(60); } });
     window.addEventListener("resize", () => railSoon(120));
   }
   /** 쪽 레일의 '이미지로 복사' 두 항목(공용 NexaClip.shotItems - 슬라이드 썸네일과 같은 기준) - 선명한 = 쪽 크기 96dpi · 썸네일 = 레일에 보이는 쪽 그림 크기(카드 틀 아님 - railGeo 배율).
@@ -3143,7 +3144,8 @@
   }
   async function init() {
     { let on = "1"; try { on = localStorage.getItem("nexaPageSide") || "1"; } catch (e) { /* 기본값 */ } document.body.classList.toggle("noside", on !== "1"); }  // 처음 값 = 보임(슬라이드·시트와 같다 - engine-request #31) · 접으면 "0" 으로 기억
-    if (window.NexaSide && NexaSide.resizer) NexaSide.resizer({ handle: $("#sideSplit"), panel: $("#side"), cssVar: "--sideW", key: "nexaPageSideW", onResize: () => { if (S.zoom === "fit") applyZoom("fit"); else pageLines(); } });
+    // 오른쪽 패널 폭 = 공용 크기 띠(쪽 레일 · 슬라이드 · 시트와 같은 컴포넌트) - 끄는 동안은 맞춤 확대만, 놓을 때 쪽 표시까지
+    if (window.NexaSide && NexaSide.resizer) NexaSide.resizer({ handle: $("#sideSplit"), panel: $("#side"), cssVar: "--sideW", key: "nexaPageSideW", onResize: (w, a) => { if (S.zoom === "fit") applyZoom("fit"); else if (!a.live) pageLines(); } });
     P.injectCss();
     await loadTokens(); fillFontSel(($("#selFont") || {}).value || "");  // 토큰 · 글꼴 목록을 읽은 뒤 고르기 목록을 다시 채운다
     if (!(await loadDeck())) return;
