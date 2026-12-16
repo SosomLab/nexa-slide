@@ -15,6 +15,7 @@
 //                            opts.keepSum = false 면 모든 칸 = 반올림한 평균(합이 조금 달라질 수 있다 - 페이지 열 비율 %)
 //   4단계 = 줄 옮기기 · 경계 끌기: lineOrder · reorderLines · remapLines · boundarySizes(아래 각 함수 주석)
 //   5단계 = 테두리 적용(PG-134 ④): cellBoxes(고른 칸 → 병합 인식 상자) · borderSides(상자 + 바깥/안쪽/모두/변 → 칸마다 걸 변)
+//   6단계 = 칸 나누기 · 행 정렬(PG-134 ④): gridBoxes(표 전체 칸 상자) · splitCell(N×M 나누기 계획) · sortRows(행 차례) - 페이지 규칙을 옮김
 //   (시험: tests/nexa_table_check.js)
 (function (root) {
   "use strict";
@@ -206,6 +207,59 @@
     });
   }
 
-  root.NexaTable = { tsvField, toTsv, parseTsv, layout, toHtml, shiftMerges, moveLineMerges, mergesIn, expandRange, rangeGrid, pasteCells, cutRefs, evenSizes, lineOrder, reorderLines, remapLines, boundarySizes, cellBoxes, borderSides };
+  // 6단계 = 칸 나누기 · 행 정렬(PG-134 ④ - 페이지 표 tSplitCell · tableSort 의 규칙을 옮겨 왔다 · 세 편집기가 같은 계산)
+  /** 표 전체의 칸 상자 [{r, c, rs, cs}] - 병합(ms)에 든 자리는 그 병합 하나, 나머지는 1×1(왼쪽 위 자리의 읽는 순서 - 행 → 열) */
+  function gridBoxes(nr, nc, ms) {
+    const own = Array.from({ length: nr }, () => Array(nc).fill(null)), out = [];
+    for (const m of ms || []) for (let i = m.r; i < Math.min(nr, m.r + m.rs); i++) for (let j = m.c; j < Math.min(nc, m.c + m.cs); j++) if (i >= 0 && j >= 0 && !own[i][j]) own[i][j] = m;
+    for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) { const m = own[i][j]; if (!m) out.push({ r: i, c: j, rs: 1, cs: 1 }); else if (m.r === i && m.c === j) out.push({ r: m.r, c: m.c, rs: m.rs, cs: m.cs }); }
+    return out;
+  }
+  /** 칸 나누기(워드의 셀 분할 - 페이지 tSplitCell 의 규칙) - 표 grid {rows, cols, merges [{r, c, rs, cs}]} 의 (r, c) 자리 칸을 n열 × m행으로.
+   *  칸이 걸친 열(행)이 n(m)보다 적으면 칸의 마지막 열(행)을 하나씩 둘로 가른다(그 열을 지나는 다른 칸은 한 칸 넓어져 합친 칸이 된다 · 새 열은 가른 열 바로 뒤).
+   *  그 뒤 칸이 걸친 열 수를 n 조각으로 나눈다(앞 조각부터 하나씩 더 - 합친 4열을 3조각 = 2 · 1 · 1). 행도 같다. 글은 첫 조각(왼쪽 위)에 두는 것이 화면 쪽 규칙.
+   *  → { rows, cols(새 크기), box(옛 칸 상자), colSplits · rowSplits(가른 옛→새 번호를 차례로 - 각 k 뒤에 한 줄이 생긴다),
+   *      colFrom · rowFrom(새 줄 → 옛 줄 · 가른 조각은 같은 옛 줄), colAt · rowAt(옛 줄 → 새 첫 줄), cw · rh(조각 열 수 · 행 수 배열),
+   *      parts [{r, c, rs, cs}](조각 - 읽는 순서 · 첫 조각 = 원래 칸), merges(나눈 뒤 표 전체의 병합) } | null(자리 · n · m 이 틀림) */
+  function splitCell(grid, r, c, n, m) {
+    let nr = grid.rows, nc = grid.cols;
+    if (!(n >= 1 && m >= 1 && Number.isInteger(n) && Number.isInteger(m)) || !(r >= 0 && c >= 0 && r < nr && c < nc)) return null;
+    const boxes = gridBoxes(nr, nc, grid.merges), b = boxes.find((q) => r >= q.r && r < q.r + q.rs && c >= q.c && c < q.c + q.cs); if (!b) return null;
+    const box = { ...b }, colSplits = [], rowSplits = [], colFrom = Array.from({ length: nc }, (_, i) => i), rowFrom = Array.from({ length: nr }, (_, i) => i);
+    while (b.cs < n) {  // 칸의 마지막 열을 둘로 가른다
+      const k = b.c + b.cs - 1;
+      for (const q of boxes) { if (q.c <= k && k < q.c + q.cs) q.cs++; else if (q.c > k) q.c++; }
+      colSplits.push(k); colFrom.splice(k + 1, 0, colFrom[k]); nc++;
+    }
+    while (b.rs < m) {  // 칸의 마지막 행을 둘로 가른다
+      const k = b.r + b.rs - 1;
+      for (const q of boxes) { if (q.r <= k && k < q.r + q.rs) q.rs++; else if (q.r > k) q.r++; }
+      rowSplits.push(k); rowFrom.splice(k + 1, 0, rowFrom[k]); nr++;
+    }
+    const part = (tot, k) => Array.from({ length: k }, (_, i) => Math.floor(tot / k) + (i < tot % k ? 1 : 0)), cw = part(b.cs, n), rh = part(b.rs, m), parts = [];
+    for (let i = 0, rr = b.r; i < m; rr += rh[i], i++) for (let j = 0, cc = b.c; j < n; cc += cw[j], j++) parts.push({ r: rr, c: cc, rs: rh[i], cs: cw[j] });
+    const all = boxes.filter((q) => q !== b).concat(parts).sort((x, y) => x.r - y.r || x.c - y.c);
+    const firstAt = (from, len) => Array.from({ length: len }, (_, o) => from.indexOf(o));
+    return { rows: nr, cols: nc, box, colSplits, rowSplits, colFrom, rowFrom, colAt: firstAt(colFrom, grid.cols), rowAt: firstAt(rowFrom, grid.rows), cw, rh, parts, merges: all.filter((q) => q.rs > 1 || q.cs > 1) };
+  }
+  /** 글이 수로 읽히는가(페이지 tableSort 와 같은 규칙 - 천 단위 쉼표 · 끝의 % 를 받는다) → 수 | null */
+  const sortNum = (v) => (/^-?[\d,]*\.?\d+%?$/.test(v) ? parseFloat(v.replace(/[,%]/g, "")) : null);
+  /** 행 정렬(페이지 tableSort 의 규칙) - rows = 글 격자(rows[i][col] = 그 행의 열쇠 글 · 앞뒤 빈칸은 뺀다), opt = { desc, head(행마다 머리글이면 참인 배열), merges }.
+   *  머리글 행은 원래 차례대로 맨 위에 모으고, 나머지를 열쇠로 안정 정렬한다: 둘 다 수면 수로, 아니면 글자 순(ko · 숫자 섞임은 자연스러운 순서) · 빈 칸은 오름 · 내림 모두 맨 아래.
+   *  → { order(새 자리 → 옛 행) | null, reason("merge" = 합친 칸이 있는 표는 정렬하지 않는다 - 페이지와 같다) } */
+  function sortRows(rows, col, opt) {
+    const o = opt || {}, list = rows || [];
+    if ((o.merges || []).some((m) => m.rs > 1 || m.cs > 1)) return { order: null, reason: "merge" };
+    const key = (i) => { const v = (list[i] || [])[col]; return (v == null ? "" : String(v)).trim(); }, isHead = (i) => !!(o.head && o.head[i]);
+    const idx = list.map((_, i) => i), head = idx.filter(isHead), body = idx.filter((i) => !isHead(i));
+    body.sort((a, b) => {
+      const p1 = key(a), p2 = key(b); if (!p1 || !p2) return p1 ? -1 : p2 ? 1 : 0;
+      const n1 = sortNum(p1), n2 = sortNum(p2), c = n1 !== null && n2 !== null ? n1 - n2 : p1.localeCompare(p2, "ko", { numeric: true });
+      return o.desc ? -c : c;
+    });
+    return { order: [...head, ...body], reason: "" };
+  }
+
+  root.NexaTable = { tsvField, toTsv, parseTsv, layout, toHtml, shiftMerges, moveLineMerges, mergesIn, expandRange, rangeGrid, pasteCells, cutRefs, evenSizes, lineOrder, reorderLines, remapLines, boundarySizes, cellBoxes, borderSides, gridBoxes, splitCell, sortNum, sortRows };
   if (typeof module !== "undefined" && module.exports) module.exports = root.NexaTable;
 })(typeof window !== "undefined" ? window : globalThis);
