@@ -3833,8 +3833,9 @@
     left.addEventListener("dragend", () => { dragFrom = -1; $$(".thumb").forEach((x) => x.classList.remove("drop-before", "drop-after")); });
     // 스플리터 셋 - 왼쪽 레일 폭 · 아래 패널 높이 · 오른쪽 패널 폭. 끌면 바로 반영, 두 번 누르면 처음 크기, 값은 브라우저에 기억.
     // 크기가 바뀌면 슬라이드를 새 영역에 맞춰(확대를 "맞춤"으로) 다시 그리고 썸네일도 새 폭에 맞춘다.
-    const relayout = () => { if (S.zoom) S.zoom = null; fitThumbs(); fitStage(); };
-    // 띠는 공용(nexa-side.js 의 resizer - 시트·페이지의 옆 패널과 같은 함수). 여기는 범위와 "바뀐 뒤 다시 맞추기"만
+    // 창 크기 변화로 기억한 폭을 다시 맞춘 때(by "fit")는 확대를 그대로 둔다(창 크기 변화의 fitStage 와 같게)
+    const relayout = (w, a) => { if (S.zoom && !(a && a.by === "fit")) S.zoom = null; fitThumbs(); fitStage(); };
+    // 띠는 공용 컴포넌트(nexa-side.js 의 NexaSide.resizer - 페이지 쪽 레일 · 옆 패널 · 시트 옆 패널과 같은 것: 끌기 · 두 번 누름 · ← → 키 · 기억 · 가운데 최소 360). 여기는 범위와 "바뀐 뒤 다시 맞추기"만
     NexaSide.resizer({ handle: $("#railSplit"), panel: left, cssVar: "--railW", key: "nexa-railW", dir: 1, min: 120, max: 480, ratio: 0.35, onResize: relayout });
     NexaSide.resizer({ handle: $("#rightSplit"), panel: $("#right"), cssVar: "--rightW", key: "nexa-rightW", onResize: relayout });  // 옆 패널의 기준 범위(240 ~ min(720, 화면 절반))
     NexaSide.resizer({ handle: $("#bottomSplit"), cssVar: "--bottomH", key: "nexa-bottomH", axis: "y", min: 72, max: () => Math.max(132, innerHeight * 0.55), onResize: relayout,

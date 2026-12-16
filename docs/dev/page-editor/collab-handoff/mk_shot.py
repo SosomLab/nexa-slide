@@ -32,8 +32,9 @@ const tp=await (await fetch('/api/deck/zcrlong')).json(); delete tp.version;
 const pg={...tp,id:'zshot',title:'쪽 그림 복사'}; pg.page={...tp.page,header:{blocks:[{id:'hh1',type:'p',runs:[{t:'머리말 글 HDR'}]}]},footer:{blocks:[{id:'ff1',type:'p',runs:[{t:'꼬리말 글 FTR'}]}]},number:{show:true,pos:'footer-right'}};
 pg.objects=[{id:'OB1',type:'shape',shape:'rect',anchor:'L12',rel:'page',x:150,y:200,w:30,h:20,fill:'#E02020',line:null}];
 const pl={...pg,id:'zshotl',title:'쪽 그림 가로'}; pl.page={...pg.page,orient:'landscape'}; pl.objects=[];
-const a=await put('zshotsl',sl), b=await put('zshot',pg), c=await put('zshotl',pl);
-return (a===200&&b===200&&c===200)||JSON.stringify({a,b,c});"""
+const ps={...tp,id:'zshots',title:'짧은 쪽',blocks:tp.blocks.slice(0,3)}; ps.page={...tp.page}; delete ps.page.header; delete ps.page.footer; ps.objects=[];
+const a=await put('zshotsl',sl), b=await put('zshot',pg), c=await put('zshotl',pl), e=await put('zshots',ps);
+return (a===200&&b===200&&c===200&&e===200)||JSON.stringify({a,b,c,e});"""
 
 TH = "const th=(i)=>q('#left .thumb[data-i=\"'+i+'\"]');\nawait until(()=>th(1)&&q('#left .thumb[data-i=\"1\"] .vp'),15000);\n"
 SL = [
@@ -134,6 +135,24 @@ ENS = [
 ]
 
 
+# 쪽 그림 맨 아래 띠(개발 세션 보고 12-16 - 운영 doc 0쪽 맨 아래 약 10px 에 가는 가로선 · 글자 조각) - 서버가 찍은 그대로의 PNG(자르기 전)에서
+# 쪽 높이 안 맨 아래 12줄이 모두 흰지 · 아니면 줄마다 [y, 흰 아닌 수, x0, x1] 와 같은 크기 iframe 의 그 자리 맨 위 요소(elementFromPoint)를 덤프
+BOT = PG + r"""const K=__K__, hh=Math.round(S.box.h*96/25.4), ww=Math.round(S.box.w*96/25.4);
+const r=await fetch('/api/clip-png',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({deck:S.id,page:K,box:{x:0,y:0,w:ww,h:hh},scale:1})});
+if(!r.ok) return J({status:r.status});
+const bm=await createImageBitmap(await r.blob()); const cv=document.createElement('canvas'); cv.width=bm.width; cv.height=bm.height; const g=cv.getContext('2d'); g.drawImage(bm,0,0);
+const rows=[]; for(let y=Math.max(0,hh-30);y<bm.height;y++){ const d=g.getImageData(0,y,bm.width,1).data; let n=0,x0=-1,x1=-1; for(let x=0;x<bm.width;x++){ const i=x*4; if(d[i]<245||d[i+1]<245||d[i+2]<245){ n++; if(x0<0)x0=x; x1=x; } } if(n) rows.push([y,n,x0,x1]); }
+const ifr=document.createElement('iframe'); ifr.style.cssText='position:fixed;left:0;top:0;width:'+(ww+1)+'px;height:'+(hh+1)+'px;border:0;opacity:0.01;z-index:-1';
+ifr.src='/studio/page.html?deck='+S.id+'&print=1&shot='+K; document.body.appendChild(ifr);
+await until(()=>{try{return ifr.contentDocument&&ifr.contentDocument.body&&ifr.contentDocument.body.dataset.ready;}catch(e){return false;}},30000); await w(300);
+const d=ifr.contentDocument, hits={}; for(let y=hh-12;y<=hh;y+=2) for(let x=1;x<ww;x+=20){ const el=d.elementFromPoint(x,y); if(!el) continue; const k=el.tagName+(el.id?'#'+el.id:'')+'.'+String(el.className||'').trim().split(/\s+/).slice(0,2).join('.'); hits[k]=(hits[k]||0)+1; }
+const pp=d.querySelector('.pg-printpage.pg-shoton'), pr=pp&&pp.getBoundingClientRect(), hp=d.querySelector('#printPages'), hr=hp&&hp.getBoundingClientRect(); ifr.remove();
+const bad=rows.filter(x=>x[0]>=hh-12&&x[0]<hh);
+return bad.length===0||J({img:[bm.width,bm.height],hh,bad,rows:rows.slice(0,40),hits,pp:pr&&[pr.top,pr.bottom,pr.height],hp:hr&&[hr.top,hr.bottom]});"""
+PGS.append(("⑩b 쪽 그림 맨 아래 12줄이 흼(둘째 쪽 - 머리말 · 꼬리말 · 쪽 번호가 있는 긴 문서) - 서버가 찍은 그대로의 PNG", BOT.replace("__K__", "1")))
+SHORT = [("⑩c 짧은 문서(본문 3블록 · 머리말 · 꼬리말 없음) 첫 쪽 그림 맨 아래 12줄이 흼", BOT.replace("__K__", "0"))]
+
+
 def steps(lst):
     return [dict({"name": n, "js": HK + js}, **({"dump": True} if "(info)" in n else {})) for n, js in lst]
 
@@ -142,6 +161,7 @@ doc = {"base": "http://127.0.0.1:5667", "timeout": 600, "pages": [
     {"url": "/studio/#tbltest/1", "wait": 2500, "steps": [{"name": "덱 만들기 - zshotsl(슬라이드 2장) · zshot(zcrlong + 머리말 · 꼬리말 · 쪽 번호 · 쪽 기준 개체) · zshotl(가로)", "js": SETUP}]},
     {"url": "/studio/#zshotsl/1", "wait": 3000, "steps": steps(SL)},
     {"url": "/studio/page.html?deck=zshot", "wait": 3000, "steps": steps(PGS)},
+    {"url": "/studio/page.html?deck=zshots", "wait": 3000, "steps": steps(SHORT)},
     {"url": "/studio/page.html?deck=zshotl", "wait": 3000, "steps": steps(PL)},
     {"url": "/studio/page.html?deck=zshot", "wait": 3000, "steps": steps(EN)},
     {"url": "/studio/#zshotsl/1", "wait": 3000, "steps": steps(ENS)},
