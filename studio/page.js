@@ -2055,13 +2055,23 @@
     pages.forEach((pg, x) => pg.classList.toggle("pg-shoton", x === k));
     document.body.classList.add("pg-shot");
     if (Number.isInteger(k) && k >= 0 && k < pages.length) { document.body.dataset.ready = "1"; return; }
-    shotBlank(`${k + 1}쪽이 없습니다(전체 ${pages.length}쪽)`); document.body.dataset.ready = "range";
+    shotBlank(`${k + 1}쪽이 없습니다(전체 ${pages.length}쪽)`, "range", pages.length); document.body.dataset.ready = "range";
   }
-  /** 쪽 그림을 찍지 못할 때(사본 실패 · 쪽 번호가 범위 밖) - 편집 화면이 찍히지 않게 화면 전체를 흰 판으로 덮고 가운데에 까닭 한 줄만 */
-  function shotBlank(why) {
+  /** 쪽 그림을 찍지 못할 때(사본 실패 · 쪽 번호가 범위 밖) - 편집 화면이 찍히지 않게 화면 전체를 흰 판으로 덮고 가운데에 까닭 한 줄만.
+   *  왼쪽 위에는 서버가 읽는 표식(shotMark)을 남긴다 - 서버가 흰 그림 대신 422 + 까닭으로 답한다(표식을 못 읽는 옛 서버에는 흰 판이 안전판) */
+  function shotBlank(why, kind, total) {
     const d = document.createElement("div"); d.id = "shotMsg";
     d.style.cssText = "position:fixed;inset:0;z-index:2147483647;background:#fff;display:flex;align-items:center;justify-content:center;font:14px sans-serif;color:#888";
     d.textContent = why; document.body.appendChild(d);
+    shotMark(kind || "err", total || 0);
+  }
+  /** 찍기 실패 표식 - 화면 왼쪽 위 CSS 1px 칸 셋(표식 · 종류 · 전체 쪽 수). 읽는 쪽 = studio/shotmark.py(색 약속이 거기 있다 · slide.html 에 같은 것) */
+  function shotMark(kind, total) {
+    const t = Math.max(0, Math.min(4095, total | 0)), px = [[78, 88, 83], [kind === "range" ? 40 : 120, 165, 90], [(t >> 6) * 4 + 2, (t & 63) * 4 + 2, 128]];
+    const m = document.createElement("div"); m.id = "shotMark";
+    m.style.cssText = "position:fixed;left:0;top:0;width:3px;height:1px;z-index:2147483647;display:flex;pointer-events:none;zoom:1";
+    for (const c of px) { const s = document.createElement("span"); s.style.cssText = `display:block;flex:none;width:1px;height:1px;background:rgb(${c.join(",")})`; m.appendChild(s); }
+    document.body.appendChild(m);
   }
   function leavePrint() {
     if (!S.printing) return; S.printing = false;

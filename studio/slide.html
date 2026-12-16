@@ -22,12 +22,31 @@
   window.RENDER_BASE = BASE + "/";
   const q = new URLSearchParams(location.search);
   const id = q.get("deck") || "ch00", n = parseInt(q.get("n") || "0", 10);
-  const [tok, deck] = await Promise.all([fetch("tokens.json").then(r => r.json()), fetch(BASE + "/api/deck/" + id).then(r => r.json())]);
-  Render.setTokens(tok); Render.setLazy(false);  // 그림을 바로 다 읽는다(인쇄·캡처·발표자 보기)
-  try { Render.setLangs(await (await fetch("code_langs.json")).json()); } catch (e) { /* 없으면 SQL 만 */ }
-  document.getElementById("rs-css").textContent = Render.css();
-  const list = n ? [[deck.slides[n - 1], n]] : deck.slides.map((s, i) => [s, i + 1]);
-  document.getElementById("root").innerHTML = list.map(([s, p]) => Render.renderSlide(s, p)).join('<div class="gap"></div>');
+  /** 그릴 수 없을 때(장 번호가 범위 밖 · 그리기 실패) - 흰 판 + 왼쪽 위 표식(CSS 1px 칸 셋). 서버 /api/clip-png 가 읽고 흰 그림 대신 422 + 까닭으로 답한다
+   *  (읽는 쪽 = studio/shotmark.py · page.js shotMark 와 같은 색 약속) */
+  const fail = (kind, total, why) => {
+    document.getElementById("root").textContent = "";
+    const d = document.createElement("div");
+    d.style.cssText = "position:fixed;inset:0;z-index:2147483647;background:#fff;display:flex;align-items:center;justify-content:center;font:14px sans-serif;color:#888";
+    d.textContent = why; document.body.appendChild(d);
+    const t = Math.max(0, Math.min(4095, total | 0)), px = [[78, 88, 83], [kind === "range" ? 40 : 120, 165, 90], [(t >> 6) * 4 + 2, (t & 63) * 4 + 2, 128]];
+    const m = document.createElement("div"); m.id = "shotMark";
+    m.style.cssText = "position:fixed;left:0;top:0;width:3px;height:1px;z-index:2147483647;display:flex;pointer-events:none";
+    for (const c of px) { const s = document.createElement("span"); s.style.cssText = `display:block;flex:none;width:1px;height:1px;background:rgb(${c.join(",")})`; m.appendChild(s); }
+    document.body.appendChild(m);
+    document.body.dataset.ready = kind;
+  };
+  let deck;
+  try {
+    let tok; [tok, deck] = await Promise.all([fetch("tokens.json").then(r => r.json()), fetch(BASE + "/api/deck/" + id).then(r => r.json())]);
+    Render.setTokens(tok); Render.setLazy(false);  // 그림을 바로 다 읽는다(인쇄·캡처·발표자 보기)
+    try { Render.setLangs(await (await fetch("code_langs.json")).json()); } catch (e) { /* 없으면 SQL 만 */ }
+    const all = (deck && deck.slides) || [];
+    if (n && !(n >= 1 && n <= all.length)) return fail("range", all.length, `${n}장이 없습니다(전체 ${all.length}장)`);
+    document.getElementById("rs-css").textContent = Render.css();
+    const list = n ? [[all[n - 1], n]] : all.map((s, i) => [s, i + 1]);
+    document.getElementById("root").innerHTML = list.map(([s, p]) => Render.renderSlide(s, p)).join('<div class="gap"></div>');
+  } catch (e) { return fail("err", 0, "슬라이드를 그리지 못했습니다 - " + String((e && e.message) || e)); }
   const only = (q.get("only") || "").split(",").filter(Boolean);
   if (only.length && n) {  // 개체 복사용 그림 - 그 요소들만 보이게(묶음의 자식은 묶음과 함께) · 슬라이드 바탕도 그리지 않는다
     const want = new Set(only), crop = (q.get("crop") || "0,0").split(",").map((v) => parseFloat(v) || 0);
