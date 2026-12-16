@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import (cur_fonts, font_face, font_role, use_fonts, BULLET_HEAVY, table_merges, table_merges, table_merges, CODE_GUTTER_W, CODE_PAD_Y, OUT, REPO, HL_ROLE, bullet_rows, num_hang, code_lines, code_style, color, color_alpha, fill_spec, load_deck,  # noqa: E402
+from common import (cur_fonts, line_dash, font_face, font_role, use_fonts, BULLET_HEAVY, table_merges, table_merges, table_merges, CODE_GUTTER_W, CODE_PAD_Y, OUT, REPO, HL_ROLE, bullet_rows, num_hang, code_lines, code_style, color, color_alpha, fill_spec, load_deck,  # noqa: E402
                     pad_of, plan_runs, radius, runs, safe_id, table_grid, tokens)
 
 from lxml import etree  # noqa: E402  (python-pptx 의존성)
@@ -592,7 +592,8 @@ def style_line(ln, el):
         te.set("type", "triangle"), te.set("w", "lg"), te.set("len", "lg")
 
 
-def _cell_border(tcPr, side, col=None, w_px=1):
+def _cell_border(tcPr, side, col=None, w_px=1, dash=None):
+    """칸 선 하나(a:lnT/B/L/R). dash = "dash"(긴 점선 → prstDash dash) · "dot"(점선 → sysDot) · 그 밖은 실선(solid - 옛 덱과 같은 XML)"""
     ln = etree.SubElement(tcPr, qn(f"a:ln{side}"))
     if col:
         ln.set("w", str(int(w_px * PX)))
@@ -600,7 +601,7 @@ def _cell_border(tcPr, side, col=None, w_px=1):
         sf = etree.SubElement(ln, qn("a:solidFill"))
         hexv, a = stroke_rgb(col)
         alpha_el(rgb_el(sf, hexv), a)
-        etree.SubElement(ln, qn("a:prstDash")).set("val", "solid")
+        etree.SubElement(ln, qn("a:prstDash")).set("val", {"dash": "dash", "dot": "sysDot"}.get(line_dash(dash), "solid"))
     else:
         ln.set("w", "0")
         etree.SubElement(ln, qn("a:noFill"))
@@ -652,7 +653,7 @@ def do_table(slide, el, page):
             bd = c.get("bd") or {}  # 셀별 테두리(common.table_cell_styles) - 없으면 본문 행 아래 선만(render.js elTable 과 같다)
             for side, dflt in (("L", None), ("R", None), ("T", None), ("B", None if is_head else [g["rule"], 1])):
                 v = bd.get(side) or dflt
-                _cell_border(tcPr, side, v[0] if v else None, float(v[1]) if v else 1)
+                _cell_border(tcPr, side, v[0] if v else None, float(v[1]) if v else 1, v[2] if v and len(v) > 2 else None)
             if c["fill"]:
                 sf = etree.SubElement(tcPr, qn("a:solidFill"))
                 rgb_el(sf, color(c["fill"]))

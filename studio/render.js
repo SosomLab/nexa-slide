@@ -339,7 +339,11 @@
   }
   /** 셀 좌표 - null·'*'·'' = 그 줄 전체, 그 밖은 정수. 못 읽으면 false (common._tidx 와 같다) */
   const tidx = (v) => (v == null || v === "*" || v === "" ? null : isNaN(parseInt(v, 10)) ? false : parseInt(v, 10));
-  /** 셀별 채움·테두리(0.22.12) - common.table_cell_styles 와 같은 규칙. cellFill [[행,열,색]] · gridLines(격자) · borders [[행,열,변,색?,두께?]] → cells[r][c].fill / .bd = {T|B|L|R: [색, 두께]} */
+  /** 칸 선 종류(PG-134 ④) - "dash"(긴 점선) · "dot"(점선)만 살리고 그 밖(없음 · "solid" · 모르는 값)은 "" = 실선 (common._line_dash 와 같다) */
+  const lineDash = (v) => (v === "dash" || v === "dot" ? v : "");
+  /** 칸 선 하나 [색, 두께, 종류?] → CSS border 값의 종류 낱말(solid · dashed · dotted) */
+  const cssDash = (v) => ({ dash: "dashed", dot: "dotted" })[lineDash(v && v[2])] || "solid";
+  /** 셀별 채움·테두리(0.22.12) - common.table_cell_styles 와 같은 규칙. cellFill [[행,열,색]] · gridLines(격자) · borders [[행,열,변,색?,두께?,종류?]] → cells[r][c].fill / .bd = {T|B|L|R: [색, 두께, 종류?]} (종류 dash·dot 일 때만 셋째 자리 - 없으면 실선 · 옛 덱은 두 자리 그대로) */
   function tableCellStyles(el, cells, nc) {
     const nr = cells.length;
     for (const f of el.cellFill || []) {
@@ -353,9 +357,9 @@
     if (el.gridLines) for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) { const d = { B: [rule, 1], R: [rule, 1] }; if (i === 0) d.T = [rule, 1]; if (j === 0) d.L = [rule, 1]; bds.set(`${i},${j}`, d); }
     for (const b of el.borders || []) {
       if (!Array.isArray(b) || b.length < 3) continue;
-      const r = tidx(b[0]), c = tidx(b[1]), sides = String(b[2] || "").toUpperCase(), col = b.length > 3 && b[3] ? b[3] : rule, w = b.length > 4 && b[4] != null && b[4] !== "" && !isNaN(+b[4]) ? +b[4] : 1;
+      const r = tidx(b[0]), c = tidx(b[1]), sides = String(b[2] || "").toUpperCase(), col = b.length > 3 && b[3] ? b[3] : rule, w = b.length > 4 && b[4] != null && b[4] !== "" && !isNaN(+b[4]) ? +b[4] : 1, ds = lineDash(b[5]);
       if (r === false || c === false || !sides) continue;
-      for (let i = 0; i < nr; i++) { if (r != null && i !== r) continue; for (let j = 0; j < nc; j++) { if (c != null && j !== c) continue; const k = `${i},${j}`; const d = bds.get(k) || {}; for (const sd of sides) if ("TBLR".includes(sd)) d[sd] = [col, w]; bds.set(k, d); } }
+      for (let i = 0; i < nr; i++) { if (r != null && i !== r) continue; for (let j = 0; j < nc; j++) { if (c != null && j !== c) continue; const k = `${i},${j}`; const d = bds.get(k) || {}; for (const sd of sides) if ("TBLR".includes(sd)) d[sd] = ds ? [col, w, ds] : [col, w]; bds.set(k, d); } }
     }
     for (const [k, d] of bds) { if (Object.keys(d).length) { const [i, j] = k.split(",").map(Number); cells[i][j].bd = { ...(cells[i][j].bd || {}), ...d }; } }
   }
@@ -1005,7 +1009,7 @@
         if (mg.skip.has(`${i},${j}`)) { x += g.colW[j]; return; }  // 병합에 덮인 셀
         const w = sp ? g.colW.slice(j, j + sp[1]).reduce((a, b) => a + b, 0) : g.colW[j], h = sp ? g.rowH.slice(i, i + sp[0]).reduce((a, b) => a + b, 0) : g.rowH[i];
         const bd = c.bd || {}, SIDE = { T: "top", B: "bottom", L: "left", R: "right" };
-        const side = (k, dflt) => { const v = bd[k] || dflt; return v ? `border-${SIDE[k]}:${v[1]}px solid ${strokeCss(v[0])};` : ""; };
+        const side = (k, dflt) => { const v = bd[k] || dflt; return v ? `border-${SIDE[k]}:${v[1]}px ${cssDash(v)} ${strokeCss(v[0])};` : ""; };
         const bb = side("T") + side("B", isHead ? null : [g.rule, 1]) + side("L") + side("R");  // 기본 = 본문 행 아래 선(rule), 셀별 bd 가 덮어씀(export_pptx.do_table 과 같다)
         html += `<div class="rs-cell" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;${c.fill ? `background:${color(c.fill)};` : ""}${bb}justify-content:${HJUST[c.align] || "flex-start"};align-items:${VJ[c.valign] || "center"};padding:${pad[0]}px ${pad[1]}px ${pad[2]}px ${pad[3]}px;font-family:${fontOf(c.face, c.font)};font-size:${cs}px;line-height:${cs * 1.4}px;text-align:${c.align}${c.italic ? ";font-style:italic" : ""}">` +
           `<div class="rs-ct" style="position:relative;top:${shift(shiftRole(c.face, c.font), cs, 1.4)}px">${spanRuns(c.text, page, color(c.color), c.bold) || "&#8203;"}</div></div>`;

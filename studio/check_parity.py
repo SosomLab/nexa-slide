@@ -45,6 +45,11 @@ TABLE_SAMPLES = [
     {"type": "table", "x": 0, "y": 0, "w": 600, "h": 180, "rows": [["a", "b", "c"], ["1", "2", "3"], ["4", "5", "6"]], "cellFill": [[1, None, "s1"], [2, 2, "#FF0000"], ["x", 0, "s2"], [0, 9, "s3"]],
      "borders": [[2, "*", "T", "primary", 2], [None, 1, "lr"], [1, 1, "B"], [None, None, "Q"]]},
     {"type": "table", "x": 0, "y": 0, "w": 600, "h": 120, "rows": [["a", "b"], ["1", "2"]], "gridLines": True, "borders": [[1, 0, "B", "s1", 3]], "header": False},
+    # 칸 선 종류(PG-134 ④) - borders 여섯째 자리 dash · dot(굵기 · 색 섞어) · "solid" · 모르는 값 · null = 실선(두 자리 그대로) · 뒤 항목이 앞 종류를 덮음
+    {"type": "table", "x": 0, "y": 0, "w": 600, "h": 180, "rows": [["a", "b", "c"], ["1", "2", "3"], ["4", "5", "6"]], "gridLines": True,
+     "borders": [[0, None, "B", "primary", 2, "dash"], [1, 1, "TBLR", "#FF0000", 1.5, "dot"], [2, 0, "R", "s1", 3, "solid"], [2, 1, "L", "", 1, "wavy"], [2, 2, "T", None, None, None], [1, 1, "L", "s2", 1]]},
+    {"type": "table-obj", "x": 0, "y": 0, "w": 300, "h": 100, "rows": [[{"v": "a", "bd": {"T": ["primary", 2, "dash"], "B": ["s1", 1]}}, "b"], ["1", {"v": "2", "bd": {"L": ["#00FF00", 3, "dot"]}}]],
+     "borders": [[0, 1, "B", "s2", 2, "dot"]]},
     # 표 객체(table-obj, 0.22.17) - 셀 > 행 > 열 > style 우선순위 · span 병합 · 배열 행 · 머리 행 지정 · 덧씌우기 겸용
     {"type": "table-obj", "x": 0, "y": 0, "w": 600, "h": 200, "cols": [{"w": 2, "font": "mono", "align": "right"}, {"w": 1}, 1],
      "style": {"headFill": "s1", "size": 14, "font": "heading", "color": "on-surface-variant", "gridLines": True},

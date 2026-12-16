@@ -181,11 +181,13 @@
     [["t", "top"], ["r", "right"], ["b", "bottom"], ["l", "left"]].forEach(([k, s]) => { const v = bdSide(b[k]); if (!v) return; o[s] = v.w > 0 ? { w: bdPt(v.w), c: String(v.c).slice(0, 7).toUpperCase(), ...(v.dash ? { dash: v.dash } : {}) } : "none"; });
     return Object.keys(o).length ? o : null;
   }
-  /** 슬라이드 칸 bd({ T|B|L|R: [색, 굵기 px] } - Render.tableGrid · common.table_cell_styles) → 공용 모형 bd | null. col = 색 → #RRGGBB | null */
+  /** 슬라이드 칸 선 종류(PG-134 ④ - [색, 굵기, 종류] 의 셋째 자리 · render.js lineDash 와 같다) - dash · dot 만(두 줄 double 은 슬라이드에 없어 실선) */
+  const slideDash = (v) => (v === "dash" || v === "dot" ? v : "");
+  /** 슬라이드 칸 bd({ T|B|L|R: [색, 굵기 px, 종류?] } - Render.tableGrid · common.table_cell_styles) → 공용 모형 bd | null. col = 색 → #RRGGBB | null */
   function bdOfSlide(bd, col) {
     if (!bd || typeof bd !== "object") return null;
     const o = {};
-    for (const K of ["T", "R", "B", "L"]) { const v = bd[K]; if (!Array.isArray(v)) continue; const c = col(v[0]), px = +v[1]; if (!c) continue; o[K.toLowerCase()] = isFinite(px) && px <= 0 ? { w: 0 } : { c, w: Math.min(20, isFinite(px) && px > 0 ? px : 1) }; }
+    for (const K of ["T", "R", "B", "L"]) { const v = bd[K]; if (!Array.isArray(v)) continue; const c = col(v[0]), px = +v[1]; if (!c) continue; o[K.toLowerCase()] = isFinite(px) && px <= 0 ? { w: 0 } : { c, w: Math.min(20, isFinite(px) && px > 0 ? px : 1), ...(slideDash(v[2]) ? { dash: v[2] } : {}) }; }
     return Object.keys(o).length ? o : null;
   }
   /** opt.bare - 모형에 선 색(rule)이 없으면 선을 적지 않는다(받는 시트가 원본에 없던 선을 얻지 않게). 없으면 늘 선(#999999 - 다른 프로그램에 붙일 때).
@@ -1035,13 +1037,13 @@
     return notice("big:" + what, what === "xls" ? NOTE.bigXls : what === "native" ? NOTE.bigNative : NOTE.bigPic);
   }
   const pxOfPt = (pt, d) => (pt ? Math.round(+pt * PT_PX * 10) / 10 : d);  // 공용 모형 글자 크기 · 선 두께(pt) → 슬라이드 px (PT_PX = 1pt 의 px)
-  /** 칸 선(cells[][].bd = { t, r, b, l: 변 } - bdSide) → 슬라이드 표 객체 borders [[행, 열, 변, 색, 굵기 px]] - 격자선 위에 덮인다(common.table_cell_styles · render.js 같은 규칙).
+  /** 칸 선(cells[][].bd = { t, r, b, l: 변 } - bdSide) → 슬라이드 표 객체 borders [[행, 열, 변, 색, 굵기 px, 종류?]](종류 = dash · dot 일 때만 · double 은 실선) - 격자선 위에 덮인다(common.table_cell_styles · render.js 같은 규칙).
    *  선 없음({ w: 0 })과 모르는 변은 싣지 않는다(격자선 그대로 - 슬라이드 borders 에 '선 지움'이 없다 · 0 굵기는 PPTX 에서 가는 선이 될 수 있다). nr · nc = 옮길 행 · 열 수 */
   function bdBorders(cells, nr, nc) {
     const out = [];
     for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) {
       const b = cells && cells[i] && cells[i][j] && cells[i][j].bd; if (!b || typeof b !== "object") continue;
-      for (const k of BD_SIDES) { const s = bdSide(b[k]); if (s && s.w > 0) out.push([i, j, k.toUpperCase(), s.c, Math.max(0.5, Math.min(20, s.w))]); }
+      for (const k of BD_SIDES) { const s = bdSide(b[k]); if (s && s.w > 0) out.push([i, j, k.toUpperCase(), s.c, Math.max(0.5, Math.min(20, s.w)), ...(slideDash(s.dash) ? [s.dash] : [])]); }
     }
     return out;
   }
@@ -1131,14 +1133,14 @@
         // 병합(칸의 span [행 수, 열 수]) - 받는 화면(페이지 표 · 시트 병합)이 되살린다(F1)
         const spans = []; (el.rows || []).forEach((r, i) => (Array.isArray(r) ? r : r.cells || []).forEach((c, j) => { const s = c && typeof c === "object" && Array.isArray(c.span) ? c.span : null; if (s && ((+s[0] || 1) > 1 || (+s[1] || 1) > 1)) spans.push({ r: i, c: j, rs: Math.max(1, +s[0] || 1), cs: Math.max(1, +s[1] || 1) }); }));
         const rule = col(el.style && el.style.rule);
-        // 칸 선(F16) - 칸 bd({ T: [색, px] }) 위에 표 borders [[행, 열, 변, 색?, 굵기?]](행 · 열 null · "*" = 줄 전체 - render.js tableCellStyles 와 같은 덮기) → 칸 bd(px). 모두 같으면 bdFold 가 rule 하나로
+        // 칸 선(F16) - 칸 bd({ T: [색, px, 종류?] }) 위에 표 borders [[행, 열, 변, 색?, 굵기?, 종류?]](행 · 열 null · "*" = 줄 전체 - render.js tableCellStyles 와 같은 덮기) → 칸 bd(px). 모두 같으면 bdFold 가 rule 하나로
         const tix = (v) => (v == null || v === "" || v === "*" ? null : Number.isInteger(+v) && +v >= 0 ? +v : false);
         cells.forEach((r, i) => r.forEach((cl, j) => { const src = (el.rows[i] && (Array.isArray(el.rows[i]) ? el.rows[i] : el.rows[i].cells || [])[j]) || null; const b = src && typeof src === "object" ? bdOfSlide(src.bd, col) : null; if (b) cl.bd = b; }));
         for (const bb of el.borders || []) {
           if (!Array.isArray(bb) || bb.length < 3) continue;
-          const r = tix(bb[0]), c = tix(bb[1]), sd = String(bb[2] || "").toUpperCase(), cc = col(bb.length > 3 && bb[3] ? bb[3] : rule), w = bb.length > 4 && bb[4] != null && bb[4] !== "" && !isNaN(+bb[4]) ? +bb[4] : 1;
+          const r = tix(bb[0]), c = tix(bb[1]), sd = String(bb[2] || "").toUpperCase(), cc = col(bb.length > 3 && bb[3] ? bb[3] : rule), w = bb.length > 4 && bb[4] != null && bb[4] !== "" && !isNaN(+bb[4]) ? +bb[4] : 1, ds = slideDash(bb[5]);
           if (r === false || c === false || !sd || !cc) continue;
-          cells.forEach((row, i) => { if (r != null && i !== r) return; row.forEach((cl, j) => { if (c != null && j !== c) return; const b = { ...(cl.bd || {}) }; for (const K of sd) if ("TBLR".includes(K)) b[K.toLowerCase()] = w <= 0 ? { w: 0 } : { c: cc, w: Math.min(20, w) }; cl.bd = b; }); });
+          cells.forEach((row, i) => { if (r != null && i !== r) return; row.forEach((cl, j) => { if (c != null && j !== c) return; const b = { ...(cl.bd || {}) }; for (const K of sd) if ("TBLR".includes(K)) b[K.toLowerCase()] = w <= 0 ? { w: 0 } : { c: cc, w: Math.min(20, w), ...(ds ? { dash: ds } : {}) }; cl.bd = b; }); });
         }
         bdFold(cells, rule);
         list.push({ kind: "table", ...b, rows, cells, colW: (el.cols || []).map((c) => +c.w || 1), rowH: (el.rows || []).map((r) => +r.h || 1), ...(spans.length ? { spans } : {}), ...(rule ? { rule } : {}) });
