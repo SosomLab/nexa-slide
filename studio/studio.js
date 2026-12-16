@@ -3447,11 +3447,9 @@
   }
   /** 한 장 전체를 화면 그대로 찍은 100% PNG - 서버가 헤드리스 Chrome 으로 slide.html 을 찍는다(/api/clip-png whole · 1~3초 · elPng 와 같은 길). 저장한 덱을 그리므로 먼저 저장한다.
    *  못 만들면 Error(까닭) - 서버에 Chrome/Edge 가 없으면 501 의 글 */
-  async function slidePng(i) {
-    if (S.dirty) { stopSave(); await save(); if (S.dirty) throw new Error("저장하지 못해 그릴 수 없습니다"); }
-    const r = await fetch(BASE + "/api/clip-png", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ deck: S.id, n: i + 1, whole: true, scale: 1 }) });
-    if (!r.ok || !/^image\/png/.test(r.headers.get("Content-Type") || "")) { let m = "HTTP " + r.status; try { m = (await r.json()).error || m; } catch (e) { /* 글 없음 */ } throw new Error(m); }
-    return NexaClip.cropPng(await r.blob(), SW, SH);
+  function slidePng(i) {  // 공용 NexaClip.shotFetch - 페이지 쪽 레일과 같은 길
+    const flush = async () => { if (S.dirty) { stopSave(); await save(); } return !S.dirty; };
+    return NexaClip.shotFetch({ base: BASE, body: { deck: S.id, n: i + 1, whole: true, scale: 1 }, w: SW, h: SH, flush });
   }
   /** PowerPoint 렌더 미리보기 칸의 오른쪽 클릭 - 렌더된 PNG(지금 장)를 100% 또는 보이는 크기로 */
   function pngMenu(e) {

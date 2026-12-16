@@ -748,7 +748,7 @@
     "클립보드에 쓰지 못했습니다 - 권한이 거절되었습니다(창에 초점이 있는지 · 주소 표시줄의 클립보드 권한을 확인하세요)": "Could not write to the clipboard - permission denied (check that the window has focus and the clipboard permission in the address bar)",
     "그림이 없습니다": "No image", "그림 크기를 맞추지 못했습니다": "Could not resize the image", "저장하지 못해 그릴 수 없습니다": "Could not save, so the slide cannot be drawn",
     "Chrome/Edge 가 없어 그림을 만들 수 없다": "Chrome/Edge is not installed on the server, so the image cannot be made", "그림을 만드는 중이다 - 잠시 뒤 다시": "Another image is being made - try again shortly",
-    "그림을 만드는 데 너무 오래 걸렸다": "Making the image took too long",
+    "그림을 만드는 데 너무 오래 걸렸다": "Making the image took too long", "page 는 0 부터의 쪽 번호": "page must be a page number from 0", "box 가 필요하다(쪽 크기 px)": "box (page size in px) is required",
   });
   en.patterns.push(
     [/^이미지를 복사했습니다\((\d+) × (\d+)\)$/, "Copied the image ($1 × $2)"], [/^PowerPoint 렌더 (\d+)$/, "PowerPoint render $1"],

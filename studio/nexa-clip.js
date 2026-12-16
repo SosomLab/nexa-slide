@@ -502,6 +502,16 @@
         say(m, 6000); return { ok: false, ...size, error: m };
       }));
   }
+  /** 쪽 크기(mm) → 100% 크기(96dpi px · 정수) - 페이지 문서의 '선명한' 크기(A4 세로 = 794 × 1123) · 순수 함수 */
+  function pagePx(box) { const k = 96 / 25.4, r = (v) => Math.max(1, Math.round((+v || 0) * k)); return { w: r(box && box.w), h: r(box && box.h) }; }
+  /** 서버가 헤드리스 Chrome 으로 찍은 한 장 · 한 쪽(/api/clip-png) → 왼쪽 위 w × h 만 남긴 PNG(서버는 창을 넉넉히 잡는다). 저장된 문서를 찍으므로 flush()(고친 내용 저장 - 못 하면 false)를 먼저.
+   *  a = { base, body(서버에 보낼 것), w, h, flush? } → Promise<Blob> · 실패는 Error(서버가 준 까닭 - Chrome 없음 501 등) */
+  async function shotFetch(a) {
+    if (a.flush && (await a.flush()) === false) throw new Error("저장하지 못해 그릴 수 없습니다");
+    const r = await root.fetch((a.base || "") + "/api/clip-png", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(a.body) });
+    if (!r.ok || !/^image\/png/.test(r.headers.get("Content-Type") || "")) { let m = "HTTP " + r.status; try { m = (await r.json()).error || m; } catch (e) { /* 글 없음 */ } throw new Error(m); }
+    return cropPng(await r.blob(), a.w, a.h);
+  }
   /** 미리보기 오른쪽 클릭 메뉴에 넣을 두 항목(공용 openMenu 항목 - 구분선 뒤) · o = shotCopy 의 o · lead === false 면 구분선 없이 */
   function shotItems(o, lead) {
     const it = [{ label: SHOT.full, act: () => shotCopy(o, "full") }, { label: SHOT.thumb, act: () => shotCopy(o, "thumb") }];
@@ -1326,5 +1336,5 @@
   }
   /** 셀 · 칸 범위 복사의 HTML 에 표식을 넣는다(서버가 이 PC 의 복사인지 보는 표식 - 개체 복사의 data-nexa-clip 과 같다) → { html, id } */
   function markHtml(html) { const id = newId(); return { id, html: /<table/i.test(html) ? html.replace(/<table/i, `<table data-nexa-clip="${id}"`) : `<div data-nexa-clip="${id}"></div>` + html }; }
-  root.NexaClip = { bdSide, bdOfCss, bdFold, bdOfPage, pageOfBd, bdOfSlide, bdBorders, slideRich, slideCopy, fileSrcs, clipFiles, pastePics, clipPics, webPics, bigNote, fetchPic, moveIn, grpXf, xfPt, xfBox, rotNorm, slideEls, tableObj, portableOf, unmark, zwOff, zwPortable, chartSvg, svgPng, svgPics, shotSize, scalePng, shotCopy, shotItems, SHOT, nativeSend, pptPaste, pptAsk, onNotice, notice, bump, baseUrl, appOf, textOverPic, htmlParts, sheetParts, htmlTables, picPlan, picPng, markEsc, slideText, htmlSlideText, richTable, markHtml, r1c1ToA1, xlFormulas, a1ToR1C1, xlsXml, xlsSend, xlsFontKeeps, xlHtmlFormula, xlHtmlBack, KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, nativeOn, draw, cropPng, wrap, writeWithPng, asText, htmlGrid, htmlTable, faceOf, faceMost, tsvGrid, readAll, choose, special, idOf, clean, cssColor, cssPx, cssDecl, tableHtml, famCss };
+  root.NexaClip = { bdSide, bdOfCss, bdFold, bdOfPage, pageOfBd, bdOfSlide, bdBorders, slideRich, slideCopy, fileSrcs, clipFiles, pastePics, clipPics, webPics, bigNote, fetchPic, moveIn, grpXf, xfPt, xfBox, rotNorm, slideEls, tableObj, portableOf, unmark, zwOff, zwPortable, chartSvg, svgPng, svgPics, shotSize, scalePng, shotCopy, shotItems, SHOT, pagePx, shotFetch, nativeSend, pptPaste, pptAsk, onNotice, notice, bump, baseUrl, appOf, textOverPic, htmlParts, sheetParts, htmlTables, picPlan, picPng, markEsc, slideText, htmlSlideText, richTable, markHtml, r1c1ToA1, xlFormulas, a1ToR1C1, xlsXml, xlsSend, xlsFontKeeps, xlHtmlFormula, xlHtmlBack, KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, nativeOn, draw, cropPng, wrap, writeWithPng, asText, htmlGrid, htmlTable, faceOf, faceMost, tsvGrid, readAll, choose, special, idOf, clean, cssColor, cssPx, cssDecl, tableHtml, famCss };
 })(typeof window !== "undefined" ? window : globalThis);

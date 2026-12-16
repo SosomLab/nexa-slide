@@ -17,6 +17,9 @@ t("썸네일 = 보이는 크기(DOMRect · 반올림)", eq(C.shotSize("thumb", F
 t("썸네일 = 보이는 크기({w, h})", eq(C.shotSize("thumb", F, { w: 640, h: 360 }), { w: 640, h: 360 }));
 t("썸네일인데 보이는 크기 0 · 없음 = 100%", eq(C.shotSize("thumb", F, { width: 0, height: 0 }), F) && eq(C.shotSize("thumb", F, null), F));
 t("크기는 1 이상 정수", eq(C.shotSize("full", { w: 0.2, h: -3 }), { w: 1, h: 1 }));
+t("쪽 크기 96dpi - A4 세로 794 × 1123", eq(C.pagePx({ w: 210, h: 297 }), { w: 794, h: 1123 }), C.pagePx({ w: 210, h: 297 }));
+t("쪽 크기 96dpi - A4 가로 1123 × 794 · Letter 816 × 1056", eq(C.pagePx({ w: 297, h: 210 }), { w: 1123, h: 794 }) && eq(C.pagePx({ w: 215.9, h: 279.4 }), { w: 816, h: 1056 }));
+t("쪽 크기 없음 = 1 × 1", eq(C.pagePx(null), { w: 1, h: 1 }));
 
 // ② 메뉴 항목
 const say = []; const o = { make: () => null, full: F, shown: () => ({ width: 200, height: 112.5 }), say: (m) => say.push(m) };
@@ -58,6 +61,15 @@ t("lead false = 구분선 없이", C.shotItems(o, false).length === 2 && C.shotI
   deny = true; say.length = 0;
   r = await C.shotCopy({ ...o, make: () => blob }, "full");
   t("권한 거절 = 권한 알림(만들기 실패가 아님)", r.ok === false && /^클립보드에 쓰지 못했습니다 - 권한이 거절되었습니다/.test(say[1] || ""), say);
+  // 서버가 찍는 길(shotFetch) - 저장 실패 · 서버 까닭(Chrome 없음 501) · 보낸 것
+  let sent = null;
+  global.fetch = (u, init) => { sent = { u, body: JSON.parse(init.body) }; return Promise.resolve({ ok: false, status: 501, headers: { get: () => "application/json" }, json: () => Promise.resolve({ ok: false, error: "Chrome/Edge 가 없어 그림을 만들 수 없다" }) }); };
+  let er = null;
+  try { await C.shotFetch({ base: "/w/x", body: { deck: "d1", page: 1, box: { x: 0, y: 0, w: 794, h: 1123 }, scale: 1 }, w: 794, h: 1123, flush: () => false }); } catch (e) { er = e; }
+  t("저장하지 못하면 찍지 않음", er && er.message === "저장하지 못해 그릴 수 없습니다" && sent === null, er && er.message);
+  er = null;
+  try { await C.shotFetch({ base: "/w/x", body: { deck: "d1", page: 1, box: { x: 0, y: 0, w: 794, h: 1123 }, scale: 1 }, w: 794, h: 1123, flush: () => true }); } catch (e) { er = e; }
+  t("서버 까닭을 그대로 · 주소 = <base>/api/clip-png · 쪽 번호 실어 보냄", er && er.message === "Chrome/Edge 가 없어 그림을 만들 수 없다" && sent.u === "/w/x/api/clip-png" && sent.body.page === 1, [er && er.message, sent]);
   console.log(fail ? "FAIL" : "ALL PASS");
   process.exit(fail);
 })();

@@ -2856,7 +2856,9 @@ class H(BaseHTTPRequestHandler):
         """개체 복사용 그림 - 슬라이드의 그 요소들만 그린 PNG(투명 바탕). {deck, n(장 번호 1부터), ids[요소 id], box{x, y, w, h}(슬라이드 px), scale?(1~3 · 기본 2)} → image/png.
         헤드리스 Chrome/Edge 로 slide.html?…&only=…&crop=x,y 를 찍는다(1~3초 · 한 번에 하나). 창은 상자보다 작게 잡지 못할 수 있어 넉넉히 잡고, 화면(편집기)이 왼쪽 위 w × h 를 잘라 쓴다.
         저장된 덱을 그리므로 편집기가 먼저 저장하고 부른다. 브라우저가 없으면 501(편집기는 공용 모형을 직접 그린 그림을 쓴다).
-        whole: true 면 그 장 전체(바탕 포함 · 1280 × 720 · ids · box 는 보지 않는다) - 미리보기의 '이미지로 복사'(scale 1 = 100%)."""
+        whole: true 면 그 장 전체(바탕 포함 · 1280 × 720 · ids · box 는 보지 않는다) - 미리보기의 '이미지로 복사'(scale 1 = 100%).
+        페이지 문서(덱 종류를 서버가 읽어 가른다)는 {deck, page(쪽 번호 0부터), box{w, h}(쪽 크기 96dpi px), scale?} - page.html?print=1&shot=<쪽> 을 찍는다
+        (인쇄 쪽 사본과 같은 배치 · n · ids 는 보지 않는다). 쪽 수는 화면이 배치해야 알 수 있어 여기서는 0 ~ 1999 만 본다(넘으면 화면이 빈 그림을 그린다)."""
         import shutil
         import tmpfiles
         if HUB:
@@ -2874,16 +2876,27 @@ class H(BaseHTTPRequestHandler):
             return self.err(400, "n · box · scale 은 숫자")
         ids = [str(s) for s in (b.get("ids") or []) if re.fullmatch(r"[A-Za-z0-9_.\-]{1,60}", str(s))][:200]
         whole = b.get("whole") is True
-        if whole:
+        page = None
+        if deck_kind(i) == "page":
+            pv = b.get("page")
+            if isinstance(pv, bool) or not isinstance(pv, int) or not (0 <= pv < 2000):
+                return self.err(400, "page 는 0 부터의 쪽 번호")
+            page, x, y, ids = pv, 0.0, 0.0, []
+            if not (1 <= w <= 4000 and 1 <= h <= 4000):
+                return self.err(400, "box 가 필요하다(쪽 크기 px)")
+        elif whole:
             x, y, w, h, ids = 0.0, 0.0, 1280.0, 720.0, []
-        if n < 1 or not (ids or whole) or not (1 <= w <= 4000 and 1 <= h <= 4000) or abs(x) > 8000 or abs(y) > 8000:
+        if page is None and (n < 1 or not (ids or whole) or not (1 <= w <= 4000 and 1 <= h <= 4000) or abs(x) > 8000 or abs(y) > 8000):
             return self.err(400, "n · ids · box 가 필요하다")
         browsers = [r"C:\Program Files\Google\Chrome\Application\chrome.exe", r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
                     r"C:\Program Files\Microsoft\Edge\Application\msedge.exe", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"]
         br = next((p for p in browsers if Path(p).exists()), None) or shutil.which("chrome") or shutil.which("google-chrome") or shutil.which("msedge") or shutil.which("chromium")
         if not br:
             return self.err(501, "Chrome/Edge 가 없어 그림을 만들 수 없다")
-        url = f"http://127.0.0.1:{self.server.server_port}/studio/slide.html?deck={quote(i)}&n={n}" + ("" if whole else f"&only={quote(','.join(ids))}&crop={x:g},{y:g}")
+        if page is not None:
+            url = f"http://127.0.0.1:{self.server.server_port}/studio/page.html?deck={quote(i)}&print=1&shot={page}"
+        else:
+            url = f"http://127.0.0.1:{self.server.server_port}/studio/slide.html?deck={quote(i)}&n={n}" + ("" if whole else f"&only={quote(','.join(ids))}&crop={x:g},{y:g}")
         if not CLIP_LOCK.acquire(timeout=20):
             return self.err(429, "그림을 만드는 중이다 - 잠시 뒤 다시")
         try:
@@ -2891,7 +2904,7 @@ class H(BaseHTTPRequestHandler):
                 png = d / "clip.png"
                 cmd = [br, "--headless=new", "--disable-gpu", "--no-sandbox", f"--user-data-dir={OUT / '.chrome-profile-clip'}", "--hide-scrollbars",
                        f"--window-size={max(640, int(w) + 1)},{max(480, int(h) + 1)}", f"--force-device-scale-factor={scale}", "--default-background-color=00000000",
-                       "--virtual-time-budget=4000", f"--screenshot={png}", url]
+                       f"--virtual-time-budget={10000 if page is not None else 4000}", f"--screenshot={png}", url]  # 페이지 = 글꼴 · 그림 · 쪽 나눔 · 쪽 사본(PDF 인쇄와 같은 10초)
                 try:
                     code, log = run(cmd, 60)
                 except subprocess.TimeoutExpired:
