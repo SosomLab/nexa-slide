@@ -1782,7 +1782,9 @@
     const plan = splitPlan(el, b.r, b.c, n, m); if (!plan) return;
     snapshot(); const e2 = tableSplit(el, plan); afterChange();
     setCells(e2, plan.parts.map((p) => [p.r, p.c]), [plan.parts[0].r, plan.parts[0].c]);
-    toast(`칸을 ${n}열 × ${m}행으로 나눴습니다 (Ctrl+Z 로 되돌리기)`);
+    // 머리 행을 나눠 렌더 표가 표 객체로 바뀌었으면 그 사실을 한 문장에 같이 알린다(요소 종류가 바뀌는 일 - 나누기 알림이 tableSplit 의 바뀜 알림을 덮지 않게)
+    if (e2.type !== el.type) toast(`머리 행을 나누려고 표 객체로 바꾸고 칸을 ${n}열 × ${m}행으로 나눴습니다(서식·글은 그대로 · Ctrl+Z 로 되돌리기)`, 4000);
+    else toast(`칸을 ${n}열 × ${m}행으로 나눴습니다 (Ctrl+Z 로 되돌리기)`);
   }
   /** 이 열로 정렬(서식 줄 · 오른쪽 클릭) - 커서가 있는 칸(주 칸)의 열 기준 · 실행 취소 한 단계 */
   function cellSort(desc) {

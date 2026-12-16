@@ -571,6 +571,7 @@
   en.patterns.push(
     [/^(\S+) · (\S+) 바탕 · 만들 때 함께$/, "$1 · based on $2 · created with the workspace"],  // 0.22.26 새로 만들기 ①의 회사 템플릿 카드
     [/^칸을 (\d+)열 × (\d+)행으로 나눴습니다 \(Ctrl\+Z 로 되돌리기\)$/, "Split the cell into $1 columns × $2 rows (Ctrl+Z to undo)"],  // PG-134 ④
+    [/^머리 행을 나누려고 표 객체로 바꾸고 칸을 (\d+)열 × (\d+)행으로 나눴습니다\(서식·글은 그대로 · Ctrl\+Z 로 되돌리기\)$/, "Converted to a table object to split the header row, and split the cell into $1 columns × $2 rows (formatting and text kept · Ctrl+Z to undo)"],  // PG-134 ④
     [/^행 (\d+)개 삭제$/, "Delete $1 rows"], [/^열 (\d+)개 삭제$/, "Delete $1 columns"], [/^셀 \((.+)행, (.+)열\)$/, "Cell (row $1, col $2)"],
     [/^(열|행)을 (\d+) → (\d+) 로 옮겼습니다 \(Ctrl\+Z 로 되돌리기\)$/, (m, a, b, c) => `Moved ${a === "열" ? "column" : "row"} ${b} → ${c} (Ctrl+Z to undo)`],
     [/^열 (\d+) 선택 \(Shift 범위 · Ctrl 더하기\) · 고른 열의 띠를 끌면 옮기기$/, "Select column $1 (Shift range · Ctrl add) · drag a selected column's strip to move it"],

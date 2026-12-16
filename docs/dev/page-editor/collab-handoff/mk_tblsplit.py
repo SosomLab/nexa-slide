@@ -50,10 +50,10 @@ SL = [
      "const el=EL('e1'), ms=(el.merge||[]).map(m=>m.join(',')); const want=['0,1,1,3','1,0,2,1','1,4,2,1','3,1,1,3'];\n"
      "const ok=el.type==='table'&&XS(el)===xs0&&el.rows.length===4&&el.rows[0].length===5&&el.rows[1][1]==='b'&&want.every(k=>ms.includes(k))&&ms.length===4;\n"
      "return ok||J({type:el.type,xs:[xs0,XS(el)],rows:el.rows,merge:el.merge,v0});"),
-    ("② 실행 취소 뒤 머리 행 칸(0,0 'H1')을 1×2 = 표 객체로 바뀜(알림은 '칸을 1열 × 2행으로 나눴습니다') · 새 행(둘째 행)도 머리 · 칸 글 그대로",
+    ("② 실행 취소 뒤 머리 행 칸(0,0 'H1')을 1×2 = 표 객체로 바뀜 · 알림 한 문장('머리 행을 나누려고 표 객체로 바꾸고 칸을 1열 × 2행으로 나눴습니다') · 새 행(둘째 행)도 머리 · 칸 글 그대로",
      SL0 + "await esc(); await undo(1); await w(300); if(EL('e1').rows.length!==3) return J({undo:EL('e1').rows}); await selCell('e1',0,0); const n=T0(); await splitBtn('1×2'); await w(300);\n"
      "const el=EL('e1'), r0=el.rows&&el.rows[0], r1=el.rows&&el.rows[1]; const t=TS(n);\n"
-     "const ok=el.type==='table-obj'&&t.some(x=>/칸을 1열 × 2행으로 나눴습니다/.test(x))&&el.rows.length===4&&r1&&r1.header===true&&J(r0.cells.map(c=>c&&typeof c==='object'?c.v:c))===J(['H1','H2','H3']);\n"
+     "const ok=el.type==='table-obj'&&t.some(x=>/머리 행을 나누려고 표 객체로 바꾸고 칸을 1열 × 2행으로 나눴습니다/.test(x))&&el.rows.length===4&&r1&&r1.header===true&&J(r0.cells.map(c=>c&&typeof c==='object'?c.v:c))===J(['H1','H2','H3']);\n"
      "await esc(); await undo(1); return ok||J({type:el.type,t,rows:el.rows});"),
     ("③ 채움 · 굵게 · 테두리가 있는 표 객체 칸(0,0 'X')을 2×1 = 오른쪽 새 조각도 채움 #FFEECC · 굵게 · bd 같음 · 글은 왼쪽 위만('X' · 새 조각 '')",
      SL0 + "await goS(2); await selCell('e2',0,0); await splitBtn('2×1'); await w(300); const el=EL('e2'), a=el.rows[0].cells[0], b=el.rows[0].cells[1];\n"
