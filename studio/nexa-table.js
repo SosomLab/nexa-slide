@@ -14,6 +14,7 @@
 //                            opts.digits = 반올림 자릿수(없으면 반올림 안 함) · opts.total = 나눌 합(없으면 구간의 지금 합)
 //                            opts.keepSum = false 면 모든 칸 = 반올림한 평균(합이 조금 달라질 수 있다 - 페이지 열 비율 %)
 //   4단계 = 줄 옮기기 · 경계 끌기: lineOrder · reorderLines · remapLines · boundarySizes(아래 각 함수 주석)
+//   5단계 = 테두리 적용(PG-134 ④): cellBoxes(고른 칸 → 병합 인식 상자) · borderSides(상자 + 바깥/안쪽/모두/변 → 칸마다 걸 변)
 //   (시험: tests/nexa_table_check.js)
 (function (root) {
   "use strict";
@@ -178,6 +179,33 @@
     return sizes.map((v) => Math.round(v * f) / f);
   }
 
-  root.NexaTable = { tsvField, toTsv, parseTsv, layout, toHtml, shiftMerges, moveLineMerges, mergesIn, expandRange, rangeGrid, pasteCells, cutRefs, evenSizes, lineOrder, reorderLines, remapLines, boundarySizes };
+  /** 고른 칸 [[r, c], …] → 칸 상자 [{r, c, rs, cs}] - 합친 칸(ms [{r, c, rs, cs}])에 든 자리는 그 병합의 왼쪽 위 상자 하나로(처음 나온 순서 · 겹침 없음) */
+  function cellBoxes(cells, ms) {
+    const out = [], seen = new Set();
+    for (const [r, c] of cells || []) {
+      const m = (ms || []).find((x) => r >= x.r && r < x.r + x.rs && c >= x.c && c < x.c + x.cs), b = m ? { r: m.r, c: m.c, rs: m.rs, cs: m.cs } : { r, c, rs: 1, cs: 1 }, k = b.r + "," + b.c;
+      if (!seen.has(k)) { seen.add(k); out.push(b); }
+    }
+    return out;
+  }
+  /** 테두리 걸 변(PG-134 ④ - 워드의 "테두리"와 같은 자리) - 칸 상자들 boxes [{r, c, rs, cs}] 의 바깥 테두리(모든 상자를 감싼 사각형) 기준으로
+   *  where = box(바깥) · inner(안쪽 - 바깥 테두리에 닿지 않은 변) · all(모두) · top · bottom · left · right(바깥 테두리의 그 변)
+   *  → [{r, c, rs, cs, sides}] (boxes 순서 그대로 · sides = "T" "B" "L" "R" 이 그 순서로 든 글 · 걸 변이 없으면 "") */
+  function borderSides(boxes, where) {
+    const bx = boxes || []; if (!bx.length) return [];
+    const r0 = Math.min(...bx.map((y) => y.r)), r1 = Math.max(...bx.map((y) => y.r + y.rs)), c0 = Math.min(...bx.map((y) => y.c)), c1 = Math.max(...bx.map((y) => y.c + y.cs));
+    const out = where === "box", inn = where === "inner", all = where === "all";
+    return bx.map((y) => {
+      const T0 = y.r === r0, B0 = y.r + y.rs === r1, L0 = y.c === c0, R0 = y.c + y.cs === c1;
+      let s = "";
+      if (all || ((out || where === "top") && T0) || (inn && !T0)) s += "T";
+      if (all || ((out || where === "bottom") && B0) || (inn && !B0)) s += "B";
+      if (all || ((out || where === "left") && L0) || (inn && !L0)) s += "L";
+      if (all || ((out || where === "right") && R0) || (inn && !R0)) s += "R";
+      return { r: y.r, c: y.c, rs: y.rs, cs: y.cs, sides: s };
+    });
+  }
+
+  root.NexaTable = { tsvField, toTsv, parseTsv, layout, toHtml, shiftMerges, moveLineMerges, mergesIn, expandRange, rangeGrid, pasteCells, cutRefs, evenSizes, lineOrder, reorderLines, remapLines, boundarySizes, cellBoxes, borderSides };
   if (typeof module !== "undefined" && module.exports) module.exports = root.NexaTable;
 })(typeof window !== "undefined" ? window : globalThis);

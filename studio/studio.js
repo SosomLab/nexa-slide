@@ -962,8 +962,7 @@
     if (f === "cmerge") cellMerge();
     if (f === "crowcol") cellRowCol(t.dataset.v);
     if (f === "cclear") clearCells();
-    if (f === "cbd") openMenu(t, [{ h: "셀 테두리 - 고른 셀에" }, ...[["TBLR", "모든 변"], ["T", "위"], ["B", "아래"], ["L", "왼쪽"], ["R", "오른쪽"], ["TB", "위·아래"], ["LR", "왼쪽·오른쪽"]].map(([s, l]) => ({ label: l, act: () => cellApply("bd", el.type === "table" ? { sides: s, color: "", width: 1 } : Object.fromEntries([...s].map((k) => [k, ["outline-variant", 1]]))) })),
-      { label: "굵은 선(2px) 위", act: () => cellApply("bd", el.type === "table" ? { sides: "T", color: "primary", width: 2 } : { T: ["primary", 2] }) }, "-", { label: "테두리 지우기", act: () => cellApply("bd", null) }]);
+    if (f === "cbd") cellBorderMenu(t, el);
     if (f === "marker") openMenu(t, [
       { h: "항목" }, { html: `<div class="pal" style="grid-template-columns:repeat(6,auto)">${MARKER_OPTS.map(([k, l]) => `<button data-mk="${esc(k)}" class="${(el.marker || "●") === k ? " on" : ""}" style="width:auto;min-width:22px;padding:0 5px;background:#fff;font:12px var(--font)" title="${esc(l)}">${esc(l)}</button>`).join("")}</div>`, bind: (n) => n.addEventListener("click", (ev) => { const b = ev.target.closest("[data-mk]"); if (b) { closeMenu(); mutate((x) => setProp(x, "marker", b.dataset.mk), (x) => x.type === "bullets"); } }) },
       { h: "하위 항목" }, { html: `<div class="pal" style="grid-template-columns:repeat(6,auto)">${SUB_MARKER_OPTS.map(([k, l]) => `<button data-smk="${esc(k)}" class="${(el.subMarker || "–") === k ? " on" : ""}" style="width:auto;min-width:22px;padding:0 5px;background:#fff;font:12px var(--font)" title="${esc(l)}">${esc(l)}</button>`).join("")}</div>`, bind: (n) => n.addEventListener("click", (ev) => { const b = ev.target.closest("[data-smk]"); if (b) { closeMenu(); mutate((x) => setProp(x, "subMarker", b.dataset.smk), (x) => x.type === "bullets"); } }) }, "-",
@@ -1472,7 +1471,7 @@
       const ix = (v) => (v === "*" || v === "" ? null : parseInt(v, 10)), okIx = (v) => v == null || !isNaN(v);
       const rows = t.value.split(";").map((x) => x.split(",").map((v) => v.trim())).filter((m) => m.length >= 3 && m[2]);
       if (t.dataset.cellfill) { const a = rows.map((m) => [ix(m[0]), ix(m[1]), m[2]]).filter((m) => okIx(m[0]) && okIx(m[1])); if (a.length) el.cellFill = a; else delete el.cellFill; }
-      else { const a = rows.filter((m) => /^[TBLRtblr]+$/.test(m[2])).map((m) => { const o = [ix(m[0]), ix(m[1]), m[2].toUpperCase()]; if (m[3] || (m[4] && !isNaN(+m[4]))) o.push(m[3] || ""); if (m[4] && !isNaN(+m[4])) o.push(+m[4]); return o; }).filter((m) => okIx(m[0]) && okIx(m[1])); if (a.length) el.borders = a; else delete el.borders; }
+      else { const a = rows.filter((m) => /^[TBLRtblr]+$/.test(m[2])).map((m) => { const o = [ix(m[0]), ix(m[1]), m[2].toUpperCase()]; if (m[3] || (m[4] && !isNaN(+m[4]))) o.push(m[3] || ""); if (m[4] && !isNaN(+m[4])) o.push(+m[4]); if (m[5] === "dash" || m[5] === "dot") { if (o.length < 4) o.push(""); if (o.length < 5) o.push(1); o.push(m[5]); } return o; }).filter((m) => okIx(m[0]) && okIx(m[1])); if (a.length) el.borders = a; else delete el.borders; }
     }
     else if (t.dataset.bul) el.items = textToBullets(t.value);
     else if (t.dataset.tbl) { if (el.type === "table-obj") setObjRowsText(el, t.value); else el.rows = textToTable(t.value); }
@@ -1556,6 +1555,64 @@
     } else {
       el = ensureObj(el);
       cells.forEach(([r, c]) => { const o = objCell(el, r, c); if (v === undefined || v === null || v === "") delete o[k]; else o[k] = v; });
+    }
+    afterChange();
+  }
+  /** 칸 선 모양(PG-134 ④ - 셀 테두리 메뉴의 '선 모양'이 고른 값 · 편집기를 닫을 때까지 남는다) - w 굵기 px · c 색(""= 표 선 색 rule) · dash "" 실선 · "dash" 긴 점선 · "dot" 점선 */
+  const cellLine = { w: 1, c: "", dash: "" };
+  /** 셀 모드 ▢▾ - 위 = '선 모양' + '선 적용'(페이지 표와 같은 이름 · 순서) · 아래 = 칸마다 거는 예전 항목 그대로 */
+  function cellBorderMenu(t, el) {
+    const reopen = () => { const e2 = selEl(); if (e2 && isTbl(e2) && t.isConnected) cellBorderMenu(t, e2); };
+    const swatch = () => { const ruleCol = (el.type === "table-obj" ? (el.style || {}).rule : null) || el.rule || "surface-container-high"; return Render.color(cellLine.c || ruleCol); };
+    const W = [0.5, 1, 1.5, 2, 3, 4, 6], DASH = [["", "실선"], ["dash", "긴 점선"], ["dot", "점선"]];
+    const WHERE = [["box", "바깥"], ["inner", "안쪽"], ["all", "모두"], ["top", "위"], ["bottom", "아래"], ["left", "왼쪽"], ["right", "오른쪽"], ["clear", "지우기"]];
+    const shape = `<div class="cbd-line" style="display:flex;gap:4px;align-items:center;padding:2px 8px">`
+      + `<select data-cbl="w" title="선 굵기(px)">${W.map((v) => `<option value="${v}"${v === cellLine.w ? " selected" : ""}>${v}px</option>`).join("")}</select>`
+      + `<button type="button" data-cbl="c" title="선 색" style="width:26px;height:20px;padding:0;border:1px solid #888;background:${esc(swatch())}"></button>`
+      + `<select data-cbl="dash" title="선 종류">${DASH.map(([v, l]) => `<option value="${v}"${v === cellLine.dash ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></div>`;
+    const apply = `<div class="pal" style="grid-template-columns:repeat(4,auto)">${WHERE.map(([v, l]) => `<button type="button" data-bdx="${v}" style="width:auto;min-width:22px;padding:0 6px;background:#fff;font:12px var(--font)">${esc(l)}</button>`).join("")}</div>`;
+    openMenu(t, [{ h: "선 모양" }, {
+      html: shape, bind: (n) => {
+        n.addEventListener("change", (ev) => { const k = ev.target.dataset && ev.target.dataset.cbl; if (k === "w") cellLine.w = +ev.target.value || 1; if (k === "dash") cellLine.dash = ev.target.value; });
+        n.addEventListener("click", (ev) => { const b = ev.target.closest("[data-cbl=c]"); if (!b) return; closeMenu(); palette(t, cellLine.c, true, (c) => { cellLine.c = c || ""; reopen(); }); });
+      },
+    }, { h: "선 적용 - 고른 범위에" }, { html: apply, bind: (n) => n.addEventListener("click", (ev) => { const b = ev.target.closest("[data-bdx]"); if (!b) return; closeMenu(); cellBorderApply(b.dataset.bdx, cellLine); }) },
+    "-", { h: "셀 테두리 - 고른 셀에" }, ...[["TBLR", "모든 변"], ["T", "위"], ["B", "아래"], ["L", "왼쪽"], ["R", "오른쪽"], ["TB", "위·아래"], ["LR", "왼쪽·오른쪽"]].map(([s, l]) => ({ label: l, act: () => cellApply("bd", el.type === "table" ? { sides: s, color: "", width: 1 } : Object.fromEntries([...s].map((k) => [k, ["outline-variant", 1]]))) })),
+    { label: "굵은 선(2px) 위", act: () => cellApply("bd", el.type === "table" ? { sides: "T", color: "primary", width: 2 } : { T: ["primary", 2] }) }, "-", { label: "테두리 지우기", act: () => cellApply("bd", null) }]);
+  }
+  /** 렌더 표 borders 에서 (r, c) 를 콕 집은 항목(행 · 열이 숫자)의 그 변들을 뺀다 - 남은 변이 없으면 항목을 지운다(줄 전체 null · "*" 항목은 그대로 · 뒤에 붙는 새 항목이 덮는다) */
+  function stripBorderSides(list, r, c, sides) {
+    const exact = (v, k) => v != null && v !== "" && v !== "*" && +v === k;
+    return (list || []).flatMap((b) => {
+      if (!Array.isArray(b) || !exact(b[0], r) || !exact(b[1], c)) return [b];
+      const s = [...String(b[2] || "").toUpperCase()].filter((k) => "TBLR".includes(k) && !sides.includes(k)).join("");
+      if (!s) return [];
+      const n = [...b]; n[2] = s; return [n];
+    });
+  }
+  /** 고른 칸 범위의 바깥 · 안쪽 · 모두 · 변에 선 모양 ln({w, c, dash})을 건다 - 변 계산은 공용(NexaTable.cellBoxes · borderSides - 페이지 표와 같다) · 합친 칸은 왼쪽 위 칸에(화면이 그 칸의 선으로 그린다) · 실행 취소 한 단계.
+   *  렌더 표 = borders [r, c, 변, 색, 굵기, 종류?] 를 덧붙이고(같은 칸의 옛 항목에서 그 변을 뺀다) · 표 객체 = 칸 bd {변: [색, 굵기, 종류?]}. where "clear" = 고른 칸의 테두리 지우기(예전 '테두리 지우기'와 같다) */
+  function cellBorderApply(where, ln) {
+    if (where === "clear") return cellApply("bd", null);
+    const el = selEl(); if (!el || !isTbl(el) || !S.cell || S.cell.id !== el.id) return;
+    const list = NexaTable.borderSides(NexaTable.cellBoxes(cellList(), tblMerges(el)), where).filter((y) => y.sides);
+    if (!list.length) return;
+    const w = +ln.w > 0 ? +ln.w : 1, ds = ln.dash === "dash" || ln.dash === "dot" ? ln.dash : "";
+    snapshot();
+    const st = el.style || {}, grid = el.type === "table-obj" && !!(st.gridLines != null ? st.gridLines : el.gridLines);
+    if (el.type === "table" || grid) {  // 격자(gridLines)를 켠 표 객체는 격자가 칸 bd 를 덮으므로(tableCellStyles) 덧씌우기 borders 에 - 렌더 표와 같은 꼴
+      let bs = el.borders || [];
+      for (const y of list) { bs = stripBorderSides(bs, y.r, y.c, y.sides); const e = [y.r, y.c, y.sides, ln.c || "", w]; if (ds) e.push(ds); bs.push(e); }
+      if (bs.length) el.borders = bs; else delete el.borders;
+    } else {
+      const col = ln.c || st.rule || el.rule || "surface-container-high";
+      if (el.borders) { let bs = el.borders; for (const y of list) bs = stripBorderSides(bs, y.r, y.c, y.sides); if (bs.length) el.borders = bs; else delete el.borders; }  // 덧씌우기가 칸 bd 를 덮으므로 그 변은 뺀다
+      for (const y of list) {
+        const o = objCell(el, y.r, y.c), row = el.rows[y.r] || {}, cl = el.cols && el.cols[y.c] && typeof el.cols[y.c] === "object" ? el.cols[y.c] : {};
+        const base = [o.bd, row.bd, cl.bd].find((v) => v && typeof v === "object"), bd = base ? { ...base } : {};
+        for (const k of y.sides) bd[k] = ds ? [col, w, ds] : [col, w];
+        o.bd = bd;
+      }
     }
     afterChange();
   }

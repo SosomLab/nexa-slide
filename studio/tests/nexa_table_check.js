@@ -141,5 +141,42 @@ eq("붙여넣기 - 한 칸짜리는 고른 범위를 다 채운다", T.pasteCell
   eq("줄 옮기기 · 번호 목록 · 경계 끌기 - 옛 식과 무작위 5천 같음(시드 4242)", bad, []);
 }
 
+// 테두리 적용(PG-134 ④) - 고른 칸 → 병합 인식 상자 → 칸마다 걸 변
+{
+  const BS = (bx, w) => T.borderSides(bx, w).map((y) => [y.r, y.c, y.sides]);
+  const box = (r, c, rs, cs) => ({ r, c, rs: rs || 1, cs: cs || 1 });
+  const R22 = [box(0, 0), box(0, 1), box(1, 0), box(1, 1)];
+  eq("변 - 2×2 바깥", BS(R22, "box"), [[0, 0, "TL"], [0, 1, "TR"], [1, 0, "BL"], [1, 1, "BR"]]);
+  eq("변 - 2×2 안쪽(바깥 테두리에 닿지 않은 변)", BS(R22, "inner"), [[0, 0, "BR"], [0, 1, "BL"], [1, 0, "TR"], [1, 1, "TL"]]);
+  eq("변 - 2×2 모두", BS(R22, "all").map((x) => x[2]), ["TBLR", "TBLR", "TBLR", "TBLR"]);
+  eq("변 - 2×2 위 · 아래 · 왼쪽 · 오른쪽 = 바깥 테두리의 그 변만", [BS(R22, "top"), BS(R22, "bottom"), BS(R22, "left"), BS(R22, "right")],
+    [[[0, 0, "T"], [0, 1, "T"], [1, 0, ""], [1, 1, ""]], [[0, 0, ""], [0, 1, ""], [1, 0, "B"], [1, 1, "B"]], [[0, 0, "L"], [0, 1, ""], [1, 0, "L"], [1, 1, ""]], [[0, 0, ""], [0, 1, "R"], [1, 0, ""], [1, 1, "R"]]]);
+  eq("변 - 한 칸: 바깥 = 네 변 · 안쪽 = 없음 · 모르는 자리 = 없음", [BS([box(2, 3)], "box"), BS([box(2, 3)], "inner"), BS([box(2, 3)], "zz"), BS([], "box")], [[[2, 3, "TBLR"]], [[2, 3, ""]], [[2, 3, ""]], []]);
+  eq("변 - 합친 칸(2행 차지)은 아래 변이 범위 끝에 닿는다", BS([box(0, 0, 2, 1), box(0, 1), box(1, 1)], "box"), [[0, 0, "TBL"], [0, 1, "TR"], [1, 1, "BR"]]);
+  const MS = [{ r: 1, c: 1, rs: 2, cs: 2 }];
+  eq("상자 - 병합에 든 자리는 왼쪽 위 상자 하나(처음 나온 순서) · 밖은 1×1", T.cellBoxes([[0, 0], [2, 2], [1, 1], [1, 2], [0, 1]], MS).map((y) => [y.r, y.c, y.rs, y.cs]), [[0, 0, 1, 1], [1, 1, 2, 2], [0, 1, 1, 1]]);
+  eq("상자 - 빈 선택 · 병합 없음", [T.cellBoxes([], MS), T.cellBoxes([[3, 4]])].map((a) => a.map((y) => [y.r, y.c, y.rs, y.cs])), [[], [[3, 4, 1, 1]]]);
+  // 페이지 표 setCellBordersX(page.js · 0.25.236 까지)의 옛 식 그대로 - 공용 함수로 바꾼 뒤 같은 결과인지(무작위 상자 · 일곱 자리)
+  const oldPage = (bx, where) => {
+    const r0 = Math.min(...bx.map((y) => y.r)), r1x = Math.max(...bx.map((y) => y.r + y.rs)), c0 = Math.min(...bx.map((y) => y.col)), c1 = Math.max(...bx.map((y) => y.col + y.cs));
+    return bx.map((y) => {
+      const b = {}, T0 = y.r === r0, B0 = y.r + y.rs === r1x, L0 = y.col === c0, R0 = y.col + y.cs === c1, out = where === "box", inn = where === "inner", all = where === "all";
+      if (all || ((out || where === "top") && T0) || (inn && !T0)) b.top = 1;
+      if (all || ((out || where === "bottom") && B0) || (inn && !B0)) b.bottom = 1;
+      if (all || ((out || where === "left") && L0) || (inn && !L0)) b.left = 1;
+      if (all || ((out || where === "right") && R0) || (inn && !R0)) b.right = 1;
+      return Object.keys(b).join(",");
+    });
+  };
+  let seed = 777; const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648), ri = (k) => Math.floor(rnd() * k);
+  const NM = { T: "top", B: "bottom", L: "left", R: "right" }, bad = [];
+  for (let t = 0; t < 3000; t++) {
+    const bx = Array.from({ length: 1 + ri(6) }, () => box(ri(5), ri(5), 1 + ri(3), 1 + ri(3))), where = ["box", "inner", "all", "top", "bottom", "left", "right"][ri(7)];
+    const got = T.borderSides(bx, where).map((y) => [...y.sides].map((k) => NM[k]).join(",")), want = oldPage(bx.map((y) => ({ r: y.r, col: y.c, rs: y.rs, cs: y.cs })), where);
+    if (J(got) !== J(want)) bad.push({ bx, where, got, want });
+  }
+  eq("변 - 페이지 옛 식과 무작위 3천 같음(시드 777 · 변 순서 위 · 아래 · 왼쪽 · 오른쪽까지)", bad.slice(0, 2), []);
+}
+
 console.log(`\n${n - fail}/${n} 통과`);
 process.exit(fail ? 1 : 0);

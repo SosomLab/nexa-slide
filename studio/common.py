@@ -1184,11 +1184,17 @@ def _tidx(v):
         return False
 
 
+def line_dash(v):
+    """칸 선 종류(PG-134 ④) - "dash"(긴 점선) · "dot"(점선)만 살리고 그 밖(없음 · "solid" · 모르는 값)은 "" = 실선 (render.js lineDash 와 같다)"""
+    return v if v in ("dash", "dot") else ""
+
+
 def table_cell_styles(el, cells, nc):
     """셀별 채움·테두리(0.22.12) - render.js tableCellStyles 와 같은 규칙.
     cellFill: [[행, 열, 색], …] (행·열에 null/'*' = 그 줄 전체) → cells[r][c].fill
     gridLines: 참이면 모든 칸에 격자(rule 색 1px - 각 칸의 아래·오른쏙, 첫 행 위, 첫 열 왼쪽만 그려 겹치지 않게)
-    borders: [[행, 열, 변(T·B·L·R 조합), 색?, 두께?], …] → cells[r][c].bd = {변: [색, 두께]} (gridLines 위에 덮어씀). bd 는 있을 때만 둔다."""
+    borders: [[행, 열, 변(T·B·L·R 조합), 색?, 두께?, 종류?], …] → cells[r][c].bd = {변: [색, 두께, 종류?]} (gridLines 위에 덮어씀). bd 는 있을 때만 둔다.
+    종류(여섯째 자리) = "dash"·"dot" 일 때만 셋째 자리로 붙인다 - 없거나 "solid" 면 옛 덱처럼 [색, 두께] 그대로."""
     nr = len(cells)
     for f in el.get("cellFill") or []:
         try:
@@ -1231,6 +1237,7 @@ def table_cell_styles(el, cells, nc):
             r, c, sides = _tidx(b[0]), _tidx(b[1]), str(b[2] or "").upper()
             col = b[3] if len(b) > 3 and b[3] else rule
             w = float(b[4]) if len(b) > 4 and b[4] not in (None, "") else 1
+            ds = line_dash(b[5]) if len(b) > 5 else ""
         except (TypeError, ValueError, IndexError):
             continue
         if r is False or c is False or not sides:
@@ -1244,7 +1251,7 @@ def table_cell_styles(el, cells, nc):
                 d = bds.setdefault((i, j), {})
                 for sd in sides:
                     if sd in "TBLR":
-                        d[sd] = [col, w]
+                        d[sd] = [col, w, ds] if ds else [col, w]
     for (i, j), d in bds.items():
         if d:
             cells[i][j]["bd"] = {**(cells[i][j].get("bd") or {}), **d}

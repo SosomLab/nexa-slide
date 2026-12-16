@@ -17,7 +17,7 @@ const body = [
   "const elPortable = (els) => els.map((x) => ({ kind: 'table', rows: Render.tableGrid(x).cells.map((r) => r.map((c) => c.text)) })), elPlain = (x) => Render.tableGrid(x).cells.map((r) => r.map((c) => Render.plain(String(c.text))).join('\\t')).join('\\n');",
   line("const clone = (o) =>"), line("const isTbl = (x) =>"), line("const rawText = (t) =>"),
   src.slice(a, b), cut("tableInsert"), cut("shiftOverlays"),
-  "return { cellEl, cellsEl, cellsPart, cellsPasteBlock, cellsPastePart, blockOfEl, blockOfHtml, blockOfTsv, cellsClearText, setCells, tblDims, tableInsert, objRows, cellVal, get toasts() { return toasts; }, get snaps() { return snaps; } };",
+  "return { cellEl, cellsEl, cellsPart, cellsPasteBlock, cellsPastePart, blockOfEl, blockOfHtml, blockOfTsv, cellsClearText, setCells, tblDims, tableInsert, objRows, cellVal, cellBorderApply, cellApply, cellLine, get toasts() { return toasts; }, get snaps() { return snaps; } };",
 ].join("\n");
 let fail = 0; const t = (n, c, d) => { console.log((c ? "PASS " : "FAIL ") + n + (c || d === undefined ? "" : " :: " + JSON.stringify(d))); if (!c) fail = 1; };
 const mk = () => {
@@ -150,5 +150,31 @@ const el = (o, id) => o.SL.elements.find((x) => x.id === id);
     t("F4 섞인 HTML - 그림 조각 = 그림 요소(주소 · 크기) · 알림에 그림 수 · 실행 취소 한 번", x3.type === "image" && x3.src === "assets/images/a.png" && x3.w === 300 && x3.h === 150 && C.snaps.n === 1 && C.tl[0].startsWith("표 1개, 글 상자 2개, 그림 1개를 차례로"), [x3, C.tl]);
   }
   t("F1 다른 화면의 표 → 표 객체 - 칸 서식(채움 · 굵게 · 글자색 · 맞춤 · 세로 맞춤) · 병합 · 슬라이드 표기 막음(*)", c0.fill === "#FFFF00" && c0.bold && c1.color === "#FF0000" && c1.align === "right" && c1.valign === "top" && JSON.stringify(P.rows[1].cells[0].span) === "[1,2]" && c1.v === "나*\u200a", P.rows);
+}
+{ // 9) 칸 테두리 '선 적용'(PG-134 ④) - 고른 범위 → 공용 변 계산(NexaTable.borderSides) → 렌더 표 borders 여섯째 자리 · 표 객체 칸 bd 셋째 자리
+  const J = JSON.stringify, o = mk(); sel(o, "t1", [[1, 1], [1, 2], [2, 1], [2, 2]]);
+  o.F.cellBorderApply("box", { w: 2, c: "primary", dash: "dash" });
+  t("렌더 표 바깥 - 합친 칸(2,2 2×2)은 왼쪽 위 칸에 · 범위 끝(4행 · 4열)까지 · 종류는 여섯째 자리 · 실행 취소 한 번", J(el(o, "t1").borders) === J([[1, 1, "TL", "primary", 2, "dash"], [1, 2, "T", "primary", 2, "dash"], [2, 1, "L", "primary", 2, "dash"], [2, 2, "BR", "primary", 2, "dash"]]) && o.F.snaps === 1, el(o, "t1").borders);
+  const g = Render.tableGrid(el(o, "t1"));
+  t("렌더 표 바깥 - 격자 칸 bd 에 종류 · 덮인 칸은 없음", J(g.cells[2][2].bd) === J({ B: ["primary", 2, "dash"], R: ["primary", 2, "dash"] }) && !g.cells[3][3].bd, [g.cells[2][2].bd, g.cells[3][3].bd]);
+  const o2 = mk(); el(o2, "t1").borders = [[1, 1, "TBLR", "s1", 1], [null, 1, "L"]]; sel(o2, "t1", [[1, 1]]);
+  o2.F.cellBorderApply("top", { w: 1, c: "", dash: "" });
+  t("렌더 표 위 · 실선 - 같은 칸 옛 항목에서 그 변만 빼고 덧붙임 · 줄 전체 항목은 그대로 · 실선은 다섯 자리(옛 표기)", J(el(o2, "t1").borders) === J([[1, 1, "BLR", "s1", 1], [null, 1, "L"], [1, 1, "T", "", 1]]), el(o2, "t1").borders);
+  o2.F.cellBorderApply("clear", {});
+  t("렌더 표 지우기 = 예전 '테두리 지우기'(고른 칸 항목 모두 · 줄 전체 항목은 남음)", J(el(o2, "t1").borders) === J([[null, 1, "L"]]) && o2.F.snaps === 2, el(o2, "t1").borders);
+  const o3 = mk(); delete el(o3, "t2").style.gridLines; sel(o3, "t2", [[0, 0], [0, 1]]); el(o3, "t2").borders = [[0, 0, "TB", "s2", 1]];
+  o3.F.cellBorderApply("all", { w: 3, c: "", dash: "dot" });
+  const r0 = el(o3, "t2").rows[0].cells, D = ["#ECE8E8", 3, "dot"];
+  t("표 객체 모두 · 점선 - 칸 bd 네 변(색 없음 = 표 rule) · 칸 서식 유지 · 글 칸은 객체로 · 덧씌우기에서 그 변 빠짐", J(r0[0].bd) === J({ T: D, B: D, L: D, R: D }) && r0[0].fill === "#2F4250" && r0[1].v === "나" && J(r0[1].bd) === J({ T: D, B: D, L: D, R: D }) && !el(o3, "t2").borders && o3.F.snaps === 1, [r0, el(o3, "t2").borders]);
+  const o4 = mk(); delete el(o4, "t2").style.gridLines; sel(o4, "t2", [[0, 0], [0, 1]]); el(o4, "t2").rows[0].cells[0].bd = { T: ["s1", 1] };
+  o4.F.cellBorderApply("inner", { w: 1.5, c: "#FF0000", dash: "" });
+  const q = el(o4, "t2").rows[0].cells, gq = Render.tableGrid(el(o4, "t2"));
+  t("표 객체 안쪽 · 실선 - 맞닿은 변만 · 옛 bd 변은 남음 · 실선은 두 자리", J(q[0].bd) === J({ T: ["s1", 1], R: ["#FF0000", 1.5] }) && J(q[1].bd) === J({ L: ["#FF0000", 1.5] }), [q[0].bd, q[1].bd]);
+  t("표 객체 안쪽 - 격자 칸 bd 그대로", J(gq.cells[0][0].bd) === J({ T: ["s1", 1], R: ["#FF0000", 1.5] }), gq.cells[0][0].bd);
+  const o6 = mk(); sel(o6, "t2", [[0, 0], [0, 1]]); o6.F.cellBorderApply("inner", { w: 2, c: "primary", dash: "dash" });
+  const g6 = Render.tableGrid(el(o6, "t2"));
+  t("격자(gridLines)를 켠 표 객체 = 덧씌우기 borders 에(격자가 칸 bd 를 덮으므로) · 격자 위에 보임", J(el(o6, "t2").borders) === J([[0, 0, "R", "primary", 2, "dash"], [0, 1, "L", "primary", 2, "dash"]]) && !el(o6, "t2").rows[0].cells[0].bd && J(g6.cells[0][0].bd.R) === J(["primary", 2, "dash"]) && J(g6.cells[0][0].bd.B) === J(["#ECE8E8", 1]), [el(o6, "t2").borders, g6.cells[0][0].bd]);
+  const o5 = mk(); sel(o5, "t1", [[0, 0]]); o5.F.cellBorderApply("inner", { w: 1, c: "", dash: "dash" });
+  t("한 칸 안쪽 = 걸 변 없음 - 바꾸지 않고 실행 취소 기록도 없음", !el(o5, "t1").borders && o5.F.snaps === 0, el(o5, "t1").borders);
 }
 console.log(`RESULT ${fail ? "FAIL" : "PASS"}`); process.exit(fail);

@@ -107,10 +107,15 @@ require(path.join(dir, "nexa-rich.js"));
   const tobj0 = { ...tobj, rows: [{ h: 30, cells: ["가", "나"] }, { h: 30, cells: ["합", "끝"] }] }; delete tobj0.borders;
   const P0 = C.portableOf([tobj0]).list[0];
   ok("① portableOf 회귀 - 칸 선 없는 표 = 전과 같은 모형", P0.cells.every((r) => r.every((c) => !("bd" in c))) && (!OLD || same(P0, OLD.portableOf([tobj0]).list[0])), P0);
+  const tobjD = { ...tobj, rows: [{ h: 30, cells: [{ v: "가", bd: { T: ["#0000FF", 2, "dot"] } }, "나"] }, { h: 30, cells: ["합", "끝"] }], borders: [[1, null, "B", "#C00000", 2, "dash"], [1, 1, "R", "#C00000", 1, "solid"]] };
+  const PD = C.portableOf([tobjD]).list[0];
+  ok("① portableOf 선 종류(PG-134 ④) - 칸 bd 셋째 자리 · borders 여섯째 자리 dash · dot → 모형 dash(전에는 실선) · solid 는 실선", same(PD.cells[0][0].bd, { t: { c: "#0000FF", w: 2, dash: "dot" } }) && same(PD.cells[1][0].bd, { b: { c: "#C00000", w: 2, dash: "dash" } }) && same(PD.cells[1][1].bd, { r: { c: "#C00000", w: 1 }, b: { c: "#C00000", w: 2, dash: "dash" } }), PD.cells);
 
   // 받는 슬라이드 - tableObj: 칸 bd → borders [행, 열, 변, 색, 굵기 px] · 선 없음 · 모르는 변은 싣지 않음 · 옛 꼴 그대로
   const T = C.tableObj({ kind: "table", rows: [["가", "나"]], cells: [[{ bd: { t: "#000", b: { c: "#FF0000", w: 2.67 }, l: { w: 0 } } }, { bd: { r: { c: "#123456", w: 1, dash: "dash" } } }]] });
-  ok("① tableObj - borders 굵기 px · 선 없음은 뺌(격자선) · 점선은 실선으로(슬라이드에 없음)", same(T.borders, [[0, 0, "T", "#000000", 1], [0, 0, "B", "#FF0000", 2.67], [0, 1, "R", "#123456", 1]]), T.borders);
+  ok("① tableObj - borders 굵기 px · 선 없음은 뺌(격자선) · 긴 점선 · 점선은 여섯째 자리로(PG-134 ④ - 전에는 실선) · 두 줄은 실선(슬라이드에 없음)", same(T.borders, [[0, 0, "T", "#000000", 1], [0, 0, "B", "#FF0000", 2.67], [0, 1, "R", "#123456", 1, "dash"]])
+    && same(C.tableObj({ kind: "table", rows: [["가"]], cells: [[{ bd: { t: { c: "#000000", w: 1, dash: "dot" }, b: { c: "#000000", w: 2, dash: "double" } } }]] }).borders, [[0, 0, "T", "#000000", 1, "dot"], [0, 0, "B", "#000000", 2]]), T.borders);
+  ok("① bdOfSlide - 슬라이드 칸 선 셋째 자리 dash · dot 은 모형 dash 로 · 그 밖(solid · 모르는 값)은 실선", same(C.bdOfSlide({ T: ["#FF0000", 2, "dash"], B: ["#00FF00", 1, "dot"], L: ["#0000FF", 1, "solid"], R: ["#000000", 1] }, (c) => c), { t: { c: "#FF0000", w: 2, dash: "dash" }, r: { c: "#000000", w: 1 }, b: { c: "#00FF00", w: 1, dash: "dot" }, l: { c: "#0000FF", w: 1 } }), C.bdOfSlide({ T: ["#FF0000", 2, "dash"] }, (c) => c));
   const T0 = { kind: "table", rows: [["가"]], cells: [[{ bd: { t: "#000", b: { c: "#FF0000", w: 2 } } }]] };
   ok("① tableObj 회귀 - 옛 꼴(색 글 · {c, w px}) = 전과 같은 borders", same(C.tableObj(T0).borders, [[0, 0, "T", "#000000", 1], [0, 0, "B", "#FF0000", 2]]) && (!OLD || same(C.tableObj(T0), OLD.tableObj(T0))));
 
