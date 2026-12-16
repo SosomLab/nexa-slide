@@ -2062,7 +2062,14 @@
     if (!document.body.classList.contains("print-sheets") || !pages.length) throw new Error("쪽 사본을 만들지 못했습니다");
     pages.forEach((pg, x) => pg.classList.toggle("pg-shoton", x === k));
     document.body.classList.add("pg-shot");
-    document.body.dataset.ready = Number.isInteger(k) && k >= 0 && k < pages.length ? "1" : "range";
+    if (Number.isInteger(k) && k >= 0 && k < pages.length) { document.body.dataset.ready = "1"; return; }
+    shotBlank(`${k + 1}쪽이 없습니다(전체 ${pages.length}쪽)`); document.body.dataset.ready = "range";
+  }
+  /** 쪽 그림을 찍지 못할 때(사본 실패 · 쪽 번호가 범위 밖) - 편집 화면이 찍히지 않게 화면 전체를 흰 판으로 덮고 가운데에 까닭 한 줄만 */
+  function shotBlank(why) {
+    const d = document.createElement("div"); d.id = "shotMsg";
+    d.style.cssText = "position:fixed;inset:0;z-index:2147483647;background:#fff;display:flex;align-items:center;justify-content:center;font:14px sans-serif;color:#888";
+    d.textContent = why; document.body.appendChild(d);
   }
   function leavePrint() {
     if (!S.printing) return; S.printing = false;
@@ -3362,7 +3369,7 @@
     if (new URLSearchParams(location.search).get("print") === "1") {
       if (document.fonts && document.fonts.ready) await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 3000))]);  // 글꼴이 떠야 줄 나눔이 인쇄와 같다
       const shot = new URLSearchParams(location.search).get("shot");
-      if (shot !== null) { await printShot(+shot); return; }
+      if (shot !== null) { try { await printShot(+shot); } catch (e) { shotBlank(String((e && e.message) || e)); document.body.dataset.ready = "err"; } return; }
       enterPrint(); document.body.classList.add("printing"); return;
     }  // 서버의 Chrome 인쇄(PDF) - 커서·초점 없이 그대로 찍힌다
     ENG = engineNotice({ dirty: () => !!S.dirty, save: async () => { if (S.dirty) { stopSave(); await save(); } }, onChange: () => { if (S.zoom === "fit") applyZoom("fit"); } });
