@@ -113,9 +113,18 @@
   /** 그림 배치 '위아래'(wrap topbottom · 문단 기준) - 그 문단 위에 그림이 차지할 높이(mm). 문단 위쪽에 그만큼 빈 자리를 두고 그림을 거기에 놓는다(글은 그림 위·아래로만 흐른다).
    *  빈 자리는 문단의 투명한 위 테두리라 쪽 나눔이 문단 높이로 같이 센다(편집 화면 · 인쇄 · 미리 보기 같은 기준) */
   const WRAP_GAP = 1.5;
+  /** 돌린 개체의 외접 상자(PG-129) - 개체는 가운데 기준으로 돈다(objectEl 의 transform-origin 50% 50%).
+   *  돌린 뒤 보이는 상자 = 가로 |w·cos| + |h·sin| · 세로 |w·sin| + |h·cos| 이고 가운데는 돌리기 전과 같다.
+   *  dx · dy = 돌리기 전 상자에서 한쪽으로 넓어진(음수면 좁아진) 길이(mm · 0.01 단위 반올림 - 0° · 180° 에서 정확히 0 이 되어 돌리지 않은 개체는 전과 같은 값). rot 는 objectEl 과 같은 규칙(숫자 · 360 의 배수가 아닐 때) */
+  function rotBox(w, h, rot) {
+    const r = (typeof rot === "number" && rot % 360 ? rot : 0) * Math.PI / 180, c = Math.abs(Math.cos(r)), s = Math.abs(Math.sin(r));
+    const W = w * c + h * s, H = w * s + h * c, half = (v) => Math.round(v * 50) / 100 + 0;
+    return { w: W, h: H, dx: half(W - w), dy: half(H - h) };
+  }
   function reserveOf(doc, id) {
     let mm = 0;
-    for (const o of (doc && doc.objects) || []) if (o && o.type === "image" && o.wrap === "topbottom" && o.rel === "para" && o.anchor === id) mm = Math.max(mm, Math.max(0, +o.y || 0) + (+o.h || 0) + WRAP_GAP);
+    // 돌린 그림은 외접 상자의 아래 끝까지(그림은 돌리기 전 상자 자리 y 에 그려지고 가운데 기준으로 돈다 - 위로 넘친 몫은 앞 문단 쪽이라 띄울 수 없다)
+    for (const o of (doc && doc.objects) || []) if (o && o.type === "image" && o.wrap === "topbottom" && o.rel === "para" && o.anchor === id) mm = Math.max(mm, Math.max(0, +o.y || 0) + (+o.h || 0) + rotBox(+o.w || 0, +o.h || 0, o.rot).dy + WRAP_GAP);
     return mm > 0 ? Math.round(mm * 10) / 10 : 0;
   }
   /** 바뀌었을 때만 고친다(같은 값을 다시 적어 쪽 나눔을 헛돌리지 않게) → 바뀌었나 */
@@ -127,8 +136,14 @@
   }
   /** 그림 배치 '옆으로 흐름'(wrap square · 문단 기준) - 그 문단의 왼쪽/오른쪽에 그림만 한 자리를 띄워(문단의 ::before 를 float 으로) 글이 그 옆으로 흐르게 한다.
    *  글이 그림보다 짧으면 다음 문단들도 그 옆으로 이어 흐르고, 그림 아래에서 다시 온 너비가 된다(Word 의 정사각형 둘러싸기와 같은 모양). 목록 문단은 ::before 가 글머리라 쓰지 않는다 */
+  /*  돌린 그림(PG-129): 그림은 돌리기 전 상자 자리(문단 안쪽 끝 · y)에 그려지고 가운데 기준으로 돌기 때문에, 띄우는 자리는 외접 상자를 덮게 넓힌다 -
+   *  너비 = 문단 끝에서 외접 상자의 먼 쪽 끝까지(w + dx) + 간격 · 위 = 외접 상자 위 끝(문단 위로는 못 올라감 - 0) · 아래 = 외접 상자 아래 끝 + 간격.
+   *  문단 끝 쪽으로 넘친 몫(dx)은 여백 쪽이라 띄울 수 없다. 0° 에서는 dx = dy = 0 이라 전과 같은 값 */
   function floatOf(doc, id) {
-    for (const o of (doc && doc.objects) || []) if (o && o.type === "image" && o.wrap === "square" && o.rel === "para" && o.anchor === id) return { side: o.side === "right" ? "right" : "left", w: (+o.w || 0) + WRAP_GAP * 2, h: (+o.h || 0) + WRAP_GAP, y: Math.max(0, +o.y || 0) };
+    for (const o of (doc && doc.objects) || []) if (o && o.type === "image" && o.wrap === "square" && o.rel === "para" && o.anchor === id) {
+      const w = +o.w || 0, h = +o.h || 0, b = rotBox(w, h, o.rot), y0 = Math.max(0, +o.y || 0), top = Math.max(0, y0 - b.dy);
+      return { side: o.side === "right" ? "right" : "left", w: w + WRAP_GAP * 2 + b.dx, h: h + WRAP_GAP + (y0 - top) + b.dy, y: top };
+    }
     return null;
   }
   function applyFloat(el, f, isList) {
@@ -466,5 +481,5 @@
 `;
   function injectCss(d) { d = d || document; if (d.getElementById("pg-css")) return; const s = d.createElement("style"); s.id = "pg-css"; s.textContent = CSS; d.head.appendChild(s); }
 
-  root.NexaPage = { SIZES, LIST_INDENT, pageBox, colRatio, styleOf, numberLabel, markers, blockCss, decorate, tableGrid, tableClass, tableLook, rowLook, bandOf, cellLook, reserveOf, applyReserve, floatOf, applyFloat, roman, endnoteList, fillEndnotes, blockEl, objectSvg, borderCss, shadowCss, effectCss, cropBox, cropImgCss, objectEl, renderInto, CSS, injectCss };
+  root.NexaPage = { SIZES, LIST_INDENT, pageBox, colRatio, styleOf, numberLabel, markers, blockCss, decorate, tableGrid, tableClass, tableLook, rowLook, bandOf, cellLook, reserveOf, applyReserve, rotBox, floatOf, applyFloat, roman, endnoteList, fillEndnotes, blockEl, objectSvg, borderCss, shadowCss, effectCss, cropBox, cropImgCss, objectEl, renderInto, CSS, injectCss };
 })(typeof window !== "undefined" ? window : globalThis);
