@@ -151,13 +151,23 @@ const bad=rows.filter(x=>x[0]>=hh-12&&x[0]<hh);
 return bad.length===0||J({img:[bm.width,bm.height],hh,bad,rows:rows.slice(0,40),hits,pp:pr&&[pr.top,pr.bottom,pr.height],hp:hr&&[hr.top,hr.bottom]});"""
 PGS.append(("⑩b 쪽 그림 맨 아래 12줄이 흼(둘째 쪽 - 머리말 · 꼬리말 · 쪽 번호가 있는 긴 문서) - 서버가 찍은 그대로의 PNG", BOT.replace("__K__", "1")))
 SHORT = [("⑩c 짧은 문서(본문 3블록 · 머리말 · 꼬리말 없음) 첫 쪽 그림 맨 아래 12줄이 흼", BOT.replace("__K__", "0"))]
+# ⑪ 찍기 실패 = 서버 422 + 까닭(PG-189 · shotmark.py) - 흰 그림 200 이 아님 · 실제 헤드리스 Chrome 이 그린 표식을 서버가 읽음
+SHORT.append(("⑩d 없는 쪽(page 99) · 없는 장(n 99)을 찍으면 서버가 422 + 까닭('100쪽이 없습니다(전체 N쪽)' · '99장이 없습니다(전체 2장)') · 이미지 복사 = '이미지를 만들지 못했습니다 - …' 알림 · 클립보드에 그림 없음 · 있는 쪽은 그대로 그림",
+ r"""const C=window.NexaClip; const st=async(body)=>{const r=await fetch('/api/clip-png',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}); let e=''; try{e=r.ok?'':(await r.json()).error;}catch(x){} return [r.status,e,r.headers.get('Content-Type')];};
+const a=await st({deck:'zshots',page:99,box:{w:794,h:1123},scale:1}), b=await st({deck:'zshotsl',n:99,whole:true,scale:1}), c=await st({deck:'zshots',page:0,box:{w:794,h:1123},scale:1});
+const say=[]; let r=null, err='';
+try{ r=await C.shotCopy({full:{w:794,h:1123},shown:{width:200,height:283},say:(m)=>say.push(String(m)),make:()=>C.shotFetch({base:'',body:{deck:'zshots',page:99,box:{w:794,h:1123},scale:1},w:794,h:1123,flush:()=>true})},'full'); }catch(x){ err=String(x); }
+await w(300); const ts=[...document.querySelectorAll('#toast, .toast')].map(x=>x.textContent).join(' | ');
+const okA=a[0]===422&&/^100쪽이 없습니다\(전체 \d+쪽\)$/.test(a[1]), okB=b[0]===422&&b[1]==='99장이 없습니다(전체 2장)', okC=c[0]===200&&/image\/png/.test(c[2]||'');
+const okT=/이미지를 만들지 못했습니다 - 100쪽이 없습니다/.test(ts+' '+say.join(' '))&&(!r||r.ok===false);
+return okA&&okB&&okC&&okT||J({a,b,c,r,err,ts,say});"""))
 
 
 def steps(lst):
     return [dict({"name": n, "js": HK + js}, **({"dump": True} if "(info)" in n else {})) for n, js in lst]
 
 
-doc = {"base": "http://127.0.0.1:5667", "timeout": 600, "pages": [
+doc = {"base": "http://127.0.0.1:5667", "timeout": 600, "ignoreErrors": "status of 422 .*api/clip-png", "pages": [
     {"url": "/studio/#tbltest/1", "wait": 2500, "steps": [{"name": "덱 만들기 - zshotsl(슬라이드 2장) · zshot(zcrlong + 머리말 · 꼬리말 · 쪽 번호 · 쪽 기준 개체) · zshotl(가로)", "js": SETUP}]},
     {"url": "/studio/#zshotsl/1", "wait": 3000, "steps": steps(SL)},
     {"url": "/studio/page.html?deck=zshot", "wait": 3000, "steps": steps(PGS)},
