@@ -2858,7 +2858,8 @@ class H(BaseHTTPRequestHandler):
         저장된 덱을 그리므로 편집기가 먼저 저장하고 부른다. 브라우저가 없으면 501(편집기는 공용 모형을 직접 그린 그림을 쓴다).
         whole: true 면 그 장 전체(바탕 포함 · 1280 × 720 · ids · box 는 보지 않는다) - 미리보기의 '이미지로 복사'(scale 1 = 100%).
         페이지 문서(덱 종류를 서버가 읽어 가른다)는 {deck, page(쪽 번호 0부터), box{w, h}(쪽 크기 96dpi px), scale?} - page.html?print=1&shot=<쪽> 을 찍는다
-        (인쇄 쪽 사본과 같은 배치 · n · ids 는 보지 않는다). 쪽 수는 화면이 배치해야 알 수 있어 여기서는 0 ~ 1999 만 본다(넘으면 화면이 빈 그림을 그린다)."""
+        (인쇄 쪽 사본과 같은 배치 · n · ids 는 보지 않는다). 쪽 수는 화면이 배치해야 알 수 있어 여기서는 0 ~ 1999 만 본다(넘으면 화면이 흰 판 + 표식을 그린다).
+        화면이 그릴 것이 없으면(쪽 · 장 번호가 범위 밖 · 쪽 사본 · 슬라이드를 그리지 못함) 그림 왼쪽 위의 표식(shotmark.py)을 읽어 422 + 까닭(흰 그림을 돌려주지 않는다)."""
         import shutil
         import tmpfiles
         if HUB:
@@ -2914,6 +2915,11 @@ class H(BaseHTTPRequestHandler):
                 data = png.read_bytes()
         finally:
             CLIP_LOCK.release()
+        # 화면이 그릴 것이 없어 흰 판을 그렸으면(쪽 · 장 번호가 범위 밖 · 사본 · 그리기 실패) 왼쪽 위에 표식을 남긴다 - 흰 그림을 200 으로 주지 않고 까닭을 오류로(shotmark.py)
+        import shotmark
+        why = shotmark.reason(shotmark.read_mark(data, scale), "page" if page is not None else "slide", page + 1 if page is not None else n)
+        if why:
+            return self.err(422, why)
         self.send_response(200)
         self.send_header("Content-Type", "image/png")
         self.send_header("Content-Length", str(len(data)))
