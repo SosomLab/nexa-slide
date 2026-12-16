@@ -436,15 +436,12 @@
   function setCellBordersX(x, ids, where, st) {
     if (ids.length > 1 && S.csel && S.csel.loose) { for (const id of ids) setCellBordersX(x, [id], where, st); return x; }  // 떨어진 칸 - 칸마다
     const want = new Set(ids), bx = cellBoxes(x).filter((y) => want.has(y.c.id)); if (!bx.length) return x;
-    const r0 = Math.min(...bx.map((y) => y.r)), r1x = Math.max(...bx.map((y) => y.r + y.rs)), c0 = Math.min(...bx.map((y) => y.col)), c1 = Math.max(...bx.map((y) => y.col + y.cs));
-    for (const y of bx) {
-      const b = { ...(y.c.border || {}) }, T0 = y.r === r0, B0 = y.r + y.rs === r1x, L0 = y.col === c0, R0 = y.col + y.cs === c1, out = where === "box", inn = where === "inner", all = where === "all";
-      if (all || ((out || where === "top") && T0) || (inn && !T0)) b.top = { ...st };
-      if (all || ((out || where === "bottom") && B0) || (inn && !B0)) b.bottom = { ...st };
-      if (all || ((out || where === "left") && L0) || (inn && !L0)) b.left = { ...st };
-      if (all || ((out || where === "right") && R0) || (inn && !R0)) b.right = { ...st };
+    const NM = { T: "top", B: "bottom", L: "left", R: "right" }, sides = NexaTable.borderSides(bx.map((y) => ({ r: y.r, c: y.col, rs: y.rs, cs: y.cs })), where);  // 공용(nexa-table.js - 슬라이드 표와 같은 계산 · 옛 식과 같음은 nexa_table_check)
+    bx.forEach((y, i) => {
+      const b = { ...(y.c.border || {}) };
+      for (const k of sides[i].sides) b[NM[k]] = { ...st };
       if (Object.keys(b).length) y.c.border = b; else delete y.c.border;
-    }
+    });
     return x;
   }
   /** 지금 고른 칸들의 id - 범위가 없으면 커서가 있는 칸 하나 */
