@@ -103,7 +103,7 @@ S1 = [
     step("b2 긴 문단(w02) 첫 줄 높이의 오른쪽 여백 누름 → w02 첫 줄 끝(둘째 줄 시작 L1 의 ±1 · 문단 끝 아님)",
          "await esc(); pel('w02').scrollIntoView({block:'center'}); await w(250);\n"
          "const ln=lines('w02'); if(!ln||ln.L1<0) return J({why:'w02 가 한 줄뿐',ln});\n"
-         "const pr=R(paper()), er=R(edEl()); const x=Math.min(pr.right-8,er.right+30), y=ln.y1;\n"
+         "const pr=R(paper()), er=R(edEl()); const sc=q('#scroll'), vr=Math.min(pr.right,R(sc).left+sc.clientWidth); const x=Math.min(vr-8,er.right+30), y=ln.y1;\n"
          "blurAll(); const p=await press(x,y,{},paper()); if(p.miss) return J({why:'not #paper',p,pr:pr.right,er:er.right});\n"
          "const s=sel(); return (p.pd&&document.activeElement===edEl()&&s&&s.id==='w02'&&s.c&&Math.abs(s.off-ln.L1)<=1&&s.off<len('w02'))||J({pd:p.pd,s,L1:ln.L1,len:len('w02'),x,y});"),
     step("b3 긴 문단(w02) 왼쪽 여백(본문 왼쪽 - 40px · 표 행 고르기 22px 구역 밖) 첫 줄 → offset 0 / 둘째 줄 → 둘째 줄 처음(L1 ±1)",
@@ -116,7 +116,7 @@ S1 = [
          "return ok||J({s1,s2,L1:ln.L1,x,y1:ln.y1,y2:ln.y2});"),
     step("b4 한 줄 문단(w01) 오른쪽 여백 누름 → w01 끝(offset = 글 길이)",
          "await esc(); pel('w01').scrollIntoView({block:'center'}); await w(250);\n"
-         "const ln=lines('w01'), pr=R(paper()), er=R(edEl()); const x=Math.min(pr.right-8,er.right+30);\n"
+         "const ln=lines('w01'), pr=R(paper()), er=R(edEl()); const sc=q('#scroll'), vr=Math.min(pr.right,R(sc).left+sc.clientWidth); const x=Math.min(vr-8,er.right+30);\n"
          "blurAll(); const p=await press(x,ln.y1,{},paper()); if(p.miss) return J({why:'not #paper',p});\n"
          "const s=sel(); return (p.pd&&s&&s.id==='w01'&&s.off===len('w01')&&s.c)||J({pd:p.pd,s,len:len('w01')});"),
     step("c1 표 t1 왼쪽 22px 구역(표 왼쪽 - 10px · 둘째 행 가운데) 누름 → 행 고르기 그대로(S.csel.line.what = row · 칸 c21 · c22) · 본문 커서(w01 2) 안 옮김 · Esc 로 풀림",
