@@ -97,3 +97,11 @@ header .sp { flex: 1; }
 /* 도움 글 · 세션 창의 줄 - 시트 · 페이지가 같은 값으로 따로 두던 것(PG-012). 슬라이드는 자기 .hint(여백 포함) · .row 가 뒤에서 같은 값을 준다 */
 .hint { color: var(--ink2); font-size: 12px; }
 #sessDlg .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+/* 패널 크기 조절 띠(NexaSide.resizer - 세 편집기의 왼쪽 미리보기 · 오른쪽 패널 · 슬라이드 아래 패널이 같이 쓰는 한 컴포넌트가 class 를 붙인다).
+   자리 · 크기(position · 폭 · z-index)만 화면마다(#railSplit · #rightSplit · #sideSplit · #bottomSplit) - 표시 · 커서 · 끄는 동안 선택 막기는 여기 한 곳 */
+.nx-split { touch-action: none; outline: none; }
+.nx-split-x { cursor: col-resize; } .nx-split-y { cursor: row-resize; }
+.nx-split:hover, .splitting .nx-split { background: rgba(169, 31, 36, .18); }
+.nx-split:focus-visible { background: rgba(169, 31, 36, .32); }  /* 키보드 초점(← → · ↑ ↓ 로 조절) - 누름 표시보다 짙게 */
+.nx-split-off { display: none !important; }  /* 좁은 창에서 끈 띠(narrow) */
+body.splitting { user-select: none; }

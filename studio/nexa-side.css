@@ -59,7 +59,7 @@
 /* 옆 패널 손잡이 · 숨김 - 시트 · 페이지가 같은 값으로 따로 두던 것(PG-012). 슬라이드는 이 파일을 싣지 않는다(#right · #rightSplit)
    요청 탭의 칸(.compose · .tgt · 단추 줄 · #reqText · #reqFilter · #reqList)은 세 편집기 공용 nexa-requests.css 로 옮겼다 */
 #sideSplit { position: absolute; left: -3px; top: 0; width: 6px; height: 100%; cursor: col-resize; z-index: 3; }
-#sideSplit:hover, .splitting #sideSplit { background: rgba(169, 31, 36, .18); }  /* 슬라이드 #rightSplit 과 같은 표시 */
+/* #sideSplit 의 누름 · 초점 · 끄는 중 표시는 공용 .nx-split(nexa-shell.css - 세 화면의 크기 띠가 같은 규칙) */
 body.noside #side { display: none; }
 #side .row { display: flex; gap: 6px; align-items: center; }
 #side .hint { color: var(--ink2); font-size: 12px; }

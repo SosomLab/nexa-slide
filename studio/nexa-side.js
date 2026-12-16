@@ -221,37 +221,110 @@
       onVersion(v) { if (!v || v.changes == null) return; if (lastVer == null) { lastVer = v.changes; return; } if (v.changes !== lastVer) { lastVer = v.changes; loadChanges(); if (P.tab === "hist") loadHist(); } },
     };
   }
-  /** 패널 크기 조절 띠(세 편집기 공통 기준) - 끌면 바로 반영 · 두 번 누르면 처음 크기(CSS 의 기본값) · 크기는 브라우저에 기억.
-   *  옆 패널의 기준 = 240 ~ min(720, 화면 절반). 슬라이드의 왼쪽 레일 · 아래 패널도 같은 함수를 쓴다(범위만 다르다).
-   *  o: handle(끄는 띠) · panel(크기를 잴 패널) · cssVar(예 "--sideW") · key(기억할 localStorage 키) · onResize(크기가 바뀐 뒤 - 화면을 다시 맞출 때)
+  /** 패널 크기 조절 띠 - 세 편집기(슬라이드 · 페이지 · 시트)의 왼쪽 미리보기 · 오른쪽 패널 · 아래 패널이 같이 쓰는 한 컴포넌트.
+   *  끌면 바로 반영 · 놓으면 기억 · 두 번 누르면 처음 크기(CSS 의 기본값) · 손잡이에 초점을 두고 ← →(세로 띠) / ↑ ↓(가로 띠) = 8px · Shift = 32px · Home/End = 최소/최대.
+   *  옆 패널의 기준 = 240 ~ min(720, 화면 절반). 가로 패널은 서로의 폭을 같이 보고 가운데(편집 영역)가 center(기본 360px)보다 좁아지지 않게 최대를 줄인다.
+   *  창이 줄어 기억한 크기가 넘치면 보이는 크기만 줄이고(기억은 그대로) 창이 다시 커지면 기억한 크기로 돌아간다.
+   *  겉모습은 nexa-shell.css 의 .nx-split(화면마다 자리 · 크기만 따로). 접힌 패널(display none) 안의 손잡이는 같이 숨는다.
+   *  o: handle(끄는 띠) · panel(크기를 잴 패널) · cssVar(예 "--sideW") · key(기억할 localStorage 키) · oldKeys([옛 키…] - 새 키가 비었으면 읽어 옮긴다)
+   *     onResize(크기, {live, by})(크기가 바뀐 뒤 - live = 끄는 중: 가벼운 것만 · false = 놓음 · 키 · 두 번 누름 · 창 크기 맞춤 / by = "drag" · "key" · "reset" · "set" · "fit"(창이 줄거나 커져 기억한 크기를 다시 맞춤))
    *     dir(-1 = 오른쪽·아래 패널: 왼쪽·위로 끌면 커진다 - 기본 · 1 = 왼쪽 레일) · axis("x" 폭 - 기본 · "y" 높이)
-   *     min · max(숫자 = 그 값과 화면×ratio 중 작은 쪽 · 함수 = 그 값 그대로) · ratio(기본 0.5) · measure()(지금 크기 - 없으면 panel 의 폭/높이) */
-  const SIDE_MIN = 240, SIDE_MAX = 720;
+   *     min · max(숫자 = 그 값과 화면×ratio 중 작은 쪽 · 함수 = 그 값 그대로) · ratio(기본 0.5) · center(가운데 최소 - x 기본 360 · y 기본 0)
+   *     narrow(창 폭이 이보다 좁으면 끈다 - 기본 0 = 늘 켬) · measure()(지금 크기 - 없으면 panel 의 폭/높이)
+   *  → { size() 지금 크기 · limits() {lo, hi} · set(w) 기억까지 · reset() 처음 크기 · refit() 창·옆 패널이 바뀐 뒤 다시 맞춤 } */
+  const SIDE_MIN = 240, SIDE_MAX = 720, CENTER_MIN = 360, STEP = 8, STEP_BIG = 32;
+  const PANES = [];  // 이 화면의 크기 띠들 - 가로 띠끼리 서로의 폭을 더해 가운데 최소 너비를 지킨다
+  /** 순수 계산(화면 없이 시험 - tests/pane_resize_check.js) */
+  const paneMath = {
+    /** 크기 범위 - min(기본 240) ~ max. max = 함수 값(fixed) 또는 min(max(기본 720), view × ratio(기본 0.5)) · center > 0 이면 view - center - others 로 더 줄인다. 최대가 최소보다 작으면 최소(가운데보다 패널 최소가 먼저) */
+    limits(a) {
+      const lo = a.min || SIDE_MIN, view = a.view || 0;
+      let hi = a.fixed != null ? a.fixed : Math.min(a.max || SIDE_MAX, view * (a.ratio || 0.5));
+      if (a.center > 0 && view > 0) hi = Math.min(hi, view - a.center - (a.others || 0));
+      return { lo, hi: Math.max(lo, hi) };
+    },
+    clamp(w, r) { return Math.round(Math.max(r.lo, Math.min(r.hi, w))); },
+    /** 키 → 새 크기(이 띠의 키가 아니면 null). dir 1 = 왼쪽 레일(→ 가 넓힘) · -1 = 오른쪽·아래 패널(← · ↑ 가 넓힘) · y = 가로 띠(↑ ↓) */
+    key(k, shift, w, r, dir, y) {
+      if (k === "Home") return r.lo;
+      if (k === "End") return Math.round(r.hi);
+      const s = (y ? { ArrowUp: -1, ArrowDown: 1 } : { ArrowLeft: -1, ArrowRight: 1 })[k];
+      if (!s) return null;
+      return paneMath.clamp(w + s * (shift ? STEP_BIG : STEP) * (dir === 1 ? 1 : -1), r);
+    },
+    /** 기억한 크기 - key 다음 oldKeys 차례로 첫 양수. get(k) → 문자열|null → {w, from} */
+    read(get, key, oldKeys) {
+      for (const k of [key].concat(oldKeys || [])) { const v = +get(k); if (v > 0) return { w: v, from: k }; }
+      return { w: 0, from: null };
+    },
+  };
   function resizer(o) {
-    const doc = root.document, de = doc.documentElement, y = o.axis === "y";
-    const store = (v) => { try { if (v) root.localStorage.setItem(o.key, String(v)); else root.localStorage.removeItem(o.key); } catch (e) { /* 기억 못 해도 그대로 */ } };
-    const dir = o.dir === 1 ? 1 : -1;
-    const hi = () => (typeof o.max === "function" ? o.max() : Math.min(o.max || SIDE_MAX, (y ? root.innerHeight : root.innerWidth) * (o.ratio || 0.5)));
-    const clamp = (w) => Math.round(Math.max(o.min || SIDE_MIN, Math.min(hi(), w)));
-    const set = (w) => { if (w) de.style.setProperty(o.cssVar, w + "px"); else de.style.removeProperty(o.cssVar); if (o.onResize) o.onResize(); };
-    const size = () => { if (o.measure) return o.measure(); const r = o.panel.getBoundingClientRect(); return y ? r.height : r.width; };
+    const doc = root.document, de = doc.documentElement, y = o.axis === "y", h = o.handle;
+    const ls = { get: (k) => { try { return root.localStorage.getItem(k); } catch (e) { return null; } },
+      set: (k, v) => { try { if (v) root.localStorage.setItem(k, String(v)); else root.localStorage.removeItem(k); } catch (e) { /* 기억 못 해도 그대로 */ } } };
+    const dir = o.dir === 1 ? 1 : -1, center = o.center != null ? o.center : (y ? 0 : CENTER_MIN);
+    const view = () => (y ? root.innerHeight : root.innerWidth);
+    const size = () => { if (o.measure) return o.measure(); if (!o.panel) return 0; const r = o.panel.getBoundingClientRect(); return y ? r.height : r.width; };
+    const me = { y, size };
+    const others = () => PANES.reduce((s, p) => s + (p !== me && !p.y ? p.size() || 0 : 0), 0);  // 다른 가로 패널들의 지금 폭(접혀 숨으면 0)
+    const limits = () => paneMath.limits({ min: o.min, max: o.max, ratio: o.ratio, view: view(), center, others: y ? 0 : others(), fixed: typeof o.max === "function" ? o.max() : null });
+    const clamp = (w) => paneMath.clamp(w, limits());
+    const off = () => !!(o.narrow && root.innerWidth < o.narrow);
     const at = (e) => (y ? e.clientY : e.clientX);
-    let w0 = 0; try { w0 = +root.localStorage.getItem(o.key) || 0; } catch (e) { w0 = 0; }
-    if (w0) de.style.setProperty(o.cssVar, clamp(w0) + "px");
-    if (!o.handle) return;
+    const got = paneMath.read(ls.get, o.key, o.oldKeys);
+    let saved = got.w, shown = 0;  // saved = 기억한 크기(0 = 처음 크기) · shown = 지금 CSS 변수에 넣은 값(창이 좁으면 saved 보다 작다)
+    if (got.from && got.from !== o.key) ls.set(o.key, saved);
+    const aria = () => { if (!h) return; const r = limits(); h.setAttribute("aria-valuemin", Math.round(r.lo)); h.setAttribute("aria-valuemax", Math.round(r.hi)); h.setAttribute("aria-valuenow", Math.round(shown || size())); };
+    const put = (w) => { shown = w || 0; if (w) de.style.setProperty(o.cssVar, w + "px"); else de.style.removeProperty(o.cssVar); };
+    const set = (w, live, by) => { put(w); aria(); if (o.onResize) o.onResize(w || Math.round(size()), { live: !!live, by }); };
+    const keep = (w) => { saved = w || 0; ls.set(o.key, saved); };
+    if (saved) put(clamp(saved));
+    PANES.push(me);
+    const refit = () => {
+      if (h) { const x = off(); h.classList.toggle("nx-split-off", x); h.tabIndex = x ? -1 : 0; }
+      if (!saved) return;
+      const w = clamp(saved); if (w !== shown) set(w, false, "fit");
+    };
+    root.addEventListener("resize", refit);
+    const api = { size: () => shown || Math.round(size()), limits, set: (w) => { const v = w ? clamp(w) : 0; keep(v); set(v, false, "set"); }, reset: () => { keep(0); set(0, false, "reset"); }, refit };
+    if (!h) return api;
+    h.classList.add("nx-split", y ? "nx-split-y" : "nx-split-x");
+    h.setAttribute("role", "separator"); h.setAttribute("aria-orientation", y ? "horizontal" : "vertical");
+    h.tabIndex = 0; aria();
     let ptrAt = -1e9;
     const down = (e) => {
       if (e.type === "pointerdown") ptrAt = e.timeStamp; else if (e.timeStamp - ptrAt < 800) return;  // 같은 누르기의 mousedown - pointerdown 에서 이미 처리했다
-      if (e.button !== 0) return;
-      e.preventDefault(); const p0 = at(e), start = size(); let last = 0;
+      if (e.button !== 0 || off()) return;
+      e.preventDefault();
+      if (e.type === "pointerdown" && h.setPointerCapture) { try { h.setPointerCapture(e.pointerId); } catch (x) { /* 캡처 못 해도 창 듣개로 따라간다 */ } }
+      const p0 = at(e), start = size(); let last = 0;
       doc.body.classList.add("splitting");
-      const mv = (ev) => { last = clamp(start + dir * (at(ev) - p0)); set(last); };
-      const up = () => { for (const t of ["pointermove", "mousemove"]) root.removeEventListener(t, mv); for (const t of ["pointerup", "mouseup"]) root.removeEventListener(t, up); doc.body.classList.remove("splitting"); if (last) store(last); };
+      const mv = (ev) => { const w = clamp(start + dir * (at(ev) - p0)); if (w === last) return; last = w; set(w, true, "drag"); };
+      const up = () => {
+        for (const t of ["pointermove", "mousemove"]) root.removeEventListener(t, mv);
+        for (const t of ["pointerup", "mouseup", "pointercancel"]) root.removeEventListener(t, up);
+        doc.body.classList.remove("splitting");
+        if (last) { keep(last); set(last, false, "drag"); }  // 놓을 때 한 번 더(live false) - 화면이 무거운 다시 맞춤을 여기서
+      };
       for (const t of ["pointermove", "mousemove"]) root.addEventListener(t, mv);
-      for (const t of ["pointerup", "mouseup"]) root.addEventListener(t, up);
+      for (const t of ["pointerup", "mouseup", "pointercancel"]) root.addEventListener(t, up);
     };
-    o.handle.addEventListener("pointerdown", down); o.handle.addEventListener("mousedown", down);
-    o.handle.addEventListener("dblclick", () => { store(0); set(0); });
+    h.addEventListener("pointerdown", down); h.addEventListener("mousedown", down);
+    h.addEventListener("dblclick", () => { if (!off()) api.reset(); });
+    h.addEventListener("focus", aria);
+    // Tab 으로 초점을 받은 손잡이는 다른 곳을 누르면 놓는다 - 슬라이드 개체 누름은 preventDefault 라 초점이 안 옮아 ← 가 패널로 오던 것(PG-190 ⑥b)
+    const let_go = (e) => { if (doc.activeElement === h && e.target !== h) h.blur(); };
+    root.addEventListener("pointerdown", let_go, true); root.addEventListener("mousedown", let_go, true);
+    // 키는 window 캡처에서 - 문서 캡처에 걸린 개체 키(nexa-objects 의 화살표 = 고른 개체 옮기기)보다 먼저 받고 막는다
+    root.addEventListener("keydown", (e) => {
+      if (e.target !== h || off() || e.altKey || e.ctrlKey || e.metaKey) return;
+      if (h.getClientRects && !h.getClientRects().length) { if (h.blur) h.blur(); return; }  // 패널을 접어 손잡이가 숨었다 - 숨은 패널은 0 으로 재여 최소 폭으로 줄던 것(PG-190 ⑩b) · 키는 화면에 넘긴다
+      const cur = shown || Math.round(size()), w = paneMath.key(e.key, e.shiftKey, cur, limits(), dir, y);
+      if (w == null) return;
+      e.preventDefault(); e.stopPropagation();
+      if (w !== cur) { keep(w); set(w, false, "key"); }
+    }, true);
+    return api;
   }
-  root.NexaSide = { mount, esc, resizer };
+  root.NexaSide = { mount, esc, resizer, paneMath };
 })(typeof window !== "undefined" ? window : globalThis);
