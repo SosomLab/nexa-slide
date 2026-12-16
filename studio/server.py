@@ -2855,7 +2855,8 @@ class H(BaseHTTPRequestHandler):
     def api_post_clip_png(self, _, q):
         """개체 복사용 그림 - 슬라이드의 그 요소들만 그린 PNG(투명 바탕). {deck, n(장 번호 1부터), ids[요소 id], box{x, y, w, h}(슬라이드 px), scale?(1~3 · 기본 2)} → image/png.
         헤드리스 Chrome/Edge 로 slide.html?…&only=…&crop=x,y 를 찍는다(1~3초 · 한 번에 하나). 창은 상자보다 작게 잡지 못할 수 있어 넉넉히 잡고, 화면(편집기)이 왼쪽 위 w × h 를 잘라 쓴다.
-        저장된 덱을 그리므로 편집기가 먼저 저장하고 부른다. 브라우저가 없으면 501(편집기는 공용 모형을 직접 그린 그림을 쓴다)."""
+        저장된 덱을 그리므로 편집기가 먼저 저장하고 부른다. 브라우저가 없으면 501(편집기는 공용 모형을 직접 그린 그림을 쓴다).
+        whole: true 면 그 장 전체(바탕 포함 · 1280 × 720 · ids · box 는 보지 않는다) - 미리보기의 '이미지로 복사'(scale 1 = 100%)."""
         import shutil
         import tmpfiles
         if HUB:
@@ -2872,15 +2873,17 @@ class H(BaseHTTPRequestHandler):
         except (TypeError, ValueError):
             return self.err(400, "n · box · scale 은 숫자")
         ids = [str(s) for s in (b.get("ids") or []) if re.fullmatch(r"[A-Za-z0-9_.\-]{1,60}", str(s))][:200]
-        if n < 1 or not ids or not (1 <= w <= 4000 and 1 <= h <= 4000) or abs(x) > 8000 or abs(y) > 8000:
+        whole = b.get("whole") is True
+        if whole:
+            x, y, w, h, ids = 0.0, 0.0, 1280.0, 720.0, []
+        if n < 1 or not (ids or whole) or not (1 <= w <= 4000 and 1 <= h <= 4000) or abs(x) > 8000 or abs(y) > 8000:
             return self.err(400, "n · ids · box 가 필요하다")
         browsers = [r"C:\Program Files\Google\Chrome\Application\chrome.exe", r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
                     r"C:\Program Files\Microsoft\Edge\Application\msedge.exe", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"]
         br = next((p for p in browsers if Path(p).exists()), None) or shutil.which("chrome") or shutil.which("google-chrome") or shutil.which("msedge") or shutil.which("chromium")
         if not br:
             return self.err(501, "Chrome/Edge 가 없어 그림을 만들 수 없다")
-        url = (f"http://127.0.0.1:{self.server.server_port}/studio/slide.html?deck={quote(i)}&n={n}&only={quote(','.join(ids))}"
-               f"&crop={x:g},{y:g}")
+        url = f"http://127.0.0.1:{self.server.server_port}/studio/slide.html?deck={quote(i)}&n={n}" + ("" if whole else f"&only={quote(','.join(ids))}&crop={x:g},{y:g}")
         if not CLIP_LOCK.acquire(timeout=20):
             return self.err(429, "그림을 만드는 중이다 - 잠시 뒤 다시")
         try:

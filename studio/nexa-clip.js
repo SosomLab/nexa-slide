@@ -452,6 +452,62 @@
     } finally { root.URL.revokeObjectURL(url); }
   }
 
+  // ---------------------------------------------------------------- 미리보기를 그림으로 복사(세 화면 공용 - 오른쪽 클릭 메뉴 두 항목)
+  // 선명한 = 그 장/쪽의 100% 크기(슬라이드 1280 × 720) · 썸네일 = 지금 화면에 보이는 그 미리보기의 크기(CSS px). 그림 만들기(100% PNG)는 화면이 준다(make) -
+  // 슬라이드는 서버 헤드리스 Chrome(/api/clip-png whole) · PowerPoint 렌더 미리보기는 렌더된 PNG 파일. 썸네일은 100% 그림을 canvas 로 줄인다.
+  const SHOT = { full: "선명한 이미지로 복사(100%)", thumb: "썸네일 이미지로 복사(보이는 크기)" };
+  /** 복사할 그림 크기 - which = "full" | "thumb" · full = 100% 크기 {w, h} · shown = 보이는 미리보기 {w, h} 또는 DOMRect({width, height}) → {w, h}(정수 · 1 이상).
+   *  썸네일인데 보이는 크기를 모르면(0 · 숨김) 100% 크기 · 순수 함수 */
+  function shotSize(which, full, shown) {
+    const r = (v) => Math.max(1, Math.round(+v || 0)), f = { w: r(full && full.w), h: r(full && full.h) };
+    if (which !== "thumb" || !shown) return f;
+    const sw = +(shown.width != null ? shown.width : shown.w) || 0, sh = +(shown.height != null ? shown.height : shown.h) || 0;
+    return sw > 0 && sh > 0 ? { w: r(sw), h: r(sh) } : f;
+  }
+  /** PNG(blob) → w × h 로 맞춘 PNG(같은 크기면 그대로). 크게 줄일 때는 절반씩 줄여 계단을 덜어 낸다 → Promise<Blob | null> */
+  async function scalePng(blob, w, h) {
+    if (!blob || !root.document) return null;
+    const url = root.URL.createObjectURL(blob);
+    try {
+      const im = await loadImg(url); if (!im) return null;
+      if (im.naturalWidth === w && im.naturalHeight === h) return blob;
+      let src = im, sw = im.naturalWidth, sh = im.naturalHeight;
+      const step = (cw, ch) => { const cv = root.document.createElement("canvas"); cv.width = cw; cv.height = ch; const g = cv.getContext("2d"); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high"; g.drawImage(src, 0, 0, cw, ch); src = cv; sw = cw; sh = ch; return cv; };
+      while (sw / 2 >= w && sh / 2 >= h) step(Math.round(sw / 2), Math.round(sh / 2));
+      return await toBlob(step(w, h));
+    } finally { root.URL.revokeObjectURL(url); }
+  }
+  /** 미리보기 한 장을 그림(image/png)으로 클립보드에 - 메뉴 누름(사용자 입력) 안에서 부른다. 그림은 Promise 로 넘겨 만드는 동안(1~3초) 기다린다.
+   *  o = { make() → Promise<Blob>(100% PNG · 못 만들면 Error(까닭)를 던진다), full: {w, h}, shown() → {w, h} | DOMRect, say(msg, ms)(알림 - toast) } → Promise<{ok, w, h, error?}> */
+  function shotCopy(o, which) {
+    const say = (m, ms) => { try { if (o.say) o.say(m, ms); } catch (e) { /* 알림 실패는 무시 */ } };
+    const nc = root.navigator && root.navigator.clipboard, CI = root.ClipboardItem;
+    const size = shotSize(which, o.full, typeof o.shown === "function" ? o.shown() : o.shown);
+    if (!nc || !nc.write || !CI || !root.Blob) {
+      const m = "이 주소에서는 클립보드에 그림을 쓸 수 없습니다(https 또는 localhost 에서만 됩니다)"; say(m, 5000); return Promise.resolve({ ok: false, ...size, error: m });
+    }
+    say("이미지를 만드는 중…", 20000);
+    const png = Promise.resolve().then(o.make)
+      .then((b) => { if (!b) throw new Error("그림이 없습니다"); return scalePng(b, size.w, size.h); })
+      .then((b) => { if (!b) throw new Error("그림 크기를 맞추지 못했습니다"); return b; });
+    png.catch(() => {});  // 아래 쓰기가 받는다 - 처리 안 된 거절 경고를 내지 않게
+    const write = (p) => nc.write([new CI({ "image/png": p })]);
+    let w; try { w = write(png); } catch (e) { w = png.then(write); }  // ClipboardItem 이 Promise 를 받지 않는 브라우저 - 그림이 된 뒤에 쓴다
+    return Promise.resolve(w).then(() => png).then(() => { say(`이미지를 복사했습니다(${size.w} × ${size.h})`, 3500); return { ok: true, ...size }; },
+      (e) => png.then(() => null, (m) => m).then((mk) => {
+        const why = (x) => String((x && x.message) || x || "").trim() || "?";
+        const m = mk ? `이미지를 만들지 못했습니다 - ${why(mk)}`
+          : e && e.name === "NotAllowedError" ? "클립보드에 쓰지 못했습니다 - 권한이 거절되었습니다(창에 초점이 있는지 · 주소 표시줄의 클립보드 권한을 확인하세요)"
+          : `클립보드에 쓰지 못했습니다 - ${why(e)}`;
+        say(m, 6000); return { ok: false, ...size, error: m };
+      }));
+  }
+  /** 미리보기 오른쪽 클릭 메뉴에 넣을 두 항목(공용 openMenu 항목 - 구분선 뒤) · o = shotCopy 의 o · lead === false 면 구분선 없이 */
+  function shotItems(o, lead) {
+    const it = [{ label: SHOT.full, act: () => shotCopy(o, "full") }, { label: SHOT.thumb, act: () => shotCopy(o, "thumb") }];
+    return lead === false ? it : ["-", ...it];
+  }
+
   // ---------------------------------------------------------------- 밖에서 온 것 · 글로 붙여넣기 · 골라 붙여넣기
   let shiftAt = 0;  // 마지막으로 Ctrl+Shift+V 를 누른 때 - paste 이벤트에는 Shift 가 실리지 않는다
   if (root.document && root.document.addEventListener) root.document.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && (e.key === "v" || e.key === "V")) shiftAt = Date.now(); }, true);
@@ -1270,5 +1326,5 @@
   }
   /** 셀 · 칸 범위 복사의 HTML 에 표식을 넣는다(서버가 이 PC 의 복사인지 보는 표식 - 개체 복사의 data-nexa-clip 과 같다) → { html, id } */
   function markHtml(html) { const id = newId(); return { id, html: /<table/i.test(html) ? html.replace(/<table/i, `<table data-nexa-clip="${id}"`) : `<div data-nexa-clip="${id}"></div>` + html }; }
-  root.NexaClip = { bdSide, bdOfCss, bdFold, bdOfPage, pageOfBd, bdOfSlide, bdBorders, slideRich, slideCopy, fileSrcs, clipFiles, pastePics, clipPics, webPics, bigNote, fetchPic, moveIn, grpXf, xfPt, xfBox, rotNorm, slideEls, tableObj, portableOf, unmark, zwOff, zwPortable, chartSvg, svgPng, svgPics, nativeSend, pptPaste, pptAsk, onNotice, notice, bump, baseUrl, appOf, textOverPic, htmlParts, sheetParts, htmlTables, picPlan, picPng, markEsc, slideText, htmlSlideText, richTable, markHtml, r1c1ToA1, xlFormulas, a1ToR1C1, xlsXml, xlsSend, xlsFontKeeps, xlHtmlFormula, xlHtmlBack, KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, nativeOn, draw, cropPng, wrap, writeWithPng, asText, htmlGrid, htmlTable, faceOf, faceMost, tsvGrid, readAll, choose, special, idOf, clean, cssColor, cssPx, cssDecl, tableHtml, famCss };
+  root.NexaClip = { bdSide, bdOfCss, bdFold, bdOfPage, pageOfBd, bdOfSlide, bdBorders, slideRich, slideCopy, fileSrcs, clipFiles, pastePics, clipPics, webPics, bigNote, fetchPic, moveIn, grpXf, xfPt, xfBox, rotNorm, slideEls, tableObj, portableOf, unmark, zwOff, zwPortable, chartSvg, svgPng, svgPics, shotSize, scalePng, shotCopy, shotItems, SHOT, nativeSend, pptPaste, pptAsk, onNotice, notice, bump, baseUrl, appOf, textOverPic, htmlParts, sheetParts, htmlTables, picPlan, picPng, markEsc, slideText, htmlSlideText, richTable, markHtml, r1c1ToA1, xlFormulas, a1ToR1C1, xlsXml, xlsSend, xlsFontKeeps, xlHtmlFormula, xlHtmlBack, KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, nativeOn, draw, cropPng, wrap, writeWithPng, asText, htmlGrid, htmlTable, faceOf, faceMost, tsvGrid, readAll, choose, special, idOf, clean, cssColor, cssPx, cssDecl, tableHtml, famCss };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -1,0 +1,63 @@
+// 미리보기를 이미지로 복사(nexa-clip.js shotSize · shotItems · shotCopy) - 화면 없이(가짜 클립보드) 돌린다
+//   ① 크기: 선명한 = 100% 크기 · 썸네일 = 보이는 크기(DOMRect · {w, h} · 반올림) · 보이는 크기를 모르면 100%
+//   ② 메뉴 항목: 구분선 뒤 두 항목(문구 · 순서) · lead false 면 구분선 없이
+//   ③ 복사: 클립보드 없음 알림 · image/png 하나를 Promise 로 넘김 · 만들기 실패 까닭 · 권한 거절(NotAllowedError) 알림 · 만드는 중 알림
+// 실행: node studio/tests/preview_shot_check.js
+global.window = global;
+global.localStorage = { setItem() {}, getItem: () => null };
+global.location = { pathname: "/studio/index.html" };
+require(require("path").join(__dirname, "..", "nexa-clip.js"));
+const C = NexaClip; let fail = 0; const t = (n, c, d) => { console.log((c ? "PASS " : "FAIL ") + n + (c || d === undefined ? "" : " :: " + JSON.stringify(d))); if (!c) fail = 1; };
+const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const F = { w: 1280, h: 720 };
+
+// ① 크기
+t("선명한 = 100% 크기", eq(C.shotSize("full", F, { width: 200, height: 112.5 }), { w: 1280, h: 720 }));
+t("썸네일 = 보이는 크기(DOMRect · 반올림)", eq(C.shotSize("thumb", F, { width: 200.4, height: 112.6 }), { w: 200, h: 113 }));
+t("썸네일 = 보이는 크기({w, h})", eq(C.shotSize("thumb", F, { w: 640, h: 360 }), { w: 640, h: 360 }));
+t("썸네일인데 보이는 크기 0 · 없음 = 100%", eq(C.shotSize("thumb", F, { width: 0, height: 0 }), F) && eq(C.shotSize("thumb", F, null), F));
+t("크기는 1 이상 정수", eq(C.shotSize("full", { w: 0.2, h: -3 }), { w: 1, h: 1 }));
+
+// ② 메뉴 항목
+const say = []; const o = { make: () => null, full: F, shown: () => ({ width: 200, height: 112.5 }), say: (m) => say.push(m) };
+const it = C.shotItems(o);
+t("구분선 뒤 두 항목 · 문구 · 순서", it.length === 3 && it[0] === "-" && it[1].label === "선명한 이미지로 복사(100%)" && it[2].label === "썸네일 이미지로 복사(보이는 크기)" && typeof it[1].act === "function", it.map((x) => x.label || x));
+t("lead false = 구분선 없이", C.shotItems(o, false).length === 2 && C.shotItems(o, false)[0].label === C.SHOT.full);
+
+(async () => {
+  // ③ 클립보드 없음(http 주소 등)
+  Object.defineProperty(global, "navigator", { value: {}, configurable: true });
+  say.length = 0;
+  let r = await C.shotCopy(o, "full");
+  t("클립보드 없음 = 알림 · ok false", r.ok === false && /https 또는 localhost/.test(say[0] || ""), [r, say]);
+
+  // 가짜 클립보드 - ClipboardItem 에 Promise 를 넘기면 그대로 기다린다
+  const wrote = []; let deny = false;
+  global.ClipboardItem = function (x) { this.x = x; };
+  Object.defineProperty(global, "navigator", { value: { clipboard: { write: (items) => { wrote.push(items); const p = items[0].x["image/png"]; return Promise.resolve(p).then(() => { if (deny) { const e = new Error("denied"); e.name = "NotAllowedError"; throw e; } }); } } }, configurable: true });
+
+  say.length = 0; wrote.length = 0;
+  r = await C.shotCopy({ ...o, make: () => { throw new Error("Chrome/Edge 가 없어 그림을 만들 수 없다"); } }, "full");
+  t("쓰기는 image/png 하나 · Promise 로 넘김(사용자 입력 안에서 곧바로)", wrote.length === 1 && eq(Object.keys(wrote[0][0].x), ["image/png"]) && typeof wrote[0][0].x["image/png"].then === "function");
+  t("만드는 중 알림 먼저", say[0] === "이미지를 만드는 중…", say);
+  t("만들기 실패 = 까닭과 함께", r.ok === false && say[1] === "이미지를 만들지 못했습니다 - Chrome/Edge 가 없어 그림을 만들 수 없다", say);
+
+  say.length = 0;
+  r = await C.shotCopy({ ...o, make: () => null }, "thumb");
+  t("그림 없음 = 만들기 실패 알림 · 크기는 보이는 크기", r.ok === false && r.w === 200 && r.h === 113 && /^이미지를 만들지 못했습니다 - /.test(say[1] || ""), [r, say]);
+
+  // 그림이 된 경우 - Node 에는 canvas 가 없어 가짜 Image(1280 × 720)로 '같은 크기 = 그대로' 길만 탄다
+  global.document = {};
+  global.Image = class { set src(v) { this.naturalWidth = 1280; this.naturalHeight = 720; setTimeout(() => this.onload && this.onload(), 0); } };
+  URL.createObjectURL = () => "blob:x"; URL.revokeObjectURL = () => {};
+  const blob = { size: 10, type: "image/png" };
+  say.length = 0; wrote.length = 0;
+  r = await C.shotCopy({ ...o, make: () => blob }, "full");
+  const got = await wrote[0][0].x["image/png"];
+  t("복사 성공 = 1280 × 720 알림 · 그 그림이 클립보드에", r.ok === true && got === blob && say[1] === "이미지를 복사했습니다(1280 × 720)", [r, say]);
+  deny = true; say.length = 0;
+  r = await C.shotCopy({ ...o, make: () => blob }, "full");
+  t("권한 거절 = 권한 알림(만들기 실패가 아님)", r.ok === false && /^클립보드에 쓰지 못했습니다 - 권한이 거절되었습니다/.test(say[1] || ""), say);
+  console.log(fail ? "FAIL" : "ALL PASS");
+  process.exit(fail);
+})();
