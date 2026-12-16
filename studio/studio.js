@@ -3437,7 +3437,26 @@
       { label: "다른 덱에서 장 가져오기", act: () => openImportDlg() },
       { label: "삭제", act: () => delSlide(i) }, "-", { label: "이 슬라이드에 요청 메모", act: () => openMemo({ element: null }) },
       { label: "여기서부터 발표", key: "Shift+F5", act: () => present(true) },
+      ...slideShot(i, () => { const v = $(`#left .thumb[data-i="${i}"] .vp`); return v ? v.getBoundingClientRect() : null; }),
     ]);
+  }
+  /** 미리보기 '이미지로 복사' 두 항목(공용 NexaClip.shotItems) - 그 장 하나를 100%(1280 × 720) 또는 보이는 크기로. shown = 보이는 미리보기의 상자 */
+  function slideShot(i, shown) {
+    if (!window.NexaClip || !NexaClip.shotItems) return [];
+    return NexaClip.shotItems({ make: () => slidePng(i), full: { w: SW, h: SH }, shown, say: toast });
+  }
+  /** 한 장 전체를 화면 그대로 찍은 100% PNG - 서버가 헤드리스 Chrome 으로 slide.html 을 찍는다(/api/clip-png whole · 1~3초 · elPng 와 같은 길). 저장한 덱을 그리므로 먼저 저장한다.
+   *  못 만들면 Error(까닭) - 서버에 Chrome/Edge 가 없으면 501 의 글 */
+  function slidePng(i) {  // 공용 NexaClip.shotFetch - 페이지 쪽 레일과 같은 길
+    const flush = async () => { if (S.dirty) { stopSave(); await save(); } return !S.dirty; };
+    return NexaClip.shotFetch({ base: BASE, body: { deck: S.id, n: i + 1, whole: true, scale: 1 }, w: SW, h: SH, flush });
+  }
+  /** PowerPoint 렌더 미리보기 칸의 오른쪽 클릭 - 렌더된 PNG(지금 장)를 100% 또는 보이는 크기로 */
+  function pngMenu(e) {
+    const u = S.pngs[S.cur], img = $("#pngWrap img"); if (!u || !img || !window.NexaClip || !NexaClip.shotItems) return;
+    e.preventDefault();
+    const make = async () => { const r = await fetch(BASE + u, { cache: "no-store" }); if (!r.ok) throw new Error("렌더 그림을 읽지 못했습니다 - HTTP " + r.status); return r.blob(); };
+    openMenu({ x: e.clientX, y: e.clientY }, [{ h: `PowerPoint 렌더 ${S.cur + 1}` }, ...NexaClip.shotItems({ make, full: { w: SW, h: SH }, shown: () => img.getBoundingClientRect(), say: toast }, false)]);
   }
   // 썸네일 끌어서 순서 바꾸기
   let dragFrom = -1;
@@ -3927,6 +3946,7 @@
     window.addEventListener("pointermove", onMove); window.addEventListener("pointerup", onUp);
     stage.addEventListener("dblclick", (e) => { if (S.mode !== "edit") return; const n = topEl(e.target); if (!n) return; const el = elById(n.dataset.id); if (isTbl(el)) { const rc = cellAt(el, toSlide(e)); if (rc) { select(el.id); startCellEdit(el, rc); return; } } select(n.dataset.id); startEdit(selEl()); });
     stage.addEventListener("contextmenu", ctxMenu);
+    $("#vpPng").addEventListener("contextmenu", pngMenu);
     inkWire();
     NexaZoom.bind({ host: vp, get: () => scale, set: (z, a) => setZoom(z * 100, a || undefined), fit: () => setZoom(null) });  // Ctrl+휠 · Ctrl+= − 0 1 - 세 편집기 같은 기준(공용)
     vp.addEventListener("scroll", () => placeMemo());

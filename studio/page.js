@@ -1699,7 +1699,7 @@
     $("#railFrames").addEventListener("contextmenu", (e) => {
       const t = e.target.closest(".thumb"); if (!t) return;
       e.preventDefault(); const i = +t.dataset.i;
-      openMenu({ x: e.clientX, y: e.clientY }, [{ h: `${i + 1}쪽 / ${S.pages || 1}쪽` }, { label: "이 쪽으로 가기", act: () => scrollToPage(i) }, "-", { label: "쪽 설정…", act: () => pageSetup() }, { label: "인쇄…", key: "Ctrl+P", act: () => window.print() }, "-", { label: "쪽 미리보기 숨기기", act: () => toggleRail(false) }]);
+      openMenu({ x: e.clientX, y: e.clientY }, [{ h: `${i + 1}쪽 / ${S.pages || 1}쪽` }, { label: "이 쪽으로 가기", act: () => scrollToPage(i) }, "-", { label: "쪽 설정…", act: () => pageSetup() }, { label: "인쇄…", key: "Ctrl+P", act: () => window.print() }, "-", { label: "쪽 미리보기 숨기기", act: () => toggleRail(false) }, ...pageShot(i)]);
     });
     let raf = 0;
     $("#scroll").addEventListener("scroll", () => { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; railMark(); }); }, { passive: true });
@@ -1707,6 +1707,15 @@
     if (window.NexaSide && NexaSide.resizer) NexaSide.resizer({ handle: $("#railSplit"), panel: $("#rail"), cssVar: "--railW", key: "nexaPageRailW", dir: 1, min: 120, max: 480, ratio: 0.35,
       onResize: () => { if (S.zoom === "fit") applyZoom("fit"); else pageLines(); railSig = ""; railSoon(60); } });
     window.addEventListener("resize", () => railSoon(120));
+  }
+  /** 쪽 레일의 '이미지로 복사' 두 항목(공용 NexaClip.shotItems - 슬라이드 썸네일과 같은 기준) - 선명한 = 쪽 크기 96dpi · 썸네일 = 레일에 보이는 쪽 그림 크기(카드 틀 아님 - railGeo 배율).
+   *  그림은 서버가 헤드리스 Chrome 으로 page.html?print=1&shot=<쪽> 을 찍는다(/api/clip-png page · 인쇄 쪽 사본과 같은 배치). 고친 내용이 있으면 먼저 저장 */
+  function pageShot(i) {
+    if (!window.NexaClip || !NexaClip.shotItems || !S.box) return [];
+    const full = NexaClip.pagePx(S.box);
+    const flush = async () => { if (S.dirty) { stopSave(); await save(); } return !S.dirty; };
+    const make = () => NexaClip.shotFetch({ base: BASE, body: { deck: S.id, page: i, box: { x: 0, y: 0, w: full.w, h: full.h }, scale: 1 }, w: full.w, h: full.h, flush });
+    return NexaClip.shotItems({ make, full, shown: () => { const g = railGeo(); return g ? { w: g.pw * g.k, h: g.ph * g.k } : null; }, say: toast });
   }
   /** 붙여넣기·끌어다 놓기로 온 그림들 - 본문의 지금 자리 다음에 차례로 넣는다. 표 칸·글 상자 안에서는 본문에 넣으라고 알린다 */
   async function insertImageFiles(files, hadOther) {
@@ -2040,6 +2049,26 @@
       $("#ed").appendChild(d);
     }
     S.printing = true;
+  }
+  /** 쪽 하나를 그림으로 찍는 모드(?print=1&shot=<쪽 0부터> - 서버 /api/clip-png 의 헤드리스 Chrome 이 찍는다 · 미리보기 '이미지로 복사').
+   *  인쇄와 같은 쪽 사본(printSheets)을 만든 뒤 그 쪽만 화면 왼쪽 위(0, 0)에 흰 바탕으로 덮어 보인다(화면 매체 - 편집 UI 는 그 아래에 가려진다).
+   *  그림이 늦게 뜨면 쪽 나눔이 달라지므로 본문 그림을 기다린 뒤(최대 3초) 사본을 만든다. 다 되면 body.dataset.ready = "1"(쪽 번호가 범위 밖이면 "range" - 빈 그림) */
+  async function printShot(k) {
+    const imgs = $$("#paper img").filter((im) => !im.complete);
+    if (imgs.length) await Promise.race([Promise.all(imgs.map((im) => new Promise((r) => { im.addEventListener("load", r, { once: true }); im.addEventListener("error", r, { once: true }); }))), new Promise((r) => setTimeout(r, 3000))]);
+    enterPrint();
+    const pages = $$("#printPages > .pg-printpage");
+    if (!document.body.classList.contains("print-sheets") || !pages.length) throw new Error("쪽 사본을 만들지 못했습니다");
+    pages.forEach((pg, x) => pg.classList.toggle("pg-shoton", x === k));
+    document.body.classList.add("pg-shot");
+    if (Number.isInteger(k) && k >= 0 && k < pages.length) { document.body.dataset.ready = "1"; return; }
+    shotBlank(`${k + 1}쪽이 없습니다(전체 ${pages.length}쪽)`); document.body.dataset.ready = "range";
+  }
+  /** 쪽 그림을 찍지 못할 때(사본 실패 · 쪽 번호가 범위 밖) - 편집 화면이 찍히지 않게 화면 전체를 흰 판으로 덮고 가운데에 까닭 한 줄만 */
+  function shotBlank(why) {
+    const d = document.createElement("div"); d.id = "shotMsg";
+    d.style.cssText = "position:fixed;inset:0;z-index:2147483647;background:#fff;display:flex;align-items:center;justify-content:center;font:14px sans-serif;color:#888";
+    d.textContent = why; document.body.appendChild(d);
   }
   function leavePrint() {
     if (!S.printing) return; S.printing = false;
@@ -3337,6 +3366,8 @@
     setStatus("saved", "저장됨");
     if (new URLSearchParams(location.search).get("print") === "1") {
       if (document.fonts && document.fonts.ready) await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 3000))]);  // 글꼴이 떠야 줄 나눔이 인쇄와 같다
+      const shot = new URLSearchParams(location.search).get("shot");
+      if (shot !== null) { try { await printShot(+shot); } catch (e) { shotBlank(String((e && e.message) || e)); document.body.dataset.ready = "err"; } return; }
       enterPrint(); document.body.classList.add("printing"); return;
     }  // 서버의 Chrome 인쇄(PDF) - 커서·초점 없이 그대로 찍힌다
     ENG = engineNotice({ dirty: () => !!S.dirty, save: async () => { if (S.dirty) { stopSave(); await save(); } }, onChange: () => { if (S.zoom === "fit") applyZoom("fit"); } });

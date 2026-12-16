@@ -87,6 +87,7 @@ TESTS = [  # (이름, 실행, 설명, claude 필요)
     ("pageflow", ["node", "page_flow_check.js"], "페이지 쪽 나눔 계산 page-flow.js plan - 밀기·문단 줄 나눔·표 행 나눔·외톨이 줄 - 페이지 편집기 PG-102", False),
     ("nexadoc", ["node", "nexa_doc_check.js"], "문서 뼈대 nexa-doc.js - 자동 저장 상태기계(병합 저장·저장 중 더 고침·409·force·예약) - PG-109", False),
     ("nexaclip", ["node", "nexa_clip_check.js"], "개체 클립보드 nexa-clip.js + 공용 배선의 복사·붙여넣기 흐름 62사례(화면 미연결) - 실제 글 + HTML 표식 · 보관 · 화면 사이(슬라이드 → 페이지) · Ctrl+Shift+V 글로 · 옛 표식 · 입력칸 · PowerPoint 표 ↔ 표 객체(3e919ce)", False),
+    ("previewshot", ["node", "preview_shot_check.js"], "미리보기를 이미지로 복사(nexa-clip.js shotSize · shotItems · shotCopy - 화면 미연결) - 선명한 100% · 썸네일 보이는 크기 · 메뉴 두 항목 · image/png Promise 쓰기 · 만들기 실패 · 권한 거절 알림", False),
     ("slidecells", ["node", "slide_cells_check.js"], "슬라이드 표의 고른 칸만 복사 · 잘라내기 · 붙여넣기 18사례(화면 미연결 - studio.js 의 함수를 떼어 가짜 표로) - 범위만 든 표 객체 · 서식 굽기 · 합친 칸 · 글만 비우기 · 칸에 붙이기(서식 · 표 늘리기) · 새 줄 크기 = 옆 줄", False),
     ("nexaobjects", ["node", "nexa_objects_check.js"], "개체 조작 nexa-objects.js - 선택·이동·크기 계산 18사례(화면 미연결) - PG-112 · 원래 크기 naturalSize(단위 · max 무작위 5천 · 페이지/슬라이드 원문 함수 · PG-133 ⑩)", False),
     ("sheetdrawpane", ["node", "sheet_draw_pane_check.js"], "시트 틀 고정과 그림 · 도형(sheet.js 원문 순수 함수를 떼어 - 화면 미연결) - 매인 칸 → 사분면 · 층 이동량 · 고정 경계 자르기 · 손잡이는 머리글 밖 · 모서리 층 z 2 · 끌어 놓은 자리의 사분면 · 틀 고정 없으면 불변(배선 정적)", False),
