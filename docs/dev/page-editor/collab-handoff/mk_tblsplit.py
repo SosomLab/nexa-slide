@@ -45,8 +45,8 @@ const pg={...tp,id:'ztsppg',title:'정렬 영어',objects:[],blocks:[P('p01','�
 const a=await put('ztsp',sl), b=await put('ztsppg',pg); return a===200&&b===200||JSON.stringify({a,b});"""
 
 SL = [
-    ("① 렌더 표 본문 칸(1,1 'b') 오른쪽 클릭 → '칸 나누기…' → 3×2 = 표 바깥 크기 그대로 · 4행 × 5열 · 그 칸만 6조각 · 같은 행의 다른 칸은 2행 합침 · 같은 열의 다른 칸은 3열 합침 · 글 'b' 는 왼쪽 위 조각",
-     SL0 + "const el0=EL('e1'), xs0=XS(el0); await selCell('e1',1,1); const it=await cellMenu('e1',1,1); const b=mi('칸 나누기…'); if(!b) return J({it}); b.click(); const v0=await ask('3×2'); await w(300);\n"
+    ("① 렌더 표 본문 칸(1,1 'b') 오른쪽 클릭 → '칸 ›' 묶음 '칸 나누기…'(DR-P29 - 처음 화면 ≤14) → 3×2 = 표 바깥 크기 그대로 · 4행 × 5열 · 그 칸만 6조각 · 같은 행의 다른 칸은 2행 합침 · 같은 열의 다른 칸은 3열 합침 · 글 'b' 는 왼쪽 위 조각",
+     SL0 + "const el0=EL('e1'), xs0=XS(el0); await selCell('e1',1,1); const openG=async(n)=>{const g=qa('.menu button[data-sub]').find(b=>b.textContent.replace('›','').trim()===n); if(g){ g.click(); await w(300); } return !!g;}; const it=await cellMenu('e1',1,1); await openG('칸'); const b=mi('칸 나누기…'); if(!b) return J({it}); b.click(); const v0=await ask('3×2'); await w(300);\n"
      "const el=EL('e1'), ms=(el.merge||[]).map(m=>m.join(',')); const want=['0,1,1,3','1,0,2,1','1,4,2,1','3,1,1,3'];\n"
      "const ok=el.type==='table'&&XS(el)===xs0&&el.rows.length===4&&el.rows[0].length===5&&el.rows[1][1]==='b'&&want.every(k=>ms.includes(k))&&ms.length===4;\n"
      "return ok||J({type:el.type,xs:[xs0,XS(el)],rows:el.rows,merge:el.merge,v0});"),
@@ -70,10 +70,10 @@ SL = [
      "const col=el.rows.map(r=>r[0]), ok1=J(col)===J(['N','2','9','10',''])&&el.rowH[3]===2&&J(el.cellFill)===J([[3,1,'#FFEECC']])&&J(el.borders)===J([[4,0,'B','#C00000',2]]);\n"
      "const n=T0(); await selCell('e5',1,0); q('[data-f=\"csort\"][data-v=\"asc\"]').click(); await w(400); const t=TS(n); await esc(); await undo(1); await w(300); const back=J(EL('e5').rows)===R0;\n"
      "return ok1&&t.includes('이미 그 차례입니다')&&back||J({col,rowH:el.rowH,cellFill:el.cellFill,borders:el.borders,t,back,now:EL('e5').rows});"),
-    ("⑦ 합친 칸이 있는 표 = 오른쪽 메뉴 정렬 항목 꺼짐 · 서식 줄 ▲ 는 알림만 · 여러 칸 범위(한 행 3칸)면 '칸 나누기…' 꺼짐",
-     SL0 + "await goS(3); await selCell('e3',1,0); await cellMenu('e3',1,0); const sp0=mi('칸 나누기…'); const g=qa('.menu button[data-sub]').find(b=>/정렬/.test(b.textContent)); if(g){ g.click(); await w(300); } const so=[...qa('.menu button')].filter(b=>/이 열로 정렬/.test(b.textContent)); await esc();\n"
+    ("⑦ 합친 칸이 있는 표 = 오른쪽 메뉴 '칸 ›' 안 정렬 항목 꺼짐 · 서식 줄 ▲ 는 알림만 · 여러 칸 범위(한 행 3칸)면 '칸 나누기…' 꺼짐",
+     SL0 + "await goS(3); await selCell('e3',1,0); const openG=async(n)=>{const g=qa('.menu button[data-sub]').find(b=>b.textContent.replace('›','').trim()===n); if(g){ g.click(); await w(300); } return !!g;}; await cellMenu('e3',1,0); await openG('칸'); const sp0=mi('칸 나누기…'); const so=[...qa('.menu button')].filter(b=>/이 열로 정렬/.test(b.textContent)); await esc();\n"
      "const n=T0(); await selCell('e3',1,0); q('[data-f=\"csort\"][data-v=\"asc\"]').click(); await w(400); const t=TS(n); const R=J(EL('e3').rows);\n"
-     "await goS(1); await selRows('e1',1,1); await cellMenu('e1',1,1); const sp=mi('칸 나누기…'); const spd=sp&&sp.disabled; await esc();\n"
+     "await goS(1); await selRows('e1',1,1); await cellMenu('e1',1,1); await openG('칸'); const sp=mi('칸 나누기…'); const spd=sp&&sp.disabled; await esc();\n"
      "return so.length===2&&so.every(b=>b.disabled)&&t.includes('합친 칸이 있는 표는 정렬할 수 없습니다(먼저 칸을 나눕니다)')&&R===J([['m','',''],['a','b','c']])&&spd===true||J({so:so.map(b=>[b.textContent,b.disabled]),sp0:sp0&&sp0.disabled,t,spd,n:S.cell&&S.cell.set.size});"),
     ("⑨ 나눈 표(①과 같게 3×2) · 정렬한 표(⑥ ▼)를 PPTX 로 - 1장 표 = gridCol 5 · a:tr 4 · gridSpan 3 둘 · rowSpan 2 둘 · 'b' 칸 · 5장 표 첫 열 글 = N 10 9 2 (빈 칸 끝)",
      SL0 + "await selCell('e1',1,1); await splitBtn('3×2'); await w(300); await goS(5); await selCell('e5',1,0); q('[data-f=\"csort\"][data-v=\"desc\"]').click(); await w(400); await esc(); await w(1500); await until(()=>!S.dirty,10000); await w(500);\n"
