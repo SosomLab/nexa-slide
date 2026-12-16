@@ -1580,8 +1580,8 @@
         n.addEventListener("click", (ev) => { const b = ev.target.closest("[data-cbl=c]"); if (!b) return; closeMenu(); palette(t, cellLine.c, true, (c) => { cellLine.c = c || ""; reopen(); }); });
       },
     }, { h: "선 적용 - 고른 범위에" }, { html: apply, bind: (n) => n.addEventListener("click", (ev) => { const b = ev.target.closest("[data-bdx]"); if (!b) return; closeMenu(); cellBorderApply(b.dataset.bdx, cellLine); }) },
-    "-", { h: "셀 테두리 - 고른 셀에" }, ...[["TBLR", "모든 변"], ["T", "위"], ["B", "아래"], ["L", "왼쪽"], ["R", "오른쪽"], ["TB", "위·아래"], ["LR", "왼쪽·오른쪽"]].map(([s, l]) => ({ label: l, act: () => cellApply("bd", el.type === "table" ? { sides: s, color: "", width: 1 } : Object.fromEntries([...s].map((k) => [k, ["outline-variant", 1]]))) })),
-    { label: "굵은 선(2px) 위", act: () => cellApply("bd", el.type === "table" ? { sides: "T", color: "primary", width: 2 } : { T: ["primary", 2] }) }, "-", { label: "테두리 지우기", act: () => cellApply("bd", null) }]);
+    "-", { h: "셀 테두리 - 고른 셀에" }, ...[["TBLR", "모든 변"], ["T", "위"], ["B", "아래"], ["L", "왼쪽"], ["R", "오른쪽"], ["TB", "위·아래"], ["LR", "왼쪽·오른쪽"]].map(([s, l]) => ({ label: l, act: () => cellBorderApply("each:" + s, { w: 1, c: el.type === "table" ? "" : "outline-variant", dash: "" }) })),
+    { label: "굵은 선(2px) 위", act: () => cellBorderApply("each:T", { w: 2, c: "primary", dash: "" }) }, "-", { label: "테두리 지우기", act: () => cellBorderApply("clear", {}) }]);
   }
   /** 렌더 표 borders 에서 (r, c) 를 콕 집은 항목(행 · 열이 숫자)의 그 변들을 뺀다 - 남은 변이 없으면 항목을 지운다(줄 전체 null · "*" 항목은 그대로 · 뒤에 붙는 새 항목이 덮는다) */
   function stripBorderSides(list, r, c, sides) {
@@ -1594,25 +1594,37 @@
     });
   }
   /** 고른 칸 범위의 바깥 · 안쪽 · 모두 · 변에 선 모양 ln({w, c, dash})을 건다 - 변 계산은 공용(NexaTable.cellBoxes · borderSides - 페이지 표와 같다) · 합친 칸은 왼쪽 위 칸에(화면이 그 칸의 선으로 그린다) · 실행 취소 한 단계.
-   *  렌더 표 = borders [r, c, 변, 색, 굵기, 종류?] 를 덧붙이고(같은 칸의 옛 항목에서 그 변을 뺀다) · 표 객체 = 칸 bd {변: [색, 굵기, 종류?]}. where "clear" = 고른 칸의 테두리 지우기(예전 '테두리 지우기'와 같다) */
+   *  렌더 표 = borders [r, c, 변, 색, 굵기, 종류?] 를 덧붙이고(같은 칸의 옛 항목에서 그 변을 뺀다) · 표 객체 = 칸 bd {변: [색, 굵기, 종류?]}. where "clear" = 고른 칸의 테두리 지우기(예전 '테두리 지우기'와 같다)
+   *  where "each:<변>" = 아래 예전 항목(모든 변 · 위 · … · 굵은 선 위 - PG-192): 고른 칸(합친 칸은 왼쪽 위 칸)마다 그 변을 걸고 그 칸의 다른 변은 지운다(예전 뜻 그대로) - 격자를 켠 표 객체도 덧씌우기에 걸려 보인다 */
   function cellBorderApply(where, ln) {
-    if (where === "clear") return cellApply("bd", null);
+    if (where === "clear") {  // 표 객체는 칸 bd 와 덧씌우기 borders(격자 켠 표에 '선 적용'이 쓴 자리) 두 곳 모두에서 그 칸의 선을 지운다
+      const el = selEl();
+      if (!el || el.type !== "table-obj" || !el.borders || !S.cell || S.cell.id !== el.id) return cellApply("bd", null);
+      const cells = cellList(); if (!cells.length) return;
+      snapshot();
+      let bs = el.borders; for (const [r, c] of cells) bs = stripBorderSides(bs, r, c, "TBLR");
+      if (bs.length) el.borders = bs; else delete el.borders;
+      cells.forEach(([r, c]) => { delete objCell(el, r, c).bd; });
+      return afterChange();
+    }
     const el = selEl(); if (!el || !isTbl(el) || !S.cell || S.cell.id !== el.id) return;
-    const list = NexaTable.borderSides(NexaTable.cellBoxes(cellList(), tblMerges(el)), where).filter((y) => y.sides);
+    const each = /^each:[TBLR]+$/.test(where) ? where.slice(5) : "", boxes = NexaTable.cellBoxes(cellList(), tblMerges(el));
+    const list = (each ? boxes.map((y) => ({ ...y, sides: each })) : NexaTable.borderSides(boxes, where)).filter((y) => y.sides);
     if (!list.length) return;
-    const w = +ln.w > 0 ? +ln.w : 1, ds = ln.dash === "dash" || ln.dash === "dot" ? ln.dash : "";
+    const w = +ln.w > 0 ? +ln.w : 1, ds = ln.dash === "dash" || ln.dash === "dot" ? ln.dash : "", strip = (y) => (each ? "TBLR" : y.sides);
     snapshot();
     const st = el.style || {}, grid = el.type === "table-obj" && !!(st.gridLines != null ? st.gridLines : el.gridLines);
     if (el.type === "table" || grid) {  // 격자(gridLines)를 켠 표 객체는 격자가 칸 bd 를 덮으므로(tableCellStyles) 덧씌우기 borders 에 - 렌더 표와 같은 꼴
       let bs = el.borders || [];
-      for (const y of list) { bs = stripBorderSides(bs, y.r, y.c, y.sides); const e = [y.r, y.c, y.sides, ln.c || "", w]; if (ds) e.push(ds); bs.push(e); }
+      for (const y of list) { bs = stripBorderSides(bs, y.r, y.c, strip(y)); const e = [y.r, y.c, y.sides, ln.c || "", w]; if (ds) e.push(ds); bs.push(e); }
       if (bs.length) el.borders = bs; else delete el.borders;
+      if (grid && each) for (const y of list) { const row = (el.rows || [])[y.r], x = row && (Array.isArray(row) ? row : row.cells || [])[y.c]; if (x && typeof x === "object" && x.bd) delete x.bd; }  // 예전 항목은 칸의 다른 변을 지운다 - 칸 bd 의 옛 변(격자가 안 덮는 위 · 왼쪽)도
     } else {
       const col = ln.c || st.rule || el.rule || "surface-container-high";
       if (el.borders) { let bs = el.borders; for (const y of list) bs = stripBorderSides(bs, y.r, y.c, y.sides); if (bs.length) el.borders = bs; else delete el.borders; }  // 덧씌우기가 칸 bd 를 덮으므로 그 변은 뺀다
       for (const y of list) {
         const o = objCell(el, y.r, y.c), row = el.rows[y.r] || {}, cl = el.cols && el.cols[y.c] && typeof el.cols[y.c] === "object" ? el.cols[y.c] : {};
-        const base = [o.bd, row.bd, cl.bd].find((v) => v && typeof v === "object"), bd = base ? { ...base } : {};
+        const base = each ? null : [o.bd, row.bd, cl.bd].find((v) => v && typeof v === "object"), bd = base ? { ...base } : {};
         for (const k of y.sides) bd[k] = ds ? [col, w, ds] : [col, w];
         o.bd = bd;
       }

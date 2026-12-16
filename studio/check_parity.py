@@ -50,6 +50,11 @@ TABLE_SAMPLES = [
      "borders": [[0, None, "B", "primary", 2, "dash"], [1, 1, "TBLR", "#FF0000", 1.5, "dot"], [2, 0, "R", "s1", 3, "solid"], [2, 1, "L", "", 1, "wavy"], [2, 2, "T", None, None, None], [1, 1, "L", "s2", 1]]},
     {"type": "table-obj", "x": 0, "y": 0, "w": 300, "h": 100, "rows": [[{"v": "a", "bd": {"T": ["primary", 2, "dash"], "B": ["s1", 1]}}, "b"], ["1", {"v": "2", "bd": {"L": ["#00FF00", 3, "dot"]}}]],
      "borders": [[0, 1, "B", "s2", 2, "dot"]]},
+    # 합친 칸 + 덮인 칸 테두리(PG-191) - 칸 값이 같아야 export_pptx.table_merge_edges 가 화면(원점 칸 하나로 그림)과 같은 바깥 변을 쓴다
+    {"type": "table", "x": 0, "y": 0, "w": 600, "h": 120, "header": False, "rows": [["a", "b", "c"], ["1", "2", "3"]], "merge": [[0, 0, 1, 2]],
+     "borders": [[0, 0, "R", "#FF0000", 3], [0, 1, "B", "#0000FF", 3]]},
+    {"type": "table-obj", "x": 0, "y": 0, "w": 300, "h": 100, "style": {"gridLines": True}, "rows": [[{"v": "a", "span": [2, 1], "bd": {"R": ["#FF0000", 3, "dash"]}}, "b"], ["", "2"]],
+     "borders": [[1, 0, "B", "#0000FF", 3]]},
     # 표 객체(table-obj, 0.22.17) - 셀 > 행 > 열 > style 우선순위 · span 병합 · 배열 행 · 머리 행 지정 · 덧씌우기 겸용
     {"type": "table-obj", "x": 0, "y": 0, "w": 600, "h": 200, "cols": [{"w": 2, "font": "mono", "align": "right"}, {"w": 1}, 1],
      "style": {"headFill": "s1", "size": 14, "font": "heading", "color": "on-surface-variant", "gridLines": True},

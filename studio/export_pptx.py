@@ -607,11 +607,50 @@ def _cell_border(tcPr, side, col=None, w_px=1, dash=None):
         etree.SubElement(ln, qn("a:noFill"))
 
 
+def _cell_is_head(el, c, i):
+    return bool(c.get("head")) if "head" in c else i == 0 and (el.get("type") == "plan-table" or el.get("header", True))
+
+
+def _cell_side(el, g, c, i, side):
+    """칸 한 변의 선 값([색, 두께, 종류?] 또는 None) - 셀별 bd, 없으면 기본(본문 행 아래 선 rule · render.js elTable 과 같다)"""
+    v = (c.get("bd") or {}).get(side)
+    if v:
+        return v
+    return [g["rule"], 1] if side == "B" and not _cell_is_head(el, c, i) else None
+
+
+def table_merge_edges(el, g, span):
+    """합친 칸의 바깥 변(PG-191) → {(행, 열): {변: 값}} - 화면(render.js elTable)은 왼쪽 위(원점) 칸의 bd 하나로 합친 영역의 네 변을 그리므로,
+    PPTX 는 원점의 네 변 값을 그 변에 닿은 바닥 칸들에 쓴다(PowerPoint 는 합친 영역의 오른쪽 변 = 마지막 열 칸들의 lnR · 아래 = 마지막 행 칸들의 lnB ·
+    위 = 첫 행의 lnT · 왼쪽 = 첫 열의 lnL 로 그린다). 덮인 칸의 자기 bd 는 바깥 변에서 무시하고, 영역 안쪽 변은 그대로 둔다(PowerPoint 가 그리지 않는다 - 옛 XML 과 같게)."""
+    out = {}
+    for (r, c), (rs, cs) in span.items():
+        o = g["cells"][r][c]
+        ov = {s: _cell_side(el, g, o, r, s) for s in "TBLR"}
+        for i in range(r, r + rs):
+            for j in range(c, c + cs):
+                d = out.setdefault((i, j), {})
+                if i == r:
+                    d["T"] = ov["T"]
+                if i == r + rs - 1:
+                    d["B"] = ov["B"]
+                if j == c:
+                    d["L"] = ov["L"]
+                if j == c + cs - 1:
+                    d["R"] = ov["R"]
+    return out
+
+
 def do_table(slide, el, page):
     g = table_grid(el)
     nr, nc = len(g["cells"]), len(g["colW"])
     if not nr or not nc:
         return None
+    if el.get("type") != "plan-table":  # 셀 병합 - 왼쪽 위 셀의 글만 남고 덮인 셀은 비운다(render.js elTable 과 같은 규칙). 표 객체는 격자의 merge(셀 span)
+        span, skip = table_merges({"merge": g["merge"]} if g.get("merge") is not None else el, nr, nc)
+    else:
+        span, skip = {}, set()
+    edges = table_merge_edges(el, g, span)
     gf = slide.shapes.add_table(nr, nc, E(g["x"]), E(g["y"]), E(g["tw"]), E(sum(g["rowH"])))
     tbl = gf.table
     tblPr = tbl._tbl.tblPr
@@ -649,10 +688,9 @@ def do_table(slide, el, page):
             for ch in list(tcPr):
                 tcPr.remove(ch)
             tcPr.set("anchor", VA.get(c.get("valign"), "ctr"))
-            is_head = bool(c.get("head")) if "head" in c else i == 0 and (el.get("type") == "plan-table" or el.get("header", True))
-            bd = c.get("bd") or {}  # 셀별 테두리(common.table_cell_styles) - 없으면 본문 행 아래 선만(render.js elTable 과 같다)
-            for side, dflt in (("L", None), ("R", None), ("T", None), ("B", None if is_head else [g["rule"], 1])):
-                v = bd.get(side) or dflt
+            eg = edges.get((i, j), {})  # 합친 칸의 바깥 변은 원점 칸의 값(table_merge_edges)
+            for side in "LRTB":  # 셀별 테두리(common.table_cell_styles) - 없으면 본문 행 아래 선만(render.js elTable 과 같다)
+                v = eg[side] if side in eg else _cell_side(el, g, c, i, side)
                 _cell_border(tcPr, side, v[0] if v else None, float(v[1]) if v else 1, v[2] if v and len(v) > 2 else None)
             if c["fill"]:
                 sf = etree.SubElement(tcPr, qn("a:solidFill"))
@@ -660,8 +698,7 @@ def do_table(slide, el, page):
             else:
                 etree.SubElement(tcPr, qn("a:noFill"))
     shapes = [gf]
-    if el.get("type") != "plan-table":  # 셀 병합 - 왼쪽 위 셀의 글만 남고 덮인 셀은 비운다(render.js elTable 과 같은 규칙). 표 객체는 격자의 merge(셀 span)
-        span, skip = table_merges({"merge": g["merge"]} if g.get("merge") is not None else el, nr, nc)
+    if span:
         for (r, c) in sorted(skip):
             tbl.cell(r, c).text_frame.text = ""
         for (r, c), (rs, cs) in span.items():

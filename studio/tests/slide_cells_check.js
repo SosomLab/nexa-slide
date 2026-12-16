@@ -176,6 +176,24 @@ const el = (o, id) => o.SL.elements.find((x) => x.id === id);
   t("격자(gridLines)를 켠 표 객체 = 덧씌우기 borders 에(격자가 칸 bd 를 덮으므로) · 격자 위에 보임", J(el(o6, "t2").borders) === J([[0, 0, "R", "primary", 2, "dash"], [0, 1, "L", "primary", 2, "dash"]]) && !el(o6, "t2").rows[0].cells[0].bd && J(g6.cells[0][0].bd.R) === J(["primary", 2, "dash"]) && J(g6.cells[0][0].bd.B) === J(["#ECE8E8", 1]), [el(o6, "t2").borders, g6.cells[0][0].bd]);
   const o5 = mk(); sel(o5, "t1", [[0, 0]]); o5.F.cellBorderApply("inner", { w: 1, c: "", dash: "dash" });
   t("한 칸 안쪽 = 걸 변 없음 - 바꾸지 않고 실행 취소 기록도 없음", !el(o5, "t1").borders && o5.F.snaps === 0, el(o5, "t1").borders);
+  // PG-192 - 아래 예전 항목(모든 변 · 위 · … · 굵은 선 위)도 같은 함수(each:<변>) - 격자 켠 표 객체는 덧씌우기에 걸려 보이고 · 꺼진 표 객체 · 렌더 표는 전과 같은 자리 · 같은 값
+  const OV = ["outline-variant", 1];
+  const p1 = mk(); sel(p1, "t2", [[0, 0], [0, 1]]); el(p1, "t2").rows[0].cells[0].bd = { L: ["s1", 1] };
+  p1.F.cellBorderApply("each:TBLR", { w: 1, c: "outline-variant", dash: "" });
+  const gp1 = Render.tableGrid(el(p1, "t2"));
+  t("PG-192 격자 켠 표 객체 '모든 변' = 덧씌우기 borders 에(칸의 옛 bd 는 지움) · 격자 위에 보임 · 실행 취소 한 번", J(el(p1, "t2").borders) === J([[0, 0, "TBLR", "outline-variant", 1], [0, 1, "TBLR", "outline-variant", 1]]) && !el(p1, "t2").rows[0].cells[0].bd && typeof el(p1, "t2").rows[0].cells[1] === "string" && J(gp1.cells[0][0].bd) === J({ B: OV, R: OV, T: OV, L: OV }) && J(gp1.cells[0][1].bd.B) === J(OV) && p1.F.snaps === 1, [el(p1, "t2").borders, gp1.cells[0][0].bd]);
+  p1.F.cellBorderApply("each:T", { w: 2, c: "primary", dash: "" });
+  t("PG-192 격자 켠 표 객체 '굵은 선(2px) 위' = 그 칸의 덧씌우기 다른 변은 지우고 위만(예전 뜻)", J(el(p1, "t2").borders) === J([[0, 0, "T", "primary", 2], [0, 1, "T", "primary", 2]]) && J(Render.tableGrid(el(p1, "t2")).cells[0][0].bd.T) === J(["primary", 2]), el(p1, "t2").borders);
+  el(p1, "t2").rows[0].cells[0] = { v: "가", bd: { T: ["s2", 1] } };
+  p1.F.cellBorderApply("clear", {});
+  t("PG-192 격자 켠 표 객체 '테두리 지우기' = 덧씌우기 · 칸 bd 두 곳 모두에서 지움(격자는 남음)", !el(p1, "t2").borders && !el(p1, "t2").rows[0].cells[0].bd && J(Render.tableGrid(el(p1, "t2")).cells[0][0].bd) === J({ B: ["#ECE8E8", 1], R: ["#ECE8E8", 1], T: ["#ECE8E8", 1], L: ["#ECE8E8", 1] }) && p1.F.snaps === 3, [el(p1, "t2").borders, el(p1, "t2").rows[0].cells[0]]);
+  const p2 = mk(); delete el(p2, "t2").style.gridLines; sel(p2, "t2", [[0, 0], [0, 1]]); el(p2, "t2").rows[0].cells[0].bd = { L: ["s1", 1] };
+  p2.F.cellBorderApply("each:TBLR", { w: 1, c: "outline-variant", dash: "" });
+  const r2 = el(p2, "t2").rows[0].cells;
+  t("PG-192 격자 끈 표 객체 '모든 변' = 전과 같이 칸 bd(옛 bd 를 갈아 끼움 · outline-variant 1px) · 덧씌우기 없음", J(r2[0].bd) === J({ T: OV, B: OV, L: OV, R: OV }) && J(r2[1].bd) === J({ T: OV, B: OV, L: OV, R: OV }) && r2[0].fill === "#2F4250" && !el(p2, "t2").borders, [r2, el(p2, "t2").borders]);
+  const p3 = mk(); el(p3, "t1").borders = [[1, 1, "BL", "s1", 1], [null, 1, "L"]]; sel(p3, "t1", [[1, 1], [2, 2], [2, 3], [3, 2], [3, 3]]);
+  p3.F.cellBorderApply("each:T", { w: 1, c: "", dash: "" });
+  t("PG-192 렌더 표 '위' = 전과 같은 항목 [r, c, 변, \"\", 1] · 그 칸의 옛 항목은 갈아 끼움 · 줄 전체 항목은 남음 · 합친 칸은 왼쪽 위 칸 하나", J(el(p3, "t1").borders) === J([[null, 1, "L"], [1, 1, "T", "", 1], [2, 2, "T", "", 1]]), el(p3, "t1").borders);
 }
 { const J = JSON.stringify; // 칸 나누기(PG-134 ④) - 공용 계획(NexaTable.splitCell)을 두 모형에 적은 결과
   const sum = (a) => a.reduce((x, v) => x + v, 0), near = (a, b) => Math.abs(a - b) < 0.01;
