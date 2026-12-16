@@ -146,7 +146,7 @@
   #printPages { display: none; }  /* 인쇄 때만 보인다(다단 문서의 쪽 사본) */
   /* 쪽 하나를 그림으로(?print=1&shot=<쪽> - page.js printShot · 서버 /api/clip-png 가 찍는다): 화면 매체에서 그 쪽 사본만 왼쪽 위(0, 0)에 흰 바탕으로 덮는다 - 아래 print 규칙의 쪽 사본 부분과 같게 */
   body.pg-shot { overflow: hidden; }
-  body.pg-shot #printPages { display: block !important; position: fixed; left: 0; top: 0; z-index: 2147483647; background: #fff; }
+  body.pg-shot #printPages { display: block !important; position: fixed; left: 0; top: 0; right: 0; bottom: 0; z-index: 2147483647; background: #fff; }  /* 창 전체를 덮는다 - 쪽 사본은 쪽보다 1px 낮아(1981 줄) 그 아래로 편집 화면이 비치던 것 */
   body.pg-shot #printPages > .pg-printpage { overflow: hidden; position: relative; background: #fff; }
   body.pg-shot #printPages > .pg-printpage:not(.pg-shoton) { display: none; }
   body.pg-shot .pg-paperclone { margin-left: 0 !important; margin-right: 0 !important; zoom: 1 !important; box-shadow: none !important; }
