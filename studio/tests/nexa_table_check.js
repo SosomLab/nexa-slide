@@ -178,5 +178,104 @@ eq("붙여넣기 - 한 칸짜리는 고른 범위를 다 채운다", T.pasteCell
   eq("변 - 페이지 옛 식과 무작위 3천 같음(시드 777 · 변 순서 위 · 아래 · 왼쪽 · 오른쪽까지)", bad.slice(0, 2), []);
 }
 
+// 6단계 - 칸 나누기 · 행 정렬(PG-134 ④). 페이지 tSplitCell · tableSort(0.25.237 까지)의 옛 식 사본과 같은지 + 가장자리 사례
+{
+  const fs = require("fs"), dir = path.join(__dirname, ".."), src = fs.readFileSync(path.join(dir, "page.js"), "utf8");
+  global.window = global.window || global; require(path.join(dir, "page-render.js"));
+  const NP = global.NexaPage;
+  const fn = (name) => { const i = src.indexOf("  function " + name + "("); if (i < 0) throw new Error("없음 " + name); let d = 0, j = src.indexOf("{", i); for (; j < src.length; j++) { if (src[j] === "{") d++; else if (src[j] === "}") { d--; if (!d) break; } } return src.slice(i, j + 1); };
+  // 옛 식(page.js tSplitCell 0.25.237 그대로 - 공용 함수로 바꾸기 전)
+  const OLD = `function tSplitCell(x, cid, n, m) {
+    const find = () => cellBoxes(x).find((q) => q.c.id === cid); let b = find(); if (!b) return x;
+    while (b.cs < n) {
+      const k = b.col + b.cs - 1, w = x.cols[k];
+      for (const q of cellBoxes(x)) if (q.col <= k && k < q.col + q.cs) q.c.colspan = q.cs + 1;
+      x.cols.splice(k, 1, w / 2, w / 2); b = find();
+    }
+    while (b.rs < m) {
+      const k = b.r + b.rs - 1, row = { id: rid("r"), cells: [] };
+      for (const q of cellBoxes(x)) if (q.r <= k && k < q.r + q.rs) q.c.rowspan = q.rs + 1;
+      if (x.rows[k].h > 0) { x.rows[k].h = r1(x.rows[k].h / 2); row.h = x.rows[k].h; }
+      if (x.rows[k].head) row.head = true;
+      x.rows.splice(k + 1, 0, row); b = find();
+    }
+    const g = tableGrid(x), at = {}; for (let r = b.r; r < b.r + b.rs; r++) at[r] = (g[r] || []).filter((y) => y.col < b.col).length;
+    const src = b.c, part = (tot, k) => Array.from({ length: k }, (_, i) => Math.floor(tot / k) + (i < tot % k ? 1 : 0)), cw = part(b.cs, n), rh = part(b.rs, m);
+    x.rows[b.r].cells.splice(at[b.r], 1);
+    let rr = b.r;
+    for (let i = 0; i < m; i++) {
+      const cells = cw.map((span, j) => {
+        const c = i === 0 && j === 0 ? src : { ...newCell(), ...(src.fill ? { fill: src.fill } : {}), ...(src.valign ? { valign: src.valign } : {}) };
+        if (span > 1) c.colspan = span; else delete c.colspan;
+        if (rh[i] > 1) c.rowspan = rh[i]; else delete c.rowspan;
+        return c;
+      });
+      x.rows[rr].cells.splice(at[rr], 0, ...cells); rr += rh[i];
+    }
+    return x;
+  }`;
+  const mkApi = (splitSrc) => new Function("NP", "NexaTable", "ctr", `
+    const P = NP, rid = (p) => p + (++ctr.n), newPara = () => ({ id: rid("p"), type: "p", runs: [] }), newCell = () => ({ id: rid("c"), blocks: [newPara()] });
+    const tableGrid = (t) => P.tableGrid(t), spanOf = (c) => [c.colspan > 1 ? c.colspan : 1, c.rowspan > 1 ? c.rowspan : 1], r1 = (v) => Math.round(v * 10) / 10;
+    ${fn("cellBoxes")}
+    ${splitSrc}
+    return { cellBoxes, tSplitCell };`);
+  const ctr = { n: 0 }, OLDA = mkApi(OLD)(NP, T, ctr), NEWA = mkApi(fn("tSplitCell"))(NP, T, ctr);
+  let seed = 4321; const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648), ri = (k) => Math.floor(rnd() * k);
+  // 무작위 표 - 겹치지 않는 병합 몇 개 · 페이지 꼴(행마다 칸 · colspan · rowspan)
+  const randTable = () => {
+    const nr = 1 + ri(5), nc = 1 + ri(5), ms = [], own = Array.from({ length: nr }, () => Array(nc).fill(false));
+    for (let k = ri(4); k > 0; k--) {
+      const r = ri(nr), c = ri(nc), rs = 1 + ri(Math.min(3, nr - r)), cs = 1 + ri(Math.min(3, nc - c)); if (rs * cs < 2) continue;
+      let free = true; for (let i = r; i < r + rs; i++) for (let j = c; j < c + cs; j++) if (own[i][j]) free = false; if (!free) continue;
+      for (let i = r; i < r + rs; i++) for (let j = c; j < c + cs; j++) own[i][j] = true; ms.push({ r, c, rs, cs });
+    }
+    const bx = T.gridBoxes(nr, nc, ms), t = { cols: Array.from({ length: nc }, () => 10 + ri(30)), rows: Array.from({ length: nr }, (_, r) => ({ id: "r" + r, cells: [], ...(ri(2) ? { h: 10 + ri(40) } : {}), ...(ri(4) ? {} : { head: true }) })) };
+    for (const q of bx) t.rows[q.r].cells.push({ id: `k${q.r}_${q.c}`, blocks: [{ type: "p", runs: [{ t: `${q.r}${q.c}` }] }], ...(q.cs > 1 ? { colspan: q.cs } : {}), ...(q.rs > 1 ? { rowspan: q.rs } : {}), ...(ri(3) ? {} : { fill: "#eee" }), ...(ri(3) ? {} : { valign: "middle" }) });
+    return { t, ms, bx, nr, nc };
+  };
+  const msOf = (api, t) => api.cellBoxes(t).filter((q) => q.rs > 1 || q.cs > 1).map((q) => ({ r: q.r, c: q.col, rs: q.rs, cs: q.cs })).sort((a, b) => a.r - b.r || a.c - b.c);
+  const bad = [], badPlan = [];
+  for (let k = 0; k < 5000; k++) {
+    const R = randTable(), q = R.bx[ri(R.bx.length)], n2 = 1 + ri(4), m2 = 1 + ri(4), cid = `k${q.r}_${q.c}`;
+    ctr.n = 0; const a = OLDA.tSplitCell(JSON.parse(J(R.t)), cid, n2, m2);
+    ctr.n = 0; const b = NEWA.tSplitCell(JSON.parse(J(R.t)), cid, n2, m2);
+    if (J(a) !== J(b)) bad.push({ t: R.t, cid, n2, m2 });
+    const P = T.splitCell({ rows: R.nr, cols: R.nc, merges: R.ms }, q.r, q.c, n2, m2), pb = OLDA.cellBoxes(a).find((y) => y.c.id === cid);
+    if (!P || P.rows !== a.rows.length || P.cols !== a.cols.length || J(P.merges) !== J(msOf(OLDA, a)) || !pb || pb.r !== P.parts[0].r || pb.col !== P.parts[0].c) badPlan.push({ ms: R.ms, nr: R.nr, nc: R.nc, q, n2, m2 });
+  }
+  eq("나누기 - 페이지 tSplitCell 옛 식 = 새 식(공용 계획을 쓰는 page.js) 무작위 5천(시드 4321 · 병합 · 머리글 · 행 높이 · 채움)", bad.slice(0, 1), []);
+  eq("나누기 - 공용 splitCell 의 줄 수 · 병합 · 첫 조각 자리 = 페이지 옛 식 결과(무작위 5천)", badPlan.slice(0, 1), []);
+  const S = (g, r, c, n2, m2) => { const P = T.splitCell(g, r, c, n2, m2); return P && [P.rows, P.cols, P.colSplits, P.rowSplits, P.colFrom, P.rowFrom, P.parts.map((p) => [p.r, p.c, p.rs, p.cs]), P.merges.map((p) => [p.r, p.c, p.rs, p.cs])]; };
+  eq("나누기 - 1×1 표를 2×1(열 하나 가름 · 새 열 = 그 뒤)", S({ rows: 1, cols: 1 }, 0, 0, 2, 1), [1, 2, [0], [], [0, 0], [0], [[0, 0, 1, 1], [0, 1, 1, 1]], []]);
+  eq("나누기 - 2×2 표 (0,1)을 3열 × 2행 - 같은 열 · 행의 다른 칸은 합친 칸이 된다", S({ rows: 2, cols: 2 }, 0, 1, 3, 2),
+    [3, 4, [1, 2], [0], [0, 1, 1, 1], [0, 0, 1], [[0, 1, 1, 1], [0, 2, 1, 1], [0, 3, 1, 1], [1, 1, 1, 1], [1, 2, 1, 1], [1, 3, 1, 1]], [[0, 0, 2, 1], [2, 1, 1, 3]]]);
+  eq("나누기 - 합친 칸(2×3)을 1열 × 1행 = 병합 풀기와 같지 않고 한 칸(조각 하나가 다 차지)", S({ rows: 3, cols: 3, merges: [{ r: 0, c: 0, rs: 2, cs: 3 }] }, 1, 2, 1, 1), [3, 3, [], [], [0, 1, 2], [0, 1, 2], [[0, 0, 2, 3]], [[0, 0, 2, 3]]]);
+  eq("나누기 - 합친 4열을 3조각 = 2 · 1 · 1(앞 조각부터 하나씩 더) · 줄은 늘지 않는다", S({ rows: 1, cols: 4, merges: [{ r: 0, c: 0, rs: 1, cs: 4 }] }, 0, 0, 3, 1), [1, 4, [], [], [0, 1, 2, 3], [0], [[0, 0, 1, 2], [0, 2, 1, 1], [0, 3, 1, 1]], [[0, 0, 1, 2]]]);
+  eq("나누기 - 표 끝 칸(오른쪽 아래)을 1열 × 3행 - 마지막 행을 두 번 가른다", S({ rows: 2, cols: 2 }, 1, 1, 1, 3), [4, 2, [], [1, 2], [0, 1], [0, 1, 1, 1], [[1, 1, 1, 1], [2, 1, 1, 1], [3, 1, 1, 1]], [[1, 0, 3, 1]]]);
+  eq("나누기 - 틀린 입력(자리 밖 · 0 조각 · 소수) = null", [T.splitCell({ rows: 2, cols: 2 }, 2, 0, 2, 1), T.splitCell({ rows: 2, cols: 2 }, 0, 0, 0, 1), T.splitCell({ rows: 2, cols: 2 }, 0, 0, 1.5, 1)], [null, null, null]);
+  { const P = T.splitCell({ rows: 3, cols: 3, merges: [{ r: 1, c: 0, rs: 2, cs: 1 }] }, 0, 1, 2, 2); eq("나누기 - 옛 줄 → 새 첫 줄(colAt · rowAt)", [P.colAt, P.rowAt], [[0, 1, 3], [0, 2, 3]]); }
+  // 정렬 - 페이지 tableSort 옛 식(열쇠 · 머리글만 떼어 낸 사본)
+  const oldSort = (keys, heads, desc) => {
+    const num = (v) => (/^-?[\d,]*\.?\d+%?$/.test(v) ? parseFloat(v.replace(/[,%]/g, "")) : null), rows = keys.map((k, i) => ({ i, k: k.trim(), head: heads[i] }));
+    const head = rows.filter((r) => r.head), body = rows.filter((r) => !r.head);
+    body.sort((a, b) => { const p1 = a.k, p2 = b.k; if (!p1 || !p2) return p1 ? -1 : p2 ? 1 : 0; const n1 = num(p1), n2 = num(p2), c = n1 !== null && n2 !== null ? n1 - n2 : p1.localeCompare(p2, "ko", { numeric: true }); return desc ? -c : c; });
+    return [...head, ...body].map((r) => r.i);
+  };
+  const POOL = ["", " ", "10", "9", "1,200", "-3", "2.5", "50%", "가", "나다", "a", "B", "항목 2", "항목 10", "12a", " 7 ", "0"];
+  const badS = [];
+  for (let k = 0; k < 4000; k++) {
+    const nr = ri(9), keys = Array.from({ length: nr }, () => POOL[ri(POOL.length)]), heads = keys.map(() => ri(5) === 0), desc = !!ri(2);
+    const got = T.sortRows(keys.map((v) => ["x", v]), 1, { desc, head: heads }).order;
+    if (J(got) !== J(oldSort(keys, heads, desc))) badS.push({ keys, heads, desc, got });
+  }
+  eq("정렬 - 페이지 tableSort 옛 식과 무작위 4천 같음(시드 이어서 · 빈 칸 · 수 · 글 · 섞임 · 머리글)", badS.slice(0, 1), []);
+  const SR = (rows, col, o) => T.sortRows(rows, col, o);
+  eq("정렬 - 수는 수로(10 > 9) · 빈 칸은 오름 · 내림 모두 끝 · 머리글은 위", [SR([["h"], ["10"], [""], ["9"], ["1,200"]], 0, { head: [true] }).order, SR([["h"], ["10"], [""], ["9"]], 0, { head: [true], desc: true }).order], [[0, 3, 1, 4, 2], [0, 1, 3, 2]]);
+  eq("정렬 - 수와 글 섞임 = 글자 순(자연스러운 순서 - 항목 2 < 항목 10)", SR([["항목 10"], ["항목 2"], ["5"]], 0).order, [2, 1, 0]);
+  eq("정렬 - 같은 열쇠는 원래 차례(안정) · 없는 열 = 빈 칸", SR([["b", "x"], ["a"], ["b", "y"], ["a", "z"]], 0).order.concat(SR([["1"], ["2", "a"]], 1).order), [1, 3, 0, 2, 1, 0]);
+  eq("정렬 - 합친 칸이 있으면 하지 않는다(페이지와 같다 - 까닭 merge)", [SR([["a"], ["b"]], 0, { merges: [{ r: 0, c: 0, rs: 2, cs: 1 }] }), SR([["a"]], 0, { merges: [{ r: 0, c: 0, rs: 1, cs: 1 }] }).reason], [{ order: null, reason: "merge" }, ""]);
+}
+
 console.log(`\n${n - fail}/${n} 통과`);
 process.exit(fail ? 1 : 0);
