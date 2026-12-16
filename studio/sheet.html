@@ -114,6 +114,7 @@
   #grid td .cv.wrap > span { white-space: pre-wrap; word-break: break-word; }
   #grid td.err .cv { color: var(--err); }
   #grid.nogrid td { border-color: transparent; }  /* 눈금선 숨김(탭·테마 grid:false) - 테두리(bd)는 칸마다 색을 따로 준다 */
+  #draws > .drw-q, #drawUi { position: absolute; left: 0; top: 0; width: 0; height: 0; }  /* 틀 고정 때만 - 그림 · 도형을 매인 칸의 사분면 층(.drw-q)에 넣고 층째 옮기고 자른다(sheet.js placeDraws). #drawUi = 손잡이 상자 · 도형 글 편집 칸을 담는 층(틀 고정이 없으면 쌓임 맥락이 아니라 전과 같다) */
   #draws .drw { position: absolute; z-index: 1; user-select: none; object-fit: contain; cursor: pointer; }  /* 누르면 그림 고르기(Ctrl·Shift = 여럿) - 요청 대상 */
   body.painting #grid td { cursor: copy; }
   #grid td.ovf { overflow: visible; position: relative; z-index: 1; }  /* 넘치는 글 - 빈 옆 칸 위로(엑셀과 같다) */
@@ -311,8 +312,7 @@
   <select id="fontSel" title="글꼴 - 문서 기본 · 제목/고정폭(글꼴 세트의 역할) · 글꼴 이름"></select>
   <select id="sizeSel" title="글자 크기(pt)"></select>
   <span class="vsep"></span>
-  <button type="button" class="clr" data-t="color" title="글자색"><span>A</span><span class="bar" id="colorBar" style="background:#000"></span></button>
-  <button type="button" class="clr" data-t="fill" title="배경(채우기)"><span>▧</span><span class="bar" id="fillBar" style="background:#fff"></span></button>
+  <!-- 글자색 · 배경 = 공용 글자 서식 단추 c · hl(nexa-format.js · data-t color/fill 은 그대로). sheet.js init 가 '색 지우기' 바로 앞에 넣는다 -->
   <button class="ib" data-t="clearClr" title="글자색·배경 지우기">⌫색</button>
   <span class="vsep"></span>
   <span id="alBtns" style="display:contents"></span><!-- 정렬 단추 - 공용 NexaFormat.alignHtml -->

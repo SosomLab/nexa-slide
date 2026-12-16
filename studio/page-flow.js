@@ -377,7 +377,11 @@
           it.xs = el._pgXs; it.nosplit = true;
           if (it.kind === "p" && opts.colSplit && !noSplit(el) && !el.dataset.fl) { it.seg = segOf(it); const cs = doc.defaultView.getComputedStyle(el); it.padB = (parseFloat(cs.paddingBottom) || 0) + (parseFloat(cs.borderBottomWidth) || 0); }
           if (it.kind === "table" && it.rows && it.rows.length) { it.ws = ws; it.rowsAt = rowsOf(it); }  // 표 - 그 너비로 잰 행(끼워 둔 빈 행 · 머리글 사본은 뺀다)
+          // 단 조각(.pg-colpart)이 끼워져 있는 문단은 지금 잰 높이가 '나뉜 채'의 높이다(꼬리 조각이 다른 너비의 블록) - 그 값으로 넘치는지를 보면
+          //   나눈 뒤에는 안 넘치는 것으로 보여 걷고, 걷으면 다시 넘쳐 나누기를 되풀이한다(2주기 진동 - PG-188 ②). 나뉘지 않은 문단을 그 너비로 잰 높이(사본)를 쓴다
+          const parted = it.kind === "p" && !!it.seg && partsOf(el).length > 0;
           it.hs = (c) => {
+            if (parted && ws[c] > 0) { const s0 = it.seg(0, c); if (s0 && s0.h > 0) return s0.h; }
             if (!(ws[c] > 0) || Math.abs(ws[c] - ws[wc]) < 0.01) return it.bottom - it.top;
             if (it.rowsAt) return it.rowsAt(c).h;  // 표는 사본으로 잰다 - 제자리에서 너비만 바꿔 재면 끼워 둔 머리글 사본의 높이가 섞인다
             const kk = ws[c].toFixed(2); if (hc[kk] !== undefined) return hc[kk];
@@ -666,7 +670,7 @@
       }
       // 들여다보기(시험 · 콘솔) - 이번 계산의 pass 마다 "바뀜"으로 잡힌 블록과 끼워 둔 것(a) · 끼울 것(d). host._pgLog = [{pass, diff: [{id, kind, a, d}]}]
       if (!pass) host._pgLog = [];
-      if (host._pgLog && host._pgLog.length < 12) { const f = (b) => b.type + ":" + (b.at === undefined ? "" : b.at) + ":" + Math.round(b.h * 10) / 10; host._pgLog.push({ pass: pass || 0, diff: todo.map(([it, d]) => { const pv = it.el.previousElementSibling, cs = (e) => (e ? doc.defaultView.getComputedStyle(e) : null), r1 = (v) => Math.round(v * 100) / 100, pb = d.find((b) => b.type === "push"); return { id: it.id, kind: it.kind, top: r1(it.top), bottom: r1(it.bottom), gap: pb ? r1(pb.gap) : null, mt: it.el.style.marginTop, pvTag: pv ? pv.tagName + "." + pv.className : "", pvMb: pv ? cs(pv).marginBottom : "", pvPos: pv ? cs(pv).position + "/" + cs(pv).display : "", a: m.applied.filter((b) => b.id === it.id).map(f), d: d.map(f) }; }) }); }
+      if (host._pgLog && host._pgLog.length < 12) { const f = (b) => b.type + ":" + (b.at === undefined ? "" : b.at) + ":" + Math.round(b.h * 10) / 10; host._pgLog.push({ pass: pass || 0, diff: todo.map(([it, d]) => { const pv = it.el.previousElementSibling, cs = (e) => (e ? doc.defaultView.getComputedStyle(e) : null), r1 = (v) => Math.round(v * 100) / 100, pb = d.find((b) => b.type === "push"); return { id: it.id, kind: it.kind, top: r1(it.top), bottom: r1(it.bottom), gap: pb ? r1(pb.gap) : null, mt: it.el.style.marginTop, pvTag: pv ? pv.tagName + "." + pv.className : "", pvMb: pv ? cs(pv).marginBottom : "", pvPos: pv ? cs(pv).position + "/" + cs(pv).display : "", parts: it.el.querySelectorAll ? it.el.querySelectorAll(".pg-colpart").length : 0, seg: !!it.seg, wc: it.el._pgWc, place: p.place[it.id], hm: r1(it.bottom - it.top), hs: it.hs && it.el._pgWs ? it.el._pgWs.map((_, c) => r1(typeof it.hs === "function" ? it.hs(c) : it.hs[c])) : null, pages: p.pages, a: m.applied.filter((b) => b.id === it.id).map(f), d: d.map(f) }; }) }); }
       if (todo.length) {
         const sel = opts.saveSel ? opts.saveSel() : null;
         for (const [it] of todo) clearEl(it.el);
