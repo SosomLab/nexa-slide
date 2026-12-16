@@ -795,21 +795,23 @@
   }
   /** 칸 나누기(워드의 셀 분할) - 그 칸을 n열 × m행으로. 지금 걸친 열·행이 모자라면 격자에 열·행을 끼워 넣고(같은 열·행의 다른 칸은 그만큼 합친 칸이 된다), 글은 첫 칸에 둔다 */
   function tSplitCell(x, cid, n, m) {
-    const find = () => cellBoxes(x).find((q) => q.c.id === cid); let b = find(); if (!b) return x;
-    while (b.cs < n) {  // 칸의 마지막 열을 둘로 가른다
-      const k = b.col + b.cs - 1, w = x.cols[k];
+    const find = () => cellBoxes(x).find((q) => q.c.id === cid), bx0 = cellBoxes(x), b0 = bx0.find((q) => q.c.id === cid); if (!b0) return x;
+    const plan = NexaTable.splitCell({ rows: x.rows.length, cols: x.cols.length, merges: bx0.filter((q) => q.cs > 1 || q.rs > 1).map((q) => ({ r: q.r, c: q.col, rs: q.rs, cs: q.cs })) }, b0.r, b0.col, n, m);  // 가를 줄 · 조각 크기 = 공용(nexa-table.js - 슬라이드 표와 같은 계획)
+    if (!plan) return x;
+    for (const k of plan.colSplits) {  // 칸의 마지막 열을 둘로 가른다
+      const w = x.cols[k];
       for (const q of cellBoxes(x)) if (q.col <= k && k < q.col + q.cs) q.c.colspan = q.cs + 1;
-      x.cols.splice(k, 1, w / 2, w / 2); b = find();
+      x.cols.splice(k, 1, w / 2, w / 2);
     }
-    while (b.rs < m) {  // 칸의 마지막 행을 둘로 가른다
-      const k = b.r + b.rs - 1, row = { id: rid("r"), cells: [] };
+    for (const k of plan.rowSplits) {  // 칸의 마지막 행을 둘로 가른다
+      const row = { id: rid("r"), cells: [] };
       for (const q of cellBoxes(x)) if (q.r <= k && k < q.r + q.rs) q.c.rowspan = q.rs + 1;
       if (x.rows[k].h > 0) { x.rows[k].h = r1(x.rows[k].h / 2); row.h = x.rows[k].h; }
       if (x.rows[k].head) row.head = true;
-      x.rows.splice(k + 1, 0, row); b = find();
+      x.rows.splice(k + 1, 0, row);
     }
-    const g = tableGrid(x), at = {}; for (let r = b.r; r < b.r + b.rs; r++) at[r] = (g[r] || []).filter((y) => y.col < b.col).length;
-    const src = b.c, part = (tot, k) => Array.from({ length: k }, (_, i) => Math.floor(tot / k) + (i < tot % k ? 1 : 0)), cw = part(b.cs, n), rh = part(b.rs, m);
+    const b = find(), g = tableGrid(x), at = {}; for (let r = b.r; r < b.r + b.rs; r++) at[r] = (g[r] || []).filter((y) => y.col < b.col).length;
+    const src = b.c, cw = plan.cw, rh = plan.rh;
     x.rows[b.r].cells.splice(at[b.r], 1);
     let rr = b.r;
     for (let i = 0; i < m; i++) {
@@ -1011,16 +1013,9 @@
   function tableSort(tid, col, desc) {
     const t = blockAt(tid); if (!t) return;
     if (!tPlain(t)) { toast("합친 칸이 있는 표는 정렬할 수 없습니다(먼저 칸을 나눕니다)"); return; }
-    const num = (v) => (/^-?[\d,]*\.?\d+%?$/.test(v) ? parseFloat(v.replace(/[,%]/g, "")) : null);
-    changeTable(tid, (x) => {
-      const keyOf = (r) => cellText(r.cells[col] || { blocks: [] }).trim();
-      const head = x.rows.filter((r) => r.head), body = x.rows.filter((r) => !r.head);
-      body.sort((a, b) => {
-        const p1 = keyOf(a), p2 = keyOf(b); if (!p1 || !p2) return p1 ? -1 : p2 ? 1 : 0;
-        const n1 = num(p1), n2 = num(p2), c = n1 !== null && n2 !== null ? n1 - n2 : p1.localeCompare(p2, "ko", { numeric: true });
-        return desc ? -c : c;
-      });
-      x.rows = [...head, ...body];
+    changeTable(tid, (x) => {  // 차례 계산 = 공용(nexa-table.js sortRows - 슬라이드 표와 같은 규칙)
+      const res = NexaTable.sortRows(x.rows.map((r) => [cellText(r.cells[col] || { blocks: [] })]), 0, { desc, head: x.rows.map((r) => !!r.head) });
+      x.rows = res.order.map((i) => x.rows[i]);
       return x;
     }, S.cell && S.cell.cid);
   }
