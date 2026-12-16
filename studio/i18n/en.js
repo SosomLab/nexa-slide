@@ -55,6 +55,14 @@
     "표 객체로 변환 - 셀마다 서식(색·굵게·크기·세로·여백·테두리)을 가질 수 있다": "Convert to table object - each cell can carry formatting", "렌더 표로 변환 - 셀·행 단위 글자 서식은 버린다": "Convert to rendered table - per-cell text formatting is dropped",
     "셀 채우기": "Cell fill", "셀 글자색": "Cell text color", "셀 테두리 ▾": "Cell borders ▾", "병합 / 풀기": "Merge / unmerge", "고른 셀 아래에 행": "Row below selected cells", "고른 행 지우기": "Delete selected rows", "고른 셀 오른쪽에 열": "Column right of selected cells", "고른 열 지우기": "Delete selected columns", "셀 선택 해제 (Esc)": "Clear cell selection (Esc)",
     "셀 글자 크기(px) - 비우면 표 기본": "Cell font size (px) - empty = table default", "셀 테두리 - 고른 셀에": "Cell borders - selected cells", "선 모양": "Line style", "선 적용 - 고른 범위에": "Apply line - selected range", "바깥": "Outside", "안쪽": "Inside", "모두": "All", "선 굵기(px)": "Line width (px)", "선 종류": "Line type", "모든 변": "All sides", "위·아래": "Top · bottom", "왼쪽·오른쪽": "Left · right", "굵은 선(2px) 위": "Thick (2px) top", "테두리 지우기": "Clear borders",
+    // ---- PG-134 ④ 표 칸 나누기 · 행 정렬(슬라이드 · 페이지 같은 문구)
+    "칸 나누기…": "Split cells…", "칸 나누기 - 열 수 × 행 수": "Split cells - columns × rows", "칸 나누기": "Split cells", "나누기": "Split",
+    "이 열로 정렬 - 오름차순": "Sort by this column - ascending", "이 열로 정렬 - 내림차순": "Sort by this column - descending",
+    "칸 하나를 고른 뒤에 나눕니다": "Select a single cell to split", "열 수 × 행 수 꼴로 적어 주세요(예: 2×1)": "Enter columns × rows (e.g. 2×1)",
+    "합친 칸이 있는 표는 정렬할 수 없습니다(먼저 칸을 나눕니다)": "Tables with merged cells cannot be sorted (split the cells first)", "이미 그 차례입니다": "Already in that order",
+    "이 열로 오름차순 정렬했습니다 (Ctrl+Z 로 되돌리기)": "Sorted ascending by this column (Ctrl+Z to undo)", "이 열로 내림차순 정렬했습니다 (Ctrl+Z 로 되돌리기)": "Sorted descending by this column (Ctrl+Z to undo)",
+    "머리 행을 나누려고 표 객체로 바꿨습니다(서식·글은 그대로)": "Converted to a table object to split the header row (formatting and text kept)", "그 사이 표가 바뀌어 그만두었습니다 - 다시 해 주세요": "The table changed in the meantime - please try again",
+    "열이 너무 많아집니다(20열까지)": "Too many columns (up to 20)", "행이 너무 많아집니다(60행까지)": "Too many rows (up to 60)",
     "머리 행": "Header row",
     "표 객체 - 줄 = 행, 칸은 \" | \" (셀 서식은 남음)": "Table object - line = row, \" | \" = cell (cell formatting is kept)", 
     "마지막 행·열은 지울 수 없습니다": "The last row or column cannot be deleted", "합친 셀을 가르게 되어 옮기지 않았습니다 - 병합을 풀고 옮기세요": "Not moved - it would split merged cells. Unmerge first.", "병합/풀기 - 왼쪽 위 셀의 글만 남고 덮인 셀은 가려집니다": "Merge/unmerge - only the top-left cell's text stays; covered cells are hidden",
@@ -562,6 +570,8 @@
   );
   en.patterns.push(
     [/^(\S+) · (\S+) 바탕 · 만들 때 함께$/, "$1 · based on $2 · created with the workspace"],  // 0.22.26 새로 만들기 ①의 회사 템플릿 카드
+    [/^칸을 (\d+)열 × (\d+)행으로 나눴습니다 \(Ctrl\+Z 로 되돌리기\)$/, "Split the cell into $1 columns × $2 rows (Ctrl+Z to undo)"],  // PG-134 ④
+    [/^머리 행을 나누려고 표 객체로 바꾸고 칸을 (\d+)열 × (\d+)행으로 나눴습니다\(서식·글은 그대로 · Ctrl\+Z 로 되돌리기\)$/, "Converted to a table object to split the header row, and split the cell into $1 columns × $2 rows (formatting and text kept · Ctrl+Z to undo)"],  // PG-134 ④
     [/^행 (\d+)개 삭제$/, "Delete $1 rows"], [/^열 (\d+)개 삭제$/, "Delete $1 columns"], [/^셀 \((.+)행, (.+)열\)$/, "Cell (row $1, col $2)"],
     [/^(열|행)을 (\d+) → (\d+) 로 옮겼습니다 \(Ctrl\+Z 로 되돌리기\)$/, (m, a, b, c) => `Moved ${a === "열" ? "column" : "row"} ${b} → ${c} (Ctrl+Z to undo)`],
     [/^열 (\d+) 선택 \(Shift 범위 · Ctrl 더하기\) · 고른 열의 띠를 끌면 옮기기$/, "Select column $1 (Shift range · Ctrl add) · drag a selected column's strip to move it"],
