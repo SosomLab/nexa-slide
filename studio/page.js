@@ -1901,7 +1901,9 @@
     return n;
   }
   const r1 = (v) => Math.round(v * 10) / 10;
-  const edScale = () => { const h = $("#ed"); return h.getBoundingClientRect().width / h.offsetWidth || 1; };
+  // 본문의 배치 너비(px · 소수까지) - offsetWidth 는 정수로 반올림돼 배율이 0.07% 쯤 틀어진다. 쪽 나눔(page-flow.js layoutW)과 같은 값을 써야 쪽 높이 · 개체 자리 환산이 서로 맞는다(PG-188)
+  const edW = (h) => { const cs = getComputedStyle(h), f = (v) => parseFloat(v) || 0; let w = parseFloat(cs.width); if (!(w > 0)) return h.offsetWidth; if (cs.boxSizing !== "border-box") w += f(cs.paddingLeft) + f(cs.paddingRight) + f(cs.borderLeftWidth) + f(cs.borderRightWidth); return Math.abs(w - h.offsetWidth) <= 1 ? w : h.offsetWidth; };
+  const edScale = () => { const h = $("#ed"); return h.getBoundingClientRect().width / edW(h) || 1; };
   const blockElOf = (id) => [...$("#ed").children].find((e) => e.dataset.id === id);
   /** 본문 블록 요소의 위(본문 맨 위 기준 px)와 놓인 쪽(0부터) */
   function elPos(el) { const y = (el.getBoundingClientRect().top - $("#ed").getBoundingClientRect().top) / edScale(); return { y, page: Math.max(0, Math.floor((y + 1) / (geo.H + geo.G))) }; }
@@ -3231,7 +3233,7 @@
     //   1단 구역이면 null(예전 길 그대로 - #ed 를 누른 것은 브라우저에 맡기고, 여백은 아래의 예전 규칙)
     const gapPick = (e) => {
       const host = $("#ed"); if (![...host.children].some((el) => (el._pgN || 1) > 1)) return null;  // 다단 구역이 없는 문서 - 사각형을 재지 않는다
-      const hr = host.getBoundingClientRect(), z = hr.width / (host.offsetWidth || 1) || 1;
+      const hr = host.getBoundingClientRect(), z = hr.width / (edW(host) || 1) || 1;
       const sheets = [...document.querySelectorAll("#sheets > .pg-sheet")].map((s) => s.getBoundingClientRect());
       const pageOf = (yy) => { let b = 0, d = Infinity; sheets.forEach((r, k) => { const dd = yy < r.top ? r.top - yy : yy > r.bottom ? yy - r.bottom : 0; if (dd < d) { d = dd; b = k; } }); return b; };
       const union = (rs) => { rs = rs.filter((r) => r.width > 0 && r.height > 0); return rs.length ? { left: Math.min(...rs.map((r) => r.left)), right: Math.max(...rs.map((r) => r.right)), top: Math.min(...rs.map((r) => r.top)), bottom: Math.max(...rs.map((r) => r.bottom)) } : null; };

@@ -324,6 +324,14 @@
         if (el.classList.contains("pg-break") && el.classList.contains("section")) cur = { count: +el.dataset.cols || 1, gap: el.dataset.gap === undefined ? undefined : +el.dataset.gap, line: el.dataset.line === "1", widths: el.dataset.widths ? el.dataset.widths.split(",").map(Number) : undefined };
       }
     }
+    /** 본문(host)의 배치 너비(px · 소수까지) - offsetWidth 는 정수로 반올림돼서(170mm = 642.52px → 643) 그것으로 배율 · mm 를 내면 모든 길이가 0.07% 쯤 부풀고,
+     *  밀기(px 로 그대로 적용)와 다시 잰 자리가 그만큼 어긋난다 - 2000px 넘게 끌어올리는 밀기는 1.6px 씩 어긋나 다시 돌 때마다 "바뀜"으로 잡혔다(PG-188) */
+    const layoutW = () => {
+      const cs = doc.defaultView.getComputedStyle(host), f = (v) => parseFloat(v) || 0; let w = parseFloat(cs.width);
+      if (!(w > 0)) return host.offsetWidth;
+      if (cs.boxSizing !== "border-box") w += f(cs.paddingLeft) + f(cs.paddingRight) + f(cs.borderLeftWidth) + f(cs.borderRightWidth);
+      return Math.abs(w - host.offsetWidth) <= 1 ? w : host.offsetWidth;
+    };
     const gapsOf = (el) => [...el.children].filter((c) => c.classList.contains("pg-gap"));
     const partsOf = (el) => [...el.children].filter((c) => c.classList.contains("pg-colpart"));
     /** 단 경계에서 나누지 않을 문단 - 바탕색·테두리가 있거나(상자가 한 단에만 그려진다) 윗주·그림이 든 문단(1차 범위 밖) */
@@ -331,7 +339,7 @@
 
     /** 지금 화면을 잰다 - 끼워 둔 빈 자리를 빼서 자연 위치로 돌려준다. applied = 지금 끼워져 있는 빈 자리 */
     function measure() {
-      const hr = host.getBoundingClientRect(), z = hr.width / host.offsetWidth || 1, y = (v) => (v - hr.top) / z;
+      const hr = host.getBoundingClientRect(), z = hr.width / layoutW() || 1, y = (v) => (v - hr.top) / z;
       let A = 0; const items = [], applied = [];
       const noteH = opts.noteH && host.querySelector("[data-fn]") ? opts.noteH : null;  // 각주가 하나도 없으면 찾지 않는다
       const refsOf = (el) => (noteH ? [...el.querySelectorAll("[data-fn]")].filter((x) => !x.closest(".pg-headrep")).map((span) => ({ span, h: noteH(span) })) : []);
@@ -627,13 +635,13 @@
       if (opts.off && opts.off()) return;
       const box = opts.box(); if (!box || !host.offsetWidth) return;
       if (!pass && opts.prepare) opts.prepare();
-      widths(box, host.offsetWidth / box.cw);
+      widths(box, layoutW() / box.cw);
       // 본문 너비가 바뀌었으면(쪽 설정) 줄 나눔이 달라진다 - 예전 줄 머리에 끼워 둔 빈 줄이 줄 가운데에 남아 그 뒤의 줄을 흩뜨리므로 먼저 걷고 잰다
       if (host.offsetWidth !== lastW || stale) {
         if (lastW || stale) { const sel = opts.saveSel ? opts.saveSel() : null; for (const el of host.children) clearEl(el); if (sel && opts.restoreSel) opts.restoreSel(sel); }
         lastW = host.offsetWidth; stale = false;
       }
-      const mm = host.offsetWidth / box.cw, H = box.ch * mm, G = (box.b + box.t) * mm + GAP;
+      const mm = layoutW() / box.cw, H = box.ch * mm, G = (box.b + box.t) * mm + GAP;
       const m = measure(), p = plan(m.items, H, G, linesOf, { sep: opts.noteSep ? opts.noteSep() : 0, colSplit: !!opts.colSplit, balance: !!opts.balance }), byId = new Map(m.items.map((it) => [it.id, it]));
       for (const b of p.breaks) {
         if (b.type === "split") b.at = b.off = offsetOfLine(byId.get(b.id), b.line);
@@ -658,7 +666,7 @@
       }
       // 들여다보기(시험 · 콘솔) - 이번 계산의 pass 마다 "바뀜"으로 잡힌 블록과 끼워 둔 것(a) · 끼울 것(d). host._pgLog = [{pass, diff: [{id, kind, a, d}]}]
       if (!pass) host._pgLog = [];
-      if (host._pgLog && host._pgLog.length < 12) { const f = (b) => b.type + ":" + (b.at === undefined ? "" : b.at) + ":" + Math.round(b.h * 10) / 10; host._pgLog.push({ pass: pass || 0, diff: todo.map(([it, d]) => ({ id: it.id, kind: it.kind, a: m.applied.filter((b) => b.id === it.id).map(f), d: d.map(f) })) }); }
+      if (host._pgLog && host._pgLog.length < 12) { const f = (b) => b.type + ":" + (b.at === undefined ? "" : b.at) + ":" + Math.round(b.h * 10) / 10; host._pgLog.push({ pass: pass || 0, diff: todo.map(([it, d]) => { const pv = it.el.previousElementSibling, cs = (e) => (e ? doc.defaultView.getComputedStyle(e) : null), r1 = (v) => Math.round(v * 100) / 100, pb = d.find((b) => b.type === "push"); return { id: it.id, kind: it.kind, top: r1(it.top), bottom: r1(it.bottom), gap: pb ? r1(pb.gap) : null, mt: it.el.style.marginTop, pvTag: pv ? pv.tagName + "." + pv.className : "", pvMb: pv ? cs(pv).marginBottom : "", pvPos: pv ? cs(pv).position + "/" + cs(pv).display : "", a: m.applied.filter((b) => b.id === it.id).map(f), d: d.map(f) }; }) }); }
       if (todo.length) {
         const sel = opts.saveSel ? opts.saveSel() : null;
         for (const [it] of todo) clearEl(it.el);

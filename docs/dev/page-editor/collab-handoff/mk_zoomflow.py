@@ -26,6 +26,33 @@ localStorage.setItem('nexaPageZoom','1'); sessionStorage.removeItem(k); return J
     return {"url": f"/studio/page.html?deck={deck}", "wait": 2500, "steps": steps}
 
 
-doc = {"base": "http://127.0.0.1:5667", "timeout": 600, "pages": [page("zcrlong"), page("zcrfn")]}
+#  뒤쪽 쪽의 자리(PG-188 보완 · edScale) - zcrlong 의 둘째 · 열째 쪽 블록에 쪽 기준(rel page) 개체 y 50mm 를 서버로 넣고 다시 열어
+#  화면 자리(개체 위 - 그 쪽 위)/mm 가 50 에서 얼마나 벗어나는지 · 각주 칸 아래 끝 ~ 쪽 아래 끝(mm)이 쪽마다 얼마나 퍼지는지를 덤프 · 끝에 개체를 걷는다
+LATE_X = r"""const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s);
+await until(()=>window.NexaPageEditor&&window.NexaPageEditor.S&&q('#ed > [data-id]')&&document.body.dataset.ready==='1',20000); const PF=window.NexaPagePerf;
+const settle=async()=>{let n=-1,k=0; for(let i=0;i<80&&k<5;i++){await w(150); if(PF.runs===n)k++; else {k=0; n=PF.runs;}}}; await settle();
+const S=window.NexaPageEditor.S; const shs=()=>[...document.querySelectorAll('#sheets > .pg-sheet')]; const mmpx=()=>shs()[0].getBoundingClientRect().width/S.box.w;
+const sheetOf=(y)=>shs().findIndex(s=>{const b=s.getBoundingClientRect();return y>=b.top-1&&y<=b.bottom+1;});
+const ext=async(f)=>{const r=await fetch('/api/deck/'+S.id,{cache:'no-store'});const v=r.headers.get('X-Deck-Version');const d=await r.json();f(d);const p=await fetch('/api/deck/'+S.id+'?base='+v+'&merge=1',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)});return p.status;};
+"""
+
+
+def page_late():
+    put = LATE_X + r"""localStorage.setItem('nexaPageZoom','1');
+const at=(k)=>[...document.querySelectorAll('#ed > [data-id]')].find(e=>e.classList.contains('pg-p')&&sheetOf(e.getBoundingClientRect().top)===k);
+const a1=at(1), a9=at(9); if(!a1||!a9) return '쪽 2 · 10 의 블록 없음 '+shs().length;
+const st=await ext((d)=>{d.objects=(d.objects||[]).filter(o=>!/^zq/.test(o.id)); for(const [id,a] of [['zq1',a1],['zq9',a9]]) d.objects.push({id,type:'shape',shape:'rect',anchor:a.dataset.id,rel:'page',x:20,y:50,w:10,h:10});});
+setTimeout(()=>location.reload(),80); return st<300||'PUT '+st;"""
+    dump = LATE_X + r"""const m=mmpx(), ed=q('#ed'), cs=getComputedStyle(ed); const out={ratioRound:+(ed.getBoundingClientRect().width/ed.offsetWidth).toFixed(5), ratioExact:+(ed.getBoundingClientRect().width/parseFloat(cs.width)).toFixed(5), pages:shs().length, obj:{}};
+for(const id of ['zq1','zq9']){const e=[...document.querySelectorAll('.pg-obj')].find(x=>x.dataset.id===id); if(!e){out.obj[id]='없음';continue;} const r=e.getBoundingClientRect(), k=sheetOf(r.top), sh=shs()[k].getBoundingClientRect(); out.obj[id]={sheet:k, yMm:+((r.top-sh.top)/m).toFixed(3), errMm:+((r.top-sh.top)/m-50).toFixed(3)};}
+const fb=[...document.querySelectorAll('.pg-fnotes[data-page]')].map(f=>{const r=f.getBoundingClientRect(), k=sheetOf(r.bottom-1); if(k<0) return null; const sh=shs()[k].getBoundingClientRect(); return [k, +((sh.bottom-r.bottom)/m).toFixed(3)];}).filter(Boolean);
+const vs=fb.map(x=>x[1]); out.fnBottomMm={n:fb.length, first:fb[0]||null, last:fb[fb.length-1]||null, spread:vs.length?+(Math.max(...vs)-Math.min(...vs)).toFixed(3):null};
+const st=await ext((d)=>{d.objects=(d.objects||[]).filter(o=>!/^zq/.test(o.id));}); out.cleanup=st; return JSON.stringify(out);"""
+    return {"url": "/studio/page.html?deck=zcrlong&late=1", "wait": 2500, "steps": [
+        {"name": "zcrlong 둘째 · 열째 쪽 블록에 쪽 기준 개체(y 50mm) 넣고 다시 열기", "js": put},
+        {"name": "(dump) 뒤쪽 쪽 자리 - 개체 y 오차(mm) · 각주 칸 아래 여백 퍼짐(mm) · 배율 둘", "dump": True, "js": dump}]}
+
+
+doc = {"base": "http://127.0.0.1:5667", "timeout": 600, "pages": [page("zcrlong"), page("zcrfn"), page_late()]}
 OUT.write_text(json.dumps(doc, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
 print("ok", OUT)
