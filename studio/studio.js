@@ -1932,20 +1932,20 @@
       { label: "열 왼쪽에 삽입", act: ins("c", Math.min(...cs)) }, { label: "열 오른쪽에 삽입", act: ins("c", Math.max(...cs) + 1) },
       { label: rs.length > 1 ? `행 ${rs.length}개 삭제` : "행 삭제", disabled: nr <= 1, act: () => cellRowCol("row-") }, { label: cs.length > 1 ? `열 ${cs.length}개 삭제` : "열 삭제", disabled: nc <= 1, act: () => cellRowCol("col-") }, "-",
       { label: cells.length > 1 ? "셀 병합" : "병합 풀기", act: () => cellMerge() },
-      { label: "칸 나누기…", disabled: !oneBox || !!el.locked, act: () => cellSplitAsk() },
       { label: "셀 글 편집", key: "Enter", act: () => startCellEdit(el, S.cell.anchor) }, { label: "셀 비우기", key: "Delete", act: () => cellsClearText() }, "-",
       // 묶음(DR-P29 - 페이지 표 메뉴의 고르기 › · 모양 › 과 같은 이름) - 처음 화면은 넣기 · 지우기 · 합치기 · 글뿐
       { label: "고르기", sub: [
         { label: "행 전체 선택", act: selLine("r", rs[0]) }, { label: "열 전체 선택", act: selLine("c", cs[0]) }, { label: "표 전체 선택", act: () => { const all = []; for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) all.push([i, j]); setCells(el, all, [0, 0]); } }] },
       { label: "칸", sub: [
-        { label: "셀 복사", key: "Ctrl+C", act: () => OBJ.copy() }, { label: "셀 잘라내기", key: "Ctrl+X", disabled: !!el.locked, act: () => OBJ.copy(true) }, { label: "셀에 붙여넣기", key: "Ctrl+V", act: () => cellsPaste() }, { label: "셀 서식 지우기", act: () => cellsClearStyle() }] },
+        { label: "셀 복사", key: "Ctrl+C", act: () => OBJ.copy() }, { label: "셀 잘라내기", key: "Ctrl+X", disabled: !!el.locked, act: () => OBJ.copy(true) }, { label: "셀에 붙여넣기", key: "Ctrl+V", act: () => cellsPaste() }, { label: "셀 서식 지우기", act: () => cellsClearStyle() }, "-",
+        // 칸 나누기 · 정렬은 이 묶음 안에(DR-P29 처음 화면 ≤14 - 페이지 표 메뉴는 따로 정렬 › 묶음 · DP-P140)
+        { label: "칸 나누기…", disabled: !oneBox || !!el.locked, act: () => cellSplitAsk() }, "-",
+        { label: "이 열로 정렬 - 오름차순", disabled: ms.length > 0 || !!el.locked, act: () => cellSort(false) },
+        { label: "이 열로 정렬 - 내림차순", disabled: ms.length > 0 || !!el.locked, act: () => cellSort(true) }] },
       { label: "모양", i18n: { en: { label: "Layout" } }, sub: [
         { label: "↕ 행 높이를 글에 맞춤", act: () => { snapshot(); fitRows(el); afterChange(); } },
         ...(el.type === "table" ? [el.colMode === "manual" ? { label: "↔ 열 너비 자동(내용에 맞춤)", act: () => { snapshot(); delete el.colMode; afterChange(); refitTables(true); } } : { label: "↔ 열 너비 사용자 지정(지금 너비 유지)", act: () => { snapshot(); el.colMode = "manual"; afterChange(); } }] : []),
         { label: "열 너비 고르게", disabled: nc <= 1, act: () => evenLines(el, "c") }, { label: "행 높이 고르게", disabled: nr <= 1, act: () => evenLines(el, "r") }] },  // 고른 범위(두 줄 이상)만 · 아니면 표 전체 - 페이지와 같은 문구
-      { label: "정렬", i18n: { en: { label: "Sort" } }, sub: [  // 페이지 표 메뉴의 정렬 › 과 같은 이름 · 차례 - 커서가 있는 칸의 열 기준
-        { label: "이 열로 정렬 - 오름차순", disabled: ms.length > 0 || !!el.locked, act: () => cellSort(false) },
-        { label: "이 열로 정렬 - 내림차순", disabled: ms.length > 0 || !!el.locked, act: () => cellSort(true) }] },
     ];
   }
   function tableInsert(el, axis, at) {
