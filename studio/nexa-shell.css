@@ -82,8 +82,11 @@ header .sp { flex: 1; }
 /* 속성 탭의 폼(공용 뼈대 · 세 화면 - 페이지·시트의 속성 탭 · 슬라이드 속성 패널의 면·테두리) - 이름표 + 칸 */
 .pp { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 6px 8px; align-items: center; font-size: 12.5px; }
 .pp > label { color: var(--ink2); }
-.pp input[type=text], .pp input[type=number], .pp select { width: 100%; min-width: 0; border: 1px solid var(--line); border-radius: 8px; padding: 4px 7px; font: inherit; background: #fff; }
+.pp input[type=text], .pp input[type=number], .pp select, .pp textarea { width: 100%; min-width: 0; border: 1px solid var(--line); border-radius: 8px; padding: 4px 7px; font: inherit; background: #fff; }
+.pp textarea { min-height: 54px; resize: vertical; }
 .pp input[type=color] { width: 36px; height: 26px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+/* 두 칸 한 줄(너비 × 높이 · 가로 , 세로 - 사이 글자는 줄지 않음) */
+.pp .two { display: flex; gap: 6px; align-items: center; } .pp .two > * { flex: 1; min-width: 0; } .pp .two > span { flex: 0 0 auto; color: var(--ink2); }
 .pp .pseg { display: flex; gap: 4px; flex-wrap: wrap; }
 .pp .pseg button { border: 0; border-radius: 8px; background: var(--tone2); padding: 4px 9px; font: inherit; cursor: pointer; }
 .pp .pseg button.on { background: var(--ink); color: #fff; }
