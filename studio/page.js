@@ -3050,8 +3050,9 @@
     document.addEventListener("selectionchange", () => { const t = cur || ed, s = t && t.selection && t.selection(); if (s) lastTxtSel = { t, s }; });
     $("#selSize").onchange = (e) => {
       const t = fmtEd();
-      if (lastTxtSel && lastTxtSel.t === t && t.select && t.selection && !t.selection()) t.select(lastTxtSel.s.a, lastTxtSel.s.f);
-      t.setMark("size", e.target.value ? +e.target.value : null);
+      const v = e.target.value ? +e.target.value : null;
+      if (lastTxtSel && lastTxtSel.t === t && t.setMarkAt && t.selection && !t.selection()) return t.setMarkAt(lastTxtSel.s.a, lastTxtSel.s.f, "size", v);  /* 숫자 칸에 초점이 있다 - 선택·초점을 옮기지 않고 잡아 둔 범위에 건다(옮기면 Enter 가 본문으로 샌다) */
+      t.setMark("size", v);
     };
     $("#selFont").onchange = (e) => { fmtEd().setMark("font", fontOut(e.target.value) || null); };  // 제목 글꼴(heading)은 문서에 title 로(저장 형식 그대로)
     $("#selLine").onchange = (e) => { fmtEd().blockAttrs({ line: e.target.value ? +e.target.value : null }); };
