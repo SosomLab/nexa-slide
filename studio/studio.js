@@ -798,7 +798,7 @@
     if (hasFill(el)) h += vsep + sw("fill", "🪣", "채우기", el.fill);
     if (hasStroke(el)) h += sw("stroke", "▢", "테두리", el.stroke);
     if (t === "icon") h += vsep + sw("fill", "🎨", "아이콘 색", el.fill) + sw("color", "◐", "대비 색(안쪽 무늬)", el.color);
-    if (t === "image") h += `${vsep}<input class="num" type="number" min="0" max="100" step="5" data-f="opacity" value="${Math.round((el.opacity == null ? 1 : el.opacity) * 100)}" title="투명도 % (100 = 그대로)" style="width:58px"><span class="pt" style="min-width:0">%</span><button class="ib${el.crop && el.crop.some((v) => v) ? " on" : ""}" data-f="crop" title="자르기 % - 왼쪽·위·오른쪽·아래">✂ ▾</button>${sel("effect", "프레임 효과 - 원본은 그대로", EFFECTS, el.effect || "")}<button class="ib" data-f="imgpick" title="그림 바꾸기 - 새 그림 파일을 올려 이 자리에(폭 유지, 높이는 비율로)">🖼</button>${el.mermaid != null ? `<button class="ib" data-f="mermaid" title="다이어그램 코드 수정 (mermaid)">⌘</button>` : ""}`;
+    if (t === "image") h += `${vsep}<input class="num" type="number" min="0" max="100" step="5" data-f="opacity" value="${100 - Math.round((el.opacity == null ? 1 : el.opacity) * 100)}" title="투명도 % (0 = 불투명 - 페이지 · 시트 그림과 같은 뜻)" style="width:58px"><span class="pt" style="min-width:0">%</span><button class="ib${el.crop && el.crop.some((v) => v) ? " on" : ""}" data-f="crop" title="자르기 % - 왼쪽·위·오른쪽·아래">✂ ▾</button>${sel("effect", "프레임 효과 - 원본은 그대로", EFFECTS, el.effect || "")}<button class="ib" data-f="imgpick" title="그림 바꾸기 - 새 그림 파일을 올려 이 자리에(폭 유지, 높이는 비율로)">🖼</button>${el.mermaid != null ? `<button class="ib" data-f="mermaid" title="다이어그램 코드 수정 (mermaid)">⌘</button>` : ""}`;
     if (t === "group") h += `${vsep}<button class="ib" data-f="ungroup" title="묶음 풀기 (Ctrl+Shift+G) - 자식 ${(el.children || []).length}개를 낱개로">⧈ 풀기</button>`;
     if (isLine(el)) {
       h += sw("color", "━", "선 색", el.color, "on-surface") + `
@@ -949,7 +949,7 @@
       if (f === "font" && t.value) mutate((x) => setFontPick(x, t.value), FONT_PICK_TYPES);
       if (f === "cfont" && t.value) cellFont(t.value);
       if (f === "shape" || f === "chart" || f === "icon" || f === "effect") mutate((x) => setProp(x, f, t.value), same);
-      if (f === "opacity") { const o = Math.max(0, Math.min(100, +t.value || 0)) / 100; mutate((x) => { if (o < 1) x.opacity = o; else delete x.opacity; }, (x) => x.type === "image"); }
+      if (f === "opacity") { const o = 1 - Math.max(0, Math.min(100, +t.value || 0)) / 100; mutate((x) => { if (o < 1) x.opacity = Math.round(o * 100) / 100; else delete x.opacity; }, (x) => x.type === "image"); }  // 칸 = 투명도 %(0 = 불투명) · 저장 = opacity(불투명도 0~1 - 전과 같은 값)
       return;
     }
     if (t.tagName === "INPUT" || t.tagName === "SELECT") return;
@@ -1309,7 +1309,7 @@
     if (el.type === "shape") h += `<div class="sec"><h3>도형</h3><div class="row"><label>종류</label><select data-k="shape">${Render.shapeNames().map(([k, ko]) => `<option value="${k}"${el.shape === k ? " selected" : ""}>${ko}</option>`).join("")}</select></div><div class="hint">PowerPoint 기본 도형(기본 조정값). 글은 도형의 글 영역에 가운데.</div></div>`;
     if (["rect", "ellipse", "pill", "text", "plan", "shape"].includes(el.type)) {
       // 채움 · 선 · 그림자는 공용 칸(NexaShape.rows - 페이지·시트의 도형 속성과 같은 이름 · 순서 · 컨트롤). 모서리(토큰) · 효과는 슬라이드 고유라 사이·뒤에 둔다. 회전은 위치·크기 절에(뒤집기와 함께)
-      const sh = toShape(el), nsNo = ["rot", "radius", "lalpha", ...(hasStroke(el) ? [] : ["line"])];
+      const sh = toShape(el), nsNo = ["rot", "radius", ...(hasStroke(el) ? [] : ["line"])];  // 선(테두리) 투명도 칸도 보인다(페이지 · 시트와 같다 - 테두리 색이 테마 색 이름이면 공용 칸이 스스로 숨긴다 · 색 창의 투명도 줄로 고른다)
       // 여러 개의 '섞임' - 공용 모형으로 옮긴 값끼리 견준다(잠긴 요소는 공용 칸이 고치지 않으니 뺀다 · 주 선택이 잠겼으면 판정 없음)
       const nsMixed = el.locked ? [] : NexaShape.mixedOf(mixPeers().filter((x) => !x.locked).map(toShape));  // 공용 판정(페이지 · 시트와 같은 것)
       h += `<div class="sec"><h3>면·테두리</h3><div class="pp" data-nsp="1">${NexaShape.rows(sh, { unit: "px", lwUnit: "px", no: [...nsNo, "shadow"], mixed: nsMixed })}
@@ -1336,11 +1336,11 @@
     if (el.type === "image") h += `<div class="sec"><h3>그림</h3><div class="row"><label>경로</label><input type="text" data-k="src" value="${esc(el.src)}"></div>
         <div class="row"><label title="대체 텍스트(접근성)">대체 글</label><input type="text" data-k="alt" value="${esc(el.alt || "")}" placeholder="그림을 설명하는 한 문장(접근성 · PPTX 대체 텍스트)"></div>
         <div class="row"><label>자르기 %</label>${["l", "t", "r", "b"].map((k, i) => `<input type="number" min="0" max="95" step="1" data-crop="${i}" value="${Math.round(((el.crop || [0, 0, 0, 0])[i] || 0) * 100)}" title="${["왼쪽", "위", "오른쪽", "아래"][i]}" style="width:52px">`).join("")}</div>
-        <div class="row"><label>투명도 %</label><input type="number" min="0" max="100" step="5" data-opacity="1" value="${Math.round((el.opacity == null ? 1 : el.opacity) * 100)}" title="100 = 그대로" style="width:70px"></div>${seg("톤", "tone", el, [["", "원본"], ["gray", "흑백"], ["blur", "흐리게"], ["dim", "어둡게"], ["sepia", "세피아"]], "")}<div class="row"><label>효과</label><select data-k="effect" title="프레임 효과 - 원본 파일은 그대로 두고 속성으로만 적용(PPTX 도 같은 효과)">${EFFECTS.map(([k, l]) => `<option value="${k}"${(el.effect || "") === k ? " selected" : ""}>${l}</option>`).join("")}</select>${el.effect ? seg("수준", "effectLevel", { effectLevel: String(el.effectLevel || 2) }, [["1", "약"], ["2", "중"], ["3", "강"]], "2").replace('<div class="row">', '<span class="row" style="margin:0 0 0 6px">').replace(/<\/div>$/, "</span>") : ""}</div>${el.effect === "frame" ? `${colorRow("테두리 색", "frameColor", el, true)}<div class="row"><label>테두리 px</label><input type="number" min="1" max="40" step="1" data-k="frameWidth" value="${el.frameWidth == null ? "" : el.frameWidth}" placeholder="수준 기본" title="액자 두께 - 비우면 수준(약 3·중 6·강 10)" style="width:70px"></div>` : ""}
+        <div class="row"><label>투명도 %</label><input type="number" min="0" max="100" step="5" data-opacity="1" value="${100 - Math.round((el.opacity == null ? 1 : el.opacity) * 100)}" title="0 = 불투명(그대로) - 페이지 · 시트 그림과 같은 뜻" style="width:70px"></div>${seg("톤", "tone", el, [["", "원본"], ["gray", "흑백"], ["blur", "흐리게"], ["dim", "어둡게"], ["sepia", "세피아"]], "")}<div class="row"><label>효과</label><select data-k="effect" title="프레임 효과 - 원본 파일은 그대로 두고 속성으로만 적용(PPTX 도 같은 효과)">${EFFECTS.map(([k, l]) => `<option value="${k}"${(el.effect || "") === k ? " selected" : ""}>${l}</option>`).join("")}</select>${el.effect ? seg("수준", "effectLevel", { effectLevel: String(el.effectLevel || 2) }, [["1", "약"], ["2", "중"], ["3", "강"]], "2").replace('<div class="row">', '<span class="row" style="margin:0 0 0 6px">').replace(/<\/div>$/, "</span>") : ""}</div>${el.effect === "frame" ? `${colorRow("테두리 색", "frameColor", el, true)}<div class="row"><label>테두리 px</label><input type="number" min="1" max="40" step="1" data-k="frameWidth" value="${el.frameWidth == null ? "" : el.frameWidth}" placeholder="수준 기본" title="액자 두께 - 비우면 수준(약 3·중 6·강 10)" style="width:70px"></div>` : ""}
         <div class="pp" data-nsp="1">${NexaShape.rows(toShape(el), { kind: "image", ...(imgBorderable(el) ? { no: ["effect", "crop"] } : { only: ["shadow"] }) })}</div>
         <div class="row"><button class="chip sm" data-imgpick="1" title="새 그림 파일을 올려 이 자리에 바꿔 넣습니다(폭 유지, 높이는 비율로)">그림 바꾸기</button>${el.mermaid != null ? `<button class="chip sm" data-mermaid="1" title="mermaid 코드를 고쳐 다시 그립니다(폭 유지)">다이어그램 코드 수정</button>` : ""}<span class="hint" style="margin:0">assetRoot 기준 경로 · 모서리 핸들은 비율 유지</span></div></div>`;
     // 선·화살표 - 선 종류 · 선 색 · 굵기는 공용 칸(페이지·시트의 선과 같은 이름 · 순서 · 컨트롤). 머리는 슬라이드 고유 칸(선에도 있다)이라 뒤에 - 공용 머리 칸(head)은 no 로 뺀다
-    if (isLine(el)) h += `<div class="sec"><h3>선</h3><div class="pp" data-nsp="1">${NexaShape.rows(toShape(el), { unit: "px", lwUnit: "px", lw0: 2, no: ["lalpha", "head"] })}</div>
+    if (isLine(el)) h += `<div class="sec"><h3>선</h3><div class="pp" data-nsp="1">${NexaShape.rows(toShape(el), { unit: "px", lwUnit: "px", lw0: 2, no: ["head", ...(/^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(el.color || "") ? [] : ["lalpha"])] })}</div>
         ${seg("머리", "head", el, [["none", "없음"], ["end", "끝"], ["start", "시작"], ["both", "양쪽"]], el.type === "arrow" ? "end" : "none")}</div>`;
     if (el.type === "code") { const lk = Render.langOf(el), ln = el.lineNo !== false; h += `<div class="sec"><h3>코드</h3>${fontInfoHtml(el)}<textarea data-k="text" style="min-height:160px">${esc(el.text || "")}</textarea>
         <div class="row"><label>언어</label><label class="switch" style="margin:0 8px 0 0" title="캔버스 코드 블록 오른쪽 위 언어 이름표 표시 여부(편집 화면에만, 모든 코드 블록 공통)"><input type="checkbox" data-langtag="1"${LS.get("langTag", "1") === "1" ? " checked" : ""}><span class="track"></span></label>
@@ -1474,7 +1474,7 @@
         if (t.dataset.list === "colW" && el.type === "table") { if (a.length) el.colMode = "manual"; else delete el.colMode; } }  // 열 비율을 직접 적으면 사용자 지정 · 비우면 자동
     } else if (t.dataset.chart) { textToChart(t.value, el); }
     else if (t.dataset.crop != null) { const c = (el.crop || [0, 0, 0, 0]).slice(); c[+t.dataset.crop] = Math.max(0, Math.min(95, +t.value || 0)) / 100; if (c.some((v) => v)) el.crop = c; else delete el.crop; }
-    else if (t.dataset.opacity) { const o = Math.max(0, Math.min(100, +t.value || 0)) / 100; if (o < 1) el.opacity = o; else delete el.opacity; }
+    else if (t.dataset.opacity) { const o = 1 - Math.max(0, Math.min(100, +t.value || 0)) / 100; if (o < 1) el.opacity = Math.round(o * 100) / 100; else delete el.opacity; }  // 칸 = 투명도 %(0 = 불투명) · 저장 = opacity(불투명도 - 전과 같은 값)
     else if (t.dataset.merge) { const a = t.value.split(";").map((x) => x.split(",").map((v) => parseInt(v, 10))).filter((m) => m.length === 4 && m.every((v) => !isNaN(v))); if (a.length) el.merge = a; else delete el.merge; }
     else if (t.dataset.cellfill || t.dataset.borders) {  // 셀 채움 "행,열,색; …" · 셀 테두리 "행,열,변,색,두께; …" (* 또는 빈 칸 = 줄 전체)
       const ix = (v) => (v === "*" || v === "" ? null : parseInt(v, 10)), okIx = (v) => v == null || !isNaN(v);
