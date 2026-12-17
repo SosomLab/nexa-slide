@@ -3046,7 +3046,13 @@
     const sel = $("#selStyle");
     sel.replaceChildren(...Object.entries(S.deck.styles).map(([k, v]) => { const o = document.createElement("option"); o.value = k; o.textContent = v.name || k; return o; }));
     sel.onchange = () => { fmtEd().blockAttrs({ style: sel.value === "body" ? null : sel.value }); };
-    $("#selSize").onchange = (e) => { fmtEd().setMark("size", e.target.value ? +e.target.value : null); };
+    let lastTxtSel = null;  /* 크기 숫자 칸을 누르면 문서 선택이 입력 칸으로 옮겨 가 본문 선택을 잃는다 - 마지막 글 선택을 기억했다가 되살린다 */
+    document.addEventListener("selectionchange", () => { const t = cur || ed, s = t && t.selection && t.selection(); if (s) lastTxtSel = { t, s }; });
+    $("#selSize").onchange = (e) => {
+      const t = fmtEd();
+      if (lastTxtSel && lastTxtSel.t === t && t.select && t.selection && !t.selection()) t.select(lastTxtSel.s.a, lastTxtSel.s.f);
+      t.setMark("size", e.target.value ? +e.target.value : null);
+    };
     $("#selFont").onchange = (e) => { fmtEd().setMark("font", fontOut(e.target.value) || null); };  // 제목 글꼴(heading)은 문서에 title 로(저장 형식 그대로)
     $("#selLine").onchange = (e) => { fmtEd().blockAttrs({ line: e.target.value ? +e.target.value : null }); };
     document.addEventListener("keydown", (e) => {
