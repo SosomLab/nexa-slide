@@ -183,5 +183,30 @@ const key = (h, k, shift) => { let stopped = false; const e = { target: h, key: 
     /#rail \{[^}]*border-right: 1px[^}]*--nx-pane-bw: 1px/.test(pg), /#side \{[^}]*border-left: 1px[^}]*--nx-pane-bw: 1px/.test(pg), /#side \{[^}]*border-left: 1px[^}]*--nx-pane-bw: 1px/.test(sh)], [true, true, true]);
 }
 
+// 공용 스타일 한 곳(PG-012 나머지) - 같은 꼴이어야 할 옆 패널 폼 · 탭 규칙은 nexa-shell.css 에만 있고 세 화면 html · nexa-side.css 에는 같은 선택자 규칙이 없다
+{
+  const rd = (f) => fs.readFileSync(path.join(dir, f), "utf8");
+  const idx = rd("index.html"), pg = rd("page.html"), sh = rd("sheet.html"), shell = rd("nexa-shell.css"), scss = rd("nexa-side.css");
+  const screens = idx + pg + sh;
+  eq("속성 폼 - 이름 칸 76px · 입력 칸(메모 칸 포함) · .two · 색 칸은 nexa-shell.css 한 곳 · 화면에 .pp 뼈대 · 색 칸 규칙 없음", [
+    /\n\.pp \{[^}]*grid-template-columns: 76px minmax\(0, 1fr\)/.test(shell), /\.pp textarea \{ min-height: 54px/.test(shell), /\.pp \.two \{/.test(shell),
+    /\n\s*\.pp \{/.test(screens + scss), /\.pp input\[type=(text|number|color)\][^{]*\{/.test(screens + scss), /\.pp textarea \{|\.pp \.two \{|\.pclr input\[type=color\]/.test(screens + scss)], [true, true, true, false, false, false]);
+  eq("단추 묶음(.pseg) - 테두리 없음 · tone2 · 고른 것 ink 는 nexa-shell.css 한 곳 · 화면에 .pseg 규칙 없음", [
+    /\.pp \.pseg button \{ border: 0;[^}]*background: var\(--tone2\)/.test(shell), /\.pp \.pseg button\.on \{ background: var\(--ink\)/.test(shell),
+    /\n\s*[^\n{}]*\.pseg[^\n{}]*\{/.test(screens + scss)], [true, true, false]);
+  eq("옆 패널 탭 줄 - 세 화면이 class nx-tabs · 규칙은 nexa-shell.css .nx-tabs 한 곳 · 화면 · nexa-side.css 에 #sideTabs · .tabs 규칙 없음", [
+    /<div id="sideTabs" class="nx-tabs">/.test(pg), /<div id="sideTabs" class="nx-tabs">/.test(sh), /<div class="tabs nx-tabs">/.test(idx),
+    /\n\.nx-tabs > button \{[^}]*height: 30px; padding: 1px 6px; background: var\(--tone2\)/.test(shell), /\n\.nx-tabs > button\.on \{ background: var\(--ink\)/.test(shell), /\n\.nx-tabs \.cnt \{/.test(shell),
+    /\n\s*[^\n{}]*(#sideTabs|\.tabs\b)[^\n{}]*\{/.test(screens + scss)], [true, true, true, true, true, true, false]);
+  const at = (h, f) => h.indexOf(`href="${f}"`);
+  eq("불러오는 순서 - 페이지 · 시트 모두 nexa-shell.css → nexa-side.css(공용 → 개별) · 옆 패널 작은 칩 여백은 공용 .chip.sm 하나", [
+    at(pg, "nexa-shell.css") > 0 && at(pg, "nexa-shell.css") < at(pg, "nexa-side.css"), at(sh, "nexa-shell.css") > 0 && at(sh, "nexa-shell.css") < at(sh, "nexa-side.css"),
+    /\.chg-h \.chg-tg \{[^}]*padding|\.chg-fold \.chip \{[^}]*padding/.test(scss)], [true, true, false]);
+  const pjs = rd("page.js"), ptools = pg.slice(pg.indexOf('<div id="tools">'), pg.indexOf("</div>", pg.indexOf('<div id="tools">')));
+  eq("페이지 도구줄 단추 = 공용 .ib(시트 · 슬라이드와 같은 단추) - 마크업 · 서식 단추(NexaFormat cls) · 화면에 #tools .btn 규칙 없음", [
+    (ptools.match(/<button class="ib" /g) || []).length > 15, /class="btn"/.test(ptools), /alignHtml\(null, \{ cls: "ib" \}\)/.test(pjs), /NexaFormat\.html\(\[[^\]]*\], \{ cls: "ib"/.test(pjs),
+    /#tools \.btn/.test(pg)], [true, false, true, true, false]);
+}
+
 console.log(`\n${n - bad}/${n} 통과`);
 process.exit(bad ? 1 : 0);

@@ -16,8 +16,8 @@
 <script src="i18n/en.js"></script>
 <script src="i18n/en.keys.js"></script>
 <script src="i18n.js"></script>
-<link rel="stylesheet" href="nexa-side.css">
 <link rel="stylesheet" href="nexa-shell.css">
+<link rel="stylesheet" href="nexa-side.css"><!-- 공용 뼈대(nexa-shell.css) 뒤 - 같은 무게의 선택자면 옆 패널 규칙이 이긴다(공용 → 개별 순서) -->
 <style>
   /* 색·그림자 토큰 · 바탕 · 칩·아이콘 단추 · 머리줄 · 상태·세션 칩 · 메뉴 = 공용 nexa-shell.css(PG-012) - 여기는 시트 화면만의 것 */
   :root { --grid: #E1DCDC; --hd: #F5F2F2; --hdOn: #FFDAD6; --sel: #1A73E8; --selFill: rgba(26,115,232,.10); }
@@ -244,15 +244,8 @@
   #reqChips button { font-size: 11.5px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--ink2); cursor: pointer; }
   #reqChips button:hover { color: inherit; border-color: currentColor; }
   /* 패널 탭 · 기록 · 변경의 모양 = 공용 nexa-side.css(세 화면 같은 규칙) - 여기는 시트만 다른 값(속성 폼 · 변경 표 이름 칸 너비 · AI 변경) */
-  /* 속성 */
-  .pp { display: grid; grid-template-columns: 64px 1fr; gap: 6px 8px; align-items: center; font-size: 12.5px; }
-  .pp input[type=text], .pp input[type=number], .pp select, .pp textarea { width: 100%; box-sizing: border-box; border: 1px solid var(--line); border-radius: 8px; padding: 4px 7px; font: inherit; font-size: 12.5px; background: var(--card); color: var(--ink); min-width: 0; }
-  .pp textarea { min-height: 54px; resize: vertical; }
-  .pp .two { display: flex; gap: 6px; align-items: center; } .pp .two > * { flex: 1; min-width: 0; } .pp .two > span { flex: 0 0 auto; color: var(--ink2); }
-  .pseg, .pp .pseg { display: flex; flex-wrap: wrap; gap: 4px; }
-  .pseg button, .pp .pseg button { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 8px; min-width: 30px; height: 28px; padding: 0 8px; cursor: pointer; font: inherit; font-size: 12.5px; }
-  .pseg button.on, .pp .pseg button.on { background: var(--infoc); color: var(--info); border-color: #A8C3F0; font-weight: 700; }
-  .pclr { display: flex; gap: 6px; align-items: center; } .pclr input[type=color] { width: 34px; height: 26px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: none; }
+  /* 속성 - 폼 뼈대(.pp 이름 칸 76px · 입력 칸 · 메모 칸 · .two · 색 칸 36px · 단추 묶음 .pseg)는 공용 nexa-shell.css(세 화면 같은 규칙). 여기는 시트만 쓰는 꾸밈 */
+  .pclr { display: flex; gap: 6px; align-items: center; }
   .pp code { font-family: Consolas, monospace; font-size: 12px; }
   .pthumb { max-width: 100%; max-height: 120px; border: 1px solid var(--line); border-radius: 8px; display: block; margin-bottom: 8px; background: repeating-conic-gradient(#eee 0 25%, #fff 0 50%) 0 0 / 12px 12px; }
   .chg-ai { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 10px; padding: 6px 8px; border: 1px solid #16A34A; border-radius: 8px; background: rgba(22, 163, 74, .08); font-size: 12.5px; }
@@ -360,7 +353,7 @@
   </div>
   <aside id="side" class="nx-pane nx-pane-l">
     <div id="sideSplit" title="끌어서 폭 조절 · 두 번 눌러 처음 폭 · ← → 키로도(Shift 크게)"></div>
-    <div id="sideTabs">
+    <div id="sideTabs" class="nx-tabs">
       <button data-stab="props" title="고른 셀·범위 또는 그림의 속성을 바로 고친다">속성</button>
       <button data-stab="reqs" class="on">요청</button>
       <button data-stab="hist" title="저장 전 자동 백업 - 그 시점으로 되돌리기">기록</button>
