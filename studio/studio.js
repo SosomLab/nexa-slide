@@ -328,7 +328,7 @@
   const secFolded = () => { try { return new Set(JSON.parse(LS.get(secFoldKey(), "") || "[]")); } catch (e) { return new Set(); } };
   function toggleSec(i) { const f = secFolded(); if (f.has(i)) f.delete(i); else f.add(i); LS.set(secFoldKey(), JSON.stringify([...f])); renderThumbs(); }
   function renderThumbs() {
-    const L = $("#left"), top = L.scrollTop, folded = secFolded();
+    const L = $("#railScroll"), top = L.scrollTop, folded = secFolded();  // 썸네일 목록 = 스크롤하는 안쪽 #railScroll(바깥 #left 는 손잡이 자리 - nexa-shell.css .nx-pane)
     $$("#left .thumb, #addSlide, #left .sechead").forEach((x) => x.remove());
     let html = "", fold = false, start = -1, n = 0;
     S.deck.slides.forEach((s, i) => {
@@ -346,13 +346,13 @@
     fitThumbs(); L.scrollTop = top;
   }
   function ensureThumbVisible(i) {
-    const L = $("#left"), t = $(`#left .thumb[data-i="${i}"]`); if (!L || !t) return;
+    const L = $("#railScroll"), t = $(`#left .thumb[data-i="${i}"]`); if (!L || !t) return;
     const lr = L.getBoundingClientRect(), tr = t.getBoundingClientRect(), m = 8;
     if (tr.top < lr.top) L.scrollTop -= lr.top - tr.top + m; else if (tr.bottom > lr.bottom) L.scrollTop += tr.bottom - lr.bottom + m;
   }
   function revealThumb(i, center) {
     const go = () => {
-      const L = $("#left"), t = $(`#left .thumb[data-i="${i}"]`); if (!L || !t) return;
+      const L = $("#railScroll"), t = $(`#left .thumb[data-i="${i}"]`); if (!L || !t) return;
       const lr = L.getBoundingClientRect(), tr = t.getBoundingClientRect();
       if ((tr.top < lr.top || tr.bottom > lr.bottom) && center) L.scrollTop += (tr.top + tr.height / 2) - (lr.top + lr.height / 2); else ensureThumbVisible(i);
     };

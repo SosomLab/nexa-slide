@@ -225,7 +225,11 @@
    *  끌면 바로 반영 · 놓으면 기억 · 두 번 누르면 처음 크기(CSS 의 기본값) · 손잡이에 초점을 두고 ← →(세로 띠) / ↑ ↓(가로 띠) = 8px · Shift = 32px · Home/End = 최소/최대.
    *  옆 패널의 기준 = 240 ~ min(720, 화면 절반). 가로 패널은 서로의 폭을 같이 보고 가운데(편집 영역)가 center(기본 360px)보다 좁아지지 않게 최대를 줄인다.
    *  창이 줄어 기억한 크기가 넘치면 보이는 크기만 줄이고(기억은 그대로) 창이 다시 커지면 기억한 크기로 돌아간다.
-   *  겉모습은 nexa-shell.css 의 .nx-split(화면마다 자리 · 크기만 따로). 접힌 패널(display none) 안의 손잡이는 같이 숨는다.
+   *  겉모습은 nexa-shell.css 의 .nx-split. 접힌 패널(display none) 안의 손잡이는 같이 숨는다.
+   *  손잡이 자리(워드 기준 - [목록 | 스크롤바][손잡이][편집 영역] · 오른쪽은 거울상)도 여기서 맞춘다: 세로 띠는 패널(스크롤하지 않는 바깥 상자)의
+   *  직접 자식으로 옮기고 패널에 .nx-pane + .nx-pane-r(왼쪽 레일 - 오른쪽 경계) / .nx-pane-l(오른쪽 패널 - 왼쪽 경계)을 붙인다 → nexa-shell.css 가
+   *  그 경계에 놓고 손잡이 폭만큼 자리를 비운다. 스크롤은 패널 안쪽 목록이 가져야 한다(패널 자체가 스크롤하면 스크롤바가 손잡이 바깥에 그려진다 - 경고).
+   *  가로 띠(아래 패널 · panel 없음)는 화면 CSS 가 놓는다.
    *  o: handle(끄는 띠) · panel(크기를 잴 패널) · cssVar(예 "--sideW") · key(기억할 localStorage 키) · oldKeys([옛 키…] - 새 키가 비었으면 읽어 옮긴다)
    *     onResize(크기, {live, by})(크기가 바뀐 뒤 - live = 끄는 중: 가벼운 것만 · false = 놓음 · 키 · 두 번 누름 · 창 크기 맞춤 / by = "drag" · "key" · "reset" · "set" · "fit"(창이 줄거나 커져 기억한 크기를 다시 맞춤))
    *     dir(-1 = 오른쪽·아래 패널: 왼쪽·위로 끌면 커진다 - 기본 · 1 = 왼쪽 레일) · axis("x" 폭 - 기본 · "y" 높이)
@@ -253,11 +257,24 @@
       return paneMath.clamp(w + s * (shift ? STEP_BIG : STEP) * (dir === 1 ? 1 : -1), r);
     },
     /** 기억한 크기 - key 다음 oldKeys 차례로 첫 양수. get(k) → 문자열|null → {w, from} */
+    /** 손잡이가 놓일 패널 경계 - "r"(왼쪽 레일 dir 1) · "l"(오른쪽 패널 dir -1) · "t"(가로 띠 - 아래 패널) */
+    edge(dir, y) { return y ? "t" : dir === 1 ? "r" : "l"; },
     read(get, key, oldKeys) {
       for (const k of [key].concat(oldKeys || [])) { const v = +get(k); if (v > 0) return { w: v, from: k }; }
       return { w: 0, from: null };
     },
   };
+  /** 손잡이 자리 규칙(한 곳) - 세로 띠면 패널의 직접 자식으로 옮기고 패널에 .nx-pane · .nx-pane-<경계> class. 패널이 스스로 스크롤하면 경고(스크롤은 안쪽 목록이) */
+  function placeSplit(h, p, dir, y) {
+    if (!h || !p || !p.classList) return null;
+    const e = paneMath.edge(dir, y);
+    if (e === "t") return e;
+    p.classList.add("nx-pane", "nx-pane-" + e);
+    if (h.parentNode !== p && p.appendChild) p.appendChild(h);
+    const cs = root.getComputedStyle ? root.getComputedStyle(p) : null;
+    if (cs && /auto|scroll/.test(cs.overflowY || "") && root.console) root.console.warn("NexaSide.resizer: 패널이 스스로 스크롤합니다 - 스크롤바가 손잡이 바깥에 그려집니다(스크롤은 안쪽 목록에)", p.id || p);
+    return e;
+  }
   function resizer(o) {
     const doc = root.document, de = doc.documentElement, y = o.axis === "y", h = o.handle;
     const ls = { get: (k) => { try { return root.localStorage.getItem(k); } catch (e) { return null; } },
@@ -266,6 +283,7 @@
     const view = () => (y ? root.innerHeight : root.innerWidth);
     const size = () => { if (o.measure) return o.measure(); if (!o.panel) return 0; const r = o.panel.getBoundingClientRect(); return y ? r.height : r.width; };
     const me = { y, size };
+    const place = () => placeSplit(h, o.panel, dir, y);
     const others = () => PANES.reduce((s, p) => s + (p !== me && !p.y ? p.size() || 0 : 0), 0);  // 다른 가로 패널들의 지금 폭(접혀 숨으면 0)
     const limits = () => paneMath.limits({ min: o.min, max: o.max, ratio: o.ratio, view: view(), center, others: y ? 0 : others(), fixed: typeof o.max === "function" ? o.max() : null });
     const clamp = (w) => paneMath.clamp(w, limits());
@@ -289,6 +307,7 @@
     const api = { size: () => shown || Math.round(size()), limits, set: (w) => { const v = w ? clamp(w) : 0; keep(v); set(v, false, "set"); }, reset: () => { keep(0); set(0, false, "reset"); }, refit };
     if (!h) return api;
     h.classList.add("nx-split", y ? "nx-split-y" : "nx-split-x");
+    place();
     h.setAttribute("role", "separator"); h.setAttribute("aria-orientation", y ? "horizontal" : "vertical");
     h.tabIndex = 0; aria();
     let ptrAt = -1e9;
@@ -326,5 +345,5 @@
     }, true);
     return api;
   }
-  root.NexaSide = { mount, esc, resizer, paneMath };
+  root.NexaSide = { mount, esc, resizer, paneMath, placeSplit };
 })(typeof window !== "undefined" ? window : globalThis);
