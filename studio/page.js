@@ -3035,7 +3035,7 @@
   function bindTools() {
     // 글자색·형광도 공용 단추 + 공용 색 고르기 창(nexa-color.js - 슬라이드의 글 편집 서식 줄과 같다). 값 = 테마 색 이름(accent 등) 또는 #rrggbb → runs 의 c · hl
     // 정렬 단추 · 크기 · 줄 간격 목록 = 공용(NexaFormat - 세 화면 같은 것)
-    { const fa = $("#fmtAlign"); if (fa) fa.outerHTML = NexaFormat.alignHtml(null, { cls: "ib" }); }  /* 단추를 도구줄에 바로(좁은 창에서 하나씩 넘치게 - 자리표 span 은 없앤다) */ { const ss = $("#selSize"); ss.outerHTML = NexaFormat.sizeHtml({ id: "selSize", first: "크기", title: ss.title || "글자 크기(pt)" }); NexaFormat.bindSize(document); }  /* 크기 칸 = 공용(숫자 · ▲▼ · 목록 - 세 화면 같은 모양 · 값은 전처럼 #selSize 의 change) */ $("#selLine").innerHTML = NexaFormat.options(NexaFormat.LINES, "줄 간격");
+    { const fa = $("#fmtAlign"); if (fa) fa.outerHTML = NexaFormat.alignHtml(null, { cls: "ib" }); for (const b of $$("#tools [data-align]")) b.dataset.prio = "8"; }  /* 단추를 도구줄에 바로(좁은 창에서 하나씩 넘치게 - 자리표 span 은 없앤다) */ { const ss = $("#selSize"); ss.outerHTML = NexaFormat.sizeHtml({ id: "selSize", first: "크기", title: ss.title || "글자 크기(pt)" }); $("#selSize").closest(".nx-size").dataset.prio = "9"; NexaFormat.bindSize(document); }  /* 크기 칸 = 공용(숫자 · ▲▼ · 목록 - 세 화면 같은 모양 · 값은 전처럼 #selSize 의 change) */ $("#selLine").innerHTML = NexaFormat.options(NexaFormat.LINES, "줄 간격");
     fillFontSel("");
     // 글자색 · 형광 = 분리형 단추(왼쪽 = 마지막 색 바로 · 오른쪽 ▾ = 색 창 - 세 화면 같은 모양 · [data-mark] 는 ▾ 쪽)
     $("#fmtMarks").innerHTML = NexaFormat.html(["b", "i", "u", "s", "sup", "sub", "c", "hl"], { cls: "ib", color: (c) => ctx.color(c), split: {} });
