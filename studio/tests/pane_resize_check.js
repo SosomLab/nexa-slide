@@ -143,5 +143,45 @@ const key = (h, k, shift) => { let stopped = false; const e = { target: h, key: 
   eq("시트 - 옆 패널 폭을 놓으면 틀 고정 다시 보기(fzRecheck)", /key: "nexa-sheetSideW", onResize: \(w, a\) => \{ if \(!a\.live\) fzRecheck\(\); \}/.test(shjs) && /window\.addEventListener\("resize", fzRecheck\)/.test(shjs), true);
 }
 
+// ---------------------------------------------------------------- 6. 손잡이 자리 규칙(워드 기준 [목록 | 스크롤바][손잡이][편집 영역] · 오른쪽은 거울상)
+{
+  const W = makeWin(1400, 900), M = W.NexaSide.paneMath;
+  eq("경계 - 왼쪽 레일 r · 오른쪽 패널 l · 가로 띠 t", [M.edge(1, false), M.edge(-1, false), M.edge(-1, true)], ["r", "l", "t"]);
+  const warns = [];
+  W.console = { warn: (...a) => warns.push(a.join(" ")) };
+  const mk = (ov) => { const p = W.panel("--railW", 226); p.kids = []; p.classList = (() => { const s = new Set(); return { add: (...a) => a.forEach((x) => s.add(x)), has: (x) => s.has(x) }; })(); p.appendChild = (c) => { if (c.parentNode && c.parentNode.kids) c.parentNode.kids = c.parentNode.kids.filter((x) => x !== c); p.kids.push(c); c.parentNode = p; }; p.ov = ov; return p; };
+  W.getComputedStyle = (p) => ({ overflowY: p.ov || "visible" });
+  const inner = { kids: [] }, rail = mk("hidden"), h = W.handle(); h.parentNode = inner; inner.kids.push(h);
+  W.NexaSide.resizer({ handle: h, panel: rail, cssVar: "--railW", key: "kR6", dir: 1, min: 120, max: 480, ratio: 0.35 });
+  eq("레일 - 손잡이를 패널의 직접 자식으로 옮김(안쪽 스크롤 목록 밖) · .nx-pane-r · 경고 없음", [h.parentNode === rail, inner.kids.length, rail.classList.has("nx-pane"), rail.classList.has("nx-pane-r"), warns.length], [true, 0, true, true, 0]);
+  const side = mk("visible"), h2 = W.handle(); side.appendChild(h2);
+  W.NexaSide.resizer({ handle: h2, panel: side, cssVar: "--sideW", key: "kS6" });
+  eq("오른쪽 패널 - 이미 직접 자식이면 그대로 · .nx-pane-l", [side.kids.length, h2.parentNode === side, side.classList.has("nx-pane-l"), side.classList.has("nx-pane-r")], [1, true, true, false]);
+  const bad6 = mk("auto"), h3 = W.handle(); bad6.appendChild(h3);
+  W.NexaSide.resizer({ handle: h3, panel: bad6, cssVar: "--x6", key: "kX6", dir: 1 });
+  eq("패널이 스스로 스크롤하면 경고(스크롤바가 손잡이 바깥에 그려진다)", warns.length === 1 && /스스로 스크롤/.test(warns[0]), true);
+  const hb = W.handle();
+  W.NexaSide.resizer({ handle: hb, cssVar: "--bottomH", key: "kB6", axis: "y", min: 72, max: () => 495 });
+  eq("가로 띠(패널 없음) - 자리는 화면 CSS · class 만", [hb.classList.has("nx-split-y"), hb.parentNode], [true, undefined]);
+
+  const rd = (f) => fs.readFileSync(path.join(dir, f), "utf8");
+  const idx = rd("index.html"), pg = rd("page.html"), sh = rd("sheet.html"), sjs = rd("studio.js"), shell = rd("nexa-shell.css"), scss = rd("nexa-side.css");
+  eq("마크업 - 손잡이는 바깥 상자(.nx-pane)의 직접 자식 · 목록은 안쪽 스크롤 요소(슬라이드 · 페이지 같은 구조)", [
+    /<nav id="left" class="nx-pane nx-pane-r"><div id="railScroll"><\/div><div id="railSplit"/.test(idx),
+    /<aside id="right" class="nx-pane nx-pane-l"><div id="rightSplit"/.test(idx),
+    /<nav id="rail" class="nx-pane nx-pane-r"[^>]*><div id="railScroll">.*<\/div><div id="railSplit"[^>]*><\/div><\/nav>/.test(pg),
+    /<aside id="side" class="nx-pane nx-pane-l"><div id="sideSplit"/.test(pg),
+    /<aside id="side" class="nx-pane nx-pane-l">\s*<div id="sideSplit"/.test(sh)], [true, true, true, true, true]);
+  const rule = (css, sel) => { const m = css.match(new RegExp("\\n\\s*" + sel + " \\{([^}]*)\\}")); return m ? m[1] : ""; };
+  eq("스크롤 요소 - 슬라이드 #left 는 스크롤 안 함 · #railScroll 이 함 / 페이지 #railScroll", [/overflow-y: auto/.test(rule(idx, "#left")), /overflow: hidden/.test(rule(idx, "#left")), /overflow-y: auto/.test(rule(idx, "#railScroll")), /overflow-y: auto/.test(rule(pg, "#railScroll")), /overflow/.test(rule(pg, "#rail"))], [false, true, true, true, false]);
+  eq("슬라이드 썸네일 - 그리기 · 보이게 스크롤이 #railScroll 을 본다", [/const L = \$\("#railScroll"\), top = L\.scrollTop/.test(sjs), (sjs.match(/const L = \$\("#railScroll"\), t = /g) || []).length, /\$\("#left"\)\.scroll|L = \$\("#left"\)/.test(sjs)], [true, 2, false]);
+  eq("자리 · 폭 한 곳 - nexa-shell.css .nx-pane-r/-l · 화면별 세로 손잡이 position 규칙 없음", [
+    /\.nx-pane > \.nx-split-x \{ position: absolute;[^}]*width: var\(--nx-split-w\)/.test(shell), /\.nx-pane-r \{ padding-right: calc\(var\(--nx-split-w\) - var\(--nx-pane-bw, 0px\)\); \} \.nx-pane-r > \.nx-split-x \{ right: calc\(-1 \* var\(--nx-pane-bw, 0px\)\); \}/.test(shell), /\.nx-pane-l \{ padding-left: calc\(var\(--nx-split-w\) - var\(--nx-pane-bw, 0px\)\); \} \.nx-pane-l > \.nx-split-x \{ left: calc\(-1 \* var\(--nx-pane-bw, 0px\)\); \}/.test(shell),
+    /#(railSplit|rightSplit|sideSplit) \{/.test(idx + pg + sh + scss)], [true, true, true, false]);
+  // 편집 영역 쪽 테두리가 있는 패널은 두께만 변수로(손잡이가 테두리를 덮어 바깥 끝 = 편집 영역 시작 · 슬라이드와 같은 자리) - 화면별 숫자 자리 규칙 없음
+  eq("테두리 있는 패널 = --nx-pane-bw 선언(페이지 #rail · #side · 시트 #side)", [
+    /#rail \{[^}]*border-right: 1px[^}]*--nx-pane-bw: 1px/.test(pg), /#side \{[^}]*border-left: 1px[^}]*--nx-pane-bw: 1px/.test(pg), /#side \{[^}]*border-left: 1px[^}]*--nx-pane-bw: 1px/.test(sh)], [true, true, true]);
+}
+
 console.log(`\n${n - bad}/${n} 통과`);
 process.exit(bad ? 1 : 0);

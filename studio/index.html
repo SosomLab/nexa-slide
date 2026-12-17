@@ -62,7 +62,10 @@
   body.norail main { grid-template-columns: 1fr var(--rightW, 392px); } body.norail.noright main { grid-template-columns: 1fr 0; }
   body.norail #left { display: none; }
   /* 왼쪽 레일 */
-  #left { overflow-y: auto; padding: 10px 8px 80px 10px; position: relative; }
+  /* 바깥 상자(#left · 스크롤 안 함)와 안쪽 목록(#railScroll · 스크롤) - 페이지 쪽 미리보기와 같은 구조. 손잡이 #railSplit 은 #left 의 오른쪽 경계(공용 .nx-pane-r - nexa-shell.css)
+     → [썸네일 | 스크롤바][손잡이][가운데] (전에는 #left 가 스크롤하고 손잡이가 그 안에 있어 스크롤바가 손잡이 바깥에 그려졌다) */
+  #left { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+  #railScroll { flex: 1; min-height: 0; overflow-y: auto; padding: 10px 8px 80px 10px; }
   .thumb { position: relative; margin: 0 0 10px 20px; border-radius: 10px; background: #fff; cursor: pointer; box-shadow: var(--sh1); outline: 2px solid transparent; }
   .thumb:hover { outline: 2px solid var(--line); }
   .thumb.cur { outline: 3px solid var(--p); }
@@ -86,7 +89,6 @@
   .thumb.drop-before::before { content: ""; position: absolute; left: 0; right: 0; top: -6px; height: 3px; background: var(--p); border-radius: 2px; }
   .thumb.drop-after::after { content: ""; position: absolute; left: 0; right: 0; bottom: -6px; height: 3px; background: var(--p); border-radius: 2px; }
   #addSlide { margin-left: 20px; width: calc(100% - 20px); justify-content: center; }
-  #railSplit { position: absolute; top: 0; right: 0; width: 5px; height: 100%; cursor: col-resize; }
   /* 공통 팝업 */
   .lnkDlg label { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 6px; font-size: 13px; }
   .lnkDlg label.ck { justify-content: flex-start; }
@@ -263,8 +265,7 @@
   #bottom { margin: 8px 12px 0; background: var(--card); border-radius: 14px; display: flex; flex-direction: column; min-height: 0; position: relative; }
   /* 스플리터 - 끌어서 크기 조절 · 두 번 눌러 처음 크기. 크기가 바뀌면 슬라이드·썸네일을 다시 맞춘다 */
   #bottomSplit { position: absolute; left: 12px; right: 12px; top: -7px; height: 8px; cursor: row-resize; z-index: 2; }
-  #rightSplit { position: absolute; top: 0; left: 0; width: 6px; height: 100%; cursor: col-resize; z-index: 5; }
-  /* 손잡이 표시(누름 · 초점 · 끄는 중)와 끄는 동안 글 선택 막기는 공용 .nx-split(nexa-shell.css - NexaSide.resizer 가 붙인다) */
+  /* 손잡이 표시(누름 · 초점 · 끄는 중) · 끄는 동안 글 선택 막기 · #railSplit · #rightSplit 의 자리와 폭은 공용 .nx-split · .nx-pane(nexa-shell.css - NexaSide.resizer 가 붙인다) */
   #bottom.fold #bottomSplit { display: none; }
   #bottom.fold .bpanel { display: none; }
   .bpanel { display: none; padding: 10px 12px; overflow-y: auto; height: var(--bottomH, 132px); }
@@ -510,7 +511,7 @@
   <button id="rightBtn" class="ib" title="오른쪽 패널 접기/펴기 (Ctrl+\)">▤</button>
 </header>
 <main>
-  <nav id="left"><div id="railSplit" title="끌어서 폭 조절 · 두 번 눌러 처음 폭 · ← → 키로도(Shift 크게)"></div></nav>
+  <nav id="left" class="nx-pane nx-pane-r"><div id="railScroll"></div><div id="railSplit" title="끌어서 폭 조절 · 두 번 눌러 처음 폭 · ← → 키로도(Shift 크게)"></div></nav>
   <section id="center">
     <div id="banner"><span id="bannerMsg"></span><span class="sp"></span>
       <button class="chip sm" id="bnTheirs">외부 버전 불러오기</button>
@@ -589,7 +590,7 @@
       <button class="ib" id="layRestore" title="원래 배치로 - 노트·개요·검사를 다시 아래로 (Ctrl+Shift+M)">🗗 복원</button>
     </div>
   </section>
-  <aside id="right"><div id="rightSplit" title="끌어서 폭 조절 · 두 번 눌러 처음 폭 · ← → 키로도(Shift 크게)"></div>
+  <aside id="right" class="nx-pane nx-pane-l"><div id="rightSplit" title="끌어서 폭 조절 · 두 번 눌러 처음 폭 · ← → 키로도(Shift 크게)"></div>
     <div class="tabs">
       <button class="chip on" data-tab="props">속성</button>
       <button class="chip" data-tab="reqs">요청 <span class="cnt" id="reqCnt" style="display:none"></span></button>

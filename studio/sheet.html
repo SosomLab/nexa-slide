@@ -238,7 +238,7 @@
   #tabs input { width: 120px; padding: 2px 6px; border: 1px solid var(--sel); border-radius: 6px; }
   #tabs .add { font-weight: 700; }
   /* 요청 패널 */
-  #side { background: var(--card); border-left: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; position: relative; }
+  #side { background: var(--card); border-left: 1px solid var(--line); --nx-pane-bw: 1px; display: flex; flex-direction: column; min-height: 0; position: relative; }
   /* 손잡이 · 숨김은 nexa-side.css · 요청 탭(제목 · 대상 · 입력 칸 · 단추 줄 · 목록 머리)은 nexa-requests.css(세 편집기 같은 규칙) */
   #reqChips { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 2px; }  /* 예시 칩 - 누르면 요청 칸에 문장(보내지는 않는다) */
   #reqChips button { font-size: 11.5px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--ink2); cursor: pointer; }
@@ -358,7 +358,7 @@
     </div>
     <div id="tabsRow"><div id="tabs"></div><div id="sumBar" hidden title="누르면 숫자 개수·최소·최대도"></div><div id="zoomBar" title="확대·축소 (Ctrl+휠)"><button id="zoomOut" title="축소">−</button><button id="zoomPct">100%</button><button id="zoomIn" title="확대">＋</button></div></div>
   </div>
-  <aside id="side">
+  <aside id="side" class="nx-pane nx-pane-l">
     <div id="sideSplit" title="끌어서 폭 조절 · 두 번 눌러 처음 폭 · ← → 키로도(Shift 크게)"></div>
     <div id="sideTabs">
       <button data-stab="props" title="고른 셀·범위 또는 그림의 속성을 바로 고친다">속성</button>
