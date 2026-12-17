@@ -36,13 +36,13 @@ PG0 = H + "await until(()=>window.NexaPageEditor&&document.body.dataset.ready===
 PG = [
     dict(name="  (info) 페이지 탭 · 도구줄 단추 · 폼", js=PG0 +
          "const row=q('#sideTabs'); const on=TB().find(b=>b.classList.contains('on')), off=TB().find(b=>!b.classList.contains('on')); const tb=qa('#tools button.ib').filter(b=>b.getBoundingClientRect().width>0); const b=tb[0]; const ib=ST(b); b.classList.add('on'); const ibOn=ST(b,['background-color','color']); b.classList.remove('on');\n"
-         "const v={row:ST(row,['gap','padding-top','padding-right','padding-bottom','padding-left','display']),on:ST(on),off:ST(off),nIb:tb.length,nBtn:qa('#tools button.btn').length,ib,ibOn,toolsH:Math.round(q('#tools').getBoundingClientRect().height*10)/10,form:FORM(q('#side'))}; SAVE('page',v); return J(v);", dump=True),
+         "const v={row:ST(row,['gap','padding-top','padding-right','padding-bottom','padding-left','display']),on:ST(on),off:ST(off),nIb:qa('#tools button.ib').length,nVis:tb.length,nBtn:qa('#tools button.btn').length,ib,ibOn,toolsH:Math.round(q('#tools').getBoundingClientRect().height*10)/10,form:FORM(q('#side'))}; SAVE('page',v); return J(v);", dump=True),
     dict(name="③ 페이지 탭 = 슬라이드 탭과 계산 스타일이 같음(고른 탭 · 안 고른 탭 · 줄)",
          js=PG0 + "const a=LOAD(); const d=[...DIFF(a.slide.on,a.page.on),...DIFF(a.slide.off,a.page.off),...DIFF(a.slide.row,a.page.row)]; return d.length===0||J(d);"),
     dict(name="④ 페이지 .pp 첫 칸 76px · 색 칸 36px · .pseg 단추 공용 모양(테두리 0 · 바탕 rgb(236, 232, 232) · 고른 것 rgb(31, 27, 27) 흰 글자) · 변경 칩 padding 3px 10px",
          js=PG0 + "const f=LOAD().page.form; return f.col0==='76px'&&f.color==='36px'&&f.seg['border-top-width']==='0px'&&f.seg['background-color']==='rgb(236, 232, 232)'&&f.segOn['background-color']==='rgb(31, 27, 27)'&&f.segOn.color==='rgb(255, 255, 255)'&&f.tg['padding-top']==='3px'&&f.tg['padding-left']==='10px'&&f.fold['padding-top']==='3px'&&f.fold['padding-left']==='10px'||J(f);"),
     dict(name="⑤ 페이지 도구줄 단추 = 공용 .ib(.btn 없음 · 높이 30 · 테두리 0) · 켠 상태 = 슬라이드 서식 줄 .ib 켠 상태와 같은 색",
-         js=PG0 + "const a=LOAD(), p=a.page, s=a.slideIb; const d=DIFF(s.ibOn,p.ibOn); return p.nIb>5&&p.nBtn===0&&p.ib.height==='30px'&&p.ib['border-top-width']==='0px'&&d.length===0||J({nIb:p.nIb,nBtn:p.nBtn,ib:p.ib,d,s:s.ibOn,pOn:p.ibOn});"),
+         js=PG0 + "const a=LOAD(), p=a.page, s=a.slideIb; const d=DIFF(s.ibOn,p.ibOn); return p.nIb>5&&p.nBtn===0&&p.ib.height==='30px'&&p.ib['border-top-width']==='0px'&&d.length===0||J({nIb:p.nIb,nVis:p.nVis,nBtn:p.nBtn,ib:p.ib,d,s:s.ibOn,pOn:p.ibOn});"),
     dict(name="  (info) 페이지 도구줄 - 기본 창 · 넘침 ⋯(.nx-more)으로 옮긴 항목 수 · 종이 위치", js=PG0 + "const T=q('#tools'), P=q('#tools .nx-morepop'); return J({iw:innerWidth,cw:T.clientWidth,sw:T.scrollWidth,h:T.getBoundingClientRect().height,inMore:P?P.children.length:-1,paperTop:Math.round(q('#paper').getBoundingClientRect().top)});", dump=True),
     dict(name="⑥ 페이지 도구줄 - 좁은 창(1000)에서 넘친 단추는 ⋯(.nx-more)으로 · 줄은 가로로 넘치지 않음 · 높이 48 그대로 · ⋯ 를 누르면 옮긴 단추가 .ib 모양으로 보임",
          cdp=[{"method": "Emulation.setDeviceMetricsOverride", "params": {"width": 1000, "height": 800, "deviceScaleFactor": 1, "mobile": False}, "wait": 700}],
