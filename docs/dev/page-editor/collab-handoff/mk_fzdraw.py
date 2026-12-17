@@ -56,8 +56,8 @@ STEPS = [
     ("  (info) 확대 150% 에서 세로 200 → 고정 행 띠 도형 제자리 · 스크롤 쪽은 200 만큼(화면 px)",
      H + "N.setZoom(1.5); await w(600); await scr(0,0); const a={d10:R('d10'),d00:R('d00')}; await scr(0,200); const b={d10:R('d10'),d00:R('d00')}; await scr(0,0); N.setZoom(1); await w(500); return J({d10:a.d10[1]-b.d10[1], d00:a.d00[1]-b.d00[1]});"),
     # 글자색 · 배경 단추(46f3dba) - 공용 c · hl 단추로 바뀐 뒤에도 모양 · 동작 그대로
-    ("색 ① 도구줄 글자색 · 배경 단추 = 공용 서식 단추(data-mark c · hl) · class clr · data-t color/fill · 풍선말 글자색/배경(채우기) · 안에 #colorBar · #fillBar · '색 지우기' 바로 앞",
-     H + "const c=q('#tools [data-mark=\"c\"]'), h=q('#tools [data-mark=\"hl\"]'), cl=q('#tools [data-t=\"clearClr\"]'); const r=c&&h&&{c:[c.classList.contains('clr'),c.dataset.t,c.title,!!c.querySelector('#colorBar')],h:[h.classList.contains('clr'),h.dataset.t,h.title,!!h.querySelector('#fillBar')],next:h.nextElementSibling===cl||(c.nextElementSibling===h&&h.nextElementSibling===cl)};"
+    ("색 ① 도구줄 글자색 · 배경 단추 = 공용 서식 단추(data-mark c · hl) · class clr · data-t color/fill · 풍선말 글자색/배경(채우기) · #colorBar · #fillBar 는 분리형 단추의 왼쪽(data-mark-last c · hl - 0.25.245 · ▾ 가 data-mark) · '색 지우기' 바로 앞",
+     H + "const c=q('#tools [data-mark=\"c\"]'), h=q('#tools [data-mark=\"hl\"]'), cl=q('#tools [data-t=\"clearClr\"]'); const r=c&&h&&{c:[c.classList.contains('clr'),c.dataset.t,c.title,!!(q('#tools [data-mark-last=\"c\"]')||c).querySelector('#colorBar')],h:[h.classList.contains('clr'),h.dataset.t,h.title,!!(q('#tools [data-mark-last=\"hl\"]')||h).querySelector('#fillBar')],next:h.nextElementSibling===cl||(c.nextElementSibling===h&&h.nextElementSibling===cl)};"
          "return !!r&&J(r.c)===J([true,'color','글자색',true])&&J(r.h)===J([true,'fill','배경(채우기)',true])&&r.next||J(r||{c:!!c,h:!!h});"),
     ("색 ② E8 을 고르고 글자색 단추 누름(mousedown) → 공용 색 창(.nx-color) · 빨강(#c00000) 고르면 E8 color = '#C00000'(대문자) · 막대 색 · 창 닫힘 · 초점 격자",
      H + "x.mutate(()=>{ S.sel={r1:7,c1:4,r2:7,c2:4}; S.cur={r:7,c:4}; S.anchor={r:7,c:4}; }); await w(200); const b=q('#tools [data-mark=\"c\"]'); b.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true,button:0,detail:1})); await w(250);"
