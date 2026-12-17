@@ -10,6 +10,10 @@
 //        focus() - 고른 뒤 편집 상자로 초점을 돌려놓는다(직접 고르기의 색 입력이 초점을 가져갔을 때)
 //   NexaFormat.sync(host, marks)  → 지금 선택의 서식(editor.state().marks)대로 단추에 on 표시
 //   NexaFormat.alignHtml(keys, opts) · syncAlign(host, value) → 정렬 단추([data-align] - 세 화면 같은 그림) · SIZES · LINES · options(list, first, cur) → 크기 · 줄 간격 고르기 목록
+//   분리형 색 단추(워드 · PPT 방식 · NexaColor.button): html 의 opts.split = { hl: 형광 단추의 색 종류(기본 "hl" - 시트는 칸 배경이라 "cell"), ownBar } 이면 c · hl 이 단추 두 개 -
+//        왼쪽 [data-mark-last] = 마지막 색 바로 적용(종류 = 글자색 "text" · 형광 "hl" - 세 화면이 같은 기억) · 오른쪽 [data-mark] = 색 창(전과 같은 길 - pick). 창에서 고른 색이 다음 '마지막 색'
+//   NexaFormat.sizeHtml(o) · bindSize(host) · syncSize(sel) → 글자 크기 칸(숫자 입력 + ▲▼ + 목록 - 세 화면 같은 모양 · pt 로 보인다). 아래 주석
+//   NexaFormat.FONT_ROLES · fontHtml(o) · roleIn(v) → 글꼴 고르기(역할 키 = body · heading · mono - 세 화면 같은 이름 · 순서). 아래 주석
 (function (root) {
   "use strict";
   const DEFS = {
@@ -40,6 +44,86 @@
     return (first ? `<option value="">${esc(first)}</option>` : "") + all.map((v) => `<option value="${v}"${cur !== undefined && cur !== null && cur !== "" && +v === +cur ? " selected" : ""}>${v}</option>`).join("");
   }
 
+  // ---- 글자 크기 칸(세 화면 같은 모양) - 숫자 입력(pt) + ▲▼(목록의 다음 · 앞 값) + 목록(좁은 ▾ - 고르면 숫자 칸에)
+  //   sizeHtml(o) → HTML. o: id(목록 select 의 id - 화면이 쓰던 #selSize · #sizeSel 그대로) · attr(목록 select 에 더할 속성 - 슬라이드 data-f="size") · list(pt 목록 - 기본 SIZES) ·
+  //        first(빈 값의 글 - 있으면 빈 값을 받는다: "크기" · 표 기본 등) · value(지금 pt) · min · max(기본 1 · 400) · title · unit(숫자 뒤에 보일 단위 글 - 기본 없음)
+  //   값의 원본은 목록 select 다 - 숫자 칸 · ▲▼ 로 바꾸면 select 에 그 값을 넣고(목록에 없으면 끼워 넣는다) change 를 일으킨다(화면은 전처럼 select 의 change 만 받는다).
+  //   화면이 select.value 를 스크립트로 바꾼 뒤에는 syncSize(select) 로 숫자 칸을 맞춘다. bindSize(host) 는 host 안의 모든 크기 칸을 한 번에 잇는다(두 번 불러도 한 번만)
+  //   pt 를 보이되 px 로 저장하는 화면(슬라이드)은 목록 값도 pt 이고 change 처리기에서 px = pt / 0.75 로 바꾼다(저장 형식은 그대로)
+  const fmtNum = (v) => (v === "" || v == null || !isFinite(+v) ? "" : String(+(+v).toFixed(2)));
+  function sizeHtml(o = {}) {
+    const list = o.list || SIZES, v = fmtNum(o.value), min = o.min === undefined ? 1 : o.min, max = o.max === undefined ? 400 : o.max, title = o.title || "글자 크기(pt)";
+    return `<span class="nx-size" data-nsz-list="${esc(JSON.stringify(list))}">`
+      + `<input type="number" class="nx-size-in" min="${min}" max="${max}" step="0.5" value="${esc(v)}"${o.first ? ` placeholder="${esc(o.first)}"` : ""} title="${esc(title)}" aria-label="${esc(title)}">`
+      + `<span class="nx-size-st"><button type="button" data-nsz="1" tabindex="-1" title="크게(목록의 다음 크기)" aria-label="크게">▲</button><button type="button" data-nsz="-1" tabindex="-1" title="작게(목록의 앞 크기)" aria-label="작게">▼</button></span>`
+      + `<select class="nx-size-list"${o.id ? ` id="${esc(o.id)}"` : ""}${o.attr ? " " + o.attr : ""} title="${esc(title)} - 목록" aria-label="${esc(title)} 목록">${options(list, o.first || "", v === "" ? undefined : +v)}</select>`
+      + `${o.unit ? `<span class="nx-size-u">${esc(o.unit)}</span>` : ""}</span>`;
+  }
+  /** 숫자 칸을 목록 select 의 값에 맞춘다(화면이 select.value 를 바꾼 뒤) */
+  function syncSize(sel) {
+    const w = sel && sel.closest && sel.closest(".nx-size"), inp = w && w.querySelector(".nx-size-in"); if (!inp) return;
+    if (document.activeElement !== inp) inp.value = fmtNum(sel.value);
+  }
+  /** 크기 값을 넣는다 - 목록 select 에 값(없으면 끼워 넣음) → change(화면 처리기) · 숫자 칸도 같은 값 */
+  function setSize(w, v) {
+    const sel = w.querySelector("select.nx-size-list"), inp = w.querySelector(".nx-size-in"); if (!sel) return;
+    const s = fmtNum(v);
+    if (s !== "" && ![...sel.options].some((x) => x.value !== "" && +x.value === +s)) {
+      let list = SIZES; try { list = JSON.parse(w.dataset.nszList || "null") || SIZES; } catch (e) { /* 기본 목록 */ }
+      const first = sel.options[0] && sel.options[0].value === "" ? sel.options[0].textContent : "";
+      sel.innerHTML = options(list, first, +s);
+    }
+    sel.value = s === "" ? "" : [...sel.options].find((x) => x.value !== "" && +x.value === +s).value;
+    if (inp) inp.value = s;
+    sel.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+  function bindSize(host) {
+    if (!host || host.__nsz) return; host.__nsz = true;
+    const clamp = (inp, n) => Math.max(+inp.min || 1, Math.min(+inp.max || 400, n));
+    host.addEventListener("mousedown", (e) => { if (e.target.closest && e.target.closest(".nx-size [data-nsz]")) e.preventDefault(); });  // ▲▼ 가 글 편집 상자의 선택·초점을 뺏지 않게
+    host.addEventListener("click", (e) => {
+      const b = e.target.closest && e.target.closest(".nx-size [data-nsz]"); if (!b || !host.contains(b)) return;
+      e.preventDefault(); e.stopPropagation();
+      const w = b.closest(".nx-size"), inp = w.querySelector(".nx-size-in"), sel = w.querySelector("select.nx-size-list"), dir = +b.dataset.nsz;
+      let list = SIZES; try { list = JSON.parse(w.dataset.nszList || "null") || SIZES; } catch (er) { /* 기본 목록 */ }
+      const now = +(inp.value || sel.value || inp.placeholder) || 0, s = [...list].map(Number).sort((a, c) => a - c);
+      let n = dir > 0 ? s.find((x) => x > now + 1e-9) : [...s].reverse().find((x) => x < now - 1e-9);
+      if (n === undefined) n = now + dir;  // 목록 끝을 넘으면 1pt 씩
+      setSize(w, clamp(inp, n));
+    }, true);
+    host.addEventListener("change", (e) => {
+      const t = e.target; if (!t || !t.closest || !host.contains(t)) return;
+      if (t.classList && t.classList.contains("nx-size-in")) {  // 숫자 칸 - 목록 select 로 넘긴다(화면 처리기는 select 의 change 만 본다)
+        e.stopPropagation();
+        const w = t.closest(".nx-size"); if (t.value === "") { const sel = w.querySelector("select.nx-size-list"); if (sel && sel.options[0] && sel.options[0].value === "") setSize(w, ""); return; }
+        if (!isFinite(+t.value) || +t.value <= 0) { syncSize(w.querySelector("select.nx-size-list")); return; }
+        setSize(w, clamp(t, Math.round(+t.value * 2) / 2));
+      } else if (t.classList && t.classList.contains("nx-size-list")) syncSize(t);
+    }, true);
+    host.addEventListener("keydown", (e) => {  // 숫자 칸의 Enter = 바로 반영(change) · 다른 화면 단축키로 새지 않게
+      const t = e.target; if (!t || !t.classList || !t.classList.contains("nx-size-in")) return;
+      if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); e.stopPropagation(); t.dispatchEvent(new Event("change", { bubbles: true })); }
+      else if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); e.stopPropagation(); const b = t.closest(".nx-size").querySelector(`[data-nsz="${e.key === "ArrowUp" ? 1 : -1}"]`); if (b) b.click(); }
+    }, true);
+  }
+
+  // ---- 글꼴 고르기(세 화면 같은 역할 키 · 순서 · 이름) - 역할 = 문서 · 덱의 글꼴 세트를 따르는 값
+  //   FONT_ROLES = [[body, 본문 글꼴], [heading, 제목 글꼴], [mono, 고정폭 글꼴]] · roleIn(v) = 화면의 옛 역할 키를 공용 키로(페이지 title → heading)
+  //   fontHtml(o) → <select>. o: id · attr · title · first(빈 값의 글 - false 면 빈 값 없음) · value(지금 값 - 역할 또는 이름) · mixed(섞임 - 고른 것 없이 '섞임') · names · base ·
+  //        inner(true = <option> 들만 - 화면에 이미 있는 select 의 innerHTML 로 넣을 때: 처리기를 그대로 둔다)
+  //   페이지는 문서에 title 로 적는다(저장 형식 그대로) - 화면이 heading ↔ title 을 바꿔 적는다(page.js)
+  const FONT_ROLES = [["body", "본문 글꼴"], ["heading", "제목 글꼴"], ["mono", "고정폭 글꼴"]];
+  const roleIn = (v) => (v === "title" ? "heading" : v);
+  function fontHtml(o = {}) {
+    const cur = o.mixed ? "" : roleIn(o.value || "");
+    let h = fontOptions({ first: o.first === false ? "" : o.first || "기본", roles: FONT_ROLES, names: o.names || [], base: o.base });
+    if (o.first === false) h = h.replace(/^<option value="">[^<]*<\/option>/, "");
+    if (o.mixed) h = `<option value="" disabled selected>섞임</option>` + h;
+    else { const k = `<option value="${esc(cur)}"`, i = h.indexOf(k); if (i >= 0) h = h.slice(0, i + k.length) + " selected" + h.slice(i + k.length); }
+    if (o.inner) return h;
+    return `<select${o.id ? ` id="${esc(o.id)}"` : ""}${o.attr ? " " + o.attr : ""}${o.title ? ` title="${esc(o.title)}"` : ""}>${h}</select>`;
+  }
+
   /** 글꼴 이름 목록 - 글꼴 세트(tokens.fontPresets)에 든 글꼴(ea · latin) + 글꼴 목록 파일(font_catalog.json 의 이름들) + 지금 값(목록에 없어도 보이게). 가나다순 */
   function fontNames(tokens, catalog, cur, roles) {
     const names = new Set();
@@ -57,16 +141,33 @@
       + (names.length ? `<option disabled>──────</option>` + names.map((n) => `<option value="${esc(n)}" style="font-family:${esc(fontFamily(n, o.base))}">${esc(n)}</option>`).join("") : "");
   }
 
+  /** 분리형 단추의 색 종류(NexaColor.LAST_DEF 의 이름) - c = text · hl = opts.split.hl 또는 hl(split 이 없으면 null) */
+  const lastKey = (opts, k) => (opts && opts.split && (k === "c" || k === "hl") ? (k === "c" ? "text" : opts.split.hl || "hl") : null);
+  const lastDef = (opts, k) => (root.NexaColor && root.NexaColor.LAST_DEF[lastKey(opts, k)]) || (k === "c" ? "#ff0000" : "#ffff00");
   function html(keys, opts = {}) {
     const cls = opts.cls || "btn", col = opts.color ? opts.color(VALUES.c) : "#c8553d";
     return (keys || Object.keys(DEFS)).filter((k) => DEFS[k]).map((k) => {
+      const title = (opts.title && opts.title(k)) || DEFS[k][1], attr = opts.attr ? " " + opts.attr(k) : "";
+      if (lastKey(opts, k) && root.NexaColor && root.NexaColor.button) {  // 분리형 - 왼쪽 = 마지막 색 바로 · 오른쪽 ▾ = 창(data-mark 는 오른쪽 - 전과 같은 선택자로 창이 뜬다)
+        const icon = (opts.label && opts.label(k)) || (k === "c" ? "<b>가</b>" : "<span>가</span>");
+        return root.NexaColor.button({ key: lastKey(opts, k), def: lastDef(opts, k), color: opts.color, icon, title, cls, bar: !(opts.split.ownBar), attr: `data-mark="${k}"${attr}`, mainAttr: `data-mark-last="${k}"`, moreTitle: title });
+      }
       const label = (opts.label && opts.label(k)) || (k === "c" ? `<span style="color:${esc(col)}">가</span>` : k === "hl" ? `<span style="background:${VALUES.hl}">가</span>` : DEFS[k][0]);
-      return `<button type="button" class="${esc(cls)}" data-mark="${k}"${opts.attr ? " " + opts.attr(k) : ""} title="${esc((opts.title && opts.title(k)) || DEFS[k][1])}">${label}</button>`;
+      return `<button type="button" class="${esc(cls)}" data-mark="${k}"${attr} title="${esc(title)}">${label}</button>`;
     }).join("");
   }
   function bind(host, editor, opts = {}) {
     const vals = { ...VALUES, ...(opts.values || {}) };
     const on = (e) => {
+      const lm = e.target.closest("[data-mark-last]");
+      if (lm && host.contains(lm) && !lm.disabled) {  // 분리형 단추의 왼쪽 - 마지막 색을 바로 건다(창 없이)
+        const ed = editor(); if (!ed) return;
+        e.preventDefault();
+        const k = lm.dataset.markLast, v = root.NexaColor ? root.NexaColor.last(lastKey(opts, k), lastDef(opts, k)) : lastDef(opts, k);
+        if (ed.setMark) ed.setMark(k, v || null); else ed.toggle(k, v);
+        if (opts.after) opts.after(k);
+        return;
+      }
       const b = e.target.closest("[data-mark]"); if (!b || !host.contains(b) || b.disabled) return;
       const ed = editor(); if (!ed) return;
       e.preventDefault();
@@ -74,6 +175,7 @@
       if ((k === "c" || k === "hl") && opts.pick) {  // 색을 고른다 - 창을 여는 지금의 선택을 기억해 두었다가 고른 뒤 그 구간에 건다
         const sel = ed.selection ? ed.selection() : null, st = ed.state ? ed.state().marks : {};
         opts.pick(k, b, (v) => {
+          if (v && lastKey(opts, k) && root.NexaColor) root.NexaColor.setLast(lastKey(opts, k), v, opts.color);  // 창에서 고른 색 = 다음 '마지막 색'
           const e2 = editor(); if (!e2) return;
           if (opts.focus) opts.focus();
           if (sel && e2.select && !(e2.selection && e2.selection())) e2.select(sel.a, sel.f);
@@ -92,5 +194,6 @@
   }
   function sync(host, marks) { for (const el of host.querySelectorAll("[data-mark]")) el.classList.toggle("on", !!(marks || {})[el.dataset.mark]); }
 
-  root.NexaFormat = { DEFS, VALUES, html, bind, sync, ALIGNS, alignHtml, syncAlign, SIZES, LINES, options, fontNames, fontFamily, fontOptions };
+  root.NexaFormat = { DEFS, VALUES, html, bind, sync, ALIGNS, alignHtml, syncAlign, SIZES, LINES, options, fontNames, fontFamily, fontOptions,
+    sizeHtml, bindSize, syncSize, FONT_ROLES, roleIn, fontHtml };
 })(typeof window !== "undefined" ? window : globalThis);

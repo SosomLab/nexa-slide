@@ -15,7 +15,7 @@
     },
     {
      "name": "셀 채우기(렌더 표) → cellFill 덧씌우기 3개 · 표 유형 유지",
-     "js": "document.querySelector('#ftb [data-f=\"cfill\"]').click(); const sw=await until(()=>[...document.querySelectorAll('.menu button, .menu [data-c], .menu .pal button')].find(x=>/s1|primary/.test(x.dataset.c||x.title||x.textContent)), 3000); if(!sw) return 'no palette '+document.querySelectorAll('.menu *').length; sw.click(); await new Promise(r=>setTimeout(r,300)); const j=JSON.parse(document.querySelector('#elJson')?document.querySelector('#elJson').value:'{}'); const el=j.type?j:null; return el && el.type==='table' && (el.cellFill||[]).length===3 ? true : JSON.stringify(el&&{t:el.type,f:el.cellFill}).slice(0,200)"
+     "js": "(document.querySelector('#ftb .nx-cb-more[data-f=\"cfill\"]')||document.querySelector('#ftb [data-f=\"cfill\"]')).click(); const sw=await until(()=>[...document.querySelectorAll('.menu button, .menu [data-c], .menu .pal button')].find(x=>/s1|primary/.test(x.dataset.c||x.title||x.textContent)), 3000); if(!sw) return 'no palette '+document.querySelectorAll('.menu *').length; sw.click(); await new Promise(r=>setTimeout(r,300)); const j=JSON.parse(document.querySelector('#elJson')?document.querySelector('#elJson').value:'{}'); const el=j.type?j:null; return el && el.type==='table' && (el.cellFill||[]).length===3 ? true : JSON.stringify(el&&{t:el.type,f:el.cellFill}).slice(0,200)"
     },
     {
      "name": "셀 굵게(글자 서식) → 표 객체로 자동 변환 · 셀 객체에 bold",

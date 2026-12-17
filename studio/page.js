@@ -33,13 +33,22 @@
     try { FT.catalog = ((await (await fetch("font_catalog.json", { cache: "no-store" })).json()).fonts || []).map((x) => x.name); } catch (e) { FT.catalog = []; }  // 글꼴 고르기 목록(시트와 같은 파일)
   }
   // 글꼴 고르기 - 역할(문서의 글꼴 세트를 따름)과 글꼴 이름. 목록은 공용(NexaFormat.fontOptions - 시트와 같은 것)
-  const FT = { tokens: null, catalog: [] }, FONT_ROLES = [["body", "본문 글꼴"], ["title", "제목 글꼴"], ["mono", "고정폭 글꼴"]];
+  //   역할 키는 공용(NexaFormat.FONT_ROLES - body · heading · mono)으로 보이고, 문서에는 전처럼 title 로 적는다(fontOut - 저장 형식 그대로) · 읽을 때 title → heading(NexaFormat.roleIn)
+  const FT = { tokens: null, catalog: [] }, FONT_ROLES = NexaFormat.FONT_ROLES;
+  const fontOut = (v) => (v === "heading" ? "title" : v);
   function fillFontSel(cur) {
     const sel = $("#selFont"); if (!sel) return;
-    sel.innerHTML = NexaFormat.fontOptions({ first: "글꼴", roles: FONT_ROLES, names: NexaFormat.fontNames(FT.tokens, FT.catalog, cur, FONT_ROLES), base: FONTS.body });
-    sel.value = cur || "";
+    const v = NexaFormat.roleIn(cur || "");
+    sel.innerHTML = NexaFormat.fontHtml({ inner: true, first: "글꼴", names: NexaFormat.fontNames(FT.tokens, FT.catalog, v, FONT_ROLES), base: FONTS.body });
+    sel.value = v;
   }
   // 글꼴 값 → CSS: 역할(body · title · heading · mono …)은 세트의 스택, 글꼴 이름은 따옴표로 감싸고 뒤에 본문 스택(그 글꼴이 없으면 본문 글꼴로 - 시트와 같은 규칙)
+  /** 색 창의 테마 색 묶음(어댑터) - 페이지 별칭(accent · ink · muted) + 템플릿 tokens.json 의 묶음(groups - 슬라이드와 같은 것) 중 색 값으로 풀리는 토큰만. 값은 토큰 이름으로 적힌다(ctx.color · export_docx 가 푼다) */
+  function colorGroups() {
+    const g = { "테마 색": ["accent", "ink", "muted"] }, tg = FT.tokens && FT.tokens.groups;
+    if (tg && typeof tg === "object") for (const [n, names] of Object.entries(tg)) { const ok = (Array.isArray(names) ? names : []).filter((x) => /^#[0-9a-f]{6}$/i.test(COLORS[x] || "")); if (ok.length && !g[n]) g[n] = ok; }
+    return g;
+  }
   const ctx = { color: (c) => COLORS[c] || c, font: (f) => FONTS[f] || (f && !String(f).includes(",") ? NexaFormat.fontFamily(f, FONTS.body) : f), asset: (src) => (/^(https?:|data:|\/)/.test(src) ? src : `${BASE}/${src}`) };
   const deckJson = () => JSON.stringify(S.deck);
   const blocks = () => S.deck.blocks;
@@ -605,23 +614,46 @@
    *  list 에 없는 지금 값은 "지금 색" 단추로 보인다 */
   const base6 = (c) => (/^#[0-9a-f]{8}$/i.test(c || "") ? c.slice(0, 7).toLowerCase() : c || "");  // #RRGGBBAA 의 색 부분(투명도는 따로 칸이 있다) - 색 단추의 고른 표시에 쓴다
   const withNow = (list, now) => (now && !list.some(([v]) => v === now) ? [...list, [now, "지금 색"]] : list);
-  const moreColor = (html, attr, now) => html.replace(/<\/div>$/, `<button type="button" data-colormore="${attr}" data-now="${esc(now || "")}" title="다른 색 고르기(표준 색 · 직접 고르기)">색…</button></div>`);
+  //   색 종류(COLOR_KIND)가 있는 칸은 분리형(왼쪽 [data-colorlast] = 마지막 색 바로 - 공용 NexaColor 종류: 표 칸 채움 · 머리글 · 바탕 = cell · 표 선 = border · 선 = line) · 오른쪽 = [색…](전과 같은 data-colormore)
+  const COLOR_KIND = { "pt-fill": "cell", "pt-headfill": "cell", "pa-fill": "cell", "pt-linec": "border", "po-lc": "line" };
+  const moreColor = (html, attr, now) => html.replace(/<\/div>$/, (COLOR_KIND[attr] && window.NexaColor && NexaColor.button
+    ? NexaColor.button({ key: COLOR_KIND[attr], cls: "", title: attr === "pt-linec" ? "표 선 색" : attr === "po-lc" ? "선 색" : "채우기", moreTitle: "다른 색 고르기(테마 색 · 표준 색 · 직접 고르기)", more: "색…", attr: `data-colormore="${attr}" data-now="${esc(now || "")}"`, mainAttr: `data-colorlast="${attr}"` })
+    : `<button type="button" data-colormore="${attr}" data-now="${esc(now || "")}" title="다른 색 고르기(표준 색 · 직접 고르기)">색…</button>`) + "</div>");
   /** 표 칸 '선 모양'의 선 색 - 브라우저 색 입력 대신 공용 색 창(표준 색 · 최근 쓴 색 · 직접 고르기). 고른 값은 그 입력 칸에 담아 두고 [선 적용]이 읽는다 */
   function bindLineColor() {
     $("#side").addEventListener("click", (e) => {
       const inp = e.target.closest('input[type=color][data-ptb="c"]'); if (!inp || !window.NexaColor) return;
       e.preventDefault();
-      NexaColor.open(inp, { value: inp.value, allowNone: false, onPick: (v) => { if (v && inp.isConnected && /^#[0-9a-f]{6}$/i.test(v)) inp.value = v; } });
+      NexaColor.open(inp, { value: inp.value, allowNone: false, lastKey: "border", onPick: (v) => { if (v && inp.isConnected && /^#[0-9a-f]{6}$/i.test(v)) inp.value = v; } });
     }, true);
   }
   function bindColorMore() {
+    /** 그 묶음의 단추를 누른 것과 같은 길로 값을 보낸다(숨은 단추 - 화면 처리기가 data-<묶음> 값을 읽는다) */
+    const send = (near, attr, v) => { if (!near.isConnected) return; const key = attr.replace(/-([a-z])/g, (_, ch) => ch.toUpperCase()), b = document.createElement("button"); b.hidden = true; b.dataset[key] = v; near.parentNode.appendChild(b); b.click(); };
     $("#side").addEventListener("click", (e) => {
+      const cl = e.target.closest("[data-colorlast]");
+      if (cl && window.NexaColor) {  // 분리형 색 단추의 왼쪽 - 마지막 색 바로(창 없이)
+        e.stopPropagation(); e.preventDefault();
+        const attr = cl.dataset.colorlast; send(cl, attr, NexaColor.base6(NexaColor.last(COLOR_KIND[attr])));
+        return;
+      }
+      const bl = e.target.closest("[data-bdlast],[data-bdmenu]");
+      if (bl && window.NexaColor) {  // 표 테두리 분리형 - 왼쪽 = 마지막 테두리(변 · 굵기 · 모양 · 색)를 고른 칸에 · 오른쪽 = 적용할 변 목록(지금 '선 모양' 칸의 값으로)
+        e.stopPropagation(); e.preventDefault();
+        const box = $("#sp-props"), put = (k, v) => { const i = box && box.querySelector(`[data-ptb=${k}]`); if (!i) return; if (i.tagName === "SELECT" && ![...i.options].some((o) => o.value === String(v))) { const o = document.createElement("option"); o.value = String(v); o.textContent = k === "w" ? v + "pt" : String(v); i.appendChild(o); } i.value = String(v); };
+        const go = (where) => { if (where === "clear") return send(bl, "pt-bd", "none"); send(bl, "pt-bdx", where); };
+        if (bl.dataset.bdlast !== undefined) {
+          const v = NexaColor.lastPick("tborder", NexaColor.TB_DEF); put("w", +v.w || 1); if (v.c) put("c", v.c); put("dash", v.dash || "solid");
+          return go(NexaColor.tbWhere(v.where));
+        }
+        return NexaColor.openList(bl, Object.entries(NexaColor.TB_WHERE).map(([k, l]) => ({ label: l, value: k, html: NexaColor.borderSwatch({ where: k }) })), (w) => go(w));
+      }
       const cm = e.target.closest("[data-colormore]"); if (!cm || !window.NexaColor) return;
       e.stopPropagation(); e.preventDefault();
-      const attr = cm.dataset.colormore, key = attr.replace(/-([a-z])/g, (_, ch) => ch.toUpperCase());
+      const attr = cm.dataset.colormore;
       NexaColor.open(cm, {
-        value: cm.dataset.now || "", groups: attr === "po-lc" ? { "테마 색": ["accent", "ink", "muted"] } : {}, color: (c) => ctx.color(c), noneLabel: attr === "po-lc" ? "검정(기본)" : "없음",
-        onPick: (v) => { if (!cm.isConnected) return; const b = document.createElement("button"); b.hidden = true; b.dataset[key] = v || ""; cm.parentNode.appendChild(b); b.click(); },
+        value: cm.dataset.now || "", groups: attr === "po-lc" ? colorGroups() : {}, color: (c) => ctx.color(c), noneLabel: attr === "po-lc" ? "검정(기본)" : "없음", lastKey: COLOR_KIND[attr],
+        onPick: (v) => send(cm, attr, v || ""),
       });
     }, true);
   }
@@ -664,7 +696,7 @@
         <label>칸 여백(mm)</label><input type="number" min="0" max="10" step="0.5" data-ptn="cellpad" value="${mPad ? "" : fPad(c)}" placeholder="${mPad ? "섞임" : "표와 같게"}"${mPad ? ' data-mixed="pad"' : ""} title="이 칸(고른 칸들)만의 여백 - 비우면 표의 칸 여백을 따른다">
         <label>테두리</label>${seg("pt-bd", [["clear", "기본"], ["box", "바깥 굵게"], ["bottom", "아래 굵게"], ["none", "없음"]], c.border ? "" : "clear")}
         <label>선 모양</label><div style="display:flex;gap:4px;align-items:center"><select data-ptb="w" title="선 굵기(pt)">${[0.5, 1, 1.5, 2.25, 3].map((v) => `<option value="${v}"${v === 1.5 ? " selected" : ""}>${v}pt</option>`).join("")}</select><input type="color" data-ptb="c" value="#333333" title="선 색" style="width:34px;padding:0"><select data-ptb="dash" title="선 종류"><option value="solid">실선</option><option value="dash">긴 점선</option><option value="dot">점선</option><option value="double">두 줄</option></select></div>
-        <label>선 적용</label>${seg("pt-bdx", [["box", "바깥"], ["inner", "안쪽"], ["all", "모두"], ["top", "위"], ["bottom", "아래"], ["left", "왼쪽"], ["right", "오른쪽"]], "")}
+        <label>선 적용</label>${seg("pt-bdx", [["box", "바깥"], ["inner", "안쪽"], ["all", "모두"], ["top", "위"], ["bottom", "아래"], ["left", "왼쪽"], ["right", "오른쪽"]], "").replace(/<\/div>$/, (window.NexaColor && NexaColor.borderButton ? NexaColor.borderButton({ cls: "", title: "마지막 테두리", moreTitle: "적용할 변 고르기", mainAttr: "data-bdlast", attr: "data-bdmenu" }) : "") + "</div>")}
         <label>고르기</label><div class="pseg"><button data-pt-sel="row" title="이 행의 칸을 모두 고른다">행</button><button data-pt-sel="col" title="이 열의 칸을 모두 고른다">열</button><button data-pt-sel="table" title="표의 칸을 모두 고른다">표 전체</button></div>
         <div class="full">${nsel > 1 ? btn("merge-sel", "고른 칸 합치기") : btn("merge-right", "오른쪽 칸과 합치기", m.right < 0) + " " + btn("merge-below", "아래 칸과 합치기", m.below < 0)} ${btn("split", "칸 나누기…", nsel > 1, "이 칸을 열 수 × 행 수로 나눈다(합치지 않은 칸도)")}</div>
         <div class="full hint">여러 칸 고르기: 칸에서 다른 칸으로 끌거나, 다른 칸을 Shift+누르기 · 열 너비: 칸 사이 세로 선을 끌기</div></div></div>`;
@@ -685,6 +717,7 @@
       const box = $("#sp-props"), val = (k) => (box.querySelector(`[data-ptb=${k}]`) || {}).value, st = {};
       if (+val("w") > 0) st.w = +val("w"); if (/^#[0-9a-f]{6}$/i.test(val("c") || "")) st.c = val("c"); if (val("dash") && val("dash") !== "solid") st.dash = val("dash");
       const ids = pickedCells(tid, keep); ch((x) => setCellBordersX(x, ids, d.ptBdx, st));
+      if (window.NexaColor) NexaColor.setBorder({ where: d.ptBdx, w: st.w || 1, c: st.c || "", dash: st.dash || "solid" });  // 마지막 테두리(세 화면 같은 기억 - 분리형 단추 왼쪽으로 다시)
     }
     else if (d.ptLinec !== undefined) ch((x) => { const l = { ...(x.line || {}) }; if (d.ptLinec) l.c = d.ptLinec; else delete l.c; if (Object.keys(l).length) x.line = l; else delete x.line; return x; });
     else if (d.ptHeadfill !== undefined) ch((x) => { if (d.ptHeadfill) x.headFill = d.ptHeadfill; else delete x.headFill; return x; });
@@ -2409,7 +2442,7 @@
     NexaShape.bind($("#side"), {
       target: (el) => { const po = el.closest("[data-po]"); return po ? po.dataset.po : null; },
       set: (id, fn) => { const ids = shapePeers(id).map((x) => x.id); if (ids.length > 1) changeObjs(ids, fn); else changeObj(id, fn); renderProps(true); },  // 여럿 고른 도형·글 상자는 같은 무리 모두(실행 취소 한 단계 - DP-P73)
-      color: (c) => ctx.color(c), groups: (k) => (k === "lc" ? { "테마 색": ["accent", "ink", "muted"] } : {}),
+      color: (c) => ctx.color(c), groups: (k) => (k === "lc" || k === "fill" ? colorGroups() : {}),  // 테마 색 묶음 = 공용 어댑터(colorGroups) · 채움 · 선 · 테두리 색 창은 투명도 줄까지(NexaShape.bind)
       shapeGroups: SHAPE_GROUPS,  // 도형 바꾸기(모양 칸) - 무리는 위 SHAPE_GROUPS · 실행 취소 한 단계(changeObj)
     });
   }
@@ -2988,8 +3021,8 @@
     for (const el of $$("#tools [data-align]")) el.classList.toggle("on", !!b && el.dataset.align === align);
     for (const el of $$("#tools [data-list]")) el.classList.toggle("on", !!(b && b.list && b.list.kind === el.dataset.list));
     $("#selStyle").value = (b && T.isText(b) && (b.style || "body")) || "body";
-    $("#selSize").value = st.marks.size ? String(st.marks.size) : "";
-    { const fv = st.marks.font || "", fs = $("#selFont"); if (fv && ![...fs.options].some((o) => o.value === fv)) fillFontSel(fv); fs.value = fv; }  // 목록에 없는 글꼴(가져온 문서)도 보이게
+    { const ss = $("#selSize"), sv = st.marks.size ? String(st.marks.size) : ""; if (sv && ![...ss.options].some((o) => o.value !== "" && +o.value === +sv)) ss.innerHTML = NexaFormat.options(NexaFormat.SIZES, "크기", +sv); ss.value = sv; NexaFormat.syncSize(ss); }  // 목록에 없는 크기(가져온 문서의 13pt 등)도 보이게 · 숫자 칸 맞춤
+    { const fv = NexaFormat.roleIn(st.marks.font || ""), fs = $("#selFont"); if (fv && ![...fs.options].some((o) => o.value === fv)) fillFontSel(fv); fs.value = fv; }  // 목록에 없는 글꼴(가져온 문서)도 보이게 · 문서의 title = 제목 글꼴(heading)
     $("#selLine").value = b && b.line ? String(b.line) : "";
     const lk = $("[data-act=link]"); if (lk) lk.classList.toggle("on", !!st.marks.link);
     const rb = $("[data-act=ruby]"); if (rb) rb.classList.toggle("on", !!st.marks.ruby);
@@ -3002,18 +3035,26 @@
   function bindTools() {
     // 글자색·형광도 공용 단추 + 공용 색 고르기 창(nexa-color.js - 슬라이드의 글 편집 서식 줄과 같다). 값 = 테마 색 이름(accent 등) 또는 #rrggbb → runs 의 c · hl
     // 정렬 단추 · 크기 · 줄 간격 목록 = 공용(NexaFormat - 세 화면 같은 것)
-    { const fa = $("#fmtAlign"); if (fa) fa.outerHTML = NexaFormat.alignHtml(null, { cls: "ib" }); }  /* 단추를 도구줄에 바로(좁은 창에서 하나씩 넘치게 - 자리표 span 은 없앤다) */ $("#selSize").innerHTML = NexaFormat.options(NexaFormat.SIZES, "크기"); $("#selLine").innerHTML = NexaFormat.options(NexaFormat.LINES, "줄 간격");
+    { const fa = $("#fmtAlign"); if (fa) fa.outerHTML = NexaFormat.alignHtml(null, { cls: "ib" }); }  /* 단추를 도구줄에 바로(좁은 창에서 하나씩 넘치게 - 자리표 span 은 없앤다) */ { const ss = $("#selSize"); ss.outerHTML = NexaFormat.sizeHtml({ id: "selSize", first: "크기", title: ss.title || "글자 크기(pt)" }); NexaFormat.bindSize(document); }  /* 크기 칸 = 공용(숫자 · ▲▼ · 목록 - 세 화면 같은 모양 · 값은 전처럼 #selSize 의 change) */ $("#selLine").innerHTML = NexaFormat.options(NexaFormat.LINES, "줄 간격");
     fillFontSel("");
-    $("#fmtMarks").innerHTML = NexaFormat.html(["b", "i", "u", "s", "sup", "sub", "c", "hl"], { cls: "ib", color: (c) => ctx.color(c) });
+    // 글자색 · 형광 = 분리형 단추(왼쪽 = 마지막 색 바로 · 오른쪽 ▾ = 색 창 - 세 화면 같은 모양 · [data-mark] 는 ▾ 쪽)
+    $("#fmtMarks").innerHTML = NexaFormat.html(["b", "i", "u", "s", "sup", "sub", "c", "hl"], { cls: "ib", color: (c) => ctx.color(c), split: {} });
     NexaFormat.bind($("#fmtMarks"), () => fmtEd(), {
-      after: updTools,
-      pick: (k, anchor, apply, now) => NexaColor.open(anchor, { value: now || "", groups: { "테마 색": ["accent", "ink", "muted"] }, color: (c) => ctx.color(c), noneLabel: k === "c" ? "색 없음(기본 글자색)" : "형광 없음", onPick: apply }),
+      after: updTools, split: {}, color: (c) => ctx.color(c),
+      pick: (k, anchor, apply, now) => NexaColor.open(anchor, { value: now || "", groups: colorGroups(), color: (c) => ctx.color(c), noneLabel: k === "c" ? "색 없음(기본 글자색)" : "형광 없음", onPick: apply }),
     });
     const sel = $("#selStyle");
     sel.replaceChildren(...Object.entries(S.deck.styles).map(([k, v]) => { const o = document.createElement("option"); o.value = k; o.textContent = v.name || k; return o; }));
     sel.onchange = () => { fmtEd().blockAttrs({ style: sel.value === "body" ? null : sel.value }); };
-    $("#selSize").onchange = (e) => { fmtEd().setMark("size", e.target.value ? +e.target.value : null); };
-    $("#selFont").onchange = (e) => { fmtEd().setMark("font", e.target.value || null); };
+    let lastTxtSel = null;  /* 크기 숫자 칸을 누르면 문서 선택이 입력 칸으로 옮겨 가 본문 선택을 잃는다 - 마지막 글 선택을 기억했다가 되살린다 */
+    document.addEventListener("selectionchange", () => { const t = cur || ed, s = t && t.selection && t.selection(); if (s) lastTxtSel = { t, s }; });
+    $("#selSize").onchange = (e) => {
+      const t = fmtEd();
+      const v = e.target.value ? +e.target.value : null;
+      if (lastTxtSel && lastTxtSel.t === t && t.setMarkAt && t.selection && !t.selection()) return t.setMarkAt(lastTxtSel.s.a, lastTxtSel.s.f, "size", v);  /* 숫자 칸에 초점이 있다 - 선택·초점을 옮기지 않고 잡아 둔 범위에 건다(옮기면 Enter 가 본문으로 샌다) */
+      t.setMark("size", v);
+    };
+    $("#selFont").onchange = (e) => { fmtEd().setMark("font", fontOut(e.target.value) || null); };  // 제목 글꼴(heading)은 문서에 title 로(저장 형식 그대로)
     $("#selLine").onchange = (e) => { fmtEd().blockAttrs({ line: e.target.value ? +e.target.value : null }); };
     document.addEventListener("keydown", (e) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey) return;

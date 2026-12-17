@@ -382,9 +382,9 @@ def fmt_steps():
         step("글꼴 고정폭(mono) → runs font mono · 화면 font-family 가 고정폭",
              H + B_ + "E.ed.select({id:'f1',off:0},{id:'f1',off:2});chg('#selFont','mono');await new Promise(r=>setTimeout(r,120));const r=blk('f1').runs.find(x=>x.font==='mono');"
                       "const sp=[...el('f1').querySelectorAll('span')].find(x=>x.textContent===(r&&r.t));return r&&r.t==='첫 '&&sp&&/consolas|mono/i.test(getComputedStyle(sp).fontFamily) || JSON.stringify({runs:blk('f1').runs,ff:sp&&getComputedStyle(sp).fontFamily});"),
-        step("글꼴 목록(ffdb3d2 · 시트와 같은 공용 목록) - 빈 값 '글꼴' · body · title · mono 역할 3개 · 구분선 option[disabled] · 글꼴 이름(Noto Sans KR)",
+        step("글꼴 목록(ffdb3d2 · 시트와 같은 공용 목록) - 빈 값 '글꼴' · body · heading · mono 역할 3개(d3ba579 heading 통일) · 구분선 option[disabled] · 글꼴 이름(Noto Sans KR)",
              H + B_ + "const s=document.querySelector('#selFont');const o=[...s.options];const v=o.map(x=>x.value);const lb=(k)=>(o.find(x=>x.value===k)||{}).textContent;"
-                      "return v[0]===''&&lb('')==='글꼴'&&lb('body')==='본문 글꼴'&&lb('title')==='제목 글꼴'&&lb('mono')==='고정폭 글꼴'&&o.some(x=>x.disabled)&&v.includes('Noto Sans KR') || JSON.stringify({v:v.slice(0,20),dis:o.filter(x=>x.disabled).length});"),
+                      "return v[0]===''&&lb('')==='글꼴'&&lb('body')==='본문 글꼴'&&lb('heading')==='제목 글꼴'&&lb('mono')==='고정폭 글꼴'&&o.some(x=>x.disabled)&&v.includes('Noto Sans KR') || JSON.stringify({v:v.slice(0,20),dis:o.filter(x=>x.disabled).length});"),
         step("  글꼴 이름(Noto Sans KR)을 고르면 run.font = 그 이름 · 화면 font-family 가 그 이름으로 시작하고 뒤에 본문 스택 · 실행 취소",
              H + B_ + "E.ed.select({id:'f1',off:0},{id:'f1',off:2});chg('#selFont','Noto Sans KR');await new Promise(r=>setTimeout(r,150));const r=blk('f1').runs.find(x=>x.font==='Noto Sans KR');"
                       "const sp=r&&[...el('f1').querySelectorAll('span')].find(x=>x.textContent===r.t);const ff=sp?getComputedStyle(sp).fontFamily:'';E.undo();await new Promise(r=>setTimeout(r,200));"
@@ -1081,7 +1081,7 @@ def recent_color_steps(kind):
     끝에 최근 색을 비운다(같은 시험 안의 다음 화면이 견본 수를 세는 곳에 영향이 없게)"""
     G = ("const w=(n)=>new Promise(r=>setTimeout(r,n)), q=(s)=>document.querySelector(s); "
          "const PX=(type,X,Y)=>({method:'Input.dispatchMouseEvent',params:{type,x:Math.round(X),y:Math.round(Y),button:type==='mouseMoved'?'none':'left',buttons:type==='mousePressed'?1:0,clickCount:1},wait:50}); "
-         "const CL=(el)=>{ if(!el) return []; el.scrollIntoView({block:'nearest'}); const r=el.getBoundingClientRect(); const X=r.left+r.width/2, Y=r.top+r.height/2; return [PX('mouseMoved',X,Y),PX('mousePressed',X,Y),PX('mouseReleased',X,Y)]; }; ")
+         "const VIS=(b)=>{ if(b&&!b.getBoundingClientRect().width){ const P=b.closest('.nx-morepop'); const M=P&&P.parentNode.querySelector(':scope > .nx-more'); if(M) M.click(); } return b; }; const CL=(el)=>{ if(!el) return []; el=VIS(el); el.scrollIntoView({block:'nearest'}); const r=el.getBoundingClientRect(); const X=r.left+r.width/2, Y=r.top+r.height/2; return [PX('mouseMoved',X,Y),PX('mousePressed',X,Y),PX('mouseReleased',X,Y)]; }; ")
     LS = "JSON.parse(localStorage.getItem('nexa-recent-colors')||'[]')"
 
     def clk(expr, pre=""):
@@ -1101,9 +1101,9 @@ def recent_color_steps(kind):
         tb = ", inp:(q('#sp-props input[data-ptb=\"c\"]')||{}).value, tb:JSON.stringify(NexaPageEditor.S.deck.blocks.find(x=>x.id==='tb').rows[0].cells[0].border||{})"
         return [
             {"name": "[최근 쓴 색 · 페이지] (최근 색 비움)", "js": PW.replace("await until", "const q=(s)=>document.querySelector(s); await until") + "localStorage.removeItem('nexa-recent-colors'); return true;"},
-            {"name": "  p0 글자를 고르고 서식 줄 글자색 → 공용 색 창(최근 줄 없음)", "cdpJs": clk("q('#fmtMarks [data-mark=\"c\"]')", PW + sel), "js": res("o.menu && !o.rec.length && !o.ls.length")},
+            {"name": "  p0 글자를 고르고 서식 줄 글자색 → 공용 색 창(최근 줄 없음)", "cdpJs": clk("(q('#fmtMarks .nx-cb-more[data-mark=\"c\"]')||q('#fmtMarks [data-mark=\"c\"]'))", PW + sel), "js": res("o.menu && !o.rec.length && !o.ls.length")},
             {"name": "  직접 고르기 #123456 → [이 색 쓰기] → 글자에 적용 · 최근 쓴 색에 남음(cf841bb)", "cdpJs": custom("#123456"), "js": res("!o.menu && o.ls.join()==='#123456' && o.run==='#123456'", run0)},
-            {"name": "  다시 열기 → '최근 쓴 색' 줄에 #123456", "cdpJs": clk("q('#fmtMarks [data-mark=\"c\"]')", PW + sel), "js": res("o.rec.join()==='#123456'")},
+            {"name": "  다시 열기 → '최근 쓴 색' 줄에 #123456", "cdpJs": clk("(q('#fmtMarks .nx-cb-more[data-mark=\"c\"]')||q('#fmtMarks [data-mark=\"c\"]'))", PW + sel), "js": res("o.rec.join()==='#123456'")},
             {"name": "  표준 색 견본을 고르면 최근 쓴 색은 그대로", "cdpJs": clk(std), "js": res("!o.menu && o.ls.join()==='#123456'")},
             {"name": "[표 칸 선 색 · 페이지] 칸 '가' 누름 → 속성 탭", "cdpJs": clk("q('#ed [data-id=\"c11p\"]')"), "js": "return true;"},
             {"name": "    (속성 탭)", "cdpJs": clk("q('#sideTabs [data-stab=\"props\"]')"), "js": res("!!q('#sp-props input[data-ptb=\"c\"]')")},

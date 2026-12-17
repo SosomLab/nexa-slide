@@ -700,7 +700,9 @@
   const SIZED = new Set(["text", "pill", "rect", "ellipse", "shape", "bullets", "table", "plan-table", "table-obj", "code", "plan", "chart"]);
   const isTbl = (x) => !!x && (x.type === "table" || x.type === "table-obj");  // 셀 선택·셀 편집을 지원하는 표 두 종류
   const TYPE_KO = { text: "글자", pill: "칩", rect: "상자", ellipse: "원", image: "그림", line: "선", arrow: "화살표", table: "표", "plan-table": "실행계획 표", code: "코드", plan: "실행계획", bullets: "글머리", curve: "곡선", shape: "도형", group: "묶음", chart: "차트", icon: "아이콘", "table-obj": "표 객체" };
-  const SIZE_PRESETS = [10, 11, 12, 13, 14, 15, 16, 17, 18, 20, 22, 24, 28, 32, 36, 40, 48, 60, 72];
+  // 글자 크기 목록(pt - PowerPoint 와 같은 단위로 보인다 · 저장은 px = pt ÷ 0.75 - 저장 형식은 그대로). 공용 크기 칸(NexaFormat.sizeHtml)의 목록
+  const SIZE_PT = [8, 9, 10, 10.5, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 40, 44, 48, 54, 60, 66, 72, 80, 96];
+  const pxPt = (px) => +(+px * 0.75).toFixed(2), ptPx = (pt) => Math.round((+pt / 0.75) * 100) / 100;
   function defSize(el) { return { pill: 14, code: 15, plan: 14, "plan-table": 15, table: 16 }[el.type] || 20; }
   function swatch(v) { return v ? Render.fillCss(v) : "transparent"; }  // 토큰·#hex(투명도)·그라데이션 객체 모두
   const fillLabel = (v) => !v ? "없음" : typeof v === "object" ? "그라데이션·투명도 (요소 JSON 에서 고침)" : v;
@@ -737,14 +739,16 @@
     const F = $("#ftb"), el = selEl();
     if (S.mode === "edit" && S.editing && S.editing.rich) {  // 글을 고치는 중 - 고른 글에 거는 글자 서식(공용 글 편집 엔진, PG-108). 누를 때 편집 상자의 초점을 잃지 않게 mousedown 을 막는다
       const o = { cls: "ib", color: (c) => Render.color(c) };
-      F.innerHTML = NexaFormat.html(["b", "i", "u", "s", "sup", "sub"], o) + `<span class="vsep"></span>` + NexaFormat.html(["c", "hl"], o) + `<span class="pt" style="min-width:0">고른 글에 적용 · Esc 로 끝</span>`;
+      F.innerHTML = NexaFormat.html(["b", "i", "u", "s", "sup", "sub"], o) + `<span class="vsep"></span>` + NexaFormat.html(["c", "hl"], { ...o, split: {} }) + `<span class="pt" style="min-width:0">고른 글에 적용 · Esc 로 끝</span>`;
       NexaFormat.sync(F, S.editing.rich.ed.state().marks);
       F.classList.add("show"); return;
     }
     if (S.mode !== "edit" || !el || S.editing) { F.classList.remove("show"); F.innerHTML = ""; return; }
     const lk = !!el.locked, t = el.type; let h = "";
     const sel = (f, title, opts, cur) => `<select data-f="${f}" title="${title}">${opts.map(([k, l]) => `<option value="${esc(k)}"${cur === k ? " selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
-    const sw = (f, icon, title, v, dflt) => `<button class="ib" data-f="${f}" title="${title} - ${esc(fillLabel(v))}">${icon}<span class="sw" style="background:${swatch(v || dflt)}"></span></button>`;
+    // 색 단추 = 분리형(공용 NexaColor.button - 페이지 · 시트와 같은 모양): 왼쪽 = 마지막 색 바로(막대 = 그 색) · 오른쪽 ▾ = 색 창(풍선말 = 지금 값). 두 단추 모두 data-f(왼쪽은 .nx-cb-main 으로 가른다)
+    const sw = (f, icon, title, v, dflt) => (window.NexaColor && NexaColor.button ? NexaColor.button({ key: colorKind(f, el), color: swatch, icon, title, cls: "ib", attr: `data-f="${f}"`, mainAttr: `data-f="${f}"`, moreTitle: `${title} - 지금 ${fillLabel(v || dflt)} (색 고르기)` })
+      : `<button class="ib" data-f="${f}" title="${title} - ${esc(fillLabel(v))}">${icon}<span class="sw" style="background:${swatch(v || dflt)}"></span></button>`);
     const vsep = `<span class="vsep"></span>`;
     if (t === "shape") h += sel("shape", "도형 종류", Render.shapeNames(), el.shape);
     if (t === "chart") h += sel("chart", "차트 종류", CHART_KINDS.map(([k, , l]) => [k, l]), el.chart || "column");
@@ -752,9 +756,8 @@
     if (SIZED.has(t)) {
       const sz = el.size || defSize(el);
       if (FONT_PICK_TYPES(el)) h += fontPickHtml(`data-f="font"`, fontPickOf(el), t === "table" || t === "table-obj" ? "글꼴 - 세트의 역할(본문·제목·고정폭) 또는 글꼴 이름 (역할은 표 본문 셀 · 이름은 모든 칸)" : "글꼴 - 세트의 역할(본문·제목·고정폭) 또는 글꼴 이름", mixedBy(fontPickOf));
-      h += `<input class="num" type="number" min="6" max="400" step="1" data-f="size" value="${sz}" title="글자 크기(px) - PPT pt = px × 0.75">
-        <button class="ib" data-f="sizePreset" title="크기 프리셋">▾</button><span class="pt" title="PowerPoint 글자 크기">${+(sz * 0.75).toFixed(2)}pt</span>`;
-      if (TEXTY.has(t) || t === "bullets") h += `<button class="ib" data-f="color" title="글자색 - ${esc(el.color || "기본")}"><b style="text-decoration:underline;text-decoration-color:${swatch(el.color || "on-surface")};text-decoration-thickness:3px">A</b></button>`;
+      h += NexaFormat.sizeHtml({ attr: `data-f="size"`, list: SIZE_PT, value: pxPt(sz), min: 4.5, max: 300, title: "글자 크기(pt) - PowerPoint 와 같은 단위(저장은 px = pt ÷ 0.75)", unit: "pt" });  // 크기 칸 = 공용(페이지 · 시트와 같은 모양 · pt)
+      if (TEXTY.has(t) || t === "bullets") h += sw("color", "<b>A</b>", "글자색", el.color, "on-surface");
       if (TEXTY.has(t)) {
         const alOf = (x) => x.align || (x.type === "pill" || x.type === "ellipse" || x.type === "shape" ? "center" : "left");
         const mxB = mixedBy(boldOf), mxA = mixedBy(alOf), mxAttr = (m) => (m ? ' data-mixed="1"' : "");  // 여러 요소의 값이 다르면 켜짐 없이(속성 패널과 같은 판정 - DP-P71)
@@ -776,8 +779,9 @@
           + [["left", "⇤"], ["center", "↔"], ["right", "⇥"]].map(([v, ic]) => `<button class="ib${cellProp(el, "align") === v ? " on" : ""}" data-f="calign" data-v="${v}" title="가로 ${v === "left" ? "왼쪽" : v === "center" ? "가운데" : "오른쪽"}">${ic}</button>`).join("")
           + `<button class="ib" data-f="cvalign" title="세로 정렬 - 누를 때마다 바뀜(지금 ${{ top: "위", middle: "가운데", bottom: "아래" }[va]})">${{ top: "⤒", middle: "↕", bottom: "⤓" }[va]}</button>`
           + fontPickHtml(`data-f="cfont"`, cellProp(el, "face") || cellProp(el, "font") || "body", "칸 글꼴 - 역할 또는 글꼴 이름(표 객체로 바뀐다)")
-          + `<input class="num" type="number" min="6" max="72" step="1" data-f="csize" value="${cellProp(el, "size") || ""}" placeholder="${(el.type === "table" ? el.size : (el.style || {}).size) || 16}" title="셀 글자 크기(px) - 비우면 표 기본" style="width:52px">`
-          + `<button class="ib" data-f="cbd" title="셀 테두리 ▾">▢ ▾</button><button class="ib" data-f="cmerge" title="병합 / 풀기">⊞</button><button class="ib" data-f="csplit" title="칸 나누기…">⊟</button>`
+          + NexaFormat.sizeHtml({ attr: `data-f="csize"`, list: SIZE_PT.filter((v) => v <= 54), value: cellProp(el, "size") ? pxPt(cellProp(el, "size")) : "", first: String(pxPt((el.type === "table" ? el.size : (el.style || {}).size) || 16)), min: 4.5, max: 54, title: "셀 글자 크기(pt) - 비우면 표 기본" })
+          + (window.NexaColor && NexaColor.borderButton ? NexaColor.borderButton({ cls: "ib", attr: `data-f="cbd"`, mainAttr: `data-f="cbdlast"`, title: "셀 테두리", moreTitle: "셀 테두리 ▾(선 모양 · 적용할 변)" }) : `<button class="ib" data-f="cbd" title="셀 테두리 ▾">▢ ▾</button>`)
+          + `<button class="ib" data-f="cmerge" title="병합 / 풀기">⊞</button><button class="ib" data-f="csplit" title="칸 나누기…">⊟</button>`
           + `<button class="ib" data-f="csort" data-v="asc" title="이 열로 정렬 - 오름차순">▲</button><button class="ib" data-f="csort" data-v="desc" title="이 열로 정렬 - 내림차순">▼</button>`
           + `${vsep}` + [["row+", "＋행↓", "고른 셀 아래에 행"], ["row-", "－행", "고른 행 지우기"], ["col+", "＋열→", "고른 셀 오른쪽에 열"], ["col-", "－열", "고른 열 지우기"]].map(([k, l, tt]) => `<button class="ib" data-f="crowcol" data-v="${k}" title="${tt}">${l}</button>`).join("")
           + `<button class="ib" data-f="cclear" title="셀 선택 해제 (Esc)">✕</button>`;
@@ -793,15 +797,17 @@
       }
     }
     if (hasFill(el)) h += vsep + sw("fill", "🪣", "채우기", el.fill);
-    if (hasStroke(el)) h += sw("stroke", "▢", "테두리", el.stroke);
+    // 선 모양(굵기 · 모양) 분리형 - 왼쪽 = 마지막 선 모양 바로(공용 lstyle - 페이지 · 시트 도형 칸과 같은 기억) · 오른쪽 ▾ = 굵기 · 모양 목록
+    const lsw = () => (window.NexaColor && NexaColor.splitButton ? NexaColor.splitButton({ kind: "lstyle", def: { w: 1, dash: "solid" }, swatch: NexaColor.lineSwatch, label: NexaColor.lineLabel, title: "선 모양(굵기 · 모양)", cls: "ib", attr: `data-f="lstyle"`, mainAttr: `data-f="lstyle"`, moreTitle: "선 굵기 · 모양 고르기" }) : "");
+    if (hasStroke(el)) h += sw("stroke", "▢", "테두리", el.stroke) + (el.stroke ? lsw() : "");
     if (t === "icon") h += vsep + sw("fill", "🎨", "아이콘 색", el.fill) + sw("color", "◐", "대비 색(안쪽 무늬)", el.color);
-    if (t === "image") h += `${vsep}<input class="num" type="number" min="0" max="100" step="5" data-f="opacity" value="${Math.round((el.opacity == null ? 1 : el.opacity) * 100)}" title="투명도 % (100 = 그대로)" style="width:58px"><span class="pt" style="min-width:0">%</span><button class="ib${el.crop && el.crop.some((v) => v) ? " on" : ""}" data-f="crop" title="자르기 % - 왼쪽·위·오른쪽·아래">✂ ▾</button>${sel("effect", "프레임 효과 - 원본은 그대로", EFFECTS, el.effect || "")}<button class="ib" data-f="imgpick" title="그림 바꾸기 - 새 그림 파일을 올려 이 자리에(폭 유지, 높이는 비율로)">🖼</button>${el.mermaid != null ? `<button class="ib" data-f="mermaid" title="다이어그램 코드 수정 (mermaid)">⌘</button>` : ""}`;
+    if (t === "image") h += `${vsep}<input class="num" type="number" min="0" max="100" step="5" data-f="opacity" value="${100 - Math.round((el.opacity == null ? 1 : el.opacity) * 100)}" title="투명도 % (0 = 불투명 - 페이지 · 시트 그림과 같은 뜻)" style="width:58px"><span class="pt" style="min-width:0">%</span><button class="ib${el.crop && el.crop.some((v) => v) ? " on" : ""}" data-f="crop" title="자르기 % - 왼쪽·위·오른쪽·아래">✂ ▾</button>${sel("effect", "프레임 효과 - 원본은 그대로", EFFECTS, el.effect || "")}<button class="ib" data-f="imgpick" title="그림 바꾸기 - 새 그림 파일을 올려 이 자리에(폭 유지, 높이는 비율로)">🖼</button>${el.mermaid != null ? `<button class="ib" data-f="mermaid" title="다이어그램 코드 수정 (mermaid)">⌘</button>` : ""}`;
     if (t === "group") h += `${vsep}<button class="ib" data-f="ungroup" title="묶음 풀기 (Ctrl+Shift+G) - 자식 ${(el.children || []).length}개를 낱개로">⧈ 풀기</button>`;
     if (isLine(el)) {
-      h += `<button class="ib" data-f="color" title="선 색">━<span class="sw" style="background:${swatch(el.color || "on-surface")}"></span></button>
+      h += sw("color", "━", "선 색", el.color, "on-surface") + `
         <input class="num" type="number" min="0.5" max="20" step="0.5" data-f="width" value="${el.width || 2}" title="두께(px)">
         <button class="ib" data-f="head" title="화살 머리 - 누를 때마다 바뀜">${{ none: "-", end: "→", start: "←", both: "↔" }[el.head || (el.type === "arrow" ? "end" : "none")]}</button>
-        <button class="ib" data-f="dash" title="선 모양 - 누를 때마다 바뀜">${{ solid: "실선", dash: "파선", dot: "점선" }[el.dash || "solid"]}</button>`;
+        <button class="ib" data-f="dash" title="선 모양 - 누를 때마다 바뀜">${{ solid: "실선", dash: "파선", dot: "점선" }[el.dash || "solid"]}</button>` + lsw();
     }
     if (t === "code") h += `${vsep}<button class="ib" data-f="lang" title="코드 언어 - ${el.lang ? esc(langLabel(Render.langOf(el))) : "지정 안 함(SQL 색)"}">${el.lang ? esc(langLabel(Render.langOf(el))) : "언어"} ▾</button><button class="ib${el.lineNo === false ? "" : " on"}" data-f="lineno" title="줄 번호">#</button><button class="ib" data-f="copy" title="코드를 클립보드에 복사">📋</button>`;
     // 공통 - 링크(선 제외) · 그림자(면이 있는 것·그림) · 회전·뒤집기
@@ -821,15 +827,12 @@
   // 선택한 요소 모두에 같은 변경 - ok(요소)가 거짓인 요소는 건너뛴다(그 속성이 없는 종류). 서식 줄·위치 조정·속성 탭이 쓴다
   // 글꼴 고르기 - 역할 3개(세트의 본문 · 제목 · 고정폭) + 구분 + 글꼴 이름(공용 NexaFormat.fontNames · fontOptions - 시트 · 페이지와 같은 목록).
   // 이름 = face(render.js fontFace 로 정리), 역할 = font. 이름이 있으면 이름이 이긴다(역할은 굵기 · 크기 등 나머지에만)
-  const FONT_ROLES = [["body", "본문 글꼴"], ["heading", "제목 글꼴"], ["mono", "고정폭(코드)"]];
+  const FONT_ROLES = NexaFormat.FONT_ROLES;  // 공용 역할(body · heading · mono - 페이지 · 시트와 같은 키 · 이름)
   const isFontRole = (v) => FONT_ROLES.some(([k]) => k === v);
   /** 글꼴 고르기 <select> - attr = 속성(data-f 등) · cur = 지금 값(이름 또는 역할) · mixed = 여러 요소의 값이 다름 */
   function fontPickHtml(attr, cur, title, mixed) {
-    const names = NexaFormat.fontNames(S.tokens, S.fontCat, cur, FONT_ROLES);
-    let o = NexaFormat.fontOptions({ roles: FONT_ROLES, names, base: "var(--font)" }).replace(/^<option value="">[^<]*<\/option>/, "");
-    if (mixed) o = `<option value="" disabled selected>섞임</option>` + o;
-    else { const k = `<option value="${esc(cur)}"`, i = o.indexOf(k); if (i >= 0) o = o.slice(0, i + k.length) + " selected" + o.slice(i + k.length); }
-    return `<select ${attr} title="${esc(title)}">${o}</select>`;
+    // 공용 글꼴 고르기(NexaFormat.fontHtml - 세 화면 같은 역할 · 순서) · 슬라이드는 빈 값(기본) 줄이 없다 - 역할 '본문'이 기본
+    return NexaFormat.fontHtml({ attr, title, first: false, value: cur, mixed, names: NexaFormat.fontNames(S.tokens, S.fontCat, cur, FONT_ROLES), base: "var(--font)" });
   }
   /** 요소의 글꼴 고르기 값 - 이름(face)이 있으면 이름, 아니면 역할. 표 객체는 style(없으면 요소)의 값 */
   function fontPickOf(x) {
@@ -851,9 +854,15 @@
   const hasFill = (x) => ["rect", "ellipse", "pill", "text", "plan", "shape"].includes(x.type);
   const hasStroke = (x) => ["rect", "ellipse", "pill", "text", "shape"].includes(x.type);
   const hasColor = (x) => TEXTY.has(x.type) || x.type === "bullets" || isLine(x);
-  function palette(anchor, cur, allowNone, apply) {
+  // 서식 줄 색 단추의 색 종류(분리형 단추의 '마지막 색' - 공용 NexaColor 종류: 세 화면 · 새로고침 · 다른 문서에서도 같은 기억). color = 선이면 선 색 · 아니면 글자색
+  const COLOR_KIND = { fill: "fill", stroke: "line", dot: "text", cfill: "cell", ccolor: "text", headFill: "cell", headColor: "text", cbd: "border" };
+  const colorKind = (f, el) => (f === "color" ? (el && isLine(el) ? "line" : "text") : COLOR_KIND[f] || "");
+  function palette(anchor, cur, allowNone, apply, alpha) {
     // 공용 색 고르기 창(nexa-color.js - 페이지·시트와 같은 창): 테마 색(이름으로 저장 - 템플릿을 바꾸면 따라 바뀐다) + 표준 색·직접 고르기(#rrggbb 로 저장)
-    if (window.NexaColor) return NexaColor.open(anchor, { value: typeof cur === "string" ? cur : "", groups: (S.tokens && S.tokens.groups) || {}, color: (c) => Render.color(c), allowNone: !!allowNone, noneLabel: "없음", onPick: (v) => apply(v || "") });
+    // 분리형 단추(서식 줄)의 왼쪽이면 창 없이 마지막 색 · 오른쪽 ▾ 면 창(고른 색 = 다음 마지막 색). alpha = 투명도 줄(채움 · 테두리 · 선 - 고르면 "#rrggbbaa" · 테마 색도 색 값으로 풀린다)
+    const lk = anchor && anchor.dataset && anchor.dataset.f ? colorKind(anchor.dataset.f, selEl()) : "";
+    if (window.NexaColor && lk && NexaColor.isMain(anchor)) { const v = NexaColor.last(lk); if (v) return apply(alpha ? v : NexaColor.base6(v)); }
+    if (window.NexaColor) return NexaColor.open(anchor, { value: typeof cur === "string" ? cur : "", groups: (S.tokens && S.tokens.groups) || {}, color: (c) => Render.color(c), allowNone: !!allowNone, noneLabel: "없음", alpha: !!alpha, lastKey: lk || undefined, onPick: (v) => apply(v || "") });
     const T = S.tokens, groups = Object.entries(T.groups || {});
     const items = [];
     if (allowNone) items.push({ label: "없음", on: !cur, act: () => apply("") });
@@ -937,12 +946,13 @@
     const f = t.dataset.f, el = selEl(); if (!el) return;
     const same = (x) => x.type === el.type;
     if (e.type === "change") {
-      if (f === "size") mutate((x) => { x.size = Math.max(6, Math.min(400, +t.value || defSize(x))); }, (x) => SIZED.has(x.type));
-      if (f === "width") mutate((x) => { x.width = +t.value || 2; }, isLine);
+      if (f === "size") mutate((x) => { x.size = +t.value > 0 ? Math.max(6, Math.min(400, ptPx(+t.value))) : defSize(x); }, (x) => SIZED.has(x.type));  // 칸은 pt · 저장은 px(전과 같은 형식)
+      if (f === "csize") { const v = parseFloat(t.value); cellApply("size", v > 0 ? ptPx(v) : null); }  // 셀 크기(pt → px) - 빈 값 = 표 기본
+      if (f === "width") { mutate((x) => { x.width = +t.value || 2; }, isLine); if (window.NexaColor && +t.value > 0) NexaColor.lineMerge({ w: +(+t.value * 0.75).toFixed(2) }); }  // 굵기(px) - 마지막 선 모양(pt)에도
       if (f === "font" && t.value) mutate((x) => setFontPick(x, t.value), FONT_PICK_TYPES);
       if (f === "cfont" && t.value) cellFont(t.value);
       if (f === "shape" || f === "chart" || f === "icon" || f === "effect") mutate((x) => setProp(x, f, t.value), same);
-      if (f === "opacity") { const o = Math.max(0, Math.min(100, +t.value || 0)) / 100; mutate((x) => { if (o < 1) x.opacity = o; else delete x.opacity; }, (x) => x.type === "image"); }
+      if (f === "opacity") { const o = 1 - Math.max(0, Math.min(100, +t.value || 0)) / 100; mutate((x) => { if (o < 1) x.opacity = Math.round(o * 100) / 100; else delete x.opacity; }, (x) => x.type === "image"); }  // 칸 = 투명도 %(0 = 불투명) · 저장 = opacity(불투명도 0~1 - 전과 같은 값)
       return;
     }
     if (t.tagName === "INPUT" || t.tagName === "SELECT") return;
@@ -959,7 +969,6 @@
     if (f === "citalic") cellApply("italic", !cellProp(el, "italic") || null);
     if (f === "calign") cellApply("align", t.dataset.v);
     if (f === "cvalign") { const o = ["top", "middle", "bottom"], v = o[(o.indexOf(cellProp(el, "valign") || "middle") + 1) % 3]; cellApply("valign", v === "middle" ? null : v); }
-    if (f === "csize" && e.type === "change") { const v = parseFloat(t.value); cellApply("size", v > 0 ? v : null); }
     if (f === "cmerge") cellMerge();
     if (f === "csplit") cellSplitAsk();
     if (f === "csort") cellSort(t.dataset.v === "desc");
@@ -1008,10 +1017,10 @@
       { icon: "⇋", label: "좌우 뒤집기", on: !!el.flipH, act: () => mutate((x) => { if (x.flipH) delete x.flipH; else x.flipH = true; }, ROTATABLE) },
       { icon: "⇅", label: "상하 뒤집기", on: !!el.flipV, act: () => mutate((x) => { if (x.flipV) delete x.flipV; else x.flipV = true; }, ROTATABLE) },
     ]);
-    if (f === "sizePreset") openMenu(t, SIZE_PRESETS.map((v) => ({ label: `${v}px · ${+(v * 0.75).toFixed(2)}pt`, on: (el.size || defSize(el)) === v, act: () => mutate((x) => { x.size = v; }, (x) => SIZED.has(x.type)) })));
-    if (f === "color") palette(t, el.color, false, (c) => mutate((x) => { x.color = c; }, hasColor));
-    if (f === "fill") palette(t, el.fill, true, (c) => mutate((x) => { if (c) x.fill = c; else delete x.fill; }, hasFill));
-    if (f === "stroke") palette(t, el.stroke, true, (c) => mutate((x) => { if (c) x.stroke = c; else delete x.stroke; }, hasStroke));
+    // 투명도 줄 - 채움 · 테두리 · 선 색만(글자색에는 없다 - 고른 요소에 글자 요소가 섞이면 끈다)
+    if (f === "color") { const cs = selEls().filter(hasColor), lineOnly = cs.length > 0 && cs.every(isLine); palette(t, el.color, false, (c) => mutate((x) => { x.color = c; }, hasColor), lineOnly); }
+    if (f === "fill") palette(t, el.fill, true, (c) => mutate((x) => { if (c) x.fill = c; else delete x.fill; }, hasFill), hasFill(el));
+    if (f === "stroke") palette(t, el.stroke, true, (c) => mutate((x) => { if (c) x.stroke = c; else delete x.stroke; }, hasStroke), true);
     if (f === "bold") { const on = !selEls().filter((x) => TEXTY.has(x.type)).every(boldOf); mutate((x) => { x.bold = on; }, (x) => TEXTY.has(x.type)); }  // 엑셀 방식(DR-P24 와 같게) - 하나라도 보통이면 모두 굵게, 전부 굵을 때만 끈다
     if (f === "align") mutate((x) => { x.align = t.dataset.v; }, (x) => TEXTY.has(x.type));
     if (f === "spacing") {
@@ -1022,7 +1031,20 @@
       ]);
     }
     if (f === "head") { const o = ["none", "end", "start", "both"], v = o[(o.indexOf(el.head || (el.type === "arrow" ? "end" : "none")) + 1) % 4]; mutate((x) => { x.head = v; }, isLine); }
-    if (f === "dash") { const o = ["solid", "dash", "dot"], v = o[(o.indexOf(el.dash || "solid") + 1) % 3]; mutate((x) => { x.dash = v; }, isLine); }
+    if (f === "dash") { const o = ["solid", "dash", "dot"], v = o[(o.indexOf(el.dash || "solid") + 1) % 3]; mutate((x) => { x.dash = v; }, isLine); if (window.NexaColor) NexaColor.lineMerge({ dash: v }); }
+    if (f === "lstyle" && window.NexaColor) {  // 선 모양 분리형 - 왼쪽 = 마지막 굵기 · 모양(선 · 테두리 있는 도형 모두) · 오른쪽 = 목록(고른 한 가지만 걸고 마지막 설정에 합친다)
+      const put = (v) => mutate((x) => {
+        const px = +v.w > 0 ? Math.round((+v.w / 0.75) * 100) / 100 : 0;
+        if (isLine(x)) { if (px) x.width = px; if (v.dash) x.dash = v.dash; return; }
+        if (px) x.strokeWidth = px; if (v.dash) { if (v.dash === "solid") delete x.strokeDash; else x.strokeDash = v.dash; }
+      }, (x) => isLine(x) || (hasStroke(x) && !!x.stroke));
+      if (NexaColor.isMain(t)) put(NexaColor.lastPick("lstyle", { w: 1, dash: "solid" }));
+      else NexaColor.openLine(t, isLine(el) ? { w: +((el.width || 2) * 0.75).toFixed(2), dash: el.dash || "solid" } : { w: +((el.strokeWidth || 1) * 0.75).toFixed(2), dash: el.strokeDash || "solid" }, (part) => { NexaColor.lineMerge(part); put(part); });
+    }
+    if (f === "cbdlast" && window.NexaColor) {  // 셀 테두리 분리형의 왼쪽 - 마지막 테두리(변 · 굵기 · 모양 · 색)를 고른 셀에 그대로(PPT 테두리 단추처럼)
+      const v = NexaColor.lastPick("tborder", NexaColor.TB_DEF), where = NexaColor.tbWhere(v.where);
+      cellBorderApply(where, { w: Math.round(((+v.w || 1) / 0.75) * 100) / 100, c: v.c || "", dash: v.dash && v.dash !== "solid" ? v.dash : "" });
+    }
     if (f === "fmtcopy") { if (S.fmt) fmtEnd(); else fmtCopy(e.detail >= 2); }
     if (f === "copy") copyText(el.text || "");
     if (f === "lang") langMenu(t);
@@ -1303,7 +1325,7 @@
     if (el.type === "shape") h += `<div class="sec"><h3>도형</h3><div class="row"><label>종류</label><select data-k="shape">${Render.shapeNames().map(([k, ko]) => `<option value="${k}"${el.shape === k ? " selected" : ""}>${ko}</option>`).join("")}</select></div><div class="hint">PowerPoint 기본 도형(기본 조정값). 글은 도형의 글 영역에 가운데.</div></div>`;
     if (["rect", "ellipse", "pill", "text", "plan", "shape"].includes(el.type)) {
       // 채움 · 선 · 그림자는 공용 칸(NexaShape.rows - 페이지·시트의 도형 속성과 같은 이름 · 순서 · 컨트롤). 모서리(토큰) · 효과는 슬라이드 고유라 사이·뒤에 둔다. 회전은 위치·크기 절에(뒤집기와 함께)
-      const sh = toShape(el), nsNo = ["rot", "radius", "lalpha", ...(hasStroke(el) ? [] : ["line"])];
+      const sh = toShape(el), nsNo = ["rot", "radius", ...(hasStroke(el) ? [] : ["line"])];  // 선(테두리) 투명도 칸도 보인다(페이지 · 시트와 같다 - 테두리 색이 테마 색 이름이면 공용 칸이 스스로 숨긴다 · 색 창의 투명도 줄로 고른다)
       // 여러 개의 '섞임' - 공용 모형으로 옮긴 값끼리 견준다(잠긴 요소는 공용 칸이 고치지 않으니 뺀다 · 주 선택이 잠겼으면 판정 없음)
       const nsMixed = el.locked ? [] : NexaShape.mixedOf(mixPeers().filter((x) => !x.locked).map(toShape));  // 공용 판정(페이지 · 시트와 같은 것)
       h += `<div class="sec"><h3>면·테두리</h3><div class="pp" data-nsp="1">${NexaShape.rows(sh, { unit: "px", lwUnit: "px", no: [...nsNo, "shadow"], mixed: nsMixed })}
@@ -1330,11 +1352,11 @@
     if (el.type === "image") h += `<div class="sec"><h3>그림</h3><div class="row"><label>경로</label><input type="text" data-k="src" value="${esc(el.src)}"></div>
         <div class="row"><label title="대체 텍스트(접근성)">대체 글</label><input type="text" data-k="alt" value="${esc(el.alt || "")}" placeholder="그림을 설명하는 한 문장(접근성 · PPTX 대체 텍스트)"></div>
         <div class="row"><label>자르기 %</label>${["l", "t", "r", "b"].map((k, i) => `<input type="number" min="0" max="95" step="1" data-crop="${i}" value="${Math.round(((el.crop || [0, 0, 0, 0])[i] || 0) * 100)}" title="${["왼쪽", "위", "오른쪽", "아래"][i]}" style="width:52px">`).join("")}</div>
-        <div class="row"><label>투명도 %</label><input type="number" min="0" max="100" step="5" data-opacity="1" value="${Math.round((el.opacity == null ? 1 : el.opacity) * 100)}" title="100 = 그대로" style="width:70px"></div>${seg("톤", "tone", el, [["", "원본"], ["gray", "흑백"], ["blur", "흐리게"], ["dim", "어둡게"], ["sepia", "세피아"]], "")}<div class="row"><label>효과</label><select data-k="effect" title="프레임 효과 - 원본 파일은 그대로 두고 속성으로만 적용(PPTX 도 같은 효과)">${EFFECTS.map(([k, l]) => `<option value="${k}"${(el.effect || "") === k ? " selected" : ""}>${l}</option>`).join("")}</select>${el.effect ? seg("수준", "effectLevel", { effectLevel: String(el.effectLevel || 2) }, [["1", "약"], ["2", "중"], ["3", "강"]], "2").replace('<div class="row">', '<span class="row" style="margin:0 0 0 6px">').replace(/<\/div>$/, "</span>") : ""}</div>${el.effect === "frame" ? `${colorRow("테두리 색", "frameColor", el, true)}<div class="row"><label>테두리 px</label><input type="number" min="1" max="40" step="1" data-k="frameWidth" value="${el.frameWidth == null ? "" : el.frameWidth}" placeholder="수준 기본" title="액자 두께 - 비우면 수준(약 3·중 6·강 10)" style="width:70px"></div>` : ""}
+        <div class="row"><label>투명도 %</label><input type="number" min="0" max="100" step="5" data-opacity="1" value="${100 - Math.round((el.opacity == null ? 1 : el.opacity) * 100)}" title="0 = 불투명(그대로) - 페이지 · 시트 그림과 같은 뜻" style="width:70px"></div>${seg("톤", "tone", el, [["", "원본"], ["gray", "흑백"], ["blur", "흐리게"], ["dim", "어둡게"], ["sepia", "세피아"]], "")}<div class="row"><label>효과</label><select data-k="effect" title="프레임 효과 - 원본 파일은 그대로 두고 속성으로만 적용(PPTX 도 같은 효과)">${EFFECTS.map(([k, l]) => `<option value="${k}"${(el.effect || "") === k ? " selected" : ""}>${l}</option>`).join("")}</select>${el.effect ? seg("수준", "effectLevel", { effectLevel: String(el.effectLevel || 2) }, [["1", "약"], ["2", "중"], ["3", "강"]], "2").replace('<div class="row">', '<span class="row" style="margin:0 0 0 6px">').replace(/<\/div>$/, "</span>") : ""}</div>${el.effect === "frame" ? `${colorRow("테두리 색", "frameColor", el, true)}<div class="row"><label>테두리 px</label><input type="number" min="1" max="40" step="1" data-k="frameWidth" value="${el.frameWidth == null ? "" : el.frameWidth}" placeholder="수준 기본" title="액자 두께 - 비우면 수준(약 3·중 6·강 10)" style="width:70px"></div>` : ""}
         <div class="pp" data-nsp="1">${NexaShape.rows(toShape(el), { kind: "image", ...(imgBorderable(el) ? { no: ["effect", "crop"] } : { only: ["shadow"] }) })}</div>
         <div class="row"><button class="chip sm" data-imgpick="1" title="새 그림 파일을 올려 이 자리에 바꿔 넣습니다(폭 유지, 높이는 비율로)">그림 바꾸기</button>${el.mermaid != null ? `<button class="chip sm" data-mermaid="1" title="mermaid 코드를 고쳐 다시 그립니다(폭 유지)">다이어그램 코드 수정</button>` : ""}<span class="hint" style="margin:0">assetRoot 기준 경로 · 모서리 핸들은 비율 유지</span></div></div>`;
     // 선·화살표 - 선 종류 · 선 색 · 굵기는 공용 칸(페이지·시트의 선과 같은 이름 · 순서 · 컨트롤). 머리는 슬라이드 고유 칸(선에도 있다)이라 뒤에 - 공용 머리 칸(head)은 no 로 뺀다
-    if (isLine(el)) h += `<div class="sec"><h3>선</h3><div class="pp" data-nsp="1">${NexaShape.rows(toShape(el), { unit: "px", lwUnit: "px", lw0: 2, no: ["lalpha", "head"] })}</div>
+    if (isLine(el)) h += `<div class="sec"><h3>선</h3><div class="pp" data-nsp="1">${NexaShape.rows(toShape(el), { unit: "px", lwUnit: "px", lw0: 2, no: ["head", ...(/^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(el.color || "") ? [] : ["lalpha"])] })}</div>
         ${seg("머리", "head", el, [["none", "없음"], ["end", "끝"], ["start", "시작"], ["both", "양쪽"]], el.type === "arrow" ? "end" : "none")}</div>`;
     if (el.type === "code") { const lk = Render.langOf(el), ln = el.lineNo !== false; h += `<div class="sec"><h3>코드</h3>${fontInfoHtml(el)}<textarea data-k="text" style="min-height:160px">${esc(el.text || "")}</textarea>
         <div class="row"><label>언어</label><label class="switch" style="margin:0 8px 0 0" title="캔버스 코드 블록 오른쪽 위 언어 이름표 표시 여부(편집 화면에만, 모든 코드 블록 공통)"><input type="checkbox" data-langtag="1"${LS.get("langTag", "1") === "1" ? " checked" : ""}><span class="track"></span></label>
@@ -1468,7 +1490,7 @@
         if (t.dataset.list === "colW" && el.type === "table") { if (a.length) el.colMode = "manual"; else delete el.colMode; } }  // 열 비율을 직접 적으면 사용자 지정 · 비우면 자동
     } else if (t.dataset.chart) { textToChart(t.value, el); }
     else if (t.dataset.crop != null) { const c = (el.crop || [0, 0, 0, 0]).slice(); c[+t.dataset.crop] = Math.max(0, Math.min(95, +t.value || 0)) / 100; if (c.some((v) => v)) el.crop = c; else delete el.crop; }
-    else if (t.dataset.opacity) { const o = Math.max(0, Math.min(100, +t.value || 0)) / 100; if (o < 1) el.opacity = o; else delete el.opacity; }
+    else if (t.dataset.opacity) { const o = 1 - Math.max(0, Math.min(100, +t.value || 0)) / 100; if (o < 1) el.opacity = Math.round(o * 100) / 100; else delete el.opacity; }  // 칸 = 투명도 %(0 = 불투명) · 저장 = opacity(불투명도 - 전과 같은 값)
     else if (t.dataset.merge) { const a = t.value.split(";").map((x) => x.split(",").map((v) => parseInt(v, 10))).filter((m) => m.length === 4 && m.every((v) => !isNaN(v))); if (a.length) el.merge = a; else delete el.merge; }
     else if (t.dataset.cellfill || t.dataset.borders) {  // 셀 채움 "행,열,색; …" · 셀 테두리 "행,열,변,색,두께; …" (* 또는 빈 칸 = 줄 전체)
       const ix = (v) => (v === "*" || v === "" ? null : parseInt(v, 10)), okIx = (v) => v == null || !isNaN(v);
@@ -1579,8 +1601,8 @@
         n.addEventListener("change", (ev) => { const k = ev.target.dataset && ev.target.dataset.cbl; if (k === "w") cellLine.w = +ev.target.value || 1; if (k === "dash") cellLine.dash = ev.target.value; });
         n.addEventListener("click", (ev) => { const b = ev.target.closest("[data-cbl=c]"); if (!b) return; closeMenu(); palette(t, cellLine.c, true, (c) => { cellLine.c = c || ""; reopen(); }); });
       },
-    }, { h: "선 적용 - 고른 범위에" }, { html: apply, bind: (n) => n.addEventListener("click", (ev) => { const b = ev.target.closest("[data-bdx]"); if (!b) return; closeMenu(); cellBorderApply(b.dataset.bdx, cellLine); }) },
-    "-", { h: "셀 테두리 - 고른 셀에" }, ...[["TBLR", "모든 변"], ["T", "위"], ["B", "아래"], ["L", "왼쪽"], ["R", "오른쪽"], ["TB", "위·아래"], ["LR", "왼쪽·오른쪽"]].map(([s, l]) => ({ label: l, act: () => cellBorderApply("each:" + s, { w: 1, c: el.type === "table" ? "" : "outline-variant", dash: "" }) })),
+    }, { h: "선 적용 - 고른 범위에" }, { html: apply, bind: (n) => n.addEventListener("click", (ev) => { const b = ev.target.closest("[data-bdx]"); if (!b) return; closeMenu(); cellBorderApply(b.dataset.bdx, cellLine); if (window.NexaColor) NexaColor.setBorder({ where: b.dataset.bdx, w: +(cellLine.w * 0.75).toFixed(2), c: cellLine.c, dash: cellLine.dash || "solid" }, (c) => Render.color(c)); }) },
+    "-", { h: "셀 테두리 - 고른 셀에" }, ...[["TBLR", "모든 변"], ["T", "위"], ["B", "아래"], ["L", "왼쪽"], ["R", "오른쪽"], ["TB", "위·아래"], ["LR", "왼쪽·오른쪽"]].map(([s, l]) => ({ label: l, act: () => { cellBorderApply("each:" + s, { w: 1, c: el.type === "table" ? "" : "outline-variant", dash: "" }); if (window.NexaColor) NexaColor.setBorder({ where: "each:" + s, w: 0.75, c: "", dash: "solid" }); } })),
     { label: "굵은 선(2px) 위", act: () => cellBorderApply("each:T", { w: 2, c: "primary", dash: "" }) }, "-", { label: "테두리 지우기", act: () => cellBorderApply("clear", {}) }]);
   }
   /** 렌더 표 borders 에서 (r, c) 를 콕 집은 항목(행 · 열이 숫자)의 그 변들을 뺀다 - 남은 변이 없으면 항목을 지운다(줄 전체 null · "*" 항목은 그대로 · 뒤에 붙는 새 항목이 덮는다) */
@@ -3988,7 +4010,9 @@
       });
     });
     // 글 편집 중 서식 줄 - 글자색·형광은 공용 색 고르기 창(nexa-color.js)으로: 고른 글자 구간에만 건다(한 글 상자 안에서 글자마다 다른 색). 값 = 테마 색 이름 또는 #rrggbb → 표기 [[색|글]] · [[bg:색|글]]
+    NexaFormat.bindSize(document);  // 공용 크기 칸(숫자 · ▲▼ · 목록 - 고르면 select[data-f=size] 의 change 로 온다)
     NexaFormat.bind($("#ftb"), () => (S.editing && S.editing.rich ? S.editing.rich.ed : null), {
+      split: {}, color: (c) => Render.color(c),
       after: () => { if (S.editing && S.editing.rich) NexaFormat.sync($("#ftb"), S.editing.rich.ed.state().marks); },
       focus: () => { const h = S.editing && S.editing.rich && S.editing.rich.host; if (h && document.activeElement !== h) h.focus(); },
       pick: (k, anchor, apply, cur) => NexaColor.open(anchor, {
