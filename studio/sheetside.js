@@ -169,7 +169,7 @@
     if (b.dataset.clr) return setPatch({ [b.dataset.clr]: undefined });
     if (b.dataset.colorpickP && window.NexaColor) {  // 공용 색 고르기 창(도구줄의 글자색·배경과 같은 창) - 고른 값은 옆의 색 칸을 고친 것과 같은 길로
       const inp = b.parentNode.querySelector("input[type=color][data-p]"); if (!inp) return;
-      return NexaColor.open(b, { value: inp.value, noneLabel: inp.dataset.p === "color" ? "색 없음(기본)" : "없음", onPick: (v) => { if (!inp.isConnected) return; if (!v) return setPatch({ [inp.dataset.p]: undefined }); inp.value = v; inp.dispatchEvent(new Event("change", { bubbles: true })); inp.dispatchEvent(new Event("input", { bubbles: true })); } });
+      return NexaColor.open(b, { value: inp.value, groups: N().colorGroups ? N().colorGroups() : {}, lastKey: { color: "text", fill: "cell" }[inp.dataset.p], noneLabel: inp.dataset.p === "color" ? "색 없음(기본)" : "없음", onPick: (v) => { if (!inp.isConnected) return; if (!v) return setPatch({ [inp.dataset.p]: undefined }); inp.value = v; inp.dispatchEvent(new Event("change", { bubbles: true })); inp.dispatchEvent(new Event("input", { bubbles: true })); } });
     }
     if (b.dataset.z) return drawOrder(b.dataset.z);
     if (b.dataset.da) return drawAct(b.dataset.da);
@@ -375,6 +375,7 @@
     NexaShape.bind(pp, {
       target: () => { const l = selDraws(); return (l.length === 1 && (l[0][1].type === "shape" || NexaShape.canBorder(l[0][1]))) || shapeGroup(l) ? l[0][0] : null; },  // 여럿 = 같은 무리 도형 - set(drawEdit)이 고른 것 모두에 적용
       set: (id, fn) => drawEdit((d) => { const n = fn(d); for (const k of Object.keys(d)) delete d[k]; Object.assign(d, n); }),
+      groups: (k) => (k === "shc" || !N().colorGroups ? {} : N().colorGroups()),  // 테마 색 묶음 = 시트 테마 팔레트를 #hex 로(공용 어댑터) · 채움 · 선 · 테두리 색 창은 투명도 줄까지(NexaShape.bind)
     });
     pp.addEventListener("click", onPropsClick);
     pp.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter" && e.target.tagName === "INPUT") { e.preventDefault(); e.target.blur(); } if (e.key === "Escape") { e.target.blur(); renderProps(true); x.focusGrid(); } });
