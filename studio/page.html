@@ -7,7 +7,6 @@
 <link rel="stylesheet" href="fonts.css">
 <link rel="stylesheet" href="../api/fontcss"><!-- 작업 공간 fonts/ 의 글꼴(슬라이드 · 시트와 같다 - 글꼴 고르기 목록의 글꼴이 화면 · 크롬 PDF 에 실리게) -->
 <link rel="stylesheet" href="nexa-requests.css">
-<link rel="stylesheet" href="nexa-side.css">
 <!-- 표시 언어(i18n.js)는 범위 제한으로만(html 의 data-i18n-scope - 단축키 창(#help) · 알림(#toast) · 골라 붙여넣기 창(.nxc-back)만 번역 · 본문 글은 데이터라 건드리지 않는다 - PG-172) -->
 <script src="i18n/en.js"></script>
 <script src="i18n/en.keys.js"></script>
@@ -16,6 +15,7 @@
 <script src="lightbox.js"></script>
 <script src="search.js"></script>
 <link rel="stylesheet" href="nexa-shell.css">
+<link rel="stylesheet" href="nexa-side.css"><!-- 공용 뼈대(nexa-shell.css) 뒤 - 같은 무게의 선택자면 옆 패널 규칙이 이긴다(공용 → 개별 순서) -->
 <style>
   /* 페이지 편집기 - 색·그림자 토큰 · 바탕 · 칩·아이콘 단추 · 머리줄 · 상태·세션 칩 · 메뉴 = 공용 nexa-shell.css(PG-012 - 슬라이드·시트와 같은 값). 여기는 페이지 화면만의 것 */
   :root { --accent: #A91F24; --muted: #7a756d; --paper: #fff; }
