@@ -95,11 +95,14 @@
       const t = e.target; if (!t || !t.closest || !host.contains(t)) return;
       if (t.classList && t.classList.contains("nx-size-in")) {  // 숫자 칸 - 목록 select 로 넘긴다(화면 처리기는 select 의 change 만 본다)
         e.stopPropagation();
+        if (t.__nszDone === t.value) return;  /* Enter 로 이미 반영한 값 - 초점이 빠질 때 브라우저가 보내는 change 로 두 번 적용(실행 취소 두 번)하지 않게 */
+        t.__nszDone = t.value;
         const w = t.closest(".nx-size"); if (t.value === "") { const sel = w.querySelector("select.nx-size-list"); if (sel && sel.options[0] && sel.options[0].value === "") setSize(w, ""); return; }
         if (!isFinite(+t.value) || +t.value <= 0) { syncSize(w.querySelector("select.nx-size-list")); return; }
         setSize(w, clamp(t, Math.round(+t.value * 2) / 2));
       } else if (t.classList && t.classList.contains("nx-size-list")) syncSize(t);
     }, true);
+    host.addEventListener("input", (e) => { const t = e.target; if (t && t.classList && t.classList.contains("nx-size-in")) t.__nszDone = undefined; }, true);  /* 새로 치면 다시 반영 대상 */
     host.addEventListener("keydown", (e) => {  // 숫자 칸의 Enter = 바로 반영(change) · 다른 화면 단축키로 새지 않게
       const t = e.target; if (!t || !t.classList || !t.classList.contains("nx-size-in")) return;
       if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); e.stopPropagation(); t.dispatchEvent(new Event("change", { bubbles: true })); }
