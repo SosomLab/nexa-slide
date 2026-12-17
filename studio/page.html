@@ -72,7 +72,7 @@
   #tools > *, #fmtMarks > * { flex: none; }
   #tools select { font: inherit; padding: 3px 4px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
   #tools .sep { width: 1px; height: 18px; background: var(--line); margin: 0 4px; }
-  #tools .btn { min-width: 28px; padding: 3px 7px; }
+  /* 도구줄 단추 = 공용 .ib(nexa-shell.css - 시트 도구줄 · 슬라이드 서식 줄과 같은 단추: 테두리 없음 · 높이 30 · 고른 것 ink). .btn 은 대화 상자 단추에만 */
   #tools input[type=color] { width: 26px; height: 24px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
   #scroll { flex: 1; min-width: 0; overflow: auto; padding: 24px 0 60px; }
   /* 종이 - 너비·여백은 page.js 가 mm 로 넣는다. 쪽은 종이 장(#sheets .pg-sheet)으로 나뉘어 보이고, 본문(#ed)은 한 줄기로 흐르되
@@ -195,39 +195,39 @@
 <div id="banner"><span id="bannerMsg"></span><button class="btn" id="bnMine">내 것으로 덮어쓰기</button><button class="btn" id="bnTheirs">밖의 것 다시 읽기</button></div>
 <div id="main"><nav id="rail" class="nx-pane nx-pane-r" aria-label="쪽 미리보기"><div id="railScroll"><div id="railList"><div id="railMini"></div><div id="railFrames"></div></div></div><div id="railSplit" title="끌어서 폭 조절 · 두 번 눌러 처음 폭 · ← → 키로도(Shift 크게)"></div></nav><div id="center"><!-- 가운데 칸 - 위에 도구줄, 아래에 종이(슬라이드의 가운데 칸과 같은 구조) -->
 <div id="tools">
-  <button class="btn" data-act="undo" title="실행 취소 (Ctrl+Z)">↶</button>
-  <button class="btn" data-act="redo" title="다시 실행 (Ctrl+Y)">↷</button>
+  <button class="ib" data-act="undo" title="실행 취소 (Ctrl+Z)">↶</button>
+  <button class="ib" data-act="redo" title="다시 실행 (Ctrl+Y)">↷</button>
   <span class="sep"></span>
   <select id="selStyle" title="문단 스타일"></select>
   <select id="selFont" title="글꼴 - 기본(문단 스타일의 글꼴) · 본문/제목/고정폭(글꼴 세트의 역할) · 글꼴 이름"></select>
   <select id="selSize" title="글자 크기"></select>
   <span class="sep"></span>
   <span id="fmtMarks" style="display:contents"></span>
-  <button class="btn" data-act="link" title="링크 걸기·풀기 (Ctrl+K)">🔗</button>
-  <button class="btn" data-act="fn" title="각주 - 고른 글(또는 커서 앞 글자) 뒤에 번호를 달고 쪽 아래에 설명을 둡니다. Word 의 각주로 나갑니다">각주</button>
-  <button class="btn" data-act="endnote" title="미주 - 고른 글(또는 커서 앞 글자) 뒤에 번호(i, ii …)를 달고 설명은 문서 끝 '미주'에 모읍니다. 문서 끝의 항목을 누르면 고칩니다. Word 의 미주로 나갑니다">미주</button>
-  <button class="btn" data-act="gloss" title="낱말 풀이 표 - 커서가 있는 문단을 낱말마다 칸으로 나누고 아래 줄에 뜻을 적는 표로 바꿉니다(테두리 없는 표 - Word 에서도 그대로). 실행 취소로 되돌립니다">낱말 풀이</button>
-  <button class="btn" data-act="ruby" title="윗주 - 고른 글 위에 작은 글(읽는 법·뜻·문법 표시). Word 의 윗주로 나갑니다">윗주</button>
-  <button class="btn" data-act="clear" title="서식 지우기">⌫</button>
+  <button class="ib" data-act="link" title="링크 걸기·풀기 (Ctrl+K)">🔗</button>
+  <button class="ib" data-act="fn" title="각주 - 고른 글(또는 커서 앞 글자) 뒤에 번호를 달고 쪽 아래에 설명을 둡니다. Word 의 각주로 나갑니다">각주</button>
+  <button class="ib" data-act="endnote" title="미주 - 고른 글(또는 커서 앞 글자) 뒤에 번호(i, ii …)를 달고 설명은 문서 끝 '미주'에 모읍니다. 문서 끝의 항목을 누르면 고칩니다. Word 의 미주로 나갑니다">미주</button>
+  <button class="ib" data-act="gloss" title="낱말 풀이 표 - 커서가 있는 문단을 낱말마다 칸으로 나누고 아래 줄에 뜻을 적는 표로 바꿉니다(테두리 없는 표 - Word 에서도 그대로). 실행 취소로 되돌립니다">낱말 풀이</button>
+  <button class="ib" data-act="ruby" title="윗주 - 고른 글 위에 작은 글(읽는 법·뜻·문법 표시). Word 의 윗주로 나갑니다">윗주</button>
+  <button class="ib" data-act="clear" title="서식 지우기">⌫</button>
   <span class="sep"></span>
-  <button class="btn" data-act="shade" title="문단 음영 - 회색 상자처럼(해설·주의)">▨</button>
+  <button class="ib" data-act="shade" title="문단 음영 - 회색 상자처럼(해설·주의)">▨</button>
   <span id="fmtAlign" style="display:contents"></span><!-- 정렬 단추 - 공용 NexaFormat.alignHtml -->
   <select id="selLine" title="줄 간격"></select>
   <span class="sep"></span>
-  <button class="btn" data-list="bullet" title="글머리 기호">•</button>
-  <button class="btn" data-list="number" title="번호 매기기">1.</button>
-  <button class="btn" data-list="check" title="확인란">☐</button>
-  <button class="btn" data-act="outdent" title="내어쓰기 (Shift+Tab)">⇠</button>
-  <button class="btn" data-act="indent" title="들여쓰기 (Tab)">⇢</button>
+  <button class="ib" data-list="bullet" title="글머리 기호">•</button>
+  <button class="ib" data-list="number" title="번호 매기기">1.</button>
+  <button class="ib" data-list="check" title="확인란">☐</button>
+  <button class="ib" data-act="outdent" title="내어쓰기 (Shift+Tab)">⇠</button>
+  <button class="ib" data-act="indent" title="들여쓰기 (Tab)">⇢</button>
   <span class="sep"></span>
-  <button class="btn" data-act="table" title="표 넣기 - 칸을 오른쪽 클릭하면 행·열 넣기/지우기">표</button>
-  <button class="btn" data-act="image" title="그림 넣기(png·jpg·gif) - 그림을 누르면 고르고, 오른쪽 클릭으로 크기·정렬">그림</button>
+  <button class="ib" data-act="table" title="표 넣기 - 칸을 오른쪽 클릭하면 행·열 넣기/지우기">표</button>
+  <button class="ib" data-act="image" title="그림 넣기(png·jpg·gif) - 그림을 누르면 고르고, 오른쪽 클릭으로 크기·정렬">그림</button>
   <input type="file" id="inImage" accept="image/png,image/jpeg,image/gif" hidden>
-  <button class="btn" data-act="shape" title="도형 · 글 상자 넣기 - 끌어서 옮기고, 오른쪽 클릭으로 채움·선·글 뒤로. 글 뒤로 보낸 도형은 Alt+클릭으로 고릅니다">도형</button>
-  <button class="btn" data-act="break" title="쪽 나누기 (Ctrl+Enter)">쪽 나누기</button>
-  <button class="btn" data-act="cols" title="다단 - 여기서부터 1~4단으로(구역 나누기) · 단 너비(같게 · 2:1 등) · 단 사이 구분선 · 단 나누기. Word 의 단으로 나갑니다">단</button>
-  <button class="btn" data-act="setup" title="용지 · 여백 · 방향 · 머리말 · 꼬리말 · 쪽 번호">쪽 설정</button>
-  <button class="btn" data-act="find" title="찾기 · 바꾸기 (Ctrl+F)">찾기</button>
+  <button class="ib" data-act="shape" title="도형 · 글 상자 넣기 - 끌어서 옮기고, 오른쪽 클릭으로 채움·선·글 뒤로. 글 뒤로 보낸 도형은 Alt+클릭으로 고릅니다">도형</button>
+  <button class="ib" data-act="break" title="쪽 나누기 (Ctrl+Enter)">쪽 나누기</button>
+  <button class="ib" data-act="cols" title="다단 - 여기서부터 1~4단으로(구역 나누기) · 단 너비(같게 · 2:1 등) · 단 사이 구분선 · 단 나누기. Word 의 단으로 나갑니다">단</button>
+  <button class="ib" data-act="setup" title="용지 · 여백 · 방향 · 머리말 · 꼬리말 · 쪽 번호">쪽 설정</button>
+  <button class="ib" data-act="find" title="찾기 · 바꾸기 (Ctrl+F)">찾기</button>
 </div>
 <div id="scroll"><div id="paper"><div id="sheets"></div><div id="objsBack"></div><div id="ed"></div><div id="covers"></div><div id="fnotes"></div><div id="objs"></div><div id="fnMeasure"></div></div></div></div><!-- /center -->
 <aside id="side" class="nx-pane nx-pane-l"><div id="sideSplit" title="끌어서 폭 조절 · 두 번 눌러 처음 폭 · ← → 키로도(Shift 크게)"></div>

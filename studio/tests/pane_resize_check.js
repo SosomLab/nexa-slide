@@ -202,6 +202,10 @@ const key = (h, k, shift) => { let stopped = false; const e = { target: h, key: 
   eq("불러오는 순서 - 페이지 · 시트 모두 nexa-shell.css → nexa-side.css(공용 → 개별) · 옆 패널 작은 칩 여백은 공용 .chip.sm 하나", [
     at(pg, "nexa-shell.css") > 0 && at(pg, "nexa-shell.css") < at(pg, "nexa-side.css"), at(sh, "nexa-shell.css") > 0 && at(sh, "nexa-shell.css") < at(sh, "nexa-side.css"),
     /\.chg-h \.chg-tg \{[^}]*padding|\.chg-fold \.chip \{[^}]*padding/.test(scss)], [true, true, false]);
+  const pjs = rd("page.js"), ptools = pg.slice(pg.indexOf('<div id="tools">'), pg.indexOf("</div>", pg.indexOf('<div id="tools">')));
+  eq("페이지 도구줄 단추 = 공용 .ib(시트 · 슬라이드와 같은 단추) - 마크업 · 서식 단추(NexaFormat cls) · 화면에 #tools .btn 규칙 없음", [
+    (ptools.match(/<button class="ib" /g) || []).length > 15, /class="btn"/.test(ptools), /alignHtml\(null, \{ cls: "ib" \}\)/.test(pjs), /NexaFormat\.html\(\[[^\]]*\], \{ cls: "ib"/.test(pjs),
+    /#tools \.btn/.test(pg)], [true, false, true, true, false]);
 }
 
 console.log(`\n${n - bad}/${n} 통과`);
