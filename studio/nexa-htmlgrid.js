@@ -9,9 +9,11 @@
  *       cells: [{ td, r, c, rs, cs, ign(엑셀 넘친 글 - colspan 은 자리만), th, st?(opt.css "clip"), css?(opt.css "sheet"), text?(opt.text), xl: { num, str, fmla }(속성 원문 | null) }] (문서 차례),
  *       grid: [[칸 | { of: 칸 }(덮인 자리) | undefined]], colEls: [<col>], src: excel | word | ppt | own | web, excel: 시트의 Excel 판정 }
  *     opt.find  : "strict"(기본 - /<table[\s>]/) | "loose"(/<table/ - 시트. <table/> 도 표로) - 남긴 차이
- *     opt.span  : { from: "prop"(기본 - td.colSpan · rowSpan) | "attr"(getAttribute + 수로 · "3px" = 1 - 슬라이드 htmlTable), maxCs, maxRs, clip(행 끝에서 자름), ignore: "inline"(기본 - 칸 style 속성 - 페이지 칸 · 시트) | "css"(규칙까지 합친 style - opt.css "clip" 과 함께 - htmlTable · htmlGrid) | false(넘친 글도 병합으로 - 지금 쓰는 곳 없음) }
+ *     opt.span  : { maxCs, maxRs(모형 크기 상한 - 어댑터마다), ignore: "inline"(기본 - 칸 style 속성 - 페이지 칸 · 시트) | "css"(규칙까지 합친 style - opt.css "clip" 과 함께 - htmlTable · htmlGrid) | false(넘친 글도 병합으로 - 지금 쓰는 곳 없음) }
  *     opt.css   : "clip"(태그 · .클래스 규칙(대소문자 무시) → 인라인을 합친 객체 - htmlTable) | "sheet"(.클래스 규칙(쉼표 목록의 선택자마다 · 대소문자 그대로 · 태그 규칙은 넣지 않음 - 남긴 차이) + 인라인 선언 글 - 선언 차례가 뜻을 가진다) | 없음
  *     opt.text  : "flat"(br = 줄 · 나머지 글은 빈칸 하나로 - htmlTable · htmlGrid) | "lines"(문단 · 목록 · tr 경계도 줄 · 줄마다 다듬기 - 페이지 칸) | "cell"(문단 · 목록 경계 · &nbsp; 는 남김 - 시트) | 없음
+ *     span 읽기는 하나(spanAttrs - 속성 글을 HTML 규칙으로 · "3px" = 3 · colspan 1000 까지 · rowspan 0 = 표 끝까지 · 표 끝을 넘으면 끝까지 - PG-185 ③ 에서 from · clip 옵션을 없앰)
+ *   NexaHtmlGrid.spanAttrs(colspan, rowspan, r, n) → { cs, rs } - 위 규칙(DOM 없이 - NexaRich 나무도 같이 쓴다)
  *   NexaHtmlGrid.place(trs, cellsOf, spanOf) → { cells: [{ td, r, c, rs, cs, occ }], rows, cols } - 칸 자리(합친 칸이 덮은 자리를 건너뜀 · 브라우저와 같은 규칙). DOM 이 아닌 나무(NexaRich)도 쓴다
  *   작은 도우미(넷이 따로 갖던 것 가운데 동작이 같은 것): cssColor · cssDecl · cssPx · bdOfCss · appOf · flatText · blockText · isExcel · srcOf
  *   DOM 이 필요한 것(htmlGrid · flatText · blockText)은 브라우저 DOMParser 를 · place 와 도우미는 문자열만으로 돈다.
@@ -95,6 +97,15 @@
   };
 
   // ---------------------------------------------------------------- 칸 자리
+  // HTML 의 음이 아닌 정수 읽기(앞 빈칸 · + · 숫자 앞부분 - "3px" = 3) | null(못 읽음 · 음수)
+  const nonNeg = (v) => { const m = /^\s*\+?(\d+)/.exec(String(v == null ? "" : v)); return m ? parseInt(m[1], 10) : null; };
+  /** 칸의 colspan · rowspan 속성 글 → { cs, rs } - 네 읽기(슬라이드 · 페이지 칸 · 페이지 본문 · 시트)가 같이 쓰는 HTML 규칙 하나(PG-185 ③).
+   *  colspan: 못 읽음 · 0 = 1 · 1000 까지(브라우저와 같다). rowspan: 못 읽음 = 1 · 0 = 표 끝까지 · 표 끝을 넘으면 끝까지(r = 이 행 · n = 행 수 - 없으면 자르지 않음).
+   *  브라우저는 행 묶음(thead · tbody) 끝에서 자르지만 여기는 표 끝에서 자른다. 모형 크기 상한(페이지 본문 20열 등)은 어댑터 몫 */
+  function spanAttrs(colspan, rowspan, r, n) {
+    const c = nonNeg(colspan), s = nonNeg(rowspan), left = n == null ? Infinity : Math.max(1, n - (r || 0));
+    return { cs: c == null || c < 1 ? 1 : Math.min(1000, c), rs: s == null ? 1 : s === 0 ? (left === Infinity ? 1 : left) : Math.max(1, Math.min(65534, s, left)) };
+  }
   /** 행들 → 칸 자리. cellsOf(tr) = 칸 목록 · spanOf(td, r, 행 수) = { rs, cs, occ?(차지하는 열 수 - 없으면 cs) }.
    *  합친 칸이 덮은 자리는 건너뛴다(브라우저 · Word 와 같은 규칙) → { cells: [{ td, r, c, rs, cs, occ }], rows(행 수 · 끝을 넘는 rowspan 포함), cols } */
   function place(trs, cellsOf, spanOf) {
@@ -156,15 +167,14 @@
       tb = doc && doc.querySelector("table");
     }
     if (!tb) return null;
-    const sp = opt.span || {}, from = sp.from || "prop", ign = sp.ignore === undefined ? "inline" : sp.ignore;
+    const sp = opt.span || {}, ign = sp.ignore === undefined ? "inline" : sp.ignore;
     const rules = opt.css === "clip" ? rulesClip(doc) : opt.css === "sheet" ? rulesSheet(doc) : null;
     const stOf = (td) => (opt.css === "clip" ? styleClip(rules, td) : null);
     const trs = [...tb.rows], sts = new Map();
     const P = place(trs, (tr) => tr.cells, (td, r, n) => {
-      let cs = Math.max(1, (from === "attr" ? +td.getAttribute("colspan") : +td.colSpan) || 1), rs = Math.max(1, (from === "attr" ? +td.getAttribute("rowspan") : +td.rowSpan) || 1);
+      let { cs, rs } = spanAttrs(td.getAttribute("colspan"), td.getAttribute("rowspan"), r, n);
       if (sp.maxCs) cs = Math.min(cs, sp.maxCs);
       if (sp.maxRs) rs = Math.min(rs, sp.maxRs);
-      if (sp.clip) rs = Math.min(rs, n - r);
       const st = stOf(td); if (st) sts.set(td, st);
       // 엑셀은 옆 칸으로 넘쳐 보이는 글을 colspan + mso-ignore:colspan 으로 적는다 - 병합이 아니다(자리만 차지하고 나머지 칸은 빈칸)
       const off = ign === "inline" ? /mso-ignore\s*:\s*colspan/i.test(td.getAttribute("style") || "") : ign === "css" ? cs > 1 && /colspan/i.test((st && st["mso-ignore"]) || "") : false;
@@ -184,6 +194,6 @@
       src: html ? srcOf(html) : "web", excel: html ? isExcel(html) : false };
   }
 
-  root.NexaHtmlGrid = { htmlGrid, place, cssColor, cssDecl, cssPx, bdOfCss, appOf, isExcel, srcOf, flatText, blockText, TEXT };
+  root.NexaHtmlGrid = { htmlGrid, place, spanAttrs, cssColor, cssDecl, cssPx, bdOfCss, appOf, isExcel, srcOf, flatText, blockText, TEXT };
   if (typeof module !== "undefined" && module.exports) module.exports = root.NexaHtmlGrid;
 })(typeof window !== "undefined" ? window : globalThis);

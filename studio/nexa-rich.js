@@ -309,9 +309,9 @@
   /** <table> → 페이지 표 블록(200행 × 20열까지) */
   function tableOf(n, c) {
     const trs = rowsOf(n).slice(0, 200); if (!trs.length) return null;
-    // 칸 자리 = 공용 낮은 층(nexa-htmlgrid.js place - 이 파서 나무에도 같은 규칙) · span 은 속성 글의 앞 숫자(parseInt) · colspan 20 · rowspan 은 표 끝까지(남긴 차이)
+    // 칸 자리 = 공용 낮은 층(nexa-htmlgrid.js place · span 읽기 spanAttrs - 이 파서 나무에도 네 읽기와 같은 규칙 · PG-185 ③) · colspan 20 = 이 모형의 열 상한
     const P = HG.place(trs, (tr) => tr.kids.filter((k) => k.tag === "td" || k.tag === "th"),
-      (td, r, nr) => ({ cs: Math.max(1, Math.min(20, parseInt(td.attrs.colspan, 10) || 1)), rs: Math.max(1, Math.min(nr - r, parseInt(td.attrs.rowspan, 10) || 1)) }));
+      (td, r, nr) => { const s = HG.spanAttrs(td.attrs.colspan, td.attrs.rowspan, r, nr); return { cs: Math.min(20, s.cs), rs: s.rs }; });
     const place = P.cells.map((p) => ({ td: p.td, r: p.r, col: p.c, rs: p.rs, cs: p.cs }));
     const ncol = Math.min(20, Math.max(1, P.cols));
     // 열 너비 - <col width> · 한 칸짜리 칸의 width · style width (pt · px) → 비율

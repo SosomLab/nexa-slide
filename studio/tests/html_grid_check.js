@@ -137,6 +137,17 @@ if (global.NexaHtmlGrid) {
     chk("시트 x:str = 글 칸(asText · 숫자 원값 없음) · x:num 칸 그대로 · 수식 칸의 x:str 은 글 아님", !!e && e[3][2].text === "0012" && e[3][2].asText === true && e[3][2].num === undefined && e[1][1].num === 1234 && !e[1][1].asText
       && !!f && f[0][0].asText === true && f[0][1].num === 7 && !f[0][1].asText && !f[0][2].asText && f[0][3].asText === true, { e: e && [e[3][2], e[1][1]], f: f && f[0] });
   }
+  {  // span 읽기 하나(PG-185 ③) - 속성 글을 HTML 규칙으로 · 네 읽기가 같은 병합을 만든다(전에는 슬라이드 "3px" = 1 · 슬라이드 · 시트는 끝을 넘는 rowspan 만큼 행이 늘었다)
+    const S = (c, r, i, n) => { const v = HG.spanAttrs(c, r, i, n); return [v.cs, v.rs]; };
+    const got = [S("3px", " 2", 0, 5), S("0", "0", 1, 4), S("abc", null, 0, 3), S("5000", "-2", 0, 3), S(null, "9", 2, 4), S("2", "0", 0), S(undefined, "70000")];
+    chk("spanAttrs - 3px = 3 · colspan 0 = 1 · rowspan 0 = 표 끝까지 · 못 읽음 = 1 · colspan 1000 까지 · 끝을 넘으면 끝까지 · 행 수 없으면 자르지 않음(65534 까지)",
+      JSON.stringify(got) === JSON.stringify([[3, 2], [1, 3], [1, 1], [1000, 1], [1, 2], [2, 1], [1, 65534]]), got);
+    const h = "<table><tr><td rowspan=\"4\" colspan=\"2px\">A</td><td>b</td></tr><tr><td>c</td></tr></table>";
+    const t = C.htmlTable(h), gr = C.htmlGrid(h), pg = parseHtmlGrid(h), rb = R.fromHtml(h, { id: (p) => p }).blocks[0], sh = parseHtmlTable(h);
+    const four = { slide: t && [t.rows.length, t.rows[0].length, t.rows[0][0].rs, t.rows[0][0].cs], grid: gr && [gr.length, gr[0].length], page: pg && [pg.length, pg[0].length, JSON.stringify(pg.spans)],
+      rich: rb && [rb.rows.length, rb.rows[0].cells[0].rowspan, rb.rows[0].cells[0].colspan], sheet: sh && [sh.length, sh[0].length, JSON.stringify(sh[0][0].span)] };
+    chk("네 읽기 같은 병합 - 끝을 넘는 rowspan 은 표 끝까지(2행) · colspan \"2px\" = 2(3열)", JSON.stringify(four) === JSON.stringify({ slide: [2, 3, 2, 2], grid: [2, 3], page: [2, 3, JSON.stringify([{ r: 0, c: 0, cs: 2, rs: 2 }])], rich: [2, 2, 2], sheet: [2, 3, "[2,2]"] }), four);
+  }
   chk("place - DOM 이 아닌 나무(자체 칸 목록 · span 함수)", JSON.stringify(HG.place([["a", "b"], ["c"]], (tr) => tr, (td) => (td === "a" ? { rs: 2, cs: 1 } : { rs: 1, cs: 1 })).cells.map((x) => [x.td, x.r, x.c])) === JSON.stringify([["a", 0, 0], ["b", 0, 1], ["c", 1, 1]]));
 }
 for (const [k, v] of Object.entries(per)) console.log((v.ok === v.n ? "PASS " : "FAIL ") + k + " " + v.ok + "/" + v.n);
