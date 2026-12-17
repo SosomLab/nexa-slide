@@ -685,6 +685,8 @@
     render();
     return {
       render, selection, select, state, toggle, setMark: setMarkSel, blockAttrs, typeText, enter, syncBlock,
+      /** 잡아 둔 범위(a·f)에 서식을 건다 - DOM 선택·초점은 건드리지 않는다(도구줄 숫자 칸처럼 초점을 가진 컨트롤이 쓴다) */
+      setMarkAt(a, f, key, value) { if (!a || !f || collapsed(a, f)) return; opts.set(markRange(blocks(), a, f, key, value === undefined ? null : value, false), "format"); render(); },
       /** 지금 자리(고른 것은 지우고)에 글을 붙인다 - 줄마다 문단(붙여넣기와 같은 길 · 골라 붙여넣기의 '글로') */
       pasteText(s) { if (s) paste({ getData: (k) => (k === "text/plain" ? String(s) : "") }); },  // 글만(text/html 은 빈 글 - 골라 붙여넣기의 '글로')
       /** 지금 자리(또는 range - 붙여넣기를 시작할 때 잡아 둔 선택)에 블록들을 넣는다(서식 있는 붙여넣기 · insertBlocks) */
