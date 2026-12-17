@@ -97,8 +97,8 @@ HG = r"""const hg=(s)=>/[가-힣]/.test(s||''); const bad=(els,f)=>els.map(f).fi
 EN = [
     dict(name="⑮ 영어 - 슬라이드 서식 줄 분리형 단추 · 속성 탭 크기 칸 풍선말에 한글 없음",
          js=SL0 + HG + "await SEL('t1'); await w(400); const a=bad(qa('#ftb .nx-cb-main, #ftb .nx-cb-more'),e=>e.title); const b=bad(qa('#tab-props .nx-size [title], #ftb .nx-size [title]'),e=>e.title); return qa('#ftb .nx-cb-more').length>0&&a.length===0&&b.length===0||J({n:qa('#ftb .nx-cb-more').length,a:a.slice(0,6),b:b.slice(0,6)});"),
-    dict(name="⑯ 영어 - 색 창(▾) 머리 · #hex · 투명도 · [이 색 쓰기] 글에 한글 없음",
-         js=SL0 + HG + "await SEL('t1'); const m=q('#ftb .nx-cb-more[data-f=\"color\"]'); m.click(); await w(400); const d=q('.menu.nx-color'); const hs=d?bad(qa('.menu.nx-color .h, .menu.nx-color label, .menu.nx-color input[title], .menu.nx-color [data-nc-apply], .menu.nx-color [data-nc-alphaok]'),e=>e.title||e.textContent):['no dlg']; const all=d?bad(qa('.menu.nx-color [title]'),e=>e.title).slice(0,8):[]; window.NexaColor&&window.NexaColor.close(); await w(200); return d&&hs.length===0||J({hs,all});"),
+    dict(name="⑯ 영어 - 색 창(▾) 머리(테마 묶음 이름 = 작업 공간 테마 정의 글이라 뺌 - 00a94c8) · #hex · 투명도 · [이 색 쓰기] 글에 한글 없음",
+         js=SL0 + HG + "await SEL('t1'); const m=q('#ftb .nx-cb-more[data-f=\"color\"]'); m.click(); await w(400); const d=q('.menu.nx-color'); const hs=d?bad(qa('.menu.nx-color .h, .menu.nx-color label, .menu.nx-color input[title], .menu.nx-color [data-nc-apply], .menu.nx-color [data-nc-alphaok]').filter(e=>!(e.classList.contains('h')&&e.nextElementSibling&&e.nextElementSibling.classList.contains('pal'))),e=>e.title||e.textContent):['no dlg']; const all=d?bad(qa('.menu.nx-color [title]'),e=>e.title).slice(0,8):[]; window.NexaColor&&window.NexaColor.close(); await w(200); return d&&hs.length===0||J({hs,all});"),
     dict(name="  (info) 영어 - 색 창 견본 풍선말 중 한글이 남은 것", js=SL0 + HG + "await SEL('t1'); q('#ftb .nx-cb-more[data-f=\"color\"]').click(); await w(400); const r=bad(qa('.menu.nx-color [title]'),e=>e.title); window.NexaColor&&window.NexaColor.close(); await w(200); return J({n:r.length,s:r.slice(0,10)});", dump=True),
 ]
 PGEN = [
