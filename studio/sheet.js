@@ -2959,6 +2959,7 @@
     { const ab = $("#alBtns"); if (ab) ab.outerHTML = NexaFormat.alignHtml(["left", "center", "right"], { cls: "ib", attr: (k) => `data-t="al" data-v="${k}"` }); }  // 정렬 단추 = 공용 그림(선택자 data-t="al" 은 그대로)
     // 글자색 · 배경 단추 = 공용 c · hl(아래 NexaFormat.bind 가 배선) - 문서를 읽기 전에 넣는다(renderToolState 가 #colorBar · #fillBar 를 칠한다)
     //   분리형(왼쪽 = 마지막 색 바로 · 오른쪽 ▾ = 색 창 - 세 화면 같은 모양): data-mark · data-t 는 ▾ 쪽 · 막대(#colorBar · #fillBar)는 왼쪽 단추 안 = 마지막 색
+    { const bb = $('#tools [data-t="border"]'); if (bb && window.NexaColor && NexaColor.borderButton) bb.outerHTML = NexaColor.borderButton({ cls: "ib", attr: `data-t="border"`, mainAttr: `data-t="borderlast"`, title: "테두리", more: "테두리 ▾", moreTitle: bb.title }); }  // 테두리 = 분리형(왼쪽 = 마지막 테두리 · ▾ = 전의 메뉴)
     { const lc = NexaColor.last("text"), lh = NexaColor.last("cell");  // 공용 색 종류(글자색 text · 칸 배경 = 표 칸 채움 cell - 세 화면 같은 기억)
       $('#tools [data-t="clearClr"]').insertAdjacentHTML("beforebegin", NexaFormat.html(["c", "hl"], { cls: "clr", attr: (k) => `data-t="${k === "c" ? "color" : "fill"}"`, title: (k) => (k === "c" ? "글자색" : "배경(채우기)"), split: { hl: "cell", ownBar: true },
         label: (k) => (k === "c" ? `<span>A</span><span class="bar nx-cb-bar" id="colorBar" style="background:${esc(lc)}"></span>` : `<span>▧</span><span class="bar nx-cb-bar" id="fillBar" style="background:${esc(lh)}"></span>`) })); }
@@ -3096,7 +3097,8 @@
       else if (t === "rowcol") { rowColMenu(b); return; }
       else if (t === "freeze") toggleFreeze();
       else if (t === "grid") toggleGrid();
-      else if (t === "border") { openMenu(b, [{ label: "모든 테두리", act: () => applyBorder("all") }, { label: "바깥 테두리", act: () => applyBorder("outline") }, { label: "아래 테두리", act: () => applyBorder("bottom") }, "-", { label: "테두리 없음", act: () => applyBorder("none") }]); return; }
+      else if (t === "border") { const ab = (k) => () => { applyBorder(k); if (window.NexaColor) NexaColor.setBorder({ where: { all: "all", outline: "box", bottom: "bottom", none: "clear" }[k], w: 1, c: "", dash: "solid" }); }; openMenu(b, [{ label: "모든 테두리", act: ab("all") }, { label: "바깥 테두리", act: ab("outline") }, { label: "아래 테두리", act: ab("bottom") }, "-", { label: "테두리 없음", act: ab("none") }]); return; }  // 고른 것 = 마지막 테두리(공용 tborder)
+      else if (t === "borderlast" && window.NexaColor) { const w = NexaColor.tbWhere(NexaColor.lastPick("tborder", NexaColor.TB_DEF).where); applyBorder({ all: "all", inner: "all", box: "outline", top: "outline", left: "outline", right: "outline", bottom: "bottom", clear: "none" }[w] || "all"); }  // 분리형 왼쪽 - 마지막 테두리(시트 칸 테두리는 변만 - 굵기 · 색은 테마 선)
       focusGrid();
     });
     $("#fontSel").addEventListener("change", (e) => { applyStyle({ font: e.target.value || undefined }); focusGrid(); });  // 셀 글꼴 - 역할 또는 이름(빈 값 = 문서 기본)

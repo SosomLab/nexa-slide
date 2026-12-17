@@ -637,6 +637,17 @@
         const attr = cl.dataset.colorlast; send(cl, attr, NexaColor.base6(NexaColor.last(COLOR_KIND[attr])));
         return;
       }
+      const bl = e.target.closest("[data-bdlast],[data-bdmenu]");
+      if (bl && window.NexaColor) {  // 표 테두리 분리형 - 왼쪽 = 마지막 테두리(변 · 굵기 · 모양 · 색)를 고른 칸에 · 오른쪽 = 적용할 변 목록(지금 '선 모양' 칸의 값으로)
+        e.stopPropagation(); e.preventDefault();
+        const box = $("#sp-props"), put = (k, v) => { const i = box && box.querySelector(`[data-ptb=${k}]`); if (!i) return; if (i.tagName === "SELECT" && ![...i.options].some((o) => o.value === String(v))) { const o = document.createElement("option"); o.value = String(v); o.textContent = k === "w" ? v + "pt" : String(v); i.appendChild(o); } i.value = String(v); };
+        const go = (where) => { if (where === "clear") return send(bl, "pt-bd", "none"); send(bl, "pt-bdx", where); };
+        if (bl.dataset.bdlast !== undefined) {
+          const v = NexaColor.lastPick("tborder", NexaColor.TB_DEF); put("w", +v.w || 1); if (v.c) put("c", v.c); put("dash", v.dash || "solid");
+          return go(NexaColor.tbWhere(v.where));
+        }
+        return NexaColor.openList(bl, Object.entries(NexaColor.TB_WHERE).map(([k, l]) => ({ label: l, value: k, html: NexaColor.borderSwatch({ where: k }) })), (w) => go(w));
+      }
       const cm = e.target.closest("[data-colormore]"); if (!cm || !window.NexaColor) return;
       e.stopPropagation(); e.preventDefault();
       const attr = cm.dataset.colormore;
@@ -685,7 +696,7 @@
         <label>칸 여백(mm)</label><input type="number" min="0" max="10" step="0.5" data-ptn="cellpad" value="${mPad ? "" : fPad(c)}" placeholder="${mPad ? "섞임" : "표와 같게"}"${mPad ? ' data-mixed="pad"' : ""} title="이 칸(고른 칸들)만의 여백 - 비우면 표의 칸 여백을 따른다">
         <label>테두리</label>${seg("pt-bd", [["clear", "기본"], ["box", "바깥 굵게"], ["bottom", "아래 굵게"], ["none", "없음"]], c.border ? "" : "clear")}
         <label>선 모양</label><div style="display:flex;gap:4px;align-items:center"><select data-ptb="w" title="선 굵기(pt)">${[0.5, 1, 1.5, 2.25, 3].map((v) => `<option value="${v}"${v === 1.5 ? " selected" : ""}>${v}pt</option>`).join("")}</select><input type="color" data-ptb="c" value="#333333" title="선 색" style="width:34px;padding:0"><select data-ptb="dash" title="선 종류"><option value="solid">실선</option><option value="dash">긴 점선</option><option value="dot">점선</option><option value="double">두 줄</option></select></div>
-        <label>선 적용</label>${seg("pt-bdx", [["box", "바깥"], ["inner", "안쪽"], ["all", "모두"], ["top", "위"], ["bottom", "아래"], ["left", "왼쪽"], ["right", "오른쪽"]], "")}
+        <label>선 적용</label>${seg("pt-bdx", [["box", "바깥"], ["inner", "안쪽"], ["all", "모두"], ["top", "위"], ["bottom", "아래"], ["left", "왼쪽"], ["right", "오른쪽"]], "").replace(/<\/div>$/, (window.NexaColor && NexaColor.borderButton ? NexaColor.borderButton({ cls: "", title: "마지막 테두리", moreTitle: "적용할 변 고르기", mainAttr: "data-bdlast", attr: "data-bdmenu" }) : "") + "</div>")}
         <label>고르기</label><div class="pseg"><button data-pt-sel="row" title="이 행의 칸을 모두 고른다">행</button><button data-pt-sel="col" title="이 열의 칸을 모두 고른다">열</button><button data-pt-sel="table" title="표의 칸을 모두 고른다">표 전체</button></div>
         <div class="full">${nsel > 1 ? btn("merge-sel", "고른 칸 합치기") : btn("merge-right", "오른쪽 칸과 합치기", m.right < 0) + " " + btn("merge-below", "아래 칸과 합치기", m.below < 0)} ${btn("split", "칸 나누기…", nsel > 1, "이 칸을 열 수 × 행 수로 나눈다(합치지 않은 칸도)")}</div>
         <div class="full hint">여러 칸 고르기: 칸에서 다른 칸으로 끌거나, 다른 칸을 Shift+누르기 · 열 너비: 칸 사이 세로 선을 끌기</div></div></div>`;
@@ -706,6 +717,7 @@
       const box = $("#sp-props"), val = (k) => (box.querySelector(`[data-ptb=${k}]`) || {}).value, st = {};
       if (+val("w") > 0) st.w = +val("w"); if (/^#[0-9a-f]{6}$/i.test(val("c") || "")) st.c = val("c"); if (val("dash") && val("dash") !== "solid") st.dash = val("dash");
       const ids = pickedCells(tid, keep); ch((x) => setCellBordersX(x, ids, d.ptBdx, st));
+      if (window.NexaColor) NexaColor.setBorder({ where: d.ptBdx, w: st.w || 1, c: st.c || "", dash: st.dash || "solid" });  // 마지막 테두리(세 화면 같은 기억 - 분리형 단추 왼쪽으로 다시)
     }
     else if (d.ptLinec !== undefined) ch((x) => { const l = { ...(x.line || {}) }; if (d.ptLinec) l.c = d.ptLinec; else delete l.c; if (Object.keys(l).length) x.line = l; else delete x.line; return x; });
     else if (d.ptHeadfill !== undefined) ch((x) => { if (d.ptHeadfill) x.headFill = d.ptHeadfill; else delete x.headFill; return x; });

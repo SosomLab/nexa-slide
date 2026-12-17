@@ -236,6 +236,12 @@
     ? root.NexaColor.button({ key: KIND_OF[key], cls: "nx-ns-cb", title: key === "fill" ? "채움 색" : key === "bc" ? "테두리 색" : "선 색", moreTitle: "다른 색 고르기(테마 색 · 표준 색 · 직접 고르기 · 투명도)",
       attr: `data-ns-more="${key}" data-now="${esc(now || "")}"`, mainAttr: `data-ns-last="${key}"` })
     : `<button type="button" data-ns-more="${key}" data-now="${esc(now || "")}" title="다른 색 고르기(표준 색 · 직접 고르기)">색…</button>`) + "</div>");
+  /** 선 굵기 묶음 끝의 분리형 단추(공용 '마지막 선 모양' lstyle = {w(pt), dash} - 세 화면 같은 기억): 왼쪽 [data-ns-lstyle] = 마지막 굵기 · 모양 바로 · 오른쪽 [data-ns-lsmenu] = 굵기 · 모양 목록
+   *  단위가 px 인 화면(슬라이드)은 data-lwu="px" - 적을 때 px = pt ÷ 0.75 */
+  const lineMore = (html, unit, w, dash) => (root.NexaColor && root.NexaColor.splitButton
+    ? html.replace(/^<div class="pseg"/, `<div class="pseg" data-lwu="${esc(unit)}"`).replace(/<\/div>$/, root.NexaColor.splitButton({ kind: "lstyle", def: { w: 1, dash: "solid" }, cls: "nx-ns-cb", title: "마지막 선 모양(굵기 · 모양)", swatch: root.NexaColor.lineSwatch, label: root.NexaColor.lineLabel,
+      mainAttr: `data-ns-lstyle="1" data-lwu="${esc(unit)}"`, attr: `data-ns-lsmenu="1" data-lwu="${esc(unit)}" data-now="${esc(JSON.stringify({ w: unit === "px" ? +(+w * 0.75).toFixed(2) : +w, dash: dash || "solid" }))}"`, moreTitle: "선 굵기 · 모양 고르기" }) + "</div>")
+    : html);
   const num = (key, v, step, min, max) => `<input type="number" data-ns="${key}" step="${step || 1}"${min !== undefined ? ` min="${min}"` : ""}${max !== undefined ? ` max="${max}"` : ""} value="${esc(v)}">`;
 
   /** 속성 칸(순서 = 채움 → (그라데이션 색 → 방향) → 채움 투명도 → 선 → 선 색 → 선 굵기 → 굵기(pt) → 선 투명도 → (머리 - 화살표만) → 회전 → 모서리 → 그림자)
@@ -281,8 +287,8 @@
     if (show("line")) h += `<label>선${mt("dash")}</label>${seg("dash", [...(lined ? [] : [["none", "없음"]]), ["solid", "실선"], ["dash", "긴 점선"], ["dot", "점선"]], mx("dash") ? NONE : ln === null ? "none" : ln.dash || "solid")}`;
     if (ln !== null && show("line")) {
       h += `<label>선 색${mt("lc")}</label>${more(seg("lc", withNow(lcs, mx("lc") ? "" : lcNow), mx("lc") ? NONE : lcNow), "lc", mx("lc") ? "" : ln.c)}`;
-      h += `<label>선 굵기${mt("lw")}</label>${seg("lw", [["0.5", "가늘게"], ["1", "보통"], ["2", "굵게"]], mx("lw") ? NONE : String(ln.w === undefined ? lw0 : ln.w))}`;
-      h += `<label>굵기(${lwUnit})</label>${mx("lw") ? num("lw", "", 0.25, 0, 20).replace("<input ", '<input placeholder="섞임" data-mixed="lw" ') : num("lw", ln.w === undefined ? lw0 : ln.w, 0.25, 0, 20)}`;
+      h += `<label>선 굵기${mt("lw")}</label>${lineMore(seg("lw", [["0.5", "가늘게"], ["1", "보통"], ["2", "굵게"]], mx("lw") ? NONE : String(ln.w === undefined ? lw0 : ln.w)), lwUnit, ln.w === undefined ? lw0 : ln.w, ln.dash)}`;
+      h += `<label>굵기(${lwUnit})</label>${(mx("lw") ? num("lw", "", 0.25, 0, 20).replace("<input ", '<input placeholder="섞임" data-mixed="lw" ') : num("lw", ln.w === undefined ? lw0 : ln.w, 0.25, 0, 20)).replace(/>$/, ` data-lwu="${esc(lwUnit)}">`)}`;
       if (show("lalpha") && (!ln.c || HEX.test(ln.c))) h += `<label>선 투명도(%)</label>${num("lalpha", alphaPct(ln.c), 5, 0, 100)}`;
     }
     if (o.shape === "arrow" && show("head")) h += `<label>머리</label>${seg("head", [["none", "없음"], ["end", "끝"], ["start", "시작"], ["both", "양쪽"]], HEADS.includes(o.head) ? o.head : "end")}`;  // 화살 머리 - 슬라이드 머리 칸과 같은 라벨 · 문구 · 순서(슬라이드는 자체 칸이라 no 로 뺀다)
@@ -380,11 +386,27 @@
       const id = a.target(el); if (id == null) return;
       a.set(id, (o) => apply(apply(o, key, base6(v)), ak, HEX.test(v) ? alphaPct(v) : 0));
     };
+    /** 선 모양({w(pt), dash})을 한 번에(실행 취소 한 단계) - 굵기는 화면 단위로(px 화면은 pt ÷ 0.75) */
+    const runLine = (el, v, unit) => {
+      const id = a.target(el); if (id == null || !v) return;
+      const w = unit === "px" ? Math.round((+v.w / 0.75) * 100) / 100 : +v.w;
+      a.set(id, (o) => { let y = o; if (v.dash) y = apply(y, "dash", v.dash); if (+v.w > 0) y = apply(y, "lw", w); return y; });
+    };
+    const toPt = (el, n) => ((el.dataset && el.dataset.lwu) === "px" || (el.closest && el.closest("[data-lwu=px]")) ? +(+n * 0.75).toFixed(2) : +n);
     host.addEventListener("click", (e) => {
       const lb = e.target.closest && e.target.closest("[data-ns-last]");
       if (lb && host.contains(lb) && root.NexaColor) {  // 분리형 단추의 왼쪽 - 마지막 색 바로
         const key = lb.dataset.nsLast; e.stopPropagation();
         runColor(lb, key, root.NexaColor.last(KIND_OF[key]));
+        return;
+      }
+      const ls = e.target.closest && e.target.closest("[data-ns-lstyle],[data-ns-lsmenu]");
+      if (ls && host.contains(ls) && root.NexaColor) {  // 선 모양 분리형 - 왼쪽 = 마지막 굵기 · 모양 · 오른쪽 = 목록(고른 것이 마지막 설정에 합쳐진다)
+        e.stopPropagation();
+        const unit = ls.dataset.lwu;
+        if (ls.dataset.nsLstyle) return runLine(ls, root.NexaColor.lastPick("lstyle", { w: 1, dash: "solid" }), unit);
+        let now = {}; try { now = JSON.parse(ls.dataset.now || "{}"); } catch (er) { /* 지금 값 없음 */ }
+        root.NexaColor.openLine(ls, now, (part) => { root.NexaColor.lineMerge(part); runLine(ls, { ...part, w: part.w }, unit); });
         return;
       }
       const m = e.target.closest && e.target.closest("[data-ns-more]");
@@ -397,6 +419,10 @@
       }
       const b = e.target.closest && e.target.closest("button[data-ns]"); if (!b || !host.contains(b) || b.disabled) return;
       e.stopPropagation(); run(b, b.dataset.ns, b.dataset.v);
+      if (root.NexaColor && root.NexaColor.lineMerge) {  // 선 모양 · 굵기를 고르면 '마지막 선 모양'(lstyle)에 합친다 - 다른 도형 · 화면에서 분리형 단추 왼쪽 한 번으로
+        if (b.dataset.ns === "dash" && b.dataset.v !== "none") root.NexaColor.lineMerge({ dash: b.dataset.v });
+        if (b.dataset.ns === "lw" && +b.dataset.v > 0) root.NexaColor.lineMerge({ w: toPt(b, b.dataset.v) });
+      }
     }, true);  // 먼저 받는다 - 화면의 옆 패널 처리기가 패널을 다시 그리기 전에
     host.addEventListener("change", (e) => {
       const i = e.target; if (!i || !i.dataset || !i.dataset.ns || (i.tagName !== "INPUT" && i.tagName !== "SELECT") || !host.contains(i)) return;
@@ -405,6 +431,7 @@
       if (i.type === "text") return run(i, i.dataset.ns, i.value);  // 글 칸(대체 텍스트) - 비운 것도 넘긴다(키 삭제)
       if (i.value === "" || !isFinite(+i.value)) return;
       run(i, i.dataset.ns, i.value);
+      if (i.dataset.ns === "lw" && +i.value > 0 && root.NexaColor && root.NexaColor.lineMerge) root.NexaColor.lineMerge({ w: toPt(i, i.value) });
     }, true);
   }
 

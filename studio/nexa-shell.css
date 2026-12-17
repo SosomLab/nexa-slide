@@ -83,7 +83,9 @@ header .sp { flex: 1; }
 /* 분리형 색 단추(NexaColor.button - 세 화면 같은 모양): 왼쪽 = 마지막 색 바로 적용(아래 막대 = 그 색) · 오른쪽 ▾ = 색 창 */
 .nx-cb-main { flex-direction: column; gap: 1px; border-top-right-radius: 0 !important; border-bottom-right-radius: 0 !important; padding-right: 3px !important; margin-right: 0 !important; }
 .nx-cb-more { min-width: 14px !important; padding: 0 2px !important; border-top-left-radius: 0 !important; border-bottom-left-radius: 0 !important; margin-left: 0 !important; font-size: 9px; }
-.nx-cb-sw { display: block; line-height: 0; }  /* 색이 아닌 마지막 설정의 견본(NexaColor.splitButton) */
+.nx-cb-sw { display: block; line-height: 0; }  /* 색이 아닌 마지막 설정(선 모양 · 표 테두리)의 견본 */
+.menu.nx-list { width: auto; min-width: 150px; }
+.menu.nx-list button.on { font-weight: 700; }
 .nx-cb-bar { display: block; width: 16px; height: 4px; border-radius: 2px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.18); }
 /* 글자 크기(NexaFormat.sizeHtml - 세 화면 같은 모양): 숫자 칸(pt) + ▲▼ + 목록(좁은 ▾) */
 .nx-size { display: inline-flex; align-items: center; gap: 0; flex: none; }

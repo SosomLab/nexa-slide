@@ -18,7 +18,7 @@
 //     o: key(= kind - 색 종류 text · hl · fill · line · cell · border) · def(기억이 없을 때의 색) · color(값 → CSS) · icon(왼쪽 단추 안 HTML) · title ·
 //        cls(두 단추 공통 class) · attr(오른쪽 단추에 더할 속성 - 화면이 쓰던 data-f 등) · mainAttr(왼쪽 단추에 더할 속성) · bar(false = 막대를 그리지 않음 - icon 이 막대를 가질 때) · more(오른쪽 단추 글 - 기본 ▾)
 //   NexaColor.last(kind, def) → 기억한 마지막 색(없으면 def → LAST_DEF) · NexaColor.setLast(kind, v, css) 색 값으로 풀어 기억하고 그 종류의 단추 막대를 칠한다
-//   NexaColor.lastPick(kind, def) · setPick(kind, v, {swatch, label}) · splitButton(o) → 색이 아닌 '마지막 설정'도 같은 저장 · 같은 분리형 단추
+//   NexaColor.lastPick(kind, def) · setPick(kind, v, {swatch, label}) · splitButton(o) → 색이 아닌 '마지막 설정'(선 굵기 · 선 모양 · 표 테두리 묶음)도 같은 저장 · 같은 분리형 단추
 //   최근 쓴 색 = 직접 고르기(색 입력 · #hex)로 고른 값만(투명도가 있으면 "#rrggbbaa" 그대로) · 10개 · 견본(테마 · 표준)을 누른 것은 넣지 않는다
 //   NexaColor.isMain(el) → el 이 분리형 단추의 왼쪽(바로 적용)인가 - 화면의 처리기가 열기 대신 last 를 적용할 때
 //   NexaColor.alphaPct(v) · withAlpha(v, pct, css) · base6(v) - "#RRGGBBAA" 투명도 도우미(NexaShape 와 같은 계산 - 0 = 불투명)
@@ -50,7 +50,7 @@
   // ---- 분리형 단추의 '마지막으로 고른 것'(종류별 · 워드/PPT 방식) - localStorage "nexa-last-colors" = {종류: 값} · 세 화면 · 새로고침 · 다른 문서에서도 같은 값
   //   색 종류(KINDS) = text 글자색 · hl 형광펜(글자 배경) · fill 도형 채움 · line 도형 선 · cell 표 칸 채움(음영 · 시트 칸 배경) · border 표 테두리 색 - 값 = "#rrggbb" 또는 "#rrggbbaa"
   //     (토큰 이름은 화면마다 달라 고른 순간 색 값으로 풀어 적는다 - setLast 의 css). 처음 값(LAST_DEF) = PPT 기본(글자 빨강 · 형광 노랑 · 채움/음영 = Office 강조 1 · 선/테두리 검정)
-  //   색이 아닌 값도 같은 키 아래 JSON 값으로 둘 수 있다 - lastPick · setPick · splitButton
+  //   색이 아닌 종류(선 굵기 lw · 선 모양 dash · 표 테두리 묶음 tborder 등 - NexaShape · 화면이 정한다)도 같은 키 아래 JSON 값으로 - lastPick · setPick · splitButton
   const LAST_DEF = { text: "#ff0000", hl: "#ffff00", fill: "#4472c4", line: "#000000", cell: "#4472c4", border: "#000000" };
   /** 막대에 칠할 CSS 색 - #hex(투명도 포함)는 그대로(CSS 가 #RRGGBBAA 를 받는다), 토큰은 css 로 */
   const barCss = (v, css) => (/^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(v || "") ? v : (css ? css(v) : v) || v);
@@ -96,6 +96,64 @@
     const bar = o.bar === false ? "" : `<span class="nx-cb-bar" style="background:${esc(v ? barCss(v, css) : "transparent")}"></span>`;
     return splitButton({ ...o, kind, def: v, bar, label: (x) => (typeof x === "string" ? x : "") });
   }
+
+  // ---- 선 모양 고르기(분리형 단추의 ▾ - 색이 아닌 것) - 공용 목록 창 · 선 굵기(pt) · 선 모양의 '마지막 설정'(종류 lstyle = {w(pt), dash})
+  const LINE_W = [0.25, 0.5, 0.75, 1, 1.5, 2.25, 3, 4.5, 6], LINE_DASH = [["solid", "실선"], ["dash", "긴 점선"], ["dot", "점선"]];
+  /** 선 모양 견본 HTML(굵기 · 모양을 그린 짧은 선) */
+  function lineSwatch(v) {
+    const o = v && typeof v === "object" ? v : {}, w = Math.max(0.5, Math.min(4, (+o.w || 1) * 0.9)), da = o.dash === "dash" ? ' stroke-dasharray="5 3"' : o.dash === "dot" ? ' stroke-dasharray="1.5 2.5"' : "";
+    return `<svg viewBox="0 0 22 8" width="22" height="8" aria-hidden="true" style="display:block;pointer-events:none"><path d="M1 4h20" stroke="currentColor" stroke-width="${w}"${da} fill="none"/></svg>`;
+  }
+  const lineLabel = (v) => (v && typeof v === "object" ? `${+v.w || 1}pt · ${(LINE_DASH.find(([k]) => k === (v.dash || "solid")) || LINE_DASH[0])[1]}` : "");
+  /** 목록 창 - items [{h} | {label, value, on, html}] · onPick(value) · 밖을 누르거나 Esc 면 닫힌다(누름이 끝난 뒤 뜬다 - 색 창과 같은 규칙) */
+  function openList(anchor, items, onPick, opts = {}) {
+    close(false);
+    const tok = {}; pending = tok;
+    setTimeout(() => {
+      if (pending !== tok) return; pending = null;
+      const d = document, m = d.createElement("div"); m.className = "menu nx-color nx-list"; m.setAttribute("role", "menu");
+      m.innerHTML = items.map((it, i) => (it.h ? `<div class="h">${esc(it.h)}</div>` : `<button type="button" role="menuitem" data-nl="${i}" class="${it.on ? "on" : ""}" style="display:flex;align-items:center;gap:8px">${it.html || ""}<span>${it.on ? "✓ " : ""}${esc(it.label)}</span></button>`)).join("");
+      if (opts.z) m.style.zIndex = String(opts.z);
+      d.body.appendChild(m);
+      const r = anchor && anchor.getBoundingClientRect ? anchor.getBoundingClientRect() : { left: 0, bottom: 0, top: 0 };
+      m.style.left = Math.max(6, Math.min(r.left, root.innerWidth - m.offsetWidth - 6)) + "px";
+      m.style.top = (r.bottom + 4 + m.offsetHeight > root.innerHeight - 6 ? Math.max(6, r.top - 4 - m.offsetHeight) : r.bottom + 4) + "px";
+      m.addEventListener("mousedown", (e) => e.preventDefault());
+      m.addEventListener("click", (e) => { const b = e.target.closest("[data-nl]"); if (!b) return; const it = items[+b.dataset.nl]; close(true); if (onPick) onPick(it.value); });
+      const out = (e) => { if (cur && !cur.el.contains(e.target) && !(anchor && anchor.contains && anchor.contains(e.target))) close(false); };
+      const key = (e) => { if (e.key === "Escape" && cur) { e.preventDefault(); e.stopPropagation(); close(false); } };
+      d.addEventListener("mousedown", out, true); d.addEventListener("keydown", key, true);
+      cur = { el: m, opts: {}, off: () => { d.removeEventListener("mousedown", out, true); d.removeEventListener("keydown", key, true); } };
+    }, 0);
+  }
+  /** 선 모양 목록 창(굵기 pt · 모양) - now = {w, dash} 지금 값 · onPick({w} | {dash}) 고른 한 가지 - 부르는 쪽이 마지막 설정에 합쳐 적는다(lineMerge) */
+  function openLine(anchor, now, onPick, opts = {}) {
+    const n = now && typeof now === "object" ? now : {};
+    openList(anchor, [{ h: "선 굵기" }, ...LINE_W.map((w) => ({ label: w + "pt", value: { w }, on: +n.w === w, html: lineSwatch({ w, dash: n.dash }) })),
+      { h: "선 모양" }, ...LINE_DASH.map(([k, l]) => ({ label: l, value: { dash: k }, on: (n.dash || "solid") === k, html: lineSwatch({ w: n.w, dash: k }) }))], onPick, opts);
+  }
+  // ---- 표 테두리의 '마지막 설정'(종류 tborder = {where, w(pt), c("#rrggbb" | "" 기본), dash}) - PPT 의 '테두리' 단추처럼 변 고르기까지 다시 적용
+  //   where = 공용 이름: all 모두 · box 바깥 · inner 안쪽 · top · bottom · left · right · clear 지우기(세 화면이 자기 표 모형으로 옮긴다 - 못 하는 변은 가장 가까운 것으로)
+  const TB_DEF = { where: "all", w: 1, c: "", dash: "solid" };
+  const TB_WHERE = { all: "모두", box: "바깥", inner: "안쪽", top: "위", bottom: "아래", left: "왼쪽", right: "오른쪽", clear: "지우기" };
+  /** 슬라이드 셀 메뉴의 "each:<변>" 같은 화면 이름 → 공용 where */
+  function tbWhere(w) { const m = /^each:([TBLR]+)$/.exec(w || ""); if (!m) return TB_WHERE[w] ? w : "all"; return { T: "top", B: "bottom", L: "left", R: "right" }[m[1]] || "all"; }
+  /** 표 테두리 견본 HTML(네모 칸 넷 - 고른 변만 진하게) */
+  function borderSwatch(v) {
+    const o = v && typeof v === "object" ? v : TB_DEF, w = tbWhere(o.where), c = /^#[0-9a-f]{6}/i.test(o.c || "") ? String(o.c).slice(0, 7) : "currentColor";
+    const on = { top: "M1 1h12", bottom: "M1 13h12", left: "M1 1v12", right: "M13 1v12", inner: "M7 1v12M1 7h12" };
+    const want = w === "all" ? ["top", "bottom", "left", "right", "inner"] : w === "box" ? ["top", "bottom", "left", "right"] : w === "clear" ? [] : [w];
+    const da = o.dash === "dash" ? ' stroke-dasharray="3 2"' : o.dash === "dot" ? ' stroke-dasharray="1 1.5"' : "";
+    return `<svg viewBox="0 0 14 14" width="14" height="14" aria-hidden="true" style="display:block;pointer-events:none"><path d="M1 1h12v12H1zM7 1v12M1 7h12" stroke="#bbb" stroke-width="0.6" fill="none" stroke-dasharray="1 1"/>`
+      + (want.length ? `<path d="${want.map((k) => on[k]).join("")}" stroke="${esc(c)}" stroke-width="${Math.max(1, Math.min(2.5, +o.w || 1))}"${da} fill="none"/>` : `<path d="M3 3l8 8M11 3l-8 8" stroke="currentColor" stroke-width="1"/>`) + `</svg>`;
+  }
+  const borderLabel = (v) => { const o = v && typeof v === "object" ? v : TB_DEF; return `${TB_WHERE[tbWhere(o.where)]} · ${+o.w || 1}pt · ${(LINE_DASH.find(([k]) => k === (o.dash || "solid")) || LINE_DASH[0])[1]}${o.c ? " · " + o.c : ""}`; };
+  /** 표 테두리를 기억한다(공용 where 로 바꿔 · 색은 색 값으로) */
+  function setBorder(v, css) { const o = { ...TB_DEF, ...(v || {}) }; o.where = tbWhere(o.where); o.c = toHex(o.c, css).slice(0, 7); o.w = +o.w || 1; o.dash = o.dash || "solid"; setPick("tborder", o, { swatch: borderSwatch, label: borderLabel }); return o; }
+  /** 표 테두리 분리형 단추 HTML(왼쪽 = 마지막 테두리 · 오른쪽 ▾ = 화면의 테두리 메뉴) */
+  const borderButton = (o = {}) => splitButton({ kind: "tborder", def: TB_DEF, swatch: borderSwatch, label: borderLabel, title: "테두리", ...o });
+  /** 선 모양 마지막 설정에 고른 것을 합친 값({w, dash}) - 기억까지 한다 */
+  function lineMerge(part) { const l = lastPick("lstyle", { w: 1, dash: "solid" }), v = { w: +l.w || 1, dash: l.dash || "solid", ...(part || {}) }; setPick("lstyle", v, { swatch: lineSwatch, label: lineLabel }); return v; }
 
   let cur = null, pending = null;  // cur = {el, off(), opts} 떠 있는 창 · pending = 띄우려고 기다리는 중(누름이 끝난 뒤 띄운다)
 
@@ -177,5 +235,5 @@
   }
   // dismiss = 떠 있는 창만 닫는다(띄우려고 기다리는 것은 그대로) - 화면의 "메뉴 닫기"(공용 closeMenu)가 부른다: 창을 연 바로 그 누름에서 불려도 예약한 열기를 지우지 않게
   root.NexaColor = { open, close: () => close(false), dismiss: () => close(false, true), busy: () => { sweep(); return !!cur || !!pending; }, STD,
-    LAST_DEF, button, splitButton, last, setLast, lastPick, setPick, toHex, isMain, base6, alphaPct, withAlpha, parseHex, recent, remember };
+    LAST_DEF, button, splitButton, TB_DEF, TB_WHERE, tbWhere, borderSwatch, borderLabel, setBorder, borderButton, openList, openLine, lineSwatch, lineLabel, lineMerge, LINE_W, LINE_DASH, last, setLast, lastPick, setPick, toHex, isMain, base6, alphaPct, withAlpha, parseHex, recent, remember };
 })(typeof window !== "undefined" ? window : globalThis);
