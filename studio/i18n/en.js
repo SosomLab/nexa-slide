@@ -767,7 +767,7 @@
   );
   // 0.25.245 색 · 글꼴 · 크기 공용화(PG-194) - 분리형 단추 · 색 창(최근 쓴 색 · 직접 고르기 · #hex · 투명도) · 크기 칸(pt) · 선 모양 · 표 테두리 마지막 설정
   Object.assign(en.dict, {
-    "마지막 설정": "last setting", "색 고르기": "Pick a color", "최근 쓴 색": "Recent colors", "직접 고르기": "Custom", "색 직접 고르기": "Pick a custom color",
+    "마지막 설정": "last setting", "색 고르기": "Pick a color", "최근 쓴 색": "Recent colors", "표준 색": "Standard colors", "테두리 - 모든·바깥·아래·없음": "Border - all · outside · bottom · none", "직접 고르기": "Custom", "색 직접 고르기": "Pick a custom color",
     "색 값(#RRGGBB)": "Color value (#RRGGBB)", "색 값 #RRGGBB - Enter 로 적용": "Color value #RRGGBB - Enter to apply", "이 색 쓰기": "Use this color",
     "투명도": "Transparency", "투명도(%) - 0 = 불투명": "Transparency (%) - 0 = opaque", "지금 색에 이 투명도만 적용": "Apply only this transparency to the current color",
     "글자 크기(pt)": "Font size (pt)", "크게(목록의 다음 크기)": "Larger (next size in the list)", "크게": "Larger", "작게(목록의 앞 크기)": "Smaller (previous size in the list)", "작게": "Smaller",
