@@ -98,10 +98,19 @@ header .sp { flex: 1; }
 .hint { color: var(--ink2); font-size: 12px; }
 #sessDlg .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 /* 패널 크기 조절 띠(NexaSide.resizer - 세 편집기의 왼쪽 미리보기 · 오른쪽 패널 · 슬라이드 아래 패널이 같이 쓰는 한 컴포넌트가 class 를 붙인다).
-   자리 · 크기(position · 폭 · z-index)만 화면마다(#railSplit · #rightSplit · #sideSplit · #bottomSplit) - 표시 · 커서 · 끄는 동안 선택 막기는 여기 한 곳 */
+   표시 · 커서 · 끄는 동안 선택 막기 · 세로 띠의 자리와 폭(아래 .nx-pane)은 여기 한 곳. 화면마다 따로 두는 것은 슬라이드 아래 패널의 가로 띠(#bottomSplit) 자리뿐 */
 .nx-split { touch-action: none; outline: none; }
 .nx-split-x { cursor: col-resize; } .nx-split-y { cursor: row-resize; }
 .nx-split:hover, .splitting .nx-split { background: rgba(169, 31, 36, .18); }
 .nx-split:focus-visible { background: rgba(169, 31, 36, .32); }  /* 키보드 초점(← → · ↑ ↓ 로 조절) - 누름 표시보다 짙게 */
 .nx-split-off { display: none !important; }  /* 좁은 창에서 끈 띠(narrow) */
+/* 손잡이 자리 - 워드의 탐색 창 기준 [목록 | 목록의 스크롤바][손잡이][편집 영역] / 오른쪽은 거울상 [편집 영역][손잡이][패널 내용 | 스크롤바].
+   패널(.nx-pane) = 스크롤하지 않는 바깥 상자 - 스크롤은 안쪽 목록이 가진다(슬라이드 #railScroll · 페이지 #railScroll · 오른쪽 패널의 탭 내용).
+   손잡이는 패널의 직접 자식으로 편집 영역 쪽 경계에 붙고(.nx-pane-r = 손잡이가 오른쪽 경계 - 왼쪽 미리보기 · .nx-pane-l = 왼쪽 경계 - 오른쪽 패널),
+   패널은 그 경계에 손잡이 폭만큼 자리를 비워 안쪽 스크롤바 · 내용이 손잡이 밑에 깔리지 않는다. NexaSide.resizer 가 class 를 붙이고 손잡이를 옮긴다(화면 마크업에도 같은 class) */
+:root { --nx-split-w: 6px; }
+.nx-pane { position: relative; }
+.nx-pane > .nx-split-x { position: absolute; top: 0; bottom: 0; width: var(--nx-split-w); z-index: 5; }
+.nx-pane-r { padding-right: var(--nx-split-w); } .nx-pane-r > .nx-split-x { right: 0; }
+.nx-pane-l { padding-left: var(--nx-split-w); } .nx-pane-l > .nx-split-x { left: 0; }
 body.splitting { user-select: none; }

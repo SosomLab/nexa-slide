@@ -55,8 +55,7 @@
   #railFrames .thumb .bd { border-radius: 999px; font-size: 11px; line-height: 18px; padding: 0 8px; font-weight: 700; display: inline-flex; align-items: center; height: 18px; box-sizing: border-box; box-shadow: 0 1px 2px rgba(0,0,0,.2); white-space: nowrap; }
   #railFrames .bd.req { background: var(--warnc); color: var(--warn); } #railFrames .bd.work { background: var(--infoc); color: var(--info); } #railFrames .bd.chg { background: var(--pc); color: #410004; }
   #railFrames .thumb .num { position: absolute; left: -22px; top: 2px; width: 18px; text-align: right; color: var(--ink2); font-size: 11px; }
-  #railSplit { position: absolute; top: 0; right: -3px; width: 6px; height: 100%; cursor: col-resize; z-index: 3; }
-  /* #railSplit 의 누름 · 초점 · 끄는 중 표시는 공용 .nx-split(nexa-shell.css) */
+  /* #railSplit 의 자리(#rail 의 오른쪽 경계 - 스크롤바는 안쪽 #railScroll 의 것) · 폭 · 누름 · 초점 · 끄는 중 표시는 공용 .nx-split · .nx-pane-r(nexa-shell.css) */
   #ed .pg-table td.pg-csel, #ed .pg-table th.pg-csel { box-shadow: inset 0 0 0 999px rgba(26, 115, 232, .24), inset 0 0 0 1px rgba(26, 115, 232, .55); }  /* 고른 칸(여러 칸 범위 · 행·열·표 통째) - 글 초점 테두리(붉은 선)와 구별되게 파란 채움 */
   body.pg-range #ed .pg-cell { caret-color: transparent; }  /* 범위를 고른 동안에는 글 커서를 숨긴다(치면 범위가 풀리고 그 칸에 들어간다) */
   /* 표 가장자리 - 왼쪽 바깥 = 행 고르기 · 위쪽 바깥 = 열 고르기 · 왼쪽 위 모서리 = 표 전체(워드와 같은 자리) */
@@ -194,7 +193,7 @@
 </header>
 <div id="engNotice" role="status"></div><!-- 엔진·설정 변경 안내 - 안은 공용 NexaShell.engineNotice 가 채운다 -->
 <div id="banner"><span id="bannerMsg"></span><button class="btn" id="bnMine">내 것으로 덮어쓰기</button><button class="btn" id="bnTheirs">밖의 것 다시 읽기</button></div>
-<div id="main"><nav id="rail" aria-label="쪽 미리보기"><div id="railScroll"><div id="railList"><div id="railMini"></div><div id="railFrames"></div></div></div><div id="railSplit" title="끌어서 폭 조절 · 두 번 눌러 처음 폭 · ← → 키로도(Shift 크게)"></div></nav><div id="center"><!-- 가운데 칸 - 위에 도구줄, 아래에 종이(슬라이드의 가운데 칸과 같은 구조) -->
+<div id="main"><nav id="rail" class="nx-pane nx-pane-r" aria-label="쪽 미리보기"><div id="railScroll"><div id="railList"><div id="railMini"></div><div id="railFrames"></div></div></div><div id="railSplit" title="끌어서 폭 조절 · 두 번 눌러 처음 폭 · ← → 키로도(Shift 크게)"></div></nav><div id="center"><!-- 가운데 칸 - 위에 도구줄, 아래에 종이(슬라이드의 가운데 칸과 같은 구조) -->
 <div id="tools">
   <button class="btn" data-act="undo" title="실행 취소 (Ctrl+Z)">↶</button>
   <button class="btn" data-act="redo" title="다시 실행 (Ctrl+Y)">↷</button>
@@ -231,7 +230,7 @@
   <button class="btn" data-act="find" title="찾기 · 바꾸기 (Ctrl+F)">찾기</button>
 </div>
 <div id="scroll"><div id="paper"><div id="sheets"></div><div id="objsBack"></div><div id="ed"></div><div id="covers"></div><div id="fnotes"></div><div id="objs"></div><div id="fnMeasure"></div></div></div></div><!-- /center -->
-<aside id="side"><div id="sideSplit" title="끌어서 폭 조절 · 두 번 눌러 처음 폭 · ← → 키로도(Shift 크게)"></div>
+<aside id="side" class="nx-pane nx-pane-l"><div id="sideSplit" title="끌어서 폭 조절 · 두 번 눌러 처음 폭 · ← → 키로도(Shift 크게)"></div>
   <div id="sideTabs"><button data-stab="props" title="고른 문단·그림·도형의 속성">속성</button><button data-stab="reqs" class="on" title="AI 요청">요청</button><button data-stab="hist" title="자동 백업 - 그 시점으로 되돌리기">기록</button><button data-stab="chg" title="무엇이 바뀌었는지(서버 원장)">변경 <span class="cnt" id="chgCnt" hidden style="display:none"></span></button></div>
   <div class="spanel scroll" id="sp-props"></div>
   <div class="spanel on" id="sp-reqs">
