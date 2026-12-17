@@ -700,7 +700,9 @@
   const SIZED = new Set(["text", "pill", "rect", "ellipse", "shape", "bullets", "table", "plan-table", "table-obj", "code", "plan", "chart"]);
   const isTbl = (x) => !!x && (x.type === "table" || x.type === "table-obj");  // 셀 선택·셀 편집을 지원하는 표 두 종류
   const TYPE_KO = { text: "글자", pill: "칩", rect: "상자", ellipse: "원", image: "그림", line: "선", arrow: "화살표", table: "표", "plan-table": "실행계획 표", code: "코드", plan: "실행계획", bullets: "글머리", curve: "곡선", shape: "도형", group: "묶음", chart: "차트", icon: "아이콘", "table-obj": "표 객체" };
-  const SIZE_PRESETS = [10, 11, 12, 13, 14, 15, 16, 17, 18, 20, 22, 24, 28, 32, 36, 40, 48, 60, 72];
+  // 글자 크기 목록(pt - PowerPoint 와 같은 단위로 보인다 · 저장은 px = pt ÷ 0.75 - 저장 형식은 그대로). 공용 크기 칸(NexaFormat.sizeHtml)의 목록
+  const SIZE_PT = [8, 9, 10, 10.5, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 40, 44, 48, 54, 60, 66, 72, 80, 96];
+  const pxPt = (px) => +(+px * 0.75).toFixed(2), ptPx = (pt) => Math.round((+pt / 0.75) * 100) / 100;
   function defSize(el) { return { pill: 14, code: 15, plan: 14, "plan-table": 15, table: 16 }[el.type] || 20; }
   function swatch(v) { return v ? Render.fillCss(v) : "transparent"; }  // 토큰·#hex(투명도)·그라데이션 객체 모두
   const fillLabel = (v) => !v ? "없음" : typeof v === "object" ? "그라데이션·투명도 (요소 JSON 에서 고침)" : v;
@@ -754,8 +756,7 @@
     if (SIZED.has(t)) {
       const sz = el.size || defSize(el);
       if (FONT_PICK_TYPES(el)) h += fontPickHtml(`data-f="font"`, fontPickOf(el), t === "table" || t === "table-obj" ? "글꼴 - 세트의 역할(본문·제목·고정폭) 또는 글꼴 이름 (역할은 표 본문 셀 · 이름은 모든 칸)" : "글꼴 - 세트의 역할(본문·제목·고정폭) 또는 글꼴 이름", mixedBy(fontPickOf));
-      h += `<input class="num" type="number" min="6" max="400" step="1" data-f="size" value="${sz}" title="글자 크기(px) - PPT pt = px × 0.75">
-        <button class="ib" data-f="sizePreset" title="크기 프리셋">▾</button><span class="pt" title="PowerPoint 글자 크기">${+(sz * 0.75).toFixed(2)}pt</span>`;
+      h += NexaFormat.sizeHtml({ attr: `data-f="size"`, list: SIZE_PT, value: pxPt(sz), min: 4.5, max: 300, title: "글자 크기(pt) - PowerPoint 와 같은 단위(저장은 px = pt ÷ 0.75)", unit: "pt" });  // 크기 칸 = 공용(페이지 · 시트와 같은 모양 · pt)
       if (TEXTY.has(t) || t === "bullets") h += sw("color", "<b>A</b>", "글자색", el.color, "on-surface");
       if (TEXTY.has(t)) {
         const alOf = (x) => x.align || (x.type === "pill" || x.type === "ellipse" || x.type === "shape" ? "center" : "left");
@@ -778,7 +779,7 @@
           + [["left", "⇤"], ["center", "↔"], ["right", "⇥"]].map(([v, ic]) => `<button class="ib${cellProp(el, "align") === v ? " on" : ""}" data-f="calign" data-v="${v}" title="가로 ${v === "left" ? "왼쪽" : v === "center" ? "가운데" : "오른쪽"}">${ic}</button>`).join("")
           + `<button class="ib" data-f="cvalign" title="세로 정렬 - 누를 때마다 바뀜(지금 ${{ top: "위", middle: "가운데", bottom: "아래" }[va]})">${{ top: "⤒", middle: "↕", bottom: "⤓" }[va]}</button>`
           + fontPickHtml(`data-f="cfont"`, cellProp(el, "face") || cellProp(el, "font") || "body", "칸 글꼴 - 역할 또는 글꼴 이름(표 객체로 바뀐다)")
-          + `<input class="num" type="number" min="6" max="72" step="1" data-f="csize" value="${cellProp(el, "size") || ""}" placeholder="${(el.type === "table" ? el.size : (el.style || {}).size) || 16}" title="셀 글자 크기(px) - 비우면 표 기본" style="width:52px">`
+          + NexaFormat.sizeHtml({ attr: `data-f="csize"`, list: SIZE_PT.filter((v) => v <= 54), value: cellProp(el, "size") ? pxPt(cellProp(el, "size")) : "", first: String(pxPt((el.type === "table" ? el.size : (el.style || {}).size) || 16)), min: 4.5, max: 54, title: "셀 글자 크기(pt) - 비우면 표 기본" })
           + `<button class="ib" data-f="cbd" title="셀 테두리 ▾">▢ ▾</button><button class="ib" data-f="cmerge" title="병합 / 풀기">⊞</button><button class="ib" data-f="csplit" title="칸 나누기…">⊟</button>`
           + `<button class="ib" data-f="csort" data-v="asc" title="이 열로 정렬 - 오름차순">▲</button><button class="ib" data-f="csort" data-v="desc" title="이 열로 정렬 - 내림차순">▼</button>`
           + `${vsep}` + [["row+", "＋행↓", "고른 셀 아래에 행"], ["row-", "－행", "고른 행 지우기"], ["col+", "＋열→", "고른 셀 오른쪽에 열"], ["col-", "－열", "고른 열 지우기"]].map(([k, l, tt]) => `<button class="ib" data-f="crowcol" data-v="${k}" title="${tt}">${l}</button>`).join("")
@@ -823,15 +824,12 @@
   // 선택한 요소 모두에 같은 변경 - ok(요소)가 거짓인 요소는 건너뛴다(그 속성이 없는 종류). 서식 줄·위치 조정·속성 탭이 쓴다
   // 글꼴 고르기 - 역할 3개(세트의 본문 · 제목 · 고정폭) + 구분 + 글꼴 이름(공용 NexaFormat.fontNames · fontOptions - 시트 · 페이지와 같은 목록).
   // 이름 = face(render.js fontFace 로 정리), 역할 = font. 이름이 있으면 이름이 이긴다(역할은 굵기 · 크기 등 나머지에만)
-  const FONT_ROLES = [["body", "본문 글꼴"], ["heading", "제목 글꼴"], ["mono", "고정폭(코드)"]];
+  const FONT_ROLES = NexaFormat.FONT_ROLES;  // 공용 역할(body · heading · mono - 페이지 · 시트와 같은 키 · 이름)
   const isFontRole = (v) => FONT_ROLES.some(([k]) => k === v);
   /** 글꼴 고르기 <select> - attr = 속성(data-f 등) · cur = 지금 값(이름 또는 역할) · mixed = 여러 요소의 값이 다름 */
   function fontPickHtml(attr, cur, title, mixed) {
-    const names = NexaFormat.fontNames(S.tokens, S.fontCat, cur, FONT_ROLES);
-    let o = NexaFormat.fontOptions({ roles: FONT_ROLES, names, base: "var(--font)" }).replace(/^<option value="">[^<]*<\/option>/, "");
-    if (mixed) o = `<option value="" disabled selected>섞임</option>` + o;
-    else { const k = `<option value="${esc(cur)}"`, i = o.indexOf(k); if (i >= 0) o = o.slice(0, i + k.length) + " selected" + o.slice(i + k.length); }
-    return `<select ${attr} title="${esc(title)}">${o}</select>`;
+    // 공용 글꼴 고르기(NexaFormat.fontHtml - 세 화면 같은 역할 · 순서) · 슬라이드는 빈 값(기본) 줄이 없다 - 역할 '본문'이 기본
+    return NexaFormat.fontHtml({ attr, title, first: false, value: cur, mixed, names: NexaFormat.fontNames(S.tokens, S.fontCat, cur, FONT_ROLES), base: "var(--font)" });
   }
   /** 요소의 글꼴 고르기 값 - 이름(face)이 있으면 이름, 아니면 역할. 표 객체는 style(없으면 요소)의 값 */
   function fontPickOf(x) {
@@ -945,7 +943,8 @@
     const f = t.dataset.f, el = selEl(); if (!el) return;
     const same = (x) => x.type === el.type;
     if (e.type === "change") {
-      if (f === "size") mutate((x) => { x.size = Math.max(6, Math.min(400, +t.value || defSize(x))); }, (x) => SIZED.has(x.type));
+      if (f === "size") mutate((x) => { x.size = +t.value > 0 ? Math.max(6, Math.min(400, ptPx(+t.value))) : defSize(x); }, (x) => SIZED.has(x.type));  // 칸은 pt · 저장은 px(전과 같은 형식)
+      if (f === "csize") { const v = parseFloat(t.value); cellApply("size", v > 0 ? ptPx(v) : null); }  // 셀 크기(pt → px) - 빈 값 = 표 기본
       if (f === "width") mutate((x) => { x.width = +t.value || 2; }, isLine);
       if (f === "font" && t.value) mutate((x) => setFontPick(x, t.value), FONT_PICK_TYPES);
       if (f === "cfont" && t.value) cellFont(t.value);
@@ -967,7 +966,6 @@
     if (f === "citalic") cellApply("italic", !cellProp(el, "italic") || null);
     if (f === "calign") cellApply("align", t.dataset.v);
     if (f === "cvalign") { const o = ["top", "middle", "bottom"], v = o[(o.indexOf(cellProp(el, "valign") || "middle") + 1) % 3]; cellApply("valign", v === "middle" ? null : v); }
-    if (f === "csize" && e.type === "change") { const v = parseFloat(t.value); cellApply("size", v > 0 ? v : null); }
     if (f === "cmerge") cellMerge();
     if (f === "csplit") cellSplitAsk();
     if (f === "csort") cellSort(t.dataset.v === "desc");
@@ -1016,7 +1014,6 @@
       { icon: "⇋", label: "좌우 뒤집기", on: !!el.flipH, act: () => mutate((x) => { if (x.flipH) delete x.flipH; else x.flipH = true; }, ROTATABLE) },
       { icon: "⇅", label: "상하 뒤집기", on: !!el.flipV, act: () => mutate((x) => { if (x.flipV) delete x.flipV; else x.flipV = true; }, ROTATABLE) },
     ]);
-    if (f === "sizePreset") openMenu(t, SIZE_PRESETS.map((v) => ({ label: `${v}px · ${+(v * 0.75).toFixed(2)}pt`, on: (el.size || defSize(el)) === v, act: () => mutate((x) => { x.size = v; }, (x) => SIZED.has(x.type)) })));
     // 투명도 줄 - 채움 · 테두리 · 선 색만(글자색에는 없다 - 고른 요소에 글자 요소가 섞이면 끈다)
     if (f === "color") { const cs = selEls().filter(hasColor), lineOnly = cs.length > 0 && cs.every(isLine); palette(t, el.color, false, (c) => mutate((x) => { x.color = c; }, hasColor), lineOnly); }
     if (f === "fill") palette(t, el.fill, true, (c) => mutate((x) => { if (c) x.fill = c; else delete x.fill; }, hasFill), hasFill(el));
@@ -3997,6 +3994,7 @@
       });
     });
     // 글 편집 중 서식 줄 - 글자색·형광은 공용 색 고르기 창(nexa-color.js)으로: 고른 글자 구간에만 건다(한 글 상자 안에서 글자마다 다른 색). 값 = 테마 색 이름 또는 #rrggbb → 표기 [[색|글]] · [[bg:색|글]]
+    NexaFormat.bindSize(document);  // 공용 크기 칸(숫자 · ▲▼ · 목록 - 고르면 select[data-f=size] 의 change 로 온다)
     NexaFormat.bind($("#ftb"), () => (S.editing && S.editing.rich ? S.editing.rich.ed : null), {
       split: {}, color: (c) => Render.color(c),
       after: () => { if (S.editing && S.editing.rich) NexaFormat.sync($("#ftb"), S.editing.rich.ed.state().marks); },

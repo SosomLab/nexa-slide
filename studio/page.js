@@ -33,11 +33,14 @@
     try { FT.catalog = ((await (await fetch("font_catalog.json", { cache: "no-store" })).json()).fonts || []).map((x) => x.name); } catch (e) { FT.catalog = []; }  // 글꼴 고르기 목록(시트와 같은 파일)
   }
   // 글꼴 고르기 - 역할(문서의 글꼴 세트를 따름)과 글꼴 이름. 목록은 공용(NexaFormat.fontOptions - 시트와 같은 것)
-  const FT = { tokens: null, catalog: [] }, FONT_ROLES = [["body", "본문 글꼴"], ["title", "제목 글꼴"], ["mono", "고정폭 글꼴"]];
+  //   역할 키는 공용(NexaFormat.FONT_ROLES - body · heading · mono)으로 보이고, 문서에는 전처럼 title 로 적는다(fontOut - 저장 형식 그대로) · 읽을 때 title → heading(NexaFormat.roleIn)
+  const FT = { tokens: null, catalog: [] }, FONT_ROLES = NexaFormat.FONT_ROLES;
+  const fontOut = (v) => (v === "heading" ? "title" : v);
   function fillFontSel(cur) {
     const sel = $("#selFont"); if (!sel) return;
-    sel.innerHTML = NexaFormat.fontOptions({ first: "글꼴", roles: FONT_ROLES, names: NexaFormat.fontNames(FT.tokens, FT.catalog, cur, FONT_ROLES), base: FONTS.body });
-    sel.value = cur || "";
+    const v = NexaFormat.roleIn(cur || "");
+    sel.innerHTML = NexaFormat.fontHtml({ inner: true, first: "글꼴", names: NexaFormat.fontNames(FT.tokens, FT.catalog, v, FONT_ROLES), base: FONTS.body });
+    sel.value = v;
   }
   // 글꼴 값 → CSS: 역할(body · title · heading · mono …)은 세트의 스택, 글꼴 이름은 따옴표로 감싸고 뒤에 본문 스택(그 글꼴이 없으면 본문 글꼴로 - 시트와 같은 규칙)
   /** 색 창의 테마 색 묶음(어댑터) - 페이지 별칭(accent · ink · muted) + 템플릿 tokens.json 의 묶음(groups - 슬라이드와 같은 것) 중 색 값으로 풀리는 토큰만. 값은 토큰 이름으로 적힌다(ctx.color · export_docx 가 푼다) */
@@ -3006,8 +3009,8 @@
     for (const el of $$("#tools [data-align]")) el.classList.toggle("on", !!b && el.dataset.align === align);
     for (const el of $$("#tools [data-list]")) el.classList.toggle("on", !!(b && b.list && b.list.kind === el.dataset.list));
     $("#selStyle").value = (b && T.isText(b) && (b.style || "body")) || "body";
-    $("#selSize").value = st.marks.size ? String(st.marks.size) : "";
-    { const fv = st.marks.font || "", fs = $("#selFont"); if (fv && ![...fs.options].some((o) => o.value === fv)) fillFontSel(fv); fs.value = fv; }  // 목록에 없는 글꼴(가져온 문서)도 보이게
+    { const ss = $("#selSize"), sv = st.marks.size ? String(st.marks.size) : ""; if (sv && ![...ss.options].some((o) => o.value !== "" && +o.value === +sv)) ss.innerHTML = NexaFormat.options(NexaFormat.SIZES, "크기", +sv); ss.value = sv; NexaFormat.syncSize(ss); }  // 목록에 없는 크기(가져온 문서의 13pt 등)도 보이게 · 숫자 칸 맞춤
+    { const fv = NexaFormat.roleIn(st.marks.font || ""), fs = $("#selFont"); if (fv && ![...fs.options].some((o) => o.value === fv)) fillFontSel(fv); fs.value = fv; }  // 목록에 없는 글꼴(가져온 문서)도 보이게 · 문서의 title = 제목 글꼴(heading)
     $("#selLine").value = b && b.line ? String(b.line) : "";
     const lk = $("[data-act=link]"); if (lk) lk.classList.toggle("on", !!st.marks.link);
     const rb = $("[data-act=ruby]"); if (rb) rb.classList.toggle("on", !!st.marks.ruby);
@@ -3020,7 +3023,7 @@
   function bindTools() {
     // 글자색·형광도 공용 단추 + 공용 색 고르기 창(nexa-color.js - 슬라이드의 글 편집 서식 줄과 같다). 값 = 테마 색 이름(accent 등) 또는 #rrggbb → runs 의 c · hl
     // 정렬 단추 · 크기 · 줄 간격 목록 = 공용(NexaFormat - 세 화면 같은 것)
-    { const fa = $("#fmtAlign"); if (fa) fa.outerHTML = NexaFormat.alignHtml(null, { cls: "ib" }); }  /* 단추를 도구줄에 바로(좁은 창에서 하나씩 넘치게 - 자리표 span 은 없앤다) */ $("#selSize").innerHTML = NexaFormat.options(NexaFormat.SIZES, "크기"); $("#selLine").innerHTML = NexaFormat.options(NexaFormat.LINES, "줄 간격");
+    { const fa = $("#fmtAlign"); if (fa) fa.outerHTML = NexaFormat.alignHtml(null, { cls: "ib" }); }  /* 단추를 도구줄에 바로(좁은 창에서 하나씩 넘치게 - 자리표 span 은 없앤다) */ { const ss = $("#selSize"); ss.outerHTML = NexaFormat.sizeHtml({ id: "selSize", first: "크기", title: ss.title || "글자 크기(pt)" }); NexaFormat.bindSize(document); }  /* 크기 칸 = 공용(숫자 · ▲▼ · 목록 - 세 화면 같은 모양 · 값은 전처럼 #selSize 의 change) */ $("#selLine").innerHTML = NexaFormat.options(NexaFormat.LINES, "줄 간격");
     fillFontSel("");
     // 글자색 · 형광 = 분리형 단추(왼쪽 = 마지막 색 바로 · 오른쪽 ▾ = 색 창 - 세 화면 같은 모양 · [data-mark] 는 ▾ 쪽)
     $("#fmtMarks").innerHTML = NexaFormat.html(["b", "i", "u", "s", "sup", "sub", "c", "hl"], { cls: "ib", color: (c) => ctx.color(c), split: {} });
@@ -3032,7 +3035,7 @@
     sel.replaceChildren(...Object.entries(S.deck.styles).map(([k, v]) => { const o = document.createElement("option"); o.value = k; o.textContent = v.name || k; return o; }));
     sel.onchange = () => { fmtEd().blockAttrs({ style: sel.value === "body" ? null : sel.value }); };
     $("#selSize").onchange = (e) => { fmtEd().setMark("size", e.target.value ? +e.target.value : null); };
-    $("#selFont").onchange = (e) => { fmtEd().setMark("font", e.target.value || null); };
+    $("#selFont").onchange = (e) => { fmtEd().setMark("font", fontOut(e.target.value) || null); };  // 제목 글꼴(heading)은 문서에 title 로(저장 형식 그대로)
     $("#selLine").onchange = (e) => { fmtEd().blockAttrs({ line: e.target.value ? +e.target.value : null }); };
     document.addEventListener("keydown", (e) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey) return;

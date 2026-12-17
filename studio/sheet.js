@@ -700,9 +700,9 @@
   }
   /** 글꼴 고르기 목록 - 역할 · 세트에 든 글꼴 · 무료/시스템 글꼴 목록(font_catalog.json) */
   function fillFontSel(cur) {
-    const roles = Object.entries(FONT_ROLES).filter(([k]) => k !== "body"), base = fontSet() && fontSet().body ? fontSet().body.ea || fontSet().body.latin : "";
-    // 목록은 공용(NexaFormat - 페이지와 같은 것): 역할 · 세트에 든 글꼴 · 글꼴 목록 파일
-    $("#fontSel").innerHTML = NexaFormat.fontOptions({ first: `기본${base ? ` (${base})` : ""}`, roles, names: NexaFormat.fontNames(FT.tokens, FT.catalog, cur, Object.entries(FONT_ROLES)), base: "var(--font)" });
+    const base = fontSet() && fontSet().body ? fontSet().body.ea || fontSet().body.latin : "";
+    // 목록은 공용(NexaFormat.fontHtml - 슬라이드 · 페이지와 같은 역할 · 순서): 기본(문서 기본) · 역할(본문 · 제목 · 고정폭) · 세트에 든 글꼴 · 글꼴 목록 파일
+    $("#fontSel").innerHTML = NexaFormat.fontHtml({ inner: true, first: `기본${base ? ` (${base})` : ""}`, names: NexaFormat.fontNames(FT.tokens, FT.catalog, cur, NexaFormat.FONT_ROLES), base: "var(--font)" });
     $("#fontSel").value = cur || "";
   }
   function renderFontChip() {
@@ -1410,13 +1410,15 @@
     $('#tools [data-t="merge"]').classList.toggle("on", !!mergeAt(sh, S.cur.r, S.cur.c));
     $('#tools [data-t="freeze"]').classList.toggle("on", !!sh.freeze);
     // #colorBar · #fillBar = 분리형 단추의 '마지막 색'(왼쪽 단추가 걸 색 - 워드 방식) · 지금 칸의 색은 ▾ 의 색 창에 표시된다
-    fillFmtSel(o.fmt || ""); $("#sizeSel").value = String(o.size || defSize());
+    fillFmtSel(o.fmt || "");
+    { const ss = $("#sizeSel"), sv = String(o.size || defSize()); if (![...ss.options].some((x) => +x.value === +sv)) ss.innerHTML = NexaFormat.options(NexaFormat.SIZES, "", +sv); ss.value = sv; }  // 목록에 없는 크기도 보이게
     if ([...$("#fontSel").options].some((x) => x.value === (o.font || ""))) $("#fontSel").value = o.font || ""; else fillFontSel(o.font || "");
     for (const [sel, a] of [["#fmtSel", "fmt"], ["#sizeSel", "size"], ["#fontSel", "font"]]) {  // 섞인 목록은 고른 것 없이(빈 칸) - 고르면 범위 전부에 들어간다
       const el = $(sel), m = mx(a);
       if (m) el.selectedIndex = -1;
       el.toggleAttribute("data-mixed", m);
     }
+    NexaFormat.syncSize($("#sizeSel"));  // 공용 크기 칸의 숫자 칸 맞춤(섞임이면 빈 칸)
     $('#tools [data-t="grid"]').classList.toggle("on", gridOn(sh));
     $('#tools [data-t="border"]').classList.toggle("on", !!o.bd && Object.keys(bdSides(o.bd)).length > 0);
     const ss = $("#styleSel"), names = Object.keys((theme() && theme().styles) || {});
@@ -2953,7 +2955,7 @@
     if (PREVIEW) document.body.classList.add("preview", "noside");
     if (window.NexaMenu && NexaMenu.mount && !PREVIEW) NexaMenu.mount($("#menuBtn")); else $("#menuBtn").remove();
     if (!S.id) { location.replace("index.html"); return; }
-    $("#sizeSel").innerHTML = NexaFormat.options(NexaFormat.SIZES);  // 크기 목록 = 공용(페이지와 같다)
+    { const ss = $("#sizeSel"); ss.outerHTML = NexaFormat.sizeHtml({ id: "sizeSel", title: ss.title || "글자 크기(pt)" }); NexaFormat.bindSize(document); }  // 크기 칸 = 공용(숫자 · ▲▼ · 목록 - 세 화면 같은 모양 · 값은 전처럼 #sizeSel 의 change)
     { const ab = $("#alBtns"); if (ab) ab.outerHTML = NexaFormat.alignHtml(["left", "center", "right"], { cls: "ib", attr: (k) => `data-t="al" data-v="${k}"` }); }  // 정렬 단추 = 공용 그림(선택자 data-t="al" 은 그대로)
     // 글자색 · 배경 단추 = 공용 c · hl(아래 NexaFormat.bind 가 배선) - 문서를 읽기 전에 넣는다(renderToolState 가 #colorBar · #fillBar 를 칠한다)
     //   분리형(왼쪽 = 마지막 색 바로 · 오른쪽 ▾ = 색 창 - 세 화면 같은 모양): data-mark · data-t 는 ▾ 쪽 · 막대(#colorBar · #fillBar)는 왼쪽 단추 안 = 마지막 색

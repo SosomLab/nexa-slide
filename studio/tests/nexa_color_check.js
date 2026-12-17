@@ -76,6 +76,29 @@ ok(/data-ncb-last="cell"/.test(F.html(["hl"], { split: { hl: "cell" } })), "시�
 const own = F.html(["c"], { cls: "clr", split: { ownBar: true }, label: () => '<span class="bar nx-cb-bar" id="colorBar"></span>', attr: () => 'data-t="color"' });
 ok((own.match(/nx-cb-bar/g) || []).length === 1 && /id="colorBar"/.test(own) && /nx-cb-more" data-mark="c" data-t="color"/.test(own), "ownBar - 화면 막대 하나 · ▾ 에 화면 속성");
 
+// 크기 칸
+const sz = F.sizeHtml({ id: "selSize", first: "크기", value: 13 });
+ok(/<input type="number" class="nx-size-in"[^>]*value="13"[^>]*placeholder="크기"/.test(sz), "숫자 칸 = 지금 값 · 빈 값 글");
+ok(/data-nsz="1"/.test(sz) && /data-nsz="-1"/.test(sz), "▲▼");
+ok(/<select class="nx-size-list" id="selSize"/.test(sz), "목록 select 가 화면 id 를 가진다");
+ok(/<option value="13" selected>13<\/option>/.test(sz) && /<option value="">크기<\/option>/.test(sz), "목록에 없는 값도 끼워 넣고 고름 · 빈 값");
+const sz2 = F.sizeHtml({ attr: 'data-f="size"', list: [10, 20], value: 15.0025, unit: "pt" });
+ok(/value="15"/.test(sz2) && /data-f="size"/.test(sz2) && /nx-size-u">pt</.test(sz2), "소수 둘째 자리 · 속성 · 단위");
+ok(/data-nsz-list="\[10,20\]"/.test(sz2), "목록을 단추가 안다(▲▼ 다음 값)");
+
+// 글꼴
+eq(F.FONT_ROLES.map(([k]) => k), ["body", "heading", "mono"], "역할 키 = body · heading · mono");
+eq(F.roleIn("title"), "heading", "페이지 title → heading");
+eq(F.roleIn("mono"), "mono", "다른 값 그대로");
+const fh = F.fontHtml({ id: "f", first: "글꼴", value: "title", names: ["나눔고딕"] });
+ok(/^<select id="f">/.test(fh) && /<option value="">글꼴<\/option>/.test(fh), "첫 줄 = first");
+ok(/<option value="heading" selected>제목 글꼴<\/option>/.test(fh), "title 값은 제목 글꼴(heading)로 고름");
+ok(/value="나눔고딕"/.test(fh), "글꼴 이름");
+const f2 = F.fontHtml({ first: false, value: "body", attr: 'data-f="font"' });
+ok(!/<option value="">/.test(f2) && /data-f="font"/.test(f2) && /<option value="body" selected>/.test(f2), "first false = 빈 줄 없음(슬라이드)");
+ok(/<option value="" disabled selected>섞임<\/option>/.test(F.fontHtml({ mixed: true, value: "body" })), "섞임");
+ok(!/^<select/.test(F.fontHtml({ inner: true })), "inner = option 만");
+
 // 도형 칸(NexaShape.rows) - NexaColor 가 있으면 채움 · 선 색 = 분리형(종류 fill · line) · 선 굵기 끝 = 선 모양 분리형(lstyle · 단위)
 const Sh = ctx.NexaShape, rr = Sh.rows({ shape: "rect", w: 10, h: 10, fill: "#ff0000", line: { c: "#00ff00", w: 2 } }, { unit: "px", lwUnit: "px" });
 ok(/data-ncb-last="fill"[^>]*data-ns-last="fill"/.test(rr) && /nx-cb-more" data-ns-more="fill" data-now="#ff0000"/.test(rr), "채움 분리형(fill) · ▾ = data-ns-more(전과 같은 선택자)");

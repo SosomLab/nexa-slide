@@ -85,6 +85,17 @@ header .sp { flex: 1; }
 .nx-cb-more { min-width: 14px !important; padding: 0 2px !important; border-top-left-radius: 0 !important; border-bottom-left-radius: 0 !important; margin-left: 0 !important; font-size: 9px; }
 .nx-cb-sw { display: block; line-height: 0; }  /* 색이 아닌 마지막 설정의 견본(NexaColor.splitButton) */
 .nx-cb-bar { display: block; width: 16px; height: 4px; border-radius: 2px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.18); }
+/* 글자 크기(NexaFormat.sizeHtml - 세 화면 같은 모양): 숫자 칸(pt) + ▲▼ + 목록(좁은 ▾) */
+.nx-size { display: inline-flex; align-items: center; gap: 0; flex: none; }
+.nx-size .nx-size-in { width: 46px !important; text-align: right; height: 26px; box-sizing: border-box; padding: 0 4px; border: 1px solid var(--line); border-radius: 6px 0 0 6px; font: inherit; font-size: 12.5px; -moz-appearance: textfield; }
+.nx-size .nx-size-in::-webkit-inner-spin-button, .nx-size .nx-size-in::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.nx-size .nx-size-st { display: inline-flex; flex-direction: column; height: 26px; }
+.nx-size .nx-size-st button { flex: 1; width: 16px; padding: 0; border: 1px solid var(--line); border-left: 0; background: var(--card, #fff); font-size: 7px; line-height: 1; cursor: pointer; }
+.nx-size .nx-size-st button:first-child { border-bottom: 0; }
+.nx-size .nx-size-st button:hover { background: var(--tone); }
+.nx-size select.nx-size-list { width: 20px !important; min-width: 0 !important; max-width: 20px !important; height: 26px !important; padding: 0 !important; border: 1px solid var(--line) !important; border-left: 0 !important; border-radius: 0 6px 6px 0 !important; color: transparent; background: var(--card, #fff); cursor: pointer; }  /* 화면의 '도구줄 select' 규칙(id 선택자)보다 앞서게 !important */
+.nx-size select.nx-size-list option { color: var(--ink, #000); }
+.nx-size .nx-size-u { margin-left: 3px; font-size: 11.5px; color: var(--ink2, #666); }
 /* ---------- 한 줄 도구줄의 넘침(nexa-shell.js overflowBar) - 넘치는 단추는 끝의 ⋯ 뒤 창으로 ---------- */
 .nx-ovbar { overflow: hidden !important; }
 .nx-ovbar > .nx-more { flex: none; margin-left: auto; }
