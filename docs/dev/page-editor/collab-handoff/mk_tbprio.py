@@ -25,13 +25,13 @@ CLEAR = [{"method": "Emulation.clearDeviceMetricsOverride", "params": {}, "wait"
 PG = [
     dict(name="  (준비) 아주 넓은 창(2600) - 넘침 없음 · 원래 화면 순서를 적어 둠", cdp=SIZE(2600),
          js=PG0 + "window.__full=VISK(); window.__prio=Object.fromEntries(window.__full.map(k=>[k,PR(k)])); return J({n:window.__full.length,pop:POPK().length,full:window.__full});", dump=True),
-    dict(name="① 넓은 창에서는 ⋯ 숨김 · 넘침 창 비어 있음 · 모든 단위에 data-prio",
-         js=PG0 + "const m=MORE(); const noP=window.__full.filter(k=>window.__prio[k]==null); return (!m||m.hidden)&&POPK().length===0&&noP.length===0||J({more:m&&!m.hidden,pop:POPK(),noP});"),
-    dict(name="② 1384 창 - 보이는 것: 글꼴 · 크기 · 서식 묶음(#fmtMarks: B I U S x² x₂ · 글자색/형광 분리형) · 정렬 · prio 9 · 8 은 모두 보임 · ⋯ 안은 낮은 prio",
+    dict(name="① 넓은 창에서는 ⋯ 숨김 · 넘침 창 비어 있음 · 모든 단위에 data-prio · 크기 칸(.nx-size)은 #selFont 바로 뒤(06b001b)",
+         js=PG0 + "const m=MORE(); const noP=window.__full.filter(k=>window.__prio[k]==null); const F=window.__full, fi=F.indexOf('#selFont'); return (!m||m.hidden)&&POPK().length===0&&noP.length===0&&fi>=0&&F[fi+1]==='nx-size'||J({more:m&&!m.hidden,pop:POPK(),noP,afterFont:F[fi+1]});"),
+    dict(name="② 1384 창 - 보이는 것: 글꼴 · 크기 · 서식 묶음(#fmtMarks: B I U S x² x₂ · 글자색/형광 분리형) · 정렬 왼쪽 · 가운데 · 오른쪽(양쪽 맞춤 prio 7 은 폭에 따라) · prio 9 · 8 은 모두 보임",
          cdp=SIZE(1384),
          js=PG0 + "const s=SNAP(); window.__s1384=s; const P=window.__prio; const hid9=s.pop.filter(k=>P[k]>=8); const fm=q('#fmtMarks'); const fmVis=fm&&!POP().contains(fm); const marks=fm?[...fm.querySelectorAll('[data-mark]')].map(b=>b.dataset.mark):[];"
-            " const al=qa('#tools [data-align]').filter(b=>!POP().contains(b)&&b.getBoundingClientRect().width>0).length; const sz=q('#tools .nx-size'), szVis=sz&&!POP().contains(sz)&&sz.getBoundingClientRect().width>0; const ft=q('#selFont'), ftVis=ft&&!POP().contains(ft);"
-            " return s.pop.length>0&&hid9.length===0&&fmVis&&['b','i','u','s','sup','sub','c','hl'].every(k=>marks.includes(k))&&al===4&&szVis&&ftVis||J({s,hid9,fmVis,marks,al,szVis,ftVis,iw:innerWidth,tw:T().clientWidth});"),
+            " const al=qa('#tools [data-align]').filter(b=>['left','center','right'].includes(b.dataset.align)&&!POP().contains(b)&&b.getBoundingClientRect().width>0).length; const sz=q('#tools .nx-size'), szVis=sz&&!POP().contains(sz)&&sz.getBoundingClientRect().width>0; const ft=q('#selFont'), ftVis=ft&&!POP().contains(ft);"
+            " return s.pop.length>0&&hid9.length===0&&fmVis&&['b','i','u','s','sup','sub','c','hl'].every(k=>marks.includes(k))&&al===3&&szVis&&ftVis||J({s,hid9,fmVis,marks,al,szVis,ftVis,iw:innerWidth,tw:T().clientWidth});"),
     dict(name="  (info) 1384 - 도구줄 너비 · 보이는 것 · ⋯ 안(prio)", js=PG0 + "const P=window.__prio; const s=SNAP(); return J({iw:innerWidth,tw:T().clientWidth,vis:s.vis.map(k=>k+':'+P[k]),pop:s.pop.map(k=>k+':'+P[k])});", dump=True),
     dict(name="③ 1384 - 보이는 것 · ⋯ 안 모두 원래 화면 순서 · 합치면 전체(빠진 것 · 겹친 것 없음)",
          js=PG0 + "const s=SNAP(), F=window.__full; const all=[...s.vis,...s.pop]; const miss=F.filter(k=>!all.includes(k)), dup=all.filter((k,i)=>all.indexOf(k)!==i); return inOrder(s.vis,F)&&inOrder(s.pop,F)&&!miss.length&&!dup.length||J({s,miss,dup});"),
@@ -43,7 +43,7 @@ PG = [
     dict(name="⑥ 다시 1384 → ② 와 같은 결과(보이는 것 · ⋯ 안 · 순서)", cdp=SIZE(1384),
          js=PG0 + "const s=SNAP(), a=window.__s1384; return J(s)===J(a)||J({now:s,before:a});"),
     dict(name="  (준비) 끝까지 넓혔다가(2600) 1000 으로", cdp=SIZE(2600), js=PG0 + "return J({pop:POPK().length,vis:VISK().length});", dump=True),
-    dict(name="⑦ 1000 창 - 더 많이 ⋯ 로 · #fmtMarks 는 여전히 보임(가장 늦게) · 순서 유지 · ⋯ 끝 안 넘음",
+    dict(name="⑦ 1000 창 - 더 많이 ⋯ 로 · #fmtMarks(prio 10 · 11156f1)는 여전히 보임(가장 늦게) · 순서 유지 · ⋯ 끝 안 넘음",
          cdp=SIZE(1000),
          js=PG0 + "const s=SNAP(), F=window.__full; const fm=q('#fmtMarks'); const fmVis=fm&&!POP().contains(fm); const t=T(), cs=getComputedStyle(t), m=MORE().getBoundingClientRect(), edge=t.getBoundingClientRect().right-(parseFloat(cs.paddingRight)||0)+0.5;"
             " return s.pop.length>=window.__s1384.pop.length&&fmVis&&inOrder(s.vis,F)&&inOrder(s.pop,F)&&m.right<=edge&&t.scrollWidth<=t.clientWidth+1||J({s,fmVis,mr:m.right,edge,sw:t.scrollWidth,cw:t.clientWidth});"),
