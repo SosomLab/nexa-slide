@@ -64,7 +64,8 @@ eq("가운데서 빼도 결과는 오름차순 번호(같은 우선순위는 뒤
   const noPrio = lines.filter((s) => !/data-prio="\d+"/.test(s) && !/class="sep"/.test(s));
   eq("페이지 #tools - 구분선 · 나중에 바뀌는 자리표(크기 · 정렬) 말고는 모두 data-prio", J(noPrio.map((s) => (s.match(/id="(\w+)"/) || [])[1])), J(["selSize", "fmtAlign"]));
   const pjs = fs.readFileSync(path.join(dir, "page.js"), "utf8");
-  eq("page.js - 정렬 단추에 data-prio 8", /for \(const b of \$\$\("#tools \[data-align\]"\)\) b\.dataset\.prio = "8";/.test(pjs), true);
+  eq("page.js - 정렬 단추에 data-prio 8(양쪽 맞춤 7 - 1384px 에서 먼저 숨김)", /b\.dataset\.prio = b\.dataset\.align === "justify" \? "7" : "8";/.test(pjs), true);
+  eq("page.js - 자리표를 바꾸기 전에 ⋯ 창에서 제자리로(unpopMore)", /unpopMore\(fa\)/.test(pjs) && /unpopMore\(ss\)/.test(pjs), true);
   eq("page.js - 크기 칸(.nx-size)에 data-prio 9", /closest\("\.nx-size"\)\.dataset\.prio = "9"/.test(pjs), true);
   for (const f of ["sheet.html", "sheet.js", "studio.html", "studio.js", "render.js"]) {
     const p = path.join(dir, f); if (!fs.existsSync(p)) continue;
