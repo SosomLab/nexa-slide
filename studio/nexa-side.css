@@ -1,10 +1,6 @@
 /* nexa-side.css - 편집기 오른쪽 패널의 공용 스타일(nexa-side.js): 탭(속성 · 요청 · 기록 · 변경) · 기록 · 변경.
    색은 화면의 변수(--ink · --ink2 · --tone · --tone2 · --line · --info · --infoc · --ok · --okc · --warn · --warnc)를 쓴다 - 세 편집기가 같은 이름을 갖고 있다. */
-#sideTabs { display: flex; gap: 6px; padding: 10px 12px 6px; }
-#sideTabs button { flex: 1; border: 0; border-radius: 999px; height: 30px; background: var(--tone2); color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
-#sideTabs button:hover { color: var(--info); }
-#sideTabs button.on { background: var(--ink); color: #fff; font-weight: 700; }
-#sideTabs .cnt { background: #BA1A1A; color: #fff; border-radius: 999px; font-size: 10.5px; padding: 0 6px; font-weight: 700; }
+/* 탭 줄(#sideTabs)의 모양은 공용 nexa-shell.css .nx-tabs(슬라이드 오른쪽 패널 탭과 같은 규칙) */
 .spanel { display: none; flex: 1; min-height: 0; flex-direction: column; }
 .spanel.on { display: flex; }
 .spanel.scroll { overflow-y: auto; padding: 4px 12px 30px; display: none; }

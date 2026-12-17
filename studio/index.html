@@ -296,8 +296,6 @@
   .cnt { background: var(--p); color: #fff; border-radius: 999px; font-size: 11px; padding: 0 6px; }
   /* ---------- 오른쪽 패널 ---------- */
   #right { background: var(--card); display: flex; flex-direction: column; min-height: 0; border-radius: 18px 0 0 0; overflow: hidden; position: relative; }
-  .tabs { display: flex; gap: 4px; padding: 10px 10px 6px; align-items: center; }
-  .tabs .chip { flex: 1; justify-content: center; }
   .panel { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 4px 12px 40px; display: none; }
   .panel.on { display: block; }
   /* 속성 패널 - 그룹 카드(흰 바탕·얇은 테두리·작은 머리글), 줄 = 왼쪽 라벨 + 오른쪽 조작. 누를 수 있는 것은 모두 테두리 있는 단추 */
@@ -591,7 +589,7 @@
     </div>
   </section>
   <aside id="right" class="nx-pane nx-pane-l"><div id="rightSplit" title="끌어서 폭 조절 · 두 번 눌러 처음 폭 · ← → 키로도(Shift 크게)"></div>
-    <div class="tabs">
+    <div class="tabs nx-tabs"><!-- 탭 줄 모양 = 공용 nexa-shell.css .nx-tabs(페이지 · 시트 #sideTabs 와 같은 규칙) · studio.js 는 .tabs .chip[data-tab] 을 본다 -->
       <button class="chip on" data-tab="props">속성</button>
       <button class="chip" data-tab="reqs">요청 <span class="cnt" id="reqCnt" style="display:none"></span></button>
       <button class="chip" data-tab="hist">기록</button>
