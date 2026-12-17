@@ -191,6 +191,9 @@ const key = (h, k, shift) => { let stopped = false; const e = { target: h, key: 
   eq("속성 폼 - 이름 칸 76px · 입력 칸(메모 칸 포함) · .two · 색 칸은 nexa-shell.css 한 곳 · 화면에 .pp 뼈대 · 색 칸 규칙 없음", [
     /\n\.pp \{[^}]*grid-template-columns: 76px minmax\(0, 1fr\)/.test(shell), /\.pp textarea \{ min-height: 54px/.test(shell), /\.pp \.two \{/.test(shell),
     /\n\s*\.pp \{/.test(screens + scss), /\.pp input\[type=(text|number|color)\][^{]*\{/.test(screens + scss), /\.pp textarea \{|\.pp \.two \{|\.pclr input\[type=color\]/.test(screens + scss)], [true, true, true, false, false, false]);
+  eq("단추 묶음(.pseg) - 테두리 없음 · tone2 · 고른 것 ink 는 nexa-shell.css 한 곳 · 화면에 .pseg 규칙 없음", [
+    /\.pp \.pseg button \{ border: 0;[^}]*background: var\(--tone2\)/.test(shell), /\.pp \.pseg button\.on \{ background: var\(--ink\)/.test(shell),
+    /\n\s*[^\n{}]*\.pseg[^\n{}]*\{/.test(screens + scss)], [true, true, false]);
 }
 
 console.log(`\n${n - bad}/${n} 통과`);
