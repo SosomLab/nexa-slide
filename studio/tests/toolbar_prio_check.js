@@ -38,9 +38,9 @@ eq("가운데서 빼도 결과는 오름차순 번호(같은 우선순위는 뒤
 //   너비는 가늠값(글꼴에 따라 몇 px 다르다) - 서식 핵심(글꼴 · 크기 · B/I/U … 글자색 · 형광 · 정렬)이 남고 삽입류가 먼저 숨는지만 본다
 {
   const units = [
-    ["undo", 30, 6], ["redo", 30, 6], ["sep", 9], ["style", 96, 7], ["font", 130, 8], ["size", 82, 9], ["sep", 9], ["marks", 300, 9],
+    ["undo", 30, 6], ["redo", 30, 6], ["sep", 9], ["style", 96, 7], ["font", 130, 8], ["size", 82, 9], ["sep", 9], ["marks", 300, 10],
     ["link", 30, 5], ["fn", 40, 3], ["endnote", 40, 3], ["gloss", 66, 1], ["ruby", 40, 1], ["clear", 30, 5], ["sep", 9], ["shade", 30, 4],
-    ["al", 30, 8], ["ac", 30, 8], ["ar", 30, 8], ["aj", 30, 8], ["line", 70, 5], ["sep", 9], ["bullet", 30, 7], ["number", 30, 7], ["check", 30, 4],
+    ["al", 30, 8], ["ac", 30, 8], ["ar", 30, 8], ["aj", 30, 7], ["line", 70, 5], ["sep", 9], ["bullet", 30, 7], ["number", 30, 7], ["check", 30, 4],
     ["outdent", 30, 6], ["indent", 30, 6], ["sep", 9], ["table", 30, 4], ["image", 40, 4], ["inImage", 0], ["shape", 40, 2], ["break", 66, 2], ["cols", 30, 2], ["setup", 56, 1], ["find", 40, 1],
   ];
   const spec = units.map(([k, w, p]) => ({ w, prio: p, sep: k === "sep" }));
@@ -49,6 +49,9 @@ eq("가운데서 빼도 결과는 오름차순 번호(같은 우선순위는 뒤
   const at742 = shown(742);
   eq("1384px(안쪽 742) - 서식 핵심이 모두 보임", core.every((k) => at742.includes(k)), true);
   eq("1384px - 삽입류 · 쪽 설정 · 찾기는 숨김", ["table", "image", "shape", "break", "cols", "setup", "find", "gloss", "ruby", "fn", "endnote"].some((k) => at742.includes(k)), false);
+  const at358 = shown(358);
+  eq("1000px(안쪽 358) - 글자 서식 묶음(10)이 남고 낮은 것만 빈자리에", at358.includes("marks"), true);
+  eq("1000px - 글자 서식이 숨은 채 글꼴이 보이는 일 없음", !at358.includes("marks") && at358.includes("font"), false);
   const wide = shown(1100);
   eq("넓은 창(1100) - 스타일 · 실행 취소 · 글머리/번호도 보임", ["style", "undo", "redo", "bullet", "number"].every((k) => wide.includes(k)), true);
   eq("넓은 창 - 화면 순서 그대로", J(wide), J(units.map((u) => u[0]).filter((k) => wide.includes(k))));
