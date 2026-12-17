@@ -1,6 +1,7 @@
 # 패널 손잡이 자리 공용 규칙(0.25.242 · 개발 5031d8f - nexa-shell.css .nx-pane · NexaSide.placeSplit) → studio/tests/scenarios/splitplace_test.json
 # 워드 기준: [목록 | 스크롤바][손잡이][편집 영역] · 오른쪽 패널은 거울상. 세 화면(슬라이드 · 페이지 · 시트)에서 rect 로 판정.
 # 스크롤바가 생기도록 창 높이를 줄인다(CDP Emulation 1200×520).
+# 판정은 세 화면 같게(±0.5): 손잡이 폭 6 · 바깥 끝 = 패널 경계 = 편집 영역 시작 · 목록(스크롤바 포함) 끝 = 손잡이 안쪽 끝 - 패널 테두리가 있어도(--nx-pane-bw).
 import json
 from pathlib import Path
 
@@ -9,8 +10,8 @@ OUT = Path(__file__).resolve().parents[4] / "studio" / "tests" / "scenarios" / "
 H = r"""const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const J=(o)=>JSON.stringify(o);
 const RC=(e)=>{const r=e.getBoundingClientRect(); return {l:Math.round(r.left*10)/10,r:Math.round(r.right*10)/10,t:Math.round(r.top),b:Math.round(r.bottom),w:Math.round(r.width*10)/10};};
 const sbar=(e)=>e.offsetWidth-e.clientWidth-(parseFloat(getComputedStyle(e).borderLeftWidth)||0)-(parseFloat(getComputedStyle(e).borderRightWidth)||0);
-const leftRule=(pane,scr,h,mid)=>{ const P=RC(pane), S=RC(scr), G=RC(h), M=RC(mid); const ok=G.w>=5&&G.w<=7&&Math.abs(G.r-P.r)<=1&&G.l>=S.r-1&&G.r<=M.l+1&&getComputedStyle(pane).overflowY!=='auto'&&getComputedStyle(pane).overflowY!=='scroll'&&h.parentElement===pane; return {ok,P,S,G,M,sb:sbar(scr),par:h.parentElement&&h.parentElement.id}; };
-const rightRule=(pane,h,mid)=>{ const P=RC(pane), G=RC(h), M=RC(mid); const kids=[...pane.children].filter(c=>c!==h&&c.getBoundingClientRect().width>0); const minL=Math.min(...kids.map(c=>c.getBoundingClientRect().left)); const ok=G.w>=5&&G.w<=7&&Math.abs(G.l-P.l)<=1&&G.l>=M.r-1&&minL>=G.r-1&&h.parentElement===pane; return {ok,P,G,M,minL:Math.round(minL*10)/10,par:h.parentElement&&h.parentElement.id}; };
+const leftRule=(pane,scr,h,mid)=>{ const P=RC(pane), S=RC(scr), G=RC(h), M=RC(mid); const ok=Math.abs(G.w-6)<=0.5&&Math.abs(G.r-P.r)<=0.5&&Math.abs(G.r-M.l)<=0.5&&Math.abs(S.r-G.l)<=0.5&&getComputedStyle(pane).overflowY!=='auto'&&getComputedStyle(pane).overflowY!=='scroll'&&h.parentElement===pane; return {ok,P,S,G,M,sb:sbar(scr),par:h.parentElement&&h.parentElement.id}; };
+const rightRule=(pane,h,mid)=>{ const P=RC(pane), G=RC(h), M=RC(mid); const kids=[...pane.children].filter(c=>c!==h&&c.getBoundingClientRect().width>0); const minL=Math.min(...kids.map(c=>c.getBoundingClientRect().left)); const ok=Math.abs(G.w-6)<=0.5&&Math.abs(G.l-P.l)<=0.5&&Math.abs(G.l-M.r)<=0.5&&Math.abs(minL-G.r)<=0.5&&h.parentElement===pane; return {ok,P,G,M,minL:Math.round(minL*10)/10,par:h.parentElement&&h.parentElement.id}; };
 const grab=(scr)=>{ const S=scr.getBoundingClientRect(); const x=S.right-2, y=S.top+S.height/2; const el=document.elementFromPoint(x,y); return {x,y,hit:el&&(el.id||el.className),ok:el===scr}; };
 """
 EMU = [{"method": "Emulation.setDeviceMetricsOverride", "params": {"width": 1200, "height": 520, "deviceScaleFactor": 1, "mobile": False}, "wait": 800}]

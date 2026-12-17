@@ -176,8 +176,11 @@ const key = (h, k, shift) => { let stopped = false; const e = { target: h, key: 
   eq("스크롤 요소 - 슬라이드 #left 는 스크롤 안 함 · #railScroll 이 함 / 페이지 #railScroll", [/overflow-y: auto/.test(rule(idx, "#left")), /overflow: hidden/.test(rule(idx, "#left")), /overflow-y: auto/.test(rule(idx, "#railScroll")), /overflow-y: auto/.test(rule(pg, "#railScroll")), /overflow/.test(rule(pg, "#rail"))], [false, true, true, true, false]);
   eq("슬라이드 썸네일 - 그리기 · 보이게 스크롤이 #railScroll 을 본다", [/const L = \$\("#railScroll"\), top = L\.scrollTop/.test(sjs), (sjs.match(/const L = \$\("#railScroll"\), t = /g) || []).length, /\$\("#left"\)\.scroll|L = \$\("#left"\)/.test(sjs)], [true, 2, false]);
   eq("자리 · 폭 한 곳 - nexa-shell.css .nx-pane-r/-l · 화면별 세로 손잡이 position 규칙 없음", [
-    /\.nx-pane > \.nx-split-x \{ position: absolute;[^}]*width: var\(--nx-split-w\)/.test(shell), /\.nx-pane-r \{ padding-right: var\(--nx-split-w\); \} \.nx-pane-r > \.nx-split-x \{ right: 0; \}/.test(shell), /\.nx-pane-l \{ padding-left: var\(--nx-split-w\); \} \.nx-pane-l > \.nx-split-x \{ left: 0; \}/.test(shell),
+    /\.nx-pane > \.nx-split-x \{ position: absolute;[^}]*width: var\(--nx-split-w\)/.test(shell), /\.nx-pane-r \{ padding-right: calc\(var\(--nx-split-w\) - var\(--nx-pane-bw, 0px\)\); \} \.nx-pane-r > \.nx-split-x \{ right: calc\(-1 \* var\(--nx-pane-bw, 0px\)\); \}/.test(shell), /\.nx-pane-l \{ padding-left: calc\(var\(--nx-split-w\) - var\(--nx-pane-bw, 0px\)\); \} \.nx-pane-l > \.nx-split-x \{ left: calc\(-1 \* var\(--nx-pane-bw, 0px\)\); \}/.test(shell),
     /#(railSplit|rightSplit|sideSplit) \{/.test(idx + pg + sh + scss)], [true, true, true, false]);
+  // 편집 영역 쪽 테두리가 있는 패널은 두께만 변수로(손잡이가 테두리를 덮어 바깥 끝 = 편집 영역 시작 · 슬라이드와 같은 자리) - 화면별 숫자 자리 규칙 없음
+  eq("테두리 있는 패널 = --nx-pane-bw 선언(페이지 #rail · #side · 시트 #side)", [
+    /#rail \{[^}]*border-right: 1px[^}]*--nx-pane-bw: 1px/.test(pg), /#side \{[^}]*border-left: 1px[^}]*--nx-pane-bw: 1px/.test(pg), /#side \{[^}]*border-left: 1px[^}]*--nx-pane-bw: 1px/.test(sh)], [true, true, true]);
 }
 
 console.log(`\n${n - bad}/${n} 통과`);
