@@ -43,7 +43,7 @@
         <label></label><div class="hint" data-p="prev"></div></div></div>
       <div class="sec"><h3>글꼴</h3><div class="pp">
         <label>꾸밈${mixTag(["b", "i", "u", "strike"])}</label><div class="pseg">${tog("b", "<b>가</b>", "굵게 (Ctrl+B)")}${tog("i", "<i>가</i>", "기울임 (Ctrl+I)")}${tog("u", "<u>가</u>", "밑줄 (Ctrl+U)")}${tog("strike", "<s>가</s>", "취소선 (Ctrl+5)")}</div>
-        <label>크기</label><select data-p="size"${mixed("size") ? ' data-mixed="size"' : ""}>${mixed("size") ? mixOpt : ""}${(sizes.includes(cs) ? sizes : [...sizes, cs].sort((a, b) => a - b)).map((n) => opt(String(n), mixed("size") ? "__mix" : String(cs), n + "pt")).join("")}</select>
+        <label>크기</label><div>${NexaFormat.sizeHtml({ attr: `data-p="size"${mixed("size") ? ' data-mixed="size"' : ""}`, list: sizes, value: mixed("size") ? "" : cs, first: mixed("size") ? "섞임" : "", title: "글자 크기(pt)", unit: "pt" })}</div>
         <label>글자색</label><div class="pclr"><input type="color" data-p="color" value="${esc(hex(o.color, "#000000"))}"><button type="button" class="chip sm" data-colorpick-p="1" title="다른 색 고르기(표준 색 · 직접 고르기)">색…</button><span class="hint"${mixed("color") ? ' data-mixed="color"' : ""}>${mixed("color") ? "섞임" : o.color ? esc(o.color) : "기본"}</span><span style="flex:1"></span><button class="chip sm" data-clr="color"${raw.color ? "" : " disabled"}>기본으로</button></div>
         <label>채우기</label><div class="pclr"><input type="color" data-p="fill" value="${esc(hex(o.fill, "#FFFFFF"))}"><button type="button" class="chip sm" data-colorpick-p="1" title="다른 색 고르기(표준 색 · 직접 고르기)">색…</button><span class="hint"${mixed("fill") ? ' data-mixed="fill"' : ""}>${mixed("fill") ? "섞임" : o.fill ? esc(o.fill) : "없음"}</span><span style="flex:1"></span><button class="chip sm" data-clr="fill"${raw.fill ? "" : " disabled"}>없음</button></div></div></div>
       <div class="sec"><h3>맞춤</h3><div class="pp">
@@ -146,7 +146,7 @@
     const t = e.target, x = X(), S = N().S, p = t.dataset.p, dk = t.dataset.d;
     if (p === "input") { const k = x.key(S.cur.r, S.cur.c); x.mutate(() => { const sh = x.sheet(); N().setInput(sh, k, t.value); x.growSize(sh, S.cur.r, S.cur.c); }); return; }
     if (p === "fmt") return setPatch({ fmt: t.value.trim() || undefined });
-    if (p === "size") return setPatch({ size: +t.value === x.defSize() ? undefined : +t.value });
+    if (p === "size") { if (!(+t.value > 0)) return; return setPatch({ size: +t.value === x.defSize() ? undefined : +t.value }); }  // 공용 크기 칸(pt) - 섞임의 빈 값은 그대로 둔다
     if (p === "color" || p === "fill") return setPatch({ [p]: t.value.toUpperCase() });
     if (p === "wrap") return setPatch({ wrap: t.checked || undefined });
     if (p === "note") { const k = x.key(S.cur.r, S.cur.c), v = t.value.trim(); return x.mutate(() => { const sh = x.sheet(), o = { ...x.cellObj(sh, k) }; if (v) o.note = t.value; else delete o.note; x.putCell(sh, k, o); }); }

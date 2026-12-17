@@ -1212,6 +1212,10 @@
     return `<div class="row"><label>${label}</label><span class="sw" style="background:${m ? "transparent" : swatch(v)}"></span><select class="colorSel" data-k="${key}" data-kind="color"${m ? ` data-mixed="${key}"` : ""}>${m ? MIX_OPT : ""}${obj ? `<option value="" selected disabled>${esc(fillLabel(v))}</option>` : ""}${colorOptions(obj ? "" : v, allowNone)}</select><button type="button" class="chip sm" data-colorpick="1" title="다른 색 고르기(테마 색 · 표준 색 · 직접 고르기)">색…</button></div>`;
   }
   const num = (label, key, el, step = 1) => { const m = mixedKey(el, key); return `<div class="row"><label>${label}</label><input type="number" step="${step}" data-k="${key}" value="${m || el[key] == null ? "" : el[key]}"${m ? ` placeholder="섞임" data-mixed="${key}"` : ""}></div>`; };
+  // 글자 크기 칸 = 공용 크기 칸(NexaFormat.sizeHtml - 서식 줄 · 페이지 · 시트와 같은 모양 · pt). 저장은 px = pt ÷ 0.75 그대로(onPropChange 가 data-pt 칸을 px 로 바꾼다)
+  //   빈 값 = 키를 지움(기본 · 자동 - 전의 숫자 칸과 같다) · 섞임이면 빈 값 + data-mixed(고르지 않고 나가면 그대로)
+  const szNum = (key, el, first = "기본") => { const m = mixedKey(el, key); return NexaFormat.sizeHtml({ attr: `data-k="${key}" data-pt="1"${m ? ` data-mixed="${key}"` : ""}`, list: SIZE_PT, value: m || el[key] == null ? "" : pxPt(el[key]), first: m ? "섞임" : first, min: 4.5, max: 300, title: "글자 크기(pt) - PowerPoint 와 같은 단위(저장은 px = pt ÷ 0.75)", unit: "pt" }); };
+  const szRow = (label, key, el, first) => `<div class="row"><label>${label}</label>${szNum(key, el, first)}</div>`;
   function seg(label, key, el, opts, dflt) {
     const v = el[key] || dflt, m = mixedKey(el, key, dflt);
     return `<div class="row"><label>${label}${m ? mixTag(key) : ""}</label><span class="seg" data-k="${key}">${opts.map(([k, t]) => `<button data-v="${k}" class="${k === v && !m ? "on" : ""}">${t}</button>`).join("")}</span></div>`;
@@ -1316,7 +1320,7 @@
       <h3 style="margin-top:10px">순서</h3><div class="zrow"><button class="pbtn" data-z="back" title="맨 뒤로 보내기 (Alt+Ctrl+[)">⇊ 맨 뒤</button><button class="pbtn" data-z="bwd" title="뒤로 보내기 (Ctrl+[)">↓ 뒤로</button><button class="pbtn" data-z="fwd" title="앞으로 가져오기 (Ctrl+])">↑ 앞으로</button><button class="pbtn" data-z="front" title="맨 앞으로 가져오기 (Alt+Ctrl+])">⇈ 맨 앞</button></div></div>`;
     if (TEXTY.has(el.type)) {
       h += `${el.type === "text" ? `<div class="row" style="margin:0 0 6px"><button class="chip sm" data-conv="bullets" title="줄마다 항목인 글머리 목록으로 바꿉니다(앞에 공백 두 칸 = 하위 항목, 글 앞의 번호·기호는 자동 감지)">≡ 글머리 목록으로 바꾸기</button></div>` : ""}<div class="sec"><h3>글자 <span class="hint" style="cursor:help" title="인라인 표기(겹쳐 쓸 수 있다): **굵게** · ==강조== · [[토큰|색]] · __밑줄__ · *기울임* · ~~취소~~ · ^{위}_{아래} · [[bg:토큰|형광]] · [[link:url|글]]·[[link:#3|글]] · {page}">**굵게** · ==강조== · [[토큰|색]] … ⓘ</span></h3><textarea data-k="text" style="min-height:70px;font-family:var(--font);font-size:13px">${esc(el.text || "")}</textarea>
-        <div class="row"><label>크기</label><input type="number" step="1" data-k="size" value="${mixedKey(el, "size") || el.size == null ? "" : el.size}"${mixedKey(el, "size") ? ' placeholder="섞임" data-mixed="size"' : ""} title="px (PPT = px × 0.75 pt)"><span class="hint" style="margin:0">px</span>${mixedBy(boldOf) ? mixTag("bold") : ""}<span class="seg" data-k="bold" style="margin-left:auto"><button data-v="0" class="${boldOf(el) || mixedBy(boldOf) ? "" : "on"}">보통</button><button data-v="1" class="${boldOf(el) && !mixedBy(boldOf) ? "on" : ""}" style="font-weight:700">굵게</button></span></div>
+        <div class="row"><label>크기</label>${szNum("size", el)}${mixedBy(boldOf) ? mixTag("bold") : ""}<span class="seg" data-k="bold" style="margin-left:auto"><button data-v="0" class="${boldOf(el) || mixedBy(boldOf) ? "" : "on"}">보통</button><button data-v="1" class="${boldOf(el) && !mixedBy(boldOf) ? "on" : ""}" style="font-weight:700">굵게</button></span></div>
         ${seg("정렬", "align", el, [["left", "⇤ 왼쪽"], ["center", "↔ 가운데"], ["right", "⇥ 오른쪽"]], el.type === "pill" || el.type === "ellipse" ? "center" : "left")}
         ${seg("세로", "valign", el, [["top", "⤒ 위"], ["middle", "↕ 가운데"], ["bottom", "⤓ 아래"]], el.type === "text" ? "top" : "middle")}
         ${num("줄 높이", "lineHeight", el, 0.05)}${colorRow("글자색", "color", el)}
@@ -1339,7 +1343,7 @@
         <h3 style="margin-top:8px">데이터 - 첫 줄 = 범주 | 계열 이름…, 다음 줄 = 범주 | 값… <button class="chip sm" data-act="charttbl" style="margin-left:auto" title="표 격자에서 셀을 고쳐 쓴다(행·열 추가, Excel 붙여넣기)">▦ 표로 편집</button></h3><textarea data-chart="1" style="min-height:120px;font-family:Consolas,monospace;font-size:13px" title="Excel 에서 복사한 탭 구분 줄도 됩니다">${esc(chartToText(el))}</textarea>
         ${seg("범례", "legend", { legend: el.legend || (((el.series || []).length > 1 || el.chart === "pie" || el.chart === "doughnut") ? "bottom" : "none") }, [["none", "없음"], ["bottom", "아래"], ["right", "오른쪽"]], "none")}
         ${seg("값 표시", "labels", { labels: el.labels ? "on" : "off" }, [["off", "끔"], ["on", "켬"]], "off")}${seg("눈금선", "grid", { grid: el.grid === false ? "off" : "on" }, [["on", "켬"], ["off", "끔"]], "on")}
-        ${num("글자 크기", "size", el)}${el.chart === "pie" || el.chart === "doughnut" ? "" : `${num("축 최댓값", "axisMax", el)}
+        ${szRow("글자 크기", "size", el)}${el.chart === "pie" || el.chart === "doughnut" ? "" : `${num("축 최댓값", "axisMax", el)}
         <div class="row"><label>값축 제목</label><input type="text" data-k="axisTitle" value="${esc(el.axisTitle || "")}" placeholder="(없음) 예: 억 원"></div>
         <div class="row"><label>범주 제목</label><input type="text" data-k="catTitle" value="${esc(el.catTitle || "")}" placeholder="(없음) 예: 분기"></div>
         <div class="row"><label>숫자 형식</label><input type="text" data-k="numFmt" value="${esc(el.numFmt || "")}" placeholder="#,##0 · 0.0 · 0% · #,##0&quot;억&quot;" title="눈금·값 표시의 숫자 형식(Excel 식) - PPTX 는 같은 형식 코드. 100% 누적은 비우면 0%"></div>`}
@@ -1364,14 +1368,14 @@
         <datalist id="langList">${langOptions()}</datalist>
         <div class="row"><label>줄 번호</label><label class="switch" style="margin-left:0" title="코드 왼쪽 줄 번호 열 - 끄면 화면·PPTX 모두 번호 없이"><input type="checkbox" data-linenosw="1"${ln ? " checked" : ""}><span class="track"></span></label>
           <button class="chip sm" data-copy="code" title="코드 글자를 클립보드에 복사(줄 번호·색 없이)" style="margin-left:auto">📋 복사</button></div>
-        ${num("크기(px)", "size", el)}${num("줄 높이", "lineHeight", el, 0.05)}${num("시작 번호", "start", el)}
+        ${szRow("크기", "size", el)}${num("줄 높이", "lineHeight", el, 0.05)}${num("시작 번호", "start", el)}
         <div class="row"><label>강조 줄</label><input type="text" data-list="focus" value="${esc((el.focus || []).join(", "))}" placeholder="예: 1, 9"></div>
         <div class="row"><label>발췌</label><input type="text" data-list="show" value="${esc(showToText(el.show))}" placeholder="예: 2, 13-24 (비우면 전체)"></div>
         <div class="row"><button class="chip sm" data-fit="code">높이를 줄 수에 맞추기</button><span class="hint">표시 ${Render.codeLines(el).length}줄 (15~18줄 이내 권장)</span></div></div>`; }
     if (el.type === "plan") h += `<div class="sec"><h3>실행계획 원문 - [[값]] = 경고 강조, [[ok:값]] = 개선 강조 (폭 불변)</h3><textarea data-k="text" style="min-height:180px">${esc(el.text || "")}</textarea>
-        ${num("크기(px)", "size", el, 0.5)}${num("줄 높이", "lineHeight", el, 0.05)}${fontInfoHtml(el)}</div>`;
+        ${szRow("크기", "size", el)}${num("줄 높이", "lineHeight", el, 0.05)}${fontInfoHtml(el)}</div>`;
     if (el.type === "bullets") h += `<div class="sec"><h3>글머리 - 줄마다 항목, 앞에 공백 두 칸 = 하위 항목</h3><textarea data-bul="1" style="min-height:140px;font-family:var(--font);font-size:13px">${esc(bulletsToText(el.items))}</textarea>
-        ${num("크기(px)", "size", el)}${num("하위 크기", "subSize", el)}${num("줄 높이", "lineHeight", el, 0.05)}${num("항목 간격", "gap", el)}
+        ${szRow("크기", "size", el)}${szRow("하위 크기", "subSize", el, "자동")}${num("줄 높이", "lineHeight", el, 0.05)}${num("항목 간격", "gap", el)}
         ${colorRow("점 색", "dot", el)}${colorRow("글자색", "color", el)}${colorRow("하위 글자색", "subColor", el)}
         ${fontPickRow(el)}${fontInfoHtml(el)}</div>
         <details class="sec fold" data-fold="bul-marker"${LS.get("fold-bul-marker", "0") === "1" ? " open" : ""}><summary><h3 style="display:inline-flex;margin:0">글머리 종류 <span class="hint" title="항목 글 앞에 직접 적은 번호·기호(1. · a) · ① · - · • …)가 있으면 그것이 먼저 쓰인다">글 앞의 번호·기호가 우선</span></h3></summary>
@@ -1388,7 +1392,7 @@
       h += `<div class="sec"><h3>표 객체 - 줄 = 행, 칸은 " | " (셀 서식은 남음)</h3><textarea data-tbl="1" style="min-height:140px">${esc(objRowsText(el))}</textarea>
         <div class="row"><label>행·열</label><button class="chip sm" data-tblop="row+" title="맨 아래에 행 추가">＋행</button><button class="chip sm" data-tblop="row-" title="맨 아래 행 지우기">－행</button><button class="chip sm" data-tblop="col+" title="맨 오른쪽에 열 추가">＋열</button><button class="chip sm" data-tblop="col-" title="맨 오른쪽 열 지우기">－열</button><span class="hint" style="margin:0">${nr}×${nc}</span></div>
         <div class="row"><label>열 비율</label><input type="text" data-objcols="1" value="${esc((el.cols || []).map((c) => (c && typeof c === "object" ? c.w == null ? 1 : c.w : c)).join(", "))}" placeholder="예: 2, 1, 1"></div>
-        ${num("크기(px)", "style.size", { "style.size": st.size })}${fontPickRow(el)}${colorRow("머리 면", "style.headFill", { "style.headFill": st.headFill })}${colorRow("머리 글자", "style.headColor", { "style.headColor": st.headColor })}${colorRow("선 색", "style.rule", { "style.rule": st.rule })}
+        ${szRow("크기", "style.size", { "style.size": st.size })}${fontPickRow(el)}${colorRow("머리 면", "style.headFill", { "style.headFill": st.headFill })}${colorRow("머리 글자", "style.headColor", { "style.headColor": st.headColor })}${colorRow("선 색", "style.rule", { "style.rule": st.rule })}
         ${seg("격자", "style.gridLines", { "style.gridLines": st.gridLines ? "on" : "off" }, [["off", "가로선만"], ["on", "모든 칸"]], "off")}${seg("머리 행", "style.header", { "style.header": st.header === false ? "off" : "on" }, [["on", "있음"], ["off", "없음"]], "on")}${seg("줄무늬", "style.banding", { "style.banding": st.banding ? "on" : "off" }, [["off", "없음"], ["on", "한 줄 걸러"]], "off")}
         <div class="row"><label>행 높이</label><button class="chip sm" data-act="tfit" title="글 양에 맞춰 행 높이를 다시 나눈다(표 높이도 바뀜)">↕ 글에 맞춤</button><span class="hint" style="margin:0">열·행 경계를 끌어 폭·높이 조절</span></div>
         <div class="row"><button class="chip sm" data-act="totable" title="렌더 표로 - 셀·행 단위 글자 서식은 버린다">⇄ 렌더 표로 변환</button><span class="hint" style="margin:0">표 안을 눌러 셀을 고르면 셀 서식을 넣을 수 있다</span></div></div>`;
@@ -1404,7 +1408,7 @@
         <div class="row"><label>열 너비</label><button class="chip sm${el.colMode === "manual" ? "" : " on"}" data-act="tcolauto" title="내용에 맞춰 열을 나눈다 - 글이 짧은 열은 좁게, 남는 너비는 글이 긴 열에. 글을 고치면 다시 맞춘다(병합 칸이 있는 표는 지금 너비 그대로)">자동</button><button class="chip sm${el.colMode === "manual" ? " on" : ""}" data-act="tcolmanual" title="지금 열 너비를 그대로 둔다 - 열 경계를 끌거나 열 비율을 적으면 이쪽으로 바뀐다">사용자 지정</button><span class="hint" style="margin:0">${el.colMode === "manual" ? "지금 너비 유지" : "내용에 맞춰 나눔"}</span></div>
         <div class="row"><label>열 비율</label><input type="text" data-list="colW" value="${esc((el.colW || []).join(", "))}"></div>
         <div class="row"><label>행 비율</label><input type="text" data-list="rowH" value="${esc((el.rowH || []).join(", "))}" placeholder="비우면 고르게 · 예: 44, 46, 70"></div>
-        ${num("크기(px)", "size", el)}${colorRow("머리 면", "headFill", el)}${colorRow("머리 글자", "headColor", el)}
+        ${szRow("크기", "size", el)}${colorRow("머리 면", "headFill", el)}${colorRow("머리 글자", "headColor", el)}
         ${fontPickRow(el)}<div class="hint">역할(본문 · 제목 · 고정폭) = 본문 셀 전체(머리 행은 항상 본문) · 글꼴 이름 = 머리 행까지 모든 칸. 열마다 역할을 다르게 하려면 아래 열별 글꼴.</div>
         <div class="row"><label>열별 글꼴</label><input type="text" data-list="colFont" value="${esc((el.colFont || []).map((f) => f || "").join(", "))}" placeholder="비우면 위 유형 · 예: body, mono, body" title="열마다 body(일반)·mono(코드)·heading(제목 글꼴) - 빈 칸은 위 유형. 머리 행은 항상 본문"></div></div>`;
     if (el.type === "plan-table") h += `<div class="sec"><h3>실행계획 표</h3>${fontInfoHtml(el)}<div class="hint">rows[].cells · depth(들여쓰기) · hl({열 번호: "warn"|"ok"}) · note(오른쪽 설명) - 아래 JSON 에서 고친다.</div></div>`;
@@ -1472,9 +1476,10 @@
       const k = findLang(t.value); if (!k) { toast(`모르는 언어: ${t.value} - 목록에서 고르세요`); return; }
       mutate((x) => { x.lang = k; }, (x) => x.type === "code"); return;
     }
+    if (t.dataset.pt && t.dataset.mixed != null && t.value === "") return;  // 공용 크기 칸(pt)의 '섞임' 빈 값 - 고른 요소들의 크기를 지우지 않는다
     snapshot();
     if (t.dataset.k) {  // 다중 선택이면 공통 속성으로 - 같은 종류 요소 모두(위치·크기·잠금은 선이 아닌 모든 요소). 글자 내용은 주 선택만
-      const k = t.dataset.k, v = t.type === "checkbox" ? t.checked : t.value;
+      const k = t.dataset.k, v = t.type === "checkbox" ? t.checked : t.dataset.pt && +t.value > 0 ? ptPx(+t.value) : t.value;  // data-pt = 공용 크기 칸(pt) → 저장은 px
       const geo = ["x", "y", "w", "h"].includes(k), all = k === "locked";
       const targets = k === "text" ? [el] : selEls().filter((x) => x === el || all || (geo ? !isLine(x) && !isLine(el) : x.type === el.type));
       targets.forEach((x) => setProp(x, k, v));

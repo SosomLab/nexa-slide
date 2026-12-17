@@ -27,5 +27,11 @@ for (const [s, want] of [["찾을 수 없는 링크 대상: #없는탭!A1 · 닫
   ["개체 2개를 붙였습니다 · 그림 1개는 가져오지 못했습니다", "Pasted 2 object(s) · Could not bring in 1 picture(s)"], ["시작 페이지 · 포트 3", "Start page · Port 3"], ["차트 1개는 그림으로 붙였습니다 · 그림 1개는 가져오지 못했습니다", "Pasted 1 chart(s) as pictures · could not bring in 1 picture(s)"]]) {
   const v = w.I18N.t(s); const ok = v === want; console.log(ok ? "  ok" : "  FAIL", s, "→", v); if (!ok) bad = 1;
 }
+// PG-194 - 0.25.245 분리형 단추 · 크기 칸의 풍선말(이름 - 값)은 이름과 값을 따로 번역(값에 ' · ' 가 있어도 조각 번역보다 먼저)
+for (const [s, want] of [["글자색 - #ff0000", "Text color - #ff0000"], ["글자색 - 마지막 설정 다시 적용", "Text color - reapply the last setting"], ["셀 테두리 - 고르기", "Cell borders - choose"],
+  ["선 모양(굵기 · 모양) - 1pt · 실선", "Line style (width · dash) - 1pt · Solid"], ["셀 테두리 - 모두 · 1pt · 실선", "Cell borders - All · 1pt · Solid"],
+  ["채우기 - 지금 없음 (색 고르기)", "Fill - now None (pick a color)"], ["글자 크기(pt) - 목록", "Font size (pt) - list"], ["글자 크기(pt) 목록", "Font size (pt) list"], ["최근 쓴 색", "Recent colors"]]) {
+  const v = w.I18N.t(s); const ok = v === want; console.log(ok ? "  ok" : "  FAIL", s, "→", v); if (!ok) bad = 1;
+}
 if (w.I18N.options().length < 3) bad = 1;
 process.exit(bad);
