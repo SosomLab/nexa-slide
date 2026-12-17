@@ -1258,7 +1258,7 @@
    *  칸 자리 · 칸 글 = 공용 낮은 층(NexaHtmlGrid.htmlGrid - colspan 50 · rowspan 200 까지 · rowspan 이 표 끝을 넘으면 끝까지만(브라우저·워드와 같다) ·
    *  글은 "lines"(줄바꿈은 <br> 과 문단·목록·행 경계에서만 · 원문의 줄바꿈·여러 칸 띄움은 한 칸으로 · 줄마다 다듬기)). 여기는 글 격자 + 합친 칸 목록으로 옮기기만 */
   function parseHtmlGrid(html) {
-    const g = NexaHtmlGrid.htmlGrid(html || "", { span: { maxCs: 50, maxRs: 200, clip: true }, text: "lines" }); if (!g) return null;
+    const g = NexaHtmlGrid.htmlGrid(html || "", { span: { maxCs: 50, maxRs: 200 }, text: "lines" }); if (!g) return null;
     const grid = g.trs.map(() => []), spans = [];
     for (const { r, c, rs, cs, text } of g.cells) {  // 엑셀 넘친 글(mso-ignore:colspan)은 cs = 1(자리만 차지 - 병합 아님)
       for (let i = 0; i < rs; i++) for (let j = 0; j < cs; j++) grid[r + i][c + j] = i || j ? "" : text;

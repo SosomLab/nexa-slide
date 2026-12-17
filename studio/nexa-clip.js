@@ -526,7 +526,7 @@
   /** 지금 붙여넣기가 '글로 붙여넣기'(Ctrl+Shift+V)인가 - 화면의 붙여넣기 처리기가 묻는다(표 · 그림으로 받지 않고 글로) */
   const asText = (consume) => { const on = Date.now() - shiftAt < 1500; if (consume) shiftAt = 0; return on; };  // consume - 이 붙여넣기에서 쓰고 끝(다음 Ctrl+V 를 글로 오인하지 않게)
   /** HTML 안의 첫 표 → 글 격자 [[글, …], …](네모꼴 · 합친 칸은 왼쪽 위 칸에 글 · 나머지는 빈 글) | null. PowerPoint · Excel · Word · 웹의 표 복사가 이 꼴로 온다.
-   *  칸 자리 · 글 = 공용 낮은 층(HG.htmlGrid - colSpan · rowSpan 200 · 500 까지). 엑셀 넘친 글(colspan + mso-ignore:colspan)은 htmlTable 과 같은 기준(규칙까지 합친 style - ignore "css")으로
+   *  칸 자리 · 글 = 공용 낮은 층(HG.htmlGrid - colSpan · rowSpan 200 · 500 까지 · rowspan 은 표 끝까지). 엑셀 넘친 글(colspan + mso-ignore:colspan)은 htmlTable 과 같은 기준(규칙까지 합친 style - ignore "css")으로
    *  병합이 아니라 한 칸으로 읽는다 - 글은 원래 칸에 · 넘친 자리는 빈 글(Excel 에서 보이는 칸 자리와 같다) */
   function htmlGrid(html) {
     if (!html) return null;
@@ -538,10 +538,10 @@
   /** HTML 안의 첫 표를 서식까지 읽는다 → { rows: [[칸 | null(합친 칸에 가려짐)]], colW: [px], rowH: [px], rule: 선 색 | null } | null.
    *  칸 = { t: 글(문단은 줄바꿈), bg?, c?, b?, i?, al?(left | center | right), va?(top | middle | bottom), size?(pt), rs?, cs?, ff?(opt.face 일 때만 - 첫 글꼴 이름) }.
    *  PowerPoint · Excel · Word 는 칸 서식을 <style> 의 규칙(td · .oa1 · .xl65)과 칸 · 문단 · span 의 style 에 나눠 싣는다 - 규칙 → 클래스 → 인라인 순서로 합쳐 읽는다.
-   *  칸 자리 · 칸 style · 표 찾기 = 공용 낮은 층(HG.htmlGrid - colspan 은 속성 글을 수로("3px" = 1) · 규칙까지 합친 mso-ignore - 남긴 차이). 여기는 표 객체 모형으로 옮기기만 */
+   *  칸 자리 · 칸 style · 표 찾기 = 공용 낮은 층(HG.htmlGrid - span 은 네 읽기와 같은 규칙 spanAttrs("3px" = 3 · rowspan 은 표 끝까지 - PG-185 ③) · 규칙까지 합친 mso-ignore - 남긴 차이). 여기는 표 객체 모형으로 옮기기만 */
   function htmlTable(html, opt) {
     if (!html) return null;
-    const g = HG.htmlGrid(html, { span: { from: "attr", maxCs: 200, maxRs: 500, ignore: "css" }, css: "clip" }); if (!g) return null;
+    const g = HG.htmlGrid(html, { span: { maxCs: 200, maxRs: 500, ignore: "css" }, css: "clip" }); if (!g) return null;
     const styleOf = g.styleOf, text = HG.flatText;
     const al = (v) => (/^(center|right|left)$/i.test(String(v || "")) ? String(v).toLowerCase() : null), va = (v) => (/^(top|middle|bottom)$/i.test(String(v || "")) ? String(v).toLowerCase() : /^center$/i.test(String(v || "")) ? "middle" : null);
     const rowH = [], cellW = [], borders = {}, made = new Map(), byRow = g.trs.map(() => []);

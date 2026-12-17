@@ -2095,7 +2095,7 @@
     // 칸 안의 글이 모두 굵은가 - <b> · <strong> · style font-weight(bold · 600 이상)인 조상 아래(mso-bidi-font-weight 는 오른쪽에서 왼쪽 글자용이라 보지 않는다)
     const boldAt = (n, td) => { for (let x = n.parentNode; x && x !== td; x = x.parentNode) { if (/^(b|strong)$/i.test(x.nodeName)) return true; const m = /(?:^|;)\s*font-weight\s*:\s*([^;]+)/i.exec((x.getAttribute && x.getAttribute("style")) || ""); if (m) { const v = m[1].trim().toLowerCase(); return v === "bold" || +v >= 600; } } return false; };
     const innerBold = (td) => { const tw = td.ownerDocument.createTreeWalker(td, 4); let n, any = false; while ((n = tw.nextNode())) { if (!n.nodeValue.trim()) continue; if (!boldAt(n, td)) return false; any = true; } return any; };
-    const grid = Array.from({ length: g.rows }, () => []), fmlas = [];  // 칸 자리 = 공용 낮은 층(nexa-htmlgrid.js · 상한 없음) · fmlas = 칸의 x:fmla [행, 열, 수식]
+    const grid = Array.from({ length: g.rows }, () => []), fmlas = [];  // 칸 자리 = 공용 낮은 층(nexa-htmlgrid.js · span 규칙 spanAttrs - colspan 1000 · rowspan 은 표 끝까지 · 그 밖의 상한 없음) · fmlas = 칸의 x:fmla [행, 열, 수식]
     // 칸의 글(낮은 층 "cell") - 줄바꿈은 <br>(칸 안 Alt+Enter) 과 문단 경계에서만. HTML 원문의 줄바꿈 · 들여쓰기는 빈칸 하나다(엑셀은 긴 글과 <br> 뒤를 원문에서 줄을 나눠 들여 적는다 -
     // 그대로 읽으면 Enter 를 친 것처럼 줄이 갈리고 둘째 줄부터 앞에 빈칸이 붙는다). 줄 앞뒤의 빈칸은 떼고, 띄어쓰기를 지키는 &nbsp;(mso-spacerun)는 남긴다
     for (const { td, r, c, rs, cs, css, text: raw, xl } of g.cells) {  // 엑셀 넘친 글(mso-ignore:colspan)은 cs = 1(자리만 차지 - 병합 아님)
