@@ -737,14 +737,16 @@
     const F = $("#ftb"), el = selEl();
     if (S.mode === "edit" && S.editing && S.editing.rich) {  // 글을 고치는 중 - 고른 글에 거는 글자 서식(공용 글 편집 엔진, PG-108). 누를 때 편집 상자의 초점을 잃지 않게 mousedown 을 막는다
       const o = { cls: "ib", color: (c) => Render.color(c) };
-      F.innerHTML = NexaFormat.html(["b", "i", "u", "s", "sup", "sub"], o) + `<span class="vsep"></span>` + NexaFormat.html(["c", "hl"], o) + `<span class="pt" style="min-width:0">고른 글에 적용 · Esc 로 끝</span>`;
+      F.innerHTML = NexaFormat.html(["b", "i", "u", "s", "sup", "sub"], o) + `<span class="vsep"></span>` + NexaFormat.html(["c", "hl"], { ...o, split: {} }) + `<span class="pt" style="min-width:0">고른 글에 적용 · Esc 로 끝</span>`;
       NexaFormat.sync(F, S.editing.rich.ed.state().marks);
       F.classList.add("show"); return;
     }
     if (S.mode !== "edit" || !el || S.editing) { F.classList.remove("show"); F.innerHTML = ""; return; }
     const lk = !!el.locked, t = el.type; let h = "";
     const sel = (f, title, opts, cur) => `<select data-f="${f}" title="${title}">${opts.map(([k, l]) => `<option value="${esc(k)}"${cur === k ? " selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
-    const sw = (f, icon, title, v, dflt) => `<button class="ib" data-f="${f}" title="${title} - ${esc(fillLabel(v))}">${icon}<span class="sw" style="background:${swatch(v || dflt)}"></span></button>`;
+    // 색 단추 = 분리형(공용 NexaColor.button - 페이지 · 시트와 같은 모양): 왼쪽 = 마지막 색 바로(막대 = 그 색) · 오른쪽 ▾ = 색 창(풍선말 = 지금 값). 두 단추 모두 data-f(왼쪽은 .nx-cb-main 으로 가른다)
+    const sw = (f, icon, title, v, dflt) => (window.NexaColor && NexaColor.button ? NexaColor.button({ key: colorKind(f, el), color: swatch, icon, title, cls: "ib", attr: `data-f="${f}"`, mainAttr: `data-f="${f}"`, moreTitle: `${title} - 지금 ${fillLabel(v || dflt)} (색 고르기)` })
+      : `<button class="ib" data-f="${f}" title="${title} - ${esc(fillLabel(v))}">${icon}<span class="sw" style="background:${swatch(v || dflt)}"></span></button>`);
     const vsep = `<span class="vsep"></span>`;
     if (t === "shape") h += sel("shape", "도형 종류", Render.shapeNames(), el.shape);
     if (t === "chart") h += sel("chart", "차트 종류", CHART_KINDS.map(([k, , l]) => [k, l]), el.chart || "column");
@@ -754,7 +756,7 @@
       if (FONT_PICK_TYPES(el)) h += fontPickHtml(`data-f="font"`, fontPickOf(el), t === "table" || t === "table-obj" ? "글꼴 - 세트의 역할(본문·제목·고정폭) 또는 글꼴 이름 (역할은 표 본문 셀 · 이름은 모든 칸)" : "글꼴 - 세트의 역할(본문·제목·고정폭) 또는 글꼴 이름", mixedBy(fontPickOf));
       h += `<input class="num" type="number" min="6" max="400" step="1" data-f="size" value="${sz}" title="글자 크기(px) - PPT pt = px × 0.75">
         <button class="ib" data-f="sizePreset" title="크기 프리셋">▾</button><span class="pt" title="PowerPoint 글자 크기">${+(sz * 0.75).toFixed(2)}pt</span>`;
-      if (TEXTY.has(t) || t === "bullets") h += `<button class="ib" data-f="color" title="글자색 - ${esc(el.color || "기본")}"><b style="text-decoration:underline;text-decoration-color:${swatch(el.color || "on-surface")};text-decoration-thickness:3px">A</b></button>`;
+      if (TEXTY.has(t) || t === "bullets") h += sw("color", "<b>A</b>", "글자색", el.color, "on-surface");
       if (TEXTY.has(t)) {
         const alOf = (x) => x.align || (x.type === "pill" || x.type === "ellipse" || x.type === "shape" ? "center" : "left");
         const mxB = mixedBy(boldOf), mxA = mixedBy(alOf), mxAttr = (m) => (m ? ' data-mixed="1"' : "");  // 여러 요소의 값이 다르면 켜짐 없이(속성 패널과 같은 판정 - DP-P71)
@@ -798,7 +800,7 @@
     if (t === "image") h += `${vsep}<input class="num" type="number" min="0" max="100" step="5" data-f="opacity" value="${Math.round((el.opacity == null ? 1 : el.opacity) * 100)}" title="투명도 % (100 = 그대로)" style="width:58px"><span class="pt" style="min-width:0">%</span><button class="ib${el.crop && el.crop.some((v) => v) ? " on" : ""}" data-f="crop" title="자르기 % - 왼쪽·위·오른쪽·아래">✂ ▾</button>${sel("effect", "프레임 효과 - 원본은 그대로", EFFECTS, el.effect || "")}<button class="ib" data-f="imgpick" title="그림 바꾸기 - 새 그림 파일을 올려 이 자리에(폭 유지, 높이는 비율로)">🖼</button>${el.mermaid != null ? `<button class="ib" data-f="mermaid" title="다이어그램 코드 수정 (mermaid)">⌘</button>` : ""}`;
     if (t === "group") h += `${vsep}<button class="ib" data-f="ungroup" title="묶음 풀기 (Ctrl+Shift+G) - 자식 ${(el.children || []).length}개를 낱개로">⧈ 풀기</button>`;
     if (isLine(el)) {
-      h += `<button class="ib" data-f="color" title="선 색">━<span class="sw" style="background:${swatch(el.color || "on-surface")}"></span></button>
+      h += sw("color", "━", "선 색", el.color, "on-surface") + `
         <input class="num" type="number" min="0.5" max="20" step="0.5" data-f="width" value="${el.width || 2}" title="두께(px)">
         <button class="ib" data-f="head" title="화살 머리 - 누를 때마다 바뀜">${{ none: "-", end: "→", start: "←", both: "↔" }[el.head || (el.type === "arrow" ? "end" : "none")]}</button>
         <button class="ib" data-f="dash" title="선 모양 - 누를 때마다 바뀜">${{ solid: "실선", dash: "파선", dot: "점선" }[el.dash || "solid"]}</button>`;
@@ -851,9 +853,15 @@
   const hasFill = (x) => ["rect", "ellipse", "pill", "text", "plan", "shape"].includes(x.type);
   const hasStroke = (x) => ["rect", "ellipse", "pill", "text", "shape"].includes(x.type);
   const hasColor = (x) => TEXTY.has(x.type) || x.type === "bullets" || isLine(x);
-  function palette(anchor, cur, allowNone, apply) {
+  // 서식 줄 색 단추의 색 종류(분리형 단추의 '마지막 색' - 공용 NexaColor 종류: 세 화면 · 새로고침 · 다른 문서에서도 같은 기억). color = 선이면 선 색 · 아니면 글자색
+  const COLOR_KIND = { fill: "fill", stroke: "line", dot: "text", cfill: "cell", ccolor: "text", headFill: "cell", headColor: "text", cbd: "border" };
+  const colorKind = (f, el) => (f === "color" ? (el && isLine(el) ? "line" : "text") : COLOR_KIND[f] || "");
+  function palette(anchor, cur, allowNone, apply, alpha) {
     // 공용 색 고르기 창(nexa-color.js - 페이지·시트와 같은 창): 테마 색(이름으로 저장 - 템플릿을 바꾸면 따라 바뀐다) + 표준 색·직접 고르기(#rrggbb 로 저장)
-    if (window.NexaColor) return NexaColor.open(anchor, { value: typeof cur === "string" ? cur : "", groups: (S.tokens && S.tokens.groups) || {}, color: (c) => Render.color(c), allowNone: !!allowNone, noneLabel: "없음", onPick: (v) => apply(v || "") });
+    // 분리형 단추(서식 줄)의 왼쪽이면 창 없이 마지막 색 · 오른쪽 ▾ 면 창(고른 색 = 다음 마지막 색). alpha = 투명도 줄(채움 · 테두리 · 선 - 고르면 "#rrggbbaa" · 테마 색도 색 값으로 풀린다)
+    const lk = anchor && anchor.dataset && anchor.dataset.f ? colorKind(anchor.dataset.f, selEl()) : "";
+    if (window.NexaColor && lk && NexaColor.isMain(anchor)) { const v = NexaColor.last(lk); if (v) return apply(alpha ? v : NexaColor.base6(v)); }
+    if (window.NexaColor) return NexaColor.open(anchor, { value: typeof cur === "string" ? cur : "", groups: (S.tokens && S.tokens.groups) || {}, color: (c) => Render.color(c), allowNone: !!allowNone, noneLabel: "없음", alpha: !!alpha, lastKey: lk || undefined, onPick: (v) => apply(v || "") });
     const T = S.tokens, groups = Object.entries(T.groups || {});
     const items = [];
     if (allowNone) items.push({ label: "없음", on: !cur, act: () => apply("") });
@@ -1009,9 +1017,10 @@
       { icon: "⇅", label: "상하 뒤집기", on: !!el.flipV, act: () => mutate((x) => { if (x.flipV) delete x.flipV; else x.flipV = true; }, ROTATABLE) },
     ]);
     if (f === "sizePreset") openMenu(t, SIZE_PRESETS.map((v) => ({ label: `${v}px · ${+(v * 0.75).toFixed(2)}pt`, on: (el.size || defSize(el)) === v, act: () => mutate((x) => { x.size = v; }, (x) => SIZED.has(x.type)) })));
-    if (f === "color") palette(t, el.color, false, (c) => mutate((x) => { x.color = c; }, hasColor));
-    if (f === "fill") palette(t, el.fill, true, (c) => mutate((x) => { if (c) x.fill = c; else delete x.fill; }, hasFill));
-    if (f === "stroke") palette(t, el.stroke, true, (c) => mutate((x) => { if (c) x.stroke = c; else delete x.stroke; }, hasStroke));
+    // 투명도 줄 - 채움 · 테두리 · 선 색만(글자색에는 없다 - 고른 요소에 글자 요소가 섞이면 끈다)
+    if (f === "color") { const cs = selEls().filter(hasColor), lineOnly = cs.length > 0 && cs.every(isLine); palette(t, el.color, false, (c) => mutate((x) => { x.color = c; }, hasColor), lineOnly); }
+    if (f === "fill") palette(t, el.fill, true, (c) => mutate((x) => { if (c) x.fill = c; else delete x.fill; }, hasFill), hasFill(el));
+    if (f === "stroke") palette(t, el.stroke, true, (c) => mutate((x) => { if (c) x.stroke = c; else delete x.stroke; }, hasStroke), true);
     if (f === "bold") { const on = !selEls().filter((x) => TEXTY.has(x.type)).every(boldOf); mutate((x) => { x.bold = on; }, (x) => TEXTY.has(x.type)); }  // 엑셀 방식(DR-P24 와 같게) - 하나라도 보통이면 모두 굵게, 전부 굵을 때만 끈다
     if (f === "align") mutate((x) => { x.align = t.dataset.v; }, (x) => TEXTY.has(x.type));
     if (f === "spacing") {
@@ -3989,6 +3998,7 @@
     });
     // 글 편집 중 서식 줄 - 글자색·형광은 공용 색 고르기 창(nexa-color.js)으로: 고른 글자 구간에만 건다(한 글 상자 안에서 글자마다 다른 색). 값 = 테마 색 이름 또는 #rrggbb → 표기 [[색|글]] · [[bg:색|글]]
     NexaFormat.bind($("#ftb"), () => (S.editing && S.editing.rich ? S.editing.rich.ed : null), {
+      split: {}, color: (c) => Render.color(c),
       after: () => { if (S.editing && S.editing.rich) NexaFormat.sync($("#ftb"), S.editing.rich.ed.state().marks); },
       focus: () => { const h = S.editing && S.editing.rich && S.editing.rich.host; if (h && document.activeElement !== h) h.focus(); },
       pick: (k, anchor, apply, cur) => NexaColor.open(anchor, {

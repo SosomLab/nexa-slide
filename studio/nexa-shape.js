@@ -25,6 +25,7 @@
 //       ftype "grad" = 지금 색에서 시작하는 두 색 그라데이션으로 · g1/g2 = 시작/끝 색 · gangle = 방향(도 · 0 = 왼→오 · 90 = 위→아래) · 색을 고르면(fill) 단색으로 돌아간다
 //   NexaShape.menu(o, a)              → 개체 오른쪽 메뉴의 항목(두 화면 같은 순서 - 아래 menu 주석)
 //   NexaShape.bind(host, a)           → host 안의 칸을 연결. a = { target(el) → 도형 id | null · get(id) → 도형 · set(id, fn) 저장(fn(도형) → 새 도형) · color(c) → CSS 색 · groups(key) → 색 창의 테마 색 묶음
+  //       · 색 칸(채움 fill · 선 색 lc · 테두리 색 bc) 끝 = 분리형 색 단추(왼쪽 [data-ns-last] 마지막 색 바로 · 오른쪽 [data-ns-more] 색 창 + 투명도 줄 - 고른 "#RRGGBBAA" 는 색 → 투명도 칸 순서로 한 번에 저장)
   //       · shapeGroups: 도형 바꾸기(shape 칸 - select) 무리 [[이름…], …] - 없으면 SWAP_GROUPS }
   //   NexaShape.swapShape(o, to, groups) → 도형 종류를 바꾼 새 도형(순수 함수 - 못 바꾸면 o 그대로). groups = 같이 바꿀 수 있는 무리(없으면 SWAP_GROUPS = 선 · 화살표 / 사각형 · 둥근 사각형 · 타원)
   //       · 지금 종류(없으면 rect)와 같은 무리 안의 이름으로만 · 선(LINES)과 선 아닌 것은 무리를 어떻게 넘겨도 서로 바꾸지 않는다(채움 · 회전 · 그림자 · 글 키가 다르다)
@@ -228,7 +229,13 @@
 
   const seg = (key, list, now) => `<div class="pseg">${list.map(([v, l]) => `<button type="button" data-ns="${key}" data-v="${esc(v)}" class="${same(v, now) ? "on" : ""}">${esc(l)}</button>`).join("")}</div>`;
   const withNow = (list, now) => (now && !list.some(([v]) => same(v, now)) ? [...list, [now, "지금 색"]] : list);
-  const more = (html, key, now) => html.replace(/<\/div>$/, `<button type="button" data-ns-more="${key}" data-now="${esc(now || "")}" title="다른 색 고르기(표준 색 · 직접 고르기)">색…</button></div>`);
+  // 색 칸 끝의 분리형 단추(NexaColor.button - 세 화면 같은 모양): 왼쪽 [data-ns-last] = 마지막 색 바로 적용 · 오른쪽 [data-ns-more] = 공용 색 창(채움 · 선 · 테두리는 투명도 줄까지)
+  //   마지막 색 = 공용 색 종류(채움 fill · 선 · 테두리 line - 세 화면이 같은 기억 · 색 값으로 풀어 적는다). NexaColor 가 없으면(노드 시험) 전의 [색…] 단추
+  const KIND_OF = { fill: "fill", lc: "line", bc: "line" }, ALPHA_OF = { fill: "falpha", lc: "lalpha", bc: "balpha" };
+  const more = (html, key, now) => html.replace(/<\/div>$/, (root.NexaColor && root.NexaColor.button
+    ? root.NexaColor.button({ key: KIND_OF[key], cls: "nx-ns-cb", title: key === "fill" ? "채움 색" : key === "bc" ? "테두리 색" : "선 색", moreTitle: "다른 색 고르기(테마 색 · 표준 색 · 직접 고르기 · 투명도)",
+      attr: `data-ns-more="${key}" data-now="${esc(now || "")}"`, mainAttr: `data-ns-last="${key}"` })
+    : `<button type="button" data-ns-more="${key}" data-now="${esc(now || "")}" title="다른 색 고르기(표준 색 · 직접 고르기)">색…</button>`) + "</div>");
   const num = (key, v, step, min, max) => `<input type="number" data-ns="${key}" step="${step || 1}"${min !== undefined ? ` min="${min}"` : ""}${max !== undefined ? ` max="${max}"` : ""} value="${esc(v)}">`;
 
   /** 속성 칸(순서 = 채움 → (그라데이션 색 → 방향) → 채움 투명도 → 선 → 선 색 → 선 굵기 → 굵기(pt) → 선 투명도 → (머리 - 화살표만) → 회전 → 모서리 → 그림자)
@@ -366,12 +373,26 @@
   /** host 안의 칸 연결 - 단추(data-ns + data-v)는 누를 때, 숫자 칸 · 글 칸(data-ns)은 값이 바뀔 때(change), [색…](data-ns-more)은 공용 색 고르기 창 */
   function bind(host, a) {
     const run = (el, key, value) => { const id = a.target(el); if (id == null) return; a.set(id, (o) => (key === "shape" ? swapShape(o, value, a.shapeGroups) : apply(o, key, value))); };  // 도형 바꾸기는 부르는 쪽 무리로
+    const css = a.color || ((c) => c);
+    /** 색 + 투명도를 한 번에(실행 취소 한 단계) - 채움 · 선 · 테두리: 색 부분은 fill · lc · bc 로(투명도를 남기는 규칙 그대로) 넣은 뒤 투명도 칸(falpha · lalpha · balpha)을 고른 값으로 */
+    const runColor = (el, key, v) => {
+      const ak = ALPHA_OF[key]; if (!v || !ak) return run(el, key, v || "");
+      const id = a.target(el); if (id == null) return;
+      a.set(id, (o) => apply(apply(o, key, base6(v)), ak, HEX.test(v) ? alphaPct(v) : 0));
+    };
     host.addEventListener("click", (e) => {
+      const lb = e.target.closest && e.target.closest("[data-ns-last]");
+      if (lb && host.contains(lb) && root.NexaColor) {  // 분리형 단추의 왼쪽 - 마지막 색 바로
+        const key = lb.dataset.nsLast; e.stopPropagation();
+        runColor(lb, key, root.NexaColor.last(KIND_OF[key]));
+        return;
+      }
       const m = e.target.closest && e.target.closest("[data-ns-more]");
       if (m && host.contains(m) && root.NexaColor) {
         const key = m.dataset.nsMore; e.stopPropagation();
-        // 그림자 색(shc)은 #RRGGBB 만 받는다 - 테마 색 묶음 없이 표준 색 · 직접 고르기만(없음 = 검정 기본)
-        root.NexaColor.open(m, { value: m.dataset.now || "", groups: key === "shc" ? {} : (a.groups && a.groups(key === "g1" || key === "g2" ? "fill" : key === "bc" ? "lc" : key)) || {}, color: a.color || ((c) => c), noneLabel: key === "lc" || key === "bc" || key === "shc" ? "검정(기본)" : "없음", onPick: (v) => run(m, key, v || "") });
+        // 그림자 색(shc)은 #RRGGBB 만 받는다 - 테마 색 묶음 없이 표준 색 · 직접 고르기만(없음 = 검정 기본) · 투명도 줄은 채움 · 선 · 테두리만(그림자는 자체 투명도 칸 · 그라데이션 색은 없음)
+        root.NexaColor.open(m, { value: m.dataset.now || "", groups: key === "shc" ? {} : (a.groups && a.groups(key === "g1" || key === "g2" ? "fill" : key === "bc" ? "lc" : key)) || {}, color: css, noneLabel: key === "lc" || key === "bc" || key === "shc" ? "검정(기본)" : "없음",
+          alpha: !!ALPHA_OF[key], onPick: (v) => { if (v && KIND_OF[key]) root.NexaColor.setLast(KIND_OF[key], v, css); runColor(m, key, v || ""); } });
         return;
       }
       const b = e.target.closest && e.target.closest("button[data-ns]"); if (!b || !host.contains(b) || b.disabled) return;

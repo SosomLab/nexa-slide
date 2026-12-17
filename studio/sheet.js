@@ -622,6 +622,12 @@
   }
   const styleOf = (s) => (s && theme() && theme().styles && theme().styles[s]) || null;
   const palColor = (c) => { if (typeof c !== "string") return c; const p = theme() && theme().palette; return p && p[c] ? p[c] : c; };
+  /** 색 창의 테마 색 묶음(어댑터) - 시트 테마 팔레트의 색을 #hex 로(셀 · 도형에는 색 값이 적힌다 - 테마 이름은 남지 않는다). 테마가 없으면 묶음 없음 */
+  function colorGroups() {
+    const p = theme() && theme().palette; if (!p || typeof p !== "object") return {};
+    const hs = [...new Set(Object.values(p).filter((v) => typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v)).map((v) => v.toLowerCase()))];
+    return hs.length ? { "테마 색": hs } : {};
+  }
   const LINE_DEF = "#BFBFBF";  // 팔레트에 line 이 없을 때 테두리 색
   function bdColor(v) { if (v === true) v = "line"; if (typeof v !== "string" || !v) return null; const c = palColor(v); return /^#[0-9a-f]{3,8}$/i.test(c) ? c : LINE_DEF; }
   /** 테두리 값 → {t, r, b, l} 색. "line"·"#hex" = 네 변, {t,r,b,l} = 변마다(없는 변은 선 없음) */
@@ -1403,7 +1409,7 @@
     $('#tools [data-t="wrap"]').classList.toggle("on", !!o.wrap && !mx("wrap"));
     $('#tools [data-t="merge"]').classList.toggle("on", !!mergeAt(sh, S.cur.r, S.cur.c));
     $('#tools [data-t="freeze"]').classList.toggle("on", !!sh.freeze);
-    $("#colorBar").style.background = o.color || "#000"; $("#fillBar").style.background = o.fill || "#fff";
+    // #colorBar · #fillBar = 분리형 단추의 '마지막 색'(왼쪽 단추가 걸 색 - 워드 방식) · 지금 칸의 색은 ▾ 의 색 창에 표시된다
     fillFmtSel(o.fmt || ""); $("#sizeSel").value = String(o.size || defSize());
     if ([...$("#fontSel").options].some((x) => x.value === (o.font || ""))) $("#fontSel").value = o.font || ""; else fillFontSel(o.font || "");
     for (const [sel, a] of [["#fmtSel", "fmt"], ["#sizeSel", "size"], ["#fontSel", "font"]]) {  // 섞인 목록은 고른 것 없이(빈 칸) - 고르면 범위 전부에 들어간다
@@ -1467,7 +1473,7 @@
     for (const k of ["color", "fill"]) g(k).addEventListener("click", (e) => {
       if (!window.NexaColor) return;
       e.preventDefault();
-      NexaColor.open(g(k), { value: g(k + "On").checked ? g(k).value.toLowerCase() : "", z: 120, noneLabel: k === "fill" ? "채우기 없음" : "자동(지정 안 함)",
+      NexaColor.open(g(k), { value: g(k + "On").checked ? g(k).value.toLowerCase() : "", z: 120, groups: colorGroups(), lastKey: k === "fill" ? "cell" : "text", noneLabel: k === "fill" ? "채우기 없음" : "자동(지정 안 함)",
         onPick: (v) => { if (!dlg.isConnected) return; if (!v) { g(k + "On").checked = false; return; } if (/^#[0-9a-f]{6}$/i.test(v)) { g(k).value = v; g(k + "On").checked = true; } } });
     });
     const close = () => { if (window.NexaColor) NexaColor.close(); dlg.remove(); focusGrid(); };
@@ -2950,8 +2956,10 @@
     $("#sizeSel").innerHTML = NexaFormat.options(NexaFormat.SIZES);  // 크기 목록 = 공용(페이지와 같다)
     { const ab = $("#alBtns"); if (ab) ab.outerHTML = NexaFormat.alignHtml(["left", "center", "right"], { cls: "ib", attr: (k) => `data-t="al" data-v="${k}"` }); }  // 정렬 단추 = 공용 그림(선택자 data-t="al" 은 그대로)
     // 글자색 · 배경 단추 = 공용 c · hl(아래 NexaFormat.bind 가 배선) - 문서를 읽기 전에 넣는다(renderToolState 가 #colorBar · #fillBar 를 칠한다)
-    $('#tools [data-t="clearClr"]').insertAdjacentHTML("beforebegin", NexaFormat.html(["c", "hl"], { cls: "clr", attr: (k) => `data-t="${k === "c" ? "color" : "fill"}"`, title: (k) => (k === "c" ? "글자색" : "배경(채우기)"),
-      label: (k) => (k === "c" ? '<span>A</span><span class="bar" id="colorBar" style="background:#000"></span>' : '<span>▧</span><span class="bar" id="fillBar" style="background:#fff"></span>') }));
+    //   분리형(왼쪽 = 마지막 색 바로 · 오른쪽 ▾ = 색 창 - 세 화면 같은 모양): data-mark · data-t 는 ▾ 쪽 · 막대(#colorBar · #fillBar)는 왼쪽 단추 안 = 마지막 색
+    { const lc = NexaColor.last("text"), lh = NexaColor.last("cell");  // 공용 색 종류(글자색 text · 칸 배경 = 표 칸 채움 cell - 세 화면 같은 기억)
+      $('#tools [data-t="clearClr"]').insertAdjacentHTML("beforebegin", NexaFormat.html(["c", "hl"], { cls: "clr", attr: (k) => `data-t="${k === "c" ? "color" : "fill"}"`, title: (k) => (k === "c" ? "글자색" : "배경(채우기)"), split: { hl: "cell", ownBar: true },
+        label: (k) => (k === "c" ? `<span>A</span><span class="bar nx-cb-bar" id="colorBar" style="background:${esc(lc)}"></span>` : `<span>▧</span><span class="bar nx-cb-bar" id="fillBar" style="background:${esc(lh)}"></span>`) })); }
     fillFmtSel("");
     if (LS.get("sheetNoSide", "0") === "1" && !PREVIEW) document.body.classList.add("noside");
     // 옆 패널 폭(기억한 값)은 아래 NexaSide.resizer 가 넣는다
@@ -3063,14 +3071,14 @@
     // 굵게 · 기울임 · 밑줄 · 취소선 - 공용 단추(nexa-format.js). 시트는 글 편집기가 아니라 고른 칸들의 서식을 켜고 끈다(취소선의 칸 속성 이름은 strike)
     $("#undoSep").insertAdjacentHTML("afterend", NexaFormat.html(["b", "i", "u", "s"], { cls: "ib", attr: (k) => `data-t="${k}"`, title: (k) => (k === "s" ? "취소선 (Ctrl+5)" : "") }));
     // 글자색 · 배경 - 공용 색 단추(c · hl - 페이지 · 슬라이드와 같은 배선). 시트 고유: 단추 안은 지금 칸 색 막대(#colorBar · #fillBar - 전과 같은 그림) · hl = 칸 배경(fill)
-    //   누르면 공용 색 고르기 창(지금 값 = 막대의 색) · 고른 값은 #RRGGBB 대문자로 고른 칸 전체에(applyStyle - 실행 취소 한 단계) · 없음 = 그 색만 지운다 · 키보드 click 도 같은 길
-    const barHex = (sel) => { const bar = $(sel), m = /rgb\((\d+), (\d+), (\d+)\)/.exec(bar ? getComputedStyle(bar).backgroundColor : ""); return m ? "#" + [m[1], m[2], m[3]].map((x) => (+x).toString(16).padStart(2, "0")).join("") : ""; };
+    //   ▾ 를 누르면 공용 색 고르기 창(지금 값 = 지금 칸의 색) · 고른 값은 #RRGGBB 대문자로 고른 칸 전체에(applyStyle - 실행 취소 한 단계) · 없음 = 그 색만 지운다 · 키보드 click 도 같은 길
     NexaFormat.bind($("#tools"), () => ({
       toggle: (k) => { if (S.edit) endEdit(true); toggleStyle(k === "s" ? "strike" : k); },
-      state: () => { if (S.edit) endEdit(true); return { marks: { c: barHex("#colorBar"), hl: barHex("#fillBar") } }; },  // 색 창을 열기 전 - 칸 편집을 넣고 지금 칸 색(막대)을 값으로
+      state: () => { if (S.edit) endEdit(true); const o = effCell(cellObj(sheet(), key(S.cur.r, S.cur.c))), hx = (v) => { const c = palColor(v); return typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c) ? c.toLowerCase() : ""; }; return { marks: { c: hx(o.color), hl: hx(o.fill) } }; },  // 색 창을 열기 전 - 칸 편집을 넣고 지금 칸 색을 값으로
       setMark: (k, v) => { if (S.edit) endEdit(true); applyStyle({ [k === "c" ? "color" : "fill"]: v ? String(v).toUpperCase() : undefined }); },
     }), {
-      pick: (k, anchor, apply, now) => NexaColor.open(anchor, { value: now || "", noneLabel: k === "c" ? "색 없음(기본 글자색)" : "배경 없음", onPick: apply }),
+      split: { hl: "cell" },  // 분리형 단추의 왼쪽(마지막 색) - 고른 칸 전체에 바로(setMark) · 창에서 고른 색이 다음 마지막 색(막대도 그 색)
+      pick: (k, anchor, apply, now) => NexaColor.open(anchor, { value: now || "", groups: colorGroups(), noneLabel: k === "c" ? "색 없음(기본 글자색)" : "배경 없음", onPick: apply }),
       after: (k) => { if (k === "c" || k === "hl") focusGrid(); },  // 색을 고른 뒤 격자로 초점(전과 같다) - 굵게 등은 전처럼 그대로
     });
     $("#tools").addEventListener("mousedown", (e) => { if (e.target.closest("button")) e.preventDefault(); });
@@ -3170,7 +3178,7 @@
     document.body.dataset.ready = "1";  // 준비 끝 표지(세 편집기 · 보기 화면 같은 이름) - 리스너 · 첫 그리기 · 따라 읽기까지. 중간에 끝나거나(문서 없음) 예외면 서지 않는다
   }
   // 시험용(브라우저 콘솔·스모크) - 수식 계산·표시 형식을 따로 불러 볼 수 있게
-  window.NexaSheet = { S, TH, VB, ready: () => document.body.dataset.ready === "1", copyHtml, parseHtmlTable, pasteHtml, setZoom, zoom: () => Z, numFmt, bumpFmt, insertLink, formatDialog, drawDelete, autoFitCols, lastCell, noteEdit, insertImages, vbaOpen, vbaApply, macroAsk, exportXlsx, effCell, bdSides, fillVars, reload: reloadExternal, applyVersion, recalc, parseFormula, display, fmtNumber, parseNumberText, shiftFormula, setInput, parseTsv, fillSeries, fillTarget,
+  window.NexaSheet = { S, TH, VB, ready: () => document.body.dataset.ready === "1", copyHtml, parseHtmlTable, pasteHtml, setZoom, zoom: () => Z, numFmt, bumpFmt, insertLink, formatDialog, drawDelete, autoFitCols, lastCell, noteEdit, insertImages, vbaOpen, vbaApply, macroAsk, exportXlsx, colorGroups, effCell, bdSides, fillVars, reload: reloadExternal, applyVersion, recalc, parseFormula, display, fmtNumber, parseNumberText, shiftFormula, setInput, parseTsv, fillSeries, fillTarget,
     // 엑셀 기능 모듈(sheetx.js)이 쓰는 안쪽 함수 - 격자·선택·고치기(실행 취소·저장 포함)
     x: { selMix, shiftAxis, G, sheet, key, parseRef, colHidden, rowHidden, rectOf, colIndex, parseRange, rangeName, colName, cellObj, putCell, mutate, renderAll, renderSel, selectRange, selectCell, clampRange, eachCell, toggleOn, toast, openMenu,
       endEdit, startEdit, focusGrid, pasteText, scrollIntoView, growSize, clone, ED, esc,

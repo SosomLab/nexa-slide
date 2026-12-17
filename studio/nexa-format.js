@@ -10,6 +10,8 @@
 //        focus() - 고른 뒤 편집 상자로 초점을 돌려놓는다(직접 고르기의 색 입력이 초점을 가져갔을 때)
 //   NexaFormat.sync(host, marks)  → 지금 선택의 서식(editor.state().marks)대로 단추에 on 표시
 //   NexaFormat.alignHtml(keys, opts) · syncAlign(host, value) → 정렬 단추([data-align] - 세 화면 같은 그림) · SIZES · LINES · options(list, first, cur) → 크기 · 줄 간격 고르기 목록
+//   분리형 색 단추(워드 · PPT 방식 · NexaColor.button): html 의 opts.split = { hl: 형광 단추의 색 종류(기본 "hl" - 시트는 칸 배경이라 "cell"), ownBar } 이면 c · hl 이 단추 두 개 -
+//        왼쪽 [data-mark-last] = 마지막 색 바로 적용(종류 = 글자색 "text" · 형광 "hl" - 세 화면이 같은 기억) · 오른쪽 [data-mark] = 색 창(전과 같은 길 - pick). 창에서 고른 색이 다음 '마지막 색'
 (function (root) {
   "use strict";
   const DEFS = {
@@ -57,16 +59,33 @@
       + (names.length ? `<option disabled>──────</option>` + names.map((n) => `<option value="${esc(n)}" style="font-family:${esc(fontFamily(n, o.base))}">${esc(n)}</option>`).join("") : "");
   }
 
+  /** 분리형 단추의 색 종류(NexaColor.LAST_DEF 의 이름) - c = text · hl = opts.split.hl 또는 hl(split 이 없으면 null) */
+  const lastKey = (opts, k) => (opts && opts.split && (k === "c" || k === "hl") ? (k === "c" ? "text" : opts.split.hl || "hl") : null);
+  const lastDef = (opts, k) => (root.NexaColor && root.NexaColor.LAST_DEF[lastKey(opts, k)]) || (k === "c" ? "#ff0000" : "#ffff00");
   function html(keys, opts = {}) {
     const cls = opts.cls || "btn", col = opts.color ? opts.color(VALUES.c) : "#c8553d";
     return (keys || Object.keys(DEFS)).filter((k) => DEFS[k]).map((k) => {
+      const title = (opts.title && opts.title(k)) || DEFS[k][1], attr = opts.attr ? " " + opts.attr(k) : "";
+      if (lastKey(opts, k) && root.NexaColor && root.NexaColor.button) {  // 분리형 - 왼쪽 = 마지막 색 바로 · 오른쪽 ▾ = 창(data-mark 는 오른쪽 - 전과 같은 선택자로 창이 뜬다)
+        const icon = (opts.label && opts.label(k)) || (k === "c" ? "<b>가</b>" : "<span>가</span>");
+        return root.NexaColor.button({ key: lastKey(opts, k), def: lastDef(opts, k), color: opts.color, icon, title, cls, bar: !(opts.split.ownBar), attr: `data-mark="${k}"${attr}`, mainAttr: `data-mark-last="${k}"`, moreTitle: title });
+      }
       const label = (opts.label && opts.label(k)) || (k === "c" ? `<span style="color:${esc(col)}">가</span>` : k === "hl" ? `<span style="background:${VALUES.hl}">가</span>` : DEFS[k][0]);
-      return `<button type="button" class="${esc(cls)}" data-mark="${k}"${opts.attr ? " " + opts.attr(k) : ""} title="${esc((opts.title && opts.title(k)) || DEFS[k][1])}">${label}</button>`;
+      return `<button type="button" class="${esc(cls)}" data-mark="${k}"${attr} title="${esc(title)}">${label}</button>`;
     }).join("");
   }
   function bind(host, editor, opts = {}) {
     const vals = { ...VALUES, ...(opts.values || {}) };
     const on = (e) => {
+      const lm = e.target.closest("[data-mark-last]");
+      if (lm && host.contains(lm) && !lm.disabled) {  // 분리형 단추의 왼쪽 - 마지막 색을 바로 건다(창 없이)
+        const ed = editor(); if (!ed) return;
+        e.preventDefault();
+        const k = lm.dataset.markLast, v = root.NexaColor ? root.NexaColor.last(lastKey(opts, k), lastDef(opts, k)) : lastDef(opts, k);
+        if (ed.setMark) ed.setMark(k, v || null); else ed.toggle(k, v);
+        if (opts.after) opts.after(k);
+        return;
+      }
       const b = e.target.closest("[data-mark]"); if (!b || !host.contains(b) || b.disabled) return;
       const ed = editor(); if (!ed) return;
       e.preventDefault();
@@ -74,6 +93,7 @@
       if ((k === "c" || k === "hl") && opts.pick) {  // 색을 고른다 - 창을 여는 지금의 선택을 기억해 두었다가 고른 뒤 그 구간에 건다
         const sel = ed.selection ? ed.selection() : null, st = ed.state ? ed.state().marks : {};
         opts.pick(k, b, (v) => {
+          if (v && lastKey(opts, k) && root.NexaColor) root.NexaColor.setLast(lastKey(opts, k), v, opts.color);  // 창에서 고른 색 = 다음 '마지막 색'
           const e2 = editor(); if (!e2) return;
           if (opts.focus) opts.focus();
           if (sel && e2.select && !(e2.selection && e2.selection())) e2.select(sel.a, sel.f);
