@@ -681,6 +681,7 @@ def share_filter_deck(lid, data: bytes) -> bytes:
         slides.append(s)
     d["slides"] = slides
     d.pop("notes", None)
+    d.pop("comments", None)  # 페이지 문서의 댓글(문서 최상위) - 슬라이드와 같이 보기 전용 공유에는 내지 않는다
     SHARE_ASSETS[lid] = {"paths": _share_assets(d), "at": time.time()}
     return json.dumps(d, ensure_ascii=False).encode("utf-8")
 

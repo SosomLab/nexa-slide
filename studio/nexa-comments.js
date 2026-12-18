@@ -5,7 +5,8 @@
    저장 형식(세 화면 같음) - 스레드 = { id, author, at, text, resolved?: true, replies?: [{ id, author, at, text }], anchor }
      at = ISO 시각(UTC) · author = 표시 이름 · anchor = 어댑터가 정한 불투명 값(공용 모듈은 해석하지 않는다)
        슬라이드  slide.comments  anchor = { el, x, y }(요소에 단 것 - x,y 는 그 요소가 사라졌을 때 남길 자리) | { x, y }(슬라이드 좌표 px)
-       페이지    (다음 단계) 문서 comments + 글 범위 · 시트 = 셀 comments(셀 note = 엑셀 '메모(노트)' 는 별개)
+       페이지    doc.comments(문서 최상위)  anchor = { cm: 스레드 id, block: 달 때 문단, quote: 달 때 글 앞 40자 } - 범위 = 글 조각의 cm 표지(nexa-text.js cmAdd · cmRemove)
+       시트 = (다음 단계) 셀 comments(셀 note = 엑셀 '메모(노트)' 는 별개)
 
    순수 로직(DOM 없음 - tests/nexa_comments_check.js) = NexaComments.core
      add(list, {author, text, anchor, at?, id?}) → {list, thread} · reply(list, tid, {author, text, at?, id?}) → {list, reply}
@@ -15,7 +16,7 @@
 
    화면 연결 - CMT = NexaComments.mount({ host, adapter, toast, api?, keys?: true })
      host = 옆 패널의 댓글 칸(요소 또는 선택자) · keys = Ctrl+Alt+M 을 이 모듈이 듣는다(기본 켬) · api = 화면의 api(method, path) → {ok, data}(작성자 이름용 /api/config)
-     → { refresh(force?), create(anchor?), focus(tid), menuItem(anchor?), me(), setMe(name?), count(), core }
+     → { refresh(force?), create(anchor?), focus(tid), menuItem(anchor?), me(), setMe(name?), count(), current() = 고른 스레드 id(화면이 그 범위를 진하게 - 페이지), core }
    adapter(화면마다 다른 것만 - 패널 · 표지 · 명령 · 문구 · 아이콘 · 정렬 · 해결 거르기 · 위치 없음 묶음 · 작성자 이름은 공용):
      list()                  지금 범위(슬라이드 = 지금 장)의 스레드 배열 - 고치지 않는다
      save(threads)           저장 위치에 넣는다(빈 배열이면 필드를 지운다). 늘 undo(fn) 안에서 불린다
@@ -369,7 +370,7 @@
     bindHost();
     if (o.keys !== false) doc.addEventListener("keydown", onKey, true);
     refresh(true);
-    return { refresh, create, focus, menuItem, me, setMe, count: () => counts(list()).open, core, T };
+    return { refresh, create, focus, menuItem, me, setMe, count: () => counts(list()).open, current: () => st.focus, core, T };
   }
 
   root.NexaComments = { core, mount, ICON };
