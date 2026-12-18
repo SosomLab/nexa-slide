@@ -82,7 +82,7 @@
       const width = (n) => {  // 차지하는 너비 = 상자 + 바깥 여백(구분선 등). display: contents 묶음은 안의 것들이 차지한 너비
         const r = n.getBoundingClientRect(); if (n.nodeType !== 1) return r.width;
         const cs = getComputedStyle(n); if (cs.display === "none") return 0;
-        if (cs.display !== "contents") return r.width > 0 ? r.width + mx(n) : 0;
+        if (cs.display !== "contents") { const w = Math.max(r.width, n.scrollWidth || 0); return w > 0 ? w + mx(n) : 0; }  /* 줄어드는 것(min-width:0 안내 글 등)은 줄어든 폭이 아니라 제 폭으로 - 0 으로 줄면 안 보이는 것으로 쳐서 낮은 차례인데도 남았다 */
         let a = Infinity, b = -Infinity; for (const c of n.children) { const k = c.getBoundingClientRect(); if (k.width > 0) { const m = getComputedStyle(c); a = Math.min(a, k.left - (parseFloat(m.marginLeft) || 0)); b = Math.max(b, k.right + (parseFloat(m.marginRight) || 0)); } }
         return b > a ? b - a : 0;
       };

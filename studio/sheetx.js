@@ -765,6 +765,7 @@
     let pt = 0; paint.onclick = () => { clearTimeout(pt); pt = setTimeout(() => paintArm(false), 220); }; paint.ondblclick = () => { clearTimeout(pt); paintOff(); paintArm(true); };
     const data = document.createElement("button"); data.className = "ib"; data.id = "xData"; data.title = "필터·행/열 숨기기"; data.textContent = "데이터 ▾";
     data.onclick = () => dataMenu(data);
+    paint.dataset.prio = "5"; sum.dataset.prio = "4"; sort.dataset.prio = "3"; data.dataset.prio = "2"; find.dataset.prio = "1";  /* 넘침 차례(PG-128 · sheet.html #tools 표) - 서식 복사 5 · 자동 합계 4 · 정렬 3 · 데이터 2 · 찾기 1(Ctrl+F) */
     t.append(sep, paint, sum, sort, data, find);
   }
   document.addEventListener("keydown", onKey, true);
