@@ -1,8 +1,10 @@
 # -*- coding: utf-8 -*-
-"""페이지 댓글 ↔ DOCX 시험 - export_docx 의 comments.xml · commentsExtended.xml · people.xml · 본문 범위 표시와 import_docx 왕복 · page_doc 검사.
+"""페이지 댓글 ↔ DOCX 시험 - export_docx 의 comments.xml · commentsExtended.xml · commentsIds.xml · commentsExtensible.xml · people.xml · 본문 범위 표시와
+import_docx 왕복 · page_doc 검사. 시각은 시간대를 넣어(tz) 이 기기 시간대에 기대지 않는다.
     python studio/tests/comments_docx_test.py
 Word 로 실제로 열어 보는 확인은 따로(Office 가 있을 때 - 댓글 창에 스레드 · 답글 · 해결이 보이고 복구 경고가 없는지)."""
 import copy
+import datetime as dt
 import io
 import re
 import sys
@@ -53,10 +55,11 @@ doc = P.normalize({"id": "cd", "title": "댓글 시험", "kind": "page",
                        th("c6", "위치 없음(글을 다 지움)", anchor={"cm": "c6", "block": "p2", "quote": "지운 글"}),
                    ]})
 check("문서 형식(댓글 포함)", P.validate(doc) is None, P.validate(doc))
-data = X.build(doc)
+KST, EST = dt.timezone(dt.timedelta(hours=9)), dt.timezone(dt.timedelta(hours=-5))
+data = X.build(doc, tz=KST)
 z = zipfile.ZipFile(io.BytesIO(data))
 names = z.namelist()
-for part in ("word/comments.xml", "word/commentsExtended.xml", "word/people.xml"):
+for part in ("word/comments.xml", "word/commentsExtended.xml", "word/commentsIds.xml", "word/commentsExtensible.xml", "word/people.xml"):
     check(f"파트 {part}", part in names)
 xml = {k: z.read(k).decode("utf-8") for k in names if k.endswith(".xml") or k.endswith(".rels")}
 for k, v in xml.items():
@@ -71,6 +74,10 @@ check("관계 people", 'Type="http://schemas.microsoft.com/office/2011/relations
 ct = xml["[Content_Types].xml"]
 check("콘텐츠 타입 comments", '<Override PartName="/word/comments.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml"/>' in ct)
 check("콘텐츠 타입 commentsExtended", '<Override PartName="/word/commentsExtended.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.commentsExtended+xml"/>' in ct)
+check("관계 commentsIds", 'Type="http://schemas.microsoft.com/office/2016/09/relationships/commentsIds" Target="commentsIds.xml"' in rels)
+check("관계 commentsExtensible", 'Type="http://schemas.microsoft.com/office/2018/08/relationships/commentsExtensible" Target="commentsExtensible.xml"' in rels)
+check("콘텐츠 타입 commentsIds", '<Override PartName="/word/commentsIds.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.commentsIds+xml"/>' in ct)
+check("콘텐츠 타입 commentsExtensible", '<Override PartName="/word/commentsExtensible.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.commentsExtensible+xml"/>' in ct)
 check("콘텐츠 타입 people", '<Override PartName="/word/people.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.people+xml"/>' in ct)
 
 # 본문 범위 - Word id 0..7(스레드 6 + 답글 2) 마다 Start · End · 참조가 정확히 하나씩
@@ -98,7 +105,7 @@ check("위치 없음 → 달 때 문단 머리 점 범위", '<w:commentRangeStar
 cx = ET.fromstring(xml["word/comments.xml"].encode("utf-8"))
 cs = cx.findall(W + "comment")
 check("w:comment 8개", len(cs) == 8, len(cs))
-check("작성자 · 시각(UTC 초까지 Z) · 머리글자", (cs[0].get(W + "author"), cs[0].get(W + "date"), cs[0].get(W + "initials")) == ("홍길동", "2026-12-18T05:06:07Z", "홍"), (cs[0].get(W + "author"), cs[0].get(W + "date"), cs[0].get(W + "initials")))
+check("작성자 · w:date = 지역 시각 + Z(Word 꼴 · KST) · 머리글자", (cs[0].get(W + "author"), cs[0].get(W + "date"), cs[0].get(W + "initials")) == ("홍길동", "2026-12-18T14:06:07Z", "홍"), (cs[0].get(W + "author"), cs[0].get(W + "date"), cs[0].get(W + "initials")))
 check("영문 이름 머리글자", cs[1].get(W + "initials") == "KM", cs[1].get(W + "initials"))
 check("특수 문자 글", "".join(t.text or "" for t in cs[0].iter(W + "t")) == '첫 댓글 & <꺾쇠> "따옴표"')
 check("여러 줄 = 문단 여럿", len(cs[2].findall(W + "p")) == 2)
@@ -109,7 +116,13 @@ ex = ET.fromstring(xml["word/commentsExtended.xml"].encode("utf-8")).findall(W15
 last = [c.findall(W + "p")[-1].get(W14 + "paraId") for c in cs]
 check("commentEx 8개 · paraId = 댓글 마지막 문단", [e.get(W15 + "paraId") for e in ex] == last)
 check("답글 paraIdParent = 스레드", ex[5].get(W15 + "paraIdParent") == last[4] and ex[6].get(W15 + "paraIdParent") == last[4] and ex[4].get(W15 + "paraIdParent") is None)
-check("해결 = done 1(스레드만)", [e.get(W15 + "done") for e in ex] == ["0", "0", "0", "0", "1", "0", "0", "0"])
+check("해결 = done 1(스레드와 그 답글 - Word 꼴)", [e.get(W15 + "done") for e in ex] == ["0", "0", "0", "0", "1", "1", "1", "0"])
+W16CID, W16CEX = "{http://schemas.microsoft.com/office/word/2016/wordml/cid}", "{http://schemas.microsoft.com/office/word/2018/wordml/cex}"
+cid = ET.fromstring(xml["word/commentsIds.xml"].encode("utf-8")).findall(W16CID + "commentId")
+check("commentsIds - paraId = 마지막 문단 · durableId 같음", [(e.get(W16CID + "paraId"), e.get(W16CID + "durableId")) for e in cid] == [(p, p) for p in last])
+cex = ET.fromstring(xml["word/commentsExtensible.xml"].encode("utf-8")).findall(W16CEX + "commentExtensible")
+check("commentsExtensible - dateUtc = 정확한 UTC", [(e.get(W16CEX + "durableId"), e.get(W16CEX + "dateUtc")) for e in cex] == [(p, "2026-12-18T05:06:07Z") for p in last])
+check("w:date 시간대 - 이 기기 시간대가 아닌 EST", ET.fromstring(zipfile.ZipFile(io.BytesIO(X.build(doc, tz=EST))).read("word/comments.xml")).find(W + "comment").get(W + "date") == "2026-12-18T00:06:07Z")
 people = ET.fromstring(xml["word/people.xml"].encode("utf-8")).findall(W15 + "person")
 check("people - 작성자마다 하나", [p.get(W15 + "author") for p in people] == ["홍길동", "Kim Min", "이영희"])
 check("people presenceInfo None", all(p.find(W15 + "presenceInfo").get(W15 + "providerId") == "None" for p in people))
@@ -117,7 +130,7 @@ st = xml["word/styles.xml"]
 check("스타일 CommentReference · CommentText", 'w:styleId="CommentReference"' in st and 'w:styleId="CommentText"' in st)
 
 # 왕복 - 내보내고 다시 읽으면 스레드 · 답글 · 해결 · 걸친 글이 같다
-back, _, warn = I.read(data)
+back, _, warn = I.read(data, tz=EST)  # dateUtc 가 있으면 w:date(지역 시각)와 tz 는 쓰지 않는다
 check("다시 읽은 문서 형식", P.validate(back) is None, P.validate(back))
 bc = back.get("comments") or []
 check("스레드 6개", len(bc) == 6, len(bc))
@@ -180,6 +193,65 @@ for label, cs_ in (("목록 아님", {"x": 1}), ("id 없음", [{"text": "a"}]), 
     d2["comments"] = cs_
     check(f"comments 검사 - {label}", P.validate(d2) is not None, P.validate(d2))
 check("cm_ids - 본문 · 칸(머리말 제외)", P.cm_ids(doc) == {"c1", "c2", "c3", "c4", "c5"}, P.cm_ids(doc))
+
+
+
+def rezip(b, fn, drop=()):
+    """docx 의 파트를 고쳐 다시 묶는다 - fn(이름, 글) → 글. drop = 뺄 파트."""
+    src, out = zipfile.ZipFile(io.BytesIO(b)), io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as zz:
+        for i in src.infolist():
+            if i.filename not in drop:
+                zz.writestr(i.filename, fn(i.filename, src.read(i).decode("utf-8")))
+    return out.getvalue()
+
+
+# 시각 - dateUtc 가 없으면(Word 2016 전 · 다른 프로그램) w:date 를 지역 시각으로 읽어 UTC 로
+no_cex = rezip(data, lambda nm, s: s.replace('Target="commentsExtensible.xml"', 'Target="none.xml"'), drop=("word/commentsExtensible.xml",))
+check("dateUtc 없음 · KST 로 읽기 → UTC", I.read(no_cex, tz=KST)[0]["comments"][0]["at"] == "2026-12-18T05:06:07Z", I.read(no_cex, tz=KST)[0]["comments"][0]["at"])
+check("dateUtc 없음 · EST 로 읽기 → 다른 UTC(시간대를 쓴다)", I.read(no_cex, tz=EST)[0]["comments"][0]["at"] == "2026-12-18T19:06:07Z", I.read(no_cex, tz=EST)[0]["comments"][0]["at"])
+
+# 글 상자 안 댓글 - Word 가 버리므로 글 상자 안에는 범위를 만들지 않고 그 글 상자가 매인 문단 머리의 점 범위로(다시 읽으면 그 문단의 위치 없는 댓글)
+bx = P.normalize({"id": "bx", "title": "글 상자", "kind": "page", "page": {"size": "A4"},
+                  "blocks": [{"id": "a1", "type": "p", "runs": [{"t": "매인 문단"}]}, {"id": "a2", "type": "p", "runs": [{"t": "둘째", "cm": "k2"}]}],
+                  "objects": [{"id": "o1", "type": "shape", "shape": "rect", "anchor": "a1", "rel": "para", "x": 10, "y": 0, "w": 40, "h": 20,
+                               "blocks": [{"id": "ob", "type": "p", "runs": [{"t": "상자 "}, {"t": "글", "cm": "k1"}]}]}],
+                  "comments": [th("k1", "글 상자 안"), th("k2", "본문")]})
+check("글 상자 문서 형식", P.validate(bx) is None, P.validate(bx))
+bxd = zipfile.ZipFile(io.BytesIO(X.build(bx, tz=KST))).read("word/document.xml").decode("utf-8")
+txbx = re.search(r"<w:txbxContent>.*?</w:txbxContent>", bxd).group(0)
+check("글 상자 안에는 범위 · 참조 없음", "comment" not in txbx, txbx[:200])
+p1 = bxd[bxd.index("</w:drawing>"):bxd.index("매인 문단")]  # 매인 문단의 글 상자(도형 run) 뒤 ~ 그 문단의 글 앞
+check("글 상자 댓글 → 매인 문단 머리 점 범위", '<w:commentRangeStart w:id="0"/><w:commentRangeEnd w:id="0"/>' in p1, p1[:300])
+check("본문 댓글은 그대로 범위", re.search(r'<w:commentRangeStart w:id="1"/><w:r><w:t xml:space="preserve">둘째</w:t></w:r><w:commentRangeEnd w:id="1"/>', bxd) is not None)
+bb = I.read(X.build(bx, tz=KST))[0]
+check("다시 읽으면 매인 문단의 위치 없는 댓글", [(t["text"], (t.get("anchor") or {}).get("block") == bb["blocks"][0]["id"]) for t in bb["comments"]][0] == ("글 상자 안", True), bb["comments"])
+
+# 문단 밖(표 · 행 층위)의 범위 표시 - Word 는 </w:tc> 와 </w:tr> 사이에 Start 를 쓰기도 한다(D_word_edited) → 다음 글 자리부터
+tb = P.normalize({"id": "tb", "title": "표 밖", "kind": "page", "page": {"size": "A4"},
+                  "blocks": [{"id": "t1", "type": "table", "cols": [100], "rows": [{"id": "r1", "cells": [{"id": "k1", "blocks": [{"id": "q1", "type": "p", "runs": [{"t": "칸글"}]}]}]}]},
+                             {"id": "z1", "type": "p", "runs": [{"t": "해", "cm": "w1"}, {"t": "결 뒤"}]},
+                             {"id": "z2", "type": "p", "runs": [{"t": "끝", "cm": "w2"}]}],
+                  "comments": [th("w1", "행 층위에서 시작"), th("w2", "본문 층위 끝")]})
+
+
+def move_marks(nm, s):
+    if nm != "word/document.xml":
+        return s
+    s = s.replace('<w:commentRangeStart w:id="0"/>', "").replace("</w:tc></w:tr>", '</w:tc><w:commentRangeStart w:id="0"/></w:tr>')  # 행 층위로 옮김
+    e = '<w:commentRangeEnd w:id="1"/>'
+    s = s.replace(e, "")
+    return s.replace("</w:p><w:sectPr>", "</w:p>" + e + "<w:sectPr>")  # 본문 층위(문단 사이)로 옮김
+
+
+tbd = rezip(X.build(tb, tz=KST), move_marks)
+tbx = zipfile.ZipFile(io.BytesIO(tbd)).read("word/document.xml").decode("utf-8")
+check("옮긴 XML - 행 층위 Start · 본문 층위 End 가 있다", '</w:tc><w:commentRangeStart w:id="0"/></w:tr>' in tbx and '</w:p><w:commentRangeEnd w:id="1"/><w:sectPr>' in tbx)
+tr_ = I.read(tbd, tz=KST)[0]
+check("행 층위 Start → 표 뒤 첫 글부터 cm 표지", covered(tr_, "cm1") == "해", covered(tr_, "cm1"))
+check("행 층위 Start → quote", (tr_["comments"][0].get("anchor") or {}).get("quote") == "해", tr_["comments"][0].get("anchor"))
+check("칸 글에는 표지 없음", covered(tr_, "cm1") and not any(r.get("cm") for r in tr_["blocks"][0]["rows"][0]["cells"][0]["blocks"][0]["runs"]))
+check("본문 층위 End → 앞 글까지", covered(tr_, "cm2") == "끝", covered(tr_, "cm2"))
 
 print(f"\n{'전부 통과' if not fails else f'실패 {len(fails)}'} ({n}개)")
 sys.exit(1 if fails else 0)

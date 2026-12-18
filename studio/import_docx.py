@@ -32,6 +32,8 @@ MC = "{http://schemas.openxmlformats.org/markup-compatibility/2006}"
 WPS = "{http://schemas.microsoft.com/office/word/2010/wordprocessingShape}"
 W14 = "{http://schemas.microsoft.com/office/word/2010/wordml}"
 W15 = "{http://schemas.microsoft.com/office/word/2012/wordml}"
+W16CID = "{http://schemas.microsoft.com/office/word/2016/wordml/cid}"
+W16CEX = "{http://schemas.microsoft.com/office/word/2018/wordml/cex}"
 PRST_SHAPE = {"rect": "rect", "roundRect": "round", "ellipse": "ellipse", "line": "line", "straightConnector1": "line",
               "leftBracket": "bracket-l", "rightBracket": "bracket-r", "leftBrace": "brace-l", "rightBrace": "brace-r"}  # Word 기본 도형 → 개체 모양(export_docx.PRST 의 거꾸로)
 TW = 1440 / 25.4
@@ -80,8 +82,8 @@ def _alpha_hex(clr):
 
 
 class Reader:
-    def __init__(self, z, images=True):
-        self.z, self.want_images = z, images
+    def __init__(self, z, images=True, tz=None):
+        self.z, self.want_images, self.tz = z, images, tz  # tz = Word w:date 를 읽을 지역 시간대(None = 이 기기 - dateUtc 가 없을 때만 쓴다)
         self.warn, self.images, self.n = [], {}, 0
         self._notes = None
         self._enotes = None
@@ -141,6 +143,12 @@ class Reader:
         ext_t = next((t for t, e in self.rels.values() if t and not e and t.lower().endswith("commentsextended.xml")), None)
         ex = self._xml("word/" + ext_t.lstrip("/").removeprefix("word/")) if ext_t else None
         ext = {e.get(W15 + "paraId"): (e.get(W15 + "paraIdParent"), e.get(W15 + "done") in ("1", "true")) for e in ([] if ex is None else ex.findall(W15 + "commentEx"))}
+        part = lambda end: next((t for t, e in self.rels.values() if t and not e and t.lower().endswith(end)), None)  # noqa: E731
+        ids_t, cex_t = part("commentsids.xml"), part("commentsextensible.xml")
+        ids_x = self._xml("word/" + ids_t.lstrip("/").removeprefix("word/")) if ids_t else None
+        cex_x = self._xml("word/" + cex_t.lstrip("/").removeprefix("word/")) if cex_t else None
+        durable = {e.get(W16CID + "paraId"): e.get(W16CID + "durableId") for e in ([] if ids_x is None else ids_x.findall(W16CID + "commentId"))}
+        utc = {e.get(W16CEX + "durableId"): e.get(W16CEX + "dateUtc") for e in ([] if cex_x is None else cex_x.findall(W16CEX + "commentExtensible"))}
 
         def para_text(p):
             out = []
@@ -157,7 +165,8 @@ class Reader:
             ps = c.findall(W + "p")
             text = "\n".join(para_text(p) for p in ps).strip()
             pid = ps[-1].get(W14 + "paraId") if ps else None
-            item = {"wid": c.get(W + "id"), "author": c.get(W + "author") or "", "at": c.get(W + "date") or "", "text": text, "pid": pid}
+            at = utc.get(durable.get(pid)) or self._local_utc(c.get(W + "date"))  # 정확한 UTC(commentsExtensible dateUtc) - 없으면 w:date(Word 는 지역 시각 + Z)를 지역 시각으로 읽어 UTC 로
+            item = {"wid": c.get(W + "id"), "author": c.get(W + "author") or "", "at": at or "", "text": text, "pid": pid}
             raw.append(item)
             if pid:
                 by_para[pid] = item
@@ -187,6 +196,25 @@ class Reader:
             reps.append({"id": f"{t['id']}r{len(reps) + 1}", "author": it["author"] or "사용자", "at": it["at"], "text": it["text"] or "(빈 답글)"})
             tid[it["wid"]] = t["id"]
         return tid, threads
+
+    def _local_utc(self, s):
+        """Word 의 w:date(지역 시각인데 Z 가 붙는다) → UTC ISO(초까지 · Z). 못 읽으면 None."""
+        import datetime as dt
+        try:
+            d = dt.datetime.fromisoformat(str(s or "").rstrip("Zz"))
+        except ValueError:
+            return None
+        if d.tzinfo is None:
+            d = d.replace(tzinfo=self.tz) if self.tz is not None else d.astimezone()  # 시간대 없는 값 = 지역 시각
+        return d.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    def _cm_kids(self, parent, tag):
+        """parent 의 tag 자식들 - 그 사이(표 · 행 층위)의 댓글 범위 표시는 차례대로 처리한다(Word 가 </w:tc> 와 </w:tr> 사이에도 쓴다)."""
+        for ch in parent:
+            if ch.tag == W + tag:
+                yield ch
+            else:
+                self._cm_marker(ch, None)
 
     def _cm_mark(self, run):
         """지금 열린 댓글 범위를 글 조각에 단다(cm = 스레드 id 를 공백으로 이은 정렬된 글)."""
@@ -682,7 +710,7 @@ class Reader:
     def _table(self, tbl):
         grid = [int(g.get(W + "w", "0") or 0) for g in tbl.findall(f"{W}tblGrid/{W}gridCol")]
         rows, open_cells = [], {}  # open_cells[열] = 세로로 이어지는 칸(restart 한 칸)
-        for tr in tbl.findall(W + "tr"):
+        for tr in self._cm_kids(tbl, "tr"):
             row = {"id": self.new_id("r"), "cells": []}
             if tr.find(f"{W}trPr/{W}tblHeader") is not None:
                 row["head"] = True
@@ -693,7 +721,7 @@ class Reader:
             if rh >= 1:
                 row["h"] = round(rh, 1)
             col = 0
-            for tc in tr.findall(W + "tc"):
+            for tc in self._cm_kids(tr, "tc"):
                 pr = tc.find(W + "tcPr")
                 span = int(v(pr.find(W + "gridSpan"), "val", "1") or 1) if pr is not None else 1
                 vm = pr.find(W + "vMerge") if pr is not None else None
@@ -976,13 +1004,13 @@ class Reader:
         return {"page": page, "blocks": blocks, "objects": objects, "comments": self.cm_threads}
 
 
-def read(data, images=True, doc_id="imported", title=None):
-    """(문서 dict, {그림 이름: bytes}, 경고). data = .docx 바이트."""
+def read(data, images=True, doc_id="imported", title=None, tz=None):
+    """(문서 dict, {그림 이름: bytes}, 경고). data = .docx 바이트. tz = 댓글 w:date 의 지역 시간대(None = 이 기기 · dateUtc 가 있으면 쓰지 않는다)."""
     try:
         z = zipfile.ZipFile(io.BytesIO(data))
     except zipfile.BadZipFile:
         raise ValueError("Word 문서(.docx)가 아니다") from None
-    rd = Reader(z, images)
+    rd = Reader(z, images, tz)
     got = rd.read()
     t = title
     if not t:
