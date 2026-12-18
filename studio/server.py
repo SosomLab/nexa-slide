@@ -564,7 +564,7 @@ def activity():
     return {"watcher": w, "othersBusy": sum(1 for x in out if x is not w and x["state"] == "busy"), "sessions": len(out)}
 
 
-ENGINE_UI = ("index.html", "studio.js", "nexa-clip.js", "sheet.html", "sheet.js", "sheetnew.js", "sheetcalc.js", "sheetx.js", "sheetside.js", "nexa-side.js", "nexa-side.css", "nexa-shell.css", "nexa-color.js", "nexa-shape.js", "nexa-decktabs.js", "nexa-image.js", "nexa-export.js", "nexa-zoom.js", "nexa-dialog.js", "nexa-keys.js", "search.js", "lightbox.js", "vba.js", "vbaworker.js", "wsession.js", "nexa-requests.js", "nexa-reqpanel.js", "nexa-requests.css", "nexa-merge.js", "nexa-doc.js", "nexa-live.js", "nexa-shell.js", "nexa-text.js", "nexa-rich.js", "nexa-htmlgrid.js", "nexa-format.js", "nexa-objects.js", "nexa-table.js", "nexa-kinds.js", "nexa-newdoc.js", "page_templates.py", "page.html", "page.js", "page-render.js", "page-flow.js", "render.js", "menu.js", "fonts.css", "i18n.js", "i18n/en.js", "i18n/en.pages.js", "i18n/en.review.js")
+ENGINE_UI = ("index.html", "studio.js", "nexa-clip.js", "sheet.html", "sheet.js", "sheetnew.js", "sheetcalc.js", "sheetx.js", "sheetside.js", "nexa-side.js", "nexa-side.css", "nexa-shell.css", "nexa-color.js", "nexa-shape.js", "nexa-decktabs.js", "nexa-image.js", "nexa-export.js", "nexa-zoom.js", "nexa-dialog.js", "nexa-keys.js", "nexa-comments.js", "search.js", "lightbox.js", "vba.js", "vbaworker.js", "wsession.js", "nexa-requests.js", "nexa-reqpanel.js", "nexa-requests.css", "nexa-merge.js", "nexa-doc.js", "nexa-live.js", "nexa-shell.js", "nexa-text.js", "nexa-rich.js", "nexa-htmlgrid.js", "nexa-format.js", "nexa-objects.js", "nexa-table.js", "nexa-kinds.js", "nexa-newdoc.js", "page_templates.py", "page.html", "page.js", "page-render.js", "page-flow.js", "render.js", "menu.js", "fonts.css", "i18n.js", "i18n/en.js", "i18n/en.pages.js", "i18n/en.review.js")
 
 
 def hub_ui_stamp():
@@ -670,17 +670,28 @@ def _share_assets(deck: dict) -> set:
 
 
 def share_filter_deck(lid, data: bytes) -> bytes:
-    """공유 응답용 덱 - 발표자 노트와 숨김 슬라이드를 뺀다(허브에서, 작업 공간 서버 응답을 고쳐서). 보이는 장의 원래 쪽 번호는 page 에."""
+    """공유 응답용 덱 - 발표자 노트 · 댓글(comments)과 숨김 슬라이드를 뺀다(허브에서, 작업 공간 서버 응답을 고쳐서). 보이는 장의 원래 쪽 번호는 page 에."""
     d = json.loads(data.decode("utf-8"))
     slides = []
     for i, s in enumerate(d.get("slides") or []):
         if s.get("hidden"):
             continue
-        s = {k: v for k, v in s.items() if k != "notes"}
+        s = {k: v for k, v in s.items() if k not in ("notes", "comments")}  # 댓글은 편집하는 사람끼리의 글 - 보기 전용 공유에는 내지 않는다(MS 와 같다)
         s["page"] = i + 1
         slides.append(s)
     d["slides"] = slides
     d.pop("notes", None)
+    d.pop("comments", None)  # 페이지 문서의 댓글(문서 최상위) - 슬라이드와 같이 보기 전용 공유에는 내지 않는다
+    if d.get("kind") == "page":  # 본문 · 표 칸 · 글 상자 · 머리말 글의 댓글 표지(cm = 스레드 id)도 벗긴다
+        d = deckdiff.strip_runs_cm(d)
+    for t in d.get("sheets") or []:  # 시트 셀 댓글(cm)도 뺀다 - 값만 남은 칸은 값 그대로(시트 셀 모양)
+        cells = t.get("cells") if isinstance(t, dict) else None
+        for k, c in list((cells or {}).items()):
+            if isinstance(c, dict) and "cm" in c:
+                c = {kk: vv for kk, vv in c.items() if kk != "cm"}
+                cells[k] = c["v"] if list(c) == ["v"] else c if c else None
+                if cells[k] is None:
+                    del cells[k]
     SHARE_ASSETS[lid] = {"paths": _share_assets(d), "at": time.time()}
     return json.dumps(d, ensure_ascii=False).encode("utf-8")
 

@@ -23,11 +23,11 @@ SL = [
     dict(name="  (info) 슬라이드 탭 줄 · 고른 탭 · 안 고른 탭 · 배지", js=SL0 +
          "const row=q('#right .tabs'); const on=TB().find(b=>b.classList.contains('on')), off=TB().find(b=>!b.classList.contains('on')); const cnt=q('#reqCnt'); const d0=cnt.style.display; cnt.style.display=''; cnt.textContent='3'; const bd=ST(cnt,['background-color','color','font-size','font-weight','border-radius']); cnt.style.display=d0; cnt.textContent='';\n"
          "const v={row:ST(row,['gap','padding-top','padding-right','padding-bottom','padding-left','display']),on:ST(on),off:ST(off),badge:bd}; SAVE('slide',v); return J(v);", dump=True),
-    dict(name="① 슬라이드 탭 = 공용 모양 - 높이 30 · padding 1px 6px · 바탕 rgb(236, 232, 232) · 고른 탭 rgb(31, 27, 27) + 700 · 줄 gap 6 · padding 10 12 6 · 배지 #BA1A1A 10.5px 700",
-         js=SL0 + "const v=LOAD().slide; const ok=v.on.height==='30px'&&v.off.height==='30px'&&v.off['padding-top']==='1px'&&v.off['padding-left']==='6px'&&v.off['background-color']==='rgb(236, 232, 232)'&&v.on['background-color']==='rgb(31, 27, 27)'&&v.on['font-weight']==='700'&&v.row.gap==='6px'&&v.row['padding-top']==='10px'&&v.row['padding-right']==='12px'&&v.row['padding-bottom']==='6px'&&v.badge['background-color']==='rgb(186, 26, 26)'&&v.badge['font-size']==='10.5px'&&v.badge['font-weight']==='700'; return ok||J(v);"),
-    dict(name="② 슬라이드 탭 전환 - 넷을 차례로 누르면 그 탭만 .on · 그 패널만 보임 · 속성으로 돌아옴",
+    dict(name="① 슬라이드 탭 = 공용 모양 - 높이 30 · padding 1px 4px · 바탕 rgb(236, 232, 232) · 고른 탭 rgb(31, 27, 27) + 700 · 줄 gap 3(0.26.0 댓글 탭 - 51a7632) · padding 10 10 6(71a26d4) · 배지 #BA1A1A 10.5px 700",
+         js=SL0 + "const v=LOAD().slide; const ok=v.on.height==='30px'&&v.off.height==='30px'&&v.off['padding-top']==='1px'&&v.off['padding-left']==='4px'&&v.off['background-color']==='rgb(236, 232, 232)'&&v.on['background-color']==='rgb(31, 27, 27)'&&v.on['font-weight']==='700'&&v.row.gap==='3px'&&v.row['padding-top']==='10px'&&v.row['padding-right']==='10px'&&v.row['padding-bottom']==='6px'&&v.badge['background-color']==='rgb(186, 26, 26)'&&v.badge['font-size']==='10.5px'&&v.badge['font-weight']==='700'; return ok||J(v);"),
+    dict(name="② 슬라이드 탭 전환 - 다섯(댓글 탭 · 0.26.0)을 차례로 누르면 그 탭만 .on · 그 패널만 보임 · 속성으로 돌아옴",
          js=SL0 + "const res=[]; for(const b of TB()){ b.click(); await w(250); const k=b.dataset.tab; const p=q('#tab-'+k); res.push([k,b.classList.contains('on'),TB().filter(x=>x.classList.contains('on')).length,!!p&&getComputedStyle(p).display!=='none']); } TB()[0].click(); await w(200);\n"
-            "return res.length===4&&res.every(r=>r[1]&&r[2]===1&&r[3])||J(res);"),
+            "return res.length===5&&res.some(r=>r[0]==='cmts')&&res.every(r=>r[1]&&r[2]===1&&r[3])||J(res);"),
     dict(name="  (info) 슬라이드 서식 줄 단추(#ftb .ib) · 켠 상태 · 슬라이드 속성 폼(.pp) 임시 요소", js=SL0 +
          "const b=q('#ftb .ib')||q('header .ib'); const st=ST(b); b.classList.add('on'); const on=ST(b,['background-color','color']); b.classList.remove('on'); const f=FORM(q('#right')); const v={ib:st,ibOn:on,form:f}; SAVE('slideIb',v); return J(v);", dump=True),
 ]

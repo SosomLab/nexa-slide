@@ -196,7 +196,7 @@ const key = (h, k, shift) => { let stopped = false; const e = { target: h, key: 
     /\n\s*[^\n{}]*\.pseg[^\n{}]*\{/.test(screens + scss)], [true, true, false]);
   eq("옆 패널 탭 줄 - 세 화면이 class nx-tabs · 규칙은 nexa-shell.css .nx-tabs 한 곳 · 화면 · nexa-side.css 에 #sideTabs · .tabs 규칙 없음", [
     /<div id="sideTabs" class="nx-tabs">/.test(pg), /<div id="sideTabs" class="nx-tabs">/.test(sh), /<div class="tabs nx-tabs">/.test(idx),
-    /\n\.nx-tabs > button \{[^}]*height: 30px; padding: 1px 6px; background: var\(--tone2\)/.test(shell), /\n\.nx-tabs > button\.on \{ background: var\(--ink\)/.test(shell), /\n\.nx-tabs \.cnt \{/.test(shell),
+    /\n\.nx-tabs > button \{[^}]*height: 30px; padding: 1px 4px; background: var\(--tone2\)/.test(shell), /\n\.nx-tabs > button\.on \{ background: var\(--ink\)/.test(shell), /\n\.nx-tabs \.cnt \{/.test(shell),
     /\n\s*[^\n{}]*(#sideTabs|\.tabs\b)[^\n{}]*\{/.test(screens + scss)], [true, true, true, true, true, true, false]);
   const at = (h, f) => h.indexOf(`href="${f}"`);
   eq("불러오는 순서 - 페이지 · 시트 모두 nexa-shell.css → nexa-side.css(공용 → 개별) · 옆 패널 작은 칩 여백은 공용 .chip.sm 하나", [

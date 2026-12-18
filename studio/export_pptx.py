@@ -1362,6 +1362,8 @@ def export(deck, out):
     apply_run_links(prs, sid_index)
     apply_sections(prs, deck)
     apply_doc_props(prs, deck)
+    import pptx_comments  # 댓글(slide.comments) → PowerPoint 최신 댓글 - 없으면 아무것도 넣지 않는다(바이트 회귀 0)
+    pptx_comments.write(prs, deck)
     out.parent.mkdir(parents=True, exist_ok=True)
     prs.save(str(out))
     return counts

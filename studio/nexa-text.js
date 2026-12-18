@@ -7,15 +7,20 @@
   "use strict";
   // img = 글자처럼 놓인 그림(Word 의 '텍스트 줄 안') {src, w(mm), h?(mm), alt?} - 그 조각의 글은 늘 정확히 OBJ 한 글자(U+FFFC)다.
   //   서식처럼 조각에 붙지만 글 서식이 아니다: 이웃과 합치지 않고 · 치는 글로 번지지 않고 · setMark/toggleMark 로 걸 수 없고 · 서식 지우기로 벗겨지지 않는다
-  const MARKS = ["b", "i", "u", "s", "c", "hl", "sup", "sub", "font", "size", "link", "ruby", "fn", "en", "img"];
+  // cm = 댓글 범위(공용 nexa-comments.js 의 스레드 id 를 공백으로 이은 **정렬된** 글 - "c1 c7" = 두 댓글이 겹친 자리). 서식이 아니라 표지다:
+  //   setMark/toggleMark 로 걸 수 없고(cmAdd · cmRemove 전용) · 서식 지우기로 벗겨지지 않고 · 끝에서 치면 빠지고 가운데서 치면 범위 안(Word 와 같다)
+  const MARKS = ["b", "i", "u", "s", "c", "hl", "sup", "sub", "font", "size", "link", "ruby", "fn", "en", "img", "cm"];
   const OBJ = "￼";
   const OBJ_RE = /￼/g;
   const BOOL = new Set(["b", "i", "s", "sup", "sub"]);  // 켜짐/꺼짐뿐인 서식(u 는 종류가 있다: true | "double" | "dot" …)
   const EXCL = { sup: "sub", sub: "sup" };  // 함께 켤 수 없는 짝 - 하나를 켜면 다른 하나는 끈다
   /** 글에서 그림 자리 글자(U+FFFC)를 뺀다 - 그림 없는 U+FFFC 가 생기지 않게(치기·붙여넣기) */
   const stripObj = (s) => String(s).replace(OBJ_RE, "");
-  /** 치는 글에 붙일 서식 - 그림과 링크·윗주·각주·미주처럼 이어 붙지 않는 것을 뗀다 */
-  function typingMarks(m, alsoLink) { delete m.img; if (alsoLink) { delete m.link; delete m.ruby; delete m.fn; delete m.en; } return m; }
+  /** 댓글 표지 cm 글 → id 목록 · id 목록 → 정렬된 글(같은 것은 하나로) */
+  const cmList = (v) => (typeof v === "string" ? v.split(/\s+/).filter(Boolean) : []);
+  const cmStr = (ids) => [...new Set(ids)].sort().join(" ");
+  /** 치는 글에 붙일 서식 - 그림과 링크·윗주·각주·미주·댓글처럼 이어 붙지 않는 것을 뗀다 */
+  function typingMarks(m, alsoLink) { delete m.img; if (alsoLink) { delete m.link; delete m.ruby; delete m.fn; delete m.en; delete m.cm; } return m; }
 
   /** 조각의 서식만 - 꺼진 것(false · null · undefined · "")은 뺀다 */
   function marksOf(r) {
@@ -37,6 +42,7 @@
       if (!r || typeof r.t !== "string" || !r.t) continue;
       const m = marksOf(r), last = out[out.length - 1];
       if (m.img && (typeof m.img !== "object" || Array.isArray(m.img))) delete m.img;  // 그림 정보가 객체가 아니면 그림이 아니다(글로 남는다)
+      if (m.cm !== undefined) { const s = cmStr(cmList(m.cm)); if (s) m.cm = s; else delete m.cm; }  // 댓글 표지는 정렬된 글 하나로(겹침 비교가 !== 로 된다)
       if (m.img) { out.push(mk(OBJ, m)); continue; }
       const t = r.t.indexOf(OBJ) >= 0 ? stripObj(r.t) : r.t; if (!t) continue;
       if (last && !last.img && sameMarks(last, m)) last.t += t; else out.push(mk(t, m));
@@ -73,7 +79,12 @@
       const near = [...rs.slice(0, k)].reverse().find((r) => !r.img) || rs.slice(k + 1).find((r) => !r.img);
       return near ? typingMarks(marksOf(near), true) : {};
     }
-    return typingMarks(marksOf(hit.r), hit.atEnd || hit.head);
+    const m = typingMarks(marksOf(hit.r), hit.atEnd || hit.head);
+    if (hit.atEnd && !hit.head && hit.r.cm) {  // 조각 끝 - 다음 조각에도 이어지는 댓글(겹친 범위의 경계)은 범위 안이다. 범위의 진짜 끝이면 빠진다
+      const rs = runs || [], nx = rs[rs.indexOf(hit.r) + 1], both = nx ? cmList(hit.r.cm).filter((x) => cmList(nx.cm).includes(x)) : [];
+      if (both.length) m.cm = cmStr(both);
+    }
+    return m;
   }
   /** 구간 전체에 공통인 서식(서식 막대의 켜짐 표시) - 구간이 비면 marksAt. 그림(img)은 서식이 아니라 빼고 돌려준다 */
   function commonMarks(runs, from, to) {
@@ -110,7 +121,7 @@
 
   /** [from, to) 에 서식을 건다 - value 가 꺼짐 값이면 벗긴다. 위·아래 첨자처럼 함께 켤 수 없는 짝은 다른 쪽을 끈다 */
   function setMark(runs, from, to, key, value) {
-    if (!MARKS.includes(key) || key === "img" || to <= from) return normalize(runs);  // 그림은 서식으로 걸고 떼지 않는다(insertImage · setImage)
+    if (!MARKS.includes(key) || key === "img" || key === "cm" || to <= from) return normalize(runs);  // 그림은 서식으로 걸고 떼지 않는다(insertImage · setImage) · 댓글 표지는 cmAdd · cmRemove 만
     const on = !(value === undefined || value === null || value === false || value === "" || value === 0);
     const mid = slice(runs, from, to).map((r) => {
       const m = marksOf(r);
@@ -127,10 +138,10 @@
     const all = slice(runs, from, to).every((r) => (BOOL.has(key) ? !!r[key] : r[key] === want));
     return setMark(runs, from, to, key, all ? null : want);
   }
-  /** [from, to) 의 서식을 모두 벗긴다(서식 지우기) - keep 에 적은 키는 남긴다(예: 링크). 그림(img)은 서식이 아니라 늘 남는다 */
+  /** [from, to) 의 서식을 모두 벗긴다(서식 지우기) - keep 에 적은 키는 남긴다(예: 링크). 그림(img) · 댓글 표지(cm)는 서식이 아니라 늘 남는다 */
   function clearMarks(runs, from, to, keep) {
     if (to <= from) return normalize(runs);
-    const mid = slice(runs, from, to).map((r) => { const m = {}; for (const k of [...(keep || []), "img"]) if (r[k] !== undefined) m[k] = r[k]; return mk(r.t, m); });
+    const mid = slice(runs, from, to).map((r) => { const m = {}; for (const k of [...(keep || []), "img", "cm"]) if (r[k] !== undefined) m[k] = r[k]; return mk(r.t, m); });
     return normalize([...slice(runs, 0, from), ...mid, ...slice(runs, to)]);
   }
 
@@ -302,6 +313,83 @@
     return { blocks: [...blocks.slice(0, i), ...made, ...blocks.slice(i + 1)], pos: pos2 };
   }
 
+  // ---------------------------------------------------------------- 댓글 표지(cm) - 순수 함수(페이지 어댑터 · DOCX 와 같은 규칙 · tests/nexa_text_check.js)
+  //   blocks 는 한 편집기의 블록 목록(본문 · 표 칸 · 글 상자). cmRemove · cmIds · cmPaste · cmText 는 표 칸 안까지 내려간다(바뀐 것만 새 객체)
+  /** 블록들의 글 조각마다 fn(runs) → runs(같은 배열이면 그대로) - 표 칸 안까지. 바뀐 것이 없으면 같은 배열을 돌려준다 */
+  function cmMapRuns(blocks, fn) {
+    let changed = false;
+    const out = (blocks || []).map((b) => {
+      if (!b || typeof b !== "object") return b;
+      if (isText(b)) { const r = fn(b.runs); if (r === b.runs) return b; changed = true; return { ...b, runs: r }; }
+      if (b.type !== "table" || !Array.isArray(b.rows)) return b;
+      let tch = false;
+      const rows = b.rows.map((row) => {
+        if (!row || !Array.isArray(row.cells)) return row;
+        let rch = false;
+        const cells = row.cells.map((c) => { if (!c || !Array.isArray(c.blocks)) return c; const nb = cmMapRuns(c.blocks, fn); if (nb === c.blocks) return c; rch = true; return { ...c, blocks: nb }; });
+        if (!rch) return row; tch = true; return { ...row, cells };
+      });
+      if (!tch) return b; changed = true; return { ...b, rows };
+    });
+    return changed ? out : blocks;
+  }
+  /** 글 조각들의 댓글 표지에서 keep(id) 가 거짓인 id 를 뗀다 - 바뀐 것이 없으면 같은 배열 */
+  function cmFilterRuns(runs, keep) {
+    if (!(runs || []).some((r) => r && r.cm)) return runs;
+    let ch = false;
+    const out = runs.map((r) => {
+      if (!r || !r.cm) return r;
+      const ids = cmList(r.cm), k = ids.filter(keep); if (k.length === ids.length) return r;
+      ch = true; const y = { ...r }; if (k.length) y.cm = cmStr(k); else delete y.cm; return y;
+    });
+    return ch ? normalize(out) : runs;
+  }
+  /** 조각들의 [from, to) 에 댓글 id 를 더한다(겹치면 "c1 c7") */
+  function cmAddRuns(runs, from, to, id) {
+    if (to <= from || !id) return normalize(runs);
+    const mid = slice(runs, from, to).map((r) => { const m = marksOf(r); m.cm = cmStr([...cmList(m.cm), String(id)]); return mk(r.t, m); });
+    return normalize([...slice(runs, 0, from), ...mid, ...slice(runs, to)]);
+  }
+  /** 구간(위치 a · f - 이 블록 목록 맨 위 단계의 글 블록)에 댓글 id 를 단다 → 새 블록 목록. 여러 문단에 걸쳐도 된다(사이의 표 · 그림은 건너뛴다) */
+  function cmAdd(blocks, a, f, id) {
+    const sp = spans(blocks, a, f); if (!sp.length || !id) return blocks;
+    const by = new Map(sp.map((x) => [x.i, x]));
+    return blocks.map((x, k) => (by.has(k) ? { ...x, runs: cmAddRuns(x.runs, by.get(k).from, by.get(k).to, id) } : x));
+  }
+  /** 그 댓글의 표지를 모두 뗀다(표 칸 안까지) */
+  const cmRemove = (blocks, id) => cmMapRuns(blocks, (rs) => cmFilterRuns(rs, (x) => x !== id));
+  /** 표지를 모두 뗀다(복제한 글 상자 등) */
+  const cmStrip = (blocks) => cmMapRuns(blocks, (rs) => cmFilterRuns(rs, () => false));
+  /** 블록들에 달린 댓글 id 전부(표 칸 안까지) - into 에 더해 돌려준다 */
+  function cmIds(blocks, into) {
+    const out = into || new Set();
+    cmMapRuns(blocks, (rs) => { for (const r of rs || []) for (const x of cmList(r && r.cm)) out.add(x); return rs; });
+    return out;
+  }
+  const asSet = (v) => (v instanceof Set ? v : new Set(Array.isArray(v) ? v : []));
+  /** 붙여넣는 블록의 댓글 표지 - 문서에 이미 달린 id(복사 = 복제 금지)와 스레드가 없는 id(다른 문서에서 온 것)는 떼고,
+   *  스레드는 있는데 문서에 표지가 없는 id(잘라 낸 것 = 옮기기)만 남긴다. inDoc = 지금 문서의 표지 id · threads = 문서 comments 의 스레드 id */
+  function cmPaste(blocks, inDoc, threads) {
+    const d = asSet(inDoc), t = asSet(threads);
+    return cmMapRuns(blocks, (rs) => cmFilterRuns(rs, (x) => t.has(x) && !d.has(x)));
+  }
+  /** 이 블록 목록 맨 위 단계에서 그 댓글이 걸친 구간 {a, f} - 첫 표지 글자부터 마지막 표지 글자까지(없으면 null) */
+  function cmSpan(blocks, id) {
+    let a = null, f = null;
+    for (const b of blocks || []) {
+      if (!isText(b)) continue;
+      let pos = 0;
+      for (const r of b.runs || []) { const end = pos + r.t.length; if (cmList(r.cm).includes(id)) { if (!a) a = { id: b.id, off: pos }; f = { id: b.id, off: end }; } pos = end; }
+    }
+    return a ? { a, f } : null;
+  }
+  /** 그 댓글이 걸친 글(표 칸 안까지 · 그림 자리 글자는 뺀다) */
+  function cmText(blocks, id) {
+    const out = [];
+    cmMapRuns(blocks, (rs) => { for (const r of rs || []) if (cmList(r && r.cm).includes(id) && !r.img) out.push(r.t); return rs; });
+    return out.join("");
+  }
+
   // ---------------------------------------------------------------- 슬라이드 글 표기(**굵게** 등) ↔ runs (PG-108)
   //   슬라이드 편집기는 덱에 글을 표기 문자열로 둔다(render.js runs / common.py runs 가 푼다). 글을 고칠 때만 이 엔진을 쓰고, 끝나면 다시 표기로 적는다.
   const MARKUP_KEYS = ["b", "i", "u", "s", "sup", "sub", "c", "hl", "link"];
@@ -381,6 +469,7 @@
     if (r.ruby) span.dataset.ruby = r.ruby;
     if (r.fn) { span.dataset.fn = r.fn; span.title = r.fn; }
     if (r.en) { span.dataset.en = r.en; span.title = r.fn ? `${r.fn}\n미주: ${r.en}` : `미주: ${r.en}`; }  // 번호(data-enn)는 화면이 문서 순서로 단다(page.js numberNotes)
+    if (r.cm) span.dataset.cm = r.cm;  // 댓글 범위(공백으로 이은 스레드 id - 화면이 [data-cm~=id] 로 칠하고 표지 자리를 잰다 · 인쇄 · 렌더에는 보이지 않는다)
   }
   /** 문단 요소에 글 조각을 그린다 - 편집기(mount)와 인쇄·미리 보기(page-render.js)가 같이 쓴다. opts: color(c) · font(f) 토큰 → CSS 값 */
   /** 글자처럼 놓인 그림 - <span.nt-img contenteditable=false><img><span.nt-img-ch>OBJ</span></span>.
@@ -396,6 +485,7 @@
     const ch = doc.createElement("span"); ch.className = "nt-img-ch"; ch.textContent = OBJ;
     sp.append(img, ch);
     if (r.link) { sp.dataset.link = r.link; sp.classList.add("nt-link"); }
+    if (r.cm) sp.dataset.cm = r.cm;
     return sp;
   }
   function fillRuns(el, runs, opts) {
@@ -538,7 +628,7 @@
       if (cur && !collapsed(cur.a, cur.f)) {
         const o = ordered(blocks(), cur.a, cur.f), b = o && blocks()[idx(blocks(), o[0].id)];
         const r = isText(b) ? slice(b.runs, o[0].off, o[0].off + 1)[0] : null;
-        if (r && !r.img) first = typingMarks(marksOf(r), true);  // 그림을 골라 치면 그 자리(앞 글)의 서식으로 - 지운 뒤 insertAt 의 marksAt 이 정한다
+        if (r && !r.img) { first = typingMarks(marksOf(r), true); if (r.cm) first.cm = r.cm; }  // 고른 글이 댓글 안이면 친 글도 그 댓글 안(replaceText 와 같다) · 그림을 골라 치면 그 자리(앞 글)의 서식으로 - 지운 뒤 insertAt 의 marksAt 이 정한다
       }
       replaceSel((bs, pos) => { const m = usePending(pos) || first; return insertAt(bs, pos, s, m); }, "type", range);
     }
@@ -723,5 +813,6 @@
     insertRuns, insertText, remove, replaceText, setMark, toggleMark, clearMarks, splitBlock, joinBlocks, plainToParagraphs,
     insertImage, imageAt, setImage, insertImageAt, stripObj,
     isText, ordered, deleteRange, insertAt, splitAt, joinBackward, joinForward, spans, markRange, marksInRange, setBlockAttrs, insertParas, sliceBlocks, insertBlocks, paintRun, fillRuns, mount,
-    fromPairs, markupRuns, toMarkup, splitLines };
+    fromPairs, markupRuns, toMarkup, splitLines,
+    cmList, cmStr, cmAdd, cmAddRuns, cmRemove, cmStrip, cmIds, cmPaste, cmSpan, cmText, cmMapRuns };
 })(typeof window !== "undefined" ? window : globalThis);

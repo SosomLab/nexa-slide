@@ -50,7 +50,7 @@
         <label>가로${mixTag(["align"])}</label><div class="pseg">${seg("align", [["", "일반"], ["left", "왼쪽"], ["center", "가운데"], ["right", "오른쪽"]])}</div>
         <label>세로${mixTag(["valign"])}</label><div class="pseg">${seg("valign", [["", "아래"], ["middle", "가운데"], ["top", "위"]])}</div>
         <label>줄바꿈${mixTag(["wrap"])}</label><label style="color:inherit"><input type="checkbox" data-p="wrap"${o.wrap && !mixed("wrap") ? " checked" : ""}> 칸 너비에서 줄을 바꾼다</label></div></div>
-      <div class="sec"><h3>메모 <span class="hint">${esc(k)}</span></h3><div class="pp" style="grid-template-columns:1fr"><textarea data-p="note" placeholder="메모 없음 - 적으면 칸 오른쪽 위에 빨간 삼각형">${esc(raw.note || "")}</textarea></div></div>
+      <div class="sec"><h3>메모 <span class="hint">${esc(k)}</span></h3><div class="pp" style="grid-template-columns:1fr">${raw.cm ? `<div class="hint">이 칸에는 댓글이 있습니다 - 메모와 댓글은 한 칸에 함께 둘 수 없습니다(댓글 탭)</div>` : `<textarea data-p="note" placeholder="메모 없음 - 적으면 칸 오른쪽 위에 빨간 삼각형">${esc(raw.note || "")}</textarea>`}</div></div>
       <div class="sec"><h3>크기 <span class="hint">열 ${esc(cols)} · 행 ${esc(rows)}</span></h3><div class="pp">
         <label>열 너비</label><div class="two"><input type="number" min="0" data-p="colw" value="${esc(cw)}" placeholder="기본"><span>px</span></div>
         <label>행 높이</label><div class="two"><input type="number" min="0" data-p="rowh" value="${esc(rh)}" placeholder="기본"><span>px</span></div></div></div>
