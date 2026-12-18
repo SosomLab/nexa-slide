@@ -90,11 +90,11 @@ PGEN = [
     ("  (영어로 바꿈)", "try{localStorage.setItem('nexa-lang','en');}catch(e){} return true;"),
 ]
 PGEN2 = [
-    ("⑩ 영어 설정 - 페이지 표 칸 오른쪽 클릭 메뉴는 번역 범위 밖(PG-172)이라 한국어 그대로 - 묶음 '정렬' · 하위 '이 열로 정렬 - 오름차순 / 내림차순' · 영어 낱말(Sort · Align)이 섞이지 않음 · 끝나면 한국어로",
+    ("⑩ 영어 설정 - 페이지 표 칸 오른쪽 클릭 메뉴는 번역 범위 밖(PG-172)이라 한국어 그대로 - 묶음 '칸'(0.26.1 - 정렬이 칸 › 안) · 하위 '이 열로 정렬 - 오름차순 / 내림차순' · 영어 낱말(Sort · Align)이 섞이지 않음 · 끝나면 한국어로",
      r"""const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const qa=(s)=>[...document.querySelectorAll(s)]; const J=(o)=>JSON.stringify(o);
 await until(()=>window.NexaPageEditor&&NexaPageEditor.S&&q('#ed td[data-id="k1"]'),15000); await w(500);
 const td=q('#ed td[data-id="k1"]'); const r=td.getBoundingClientRect(); td.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true,clientX:r.left+5,clientY:r.top+5,button:2})); td.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.left+5,clientY:r.top+5,button:2})); await w(400);
-const top=qa('.menu button').map(b=>b.textContent.trim()); const sb=qa('.menu button[data-sub]').find(b=>b.textContent.trim().startsWith('정렬')); if(sb) sb.click(); await w(300);
+const top=qa('.menu button').map(b=>b.textContent.trim()); const sb=qa('.menu button[data-sub]').find(b=>b.textContent.replace('›','').trim()==='칸'); if(sb) sb.click(); await w(300);
 const sub=qa('.menu button').map(b=>b.textContent.trim()); document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); try{localStorage.removeItem('nexa-lang');}catch(e){}
 const en=[...top,...sub].map(x=>x.replace(/(Ctrl|Alt|Shift)\+\S*/g,'')).filter(x=>/[A-Za-z]{3}/.test(x));
 return !!sb&&!en.length&&sub.includes('이 열로 정렬 - 오름차순')&&sub.includes('이 열로 정렬 - 내림차순')||J({top,sub,en});"""),

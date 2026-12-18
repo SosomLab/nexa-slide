@@ -1,0 +1,289 @@
+{
+ "base": "http://127.0.0.1:5667",
+ "timeout": 600,
+ "pages": [
+  {
+   "url": "/studio/#tbltest/1",
+   "wait": 2500,
+   "steps": [
+    {
+     "name": "덱 만들기 - zm14(슬라이드 표 3×3) · zm14pg(페이지 표 3행 × 2열) · zm14sh(시트)",
+     "js": "const put=async(id,d)=>(await fetch('/api/deck/'+id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)})).status;\nconst sl={title:'메뉴 14',slides:[{id:'s1',elements:[{id:'e1',type:'table',x:60,y:60,w:480,h:180,rows:[['H1','H2','H3'],['a','b','c'],['d','e','f']]}]}]};\nconst tp=await (await fetch('/api/deck/zzcmpage')).json(); delete tp.version; const P=(id,x)=>({id,type:'p',runs:[{t:x}]}); const C=(id,x)=>({id,blocks:[P('p'+id,x)]});\nconst pg={...tp,id:'zm14pg',title:'메뉴 14 페이지',objects:[],blocks:[P('p01','첫'),{id:'tq',type:'table',cols:[50,50],rows:[{id:'q0',cells:[C('k1','가'),C('k2','1')]},{id:'q1',cells:[C('k3','나'),C('k4','2')]},{id:'q2',cells:[C('k5','다'),C('k6','3')]}]},P('p02','끝')]};\nconst sh={title:'메뉴 14 시트',kind:'sheet',slides:[],sheets:[{id:'t01',name:'가',cells:{A1:'지역',B1:'값',A2:'서울',B2:10}}]};\nconst a=await put('zm14',sl), b=await put('zm14pg',pg), c=await put('zm14sh',sh); return a===200&&b===200&&c===200||JSON.stringify({a,b,c});"
+    }
+   ]
+  },
+  {
+   "url": "/studio/page.html?deck=zm14pg",
+   "wait": 3000,
+   "steps": [
+    {
+     "name": "① 페이지 표 칸(k1) 오른쪽 클릭 → 처음 화면 ≤ 14 · 묶음 = 고르기 · 칸 · 모양 · 표 · '새 댓글' 있음 · 칸 나누기… · 정렬 · 머리글 행 · 표 지우기는 처음 화면에 없음",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const qa=(s)=>[...document.querySelectorAll(s)]; const J=(o)=>JSON.stringify(o);\nawait until(()=>window.NexaPageEditor&&NexaPageEditor.S&&NexaPageEditor.S.deck&&q('#ed td[data-id=\"k1\"]'),15000); await w(300);\nconst PS=NexaPageEditor.S; const TB=()=>PS.deck.blocks.find(b=>b.id==='tq'); const RO=()=>J(TB().rows.map(r=>r.id));\n\nconst lab=(b)=>{const s=[...b.querySelectorAll('span')].filter(x=>!x.classList.contains('k')).map(x=>x.textContent.trim()).filter(Boolean); return s.length?s[s.length-1]:b.textContent.replace('›','').trim();};\nconst items=()=>[...document.querySelectorAll('.menu button:not([data-back])')].map(lab);\nconst groups=()=>[...document.querySelectorAll('.menu button[data-sub]')].map(lab);\nconst openG=async(n)=>{const g=[...document.querySelectorAll('.menu button[data-sub]')].find(b=>lab(b)===n); if(g){ g.click(); await new Promise(r=>setTimeout(r,300)); } return !!g;};\nconst hasBack=()=>!!document.querySelector('.menu button[data-back]');\nconst pickI=async(t)=>{const b=[...document.querySelectorAll('.menu button')].find(b=>lab(b)===t); if(!b) return 'no item '+t; if(b.disabled) return 'disabled '+t; b.click(); await new Promise(r=>setTimeout(r,450)); return true;};\nconst closeM=async()=>{if(document.querySelector('.menu')){ document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true})); await new Promise(r=>setTimeout(r,150)); }};\nconst kbOf=()=>{const m=document.querySelector('.menu'); const kb=m&&m.querySelector('button.kb'); return {open:!!m,kb:kb?lab(kb):null,back:hasBack()};};\n\nconst ctxCell=async(cid)=>{await closeM(); const td=q('#ed td[data-id=\"'+cid+'\"]'); if(!td) return null; td.scrollIntoView({block:'center'}); await w(200); const r=td.getBoundingClientRect(), x=r.left+5, y=r.top+5;\n td.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true,clientX:x,clientY:y,button:2})); td.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:x,clientY:y,button:2})); await w(400); return items();};\nconst top=await ctxCell('k1'); if(!top) return 'no k1'; const g=groups(); await closeM();\nconst moved=['칸 나누기…','이 열로 정렬 - 오름차순','이 열로 정렬 - 내림차순','머리글 행','표 지우기'].filter(x=>top.includes(x));\nreturn top.length<=14&&J(g)===J(['고르기','칸','모양','표'])&&top.includes('새 댓글')&&!moved.length||J({n:top.length,top,g,moved});"
+    },
+    {
+     "name": "② '칸 ›' 열기 → 하위 = '칸 나누기…' · '이 열로 정렬 - 오름차순 / 내림차순' · '‹ 칸' 돌아가기",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const qa=(s)=>[...document.querySelectorAll(s)]; const J=(o)=>JSON.stringify(o);\nawait until(()=>window.NexaPageEditor&&NexaPageEditor.S&&NexaPageEditor.S.deck&&q('#ed td[data-id=\"k1\"]'),15000); await w(300);\nconst PS=NexaPageEditor.S; const TB=()=>PS.deck.blocks.find(b=>b.id==='tq'); const RO=()=>J(TB().rows.map(r=>r.id));\n\nconst lab=(b)=>{const s=[...b.querySelectorAll('span')].filter(x=>!x.classList.contains('k')).map(x=>x.textContent.trim()).filter(Boolean); return s.length?s[s.length-1]:b.textContent.replace('›','').trim();};\nconst items=()=>[...document.querySelectorAll('.menu button:not([data-back])')].map(lab);\nconst groups=()=>[...document.querySelectorAll('.menu button[data-sub]')].map(lab);\nconst openG=async(n)=>{const g=[...document.querySelectorAll('.menu button[data-sub]')].find(b=>lab(b)===n); if(g){ g.click(); await new Promise(r=>setTimeout(r,300)); } return !!g;};\nconst hasBack=()=>!!document.querySelector('.menu button[data-back]');\nconst pickI=async(t)=>{const b=[...document.querySelectorAll('.menu button')].find(b=>lab(b)===t); if(!b) return 'no item '+t; if(b.disabled) return 'disabled '+t; b.click(); await new Promise(r=>setTimeout(r,450)); return true;};\nconst closeM=async()=>{if(document.querySelector('.menu')){ document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true})); await new Promise(r=>setTimeout(r,150)); }};\nconst kbOf=()=>{const m=document.querySelector('.menu'); const kb=m&&m.querySelector('button.kb'); return {open:!!m,kb:kb?lab(kb):null,back:hasBack()};};\n\nconst ctxCell=async(cid)=>{await closeM(); const td=q('#ed td[data-id=\"'+cid+'\"]'); if(!td) return null; td.scrollIntoView({block:'center'}); await w(200); const r=td.getBoundingClientRect(), x=r.left+5, y=r.top+5;\n td.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true,clientX:x,clientY:y,button:2})); td.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:x,clientY:y,button:2})); await w(400); return items();};\nawait ctxCell('k1'); const ok0=await openG('칸'); const sub=items(); const bk=q('.menu button[data-back]'); const bt=bk?bk.textContent.trim():null; await closeM();\nreturn ok0&&sub.includes('칸 나누기…')&&sub.includes('이 열로 정렬 - 오름차순')&&sub.includes('이 열로 정렬 - 내림차순')&&/^‹\\s*칸$/.test(bt||'')||J({ok0,sub,bt});"
+    },
+    {
+     "name": "③ '모양 ›' → '머리글 행' → 첫 행 head 켜짐(NexaPageEditor.S)",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const qa=(s)=>[...document.querySelectorAll(s)]; const J=(o)=>JSON.stringify(o);\nawait until(()=>window.NexaPageEditor&&NexaPageEditor.S&&NexaPageEditor.S.deck&&q('#ed td[data-id=\"k1\"]'),15000); await w(300);\nconst PS=NexaPageEditor.S; const TB=()=>PS.deck.blocks.find(b=>b.id==='tq'); const RO=()=>J(TB().rows.map(r=>r.id));\n\nconst lab=(b)=>{const s=[...b.querySelectorAll('span')].filter(x=>!x.classList.contains('k')).map(x=>x.textContent.trim()).filter(Boolean); return s.length?s[s.length-1]:b.textContent.replace('›','').trim();};\nconst items=()=>[...document.querySelectorAll('.menu button:not([data-back])')].map(lab);\nconst groups=()=>[...document.querySelectorAll('.menu button[data-sub]')].map(lab);\nconst openG=async(n)=>{const g=[...document.querySelectorAll('.menu button[data-sub]')].find(b=>lab(b)===n); if(g){ g.click(); await new Promise(r=>setTimeout(r,300)); } return !!g;};\nconst hasBack=()=>!!document.querySelector('.menu button[data-back]');\nconst pickI=async(t)=>{const b=[...document.querySelectorAll('.menu button')].find(b=>lab(b)===t); if(!b) return 'no item '+t; if(b.disabled) return 'disabled '+t; b.click(); await new Promise(r=>setTimeout(r,450)); return true;};\nconst closeM=async()=>{if(document.querySelector('.menu')){ document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true})); await new Promise(r=>setTimeout(r,150)); }};\nconst kbOf=()=>{const m=document.querySelector('.menu'); const kb=m&&m.querySelector('button.kb'); return {open:!!m,kb:kb?lab(kb):null,back:hasBack()};};\n\nconst ctxCell=async(cid)=>{await closeM(); const td=q('#ed td[data-id=\"'+cid+'\"]'); if(!td) return null; td.scrollIntoView({block:'center'}); await w(200); const r=td.getBoundingClientRect(), x=r.left+5, y=r.top+5;\n td.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true,clientX:x,clientY:y,button:2})); td.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:x,clientY:y,button:2})); await w(400); return items();};\nconst h0=!!TB().rows[0].head; await ctxCell('k1'); const g=await openG('모양'); const r=await pickI('머리글 행'); await w(300); const h1=TB().rows[0].head===true;\nreturn !h0&&g&&r===true&&h1||J({h0,g,r,h1,row0:TB().rows[0]});"
+    },
+    {
+     "name": "  (Ctrl+Z → head 꺼짐)",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const qa=(s)=>[...document.querySelectorAll(s)]; const J=(o)=>JSON.stringify(o);\nawait until(()=>window.NexaPageEditor&&NexaPageEditor.S&&NexaPageEditor.S.deck&&q('#ed td[data-id=\"k1\"]'),15000); await w(300);\nconst PS=NexaPageEditor.S; const TB=()=>PS.deck.blocks.find(b=>b.id==='tq'); const RO=()=>J(TB().rows.map(r=>r.id));\n\nconst lab=(b)=>{const s=[...b.querySelectorAll('span')].filter(x=>!x.classList.contains('k')).map(x=>x.textContent.trim()).filter(Boolean); return s.length?s[s.length-1]:b.textContent.replace('›','').trim();};\nconst items=()=>[...document.querySelectorAll('.menu button:not([data-back])')].map(lab);\nconst groups=()=>[...document.querySelectorAll('.menu button[data-sub]')].map(lab);\nconst openG=async(n)=>{const g=[...document.querySelectorAll('.menu button[data-sub]')].find(b=>lab(b)===n); if(g){ g.click(); await new Promise(r=>setTimeout(r,300)); } return !!g;};\nconst hasBack=()=>!!document.querySelector('.menu button[data-back]');\nconst pickI=async(t)=>{const b=[...document.querySelectorAll('.menu button')].find(b=>lab(b)===t); if(!b) return 'no item '+t; if(b.disabled) return 'disabled '+t; b.click(); await new Promise(r=>setTimeout(r,450)); return true;};\nconst closeM=async()=>{if(document.querySelector('.menu')){ document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true})); await new Promise(r=>setTimeout(r,150)); }};\nconst kbOf=()=>{const m=document.querySelector('.menu'); const kb=m&&m.querySelector('button.kb'); return {open:!!m,kb:kb?lab(kb):null,back:hasBack()};};\n\nconst ctxCell=async(cid)=>{await closeM(); const td=q('#ed td[data-id=\"'+cid+'\"]'); if(!td) return null; td.scrollIntoView({block:'center'}); await w(200); const r=td.getBoundingClientRect(), x=r.left+5, y=r.top+5;\n td.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true,clientX:x,clientY:y,button:2})); td.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:x,clientY:y,button:2})); await w(400); return items();};\nawait w(400); return !TB().rows[0].head||J(TB().rows[0]);",
+     "cdp": [
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "z",
+        "code": "KeyZ",
+        "windowsVirtualKeyCode": 90,
+        "nativeVirtualKeyCode": 90,
+        "modifiers": 2
+       },
+       "wait": 20
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "z",
+        "code": "KeyZ",
+        "windowsVirtualKeyCode": 90,
+        "nativeVirtualKeyCode": 90,
+        "modifiers": 2
+       },
+       "wait": 300
+      }
+     ]
+    },
+    {
+     "name": "④ '표 ›' → '행 아래로 옮기기' → 행 차례 q1 · q0 · q2",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const qa=(s)=>[...document.querySelectorAll(s)]; const J=(o)=>JSON.stringify(o);\nawait until(()=>window.NexaPageEditor&&NexaPageEditor.S&&NexaPageEditor.S.deck&&q('#ed td[data-id=\"k1\"]'),15000); await w(300);\nconst PS=NexaPageEditor.S; const TB=()=>PS.deck.blocks.find(b=>b.id==='tq'); const RO=()=>J(TB().rows.map(r=>r.id));\n\nconst lab=(b)=>{const s=[...b.querySelectorAll('span')].filter(x=>!x.classList.contains('k')).map(x=>x.textContent.trim()).filter(Boolean); return s.length?s[s.length-1]:b.textContent.replace('›','').trim();};\nconst items=()=>[...document.querySelectorAll('.menu button:not([data-back])')].map(lab);\nconst groups=()=>[...document.querySelectorAll('.menu button[data-sub]')].map(lab);\nconst openG=async(n)=>{const g=[...document.querySelectorAll('.menu button[data-sub]')].find(b=>lab(b)===n); if(g){ g.click(); await new Promise(r=>setTimeout(r,300)); } return !!g;};\nconst hasBack=()=>!!document.querySelector('.menu button[data-back]');\nconst pickI=async(t)=>{const b=[...document.querySelectorAll('.menu button')].find(b=>lab(b)===t); if(!b) return 'no item '+t; if(b.disabled) return 'disabled '+t; b.click(); await new Promise(r=>setTimeout(r,450)); return true;};\nconst closeM=async()=>{if(document.querySelector('.menu')){ document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true})); await new Promise(r=>setTimeout(r,150)); }};\nconst kbOf=()=>{const m=document.querySelector('.menu'); const kb=m&&m.querySelector('button.kb'); return {open:!!m,kb:kb?lab(kb):null,back:hasBack()};};\n\nconst ctxCell=async(cid)=>{await closeM(); const td=q('#ed td[data-id=\"'+cid+'\"]'); if(!td) return null; td.scrollIntoView({block:'center'}); await w(200); const r=td.getBoundingClientRect(), x=r.left+5, y=r.top+5;\n td.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true,clientX:x,clientY:y,button:2})); td.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:x,clientY:y,button:2})); await w(400); return items();};\nconst r0=RO(); await ctxCell('k1'); const g=await openG('표'); const r=await pickI('행 아래로 옮기기'); await w(300); const r1=RO();\nreturn r0===J(['q0','q1','q2'])&&g&&r===true&&r1===J(['q1','q0','q2'])||J({r0,g,r,r1});"
+    },
+    {
+     "name": "  (Ctrl+Z → 행 차례 처음)",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const qa=(s)=>[...document.querySelectorAll(s)]; const J=(o)=>JSON.stringify(o);\nawait until(()=>window.NexaPageEditor&&NexaPageEditor.S&&NexaPageEditor.S.deck&&q('#ed td[data-id=\"k1\"]'),15000); await w(300);\nconst PS=NexaPageEditor.S; const TB=()=>PS.deck.blocks.find(b=>b.id==='tq'); const RO=()=>J(TB().rows.map(r=>r.id));\n\nconst lab=(b)=>{const s=[...b.querySelectorAll('span')].filter(x=>!x.classList.contains('k')).map(x=>x.textContent.trim()).filter(Boolean); return s.length?s[s.length-1]:b.textContent.replace('›','').trim();};\nconst items=()=>[...document.querySelectorAll('.menu button:not([data-back])')].map(lab);\nconst groups=()=>[...document.querySelectorAll('.menu button[data-sub]')].map(lab);\nconst openG=async(n)=>{const g=[...document.querySelectorAll('.menu button[data-sub]')].find(b=>lab(b)===n); if(g){ g.click(); await new Promise(r=>setTimeout(r,300)); } return !!g;};\nconst hasBack=()=>!!document.querySelector('.menu button[data-back]');\nconst pickI=async(t)=>{const b=[...document.querySelectorAll('.menu button')].find(b=>lab(b)===t); if(!b) return 'no item '+t; if(b.disabled) return 'disabled '+t; b.click(); await new Promise(r=>setTimeout(r,450)); return true;};\nconst closeM=async()=>{if(document.querySelector('.menu')){ document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true})); await new Promise(r=>setTimeout(r,150)); }};\nconst kbOf=()=>{const m=document.querySelector('.menu'); const kb=m&&m.querySelector('button.kb'); return {open:!!m,kb:kb?lab(kb):null,back:hasBack()};};\n\nconst ctxCell=async(cid)=>{await closeM(); const td=q('#ed td[data-id=\"'+cid+'\"]'); if(!td) return null; td.scrollIntoView({block:'center'}); await w(200); const r=td.getBoundingClientRect(), x=r.left+5, y=r.top+5;\n td.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true,clientX:x,clientY:y,button:2})); td.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:x,clientY:y,button:2})); await w(400); return items();};\nawait w(400); return RO()===J(['q0','q1','q2'])||RO();",
+     "cdp": [
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "z",
+        "code": "KeyZ",
+        "windowsVirtualKeyCode": 90,
+        "nativeVirtualKeyCode": 90,
+        "modifiers": 2
+       },
+       "wait": 20
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "z",
+        "code": "KeyZ",
+        "windowsVirtualKeyCode": 90,
+        "nativeVirtualKeyCode": 90,
+        "modifiers": 2
+       },
+       "wait": 300
+      }
+     ]
+    },
+    {
+     "name": "⑤ 키보드 - 메뉴 열고 ↓ · End → 마지막 '새 댓글' 짚음(End 는 짚은 것이 있을 때만 받으므로 ↓ 먼저)",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const qa=(s)=>[...document.querySelectorAll(s)]; const J=(o)=>JSON.stringify(o);\nawait until(()=>window.NexaPageEditor&&NexaPageEditor.S&&NexaPageEditor.S.deck&&q('#ed td[data-id=\"k1\"]'),15000); await w(300);\nconst PS=NexaPageEditor.S; const TB=()=>PS.deck.blocks.find(b=>b.id==='tq'); const RO=()=>J(TB().rows.map(r=>r.id));\n\nconst lab=(b)=>{const s=[...b.querySelectorAll('span')].filter(x=>!x.classList.contains('k')).map(x=>x.textContent.trim()).filter(Boolean); return s.length?s[s.length-1]:b.textContent.replace('›','').trim();};\nconst items=()=>[...document.querySelectorAll('.menu button:not([data-back])')].map(lab);\nconst groups=()=>[...document.querySelectorAll('.menu button[data-sub]')].map(lab);\nconst openG=async(n)=>{const g=[...document.querySelectorAll('.menu button[data-sub]')].find(b=>lab(b)===n); if(g){ g.click(); await new Promise(r=>setTimeout(r,300)); } return !!g;};\nconst hasBack=()=>!!document.querySelector('.menu button[data-back]');\nconst pickI=async(t)=>{const b=[...document.querySelectorAll('.menu button')].find(b=>lab(b)===t); if(!b) return 'no item '+t; if(b.disabled) return 'disabled '+t; b.click(); await new Promise(r=>setTimeout(r,450)); return true;};\nconst closeM=async()=>{if(document.querySelector('.menu')){ document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true})); await new Promise(r=>setTimeout(r,150)); }};\nconst kbOf=()=>{const m=document.querySelector('.menu'); const kb=m&&m.querySelector('button.kb'); return {open:!!m,kb:kb?lab(kb):null,back:hasBack()};};\n\nconst ctxCell=async(cid)=>{await closeM(); const td=q('#ed td[data-id=\"'+cid+'\"]'); if(!td) return null; td.scrollIntoView({block:'center'}); await w(200); const r=td.getBoundingClientRect(), x=r.left+5, y=r.top+5;\n td.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true,clientX:x,clientY:y,button:2})); td.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:x,clientY:y,button:2})); await w(400); return items();};\nawait w(300); const s=kbOf(); return s.open&&s.kb==='새 댓글'||J(s);",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const qa=(s)=>[...document.querySelectorAll(s)]; const J=(o)=>JSON.stringify(o);\nawait until(()=>window.NexaPageEditor&&NexaPageEditor.S&&NexaPageEditor.S.deck&&q('#ed td[data-id=\"k1\"]'),15000); await w(300);\nconst PS=NexaPageEditor.S; const TB=()=>PS.deck.blocks.find(b=>b.id==='tq'); const RO=()=>J(TB().rows.map(r=>r.id));\n\nconst lab=(b)=>{const s=[...b.querySelectorAll('span')].filter(x=>!x.classList.contains('k')).map(x=>x.textContent.trim()).filter(Boolean); return s.length?s[s.length-1]:b.textContent.replace('›','').trim();};\nconst items=()=>[...document.querySelectorAll('.menu button:not([data-back])')].map(lab);\nconst groups=()=>[...document.querySelectorAll('.menu button[data-sub]')].map(lab);\nconst openG=async(n)=>{const g=[...document.querySelectorAll('.menu button[data-sub]')].find(b=>lab(b)===n); if(g){ g.click(); await new Promise(r=>setTimeout(r,300)); } return !!g;};\nconst hasBack=()=>!!document.querySelector('.menu button[data-back]');\nconst pickI=async(t)=>{const b=[...document.querySelectorAll('.menu button')].find(b=>lab(b)===t); if(!b) return 'no item '+t; if(b.disabled) return 'disabled '+t; b.click(); await new Promise(r=>setTimeout(r,450)); return true;};\nconst closeM=async()=>{if(document.querySelector('.menu')){ document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true})); await new Promise(r=>setTimeout(r,150)); }};\nconst kbOf=()=>{const m=document.querySelector('.menu'); const kb=m&&m.querySelector('button.kb'); return {open:!!m,kb:kb?lab(kb):null,back:hasBack()};};\n\nconst ctxCell=async(cid)=>{await closeM(); const td=q('#ed td[data-id=\"'+cid+'\"]'); if(!td) return null; td.scrollIntoView({block:'center'}); await w(200); const r=td.getBoundingClientRect(), x=r.left+5, y=r.top+5;\n td.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true,clientX:x,clientY:y,button:2})); td.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:x,clientY:y,button:2})); await w(400); return items();};\nawait ctxCell('k1'); return '[]';",
+     "cdp": [
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "ArrowDown",
+        "code": "ArrowDown",
+        "windowsVirtualKeyCode": 40,
+        "nativeVirtualKeyCode": 40
+       },
+       "wait": 20
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "ArrowDown",
+        "code": "ArrowDown",
+        "windowsVirtualKeyCode": 40,
+        "nativeVirtualKeyCode": 40
+       },
+       "wait": 120
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "End",
+        "code": "End",
+        "windowsVirtualKeyCode": 35,
+        "nativeVirtualKeyCode": 35
+       },
+       "wait": 20
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "End",
+        "code": "End",
+        "windowsVirtualKeyCode": 35,
+        "nativeVirtualKeyCode": 35
+       },
+       "wait": 120
+      }
+     ]
+    },
+    {
+     "name": "  (↑ → '표' 묶음 짚음)",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const qa=(s)=>[...document.querySelectorAll(s)]; const J=(o)=>JSON.stringify(o);\nawait until(()=>window.NexaPageEditor&&NexaPageEditor.S&&NexaPageEditor.S.deck&&q('#ed td[data-id=\"k1\"]'),15000); await w(300);\nconst PS=NexaPageEditor.S; const TB=()=>PS.deck.blocks.find(b=>b.id==='tq'); const RO=()=>J(TB().rows.map(r=>r.id));\n\nconst lab=(b)=>{const s=[...b.querySelectorAll('span')].filter(x=>!x.classList.contains('k')).map(x=>x.textContent.trim()).filter(Boolean); return s.length?s[s.length-1]:b.textContent.replace('›','').trim();};\nconst items=()=>[...document.querySelectorAll('.menu button:not([data-back])')].map(lab);\nconst groups=()=>[...document.querySelectorAll('.menu button[data-sub]')].map(lab);\nconst openG=async(n)=>{const g=[...document.querySelectorAll('.menu button[data-sub]')].find(b=>lab(b)===n); if(g){ g.click(); await new Promise(r=>setTimeout(r,300)); } return !!g;};\nconst hasBack=()=>!!document.querySelector('.menu button[data-back]');\nconst pickI=async(t)=>{const b=[...document.querySelectorAll('.menu button')].find(b=>lab(b)===t); if(!b) return 'no item '+t; if(b.disabled) return 'disabled '+t; b.click(); await new Promise(r=>setTimeout(r,450)); return true;};\nconst closeM=async()=>{if(document.querySelector('.menu')){ document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true})); await new Promise(r=>setTimeout(r,150)); }};\nconst kbOf=()=>{const m=document.querySelector('.menu'); const kb=m&&m.querySelector('button.kb'); return {open:!!m,kb:kb?lab(kb):null,back:hasBack()};};\n\nconst ctxCell=async(cid)=>{await closeM(); const td=q('#ed td[data-id=\"'+cid+'\"]'); if(!td) return null; td.scrollIntoView({block:'center'}); await w(200); const r=td.getBoundingClientRect(), x=r.left+5, y=r.top+5;\n td.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true,clientX:x,clientY:y,button:2})); td.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:x,clientY:y,button:2})); await w(400); return items();};\nawait w(300); const s=kbOf(); return s.open&&s.kb==='표'&&!s.back||J(s);",
+     "cdp": [
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "ArrowUp",
+        "code": "ArrowUp",
+        "windowsVirtualKeyCode": 38,
+        "nativeVirtualKeyCode": 38
+       },
+       "wait": 20
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "ArrowUp",
+        "code": "ArrowUp",
+        "windowsVirtualKeyCode": 38,
+        "nativeVirtualKeyCode": 38
+       },
+       "wait": 120
+      }
+     ]
+    },
+    {
+     "name": "  (→ → 하위 열림 · 첫 켜진 항목 짚음 · ‹ 돌아가기 있음)",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const qa=(s)=>[...document.querySelectorAll(s)]; const J=(o)=>JSON.stringify(o);\nawait until(()=>window.NexaPageEditor&&NexaPageEditor.S&&NexaPageEditor.S.deck&&q('#ed td[data-id=\"k1\"]'),15000); await w(300);\nconst PS=NexaPageEditor.S; const TB=()=>PS.deck.blocks.find(b=>b.id==='tq'); const RO=()=>J(TB().rows.map(r=>r.id));\n\nconst lab=(b)=>{const s=[...b.querySelectorAll('span')].filter(x=>!x.classList.contains('k')).map(x=>x.textContent.trim()).filter(Boolean); return s.length?s[s.length-1]:b.textContent.replace('›','').trim();};\nconst items=()=>[...document.querySelectorAll('.menu button:not([data-back])')].map(lab);\nconst groups=()=>[...document.querySelectorAll('.menu button[data-sub]')].map(lab);\nconst openG=async(n)=>{const g=[...document.querySelectorAll('.menu button[data-sub]')].find(b=>lab(b)===n); if(g){ g.click(); await new Promise(r=>setTimeout(r,300)); } return !!g;};\nconst hasBack=()=>!!document.querySelector('.menu button[data-back]');\nconst pickI=async(t)=>{const b=[...document.querySelectorAll('.menu button')].find(b=>lab(b)===t); if(!b) return 'no item '+t; if(b.disabled) return 'disabled '+t; b.click(); await new Promise(r=>setTimeout(r,450)); return true;};\nconst closeM=async()=>{if(document.querySelector('.menu')){ document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true})); await new Promise(r=>setTimeout(r,150)); }};\nconst kbOf=()=>{const m=document.querySelector('.menu'); const kb=m&&m.querySelector('button.kb'); return {open:!!m,kb:kb?lab(kb):null,back:hasBack()};};\n\nconst ctxCell=async(cid)=>{await closeM(); const td=q('#ed td[data-id=\"'+cid+'\"]'); if(!td) return null; td.scrollIntoView({block:'center'}); await w(200); const r=td.getBoundingClientRect(), x=r.left+5, y=r.top+5;\n td.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true,clientX:x,clientY:y,button:2})); td.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:x,clientY:y,button:2})); await w(400); return items();};\nawait w(350); const s=kbOf(); const first=qa('.menu button[data-i]:not(:disabled):not([data-back])')[0]; return s.open&&s.back&&!!s.kb&&first&&s.kb===lab(first)||J({s,first:first&&lab(first)});",
+     "cdp": [
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "ArrowRight",
+        "code": "ArrowRight",
+        "windowsVirtualKeyCode": 39,
+        "nativeVirtualKeyCode": 39
+       },
+       "wait": 20
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "ArrowRight",
+        "code": "ArrowRight",
+        "windowsVirtualKeyCode": 39,
+        "nativeVirtualKeyCode": 39
+       },
+       "wait": 120
+      }
+     ]
+    },
+    {
+     "name": "  (← → 바깥 메뉴로 · '표' 짚음)",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const qa=(s)=>[...document.querySelectorAll(s)]; const J=(o)=>JSON.stringify(o);\nawait until(()=>window.NexaPageEditor&&NexaPageEditor.S&&NexaPageEditor.S.deck&&q('#ed td[data-id=\"k1\"]'),15000); await w(300);\nconst PS=NexaPageEditor.S; const TB=()=>PS.deck.blocks.find(b=>b.id==='tq'); const RO=()=>J(TB().rows.map(r=>r.id));\n\nconst lab=(b)=>{const s=[...b.querySelectorAll('span')].filter(x=>!x.classList.contains('k')).map(x=>x.textContent.trim()).filter(Boolean); return s.length?s[s.length-1]:b.textContent.replace('›','').trim();};\nconst items=()=>[...document.querySelectorAll('.menu button:not([data-back])')].map(lab);\nconst groups=()=>[...document.querySelectorAll('.menu button[data-sub]')].map(lab);\nconst openG=async(n)=>{const g=[...document.querySelectorAll('.menu button[data-sub]')].find(b=>lab(b)===n); if(g){ g.click(); await new Promise(r=>setTimeout(r,300)); } return !!g;};\nconst hasBack=()=>!!document.querySelector('.menu button[data-back]');\nconst pickI=async(t)=>{const b=[...document.querySelectorAll('.menu button')].find(b=>lab(b)===t); if(!b) return 'no item '+t; if(b.disabled) return 'disabled '+t; b.click(); await new Promise(r=>setTimeout(r,450)); return true;};\nconst closeM=async()=>{if(document.querySelector('.menu')){ document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true})); await new Promise(r=>setTimeout(r,150)); }};\nconst kbOf=()=>{const m=document.querySelector('.menu'); const kb=m&&m.querySelector('button.kb'); return {open:!!m,kb:kb?lab(kb):null,back:hasBack()};};\n\nconst ctxCell=async(cid)=>{await closeM(); const td=q('#ed td[data-id=\"'+cid+'\"]'); if(!td) return null; td.scrollIntoView({block:'center'}); await w(200); const r=td.getBoundingClientRect(), x=r.left+5, y=r.top+5;\n td.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true,clientX:x,clientY:y,button:2})); td.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:x,clientY:y,button:2})); await w(400); return items();};\nawait w(350); const s=kbOf(); return s.open&&!s.back&&s.kb==='표'||J(s);",
+     "cdp": [
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "ArrowLeft",
+        "code": "ArrowLeft",
+        "windowsVirtualKeyCode": 37,
+        "nativeVirtualKeyCode": 37
+       },
+       "wait": 20
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "ArrowLeft",
+        "code": "ArrowLeft",
+        "windowsVirtualKeyCode": 37,
+        "nativeVirtualKeyCode": 37
+       },
+       "wait": 120
+      }
+     ]
+    },
+    {
+     "name": "  (Escape → 메뉴 닫힘)",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const qa=(s)=>[...document.querySelectorAll(s)]; const J=(o)=>JSON.stringify(o);\nawait until(()=>window.NexaPageEditor&&NexaPageEditor.S&&NexaPageEditor.S.deck&&q('#ed td[data-id=\"k1\"]'),15000); await w(300);\nconst PS=NexaPageEditor.S; const TB=()=>PS.deck.blocks.find(b=>b.id==='tq'); const RO=()=>J(TB().rows.map(r=>r.id));\n\nconst lab=(b)=>{const s=[...b.querySelectorAll('span')].filter(x=>!x.classList.contains('k')).map(x=>x.textContent.trim()).filter(Boolean); return s.length?s[s.length-1]:b.textContent.replace('›','').trim();};\nconst items=()=>[...document.querySelectorAll('.menu button:not([data-back])')].map(lab);\nconst groups=()=>[...document.querySelectorAll('.menu button[data-sub]')].map(lab);\nconst openG=async(n)=>{const g=[...document.querySelectorAll('.menu button[data-sub]')].find(b=>lab(b)===n); if(g){ g.click(); await new Promise(r=>setTimeout(r,300)); } return !!g;};\nconst hasBack=()=>!!document.querySelector('.menu button[data-back]');\nconst pickI=async(t)=>{const b=[...document.querySelectorAll('.menu button')].find(b=>lab(b)===t); if(!b) return 'no item '+t; if(b.disabled) return 'disabled '+t; b.click(); await new Promise(r=>setTimeout(r,450)); return true;};\nconst closeM=async()=>{if(document.querySelector('.menu')){ document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true})); await new Promise(r=>setTimeout(r,150)); }};\nconst kbOf=()=>{const m=document.querySelector('.menu'); const kb=m&&m.querySelector('button.kb'); return {open:!!m,kb:kb?lab(kb):null,back:hasBack()};};\n\nconst ctxCell=async(cid)=>{await closeM(); const td=q('#ed td[data-id=\"'+cid+'\"]'); if(!td) return null; td.scrollIntoView({block:'center'}); await w(200); const r=td.getBoundingClientRect(), x=r.left+5, y=r.top+5;\n td.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true,clientX:x,clientY:y,button:2})); td.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:x,clientY:y,button:2})); await w(400); return items();};\nawait w(300); return !q('.menu')||J(kbOf());",
+     "cdp": [
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "Escape",
+        "code": "Escape",
+        "windowsVirtualKeyCode": 27,
+        "nativeVirtualKeyCode": 27
+       },
+       "wait": 20
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Escape",
+        "code": "Escape",
+        "windowsVirtualKeyCode": 27,
+        "nativeVirtualKeyCode": 27
+       },
+       "wait": 120
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "url": "/studio/sheet.html?deck=zm14sh",
+   "wait": 2500,
+   "steps": [
+    {
+     "name": "⑥ 시트 칸(B2) 오른쪽 클릭 → 처음 화면 ≤ 14 · '넣기' 묶음 있음 · '도형 넣기 - 사각형' 은 처음 화면에 없음 → '넣기 ›' = 그림 넣기… · 도형 5 · 글 상자 넣기",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const qa=(s)=>[...document.querySelectorAll(s)]; const J=(o)=>JSON.stringify(o);\nawait until(()=>window.NexaSheet&&NexaSheet.ready&&NexaSheet.ready(),15000); await w(300); const N=window.NexaSheet, X=N.x; const DR=()=>(X.sheet().drawings||[]).length;\n\nconst lab=(b)=>{const s=[...b.querySelectorAll('span')].filter(x=>!x.classList.contains('k')).map(x=>x.textContent.trim()).filter(Boolean); return s.length?s[s.length-1]:b.textContent.replace('›','').trim();};\nconst items=()=>[...document.querySelectorAll('.menu button:not([data-back])')].map(lab);\nconst groups=()=>[...document.querySelectorAll('.menu button[data-sub]')].map(lab);\nconst openG=async(n)=>{const g=[...document.querySelectorAll('.menu button[data-sub]')].find(b=>lab(b)===n); if(g){ g.click(); await new Promise(r=>setTimeout(r,300)); } return !!g;};\nconst hasBack=()=>!!document.querySelector('.menu button[data-back]');\nconst pickI=async(t)=>{const b=[...document.querySelectorAll('.menu button')].find(b=>lab(b)===t); if(!b) return 'no item '+t; if(b.disabled) return 'disabled '+t; b.click(); await new Promise(r=>setTimeout(r,450)); return true;};\nconst closeM=async()=>{if(document.querySelector('.menu')){ document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true})); await new Promise(r=>setTimeout(r,150)); }};\nconst kbOf=()=>{const m=document.querySelector('.menu'); const kb=m&&m.querySelector('button.kb'); return {open:!!m,kb:kb?lab(kb):null,back:hasBack()};};\n\nconst ctxB2=async()=>{await closeM(); X.selectCell(1,1); await w(200); const td=q('#grid td[data-r=\"1\"][data-c=\"1\"]'); if(!td) return null; td.scrollIntoView({block:'center'}); await w(200); const r=td.getBoundingClientRect();\n td.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.left+5,clientY:r.top+5,button:2})); await w(400); return items();};\nconst top=await ctxB2(); if(!top) return 'no B2'; const g=groups(); const ok0=await openG('넣기'); const sub=items(); await closeM(); const shp=sub.filter(x=>/^도형 넣기 - /.test(x));\nreturn top.length<=14&&g.includes('넣기')&&!top.includes('도형 넣기 - 사각형')&&ok0&&sub.includes('그림 넣기…')&&shp.length===5&&shp.includes('도형 넣기 - 사각형')&&sub.includes('글 상자 넣기')||J({n:top.length,top,g,sub});"
+    },
+    {
+     "name": "  ('넣기 ›' → '도형 넣기 - 사각형' → 도형 하나 생김)",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const qa=(s)=>[...document.querySelectorAll(s)]; const J=(o)=>JSON.stringify(o);\nawait until(()=>window.NexaSheet&&NexaSheet.ready&&NexaSheet.ready(),15000); await w(300); const N=window.NexaSheet, X=N.x; const DR=()=>(X.sheet().drawings||[]).length;\n\nconst lab=(b)=>{const s=[...b.querySelectorAll('span')].filter(x=>!x.classList.contains('k')).map(x=>x.textContent.trim()).filter(Boolean); return s.length?s[s.length-1]:b.textContent.replace('›','').trim();};\nconst items=()=>[...document.querySelectorAll('.menu button:not([data-back])')].map(lab);\nconst groups=()=>[...document.querySelectorAll('.menu button[data-sub]')].map(lab);\nconst openG=async(n)=>{const g=[...document.querySelectorAll('.menu button[data-sub]')].find(b=>lab(b)===n); if(g){ g.click(); await new Promise(r=>setTimeout(r,300)); } return !!g;};\nconst hasBack=()=>!!document.querySelector('.menu button[data-back]');\nconst pickI=async(t)=>{const b=[...document.querySelectorAll('.menu button')].find(b=>lab(b)===t); if(!b) return 'no item '+t; if(b.disabled) return 'disabled '+t; b.click(); await new Promise(r=>setTimeout(r,450)); return true;};\nconst closeM=async()=>{if(document.querySelector('.menu')){ document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true})); await new Promise(r=>setTimeout(r,150)); }};\nconst kbOf=()=>{const m=document.querySelector('.menu'); const kb=m&&m.querySelector('button.kb'); return {open:!!m,kb:kb?lab(kb):null,back:hasBack()};};\n\nconst ctxB2=async()=>{await closeM(); X.selectCell(1,1); await w(200); const td=q('#grid td[data-r=\"1\"][data-c=\"1\"]'); if(!td) return null; td.scrollIntoView({block:'center'}); await w(200); const r=td.getBoundingClientRect();\n td.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.left+5,clientY:r.top+5,button:2})); await w(400); return items();};\nconst n0=DR(); window.__d0=n0; await ctxB2(); await openG('넣기'); const r=await pickI('도형 넣기 - 사각형'); await w(300); const n1=DR(); const d=(X.sheet().drawings||[])[n1-1];\nreturn r===true&&n1===n0+1&&d&&d.type==='shape'||J({r,n0,n1,d});"
+    },
+    {
+     "name": "  (Ctrl+Z → 도형 없음)",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const qa=(s)=>[...document.querySelectorAll(s)]; const J=(o)=>JSON.stringify(o);\nawait until(()=>window.NexaSheet&&NexaSheet.ready&&NexaSheet.ready(),15000); await w(300); const N=window.NexaSheet, X=N.x; const DR=()=>(X.sheet().drawings||[]).length;\n\nconst lab=(b)=>{const s=[...b.querySelectorAll('span')].filter(x=>!x.classList.contains('k')).map(x=>x.textContent.trim()).filter(Boolean); return s.length?s[s.length-1]:b.textContent.replace('›','').trim();};\nconst items=()=>[...document.querySelectorAll('.menu button:not([data-back])')].map(lab);\nconst groups=()=>[...document.querySelectorAll('.menu button[data-sub]')].map(lab);\nconst openG=async(n)=>{const g=[...document.querySelectorAll('.menu button[data-sub]')].find(b=>lab(b)===n); if(g){ g.click(); await new Promise(r=>setTimeout(r,300)); } return !!g;};\nconst hasBack=()=>!!document.querySelector('.menu button[data-back]');\nconst pickI=async(t)=>{const b=[...document.querySelectorAll('.menu button')].find(b=>lab(b)===t); if(!b) return 'no item '+t; if(b.disabled) return 'disabled '+t; b.click(); await new Promise(r=>setTimeout(r,450)); return true;};\nconst closeM=async()=>{if(document.querySelector('.menu')){ document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true})); await new Promise(r=>setTimeout(r,150)); }};\nconst kbOf=()=>{const m=document.querySelector('.menu'); const kb=m&&m.querySelector('button.kb'); return {open:!!m,kb:kb?lab(kb):null,back:hasBack()};};\n\nconst ctxB2=async()=>{await closeM(); X.selectCell(1,1); await w(200); const td=q('#grid td[data-r=\"1\"][data-c=\"1\"]'); if(!td) return null; td.scrollIntoView({block:'center'}); await w(200); const r=td.getBoundingClientRect();\n td.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.left+5,clientY:r.top+5,button:2})); await w(400); return items();};\nif(document.activeElement&&/^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)) document.activeElement.blur(); document.dispatchEvent(new KeyboardEvent('keydown',{key:'z',ctrlKey:true,bubbles:true,cancelable:true})); await w(400); return DR()===window.__d0||J({n:DR(),d0:window.__d0});"
+    }
+   ]
+  },
+  {
+   "url": "/studio/#zm14/1",
+   "wait": 3000,
+   "steps": [
+    {
+     "name": "⑦ 슬라이드 표 칸(e1 1,1) 오른쪽 클릭 → 처음 화면 ≤ 14 · '새 댓글' 있음 · '이 요소에 요청 메모' 는 처음 화면에 없고 '표 ›' 안에 있음",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const qa=(s)=>[...document.querySelectorAll(s)]; const J=(o)=>JSON.stringify(o);\nconst CE=(type,dt,t)=>{const ev=new ClipboardEvent(type,{clipboardData:dt||new DataTransfer(),bubbles:true,cancelable:true});(t||document.activeElement||document.body).dispatchEvent(ev);return ev;};\nconst copyEv=async(type,t)=>{const dt=new DataTransfer();const ev=CE(type||'copy',dt,t);await w(250);return {p:dt.getData('text/plain'),h:dt.getData('text/html'),pd:ev.defaultPrevented};};\nconst pasteEv=async(c,t)=>{const dt=new DataTransfer();for(const f of (c.f||[]))dt.items.add(f);if(c.p!=null)dt.setData('text/plain',c.p);if(c.h)dt.setData('text/html',c.h);const ev=CE('paste',dt,t);await w(500);return ev.defaultPrevented;};\nconst KD=(key,o,t)=>{const ev=new KeyboardEvent('keydown',{key,bubbles:true,cancelable:true,...(o||{})});(t||document).dispatchEvent(ev);return ev;};\nconst shiftV=(t)=>KD('V',{ctrlKey:true,shiftKey:true,code:'KeyV'},t||document.activeElement||document);\nconst altV=(t)=>KD('v',{ctrlKey:true,altKey:true,code:'KeyV'},t||document.activeElement||document);\nconst LSC=()=>JSON.parse(localStorage.getItem('nexa-clip')||'null');\nconst keep=(name,c)=>sessionStorage.setItem('clipx_'+name,JSON.stringify({c,rec:localStorage.getItem('nexa-clip')}));\nconst load=(name)=>{const v=JSON.parse(sessionStorage.getItem('clipx_'+name)||'null');if(!v)return null;localStorage.setItem('nexa-clip',v.rec);return v.c;};\nconst stub=()=>{if(window.__stubbed)return;window.__stubbed=1;window.__W=[];window.__rd=null;Object.defineProperty(navigator,'clipboard',{configurable:true,value:{write:async(items)=>{window.__W.push(items);},writeText:async(t)=>{window.__W.push([{types:['text/plain'],getType:async()=>new Blob([t])}]);},read:async()=>window.__rd||[],readText:async()=>''}});};\nconst hasPng=()=>(window.__W||[]).some(a=>a&&a[0]&&a[0].types&&a[0].types.includes('image/png'));\nconst pngOf=async(ms)=>{const ok=await until(()=>hasPng(),ms||8000);if(!ok)return {none:true,calls:(window.__W||[]).map(a=>a&&a[0]&&a[0].types)};const it=window.__W.find(a=>a&&a[0]&&a[0].types.includes('image/png'))[0];try{const b=await it.getType('image/png');const u=new Uint8Array(await b.arrayBuffer());return {n:u.length,sig:u[0]===0x89&&u[1]===0x50&&u[2]===0x4E&&u[3]===0x47,types:it.types};}catch(e){return {err:String(e),types:it.types};}};\nconst mkPng=async(wd,ht)=>{const c=document.createElement('canvas');c.width=wd;c.height=ht;const g=c.getContext('2d');g.fillStyle='#3d55cc';g.fillRect(0,0,wd,ht);return await new Promise(r=>c.toBlob(r,'image/png'));};\nconst rdSet=(o)=>{window.__rd=[{types:Object.keys(o),getType:async(t)=>o[t] instanceof Blob?o[t]:new Blob([o[t]],{type:t})}];};\nconst TBL='<table><tr><td>가</td><td>나</td></tr><tr><td colspan=2>합침</td></tr></table>', TSV='가\\t나\\n합침\\t';\nconst dlg=()=>q('.nxc-back .nxc-dlg'); const dlgBtns=()=>qa('.nxc-back .nxc-list button').map(b=>b.dataset.v);\nconst pick=async(v)=>{const ok=await until(()=>dlg(),4000);if(!ok)return false;const b=q('.nxc-back .nxc-list button[data-v=\"'+v+'\"]');if(!b)return false;b.click();await w(500);return true;};\nconst toastT=()=>(q('#toast')||{}).textContent||'';\nstub();\nconst S=window.NexaStudioLink.S; await until(()=>S.id==='zm14'&&S.deck&&S.deck.slides,10000);\nif(S.id!=='zm14'){location.hash='#zm14/1';await until(()=>S.id==='zm14',10000);}\nconst goS=async(n)=>{if(S.cur!==n-1){location.hash='#zm14/'+n;await until(()=>S.cur===n-1,8000);await w(400);}};\nconst els=()=>S.deck.slides[S.cur].elements||[]; const ids=()=>els().map(e=>e.id); const EL=(id)=>els().find(e=>e.id===id);\nconst E=(id)=>q('#host .rs-el[data-id=\"'+id+'\"]');\nconst down=async(id,o)=>{const el=E(id),r=el.getBoundingClientRect();el.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,cancelable:true,button:0,clientX:r.left+6,clientY:r.top+6,...(o||{})}));window.dispatchEvent(new PointerEvent('pointerup',{bubbles:true}));await w(200);};\nconst undo=async(k)=>{for(let i=0;i<(k||1);i++){q('#undoBtn').click();await w(300);}};\nconst esc=async()=>{if(document.activeElement&&/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName))document.activeElement.blur();if(S.mode!=='edit'){KD('e');await w(150);}KD('Escape');await w(150);KD('Escape');await w(150);};\nconst selAll=async()=>{KD('a',{ctrlKey:true});await w(300);return [S.sel,...(S.multi||[])].filter(Boolean);};\nconst sels=()=>[S.sel,...(S.multi||[])].filter(Boolean);\nconst newEls=(before)=>els().filter(e=>!before.includes(e.id));\nconst ctr=(e)=>{const b=e.x1!=null?{x:Math.min(e.x1,e.x2),y:Math.min(e.y1,e.y2),w:Math.abs(e.x2-e.x1),h:Math.abs(e.y2-e.y1)}:e;return {cx:b.x+b.w/2,cy:b.y+b.h/2};};\n\n\nconst tap=()=>{if(window.__T)return;window.__T={};window.__U=[];window.__FAKE=null;window.__R={'/api/clip-paste':{ok:false,reason:'none'},'/api/clip-sheet':{ok:false,reason:'nomatch'},'/api/clip-native':{ok:true},'/api/clip-xls':{ok:true},'/api/clip-file':{ok:false,reason:'nomatch'},'/api/clip-png':{ok:false,reason:'stub'}};\n  const f0=window.fetch.bind(window);\n  window.fetch=async(u,o)=>{const s=String(u&&u.url||u); window.__U.push(s);\n    if(window.__FAKE&&s.includes(window.__FAKE.k)) return new Response(await mkPng(48,32),{status:200,headers:{'Content-Type':'image/png'}});\n    const k=Object.keys(window.__R).find(x=>s.includes(x)); if(!k) return f0(u,o);\n    let b=null;try{b=JSON.parse((o||{}).body||'null');}catch(e){} (window.__T[k]=window.__T[k]||[]).push(b); const r=window.__R[k]; const v=typeof r==='function'?r(b):r;\n    return new Response(JSON.stringify(v||{}),{status:200,headers:{'Content-Type':'application/json'}});};};\ntap();\nconst up=(v)=>String(v||'').toUpperCase();\nconst clrT=()=>{const t=q('#toast'); if(t) t.textContent='';};\nconst hasKo=(s)=>/[가-힣]/.test(String(s||''));\nconst NEWPIC=/^assets\\/images\\/.+\\.png$/;\nconst watchT=()=>{const seen=[],t0=performance.now(); let last=toastT(); const mo=new MutationObserver(()=>{const t=toastT(); if(t&&t!==last) seen.push({t,ms:Math.round(performance.now()-t0)}); last=t;}); const el=q('#toast'); if(el) mo.observe(el,{childList:true,characterData:true,subtree:true,attributes:true}); return {seen,stop:()=>mo.disconnect()};};\nconst foreign=(c)=>{const r=LSC(); if(!r||!c) return null; const fid='zf'+Math.random().toString(36).slice(2,9); r.id=fid; r.ws='/w/zzother'; localStorage.setItem('nexa-clip',J(r));\n  const h=/data-nexa-clip=\"[a-z0-9]+\"/.test(c.h||'')?c.h.replace(/data-nexa-clip=\"[a-z0-9]+\"/,'data-nexa-clip=\"'+fid+'\"'):'<div data-nexa-clip=\"'+fid+'\"></div>'+(c.h||''); return {p:c.p,h};};\nconst dlgInfo=()=>qa('.nxc-back .nxc-list button').map(b=>({v:b.dataset.v,dis:b.disabled,t:b.textContent.trim()}));\nconst dlgClose=async()=>{KD('Escape'); await w(400); return !dlg();};\nconst NC=navigator.clipboard;\nconst KO={\"merge\": \"표 칸에 붙였습니다 - 바꾸지 못한 것: 병합\", \"look\": \"표 칸에 붙였습니다 - 바꾸지 못한 것: 칸 서식\", \"tr\": \"행/열을 바꿔 붙이며 수식 1개는 값으로 붙였습니다\", \"cut\": \"잘라낸 것은 골라 붙일 수 없습니다 - 복사(Ctrl+C)한 뒤 고르세요\"}, EN={\"merge\": \"Pasted into the table cells - could not keep: merged cells\", \"tr\": \"Transposed - pasted 1 formula(s) as values\", \"cut\": \"Cut cells cannot be pasted this way - copy them (Ctrl+C) first\", \"items\": [\"Formats only\", \"Formulas only\", \"Transpose\", \"Skip blanks\"]}, SPV=[\"fmt\", \"formula\", \"transpose\", \"skip\"];\n\nconst XLHEAD='<html xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:x=\"urn:schemas-microsoft-com:office:excel\"><head><meta name=ProgId content=Excel.Sheet><meta name=Generator content=\"Microsoft Excel 15\"></head><body><!--StartFragment-->';\nconst XLTAIL='<!--EndFragment--></body></html>';\n\nconst downC=async(id)=>{const el=E(id); if(!el) return false; const r=el.getBoundingClientRect(); await down(id,{clientX:r.left+r.width/2,clientY:r.top+r.height/2}); return true;};\nconst undoTo=async(ids0)=>{let k=0; while(k<4&&J(ids())!==J(ids0)){await undo();k++;} return J(ids())===J(ids0);};\nconst pasteWait=async(c,n,ms)=>{const ids0=ids(); const pd=await pasteEv(c,document.body); await until(()=>newEls(ids0).length>=(n||1),ms||8000); await w(600); return {pd,nw:newEls(ids0),ids0};};\nconst ctx=async(id)=>{const n=E(id),r=n.getBoundingClientRect();n.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.left+r.width/2,clientY:r.top+r.height/2}));await w(300);};\nconst mi=(t)=>[...document.querySelectorAll('.menu button')].find(b=>b.offsetParent!==null&&[...b.querySelectorAll('span')].filter(s=>!s.classList.contains('k')).map(s=>s.textContent.trim()).concat([b.textContent.trim()]).some(x=>x===t));\nconst tds=(h)=>{const d=new DOMParser().parseFromString(h||'','text/html'); const t=d.querySelector('table'); return t?[...t.rows].map(r=>[...r.cells].map(c=>c.getAttribute('style')||'')):[];};\nconst srt=(a)=>J((a||[]).map(x=>J(x)).sort());\n\n\nconst TD=(id,r,c)=>{const t=E(id)&&E(id).querySelector('table'); return t&&t.rows[r]&&t.rows[r].cells[c]||null;};\nconst pd=(el,o)=>{const r=el.getBoundingClientRect(); el.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,cancelable:true,clientX:r.left+r.width/2,clientY:r.top+r.height/2,button:0,pointerId:1,isPrimary:true,...(o||{})})); window.dispatchEvent(new PointerEvent('pointerup',{bubbles:true,pointerId:1}));};\nconst selRows=async(id,a,b)=>{await esc(); await down(id); await w(250); const g=(r)=>q('#ov .tgut.row[data-r=\"'+r+'\"]'); if(!g(a)) return 'no gutter'; pd(g(a)); await w(250); if(b!=null&&b!==a){pd(g(b),{shiftKey:true}); await w(250);} return S.cell&&S.cell.id===id?S.cell.set.size:0;};\nconst selCell=async(id,r,c)=>{const n=await selRows(id,r,r); S.cell={id,set:new Set([r+','+c]),anchor:[r,c]}; return n;};\nconst cellMenu=async(id,r,c)=>{const td=TD(id,r,c)||E(id); const rr=td.getBoundingClientRect(); td.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:rr.left+rr.width/2,clientY:rr.top+rr.height/2,button:2})); await w(300); return items();};\n\nconst lab=(b)=>{const s=[...b.querySelectorAll('span')].filter(x=>!x.classList.contains('k')).map(x=>x.textContent.trim()).filter(Boolean); return s.length?s[s.length-1]:b.textContent.replace('›','').trim();};\nconst items=()=>[...document.querySelectorAll('.menu button:not([data-back])')].map(lab);\nconst groups=()=>[...document.querySelectorAll('.menu button[data-sub]')].map(lab);\nconst openG=async(n)=>{const g=[...document.querySelectorAll('.menu button[data-sub]')].find(b=>lab(b)===n); if(g){ g.click(); await new Promise(r=>setTimeout(r,300)); } return !!g;};\nconst hasBack=()=>!!document.querySelector('.menu button[data-back]');\nconst pickI=async(t)=>{const b=[...document.querySelectorAll('.menu button')].find(b=>lab(b)===t); if(!b) return 'no item '+t; if(b.disabled) return 'disabled '+t; b.click(); await new Promise(r=>setTimeout(r,450)); return true;};\nconst closeM=async()=>{if(document.querySelector('.menu')){ document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true})); await new Promise(r=>setTimeout(r,150)); }};\nconst kbOf=()=>{const m=document.querySelector('.menu'); const kb=m&&m.querySelector('button.kb'); return {open:!!m,kb:kb?lab(kb):null,back:hasBack()};};\nawait goS(1); await selCell('e1',1,1); const top=await cellMenu('e1',1,1); const g=groups(); const ok0=await openG('표'); const sub=items(); await closeM(); await esc();\nreturn top.length<=14&&top.includes('새 댓글')&&!top.includes('이 요소에 요청 메모')&&ok0&&sub.includes('이 요소에 요청 메모')||J({n:top.length,top,g,sub});"
+    }
+   ]
+  }
+ ]
+}
