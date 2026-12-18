@@ -31,7 +31,7 @@ const CE=(type,dt,t)=>{const ev=new ClipboardEvent(type,{clipboardData:dt||new D
 const copyEv=async(type,t)=>{const dt=new DataTransfer();const ev=CE(type||'copy',dt,t);await w(300);return {p:dt.getData('text/plain'),h:dt.getData('text/html'),pd:ev.defaultPrevented};};
 const zipHas=async(url,re)=>{const b=new Uint8Array(await (await fetch(url)).arrayBuffer()); const s=new TextDecoder('latin1').decode(b); return {n:b.length,hit:(s.match(re)||[]).slice(0,4)};};
 const ledger=async(id)=>{const j=await (await fetch('/api/changes/'+id+'?limit=6')).json(); return (j.entries||[]).map(e=>J({kind:e.kind,origin:e.origin,items:e.items,fields:e.fields,summary:e.summary}).slice(0,600));};
-const tabsFit=(sel)=>{const T=q(sel); const tr=T.getBoundingClientRect(); const bs=[...T.children].filter(b=>b.tagName==='BUTTON'); const out=bs.filter(b=>{const r=b.getBoundingClientRect(); return r.right>tr.right+1||r.left<tr.left-1||r.width<12||b.scrollWidth>b.clientWidth+1;}).map(b=>b.textContent.trim()); return {out,rows:[...new Set(bs.map(b=>Math.round(b.getBoundingClientRect().top)))].length,sw:T.scrollWidth,cw:T.clientWidth,w:Math.round(tr.width),labels:bs.map(b=>b.textContent.trim())};};
+const tabsFit=(sel)=>{const T=q(sel); const tr=T.getBoundingClientRect(); const bs=[...T.children].filter(b=>b.tagName==='BUTTON'); const out=bs.filter(b=>{const r=b.getBoundingClientRect(); return r.right>tr.right+1||r.left<tr.left-1||r.width<12||b.scrollWidth>b.clientWidth+1;}).map(b=>b.textContent.trim()); return {out,rows:[...new Set(bs.map(b=>Math.round(b.getBoundingClientRect().top)))].length,sw:T.scrollWidth,cw:T.clientWidth,w:Math.round(tr.width),labels:bs.map(b=>b.textContent.trim()),btn:bs.map(b=>{const r=b.getBoundingClientRect(), c=b.querySelector('.cnt'); return {t:b.textContent.trim(),w:Math.round(r.width),sw:b.scrollWidth,cnt:c?{id:c.id,txt:c.textContent,hidden:c.hidden,disp:getComputedStyle(c).display,inl:c.style.display}:null};})};};
 const hangul=(root,skip)=>{const out=[]; const sk=new Set(skip||[]); const add=(s)=>{s=String(s||'').trim(); if(s&&/[가-힣]/.test(s)&&![...sk].some(x=>s.includes(x))) out.push(s);};
   for(const el of root.querySelectorAll('.nx-cmt-head,.nx-cmt-bar,.nx-cmt-where,.nx-cmt-acts,.nx-cmt-row,.nx-cmt-empty,.nx-cmt-lost-h,.nx-cmt-reply button,.nx-cmt-badge')){ for(const n of el.childNodes) if(n.nodeType===3) add(n.textContent); for(const c of el.querySelectorAll('button,label,b,span')) for(const n of c.childNodes) if(n.nodeType===3) add(n.textContent);}
   for(const el of root.querySelectorAll('[title],[placeholder]')){ add(el.getAttribute('title')); add(el.getAttribute('placeholder')); } return [...new Set(out)];};
@@ -98,11 +98,10 @@ SL = [
          js=SL0 + "const ok=await reply(window.__t1,'답글 하나'); const t=T(window.__t1); const rp=card(window.__t1)&&card(window.__t1).querySelectorAll('.nx-cmt-item.reply').length; return ok&&t.replies&&t.replies.length===1&&t.replies[0].author==='시험자'&&rp===1||J({ok,t,rp});"),
     dict(name="③s 내 글 고치기 → 저장 → 글 바뀜",
          js=SL0 + "const b=cb(window.__t1,'edit'); if(!b) return 'no edit'; b.click(); await w(300); const ta=q(PN+' textarea[data-d=\"e\"]'); if(!ta) return 'no edit box'; setTa(ta,'첫 댓글 고침'); q(PN+' [data-c=\"esave\"]').click(); await w(600); return T(window.__t1).text==='첫 댓글 고침'||J(T(window.__t1));"),
-    dict(name="③s 이름 단추 → '다른이' → 남의 글에는 고치기 없음 · 남의 답글 삭제 없음 · 다시 '시험자'",
+    dict(name="③s 이름 단추 → '다른이' → 남의 글에는 고치기 없음 · 삭제는 누구나(남의 스레드 첫 글 · 남의 답글 모두 '삭제') · 다시 '시험자'",
          js=SL0 + "q(PN+' [data-c=\"me\"]').click(); const d1=await dlgAns(true,'다른이'); await w(300); const nm=(q(PN+' [data-c=\"me\"]')||{}).textContent; const k=card(window.__t1); const ed=k?k.querySelectorAll('[data-c=\"edit\"]').length:-1; const rdel=k?k.querySelectorAll('.nx-cmt-item.reply [data-c=\"del\"]').length:-1; const tdel=k?k.querySelectorAll('.nx-cmt-item:not(.reply) [data-c=\"del\"]').length:-1;\n"
             "q(PN+' [data-c=\"me\"]').click(); await dlgAns(true,'시험자'); await w(300); const back=localStorage.getItem('nexa-author');\n"
-            "window.__other={nm,ed,rdel,tdel,toast:toastT()}; return d1&&nm==='다른이'&&ed===0&&rdel===0&&back==='시험자'||J({d1,nm,ed,rdel,tdel,back,toast:toastT()});"),
-    dict(name="  (info) 남이 쓴 스레드 첫 글의 '삭제' 단추 수(MS 는 남의 스레드도 지울 수 있음)", js=SL0 + "return J(window.__other);", dump=True),
+            "window.__other={nm,ed,rdel,tdel,toast:toastT()}; return d1&&nm==='다른이'&&ed===0&&rdel===1&&tdel===1&&back==='시험자'||J({d1,nm,ed,rdel,tdel,back,toast:toastT()});"),
     dict(name="③s 답글 삭제 - 확인 창 '이 답글을 지울까요?' → 취소면 그대로 · 지우기면 사라짐",
          js=SL0 + "const del=()=>card(window.__t1).querySelector('.nx-cmt-item.reply [data-c=\"del\"]'); if(!del()) return 'no del'; del().click(); await until(()=>dlg(),3000); const tx=dlgText(); await dlgAns(false); const n1=(T(window.__t1).replies||[]).length;\n"
             "del().click(); await dlgAns(true); const n2=(T(window.__t1).replies||[]).length; return /이 답글을 지울까요/.test(tx)&&n1===1&&n2===0||J({tx,n1,n2});"),
@@ -117,8 +116,8 @@ SL = [
          js=SL0 + "const k=card(window.__t2); return !!k&&k.classList.contains('on')||J({on:cards().filter(c=>c.classList.contains('on')).map(c=>c.dataset.t),t2:window.__t2,marks:marks().map(m=>m.dataset.t)});"),
     dict(name="④s 카드의 '어디' 단추(go) → 그 요소 고름(reveal)",
          js=SL0 + "KD('Escape',{},document.body); await w(200); const g=cb(window.__t1,'go'); if(!g) return 'no go'; g.click(); await w(400); return S.sel==='t1'||J({sel:S.sel});"),
-    dict(name="  (info) 카드 본문(글)을 누르면 - 강조만 바뀌고 그 자리로 가지는 않는다(설계: go 단추만 reveal)",
-         js=SL0 + "KD('Escape',{},document.body); await w(200); const tx=card(window.__t2).querySelector('.nx-cmt-text'); tx.click(); await w(400); return J({on:card(window.__t2).classList.contains('on'),sel:S.sel});", dump=True),
+    dict(name="④s 카드 본문(글)을 누르면 → 강조(.on) + 그 요소 고름(reveal · S.sel r1)",
+         js=SL0 + "KD('Escape',{},document.body); await w(200); const tx=card(window.__t2).querySelector('.nx-cmt-text'); tx.click(); await w(400); const on=card(window.__t2).classList.contains('on'); return on&&S.sel==='r1'||J({on,sel:S.sel});"),
     dict(name="⑤s 실행 취소 한 단계 - 새 댓글 달기 → Ctrl+Z 단추 1회로 없어짐 · 해결 → 1회로 풀림",
          js=SL0 + "const n0=CM().length; altM(); await w(300); await post('취소할 댓글'); const n1=CM().length; await undo(); const n2=CM().length, gone=!byText(CM(),'취소할 댓글');\n"
             "cb(window.__t1,'resolve').click(); await w(500); const r1=!!T(window.__t1).resolved; await undo(); const r2=!!T(window.__t1).resolved;\n"
@@ -129,7 +128,7 @@ SL = [
             "await undo(); const back=S.deck.slides[0].elements.some(e=>e.id==='r1'); const a2=J(T(window.__t2)&&T(window.__t2).anchor);\n"
             "return gone&&/\"x\":700/.test(a)&&/\"y\":300/.test(a)&&!/\"el\"/.test(a)&&mk&&/슬라이드 위 자리/.test(lab)&&!lost&&back&&/\"el\":\"r1\"/.test(a2)||J({gone,a,mk,lab,lost,back,a2});"),
     dict(name="⑪s 변경 원장(/api/changes/zcmt) - 댓글만 바뀐 저장이 '댓글' 종류로 보인다",
-         js=SL0 + "await saved(); const L=await ledger('zcmt'); return L.some(x=>/댓글|comment/i.test(x))||J(L.slice(0,4));"),
+         js=SL0 + "await saved(); const L=await ledger('zcmt'); return L.some(x=>/댓글/.test(x))||J(L.slice(0,4));"),
     dict(name="⑩s PPTX 내보내기(POST /api/export/zcmt) → 파일에 ppt/comments/modernComment · authors 파트",
          js=SL0 + "await saved(); const r=await fetch('/api/export/zcmt',{method:'POST'}); const j=await r.json().catch(()=>null); if(!r.ok||!j||!j.url) return J({st:r.status,j}); const z=await zipHas(j.url,/ppt[/]comments[/]modernComment|ppt[/]authors[.]xml/g); return z.hit.length>=2||J({j,z});"),
     dict(name="⑫s 좁은 패널(240px) - 탭 5개 줄이 넘치지 않음(숫자 보임)",
@@ -182,6 +181,8 @@ PG = [
          js=PG0 + "const k=card(window.__p2); return !!k&&k.classList.contains('on')||J({on:cards().filter(c=>c.classList.contains('on')).map(c=>c.dataset.t),marks:marks().map(m=>m.dataset.t)});"),
     dict(name="④p 카드 '어디' 단추(go) → 그 범위를 고른다(reveal · b03 [0,1])",
          js=PG0 + "await sel('b04',0); cb(window.__p3,'go').click(); await w(800); const s=E.ed.selection&&E.ed.selection(); return s&&s.a.id==='b03'&&s.f.id==='b03'&&Math.min(s.a.off,s.f.off)===0&&Math.max(s.a.off,s.f.off)===1||J(s);"),
+    dict(name="④p 카드 본문(글)을 누르면 → 강조(.on) + 그 범위를 고른다(reveal · P1 = b01 [0,3])",
+         js=PG0 + "await sel('b04',0); card(window.__p1).querySelector('.nx-cmt-text').click(); await w(800); const on=card(window.__p1).classList.contains('on'); const s=E.ed.selection&&E.ed.selection(); return on&&s&&s.a.id==='b01'&&s.f.id==='b01'&&Math.min(s.a.off,s.f.off)===0&&Math.max(s.a.off,s.f.off)===3||J({on,s});"),
     dict(name="⑦p 댓글 글을 다 지우면(b03 '끝' Delete) → '위치 없음' 묶음 · go 꺼짐 → 실행 취소로 돌아옴", pre=PG0 + "await sel('b03',0,1); return true;", cdp=KEY("Delete", "Delete", 46),
          js=PG0 + "const cr=cmRuns('b03'); const L=q(PN+' .nx-cmt-lost'); const inL=!!(L&&L.querySelector('.nx-cmt-card[data-t=\"'+window.__p3+'\"]')); const g=L&&L.querySelector('.nx-cmt-card[data-t=\"'+window.__p3+'\"] [data-c=\"go\"]'); const lab=g?g.textContent:''; const dis=!!(g&&g.disabled);\n"
             "await undo(); const back=cmRuns('b03'); const L2=!!q(PN+' .nx-cmt-lost'); return cr.length===0&&inL&&dis&&/위치 없음/.test(lab)&&J(back)===J(['끝:'+window.__p3])&&!L2||J({cr,inL,dis,lab,back,L2,b03:blk('b03').runs});"),
@@ -198,9 +199,11 @@ PG = [
             "document.body.classList.add('printing'); await w(200); const md=getComputedStyle(q('#cmtMarks')).display; const sp=q('#ed [data-cm]'); const bg=sp?getComputedStyle(sp).backgroundImage:'-'; document.body.classList.remove('printing'); await w(200);\n"
             "return pr&&scr&&md==='none'&&bg==='none'||J({pr,scr,md,bg});"),
     dict(name="⑦p 표 칸(c11 '갑을')에 Ctrl+Alt+M → 칸 글 조각에 cm",
-         js=PG0 + "const td=q('#ed [data-id=\"c11\"]'); const host=(td&&td.querySelector('.pg-cell'))||td; if(!host) return 'no cell'; host.focus(); const pp=host.querySelector('[data-id=\"q11\"]')||host; const rg=document.createRange(); rg.selectNodeContents(pp); getSelection().removeAllRanges(); getSelection().addRange(rg); document.dispatchEvent(new Event('selectionchange')); await w(400);\n"
-            "altM(); await w(400); const d=!!draft(); const lab=d?draft().textContent.slice(0,40):''; await post('PT'); const t=byText(CM(),'PT'); window.__pt=t&&t.id; const cell=B().find(b=>b.id==='tt1').rows[0].cells[0]; const rs=J(cell.blocks[0].runs);\n"
+         js=PG0 + "await saved(); const td=q('#ed [data-id=\"c11\"]'); const host=(td&&td.querySelector('.pg-cell'))||td; if(!host) return 'no cell'; host.focus(); const pp=host.querySelector('[data-id=\"q11\"]')||host; const rg=document.createRange(); rg.selectNodeContents(pp); getSelection().removeAllRanges(); getSelection().addRange(rg); document.dispatchEvent(new Event('selectionchange')); await w(400);\n"
+            "altM(); await w(400); const d=!!draft(); const lab=d?draft().textContent.slice(0,40):''; await post('PT'); const t=byText(CM(),'PT'); window.__pt=t&&t.id; const cell=B().find(b=>b.id==='tt1').rows[0].cells[0]; const rs=J(cell.blocks[0].runs); await saved(); window.__ptL=(await ledger('zcmtpage'))[0]||'';\n"
             "return d&&t&&rs.includes(t.id)||J({d,lab,t,rs,toast:toastT()});"),
+    dict(name="⑪p 표 칸에 댓글 단 저장의 원장 줄 - '댓글' 종류 · cm 표지만 바뀐 블록(tt1)을 '수정' 으로 세지 않음",
+         js=PG0 + "const L=window.__ptL||''; return /댓글/.test(L)&&!/\"kind\":\"수정\"/.test(L)||L;"),
     dict(name="  (info) 표 칸 오른쪽 클릭 메뉴에 '새 댓글'",
          js=PG0 + "const td=q('#ed [data-id=\"c12\"]'); const r=td.getBoundingClientRect(); td.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.left+10,clientY:r.top+8,button:2})); await w(300); const L=menuL().filter(x=>/댓글/.test(x)); await menuEsc(); return J(L);", dump=True),
     dict(name="⑦p 글 상자(PB '글상자 안')에 댓글 - 두 번 눌러 편집 → 글 고르고 Ctrl+Alt+M → 개체 blocks 에 cm",
@@ -208,8 +211,8 @@ PG = [
          js=PG0 + "const o=q('.pg-obj[data-id=\"PB\"]'); const ce=o&&(o.querySelector('[contenteditable=\"true\"]')||o.querySelector('.pg-obj-body')); if(!ce) return 'no editor'; const pp=ce.querySelector('[data-id=\"pq2\"]')||ce; ce.focus&&ce.focus(); const rg=document.createRange(); rg.selectNodeContents(pp); getSelection().removeAllRanges(); getSelection().addRange(rg); document.dispatchEvent(new Event('selectionchange')); await w(400);\n"
             "altM(); await w(400); const d=!!draft(); await post('PBOX'); const t=byText(CM(),'PBOX'); const ob=(S.deck.objects||[]).find(x=>x.id==='PB'); const rs=J(ob&&ob.blocks&&ob.blocks[0].runs); const lost=t&&!!(q(PN+' .nx-cmt-lost')&&q(PN+' .nx-cmt-lost').querySelector('[data-t=\"'+t.id+'\"]'));\n"
             "return d&&t&&rs.includes(t.id)&&!lost||J({d,t,rs,lost,ae:document.activeElement&&document.activeElement.className});"),
-    dict(name="⑪p 변경 원장(/api/changes/zcmtpage) - 댓글 저장이 '댓글' 로 보인다",
-         js=PG0 + "await saved(); const L=await ledger('zcmtpage'); window.__pl=L.slice(0,2); return L.some(x=>/댓글|comment/i.test(x))||J(L.slice(0,4));"),
+    dict(name="⑪p 변경 원장(/api/changes/zcmtpage) - 댓글 저장이 '댓글' 종류(날것 fields:[\"comments\"] 이면 실패)",
+         js=PG0 + "await saved(); const L=await ledger('zcmtpage'); window.__pl=L.slice(0,2); return L.some(x=>/댓글/.test(x))&&!L.some(x=>/\"fields\":[[][^\\]]*\"comments\"/.test(x))||J(L.slice(0,4));"),
     dict(name="  (info) 페이지 원장 최근 두 줄(댓글이 어떻게 보이나)", js=PG0 + "return J(window.__pl||null).slice(0,1400);", dump=True),
     dict(name="⑩p DOCX 내보내기 → word/comments.xml · commentsExtended 파트",
          js=PG0 + "await saved(); const r=await fetch('/api/export/zcmtpage',{method:'POST'}); const j=await r.json().catch(()=>null); if(!r.ok||!j||!j.url) return J({st:r.status,j}); const z=await zipHas(j.url,/word[/]comments(Extended)?[.]xml/g); return z.hit.some(x=>x==='word/comments.xml')&&z.hit.some(x=>/Extended/.test(x))||J({j,z});"),
@@ -257,6 +260,8 @@ XS = [
          js=SH0 + "const k=card(window.__s2); return S.cur.r===2&&S.cur.c===3&&!!k&&k.classList.contains('on')||J({cur:S.cur,on:cards().filter(c=>c.classList.contains('on')).map(c=>c.dataset.t),s2:window.__s2});"),
     dict(name="④x 카드 '어디' 단추(go) → 그 칸 고름(reveal)",
          js=SH0 + "await focusG(0,0); cb(window.__s3,'go').click(); await w(400); return S.cur.r===2&&S.cur.c===4||J(S.cur);"),
+    dict(name="④x 카드 본문(글)을 누르면 → 강조(.on) + 그 칸 고름(reveal · S2 = D3)",
+         js=SH0 + "await focusG(0,0); card(window.__s2).querySelector('.nx-cmt-text').click(); await w(500); const on=card(window.__s2).classList.contains('on'); return on&&S.cur.r===2&&S.cur.c===3||J({on,cur:S.cur});"),
     dict(name="⑤x 실행 취소 한 단계 - F6 새 댓글 → 되돌리기 1회로 없어짐",
          js=SH0 + "await focusG(5,5); altM(); await w(300); await post('임시'); const a=!!cm('F6'); await undo(); return a&&!cm('F6')||J({a,f6:sh().cells.F6});"),
     dict(name="⑧x 복사(C3) → C7 붙이기 = 값만(댓글 복제 안 함) · 잘라(D3) → D8 붙이기 = 댓글 이동 → 실행 취소",
@@ -309,11 +314,25 @@ EN_SKIP = ["시험자", "씨앗", "처음", "첫 댓글", "도형 댓글", "빈 
 EN = lambda pre, tab, more: (pre + "await w(800); const b=q('" + tab + "'); b&&b.click(); await w(500); const P=q(PN); const head=(P.querySelector('.nx-cmt-head')||{}).textContent||''; const bar=(P.querySelector('.nx-cmt-bar')||{}).textContent||''; const tabT=b?b.textContent.trim():'';"
                              " const left=hangul(P," + json.dumps(EN_SKIP, ensure_ascii=False) + ").concat(b&&/[가-힣]/.test(b.title)?['tab title: '+b.title]:[]);"
                              " q('" + more + "').click(); await w(300); const ml=menuL().filter(x=>/comment|댓글/i.test(x)); await menuEsc();"
-                             " return /Comments/.test(tabT)&&/New comment/.test(head)&&/Show resolved/.test(bar)&&/Markers/.test(bar)&&ml.some(x=>/New comment/.test(x))&&left.length===0||J({tabT,head,bar,ml,left});")
+                             " return /Comments/.test(tabT)&&/Comments/.test(head)&&/New comment/.test(head)&&/Show resolved/.test(bar)&&/Markers/.test(bar)&&ml.some(x=>/New comment/.test(x))&&left.length===0||J({tabT,head,bar,ml,left});")
+# 페이지 · 시트 = 화면 번역은 범위 제한(PG-172 - 한국어 허용). 대신 그 화면이 쓰는 댓글 문구가 사전(I18N.t)으로 영어가 나오는지만 본다
+CMT_STR = ["댓글", "새 댓글", "＋ 새 댓글", "답글", "✓ 해결", "해결됨", "다시 열기", "고치기", "삭제", "취소", "저장", "댓글 달기", "위치 없음", "이름 정하기",
+           "해결된 댓글 보기", "화면 표지", "댓글이 없습니다", "해결되지 않은 댓글이 없습니다", "고른 곳에 ＋ 새 댓글 (Ctrl+Alt+M · 오른쪽 클릭 메뉴)",
+           "댓글 (Ctrl+Enter = 달기 · Esc = 취소)", "답글 (Ctrl+Enter = 달기)", "내 글 고치기", "이 답글 지우기", "이 댓글과 답글 지우기", "그곳으로",
+           "달린 곳이 사라졌습니다 - 필요 없으면 지우세요", "다시 열어 목록에 보이게", "해결 - 목록에서 숨긴다(해결된 댓글 보기로 다시 본다)",
+           "고른 요소나 자리에 댓글 (Ctrl+Alt+M)", "해결한 댓글도 목록 · 화면에 보인다", "댓글이 달린 곳에 말풍선 표지를 보인다(발표 · 인쇄 · 내보내기에는 나오지 않는다)",
+           "댓글에 보일 내 이름 바꾸기", "달린 요소 · 글 · 셀이 지워져 자리를 알 수 없는 댓글 - 읽고 지울 수 있다", "댓글을 달 곳을 고르세요",
+           "댓글에 보일 이름 - 처음 한 번만 묻습니다(댓글 패널의 이름 단추로 바꿀 수 있습니다)", "댓글에 보일 이름", "이 답글을 지울까요?", "이 댓글을 지울까요?",
+           "이 댓글과 답글 2개를 지울까요?", "다른 곳으로 옮겨 쓰던 새 댓글을 닫았습니다"]
+PAGE_STR = ["문서", "문단"]
+SHEET_STR = ["이 칸의 메모를 댓글로 바꿉니다 - 메모 글이 댓글의 첫 글이 되고 메모는 없어집니다(한 칸에 메모와 댓글을 함께 둘 수 없습니다)", "댓글로 바꾸기",
+             "이 칸에는 댓글이 있습니다 - 메모와 댓글은 한 칸에 함께 둘 수 없습니다(댓글 탭에서 답글을 다세요)"]
+ENDICT = lambda pre, tab, extra: (pre + "await w(800); if(!window.I18N||!I18N.t) return 'no I18N.t'; const b=q('" + tab + "'); const tt=b?b.title:''; const L=" + json.dumps(CMT_STR + extra, ensure_ascii=False) + ".concat(tt?[tt]:[]);"
+                                  " const bad=L.filter(k=>{const v=I18N.t(k); return !v||v===k||/[가-힣]/.test(v);}); return {eff:I18N.effective&&I18N.effective()}.eff==='en'&&bad.length===0||J({eff:I18N.effective&&I18N.effective(),bad});")
 ENS = [
     {"url": "/studio/?lang=en#zcmt/1", "wait": 3000, "steps": [dict(name="⑬s 영어 - 슬라이드 댓글 탭 · 패널 · 더보기 항목 · 남은 한글 문구 없음", js=EN(SL0, ".tabs .chip[data-tab=\"cmts\"]", "#moreBtn"))]},
-    {"url": "/studio/page.html?deck=zcmtpage&lang=en", "wait": 3000, "steps": [dict(name="  (info) ⑬p 영어 - 페이지(화면 번역 범위 제한 PG-172 - 패널 한국어일 수 있음)", js=EN(PG0, "#sideTabs [data-stab=\"cmts\"]", "#moreBtn"), dump=True)]},
-    {"url": "/studio/sheet.html?deck=zcmtsheet&lang=en", "wait": 3000, "steps": [dict(name="  (info) ⑬x 영어 - 시트(화면 번역 범위 제한 PG-172 - 패널 한국어일 수 있음)", js=EN(SH0, "#sideTabs [data-stab=\"cmts\"]", "#moreBtn"), dump=True)]},
+    {"url": "/studio/page.html?deck=zcmtpage&lang=en", "wait": 3000, "steps": [dict(name="⑬p 영어 - 페이지 화면은 그대로(PG-172) · 페이지가 쓰는 댓글 문구(탭 title 포함)가 I18N.t 로 영어", js=ENDICT(PG0, "#sideTabs [data-stab=\"cmts\"]", PAGE_STR))]},
+    {"url": "/studio/sheet.html?deck=zcmtsheet&lang=en", "wait": 3000, "steps": [dict(name="⑬x 영어 - 시트 화면은 그대로(PG-172) · 시트가 쓰는 댓글 문구(탭 title '(Excel 댓글로 내보낸다 …)' · 메모→댓글 확인 · Shift+F2 안내 포함)가 I18N.t 로 영어", js=ENDICT(SH0, "#sideTabs [data-stab=\"cmts\"]", SHEET_STR))]},
     {"url": "/studio/sheet.html?deck=zcmtsheet&lang=ko", "wait": 2500, "steps": [dict(name="  (정리) 한국어로 되돌림 · nexa-lang 원래 값", js="const o=sessionStorage.getItem('cmt_lang0')||''; if(o) localStorage.setItem('nexa-lang',o); else localStorage.removeItem('nexa-lang'); return JSON.stringify({lang:localStorage.getItem('nexa-lang'),ko:document.documentElement.lang});", dump=True)]},
 ]
 
