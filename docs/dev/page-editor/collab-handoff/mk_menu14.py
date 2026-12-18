@@ -70,15 +70,20 @@ PG = [
      "return r0===J(['q0','q1','q2'])&&g&&r===true&&r1===J(['q1','q0','q2'])||J({r0,g,r,r1});", None),
     ("  (Ctrl+Z → 행 차례 처음)",
      PH + "await w(400); return RO()===J(['q0','q1','q2'])||RO();", CTRLZ),
-    ("⑤ 키보드 - 메뉴 열고 ↓ · End → 마지막 '새 댓글' 짚음(End 는 짚은 것이 있을 때만 받으므로 ↓ 먼저)",
+    ("⑤ 키보드 - 메뉴 열자마자 End → 마지막 '새 댓글' 짚음(짚은 것이 없어도 - 0.26.3)",
      PH + "await w(300); const s=kbOf(); return s.open&&s.kb==='새 댓글'||J(s);",
-     {"cdpJs": PH + "await ctxCell('k1'); return '[]';", "cdp": KEY("ArrowDown", "ArrowDown", 40) + KEY("End", "End", 35)}),
+     {"cdpJs": PH + "await ctxCell('k1'); return '[]';", "cdp": KEY("End", "End", 35)}),
     ("  (↑ → '표' 묶음 짚음)",
      PH + "await w(300); const s=kbOf(); return s.open&&s.kb==='표'&&!s.back||J(s);", KEY("ArrowUp", "ArrowUp", 38)),
     ("  (→ → 하위 열림 · 첫 켜진 항목 짚음 · ‹ 돌아가기 있음)",
      PH + "await w(350); const s=kbOf(); const first=qa('.menu button[data-i]:not(:disabled):not([data-back])')[0]; return s.open&&s.back&&!!s.kb&&first&&s.kb===lab(first)||J({s,first:first&&lab(first)});", KEY("ArrowRight", "ArrowRight", 39)),
     ("  (← → 바깥 메뉴로 · '표' 짚음)",
      PH + "await w(350); const s=kbOf(); return s.open&&!s.back&&s.kb==='표'||J(s);", KEY("ArrowLeft", "ArrowLeft", 37)),
+    ("  (Escape → 메뉴 닫힘)",
+     PH + "await w(300); return !q('.menu')||J(kbOf());", KEY("Escape", "Escape", 27)),
+    ("⑤b 메뉴 열자마자 Home → 첫 켜진 항목 짚음(0.26.3)",
+     PH + "await w(300); const s=kbOf(); const first=qa('.menu button[data-i]:not(:disabled):not([data-back])')[0]; return s.open&&!!first&&s.kb===lab(first)||J({s,first:first&&lab(first)});",
+     {"cdpJs": PH + "await ctxCell('k1'); return '[]';", "cdp": KEY("Home", "Home", 36)}),
     ("  (Escape → 메뉴 닫힘)",
      PH + "await w(300); return !q('.menu')||J(kbOf());", KEY("Escape", "Escape", 27)),
 ]
@@ -99,6 +104,13 @@ SHS = [
      "return r===true&&n1===n0+1&&d&&d.type==='shape'||J({r,n0,n1,d});", None),
     ("  (Ctrl+Z → 도형 없음)",
      SH + "if(document.activeElement&&/^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)) document.activeElement.blur(); document.dispatchEvent(new KeyboardEvent('keydown',{key:'z',ctrlKey:true,bubbles:true,cancelable:true})); await w(400); return DR()===window.__d0||J({n:DR(),d0:window.__d0});", None),
+    ("⑥b 시트 B2 메뉴 열자마자 End → 마지막 켜진 항목 짚음 · 격자 현재 칸은 B2 그대로(0.26.3)",
+     SH + "await w(300); const s=kbOf(); const bs=qa('.menu button[data-i]:not(:disabled):not([data-back])'); const last=bs[bs.length-1]; const cur=N.S.cur; return s.open&&!!last&&s.kb===lab(last)&&cur.r===1&&cur.c===1||J({s,last:last&&lab(last),cur});",
+     {"cdpJs": SH + "await ctxB2(); return '[]';", "cdp": KEY("End", "End", 35)}),
+    ("  (Home → 첫 켜진 항목 · 격자 B2 그대로)",
+     SH + "await w(300); const s=kbOf(); const first=qa('.menu button[data-i]:not(:disabled):not([data-back])')[0]; const cur=N.S.cur; return s.open&&!!first&&s.kb===lab(first)&&cur.r===1&&cur.c===1||J({s,first:first&&lab(first),cur});", KEY("Home", "Home", 36)),
+    ("  (Escape → 메뉴 닫힘)",
+     SH + "await w(300); return !q('.menu')||J(kbOf());", KEY("Escape", "Escape", 27)),
 ]
 
 # ---------------------------------------------------------------- 슬라이드 표 칸
@@ -113,6 +125,13 @@ SL = [
     ("⑦ 슬라이드 표 칸(e1 1,1) 오른쪽 클릭 → 처음 화면 ≤ 14 · '새 댓글' 있음 · '이 요소에 요청 메모' 는 처음 화면에 없고 '표 ›' 안에 있음",
      SLP + SB + "await goS(1); await selCell('e1',1,1); const top=await cellMenu('e1',1,1); const g=groups(); const ok0=await openG('표'); const sub=items(); await closeM(); await esc();\n"
      "return top.length<=14&&top.includes('새 댓글')&&!top.includes('이 요소에 요청 메모')&&ok0&&sub.includes('이 요소에 요청 메모')||J({n:top.length,top,g,sub});", None),
+    ("⑦b 슬라이드 표 칸 메뉴 열자마자 End → 마지막 켜진 항목 짚음(0.26.3)",
+     SLP + SB + "await w(300); const s=kbOf(); const bs=qa('.menu button[data-i]:not(:disabled):not([data-back])'); const last=bs[bs.length-1]; return s.open&&!!last&&s.kb===lab(last)||J({s,last:last&&lab(last)});",
+     {"cdpJs": SLP + SB + "await goS(1); await selCell('e1',1,1); await cellMenu('e1',1,1); return '[]';", "cdp": KEY("End", "End", 35)}),
+    ("  (Home → 첫 켜진 항목)",
+     SLP + SB + "await w(300); const s=kbOf(); const first=qa('.menu button[data-i]:not(:disabled):not([data-back])')[0]; return s.open&&!!first&&s.kb===lab(first)||J({s,first:first&&lab(first)});", KEY("Home", "Home", 36)),
+    ("  (Escape → 메뉴 닫힘)",
+     SLP + SB + "await w(300); const m=!document.querySelector('.menu'); await esc(); return m||J(kbOf());", KEY("Escape", "Escape", 27)),
 ]
 
 
