@@ -154,6 +154,16 @@ const adapter = {
   ok("취소 - draft 없앰 · 저장 없음", !host.html.includes('data-d="new"') && DB.threads.length === 1);
   DB.sel = null;
   ok("고른 것이 없으면 알림", CMT.create() === false && toasts.includes("댓글을 달 곳을 고르세요"));
+  // anchorFromSelection 이 false = 화면이 처리함(시트: 댓글 있는 칸 → 그 스레드 · 메모 칸 → 확인) - draft · 알림 없음
+  const nT = toasts.length; DB.sel = false;
+  ok("anchorFromSelection false - 아무것도 하지 않는다", CMT.create() === false && toasts.length === nT && !host.html.includes('data-d="new"'));
+  // markState - 표지를 화면이 직접 그릴 때(시트 칸 표지) 켬/끔을 알린다
+  const ms = []; adapter.markState = (m) => ms.push(m);
+  host.fire("change", { target: target({ c: "marks", value: false, tag: "INPUT" }) });
+  ok("markState - 화면 표지 끔 · 해결된 댓글 보기 상태", ms.length && ms[ms.length - 1].marks === false && ms[ms.length - 1].resolved === true, ms);
+  host.fire("change", { target: target({ c: "marks", value: true, tag: "INPUT" }) });
+  ok("markState - 다시 켬", ms[ms.length - 1].marks === true);
+  delete adapter.markState;
 
   // 메뉴 항목 - 세 화면 같은 이름 · 키
   const mi = CMT.menuItem({ cell: "D1" });

@@ -682,6 +682,14 @@ def share_filter_deck(lid, data: bytes) -> bytes:
     d["slides"] = slides
     d.pop("notes", None)
     d.pop("comments", None)  # 페이지 문서의 댓글(문서 최상위) - 슬라이드와 같이 보기 전용 공유에는 내지 않는다
+    for t in d.get("sheets") or []:  # 시트 셀 댓글(cm)도 뺀다 - 값만 남은 칸은 값 그대로(시트 셀 모양)
+        cells = t.get("cells") if isinstance(t, dict) else None
+        for k, c in list((cells or {}).items()):
+            if isinstance(c, dict) and "cm" in c:
+                c = {kk: vv for kk, vv in c.items() if kk != "cm"}
+                cells[k] = c["v"] if list(c) == ["v"] else c if c else None
+                if cells[k] is None:
+                    del cells[k]
     SHARE_ASSETS[lid] = {"paths": _share_assets(d), "at": time.time()}
     return json.dumps(d, ensure_ascii=False).encode("utf-8")
 
