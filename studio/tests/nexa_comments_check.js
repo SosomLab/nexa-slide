@@ -159,6 +159,12 @@ const adapter = {
   const mi = CMT.menuItem({ cell: "D1" });
   ok("menuItem", mi.label === "새 댓글" && mi.key === "Ctrl+Alt+M" && mi.icon === "🗨" && typeof mi.act === "function");
 
+  // 범위가 바뀌면(다른 장 · 탭) 쓰던 새 댓글은 닫는다 - 앞 범위의 자리를 새 범위에 달지 않게
+  DB.sel = { cell: "E5" }; CMT.create(); host.fire("input", { target: target({ d: "new", value: "옮기기 전" }) });
+  adapter.scope = () => "Sheet2"; CMT.refresh();
+  ok("범위 바뀜 - draft 닫힘 · 알림", !host.html.includes('data-d="new"') && toasts.includes("다른 곳으로 옮겨 쓰던 새 댓글을 닫았습니다") && DB.threads.length === 1);
+  adapter.scope = () => "Sheet1"; CMT.refresh();
+
   // 작성자 - 허브 로그인(/api/config user.id)이 먼저
   hubUser = "kim.hub";
   const host2 = fakeEl("host2"), DB2 = [];

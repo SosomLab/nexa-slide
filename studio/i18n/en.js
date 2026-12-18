@@ -577,7 +577,7 @@
     "달린 요소 · 글 · 셀이 지워져 자리를 알 수 없는 댓글 - 읽고 지울 수 있다": "Comments whose element, text or cell was deleted - you can read and delete them",
     "댓글을 달 곳을 고르세요": "Select where to comment",
     "댓글에 보일 이름 - 처음 한 번만 묻습니다(댓글 패널의 이름 단추로 바꿀 수 있습니다)": "Name to show on comments - asked only once (change it with the name button in the Comments panel)",
-    "댓글에 보일 이름": "Name to show on comments", "이 답글을 지울까요?": "Delete this reply?", "이 댓글을 지울까요?": "Delete this comment?", "슬라이드 위 자리": "Spot on the slide",
+    "댓글에 보일 이름": "Name to show on comments", "이 답글을 지울까요?": "Delete this reply?", "이 댓글을 지울까요?": "Delete this comment?", "슬라이드 위 자리": "Spot on the slide", "다른 곳으로 옮겨 쓰던 새 댓글을 닫았습니다": "Moved elsewhere - closed the new comment you were writing",
     "댓글 - 사람끼리 남기는 글 스레드(PowerPoint 댓글로 내보낸다 · Ctrl+Alt+M)": "Comments - discussion threads between people (exported as PowerPoint comments · Ctrl+Alt+M)",
   });
   en.patterns.push(

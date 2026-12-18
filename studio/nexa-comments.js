@@ -134,7 +134,7 @@
     const hostEl = () => (typeof o.host === "string" ? doc.querySelector(o.host) : o.host);
     const toast = o.toast || (() => {});
     const call = (fn, ...a) => (typeof A[fn] === "function" ? A[fn](...a) : undefined);
-    const st = { resolved: lsGet(LSK.resolved, "") === "1", marks: lsGet(LSK.marks, "1") !== "0", draft: null, editing: null, replies: {}, focus: null, sig: "", busy: false };
+    const st = { scope: undefined, resolved: lsGet(LSK.resolved, "") === "1", marks: lsGet(LSK.marks, "1") !== "0", draft: null, editing: null, replies: {}, focus: null, sig: "", busy: false };
 
     // 작성자 이름 - 허브 로그인(/api/config 의 user.id) → localStorage "nexa-author" → "사용자"(세 화면 같은 규칙 · 화면 어댑터는 관여하지 않는다)
     let hubUser = "";
@@ -302,6 +302,11 @@
 
     // ---- 갱신
     function refresh(force) {
+      const sc = str(call("scope"));
+      if (sc !== st.scope) {  // 범위가 바뀌었다(다른 장 · 문서) - 쓰던 새 댓글 · 고치기는 앞 범위의 자리라 버린다(답글 초안은 스레드 id 로 남는다)
+        if (st.scope !== undefined && st.draft && st.draft.text.trim()) toast("다른 곳으로 옮겨 쓰던 새 댓글을 닫았습니다");
+        st.scope = sc; st.draft = null; st.editing = null; st.focus = null;
+      }
       drawMarks();
       const all = list(), m = me();
       const sig = JSON.stringify([str(call("scope")), all, all.map((t) => [labelOf(t.anchor), lost(t)]), st.resolved, st.marks, m, !!st.draft, st.editing && [st.editing.tid, st.editing.rid], st.focus, canComment()]);

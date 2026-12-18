@@ -670,13 +670,13 @@ def _share_assets(deck: dict) -> set:
 
 
 def share_filter_deck(lid, data: bytes) -> bytes:
-    """공유 응답용 덱 - 발표자 노트와 숨김 슬라이드를 뺀다(허브에서, 작업 공간 서버 응답을 고쳐서). 보이는 장의 원래 쪽 번호는 page 에."""
+    """공유 응답용 덱 - 발표자 노트 · 댓글(comments)과 숨김 슬라이드를 뺀다(허브에서, 작업 공간 서버 응답을 고쳐서). 보이는 장의 원래 쪽 번호는 page 에."""
     d = json.loads(data.decode("utf-8"))
     slides = []
     for i, s in enumerate(d.get("slides") or []):
         if s.get("hidden"):
             continue
-        s = {k: v for k, v in s.items() if k != "notes"}
+        s = {k: v for k, v in s.items() if k not in ("notes", "comments")}  # 댓글은 편집하는 사람끼리의 글 - 보기 전용 공유에는 내지 않는다(MS 와 같다)
         s["page"] = i + 1
         slides.append(s)
     d["slides"] = slides
