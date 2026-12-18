@@ -19,6 +19,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from sheet_theme import THEME_ORDER, _tint  # noqa: E402
+import xlsx_comments  # noqa: E402
 
 N = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 R = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
@@ -207,6 +208,7 @@ def import_xlsx(src, title=None):
         for r in ET.fromstring(z.read("xl/_rels/workbook.xml.rels")):
             t = r.get("Target") or ""
             rels[r.get("Id")] = t.lstrip("/") if t.startswith("/") else "xl/" + t
+    persons = xlsx_comments.persons_of(z, _rels_of(z, "xl/workbook.xml"))  # 댓글(스레드) 작성자 - person id → 이름
     tabs, warnings = [], []
     for k, sh in enumerate(wb.iter(N + "sheet")):
         part = rels.get(sh.get(R + "id"))
@@ -366,11 +368,19 @@ def import_xlsx(src, title=None):
             for cm in cx.iter(N + "comment"):
                 ref, txt = cm.get("ref"), "".join(t.text or "" for t in cm.iter(N + "t")).strip()
                 au = authors[int(cm.get("authorId") or 0)] if authors and int(cm.get("authorId") or 0) < len(authors) else ""
+                if xlsx_comments.is_placeholder(au, txt):  # 스레드 댓글의 자리표 - 아래에서 스레드로 읽는다(메모가 아니다)
+                    continue
                 if au and txt.startswith(au + ":"):  # 엑셀이 앞에 붙이는 "작성자:" 줄
                     txt = txt[len(au) + 1:].strip()
                 if ref and txt and split_ref(ref)[0] is not None:
                     c0 = cells.get(ref)
                     cells[ref] = {**(c0 if isinstance(c0, dict) else {} if c0 is None else {"v": c0}), "note": txt}
+        for ref, th in xlsx_comments.read(z, _rels_of(z, part), persons).items():  # 댓글(스레드 - threadedComments) → 셀 cm(작성자 = persons)
+            if split_ref(ref)[0] is not None:
+                c0 = cells.get(ref)
+                c1 = {**(c0 if isinstance(c0, dict) else {} if c0 is None else {"v": c0}), "cm": th}
+                xlsx_comments.fold_note(c1)  # 한 칸에 메모와 댓글을 함께 두지 않는다 - 메모는 스레드의 답글로 접는다(버리지 않는다)
+                cells[ref] = c1
         tables = []  # 엑셀 표 - 이름·범위·열 이름(구조적 참조 표1[열] 계산)·머리글/요약 행·스타일
         for rel in _rels_of(z, part):
             if not rel.get("Type", "").endswith("/table"):

@@ -114,10 +114,10 @@
       x.eachCell(g, (r, c, k) => {
         const [sr, scc] = srcAt(r, c); if (sr === r && scc === c) return;
         const src = sh.cells[x.key(sr, scc)];
-        if (src == null) { delete sh.cells[k]; return; }
-        const v = x.clone(src);
-        if (typeof v === "object" && v.f) { v.f = N().shiftFormula(v.f, r - sr, c - scc); delete v.v; }
-        sh.cells[k] = v;
+        const v = src == null ? null : x.clone(src);
+        if (v && typeof v === "object" && v.f) { v.f = N().shiftFormula(v.f, r - sr, c - scc); delete v.v; }
+        const n = window.NexaSheetCmt ? NexaSheetCmt.carry(v, sh.cells[k], false) : v;  // 댓글(cm)은 복제하지 않고 자리의 것은 남긴다(sheetcmt.js)
+        if (n == null) delete sh.cells[k]; else sh.cells[k] = n;
       });
     });
   }
@@ -710,7 +710,7 @@
   // ---------------------------------------------------------------- 연결
   // ---------------------------------------------------------------- 서식 복사(엑셀 서식 복사 붓) - 누르면 고른 칸의 서식을 잡고, 다음에 고른 칸(범위)에 바둑판처럼 붙인다. 두 번 누르면 계속(Esc 끝)
   const PAINT = { grid: null, keep: false };
-  const CONTENT = ["v", "f", "sp", "da", "note"];
+  const CONTENT = ["v", "f", "sp", "da", "note", "cm"];  // 서식 복사가 옮기지 않는 내용(값 · 수식 · 메모 · 댓글)
   function paintArm(keep) {
     const S = N().S, x = X(), sh = x.sheet(), g = x.clampRange(S.sel);
     if (PAINT.grid && !keep) { paintOff(); return; }

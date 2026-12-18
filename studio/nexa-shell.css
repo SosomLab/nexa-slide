@@ -5,7 +5,8 @@
   --p: #A91F24; --pc: #FFDAD6; --onpc: #410004;
   --bg: #F4F1F1; --card: #FFFFFF; --tone: #F2EFEF; --tone2: #ECE8E8; --ink: #1F1B1B; --ink2: #534343; --line: #D8C2C0;
   --ok: #146C2E; --okc: #C4EED0; --warnc: #FFDEA6; --warn: #7D5700; --info: #0B4A9E; --infoc: #D6E3FF; --err: #BA1A1A;
-  --mark: #E5484D; --r: 16px; --font: "Malgun Gothic", "맑은 고딕", sans-serif;
+  --mark: #E5484D; --cmt: #7C4DDB; --r: 16px; --font: "Malgun Gothic", "맑은 고딕", sans-serif;
+  --cmt-bg: color-mix(in srgb, var(--cmt) 20%, transparent); --cmt-bg-on: color-mix(in srgb, var(--cmt) 42%, transparent); --cmt-bg-done: color-mix(in srgb, var(--cmt) 8%, transparent);  /* 댓글 범위 칠(페이지 글) - 보통 · 고른 것 · 해결된 것(같은 --cmt 보라 계열) */
   --sh1: 0 1px 2px rgba(0,0,0,.08); --sh2: 0 6px 24px rgba(0,0,0,.16);
 }
 * { box-sizing: border-box; }
@@ -117,11 +118,13 @@ header .sp { flex: 1; }
 .pp .full { grid-column: 1 / -1; }
 /* 옆 패널 탭 줄(속성 · 요청 · 기록 · 변경) - 페이지 · 시트 #sideTabs · 슬라이드 #right .tabs 가 class 로 같이 쓴다(마크업 · 선택자는 화면마다 그대로).
    단추는 알약 30px · 고른 탭 ink · 배지 .cnt. 슬라이드 단추는 .chip 이라 padding 을 적어 .chip 의 6px 14px 를 덮는다(페이지 · 시트는 브라우저 기본 1px 6px 와 같은 값) */
-.nx-tabs { display: flex; gap: 6px; padding: 10px 12px 6px; }
-.nx-tabs > button { flex: 1; border: 0; border-radius: 999px; height: 30px; padding: 1px 6px; background: var(--tone2); color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
+.nx-tabs { display: flex; gap: 3px; padding: 10px 10px 6px; }
+.nx-tabs > button { flex: 1 1 auto; border: 0; border-radius: 999px; height: 30px; padding: 1px 4px; background: var(--tone2); color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 2px; }
 .nx-tabs > button:hover { color: var(--info); }
 .nx-tabs > button.on { background: var(--ink); color: #fff; font-weight: 700; }
-.nx-tabs .cnt { background: #BA1A1A; color: #fff; border-radius: 999px; font-size: 10.5px; padding: 0 6px; font-weight: 700; }
+.nx-tabs .cnt { background: #BA1A1A; color: #fff; border-radius: 999px; font-size: 10.5px; padding: 0 5px; font-weight: 700; }
+.nx-tabs > button { min-width: 0; overflow: hidden; }  /* 패널이 좁아도(리사이저 최소 240) 탭 줄이 넘치지 않게 - 단추가 줄어든다(세 화면 같다). 폭은 내용에 비례(flex auto - 숫자 달린 탭이 더 넓게 · 똑같이 나누면 숫자가 잘린다) */
+.nx-tabs .cnt:empty, .nx-tabs .cnt[hidden] { display: none !important; }  /* 숫자 0 = 빈 배지는 숨긴다(세 화면 같은 규칙) */
 /* 끌 때의 안내선(공용 nexa-objects attach 의 showGuides - 페이지 개체 · 시트 그림·도형). 슬라이드의 #ov .guide 와 같은 모양 */
 .nx-guide { position: absolute; border-left: 1px dashed var(--err, #ba1a1a); border-top: 1px dashed var(--err, #ba1a1a); pointer-events: none; z-index: 30; }
 
@@ -150,3 +153,40 @@ header .sp { flex: 1; }
 .nx-pane-r { padding-right: calc(var(--nx-split-w) - var(--nx-pane-bw, 0px)); } .nx-pane-r > .nx-split-x { right: calc(-1 * var(--nx-pane-bw, 0px)); }
 .nx-pane-l { padding-left: calc(var(--nx-split-w) - var(--nx-pane-bw, 0px)); } .nx-pane-l > .nx-split-x { left: calc(-1 * var(--nx-pane-bw, 0px)); }
 body.splitting { user-select: none; }
+/* ---------- 댓글(스레드) - 공용 nexa-comments.js(세 화면 같은 패널 · 표지). 요청 메모(💬 · 요청 탭)와 다른 것 - 색도 정보색(파랑)으로 구분 ---------- */
+.nx-cmt { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; }
+.nx-cmt-head, .nx-cmt-bar, .nx-cmt-row, .nx-cmt-meta, .nx-cmt-where { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.nx-cmt-head b { font-size: 14px; }
+.nx-cmt-bar { font-size: 12px; color: var(--ink2); }
+.nx-cmt-bar label { display: inline-flex; align-items: center; gap: 3px; cursor: pointer; }
+.nx-cmt-sp { flex: 1; }
+.nx-cmt-n { display: inline-block; min-width: 16px; padding: 0 4px; border-radius: 8px; background: var(--tone2); font-size: 11px; text-align: center; }
+.nx-cmt-card { background: var(--card); border: 1px solid var(--tone2); border-left: 3px solid var(--info); border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
+.nx-cmt-card.on { border-color: var(--info); box-shadow: 0 0 0 2px var(--infoc); }
+.nx-cmt-card.done { border-left-color: var(--ok); opacity: .75; }
+.nx-cmt-card.new { border-left-color: var(--p); }
+.nx-cmt-where { font-size: 12px; color: var(--ink2); }
+.nx-cmt-go { border: 0; background: none; padding: 0; color: var(--info); font-size: 12px; text-align: left; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nx-cmt-go:disabled { color: var(--ink2); cursor: default; }
+.nx-cmt-go:not(:disabled):hover { text-decoration: underline; }
+.nx-cmt-badge { font-size: 11px; color: var(--ok); background: var(--okc); border-radius: 8px; padding: 0 6px; }
+.nx-cmt-item.reply { margin-left: 12px; padding-left: 8px; border-left: 2px solid var(--tone2); }
+.nx-cmt-who { font-size: 12.5px; }
+.nx-cmt-ago { font-size: 11px; color: var(--ink2); }
+.nx-cmt-text { white-space: pre-wrap; word-break: break-word; font-size: 13px; }
+.nx-cmt-a { border: 0; background: none; padding: 1px 5px; border-radius: 6px; font-size: 11.5px; color: var(--ink2); }
+.nx-cmt-a:hover { background: var(--tone); color: var(--ink); }
+.nx-cmt-acts { visibility: hidden; }
+.nx-cmt-item:hover .nx-cmt-acts, .nx-cmt-card.on .nx-cmt-acts { visibility: visible; }
+.nx-cmt-me { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nx-cmt-ta { width: 100%; min-height: 30px; resize: vertical; border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; font-size: 13px; background: var(--card); }
+.nx-cmt-ta:focus { outline: 2px solid var(--infoc); border-color: var(--info); }
+.nx-cmt-reply { display: flex; gap: 6px; align-items: flex-start; }
+.nx-cmt-empty { padding: 18px 8px; text-align: center; }
+.nx-cmt-lost { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; padding-top: 8px; border-top: 1px dashed var(--line); }
+/* 화면 위 표지(말풍선) - layer 안에 절대 위치 · 왼쪽 아래가 앵커 점 · 화면 배율과 상관없이 같은 크기(모듈이 scale(1/배율)) */
+.nx-cmt-mark { position: absolute; transform-origin: 0 100%; pointer-events: auto; display: inline-flex; align-items: center; gap: 2px; height: 22px; min-width: 22px; padding: 0 4px;
+  border: 1px solid var(--cmt); border-radius: 11px 11px 11px 2px; background: #fff; color: var(--cmt); font-size: 13px; line-height: 1; box-shadow: var(--sh1); cursor: pointer; z-index: 5; }
+.nx-cmt-mark span { font-size: 11px; font-weight: 700; }
+.nx-cmt-mark:hover, .nx-cmt-mark.on { background: var(--cmt); color: #fff; }  /* 표지 색 = 공용 --cmt(시트 칸 표지와 같다) */
+.nx-cmt-mark.done { border-color: var(--ok); color: var(--ok); opacity: .7; }

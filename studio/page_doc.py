@@ -16,7 +16,9 @@ import re
 
 import shape_style
 
-MARKS = ("b", "i", "u", "s", "c", "hl", "sup", "sub", "font", "size", "link", "ruby", "fn", "en", "img")
+MARKS = ("b", "i", "u", "s", "c", "hl", "sup", "sub", "font", "size", "link", "ruby", "fn", "en", "img", "cm")
+# cm = 댓글 범위 - 스레드 id 를 공백으로 이은 정렬된 글("c1 c7" = 겹침). 문서 최상위 comments[] 의 스레드와 짝(nexa-text.js · 공용 nexa-comments.js)
+CM_RE = re.compile(r"^[A-Za-z0-9_-]{1,40}( [A-Za-z0-9_-]{1,40})*$")
 BOOL = {"b", "i", "s", "sup", "sub"}
 # 글자처럼 놓인 그림(Word 의 '텍스트 줄 안') = 글 조각 {t: OBJ, img: {src, w(mm)?, h(mm)?, alt?}} - 글은 늘 OBJ 한 글자, 이웃과 합치지 않는다
 OBJ = "￼"
@@ -65,6 +67,12 @@ def norm_runs(runs):
         m = {k: (True if k in BOOL else r[k]) for k in MARKS if _on(r.get(k))}
         if "img" in m and not isinstance(m["img"], dict):  # 그림 정보가 dict 가 아니면 그림이 아니다(글로 남는다)
             del m["img"]
+        if "cm" in m:  # 댓글 표지 - 정렬 · 중복 제거한 글 하나로(nexa-text.js normalize 와 같다)
+            ids = sorted(set(m["cm"].split())) if isinstance(m["cm"], str) else []
+            if ids:
+                m["cm"] = " ".join(ids)
+            else:
+                del m["cm"]
         if "img" in m:
             out.append({"t": OBJ, **m})
             continue
@@ -248,6 +256,46 @@ def _check_runs(runs, where):
             e = _check_img(r["img"], r["t"])
             if e:
                 return f"{where}: {e}"
+        if "cm" in r and (not isinstance(r["cm"], str) or not CM_RE.match(r["cm"])):
+            return f"{where}: 댓글 표지(cm)는 공백으로 이은 id 글"
+    return None
+
+
+def cm_ids(doc):
+    """본문 · 표 칸 · 글 상자에 달린 댓글 표지 id 전부(머리말·꼬리말은 댓글을 받지 않는다)."""
+    out = set()
+    for path, b in walk(doc):
+        if path and path[0] in ("header", "footer"):
+            continue
+        for r in b.get("runs") or [] if isinstance(b.get("runs"), list) else []:
+            if isinstance(r, dict) and isinstance(r.get("cm"), str):
+                out.update(r["cm"].split())
+    return out
+
+
+def _check_comments(cs):
+    """댓글 스레드 목록(공용 nexa-comments.js 형식) - [{id, author, at, text, resolved?, replies?: [{id, author, at, text}], anchor?}]."""
+    if not isinstance(cs, list):
+        return "comments 는 목록"
+    seen = set()
+    for k, t in enumerate(cs):
+        w = f"comments[{k}]"
+        items = [t] + (t.get("replies") if isinstance(t, dict) and isinstance(t.get("replies"), list) else [])
+        if not isinstance(t, dict) or ("replies" in t and not isinstance(t["replies"], list)):
+            return f"{w}: 댓글은 {{id, author, at, text, replies?}}"
+        for x in items:
+            if not isinstance(x, dict) or not isinstance(x.get("id"), str) or not ID_RE.match(x["id"]):
+                return f"{w}: id 는 글(영문 · 숫자 · _ - 40자)"
+            if x["id"] in seen:
+                return f"{w}: id 중복 {x['id']}"
+            seen.add(x["id"])
+            if not isinstance(x.get("text"), str) or len(x["text"]) > 20000:
+                return f"{w}: text 는 글(20000자 이하)"
+            for key in ("author", "at"):
+                if key in x and not isinstance(x[key], str):
+                    return f"{w}: {key} 는 글"
+        if "anchor" in t and not isinstance(t["anchor"], dict):
+            return f"{w}: anchor 는 객체"
     return None
 
 
@@ -547,6 +595,10 @@ def validate(doc):
     e = _check_objects(doc.get("objects"), set(anchors(doc)), styles)
     if e:
         return e
+    if doc.get("comments") is not None:
+        e = _check_comments(doc["comments"])
+        if e:
+            return e
     ids = [b.get("id") for _, b in walk(doc)]
     bad = [x for x in ids if not isinstance(x, str) or not ID_RE.match(x)]
     if bad:

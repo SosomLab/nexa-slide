@@ -313,6 +313,7 @@
     pageLines();
     if (SIDE) SIDE.drawMarks();  // 블록 요소가 새로 그려졌다 - 변경 표시를 다시
     reqMarks();  // 요청이 걸린 문단 표시도
+    cmtMemo = null; if (CMT) CMT.refresh();  // 댓글 - 표지가 달린 스레드를 다시 세고 패널 · 표지 · 칠하기를(바뀐 것이 있을 때만 다시 그린다)
   }
   const blockAt = (id) => blocks().find((b) => b.id === id);
   /** 선택에 걸친 문단들을 fn(문단) → 새 문단으로 바꾼다(목록 단계처럼 문단마다 값이 다른 속성) */
@@ -1414,7 +1415,7 @@
       const web = NexaClip.webPics ? await NexaClip.webPics({ api, here: NexaClip.baseUrl(BASE), urls: srcs.filter((s) => !map[s] && /^https?:/i.test(s)) }) : { map: {}, failed: [] };
       Object.assign(map, web.map);
       const dropped = NexaRich.mapImages(r.blocks, (s) => (map[s] ? map[s] : /^https?:/i.test(s) || (!/^[a-z][\w+.-]*:/i.test(s) && !/^\/\//.test(s)) ? s : null));
-      into.insertBlocks(r.blocks, range, /\r?\n$/.test(plain) && r.blocks.length >= 2);  // 복사한 글이 문단 끝으로 끝나면 끝 문단은 뒤 글과 잇지 않는다(DP-P85)
+      into.insertBlocks(cmtPaste(r.blocks), range, /\r?\n$/.test(plain) && r.blocks.length >= 2);  // 복사한 글이 문단 끝으로 끝나면 끝 문단은 뒤 글과 잇지 않는다(DP-P85)
       if (dropped) toast(`그림 ${dropped}개는 가져오지 못했습니다(다른 기기의 클립보드 · 지원하지 않는 형식) - 그림만 따로 복사해 붙이세요`, 5000);
       const kept = web.failed.length, km = `외부 주소 그대로 둔 그림 ${kept}개(오프라인에서는 보이지 않습니다)`;
       if (kept && !NexaClip.notice("webPic", km, false)) toast(km, 5000);  // 못 받은 웹 그림(PG-163) - 주소 그대로 · 붙일 때마다 알림
@@ -1564,6 +1565,7 @@
         { label: "위 표와 합치기", disabled: !joinTarget(tid), act: () => joinTable(tid) },
         { label: "표를 글로(칸 = 탭)", act: () => tableToText(tid) }, "-",
         { label: "표 지우기", act: () => changeTable(tid, () => null) }] },
+      ...(CMT ? ["-", CMT.menuItem()] : []),  // 새 댓글(공용 - 칸에서 고른 글 · 커서 자리 낱말)
     ]);
   }
   async function insertTable(nr, nc, sel) {
@@ -2237,6 +2239,7 @@
         if (at) { c.anchor = at.id; c.y = r1(at.dy + 2 * n); } else c.anchor = S.deck.blocks[0].id;
       }
       for (const b of c.blocks || []) b.id = rid("p");
+      if (Array.isArray(c.blocks)) c.blocks = cmtPaste(c.blocks);  // 글 상자의 댓글 표지 - 붙여넣기 규칙(복사 = 떼기 · 잘라 낸 것 = 옮기기)
       S.deck.objects = [...objs(), c]; made.push(c.id);
     }
     drawObjects(); afterChange(true); return made;
@@ -2383,7 +2386,7 @@
   function dupObjs(ids) {
     const made = [];
     snapshot("format");
-    for (const id of ids) { const o = objAt(id); if (!o) continue; const c = JSON.parse(JSON.stringify(o)); c.id = rid("o"); c.x = r1(o.x + 2); c.y = r1(o.y + 2); for (const b of c.blocks || []) b.id = rid("p"); S.deck.objects = [...objs(), c]; made.push(c.id); }
+    for (const id of ids) { const o = objAt(id); if (!o) continue; const c = JSON.parse(JSON.stringify(o)); c.id = rid("o"); c.x = r1(o.x + 2); c.y = r1(o.y + 2); for (const b of c.blocks || []) b.id = rid("p"); if (Array.isArray(c.blocks)) c.blocks = T.cmStrip(c.blocks); S.deck.objects = [...objs(), c]; made.push(c.id); }
     drawObjects(); afterChange(true); return made;
   }
   /** 개체의 앞뒤 순서(목록 순서 = 겹칠 때 위아래 - 뒤에 있는 것이 위) - front 맨 앞 · fwd 한 단계 앞 · bwd 한 단계 뒤 · back 맨 뒤. 시트 그림의 순서와 같은 뜻 */
@@ -2575,6 +2578,126 @@
     try { localStorage.setItem("nexaPageSide", on ? "1" : "0"); } catch (e) { /* 기억 못 해도 그대로 */ }
     if (S.zoom === "fit") applyZoom("fit");
   }
+  // ---------------------------------------------------------------- 댓글(스레드) - 공용 nexa-comments.js(세 화면 같은 패널 · 표지 · 명령 · 문구). 요청 메모(요청 탭)와 별개.
+  //   여기는 페이지 어댑터만: 저장 = doc.comments · 범위 = 글 조각의 cm 표지(nexa-text.js cmAdd · cmRemove - 본문 · 표 칸 · 글 상자) ·
+  //   anchor = {cm: 스레드 id, block: 달 때 문단, quote: 달 때 글 앞 40자}. 새 댓글의 범위는 anchorFromSelection 이 _r(그 편집기의 위치 a · f)로 들고 와
+  //   save 때 표지를 단다(쓰다 취소하면 아무것도 남지 않는다). 표지 = 범위 첫 줄 높이의 쪽 오른쪽 여백. 머리말·꼬리말(입력 칸)에는 달지 않는다
+  let CMT = null, cmtMemo = null, cmtCss = "";
+  const cmtThreads = () => (S.deck && Array.isArray(S.deck.comments) ? S.deck.comments : []);
+  /** 글 목록들 - 본문 · 표 칸 · 글 상자 {blocks, kind, owner(칸 · 개체 객체)} (블록 id 로 어느 편집기 것인지 찾는다) */
+  function cmtLists() {
+    const out = [{ blocks: blocks(), kind: "body" }];
+    const cells = (bs) => { for (const b of bs || []) if (b && b.type === "table") for (const r of b.rows || []) for (const c of r.cells || []) { out.push({ blocks: c.blocks || [], kind: "cell", owner: c }); cells(c.blocks); } };
+    cells(blocks());
+    for (const o of objs()) if (Array.isArray(o.blocks)) out.push({ blocks: o.blocks, kind: "box", owner: o });
+    return out;
+  }
+  const cmtEditor = (L) => (L.kind === "body" ? ed : L.kind === "cell" ? (cellEds.get(L.owner.id) || {}).ce : (objEls.get(L.owner.id) || {})._ce);
+  /** 문서에 표지가 달린 스레드 id(본문 · 칸 · 글 상자) - 바뀔 때마다(decorateAll) 다시 센다 */
+  function cmtMarked(fresh) {
+    if (cmtMemo && !fresh) return cmtMemo;
+    const s = T.cmIds(blocks());
+    for (const o of objs()) if (Array.isArray(o.blocks)) T.cmIds(o.blocks, s);
+    if (!fresh) cmtMemo = s;
+    return s;
+  }
+  const cmtEl = (id) => (id ? document.querySelector(`#ed [data-cm~="${CSS.escape(id)}"], #objs [data-cm~="${CSS.escape(id)}"], #objsBack [data-cm~="${CSS.escape(id)}"]`) : null);
+  /** 지금 고른 글(커서만 있으면 그 자리 낱말 - Word 와 같다) → anchor. 고를 글이 없으면 null */
+  function cmtFromSel() {
+    const e0 = cur || ed, s = e0 && e0.selection ? e0.selection() : null; if (!s) return null;
+    const L = cmtLists().find((l) => l.blocks.some((b) => b.id === s.a.id)), o = L && T.ordered(L.blocks, s.a, s.f); if (!o) return null;
+    let [a, f] = o;
+    if (a.id === f.id && a.off === f.off) {
+      const b = L.blocks.find((x) => x.id === a.id); if (!T.isText(b)) return null;
+      const tx = T.text(b.runs), isW = (ch) => /[\p{L}\p{N}_]/u.test(ch || "");
+      let i = a.off, j = a.off;
+      while (i > 0 && isW(tx[i - 1])) i--;
+      while (j < tx.length && isW(tx[j])) j++;
+      if (i === j) { if (j < tx.length) j++; else if (i > 0) i--; else return null; }  // 낱말 밖(빈칸 · 문장 부호) - 그 한 글자 · 빈 문단이면 달 곳이 없다
+      a = { id: b.id, off: i }; f = { id: b.id, off: j };
+    }
+    if (!T.spans(L.blocks, a, f).length) return null;
+    const quote = T.sliceBlocks(L.blocks, a, f).filter(T.isText).map((b) => T.text(b.runs)).join(" ").split(T.OBJ).join("").replace(/\s+/g, " ").trim().slice(0, 40);
+    return { block: a.id, quote, _r: { a, f } };
+  }
+  /** 저장 - 새 스레드는 표지를 달고(_r) · 지운 스레드는 표지를 뗀다 · anchor 는 {cm, block, quote} 로 */
+  function cmtSave(list) {
+    const before = new Set(cmtThreads().map((t) => t.id)), now = new Set(list.map((t) => t.id)), redo = new Set();
+    const out = list.map((t) => {
+      const an = t.anchor || {}, r = an._r;
+      if (!before.has(t.id) && r && r.a && r.f) {
+        const L = cmtLists().find((l) => l.blocks.some((b) => b.id === r.a.id));
+        if (L && L.kind === "body") { S.deck.blocks = T.cmAdd(blocks(), r.a, r.f, t.id); redo.add("body"); }
+        else if (L) { L.owner.blocks = T.cmAdd(L.owner.blocks, r.a, r.f, t.id); redo.add(L); }  // 칸 · 글 상자 - 그 객체를 그 자리에서(편집기가 같은 객체를 본다)
+      }
+      return { ...t, anchor: { cm: t.id, ...(an.block ? { block: an.block } : {}), ...(an.quote ? { quote: an.quote } : {}) } };
+    });
+    for (const id of before) {
+      if (now.has(id)) continue;
+      const nb = T.cmRemove(blocks(), id); if (nb !== blocks()) { S.deck.blocks = nb; redo.add("body"); }  // 표 칸 안까지(바뀐 표는 새 객체 - 본문이 다시 그린다)
+      for (const o of objs()) if (Array.isArray(o.blocks)) { const ob = T.cmRemove(o.blocks, id); if (ob !== o.blocks) { o.blocks = ob; redo.add({ kind: "box", owner: o }); } }
+    }
+    if (out.length) S.deck.comments = out; else delete S.deck.comments;
+    cmtMemo = null;
+    for (const L of redo) { const e0 = L === "body" ? ed : cmtEditor(L); if (e0 && e0.redraw) e0.redraw(); }
+  }
+  /** 쪽 오른쪽 여백 · 범위 첫 줄 아래 끝(#cmtMarks 좌표). 표지가 없으면 null(위치 없음) · 아직 그려지지 않았으면 NaN(표지만 건너뛴다) */
+  function cmtRect(an) {
+    const id = an && an.cm; if (!id || !cmtMarked().has(id)) return null;
+    const el = cmtEl(id), lay = $("#cmtMarks"); if (!el || !lay) return { x: NaN, y: NaN };
+    const r = el.getClientRects()[0] || el.getBoundingClientRect(), L = lay.getBoundingClientRect(), sc = edScale(), paper = $("#paper");
+    const pw = paper.getBoundingClientRect().width / sc, pr = parseFloat(getComputedStyle(paper).paddingRight) || 0;
+    return { x: Math.round(pw - pr + 4), y: Math.round((r.bottom - L.top) / sc) };
+  }
+  function cmtLabel(an) {
+    const id = an && an.cm, el = id ? cmtEl(id) : null;
+    let tx = "";
+    if (id && cmtMarked().has(id)) { tx = T.cmText(blocks(), id); for (const o of objs()) if (!tx && Array.isArray(o.blocks)) tx = T.cmText(o.blocks, id); }
+    tx = String(tx || (an && an.quote) || "").split(T.OBJ).join("").replace(/\s+/g, " ").trim();
+    const pg = el && geo && el.closest("#ed") ? `${elPos(el).page + 1}쪽 · ` : "";
+    return `${pg}${tx ? `“${tx.length > 28 ? tx.slice(0, 28) + "…" : tx}”` : "문단"}`;
+  }
+  function cmtReveal(an) {
+    const id = an && an.cm, el = cmtEl(id); if (!el) return;
+    el.scrollIntoView({ block: "center", behavior: "smooth" });
+    for (const L of cmtLists()) {
+      const sp = T.cmSpan(L.blocks, id), e0 = sp ? cmtEditor(L) : null; if (!e0) continue;
+      e0.focus(); e0.select(sp.a, sp.f); cur = e0;
+      if (L.kind === "cell") S.cell = { tid: (cellEds.get(L.owner.id) || {}).tid, cid: L.owner.id }; else if (L.kind === "box") S.boxId = L.owner.id;
+      return;
+    }
+  }
+  /** 댓글 범위 칠하기 - 스레드마다 [data-cm~=id] 규칙(해결한 것은 '해결된 댓글 보기'일 때만 옅게 · 연 것 · 고른 것은 진하게 - 뒤 규칙이 이긴다) */
+  function cmtPaint() {
+    let showRes = false; try { showRes = localStorage.getItem("nexa-cmtResolved") === "1"; } catch (e) { /* 저장소 없음 */ }
+    const sel = (ts) => ts.map((t) => `body:not(.printing) #paper [data-cm~="${CSS.escape(t.id)}"]`).join(","), bg = (c) => `{background-image:linear-gradient(${c},${c})}`;
+    const ts = cmtThreads(), fid = CMT && CMT.current ? CMT.current() : null, res = ts.filter((t) => t.resolved), open = ts.filter((t) => !t.resolved), on = ts.filter((t) => t.id === fid);
+    const css = (showRes && res.length ? sel(res) + bg("var(--cmt-bg-done)") : "") + (open.length ? sel(open) + bg("var(--cmt-bg)") : "") + (on.length ? sel(on) + bg("var(--cmt-bg-on)") : "");
+    if (css === cmtCss) return;
+    cmtCss = css;
+    let st = document.getElementById("pg-cmt-css"); if (!st) { st = document.createElement("style"); st.id = "pg-cmt-css"; document.head.appendChild(st); }
+    st.textContent = css ? `@media screen { ${css} }` : "";
+  }
+  function mountComments() {
+    if (!window.NexaComments) return;
+    CMT = NexaComments.mount({ host: "#sp-cmts", toast, api, adapter: {
+      list: () => cmtThreads(),
+      save: cmtSave,
+      undo: (fn) => { snapshot("format"); fn(); afterChange(); },
+      anchorFromSelection: cmtFromSel,
+      anchorRect: cmtRect,
+      reveal: cmtReveal,
+      label: cmtLabel,
+      scope: () => S.id, scopeLabel: () => "문서",
+      layer: () => $("#cmtMarks"), scale: () => edScale(),
+      order: (an) => { const p = cmtRect(an); return p && Number.isFinite(p.y) ? p.y : null; },  // 문서 위 → 아래
+      showPanel: () => { if (document.body.classList.contains("noside")) showSide(true); if (SIDE) SIDE.showTab("cmts"); },
+      onCount: (n) => { const c = $("#cmtCnt"); if (c) { c.textContent = n; c.hidden = !n; c.style.display = n ? "" : "none"; } cmtPaint(); },
+      canComment: () => !!S.deck && !S.printing && !document.body.classList.contains("printing"),
+    } });
+  }
+  /** 붙여넣는 블록의 댓글 표지 - 문서에 이미 있는 id 는 떼고(복사 = 복제 금지) · 스레드가 없는 id 는 떼고 · 잘라 낸 것(스레드는 있고 표지는 없음)만 남긴다 */
+  const cmtPaste = (bs) => T.cmPaste(bs, cmtMarked(true), cmtThreads().map((t) => t.id));
   // ---------------------------------------------------------------- 옆 패널: 속성 · 요청 · 기록 · 변경(슬라이드·시트와 같은 구조)
   //   탭 전환 · 기록(자동 백업 → 되돌리기) · 변경(원장 - 확인함 · 최근 3개 표시 · 표시 끄기 · 묶음별 표시 · 직전으로)은 공용 nexa-side.js.
   //   여기는 페이지 고유의 일만: 그 자리로 가기(블록) · 변경 표시(블록에 파란 점선) · 기록의 문서로 바꾸기 · 속성 탭의 폼
@@ -3177,7 +3300,7 @@
     if (!window.NexaDeckTabs) return;
     if (window.NexaMenu && NexaMenu.mount && $("#menuBtn")) NexaMenu.mount($("#menuBtn"));  // 앱 메뉴(☰) - 슬라이드·시트와 같은 것
     shellKeys({ save: () => save(), undo: () => undo(), redo: () => redo() });  // 본문 밖(패널 · 창 · 개체를 고른 뒤)에서도 Ctrl+S 가 저장
-    if (window.NexaKeys) NexaKeys.set([NexaKeys.ROW.save, ["붙여넣기", "<kbd>Ctrl</kbd>+<kbd>V</kbd> 그대로(개체 · 표) · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> 글로 · <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>V</kbd> 골라 붙여넣기(개체 · 표 / 그림 / 글)"], ["찾기/바꾸기", "<kbd>Ctrl</kbd>+<kbd>F</kbd> · <kbd>Ctrl</kbd>+<kbd>H</kbd> - 문서 전체 · <kbd>Enter</kbd> 다음 · <kbd>Shift</kbd>+<kbd>Enter</kbd> 이전 · Aa/ab/.* 토글 · <kbd>Esc</kbd> 닫기"], ["글자 서식", "<kbd>Ctrl</kbd>+<kbd>B</kbd> 굵게 · <kbd>Ctrl</kbd>+<kbd>I</kbd> 기울임 · <kbd>Ctrl</kbd>+<kbd>U</kbd> 밑줄 · <kbd>Ctrl</kbd>+<kbd>K</kbd> 링크"], ["쪽", "<kbd>Ctrl</kbd>+<kbd>Enter</kbd> 쪽 나누기 · <kbd>Ctrl</kbd>+<kbd>P</kbd> 인쇄"], ["표", "칸에서 <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>↑</kbd>/<kbd>↓</kbd> 행 옮기기 · <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>←</kbd>/<kbd>→</kbd> 열 옮기기"],["개체", "글 뒤로 보낸 개체는 <kbd>Alt</kbd>+클릭으로 고르기 · <kbd>Ctrl</kbd>+<kbd>D</kbd> 복제 · <kbd>Ctrl</kbd>+<kbd>C</kbd>/<kbd>X</kbd>/<kbd>V</kbd> 복사 · 잘라내기 · 붙여넣기 · <kbd>Ctrl</kbd>+<kbd>A</kbd> 모두 고르기 · <kbd>Ctrl</kbd>+<kbd>]</kbd> 앞으로 · <kbd>Ctrl</kbd>+<kbd>[</kbd> 뒤로(<kbd>Alt</kbd> 를 더하면 맨 앞/맨 뒤) · <kbd>Esc</kbd> 선택 풀기"], NexaKeys.ROW.zoom, NexaKeys.ROW.req, ["패널", "<kbd>Ctrl</kbd>+<kbd>\\</kbd> 오른쪽 패널 · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>\\</kbd> 쪽 미리보기"], NexaKeys.ROW.help], { typing: () => true });  // F1 = 단축키 도움말(공용 - 본문은 늘 글을 치는 자리라 ? 는 글자)
+    if (window.NexaKeys) NexaKeys.set([NexaKeys.ROW.save, ["붙여넣기", "<kbd>Ctrl</kbd>+<kbd>V</kbd> 그대로(개체 · 표) · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> 글로 · <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>V</kbd> 골라 붙여넣기(개체 · 표 / 그림 / 글)"], ["찾기/바꾸기", "<kbd>Ctrl</kbd>+<kbd>F</kbd> · <kbd>Ctrl</kbd>+<kbd>H</kbd> - 문서 전체 · <kbd>Enter</kbd> 다음 · <kbd>Shift</kbd>+<kbd>Enter</kbd> 이전 · Aa/ab/.* 토글 · <kbd>Esc</kbd> 닫기"], ["글자 서식", "<kbd>Ctrl</kbd>+<kbd>B</kbd> 굵게 · <kbd>Ctrl</kbd>+<kbd>I</kbd> 기울임 · <kbd>Ctrl</kbd>+<kbd>U</kbd> 밑줄 · <kbd>Ctrl</kbd>+<kbd>K</kbd> 링크"], ["쪽", "<kbd>Ctrl</kbd>+<kbd>Enter</kbd> 쪽 나누기 · <kbd>Ctrl</kbd>+<kbd>P</kbd> 인쇄"], ["표", "칸에서 <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>↑</kbd>/<kbd>↓</kbd> 행 옮기기 · <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>←</kbd>/<kbd>→</kbd> 열 옮기기"],["개체", "글 뒤로 보낸 개체는 <kbd>Alt</kbd>+클릭으로 고르기 · <kbd>Ctrl</kbd>+<kbd>D</kbd> 복제 · <kbd>Ctrl</kbd>+<kbd>C</kbd>/<kbd>X</kbd>/<kbd>V</kbd> 복사 · 잘라내기 · 붙여넣기 · <kbd>Ctrl</kbd>+<kbd>A</kbd> 모두 고르기 · <kbd>Ctrl</kbd>+<kbd>]</kbd> 앞으로 · <kbd>Ctrl</kbd>+<kbd>[</kbd> 뒤로(<kbd>Alt</kbd> 를 더하면 맨 앞/맨 뒤) · <kbd>Esc</kbd> 선택 풀기"], NexaKeys.ROW.zoom, NexaKeys.ROW.req, NexaKeys.ROW.cmt, ["패널", "<kbd>Ctrl</kbd>+<kbd>\\</kbd> 오른쪽 패널 · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>\\</kbd> 쪽 미리보기"], NexaKeys.ROW.help], { typing: () => true });  // F1 = 단축키 도움말(공용 - 본문은 늘 글을 치는 자리라 ? 는 글자)
     TABS = NexaDeckTabs.mount({ host: "#deckBar", listId: "btnDecks", api, toast, openMenu, id: () => S.id, go: goDeck, make: newDeck,
       retitled: (t) => { S.deck.title = t; S.savedJson = deckJson(); $("#docTitle").value = t; document.title = `${t} - 페이지`; S.selfChange = Date.now(); },  // 곧 판이 바뀌어 다시 읽는다 - 내가 한 일이니 알림은 띄우지 않는다
       beforeGone: () => { S.gone = true; FOLLOW.stop(); stopSave(); },  // 지금 덱을 지운다 - 더 저장하지 않는다
@@ -3218,7 +3341,7 @@
       host: $("#ed"), box: () => S.box, off: () => !!S.printing || !!S.printBack,
       saveSel: () => (document.activeElement === $("#ed") ? ed.selection() : null), restoreSel: (s) => ed.select(s.a, s.f),
       noteH, noteSep, prepare: numberNotes, columns: () => (S.deck.page || {}).columns,
-      onPages: (n, info) => { const at = performance.now(); geo = info; drawSheets(n); pageInfo(); drawObjects(); drawNotes(); drawColLines(info.lines); railSoon(); Object.assign(PERF, { flow: info.ms, passes: info.passes, blocks: info.blocks, changed: info.changed, draw: performance.now() - at, runs: PERF.runs + 1 }); },
+      onPages: (n, info) => { const at = performance.now(); geo = info; drawSheets(n); pageInfo(); drawObjects(); drawNotes(); drawColLines(info.lines); railSoon(); if (CMT) CMT.refresh(); Object.assign(PERF, { flow: info.ms, passes: info.passes, blocks: info.blocks, changed: info.changed, draw: performance.now() - at, runs: PERF.runs + 1 }); },
     });
     window.addEventListener("beforeprint", enterPrint);
     window.addEventListener("afterprint", leavePrint);
@@ -3395,7 +3518,7 @@
     $("#moreBtn").onclick = (e) => openMenu(e.currentTarget, [
       { h: "문서" },
       { label: "쪽 설정…", act: () => pageSetup() },
-      { label: "찾기·바꾸기", key: "Ctrl+H", act: () => openFind(true) }, "-",
+      { label: "찾기·바꾸기", key: "Ctrl+H", act: () => openFind(true) }, ...(CMT ? [CMT.menuItem()] : []), "-",
       { label: "쪽 미리보기", on: !document.body.classList.contains("norail"), key: "Ctrl+Shift+\\", act: () => toggleRail() },
       { label: "편집기 화면 배치 초기화", act: () => { try { ["nexaPageSide", "nexaPageSideW", "nexaPageRail", "nexaPageRailW"].forEach((k) => localStorage.removeItem(k)); } catch (err) { /* 저장소 없음 */ } location.reload(); } },
     ], { right: true });
@@ -3416,7 +3539,7 @@
       enterPrint(); document.body.classList.add("printing"); return;
     }  // 서버의 Chrome 인쇄(PDF) - 커서·초점 없이 그대로 찍힌다
     ENG = engineNotice({ dirty: () => !!S.dirty, save: async () => { if (S.dirty) { stopSave(); await save(); } }, onChange: () => { if (S.zoom === "fit") applyZoom("fit"); } });
-    await bindRequests(); bindSide(); poll();
+    await bindRequests(); bindSide(); mountComments(); poll();
     FOLLOW.start(3000);  // 밖의 변경(다른 창·AI 저장) 따라가기
     if (window.NexaLive) { LIVE = NexaLive.create({ api, base: BASE, deckId: () => S.id, tab: TAB, onVersion: (v) => FOLLOW.apply(v), onPresence: () => renderOthers(), chip: "#sessChip" }); setInterval(livePresence, 1000); }
     const first = blocks().find(T.isText); if (first) { ed.focus(); ed.select({ id: first.id, off: T.length(first.runs) }); }

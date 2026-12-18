@@ -561,6 +561,38 @@
     "시트 테마": "Sheet theme", "기본 산출물": "Standard deliverable", "이 테마로 새 시트": "New sheet with this theme", "화면 설계서": "Screen design spec", "슬라이드 덱": "Slide deck",
     "기존 시작용 내용": "Existing starter content", "기존 템플릿": "Existing templates", "시각 템플릿": "Visual template", "참고 덱": "Reference deck", "슬라이드 유형": "Slide types",
   });
+  // ---- 댓글(스레드 - 공용 nexa-comments.js · 세 화면 같은 문구. 요청 메모 · 시트 메모(노트)와 다른 것)
+  Object.assign(en.dict, {
+    "댓글": "Comments", "새 댓글": "New comment", "＋ 새 댓글": "+ New comment", "답글": "Reply", "✓ 해결": "✓ Resolve", "해결됨": "Resolved",
+    "해결된 댓글 보기": "Show resolved", "화면 표지": "Markers", "이름 정하기": "Set name", "고치기": "Edit", "댓글 달기": "Post", "위치 없음": "No location",
+    "댓글이 없습니다": "No comments", "해결되지 않은 댓글이 없습니다": "No open comments",
+    "고른 곳에 ＋ 새 댓글 (Ctrl+Alt+M · 오른쪽 클릭 메뉴)": "Add one where you selected with + New comment (Ctrl+Alt+M · right-click menu)",
+    "댓글 (Ctrl+Enter = 달기 · Esc = 취소)": "Comment (Ctrl+Enter = post · Esc = cancel)", "답글 (Ctrl+Enter = 달기)": "Reply (Ctrl+Enter = post)",
+    "내 글 고치기": "Edit my comment", "이 답글 지우기": "Delete this reply", "이 댓글과 답글 지우기": "Delete this comment and its replies", "그곳으로": "Go there",
+    "달린 곳이 사라졌습니다 - 필요 없으면 지우세요": "What it was attached to is gone - delete it if no longer needed", "다시 열어 목록에 보이게": "Reopen and show in the list",
+    "해결 - 목록에서 숨긴다(해결된 댓글 보기로 다시 본다)": "Resolve - hides it from the list (see it again with Show resolved)",
+    "고른 요소나 자리에 댓글 (Ctrl+Alt+M)": "Comment on the selected element or spot (Ctrl+Alt+M)", "해결한 댓글도 목록 · 화면에 보인다": "Also show resolved comments in the list and on the canvas",
+    "댓글이 달린 곳에 말풍선 표지를 보인다(발표 · 인쇄 · 내보내기에는 나오지 않는다)": "Show a balloon marker where comments are attached (not shown in presentations, printing or exports)",
+    "댓글에 보일 내 이름 바꾸기": "Change the name shown on my comments",
+    "달린 요소 · 글 · 셀이 지워져 자리를 알 수 없는 댓글 - 읽고 지울 수 있다": "Comments whose element, text or cell was deleted - you can read and delete them",
+    "댓글을 달 곳을 고르세요": "Select where to comment",
+    "댓글에 보일 이름 - 처음 한 번만 묻습니다(댓글 패널의 이름 단추로 바꿀 수 있습니다)": "Name to show on comments - asked only once (change it with the name button in the Comments panel)",
+    "댓글에 보일 이름": "Name to show on comments", "이 답글을 지울까요?": "Delete this reply?", "이 댓글을 지울까요?": "Delete this comment?", "슬라이드 위 자리": "Spot on the slide", "다른 곳으로 옮겨 쓰던 새 댓글을 닫았습니다": "Moved elsewhere - closed the new comment you were writing",
+    "댓글 - 사람끼리 남기는 글 스레드(Word 댓글로 내보낸다 · Ctrl+Alt+M)": "Comments - discussion threads between people (exported as Word comments · Ctrl+Alt+M)", "문단": "Paragraph",
+    "댓글 - 사람끼리 남기는 글 스레드(PowerPoint 댓글로 내보낸다 · Ctrl+Alt+M)": "Comments - discussion threads between people (exported as PowerPoint comments · Ctrl+Alt+M)",
+  });
+  en.patterns.push(
+    [/^이 댓글과 답글 (\d+)개를 지울까요\?$/, "Delete this comment and its $1 repl(ies)?"], [/^허브 로그인 이름\((.+)\)으로 답니다$/, "Commenting as your hub login name ($1)"],
+  );
+  // ---- 시트 댓글(셀 키 cm - sheetcmt.js · 메모(노트)와 한 칸에 함께 두지 않는다)
+  Object.assign(en.dict, {
+    "이 칸에는 댓글이 있습니다 - 메모와 댓글은 한 칸에 함께 둘 수 없습니다(댓글 탭에서 답글을 다세요)": "This cell has a comment - a cell cannot have both a note and a comment (reply in the Comments tab)",
+    "이 칸에는 댓글이 있습니다 - 메모와 댓글은 한 칸에 함께 둘 수 없습니다(댓글 탭)": "This cell has a comment - a cell cannot have both a note and a comment (Comments tab)",
+    "이 칸의 메모를 댓글로 바꿉니다 - 메모 글이 댓글의 첫 글이 되고 메모는 없어집니다(한 칸에 메모와 댓글을 함께 둘 수 없습니다)": "Convert this cell's note to a comment - the note text becomes the first post and the note is removed (a cell cannot have both)",
+    "댓글로 바꾸기": "Convert to comment",
+    "댓글 - 사람끼리 남기는 글 스레드(Excel 댓글로 내보낸다 · Ctrl+Alt+M)": "Comments - discussion threads between people (exported as Excel comments · Ctrl+Alt+M)",
+  });
+  en.patterns.push([/^댓글 · (.+)$/s, "Comment · $1", "whole"]);
   en.patterns.push(
     [/^확인하지 않은 변경 (\d+)개$/, "$1 unreviewed change(s)"], [/^전체 (\d+)개$/, "All $1"], [/^더 보기 \(전체 (\d+)개\)$/, "More (all $1)"],
     [/^추천 - (.+) 와 비슷한 색 \(점수 ([\d.]+)\)$/, "Recommended - colors similar to $1 (score $2)"],

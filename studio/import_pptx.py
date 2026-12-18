@@ -333,6 +333,13 @@ def extract(src, out_dir, images=True):
         if sld._element.get("show") == "0":
             s["hidden"] = True
         doc["slides"].append(s)
+    try:  # 댓글(최신 · 옛 형식) - 읽지 못해도 나머지 가져오기는 그대로
+        import pptx_comments
+        for s, cms in zip(doc["slides"], pptx_comments.read(prs)):
+            if cms:
+                s["comments"] = cms
+    except Exception as e:  # noqa: BLE001
+        print(f"  ! 댓글을 읽지 못했습니다: {e}", file=sys.stderr)
     doc["images"] = {"saved": imgs.saved, "unconverted": imgs.skipped}
     return doc
 
@@ -390,6 +397,10 @@ def to_markdown(doc):
                 L.append(f"- {it.get('role') or k} {it.get('name')}{box}")
         if s.get("notes"):
             L.append("- **발표자 노트**: " + s["notes"].replace("\n", "  \n  "))
+        for c in s.get("comments") or []:
+            L.append(f"- **댓글** ({c.get('author') or '?'}{' · 해결됨' if c.get('resolved') else ''}): " + str(c.get("text") or "").replace("\n", "  \n  "))
+            for r in c.get("replies") or []:
+                L.append(f"  - 답글 ({r.get('author') or '?'}): " + str(r.get("text") or "").replace("\n", "  \n    "))
         L.append("")
     im = doc.get("images") or {}
     if im.get("unconverted"):
@@ -607,6 +618,9 @@ def to_deck(doc, deck_id, out_dir, title=None):
         sl = {"id": f"s{s['n']:02d}", "layout": "import", "elements": els}
         if s.get("notes"):
             sl["notes"] = s["notes"]
+        if s.get("comments"):  # 댓글 - 오른쪽 위가 댓글 자리와 맞는 요소에 다시 단다(내보낸 덱을 다시 읽으면 같은 요소)
+            import pptx_comments
+            sl["comments"] = pptx_comments.to_threads(s["comments"], {e["id"]: (e["x"], e["y"], e["w"], e["h"]) for e in els}, sl["id"])
         if s.get("hidden"):
             sl["hidden"] = True
         slides.append(sl)

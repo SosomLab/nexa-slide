@@ -56,7 +56,8 @@
       if (!o.ownTabs) {  // ownTabs = 탭 UI·기억은 화면이 맡는다(슬라이드)
         LS.set(K("SideTab"), t === (o.first || "reqs") ? "" : t);
         $$(`${o.tabs || "#sideTabs"} [data-stab]`).forEach((b) => b.classList.toggle("on", b.dataset.stab === t));
-        for (const k of ["props", "reqs", "hist", "chg"]) { const p = panel(k); if (p) p.classList.toggle("on", k === t); }
+        const ks = new Set(["props", "reqs", "cmts", "hist", "chg", ...$$(`${o.tabs || "#sideTabs"} [data-stab]`).map((b) => b.dataset.stab)]);  // 기본 탭 + 화면이 더한 탭(탭 단추의 data-stab)
+        for (const k of ks) { const p = panel(k); if (p) p.classList.toggle("on", k === t); }
       }
       if (t === "hist") loadHist();
       if (t === "chg") { if (!P.loaded) loadChanges(); else renderChanges(); }

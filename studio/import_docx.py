@@ -5,7 +5,8 @@
     read(data, images=True) → (문서 dict, {그림 이름: bytes}, 경고 목록)        # 파일을 쓰지 않는 순수 함수
 
 옮기는 것: 쪽 설정(용지·방향·여백) · 문단(정렬·들여쓰기·줄 간격·제목 수준) · 글 조각(굵게·기울임·밑줄·취소선·색·형광/음영·첨자·크기·링크·윗주·줄바꿈·탭) ·
-목록(글머리·번호·단계 - numbering.xml 의 번호 꼴로 가린다) · 표(가로·세로 병합·머리글 행·칸 채움) · 글자처럼 놓인 그림 · 쪽 나누기 · 머리말·꼬리말 글 · 쪽 번호.
+목록(글머리·번호·단계 - numbering.xml 의 번호 꼴로 가린다) · 표(가로·세로 병합·머리글 행·칸 채움) · 글자처럼 놓인 그림 · 쪽 나누기 · 머리말·꼬리말 글 · 쪽 번호 ·
+댓글(comments.xml + commentsExtended.xml 의 답글 · 해결 → 문서 comments · 범위는 글 조각 cm 표지).
 옮기지 않는 것(경고로 알린다): 떠 있는 개체·글 상자·도형 · 각주 · 변경 내용 추적 · 필드(쪽 번호 말고) · 구역이 여럿일 때 둘째부터의 쪽 설정 · 다단.
 글꼴 이름·스타일 정의는 가져오지 않는다 - 문서는 이 작업 공간의 스타일(본문·제목 1~3)을 쓰고, 스타일과 다른 글자 크기·색만 글 조각에 남긴다.
 """
@@ -29,6 +30,10 @@ WP = "{http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing}"
 PR = "{http://schemas.openxmlformats.org/package/2006/relationships}"
 MC = "{http://schemas.openxmlformats.org/markup-compatibility/2006}"
 WPS = "{http://schemas.microsoft.com/office/word/2010/wordprocessingShape}"
+W14 = "{http://schemas.microsoft.com/office/word/2010/wordml}"
+W15 = "{http://schemas.microsoft.com/office/word/2012/wordml}"
+W16CID = "{http://schemas.microsoft.com/office/word/2016/wordml/cid}"
+W16CEX = "{http://schemas.microsoft.com/office/word/2018/wordml/cex}"
 PRST_SHAPE = {"rect": "rect", "roundRect": "round", "ellipse": "ellipse", "line": "line", "straightConnector1": "line",
               "leftBracket": "bracket-l", "rightBracket": "bracket-r", "leftBrace": "brace-l", "rightBrace": "brace-r"}  # Word 기본 도형 → 개체 모양(export_docx.PRST 의 거꾸로)
 TW = 1440 / 25.4
@@ -77,8 +82,8 @@ def _alpha_hex(clr):
 
 
 class Reader:
-    def __init__(self, z, images=True):
-        self.z, self.want_images = z, images
+    def __init__(self, z, images=True, tz=None):
+        self.z, self.want_images, self.tz = z, images, tz  # tz = Word w:date 를 읽을 지역 시간대(None = 이 기기 - dateUtc 가 없을 때만 쓴다)
         self.warn, self.images, self.n = [], {}, 0
         self._notes = None
         self._enotes = None
@@ -87,6 +92,9 @@ class Reader:
         self.rels = self._rels("word/_rels/document.xml.rels")
         self.styles = self._styles()
         self.nums = self._numbering()
+        self.cm_tid, self.cm_threads = self._comments()  # Word 댓글 id → 스레드 id · 스레드 목록(없으면 {} · [])
+        self.cm_open = [[]]             # 열린 댓글 범위(Word id) - 글 상자 · 머리말은 제 목록(바깥 범위와 섞이지 않게)
+        self.cm_where = {}              # 스레드 id → 범위가 시작한 문단 id(글이 없는 점 범위 · 참조만 있는 댓글의 자리)
 
     def _xml(self, name):
         try:
@@ -125,6 +133,109 @@ class Reader:
                 lv[int(l.get(W + "ilvl", "0"))] = ("done" if "☑" in text else "check" if "☐" in text else "bullet") if fmt == "bullet" else "number"
             absn[a.get(W + "abstractNumId")] = lv
         return {n.get(W + "numId"): absn.get(v(n.find(W + "abstractNumId"), "val"), {}) for n in x.findall(W + "num")}
+
+    def _comments(self):
+        """word/comments.xml(+ commentsExtended.xml 의 답글 · 해결) → (Word id → 스레드 id, 스레드 목록). 스레드 = 공용 nexa-comments.js 형식."""
+        rel = next((t for t, ext in self.rels.values() if t and not ext and t.lower().endswith("comments.xml") and "extended" not in t.lower()), None)
+        x = self._xml("word/" + rel.lstrip("/").removeprefix("word/")) if rel else None
+        if x is None:
+            return {}, []
+        ext_t = next((t for t, e in self.rels.values() if t and not e and t.lower().endswith("commentsextended.xml")), None)
+        ex = self._xml("word/" + ext_t.lstrip("/").removeprefix("word/")) if ext_t else None
+        ext = {e.get(W15 + "paraId"): (e.get(W15 + "paraIdParent"), e.get(W15 + "done") in ("1", "true")) for e in ([] if ex is None else ex.findall(W15 + "commentEx"))}
+        part = lambda end: next((t for t, e in self.rels.values() if t and not e and t.lower().endswith(end)), None)  # noqa: E731
+        ids_t, cex_t = part("commentsids.xml"), part("commentsextensible.xml")
+        ids_x = self._xml("word/" + ids_t.lstrip("/").removeprefix("word/")) if ids_t else None
+        cex_x = self._xml("word/" + cex_t.lstrip("/").removeprefix("word/")) if cex_t else None
+        durable = {e.get(W16CID + "paraId"): e.get(W16CID + "durableId") for e in ([] if ids_x is None else ids_x.findall(W16CID + "commentId"))}
+        utc = {e.get(W16CEX + "durableId"): e.get(W16CEX + "dateUtc") for e in ([] if cex_x is None else cex_x.findall(W16CEX + "commentExtensible"))}
+
+        def para_text(p):
+            out = []
+            for el in p.iter():
+                if el.tag == W + "t":
+                    out.append(el.text or "")
+                elif el.tag == W + "tab":
+                    out.append("\t")
+                elif el.tag in (W + "br", W + "cr"):
+                    out.append("\n")
+            return "".join(out)
+        raw, by_para = [], {}
+        for c in x.findall(W + "comment"):
+            ps = c.findall(W + "p")
+            text = "\n".join(para_text(p) for p in ps).strip()
+            pid = ps[-1].get(W14 + "paraId") if ps else None
+            at = utc.get(durable.get(pid)) or self._local_utc(c.get(W + "date"))  # 정확한 UTC(commentsExtensible dateUtc) - 없으면 w:date(Word 는 지역 시각 + Z)를 지역 시각으로 읽어 UTC 로
+            item = {"wid": c.get(W + "id"), "author": c.get(W + "author") or "", "at": at or "", "text": text, "pid": pid}
+            raw.append(item)
+            if pid:
+                by_para[pid] = item
+        tid, threads, roots = {}, [], {}
+        for it in raw:  # 스레드(부모 없음) 먼저 - 답글은 부모 스레드(답글의 답글은 맨 위 스레드)에
+            parent, done = ext.get(it["pid"], (None, False))
+            if parent and parent in by_para and by_para[parent] is not it:
+                continue
+            t = {"id": f"cm{len(threads) + 1}", "author": it["author"] or "사용자", "at": it["at"], "text": it["text"] or "(빈 댓글)"}
+            if done:
+                t["resolved"] = True
+            threads.append(t)
+            roots[id(it)] = t
+            tid[it["wid"]] = t["id"]
+        for it in raw:
+            parent, _ = ext.get(it["pid"], (None, False))
+            if id(it) in roots or not parent:
+                continue
+            seen, p = set(), by_para.get(parent)
+            while p is not None and id(p) not in roots and id(p) not in seen:  # 답글의 답글 - 맨 위 스레드까지
+                seen.add(id(p))
+                p = by_para.get(ext.get(p["pid"], (None, False))[0])
+            t = roots.get(id(p)) if p is not None else None
+            if t is None:
+                continue
+            reps = t.setdefault("replies", [])
+            reps.append({"id": f"{t['id']}r{len(reps) + 1}", "author": it["author"] or "사용자", "at": it["at"], "text": it["text"] or "(빈 답글)"})
+            tid[it["wid"]] = t["id"]
+        return tid, threads
+
+    def _local_utc(self, s):
+        """Word 의 w:date(지역 시각인데 Z 가 붙는다) → UTC ISO(초까지 · Z). 못 읽으면 None."""
+        import datetime as dt
+        try:
+            d = dt.datetime.fromisoformat(str(s or "").rstrip("Zz"))
+        except ValueError:
+            return None
+        if d.tzinfo is None:
+            d = d.replace(tzinfo=self.tz) if self.tz is not None else d.astimezone()  # 시간대 없는 값 = 지역 시각
+        return d.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    def _cm_kids(self, parent, tag):
+        """parent 의 tag 자식들 - 그 사이(표 · 행 층위)의 댓글 범위 표시는 차례대로 처리한다(Word 가 </w:tc> 와 </w:tr> 사이에도 쓴다)."""
+        for ch in parent:
+            if ch.tag == W + tag:
+                yield ch
+            else:
+                self._cm_marker(ch, None)
+
+    def _cm_mark(self, run):
+        """지금 열린 댓글 범위를 글 조각에 단다(cm = 스레드 id 를 공백으로 이은 정렬된 글)."""
+        ids = sorted({self.cm_tid[w] for w in self.cm_open[-1] if w in self.cm_tid})
+        return {**run, "cm": " ".join(ids)} if ids else run
+
+    def _cm_marker(self, ch, bid):
+        """commentRangeStart · End 면 열린 범위를 고치고 True."""
+        if ch.tag == W + "commentRangeStart":
+            w = ch.get(W + "id")
+            if w in self.cm_tid:
+                self.cm_open[-1].append(w)
+                if bid:
+                    self.cm_where.setdefault(self.cm_tid[w], bid)
+            return True
+        if ch.tag == W + "commentRangeEnd":
+            w = ch.get(W + "id")
+            if w in self.cm_open[-1]:
+                self.cm_open[-1].remove(w)
+            return True
+        return False
 
     def new_id(self, p="b"):
         self.n += 1
@@ -209,6 +320,8 @@ class Reader:
                 t = self._note(ch.get(W + "id"), "endnote")
                 if t:
                     out.append({"__en": t})
+            elif tag == W + "commentReference":  # 댓글 참조 표시(글 없음) - 범위가 없는 댓글의 자리만 적는다
+                out.append({"__cmref": ch.get(W + "id")})
             elif tag == W + "fldChar" or tag == W + "instrText":
                 out.append({"__field": (ch.text or "") if tag == W + "instrText" else v(ch, "fldCharType")})
         return out
@@ -296,7 +409,9 @@ class Reader:
                 o["fill"] = "#" + f.get("val").upper() + _alpha_hex(f)
             tx = wsps[0].find(f"{WPS}txbx/{W}txbxContent")
             if tx is not None:
+                self.cm_open.append([])  # 글 상자 안은 제 범위(바깥 범위가 새어 들지 않게)
                 bs = [x for q in tx.findall(W + "p") for x in self._para(q)[0] if x["type"] == "p"]
+                self.cm_open.pop()
                 while bs and not bs[-1]["runs"]:
                     bs.pop()
                 if bs:
@@ -500,6 +615,8 @@ class Reader:
 
         for ch in p:
             items = []
+            if self._cm_marker(ch, b["id"]):
+                continue
             if ch.tag == W + "r":
                 items = self._run(ch, {}, style_size)
             elif ch.tag == W + "hyperlink":
@@ -531,7 +648,12 @@ class Reader:
                 if "__dropped" in it:
                     dropped = True
                 elif "__textbox" in it:  # 글 상자의 글 - 이 문단 뒤에 문단들로
+                    self.cm_open.append([])
                     boxed += [x for q in it["__textbox"].findall(W + "p") for x in self._para(q)[0] if x["type"] == "p" and x["runs"]]
+                    self.cm_open.pop()
+                elif "__cmref" in it:
+                    if it["__cmref"] in self.cm_tid:
+                        self.cm_where.setdefault(self.cm_tid[it["__cmref"]], b["id"])
                 elif "__obj" in it:
                     objs.append(it["__obj"])
                 elif "__fn" in it:  # 각주 - 바로 앞 글자에 단다(앞에 글이 없으면 표시 글자 ※ 를 둔다)
@@ -560,7 +682,7 @@ class Reader:
                 elif "__image" in it and inline_runs:
                     img = self._image(it["__image"], with_h=True)
                     if img:  # 크기가 0 인 것(w·h)은 빼고 - 없으면 그림 원래 크기
-                        runs.append({"t": page_doc.OBJ, "img": {k: img[k] for k in ("src", "w", "h", "alt") if k in img and (k not in ("w", "h") or 0 < img[k] <= 2000)}})
+                        runs.append(self._cm_mark({"t": page_doc.OBJ, "img": {k: img[k] for k in ("src", "w", "h", "alt") if k in img and (k not in ("w", "h") or 0 < img[k] <= 2000)}}))
                 elif "__image" in it:
                     img = self._image(it["__image"])
                     if img:
@@ -570,7 +692,7 @@ class Reader:
                             img["align"] = b["align"]
                         out.append(img)
                 else:
-                    runs.append(it)
+                    runs.append(self._cm_mark(it))
         if runs or not out:
             out.append({**b, "runs": page_doc.norm_runs(runs)})
         if (boxed or dropped) and not objs and len(out) == 1 and out[0]["type"] == "p" and not out[0]["runs"]:
@@ -588,7 +710,7 @@ class Reader:
     def _table(self, tbl):
         grid = [int(g.get(W + "w", "0") or 0) for g in tbl.findall(f"{W}tblGrid/{W}gridCol")]
         rows, open_cells = [], {}  # open_cells[열] = 세로로 이어지는 칸(restart 한 칸)
-        for tr in tbl.findall(W + "tr"):
+        for tr in self._cm_kids(tbl, "tr"):
             row = {"id": self.new_id("r"), "cells": []}
             if tr.find(f"{W}trPr/{W}tblHeader") is not None:
                 row["head"] = True
@@ -599,7 +721,7 @@ class Reader:
             if rh >= 1:
                 row["h"] = round(rh, 1)
             col = 0
-            for tc in tr.findall(W + "tc"):
+            for tc in self._cm_kids(tr, "tc"):
                 pr = tc.find(W + "tcPr")
                 span = int(v(pr.find(W + "gridSpan"), "val", "1") or 1) if pr is not None else 1
                 vm = pr.find(W + "vMerge") if pr is not None else None
@@ -734,6 +856,8 @@ class Reader:
     def _blocks(self, parent, nested=False):
         out, page_field, after_table = [], False, False
         for ch in parent:
+            if self._cm_marker(ch, None):  # 문단 사이(본문 · 칸 단계)의 범위 표시
+                continue
             if ch.tag == W + "p":
                 bs, hp = self._para(ch)
                 # 표 바로 뒤의 빈 문단 하나는 Word 형식이 요구하는 자리(표 뒤에는 문단이 있어야 한다 - export_docx 가 넣는다)라 옮기지 않는다
@@ -778,13 +902,18 @@ class Reader:
             if x is None:
                 continue
             blocks, pos = [], None
+            self.cm_open.append([])  # 머리말·꼬리말은 댓글을 받지 않는다 - 바깥 범위가 새어 들지 않게(안의 범위 표시는 버린다)
             for p in x.findall(W + "p"):
                 bs, hp = self._para(p)
+                for b0 in bs:
+                    if b0.get("runs"):
+                        b0["runs"] = page_doc.norm_runs([{k: v for k, v in r.items() if k != "cm"} for r in b0["runs"]])
                 bs = [b for b in bs if b["type"] == "p"]
                 if hp:
                     pos = f"{kind}-{(bs[0].get('align') if bs else None) or 'left'}".replace("justify", "left")
                     bs = [b for b in bs if b["runs"]]
                 blocks += [b for b in bs if b["runs"]]
+            self.cm_open.pop()
             return blocks, pos
         return [], None
 
@@ -872,16 +1001,16 @@ class Reader:
         objects = [o for o in self.objects if o.get("anchor") in top]
         if len(objects) != len(self.objects):
             self._warn("표 칸·머리말 안의 도형은 옮기지 않았다")
-        return {"page": page, "blocks": blocks, "objects": objects}
+        return {"page": page, "blocks": blocks, "objects": objects, "comments": self.cm_threads}
 
 
-def read(data, images=True, doc_id="imported", title=None):
-    """(문서 dict, {그림 이름: bytes}, 경고). data = .docx 바이트."""
+def read(data, images=True, doc_id="imported", title=None, tz=None):
+    """(문서 dict, {그림 이름: bytes}, 경고). data = .docx 바이트. tz = 댓글 w:date 의 지역 시간대(None = 이 기기 · dateUtc 가 있으면 쓰지 않는다)."""
     try:
         z = zipfile.ZipFile(io.BytesIO(data))
     except zipfile.BadZipFile:
         raise ValueError("Word 문서(.docx)가 아니다") from None
-    rd = Reader(z, images)
+    rd = Reader(z, images, tz)
     got = rd.read()
     t = title
     if not t:
@@ -895,10 +1024,35 @@ def read(data, images=True, doc_id="imported", title=None):
     doc = page_doc.new_page(doc_id, t, {"page": got["page"], "blocks": got["blocks"] or None})
     if got.get("objects"):
         doc["objects"] = got["objects"]
+    if got.get("comments"):
+        doc["comments"] = _cm_anchors(doc, got["comments"], rd.cm_where)
     e = page_doc.validate(doc)
     if e:
         raise ValueError("가져온 문서가 형식에 맞지 않는다 - " + e)
     return doc, rd.images, rd.warn
+
+
+def _cm_anchors(doc, threads, where):
+    """스레드마다 anchor = {cm: 스레드 id, block: 표지가 처음 나온 문단(없으면 범위가 시작한 문단), quote: 걸친 글 앞 40자} - 화면 어댑터와 같은 꼴."""
+    first, text = {}, {}
+    for path, b in page_doc.walk(doc):
+        if path and path[0] in ("header", "footer"):
+            continue
+        for r in b.get("runs") or [] if isinstance(b.get("runs"), list) else []:
+            for i in (r.get("cm") or "").split() if isinstance(r.get("cm"), str) else []:
+                first.setdefault(i, b.get("id"))
+                if not r.get("img"):
+                    text[i] = text.get(i, "") + r.get("t", "")
+    for t in threads:
+        a = {"cm": t["id"]}
+        blk = first.get(t["id"]) or where.get(t["id"])
+        if blk:
+            a["block"] = blk
+        q = " ".join(text.get(t["id"], "").split())[:40]
+        if q:
+            a["quote"] = q
+        t["anchor"] = a
+    return threads
 
 
 def save_images(doc, images, asset_root, prefix):

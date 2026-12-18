@@ -96,7 +96,7 @@ await until(()=>window.NexaPageEditor&&NexaPageEditor.S&&q('#ed td[data-id="k1"]
 const td=q('#ed td[data-id="k1"]'); const r=td.getBoundingClientRect(); td.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true,clientX:r.left+5,clientY:r.top+5,button:2})); td.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.left+5,clientY:r.top+5,button:2})); await w(400);
 const top=qa('.menu button').map(b=>b.textContent.trim()); const sb=qa('.menu button[data-sub]').find(b=>b.textContent.trim().startsWith('정렬')); if(sb) sb.click(); await w(300);
 const sub=qa('.menu button').map(b=>b.textContent.trim()); document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); try{localStorage.removeItem('nexa-lang');}catch(e){}
-const en=[...top,...sub].filter(x=>/[A-Za-z]{3}/.test(x));
+const en=[...top,...sub].map(x=>x.replace(/(Ctrl|Alt|Shift)\+\S*/g,'')).filter(x=>/[A-Za-z]{3}/.test(x));
 return !!sb&&!en.length&&sub.includes('이 열로 정렬 - 오름차순')&&sub.includes('이 열로 정렬 - 내림차순')||J({top,sub,en});"""),
 ]
 

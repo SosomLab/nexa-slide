@@ -59,5 +59,22 @@ new = copy.deepcopy(OLD); new["blocks"][0]["runs"] = [{"t": "첫 문단", "en": 
 n2 = copy.deepcopy(new); n2["blocks"][0]["runs"] = [{"t": "첫 문단", "en": "고친 미주 글"}]
 it, it2 = D.diff_deck(OLD, new), D.diff_deck(new, n2)
 check("미주 - 달기 = 그 문단 수정 + 묶음 블록 추가 · 미주 글만 바꿔도 수정", any(x["sid"] == "b1" and x["kind"] == "수정" for x in it) and any(x["sid"] == "endnotes" for x in it) and [x["sid"] for x in it2] == ["b1"] and it2[0]["kind"] == "수정", (it, it2))
+# 댓글 - 글의 표지(cm)만 바뀐 것은 블록 수정이 아니고 '댓글'(deck_fields) · 표 칸도
+TH = {"id": "c1", "author": "갑", "at": "2026-12-18T00:00:00Z", "text": "질문", "anchor": {"cm": "c1", "block": "b2"}}
+new = copy.deepcopy(OLD); new["blocks"][1]["runs"] = [{"t": "둘째 "}, {"t": "문단", "cm": "c1"}]; new["comments"] = [TH]
+new["blocks"][3]["rows"][0]["cells"][0]["blocks"][0]["runs"] = [{"t": "가", "cm": "c1"}]
+check("댓글 달기 - 글의 cm 표지는 블록 수정이 아니다(본문 · 표 칸) · 덱 수준 '댓글(추가)'", D.diff_deck(OLD, new) == [] and D.deck_fields(OLD, new) == ["댓글(추가)"], (D.diff_deck(OLD, new), D.deck_fields(OLD, new)))
+n2 = copy.deepcopy(new); n2["comments"][0] = {**TH, "resolved": True, "replies": [{"id": "r1", "author": "을", "at": "x", "text": "답"}]}
+check("댓글 - 해결 · 답글", D.deck_fields(new, n2) == ["댓글(해결 · 답글)"], D.deck_fields(new, n2))
+n3 = copy.deepcopy(new); n3["blocks"][1]["runs"] = [{"t": "둘째 문단!"}]; n3.pop("comments")
+it = D.diff_deck(new, n3)
+check("댓글 지움 + 글 고침 - 글 수정은 잡고 덱 수준 '댓글(삭제)'", [x["sid"] for x in it] == ["b2"] and it[0]["els"][0]["after"] == "둘째 문단!" and D.deck_fields(new, n3) == ["댓글(삭제)"], (it, D.deck_fields(new, n3)))
+check("strip_runs_cm - 표지를 벗기고 이웃 조각을 잇는다(표 칸 · 글 상자 포함 · 서식 다른 조각은 그대로)",
+      D.strip_runs_cm({"blocks": [{"id": "a", "runs": [{"t": "가"}, {"t": "나", "cm": "c1 c2"}, {"t": "다", "b": True}]}], "objects": [{"id": "o", "runs": [{"t": "x", "cm": "c3"}]}]})
+      == {"blocks": [{"id": "a", "runs": [{"t": "가나"}, {"t": "다", "b": True}]}], "objects": [{"id": "o", "runs": [{"t": "x"}]}]})
+sl = {"slides": [{"id": "s1", "elements": [], "comments": [TH]}]}
+sl2 = {"slides": [{"id": "s1", "elements": [], "comments": [{**TH, "replies": [{"id": "r1", "author": "을", "at": "x", "text": "답"}]}]}]}
+it = D.diff_deck(sl, sl2)
+check("슬라이드 댓글 - 원장 항목 extra '댓글(답글)'", len(it) == 1 and it[0]["kind"] == "수정" and it[0]["extra"] == ["댓글(답글)"], it)
 print(f"\n실패 {len(fails)}" if fails else f"\n전부 통과 ({n}사례)")
 sys.exit(1 if fails else 0)

@@ -21,6 +21,7 @@ import shape_style  # noqa: E402
 import sheet_calc  # noqa: E402
 import sheet_theme  # noqa: E402
 import tmpfiles  # noqa: E402
+import xlsx_comments  # noqa: E402
 
 import xlsxwriter  # noqa: E402  (python-pptx 의존성)
 from xlsxwriter.utility import xl_cell_to_rowcol  # noqa: E402
@@ -521,6 +522,7 @@ def _shape_rgb(c):
 
 def _export(deck, out, macros, tmp):
     shape_fx = []  # 내보낸 도형(쓴 순서) - 닫은 뒤 _shape_fx 가 drawing XML 을 고친다
+    tc_fx = []  # 셀 댓글(스레드 cm) - (시트 번호, 탭 id, 칸, 스레드) · 닫은 뒤 xlsx_comments.fx 가 스레드 댓글 파트를 더한다
     pic_fx = []  # 넣은 그림(쓴 순서 · 테두리·그림자 없는 것도) - 닫은 뒤 _shape_fx 가 테두리·그림자 있는 그림에 a:ln · a:effectLst 를 넣는다
     import copy
     deck = copy.deepcopy(deck)
@@ -555,6 +557,7 @@ def _export(deck, out, macros, tmp):
         wb.set_vba_name(deck["macros"].get("codeName") or "ThisWorkbook")
     wb.set_properties({"title": deck.get("title") or deck.get("id") or ""})
     cache, used = {}, set()
+    doc_key = str(deck.get("id") or deck.get("title") or "")  # 댓글 GUID 의 바탕(같은 문서 = 같은 GUID)
 
     def fmt(props):
         if not props:
@@ -636,7 +639,13 @@ def _export(deck, out, macros, tmp):
                 ws.write_blank(r, col, None, f)
             else:
                 ws.write_string(r, col, str(v), f)
-            if d.get("note"):
+            if isinstance(d, dict) and isinstance(d.get("cm"), dict) and d.get("note"):  # 메모와 댓글이 한 칸에 - 메모를 답글로 접어 함께 내보낸다
+                d = xlsx_comments.fold_note(dict(d))
+            cmt = xlsx_comments.thread_of(d.get("cm"))
+            if cmt:  # 셀 댓글(스레드) - 옛 메모 자리표(작성자 tc={스레드 GUID})를 쓰고 스레드 파트는 닫은 뒤에(메모와 한 칸에 함께 두지 않는다 - 메모는 위에서 답글로 접혔다)
+                ws.write_comment(r, col, xlsx_comments.legacy_text(cmt), {"author": "tc=" + xlsx_comments.thread_guid(doc_key, t.get("id"), cmt)})
+                tc_fx.append((len(wb.worksheets()), t.get("id"), ref, cmt))
+            elif d.get("note"):
                 ws.write_comment(r, col, str(d["note"]))
         for dv in t.get("validations") or []:  # 목록 유효성(드롭다운) - 가져온 엑셀·화면에서 정한 것
             rng = str(dv.get("range") or "").split()
@@ -722,6 +731,7 @@ def _export(deck, out, macros, tmp):
     define_names(wb, deck)
     wb.close()
     _shape_fx(out, shape_fx, pic_fx)
+    xlsx_comments.fx(out, tc_fx, doc_key)  # 댓글이 없으면 아무것도 하지 않는다
     return out
 
 

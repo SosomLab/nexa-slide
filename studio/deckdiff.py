@@ -12,6 +12,9 @@
   - 요소 키: GEO → "위치·크기", TXT → "글자"(첫 TXT 키의 전→후 60자), src → "그림", 그 밖 → "모양". id 는 비교하지 않는다.
   - 장 이동 = 양쪽에 있는 장을 옛 순서로 늘어놓았을 때 새 순서의 최장 증가 부분 수열(엄격, patience) 밖의 장만.
     els 나 extra 가 있으면 kind 는 "수정"(moved 는 따로 남김), 없으면 "이동".
+  - 댓글(슬라이드 slide.comments → extra · 페이지 doc.comments → deck_fields · 시트 셀 cm → 셀 kinds)은 모두 '댓글' 낱말.
+    슬라이드 · 페이지는 무엇이 바뀌었는지(추가 · 답글 · 해결 · 다시 열기 · 고침 · 답글 삭제 · 삭제)를 '댓글(추가 · 답글)' 꼴로 붙인다.
+    페이지 글(runs)의 댓글 표지 cm 만 바뀐 것은 블록 수정으로 세지 않는다(strip_runs_cm 으로 벗기고 견준다 - 표 칸 포함).
   - extra = 노트 · 레이아웃 · 바탕 · 부 순서 고정. 항목 순서 = 새 덱 순서(추가·수정·이동) 뒤에 옛 덱 순서(삭제, gone).
 """
 import json
@@ -119,6 +122,70 @@ def _block_text(b):
     return {"page": "[쪽 나누기]", "column": "[단 나누기]", "section": "[구역 나누기]"}.get(b.get("kind", "page"), "[나누기]") if b.get("type") == "break" else ""
 
 
+def _rid(x):
+    return x.get("id") if isinstance(x, dict) else None
+
+
+def cmt_change(old, new):
+    """댓글 스레드 목록 두 판 → '댓글(추가 · 답글 …)' | None(같음). 스레드 · 답글은 id 로 짝짓는다."""
+    ol = [t for t in old if isinstance(t, dict)] if isinstance(old, list) else []
+    nl = [t for t in new if isinstance(t, dict)] if isinstance(new, list) else []
+    if canon(ol) == canon(nl):
+        return None
+    om, nm, what = {_rid(t): t for t in ol}, {_rid(t): t for t in nl}, []
+    for i, t in nm.items():
+        o = om.get(i)
+        if o is None:
+            what.append("추가")
+            continue
+        if bool(o.get("resolved")) != bool(t.get("resolved")):
+            what.append("해결" if t.get("resolved") else "다시 열기")
+        if canon(o.get("text")) != canon(t.get("text")):
+            what.append("고침")
+        orp, nrp = ({_rid(r): r for r in x.get("replies") or [] if isinstance(r, dict)} for x in (o, t))
+        if any(k not in orp for k in nrp):
+            what.append("답글")
+        if any(k not in nrp for k in orp):
+            what.append("답글 삭제")
+        if any(k in nrp and canon(orp[k]) != canon(nrp[k]) for k in orp):
+            what.append("고침")
+    if any(i not in nm for i in om):
+        what.append("삭제")
+    what = list(dict.fromkeys(what))
+    return f"댓글({' · '.join(what)})" if what else "댓글"
+
+
+def strip_runs_cm(v):
+    """글 조각(runs)의 댓글 표지 cm 을 벗긴 사본 - 벗기고 나서 서식이 같아진 이웃 조각은 잇는다. 블록 · 표 칸 · 글 상자 어디든(재귀).
+    비교(diff_page) · 보기 전용 공유(server.share_filter_deck - 스레드 id 가 새지 않게)가 쓴다."""
+    if isinstance(v, list):
+        return [strip_runs_cm(x) for x in v]
+    if not isinstance(v, dict):
+        return v
+    out = {k: strip_runs_cm(x) for k, x in v.items() if k != "runs"}
+    if "runs" in v:
+        runs = v["runs"]
+        if isinstance(runs, list):
+            res, cut = [], False
+            for r in runs:
+                if not isinstance(r, dict):
+                    res.append(r)
+                    continue
+                had = "cm" in r
+                r = {k: strip_runs_cm(x) for k, x in r.items() if k != "cm"}
+                p = res[-1] if res else None
+                if (had or cut) and isinstance(p, dict) and isinstance(p.get("t"), str) and isinstance(r.get("t"), str) and "img" not in p and "img" not in r \
+                        and {k: x for k, x in p.items() if k != "t"} == {k: x for k, x in r.items() if k != "t"}:
+                    res[-1] = {**p, "t": p["t"] + r["t"]}
+                else:
+                    res.append(r)
+                cut = had
+            out["runs"] = res
+        else:
+            out["runs"] = runs
+    return {k: out[k] for k in v if k in out}
+
+
 PAGE_KEYS = {"runs": "글", "style": "스타일", "align": "정렬", "list": "목록", "indent": "들여쓰기", "first": "첫 줄", "rows": "표 내용", "cols": "열 너비", "src": "그림", "w": "크기", "h": "크기", "caption": "캡션", "kind": "종류"}
 
 
@@ -139,7 +206,8 @@ def diff_page(old, new):
             items.append({"sid": bid, "idx": i, "kind": "추가", "moved": None, "title": title, "els": [], "extra": []})
             continue
         o, oi = om[bid]
-        keys = [k for k in list(o) + [k for k in b if k not in o] if k != "id" and canon(o.get(k, _MISSING)) != canon(b.get(k, _MISSING))]
+        so, sb = strip_runs_cm(o), strip_runs_cm(b)  # 댓글 표지(cm)만 달라진 것은 블록 수정이 아니다(댓글은 deck_fields 의 '댓글')
+        keys = [k for k in list(so) + [k for k in sb if k not in so] if k != "id" and canon(so.get(k, _MISSING)) != canon(sb.get(k, _MISSING))]
         els = []
         if "runs" in keys or "rows" in keys or "src" in keys:
             els.append({"id": bid, "kinds": ["수정"], "before": short(_block_text(o)), "after": short(_block_text(b))})
@@ -191,6 +259,9 @@ def diff_deck(old, new):
             extra.append("요소 순서")  # 겹침 순서(앞으로·뒤로) - 요소 값은 그대로라 els 에는 안 잡힌다
         if canon(o.get("notes") or "") != canon(s.get("notes") or ""):
             extra.append("노트")
+        cw = cmt_change(o.get("comments"), s.get("comments"))
+        if cw:
+            extra.append(cw)  # 슬라이드 댓글 - '댓글(추가 · 답글 …)'
         for k, name in (("layout", "레이아웃"), ("bg", "바탕"), ("part", "부")):
             if canon(o.get(k, _MISSING)) != canon(s.get(k, _MISSING)):
                 extra.append(name)
@@ -211,7 +282,10 @@ def deck_fields(old, new):
     """장 밖(덱 수준)에서 바뀐 키 - title·part·version·fontPreset 등. slides·updated 는 뺀다."""
     skip = {"slides", "sheets", "blocks", "updated"}
     keys = [k for k in old.keys() if k not in skip] + [k for k in new.keys() if k not in skip and k not in old]
-    return [k for k in keys if canon(old.get(k, _MISSING)) != canon(new.get(k, _MISSING))]
+    out = [k for k in keys if canon(old.get(k, _MISSING)) != canon(new.get(k, _MISSING))]
+    if "comments" in out:  # 페이지 문서의 댓글(doc.comments) - 날것 키 대신 '댓글(추가 · 답글 …)'
+        out[out.index("comments")] = cmt_change(old.get("comments"), new.get("comments")) or "댓글"
+    return out
 
 
 def summary(items):
@@ -271,7 +345,9 @@ def diff_cell(a, b):
         kinds.append("메모")
     if any(k == "link" for k in rest):
         kinds.append("링크")
-    if any(k not in ("note", "link") for k in rest):
+    if any(k == "cm" for k in rest):
+        kinds.append("댓글")  # 셀 댓글(스레드 - sheetcmt.js)
+    if any(k not in ("note", "link", "cm") for k in rest):
         kinds.append("서식")
     if not kinds:
         return None  # 수식 칸의 계산값(v)만 바뀜

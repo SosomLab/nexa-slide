@@ -88,6 +88,7 @@
     if (S.cur >= S.deck.slides.length) S.cur = S.deck.slides.length - 1;
     if (S.sel && !selEl()) S.sel = null;
     S.dirty = true; setStatus("dirty", "저장 대기");
+    cmtOrphans(slide());
     updUndo();
     if (full) { renderAll(); ensureThumbVisible(S.cur); } else { renderCanvas(); renderThumb(S.cur); renderProps(); renderFtb(); renderOutline(); }
     scheduleSave();
@@ -185,6 +186,52 @@
       const keptMine = c.kept === "ours", lost = keptMine ? c.theirs : c.ours;
       return `<div class="chg-el"><code>${esc(where(c.path))}</code> ${esc(c.rule || "")} → <b>${keptMine ? esc(who) : "먼저 저장된"} 값</b>을 남김${c.rule ? "" : `<div class="chg-tx">진 값 <s>${esc(short(lost))}</s></div>`}</div>`;
     }).join("")}</details>`;
+  }
+  // ---------------------------------------------------------------- 댓글(스레드) - 공용 nexa-comments.js(세 화면 같은 패널 · 표지 · 명령 · 문구). 요청 메모(💬 · 요청 탭)와 별개.
+  // 여기는 슬라이드 어댑터만: 저장 = slide.comments · anchor = {el, x, y}(요소 - x,y 는 요소가 사라졌을 때 남길 자리) | {x, y}(슬라이드 좌표) · 표지 = 요소 오른쪽 위 또는 그 점
+  var CMT = null;
+  const cmtLast = new Map();  // "장 id/요소 id" → 마지막으로 본 요소 오른쪽 위 - 요소가 지워지면 댓글을 그 자리 {x, y} 로 남긴다
+  const cmtTopRight = (el) => { const b = boxOf(el); return { x: Math.round(b.x + b.w), y: Math.round(b.y) }; };
+  function cmtPoint(a, s = slide()) {
+    if (!a) return null;
+    if (a.el && s) { const el = elById(a.el, s); if (el) { const p = cmtTopRight(el); cmtLast.set(s.id + "/" + a.el, p); return p; } }
+    return typeof a.x === "number" && typeof a.y === "number" && Number.isFinite(a.x) && Number.isFinite(a.y) ? { x: a.x, y: a.y } : null;
+  }
+  /** 지운 요소에 달린 댓글 → 그 요소가 있던 자리 {x, y}(afterChange - 지운 편집과 같은 실행 취소 단계) */
+  function cmtOrphans(s) {
+    if (!s || !Array.isArray(s.comments) || !s.comments.length) return;
+    for (const t of s.comments) {
+      const a = t && t.anchor; if (!a || !a.el || elById(a.el, s)) continue;
+      const p = cmtLast.get(s.id + "/" + a.el) || (typeof a.x === "number" && typeof a.y === "number" ? { x: a.x, y: a.y } : null);
+      t.anchor = p ? { x: p.x, y: p.y } : {};
+    }
+  }
+  function cmtAnchorOf(el) { const p = cmtTopRight(el); return { el: el.id, x: p.x, y: p.y }; }
+  function cmtLabel(a) {
+    const el = a && a.el ? elById(a.el) : null;
+    if (!el) return "슬라이드 위 자리";
+    const tx = String(el.text || el.title || (Array.isArray(el.items) && el.items[0] && (el.items[0].text || el.items[0])) || "").replace(/<[^>]*>|\*\*|\[\[|\]\]/g, "").split("\n")[0].trim();
+    const word = TYPE_KO[el.type] || el.type;
+    return tx ? `${word} · ${tx.length > 24 ? tx.slice(0, 24) + "…" : tx}` : `${word} ${el.id}`;
+  }
+  function mountComments() {
+    if (!window.NexaComments) return;
+    CMT = NexaComments.mount({ host: "#tab-cmts", toast, api, adapter: {
+      list: () => (slide() && slide().comments) || [],
+      save: (l) => { const s = slide(); if (!s) return; if (l.length) s.comments = l; else delete s.comments; },
+      undo: (fn) => { snapshot(); fn(); afterChange(); },
+      anchorFromSelection: () => { const el = selEl(); if (el) return cmtAnchorOf(el); return slide() ? { x: 24, y: 48 } : null; },  // 고른 것이 없으면 슬라이드 왼쪽 위(PowerPoint 와 같다)
+      anchorRect: (a) => cmtPoint(a),
+      reveal: (a) => { if (a && a.el && elById(a.el)) select(a.el); },
+      label: cmtLabel,
+      scope: () => (slide() ? slide().id : ""),
+      scopeLabel: () => (slide() ? `슬라이드 ${S.cur + 1}` : ""),
+      layer: () => $("#cmtMarks"), scale: () => scale,
+      order: (a) => { const p = cmtPoint(a); return p ? Math.round(p.y / 40) * 100000 + p.x : null; },  // 위 → 아래(40px 띠) · 왼 → 오른
+      showPanel: () => switchTab("cmts"),
+      onCount: (n) => { const c = $("#cmtCnt"); if (c) { c.textContent = n || ""; c.hidden = !n; c.style.display = n ? "" : "none"; } },
+      canComment: () => !!slide() && !$("#present").classList.contains("show") && !$("#addDlg").classList.contains("show"),
+    } });
   }
   function mountSide() {
     if (!window.NexaSide) return;
@@ -373,6 +420,7 @@
     $("#zoomFit").classList.toggle("on", !S.zoom);
     if (S.preview) { const vp2 = $("#vpPng"); $("#pngWrap").style.transform = `scale(${Math.min(vp2.clientWidth / SW, vp2.clientHeight / SH) || 0.5})`; }
     drawSel(); renderMarks(); placeMemo();
+    if (CMT) CMT.refresh();  // 댓글 표지 · 패널(바뀐 것이 있을 때만 다시 그린다)
   }
   function setZoom(pct, anchor) {
     const vp = $("#vpEdit"), old = scale;
@@ -621,7 +669,7 @@
     emptyText: () => "요청이 없다.",
     olderNote: `<div class="hint" style="font-size:11.5px;margin:2px 0 6px">최근 24시간에 진행된 요청과 아직 끝나지 않은 요청만 보입니다 - 이전 것은 [더보기]</div>`,
     onRender: () => {
-      const open = S.reqs.filter((r) => r.status !== "done").length, c = $("#reqCnt"); if (c) { c.textContent = open; c.style.display = open ? "" : "none"; }
+      const open = S.reqs.filter((r) => r.status !== "done").length, c = $("#reqCnt"); if (c) { c.textContent = open || ""; c.hidden = !open; c.style.display = open ? "" : "none"; }
       $("#reqTitle").textContent = `${agentName()} 요청`;  // 세션이 없으면 "AI 요청"(시트 · 페이지와 같은 제목) · 연결되면 그 에이전트 이름
       $("#reqTarget").textContent = `슬라이드 ${S.cur + 1}`;  // 대상 줄 - 요청 탭의 요청은 장 전체(buildBody 의 element: null) · 요소 · 영역은 메모로
       // 장이 바뀌면 그 장에 적던 글로 바꾼다(입력 칸은 다시 만들지 않는다 - 초점 · 커서가 그대로)
@@ -1096,7 +1144,12 @@
       const pt = toSlide(e), hit = selEls().find((x) => pt.x >= x.x && pt.x <= x.x + x.w && pt.y >= x.y && pt.y <= x.y + x.h);
       if (hit) node = $(`#host .rs-el[data-id="${CSS.escape(hit.id)}"]`);
     }
-    if (!node) return;
+    if (!node) {  // 빈 자리 - 그 점에 새 댓글(PowerPoint 의 '새 댓글'과 같다)
+      if (!CMT || S.editing || !e.target.closest("#stage")) return;
+      const pt = toSlide(e); e.preventDefault();
+      openMenu({ x: e.clientX, y: e.clientY }, [CMT.menuItem({ x: Math.round(pt.x), y: Math.round(pt.y) })]);
+      return;
+    }
     e.preventDefault(); if (!selIds().includes(node.dataset.id)) select(node.dataset.id);
     const el = selEl(), lk = selEls().every((x) => x.locked);
     let tblItems = [];
@@ -1117,7 +1170,7 @@
       ...(isTbl(el) ? [{ label: el.type === "table" ? "표 객체로 변환" : "렌더 표로 변환", act: () => { snapshot(); if (el.type === "table") ensureObj(el, "표 객체로 바꿨습니다 (Ctrl+Z 로 되돌리기)"); else objToTableEl(el); afterChange(); } }, "-"] : []),
       { label: "서식 복사", key: "Ctrl+Shift+C", act: () => fmtCopy(false) }, ...(S.fmt ? [{ label: "서식 적용", key: "Ctrl+Shift+V", act: () => fmtPasteTo(selIds()) }] : []),
       { label: `이 서식을 새 ${word} 요소의 기본으로`, act: () => setDefStyle(el) }, ...(defStyleOf(el.type) ? [{ label: `${word} 기본 서식 지우기`, act: () => { LS.set(defStyleKey(el.type), ""); toast("기본 서식을 지웠습니다"); } }] : []), "-",
-      memo,
+      memo, ...(CMT ? [CMT.menuItem(cmtAnchorOf(el))] : []),
       ...(el.link && el.link.deck && !isMulti() ? ["-", { label: `시트에서 새로 고침 (${el.link.range})`, act: () => refreshLinks(el) },
         { label: "원본 시트 열기", act: () => window.open(`${sheetUrl(el.link.deck)}#${encodeURIComponent(el.link.tab)}!${el.link.range}`, "_blank") },
         { label: "시트 연결 끊기(지금 값은 남김)", act: () => { snapshot(); delete el.link; afterChange(); toast("연결을 끊었습니다 - 값은 그대로입니다"); } }] : []),
@@ -1130,7 +1183,8 @@
     });
     // 표 칸 메뉴(DR-P29) - 처음 화면은 표 항목(넣기 · 지우기 · 합치기 · 글)과 묶음(고르기 › · 칸 › · 모양 ›)뿐, 개체 공용 항목(복제 · 순서 · 채움 · 선 · 복사 · 서식 …)은 '표 ›' 묶음으로.
     // 전에는 개체 항목 20여 개 아래에 표 항목 19개가 이어져 한 화면에 35개가 넘었다(기능·문구는 그대로 · 자리만)
-    openMenu({ x: e.clientX, y: e.clientY }, tblItems.length ? [...tblItems, { label: "표", sub: objItems }, "-", memo] : objItems);
+    // '새 댓글'은 처음 화면에(세 화면 우클릭 첫 화면 같게) - 대신 '이 요소에 요청 메모'는 '표 ›' 묶음 안에만(objItems 의 extra 에 이미 있다 · 처음 화면 14 = DR-P29)
+    openMenu({ x: e.clientX, y: e.clientY }, tblItems.length ? [...tblItems, { label: "표", sub: objItems }, ...(CMT ? ["-", CMT.menuItem(cmtAnchorOf(el))] : [])] : objItems);
   }
   /** 슬라이드 요소 → 공용 도형 모형(nexa-shape.js 의 { shape, w, h, fill, line{c,w,dash} | null, rot, shadow }) - 메뉴·속성이 세 화면에서 같은 규칙을 쓰게 하는 어댑터.
    *  테두리: 슬라이드는 stroke 가 없으면 "선 없음"(공용의 line: null) · 굵기는 px(strokeWidth) · 선·화살표는 color · width · dash */
@@ -3769,6 +3823,7 @@
     ["발표", "<kbd>F5</kbd> 처음부터 · <kbd>Shift</kbd>+<kbd>F5</kbd> 현재부터 · 발표 중 <kbd>N</kbd> 노트·시간 · <kbd>Esc</kbd> 끝"],
     ["패널", "<kbd>Ctrl</kbd>+<kbd>\\</kbd> 오른쪽 패널 · <kbd>Esc</kbd> 선택·메모 닫기 · <kbd>F1</kbd> 또는 <kbd>?</kbd> 이 도움말"],
     NexaKeys.ROW.req,
+    NexaKeys.ROW.cmt,
   ];
   function showHelp() { NexaKeys.show(); }  // 단축키 도움말 = 공용 nexa-keys.js(세 화면 같은 창 · F1 · ?)
   let spaceDown = false;
@@ -3943,6 +3998,7 @@
       { label: "글꼴 설정 보기·수정", act: showFonts }, "-",
       { h: `템플릿: ${S.template ? I18N.pick(S.template, "label") : "-"}` },
       { label: "코드 언어 이름표 표시", on: LS.get("langTag", "1") === "1", act: () => { LS.set("langTag", LS.get("langTag", "1") === "1" ? "0" : "1"); renderMarks(); renderProps(); } },
+      ...(CMT ? [CMT.menuItem()] : []),
       { label: "단축키 보기", key: "?", act: showHelp },
       { label: "편집기 화면 배치 초기화", act: () => { ["mode", "btab", "bfold", "noright", "norail", "railW", "rightW", "bottomH", "maxi", "langTag"].forEach((k) => LS.set(k, "")); location.reload(); } },
     ], { right: true });
@@ -3961,6 +4017,7 @@
   async function init() {
     if (window.NexaMenu) NexaMenu.mount($("#menuBtn"));
     mountSide();  // 옆 패널의 기록·변경(공용) - 첫 loadDeck 전에
+    mountComments();  // 옆 패널의 댓글(공용 nexa-comments.js)
     if ((await loadConfig()) === false) return;
     S.tokens = await (await fetch("tokens.json", { cache: "no-store" })).json();
     Render.setTokens(S.tokens); $("#rs-css").textContent = Render.css();
