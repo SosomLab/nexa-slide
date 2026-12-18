@@ -1526,47 +1526,51 @@
     if (e.shiftKey) { setCellRange(cc.t.id, cc.c.id, n); if (S.csel) S.csel.z = n; }
     else focusCellEdge(n, dir[0] < 0 || dir[1] < 0 ? "end" : "start");
   }
-  function tableMenu(tid, cid, at) {
-    const t = blockAt(tid); if (!t) return;
-    const ri = t.rows.findIndex((r) => r.cells.some((c) => c.id === cid)), ci = ri < 0 ? -1 : t.rows[ri].cells.findIndex((c) => c.id === cid); if (ri < 0) return;
+  /** 표 칸 오른쪽 클릭 메뉴 항목(PG-195 · DR-P29 - 슬라이드 표 칸 메뉴와 같은 기준) - 처음 화면 = 넣기 · 지우기 · 합치기 + 묶음(고르기 › · 칸 › · 모양 › · 표 ›) + 새 댓글 ≤ 14.
+   *  묶음 이름 · 차례는 슬라이드와 같다: 칸 › = 칸 나누기 · 정렬(전의 '정렬 ›') · 모양 › = 머리글 행 · 채우기 · 테두리 · 행 높이 · 표 › = 옮기기(전의 '옮기기 ›') · 나누기 · 합치기 · 글로 · 지우기. 문구 · 단축키는 그대로(자리만) */
+  function tableMenuItems(tid, cid) {
+    const t = blockAt(tid); if (!t) return null;
+    const ri = t.rows.findIndex((r) => r.cells.some((c) => c.id === cid)), ci = ri < 0 ? -1 : t.rows[ri].cells.findIndex((c) => c.id === cid); if (ri < 0) return null;
     const cb = cellBoxes(t).find((x) => x.c.id === cid) || { col: 0 };  // 칸이 시작하는 열(열 옮기기)
     const plain = tPlain(t);  // 합친 칸이 있으면 열 작업은 막는다(칸 위치 계산이 달라진다)
     const sp = spanFor(t, cid) || { rows: 1, cols: 1 }, nR = sp.rows > 1 ? ` ${sp.rows}개` : "", nC = sp.cols > 1 ? ` ${sp.cols}개` : "";  // 범위를 골랐으면 고른 줄 수만큼(워드와 같다)
     const lines = (what) => { focusCellById(cid); tableLines(tid, cid, what); };
-    openMenu(at, [
+    return [
       { label: `위에 행${nR} 넣기`, act: () => lines("row-above") }, { label: `아래에 행${nR} 넣기`, act: () => lines("row-below") },
       { label: `왼쪽에 열${nC} 넣기`, act: () => lines("col-left") }, { label: `오른쪽에 열${nC} 넣기`, act: () => lines("col-right") }, "-",
       { label: `행${nR} 지우기`, disabled: t.rows.length - sp.rows < 1, act: () => lines("row-del") },
       { label: `열${nC} 지우기`, disabled: t.cols.length - sp.cols < 1, act: () => lines("col-del") },
       ...(S.csel && S.csel.tid === tid && S.csel.ids.includes(cid) ? [{ label: "고른 칸의 글 지우기", key: "Del", act: clearRangeText }] : []), "-",
       { label: "오른쪽 칸과 합치기", disabled: mergeTargets(t, ri, ci).right < 0, act: () => mergeCell(tid, ri, ci, "right") },
-      { label: "아래 칸과 합치기", disabled: mergeTargets(t, ri, ci).below < 0, act: () => mergeCell(tid, ri, ci, "below") },
-      { label: "칸 나누기…", act: () => splitCellAsk(tid, cid) }, "-",
-      { label: "머리글 행", on: !!t.rows[ri].head, act: () => changeTable(tid, (x) => { if (x.rows[ri].head) delete x.rows[ri].head; else x.rows[ri].head = true; return x; }) }, "-",
-      // 아래는 묶음(누르면 같은 자리에서 하위 항목으로 - 메뉴가 한 화면에 들어오게)
+      { label: "아래 칸과 합치기", disabled: mergeTargets(t, ri, ci).below < 0, act: () => mergeCell(tid, ri, ci, "below") }, "-",
+      // 아래는 묶음(누르면 같은 자리에서 하위 항목으로 - 메뉴가 한 화면에 들어오게) - 이름 · 차례 = 슬라이드 표 칸 메뉴(고르기 · 칸 · 모양 · 표)
       { label: "고르기", sub: [{ label: "행 전체 고르기", act: () => { focusCellById(cid); selectLine("row"); } }, { label: "열 전체 고르기", act: () => { focusCellById(cid); selectLine("col"); } }, { label: "표 전체 고르기", act: () => { focusCellById(cid); selectLine("table"); } }] },
-      { label: "옮기기", sub: [
+      { label: "칸", sub: [
+        { label: "칸 나누기…", act: () => splitCellAsk(tid, cid) }, "-",
+        { label: "이 열로 정렬 - 오름차순", disabled: !plain, act: () => { focusCellById(cid); tableSort(tid, tableGrid(t)[ri][ci].col, false); } },
+        { label: "이 열로 정렬 - 내림차순", disabled: !plain, act: () => { focusCellById(cid); tableSort(tid, tableGrid(t)[ri][ci].col, true); } }] },
+      { label: "모양", sub: [
+        { label: "머리글 행", on: !!t.rows[ri].head, act: () => changeTable(tid, (x) => { if (x.rows[ri].head) delete x.rows[ri].head; else x.rows[ri].head = true; return x; }) }, "-",
+        { label: "칸 채우기(회색)", on: !!t.rows[ri].cells[ci].fill, act: () => changeTable(tid, (x) => { const c = x.rows[ri].cells[ci]; if (c.fill) delete c.fill; else c.fill = "#eeeeee"; return x; }) }, "-",
+        { label: "테두리 없음(배치용 표)", on: t.border === "none", act: () => changeTable(tid, (x) => { if (x.border === "none") delete x.border; else x.border = "none"; return x; }) },
+        { label: "칸 사이 세로선만", on: t.border === "inner-v", act: () => changeTable(tid, (x) => { if (x.border === "inner-v") delete x.border; else x.border = "inner-v"; return x; }) }, "-",
+        { label: "행 높이 고르게", act: () => { focusCellById(cid); evenRows(tid, cid); } }] },
+      { label: "표", sub: [
         { label: "행 위로 옮기기", key: "Alt+Shift+↑", disabled: ri < 1, act: () => { focusCellById(cid); moveRow(tid, cid, -1); } },
         { label: "행 아래로 옮기기", key: "Alt+Shift+↓", disabled: ri >= t.rows.length - 1, act: () => { focusCellById(cid); moveRow(tid, cid, 1); } },
         { label: "열 왼쪽으로 옮기기", key: "Alt+Shift+←", disabled: cb.col < 1, act: () => { focusCellById(cid); moveCol(tid, cid, -1); } },
         { label: "열 오른쪽으로 옮기기", key: "Alt+Shift+→", disabled: cb.col >= t.cols.length - 1, act: () => { focusCellById(cid); moveCol(tid, cid, 1); } },
         { label: "표 위로 옮기기", disabled: blocks().findIndex((b) => b.id === tid) < 1, act: () => moveTable(tid, cid, -1) },
-        { label: "표 아래로 옮기기", disabled: blocks().findIndex((b) => b.id === tid) >= blocks().length - 1, act: () => moveTable(tid, cid, 1) }] },
-      { label: "모양", sub: [
-      { label: "칸 채우기(회색)", on: !!t.rows[ri].cells[ci].fill, act: () => changeTable(tid, (x) => { const c = x.rows[ri].cells[ci]; if (c.fill) delete c.fill; else c.fill = "#eeeeee"; return x; }) }, "-",
-      { label: "테두리 없음(배치용 표)", on: t.border === "none", act: () => changeTable(tid, (x) => { if (x.border === "none") delete x.border; else x.border = "none"; return x; }) },
-      { label: "칸 사이 세로선만", on: t.border === "inner-v", act: () => changeTable(tid, (x) => { if (x.border === "inner-v") delete x.border; else x.border = "inner-v"; return x; }) }, "-",
-      { label: "행 높이 고르게", act: () => { focusCellById(cid); evenRows(tid, cid); } }] },
-      { label: "정렬", sub: [
-      { label: "이 열로 정렬 - 오름차순", disabled: !plain, act: () => { focusCellById(cid); tableSort(tid, tableGrid(t)[ri][ci].col, false); } },
-      { label: "이 열로 정렬 - 내림차순", disabled: !plain, act: () => { focusCellById(cid); tableSort(tid, tableGrid(t)[ri][ci].col, true); } }] },
-      { label: "표", sub: [
+        { label: "표 아래로 옮기기", disabled: blocks().findIndex((b) => b.id === tid) >= blocks().length - 1, act: () => moveTable(tid, cid, 1) }, "-",
         { label: "여기서 표 나누기", disabled: ri < 1, act: () => splitTable(tid, ri) },
         { label: "위 표와 합치기", disabled: !joinTarget(tid), act: () => joinTable(tid) },
         { label: "표를 글로(칸 = 탭)", act: () => tableToText(tid) }, "-",
         { label: "표 지우기", act: () => changeTable(tid, () => null) }] },
       ...(CMT ? ["-", CMT.menuItem()] : []),  // 새 댓글(공용 - 칸에서 고른 글 · 커서 자리 낱말)
-    ]);
+    ];
+  }
+  function tableMenu(tid, cid, at) {
+    const items = tableMenuItems(tid, cid); if (items) openMenu(at, items);
   }
   async function insertTable(nr, nc, sel) {
     const s = sel || ed.selection(); let rows = +nr || 0, cols = +nc || 0;

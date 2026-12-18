@@ -3003,13 +3003,10 @@
     }
     try { pasteText(await navigator.clipboard.readText()); } catch (er) { toast("Ctrl+V 로 붙여넣으세요(브라우저가 클립보드 읽기를 막았습니다)", 4000); }
   }
-  function gridMenu(e) {
-    const im = e.target.closest("#draws .drw");
-    if (im && window.NexaSheetSide) { e.preventDefault(); NexaSheetSide.drawMenu(e); return; }  // 그림 - 슬라이드 요소 메뉴처럼(sheetside.js)
-    if (!e.target.closest("td, th")) return;
-    e.preventDefault();
-    const g = S.sel;
-    openMenu({ x: e.clientX, y: e.clientY }, [
+  /** 칸 오른쪽 클릭 메뉴 항목(PG-195 · DR-P29 - 슬라이드 · 페이지 표 칸 메뉴와 같은 기준: 처음 화면 ≤ 14 · 덜 쓰는 것은 묶음 ›).
+   *  처음 화면 = 잘라내기 · 복사 · 붙여넣기 · 지우기 · 서식 · 새 댓글 · 메모 · 병합 · 행·열 + '넣기 ›'(그림 · 도형 · 글 상자 - 전에는 도형 다섯 줄이 펼쳐져 있었다) + AI 요청. 문구 · 단축키는 그대로(자리만) */
+  function gridMenuItems(g, at) {
+    return [
       { h: `${sheet().name}!${rangeName(g)}` },
       { label: "잘라내기", key: "Ctrl+X", act: () => { document.execCommand("cut") || copyRange(true); } },
       { label: "복사", key: "Ctrl+C", act: () => { document.execCommand("copy") || copyRange(); } },
@@ -3021,15 +3018,25 @@
       ...(CMT ? [CMT.menuItem()] : []),  // 새 댓글(공용 nexa-comments.js - 세 화면 같은 항목 · 댓글이 있는 칸이면 그 스레드로)
       { label: cellObj(sheet(), key(S.cur.r, S.cur.c)).note ? "메모 고치기…" : "메모 넣기…", key: "Shift+F2", act: noteEdit },
       ...(cellObj(sheet(), key(S.cur.r, S.cur.c)).note ? [{ label: "메모 지우기", act: () => mutate(() => { const sh = sheet(); eachCell(g, (r, c, k) => { const o = { ...cellObj(sh, k) }; if (o.note) { delete o.note; putCell(sh, k, o); } }); }) }] : []),
-      { label: "그림 넣기…", act: pickImages },
-      ...NexaShape.kindList("sheet").map(([k, t]) => ({ label: "도형 넣기 - " + t, act: () => insertShape(k) })),  // 사각형 · 둥근 사각형 · 타원 · 선 · 화살표(공용 목록)
-      { label: "글 상자 넣기", act: () => insertShape("rect", true) },
       "-",
       { label: mergeAt(sheet(), S.cur.r, S.cur.c) ? "병합 해제" : "셀 병합", act: toggleMerge },
-      { label: "행·열 삽입·삭제…", act: () => rowColMenu({ x: e.clientX, y: e.clientY }) },
+      { label: "행·열 삽입·삭제…", act: () => rowColMenu(at) },
+      // 묶음 '넣기 ›'(슬라이드 '요소 추가' · 명령 팔레트의 '넣기'와 같은 낱말) - 그림 · 도형 · 글 상자
+      { label: "넣기", sub: [
+        { label: "그림 넣기…", act: pickImages }, "-",
+        ...NexaShape.kindList("sheet").map(([k, t]) => ({ label: "도형 넣기 - " + t, act: () => insertShape(k) })),  // 사각형 · 둥근 사각형 · 타원 · 선 · 화살표(공용 목록)
+        { label: "글 상자 넣기", act: () => insertShape("rect", true) }] },
       "-",
       { label: "이 범위에 AI 요청 남기기", act: () => { $("#reqWhole").checked = false; document.body.classList.remove("noside"); if (window.NexaSheetSide) NexaSheetSide.showTab("reqs"); renderReqTarget(); $("#reqText").focus(); } },
-    ]);
+    ];
+  }
+  function gridMenu(e) {
+    const im = e.target.closest("#draws .drw");
+    if (im && window.NexaSheetSide) { e.preventDefault(); NexaSheetSide.drawMenu(e); return; }  // 그림 - 슬라이드 요소 메뉴처럼(sheetside.js)
+    if (!e.target.closest("td, th")) return;
+    e.preventDefault();
+    const at = { x: e.clientX, y: e.clientY };
+    openMenu(at, gridMenuItems(S.sel, at));
   }
 
   // ---------------------------------------------------------------- 시작
