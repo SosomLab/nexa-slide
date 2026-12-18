@@ -118,8 +118,8 @@ header .sp { flex: 1; }
 .pp .full { grid-column: 1 / -1; }
 /* 옆 패널 탭 줄(속성 · 요청 · 기록 · 변경) - 페이지 · 시트 #sideTabs · 슬라이드 #right .tabs 가 class 로 같이 쓴다(마크업 · 선택자는 화면마다 그대로).
    단추는 알약 30px · 고른 탭 ink · 배지 .cnt. 슬라이드 단추는 .chip 이라 padding 을 적어 .chip 의 6px 14px 를 덮는다(페이지 · 시트는 브라우저 기본 1px 6px 와 같은 값) */
-.nx-tabs { display: flex; gap: 4px; padding: 10px 12px 6px; }
-.nx-tabs > button { flex: 1 1 auto; border: 0; border-radius: 999px; height: 30px; padding: 1px 6px; background: var(--tone2); color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
+.nx-tabs { display: flex; gap: 4px; padding: 10px 10px 6px; }
+.nx-tabs > button { flex: 1 1 auto; border: 0; border-radius: 999px; height: 30px; padding: 1px 4px; background: var(--tone2); color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
 .nx-tabs > button:hover { color: var(--info); }
 .nx-tabs > button.on { background: var(--ink); color: #fff; font-weight: 700; }
 .nx-tabs .cnt { background: #BA1A1A; color: #fff; border-radius: 999px; font-size: 10.5px; padding: 0 6px; font-weight: 700; }
