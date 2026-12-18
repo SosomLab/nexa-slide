@@ -38,6 +38,8 @@
 
   // ---------------------------------------------------------------- 공통
   // api · toast · setStatus · banner · openMenu · closeMenu = 공용 뼈대(nexa-shell.js) - 슬라이드·페이지와 같은 것
+  const SC = window.NexaSheetCmt;  // 댓글의 셀 쪽 규칙(sheetcmt.js) - 화면은 공용 nexa-comments.js
+  let CMT = null;  // 댓글 패널 · 명령(NexaComments.mount - mountComments)
   let ENG = null;  // 엔진·설정 변경 안내(공용 NexaShell.engineNotice - bind 에서 만든다)
   const { api, toast, setStatus, banner, closeMenu, openMenu: shellMenu, engineNotice, keys: shellKeys } = NexaShell.create({
     base: BASE, tab: TAB, esc, toastMs: 2400, cache: "no-store", menuKeepFocus: true,  // menuKeepFocus - 격자 입력칸의 초점을 뺏지 않게
@@ -750,7 +752,7 @@
 
   // ---------------------------------------------------------------- 그리기
   const G = { colX: [], rowY: [], rows: 0, cols: 0 };
-  function renderAll() { renderFontChip(); renderGrid(); renderTabs(); renderSel(); renderReqs(); if (window.NexaSheetSide) NexaSheetSide.onRender(); }
+  function renderAll() { renderFontChip(); renderGrid(); renderTabs(); renderSel(); renderReqs(); if (window.NexaSheetSide) NexaSheetSide.onRender(); if (CMT) CMT.refresh(); }
   function cellStyle(o, isNum) {
     const st = [];
     if (o.fill) st.push(`background:${o.fill}`);
@@ -906,6 +908,8 @@
         if (fz.r && r === fz.r - 1) cls.push("fzr"); if (fz.c && c === fz.c - 1) cls.push("fzc");
         if (err) cls.push("err");
         if (o.note) cls.push("nt");  // 메모 - 오른쪽 위 빨간 삼각형(엑셀과 같다)
+        const cmt = SC.cmOf(raw);  // 댓글(스레드 - 공용 nexa-comments.js) - 오른쪽 위 보라 표지(메모와 구분 · 해결된 것은 '해결된 댓글 보기' 때만)
+        if (cmt) cls.push(cmt.resolved ? "cm cmd" : "cm");
         const hl = o.f && !err && HL_RE.test(o.f);
         const slc = OV.sl.get(c), ovg = OV.ov.get(slc != null ? slc : c), ovS = ovg ? `;width:${G.colX[ovg.R + 1] - G.colX[ovg.L] - 1}px;margin-left:${G.colX[ovg.L] - G.colX[c]}px` : "";
         if (ovg) cls.push(slc != null ? "ovs" : "ovf");
@@ -918,7 +922,7 @@
           if (r === 0 && eT.get(c)) sh2.push(`inset 0 1px 0 ${eT.get(c)}`); if (c === 0 && eL.get(r)) sh2.push(`inset 1px 0 0 ${eL.get(r)}`);
           if (sh2.length) extra.push(`box-shadow:${sh2.join(",")}`);
         }
-        h.push(`<td data-r="${r}" data-c="${c}"${span}${cls.length ? ` class="${cls.join(" ")}"` : ""} style="${[tdS, ...extra.filter(Boolean)].filter(Boolean).join(";")}"${o.note ? ` title="${esc(o.note)}"` : err && ERR_WHY[o.v] ? ` title="${esc(o.v + " - " + ERR_WHY[o.v])}"` : hl ? ' title="Ctrl+클릭 = 링크로 이동"' : ""}>`
+        h.push(`<td data-r="${r}" data-c="${c}"${span}${cls.length ? ` class="${cls.join(" ")}"` : ""} style="${[tdS, ...extra.filter(Boolean)].filter(Boolean).join(";")}"${o.note ? ` title="${esc(o.note)}"` : cmt ? ` title="${esc("댓글 · " + SC.tip(cmt))}"` : err && ERR_WHY[o.v] ? ` title="${esc(o.v + " - " + ERR_WHY[o.v])}"` : hl ? ' title="Ctrl+클릭 = 링크로 이동"' : ""}>`
           + `<div class="cv${o.wrap ? " wrap" : ""}" style="height:${hh - 1}px;${cvS2}${ovS}${lhS}"><span>${esc(txt2)}</span></div></td>`);
       }
       h.push("</tr>");
@@ -1394,6 +1398,7 @@
     renderToolState(); renderReqTarget();
     if (window.NexaSheetX) NexaSheetX.onSel();  // 엑셀 기능(sheetx.js) - 상태 표시줄 합계 등
     if (window.NexaSheetSide) NexaSheetSide.onSel();  // 패널 속성 탭(sheetside.js)
+    cmSel();  // 댓글 탭이 열려 있으면 고른 칸의 스레드
     clearTimeout(renderSel.t); renderSel.t = setTimeout(() => history.replaceState(null, "", `#${encodeURIComponent(sh.id)}!${rangeName(g)}`), 300);  // 새로 고쳐도 같은 탭·범위
   }
   function clampRange(g) { return { r1: Math.max(0, Math.min(g.r1, G.rows - 1)), c1: Math.max(0, Math.min(g.c1, G.cols - 1)), r2: Math.max(0, Math.min(g.r2, G.rows - 1)), c2: Math.max(0, Math.min(g.c2, G.cols - 1)) }; }
@@ -2227,10 +2232,11 @@
       eachCell(target, (r, c, k) => {
         const sr = (r - target.r1) % h, scc = (c - target.c1) % w;
         if (clip) {
-          let v = grid[sr][scc]; if (v == null) { delete sh.cells[k]; return; }
-          v = clone(v);
-          if (typeof v === "object" && v.f && !clip.cut) v.f = shiftFormula(v.f, r - (clip.g.r1 + sr), c - (clip.g.c1 + scc));
-          sh.cells[k] = v;
+          const prev = clip.cut && clip.ti === sh.id && inRange(clip.g, r, c) ? null : sh.cells[k];  // 잘라낸 자리의 옛 칸은 옮겨 가는 중 - 그 댓글을 남기지 않는다
+          let v = grid[sr][scc];
+          if (v != null) { v = clone(v); if (typeof v === "object" && v.f && !clip.cut) v.f = shiftFormula(v.f, r - (clip.g.r1 + sr), c - (clip.g.c1 + scc)); }
+          v = SC.carry(v, prev, clip.cut && !fill);  // 댓글(cm) - 복사 · 채우기는 복제하지 않고(자리의 댓글은 남긴다) 잘라 붙이기는 옮긴다(sheetcmt.js)
+          if (v == null) delete sh.cells[k]; else sh.cells[k] = v;
         } else {
           const t = (grid[sr] || [])[scc]; setInput(sh, k, t == null ? "" : t);
         }
@@ -2271,13 +2277,14 @@
    *  빈 칸 건너뛰기 = 원본이 빈 칸(값 · 수식 없음)이면 null, 아니면 원본 그대로(보통 붙이기와 같다) / 행/열 바꿈 = 원본 그대로이되 수식은 계산된 값으로(보수적 - 참조를 뒤집어 옮기지 않는다) */
   function spCell(mode, t, s, fx) {
     const body = (o) => { const x = {}; for (const k of SP_BODY) if (o[k] !== undefined) x[k] = o[k]; return x; };
-    const look = (o) => { const x = {}; for (const k of Object.keys(o)) if (!SP_BODY.includes(k) && k !== "note") x[k] = o[k]; return x; };
+    const look = (o) => { const x = {}; for (const k of Object.keys(o)) if (!SP_BODY.includes(k) && k !== "note" && k !== "cm") x[k] = o[k]; return x; };
     const note = (o) => (o.note ? { note: o.note } : {});
     const moved = (o) => { const x = body(o); delete x.sp; if (x.f) x.f = fx(x.f); return x; };
-    if (mode === "fmt") return { ...look(s), ...body(t), ...note(t) };
-    if (mode === "formula") return { ...look(t), ...note(t), ...moved(s) };
-    if (mode === "skip") { if ((s.v == null || s.v === "") && !s.f) return null; const x = { ...s }; if (x.f) x.f = fx(x.f); return x; }
-    if (mode === "transpose") { const x = { ...s }; delete x.f; delete x.sp; return x; }
+    const cmt = (x) => { delete x.cm; if (t.cm) { x.cm = t.cm; delete x.note; } return x; };  // 댓글(cm) - 원본 것은 복제하지 않고 자리의 것은 남긴다(sheetcmt.js carry 와 같은 규칙)
+    if (mode === "fmt") return cmt({ ...look(s), ...body(t), ...note(t) });
+    if (mode === "formula") return cmt({ ...look(t), ...note(t), ...moved(s) });
+    if (mode === "skip") { if ((s.v == null || s.v === "") && !s.f) return null; const x = { ...s }; if (x.f) x.f = fx(x.f); return cmt(x); }
+    if (mode === "transpose") { const x = { ...s }; delete x.f; delete x.sp; return cmt(x); }
     return null;
   }
   /** 골라 붙여넣기의 네 항목 - 이 화면 복사면 pasteClipAs · 밖의 HTML 표면 pasteHtmlAs */
@@ -2429,7 +2436,7 @@
     if (t.shrink) { clearRange(t.area); S.sel = t.keep; renderSel(); return; }
     mutate(() => {
       const sh = sheet();
-      for (const { k, o } of fillPlan(sh, g, t, ctrl)) putCell(sh, k, o);
+      for (const { k, o } of fillPlan(sh, g, t, ctrl)) { const n = SC.carry(o, sh.cells[k], false); putCell(sh, k, n == null ? {} : typeof n === "object" ? n : { v: n }); }  // 댓글은 복제하지 않는다(자리의 것은 남긴다)
       growSize(sh, Math.max(g.r2, t.area.r2), Math.max(g.c2, t.area.c2));
     });
     S.sel = unionRange(g, t.area); renderSel();
@@ -2473,7 +2480,7 @@
 
   function newTabId() { const ids = new Set(S.deck.sheets.map((s) => s.id)); for (let i = 1; ; i++) { const id = "t" + String(i).padStart(2, "0"); if (!ids.has(id)) return id; } }
   function newTabName() { const ns = new Set(S.deck.sheets.map((s) => s.name.toLowerCase())); for (let i = S.deck.sheets.length + 1; ; i++) if (!ns.has("sheet" + i)) return "Sheet" + i; }
-  function switchTab(i) { if (S.edit) endEdit(true); if (i === S.ti) return; S.ti = i; S.drawSel = null; renderGrid(); renderTabs(); selectRange({ r1: 0, c1: 0, r2: 0, c2: 0 }); $("#gridWrap").scrollTo(0, 0); renderReqs(); focusGrid(); }
+  function switchTab(i) { if (S.edit) endEdit(true); if (i === S.ti) return; S.ti = i; S.drawSel = null; renderGrid(); renderTabs(); selectRange({ r1: 0, c1: 0, r2: 0, c2: 0 }); $("#gridWrap").scrollTo(0, 0); renderReqs(); if (CMT) CMT.refresh(); focusGrid(); }
   /** 테마 페이지(표지·이력·…)를 새 탭으로 - {{자리}} 는 문서 정보(vars)로 채운다 */
   function addThemePage(pg) {
     mutate(() => {
@@ -2526,7 +2533,7 @@
       { label: "이름 바꾸기", act: () => renameTab(i) },
       { label: "왼쪽으로 옮기기", disabled: i === 0, act: () => mutate(() => { const a = S.deck.sheets; [a[i - 1], a[i]] = [a[i], a[i - 1]]; S.ti = i - 1; }) },
       { label: "오른쪽으로 옮기기", disabled: i === n - 1, act: () => mutate(() => { const a = S.deck.sheets; [a[i + 1], a[i]] = [a[i], a[i + 1]]; S.ti = i + 1; }) },
-      { label: "복제", act: () => mutate(() => { const c = clone(sh); c.id = newTabId(); c.name = (sh.name + " (2)").slice(0, 31); S.deck.sheets.splice(i + 1, 0, c); S.ti = i + 1; }) },
+      { label: "복제", act: () => mutate(() => { const c = clone(sh); c.id = newTabId(); c.name = (sh.name + " (2)").slice(0, 31); SC.reid(c, cmNewId); S.deck.sheets.splice(i + 1, 0, c); S.ti = i + 1; }) },
       "-",
       { label: "탭 삭제", disabled: n <= 1, act: async () => { const d0 = S.deck; if (!((await sure(`탭 "${sh.name}" 을 지울까요? (Ctrl+Z 로 되돌릴 수 있습니다)`, { title: "탭 삭제", ok: "지우기", danger: true })) && sameDoc(d0)) || S.deck.sheets.length <= 1) return; mutate(() => { S.deck.sheets.splice(i, 1); S.ti = Math.max(0, Math.min(S.ti, S.deck.sheets.length - 1)); }); } },
     ]);
@@ -2801,9 +2808,66 @@
     };
     addEventListener("mousemove", onMove); addEventListener("mouseup", onUp);
   }
+  // ---------------------------------------------------------------- 댓글(스레드) - 공용 nexa-comments.js(세 화면 같은 패널 · 문구 · 명령 · Ctrl+Alt+M · 오른쪽 클릭 '새 댓글'). 메모(note)와 별개.
+  // 여기는 시트 어댑터만: 저장 = 셀 키 cm(칸마다 스레드 하나 · sheetcmt.js) · anchor = {sheet, ref}(읽을 때 붙인다) ·
+  // 표지 = 칸 오른쪽 위 보라 표지(td.cm - renderGrid 가 그린다: 틀 고정 · 스크롤 · 숨긴 행열을 격자가 그대로 따르므로 공용 표지 층(layer)은 쓰지 않는다)
+  const cmNewId = () => "c" + Math.random().toString(16).slice(2, 12).padEnd(10, "0");
+  /** 지금 칸(합친 칸이면 왼쪽 위)의 주소 */
+  function cmRef() { const m = mergeAt(sheet(), S.cur.r, S.cur.c); return m ? key(m.r1, m.c1) : key(S.cur.r, S.cur.c); }
+  /** 그 스레드를 패널에서 고르고 답글 칸으로 */
+  function cmReply(tid) { CMT.focus(tid); const f = document.querySelector(`#sp-cmts [data-d="r:${CSS.escape(tid)}"]`); if (f) f.focus(); }
+  /** 새 댓글을 달 곳 = 지금 칸. 댓글이 있는 칸 = 그 스레드의 답글 칸으로(엑셀처럼 칸마다 스레드 하나) · 메모 칸 = 확인 뒤 메모를 첫 글로 옮긴 스레드로 → false(처리함) */
+  function cmAnchor() {
+    if (!S.deck) return null;
+    if (S.edit) endEdit(true);
+    const sh = sheet(), k = cmRef(), t = SC.cmOf(sh.cells[k]);
+    if (t) { cmReply(t.id); return false; }
+    if (cellObj(sh, k).note) { cmFromNote(sh.id, k); return false; }
+    return { sheet: sh.id, ref: k };
+  }
+  async function cmFromNote(sid, k) {
+    const d0 = S.deck;
+    if (!((await sure("이 칸의 메모를 댓글로 바꿉니다 - 메모 글이 댓글의 첫 글이 되고 메모는 없어집니다(한 칸에 메모와 댓글을 함께 둘 수 없습니다)", { title: "댓글", ok: "댓글로 바꾸기" })) && sameDoc(d0))) return;
+    const sh = S.deck.sheets.find((x) => x.id === sid); if (!sh) return;
+    const r = SC.fromNote(sh.cells[k], { id: cmNewId(), author: CMT.me() || "사용자" }); if (!r) return;
+    mutate(() => { sh.cells[k] = r.cell; });
+    cmReply(r.thread.id);
+  }
+  /** 댓글 탭이 열려 있을 때 댓글 있는 칸을 고르면 그 스레드를 패널에서 고른다(엑셀의 댓글 창과 같다) */
+  function cmSel() {
+    if (!CMT || !window.NexaSheetSide || NexaSheetSide.P.tab !== "cmts") return;
+    const t = SC.cmOf(sheet().cells[cmRef()]), id = t ? t.id : null;
+    if (id !== cmSel.last) { cmSel.last = id; if (id) CMT.focus(id); }
+  }
+  function mountComments() {
+    if (!window.NexaComments || !SC || PREVIEW) return;
+    const refOf = (a) => (a && S.deck && (!a.sheet || a.sheet === sheet().id) ? parseRef(a.ref) : null);
+    CMT = NexaComments.mount({ host: "#sp-cmts", toast, api, adapter: {
+      list: () => (S.deck ? SC.threads(sheet()) : []),
+      save: (l) => { SC.save(sheet(), l); },
+      undo: (fn) => mutate(fn),
+      anchorFromSelection: cmAnchor,
+      anchorRect: (a) => { const p = refOf(a); return p ? { x: G.colX[p.c + 1] || 0, y: G.rowY[p.r] || 0 } : null; },  // 칸 오른쪽 위(격자 내용 좌표). 셀에 저장되니 지금 탭의 스레드는 늘 자리가 있다('위치 없음' 이 생기지 않는다)
+      reveal: (a) => {
+        if (!a || !S.deck) return;
+        if (a.sheet && a.sheet !== sheet().id) { const i = S.deck.sheets.findIndex((x) => x.id === a.sheet); if (i < 0) return; switchTab(i); }
+        const p = parseRef(a.ref); if (p) { S.drawSel = null; markDrawings(); selectCell(p.r, p.c); focusGrid(); }
+      },
+      label: (a) => { const sh = (a && S.deck && S.deck.sheets.find((x) => x.id === a.sheet)) || sheet(); return `${sh.name}!${a.ref}`; },
+      scope: () => (S.deck ? sheet().id : ""),
+      scopeLabel: () => (S.deck ? sheet().name : ""),
+      layer: () => null,
+      order: (a) => SC.order(a && a.ref),
+      showPanel: () => { document.body.classList.remove("noside"); if (window.NexaSheetSide) NexaSheetSide.showTab("cmts"); },
+      onCount: (n) => { const c = $("#cmtCnt"); if (c) { c.textContent = n; c.hidden = !n; } },
+      canComment: () => !!S.deck && !PREVIEW,
+      markState: (m) => { document.body.classList.toggle("cmtOff", !m.marks); document.body.classList.toggle("cmtRes", !!m.resolved); },
+    } });
+  }
   // ---------------------------------------------------------------- 메모(엑셀 메모 · Shift+F2)
   function noteEdit() {
     if (S.edit) endEdit(true);
+    if (SC.cmOf(sheet().cells[cmRef()])) { toast("이 칸에는 댓글이 있습니다 - 메모와 댓글은 한 칸에 함께 둘 수 없습니다(댓글 탭에서 답글을 다세요)", 4000); return; }
     const sh = sheet(), k = key(S.cur.r, S.cur.c), cur = cellObj(sh, k).note || "";
     document.querySelectorAll(".notePop").forEach((x) => x.remove());
     const td = $(`#grid td[data-r="${S.cur.r}"][data-c="${S.cur.c}"]`), R = td ? td.getBoundingClientRect() : { right: 200, top: 200 };
@@ -2935,8 +2999,9 @@
       { label: "붙여넣기", key: "Ctrl+V", act: menuPaste },  // Ctrl+V 와 같은 길(PG-178 - 전에는 readText 로 글만)
       { label: "내용 지우기", key: "Delete", act: () => clearRange(g) },
       { label: "셀 서식…", key: "Ctrl+1", act: formatDialog },
-      { label: "서식 지우기", act: () => mutate(() => { const sh = sheet(); eachCell(g, (r, c, k) => { const o = cellObj(sh, k); putCell(sh, k, { v: o.v, f: o.f }); }); }) },
+      { label: "서식 지우기", act: () => mutate(() => { const sh = sheet(); eachCell(g, (r, c, k) => { const o = cellObj(sh, k); putCell(sh, k, { v: o.v, f: o.f, cm: o.cm }); }); }) },  // 댓글은 남긴다(엑셀과 같다)
       "-",
+      ...(CMT ? [CMT.menuItem()] : []),  // 새 댓글(공용 nexa-comments.js - 세 화면 같은 항목 · 댓글이 있는 칸이면 그 스레드로)
       { label: cellObj(sheet(), key(S.cur.r, S.cur.c)).note ? "메모 고치기…" : "메모 넣기…", key: "Shift+F2", act: noteEdit },
       ...(cellObj(sheet(), key(S.cur.r, S.cur.c)).note ? [{ label: "메모 지우기", act: () => mutate(() => { const sh = sheet(); eachCell(g, (r, c, k) => { const o = { ...cellObj(sh, k) }; if (o.note) { delete o.note; putCell(sh, k, o); } }); }) }] : []),
       { label: "그림 넣기…", act: pickImages },
@@ -2986,6 +3051,7 @@
       onDeckChanged: () => poll(true),
     });
     SESS = PANEL.SESS; RQ = PANEL.RQ;
+    mountComments();  // 댓글 탭(공용 nexa-comments.js)
     if (!PREVIEW) { const [q, ss] = await Promise.all([api("GET", `/api/requests/${encodeURIComponent(S.id)}`), api("GET", "/api/session")]);
       if (q.ok && Array.isArray(q.data)) S.reqs = q.data; if (ss.ok && ss.data) renderSession(ss.data); }
     await loadFonts(); fillFontSel("");  // 글꼴 세트·목록(슬라이드와 같은 tokens.json) - 격자를 그리기 전에
@@ -3135,7 +3201,7 @@
     const toggleSide = () => { const off = document.body.classList.toggle("noside"); LS.set("sheetNoSide", off ? "1" : ""); };  // 슬라이드(#rightBtn · Ctrl+\)와 같은 단추·같은 단축키
     $("#sideBtn").onclick = toggleSide;
     shellKeys({ save: () => save(), undo: () => { undo(); focusGrid(); }, redo: () => { redo(); focusGrid(); }, busy: () => !!S.edit });  // 격자 밖(패널 · 창 · 칸 편집 중)에서도 Ctrl+S 가 저장
-    if (window.NexaKeys) NexaKeys.set([NexaKeys.ROW.save, ["붙여넣기", "<kbd>Ctrl</kbd>+<kbd>V</kbd> 그대로(개체 · 표) · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> 글로 · <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>V</kbd> 골라 붙여넣기(개체 · 표 / 그림 / 글)"], ["찾기/바꾸기", "<kbd>Ctrl</kbd>+<kbd>F</kbd> 찾기 · <kbd>Ctrl</kbd>+<kbd>H</kbd> 바꾸기 · <kbd>Enter</kbd> 다음 · Aa/ab/.* 토글 · <kbd>Esc</kbd> 닫기"], ["글자 서식", "<kbd>Ctrl</kbd>+<kbd>B</kbd> 굵게 · <kbd>Ctrl</kbd>+<kbd>I</kbd> 기울임 · <kbd>Ctrl</kbd>+<kbd>U</kbd> 밑줄 · <kbd>Ctrl</kbd>+<kbd>5</kbd> 취소선 · <kbd>Ctrl</kbd>+<kbd>1</kbd> 셀 서식 · <kbd>Ctrl</kbd>+<kbd>K</kbd> 링크"], ["고르기", "<kbd>Ctrl</kbd>+<kbd>A</kbd> 전체 · <kbd>Ctrl</kbd>+<kbd>Space</kbd> 열 전체 · <kbd>Ctrl</kbd>+<kbd>Home</kbd> 첫 칸 · <kbd>Ctrl</kbd>+<kbd>End</kbd> 마지막 칸"], ["채우기", "<kbd>Ctrl</kbd>+<kbd>D</kbd> 아래로 · <kbd>Ctrl</kbd>+<kbd>R</kbd> 오른쪽으로 · 편집 중 <kbd>Ctrl</kbd>+<kbd>Enter</kbd> 고른 범위에 채우기 · <kbd>Ctrl</kbd>+<kbd>;</kbd> 오늘 날짜"], ["행 · 열", "행·열 전체를 고르고 <kbd>Ctrl</kbd>+<kbd>-</kbd> 지우기 · <kbd>Ctrl</kbd>+<kbd>+</kbd> 넣기 · <kbd>Ctrl</kbd>+<kbd>9</kbd> 행 숨기기 · <kbd>Ctrl</kbd>+<kbd>0</kbd> 열 숨기기"], ["그림 · 도형", "고른 뒤 <kbd>Ctrl</kbd>+<kbd>D</kbd> 복제 · <kbd>Ctrl</kbd>+<kbd>C</kbd>/<kbd>X</kbd>/<kbd>V</kbd> 복사 · 잘라내기 · 붙여넣기 · <kbd>Ctrl</kbd>+<kbd>A</kbd> 모두 고르기 · <kbd>Ctrl</kbd>+<kbd>]</kbd> 앞으로 · <kbd>Ctrl</kbd>+<kbd>[</kbd> 뒤로(<kbd>Alt</kbd> 를 더하면 맨 앞/맨 뒤) · <kbd>Delete</kbd> 지우기 · <kbd>Esc</kbd> 선택 풀기 · 도형을 두 번 누르면 그 자리에서 글 고치기(<kbd>Enter</kbd> 줄바꿈 · <kbd>Ctrl</kbd>+<kbd>Enter</kbd> 또는 밖을 누르기 = 넣기 · <kbd>Esc</kbd> 도 넣기)"], ["시트 탭", "<kbd>Ctrl</kbd>+<kbd>PageDown</kbd> 다음 · <kbd>Ctrl</kbd>+<kbd>PageUp</kbd> 이전"], ["확대", "<kbd>Ctrl</kbd>+휠"], NexaKeys.ROW.req, ["패널", "<kbd>Ctrl</kbd>+<kbd>\\</kbd> 오른쪽 패널"], NexaKeys.ROW.help], { typing: () => true });  // F1 = 단축키 도움말(공용 - 격자는 늘 글을 치는 자리라 ? 는 글자)
+    if (window.NexaKeys) NexaKeys.set([NexaKeys.ROW.save, ["붙여넣기", "<kbd>Ctrl</kbd>+<kbd>V</kbd> 그대로(개체 · 표) · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> 글로 · <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>V</kbd> 골라 붙여넣기(개체 · 표 / 그림 / 글)"], ["찾기/바꾸기", "<kbd>Ctrl</kbd>+<kbd>F</kbd> 찾기 · <kbd>Ctrl</kbd>+<kbd>H</kbd> 바꾸기 · <kbd>Enter</kbd> 다음 · Aa/ab/.* 토글 · <kbd>Esc</kbd> 닫기"], ["글자 서식", "<kbd>Ctrl</kbd>+<kbd>B</kbd> 굵게 · <kbd>Ctrl</kbd>+<kbd>I</kbd> 기울임 · <kbd>Ctrl</kbd>+<kbd>U</kbd> 밑줄 · <kbd>Ctrl</kbd>+<kbd>5</kbd> 취소선 · <kbd>Ctrl</kbd>+<kbd>1</kbd> 셀 서식 · <kbd>Ctrl</kbd>+<kbd>K</kbd> 링크"], ["고르기", "<kbd>Ctrl</kbd>+<kbd>A</kbd> 전체 · <kbd>Ctrl</kbd>+<kbd>Space</kbd> 열 전체 · <kbd>Ctrl</kbd>+<kbd>Home</kbd> 첫 칸 · <kbd>Ctrl</kbd>+<kbd>End</kbd> 마지막 칸"], ["채우기", "<kbd>Ctrl</kbd>+<kbd>D</kbd> 아래로 · <kbd>Ctrl</kbd>+<kbd>R</kbd> 오른쪽으로 · 편집 중 <kbd>Ctrl</kbd>+<kbd>Enter</kbd> 고른 범위에 채우기 · <kbd>Ctrl</kbd>+<kbd>;</kbd> 오늘 날짜"], ["행 · 열", "행·열 전체를 고르고 <kbd>Ctrl</kbd>+<kbd>-</kbd> 지우기 · <kbd>Ctrl</kbd>+<kbd>+</kbd> 넣기 · <kbd>Ctrl</kbd>+<kbd>9</kbd> 행 숨기기 · <kbd>Ctrl</kbd>+<kbd>0</kbd> 열 숨기기"], ["그림 · 도형", "고른 뒤 <kbd>Ctrl</kbd>+<kbd>D</kbd> 복제 · <kbd>Ctrl</kbd>+<kbd>C</kbd>/<kbd>X</kbd>/<kbd>V</kbd> 복사 · 잘라내기 · 붙여넣기 · <kbd>Ctrl</kbd>+<kbd>A</kbd> 모두 고르기 · <kbd>Ctrl</kbd>+<kbd>]</kbd> 앞으로 · <kbd>Ctrl</kbd>+<kbd>[</kbd> 뒤로(<kbd>Alt</kbd> 를 더하면 맨 앞/맨 뒤) · <kbd>Delete</kbd> 지우기 · <kbd>Esc</kbd> 선택 풀기 · 도형을 두 번 누르면 그 자리에서 글 고치기(<kbd>Enter</kbd> 줄바꿈 · <kbd>Ctrl</kbd>+<kbd>Enter</kbd> 또는 밖을 누르기 = 넣기 · <kbd>Esc</kbd> 도 넣기)"], ["시트 탭", "<kbd>Ctrl</kbd>+<kbd>PageDown</kbd> 다음 · <kbd>Ctrl</kbd>+<kbd>PageUp</kbd> 이전"], ["확대", "<kbd>Ctrl</kbd>+휠"], NexaKeys.ROW.req, NexaKeys.ROW.cmt, ["패널", "<kbd>Ctrl</kbd>+<kbd>\\</kbd> 오른쪽 패널"], NexaKeys.ROW.help], { typing: () => true });  // F1 = 단축키 도움말(공용 - 격자는 늘 글을 치는 자리라 ? 는 글자)
     document.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key === "\\") { e.preventDefault(); toggleSide(); } });
     $("#bnTheirs").onclick = async () => { const mine = deckJson(); S.dirty = false; S.conflict = false; if (S.edit) endEdit(false); await reloadExternal("밖의 버전을 불러왔습니다(내 편집은 Ctrl+Z 로 복구)"); HIST.revive(mine); };  // Ctrl+Z 한 번 = 버린 내 문서(세 편집기 같다)
     $("#bnMine").onclick = async () => { S.conflict = false; if (S.edit) endEdit(true); await save(true); };
@@ -3185,7 +3251,7 @@
     document.body.dataset.ready = "1";  // 준비 끝 표지(세 편집기 · 보기 화면 같은 이름) - 리스너 · 첫 그리기 · 따라 읽기까지. 중간에 끝나거나(문서 없음) 예외면 서지 않는다
   }
   // 시험용(브라우저 콘솔·스모크) - 수식 계산·표시 형식을 따로 불러 볼 수 있게
-  window.NexaSheet = { S, TH, VB, ready: () => document.body.dataset.ready === "1", copyHtml, parseHtmlTable, pasteHtml, setZoom, zoom: () => Z, numFmt, bumpFmt, insertLink, formatDialog, drawDelete, autoFitCols, lastCell, noteEdit, insertImages, vbaOpen, vbaApply, macroAsk, exportXlsx, colorGroups, effCell, bdSides, fillVars, reload: reloadExternal, applyVersion, recalc, parseFormula, display, fmtNumber, parseNumberText, shiftFormula, setInput, parseTsv, fillSeries, fillTarget,
+  window.NexaSheet = { S, TH, VB, ready: () => document.body.dataset.ready === "1", copyHtml, parseHtmlTable, pasteHtml, setZoom, zoom: () => Z, numFmt, bumpFmt, insertLink, formatDialog, drawDelete, autoFitCols, lastCell, noteEdit, insertImages, vbaOpen, vbaApply, macroAsk, exportXlsx, colorGroups, effCell, bdSides, fillVars, comments: () => CMT, reload: reloadExternal, applyVersion, recalc, parseFormula, display, fmtNumber, parseNumberText, shiftFormula, setInput, parseTsv, fillSeries, fillTarget,
     // 엑셀 기능 모듈(sheetx.js)이 쓰는 안쪽 함수 - 격자·선택·고치기(실행 취소·저장 포함)
     x: { selMix, shiftAxis, G, sheet, key, parseRef, colHidden, rowHidden, rectOf, colIndex, parseRange, rangeName, colName, cellObj, putCell, mutate, renderAll, renderSel, selectRange, selectCell, clampRange, eachCell, toggleOn, toast, openMenu,
       endEdit, startEdit, focusGrid, pasteText, scrollIntoView, growSize, clone, ED, esc,

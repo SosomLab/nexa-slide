@@ -583,6 +583,15 @@
   en.patterns.push(
     [/^이 댓글과 답글 (\d+)개를 지울까요\?$/, "Delete this comment and its $1 repl(ies)?"], [/^허브 로그인 이름\((.+)\)으로 답니다$/, "Commenting as your hub login name ($1)"],
   );
+  // ---- 시트 댓글(셀 키 cm - sheetcmt.js · 메모(노트)와 한 칸에 함께 두지 않는다)
+  Object.assign(en.dict, {
+    "이 칸에는 댓글이 있습니다 - 메모와 댓글은 한 칸에 함께 둘 수 없습니다(댓글 탭에서 답글을 다세요)": "This cell has a comment - a cell cannot have both a note and a comment (reply in the Comments tab)",
+    "이 칸에는 댓글이 있습니다 - 메모와 댓글은 한 칸에 함께 둘 수 없습니다(댓글 탭)": "This cell has a comment - a cell cannot have both a note and a comment (Comments tab)",
+    "이 칸의 메모를 댓글로 바꿉니다 - 메모 글이 댓글의 첫 글이 되고 메모는 없어집니다(한 칸에 메모와 댓글을 함께 둘 수 없습니다)": "Convert this cell's note to a comment - the note text becomes the first post and the note is removed (a cell cannot have both)",
+    "댓글로 바꾸기": "Convert to comment",
+    "댓글 - 셀에 남기는 글 스레드(Excel 댓글로 내보낸다 · Ctrl+Alt+M)": "Comments - discussion threads on cells (exported as Excel comments · Ctrl+Alt+M)",
+  });
+  en.patterns.push([/^댓글 · (.+)$/s, "Comment · $1", "whole"]);
   en.patterns.push(
     [/^확인하지 않은 변경 (\d+)개$/, "$1 unreviewed change(s)"], [/^전체 (\d+)개$/, "All $1"], [/^더 보기 \(전체 (\d+)개\)$/, "More (all $1)"],
     [/^추천 - (.+) 와 비슷한 색 \(점수 ([\d.]+)\)$/, "Recommended - colors similar to $1 (score $2)"],

@@ -271,7 +271,9 @@ def diff_cell(a, b):
         kinds.append("메모")
     if any(k == "link" for k in rest):
         kinds.append("링크")
-    if any(k not in ("note", "link") for k in rest):
+    if any(k == "cm" for k in rest):
+        kinds.append("댓글")  # 셀 댓글(스레드 - sheetcmt.js)
+    if any(k not in ("note", "link", "cm") for k in rest):
         kinds.append("서식")
     if not kinds:
         return None  # 수식 칸의 계산값(v)만 바뀜

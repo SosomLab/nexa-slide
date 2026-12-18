@@ -5,7 +5,8 @@
    저장 형식(세 화면 같음) - 스레드 = { id, author, at, text, resolved?: true, replies?: [{ id, author, at, text }], anchor }
      at = ISO 시각(UTC) · author = 표시 이름 · anchor = 어댑터가 정한 불투명 값(공용 모듈은 해석하지 않는다)
        슬라이드  slide.comments  anchor = { el, x, y }(요소에 단 것 - x,y 는 그 요소가 사라졌을 때 남길 자리) | { x, y }(슬라이드 좌표 px)
-       페이지    (다음 단계) 문서 comments + 글 범위 · 시트 = 셀 comments(셀 note = 엑셀 '메모(노트)' 는 별개)
+       페이지    (다음 단계) 문서 comments + 글 범위
+       시트      셀 키 cm = 스레드 하나(Excel 과 같이 칸마다 하나 · anchor 는 저장하지 않고 읽을 때 {sheet, ref}) - sheetcmt.js. 셀 note(엑셀 '메모(노트)')와 별개 · 한 칸에 둘을 함께 두지 않는다
 
    순수 로직(DOM 없음 - tests/nexa_comments_check.js) = NexaComments.core
      add(list, {author, text, anchor, at?, id?}) → {list, thread} · reply(list, tid, {author, text, at?, id?}) → {list, reply}
@@ -20,7 +21,7 @@
      list()                  지금 범위(슬라이드 = 지금 장)의 스레드 배열 - 고치지 않는다
      save(threads)           저장 위치에 넣는다(빈 배열이면 필드를 지운다). 늘 undo(fn) 안에서 불린다
      undo(fn)                fn 을 실행 취소 한 단계로 묶는다(스냅숏 → fn → 화면 갱신 · 자동 저장)
-     anchorFromSelection()   지금 고른 것 → anchor(없으면 null - "댓글을 달 곳을 고르세요")
+     anchorFromSelection()   지금 고른 것 → anchor(없으면 null - "댓글을 달 곳을 고르세요" · false = 화면이 이미 처리했다(시트: 댓글이 있는 칸은 그 스레드로 · 메모 칸은 확인 뒤 바꾸기) - 아무것도 하지 않는다)
      anchorRect(anchor)      표지 자리 {x, y}(layer 좌표 - 표지의 왼쪽 아래가 이 점) | null = 앵커 대상이 사라짐 → 패널 맨 아래 '위치 없음' 묶음(지울 수 있다)
      reveal(anchor)          그곳으로 이동 · 선택
      label(anchor)           패널에 보일 '어디' 문구('3번 슬라이드 · 제목' · '쪽 · 문단 앞글' · 'Sheet1!B3')
@@ -29,6 +30,7 @@
      layer()                 표지를 그릴 요소(position 기준 - 없으면 표지 없음) · scale() 화면 배율(표지를 같은 크기로 보이게 1/배율)
      order(anchor)           정렬 열쇠(위→아래, 왼→오른 - 숫자 또는 글. 없으면 단 시각 순)
      showPanel()             옆 패널의 댓글 탭을 연다 · onCount(open) 탭의 숫자 · canComment() 지금 댓글을 달 수 있는가(발표 중 false)
+     markState({marks, resolved})  표지를 화면이 직접 그릴 때(시트 = 칸 오른쪽 위 표지 · layer 없음) 패널의 '화면 표지' · '해결된 댓글 보기' 켬/끔을 알린다(갱신마다)
    작성자 이름(공용 - 세 화면 같은 규칙) = /api/config 의 user.id(허브 로그인) → localStorage "nexa-author"(처음 댓글을 달 때 한 번 묻고 저장 · 패널의 이름 단추로 바꾼다) → "사용자" */
 (function (root) {
   "use strict";
@@ -173,6 +175,7 @@
     function create(anchor) {
       if (!canComment()) return false;
       const an = anchor || call("anchorFromSelection");
+      if (an === false) return false;  // 화면이 처리했다(있는 스레드로 옮김 · 확인 창)
       if (!an) { toast("댓글을 달 곳을 고르세요"); return false; }
       st.draft = { anchor: an, text: (st.draft && st.draft.text) || "" };
       call("showPanel");
@@ -272,6 +275,7 @@
     // ---- 표지(화면 위 말풍선)
     let boundLayer = null;
     function drawMarks() {
+      call("markState", { marks: st.marks, resolved: st.resolved });
       const L = call("layer");
       if (boundLayer && boundLayer !== L) boundLayer.innerHTML = "";
       if (!L) return;

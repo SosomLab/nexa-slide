@@ -5,7 +5,7 @@
   --p: #A91F24; --pc: #FFDAD6; --onpc: #410004;
   --bg: #F4F1F1; --card: #FFFFFF; --tone: #F2EFEF; --tone2: #ECE8E8; --ink: #1F1B1B; --ink2: #534343; --line: #D8C2C0;
   --ok: #146C2E; --okc: #C4EED0; --warnc: #FFDEA6; --warn: #7D5700; --info: #0B4A9E; --infoc: #D6E3FF; --err: #BA1A1A;
-  --mark: #E5484D; --r: 16px; --font: "Malgun Gothic", "맑은 고딕", sans-serif;
+  --mark: #E5484D; --cmt: #7C4DDB; --r: 16px; --font: "Malgun Gothic", "맑은 고딕", sans-serif;
   --sh1: 0 1px 2px rgba(0,0,0,.08); --sh2: 0 6px 24px rgba(0,0,0,.16);
 }
 * { box-sizing: border-box; }
