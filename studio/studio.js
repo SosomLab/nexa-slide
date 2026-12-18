@@ -1184,7 +1184,11 @@
     // 표 칸 메뉴(DR-P29) - 처음 화면은 표 항목(넣기 · 지우기 · 합치기 · 글)과 묶음(고르기 › · 칸 › · 모양 ›)뿐, 개체 공용 항목(복제 · 순서 · 채움 · 선 · 복사 · 서식 …)은 '표 ›' 묶음으로.
     // 전에는 개체 항목 20여 개 아래에 표 항목 19개가 이어져 한 화면에 35개가 넘었다(기능·문구는 그대로 · 자리만)
     // '새 댓글'은 처음 화면에(세 화면 우클릭 첫 화면 같게) - 대신 '이 요소에 요청 메모'는 '표 ›' 묶음 안에만(objItems 의 extra 에 이미 있다 · 처음 화면 14 = DR-P29)
-    openMenu({ x: e.clientX, y: e.clientY }, tblItems.length ? [...tblItems, { label: "표", sub: objItems }, ...(CMT ? ["-", CMT.menuItem(cmtAnchorOf(el))] : [])] : objItems);
+    openMenu({ x: e.clientX, y: e.clientY }, tblItems.length ? tableCtxMenu(tblItems, objItems, CMT ? CMT.menuItem(cmtAnchorOf(el)) : null) : objItems);
+  }
+  /** 표 칸 메뉴의 처음 화면(DR-P29 · PG-195 단위 시험이 떼어 센다) = 표 항목(tableCtxItems) + '표 ›'(개체 공용 항목) + 새 댓글 */
+  function tableCtxMenu(tblItems, objItems, cmtItem) {
+    return [...tblItems, { label: "표", sub: objItems }, ...(cmtItem ? ["-", cmtItem] : [])];
   }
   /** 슬라이드 요소 → 공용 도형 모형(nexa-shape.js 의 { shape, w, h, fill, line{c,w,dash} | null, rot, shadow }) - 메뉴·속성이 세 화면에서 같은 규칙을 쓰게 하는 어댑터.
    *  테두리: 슬라이드는 stroke 가 없으면 "선 없음"(공용의 line: null) · 굵기는 px(strokeWidth) · 선·화살표는 color · width · dash */
