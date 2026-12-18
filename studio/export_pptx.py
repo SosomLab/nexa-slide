@@ -694,7 +694,8 @@ def do_table(slide, el, page):
                 _cell_border(tcPr, side, v[0] if v else None, float(v[1]) if v else 1, v[2] if v and len(v) > 2 else None)
             if c["fill"]:
                 sf = etree.SubElement(tcPr, qn("a:solidFill"))
-                rgb_el(sf, color(c["fill"]))
+                hexv, a = stroke_rgb(c["fill"])  # #RRGGBBAA 면 a:alpha(PG-194 칸 채움 투명도) - 6자리·토큰은 전과 같은 XML
+                alpha_el(rgb_el(sf, hexv), a)
             else:
                 etree.SubElement(tcPr, qn("a:noFill"))
     shapes = [gf]
@@ -1381,6 +1382,7 @@ def selftest(out):
         {"id": "e07", "type": "rect", "x": 80, "y": 540, "w": 200, "h": 60, "stroke": "#002F7B80", "strokeWidth": 2},  # 반투명 테두리
         {"id": "e08", "type": "shape", "shape": "flowChartDocument", "x": 320, "y": 540, "w": 200, "h": 100, "text": "문서", "fill": "surface", "stroke": "primary"},  # 순서도 + 불투명 테두리(alpha 없음)
         {"id": "e09", "type": "line", "x1": 560, "y1": 560, "x2": 900, "y2": 560, "color": "#FF000040", "width": 2},  # 반투명 선
+        {"id": "e10", "type": "table", "x": 960, "y": 200, "w": 300, "h": 120, "rows": [["a", "b"], ["1", "2"]], "cellFill": [[1, 0, "#FF000040"], [1, 1, "primary"]]},  # 칸 채움 투명도(PG-194)
     ]}]}
     out = Path(out)
     export(deck, out)
@@ -1398,6 +1400,7 @@ def selftest(out):
         m = re.search(r"<a:ln[ >].*?</a:ln>", s, re.S)
         return m.group(0) if m else ""
     cxn = re.search(r"<p:cxnSp>.*?</p:cxnSp>", xml, re.S)
+    tcs = re.findall(r"<a:tcPr[^>]*>.*?</a:tcPr>", xml, re.S)  # 칸 속성(행 순서) - 본문 행 = 3·4번째
     checks = [
         ("도형 8개", len(sp) == 8),
         ("그라데이션 투명→진한", '<a:gradFill rotWithShape="1"><a:gsLst><a:gs pos="0"><a:srgbClr val="002F7B"><a:alpha val="0"/></a:srgbClr></a:gs>'
@@ -1413,6 +1416,8 @@ def selftest(out):
         ("순서도 prst + 불투명 테두리는 alpha 없음", '<a:prstGeom prst="flowChartDocument">' in sp.get("e08", "")
          and f'<a:solidFill><a:srgbClr val="{prim}"/></a:solidFill>' in ln_of(sp.get("e08", "")) and "<a:alpha" not in ln_of(sp.get("e08", ""))),
         ("선 color #hexAA → a:ln 안 a:alpha", cxn is not None and '<a:solidFill><a:srgbClr val="FF0000"><a:alpha val="25100"/></a:srgbClr></a:solidFill>' in ln_of(cxn.group(0))),
+        ("표 칸 채움 #hexAA → a:alpha · 토큰은 그대로", len(tcs) == 4 and tcs[2].endswith('<a:solidFill><a:srgbClr val="FF0000"><a:alpha val="25100"/></a:srgbClr></a:solidFill></a:tcPr>')
+         and tcs[3].endswith(f'<a:solidFill><a:srgbClr val="{prim}"/></a:solidFill></a:tcPr>')),
     ]
     bad = [n for n, ok in checks if not ok]
     print("selftest: " + ("모두 통과 " + str([n for n, _ in checks]) if not bad else "실패 " + str(bad)))

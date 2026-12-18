@@ -959,11 +959,12 @@
     // ---- 종류별
     if (f === "dot") palette(t, el.dot, true, (c) => mutate((x) => { if (c) x.dot = c; else delete x.dot; }, (x) => x.type === "bullets"));
     const stOf = (x) => (x.type === "table-obj" ? (x.style = x.style || {}) : x);
-    if (f === "headFill") palette(t, (stOf(el)).headFill, true, (c) => mutate((x) => { const o = stOf(x); if (c) o.headFill = c; else delete o.headFill; }, isTbl));
+    // 표 칸 채움(머리 행 채움 · 칸 채움) = 투명도 줄을 켠다(PG-194 - "#rrggbbaa" · render.js strokeCss ↔ export_pptx a:alpha)
+    if (f === "headFill") palette(t, (stOf(el)).headFill, true, (c) => mutate((x) => { const o = stOf(x); if (c) o.headFill = c; else delete o.headFill; }, isTbl), true);
     if (f === "headColor") palette(t, (stOf(el)).headColor, true, (c) => mutate((x) => { const o = stOf(x); if (c) o.headColor = c; else delete o.headColor; }, isTbl));
     if (f === "tfit") { snapshot(); fitRows(el); afterChange(); return; }
     if (f === "tconv") { snapshot(); if (el.type === "table") ensureObj(el, "표 객체로 바꿨습니다 - 셀을 눌러 서식을 넣을 수 있습니다 (Ctrl+Z 로 되돌리기)"); else objToTableEl(el); afterChange(); return; }
-    if (f === "cfill") palette(t, cellProp(el, "fill"), true, (c) => cellApply("fill", c || null));
+    if (f === "cfill") palette(t, cellProp(el, "fill"), true, (c) => cellApply("fill", c || null), true);
     if (f === "ccolor") palette(t, cellProp(el, "color"), true, (c) => cellApply("color", c || null));
     if (f === "cbold") cellApply("bold", !cellProp(el, "bold"));
     if (f === "citalic") cellApply("italic", !cellProp(el, "italic") || null);
