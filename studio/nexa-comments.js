@@ -12,7 +12,7 @@
      add(list, {author, text, anchor, at?, id?}) → {list, thread} · reply(list, tid, {author, text, at?, id?}) → {list, reply}
      edit(list, tid, rid|null, text) → list · remove(list, tid, rid|null) → list · resolve(list, tid, on) → list
      find(list, tid) · visible(list, showResolved) · sort(list, keyOf(anchor)) · counts(list) → {all, open, resolved}
-     canEdit(item, me) · clean(list) → 저장해도 되는 꼴(모르는 키 · 빈 글 · 잘못된 항목을 거른다) · ago(at, now) → "방금" · "3분 전" …
+     canEdit(item, me) = 고치기 권한(자기 글만 - 지우기는 누구나 · MS 와 같다) · clean(list) → 저장해도 되는 꼴(모르는 키 · 빈 글 · 잘못된 항목을 거른다) · ago(at, now) → "방금" · "3분 전" …
 
    화면 연결 - CMT = NexaComments.mount({ host, adapter, toast, api?, keys?: true })
      host = 옆 패널의 댓글 칸(요소 또는 선택자) · keys = Ctrl+Alt+M 을 이 모듈이 듣는다(기본 켬) · api = 화면의 api(method, path) → {ok, data}(작성자 이름용 /api/config)
@@ -228,7 +228,7 @@
     function itemHtml(t, it, isReply, m) {
       const ed = st.editing && st.editing.tid === t.id && (st.editing.rid || null) === (isReply ? it.id : null);
       const mine = canEdit(it, m);
-      const acts = ed ? "" : `<span class="nx-cmt-acts">${mine ? `<button class="nx-cmt-a" data-c="edit" title="내 글 고치기">고치기</button>` : ""}${mine || !isReply ? `<button class="nx-cmt-a" data-c="del" title="${isReply ? "이 답글 지우기" : "이 댓글과 답글 지우기"}">삭제</button>` : ""}</span>`;
+      const acts = ed ? "" : `<span class="nx-cmt-acts">${mine ? `<button class="nx-cmt-a" data-c="edit" title="내 글 고치기">고치기</button>` : ""}<button class="nx-cmt-a" data-c="del" title="${isReply ? "이 답글 지우기" : "이 댓글과 답글 지우기"}">삭제</button></span>`;  // 고치기는 자기 글만 · 지우기는 누구나(MS 와 같다)
       const body = ed ? `<textarea class="nx-cmt-ta" data-d="e" rows="2">${esc(st.editing.text)}</textarea><div class="nx-cmt-row"><span class="nx-cmt-sp"></span><button class="chip sm" data-c="ecancel">취소</button><button class="chip sm primary" data-c="esave">저장</button></div>`
         : `<div class="nx-cmt-text">${esc(it.text)}</div>`;
       return `<div class="nx-cmt-item${isReply ? " reply" : ""}" data-r="${isReply ? esc(it.id) : ""}"><div class="nx-cmt-meta"><b class="nx-cmt-who">${esc(it.author)}</b><span class="nx-cmt-ago" title="${esc(it.at)}">${esc(ago(it.at))}</span><span class="nx-cmt-sp"></span>${acts}</div>${body}</div>`;
@@ -238,7 +238,7 @@
     function cardHtml(t, m, gone) {
       const where = gone ? "위치 없음" : labelOf(t.anchor), reps = t.replies || [];
       return `<div class="nx-cmt-card${t.resolved ? " done" : ""}${st.focus === t.id ? " on" : ""}" data-t="${esc(t.id)}">`
-        + `<div class="nx-cmt-where"><button class="nx-cmt-go" data-c="go" title="${gone ? "달린 곳이 사라졌습니다 - 필요 없으면 지우세요" : "그곳으로"}"${gone ? " disabled" : ""}>${ICON} ${esc(where || "댓글")}</button>${t.resolved ? `<span class="nx-cmt-badge">해결됨</span>` : ""}<span class="nx-cmt-sp"></span>`
+        + `<div class="nx-cmt-where"><button class="nx-cmt-go" data-c="go" title="${gone ? "달린 곳이 사라졌습니다 - 필요 없으면 지우세요" : "그곳으로"}"${gone ? " disabled" : ""}>${ICON} <span>${esc(where || "댓글")}</span></button>${t.resolved ? `<span class="nx-cmt-badge">해결됨</span>` : ""}<span class="nx-cmt-sp"></span>`
         + `<button class="nx-cmt-a" data-c="${t.resolved ? "reopen" : "resolve"}" title="${t.resolved ? "다시 열어 목록에 보이게" : "해결 - 목록에서 숨긴다(해결된 댓글 보기로 다시 본다)"}">${t.resolved ? "다시 열기" : "✓ 해결"}</button></div>`
         + itemHtml(t, t, false, m) + reps.map((r) => itemHtml(t, r, true, m)).join("")
         + (t.resolved ? "" : `<div class="nx-cmt-reply"><textarea class="nx-cmt-ta" data-d="r:${esc(t.id)}" rows="1" placeholder="답글 (Ctrl+Enter = 달기)">${esc(st.replies[t.id] || "")}</textarea><button class="chip sm" data-c="reply">답글</button></div>`)
@@ -249,12 +249,12 @@
       const act = doc.activeElement, fk = act && h.contains(act) && act.dataset ? act.dataset.d : null, sel = fk && act.selectionStart != null ? [act.selectionStart, act.selectionEnd] : null;
       const all = list(), m = me(), c = counts(all);
       const vis = visible(all, st.resolved), gone = vis.filter(lost), shown = sort(vis.filter((t) => !gone.includes(t)), A.order ? (a) => A.order(a) : null);
-      const draft = st.draft ? `<div class="nx-cmt-card new"><div class="nx-cmt-where"><span>${ICON} ${esc(labelOf(st.draft.anchor) || "새 댓글")}</span></div>`
+      const draft = st.draft ? `<div class="nx-cmt-card new"><div class="nx-cmt-where"><span>${ICON} <span>${esc(labelOf(st.draft.anchor) || "새 댓글")}</span></span></div>`
         + `<textarea class="nx-cmt-ta" data-d="new" rows="3" placeholder="댓글 (Ctrl+Enter = 달기 · Esc = 취소)">${esc(st.draft.text)}</textarea>`
         + `<div class="nx-cmt-row"><span class="nx-cmt-sp"></span><button class="chip sm" data-c="cancel">취소</button><button class="chip sm primary" data-c="post">댓글 달기</button></div></div>` : "";
       const scopeL = str(call("scopeLabel"));
       h.innerHTML = `<div class="nx-cmt">`
-        + `<div class="nx-cmt-head"><b>${ICON} 댓글</b>${scopeL ? `<span class="hint">${esc(scopeL)}</span>` : ""}<span class="nx-cmt-sp"></span><button class="chip sm primary" data-c="new" title="고른 요소나 자리에 댓글 (Ctrl+Alt+M)"${canComment() ? "" : " disabled"}>＋ 새 댓글</button></div>`
+        + `<div class="nx-cmt-head"><b>${ICON} <span>댓글</span></b>${scopeL ? `<span class="hint">${esc(scopeL)}</span>` : ""}<span class="nx-cmt-sp"></span><button class="chip sm primary" data-c="new" title="고른 요소나 자리에 댓글 (Ctrl+Alt+M)"${canComment() ? "" : " disabled"}>＋ 새 댓글</button></div>`
         + `<div class="nx-cmt-bar"><label title="해결한 댓글도 목록 · 화면에 보인다"><input type="checkbox" data-c="showres"${st.resolved ? " checked" : ""}> 해결된 댓글 보기${c.resolved ? ` <span class="nx-cmt-n">${c.resolved}</span>` : ""}</label>`
         + `<label title="댓글이 달린 곳에 말풍선 표지를 보인다(발표 · 인쇄 · 내보내기에는 나오지 않는다)"><input type="checkbox" data-c="marks"${st.marks ? " checked" : ""}> 화면 표지</label><span class="nx-cmt-sp"></span>`
         + `<button class="nx-cmt-a nx-cmt-me" data-c="me" title="댓글에 보일 내 이름 바꾸기">${esc(m || "이름 정하기")}</button></div>`
@@ -357,10 +357,12 @@
         if (c === "ecancel") { st.editing = null; refresh(true); return; }
         if (c === "del") { del(tid, r); return; }
       });
-      h.addEventListener("click", (e) => {  // 카드를 누르면 그 스레드를 고른 것으로(표지 강조) - 단추 · 글 칸은 위에서 처리
-        if (e.target.closest && (e.target.closest("[data-c]") || e.target.closest("textarea"))) return;
-        const card = e.target.closest && e.target.closest(".nx-cmt-card[data-t]"); if (!card || st.focus === card.dataset.t) return;
-        st.focus = card.dataset.t; refresh(true);
+      h.addEventListener("click", (e) => {  // 카드 본문을 누르면 그 스레드를 고르고(표지 강조) 그 자리로 간다(MS 와 같다) - 단추 · 입력 칸 · 링크는 제외(위에서 처리)
+        if (!e.target.closest || ["[data-c]", "textarea", "input", "button", "a", "label", "select"].some((s) => e.target.closest(s))) return;
+        const card = e.target.closest(".nx-cmt-card[data-t]"); if (!card) return;
+        const tid = card.dataset.t, t = find(list(), tid);
+        if (st.focus !== tid) { st.focus = tid; refresh(true); }
+        if (t && !lost(t)) call("reveal", t.anchor);
       });
     }
     function onKey(e) {

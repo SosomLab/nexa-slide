@@ -229,7 +229,7 @@
       layer: () => $("#cmtMarks"), scale: () => scale,
       order: (a) => { const p = cmtPoint(a); return p ? Math.round(p.y / 40) * 100000 + p.x : null; },  // 위 → 아래(40px 띠) · 왼 → 오른
       showPanel: () => switchTab("cmts"),
-      onCount: (n) => { const c = $("#cmtCnt"); if (c) { c.textContent = n; c.style.display = n ? "" : "none"; } },
+      onCount: (n) => { const c = $("#cmtCnt"); if (c) { c.textContent = n || ""; c.hidden = !n; c.style.display = n ? "" : "none"; } },
       canComment: () => !!slide() && !$("#present").classList.contains("show") && !$("#addDlg").classList.contains("show"),
     } });
   }
@@ -669,7 +669,7 @@
     emptyText: () => "요청이 없다.",
     olderNote: `<div class="hint" style="font-size:11.5px;margin:2px 0 6px">최근 24시간에 진행된 요청과 아직 끝나지 않은 요청만 보입니다 - 이전 것은 [더보기]</div>`,
     onRender: () => {
-      const open = S.reqs.filter((r) => r.status !== "done").length, c = $("#reqCnt"); if (c) { c.textContent = open; c.style.display = open ? "" : "none"; }
+      const open = S.reqs.filter((r) => r.status !== "done").length, c = $("#reqCnt"); if (c) { c.textContent = open || ""; c.hidden = !open; c.style.display = open ? "" : "none"; }
       $("#reqTitle").textContent = `${agentName()} 요청`;  // 세션이 없으면 "AI 요청"(시트 · 페이지와 같은 제목) · 연결되면 그 에이전트 이름
       $("#reqTarget").textContent = `슬라이드 ${S.cur + 1}`;  // 대상 줄 - 요청 탭의 요청은 장 전체(buildBody 의 element: null) · 요소 · 영역은 메모로
       // 장이 바뀌면 그 장에 적던 글로 바꾼다(입력 칸은 다시 만들지 않는다 - 초점 · 커서가 그대로)

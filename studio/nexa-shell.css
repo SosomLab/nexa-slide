@@ -123,6 +123,8 @@ header .sp { flex: 1; }
 .nx-tabs > button:hover { color: var(--info); }
 .nx-tabs > button.on { background: var(--ink); color: #fff; font-weight: 700; }
 .nx-tabs .cnt { background: #BA1A1A; color: #fff; border-radius: 999px; font-size: 10.5px; padding: 0 6px; font-weight: 700; }
+.nx-tabs > button { min-width: 0; overflow: hidden; }  /* 패널이 좁아도(리사이저 최소 240) 탭 줄이 넘치지 않게 - 단추가 줄어든다(세 화면 같다) */
+.nx-tabs .cnt:empty, .nx-tabs .cnt[hidden] { display: none !important; }  /* 숫자 0 = 빈 배지는 숨긴다(세 화면 같은 규칙) */
 /* 끌 때의 안내선(공용 nexa-objects attach 의 showGuides - 페이지 개체 · 시트 그림·도형). 슬라이드의 #ov .guide 와 같은 모양 */
 .nx-guide { position: absolute; border-left: 1px dashed var(--err, #ba1a1a); border-top: 1px dashed var(--err, #ba1a1a); pointer-events: none; z-index: 30; }
 
