@@ -80,6 +80,8 @@ TESTS = [  # (이름, 실행, 설명, claude 필요)
     ("pptxblank", [sys.executable, "pptx_blank_test.py"], "PPTX 빈 글자 나눔(57e9f0a - 글꼴이 그림 없이 자리만 둔 글자만 BLANK_FALLBACK 조각으로 · blank_chars 흉내)", False),
     ("tblfit", [sys.executable, "tblfit_test.py"], "표 행 높이·열 너비 자동 맞춤(table_row_need · table_col_fit · fit_tables · 검사 t2.cutoff.cell · scale_fonts --fit-tables · /api/fittables) · 쪽 번호 자리표시({page})를 그 장의 쪽 번호로 재기", False),
     ("ledger", [sys.executable, "ledger_verify_test.py"], "원장 재생(ledger verify, 동시 편집 3-5) - 사슬·백업·작업 저장 재생·끝, 변조 감지, 백업 삭제, replay 크기 한도·시트 struct, 요소 순서·quiet 줄, /api/changes 에 replay 없음", False),
+    ("comments", ["node", "nexa_comments_check.js"], "댓글 공용 모듈 nexa-comments.js - 순수 로직(add · reply · edit · remove · resolve · sort · clean · ago) + 가짜 어댑터(시트 꼴)로 새 댓글 · 답글 · 해결 · 삭제 · 표지 위치 · reveal · 위치 없음 · 작성자 이름 · Ctrl+Alt+M", False),
+    ("cmtpptx", [sys.executable, "comments_pptx_test.py"], "슬라이드 댓글 ↔ PPTX 왕복(pptx_comments.py) - 최신 댓글 파트 · 관계 · 콘텐츠 타입 · creationId · 요소/좌표 · 답글 · 해결 · 한글 · 작성자 2명 · 댓글 없는 덱 무변 · 옛 형식 읽기", False),
     ("textmodel", ["node", "nexa_text_check.js"], "글 편집 엔진 nexa-text 모델 연산(runs 정규화·넣기·지우기·쪼개기·합치기·서식) - 페이지 편집기 B1", False),
     ("pagedoc", [sys.executable, "page_doc_test.py"], "페이지 문서 page_doc.py - 새 문서·검사·정규화 - 페이지 편집기 B2", False),
     ("pagerender", ["node", "page_render_check.js"], "페이지 렌더 page-render.js - 블록 → 화면(스타일·목록·표·그림) 규칙 - 페이지 편집기 B2", False),
