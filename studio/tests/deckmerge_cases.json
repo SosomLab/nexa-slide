@@ -4043,5 +4043,723 @@
    "objects": []
   },
   "conflicts": 1
+ },
+ {
+  "name": "시트 댓글 - 같은 칸 스레드에 동시에 단 답글은 둘 다 남는다(값 변경도 함께)",
+  "prefer": "ours",
+  "base": {
+   "id": "d",
+   "kind": "sheet",
+   "title": "시트",
+   "slides": [],
+   "sheets": [
+    {
+     "id": "t01",
+     "name": "t01",
+     "cells": {
+      "A1": "제목",
+      "B2": {
+       "v": 10,
+       "cm": {
+        "id": "c1",
+        "author": "갑",
+        "at": "2026-12-18T00:00:00Z",
+        "text": "질문"
+       }
+      }
+     }
+    }
+   ]
+  },
+  "ours": {
+   "id": "d",
+   "kind": "sheet",
+   "title": "시트",
+   "slides": [],
+   "sheets": [
+    {
+     "id": "t01",
+     "name": "t01",
+     "cells": {
+      "A1": "제목",
+      "B2": {
+       "v": 11,
+       "cm": {
+        "id": "c1",
+        "author": "갑",
+        "at": "2026-12-18T00:00:00Z",
+        "text": "질문",
+        "replies": [
+         {
+          "id": "r1",
+          "author": "을",
+          "at": "2026-12-18T01:00:00Z",
+          "text": "답 을"
+         }
+        ]
+       }
+      }
+     }
+    }
+   ]
+  },
+  "theirs": {
+   "id": "d",
+   "kind": "sheet",
+   "title": "시트",
+   "slides": [],
+   "sheets": [
+    {
+     "id": "t01",
+     "name": "t01",
+     "cells": {
+      "A1": "제목",
+      "B2": {
+       "v": 10,
+       "cm": {
+        "id": "c1",
+        "author": "갑",
+        "at": "2026-12-18T00:00:00Z",
+        "text": "질문",
+        "replies": [
+         {
+          "id": "r2",
+          "author": "병",
+          "at": "2026-12-18T01:00:00Z",
+          "text": "답 병"
+         }
+        ]
+       }
+      }
+     }
+    }
+   ]
+  },
+  "expect": {
+   "id": "d",
+   "kind": "sheet",
+   "title": "시트",
+   "slides": [],
+   "sheets": [
+    {
+     "id": "t01",
+     "name": "t01",
+     "cells": {
+      "A1": "제목",
+      "B2": {
+       "v": 11,
+       "cm": {
+        "id": "c1",
+        "author": "갑",
+        "at": "2026-12-18T00:00:00Z",
+        "text": "질문",
+        "replies": [
+         {
+          "id": "r1",
+          "author": "을",
+          "at": "2026-12-18T01:00:00Z",
+          "text": "답 을"
+         },
+         {
+          "id": "r2",
+          "author": "병",
+          "at": "2026-12-18T01:00:00Z",
+          "text": "답 병"
+         }
+        ]
+       }
+      }
+     }
+    }
+   ]
+  },
+  "conflicts": 0
+ },
+ {
+  "name": "시트 댓글 - 한쪽 해결 · 다른 쪽 답글 - 둘 다",
+  "prefer": "theirs",
+  "base": {
+   "id": "d",
+   "kind": "sheet",
+   "title": "시트",
+   "slides": [],
+   "sheets": [
+    {
+     "id": "t01",
+     "name": "t01",
+     "cells": {
+      "B2": {
+       "v": 1,
+       "cm": {
+        "id": "c1",
+        "author": "갑",
+        "at": "2026-12-18T00:00:00Z",
+        "text": "질문",
+        "replies": [
+         {
+          "id": "r1",
+          "author": "을",
+          "at": "2026-12-18T01:00:00Z",
+          "text": "답"
+         }
+        ]
+       }
+      }
+     }
+    }
+   ]
+  },
+  "ours": {
+   "id": "d",
+   "kind": "sheet",
+   "title": "시트",
+   "slides": [],
+   "sheets": [
+    {
+     "id": "t01",
+     "name": "t01",
+     "cells": {
+      "B2": {
+       "v": 1,
+       "cm": {
+        "id": "c1",
+        "author": "갑",
+        "at": "2026-12-18T00:00:00Z",
+        "text": "질문",
+        "resolved": true,
+        "replies": [
+         {
+          "id": "r1",
+          "author": "을",
+          "at": "2026-12-18T01:00:00Z",
+          "text": "답"
+         }
+        ]
+       }
+      }
+     }
+    }
+   ]
+  },
+  "theirs": {
+   "id": "d",
+   "kind": "sheet",
+   "title": "시트",
+   "slides": [],
+   "sheets": [
+    {
+     "id": "t01",
+     "name": "t01",
+     "cells": {
+      "B2": {
+       "v": 1,
+       "cm": {
+        "id": "c1",
+        "author": "갑",
+        "at": "2026-12-18T00:00:00Z",
+        "text": "질문",
+        "replies": [
+         {
+          "id": "r1",
+          "author": "을",
+          "at": "2026-12-18T01:00:00Z",
+          "text": "답"
+         },
+         {
+          "id": "r2",
+          "author": "병",
+          "at": "2026-12-18T01:00:00Z",
+          "text": "또 답"
+         }
+        ]
+       }
+      }
+     }
+    }
+   ]
+  },
+  "expect": {
+   "id": "d",
+   "kind": "sheet",
+   "title": "시트",
+   "slides": [],
+   "sheets": [
+    {
+     "id": "t01",
+     "name": "t01",
+     "cells": {
+      "B2": {
+       "v": 1,
+       "cm": {
+        "id": "c1",
+        "author": "갑",
+        "at": "2026-12-18T00:00:00Z",
+        "text": "질문",
+        "resolved": true,
+        "replies": [
+         {
+          "id": "r1",
+          "author": "을",
+          "at": "2026-12-18T01:00:00Z",
+          "text": "답"
+         },
+         {
+          "id": "r2",
+          "author": "병",
+          "at": "2026-12-18T01:00:00Z",
+          "text": "또 답"
+         }
+        ]
+       }
+      }
+     }
+    }
+   ]
+  },
+  "conflicts": 0
+ },
+ {
+  "name": "시트 댓글 - 한쪽은 답글을 지우고 다른 쪽은 다른 답글을 단다 - 지운 것은 빠지고 단 것은 남는다",
+  "prefer": "ours",
+  "base": {
+   "id": "d",
+   "kind": "sheet",
+   "title": "시트",
+   "slides": [],
+   "sheets": [
+    {
+     "id": "t01",
+     "name": "t01",
+     "cells": {
+      "C3": {
+       "cm": {
+        "id": "c1",
+        "author": "갑",
+        "at": "2026-12-18T00:00:00Z",
+        "text": "질문",
+        "replies": [
+         {
+          "id": "r1",
+          "author": "을",
+          "at": "2026-12-18T01:00:00Z",
+          "text": "답"
+         }
+        ]
+       }
+      }
+     }
+    }
+   ]
+  },
+  "ours": {
+   "id": "d",
+   "kind": "sheet",
+   "title": "시트",
+   "slides": [],
+   "sheets": [
+    {
+     "id": "t01",
+     "name": "t01",
+     "cells": {
+      "C3": {
+       "cm": {
+        "id": "c1",
+        "author": "갑",
+        "at": "2026-12-18T00:00:00Z",
+        "text": "질문"
+       }
+      }
+     }
+    }
+   ]
+  },
+  "theirs": {
+   "id": "d",
+   "kind": "sheet",
+   "title": "시트",
+   "slides": [],
+   "sheets": [
+    {
+     "id": "t01",
+     "name": "t01",
+     "cells": {
+      "C3": {
+       "cm": {
+        "id": "c1",
+        "author": "갑",
+        "at": "2026-12-18T00:00:00Z",
+        "text": "질문",
+        "replies": [
+         {
+          "id": "r1",
+          "author": "을",
+          "at": "2026-12-18T01:00:00Z",
+          "text": "답"
+         },
+         {
+          "id": "r2",
+          "author": "병",
+          "at": "2026-12-18T01:00:00Z",
+          "text": "새 답"
+         }
+        ]
+       }
+      }
+     }
+    }
+   ]
+  },
+  "expect": {
+   "id": "d",
+   "kind": "sheet",
+   "title": "시트",
+   "slides": [],
+   "sheets": [
+    {
+     "id": "t01",
+     "name": "t01",
+     "cells": {
+      "C3": {
+       "cm": {
+        "id": "c1",
+        "author": "갑",
+        "at": "2026-12-18T00:00:00Z",
+        "text": "질문",
+        "replies": [
+         {
+          "id": "r2",
+          "author": "병",
+          "at": "2026-12-18T01:00:00Z",
+          "text": "새 답"
+         }
+        ]
+       }
+      }
+     }
+    }
+   ]
+  },
+  "conflicts": 0
+ },
+ {
+  "name": "시트 댓글 - 같은 글을 다르게 고치면 충돌(prefer)",
+  "prefer": "theirs",
+  "base": {
+   "id": "d",
+   "kind": "sheet",
+   "title": "시트",
+   "slides": [],
+   "sheets": [
+    {
+     "id": "t01",
+     "name": "t01",
+     "cells": {
+      "B2": {
+       "v": 1,
+       "cm": {
+        "id": "c1",
+        "author": "갑",
+        "at": "2026-12-18T00:00:00Z",
+        "text": "질문"
+       }
+      }
+     }
+    }
+   ]
+  },
+  "ours": {
+   "id": "d",
+   "kind": "sheet",
+   "title": "시트",
+   "slides": [],
+   "sheets": [
+    {
+     "id": "t01",
+     "name": "t01",
+     "cells": {
+      "B2": {
+       "v": 1,
+       "cm": {
+        "id": "c1",
+        "author": "갑",
+        "at": "2026-12-18T00:00:00Z",
+        "text": "질문(고침 갑)"
+       }
+      }
+     }
+    }
+   ]
+  },
+  "theirs": {
+   "id": "d",
+   "kind": "sheet",
+   "title": "시트",
+   "slides": [],
+   "sheets": [
+    {
+     "id": "t01",
+     "name": "t01",
+     "cells": {
+      "B2": {
+       "v": 1,
+       "cm": {
+        "id": "c1",
+        "author": "갑",
+        "at": "2026-12-18T00:00:00Z",
+        "text": "질문(고침 을)"
+       }
+      }
+     }
+    }
+   ]
+  },
+  "expect": {
+   "id": "d",
+   "kind": "sheet",
+   "title": "시트",
+   "slides": [],
+   "sheets": [
+    {
+     "id": "t01",
+     "name": "t01",
+     "cells": {
+      "B2": {
+       "v": 1,
+       "cm": {
+        "id": "c1",
+        "author": "갑",
+        "at": "2026-12-18T00:00:00Z",
+        "text": "질문(고침 을)"
+       }
+      }
+     }
+    }
+   ]
+  },
+  "conflicts": 1
+ },
+ {
+  "name": "시트 댓글 - 같은 칸에 두 쪽이 따로 새 스레드 - prefer 쪽 스레드에 다른 쪽 글이 답글로 붙는다",
+  "prefer": "ours",
+  "base": {
+   "id": "d",
+   "kind": "sheet",
+   "title": "시트",
+   "slides": [],
+   "sheets": [
+    {
+     "id": "t01",
+     "name": "t01",
+     "cells": {
+      "B2": 5
+     }
+    }
+   ]
+  },
+  "ours": {
+   "id": "d",
+   "kind": "sheet",
+   "title": "시트",
+   "slides": [],
+   "sheets": [
+    {
+     "id": "t01",
+     "name": "t01",
+     "cells": {
+      "B2": {
+       "v": 5,
+       "cm": {
+        "id": "c1",
+        "author": "갑",
+        "at": "2026-12-18T00:00:00Z",
+        "text": "갑 질문"
+       }
+      }
+     }
+    }
+   ]
+  },
+  "theirs": {
+   "id": "d",
+   "kind": "sheet",
+   "title": "시트",
+   "slides": [],
+   "sheets": [
+    {
+     "id": "t01",
+     "name": "t01",
+     "cells": {
+      "B2": {
+       "v": 5,
+       "cm": {
+        "id": "c2",
+        "author": "갑",
+        "at": "2026-12-18T00:00:00Z",
+        "text": "을 질문",
+        "replies": [
+         {
+          "id": "r9",
+          "author": "병",
+          "at": "2026-12-18T01:00:00Z",
+          "text": "을에게 답"
+         }
+        ]
+       }
+      }
+     }
+    }
+   ]
+  },
+  "expect": {
+   "id": "d",
+   "kind": "sheet",
+   "title": "시트",
+   "slides": [],
+   "sheets": [
+    {
+     "id": "t01",
+     "name": "t01",
+     "cells": {
+      "B2": {
+       "v": 5,
+       "cm": {
+        "id": "c1",
+        "author": "갑",
+        "at": "2026-12-18T00:00:00Z",
+        "text": "갑 질문",
+        "replies": [
+         {
+          "id": "c2",
+          "author": "갑",
+          "at": "2026-12-18T00:00:00Z",
+          "text": "을 질문"
+         },
+         {
+          "id": "r9",
+          "author": "병",
+          "at": "2026-12-18T01:00:00Z",
+          "text": "을에게 답"
+         }
+        ]
+       }
+      }
+     }
+    }
+   ]
+  },
+  "conflicts": 0
+ },
+ {
+  "name": "시트 댓글 - 마지막 답글을 지우면 replies 키째 빠진다 · 다른 쪽은 값만 고침",
+  "prefer": "ours",
+  "base": {
+   "id": "d",
+   "kind": "sheet",
+   "title": "시트",
+   "slides": [],
+   "sheets": [
+    {
+     "id": "t01",
+     "name": "t01",
+     "cells": {
+      "B2": {
+       "v": 1,
+       "cm": {
+        "id": "c1",
+        "author": "갑",
+        "at": "2026-12-18T00:00:00Z",
+        "text": "질문",
+        "replies": [
+         {
+          "id": "r1",
+          "author": "을",
+          "at": "2026-12-18T01:00:00Z",
+          "text": "답"
+         }
+        ]
+       }
+      }
+     }
+    }
+   ]
+  },
+  "ours": {
+   "id": "d",
+   "kind": "sheet",
+   "title": "시트",
+   "slides": [],
+   "sheets": [
+    {
+     "id": "t01",
+     "name": "t01",
+     "cells": {
+      "B2": {
+       "v": 1,
+       "cm": {
+        "id": "c1",
+        "author": "갑",
+        "at": "2026-12-18T00:00:00Z",
+        "text": "질문"
+       }
+      }
+     }
+    }
+   ]
+  },
+  "theirs": {
+   "id": "d",
+   "kind": "sheet",
+   "title": "시트",
+   "slides": [],
+   "sheets": [
+    {
+     "id": "t01",
+     "name": "t01",
+     "cells": {
+      "B2": {
+       "v": 2,
+       "cm": {
+        "id": "c1",
+        "author": "갑",
+        "at": "2026-12-18T00:00:00Z",
+        "text": "질문",
+        "replies": [
+         {
+          "id": "r1",
+          "author": "을",
+          "at": "2026-12-18T01:00:00Z",
+          "text": "답"
+         }
+        ]
+       }
+      }
+     }
+    }
+   ]
+  },
+  "expect": {
+   "id": "d",
+   "kind": "sheet",
+   "title": "시트",
+   "slides": [],
+   "sheets": [
+    {
+     "id": "t01",
+     "name": "t01",
+     "cells": {
+      "B2": {
+       "v": 2,
+       "cm": {
+        "id": "c1",
+        "author": "갑",
+        "at": "2026-12-18T00:00:00Z",
+        "text": "질문"
+       }
+      }
+     }
+    }
+   ]
+  },
+  "conflicts": 0
  }
 ]

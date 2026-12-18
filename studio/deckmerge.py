@@ -13,6 +13,8 @@ prefer = 같은 단위를 양쪽이 다르게 고쳤을 때 이기는 쪽. 서�
 - 시트 문서: 탭(id) → 탭 속성(cols·rows 는 열·행마다) · 셀(키) → 셀 내용(f 가 있으면 f, 없으면 v) · 서식 키마다.
   계산값 v 는 내용과 같이 움직이고(수식 셀은 화면이 다시 계산), 서식은 키마다 따로 병합한다.
 - 댓글(슬라이드 slide.comments · 페이지 doc.comments): 스레드(id) → 스레드 속성 · 답글(id). 두 사람이 동시에 다른 댓글 · 답글을 달아도 둘 다 남는다.
+  시트 셀 댓글(셀 키 cm = 스레드 하나)도 같은 스레드 규칙(답글 id 마다 · resolved · text 는 값 하나). 같은 칸에 두 쪽이 따로 새 스레드를 달면
+  prefer 쪽이 스레드, 다른 쪽의 첫 글 · 답글은 그 답글로 붙는다(sheetcmt.js save 와 같다 - 글을 잃지 않게).
 - 순서(장·요소·탭): 한쪽만 순서를 바꿨으면 그쪽, 아니면 theirs. 한쪽만 더한 항목은 그쪽 목록에서 바로 앞 항목 뒤에 넣는다.
 - 삭제 대 수정: 수정이 이긴다(데이터를 잃지 않는 쪽) - 충돌로 남긴다. 양쪽이 같은 id 를 새로 만들면 속성 병합.
 충돌 = [{"path": "slides/s01/elements/e03/text", "kept": "ours"|"theirs", "ours": …, "theirs": …}] - 진 값은 원장·알림에 남긴다.
@@ -187,7 +189,7 @@ class _M:
             # 같은 수식 - 계산값(v)은 캐시라 충돌로 치지 않고, 기준에서 바뀐 쪽(새로 계산한 쪽)을 쓴다
             bv = bc[2] if bc is not None and bc[:2] == kc else None
             content = ("f", kc[1], tc[2] if oc[2] == bv else oc[2])
-        fmt = self.keys(path, bf, of, tf)
+        fmt = self.keys(path, bf, of, tf, special={"cm": self.cmcell})
         out = dict(fmt)
         if content is not None:
             if content[0] == "f":
@@ -199,6 +201,23 @@ class _M:
         if not out:
             return MISSING
         return out["v"] if list(out) == ["v"] else out
+
+    def cmcell(self, path, b, o, t):
+        """시트 셀 댓글(cm = 스레드 하나) - 같은 스레드(id)면 thread 규칙(답글 id 마다), 두 쪽이 따로 새 스레드를 달았으면 하나로 묶는다. 그 밖은 값 하나."""
+        th = lambda x: isinstance(x, dict) and isinstance(x.get("id"), str) and bool(x["id"])  # noqa: E731
+        if th(o) and th(t):
+            if o["id"] == t["id"]:
+                return self.thread(path, b if th(b) and b["id"] == o["id"] else {}, o, t)
+            if not th(b):
+                main, other = (o, t) if self.prefer == "ours" else (t, o)
+                out = copy.deepcopy(main)
+                have = {r.get("id") for r in out.get("replies") or [] if isinstance(r, dict)}
+                extra = [{k: other[k] for k in ("id", "author", "at", "text") if k in other}] + list(other.get("replies") or [])
+                add = [copy.deepcopy(r) for r in extra if isinstance(r, dict) and r.get("id") not in have]
+                if add:
+                    out["replies"] = list(out.get("replies") or []) + add
+                return out
+        return self.val(path, b, o, t)
 
     def cells(self, path, b, o, t):
         b, o, t = (x if isinstance(x, dict) else {} for x in (b, o, t))

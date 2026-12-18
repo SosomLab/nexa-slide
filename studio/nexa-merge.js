@@ -127,6 +127,23 @@
       if (o.f) return [["f", o.f, o.v === undefined ? null : o.v], fmt];
       return [("v" in o) ? ["v", o.v] : null, fmt];
     }
+    // 시트 셀 댓글(cm = 스레드 하나) - 같은 스레드(id)면 thread 규칙(답글 id 마다), 두 쪽이 따로 새 스레드를 달았으면
+    //   prefer 쪽이 스레드 · 다른 쪽의 첫 글과 답글은 그 답글로(sheetcmt.js save 와 같다). 그 밖은 값 하나 (deckmerge.py cmcell 과 같다)
+    function cmcell(path, b, o, t) {
+      const th = (x) => isObj(x) && typeof x.id === "string" && !!x.id;
+      if (th(o) && th(t)) {
+        if (o.id === t.id) return thread(path, th(b) && b.id === o.id ? b : {}, o, t);
+        if (!th(b)) {
+          const [main, other] = prefer === "ours" ? [o, t] : [t, o];
+          const out = clone(main), have = new Set((out.replies || []).filter(isObj).map((r) => r.id));
+          const first = {}; for (const k of ["id", "author", "at", "text"]) if (k in other) first[k] = other[k];
+          const add = [first, ...(other.replies || [])].filter((r) => isObj(r) && !have.has(r.id)).map(clone);
+          if (add.length) out.replies = [...(out.replies || []), ...add];
+          return out;
+        }
+      }
+      return val(path, b, o, t);
+    }
     function cell(path, b, o, t) {
       const [[bc, bf], [oc, of], [tc, tf]] = [b, o, t].map(cellParts);
       const key = (c) => (c == null ? null : c.slice(0, 2));
@@ -137,7 +154,7 @@
         const bv = bc && eq(bc.slice(0, 2), kc) ? bc[2] : null;
         content = ["f", kc[1], eq(oc[2], bv) ? tc[2] : oc[2]];
       }
-      const out = { ...keys(path, bf, of, tf) };
+      const out = { ...keys(path, bf, of, tf, { cm: cmcell }) };
       if (content) {
         if (content[0] === "f") { out.f = content[1]; if (content[2] != null) out.v = content[2]; } else out.v = content[1];
       }
