@@ -166,7 +166,8 @@
       if (lm && host.contains(lm) && !lm.disabled) {  // 분리형 단추의 왼쪽 - 마지막 색을 바로 건다(창 없이)
         const ed = editor(); if (!ed) return;
         e.preventDefault();
-        const k = lm.dataset.markLast, v = root.NexaColor ? root.NexaColor.last(lastKey(opts, k), lastDef(opts, k)) : lastDef(opts, k);
+        // 글자색 · 형광 · 시트 칸 배경은 투명도가 없다 - 기억한 마지막 색이 "#rrggbbaa"(슬라이드 표 칸 채움 cell 이 투명도를 쓴 것)면 색 부분만(PG-194)
+        const k = lm.dataset.markLast, v = root.NexaColor ? root.NexaColor.base6(root.NexaColor.last(lastKey(opts, k), lastDef(opts, k))) : lastDef(opts, k);
         if (ed.setMark) ed.setMark(k, v || null); else ed.toggle(k, v);
         if (opts.after) opts.after(k);
         return;
