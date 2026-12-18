@@ -8,6 +8,7 @@
     // ---- 세 화면에 같은 줄(NexaKeys.ROW)
     "즉시 저장 ·": "save now ·", "실행 취소 ·": "undo ·", "다시 실행": "redo",
     "요청 칸에서": "in the request box:", "모아 두기 ·": "queue ·", "바로 보내기 ·": "send now ·", "줄바꿈": "new line",
+    "새 댓글 · 댓글 칸에서": "new comment · in a comment box:", "달기 ·": "post ·",
     "도움말": "Help", "이 도움말 · ☰ 메뉴의 [단축키] ·": "this help · [Shortcuts] in the ☰ menu ·",
     // ---- 시트
     "찾기 ·": "find ·", "바꾸기 ·": "replace ·", "다음 · Aa/ab/.* 토글 ·": "next · Aa/ab/.* toggles ·",

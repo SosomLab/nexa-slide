@@ -34,6 +34,7 @@
 <script src="nexa-export.js"></script><!-- 내보내기 공용(진행 표시 · 저장 뒤 내보내기 · 받기 · 알림) -->
 <script src="nexa-image.js"></script><!-- 그림 넣기 공용(파일 · 끌어다 놓기 · 붙여넣기 · 올리기) -->
 <script src="nexa-side.js"></script>
+<script src="nexa-comments.js"></script><!-- 댓글(스레드) 공용 - 패널 · 표지 · 명령(세 화면 같은 모듈 · 요청 메모와 별개) -->
 <script src="nexa-text.js"></script>
 <script src="nexa-format.js"></script>
 <script src="nexa-color.js"></script>
@@ -125,6 +126,7 @@
   #stage { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; transform-origin: 0 0; box-shadow: 0 2px 12px rgba(0,0,0,.14); background: #fff; }
   #host, #ov, #draw, #marks { position: absolute; inset: 0; }
   #ov, #marks { pointer-events: none; }
+  #cmtMarks { position: absolute; inset: 0; pointer-events: none; }  /* 댓글 표지 층(공용 .nx-cmt-mark) - 발표 · 인쇄 · 렌더에는 없다 */
   #draw { width: 1280px; height: 720px; pointer-events: none; overflow: visible; }
   body.m-draw #draw { pointer-events: auto; cursor: crosshair; }
   body.m-draw.t-pin #draw { cursor: copy; }
@@ -549,7 +551,7 @@
              5 서식 복사 · 눈금선 · 줄 번호 · 투명도 · 효과 · 셀 테두리 · 4 링크 · 그림자 · 회전 · 행/열 · 병합 · 3 복제 · 삭제 · 위치 조정 · 칸 나누기 · 셀 선택 해제 · 행 맞춤 · 코드 복사 · 'n개 선택'
              2 바꾸기(글 상자 ↔ 글머리 · 표 변환) · 정렬(▲▼) · 잠금 · 1 요청 메모 · 글만 있는 표시(셀 수 · 행×열 · 안내) -->
         <div class="viewport" id="vpEdit">
-          <div id="stageWrap"><div id="stage"><div id="host"></div><div id="marks"></div><svg id="draw" viewBox="0 0 1280 720"></svg><div id="ov"></div></div></div>
+          <div id="stageWrap"><div id="stage"><div id="host"></div><div id="marks"></div><svg id="draw" viewBox="0 0 1280 720"></svg><div id="ov"></div><div id="cmtMarks"></div></div></div>
         </div>
         <div id="memo"><div class="tt"><b id="memoTitle">요청</b><span id="memoTarget"></span></div>
           <textarea id="memoTa" maxlength="2000" spellcheck="true" placeholder="무엇을 바꿀까요? (Enter = 추가, Shift+Enter = 줄바꿈 · 그림은 Ctrl+V 로 붙여 넣기)"></textarea>
@@ -596,6 +598,7 @@
     <div class="tabs nx-tabs"><!-- 탭 줄 모양 = 공용 nexa-shell.css .nx-tabs(페이지 · 시트 #sideTabs 와 같은 규칙) · studio.js 는 .tabs .chip[data-tab] 을 본다 -->
       <button class="chip on" data-tab="props">속성</button>
       <button class="chip" data-tab="reqs">요청 <span class="cnt" id="reqCnt" style="display:none"></span></button>
+      <button class="chip" data-tab="cmts" title="댓글 - 사람끼리 남기는 글 스레드(PowerPoint 댓글로 내보낸다 · Ctrl+Alt+M)">댓글 <span class="cnt" id="cmtCnt" style="display:none"></span></button>
       <button class="chip" data-tab="hist">기록</button>
       <button class="chip" data-tab="chg" title="변경 원장 - 편집기·Claude·빌드·외부의 변경, 출처, 최근 수정 대상, 되돌리기">변경 <span class="cnt" id="chgCnt" style="display:none"></span></button>
     </div>
@@ -612,6 +615,7 @@
       <div id="reqFilter"></div>
       <div id="reqList"></div>
     </div>
+    <div class="panel" id="tab-cmts"></div><!-- 댓글 탭 - 공용 nexa-comments.js 가 채운다 -->
     <div class="panel" id="tab-hist"></div>
     <div class="panel" id="tab-chg"></div>
     <div id="rDock"></div>

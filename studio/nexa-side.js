@@ -56,7 +56,7 @@
       if (!o.ownTabs) {  // ownTabs = 탭 UI·기억은 화면이 맡는다(슬라이드)
         LS.set(K("SideTab"), t === (o.first || "reqs") ? "" : t);
         $$(`${o.tabs || "#sideTabs"} [data-stab]`).forEach((b) => b.classList.toggle("on", b.dataset.stab === t));
-        for (const k of ["props", "reqs", "hist", "chg"]) { const p = panel(k); if (p) p.classList.toggle("on", k === t); }
+        for (const k of ["props", "reqs", "cmts", "hist", "chg"]) { const p = panel(k); if (p) p.classList.toggle("on", k === t); }
       }
       if (t === "hist") loadHist();
       if (t === "chg") { if (!P.loaded) loadChanges(); else renderChanges(); }
