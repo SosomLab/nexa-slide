@@ -35,6 +35,9 @@
     const keep = new Set(vis(hid));
     return items.map((_, i) => i).filter((i) => shown(i) && !keep.has(i));
   }
+  /** 우선순위 줄이 ⋯ 창으로 옮긴 요소를 제자리(남겨 둔 표지 자리)로 되돌린다 - 그 요소를 outerHTML · insertAdjacentHTML 로 바꾸거나 옆에 넣기 **전에** 부른다.
+   *  안 그러면 새 요소가 ⋯ 창 안에 표지 없이 생겨 다음 배치 때 도구줄 끝으로 간다(페이지 크기 칸 · 정렬 · 시트 글자 서식 단추). 창에 없으면 아무것도 안 한다 */
+  function unpop(n) { const mk = n && n._nxMark; if (mk && mk.parentNode) mk.parentNode.replaceChild(n, mk); }
   function create(opts = {}) {
     const $ = (s) => document.querySelector(s);
     const esc = opts.esc || ((s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]));
@@ -53,7 +56,7 @@
      *  넘친 요소는 **그 도구줄 안**의 창(.nx-morepop - position: fixed)으로 옮긴다: 도구줄에 건 클릭·mousedown 위임이 그대로 먹는다.
      *  도구줄 너비가 바뀌거나(ResizeObserver) 단추가 더해지면(MutationObserver) 다시 나눈다. display: contents 묶음(#fmtMarks)은 통째로 한 단위.
      *  단위에 data-prio(숫자 - 클수록 오래 남음)가 하나라도 있으면 우선순위 줄: 낮은 것부터 ⋯ 로 옮기고 화면 순서는 그대로(planOverflow - 페이지 #tools PG-194).
-     *  없으면 전처럼 끝에서부터 넘긴다(시트 · 슬라이드 - 동작 그대로) */
+     *  세 화면 모두 data-prio 를 단다(페이지 #tools · 시트 #tools · 슬라이드 #ftb - PG-128). 하나도 없으면 전처럼 끝에서부터 넘긴다 */
     function overflowBar(el) {
       if (!el || el._nxOv) return; el._nxOv = true;
       const d = document, more = d.createElement("button"), pop = d.createElement("div");
@@ -88,10 +91,10 @@
         const items = [...el.children].filter((n) => !own(n)), cs = getComputedStyle(el), gap = parseFloat(cs.columnGap) || 0;
         const avail = el.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0), ws = items.map(width);
         let total = 0; for (const w of ws) if (w > 0) total += w + (total > 0 ? gap : 0);
-        // 우선순위 줄(단위 하나라도 data-prio 가 있으면) - 낮은 것부터 ⋯ 로. data-prio 가 없는 도구줄(시트 · 슬라이드)은 아래의 끝에서부터 그대로
+        // 우선순위 줄(단위 하나라도 data-prio 가 있으면) - 낮은 것부터 ⋯ 로. data-prio 가 하나도 없는 도구줄은 아래의 끝에서부터 그대로
         if (total > avail + 0.5 && items.some((n) => n.dataset && n.dataset.prio !== undefined)) {
           more.hidden = false;
-          const spec = items.map((n, i) => ({ w: ws[i], prio: n.dataset && n.dataset.prio !== undefined ? +n.dataset.prio : undefined, sep: !!(n.classList && n.classList.contains("sep")) }));
+          const spec = items.map((n, i) => ({ w: ws[i], prio: n.dataset && n.dataset.prio !== undefined ? +n.dataset.prio : undefined, sep: !!(n.classList && (n.classList.contains("sep") || n.classList.contains("vsep"))) }));  /* 구분선 = 페이지 .sep · 시트 · 슬라이드 .vsep */
           const mw = more.getBoundingClientRect().width, edge = () => el.getBoundingClientRect().right - (parseFloat(cs.paddingRight) || 0) + 0.5;
           let less = 0;
           for (let g = 0; g < 12; g++) {
@@ -257,5 +260,5 @@
     }
     return { api, toast, setStatus, banner, closeMenu, openMenu, engineNotice, keys };
   }
-  root.NexaShell = { create, planOverflow };
+  root.NexaShell = { create, planOverflow, unpop };
 })(typeof window !== "undefined" ? window : globalThis);

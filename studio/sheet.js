@@ -2955,14 +2955,16 @@
     if (PREVIEW) document.body.classList.add("preview", "noside");
     if (window.NexaMenu && NexaMenu.mount && !PREVIEW) NexaMenu.mount($("#menuBtn")); else $("#menuBtn").remove();
     if (!S.id) { location.replace("index.html"); return; }
-    { const ss = $("#sizeSel"); ss.outerHTML = NexaFormat.sizeHtml({ id: "sizeSel", title: ss.title || "글자 크기(pt)" }); NexaFormat.bindSize(document); }  // 크기 칸 = 공용(숫자 · ▲▼ · 목록 - 세 화면 같은 모양 · 값은 전처럼 #sizeSel 의 change)
-    { const ab = $("#alBtns"); if (ab) ab.outerHTML = NexaFormat.alignHtml(["left", "center", "right"], { cls: "ib", attr: (k) => `data-t="al" data-v="${k}"` }); }  // 정렬 단추 = 공용 그림(선택자 data-t="al" 은 그대로)
+    { const ss = $("#sizeSel"); NexaShell.unpop(ss); ss.outerHTML = NexaFormat.sizeHtml({ id: "sizeSel", title: ss.title || "글자 크기(pt)" }); $("#sizeSel").closest(".nx-size").dataset.prio = "9"; NexaFormat.bindSize(document); }  // 크기 칸 = 공용(숫자 · ▲▼ · 목록 - 세 화면 같은 모양 · 값은 전처럼 #sizeSel 의 change)
+    { const ab = $("#alBtns"); NexaShell.unpop(ab); if (ab) ab.outerHTML = NexaFormat.alignHtml(["left", "center", "right"], { cls: "ib", attr: (k) => `data-t="al" data-v="${k}" data-prio="8"` }); }  // 정렬 단추 = 공용 그림(선택자 data-t="al" 은 그대로)
     // 글자색 · 배경 단추 = 공용 c · hl(아래 NexaFormat.bind 가 배선) - 문서를 읽기 전에 넣는다(renderToolState 가 #colorBar · #fillBar 를 칠한다)
     //   분리형(왼쪽 = 마지막 색 바로 · 오른쪽 ▾ = 색 창 - 세 화면 같은 모양): data-mark · data-t 는 ▾ 쪽 · 막대(#colorBar · #fillBar)는 왼쪽 단추 안 = 마지막 색
-    { const bb = $('#tools [data-t="border"]'); if (bb && window.NexaColor && NexaColor.borderButton) bb.outerHTML = NexaColor.borderButton({ cls: "ib", attr: `data-t="border"`, mainAttr: `data-t="borderlast"`, title: "테두리", more: "테두리 ▾", moreTitle: bb.title }); }  // 테두리 = 분리형(왼쪽 = 마지막 테두리 · ▾ = 전의 메뉴)
+    { const bb = $('#tools [data-t="border"]'); NexaShell.unpop(bb); if (bb && window.NexaColor && NexaColor.borderButton) bb.outerHTML = NexaColor.borderButton({ cls: "ib", attr: `data-t="border" data-prio="5"`, mainAttr: `data-t="borderlast" data-prio="5"`, title: "테두리", more: "테두리 ▾", moreTitle: bb.title }); }  // 테두리 = 분리형(왼쪽 = 마지막 테두리 · ▾ = 전의 메뉴)
     { const lc = NexaColor.last("text"), lh = NexaColor.last("cell");  // 공용 색 종류(글자색 text · 칸 배경 = 표 칸 채움 cell - 세 화면 같은 기억)
-      $('#tools [data-t="clearClr"]').insertAdjacentHTML("beforebegin", NexaFormat.html(["c", "hl"], { cls: "clr", attr: (k) => `data-t="${k === "c" ? "color" : "fill"}"`, title: (k) => (k === "c" ? "글자색" : "배경(채우기)"), split: { hl: "cell", ownBar: true },
-        label: (k) => (k === "c" ? `<span>A</span><span class="bar nx-cb-bar" id="colorBar" style="background:${esc(lc)}"></span>` : `<span>▧</span><span class="bar nx-cb-bar" id="fillBar" style="background:${esc(lh)}"></span>`) })); }
+      NexaShell.unpop($('#tools [data-t="clearClr"]'));
+      $('#tools [data-t="clearClr"]').insertAdjacentHTML("beforebegin", NexaFormat.html(["c", "hl"], { cls: "clr", attr: (k) => `data-t="${k === "c" ? "color" : "fill"}" data-prio="10"`, title: (k) => (k === "c" ? "글자색" : "배경(채우기)"), split: { hl: "cell", ownBar: true },
+        label: (k) => (k === "c" ? `<span>A</span><span class="bar nx-cb-bar" id="colorBar" style="background:${esc(lc)}"></span>` : `<span>▧</span><span class="bar nx-cb-bar" id="fillBar" style="background:${esc(lh)}"></span>`) }));
+      for (const b of $$("#tools [data-mark-last]")) b.dataset.prio = "10"; }  /* 분리형의 왼쪽(마지막 색 바로)도 ▾ 와 같은 차례 - opts.attr 는 ▾ 쪽에만 붙는다 */
     fillFmtSel("");
     if (LS.get("sheetNoSide", "0") === "1" && !PREVIEW) document.body.classList.add("noside");
     // 옆 패널 폭(기억한 값)은 아래 NexaSide.resizer 가 넣는다
@@ -3072,7 +3074,8 @@
     });
     // 서식 줄
     // 굵게 · 기울임 · 밑줄 · 취소선 - 공용 단추(nexa-format.js). 시트는 글 편집기가 아니라 고른 칸들의 서식을 켜고 끈다(취소선의 칸 속성 이름은 strike)
-    $("#undoSep").insertAdjacentHTML("afterend", NexaFormat.html(["b", "i", "u", "s"], { cls: "ib", attr: (k) => `data-t="${k}"`, title: (k) => (k === "s" ? "취소선 (Ctrl+5)" : "") }));
+    NexaShell.unpop($("#undoSep"));  /* 문서를 읽는 동안 첫 배치가 구분선을 ⋯ 창으로 옮겼으면 제자리로 - 아니면 단추가 창 안에 생긴다 */
+    $("#undoSep").insertAdjacentHTML("afterend", NexaFormat.html(["b", "i", "u", "s"], { cls: "ib", attr: (k) => `data-t="${k}" data-prio="10"`, title: (k) => (k === "s" ? "취소선 (Ctrl+5)" : "") }));
     // 글자색 · 배경 - 공용 색 단추(c · hl - 페이지 · 슬라이드와 같은 배선). 시트 고유: 단추 안은 지금 칸 색 막대(#colorBar · #fillBar - 전과 같은 그림) · hl = 칸 배경(fill)
     //   ▾ 를 누르면 공용 색 고르기 창(지금 값 = 지금 칸의 색) · 고른 값은 #RRGGBB 대문자로 고른 칸 전체에(applyStyle - 실행 취소 한 단계) · 없음 = 그 색만 지운다 · 키보드 click 도 같은 길
     NexaFormat.bind($("#tools"), () => ({
