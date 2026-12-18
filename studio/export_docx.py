@@ -6,7 +6,8 @@
 
 형식은 docs/dev/page-editor/design.md 3절. 대응: 쪽 설정 → sectPr · 스타일 → styles.xml(상속 basedOn) · 문단 → w:p(pStyle·정렬·들여쓰기) ·
 글 조각 → w:r(rPr) · 목록(문단 속성) → numbering.xml 의 numPr · 표 → w:tbl(gridSpan·vMerge·머리글 행 반복) · 그림 → 글자처럼(inline) ·
-쪽 나누기 → w:br · 머리말·꼬리말·쪽 번호(PAGE 필드) · 링크 · 윗주(w:ruby).
+쪽 나누기 → w:br · 머리말·꼬리말·쪽 번호(PAGE 필드) · 링크 · 윗주(w:ruby) ·
+댓글(doc.comments + 글 조각 cm) → word/comments.xml · commentsExtended.xml(답글 · 해결) · people.xml + 본문 commentRangeStart/End · commentReference.
 화면(page-render.js)과 같은 규칙을 쓴다: 스타일 풀기·목록 번호 꼴(1. a. i.)·쪽 상자는 page_doc.py 에 있고 화면은 그것과 맞춘다.
 build(doc, …) 는 파일을 읽지 않는 순수 함수다(그림 바이트는 images 로 받는다) - 시험이 구조를 본다(tests/page_docx_test.py).
 """
@@ -61,6 +62,7 @@ class Ctx:
         self.objs = {}                 # 문단 id → 그 문단에 매인 개체들
         self.style_ids = set()
         self.width = None              # 지금 내보내는 블록들이 놓인 너비(mm) - 글자처럼 놓인 그림이 넘지 않게(_blocks 가 정한다)
+        self.cm = None                 # 댓글 - 문서에 스레드가 있을 때만 dict(_cm_prepare). None 이면 댓글 없는 문서와 바이트까지 같다
 
     def font(self, f):
         return self.fonts.get(f, f)
@@ -138,7 +140,8 @@ def _text(t):
 
 def _runs(runs, ctx):
     out = []
-    for r in runs or []:
+    cs = ctx.cm["scope"] if ctx.cm else None  # 댓글 범위 - 이 블록 목록에서 그 댓글의 첫 표지 조각 앞에 RangeStart, 마지막 표지 조각 뒤에 RangeEnd + 참조
+    for j, r in enumerate(runs or []):
         rpr = _rpr(r, ctx)
         im = r.get("img") if isinstance(r.get("img"), dict) else None
         if im:  # 글자처럼 놓인 그림 - 문단 안 그 자리의 wp:inline(그림 블록과 같은 run). 너비는 지금 칸·본문 너비를 넘지 않게
@@ -165,6 +168,8 @@ def _runs(runs, ctx):
         if r.get("link"):
             rid = ctx.rel("http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink", str(r["link"]), True)
             x = f'<w:hyperlink r:id="{rid}" w:history="1">{x}</w:hyperlink>'
+        if cs is not None:
+            x = _cm_starts(ctx, cs, (cs["k"], j)) + x + _cm_ends(ctx, cs, (cs["k"], j))
         out.append(x)
     return "".join(out)
 
@@ -199,7 +204,156 @@ def _ppr(b, ctx, num=None, style_ids=None):
 
 def _para(b, ctx, num=None, style_ids=None):
     objs = "".join(_object(o, ctx) for o in ctx.objs.pop(b.get("id"), []))  # 이 문단에 매인 개체(도형·글 상자)는 문단 맨 앞의 떠 있는 그림으로
-    return f"<w:p>{_ppr(b, ctx, num, style_ids)}{objs}{_runs(b.get('runs'), ctx)}</w:p>"
+    pts = _cm_points(ctx, b.get("id")) if ctx.cm else ""  # 위치 없는 댓글(표지가 다 지워진 것) - 그 문단 머리에 점 범위로
+    return f"<w:p>{_ppr(b, ctx, num, style_ids)}{objs}{pts}{_runs(b.get('runs'), ctx)}</w:p>"
+
+
+# ---------------------------------------------------------------- 댓글(Word comments) - 공용 nexa-comments.js 스레드 ↔ comments.xml · commentsExtended.xml · people.xml
+#   Word id = 스레드 순서대로 0, 1, … (스레드 다음에 그 답글). 답글도 Word 처럼 같은 범위에 자기 RangeStart/End/참조를 둔다.
+#   범위는 블록 목록(본문 · 표 칸 · 글 상자) 안에서 닫는다 - 표 칸 · 글 상자는 제 목록이라 바깥 범위와 섞이지 않는다. 한 id 는 처음 나온 목록에서만 낸다.
+CM_REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments"
+CMX_REL = "http://schemas.microsoft.com/office/2011/relationships/commentsExtended"
+PEOPLE_REL = "http://schemas.microsoft.com/office/2011/relationships/people"
+CM_NS = ('xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" '
+         'xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" mc:Ignorable="w14"')
+W15_NS = ('xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:w15="http://schemas.microsoft.com/office/word/2012/wordml" mc:Ignorable="w15"')
+CM_REF = '<w:r><w:rPr><w:rStyle w:val="CommentReference"/></w:rPr><w:commentReference w:id="{}"/></w:r>'
+
+
+def _cm_prepare(doc, ctx):
+    """문서의 댓글 스레드 → ctx.cm. 스레드가 없으면 None 그대로(댓글 없는 문서는 출력이 전과 같다)."""
+    threads = [t for t in doc.get("comments") or [] if isinstance(t, dict) and isinstance(t.get("id"), str) and isinstance(t.get("text"), str)]
+    if not threads:
+        return
+    items, wid = [], {}
+    for t in threads:
+        reps = [r for r in t.get("replies") or [] if isinstance(r, dict) and isinstance(r.get("text"), str)]
+        wid[t["id"]] = [len(items) + k for k in range(1 + len(reps))]
+        items += [(t, t)] + [(r, t) for r in reps]
+    marked = page_doc.cm_ids(doc)
+    texts = [b["id"] for p, b in page_doc.walk(doc) if not (p and p[0] in ("header", "footer")) and isinstance(b.get("runs"), list)]
+    first = next((b["id"] for b in doc["blocks"] if isinstance(b.get("runs"), list)), texts[0] if texts else None)
+    point = {}
+    for t in threads:  # 표지가 하나도 없는 스레드(달린 글을 다 지웠다) - 달 때의 문단(anchor.block) 머리, 없으면 본문 첫 문단 머리에 점 범위로
+        if t["id"] in marked:
+            continue
+        a = t.get("anchor") if isinstance(t.get("anchor"), dict) else {}
+        at = a.get("block") if a.get("block") in texts else first
+        if at:
+            point.setdefault(at, []).append(t["id"])
+    ctx.cm = {"items": items, "wid": wid, "point": point, "done": set(), "scope": None, "off": 0}
+
+
+def _cm_scope(ctx, blocks):
+    """블록 목록 하나의 댓글 범위 - 댓글 id 마다 첫 · 마지막 표지 조각 자리(블록 순번, 조각 순번)."""
+    if not ctx.cm or ctx.cm["off"]:
+        return None
+    first, last = {}, {}
+    for k, b in enumerate(blocks or []):
+        for j, r in enumerate(b.get("runs") or [] if b.get("type") == "p" else []):
+            for i in (r.get("cm") or "").split() if isinstance(r.get("cm"), str) else []:
+                if i in ctx.cm["wid"]:
+                    first.setdefault(i, (k, j))
+                    last[i] = (k, j)
+    inv = lambda d: {p: sorted((i for i in d if d[i] == p), key=lambda i: ctx.cm["wid"][i][0]) for p in set(d.values())}  # noqa: E731
+    return {"starts": inv(first), "ends": inv(last), "opened": set(), "k": None}
+
+
+def _cm_starts(ctx, cs, at):
+    out = []
+    for i in cs["starts"].get(at, ()):
+        if i in ctx.cm["done"]:  # 다른 목록(앞의 표 칸 등)에서 이미 낸 id - 같은 id 를 두 번 내지 않는다
+            continue
+        ctx.cm["done"].add(i)
+        cs["opened"].add(i)
+        out += [f'<w:commentRangeStart w:id="{n}"/>' for n in ctx.cm["wid"][i]]
+    return "".join(out)
+
+
+def _cm_ends(ctx, cs, at):
+    out = []
+    for i in cs["ends"].get(at, ()):
+        if i in cs["opened"]:
+            cs["opened"].discard(i)
+            out += [f'<w:commentRangeEnd w:id="{n}"/>' + CM_REF.format(n) for n in ctx.cm["wid"][i]]
+    return "".join(out)
+
+
+def _cm_points(ctx, bid):
+    out = []
+    if ctx.cm["off"]:
+        return ""
+    for i in ctx.cm["point"].pop(bid, []):
+        if i in ctx.cm["done"]:
+            continue
+        ctx.cm["done"].add(i)
+        ns = ctx.cm["wid"][i]
+        out += [f'<w:commentRangeStart w:id="{n}"/>' for n in ns] + [f'<w:commentRangeEnd w:id="{n}"/>' + CM_REF.format(n) for n in ns]
+    return "".join(out)
+
+
+def _cm_date(at):
+    """ISO 시각 → Word 의 w:date 꼴(UTC · 초까지 · Z). 못 읽으면 None(속성을 쓰지 않는다)."""
+    import datetime as dt
+    try:
+        d = dt.datetime.fromisoformat(str(at).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if d.tzinfo is not None:
+        d = d.astimezone(dt.timezone.utc).replace(tzinfo=None)
+    return d.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _cm_parts(ctx):
+    """{zip 이름: XML} - comments.xml · commentsExtended.xml · people.xml. 관계는 ctx.rel 로 더한다."""
+    q = lambda s: escape(str(s), {'"': "&quot;"})  # noqa: E731
+    cms, exs, last, people, pid = [], [], {}, [], [0]
+
+    def para_id():
+        pid[0] += 1
+        return f"{0x10000000 + pid[0]:08X}"  # w14:paraId - 7FFFFFFF 보다 작은 16진 8자리, 이 문서에서 하나뿐
+    for n, (it, t) in enumerate(ctx.cm["items"]):
+        who = str(it.get("author") or "사용자")
+        if who not in people:
+            people.append(who)
+        ini = "".join(w[0] for w in who.split())[:3]
+        date = _cm_date(it.get("at"))
+        ps = []
+        for k, line in enumerate(str(it["text"]).replace("\r\n", "\n").split("\n")):
+            ref = '<w:r><w:rPr><w:rStyle w:val="CommentReference"/></w:rPr><w:annotationRef/></w:r>' if k == 0 else ""
+            body = _text(line)
+            ps.append([para_id(), f'<w:pPr><w:pStyle w:val="CommentText"/></w:pPr>{ref}' + (f"<w:r>{body}</w:r>" if body else "")])
+        last[n] = ps[-1][0]
+        attrs = f'w:id="{n}" w:author="{q(who)}"' + (f' w:date="{date}"' if date else "") + (f' w:initials="{q(ini)}"' if ini else "")
+        cms.append(f"<w:comment {attrs}>" + "".join(f'<w:p w14:paraId="{p}">{x}</w:p>' for p, x in ps) + "</w:comment>")
+    for n, (it, t) in enumerate(ctx.cm["items"]):
+        root = ctx.cm["wid"][t["id"]][0]
+        parent = f' w15:paraIdParent="{last[root]}"' if it is not t else ""
+        exs.append(f'<w15:commentEx w15:paraId="{last[n]}"{parent} w15:done="{1 if it is t and t.get("resolved") else 0}"/>')
+    ctx.rel(CM_REL, "comments.xml")
+    ctx.rel(CMX_REL, "commentsExtended.xml")
+    ctx.rel(PEOPLE_REL, "people.xml")
+    return {
+        "word/comments.xml": XML + f"<w:comments {CM_NS}>" + "".join(cms) + "</w:comments>",
+        "word/commentsExtended.xml": XML + f"<w15:commentsEx {W15_NS}>" + "".join(exs) + "</w15:commentsEx>",
+        "word/people.xml": XML + f"<w15:people {W15_NS}>" + "".join(f'<w15:person w15:author="{q(p)}"><w15:presenceInfo w15:providerId="None" w15:userId="{q(p)}"/></w15:person>' for p in people) + "</w15:people>",
+    }
+
+
+CM_TYPES = {"word/comments.xml": "comments", "word/commentsExtended.xml": "commentsExtended", "word/people.xml": "people"}
+
+
+def _cm_styles(doc):
+    """댓글 스타일(문서에 같은 이름이 없을 때만) - 참조 표시(문자) · 댓글 글(문단)."""
+    have = set(doc.get("styles") or {})
+    out = []
+    if "CommentReference" not in have:
+        out.append('<w:style w:type="character" w:styleId="CommentReference"><w:name w:val="annotation reference"/><w:uiPriority w:val="99"/><w:semiHidden/><w:unhideWhenUsed/>'
+                   '<w:rPr><w:sz w:val="16"/><w:szCs w:val="16"/></w:rPr></w:style>')
+    if "CommentText" not in have:
+        out.append('<w:style w:type="paragraph" w:styleId="CommentText"><w:name w:val="annotation text"/><w:basedOn w:val="Normal"/><w:uiPriority w:val="99"/><w:unhideWhenUsed/>'
+                   '<w:rPr><w:sz w:val="20"/><w:szCs w:val="20"/></w:rPr></w:style>')
+    return "".join(out)
 
 
 def _srgb(val, alpha=""):
@@ -431,16 +585,23 @@ def _table(b, ctx, width_mm, style_ids):
 
 def _blocks(blocks, ctx, width_mm, style_ids, head=False):
     keep, ctx.width = getattr(ctx, "width", None), width_mm  # 이 블록들이 놓인 너비(mm) - 글자처럼 놓인 그림(_runs)이 넘지 않게
+    cm_keep = ctx.cm["scope"] if ctx.cm else None
+    if ctx.cm:  # 댓글 범위는 블록 목록마다(표 칸 · 글 상자는 제 목록 - 바깥 범위와 섞이지 않는다)
+        ctx.cm["scope"] = _cm_scope(ctx, blocks)
     try:
         return _blocks_in(blocks, ctx, width_mm, style_ids, head)
     finally:
         ctx.width = keep
+        if ctx.cm:
+            ctx.cm["scope"] = cm_keep
 
 
 def _blocks_in(blocks, ctx, width_mm, style_ids, head):
     out, prev, cur = [], None, None
-    for b in blocks or []:
+    for k_, b in enumerate(blocks or []):
         t = b.get("type")
+        if ctx.cm and ctx.cm["scope"] is not None:
+            ctx.cm["scope"]["k"] = k_  # 댓글 범위 자리(블록 순번) - _runs 가 조각 순번과 같이 본다
         ls = b.get("list") if t == "p" else None
         if ls:
             kind = ls.get("kind")
@@ -539,6 +700,8 @@ def _styles(doc, ctx):
         default = ' w:default="1"' if name == "body" else ""
         x.append(f'<w:style w:type="paragraph"{default} w:styleId="{sid}"><w:name w:val="{escape(st.get("name") or name, {chr(34): "&quot;"})}"/>{based}{ppr_next}<w:qFormat/>'
                  + ("<w:pPr>" + "".join(ppr) + "</w:pPr>" if ppr else "") + _rpr(own, ctx, True) + "</w:style>")
+    if ctx.cm:
+        x.append(_cm_styles(doc))
     x.append("</w:styles>")
     return "".join(x)
 
@@ -579,6 +742,7 @@ def build(doc, fonts=None, colors=None, images=None):
     if e:
         raise ValueError("페이지 형식 아님 - " + e)
     ctx = Ctx(fonts, colors, images)
+    _cm_prepare(doc, ctx)
     box = page_doc.page_box(doc)
     page = doc["page"]
     style_ids = ctx.style_ids = set(doc["styles"])
@@ -589,7 +753,11 @@ def build(doc, fonts=None, colors=None, images=None):
     for part, tag in (("header", "hdr"), ("footer", "ftr")):
         blocks = (page.get(part) or {}).get("blocks") or []
         ctx.no_notes += 1
+        if ctx.cm:
+            ctx.cm["off"] += 1  # 머리말·꼬리말은 댓글을 받지 않는다(Word 와 같다)
         inner = _blocks(blocks, ctx, box["cw"], style_ids)
+        if ctx.cm:
+            ctx.cm["off"] -= 1
         ctx.no_notes -= 1
         if number.get("show") and str(number.get("pos") or "footer-center").startswith(part):
             inner += _page_number(str(number.get("pos") or "footer-center"))
@@ -617,6 +785,7 @@ def build(doc, fonts=None, colors=None, images=None):
         parts["word/endnotes.xml"] = XML + (f'<w:endnotes {NS}><w:endnote w:type="separator" w:id="0"><w:p><w:r><w:separator/></w:r></w:p></w:endnote>'
                                             f'<w:endnote w:type="continuationSeparator" w:id="1"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:endnote>{enotes}</w:endnotes>')
         ctx.rel("http://schemas.openxmlformats.org/officeDocument/2006/relationships/endnotes", "endnotes.xml")
+    cm_parts = _cm_parts(ctx) if ctx.cm else {}  # 댓글 부분 - 관계를 ctx.rels 에 더하므로 rels 를 만들기 전에
     rels = [("rId1", "http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles", "styles.xml", False),
             ("rId2", "http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering", "numbering.xml", False),
             ("rId3", "http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings", "settings.xml", False)] + ctx.rels
@@ -630,6 +799,7 @@ def build(doc, fonts=None, colors=None, images=None):
              '<Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>'
              '<Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>'
              + "".join(f'<Override PartName="/{n}" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.{"footnotes" if "footnotes" in n else "endnotes" if "endnotes" in n else "header" if "header" in n else "footer"}+xml"/>' for n in parts)
+             + "".join(f'<Override PartName="/{n}" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.{CM_TYPES[n]}+xml"/>' for n in cm_parts)
              + '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>')
     core = (XML + '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/">'
             f'<dc:title>{escape(str(doc.get("title") or ""))}</dc:title><dc:creator>nexa-slide</dc:creator></cp:coreProperties>')
@@ -648,6 +818,8 @@ def build(doc, fonts=None, colors=None, images=None):
         z.writestr("word/numbering.xml", _numbering(ctx))
         z.writestr("word/settings.xml", settings)
         for name, xml in parts.items():
+            z.writestr(name, xml)
+        for name, xml in cm_parts.items():
             z.writestr(name, xml)
         for name, data in ctx.media.items():
             z.writestr(f"word/media/{name}", data)
