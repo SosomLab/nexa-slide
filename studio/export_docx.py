@@ -47,7 +47,8 @@ def tw(mm):
 class Ctx:
     """토큰 → 값. fonts = {역할: 글꼴 이름} · colors = {토큰: RRGGBB}. 모르는 색 이름은 무시(검정)."""
 
-    def __init__(self, fonts=None, colors=None, images=None):
+    def __init__(self, fonts=None, colors=None, images=None, tz=None):
+        self.tz = tz                   # 댓글 w:date 의 지역 시간대(None = 이 기기 - Word 와 같다 · 시험이 넣는다)
         self.fonts = {**DEFAULT_FONTS, **(fonts or {})}
         self.colors = {**DEFAULT_COLORS, **(colors or {})}
         self.images = images or {}     # src → (bytes, 너비 px, 높이 px)
@@ -214,6 +215,10 @@ def _para(b, ctx, num=None, style_ids=None):
 CM_REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments"
 CMX_REL = "http://schemas.microsoft.com/office/2011/relationships/commentsExtended"
 PEOPLE_REL = "http://schemas.microsoft.com/office/2011/relationships/people"
+CMID_REL = "http://schemas.microsoft.com/office/2016/09/relationships/commentsIds"
+CMEX_REL = "http://schemas.microsoft.com/office/2018/08/relationships/commentsExtensible"
+W16CID_NS = 'xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:w16cid="http://schemas.microsoft.com/office/word/2016/wordml/cid" mc:Ignorable="w16cid"'
+W16CEX_NS = 'xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:w16cex="http://schemas.microsoft.com/office/word/2018/wordml/cex" mc:Ignorable="w16cex"'
 CM_NS = ('xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" '
          'xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" mc:Ignorable="w14"')
 W15_NS = ('xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:w15="http://schemas.microsoft.com/office/word/2012/wordml" mc:Ignorable="w15"')
@@ -230,18 +235,32 @@ def _cm_prepare(doc, ctx):
         reps = [r for r in t.get("replies") or [] if isinstance(r, dict) and isinstance(r.get("text"), str)]
         wid[t["id"]] = [len(items) + k for k in range(1 + len(reps))]
         items += [(t, t)] + [(r, t) for r in reps]
-    marked = page_doc.cm_ids(doc)
-    texts = [b["id"] for p, b in page_doc.walk(doc) if not (p and p[0] in ("header", "footer")) and isinstance(b.get("runs"), list)]
+    marked, boxed = set(), {}  # 본문 · 표 칸의 표지 / 글 상자 안의 표지(스레드 id → 그 글 상자가 매인 문단)
+    for p, b in page_doc.walk(doc):
+        if p and p[0] in ("header", "footer"):
+            continue
+        for r in b.get("runs") or [] if isinstance(b.get("runs"), list) else []:
+            for i in r.get("cm").split() if isinstance(r, dict) and isinstance(r.get("cm"), str) else []:
+                if p and p[0] == "objects":
+                    o = next((x for x in doc.get("objects") or [] if x.get("id") == p[1]), None)
+                    if o and o.get("anchor"):
+                        boxed.setdefault(i, o["anchor"])
+                else:
+                    marked.add(i)
+    texts = [b["id"] for p, b in page_doc.walk(doc) if not (p and p[0] in ("header", "footer", "objects")) and isinstance(b.get("runs"), list)]
     first = next((b["id"] for b in doc["blocks"] if isinstance(b.get("runs"), list)), texts[0] if texts else None)
     point = {}
-    for t in threads:  # 표지가 하나도 없는 스레드(달린 글을 다 지웠다) - 달 때의 문단(anchor.block) 머리, 없으면 본문 첫 문단 머리에 점 범위로
-        if t["id"] in marked:
+    for t in threads:  # 표지가 본문 · 칸에 없는 스레드 - 글 상자 안에만 있으면 그 글 상자가 매인 문단 머리(Word 는 글 상자 안 댓글을 버린다 - 각주와 같은 취급),
+        if t["id"] in marked:  # 아예 없으면(달린 글을 다 지웠다) 달 때의 문단(anchor.block) 머리, 없으면 본문 첫 문단 머리에 점 범위로
+            continue
+        if t["id"] in boxed:
+            point.setdefault(boxed[t["id"]], []).append(t["id"])
             continue
         a = t.get("anchor") if isinstance(t.get("anchor"), dict) else {}
         at = a.get("block") if a.get("block") in texts else first
         if at:
             point.setdefault(at, []).append(t["id"])
-    ctx.cm = {"items": items, "wid": wid, "point": point, "done": set(), "scope": None, "off": 0}
+    ctx.cm = {"items": items, "wid": wid, "point": point, "done": set(), "scope": None, "off": 0, "tz": ctx.tz}
 
 
 def _cm_scope(ctx, blocks):
@@ -292,22 +311,25 @@ def _cm_points(ctx, bid):
     return "".join(out)
 
 
-def _cm_date(at):
-    """ISO 시각 → Word 의 w:date 꼴(UTC · 초까지 · Z). 못 읽으면 None(속성을 쓰지 않는다)."""
+def _cm_date(at, tz=None):
+    """ISO 시각 → (w:date, dateUtc). Word 는 w:date 에 **지역 시각 + Z** 를 쓰고(KST 14:41 → 14:41:00Z) 정확한 UTC 는 commentsExtensible 의 dateUtc 에 둔다.
+    tz = 지역 시간대(None = 이 기기). 시간대 없는 값은 UTC 로 본다. 못 읽으면 (None, None) - 속성을 쓰지 않는다."""
     import datetime as dt
     try:
         d = dt.datetime.fromisoformat(str(at).replace("Z", "+00:00"))
     except ValueError:
-        return None
-    if d.tzinfo is not None:
-        d = d.astimezone(dt.timezone.utc).replace(tzinfo=None)
-    return d.strftime("%Y-%m-%dT%H:%M:%SZ")
+        return None, None
+    if d.tzinfo is None:
+        d = d.replace(tzinfo=dt.timezone.utc)
+    utc = d.astimezone(dt.timezone.utc)
+    loc = utc.astimezone(tz) if tz is not None else utc.astimezone()
+    return loc.strftime("%Y-%m-%dT%H:%M:%SZ"), utc.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def _cm_parts(ctx):
-    """{zip 이름: XML} - comments.xml · commentsExtended.xml · people.xml. 관계는 ctx.rel 로 더한다."""
+    """{zip 이름: XML} - comments.xml · commentsExtended.xml · commentsIds.xml · commentsExtensible.xml · people.xml(Word 16 이 쓰는 꼴). 관계는 ctx.rel 로 더한다."""
     q = lambda s: escape(str(s), {'"': "&quot;"})  # noqa: E731
-    cms, exs, last, people, pid = [], [], {}, [], [0]
+    cms, exs, last, people, pid, utcs = [], [], {}, [], [0], {}
 
     def para_id():
         pid[0] += 1
@@ -317,7 +339,7 @@ def _cm_parts(ctx):
         if who not in people:
             people.append(who)
         ini = "".join(w[0] for w in who.split())[:3]
-        date = _cm_date(it.get("at"))
+        date, utcs[n] = _cm_date(it.get("at"), ctx.cm.get("tz"))
         ps = []
         for k, line in enumerate(str(it["text"]).replace("\r\n", "\n").split("\n")):
             ref = '<w:r><w:rPr><w:rStyle w:val="CommentReference"/></w:rPr><w:annotationRef/></w:r>' if k == 0 else ""
@@ -329,18 +351,25 @@ def _cm_parts(ctx):
     for n, (it, t) in enumerate(ctx.cm["items"]):
         root = ctx.cm["wid"][t["id"]][0]
         parent = f' w15:paraIdParent="{last[root]}"' if it is not t else ""
-        exs.append(f'<w15:commentEx w15:paraId="{last[n]}"{parent} w15:done="{1 if it is t and t.get("resolved") else 0}"/>')
+        exs.append(f'<w15:commentEx w15:paraId="{last[n]}"{parent} w15:done="{1 if t.get("resolved") else 0}"/>')  # 해결 = 스레드와 그 답글 모두 done 1(Word 꼴)
     ctx.rel(CM_REL, "comments.xml")
     ctx.rel(CMX_REL, "commentsExtended.xml")
+    ctx.rel(CMID_REL, "commentsIds.xml")
+    ctx.rel(CMEX_REL, "commentsExtensible.xml")
     ctx.rel(PEOPLE_REL, "people.xml")
+    n_all = range(len(ctx.cm["items"]))  # durableId = 마지막 문단 paraId(Word 도 우리 paraId 를 그대로 durableId 로 둔다)
     return {
         "word/comments.xml": XML + f"<w:comments {CM_NS}>" + "".join(cms) + "</w:comments>",
         "word/commentsExtended.xml": XML + f"<w15:commentsEx {W15_NS}>" + "".join(exs) + "</w15:commentsEx>",
+        "word/commentsIds.xml": XML + f"<w16cid:commentsIds {W16CID_NS}>" + "".join(f'<w16cid:commentId w16cid:paraId="{last[n]}" w16cid:durableId="{last[n]}"/>' for n in n_all) + "</w16cid:commentsIds>",
+        "word/commentsExtensible.xml": XML + f"<w16cex:commentsExtensible {W16CEX_NS}>" + "".join(
+            f'<w16cex:commentExtensible w16cex:durableId="{last[n]}" w16cex:dateUtc="{utcs[n]}"/>' for n in n_all if utcs[n]) + "</w16cex:commentsExtensible>",
         "word/people.xml": XML + f"<w15:people {W15_NS}>" + "".join(f'<w15:person w15:author="{q(p)}"><w15:presenceInfo w15:providerId="None" w15:userId="{q(p)}"/></w15:person>' for p in people) + "</w15:people>",
     }
 
 
-CM_TYPES = {"word/comments.xml": "comments", "word/commentsExtended.xml": "commentsExtended", "word/people.xml": "people"}
+CM_TYPES = {"word/comments.xml": "comments", "word/commentsExtended.xml": "commentsExtended", "word/commentsIds.xml": "commentsIds",
+            "word/commentsExtensible.xml": "commentsExtensible", "word/people.xml": "people"}
 
 
 def _cm_styles(doc):
@@ -388,8 +417,12 @@ def _object(o, ctx):
     text = ""
     if o.get("blocks") and not lined:
         ctx.no_notes += 1
+        if ctx.cm:
+            ctx.cm["off"] += 1  # 글 상자 안 댓글은 Word 가 버린다 - 범위를 만들지 않는다(_cm_prepare 가 매인 문단 머리의 점 범위로 옮겼다)
         text = f'<wps:txbx><w:txbxContent>{_blocks(o["blocks"], ctx, max(5, o["w"]), ctx.style_ids)}</w:txbxContent></wps:txbx>'
         ctx.no_notes -= 1
+        if ctx.cm:
+            ctx.cm["off"] -= 1
     pad = int(float(o.get("pad", 1.5)) * EMU)
     anchor = {"middle": "ctr", "bottom": "b"}.get(o.get("valign"), "t")
     # 회전(a:xfrm rot = 도 × 60000 · 글 상자의 글도 같이 돈다) · 둥근 모서리(roundRect 의 adj = 반지름 / 짧은 변 × 100000 · 최대 50000) · 그림자(a:effectLst/a:outerShdw - shape_style.shadow_xml · PPTX 와 같은 기본값)
@@ -735,13 +768,13 @@ def _page_number(pos):
             '<w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>1</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>')
 
 
-def build(doc, fonts=None, colors=None, images=None):
+def build(doc, fonts=None, colors=None, images=None, tz=None):
     """페이지 문서 → .docx 바이트. images = {src: (bytes, 너비 px, 높이 px)}."""
     doc = page_doc.normalize(doc)
     e = page_doc.validate(doc)
     if e:
         raise ValueError("페이지 형식 아님 - " + e)
-    ctx = Ctx(fonts, colors, images)
+    ctx = Ctx(fonts, colors, images, tz)
     _cm_prepare(doc, ctx)
     box = page_doc.page_box(doc)
     page = doc["page"]
