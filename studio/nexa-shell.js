@@ -82,7 +82,7 @@
       const width = (n) => {  // 차지하는 너비 = 상자 + 바깥 여백(구분선 등). display: contents 묶음은 안의 것들이 차지한 너비
         const r = n.getBoundingClientRect(); if (n.nodeType !== 1) return r.width;
         const cs = getComputedStyle(n); if (cs.display === "none") return 0;
-        if (cs.display !== "contents") { const w = Math.max(r.width, n.scrollWidth || 0); return w > 0 ? w + mx(n) : 0; }  /* 줄어드는 것(min-width:0 안내 글 등)은 줄어든 폭이 아니라 제 폭으로 - 0 으로 줄면 안 보이는 것으로 쳐서 낮은 차례인데도 남았다 */
+        if (cs.display !== "contents") return r.width > 0 ? r.width + mx(n) : 0;
         let a = Infinity, b = -Infinity; for (const c of n.children) { const k = c.getBoundingClientRect(); if (k.width > 0) { const m = getComputedStyle(c); a = Math.min(a, k.left - (parseFloat(m.marginLeft) || 0)); b = Math.max(b, k.right + (parseFloat(m.marginRight) || 0)); } }
         return b > a ? b - a : 0;
       };
@@ -102,7 +102,11 @@
         }
         el.appendChild(more); el.appendChild(pop); more.hidden = true;
         const items = [...el.children].filter((n) => !own(n)), cs = getComputedStyle(el), gap = parseFloat(cs.columnGap) || 0;
-        const avail = el.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0), ws = items.map(width);
+        const avail = el.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+        /* 잴 때만 줄어들지 않게(flex-shrink 0) - 줄어드는 안내 글이 줄어든 폭으로 재여 낮은 차례인데도 남던 것. scrollWidth 는 안의 절대 위치 요소까지 세어 넉넉한데도 넘쳤다 */
+        const shrink = items.map((n) => (n.style ? n.style.flexShrink : "")); for (const n of items) if (n.style) n.style.flexShrink = "0";
+        const ws = items.map(width);
+        items.forEach((n, i) => { if (n.style) n.style.flexShrink = shrink[i]; });
         let total = 0; for (const w of ws) if (w > 0) total += w + (total > 0 ? gap : 0);
         // 우선순위 줄(단위 하나라도 data-prio 가 있으면) - 낮은 것부터 ⋯ 로. data-prio 가 하나도 없는 도구줄은 아래의 끝에서부터 그대로
         if (total > avail + 0.5 && items.some((n) => n.dataset && n.dataset.prio !== undefined)) {
