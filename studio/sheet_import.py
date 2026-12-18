@@ -379,7 +379,7 @@ def import_xlsx(src, title=None):
             if split_ref(ref)[0] is not None:
                 c0 = cells.get(ref)
                 c1 = {**(c0 if isinstance(c0, dict) else {} if c0 is None else {"v": c0}), "cm": th}
-                c1.pop("note", None)  # 한 칸에 메모와 댓글을 함께 두지 않는다
+                xlsx_comments.fold_note(c1)  # 한 칸에 메모와 댓글을 함께 두지 않는다 - 메모는 스레드의 답글로 접는다(버리지 않는다)
                 cells[ref] = c1
         tables = []  # 엑셀 표 - 이름·범위·열 이름(구조적 참조 표1[열] 계산)·머리글/요약 행·스타일
         for rel in _rels_of(z, part):

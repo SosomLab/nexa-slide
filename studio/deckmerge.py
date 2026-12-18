@@ -15,6 +15,8 @@ prefer = 같은 단위를 양쪽이 다르게 고쳤을 때 이기는 쪽. 서�
 - 댓글(슬라이드 slide.comments · 페이지 doc.comments): 스레드(id) → 스레드 속성 · 답글(id). 두 사람이 동시에 다른 댓글 · 답글을 달아도 둘 다 남는다.
   시트 셀 댓글(셀 키 cm = 스레드 하나)도 같은 스레드 규칙(답글 id 마다 · resolved · text 는 값 하나). 같은 칸에 두 쪽이 따로 새 스레드를 달면
   prefer 쪽이 스레드, 다른 쪽의 첫 글 · 답글은 그 답글로 붙는다(sheetcmt.js save 와 같다 - 글을 잃지 않게).
+  한쪽이 스레드를 지우고 다른 쪽이 고치면(답글 등) 장 · 요소 목록처럼 수정이 이긴다. 병합 뒤 한 칸에 메모(note)와 스레드가 함께 남으면
+  메모를 스레드의 답글로 접는다(xlsx_comments.fold_note - 가져오기 · 내보내기와 같은 규칙).
 - 순서(장·요소·탭): 한쪽만 순서를 바꿨으면 그쪽, 아니면 theirs. 한쪽만 더한 항목은 그쪽 목록에서 바로 앞 항목 뒤에 넣는다.
 - 삭제 대 수정: 수정이 이긴다(데이터를 잃지 않는 쪽) - 충돌로 남긴다. 양쪽이 같은 id 를 새로 만들면 속성 병합.
 충돌 = [{"path": "slides/s01/elements/e03/text", "kept": "ours"|"theirs", "ours": …, "theirs": …}] - 진 값은 원장·알림에 남긴다.
@@ -198,6 +200,9 @@ class _M:
                     out["v"] = content[2]
             else:
                 out["v"] = content[1]
+        if isinstance(out.get("cm"), dict) and "note" in out:  # 메모와 스레드가 한 칸에 남았다 - 메모를 답글로 접는다
+            import xlsx_comments
+            xlsx_comments.fold_note(out)
         if not out:
             return MISSING
         return out["v"] if list(out) == ["v"] else out
@@ -217,6 +222,15 @@ class _M:
                 if add:
                     out["replies"] = list(out.get("replies") or []) + add
                 return out
+        if th(b) and (o is MISSING) != (t is MISSING):  # 한쪽이 스레드를 지움 - 다른 쪽이 고쳤으면 수정이 이긴다(ilist 의 삭제 대 수정과 같다)
+            other = t if o is MISSING else o
+            if th(other) and other["id"] == b["id"] and not _eq(other, b):
+                gone = "ours" if o is MISSING else "theirs"
+                if self.keep_delete == gone:
+                    self.conflicts.append({"path": path, "kept": gone, "ours": None if o is MISSING else "(수정)", "theirs": None if t is MISSING else "(수정)", "rule": "삭제 대 수정 - 삭제를 남김"})
+                    return MISSING
+                self.conflicts.append({"path": path, "kept": "theirs" if o is MISSING else "ours", "ours": None if o is MISSING else "(수정)", "theirs": None if t is MISSING else "(수정)", "rule": "삭제 대 수정 - 수정을 남김"})
+                return copy.deepcopy(other)
         return self.val(path, b, o, t)
 
     def cells(self, path, b, o, t):

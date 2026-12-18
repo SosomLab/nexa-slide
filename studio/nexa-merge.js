@@ -48,6 +48,23 @@
     });
     return out.map(([s, key, cm]) => ({ t: s, ...JSON.parse(key), ...(cm ? { cm } : {}) }));
   }
+  /** 메모 글 → 답글 id(FNV-1a 32비트 · 코드 포인트마다 - xlsx_comments.py note_id 와 같은 값) */
+  function noteId(note) {
+    let h = 0x811c9dc5;
+    for (const ch of String(note)) h = Math.imul(h ^ ch.codePointAt(0), 0x01000193) >>> 0;
+    return "note-" + h.toString(16).padStart(8, "0");
+  }
+  /** 셀 객체에 스레드(cm)와 메모(note)가 함께 있으면 메모를 답글로 접고 note 를 지운다(xlsx_comments.py fold_note 와 같다 - 메모를 버리지 않는다) */
+  function foldNote(c) {
+    if (!isObj(c) || !isObj(c.cm) || !("note" in c)) return c;
+    const note = String(c.note == null ? "" : c.note).trim(); delete c.note;
+    if (note) {
+      const cm = { ...c.cm }, rid = noteId(note), reps = Array.isArray(cm.replies) ? cm.replies : [];
+      if (!reps.some((r) => isObj(r) && r.id === rid)) cm.replies = [...reps, { id: rid, author: "메모", at: String(cm.at || ""), text: note }];
+      c.cm = cm;
+    }
+    return c;
+  }
   const get = (d, k) => (isObj(d) && Object.prototype.hasOwnProperty.call(d, k) ? d[k] : MISSING);
   const orNull = (x) => (x === MISSING ? null : x);
 
@@ -142,6 +159,13 @@
           return out;
         }
       }
+      if (th(b) && (o === MISSING) !== (t === MISSING)) {  // 한쪽이 스레드를 지움 - 다른 쪽이 고쳤으면 수정이 이긴다(ilist 의 삭제 대 수정과 같다)
+        const other = o === MISSING ? t : o;
+        if (th(other) && other.id === b.id && !eq(other, b)) {
+          conflicts.push({ path, kept: o === MISSING ? "theirs" : "ours", ours: o === MISSING ? null : "(수정)", theirs: t === MISSING ? null : "(수정)", rule: "삭제 대 수정 - 수정을 남김" });
+          return clone(other);
+        }
+      }
       return val(path, b, o, t);
     }
     function cell(path, b, o, t) {
@@ -158,6 +182,7 @@
       if (content) {
         if (content[0] === "f") { out.f = content[1]; if (content[2] != null) out.v = content[2]; } else out.v = content[1];
       }
+      if (isObj(out.cm) && "note" in out) foldNote(out);  // 메모와 스레드가 한 칸에 남았다 - 메모를 답글로 접는다
       const ks = Object.keys(out);
       if (!ks.length) return MISSING;
       return ks.length === 1 && ks[0] === "v" ? out.v : out;

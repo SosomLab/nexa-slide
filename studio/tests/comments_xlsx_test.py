@@ -111,7 +111,17 @@ with zipfile.ZipFile(p) as zp:
 before = p.read_bytes()
 xlsx_comments.fx(p, [], "x")
 check("댓글 없는 문서 - fx 가 파일을 건드리지 않는다", p.read_bytes() == before)
-check("자리표 판정", xlsx_comments.is_placeholder("tc={AB}", "x") and xlsx_comments.is_placeholder("", "[Threaded comment]\n…") and not xlsx_comments.is_placeholder("Kim", "메모"))
+# 한 칸에 메모와 댓글 - 메모를 버리지 않고 스레드의 답글(작성자 "메모")로 접는다(가져오기 · 내보내기 · 병합 같은 규칙)
+both = {"id": "both", "kind": "sheet", "title": "둘", "slides": [], "sheets": [{"id": "t01", "name": "탭", "cells": {"B2": {"v": 1, "note": "칸 메모", "cm": T2}}}]}
+tb, _, _ = sheet_import.import_xlsx(str(export(both, "both.xlsx")))
+bc = tb[0]["cells"].get("B2")
+nr = (bc.get("cm") or {}).get("replies") or [] if isinstance(bc, dict) else []
+check("메모 + 댓글 내보내기 → 가져오기 - 메모는 답글(작성자 '메모')로 · note 없음", isinstance(bc, dict) and "note" not in bc and any(r.get("author") == "메모" and r.get("text") == "칸 메모" for r in nr), bc)
+fc = xlsx_comments.fold_note({"v": 1, "note": " 칸 메모 ", "cm": {"id": "c1", "author": "갑", "at": "A", "text": "질문"}})
+check("fold_note - 답글 id 는 글에서 · at 은 스레드 at · 두 번 접어도 하나", fc == {"v": 1, "cm": {"id": "c1", "author": "갑", "at": "A", "text": "질문", "replies": [{"id": xlsx_comments.note_id("칸 메모"), "author": "메모", "at": "A", "text": "칸 메모"}]}}
+      and len(xlsx_comments.fold_note({**fc, "note": "칸 메모"})["cm"]["replies"]) == 1, fc)
+check("fold_note - 메모만 있는 칸은 그대로", xlsx_comments.fold_note({"v": 1, "note": "x"}) == {"v": 1, "note": "x"})
+check("자리표 판정",xlsx_comments.is_placeholder("tc={AB}", "x") and xlsx_comments.is_placeholder("", "[Threaded comment]\n…") and not xlsx_comments.is_placeholder("Kim", "메모"))
 
 print(f"\n{'통과' if not FAILS else '실패'} - 실패 {len(FAILS)}")
 sys.exit(1 if FAILS else 0)

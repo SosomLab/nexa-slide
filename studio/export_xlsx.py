@@ -633,8 +633,10 @@ def _export(deck, out, macros, tmp):
                 ws.write_blank(r, col, None, f)
             else:
                 ws.write_string(r, col, str(v), f)
+            if isinstance(d, dict) and isinstance(d.get("cm"), dict) and d.get("note"):  # 메모와 댓글이 한 칸에 - 메모를 답글로 접어 함께 내보낸다
+                d = xlsx_comments.fold_note(dict(d))
             cmt = xlsx_comments.thread_of(d.get("cm"))
-            if cmt:  # 셀 댓글(스레드) - 옛 메모 자리표(작성자 tc={스레드 GUID})를 쓰고 스레드 파트는 닫은 뒤에(메모와 한 칸에 함께 두지 않는다 - 댓글이 이긴다)
+            if cmt:  # 셀 댓글(스레드) - 옛 메모 자리표(작성자 tc={스레드 GUID})를 쓰고 스레드 파트는 닫은 뒤에(메모와 한 칸에 함께 두지 않는다 - 메모는 위에서 답글로 접혔다)
                 ws.write_comment(r, col, xlsx_comments.legacy_text(cmt), {"author": "tc=" + xlsx_comments.thread_guid(doc_key, t.get("id"), cmt)})
                 tc_fx.append((len(wb.worksheets()), t.get("id"), ref, cmt))
             elif d.get("note"):

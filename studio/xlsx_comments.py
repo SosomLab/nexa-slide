@@ -6,6 +6,8 @@
   xl/threadedComments/threadedCommentN.xml · xl/persons/person.xml · 시트/통합 문서 관계 · [Content_Types] 를 더한다.
   GUID 는 문서 · 탭 · 스레드/답글 id · 작성자 이름에서 정해진다(같은 문서를 다시 내보내면 같은 파일). 댓글이 없으면 아무것도 건드리지 않는다.
 가져오기: read(z, sheet_part, rels) → {ref: 스레드} · is_placeholder(author, text) = 스레드의 옛 메모 자리표(note 로 넣지 않는다).
+한 칸에 메모(note)와 댓글(cm)이 함께 오면(가져오기 · 내보내기 · 병합 - deckmerge.py · nexa-merge.js foldNote) fold_note 로 메모를 스레드의 답글로 접는다
+  (답글 = {id: note_id(글), author: "메모", at: 스레드 at, text: 글} · id 는 글에서 정해져 어느 쪽이 접어도 같다) - 메모를 버리지 않는다.
 """
 import datetime as dt
 import re
@@ -27,6 +29,28 @@ LEARN = ("[Threaded comment]\n\nYour version of Excel allows you to read this th
 def guid(*parts):
     """정해진 GUID "{XXXXXXXX-…}"(대문자 - Excel 이 쓰는 꼴)"""
     return "{" + str(uuid.uuid5(_NS, "\n".join(str(p) for p in parts))).upper() + "}"
+
+
+def note_id(note):
+    """메모 글 → 답글 id(FNV-1a 32비트 · 코드 포인트마다 - nexa-merge.js noteId 와 같은 값)"""
+    h = 0x811C9DC5
+    for ch in str(note):
+        h = ((h ^ ord(ch)) * 0x01000193) & 0xFFFFFFFF
+    return f"note-{h:08x}"
+
+
+def fold_note(c):
+    """셀 dict c 에 스레드(cm)와 메모(note)가 함께 있으면 메모를 답글로 접고 note 를 지운다(c 를 고쳐 돌려준다). 같은 id 답글이 이미 있으면 다시 넣지 않는다."""
+    if not isinstance(c, dict) or not isinstance(c.get("cm"), dict) or "note" not in c:
+        return c
+    note = str(c.pop("note") or "").strip()
+    if note:
+        cm, rid = dict(c["cm"]), note_id(note)
+        reps = [r for r in cm.get("replies") or [] if isinstance(r, dict)]
+        if not any(r.get("id") == rid for r in reps):
+            cm["replies"] = list(cm.get("replies") or []) + [{"id": rid, "author": "메모", "at": str(cm.get("at") or ""), "text": note}]
+        c["cm"] = cm
+    return c
 
 
 def thread_of(cm):

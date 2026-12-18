@@ -4761,5 +4761,220 @@
    ]
   },
   "conflicts": 0
+ },
+ {
+  "name": "시트 댓글 - 한쪽은 메모 · 다른 쪽은 댓글 - 메모를 버리지 않고 스레드의 답글(작성자 '메모')로 접는다",
+  "prefer": "ours",
+  "base": {
+   "id": "d",
+   "kind": "sheet",
+   "title": "시트",
+   "slides": [],
+   "sheets": [
+    {
+     "id": "t01",
+     "name": "t01",
+     "cells": {
+      "B2": 1
+     }
+    }
+   ]
+  },
+  "ours": {
+   "id": "d",
+   "kind": "sheet",
+   "title": "시트",
+   "slides": [],
+   "sheets": [
+    {
+     "id": "t01",
+     "name": "t01",
+     "cells": {
+      "B2": {
+       "v": 1,
+       "note": "메모 글"
+      }
+     }
+    }
+   ]
+  },
+  "theirs": {
+   "id": "d",
+   "kind": "sheet",
+   "title": "시트",
+   "slides": [],
+   "sheets": [
+    {
+     "id": "t01",
+     "name": "t01",
+     "cells": {
+      "B2": {
+       "v": 1,
+       "cm": {
+        "id": "c1",
+        "author": "갑",
+        "at": "2026-12-18T00:00:00Z",
+        "text": "질문",
+        "replies": [
+         {
+          "id": "r1",
+          "author": "을",
+          "at": "2026-12-18T01:00:00Z",
+          "text": "답"
+         }
+        ]
+       }
+      }
+     }
+    }
+   ]
+  },
+  "expect": {
+   "id": "d",
+   "kind": "sheet",
+   "title": "시트",
+   "slides": [],
+   "sheets": [
+    {
+     "id": "t01",
+     "name": "t01",
+     "cells": {
+      "B2": {
+       "v": 1,
+       "cm": {
+        "id": "c1",
+        "author": "갑",
+        "at": "2026-12-18T00:00:00Z",
+        "text": "질문",
+        "replies": [
+         {
+          "id": "r1",
+          "author": "을",
+          "at": "2026-12-18T01:00:00Z",
+          "text": "답"
+         },
+         {
+          "id": "note-57197fb9",
+          "author": "메모",
+          "at": "2026-12-18T00:00:00Z",
+          "text": "메모 글"
+         }
+        ]
+       }
+      }
+     }
+    }
+   ]
+  },
+  "conflicts": 0
+ },
+ {
+  "name": "시트 댓글 - 한쪽이 스레드를 지우고 다른 쪽이 답글을 달면 수정이 이긴다(스레드 유지 · 충돌 기록)",
+  "prefer": "ours",
+  "base": {
+   "id": "d",
+   "kind": "sheet",
+   "title": "시트",
+   "slides": [],
+   "sheets": [
+    {
+     "id": "t01",
+     "name": "t01",
+     "cells": {
+      "A1": "x",
+      "B2": {
+       "v": 1,
+       "cm": {
+        "id": "c1",
+        "author": "갑",
+        "at": "2026-12-18T00:00:00Z",
+        "text": "질문"
+       }
+      }
+     }
+    }
+   ]
+  },
+  "ours": {
+   "id": "d",
+   "kind": "sheet",
+   "title": "시트",
+   "slides": [],
+   "sheets": [
+    {
+     "id": "t01",
+     "name": "t01",
+     "cells": {
+      "A1": "x",
+      "B2": 1
+     }
+    }
+   ]
+  },
+  "theirs": {
+   "id": "d",
+   "kind": "sheet",
+   "title": "시트",
+   "slides": [],
+   "sheets": [
+    {
+     "id": "t01",
+     "name": "t01",
+     "cells": {
+      "A1": "x",
+      "B2": {
+       "v": 1,
+       "cm": {
+        "id": "c1",
+        "author": "갑",
+        "at": "2026-12-18T00:00:00Z",
+        "text": "질문",
+        "replies": [
+         {
+          "id": "r1",
+          "author": "을",
+          "at": "2026-12-18T01:00:00Z",
+          "text": "답"
+         }
+        ]
+       }
+      }
+     }
+    }
+   ]
+  },
+  "expect": {
+   "id": "d",
+   "kind": "sheet",
+   "title": "시트",
+   "slides": [],
+   "sheets": [
+    {
+     "id": "t01",
+     "name": "t01",
+     "cells": {
+      "A1": "x",
+      "B2": {
+       "v": 1,
+       "cm": {
+        "id": "c1",
+        "author": "갑",
+        "at": "2026-12-18T00:00:00Z",
+        "text": "질문",
+        "replies": [
+         {
+          "id": "r1",
+          "author": "을",
+          "at": "2026-12-18T01:00:00Z",
+          "text": "답"
+         }
+        ]
+       }
+      }
+     }
+    }
+   ]
+  },
+  "conflicts": 1
  }
 ]

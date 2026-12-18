@@ -2672,7 +2672,7 @@
     let showRes = false; try { showRes = localStorage.getItem("nexa-cmtResolved") === "1"; } catch (e) { /* 저장소 없음 */ }
     const sel = (ts) => ts.map((t) => `body:not(.printing) #paper [data-cm~="${CSS.escape(t.id)}"]`).join(","), bg = (c) => `{background-image:linear-gradient(${c},${c})}`;
     const ts = cmtThreads(), fid = CMT && CMT.current ? CMT.current() : null, res = ts.filter((t) => t.resolved), open = ts.filter((t) => !t.resolved), on = ts.filter((t) => t.id === fid);
-    const css = (showRes && res.length ? sel(res) + bg("rgba(140,140,140,.16)") : "") + (open.length ? sel(open) + bg("rgba(255,184,0,.28)") : "") + (on.length ? sel(on) + bg("rgba(255,140,0,.5)") : "");
+    const css = (showRes && res.length ? sel(res) + bg("var(--cmt-bg-done)") : "") + (open.length ? sel(open) + bg("var(--cmt-bg)") : "") + (on.length ? sel(on) + bg("var(--cmt-bg-on)") : "");
     if (css === cmtCss) return;
     cmtCss = css;
     let st = document.getElementById("pg-cmt-css"); if (!st) { st = document.createElement("style"); st.id = "pg-cmt-css"; document.head.appendChild(st); }
