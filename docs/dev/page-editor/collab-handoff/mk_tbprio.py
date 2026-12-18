@@ -1,0 +1,70 @@
+# 페이지 도구줄 넘침 우선순위(0.25.247 · PG-194 · 개발 44e20f3) → studio/tests/scenarios/tbprio_test.json
+# page.html #tools 의 data-prio(클수록 오래 남음) - 낮은 것부터 ⋯(.nx-more) 창으로 · 화면 순서 유지 · 넓혔다 좁혀도 같은 결과 · ⋯ 가 도구줄 오른쪽 끝을 넘지 않음.
+# 시트 #tools · 슬라이드 #ftb(data-prio 없음)는 옛 동작(끝에서부터 넘김) 그대로. 창 크기는 Emulation.setDeviceMetricsOverride. '(info)' = 판정 없이 덤프.
+import json
+from pathlib import Path
+
+OUT = Path(__file__).resolve().parents[4] / "studio" / "tests" / "scenarios" / "tbprio_test.json"
+
+H = r"""const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const qa=(s)=>[...document.querySelectorAll(s)]; const J=(o)=>JSON.stringify(o);
+const T=()=>q('#tools'); const POP=()=>q('#tools .nx-morepop'); const MORE=()=>q('#tools .nx-more');
+const KEY=(n)=>n.nodeType!==1?'#':(/Sep$/.test(n.id)?'sep':n.id?('#'+n.id):n.dataset.act?('act:'+n.dataset.act):n.dataset.list?('list:'+n.dataset.list):n.classList.contains('sep')||n.classList.contains('vsep')||/Sep$/.test(n.id)||n.tagName==='HR'?'sep':(n.title||n.className||n.tagName).slice(0,14));
+const own=(n)=>n===MORE()||n===POP();
+const ITEMS=()=>[...T().children].filter(n=>!own(n)&&n.nodeType===1);
+const VISK=()=>ITEMS().filter(n=>{ const cs=getComputedStyle(n); if(cs.display==='none') return false; if(cs.display==='contents') return [...n.children].some(c=>c.getBoundingClientRect().width>0); return n.getBoundingClientRect().width>0; }).map(KEY).filter(k=>k!=='sep');
+const POPK=()=>POP()?[...POP().children].filter(n=>n.nodeType===1&&!n.hidden&&getComputedStyle(n).display!=='none').map(KEY).filter(k=>k!=='sep'):[];
+const PR=(k)=>{ const n=ITEMS().concat(POP()?[...POP().children]:[]).find(x=>KEY(x)===k); return n&&n.dataset.prio!=null?+n.dataset.prio:null; };
+const SNAP=()=>({vis:VISK(),pop:POPK()});
+const inOrder=(sub,full)=>{ let j=0; for(const k of sub){ const i=full.indexOf(k,j); if(i<0) return false; j=i+1; } return true; };
+"""
+PG0 = H + "await until(()=>window.NexaPageEditor&&document.body.dataset.ready==='1'&&q('#tools'),20000); await w(700);\n"
+SH0 = H + "await until(()=>window.NexaSheet&&q('#tools'),15000); await w(700);\n"
+SIZE = lambda wd: [{"method": "Emulation.setDeviceMetricsOverride", "params": {"width": wd, "height": 820, "deviceScaleFactor": 1, "mobile": False}, "wait": 900}]
+CLEAR = [{"method": "Emulation.clearDeviceMetricsOverride", "params": {}, "wait": 900}]
+
+PG = [
+    dict(name="  (준비) 아주 넓은 창(2600) - 넘침 없음 · 원래 화면 순서를 적어 둠", cdp=SIZE(2600),
+         js=PG0 + "window.__full=VISK(); window.__prio=Object.fromEntries(window.__full.map(k=>[k,PR(k)])); return J({n:window.__full.length,pop:POPK().length,full:window.__full});", dump=True),
+    dict(name="① 넓은 창에서는 ⋯ 숨김 · 넘침 창 비어 있음 · 모든 단위에 data-prio · 크기 칸(.nx-size)은 #selFont 바로 뒤(06b001b)",
+         js=PG0 + "const m=MORE(); const noP=window.__full.filter(k=>window.__prio[k]==null); const F=window.__full, fi=F.indexOf('#selFont'); return (!m||m.hidden)&&POPK().length===0&&noP.length===0&&fi>=0&&F[fi+1]==='nx-size'||J({more:m&&!m.hidden,pop:POPK(),noP,afterFont:F[fi+1]});"),
+    dict(name="② 1384 창 - 보이는 것: 글꼴 · 크기 · 서식 묶음(#fmtMarks: B I U S x² x₂ · 글자색/형광 분리형) · 정렬 왼쪽 · 가운데 · 오른쪽(양쪽 맞춤 prio 7 은 폭에 따라) · prio 9 · 8 은 모두 보임",
+         cdp=SIZE(1384),
+         js=PG0 + "const s=SNAP(); window.__s1384=s; const P=window.__prio; const hid9=s.pop.filter(k=>P[k]>=8); const fm=q('#fmtMarks'); const fmVis=fm&&!POP().contains(fm); const marks=fm?[...fm.querySelectorAll('[data-mark]')].map(b=>b.dataset.mark):[];"
+            " const al=qa('#tools [data-align]').filter(b=>['left','center','right'].includes(b.dataset.align)&&!POP().contains(b)&&b.getBoundingClientRect().width>0).length; const sz=q('#tools .nx-size'), szVis=sz&&!POP().contains(sz)&&sz.getBoundingClientRect().width>0; const ft=q('#selFont'), ftVis=ft&&!POP().contains(ft);"
+            " return s.pop.length>0&&hid9.length===0&&fmVis&&['b','i','u','s','sup','sub','c','hl'].every(k=>marks.includes(k))&&al===3&&szVis&&ftVis||J({s,hid9,fmVis,marks,al,szVis,ftVis,iw:innerWidth,tw:T().clientWidth});"),
+    dict(name="  (info) 1384 - 도구줄 너비 · 보이는 것 · ⋯ 안(prio)", js=PG0 + "const P=window.__prio; const s=SNAP(); return J({iw:innerWidth,tw:T().clientWidth,vis:s.vis.map(k=>k+':'+P[k]),pop:s.pop.map(k=>k+':'+P[k])});", dump=True),
+    dict(name="③ 1384 - 보이는 것 · ⋯ 안 모두 원래 화면 순서 · 합치면 전체(빠진 것 · 겹친 것 없음)",
+         js=PG0 + "const s=SNAP(), F=window.__full; const all=[...s.vis,...s.pop]; const miss=F.filter(k=>!all.includes(k)), dup=all.filter((k,i)=>all.indexOf(k)!==i); return inOrder(s.vis,F)&&inOrder(s.pop,F)&&!miss.length&&!dup.length||J({s,miss,dup});"),
+    dict(name="④ 1384 - ⋯ 가 도구줄 안쪽 오른쪽 끝을 넘지 않음 · 가로로 넘치지 않음 · 높이 48",
+         js=PG0 + "const t=T(), cs=getComputedStyle(t), m=MORE().getBoundingClientRect(), edge=t.getBoundingClientRect().right-(parseFloat(cs.paddingRight)||0)+0.5; return m.width>0&&m.right<=edge&&t.scrollWidth<=t.clientWidth+1&&Math.abs(t.getBoundingClientRect().height-48)<=0.5||J({mr:m.right,edge,sw:t.scrollWidth,cw:t.clientWidth,h:t.getBoundingClientRect().height});"),
+    dict(name="⑤ ⋯ 누름 → 넘침 창이 보이고 안의 단추가 원래 순서 · .ib 모양 · Esc 로 닫힘",
+         js=PG0 + "MORE().click(); await w(300); const P=POP(); const shown=P&&!P.hidden&&getComputedStyle(P).display!=='none'; const k=POPK(); const ib=P?P.querySelectorAll('button.ib').length:0; document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); await w(200); return shown&&inOrder(k,window.__full)&&ib>0&&P.hidden||J({shown,k,ib,hid:P&&P.hidden});"),
+    dict(name="  (준비) 넓힘(1800)", cdp=SIZE(1800), js=PG0 + "return J(SNAP());", dump=True),
+    dict(name="⑥ 다시 1384 → ② 와 같은 결과(보이는 것 · ⋯ 안 · 순서)", cdp=SIZE(1384),
+         js=PG0 + "const s=SNAP(), a=window.__s1384; return J(s)===J(a)||J({now:s,before:a});"),
+    dict(name="  (준비) 끝까지 넓혔다가(2600) 1000 으로", cdp=SIZE(2600), js=PG0 + "return J({pop:POPK().length,vis:VISK().length});", dump=True),
+    dict(name="⑦ 1000 창 - 더 많이 ⋯ 로 · #fmtMarks(prio 10 · 11156f1)는 여전히 보임(가장 늦게) · 순서 유지 · ⋯ 끝 안 넘음",
+         cdp=SIZE(1000),
+         js=PG0 + "const s=SNAP(), F=window.__full; const fm=q('#fmtMarks'); const fmVis=fm&&!POP().contains(fm); const t=T(), cs=getComputedStyle(t), m=MORE().getBoundingClientRect(), edge=t.getBoundingClientRect().right-(parseFloat(cs.paddingRight)||0)+0.5;"
+            " return s.pop.length>=window.__s1384.pop.length&&fmVis&&inOrder(s.vis,F)&&inOrder(s.pop,F)&&m.right<=edge&&t.scrollWidth<=t.clientWidth+1||J({s,fmVis,mr:m.right,edge,sw:t.scrollWidth,cw:t.clientWidth});"),
+    dict(name="  (info) 1000 - 보이는 것 · ⋯ 안 수", js=PG0 + "const s=SNAP(); return J({tw:T().clientWidth,vis:s.vis,pop:s.pop.length});", dump=True),
+    dict(name="⑧ 우선순위 창에서 ⋯ 안의 단추를 눌러도 동작(찾기 · 바꾸기 창 열림 → Esc)",
+         js=PG0 + "MORE().click(); await w(300); const b=POP().querySelector('[data-act=\"find\"]'); if(!b) return 'find not in pop '+J(POPK()); b.click(); await w(500); const fb=q('#findBox'); const open=!!(fb&&!fb.hidden&&getComputedStyle(fb).display!=='none'); document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); await w(300); return open||J({open,ae:document.activeElement&&(document.activeElement.id||document.activeElement.className)});"),
+    dict(name="  (정리) 창 크기 원래대로", cdp=CLEAR, js=H + "await w(300); return 'ok';", dump=True),
+]
+SH = [
+    dict(name="⑨ 시트 #tools(data-prio 없음) 1000 창 - 옛 동작: ⋯ 안 = 원래 순서의 끝 부분(연속 꼬리) · 가로로 넘치지 않음", cdp=SIZE(2600),
+         js=SH0 + "window.__sfull=VISK(); return window.__sfull.length>0&&POPK().length===0||J({n:window.__sfull.length,pop:POPK()});"),
+    dict(name="  (1000 으로)", cdp=SIZE(1000),
+         js=SH0 + "const s=SNAP(), F=window.__sfull; const noPrio=!qa('#tools [data-prio]').length; const tail=J(F.slice(F.length-s.pop.length))===J(s.pop); const t=T(); return noPrio&&s.pop.length>0&&tail&&J([...s.vis,...s.pop])===J(F)&&t.scrollWidth<=t.clientWidth+1||J({noPrio,s,F});"),
+    dict(name="  (정리) 창 크기 원래대로", cdp=CLEAR, js=H + "await w(300); return 'ok';", dump=True),
+]
+
+SRC = json.loads((OUT.parent / "clipx_test.json").read_text(encoding="utf-8"))
+doc = {"base": "http://127.0.0.1:5667", "timeout": 600, "pages": [
+    SRC["pages"][0],
+    {"url": "/studio/page.html?deck=zclippage", "wait": 3000, "steps": PG},
+    {"url": "/studio/sheet.html?deck=zclipsheet", "wait": 3000, "steps": SH},
+]}
+OUT.write_text(json.dumps(doc, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
+print("ok", OUT)

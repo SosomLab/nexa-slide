@@ -7,6 +7,34 @@
 //         menuId(메뉴 요소 기본 id) · menuKeepFocus(메뉴를 눌러도 입력칸 초점을 뺏지 않는다) · menuFlipGap(화면 아래에 걸려 위로 뒤집을 때 좌표 기준 메뉴의 간격)
 (function (root) {
   "use strict";
+  /** 넘침 우선순위 계산(순수 - 화면 없이 시험) - 도구줄 단위마다 { w, prio, sep } → 숨길 번호(오름차순 배열).
+   *  w = 차지 너비(0 이하 = 안 보이는 것 - 건드리지 않는다) · prio = 클수록 오래 남는다(없으면 0 - 가장 먼저 숨김) · sep = 구분선(우선순위 없이 정리만).
+   *  avail = 도구줄 안쪽 너비 · gap = 단위 사이 간격 · more = ⋯ 단추 너비. 다 들어가면 [].
+   *  모자라면 ⋯ 자리를 빼고 우선순위가 낮은 것부터(같으면 뒤에서부터) 숨기고, 다 들어간 뒤 남은 자리에 숨긴 것 중 우선순위가 높은 것부터 되넣어 본다.
+   *  남은 것 사이에 낄 데 없는 구분선(맨 앞 · 맨 뒤 · 연달아)도 숨긴다. 순서는 바꾸지 않는다(숨길 집합만 정한다) */
+  function planOverflow(items, avail, gap, more) {
+    gap = gap || 0;
+    const pr = (i) => (typeof items[i].prio === "number" && isFinite(items[i].prio) ? items[i].prio : 0);
+    const shown = (i) => items[i].w > 0;
+    const vis = (hid) => {
+      const out = []; let pend = -1;
+      items.forEach((it, i) => {
+        if (!shown(i) || hid.has(i)) return;
+        if (it.sep) { if (out.length && pend < 0) pend = i; return; }
+        if (pend >= 0) { out.push(pend); pend = -1; }
+        out.push(i);
+      });
+      return out;
+    };
+    const used = (hid) => vis(hid).reduce((s, i, k) => s + items[i].w + (k ? gap : 0), 0);
+    if (used(new Set()) <= avail + 0.5) return [];
+    const room = avail - (more || 0) - gap, hid = new Set(), seq = [];
+    const order = items.map((_, i) => i).filter((i) => shown(i) && !items[i].sep).sort((a, b) => (pr(a) - pr(b)) || (b - a));
+    for (const i of order) { if (used(hid) <= room) break; hid.add(i); seq.push(i); }
+    for (const i of seq.slice(0, -1).reverse()) { hid.delete(i); if (used(hid) > room) hid.add(i); }
+    const keep = new Set(vis(hid));
+    return items.map((_, i) => i).filter((i) => shown(i) && !keep.has(i));
+  }
   function create(opts = {}) {
     const $ = (s) => document.querySelector(s);
     const esc = opts.esc || ((s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]));
@@ -23,7 +51,9 @@
 
     /** 한 줄 도구줄에서 넘치는 것을 끝의 ⋯ 단추 뒤 창으로 모은다(페이지·시트 #tools · 슬라이드 서식 줄 #ftb) - 가운데 칸이 좁아도 모든 단추에 한 번에 닿게.
      *  넘친 요소는 **그 도구줄 안**의 창(.nx-morepop - position: fixed)으로 옮긴다: 도구줄에 건 클릭·mousedown 위임이 그대로 먹는다.
-     *  도구줄 너비가 바뀌거나(ResizeObserver) 단추가 더해지면(MutationObserver) 다시 나눈다. display: contents 묶음(#fmtMarks)은 통째로 한 단위 */
+     *  도구줄 너비가 바뀌거나(ResizeObserver) 단추가 더해지면(MutationObserver) 다시 나눈다. display: contents 묶음(#fmtMarks)은 통째로 한 단위.
+     *  단위에 data-prio(숫자 - 클수록 오래 남음)가 하나라도 있으면 우선순위 줄: 낮은 것부터 ⋯ 로 옮기고 화면 순서는 그대로(planOverflow - 페이지 #tools PG-194).
+     *  없으면 전처럼 끝에서부터 넘긴다(시트 · 슬라이드 - 동작 그대로) */
     function overflowBar(el) {
       if (!el || el._nxOv) return; el._nxOv = true;
       const d = document, more = d.createElement("button"), pop = d.createElement("div");
@@ -45,12 +75,35 @@
       function layout() {
         raf = 0;
         if (more.parentNode !== el) { pop.replaceChildren(); pop.hidden = true; more.classList.remove("on"); }  // 도구줄이 통째로 다시 그려졌다(슬라이드 서식 줄 innerHTML) - 창은 닫고 새로 나눈다
-        while (pop.firstChild) el.insertBefore(pop.firstChild, more.parentNode === el ? more : null);  // 되돌려 놓고 처음부터 잰다
+        // 되돌려 놓고 처음부터 잰다 - 우선순위로 가운데서 뺀 것은 남겨 둔 표지(주석 노드) 자리로, 표지가 없으면 앞의 것 바로 뒤로(끝에서 넘긴 것은 전처럼 ⋯ 앞)
+        let prev = null;
+        while (pop.firstChild) {
+          const n = pop.firstChild, mk = n._nxMark;
+          if (mk && mk.parentNode === el) el.replaceChild(n, mk);
+          else if (prev && prev.parentNode === el) el.insertBefore(n, prev.nextSibling);
+          else el.insertBefore(n, more.parentNode === el ? more : null);
+          prev = n;
+        }
         el.appendChild(more); el.appendChild(pop); more.hidden = true;
         const items = [...el.children].filter((n) => !own(n)), cs = getComputedStyle(el), gap = parseFloat(cs.columnGap) || 0;
         const avail = el.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0), ws = items.map(width);
         let total = 0; for (const w of ws) if (w > 0) total += w + (total > 0 ? gap : 0);
-        if (total > avail + 0.5) {
+        // 우선순위 줄(단위 하나라도 data-prio 가 있으면) - 낮은 것부터 ⋯ 로. data-prio 가 없는 도구줄(시트 · 슬라이드)은 아래의 끝에서부터 그대로
+        if (total > avail + 0.5 && items.some((n) => n.dataset && n.dataset.prio !== undefined)) {
+          more.hidden = false;
+          const spec = items.map((n, i) => ({ w: ws[i], prio: n.dataset && n.dataset.prio !== undefined ? +n.dataset.prio : undefined, sep: !!(n.classList && n.classList.contains("sep")) }));
+          const mw = more.getBoundingClientRect().width, edge = () => el.getBoundingClientRect().right - (parseFloat(cs.paddingRight) || 0) + 0.5;
+          let less = 0;
+          for (let g = 0; g < 12; g++) {
+            const hide = planOverflow(spec, avail - less, gap, mw);
+            for (const n of [...pop.children]) { const mk = n._nxMark; if (mk && mk.parentNode === el) el.replaceChild(n, mk); }
+            for (const i of hide) { const n = items[i]; const mk = n._nxMark || (n._nxMark = d.createComment("nx-more")); el.insertBefore(mk, n); pop.appendChild(n); }
+            // 실제 배치로 확인 - 계산과 몇 px 어긋나면(반올림 · 글꼴) 그만큼 좁혀 다시 나눈다
+            const over = more.getBoundingClientRect().right - edge();
+            if (!(over > 0)) break;
+            less += Math.max(1, Math.ceil(over));
+          }
+        } else if (total > avail + 0.5) {
           more.hidden = false;
           const room = avail - more.getBoundingClientRect().width - gap; let acc = 0, cut = items.length;
           for (let i = 0; i < items.length; i++) { const w = ws[i]; if (!(w > 0)) continue; const nx = acc + (acc > 0 ? gap : 0) + w; if (nx > room) { cut = i; break; } acc = nx; }
@@ -204,5 +257,5 @@
     }
     return { api, toast, setStatus, banner, closeMenu, openMenu, engineNotice, keys };
   }
-  root.NexaShell = { create };
+  root.NexaShell = { create, planOverflow };
 })(typeof window !== "undefined" ? window : globalThis);
