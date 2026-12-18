@@ -766,10 +766,11 @@
   const tableGrid = (t) => P.tableGrid(t);  // 칸이 놓인 격자 열 번호(page-render.js)
   const spanOf = (c) => [c.colspan > 1 ? c.colspan : 1, c.rowspan > 1 ? c.rowspan : 1];
   /** 합칠 수 있는 이웃 - 오른쪽(같은 행의 다음 칸, 세로 크기가 같고 맞닿음) · 아래(바로 아래 행에서 같은 열·같은 너비로 시작하는 칸) */
-  function mergeTargets(t, ri, ci) {
-    const g = tableGrid(t), me = g[ri][ci], [cs, rs] = spanOf(me.c);
-    const right = g[ri][ci + 1] && g[ri][ci + 1].col === me.col + cs && spanOf(g[ri][ci + 1].c)[1] === rs ? ci + 1 : -1;
-    const below = g[ri + rs] ? g[ri + rs].findIndex((x) => x.col === me.col && spanOf(x.c)[0] === cs) : -1;
+  function mergeTargets(t, ri, ci) {  // 이웃 계산은 공용(NexaTable.mergeTargets - 슬라이드 표와 같은 규칙) · 여기는 격자 자리 ↔ 행 안 칸 번호만
+    const g = tableGrid(t), me = g[ri][ci], [cs, rs] = spanOf(me.c), bx = cellBoxes(t), nc = Math.max(t.cols.length, ...bx.map((b) => b.col + b.cs));
+    const m = NexaTable.mergeTargets(Math.max(t.rows.length, ...bx.map((b) => b.r + b.rs)), nc, bx.map((b) => ({ r: b.r, c: b.col, rs: b.rs, cs: b.cs })), ri, me.col);
+    const right = m && m.right && g[ri][ci + 1] && g[ri][ci + 1].col === m.right.c ? ci + 1 : -1;
+    const below = m && m.below && g[m.below.r] ? g[m.below.r].findIndex((x) => x.col === m.below.c) : -1;
     return { right, below, belowRow: ri + rs, cs, rs };
   }
   function mergeCell(tid, ri, ci, dir, keep) {
