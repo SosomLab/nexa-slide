@@ -8,7 +8,8 @@
     관계: 슬라이드 → 댓글 파트 http://schemas.microsoft.com/office/2018/10/relationships/comments
           presentation → authors  http://schemas.microsoft.com/office/2018/10/relationships/authors
     콘텐츠 타입(Override): application/vnd.ms-powerpoint.comments+xml · application/vnd.ms-powerpoint.authors+xml (python-pptx 가 파트마다 넣는다)
-    댓글이 달린 슬라이드에만 p14:creationId(p:extLst) 를 넣는다(sldMk 의 cId). 댓글이 없는 덱은 아무것도 바꾸지 않는다(바이트 회귀 0).
+    댓글이 달린 슬라이드에만 p:extLst 에 p188:commentRel(r:id = 댓글 관계) → p14:creationId(sldMk 의 cId) 차례로 넣는다(PowerPoint 16 이 쓰는 꼴).
+    가져오기는 파트 이름 · cId 에 기대지 않고 관계로만 찾는다(PowerPoint 가 다시 저장하면 modernComment_<sld>_0.xml · cId="0" 으로 바뀐다). 댓글이 없는 덱은 아무것도 바꾸지 않는다(바이트 회귀 0).
     요소에 단 댓글은 그 요소의 오른쪽 위 점을 pos 로(PowerPoint 의 도형 표지 ac:deMkLst 대신 - 가져올 때 그 점이 오른쪽 위인 요소로 되돌린다).
 
 가져오기 = 최신(modern) 과 옛 형식(ppt/comments/commentN.xml + ppt/commentAuthors.xml · p:cmLst) 둘 다.
@@ -35,6 +36,7 @@ RT_LEGACY_AUTHORS = "http://schemas.openxmlformats.org/officeDocument/2006/relat
 CT_COMMENTS = "application/vnd.ms-powerpoint.comments+xml"
 CT_AUTHORS = "application/vnd.ms-powerpoint.authors+xml"
 CREATION_EXT = "{BB962C8B-B14F-4D97-AF65-F5344CB8AC3E}"  # p14:creationId 의 확장 uri(PowerPoint 가 쓰는 값)
+COMMENT_REL_EXT = "{6950BFC3-D8DA-4A85-94F7-54DA5524770B}"  # p188:commentRel(r:id = 그 장의 댓글 관계) - PowerPoint 가 creationId 앞에 둔다
 NS_ID = uuid.UUID("6f1c3b52-9a57-4c1e-9b0f-6e6578612d73")  # 댓글 · 작성자 GUID 를 같은 입력이면 같게(내보낼 때마다 바이트가 같게)
 LEGACY_UNIT = 96 / 576  # 옛 댓글 p:pos 단위(1/576 인치 - 확인 필요) → px
 XML_HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
@@ -48,7 +50,8 @@ def _guid(*parts):
 def _created(at):
     """ISO(UTC) → PowerPoint created 꼴 '2026-12-18T01:02:03.456'(시간대 없음 = UTC)."""
     t = _parse_at(at) or datetime.datetime.now(datetime.timezone.utc)
-    return t.strftime("%Y-%m-%dT%H:%M:%S.") + f"{t.microsecond // 1000:03d}"
+    ms = t.microsecond // 1000
+    return t.strftime("%Y-%m-%dT%H:%M:%S") + (f".{ms:03d}" if ms else "")  # 밀리초가 0 이면 PowerPoint 처럼 뺀다
 
 
 def _parse_at(s):
@@ -144,7 +147,6 @@ def write(prs, deck):
             continue
         sld_id = sld.slide_id
         cid = (zlib.crc32(f"{did}/{s.get('id')}".encode("utf-8")) & 0x7FFFFFFF) or 1
-        _set_creation_id(sld._element, cid, qn, etree)
         cms = []
         for t in ts:
             x, y = anchor_point(t.get("anchor"), s)
@@ -160,7 +162,8 @@ def write(prs, deck):
             n += 1
         xml = f"{XML_HEAD}<p188:cmLst {NSDECL}>{''.join(cms)}</p188:cmLst>"
         part = Part(PackURI(f"/ppt/comments/modernComment_{sld_id:X}_{cid:08X}.xml"), CT_COMMENTS, package, xml.encode("utf-8"))
-        sld.part.relate_to(part, RT_COMMENTS)
+        rid = sld.part.relate_to(part, RT_COMMENTS)
+        _set_slide_ext(sld._element, rid, cid, qn, etree)
     lst = "".join(f'<p188:author id="{g}" name="{_xesc(nm, {chr(34): "&quot;"})}" initials="{_xesc(_initials(nm), {chr(34): "&quot;"})}" userId="{_xesc(nm, {chr(34): "&quot;"})}" providerId="None"/>'
                   for nm, g in authors.items())
     apart = Part(PackURI("/ppt/authors.xml"), CT_AUTHORS, package, f"{XML_HEAD}<p188:authorLst {NSDECL} xmlns:p=\"{NS_P}\">{lst}</p188:authorLst>".encode("utf-8"))
@@ -168,18 +171,20 @@ def write(prs, deck):
     return n
 
 
-def _set_creation_id(sld_el, cid, qn, etree):
-    """슬라이드 p:extLst 에 p14:creationId(없으면 만든다 · 있으면 그 값을 쓴다 - 여기서는 새로 넣는 것만)."""
+def _set_slide_ext(sld_el, rid, cid, qn, etree):
+    """슬라이드 p:extLst(마지막 자식)에 p188:commentRel(r:id) → p14:creationId 차례로 - PowerPoint 16 이 쓰는 꼴 그대로(네임스페이스는 그 요소에 선언)."""
     ext_lst = sld_el.find(qn("p:extLst"))
     if ext_lst is None:
         ext_lst = etree.SubElement(sld_el, qn("p:extLst"))
     for ext in ext_lst.findall(qn("p:ext")):
-        if ext.get("uri") == CREATION_EXT:
+        if ext.get("uri") in (CREATION_EXT, COMMENT_REL_EXT):
             ext_lst.remove(ext)
     ext = etree.SubElement(ext_lst, qn("p:ext"))
+    ext.set("uri", COMMENT_REL_EXT)
+    etree.SubElement(ext, f"{{{P188}}}commentRel", nsmap={"p188": P188}).set(qn("r:id"), rid)
+    ext = etree.SubElement(ext_lst, qn("p:ext"))
     ext.set("uri", CREATION_EXT)
-    c = etree.SubElement(ext, f"{{{P14}}}creationId", nsmap={"p14": P14})
-    c.set("val", str(cid))
+    etree.SubElement(ext, f"{{{P14}}}creationId", nsmap={"p14": P14}).set("val", str(cid))
 
 
 # ---------------------------------------------------------------- 가져오기

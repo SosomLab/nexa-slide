@@ -62,6 +62,12 @@ with tmpfiles.temp_dir("cmtpptx") as d:
     cid = cm_parts[0].rsplit("_", 1)[1].split(".")[0] if cm_parts else ""
     check("creationId - 댓글 달린 장만 · 파트 이름의 cId 와 같다", "creationId" in s1 and f'val="{int(cid, 16)}"' in s1 and "creationId" not in s2, s1[-300:])
     check("creationId - p:extLst 가 p:sld 의 마지막 자식", etree.fromstring(z.read("ppt/slides/slide1.xml"))[-1].tag.endswith("}extLst"))
+    _ext = etree.fromstring(z.read("ppt/slides/slide1.xml"))[-1]
+    _rid = next((r.split('Id="')[1].split('"')[0] for r in srels.split("<Relationship ")[1:] if PC.RT_COMMENTS in r), None)
+    check("commentRel - creationId 앞 · r:id = 댓글 관계(PowerPoint 16 꼴)", [e.get("uri") for e in _ext] == [PC.COMMENT_REL_EXT, PC.CREATION_EXT]
+          and _ext[0][0].tag == f"{{{PC.P188}}}commentRel" and _ext[0][0].get(f"{{{PC.NS_R}}}id") == _rid and _rid,
+          [(e.get("uri"), [dict(c.attrib) for c in e]) for e in _ext])
+    check("commentRel - 네임스페이스 선언 꼴(p188 은 그 요소에)", f'<p188:commentRel xmlns:p188="{PC.P188}" r:id="{_rid}"/>' in s1, s1[-400:])
     cmx = etree.fromstring(z.read(cm_parts[0]))
     cms = cmx.findall(f"{{{PC.P188}}}cm")
     check("cm 2개", len(cms) == 2)
@@ -73,6 +79,7 @@ with tmpfiles.temp_dir("cmtpptx") as d:
     check("pos - 요소 오른쪽 위(EMU)", pos.get("x") == str(576 * 9525) and pos.get("y") == str(120 * 9525), dict(pos.attrib))
     check("status - 해결된 것만 resolved", cms[1].get("status") == "resolved" and cms[0].get("status") is None)
     check("created - 시간대 없는 UTC 밀리초", cms[0].get("created") == "2026-12-18T01:02:03.456", cms[0].get("created"))
+    check("created - 밀리초 0 이면 뺀다(PowerPoint 와 같다)", cms[0].find(f"{{{PC.P188}}}replyLst")[0].get("created") == "2026-12-18T02:00:00", cms[0].find(f"{{{PC.P188}}}replyLst")[0].get("created"))
     au = etree.fromstring(z.read("ppt/authors.xml"))
     al = au.findall(f"{{{PC.P188}}}author")
     check("authors - 2명 · id · name · initials · userId · providerId", len(al) == 2 and {a.get("name") for a in al} == {"홍길동", "Kim Lee"}
@@ -102,6 +109,23 @@ with tmpfiles.temp_dir("cmtpptx") as d:
         same = lambda t: {k: t.get(k) for k in ("author", "at", "text", "resolved")} | {"replies": [{k: r[k] for k in ("author", "at", "text")} for r in t.get("replies") or []]}  # noqa: E731
         check("가져오기 - 작성자 · 시각 · 글(한글 · 여러 줄 · 특수 문자) · 해결 · 답글 같음", [same(t) for t in got] == [same(t) for t in src], [same(t) for t in got])
         check("가져오기 - 공용 모델 꼴(id · author · at · text · anchor)", all(t["id"] and t["author"] and t["at"].endswith("Z") for t in got))
+    # PowerPoint 가 다시 저장한 꼴 - 파트 이름 modernComment_100_0.xml · cId="0" · commentRel 없음이어도 관계로만 찾는다
+    ren = Path(d) / "ren.pptx"
+    with zipfile.ZipFile(out) as zi, zipfile.ZipFile(ren, "w", zipfile.ZIP_DEFLATED) as zo:
+        old_nm = cm_parts[0]
+        for it in zi.infolist():
+            b = zi.read(it.filename)
+            nm = "ppt/comments/modernComment_100_0.xml" if it.filename == old_nm else it.filename
+            if it.filename == old_nm:
+                b = b.replace(f'cId="{int(cid, 16)}"'.encode(), b'cId="0"')
+            elif it.filename in ("[Content_Types].xml", "ppt/slides/_rels/slide1.xml.rels"):
+                b = b.replace(old_nm.split("/")[-1].encode(), b"modernComment_100_0.xml")
+            elif it.filename == "ppt/slides/slide1.xml":
+                b = b.replace(b"creationId", b"creationIdX")
+            zo.writestr(nm, b)
+    doc_r = import_pptx.extract(ren, Path(d) / "z", images=False)
+    got_r = import_pptx.to_deck(doc_r, "ren", Path(d) / "z")["slides"][0].get("comments") or []
+    check("가져오기 - 파트 이름 _0 · cId 0 이어도 관계로 읽는다", [(t["author"], t["text"], len(t.get("replies") or [])) for t in got_r] == [(t["author"], t["text"], len(t.get("replies") or [])) for t in got], got_r)
     md = import_pptx.to_markdown(doc)
     check("가져오기 - 마크다운에 댓글 · 답글", "**댓글** (홍길동)" in md and "답글 (Kim Lee)" in md and "해결됨" in md)
 
