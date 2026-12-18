@@ -1,5 +1,19 @@
 # 변경 이력
 
+## 0.26.0 - 2026-12-18 · 댓글(세 화면 · Office 댓글 주고받기)
+
+- **댓글(MS 식 스레드 댓글)** - 슬라이드 · 페이지 · 시트 세 화면에 '댓글' 탭(옆 패널 다섯째 탭). 공용 `nexa-comments.js` + 화면별 어댑터 · 스레드 = 작성자 · 시각 · 글 · 답글 · 해결. 설계 = `docs/dev/comments-design.md` · DR-P50.
+  - 슬라이드: `slide.comments` · 요소 또는 빈 자리에 달기 · 요소 · 빈 자리 우클릭 '새 댓글'. PPTX 최신 댓글(modern comments) 내보내기 · 가져오기(옛 형식도 읽음).
+  - 페이지: `doc.comments` + 글 조각 표지 `cm`(겹친 댓글 · 붙여넣기 때 복제 금지 · 지워진 범위는 '위치 없음'). '새 댓글' = Ctrl+Alt+M · 패널 ＋ · 더보기 · 표 칸 메뉴. DOCX comments · commentsExtended · people 주고받기(댓글 없는 DOCX 는 바이트 동일).
+  - 시트: 셀 키 `cm`(칸당 스레드 하나 · 보라 표지 · 메모와 함께 오면 메모를 답글로 접음). XLSX 스레드 댓글(threadedComments · persons) 주고받기.
+  - 병합(deckmerge · nexa-merge)은 스레드 · 답글 id 단위 · 글 조각 cm 은 글자 단위 · 삭제 대 답글 = 답글이 이김. 변경 원장 '댓글' 종류. 보기 전용 공유 응답에서 댓글 · cm 을 뺀다.
+  - 카드를 누르면 그 자리를 보이고 강조 · 지우기는 누구나 · 고치기는 작성자만.
+- 옆 패널 탭 줄(세 화면 공용 .nx-tabs): 좁은 패널(240)에서 다섯 탭이 잘리지 않게 - 탭 폭은 내용에 비례(flex auto) · 줄 간격 3px · 여백 10 10 6 · 탭 안 1px 4px.
+- 슬라이드 표 칸 우클릭 처음 화면은 14개 그대로(DR-P29) - '새 댓글' 을 넣고 겹치던 '이 요소에 요청 메모' 는 '표 ›' 안에만.
+- 개발 커밋: 2fa4023 · 3c4db6f · 75fbccd · fb39c82 · 62be384 · a4cdbe4 · 334340a · ac1fe82 · 0c36ada · 36af37b · 7c6b81e · b1b8bdb · b7139a3 · d612e88 · 19557c5 · acd7cda · 71a26d4 · 51a7632 · 4cda347.
+- 새 시나리오 `comments_slide_test` · `comments_page_test` · `comments_sheet_test` · `comments_misc_test`(생성기 `mk_comments.py`) · 단위 comments · cmtpptx · cmtdocx · sheetcmt · cmtxlsx. 기존 시험 기대를 다섯 탭 · 새 여백 · '새 댓글' 메뉴에 맞춤(sheetx · pageui · paneresize · tblsplit · shellrest).
+- 검증: engine_regress 33 same · check_parity 같음 · 단위 · 시나리오 22종 · quick · full `20261218-182245 121/122(editor 의 common · ux7 간헐 - 단독 재실행 통과)`. 실제 Office 대조는 개발 세션이 함(PowerPoint · Word · Excel 16.0 - 복구 없이 열림 · 스레드/답글/해결 일치).
+
 ## 0.25.249 - 2026-12-18 · 슬라이드 표 칸 채움 투명도
 
 - **표 칸 채움 · 머리 행 채움 투명도**(f8c7e5c · PG-194) - 색 창에 투명도 줄 → `#rrggbbaa` 저장. 화면 = rgba 반투명(render.js 칸 배경이 strokeCss - 전에는 8자리 값이 검정으로 보였다) · PPTX = 칸 `a:solidFill` + `a:alpha`(불투명 · 6자리 · 테마 토큰은 전과 같은 XML). 0% = 6자리 그대로.
