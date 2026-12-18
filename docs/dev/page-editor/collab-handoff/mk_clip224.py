@@ -332,8 +332,10 @@ const copyRange=async(g,cut)=>{await focusG(g.r1,g.c1); X.selectRange(g); ED().f
 const forget=()=>{S.clip=null; localStorage.removeItem('nexa-clip'); window.__R['/api/clip-sheet']={ok:false,reason:'nomatch'};};
 const spOpen=async(r,c,clip)=>{await selAt(r,c); rdSet(clip); altV(ED()); const op=await until(()=>dlg(),4000); await w(300); return !!op;};
 const spPick=async(r,c,clip,v)=>{const op=await spOpen(r,c,clip); if(!op) return false; const b=q('.nxc-back .nxc-list button[data-v="'+v+'"]'); if(!b||b.disabled){await dlgClose(); window.__rd=null; return false;} b.click(); await w(700); window.__rd=null; return true;};
-const bdT=(o)=>{if(!o||!o.bd) return null; return typeof o.bd==='string'?o.bd:o.bd.t||null;};
-const bdAll=(o)=>{if(!o||!o.bd) return []; return typeof o.bd==='string'?[o.bd,o.bd,o.bd,o.bd]:['t','r','b','l'].map(k=>o.bd[k]||null);};
+const bdC=(x)=>x&&typeof x==='object'?(x.c||'line'):x;  // 0.26.2 변 = 색 글 | {c, w, dash}
+const bdW=(o,k)=>{const x=o&&o.bd&&typeof o.bd==='object'?o.bd[k]:null; return x&&typeof x==='object'?x.w:null;};
+const bdT=(o)=>{if(!o||!o.bd) return null; return typeof o.bd==='string'?o.bd:bdC(o.bd.t)||null;};
+const bdAll=(o)=>{if(!o||!o.bd) return []; return typeof o.bd==='string'?[o.bd,o.bd,o.bd,o.bd]:['t','r','b','l'].map(k=>bdC(o.bd[k])||null);};
 const cellTd=(r,c)=>q('#grid td[data-r="'+r+'"][data-c="'+c+'"]')||q('td[data-r="'+r+'"][data-c="'+c+'"]');
 const mi=(t)=>[...document.querySelectorAll('.menu button')].find(b=>[...b.querySelectorAll('span')].filter(s=>!s.classList.contains('k')).some(s=>s.textContent.trim()===t));
 const menuPaste=async(r,c)=>{await focusG(r,c); const td=cellTd(r,c); if(!td) return 'no td'; const rc=td.getBoundingClientRect(); td.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,button:2,clientX:rc.left+5,clientY:rc.top+5})); await w(300);
@@ -383,9 +385,9 @@ return (op&&!SPV.some(v=>bs.includes(v))&&closed)||J({op,bs,closed});"""),
     ("PG-165i 잘라내기(Ctrl+X) A1:C2 → Ctrl+Alt+V 창의 넷 모두 끔 · 까닭 '잘라낸 것은 골라 붙일 수 없습니다 - 복사(Ctrl+C)한 뒤 고르세요' · Esc · 칸 그대로",
      r"""const m0=snapM(); const c=await copyRange(""" + G12 + r""",true); const op=await spOpen(4,4,{'text/html':c.h,'text/plain':c.p}); const info=dlgInfo(); const closed=await dlgClose(); window.__rd=null; const sp=info.filter(x=>SPV.includes(x.v));
 const ok=op&&!!(S.clip&&S.clip.cut)&&J(sp.map(x=>x.v))===J(SPV)&&sp.every(x=>x.dis&&x.t.includes(KO.cut))&&closed; S.clip=null; const back=await undoTo(m0); return (ok&&back)||J({op,cut:!!(S.clip&&S.clip.cut),info,closed,back});"""),
-    ("PG-160c 슬라이드 표(TB160) → 시트 B20 Ctrl+V → 둘째 행 칸(B21 · C21) bd 위 = #C00000(굵기는 빠짐) · 첫 행(B20 · C20) 위 선은 #C00000 아님 · 실행 취소",
+    ("PG-160c 슬라이드 표(TB160) → 시트 B20 Ctrl+V → 둘째 행 칸(B21 · C21) bd 위 = #C00000 · 굵기 1.5pt 유지(0.26.2 · PG-194) · 첫 행(B20 · C20) 위 선은 #C00000 아님 · 실행 취소",
      r"""const c=load('TB160'); if(!c) return 'no TB160'; S.clip=null; await focusG(19,1); const m0=snapM(); const pd=await pasteEv(c,ED()); await until(()=>co('C22')!=null,6000); await w(500);
-const g={B20:co('B20'),C20:co('C20'),B21:co('B21'),C21:co('C21')}; const ok=pd&&up(bdT(g.B21))==='#C00000'&&up(bdT(g.C21))==='#C00000'&&up(bdT(g.B20))!=='#C00000'&&up(bdT(g.C20))!=='#C00000'&&g.B21.v==='합';
+const g={B20:co('B20'),C20:co('C20'),B21:co('B21'),C21:co('C21')}; const ok=pd&&up(bdT(g.B21))==='#C00000'&&up(bdT(g.C21))==='#C00000'&&bdW(g.B21,'t')===1.5&&up(bdT(g.B20))!=='#C00000'&&up(bdT(g.C20))!=='#C00000'&&g.B21.v==='합';
 const back=await undoTo(m0); return (ok&&back)||J({pd,g,back});"""),
     ("PG-160g 페이지 표(TK - k11 네 변 thick) → 시트 B25 Ctrl+V → B25 네 변 #333333 · 이웃 칸의 #333333 은 B25 와 맞닿은 변(C25 l · B26 t)뿐 · C26 없음 · 실행 취소",
      r"""const c=load('TK'); if(!c) return 'no TK'; S.clip=null; await focusG(24,1); const m0=snapM(); const pd=await pasteEv(c,ED()); await until(()=>co('C26')!=null,6000); await w(500);
