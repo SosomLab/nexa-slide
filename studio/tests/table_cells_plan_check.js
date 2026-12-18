@@ -61,21 +61,23 @@ const J = JSON.stringify;
   const fn = (name) => { const i = src.indexOf("  function " + name + "("); if (i < 0) throw new Error("없음 " + name); let d = 0, j = src.indexOf("{", i); for (; j < src.length; j++) { if (src[j] === "{") d++; else if (src[j] === "}") { d--; if (!d) break; } } return src.slice(i, j + 1); };
   const code = `
     const T = { isText: (p) => p && p.type === "p" }, P = NP; let seq = 0;
-    const rid = (p) => p + (++seq), newPara = () => ({ id: rid("p"), type: "p", runs: [] });
+    const rid = (p) => p + (++seq), newPara = () => ({ id: rid("p"), type: "p", runs: [] }), newCell = () => ({ id: rid("n"), blocks: [newPara()] }); let TB = null; const changeTable = (tid, f) => { TB = f(TB); }, setTB = (x) => { TB = x; };
     const tableGrid = (t) => P.tableGrid(t), spanOf = (c) => [c.colspan > 1 ? c.colspan : 1, c.rowspan > 1 ? c.rowspan : 1];
     ${fn("cellBoxes")}
     ${fn("mergeRange")}
     ${fn("mergeTargets")}
+    ${fn("splitCell")}
     function oldTargets(t, ri, ci) {
       const g = tableGrid(t), me = g[ri][ci], [cs, rs] = spanOf(me.c);
       const right = g[ri][ci + 1] && g[ri][ci + 1].col === me.col + cs && spanOf(g[ri][ci + 1].c)[1] === rs ? ci + 1 : -1;
       const below = g[ri + rs] ? g[ri + rs].findIndex((x) => x.col === me.col && spanOf(x.c)[0] === cs) : -1;
       return { right, below, belowRow: ri + rs, cs, rs };
     }
-    return { cellBoxes, mergeRange, mergeTargets, oldTargets };`;
+    return { cellBoxes, mergeRange, mergeTargets, oldTargets, splitCell, setTB };`;
   const A = new Function("NP", "NexaTable", code)(NP, NT);
   let seed = 134; const rnd = (k) => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % k; };
-  let cmp = 0, diff = [];
+  let cmp = 0, diff = [], unm = 0, bad = [];
+  const sound = (t) => { const nr = t.rows.length, nc = t.cols.length, seen = Array.from({ length: nr }, () => Array(nc).fill(0)); for (const b of A.cellBoxes(t)) for (let i = 0; i < b.rs; i++) for (let j = 0; j < b.cs; j++) { if (b.r + i >= nr || b.col + j >= nc) return false; seen[b.r + i][b.col + j]++; } return seen.every((r) => r.every((v) => v === 1)); };
   for (let k = 0; k < 3000; k++) {
     const nr = 1 + rnd(5), nc = 1 + rnd(5);
     const tb = { cols: Array(nc).fill(100 / nc), rows: Array.from({ length: nr }, (_, r) => ({ id: "r" + r, cells: Array.from({ length: nc }, (_, c) => ({ id: `k${r}_${c}`, blocks: [{ type: "p", runs: [] }] })) })) };
@@ -85,9 +87,13 @@ const J = JSON.stringify;
       const ids = bx.filter((y) => y.r >= r0 && y.r + y.rs <= r1 && y.col >= c0 && y.col + y.cs <= c1).map((y) => y.c.id);
       A.mergeRange(tb, ids);
     }
+    for (let z = 2; z > 0; z--) { const r0 = rnd(nr), r1 = r0 + rnd(nr - r0), c0 = rnd(nc), c1 = c0 + rnd(nc - c0), ids = A.cellBoxes(tb).filter((y) => y.r >= r0 && y.r + y.rs - 1 <= r1 && y.col >= c0 && y.col + y.cs - 1 <= c1).map((y) => y.c.id); if (ids.length > 1) A.mergeRange(tb, ids); }
+    const mb = A.cellBoxes(tb).find((y) => y.rs > 1 || y.cs > 1);
+    if (mb) { const cp = JSON.parse(JSON.stringify(tb)), ri = cp.rows.findIndex((r) => r.cells.some((c) => c.id === mb.c.id)), ci = cp.rows[ri].cells.findIndex((c) => c.id === mb.c.id), n0 = A.cellBoxes(cp).length; A.setTB(cp); A.splitCell("t", ri, ci, mb.c.id); unm++; if ((!sound(cp) || A.cellBoxes(cp).length !== n0 - 1 + mb.rs * mb.cs) && bad.length < 3) bad.push(mb); }
     tb.rows.forEach((row, ri) => row.cells.forEach((_, ci) => { cmp++; const x = A.mergeTargets(tb, ri, ci), y = A.oldTargets(tb, ri, ci); if (J(x) !== J(y) && diff.length < 3) diff.push({ ri, ci, x, y, rows: tb.rows.map((r) => r.cells.map((c) => [c.colspan || 1, c.rowspan || 1])) }); }));
   }
   t(`페이지 mergeTargets(공용 계산) = 옛 규칙 - 무작위 표 3천 · 칸 ${cmp}개`, !diff.length && cmp > 10000, diff);
+  t(`페이지 '병합 풀기'(splitCell) - 무작위 합친 칸 ${unm}개를 풀어도 격자 온전 · 칸 수 = 풀린 만큼`, !bad.length && unm > 300, bad);
 }
 
 // ---------------------------------------------------------------- ③ 슬라이드 표(studio.js 의 함수를 떼어 가짜 표로 - slide_cells_check 와 같은 방식)
