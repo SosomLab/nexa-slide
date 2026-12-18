@@ -590,7 +590,7 @@
     "이 칸에는 댓글이 있습니다 - 메모와 댓글은 한 칸에 함께 둘 수 없습니다(댓글 탭)": "This cell has a comment - a cell cannot have both a note and a comment (Comments tab)",
     "이 칸의 메모를 댓글로 바꿉니다 - 메모 글이 댓글의 첫 글이 되고 메모는 없어집니다(한 칸에 메모와 댓글을 함께 둘 수 없습니다)": "Convert this cell's note to a comment - the note text becomes the first post and the note is removed (a cell cannot have both)",
     "댓글로 바꾸기": "Convert to comment",
-    "댓글 - 셀에 남기는 글 스레드(Excel 댓글로 내보낸다 · Ctrl+Alt+M)": "Comments - discussion threads on cells (exported as Excel comments · Ctrl+Alt+M)",
+    "댓글 - 사람끼리 남기는 글 스레드(Excel 댓글로 내보낸다 · Ctrl+Alt+M)": "Comments - discussion threads between people (exported as Excel comments · Ctrl+Alt+M)",
   });
   en.patterns.push([/^댓글 · (.+)$/s, "Comment · $1", "whole"]);
   en.patterns.push(

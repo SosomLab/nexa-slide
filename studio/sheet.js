@@ -3202,6 +3202,7 @@
       { h: "문서" },
       { label: "시트 테마…", act: () => themeMenu(b) },
       { label: "글꼴 세트…", act: () => fontMenu(b) },
+      ...(CMT ? [CMT.menuItem()] : []),  // 새 댓글(공용 - 슬라이드 · 페이지 더보기 메뉴와 같은 항목)
       ...(vba && !vba.hidden ? [{ label: "VBA 코드 보기·고치기", act: () => vba.click() }] : []), "-",
       { label: "편집기 화면 배치 초기화", act: () => { LS.set("sheetNoSide", ""); LS.set("sheetSideW", ""); location.reload(); } },
     ], { right: true }); };

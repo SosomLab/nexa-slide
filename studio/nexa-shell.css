@@ -183,7 +183,7 @@ body.splitting { user-select: none; }
 .nx-cmt-lost { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; padding-top: 8px; border-top: 1px dashed var(--line); }
 /* 화면 위 표지(말풍선) - layer 안에 절대 위치 · 왼쪽 아래가 앵커 점 · 화면 배율과 상관없이 같은 크기(모듈이 scale(1/배율)) */
 .nx-cmt-mark { position: absolute; transform-origin: 0 100%; pointer-events: auto; display: inline-flex; align-items: center; gap: 2px; height: 22px; min-width: 22px; padding: 0 4px;
-  border: 1px solid var(--info); border-radius: 11px 11px 11px 2px; background: #fff; color: var(--info); font-size: 13px; line-height: 1; box-shadow: var(--sh1); cursor: pointer; z-index: 5; }
+  border: 1px solid var(--cmt); border-radius: 11px 11px 11px 2px; background: #fff; color: var(--cmt); font-size: 13px; line-height: 1; box-shadow: var(--sh1); cursor: pointer; z-index: 5; }
 .nx-cmt-mark span { font-size: 11px; font-weight: 700; }
-.nx-cmt-mark:hover, .nx-cmt-mark.on { background: var(--info); color: #fff; }
+.nx-cmt-mark:hover, .nx-cmt-mark.on { background: var(--cmt); color: #fff; }  /* 표지 색 = 공용 --cmt(시트 칸 표지와 같다) */
 .nx-cmt-mark.done { border-color: var(--ok); color: var(--ok); opacity: .7; }
