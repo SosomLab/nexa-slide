@@ -202,6 +202,52 @@ eq("줄바꿈에서 줄을 나눈다(서식 유지 · 빈 줄)", T.splitLines([{
   const c3 = T.insertBlocks(P, { id: "p", off: 1 }, [{ id: "x", type: "p", style: "h2", runs: [{ t: "끼움" }] }], nid, true);
   eq("closed 여도 블록 하나(한 줄 복사)는 지금처럼 잇는다", [c3.blocks.length, T.text(c3.blocks[0].runs), c3.blocks[0].style], [1, "앞끼움뒤", undefined]);
 }
+// 댓글 표지(cm) - 공백으로 이은 정렬된 스레드 id · 전용 함수로만 단다(페이지 댓글 · DOCX 와 같은 규칙)
+{
+  eq("cm - MARKS 끝(img 다음)", T.MARKS.slice(-2), ["img", "cm"]);
+  const P = () => [{ id: "p1", type: "p", runs: [{ t: "가나다라마" }] }, { id: "p2", type: "p", runs: [{ t: "바사아" }] }];
+  const a1 = T.cmAdd(P(), { id: "p1", off: 1 }, { id: "p1", off: 3 }, "c7");
+  eq("cmAdd - 한 문단 구간", a1[0].runs, [{ t: "가" }, { t: "나다", cm: "c7" }, { t: "라마" }]);
+  const a2 = T.cmAdd(a1, { id: "p1", off: 2 }, { id: "p1", off: 4 }, "c1");
+  eq("cmAdd - 겹침은 정렬된 'c1 c7'", a2[0].runs, [{ t: "가" }, { t: "나", cm: "c7" }, { t: "다", cm: "c1 c7" }, { t: "라", cm: "c1" }, { t: "마" }]);
+  eq("cmIds - 집합", [...T.cmIds(a2)].sort(), ["c1", "c7"]);
+  eq("정규화 - cm 글은 정렬 · 중복 제거 · 빈 글은 뺀다", T.normalize([{ t: "a", cm: "c7  c1 c7" }, { t: "b", cm: " " }]), [{ t: "a", cm: "c1 c7" }, { t: "b" }]);
+  eq("cmRemove - 그 id 만 떼고 합친다", T.cmRemove(a2, "c1")[0].runs, [{ t: "가" }, { t: "나다", cm: "c7" }, { t: "라마" }]);
+  eq("cmRemove - 없는 id 면 같은 배열", T.cmRemove(a2, "zz") === a2, true);
+  const x = T.cmAdd(P(), { id: "p1", off: 3 }, { id: "p2", off: 2 }, "c3");
+  eq("cmAdd - 문단을 넘는 범위", [x[0].runs, x[1].runs], [[{ t: "가나다" }, { t: "라마", cm: "c3" }], [{ t: "바사", cm: "c3" }, { t: "아" }]]);
+  eq("cmSpan - 첫 표지 ~ 끝 표지", T.cmSpan(x, "c3"), { a: { id: "p1", off: 3 }, f: { id: "p2", off: 2 } });
+  eq("cmText - 걸친 글", T.cmText(x, "c3"), "라마바사");
+  // 치기 - 끝에서 치면 빠지고 가운데서 치면 포함(Word 와 같다)
+  const r = [{ t: "가" }, { t: "나다", cm: "c7" }, { t: "라" }];
+  eq("치기 - 댓글 가운데는 범위 안", T.insertText(r, 2, "X"), [{ t: "가" }, { t: "나X다", cm: "c7" }, { t: "라" }]);
+  eq("치기 - 댓글 끝에서는 빠진다", T.insertText(r, 3, "X"), [{ t: "가" }, { t: "나다", cm: "c7" }, { t: "X라" }]);
+  eq("치기 - 댓글 첫머리(앞 글자 서식)는 범위 밖", T.insertText(r, 1, "X"), [{ t: "가X" }, { t: "나다", cm: "c7" }, { t: "라" }]);
+  eq("치기 - 문단 맨 앞의 댓글 앞은 범위 밖", T.insertText([{ t: "나다", cm: "c7" }], 0, "X"), [{ t: "X" }, { t: "나다", cm: "c7" }]);
+  const ov = [{ t: "나", cm: "c7" }, { t: "다", cm: "c1 c7" }, { t: "라", cm: "c1" }];
+  eq("치기 - 겹침 경계에서는 이어지는 댓글만", T.insertText(ov, 1, "X"), [{ t: "나X", cm: "c7" }, { t: "다", cm: "c1 c7" }, { t: "라", cm: "c1" }]);
+  eq("치기 - 겹침 끝 경계(c7 끝 · c1 계속)", T.insertText(ov, 2, "X"), [{ t: "나", cm: "c7" }, { t: "다", cm: "c1 c7" }, { t: "X라", cm: "c1" }]);
+  eq("바꾸기 - 댓글 글을 골라 치면 그 댓글을 잇는다", T.replaceText(r, 1, 3, "새"), [{ t: "가" }, { t: "새", cm: "c7" }, { t: "라" }]);
+  eq("marksAt - 끝은 cm 없음", T.marksAt(r, 3), {});
+  // 문단 나누기 · 합치기
+  const sb = T.splitBlock({ id: "p", type: "p", runs: [{ t: "가나다", cm: "c7" }] }, 1, "q");
+  eq("문단 나누기 - 양쪽에 표지가 남는다", [sb[0].runs, sb[1].runs], [[{ t: "가", cm: "c7" }], [{ t: "나다", cm: "c7" }]]);
+  eq("문단 합치기 - 같은 표지는 하나로", T.joinBlocks(sb[0], sb[1]).block.runs, [{ t: "가나다", cm: "c7" }]);
+  // 서식 · 막음
+  eq("서식 지우기는 cm 을 벗기지 않는다", T.clearMarks([{ t: "가", b: true, cm: "c7" }], 0, 1, ["link"]), [{ t: "가", cm: "c7" }]);
+  eq("setMark('cm') 일반 경로는 막는다", T.setMark([{ t: "가" }], 0, 1, "cm", "c9"), [{ t: "가" }]);
+  eq("toggleMark('cm') 도 막는다", T.toggleMark([{ t: "가" }], 0, 1, "cm", "c9"), [{ t: "가" }]);
+  eq("markupRuns(슬라이드 표기)는 cm 을 버린다", T.markupRuns([{ t: "가", b: true, cm: "c7" }]), [{ t: "가", b: true }]);
+  // 붙여넣기 - 문서에 이미 있는 id 는 뗀다(복사 = 복제 금지) · 스레드는 있고 표지가 없는 id(잘라 낸 것)는 남긴다 · 스레드가 없는 id(다른 문서)는 뗀다
+  const clip = [{ id: "q", type: "p", runs: [{ t: "A", cm: "c1" }, { t: "B", cm: "c1 c2" }, { t: "C", cm: "c3" }] },
+    { id: "t", type: "table", rows: [{ id: "r", cells: [{ id: "c", blocks: [{ id: "q2", type: "p", runs: [{ t: "D", cm: "c2 c3" }] }] }] }] }];
+  const pz = T.cmPaste(clip, new Set(["c1"]), ["c1", "c2"]);
+  eq("붙여넣기 - c1 은 문서에 있어 뗌 · c2 는 잘라 낸 것이라 남김 · c3 은 스레드가 없어 뗌", [pz[0].runs, pz[1].rows[0].cells[0].blocks[0].runs], [[{ t: "A" }, { t: "B", cm: "c2" }, { t: "C" }], [{ t: "D", cm: "c2" }]]);
+  eq("붙여넣기 - 원본은 고치지 않는다", clip[0].runs[1].cm, "c1 c2");
+  eq("cmStrip - 모두 뗀다(표 칸 안까지)", [...T.cmIds(T.cmStrip(clip))], []);
+  eq("cmIds - 표 칸 안까지", [...T.cmIds(clip)].sort(), ["c1", "c2", "c3"]);
+  eq("cmRemove - 표 칸 안 · 바뀐 칸만 새 객체", (() => { const o = T.cmRemove(clip, "c3"); return [o[1].rows[0].cells[0].blocks[0].runs, o[1] !== clip[1]]; })(), [[{ t: "D", cm: "c2" }], true]);
+}
 n++;
 console.log(fails ? `\n실패 ${fails}` : `\n전부 통과 (${n}사례)`);
 process.exit(fails ? 1 : 0);

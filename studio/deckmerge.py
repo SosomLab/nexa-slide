@@ -12,6 +12,7 @@ prefer = 같은 단위를 양쪽이 다르게 고쳤을 때 이기는 쪽. 서�
 - 슬라이드 덱: 덱 속성 → 장(id) → 장 속성 · 요소(id) → 요소 속성. 위치·크기(x·y·w·h·rot)는 한 묶음.
 - 시트 문서: 탭(id) → 탭 속성(cols·rows 는 열·행마다) · 셀(키) → 셀 내용(f 가 있으면 f, 없으면 v) · 서식 키마다.
   계산값 v 는 내용과 같이 움직이고(수식 셀은 화면이 다시 계산), 서식은 키마다 따로 병합한다.
+- 댓글(슬라이드 slide.comments · 페이지 doc.comments): 스레드(id) → 스레드 속성 · 답글(id). 두 사람이 동시에 다른 댓글 · 답글을 달아도 둘 다 남는다.
 - 순서(장·요소·탭): 한쪽만 순서를 바꿨으면 그쪽, 아니면 theirs. 한쪽만 더한 항목은 그쪽 목록에서 바로 앞 항목 뒤에 넣는다.
 - 삭제 대 수정: 수정이 이긴다(데이터를 잃지 않는 쪽) - 충돌로 남긴다. 양쪽이 같은 id 를 새로 만들면 속성 병합.
 충돌 = [{"path": "slides/s01/elements/e03/text", "kept": "ours"|"theirs", "ours": …, "theirs": …}] - 진 값은 원장·알림에 남긴다.
@@ -27,6 +28,42 @@ def _eq(a, b):
     if a is MISSING or b is MISSING:
         return a is b
     return a == b
+
+
+def _cm_chars(runs):
+    """글 조각 → 글자마다 (글자, 댓글 표지를 뺀 서식(JSON 글), 댓글 id 집합). 조각 꼴이 아니면 None."""
+    import json
+    out = []
+    for r in runs:
+        if not isinstance(r, dict) or not isinstance(r.get("t"), str):
+            return None
+        key = json.dumps({k: v for k, v in r.items() if k not in ("t", "cm")}, sort_keys=True, ensure_ascii=False)
+        ids = frozenset(r["cm"].split()) if isinstance(r.get("cm"), str) else frozenset()
+        out += [(ch, key, ids, "img" in r) for ch in r["t"]]
+    return out
+
+
+def merge_runs_cm(b, o, t):
+    """같은 문단의 글을 두 쪽이 서식 · 글은 같게 두고 댓글 표지(cm)만 다르게 고쳤으면 글자마다 합친다 - 아니면 None(값 하나 규칙으로).
+    글자마다 = 두 쪽에 다 있는 id + 한쪽이 새로 단 id(기준에 없던 것). 한쪽이 뗀 id(기준에 있던 것)는 뗀다. 기준의 글이 다르면 기준 없이 합집합."""
+    import json
+    if not isinstance(o, list) or not isinstance(t, list):
+        return None
+    co, ct = _cm_chars(o), _cm_chars(t)
+    if co is None or ct is None or [x[:2] for x in co] != [x[:2] for x in ct]:
+        return None
+    cb = _cm_chars(b) if isinstance(b, list) else None
+    if cb is None or [x[:2] for x in cb] != [x[:2] for x in co]:
+        cb = [(None, None, frozenset(), False)] * len(co)
+    out = []
+    for (ch, key, io, img), (_, _, it, _), (_, _, ib, _) in zip(co, ct, cb):
+        ids = (io & it) | (io - ib) | (it - ib)
+        cm = " ".join(sorted(ids))
+        if out and not img and not out[-1][3] and out[-1][1] == key and out[-1][2] == cm:
+            out[-1][0] += ch
+        else:
+            out.append([ch, key, cm, img])
+    return [{"t": s, **json.loads(key), **({"cm": cm} if cm else {})} for s, key, cm, _ in out]
 
 
 class _M:
@@ -115,7 +152,19 @@ class _M:
         return self.keys(path, b, o, t, groups=(GEOM,))
 
     def slide(self, path, b, o, t):
-        return self.keys(path, b, o, t, special={"elements": lambda p, *x: self.ilist(p, *(v if v is not MISSING else [] for v in x), self.element)})
+        return self.keys(path, b, o, t, special={"elements": lambda p, *x: self.ilist(p, *(v if v is not MISSING else [] for v in x), self.element),
+                                                 "comments": self._clst(self.thread)})
+
+    # ---- 댓글(세 화면 같은 형식 - 공용 nexa-comments.js) - 스레드 id 마다, 답글도 id 마다(같은 스레드에 동시에 단 답글이 둘 다 남는다)
+    def thread(self, path, b, o, t):
+        return self.keys(path, b, o, t, special={"replies": self._clst(self.keys)})
+
+    def _clst(self, item):
+        """댓글 · 답글 목록 - 다 지워져 빈 목록이 되었고 한쪽이 키를 지웠으면(화면은 빈 목록을 키째 지운다) 키도 뺀다."""
+        def f(p, b, o, t):
+            r = self.ilist(p, *(v if v is not MISSING else [] for v in (b, o, t)), item)
+            return MISSING if isinstance(r, list) and not r and (o is MISSING or t is MISSING) else r
+        return f
 
     # ---- 시트 문서
     @staticmethod
@@ -170,7 +219,15 @@ class _M:
         return lambda p, *x: self.ilist(p, *(v if v is not MISSING else [] for v in x), item)
 
     def pblock(self, path, b, o, t):
-        return self.keys(path, b, o, t, special={"rows": self._lst(self.prow)})
+        return self.keys(path, b, o, t, special={"rows": self._lst(self.prow), "runs": self.pruns})
+
+    def pruns(self, path, b, o, t):
+        """문단의 글 - 값 하나. 다만 두 쪽이 댓글 표지(cm)만 다르게 고쳤으면 글자마다 합친다(동시에 단 댓글이 둘 다 남게)."""
+        if not _eq(o, t) and not _eq(o, b) and not _eq(t, b):
+            r = merge_runs_cm(None if b is MISSING else b, None if o is MISSING else o, None if t is MISSING else t)
+            if r is not None:
+                return r
+        return self.val(path, b, o, t)
 
     def prow(self, path, b, o, t):
         return self.keys(path, b, o, t, special={"cells": self._lst(self.pcell)})
@@ -189,7 +246,7 @@ class _M:
             one = lambda p, *x: self.keys(p, *(v if v is not MISSING else {} for v in x))  # noqa: E731 - 스타일은 이름마다
             res = self.keys("", {k: v for k, v in b.items() if k not in SKIP_TOP}, {k: v for k, v in o.items() if k not in SKIP_TOP},
                             {k: v for k, v in t.items() if k not in SKIP_TOP},
-                            special={"blocks": lst(self.pblock), "objects": lst(self.element), "page": self.ppage, "styles": one})
+                            special={"blocks": lst(self.pblock), "objects": lst(self.element), "page": self.ppage, "styles": one, "comments": self._clst(self.thread)})
             for k in SKIP_TOP:
                 if k in o:
                     res[k] = o[k]

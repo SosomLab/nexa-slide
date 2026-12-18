@@ -3175,5 +3175,873 @@
     }
    }
   ]
+ },
+ {
+  "name": "페이지 댓글 - 같은 문단에 동시에 단 서로 다른 댓글 - 스레드도 표지도 둘 다 남는다(글자마다 cm 합침)",
+  "prefer": "ours",
+  "base": {
+   "id": "p",
+   "kind": "page",
+   "title": "문서",
+   "page": {
+    "size": "A4"
+   },
+   "styles": {
+    "body": {}
+   },
+   "blocks": [
+    {
+     "id": "b1",
+     "type": "p",
+     "runs": [
+      {
+       "t": "가나다라"
+      }
+     ]
+    }
+   ],
+   "objects": []
+  },
+  "ours": {
+   "id": "p",
+   "kind": "page",
+   "title": "문서",
+   "page": {
+    "size": "A4"
+   },
+   "styles": {
+    "body": {}
+   },
+   "blocks": [
+    {
+     "id": "b1",
+     "type": "p",
+     "runs": [
+      {
+       "t": "가",
+       "cm": "c1"
+      },
+      {
+       "t": "나다라"
+      }
+     ]
+    }
+   ],
+   "objects": [],
+   "comments": [
+    {
+     "id": "c1",
+     "author": "갑",
+     "at": "2026-12-18T00:00:00Z",
+     "text": "내 댓글",
+     "anchor": {
+      "cm": "c1",
+      "block": "b1",
+      "quote": "가"
+     }
+    }
+   ]
+  },
+  "theirs": {
+   "id": "p",
+   "kind": "page",
+   "title": "문서",
+   "page": {
+    "size": "A4"
+   },
+   "styles": {
+    "body": {}
+   },
+   "blocks": [
+    {
+     "id": "b1",
+     "type": "p",
+     "runs": [
+      {
+       "t": "가나다"
+      },
+      {
+       "t": "라",
+       "cm": "c2"
+      }
+     ]
+    }
+   ],
+   "objects": [],
+   "comments": [
+    {
+     "id": "c2",
+     "author": "갑",
+     "at": "2026-12-18T00:00:00Z",
+     "text": "남의 댓글",
+     "anchor": {
+      "cm": "c2",
+      "block": "b1",
+      "quote": "라"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "id": "p",
+   "kind": "page",
+   "title": "문서",
+   "page": {
+    "size": "A4"
+   },
+   "styles": {
+    "body": {}
+   },
+   "blocks": [
+    {
+     "id": "b1",
+     "type": "p",
+     "runs": [
+      {
+       "t": "가",
+       "cm": "c1"
+      },
+      {
+       "t": "나다"
+      },
+      {
+       "t": "라",
+       "cm": "c2"
+      }
+     ]
+    }
+   ],
+   "objects": [],
+   "comments": [
+    {
+     "id": "c1",
+     "author": "갑",
+     "at": "2026-12-18T00:00:00Z",
+     "text": "내 댓글",
+     "anchor": {
+      "cm": "c1",
+      "block": "b1",
+      "quote": "가"
+     }
+    },
+    {
+     "id": "c2",
+     "author": "갑",
+     "at": "2026-12-18T00:00:00Z",
+     "text": "남의 댓글",
+     "anchor": {
+      "cm": "c2",
+      "block": "b1",
+      "quote": "라"
+     }
+    }
+   ]
+  },
+  "conflicts": 0
+ },
+ {
+  "name": "페이지 댓글 - 같은 스레드의 동시 답글은 둘 다 남는다",
+  "prefer": "ours",
+  "base": {
+   "id": "p",
+   "kind": "page",
+   "title": "문서",
+   "page": {
+    "size": "A4"
+   },
+   "styles": {
+    "body": {}
+   },
+   "blocks": [
+    {
+     "id": "b1",
+     "type": "p",
+     "runs": [
+      {
+       "t": "가나다라"
+      }
+     ]
+    }
+   ],
+   "objects": [],
+   "comments": [
+    {
+     "id": "c1",
+     "author": "갑",
+     "at": "2026-12-18T00:00:00Z",
+     "text": "질문"
+    }
+   ]
+  },
+  "ours": {
+   "id": "p",
+   "kind": "page",
+   "title": "문서",
+   "page": {
+    "size": "A4"
+   },
+   "styles": {
+    "body": {}
+   },
+   "blocks": [
+    {
+     "id": "b1",
+     "type": "p",
+     "runs": [
+      {
+       "t": "가나다라"
+      }
+     ]
+    }
+   ],
+   "objects": [],
+   "comments": [
+    {
+     "id": "c1",
+     "author": "갑",
+     "at": "2026-12-18T00:00:00Z",
+     "text": "질문",
+     "replies": [
+      {
+       "id": "r1",
+       "author": "갑",
+       "at": "2026-12-18T00:00:00Z",
+       "text": "내 답"
+      }
+     ]
+    }
+   ]
+  },
+  "theirs": {
+   "id": "p",
+   "kind": "page",
+   "title": "문서",
+   "page": {
+    "size": "A4"
+   },
+   "styles": {
+    "body": {}
+   },
+   "blocks": [
+    {
+     "id": "b1",
+     "type": "p",
+     "runs": [
+      {
+       "t": "가나다라"
+      }
+     ]
+    }
+   ],
+   "objects": [],
+   "comments": [
+    {
+     "id": "c1",
+     "author": "갑",
+     "at": "2026-12-18T00:00:00Z",
+     "text": "질문",
+     "replies": [
+      {
+       "id": "r2",
+       "author": "갑",
+       "at": "2026-12-18T00:00:00Z",
+       "text": "남의 답"
+      }
+     ]
+    }
+   ]
+  },
+  "expect": {
+   "id": "p",
+   "kind": "page",
+   "title": "문서",
+   "page": {
+    "size": "A4"
+   },
+   "styles": {
+    "body": {}
+   },
+   "blocks": [
+    {
+     "id": "b1",
+     "type": "p",
+     "runs": [
+      {
+       "t": "가나다라"
+      }
+     ]
+    }
+   ],
+   "objects": [],
+   "comments": [
+    {
+     "id": "c1",
+     "author": "갑",
+     "at": "2026-12-18T00:00:00Z",
+     "text": "질문",
+     "replies": [
+      {
+       "id": "r1",
+       "author": "갑",
+       "at": "2026-12-18T00:00:00Z",
+       "text": "내 답"
+      },
+      {
+       "id": "r2",
+       "author": "갑",
+       "at": "2026-12-18T00:00:00Z",
+       "text": "남의 답"
+      }
+     ]
+    }
+   ]
+  },
+  "conflicts": 0
+ },
+ {
+  "name": "슬라이드 댓글 - 한쪽 해결 · 다른 쪽 답글 - 둘 다",
+  "prefer": "ours",
+  "base": {
+   "id": "d",
+   "title": "덱",
+   "slides": [
+    {
+     "id": "s1",
+     "layout": "blank",
+     "elements": [],
+     "comments": [
+      {
+       "id": "c1",
+       "author": "갑",
+       "at": "2026-12-18T00:00:00Z",
+       "text": "질문"
+      }
+     ]
+    }
+   ]
+  },
+  "ours": {
+   "id": "d",
+   "title": "덱",
+   "slides": [
+    {
+     "id": "s1",
+     "layout": "blank",
+     "elements": [],
+     "comments": [
+      {
+       "id": "c1",
+       "author": "갑",
+       "at": "2026-12-18T00:00:00Z",
+       "text": "질문",
+       "resolved": true
+      }
+     ]
+    }
+   ]
+  },
+  "theirs": {
+   "id": "d",
+   "title": "덱",
+   "slides": [
+    {
+     "id": "s1",
+     "layout": "blank",
+     "elements": [],
+     "comments": [
+      {
+       "id": "c1",
+       "author": "갑",
+       "at": "2026-12-18T00:00:00Z",
+       "text": "질문",
+       "replies": [
+        {
+         "id": "r9",
+         "author": "갑",
+         "at": "2026-12-18T00:00:00Z",
+         "text": "답"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "expect": {
+   "id": "d",
+   "title": "덱",
+   "slides": [
+    {
+     "id": "s1",
+     "layout": "blank",
+     "elements": [],
+     "comments": [
+      {
+       "id": "c1",
+       "author": "갑",
+       "at": "2026-12-18T00:00:00Z",
+       "text": "질문",
+       "replies": [
+        {
+         "id": "r9",
+         "author": "갑",
+         "at": "2026-12-18T00:00:00Z",
+         "text": "답"
+        }
+       ],
+       "resolved": true
+      }
+     ]
+    }
+   ]
+  },
+  "conflicts": 0
+ },
+ {
+  "name": "페이지 댓글 - 마지막 스레드를 지우면 키째 빠진다",
+  "prefer": "ours",
+  "base": {
+   "id": "p",
+   "kind": "page",
+   "title": "문서",
+   "page": {
+    "size": "A4"
+   },
+   "styles": {
+    "body": {}
+   },
+   "blocks": [
+    {
+     "id": "b1",
+     "type": "p",
+     "runs": [
+      {
+       "t": "가나다라"
+      }
+     ]
+    }
+   ],
+   "objects": [],
+   "comments": [
+    {
+     "id": "c1",
+     "author": "갑",
+     "at": "2026-12-18T00:00:00Z",
+     "text": "질문"
+    }
+   ]
+  },
+  "ours": {
+   "id": "p",
+   "kind": "page",
+   "title": "문서",
+   "page": {
+    "size": "A4"
+   },
+   "styles": {
+    "body": {}
+   },
+   "blocks": [
+    {
+     "id": "b1",
+     "type": "p",
+     "runs": [
+      {
+       "t": "가나다라"
+      }
+     ]
+    }
+   ],
+   "objects": []
+  },
+  "theirs": {
+   "id": "p",
+   "kind": "page",
+   "title": "문서",
+   "page": {
+    "size": "A4"
+   },
+   "styles": {
+    "body": {}
+   },
+   "blocks": [
+    {
+     "id": "b1",
+     "type": "p",
+     "runs": [
+      {
+       "t": "가나다라"
+      }
+     ]
+    }
+   ],
+   "objects": [],
+   "comments": [
+    {
+     "id": "c1",
+     "author": "갑",
+     "at": "2026-12-18T00:00:00Z",
+     "text": "질문"
+    }
+   ]
+  },
+  "expect": {
+   "id": "p",
+   "kind": "page",
+   "title": "문서",
+   "page": {
+    "size": "A4"
+   },
+   "styles": {
+    "body": {}
+   },
+   "blocks": [
+    {
+     "id": "b1",
+     "type": "p",
+     "runs": [
+      {
+       "t": "가나다라"
+      }
+     ]
+    }
+   ],
+   "objects": []
+  },
+  "conflicts": 0
+ },
+ {
+  "name": "슬라이드 댓글 - 같은 글을 다르게 고치면 충돌(prefer)",
+  "prefer": "theirs",
+  "base": {
+   "id": "d",
+   "title": "덱",
+   "slides": [
+    {
+     "id": "s1",
+     "layout": "blank",
+     "elements": [],
+     "comments": [
+      {
+       "id": "c1",
+       "author": "갑",
+       "at": "2026-12-18T00:00:00Z",
+       "text": "질문"
+      }
+     ]
+    }
+   ]
+  },
+  "ours": {
+   "id": "d",
+   "title": "덱",
+   "slides": [
+    {
+     "id": "s1",
+     "layout": "blank",
+     "elements": [],
+     "comments": [
+      {
+       "id": "c1",
+       "author": "갑",
+       "at": "2026-12-18T00:00:00Z",
+       "text": "질문(고침 갑)"
+      }
+     ]
+    }
+   ]
+  },
+  "theirs": {
+   "id": "d",
+   "title": "덱",
+   "slides": [
+    {
+     "id": "s1",
+     "layout": "blank",
+     "elements": [],
+     "comments": [
+      {
+       "id": "c1",
+       "author": "갑",
+       "at": "2026-12-18T00:00:00Z",
+       "text": "질문(고침 을)"
+      }
+     ]
+    }
+   ]
+  },
+  "expect": {
+   "id": "d",
+   "title": "덱",
+   "slides": [
+    {
+     "id": "s1",
+     "layout": "blank",
+     "elements": [],
+     "comments": [
+      {
+       "id": "c1",
+       "author": "갑",
+       "at": "2026-12-18T00:00:00Z",
+       "text": "질문(고침 을)"
+      }
+     ]
+    }
+   ]
+  },
+  "conflicts": 1
+ },
+ {
+  "name": "페이지 댓글 - 한쪽은 c1 표지를 떼고 다른 쪽은 c2 를 단다 - c1 은 빠지고 c2 는 남는다",
+  "prefer": "ours",
+  "base": {
+   "id": "p",
+   "kind": "page",
+   "title": "문서",
+   "page": {
+    "size": "A4"
+   },
+   "styles": {
+    "body": {}
+   },
+   "blocks": [
+    {
+     "id": "b1",
+     "type": "p",
+     "runs": [
+      {
+       "t": "가",
+       "cm": "c1"
+      },
+      {
+       "t": "나다라"
+      }
+     ]
+    }
+   ],
+   "objects": [],
+   "comments": [
+    {
+     "id": "c1",
+     "author": "갑",
+     "at": "2026-12-18T00:00:00Z",
+     "text": "내 댓글",
+     "anchor": {
+      "cm": "c1",
+      "block": "b1",
+      "quote": "가"
+     }
+    }
+   ]
+  },
+  "ours": {
+   "id": "p",
+   "kind": "page",
+   "title": "문서",
+   "page": {
+    "size": "A4"
+   },
+   "styles": {
+    "body": {}
+   },
+   "blocks": [
+    {
+     "id": "b1",
+     "type": "p",
+     "runs": [
+      {
+       "t": "가나다라"
+      }
+     ]
+    }
+   ],
+   "objects": []
+  },
+  "theirs": {
+   "id": "p",
+   "kind": "page",
+   "title": "문서",
+   "page": {
+    "size": "A4"
+   },
+   "styles": {
+    "body": {}
+   },
+   "blocks": [
+    {
+     "id": "b1",
+     "type": "p",
+     "runs": [
+      {
+       "t": "가",
+       "cm": "c1"
+      },
+      {
+       "t": "나다"
+      },
+      {
+       "t": "라",
+       "cm": "c2"
+      }
+     ]
+    }
+   ],
+   "objects": [],
+   "comments": [
+    {
+     "id": "c1",
+     "author": "갑",
+     "at": "2026-12-18T00:00:00Z",
+     "text": "내 댓글",
+     "anchor": {
+      "cm": "c1",
+      "block": "b1",
+      "quote": "가"
+     }
+    },
+    {
+     "id": "c2",
+     "author": "을",
+     "at": "2026-12-18T00:00:00Z",
+     "text": "남의 댓글"
+    }
+   ]
+  },
+  "expect": {
+   "id": "p",
+   "kind": "page",
+   "title": "문서",
+   "page": {
+    "size": "A4"
+   },
+   "styles": {
+    "body": {}
+   },
+   "blocks": [
+    {
+     "id": "b1",
+     "type": "p",
+     "runs": [
+      {
+       "t": "가나다"
+      },
+      {
+       "t": "라",
+       "cm": "c2"
+      }
+     ]
+    }
+   ],
+   "objects": [],
+   "comments": [
+    {
+     "id": "c2",
+     "author": "을",
+     "at": "2026-12-18T00:00:00Z",
+     "text": "남의 댓글"
+    }
+   ]
+  },
+  "conflicts": 0
+ },
+ {
+  "name": "페이지 글 - 글자가 다르면 cm 합침 없이 값 하나(충돌)",
+  "prefer": "ours",
+  "base": {
+   "id": "p",
+   "kind": "page",
+   "title": "문서",
+   "page": {
+    "size": "A4"
+   },
+   "styles": {
+    "body": {}
+   },
+   "blocks": [
+    {
+     "id": "b1",
+     "type": "p",
+     "runs": [
+      {
+       "t": "가나다라"
+      }
+     ]
+    }
+   ],
+   "objects": []
+  },
+  "ours": {
+   "id": "p",
+   "kind": "page",
+   "title": "문서",
+   "page": {
+    "size": "A4"
+   },
+   "styles": {
+    "body": {}
+   },
+   "blocks": [
+    {
+     "id": "b1",
+     "type": "p",
+     "runs": [
+      {
+       "t": "가나다라마",
+       "cm": "c1"
+      }
+     ]
+    }
+   ],
+   "objects": []
+  },
+  "theirs": {
+   "id": "p",
+   "kind": "page",
+   "title": "문서",
+   "page": {
+    "size": "A4"
+   },
+   "styles": {
+    "body": {}
+   },
+   "blocks": [
+    {
+     "id": "b1",
+     "type": "p",
+     "runs": [
+      {
+       "t": "가나다라",
+       "cm": "c2"
+      }
+     ]
+    }
+   ],
+   "objects": []
+  },
+  "expect": {
+   "id": "p",
+   "kind": "page",
+   "title": "문서",
+   "page": {
+    "size": "A4"
+   },
+   "styles": {
+    "body": {}
+   },
+   "blocks": [
+    {
+     "id": "b1",
+     "type": "p",
+     "runs": [
+      {
+       "t": "가나다라마",
+       "cm": "c1"
+      }
+     ]
+    }
+   ],
+   "objects": []
+  },
+  "conflicts": 1
  }
 ]

@@ -20,6 +20,34 @@
     return ka.length === kb.length && ka.every((k) => Object.prototype.hasOwnProperty.call(b, k) && eq(a[k], b[k]));
   }
   const isObj = (x) => x && typeof x === "object" && !Array.isArray(x) && x !== MISSING;
+  /** 글 조각 → 글자마다 [글자, 댓글 표지를 뺀 서식(열쇠 정렬 JSON), 댓글 id 집합, 그림인가] - 조각 꼴이 아니면 null (deckmerge.py _cm_chars) */
+  function cmChars(runs) {
+    const out = [];
+    for (const r of runs) {
+      if (!isObj(r) || typeof r.t !== "string") return null;
+      const m = {}; for (const k of Object.keys(r).sort()) if (k !== "t" && k !== "cm") m[k] = r[k];
+      const key = JSON.stringify(m), ids = new Set(typeof r.cm === "string" ? r.cm.split(/\s+/).filter(Boolean) : []);
+      for (const ch of r.t.split("")) out.push([ch, key, ids, "img" in r]);  // UTF-16 단위로 자른다(합칠 때 다시 잇는다 - 서로게이트도 그대로)
+    }
+    return out;
+  }
+  /** 두 쪽이 댓글 표지만 다르게 고친 문단 글을 글자마다 합친다 - 아니면 null (deckmerge.py merge_runs_cm 과 같은 규칙) */
+  function mergeRunsCm(b, o, t) {
+    if (!Array.isArray(o) || !Array.isArray(t)) return null;
+    const co = cmChars(o), ct = cmChars(t), head = (l) => JSON.stringify(l.map((x) => [x[0], x[1]]));
+    if (!co || !ct || head(co) !== head(ct)) return null;
+    let cb = Array.isArray(b) ? cmChars(b) : null;
+    if (!cb || head(cb) !== head(co)) cb = co.map(() => [null, null, new Set(), false]);
+    const out = [];
+    co.forEach(([ch, key, io, img], k) => {
+      const it = ct[k][2], ib = cb[k][2], ids = new Set();
+      for (const x of io) if (it.has(x) || !ib.has(x)) ids.add(x);
+      for (const x of it) if (!ib.has(x)) ids.add(x);
+      const cm = [...ids].sort().join(" "), last = out[out.length - 1];
+      if (last && !img && !last[3] && last[1] === key && last[2] === cm) last[0] += ch; else out.push([ch, key, cm, img]);
+    });
+    return out.map(([s, key, cm]) => ({ t: s, ...JSON.parse(key), ...(cm ? { cm } : {}) }));
+  }
   const get = (d, k) => (isObj(d) && Object.prototype.hasOwnProperty.call(d, k) ? d[k] : MISSING);
   const orNull = (x) => (x === MISSING ? null : x);
 
@@ -87,7 +115,11 @@
       return seq.map((i) => clone(kept.get(i)));
     }
     const element = (p, b, o, t) => keys(p, b, o, t, null, [GEOM]);
-    const slide = (p, b, o, t) => keys(p, b, o, t, { elements: (pp, ...x) => ilist(pp, ...x.map((v) => (v === MISSING ? [] : v)), element) });
+    // 댓글(세 화면 같은 형식 - nexa-comments.js) - 스레드 id 마다, 답글도 id 마다(deckmerge.py thread 와 같다)
+    //   다 지워져 빈 목록이 되었고 한쪽이 키를 지웠으면(화면은 빈 목록을 키째 지운다) 키도 뺀다
+    const ilst = (item) => (p, b, o, t) => { const r = ilist(p, ...[b, o, t].map((v) => (v === MISSING ? [] : v)), item); return Array.isArray(r) && !r.length && (o === MISSING || t === MISSING) ? MISSING : r; };
+    const thread = (p, b, o, t) => keys(p, b, o, t, { replies: ilst((pp, bb, oo, tt) => keys(pp, bb, oo, tt)) });
+    const slide = (p, b, o, t) => keys(p, b, o, t, { elements: (pp, ...x) => ilist(pp, ...x.map((v) => (v === MISSING ? [] : v)), element), comments: ilst(thread) });
     function cellParts(raw) {
       if (raw === MISSING || raw == null) return [null, {}];
       const o = isObj(raw) ? raw : { v: raw };
@@ -125,7 +157,12 @@
     const tab = (p, b, o, t) => keys(p, b, o, t, { cells, cols: one, rows: one });
     // 페이지 문서(kind page) - 블록마다, 표는 행·칸·칸 안 블록까지 id 로 합친다. 문단의 글(runs)은 값 하나(같은 문단의 글을 둘 다 고치면 충돌)
     const plst = (item) => (p, ...x) => ilist(p, ...x.map((v) => (v === MISSING ? [] : v)), item);
-    const pblock = (p, b, o, t) => keys(p, b, o, t, { rows: plst(prow) });
+    // 문단의 글(runs)은 값 하나 - 다만 두 쪽이 댓글 표지(cm)만 다르게 고쳤으면 글자마다 합친다(deckmerge.py merge_runs_cm 과 같다)
+    function pruns(p, b, o, t) {
+      if (!eq(o, t) && !eq(o, b) && !eq(t, b)) { const r = mergeRunsCm(b === MISSING ? null : b, o === MISSING ? null : o, t === MISSING ? null : t); if (r) return r; }
+      return val(p, b, o, t);
+    }
+    const pblock = (p, b, o, t) => keys(p, b, o, t, { rows: plst(prow), runs: pruns });
     function prow(p, b, o, t) { return keys(p, b, o, t, { cells: plst(pcell) }); }
     function pcell(p, b, o, t) { return keys(p, b, o, t, { blocks: plst(pblock) }); }
     const ppart = (p, ...x) => keys(p, ...x.map((v) => (v === MISSING ? {} : v)), { blocks: plst(pblock) });
@@ -135,7 +172,7 @@
       const strip = (d) => { const r = {}; for (const [k, v] of Object.entries(d)) if (!SKIP_TOP.includes(k)) r[k] = v; return r; };
       const lst = (item) => (p, ...x) => ilist(p, ...x.map((v) => (v === MISSING ? [] : v)), item);
       if ([b.kind, o.kind, t.kind].includes("page")) {
-        const res = keys("", strip(b), strip(o), strip(t), { blocks: lst(pblock), objects: lst(element), page: ppage, styles: one });
+        const res = keys("", strip(b), strip(o), strip(t), { blocks: lst(pblock), objects: lst(element), page: ppage, styles: one, comments: ilst(thread) });
         for (const k of SKIP_TOP) if (k in o) res[k] = o[k];
         return res;
       }
