@@ -27,10 +27,15 @@ const v1=cell('B2'), on1=!U().disabled; U().click(); await w(300); const v2=cell
 U().click(); await w(300); const clean=cell('B2')==null;
 return (v1==='되돌릴 값'&&on1&&v2==null&&on2&&v3==='되돌릴 값'&&off3&&clean)||J({v1,on1,v2,on2,v3,off3,clean});"""),
 ]
-NARROW = {"name": "③ 좁은 창(900px)에서도 #undoBtn · #redoBtn 이 보인다(도구줄 가로 스크롤 맨 앞)",
+# 0.25.248(PG-128 · f8632dd): 시트 도구줄 넘침 우선순위 - ↶↷ 는 prio 6(페이지와 같은 차례 · Ctrl+Z/Y)이라 좁은 창에서는 ⋯ 안일 수 있다 → '보이거나 ⋯ 안 · 누르면 동작'
+NARROW = {"name": "③ 좁은 창(900px) - #undoBtn · #redoBtn 이 보이거나 ⋯ 창 안에 있고, 그 자리에서 누르면 되돌리기 · 다시 실행이 동작",
           "cdp": [{"method": "Emulation.setDeviceMetricsOverride", "params": {"width": 900, "height": 700, "deviceScaleFactor": 1, "mobile": False}, "wait": 600}],
-          "js": PRE + r"""await w(300); const T=q('#tools'); T.scrollLeft=0; await w(100);
-return (innerWidth<=900&&vis(U())&&vis(R()))||J({iw:innerWidth,vis:[vis(U()),vis(R())],u:U()&&U().getBoundingClientRect().toJSON(),sl:T.scrollLeft});"""}
+          "js": PRE + r"""await w(500); const P=()=>q('#tools .nx-morepop'), M=()=>q('#tools .nx-more');
+const where=(e)=>P()&&P().contains(e)?'pop':vis(e)?'bar':'none'; const wu=where(U()), wr=where(R());
+const press=async(e)=>{ if(P()&&P().contains(e)){ M().click(); await w(300); } e.click(); await w(300); if(P()&&!P().hidden) document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); await w(200); };
+const ed=X.ED(); X.selectCell(1,1); X.startEdit('enter','좁은 창 값'); ed.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true})); await w(250);
+const v1=cell('B2'); await press(U()); const v2=cell('B2'); await press(R()); const v3=cell('B2'); await press(U()); const clean=cell('B2')==null;
+return (innerWidth<=900&&wu!=='none'&&wr!=='none'&&v1==='좁은 창 값'&&v2==null&&v3==='좁은 창 값'&&clean)||J({iw:innerWidth,wu,wr,v1,v2,v3,clean});"""}
 if shot:
     NARROW["shot"] = shot
 BACK = {"name": "  창 크기 되돌림", "cdp": [{"method": "Emulation.clearDeviceMetricsOverride", "params": {}, "wait": 300}], "js": "return true;"}
