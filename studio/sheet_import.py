@@ -97,6 +97,20 @@ def shift_formula(f, dr, dc):
     return "".join(p if p.startswith('"') else REF.sub(mv, p) for p in parts)
 
 
+# 칸 테두리 style → 셀 키 bd 의 변(PG-194) - 가는 실선(thin · hair)은 색 글(전과 같다) · 그 밖은 {c, w(pt), dash}
+BORDER_W = {"medium": (1.5, None), "thick": (2.25, None), "double": (2.25, None), "dashed": (0.75, "dash"), "mediumDashed": (1.5, "dash"),
+            "dotted": (0.75, "dot"), "dashDot": (0.75, "dash"), "dashDotDot": (0.75, "dash"), "mediumDashDot": (1.5, "dash"),
+            "mediumDashDotDot": (1.5, "dash"), "slantDashDot": (1.5, "dash")}
+
+
+def border_side(style, c):
+    """XLSX 테두리 style · 색 → bd 의 변 값(thin · hair · 모르는 style = 색 글)"""
+    w = BORDER_W.get(style)
+    if not w:
+        return c
+    return {"c": c, "w": w[0], **({"dash": w[1]} if w[1] else {})}
+
+
 def import_xlsx(src, title=None):
     """xlsx → (시트 문서 dict 의 sheets 목록, warnings)."""
     z = zipfile.ZipFile(src)
@@ -186,10 +200,11 @@ def import_xlsx(src, title=None):
             bd = {}
             for k, side in (("t", "top"), ("r", "right"), ("b", "bottom"), ("l", "left")):
                 e = b.find(N + side)
-                if e is not None and e.get("style"):
-                    bd[k] = color(e.find(N + "color")) or "#000000"
+                if e is not None and e.get("style") and e.get("style") != "none":
+                    bd[k] = border_side(e.get("style"), color(e.find(N + "color")) or "#000000")
             if bd:
-                d["bd"] = next(iter(bd.values())) if len(bd) == 4 and len(set(bd.values())) == 1 else bd
+                vals = list(bd.values())
+                d["bd"] = vals[0] if len(bd) == 4 and all(isinstance(v, str) and v == vals[0] for v in vals) else bd
         al = x.find(N + "alignment")
         if al is not None:
             if al.get("horizontal") in ("left", "center", "right"):

@@ -1,0 +1,103 @@
+# -*- coding: utf-8 -*-
+"""시트 칸 테두리 굵기 · 모양 XLSX 왕복(PG-194) - export_xlsx.cell_format(스타일 번호) → styles.xml 의 border style · 색 → sheet_import(셀 키 bd).
+굵기 3단(가는 · 중간 · 굵은) × 모양 3(실선 · 대시 · 점선) · 색 · 팔레트 이름 · 가는 실선만 있는 문서는 전과 같은 꼴(색 글) · sheet_doc 의 bd 검사.
+Excel 은 띄우지 않는다(XML 대조만)."""
+import copy
+import os
+import re
+import sys
+import zipfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+import tmpfiles  # noqa: E402
+TMP = tmpfiles.process_dir("sheet-bd")  # 시험이 끝나면 지운다
+(TMP / "nexa-slide.json").write_text("{}", encoding="utf-8")
+os.environ["NEXA_SLIDE_WORKSPACE"] = str(TMP)
+import export_xlsx  # noqa: E402
+import sheet_doc  # noqa: E402
+import sheet_import  # noqa: E402
+import sheet_theme  # noqa: E402
+
+FAILS = []
+
+
+def check(name, ok, got=None):
+    print(("OK   " if ok else "FAIL ") + name + ("" if ok else f" → {got}"))
+    if not ok:
+        FAILS.append(name)
+
+
+def roundtrip(cells, name):
+    deck = {"id": "bd", "title": "테두리", "kind": "sheet", "sheets": [{"id": "t1", "name": "탭", "cells": cells}]}
+    out = TMP / f"{name}.xlsx"
+    export_xlsx.export(copy.deepcopy(deck), out)
+    with zipfile.ZipFile(out) as z:
+        st = z.read("xl/styles.xml").decode("utf-8")
+    tabs, _, _ = sheet_import.import_xlsx(out)
+    return st, tabs[0]["cells"]
+
+
+def bd_of(c):
+    return c.get("bd") if isinstance(c, dict) else None
+
+
+# 1) 굵기 3단 × 모양 3 + 색 - 내보낸 style 이름과 다시 읽은 값
+CASES = [  # (변 값, 기대 XLSX style, 가져온 값)
+    ("#FF0000", "thin", "#FF0000"),
+    ({"c": "#FF0000", "w": 0.75}, "thin", "#FF0000"),
+    ({"c": "#00FF00", "w": 1.5}, "medium", {"c": "#00FF00", "w": 1.5}),
+    ({"c": "#0000FF", "w": 2.25}, "thick", {"c": "#0000FF", "w": 2.25}),
+    ({"c": "#112233", "w": 3}, "thick", {"c": "#112233", "w": 2.25}),
+    ({"c": "#FF0000", "w": 0.75, "dash": "dash"}, "dashed", {"c": "#FF0000", "w": 0.75, "dash": "dash"}),
+    ({"c": "#FF0000", "w": 1.5, "dash": "dash"}, "mediumDashed", {"c": "#FF0000", "w": 1.5, "dash": "dash"}),
+    ({"c": "#FF0000", "w": 2.25, "dash": "dash"}, "mediumDashed", {"c": "#FF0000", "w": 1.5, "dash": "dash"}),
+    ({"c": "#FF0000", "w": 0.75, "dash": "dot"}, "dotted", {"c": "#FF0000", "w": 0.75, "dash": "dot"}),
+    ({"c": "#FF0000", "w": 2.25, "dash": "dot"}, "dotted", {"c": "#FF0000", "w": 0.75, "dash": "dot"}),
+]
+cells = {f"B{2 * i + 2}": {"v": i, "bd": {"b": v}} for i, (v, _, _) in enumerate(CASES)}
+st, got = roundtrip(cells, "kinds")
+borders = re.findall(r"<border>(.*?)</border>", st, re.S)
+for i, (v, style, back) in enumerate(CASES):
+    ref = f"B{2 * i + 2}"
+    b = bd_of(got.get(ref)) or {}
+    check(f"{v} → XLSX {style} → {back}", any(f'<bottom style="{style}">' in x for x in borders) and b.get("b") == back, (b, [x for x in borders if "bottom" in x][:3]))
+color_ok = all(re.search(r'<bottom style="medium"><color rgb="FF00FF00"/>', x) for x in borders if 'bottom style="medium"' in x)
+check("색 - 중간 실선 00FF00 그대로", color_ok, [x for x in borders if "medium" in x])
+
+# 2) 가는 실선만 있는 문서 - XLSX 와 가져오기가 전과 같은 꼴(색 글 · 네 변 같으면 글 하나)
+old = {"A1": {"v": 1, "bd": "line"}, "B1": {"v": 2, "bd": "#FF0000"}, "C1": {"v": 3, "bd": {"b": "#00FF00", "r": "line"}}, "D1": {"v": 4, "bd": {"t": "#123456", "r": "#123456", "b": "#123456", "l": "#123456"}}}
+st2, got2 = roundtrip(old, "thin")
+styles2 = set(re.findall(r'style="(\w+)"', "".join(re.findall(r"<borders.*?</borders>", st2, re.S))))
+check("가는 실선 문서 - XLSX 테두리는 thin 만", styles2 == {"thin"}, styles2)
+line = sheet_theme.color_of(None, "line")
+check("가는 실선 문서 - 가져오기 = 색 글(전과 같다)", bd_of(got2["A1"]) == line and bd_of(got2["B1"]) == "#FF0000" and bd_of(got2["C1"]) == {"b": "#00FF00", "r": line} and bd_of(got2["D1"]) == "#123456",
+      [bd_of(got2[k]) for k in ("A1", "B1", "C1", "D1")])
+check("cell_format - 가는 실선은 전과 같은 속성(번호 1 · 색 글)", export_xlsx.cell_format({"bd": "#FF0000"}) == {"top": 1, "top_color": "#FF0000", "right": 1, "right_color": "#FF0000", "bottom": 1, "bottom_color": "#FF0000", "left": 1, "left_color": "#FF0000"},
+      export_xlsx.cell_format({"bd": "#FF0000"}))
+
+# 3) 팔레트 이름 · c 없는 변 객체(= line) - 테마가 풀고 내보낸다
+d = sheet_theme.resolve_cell({"palette": {"line": "#ABCDEF", "primary": "#102030"}}, {"bd": {"b": {"w": 1.5}, "t": {"c": "primary", "w": 2.25, "dash": "dash"}, "l": "line"}})
+check("resolve_cell - 변 객체의 c(없으면 line) · 팔레트 이름을 푼다", d["bd"] == {"b": {"w": 1.5, "c": "#ABCDEF"}, "t": {"c": "#102030", "w": 2.25, "dash": "dash"}, "l": "#ABCDEF"}, d["bd"])
+f = export_xlsx.cell_format(d)
+check("cell_format - medium(2) · mediumDashed(8) · thin(1) + 색", (f["bottom"], f["bottom_color"], f["top"], f["top_color"], f["left"]) == (2, "#ABCDEF", 8, "#102030", 1), f)
+check("cell_format - w 0 변은 선 없음", "bottom" not in export_xlsx.cell_format({"bd": {"b": {"c": "#000000", "w": 0}}}), export_xlsx.cell_format({"bd": {"b": {"c": "#000000", "w": 0}}}))
+
+# 4) 가져오기 style 역매핑(그 밖의 style)
+check("border_side - hair · thin = 색 글 · double = 굵은 · dashDot 류 = 대시", sheet_import.border_side("hair", "#000000") == "#000000" and sheet_import.border_side("thin", "#000000") == "#000000"
+      and sheet_import.border_side("double", "#000000") == {"c": "#000000", "w": 2.25} and sheet_import.border_side("dashDot", "#000000") == {"c": "#000000", "w": 0.75, "dash": "dash"}
+      and sheet_import.border_side("mediumDashDotDot", "#000000") == {"c": "#000000", "w": 1.5, "dash": "dash"})
+
+# 5) sheet_doc - bd 꼴 검사(옛 꼴은 그대로 받는다)
+def deck_of(bd):
+    return {"kind": "sheet", "sheets": [{"id": "t1", "name": "탭", "cells": {"A1": {"v": 1, "bd": bd}}}]}
+
+
+ok_list = ["line", "#FF0000", True, {}, {"t": "line"}, {"b": {"c": "#FF0000", "w": 1.5, "dash": "dash"}}, {"b": {"w": 2.25}}, {"b": {"c": "primary", "w": 0.75, "dash": "dot"}}, {"b": {"w": 0}}]
+bad_list = [{"b": {"w": -1}}, {"b": {"w": "2"}}, {"b": {"dash": "wave"}}, {"b": {"c": 3}}]
+check("sheet_doc - 옛 꼴 · 새 꼴 통과", all(sheet_doc.validate(deck_of(b)) is None for b in ok_list), [(b, sheet_doc.validate(deck_of(b))) for b in ok_list])
+check("sheet_doc - 음수 굵기 · 글 굵기 · 모르는 dash · 색이 글이 아님 거절", all(sheet_doc.validate(deck_of(b)) for b in bad_list), [(b, sheet_doc.validate(deck_of(b))) for b in bad_list])
+
+print(f"\nsheet_border_xlsx: {'실패 ' + str(len(FAILS)) if FAILS else '모두 통과'}")
+sys.exit(1 if FAILS else 0)

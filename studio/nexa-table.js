@@ -194,7 +194,8 @@
    *  → [{r, c, rs, cs, sides}] (boxes 순서 그대로 · sides = "T" "B" "L" "R" 이 그 순서로 든 글 · 걸 변이 없으면 "") */
   function borderSides(boxes, where) {
     const bx = boxes || []; if (!bx.length) return [];
-    const r0 = Math.min(...bx.map((y) => y.r)), r1 = Math.max(...bx.map((y) => y.r + y.rs)), c0 = Math.min(...bx.map((y) => y.c)), c1 = Math.max(...bx.map((y) => y.c + y.cs));
+    let r0 = Infinity, r1 = -Infinity, c0 = Infinity, c1 = -Infinity;  // 펼치기(Math.min(...))는 칸이 아주 많으면(시트 전체 고르기) 인자 수를 넘는다
+    for (const y of bx) { r0 = Math.min(r0, y.r); r1 = Math.max(r1, y.r + y.rs); c0 = Math.min(c0, y.c); c1 = Math.max(c1, y.c + y.cs); }
     const out = where === "box", inn = where === "inner", all = where === "all";
     return bx.map((y) => {
       const T0 = y.r === r0, B0 = y.r + y.rs === r1, L0 = y.c === c0, R0 = y.c + y.cs === c1;

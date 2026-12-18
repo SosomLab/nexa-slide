@@ -49,7 +49,8 @@ const pick = (file, names, ret, pre) => {
 };
 // 페이지 칸 격자 · 시트 표 읽기 - 원문에서 뗀다(낮은 층으로 옮긴 뒤에도 같은 이름 · 도우미가 없으면 건너뛴다)
 const parseHtmlGrid = pick("page.js", ["parseHtmlGrid"], "parseHtmlGrid");
-const parseHtmlTable = pick("sheet.js", ["fmtOfMso", "bdOfCss", "parseHtmlTable"], "parseHtmlTable", "const defSize = () => 11;\n");
+if (fs.existsSync(path.join(DIR, "sheetborder.js"))) require(path.join(DIR, "sheetborder.js"));  // 시트 칸 테두리 규칙(SB.fromCss · pack - PG-194)
+const parseHtmlTable = pick("sheet.js", ["fmtOfMso", "bdOfCss", "parseHtmlTable"], "parseHtmlTable", "const defSize = () => 11;\nconst SB = globalThis.NexaSheetBd;\n");
 
 const READERS = {
   "clip.htmlTable": (h) => C.htmlTable(h),

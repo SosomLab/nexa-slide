@@ -95,9 +95,35 @@ def check_shape(d, where):
     return None
 
 
+BD_DASH = (None, "solid", "dash", "dot")
+
+
+def check_bd(bd):
+    """칸 테두리(셀 키 bd) → 오류 글 또는 None - 변 객체 {c, w(pt), dash} 만 가볍게 본다(색 글 · "line" · true 등 옛 꼴은 그대로 받는다).
+    w 는 0 이상 수 · dash 는 dash | dot(| solid) · c 는 글"""
+    if not isinstance(bd, dict):
+        return None
+    for k, v in bd.items():
+        if not isinstance(v, dict):
+            continue
+        if "w" in v and not _num(v["w"], 0, 20):
+            return f"bd.{k}.w 는 0~20 의 수(pt)"
+        if v.get("dash") not in BD_DASH:
+            return f"bd.{k}.dash 는 dash | dot"
+        if "c" in v and v["c"] is not None and not isinstance(v["c"], str):
+            return f"bd.{k}.c 는 색 글(팔레트 이름 · #RRGGBB)"
+    return None
+
+
 def validate(deck):
-    """시트 문서 → 오류 글 또는 None. 탭마다 drawings 가 목록인지, 도형이 형식에 맞는지, 도형 id 가 탭 안에서 겹치지 않는지"""
+    """시트 문서 → 오류 글 또는 None. 탭마다 drawings 가 목록인지, 도형이 형식에 맞는지, 도형 id 가 탭 안에서 겹치지 않는지 · 칸 테두리 bd 의 변 객체 꼴"""
     for i, t in enumerate(deck.get("sheets") or []):
+        if isinstance(t, dict) and isinstance(t.get("cells"), dict):
+            for ref, c in t["cells"].items():
+                if isinstance(c, dict) and "bd" in c:
+                    e = check_bd(c["bd"])
+                    if e:
+                        return f"탭 {t.get('name') or t.get('id') or i + 1} 칸 {ref}: {e}"
         if not isinstance(t, dict) or "drawings" not in t:
             continue
         where = f"탭 {t.get('name') or t.get('id') or i + 1}"

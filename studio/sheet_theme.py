@@ -90,8 +90,8 @@ def resolve_cell(theme, c):
             d[k] = color_of(theme, d[k])
     if isinstance(d.get("bd"), str):
         d["bd"] = color_of(theme, d["bd"])
-    elif isinstance(d.get("bd"), dict):
-        d["bd"] = {k: color_of(theme, v) for k, v in d["bd"].items() if v}
+    elif isinstance(d.get("bd"), dict):  # 변 = 색 | {c, w(pt), dash}(c 없으면 "line" - 굵기 · 모양이 있는 변 · PG-194)
+        d["bd"] = {k: ({**v, "c": color_of(theme, v.get("c") or "line")} if isinstance(v, dict) else color_of(theme, v)) for k, v in d["bd"].items() if v}
     return d
 
 
