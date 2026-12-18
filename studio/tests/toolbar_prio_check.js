@@ -32,6 +32,22 @@ eq("구분선 너비 - 1px 모자라면 더 숨김", J(P([it(40, 9), it(9, 0, 1)
 eq("안 보이는 것(w 0)은 건드리지 않음", J(P([it(30, 9), it(0, 1), it(30, 1), it(30, 8)], 95, 4, 20)), J([2]));
 eq("하나도 안 들어가면 모두 숨김", J(P([it(80, 9), it(80, 8)], 60, 4, 30)), J([0, 1]));
 eq("간격 없음(gap 0) · ⋯ 너비 없음", J(P([it(50, 1), it(50, 2), it(50, 3)], 120)), J([0]));
+// tie - 분리형 단추(왼쪽 + ▾)는 한 덩어리: 둘 중 하나만 숨는 일 없음 · 되넣기도 함께 · 너비 합산
+const tt = (w, prio, tie) => ({ w, prio, sep: false, tie: !!tie });
+eq("tie - 묶음 없이는 ▾ 만 숨는 폭(대조 - 40)", J(P([tt(30, 9), tt(30, 10), tt(16, 10), tt(30, 8)], 40, 0, 0)), J([0, 2, 3]));
+eq("tie - 같은 폭(40)에서 덩어리(46)가 안 들어가면 왼쪽 · ▾ 둘 다 숨김(빈자리엔 30 짜리가 되들어감)", J(P([tt(30, 9), tt(30, 10), tt(16, 10, 1), tt(30, 8)], 40, 0, 0)), J([1, 2, 3]));
+eq("tie - 덩어리 너비 합산 - 들어가면(80) 낮은 다른 것만 숨김", J(P([tt(30, 9), tt(30, 10), tt(16, 10, 1), tt(30, 8)], 80, 0, 0)), J([3]));
+eq("tie - 우선순위는 앞 단위의 것(▾ 의 prio 는 안 봄)", J(P([tt(30, 9), tt(30, 1), tt(16, 10, 1), tt(30, 8)], 90, 0, 0)), J([1, 2]));
+eq("tie - 되넣기도 함께(큰 것을 숨긴 뒤 남은 자리에 덩어리째 - 240)", J(P([tt(30, 1), tt(16, 1, 1), tt(100, 2), tt(150, 9)], 240, 4, 30)), J([2]));
+eq("tie - 되넣기 자리가 덩어리에 모자라면 둘 다 숨김(236)", J(P([tt(30, 1), tt(16, 1, 1), tt(100, 2), tt(150, 9)], 236, 4, 30)), J([0, 1, 2]));
+eq("tie - 대조: 묶음 없이 236 이면 왼쪽만 되넣고 ▾ 는 숨음", J(P([tt(30, 1), tt(16, 1), tt(100, 2), tt(150, 9)], 236, 4, 30)), J([1, 2]));
+eq("tie - 구분선 뒤의 tie 는 묶지 않음(앞이 구분선이면 홀로)", J(P([tt(30, 9), { w: 1, sep: true }, tt(16, 1, 1), tt(30, 8)], 70, 0, 0)), J([2]));
+eq("tie - 안 보이는 짝(w 0)은 번호에 넣지 않음", J(P([tt(30, 9), tt(30, 1), tt(0, 1, 1), tt(30, 8)], 70, 0, 0)), J([1]));
+{
+  const bars = [];
+  for (let a = 60; a <= 200; a += 3) bars.push(new Set(P([tt(30, 6), tt(40, 10), tt(16, 10, 1), tt(30, 7), tt(30, 5), tt(16, 5, 1), tt(30, 9)], a, 2, 30)));
+  eq("tie - 어느 폭에서도 짝(1·2 · 4·5)이 갈라지지 않음", bars.every((h) => h.has(1) === h.has(2) && h.has(4) === h.has(5)), true);
+}
 eq("가운데서 빼도 결과는 오름차순 번호(같은 우선순위는 뒤의 것부터)", J(P([it(20, 3), it(20, 1), it(20, 2), it(20, 1), it(20, 9)], 80, 0, 20)), J([1, 3]));
 
 // ---------------------------------------------------------------- 2. 페이지 도구줄 - 1384px 창(가운데 766 - 레일 226 · 옆 패널 392) 가늠
@@ -146,6 +162,8 @@ if (FTB) {
   const ihtml = fs.readFileSync(path.join(dir, "index.html"), "utf8");
   eq("index.html - #ftb 에 차례 표 주석", /<div id="ftb"><\/div><!-- [^>]*data-prio[\s\S]*?10 글자 서식/.test(ihtml), true);
   eq("render.js - data-prio 없음(편집기 도구줄만의 일)", /data-prio|dataset\.prio/.test(fs.readFileSync(path.join(dir, "render.js"), "utf8")), false);
+  eq("nexa-shell.js - 분리형 ▾(.nx-cb-more)를 앞 .nx-cb-main 과 tie 로", sh0.includes('n.classList.contains("nx-cb-more")') && sh0.includes('contains("nx-cb-main")'), true);
+  eq("nexa-color.js - 분리형 단추 클래스(nx-cb-main · nx-cb-more)가 그대로", (() => { const c = fs.readFileSync(path.join(dir, "nexa-color.js"), "utf8"); return c.includes(" nx-cb-main\"") && c.includes(" nx-cb-more\""); })(), true);
   eq("nexa-shell.js - 공용 unpop 을 내보냄 · .vsep 도 구분선", sh0.includes("root.NexaShell = { create, planOverflow, unpop };") && sh0.includes('n.classList.contains("vsep")'), true);
   eq("nexa-shell.js - data-prio 가 없을 때의 끝에서부터 계산이 남아 있음", sh0.includes("for (const n of items.slice(cut)) pop.appendChild(n);"), true);
 }
@@ -233,6 +251,20 @@ function fakeBar(W, G, units) {
   L.NS.unpop(size);
   eq("unpop - 표지 자리(글꼴 뒤)로 돌아옴", J(L.bar.children.filter((c) => c !== L.more && c !== L.pop).map((c) => c.id).slice(0, 3)), J(["font", "size", "marks"]));
   eq("unpop - 창에 없는 것 · null 은 그대로", (() => { L.NS.unpop(null); L.NS.unpop(size); return size.parentNode === L.bar; })(), true);
+}
+
+{
+  // 배선 - 분리형(왼쪽 .nx-cb-main + ▾ .nx-cb-more)이 함께 ⋯ 로 가고 함께 돌아옴
+  const U = [["undo", 30, 6], ["cm", 30, 10], ["cv", 16, 10], ["font", 60, 8], ["bm", 30, 5], ["bv", 50, 5], ["grid", 60, 2]];
+  const L = fakeBar(1000, 2, U);
+  for (const c of L.bar.children) { if (c.id === "cm" || c.id === "bm") c.cls.add("nx-cb-main"); if (c.id === "cv" || c.id === "bv") c.cls.add("nx-cb-more"); }
+  const split = () => { const v = L.vis(); return (v.includes("cm") !== v.includes("cv")) || (v.includes("bm") !== v.includes("bv")); };
+  let bad2 = 0; for (let w = 80; w <= 320; w += 7) { L.resize(w); if (split()) bad2++; }
+  eq("배선 tie - 어느 폭에서도 분리형 왼쪽 · ▾ 가 갈라지지 않음", bad2, 0);
+  L.resize(200);
+  eq("배선 tie - 200 에서 테두리 덩어리째 ⋯ 로", J(L.hid().filter((k) => k === "bm" || k === "bv")), J(["bm", "bv"]));
+  L.resize(1000);
+  eq("배선 tie - 넓히면 모두 제자리 · 순서 그대로", J(L.vis()), J(U.map((u) => u[0])));
 }
 
 console.log(`\n${n - bad}/${n} 통과`);

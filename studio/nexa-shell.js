@@ -11,9 +11,22 @@
    *  w = 차지 너비(0 이하 = 안 보이는 것 - 건드리지 않는다) · prio = 클수록 오래 남는다(없으면 0 - 가장 먼저 숨김) · sep = 구분선(우선순위 없이 정리만).
    *  avail = 도구줄 안쪽 너비 · gap = 단위 사이 간격 · more = ⋯ 단추 너비. 다 들어가면 [].
    *  모자라면 ⋯ 자리를 빼고 우선순위가 낮은 것부터(같으면 뒤에서부터) 숨기고, 다 들어간 뒤 남은 자리에 숨긴 것 중 우선순위가 높은 것부터 되넣어 본다.
-   *  남은 것 사이에 낄 데 없는 구분선(맨 앞 · 맨 뒤 · 연달아)도 숨긴다. 순서는 바꾸지 않는다(숨길 집합만 정한다) */
+   *  남은 것 사이에 낄 데 없는 구분선(맨 앞 · 맨 뒤 · 연달아)도 숨긴다. 순서는 바꾸지 않는다(숨길 집합만 정한다).
+   *  tie = 앞 단위와 한 덩어리(분리형 단추의 ▾ - 왼쪽과 함께 숨고 함께 보인다): 너비를 합치고 우선순위는 앞 단위의 것 · 숨김 · 되넣기 · 구분선 정리를 덩어리로 한다(PG-128) */
   function planOverflow(items, avail, gap, more) {
     gap = gap || 0;
+    if (items.some((it, i) => it.tie && i > 0)) {  // 덩어리로 묶어 같은 계산 - 결과는 원래 번호로 펼친다
+      const groups = [];
+      items.forEach((it, i) => {
+        const g = groups[groups.length - 1];
+        if (it.tie && g && !g.sep) g.m.push(i);
+        else groups.push({ m: [i], prio: it.prio, sep: !!it.sep });
+      });
+      const gw = (g) => { let w = 0, k = 0; for (const i of g.m) if (items[i].w > 0) { w += items[i].w + (k++ ? gap : 0); } return w; };
+      const hide = planOverflow(groups.map((g) => ({ w: gw(g), prio: g.prio, sep: g.sep })), avail, gap, more);
+      const out = []; for (const gi of hide) for (const i of groups[gi].m) if (items[i].w > 0) out.push(i);
+      return out.sort((a, b) => a - b);
+    }
     const pr = (i) => (typeof items[i].prio === "number" && isFinite(items[i].prio) ? items[i].prio : 0);
     const shown = (i) => items[i].w > 0;
     const vis = (hid) => {
@@ -94,7 +107,7 @@
         // 우선순위 줄(단위 하나라도 data-prio 가 있으면) - 낮은 것부터 ⋯ 로. data-prio 가 하나도 없는 도구줄은 아래의 끝에서부터 그대로
         if (total > avail + 0.5 && items.some((n) => n.dataset && n.dataset.prio !== undefined)) {
           more.hidden = false;
-          const spec = items.map((n, i) => ({ w: ws[i], prio: n.dataset && n.dataset.prio !== undefined ? +n.dataset.prio : undefined, sep: !!(n.classList && (n.classList.contains("sep") || n.classList.contains("vsep"))) }));  /* 구분선 = 페이지 .sep · 시트 · 슬라이드 .vsep */
+          const spec = items.map((n, i) => ({ w: ws[i], prio: n.dataset && n.dataset.prio !== undefined ? +n.dataset.prio : undefined, sep: !!(n.classList && (n.classList.contains("sep") || n.classList.contains("vsep"))), tie: !!(n.classList && n.classList.contains("nx-cb-more") && items[i - 1] && items[i - 1].classList && items[i - 1].classList.contains("nx-cb-main")) }));  /* 구분선 = 페이지 .sep · 시트 · 슬라이드 .vsep · 분리형 ▾(.nx-cb-more)는 바로 앞 왼쪽(.nx-cb-main)과 한 덩어리 */
           const mw = more.getBoundingClientRect().width, edge = () => el.getBoundingClientRect().right - (parseFloat(cs.paddingRight) || 0) + 0.5;
           let less = 0;
           for (let g = 0; g < 12; g++) {
