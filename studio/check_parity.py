@@ -4,7 +4,7 @@
     python3 studio/check_parity.py [ch00 …]
 
 비교 대상: 덱의 모든 code 요소 줄 하이라이트(codeLines) · 모든 요소의 인라인 강조(runs) · plan 강조 · 표 격자(tableGrid) · 글머리 행(bulletRows, 균등 간격 포함)
-  · 채우기(fillSpec) · 선·테두리 색(colorAlpha - stroke·선 color 의 #RRGGBBAA) · 도형 글 영역(shapeRect ↔ shape_text_rect, 모든 도형 종류)
+  · 채우기(fillSpec) · 선·테두리 색(colorAlpha - stroke·선 color 의 #RRGGBBAA · 표 칸 채움의 #RRGGBBAA PG-194) · 도형 글 영역(shapeRect ↔ shape_text_rect, 모든 도형 종류)
   · 글꼴 이름 정리(fontFace ↔ font_face).
 """
 import json
@@ -45,6 +45,9 @@ TABLE_SAMPLES = [
     {"type": "table", "x": 0, "y": 0, "w": 600, "h": 180, "rows": [["a", "b", "c"], ["1", "2", "3"], ["4", "5", "6"]], "cellFill": [[1, None, "s1"], [2, 2, "#FF0000"], ["x", 0, "s2"], [0, 9, "s3"]],
      "borders": [[2, "*", "T", "primary", 2], [None, 1, "lr"], [1, 1, "B"], [None, None, "Q"]]},
     {"type": "table", "x": 0, "y": 0, "w": 600, "h": 120, "rows": [["a", "b"], ["1", "2"]], "gridLines": True, "borders": [[1, 0, "B", "s1", 3]], "header": False},
+    # 칸 채움 투명도(PG-194) - cellFill · headFill · 표 객체 칸 fill 의 "#RRGGBBAA"(불투명 FF · 완전 투명 00 · 소문자) - 화면 = rgba(strokeCss) · PPTX = a:alpha
+    {"type": "table", "x": 0, "y": 0, "w": 600, "h": 120, "rows": [["a", "b", "c"], ["1", "2", "3"]], "headFill": "#002F7B80", "cellFill": [[1, 0, "#FF000040"], [1, 1, "#00ff00ff"], [1, 2, "#0000FF00"]]},
+    {"type": "table-obj", "x": 0, "y": 0, "w": 300, "h": 100, "style": {"headFill": "#abcdef80"}, "rows": [{"header": True, "cells": ["a", {"v": "b", "fill": "#11223399"}]}, [{"v": "1", "fill": "primary"}, "2"]]},
     # 칸 선 종류(PG-134 ④) - borders 여섯째 자리 dash · dot(굵기 · 색 섞어) · "solid" · 모르는 값 · null = 실선(두 자리 그대로) · 뒤 항목이 앞 종류를 덮음
     {"type": "table", "x": 0, "y": 0, "w": 600, "h": 180, "rows": [["a", "b", "c"], ["1", "2", "3"], ["4", "5", "6"]], "gridLines": True,
      "borders": [[0, None, "B", "primary", 2, "dash"], [1, 1, "TBLR", "#FF0000", 1.5, "dot"], [2, 0, "R", "s1", 3, "solid"], [2, 1, "L", "", 1, "wavy"], [2, 2, "T", None, None, None], [1, 1, "L", "s2", 1]]},
@@ -169,6 +172,8 @@ def main():
                                       for e in s["elements"] for k in (("stroke",) if e.get("stroke") else ()) + (("color",) if e["type"] in ("line", "arrow", "curve") and e.get("color") else ())]
     strokes += [e["border"]["c"] for i in ids for s in json.loads((DECKS / f"{i}.json").read_text(encoding="utf-8"))["slides"]
                 for e in s["elements"] if e["type"] == "image" and isinstance(e.get("border"), dict) and isinstance(e["border"].get("c"), str) and e["border"]["c"]]
+    # 칸 채움 색(cellFill · headFill · bandFill · 표 객체 칸/행 fill) - 화면은 strokeCss(colorAlpha), PPTX 는 stroke_rgb(color_alpha) 로 같은 규칙(PG-194)
+    strokes += [c["fill"] for e in tables for r in table_grid(e)["cells"] for c in r if isinstance(c.get("fill"), str) and c["fill"]]
     inp = json.dumps({"tokens": tokens, "langs": LANGS, "code": code, "texts": texts, "plans": plans, "tables": tables, "bullets": bullets, "fills": fills, "conv": CONV_SAMPLES, "faces": FACE_SAMPLES,
                       "strokes": strokes, "sizes": SHAPE_SIZES},
                      ensure_ascii=False)

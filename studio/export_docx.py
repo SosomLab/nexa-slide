@@ -70,7 +70,7 @@ class Ctx:
             return None
         if c in self.colors:
             return self.colors[c].lstrip("#").upper()
-        m = re.fullmatch(r"#?([0-9a-fA-F]{6})", c.strip())
+        m = re.fullmatch(r"#?([0-9a-fA-F]{6})([0-9a-fA-F]{2})?", c.strip())  # "#RRGGBBAA" = 색 부분만(DOCX 음영·글자색에는 투명도가 없다 - PG-194)
         if m:
             return m.group(1).upper()
         m = re.fullmatch(r"#?([0-9a-fA-F]{3})", c.strip())
