@@ -39,6 +39,7 @@
   // ---------------------------------------------------------------- 공통
   // api · toast · setStatus · banner · openMenu · closeMenu = 공용 뼈대(nexa-shell.js) - 슬라이드·페이지와 같은 것
   const SC = window.NexaSheetCmt;  // 댓글의 셀 쪽 규칙(sheetcmt.js) - 화면은 공용 nexa-comments.js
+  const SB = window.NexaSheetBd;  // 칸 테두리(셀 키 bd)의 규칙(sheetborder.js) - 읽기 · 쓰기 · 겹침 · 복사 꼴
   let CMT = null;  // 댓글 패널 · 명령(NexaComments.mount - mountComments)
   let ENG = null;  // 엔진·설정 변경 안내(공용 NexaShell.engineNotice - bind 에서 만든다)
   const { api, toast, setStatus, banner, closeMenu, openMenu: shellMenu, engineNotice, keys: shellKeys } = NexaShell.create({
@@ -632,11 +633,26 @@
   }
   const LINE_DEF = "#BFBFBF";  // 팔레트에 line 이 없을 때 테두리 색
   function bdColor(v) { if (v === true) v = "line"; if (typeof v !== "string" || !v) return null; const c = palColor(v); return /^#[0-9a-f]{3,8}$/i.test(c) ? c : LINE_DEF; }
-  /** 테두리 값 → {t, r, b, l} 색. "line"·"#hex" = 네 변, {t,r,b,l} = 변마다(없는 변은 선 없음) */
-  function bdSides(bd) {
-    if (bd == null || bd === false) return {};
-    if (typeof bd === "object") { const o = {}; for (const s of ["t", "r", "b", "l"]) { const c = bdColor(bd[s]); if (c) o[s] = c; } return o; }
-    const c = bdColor(bd); return c ? { t: c, r: c, b: c, l: c } : {};
+  /** 테두리 값 → {t, r, b, l: {c(풀린 색), w(pt), dash?}}. "line"·"#hex" = 네 변 가는 실선(0.75pt), {t,r,b,l} = 변마다(없는 변은 선 없음 · 변 = 색 | {c, w, dash}) - sheetborder.js */
+  function bdSides(bd) { return SB.sides(bd, bdColor); }
+  /** 칸(td)의 테두리 CSS - b · r = 그 칸 아래·오른쪽 자리에 그릴 변 · t · l = 1행 위 · A열 왼쪽(td 에 border 가 없는 자리) · 변 = {c, w(pt), dash?} | null.
+   *  격자 폭은 1px 고정(칸 폭 계산 · 선택 상자 · 틀 고정이 이 전제에 기댄다 - border-width 를 바꾸지 않는다):
+   *  1px = border 색(+ 대시 · 점선은 border-style) · 굵은 실선 = border 1px + 나머지를 안쪽 그림자(inset) ·
+   *  굵은 대시 · 점선 = border 를 투명으로 두고 border 자리부터 안쪽으로 배경 그림 띠(repeating-linear-gradient - 칸 채움 background-color 와 함께 쓰게 background-image 로만) */
+  function edgeCss(b, r, t, l) {
+    const out = [], shd = [], img = [];
+    const one = (x, edge, own) => {
+      if (!x) return;
+      const n = SB.px(x.w), sty = x.dash === "dot" ? "dotted" : "dashed";
+      if (x.dash && n >= 2) { if (own) out.push(`border-${edge}-color:transparent`); img.push(SB.strip(edge, n, x.c, x.dash)); return; }
+      if (!own) { if (x.dash) img.push(SB.strip(edge, n, x.c, x.dash)); else shd.push(edge === "top" ? `inset 0 ${n}px 0 ${x.c}` : `inset ${n}px 0 0 ${x.c}`); return; }
+      out.push(`border-${edge}-color:${x.c}`); if (x.dash) out.push(`border-${edge}-style:${sty}`);
+      if (n >= 2) shd.push(edge === "bottom" ? `inset 0 -${n - 1}px 0 ${x.c}` : `inset -${n - 1}px 0 0 ${x.c}`);
+    };
+    one(b, "bottom", true); one(r, "right", true); one(t, "top", false); one(l, "left", false);
+    if (shd.length) out.push(`box-shadow:${shd.join(",")}`);
+    if (img.length) out.push(`background-image:${img.map((s) => s.img).join(",")}`, `background-size:${img.map((s) => s.size).join(",")}`, `background-position:${img.map((s) => s.pos).join(",")}`, "background-repeat:no-repeat", "background-origin:border-box");
+    return out;
   }
   /** 화면에 그릴 셀 - 스타일(s) 위에 셀 키, 글자색·배경의 팔레트 이름 → 색 */
   function effCell(raw) {
@@ -827,15 +843,17 @@
     const fg = sh.filter && sh.filter.cols && Object.keys(sh.filter.cols).length ? parseRange(sh.filter.ref) : null;
     const ms = merges(sh), cover = new Map();
     for (const m of ms) for (let r = m.r1; r <= m.r2; r++) for (let c = m.c1; c <= m.c2; c++) cover.set(r * 4096 + c, r === m.r1 && c === m.c1 ? m : "x");
-    // 테두리(bd) - 칸 사이 선은 한 줄만: 아래·오른쪽 변은 그 칸의 border 색, 위·왼쪽 변은 위·왼쪽 칸의 아래·오른쪽 border 색. 1행·A열의 위·왼쪽만 안쪽 그림자
+    // 테두리(bd) - 칸 사이 선은 한 줄만: 아래·오른쪽 변은 그 칸의 border, 위·왼쪽 변은 위·왼쪽 칸의 아래·오른쪽 border 자리에. 1행·A열의 위·왼쪽만 안쪽 그림자.
+    // 한 변에 두 값(옛 문서 · 붙여넣기)이면 굵은 쪽 · 같으면 그 칸의 아래·오른쪽 변(SB.win). 값 = {s: 변 {c, w(pt), dash?}, p}
     const eB = new Map(), eR = new Map(), eT = new Map(), eL = new Map();
+    const putE = (M, k2, s, p) => M.set(k2, SB.win(M.get(k2), { s, p }));
     for (const [k, raw] of Object.entries(sh.cells)) {
       const p = parseRef(k); if (!p) continue;
       const cm0 = cover.get(p.r * 4096 + p.c); if (cm0 === "x") continue;
       const e = effCell(raw); if (!e.bd) continue;
       const sd = bdSides(e.bd), g = cm0 || { r1: p.r, c1: p.c, r2: p.r, c2: p.c };
-      for (let c = g.c1; c <= g.c2; c++) { if (sd.b) eB.set(g.r2 * 4096 + c, sd.b); if (sd.t) { if (g.r1 > 0) { if (!eB.has((g.r1 - 1) * 4096 + c)) eB.set((g.r1 - 1) * 4096 + c, sd.t); } else eT.set(c, sd.t); } }
-      for (let r = g.r1; r <= g.r2; r++) { if (sd.r) eR.set(r * 4096 + g.c2, sd.r); if (sd.l) { if (g.c1 > 0) { if (!eR.has(r * 4096 + g.c1 - 1)) eR.set(r * 4096 + g.c1 - 1, sd.l); } else eL.set(r, sd.l); } }
+      for (let c = g.c1; c <= g.c2; c++) { if (sd.b) putE(eB, g.r2 * 4096 + c, sd.b, 1); if (sd.t) { if (g.r1 > 0) putE(eB, (g.r1 - 1) * 4096 + c, sd.t, 0); else putE(eT, c, sd.t, 0); } }
+      for (let r = g.r1; r <= g.r2; r++) { if (sd.r) putE(eR, r * 4096 + g.c2, sd.r, 1); if (sd.l) { if (g.c1 > 0) putE(eR, r * 4096 + g.c1 - 1, sd.l, 0); else putE(eL, r, sd.l, 0); } }
     }
     const T = theme(), grid = $("#grid");
     grid.classList.toggle("nogrid", !gridOn(sh));
@@ -917,10 +935,9 @@
         const lhS = !so.wrap && fpx * 1.5 > hh - 1 ? `;line-height:${hh - 1}px` : "";  // 큰 글자 - 줄 상자가 칸보다 크면 위가 잘린다 → 줄 높이를 칸에 맞춘다(엑셀처럼 글자만 들어가면 보인다)
         const cvS2 = slc != null && slc !== c ? cellStyle(ovg.o, "txt")[1] : cvS, txt2 = slc != null && slc !== c ? ovg.txt : txt;  // 조각 - 시작 칸의 글·글꼴을 그대로
         {  // 테두리
-          const r2 = cm ? cm.r2 : r, c2 = cm ? cm.c2 : c, bb = eB.get(r2 * 4096 + c), br = eR.get(r * 4096 + c2), sh2 = [];
-          if (bb) extra.push(`border-bottom-color:${bb}`); if (br) extra.push(`border-right-color:${br}`); else if (OV.hideR.has(c)) extra.push(slc != null ? "border-right-width:0" : "border-right-color:transparent");  // 조각은 선 자리(1px)에도 글이 이어지게 선을 없앤다
-          if (r === 0 && eT.get(c)) sh2.push(`inset 0 1px 0 ${eT.get(c)}`); if (c === 0 && eL.get(r)) sh2.push(`inset 1px 0 0 ${eL.get(r)}`);
-          if (sh2.length) extra.push(`box-shadow:${sh2.join(",")}`);
+          const r2 = cm ? cm.r2 : r, c2 = cm ? cm.c2 : c, bb = eB.get(r2 * 4096 + c), br = eR.get(r * 4096 + c2);
+          extra.push(...edgeCss(bb && bb.s, br && br.s, r === 0 && eT.get(c) ? eT.get(c).s : null, c === 0 && eL.get(r) ? eL.get(r).s : null));
+          if (!br && OV.hideR.has(c)) extra.push(slc != null ? "border-right-width:0" : "border-right-color:transparent");  // 조각은 선 자리(1px)에도 글이 이어지게 선을 없앤다
         }
         h.push(`<td data-r="${r}" data-c="${c}"${span}${cls.length ? ` class="${cls.join(" ")}"` : ""} style="${[tdS, ...extra.filter(Boolean)].filter(Boolean).join(";")}"${o.note ? ` title="${esc(o.note)}"` : cmt ? ` title="${esc("댓글 · " + SC.tip(cmt))}"` : err && ERR_WHY[o.v] ? ` title="${esc(o.v + " - " + ERR_WHY[o.v])}"` : hl ? ' title="Ctrl+클릭 = 링크로 이동"' : ""}>`
           + `<div class="cv${o.wrap ? " wrap" : ""}" style="height:${hh - 1}px;${cvS2}${ovS}${lhS}"><span>${esc(txt2)}</span></div></td>`);
@@ -1850,22 +1867,21 @@
     const on = toggleOn(t);
     mutate(() => { const sh = sheet(); eachCell(S.sel, (r, c, k) => { const o = cellObj(sh, k), st = styleOf(o.s); putCell(sh, k, { ...o, [t]: on ? true : st && st[t] ? false : undefined }); }); });
   }
-  /** 테두리 - all 모든 칸 네 변 · outline 바깥 · bottom 아래 · none 지움(스타일 테두리도 {} 로 덮는다) */
-  function applyBorder(kind) {
-    const g = S.sel, L = "line";
+  /** 테두리 - ln = {where, w(pt), c("" = 테마 선 색), dash}(공용 '마지막 테두리' 꼴 - NexaColor.setBorder) · where = all 모두 · box 바깥 · inner 안쪽 · top · bottom · left · right · clear 지우기.
+   *  변 고르기 = 공용 NexaTable.borderSides · 한 변은 소유 칸 한 곳에만(이웃 칸의 맞닿은 반대쪽 변은 지운다 - Excel 과 같다) = sheetborder.js plan.
+   *  스타일(s)이 준 테두리를 지우면 {} 로 덮는다(전과 같다) */
+  function applyBorder(ln) {
+    const o0 = ln && typeof ln === "object" ? ln : { where: ln }, where = window.NexaColor ? NexaColor.tbWhere(o0.where) : o0.where || "all";
+    const val = where === "clear" ? null : SB.enc({ c: o0.c || "line", w: o0.w, dash: o0.dash });
     mutate(() => {
-      const sh = sheet();
-      eachCell(g, (r, c, k) => {
-        const o = cellObj(sh, k), st = styleOf(o.s);
-        if (kind === "none") { putCell(sh, k, { ...o, bd: st && st.bd ? {} : undefined }); return; }
-        if (kind === "all") { putCell(sh, k, { ...o, bd: L }); return; }
-        const want = kind === "bottom" ? { b: r === g.r2 } : { t: r === g.r1, b: r === g.r2, l: c === g.c1, r: c === g.c2 };
-        if (!Object.values(want).some(Boolean)) return;
-        const cur = o.bd == null ? (st && st.bd) || {} : o.bd;
-        const sides = typeof cur === "object" ? { ...cur } : { t: cur, r: cur, b: cur, l: cur };
-        for (const [s2, on] of Object.entries(want)) if (on) sides[s2] = L;
-        putCell(sh, k, { ...o, bd: ["t", "r", "b", "l"].every((x) => sides[x] === L) ? L : sides });
-      });
+      const sh = sheet(), by = new Map();
+      for (const e of SB.plan(S.sel, merges(sh), where)) { const k = key(e.r, e.c); (by.get(k) || by.set(k, []).get(k)).push(e); }
+      for (const [k, list] of by) {
+        const o = cellObj(sh, k), st = styleOf(o.s), cur = o.bd == null ? (st && st.bd) || null : o.bd;
+        let bd = cur; for (const e of list) bd = SB.setSide(bd, e.s, e.on ? val : null);
+        if (JSON.stringify(bd) === JSON.stringify(SB.norm(cur))) continue;  // 바뀐 것이 없는 칸(이웃 칸에 지울 변이 없을 때 · 같은 선을 다시 그을 때)은 건드리지 않는다
+        putCell(sh, k, { ...o, bd: bd == null ? (st && st.bd ? {} : undefined) : bd });
+      }
     });
   }
   function toggleGrid() {
@@ -1995,7 +2011,7 @@
       for (let c = g.c1; c <= g.c2; c++) {
         const o = effCell(sh.cells[key(r, c)]), bd = bdSides(o.bd);
         row.push(hid.has((r - g.r1) * 4096 + c - g.c1) ? "" : String(display(o)));
-        sts.push({ ...(o.b ? { b: true } : {}), ...(o.i ? { i: true } : {}), ...(o.u ? { u: true } : {}), ...(o.color ? { c: o.color } : {}), ...(o.fill ? { bg: o.fill } : {}), al: o.align || (typeof o.v === "number" ? "right" : "left"), ...(o.size ? { size: +o.size } : {}), ...(Object.keys(bd).length ? { bd } : {}) });  // 칸 선 = 변마다 색(시트 선은 굵기 1)
+        sts.push({ ...(o.b ? { b: true } : {}), ...(o.i ? { i: true } : {}), ...(o.u ? { u: true } : {}), ...(o.color ? { c: o.color } : {}), ...(o.fill ? { bg: o.fill } : {}), al: o.align || (typeof o.v === "number" ? "right" : "left"), ...(o.size ? { size: +o.size } : {}), ...(Object.keys(bd).length ? { bd: Object.fromEntries(Object.entries(bd).map(([s2, x]) => [s2, SB.clipSide(x)])) } : {}) });  // 칸 선 = 변마다(가는 실선 = 색 글 - 전과 같다 · 굵기 · 모양이 있으면 {c, w(px), dash})
       }
       rows.push(row); cells.push(sts);
     }
@@ -2019,7 +2035,7 @@
         const textLike = typeof o.v === "string" && !o.f && (parseNumberText(o.v) || /^(true|false)$/i.test(o.v.trim()) || o.v[0] === "=");  // 숫자처럼 보이는 글은 글로(엑셀이 숫자로 바꾸지 않게)
         const st = [o.b ? "font-weight:700" : "", o.i ? "font-style:italic" : "", o.u || o.strike ? `text-decoration:${[o.u ? "underline" : "", o.strike ? "line-through" : ""].filter(Boolean).join(" ")}` : "",
           o.color ? `color:${o.color}` : "", o.fill ? `background:${o.fill}` : "", o.align ? `text-align:${o.align}` : "", o.valign ? `vertical-align:${o.valign}` : "", o.size ? `font-size:${+o.size}pt` : "", o.wrap ? "white-space:normal" : "",
-          fam ? `font-family:${fam}` : "", ...["t", "r", "b", "l"].map((s) => (bd[s] ? `border-${{ t: "top", r: "right", b: "bottom", l: "left" }[s]}:.5pt solid ${bd[s]}` : "")),
+          fam ? `font-family:${fam}` : "", ...["t", "r", "b", "l"].map((s) => (bd[s] ? `border-${{ t: "top", r: "right", b: "bottom", l: "left" }[s]}:${SB.cssSide(bd[s])}` : "")),
           typeof o.v === "number" && o.fmt && o.fmt !== "General" ? `mso-number-format:${msoFmt(o.fmt)}` : textLike ? "mso-number-format:\"\\@\"" : ""].filter(Boolean).join(";");
         const span = m ? ` rowspan="${Math.min(m.r2, g.r2) - r + 1}" colspan="${Math.min(m.c2, g.c2) - c + 1}"` : "";
         const num = typeof o.v === "number" && isFinite(o.v) ? ` x:num="${o.v}"` : "";  // 수식 칸도 계산값(v)을 숫자로
@@ -2065,18 +2081,12 @@
     if (Object.prototype.hasOwnProperty.call(named, s.toLowerCase())) return named[s.toLowerCase()];
     return s;
   }
-  /** CSS 테두리 값 하나(.5pt solid windowtext · none) → 색 또는 null */
-  function bdOfCss(v) {
-    v = String(v || "").trim(); if (!v || /^(none|0)\b/i.test(v) || /\bnone\b/i.test(v) || /\bhidden\b/i.test(v)) return null;
-    const m = /#[0-9a-f]{6}\b|#[0-9a-f]{3}\b|rgb\([^)]*\)/i.exec(v);
-    if (m) { const h = m[0][0] === "#" ? (m[0].length === 4 ? "#" + m[0].slice(1).split("").map((x) => x + x).join("") : m[0]) : "#" + (m[0].match(/\d+/g) || []).slice(0, 3).map((x) => (+x).toString(16).padStart(2, "0")).join(""); return h.toUpperCase(); }
-    return /windowtext|black|auto|solid|dotted|dashed|double/i.test(v) ? "#000000" : null;
-  }
   /** 엑셀 등에서 복사한 HTML 표 → [[{text, style}]] (서식은 인라인 style 과 <style> 의 .xlNN 규칙에서) - 표가 없으면 null.
    *  표 찾기 · 칸 자리 · 칸 style 글 · 칸 글 · Excel 판정 = 공용 낮은 층(NexaHtmlGrid.htmlGrid - 남긴 차이: "loose"(<table/> 도 표) · "sheet" 규칙(.클래스만 - 쉼표 목록은 선택자마다 · 태그 규칙(td {…})은 넣지 않음 · 대소문자 그대로) · "cell" 글(&nbsp; 남김)).
    *  여기는 시트 칸 모형(값 · 서식 · 병합 · 숫자 원값 · 수식)으로 옮기기만 */
   function parseHtmlTable(html) {
     const g = NexaHtmlGrid.htmlGrid(html, { find: "loose", css: "sheet", text: "cell" }); if (!g) return null;
+    const xl = NexaHtmlGrid.appOf(html) === "excel";  // Excel 이 만든 HTML - 테두리 굵기를 실제보다 얇게 적는다(.5 · 1.0 · 2.0pt → 가는 · 중간 · 굵은 - SB.fromCss)
     const toHex = (v) => { v = String(v || "").trim(); if (/^#[0-9a-f]{6}$/i.test(v)) return v.toUpperCase(); if (/^#[0-9a-f]{3}$/i.test(v)) return ("#" + v.slice(1).split("").map((x) => x + x).join("")).toUpperCase(); const m = /rgb\((\d+),\s*(\d+),\s*(\d+)\)/i.exec(v); if (m) return "#" + [m[1], m[2], m[3]].map((x) => (+x).toString(16).padStart(2, "0")).join("").toUpperCase(); return /^[a-z]+$/i.test(v) && window.NexaClip && NexaClip.cssColor ? NexaClip.cssColor(v) : null; };  // 이름으로 적은 색(white · red … - 엑셀은 기본 색을 이름으로 적는다)은 공용 표로
     const styleOf2 = (css) => {  // css = 칸의 .클래스 규칙 글 + 인라인 style(낮은 층 "sheet" - 선언 차례 그대로)
       const get = (k) => { let v = null; for (const m of css.matchAll(new RegExp(`(?:^|;)\\s*${k}\\s*:\\s*([^;]+)`, "gi"))) v = m[1].trim(); return v; };
@@ -2096,12 +2106,10 @@
       for (const d of css.split(";")) {
         const i = d.indexOf(":"); if (i < 0) continue;
         const k = d.slice(0, i).trim().toLowerCase(), v = d.slice(i + 1).trim();
-        if (k === "border") { const c2 = bdOfCss(v); for (const s of ["t", "r", "b", "l"]) sides[s] = c2; }
-        else { const m2 = /^border-(top|right|bottom|left)$/.exec(k); if (m2) sides[m2[1][0]] = bdOfCss(v); }
+        if (k === "border") { const c2 = SB.fromCss(v, xl); for (const s of ["t", "r", "b", "l"]) sides[s] = c2; }
+        else { const m2 = /^border-(top|right|bottom|left)$/.exec(k); if (m2) sides[m2[1][0]] = SB.fromCss(v, xl); }
       }
-      const got = ["t", "r", "b", "l"].filter((s) => sides[s]);
-      if (got.length === 4 && got.every((s) => sides[s] === sides.t)) o.bd = sides.t;
-      else if (got.length) { o.bd = {}; for (const s of got) o.bd[s] = sides[s]; }
+      const bd2 = SB.pack(sides); if (bd2) o.bd = bd2;  // 변 = 색(가는 실선) | {c, w(pt), dash} - 네 변이 같은 색 글이면 글 하나(공용 bdOfCss · sheetborder.js)
       const ff = (get("font-family") || "").split(",")[0].replace(/["']/g, "").trim(); if (ff && !/^(inherit|initial|serif|sans-serif|monospace)$/i.test(ff)) o._fam = ff;
       return o;
     };
@@ -3182,8 +3190,8 @@
       else if (t === "rowcol") { rowColMenu(b); return; }
       else if (t === "freeze") toggleFreeze();
       else if (t === "grid") toggleGrid();
-      else if (t === "border") { const ab = (k) => () => { applyBorder(k); if (window.NexaColor) NexaColor.setBorder({ where: { all: "all", outline: "box", bottom: "bottom", none: "clear" }[k], w: 1, c: "", dash: "solid" }); }; openMenu(b, [{ label: "모든 테두리", act: ab("all") }, { label: "바깥 테두리", act: ab("outline") }, { label: "아래 테두리", act: ab("bottom") }, "-", { label: "테두리 없음", act: ab("none") }]); return; }  // 고른 것 = 마지막 테두리(공용 tborder)
-      else if (t === "borderlast" && window.NexaColor) { const w = NexaColor.tbWhere(NexaColor.lastPick("tborder", NexaColor.TB_DEF).where); applyBorder({ all: "all", inner: "all", box: "outline", top: "outline", left: "outline", right: "outline", bottom: "bottom", clear: "none" }[w] || "all"); }  // 분리형 왼쪽 - 마지막 테두리(시트 칸 테두리는 변만 - 굵기 · 색은 테마 선)
+      else if (t === "border") { const go = (v) => { const o = window.NexaColor ? NexaColor.setBorder(v) : v; applyBorder(o); }; if (window.NexaColor && NexaColor.openBorder) NexaColor.openBorder(b, { groups: colorGroups(), onPick: go }); else openMenu(b, [["all", "모든 테두리"], ["box", "바깥 테두리"], ["bottom", "아래 테두리"], ["clear", "테두리 없음"]].map(([w, l]) => ({ label: l, act: () => go({ where: w }) }))); return; }  // ▾ = 공용 테두리 창(어디에 · 굵기 · 모양 · 색 - 페이지 '선 적용'과 같은 구성) · 고른 것 = 마지막 테두리(공용 tborder)
+      else if (t === "borderlast" && window.NexaColor) applyBorder(NexaColor.lastPick("tborder", NexaColor.TB_DEF));  // 분리형 왼쪽 - 마지막 테두리(변 · 굵기 · 모양 · 색 전부)
       focusGrid();
     });
     $("#fontSel").addEventListener("change", (e) => { applyStyle({ font: e.target.value || undefined }); focusGrid(); });  // 셀 글꼴 - 역할 또는 이름(빈 값 = 문서 기본)
