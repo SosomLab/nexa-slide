@@ -735,11 +735,42 @@
   const defStyleKey = (t) => "defstyle-" + t;
   function setDefStyle(el) { LS.set(defStyleKey(el.type), JSON.stringify(pickStyle(el))); toast(`${TYPE_KO[el.type] || el.type} 요소의 기본 서식으로 기억했습니다 - 새로 넣을 때 적용(이 브라우저)`); }
   function defStyleOf(t) { try { return JSON.parse(LS.get(defStyleKey(t), "") || "null"); } catch (e) { return null; } }
+  // 서식 줄(#ftb) 넘침 우선순위 - 맨 위 단위마다 data-prio(클수록 오래 남음 · 공용 nexa-shell.js planOverflow - 페이지 · 시트와 같은 규칙 PG-128 · 차례 표는 index.html #ftb 주석).
+  //   열쇠 = data-f(크기 칸 .nx-size 는 안의 select 의 것) · 글 편집 중 글자 서식 단추(data-mark · 분리형 왼쪽 data-mark-last) = mark.
+  //   표에 없는 열쇠 = 3 · '개 선택' = 3 · 글만 있는 표시(span.pt - 셀 수 · 행×열 · 안내) = 1 · 단, 숫자 칸 바로 뒤의 단위(%)는 그 칸과 같은 차례
+  const FTB_PRIO = {
+    mark: 10, bold: 10, color: 10, cbold: 10, citalic: 10, cfill: 10, ccolor: 10,
+    size: 9, csize: 9, fill: 9, width: 9,
+    font: 8, cfont: 8, align: 8, calign: 8, stroke: 8, head: 8,
+    shape: 7, chart: 7, icon: 7, marker: 7, dot: 7, dash: 7, lstyle: 7, cvalign: 7, imgpick: 7, lang: 7,
+    spacing: 6, headFill: 6, headColor: 6, legend: 6, labels: 6, crop: 6, mermaid: 6, ungroup: 6,
+    fmtcopy: 5, grid: 5, lineno: 5, opacity: 5, effect: 5, cbd: 5, cbdlast: 5,
+    link: 4, shadow: 4, rot: 4, tblop: 4, crowcol: 4, cmerge: 4,
+    dup: 3, del: 3, pos: 3, csplit: 3, cclear: 3, tfit: 3, copy: 3,
+    conv: 2, csort: 2, tconv: 2, lock: 2,
+    memo: 1,
+  };
+  /** #ftb 를 다시 그린 뒤 단위마다 data-prio 를 단다(innerHTML 로 통째로 바뀌므로 그릴 때마다 - 넘침 배치는 그다음 프레임) */
+  function ftbPrio(F) {
+    let prev = null;
+    for (const c of F.children) {
+      if (!c.classList.contains("vsep")) {
+        const inner = c.classList.contains("nx-size") ? c.querySelector("[data-f]") : null;
+        const k = (inner || c).dataset.f || (c.dataset.mark || c.dataset.markLast ? "mark" : "");
+        let p = FTB_PRIO[k] !== undefined ? FTB_PRIO[k] : 3;
+        if (c.classList.contains("multi-n")) p = 3;
+        else if (!k && c.classList.contains("pt")) p = prev && prev.tagName === "INPUT" && prev.dataset.prio ? +prev.dataset.prio : 1;
+        c.dataset.prio = String(p);
+      }
+      prev = c;
+    }
+  }
   function renderFtb() {
     const F = $("#ftb"), el = selEl();
     if (S.mode === "edit" && S.editing && S.editing.rich) {  // 글을 고치는 중 - 고른 글에 거는 글자 서식(공용 글 편집 엔진, PG-108). 누를 때 편집 상자의 초점을 잃지 않게 mousedown 을 막는다
       const o = { cls: "ib", color: (c) => Render.color(c) };
       F.innerHTML = NexaFormat.html(["b", "i", "u", "s", "sup", "sub"], o) + `<span class="vsep"></span>` + NexaFormat.html(["c", "hl"], { ...o, split: {} }) + `<span class="pt" style="min-width:0">고른 글에 적용 · Esc 로 끝</span>`;
+      ftbPrio(F);
       NexaFormat.sync(F, S.editing.rich.ed.state().marks);
       F.classList.add("show"); return;
     }
@@ -822,7 +853,7 @@
       <button class="ib" data-f="pos" title="위치 조정 - 정렬·순서·크기·좌표">✥ ▾</button>
       <span class="vsep"></span><button class="ib" data-f="memo" title="${isMulti() ? `이 요소 ${selIds().length}개에 요청 메모(세션에 보냄)` : "이 요소에 요청 메모(세션에 보냄)"}">💬</button>`;
     if (isMulti()) h = `<span class="multi-n" title="Shift/Ctrl+클릭으로 더하거나 빼기 · 빈 곳을 끌어 범위 선택 · Esc 해제. 서식은 그 속성이 있는 요소에만 적용">${selIds().length}개 선택</span><span class="vsep"></span>` + h;
-    F.innerHTML = h; F.classList.add("show");
+    F.innerHTML = h; ftbPrio(F); F.classList.add("show");
   }
   // 선택한 요소 모두에 같은 변경 - ok(요소)가 거짓인 요소는 건너뛴다(그 속성이 없는 종류). 서식 줄·위치 조정·속성 탭이 쓴다
   // 글꼴 고르기 - 역할 3개(세트의 본문 · 제목 · 고정폭) + 구분 + 글꼴 이름(공용 NexaFormat.fontNames · fontOptions - 시트 · 페이지와 같은 목록).
