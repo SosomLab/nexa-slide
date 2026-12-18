@@ -296,35 +296,35 @@
 <main>
   <div id="center">
     <!-- 도구줄 · 수식 줄은 가운데 칸의 위(슬라이드의 가운데 칸과 같은 구조) - 옆 패널은 머리줄 아래부터 끝까지 -->
-<div id="tools">
+<div id="tools"><!-- data-prio = 좁을 때 남는 차례(클수록 오래 · 공용 nexa-shell.js planOverflow - 페이지 · 슬라이드와 같은 규칙 PG-128): 10 글자 서식(B/I/U/S · 글자색 · 배경) · 9 크기 · 8 글꼴 · 정렬(왼/가/오) · 7 표시 형식 · 줄바꿈 · 6 ↶↷ · % · 쉼표 · 5 색 지우기 · 자릿수 · 테두리 · 4 병합 · 행·열 · 3 틀 고정 · 2 눈금선 · 1 셀 스타일 - 글자 서식 · 색 · 크기 · 정렬 · 분리형 테두리는 sheet.js 가 만들며 붙인다 -->
   <!-- 실행 취소 · 다시 실행 = 도구줄 맨 앞(페이지와 같은 자리 · 같은 아이콘 · 같은 문구). 머리줄에 있던 것을 옮겼다 - id 는 그대로 -->
-  <button class="ib" id="undoBtn" title="실행 취소 (Ctrl+Z)" disabled>↶</button>
-  <button class="ib" id="redoBtn" title="다시 실행 (Ctrl+Y)" disabled>↷</button>
+  <button class="ib" id="undoBtn" data-prio="6" title="실행 취소 (Ctrl+Z)" disabled>↶</button>
+  <button class="ib" id="redoBtn" data-prio="6" title="다시 실행 (Ctrl+Y)" disabled>↷</button>
   <span class="vsep" id="undoSep"></span>
   <!-- 굵게 · 기울임 · 밑줄 · 취소선 = 공용 글자 서식 단추(nexa-format.js - 슬라이드·페이지와 같은 모양·순서). sheet.js init 가 실행 취소 구분선 바로 뒤에 넣는다 -->
-  <select id="fontSel" title="글꼴 - 문서 기본 · 제목/고정폭(글꼴 세트의 역할) · 글꼴 이름"></select>
+  <select id="fontSel" data-prio="8" title="글꼴 - 문서 기본 · 제목/고정폭(글꼴 세트의 역할) · 글꼴 이름"></select>
   <select id="sizeSel" title="글자 크기(pt)"></select>
   <span class="vsep"></span>
   <!-- 글자색 · 배경 = 공용 글자 서식 단추 c · hl(nexa-format.js · data-t color/fill 은 그대로). sheet.js init 가 '색 지우기' 바로 앞에 넣는다 -->
-  <button class="ib" data-t="clearClr" title="글자색·배경 지우기">⌫색</button>
+  <button class="ib" data-t="clearClr" data-prio="5" title="글자색·배경 지우기">⌫색</button>
   <span class="vsep"></span>
   <span id="alBtns" style="display:contents"></span><!-- 정렬 단추 - 공용 NexaFormat.alignHtml -->
-  <button class="ib" data-t="wrap" title="줄바꿈">↵</button>
+  <button class="ib" data-t="wrap" data-prio="7" title="줄바꿈">↵</button>
   <span class="vsep"></span>
-  <select id="fmtSel" title="표시 형식"></select>
-  <button class="ib" data-nf="pct" title="백분율 (Ctrl+Shift+%)">%</button>
-  <button class="ib" data-nf="comma" title="쉼표 스타일 - 천 단위 구분 (Ctrl+Shift+!)">,</button>
-  <button class="ib" data-nf="inc" title="자릿수 늘림">.0+</button>
-  <button class="ib" data-nf="dec" title="자릿수 줄임">.0−</button>
+  <select id="fmtSel" data-prio="7" title="표시 형식"></select>
+  <button class="ib" data-nf="pct" data-prio="6" title="백분율 (Ctrl+Shift+%)">%</button>
+  <button class="ib" data-nf="comma" data-prio="6" title="쉼표 스타일 - 천 단위 구분 (Ctrl+Shift+!)">,</button>
+  <button class="ib" data-nf="inc" data-prio="5" title="자릿수 늘림">.0+</button>
+  <button class="ib" data-nf="dec" data-prio="5" title="자릿수 줄임">.0−</button>
   <span class="vsep"></span>
-  <button class="ib" data-t="merge" title="셀 병합 / 병합 해제">⊞ 병합</button>
-  <button class="ib" data-t="rowcol" title="행·열 삽입·삭제">행·열 ▾</button>
-  <button class="ib" data-t="freeze" title="틀 고정 - 지금 셀의 위·왼쪽을 고정(다시 누르면 해제)">❄ 틀 고정</button>
+  <button class="ib" data-t="merge" data-prio="4" title="셀 병합 / 병합 해제">⊞ 병합</button>
+  <button class="ib" data-t="rowcol" data-prio="4" title="행·열 삽입·삭제">행·열 ▾</button>
+  <button class="ib" data-t="freeze" data-prio="3" title="틀 고정 - 지금 셀의 위·왼쪽을 고정(다시 누르면 해제)">❄ 틀 고정</button>
   <span class="vsep"></span>
-  <button class="ib" data-t="border" title="테두리 - 모든·바깥·아래·없음">▦ 테두리 ▾</button>
-  <button class="ib" data-t="grid" title="눈금선 보이기/숨기기(이 탭)">＃ 눈금선</button>
+  <button class="ib" data-t="border" data-prio="5" title="테두리 - 모든·바깥·아래·없음">▦ 테두리 ▾</button>
+  <button class="ib" data-t="grid" data-prio="2" title="눈금선 보이기/숨기기(이 탭)">＃ 눈금선</button>
   <span class="vsep" id="styleSep" hidden></span>
-  <select id="styleSel" title="테마 셀 스타일 - 고른 범위에 적용(셀에 직접 준 서식이 이긴다)" hidden></select>
+  <select id="styleSel" data-prio="1" title="테마 셀 스타일 - 고른 범위에 적용(셀에 직접 준 서식이 이긴다)" hidden></select>
 </div>
 <div id="fbar">
   <input id="nameBox" title="셀 주소 - B3 · B2:D5 를 적고 Enter 로 이동" spellcheck="false">
