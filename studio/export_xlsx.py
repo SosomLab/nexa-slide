@@ -28,6 +28,12 @@ from xlsxwriter.utility import xl_cell_to_rowcol  # noqa: E402
 CELL = re.compile(r"^([A-Z]{1,3})([1-9][0-9]*)$")
 ALIGN = {"left": "left", "center": "center", "right": "right"}
 VALIGN = {"top": "top", "middle": "vcenter", "bottom": "bottom"}
+HEX8 = re.compile(r"^#[0-9a-fA-F]{8}$")
+
+
+def rgb6(c):
+    """XLSX 칸 색에는 투명도가 없다 - "#RRGGBBAA"(슬라이드 표 칸 채움의 투명도 · PG-194)는 색 부분만. 그 밖의 값은 그대로"""
+    return c[:7] if isinstance(c, str) and HEX8.match(c) else c
 
 
 def col_index(letters):
@@ -78,9 +84,9 @@ def cell_format(c):
     if c.get("strike"):
         f["font_strikeout"] = True
     if c.get("color"):
-        f["font_color"] = c["color"]
+        f["font_color"] = rgb6(c["color"])
     if c.get("fill"):
-        f["bg_color"], f["pattern"] = c["fill"], 1
+        f["bg_color"], f["pattern"] = rgb6(c["fill"]), 1
     if c.get("align") in ALIGN:
         f["align"] = ALIGN[c["align"]]
     if c.get("valign") in VALIGN:
@@ -155,7 +161,7 @@ def filter_crit(ws, c, cr):
 def cond_option(wb, cd):
     """조건부 서식 하나 → XlsxWriter conditional_format 옵션(모르는 종류면 None)."""
     st = cd.get("style") or {}
-    fmt = wb.add_format({k: v for k, v in (("bg_color", st.get("fill")), ("font_color", st.get("color")), ("bold", bool(st.get("b")) or None)) if v}) if st else None
+    fmt = wb.add_format({k: v for k, v in (("bg_color", rgb6(st.get("fill"))), ("font_color", rgb6(st.get("color"))), ("bold", bool(st.get("b")) or None)) if v}) if st else None
     t, v = cd.get("type"), cd.get("value")
     lit = v if isinstance(v, (int, float)) and not isinstance(v, bool) else f'"{v}"'
     if t in CF_CRIT:
