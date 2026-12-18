@@ -3,7 +3,7 @@
    읽을 때 anchor = { sheet: 탭 id, ref: "B3" } 를 붙여 공용 모듈에 넘기고, 저장할 때 셀로 되돌려 쓴다.
    셀 note(엑셀 '메모(노트)')와 한 칸에 함께 두지 않는다 - 메모 칸에 새 댓글 = 메모를 첫 글로 옮긴다(fromNote).
    복사 · 채우기는 cm 을 복제하지 않고(붙일 자리의 cm 은 남긴다) · 잘라 붙이기 · 행열 삽입 · 정렬은 셀 객체째 옮기므로 따라간다(carry).
-     threads(sh) → 스레드 배열 · save(sh, threads) → sh.cells 를 고친다 · strip(raw) · carry(next, prev, move) · fromNote(raw, o) · reid(sh, mk) · cmOf(raw) */
+     threads(sh) → 스레드 배열 · save(sh, threads) → sh.cells 를 고친다 · strip(raw) · carry(next, prev, move) · fromNote(raw, o) · reid(sh, mk) · cmOf(raw) · markHit(칸 사각형, x, y, size) = 표지를 눌렀나 */
 (function (root) {
   "use strict";
   const REF = /^([A-Z]{1,3})([1-9][0-9]*)$/;
@@ -80,7 +80,9 @@
     }
     return sh;
   }
+  /** 칸 표지 누르기 판정 - 칸 사각형(화면 좌표 left · top · right · bottom)의 오른쪽 위 size × size(표지 8px + 여유) 안인가 */
+  const markHit = (R, x, y, size) => !!R && x >= R.right - size && x <= R.right && y >= R.top && y <= R.top + size;
   /** 패널 · 칸 풍선말의 한 줄 요약 */
   const tip = (t) => (t ? `${t.author}: ${String(t.text || "").split("\n")[0].slice(0, 80)}${t.replies && t.replies.length ? ` (+${t.replies.length})` : ""}` : "");
-  root.NexaSheetCmt = { threads, save, strip, carry, fromNote, reid, cmOf, order, tip, bare };
+  root.NexaSheetCmt = { threads, save, strip, carry, fromNote, reid, cmOf, order, tip, bare, markHit };
 })(typeof window !== "undefined" ? window : globalThis);

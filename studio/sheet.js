@@ -2719,6 +2719,10 @@
       if (td && !inRange(S.sel, +td.dataset.r, +td.dataset.c)) { if (S.edit) endEdit(true); selectCell(+td.dataset.r, +td.dataset.c); }
       return;
     }
+    if (td && td.classList.contains("cm") && !wantsRef() && cmMarkHit(td, e)) {  // 댓글 표지(칸 오른쪽 위)를 눌렀다 - 그 칸을 고르고 패널의 그 스레드로(슬라이드 · 페이지의 표지와 같다)
+      const t = SC.cmOf(sheet().cells[key(+td.dataset.r, +td.dataset.c)]);
+      if (t && CMT) { e.preventDefault(); if (S.edit) endEdit(true); selectCell(+td.dataset.r, +td.dataset.c); focusGrid(); cmSel.last = t.id; CMT.focus(t.id); return; }
+    }
     if (td && wantsRef()) {  // 수식 입력 중 - 누른 셀의 주소를 넣는다
       e.preventDefault(); const r0 = +td.dataset.r, c0 = +td.dataset.c;
       insertRef(key(r0, c0));
@@ -2832,6 +2836,11 @@
     const r = SC.fromNote(sh.cells[k], { id: cmNewId(), author: CMT.me() || "사용자" }); if (!r) return;
     mutate(() => { sh.cells[k] = r.cell; });
     cmReply(r.thread.id);
+  }
+  /** 누른 자리가 그 칸의 댓글 표지인가 - 보이는 표지(화면 표지 켬 · 해결된 것은 '해결된 댓글 보기' 때)의 오른쪽 위 12px(배율 따라) 안 */
+  function cmMarkHit(td, e) {
+    const b = document.body; if (b.classList.contains("cmtOff") || (td.classList.contains("cmd") && !b.classList.contains("cmtRes"))) return false;
+    return SC.markHit(td.getBoundingClientRect(), e.clientX, e.clientY, 12 * Z);
   }
   /** 댓글 탭이 열려 있을 때 댓글 있는 칸을 고르면 그 스레드를 패널에서 고른다(엑셀의 댓글 창과 같다) */
   function cmSel() {

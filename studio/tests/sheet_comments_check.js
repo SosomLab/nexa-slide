@@ -44,6 +44,10 @@ const T1 = { id: "c1", author: "김", at: "2026-12-18T01:00:00.000Z", text: "첫
   ok("reid - 탭 복제의 스레드 · 답글 id 새로", dup.cells.A1.cm.id === "n1" && dup.cells.A1.cm.replies[0].id === "n2" && T1.id === "c1");
   ok("order - 위→아래 · 왼→오른", SC.order("B3") < SC.order("A4") && SC.order("A4") < SC.order("C4") && SC.order("x") === null);
   ok("tip - 한 줄 요약", SC.tip(T1) === "김: 첫 글 (+1)");
+  const R = { left: 100, top: 50, right: 180, bottom: 70 };
+  ok("markHit - 오른쪽 위 12px 안(모서리 · 경계 포함)", SC.markHit(R, 179, 51, 12) && SC.markHit(R, 168, 62, 12) && SC.markHit(R, 180, 50, 12));
+  ok("markHit - 밖은 보통 칸 선택(왼쪽 · 아래 · 칸 밖)", !SC.markHit(R, 167, 51, 12) && !SC.markHit(R, 179, 63, 12) && !SC.markHit(R, 181, 51, 12) && !SC.markHit(R, 179, 49, 12) && !SC.markHit(null, 1, 1, 12));
+  ok("markHit - 배율 2 면 24px", SC.markHit(R, 157, 73 - 4, 24) && !SC.markHit(R, 155, 51, 24));
 }
 
 // ---------------------------------------------------------------- sheet.js 원문에서 뗀 붙여넣기 · 골라 붙여넣기
