@@ -691,8 +691,15 @@
        "wrap": true,
        "bd": {
         "t": "#000000",
-        "r": "#C00000",
-        "b": "#000000"
+        "r": {
+         "c": "#C00000",
+         "w": 1.5,
+         "dash": "dash"
+        },
+        "b": {
+         "c": "#000000",
+         "w": 2.25
+        }
        }
       },
       "span": [
@@ -1315,7 +1322,10 @@
       "text": "테두리 아래",
       "style": {
        "bd": {
-        "b": "#0070C0"
+        "b": {
+         "c": "#0070C0",
+         "w": 1.5
+        }
        }
       },
       "span": null
@@ -1988,7 +1998,8 @@
       "style": {
        "b": true,
        "fill": "#D9E1F2",
-       "valign": "top"
+       "valign": "top",
+       "bd": "#8A8A8A"
       },
       "span": null
      },
@@ -1997,7 +2008,8 @@
       "style": {
        "b": true,
        "fill": "#F0F0F0",
-       "valign": "middle"
+       "valign": "middle",
+       "bd": "#8A8A8A"
       },
       "span": [
        1,
@@ -2013,7 +2025,8 @@
      {
       "text": "첫 문단\n둘째",
       "style": {
-       "valign": "top"
+       "valign": "top",
+       "bd": "#8A8A8A"
       },
       "span": [
        2,
@@ -2023,14 +2036,16 @@
      {
       "text": "1,000",
       "style": {
-       "valign": "top"
+       "valign": "top",
+       "bd": "#8A8A8A"
       },
       "span": null
      },
      {
       "text": "",
       "style": {
-       "valign": "top"
+       "valign": "top",
+       "bd": "#8A8A8A"
       },
       "span": null
      }
@@ -2043,14 +2058,16 @@
      {
       "text": "밑줄",
       "style": {
-       "valign": "top"
+       "valign": "top",
+       "bd": "#8A8A8A"
       },
       "span": null
      },
      {
       "text": "크게",
       "style": {
-       "valign": "top"
+       "valign": "top",
+       "bd": "#8A8A8A"
       },
       "span": null
      }
@@ -2404,7 +2421,8 @@
       "style": {
        "b": true,
        "fill": "#D9E1F2",
-       "valign": "top"
+       "valign": "top",
+       "bd": "#8A8A8A"
       },
       "span": null
      },
@@ -2413,7 +2431,8 @@
       "style": {
        "b": true,
        "fill": "#F0F0F0",
-       "valign": "middle"
+       "valign": "middle",
+       "bd": "#8A8A8A"
       },
       "span": [
        1,
@@ -2429,7 +2448,8 @@
      {
       "text": "첫 문단\n둘째",
       "style": {
-       "valign": "top"
+       "valign": "top",
+       "bd": "#8A8A8A"
       },
       "span": [
        2,
@@ -2439,14 +2459,16 @@
      {
       "text": "1,000",
       "style": {
-       "valign": "top"
+       "valign": "top",
+       "bd": "#8A8A8A"
       },
       "span": null
      },
      {
       "text": "",
       "style": {
-       "valign": "top"
+       "valign": "top",
+       "bd": "#8A8A8A"
       },
       "span": null
      }
@@ -2459,14 +2481,16 @@
      {
       "text": "밑줄",
       "style": {
-       "valign": "top"
+       "valign": "top",
+       "bd": "#8A8A8A"
       },
       "span": null
      },
      {
       "text": "크게",
       "style": {
-       "valign": "top"
+       "valign": "top",
+       "bd": "#8A8A8A"
       },
       "span": null
      }
@@ -3665,7 +3689,11 @@
        "bd": {
         "t": "#ECE8E8",
         "r": "#ECE8E8",
-        "b": "#C00000",
+        "b": {
+         "c": "#C00000",
+         "w": 1.5,
+         "dash": "dash"
+        },
         "l": "#ECE8E8"
        }
       },
@@ -3771,7 +3799,8 @@
        "size": 10,
        "bd": {
         "r": "#ECE8E8",
-        "b": "#ECE8E8"
+        "b": "#ECE8E8",
+        "l": "#0000FF"
        }
       },
       "span": null
@@ -4456,7 +4485,11 @@
        "valign": "top",
        "size": 10,
        "bd": {
-        "b": "#C00000"
+        "b": {
+         "c": "#C00000",
+         "w": 1.5,
+         "dash": "dash"
+        }
        }
       },
       "span": null
@@ -4551,7 +4584,10 @@
       "style": {
        "color": "#1F1B1B",
        "valign": "top",
-       "size": 10
+       "size": 10,
+       "bd": {
+        "l": "#0000FF"
+       }
       },
       "span": null
      }
@@ -4861,7 +4897,10 @@
        "bd": {
         "t": "#ECE8E8",
         "r": "#ECE8E8",
-        "b": "#C00000",
+        "b": {
+         "c": "#C00000",
+         "w": 1.5
+        },
         "l": "#ECE8E8"
        }
       },
@@ -4874,7 +4913,10 @@
        "bd": {
         "t": "#ECE8E8",
         "r": "#ECE8E8",
-        "b": "#C00000",
+        "b": {
+         "c": "#C00000",
+         "w": 1.5
+        },
         "l": "#ECE8E8"
        }
       },
@@ -5479,7 +5521,28 @@
      {
       "text": "파랑 점선",
       "style": {
-       "bd": "#0000FF"
+       "bd": {
+        "t": {
+         "c": "#0000FF",
+         "w": 1.5,
+         "dash": "dash"
+        },
+        "r": {
+         "c": "#0000FF",
+         "w": 1.5,
+         "dash": "dash"
+        },
+        "b": {
+         "c": "#0000FF",
+         "w": 1.5,
+         "dash": "dash"
+        },
+        "l": {
+         "c": "#0000FF",
+         "w": 1.5,
+         "dash": "dash"
+        }
+       }
       },
       "span": null
      },
@@ -5487,9 +5550,19 @@
       "text": "변마다",
       "style": {
        "bd": {
-        "t": "#00FF00",
-        "r": "#000000",
-        "l": "#000000"
+        "t": {
+         "c": "#00FF00",
+         "w": 2.25
+        },
+        "r": {
+         "c": "#000080",
+         "w": 2.25,
+         "dash": "dot"
+        },
+        "l": {
+         "c": "#000000",
+         "w": 3.75
+        }
        }
       },
       "span": null
@@ -5531,14 +5604,48 @@
      {
       "text": "반 인치",
       "style": {
-       "bd": "#000000"
+       "bd": {
+        "t": {
+         "c": "#000000",
+         "w": 15
+        },
+        "r": {
+         "c": "#000000",
+         "w": 15
+        },
+        "b": {
+         "c": "#000000",
+         "w": 15
+        },
+        "l": {
+         "c": "#000000",
+         "w": 15
+        }
+       }
       },
       "span": null
      },
      {
       "text": "1cm",
       "style": {
-       "bd": "#000000"
+       "bd": {
+        "t": {
+         "c": "#808080",
+         "w": 15
+        },
+        "r": {
+         "c": "#808080",
+         "w": 15
+        },
+        "b": {
+         "c": "#808080",
+         "w": 15
+        },
+        "l": {
+         "c": "#808080",
+         "w": 15
+        }
+       }
       },
       "span": null
      }

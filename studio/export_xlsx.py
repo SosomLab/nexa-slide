@@ -105,9 +105,30 @@ def cell_format(c):
         bd = {k: bd for k in ("t", "r", "b", "l")}
     if isinstance(bd, dict):
         for k, side in (("t", "top"), ("r", "right"), ("b", "bottom"), ("l", "left")):
-            if bd.get(k):
-                f[side], f[f"{side}_color"] = 1, bd[k]
+            v = bd.get(k)
+            if isinstance(v, dict):  # {c, w(pt), dash} - 굵기 · 모양이 있는 변(PG-194)
+                st = border_style(v)
+                if st:
+                    f[side], f[f"{side}_color"] = st, v.get("c") or "#000000"
+            elif v:
+                f[side], f[f"{side}_color"] = 1, v
     return f
+
+
+def border_style(v):
+    """칸 테두리 변 {c, w(pt), dash} → XlsxWriter 테두리 번호(0 = 선 없음) - 실선 w≤1 thin(1) · ≤2 medium(2) · 그 밖 thick(5) /
+    dash w≤1 dashed(3) · 그 밖 mediumDashed(8) / dot dotted(4). 시트 복사의 Excel XML(nexa-clip xlsBorder)과 같은 나눔"""
+    try:
+        w = float(v.get("w") if v.get("w") is not None else 0.75)
+    except (TypeError, ValueError):
+        w = 0.75
+    if w <= 0:
+        return 0
+    if v.get("dash") == "dot":
+        return 4
+    if v.get("dash") == "dash":
+        return 3 if w <= 1 else 8
+    return 1 if w <= 1 else 2 if w <= 2 else 5
 
 
 CF_CRIT = {"gt": ">", "ge": ">=", "lt": "<", "le": "<=", "eq": "==", "ne": "!="}

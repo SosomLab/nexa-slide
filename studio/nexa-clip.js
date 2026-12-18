@@ -1262,16 +1262,23 @@
     return bad ? null : out;
   }
   const xmlEsc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" })[ch]).replace(/\n/g, "&#10;").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "");
+  /** XML Spreadsheet 의 변 하나 - 변 = 색(가는 실선 - 전과 같다) | {c, w(pt), dash?: dash | dot}(시트 칸 테두리 - sheetborder.js) → <Border>.
+   *  굵기 = Weight 1(≤1pt) · 2(≤2pt) · 3 · 모양 = LineStyle Continuous · Dash · Dot(XLSX 내보내기 export_xlsx.cell_format 과 같은 나눔) */
+  function xlsBorder(P, x) {
+    const o = x && typeof x === "object" ? x : { c: x }, w = +o.w > 0 ? +o.w : 0.75;
+    const ls = o.dash === "dash" ? "Dash" : o.dash === "dot" ? "Dot" : "Continuous", wt = o.dash === "dot" ? 1 : w <= 1 ? 1 : w <= 2 ? 2 : 3;
+    return `<Border ss:Position="${P}" ss:LineStyle="${ls}" ss:Weight="${wt}" ss:Color="${xmlEsc(o.c)}"/>`;
+  }
   /** 셀 범위 → Excel 의 XML Spreadsheet(엑셀에 그냥 붙이면 수식 · 숫자 형식 · 서식 · 병합 · 열 너비 · 행 높이가 따라간다).
    *  a = { rows: [[칸 | null]], r0, c0(원래 자리 - 수식의 상대 참조 기준), merges: [{r, c, rs, cs}](범위 기준), colW: [px], rowH: [px], sheet? }
-   *  칸 = { v, f(A1), fmt, b, i, u, strike, color, fill, align, valign(top|middle), wrap, size(pt), font(이름), bd: {t, r, b, l: 색} } → XML 글 | null(5만 칸 넘음) */
+   *  칸 = { v, f(A1), fmt, b, i, u, strike, color, fill, align, valign(top|middle), wrap, size(pt), font(이름), bd: {t, r, b, l: 색 | {c, w(pt), dash?}} } → XML 글 | null(5만 칸 넘음) */
   function xlsXml(a) {
     const rows = (a && a.rows) || [], nr = rows.length, nc = Math.max(0, ...rows.map((x) => x.length));
     if (!nr || !nc || nr * nc > 50000) return null;
     const styles = new Map(), styleXml = [];
     const styleOf = (o) => {
       const al = [o.align ? ` ss:Horizontal="${{ left: "Left", center: "Center", right: "Right" }[o.align] || "General"}"` : "", ` ss:Vertical="${o.valign === "top" ? "Top" : o.valign === "middle" ? "Center" : "Bottom"}"`, o.wrap ? " ss:WrapText=\"1\"" : ""].join("");
-      const bd = o.bd || {}, bds = [["t", "Top"], ["r", "Right"], ["b", "Bottom"], ["l", "Left"]].filter(([k]) => bd[k]).map(([k, P]) => `<Border ss:Position="${P}" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="${xmlEsc(bd[k])}"/>`).join("");
+      const bd = o.bd || {}, bds = [["t", "Top"], ["r", "Right"], ["b", "Bottom"], ["l", "Left"]].filter(([k]) => bd[k]).map(([k, P]) => xlsBorder(P, bd[k])).join("");
       const font = [o.font ? ` ss:FontName="${xmlEsc(o.font)}"` : "", o.size ? ` ss:Size="${+o.size}"` : "", o.b ? " ss:Bold=\"1\"" : "", o.i ? " ss:Italic=\"1\"" : "", o.u ? " ss:Underline=\"Single\"" : "", o.strike ? " ss:StrikeThrough=\"1\"" : "", o.color ? ` ss:Color="${xmlEsc(o.color)}"` : ""].join("");
       const x = `<Alignment${al}/>${bds ? `<Borders>${bds}</Borders>` : ""}${font ? `<Font${font}/>` : ""}${o.fill ? `<Interior ss:Color="${xmlEsc(o.fill)}" ss:Pattern="Solid"/>` : ""}${o.fmt && o.fmt !== "General" ? `<NumberFormat ss:Format="${xmlEsc(o.fmt)}"/>` : ""}`;
       if (!styles.has(x)) { const id = "s" + (styles.size + 21); styles.set(x, id); styleXml.push(`<Style ss:ID="${id}">${x}</Style>`); }
