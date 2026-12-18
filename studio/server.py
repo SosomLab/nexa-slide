@@ -682,6 +682,8 @@ def share_filter_deck(lid, data: bytes) -> bytes:
     d["slides"] = slides
     d.pop("notes", None)
     d.pop("comments", None)  # 페이지 문서의 댓글(문서 최상위) - 슬라이드와 같이 보기 전용 공유에는 내지 않는다
+    if d.get("kind") == "page":  # 본문 · 표 칸 · 글 상자 · 머리말 글의 댓글 표지(cm = 스레드 id)도 벗긴다
+        d = deckdiff.strip_runs_cm(d)
     for t in d.get("sheets") or []:  # 시트 셀 댓글(cm)도 뺀다 - 값만 남은 칸은 값 그대로(시트 셀 모양)
         cells = t.get("cells") if isinstance(t, dict) else None
         for k, c in list((cells or {}).items()):

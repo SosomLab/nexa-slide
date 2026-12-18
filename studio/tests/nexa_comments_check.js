@@ -123,6 +123,11 @@ const adapter = {
   layer.fire("click", { target: target({ mark: true, t: tid }), stopPropagation() {}, preventDefault() {} });
   ok("표지 클릭 - 패널의 그 스레드(on)", host.html.includes(`nx-cmt-card on" data-t="${tid}"`) || host.html.includes(`nx-cmt-card on`), host.html.slice(0, 120));
 
+  // 카드 본문 누르기 → 그 스레드에 초점 + 그 자리로(reveal)
+  const rv0 = DB.reveal.length;
+  host.fire("click", { target: target({ t: tid, tag: "DIV" }) });
+  ok("카드 본문 클릭 - 초점 + reveal", DB.reveal.length === rv0 + 1 && DB.reveal[rv0].cell === "B3" && host.html.includes(`nx-cmt-card on`));
+
   // 고치기(자기 글)
   host.fire("click", { target: target({ c: "edit", t: tid }) });
   ok("edit - 고치기 칸", host.html.includes('data-d="e"'));
@@ -136,13 +141,13 @@ const adapter = {
   const iLost = host.html.indexOf("nx-cmt-lost"), iCard = host.html.indexOf('data-t="lost1"');
   ok("위치 없음 - 맨 아래 묶음 · 표지 없음 · 그곳으로 막힘", iLost > 0 && iCard > iLost && host.html.indexOf(`data-t="${tid}"`) < iLost && !layer.html.includes("lost1") && /data-c="go"[^>]*disabled/.test(host.html.slice(iLost)));
   host.fire("click", { target: target({ c: "go", t: "lost1" }) });
-  ok("위치 없음 - reveal 하지 않는다", DB.reveal.length === 1);
+  ok("위치 없음 - reveal 하지 않는다", DB.reveal.length === 2);
   host.fire("click", { target: target({ c: "del", t: "lost1" }) });
   await tick(); await tick();
   ok("삭제 - 확인 뒤 지운다", DB.threads.length === 1 && DB.threads[0].id === tid);
 
-  // 답글 지우기 - 남의 답글은 지우기 단추가 없다(자기 것만)
-  ok("남의 글 - 고치기 없음", (() => { store.set("nexa-author", "다른이"); CMT.refresh(true); const ok1 = !host.html.includes('data-c="edit"'); store.set("nexa-author", "홍길동"); CMT.refresh(true); return ok1; })());
+  // 남의 글 - 고치기는 없고 지우기는 있다(스레드 · 답글 모두 - MS 와 같다)
+  ok("남의 글 - 고치기 없음 · 삭제는 스레드 · 답글 모두", (() => { store.set("nexa-author", "다른이"); CMT.refresh(true); const ok1 = !host.html.includes('data-c="edit"') && (host.html.match(/data-c="del"/g) || []).length === 1 + (DB.threads[0].replies || []).length; store.set("nexa-author", "홍길동"); CMT.refresh(true); return ok1; })());
 
   // Ctrl+Alt+M - 공용 모듈이 듣는다
   const kd = docHandlers.find(([t]) => t === "keydown");
