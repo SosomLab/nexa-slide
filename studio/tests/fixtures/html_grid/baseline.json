@@ -690,7 +690,6 @@
        "color": "#FF0000",
        "wrap": true,
        "bd": {
-        "t": "#000000",
         "r": {
          "c": "#C00000",
          "w": 1.5,
@@ -772,6 +771,286 @@
     40,
     22
    ]
+  }
+ },
+ "excel_dashdot.html": {
+  "clip.htmlTable": {
+   "rows": [
+    [
+     {
+      "t": "일점 쇄선",
+      "bd": {
+       "t": {
+        "c": "#000000",
+        "w": 0.67,
+        "dash": "dash"
+       },
+       "r": {
+        "c": "#000000",
+        "w": 0.67,
+        "dash": "dash"
+       },
+       "b": {
+        "c": "#000000",
+        "w": 0.67,
+        "dash": "dash"
+       },
+       "l": {
+        "c": "#000000",
+        "w": 0.67,
+        "dash": "dash"
+       }
+      }
+     },
+     {
+      "t": "이점 · 빗금 쇄선",
+      "bd": {
+       "t": {
+        "c": "#C00000",
+        "w": 1.33,
+        "dash": "dash"
+       },
+       "b": {
+        "c": "#0070C0",
+        "w": 1.33,
+        "dash": "dash"
+       }
+      }
+     },
+     {
+      "t": "가는 · 이점",
+      "bd": {
+       "r": {
+        "c": "#000000",
+        "w": 0.67,
+        "dash": "dash"
+       }
+      }
+     }
+    ]
+   ],
+   "colW": [
+    120,
+    120,
+    120
+   ],
+   "rowH": [
+    28
+   ],
+   "rule": "#000000"
+  },
+  "clip.htmlTable.face": {
+   "rows": [
+    [
+     {
+      "t": "일점 쇄선",
+      "bd": {
+       "t": {
+        "c": "#000000",
+        "w": 0.67,
+        "dash": "dash"
+       },
+       "r": {
+        "c": "#000000",
+        "w": 0.67,
+        "dash": "dash"
+       },
+       "b": {
+        "c": "#000000",
+        "w": 0.67,
+        "dash": "dash"
+       },
+       "l": {
+        "c": "#000000",
+        "w": 0.67,
+        "dash": "dash"
+       }
+      }
+     },
+     {
+      "t": "이점 · 빗금 쇄선",
+      "bd": {
+       "t": {
+        "c": "#C00000",
+        "w": 1.33,
+        "dash": "dash"
+       },
+       "b": {
+        "c": "#0070C0",
+        "w": 1.33,
+        "dash": "dash"
+       }
+      }
+     },
+     {
+      "t": "가는 · 이점",
+      "bd": {
+       "r": {
+        "c": "#000000",
+        "w": 0.67,
+        "dash": "dash"
+       }
+      }
+     }
+    ]
+   ],
+   "colW": [
+    120,
+    120,
+    120
+   ],
+   "rowH": [
+    28
+   ],
+   "rule": "#000000"
+  },
+  "clip.htmlGrid": [
+   [
+    "일점 쇄선",
+    "이점 · 빗금 쇄선",
+    "가는 · 이점"
+   ]
+  ],
+  "page.parseHtmlGrid": {
+   "grid": [
+    [
+     "일점 쇄선",
+     "이점 · 빗금 쇄선",
+     "가는 · 이점"
+    ]
+   ],
+   "spans": []
+  },
+  "rich.fromHtml": {
+   "blocks": [
+    {
+     "id": "t8",
+     "type": "table",
+     "cols": [
+      33,
+      33,
+      33
+     ],
+     "rows": [
+      {
+       "id": "r1",
+       "cells": [
+        {
+         "id": "c3",
+         "blocks": [
+          {
+           "id": "p2",
+           "type": "p",
+           "runs": [
+            {
+             "t": "일점 쇄선"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "c5",
+         "blocks": [
+          {
+           "id": "p4",
+           "type": "p",
+           "runs": [
+            {
+             "t": "이점 · 빗금 쇄선"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "c7",
+         "blocks": [
+          {
+           "id": "p6",
+           "type": "p",
+           "runs": [
+            {
+             "t": "가는 · 이점"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "rich": true,
+   "own": false
+  },
+  "sheet.parseHtmlTable": {
+   "grid": [
+    [
+     {
+      "text": "일점 쇄선",
+      "style": {
+       "bd": {
+        "t": {
+         "c": "#000000",
+         "w": 0.75,
+         "dash": "dash"
+        },
+        "r": {
+         "c": "#000000",
+         "w": 0.75,
+         "dash": "dash"
+        },
+        "b": {
+         "c": "#000000",
+         "w": 0.75,
+         "dash": "dash"
+        },
+        "l": {
+         "c": "#000000",
+         "w": 0.75,
+         "dash": "dash"
+        }
+       }
+      },
+      "span": null
+     },
+     {
+      "text": "이점 · 빗금 쇄선",
+      "style": {
+       "bd": {
+        "t": {
+         "c": "#C00000",
+         "w": 1.5,
+         "dash": "dash"
+        },
+        "b": {
+         "c": "#0070C0",
+         "w": 1.5,
+         "dash": "dash"
+        }
+       }
+      },
+      "span": null
+     },
+     {
+      "text": "가는 · 이점",
+      "style": {
+       "bd": {
+        "r": {
+         "c": "#000000",
+         "w": 0.75,
+         "dash": "dash"
+        },
+        "l": "#000000"
+       }
+      },
+      "span": null
+     }
+    ]
+   ],
+   "excel": true
   }
  },
  "excel_overflow.html": {
@@ -2009,7 +2288,11 @@
        "b": true,
        "fill": "#F0F0F0",
        "valign": "middle",
-       "bd": "#8A8A8A"
+       "bd": {
+        "t": "#8A8A8A",
+        "r": "#8A8A8A",
+        "b": "#8A8A8A"
+       }
       },
       "span": [
        1,
@@ -2026,7 +2309,11 @@
       "text": "첫 문단\n둘째",
       "style": {
        "valign": "top",
-       "bd": "#8A8A8A"
+       "bd": {
+        "r": "#8A8A8A",
+        "b": "#8A8A8A",
+        "l": "#8A8A8A"
+       }
       },
       "span": [
        2,
@@ -2037,7 +2324,10 @@
       "text": "1,000",
       "style": {
        "valign": "top",
-       "bd": "#8A8A8A"
+       "bd": {
+        "r": "#8A8A8A",
+        "b": "#8A8A8A"
+       }
       },
       "span": null
      },
@@ -2045,7 +2335,10 @@
       "text": "",
       "style": {
        "valign": "top",
-       "bd": "#8A8A8A"
+       "bd": {
+        "r": "#8A8A8A",
+        "b": "#8A8A8A"
+       }
       },
       "span": null
      }
@@ -2059,7 +2352,10 @@
       "text": "밑줄",
       "style": {
        "valign": "top",
-       "bd": "#8A8A8A"
+       "bd": {
+        "r": "#8A8A8A",
+        "b": "#8A8A8A"
+       }
       },
       "span": null
      },
@@ -2067,7 +2363,10 @@
       "text": "크게",
       "style": {
        "valign": "top",
-       "bd": "#8A8A8A"
+       "bd": {
+        "r": "#8A8A8A",
+        "b": "#8A8A8A"
+       }
       },
       "span": null
      }
@@ -2432,7 +2731,11 @@
        "b": true,
        "fill": "#F0F0F0",
        "valign": "middle",
-       "bd": "#8A8A8A"
+       "bd": {
+        "t": "#8A8A8A",
+        "r": "#8A8A8A",
+        "b": "#8A8A8A"
+       }
       },
       "span": [
        1,
@@ -2449,7 +2752,11 @@
       "text": "첫 문단\n둘째",
       "style": {
        "valign": "top",
-       "bd": "#8A8A8A"
+       "bd": {
+        "r": "#8A8A8A",
+        "b": "#8A8A8A",
+        "l": "#8A8A8A"
+       }
       },
       "span": [
        2,
@@ -2460,7 +2767,10 @@
       "text": "1,000",
       "style": {
        "valign": "top",
-       "bd": "#8A8A8A"
+       "bd": {
+        "r": "#8A8A8A",
+        "b": "#8A8A8A"
+       }
       },
       "span": null
      },
@@ -2468,7 +2778,10 @@
       "text": "",
       "style": {
        "valign": "top",
-       "bd": "#8A8A8A"
+       "bd": {
+        "r": "#8A8A8A",
+        "b": "#8A8A8A"
+       }
       },
       "span": null
      }
@@ -2482,7 +2795,10 @@
       "text": "밑줄",
       "style": {
        "valign": "top",
-       "bd": "#8A8A8A"
+       "bd": {
+        "r": "#8A8A8A",
+        "b": "#8A8A8A"
+       }
       },
       "span": null
      },
@@ -2490,7 +2806,10 @@
       "text": "크게",
       "style": {
        "valign": "top",
-       "bd": "#8A8A8A"
+       "bd": {
+        "r": "#8A8A8A",
+        "b": "#8A8A8A"
+       }
       },
       "span": null
      }
@@ -3650,7 +3969,11 @@
        "align": "center",
        "valign": "middle",
        "size": 10,
-       "bd": "#ECE8E8"
+       "bd": {
+        "t": "#ECE8E8",
+        "r": "#ECE8E8",
+        "b": "#ECE8E8"
+       }
       },
       "span": null
      },
@@ -3663,7 +3986,11 @@
        "align": "center",
        "valign": "middle",
        "size": 10,
-       "bd": "#ECE8E8"
+       "bd": {
+        "t": "#ECE8E8",
+        "r": "#ECE8E8",
+        "b": "#ECE8E8"
+       }
       },
       "span": null
      }
@@ -3675,7 +4002,11 @@
        "color": "#1F1B1B",
        "valign": "top",
        "size": 10,
-       "bd": "#ECE8E8"
+       "bd": {
+        "r": "#ECE8E8",
+        "b": "#ECE8E8",
+        "l": "#ECE8E8"
+       }
       },
       "span": null
      },
@@ -3687,14 +4018,12 @@
        "valign": "top",
        "size": 10,
        "bd": {
-        "t": "#ECE8E8",
         "r": "#ECE8E8",
         "b": {
          "c": "#C00000",
          "w": 1.5,
          "dash": "dash"
-        },
-        "l": "#ECE8E8"
+        }
        }
       },
       "span": null
@@ -3706,7 +4035,10 @@
        "align": "right",
        "valign": "top",
        "size": 10,
-       "bd": "#ECE8E8"
+       "bd": {
+        "r": "#ECE8E8",
+        "b": "#ECE8E8"
+       }
       },
       "span": null
      }
@@ -3736,7 +4068,10 @@
        "fill": "#FFF2CC",
        "valign": "top",
        "size": 10,
-       "bd": "#ECE8E8"
+       "bd": {
+        "r": "#ECE8E8",
+        "b": "#ECE8E8"
+       }
       },
       "span": null
      }
@@ -3748,7 +4083,11 @@
        "color": "#1F1B1B",
        "valign": "top",
        "size": 10,
-       "bd": "#ECE8E8"
+       "bd": {
+        "r": "#ECE8E8",
+        "b": "#ECE8E8",
+        "l": "#ECE8E8"
+       }
       },
       "span": [
        2,
@@ -3761,7 +4100,10 @@
        "color": "#1F1B1B",
        "valign": "top",
        "size": 10,
-       "bd": "#ECE8E8"
+       "bd": {
+        "r": "#ECE8E8",
+        "b": "#ECE8E8"
+       }
       },
       "span": null
      },
@@ -3771,7 +4113,10 @@
        "color": "#1F1B1B",
        "valign": "top",
        "size": 10,
-       "bd": "#ECE8E8"
+       "bd": {
+        "r": "#ECE8E8",
+        "b": "#ECE8E8"
+       }
       },
       "span": null
      }
@@ -3787,7 +4132,10 @@
        "color": "#1F1B1B",
        "valign": "top",
        "size": 10,
-       "bd": "#ECE8E8"
+       "bd": {
+        "r": "#ECE8E8",
+        "b": "#ECE8E8"
+       }
       },
       "span": null
      },
@@ -3799,8 +4147,7 @@
        "size": 10,
        "bd": {
         "r": "#ECE8E8",
-        "b": "#ECE8E8",
-        "l": "#0000FF"
+        "b": "#ECE8E8"
        }
       },
       "span": null
@@ -4883,7 +5230,11 @@
       "style": {
        "fill": "#2F4250",
        "valign": "middle",
-       "bd": "#ECE8E8",
+       "bd": {
+        "t": "#ECE8E8",
+        "r": "#ECE8E8",
+        "b": "#ECE8E8"
+       },
        "b": true
       },
       "span": null
@@ -4895,7 +5246,6 @@
       "style": {
        "valign": "middle",
        "bd": {
-        "t": "#ECE8E8",
         "r": "#ECE8E8",
         "b": {
          "c": "#C00000",
@@ -4911,13 +5261,11 @@
       "style": {
        "valign": "middle",
        "bd": {
-        "t": "#ECE8E8",
         "r": "#ECE8E8",
         "b": {
          "c": "#C00000",
          "w": 1.5
-        },
-        "l": "#ECE8E8"
+        }
        }
       },
       "span": null
@@ -5527,11 +5875,6 @@
          "w": 1.5,
          "dash": "dash"
         },
-        "r": {
-         "c": "#0000FF",
-         "w": 1.5,
-         "dash": "dash"
-        },
         "b": {
          "c": "#0000FF",
          "w": 1.5,
@@ -5578,7 +5921,11 @@
       "text": "#abc",
       "style": {
        "color": "#008080",
-       "bd": "#AABBCC"
+       "bd": {
+        "r": "#AABBCC",
+        "b": "#AABBCC",
+        "l": "#AABBCC"
+       }
       },
       "span": null
      },
@@ -5590,7 +5937,11 @@
      {
       "text": "8자리 색",
       "style": {
-       "bd": "#ECE8E8"
+       "bd": {
+        "t": "#ECE8E8",
+        "r": "#ECE8E8",
+        "l": "#ECE8E8"
+       }
       },
       "span": null
      }
@@ -5638,10 +5989,6 @@
          "w": 15
         },
         "b": {
-         "c": "#808080",
-         "w": 15
-        },
-        "l": {
          "c": "#808080",
          "w": 15
         }
@@ -5987,7 +6334,11 @@
       "style": {
        "i": true,
        "valign": "top",
-       "bd": "#CCCCCC"
+       "bd": {
+        "r": "#CCCCCC",
+        "b": "#CCCCCC",
+        "l": "#CCCCCC"
+       }
       },
       "span": null
      },
