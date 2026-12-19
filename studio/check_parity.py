@@ -5,7 +5,7 @@
 
 비교 대상: 덱의 모든 code 요소 줄 하이라이트(codeLines) · 모든 요소의 인라인 강조(runs) · plan 강조 · 표 격자(tableGrid) · 글머리 행(bulletRows, 균등 간격 포함)
   · 채우기(fillSpec) · 선·테두리 색(colorAlpha - stroke·선 color 의 #RRGGBBAA · 표 칸 채움의 #RRGGBBAA PG-194) · 도형 글 영역(shapeRect ↔ shape_text_rect, 모든 도형 종류)
-  · 글꼴 이름 정리(fontFace ↔ font_face).
+  · 글꼴 이름 정리(fontFace ↔ font_face) · 표 칸 맞닿은 변 해소(tableEdges ↔ table_edges).
 """
 import json
 import subprocess
@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import DECKS, LANGS, STUDIO, bullet_rows, font_face, num_hang, code_lines, color_alpha, fill_spec, obj_to_table, resolve_tokens, plan_runs, runs, shape_text_rect, table_grid, table_to_obj  # noqa: E402
+from common import DECKS, LANGS, STUDIO, bullet_rows, font_face, num_hang, code_lines, color_alpha, fill_spec, obj_to_table, resolve_tokens, plan_runs, runs, shape_text_rect, table_edges, table_grid, table_to_obj  # noqa: E402
 
 SAMPLES = [
     {"type": "code", "lang": "python", "text": "def f(x):\n    # 주석\n    return x * 2 + 'a'  # 끝\n"},
@@ -53,7 +53,7 @@ TABLE_SAMPLES = [
      "borders": [[0, None, "B", "primary", 2, "dash"], [1, 1, "TBLR", "#FF0000", 1.5, "dot"], [2, 0, "R", "s1", 3, "solid"], [2, 1, "L", "", 1, "wavy"], [2, 2, "T", None, None, None], [1, 1, "L", "s2", 1]]},
     {"type": "table-obj", "x": 0, "y": 0, "w": 300, "h": 100, "rows": [[{"v": "a", "bd": {"T": ["primary", 2, "dash"], "B": ["s1", 1]}}, "b"], ["1", {"v": "2", "bd": {"L": ["#00FF00", 3, "dot"]}}]],
      "borders": [[0, 1, "B", "s2", 2, "dot"]]},
-    # 합친 칸 + 덮인 칸 테두리(PG-191) - 칸 값이 같아야 export_pptx.table_merge_edges 가 화면(원점 칸 하나로 그림)과 같은 바깥 변을 쓴다
+    # 합친 칸 + 덮인 칸 테두리(PG-191) - 칸 값이 같아야 resolve_edges 가 화면(원점 칸 하나로 그림)과 같은 바깥 변을 쓴다
     {"type": "table", "x": 0, "y": 0, "w": 600, "h": 120, "header": False, "rows": [["a", "b", "c"], ["1", "2", "3"]], "merge": [[0, 0, 1, 2]],
      "borders": [[0, 0, "R", "#FF0000", 3], [0, 1, "B", "#0000FF", 3]]},
     {"type": "table-obj", "x": 0, "y": 0, "w": 300, "h": 100, "style": {"gridLines": True}, "rows": [[{"v": "a", "span": [2, 1], "bd": {"R": ["#FF0000", 3, "dash"]}}, "b"], ["", "2"]],
@@ -76,6 +76,37 @@ TABLE_SAMPLES = [
               {"face": "행체", "cells": ["1", {"v": "2", "face": "x;y"}, {"v": "3", "face": "칸체2", "font": "code"}]},
               ["4", "5", {"v": "6", "face": ""}]]},
     {"type": "table-obj", "x": 0, "y": 0, "w": 300, "h": 100, "face": "요소체", "rows": [["a", {"v": "b", "face": 7}], ["1", "2"]]},
+    # 맞닿은 변 해소(resolveEdges ↔ resolve_edges) - ① 명시 > 기본·없음 ② 굵은 쪽 ③ 같으면 위·왼쪽 ④ 둘 다 기본이면 그대로
+    # 위·왼쪽만 명시(아래·오른쪽 이웃이 기본 rule·없음)
+    {"type": "table", "x": 0, "y": 0, "w": 600, "h": 180, "rows": [["a", "b", "c"], ["1", "2", "3"], ["4", "5", "6"]], "borders": [[1, 1, "TL", "#FF0000", 2]]},
+    # 두 칸이 다른 값(굵은 쪽) · 굵기 같음(위·왼쪽) · 종류 섞음
+    {"type": "table", "x": 0, "y": 0, "w": 600, "h": 180, "header": False, "rows": [["a", "b", "c"], ["1", "2", "3"], ["4", "5", "6"]],
+     "borders": [[0, 0, "B", "#FF0000", 1], [1, 0, "T", "#0000FF", 3], [0, 1, "R", "#00FF00", 2], [0, 2, "L", "#0000FF", 1], [1, 1, "B", "#FF0000", 2, "dash"], [2, 1, "T", "#0000FF", 2]]},
+    # 기본 rule 과 겹침(본문 행 아래 rule ↔ 아래 칸 T) · 머리 행 아래(머리 B 없음 ↔ 본문 T)
+    {"type": "table", "x": 0, "y": 0, "w": 600, "h": 180, "rows": [["a", "b", "c"], ["1", "2", "3"], ["4", "5", "6"]], "borders": [[2, 0, "T", "primary", 1], [1, None, "T", "#FF0000", 2]]},
+    # 격자(표 기본 선)와 같은 굵기의 명시 선 - 명시가 이긴다 · 격자끼리는 그대로
+    {"type": "table", "x": 0, "y": 0, "w": 600, "h": 180, "gridLines": True, "rows": [["a", "b", "c"], ["1", "2", "3"], ["4", "5", "6"]], "borders": [[1, 1, "TL", "#FF0000", 1], [2, 2, "B", "#0000FF", 1]]},
+    # 2×2 병합 바깥 변(아래 토막마다 다른 이웃) · 1×3 · 3×1
+    {"type": "table", "x": 0, "y": 0, "w": 600, "h": 180, "header": False, "rows": [["a", "b", "c"], ["1", "2", "3"], ["4", "5", "6"]], "merge": [[0, 0, 2, 2]],
+     "borders": [[0, 0, "TBLR", "#FF0000", 2], [2, 0, "T", "#0000FF", 3], [0, 2, "L", "#00FF00", 1], [1, 1, "B", "#999999", 5]]},
+    {"type": "table", "x": 0, "y": 0, "w": 600, "h": 180, "rows": [["a", "b", "c"], ["1", "2", "3"], ["4", "5", "6"]], "merge": [[1, 0, 1, 3]],
+     "borders": [[0, 1, "B", "#FF0000", 3], [1, 0, "T", "#0000FF", 1], [2, None, "T", "#00FF00", 2]]},
+    {"type": "table", "x": 0, "y": 0, "w": 600, "h": 180, "header": False, "rows": [["a", "b", "c"], ["1", "2", "3"], ["4", "5", "6"]], "merge": [[0, 1, 3, 1]],
+     "borders": [[1, 0, "R", "#FF0000", 2], [0, 1, "L", "#0000FF", 2], [None, 2, "L", "#00FF00", 1]]},
+    # 표 객체 - 칸 bd · 격자 · span 2×2 · 덧씌우기
+    {"type": "table-obj", "x": 0, "y": 0, "w": 400, "h": 160, "style": {"gridLines": True},
+     "rows": [[{"v": "a", "bd": {"B": ["#FF0000", 2]}}, {"v": "b", "bd": {"L": ["#0000FF", 2]}}, "c"], [{"v": "1", "bd": {"T": ["#00FF00", 3]}}, {"v": "2", "span": [2, 2], "bd": {"T": ["#FF00FF", 1], "R": ["#00FFFF", 2, "dot"]}}, ""], ["4", "", ""]],
+     "borders": [[2, 0, "R", "#123456", 1]]},
+    # 굵기 0 = '없음'(명시) - 기본 rule 을 이김 · 맞은편 선이 이김 · 둘 다 0 · 격자를 이김 · 표 객체 bd [색, 0]
+    {"type": "table", "x": 0, "y": 0, "w": 600, "h": 180, "rows": [["a", "b", "c"], ["1", "2", "3"], ["4", "5", "6"]],
+     "borders": [[1, 0, "B", "#FF0000", 0], [1, 1, "B", "#FF0000", 0], [2, 1, "T", "#0000FF", 2], [1, 2, "B", "", 0], [2, 2, "T", "#00FF00", 0]]},
+    {"type": "table", "x": 0, "y": 0, "w": 600, "h": 120, "gridLines": True, "rows": [["a", "b"], ["1", "2"]], "borders": [[1, 1, "TL", "#FF0000", 0]]},
+    {"type": "table-obj", "x": 0, "y": 0, "w": 300, "h": 100, "rows": [[{"v": "a", "bd": {"B": ["#FF0000", 0]}}, "b"], ["1", {"v": "2", "bd": {"T": ["#000000", 0], "L": ["#000000", 0]}}]]},
+    # 격자 켠 표 객체 + 칸 bd 네 변(굵기 0 포함) - 칸 bd 가 격자에 덮이지 않는다 · borders 덧씌우기는 가장 위
+    {"type": "table-obj", "x": 0, "y": 0, "w": 300, "h": 150, "style": {"gridLines": True},
+     "rows": [[{"v": "a", "bd": {"T": ["#FF0000", 2], "B": ["#FF0000", 3], "L": ["#FF0000", 2], "R": ["#00FF00", 0]}}, "b", "c"],
+              ["1", {"v": "2", "bd": {"B": ["#0000FF", 2, "dash"], "R": ["#0000FF", 1]}}, "3"], ["4", "5", {"v": "6", "bd": {"B": ["#000000", 0], "R": ["#000000", 0]}}]],
+     "borders": [[1, 1, "R", "#FF00FF", 4]]},
 ]
 # 변환 왕복 예제 - table → table-obj → table (common.table_to_obj·obj_to_table ↔ render.tableToObj·objToTable)
 CONV_SAMPLES = [
@@ -124,7 +155,8 @@ const out = {code: inp.code.map(e => R.codeLines(e).map(l => ({n: l.n, focus: l.
   shapeNames: R.shapeNames().map(([k]) => k),
   shapes: R.shapeNames().flatMap(([k]) => inp.sizes.map(([w, h]) => [k, w, h, R.shapeRect(k, w, h).map(v => +v.toFixed(3))])),
   conv: inp.conv.map(e => { const o = R.tableToObj(e); const back = R.objToTable(o); return {obj: o, back: back.el, dropped: back.dropped}; }),
-  faces: inp.faces.map(v => R.fontFace(v))};
+  faces: inp.faces.map(v => R.fontFace(v)),
+  edges: inp.tables.map(e => R.tableEdges(e).E)};
 process.stdout.write(JSON.stringify(out));
 """
 
@@ -200,7 +232,8 @@ def main():
           "shapeNames": js["shapeNames"],
           "shapes": [[k, w, h, [round(v, 3) for v in shape_text_rect(k, w, h)]] for k in js["shapeNames"] for w, h in SHAPE_SIZES],
           "conv": [(lambda o: {"obj": o, "back": obj_to_table(o)[0], "dropped": obj_to_table(o)[1]})(table_to_obj(e)) for e in CONV_SAMPLES],
-          "faces": [font_face(v) for v in FACE_SAMPLES]}
+          "faces": [font_face(v) for v in FACE_SAMPLES],
+          "edges": [table_edges(e)[3] for e in tables]}
     def canon(o):  # 직렬화 차이(정수/실수, 빠진 키/null) 제거
         if isinstance(o, dict):
             return {k: canon(v) for k, v in o.items() if v is not None}
@@ -222,7 +255,7 @@ def main():
             bad += 1
             print(f"개수 다름: {k} py={len(py[k])} js={len(js[k])}")
     n = {k: len(v) for k, v in py.items()}
-    print(f"비교: 코드 {n['code']}개 · 인라인 {n['runs']}줄 · plan {n['plan']}줄 · 표 {n['grid']}개 · 글머리 {n['bullets']}개 · 채우기 {n['fills']}개 · 선 색 {n['strokes']}개 · 도형 글 영역 {n['shapes']}개({len(js['shapeNames'])}종) · 글꼴 이름 {n['faces']}개 → {'모두 같음' if not bad else f'{bad}건 다름'}")
+    print(f"비교: 코드 {n['code']}개 · 인라인 {n['runs']}줄 · plan {n['plan']}줄 · 표 {n['grid']}개 · 글머리 {n['bullets']}개 · 채우기 {n['fills']}개 · 선 색 {n['strokes']}개 · 도형 글 영역 {n['shapes']}개({len(js['shapeNames'])}종) · 글꼴 이름 {n['faces']}개 · 칸 변 해소 {n['edges']}개 → {'모두 같음' if not bad else f'{bad}건 다름'}")
     sys.exit(1 if bad else 0)
 
 

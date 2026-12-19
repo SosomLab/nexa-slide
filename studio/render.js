@@ -353,15 +353,48 @@
       for (let i = 0; i < nr; i++) { if (r != null && i !== r) continue; for (let j = 0; j < nc; j++) if (c == null || j === c) cells[i][j].fill = col; }
     }
     if (el.banding) { let k = 0; for (let i = 0; i < nr; i++) { if (cells[i] && cells[i][0] && cells[i][0].head) continue; if (k % 2 === 1) for (let j = 0; j < nc; j++) if (!cells[i][j].fill) cells[i][j].fill = el.bandFill || "surface-container"; k++; } }
-    const rule = el.rule || "surface-container-high", bds = new Map();
-    if (el.gridLines) for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) { const d = { B: [rule, 1], R: [rule, 1] }; if (i === 0) d.T = [rule, 1]; if (j === 0) d.L = [rule, 1]; bds.set(`${i},${j}`, d); }
+    const rule = el.rule || "surface-container-high", bds = new Map(), gridOnly = new Set();  // gridOnly = 격자(gridLines)가 그은 변 "행,열,변" - 맞닿은 변 해소에서 표 기본 선으로 본다(resolveEdges)
+    if (el.gridLines) for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) { const d = { B: [rule, 1], R: [rule, 1] }; if (i === 0) d.T = [rule, 1]; if (j === 0) d.L = [rule, 1]; const own = (cells[i][j] && cells[i][j].bd) || {}; for (const sd of Object.keys(d)) { if (own[sd]) delete d[sd]; else gridOnly.add(`${i},${j},${sd}`); } bds.set(`${i},${j}`, d); }  // 칸 자신의 bd(표 객체) 가 있는 변은 격자가 덮지 않는다(명시 값 > 격자 기본 선)
     for (const b of el.borders || []) {
       if (!Array.isArray(b) || b.length < 3) continue;
       const r = tidx(b[0]), c = tidx(b[1]), sides = String(b[2] || "").toUpperCase(), col = b.length > 3 && b[3] ? b[3] : rule, w = b.length > 4 && b[4] != null && b[4] !== "" && !isNaN(+b[4]) ? +b[4] : 1, ds = lineDash(b[5]);
       if (r === false || c === false || !sides) continue;
-      for (let i = 0; i < nr; i++) { if (r != null && i !== r) continue; for (let j = 0; j < nc; j++) { if (c != null && j !== c) continue; const k = `${i},${j}`; const d = bds.get(k) || {}; for (const sd of sides) if ("TBLR".includes(sd)) d[sd] = ds ? [col, w, ds] : [col, w]; bds.set(k, d); } }
+      for (let i = 0; i < nr; i++) { if (r != null && i !== r) continue; for (let j = 0; j < nc; j++) { if (c != null && j !== c) continue; const k = `${i},${j}`; const d = bds.get(k) || {}; for (const sd of sides) if ("TBLR".includes(sd)) { d[sd] = ds ? [col, w, ds] : [col, w]; gridOnly.delete(`${k},${sd}`); } bds.set(k, d); } }
     }
     for (const [k, d] of bds) { if (Object.keys(d).length) { const [i, j] = k.split(",").map(Number); cells[i][j].bd = { ...(cells[i][j].bd || {}), ...d }; } }
+    return gridOnly;
+  }
+  /** 맞닿은 변 해소(edge resolution) - common.resolve_edges 와 같은 규칙. g = tableGrid 결과, mg = tableMerges 결과 → E[행][열] = {T, B, L, R} (값 [색, 두께, 종류?] | null, 덮인 칸 포함 모든 바닥 칸).
+      칸 한 변의 값 = 칸 bd(격자가 그은 변은 표 기본 선) · 없으면 기본(본문 행 아래 rule) · 합친 칸 바깥 변은 원점 칸의 값(안쪽 변은 제 값 그대로).
+      맞닿은 변(위 칸 B ↔ 아래 칸 T · 왼쪽 칸 R ↔ 오른쪽 칸 L, 같은 합친 칸 안은 제외)마다 이긴 값 하나: ① 명시한 선(borders · 칸 bd)이 기본 선·없음을 이긴다 ② 둘 다 명시면 굵은 쪽 ③ 같으면 위·왼쪽 칸 -
+      이긴 값을 두 칸 모두에 쓴다(PPTX 가 그대로 씀 · PowerPoint 는 둘이 다르면 위·왼쪽 것을 그린다). ④ 둘 다 기본·없음이면 두 칸 제 값 그대로(옛 결과와 같다). */
+  function resolveEdges(g, mg) {
+    const cells = g.cells, nr = cells.length, nc = g.colW.length, go = g.gridOnly || new Set(), area = [];
+    for (let i = 0; i < nr; i++) { area.push([]); for (let j = 0; j < nc; j++) area[i].push([i, j, 1, 1]); }
+    for (const [k, sp] of (mg && mg.span) || new Map()) { const [r, c] = k.split(",").map(Number); for (let i = r; i < r + sp[0]; i++) for (let j = c; j < c + sp[1]; j++) area[i][j] = [r, c, sp[0], sp[1]]; }
+    const own = (i, j, s) => { const v = (cells[i][j].bd || {})[s]; return v ? [v, !go.has(`${i},${j},${s}`)] : [s === "B" && !cells[i][j].head ? [g.rule, 1] : null, false]; };
+    const E = [], X = [];
+    for (let i = 0; i < nr; i++) {
+      E.push([]); X.push([]);
+      for (let j = 0; j < nc; j++) {
+        const [r, c, rs, cs] = area[i][j], e = {}, x = {};
+        const edge = { T: i === r, B: i === r + rs - 1, L: j === c, R: j === c + cs - 1 };
+        for (const s of "TBLR") { const [v, ex] = edge[s] ? own(r, c, s) : own(i, j, s); e[s] = v; x[s] = edge[s] && ex; }
+        E[i].push(e); X[i].push(x);
+      }
+    }
+    const wt = (v) => +v[1] || 0;
+    const win = (i1, j1, s1, i2, j2, s2) => {
+      const a1 = area[i1][j1], a2 = area[i2][j2];
+      if (a1[0] === a2[0] && a1[1] === a2[1]) return;  // 같은 합친 칸 안
+      const a = E[i1][j1][s1], b = E[i2][j2][s2], ax = X[i1][j1][s1], bx = X[i2][j2][s2];
+      if (!ax && !bx) return;
+      const w = ax && bx ? (wt(b) > wt(a) ? b : a) : ax ? a : b;
+      E[i1][j1][s1] = w; E[i2][j2][s2] = w; X[i1][j1][s1] = X[i2][j2][s2] = true;
+    };
+    for (let i = 1; i < nr; i++) for (let j = 0; j < nc; j++) win(i - 1, j, "B", i, j, "T");
+    for (let i = 0; i < nr; i++) for (let j = 1; j < nc; j++) win(i, j - 1, "R", i, j, "L");
+    return E;
   }
   const TABLE_OBJ_CELL_KEYS = ["fill", "color", "bold", "italic", "align", "valign", "font", "face", "size", "pad", "bd"];
   const numOr = (v, d) => { const x = +v; return x > 0 ? x : d; };
@@ -396,8 +429,8 @@
       cells.push(row);
     });
     const rule = st.rule || el.rule || "surface-container-high";
-    tableCellStyles({ cellFill: el.cellFill, borders: el.borders, gridLines: st.gridLines != null ? st.gridLines : el.gridLines, rule, banding: st.banding != null ? st.banding : el.banding, bandFill: st.bandFill != null ? st.bandFill : el.bandFill }, cells, nc);
-    return { x: el.x, y: el.y, tw: el.w, colW, rowH, cells, rule, size: st.size || 16, callouts: [], merge };
+    const gridOnly = tableCellStyles({ cellFill: el.cellFill, borders: el.borders, gridLines: st.gridLines != null ? st.gridLines : el.gridLines, rule, banding: st.banding != null ? st.banding : el.banding, bandFill: st.bandFill != null ? st.bandFill : el.bandFill }, cells, nc);
+    return { x: el.x, y: el.y, tw: el.w, colW, rowH, cells, rule, size: st.size || 16, callouts: [], merge, gridOnly };
   }
   /** 렌더 표 → 표 객체 (common.table_to_obj 와 같다) */
   function tableToObj(el) {
@@ -505,7 +538,7 @@
         })));
       });
     }
-    tableCellStyles(el, cells, nc);
+    const gridOnly = tableCellStyles(el, cells, nc);
     const callouts = [];
     if (isPlan && cw) {
       const size = el.size || 15;
@@ -522,7 +555,13 @@
           x: el.x + tw + 24, y: cy - bh / 2, w: cw, h: bh, cy, tx: el.x + tw });
       });
     }
-    return { x: el.x, y: el.y, tw, colW, rowH, cells, rule: el.rule || "surface-container-high", size: el.size || 16, callouts };
+    return { x: el.x, y: el.y, tw, colW, rowH, cells, rule: el.rule || "surface-container-high", size: el.size || 16, callouts, gridOnly };
+  }
+  /** 표 → {g, mg, E} - 격자 · 병합 · 맞닿은 변 해소(common.table_edges 와 같다) */
+  function tableEdges(el, g) {
+    g = g || tableGrid(el);
+    const mg = el.type === "plan-table" ? { span: new Map(), skip: new Set() } : tableMerges(g.merge ? { merge: g.merge } : el, g.cells.length, g.colW.length);
+    return { g, mg, E: resolveEdges(g, mg) };
   }
 
   /** 글 앞의 번호("1. " "1) " "(1) " "a. " "A) " "①" "가. " + 공백)를 떼어 {label, scheme, start, rest} - 없으면 null (common.bullet_num 과 같은 규칙).
@@ -997,20 +1036,40 @@
     return { span, skip };
   }
   function elTable(el, page) {
-    const g = tableGrid(el);
+    const { g, mg, E } = tableEdges(el);
     let html = "", y = 0;
-    const size = g.size, mg = el.type === "plan-table" ? { span: new Map(), skip: new Set() } : tableMerges(g.merge ? { merge: g.merge } : el, g.cells.length, g.colW.length);
-    const VJ = { top: "flex-start", middle: "center", bottom: "flex-end" };
+    const size = g.size, VJ = { top: "flex-start", middle: "center", bottom: "flex-end" }, SIDE = { T: "top", B: "bottom", L: "left", R: "right" };
+    // 맞닿은 변은 한 번만 그린다(resolveEdges 의 이긴 값) - 위·왼쪽 칸이 제 B·R 로 그리고 맞은편 칸의 T·L 은 그리지 않는다(PowerPoint 와 같은 모습 · 두 겹 없음).
+    // 합친 칸의 B·R 이 여러 토막으로 값이 갈리면(이웃 칸마다 다른 선) 그 칸은 그 변을 그리지 않고 맞은편 칸들이 제 T·L 로 토막마다 그린다.
+    const nr = g.cells.length, nc = g.colW.length, J = JSON.stringify;
+    const hSeg = (i, j) => (i === 0 ? E[0][j].T : i === nr ? E[nr - 1][j].B : E[i - 1][j].B || E[i][j].T);
+    const vSeg = (i, j) => (j === 0 ? E[i][0].L : j === nc ? E[i][nc - 1].R : E[i][j - 1].R || E[i][j].L);
+    const pick = (segs) => segs.every((v) => J(v || null) === J(segs[0] || null)) ? segs[0] || null : segs.filter(Boolean).reduce((a, v) => (!a || (+v[1] || 0) > (+a[1] || 0) ? v : a), null);
+    const drawn = new Set(), sides = new Map();
+    for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) {
+      if (mg.skip.has(`${i},${j}`)) continue;
+      const [rs, cs] = mg.span.get(`${i},${j}`) || [1, 1], d = {};
+      const bs = []; for (let q = j; q < j + cs; q++) bs.push(hSeg(i + rs, q));
+      if (bs.every((v) => J(v || null) === J(bs[0] || null))) { d.B = bs[0] || null; for (let q = j; q < j + cs; q++) drawn.add(`h${i + rs},${q}`); }
+      const rsg = []; for (let q = i; q < i + rs; q++) rsg.push(vSeg(q, j + cs));
+      if (rsg.every((v) => J(v || null) === J(rsg[0] || null))) { d.R = rsg[0] || null; for (let q = i; q < i + rs; q++) drawn.add(`v${q},${j + cs}`); }
+      sides.set(`${i},${j}`, d);
+    }
+    for (const [k, d] of sides) {
+      const [i, j] = k.split(",").map(Number), [rs, cs] = mg.span.get(k) || [1, 1];
+      const ts = []; for (let q = j; q < j + cs; q++) if (!drawn.has(`h${i},${q}`)) ts.push(hSeg(i, q));
+      const ls = []; for (let q = i; q < i + rs; q++) if (!drawn.has(`v${q},${j}`)) ls.push(vSeg(q, j));
+      d.T = ts.length ? pick(ts) : null; d.L = ls.length ? pick(ls) : null;
+    }
     g.cells.forEach((row, i) => {
       let x = 0;
       row.forEach((c, j) => {
-        const isHead = !!c.head, cs = +c.size || size, pad = c.pad != null ? padOf({ pad: c.pad }) : [0, 14, 0, 14];
+        const cs = +c.size || size, pad = c.pad != null ? padOf({ pad: c.pad }) : [0, 14, 0, 14];
         const sp = mg.span.get(`${i},${j}`);
         if (mg.skip.has(`${i},${j}`)) { x += g.colW[j]; return; }  // 병합에 덮인 셀
         const w = sp ? g.colW.slice(j, j + sp[1]).reduce((a, b) => a + b, 0) : g.colW[j], h = sp ? g.rowH.slice(i, i + sp[0]).reduce((a, b) => a + b, 0) : g.rowH[i];
-        const bd = c.bd || {}, SIDE = { T: "top", B: "bottom", L: "left", R: "right" };
-        const side = (k, dflt) => { const v = bd[k] || dflt; return v ? `border-${SIDE[k]}:${v[1]}px ${cssDash(v)} ${strokeCss(v[0])};` : ""; };
-        const bb = side("T") + side("B", isHead ? null : [g.rule, 1]) + side("L") + side("R");  // 기본 = 본문 행 아래 선(rule), 셀별 bd 가 덮어씀(export_pptx.do_table 과 같다)
+        const sd = sides.get(`${i},${j}`), side = (k) => { const v = sd[k]; return v ? `border-${SIDE[k]}:${v[1]}px ${cssDash(v)} ${strokeCss(v[0])};` : ""; };
+        const bb = side("T") + side("B") + side("L") + side("R");  // 해소된 변(resolveEdges) - 기본 = 본문 행 아래 선(rule), 셀별 bd 가 덮어씀(export_pptx.do_table 과 같다)
         html += `<div class="rs-cell" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;${c.fill ? `background:${strokeCss(c.fill)};` : ""}${bb}justify-content:${HJUST[c.align] || "flex-start"};align-items:${VJ[c.valign] || "center"};padding:${pad[0]}px ${pad[1]}px ${pad[2]}px ${pad[3]}px;font-family:${fontOf(c.face, c.font)};font-size:${cs}px;line-height:${cs * 1.4}px;text-align:${c.align}${c.italic ? ";font-style:italic" : ""}">` +
           `<div class="rs-ct" style="position:relative;top:${shift(shiftRole(c.face, c.font), cs, 1.4)}px">${spanRuns(c.text, page, color(c.color), c.bold) || "&#8203;"}</div></div>`;
         x += g.colW[j];
@@ -1144,7 +1203,7 @@
 .rs-cell>.rs-ct{white-space:pre-wrap;word-break:keep-all;flex:1}`;
   }
 
-  const api = { setLazy, setDeckFonts, presetFonts, fontRole, fontFace, fontNames, setTokens, setLangs, langOf, color, colorAlpha, fillSpec, fillCss, radius, runs, plain, markEsc, markUnesc, markJoin, markWrap, markItalic, hlSQL, hlPython, codeLines, planRuns, tableGrid, tableMerges, chartAxis, chartData, chartFmt, comboLines, tableToObj, objToTable, iconNames, bulletRows, bulletNum, numHang, markerNum, numLabel, shapePath, shapeNames, shapeRect, strokeCss, renderElement, renderSlide, css, esc, lineBox };
+  const api = { setLazy, setDeckFonts, presetFonts, fontRole, fontFace, fontNames, setTokens, setLangs, langOf, color, colorAlpha, fillSpec, fillCss, radius, runs, plain, markEsc, markUnesc, markJoin, markWrap, markItalic, hlSQL, hlPython, codeLines, planRuns, tableGrid, tableMerges, resolveEdges, tableEdges, chartAxis, chartData, chartFmt, comboLines, tableToObj, objToTable, iconNames, bulletRows, bulletNum, numHang, markerNum, numLabel, shapePath, shapeNames, shapeRect, strokeCss, renderElement, renderSlide, css, esc, lineBox };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.Render = api;
 })(typeof window !== "undefined" ? window : globalThis);

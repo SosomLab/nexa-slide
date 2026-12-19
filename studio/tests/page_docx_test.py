@@ -237,6 +237,24 @@ check("그림 개체 - 회전 30 → pic:spPr a:xfrm rot 1800000 · 그림자 �
       and [c.tag.split("}")[1] for c in gsp[0]] == ["xfrm", "prstGeom", "effectLst"] and gsp[1].find(f"{A}xfrm").get("rot") is None and gsp[1].find(f"{A}effectLst") is None,
       [(s.find(f"{A}xfrm").attrib, [c.tag.split("}")[1] for c in s]) for s in gsp])
 
+# 돌린 그림의 둘러싸기 상자(wp:effectExtent) - 편집기 rotBox 와 같은 식(외곽 - 원래) / 2 · 좁아지는 쪽은 0 · 돌리지 않은 그림은 0(전과 같은 글)
+WP = "{http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing}"
+rd = P.new_page("re", "둘러싸기 상자")
+rd["blocks"] = [{"id": "p1", "type": "p", "runs": [{"t": "문단 " * 40}]}]
+rd["objects"] = [{"id": f"g{k}", "type": "image", "src": "assets/a.png", "anchor": "p1", "rel": "para", "wrap": "square", "x": 0, "y": 0, "w": 50, "h": 25, **({"rot": r} if r is not None else {})}
+                 for k, r in enumerate((30, 90, 315, None, 270, 45, 135))]
+rx = ET.fromstring(zipfile.ZipFile(io.BytesIO(X.build(rd, images=_gimg))).read("word/document.xml").decode("utf-8"))
+ees = [tuple(int(e.get(k)) for k in "ltrb") for e in rx.iter(f"{WP}effectExtent")]
+check("돌린 그림 effectExtent - 30° (104400, 389880) · 90°·270° 0(Word 가 h×w 로 바꿔 잡음) · 315°·135°(바꾸지 않음) (54720, 504720) · 45°(바꿈) (504720, 54720) · 없음 0",
+      ees == [(104400, 389880, 104400, 389880), (0, 0, 0, 0), (54720, 504720, 54720, 504720), (0, 0, 0, 0), (0, 0, 0, 0), (504720, 54720, 504720, 54720), (54720, 504720, 54720, 504720)], ees)
+# Word 가 직접 다시 매긴 값(30×15mm = 85×42.5pt · office-live-tbl2 wordref) - Word 는 좌우·위아래가 조금 비대칭이고 반올림이 달라 양쪽 평균과 2.5만 EMU(0.7mm) 안이면 맞다고 본다
+WORD_REF = {30: (19050, 247650, 63500, 241300), 90: (3175, 0, 9525, 9525), 270: (3175, 0, 9525, 9525), 315: (0, 304800, 25400, 317500)}
+near = {d: (X.rot_effect_extent(30, 15, d), ((l + r) / 2, (t + b) / 2)) for d, (l, t, r, b) in WORD_REF.items()}
+check("rot_effect_extent ≈ Word 가 매긴 값(30 · 90 · 270 · 315 - 좌우·위아래 평균 ±25000 EMU)", all(abs(o[0] - wv[0]) <= 25000 and abs(o[1] - wv[1]) <= 25000 for o, wv in near.values()), near)
+check("경계 - 45 · 225 는 바꿈, 135 · 315 는 바꾸지 않음(Word 규칙 45 ≤ r < 135)", X.rot_effect_extent(50, 25, 45) == X.rot_effect_extent(50, 25, 225) == (504720, 54720)
+      and X.rot_effect_extent(50, 25, 135) == X.rot_effect_extent(50, 25, 315) == (54720, 504720), [X.rot_effect_extent(50, 25, d) for d in (45, 135, 225, 315)])
+check("rot_effect_extent - 0° · 180° · 360° 는 0(돌리지 않은 것과 같다)", [X.rot_effect_extent(50, 25, d) for d in (0, 180, 360)] == [(0, 0)] * 3)
+
 # 개체 투명도(ee68a60) - 채움·선 #RRGGBBAA → a:srgbClr 안 a:alpha · 그림 opacity → a:blip/a:alphaModFix · 투명도 없으면 전과 같은 닫힌 srgbClr
 td = P.new_page("ta", "투명도")
 td["blocks"] = [{"id": "p1", "type": "p", "runs": [{"t": "문단"}]}]
