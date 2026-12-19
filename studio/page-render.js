@@ -130,10 +130,19 @@
     const half = (v) => Math.round(v * 50) / 100 + 0, dx = half(Math.max(sw ? h : w, b.w) - w), dy = half(Math.max(sw ? w : h, b.h) - h);
     return { w: w + 2 * dx, h: h + 2 * dy, dx, dy };
   }
+  /** 돌린 '옆으로 흐름' · '위아래' 그림을 화면에서 아래로 내리는 길이(mm · PG-196) - 둘러싸기 상자(wrapBox) 위 끝이 매인 문단 꼭대기보다 올라가지 않게.
+   *  올라간 몫은 앞 문단(또는 쪽 위 여백) 자리라 편집기가 비울 수 없어 그림이 앞 문단 글과 겹쳤다(rotwrap2 g1 100×10 45° = 5줄).
+   *  Word 는 쪽 첫 문단이면 그림을 위 여백 아래로 내리고(실측 270° · 60° 7.5mm) · 쪽 가운데면 앞 문단 줄이 둘러싸기 상자를 비켜 간다(흐름 엔진 몫 - 편집기는 그림을 내려 겹치지 않게만).
+   *  저장 값(y)은 그대로 · 화면 자리만(floatX 와 같은 방식). 돌리지 않은 그림 · 0° · 180° 는 dy = 0 이라 0(전과 같은 자리) */
+  const floatY = (o) => {
+    if (!o || !o.rot || o.type !== "image" || o.rel !== "para" || (o.wrap !== "square" && o.wrap !== "topbottom")) return 0;
+    const v = wrapBox(+o.w || 0, +o.h || 0, o.rot).dy - Math.max(0, +o.y || 0);
+    return v > 0 ? Math.round(v * 100) / 100 : 0;
+  };
   function reserveOf(doc, id) {
     let mm = 0;
-    // 돌린 그림은 둘러싸기 상자(wrapBox - Word 와 같은 상자)의 아래 끝까지(그림은 돌리기 전 상자 자리 y 에 그려지고 가운데 기준으로 돈다 - 위로 넘친 몫은 앞 문단 쪽이라 띄울 수 없다)
-    for (const o of (doc && doc.objects) || []) if (o && o.type === "image" && o.wrap === "topbottom" && o.rel === "para" && o.anchor === id) mm = Math.max(mm, Math.max(0, +o.y || 0) + (+o.h || 0) + wrapBox(+o.w || 0, +o.h || 0, o.rot).dy + WRAP_GAP);
+    // 돌린 그림은 둘러싸기 상자(wrapBox - Word 와 같은 상자)의 아래 끝까지(그림은 돌리기 전 상자 자리 y 에 그려지고 가운데 기준으로 돈다 - 위로 넘칠 몫은 floatY 만큼 내려 문단 안에 둔다)
+    for (const o of (doc && doc.objects) || []) if (o && o.type === "image" && o.wrap === "topbottom" && o.rel === "para" && o.anchor === id) mm = Math.max(mm, Math.max(0, +o.y || 0) + floatY(o) + (+o.h || 0) + wrapBox(+o.w || 0, +o.h || 0, o.rot).dy + WRAP_GAP);
     return mm > 0 ? Math.round(mm * 10) / 10 : 0;
   }
   /** 바뀌었을 때만 고친다(같은 값을 다시 적어 쪽 나눔을 헛돌리지 않게) → 바뀌었나 */
@@ -150,7 +159,7 @@
    *  위 = 둘러싸기 상자 위 끝(문단 위로는 못 올라감 - 0) · 아래 = 둘러싸기 상자 아래 끝 + 간격. 0° · 180° 에서는 dx = dy = 0 이라 전과 같은 값 */
   function floatOf(doc, id) {
     for (const o of (doc && doc.objects) || []) if (o && o.type === "image" && o.wrap === "square" && o.rel === "para" && o.anchor === id) {
-      const w = +o.w || 0, h = +o.h || 0, b = wrapBox(w, h, o.rot), y0 = Math.max(0, +o.y || 0), top = Math.max(0, y0 - b.dy);
+      const w = +o.w || 0, h = +o.h || 0, b = wrapBox(w, h, o.rot), y0 = Math.max(0, +o.y || 0) + floatY(o), top = Math.max(0, y0 - b.dy);  // y0 = 화면에 그리는 자리(floatY 로 내린 뒤)
       return { side: o.side === "right" ? "right" : "left", w: b.w + WRAP_GAP * 2, h: h + WRAP_GAP + (y0 - top) + b.dy, y: top };
     }
     return null;
@@ -493,5 +502,5 @@
 `;
   function injectCss(d) { d = d || document; if (d.getElementById("pg-css")) return; const s = d.createElement("style"); s.id = "pg-css"; s.textContent = CSS; d.head.appendChild(s); }
 
-  root.NexaPage = { SIZES, LIST_INDENT, pageBox, colRatio, styleOf, numberLabel, markers, blockCss, decorate, tableGrid, tableClass, tableLook, rowLook, bandOf, cellLook, reserveOf, applyReserve, rotBox, wrapBox, floatOf, floatX, applyFloat, roman, endnoteList, fillEndnotes, blockEl, objectSvg, borderCss, shadowCss, effectCss, cropBox, cropImgCss, objectEl, renderInto, CSS, injectCss };
+  root.NexaPage = { SIZES, LIST_INDENT, pageBox, colRatio, styleOf, numberLabel, markers, blockCss, decorate, tableGrid, tableClass, tableLook, rowLook, bandOf, cellLook, reserveOf, applyReserve, rotBox, wrapBox, floatOf, floatX, floatY, applyFloat, roman, endnoteList, fillEndnotes, blockEl, objectSvg, borderCss, shadowCss, effectCss, cropBox, cropImgCss, objectEl, renderInto, CSS, injectCss };
 })(typeof window !== "undefined" ? window : globalThis);

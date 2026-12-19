@@ -1980,7 +1980,8 @@
         const fx = P.floatX(o) * geo.mm;  // 돌린 그림 - Word 처럼 둘러싸기 상자(wrapBox)가 단 끝에 붙게 안쪽으로(page-render.js floatX)
         el.style.left = (o.side === "right" ? r0 - o.w * geo.mm - fx : l0 + fx) + "px";
       }
-      el.style.top = (exact ? (a.getBoundingClientRect().top - $("#objs").getBoundingClientRect().top) / edScale() + Math.max(0, o.y) * geo.mm
+      // floatY = 돌린 그림의 둘러싸기 상자가 매인 문단 위로 넘치지 않게 내린 길이(page-render.js floatY · 저장 값 불변 · 돌리지 않은 그림은 0)
+      el.style.top = (exact ? (a.getBoundingClientRect().top - $("#objs").getBoundingClientRect().top) / edScale() + (Math.max(0, o.y) + P.floatY(o)) * geo.mm
         : o.rel === "para" ? box.t * geo.mm + pos.y + o.y * geo.mm : pos.page * sheet + o.y * geo.mm) + "px";
       el._page = pos.page; keep.add(o.id);
     }
