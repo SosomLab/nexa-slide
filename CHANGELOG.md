@@ -7,6 +7,13 @@
 - 시험: 새 시나리오 `wintext_test`(세 화면에 windowtext · window · auto · rgba 투명 HTML 붙여넣기 → 글자 · 채움 · 선 색) · nexa_clip_check · nexa_rich_check 시스템 색 규칙.
 - 검증: engine_regress 34 same · check_parity 같음 · 단위 12 · 시나리오 38 · quick 51/51 · full `20261220-041535 128/128`.
 
+## 0.26.11 - 2026-12-20 · 표 객체에 붙여넣은 칸 선 = 칸 bd · 테두리 창 한 변은 한 칸에만
+
+- **붙여넣은 칸 선을 칸 bd 로**(3cf37f4 · PG-134 ⑤ ⑥ · DR-P51 고침) - 0.26.8 에서 칸 자신의 bd 가 격자(gridLines)를 이기게 되어, 표 객체로 붙여넣는 칸 선(HTML 표 · 페이지 칸 · 시트 범위 · 고른 칸에 붙이기)을 덧씌우기 borders 대신 칸 bd 에 둔다(NexaClip.bdCells · tableObj · tableObjEl · cellsPasteBlock 은 붙인 bd 의 변을 그 칸을 콕 집은 덧씌우기에서 뺀다). 렌더 표(table)는 그대로 borders · 옛 문서(표 객체 + borders) 불변.
+- **테두리 창 한 변은 한 칸에만**(9c8a79f · DP-P165) - 선 · 없음 · 변 하나를 정할 때 맞닿은 이웃 칸의 마주 보는 변(이웃 칸 bd 의 그 변 · 이웃을 콕 집은 borders 의 그 변 글자)을 먼저 지운다. 고치기 전에는 '없음'(굵기 0)이나 더 얇은 선이 붙여넣기가 이웃에 남긴 굵은 칸 bd 에 해소(DP-P161 '굵은 쪽')에서 져서 화면에 그대로 남았다(objpastebd ⑦b 로 발견). cellBorderApply · NexaBorder.clearPlan 에 선택 인자 sides(병합 사각형 바깥 변 기준 · 표 가장자리는 이웃 없음 · 기존 호출 결과 그대로).
+- 시험: 새 시나리오 `objpastebd_test`(Excel · Word · 페이지 · 시트 붙여넣기 → 칸 bd · borders 없음 · 화면 변 · 옛 덧씌우기 표에 붙이기 · 테두리 창 '아래' · '없음' · '아래 1px 대 이웃 굵은 선' · '지우기' · PPTX lnB/lnR) · clip218 · clip224 · sheetbd · tblborder 기대값을 칸 bd 로 · nexa_border_check 90.
+- 검증: engine_regress 34 same · check_parity 같음 · 단위 · 시나리오 41 · quick 51/51 · full `20261220-062620 128/128`.
+
 ## 0.26.10 - 2026-12-20 · PPTX 가져오기 - 표 병합 · 칸 선 · 칸 채움 · 빈 도형 · 댓글 앵커
 
 - **표**(008005b · DP-P163): gridSpan · rowSpan(hMerge · vMerge) → merge · `a:lnL/R/T/B` → 칸 borders(색 · 두께 px · prstDash → dash|dot · noFill/투명 = 없음) · 맞닿은 변은 위·왼쪽 칸이 한 번만 소유(DP-P161 해소의 역방향 · 합친 칸 변의 구간별 차이는 굵은 쪽을 맞은편 칸 T·L 에) · 칸 채움 solidFill + alpha → cellFill `#rrggbb[aa]` · 칸 글 문단 = 줄바꿈(굵게 `**`) · 열 폭 · 행 높이(px · colMode manual) · 글자 크기. 칸 선이 적힌 표는 header false · rule = 아래 선이 모두 같은 1px 실선이면 그 색, 아니면 투명.

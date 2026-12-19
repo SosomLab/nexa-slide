@@ -37,9 +37,10 @@ const t2 = C.tableObj({ kind: "table", x: 0, y: 0, rows: [["a"], ["b", "c"]] });
   const t3 = C.tableObj({ kind: "table", x: 0, y: 0, w: 200, h: 56, rows: [["가\n나", ""], ["다", "라"]], spans: [{ r: 0, c: 0, rs: 1, cs: 2 }],
     cells: [[{ i: true, u: true, bd: { t: "#000", b: { c: "#FF0000", w: 2 } } }, {}], [{ u: true }, { bd: { l: "#123456", x: "#000000" } }]] });
   const a = t3.rows[0].cells[0];
-  t("공용 표 → table-obj - 기울임 · 밑줄 표기 · 칸 선 borders · 병합 · 격자선 유지(F26)", a.italic === true && a.v === "__가__\n__나__" && a.span.join() === "1,2" && t3.rows[1].cells[0] === "__다__"
-    && JSON.stringify(t3.borders) === JSON.stringify([[0, 0, "T", "#000000", 1], [0, 0, "B", "#FF0000", 2], [1, 1, "L", "#123456", 1]]) && t3.style.gridLines === true, t3);
-  t("공용 표 → table-obj - 칸 선이 없으면 borders 키 없음", !("borders" in C.tableObj({ kind: "table", x: 0, y: 0, rows: [["a"]], cells: [[{ b: true }]] })));
+  t("공용 표 → table-obj - 기울임 · 밑줄 표기 · 칸 선 = 칸 bd(PG-134 ⑤ ⑥ - 전에는 borders) · 병합 · 격자선 유지(F26)", a.italic === true && a.v === "__가__\n__나__" && a.span.join() === "1,2" && t3.rows[1].cells[0] === "__다__"
+    && JSON.stringify(a.bd) === JSON.stringify({ T: ["#000000", 1], B: ["#FF0000", 2] }) && JSON.stringify(t3.rows[1].cells[1]) === JSON.stringify({ v: "라", bd: { L: ["#123456", 1] } }) && !("borders" in t3) && t3.style.gridLines === true, t3);
+  const t4 = C.tableObj({ kind: "table", x: 0, y: 0, rows: [["a"]], cells: [[{ b: true }]] });
+  t("공용 표 → table-obj - 칸 선이 없으면 borders · 칸 bd 없음", !("borders" in t4) && !("bd" in t4.rows[0].cells[0]), t4);
   t("밑줄 표기는 portableOf 가 벗긴다(되돌리면 글 그대로)", C.portableOf([t3]).list[0].rows[0][0] === "가\n나");
 }
 t("너비 정보 없는 표 = 고른 열 · 모자란 칸은 빈 글", t2.cols.length === 2 && t2.rows[0].cells.join("|") === "a|" && t2.rows[1].cells.join("|") === "b|c", t2);
