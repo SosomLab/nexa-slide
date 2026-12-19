@@ -157,5 +157,13 @@ t("Word 표 → 다시 읽기(블록 없이): 합친 칸 · 채움 · 굵게 · 
 const own = R.fromHtml(fh);
 t("Word 표 → 페이지끼리(자기 블록): 표 그대로", !!own && own.own && JSON.stringify(strip(own.blocks)) === JSON.stringify(strip([ft])), own && strip(own.blocks)); }
 
+{  // PG-185 ④ 시스템 색 - 글자 windowtext · auto · <font color=windowtext> = 기본색(물려받은 빨강도 끊는다 · 검정으로 굳히지 않음) · inherit = 물려받음 · 배경 window · transparent · windowtext = 채움 없음
+  const runs = (h) => { const r = R.fromHtml(h, { id: (p) => p }); return r.blocks[0] ? r.blocks[0].runs.map((x) => x.t + ":" + (x.c || "-")).join(" ") : ""; };
+  const sys = runs("<p><span style='color:red'>a<span style='color:windowtext'>b</span><span style='color:auto'>c</span><span style='color:inherit'>d</span><font color=windowtext>e</font></span></p>");
+  const cellFill = (bg) => { const r = R.fromHtml(`<table border=1><tr><td style='background:${bg}'>x</td></tr></table>`, { id: (p) => p }); const tb = r.blocks.find((b) => b.type === "table"); return tb ? tb.rows[0].cells[0].fill : "?"; };
+  t("PG-185 ④ windowtext · auto = 기본색 · inherit = 물려받음 · 배경 시스템 색 = 채움 없음", sys === "a:#FF0000 bc:- d:#FF0000 e:-" && ["window", "windowtext", "auto", "transparent", "rgba(0, 0, 0, 0)"].every((v) => cellFill(v) === undefined) && cellFill("#C00000") === "#C00000",
+    { sys, fills: ["window", "windowtext", "auto", "transparent"].map(cellFill) });
+}
+
 console.log(bad ? `FAIL ${bad} (PASS ${ok})` : `PASS ${ok}/${ok}`);
 process.exit(bad ? 1 : 0);

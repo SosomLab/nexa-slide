@@ -72,6 +72,12 @@ t("배율 - 넘치면 줄이고 키우지는 않음", C.fit(list, 260, 1000) ===
     return { querySelector: (s) => (s === "table" && tm ? el("table", tm[1] || "", tm[2]) : null), querySelectorAll: (s) => (s === "style" ? styles : []) };
   } };
   t("CSS 색 - #rgb · rgb() · 테두리 값 안의 색 · 이름 · 색이 아닌 값", C.cssColor("#abc") === "#AABBCC" && C.cssColor("rgb(47, 66, 80)") === "#2F4250" && C.cssColor(".75pt solid #ECE8E8") === "#ECE8E8" && C.cssColor("white") === "#FFFFFF" && C.cssColor("windowtext") === null && C.cssColor("") === null);
+  t("PG-185 ④ 시스템 색 한 규칙 - 글자 windowtext · auto = 기본(\"\") · 배경 window · transparent · rgba 투명 = 채움 없음(\"\") · 선 windowtext · auto = #000000 · window = #FFFFFF · transparent = 선 없음 · inherit = null · 보통 색은 그대로",
+    C.cssColor("windowtext", "text") === "" && C.cssColor("auto", "text") === "" && C.cssColor("inherit", "text") === null && C.cssColor("currentcolor", "fill") === null
+    && C.cssColor("window", "fill") === "" && C.cssColor("transparent", "fill") === "" && C.cssColor("rgba(0, 0, 0, 0)", "fill") === "" && C.cssColor("rgba(0, 0, 0, 0)") === null
+    && C.cssColor(".5pt solid windowtext", "border") === "#000000" && C.cssColor("auto", "border") === "#000000" && C.cssColor("window", "border") === "#FFFFFF" && C.cssColor("transparent", "border") === ""
+    && C.cssColor("#c00000", "text") === "#C00000" && C.cssColor("white", "fill") === "#FFFFFF"
+    && JSON.stringify(C.bdOfCss("1pt solid transparent")) === JSON.stringify({ w: 0 }) && C.bdOfCss(".5pt solid windowtext").c === "#000000");
   t("CSS 길이 → px - pt · 단위 없음 · in · 길이가 아닌 값", C.cssPx("18.0pt") === 24 && C.cssPx("213pt") === 284 && C.cssPx("71") === 71 && C.cssPx("1in") === 96 && C.cssPx("auto") === null);
   const hd = { bg: "#2F4250", c: "#FFFFFF", b: true, al: "left", va: "middle", size: 10 }, bd = { c: "#1F1B1B", al: "left", va: "middle", size: 10 };
   const it = { kind: "table", rows: [["머리 A", "머리 B", "머리 C"], ["가\n나", "<1>", "12"], ["합침", "", "끝"]],
