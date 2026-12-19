@@ -129,6 +129,17 @@ const tds=(c.h.match(/<td[^>]*>/g)||[]).length, okHtml=tds===4&&(c.h.match(/2\.2
 const k=await undoTo(s0); const back=snap()===s0;
 return (c.pd&&okPort&&okHtml&&back)||J({pd:c.pd,B2,okPort,okHtml,tds,native:el?{type:el.type,borders:bs.slice(0,16)}:nb,h:c.h.slice(0,600),k,back});"""
 
+# 9 - 0.26.4 겹친 변 접기(d85c0df) - Excel 꼴 HTML(칸마다 네 변) 붙여넣기 → 위·왼쪽 칸의 b · r 만 · dot-dash = 대시
+S9 = r"""const s0=snap(); const TD='border:.5pt solid #000000'; const H='<table><tr><td style="'+TD+'">1</td><td style="'+TD+'">2</td></tr><tr><td style="'+TD+'">3</td><td style="'+TD+'">4</td></tr></table>';
+await sel(1,12); ED().focus(); await w(100); const pd=await pasteEv({p:'1\t2\n3\t4',h:H},ED()); await w(400);
+const M2=bd('M2'),N2=bd('N2'),M3=bd('M3'),N3=bd('N3'); const has=(v,s)=>side(v,s)!=null;
+const okFold=typeof M2==='string'&&has(N2,'t')&&has(N2,'r')&&has(N2,'b')&&!has(N2,'l')&&has(M3,'l')&&has(M3,'r')&&has(M3,'b')&&!has(M3,'t')&&has(N3,'r')&&has(N3,'b')&&!has(N3,'t')&&!has(N3,'l');
+const k1=await undoTo(s0);
+const H2='<table><tr><td style="border:1.0pt dot-dash #FF0000">x</td></tr></table>'; await sel(5,12); ED().focus(); await w(100); const pd2=await pasteEv({p:'x',h:H2},ED()); await w(400);
+const M6=bd('M6'); const okDash=['t','r','b','l'].every(s=>{const x=side(M6,s);return x&&typeof x==='object'&&x.dash==='dash'&&lo(x.c)==='#ff0000';});
+const k=await undoTo(s0); const back=snap()===s0;
+return (pd&&okFold&&pd2&&okDash&&back)||J({pd,M2,N2,M3,N3,pd2,M6,k1,k,back});"""
+
 SL0 = COMMON + r"""await until(()=>window.NexaStudioLink&&NexaStudioLink.S&&NexaStudioLink.S.deck&&q('#stage'),15000); await w(500); const S=NexaStudioLink.S; const els=()=>S.deck.slides[0].elements; const undo=async()=>{q('#undoBtn').click(); await w(400);};
 """
 S8B = r"""const v=JSON.parse(sessionStorage.getItem('sbd_clip')||'null'); if(!v) return 'no copied clip';
@@ -154,6 +165,7 @@ SH = [
     ("⑦a 채움 칸 J10 굵은 3pt(채움 노랑 그대로 · inset) · 병합 J12:K13 2.25pt(J12 에만 · K12 · K13 없음) · 칸 폭 · 높이 그대로", S7A),
     ("⑦b 굵은 테두리 - 눈금선 끔 · 틀 고정(L12 - 고정 칸 안) · 확대 50% · 200% 에서 inset 그대로 · 같은 열 칸과 폭 같음 · 실행 취소로 원래대로", S7B),
     ("⑧a 시트 B2:C3 2.25pt 빨강 대시 → 복사 → HTML 칸 4 · 변 12 '2.25pt dashed #ff0000' · PowerPoint 표 형식(clip-native 본문 · 가짜) borders 모두 [.., 3px, dash] · 실행 취소", S8),
+    ("⑨ 겹친 변 접기(0.26.4) - Excel 꼴 HTML 2×2(칸마다 네 변 .5pt) 붙여넣기 M2 → M2 색 글 · N2 t r b · M3 l r b · N3 r b · 1.0pt dot-dash(Excel 쇄선) 붙여넣기 M6 → 네 변 대시 · 실행 취소", S9),
     ("  (정리) 시트 저장 기다림", "await until(()=>!S.dirty,10000); return !S.dirty||'dirty';"),
 ]
 

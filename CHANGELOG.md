@@ -1,5 +1,29 @@
 # 변경 이력
 
+## 0.26.5 - 2026-12-19 · 공용 스타일 남은 차이 정리(PG-012 끝)
+
+- **서식 도구줄 한 규칙**(1647560 · 457590f) - 페이지 · 시트 `#tools` · 슬라이드 `#ftb` 한 줄 · 칸 사이 **2px**(시트 값 - 슬라이드 +1px · 페이지 -2px · 넘침을 늘리지 않게) · 자식 flex none · 선택 상자 3px 4px · 모서리 6. 페이지 `.sep` 도 `.vsep` 과 같은 구분선.
+- 슬라이드가 `nexa-side.css` 를 실음(shell → side → 화면) - 변경 탭 묶음 · 칩 · 필터 · 동작 단추 · 출처 배지 · 기록 탭 중복 규칙 지움. `.chg-tg` 2px → 공용 `.chip.sm` · 추가/삭제 배지 색이 슬라이드에도.
+- 슬라이드 속성 · 댓글 · 기록 · 변경 패널 = `spanel scroll` · 안쪽 여백 4px 12px 30px(전 40px). 페이지 `#side button.chip` 중복 규칙 지움.
+- 새 시나리오 `shellcss2_test`(세 화면 계산 스타일 대조 - 도구줄 · 선택 상자 · 구분선 · 변경 칩 · 배지 · 패널 여백 · 페이지 칩 색) · toolbar_prio 가늠 사례 gap 2.
+- 검증: engine_regress 35 same · check_parity 같음 · 단위 · 시나리오 29종 · quick 51/51 · full `20261219-113321 126/126`.
+
+## 0.26.4 - 2026-12-19 · 시트 테두리 후속 - 겹친 변 접기 · 쇄선 읽기
+
+- **겹친 변 접기**(d85c0df · PG-194 후속) - XLSX 가져오기 끝과 HTML 붙여넣기 뒤에 맞닿은 두 칸의 변을 하나로: 같은 값은 위·왼쪽 칸의 b · r 하나 · 다르면 굵은 쪽 · 줄 밖으로 이어지는 병합 변은 남김. JS `sheetborder.js` fold 와 새 파이썬 `sheet_border.py` 가 같은 규칙 · 공용 사례 `tests/sheet_border_fold_cases.json`.
+- **Excel HTML 쇄선** - dot-dash · dot-dot-dash · dot-dash-slanted = 대시(hairline 은 가는 실선 그대로).
+- **XLSX 가져오기 병합 칸** - 가려진 칸의 bd 를 버리고 왼쪽 위 칸에 바깥 변만(위·왼쪽 = 왼쪽 위 · 아래 = 왼쪽 아래 · 오른쪽 = 오른쪽 위 칸).
+- html_grid 기준선 갱신(시트 읽기만 - 겹침 접기) · 새 예제 excel_dashdot. `sheetbd_test` ⑨(Excel 꼴 2×2 붙여넣기 → 접힘 · 1.0pt dot-dash → 대시).
+- 검증: engine_regress 35 same · check_parity 같음 · 단위 · 시나리오 26종 · quick 51/51 · full `20261219-093234 126/126`.
+
+## 0.26.3 - 2026-12-19 · 메뉴를 열자마자 End · Home
+
+- **공용 메뉴 End/Home**(9f61695) - 짚은 항목이 없어도 End = 마지막 · Home = 첫 항목(전에는 ↓ 를 먼저 눌러야 했다). 세 화면 오른쪽 메뉴 · 도구줄 ▾ 메뉴 공통.
+  - '다음에 짚을 항목' 계산을 순수 함수 `NexaShell.menuStep(n, at, key)` 로 뺌. 꺼진 항목 · 구분선 · 머리는 전처럼 건너뜀(하위 묶음 안도) · ↓ ↑ Enter → ← Esc 는 그대로.
+  - 시트는 메뉴가 떠 있으면 End/Home 이 메뉴로 가고 격자 현재 칸은 그대로.
+- 새 단위 menukeys(33사례) · `menu14_test` 에 ⑤ End · ⑤b Home · 시트 ⑥b · 슬라이드 표 칸 메뉴 ⑦b.
+- 검증: engine_regress 35 same · check_parity 같음 · 단위 20 · 시나리오 26종 · quick 51/51 · full `20261219-073055 126/126`.
+
 ## 0.26.2 - 2026-12-19 · 시트 칸 테두리 굵기 · 색 · 선 모양
 
 - **시트 칸 테두리 굵기 · 색 · 선 모양**(44f3192 · PG-194 마지막) - 셀 키 `bd` 의 변이 색 글 또는 `{c, w(pt), dash}`(dash · dot). 1pt 이하 실선은 색 글(옛 문서 그대로) · 형식 = `docs/sheets.md`.

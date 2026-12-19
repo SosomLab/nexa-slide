@@ -5,7 +5,8 @@
    쓰기 = plan(g, ms, where) → 칸마다 고칠 변 - 한 변은 소유 칸 한 곳에만(Excel 과 같다): 그은 변의 이웃 칸 맞닿은 반대쪽 변은 지운다 ·
      범위 안 칸 사이 변은 위·왼쪽 칸의 b · r 이 갖는다. '지우기(clear)'도 이웃의 맞닿은 변까지 지운다(이웃 변이 지우는 줄 밖으로 이어지면 남긴다).
    겹침(옛 문서 · 붙여넣기로 한 변에 두 값) = win - 굵은 쪽 · 같으면 그 변이 아래·오른쪽 변인 칸(위·왼쪽 칸의 b · r).
-     sides · side · enc · setSide · pack · plan · win · px · strip · clipSide · cssSide · fromCss */
+   붙여넣기 · 가져오기 = fold - Excel 처럼 맞닿은 변이 두 칸에 겹쳐 온 것을 소유 칸 하나로(값이 다르면 굵은 쪽 · sheet_border.py 와 같은 규칙).
+     sides · side · enc · setSide · pack · plan · win · fold · px · strip · clipSide · cssSide · fromCss */
 (function (root) {
   "use strict";
   const SIDES = ["t", "r", "b", "l"], OPP = { t: "b", b: "t", l: "r", r: "l" }, THIN = 0.75;
@@ -105,6 +106,32 @@
     if (nxt.p !== cur.p) return nxt.p > cur.p ? nxt : cur;
     return nxt.p ? nxt : cur;
   }
+  const sideW = (v) => (v && typeof v === "object" ? (+v.w > 0 ? +v.w : THIN) : THIN);
+  /** 겹친 변 접기(제자리) - 칸 상자 [{r, c, rs?, cs?, bd}] 에서 위 칸 b 와 아래 칸 t(왼 칸 r 과 오른 칸 l)가 둘 다 있으면 하나만 -
+   *  굵은 쪽(win 과 같다) · 같으면 위·왼쪽 칸의 b · r. 지우는 변이 남기는 변의 줄 안에 다 들 때만 지운다. 비면 bd = null.
+   *  Excel 의 '모든 테두리'(칸마다 네 변)를 붙여넣기 · 가져오기 때 소유 칸 하나로(sheet_border.py fold 와 같은 규칙 · 공용 사례 tests/sheet_border_fold_cases.json) */
+  function fold(boxes) {
+    const at = new Map();
+    boxes.forEach((b, i) => { b.rs = b.rs || 1; b.cs = b.cs || 1; for (let r = b.r; r < b.r + b.rs; r++) for (let c = b.c; c < b.c + b.cs; c++) at.set(r * 16384 + c, i); });
+    const sd = boxes.map((b) => expand(b.bd));
+    boxes.forEach((u, i) => {
+      for (const [s, o, row] of [["b", "t", true], ["r", "l", false]]) {
+        if (!sd[i][s]) continue;
+        const line = [], span = row ? [u.c, u.c + u.cs] : [u.r, u.r + u.rs];
+        if (row) for (let c = u.c; c < u.c + u.cs; c++) line.push((u.r + u.rs) * 16384 + c); else for (let r = u.r; r < u.r + u.rs; r++) line.push(r * 16384 + u.c + u.cs);
+        const seen = new Set();
+        for (const p of line) {
+          const j = at.get(p); if (j === undefined || j === i || seen.has(j)) continue; seen.add(j);
+          if (!sd[j][o] || !sd[i][s]) continue;
+          const n = boxes[j], ns = row ? [n.c, n.c + n.cs] : [n.r, n.r + n.rs];
+          if (sideW(sd[i][s]) >= sideW(sd[j][o])) { if (span[0] <= ns[0] && ns[1] <= span[1]) delete sd[j][o]; }
+          else if (ns[0] <= span[0] && span[1] <= ns[1]) delete sd[i][s];
+        }
+      }
+    });
+    boxes.forEach((b, i) => { b.bd = pack(sd[i]); });
+    return boxes;
+  }
   /** 굵기 pt → 화면 px(1 이상 - 0.75pt = 1px) */
   const px = (w) => Math.max(1, Math.round((+w || THIN) / THIN));
   /** 대시 · 점선 띠(칸 배경 그림 한 겹) - edge top · bottom · left · right · n px · 색 · dash → {img, size, pos} */
@@ -118,12 +145,12 @@
   /** 변 → CSS 테두리 값(가는 실선 = ".5pt solid 색" - 전과 같다 · 그 밖 = 실제 굵기 pt) */
   const cssSide = (x) => (!x.dash && x.w <= 1 ? `.5pt solid ${x.c}` : `${r2(x.w)}pt ${x.dash === "dot" ? "dotted" : x.dash ? "dashed" : "solid"} ${x.c}`);
   /** CSS 테두리 값 하나 → 저장할 변 값 | null(선 없음 · 값 없음) - 공용 NexaHtmlGrid.bdOfCss({c, w(px), dash}) → enc(pt).
-   *  excel = Excel 이 만든 HTML(ProgId) - Excel 은 굵기를 실제보다 얇게 적는다(가는 .5pt · 중간 1.0pt · 굵은 2.0pt) → 가는(0.75) · 중간(1.5) · 굵은(2.25)으로 */
+   *  excel = Excel 이 만든 HTML(ProgId) - Excel 은 굵기를 실제보다 얇게 적는다(실측 Excel 16: 가는 .5pt · 중간 1.0pt · 굵은 1.5pt · 두 줄 2.0pt double) → 가는(0.75) · 중간(1.5) · 굵은(2.25)으로 */
   function fromCss(v, excel) {
     const HG = root.NexaHtmlGrid, b = HG && HG.bdOfCss ? HG.bdOfCss(v) : null;
     if (!b || !(+b.w > 0) || !b.c) return null;
     const pt = r2(b.w * 0.75), w = excel ? (pt <= 0.55 ? THIN : pt <= 1.05 ? 1.5 : 2.25) : pt;
     return enc({ c: String(b.c).toUpperCase(), w, dash: b.dash });
   }
-  root.NexaSheetBd = { SIDES, OPP, THIN, side, sides, enc, pack, norm, setSide, plan, win, px, strip, clipSide, cssSide, fromCss };
+  root.NexaSheetBd = { SIDES, OPP, THIN, side, sides, enc, pack, norm, setSide, plan, win, fold, px, strip, clipSide, cssSide, fromCss };
 })(typeof window !== "undefined" ? window : globalThis);
