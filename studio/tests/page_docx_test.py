@@ -237,6 +237,31 @@ check("그림 개체 - 회전 30 → pic:spPr a:xfrm rot 1800000 · 그림자 �
       and [c.tag.split("}")[1] for c in gsp[0]] == ["xfrm", "prstGeom", "effectLst"] and gsp[1].find(f"{A}xfrm").get("rot") is None and gsp[1].find(f"{A}effectLst") is None,
       [(s.find(f"{A}xfrm").attrib, [c.tag.split("}")[1] for c in s]) for s in gsp])
 
+# 돌린 그림의 둘러싸기 상자(wp:effectExtent) - 편집기 wrapBox 와 같은 식(외곽 - Word 기준 상자) / 2 · 좁아지는 쪽은 0 · 위아래 + 9525(0.75pt) · 3175 배수로 올림 · 90° 의 배수와 돌리지 않은 그림은 0(전과 같은 글)
+WP = "{http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing}"
+rd = P.new_page("re", "둘러싸기 상자")
+rd["blocks"] = [{"id": "p1", "type": "p", "runs": [{"t": "문단 " * 40}]}]
+rd["objects"] = [{"id": f"g{k}", "type": "image", "src": "assets/a.png", "anchor": "p1", "rel": "para", "wrap": "square", "x": 0, "y": 0, "w": 50, "h": 25, **({"rot": r} if r is not None else {})}
+                 for k, r in enumerate((30, 90, 315, None, 270, 45, 135))]
+rx = ET.fromstring(zipfile.ZipFile(io.BytesIO(X.build(rd, images=_gimg))).read("word/document.xml").decode("utf-8"))
+ees = [tuple(int(e.get(k)) for k in "ltrb") for e in rx.iter(f"{WP}effectExtent")]
+check("돌린 그림 effectExtent - 30° (104775, 400050) · 90°·270° 0(Word 가 h×w 로 바꿔 잡음) · 315°·135°(바꾸지 않음) (57150, 514350) · 45°(바꿈) (504825, 66675) · 없음 0",
+      ees == [(104775, 400050, 104775, 400050), (0, 0, 0, 0), (57150, 514350, 57150, 514350), (0, 0, 0, 0), (0, 0, 0, 0), (504825, 66675, 504825, 66675), (57150, 514350, 57150, 514350)], ees)
+check("effectExtent 값은 모두 3175(0.25pt) 의 배수", all(v % 3175 == 0 for e in ees for v in e), ees)
+# Word 16.0 이 직접 다시 매긴 값(30×15 · 15×30mm - office-live-tbl3 wref) - Word 는 좌우·위아래가 조금 비대칭이라 양쪽 평균과 견준다.
+#   위아래는 ±6350 EMU(0.5pt) 안(+9525 · 3175 올림으로 맞춤) · 좌우는 Word 가 오른쪽을 덜 잡아 45° 근처에서 평균보다 최대 50800 EMU(1.4mm) 크다(글이 조금 더 떨어질 뿐 가리지 않는다)
+WORD_REF = {(30, 15, 30): (19050, 247650, 63500, 241300), (30, 15, 90): (3175, 0, 9525, 9525), (30, 15, 270): (3175, 0, 9525, 9525), (30, 15, 315): (0, 304800, 25400, 317500),
+            (30, 15, 45): (269875, 34925, 238125, 47625), (30, 15, 60): (250825, 73025, 238125, 66675), (30, 15, 180): (0, 0, 6350, 0),
+            (15, 30, 45): (34925, 307975, 9525, 314325), (15, 30, 60): (73025, 250825, 9525, 238125), (15, 30, 90): (0, 3175, 9525, 9525), (15, 30, 135): (304800, 38100, 203200, 44450)}
+near = {k: (X.rot_effect_extent(*k), ((l + r) / 2, (t + b) / 2)) for k, (l, t, r, b) in WORD_REF.items()}
+check("rot_effect_extent ≈ Word 가 매긴 값(넓은 · 세로로 긴 그림 × 30 · 45 · 60 · 90 · 135 · 180 · 270 · 315 - 위아래 평균 ±6350 · 좌우 평균 ±50800 EMU)",
+      all(abs(o[0] - wv[0]) <= 50800 and abs(o[1] - wv[1]) <= 6350 for o, wv in near.values()), near)
+check("경계 - 45 · 225 는 바꿈, 135 · 315 는 바꾸지 않음(Word 규칙 45 ≤ r < 135)", X.rot_effect_extent(50, 25, 45) == X.rot_effect_extent(50, 25, 225) == (504825, 66675)
+      and X.rot_effect_extent(50, 25, 135) == X.rot_effect_extent(50, 25, 315) == (57150, 514350), [X.rot_effect_extent(50, 25, d) for d in (45, 135, 225, 315)])
+check("rot_effect_extent - 90° · 270° · -90° 는 넓은 · 세로로 긴 그림 모두 0(외곽 = Word 기준 상자 · 위아래 0.75pt 를 더하지 않는다)",
+      [X.rot_effect_extent(w, h, d) for w, h in ((50, 25), (25, 50)) for d in (90, 270, -90)] == [(0, 0)] * 6)
+check("rot_effect_extent - 0° · 180° · 360° 는 0(돌리지 않은 것과 같다)", [X.rot_effect_extent(50, 25, d) for d in (0, 180, 360)] == [(0, 0)] * 3)
+
 # 개체 투명도(ee68a60) - 채움·선 #RRGGBBAA → a:srgbClr 안 a:alpha · 그림 opacity → a:blip/a:alphaModFix · 투명도 없으면 전과 같은 닫힌 srgbClr
 td = P.new_page("ta", "투명도")
 td["blocks"] = [{"id": "p1", "type": "p", "runs": [{"t": "문단"}]}]

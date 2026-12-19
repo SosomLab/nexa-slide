@@ -231,11 +231,11 @@ const sortK = (o) => (Array.isArray(o) ? o.map(sortK) : o && typeof o === "objec
   const to = C.tableObj(it), g = Render.tableGrid(to);
   ok("붙여넣은 표 객체 - 격자 켬 · 칸 선은 borders(격자 위에 보임 - 칸 bd 로 두면 격자가 덮어 사라진다)", to.style.gridLines === true && same(to.borders, [[0, 0, "B", "#FF0000", 2]]) && same(g.cells[0][0].bd.B, ["#FF0000", 2]), [to.borders, g.cells[0][0].bd]);
   const viaBd = { ...to, borders: undefined, rows: [{ h: 30, cells: [{ v: "a", bd: { B: ["#FF0000", 2] } }, "b"] }] };
-  ok("(근거) 격자 켠 표 객체의 칸 bd 아래 변은 격자 선이 덮는다", same(Render.tableGrid(viaBd).cells[0][0].bd.B, ["#999999", 1]), Render.tableGrid(viaBd).cells[0][0].bd);
-  // 두 겹 - '안쪽/모두' 는 맞닿은 두 칸 모두에 변을 둔다 → 화면은 칸마다 따로 그린 상자(.rs-cell absolute · border-box)라 두 선이 나란히 = 두 배 굵기
+  ok("격자 켠 표 객체의 칸 bd 아래 변이 격자 선을 이긴다(0.26.8 · 칸 bd > 격자 - 전에는 격자가 덮었다)", same(Render.tableGrid(viaBd).cells[0][0].bd.B, ["#FF0000", 2]), Render.tableGrid(viaBd).cells[0][0].bd);
+  // 한 줄 - '안쪽/모두' 는 맞닿은 두 칸 모두에 변을 두지만 화면은 맞닿은 변을 위·왼쪽 칸의 B/R 한 번만 그린다(0.26.8 resolveEdges - 전에는 두 겹)
   const t = { type: "table", x: 0, y: 0, w: 200, h: 30, rows: [["a", "b"]], colW: [1, 1], size: 16, borders: [[0, 0, "R", "#000000", 2], [0, 1, "L", "#000000", 2]] };
   const html = Render.renderElement ? Render.renderElement(t, 1) : "";
-  ok("두 겹 - 안쪽 선이 왼 칸 border-right 와 오른 칸 border-left 로 두 번 그려진다(border-collapse 없음 · 2단계에서 한 칸만으로)", /border-right:2px/.test(html) && /border-left:2px/.test(html) && /\.rs-cell\{position:absolute;box-sizing:border-box/.test(fs.readFileSync(path.join(dir, "render.js"), "utf8")), html.slice(0, 200));
+  ok("한 줄 - 안쪽 선은 왼 칸 border-right 하나로만 그린다(오른 칸 border-left 2px 없음 · 0.26.8)", (html.match(/border-right:2px/g) || []).length === 1 && !/border-left:2px/.test(html), html.slice(0, 400));
 }
 
 console.log(`nexa_border_check: ${pass}/${pass + fail} 통과${fail ? " · 실패 " + fail : ""}`);
