@@ -91,7 +91,7 @@
 | PDF·PNG | 전부 | 있음(PowerPoint 또는 Chrome) | - | - | - | - |
 | Google Slides 내보내기 | Gamma·Genspark·Canva | 없음 | Google API 연동 — PPTX 를 Drive 에 올려 변환하는 안내로 충분 | 문서 | S | 제외(안내만) |
 | 이미지(장별 PNG zip)·GIF·비디오 | Canva | 렌더 PNG(`render_pptx.ps1`) | 내보내기 메뉴에 "PNG zip" | 서버 | S | 보류 |
-| PPTX 가져오기 | Gamma 5·Canva | `import_pptx --deck`(글·글머리·표·그림·차트·도형) | 편집기에서 **PPTX 수정분 역반영**(우리 파일 한정, 글자만) | 서버·편집기 | L | 보류(P3-14) |
+| PPTX 가져오기 | Gamma 5·Canva | `import_pptx --deck`(글·글머리·표·그림·차트·도형 · 표 서식(병합·칸 선·칸 채움) · 빈 도형·선 · 댓글 - 0.26.10) | 편집기에서 **PPTX 수정분 역반영**(우리 파일 한정, 글자만) | 서버·편집기 | L | 보류(P3-14) |
 | 문서(Word·Markdown·Notion) 가져오기 | Gamma | Word·Excel·PDF·PPTX 내용 추출 → 세션 | Markdown 개요 → 덱 직접 변환(세션 없이: 제목·글머리만) | 서버 | M | 보류 |
 
 ### G. 운영·접근
