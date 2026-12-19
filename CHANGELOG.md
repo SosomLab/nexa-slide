@@ -1,5 +1,13 @@
 # 변경 이력
 
+## 0.26.4 - 2026-12-19 · 시트 테두리 후속 - 겹친 변 접기 · 쇄선 읽기
+
+- **겹친 변 접기**(d85c0df · PG-194 후속) - XLSX 가져오기 끝과 HTML 붙여넣기 뒤에 맞닿은 두 칸의 변을 하나로: 같은 값은 위·왼쪽 칸의 b · r 하나 · 다르면 굵은 쪽 · 줄 밖으로 이어지는 병합 변은 남김. JS `sheetborder.js` fold 와 새 파이썬 `sheet_border.py` 가 같은 규칙 · 공용 사례 `tests/sheet_border_fold_cases.json`.
+- **Excel HTML 쇄선** - dot-dash · dot-dot-dash · dot-dash-slanted = 대시(hairline 은 가는 실선 그대로).
+- **XLSX 가져오기 병합 칸** - 가려진 칸의 bd 를 버리고 왼쪽 위 칸에 바깥 변만(위·왼쪽 = 왼쪽 위 · 아래 = 왼쪽 아래 · 오른쪽 = 오른쪽 위 칸).
+- html_grid 기준선 갱신(시트 읽기만 - 겹침 접기) · 새 예제 excel_dashdot. `sheetbd_test` ⑨(Excel 꼴 2×2 붙여넣기 → 접힘 · 1.0pt dot-dash → 대시).
+- 검증: engine_regress 35 same · check_parity 같음 · 단위 · 시나리오 26종 · quick 51/51 · full `20261219-093234 126/126`.
+
 ## 0.26.3 - 2026-12-19 · 메뉴를 열자마자 End · Home
 
 - **공용 메뉴 End/Home**(9f61695) - 짚은 항목이 없어도 End = 마지막 · Home = 첫 항목(전에는 ↓ 를 먼저 눌러야 했다). 세 화면 오른쪽 메뉴 · 도구줄 ▾ 메뉴 공통.
