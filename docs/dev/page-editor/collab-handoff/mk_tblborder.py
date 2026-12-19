@@ -64,10 +64,10 @@ SL = [
      SL0 + "const r=await line('e1',0,1,1,'dot','inner'); const m=sides(EL('e1').borders), exp={'0,0':'BR','0,1':'BL','1,0':'RT','1,1':'LT'};\n"
      "const ok=Object.keys(exp).every(k=>m[k]&&m[k].s===exp[k]&&m[k].w===1&&m[k].d==='dot')&&Object.keys(m).length===4; const a=CS(TD('e1',0,0));\n"
      "const okD=/^dotted/.test(a.R)&&/^dotted/.test(a.B)&&!/dotted/.test(a.T); await esc(); await undo(1); return r.n===4&&ok&&okD||J({r,m,a});"),
-    ("④ 합친 칸(1,1 이 가로 2칸)이 든 둘째 행을 바깥 · 긴 점선 2px = 합친 칸의 오른쪽 변(R)은 합친 칸 상자 끝 · 덮인 칸(1,2)에는 항목 없음 · 화면 합친 칸 오른쪽 dashed",
+    ("④ 합친 칸(1,1 이 가로 2칸)이 든 둘째 행을 바깥 · 긴 점선 2px = 합친 칸의 오른쪽 변(R)은 합친 칸 상자 끝 · 덮인 칸(1,2)에는 항목 없음 · 화면 합친 칸 오른쪽 dashed · 위 변은 합친 칸 T 또는 위 칸 B(0.26.8 맞닿은 변 한 줄)",
      SL0 + "await goS(2); const r=await line('e2',1,1,2,'dash','box'); const m=sides(EL('e2').borders);\n"
-     "const ok=m['1,0']&&m['1,0'].s==='BLT'&&m['1,1']&&m['1,1'].s==='BRT'&&!m['1,2']&&m['1,1'].d==='dash'; const td=TD('e2',1,1), cs=CS(td);\n"
-     "const w2=td&&td.getBoundingClientRect().width, w0=TD('e2',1,0)&&TD('e2',1,0).getBoundingClientRect().width; const okD=td&&w2>w0*1.5&&cs.R==='dashed 2px'&&cs.T==='dashed 2px'; await esc(); await undo(1); return ok&&okD||J({r,m,cs,w2,w0});"),
+     "const ok=m['1,0']&&m['1,0'].s==='BLT'&&m['1,1']&&m['1,1'].s==='BRT'&&!m['1,2']&&m['1,1'].d==='dash'; const td=TD('e2',1,1), cs=CS(td), upc=CS(TD('e2',0,1))||{};\n"
+     "const w2=td&&td.getBoundingClientRect().width, w0=TD('e2',1,0)&&TD('e2',1,0).getBoundingClientRect().width; const okD=td&&w2>w0*1.5&&cs.R==='dashed 2px'&&(cs.T==='dashed 2px'||upc.B==='dashed 2px'); await esc(); await undo(1); return ok&&okD||J({r,m,cs,upc,w2,w0});"),
     ("⑤ 격자를 켠 표 객체(e3)에 안쪽 · 점선 = el.borders 에 들어감(칸 bd 아님) · 화면 0,0 오른쪽 dotted",
      SL0 + "await goS(3); const r=await line('e3',0,1,1,'dot','inner'); const el=EL('e3'), m=sides(el.borders), cellBd=(el.rows||[]).some(x=>((x&&x.cells)||x||[]).some(c=>c&&typeof c==='object'&&c.bd));\n"
      "const a=CS(TD('e3',0,0)); const ok=m['0,0']&&m['0,0'].s==='BR'&&m['0,0'].d==='dot'&&!cellBd&&/^dotted/.test(a.R); await esc(); await undo(1); return ok||J({r,m,cellBd,a});"),

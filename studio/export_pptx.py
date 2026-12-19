@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import (cur_fonts, line_dash, font_face, font_role, use_fonts, BULLET_HEAVY, table_merges, table_merges, table_merges, CODE_GUTTER_W, CODE_PAD_Y, OUT, REPO, HL_ROLE, bullet_rows, num_hang, code_lines, code_style, color, color_alpha, fill_spec, load_deck,  # noqa: E402
+from common import (cur_fonts, line_dash, font_face, font_role, use_fonts, BULLET_HEAVY, table_edges, CODE_GUTTER_W, CODE_PAD_Y, OUT, REPO, HL_ROLE, bullet_rows, num_hang, code_lines, code_style, color, color_alpha, fill_spec, load_deck,  # noqa: E402
                     pad_of, plan_runs, radius, runs, safe_id, table_grid, tokens)
 
 from lxml import etree  # noqa: E402  (python-pptx 의존성)
@@ -593,9 +593,10 @@ def style_line(ln, el):
 
 
 def _cell_border(tcPr, side, col=None, w_px=1, dash=None):
-    """칸 선 하나(a:lnT/B/L/R). dash = "dash"(긴 점선 → prstDash dash) · "dot"(점선 → sysDot) · 그 밖은 실선(solid - 옛 덱과 같은 XML)"""
+    """칸 선 하나(a:lnT/B/L/R). dash = "dash"(긴 점선 → prstDash dash) · "dot"(점선 → sysDot) · 그 밖은 실선(solid - 옛 덱과 같은 XML).
+    굵기 0 = '없음'(명시) → 색이 있어도 w="0" + a:noFill(머리 행 아래와 같은 꼴 - solidFill 이면 PowerPoint 가 가는 선으로 그릴 수 있다)"""
     ln = etree.SubElement(tcPr, qn(f"a:ln{side}"))
-    if col:
+    if col and w_px > 0:
         ln.set("w", str(int(w_px * PX)))
         ln.set("cap", "flat"), ln.set("cmpd", "sng"), ln.set("algn", "ctr")
         sf = etree.SubElement(ln, qn("a:solidFill"))
@@ -607,50 +608,15 @@ def _cell_border(tcPr, side, col=None, w_px=1, dash=None):
         etree.SubElement(ln, qn("a:noFill"))
 
 
-def _cell_is_head(el, c, i):
-    return bool(c.get("head")) if "head" in c else i == 0 and (el.get("type") == "plan-table" or el.get("header", True))
-
-
-def _cell_side(el, g, c, i, side):
-    """칸 한 변의 선 값([색, 두께, 종류?] 또는 None) - 셀별 bd, 없으면 기본(본문 행 아래 선 rule · render.js elTable 과 같다)"""
-    v = (c.get("bd") or {}).get(side)
-    if v:
-        return v
-    return [g["rule"], 1] if side == "B" and not _cell_is_head(el, c, i) else None
-
-
-def table_merge_edges(el, g, span):
-    """합친 칸의 바깥 변(PG-191) → {(행, 열): {변: 값}} - 화면(render.js elTable)은 왼쪽 위(원점) 칸의 bd 하나로 합친 영역의 네 변을 그리므로,
-    PPTX 는 원점의 네 변 값을 그 변에 닿은 바닥 칸들에 쓴다(PowerPoint 는 합친 영역의 오른쪽 변 = 마지막 열 칸들의 lnR · 아래 = 마지막 행 칸들의 lnB ·
-    위 = 첫 행의 lnT · 왼쪽 = 첫 열의 lnL 로 그린다). 덮인 칸의 자기 bd 는 바깥 변에서 무시하고, 영역 안쪽 변은 그대로 둔다(PowerPoint 가 그리지 않는다 - 옛 XML 과 같게)."""
-    out = {}
-    for (r, c), (rs, cs) in span.items():
-        o = g["cells"][r][c]
-        ov = {s: _cell_side(el, g, o, r, s) for s in "TBLR"}
-        for i in range(r, r + rs):
-            for j in range(c, c + cs):
-                d = out.setdefault((i, j), {})
-                if i == r:
-                    d["T"] = ov["T"]
-                if i == r + rs - 1:
-                    d["B"] = ov["B"]
-                if j == c:
-                    d["L"] = ov["L"]
-                if j == c + cs - 1:
-                    d["R"] = ov["R"]
-    return out
-
-
 def do_table(slide, el, page):
     g = table_grid(el)
     nr, nc = len(g["cells"]), len(g["colW"])
     if not nr or not nc:
         return None
-    if el.get("type") != "plan-table":  # 셀 병합 - 왼쪽 위 셀의 글만 남고 덮인 셀은 비운다(render.js elTable 과 같은 규칙). 표 객체는 격자의 merge(셀 span)
-        span, skip = table_merges({"merge": g["merge"]} if g.get("merge") is not None else el, nr, nc)
-    else:
-        span, skip = {}, set()
-    edges = table_merge_edges(el, g, span)
+    # 셀 병합 - 왼쪽 위 셀의 글만 남고 덮인 셀은 비운다(render.js elTable 과 같은 규칙). 표 객체는 격자의 merge(셀 span)
+    # 칸 선 = 맞닿은 변 해소(common.resolve_edges) - 명시한 선이 이기면 맞닿은 두 칸(위 lnB·아래 lnT / 왼쪽 lnR·오른쪽 lnL)에 같은 값을 쓴다.
+    # PowerPoint 는 두 값이 다르면 위·왼쪽 칸 것을 그리므로, 한쪽에만 쓰면 아래·오른쪽 칸의 위·왼쪽 선이 빠진다. 합친 칸 바깥 변은 원점 칸 값(안쪽 변은 제 값 - 옛 XML 과 같게).
+    g, span, skip, edges = table_edges(el, g)
     gf = slide.shapes.add_table(nr, nc, E(g["x"]), E(g["y"]), E(g["tw"]), E(sum(g["rowH"])))
     tbl = gf.table
     tblPr = tbl._tbl.tblPr
@@ -677,20 +643,22 @@ def do_table(slide, el, page):
             cell.vertical_anchor = MSO_ANCHOR.MIDDLE
             tf = cell.text_frame
             tf.word_wrap = True
-            p = tf.paragraphs[0]
-            para_fmt(p, csize, 1.4, c["align"])
-            for t, st in runs(c["text"], page):
-                if t:
-                    set_run(p.add_run(), t, csize, st.get("bold", c["bold"]),
-                            color(st.get("color") or c["color"]), c["font"], italic=st.get("italic", bool(c.get("italic"))), underline=st.get("underline", False), st=st, face=c.get("face"))
-            end_para(p, csize)
+            # 줄마다 문단(a:p) - 글 상자(fill_markup_text)와 같다. 문단 서식(정렬·크기·줄 간격)과 글자 서식은 모든 줄이 같은 값을 쓴다.
+            # 한 a:t 안의 LF 로 내보내면 PowerPoint 가 문단 1개로 센다. 줄바꿈이 없는 칸은 옛 XML 그대로.
+            for li, line in enumerate(str(c["text"]).split("\n")):
+                p = tf.paragraphs[0] if li == 0 else tf.add_paragraph()
+                para_fmt(p, csize, 1.4, c["align"])
+                for t, st in runs(line, page):
+                    if t:
+                        set_run(p.add_run(), t, csize, st.get("bold", c["bold"]),
+                                color(st.get("color") or c["color"]), c["font"], italic=st.get("italic", bool(c.get("italic"))), underline=st.get("underline", False), st=st, face=c.get("face"))
+                end_para(p, csize)
             tcPr = cell._tc.get_or_add_tcPr()
             for ch in list(tcPr):
                 tcPr.remove(ch)
             tcPr.set("anchor", VA.get(c.get("valign"), "ctr"))
-            eg = edges.get((i, j), {})  # 합친 칸의 바깥 변은 원점 칸의 값(table_merge_edges)
-            for side in "LRTB":  # 셀별 테두리(common.table_cell_styles) - 없으면 본문 행 아래 선만(render.js elTable 과 같다)
-                v = eg[side] if side in eg else _cell_side(el, g, c, i, side)
+            for side in "LRTB":  # 셀별 테두리(common.table_cell_styles → resolve_edges) - 없으면 본문 행 아래 선만(render.js elTable 과 같다)
+                v = edges[i][j][side]
                 _cell_border(tcPr, side, v[0] if v else None, float(v[1]) if v else 1, v[2] if v and len(v) > 2 else None)
             if c["fill"]:
                 sf = etree.SubElement(tcPr, qn("a:solidFill"))
@@ -1385,6 +1353,18 @@ def selftest(out):
         {"id": "e08", "type": "shape", "shape": "flowChartDocument", "x": 320, "y": 540, "w": 200, "h": 100, "text": "문서", "fill": "surface", "stroke": "primary"},  # 순서도 + 불투명 테두리(alpha 없음)
         {"id": "e09", "type": "line", "x1": 560, "y1": 560, "x2": 900, "y2": 560, "color": "#FF000040", "width": 2},  # 반투명 선
         {"id": "e10", "type": "table", "x": 960, "y": 200, "w": 300, "h": 120, "rows": [["a", "b"], ["1", "2"]], "cellFill": [[1, 0, "#FF000040"], [1, 1, "primary"]]},  # 칸 채움 투명도(PG-194)
+        # 맞닿은 변 해소 - 위·왼쪽 칸 B·R 명시 · 아래 칸 T 명시(기본 rule 과 겹침) → 맞닿은 두 칸의 ln 이 같아야 PowerPoint 가 빠뜨리지 않는다
+        {"id": "e11", "type": "table", "x": 960, "y": 340, "w": 300, "h": 120, "header": False, "rows": [["a", "b"], ["1", "2"]],
+         "borders": [[0, 0, "B", "#FF0000", 3], [0, 0, "R", "#00FF00", 2], [1, 1, "T", "#0000FF", 1]]},
+        # 합친 칸(2×2) 바깥 변 - 아래·오른쪽 바깥 이웃 칸의 lnT·lnL 에도 같은 값
+        {"id": "e12", "type": "table", "x": 960, "y": 480, "w": 300, "h": 150, "header": False, "rows": [["a", "", "b"], ["", "", "c"], ["d", "e", "f"]],
+         "merge": [[0, 0, 2, 2]], "borders": [[0, 0, "BR", "#FF0000", 2]]},
+        # 굵기 0 = '없음'(명시) - 본문 행 아래 기본 rule 을 이겨 두 칸 모두 noFill · 맞은편이 선이면 선이 이긴다
+        {"id": "e13", "type": "table", "x": 960, "y": 640, "w": 300, "h": 120, "header": False, "rows": [["a", "b"], ["가\n**나**\n다", "2"]], "align": ["center", ""],
+         "borders": [[0, 0, "B", "#FF0000", 0], [0, 1, "B", "#FF0000", 0], [1, 1, "T", "#0000FF", 2]]},
+        # 격자 켠 표 객체 - 칸 자신의 bd(B·R)가 격자에 덮이지 않는다 · 굵기 0 은 noFill
+        {"id": "e14", "type": "table-obj", "x": 960, "y": 780, "w": 300, "h": 100, "style": {"gridLines": True, "header": False},
+         "rows": [[{"v": "a", "bd": {"B": ["#FF0000", 3], "R": ["#00FF00", 0]}}, "b"], ["1", "2"]]},
     ]}]}
     out = Path(out)
     export(deck, out)
@@ -1402,7 +1382,16 @@ def selftest(out):
         m = re.search(r"<a:ln[ >].*?</a:ln>", s, re.S)
         return m.group(0) if m else ""
     cxn = re.search(r"<p:cxnSp>.*?</p:cxnSp>", xml, re.S)
-    tcs = re.findall(r"<a:tcPr[^>]*>.*?</a:tcPr>", xml, re.S)  # 칸 속성(행 순서) - 본문 행 = 3·4번째
+    tbls = re.findall(r"<a:tbl>.*?</a:tbl>", xml, re.S)  # 요소 순서 - e10 · e11 · e12
+    tcs = re.findall(r"<a:tcPr[^>]*>.*?</a:tcPr>", tbls[0] if tbls else "", re.S)  # 칸 속성(행 순서) - 본문 행 = 3·4번째
+
+    def tbl_ln(t):  # 표 → [행][열]{변: a:ln 블록(태그 이름 ln 으로 맞춤)}
+        return [[{sd: re.sub(rf"ln{sd}\b", "ln", (re.search(rf"<a:ln{sd}\b.*?</a:ln{sd}>", pr, re.S) or re.search("$", "")).group(0)) for sd in "LRTB"}
+                 for pr in re.findall(r"<a:tcPr\b.*?</a:tcPr>", tr, re.S)] for tr in re.findall(r"<a:tr\b.*?</a:tr>", t, re.S)]
+    t11 = tbl_ln(tbls[1]) if len(tbls) > 2 else []
+    t12 = tbl_ln(tbls[2]) if len(tbls) > 2 else []
+    t13 = tbl_ln(tbls[3]) if len(tbls) > 3 else []
+    t14 = tbl_ln(tbls[4]) if len(tbls) > 4 else []
     checks = [
         ("도형 8개", len(sp) == 8),
         ("그라데이션 투명→진한", '<a:gradFill rotWithShape="1"><a:gsLst><a:gs pos="0"><a:srgbClr val="002F7B"><a:alpha val="0"/></a:srgbClr></a:gs>'
@@ -1420,6 +1409,17 @@ def selftest(out):
         ("선 color #hexAA → a:ln 안 a:alpha", cxn is not None and '<a:solidFill><a:srgbClr val="FF0000"><a:alpha val="25100"/></a:srgbClr></a:solidFill>' in ln_of(cxn.group(0))),
         ("표 칸 채움 #hexAA → a:alpha · 토큰은 그대로", len(tcs) == 4 and tcs[2].endswith('<a:solidFill><a:srgbClr val="FF0000"><a:alpha val="25100"/></a:srgbClr></a:solidFill></a:tcPr>')
          and tcs[3].endswith(f'<a:solidFill><a:srgbClr val="{prim}"/></a:solidFill></a:tcPr>')),
+        ("맞닿은 두 칸 ln 같음(위 lnB = 아래 lnT · 왼쪽 lnR = 오른쪽 lnL)", len(t11) == 2 and t11[0][0]["B"] == t11[1][0]["T"] and 'w="28575"' in t11[0][0]["B"] and "FF0000" in t11[0][0]["B"]
+         and t11[0][0]["R"] == t11[0][1]["L"] and "00FF00" in t11[0][0]["R"] and t11[0][1]["B"] == t11[1][1]["T"] and "0000FF" in t11[1][1]["T"]),
+        ("합친 칸 바깥 이웃(아래 lnT · 오른쪽 lnL)도 같은 값", len(t12) == 3 and all(t12[2][j]["T"] == t12[1][j]["B"] and "FF0000" in t12[2][j]["T"] for j in (0, 1))
+         and all(t12[i][2]["L"] == t12[i][1]["R"] and "FF0000" in t12[i][2]["L"] for i in (0, 1)) and "FF0000" not in t12[2][2]["T"]),
+        ("굵기 0 = noFill(기본 rule 을 이김) · 맞은편 선이 있으면 선", len(t13) == 2 and t13[0][0]["B"] == t13[1][0]["T"] == '<a:ln w="0"><a:noFill/></a:ln>'
+         and t13[0][1]["B"] == t13[1][1]["T"] and "0000FF" in t13[0][1]["B"]),
+        ("격자 켠 표 객체 - 칸 bd B·R 이 격자에 덮이지 않음(아래 lnT 도 같은 값 · 굵기 0 은 양쪽 noFill)", len(t14) == 2 and t14[0][0]["B"] == t14[1][0]["T"] and "FF0000" in t14[0][0]["B"]
+         and t14[0][0]["R"] == t14[0][1]["L"] == '<a:ln w="0"><a:noFill/></a:ln>' and "FF0000" not in t14[0][1]["B"]),
+        ("칸 글 줄바꿈 → 줄마다 a:p(정렬·크기 이어받음 · LF 없음) · 줄바꿈 없는 칸은 a:p 하나", len(tbls) > 3 and (lambda tcs13: len(re.findall(r"<a:p>", tcs13[2])) == 3
+         and len(re.findall(r'<a:pPr algn="ctr"', tcs13[2])) == 3 and "\n" not in "".join(re.findall(r"<a:t>(.*?)</a:t>", tcs13[2], re.S)) and re.search(r'b="1"[^>]*>(?:(?!</a:r>).)*<a:t>나</a:t>', tcs13[2], re.S)
+         and len(re.findall(r"<a:p>", tcs13[3])) == 1)(re.findall(r"<a:tc>.*?</a:tc>", tbls[3], re.S))),
     ]
     bad = [n for n, ok in checks if not ok]
     print("selftest: " + ("모두 통과 " + str([n for n, _ in checks]) if not bad else "실패 " + str(bad)))

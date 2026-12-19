@@ -128,7 +128,7 @@ console.log(JSON.stringify(out));
         check("render shape 점선 stroke-dasharray 1 1", 'stroke-dasharray="1 1"' in out["shape"])
         check("render 액자 색·두께", "border:8px solid #A91F24" in out["frame"])
         cells = re.findall(r'<div class="rs-cell" style="([^"]*)"', out["tbl"])
-        check("render 표 셀 채움·테두리(합계 행 위 2px primary · 1열 L/R · 한 칸 s1)", len(cells) == 12 and cells[9].count("background:#FFDDDD") == 1 and "border-top:2px solid #A91F24" in cells[9] and "border-left:1px solid" in cells[4] and "border-right:1px solid" in cells[4] and "background:#3B5BA9" in cells[5], str(cells[9:10]))
+        check("render 표 셀 채움·테두리(합계 행 위 2px primary = 위 칸 border-bottom 한 번 · 1열 L/R = 왼 칸·제 칸 border-right · 한 칸 s1 - 0.26.8 맞닿은 변 한 번)", len(cells) == 12 and cells[9].count("background:#FFDDDD") == 1 and all("border-bottom:2px solid #A91F24" in cells[k] for k in (6, 7, 8)) and "border-top" not in cells[9] and "border-right:1px solid" in cells[3] and "border-right:1px solid" in cells[4] and "border-left" not in cells[4] and "background:#3B5BA9" in cells[5], str(cells))
         gcells = re.findall(r'<div class="rs-cell" style="([^"]*)"', out["grid"])
         check("render 격자 - 모든 칸 B·R, 첫 행 T, 첫 열 L", len(gcells) == 4 and all("border-bottom:1px" in c and "border-right:1px" in c for c in gcells) and "border-top:1px" in gcells[0] and "border-top" not in gcells[2] and "border-left:1px" in gcells[2] and "border-left" not in gcells[3])
     print("실패:", FAILS or "없음")
