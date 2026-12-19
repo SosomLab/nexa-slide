@@ -202,6 +202,7 @@ const setFile=(inp)=>{const dt=new DataTransfer(); dt.items.add(mkFile()); inp.f
     # 슬라이드 편집기 도우미 - S · 요소 · 화면 요소 · 표 칸(rs-cell)을 left/top(덱 좌표)로 찾기 · 누르기
     SL = PRE + "const X=" + X + r""";
 const S=window.NexaStudioLink.S; await until(()=>S.deck&&S.deck.slides,15000);
+{const iid=sessionStorage.getItem('imp_id'); if(iid) await until(()=>S.id===iid&&S.deck&&S.deck.title==='importpptx',15000);}
 const els=()=>(S.deck.slides[S.cur]||{}).elements||[]; const EL=(t)=>els().find(e=>e.type===t);
 const E=(id)=>q('#host .rs-el[data-id="'+id+'"]');
 const cellAt=(tid,l,t)=>{const h=E(tid); if(!h) return null; return [...h.querySelectorAll('.rs-cell')].find(c=>parseFloat(c.style.left)===l&&parseFloat(c.style.top)===t)||null;};
@@ -250,6 +251,7 @@ const once=!(t.borders||[]).some(b=>b[0]===3&&b[1]===0&&String(b[2]).includes('T
 return !bad.length&&once||J({bad,got:pick(t,bad),want:pick(X.table,bad),once});"""},
         {"name": "④ 가져온 표 화면(rs-cell) - 칸 9개(12 - 덮인 3) · 합친 칸 384×96 · 채움 #DDEEFF · 오른쪽 3px 녹색 실선 · 맞은편 (0,2) 왼쪽 선 없음 · (2,0) 아래 2px 빨강 · (3,0) 위 선 없음(한 번만) · (2,1) 아래 dashed · (2,2) 아래 투명 · (3,1) 채움 · 굵게 · 두 문단",
          "js": SL + r"""
+await until(()=>{const x=EL('table'); return x&&E(x.id)&&cellAt(x.id,384,0)&&E(x.id).querySelectorAll(".rs-cell").length===9;},15000);
 const t=EL('table'); if(!t||!E(t.id)) return 'no table on screen';
 const all=[...E(t.id).querySelectorAll('.rs-cell')];
 const c00=cellAt(t.id,0,0), c02=cellAt(t.id,384,0), c12=cellAt(t.id,384,48), c20=cellAt(t.id,0,96), c21=cellAt(t.id,192,96), c22=cellAt(t.id,384,96), c30=cellAt(t.id,0,144), c31=cellAt(t.id,192,144);
