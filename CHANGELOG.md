@@ -1,5 +1,22 @@
 # 변경 이력
 
+## 0.26.10 - 2026-12-20 · PPTX 가져오기 - 표 병합 · 칸 선 · 칸 채움 · 빈 도형 · 댓글 앵커
+
+- **표**(008005b · DP-P163): gridSpan · rowSpan(hMerge · vMerge) → merge · `a:lnL/R/T/B` → 칸 borders(색 · 두께 px · prstDash → dash|dot · noFill/투명 = 없음) · 맞닿은 변은 위·왼쪽 칸이 한 번만 소유(DP-P161 해소의 역방향 · 합친 칸 변의 구간별 차이는 굵은 쪽을 맞은편 칸 T·L 에) · 칸 채움 solidFill + alpha → cellFill `#rrggbb[aa]` · 칸 글 문단 = 줄바꿈(굵게 `**`) · 열 폭 · 행 높이(px · colMode manual) · 글자 크기. 칸 선이 적힌 표는 header false · rule = 아래 선이 모두 같은 1px 실선이면 그 색, 아니면 투명.
+- **글자 없는 도형**: rect · roundRect · ellipse · 프리셋 도형 · 연결선 → rect/ellipse/shape/line·arrow 요소(채움 · 선 · 선형 그라데이션 · 회전 · 테마 색) · 그 도형에 단 PPTX 댓글이 요소 앵커로 붙는다.
+- 안 한 것(PG-197): 칸 가로·세로 정렬 · 칸 여백 · 칸 글 색 · tableStyleId · 그림자 · 무늬 · 방사형 그라데이션 · 사용자 정의 도형 · 글 있는 도형의 채움·선 · header:true 표.
+- 시험: 새 시나리오 `importpptx_test`(가져온 표 병합 · 칸 선 · 칸 채움 · 빈 도형 · 댓글 앵커 화면 확인) · `import_pptx.py --selftest` 23/23 · 가져오기 설명 6곳(claude-session · editor · home · table-model-design · feature-comparison).
+- 검증 도구: `verify.py` full 의 runall 상한 5400 → 7200초(시나리오가 늘어 소요가 5165 → 5400초로 늘어 끊김).
+- 검증: engine_regress 34 same · check_parity 같음 · 단위 · 시나리오 · quick 51/51 · full `20261220-015833 128/128`.
+
+## 0.26.9 - 2026-12-19 · 페이지 돌린 떠 있는 그림의 글 비켜 가기 = Word 규칙
+
+- **둘러싸기 상자 `wrapBox(w,h,rot)`**(fe139dd · PG-129 · DP-P162) - 실제 Word 16.0 출력(PDF 그림 행렬 실측) 대조: 그림 자리(posOffset)는 돌리기 전 w×h 상자 기준이라 화면과 같음(90° · 270° 도 0 차이). 다른 곳만 고침 - ① 글이 비켜 가는 영역 = max(Word 레이아웃 상자(45°≤r<135° · 225°≤r<315° 는 h×w), 돌린 외곽)(전에는 외곽만) · `floatOf` · `reserveOf` 가 이것을 쓴다. ② **옆으로 흐름(square) 그림의 단 끝 맞춤** - 둘러싸기 상자를 단 끝에 맞춘다(새 `floatX(o)` · drawObjects 가 left 를 그만큼 옮김 · 전에는 돌리기 전 상자를 단 끝에: 30×15 90° 는 7.5mm 안쪽 · 30° 는 여백 쪽으로 1.74mm 넘침).
+- 저장 값(x · y · w · h · rot) 불변 · 0° · 180° · 안 돌린 그림은 전과 같음. DOCX `rot_effect_extent` 위아래 +9525 EMU(3175 배수 올림 · 90° 배수는 0 · rot 없는 그림 XML 불변).
+- 남은 차이(이번에 안 함 · PG-196): Word 는 쪽 첫 문단 그림을 위 여백 위로 못 올라가게 내림 · 글-그림 간격 Word 0 대 편집기 3mm · topbottom 에서 앞 문단 줄 밀기.
+- 시험: 새 시나리오 `rotwrap2_test`(square 왼쪽/오른쪽 45 · 90 · 135 · 270 · 315° 의 돌린 외곽 끝 = 단 끝 · floatX · 글 겹침 0 · 실행 취소/다시 하기 자리 · 끌기 문턱 아래·끄는 중 튀지 않음 · 놓은 뒤 x · y 는 끈 만큼 · topbottom reserveOf · 인쇄 쪽 사본 자리 같음) · rotwrap ②③④ 기대값(80.78 · 0 · 58.5 / 23 / 43) · 단위 page_rotwrap_check 32.
+- 검증: engine_regress 34 same · check_parity 같음 · 단위 · 시나리오 38 · quick 51/51 · full `20261219-215918 128/128`.
+
 ## 0.26.8 - 2026-12-19 · 표 맞닿은 변 해소 2단계 - 화면 · PPTX 같은 규칙 · 칸 글 문단 · DOCX effectExtent
 
 - **맞닿은 변 해소**(36316e3 · 1d1a965 · PG-134 ⑤ 2단계 · DP-P161) - 슬라이드 표에서 두 칸이 맞닿은 변의 선을 한 규칙으로 정한다: 칸에 명시한 선 > 표 기본 선(rule · 격자) · 둘 다 명시면 **굵은 쪽**, 굵기가 같으면 **위 · 왼쪽 칸** · 굵기 0 = 선 없음. 편집기는 그 변을 한 칸만 그린다(아래 · 오른 칸의 border-top/left 없음 - 두 겹 · 2px 넘침 없음) · PPTX 는 두 칸 모두에 같은 선(lnR = 이웃 lnL · 0 = noFill). 격자 켠 표 객체에서도 칸 bd 가 격자를 이긴다(전에는 격자가 덮었다). 합친 칸의 바깥 변도 같은 규칙.
