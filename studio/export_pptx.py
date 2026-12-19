@@ -643,13 +643,16 @@ def do_table(slide, el, page):
             cell.vertical_anchor = MSO_ANCHOR.MIDDLE
             tf = cell.text_frame
             tf.word_wrap = True
-            p = tf.paragraphs[0]
-            para_fmt(p, csize, 1.4, c["align"])
-            for t, st in runs(c["text"], page):
-                if t:
-                    set_run(p.add_run(), t, csize, st.get("bold", c["bold"]),
-                            color(st.get("color") or c["color"]), c["font"], italic=st.get("italic", bool(c.get("italic"))), underline=st.get("underline", False), st=st, face=c.get("face"))
-            end_para(p, csize)
+            # 줄마다 문단(a:p) - 글 상자(fill_markup_text)와 같다. 문단 서식(정렬·크기·줄 간격)과 글자 서식은 모든 줄이 같은 값을 쓴다.
+            # 한 a:t 안의 LF 로 내보내면 PowerPoint 가 문단 1개로 센다. 줄바꿈이 없는 칸은 옛 XML 그대로.
+            for li, line in enumerate(str(c["text"]).split("\n")):
+                p = tf.paragraphs[0] if li == 0 else tf.add_paragraph()
+                para_fmt(p, csize, 1.4, c["align"])
+                for t, st in runs(line, page):
+                    if t:
+                        set_run(p.add_run(), t, csize, st.get("bold", c["bold"]),
+                                color(st.get("color") or c["color"]), c["font"], italic=st.get("italic", bool(c.get("italic"))), underline=st.get("underline", False), st=st, face=c.get("face"))
+                end_para(p, csize)
             tcPr = cell._tc.get_or_add_tcPr()
             for ch in list(tcPr):
                 tcPr.remove(ch)
@@ -1357,7 +1360,7 @@ def selftest(out):
         {"id": "e12", "type": "table", "x": 960, "y": 480, "w": 300, "h": 150, "header": False, "rows": [["a", "", "b"], ["", "", "c"], ["d", "e", "f"]],
          "merge": [[0, 0, 2, 2]], "borders": [[0, 0, "BR", "#FF0000", 2]]},
         # 굵기 0 = '없음'(명시) - 본문 행 아래 기본 rule 을 이겨 두 칸 모두 noFill · 맞은편이 선이면 선이 이긴다
-        {"id": "e13", "type": "table", "x": 960, "y": 640, "w": 300, "h": 120, "header": False, "rows": [["a", "b"], ["1", "2"]],
+        {"id": "e13", "type": "table", "x": 960, "y": 640, "w": 300, "h": 120, "header": False, "rows": [["a", "b"], ["가\n**나**\n다", "2"]], "align": ["center", ""],
          "borders": [[0, 0, "B", "#FF0000", 0], [0, 1, "B", "#FF0000", 0], [1, 1, "T", "#0000FF", 2]]},
     ]}]}
     out = Path(out)
@@ -1408,6 +1411,9 @@ def selftest(out):
          and all(t12[i][2]["L"] == t12[i][1]["R"] and "FF0000" in t12[i][2]["L"] for i in (0, 1)) and "FF0000" not in t12[2][2]["T"]),
         ("굵기 0 = noFill(기본 rule 을 이김) · 맞은편 선이 있으면 선", len(t13) == 2 and t13[0][0]["B"] == t13[1][0]["T"] == '<a:ln w="0"><a:noFill/></a:ln>'
          and t13[0][1]["B"] == t13[1][1]["T"] and "0000FF" in t13[0][1]["B"]),
+        ("칸 글 줄바꿈 → 줄마다 a:p(정렬·크기 이어받음 · LF 없음) · 줄바꿈 없는 칸은 a:p 하나", len(tbls) > 3 and (lambda tcs13: len(re.findall(r"<a:p>", tcs13[2])) == 3
+         and len(re.findall(r'<a:pPr algn="ctr"', tcs13[2])) == 3 and "\n" not in "".join(re.findall(r"<a:t>(.*?)</a:t>", tcs13[2], re.S)) and re.search(r'b="1"[^>]*>(?:(?!</a:r>).)*<a:t>나</a:t>', tcs13[2], re.S)
+         and len(re.findall(r"<a:p>", tcs13[3])) == 1)(re.findall(r"<a:tc>.*?</a:tc>", tbls[3], re.S))),
     ]
     bad = [n for n, ok in checks if not ok]
     print("selftest: " + ("모두 통과 " + str([n for n, _ in checks]) if not bad else "실패 " + str(bad)))
