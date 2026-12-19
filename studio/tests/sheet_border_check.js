@@ -25,7 +25,7 @@ const color = (v) => { if (v === true) v = "line"; if (typeof v !== "string" || 
 }
 // ---------------------------------------------------------------- 저장 꼴
 {
-  ok("enc - 가는 실선(≤1pt) = 색 글 · 색 없으면 line", B.enc({ c: "#FF0000", w: 0.75 }) === "#FF0000" && B.enc({ w: 1 }) === "line" && B.enc({ c: "", w: 0.5, dash: "solid" }) === "line");
+  ok("enc - 0.75pt 실선 = 색 글 · 색 없으면 line · 0.5 · 1pt 실선은 객체(PG-134 ⑤ 얇은 실선 보존 - 전에는 1pt 이하가 모두 글)", B.enc({ c: "#FF0000", w: 0.75 }) === "#FF0000" && B.enc({ w: 0.75 }) === "line" && J(B.enc({ w: 1 })) === J({ w: 1 }) && J(B.enc({ c: "", w: 0.5, dash: "solid" })) === J({ w: 0.5 }));
   ok("enc - 굵기 · 모양이 있으면 객체(c 가 line 이면 뺀다)", J(B.enc({ c: "#FF0000", w: 1.5 })) === J({ c: "#FF0000", w: 1.5 }) && J(B.enc({ w: 0.75, dash: "dash" })) === J({ w: 0.75, dash: "dash" }) && J(B.enc({ c: "line", w: 2.25, dash: "dot" })) === J({ w: 2.25, dash: "dot" }));
   ok("setSide - 글 하나 → 한 변 바꾸면 변마다 · 다시 같게 하면 글 하나로 접는다", J(B.setSide("line", "b", "#FF0000")) === J({ t: "line", r: "line", b: "#FF0000", l: "line" }) && B.setSide({ t: "line", r: "line", b: "#FF0000", l: "line" }, "b", "line") === "line");
   ok("setSide - 변 지우기 · 다 지우면 null", J(B.setSide("line", "t", null)) === J({ r: "line", b: "line", l: "line" }) && B.setSide({ t: "line" }, "t", null) === null);

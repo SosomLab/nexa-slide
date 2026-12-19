@@ -1,6 +1,7 @@
 /* nexa-slide 시트 - 칸 테두리(셀 키 bd)의 순수 규칙(DOM 없음 - tests/sheet_border_check.js). 그리기 · 도구줄은 sheet.js, 고르기 창은 공용 NexaColor.openBorder.
-   저장 = bd: "line" | "#hex" | {t, r, b, l: 변} - 변 = 색(팔레트 이름 · #hex = 가는 실선) | {c?, w, dash?}(c 없으면 "line" · w = pt · dash = "dash" | "dot" · 없으면 실선).
-     색만 있는 가는 실선(굵기 1pt 이하 · 실선)은 글로 쓰고(옛 꼴 그대로) 네 변이 같은 글이면 글 하나로 접는다 - 굵기나 모양이 있을 때만 객체.
+   저장 = bd: "line" | "#hex" | {t, r, b, l: 변} - 변 = 색(팔레트 이름 · #hex = 0.75pt 실선) | {c?, w, dash?}(c 없으면 "line" · w = pt · dash = "dash" | "dot" · 없으면 실선).
+     0.75pt 실선만 색 글로 쓰고(옛 꼴 그대로) 네 변이 같은 글이면 글 하나로 접는다 - 0.25 · 0.5 · 1pt 같은 다른 굵기나 모양이 있으면 객체(PG-134 ⑤ - 전에는 1pt 이하를 모두 글로 써서 0.75 로 바뀌었다).
+     변 읽기 · 쓰기 · 클립 변은 공용 codec(nexa-border.js - fromSheetSide · toSheetSide · toClip)을 부르는 껍데기.
    읽기 = sides(bd, color) → {t, r, b, l: {c(풀린 색), w(pt), dash?}}(글 변 = w 0.75) - 그리기 · 복사 · 내보내기가 모두 이것을 쓴다.
    쓰기 = plan(g, ms, where) → 칸마다 고칠 변 - 한 변은 소유 칸 한 곳에만(Excel 과 같다): 그은 변의 이웃 칸 맞닿은 반대쪽 변은 지운다 ·
      범위 안 칸 사이 변은 위·왼쪽 칸의 b · r 이 갖는다. '지우기(clear)'도 이웃의 맞닿은 변까지 지운다(이웃 변이 지우는 줄 밖으로 이어지면 남긴다).
@@ -9,17 +10,14 @@
      sides · side · enc · setSide · pack · plan · win · fold · px · strip · clipSide · cssSide · fromCss */
 (function (root) {
   "use strict";
+  const NB = root.NexaBorder || (typeof module !== "undefined" && typeof require === "function" ? require("./nexa-border.js") : null);  // 표 칸 테두리 codec(세 화면이 먼저 싣는다)
   const SIDES = ["t", "r", "b", "l"], OPP = { t: "b", b: "t", l: "r", r: "l" }, THIN = 0.75;
-  const DASH = { dash: "dash", dot: "dot" };
   const r2 = (v) => Math.round(v * 100) / 100;
   /** 변 하나 → {c, w(pt), dash?} | null - color(이름) → CSS 색 | null(시트의 bdColor - 팔레트 · 테마 선 색). 객체 변의 w 0 = 선 없음 */
-  function side(v, color) {
-    if (v === true) v = "line";
-    if (typeof v === "string") { const c = v ? color(v) : null; return c ? { c, w: THIN } : null; }
-    if (!v || typeof v !== "object") return null;
-    if ("w" in v && !(+v.w > 0)) return null;
-    const c = color(typeof v.c === "string" && v.c ? v.c : "line"); if (!c) return null;
-    const o = { c, w: +v.w > 0 ? +v.w : THIN }; if (DASH[v.dash]) o.dash = v.dash;
+  function side(v, color) {  // 껍데기(codec fromSheetSide) - 색만 화면이 푼다
+    const s = NB.fromSheetSide(v); if (!s || !(+s.w > 0)) return null;
+    const c = color(s.c || "line"); if (!c) return null;
+    const o = { c, w: s.w }; if (s.dash) o.dash = s.dash;
     return o;
   }
   /** 테두리 값 → {t, r, b, l} 변(없는 변은 선 없음) */
@@ -30,12 +28,10 @@
     const x = side(bd, color); if (x) for (const s of SIDES) o[s] = { ...x };
     return o;
   }
-  /** 선 {c, w(pt), dash} → 저장할 변 값 - 가는 실선(1pt 이하)은 색 글(c 없으면 "line") · 그 밖은 {c?, w, dash?} */
+  /** 선 {c, w(pt), dash} → 저장할 변 값 - 0.75pt 실선은 색 글(c 없으면 "line") · 그 밖은 {c?, w, dash?} - 껍데기(codec toSheetSide) */
   function enc(ln) {
-    const l = ln || {}, c = typeof l.c === "string" && l.c ? l.c : "line", w = +l.w > 0 ? r2(+l.w) : THIN, dash = DASH[l.dash];
-    if (!dash && w <= 1) return c;
-    const o = {}; if (c !== "line") o.c = c; o.w = w; if (dash) o.dash = dash;
-    return o;
+    const l = ln || {}, c = typeof l.c === "string" && l.c && l.c !== "line" ? l.c : "";
+    return NB.toSheetSide({ ...(c ? { c } : {}), w: +l.w > 0 ? +l.w : THIN, ...(l.dash === "dash" || l.dash === "dot" ? { dash: l.dash } : {}) });
   }
   /** 변 표 {t, r, b, l} → 저장 꼴 - 변이 없으면 null · 네 변이 같은 글이면 글 하나 */
   function pack(o) {
@@ -140,8 +136,8 @@
     return { img: `repeating-linear-gradient(${hz ? 90 : 180}deg,${c} 0 ${on}px,transparent ${on}px ${on + off}px)`, size: hz ? `100% ${n}px` : `${n}px 100%`,
       pos: edge === "bottom" ? "left bottom" : edge === "right" ? "right top" : "left top" };
   }
-  /** 변 → 공용 클립 모형의 변(가는 실선 = 색 글 - 전과 같다 · 그 밖 = {c, w(px), dash?}) */
-  const clipSide = (x) => (!x.dash && x.w <= 1 ? x.c : { c: x.c, w: r2((x.w * 4) / 3), ...(x.dash ? { dash: x.dash } : {}) });
+  /** 변 → 공용 클립 모형의 변(0.75pt 실선 = 색 글 - 전과 같다 · 그 밖 = {c, w(px), dash?} - 0.25 · 0.5 · 1pt 도 그 굵기로) - 껍데기(codec toClip) */
+  const clipSide = (x) => (!x.dash && x.w === THIN ? x.c : NB.toClip(x) || { c: x.c, w: r2((x.w * 4) / 3), ...(x.dash ? { dash: x.dash } : {}) });
   /** 변 → CSS 테두리 값(가는 실선 = ".5pt solid 색" - 전과 같다 · 그 밖 = 실제 굵기 pt) */
   const cssSide = (x) => (!x.dash && x.w <= 1 ? `.5pt solid ${x.c}` : `${r2(x.w)}pt ${x.dash === "dot" ? "dotted" : x.dash ? "dashed" : "solid"} ${x.c}`);
   /** CSS 테두리 값 하나 → 저장할 변 값 | null(선 없음 · 값 없음) - 공용 NexaHtmlGrid.bdOfCss({c, w(px), dash}) → enc(pt).
@@ -149,7 +145,7 @@
   function fromCss(v, excel) {
     const HG = root.NexaHtmlGrid, b = HG && HG.bdOfCss ? HG.bdOfCss(v) : null;
     if (!b || !(+b.w > 0) || !b.c) return null;
-    const pt = r2(b.w * 0.75), w = excel ? (pt <= 0.55 ? THIN : pt <= 1.05 ? 1.5 : 2.25) : pt;
+    const pt = r2(b.w * 0.75), w = excel ? (pt <= 0.55 ? THIN : pt <= 1.05 ? 1.5 : 2.25) : !b.dash && pt <= 1 ? THIN : pt;  // HTML 의 1pt 이하 실선 = 가는 선(전과 같다 - Excel · 이 시트의 복사가 가는 선을 .5pt 로 적어 굵기를 가를 수 없다)
     return enc({ c: String(b.c).toUpperCase(), w, dash: b.dash });
   }
   root.NexaSheetBd = { SIDES, OPP, THIN, side, sides, enc, pack, norm, setSide, plan, win, fold, px, strip, clipSide, cssSide, fromCss };

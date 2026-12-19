@@ -429,27 +429,35 @@
     S.csel = ids.length > 1 ? { tid: t.id, ids, a: c.id } : null;
     drawCellRange(); renderProps(true);
   }
-  /** 고른 칸들의 테두리 - how: clear(표의 테두리 그대로) · none(선 없음) · box(고른 범위의 바깥을 굵게) · bottom(범위의 아래를 굵게) */
-  function setCellBorders(x, ids, how) {
-    if (ids.length > 1 && S.csel && S.csel.loose) { for (const id of ids) setCellBorders(x, [id], how); return x; }  // 떨어진 칸 - 감싸는 직사각형이 아니라 칸마다(워드와 같다)
-    const want = new Set(ids), bx = cellBoxes(x).filter((y) => want.has(y.c.id)); if (!bx.length) return x;
-    const r0 = Math.min(...bx.map((y) => y.r)), r1 = Math.max(...bx.map((y) => y.r + y.rs)), c0 = Math.min(...bx.map((y) => y.col)), c1 = Math.max(...bx.map((y) => y.col + y.cs));
-    for (const y of bx) {
-      const b = how === "clear" ? {} : how === "none" ? { top: "none", right: "none", bottom: "none", left: "none" } : { ...(y.c.border || {}) };
-      if (how === "box") { if (y.r === r0) b.top = "thick"; if (y.r + y.rs === r1) b.bottom = "thick"; if (y.col === c0) b.left = "thick"; if (y.col + y.cs === c1) b.right = "thick"; }
-      if (how === "bottom" && y.r + y.rs === r1) b.bottom = "thick";
-      if (Object.keys(b).length) y.c.border = b; else delete y.c.border;
-    }
+  /** 고른 칸들에 공용 테두리 창 값 v({where, w(pt), c(#hex | "" 기본), dash: solid | dash | dot | none} - NexaColor.openBorder · 마지막 테두리)를 건다(PG-134 ⑤ - 세 화면 같은 창).
+   *  선 = codec(NexaBorder.fromPick → toPageSide - 모양 '없음' = "none") 을 setCellBordersX 로 그 변들에 · 지우기 = 고른 칸의 border 를 없애고(표 기본 선) 이웃 칸의 맞닿은 변도(NexaBorder.clearPlan).
+   *  옛 문서의 "thick" · "none" 값은 그대로 읽고 그린다(page-render cellLook) - 새로 만드는 것은 { w, c, dash } · "none" */
+  function setCellBordersStd(x, ids, v) {
+    const where = NexaColor.tbWhere(v && v.where);
+    if (where !== "clear") return setCellBordersX(x, ids, where, NexaBorder.toPageSide(NexaBorder.fromPick(v)));
+    if (ids.length > 1 && S.csel && S.csel.loose) { for (const id of ids) setCellBordersStd(x, [id], v); return x; }  // 떨어진 칸 - 칸마다
+    const all = cellBoxes(x), want = new Set(ids), bx = all.filter((y) => want.has(y.c.id)); if (!bx.length) return x;
+    const at = new Map(); for (const y of all) for (let i = 0; i < y.rs; i++) for (let j = 0; j < y.cs; j++) at.set((y.r + i) + "," + (y.col + j), y);
+    const box = (y) => ({ r: y.r, c: y.col, rs: y.rs, cs: y.cs }), NM = { t: "top", b: "bottom", l: "left", r: "right" };
+    const near = NexaBorder.clearPlan(bx.map(box), (r, c) => { const y = at.get(r + "," + c); return y ? box(y) : null; }, x.rows.length, x.cols.length);
+    for (const y of bx) delete y.c.border;
+    for (const n of near) { const y = at.get(n.r + "," + n.c); if (!y || !y.c.border) continue; delete y.c.border[NM[n.s]]; if (!Object.keys(y.c.border).length) delete y.c.border; }
     return x;
   }
-  /** 고른 칸들의 그 변(where: box 바깥 · inner 안쪽 · all 모두 · top · bottom · left · right)에 선 모양 st({w, c, dash})을 건다 - 워드의 "테두리"와 같은 자리 */
+  /** 테두리 분리형 단추(옆 패널 칸 절)가 고른 값 → 지금 고른 칸들에(실행 취소 한 번) */
+  function cellBorderPick(v) {
+    const cc = curCell(); if (!cc || !S.cell) return;
+    const tid = cc.t.id, keep = S.cell.cid, ids = pickedCells(tid, keep);
+    changeTable(tid, (x) => setCellBordersStd(x, ids, v), keep);
+  }
+  /** 고른 칸들의 그 변(where: box 바깥 · inner 안쪽 · all 모두 · top · bottom · left · right)에 선 st({w, c, dash} | "none")을 건다 - 워드의 "테두리"와 같은 자리 */
   function setCellBordersX(x, ids, where, st) {
     if (ids.length > 1 && S.csel && S.csel.loose) { for (const id of ids) setCellBordersX(x, [id], where, st); return x; }  // 떨어진 칸 - 칸마다
     const want = new Set(ids), bx = cellBoxes(x).filter((y) => want.has(y.c.id)); if (!bx.length) return x;
     const NM = { T: "top", B: "bottom", L: "left", R: "right" }, sides = NexaTable.borderSides(bx.map((y) => ({ r: y.r, c: y.col, rs: y.rs, cs: y.cs })), where);  // 공용(nexa-table.js - 슬라이드 표와 같은 계산 · 옛 식과 같음은 nexa_table_check)
     bx.forEach((y, i) => {
       const b = { ...(y.c.border || {}) };
-      for (const k of sides[i].sides) b[NM[k]] = { ...st };
+      for (const k of sides[i].sides) b[NM[k]] = st && typeof st === "object" ? { ...st } : st;
       if (Object.keys(b).length) y.c.border = b; else delete y.c.border;
     });
     return x;
@@ -620,14 +628,6 @@
   const moreColor = (html, attr, now) => html.replace(/<\/div>$/, (COLOR_KIND[attr] && window.NexaColor && NexaColor.button
     ? NexaColor.button({ key: COLOR_KIND[attr], cls: "", title: attr === "pt-linec" ? "표 선 색" : attr === "po-lc" ? "선 색" : "채우기", moreTitle: "다른 색 고르기(테마 색 · 표준 색 · 직접 고르기)", more: "색…", attr: `data-colormore="${attr}" data-now="${esc(now || "")}"`, mainAttr: `data-colorlast="${attr}"` })
     : `<button type="button" data-colormore="${attr}" data-now="${esc(now || "")}" title="다른 색 고르기(표준 색 · 직접 고르기)">색…</button>`) + "</div>");
-  /** 표 칸 '선 모양'의 선 색 - 브라우저 색 입력 대신 공용 색 창(표준 색 · 최근 쓴 색 · 직접 고르기). 고른 값은 그 입력 칸에 담아 두고 [선 적용]이 읽는다 */
-  function bindLineColor() {
-    $("#side").addEventListener("click", (e) => {
-      const inp = e.target.closest('input[type=color][data-ptb="c"]'); if (!inp || !window.NexaColor) return;
-      e.preventDefault();
-      NexaColor.open(inp, { value: inp.value, allowNone: false, lastKey: "border", onPick: (v) => { if (v && inp.isConnected && /^#[0-9a-f]{6}$/i.test(v)) inp.value = v; } });
-    }, true);
-  }
   function bindColorMore() {
     /** 그 묶음의 단추를 누른 것과 같은 길로 값을 보낸다(숨은 단추 - 화면 처리기가 data-<묶음> 값을 읽는다) */
     const send = (near, attr, v) => { if (!near.isConnected) return; const key = attr.replace(/-([a-z])/g, (_, ch) => ch.toUpperCase()), b = document.createElement("button"); b.hidden = true; b.dataset[key] = v; near.parentNode.appendChild(b); b.click(); };
@@ -639,15 +639,10 @@
         return;
       }
       const bl = e.target.closest("[data-bdlast],[data-bdmenu]");
-      if (bl && window.NexaColor) {  // 표 테두리 분리형 - 왼쪽 = 마지막 테두리(변 · 굵기 · 모양 · 색)를 고른 칸에 · 오른쪽 = 적용할 변 목록(지금 '선 모양' 칸의 값으로)
+      if (bl && window.NexaColor) {  // 표 테두리 분리형 - 왼쪽 = 마지막 테두리(변 · 굵기 · 모양 · 색)를 고른 칸에 · 오른쪽 ▾ = 공용 테두리 창(세 화면 같은 창 - PG-134 ⑤)
         e.stopPropagation(); e.preventDefault();
-        const box = $("#sp-props"), put = (k, v) => { const i = box && box.querySelector(`[data-ptb=${k}]`); if (!i) return; if (i.tagName === "SELECT" && ![...i.options].some((o) => o.value === String(v))) { const o = document.createElement("option"); o.value = String(v); o.textContent = k === "w" ? v + "pt" : String(v); i.appendChild(o); } i.value = String(v); };
-        const go = (where) => { if (where === "clear") return send(bl, "pt-bd", "none"); send(bl, "pt-bdx", where); };
-        if (bl.dataset.bdlast !== undefined) {
-          const v = NexaColor.lastPick("tborder", NexaColor.TB_DEF); put("w", +v.w || 1); if (v.c) put("c", v.c); put("dash", v.dash || "solid");
-          return go(NexaColor.tbWhere(v.where));
-        }
-        return NexaColor.openList(bl, Object.entries(NexaColor.TB_WHERE).map(([k, l]) => ({ label: l, value: k, html: NexaColor.borderSwatch({ where: k }) })), (w) => go(w));
+        if (bl.dataset.bdlast !== undefined) return cellBorderPick(NexaColor.lastPick("tborder", NexaColor.TB_DEF));
+        return NexaColor.openBorder(bl, { groups: colorGroups(), color: (c) => ctx.color(c), onPick: (v) => cellBorderPick(NexaColor.setBorder(v, (c) => ctx.color(c))) });
       }
       const cm = e.target.closest("[data-colormore]"); if (!cm || !window.NexaColor) return;
       e.stopPropagation(); e.preventDefault();
@@ -695,9 +690,7 @@
         <label>채우기${mixTag("fill", mFill)}</label>${moreColor(seg("pt-fill", withNow(CELL_FILLS, mFill ? "" : c.fill || ""), mFill ? null : c.fill || ""), "pt-fill", mFill ? "" : c.fill)}
         <label>세로 맞춤${mixTag("valign", mVal)}</label>${seg("pt-valign", [["top", "위"], ["middle", "가운데"], ["bottom", "아래"]], mVal ? null : fVal(c))}
         <label>칸 여백(mm)</label><input type="number" min="0" max="10" step="0.5" data-ptn="cellpad" value="${mPad ? "" : fPad(c)}" placeholder="${mPad ? "섞임" : "표와 같게"}"${mPad ? ' data-mixed="pad"' : ""} title="이 칸(고른 칸들)만의 여백 - 비우면 표의 칸 여백을 따른다">
-        <label>테두리</label>${seg("pt-bd", [["clear", "기본"], ["box", "바깥 굵게"], ["bottom", "아래 굵게"], ["none", "없음"]], c.border ? "" : "clear")}
-        <label>선 모양</label><div style="display:flex;gap:4px;align-items:center"><select data-ptb="w" title="선 굵기(pt)">${[0.5, 1, 1.5, 2.25, 3].map((v) => `<option value="${v}"${v === 1.5 ? " selected" : ""}>${v}pt</option>`).join("")}</select><input type="color" data-ptb="c" value="#333333" title="선 색" style="width:34px;padding:0"><select data-ptb="dash" title="선 종류"><option value="solid">실선</option><option value="dash">긴 점선</option><option value="dot">점선</option><option value="double">두 줄</option></select></div>
-        <label>선 적용</label>${seg("pt-bdx", [["box", "바깥"], ["inner", "안쪽"], ["all", "모두"], ["top", "위"], ["bottom", "아래"], ["left", "왼쪽"], ["right", "오른쪽"]], "").replace(/<\/div>$/, (window.NexaColor && NexaColor.borderButton ? NexaColor.borderButton({ cls: "", title: "마지막 테두리", moreTitle: "적용할 변 고르기", mainAttr: "data-bdlast", attr: "data-bdmenu" }) : "") + "</div>")}
+        <label>테두리</label><div class="pseg">${window.NexaColor && NexaColor.borderButton ? NexaColor.borderButton({ cls: "", title: "테두리", moreTitle: "테두리 ▾", mainAttr: "data-bdlast", attr: "data-bdmenu" }) : ""}</div>
         <label>고르기</label><div class="pseg"><button data-pt-sel="row" title="이 행의 칸을 모두 고른다">행</button><button data-pt-sel="col" title="이 열의 칸을 모두 고른다">열</button><button data-pt-sel="table" title="표의 칸을 모두 고른다">표 전체</button></div>
         <div class="full">${nsel > 1 ? btn("merge-sel", "고른 칸 합치기") : btn("merge-right", "오른쪽 칸과 합치기", m.right < 0) + " " + btn("merge-below", "아래 칸과 합치기", m.below < 0)} ${btn("split", "칸 나누기…", nsel > 1, "이 칸을 열 수 × 행 수로 나눈다(합치지 않은 칸도)")}</div>
         <div class="full hint">여러 칸 고르기: 칸에서 다른 칸으로 끌거나, 다른 칸을 Shift+누르기 · 열 너비: 칸 사이 세로 선을 끌기</div></div></div>`;
@@ -713,13 +706,6 @@
     else if (d.ptHead) ch((x) => { if (d.ptHead === "on") x.rows[ri].head = true; else delete x.rows[ri].head; return x; });
     else if (d.ptFill !== undefined) ch((x) => { for (const c of picked(x)) { if (d.ptFill) c.fill = d.ptFill; else delete c.fill; } return x; });
     else if (d.ptValign) ch((x) => { for (const c of picked(x)) { if (d.ptValign === "top") delete c.valign; else c.valign = d.ptValign; } return x; });
-    else if (d.ptBd) { const ids = pickedCells(tid, keep); ch((x) => setCellBorders(x, ids, d.ptBd)); }
-    else if (d.ptBdx) {  // 고른 칸의 그 변들에 "선 모양"(굵기 · 색 · 종류)을 건다
-      const box = $("#sp-props"), val = (k) => (box.querySelector(`[data-ptb=${k}]`) || {}).value, st = {};
-      if (+val("w") > 0) st.w = +val("w"); if (/^#[0-9a-f]{6}$/i.test(val("c") || "")) st.c = val("c"); if (val("dash") && val("dash") !== "solid") st.dash = val("dash");
-      const ids = pickedCells(tid, keep); ch((x) => setCellBordersX(x, ids, d.ptBdx, st));
-      if (window.NexaColor) NexaColor.setBorder({ where: d.ptBdx, w: st.w || 1, c: st.c || "", dash: st.dash || "solid" });  // 마지막 테두리(세 화면 같은 기억 - 분리형 단추 왼쪽으로 다시)
-    }
     else if (d.ptLinec !== undefined) ch((x) => { const l = { ...(x.line || {}) }; if (d.ptLinec) l.c = d.ptLinec; else delete l.c; if (Object.keys(l).length) x.line = l; else delete x.line; return x; });
     else if (d.ptHeadfill !== undefined) ch((x) => { if (d.ptHeadfill) x.headFill = d.ptHeadfill; else delete x.headFill; return x; });
     else if (d.ptBand) ch((x) => { if (d.ptBand === "on") x.band = true; else delete x.band; return x; });
@@ -2716,7 +2702,7 @@
   const LSX = { get: (k, d) => { try { const v = localStorage.getItem("nexa-" + k); return v == null ? d : v; } catch (e) { return d; } },
     set: (k, v) => { try { if (v === "" || v == null) localStorage.removeItem("nexa-" + k); else localStorage.setItem("nexa-" + k, String(v)); } catch (e) { /* 기억 못 해도 그대로 */ } } };
   function bindSide() {
-    bindColorMore(); bindLineColor();
+    bindColorMore();
     if (!window.NexaSide) return;
     SIDE = NexaSide.mount({
       api, toast, LS: LSX, prefix: "page", tab: TAB, id: () => S.id, title: () => S.deck.title || S.id, ready: () => !!S.deck && !S.gone,
