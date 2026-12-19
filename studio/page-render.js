@@ -121,10 +121,19 @@
     const W = w * c + h * s, H = w * s + h * c, half = (v) => Math.round(v * 50) / 100 + 0;
     return { w: W, h: H, dx: half(W - w), dy: half(H - h) };
   }
+  /** 돌린 그림의 둘러싸기 상자 - Word 와 같은 규칙(Word 16.0 대조). Word 는 45° ≤ r < 135° · 225° ≤ r < 315° 에서 레이아웃 상자를 가로세로 바꿔(h×w) 잡고 그 밖은 w×h,
+   *  글은 레이아웃 상자 + effectExtent(외접 상자가 넘친 몫 - 좁아지는 쪽은 0) 를 비켜 간다 → 둘러싸기 상자 = 가로 max(레이아웃 가로, 외접 가로) · 세로도 같게. 가운데는 돌리기 전과 같다.
+   *  dx · dy = 돌리기 전 w×h 상자에서 한쪽으로 넓어진(음수면 좁아진) 길이(0.01 반올림) · w · h = w + 2dx · h + 2dy. 0° · 180° 는 dx = dy = 0(전과 같은 값).
+   *  export_docx.rot_effect_extent 가 같은 상자를 effectExtent 로 낸다. 자리(x · y)는 Word 도 돌리기 전 상자 기준이라 그대로 · 옆으로 흐름(단 끝 맞춤)만 이 상자를 단 끝에 붙인다 */
+  function wrapBox(w, h, rot) {
+    const b = rotBox(w, h, rot), a = typeof rot === "number" && rot % 360 ? ((rot % 360) + 360) % 360 : 0, sw = (a >= 45 && a < 135) || (a >= 225 && a < 315);
+    const half = (v) => Math.round(v * 50) / 100 + 0, dx = half(Math.max(sw ? h : w, b.w) - w), dy = half(Math.max(sw ? w : h, b.h) - h);
+    return { w: w + 2 * dx, h: h + 2 * dy, dx, dy };
+  }
   function reserveOf(doc, id) {
     let mm = 0;
-    // 돌린 그림은 외접 상자의 아래 끝까지(그림은 돌리기 전 상자 자리 y 에 그려지고 가운데 기준으로 돈다 - 위로 넘친 몫은 앞 문단 쪽이라 띄울 수 없다)
-    for (const o of (doc && doc.objects) || []) if (o && o.type === "image" && o.wrap === "topbottom" && o.rel === "para" && o.anchor === id) mm = Math.max(mm, Math.max(0, +o.y || 0) + (+o.h || 0) + rotBox(+o.w || 0, +o.h || 0, o.rot).dy + WRAP_GAP);
+    // 돌린 그림은 둘러싸기 상자(wrapBox - Word 와 같은 상자)의 아래 끝까지(그림은 돌리기 전 상자 자리 y 에 그려지고 가운데 기준으로 돈다 - 위로 넘친 몫은 앞 문단 쪽이라 띄울 수 없다)
+    for (const o of (doc && doc.objects) || []) if (o && o.type === "image" && o.wrap === "topbottom" && o.rel === "para" && o.anchor === id) mm = Math.max(mm, Math.max(0, +o.y || 0) + (+o.h || 0) + wrapBox(+o.w || 0, +o.h || 0, o.rot).dy + WRAP_GAP);
     return mm > 0 ? Math.round(mm * 10) / 10 : 0;
   }
   /** 바뀌었을 때만 고친다(같은 값을 다시 적어 쪽 나눔을 헛돌리지 않게) → 바뀌었나 */
@@ -136,16 +145,19 @@
   }
   /** 그림 배치 '옆으로 흐름'(wrap square · 문단 기준) - 그 문단의 왼쪽/오른쪽에 그림만 한 자리를 띄워(문단의 ::before 를 float 으로) 글이 그 옆으로 흐르게 한다.
    *  글이 그림보다 짧으면 다음 문단들도 그 옆으로 이어 흐르고, 그림 아래에서 다시 온 너비가 된다(Word 의 정사각형 둘러싸기와 같은 모양). 목록 문단은 ::before 가 글머리라 쓰지 않는다 */
-  /*  돌린 그림(PG-129): 그림은 돌리기 전 상자 자리(문단 안쪽 끝 · y)에 그려지고 가운데 기준으로 돌기 때문에, 띄우는 자리는 외접 상자를 덮게 넓힌다 -
-   *  너비 = 문단 끝에서 외접 상자의 먼 쪽 끝까지(w + dx) + 간격 · 위 = 외접 상자 위 끝(문단 위로는 못 올라감 - 0) · 아래 = 외접 상자 아래 끝 + 간격.
-   *  문단 끝 쪽으로 넘친 몫(dx)은 여백 쪽이라 띄울 수 없다. 0° 에서는 dx = dy = 0 이라 전과 같은 값 */
+  /*  돌린 그림(PG-129 · Word 규칙): Word 는 맞춤(단 왼쪽/오른쪽)을 둘러싸기 상자(wrapBox = 레이아웃 상자 + effectExtent)로 해 그 상자가 단 끝에 붙는다.
+   *  그래서 편집기도 그림(돌리기 전 상자)을 단 끝에서 dx 만큼 안쪽(좁아지면 바깥쪽)에 그리고(page.js drawObjects - floatX) 띄우는 자리 = 둘러싸기 상자 너비 + 간격.
+   *  위 = 둘러싸기 상자 위 끝(문단 위로는 못 올라감 - 0) · 아래 = 둘러싸기 상자 아래 끝 + 간격. 0° · 180° 에서는 dx = dy = 0 이라 전과 같은 값 */
   function floatOf(doc, id) {
     for (const o of (doc && doc.objects) || []) if (o && o.type === "image" && o.wrap === "square" && o.rel === "para" && o.anchor === id) {
-      const w = +o.w || 0, h = +o.h || 0, b = rotBox(w, h, o.rot), y0 = Math.max(0, +o.y || 0), top = Math.max(0, y0 - b.dy);
-      return { side: o.side === "right" ? "right" : "left", w: w + WRAP_GAP * 2 + b.dx, h: h + WRAP_GAP + (y0 - top) + b.dy, y: top };
+      const w = +o.w || 0, h = +o.h || 0, b = wrapBox(w, h, o.rot), y0 = Math.max(0, +o.y || 0), top = Math.max(0, y0 - b.dy);
+      return { side: o.side === "right" ? "right" : "left", w: b.w + WRAP_GAP * 2, h: h + WRAP_GAP + (y0 - top) + b.dy, y: top };
     }
     return null;
   }
+  /** 옆으로 흐름 그림을 그릴 가로 자리 - 단 끝(왼쪽이면 왼쪽 끝 · 오른쪽이면 오른쪽 끝)에서 돌리기 전 상자의 가까운 변까지 안쪽으로 들어간 길이(mm · 음수면 바깥으로).
+   *  둘러싸기 상자(wrapBox)가 단 끝에 붙게 = dx. 돌리지 않은 그림은 0(전과 같은 자리) */
+  const floatX = (o) => (o && o.rot ? wrapBox(+o.w || 0, +o.h || 0, o.rot).dx : 0);
   function applyFloat(el, f, isList) {
     // 목록 문단의 글머리 자리(--pg-lx · --pg-ly) = 문단 안쪽 여백의 끝에서 글머리 폭만큼 왼쪽 · 그림이 왼쪽이면 그림 너비만큼 더 오른쪽(글머리가 글과 함께 그림 옆으로 간다 - Word 와 같다)
     const pl = el.style.paddingLeft || "0mm", pt = el.style.paddingTop || "0mm", li = !!isList;
@@ -481,5 +493,5 @@
 `;
   function injectCss(d) { d = d || document; if (d.getElementById("pg-css")) return; const s = d.createElement("style"); s.id = "pg-css"; s.textContent = CSS; d.head.appendChild(s); }
 
-  root.NexaPage = { SIZES, LIST_INDENT, pageBox, colRatio, styleOf, numberLabel, markers, blockCss, decorate, tableGrid, tableClass, tableLook, rowLook, bandOf, cellLook, reserveOf, applyReserve, rotBox, floatOf, applyFloat, roman, endnoteList, fillEndnotes, blockEl, objectSvg, borderCss, shadowCss, effectCss, cropBox, cropImgCss, objectEl, renderInto, CSS, injectCss };
+  root.NexaPage = { SIZES, LIST_INDENT, pageBox, colRatio, styleOf, numberLabel, markers, blockCss, decorate, tableGrid, tableClass, tableLook, rowLook, bandOf, cellLook, reserveOf, applyReserve, rotBox, wrapBox, floatOf, floatX, applyFloat, roman, endnoteList, fillEndnotes, blockEl, objectSvg, borderCss, shadowCss, effectCss, cropBox, cropImgCss, objectEl, renderInto, CSS, injectCss };
 })(typeof window !== "undefined" ? window : globalThis);

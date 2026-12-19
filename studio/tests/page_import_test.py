@@ -263,6 +263,25 @@ check("그림 개체 회전·그림자 왕복 - 30° · 그림자 / 270° · 위
       len(_gro) == 2 and _gro[0].get("rot") == 30 and _gro[0].get("shadow") is True and _gro[1].get("rot") == 270 and "shadow" not in _gro[1] and _gro[1].get("wrap") == "topbottom"
       and _P2.validate(_P2.normalize(_grr)) is None, [{k: o.get(k) for k in ("w", "rot", "shadow", "wrap")} for o in _gro])
 
+# 돌린 그림 자리 왕복(Word 규칙) - Word 도 wp:posOffset 을 돌리기 전 w×h 상자 기준으로 쓰므로(가운데가 같다 - Word 16.0 PDF 대조) 내보내기 · 가져오기 모두 환산 없이 같은 값.
+#   가로세로 바꿈 범위(45 ≤ r < 135 · 225 ≤ r < 315)와 경계 · 넓은 · 세로로 긴 그림 · 위아래 · 옆으로 흐름(왼쪽/오른쪽) · 쪽 기준 글 앞
+_rw = _P2.new_page("rw", "돌린 그림 자리")
+_rw["blocks"], _rw["objects"], _rwk = [], [], {}
+for _i, ((_w, _h), _r, _how) in enumerate([(s, r, how) for s in ((30, 15), (15, 30)) for r in (30, 44.9, 45, 90, 134.9, 135, 225, 270, 315) for how in ("topbottom", "left", "right", "page")]):
+    _pid, _alt = f"p{_i}", f"rw{_i}"
+    _rw["blocks"].append({"id": _pid, "type": "p", "runs": [{"t": "돌린 그림 자리 시험 문단 " * 4}]})
+    _o = {"id": f"g{_i}", "type": "image", "src": "assets/a.png", "anchor": _pid, "w": _w, "h": _h, "rot": _r, "alt": _alt}
+    _o.update({"topbottom": {"rel": "para", "wrap": "topbottom", "x": 40, "y": 3}, "left": {"rel": "para", "wrap": "square", "x": 0, "y": 2},
+               "right": {"rel": "para", "wrap": "square", "side": "right", "x": 0, "y": 2}, "page": {"rel": "page", "x": 30.5, "y": 120.2}}[_how])
+    _rw["objects"].append(_o)
+    _rwk[_alt] = _o
+_rwr, _, _ = I.read(_X2.build(_rw, images={"assets/a.png": (png(4, 2), 400, 200)}), doc_id="rw", title="돌린 그림 자리")
+_KEYS = ("rel", "wrap", "side", "x", "y", "w", "h", "rot")
+_rwbad = [(a, {k: o.get(k) for k in _KEYS}, {k: _rwk[a].get(k) for k in _KEYS}) for o in _rwr.get("objects") or [] for a in [o.get("alt")]
+          if a in _rwk and any(o.get(k) != _rwk[a].get(k) for k in _KEYS)]
+check(f"돌린 그림 자리 왕복 - {len(_rwk)}개(넓은·세로로 긴 × 30 · 44.9 · 45 · 90 · 134.9 · 135 · 225 · 270 · 315 × 위아래 · 옆 왼쪽/오른쪽 · 쪽 기준) x · y · w · h · rot · 배치 그대로",
+      not _rwbad and sum(1 for o in _rwr.get("objects") or [] if o.get("alt") in _rwk) == len(_rwk), _rwbad[:4])
+
 # 개체 투명도 왕복(ee68a60) - 채움·선 #RRGGBBAA · 그림 opacity
 _ta = _P2.new_page("ta", "투명도")
 _ta["blocks"] = [{"id": "p1", "type": "p", "runs": [{"t": "첫 문단"}]}]
