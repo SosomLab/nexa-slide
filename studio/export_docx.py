@@ -487,23 +487,30 @@ def _object_image(o, ctx):
 
 
 def rot_effect_extent(w, h, deg):
-    """돌린 그림의 wp:effectExtent (좌우 EMU, 위아래 EMU) - 외곽 상자는 편집기 page-render.js rotBox 와 같은 식.
+    """돌린 그림의 wp:effectExtent (좌우 EMU, 위아래 EMU) - 외곽 상자는 편집기 page-render.js rotBox · 둘러싸기 상자(기준 상자 + 이 값)는 wrapBox 와 같은 식.
+    자리(wp:posOffset)는 Word 도 돌리기 전 w×h 상자 기준이라(가운데가 같다 - Word 16.0 PDF 대조) 따로 환산하지 않는다. 맞춤(wp:align left/right)은 Word 가 기준 상자 + 이 값을
+    단 끝에 붙인다 - 편집기는 같은 상자(wrapBox)를 단 끝에 붙여 그린다(page.js drawObjects).
     가운데 기준으로 돌린 외곽 상자 = 가로 |w·cos| + |h·sin| · 세로 |w·sin| + |h·cos| · 한쪽으로 넓어진 길이 = (외곽 - 기준 상자) / 2 (mm · 0.01 반올림).
     기준 상자 = Word 의 레이아웃 상자: 45° ≤ r < 135° · 225° ≤ r < 315° 이면 Word 가 스스로 가로세로를 바꿔 h×w 로 잡고(그래서 90°·270° 는 0), 그 밖은 w×h.
     (Word 가 다시 매긴 값과 견줌 - 30×15mm: 30° l/r 19050·63500 t/b 247650·241300 · 90°·270° ≈ 0 · 315° l/r 0·25400 t/b 304800·317500 - Word 는 좌우·위아래가 조금 비대칭)
     Word 는 둘러싸기(글 흐름)를 extent + effectExtent 상자로 하므로 0 이면 45° 근처에서 돌리기 전 상자로 글을 흘려 그림이 글을 가린다.
-    좁아지는 쪽(예: 넓은 그림을 90° - 음수)은 0 으로 둔다(음수 effectExtent 는 Word 가 받지 않을 수 있다 - 글이 조금 떨어질 뿐 가리지 않는다)."""
-    r = math.radians(float(deg) % 360)
+    좁아지는 쪽(예: 넓은 그림을 90° - 음수)은 0 으로 둔다(음수 effectExtent 는 Word 가 받지 않을 수 있다 - 글이 조금 떨어질 뿐 가리지 않는다).
+    Word 가 스스로 매기는 값에 맞춰(Word 16.0 대조 - 위아래가 이론값보다 각각 0.5~0.75pt 크고 0.25pt = 3175 EMU 단위) 위아래에 9525 EMU(0.75pt)를 더하고
+    좌우·위아래를 3175 의 배수로 올린다. 90° 의 배수(0 · 90 · 180 · 270)는 외곽 = 기준 상자라 0 그대로(돌리지 않은 그림과 같은 글)."""
+    a = float(deg) % 360
+    if a % 90 == 0:
+        return 0, 0
+    r = math.radians(a)
     c, s = abs(math.cos(r)), abs(math.sin(r))
     w, h = float(w), float(h)
     W, H = w * c + h * s, w * s + h * c
-    a = float(deg) % 360
     if 45 <= a < 135 or 225 <= a < 315:
         w, h = h, w  # Word 가 가로세로를 바꿔 잡는 범위
 
-    def half(v):
-        return max(0, int(round(math.floor(v * 50 + 0.5) / 100 * EMU)))  # Math.round 과 같은 반올림
-    return half(W - w), half(H - h)
+    def half(v, pad=0):
+        e = max(0, int(round(math.floor(v * 50 + 0.5) / 100 * EMU))) + pad  # Math.round 과 같은 반올림(편집기 page-render.js wrapBox 와 같은 0.01mm)
+        return -(-e // 3175) * 3175  # 0.25pt 단위로 올림
+    return half(W - w), half(H - h, 9525)
 
 
 def _pic_run(src, w, h, alt, ctx, width_mm):

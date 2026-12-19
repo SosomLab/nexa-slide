@@ -165,7 +165,7 @@ python3 <작업 공간>/nexa.py start      # 작업 공간 서버 → 덱이 있
 ### PPT 파일로 시작 (0.25.14)
 
 새 슬라이드 양식 ①의 **"또는 PPT 파일로 시작"** 에서 .pptx 를 고르면 시작용 내용 대신 그 파일이 첫 덱이 된다(시트의 "엑셀 파일로 시작"과 같은 흐름).
-- 파일은 `POST /api/project {action: attach}` 로 올려 두고, 만들 때 `deckFrom: {name, orig}` → `init_workspace.py --pptx-import <파일>` → `import_pptx.py --deck <첫 덱>`(글·글머리·표·그림·차트·도형). 원본은 작업 공간 `materials/` 에 남는다.
+- 파일은 `POST /api/project {action: attach}` 로 올려 두고, 만들 때 `deckFrom: {name, orig}` → `init_workspace.py --pptx-import <파일>` → `import_pptx.py --deck <첫 덱>`(글·글머리·표(병합·칸 선·칸 채움 포함)·그림·차트·도형(글자 없는 도형·연결선 포함)·댓글). 원본은 작업 공간 `materials/` 에 남는다.
 - 덱 제목은 작업 공간 제목, 색·글꼴은 고른 템플릿 기본값. `content/<덱>.json`(빈 시작 원본)은 만들지 않는다. .ppt 는 PowerPoint 에서 .pptx 로 저장해 고른다.
 
 ### 문서 종류 — 슬라이드·시트·페이지
