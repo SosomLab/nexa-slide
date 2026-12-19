@@ -44,6 +44,7 @@
 <script src="nexa-decktabs.js"></script>
 <style id="rs-css"></style><!-- 렌더 규칙(Render.css) - studio.js 가 채운다 -->
 <link rel="stylesheet" href="nexa-shell.css">
+<link rel="stylesheet" href="nexa-side.css"><!-- 옆 패널(기록 · 변경 탭) 공용 규칙 - 페이지 · 시트와 같은 파일 · 같은 순서(공용 → 개별) -->
 <style>
   /* 색·그림자 토큰 · 바탕 · 칩·아이콘 단추 · 머리줄 · 상태·세션 칩 · 메뉴 = 공용 nexa-shell.css(PG-012) - 여기는 슬라이드 화면만의 것 */
   kbd { font: 11px Consolas, monospace; background: var(--tone); border-radius: 5px; padding: 0 5px; border: 1px solid var(--line); }
@@ -160,60 +161,22 @@
   /* 요청 표시(초안·대기·처리 중) */
   /* 밖에서 바뀐 내용(변경 탭·배지·점선) */
   #marks .langtag { position: absolute; font: 600 11px/1 var(--font); color: #fff; background: #3B4252; border-radius: 6px 6px 0 0; padding: 4px 8px 3px; white-space: nowrap; opacity: .9; }
-  .chg-mtag { background: var(--infoc); color: var(--info); border-radius: 999px; padding: 0 6px; font-weight: 700; }  /* 병합 저장(동시 편집) */
-  .chg-mg { margin: 4px 0 2px 6px; font-size: 12px; } .chg-mg summary { cursor: pointer; color: var(--info); }
   #marks .chgbox { position: absolute; border: 2px dashed #1D5FD1; border-radius: 4px; background: rgba(29, 95, 209, .06); }
   /* 함께 보는 사람(동시 편집 2단계 - nexa-live.js) - 다른 창이 고른 요소 테두리·이름표, AI 처리 중 */
   #marks .pres { position: absolute; border: 2px solid; border-radius: 5px; pointer-events: none; }
   #marks .presnm { position: absolute; color: #fff; font: 600 11px/1 var(--font); padding: 3px 7px; border-radius: 6px 6px 6px 0; white-space: nowrap; pointer-events: none; }
   #marks .presnm.ai { background: var(--info); border-radius: 6px 6px 0 6px; }
   .bd.chg { background: #D6E3FF; color: #0B2E6B; }
-  .chg-rec { border-top: 1px solid var(--tone2); padding: 8px 0; }
-  .chg-h { margin-bottom: 4px; word-break: keep-all; overflow-wrap: anywhere; display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
-  .chg-h .chg-tg { margin-left: auto; padding: 2px 10px; }
-  .chg-rec:not(.on) .chg-it { opacity: .6; }
-  .chg-rec.on .chg-h .chg-tg { background: #D6E3FF; color: #0B2E6B; }
-  .chg-it { padding: 6px 8px; border-radius: 8px; cursor: pointer; font-size: 12.5px; }
-  .chg-it:hover { background: var(--tone); }
-  .chg-it.gone, .chg-el.gone { cursor: default; opacity: .7; }
-  .chg-it .k { font-size: 11px; border-radius: 999px; padding: 1px 7px; background: #D6E3FF; color: #0B2E6B; }
-  .chg-it .k.추가 { background: var(--okc); color: var(--ok); } .chg-it .k.삭제 { background: #FFDAD6; color: #93000A; }
-  .chg-el { margin: 3px 0 0 14px; padding: 2px 6px; border-left: 2px solid #A8C3F0; font-size: 12px; }
-  .chg-el:hover { background: #EEF3FD; }
-  .chg-tx { color: var(--ink2); margin-top: 2px; word-break: break-all; } .chg-tx s { color: #93000A; }
-  /* 변경 출처 배지(행위 종류 .k 와 축 분리) - 편집기 초록 · Claude 파랑 · 빌드 호박 · 외부 회색 · 추정은 점선 */
-  .org { font-size: 11px; border-radius: 999px; padding: 1px 7px; white-space: nowrap; }
-  /* 클래스는 o- 접두 - "editor" 는 글자 편집 상자(.editor, position:absolute)와 이름이 겹친다 */
-  .org.o-mine { background: var(--okc); color: var(--ok); } .org.o-editor { background: #CDEFE6; color: #00695C; } .org.o-claude { background: var(--infoc); color: var(--info); }
-  .org.o-build { background: var(--warnc); color: var(--warn); } .org.o-external { background: var(--tone2); color: var(--ink2); }
-  .org.inf { outline: 1px dashed currentColor; outline-offset: -1px; }
+  /* 변경 탭(묶음 · 항목 · 요소 · 출처 배지 · 머리 · 필터 칩 · 동작 단추) · 기록 탭 = 공용 nexa-side.css(PG-012 - 페이지 · 시트와 같은 규칙). 여기는 슬라이드의 최근 표(가로로 넘김 · 번호 칸)만 */
   /* 목록 전체를 가로로 넘긴다(.hscroll) - 제목 칸은 자르지 않는다. 요소 목록(.ellist)과 같은 규칙 */
   .hscroll { overflow-x: auto; overflow-y: hidden; max-width: 100%; }
-  .chg-tbl { width: max-content; min-width: 100%; border-collapse: collapse; font-size: 12px; }
+  .chg-tbl { width: max-content; min-width: 100%; border-collapse: collapse; font-size: 12px; table-layout: auto; }  /* 공용 nexa-side.css 의 fixed(칸 자름)를 되돌린다 - 슬라이드는 표 전체를 가로로 넘긴다 */
   /* 제목 칸을 최대로 - 번호·출처·시각은 내용에 맞는 최소 폭 */
   .chg-tbl col.n { width: 24px; } .chg-tbl col.o { width: 50px; } .chg-tbl col.a { width: 40px; }
   .chg-tbl td.o, .chg-tbl td.a { padding-left: 2px; padding-right: 2px; text-align: right; } .chg-tbl td.n { padding-left: 2px; }
   .chg-tbl .org { padding: 1px 5px; } .chg-tbl tr { cursor: pointer; } .chg-tbl tr:hover { background: var(--tone); }
   .chg-tbl td { padding: 4px 6px; border-bottom: 1px solid var(--tone2); vertical-align: top; white-space: nowrap; }
   .chg-tbl td.n { color: var(--ink2); width: 24px; }
-  /* 변경 탭 머리 - 설명(ⓘ 토글) · 출처 필터 칩 · 동작 단추(균등 폭) */
-  .chg-top { display: flex; align-items: center; gap: 6px; } .chg-top h3 { flex: 1; margin: 0; }
-  .chg-ibtn { width: 28px; height: 28px; min-width: 28px; padding: 0; border-radius: 50%; color: var(--ink2); }
-  .chg-ibtn.on { background: var(--ink); color: #fff; }
-  .chg-info { margin-top: 6px; padding: 8px 10px; background: var(--card); border-radius: 10px; }
-  .chg-fil { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-  /* 필터 칩 - 미선택 회색 · 선택 검정 바탕 흰 글자 · 올리면 글자색 강조. 높이 고정(개수 숫자 유무와 상관없이 같게) */
-  .chg-fil button { border: 0; border-radius: 999px; height: 26px; padding: 0 11px; display: inline-flex; align-items: center; gap: 4px;
-    font-size: 12px; line-height: 1; font-weight: 700; white-space: nowrap; background: #E7E0E0; color: #5F5555; }
-  .chg-fil button b { font-weight: 700; opacity: .8; }
-  .chg-fil button:hover { color: var(--p); }
-  .chg-fil button.on { background: var(--ink); color: #fff; }
-  .chg-fil button.on:hover { color: var(--pc); }
-  /* 동작 단추 - 진한 회색 바탕 기본 · 올리면 글자색 강조 · 같은 폭 */
-  .chg-acts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
-  .chg-acts .chip { justify-content: center; width: 100%; background: var(--tone2); border: 0; font-weight: 600; }
-  .chg-acts .chip:hover { background: var(--tone2); color: var(--p); }
-  .chg-acts .chip.on { background: var(--ink); color: #fff; } .chg-acts .chip.on:hover { color: var(--pc); }
   .mk { position: absolute; border: 2px solid var(--mark); border-radius: 4px; }
   .mk.open { border-color: #C98A00; border-style: dashed; }
   .mk.working { border-color: var(--info); border-style: dashed; }
@@ -239,12 +202,12 @@
   #markbar .chip { background: rgba(255,255,255,.14); color: #fff; }
   #markbar .chip.primary { background: var(--mark); }
   /* 떠 있는 서식 도구줄 */
-  #ftb { align-self: center; z-index: 18; display: flex; visibility: hidden; align-items: center; gap: 1px; background: #fff; border-radius: 12px; box-shadow: var(--sh1); padding: 3px 6px; white-space: nowrap; min-height: 38px; max-width: 100%; overflow-x: auto; overflow-y: hidden;
+  #ftb { align-self: center; z-index: 18; visibility: hidden; background: #fff; border-radius: 12px; box-shadow: var(--sh1); padding: 3px 6px; min-height: 38px; max-width: 100%;  /* 한 줄 · 넘침 · 칸 사이 · 선택 상자 = 공용 nexa-shell.css(#tools, #ftb) */
     /* 높이를 고정한다 - 단추가 많아 가로로 넘치면(예: 표 칸을 골랐을 때) 가로 스크롤 막대가 생기는데, 그만큼 서식 줄이 높아지면 아래 무대가 줄어 '맞춤' 배율이 달라지고 슬라이드가 작아져 보였다(engine-request #32).
        막대가 들어갈 자리를 늘 비워 두고(가는 막대) 높이는 그대로 둔다 */
-    box-sizing: border-box; height: 52px; scrollbar-width: thin; }
+    box-sizing: border-box; height: 52px; }
   #ftb.show { visibility: visible; }
-  #ftb select { border: 1px solid var(--line); border-radius: 7px; padding: 3px 4px; background: #fff; max-width: 120px; }
+  #ftb select { max-width: 120px; }
   #ftb .num { width: 44px; border: 1px solid var(--line); border-radius: 7px; padding: 3px 4px; text-align: right; }
   #ftb .pt { font-size: 11px; color: var(--ink2); margin: 0 3px; min-width: 38px; }
   #ftb .sw { width: 18px; height: 18px; border-radius: 6px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.2); display: inline-block; }
@@ -298,7 +261,7 @@
   .cnt { background: var(--p); color: #fff; border-radius: 999px; font-size: 11px; padding: 0 6px; }
   /* ---------- 오른쪽 패널 ---------- */
   #right { background: var(--card); display: flex; flex-direction: column; min-height: 0; border-radius: 18px 0 0 0; overflow: hidden; position: relative; }
-  .panel { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 4px 12px 40px; display: none; }
+  .panel { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 4px 12px 30px; display: none; }  /* 안쪽 여백 = 공용 .spanel.scroll(nexa-side.css - 페이지 · 시트 옆 패널)과 같은 값. 속성 · 댓글 · 기록 · 변경 탭은 그 class 도 단다 */
   .panel.on { display: block; }
   /* 속성 패널 - 그룹 카드(흰 바탕·얇은 테두리·작은 머리글), 줄 = 왼쪽 라벨 + 오른쪽 조작. 누를 수 있는 것은 모두 테두리 있는 단추 */
   .sec { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px 12px; margin-bottom: 10px; }
@@ -324,10 +287,10 @@
   .row select.ell { flex: 1; width: 0; text-overflow: ellipsis; }  /* 긴 선택지(글꼴 세트) - 칸 안에서 말줄임, 전체는 아래 .sub 보조 글줄과 툴팁·펼친 목록에서 */
   .sub { margin: -2px 0 8px 66px; font-size: 11.5px; line-height: 1.4; color: var(--ink2); word-break: break-word; }  /* 선택 상자 아래 보조 글줄 - label 폭 60 + 간격 6 */
   .sec textarea { width: 100%; min-height: 90px; resize: vertical; font-family: Consolas, "Malgun Gothic", monospace; font-size: 12px; }
-  .sec .chip.sm, .sec .pbtn { border: 1px solid var(--line); background: #fff; color: var(--ink); border-radius: 8px; padding: 4px 10px; font-size: 12.5px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
-  .sec .chip.sm:hover, .sec .pbtn:hover { background: var(--tone); border-color: var(--ink2); }
-  .sec .chip.sm:active, .sec .pbtn:active { background: var(--tone2); }
-  .sec .chip.sm.primary { background: var(--p); border-color: var(--p); color: #fff; }
+  .sec .chip.sm:not(.chg-acts > *), .sec .pbtn { border: 1px solid var(--line); background: #fff; color: var(--ink); border-radius: 8px; padding: 4px 10px; font-size: 12.5px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+  .sec .chip.sm:not(.chg-acts > *):hover, .sec .pbtn:hover { background: var(--tone); border-color: var(--ink2); }
+  .sec .chip.sm:not(.chg-acts > *):active, .sec .pbtn:active { background: var(--tone2); }
+  .sec .chip.sm.primary:not(.chg-acts > *) { background: var(--p); border-color: var(--p); color: #fff; }
   .sec .chip.sm.danger { color: var(--err); }
   .xywh { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
   .xywh .f { display: flex; align-items: center; border: 1px solid var(--line); border-radius: 8px; background: #fff; overflow: hidden; }
@@ -354,11 +317,6 @@
   .chk .sev.ERROR { background: var(--err); color: #fff; } .chk .sev.WARNING { background: var(--warnc); color: var(--warn); } .chk .sev.INFO { background: var(--tone); color: var(--muted); }
   .chk .rule { font-family: Consolas, monospace; font-size: 11px; color: var(--ink2); }
   .chk .msg { margin-top: 3px; white-space: pre-wrap; word-break: break-all; }
-  .hist { display: flex; gap: 8px; align-items: center; padding: 6px 8px; border-radius: 10px; }
-  .hist:hover { background: var(--tone); }
-  .hist .k { font-size: 11px; border-radius: 999px; padding: 0 7px; background: var(--tone2); }
-  .hist .k.build { background: var(--infoc); color: var(--info); }
-  .hist .sp { flex: 1; }
   /* 발표 */
   #present { position: fixed; inset: 0; background: #000; z-index: 100; display: none; }
   #present.show { display: block; }
@@ -602,7 +560,7 @@
       <button class="chip" data-tab="hist">기록</button>
       <button class="chip" data-tab="chg" title="변경 원장 - 편집기·Claude·빌드·외부의 변경, 출처, 최근 수정 대상, 되돌리기">변경 <span class="cnt" id="chgCnt" style="display:none"></span></button>
     </div>
-    <div class="panel on" id="tab-props"></div>
+    <div class="panel spanel scroll on" id="tab-props"></div>
     <div class="panel" id="tab-reqs"><!-- 요청 탭 - 공용 요청 패널(nexa-reqpanel.js · 시트 · 페이지와 같은 모듈)이 채운다. #reqHold · #reqDrafts 는 모듈이 만든다 -->
       <h3 class="req-head"><span id="reqTitle">AI 요청</span> <span class="hint" title="요소나 영역마다 따로 요청하려면 ◎ 선택 모드에서 요소를 누르거나 ✐ 그리기 모드에서 영역을 그려 메모를 단 뒤, 아래 바의 [보내기]로 한꺼번에 보낸다">슬라이드 전체에 대한 요청 - 요소나 영역은 메모로(◎ 선택, ✐ 그리기)</span></h3>
       <div class="compose">
@@ -615,9 +573,9 @@
       <div id="reqFilter"></div>
       <div id="reqList"></div>
     </div>
-    <div class="panel" id="tab-cmts"></div><!-- 댓글 탭 - 공용 nexa-comments.js 가 채운다 -->
-    <div class="panel" id="tab-hist"></div>
-    <div class="panel" id="tab-chg"></div>
+    <div class="panel spanel scroll" id="tab-cmts"></div><!-- 댓글 탭 - 공용 nexa-comments.js 가 채운다 -->
+    <div class="panel spanel scroll" id="tab-hist"></div>
+    <div class="panel spanel scroll" id="tab-chg"></div>
     <div id="rDock"></div>
   </aside>
 </main>
