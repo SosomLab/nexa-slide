@@ -84,6 +84,7 @@ TESTS = [  # (이름, 실행, 설명, claude 필요)
     ("cmtpptx", [sys.executable, "comments_pptx_test.py"], "슬라이드 댓글 ↔ PPTX 왕복(pptx_comments.py) - 최신 댓글 파트 · 관계 · 콘텐츠 타입 · creationId · 요소/좌표 · 답글 · 해결 · 한글 · 작성자 2명 · 댓글 없는 덱 무변 · 옛 형식 읽기", False),
     ("cmtdocx", [sys.executable, "comments_docx_test.py"], "페이지 댓글 ↔ DOCX 왕복(export_docx · import_docx) - comments · commentsExtended · people 파트 · 관계 · 콘텐츠 타입 · 범위 Start/End/참조 · 겹침 · 문단 넘김 · 표 칸 · 답글 · 해결 · 한글 · 위치 없음 · 댓글 없는 문서 무변 · page_doc 검사", False),
     ("sheetcmt", ["node", "sheet_comments_check.js"], "시트 댓글(셀 키 cm - sheetcmt.js) - 셀 ↔ 스레드 · 저장 · 메모 → 댓글 · 복사 · 채우기는 복제 안 함 · 잘라 붙이기는 옮김 · 골라 붙여넣기 · 탭 복제 id", False),
+    ("nexaborder", ["node", "nexa_border_check.js"], "표 칸 테두리 codec(nexa-border.js · PG-134 ⑤) - 네 형식(슬라이드 borders · 표 객체 bd · 페이지 border · 시트 bd) ↔ 기준 꼴 왕복 · 껍데기(nexa-clip · sheetborder) = 옛 식 · 시트 얇은 실선 보존 · '없음' · '지우기'(세 화면) · 표 객체 붙여넣기 · 두 겹 선", False),
     ("sheetbd", ["node", "sheet_border_check.js"], "시트 칸 테두리(셀 키 bd - sheetborder.js · PG-194) - 읽기(옛 꼴 · {c, w, dash}) · 저장 꼴 · 적용 계획(where 8가지 · 소유 칸 한 곳 · 이웃 변 지움 · 병합) · 겹침(굵은 쪽) · 복사 · 붙여넣기 꼴", False),
     ("sheetbdx", [sys.executable, "sheet_border_xlsx_test.py"], "시트 칸 테두리 굵기 · 모양 XLSX 왕복(export_xlsx 스타일 번호 · sheet_import 역매핑 · 가는 실선 문서는 전과 같음 · 테마 팔레트 · sheet_doc bd 검사 - PG-194)", False),
     ("cmtxlsx", [sys.executable, "comments_xlsx_test.py"], "시트 댓글 ↔ XLSX 스레드 댓글(xlsx_comments.py) - threadedComments · persons · 관계 · 콘텐츠 타입 · 자리표 작성자 tc= · 답글 · 해결 · 한글 · 작성자 2명 · 메모 칸 그대로 · 같은 GUID · 댓글 없는 문서 무변", False),
