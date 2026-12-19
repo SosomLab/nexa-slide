@@ -1984,7 +1984,8 @@
       if (exact && o.wrap === "square") {  // 옆으로 흐름 - 문단의 왼쪽/오른쪽 끝에 붙인다(가로 자리는 side 가 정한다 · 글이 비켜 가는 자리와 같게)
         const ar = a.getBoundingClientRect(), lr = $("#objs").getBoundingClientRect(), sc = edScale(), cs = getComputedStyle(a);
         const l0 = (ar.left - lr.left) / sc + parseFloat(cs.paddingLeft || 0), r0 = (ar.right - lr.left) / sc - parseFloat(cs.paddingRight || 0);
-        el.style.left = (o.side === "right" ? r0 - o.w * geo.mm : l0) + "px";
+        const fx = P.floatX(o) * geo.mm;  // 돌린 그림 - Word 처럼 둘러싸기 상자(wrapBox)가 단 끝에 붙게 안쪽으로(page-render.js floatX)
+        el.style.left = (o.side === "right" ? r0 - o.w * geo.mm - fx : l0 + fx) + "px";
       }
       el.style.top = (exact ? (a.getBoundingClientRect().top - $("#objs").getBoundingClientRect().top) / edScale() + Math.max(0, o.y) * geo.mm
         : o.rel === "para" ? box.t * geo.mm + pos.y + o.y * geo.mm : pos.page * sheet + o.y * geo.mm) + "px";
