@@ -53,7 +53,7 @@ S1 = r"""const s0=snap(); await sel(1,1);
 const M=q('#tools [data-t="border"]'); if(!M) return 'no border more'; M.click(); await until(()=>dlgB(),3000); const d=dlgB(); if(!d) return 'no border dialog';
 const ws=d.querySelector('select[data-nbd="w"]'), ds=d.querySelector('select[data-nbd="dash"]'), cb=d.querySelector('[data-nbd-c]'), wh=[...d.querySelectorAll('[data-nbd-w]')].map(b=>b.dataset.nbdW), sw=d.querySelectorAll('[data-nbd-w] svg').length;
 const wOpts=ws?[...ws.options].map(o=>o.value):null, dOpts=ds?[...ds.options].map(o=>o.value):null;
-const ok1=ws&&ds&&cb&&J(wh)===J(['all','box','inner','top','bottom','left','right','clear'])&&sw===8&&wOpts.length>=5&&J(dOpts)===J(['solid','dash','dot']);
+const ok1=ws&&ds&&cb&&J(wh)===J(['all','box','inner','top','bottom','left','right','clear'])&&sw===8&&wOpts.length>=5&&J(dOpts)===J(['solid','dash','dot','none']);
 ws.value='3'; ws.dispatchEvent(new Event('change',{bubbles:true})); await w(100);
 cb.click(); const cOpen=await until(()=>dlgC(),3000); const nc=dlgC()&&[...dlgC().querySelectorAll('button[data-nc]')].find(b=>/^#[0-9a-f]{6}$/i.test(b.dataset.nc)); const pickV=nc&&nc.dataset.nc; if(nc){nc.click();}
 const back=await until(()=>dlgB()&&!dlgC(),3000); const d2=dlgB(); const cb2=d2&&d2.querySelector('[data-nbd-c]'); const bg=cb2&&getComputedStyle(cb2).backgroundColor; const w2=d2&&d2.querySelector('select[data-nbd="w"]').value;
@@ -96,9 +96,11 @@ return (ok&&k===2&&back)||J({b5a,B5,B6,bc,k,back});"""
 
 S6 = r"""const s0=snap(); await sel(7,3); await last({where:'all',w:1,c:'#00B050',dash:'solid'}); const D8=bd('D8');
 await sel(7,5); await last({where:'all',w:0.5,c:'',dash:'solid'}); const F8=bd('F8');
-const ok=typeof D8==='string'&&lo(D8)==='#00b050'&&F8==='line';
+await sel(7,7); await last({where:'all',w:0.75,c:'#00B050',dash:'solid'}); const H8=bd('H8');
+const four=(v,f)=>v&&typeof v==='object'&&['t','r','b','l'].every(s=>f(v[s]));
+const ok=four(D8,x=>isW(x,'#00b050',1))&&four(F8,x=>x&&typeof x==='object'&&+x.w===0.5&&!x.dash)&&typeof H8==='string'&&lo(H8)==='#00b050';
 const k=await undoTo(s0); const back=snap()===s0;
-return (ok&&back)||J({D8,F8,k,back});"""
+return (ok&&back)||J({D8,F8,H8,k,back});"""
 
 # 7 - 채움 칸(J10) · 병합 칸(J12:K13) 위에 굵은 테두리 → 같은 열 이웃 칸(J11 · 테두리 없음)과 폭이 같고 inset 그림자가 있다 · 눈금선 끔 · 틀 고정 · 확대 50 · 200%
 S7A = r"""const s0=snap(); const wJ=()=>[td(9,9).offsetWidth,td(10,9).offsetWidth,td(9,9).offsetHeight,td(8,9)?td(8,9).offsetHeight:null];
@@ -161,7 +163,7 @@ SH = [
     ("③ 왼쪽 단추(borderlast) = 마지막 설정(2pt 빨강 모두) 재적용 E5:F6 · 칸 크기 그대로 · 실행 취소", S3),
     ("④ 모양 - H2 굵은 대시 2pt(배경 띠 · 테두리 투명 · 1px 유지) · H4 가는 대시 0.75(border-style dashed) · H6 점선 0.75(dotted) · A1 1.5pt 점선(1행 · A열 - 네 변 띠) · 칸 크기 그대로 · 실행 취소", S4),
     ("⑤ 이웃 변 지움 - B5 아래(빨강) 뒤 B6 위(초록) → B5.b 지워지고 B6.t 만 · 화면 B5 아래 선 = 초록 · 실행 취소 2회", S5),
-    ("⑥ 가는 실선 한 칸 'all' → bd 가 색 글 하나로 접힘(1pt #00B050 → '#00b050' · 0.5pt 기본 색 → 'line') · 실행 취소", S6),
+    ("⑥ 얇은 실선 보존(0.26.7) - 1pt #00B050 · 0.5pt 기본 색 = 변 객체(굵기 그대로) · 0.75pt 만 색 글 하나로 접힘('#00b050') · 실행 취소", S6),
     ("⑦a 채움 칸 J10 굵은 3pt(채움 노랑 그대로 · inset) · 병합 J12:K13 2.25pt(J12 에만 · K12 · K13 없음) · 칸 폭 · 높이 그대로", S7A),
     ("⑦b 굵은 테두리 - 눈금선 끔 · 틀 고정(L12 - 고정 칸 안) · 확대 50% · 200% 에서 inset 그대로 · 같은 열 칸과 폭 같음 · 실행 취소로 원래대로", S7B),
     ("⑧a 시트 B2:C3 2.25pt 빨강 대시 → 복사 → HTML 칸 4 · 변 12 '2.25pt dashed #ff0000' · PowerPoint 표 형식(clip-native 본문 · 가짜) borders 모두 [.., 3px, dash] · 실행 취소", S8),

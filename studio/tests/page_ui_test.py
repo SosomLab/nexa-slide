@@ -1098,7 +1098,8 @@ def recent_color_steps(kind):
         PW = "await until(()=>window.NexaPageEditor&&NexaPageEditor.S&&NexaPageEditor.S.deck&&q('#ed [data-id=\"p0\"]'),15000); "
         sel = "const e=q('#ed [data-id=\"p0\"]'); e.closest('[contenteditable]').focus(); getSelection().setBaseAndExtent(e,0,e,e.childNodes.length); await w(200); "
         run0 = ", run:NexaPageEditor.S.deck.blocks.find(x=>x.id==='p0').runs.map(r=>r.c||'-').join()"
-        tb = ", inp:(q('#sp-props input[data-ptb=\"c\"]')||{}).value, tb:JSON.stringify(NexaPageEditor.S.deck.blocks.find(x=>x.id==='tb').rows[0].cells[0].border||{})"
+        tb = (", bdlg:!!q('.menu.nx-border'), bc:(q('.menu.nx-border [data-nbd-c]')||{}).title||'', "
+              "tb:JSON.stringify(NexaPageEditor.S.deck.blocks.find(x=>x.id==='tb').rows[0].cells[0].border||{})")
         return [
             {"name": "[최근 쓴 색 · 페이지] (최근 색 비움)", "js": PW.replace("await until", "const q=(s)=>document.querySelector(s); await until") + "localStorage.removeItem('nexa-recent-colors'); return true;"},
             {"name": "  p0 글자를 고르고 서식 줄 글자색 → 공용 색 창(최근 줄 없음)", "cdpJs": clk("(q('#fmtMarks .nx-cb-more[data-mark=\"c\"]')||q('#fmtMarks [data-mark=\"c\"]'))", PW + sel), "js": res("o.menu && !o.rec.length && !o.ls.length")},
@@ -1106,10 +1107,11 @@ def recent_color_steps(kind):
             {"name": "  다시 열기 → '최근 쓴 색' 줄에 #123456", "cdpJs": clk("(q('#fmtMarks .nx-cb-more[data-mark=\"c\"]')||q('#fmtMarks [data-mark=\"c\"]'))", PW + sel), "js": res("o.rec.join()==='#123456'")},
             {"name": "  표준 색 견본을 고르면 최근 쓴 색은 그대로", "cdpJs": clk(std), "js": res("!o.menu && o.ls.join()==='#123456'")},
             {"name": "[표 칸 선 색 · 페이지] 칸 '가' 누름 → 속성 탭", "cdpJs": clk("q('#ed [data-id=\"c11p\"]')"), "js": "return true;"},
-            {"name": "    (속성 탭)", "cdpJs": clk("q('#sideTabs [data-stab=\"props\"]')"), "js": res("!!q('#sp-props input[data-ptb=\"c\"]')")},
-            {"name": "  '선 모양' 선 색 입력 누름 → 브라우저 색 창 대신 공용 색 창(최근 줄 #123456)", "cdpJs": clk("q('#sp-props input[data-ptb=\"c\"]')"), "js": res("o.menu && o.rec.join()==='#123456'", tb)},
-            {"name": "  최근 #123456 → 입력 칸 값 → [선 적용 바깥] → 칸 테두리 색 #123456", "cdpJs": clk("q('.menu.nx-color .nx-recent [data-nc]')"), "js": res("!o.menu && o.inp==='#123456'", tb)},
-            {"name": "    ([선 적용 바깥])", "cdpJs": clk("q('#sp-props [data-pt-bdx=\"box\"]')"), "js": res("o.tb.includes('#123456')", tb)},
+            {"name": "    (속성 탭)", "cdpJs": clk("q('#sideTabs [data-stab=\"props\"]')"), "js": res("!!q('#sp-props [data-bdmenu]')")},
+            {"name": "  칸 절 분리형 '테두리' ▾ 누름 → 공용 테두리 창(0.26.7 - 세 화면 같은 창)", "cdpJs": clk("q('#sp-props [data-bdmenu]')"), "js": res("o.bdlg", tb)},
+            {"name": "  창의 선 색 단추 누름 → 브라우저 색 창 대신 공용 색 창(최근 줄 #123456)", "cdpJs": clk("q('.menu.nx-border [data-nbd-c]')"), "js": res("!o.bdlg && o.menu && o.rec.join()==='#123456'", tb)},
+            {"name": "  최근 #123456 → 테두리 창이 그 색으로 다시 뜸(색 단추 #123456)", "cdpJs": clk("q('.menu.nx-color .nx-recent [data-nc]')"), "js": res("o.bdlg && /#123456/i.test(o.bc)", tb)},
+            {"name": "    (창의 '바깥') → 칸 테두리 색 #123456 · 창 닫힘", "cdpJs": clk("q('.menu.nx-border [data-nbd-w=\"box\"]')"), "js": res("!o.bdlg && o.tb.includes('#123456')", tb)},
             {"name": "  ([요청] 탭으로 되돌림 - 고른 탭이 기억되어 같은 시험의 뒤 화면이 속성 탭으로 시작하지 않게)", "cdpJs": clk("q('#sideTabs [data-stab=\"reqs\"]')"),
              "js": "await new Promise(r=>setTimeout(r,300)); return !!document.querySelector('#sideTabs [data-stab=\"reqs\"].on');"},
         ]
@@ -3295,34 +3297,39 @@ T3 = ("const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.query
       "await until(()=>window.NexaPageEditor&&NexaPageEditor.S.deck,8000); await w(500); const E=NexaPageEditor, S=E.S; if(document.body.classList.contains('noside')) q('#sideBtn').click(); await w(200); q('#sideTabs [data-stab=props]').click(); await w(200); "
       "const ck=async(s)=>{ const b=q('#sp-props '+s); if(!b) return 'none:'+s; b.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true})); b.click(); await w(350); return ''; }; "
       "const T=()=>S.deck.blocks.find(b=>b.type==='table'); const B=(r,c)=>(T().rows[r].cells[c].border||null); const tds=()=>qa('#ed table td, #ed table th'); const sel=()=>qa('#ed .pg-csel').length; "
-      "const foc=async(i)=>{ qa('#ed table .pg-cell')[i].focus(); await w(300); }; const J=(x)=>JSON.stringify(x); ")
+      "const foc=async(i)=>{ qa('#ed table .pg-cell')[i].focus(); await w(300); }; const J=(x)=>JSON.stringify(x); "
+      # 0.26.7(PG-134 ⑤): 칸 절 테두리 = 분리형 단추 하나(▾ data-bdmenu = 공용 테두리 창 .menu.nx-border) - 마지막 테두리를 v 로 맞추고 ▾ → 창의 어디에(v.where) 한 자리
+      "const dlgB=()=>q('.menu.nx-border'); const TK={w:1.5,c:'#333333'}; "
+      "const bdv=async(v)=>{ NexaColor.setBorder(v); await w(80); const e=await ck('[data-bdmenu]'); if(e) return e; for(let i=0;i<30&&!dlgB();i++) await w(100); const d=dlgB(); if(!d) return 'no dialog'; const b=d.querySelector('[data-nbd-w=\"'+v.where+'\"]'); if(!b) return 'no where '+v.where; b.click(); await w(400); return dlgB()?'still open':''; }; "
+      "const THK=(where)=>bdv({where,w:1.5,c:'#333333',dash:'solid'}); ")
 
 
 def tbl3_steps():
     return [
-        step("표 3차 ① 통째 고르기 - 3×3 표 가운데 칸에서 행 → 3칸 · 열 → 3칸 · 표 전체 → 9칸(td.pg-csel) · 속성 탭 '칸 9개 선택' · 테두리 단추 4개(기본 · 바깥 굵게 · 아래 굵게 · 없음)",
+        step("표 3차 ① 통째 고르기 - 3×3 표 가운데 칸에서 행 → 3칸 · 열 → 3칸 · 표 전체 → 9칸(td.pg-csel) · 속성 탭 '칸 9개 선택' · 테두리 = 분리형 단추 하나(왼쪽 data-bdlast · ▾ data-bdmenu - 0.26.7 · 옛 [기본][바깥 굵게][아래 굵게][없음] 단추 없음) · 마지막 테두리 적어 둠",
              T3 + "window.prompt=()=>'3×3'; E.ed.focus(); const p0=q('#ed > .pg-p'); const rg=document.createRange(); rg.selectNodeContents(p0); rg.collapse(false); getSelection().removeAllRanges(); getSelection().addRange(rg); await w(150); q('[data-act=table]').click();await new Promise(r=>setTimeout(r,250));[...document.querySelectorAll('.menu button')].find(b=>b.textContent.trim().startsWith('크기 직접 입력')).click(); await w(600); "
                   "await foc(4); const e1=await ck('[data-pt-sel=row]'); const row=sel(); await foc(4); const e2=await ck('[data-pt-sel=col]'); const col=sel(); await foc(4); const e3=await ck('[data-pt-sel=table]'); const all=sel(); "
-                  "const head=/칸 9개 선택/.test(q('#sp-props').textContent); const bd=qa('#sp-props [data-pt-bd]').map(b=>b.dataset.ptBd+':'+b.textContent.trim()).join(); "
-                  "return (!e1&&!e2&&!e3&&T().rows.length===3&&row===3&&col===3&&all===9&&head&&bd==='clear:기본,box:바깥 굵게,bottom:아래 굵게,none:없음')||J({e1,e2,e3,row,col,all,head,bd});"),
-        step("표 3차 ② 바깥 굵게(9칸) - 모서리 칸만 바깥 두 변 thick · 가장자리 칸은 한 변 · 가운데 칸은 border 없음 · 화면 굵은 선 2px · 안쪽 선 1px · 고른 범위(9칸)가 남음",
-             T3 + "const e=await ck('[data-pt-bd=box]'); await w(300); const m={c00:B(0,0),c01:B(0,1),c11:B(1,1),c22:B(2,2),c12:B(1,2)}; const cs=(i)=>getComputedStyle(tds()[i]); "
+                  "const head=/칸 9개 선택/.test(q('#sp-props').textContent); const bd={old:qa('#sp-props [data-pt-bd],#sp-props [data-pt-bdx],#sp-props [data-ptb]').length,menu:!!q('#sp-props [data-bdmenu]'),last:!!q('#sp-props [data-bdlast]')}; sessionStorage.setItem('t3_last', localStorage.getItem('nexa-last-colors')==null?'-':localStorage.getItem('nexa-last-colors')); "
+                  "return (!e1&&!e2&&!e3&&T().rows.length===3&&row===3&&col===3&&all===9&&head&&bd.old===0&&bd.menu&&bd.last)||J({e1,e2,e3,row,col,all,head,bd});"),
+        step("표 3차 ② 바깥 굵게(9칸 - 테두리 창 '바깥' 1.5pt 실선 #333333 · 0.26.7 부터 저장은 {w:1.5, c:'#333333'} - 'thick' 은 옛 문서만) - 모서리 칸만 바깥 두 변 · 가장자리 칸은 한 변 · 가운데 칸은 border 없음 · 화면 굵은 선 2px · 안쪽 선 1px · 고른 범위(9칸)가 남음",
+             T3 + "const e=await THK('box'); await w(300); const m={c00:B(0,0),c01:B(0,1),c11:B(1,1),c22:B(2,2),c12:B(1,2)}; const cs=(i)=>getComputedStyle(tds()[i]); "
                   "const css={top0:cs(0).borderTopWidth,left0:cs(0).borderLeftWidth,bot8:cs(8).borderBottomWidth,right8:cs(8).borderRightWidth,midTop:cs(4).borderTopWidth,col0:cs(0).borderTopColor}; const kept=sel(); "
                   "const px=(v)=>parseFloat(v); "
-                  "return (!e&&J(m.c00)===J({top:'thick',left:'thick'})&&J(m.c01)===J({top:'thick'})&&m.c11===null&&J(m.c22)===J({bottom:'thick',right:'thick'})&&J(m.c12)===J({right:'thick'})&&px(css.top0)>=1.9&&px(css.left0)>=1.9&&px(css.bot8)>=1.9&&px(css.right8)>=1.9&&px(css.midTop)<=1.1&&kept===9)||J({e,m,css,kept});"),
-        step("표 3차 ③ 한 칸(가운데 칸을 눌러 범위가 풀림 · 0칸) - 없음 → 네 변 none · 화면 hidden / 아래 굵게 → bottom 만 thick(나머지 none 그대로) / 바깥 굵게 → 네 변 thick / 기본 → border 지움 · 이웃 칸(모서리)은 그대로",
-             T3 + "const pc=qa('#ed table .pg-cell')[4]; pc.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true,button:0})); pc.dispatchEvent(new MouseEvent('mouseup',{bubbles:true,button:0})); await foc(4); const one=sel(); const e1=await ck('[data-pt-bd=none]'); const n=B(1,1), st=tds()[4].style.borderTopStyle; const e2=await ck('[data-pt-bd=bottom]'); const bo=B(1,1); "
-                  "const e3=await ck('[data-pt-bd=box]'); const bx=B(1,1); const e4=await ck('[data-pt-bd=clear]'); const cl=B(1,1); const nb=B(0,0); "
-                  "return (!e1&&!e2&&!e3&&!e4&&one===0&&J(n)===J({top:'none',right:'none',bottom:'none',left:'none'})&&st==='hidden'&&J(bo)===J({top:'none',right:'none',bottom:'thick',left:'none'})&&J(bx)===J({top:'thick',right:'thick',bottom:'thick',left:'thick'})&&cl===null&&J(nb)===J({top:'thick',left:'thick'}))||J({one,e1,e2,e3,e4,n,st,bo,bx,cl,nb});"),
+                  "return (!e&&J(m.c00)===J({top:TK,left:TK})&&J(m.c01)===J({top:TK})&&m.c11===null&&J(m.c22)===J({bottom:TK,right:TK})&&J(m.c12)===J({right:TK})&&px(css.top0)>=1.9&&px(css.left0)>=1.9&&px(css.bot8)>=1.9&&px(css.right8)>=1.9&&px(css.midTop)<=1.1&&kept===9)||J({e,m,css,kept});"),
+        step("표 3차 ③ 한 칸(가운데 칸을 눌러 범위가 풀림 · 0칸) - 창 모양 '없음' '모두' → 네 변 none · 화면 hidden / '아래' 1.5pt #333333 → bottom 만(나머지 none 그대로) / '바깥' → 네 변 / '지우기' → border 키 없음(표 기본 선) · 이웃 칸(모서리 · 오른쪽 칸)은 그대로",
+             T3 + "const pc=qa('#ed table .pg-cell')[4]; pc.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true,button:0})); pc.dispatchEvent(new MouseEvent('mouseup',{bubbles:true,button:0})); await foc(4); const one=sel(); const e1=await bdv({where:'all',w:1.5,c:'#333333',dash:'none'}); const n=B(1,1), st=tds()[4].style.borderTopStyle; const e2=await THK('bottom'); const bo=B(1,1); "
+                  "const e3=await THK('box'); const bx=B(1,1); const e4=await bdv({where:'clear',w:1.5,c:'#333333',dash:'solid'}); const cl=B(1,1), nokey=!('border' in T().rows[1].cells[1]); const nb=B(0,0), nr=B(1,2); "
+                  "const SK=(o)=>J(o&&typeof o==='object'?Object.keys(o).sort().reduce((a,k)=>(a[k]=o[k],a),{}):o); "
+                  "return (!e1&&!e2&&!e3&&!e4&&one===0&&SK(n)===SK({top:'none',right:'none',bottom:'none',left:'none'})&&st==='hidden'&&SK(bo)===SK({top:'none',right:'none',bottom:TK,left:'none'})&&SK(bx)===SK({top:TK,right:TK,bottom:TK,left:TK})&&cl===null&&nokey&&J(nb)===J({top:TK,left:TK})&&J(nr)===J({right:TK}))||J({one,e1,e2,e3,e4,n,st,bo,bx,cl,nokey,nb,nr});"),
         step("표 3차 ④ 칸 메뉴 - '행 전체 고르기 · 열 전체 고르기 · 표 전체 고르기' 3항목 · 첫 칸에서 열 전체 → 3칸 · 표 전체 → 9칸",
              T3 + "const cm=async(i)=>{ const td=tds()[i]; const r=td.getBoundingClientRect(); td.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.left+5,clientY:r.top+5})); await w(300); const g=qa('.menu button[data-sub]').find(b=>/고르기/.test(b.textContent)); if(g){ g.click(); await w(200); } return qa('.menu button'); }; "
                   "let bs=await cm(0); const items=bs.map(b=>b.textContent.trim()).filter(x=>/전체 고르기/.test(x)); const mc=bs.find(b=>b.textContent.includes('열 전체 고르기')); if(mc) mc.click(); await w(400); const col=sel(); "
                   "bs=await cm(0); const mt=bs.find(b=>b.textContent.includes('표 전체 고르기')); if(mt) mt.click(); await w(400); const all=sel(); "
                   "return (items.join()==='행 전체 고르기,열 전체 고르기,표 전체 고르기'&&col===3&&all===9)||J({items,col,all});"),
-        step("표 3차 ⑤ 저장 → 서버 문서의 칸 border 가 화면 모형과 같음(형식 검사 통과) · 다시 그린 화면도 굵은 선 · 끝에 옆 패널 기억(nexaPageSide · 탭 nexa-pageSideTab)을 지운다(뒤 단계는 접힌 패널에서 시작)",
+        step("표 3차 ⑤ 저장 → 서버 문서의 칸 border 가 화면 모형과 같음(형식 검사 통과) · 다시 그린 화면도 굵은 선 · 끝에 옆 패널 기억(nexaPageSide · 탭 nexa-pageSideTab)을 지우고 마지막 테두리를 ① 전으로 되돌린다(뒤 단계는 접힌 패널에서 시작)",
              T3 + "await E.save(); await w(900); const st=q('#status').textContent; const d=await (await fetch('/api/deck/pgcell3',{cache:'no-store'})).json(); const t=(d.blocks||[]).find(b=>b.type==='table')||{rows:[]}; "
-                  "const srv=t.rows.map(r=>r.cells.map(c=>J(c.border||null))).flat(), mine=T().rows.map(r=>r.cells.map(c=>J(c.border||null))).flat(); E.ed.refresh(); await w(500); const top0=parseFloat(getComputedStyle(tds()[0]).borderTopWidth); try{localStorage.removeItem('nexaPageSide');localStorage.removeItem('nexa-pageSideTab');}catch(e){} "
-                  "return (st==='저장됨'&&srv.length===9&&J(srv)===J(mine)&&srv[0]===J({top:'thick',left:'thick'})&&top0>=1.9)||J({st,srv,mine,top0});"),
+                  "const srv=t.rows.map(r=>r.cells.map(c=>J(c.border||null))).flat(), mine=T().rows.map(r=>r.cells.map(c=>J(c.border||null))).flat(); E.ed.refresh(); await w(500); const top0=parseFloat(getComputedStyle(tds()[0]).borderTopWidth); try{localStorage.removeItem('nexaPageSide');localStorage.removeItem('nexa-pageSideTab'); const l=sessionStorage.getItem('t3_last'); if(l!=null){ if(l==='-') localStorage.removeItem('nexa-last-colors'); else localStorage.setItem('nexa-last-colors',l); sessionStorage.removeItem('t3_last'); }}catch(e){} "
+                  "return (st==='저장됨'&&srv.length===9&&J(srv)===J(mine)&&srv[0]===J({top:TK,left:TK})&&top0>=1.9)||J({st,srv,mine,top0});"),
     ]
 
 
