@@ -164,6 +164,12 @@ SL = [
      "const okM=bs.some(x=>x[0]===0&&x[1]===0&&String(x[2]).includes('R')&&+x[4]===0);\n"
      "const a=SD(t.id,0,0), b=SD(t.id,0,1); const vis=!!a&&!!b&&none(a.R)&&none(b.L)&&is(a.B,2,RED);\n"
      "const back=await undoTo(ids0); return (J(ks)===J(['0,0'])&&typeof st==='object'&&st.dash==='none'&&okM&&vis&&back)||J({ks,st,borders:bs,a,b,back});"),
+    ("⑦d 붙인 표(①) 0,0 에 테두리 창 '아래'만 0.75pt(1px) 파랑 - 이웃 1,0 T 는 붙인 빨강 2(더 굵음) → 덧씌우기 [0,0,B,#0000FF,1] · 이웃 1,0 칸 bd T 지워짐(9c8a79f) · 0,0 칸 bd R 빨강 그대로 · 화면 0,0 아래 = 파랑 1(굵은 이웃에 지지 않음) · 1,0 위 선 따로 안 그림 · 오른 = 빨강 2 · 실행 취소로 처음",
+     SL0 + "await goS(1); const {pd,ids0,t}=await NT(" + XL + "); if(!t.id) return J({pd}); if(!await selT(t.id)) return 'no select'; await tapCell(t.id,0,0); const ks=keys();\n"
+     "const st=await viaDlg(OPEN,{where:'bottom',w:0.75,c:'#0000FF',dash:'solid'}); await w(300); const el=EL(t.id), bs=el.borders||[], c00=el.rows[0].cells[0], c10=el.rows[1].cells[0];\n"
+     "const okM=bs.some(x=>x[0]===0&&x[1]===0&&String(x[2]).includes('B')&&up(x[3])==='#0000FF'&&+x[4]===1)&&!(c10&&typeof c10==='object'&&c10.bd&&c10.bd.T)&&J(c00.bd&&c00.bd.R)===J(" + RD2 + ");\n"
+     "const a=SD(t.id,0,0), e=SD(t.id,1,0); const vis=!!a&&!!e&&is(a.B,1,BLUE)&&is(a.R,2,RED)&&!(e.T&&e.T.c===RED);\n"
+     "const back=await undoTo(ids0); return (J(ks)===J(['0,0'])&&typeof st==='object'&&okM&&vis&&back)||J({ks,st,borders:bs,c00,c10,a,e,back});"),
     ("⑦c 붙인 표(①) 0,0 에 테두리 창 '지우기' → 0,0 칸 bd 없음 · 맞닿은 이웃(0,1 L · 1,0 T)의 붙인 변도 없음 · borders 없음 · 1,1 칸 bd(파랑) 그대로 · 화면 0,0 아래 · 오른 = 격자 1px(빨강 아님) · 실행 취소로 처음",
      SL0 + "await goS(1); const {pd,ids0,t}=await NT(" + XL + "); if(!t.id) return J({pd}); if(!await selT(t.id)) return 'no select'; await tapCell(t.id,0,0); const ks=keys();\n"
      "const st=await viaDlg(OPEN,{where:'clear',w:1.5,c:'#FF0000',dash:'solid'}); await w(300); const el=EL(t.id), bs=cbd(el);\n"
