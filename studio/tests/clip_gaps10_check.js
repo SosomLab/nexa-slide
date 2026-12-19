@@ -111,13 +111,15 @@ require(path.join(dir, "nexa-rich.js"));
   const PD = C.portableOf([tobjD]).list[0];
   ok("① portableOf 선 종류(PG-134 ④) - 칸 bd 셋째 자리 · borders 여섯째 자리 dash · dot → 모형 dash(전에는 실선) · solid 는 실선", same(PD.cells[0][0].bd, { t: { c: "#0000FF", w: 2, dash: "dot" } }) && same(PD.cells[1][0].bd, { b: { c: "#C00000", w: 2, dash: "dash" } }) && same(PD.cells[1][1].bd, { r: { c: "#C00000", w: 1 }, b: { c: "#C00000", w: 2, dash: "dash" } }), PD.cells);
 
-  // 받는 슬라이드 - tableObj: 칸 bd → borders [행, 열, 변, 색, 굵기 px] · 선 없음 · 모르는 변은 싣지 않음 · 옛 꼴 그대로
+  // 받는 슬라이드 - tableObj: 칸 선 → 칸 bd { 변: [색, 굵기 px, 종류?] }(PG-134 ⑤ ⑥ - 0.26.8 칸 bd > 격자 · 전에는 덧씌우기 borders) · 선 없음 · 모르는 변은 싣지 않음 · 옛 꼴 그대로
+  const bdOf = (t) => (t.rows || []).map((r) => (r.cells || []).map((c) => (c && typeof c === "object" && c.bd) || null));
   const T = C.tableObj({ kind: "table", rows: [["가", "나"]], cells: [[{ bd: { t: "#000", b: { c: "#FF0000", w: 2.67 }, l: { w: 0 } } }, { bd: { r: { c: "#123456", w: 1, dash: "dash" } } }]] });
-  ok("① tableObj - borders 굵기 px · 선 없음은 뺌(격자선) · 긴 점선 · 점선은 여섯째 자리로(PG-134 ④ - 전에는 실선) · 두 줄은 실선(슬라이드에 없음)", same(T.borders, [[0, 0, "T", "#000000", 1], [0, 0, "B", "#FF0000", 2.67], [0, 1, "R", "#123456", 1, "dash"]])
-    && same(C.tableObj({ kind: "table", rows: [["가"]], cells: [[{ bd: { t: { c: "#000000", w: 1, dash: "dot" }, b: { c: "#000000", w: 2, dash: "double" } } }]] }).borders, [[0, 0, "T", "#000000", 1, "dot"], [0, 0, "B", "#000000", 2]]), T.borders);
+  ok("① tableObj - 칸 bd 굵기 px · 선 없음은 뺌(격자선) · 긴 점선 · 점선은 셋째 자리로(PG-134 ④ - 전에는 실선) · 두 줄은 실선(슬라이드에 없음) · borders 없음", same(bdOf(T), [[{ T: ["#000000", 1], B: ["#FF0000", 2.67] }, { R: ["#123456", 1, "dash"] }]]) && !("borders" in T)
+    && same(bdOf(C.tableObj({ kind: "table", rows: [["가"]], cells: [[{ bd: { t: { c: "#000000", w: 1, dash: "dot" }, b: { c: "#000000", w: 2, dash: "double" } } }]] })), [[{ T: ["#000000", 1, "dot"], B: ["#000000", 2] }]]), bdOf(T));
   ok("① bdOfSlide - 슬라이드 칸 선 셋째 자리 dash · dot 은 모형 dash 로 · 그 밖(solid · 모르는 값)은 실선", same(C.bdOfSlide({ T: ["#FF0000", 2, "dash"], B: ["#00FF00", 1, "dot"], L: ["#0000FF", 1, "solid"], R: ["#000000", 1] }, (c) => c), { t: { c: "#FF0000", w: 2, dash: "dash" }, r: { c: "#000000", w: 1 }, b: { c: "#00FF00", w: 1, dash: "dot" }, l: { c: "#0000FF", w: 1 } }), C.bdOfSlide({ T: ["#FF0000", 2, "dash"] }, (c) => c));
   const T0 = { kind: "table", rows: [["가"]], cells: [[{ bd: { t: "#000", b: { c: "#FF0000", w: 2 } } }]] };
-  ok("① tableObj 회귀 - 옛 꼴(색 글 · {c, w px}) = 전과 같은 borders", same(C.tableObj(T0).borders, [[0, 0, "T", "#000000", 1], [0, 0, "B", "#FF0000", 2]]) && (!OLD || same(C.tableObj(T0), OLD.tableObj(T0))));
+  const oldBd = (o) => { const g = (o.rows || []).map((r) => (r.cells || []).map(() => null)); for (const [i, j, K, ...v] of o.borders || []) (g[i][j] = g[i][j] || {})[K] = v; return g; };  // 옛 결과(덧씌우기 borders)를 칸 bd 격자로 - 같은 선이 같은 칸 · 같은 변에
+  ok("① tableObj 회귀 - 옛 꼴(색 글 · {c, w px}) = 전과 같은 선(자리만 borders → 칸 bd)", same(bdOf(C.tableObj(T0)), [[{ T: ["#000000", 1], B: ["#FF0000", 2] }]]) && (!OLD || same(bdOf(C.tableObj(T0)), oldBd(OLD.tableObj(T0)))));
 
   // 페이지 칸 border ↔ 모형
   const pb = C.bdOfPage({ top: "none", right: "thick", bottom: { w: 1.5, c: "#c00000", dash: "dash" }, left: { c: "#00ff00" } });

@@ -1,5 +1,5 @@
 // 표 칸 테두리 codec(nexa-border.js · PG-134 ⑤ 1단계) - 네 저장 형식 ↔ 기준 꼴 왕복 · 껍데기(nexa-clip · sheetborder)가 옛 결과와 같은가 ·
-// 시트 얇은 실선 보존 · '없음' 과 '지우기'(세 형식) · 슬라이드 · 페이지 화면 함수(studio.js · page.js 에서 떼어 가짜 표로) · 표 객체 붙여넣기 · 두 겹 선.
+// 시트 얇은 실선 보존 · '없음' 과 '지우기'(세 형식) · 슬라이드 · 페이지 화면 함수(studio.js · page.js 에서 떼어 가짜 표로) · 표 객체 붙여넣기(칸 선 = 칸 bd - PG-134 ⑤ ⑥) · 두 겹 선.
 // 실행: node studio/tests/nexa_border_check.js
 const fs = require("fs"), path = require("path"), dir = path.join(__dirname, "..");
 global.window = global;
@@ -164,7 +164,7 @@ const sortK = (o) => (Array.isArray(o) ? o.map(sortK) : o && typeof o === "objec
     "const elPortable = () => [], elPlain = () => '';",
     line("const clone = (o) =>"), line("const isTbl = (x) =>"), line("const rawText = (t) =>"),
     src.slice(a, b),
-    "return { cellBorderPick, cellBorderApply, get snaps() { return snaps; } };",
+    "return { cellBorderPick, cellBorderApply, cellsPasteBlock, get snaps() { return snaps; } };",
   ].join("\n");
   const NexaColor = { tbWhere: (w) => (/^each:/.test(w || "") ? "top" : w || "all") };
   const mk = () => {
@@ -199,6 +199,31 @@ const sortK = (o) => (Array.isArray(o) ? o.map(sortK) : o && typeof o === "objec
   s3.F.cellBorderPick({ where: "inner", w: 1.5, c: "", dash: "dot" });
   ok("슬라이드 격자 켠 표 객체 = 덧씌우기 borders(전과 같은 자리) · 1.5pt = 2px", same(el(s3, "t2").borders, [[0, 0, "R", "", 2, "dot"], [0, 1, "L", "", 2, "dot"]]), el(s3, "t2").borders);
 
+  // 칸에 붙여넣기(cellsPasteBlock) - 붙인 칸 bd 의 변은 그 칸을 콕 집은 덧씌우기에서 뺀다(덧씌우기 > 칸 bd 라 안 빼면 붙인 선이 안 보인다) · 줄 전체 항목 · 다른 변은 남음 (PG-134 ⑤ ⑥)
+  const RED = ["#FF0000", 2], GR = ["#ECE8E8", 1];
+  const s4 = mk(); el(s4, "t2").style.gridLines = true; el(s4, "t2").borders = [[0, 0, "TBLR", "#00FF00", 1], [null, 0, "L", "#0000FF", 1], [1, 1, "T", "#00FF00", 1]]; sel(s4, "t2", [[0, 0]]);
+  s4.F.cellsPasteBlock([[{ v: "x", bd: { B: RED, R: RED } }]]);
+  const g4 = Render.tableGrid(el(s4, "t2"));
+  ok("칸에 붙여넣기 - 칸 bd 로 · 겹친 덧씌우기 변(B · R)만 지움 · 다른 변 · 줄 전체 · 다른 칸 항목은 남음 · 격자 켠 표에서 붙인 아래 · 오른 변이 보임", same(el(s4, "t2").rows[0].cells[0], { v: "x", bd: { B: RED, R: RED } }) && same(el(s4, "t2").borders, [[0, 0, "TL", "#00FF00", 1], [null, 0, "L", "#0000FF", 1], [1, 1, "T", "#00FF00", 1]])
+    && same(g4.cells[0][0].bd, { B: RED, R: RED, T: ["#00FF00", 1], L: ["#0000FF", 1] }), [el(s4, "t2").borders, g4.cells[0][0].bd]);
+  const s5 = mk(); el(s5, "t2").style.gridLines = true; el(s5, "t2").borders = [[0, 0, "B", "#00FF00", 1]]; sel(s5, "t2", [[0, 0]]);
+  s5.F.cellsPasteBlock([[{ v: "x", bd: { B: RED } }]]);
+  ok("칸에 붙여넣기 - 덧씌우기 항목의 변이 모두 겹치면 항목째 · 마지막이면 borders 키째 지움", !("borders" in el(s5, "t2")) && same(Render.tableGrid(el(s5, "t2")).cells[0][0].bd.B, RED), el(s5, "t2"));
+  const s6 = mk(); el(s6, "t2").borders = [[0, 0, "B", "#00FF00", 1]]; sel(s6, "t2", [[0, 0]]);
+  s6.F.cellsPasteBlock([[{ v: "x" }]]);
+  ok("칸에 붙여넣기 - 붙인 칸에 선이 없으면 덧씌우기는 그대로(지울 변 없음)", same(el(s6, "t2").borders, [[0, 0, "B", "#00FF00", 1]]), el(s6, "t2").borders);
+
+  // 붙여넣은 칸 bd(격자 켠 표 객체) 위에 테두리 창 - '이 변만' · '없음' · '지우기' 가 붙인 선과 어긋나지 않는다(0.26.8 - 격자에 가려 있던 B · R 도 이제 보이는 칸 bd)
+  const pasted = () => { const o = mk(); const t = el(o, "t2"); t.style.gridLines = true; t.rows[0].cells[0] = { v: "a0", bd: { T: RED, B: RED, L: RED, R: RED } }; t.rows[1].cells[0] = { v: "a1", bd: { T: RED } }; sel(o, "t2", [[0, 0]]); return o; };
+  const q1 = pasted(); q1.F.cellBorderApply("each:T", { w: 1, c: "#0000FF", dash: "" });
+  const gq1 = Render.tableGrid(el(q1, "t2"));
+  ok("붙인 칸 bd + '이 변만(위)' = 칸 bd 지우고 덧씌우기 위만 · 아래 · 오른 변은 격자로 돌아감(붙인 B · R 이 남지 않음)", !el(q1, "t2").rows[0].cells[0].bd && same(el(q1, "t2").borders, [[0, 0, "T", "#0000FF", 1]]) && same(gq1.cells[0][0].bd, { B: GR, R: GR, T: ["#0000FF", 1], L: GR }), [el(q1, "t2").rows[0].cells[0], gq1.cells[0][0].bd]);
+  const q2 = pasted(); q2.F.cellBorderPick({ where: "right", dash: "none" });
+  ok("붙인 칸 bd + '없음'(오른쪽) = 덧씌우기 굵기 0 이 붙인 R 을 덮음 · 다른 붙인 변은 남음", same(el(q2, "t2").borders, [[0, 0, "R", "", 0]]) && Render.tableGrid(el(q2, "t2")).cells[0][0].bd.R[1] === 0 && same(Render.tableGrid(el(q2, "t2")).cells[0][0].bd.B, RED), Render.tableGrid(el(q2, "t2")).cells[0][0].bd);
+  const q3 = pasted(); q3.F.cellBorderPick({ where: "clear" });
+  const gq3 = Render.tableGrid(el(q3, "t2"));
+  ok("붙인 칸 bd + '지우기' = 그 칸 bd · 아래 칸의 맞닿은 T 까지 지움 → 격자 선만(붙인 선이 남지 않음)", !el(q3, "t2").rows[0].cells[0].bd && !el(q3, "t2").rows[1].cells[0].bd && !el(q3, "t2").borders && same(gq3.cells[0][0].bd, { B: GR, R: GR, T: GR, L: GR }), [el(q3, "t2").rows[1].cells[0], gq3.cells[0][0].bd]);
+
   // 페이지 - page.js 의 setCellBordersStd · setCellBordersX · cellBoxes 를 떼어 가짜 표로
   const psrc = fs.readFileSync(path.join(dir, "page.js"), "utf8");
   const fn = (name) => { const i = psrc.indexOf("  function " + name + "("); if (i < 0) throw new Error("없음 " + name); let d = 0, j = psrc.indexOf("{", i); for (; j < psrc.length; j++) { if (psrc[j] === "{") d++; else if (psrc[j] === "}") { d--; if (!d) break; } } return psrc.slice(i, j + 1); };
@@ -226,11 +251,27 @@ const sortK = (o) => (Array.isArray(o) ? o.map(sortK) : o && typeof o === "objec
 
 // ---------------------------------------------------------------- ⑤ 표 객체 붙여넣기 · 두 겹 선(렌더 규칙 확인 - 바꾸지 않는다)
 {
-  // 붙여넣은 표 객체(tableObj · tableObjEl)는 격자(gridLines)가 켜져 있다 - 격자가 칸 bd 를 덮으므로(render tableCellStyles) 칸 선은 덧씌우기 borders 에 둔다(격자 켠 표의 '선 적용'과 같은 모형)
+  // 붙여넣은 표 객체(tableObj · tableObjEl)는 격자(gridLines)가 켜져 있다 - 0.26.8 부터 칸 자신의 bd 가 격자를 이기므로(render tableCellStyles · common.table_cell_styles) 칸 선은 칸 bd 에 둔다(PG-134 ⑤ ⑥ · DR-P51 - 전에는 덧씌우기 borders)
+  const R2 = ["#FF0000", 2], G9 = ["#999999", 1];
+  const four = { kind: "table", rows: [["a", "b"]], colW: [100, 100], rowH: [30], rule: "#999999", cells: [[{ bd: { t: { c: "#FF0000", w: 2 }, r: { c: "#FF0000", w: 2 }, b: { c: "#FF0000", w: 2 }, l: { c: "#FF0000", w: 2 } } }, {}]] };
+  const t4 = C.tableObj(four), g4 = Render.tableGrid(t4);
+  ok("붙여넣기 근거 - 격자 켠 표 객체에서 칸 bd 네 변이 모두 보인다(아래 · 오른 변도 격자에 가려지지 않음 · 0.26.8)", t4.style.gridLines === true && sameSet(g4.cells[0][0].bd, { T: R2, B: R2, L: R2, R: R2 }) && same(g4.cells[0][1].bd, { B: G9, R: G9, T: G9 }), [g4.cells[0][0].bd, g4.cells[0][1].bd]);
+  const E4 = Render.tableEdges(t4, g4).E;
+  ok("붙여넣기 근거 - 맞닿은 변 해소에서도 붙인 오른 변이 이웃 격자 선을 이긴다(오른 칸 L = 붙인 선)", same(E4[0][0].R, R2) && same(E4[0][1].L, R2) && same(E4[0][0].B, R2), E4[0]);
   const it = { kind: "table", rows: [["a", "b"]], colW: [100, 100], rowH: [30], rule: "#999999", cells: [[{ bd: { b: { c: "#FF0000", w: 2 } } }, {}]] };
   const to = C.tableObj(it), g = Render.tableGrid(to);
-  ok("붙여넣은 표 객체 - 격자 켬 · 칸 선은 borders(격자 위에 보임 - 칸 bd 로 두면 격자가 덮어 사라진다)", to.style.gridLines === true && same(to.borders, [[0, 0, "B", "#FF0000", 2]]) && same(g.cells[0][0].bd.B, ["#FF0000", 2]), [to.borders, g.cells[0][0].bd]);
-  const viaBd = { ...to, borders: undefined, rows: [{ h: 30, cells: [{ v: "a", bd: { B: ["#FF0000", 2] } }, "b"] }] };
+  ok("붙여넣은 표 객체(tableObj) - 격자 켬 · 칸 선은 칸 bd · borders 없음 · 격자 위에 보임", to.style.gridLines === true && !("borders" in to) && same(to.rows[0].cells[0], { v: "a", bd: { B: R2 } }) && to.rows[0].cells[1] === "b" && same(g.cells[0][0].bd.B, R2), [to.rows[0].cells, g.cells[0][0].bd]);
+  const oldEl = { ...to, rows: [{ h: 30, cells: ["a", "b"] }], borders: [[0, 0, "B", "#FF0000", 2]] };
+  ok("옛 문서(표 객체 + 덧씌우기 borders) = 그대로 읽히고 새 꼴(칸 bd)과 같은 그림", same(Render.tableGrid(oldEl).cells, g.cells), [Render.tableGrid(oldEl).cells[0], g.cells[0]]);
+  // tableObjEl(밖에서 온 HTML 표 → 표 객체 · studio.js) - 칸 선이 칸 bd 로
+  const ssrc = fs.readFileSync(path.join(dir, "studio.js"), "utf8"), si = ssrc.indexOf("  function tableObjEl(");
+  let sd = 0, sj = ssrc.indexOf("{", si); for (; sj < ssrc.length; sj++) { if (ssrc[sj] === "{") sd++; else if (ssrc[sj] === "}") { sd--; if (!sd) break; } }
+  const rawLine = ssrc.split("\n").find((x) => x.includes("const rawText = (t) =>"));
+  const tableObjEl = new Function("NexaClip", "window", ["const SW = 1280, SH = 720;", rawLine, ssrc.slice(si, sj + 1), "return tableObjEl;"].join("\n"))(C, { NexaClip: C });
+  const tb = { colW: [100, 100], rowH: [30, 30], rule: "#999999", rows: [[{ t: "가", bd: { b: { c: "#FF0000", w: 2 }, r: { c: "#0000FF", w: 1, dash: "dash" } } }, { t: "나" }], [{ t: "다", cs: 2, bd: { t: { c: "#00FF00", w: 3 } } }, null]] };
+  const m = tableObjEl(tb), te = m && m.el;
+  ok("붙여넣은 표 객체(tableObjEl · HTML 표) - 칸 선은 칸 bd(종류 셋째 자리) · 합친 칸은 원점 칸에 · borders 없음", !!te && te.style.gridLines === true && !("borders" in te) && sameSet(te.rows[0].cells[0], { v: "가", bd: { B: R2, R: ["#0000FF", 1, "dash"] } }) && te.rows[0].cells[1] === "나" && same(te.rows[1].cells[0], { v: "다", span: [1, 2], bd: { T: ["#00FF00", 3] } }), te && te.rows);
+  const viaBd = { ...to, rows: [{ h: 30, cells: [{ v: "a", bd: { B: ["#FF0000", 2] } }, "b"] }] };
   ok("격자 켠 표 객체의 칸 bd 아래 변이 격자 선을 이긴다(0.26.8 · 칸 bd > 격자 - 전에는 격자가 덮었다)", same(Render.tableGrid(viaBd).cells[0][0].bd.B, ["#FF0000", 2]), Render.tableGrid(viaBd).cells[0][0].bd);
   // 한 줄 - '안쪽/모두' 는 맞닿은 두 칸 모두에 변을 두지만 화면은 맞닿은 변을 위·왼쪽 칸의 B/R 한 번만 그린다(0.26.8 resolveEdges - 전에는 두 겹)
   const t = { type: "table", x: 0, y: 0, w: 200, h: 30, rows: [["a", "b"]], colW: [1, 1], size: 16, borders: [[0, 0, "R", "#000000", 2], [0, 1, "L", "#000000", 2]] };

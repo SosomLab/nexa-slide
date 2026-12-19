@@ -1721,7 +1721,7 @@
     const none = ln.dash === "none", w = none ? 0 : +ln.w > 0 ? +ln.w : 1, ds = ln.dash === "dash" || ln.dash === "dot" ? ln.dash : "", strip = (y) => (each ? "TBLR" : y.sides);  // 없음 = 굵기 0(화면 0px)
     snapshot();
     const st = el.style || {}, grid = el.type === "table-obj" && !!(st.gridLines != null ? st.gridLines : el.gridLines);
-    if (el.type === "table" || grid) {  // 격자(gridLines)를 켠 표 객체는 격자가 칸 bd 를 덮으므로(tableCellStyles) 덧씌우기 borders 에 - 렌더 표와 같은 꼴
+    if (el.type === "table" || grid) {  // 격자(gridLines)를 켠 표 객체는 덧씌우기 borders 에 - 렌더 표와 같은 꼴(전에는 격자가 칸 bd 를 덮어서 · 0.26.8 부터 칸 bd > 격자지만 옛 문서와 같은 자리를 지킨다). 덧씌우기 > 칸 bd 라 붙여넣은 칸 bd(PG-134 ⑤ ⑥)의 그 변도 덮어 보인다
       let bs = el.borders || [];
       for (const y of list) { bs = stripBorderSides(bs, y.r, y.c, strip(y)); const e = [y.r, y.c, y.sides, ln.c || "", w]; if (ds) e.push(ds); bs.push(e); }
       if (bs.length) el.borders = bs; else delete el.borders;
@@ -2031,6 +2031,7 @@
       else {
         const x = objCell(el, r, c); x.v = v;
         if (fmt) for (const k of K) { if (s && s[k] != null && !(k === "size" && s[k] === st.size) && !(k === "color" && s[k] === st.color)) x[k] = clone(s[k]); else delete x[k]; }
+        if (fmt && x.bd && typeof x.bd === "object" && el.borders) { const bs = stripBorderSides(el.borders, r, c, Object.keys(x.bd).join("").toUpperCase()); if (bs.length) el.borders = bs; else delete el.borders; }  // 붙인 칸 bd 의 변은 그 칸을 콕 집은 덧씌우기에서 뺀다 - 덧씌우기가 칸 bd 를 덮어 붙인 선이 안 보이므로(PG-134 ⑤ ⑥ · cellBorderApply 와 같은 방식)
       }
       done.push([r, c]);
     }
@@ -2968,6 +2969,7 @@
     const all = tb.rows.slice(0, nr).flatMap((r) => r.slice(0, nc)).filter(Boolean);
     const basePt = most(all.map((c) => c.size), 12), base = Math.max(8, Math.round((basePt / 0.75) * k)), baseColor = most(all.map((c) => c.c || ""), "") || null;  // 색 없는 칸도 "기본"으로 센다 - 한 칸만 색이 있으면 표 전체 글자색이 그 색이 되던 것(0.25.214)
     const keepFace = !!(opt && opt.face), baseFace = keepFace ? NexaClip.faceMost(all) : null;
+    const bdg = window.NexaClip && NexaClip.bdCells ? NexaClip.bdCells(tb.rows, nr, nc) : null;  // 칸 선(F16 - htmlTable 이 rule 과 다른 변만 남긴다) → 칸 bd { 변: [색, 굵기 px, 종류?] }(PG-134 ⑤ ⑥ - 칸 bd 가 격자를 이긴다 · 전에는 덧씌우기 borders)
     const rows = tb.rows.slice(0, nr).map((r, i) => ({ h: Math.max(1, Math.round(tb.rowH[i])), cells: r.slice(0, nc).map((c, j) => {
       if (!c) return "";  // 합친 칸에 가려진 칸
       const o = { v: rawText(c.t) };
@@ -2980,12 +2982,12 @@
       if (keepFace && c.ff && c.ff !== baseFace) o.face = c.ff;
       const px = c.size ? Math.max(8, Math.round((c.size / 0.75) * k)) : 0; if (px && px !== base) o.size = px;
       const rs = Math.min(c.rs || 1, nr - i), cs = Math.min(c.cs || 1, nc - j); if (rs > 1 || cs > 1) o.span = [rs, cs];
+      if (bdg && bdg[i][j]) o.bd = bdg[i][j];
       return Object.keys(o).length === 1 ? o.v : o;
     }) }));
     const w = Math.max(40, Math.round(tw * k)), h = Math.max(20, Math.round(th * k));
-    const borders = window.NexaClip && NexaClip.bdBorders ? NexaClip.bdBorders(tb.rows, nr, nc) : [];  // 칸 선(F16 - htmlTable 이 rule 과 다른 변만 남긴다) → borders [[행, 열, 변, 색, 굵기 px]]
     const el = { type: "table-obj", w, h, cols: tb.colW.slice(0, nc).map((v) => ({ w: Math.max(1, Math.round(v)) })), rows,
-      style: { header: false, size: base, gridLines: true, ...(baseColor ? { color: baseColor } : {}), ...(baseFace ? { face: baseFace } : {}), ...(tb.rule ? { rule: tb.rule } : {}) }, ...(borders.length ? { borders } : {}) };
+      style: { header: false, size: base, gridLines: true, ...(baseColor ? { color: baseColor } : {}), ...(baseFace ? { face: baseFace } : {}), ...(tb.rule ? { rule: tb.rule } : {}) } };
     return { el, nr, nc, cut: tb.rows.length > nr || tb.colW.length > nc };
   }
   /** 표와 글이 섞인 HTML(Word · 웹 · 페이지 본문 범위 - NexaClip.htmlParts) → 글은 글 상자 · 표는 표 객체로 차례대로 위에서 아래로(F2 - 전에는 첫 표만 남고 글은 버려졌다) → 새 id 들.
