@@ -91,7 +91,7 @@ TESTS = [  # (이름, 실행, 설명, claude 필요)
     ("textmodel", ["node", "nexa_text_check.js"], "글 편집 엔진 nexa-text 모델 연산(runs 정규화·넣기·지우기·쪼개기·합치기·서식) - 페이지 편집기 B1", False),
     ("pagedoc", [sys.executable, "page_doc_test.py"], "페이지 문서 page_doc.py - 새 문서·검사·정규화 - 페이지 편집기 B2", False),
     ("pagerender", ["node", "page_render_check.js"], "페이지 렌더 page-render.js - 블록 → 화면(스타일·목록·표·그림) 규칙 - 페이지 편집기 B2", False),
-    ("pagerotwrap", ["node", "page_rotwrap_check.js"], "돌린 그림의 글 비켜 가기(PG-129) - rotBox 외접 상자 · floatOf(옆으로 흐름) · reserveOf(위아래)가 돌린 뒤 외접 상자 기준 · 0° · 180° 는 전과 같은 값", False),
+    ("pagerotwrap", ["node", "page_rotwrap_check.js"], "돌린 그림의 글 비켜 가기(PG-129 · 0.26.9 Word 규칙) - wrapBox = max(Word 레이아웃 상자, 돌린 외접) · floatOf(옆으로 흐름) · reserveOf(위아래) · floatX 단 끝 맞춤 · 0° · 180° 는 전과 같은 값", False),
     ("pageflow", ["node", "page_flow_check.js"], "페이지 쪽 나눔 계산 page-flow.js plan - 밀기·문단 줄 나눔·표 행 나눔·외톨이 줄 - 페이지 편집기 PG-102", False),
     ("nexadoc", ["node", "nexa_doc_check.js"], "문서 뼈대 nexa-doc.js - 자동 저장 상태기계(병합 저장·저장 중 더 고침·409·force·예약) - PG-109", False),
     ("nexaclip", ["node", "nexa_clip_check.js"], "개체 클립보드 nexa-clip.js + 공용 배선의 복사·붙여넣기 흐름 62사례(화면 미연결) - 실제 글 + HTML 표식 · 보관 · 화면 사이(슬라이드 → 페이지) · Ctrl+Shift+V 글로 · 옛 표식 · 입력칸 · PowerPoint 표 ↔ 표 객체(3e919ce)", False),
