@@ -56,7 +56,7 @@
     "셀 채우기": "Cell fill", "셀 글자색": "Cell text color", "셀 테두리 ▾": "Cell borders ▾", "병합 / 풀기": "Merge / unmerge", "고른 셀 아래에 행": "Row below selected cells", "고른 행 지우기": "Delete selected rows", "고른 셀 오른쪽에 열": "Column right of selected cells", "고른 열 지우기": "Delete selected columns", "셀 선택 해제 (Esc)": "Clear cell selection (Esc)",
     "셀 글자 크기(px) - 비우면 표 기본": "Cell font size (px) - empty = table default", "셀 테두리 - 고른 셀에": "Cell borders - selected cells", "선 모양": "Line style", "선 적용 - 고른 범위에": "Apply line - selected range", "바깥": "Outside", "안쪽": "Inside", "모두": "All", "선 굵기(px)": "Line width (px)", "선 굵기(pt)": "Line width (pt)", "선 종류": "Line type", "모든 변": "All sides", "위·아래": "Top · bottom", "왼쪽·오른쪽": "Left · right", "굵은 선(2px) 위": "Thick (2px) top", "테두리 지우기": "Clear borders",
     // ---- PG-134 ④ 표 칸 나누기 · 행 정렬(슬라이드 · 페이지 같은 문구)
-    "칸 나누기…": "Split cells…", "칸 나누기 - 열 수 × 행 수": "Split cells - columns × rows", "칸 나누기": "Split cells", "나누기": "Split",
+    "칸 나누기…": "Split cells…", "오른쪽 칸과 합치기": "Merge with right cell", "아래 칸과 합치기": "Merge with cell below", "고른 칸 합치기": "Merge selected cells", "병합 풀기": "Unmerge cells", "직사각형으로 고른 칸만 합칠 수 있습니다": "Only a rectangular selection can be merged", "합칠 칸을 둘 이상 고릅니다": "Select two or more cells to merge", "칸 나누기 - 열 수 × 행 수": "Split cells - columns × rows", "칸 나누기": "Split cells", "나누기": "Split",
     "이 열로 정렬 - 오름차순": "Sort by this column - ascending", "이 열로 정렬 - 내림차순": "Sort by this column - descending",
     "칸 하나를 고른 뒤에 나눕니다": "Select a single cell to split", "열 수 × 행 수 꼴로 적어 주세요(예: 2×1)": "Enter columns × rows (e.g. 2×1)",
     "합친 칸이 있는 표는 정렬할 수 없습니다(먼저 칸을 나눕니다)": "Tables with merged cells cannot be sorted (split the cells first)", "이미 그 차례입니다": "Already in that order",
@@ -822,7 +822,7 @@
     [/^(.+) - 지금 (.+) \(색 고르기\)$/, (m, a, b) => `${t(a)} - now ${t(b)} (pick a color)`, "whole"],
     [/^(.+) - 목록$/, (m, a) => `${t(a)} - list`, "whole"],
     [/^(.+\(pt\)(?: - .+)?) 목록$/, (m, a) => `${t(a)} list`, "whole"],
-    [/^(.+?) - (#[0-9a-fA-F]{3,8}|[a-z][a-z0-9-]*|[\d.]+pt · .+|(?:모두|바깥|안쪽|위|아래|왼쪽|오른쪽|지우기) · [\d.]+pt.*|마지막 설정)$/, (m, a, b) => `${t(a)} - ${t(b)}`, "whole"],
+    [/^(.+?) - (#[0-9a-fA-F]{3,8}|[a-z][a-z0-9-]*|[\d.]+pt · .+|(?:모두|바깥|안쪽|위|아래|왼쪽|오른쪽|지우기) · (?:[\d.]+pt.*|없음)|마지막 설정)$/, (m, a, b) => `${t(a)} - ${t(b)}`, "whole"],
     [/^기본 \((.+)\)$/, "Default ($1)"],
   );
 })();

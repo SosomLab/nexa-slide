@@ -19,6 +19,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from sheet_theme import THEME_ORDER, _tint  # noqa: E402
+import sheet_border  # noqa: E402
 import xlsx_comments  # noqa: E402
 
 N = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
@@ -417,6 +418,7 @@ def import_xlsx(src, title=None):
                 tables.append(t)
         if tables:
             tab["tables"] = tables
+        sheet_border.fold_tab(tab)  # 칸 테두리 - 병합 안 가려진 칸의 bd 는 버리고 바깥 변만 왼쪽 위 칸에 · Excel 이 두 칸에 겹쳐 쓴 맞닿은 변은 소유 칸 하나로(PG-194)
 
         tabs.append(tab)
     return tabs, warnings, base_font

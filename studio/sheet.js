@@ -1869,10 +1869,11 @@
   }
   /** 테두리 - ln = {where, w(pt), c("" = 테마 선 색), dash}(공용 '마지막 테두리' 꼴 - NexaColor.setBorder) · where = all 모두 · box 바깥 · inner 안쪽 · top · bottom · left · right · clear 지우기.
    *  변 고르기 = 공용 NexaTable.borderSides · 한 변은 소유 칸 한 곳에만(이웃 칸의 맞닿은 반대쪽 변은 지운다 - Excel 과 같다) = sheetborder.js plan.
+   *  모양 '없음'(dash none - PG-134 ⑤) = 고른 변을 지운다(시트에는 '선 없음' 값이 없다 - 지우기와 같은 결과 · 이웃의 맞닿은 변도 plan 이 지운다).
    *  스타일(s)이 준 테두리를 지우면 {} 로 덮는다(전과 같다) */
   function applyBorder(ln) {
     const o0 = ln && typeof ln === "object" ? ln : { where: ln }, where = window.NexaColor ? NexaColor.tbWhere(o0.where) : o0.where || "all";
-    const val = where === "clear" ? null : SB.enc({ c: o0.c || "line", w: o0.w, dash: o0.dash });
+    const val = where === "clear" || o0.dash === "none" ? null : SB.enc({ c: o0.c || "line", w: o0.w, dash: o0.dash });
     mutate(() => {
       const sh = sheet(), by = new Map();
       for (const e of SB.plan(S.sel, merges(sh), where)) { const k = key(e.r, e.c); (by.get(k) || by.set(k, []).get(k)).push(e); }
@@ -2135,6 +2136,12 @@
     const cnt = {}; for (const row of out) for (const cell of row) if (cell.style._fam) cnt[cell.style._fam] = (cnt[cell.style._fam] || 0) + 1;
     const base = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0];
     for (const row of out) for (const cell of row) { const f = cell.style._fam; delete cell.style._fam; if (f && f !== base) cell.style.font = f; }
+    {  // 겹친 테두리 접기 - Excel 은 '모든 테두리'를 칸마다 네 변에 써 맞닿은 변이 두 칸에 온다 → 소유 칸(위·왼쪽 칸의 b · r) 하나로 · 값이 다르면 굵은 쪽(SB.fold - XLSX 가져오기와 같다)
+      const cov = new Set(), bx = [];
+      out.forEach((row, r) => row.forEach((cell, c) => { if (cell.span) for (let a = 0; a < cell.span[0]; a++) for (let b = 0; b < cell.span[1]; b++) if (a || b) cov.add((r + a) * 16384 + c + b); }));
+      out.forEach((row, r) => row.forEach((cell, c) => { if (!cov.has(r * 16384 + c) && cell.style.bd) bx.push({ r, c, rs: cell.span ? cell.span[0] : 1, cs: cell.span ? cell.span[1] : 1, bd: cell.style.bd, cell }); }));
+      SB.fold(bx); for (const b of bx) { if (b.bd) b.cell.style.bd = b.bd; else delete b.cell.style.bd; }
+    }
     // 열 너비(<col width> · span) · 행 높이(<tr height> · style height pt) - px
     const pxOf = (el, attr) => { let px = +(el.getAttribute(attr) || 0); const m3 = new RegExp(`${attr}\\s*:\\s*([\\d.]+)\\s*(pt|px)`, "i").exec(el.getAttribute("style") || ""); if (m3) px = m3[2].toLowerCase() === "pt" ? +m3[1] / 0.75 : +m3[1]; return px > 0 ? Math.round(px) : 0; };
     const cols = []; for (const col of g.colEls) { const n = Math.max(1, Math.min(256, +(col.getAttribute("span") || 1) || 1)), px = pxOf(col, "width"); for (let i = 0; i < n; i++) cols.push(px); }

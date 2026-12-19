@@ -17,7 +17,7 @@ const body = [
   "const elPortable = (els) => els.map((x) => ({ kind: 'table', rows: Render.tableGrid(x).cells.map((r) => r.map((c) => c.text)) })), elPlain = (x) => Render.tableGrid(x).cells.map((r) => r.map((c) => Render.plain(String(c.text))).join('\\t')).join('\\n');",
   line("const clone = (o) =>"), line("const isTbl = (x) =>"), line("const rawText = (t) =>"),
   src.slice(a, b), cut("tableInsert"), cut("shiftOverlays"),
-  "return { cellEl, cellsEl, cellsPart, cellsPasteBlock, cellsPastePart, blockOfEl, blockOfHtml, blockOfTsv, cellsClearText, setCells, tblDims, tableInsert, objRows, cellVal, cellBorderApply, cellApply, cellLine, splitPlan, tableSplit, tableSortRows, tblMerges, get toasts() { return toasts; }, get snaps() { return snaps; } };",
+  "return { cellEl, cellsEl, cellsPart, cellsPasteBlock, cellsPastePart, blockOfEl, blockOfHtml, blockOfTsv, cellsClearText, setCells, tblDims, tableInsert, objRows, cellVal, cellBorderApply, cellApply, splitPlan, tableSplit, tableSortRows, tblMerges, get toasts() { return toasts; }, get snaps() { return snaps; } };",
 ].join("\n");
 let fail = 0; const t = (n, c, d) => { console.log((c ? "PASS " : "FAIL ") + n + (c || d === undefined ? "" : " :: " + JSON.stringify(d))); if (!c) fail = 1; };
 const mk = () => {

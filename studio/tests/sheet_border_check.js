@@ -25,7 +25,7 @@ const color = (v) => { if (v === true) v = "line"; if (typeof v !== "string" || 
 }
 // ---------------------------------------------------------------- 저장 꼴
 {
-  ok("enc - 가는 실선(≤1pt) = 색 글 · 색 없으면 line", B.enc({ c: "#FF0000", w: 0.75 }) === "#FF0000" && B.enc({ w: 1 }) === "line" && B.enc({ c: "", w: 0.5, dash: "solid" }) === "line");
+  ok("enc - 0.75pt 실선 = 색 글 · 색 없으면 line · 0.5 · 1pt 실선은 객체(PG-134 ⑤ 얇은 실선 보존 - 전에는 1pt 이하가 모두 글)", B.enc({ c: "#FF0000", w: 0.75 }) === "#FF0000" && B.enc({ w: 0.75 }) === "line" && J(B.enc({ w: 1 })) === J({ w: 1 }) && J(B.enc({ c: "", w: 0.5, dash: "solid" })) === J({ w: 0.5 }));
   ok("enc - 굵기 · 모양이 있으면 객체(c 가 line 이면 뺀다)", J(B.enc({ c: "#FF0000", w: 1.5 })) === J({ c: "#FF0000", w: 1.5 }) && J(B.enc({ w: 0.75, dash: "dash" })) === J({ w: 0.75, dash: "dash" }) && J(B.enc({ c: "line", w: 2.25, dash: "dot" })) === J({ w: 2.25, dash: "dot" }));
   ok("setSide - 글 하나 → 한 변 바꾸면 변마다 · 다시 같게 하면 글 하나로 접는다", J(B.setSide("line", "b", "#FF0000")) === J({ t: "line", r: "line", b: "#FF0000", l: "line" }) && B.setSide({ t: "line", r: "line", b: "#FF0000", l: "line" }, "b", "line") === "line");
   ok("setSide - 변 지우기 · 다 지우면 null", J(B.setSide("line", "t", null)) === J({ r: "line", b: "line", l: "line" }) && B.setSide({ t: "line" }, "t", null) === null);
@@ -138,6 +138,12 @@ const THICK = { w: 2.25, c: "#FF0000" };
   ok("fromCss - 굵기 · 모양(px → pt) · 선 없음 = null", J(B.fromCss("2px dashed #C00000")) === J({ c: "#C00000", w: 1.5, dash: "dash" }) && J(B.fromCss("2.25pt solid #0000ff")) === J({ c: "#0000FF", w: 2.25 }) && J(B.fromCss("1pt dotted red")) === J({ c: "#FF0000", w: 1, dash: "dot" }) && B.fromCss("none") === null && B.fromCss("") === null);
   ok("fromCss - Excel HTML(.5 · 1.0 · 2.0pt) = 가는 · 중간 · 굵은", B.fromCss(".5pt solid windowtext", true) === "#000000" && J(B.fromCss("1.0pt dashed #C00000", true)) === J({ c: "#C00000", w: 1.5, dash: "dash" }) && J(B.fromCss("2.0pt double windowtext", true)) === J({ c: "#000000", w: 2.25 }));
   ok("복사 → 붙여넣기 왕복(cssSide → fromCss)", [{ c: "#FF0000", w: 1.5, dash: "dash" }, { c: "#000000", w: 2.25 }, { c: "#00FF00", w: 0.75, dash: "dot" }].every((x) => J(B.fromCss(B.cssSide(x))) === J(B.enc(x))) && B.fromCss(B.cssSide({ c: "#BFBFBF", w: 0.75 })) === "#BFBFBF");
+}
+// ---------------------------------------------------------------- 겹침 접기(fold) - 공용 사례(sheet_border.py 와 같이 읽는다)
+{
+  const C = require(path.join(__dirname, "sheet_border_fold_cases.json")).cases;
+  for (const k of C) { const bx = JSON.parse(J(k.boxes)); B.fold(bx); ok("fold - " + k.name, J(bx.map((b) => b.bd)) === J(k.want), bx.map((b) => b.bd)); }
+  ok("fromCss - Excel 쇄선(dot-dash · dot-dot-dash · dot-dash-slanted) = 대시 · hairline = 가는 실선", J(B.fromCss(".5pt dot-dash windowtext", true)) === J({ c: "#000000", w: 0.75, dash: "dash" }) && J(B.fromCss("1.0pt dot-dot-dash #C00000", true)) === J({ c: "#C00000", w: 1.5, dash: "dash" }) && J(B.fromCss("1.0pt dot-dash-slanted #0070C0", true)) === J({ c: "#0070C0", w: 1.5, dash: "dash" }) && B.fromCss(".5pt hairline windowtext", true) === "#000000");
 }
 console.log(`\nsheet_border_check: ${n - bad}/${n} 통과${bad ? ` · 실패 ${bad}` : ""}`);
 process.exit(bad ? 1 : 0);

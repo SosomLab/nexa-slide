@@ -25,6 +25,8 @@
   // HTML 표 읽기 공용 낮은 층(nexa-htmlgrid.js - 세 화면이 이 파일보다 먼저 싣는다 · node 시험은 require) - 색 · 길이 · 선 · 출처 도우미도 거기 하나(PG-159 · F15)
   const HG = root.NexaHtmlGrid || (typeof module !== "undefined" && typeof require === "function" ? require("./nexa-htmlgrid.js") : null);
   const { cssColor, cssDecl, cssPx, bdOfCss, appOf } = HG;
+  // 표 칸 테두리 codec(nexa-border.js - 네 저장 형식 ↔ 기준 꼴 · PG-134 ⑤) - 아래 bdSide · bdOfPage · pageOfBd · bdOfSlide · bdBorders 는 이것을 부르는 껍데기
+  const NB = root.NexaBorder || (typeof module !== "undefined" && typeof require === "function" ? require("./nexa-border.js") : null);
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   // 복사의 표식 - 서버가 '이 PC 의 클립보드에 이 표식이 있는가'로 복사한 곳을 가르므로(clip_native.clipboard_has) 짐작할 수 없는 난수로 뽑는다
   const newId = () => {
@@ -124,23 +126,12 @@
   // ---------------------------------------------------------------- 칸 선(칸마다 · 변마다 - F16 · PG-160)
   // 공용 모형 칸 bd = { t, r, b, l: 변 } - 변 = 색(옛 꼴 - 굵기 1px) | { c: 색, w: 굵기(px - 이 모형의 길이 단위 · F26 부터 px), dash?: dash | dot | double } | { w: 0 }(선 없음). 없는 변 = 모름(받는 쪽 기본 선 - rule).
   // 모든 칸 · 모든 변이 같은 선이면 bd 를 싣지 않고 rule 하나로 접는다(전과 같은 모형 - bdFold)
-  const BD_W0 = 1, BD_SIDES = ["t", "r", "b", "l"], BD_CSS = { dash: "dashed", dot: "dotted", double: "double" };
-  /** 색 → #rrggbb(#rgb 는 늘림 · #rrggbbaa 는 그대로 - 옛 tableObj 와 같다) | null */
-  const bdHex = (v) => { const s = String(v || ""); return /^#[0-9a-f]{3}$/i.test(s) ? "#" + [...s.slice(1)].map((x) => x + x).join("") : /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(s) ? s : null; };
+  const BD_SIDES = ["t", "r", "b", "l"], BD_CSS = { dash: "dashed", dot: "dotted", double: "double" };
   /** 칸 선 한 변 → { c, w(px), dash? } | { w: 0 }(선 없음) | null(모름) - 옛 꼴(색 글)도 읽는다 */
-  function bdSide(v) {
-    if (v == null || v === false || v === "") return null;
-    if (v === "none") return { w: 0 };
-    if (typeof v === "string") { const c = bdHex(v); return c ? { c, w: BD_W0 } : null; }
-    if (typeof v !== "object") return null;
-    if ("w" in v && +v.w === 0) return { w: 0 };
-    const c = bdHex(v.c); if (!c) return null;
-    const w = +v.w > 0 ? Math.min(20, Math.round(+v.w * 100) / 100) : BD_W0;
-    return { c, w, ...(BD_CSS[v.dash] ? { dash: v.dash } : {}) };
-  }
+  function bdSide(v) { return NB.toClip(NB.fromClip(v)); }  // 껍데기(codec 클립 모형 ↔ 기준 꼴)
   const bdKey = (s) => (s ? (s.w ? `${String(s.c).slice(0, 7).toUpperCase()}|${s.w}|${s.dash || ""}` : "none") : "");
   /** 변 → CSS 값("1.5pt solid #C00000" | "none") */
-  const bdPt = (px) => Math.round(px * 0.75 * 100) / 100, bdPx = (pt) => Math.round(((pt * 4) / 3) * 100) / 100;
+  const bdPt = (px) => Math.round(px * 0.75 * 100) / 100;
   const bdCss = (s) => (s && s.w > 0 ? `${bdPt(s.w)}pt ${BD_CSS[s.dash] || "solid"} ${String(s.c).slice(0, 7)}` : "none");
   // CSS 테두리 값 → 변 = bdOfCss(공용 낮은 층 nexa-htmlgrid.js - 위 HG)
   /** 칸 서식 격자(cells[][] - null 칸 = 합친 칸에 가려짐)의 bd 를 다듬는다(제자리) → rule.
@@ -162,32 +153,24 @@
     });
     return rule || null;
   }
-  /** 페이지 표 칸 선(border.{top,right,bottom,left} = "none" | "thick" | { w(pt), c, dash }) → 공용 모형 bd(굵기 px) | null(칸이 정한 선 없음) */
+  /** 페이지 표 칸 선(border.{top,right,bottom,left} = "none" | "thick" | { w(pt), c, dash }) → 공용 모형 bd(굵기 px · 색 대문자 · 색 없는 변 #333333) | null(칸이 정한 선 없음) - 껍데기(codec fromPage → toClip) */
   function bdOfPage(border) {
-    if (!border || typeof border !== "object") return null;
-    const o = {};
-    [["top", "t"], ["right", "r"], ["bottom", "b"], ["left", "l"]].forEach(([s, k]) => {
-      const v = border[s]; if (v == null) return;
-      if (v === "none") o[k] = { w: 0 };
-      else if (v === "thick") o[k] = { c: "#333333", w: 2 };  // 1.5pt
-      else if (typeof v === "object") { const c = bdHex(v.c) || "#333333"; o[k] = { c: c.slice(0, 7).toUpperCase(), w: bdPx(+v.w > 0 ? +v.w : v.dash === "double" ? 2.25 : 0.5), ...(BD_CSS[v.dash] ? { dash: v.dash } : {}) }; }
-    });
+    const cell = NB.fromPage(border), o = {};
+    for (const k of BD_SIDES) { const s = cell[k]; if (!s) continue; if (s.c) s.c = s.c.slice(0, 7).toUpperCase(); const v = NB.toClip(s, "#333333"); if (v) o[k] = v; }
     return Object.keys(o).length ? o : null;
   }
-  /** 공용 모형 bd → 페이지 표 칸 border(굵기 pt) | null(정한 변 없음 - 모르는 변은 표 기본 선) */
+  /** 공용 모형 bd → 페이지 표 칸 border(굵기 pt · 색 대문자) | null(정한 변 없음 - 모르는 변은 표 기본 선) - 껍데기(codec fromClip → toPage) */
   function pageOfBd(bd) {
     if (!bd) return null;
-    const b = typeof bd === "string" ? { t: bd, r: bd, b: bd, l: bd } : bd, o = {};
-    [["t", "top"], ["r", "right"], ["b", "bottom"], ["l", "left"]].forEach(([k, s]) => { const v = bdSide(b[k]); if (!v) return; o[s] = v.w > 0 ? { w: bdPt(v.w), c: String(v.c).slice(0, 7).toUpperCase(), ...(v.dash ? { dash: v.dash } : {}) } : "none"; });
-    return Object.keys(o).length ? o : null;
+    const b = typeof bd === "string" ? { t: bd, r: bd, b: bd, l: bd } : bd, cell = {};
+    for (const k of BD_SIDES) { const s = NB.fromClip(b[k]); if (!s) continue; if (s.c) s.c = s.c.slice(0, 7).toUpperCase(); cell[k] = s; }
+    return NB.toPage(cell);
   }
-  /** 슬라이드 칸 선 종류(PG-134 ④ - [색, 굵기, 종류] 의 셋째 자리 · render.js lineDash 와 같다) - dash · dot 만(두 줄 double 은 슬라이드에 없어 실선) */
-  const slideDash = (v) => (v === "dash" || v === "dot" ? v : "");
   /** 슬라이드 칸 bd({ T|B|L|R: [색, 굵기 px, 종류?] } - Render.tableGrid · common.table_cell_styles) → 공용 모형 bd | null. col = 색 → #RRGGBB | null */
-  function bdOfSlide(bd, col) {
+  function bdOfSlide(bd, col) {  // 껍데기(codec fromSlideSide → toClip) - 색은 화면이 푼 col(v[0])
     if (!bd || typeof bd !== "object") return null;
     const o = {};
-    for (const K of ["T", "R", "B", "L"]) { const v = bd[K]; if (!Array.isArray(v)) continue; const c = col(v[0]), px = +v[1]; if (!c) continue; o[K.toLowerCase()] = isFinite(px) && px <= 0 ? { w: 0 } : { c, w: Math.min(20, isFinite(px) && px > 0 ? px : 1), ...(slideDash(v[2]) ? { dash: v[2] } : {}) }; }
+    for (const K of ["T", "R", "B", "L"]) { const v = bd[K]; if (!Array.isArray(v)) continue; const c = col(v[0]); if (!c) continue; const s = NB.fromSlideSide(v); if (s) o[K.toLowerCase()] = NB.toClip({ ...s, c }); }
     return Object.keys(o).length ? o : null;
   }
   /** opt.bare - 모형에 선 색(rule)이 없으면 선을 적지 않는다(받는 시트가 원본에 없던 선을 얻지 않게). 없으면 늘 선(#999999 - 다른 프로그램에 붙일 때).
@@ -1043,7 +1026,7 @@
     const out = [];
     for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) {
       const b = cells && cells[i] && cells[i][j] && cells[i][j].bd; if (!b || typeof b !== "object") continue;
-      for (const k of BD_SIDES) { const s = bdSide(b[k]); if (s && s.w > 0) out.push([i, j, k.toUpperCase(), s.c, Math.max(0.5, Math.min(20, s.w)), ...(slideDash(s.dash) ? [s.dash] : [])]); }
+      for (const k of BD_SIDES) { const s = NB.fromClip(b[k]); if (!s || !(s.w > 0)) continue; const v = NB.toSlideSide(s); out.push([i, j, k.toUpperCase(), v[0], Math.max(0.5, Math.min(20, v[1])), ...v.slice(2)]); }  // 껍데기(codec fromClip → toSlideSide)
     }
     return out;
   }
@@ -1138,9 +1121,9 @@
         cells.forEach((r, i) => r.forEach((cl, j) => { const src = (el.rows[i] && (Array.isArray(el.rows[i]) ? el.rows[i] : el.rows[i].cells || [])[j]) || null; const b = src && typeof src === "object" ? bdOfSlide(src.bd, col) : null; if (b) cl.bd = b; }));
         for (const bb of el.borders || []) {
           if (!Array.isArray(bb) || bb.length < 3) continue;
-          const r = tix(bb[0]), c = tix(bb[1]), sd = String(bb[2] || "").toUpperCase(), cc = col(bb.length > 3 && bb[3] ? bb[3] : rule), w = bb.length > 4 && bb[4] != null && bb[4] !== "" && !isNaN(+bb[4]) ? +bb[4] : 1, ds = slideDash(bb[5]);
+          const r = tix(bb[0]), c = tix(bb[1]), sd = String(bb[2] || "").toUpperCase(), cc = col(bb.length > 3 && bb[3] ? bb[3] : rule), ln = cc ? NB.toClip({ ...NB.fromSlideSide(["", bb[4], bb[5]]), c: cc }) : null;  // codec(슬라이드 변 → 클립 변)
           if (r === false || c === false || !sd || !cc) continue;
-          cells.forEach((row, i) => { if (r != null && i !== r) return; row.forEach((cl, j) => { if (c != null && j !== c) return; const b = { ...(cl.bd || {}) }; for (const K of sd) if ("TBLR".includes(K)) b[K.toLowerCase()] = w <= 0 ? { w: 0 } : { c: cc, w: Math.min(20, w), ...(ds ? { dash: ds } : {}) }; cl.bd = b; }); });
+          cells.forEach((row, i) => { if (r != null && i !== r) return; row.forEach((cl, j) => { if (c != null && j !== c) return; const b = { ...(cl.bd || {}) }; for (const K of sd) if ("TBLR".includes(K)) b[K.toLowerCase()] = { ...ln }; cl.bd = b; }); });
         }
         bdFold(cells, rule);
         list.push({ kind: "table", ...b, rows, cells, colW: (el.cols || []).map((c) => +c.w || 1), rowH: (el.rows || []).map((r) => +r.h || 1), ...(spans.length ? { spans } : {}), ...(rule ? { rule } : {}) });

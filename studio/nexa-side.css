@@ -1,4 +1,4 @@
-/* nexa-side.css - 편집기 오른쪽 패널의 공용 스타일(nexa-side.js): 탭(속성 · 요청 · 기록 · 변경) · 기록 · 변경.
+/* nexa-side.css - 편집기 오른쪽 패널의 공용 스타일(nexa-side.js): 탭(속성 · 요청 · 기록 · 변경) · 기록 · 변경. 세 편집기(슬라이드 index.html 도 - PG-012)가 nexa-shell.css 다음에 싣는다.
    색은 화면의 변수(--ink · --ink2 · --tone · --tone2 · --line · --info · --infoc · --ok · --okc · --warn · --warnc)를 쓴다 - 세 편집기가 같은 이름을 갖고 있다. */
 /* 탭 줄(#sideTabs)의 모양은 공용 nexa-shell.css .nx-tabs(슬라이드 오른쪽 패널 탭과 같은 규칙) */
 .spanel { display: none; flex: 1; min-height: 0; flex-direction: column; }
@@ -42,6 +42,7 @@
 .chg-fold .hint { margin: 0; flex: 1; min-width: 0; } .chg-fold.end { justify-content: flex-end; }
 .chg-tx { color: var(--ink2); margin-top: 2px; word-break: break-all; } .chg-tx s { color: #93000A; }
 .chg-mtag { background: var(--infoc); color: var(--info); border-radius: 999px; padding: 0 6px; font-weight: 700; }
+.chg-mg { margin: 4px 0 2px 6px; font-size: 12px; } .chg-mg summary { cursor: pointer; color: var(--info); }  /* 병합 저장 묶음의 펼침(슬라이드 · 시트) */
 .org { font-size: 11px; border-radius: 999px; padding: 1px 7px; white-space: nowrap; }
 .org.o-mine { background: var(--okc); color: var(--ok); } .org.o-editor { background: #CDEFE6; color: #00695C; } .org.o-claude { background: var(--infoc); color: var(--info); }
 .org.o-build { background: var(--warnc); color: var(--warn); } .org.o-external { background: var(--tone2); color: var(--ink2); }
@@ -52,7 +53,7 @@
 .chg-tbl td.n { color: var(--ink2); } .chg-tbl td.o, .chg-tbl td.a { text-align: right; padding-left: 2px; padding-right: 2px; }
 .chg-tbl tr { cursor: pointer; } .chg-tbl tr:hover { background: var(--tone); }
 /* 속성 탭의 폼(.pp · .pseg)은 nexa-shell.css 로 옮겼다 - 슬라이드 속성 패널도 같은 칸을 쓴다 */
-/* 옆 패널 손잡이 · 숨김 - 시트 · 페이지가 같은 값으로 따로 두던 것(PG-012). 슬라이드는 이 파일을 싣지 않는다(#right · #rightSplit)
+/* 옆 패널 손잡이 · 숨김 - 시트 · 페이지가 같은 값으로 따로 두던 것(PG-012). 슬라이드는 #right · #rightSplit 이라 아래 #side 규칙이 닿지 않는다
    요청 탭의 칸(.compose · .tgt · 단추 줄 · #reqText · #reqFilter · #reqList)은 세 편집기 공용 nexa-requests.css 로 옮겼다 */
 /* #sideSplit 의 자리(#side 의 왼쪽 경계) · 폭 · 누름 · 초점 · 끄는 중 표시는 공용 .nx-split · .nx-pane-l(nexa-shell.css - 세 화면의 크기 띠가 같은 규칙) */
 body.noside #side { display: none; }

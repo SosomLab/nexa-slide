@@ -40,6 +40,7 @@ const CMT = { menuItem: () => ({ label: "새 댓글", key: "Ctrl+Alt+M" }) };
     return F.tableCtxMenu(F.tableCtxItems(el), obj, CMT.menuItem());
   };
   const one = mk([[1, 1]]), many = mk([[1, 1], [1, 2], [2, 1]], true);
+  globalThis.__slideMenus = { one, many };
   for (const [n, m] of [["칸 하나", one], ["여러 칸 · 합친 칸", many]]) t(`슬라이드 표 칸(${n}) 처음 화면 ${topCount(m)} ≤ 14`, topCount(m) <= 14, topCount(m));
   t("슬라이드 묶음 = 고르기 · 칸 · 모양 · 표", groups(one).join() === "고르기,칸,모양,표", groups(one));
   t("슬라이드 '새 댓글'은 처음 화면", one.some((x) => x && x.label === "새 댓글"));
@@ -70,8 +71,16 @@ const PAGE_OLD = [  // 0.26.0(8ca5d43) page.js tableMenu - 칸 하나 · 고른 
   t(`페이지 표 칸 처음 화면 ${topCount(base)} ≤ 14`, topCount(base) <= 14, topCount(base));
   t(`페이지 표 칸(범위 고름 - '고른 칸의 글 지우기' 더) 처음 화면 ${topCount(wide)} ≤ 14`, topCount(wide) <= 14, topCount(wide));
   t("페이지 묶음 = 고르기 · 칸 · 모양 · 표(슬라이드와 같은 이름 · 차례)", groups(wide).join() === "고르기,칸,모양,표", groups(wide));
-  const now = flat(wide), miss = PAGE_OLD.filter((x) => !now.includes(x)), extra = now.filter((x) => !PAGE_OLD.includes(x));
-  t("페이지 옛 항목이 모두 그대로(문구 · 단축키 - 빠진 것 0 · 더 생긴 것 0)", !miss.length && !extra.length && now.length === PAGE_OLD.length, { miss, extra });
+  // PG-134 ④ - 여러 칸을 골랐으면 '오른쪽 · 아래 칸과 합치기' 대신 '고른 칸 합치기' 하나 · 칸 › 에 '병합 풀기'(슬라이드와 같은 규칙 · 문구)
+  const same = (now, want) => { const miss = want.filter((x) => !now.includes(x)), extra = now.filter((x) => !want.includes(x)); return { ok: !miss.length && !extra.length && now.length === want.length, miss, extra }; };
+  const WIDE = [...PAGE_OLD.filter((x) => x !== "오른쪽 칸과 합치기" && x !== "아래 칸과 합치기"), "고른 칸 합치기", "병합 풀기"], ONE = [...PAGE_OLD.filter((x) => x !== "고른 칸의 글 지우기 [Del]"), "병합 풀기"];
+  const sw = same(flat(wide), WIDE), so = same(flat(base), ONE);
+  t("페이지 옛 항목이 모두 그대로 - 여러 칸(합치기 둘 → '고른 칸 합치기' · '병합 풀기' 더)", sw.ok, sw);
+  t("페이지 옛 항목이 모두 그대로 - 칸 하나('오른쪽 · 아래 칸과 합치기' 그대로 · '병합 풀기' 더)", so.ok, so);
+  const SL = globalThis.__slideMenus, M = ["고른 칸 합치기", "오른쪽 칸과 합치기", "아래 칸과 합치기"], top = (m) => m.filter((x) => isBtn(x) && M.includes(x.label)).map((x) => x.label).join();
+  t("합치기 처음 화면 문구 - 슬라이드 = 페이지(칸 하나 · 여러 칸)", top(SL.one) === top(base) && top(SL.many) === top(wide) && top(wide) === "고른 칸 합치기", [top(SL.one), top(base), top(SL.many), top(wide)]);
+  const cellSub = (m) => (m.find((x) => isBtn(x) && x.label === "칸") || { sub: [] }).sub.filter(isBtn).map((x) => x.label);
+  t("풀기 · 나누기 자리 - 두 화면 모두 칸 › 안에 '칸 나누기…' · '병합 풀기'", ["칸 나누기…", "병합 풀기"].every((k) => cellSub(SL.one).includes(k) && cellSub(base).includes(k)), [cellSub(SL.one), cellSub(base)]);
   t("페이지 처음 화면 = 넣기 · 지우기 · 합치기 · 새 댓글", ["위에 행 넣기", "아래에 행 넣기", "왼쪽에 열 넣기", "오른쪽에 열 넣기", "행 지우기", "열 지우기", "오른쪽 칸과 합치기", "아래 칸과 합치기", "새 댓글"].every((k) => base.some((x) => x && x.label === k)));
   t("페이지 없는 표 → null(메뉴 안 뜸)", run(`${cut(src, "tableMenuItems")}\nreturn tableMenuItems;`, { blockAt: () => null })("x", "y") === null);
 }
