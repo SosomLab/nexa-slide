@@ -14,6 +14,8 @@
 #   topbottom 30×20 y0: 90° floatY 5 · reserveOf 31.5 · 외곽 0~30 / 45° 7.68 · 36.9 · 0~35.36 (y 10 은 floatY 0 이라 전과 같음)
 #   끌기: floatY 가 있는 그림은 저장 y 가 Δ 만큼 바뀌어도 화면은 max(0, Δ − floatY) 만큼만 내려감(Word clamp 와 같음)
 # 판정: 외곽 끝 - 단 끝 ±0.5mm · 돌리기 전 상자 끝 - 단 끝 = floatX ±0.3mm · 외곽 위 끝 ±0.3mm · 어느 문단의 글 줄도 그림 외곽과 겹치지 않음(위 문단 포함 - 0.26.13)
+#   오른쪽 그림 옆 줄 들여쓰기 = w − 0.6 ~ w + 8(낱말 끝이라 들쭉날쭉) · 단 문단 끝(짧은) 줄은 윗 한계를 빼고 w − 0.6 이상(그림 쪽으로 넘지 않음)만
+#   (0.26.13 floatY 로 floatOf.h 가 늘어 r3 의 끝 줄까지 그림 높이 안에 들어옴 - 예 45° off 150.67 · 겹침은 hits 가 따로 0 판정)
 # 금지: 실행은 clipx_run.py rotwrap2_test (5667 · testlock - 다른 검증과 겹치지 않게)
 import json
 from pathlib import Path
@@ -29,8 +31,8 @@ const lines=(id)=>{const el=PE(id), er=el.getBoundingClientRect(), rg=document.c
  const M=mm(); return {er, ls:[...m.values()].sort((a,b)=>a.top-b.top).map(v=>({y:(v.top-er.top)/M, yb:(v.bottom-er.top)/M, li:(v.l-er.left)/M, ri:(er.right-v.r)/M, L:v.l, R:v.r, T:v.top, B:v.bottom}))};};
 const chk=(pid,gid)=>{const f=P.floatOf(S.deck,pid), {ls}=lines(pid), e=OE(gid), b=e&&e.getBoundingClientRect(), side=f&&f.side||'left'; if(!f||!ls.length||!b) return {f,n:ls.length,b:!!b};
  const inF=ls.filter(l=>l.yb>f.y+0.3&&l.y<f.y+f.h-0.3), below=ls.filter(l=>l.y>=f.y+f.h+0.3), ind=(l)=>side==='left'?l.li:l.ri;
- const off=inF.map(ind).map(v=>+v.toFixed(2)), offB=below.slice(0,2).map(ind).map(v=>+v.toFixed(2));
- return {f:{w:f2(f.w),h:f2(f.h),y:f2(f.y),side}, n:ls.length, inF:inF.length, off, offB, okIn:inF.length>0&&(side==='left'?off.every(v=>Math.abs(v-f.w)<=1.2):off.every(v=>v>=f.w-0.6&&v<=f.w+8)), okB:side==='left'?offB.every(v=>Math.abs(v)<=0.6):true};};
+ const off=inF.map(ind).map(v=>+v.toFixed(2)), offB=below.slice(0,2).map(ind).map(v=>+v.toFixed(2)), last=ls[ls.length-1];
+ return {f:{w:f2(f.w),h:f2(f.h),y:f2(f.y),side}, n:ls.length, inF:inF.length, off, offB, okIn:inF.length>0&&(side==='left'?off.every(v=>Math.abs(v-f.w)<=1.2):inF.every((l,i)=>off[i]>=f.w-0.6&&(l===last||off[i]<=f.w+8))), okB:side==='left'?offB.every(v=>Math.abs(v)<=0.6):true};};
 const col=(pid)=>{const a=PE(pid), r=a.getBoundingClientRect(), cs=getComputedStyle(a), z=mm()/(96/25.4); return {L:r.left+(parseFloat(cs.paddingLeft)||0)*z, R:r.right-(parseFloat(cs.paddingRight)||0)*z, T:r.top};};
 const edge=(id)=>{const o=OB(id), b=OE(id).getBoundingClientRect(), c=col(o.anchor), M=mm(), cx=(b.left+b.right)/2, R=o.side==='right';
  return {gap:f2((R?c.R-b.right:b.left-c.L)/M), box:f2((R?c.R-(cx+o.w*M/2):(cx-o.w*M/2)-c.L)/M), fx:P.floatX(o), w:f2(b.width/M), h:f2(b.height/M), top:f2((b.top-c.T)/M), bot:f2((b.bottom-c.T)/M)};};
