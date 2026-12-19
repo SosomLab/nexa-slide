@@ -223,6 +223,31 @@ const sortK = (o) => (Array.isArray(o) ? o.map(sortK) : o && typeof o === "objec
   const q3 = pasted(); q3.F.cellBorderPick({ where: "clear" });
   const gq3 = Render.tableGrid(el(q3, "t2"));
   ok("붙인 칸 bd + '지우기' = 그 칸 bd · 아래 칸의 맞닿은 T 까지 지움 → 격자 선만(붙인 선이 남지 않음)", !el(q3, "t2").rows[0].cells[0].bd && !el(q3, "t2").rows[1].cells[0].bd && !el(q3, "t2").borders && same(gq3.cells[0][0].bd, { B: GR, R: GR, T: GR, L: GR }), [el(q3, "t2").rows[1].cells[0], gq3.cells[0][0].bd]);
+  // 한 변은 한 칸에만(0.26.11 objpastebd ⑦b) - 테두리 창으로 변을 정하면 맞닿은 이웃 칸의 마주 보는 변(칸 bd · 그 칸을 콕 집은 덧씌우기)을 지운다 → 맞닿은 변 해소 결과 = 적용 값
+  const EE = (o) => Render.tableEdges(el(o, "t2")).E;
+  const nb = () => { const o = mk(); const t = el(o, "t2"); t.style.gridLines = true; t.rows[0].cells[0] = { v: "a0", bd: { B: RED, R: RED } }; t.rows[0].cells[1] = { v: "b0", bd: { L: RED, T: RED } }; t.rows[1].cells[0] = { v: "a1", bd: { T: RED, L: RED } }; sel(o, "t2", [[0, 0]]); return o; };
+  const n1 = nb(); n1.F.cellBorderPick({ where: "right", dash: "none" });
+  const e1 = EE(n1);
+  ok("한 변 한 칸 - '없음'(오른쪽) = 이웃(0,1) 칸 bd 의 L 을 지움(다른 변 T 는 남음) → 해소 결과 0,0 R · 0,1 L 모두 굵기 0(전에는 이웃 빨강 2 가 이김)", same(el(n1, "t2").borders, [[0, 0, "R", "", 0]]) && same(el(n1, "t2").rows[0].cells[1].bd, { T: RED }) && e1[0][0].R[1] === 0 && e1[0][1].L[1] === 0, [el(n1, "t2").rows[0].cells[1], e1[0][0].R, e1[0][1].L]);
+  const n2 = nb(); n2.F.cellBorderApply("bottom", { w: 1, c: "#0000FF", dash: "" });
+  const e2 = EE(n2);
+  ok("한 변 한 칸 - '아래' 1px = 이웃(1,0) 칸 bd 의 T 를 지움(L 은 남음) → 해소 결과 = 적용 값(이웃 빨강 2 를 이김)", same(el(n2, "t2").rows[1].cells[0].bd, { L: RED }) && same(e2[0][0].B, ["#0000FF", 1]) && same(e2[1][0].T, ["#0000FF", 1]), [el(n2, "t2").rows[1].cells[0], e2[0][0].B, e2[1][0].T]);
+  const n3 = nb(); el(n3, "t2").borders = [[0, 1, "LB", "#00FF00", 3], [null, 1, "T", "#00FF00", 1]]; n3.F.cellBorderApply("right", { w: 1, c: "#0000FF", dash: "" });
+  ok("한 변 한 칸 - 이웃을 콕 집은 덧씌우기에서도 그 변 글자만 뺌 · 줄 전체 항목은 그대로", same(el(n3, "t2").borders, [[0, 1, "B", "#00FF00", 3], [null, 1, "T", "#00FF00", 1], [0, 0, "R", "#0000FF", 1]]) && same(EE(n3)[0][1].L, ["#0000FF", 1]), [el(n3, "t2").borders, EE(n3)[0][1].L]);
+  const n4 = nb(); n4.F.cellBorderApply("top", { w: 1, c: "#0000FF", dash: "" });
+  ok("한 변 한 칸 - 표 가장자리 변(맨 위)은 이웃 없음 · 다른 칸 bd 그대로", same(el(n4, "t2").rows[0].cells[1].bd, { L: RED, T: RED }) && same(el(n4, "t2").rows[1].cells[0].bd, { T: RED, L: RED }) && same(el(n4, "t2").borders, [[0, 0, "T", "#0000FF", 1]]), [el(n4, "t2").rows[0].cells[1], el(n4, "t2").borders]);
+  // 병합 칸 - 이웃은 병합 사각형의 바깥 변 기준: 아래 행 (1,0)-(1,1) 합친 칸의 T 는 거는 줄이 두 열을 다 덮을 때만 지운다(한 열만이면 밖으로 이어지므로 남긴다 - clearPlan 과 같다)
+  const mm = () => { const o = mk(); const t = el(o, "t2"); t.style.gridLines = true; t.rows[1].cells[0] = { v: "a1", span: [1, 2], bd: { T: RED } }; t.rows[1].cells[1] = ""; return o; };
+  const m1 = mm(); sel(m1, "t2", [[0, 0], [0, 1]]); m1.F.cellBorderApply("bottom", { w: 1, c: "#0000FF", dash: "" });
+  const em1 = EE(m1);
+  ok("한 변 한 칸 - 합친 칸 바깥 변: 두 열을 다 덮는 '아래' = 합친 칸 T 지움 → 해소 결과 = 적용 값", !el(m1, "t2").rows[1].cells[0].bd && same(em1[1][0].T, ["#0000FF", 1]) && same(em1[1][1].T, ["#0000FF", 1]), [el(m1, "t2").rows[1].cells[0], em1[1][0].T, em1[1][1].T]);
+  const m2 = mm(); sel(m2, "t2", [[0, 0]]); m2.F.cellBorderApply("bottom", { w: 1, c: "#0000FF", dash: "" });
+  ok("한 변 한 칸 - 합친 칸 바깥 변이 거는 줄 밖으로 이어지면(한 열만) 합친 칸 T 는 남김", same(el(m2, "t2").rows[1].cells[0].bd, { T: RED }), el(m2, "t2").rows[1].cells[0]);
+  const m3 = mk(); el(m3, "t2").style.gridLines = true; el(m3, "t2").rows[0].cells[0] = { v: "a0", span: [2, 1], bd: { R: RED } }; el(m3, "t2").rows[1].cells[0] = ""; sel(m3, "t2", [[0, 1], [1, 1]]); m3.F.cellBorderApply("left", { w: 1, c: "#0000FF", dash: "none" });
+  const em3 = EE(m3);
+  ok("한 변 한 칸 - 고른 칸들의 '왼쪽 없음'이 합친 칸(2행) 오른 변 전체를 덮으면 그 R 을 지움 → 해소 결과 굵기 0", !el(m3, "t2").rows[0].cells[0].bd && em3[0][1].L[1] === 0 && em3[1][1].L[1] === 0 && em3[0][0].R[1] === 0, [el(m3, "t2").rows[0].cells[0], em3[0][0].R, em3[1][1].L]);
+  ok("한 변 한 칸 - '지우기' 뒤 해소 결과 = 격자 선(붙인 선 없음)", same(Render.tableEdges(el(q3, "t2")).E[0][0].B, GR) && !Render.tableEdges(el(q3, "t2")).E[1][0].T, Render.tableEdges(el(q3, "t2")).E[0][0]);
+  ok("clearPlan sides - 상자에 sides 가 있으면 그 변들의 이웃만(없으면 네 변 - 지우기 그대로)", same(NB.clearPlan([{ r: 1, c: 1, rs: 1, cs: 1, sides: "B" }], (r, c) => ({ r, c, rs: 1, cs: 1 }), 3, 3), [{ r: 2, c: 1, s: "t" }]) && NB.clearPlan([{ r: 1, c: 1, rs: 1, cs: 1 }], (r, c) => ({ r, c, rs: 1, cs: 1 }), 3, 3).length === 4);
 
   // 페이지 - page.js 의 setCellBordersStd · setCellBordersX · cellBoxes 를 떼어 가짜 표로
   const psrc = fs.readFileSync(path.join(dir, "page.js"), "utf8");
