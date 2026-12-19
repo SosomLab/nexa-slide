@@ -102,6 +102,11 @@ TABLE_SAMPLES = [
      "borders": [[1, 0, "B", "#FF0000", 0], [1, 1, "B", "#FF0000", 0], [2, 1, "T", "#0000FF", 2], [1, 2, "B", "", 0], [2, 2, "T", "#00FF00", 0]]},
     {"type": "table", "x": 0, "y": 0, "w": 600, "h": 120, "gridLines": True, "rows": [["a", "b"], ["1", "2"]], "borders": [[1, 1, "TL", "#FF0000", 0]]},
     {"type": "table-obj", "x": 0, "y": 0, "w": 300, "h": 100, "rows": [[{"v": "a", "bd": {"B": ["#FF0000", 0]}}, "b"], ["1", {"v": "2", "bd": {"T": ["#000000", 0], "L": ["#000000", 0]}}]]},
+    # 격자 켠 표 객체 + 칸 bd 네 변(굵기 0 포함) - 칸 bd 가 격자에 덮이지 않는다 · borders 덧씌우기는 가장 위
+    {"type": "table-obj", "x": 0, "y": 0, "w": 300, "h": 150, "style": {"gridLines": True},
+     "rows": [[{"v": "a", "bd": {"T": ["#FF0000", 2], "B": ["#FF0000", 3], "L": ["#FF0000", 2], "R": ["#00FF00", 0]}}, "b", "c"],
+              ["1", {"v": "2", "bd": {"B": ["#0000FF", 2, "dash"], "R": ["#0000FF", 1]}}, "3"], ["4", "5", {"v": "6", "bd": {"B": ["#000000", 0], "R": ["#000000", 0]}}]],
+     "borders": [[1, 1, "R", "#FF00FF", 4]]},
 ]
 # 변환 왕복 예제 - table → table-obj → table (common.table_to_obj·obj_to_table ↔ render.tableToObj·objToTable)
 CONV_SAMPLES = [

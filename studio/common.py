@@ -1231,6 +1231,8 @@ def table_cell_styles(el, cells, nc):
                     d["T"] = [rule, 1]
                 if j == 0:
                     d["L"] = [rule, 1]
+                own = cells[i][j].get("bd") or {}  # 칸 자신의 bd(표 객체)가 있는 변은 격자가 덮지 않는다(명시 값 > 격자 기본 선 · render.js 와 같다)
+                d = {sd: v for sd, v in d.items() if not own.get(sd)}
                 bds[(i, j)] = d
                 grid_only |= {(i, j, sd) for sd in d}
     for b in el.get("borders") or []:

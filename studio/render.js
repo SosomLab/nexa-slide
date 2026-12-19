@@ -354,7 +354,7 @@
     }
     if (el.banding) { let k = 0; for (let i = 0; i < nr; i++) { if (cells[i] && cells[i][0] && cells[i][0].head) continue; if (k % 2 === 1) for (let j = 0; j < nc; j++) if (!cells[i][j].fill) cells[i][j].fill = el.bandFill || "surface-container"; k++; } }
     const rule = el.rule || "surface-container-high", bds = new Map(), gridOnly = new Set();  // gridOnly = 격자(gridLines)가 그은 변 "행,열,변" - 맞닿은 변 해소에서 표 기본 선으로 본다(resolveEdges)
-    if (el.gridLines) for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) { const d = { B: [rule, 1], R: [rule, 1] }; if (i === 0) d.T = [rule, 1]; if (j === 0) d.L = [rule, 1]; bds.set(`${i},${j}`, d); for (const sd of Object.keys(d)) gridOnly.add(`${i},${j},${sd}`); }
+    if (el.gridLines) for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) { const d = { B: [rule, 1], R: [rule, 1] }; if (i === 0) d.T = [rule, 1]; if (j === 0) d.L = [rule, 1]; const own = (cells[i][j] && cells[i][j].bd) || {}; for (const sd of Object.keys(d)) { if (own[sd]) delete d[sd]; else gridOnly.add(`${i},${j},${sd}`); } bds.set(`${i},${j}`, d); }  // 칸 자신의 bd(표 객체) 가 있는 변은 격자가 덮지 않는다(명시 값 > 격자 기본 선)
     for (const b of el.borders || []) {
       if (!Array.isArray(b) || b.length < 3) continue;
       const r = tidx(b[0]), c = tidx(b[1]), sides = String(b[2] || "").toUpperCase(), col = b.length > 3 && b[3] ? b[3] : rule, w = b.length > 4 && b[4] != null && b[4] !== "" && !isNaN(+b[4]) ? +b[4] : 1, ds = lineDash(b[5]);

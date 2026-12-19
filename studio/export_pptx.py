@@ -1362,6 +1362,9 @@ def selftest(out):
         # 굵기 0 = '없음'(명시) - 본문 행 아래 기본 rule 을 이겨 두 칸 모두 noFill · 맞은편이 선이면 선이 이긴다
         {"id": "e13", "type": "table", "x": 960, "y": 640, "w": 300, "h": 120, "header": False, "rows": [["a", "b"], ["가\n**나**\n다", "2"]], "align": ["center", ""],
          "borders": [[0, 0, "B", "#FF0000", 0], [0, 1, "B", "#FF0000", 0], [1, 1, "T", "#0000FF", 2]]},
+        # 격자 켠 표 객체 - 칸 자신의 bd(B·R)가 격자에 덮이지 않는다 · 굵기 0 은 noFill
+        {"id": "e14", "type": "table-obj", "x": 960, "y": 780, "w": 300, "h": 100, "style": {"gridLines": True, "header": False},
+         "rows": [[{"v": "a", "bd": {"B": ["#FF0000", 3], "R": ["#00FF00", 0]}}, "b"], ["1", "2"]]},
     ]}]}
     out = Path(out)
     export(deck, out)
@@ -1388,6 +1391,7 @@ def selftest(out):
     t11 = tbl_ln(tbls[1]) if len(tbls) > 2 else []
     t12 = tbl_ln(tbls[2]) if len(tbls) > 2 else []
     t13 = tbl_ln(tbls[3]) if len(tbls) > 3 else []
+    t14 = tbl_ln(tbls[4]) if len(tbls) > 4 else []
     checks = [
         ("도형 8개", len(sp) == 8),
         ("그라데이션 투명→진한", '<a:gradFill rotWithShape="1"><a:gsLst><a:gs pos="0"><a:srgbClr val="002F7B"><a:alpha val="0"/></a:srgbClr></a:gs>'
@@ -1411,6 +1415,8 @@ def selftest(out):
          and all(t12[i][2]["L"] == t12[i][1]["R"] and "FF0000" in t12[i][2]["L"] for i in (0, 1)) and "FF0000" not in t12[2][2]["T"]),
         ("굵기 0 = noFill(기본 rule 을 이김) · 맞은편 선이 있으면 선", len(t13) == 2 and t13[0][0]["B"] == t13[1][0]["T"] == '<a:ln w="0"><a:noFill/></a:ln>'
          and t13[0][1]["B"] == t13[1][1]["T"] and "0000FF" in t13[0][1]["B"]),
+        ("격자 켠 표 객체 - 칸 bd B·R 이 격자에 덮이지 않음(아래 lnT 도 같은 값 · 굵기 0 은 양쪽 noFill)", len(t14) == 2 and t14[0][0]["B"] == t14[1][0]["T"] and "FF0000" in t14[0][0]["B"]
+         and t14[0][0]["R"] == t14[0][1]["L"] == '<a:ln w="0"><a:noFill/></a:ln>' and "FF0000" not in t14[0][1]["B"]),
         ("칸 글 줄바꿈 → 줄마다 a:p(정렬·크기 이어받음 · LF 없음) · 줄바꿈 없는 칸은 a:p 하나", len(tbls) > 3 and (lambda tcs13: len(re.findall(r"<a:p>", tcs13[2])) == 3
          and len(re.findall(r'<a:pPr algn="ctr"', tcs13[2])) == 3 and "\n" not in "".join(re.findall(r"<a:t>(.*?)</a:t>", tcs13[2], re.S)) and re.search(r'b="1"[^>]*>(?:(?!</a:r>).)*<a:t>나</a:t>', tcs13[2], re.S)
          and len(re.findall(r"<a:p>", tcs13[3])) == 1)(re.findall(r"<a:tc>.*?</a:tc>", tbls[3], re.S))),
