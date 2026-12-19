@@ -60,7 +60,8 @@ eq("가운데서 빼도 결과는 오름차순 번호(같은 우선순위는 뒤
     ["outdent", 30, 6], ["indent", 30, 6], ["sep", 9], ["table", 30, 4], ["image", 40, 4], ["inImage", 0], ["shape", 40, 2], ["break", 66, 2], ["cols", 30, 2], ["setup", 56, 1], ["find", 40, 1],
   ];
   const spec = units.map(([k, w, p]) => ({ w, prio: p, sep: k === "sep" }));
-  const shown = (avail) => { const h = new Set(P(spec, avail, 4, 30)); return units.filter((u, i) => u[1] > 0 && !h.has(i) && u[0] !== "sep").map((u) => u[0]); };
+  // 도구줄 gap = 공용 2px(0.26.5 · PG-012 - 전에는 페이지 4px)
+  const shown = (avail) => { const h = new Set(P(spec, avail, 2, 30)); return units.filter((u, i) => u[1] > 0 && !h.has(i) && u[0] !== "sep").map((u) => u[0]); };
   const core = ["font", "size", "marks", "al", "ac", "ar", "aj"];
   const at742 = shown(742);
   eq("1384px(안쪽 742) - 서식 핵심이 모두 보임", core.every((k) => at742.includes(k)), true);
@@ -88,7 +89,8 @@ if (FTB) {
     ["sep", 9], ["dup", 30], ["del", 30], ["lock", 30], ["pos", 40], ["sep", 9], ["memo", 30],
   ];
   const spec = units.map(([k, w, f]) => ({ w, prio: k === "sep" ? undefined : fp(f || k), sep: k === "sep" }));
-  const shown = (avail) => { const h = new Set(P(spec, avail, 1, 30)); return units.filter((u, i) => !h.has(i) && u[0] !== "sep").map((u) => u[0]); };
+  // 도구줄 gap = 공용 2px(0.26.5 · PG-012 - 전에는 슬라이드 1px)
+  const shown = (avail) => { const h = new Set(P(spec, avail, 2, 30)); return units.filter((u, i) => !h.has(i) && u[0] !== "sep").map((u) => u[0]); };
   const core = ["font", "size", "colorM", "colorV", "bold", "al", "ac", "ar"];
   const at520 = shown(520);
   eq("슬라이드 #ftb 520 - 서식 핵심(글꼴 · 크기 · 글자색 · 굵게 · 정렬)이 모두 보임", core.every((k) => at520.includes(k)), true);
@@ -120,6 +122,7 @@ if (FTB) {
   ];
   eq("시트 sheet.html - 정적 단위의 차례를 모두 읽음", units.filter((u) => u[0] !== "sep" && u[2] === undefined).map((u) => u[0]).join(","), "");
   const spec = units.map(([k, w, p]) => ({ w, prio: k === "sep" ? undefined : p, sep: k === "sep" }));
+  // 도구줄 gap = 공용 2px(0.26.5 · PG-012 - 전에는 페이지 4px)
   const shown = (avail) => { const h = new Set(P(spec, avail, 2, 30)); return units.filter((u, i) => u[1] > 0 && !h.has(i) && u[0] !== "sep").map((u) => u[0]); };
   const core = ["b", "i", "u", "s", "font", "size", "cM", "cV", "hM", "hV", "al", "ac", "ar"];
   const at700 = shown(700);

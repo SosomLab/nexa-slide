@@ -16,7 +16,8 @@
 //   4단계 = 줄 옮기기 · 경계 끌기: lineOrder · reorderLines · remapLines · boundarySizes(아래 각 함수 주석)
 //   5단계 = 테두리 적용(PG-134 ④): cellBoxes(고른 칸 → 병합 인식 상자) · borderSides(상자 + 바깥/안쪽/모두/변 → 칸마다 걸 변)
 //   6단계 = 칸 나누기 · 행 정렬(PG-134 ④): gridBoxes(표 전체 칸 상자) · splitCell(N×M 나누기 계획) · sortRows(행 차례) - 페이지 규칙을 옮김
-//   (시험: tests/nexa_table_check.js)
+//   7단계 = 칸 합치기 · 범위 붙여넣기(PG-134 ④): mergeTargets(오른쪽 · 아래 이웃) · mergePlan(고른 칸 → N×M 병합 계획) · pastePlan(칸 묶음 → 붙일 자리 · 표 늘리기 · 병합)
+//   (시험: tests/nexa_table_check.js · tests/table_cells_plan_check.js)
 (function (root) {
   "use strict";
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -261,6 +262,66 @@
     return { order: [...head, ...body], reason: "" };
   }
 
-  root.NexaTable = { tsvField, toTsv, parseTsv, layout, toHtml, shiftMerges, moveLineMerges, mergesIn, expandRange, rangeGrid, pasteCells, cutRefs, evenSizes, lineOrder, reorderLines, remapLines, boundarySizes, cellBoxes, borderSides, gridBoxes, splitCell, sortNum, sortRows };
+  // 7단계 = 칸 합치기 · 범위 붙여넣기 배치(PG-134 ④ - 페이지 mergeRange · mergeTargets · pasteGrid, 시트 pasteText 의 규칙을 계산만 모았다)
+  /** 합칠 수 있는 이웃(페이지 mergeTargets 와 같은 규칙) - (r, c) 자리 칸 상자의 오른쪽 = 같은 행에서 바로 붙어 시작하고 행 수가 같은 칸 ·
+   *  아래 = 바로 아래 행에서 같은 열로 시작하고 열 수가 같은 칸 → { box, right: 상자 | null, below: 상자 | null } | null(자리가 표 밖) */
+  function mergeTargets(nr, nc, ms, r, c) {
+    if (!(r >= 0 && c >= 0 && r < nr && c < nc)) return null;
+    const bx = gridBoxes(nr, nc, ms), box = bx.find((q) => r >= q.r && r < q.r + q.rs && c >= q.c && c < q.c + q.cs); if (!box) return null;
+    const right = bx.find((q) => q.r === box.r && q.c === box.c + box.cs && q.rs === box.rs) || null;
+    const below = bx.find((q) => q.c === box.c && q.r === box.r + box.rs && q.cs === box.cs) || null;
+    return { box, right, below };
+  }
+  /** 고른 칸 합치기 계획(워드 · 파워포인트 · 페이지 '고른 칸 합치기' · 시트 병합과 같은 결과) - 고른 칸 [[r, c], …] · 표의 병합 ms [{r, c, rs, cs}].
+   *  고른 칸의 바깥 사각형 안에 고르지 않은 자리가 있으면(Ctrl 로 띄엄띄엄 고름) 합치지 않는다(reason "rect" - 페이지와 같은 거절).
+   *  사각형에 반쯤 걸친 옛 병합이 있으면 그 병합까지 넓혀(expandRange) 하나로 - 걸친 옛 병합은 모두 없앤다. 넓힌 뒤에도 한 칸이면 reason "one".
+   *  → { R(합칠 범위 {r0, c0, r1, c1}), box(새 병합 {r, c, rs, cs}), merges(합친 뒤 표 전체의 병합), from([[r, c]] - 범위 안 칸들의 왼쪽 위 자리 · 읽는 순서 · 첫째 = 남는 칸 - 글을 이 순서로 모은다), reason: "" }
+   *    | { reason: "rect" | "one" | "none" } */
+  function mergePlan(cells, ms) {
+    const list = cells || []; if (!list.length) return { reason: "none" };
+    let r0 = Infinity, r1 = -Infinity, c0 = Infinity, c1 = -Infinity;
+    for (const [r, c] of list) { r0 = Math.min(r0, r); r1 = Math.max(r1, r); c0 = Math.min(c0, c); c1 = Math.max(c1, c); }
+    const boxes = cellBoxes(list, ms), inBox = (r, c) => boxes.some((b) => r >= b.r && r < b.r + b.rs && c >= b.c && c < b.c + b.cs);
+    for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) if (!inBox(r, c)) return { reason: "rect" };
+    const R = expandRange({ r0, c0, r1, c1 }, ms);
+    if (R.r0 === R.r1 && R.c0 === R.c1) return { reason: "one" };
+    const hit = new Set(mergesIn(R, ms)), box = { r: R.r0, c: R.c0, rs: R.r1 - R.r0 + 1, cs: R.c1 - R.c0 + 1 };
+    if (hit.size === 1 && [...hit].every((m) => m.r === box.r && m.c === box.c && m.rs === box.rs && m.cs === box.cs)) return { reason: "one" };  // 이미 그 범위 하나로 합친 칸
+    const from = gridBoxes(R.r1 + 1, R.c1 + 1, ms).filter((q) => q.r >= R.r0 && q.c >= R.c0).map((q) => [q.r, q.c]);
+    return { R, box, merges: (ms || []).filter((m) => !hit.has(m)).concat([box]), from, reason: "" };
+  }
+  /** 칸 묶음을 표 칸 범위에 붙이는 배치(시트 pasteText · 페이지 pasteGrid · 슬라이드 cellsPasteBlock 공용 계산 - 칸 내용은 부르는 쪽이 넣는다).
+   *  h × w = 묶음 크기(행 수 · 가장 긴 행의 칸 수) · R = 고른 범위 {r0, c0, r1, c1} · 표 nr × nc. opt = {
+   *    ms: 표의 병합 [{r, c, rs, cs}] · spans: 묶음 안의 병합(묶음 기준 자리) · sel: 고른 칸 [[r, c]](한 칸짜리 채우기 - 없으면 R 의 모든 칸) ·
+   *    grow: { r, c }(모자라면 늘릴지 - 기본 둘 다) · max: { r, c }(늘릴 상한 - 기본 60 × 30) }.
+   *  규칙: 묶음이 한 칸(1×1)이면 고른 칸 모두에 채운다(합친 칸에 가려진 자리는 건너뜀 · 병합 그대로 · 표 크기 그대로).
+   *    아니면 고른 범위의 왼쪽 위부터 - 표가 모자라면 상한까지 늘리고, 그래도 밖이면 버린다(clipped).
+   *    묶음에 병합이 있으면 붙인 범위에 걸친 표의 옛 병합을 없애고 묶음의 병합을 그 자리에(범위 끝에서 자름 - 시트와 같다) · 병합 안의 가려진 자리도 비운다.
+   *    묶음에 병합이 없으면 표의 병합은 그대로 · 가려진 자리는 건너뛴다(페이지와 같다).
+   *  → { rows, cols(붙인 뒤 표 크기), put: [[r, c, i, j]](표 자리 ← 묶음 자리), merges(붙인 뒤 표의 병합), mergesChanged, rect(붙인 범위), clipped(버린 칸이 있다), fill(한 칸 채우기) } */
+  function pastePlan(h, w, R, nr, nc, opt) {
+    const o = opt || {}, ms = o.ms || [], spans = (o.spans || []).filter((m) => m.rs > 1 || m.cs > 1);
+    const cov = (list) => (r, c) => list.some((m) => r >= m.r && r < m.r + m.rs && c >= m.c && c < m.c + m.cs && !(r === m.r && c === m.c));
+    if (!(h > 0 && w > 0)) return { rows: nr, cols: nc, put: [], merges: ms, mergesChanged: false, rect: null, clipped: false, fill: false };
+    if (h === 1 && w === 1) {
+      const hid = cov(ms), sel = o.sel && o.sel.length ? o.sel : (() => { const a = []; for (let r = R.r0; r <= R.r1; r++) for (let c = R.c0; c <= R.c1; c++) a.push([r, c]); return a; })();
+      const put = sel.filter(([r, c]) => r >= 0 && c >= 0 && r < nr && c < nc && !hid(r, c)).map(([r, c]) => [r, c, 0, 0]);
+      return { rows: nr, cols: nc, put, merges: ms, mergesChanged: false, rect: { r0: R.r0, c0: R.c0, r1: Math.min(R.r1, nr - 1), c1: Math.min(R.c1, nc - 1) }, clipped: false, fill: true };
+    }
+    const g = o.grow || { r: true, c: true }, mx = o.max || { r: 60, c: 30 };
+    const rows = g.r ? Math.max(nr, Math.min(mx.r, R.r0 + h)) : nr, cols = g.c ? Math.max(nc, Math.min(mx.c, R.c0 + w)) : nc;
+    const rect = { r0: R.r0, c0: R.c0, r1: Math.min(rows - 1, R.r0 + h - 1), c1: Math.min(cols - 1, R.c0 + w - 1) }, clipped = R.r0 + h > rows || R.c0 + w > cols;
+    let merges = ms, hid;
+    if (spans.length) {
+      const keep = ms.filter((m) => !(m.r <= rect.r1 && m.r + m.rs - 1 >= rect.r0 && m.c <= rect.c1 && m.c + m.cs - 1 >= rect.c0));
+      const add = spans.map((m) => ({ r: rect.r0 + m.r, c: rect.c0 + m.c, rs: Math.min(m.rs, rect.r1 - (rect.r0 + m.r) + 1), cs: Math.min(m.cs, rect.c1 - (rect.c0 + m.c) + 1) })).filter((m) => m.r <= rect.r1 && m.c <= rect.c1 && (m.rs > 1 || m.cs > 1));
+      merges = keep.concat(add); hid = () => false;
+    } else hid = cov(ms);
+    const put = [];
+    for (let i = 0; i <= rect.r1 - rect.r0; i++) for (let j = 0; j <= rect.c1 - rect.c0; j++) { const r = rect.r0 + i, c = rect.c0 + j; if (!hid(r, c)) put.push([r, c, i, j]); }
+    return { rows, cols, put, merges, mergesChanged: merges !== ms, rect, clipped, fill: false };
+  }
+
+  root.NexaTable = { tsvField, toTsv, parseTsv, layout, toHtml, shiftMerges, moveLineMerges, mergesIn, expandRange, rangeGrid, pasteCells, cutRefs, evenSizes, lineOrder, reorderLines, remapLines, boundarySizes, cellBoxes, borderSides, gridBoxes, splitCell, sortNum, sortRows, mergeTargets, mergePlan, pastePlan };
   if (typeof module !== "undefined" && module.exports) module.exports = root.NexaTable;
 })(typeof window !== "undefined" ? window : globalThis);
