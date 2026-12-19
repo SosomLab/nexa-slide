@@ -724,13 +724,7 @@
     else if (d.ptHeadfill !== undefined) ch((x) => { if (d.ptHeadfill) x.headFill = d.ptHeadfill; else delete x.headFill; return x; });
     else if (d.ptBand) ch((x) => { if (d.ptBand === "on") x.band = true; else delete x.band; return x; });
     else if (d.ptSel) selectLine(d.ptSel);
-    else if (d.ptAct === "merge-sel") {
-      let kept = null; const ids = pickedCells(tid, keep);
-      const i = blocks().findIndex((b) => b.id === tid), probe = i < 0 ? null : JSON.parse(JSON.stringify(blocks()[i]));
-      if (!probe || !mergeRange(probe, ids)) { toast("직사각형으로 고른 칸만 합칠 수 있습니다"); return; }
-      S.csel = null;
-      changeTable(tid, (x) => { kept = mergeRange(x, ids); return x; }, ids.find((id2) => probe.rows.some((r) => r.cells.some((c) => c.id === id2))));
-    }
+    else if (d.ptAct === "merge-sel") mergeSel(tid, keep);
     else if (d.ptAct === "fit") fitCols(tid, keep);
     else if (d.ptAct === "even") ch((x) => { x.cols = NexaTable.evenSizes(x.cols, 0, x.cols.length - 1, { digits: 1, total: 100, keepSum: false }); return x; });  // 공용(nexa-table.js) - 열마다 100 % ÷ 열 수(0.1 반올림 · 나머지는 맞추지 않는다 - 옛 계산 그대로)
     else if (d.ptAct === "del") changeTable(tid, () => null);
@@ -766,10 +760,20 @@
   const tableGrid = (t) => P.tableGrid(t);  // 칸이 놓인 격자 열 번호(page-render.js)
   const spanOf = (c) => [c.colspan > 1 ? c.colspan : 1, c.rowspan > 1 ? c.rowspan : 1];
   /** 합칠 수 있는 이웃 - 오른쪽(같은 행의 다음 칸, 세로 크기가 같고 맞닿음) · 아래(바로 아래 행에서 같은 열·같은 너비로 시작하는 칸) */
-  function mergeTargets(t, ri, ci) {
-    const g = tableGrid(t), me = g[ri][ci], [cs, rs] = spanOf(me.c);
-    const right = g[ri][ci + 1] && g[ri][ci + 1].col === me.col + cs && spanOf(g[ri][ci + 1].c)[1] === rs ? ci + 1 : -1;
-    const below = g[ri + rs] ? g[ri + rs].findIndex((x) => x.col === me.col && spanOf(x.c)[0] === cs) : -1;
+  /** 고른 칸 합치기(속성 탭 · 오른쪽 클릭 메뉴 - 슬라이드 '고른 칸 합치기'와 같은 이름) - 직사각형이 아니면 알림만 */
+  function mergeSel(tid, keep) {
+    const ids = pickedCells(tid, keep), i = blocks().findIndex((b) => b.id === tid), probe = i < 0 ? null : JSON.parse(JSON.stringify(blocks()[i]));
+    if (!probe || !mergeRange(probe, ids)) { toast("직사각형으로 고른 칸만 합칠 수 있습니다"); return; }
+    S.csel = null;
+    changeTable(tid, (x) => { mergeRange(x, ids); return x; }, ids.find((id2) => probe.rows.some((r) => r.cells.some((c) => c.id === id2))));
+  }
+  /** 고른 칸을 합칠 수 있나(메뉴 켜짐 - 사본으로 해 본다) */
+  const canMergeSel = (t, ids) => ids.length > 1 && !!mergeRange(JSON.parse(JSON.stringify(t)), ids);
+  function mergeTargets(t, ri, ci) {  // 이웃 계산은 공용(NexaTable.mergeTargets - 슬라이드 표와 같은 규칙) · 여기는 격자 자리 ↔ 행 안 칸 번호만
+    const g = tableGrid(t), me = g[ri][ci], [cs, rs] = spanOf(me.c), bx = cellBoxes(t), nc = Math.max(t.cols.length, ...bx.map((b) => b.col + b.cs));
+    const m = NexaTable.mergeTargets(Math.max(t.rows.length, ...bx.map((b) => b.r + b.rs)), nc, bx.map((b) => ({ r: b.r, c: b.col, rs: b.rs, cs: b.cs })), ri, me.col);
+    const right = m && m.right && g[ri][ci + 1] && g[ri][ci + 1].col === m.right.c ? ci + 1 : -1;
+    const below = m && m.below && g[m.below.r] ? g[m.below.r].findIndex((x) => x.col === m.below.c) : -1;
     return { right, below, belowRow: ri + rs, cs, rs };
   }
   function mergeCell(tid, ri, ci, dir, keep) {
@@ -1535,18 +1539,21 @@
     const plain = tPlain(t);  // 합친 칸이 있으면 열 작업은 막는다(칸 위치 계산이 달라진다)
     const sp = spanFor(t, cid) || { rows: 1, cols: 1 }, nR = sp.rows > 1 ? ` ${sp.rows}개` : "", nC = sp.cols > 1 ? ` ${sp.cols}개` : "";  // 범위를 골랐으면 고른 줄 수만큼(워드와 같다)
     const lines = (what) => { focusCellById(cid); tableLines(tid, cid, what); };
+    const picked = S.csel && S.csel.tid === tid && S.csel.ids.includes(cid) && S.csel.ids.length > 1 ? S.csel.ids : [cid], me = cellBoxes(t).find((x) => x.c.id === cid) || { rs: 1, cs: 1 };
     return [
       { label: `위에 행${nR} 넣기`, act: () => lines("row-above") }, { label: `아래에 행${nR} 넣기`, act: () => lines("row-below") },
       { label: `왼쪽에 열${nC} 넣기`, act: () => lines("col-left") }, { label: `오른쪽에 열${nC} 넣기`, act: () => lines("col-right") }, "-",
       { label: `행${nR} 지우기`, disabled: t.rows.length - sp.rows < 1, act: () => lines("row-del") },
       { label: `열${nC} 지우기`, disabled: t.cols.length - sp.cols < 1, act: () => lines("col-del") },
       ...(S.csel && S.csel.tid === tid && S.csel.ids.includes(cid) ? [{ label: "고른 칸의 글 지우기", key: "Del", act: clearRangeText }] : []), "-",
-      { label: "오른쪽 칸과 합치기", disabled: mergeTargets(t, ri, ci).right < 0, act: () => mergeCell(tid, ri, ci, "right") },
-      { label: "아래 칸과 합치기", disabled: mergeTargets(t, ri, ci).below < 0, act: () => mergeCell(tid, ri, ci, "below") }, "-",
+      // 합치기 - 슬라이드 표와 같은 규칙: 여러 칸을 골랐으면 '고른 칸 합치기' 하나 · 칸 하나면 오른쪽 · 아래 칸과(PG-134 ④)
+      ...(picked.length > 1 ? [{ label: "고른 칸 합치기", disabled: !canMergeSel(t, picked), act: () => mergeSel(tid, cid) }]
+        : [{ label: "오른쪽 칸과 합치기", disabled: mergeTargets(t, ri, ci).right < 0, act: () => mergeCell(tid, ri, ci, "right") },
+          { label: "아래 칸과 합치기", disabled: mergeTargets(t, ri, ci).below < 0, act: () => mergeCell(tid, ri, ci, "below") }]), "-",
       // 아래는 묶음(누르면 같은 자리에서 하위 항목으로 - 메뉴가 한 화면에 들어오게) - 이름 · 차례 = 슬라이드 표 칸 메뉴(고르기 · 칸 · 모양 · 표)
       { label: "고르기", sub: [{ label: "행 전체 고르기", act: () => { focusCellById(cid); selectLine("row"); } }, { label: "열 전체 고르기", act: () => { focusCellById(cid); selectLine("col"); } }, { label: "표 전체 고르기", act: () => { focusCellById(cid); selectLine("table"); } }] },
       { label: "칸", sub: [
-        { label: "칸 나누기…", act: () => splitCellAsk(tid, cid) }, "-",
+        { label: "칸 나누기…", act: () => splitCellAsk(tid, cid) }, { label: "병합 풀기", disabled: !(me.rs > 1 || me.cs > 1), act: () => splitCell(tid, ri, ci, cid) }, "-",
         { label: "이 열로 정렬 - 오름차순", disabled: !plain, act: () => { focusCellById(cid); tableSort(tid, tableGrid(t)[ri][ci].col, false); } },
         { label: "이 열로 정렬 - 내림차순", disabled: !plain, act: () => { focusCellById(cid); tableSort(tid, tableGrid(t)[ri][ci].col, true); } }] },
       { label: "모양", sub: [
