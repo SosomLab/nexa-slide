@@ -1,5 +1,12 @@
 # 변경 이력
 
+## 0.26.12 - 2026-12-20 · 붙여넣기 HTML 의 시스템 색을 세 화면이 한 규칙으로
+
+- **공용 `NexaHtmlGrid.cssColor(v, kind)`**(afe5478 · 937f5c0 · PG-185 ④ · DP-P164) - kind "text" | "fill" | "border": 글자 windowtext · auto · initial = 기본색(검정으로 굳히지 않음 · 물려받은 색도 끊음) · inherit · currentcolor = 물려받음 / 배경 window · auto · initial · transparent = 채움 없음 · **windowtext = 검정 채움 #000000**(Word 반전 머리 행 - 빠지면 흰 글자만 남아 안 보임) / 선 windowtext · auto · currentcolor = #000000(DP-P123 그대로) · window = #FFFFFF · transparent = 선 없음 / 거의 투명한 rgba(알파 < 0.1) = 색 없음(전에는 슬라이드 표에서 rgba(0,0,0,0) 이 검정 글자 · 검정 채움).
+- 슬라이드 htmlTable(rule 셈) · NexaRich(페이지 본문 · 칸 서식 - `<font color=windowtext>` 가 검정으로 굳던 것 · color:auto 가 물려받은 색을 못 끊던 것) · 시트 parseHtmlTable(자체 toHex 대신 공용 · rgba 도 읽음)이 같은 규칙. html_grid 기준선은 web_borders 시트 칸 rgba(255,0,0,.5) 채움 = #FF0000 한 곳(다른 두 읽기와 같아짐).
+- 시험: 새 시나리오 `wintext_test`(세 화면에 windowtext · window · auto · rgba 투명 HTML 붙여넣기 → 글자 · 채움 · 선 색) · nexa_clip_check · nexa_rich_check 시스템 색 규칙.
+- 검증: engine_regress 34 same · check_parity 같음 · 단위 12 · 시나리오 38 · quick 51/51 · full `20261220-041535 128/128`.
+
 ## 0.26.10 - 2026-12-20 · PPTX 가져오기 - 표 병합 · 칸 선 · 칸 채움 · 빈 도형 · 댓글 앵커
 
 - **표**(008005b · DP-P163): gridSpan · rowSpan(hMerge · vMerge) → merge · `a:lnL/R/T/B` → 칸 borders(색 · 두께 px · prstDash → dash|dot · noFill/투명 = 없음) · 맞닿은 변은 위·왼쪽 칸이 한 번만 소유(DP-P161 해소의 역방향 · 합친 칸 변의 구간별 차이는 굵은 쪽을 맞은편 칸 T·L 에) · 칸 채움 solidFill + alpha → cellFill `#rrggbb[aa]` · 칸 글 문단 = 줄바꿈(굵게 `**`) · 열 폭 · 행 높이(px · colMode manual) · 글자 크기. 칸 선이 적힌 표는 header false · rule = 아래 선이 모두 같은 1px 실선이면 그 색, 아니면 투명.

@@ -15,7 +15,7 @@
  *     span 읽기는 하나(spanAttrs - 속성 글을 HTML 규칙으로 · "3px" = 3 · colspan 1000 까지 · rowspan 0 = 표 끝까지 · 표 끝을 넘으면 끝까지 - PG-185 ③ 에서 from · clip 옵션을 없앰)
  *   NexaHtmlGrid.spanAttrs(colspan, rowspan, r, n) → { cs, rs } - 위 규칙(DOM 없이 - NexaRich 나무도 같이 쓴다)
  *   NexaHtmlGrid.place(trs, cellsOf, spanOf) → { cells: [{ td, r, c, rs, cs, occ }], rows, cols } - 칸 자리(합친 칸이 덮은 자리를 건너뜀 · 브라우저와 같은 규칙). DOM 이 아닌 나무(NexaRich)도 쓴다
- *   작은 도우미(넷이 따로 갖던 것 가운데 동작이 같은 것): cssColor · cssDecl · cssPx · bdOfCss · appOf · flatText · blockText · isExcel · srcOf
+ *   작은 도우미(넷이 따로 갖던 것 가운데 동작이 같은 것): cssColor(v, kind - 시스템 색 windowtext · auto … 를 글자 · 배경 · 선마다 한 규칙으로 - PG-185 ④) · cssDecl · cssPx · bdOfCss · appOf · flatText · blockText · isExcel · srcOf
  *   DOM 이 필요한 것(htmlGrid · flatText · blockText)은 브라우저 DOMParser 를 · place 와 도우미는 문자열만으로 돈다.
  */
 (function (root) {
@@ -23,15 +23,33 @@
   // ---------------------------------------------------------------- 색 · 길이 · 선언
   const NAMED = { white: "#FFFFFF", black: "#000000", red: "#FF0000", blue: "#0000FF", green: "#008000", yellow: "#FFFF00", gray: "#808080", grey: "#808080", silver: "#C0C0C0", navy: "#000080",
     maroon: "#800000", orange: "#FFA500", purple: "#800080", teal: "#008080", lime: "#00FF00", aqua: "#00FFFF", fuchsia: "#FF00FF", olive: "#808000" };
-  /** CSS 색 값 → #RRGGBB | null - #rgb · #rrggbb · rgb() · 흔한 이름(값에 다른 낱말이 섞여도 찾는다 - "1pt solid #ECE8E8"). windowtext · transparent · none · auto 는 null */
-  function cssColor(v) {
+  /** 시스템 색 · 키워드(Office 가 붙여넣기 HTML 에 쓰는 windowtext · window · auto 와 CSS 의 initial · inherit · currentcolor · transparent) - 쓰임(kind)마다 한 규칙(PG-185 ④).
+   *    "text"(글자색)  : windowtext · auto · initial · window · transparent … = ""(기본색 - 색을 지정하지 않음 · 문서 · 테마의 기본 글자색을 따른다. 검정으로 굳히면 어두운 테마 · 색 있는 칸에서 안 보인다)
+   *    "fill"(배경)    : window · auto · initial · transparent … = ""(채움 없음) · windowtext = "#000000"(검정 음영)
+   *    "border"(선 색) : windowtext · auto · initial · currentcolor … = "#000000"(Excel · Word 표의 선은 실제로 검정 - 받는 쪽 기본 선 색(시트는 옅은 회색)으로 두면 원본과 달라진다 · DP-P123) · window = "#FFFFFF"(창 바탕색) · transparent = ""(선 없음)
+   *    inherit · currentcolor(글자 · 배경) = null(정하지 않음 - 물려받은 것 그대로). 시스템 낱말이 없으면 undefined */
+  const SYS = /\b(windowtext|window|auto|initial|unset|revert|inherit|currentcolor|transparent|none|canvastext|canvas|buttontext|buttonface|windowframe|captiontext|graytext|infotext)\b/;
+  function sysColor(s, kind) {
+    const m = SYS.exec(s); if (!m) return undefined;
+    const w = m[1];
+    if (kind === "border") return w === "transparent" || w === "none" ? "" : /^(window|canvas|buttonface)$/.test(w) ? "#FFFFFF" : "#000000";  // window = 창 바탕(흰색) 선
+    if (w === "inherit" || w === "currentcolor") return null;
+    if (kind === "fill" && w === "windowtext") return "#000000";  // 배경의 windowtext = 검정 음영(Word 반전 머리 행 - 빠지면 흰 글자만 남는다)
+    return "";
+  }
+  /** CSS 색 값 → #RRGGBB | null - #rgb · #rrggbb · rgb() · 흔한 이름(값에 다른 낱말이 섞여도 찾는다 - "1pt solid #ECE8E8").
+   *  kind("text" | "fill" | "border") 를 주면 시스템 색 · 키워드를 위 sysColor 규칙으로: "" = 기본(색 없음 · 채움 없음 - 물려받은 글자색도 끊는다) · "#000000"(선) · null = 정하지 않음.
+   *  kind 없이는 전처럼 시스템 색 = null. 거의 투명한 rgba(알파 < 0.1 - 웹 복사의 rgba(0, 0, 0, 0)) = 색 없음("" | null) */
+  function cssColor(v, kind) {
     const s = String(v == null ? "" : v).toLowerCase(); if (!s) return null;
-    let m = /rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)/.exec(s);
-    if (m) return "#" + [1, 2, 3].map((i) => Math.min(255, +m[i]).toString(16).padStart(2, "0")).join("").toUpperCase();
+    const none = kind ? "" : null;
+    let m = /rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)(?:\s*[,/]\s*([\d.]+%?))?/.exec(s);
+    if (m) { if (m[4] != null && (/%$/.test(m[4]) ? parseFloat(m[4]) / 100 : +m[4]) < 0.1) return none; return "#" + [1, 2, 3].map((i) => Math.min(255, +m[i]).toString(16).padStart(2, "0")).join("").toUpperCase(); }
     m = /#([0-9a-f]{6})(?![0-9a-f])/.exec(s); if (m) return "#" + m[1].toUpperCase();
     m = /#([0-9a-f]{3})(?![0-9a-f])/.exec(s); if (m) return "#" + [...m[1]].map((ch) => ch + ch).join("").toUpperCase();
     for (const w of s.split(/[^a-z]+/)) if (NAMED[w]) return NAMED[w];
-    return null;
+    if (!kind) return null;
+    const y = sysColor(s, kind); return y === undefined ? null : y;
   }
   /** "속성: 값; …" → { 속성: 값 }(속성 이름은 소문자) */
   function cssDecl(text) { const o = {}; for (const part of String(text == null ? "" : text).split(";")) { const i = part.indexOf(":"); if (i > 0) o[part.slice(0, i).trim().toLowerCase()] = part.slice(i + 1).trim(); } return o; }
@@ -42,7 +60,7 @@
     return u === "pt" ? (n * 96) / 72 : u === "in" ? n * 96 : u === "cm" ? (n * 96) / 2.54 : u === "mm" ? (n * 96) / 25.4 : n;
   }
   const BD_OF_CSS = { dashed: "dash", dotted: "dot", double: "double" };
-  /** CSS 테두리 값(border · border-top …) → 변 { c, w(px), dash? } | { w: 0 }(선 없음) | null(값 없음). 굵기 없으면 1px · 색 없으면 검정(windowtext · auto) - 공용 모형 칸 bd(F16 · PG-160) */
+  /** CSS 테두리 값(border · border-top …) → 변 { c, w(px), dash? } | { w: 0 }(선 없음 · 투명한 선) | null(값 없음). 굵기 없으면 1px · 색 없으면 검정(windowtext · auto = cssColor "border") - 공용 모형 칸 bd(F16 · PG-160) */
   function bdOfCss(v) {
     const s = String(v == null ? "" : v).trim().toLowerCase(); if (!s) return null;
     if (/^(none|hidden)\b|^0(?![\d.])/.test(s) || /\b(none|hidden)\b/.test(s)) return { w: 0 };
@@ -50,7 +68,8 @@
     const px = wm ? cssPx(wm[1]) : kw ? { thin: 1, medium: 3, thick: 5 }[kw[1]] : 1;
     if (px != null && px <= 0) return { w: 0 };
     const dm = /\b(dot-dot-dash|dot-dash-slanted|dot-dash)\b/.test(s) ? [0, "dashed"] : /\b(dashed|dotted|double)\b/.exec(s);  // Excel HTML 의 일점·이점 쇄선(dot-dash · dot-dot-dash · dot-dash-slanted)은 대시로(XLSX 가져오기 dashDot 류와 같다) · hairline = 가는 실선
-    return { c: cssColor(s) || "#000000", w: Math.min(20, Math.round((px == null ? 1 : px) * 100) / 100), ...(dm ? { dash: BD_OF_CSS[dm[1]] } : {}) };
+    const c = cssColor(s, "border"); if (c === "") return { w: 0 };  // 투명한 선 = 선 없음
+    return { c: c || "#000000", w: Math.min(20, Math.round((px == null ? 1 : px) * 100) / 100), ...(dm ? { dash: BD_OF_CSS[dm[1]] } : {}) };
   }
 
   // ---------------------------------------------------------------- 출처

@@ -109,14 +109,17 @@
   }
   const NAMED = { black: "#000000", white: "#FFFFFF", red: "#FF0000", green: "#008000", lime: "#00FF00", blue: "#0000FF", yellow: "#FFFF00", cyan: "#00FFFF", aqua: "#00FFFF", magenta: "#FF00FF", fuchsia: "#FF00FF",
     gray: "#808080", grey: "#808080", silver: "#C0C0C0", maroon: "#800000", olive: "#808000", navy: "#000080", purple: "#800080", teal: "#008080", orange: "#FFA500", darkblue: "#00008B", darkred: "#8B0000",
-    darkgreen: "#006400", darkcyan: "#008B8B", darkmagenta: "#8B008B", darkyellow: "#808000", darkgray: "#A9A9A9", lightgray: "#D3D3D3", windowtext: "#000000" };
-  function hex(v) {
+    darkgreen: "#006400", darkcyan: "#008B8B", darkmagenta: "#8B008B", darkyellow: "#808000", darkgray: "#A9A9A9", lightgray: "#D3D3D3" };
+  /** CSS 색 → #RRGGBB | null. kind("text" | "fill") 를 주면 시스템 색(windowtext · window · auto · transparent …)은 공용 규칙(NexaHtmlGrid.cssColor - 세 화면이 같은 규칙 · PG-185 ④):
+   *  "" = 기본(글자색 지정 없음 - 물려받은 색도 끊는다 · 채움 없음) · null = 정하지 않음(inherit · currentcolor · 못 읽음). 전에는 windowtext = #000000 이라 <font color=windowtext> 가 검정으로 굳었다 */
+  function hex(v, kind) {
     v = String(v || "").trim().toLowerCase().replace(/\s*!important$/, ""); if (!v) return null;
     let m = /#([0-9a-f]{6})\b/.exec(v); if (m) return "#" + m[1].toUpperCase();
     m = /#([0-9a-f]{3})\b/.exec(v); if (m) return ("#" + m[1].split("").map((x) => x + x).join("")).toUpperCase();
     m = /rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*([\d.]+)\s*)?\)/.exec(v);
-    if (m) { if (m[4] != null && +m[4] < 0.1) return null; return "#" + [m[1], m[2], m[3]].map((x) => Math.min(255, +x).toString(16).padStart(2, "0")).join("").toUpperCase(); }
-    const w = v.split(/\s+/).find((x) => NAMED[x]); return w ? NAMED[w] : null;
+    if (m) { if (m[4] != null && +m[4] < 0.1) return kind ? "" : null; return "#" + [m[1], m[2], m[3]].map((x) => Math.min(255, +x).toString(16).padStart(2, "0")).join("").toUpperCase(); }
+    const w = v.split(/\s+/).find((x) => NAMED[x]); if (w) return NAMED[w];
+    return kind && HG && HG.cssColor ? HG.cssColor(v, kind) : null;
   }
   /** 길이 → mm (pt · px · cm · mm · in · 단위 없음 = px) - 못 읽으면 null */
   function mm(v) {
@@ -230,7 +233,7 @@
         if (isPara && made + out.length === before) { out.push({ id: c.id(c.top ? "b" : "p"), type: "p", ...attrsOnly(own, PK), runs: [] }); made++; }
         return;
       }
-      if (tag === "font") { if (n.attrs.color && hex(n.attrs.color)) m2.c = hex(n.attrs.color); if (n.attrs.face) m2.font = n.attrs.face.split(",")[0].replace(/["']/g, "").trim(); }
+      if (tag === "font") { const fc = n.attrs.color ? hex(n.attrs.color, "text") : null; if (fc === "") delete m2.c; else if (fc) m2.c = fc; if (n.attrs.face) m2.font = n.attrs.face.split(",")[0].replace(/["']/g, "").trim(); }
       for (const k of n.kids) walk(k, m2, blk, pre);
     }
     for (const k of node.kids) walk(k, c.marks || {}, c.blk || {}, false);
@@ -261,7 +264,7 @@
       const ml = mm(st["margin-left"]); if (ml != null && ml >= 1 && ml <= 100) a.indent = r1(ml);
       const ti = mm(st["text-indent"]); if (ti != null && Math.abs(ti) >= 1 && Math.abs(ti) <= 50) a.first = r1(ti);
     }
-    const bg = hex(st.background || st["background-color"]); if (bg && bg !== "#FFFFFF" && tag !== "body" && tag !== "html") a.fill = bg;
+    const bg = hex(st.background || st["background-color"], "fill"); if (bg && bg !== "#FFFFFF" && tag !== "body" && tag !== "html") a.fill = bg;
     return a;
   }
   /** 글자 서식 - 물려받은 것에 이 요소의 것을 얹는다 */
@@ -277,10 +280,10 @@
     if (/^none$/.test(td) && tag !== "a") { delete m.u; delete m.s; }
     const va = String(st["vertical-align"] || "").toLowerCase();
     if (tag === "sup" || va === "super") { m.sup = true; delete m.sub; } else if (tag === "sub" || va === "sub") { m.sub = true; delete m.sup; } else if (va === "baseline") { delete m.sup; delete m.sub; }
-    const col = hex(st.color); if (col) { if (col === "#000000") delete m.c; else m.c = col; }
+    const col = hex(st.color, "text"); if (col === "") delete m.c; else if (col) { if (col === "#000000") delete m.c; else m.c = col; }  // windowtext · auto = 기본색(물려받은 색을 끊는다 - PG-185 ④)
     const inline = !BLOCK.has(tag) && !/^(td|th|tr|table|tbody|thead|tfoot|ul|ol)$/.test(tag);
-    const hl = st["mso-highlight"] ? HL[String(st["mso-highlight"]).toLowerCase().trim()] || hex(st["mso-highlight"]) : null;
-    const bg = hl || (inline ? hex(st.background || st["background-color"]) : null);
+    const hl = st["mso-highlight"] ? HL[String(st["mso-highlight"]).toLowerCase().trim()] || hex(st["mso-highlight"], "fill") : null;
+    const bg = hl || (inline ? hex(st.background || st["background-color"], "fill") : null);
     if (bg && bg !== "#FFFFFF") m.hl = bg; else if (bg === "#FFFFFF") delete m.hl;
     if (tag === "mark" && !m.hl) m.hl = "#FFFF00";
     const ff = String(st["font-family"] || "").split(",")[0].replace(/["']/g, "").trim();
@@ -333,7 +336,7 @@
       if (p.td.tag === "th" && !blocks.some((b) => b.runs && b.runs.some((r) => r.b))) for (const b of blocks) if (b.runs) b.runs = b.runs.map((r) => (r.img ? r : { ...r, b: true }));
       const cell = { id: c.id("c"), blocks: blocks.length ? blocks : [{ id: c.id("p"), type: "p", runs: [] }] };
       const cs = Math.min(p.cs, ncol - p.col); if (cs > 1) cell.colspan = cs; if (p.rs > 1) cell.rowspan = p.rs;
-      const bg = hex(st.background || st["background-color"] || p.td.attrs.bgcolor); if (bg && bg !== "#FFFFFF") cell.fill = bg;
+      const bg = hex(st.background || st["background-color"] || p.td.attrs.bgcolor, "fill"); if (bg && bg !== "#FFFFFF") cell.fill = bg;
       const va = String(st["vertical-align"] || p.td.attrs.valign || "").toLowerCase(); if (va === "middle" || va === "center") cell.valign = "middle"; else if (va === "bottom") cell.valign = "bottom";
       rows[p.r].cells.push(cell);
     }
