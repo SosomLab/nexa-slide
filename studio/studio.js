@@ -747,6 +747,10 @@
   const TEXTY = new Set(["text", "pill", "rect", "ellipse", "shape"]);
   const SIZED = new Set(["text", "pill", "rect", "ellipse", "shape", "bullets", "table", "plan-table", "table-obj", "code", "plan", "chart"]);
   const isTbl = (x) => !!x && (x.type === "table" || x.type === "table-obj");  // 셀 선택·셀 편집을 지원하는 표 두 종류
+  /** 슬라이드 도형 종류(요소 type "shape" 의 shape 값 25종) - 이름 · 차례는 공용 목록(NexaShape.KINDS 무리 preset - PG-133 ⑤) · 모양(아이콘 · 렌더)은 render.js shapePath */
+  const SHAPE_PRESETS = () => NexaShape.kindList("slide", "preset");
+  /** 넣기 '기본'의 도형 다섯(사각형 · 둥근 사각형 · 타원 · 선 · 화살표 - 페이지 · 시트와 같은 이름 · 차례) → 넣기 키(addEl - 둥근 사각형 = 모서리 r-m 상자) · 아이콘 · 찾기 말 */
+  const BASIC_SHAPE_TILE = { rect: ["▭", "상자 rect box"], round: ["▢", "상자 rect box 둥근 round"], ellipse: ["◯", "원 circle ellipse"], line: ["╱", "line"], arrow: ["→", "선 line connector arrow"] };
   const TYPE_KO = { text: "글자", pill: "칩", rect: "상자", ellipse: "원", image: "그림", line: "선", arrow: "화살표", table: "표", "plan-table": "실행계획 표", code: "코드", plan: "실행계획", bullets: "글머리", curve: "곡선", shape: "도형", group: "묶음", chart: "차트", icon: "아이콘", "table-obj": "표 객체" };
   // 글자 크기 목록(pt - PowerPoint 와 같은 단위로 보인다 · 저장은 px = pt ÷ 0.75 - 저장 형식은 그대로). 공용 크기 칸(NexaFormat.sizeHtml)의 목록
   const SIZE_PT = [8, 9, 10, 10.5, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 40, 44, 48, 54, 60, 66, 72, 80, 96];
@@ -829,7 +833,7 @@
     const sw = (f, icon, title, v, dflt) => (window.NexaColor && NexaColor.button ? NexaColor.button({ key: colorKind(f, el), color: swatch, icon, title, cls: "ib", attr: `data-f="${f}"`, mainAttr: `data-f="${f}"`, moreTitle: `${title} - 지금 ${fillLabel(v || dflt)} (색 고르기)` })
       : `<button class="ib" data-f="${f}" title="${title} - ${esc(fillLabel(v))}">${icon}<span class="sw" style="background:${swatch(v || dflt)}"></span></button>`);
     const vsep = `<span class="vsep"></span>`;
-    if (t === "shape") h += sel("shape", "도형 종류", Render.shapeNames(), el.shape);
+    if (t === "shape") h += sel("shape", "모양", SHAPE_PRESETS(), el.shape);  // 도형 바꾸기 - 페이지 · 시트 속성의 '모양' 칸과 같은 이름(목록 = 공용 NexaShape.KINDS)
     if (t === "chart") h += sel("chart", "차트 종류", CHART_KINDS.map(([k, , l]) => [k, l]), el.chart || "column");
     if (t === "icon") h += sel("icon", "아이콘 종류", Render.iconNames(), el.icon);
     if (SIZED.has(t)) {
@@ -1415,7 +1419,7 @@
         ${num("줄 높이", "lineHeight", el, 0.05)}${colorRow("글자색", "color", el)}
         ${fontPickRow(el)}${fontInfoHtml(el)}</div>`;
     }
-    if (el.type === "shape") h += `<div class="sec"><h3>도형</h3><div class="row"><label>종류</label><select data-k="shape">${Render.shapeNames().map(([k, ko]) => `<option value="${k}"${el.shape === k ? " selected" : ""}>${ko}</option>`).join("")}</select></div><div class="hint">PowerPoint 기본 도형(기본 조정값). 글은 도형의 글 영역에 가운데.</div></div>`;
+    if (el.type === "shape") h += `<div class="sec"><h3>도형</h3><div class="row"><label>모양</label><select data-k="shape">${SHAPE_PRESETS().map(([k, ko]) => `<option value="${k}"${el.shape === k ? " selected" : ""}>${ko}</option>`).join("")}</select></div><div class="hint">PowerPoint 기본 도형(기본 조정값). 글은 도형의 글 영역에 가운데.</div></div>`;
     if (["rect", "ellipse", "pill", "text", "plan", "shape"].includes(el.type)) {
       // 채움 · 선 · 그림자는 공용 칸(NexaShape.rows - 페이지·시트의 도형 속성과 같은 이름 · 순서 · 컨트롤). 모서리(토큰) · 효과는 슬라이드 고유라 사이·뒤에 둔다. 회전은 위치·크기 절에(뒤집기와 함께)
       const sh = toShape(el), nsNo = ["rot", "radius", ...(hasStroke(el) ? [] : ["line"])];  // 선(테두리) 투명도 칸도 보인다(페이지 · 시트와 같다 - 테두리 색이 테마 색 이름이면 공용 칸이 스스로 숨긴다 · 색 창의 투명도 줄로 고른다)
@@ -3126,7 +3130,9 @@
       text: { type: "text", x: 480, y: 320, w: 320, h: 40, text: "새 글자", size: 20, color: "on-surface", lineHeight: 1.4 },
       bullets: { type: "bullets", x: 400, y: 260, w: 480, h: 180, items: ["첫째 항목", { text: "둘째 항목", sub: ["하위 항목"] }, "셋째 항목"], size: 20, subSize: 17, lineHeight: 1.55 },
       pill: { type: "pill", x: 560, y: 340, w: 120, h: 30, text: "칩", size: 14, fill: `${part}-container`, color: `on-${part}-container`, bold: true },
-      rect: { type: "rect", x: 480, y: 280, w: 320, h: 160, fill: "surface-container", radius: "r-m" },
+      rect: { type: "rect", x: 480, y: 280, w: 320, h: 160, fill: "surface-container" },
+      round: { type: "rect", x: 480, y: 280, w: 320, h: 160, fill: "surface-container", radius: "r-m" },  // 둥근 사각형(전의 '상자' 기본값 그대로)
+      line: { type: "line", x1: 480, y1: 360, x2: 800, y2: 360, color: "on-surface", width: 2 },
       ellipse: { type: "ellipse", x: 600, y: 320, w: 80, h: 80, fill: part, color: "white", text: "", size: 20, bold: true },
       arrow: { type: "arrow", x1: 480, y1: 360, x2: 800, y2: 360, color: "on-surface", width: 2, head: "end" },
       code: { type: "code", x: 64, y: 184, w: 640, h: 0, text: "SELECT d.item_cd\nFROM   trx_demand d\nWHERE  d.tenant_id = :t;", lang: "sql", size: 14, lineHeight: 1.6, radius: "r-m" },
@@ -3167,7 +3173,7 @@
   }
   // ＋ 추가 → 도형… : 도형 격자(아이콘 = render.js 경로)
   function shapeMenu(btn) {
-    const grid = `<div class="shpgrid">${Render.shapeNames().map(([k, ko]) => `<button type="button" class="shp" data-shape="${k}" title="${esc(ko)}"><svg viewBox="-2 -2 52 40" width="40" height="30"><path d="${Render.shapePath(k, 48, 36)}" fill="currentColor"/></svg></button>`).join("")}</div>`;
+    const grid = `<div class="shpgrid">${SHAPE_PRESETS().map(([k, ko]) => `<button type="button" class="shp" data-shape="${k}" title="${esc(ko)}"><svg viewBox="-2 -2 52 40" width="40" height="30"><path d="${Render.shapePath(k, 48, 36)}" fill="currentColor"/></svg></button>`).join("")}</div>`;
     openMenu(btn, [{ h: "도형" }, { html: grid, bind: (div) => div.querySelectorAll("[data-shape]").forEach((b) => { b.onclick = () => { closeMenu(); addEl("shape:" + b.dataset.shape); }; }) }]);
   }
   // ＋ 추가 → 다이어그램… : 요소 묶음을 넣는다(SmartArt 대신 - 넣은 뒤 요소마다 자유롭게 고친다)
@@ -3328,11 +3334,12 @@
   }
   // ---- 삽입 패널: 한 단에 검색 + 묶음별 타일(하위 메뉴 없음). 글자를 치면 바로 걸러지고 Enter 는 첫 타일. Canva·Figma 의 '요소' 패널 꼴
   function insertItems() {
-    const base = [["text", "T", "글자", "텍스트 text"], ["bullets", "≡", "글머리 목록", "bullets list 번호"], ["pill", "◖◗", "칩", "pill badge 태그"], ["rect", "▭", "상자", "사각형 rect box"], ["ellipse", "◯", "원", "타원 circle"], ["arrow", "→", "화살표", "선 line connector"]];
+    const base = [["text", "T", "글자", "텍스트 text"], ["bullets", "≡", "글머리 목록", "bullets list 번호"], ["pill", "◖◗", "칩", "pill badge 태그"],
+      ...[...NexaShape.kindList("slide", "closed"), ...NexaShape.kindList("slide", "line")].map(([k, l]) => [k, (BASIC_SHAPE_TILE[k] || ["▭"])[0], l, (BASIC_SHAPE_TILE[k] || ["", ""])[1]])];  // 도형 다섯 = 공용 목록(페이지 · 시트 넣기와 같은 이름 · 차례)
     const data = [["table", "▦", "표", "table 격자 렌더"], ["tableobj", "▦+", "표 객체", "table object cells 셀 서식"], ["sheetlink", "▦⇢", "시트에서 표·차트", "sheet 시트 엑셀 연결 link 범위"], ["code", "{ }", "코드", "code sql"]].concat(CHART_KINDS.map(([k, i, l]) => [`chart:${k}`, i, l, `차트 chart ${k}`]));
     const icons = Render.iconNames().map(([k, ko]) => [`icon:${k}`, `<svg viewBox="0 0 24 24" width="22" height="22"><g>${(Render.ICONS ? Render.ICONS[k] : null) ? "" : ""}</g>${iconSvgInner(k)}</svg>`, ko, `아이콘 icon ${k}`]);
     const media = [["imgfile", "🖼", "그림 파일", "image photo 사진 업로드"], ["image", "🏷", "로고", "brand logo"], ["mermaid", "⤳", "다이어그램 코드", "mermaid flowchart sequence 코드"]];
-    const shapes = Render.shapeNames().map(([k, ko]) => [`shape:${k}`, `<svg viewBox="-2 -2 52 40" width="34" height="26"><path d="${Render.shapePath(k, 48, 36)}" fill="currentColor"/></svg>`, ko, `도형 shape ${k}`]);
+    const shapes = SHAPE_PRESETS().map(([k, ko]) => [`shape:${k}`, `<svg viewBox="-2 -2 52 40" width="34" height="26"><path d="${Render.shapePath(k, 48, 36)}" fill="currentColor"/></svg>`, ko, `도형 shape ${k}`]);
     const diagrams = DIAGRAMS.map(([k, i, l]) => [`diagram:${k}`, i, l, `다이어그램 diagram smartart ${k}`]);
     return [["기본", base], ["데이터", data], ["미디어", media], ["도형", shapes], ["아이콘", icons], ["다이어그램", diagrams]];
   }

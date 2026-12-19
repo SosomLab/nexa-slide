@@ -204,7 +204,14 @@ eq2(P.borderCss({ w: 1, c: "red;x:y" }, {}, "mm"), "box-sizing:border-box;border
   eq2(S.kindList("sheet", "closed"), PAGE.slice(0, 3), "kindList('sheet','closed') - 모양 select(닫힌 도형 쪽)");
   eq2(S.kindList("sheet", "bracket"), [], "kindList('sheet','bracket') - 시트에는 괄호 없음");
   eq2(S.kindList("page", "bracket").map((x) => x[0]), ["bracket-l", "bracket-r", "brace-l", "brace-r"], "kindList('page','bracket')");
-  eq2(S.kindList("slide"), [], "kindList - 모르는 화면 = []");
+  eq2(S.kindList("chart"), [], "kindList - 모르는 화면 = []");
+  // 슬라이드(PG-133 ⑤ 3단계) - 기본 다섯은 세 화면 같은 이름 · 차례 · 도형 25종(preset)은 render.js shapeNames 와 값 · 이름 · 차례가 같다(렌더 원본은 render.js)
+  eq2(S.kindList("slide", "closed").concat(S.kindList("slide", "line")), PAGE.slice(0, 5), "kindList('slide') 기본 다섯 = 페이지 · 시트와 같은 값 · 이름 · 차례");
+  require(path.join(dir, "render.js"));
+  eq2(S.kindList("slide", "preset"), globalThis.Render.shapeNames(), "kindList('slide','preset') = render.js shapeNames(25종 값 · 이름 · 차례)");
+  ok(S.kindList("slide", "preset").length === 25, "슬라이드 도형 25종");
+  eq2(S.kindGroups("slide").map((g) => g.length), [3, 2, 25], "kindGroups('slide') - 닫힌 / 선 / 도형 25종");
+  eq2([S.kindList("page", "preset"), S.kindList("sheet", "preset")], [[], []], "도형 25종은 슬라이드만(페이지 · 시트 렌더는 못 그린다)");
   eq2(S.kindGroups("page"), [["rect", "round", "ellipse"], ["line", "arrow"], ["bracket-l", "bracket-r", "brace-l", "brace-r"]], "kindGroups('page') - 닫힌 / 선 / 괄호(넣기 메뉴 구분선 3개)");
   eq2(S.kindGroups("sheet"), [["rect", "round", "ellipse"], ["line", "arrow"]], "kindGroups('sheet')");
   eq2(S.kindName("brace-r"), "중괄호 }", "kindName");
@@ -235,8 +242,9 @@ eq2(P.borderCss({ w: 1, c: "red;x:y" }, {}, "mm"), "box-sizing:border-box;border
   // 검사 · 내보내기 쪽 목록(Python shape_style.SHAPE_KINDS - 2f65020 PG-133 ⑤ 2단계)과 값 · 순서 · 무리 · 화면까지 같은지 - 파일 글에서 튜플만 읽는다
   const src = fs.readFileSync(path.join(dir, "shape_style.py"), "utf-8"), sk = src.match(/^SHAPE_KINDS\s*=\s*\(([\s\S]*?)\n\)/m);
   const PY = sk ? [...sk[1].matchAll(/\(\s*"([^"]+)"\s*,\s*"([^"]+)"\s*,\s*\(([^)]*)\)\s*\)/g)].map((m) => [m[1], m[2], [...m[3].matchAll(/"([^"]+)"/g)].map((x) => x[1])]) : null;
-  eq2(PY, S.KINDS.map((k) => [k.id, k.group, k.on]), "shape_style.SHAPE_KINDS = NexaShape.KINDS(값 · 무리 · 화면 · 순서)");
-  ok(PY && PY.length === S.KINDS.length && PY.length === 9, "SHAPE_KINDS 9종을 다 읽음 => " + (PY && PY.length));
+  const PS = S.KINDS.map((k) => [k.id, k.group, k.on.filter((x) => x === "page" || x === "sheet")]).filter((k) => k[2].length);  // 슬라이드 화면은 검사 · 내보내기 쪽 목록에 없다(슬라이드는 render.js · common.py 가 본다)
+  eq2(PY, PS, "shape_style.SHAPE_KINDS = NexaShape.KINDS 의 페이지 · 시트 몫(값 · 무리 · 화면 · 순서)");
+  ok(PY && PY.length === PS.length && PY.length === 9, "SHAPE_KINDS 9종을 다 읽음 => " + (PY && PY.length));
   for (const f of ["page_doc.py", "sheet_doc.py"]) ok(/shape_kinds\("(page|sheet)"\)/.test(fs.readFileSync(path.join(dir, f), "utf-8")), f + " 가 shape_style.shape_kinds 로 목록을 받음(따로 적은 튜플 없음)");
 }
 

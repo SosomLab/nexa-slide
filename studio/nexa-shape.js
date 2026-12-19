@@ -38,16 +38,25 @@
 (function (root) {
   "use strict";
   /** 도형 종류 목록(PG-133 ⑤ - 보이는 이름 · 순서 · 무리를 한 곳에. 값은 각 화면의 모델 값 그대로 · on = 그 종류를 넣을 수 있는 화면).
-   *  슬라이드는 여기 없다 - 사각형 · 타원 · 선은 요소 type 이고 도형 25종은 render.js SHAPES 가 원본이다(PPTX 와의 동일성 검사가 그것을 본다).
-   *  검사 쪽 목록(page_doc.OBJ_SHAPES · sheet_doc.SHAPES)과 같아야 한다 */
+   *  슬라이드(PG-133 ⑤ 3단계): 기본 다섯(사각형 · 둥근 사각형 · 타원 · 선 · 화살표)은 세 화면 같은 이름 · 차례 - 슬라이드 모델은 요소 type(rect · rect+모서리 r-m · ellipse · line · arrow)으로 넣는다(studio.js addEl).
+   *  무리 preset = 슬라이드 전용 PowerPoint 기본 도형 25종(요소 type "shape" 의 shape 값) - 모양은 render.js SHAPES · common.py 가 그리고(페이지 · 시트 렌더는 못 그린다) 이름 · 차례는 여기가 원본
+   *  (nexa_shape_check 가 render.js shapeNames 와 값 · 이름 · 차례를 대조한다).
+   *  검사 쪽 목록(shape_style.SHAPE_KINDS → page_doc.OBJ_SHAPES · sheet_doc.SHAPES)과 같아야 한다 */
+  const P_ = (id, label) => ({ id, label, group: "preset", on: ["slide"] });
   const KINDS = [
-    { id: "rect", label: "사각형", group: "closed", on: ["page", "sheet"] }, { id: "round", label: "둥근 사각형", group: "closed", on: ["page", "sheet"] },
-    { id: "ellipse", label: "타원", group: "closed", on: ["page", "sheet"] },
-    { id: "line", label: "선", group: "line", on: ["page", "sheet"] }, { id: "arrow", label: "화살표", group: "line", on: ["page", "sheet"] },
+    { id: "rect", label: "사각형", group: "closed", on: ["page", "sheet", "slide"] }, { id: "round", label: "둥근 사각형", group: "closed", on: ["page", "sheet", "slide"] },
+    { id: "ellipse", label: "타원", group: "closed", on: ["page", "sheet", "slide"] },
+    { id: "line", label: "선", group: "line", on: ["page", "sheet", "slide"] }, { id: "arrow", label: "화살표", group: "line", on: ["page", "sheet", "slide"] },
     { id: "bracket-l", label: "대괄호 [", group: "bracket", on: ["page"] }, { id: "bracket-r", label: "대괄호 ]", group: "bracket", on: ["page"] },
     { id: "brace-l", label: "중괄호 {", group: "bracket", on: ["page"] }, { id: "brace-r", label: "중괄호 }", group: "bracket", on: ["page"] },
+    P_("triangle", "삼각형"), P_("rtTriangle", "직각 삼각형"), P_("diamond", "마름모"), P_("parallelogram", "평행사변형"), P_("trapezoid", "사다리꼴"),
+    P_("pentagon", "오각형"), P_("hexagon", "육각형"), P_("octagon", "팔각형"),
+    P_("rightArrow", "오른쪽 화살표"), P_("leftArrow", "왼쪽 화살표"), P_("upArrow", "위쪽 화살표"), P_("downArrow", "아래쪽 화살표"), P_("leftRightArrow", "좌우 화살표"),
+    P_("chevron", "갈매기형 수장"), P_("homePlate", "오각 화살표"), P_("star5", "별"), P_("plus", "십자형"),
+    P_("callout", "사각형 설명선"), P_("roundCallout", "모서리가 둥근 설명선"), P_("can", "원기둥"), P_("cube", "정육면체"),
+    P_("flowChartProcess", "순서도: 프로세스"), P_("flowChartDecision", "순서도: 판단"), P_("flowChartDocument", "순서도: 문서"), P_("flowChartInputOutput", "순서도: 데이터"),
   ];
-  /** 그 화면("page" | "sheet")의 도형 종류 [[값, 이름], …](목록 순서 · group 을 주면 그 무리만) */
+  /** 그 화면("page" | "sheet" | "slide")의 도형 종류 [[값, 이름], …](목록 순서 · group 을 주면 그 무리만) */
   const kindList = (screen, group) => KINDS.filter((k) => k.on.includes(screen) && (!group || k.group === group)).map((k) => [k.id, k.label]);
   /** 그 화면의 도형 바꾸기 무리 [[값, …], …](무리가 처음 나오는 순서 - 닫힌 도형 / 선 / 괄호) */
   function kindGroups(screen) {
