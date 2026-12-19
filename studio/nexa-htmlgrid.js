@@ -25,7 +25,7 @@
     maroon: "#800000", orange: "#FFA500", purple: "#800080", teal: "#008080", lime: "#00FF00", aqua: "#00FFFF", fuchsia: "#FF00FF", olive: "#808000" };
   /** 시스템 색 · 키워드(Office 가 붙여넣기 HTML 에 쓰는 windowtext · window · auto 와 CSS 의 initial · inherit · currentcolor · transparent) - 쓰임(kind)마다 한 규칙(PG-185 ④).
    *    "text"(글자색)  : windowtext · auto · initial · window · transparent … = ""(기본색 - 색을 지정하지 않음 · 문서 · 테마의 기본 글자색을 따른다. 검정으로 굳히면 어두운 테마 · 색 있는 칸에서 안 보인다)
-   *    "fill"(배경)    : window · auto · transparent · windowtext … = ""(채움 없음)
+   *    "fill"(배경)    : window · auto · initial · transparent … = ""(채움 없음) · windowtext = "#000000"(검정 음영)
    *    "border"(선 색) : windowtext · auto · initial · currentcolor … = "#000000"(Excel · Word 표의 선은 실제로 검정 - 받는 쪽 기본 선 색(시트는 옅은 회색)으로 두면 원본과 달라진다 · DP-P123) · window = "#FFFFFF"(창 바탕색) · transparent = ""(선 없음)
    *    inherit · currentcolor(글자 · 배경) = null(정하지 않음 - 물려받은 것 그대로). 시스템 낱말이 없으면 undefined */
   const SYS = /\b(windowtext|window|auto|initial|unset|revert|inherit|currentcolor|transparent|none|canvastext|canvas|buttontext|buttonface|windowframe|captiontext|graytext|infotext)\b/;
@@ -34,6 +34,7 @@
     const w = m[1];
     if (kind === "border") return w === "transparent" || w === "none" ? "" : /^(window|canvas|buttonface)$/.test(w) ? "#FFFFFF" : "#000000";  // window = 창 바탕(흰색) 선
     if (w === "inherit" || w === "currentcolor") return null;
+    if (kind === "fill" && w === "windowtext") return "#000000";  // 배경의 windowtext = 검정 음영(Word 반전 머리 행 - 빠지면 흰 글자만 남는다)
     return "";
   }
   /** CSS 색 값 → #RRGGBB | null - #rgb · #rrggbb · rgb() · 흔한 이름(값에 다른 낱말이 섞여도 찾는다 - "1pt solid #ECE8E8").
