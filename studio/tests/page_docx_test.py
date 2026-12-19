@@ -237,6 +237,18 @@ check("그림 개체 - 회전 30 → pic:spPr a:xfrm rot 1800000 · 그림자 �
       and [c.tag.split("}")[1] for c in gsp[0]] == ["xfrm", "prstGeom", "effectLst"] and gsp[1].find(f"{A}xfrm").get("rot") is None and gsp[1].find(f"{A}effectLst") is None,
       [(s.find(f"{A}xfrm").attrib, [c.tag.split("}")[1] for c in s]) for s in gsp])
 
+# 돌린 그림의 둘러싸기 상자(wp:effectExtent) - 편집기 rotBox 와 같은 식(외곽 - 원래) / 2 · 좁아지는 쪽은 0 · 돌리지 않은 그림은 0(전과 같은 글)
+WP = "{http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing}"
+rd = P.new_page("re", "둘러싸기 상자")
+rd["blocks"] = [{"id": "p1", "type": "p", "runs": [{"t": "문단 " * 40}]}]
+rd["objects"] = [{"id": f"g{k}", "type": "image", "src": "assets/a.png", "anchor": "p1", "rel": "para", "wrap": "square", "x": 0, "y": 0, "w": 50, "h": 25, **({"rot": r} if r is not None else {})}
+                 for k, r in enumerate((30, 90, 315, None))]
+rx = ET.fromstring(zipfile.ZipFile(io.BytesIO(X.build(rd, images=_gimg))).read("word/document.xml").decode("utf-8"))
+ees = [tuple(int(e.get(k)) for k in "ltrb") for e in rx.iter(f"{WP}effectExtent")]
+check("돌린 그림 effectExtent - 30° (104400, 389880) · 90° 넓은 그림 (0, 450000) · 315° (54720, 504720) · 없음 0",
+      ees == [(104400, 389880, 104400, 389880), (0, 450000, 0, 450000), (54720, 504720, 54720, 504720), (0, 0, 0, 0)], ees)
+check("rot_effect_extent - 0° · 180° · 360° 는 0(돌리지 않은 것과 같다)", [X.rot_effect_extent(50, 25, d) for d in (0, 180, 360)] == [(0, 0)] * 3)
+
 # 개체 투명도(ee68a60) - 채움·선 #RRGGBBAA → a:srgbClr 안 a:alpha · 그림 opacity → a:blip/a:alphaModFix · 투명도 없으면 전과 같은 닫힌 srgbClr
 td = P.new_page("ta", "투명도")
 td["blocks"] = [{"id": "p1", "type": "p", "runs": [{"t": "문단"}]}]

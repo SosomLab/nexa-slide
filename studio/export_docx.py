@@ -13,6 +13,7 @@ build(doc, …) 는 파일을 읽지 않는 순수 함수다(그림 바이트는
 """
 import argparse
 import io
+import math
 import re
 import sys
 import zipfile
@@ -466,6 +467,7 @@ def _object_image(o, ctx):
     # 회전·그림자 - 도형(_object)과 같은 값(a:xfrm rot = 도 × 60000 · a:effectLst/a:outerShdw)
     rot = round(float(o.get("rot", 0)) % 360 * 60000)
     xattr = f' rot="{rot}"' if rot else ""
+    ee = rot_effect_extent(o["w"], o["h"], rot / 60000) if rot else (0, 0)  # 돌린 외곽 상자만큼 둘러싸기 상자를 넓힌다(돌리지 않은 그림은 0 - 전과 같은 글)
     amt = shape_style.alpha_mod_xml(o)  # 그림 투명도 - a:blip 안 a:alphaModFix(시트 XLSX 그림과 같은 글) · 없거나 1 이면 ""
     # 그림자 + 그림 효과 - 도형과 같은 그림자(shape_style.shadow_xml) 뒤에 부드러운 가장자리(a:softEdge) · 둥근 모서리 · 원은 prstGeom(슬라이드 그림 export_pptx.apply_effect 와 같은 값 ·
     #   수준 px 는 슬라이드와 같은 px(96dpi) - 개체 크기 mm 를 px 로 바꿔 adj 를 낸다) · 효과가 없으면 전과 같은 글
@@ -478,10 +480,25 @@ def _object_image(o, ctx):
     return (f'<w:r><w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="{251658240 + ctx.pic}" behindDoc="{1 if o.get("z") == "behind" else 0}" locked="0" layoutInCell="1" allowOverlap="1">'
             f'<wp:simplePos x="0" y="0"/>{pos_h}'
             f'<wp:positionV relativeFrom="{"paragraph" if para else "page"}"><wp:posOffset>{int(o["y"] * EMU)}</wp:posOffset></wp:positionV>'
-            f'<wp:extent cx="{cx}" cy="{cy}"/><wp:effectExtent l="0" t="0" r="0" b="0"/>{wrap}<wp:docPr id="{ctx.pic}" name="Picture {ctx.pic}" descr="{alt}"/><wp:cNvGraphicFramePr/>'
+            f'<wp:extent cx="{cx}" cy="{cy}"/><wp:effectExtent l="{ee[0]}" t="{ee[1]}" r="{ee[0]}" b="{ee[1]}"/>{wrap}<wp:docPr id="{ctx.pic}" name="Picture {ctx.pic}" descr="{alt}"/><wp:cNvGraphicFramePr/>'
             f'<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="{ctx.pic}" name="{name}"/><pic:cNvPicPr/></pic:nvPicPr>'
             f'<pic:blipFill>{f"<a:blip r:embed={chr(34)}{rid}{chr(34)}>{amt}</a:blip>" if amt else f"<a:blip r:embed={chr(34)}{rid}{chr(34)}/>"}{crop}<a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm{xattr}><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm>'
             f'{geom}{line}{shadow}</pic:spPr></pic:pic></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>')
+
+
+def rot_effect_extent(w, h, deg):
+    """돌린 그림의 wp:effectExtent (좌우 EMU, 위아래 EMU) - 편집기 page-render.js rotBox 와 같은 식.
+    가운데 기준으로 돌린 외곽 상자 = 가로 |w·cos| + |h·sin| · 세로 |w·sin| + |h·cos| · 한쪽으로 넓어진 길이 = (외곽 - 원래) / 2 (mm · 0.01 반올림).
+    Word 는 둘러싸기(글 흐름)를 extent + effectExtent 상자로 하므로 0 이면 45° 근처에서 돌리기 전 상자로 글을 흘려 그림이 글을 가린다.
+    좁아지는 쪽(예: 넓은 그림을 90° - 음수)은 0 으로 둔다(음수 effectExtent 는 Word 가 받지 않을 수 있다 - 글이 조금 떨어질 뿐 가리지 않는다)."""
+    r = math.radians(float(deg) % 360)
+    c, s = abs(math.cos(r)), abs(math.sin(r))
+    w, h = float(w), float(h)
+    W, H = w * c + h * s, w * s + h * c
+
+    def half(v):
+        return max(0, int(round(math.floor(v * 50 + 0.5) / 100 * EMU)))  # Math.round 과 같은 반올림
+    return half(W - w), half(H - h)
 
 
 def _pic_run(src, w, h, alt, ctx, width_mm):
