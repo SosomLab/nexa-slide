@@ -67,13 +67,13 @@ color_ok = all(re.search(r'<bottom style="medium"><color rgb="FF00FF00"/>', x) f
 check("색 - 중간 실선 00FF00 그대로", color_ok, [x for x in borders if "medium" in x])
 
 # 2) 가는 실선만 있는 문서 - XLSX 와 가져오기가 전과 같은 꼴(색 글 · 네 변 같으면 글 하나)
-old = {"A1": {"v": 1, "bd": "line"}, "B1": {"v": 2, "bd": "#FF0000"}, "C1": {"v": 3, "bd": {"b": "#00FF00", "r": "line"}}, "D1": {"v": 4, "bd": {"t": "#123456", "r": "#123456", "b": "#123456", "l": "#123456"}}}
+old = {"A1": {"v": 1, "bd": "line"}, "C1": {"v": 2, "bd": "#FF0000"}, "E1": {"v": 3, "bd": {"b": "#00FF00", "r": "line"}}, "G1": {"v": 4, "bd": {"t": "#123456", "r": "#123456", "b": "#123456", "l": "#123456"}}}  # 맞닿지 않은 칸(맞닿으면 겹침 접기 - 7)
 st2, got2 = roundtrip(old, "thin")
 styles2 = set(re.findall(r'style="(\w+)"', "".join(re.findall(r"<borders.*?</borders>", st2, re.S))))
 check("가는 실선 문서 - XLSX 테두리는 thin 만", styles2 == {"thin"}, styles2)
 line = sheet_theme.color_of(None, "line")
-check("가는 실선 문서 - 가져오기 = 색 글(전과 같다)", bd_of(got2["A1"]) == line and bd_of(got2["B1"]) == "#FF0000" and bd_of(got2["C1"]) == {"b": "#00FF00", "r": line} and bd_of(got2["D1"]) == "#123456",
-      [bd_of(got2[k]) for k in ("A1", "B1", "C1", "D1")])
+check("가는 실선 문서 - 가져오기 = 색 글(전과 같다)", bd_of(got2["A1"]) == line and bd_of(got2["C1"]) == "#FF0000" and bd_of(got2["E1"]) == {"b": "#00FF00", "r": line} and bd_of(got2["G1"]) == "#123456",
+      [bd_of(got2[k]) for k in ("A1", "C1", "E1", "G1")])
 check("cell_format - 가는 실선은 전과 같은 속성(번호 1 · 색 글)", export_xlsx.cell_format({"bd": "#FF0000"}) == {"top": 1, "top_color": "#FF0000", "right": 1, "right_color": "#FF0000", "bottom": 1, "bottom_color": "#FF0000", "left": 1, "left_color": "#FF0000"},
       export_xlsx.cell_format({"bd": "#FF0000"}))
 
@@ -98,6 +98,32 @@ ok_list = ["line", "#FF0000", True, {}, {"t": "line"}, {"b": {"c": "#FF0000", "w
 bad_list = [{"b": {"w": -1}}, {"b": {"w": "2"}}, {"b": {"dash": "wave"}}, {"b": {"c": 3}}]
 check("sheet_doc - 옛 꼴 · 새 꼴 통과", all(sheet_doc.validate(deck_of(b)) is None for b in ok_list), [(b, sheet_doc.validate(deck_of(b))) for b in ok_list])
 check("sheet_doc - 음수 굵기 · 글 굵기 · 모르는 dash · 색이 글이 아님 거절", all(sheet_doc.validate(deck_of(b)) for b in bad_list), [(b, sheet_doc.validate(deck_of(b))) for b in bad_list])
+
+# 6) 겹침 접기 - 공용 사례(sheet_border_check.js 와 같이 읽는다)
+import json  # noqa: E402
+import sheet_border  # noqa: E402
+for k in json.loads((HERE / "sheet_border_fold_cases.json").read_text(encoding="utf-8"))["cases"]:
+    bx = copy.deepcopy(k["boxes"])
+    sheet_border.fold(bx)
+    check("fold - " + k["name"], [b["bd"] for b in bx] == k["want"], [b["bd"] for b in bx])
+
+# 7) Excel '모든 테두리'(칸마다 네 변 - xlsxwriter 가 그대로 쓴다)를 가져오면 소유 칸 하나로
+st7, got7 = roundtrip({"A1": {"v": 1, "bd": "line"}, "B1": {"v": 2, "bd": "line"}, "A2": {"v": 3, "bd": "line"}, "B2": {"v": 4, "bd": "line"}}, "allb")
+check("모든 테두리 2×2 가져오기 - A1 네 변 · B1 t·r·b · A2 r·b·l · B2 r·b",
+      [bd_of(got7[k]) for k in ("A1", "B1", "A2", "B2")] == [line, {"t": line, "r": line, "b": line}, {"r": line, "b": line, "l": line}, {"r": line, "b": line}], [bd_of(got7[k]) for k in ("A1", "B1", "A2", "B2")])
+st8, got8 = roundtrip({"A1": {"v": 1, "bd": {"b": "#00FF00"}}, "A2": {"v": 2, "bd": {"t": {"c": "#FF0000", "w": 2.25}}}}, "fight")
+check("한 변에 두 값 가져오기 - 굵은 쪽(아래 칸 t)만 남는다", bd_of(got8.get("A1")) is None and bd_of(got8["A2"]) == {"t": {"c": "#FF0000", "w": 2.25}}, [got8.get("A1"), got8.get("A2")])
+
+# 8) 병합 칸 - 가려진 칸의 bd 는 버리고 왼쪽 위 칸에 바깥 변만
+deck9 = {"id": "m", "title": "병합", "kind": "sheet", "sheets": [{"id": "t1", "name": "탭", "merges": ["B2:C3"], "cells": {"B2": {"v": "합침", "bd": {"t": "#FF0000", "r": "#FF0000", "b": {"c": "#0000FF", "w": 1.5}, "l": "#FF0000"}}}}]}
+out9 = TMP / "merge.xlsx"
+export_xlsx.export(copy.deepcopy(deck9), out9)
+c9 = sheet_import.import_xlsx(out9)[0][0]["cells"]
+check("병합 B2:C3 - 가려진 C2 · B3 · C3 에 bd 없음 · B2 = 바깥 네 변(원래 값)", all(bd_of(c9.get(k)) is None for k in ("C2", "B3", "C3")) and bd_of(c9["B2"]) == {"t": "#FF0000", "r": "#FF0000", "b": {"c": "#0000FF", "w": 1.5}, "l": "#FF0000"},
+      {k: c9.get(k) for k in ("B2", "C2", "B3", "C3")})
+cells10 = {"B2": {"v": 1, "bd": {"t": "#000000", "l": "#000000"}}, "C2": {"bd": {"t": "#000000", "r": "#111111"}}, "B3": {"bd": {"b": "#222222", "l": "#000000"}}, "C3": {"bd": {"b": "#000000", "r": "#000000"}}}
+sheet_border.merged(cells10, ["B2:C3"])
+check("merged - Excel 바깥 테두리(가장자리 칸마다)는 위·왼쪽 = 왼쪽 위 · 아래 = 왼쪽 아래 · 오른쪽 = 오른쪽 위 칸에서", cells10 == {"B2": {"v": 1, "bd": {"t": "#000000", "r": "#111111", "b": "#222222", "l": "#000000"}}}, cells10)
 
 print(f"\nsheet_border_xlsx: {'실패 ' + str(len(FAILS)) if FAILS else '모두 통과'}")
 sys.exit(1 if FAILS else 0)

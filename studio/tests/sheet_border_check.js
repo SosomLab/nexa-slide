@@ -139,5 +139,11 @@ const THICK = { w: 2.25, c: "#FF0000" };
   ok("fromCss - Excel HTML(.5 · 1.0 · 2.0pt) = 가는 · 중간 · 굵은", B.fromCss(".5pt solid windowtext", true) === "#000000" && J(B.fromCss("1.0pt dashed #C00000", true)) === J({ c: "#C00000", w: 1.5, dash: "dash" }) && J(B.fromCss("2.0pt double windowtext", true)) === J({ c: "#000000", w: 2.25 }));
   ok("복사 → 붙여넣기 왕복(cssSide → fromCss)", [{ c: "#FF0000", w: 1.5, dash: "dash" }, { c: "#000000", w: 2.25 }, { c: "#00FF00", w: 0.75, dash: "dot" }].every((x) => J(B.fromCss(B.cssSide(x))) === J(B.enc(x))) && B.fromCss(B.cssSide({ c: "#BFBFBF", w: 0.75 })) === "#BFBFBF");
 }
+// ---------------------------------------------------------------- 겹침 접기(fold) - 공용 사례(sheet_border.py 와 같이 읽는다)
+{
+  const C = require(path.join(__dirname, "sheet_border_fold_cases.json")).cases;
+  for (const k of C) { const bx = JSON.parse(J(k.boxes)); B.fold(bx); ok("fold - " + k.name, J(bx.map((b) => b.bd)) === J(k.want), bx.map((b) => b.bd)); }
+  ok("fromCss - Excel 쇄선(dot-dash · dot-dot-dash · dot-dash-slanted) = 대시 · hairline = 가는 실선", J(B.fromCss(".5pt dot-dash windowtext", true)) === J({ c: "#000000", w: 0.75, dash: "dash" }) && J(B.fromCss("1.0pt dot-dot-dash #C00000", true)) === J({ c: "#C00000", w: 1.5, dash: "dash" }) && J(B.fromCss("1.0pt dot-dash-slanted #0070C0", true)) === J({ c: "#0070C0", w: 1.5, dash: "dash" }) && B.fromCss(".5pt hairline windowtext", true) === "#000000");
+}
 console.log(`\nsheet_border_check: ${n - bad}/${n} 통과${bad ? ` · 실패 ${bad}` : ""}`);
 process.exit(bad ? 1 : 0);

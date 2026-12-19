@@ -50,6 +50,17 @@
   }
   /** 우선순위 줄이 ⋯ 창으로 옮긴 요소를 제자리(남겨 둔 표지 자리)로 되돌린다 - 그 요소를 outerHTML · insertAdjacentHTML 로 바꾸거나 옆에 넣기 **전에** 부른다.
    *  안 그러면 새 요소가 ⋯ 창 안에 표지 없이 생겨 다음 배치 때 도구줄 끝으로 간다(페이지 크기 칸 · 정렬 · 시트 글자 서식 단추). 창에 없으면 아무것도 안 한다 */
+  /** 메뉴 키 이동(순수 - 화면 없이 시험) - 고를 수 있는 항목 n 개(구분선 · 머리 · 꺼진 항목은 이미 뺀 것) · 지금 짚은 번호 at(없으면 -1) · 키 이름 →
+   *  다음에 짚을 번호. 이 함수가 맡지 않는 키 · 항목이 없을 때는 -1(화면의 원래 키 동작 그대로).
+   *  ↓ = 다음(끝에서 처음으로 돈다 · 짚은 것이 없으면 첫 항목) · ↑ = 이전(처음에서 끝으로 · 짚은 것이 없으면 마지막) · Home = 첫 항목 · End = 마지막 항목(짚은 것이 없어도) */
+  function menuStep(n, at, key) {
+    if (!(n > 0)) return -1;
+    if (key === "ArrowDown") return at < 0 ? 0 : (at + 1) % n;
+    if (key === "ArrowUp") return at < 0 ? n - 1 : (at - 1 + n) % n;
+    if (key === "Home") return 0;
+    if (key === "End") return n - 1;
+    return -1;
+  }
   function unpop(n) { const mk = n && n._nxMark; if (mk && mk.parentNode) mk.parentNode.replaceChild(n, mk); }
   function create(opts = {}) {
     const $ = (s) => document.querySelector(s);
@@ -214,17 +225,15 @@
         if (e.isComposing || (e.target && e.target.closest && e.target.closest(".menu input, .menu textarea, .menu select"))) return;
         if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); window.removeEventListener("keydown", onKey, true); closeMenu(); if (opts.menuAfterEsc) opts.menuAfterEsc(); return; }  // menuAfterEsc - 화면이 초점을 제자리로 돌릴 기회(시트 격자 등)
         // 키 이동(세 화면 같은 동작) - ↓ ↑ Home End 로 항목을 옮기고 Enter 로 고른다. → = 묶음 열기 · ← = 묶음에서 돌아가기. 꺼진 항목은 건너뛴다.
-        // Enter · → · ← 는 키로 항목을 짚은 뒤에만 받는다(짚지 않았으면 화면의 원래 키 동작 그대로)
+        // Enter · → · ← 는 키로 항목을 짚은 뒤에만 받는다(짚지 않았으면 화면의 원래 키 동작 그대로). ↓ ↑ Home End 는 짚은 것이 없어도 받는다(menuStep)
         if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
         const bs = [...m.querySelectorAll("button[data-i]:not(:disabled)")], cur = m.querySelector("button.kb"), at = bs.indexOf(cur);
         const mark = (b) => { if (cur) cur.classList.remove("kb"); if (b) { b.classList.add("kb"); if (b.scrollIntoView) b.scrollIntoView({ block: "nearest" }); } };
         const eat = () => { e.preventDefault(); e.stopImmediatePropagation(); };
         const subOf = (menuEl, backBtn) => { const name = backBtn.textContent.replace(/^‹\s*/, "").trim(); return [...menuEl.querySelectorAll("button[data-sub]")].find((x) => x.textContent.replace("›", "").trim() === name) || menuEl.querySelector("button[data-sub]"); };  // 돌아왔을 때 나온 묶음을 짚는다
         if (!bs.length) return;
-        if (e.key === "ArrowDown") { eat(); mark(bs[at < 0 ? 0 : (at + 1) % bs.length]); }
-        else if (e.key === "ArrowUp") { eat(); mark(bs[at < 0 ? bs.length - 1 : (at - 1 + bs.length) % bs.length]); }
-        else if (e.key === "Home" && at >= 0) { eat(); mark(bs[0]); }
-        else if (e.key === "End" && at >= 0) { eat(); mark(bs[bs.length - 1]); }
+        const to = menuStep(bs.length, at, e.key);  // ↓ ↑ Home End - 짚은 것이 없어도 받는다(열자마자 End = 마지막 항목)
+        if (to >= 0) { eat(); mark(bs[to]); }
         else if (at >= 0 && (e.key === "Enter" || (e.key === "ArrowRight" && cur.dataset.sub))) { eat(); const sub = !!cur.dataset.sub || !!cur.dataset.back; cur.click(); if (sub) { const n = document.querySelector(".menu button[data-i]:not(:disabled):not([data-back])") ; const nm = n && n.closest(".menu"); const first = nm && (cur.dataset.back ? subOf(nm, cur) : n); if (first) first.classList.add("kb"); } }
         else if (e.key === "ArrowLeft" && at >= 0) { const back = m.querySelector("button[data-back]"); if (back) { eat(); back.click(); const pm = document.querySelector(".menu"); const f = pm && subOf(pm, back); if (f) f.classList.add("kb"); } }
       };
@@ -278,4 +287,5 @@
     return { api, toast, setStatus, banner, closeMenu, openMenu, engineNotice, keys };
   }
   root.NexaShell = { create, planOverflow, unpop };
+  root.NexaShell.menuStep = menuStep;  // 메뉴 키 이동 순수 계산 - menu_keys_check 가 쓴다
 })(typeof window !== "undefined" ? window : globalThis);

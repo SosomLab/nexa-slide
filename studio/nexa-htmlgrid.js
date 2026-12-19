@@ -49,7 +49,7 @@
     const wm = /(-?[\d.]+(?:pt|px|in|cm|mm)?)(?![\w#])/.exec(s.replace(/#[0-9a-f]+|rgba?\([^)]*\)/g, " ")), kw = /\b(thin|medium|thick)\b/.exec(s);
     const px = wm ? cssPx(wm[1]) : kw ? { thin: 1, medium: 3, thick: 5 }[kw[1]] : 1;
     if (px != null && px <= 0) return { w: 0 };
-    const dm = /\b(dashed|dotted|double)\b/.exec(s);
+    const dm = /\b(dot-dot-dash|dot-dash-slanted|dot-dash)\b/.test(s) ? [0, "dashed"] : /\b(dashed|dotted|double)\b/.exec(s);  // Excel HTML 의 일점·이점 쇄선(dot-dash · dot-dot-dash · dot-dash-slanted)은 대시로(XLSX 가져오기 dashDot 류와 같다) · hairline = 가는 실선
     return { c: cssColor(s) || "#000000", w: Math.min(20, Math.round((px == null ? 1 : px) * 100) / 100), ...(dm ? { dash: BD_OF_CSS[dm[1]] } : {}) };
   }
 
