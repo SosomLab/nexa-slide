@@ -1720,6 +1720,12 @@
     if (!list.length) return;
     const none = ln.dash === "none", w = none ? 0 : +ln.w > 0 ? +ln.w : 1, ds = ln.dash === "dash" || ln.dash === "dot" ? ln.dash : "", strip = (y) => (each ? "TBLR" : y.sides);  // 없음 = 굵기 0(화면 0px)
     snapshot();
+    {  // 한 변은 한 칸에만(시트와 같은 방향 - PG-134 ⑤ ⑥): 거는 변과 맞닿은 이웃 칸의 마주 보는 변(칸 bd · 그 칸을 콕 집은 덧씌우기)을 먼저 지운다 - 맞닿은 변 해소(resolveEdges)는 둘 다 명시면 굵은 쪽이라 이웃의 굵은 선이 '없음' · 얇은 선을 이겼다.
+      //   이웃 = 병합 사각형 바깥 변 기준(clearPlan · 이웃 변이 거는 줄 밖으로 이어지면 남긴다) · 표 가장자리는 이웃 없음 · 줄 전체 덧씌우기(null · "*")는 건드리지 않는다
+      const ms = tblMerges(el), [nr, nc] = tblDims(el), near = NexaBorder.clearPlan(list, (r, c) => NexaTable.cellBoxes([[r, c]], ms)[0], nr, nc);
+      if (near.length && el.borders) { let bs = el.borders; for (const y of near) bs = stripBorderSides(bs, y.r, y.c, y.s.toUpperCase()); if (bs.length) el.borders = bs; else delete el.borders; }
+      if (el.type === "table-obj") for (const y of near) { const row = (el.rows || [])[y.r], x = row && (Array.isArray(row) ? row : row.cells || [])[y.c]; if (x && typeof x === "object" && x.bd && typeof x.bd === "object") { delete x.bd[y.s.toUpperCase()]; if (!Object.keys(x.bd).length) delete x.bd; } }
+    }
     const st = el.style || {}, grid = el.type === "table-obj" && !!(st.gridLines != null ? st.gridLines : el.gridLines);
     if (el.type === "table" || grid) {  // 격자(gridLines)를 켠 표 객체는 덧씌우기 borders 에 - 렌더 표와 같은 꼴(전에는 격자가 칸 bd 를 덮어서 · 0.26.8 부터 칸 bd > 격자지만 옛 문서와 같은 자리를 지킨다). 덧씌우기 > 칸 bd 라 붙여넣은 칸 bd(PG-134 ⑤ ⑥)의 그 변도 덮어 보인다
       let bs = el.borders || [];

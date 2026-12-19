@@ -149,17 +149,19 @@
     return line(typeof o.c === "string" ? o.c : "", +o.w > 0 ? +o.w : THIN, o.dash === "solid" ? "" : o.dash);
   }
   /** 지우기의 이웃 변 - 고른 칸 상자 boxes [{r, c, rs, cs}] 의 네 변이 지나는 줄에 맞닿은 이웃 칸의 반대쪽 변(그 변이 모두 지우는 줄 안일 때만 - 밖으로 이어지면 남긴다).
-   *  boxAt(r, c) → 그 자리 칸 상자 {r, c, rs, cs}(병합이면 왼쪽 위) · nr · nc = 표 크기 → [{r, c, s}](고른 상자 자신은 빼고 · 같은 칸 · 변은 한 번) */
+   *  boxAt(r, c) → 그 자리 칸 상자 {r, c, rs, cs}(병합이면 왼쪽 위) · nr · nc = 표 크기 → [{r, c, s}](고른 상자 자신은 빼고 · 같은 칸 · 변은 한 번).
+   *  상자에 sides("TBLR" 일부 - NexaTable.borderSides 결과)가 있으면 그 변들만 본다 = 테두리 창으로 선을 거는 변의 이웃 변(한 변은 한 칸에만 - 걸린 값이 그 변의 유일한 명시 값이 되게 · PG-134 ⑤ ⑥) */
   function clearPlan(boxes, boxAt, nr, nc) {
     const bx = boxes || [], mine = new Set(bx.map((b) => b.r + "," + b.c)), lines = new Set(), out = [], seen = new Set();
+    const sidesOf = (b) => (typeof b.sides === "string" ? SIDES.filter((s) => b.sides.toLowerCase().includes(s)) : SIDES);
     const segs = (b, s) => {  // 상자의 한 변이 지나는 칸 사이 조각들(sheetborder.js segs 와 같다) - r · c = 그 조각 건너편 칸
       const o = [];
       if (s === "t" || s === "b") { const y = s === "t" ? b.r : b.r + b.rs; for (let c = b.c; c < b.c + b.cs; c++) o.push({ k: `h:${y}:${c}`, r: s === "t" ? y - 1 : y, c }); }
       else { const x = s === "l" ? b.c : b.c + b.cs; for (let r = b.r; r < b.r + b.rs; r++) o.push({ k: `v:${x}:${r}`, r, c: s === "l" ? x - 1 : x }); }
       return o;
     };
-    for (const b of bx) for (const s of SIDES) for (const q of segs(b, s)) lines.add(q.k);
-    for (const b of bx) for (const s of SIDES) for (const q of segs(b, s)) {
+    for (const b of bx) for (const s of sidesOf(b)) for (const q of segs(b, s)) lines.add(q.k);
+    for (const b of bx) for (const s of sidesOf(b)) for (const q of segs(b, s)) {
       if (q.r < 0 || q.c < 0 || q.r >= nr || q.c >= nc) continue;
       const n = boxAt(q.r, q.c); if (!n || mine.has(n.r + "," + n.c)) continue;
       const k = n.r + "," + n.c + "," + OPP[s]; if (seen.has(k)) continue; seen.add(k);
