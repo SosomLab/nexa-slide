@@ -9,7 +9,7 @@
 - 데이터: `rows: string[][]`(첫 행 = 머리) + 표 단위 속성(`colW` `rowH` `size` `font` `colFont` `align` `headFill` `headColor` `rule`) + **덧씌우기 목록**(`merge` 0.21.27, `cellFill`·`borders`·`gridLines` 0.22.12). 셀은 객체가 아니라 문자열이고, 셀별 속성은 좌표 목록으로 바깥에 둔다.
 - 렌더: `common.table_grid` ↔ `render.tableGrid`(동일성 검사)가 이것을 **셀 객체 격자** `cells[r][c] = {text, fill, color, bold, align, font, bd}` 로 풀어낸 뒤, 편집기(`elTable` - 셀마다 `.rs-cell` 절대 배치)와 PPTX(`do_table` - `a:tc` 마다 채움·테두리·run)가 그린다. 즉 **"풀어낸 격자"가 이미 PowerPoint 의 tbl → tr → tc 와 같은 모양**이다. 빠진 것은 입력 쪽(셀마다 값·속성을 직접 갖는 모델)과 편집기 상호작용(셀 선택)뿐이다.
 - 편집: 표를 두 번 클릭하면 `줄 = 행, " | " = 칸` 글 전체를 한 상자에서 고친다. 속성 탭의 셀 병합·셀 채움·셀 테두리 칸은 `행,열,…` 좌표를 손으로 적는다(0.22.12 - 기능은 있으나 UX 가 낮음).
-- 쓰는 쪽: AI 세션(`rows` 글로 표를 쓴다), `content_i18n.tr`(문자열이면 번역), 찾기/바꾸기(`textSlots` 가 `rows[i][j]`), `import_pptx`(PPTX 표 → `rows`), 레이아웃(`layouts.py` 가 `rows` 생성), `check_layout`(표 높이 추정).
+- 쓰는 쪽: AI 세션(`rows` 글로 표를 쓴다), `content_i18n.tr`(문자열이면 번역), 찾기/바꾸기(`textSlots` 가 `rows[i][j]`), `import_pptx`(PPTX 표 → `rows` · `merge` · `borders` · `cellFill` · `colW` · `rowH` - 0.26.10), 레이아웃(`layouts.py` 가 `rows` 생성), `check_layout`(표 높이 추정).
 
 ## 2. 셀 선택·편집(캔버스) - 가능, 모델 변경 없이도 된다
 
@@ -51,7 +51,7 @@ PowerPoint 의 표는 `a:tbl`(표 속성·`a:gridCol` 열 폭) → `a:tr`(행 �
 - **셀 값**은 `v`(문자열 - 지금과 같은 인라인 표기 지원), **셀 속성**은 `fill color bold italic align valign font size pad bd span`. 행 객체는 `h header fill color bold font size` 기본값, 열 객체는 `w font align`. 우선순위: 셀 > 행 > 열 > 표 > 템플릿 기본(머리 행은 `header` 행 기본값으로 표현되므로 `headFill`·`headColor` 는 "header 행의 기본 fill·color" 로 흡수).
 - **정규화 한 곳**: `common.norm_table(el)` ↔ `render.normTable(el)` 이 간결형·혼합형을 모두 완전형(행 객체·셀 객체)으로 펴고, `table_grid`/`tableGrid` 는 완전형만 받는다(동일성 검사 대상). `cellFill`·`borders`·`colFont`·`colW`·`rowH`·`align` 같은 **지금 필드는 정규화에서 흡수**(= 하위 호환, 문서는 "옛 형식"으로 표기).
 - **되돌려 쓰기**: 편집기가 저장할 때 `compact_table` 이 "속성이 하나도 없는 행은 문자열 배열, 속성 없는 셀은 문자열"로 줄인다. 그래서 세션이 글로 쓴 표, 레이아웃이 만든 표, 번역·찾기/바꾸기가 다루는 표는 지금과 같은 모양을 유지하고, 사용자가 셀 서식을 넣은 곳만 객체가 된다.
-- **PPTX**: `do_table` 은 완전형 셀의 `fill`·`bd`·`pad`·`valign`·run(색·굵게·크기·글꼴)을 그대로 `a:tcPr`·`a:rPr` 로. `import_pptx` 는 거꾸로 `a:tcPr` 채움·테두리·병합·run 서식을 셀 객체로 읽어 **PowerPoint 표의 서식이 덱으로 들어온다**(지금은 글만).
+- **PPTX**: `do_table` 은 완전형 셀의 `fill`·`bd`·`pad`·`valign`·run(색·굵게·크기·글꼴)을 그대로 `a:tcPr`·`a:rPr` 로. `import_pptx` 는 거꾸로 `a:tcPr` 채움·테두리·병합·run 서식을 셀 객체로 읽어 **PowerPoint 표의 서식이 덱으로 들어온다**(0.26.10 현재: 간결형 표의 `merge`·`borders`·`cellFill`·`colW`(manual)·`rowH`·글자 크기와 칸 글 문단 `\n`·굵게 `**…**` 까지 - 셀 객체(완전형)로 읽기와 run 색·글꼴·`pad`·`valign` 은 아직).
 - **세션 규약**: `docs/claude-session.md`·작업 공간 `CLAUDE.md` 에 "표는 간결형으로 쓰고, 셀 서식은 셀 객체 `{v, …}` 로만" 한 줄.
 
 ## 4. 단계·비용(의견)
