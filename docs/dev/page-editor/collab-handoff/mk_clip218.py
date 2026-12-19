@@ -189,11 +189,12 @@ await undo(); const back=snap()===s0; return (ok&&back)||J({got,back});"""),
 const got={TD5:TC('T','D5').v,TD6:TC('T','D6').v,SA1:TC('S','A1').v,SA2:TC('S','A2').v,SB1:TC('S','B1').f,TA1:TC('T','A1').f,SN:(S.deck.sheets[0].names||{}).SN,DN:(S.deck.names||{}).DN};
 const ok=got.TD5===1&&got.TD6===2&&got.SA1==null&&got.SA2==null&&got.SB1==='=A1+A2'&&got.TA1==='=S!A1'&&got.SN==='=A1'&&got.DN==='=S!$A$2';
 await undo(); const back=snap()===s0; await tab(0); return (ok&&back)||J({got,back});"""),
-    ("④ F26 시트 A30:B31(A30:B30 병합 · A30 기울임 · A31 밑줄 + 빨간 아래 선 · 덮인 B30 '숨은칸') 복사 → /api/clip-native 본문 els[0] = table-obj · (0,0) {v 병합머리 · italic · span [1,2]} · (0,1) 빈 글 · (1,0) '__밑줄칸__' · (1,1) 보통 · borders [[1,0,B,#FF0000,1]]",
+    ("④ F26 시트 A30:B31(A30:B30 병합 · A30 기울임 · A31 밑줄 + 빨간 아래 선 · 덮인 B30 '숨은칸') 복사 → /api/clip-native 본문 els[0] = table-obj · (0,0) {v 병합머리 · italic · span [1,2]} · (0,1) 빈 글 · (1,0) {v '__밑줄칸__' · 칸 bd {B: [#FF0000, 1]}} · (1,1) 보통 · borders 키 없음(0.26.11 PG-134 ⑤ ⑥ - 칸 선 = 칸 bd · 전에는 borders [[1,0,B,#FF0000,1]])",
      r"""await tab(0); window.__T['/api/clip-native']=[]; const n=await nativeCopy(); const b=bodies('clip-native')[0]||{}; const t=(b.els||[])[0]||{};
-const R=(t.rows||[]).map(r=>r.cells); const c00=(R[0]||[])[0]||{}; const bd=(t.borders||[]).map(x=>[x[0],x[1],x[2],up(x[3]),x[4]]);
-const ok=n===1&&!!b.marker&&t.type==='table-obj'&&c00.v==='병합머리'&&c00.italic===true&&J(c00.span)===J([1,2])&&R[0][1]===''&&R[1][0]==='__밑줄칸__'&&R[1][1]==='보통'&&J(bd)===J([[1,0,'B','#FF0000',1]]);
-return ok||J({n,marker:!!b.marker,type:t.type,rows:R,borders:t.borders});"""),
+const R=(t.rows||[]).map(r=>r.cells); const c00=(R[0]||[])[0]||{}; const c10=(R[1]||[])[0]||{};
+const cbd=[]; R.forEach((r,i)=>(r||[]).forEach((x,j)=>{if(x&&typeof x==='object'&&x.bd) for(const k of Object.keys(x.bd)) cbd.push([i,j,k,up(x.bd[k][0]),...x.bd[k].slice(1)]);}));
+const ok=n===1&&!!b.marker&&t.type==='table-obj'&&c00.v==='병합머리'&&c00.italic===true&&J(c00.span)===J([1,2])&&R[0][1]===''&&c10.v==='__밑줄칸__'&&R[1][1]==='보통'&&J(cbd)===J([[1,0,'B','#FF0000',1]])&&!('borders' in t);
+return ok||J({n,marker:!!b.marker,type:t.type,rows:R,cbd,borders:t.borders});"""),
     # 한 번뿐인 까닭 알림(once)은 NOTICE_MS(1200ms) 뒤에 뜬다(PG-173) - 붙여넣기마다 1.6초 기다린 뒤 센다(시험 갈고리 __nxNoticeMs 는 쓰지 않는다)
     ("③a F10 받기 - 그림만 붙여넣기 · /api/clip-paste nomatch 세 번 → (1.6초 뒤) 알림 0 · 0 · 1번(PowerPoint 고유 형식은 서버 PC 에서 편집할 때만 읽힙니다 …) · 셋째의 #toast 차례 = 결과 알림('그림 1개를 … 넣었습니다') 다음에 까닭 알림 · 마지막 글이 까닭(PG-173) · 넷째는 묻지 않음(호출 3번 그대로) · 알림 1번 그대로 · 그림은 매번 들어감 · 실행 취소",
      r"""await tab(0); const s0=snap(); window.__R['/api/clip-paste']={ok:false,reason:'nomatch'}; window.__T['/api/clip-paste']=[]; const seq=[], nd=[]; let ord=null;
