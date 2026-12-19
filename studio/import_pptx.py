@@ -11,6 +11,8 @@
 
 꺼내는 것: 제목·부제·본문 자리(placeholder)와 일반 도형의 글(굵은 run 은 **…**), 표(행×열), 차트(종류·제목·범주·계열 값),
 그림(원본 형식 그대로 - emf·wmf·bmp·tiff 는 Pillow 가 있으면 PNG 로), SmartArt 의 글, 그룹 안 도형(좌표는 슬라이드 기준으로 환산), 발표자 노트, 숨긴 슬라이드 표시.
+표는 병합(merge) · 칸 선(borders) · 칸 채움(cellFill) · 열 폭 · 행 높이 · 칸 글 문단까지(_table), 글자 없는 사각형 · 타원 · 프리셋 도형 · 선도
+채움 · 테두리와 함께 요소로 옮긴다(_shape_style - 그 도형에 단 댓글이 요소 앵커로 붙는다).
 PPTX 를 덱 JSON 으로 자동 변환하지는 않는다 - 세션이 내용을 읽고 slide_types·layout_samples 로 알맞은 장을 고른다.
 """
 import argparse
@@ -212,6 +214,348 @@ def _is_diagram(sh):
     return gd is not None and "diagram" in (gd.get("uri") or "")
 
 
+# ---------- 색 · 선 · 채움 - 테마 색(schemeClr)을 #RRGGBB 로 풀고 밝기 변형(lumMod · lumOff · tint · shade)·투명도(alpha)를 적용 ----------
+EMU_PX = 9525  # 선 두께 EMU → px(export_pptx PX 와 같다 - 슬라이드 크기와 무관)
+DASH_OF = {"dash": "dash", "lgDash": "dash", "sysDash": "dash", "dashDot": "dash", "lgDashDot": "dash", "lgDashDotDot": "dash", "sysDashDot": "dash", "sysDashDotDot": "dash",
+           "sysDot": "dot", "dot": "dot"}  # a:prstDash → 덱 선 종류(dash 긴 점선 · dot 점선 · 그 밖 실선)
+PRST_CLR = {"black": "000000", "white": "FFFFFF", "red": "FF0000", "green": "008000", "blue": "0000FF", "yellow": "FFFF00", "gray": "808080"}
+_P = "{http://schemas.openxmlformats.org/presentationml/2006/main}"
+
+
+class _Theme:
+    """첫 마스터의 테마 색표(clrScheme) · 색 대응(clrMap) · 선 굵기 목록(lnStyleLst). 못 읽으면 Office 기본 색."""
+
+    DEFAULT = {"dk1": "000000", "lt1": "FFFFFF", "dk2": "44546A", "lt2": "E7E6E6", "accent1": "4472C4", "accent2": "ED7D31", "accent3": "A5A5A5",
+               "accent4": "FFC000", "accent5": "5B9BD5", "accent6": "70AD47", "hlink": "0563C1", "folHlink": "954F72"}
+
+    def __init__(self, prs=None):
+        self.colors, self.map, self.ln_w = dict(self.DEFAULT), {"bg1": "lt1", "tx1": "dk1", "bg2": "lt2", "tx2": "dk2"}, [6350, 12700, 19050]
+        if prs is None:
+            return
+        try:
+            from lxml import etree
+            from pptx.opc.constants import RELATIONSHIP_TYPE as RT
+            m = prs.slide_masters[0]
+            cm = m._element.find(f"{_P}clrMap")
+            if cm is not None:
+                self.map.update(dict(cm.attrib))
+            root = etree.fromstring(m.part.part_related_by(RT.THEME).blob)
+            cs = root.find(f".//{_A}clrScheme")
+            for ch in (cs if cs is not None else []):
+                c = ch[0] if len(ch) else None
+                if c is not None:
+                    v = c.get("val") if c.tag == f"{_A}srgbClr" else c.get("lastClr")
+                    if v:
+                        self.colors[etree.QName(ch).localname] = v.upper()
+            lst = root.find(f".//{_A}lnStyleLst")
+            if lst is not None:
+                self.ln_w = [int(ln.get("w") or 9525) for ln in lst.findall(f"{_A}ln")] or self.ln_w
+        except Exception:  # noqa: BLE001 - 테마가 없거나 깨짐 → 기본 색
+            pass
+
+    def scheme(self, name):
+        return self.colors.get(self.map.get(name, name))
+
+
+def _hsl_mod(rgb, mods):
+    """RRGGBB 의 밝기 변형 - tint(흰색 쪽) · shade(검은색 쪽) · lumMod · lumOff(HSL 의 L). 근사(PowerPoint 와 1~2 단계 차이 날 수 있음)."""
+    import colorsys
+    r, g, b = (int(rgb[i:i + 2], 16) / 255 for i in (0, 2, 4))
+    for k, v in mods:
+        if k == "tint":
+            r, g, b = (x + (1 - x) * (1 - v) for x in (r, g, b))
+        elif k == "shade":
+            r, g, b = (x * v for x in (r, g, b))
+    lm = next((v for k, v in mods if k == "lumMod"), None)
+    lo = next((v for k, v in mods if k == "lumOff"), None)
+    if lm is not None or lo is not None:
+        h, lum, s = colorsys.rgb_to_hls(r, g, b)
+        lum = min(1.0, max(0.0, lum * (lm if lm is not None else 1) + (lo or 0)))
+        r, g, b = colorsys.hls_to_rgb(h, lum, s)
+    return "".join(f"{max(0, min(255, round(x * 255))):02X}" for x in (r, g, b))
+
+
+def _color(holder, theme):
+    """색을 담은 요소(a:solidFill · a:gs · a:fillRef …)의 첫 색 → "#RRGGBB" 또는 "#RRGGBBAA"(alpha < 1). 못 풀면 None."""
+    if holder is None:
+        return None
+    for c in holder:
+        tag = c.tag.split("}")[-1]
+        if tag == "srgbClr":
+            base = (c.get("val") or "").upper()
+        elif tag == "schemeClr":
+            base = theme.scheme(c.get("val")) if theme else None
+        elif tag == "sysClr":
+            base = (c.get("lastClr") or "").upper() or ("000000" if c.get("val") == "windowText" else "FFFFFF")
+        elif tag == "prstClr":
+            base = PRST_CLR.get(c.get("val"))
+        elif tag == "scrgbClr":
+            base = "".join(f"{round(int(c.get(k) or 0) / 100000 * 255):02X}" for k in ("r", "g", "b"))
+        else:
+            continue
+        if not base or len(base) != 6:
+            return None
+        mods, alpha = [], 1.0
+        for m in c:
+            mt = m.tag.split("}")[-1]
+            try:
+                v = int(m.get("val")) / 100000
+            except (TypeError, ValueError):
+                continue
+            if mt == "alpha":
+                alpha = v
+            elif mt in ("lumMod", "lumOff", "tint", "shade"):
+                mods.append((mt, v))
+        if mods:
+            base = _hsl_mod(base, mods)
+        return f"#{base}" + (f"{max(0, min(255, round(alpha * 255))):02X}" if alpha < 0.999 else "")
+    return None
+
+
+def _px(emu):
+    v = round(int(emu) / EMU_PX, 2)
+    return int(v) if v == int(v) else v
+
+
+def _ln(ln, theme):
+    """a:ln(칸 선 · 도형 테두리) → None(색이 없음 - 표 스타일·스타일 참조를 따름) · "none"(noFill · 두께 0 = 선 없음) · [색, 두께 px, 종류("dash"|"dot"|"")]."""
+    if ln is None:
+        return None
+    if ln.find(f"{_A}noFill") is not None:
+        return "none"
+    col = _color(ln.find(f"{_A}solidFill"), theme)
+    if not col:
+        return None
+    if ln.get("w") == "0" or (len(col) == 9 and col.endswith("00")):
+        return "none"  # 두께 0 · 완전 투명(가져온 표의 투명 rule 을 다시 내보낸 꼴) = 선 없음
+    pd = ln.find(f"{_A}prstDash")
+    return [col, _px(ln.get("w") or 12700), DASH_OF.get(pd.get("val") if pd is not None else "", "")]
+
+
+def _cell_text(cell):
+    """칸 글 - 문단은 \\n 으로(가운데 빈 문단도 줄로 남기고 앞뒤 빈 줄만 뺀다), 굵은 run 은 **…**, 줄바꿈(수직 탭)도 \\n. → (글, run 글자 크기 pt 목록)"""
+    lines, sizes = [], []
+    for p in cell.text_frame.paragraphs:
+        parts = []
+        for r in p.runs:
+            t = r.text
+            if not t:
+                continue
+            if r.font.size is not None:
+                sizes.append(r.font.size.pt)
+            if r.font.bold and t.strip():
+                t = f"{t[:len(t) - len(t.lstrip())]}**{t.strip()}**{t[len(t.rstrip()):]}"
+            parts.append(t)
+        lines.append(("".join(parts) or p.text).replace("\x0b", "\n").rstrip())
+    return "\n".join(lines).strip("\n"), sizes
+
+
+def _table(sh, scale, theme):
+    """PowerPoint 표(graphicFrame a:tbl) → 렌더 표(type table) 필드. 병합 = merge [[행, 열, 행수, 열수]](gridSpan · rowSpan · hMerge · vMerge),
+    칸 선 = borders [[행, 열, 변, 색, 두께 px, 종류?]], 칸 채움 = cellFill [[행, 열, 색]], 열 폭 colW · 행 높이 rowH(px), 글자 크기 pt(가장 흔한 run 크기).
+    맞닿은 변(위 칸 lnB ↔ 아래 칸 lnT · 왼쪽 칸 lnR ↔ 오른쪽 칸 lnL)은 위·왼쪽 칸(합친 칸이면 그 원점)이 한 번만 가진다 - common.resolve_edges
+    (feat/table-edges)의 '명시 > 기본'·'같으면 위·왼쪽 칸' 규칙의 역방향이라 다시 내보내면 두 칸에 같은 값이 쓰인다. 둘이 다르면 위·왼쪽 값
+    (PowerPoint 가 그리는 쪽), 위·왼쪽에 색 있는 선 요소가 없을 때만 아래·오른쪽 값. 합친 칸의 바깥 변은 그 변에 닿은 바닥 칸의 선(오른쪽 = 마지막 열 칸 lnR ·
+    아래 = 마지막 행 칸 lnB)으로 원점에 둔다(덱은 원점 칸 값으로 합친 칸 네 변을 그린다).
+    칸 선이 하나라도 적힌 표(우리 export · 칸마다 선을 단 표)는 머리 행 기본 서식을 끄고(header false - 채움·굵기는 칸 값으로) 기본 선 rule 은
+    모든 칸 아래 선이 같은 실선 1px 이면 그 색(그 선들은 borders 에 적지 않음), 아니면 투명(#00000000) - PowerPoint 에 없는 선이 생기지 않게."""
+    tbl = sh.table
+    nr, nc = len(tbl.rows), len(tbl.columns)
+    rows, sizes, merge = [], [], []
+    area = [[(i, j, 1, 1) for j in range(nc)] for i in range(nr)]
+    for i in range(nr):
+        row = []
+        for j in range(nc):
+            c = tbl.cell(i, j)
+            if c.is_spanned:
+                row.append("")
+                continue
+            t, sz = _cell_text(c)
+            row.append(t)
+            sizes += sz
+            if c.is_merge_origin:
+                rs, cs = max(1, min(c.span_height, nr - i)), max(1, min(c.span_width, nc - j))
+                if rs > 1 or cs > 1:
+                    merge.append([i, j, rs, cs])
+                    for a in range(i, i + rs):
+                        for b in range(j, j + cs):
+                            area[a][b] = (i, j, rs, cs)
+        rows.append(row)
+
+    def tcpr(i, j):
+        return tbl.cell(i, j)._tc.find(f"{_A}tcPr")
+
+    def side(i, j, s):
+        p = tcpr(i, j)
+        return _ln(p.find(f"{_A}ln{s}") if p is not None else None, theme)
+    explicit = any(p is not None and any(p.find(f"{_A}ln{s}") is not None for s in "LRTB") for p in (tcpr(i, j) for i in range(nr) for j in range(nc)))
+    segs = {}  # (소유 영역 원점 행, 열, 변) → [(바닥 칸 한 칸 길이 변의 값, 맞은편 영역 키 또는 None)]
+    for i in range(nr):
+        for j in range(nc):
+            r, c, rs, cs = area[i][j]
+            if i == r:  # 영역 위 변 - 첫 행이면 제 lnT, 아니면 위 영역의 아래 변(위 칸 소유)
+                if i == 0:
+                    segs.setdefault((r, c, "T"), []).append((side(i, j, "T"), None))
+                else:
+                    a, b = side(i - 1, j, "B"), side(i, j, "T")
+                    segs.setdefault(area[i - 1][j][:2] + ("B",), []).append((a if a is not None else b, (r, c, "T")))
+            if j == c:  # 영역 왼쪽 변 - 첫 열이면 제 lnL, 아니면 왼쪽 영역의 오른쪽 변(왼쪽 칸 소유)
+                if j == 0:
+                    segs.setdefault((r, c, "L"), []).append((side(i, j, "L"), None))
+                else:
+                    a, b = side(i, j - 1, "R"), side(i, j, "L")
+                    segs.setdefault(area[i][j - 1][:2] + ("R",), []).append((a if a is not None else b, (r, c, "L")))
+            if i == nr - 1:
+                segs.setdefault((r, c, "B"), []).append((side(i, j, "B"), None))
+            if j == nc - 1:
+                segs.setdefault((r, c, "R"), []).append((side(i, j, "R"), None))
+
+    def strength(v):
+        return float(v[1]) if isinstance(v, list) else -1.0
+    # 합친 칸 한 변에 바닥 칸마다 다른 선(PowerPoint 는 칸마다 그린다) - 덱은 영역 변마다 값 하나라, 소유 영역에는 가장 약한 값(없음 < 가는 선)을 두고
+    # 더 굵은 구간은 맞은편 칸의 변(T · L)에 적는다(resolve_edges 의 '굵은 쪽' 규칙으로 그 구간만 이긴다). 그래도 못 담는 구간은 edgeConflicts 로 센다
+    own, conflicts = {}, 0
+    for key, lst in segs.items():
+        vals = [v for v, _ in lst]
+        weak = min(vals, key=strength)
+        own[key] = weak
+        for v, other in lst:
+            if v == weak:
+                continue
+            if other is None or strength(v) <= strength(weak) or (other in own and own[other] != v):
+                conflicts += 1
+            else:
+                own[other] = v
+    out = {"rows": rows}
+    if merge:
+        out["merge"] = merge
+    fills = []
+    for i in range(nr):
+        for j in range(nc):
+            p = tcpr(i, j) if area[i][j][:2] == (i, j) else None
+            col = _color(p.find(f"{_A}solidFill"), theme) if p is not None else None
+            if col:
+                fills.append([i, j, col])
+    if fills:
+        out["cellFill"] = fills
+    if explicit:
+        out["header"] = False
+        bvals = [v for (r, c, s), v in own.items() if s == "B"]
+        rule = bvals[0][0] if bvals and all(isinstance(v, list) and v == bvals[0] and v[1] == 1 and not v[2] for v in bvals) else None
+        out["rule"] = rule or "#00000000"
+        bds = []
+        for (r, c, s), v in sorted(own.items(), key=lambda kv: (kv[0][0], kv[0][1], "TBLR".index(kv[0][2]))):
+            if not isinstance(v, list) or (s == "B" and rule):
+                continue
+            b = [r, c, s, v[0], v[1]] + ([v[2]] if v[2] else [])
+            m = next((x for x in bds if x[:2] == b[:2] and x[3:] == b[3:]), None)  # 같은 칸의 같은 값 변은 한 줄로(TBLR 조합)
+            if m:
+                m[2] += s
+            else:
+                bds.append(b)
+        if bds:
+            out["borders"] = bds
+        if conflicts:
+            out["edgeConflicts"] = conflicts
+    try:
+        out["colW"] = [_px(round(int(col.width) * scale * EMU_PX)) for col in tbl.columns]
+        out["rowH"] = [_px(round(int(rw.height) * scale * EMU_PX)) for rw in tbl.rows]
+    except Exception:  # noqa: BLE001
+        pass
+    if sizes:
+        out["pt"] = max(set(sizes), key=sizes.count)
+    return out
+
+
+def _fill(sp_pr, style, theme):
+    """도형 채움 → ("#RRGGBB[AA]" · {"gradient": …}(선형) · "none", None) 또는 (None, 옮기지 않은 종류 - 그림·무늬·경로 그라데이션)."""
+    if sp_pr is not None:
+        if sp_pr.find(f"{_A}noFill") is not None:
+            return "none", None
+        sf = sp_pr.find(f"{_A}solidFill")
+        if sf is not None:
+            return _color(sf, theme) or "none", None
+        gf = sp_pr.find(f"{_A}gradFill")
+        if gf is not None:
+            lin = gf.find(f"{_A}lin")
+            stops = [[round(int(g.get("pos") or 0) / 100000, 3), _color(g, theme)] for g in gf.iter(f"{_A}gs")]
+            stops = [s for s in stops if s[1]]
+            if lin is None or len(stops) < 2:
+                return None, "gradFill(경로·방사형)"
+            return {"gradient": {"angle": round(int(lin.get("ang") or 0) / 60000, 2), "stops": stops}}, None
+        for k in ("blipFill", "pattFill", "grpFill"):
+            if sp_pr.find(f"{_A}{k}") is not None:
+                return None, k
+    if style is not None:  # 스타일 참조(p:style fillRef) - idx 0 = 채움 없음, 그 밖은 참조 색의 단색으로 근사
+        fr = style.find(f"{_A}fillRef")
+        if fr is not None:
+            return ("none", None) if (fr.get("idx") or "0") == "0" else (_color(fr, theme) or "none", None)
+    return "none", None
+
+
+def _line_style(sp_pr, style, theme):
+    """도형 테두리 → [색, 두께 px, 종류] · "none" · None(그라데이션 선 - 옮기지 않음). 색이 없으면 스타일 참조(lnRef)의 색 · 테마 선 굵기."""
+    ln = sp_pr.find(f"{_A}ln") if sp_pr is not None else None
+    v = _ln(ln, theme) if ln is not None else None
+    if v is not None:
+        return v
+    if ln is not None and ln.find(f"{_A}gradFill") is not None:
+        return None
+    if style is not None:
+        lr = style.find(f"{_A}lnRef")
+        if lr is not None and (lr.get("idx") or "0") != "0":
+            col = _color(lr, theme)
+            if col:
+                try:
+                    w = int(ln.get("w")) if ln is not None and ln.get("w") else theme.ln_w[min(len(theme.ln_w), int(lr.get("idx"))) - 1]
+                except (TypeError, ValueError, IndexError):
+                    w = 9525
+                pd = ln.find(f"{_A}prstDash") if ln is not None else None
+                return [col, _px(w), DASH_OF.get(pd.get("val") if pd is not None else "", "")]
+    return "none"
+
+
+def _shape_style(sh, item, theme):
+    """글자 없는 도형(사각형 · 둥근 사각형 · 타원 · 프리셋)·연결선의 채움·테두리·회전·화살 머리를 item 에 담는다."""
+    el = sh._element
+    sp_pr, style = el.find(f"{_P}spPr"), el.find(f"{_P}style")
+    if el.tag == f"{_P}cxnSp" or item.get("prst") in ("line", "straightConnector1"):
+        item["kind"] = "line"
+        xfrm = sp_pr.find(f"{_A}xfrm") if sp_pr is not None else None
+        item["flip"] = [xfrm is not None and xfrm.get(k) in ("1", "true") for k in ("flipH", "flipV")]
+        v = _line_style(sp_pr, style, theme)
+        if isinstance(v, list):
+            item["line"] = v
+        ln = sp_pr.find(f"{_A}ln") if sp_pr is not None else None
+        item["heads"] = [ln is not None and ln.find(f"{_A}{k}") is not None and (ln.find(f"{_A}{k}").get("type") or "none") != "none" for k in ("headEnd", "tailEnd")]
+        return
+    f, unsupported = _fill(sp_pr, style, theme)
+    if f is not None:
+        item["fill"] = f
+    if unsupported:
+        item["fillSkipped"] = unsupported
+    v = _line_style(sp_pr, style, theme)
+    item["line"] = v if v is not None else "none"
+    if item.get("prst") == "roundRect":
+        gd = el.find(f".//{_A}prstGeom/{_A}avLst/{_A}gd")
+        try:
+            adj = int((gd.get("fmla") or "val 16667").split()[-1]) if gd is not None else 16667
+        except ValueError:
+            adj = 16667
+        item["adj"] = adj / 100000
+    try:
+        if sh.rotation:
+            item["rot"] = round(sh.rotation, 2)
+    except Exception:  # noqa: BLE001
+        pass
+    eff = sp_pr.find(f"{_A}effectLst") if sp_pr is not None else None
+    if eff is not None and len(eff):
+        item["effectSkipped"] = True  # 그림자·빛 등 - 옮기지 않는다
+
+
+EMPTY_SHAPES = ("rect", "roundRect", "ellipse", "line", "straightConnector1")  # 글자 없어도 요소로 옮기는 기본 도형(+ PRST_TO_SHAPE 프리셋 · 연결선)
+
+
 class _Images:
     """그림 저장 - 같은 내용(해시)은 한 파일. 웹 형식이 아니면 Pillow 로 PNG 변환을 시도한다."""
 
@@ -247,12 +591,13 @@ class _Images:
         return rec
 
 
-def _walk(shapes, xf, sn, images, scale, items):
+def _walk(shapes, xf, sn, images, scale, items, theme=None):
     from pptx.enum.shapes import MSO_SHAPE_TYPE
+    theme = theme or _Theme()
     for sh in shapes:
         st = sh.shape_type
         if st == MSO_SHAPE_TYPE.GROUP:
-            _walk(sh.shapes, xf.child(sh), sn, images, scale, items)
+            _walk(sh.shapes, xf.child(sh), sn, images, scale, items, theme)
             continue
         box = xf.box(sh)
         item = {"kind": "shape", "name": sh.name, "box": [round(v * scale) for v in box] if box else None}
@@ -266,7 +611,7 @@ def _walk(shapes, xf, sn, images, scale, items):
             item["role"] = role
         if getattr(sh, "has_table", False) and sh.has_table:
             item["kind"] = "table"
-            item["rows"] = [[c.text.replace("\x0b", "\n").strip() for c in row.cells] for row in sh.table.rows]
+            item.update(_table(sh, scale, theme))  # 글(문단 = \n) · 병합 · 칸 선 · 칸 채움 · 열 폭 · 행 높이
         elif getattr(sh, "has_chart", False) and sh.has_chart:
             item.update(_chart(sh))
         elif st == MSO_SHAPE_TYPE.PICTURE or (sh.is_placeholder and hasattr(sh, "image") and role == "picture"):
@@ -294,8 +639,19 @@ def _walk(shapes, xf, sn, images, scale, items):
                 item["paragraphs"] = paras
                 if size:
                     item["pt"] = size
-        if item["kind"] == "shape" and not item.get("role") and not item.get("shape"):
-            continue  # 글도 그림도 없는 장식 도형(선·사각형)은 뺀다 - 덱 shape 로 옮길 수 있는 프리셋 도형(화살표·별…)은 남긴다
+        if item["kind"] == "shape" and not item.get("role"):
+            tag = sh._element.tag.split("}")[-1]
+            if tag not in ("sp", "cxnSp") or box is None or not (item.get("shape") or item.get("prst") in EMPTY_SHAPES or tag == "cxnSp"):
+                continue  # 글 없는 사용자 도형(custGeom)·잉크 등은 뺀다 - 기본 도형(사각형·타원·선)과 덱 shape 프리셋(화살표·별…)은 요소로
+            _shape_style(sh, item, theme)
+            if item["kind"] == "line":
+                x, y, w, h = item["box"]
+                fh, fv = item.pop("flip")
+                item["pts"] = [x + w if fh else x, y + h if fv else y, x if fh else x + w, y if fv else y + h]
+                if not item.get("line"):
+                    continue  # 보이지 않는 선
+            elif item.get("fill") == "none" and item.get("line") == "none" and not item.get("fillSkipped"):
+                continue  # 채움도 선도 없는 빈 글 상자
         items.append(item)
 
 
@@ -305,10 +661,11 @@ def extract(src, out_dir, images=True):
     prs = Presentation(str(src))
     scale = SLIDE_W / prs.slide_width if prs.slide_width else 1 / 9525
     imgs = _Images(out_dir / "images", images)
+    theme = _Theme(prs)
     doc = {"source": str(src), "slideSize": [SLIDE_W, round(prs.slide_height * scale)], "count": len(prs.slides), "slides": []}
     for n, sld in enumerate(prs.slides, 1):
         items = []
-        _walk(sld.shapes, _Xf(), n, imgs, scale, items)
+        _walk(sld.shapes, _Xf(), n, imgs, scale, items, theme)
         title = None
         try:
             if sld.shapes.title is not None:
@@ -373,6 +730,12 @@ def to_markdown(doc):
                     for r in rows[1:]:
                         L.append("  | " + " | ".join(_md_cell(c) for c in r) + " |")
                     L.append("")
+                if it.get("merge"):
+                    L.append("  - 병합 [행, 열, 행수, 열수]: " + json.dumps(it["merge"]))
+                if it.get("borders"):
+                    L.append("  - 칸 선 [행, 열, 변, 색, 두께 px, 종류]: " + json.dumps(it["borders"], ensure_ascii=False))
+                if it.get("cellFill"):
+                    L.append("  - 칸 채움 [행, 열, 색]: " + json.dumps(it["cellFill"]))
             elif k == "chart":
                 L.append(f"- **차트** {it['type']}" + (f" - {it['title']}" if it.get("title") else "") + box)
                 if it.get("categories"):
@@ -391,8 +754,12 @@ def to_markdown(doc):
                 L.append(f"- **{'미디어' if k == 'media' else '포함 개체(OLE)'}** {it.get('name')}{box} - 꺼내지 않음")
                 if it.get("paragraphs"):
                     L.append("  - 글: " + " / ".join(p["text"] for p in it["paragraphs"]))
-            elif k == "shape" and it.get("shape"):
-                L.append(f"- **도형** {it['shape']}{box} - 덱 shape 요소(shape: \"{it['shape']}\")")
+            elif k == "shape" and (it.get("shape") or it.get("prst")):
+                deck_t = it.get("shape") or ("ellipse" if it.get("prst") == "ellipse" else "rect")
+                st = (f" · 채움 {json.dumps(it['fill'], ensure_ascii=False)}" if it.get("fill") else "") + (f" · 선 {json.dumps(it['line'], ensure_ascii=False)}" if it.get("line") else "")
+                L.append(f"- **도형** {deck_t}{box}{st} - 덱 " + (f"shape 요소(shape: \"{it['shape']}\")" if it.get("shape") else f"{deck_t} 요소"))
+            elif k == "line":
+                L.append(f"- **선** {it['pts']} 선 {json.dumps(it.get('line'), ensure_ascii=False)}" + (" · 화살 머리" if any(it.get("heads") or []) else ""))
             else:
                 L.append(f"- {it.get('role') or k} {it.get('name')}{box}")
         if s.get("notes"):
@@ -507,6 +874,60 @@ def _make_sample(path):
     prs.save(str(path))
 
 
+def _make_table_sample(path):
+    """병합(2×2 · 1×3 · 3×1) · 칸 선(실선 · 긴 점선 · 점선 · 없음) · 칸 채움(반투명) · 칸 글 여러 문단이 든 5×5 표(python-pptx 로 PowerPoint 꼴 XML)"""
+    from lxml import etree
+    from pptx import Presentation
+    from pptx.util import Emu, Inches
+    prs = Presentation()
+    prs.slide_width, prs.slide_height = Emu(12192000), Emu(6858000)
+    s = prs.slides.add_slide(prs.slide_layouts[6])
+    t = s.shapes.add_table(5, 5, Inches(1), Inches(1), Inches(10), Inches(4)).table
+    for i in range(5):
+        for j in range(5):
+            t.cell(i, j).text = f"{i}{j}"
+    t.cell(0, 0).merge(t.cell(1, 1))  # 2×2
+    t.cell(0, 2).merge(t.cell(0, 4))  # 1×3
+    t.cell(2, 0).merge(t.cell(4, 0))  # 3×1
+    tf = t.cell(1, 2).text_frame
+    tf.text = "첫 줄"
+    p = tf.add_paragraph()
+    p.add_run().text = "둘째"
+    p.runs[0].font.bold = True
+    p.add_run().text = " 줄"
+
+    def ln(i, j, sides, rgb=None, w=9525, dash=None, alpha=None):
+        pr = t.cell(i, j)._tc.get_or_add_tcPr()
+        for sd in sides:
+            e = etree.SubElement(pr, f"{_A}ln{sd}")
+            if rgb is None:
+                e.set("w", "12700")
+                etree.SubElement(e, f"{_A}noFill")
+                continue
+            e.set("w", str(w))
+            etree.SubElement(etree.SubElement(e, f"{_A}solidFill"), f"{_A}srgbClr").set("val", rgb)
+            if dash:
+                etree.SubElement(e, f"{_A}prstDash").set("val", dash)
+        if alpha is not None:
+            c = etree.SubElement(etree.SubElement(pr, f"{_A}solidFill"), f"{_A}srgbClr")
+            c.set("val", "00FF00")
+            etree.SubElement(c, f"{_A}alpha").set("val", str(alpha))
+    ln(2, 2, "LRTB", "FF0000", 19050)  # 실선 2px - 네 변(위 칸 B · 왼쪽 칸 R 로 한 번씩)
+    ln(2, 3, "B", "0000FF", 9525, "dash")  # 긴 점선 1px
+    ln(3, 3, "R", "00AA00", 28575, "sysDot")  # 점선 3px
+    ln(4, 4, "L", None, alpha=50000)  # 선 없음 + 칸 채움 50%
+    prs.save(str(path))
+
+
+def _shape_sample_deck():
+    """글자 없는 도형 · 선 · 그 도형에 단 댓글 - 우리 export 로 PPTX 를 만든다"""
+    return {"id": "imp-shape", "title": "빈 도형", "slides": [{"id": "s01", "elements": [
+        {"id": "r1", "type": "rect", "x": 100, "y": 100, "w": 200, "h": 120, "fill": "#336699", "stroke": "#FF0000", "strokeWidth": 2, "strokeDash": "dash"},
+        {"id": "o1", "type": "ellipse", "x": 400, "y": 100, "w": 160, "h": 160, "fill": "#FFCC0080"},
+        {"id": "l1", "type": "arrow", "x1": 100, "y1": 400, "x2": 500, "y2": 300, "color": "#000000", "width": 2, "head": "end"}],
+        "comments": [{"id": "c1", "author": "점검", "at": "2026-12-19T00:00:00.000Z", "text": "빈 상자에 단 댓글", "anchor": {"el": "r1"}}]}]}
+
+
 def selftest(out_dir):
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -526,6 +947,49 @@ def selftest(out_dir):
         ("그룹 글", any(i["kind"] == "text" and i["paragraphs"][0]["text"] == "그룹 안 글" and i["box"] == [576, 384, 288, 48] and i.get("pt") == 14
                      for i in s3["shapes"])),
         ("종류", "chart" in kinds3 and "image" in kinds3 and "text" in kinds3),
+    ]
+    # 표 - 병합 · 칸 선 · 칸 채움 · 여러 문단
+    ts = out_dir / "table.pptx"
+    _make_table_sample(ts)
+    td = extract(ts, out_dir / "table", images=False)
+    tb = next((i for i in td["slides"][0]["shapes"] if i["kind"] == "table"), {})
+    bds = tb.get("borders") or []
+    checks += [
+        ("표 병합 2×2·1×3·3×1", tb.get("merge") == [[0, 0, 2, 2], [0, 2, 1, 3], [2, 0, 3, 1]]),
+        ("표 덮인 칸 글 비움", (tb.get("rows") or [[]])[0][1:2] == [""] and tb["rows"][4][0] == ""),
+        ("표 칸 글 여러 문단", tb["rows"][1][2] == "첫 줄\n**둘째** 줄"),
+        ("표 칸 선 실선(위·왼쪽 칸 소유)", [1, 2, "B", "#FF0000", 2] in bds and [2, 1, "R", "#FF0000", 2] in bds and [2, 2, "BR", "#FF0000", 2] in bds),
+        ("표 칸 선 긴 점선", [2, 3, "B", "#0000FF", 1, "dash"] in bds),
+        ("표 칸 선 점선", [3, 3, "R", "#00AA00", 3, "dot"] in bds),
+        ("표 칸 선 없음", not any(b[:2] == [4, 3] and "R" in b[2] for b in bds) and not any(b[:2] == [4, 4] for b in bds)),
+        ("표 칸 채움 반투명", tb.get("cellFill") == [[4, 4, "#00FF0080"]]),
+        ("표 기본 선 끔 · 머리 행 끔", tb.get("rule") == "#00000000" and tb.get("header") is False),
+        ("표 열 폭·행 높이", tb.get("colW") == [192] * 5 and tb.get("rowH") == [76.8] * 5),
+    ]
+    import export_pptx  # 가져온 표 → 내보내기 → 다시 가져오기(main 의 export) - 병합 · 칸 선 · 칸 채움 · 글이 같은가
+    tdeck = to_deck(td, "imp-table", out_dir / "table")
+    te = next(e for e in tdeck["slides"][0]["elements"] if e["type"] == "table")
+    rt = out_dir / "table-rt.pptx"
+    export_pptx.export(json.loads(json.dumps(tdeck)), rt)
+    tb2 = next((i for i in extract(rt, out_dir / "table-rt", images=False)["slides"][0]["shapes"] if i["kind"] == "table"), {})
+    checks.append(("표 왕복", all(tb2.get(k) == tb.get(k) for k in ("rows", "merge", "borders", "cellFill", "rule", "header"))
+                   and te.get("merge") == tb.get("merge") and te.get("colMode") == "manual"))
+    # 빈 도형 · 선 · 도형에 단 댓글(요소 앵커)
+    ss = out_dir / "shapes.pptx"
+    export_pptx.export(_shape_sample_deck(), ss)
+    sd = extract(ss, out_dir / "shapes", images=False)
+    sdeck = to_deck(sd, "imp-shape", out_dir / "shapes")
+    els = sdeck["slides"][0]["elements"]
+    rect = next((e for e in els if e["type"] == "rect"), {})
+    ell = next((e for e in els if e["type"] == "ellipse"), {})
+    arr = next((e for e in els if e["type"] == "arrow"), {})
+    cm = (sdeck["slides"][0].get("comments") or [{}])[0]
+    checks += [
+        ("빈 사각형", rect.get("fill") == "#336699" and rect.get("stroke") == "#FF0000" and rect.get("strokeWidth") == 2 and rect.get("strokeDash") == "dash"
+         and [rect.get(k) for k in "xywh"] == [100, 100, 200, 120]),
+        ("빈 타원 반투명", ell.get("fill") == "#FFCC0080" and "stroke" not in ell),
+        ("화살표", [arr.get(k) for k in ("x1", "y1", "x2", "y2")] == [100, 400, 500, 300] and arr.get("head") == "end" and arr.get("width") == 2),
+        ("빈 도형 댓글 = 요소 앵커", (cm.get("anchor") or {}).get("el") == rect.get("id") and rect.get("id") is not None),
     ]
     bad = [n for n, ok in checks if not ok]
     print("selftest: " + ("모두 통과 " + str([n for n, _ in checks]) if not bad else "실패 " + str(bad)))
@@ -596,7 +1060,16 @@ def to_deck(doc, deck_id, out_dir, title=None):
                     els.append(el)
             elif k == "table" and it.get("rows"):
                 rows = [[str(c) for c in r] for r in it["rows"]]
-                els.append({"id": nid(), "type": "table", "x": x, "y": y, "w": w, "h": h, "rows": rows, "colW": [1] * max(1, len(rows[0])), "size": 16})
+                el = {"id": nid(), "type": "table", "x": x, "y": y, "w": w, "h": h, "rows": rows, "colW": [1] * max(1, len(rows[0])),
+                      "size": int(round(float(it["pt"]) * 4 / 3)) if it.get("pt") else 16}
+                if it.get("colW") and len(it["colW"]) == len(rows[0]) and all(v > 0 for v in it["colW"]):
+                    el["colW"], el["colMode"] = list(it["colW"]), "manual"  # 원본 열 폭(px) 그대로 - 자동 맞춤이 다시 나누지 않게
+                if it.get("rowH") and len(it["rowH"]) == len(rows) and all(v > 0 for v in it["rowH"]):
+                    el["rowH"] = list(it["rowH"])
+                for key in ("header", "rule", "merge", "borders", "cellFill"):  # 병합 · 칸 선 · 칸 채움(_table)
+                    if key in it:
+                        el[key] = it[key]
+                els.append(el)
             elif k == "image" and it.get("file"):
                 src = Path(out_dir) / it["file"]
                 if src.is_file():
@@ -611,8 +1084,34 @@ def to_deck(doc, deck_id, out_dir, title=None):
                 if it.get("title"):
                     el["title"] = it["title"]
                 els.append(el)
-            elif k == "shape" and it.get("shape"):
-                els.append({"id": nid(), "type": "shape", "shape": it["shape"], "x": x, "y": y, "w": w, "h": h, "text": "", "fill": "primary-container"})
+            elif k == "shape" and (it.get("shape") or it.get("prst") in ("rect", "roundRect", "ellipse")):
+                # 글자 없는 도형 - 프리셋(화살표·별…)은 shape, 사각형·둥근 사각형은 rect(radius), 타원은 ellipse. 채움·테두리·회전은 원본(_shape_style)
+                if it.get("shape"):
+                    el = {"id": nid(), "type": "shape", "shape": it["shape"], "x": x, "y": y, "w": w, "h": h, "text": ""}
+                else:
+                    el = {"id": nid(), "type": "ellipse" if it["prst"] == "ellipse" else "rect", "x": x, "y": y, "w": w, "h": h}
+                    if it.get("adj"):
+                        el["radius"] = round(min(0.5, it["adj"]) * min(w, h), 1)
+                fill = it.get("fill")
+                if fill is None and "fill" not in it and "line" not in it:
+                    fill = "primary-container"  # 옛 추출 결과(채움을 읽지 않던 slides.json)
+                if fill and fill != "none":
+                    el["fill"] = fill
+                ln = it.get("line")
+                if isinstance(ln, list):
+                    el["stroke"], el["strokeWidth"] = ln[0], ln[1]
+                    if ln[2]:
+                        el["strokeDash"] = ln[2]
+                if it.get("rot"):
+                    el["rot"] = it["rot"]
+                els.append(el)
+            elif k == "line" and it.get("pts") and isinstance(it.get("line"), list):
+                (x1, y1, x2, y2), ln, hd = (int(round(v)) for v in it["pts"]), it["line"], it.get("heads") or [False, False]
+                head = "both" if hd[0] and hd[1] else "start" if hd[0] else "end" if hd[1] else "none"
+                el = {"id": nid(), "type": "arrow" if head != "none" else "line", "x1": x1, "y1": y1, "x2": x2, "y2": y2, "color": ln[0], "width": ln[1], "head": head}
+                if ln[2]:
+                    el["dash"] = ln[2]
+                els.append(el)
             elif k == "smartart" and it.get("texts"):
                 els.append({"id": nid(), "type": "bullets", "x": x, "y": y, "w": w, "h": h, "items": list(it["texts"]), "size": 18})
         sl = {"id": f"s{s['n']:02d}", "layout": "import", "elements": els}
@@ -620,7 +1119,7 @@ def to_deck(doc, deck_id, out_dir, title=None):
             sl["notes"] = s["notes"]
         if s.get("comments"):  # 댓글 - 오른쪽 위가 댓글 자리와 맞는 요소에 다시 단다(내보낸 덱을 다시 읽으면 같은 요소)
             import pptx_comments
-            sl["comments"] = pptx_comments.to_threads(s["comments"], {e["id"]: (e["x"], e["y"], e["w"], e["h"]) for e in els}, sl["id"])
+            sl["comments"] = pptx_comments.to_threads(s["comments"], {e["id"]: pptx_comments.el_box(e) for e in els}, sl["id"])
         if s.get("hidden"):
             sl["hidden"] = True
         slides.append(sl)
