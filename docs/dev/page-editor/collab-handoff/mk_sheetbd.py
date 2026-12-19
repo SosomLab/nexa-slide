@@ -121,15 +121,15 @@ const ok=out.grid.nogrid&&out.grid.bs&&out.grid.eq&&out.fz.bs&&out.fz.eq&&out.fz
 const k=await undoTo(s0); const back=snap()===s0;
 return (ok&&back)||J({out,k,back});"""
 
-# 8 - 시트 범위 복사 → 공용 모형 칸 bd({c, w(px), dash}) · HTML 'Wpt dashed' → 슬라이드에 붙여넣기 → 표 객체 borders 에 굵기(px) · dash
+# 8 - 시트 범위 복사 → 공용 모형 칸 bd({c, w(px), dash}) · HTML 'Wpt dashed' → 슬라이드에 붙여넣기 → 표 객체 칸 bd 에 굵기(px) · dash(0.26.11 PG-134 ⑤ ⑥ - 전에는 borders [r, c, 변, 색, px, dash] · 칸 bd = { 변: [색, px, dash] })
 S8 = r"""const s0=snap(); await sel(1,1,2,2); await last({where:'all',w:2.25,c:'#FF0000',dash:'dash'}); const B2=bd('B2');
 window.__CN=[]; await sel(1,1,2,2); ED().focus(); await w(100); const c=await copyEv(ED()); await until(()=>(window.__CN||[]).length,4000);
-const nb=(window.__CN||[])[0], el=nb&&(nb.els||[])[0], bs=(el&&el.borders)||[];
+const nb=(window.__CN||[])[0], el=nb&&(nb.els||[])[0]; const cbd=(t)=>{const o=[];((t&&t.rows)||[]).forEach((r,i)=>((r&&r.cells)||[]).forEach((x,j)=>{if(x&&typeof x==='object'&&x.bd) for(const k of Object.keys(x.bd)) o.push([i,j,k,...x.bd[k]]);}));return o;}; const bs=cbd(el);
 sessionStorage.setItem('sbd_clip',J({c:{p:c.p,h:c.h}}));
-const okPort=el&&el.type==='table-obj'&&bs.length>=12&&bs.every(b=>lo(b[3])==='#ff0000'&&+b[4]===3&&b[5]==='dash');
+const okPort=el&&el.type==='table-obj'&&!('borders' in el)&&bs.length>=12&&bs.every(b=>lo(b[3])==='#ff0000'&&+b[4]===3&&b[5]==='dash');
 const tds=(c.h.match(/<td[^>]*>/g)||[]).length, okHtml=tds===4&&(c.h.match(/2\.25pt dashed #ff0000/gi)||[]).length===12;
 const k=await undoTo(s0); const back=snap()===s0;
-return (c.pd&&okPort&&okHtml&&back)||J({pd:c.pd,B2,okPort,okHtml,tds,native:el?{type:el.type,borders:bs.slice(0,16)}:nb,h:c.h.slice(0,600),k,back});"""
+return (c.pd&&okPort&&okHtml&&back)||J({pd:c.pd,B2,okPort,okHtml,tds,native:el?{type:el.type,cbd:bs.slice(0,16),borders:el.borders}:nb,h:c.h.slice(0,600),k,back});"""
 
 # 9 - 0.26.4 겹친 변 접기(d85c0df) - Excel 꼴 HTML(칸마다 네 변) 붙여넣기 → 위·왼쪽 칸의 b · r 만 · dot-dash = 대시
 S9 = r"""const s0=snap(); const TD='border:.5pt solid #000000'; const H='<table><tr><td style="'+TD+'">1</td><td style="'+TD+'">2</td></tr><tr><td style="'+TD+'">3</td><td style="'+TD+'">4</td></tr></table>';
@@ -146,12 +146,12 @@ SL0 = COMMON + r"""await until(()=>window.NexaStudioLink&&NexaStudioLink.S&&Nexa
 """
 S8B = r"""const v=JSON.parse(sessionStorage.getItem('sbd_clip')||'null'); if(!v) return 'no copied clip';
 KD('Escape',{},document.body); await w(100); const n0=els().length; const pd=await pasteEv(v.c,document.body); await until(()=>els().length>n0,6000); await w(300);
-const t=els().find(e=>e.type==='table-obj')||{}; const bs=t.borders||[];
+const t=els().find(e=>e.type==='table-obj')||{}; const cbd=(t)=>{const o=[];((t&&t.rows)||[]).forEach((r,i)=>((r&&r.cells)||[]).forEach((x,j)=>{if(x&&typeof x==='object'&&x.bd) for(const k of Object.keys(x.bd)) o.push([i,j,k,...x.bd[k]]);}));return o;}; const bs=cbd(t);
 const thick=bs.filter(b=>lo(b[3])==='#ff0000'&&+b[4]===3&&b[5]==='dash');
-const ok=pd&&t.type==='table-obj'&&bs.length>=12&&thick.length===bs.length;
+const ok=pd&&t.type==='table-obj'&&!('borders' in t)&&bs.length>=12&&thick.length===bs.length;
 const rows=(t.rows||[]).map(r=>(r.cells||[]).map(x=>x&&typeof x==='object'?x.v:x));
 await undo(); const back=els().length===n0;
-return (ok&&back)||J({pd,n:els().length,type:t.type,rows,borders:bs.slice(0,16),back});"""
+return (ok&&back)||J({pd,n:els().length,type:t.type,rows,cbd:bs.slice(0,16),borders:t.borders,back});"""
 
 CLEAN = r"""const p=sessionStorage.getItem('sbd_png'); if(p==='\u0000'||p==null) localStorage.removeItem('nexa-clipPng'); else localStorage.setItem('nexa-clipPng',p);
 const l=sessionStorage.getItem('sbd_last'); if(l==='\u0000'||l==null) localStorage.removeItem('nexa-last-colors'); else localStorage.setItem('nexa-last-colors',l);
@@ -166,7 +166,7 @@ SH = [
     ("⑥ 얇은 실선 보존(0.26.7) - 1pt #00B050 · 0.5pt 기본 색 = 변 객체(굵기 그대로) · 0.75pt 만 색 글 하나로 접힘('#00b050') · 실행 취소", S6),
     ("⑦a 채움 칸 J10 굵은 3pt(채움 노랑 그대로 · inset) · 병합 J12:K13 2.25pt(J12 에만 · K12 · K13 없음) · 칸 폭 · 높이 그대로", S7A),
     ("⑦b 굵은 테두리 - 눈금선 끔 · 틀 고정(L12 - 고정 칸 안) · 확대 50% · 200% 에서 inset 그대로 · 같은 열 칸과 폭 같음 · 실행 취소로 원래대로", S7B),
-    ("⑧a 시트 B2:C3 2.25pt 빨강 대시 → 복사 → HTML 칸 4 · 변 12 '2.25pt dashed #ff0000' · PowerPoint 표 형식(clip-native 본문 · 가짜) borders 모두 [.., 3px, dash] · 실행 취소", S8),
+    ("⑧a 시트 B2:C3 2.25pt 빨강 대시 → 복사 → HTML 칸 4 · 변 12 '2.25pt dashed #ff0000' · PowerPoint 표 형식(clip-native 본문 · 가짜) 표 객체 칸 bd 변 12 이상 모두 [#ff0000, 3px, dash] · borders 키 없음(0.26.11) · 실행 취소", S8),
     ("⑨ 겹친 변 접기(0.26.4) - Excel 꼴 HTML 2×2(칸마다 네 변 .5pt) 붙여넣기 M2 → M2 색 글 · N2 t r b · M3 l r b · N3 r b · 1.0pt dot-dash(Excel 쇄선) 붙여넣기 M6 → 네 변 대시 · 실행 취소", S9),
     ("  (정리) 시트 저장 기다림", "await until(()=>!S.dirty,10000); return !S.dirty||'dirty';"),
 ]
@@ -175,7 +175,7 @@ doc = {"base": "http://127.0.0.1:5667", "timeout": 600, "pages": [
     {"url": "/studio/#tbltest/1", "wait": 2500, "steps": [{"name": "덱 만들기 - zsbd(시트 · 채움 J10 · 병합 J12:K13) · zsbds(빈 슬라이드) · 복사 PNG 끔", "js": MAKE}]},
     {"url": "/studio/sheet.html?deck=zsbd", "wait": 3000, "steps": [{"name": n, "js": SH0 + js} for n, js in SH]},
     {"url": "/studio/#zsbds/1", "wait": 3000, "steps": [
-        {"name": "⑧b 슬라이드에 붙여넣기 → 표 객체 borders 모두 [.., #FF0000, 3px, dash](굵기 · 모양 유지) · 실행 취소", "js": SL0 + S8B},
+        {"name": "⑧b 슬라이드에 붙여넣기 → 표 객체 칸 bd 변 12 이상 모두 [#FF0000, 3px, dash](굵기 · 모양 유지) · borders 키 없음(0.26.11 PG-134 ⑤ ⑥) · 실행 취소", "js": SL0 + S8B},
         {"name": "  (정리) 복사 PNG · 마지막 색 · 클립 기록 되돌림", "js": CLEAN, "dump": True}]},
 ]}
 OUT.write_text(json.dumps(doc, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")

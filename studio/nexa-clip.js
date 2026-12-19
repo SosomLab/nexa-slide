@@ -539,7 +539,7 @@
         if (spEl && !sp.color && spEl.getAttribute("color")) sp.color = spEl.getAttribute("color");
         const size = cssPx(sp["font-size"] || p0["font-size"] || st["font-size"]), wt = sp["font-weight"] || p0["font-weight"] || st["font-weight"] || "", fs = sp["font-style"] || st["font-style"] || "";
         const cell = { t: ps.length ? ps.map(text).join("\n").replace(/\n+$/, "") : text(td) };
-        const bg = cssColor(st.background || st["background-color"] || td.getAttribute("bgcolor")), col = cssColor(sp.color || p0.color || st.color);
+        const bg = cssColor(st.background || st["background-color"] || td.getAttribute("bgcolor"), "fill"), col = cssColor(sp.color || p0.color || st.color, "text");  // windowtext · auto = 기본색 · 채움 없음("" - 공용 cssColor 규칙 · PG-185 ④)
         if (bg) cell.bg = bg; if (col) cell.c = col;
         if (/bold|[6-9]00/i.test(wt) || td.querySelector("b, strong")) cell.b = true;
         if (/italic/i.test(fs) || td.querySelector("i, em")) cell.i = true;
@@ -549,8 +549,8 @@
         if (opt && opt.face) { const ff = faceOf(sp["font-family"] || p0["font-family"] || st["font-family"]); if (ff) cell.ff = ff; }  // 글꼴 이름도 크기 · 색과 같은 순서(span → 문단 → 칸 → 규칙)
         const ign = p.ign;  // 엑셀의 넘쳐 보이는 글(colspan + mso-ignore:colspan) = 병합 아님 - 나머지 자리는 빈칸
         if (rs > 1) cell.rs = rs; if (cs > 1 && !ign) cell.cs = cs;
-        // rule 을 셀 때의 색 = 칸 선(bdOfCss)과 같은 읽기 - windowtext · auto · 색 없는 선 = #000000(전에는 cssColor 가 null 이라 rule 이 비어 bdFold 가 기본 선을 못 뺐다 · 0.25.224 PG-160d)
-        const bv = st.border || st["border-bottom"], bs = bv ? bdOfCss(bv) : null, bc = bs ? (bs.w > 0 ? String(bs.c).toUpperCase() : null) : cssColor(st["border-color"]); if (bc) borders[bc] = (borders[bc] || 0) + 1;
+        // rule 을 셀 때의 색 = 칸 선(bdOfCss)과 같은 읽기 - windowtext · auto · 색 없는 선 = #000000(전에는 cssColor 가 null 이라 rule 이 비어 bdFold 가 기본 선을 못 뺐다 · 0.25.224 PG-160d) · border-color 만 적힌 칸도 같은 규칙(cssColor "border" - PG-185 ④)
+        const bv = st.border || st["border-bottom"], bs = bv ? bdOfCss(bv) : null, bc = bs ? (bs.w > 0 ? String(bs.c).toUpperCase() : null) : cssColor(st["border-color"], "border"); if (bc) borders[bc] = (borders[bc] || 0) + 1;
         // 칸 선(변마다 - F16): border-top … 가 있으면 그것 · 없으면 border. 모든 칸이 같으면 아래 bdFold 가 지운다(전과 같은 rule 하나)
         const bdv = {}; for (const [k2, s] of [["t", "top"], ["r", "right"], ["b", "bottom"], ["l", "left"]]) { const v2 = bdOfCss(st["border-" + s] != null ? st["border-" + s] : st.border); if (v2) bdv[k2] = v2; }
         if (Object.keys(bdv).length) cell.bd = bdv;
@@ -1030,12 +1030,19 @@
     }
     return out;
   }
-  /** 공용 모형의 표 → 슬라이드 표 객체(table-obj) - 열 너비 · 행 높이 · 칸 서식(b · i · c · bg · al · va · size) · 병합(spans) */
+  /** 칸 선(bdBorders 와 같은 입력 · 같은 값) → 표 객체 칸 bd 격자 nr × nc [[{ T, B, L, R: [색, 굵기 px, 종류?] } | null]] - 붙여넣은 표 객체의 칸 선 자리(PG-134 ⑤ ⑥ · DR-P51).
+   *  0.26.8 부터 칸 자신의 bd 가 격자(gridLines)를 이기므로(tableCellStyles · table_cell_styles) 덧씌우기 borders 대신 칸 bd 에 둔다 - 테두리 창 '지우기' · '이 변만' 이 칸 bd 로 다룬다 */
+  function bdCells(cells, nr, nc) {
+    const g = Array.from({ length: nr }, () => Array(nc).fill(null));
+    for (const [i, j, K, ...v] of bdBorders(cells, nr, nc)) (g[i][j] = g[i][j] || {})[K] = v;
+    return g;
+  }
+  /** 공용 모형의 표 → 슬라이드 표 객체(table-obj) - 열 너비 · 행 높이 · 칸 서식(b · i · c · bg · al · va · size) · 병합(spans) · 칸 선은 칸 bd(bdCells - 전에는 덧씌우기 borders) */
   function tableObj(it) {
     const rows = it.rows || [], nc = Math.max(1, ...rows.map((r) => r.length)), cw = Array.isArray(it.colW) && it.colW.length === nc ? it.colW : Array(nc).fill(Math.max(40, (+it.w || nc * 120) / nc));
     const rh = Array.isArray(it.rowH) && it.rowH.length === rows.length ? it.rowH : Array(rows.length).fill(Math.max(20, (+it.h || rows.length * 28) / Math.max(1, rows.length)));
     const span = {}; for (const sp of it.spans || []) span[sp.r + ":" + sp.c] = [sp.rs || 1, sp.cs || 1];
-    const borders = bdBorders(it.cells, rows.length, nc);
+    const bdg = bdCells(it.cells, rows.length, nc);
     return { type: "table-obj", x: +it.x || 0, y: +it.y || 0, w: +it.w || cw.reduce((a, v) => a + v, 0), h: +it.h || rh.reduce((a, v) => a + v, 0), cols: cw.map((w) => ({ w: Math.max(1, Math.round(w)) })),
       rows: rows.map((r, i) => ({ h: Math.max(1, Math.round(rh[i])), cells: Array.from({ length: nc }, (_, j) => {
         const c = (it.cells && it.cells[i] && it.cells[i][j]) || {}, raw = String(r[j] == null ? "" : r[j]);
@@ -1043,8 +1050,9 @@
         if (c.bg) o.fill = c.bg; if (c.c) o.color = c.c; if (c.b) o.bold = true; if (c.i) o.italic = true;
         if (c.al && c.al !== "left") o.align = c.al; if (c.va && c.va !== "middle") o.valign = c.va; if (c.size) o.size = pxOfPt(c.size);
         if (span[i + ":" + j]) o.span = span[i + ":" + j];
+        if (bdg[i][j]) o.bd = bdg[i][j];
         return Object.keys(o).length === 1 ? v : o;
-      }) })), style: { header: false, gridLines: true, size: 14, ...(it.rule ? { rule: it.rule } : {}) }, ...(borders.length ? { borders } : {}) };
+      }) })), style: { header: false, gridLines: true, size: 14, ...(it.rule ? { rule: it.rule } : {}) } };
   }
   /** 공용 모형 → 슬라이드 요소(서버 clip_native 가 받는 꼴 · px · 색 #RRGGBB). other 는 뺀다 */
   function slideEls(list) {
@@ -1328,5 +1336,5 @@
   }
   /** 셀 · 칸 범위 복사의 HTML 에 표식을 넣는다(서버가 이 PC 의 복사인지 보는 표식 - 개체 복사의 data-nexa-clip 과 같다) → { html, id } */
   function markHtml(html) { const id = newId(); return { id, html: /<table/i.test(html) ? html.replace(/<table/i, `<table data-nexa-clip="${id}"`) : `<div data-nexa-clip="${id}"></div>` + html }; }
-  root.NexaClip = { bdSide, bdOfCss, bdFold, bdOfPage, pageOfBd, bdOfSlide, bdBorders, slideRich, slideCopy, fileSrcs, clipFiles, pastePics, clipPics, webPics, bigNote, fetchPic, moveIn, grpXf, xfPt, xfBox, rotNorm, slideEls, tableObj, portableOf, unmark, zwOff, zwPortable, chartSvg, svgPng, svgPics, shotSize, scalePng, shotCopy, shotItems, SHOT, pagePx, shotFetch, nativeSend, pptPaste, pptAsk, onNotice, notice, bump, baseUrl, appOf, textOverPic, htmlParts, sheetParts, htmlTables, picPlan, picPng, markEsc, slideText, htmlSlideText, richTable, markHtml, r1c1ToA1, xlFormulas, a1ToR1C1, xlsXml, xlsSend, xlsFontKeeps, xlHtmlFormula, xlHtmlBack, KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, nativeOn, draw, cropPng, wrap, writeWithPng, asText, htmlGrid, htmlTable, faceOf, faceMost, tsvGrid, readAll, choose, special, idOf, clean, cssColor, cssPx, cssDecl, tableHtml, famCss };
+  root.NexaClip = { bdSide, bdOfCss, bdFold, bdOfPage, pageOfBd, bdOfSlide, bdBorders, bdCells, slideRich, slideCopy, fileSrcs, clipFiles, pastePics, clipPics, webPics, bigNote, fetchPic, moveIn, grpXf, xfPt, xfBox, rotNorm, slideEls, tableObj, portableOf, unmark, zwOff, zwPortable, chartSvg, svgPng, svgPics, shotSize, scalePng, shotCopy, shotItems, SHOT, pagePx, shotFetch, nativeSend, pptPaste, pptAsk, onNotice, notice, bump, baseUrl, appOf, textOverPic, htmlParts, sheetParts, htmlTables, picPlan, picPng, markEsc, slideText, htmlSlideText, richTable, markHtml, r1c1ToA1, xlFormulas, a1ToR1C1, xlsXml, xlsSend, xlsFontKeeps, xlHtmlFormula, xlHtmlBack, KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, nativeOn, draw, cropPng, wrap, writeWithPng, asText, htmlGrid, htmlTable, faceOf, faceMost, tsvGrid, readAll, choose, special, idOf, clean, cssColor, cssPx, cssDecl, tableHtml, famCss };
 })(typeof window !== "undefined" ? window : globalThis);

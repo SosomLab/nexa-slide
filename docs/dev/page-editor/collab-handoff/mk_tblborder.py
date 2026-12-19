@@ -99,10 +99,10 @@ PG = [
      PGP + "const c=await rngCopy('tpd',['c11','c12']); keep('PGD',c); return c.pd&&/1\\.5pt dotted #0000FF/i.test(c.h)||J({pd:c.pd,h:(c.h||'').slice(-700)});"),
 ]
 SL2 = [
-    ("⑧d 그 칸을 슬라이드 첫 장에 Ctrl+V → 새 표 객체 - 0,0 칸 선 종류 dot 이 남음(borders 여섯째 자리 또는 칸 bd 셋째 자리) · 실행 취소",
+    ("⑧d 그 칸을 슬라이드 첫 장에 Ctrl+V → 새 표 객체 - 0,0 칸 선 종류 dot 이 칸 bd 셋째 자리에 남음 · borders 키 없음(0.26.11 PG-134 ⑤ ⑥ - 전에는 borders 여섯째 자리도 허용) · 실행 취소",
      SL0 + "const c=load('PGD'); if(!c) return 'no PGD'; await esc(); const r=await pasteWait(c,1); const e=r.nw[0]; if(!e) return J({pd:r.pd,none:true});\n"
-     "const bs=(e.borders||[]).filter(x=>+x[0]===0&&+x[1]===0); const c0=e.rows&&e.rows[0]&&((e.rows[0].cells||e.rows[0])[0]); const cb=c0&&typeof c0==='object'&&c0.bd;\n"
-     "const ok=bs.some(x=>x[5]==='dot')||(cb&&Object.values(cb).some(v=>Array.isArray(v)&&v[2]==='dot')); await esc(); await undo(1); return ok&&ids().length===r.ids0.length||J({type:e.type,borders:e.borders,cb,after:ids().length,before:r.ids0.length});"),
+     "const c0=e.rows&&e.rows[0]&&((e.rows[0].cells||e.rows[0])[0]); const cb=c0&&typeof c0==='object'&&c0.bd;\n"
+     "const ok=!('borders' in e)&&!!cb&&Object.values(cb).some(v=>Array.isArray(v)&&v[2]==='dot'); await esc(); await undo(1); return ok&&ids().length===r.ids0.length||J({type:e.type,borders:e.borders,cb,after:ids().length,before:r.ids0.length});"),
     ("  (영어로 바꿈 - 다음 화면을 영어로)", "try{localStorage.setItem('nexa-lang','en');}catch(e){} return true;"),
 ]
 EN = [

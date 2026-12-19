@@ -7,7 +7,7 @@
 #          서식만 = 값 그대로 · 병합 옮김 · 메모 유지 / 수식만 = 채움 그대로 · 수식 상대 이동 / 빈 칸 건너뛰기 = 원본 빈 칸 자리 값 남음 · (HTML) 병합이 덮은 칸은 빈 칸 아님 / Excel 꼴 HTML 표도 넷 / 탭 글 = 없음 / 슬라이드 · 페이지 창 = 없음 / 영어
 #   PG-177 문단 기준 개체를 다른 문서에 = 본문 위끝에서 같은 높이 · 매는 블록 = 위끝이 그 높이 이하인 마지막 블록 / 짧은 문서 = 마지막 블록 안 / 같은 문서 = 전과 같음 / 저장 JSON 에 _top 없음 / 다른 작업 공간 그림 개체 같은 규칙 / 쪽 기준 = 전과 같음
 #   PG-160 슬라이드 표 borders [[1, null, "T", "#C00000", 2]] 복사 → HTML 그 행 칸 border-top:1.5pt solid #C00000 · 다른 칸 전과 같음 / 페이지 = 칸 border.top {w:1.5, c:#C00000} / 시트 = 칸 bd t #C00000 /
-#          Excel 꼴 HTML(합계 행 위 굵은 선만) → 슬라이드 표 borders 에 그 변 · 모두 같은 선 = rule 하나(전과 같음) / 페이지 표 한 칸 '바깥 굵게' → 슬라이드 · 시트 그 칸만
+#          Excel 꼴 HTML(합계 행 위 굵은 선만) → 슬라이드 표 객체 칸 bd 에 그 변(0.26.11 PG-134 ⑤ ⑥ - 전에는 borders) · 모두 같은 선 = rule 하나(전과 같음) / 페이지 표 한 칸 '바깥 굵게' → 슬라이드 · 시트 그 칸만
 #   PG-170 뒤 절반 개체 Ctrl+C → 같은 글만 든 클립보드(text/plain) Ctrl+V = 글(슬라이드 · 페이지 · 시트 · 시트 메뉴 붙여넣기) / 바로 Ctrl+V = 개체 / HTML 쓰기 실패(writeText 폴백) 뒤 = 글 일치로 개체 / 표식 없는 HTML 에도 Ctrl+Alt+V '복사한 개체 그대로'
 # 단계 이름에 '(info)' · '(재현)' 이 붙은 것 = 판정 없이 값을 덤프한다(dump)
 import json
@@ -184,21 +184,23 @@ return (!!op&&!d.dis&&/복사한 개체 그대로/.test(d.t||'')&&closed)||J({op
     ("PG-165s 슬라이드 Ctrl+Alt+V(HTML 표 + 탭 글) → 창에 서식만 · 수식만 · 행/열 바꿈 · 빈 칸 건너뛰기 없음 · 표로(default) 있음 · Esc",
      r"""await goS(2); await esc(); localStorage.removeItem('nexa-clip'); rdSet({'text/html':TBL,'text/plain':TSV}); altV(); const op=await until(()=>dlg(),4000); await w(300); const bs=dlgBtns(); const closed=await dlgClose(); window.__rd=null;
 return (!!op&&bs.includes('default')&&!SPV.some(v=>bs.includes(v))&&closed)||J({op:!!op,bs,closed});"""),
-    ("PG-160d Excel 꼴 HTML(얇은 선 .5pt windowtext · 합계 행 위만 1.5pt #C00000) → 슬라이드 2 Ctrl+V → 새 표 객체 · style.rule #000000 · borders = [[2,0,T,#C00000,2],[2,1,T,#C00000,2]] 만 · 실행 취소",
+    ("PG-160d Excel 꼴 HTML(얇은 선 .5pt windowtext · 합계 행 위만 1.5pt #C00000) → 슬라이드 2 Ctrl+V → 새 표 객체 · style.rule #000000 · 칸 bd = (2,0) · (2,1) {T: [#C00000, 2]} 만 · borders 키 없음(0.26.11 PG-134 ⑤ ⑥ - 전에는 borders [[2,0,T,…],[2,1,T,…]]) · 실행 취소",
      r"""await goS(2); await esc(); localStorage.removeItem('nexa-clip'); const H=""" + XL160 + r"""; const {pd,nw,ids0}=await pasteWait({p:'항목\t값\r\n가\t1\r\n합계\t1\r\n',h:H},1,8000); const t=nw.find(e=>e.type==='table-obj')||{};
-const ok=pd&&!!t.type&&up((t.style||{}).rule)==='#000000'&&srt(t.borders)===srt([[2,0,'T','#C00000',2],[2,1,'T','#C00000',2]]); const back=await undoTo(ids0);
-return (ok&&back)||J({pd,nw:nw.map(e=>e.type),style:t.style,borders:t.borders,back});"""),
-    ("PG-160e Excel 꼴 HTML(모든 칸 .5pt solid #4472C4 - 같은 선) → 새 표 객체 borders 없음 · style.rule #4472C4(전과 같은 모형) · 실행 취소",
+const cbd=(t)=>{const o=[];(t.rows||[]).forEach((r,i)=>((r&&r.cells)||[]).forEach((x,j)=>{if(x&&typeof x==='object'&&x.bd) for(const k of Object.keys(x.bd)) o.push([i,j,k,up(x.bd[k][0]),...x.bd[k].slice(1)]);}));return o;};
+const ok=pd&&!!t.type&&up((t.style||{}).rule)==='#000000'&&srt(cbd(t))===srt([[2,0,'T','#C00000',2],[2,1,'T','#C00000',2]])&&!('borders' in t); const back=await undoTo(ids0);
+return (ok&&back)||J({pd,nw:nw.map(e=>e.type),style:t.style,cbd:cbd(t),borders:t.borders,back});"""),
+    ("PG-160e Excel 꼴 HTML(모든 칸 .5pt solid #4472C4 - 같은 선) → 새 표 객체 borders 없음 · 칸 bd 없음 · style.rule #4472C4(전과 같은 모형) · 실행 취소",
      r"""await goS(2); await esc(); localStorage.removeItem('nexa-clip'); const H=""" + XLSAME + r"""; const {pd,nw,ids0}=await pasteWait({p:'항목\t값\r\n합계\t2\r\n',h:H},1,8000); const t=nw.find(e=>e.type==='table-obj')||{};
-const ok=pd&&!!t.type&&up((t.style||{}).rule)==='#4472C4'&&!('borders' in t); const back=await undoTo(ids0);
-return (ok&&back)||J({pd,nw:nw.map(e=>e.type),style:t.style,borders:t.borders,back});"""),
+const cbd=(t)=>{const o=[];(t.rows||[]).forEach((r,i)=>((r&&r.cells)||[]).forEach((x,j)=>{if(x&&typeof x==='object'&&x.bd) for(const k of Object.keys(x.bd)) o.push([i,j,k,up(x.bd[k][0]),...x.bd[k].slice(1)]);}));return o;};
+const ok=pd&&!!t.type&&up((t.style||{}).rule)==='#4472C4'&&!('borders' in t)&&cbd(t).length===0; const back=await undoTo(ids0);
+return (ok&&back)||J({pd,nw:nw.map(e=>e.type),style:t.style,cbd:cbd(t),borders:t.borders,back});"""),
     ("(쪽 끝) 늦춰 저장이 끝날 때까지 기다림", r"""const ok=await until(()=>!S.dirty,15000); return ok?true:'dirty 가 풀리지 않음';"""),
 ]
 SL2 = [
-    ("PG-160f 페이지 표 tk 한 칸(k11 네 변 thick) 칸 범위 복사(TK) → 슬라이드 2 Ctrl+V → 새 표 객체 굵은 선(#333333 · 2px)은 k11 테두리 위에만(k11 네 변 + 맞닿은 이웃 변 (0,1)L · (1,0)T 는 같은 선이라 허용) · 다른 선 없음 · 실행 취소",
-     r"""const c=load('TK'); if(!c) return 'no TK'; await goS(2); await esc(); const {pd,nw,ids0}=await pasteWait(c,1,8000); const t=nw.find(e=>e.type==='table-obj')||{}; const bs=t.borders||[];
-const ok=pd&&!!t.type&&['T','R','B','L'].every(k=>bs.some(b=>b[0]===0&&b[1]===0&&b[2]===k))&&bs.every(b=>up(b[3])==='#333333'&&b[4]===2&&((b[0]===0&&b[1]===0)||(b[0]===0&&b[1]===1&&b[2]==='L')||(b[0]===1&&b[1]===0&&b[2]==='T'))); const back=await undoTo(ids0);
-return (ok&&back)||J({pd,nw:nw.map(e=>e.type),style:t.style,borders:t.borders,back});"""),
+    ("PG-160f 페이지 표 tk 한 칸(k11 네 변 thick) 칸 범위 복사(TK) → 슬라이드 2 Ctrl+V → 새 표 객체 칸 bd 의 굵은 선(#333333 · 2px)은 k11 테두리 위에만(k11 네 변 + 맞닿은 이웃 변 (0,1)L · (1,0)T 는 같은 선이라 허용) · 다른 선 없음 · borders 키 없음(0.26.11 PG-134 ⑤ ⑥ - 전에는 borders) · 실행 취소",
+     r"""const c=load('TK'); if(!c) return 'no TK'; await goS(2); await esc(); const {pd,nw,ids0}=await pasteWait(c,1,8000); const t=nw.find(e=>e.type==='table-obj')||{}; const cbd=(t)=>{const o=[];(t.rows||[]).forEach((r,i)=>((r&&r.cells)||[]).forEach((x,j)=>{if(x&&typeof x==='object'&&x.bd) for(const k of Object.keys(x.bd)) o.push([i,j,k,up(x.bd[k][0]),...x.bd[k].slice(1)]);}));return o;}; const bs=cbd(t);
+const ok=pd&&!!t.type&&!('borders' in t)&&['T','R','B','L'].every(k=>bs.some(b=>b[0]===0&&b[1]===0&&b[2]===k))&&bs.every(b=>up(b[3])==='#333333'&&b[4]===2&&((b[0]===0&&b[1]===0)||(b[0]===0&&b[1]===1&&b[2]==='L')||(b[0]===1&&b[1]===0&&b[2]==='T'))); const back=await undoTo(ids0);
+return (ok&&back)||J({pd,nw:nw.map(e=>e.type),style:t.style,cbd:bs,borders:t.borders,back});"""),
     ("(쪽 끝) 늦춰 저장이 끝날 때까지 기다림", r"""const ok=await until(()=>!S.dirty,15000); return ok?true:'dirty 가 풀리지 않음';"""),
 ]
 

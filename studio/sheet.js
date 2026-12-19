@@ -2088,15 +2088,15 @@
   function parseHtmlTable(html) {
     const g = NexaHtmlGrid.htmlGrid(html, { find: "loose", css: "sheet", text: "cell" }); if (!g) return null;
     const xl = NexaHtmlGrid.appOf(html) === "excel";  // Excel 이 만든 HTML - 테두리 굵기를 실제보다 얇게 적는다(.5 · 1.0 · 2.0pt → 가는 · 중간 · 굵은 - SB.fromCss)
-    const toHex = (v) => { v = String(v || "").trim(); if (/^#[0-9a-f]{6}$/i.test(v)) return v.toUpperCase(); if (/^#[0-9a-f]{3}$/i.test(v)) return ("#" + v.slice(1).split("").map((x) => x + x).join("")).toUpperCase(); const m = /rgb\((\d+),\s*(\d+),\s*(\d+)\)/i.exec(v); if (m) return "#" + [m[1], m[2], m[3]].map((x) => (+x).toString(16).padStart(2, "0")).join("").toUpperCase(); return /^[a-z]+$/i.test(v) && window.NexaClip && NexaClip.cssColor ? NexaClip.cssColor(v) : null; };  // 이름으로 적은 색(white · red … - 엑셀은 기본 색을 이름으로 적는다)은 공용 표로
+    const toHex = (v, kind) => NexaHtmlGrid.cssColor(v, kind) || null;  // 색 읽기 = 공용 한 규칙(#hex · rgb() · 이름(엑셀은 기본 색을 이름으로 적는다) · windowtext · auto = 기본색 · window · transparent = 채움 없음 - PG-185 ④)
     const styleOf2 = (css) => {  // css = 칸의 .클래스 규칙 글 + 인라인 style(낮은 층 "sheet" - 선언 차례 그대로)
       const get = (k) => { let v = null; for (const m of css.matchAll(new RegExp(`(?:^|;)\\s*${k}\\s*:\\s*([^;]+)`, "gi"))) v = m[1].trim(); return v; };
       const o = {};
       const fw = get("font-weight"); if (fw && (fw === "bold" || +fw >= 600)) o.b = true;
       if (/italic/i.test(get("font-style") || "")) o.i = true;
       const td2 = get("text-decoration") || ""; if (/underline/i.test(td2)) o.u = true; if (/line-through/i.test(td2)) o.strike = true;
-      const col = toHex(get("color")); if (col && col !== "#000000" && col !== "#000") o.color = col;
-      const bg = toHex(get("background") || get("background-color")); if (bg && bg !== "#FFFFFF") o.fill = bg;
+      const col = toHex(get("color"), "text"); if (col && col !== "#000000" && col !== "#000") o.color = col;
+      const bg = toHex(get("background") || get("background-color"), "fill"); if (bg && bg !== "#FFFFFF") o.fill = bg;
       const al = (get("text-align") || "").toLowerCase(); if (["left", "center", "right"].includes(al)) o.align = al;
       const va = (get("vertical-align") || "").toLowerCase(); if (va === "top") o.valign = "top"; else if (va === "middle") o.valign = "middle";
       const fs2 = /([\d.]+)pt/.exec(get("font-size") || ""); if (fs2 && +fs2[1] !== defSize()) o.size = +fs2[1];
