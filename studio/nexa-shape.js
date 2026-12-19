@@ -88,6 +88,8 @@
   const r1 = (v) => Math.round(v * 10) / 10;
   /** 그림 효과(페이지 그림 개체 · 시트 그림) - 슬라이드 그림과 같은 이름 · 값(frame · glow 는 슬라이드 고유라 없다 - shape_style.IMAGE_EFFECTS) */
   const EFFECTS = ["round", "circle", "softEdge"];
+  /** 그림 효과 고르기 목록 [[값, 이름]…](세 화면 같은 이름 · 차례 - 그림 칸 · 슬라이드 서식 줄 · 속성의 효과 고르기. 슬라이드는 뒤에 액자 · 빛을 더한다) */
+  const EFFECT_LIST = [["", "없음"], ["round", "둥근 모서리"], ["circle", "원"], ["softEdge", "부드러운 가장자리"]];
   /** 그림 자르기 - 한 변의 최대 비율(render.js elImage · page-render.js cropBox · shape_style.CROP_MAX 와 같다) · 한 변씩 바꾸는 키 → 자리 */
   const CROP_MAX = 0.95, CROP_KEYS = { cropL: 0, cropT: 1, cropR: 2, cropB: 3 };
   /** 지금 자르기 [왼, 위, 오른, 아래](비율 · 0~0.95 로 묶음) - 없으면 [0, 0, 0, 0] */
@@ -337,7 +339,7 @@
     if (show("shadow")) h += shadowRows(o);  // 그림 그림자 - 도형과 같은 칸
     if (show("effect")) {  // 그림 효과 - 슬라이드 그림과 같은 표기(effect · effectLevel) · 세기는 둥근 모서리 · 부드러운 가장자리만(원은 없다)
       const e = EFFECTS.includes(o.effect) ? o.effect : "";
-      h += `<label>효과</label>${seg("effect", [["", "없음"], ["round", "둥근 모서리"], ["circle", "원"], ["softEdge", "부드러운 가장자리"]], e)}`;
+      h += `<label>효과</label>${seg("effect", EFFECT_LIST, e)}`;
       if (e === "round" || e === "softEdge") h += `<label>효과 세기</label>${seg("effectLevel", [["1", "약"], ["2", "중"], ["3", "강"]], String(Math.max(1, Math.min(3, +o.effectLevel || 2))))}`;
     }
     if (show("crop")) {  // 그림 자르기 - 왼 · 위 · 오른 · 아래 %(그림자 값 칸과 같은 숫자 칸 · 같은 bind 경로) · 자르기가 있으면 '자르기 없음'
@@ -359,7 +361,7 @@
     it.push({ h: a.title });
     if (a.dup) it.push({ label: "복제", key: "Ctrl+D", act: a.dup });
     if (a.del) it.push({ label: a.delLabel || "지우기", key: "Del", act: a.del });
-    if (a.order) it.push("-", { label: "맨 앞으로", act: () => a.order("front") }, { label: "앞으로 가져오기", act: () => a.order("fwd") }, { label: "뒤로 보내기", act: () => a.order("bwd") }, { label: "맨 뒤로", act: () => a.order("back") });
+    if (a.order) it.push("-", ...orderItems(a.order));
     if (shape && !lined) it.push("-", { label: "채움 없음", on: !o.fill && !o.fillOther, act: set("fill", "") }, { label: "채움 - 흰색", on: same(base6(o.fill), "#ffffff"), act: set("fill", "#ffffff") },
       { label: "채움 - 회색", on: same(base6(o.fill), "#eeeeee"), act: set("fill", "#eeeeee") }, { label: "채움 - 노랑", on: same(base6(o.fill), "#fff59d"), act: set("fill", "#fff59d") });
     if (shape) {
@@ -373,16 +375,25 @@
       it.push("-", ...[["none", "테두리 없음"], ["solid", "테두리 실선"], ["dash", "테두리 긴 점선"], ["dot", "테두리 점선"]].map(([v, l]) => ({ label: l, on: bk === v, act: set("bdash", v) })));
     }
     const rotOn = a.rotate !== false && !lined, shOn = (a.shadow === undefined ? a.rotate !== false : !!a.shadow) && !lined;
-    if (rotOn) {
-      const now = +o.rot || 0;
-      it.push("-", { h: "회전 " + now + "°" }, ...[0, 90, 180, 270].map((r) => ({ label: "회전 " + r + "°", on: now === r, act: set("rot", r) })),
-        { label: "오른쪽으로 15°", act: set("rot", now + 15) }, { label: "왼쪽으로 15°", act: set("rot", now - 15) });
-    }
+    if (rotOn) { const now = +o.rot || 0; it.push("-", ...rotItems(now, (r) => set("rot", r)(), (d) => set("rot", now + d)())); }
     if (shOn) { if (!rotOn) it.push("-"); it.push({ label: "그림자", on: !!o.shadow, act: set("shadow", o.shadow ? "" : "1") }); }  // 켜고 끄기만(값은 속성 칸)
     if (a.locked) for (const x of it) if (x && x.act && x.act !== a.dup && x.act !== a.del) x.disabled = true;  // 잠긴 개체 - 순서·채움·선·회전·그림자는 못 바꾼다(복제는 된다)
     if (a.extra && a.extra.length) it.push("-", ...a.extra);
     if (a.props) it.push("-", { label: "속성…", act: a.props });
     return it;
+  }
+
+  /** 겹침 순서 항목(세 화면 같은 문구 · 차례 · 단축키 - 개체 메뉴 · 슬라이드 위치 조정 메뉴가 같이 쓴다) - order(front | fwd | bwd | back).
+   *  단축키 = NexaObjects.keyCmd(Ctrl+] 앞으로 · Ctrl+[ 뒤로 · Alt 를 더하면 맨 앞 · 맨 뒤 - 세 화면 같은 키) */
+  function orderItems(order) {
+    return [{ label: "맨 앞으로", key: "Alt+Ctrl+]", act: () => order("front") }, { label: "앞으로 가져오기", key: "Ctrl+]", act: () => order("fwd") },
+      { label: "뒤로 보내기", key: "Ctrl+[", act: () => order("bwd") }, { label: "맨 뒤로", key: "Alt+Ctrl+[", act: () => order("back") }];
+  }
+  /** 회전 항목(세 화면 같은 문구 · 차례 - 개체 메뉴 · 슬라이드 서식 줄 ↻ ▾) - 머리 '회전 N°' → 0 · 90 · 180 · 270° → 오른쪽 · 왼쪽으로 15°.
+   *  abs(도) = 그 각도로 · rel(±15) = 지금에서 더하기(여럿을 고른 화면은 요소마다 더할 수 있게 따로 받는다). 각도는 시계 방향 · 중심 기준 */
+  function rotItems(now, abs, rel) {
+    return [{ h: "회전 " + now + "°" }, ...[0, 90, 180, 270].map((r) => ({ label: "회전 " + r + "°", on: now === r, act: () => abs(r) })),
+      { label: "오른쪽으로 15°", act: () => rel(15) }, { label: "왼쪽으로 15°", act: () => rel(-15) }];
   }
 
   /** host 안의 칸 연결 - 단추(data-ns + data-v)는 누를 때, 숫자 칸 · 글 칸(data-ns)은 값이 바뀔 때(change), [색…](data-ns-more)은 공용 색 고르기 창 */
@@ -444,5 +455,5 @@
     }, true);
   }
 
-  root.NexaShape = { KINDS, kindList, kindGroups, kindName, LINES, CLOSED, SWAP_GROUPS, HEADS, swapShape, SHADOW_DEF, isLine, base6, alphaPct, alphaHex, gradOf, canBorder, borderOf, shadowOf, apply, rows, mixedOf, menu, bind };
+  root.NexaShape = { KINDS, kindList, kindGroups, kindName, LINES, CLOSED, SWAP_GROUPS, HEADS, EFFECT_LIST, orderItems, rotItems, swapShape, SHADOW_DEF, isLine, base6, alphaPct, alphaHex, gradOf, canBorder, borderOf, shadowOf, apply, rows, mixedOf, menu, bind };
 })(typeof window !== "undefined" ? window : globalThis);

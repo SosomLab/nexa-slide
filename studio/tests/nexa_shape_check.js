@@ -248,5 +248,33 @@ eq2(P.borderCss({ w: 1, c: "red;x:y" }, {}, "mm"), "box-sizing:border-box;border
   for (const f of ["page_doc.py", "sheet_doc.py"]) ok(/shape_kinds\("(page|sheet)"\)/.test(fs.readFileSync(path.join(dir, f), "utf-8")), f + " 가 shape_style.shape_kinds 로 목록을 받음(따로 적은 튜플 없음)");
 }
 
+// ---------- ⑧ 순서 · 회전 · 효과 항목 공용(PG-133 ⑤ · PG-109 - 개체 메뉴 · 슬라이드 서식 줄 ↻ ▾ · 위치 조정 메뉴 · 그림 효과 고르기가 같은 문구 · 차례) ----------
+{
+  const fs = require("fs");
+  const calls = []; const ord = S.orderItems((h) => calls.push(h));
+  eq2(ord.map((x) => [x.label, x.key]), [["맨 앞으로", "Alt+Ctrl+]"], ["앞으로 가져오기", "Ctrl+]"], ["뒤로 보내기", "Ctrl+["], ["맨 뒤로", "Alt+Ctrl+["]], "orderItems - 문구 · 차례 · 단축키(NexaObjects.keyCmd 와 같은 키)");
+  ord.forEach((x) => x.act()); eq2(calls, ["front", "fwd", "bwd", "back"], "orderItems - act → order(how)");
+  const ab = [], rl = []; const ri = S.rotItems(90, (v) => ab.push(v), (d) => rl.push(d));
+  eq2(ri.map((x) => x.h || x.label + (x.on ? "✓" : "")), ["회전 90°", "회전 0°", "회전 90°✓", "회전 180°", "회전 270°", "오른쪽으로 15°", "왼쪽으로 15°"], "rotItems - 머리 · 문구 · 차례 · 지금 각도 ✓");
+  ri.filter((x) => x.act).forEach((x) => x.act()); eq2([ab, rl], [[0, 90, 180, 270], [15, -15]], "rotItems - abs(도) · rel(±15)");
+  // 개체 메뉴(NexaShape.menu)가 같은 항목을 쓴다 - 순서 넷 · 회전 머리부터 왼쪽으로 15° 까지
+  let got = null; const o = { shape: "rect", w: 10, h: 10, rot: 30 };
+  const m = S.menu(o, { title: "t", kind: "shape", set: (fn) => { got = fn(o); }, order: () => {} });
+  const lab = m.filter((x) => x && (x.label || x.h)).map((x) => x.h || x.label);
+  ok(lab.join("|").includes("맨 앞으로|앞으로 가져오기|뒤로 보내기|맨 뒤로"), "menu - 순서 = orderItems 차례");
+  ok(lab.join("|").includes("회전 30°|회전 0°|회전 90°|회전 180°|회전 270°|오른쪽으로 15°|왼쪽으로 15°"), "menu - 회전 = rotItems 차례");
+  m.find((x) => x && x.label === "오른쪽으로 15°").act(); eq2(got && got.rot, 45, "menu - 오른쪽으로 15° = 지금 + 15(전과 같음)");
+  m.find((x) => x && x.label === "회전 0°").act(); ok(got && !("rot" in got), "menu - 회전 0° = 키 삭제(전과 같음)");
+  ok(m.find((x) => x && x.label === "맨 앞으로").key === "Alt+Ctrl+]", "menu - 순서 항목에 단축키 표시(세 화면 같은 키)");
+  eq2(S.EFFECT_LIST, [["", "없음"], ["round", "둥근 모서리"], ["circle", "원"], ["softEdge", "부드러운 가장자리"]], "EFFECT_LIST - 그림 효과 이름 · 차례");
+  ok(/data-ns="effect" data-v="circle"[^>]*>원</.test(S.rows({ w: 10, h: 10 }, { kind: "image", only: ["effect"] })), "그림 칸 효과 = EFFECT_LIST");
+  // 슬라이드(studio.js)가 공용을 부른다 - 옛 고유 문구가 남지 않았다
+  const st = fs.readFileSync(path.join(dir, "studio.js"), "utf-8");
+  ok(/NexaShape\.rotItems\(/.test(st) && !/label: "\+15°"/.test(st) && !/label: "−15°"/.test(st), "슬라이드 서식 줄 ↻ ▾ = NexaShape.rotItems(옛 +15° · −15° 없음)");
+  ok((st.match(/NexaShape\.orderItems\(zorder\)/g) || []).length === 2 && !/맨 앞으로 가져오기/.test(st) && !/맨 뒤로 보내기/.test(st), "슬라이드 위치 조정(한 개 · 여럿) = NexaShape.orderItems(옛 '맨 앞으로 가져오기' 없음)");
+  ok(/const EFFECTS = \[\.\.\.NexaShape\.EFFECT_LIST, \["frame"/.test(st) && !/"원형"\], \["frame"/.test(st), "슬라이드 그림 효과 = 공용 넷 + 액자 · 빛");
+  ok(!/Render\.shapeNames\(\)/.test(st) && (st.match(/SHAPE_PRESETS\(\)/g) || []).length === 4, "슬라이드 도형 25종 목록 네 곳 = 공용 kindList('slide','preset')");
+}
+
 console.log(`nexa_shape_check: 통과 ${pass} · 실패 ${fail}`);
 process.exit(fail ? 1 : 0);
