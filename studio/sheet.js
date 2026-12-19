@@ -1869,10 +1869,11 @@
   }
   /** 테두리 - ln = {where, w(pt), c("" = 테마 선 색), dash}(공용 '마지막 테두리' 꼴 - NexaColor.setBorder) · where = all 모두 · box 바깥 · inner 안쪽 · top · bottom · left · right · clear 지우기.
    *  변 고르기 = 공용 NexaTable.borderSides · 한 변은 소유 칸 한 곳에만(이웃 칸의 맞닿은 반대쪽 변은 지운다 - Excel 과 같다) = sheetborder.js plan.
+   *  모양 '없음'(dash none - PG-134 ⑤) = 고른 변을 지운다(시트에는 '선 없음' 값이 없다 - 지우기와 같은 결과 · 이웃의 맞닿은 변도 plan 이 지운다).
    *  스타일(s)이 준 테두리를 지우면 {} 로 덮는다(전과 같다) */
   function applyBorder(ln) {
     const o0 = ln && typeof ln === "object" ? ln : { where: ln }, where = window.NexaColor ? NexaColor.tbWhere(o0.where) : o0.where || "all";
-    const val = where === "clear" ? null : SB.enc({ c: o0.c || "line", w: o0.w, dash: o0.dash });
+    const val = where === "clear" || o0.dash === "none" ? null : SB.enc({ c: o0.c || "line", w: o0.w, dash: o0.dash });
     mutate(() => {
       const sh = sheet(), by = new Map();
       for (const e of SB.plan(S.sel, merges(sh), where)) { const k = key(e.r, e.c); (by.get(k) || by.set(k, []).get(k)).push(e); }

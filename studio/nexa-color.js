@@ -135,7 +135,11 @@
   }
   // ---- 표 테두리의 '마지막 설정'(종류 tborder = {where, w(pt), c("#rrggbb" | "" 기본), dash}) - PPT 의 '테두리' 단추처럼 변 고르기까지 다시 적용
   //   where = 공용 이름: all 모두 · box 바깥 · inner 안쪽 · top · bottom · left · right · clear 지우기(세 화면이 자기 표 모형으로 옮긴다 - 못 하는 변은 가장 가까운 것으로)
+  //   dash = solid · dash · dot · none(모양 '없음' = 고른 변에 선 없음을 명시 - 표 기본 선을 가린다 · 시트는 지우기와 같은 결과 · PG-134 ⑤)
+  //   '지우기'(어디에) = 고른 범위의 칸 수준 설정을 없앤다(표 기본 선으로 돌아감 · 이웃 칸의 맞닿은 변도) - 세 화면 같은 뜻
   const TB_DEF = { where: "all", w: 1, c: "", dash: "solid" };
+  /** 테두리 창의 모양 목록 - 선 모양(LINE_DASH) + 없음 */
+  const BORDER_DASH = [...LINE_DASH, ["none", "없음"]];
   const TB_WHERE = { all: "모두", box: "바깥", inner: "안쪽", top: "위", bottom: "아래", left: "왼쪽", right: "오른쪽", clear: "지우기" };
   /** 슬라이드 셀 메뉴의 "each:<변>" 같은 화면 이름 → 공용 where */
   function tbWhere(w) { const m = /^each:([TBLR]+)$/.exec(w || ""); if (!m) return TB_WHERE[w] ? w : "all"; return { T: "top", B: "bottom", L: "left", R: "right" }[m[1]] || "all"; }
@@ -144,18 +148,18 @@
     const o = v && typeof v === "object" ? v : TB_DEF, w = tbWhere(o.where), c = /^#[0-9a-f]{6}/i.test(o.c || "") ? String(o.c).slice(0, 7) : "currentColor";
     const on = { top: "M1 1h12", bottom: "M1 13h12", left: "M1 1v12", right: "M13 1v12", inner: "M7 1v12M1 7h12" };
     const want = w === "all" ? ["top", "bottom", "left", "right", "inner"] : w === "box" ? ["top", "bottom", "left", "right"] : w === "clear" ? [] : [w];
-    const da = o.dash === "dash" ? ' stroke-dasharray="3 2"' : o.dash === "dot" ? ' stroke-dasharray="1 1.5"' : "";
+    const none = o.dash === "none", da = o.dash === "dash" ? ' stroke-dasharray="3 2"' : o.dash === "dot" ? ' stroke-dasharray="1 1.5"' : none ? ' stroke-dasharray="0.5 1.5" stroke-opacity="0.5"' : "";  // 없음 = 고른 변을 옅은 점으로
     return `<svg viewBox="0 0 14 14" width="14" height="14" aria-hidden="true" style="display:block;pointer-events:none"><path d="M1 1h12v12H1zM7 1v12M1 7h12" stroke="#bbb" stroke-width="0.6" fill="none" stroke-dasharray="1 1"/>`
-      + (want.length ? `<path d="${want.map((k) => on[k]).join("")}" stroke="${esc(c)}" stroke-width="${Math.max(1, Math.min(2.5, +o.w || 1))}"${da} fill="none"/>` : `<path d="M3 3l8 8M11 3l-8 8" stroke="currentColor" stroke-width="1"/>`) + `</svg>`;
+      + (want.length ? `<path d="${want.map((k) => on[k]).join("")}" stroke="${esc(c)}" stroke-width="${none ? 1 : Math.max(1, Math.min(2.5, +o.w || 1))}"${da} fill="none"/>` : `<path d="M3 3l8 8M11 3l-8 8" stroke="currentColor" stroke-width="1"/>`) + `</svg>`;
   }
-  const borderLabel = (v) => { const o = v && typeof v === "object" ? v : TB_DEF; return `${TB_WHERE[tbWhere(o.where)]} · ${+o.w || 1}pt · ${(LINE_DASH.find(([k]) => k === (o.dash || "solid")) || LINE_DASH[0])[1]}${o.c ? " · " + o.c : ""}`; };
+  const borderLabel = (v) => { const o = v && typeof v === "object" ? v : TB_DEF; return o.dash === "none" ? `${TB_WHERE[tbWhere(o.where)]} · 없음` : `${TB_WHERE[tbWhere(o.where)]} · ${+o.w || 1}pt · ${(LINE_DASH.find(([k]) => k === (o.dash || "solid")) || LINE_DASH[0])[1]}${o.c ? " · " + o.c : ""}`; };
   /** 표 테두리를 기억한다(공용 where 로 바꿔 · 색은 색 값으로) */
   function setBorder(v, css) { const o = { ...TB_DEF, ...(v || {}) }; o.where = tbWhere(o.where); o.c = toHex(o.c, css).slice(0, 7); o.w = +o.w || 1; o.dash = o.dash || "solid"; setPick("tborder", o, { swatch: borderSwatch, label: borderLabel }); return o; }
   /** 표 테두리 분리형 단추 HTML(왼쪽 = 마지막 테두리 · 오른쪽 ▾ = 화면의 테두리 메뉴) */
   const borderButton = (o = {}) => splitButton({ kind: "tborder", def: TB_DEF, swatch: borderSwatch, label: borderLabel, title: "테두리", ...o });
-  /** 테두리 창(분리형 테두리 단추의 ▾ - 시트 도구줄) - 페이지 표 칸의 '선 모양' + '선 적용'과 같은 구성 · 문구:
-   *  선 모양 = 굵기(LINE_W pt) · 색(공용 색 창 - opts.groups 테마 묶음 · '기본' = 화면의 테두리 기본 색) · 모양(LINE_DASH) → 선 적용 = 어디에(TB_WHERE 의 여덟 - 지우기 포함).
-   *  굵기 · 모양 · 색은 창 안에서 바꾸고(적용하지 않는다) '선 적용'의 한 자리를 누르면 onPick({where, w, c, dash}) 후 닫힌다(기억은 부르는 쪽 - setBorder).
+  /** 테두리 창(분리형 테두리 단추의 ▾ - 세 화면이 같이 쓴다: 슬라이드 서식 줄 '셀 테두리' · 페이지 옆 패널 칸 절 '테두리' · 시트 도구줄 · PG-134 ⑤) - 구성 · 문구 같음:
+   *  선 모양 = 굵기(LINE_W pt) · 색(공용 색 창 - opts.groups 그 화면의 색 묶음 · '기본' = 그 화면의 표 기본 선 색) · 모양(BORDER_DASH - 실선 · 긴 점선 · 점선 · 없음) → 선 적용 = 어디에(TB_WHERE 의 여덟 - 지우기 포함).
+   *  굵기 · 모양 · 색은 창 안에서 바꾸고(적용하지 않는다) '선 적용'의 한 자리를 누르면 onPick({where, w(pt), c, dash}) 후 닫힌다(기억은 부르는 쪽 - setBorder · 저장 형식으로 옮기기는 NexaBorder.fromPick).
    *  opts: now(시작 값 - 없으면 마지막 테두리 tborder) · groups · color(값 → CSS) · z · onPick */
   function openBorder(anchor, opts = {}) {
     const st = { ...TB_DEF, ...(opts.now || lastPick("tborder", TB_DEF)) };
@@ -165,11 +169,11 @@
       if (pending !== tok) return; pending = null;
       const d = document, m = d.createElement("div"); m.className = "menu nx-color nx-border"; m.setAttribute("role", "dialog"); m.setAttribute("aria-label", "테두리");
       const css = opts.color || ((v) => v), cHex = st.c ? barCss(st.c, css) : "";
-      const sel = (k, list) => `<select data-nbd="${k}" title="${k === "w" ? "선 굵기(pt)" : "선 종류"}">${list.map(([v, l]) => `<option value="${esc(v)}"${String(st[k]) === String(v) ? " selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
+      const sel = (k, list) => `<select data-nbd="${k}" title="${k === "w" ? "선 굵기(pt)" : "선 종류"}"${k === "w" && st.dash === "none" ? " disabled" : ""}>${list.map(([v, l]) => `<option value="${esc(v)}"${String(st[k]) === String(v) ? " selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
       const ws = LINE_W.includes(+st.w) ? LINE_W : [...LINE_W, +st.w].sort((a, b) => a - b);
       m.innerHTML = `<div class="h">선 모양</div><div style="display:flex;gap:4px;align-items:center;padding:2px 8px 6px">${sel("w", ws.map((w) => [w, w + "pt"]))}`
         + `<button type="button" data-nbd-c="1" title="선 색${st.c ? " " + esc(st.c) : " - 기본"}" aria-label="선 색" style="width:34px;height:22px;padding:0;border:1px solid #bbb;background:${esc(cHex || "transparent")}">${cHex ? "" : "기본"}</button>`
-        + `${sel("dash", LINE_DASH)}</div><div class="h">선 적용</div>`
+        + `${sel("dash", BORDER_DASH)}</div><div class="h">선 적용</div>`
         + Object.entries(TB_WHERE).map(([k, l]) => `<button type="button" role="menuitem" data-nbd-w="${k}" style="display:flex;align-items:center;gap:8px">${borderSwatch({ ...st, where: k })}<span>${esc(l)}</span></button>`).join("");
       if (opts.z) m.style.zIndex = String(opts.z);
       d.body.appendChild(m);
@@ -178,7 +182,7 @@
       m.style.top = (r.bottom + 4 + m.offsetHeight > root.innerHeight - 6 ? Math.max(6, r.top - 4 - m.offsetHeight) : r.bottom + 4) + "px";
       const redraw = () => { for (const b of m.querySelectorAll("[data-nbd-w]")) b.firstElementChild.outerHTML = borderSwatch({ ...st, where: b.dataset.nbdW }); };
       m.addEventListener("mousedown", (e) => { if (!e.target.closest("select")) e.preventDefault(); });
-      m.addEventListener("change", (e) => { const s = e.target.closest("[data-nbd]"); if (!s) return; st[s.dataset.nbd] = s.dataset.nbd === "w" ? +s.value : s.value; redraw(); });
+      m.addEventListener("change", (e) => { const s = e.target.closest("[data-nbd]"); if (!s) return; st[s.dataset.nbd] = s.dataset.nbd === "w" ? +s.value : s.value; const wsel = m.querySelector("[data-nbd=w]"); if (wsel) wsel.disabled = st.dash === "none"; redraw(); });  // 모양 '없음'이면 굵기는 쓰지 않는다
       m.addEventListener("click", (e) => {
         const b = e.target.closest("button"); if (!b) return;
         if (b.dataset.nbdC) {  // 색 - 공용 색 창(이 창은 닫혔다가 고른 색으로 다시 뜬다)
@@ -278,5 +282,5 @@
   }
   // dismiss = 떠 있는 창만 닫는다(띄우려고 기다리는 것은 그대로) - 화면의 "메뉴 닫기"(공용 closeMenu)가 부른다: 창을 연 바로 그 누름에서 불려도 예약한 열기를 지우지 않게
   root.NexaColor = { open, close: () => close(false), dismiss: () => close(false, true), busy: () => { sweep(); return !!cur || !!pending; }, STD,
-    LAST_DEF, button, splitButton, TB_DEF, TB_WHERE, tbWhere, borderSwatch, borderLabel, setBorder, borderButton, openBorder, openList, openLine, lineSwatch, lineLabel, lineMerge, LINE_W, LINE_DASH, last, setLast, lastPick, setPick, toHex, isMain, base6, alphaPct, withAlpha, parseHex, recent, remember };
+    LAST_DEF, button, splitButton, TB_DEF, TB_WHERE, BORDER_DASH, tbWhere, borderSwatch, borderLabel, setBorder, borderButton, openBorder, openList, openLine, lineSwatch, lineLabel, lineMerge, LINE_W, LINE_DASH, last, setLast, lastPick, setPick, toHex, isMain, base6, alphaPct, withAlpha, parseHex, recent, remember };
 })(typeof window !== "undefined" ? window : globalThis);
