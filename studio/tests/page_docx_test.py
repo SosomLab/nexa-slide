@@ -264,6 +264,22 @@ check("글-그림 간격 - square (0, 54000, 108000, 108000) · 돌린 square �
       dists == [(0, 54000, 108000, 108000)] * 2 + [(0, 54000, 0, 0)] + [(0, 0, 0, 0)] * 3, dists)
 check("글 앞 · 글 뒤 그림의 anchor 머리 글은 전과 글자 그대로(distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\")",
       dx_.count('<wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0"') == 3 and dx_.count("<wp:wrapNone/>") == 3, dx_.count('distT="0" distB="0" distL="0" distR="0"'))
+# 세로 자리 = 편집기가 그리는 자리(y + floatY · PG-196) - 돌린 그림의 둘러싸기 상자가 매인 문단 위로 넘치면 편집기는 그림을 내려 그리므로 DOCX 도 그 자리에 쓴다(화면 = Word).
+#   floatY 0 인 그림(안 돌림 · 180° · y 가 충분히 큼 · 글 앞 · 쪽 기준)은 posOffset = int(y × EMU) 전과 같은 글
+fyd = P.new_page("fy", "세로 자리")
+fyd["blocks"] = [{"id": "p1", "type": "p", "runs": [{"t": "문단 " * 40}]}]
+_fyo = [("a", {"wrap": "square", "w": 100, "h": 10, "rot": 45, "y": 2}), ("b", {"wrap": "topbottom", "w": 30, "h": 15, "rot": 90, "y": 0}),
+        ("c", {"wrap": "square", "w": 30, "h": 15, "rot": 60, "y": 3}), ("d", {"wrap": "topbottom", "w": 30, "h": 15, "rot": 90, "y": -4}),
+        ("e", {"wrap": "square", "w": 30, "h": 15, "y": 2}), ("f", {"wrap": "square", "w": 30, "h": 15, "rot": 180, "y": 2}), ("g", {"wrap": "topbottom", "w": 30, "h": 15, "rot": 90, "y": 10}),
+        ("h", {"w": 30, "h": 15, "rot": 90, "y": 0}), ("i", {"wrap": "square", "w": 15, "h": 30, "rot": 90, "y": 0})]
+fyd["objects"] = [{"id": k, "type": "image", "src": "assets/a.png", "anchor": "p1", "rel": "para", "x": 0, "alt": k, **v} for k, v in _fyo]
+fyx = ET.fromstring(zipfile.ZipFile(io.BytesIO(X.build(fyd, images=_gimg))).read("word/document.xml").decode("utf-8"))
+fyp = {a.find(f"{WP}docPr").get("descr"): int(a.find(f"{WP}positionV/{WP}posOffset").text) for a in fyx.iter(f"{WP}anchor")}
+check("세로 자리 - 100×10 45° y2 → 45mm · 30×15 90° 위아래 y0 → 7.5 · 60° y3 → 9.24 · 음수 y -4 → 0 + 7.5 · 안 돌림 · 180° · y10 · 글 앞 · 세로로 긴 90° 는 y 그대로",
+      fyp == {"a": 1620000, "b": 270000, "c": 332640, "d": 270000, "e": 72000, "f": 72000, "g": 360000, "h": 0, "i": 0}, fyp)
+check("float_y = 편집기 floatY(30×15 270° 7.5 · 60° 9.24 · 45° 8.41 · 100×10 45° 45 · 0 · 180 · 360 → 0)",
+      [X.float_y({"type": "image", "rel": "para", "wrap": "square", "w": w, "h": h, "rot": r, "y": 0}) for w, h, r in ((30, 15, 270), (30, 15, 60), (30, 15, 45), (100, 10, 45), (30, 15, 0), (30, 15, 180), (30, 15, 360))]
+      == [7.5, 9.24, 8.41, 45, 0, 0, 0])
 check("간격 값 = 편집기 WRAP_GAP", X.WRAP_GAP == 1.5 and X.wrap_dist(True, False) == (0, 54000, 108000, 108000) and X.wrap_dist(False, True) == (0, 54000, 0, 0) and X.wrap_dist(False, False) == (0, 0, 0, 0))
 # Word 16.0 이 직접 다시 매긴 값(30×15 · 15×30mm - office-live-tbl3 wref) - Word 는 좌우·위아래가 조금 비대칭이라 양쪽 평균과 견준다.
 #   위아래는 ±6350 EMU(0.5pt) 안(+9525 · 3175 올림으로 맞춤) · 좌우는 Word 가 오른쪽을 덜 잡아 45° 근처에서 평균보다 최대 50800 EMU(1.4mm) 크다(글이 조금 더 떨어질 뿐 가리지 않는다)

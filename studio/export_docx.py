@@ -462,6 +462,9 @@ def _object_image(o, ctx):
     square = para and o.get("wrap") == "square"  # 옆으로 흐름 - 단의 왼쪽/오른쪽 끝에 붙이고 글이 옆으로(정사각형 둘러싸기)
     topbottom = para and not square and o.get("wrap") == "topbottom"
     wrap = '<wp:wrapSquare wrapText="bothSides"/>' if square else "<wp:wrapTopAndBottom/>" if topbottom else "<wp:wrapNone/>"
+    fy = float_y(o) if square or topbottom else 0
+    # 세로 자리 = 편집기가 그리는 자리(max(0, y) + floatY - 돌린 그림의 둘러싸기 상자가 매인 문단 위로 넘치지 않게 내린 자리 · PG-196). floatY 가 0 이면 전과 같은 값(글자 그대로)
+    pos_v = int((max(0.0, float(o["y"])) + fy) * EMU) if fy > 0 else int(o["y"] * EMU)
     dist = wrap_dist(square, topbottom)  # 글-그림 간격 - 편집기(page-render.js WRAP_GAP)와 같게 · 글 앞/뒤(둘러싸기 없음)는 0(전과 같은 글)
     pos_h = (f'<wp:positionH relativeFrom="column"><wp:align>{"right" if o.get("side") == "right" else "left"}</wp:align></wp:positionH>' if square
              else f'<wp:positionH relativeFrom="{"column" if para else "page"}"><wp:posOffset>{int(o["x"] * EMU)}</wp:posOffset></wp:positionH>')
@@ -481,7 +484,7 @@ def _object_image(o, ctx):
     crop = shape_style.src_rect_xml(o)  # 그림 자르기 - blipFill 의 a:blip 뒤 · a:stretch 앞에 a:srcRect(슬라이드 export_pptx.do_image 의 crop 과 같은 뜻) · 없으면 "" (전과 같은 글)
     return (f'<w:r><w:drawing><wp:anchor distT="{dist[0]}" distB="{dist[1]}" distL="{dist[2]}" distR="{dist[3]}" simplePos="0" relativeHeight="{251658240 + ctx.pic}" behindDoc="{1 if o.get("z") == "behind" else 0}" locked="0" layoutInCell="1" allowOverlap="1">'
             f'<wp:simplePos x="0" y="0"/>{pos_h}'
-            f'<wp:positionV relativeFrom="{"paragraph" if para else "page"}"><wp:posOffset>{int(o["y"] * EMU)}</wp:posOffset></wp:positionV>'
+            f'<wp:positionV relativeFrom="{"paragraph" if para else "page"}"><wp:posOffset>{pos_v}</wp:posOffset></wp:positionV>'
             f'<wp:extent cx="{cx}" cy="{cy}"/><wp:effectExtent l="{ee[0]}" t="{ee[1]}" r="{ee[0]}" b="{ee[1]}"/>{wrap}<wp:docPr id="{ctx.pic}" name="Picture {ctx.pic}" descr="{alt}"/><wp:cNvGraphicFramePr/>'
             f'<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="{ctx.pic}" name="{name}"/><pic:cNvPicPr/></pic:nvPicPr>'
             f'<pic:blipFill>{f"<a:blip r:embed={chr(34)}{rid}{chr(34)}>{amt}</a:blip>" if amt else f"<a:blip r:embed={chr(34)}{rid}{chr(34)}/>"}{crop}<a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm{xattr}><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm>'
@@ -503,6 +506,35 @@ def wrap_dist(square, topbottom):
     if topbottom:
         return 0, gap, 0, 0
     return 0, 0, 0, 0
+
+
+def _r_js(v, k):
+    """JS Math.round(v * k) / k 와 같은 반올림(0.5 는 올림)"""
+    return math.floor(v * k + 0.5) / k
+
+
+def wrap_dy(w, h, deg):
+    """편집기 page-render.js wrapBox(w, h, rot).dy 와 같은 값(mm · 0.01 반올림) - 둘러싸기 상자가 돌리기 전 상자보다 위아래로 넓어진 길이(음수 = 좁아짐)"""
+    a = float(deg) % 360
+    if not a:
+        return 0.0
+    r = math.radians(a)
+    c, s = abs(math.cos(r)), abs(math.sin(r))
+    w, h = float(w), float(h)
+    H = w * s + h * c
+    sw = 45 <= a < 135 or 225 <= a < 315
+    return math.floor((max(w if sw else h, H) - h) * 50 + 0.5) / 100 + 0.0  # JS half(v) = Math.round(v * 50) / 100
+
+
+def float_y(o):
+    """편집기 page-render.js floatY 와 같은 값(mm) - 돌린 옆으로 흐름 · 위아래 그림(rel para)을 둘러싸기 상자 위 끝이 매인 문단 꼭대기보다 올라가지 않게 내리는 길이.
+    내보내기는 세로 자리를 y + 이 값(편집기가 그리는 자리)으로 써서 Word 와 화면이 같게 한다(Word 는 쪽 가운데 문단이면 그림을 두고 앞 문단 줄을 비켜 가게 하므로
+    저장 값 y 그대로 쓰면 화면과 최대 수십 mm 어긋난다). 돌리지 않은 그림 · 0° · 180° · y 가 충분히 큰 그림은 0(전과 같은 값)"""
+    rot = o.get("rot")
+    if not isinstance(rot, (int, float)) or isinstance(rot, bool) or not rot or o.get("type", "image") != "image" or o.get("rel") != "para" or o.get("wrap") not in ("square", "topbottom"):
+        return 0.0
+    v = wrap_dy(o.get("w") or 0, o.get("h") or 0, rot) - max(0.0, float(o.get("y") or 0))
+    return _r_js(v, 100) if v > 0 else 0.0
 
 
 def rot_effect_extent(w, h, deg):
