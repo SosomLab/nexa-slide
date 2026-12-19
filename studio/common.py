@@ -1222,6 +1222,7 @@ def table_cell_styles(el, cells, nc):
             k += 1
     rule = el.get("rule", "surface-container-high")
     bds = {}
+    grid_only = set()  # 격자(gridLines)가 그은 변 (행, 열, 변) - 맞닿은 변 해소에서 표 기본 선으로 본다(resolve_edges)
     if el.get("gridLines"):
         for i in range(nr):
             for j in range(nc):
@@ -1231,6 +1232,7 @@ def table_cell_styles(el, cells, nc):
                 if j == 0:
                     d["L"] = [rule, 1]
                 bds[(i, j)] = d
+                grid_only |= {(i, j, sd) for sd in d}
     for b in el.get("borders") or []:
         try:
             b = list(b)
@@ -1252,9 +1254,81 @@ def table_cell_styles(el, cells, nc):
                 for sd in sides:
                     if sd in "TBLR":
                         d[sd] = [col, w, ds] if ds else [col, w]
+                        grid_only.discard((i, j, sd))
     for (i, j), d in bds.items():
         if d:
             cells[i][j]["bd"] = {**(cells[i][j].get("bd") or {}), **d}
+    return grid_only
+
+
+def _edge_w(v):
+    try:
+        return float(v[1])
+    except (TypeError, ValueError, IndexError):
+        return 0.0
+
+
+def resolve_edges(g, span):
+    """맞닿은 변 해소(edge resolution) - render.js resolveEdges 와 같은 규칙. g = table_grid 결과, span = table_merges 의 span
+    → E[행][열] = {"T","B","L","R": [색, 두께, 종류?] | None} (덮인 칸 포함 모든 바닥 칸).
+    칸 한 변의 값 = 칸 bd(격자가 그은 변은 표 기본 선) · 없으면 기본(본문 행 아래 rule) · 합친 칸 바깥 변은 원점 칸의 값(안쪽 변은 제 값 그대로).
+    맞닿은 변(위 칸 B ↔ 아래 칸 T · 왼쪽 칸 R ↔ 오른쪽 칸 L, 같은 합친 칸 안은 제외)마다 이긴 값 하나:
+    ① 명시한 선(borders · 칸 bd)이 기본 선·없음을 이긴다 ② 둘 다 명시면 굵은 쪽 ③ 같으면 위·왼쪽 칸 - 이긴 값을 두 칸 모두에 쓴다
+    (PowerPoint 는 둘이 다르면 위·왼쪽 것을 그린다). ④ 둘 다 기본·없음이면 두 칸 제 값 그대로(옛 결과와 같다)."""
+    cells = g["cells"]
+    nr, nc = len(cells), len(g["colW"])
+    go = g.get("gridOnly") or set()
+    area = [[(i, j, 1, 1) for j in range(nc)] for i in range(nr)]
+    for (r, c), (rs, cs) in (span or {}).items():
+        for i in range(r, r + rs):
+            for j in range(c, c + cs):
+                area[i][j] = (r, c, rs, cs)
+
+    def own(i, j, s):
+        v = (cells[i][j].get("bd") or {}).get(s)
+        if v:
+            return v, (i, j, s) not in go
+        return ([g["rule"], 1] if s == "B" and not cells[i][j].get("head") else None), False
+    E, X = [], []
+    for i in range(nr):
+        E.append([])
+        X.append([])
+        for j in range(nc):
+            r, c, rs, cs = area[i][j]
+            edge = {"T": i == r, "B": i == r + rs - 1, "L": j == c, "R": j == c + cs - 1}
+            e, x = {}, {}
+            for s in "TBLR":
+                v, ex = own(r, c, s) if edge[s] else own(i, j, s)
+                e[s], x[s] = v, edge[s] and ex
+            E[i].append(e)
+            X[i].append(x)
+
+    def win(i1, j1, s1, i2, j2, s2):
+        if area[i1][j1][:2] == area[i2][j2][:2]:
+            return  # 같은 합친 칸 안
+        a, b, ax, bx = E[i1][j1][s1], E[i2][j2][s2], X[i1][j1][s1], X[i2][j2][s2]
+        if not ax and not bx:
+            return
+        w = (b if _edge_w(b) > _edge_w(a) else a) if ax and bx else (a if ax else b)
+        E[i1][j1][s1] = E[i2][j2][s2] = w
+        X[i1][j1][s1] = X[i2][j2][s2] = True
+    for i in range(1, nr):
+        for j in range(nc):
+            win(i - 1, j, "B", i, j, "T")
+    for i in range(nr):
+        for j in range(1, nc):
+            win(i, j - 1, "R", i, j, "L")
+    return E
+
+
+def table_edges(el, g=None):
+    """표 → (g, span, skip, E) - 격자 · 병합 · 맞닿은 변 해소(render.js tableEdges 와 같다)"""
+    g = g or table_grid(el)
+    if el.get("type") == "plan-table":
+        span, skip = {}, set()
+    else:
+        span, skip = table_merges({"merge": g["merge"]} if g.get("merge") is not None else el, len(g["cells"]), len(g["colW"]))
+    return g, span, skip, resolve_edges(g, span)
 
 
 TABLE_OBJ_CELL_KEYS = ("fill", "color", "bold", "italic", "align", "valign", "font", "face", "size", "pad", "bd")  # 셀 객체가 가질 수 있는 서식 키(우선순위 셀 > 행 > 열 > 표)
@@ -1320,10 +1394,10 @@ def table_obj_grid(el):
                     pass
         cells.append(row)
     rule = st.get("rule", el.get("rule", "surface-container-high"))
-    table_cell_styles({"cellFill": el.get("cellFill"), "borders": el.get("borders"), "gridLines": st.get("gridLines", el.get("gridLines")), "rule": rule,
-                       "banding": st.get("banding", el.get("banding")), "bandFill": st.get("bandFill", el.get("bandFill"))}, cells, nc)
+    grid_only = table_cell_styles({"cellFill": el.get("cellFill"), "borders": el.get("borders"), "gridLines": st.get("gridLines", el.get("gridLines")), "rule": rule,
+                                   "banding": st.get("banding", el.get("banding")), "bandFill": st.get("bandFill", el.get("bandFill"))}, cells, nc)
     return {"x": el["x"], "y": el["y"], "tw": el["w"], "colW": colW, "rowH": rowH, "cells": cells, "rule": rule,
-            "size": st.get("size", 16), "callouts": [], "merge": merge}
+            "size": st.get("size", 16), "callouts": [], "merge": merge, "gridOnly": grid_only}
 
 
 def table_to_obj(el):
@@ -1504,7 +1578,7 @@ def table_grid(el):
                            "font": "body" if hd else font_role(fonts[j] if j < len(fonts) and fonts[j] else def_font), "head": hd,
                            **({"face": face} if face else {})}
                           for j in range(nc)])
-    table_cell_styles(el, cells, nc)
+    grid_only = table_cell_styles(el, cells, nc)
     callouts = []
     if is_plan and cw:
         size = el.get("size", 15)
@@ -1523,4 +1597,4 @@ def table_grid(el):
                              "line": HL_ROLE[role][1] if role else "outline-variant",
                              "x": el["x"] + tw + 24, "y": cy - bh / 2, "w": cw, "h": bh, "cy": cy, "tx": el["x"] + tw})
     return {"x": el["x"], "y": el["y"], "tw": tw, "colW": colW, "rowH": rowH, "cells": cells,
-            "rule": el.get("rule", "surface-container-high"), "size": el.get("size", 16), "callouts": callouts}
+            "rule": el.get("rule", "surface-container-high"), "size": el.get("size", 16), "callouts": callouts, "gridOnly": grid_only}
