@@ -360,34 +360,18 @@
   }
   const DAY0 = Date.UTC(1899, 11, 30);
   const serialOf = (y, m, d) => (Date.UTC(y, m - 1, d) - DAY0) / 864e5;
-  function fmtDate(v, f) {
-    const t = new Date(DAY0 + Math.round(v * 864e5)), Y = t.getUTCFullYear(), M = t.getUTCMonth() + 1, D = t.getUTCDate(), h = t.getUTCHours(), mi = t.getUTCMinutes();
-    const p2 = (x) => String(x).padStart(2, "0");
-    return f.replace(/"([^"]*)"/g, "$1").replace(/yyyy/gi, Y).replace(/yy/gi, String(Y).slice(2)).replace(/hh/gi, p2(h)).replace(/(\d{2}:)mm/g, (_, a) => a + p2(mi))
-      .replace(/mm/g, p2(M)).replace(/(?<![A-Za-z])m(?![A-Za-z])/g, M).replace(/dd/gi, p2(D)).replace(/(?<![A-Za-z])d(?![A-Za-z])/gi, D);
-  }
-  function fmtNumber(v, fmt) {
-    const secs = fmt.split(";"); let sec = secs[0], neg = v < 0;
-    if (neg && secs[1]) { sec = secs[1]; v = -v; neg = false; }
-    if (/[yd]|mm(?!.*0)/i.test(sec.replace(/"[^"]*"/g, "")) && !/[#0]/.test(sec.replace(/"[^"]*"/g, ""))) return fmtDate(v, sec);
-    const m = /([#0,]*0|#[#,]*)(\.([0#]+))?/.exec(sec); if (!m) return generalNum(v);
-    const pct = sec.includes("%"); let x = Math.abs(pct ? v * 100 : v);
-    const dec = m[3] || "", minD = (dec.match(/0/g) || []).length, maxD = dec.length;
-    let s = roundX(x, maxD).toFixed(maxD);
-    if (maxD > minD) s = s.replace(new RegExp(`0{1,${maxD - minD}}$`), "").replace(/\.$/, "");
-    if (m[1].includes(",")) { const [i, d] = s.split("."); s = i.replace(/\B(?=(\d{3})+(?!\d))/g, ",") + (d ? "." + d : ""); }
-    const lit = (t) => t.replace(/"([^"]*)"|([^"]+)/g, (_, q, u) => (q != null ? q : u.replace(/_./g, "").replace(/\\(.)/g, "$1").replace(/[#0,?]/g, "")));  // 따옴표 안 글은 그대로
-    const pre = lit(sec.slice(0, m.index)), post = lit(sec.slice(m.index + m[0].length));
-    return (neg && roundX(x, maxD) !== 0 ? "-" : "") + pre + s + post;
-  }
-  function display(raw) {
+  // 형식 해석은 공용 엔진 nexa-numfmt.js(NexaNumFmt - TEXT 함수 · 파이썬 numfmt.py 와 같은 규칙 · 형식 코드마다 캐시)
+  function fmtDate(v, f) { return NexaNumFmt.text(v, f); }
+  function fmtNumber(v, fmt) { return NexaNumFmt.text(v, fmt); }
+  /** 칸 → { text, color } - color = 형식 색([Red] · [파랑] · [Color5]) | null. 오류 값은 그대로 */
+  function fmtShow(raw) {
     const o = raw == null ? {} : typeof raw === "object" ? raw : { v: raw };
     const v = o.v;
-    if (v == null) return "";
-    if (typeof v === "boolean") return v ? "TRUE" : "FALSE";
-    if (typeof v === "number") { if (o.fmt && o.fmt !== "General" && o.fmt !== "@") { try { return fmtNumber(v, o.fmt); } catch (e) { return generalNum(v); } } return generalNum(v); }
-    return String(v);
+    if (v == null) return { text: "", color: null };
+    if (isErrStr(v)) return { text: v, color: null };
+    try { return NexaNumFmt.format(v, o.fmt); } catch (e) { return { text: typeof v === "number" ? generalNum(v) : String(v), color: null }; }
   }
+  function display(raw) { return fmtShow(raw).text; }
   /** 입력 글이 숫자로 읽히면 {v, fmt?}. 1,234 · -3.5 · 15% · 1e3 · 2026-10-28(날짜 일련번호 + yyyy-mm-dd) */
   function parseNumberText(t) {
     const s = t.trim(); if (!s) return null;
@@ -963,8 +947,10 @@
         const cm = cover.get(r * 4096 + c); if (cm === "x") continue;
         const k = key(r, c), raw = sh.cells[k];
         let o = effCell(raw);
-        if (CF && CF.has(r * 4096 + c)) o = { ...o, ...CF.get(r * 4096 + c) };
-        const txt = display(o), err = o.f && isErrStr(o.v);
+        const cf = CF && CF.has(r * 4096 + c) ? CF.get(r * 4096 + c) : null;
+        if (cf) o = { ...o, ...cf };
+        const fx = fmtShow(o), txt = fx.text, err = o.f && isErrStr(o.v);
+        if (fx.color && !(cf && cf.color)) o = { ...o, color: fx.color };  // 형식 색([Red] 등)이 칸 글자색보다 앞선다 - 조건부 서식 글자색이 있으면 그것
         const kind = typeof o.v === "number" ? "num" : typeof o.v === "boolean" || err ? "mid" : "txt";
         const [tdS, cvS] = cellStyle(o, kind);
         let span = "", hh = rh;
@@ -1500,7 +1486,11 @@
       ss.value = own.s || "";
     }
   }
-  const FMTS = [["", "일반"], ["#,##0", "#,##0 (천 단위)"], ["#,##0.00", "#,##0.00"], ["0.0", "0.0"], ["0%", "0%"], ["0.0%", "0.0%"], ["yyyy-mm-dd", "날짜 yyyy-mm-dd"], ["@", "텍스트"]];
+  const FMTS = [["", "일반"], ["0", "숫자 0"], ["#,##0", "#,##0 (천 단위)"], ["#,##0.00", "#,##0.00"], ["0.0", "0.0"], ["#,##0;[Red]-#,##0", "음수 빨강 #,##0"],
+    ["0%", "0%"], ["0.0%", "0.0%"], ["₩#,##0", "통화 ₩#,##0"], ["₩#,##0;[Red]-₩#,##0", "통화 ₩ (음수 빨강)"], ['_-"₩"* #,##0_-;-"₩"* #,##0_-;_-"₩"* "-"_-;_-@_-', "회계 ₩"],
+    ['_-* #,##0_-;-* #,##0_-;_-* "-"_-;_-@_-', "회계"], ["yyyy-mm-dd", "날짜 yyyy-mm-dd"], ["m/d", "짧은 날짜 m/d"], ['yyyy"년" m"월" d"일"', "긴 날짜 yyyy년 m월 d일"],
+    ['yyyy"년" m"월" d"일" aaaa', "긴 날짜 + 요일"], ["yyyy-mm-dd h:mm", "날짜 시간"], ["h:mm", "시간 h:mm"], ["h:mm:ss", "시간 h:mm:ss"], ["오전/오후 h:mm", "시간 오전/오후 h:mm"],
+    ["[h]:mm:ss", "경과 시간 [h]:mm:ss"], ["# ?/?", "분수 한 자리 # ?/?"], ["# ??/??", "분수 두 자리 # ??/??"], ["0.00E+00", "지수 0.00E+00"], ["@", "텍스트"]];  // 목록 데이터만 - 해석은 NexaNumFmt
   /** 표시 형식 빠른 단추 - pct·comma·inc(자릿수 늘림)·dec(줄임). 날짜·글 형식 칸은 건너뛴다(엑셀과 같다) */
   function bumpFmt(f, how) {
     if (/[ymdhs]/i.test(f.replace(/"[^"]*"/g, "")) || f === "@") return f;
@@ -3335,7 +3325,7 @@
     document.body.dataset.ready = "1";  // 준비 끝 표지(세 편집기 · 보기 화면 같은 이름) - 리스너 · 첫 그리기 · 따라 읽기까지. 중간에 끝나거나(문서 없음) 예외면 서지 않는다
   }
   // 시험용(브라우저 콘솔·스모크) - 수식 계산·표시 형식을 따로 불러 볼 수 있게
-  window.NexaSheet = { S, TH, VB, ready: () => document.body.dataset.ready === "1", copyHtml, parseHtmlTable, pasteHtml, setZoom, zoom: () => Z, numFmt, bumpFmt, insertLink, formatDialog, drawDelete, autoFitCols, lastCell, noteEdit, insertImages, vbaOpen, vbaApply, macroAsk, exportXlsx, colorGroups, effCell, bdSides, fillVars, comments: () => CMT, reload: reloadExternal, applyVersion, recalc, calcNow, setCalcMode, calcMode: () => (calcManual() ? "manual" : "auto"), calcNeed: () => CALCM.need, parseFormula, display, fmtNumber, parseNumberText, shiftFormula, setInput, parseTsv, fillSeries, fillTarget,
+  window.NexaSheet = { S, TH, VB, ready: () => document.body.dataset.ready === "1", copyHtml, parseHtmlTable, pasteHtml, setZoom, zoom: () => Z, numFmt, bumpFmt, insertLink, formatDialog, drawDelete, autoFitCols, lastCell, noteEdit, insertImages, vbaOpen, vbaApply, macroAsk, exportXlsx, colorGroups, effCell, bdSides, fillVars, comments: () => CMT, reload: reloadExternal, applyVersion, recalc, calcNow, setCalcMode, calcMode: () => (calcManual() ? "manual" : "auto"), calcNeed: () => CALCM.need, parseFormula, display, fmtShow, fmtNumber, parseNumberText, shiftFormula, setInput, parseTsv, fillSeries, fillTarget,
     // 엑셀 기능 모듈(sheetx.js)이 쓰는 안쪽 함수 - 격자·선택·고치기(실행 취소·저장 포함)
     x: { selMix, shiftAxis, G, sheet, key, parseRef, colHidden, rowHidden, rectOf, colIndex, parseRange, rangeName, colName, cellObj, putCell, mutate, renderAll, renderSel, selectRange, selectCell, clampRange, eachCell, toggleOn, toast, openMenu,
       endEdit, startEdit, focusGrid, pasteText, scrollIntoView, growSize, clone, ED, esc,
