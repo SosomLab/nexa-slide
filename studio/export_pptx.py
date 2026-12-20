@@ -71,14 +71,18 @@ def page_runs(line, page):
 
 
 def put_runs(p, t, page, fmt):
-    """run 글 t 를 문단 p 에 - PAGE_MARK 자리는 슬라이드 번호 필드(a:fld type="slidenum" · 글 = 지금 번호 · 서식은 run 과 같다). fmt(run, 글) 가 서식을 쓴다."""
+    """run 글 t 를 문단 p 에 - PAGE_MARK 자리는 슬라이드 번호 필드(a:fld type="slidenum" · 글 = 지금 번호 · 서식은 run 과 같다). fmt(run, 글) 가 서식을 쓴다.
+    필드는 PowerPoint 가 스스로 센 번호(파일 안 순서 · 숨긴 장 포함 · firstSlideNum 1 부터)로 그리므로 {page} 값이 내보내는 그 슬라이드의 순번(_CUR slidenum -
+    export 루프만 적는다)과 같을 때만 쓰고, 다르거나 모르면(클립보드 등 다른 경로) 전처럼 번호 글자(a:r)로 쓴다."""
+    field = page is not None and _CUR.get("slidenum") == page
     for i, part in enumerate(t.split(PAGE_MARK)):
         if i:
             r = p.add_run()
             fmt(r, str(page))
-            r._r.tag = qn("a:fld")
-            r._r.set("id", SLIDENUM_ID)
-            r._r.set("type", "slidenum")
+            if field:
+                r._r.tag = qn("a:fld")
+                r._r.set("id", SLIDENUM_ID)
+                r._r.set("type", "slidenum")
         if part:
             fmt(p.add_run(), part)
 
@@ -1374,18 +1378,13 @@ def apply_doc_props(prs, deck):
     cp.revision = 1
 
 
-def export(deck, out):
-    prs = Presentation()
-    prs.slide_width, prs.slide_height = E(1280), E(720)
-    blank = prs.slide_layouts[6]
-    counts = []
-    links = []  # (도형, 요소) - 슬라이드가 다 만들어진 뒤 걸어야 뒤 슬라이드로도 갈 수 있다
-    sid_index = {s.get("id"): i for i, s in enumerate(deck["slides"], 1)}
-    _RUN_LINKS.clear()
+def _export_slides(prs, deck, blank, counts, links):
+    """덱 슬라이드를 차례로 만든다 - n = 파일 안 순번(1부터 · 숨긴 장 포함) = {page} 값 = PowerPoint 슬라이드 번호(firstSlideNum 기본 1)."""
     for n, s in enumerate(deck["slides"], 1):
         use_fonts(s.get("fontPreset") or deck.get("fontPreset"))  # 슬라이드 > 덱 > 작업 공간
         slide = prs.slides.add_slide(blank)
         _CUR["part"] = slide.part
+        _CUR["slidenum"] = len(prs.slides)  # 이 슬라이드의 PowerPoint 번호 - {page}(n)와 같을 때만 필드(put_runs)
         slide_background(slide, s.get("bg", "surface"))  # 글자 bg 는 전과 같은 단색 · 객체는 그라데이션 · 그림(0.26 문단 서식 · 배경)
         els = sorted(enumerate(s.get("elements", [])), key=lambda t: (t[1].get("z", 0), t[0]))
         for _, el in els:
@@ -1407,6 +1406,20 @@ def export(deck, out):
         if s.get("hidden"):  # 숨김 슬라이드(show=0) - 편집기 발표·인쇄도 건너뛴다
             slide._element.set("show", "0")
         counts.append(len(slide.shapes))
+
+
+def export(deck, out):
+    prs = Presentation()
+    prs.slide_width, prs.slide_height = E(1280), E(720)
+    blank = prs.slide_layouts[6]
+    counts = []
+    links = []  # (도형, 요소) - 슬라이드가 다 만들어진 뒤 걸어야 뒤 슬라이드로도 갈 수 있다
+    sid_index = {s.get("id"): i for i, s in enumerate(deck["slides"], 1)}
+    _RUN_LINKS.clear()
+    try:
+        _export_slides(prs, deck, blank, counts, links)
+    finally:
+        _CUR.pop("slidenum", None)  # 다른 경로(클립보드 그림 · 표)가 이어 부를 때 남은 번호로 필드를 쓰지 않게
     for shp, el in links:
         apply_link(shp, el, prs.slides, sid_index)
     apply_run_links(prs, sid_index)
@@ -1452,7 +1465,7 @@ def selftest(out):
         {"id": "p02", "type": "bullets", "x": 640, "y": 80, "w": 560, "h": 400, "marker": "1.", "start": 5, "spaceBefore": 4, "indentLeft": 10,
          "items": [{"text": "a", "sub": [{"text": "b", "sub": [{"text": "c", "sub": [{"text": "d", "sub": ["e"]}]}]}]}, "f"]},
         {"id": "p03", "type": "text", "x": 80, "y": 320, "w": 500, "h": 80, "text": "작은[[sz:32|큰]][[s1,sz:12|색 작은]]", "size": 20},  # 글자 단위 크기(px → run sz)
-    ]}, {"id": "s03", "bg": {"gradient": {"angle": 90, "stops": ["#FFFFFF", "#002F7B"]}}, "elements": []},  # 배경 그라데이션
+    ]}, {"id": "s03", "hidden": True, "bg": {"gradient": {"angle": 90, "stops": ["#FFFFFF", "#002F7B"]}}, "elements": []},  # 숨긴 장도 슬라이드 번호를 센다(s07 = 7)  # 배경 그라데이션
         {"id": "s04", "bg": {"image": "assets/brand/logo.png"}, "elements": []},  # 배경 그림(작업 공간에 있으면 blipFill · cover)
         {"id": "s05", "bg": "#123456", "elements": []},  # 글자 bg 는 전과 같은 단색
         {"id": "s06", "elements": [{"id": f"g{i:02d}", "type": "shape", "shape": k, "x": 20 + (i % 9) * 140, "y": 20 + (i // 9) * 140, "w": 120, "h": 100,
@@ -1469,6 +1482,8 @@ def selftest(out):
         xml2 = z.read("ppt/slides/slide2.xml").decode("utf-8")
         xml6 = z.read("ppt/slides/slide6.xml").decode("utf-8")
         xml7 = z.read("ppt/slides/slide7.xml").decode("utf-8")
+        xml3 = z.read("ppt/slides/slide3.xml").decode("utf-8")
+        prsxml = z.read("ppt/presentation.xml").decode("utf-8")
         bgs = [(re.search(r"<p:bg>.*?</p:bg>", z.read(f"ppt/slides/slide{k}.xml").decode("utf-8"), re.S) or re.search("$", "")).group(0) for k in (1, 3, 4, 5)]
     logo = REPO / "assets/brand/logo.png"
     p01 = (re.search(r"<p:sp>(?:(?!</p:sp>).)*name=\"p01 .*?</p:sp>", xml2, re.S) or re.search("$", "")).group(0)
@@ -1546,6 +1561,21 @@ def selftest(out):
     checks.append(("꺾인 연결선(세로 먼저) → bentConnector3 + rot 5400000 · 점선 sysDot", len(cx7) == 3 and '<a:prstGeom prst="bentConnector3">' in cx7[1] and 'rot="5400000"' in cx7[1]
                    and '<a:prstDash val="sysDot"/>' in cx7[1] and "<a:headEnd" not in cx7[1] and "<a:tailEnd" not in cx7[1]))
     checks.append(("굽은 연결선 → curvedConnector3 · 옛 화살 머리는 삼각 lg", len(cx7) == 3 and '<a:prstGeom prst="curvedConnector3">' in cx7[2] and '<a:tailEnd type="triangle" w="lg" len="lg"/>' in cx7[2]))
+    from pptx import Presentation as _Prs  # {page} 값이 그 슬라이드의 PowerPoint 번호와 다르거나(5 ≠ 2) 모르면(클립보드 경로 - slidenum 없음) 글자 a:r
+    pz = _Prs()
+    sl = pz.slides.add_slide(pz.slide_layouts[6])
+    _CUR["part"] = sl.part
+    tel = {"id": "pg", "type": "text", "x": 0, "y": 0, "w": 200, "h": 40, "text": "쪽 {page}"}
+    no_num = etree.tostring(HANDLERS["text"](sl, dict(tel), 5)._element).decode("utf-8")
+    _CUR["slidenum"] = 2
+    try:
+        other = etree.tostring(HANDLERS["text"](sl, dict(tel), 5)._element).decode("utf-8")
+        same_n = etree.tostring(HANDLERS["text"](sl, dict(tel), 2)._element).decode("utf-8")
+    finally:
+        _CUR.pop("slidenum", None)
+    checks.append(("{page} 값 ≠ 슬라이드 번호 · 번호 모름 → 글자(a:r) · 같으면 필드", "a:fld" not in no_num and "<a:t>5</a:t>" in no_num and "a:fld" not in other and "<a:t>5</a:t>" in other
+                   and 'type="slidenum"' in same_n and "slidenum" not in _CUR))
+    checks.append(("숨긴 장(s03)이 있어도 s07 필드 = 7 · presentation firstSlideNum 없음(1부터)", "show=\"0\"" in xml3 and "firstSlideNum" not in prsxml))
     bad = [n for n, ok in checks if not ok]
     print("selftest: " + ("모두 통과 " + str([n for n, _ in checks]) if not bad else "실패 " + str(bad)))
     return 0 if not bad else 1
