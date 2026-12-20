@@ -231,7 +231,7 @@ def expect_from(m):
     }
 
 
-# 기대값 - expect_from(measure()) 를 2026-12-21(c342bce = slide-shapes-2 07cd9e6 병합) 에 찍은 값. --check 가 다시 실측해 대조한다.
+# 기대값 - expect_from(measure()) 를 2026-12-21(c342bce = slide-shapes-2 07cd9e6 병합) 에 찍은 값(bul 은 1415120 수준별 내어쓰기 하나에 맞춤 - 2026-12-21 55d0e40). --check 가 다시 실측해 대조한다.
 _EXP = r"""{
 "groups":["기본","데이터","미디어","기본 도형","블록 화살표","순서도","설명선","별 및 현수막","수식 도형","아이콘","다이어그램"],
 "cats":[["기본 도형",21],["블록 화살표",13],["순서도",16],["설명선",5],["별 및 현수막",8],["수식 도형",5]],
@@ -246,7 +246,7 @@ _EXP = r"""{
 "routes":["elbow","elbowV","curved","curvedV"],
 "arrowUi":["none","triangle","arrow","stealth","diamond","oval"],
 "arrowSizeUi":["sm","med","lg"],
-"bul":{"b1":{"glyphs":["I.","i)","ii)","II.","III."],"pads":[33,51,61,46,59]},"b2":{"glyphs":["I.","II.","III."],"pads":[33,46,59]},"b3":{"glyphs":["I.","J."],"pads":[33,33]}},
+"bul":{"b1":{"glyphs":["I.","i)","ii)","II.","III."],"pads":[59,61,61,59,59]},"b2":{"glyphs":["I.","II.","III."],"pads":[59,59,59]},"b3":{"glyphs":["I.","J."],"pads":[33,33]}},
 "xml1":{"prst1":["cloud","heart","flowChartDecision","irregularSeal1","ribbon2"],"conn":["bentConnector3","bentConnector3","curvedConnector3","curvedConnector3"],"rot":2,"dash":["lgDashDot","sysDot","dash","sysDot","sysDash","sysDot","dashDot","lgDash","lgDashDot","lgDashDotDot"],"ends":[["headEnd","stealth","sm","sm"],["tailEnd","oval","med","med"],["tailEnd","triangle","lg","lg"],["headEnd","diamond","lg","lg"],["tailEnd","arrow","sm","sm"]],"fld":["4"],"runs4":["쪽 "," 끝"],"bu3":[["romanUcPeriod",1],["romanLcParenR",1],["romanLcParenR",2],["romanUcPeriod",2],["romanUcPeriod",3],["romanUcPeriod",1],["romanUcPeriod",2],["romanUcPeriod",3],["alphaUcPeriod",9],["alphaUcPeriod",10]]},
 "xml2":{"prst1":["cloud","heart","flowChartDecision","irregularSeal1","ribbon2"],"conn":["bentConnector3","bentConnector3","curvedConnector3","curvedConnector3"],"rot":2,"dash":["lgDashDot","sysDot","dash","sysDot","sysDash","sysDot","dashDot","lgDash","lgDashDot","lgDashDotDot"],"ends":[["headEnd","stealth","sm","sm"],["tailEnd","oval","med","med"],["tailEnd","triangle","lg","lg"],["headEnd","diamond","lg","lg"],["tailEnd","arrow","sm","sm"]],"fld":["4"],"runs4":["쪽 "," 끝"],"bu3":[["romanUcPeriod",1],["romanLcParenR",1],["romanLcParenR",2],["romanUcPeriod",2],["romanUcPeriod",3],["romanUcPeriod",1],["romanUcPeriod",2],["romanUcPeriod",3],["alphaUcPeriod",9],["alphaUcPeriod",10]]},
 "src":[[{"type":"shape","shape":"cloud","text":"구름 글"},{"type":"shape","shape":"heart","text":"하트 글"},{"type":"shape","shape":"flowChartDecision","text":"판단 글"},{"type":"shape","shape":"irregularSeal1","text":"폭발 글"},{"type":"shape","shape":"ribbon2","text":"리본 글"}],[{"type":"line","head":"none","x1":100,"y1":100,"x2":400,"y2":250},{"type":"line","dash":"lgDashDot","route":"elbow","arrowStart":{"type":"stealth","size":"sm"},"arrowEnd":{"type":"oval","size":"med"},"head":"both","x1":100,"y1":300,"x2":400,"y2":420},{"type":"line","dash":"sysDot","route":"elbowV","x1":500,"y1":100,"x2":800,"y2":250},{"type":"arrow","route":"curved","x1":500,"y1":300,"x2":800,"y2":420},{"type":"line","route":"curvedV","arrowStart":{"type":"diamond","size":"lg"},"arrowEnd":{"type":"arrow","size":"sm"},"head":"both","x1":900,"y1":100,"x2":1200,"y2":250},{"type":"line","x1":900,"y1":300,"x2":1200,"y2":300},{"type":"line","dash":"dash","x1":900,"y1":340,"x2":1200,"y2":340},{"type":"line","dash":"dot","x1":900,"y1":380,"x2":1200,"y2":380},{"type":"line","dash":"sysDash","x1":900,"y1":420,"x2":1200,"y2":420},{"type":"line","dash":"sysDot","x1":900,"y1":460,"x2":1200,"y2":460},{"type":"line","dash":"dashDot","x1":900,"y1":500,"x2":1200,"y2":500},{"type":"line","dash":"lgDash","x1":900,"y1":540,"x2":1200,"y2":540},{"type":"line","dash":"lgDashDot","x1":900,"y1":580,"x2":1200,"y2":580},{"type":"line","dash":"lgDashDotDot","x1":900,"y1":620,"x2":1200,"y2":620}],[{"type":"bullets","marker":"I.","subMarker":"i)","items":[{"text":"하나","sub":["가","나"]},"둘","셋"]},{"type":"bullets","items":["I. 첫째","II. 둘째","III. 셋째"]},{"type":"bullets","items":["I. 아이","J. 제이"]}],[{"type":"text","text":"쪽 {page} 끝"}]],
@@ -376,11 +376,13 @@ const ok=st.end.head==='end'&&st.end.a===null&&J(st.end.b)===J(O)&&J(st.end.g)==
 return ok||J(st);"""),
 ]
 S4 = [
-    ("④ 글머리 b1 속성 항목 'I.' · 하위 'i)' → 덱 marker 'I.' · subMarker 'i)' · 화면 기호 I. i) ii) II. III.(로마 · 하위는 상위마다 다시) · 글 시작 33 · 51 · 61 · 46 · 59px / "
-     "b2 글 앞 'I. II. III.'(marker 없음) = 자동 감지 로마 - 기호 칸 I. II. III. · 글 시작 33 · 46 · 59 / b3 'I. J.' = 알파벳 - 기호 칸 I. J. · 33 · 33",
+    ("④ 글머리 b1 속성 항목 'I.' · 하위 'i)' → 덱 marker 'I.' · subMarker 'i)' · 화면 기호 I. i) ii) II. III.(로마 · 하위는 상위마다 다시) · 글 시작 59 · 61 · 61 · 59 · 59px(1415120 - 수준마다 가장 넓은 번호 III. · ii) 폭 하나) / "
+     "b2 글 앞 'I. II. III.'(marker 없음) = 자동 감지 로마 - 기호 칸 I. II. III. · 글 시작 59 · 59 · 59 · 화면에서 잰 글 x 셋이 같음 / b3 'I. J.' = 알파벳 - 기호 칸 I. J. · 33 · 33",
      r"""await goS(3); if(!await SEL('b1')) return J({sel:S.sel}); const a=await segv('marker','I.'), b=await segv('subMarker','i)'); if(!a||!b) return J({a,b});
 await esc(); const e=EL('b1'); const m={}; for(const id of ['b1','b2','b3']) m[id]={glyphs:glyphs(id),pads:pads(id)};
-return (e.marker==='I.'&&e.subMarker==='i)'&&!('marker' in EL('b2'))&&!('marker' in EL('b3'))&&J(m)===J(X.bul))||J({mk:e.marker,sm:e.subMarker,m,want:X.bul});"""),
+const tx=(id)=>{const el=E(id), r0=el.getBoundingClientRect(), sc=r0.width/EL(id).w; return [...el.querySelectorAll('.rs-p')].map(p=>{const bu=p.querySelector('.rs-bu'), g=document.createRange(); g.selectNodeContents(p); if(bu) g.setStartAfter(bu); const rc=g.getClientRects()[0]; return rc?Math.round((rc.left-r0.left)/sc*100)/100:null;});};
+const x2=tx('b2'), same2=x2.length===3&&x2.every(v=>v!=null&&Math.abs(v-x2[0])<0.6);
+return (e.marker==='I.'&&e.subMarker==='i)'&&!('marker' in EL('b2'))&&!('marker' in EL('b3'))&&J(m)===J(X.bul)&&same2)||J({mk:e.marker,sm:e.subMarker,m,want:X.bul,x2});"""),
 ]
 S5 = [
     ("⑤a 저장 뒤 서버 사본 요약(도형 5종 글 · L1 head none · 선 L2~L5 · D1~D9 · b1 marker) + PPTX 내보내기(POST /api/export → zip 풀기) - 1장 prstGeom cloud · heart · flowChartDecision · irregularSeal1 · ribbon2 / "

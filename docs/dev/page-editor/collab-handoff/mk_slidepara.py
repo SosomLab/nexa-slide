@@ -5,7 +5,7 @@
 #   ④ 글 편집 중 일부 글자 크기 32pt(목록 · 숫자+Enter · ▲) → 편집 이어짐 · 그 글자만 · 저장 [[sz:42.67|…]] · 표 칸 편집도
 #   ⑤ PPTX(POST /api/export → zip 풀기) - algn=just · spcBef/spcAft · marL/indent · startAt · buChar · p:bg(blip · grad · solid+alpha) · run sz
 #   ⑥ 정리 - zslidepara 지우기 · /api/decks 목록에 없음
-# 기대값은 render.js(node) · export_pptx.export(python)를 서버 없이 직접 불러 실측한 값(2026-12-21 · 4f439c2).
+# 기대값은 render.js(node) · export_pptx.export(python)를 서버 없이 직접 불러 실측한 값(2026-12-21 · 4f439c2 · ①b 는 d5c0fa3 첫 문단 앞 간격 0 에 맞춤).
 # 요소 고르기 · 편집 시작은 합성 이벤트(pointerdown · dblclick - clip224 의 down 과 같은 방식). 발표 · 인쇄 화면은 빼었다(모두 renderSlide - slide_para_check.js 가 맡음).
 import json
 from pathlib import Path
@@ -73,12 +73,12 @@ P1 = [
      "await goS(1); await esc(); await down('t1'); if(S.sel!=='t1') return J({sel:S.sel});\n"
      "const b=q('#ftb [data-f=\"align\"][data-v=\"justify\"]'); if(!b) return J({no:'justify',have:qa('#ftb [data-f=\"align\"]').map(x=>x.dataset.v)}); b.click(); await w(500);\n"
      "const ps=PS('t1'), ta=ps.map(p=>getComputedStyle(p).textAlign); return EL('t1').align==='justify'&&ps.length===2&&ta.every(x=>x==='justify')||J({align:EL('t1').align,ta});"),
-    ("①b 서식 줄 ↕ ▾ 메뉴 - 머리 '문단 앞 간격 px (지금 0)' · '문단 뒤 간격 px (지금 0)' → 앞 12 · (다시 열어 '지금 12') 뒤 12 → 덱 spaceBefore 12 · spaceAfter 12 · 화면 margin-top/bottom 12px · 두 문단 사이 24px(뒤 12 + 앞 12 - flex 라 겹치지 않음)",
-     "await goS(1); if(S.sel!=='t1') await down('t1'); const open=async()=>{const b=q('#ftb [data-f=\"spacing\"]'); if(!b) return null; b.click(); await w(350); return q('.menu');};\n"
+    ("①b 서식 줄 ↕ ▾ 메뉴 - 머리 '문단 앞 간격 px (지금 0)' · '문단 뒤 간격 px (지금 0)' → 앞 12 · (다시 열어 '지금 12') 뒤 12 → 덱 spaceBefore 12 · spaceAfter 12 · 화면 margin-bottom 12px 둘 · margin-top 은 둘째 문단만 12px(첫 문단 0 - d5c0fa3 PowerPoint 는 글 상자 첫 문단의 spcBef 를 그리지 않는다 · 첫 줄 위치 그대로) · 두 문단 사이 24px(뒤 12 + 앞 12 - flex 라 겹치지 않음)",
+     "await goS(1); if(S.sel!=='t1') await down('t1'); const y0=PS('t1')[0].getBoundingClientRect().top; const open=async()=>{const b=q('#ftb [data-f=\"spacing\"]'); if(!b) return null; b.click(); await w(350); return q('.menu');};\n"
      "let m=await open(); if(!m) return 'no spacing menu'; const hs=[...m.querySelectorAll('.h')].map(x=>x.textContent.trim()); const b1=[...m.querySelectorAll('[data-pg=\"12\"]')]; if(b1.length!==2){ await esc(); return J({hs,n:b1.length}); } b1[0].click(); await w(450);\n"
      "m=await open(); const hs2=m?[...m.querySelectorAll('.h')].map(x=>x.textContent.trim()):[]; const b2=m?[...m.querySelectorAll('[data-pg=\"12\"]')]:[]; if(b2.length!==2) return J({hs2,n:b2.length}); b2[1].click(); await w(500);\n"
-     "const e=EL('t1'), ps=PS('t1'), cs=ps.map(p=>getComputedStyle(p)), sc=E('t1').getBoundingClientRect().width/600, r0=ps[0].getBoundingClientRect(), r1=ps[1].getBoundingClientRect(), gap=Math.round((r1.top-r0.bottom)/sc*100)/100;\n"
-     "return hs.includes('문단 앞 간격 px (지금 0)')&&hs.includes('문단 뒤 간격 px (지금 0)')&&hs2.includes('문단 앞 간격 px (지금 12)')&&e.spaceBefore===12&&e.spaceAfter===12&&cs.every(c=>c.marginTop==='12px'&&c.marginBottom==='12px')&&Math.abs(gap-24)<0.6||J({hs,hs2,sb:e.spaceBefore,sa:e.spaceAfter,m:cs.map(c=>[c.marginTop,c.marginBottom]),gap});"),
+     "const e=EL('t1'), ps=PS('t1'), cs=ps.map(p=>getComputedStyle(p)), sc=E('t1').getBoundingClientRect().width/600, r0=ps[0].getBoundingClientRect(), r1=ps[1].getBoundingClientRect(), gap=Math.round((r1.top-r0.bottom)/sc*100)/100, dy=Math.round((r0.top-y0)/sc*100)/100;\n"
+     "return hs.includes('문단 앞 간격 px (지금 0)')&&hs.includes('문단 뒤 간격 px (지금 0)')&&hs2.includes('문단 앞 간격 px (지금 12)')&&e.spaceBefore===12&&e.spaceAfter===12&&J(cs.map(c=>[c.marginTop,c.marginBottom]))===J([['0px','12px'],['12px','12px']])&&Math.abs(gap-24)<0.6&&Math.abs(dy)<0.6||J({hs,hs2,sb:e.spaceBefore,sa:e.spaceAfter,m:cs.map(c=>[c.marginTop,c.marginBottom]),gap,dy});"),
     ("①c 속성 칸 왼쪽 들여쓰기 24 · 첫 줄 -24(내어쓰기) → 덱 indentLeft 24 · indentFirst -24 · 화면 padding-left 24px · text-indent -24px · 속성 정렬 '☰ 양쪽' 켜짐 · 문단 앞 간격 칸 12",
      "await goS(1); if(S.sel!=='t1') await down('t1'); const a=await prop('indentLeft',24), b=await prop('indentFirst',-24); if(!a||!b) return J({indentLeft:a,indentFirst:b});\n"
      "const e=EL('t1'), cs=PS('t1').map(p=>getComputedStyle(p)), sg=q('#tab-props .seg[data-k=\"align\"] button[data-v=\"justify\"]'), sb=q('#tab-props [data-k=\"spaceBefore\"]');\n"

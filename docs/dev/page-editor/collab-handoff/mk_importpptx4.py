@@ -6,8 +6,10 @@
 #     2장(배경 선형 그라데이션 45° #FF0000 → #0000FF 50%) - 양쪽 맞춤 · 앞 6pt · 뒤 12pt · 왼쪽 24px · 내어쓰기 -24px 글 · 한 문단 안 크기 섞임(18 · 24 · 12pt) · 표 칸 a*b · x == y · [[c]]
 #     3장(배경 그림) - 글 상자 하나
 #     4장(8763d1e) - PowerPoint 꼴 번호(상위 모두 arabicPeriod startAt=5 · 하위 alphaLcParenR startAt 없음) · romanUcPeriod 목록(0b8d7f7 부터 marker 'I.')
+#     5장(c4f692d · 1415120) - 번호 1. ~ 10.(PowerPoint 꼴 · startAt 없음 - 글 시작 x 가 모두 같음) · 가운데 buNone 목록(앞 · 번호 없음 · 뒤 → 항목 {bullet: false})
 #   견본 B importpara-warn.pptx(무늬 배경 + 문단마다 정렬이 다른 글) → 새 문서 창 경고 두 줄 + [열기]
-#   ① A 가져오기(창이 바로 닫힘) + 글머리 덱 값 · 화면 기호 · 글 시작 ①-2 4장 PowerPoint 꼴 번호 → marker · start · subMarker / 로마 숫자 글 앞 ② 문단 서식 덱 값 · 화면 ③ 크기 섞임 [[sz:…]] · 화면 run font-size
+#   ① A 가져오기(창이 바로 닫힘) + 글머리 덱 값 · 화면 기호 · 글 시작 ①-2 4장 PowerPoint 꼴 번호 → marker · start · subMarker / 로마 숫자 글 앞 ①-3 5장 1.~10. · buNone
+#   ② 문단 서식 덱 값 · 화면(첫 문단 앞 간격 0 - d5c0fa3) ③ 크기 섞임 [[sz:…]] · 화면 run font-size
 #   ④ 배경 셋 덱 값 · 캔버스 · 썸네일 ⑤ B 경고 창 ⑥ 내보내기 → 다시 가져오기 2회(2회째 = 1회째) ⑦ 표 칸 표기 막기 ⑧ 정리
 # 기대값(EXPECT) = 이 파일의 PPTX 를 import_pptx.extract → to_deck 에 직접 넣고, export_pptx.export 로 두 번 왕복해(서버 없이) 실측한 값.
 #   화면 값(기호 · 글 시작 px · 배경 CSS)은 render.js 를 node 로 직접 불러 실측(--measure 가 함께 찍는다). --check 로 다시 대조한다.
@@ -90,7 +92,7 @@ def _clr(parent, rgb, alpha=None):
 
 
 def _para(txb, text, pt=18, lvl=None, marL=None, indent=None, algn=None, bef=None, aft=None, bu=None, runs=None, end_pt=None):
-    """a:p 하나 - pPr(lvl · marL · indent(px) · algn · spcBef/spcAft(pt) · 글머리 bu = ("auto", type, startAt|None) | ("char", 글자)) + run(글 · pt) · endParaRPr.
+    """a:p 하나 - pPr(lvl · marL · indent(px) · algn · spcBef/spcAft(pt) · 글머리 bu = ("auto", type, startAt|None) | ("char", 글자) | ("none",) = buNone) + run(글 · pt) · endParaRPr.
     runs = [(글, pt)] 를 주면 run 여럿(한 문단 안 크기 섞임)"""
     p = _E("p", txb)
     attr = {k: v for k, v in (("lvl", lvl), ("marL", None if marL is None else marL * PX), ("indent", None if indent is None else indent * PX), ("algn", algn)) if v is not None}
@@ -108,6 +110,8 @@ def _para(txb, text, pt=18, lvl=None, marL=None, indent=None, algn=None, bef=Non
         elif bu and bu[0] == "char":
             _E("buFont", ppr, typeface="Arial")
             _E("buChar", ppr, char=bu[1])
+        elif bu and bu[0] == "none":
+            _E("buNone", ppr)
     for t, z in (runs or [(text, pt)]):
         r = _E("r", p)
         rpr = _E("rPr", r, lang="ko-KR", sz=int(z * 100), dirty="0")
@@ -169,17 +173,22 @@ PPN_P = [("하나", 0, ("auto", "arabicPeriod", 5)), ("빨강", 1, ("auto", "alp
          ("셋", 0, ("auto", "arabicPeriod", 5))]
 ROM = dict(x=660, y=60, w=560, h=260)
 ROM_P = [("로마 하나", 0, ("auto", "romanUcPeriod", None)), ("로마 둘", 0, ("auto", "romanUcPeriod", None)), ("로마 셋", 0, ("auto", "romanUcPeriod", None))]
+# 5장(c4f692d · 1415120) - PowerPoint 꼴 번호 1. ~ 10.(startAt 없음) / 가운데 buNone(앞 · 번호 없음 · 뒤 - 뒤는 다시 1.)
+NUM = dict(x=60, y=40, w=560, h=640)
+NUM_P = [(f"항목 {k}", 0, ("auto", "arabicPeriod", None)) for k in range(1, 11)]
+NBN = dict(x=660, y=60, w=560, h=260)
+NBN_P = [("앞", 0, ("auto", "arabicPeriod", None)), ("번호 없음", 0, ("none",)), ("뒤", 0, ("auto", "arabicPeriod", None))]
 BG1 = ("112233", 50000)  # 단색 + 불투명도 50%
 BG2 = (2700000, [(0, "FF0000", None), (100000, "0000FF", 50000)])  # 선형 45° · 끝 색 50%
 
 
 def build_a():
-    """견본 A - 16:9 · 4장(글머리 · 문단 서식/크기 섞임/표 · 그림 배경 · PowerPoint 꼴 번호) · 경고 없음"""
+    """견본 A - 16:9 · 5장(글머리 · 문단 서식/크기 섞임/표 · 그림 배경 · PowerPoint 꼴 번호 · 1.~10. 와 buNone) · 경고 없음"""
     from pptx import Presentation
     prs = Presentation()
     _wide(prs)
     lay = prs.slide_layouts[6]
-    s1, s2, s3, s4 = (prs.slides.add_slide(lay) for _ in range(4))
+    s1, s2, s3, s4, s5 = (prs.slides.add_slide(lay) for _ in range(5))
     # 1장 - 5단계 글머리 · 가. 글머리
     txb = _box(s1, "글머리 5단계", **BUL)
     for t, lvl, bu in BUL5:
@@ -223,6 +232,12 @@ def build_a():
         txb = _box(s4, nm, **box)
         for t, lvl, bu in paras:
             _para(txb, t, 18, lvl=lvl or None, marL=BUL_MARL[lvl], indent=-BUL_HANG[lvl], bu=bu)
+    # 5장 - 번호 1. ~ 10. · 가운데 buNone(그 문단은 marL 0 · indent 0 - PowerPoint 의 글머리 없음 문단)
+    for nm, box, paras in (("번호 열", NUM, NUM_P), ("글머리 없음 가운데", NBN, NBN_P)):
+        txb = _box(s5, nm, **box)
+        for t, lvl, bu in paras:
+            nb = bu[0] == "none"
+            _para(txb, t, 18, marL=0 if nb else BUL_MARL[lvl], indent=0 if nb else -BUL_HANG[lvl], bu=bu)
     return _save(prs)
 
 
@@ -279,7 +294,7 @@ def decks(d, ip, ep):
 # 화면 값(*Scr · bgCss)은 render.js 를 node 로 불러 실측(--check 가 node 가 있으면 다시 대조). face · role · lineHeight · pad 는 작업 공간 글꼴 · 제목 추정에 따라 달라질 수 있어 단언하지 않는다.
 ESC_ROWS = [["a* b", "x =​= y"], ["[​[c]​]", "* * d* *"]]  # mark_esc 막음 글자(U+200A · U+200B)가 든 칸 값 - 빼면 TBL_ROWS
 EXPECT = {
-    "kinds": [["bullets", "bullets"], ["text", "text", "table"], ["text"], ["bullets", "bullets"]],
+    "kinds": [["bullets", "bullets"], ["text", "text", "table"], ["text"], ["bullets", "bullets"], ["bullets", "bullets"]],
     "bul5": {"type": "bullets", "x": BUL["x"], "y": BUL["y"], "w": BUL["w"], "h": BUL["h"], "size": 24, "subSize": 24, "marker": "1.", "start": 5,
              "items": [{"text": "첫째", "sub": [{"text": "둘째", "sub": [{"text": "셋째", "sub": [{"text": "넷째", "sub": ["다섯째"]}]}]}]}, "여섯째"]},
     "bul5Scr": {"glyphs": ["5.", "–", "●", "–", "»", "6."], "pads": [33, 48, 72, 96, 120, 33]},  # 번호 '5.' 은 글머리 폭이 넓어져 글 시작 33(numHang)
@@ -292,11 +307,17 @@ EXPECT = {
     # 0b8d7f7 - romanUcPeriod → marker 'I.'(AUTONUM_TO_MARKER 로마 네 꼴) · 글 앞 번호 없음 · start · subMarker 없음
     "rom": {"type": "bullets", "x": ROM["x"], "y": ROM["y"], "w": ROM["w"], "h": ROM["h"], "marker": "I.", "items": ["로마 하나", "로마 둘", "로마 셋"]},
     "romNo": ["start", "subMarker"],
-    # 화면(render.js 실측): 기호 칸 I. II. III. 모두(numLabel romanOf) · 글 시작은 번호 글자 폭마다(numHang) 33 · 46 · 59px
-    "romScr": {"glyphs": ["I.", "II.", "III."], "pads": [33, 46, 59]},
+    # 화면(render.js 실측): 기호 칸 I. II. III. 모두(numLabel romanOf) · 글 시작은 수준마다 가장 넓은 번호(III.) 폭 하나(1415120 levelHangs) 59px 셋 - 전에는 번호마다 33 · 46 · 59
+    "romScr": {"glyphs": ["I.", "II.", "III."], "pads": [59, 59, 59]},
+    # 5장(c4f692d · 1415120) - 1. ~ 10. = marker '1.'(start 없음) · 글 시작 46px 열 개(levelHangs = '10.' 폭) / 가운데 buNone = 항목 {text, bullet: false} · 뒤는 다시 1.
+    "num10": {"type": "bullets", "x": NUM["x"], "y": NUM["y"], "w": NUM["w"], "h": NUM["h"], "size": 24, "marker": "1.", "items": [t for t, _l, _b in NUM_P]},
+    "num10Scr": {"glyphs": [f"{k}." for k in range(1, 11)], "pads": [46] * 10},
+    "nbn": {"type": "bullets", "x": NBN["x"], "y": NBN["y"], "w": NBN["w"], "h": NBN["h"], "size": 24, "marker": "1.", "items": ["앞", {"text": "번호 없음", "bullet": False}, "뒤"]},
+    "nbnScr": {"glyphs": ["1.", "1."], "pads": [33, 0, 33]},  # 글머리 없음 문단은 내어쓰기 0 · 글 시작 0(render.js · export_pptx 같은 식)
+    "num10No": ["start", "subMarker"],
     "para": {"type": "text", "x": PARA["x"], "y": PARA["y"], "w": PARA["w"], "h": PARA["h"], "size": 24, "text": "\n".join(PARA_T),
              "align": "justify", "spaceBefore": 8, "spaceAfter": 16, "indentLeft": 24, "indentFirst": -24},  # 6pt = 600/75 = 8px · 12pt = 16px · marL 24 · indent -24
-    "paraScr": {"n": 2, "ta": "justify", "mt": "8px", "mb": "16px", "pl": "24px", "ti": "-24px"},
+    "paraScr": {"n": 2, "ta": "justify", "mt": ["0px", "8px"], "mb": "16px", "pl": "24px", "ti": "-24px"},  # d5c0fa3 - 첫 문단은 앞 간격 0(PowerPoint 와 같다)
     "sizes": {"type": "text", "x": SIZES["x"], "y": SIZES["y"], "w": SIZES["w"], "h": SIZES["h"], "size": 24, "text": "보통 [[sz:32|큰]] 중간 [[sz:16|작은]]"},
     "sizesScr": [["보통", "24px"], ["큰", "32px"], ["중간", "24px"], ["작은", "16px"]],  # 요소 크기 = 문단 끝 크기 18pt(24px) · 24pt → 32px · 12pt → 16px
     "bg": [{"color": "#" + BG1[0], "alpha": 0.5}, {"gradient": {"angle": 45, "stops": [[0, "#FF0000"], [1, "#0000FF", 0.5]]}}, "image"],
@@ -376,7 +397,7 @@ const m={g5:glyphs(b5.id),p5:pads(b5.id),gk:glyphs(bk.id),pk:pads(bk.id)};
 return (same(m.g5,X.bul5Scr.glyphs)&&same(m.p5,X.bul5Scr.pads)&&same(m.gk,X.korScr.glyphs)&&same(m.pk,X.korScr.pads))||J(m);"""},
         {"name": "①-2 덱 A 4장 PowerPoint 꼴 번호(8763d1e) - 상위 세 문단 모두 buAutoNum arabicPeriod startAt=5 · 그 사이 하위(lvl 1) alphaLcParenR startAt 없음 두 문단씩 → "
                  "덱 bullets marker '1.' · start 5 · subMarker 'a)' · items 에 번호 글 없음(하나{빨강 · 초록} · 둘{파랑 · 노랑} · 셋) + 화면 기호 5. a) b) 6. a) b) 7.(하위는 상위마다 다시 a) · 글 시작 33 · 61 · 61 · 33 · 61 · 61 · 33px / "
-                 "romanUcPeriod 목록(0b8d7f7) → marker 'I.' · items 글 앞 번호 없음(로마 하나 · 로마 둘 · 로마 셋) · start/subMarker 없음 + 화면 기호 칸 I. II. III. 모두 · 글 시작 33 · 46 · 59px",
+                 "romanUcPeriod 목록(0b8d7f7) → marker 'I.' · items 글 앞 번호 없음(로마 하나 · 로마 둘 · 로마 셋) · start/subMarker 없음 + 화면 기호 칸 I. II. III. 모두 · 글 시작 59 · 59 · 59px(1415120 - 가장 넓은 III. 폭 하나)",
          "js": PRE + deck_a + r"""
 if(!await goDeck(ida,4)) return 'cannot open A/4 '+J({id:S.id,cur:S.cur});
 await esc();
@@ -386,15 +407,29 @@ if(Object.keys(bad).length) return J(bad);
 await until(()=>E(bn.id)&&E(br.id)&&glyphs(bn.id).length===7&&glyphs(br.id).length===3,8000);
 const m={gn:glyphs(bn.id),pn:pads(bn.id),gr:glyphs(br.id),pr:pads(br.id)};
 return (same(m.gn,X.ppnScr.glyphs)&&same(m.pn,X.ppnScr.pads)&&same(m.gr,X.romScr.glyphs)&&same(m.pr,X.romScr.pads))||J(m);"""},
+        {"name": "①-3 덱 A 5장(c4f692d · 1415120) - PowerPoint 꼴 번호 열 문단(arabicPeriod · startAt 없음) → 덱 bullets marker '1.' · items 항목 1 ~ 항목 10(글 앞 번호 없음) · start/subMarker 없음 + "
+                 "화면 기호 1. ~ 10. · 글 시작 46px 열 개(levelHangs = '10.' 폭) · 화면에서 잰 글 x 열 개가 모두 같음 / "
+                 "가운데 buNone(앞 · 번호 없음 · 뒤) → marker '1.' · items ['앞', {text:'번호 없음', bullet:false}, '뒤'] + 화면 기호 1. · 1.(뒤는 다시 1부터 · 가운데 기호 없음) · 글 시작 33 · 0 · 33px",
+         "js": PRE + deck_a + r"""
+if(!await goDeck(ida,5)) return 'cannot open A/5 '+J({id:S.id,cur:S.cur});
+await esc();
+const bl=els().filter(e=>e.type==='bullets'); const bt=bl.find(e=>e.x===X.num10.x), bz=bl.find(e=>e.x===X.nbn.x); const bad={};
+const d1=diff(bt,X.num10), d2=diff(bz,X.nbn); if(d1) bad.num10=d1; if(d2) bad.nbn=d2; if(bt){ const ex=X.num10No.filter(k=>k in bt); if(ex.length) bad.numKeys=pick(bt,ex); }
+if(Object.keys(bad).length) return J(bad);
+await until(()=>E(bt.id)&&E(bz.id)&&glyphs(bt.id).length===10&&glyphs(bz.id).length===2,8000);
+const tx=(id)=>{const el=E(id), r0=el.getBoundingClientRect(), sc=r0.width/els().find(e=>e.id===id).w; return [...el.querySelectorAll('.rs-p')].map(p=>{const bu=p.querySelector('.rs-bu'), g=document.createRange(); g.selectNodeContents(p); if(bu) g.setStartAfter(bu); const rc=g.getClientRects()[0]; return rc?Math.round((rc.left-r0.left)/sc*100)/100:null;});};
+const m={gt:glyphs(bt.id),pt:pads(bt.id),gz:glyphs(bz.id),pz:pads(bz.id),xt:tx(bt.id)};
+const sameX=m.xt.length===10&&m.xt.every(v=>v!=null&&Math.abs(v-m.xt[0])<0.6);
+return (same(m.gt,X.num10Scr.glyphs)&&same(m.pt,X.num10Scr.pads)&&sameX&&same(m.gz,X.nbnScr.glyphs)&&same(m.pz,X.nbnScr.pads))||J(m);"""},
         {"name": "② 덱 A 2장 문단 서식 글 - 덱 align 'justify' · spaceBefore 8(6pt) · spaceAfter 16(12pt) · indentLeft 24 · indentFirst -24(내어쓰기) · 두 문단 글 그대로 + "
-                 "화면 .rs-p 둘 모두 text-align justify · margin-top 8px · margin-bottom 16px · padding-left 24px · text-indent -24px",
+                 "화면 .rs-p 둘 모두 text-align justify · margin-bottom 16px · padding-left 24px · text-indent -24px · margin-top 은 둘째만 8px(첫 문단 0 - d5c0fa3 PowerPoint 는 첫 문단 spcBef 를 그리지 않는다)",
          "js": PRE + deck_a + r"""
 if(!await goDeck(ida,2)) return 'cannot open A/2 '+J({id:S.id,cur:S.cur});
 await esc();
 const t=els().find(e=>e.type==='text'&&e.x===X.para.x&&e.y===X.para.y); const d=diff(t,X.para); if(d) return J(d);
 const ps=[...E(t.id).querySelectorAll('.rs-p')], cs=ps.map(p=>getComputedStyle(p));
 const m={n:ps.length,v:cs.map(c=>[c.textAlign,c.marginTop,c.marginBottom,c.paddingLeft,c.textIndent])}; const P=X.paraScr;
-return (m.n===P.n&&m.v.every(v=>same(v,[P.ta,P.mt,P.mb,P.pl,P.ti])))||J(m);"""},
+return (m.n===P.n&&m.v.every((v,i)=>same(v,[P.ta,P.mt[i],P.mb,P.pl,P.ti])))||J(m);"""},
         {"name": "③ 덱 A 2장 크기 섞인 글(한 문단 18 · 24 · 18 · 12pt) - 덱 size 24(문단 끝 크기) · 글 '보통 [[sz:32|큰]] 중간 [[sz:16|작은]]' + 화면 run 글자 크기 보통 24px · 큰 32px · 중간 24px · 작은 16px",
          "js": PRE + deck_a + r"""
 if(!await goDeck(ida,2)) return 'cannot open A/2 '+J({id:S.id,cur:S.cur});
@@ -431,7 +466,7 @@ const t=els()[0]; const d=diff(t,X.b); const bg=S.deck.slides[0].bg??null;
 return (opened&&els().length===1&&!d&&bg===null)||J({opened,id:S.id,title:S.deck&&S.deck.title,d,bg,n:els().length});"""},
         {"name": f"⑥ 왕복 2회 - 덱 A PPTX 내보내기(POST /api/export) → {NAME_RT1} 가져오기(경고 없음) → 그 덱을 다시 내보내 {NAME_RT2} 가져오기(경고 없음) · "
                  "서버 사본(GET /api/deck) 비교: rt1 = A(뺀 키: id · src · dot · 표 header/rule/color/headColor/headFill - 첫 왕복에서 덱 기본 값이 적힘 · 그림 경로는 파일 이름만) · "
-                 "rt2 = rt1(id · src 만 뺌 = 2회째 안정) · 글머리 수준(5단계 중첩) · marker '1.' · start 5 · '가.' · subMarker 'a)' 유지 · rt2 4장 PowerPoint 꼴 번호(marker '1.' · start 5 · subMarker 'a)') · 로마 marker 'I.' 유지 · rt2 1장 화면 기호 · 글 시작이 ①과 같음",
+                 "rt2 = rt1(id · src 만 뺌 = 2회째 안정) · 글머리 수준(5단계 중첩) · marker '1.' · start 5 · '가.' · subMarker 'a)' 유지 · rt2 4장 PowerPoint 꼴 번호(marker '1.' · start 5 · subMarker 'a)') · 로마 marker 'I.' 유지 · rt2 5장 1.~10. · 가운데 {bullet:false} 유지 · rt2 1장 화면 기호 · 글 시작이 ①과 같음",
          "js": PRE + deck_a + r"""
 await esc();
 const b1=await exportOf(ida); if(!b1) return 'export A failed';
@@ -447,6 +482,7 @@ if(x1.length) bad.rt1=x1; if(x2.length) bad.rt2=x2;
 const bl=(d2.slides[0].elements||[]).filter(e=>e.type==='bullets'); const b5=bl.find(e=>e.x===X.bul5.x), bk=bl.find(e=>e.x===X.kor.x);
 const k1=diff(b5,X.bul5), k2=diff(bk,X.kor); if(k1) bad.bul5=k1; if(k2) bad.kor=k2;
 const b4=(d2.slides[3]||{}).elements||[]; const k3=diff(b4.find(e=>e.x===X.ppn.x),X.ppn), k4=diff(b4.find(e=>e.x===X.rom.x),X.rom); if(k3) bad.ppn=k3; if(k4) bad.rom=k4;
+const b5s=(d2.slides[4]||{}).elements||[]; const k5=diff(b5s.find(e=>e.x===X.num10.x),X.num10), k6=diff(b5s.find(e=>e.x===X.nbn.x),X.nbn); if(k5) bad.num10=k5; if(k6) bad.nbn=k6;
 if(Object.keys(bad).length) return J(bad);
 await until(()=>E(b5.id)&&E(bk.id)&&glyphs(b5.id).length===6,8000);
 const m={g5:glyphs(b5.id),p5:pads(b5.id),gk:glyphs(bk.id),pk:pads(bk.id)};
@@ -518,9 +554,10 @@ def _screen(d, deck):
     e = o["els"]
     b5, bk = e.get(f"0:{BUL['x']},{BUL['y']}") or {}, e.get(f"0:{KOR['x']},{KOR['y']}") or {}
     pn, rm = e.get(f"3:{PPN['x']},{PPN['y']}") or {}, e.get(f"3:{ROM['x']},{ROM['y']}") or {}
+    nt, nz = e.get(f"4:{NUM['x']},{NUM['y']}") or {}, e.get(f"4:{NBN['x']},{NBN['y']}") or {}
     pa, sz = e.get(f"1:{PARA['x']},{PARA['y']}") or {}, e.get(f"1:{SIZES['x']},{SIZES['y']}") or {}
     P = X["paraScr"]
-    want_p = f"text-align:{P['ta']};margin-top:{P['mt']};margin-bottom:{P['mb']};padding-left:{P['pl']};text-indent:{P['ti']}"
+    want_p = [f"text-align:{P['ta']}" + ("" if mt == "0px" else f";margin-top:{mt}") + f";margin-bottom:{P['mb']};padding-left:{P['pl']};text-indent:{P['ti']}" for mt in P["mt"]]
     fz = {t.strip(): v for t, v in sz.get("fz", []) if t.strip()}
     img = deck["slides"][2]["bg"]["image"]
     return {
@@ -528,7 +565,9 @@ def _screen(d, deck):
         "korScr": {} if [bk.get("glyphs"), bk.get("pads")] == [X["korScr"]["glyphs"], X["korScr"]["pads"]] else {"got": bk},
         "ppnScr": {} if [pn.get("glyphs"), pn.get("pads")] == [X["ppnScr"]["glyphs"], X["ppnScr"]["pads"]] else {"got": pn},
         "romScr": {} if [rm.get("glyphs"), rm.get("pads")] == [X["romScr"]["glyphs"], X["romScr"]["pads"]] else {"got": rm},
-        "paraScr": {} if len(pa.get("ps", [])) == P["n"] and all(want_p in s for s in pa["ps"]) else {"got": pa.get("ps")},
+        "num10Scr": {} if [nt.get("glyphs"), nt.get("pads")] == [X["num10Scr"]["glyphs"], X["num10Scr"]["pads"]] else {"got": nt},
+        "nbnScr": {} if [nz.get("glyphs"), nz.get("pads")] == [X["nbnScr"]["glyphs"], X["nbnScr"]["pads"]] else {"got": nz},
+        "paraScr": {} if len(pa.get("ps", [])) == P["n"] and all(wp in s for wp, s in zip(want_p, pa["ps"])) else {"got": pa.get("ps")},
         "sizesScr": {} if all(fz.get(t, "24px") == v for t, v in X["sizesScr"]) else {"got": sz.get("fz")},  # 요소 크기 run 은 font-size 없음(상속 24px)
         "bgCss": [i for i, (h, wnt) in enumerate(zip(o["bg"], [X["bgCss"][0], X["bgCss"][1], img + X["bgCss"][2]])) if wnt not in h],
     }
@@ -567,6 +606,11 @@ def check():
         p4, r4 = at(3, PPN["x"], PPN["y"]), at(3, ROM["x"], ROM["y"])
         chk["ppn"], chk["rom"] = _diff(p4, X["ppn"]), _diff(r4, X["rom"])
         chk["romNo"] = [k for k in X["romNo"] if r4 and k in r4]
+        n5, z5 = at(4, NUM["x"], NUM["y"]), at(4, NBN["x"], NBN["y"])
+        chk["num10"], chk["nbn"] = _diff(n5, X["num10"]), _diff(z5, X["nbn"])
+        chk["num10No"] = [k for k in X["num10No"] if n5 and k in n5]
+        s5 = rts[1][1]["slides"][4]["elements"]
+        chk["rt2num"] = [x for x in (_diff(next((e for e in s5 if e["x"] == w["x"]), None), w) for w in (X["num10"], X["nbn"])) if x]
         s4 = rts[1][1]["slides"][3]["elements"]
         chk["rt2ppn"] = [x for x in (_diff(next((e for e in s4 if e["x"] == w["x"]), None), w) for w in (X["ppn"], X["rom"])) if x]
         chk["rt2bul"] = [_diff(next((e for e in r2b if e["x"] == w["x"]), None), w) for w in (X["bul5"], X["kor"]) if _diff(next((e for e in r2b if e["x"] == w["x"]), None), w)]
