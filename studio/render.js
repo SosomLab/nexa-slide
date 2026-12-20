@@ -119,7 +119,9 @@
   const shiftRole = (face, k) => (fontFace(face) ? "body" : k);
 
   // ---------- 인라인 강조 ----------
-  const MARK = /\*\*(.+?)\*\*|==(.+?)==|\[\[([#A-Za-z0-9_-]+(?:,bg:[#A-Za-z0-9_-]+)?)\|(.+?)\]\]|__(.+?)__|(?<![A-Za-z0-9_*])\*([^*\s](?:[^*]*?[^*\s])?)\*(?![A-Za-z0-9_*])|~~(.+?)~~|\^\{(.+?)\}|_\{(.+?)\}|\[\[(?:link|url):(\S+?)\|(.+?)\]\]|\[\[bg:([#A-Za-z0-9_-]+)\|(.+?)\]\]/g;
+  const MARK = /\*\*(.+?)\*\*|==(.+?)==|\[\[([#A-Za-z0-9_-]+(?:,bg:[#A-Za-z0-9_-]+)?(?:,sz:\d{1,3}(?:\.\d{1,2})?)?)\|(.+?)\]\]|__(.+?)__|(?<![A-Za-z0-9_*])\*([^*\s](?:[^*]*?[^*\s])?)\*(?![A-Za-z0-9_*])|~~(.+?)~~|\^\{(.+?)\}|_\{(.+?)\}|\[\[(?:link|url):(\S+?)\|(.+?)\]\]|\[\[bg:([#A-Za-z0-9_-]+(?:,sz:\d{1,3}(?:\.\d{1,2})?)?)\|(.+?)\]\]|\[\[sz:(\d{1,3}(?:\.\d{1,2})?)\|(.+?)\]\]/g;
+  // [[sz:24|글]] = 글자 단위 크기(px - 덱 단위 · PPTX run sz = px × 0.75) - 색 · 형광과 한 꼴로도: [[색,sz:24|글]] · [[색,bg:색,sz:24|글]] · [[bg:색,sz:24|글]] (common._MARK 와 같다)
+  const splitSz = (s) => { const k = s.indexOf(",sz:"); return k < 0 ? [s, null] : [s.slice(0, k), parseFloat(s.slice(k + 4))]; };
   // [[색,bg:색|글]] = 글자색과 형광을 같이([[…]] 꼴은 서로 겹쳐 적을 수 없어 한 꼴로 적는다)
   // 낱말 글자는 [A-Za-z0-9_] 로 적는다(\w 아님 - PG-183): JS 의 \w 는 ASCII · Python 의 \w 는 유니코드라 `*강조*는` · `가*x*나` 가 화면과 PPTX 에서 갈렸다.
   //   기준은 화면(한글 조사가 붙은 `*강조*는` 도 기울임) - common._MARK 도 같은 글자로 적는다(re.ASCII 는 \s 까지 바꿔 막음 글자 U+200A 가 깨져 쓰지 않는다)
@@ -141,8 +143,9 @@
       else if (m[8] !== undefined) push(m[8], { sup: true });
       else if (m[9] !== undefined) push(m[9], { sub: true });
       else if (m[11] !== undefined) push(m[11], { link: m[10] });
-      else if (m[13] !== undefined) push(m[13], { bg: m[12] });
-      else { const cb = m[3].split(",bg:"); push(m[4], cb[1] ? { color: cb[0], bg: cb[1] } : { color: cb[0] }); }
+      else if (m[13] !== undefined) { const [g, z] = splitSz(m[12]); push(m[13], z ? { bg: g, size: z } : { bg: g }); }
+      else if (m[15] !== undefined) push(m[15], { size: parseFloat(m[14]) });  // [[sz:24|글]] 글자 단위 크기(px)
+      else { const [cg, z] = splitSz(m[3]), cb = cg.split(",bg:"), st = cb[1] ? { color: cb[0], bg: cb[1] } : { color: cb[0] }; push(m[4], z ? { ...st, size: z } : st); }
       pos = re.lastIndex;
     }
     if (pos < s.length) out.push([s.slice(pos), { ...b }]);
@@ -651,7 +654,8 @@
       const b = st.bold !== undefined ? st.bold : bold;
       const deco = [st.underline || st.link ? "underline" : "", st.strike ? "line-through" : ""].filter(Boolean).join(" ");
       // 위·아래 첨자: 글자 65%, 기준선에서 ±(PowerPoint baseline 30000/-25000 과 같은 모양) - 줄 높이는 바꾸지 않는다(line-height 0)
-      const pos = st.sup ? ";font-size:65%;line-height:0;position:relative;top:-0.45em" : st.sub ? ";font-size:65%;line-height:0;position:relative;top:0.2em" : "";
+      const fz = st.size ? `${R2(+st.size * 0.65)}px` : "65%";  // 글자 단위 크기(size px)가 있으면 첨자는 그 크기의 65%
+      const pos = st.sup ? `;font-size:${fz};line-height:0;position:relative;top:-0.45em` : st.sub ? `;font-size:${fz};line-height:0;position:relative;top:0.2em` : st.size ? `;font-size:${+st.size}px` : "";
       const bg = st.bg ? `;background:${color(st.bg)};border-radius:2px;padding:0 .08em;margin:0 -.08em` : "";
       const span = `<span style="color:${c};font-weight:${b ? 700 : 400}${st.italic ? ";font-style:italic" : ""}${deco ? `;text-decoration:${deco}` : ""}${pos}${bg}">${esc(t)}</span>`;
       return st.link ? `<a class="rs-a" data-link="${esc(String(st.link))}" style="color:inherit;text-decoration:none">${span}</a>` : span;  // href 없음 - 발표 화면의 [data-link] 처리기(followLink)가 이동(요소 링크와 같다), 편집 중 눌러도 안 움직인다

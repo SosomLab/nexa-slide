@@ -821,7 +821,10 @@
     const F = $("#ftb"), el = selEl();
     if (S.mode === "edit" && S.editing && S.editing.rich) {  // 글을 고치는 중 - 고른 글에 거는 글자 서식(공용 글 편집 엔진, PG-108). 누를 때 편집 상자의 초점을 잃지 않게 mousedown 을 막는다
       const o = { cls: "ib", color: (c) => Render.color(c) };
-      F.innerHTML = NexaFormat.html(["b", "i", "u", "s", "sup", "sub"], o) + `<span class="vsep"></span>` + NexaFormat.html(["c", "hl"], { ...o, split: {} }) + `<span class="pt" style="min-width:0">고른 글에 적용 · Esc 로 끝</span>`;
+      const E = S.editing, rsz = E.rich.ed.state().marks.size;  // 고른 글자의 크기(pt - 표기 [[sz:px|글]]) · 비우면 상자 크기
+      F.innerHTML = NexaFormat.html(["b", "i", "u", "s", "sup", "sub"], o) + `<span class="vsep"></span>` + NexaFormat.html(["c", "hl"], { ...o, split: {} }) + `<span class="vsep"></span>`
+        + NexaFormat.sizeHtml({ attr: `data-f="rsize"`, list: SIZE_PT, value: rsz || "", first: String(pxPt(E.el.size || defSize(E.el))), min: 4.5, max: 300, title: "고른 글자 크기(pt) - 비우면 상자 크기", unit: "pt" })
+        + `<span class="pt" style="min-width:0">고른 글에 적용 · Esc 로 끝</span>`;
       ftbPrio(F);
       NexaFormat.sync(F, S.editing.rich.ed.state().marks);
       F.classList.add("show"); return;
@@ -1028,6 +1031,7 @@
     const f = t.dataset.f, el = selEl(); if (!el) return;
     const same = (x) => x.type === el.type;
     if (e.type === "change") {
+      if (f === "rsize") { richSize(t.value); return; }  // 글 편집 중 - 고른 글자 크기
       if (f === "size") mutate((x) => { x.size = +t.value > 0 ? Math.max(6, Math.min(400, ptPx(+t.value))) : defSize(x); }, (x) => SIZED.has(x.type));  // 칸은 pt · 저장은 px(전과 같은 형식)
       if (f === "csize") { const v = parseFloat(t.value); cellApply("size", v > 0 ? ptPx(v) : null); }  // 셀 크기(pt → px) - 빈 값 = 표 기본
       if (f === "width") { mutate((x) => { x.width = +t.value || 2; }, isLine); if (window.NexaColor && +t.value > 0) NexaColor.lineMerge({ w: +(+t.value * 0.75).toFixed(2) }); }  // 굵기(px) - 마지막 선 모양(pt)에도
@@ -2714,7 +2718,7 @@
       else if (e.key === "Tab") { e.preventDefault(); const cur = S.editing && S.editing.el; endEdit(true); const el2 = elById(el.id); if (el2) { const next = moveCellCursor(el2, 0, e.shiftKey ? -1 : 1); startCellEdit(el2, next); } }
       else if (e.key === "Enter" && ed.contentEditable === "true" && !rich) { e.preventDefault(); document.execCommand("insertText", false, "\n"); }
     });
-    ed.addEventListener("blur", () => { if (window.NexaColor && NexaColor.busy()) return; endEdit(true); });  // 색 고르기 창(직접 고르기)이 초점을 가져간 동안은 편집을 끝내지 않는다
+    ed.addEventListener("blur", (e) => { if (window.NexaColor && NexaColor.busy()) return; if (rich && rsizeFocus(e.relatedTarget, ed)) return; endEdit(true); });  // 색 고르기 창(직접 고르기) · 서식 줄 크기 칸(고른 글자 크기)이 초점을 가져간 동안은 편집을 끝내지 않는다
   }
   /** 글 요소 편집을 공용 글 편집 엔진(nexa-text - 페이지 편집기와 같은 것)으로: 표기(**굵게** 등)를 보이는 서식으로 고치고 Ctrl+B·I·U 가 듣는다.
    *  덱에는 전과 같은 표기 글로 적는다 - 손대지 않은 줄은 원래 표기 그대로(다시 적으며 표기가 달라져 헛저장이 나지 않게) (PG-108) */
@@ -2726,7 +2730,11 @@
     ed.textContent = "";
     st.ed = T.mount(ed, {
       get: () => st.blocks, newId: () => "l" + (++seq), color: (c) => Render.color(c),
-      onSelect: (x) => { const F = document.getElementById("ftb"); if (F && window.NexaFormat && F.querySelector("[data-mark]")) NexaFormat.sync(F, x.marks); },
+      onSelect: (x) => {
+        const F = document.getElementById("ftb"); if (F && window.NexaFormat && F.querySelector("[data-mark]")) NexaFormat.sync(F, x.marks);
+        const s = st.ed && st.ed.selection && st.ed.selection(); if (s) st.lastSel = s;  // 크기 칸에 초점이 가면 글 선택이 빠진다 - 마지막 선택에 건다(page.js lastTxtSel 과 같다)
+        const zi = F && F.querySelector('.nx-size [data-f="rsize"]') && F.querySelector(".nx-size .nx-size-in"); if (zi && document.activeElement !== zi) zi.value = x.marks && x.marks.size ? x.marks.size : "";
+      },
       set: (bs) => { st.undo.push(st.blocks); st.redo = []; st.blocks = bs.length ? bs : [blank()]; setTimeout(() => ed.dispatchEvent(new Event("nt-change")), 0); },
       undo: () => { if (st.undo.length) { st.redo.push(st.blocks); st.blocks = st.undo.pop(); st.ed.refresh(); } },
       redo: () => { if (st.redo.length) { st.undo.push(st.blocks); st.blocks = st.redo.pop(); st.ed.refresh(); } },
@@ -2798,7 +2806,26 @@
       if (e.key === "Escape" || (e.key === "Enter" && (e.ctrlKey || e.metaKey))) { e.preventDefault(); endEdit(true); }
       else if (e.key === "Enter" && ed.contentEditable === "true" && !rich) { e.preventDefault(); document.execCommand("insertText", false, "\n"); }
     });
-    ed.addEventListener("blur", () => { if (window.NexaColor && NexaColor.busy()) return; endEdit(true); });  // 색 고르기 창(직접 고르기)이 초점을 가져간 동안은 편집을 끝내지 않는다
+    ed.addEventListener("blur", (e) => { if (window.NexaColor && NexaColor.busy()) return; if (rich && rsizeFocus(e.relatedTarget, ed)) return; endEdit(true); });  // 색 고르기 창(직접 고르기) · 서식 줄 크기 칸(고른 글자 크기)이 초점을 가져간 동안은 편집을 끝내지 않는다
+  }
+  /** 글 편집 중 서식 줄 크기 칸(.nx-size)으로 초점이 갔는가 - 그렇다면 편집을 이어 가고, 크기 칸에서 편집 상자 · 크기 칸이 아닌 곳으로 나가면 그때 끝낸다 */
+  function rsizeFocus(to, ed) {
+    const w = to && to.closest && to.closest("#ftb .nx-size"); if (!w) return false;
+    if (!w.__rsz) {
+      w.__rsz = true;
+      w.addEventListener("focusout", () => setTimeout(() => {
+        const a = document.activeElement;
+        if (S.editing && S.editing.ed === ed && a !== ed && !(a && a.closest && a.closest("#ftb .nx-size"))) endEdit(true);
+      }, 0));
+    }
+    return true;
+  }
+  /** 글 편집 중 고른 글자에 크기(pt - 빈 값 = 벗김 · 상자 크기) - 선택이 크기 칸으로 빠졌으면 마지막 글 선택에. 건 뒤 편집 상자로 초점을 돌린다 */
+  function richSize(v) {
+    const E = S.editing; if (!E || !E.rich) return;
+    const r = E.rich.ed, pt = +v > 0 ? Math.max(4.5, Math.min(300, +v)) : null, s = r.selection && r.selection();
+    if (!s && E.rich.lastSel && r.setMarkAt) r.setMarkAt(E.rich.lastSel.a, E.rich.lastSel.f, "size", pt); else r.setMark("size", pt);
+    if (document.activeElement !== E.ed) E.ed.focus();
   }
   /** 글 · 표 칸 편집 중의 Ctrl+F · Ctrl+H - 편집 상자가 키를 모두 막아 문서 단축키에 닿지 않았다(브라우저 찾기가 떴다).
    *  고른 글을 먼저 읽고 → 편집을 끝내(고친 글이 덱에 들어간 뒤) → 찾기 창을 그 글로 연다. 처리했으면 true */

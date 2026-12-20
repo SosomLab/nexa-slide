@@ -66,6 +66,8 @@ def set_run(r, text, size, bold=False, col="#000000", font="body", highlight=Non
     face = 글꼴 이름(요소 · 표 칸의 face) - 유효하면 latin · ea · cs 셋 다 그 이름이고, 본문 글꼴 기준의 빈 글자 나누기(_blank_split)는 하지 않는다.
     st = common.runs 의 스타일 사전 - strike(취소선 sngStrike) · sup/sub(baseline ±) · bg(형광펜 = a:highlight) · link(글자 링크 - 밑줄, 색은 글자색 유지)."""
     st = st or {}
+    if st.get("size"):  # 글자 단위 크기([[sz:24|글]] - px)가 요소 · 칸 크기를 이긴다
+        size = float(st["size"])
     r.text = text
     rPr = r._r.get_or_add_rPr()
     for c in list(rPr):
@@ -1420,6 +1422,7 @@ def selftest(out):
         {"id": "p01", "type": "text", "x": 80, "y": 80, "w": 500, "h": 200, "text": "가\n나", "align": "justify", "spaceBefore": 6, "spaceAfter": 12, "indentLeft": 24, "indentFirst": -24},
         {"id": "p02", "type": "bullets", "x": 640, "y": 80, "w": 560, "h": 400, "marker": "1.", "start": 5, "spaceBefore": 4, "indentLeft": 10,
          "items": [{"text": "a", "sub": [{"text": "b", "sub": [{"text": "c", "sub": [{"text": "d", "sub": ["e"]}]}]}]}, "f"]},
+        {"id": "p03", "type": "text", "x": 80, "y": 320, "w": 500, "h": 80, "text": "작은[[sz:32|큰]][[s1,sz:12|색 작은]]", "size": 20},  # 글자 단위 크기(px → run sz)
     ]}, {"id": "s03", "bg": {"gradient": {"angle": 90, "stops": ["#FFFFFF", "#002F7B"]}}, "elements": []},  # 배경 그라데이션
         {"id": "s04", "bg": {"image": "assets/brand/logo.png"}, "elements": []},  # 배경 그림(작업 공간에 있으면 blipFill · cover)
         {"id": "s05", "bg": "#123456", "elements": []}]}  # 글자 bg 는 전과 같은 단색
@@ -1488,6 +1491,8 @@ def selftest(out):
         ("글머리 5단계 기호 · 수준별 marL(+indentLeft) · 앞 간격", [re.search(r'<a:buChar char="(.)"', x).group(1) if re.search(r'<a:buChar char="(.)"', x) else "" for x in re.findall(r"<a:pPr\b.*?</a:pPr>", p02, re.S)] == ["", "–", "●", "–", "»", ""]
          and [re.search(r'marL="(\d+)"', x).group(1) for x in p02_ppr] == [str(v * PX) for v in (38, 58, 82, 106, 130, 38)] and p02.count('<a:spcBef><a:spcPts val="300"/>') == 6),
         ("번호 시작 값 startAt(항목 수준만)", re.findall(r'<a:buAutoNum type="arabicPeriod" startAt="(\d+)"/>', p02) == ["5", "6"]),
+        ("글자 단위 크기 [[sz:px|글]] → run sz(px × 75) · 나머지는 요소 크기", (lambda p03: re.findall(r'<a:rPr [^>]*sz="(\d+)"[^>]*>(?:(?!</a:r>).)*<a:t>([^<]*)</a:t>', p03, re.S))(
+            (re.search(r"<p:sp>(?:(?!</p:sp>).)*name=\"p03 .*?</p:sp>", xml2, re.S) or re.search("$", "")).group(0)) == [("1500", "작은"), ("2400", "큰"), ("900", "색 작은")]),
         ("배경 없음 = surface 단색(전과 같음) · 글자 #hex = 단색", f'<p:bgPr><a:solidFill><a:srgbClr val="{color("surface")[1:]}"/></a:solidFill>' in bgs[0]
          and '<p:bgPr><a:solidFill><a:srgbClr val="123456"/></a:solidFill>' in bgs[3]),
         ("배경 그라데이션 → p:bg 안 a:gradFill(위→아래)", '<p:bgPr><a:gradFill rotWithShape="1"><a:gsLst><a:gs pos="0"><a:srgbClr val="FFFFFF"/></a:gs><a:gs pos="100000"><a:srgbClr val="002F7B"/></a:gs></a:gsLst><a:lin ang="5400000" scaled="0"/></a:gradFill>' in bgs[1]),

@@ -521,9 +521,10 @@ def radius(value, w, h):
 
 
 # ---------- 인라인 강조 ----------
-_MARK = re.compile(r"\*\*(.+?)\*\*|==(.+?)==|\[\[([#A-Za-z0-9_-]+(?:,bg:[#A-Za-z0-9_-]+)?)\|(.+?)\]\]|__(.+?)__|(?<![A-Za-z0-9_*])\*([^*\s](?:[^*]*?[^*\s])?)\*(?![A-Za-z0-9_*])"
-                   r"|~~(.+?)~~|\^\{(.+?)\}|_\{(.+?)\}|\[\[(?:link|url):(\S+?)\|(.+?)\]\]|\[\[bg:([#A-Za-z0-9_-]+)\|(.+?)\]\]")
+_MARK = re.compile(r"\*\*(.+?)\*\*|==(.+?)==|\[\[([#A-Za-z0-9_-]+(?:,bg:[#A-Za-z0-9_-]+)?(?:,sz:\d{1,3}(?:\.\d{1,2})?)?)\|(.+?)\]\]|__(.+?)__|(?<![A-Za-z0-9_*])\*([^*\s](?:[^*]*?[^*\s])?)\*(?![A-Za-z0-9_*])"
+                   r"|~~(.+?)~~|\^\{(.+?)\}|_\{(.+?)\}|\[\[(?:link|url):(\S+?)\|(.+?)\]\]|\[\[bg:([#A-Za-z0-9_-]+(?:,sz:\d{1,3}(?:\.\d{1,2})?)?)\|(.+?)\]\]|\[\[sz:(\d{1,3}(?:\.\d{1,2})?)\|(.+?)\]\]")
 # **굵게** ==강조== [[색|글]] __밑줄__ *기울임* ~~취소선~~ ^{위첨자} _{아래첨자} [[link:url|글]](글자 링크, #3 = 슬라이드) [[bg:색|글]](형광펜 배경) (render.js MARK 와 같다)
+# [[sz:24|글]] = 글자 단위 크기(px - 덱 단위 · PPTX run sz = px × 0.75) - 색 · 형광과 한 꼴로도 적는다: [[색,sz:24|글]] · [[색,bg:색,sz:24|글]] · [[bg:색,sz:24|글]]
 # 낱말 글자는 [A-Za-z0-9_] 로 적는다(\w 아님 - PG-183): Python 의 \w 는 유니코드라 `*강조*는` · `가*x*나` · [[한글|글]] 이 화면(JS - \w = ASCII)과 갈렸다.
 # 기준은 화면이다. re.ASCII 플래그는 \s 까지 ASCII 로 바꿔 막음 글자(별 뒤 U+200A)가 깨지므로 쓰지 않는다.
 # 표기 막기(mark_esc) · 막음 글자 빼기(mark_unesc) - 규칙은 markup_esc.py 하나(render.js Render.markEsc · markUnesc 와 같다 · PG-183).
@@ -531,9 +532,15 @@ _MARK = re.compile(r"\*\*(.+?)\*\*|==(.+?)==|\[\[([#A-Za-z0-9_-]+(?:,bg:[#A-Za-z
 from markup_esc import mark_esc, mark_unesc  # noqa: E402,F401
 
 
+def _split_sz(s):
+    """'색,bg:색,sz:24' → ('색,bg:색', 24.0) · 크기가 없으면 (글 그대로, None)"""
+    head, sep, n = s.partition(",sz:")
+    return (head, float(n)) if sep else (s, None)
+
+
 def runs(text, page=None, base=None):
     """'a **b** ==c== [[s1|d]] __u__ *i* ~~s~~ ^{2} _{2} [[link:u|l]] [[bg:s1|h]]'
-    → [(글자, {'bold'|'color'|'underline'|'italic'|'strike'|'sup'|'sub'|'link'|'bg'})] (줄바꿈은 호출자가 먼저 나눈다).
+    → [(글자, {'bold'|'color'|'underline'|'italic'|'strike'|'sup'|'sub'|'link'|'bg'|'size'})] (줄바꿈은 호출자가 먼저 나눈다 · size = 글자 단위 크기 px).
     강조는 겹쳐 쓸 수 있다 - 안쪽 글을 다시 풀어 바깥 스타일과 합친다(예: [[s1|**굵은 색 글자**]], **[[s1|색]]**). render.js runs 와 같은 규칙."""
     if page is not None:
         text = text.replace("{page}", str(page))
@@ -562,10 +569,15 @@ def runs(text, page=None, base=None):
         elif m.group(11) is not None:
             push(m.group(11), {"link": m.group(10)})
         elif m.group(13) is not None:
-            push(m.group(13), {"bg": m.group(12)})
-        else:  # [[색|글]] 또는 [[색,bg:색|글]](글자색 + 형광)
-            c, _, g = m.group(3).partition(",bg:")
-            push(m.group(4), {"color": c, "bg": g} if g else {"color": c})
+            g, z = _split_sz(m.group(12))
+            push(m.group(13), {"bg": g, "size": z} if z else {"bg": g})
+        elif m.group(15) is not None:  # [[sz:24|글]] 글자 단위 크기(px)
+            push(m.group(15), {"size": float(m.group(14))})
+        else:  # [[색|글]] 또는 [[색,bg:색|글]](글자색 + 형광) · 끝에 ,sz:24(크기)
+            cg, z = _split_sz(m.group(3))
+            c, _, g = cg.partition(",bg:")
+            st = {"color": c, "bg": g} if g else {"color": c}
+            push(m.group(4), {**st, "size": z} if z else st)
         pos = m.end()
     if pos < len(text):
         out.append((text[pos:], dict(b)))

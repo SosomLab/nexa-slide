@@ -40,4 +40,9 @@ ok("배경 그림 = 밑색 위 cover(작업 공간 기준 경로)", sl({ image: 
 ok("배경 단색 + 투명도 = rgba", sl({ color: "primary", alpha: 0.5 }).includes("background:rgba(0,47,123,0.5)"));
 ok("bgSpec - 빈 그림 · 잘못된 값은 surface", R.bgSpec({ image: " " }).color === "#FFFFFF" && R.bgSpec([1]).color === "#FFFFFF");
 
+// 4. 글자 단위 크기 [[sz:px|글]] - run 에 font-size px · 첨자는 그 크기의 65% · 표기 없는 글은 전과 같음
+const z = el({ type: "text", text: "a[[sz:32|b]][[s1,bg:s2,sz:30|c^{2}]]" });
+ok("글자 단위 크기 font-size px", /font-weight:400;font-size:32px">b</.test(z) && /;font-size:19.5px;line-height:0;position:relative;top:-0.45em[^>]*>2</.test(z));
+ok("크기 표기 없는 글은 run 에 font-size 없음", !/<span style="[^"]*font-size/.test(el({ type: "text", text: "a **b** ^{c}" }).replace(/font-size:65%/g, "")));
+
 process.exit(bad);

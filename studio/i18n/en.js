@@ -273,7 +273,7 @@
     "0 = 왼쪽 → 오른쪽 · 90 = 위 → 아래(시계 방향 - PowerPoint 와 같다)": "0 = left → right · 90 = top → bottom (clockwise - same as PowerPoint)",
     "작업 공간(assetRoot) 기준 경로 - 슬라이드를 채우게 잘라 맞춘다(cover)": "Path relative to the workspace (assetRoot) - cropped to fill the slide (cover)",
     "SVG 그림은 PPTX 배경으로 넣지 못합니다(PPTX 는 밑색만) - PNG · JPG 를 쓰세요": "SVG pictures cannot be a PPTX background (PPTX gets the base color only) - use PNG or JPG",
-    "☰ 양쪽": "☰ Justify", "문단 앞 간격": "Space before", "문단 뒤 간격": "Space after", "왼쪽 들여쓰기": "Left indent", "첫 줄 (음수 = 내어쓰기)": "First line (negative = hanging)",
+    "고른 글자 크기(pt) - 비우면 상자 크기": "Size of the selected text (pt) - empty = box size", "☰ 양쪽": "☰ Justify", "문단 앞 간격": "Space before", "문단 뒤 간격": "Space after", "왼쪽 들여쓰기": "Left indent", "첫 줄 (음수 = 내어쓰기)": "First line (negative = hanging)",
     "줄 간격 · 문단 간격 · 세로 정렬": "Line spacing · paragraph spacing · vertical align", "줄 높이 · 항목 간격 · 문단 앞 간격 · 하위 크기": "Line height · item gap · space before · sub size",
     "굵게": "Bold", "굵게 (Ctrl+B)": "Bold (Ctrl+B)", "글자색": "Text color", "채우기": "Fill", "테두리": "Border", "선": "Line", "면": "Face", "글꼴": "Font", "적용 글꼴": "Applied font", "본문": "Body", "고정폭": "Monospace", "고정폭(코드)": "Monospace (code)",
     "크기(px)": "Size (px)", "크기 프리셋": "Size presets", "줄 높이": "Line height", "줄 간격·세로 정렬": "Line spacing · vertical align", "세로 정렬": "Vertical align", "정렬": "Align", "왼쪽": "Left", "가운데": "Center", "오른쪽": "Right", "양쪽": "Justify", "위": "Top", "아래": "Bottom", "세로": "Vertical",
