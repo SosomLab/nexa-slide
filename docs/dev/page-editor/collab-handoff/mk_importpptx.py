@@ -6,7 +6,9 @@
 #   ③ 덱 데이터 = EXPECT(아래 - python 으로 import_pptx.extract · to_deck 을 직접 돌려 맞춘 값) · ④ 화면(rs-cell) 병합 · 선(맞닿은 변 한 번) · 채움 · 굵게 · 두 문단
 #   ⑤ 빈 도형 · 선이 요소로 있고 고를 수 있음 · ⑥ 댓글이 빈 사각형 요소에 붙음(anchor.el · 화면 표지가 그 요소 오른쪽 위)
 #   ⑦~⑨ 0.26.20 PG-197 표 칸 · PG-198(93d9acf): 표 스타일 견본(build_pptx(style=True) - tableStyles.xml 정의 · 머리 행 · 줄무늬 · 열 정렬 · 인라인 빨강 run · 칸 채움)을
-#      앞 덱을 연 채 가져와 덱이 바뀐 직후 화면에 앞 덱 표가 없음(⑦) · 덱 = EXPECT2 · rs-cell 정렬 · 배경 · 글 색(⑧) · PPTX 다시 내보내기 slide1.xml(⑨, EXPORT_RX) · ⑩ 두 덱 지우기(휴지통)
+#      앞 덱을 연 채 가져와 덱이 바뀐 직후 화면에 앞 덱 표가 없음(⑦) · 덱 = EXPECT2 · rs-cell 정렬 · 배경 · 글 색(⑧) · PPTX 다시 내보내기 slide1.xml(⑨, EXPORT_RX)
+#      · ⑩ 내보낸 PPTX 를 같은 가져오기 경로로 다시 가져와 표 값(RT_KEYS)이 원래 가져온 덱과 같음(왕복) · ⑪ 세 덱 지우기(휴지통)
+#      be80f0f(PG-197 머리 행 되읽기): 머리 행 표의 첫 행 같은 채움 → headFill(cellFill 에서 빠짐) · 머리 칸 굵게는 ** 로 적지 않음(머리 행 렌더가 굵게)
 #      ④ 는 ② 의 탐침(probe)이 잡은 '덱이 바뀐 직후'(요청 판 읽기 시작 · 첫 프레임) 화면으로 렌더 대기 없이 칸 9 · 합친 칸 384×96 을 본다
 # 실행: clipx_run.py importpptx_test (다른 full 검증이 5667 · testlock 을 쓰는 동안에는 돌리지 않는다)
 # 정적 확인: python mk_importpptx.py --pptx <경로> [--style] 로 PPTX 만 따로 쓸 수 있다(import_pptx 함수로 직접 읽어 EXPECT · EXPECT2 와 대조할 때).
@@ -261,11 +263,15 @@ NO_KEYS = ["align", "alignMixed", "color", "headColor"]  # 첫 견본은 algn ·
 _H, _B, _W = "#" + ST_HEAD_FILL, "#" + ST_BAND1, "#" + ST_WHOLE
 EXPECT2 = {
     "x": 96, "y": 120, "w": 600, "h": 200, "colW": [200, 200, 200], "rowH": [50, 50, 50, 50], "size": 19,
-    "rows": [["**이름**", "**수량**", "**비고**"], ["사과", "3", "보통"], ["배", "12", "경고 [[#FF0000|빨강]]"], ["감", "7", "끝"]],
-    "header": True, "align": ["", "center", "right"], "color": "#" + ST_BODY_TX, "headColor": "#" + ST_HEAD_TX,
-    "cellFill": [[0, 0, _H], [0, 1, _H], [0, 2, _H], [1, 0, _B], [1, 1, _B], [1, 2, _B], [2, 0, _W], [2, 1, _W], [2, 2, _W],
+    "rows": [["이름", "수량", "비고"], ["사과", "3", "보통"], ["배", "12", "경고 [[#FF0000|빨강]]"], ["감", "7", "끝"]],  # be80f0f: 머리 칸 굵게는 ** 없이(머리 행 기본)
+    "header": True, "align": ["", "center", "right"], "color": "#" + ST_BODY_TX, "headColor": "#" + ST_HEAD_TX, "headFill": _H,  # be80f0f: 머리 같은 채움 → headFill
+    "cellFill": [[1, 0, _B], [1, 1, _B], [1, 2, _B], [2, 0, _W], [2, 1, _W], [2, 2, _W],
                  [3, 0, "#" + ST_CELL_FILL], [3, 1, _B], [3, 2, _B]],
 }
+# ⑩ 왕복(export → 같은 가져오기) 뒤 원래 가져온 덱과 같아야 하는 표 키 - python 으로 export_pptx.export → import_pptx.extract · to_deck 을 직접 돌려 7 키 모두 같음을 확인.
+# (실측 차이: rule 만 - 원래 덱엔 없고 왕복 뒤 '#ECE8E8'(export 가 쓴 덱 기본 rule 을 본문 아래 선으로 되읽음) - 단언 키가 아니다)
+RT_KEYS = ["header", "headColor", "headFill", "align", "color", "rows", "cellFill"]
+FILE3_NAME = "importstyle-rt.pptx"
 # 다시 내보낸 PPTX(POST /api/export) slide1.xml 에서 셀 이름 · 정규식 · 최소 개수(export_pptx.export 를 직접 돌려 맞춘 값)
 EXPORT_RX = [
     ("가운데 정렬", '<a:pPr algn="ctr"', 4), ("오른쪽 정렬", '<a:pPr algn="r"', 4),
@@ -280,7 +286,7 @@ EXPORT_RX = [
 
 def scenario(b64, b64s):
     X = json.dumps(EXPECT, ensure_ascii=False)
-    X2 = json.dumps({"t": EXPECT2, "no": NO_KEYS, "rx": EXPORT_RX}, ensure_ascii=False)
+    X2 = json.dumps({"t": EXPECT2, "no": NO_KEYS, "rx": EXPORT_RX, "rt": RT_KEYS}, ensure_ascii=False)
     PRE = (r"""const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const qa=(s)=>[...document.querySelectorAll(s)]; const J=(o)=>JSON.stringify(o);
 const MIME='application/vnd.openxmlformats-officedocument.presentationml.presentation';
 const mkFileOf=(b,n)=>{const u8=Uint8Array.from(atob(b),c=>c.charCodeAt(0)); return new File([u8],n,{type:MIME});};
@@ -330,7 +336,7 @@ return ok||J({up,nm,st,ti,clr,pl,cmd:cmd.slice(0,400),gone,st2,nm2});"""},
     steps = [
         {"name": "② 슬라이드 편집기 ☰ › '새 덱…' › 종류 슬라이드 · 'PowerPoint(.pptx)에서 가져오기'(importpptx.pptx) → POST /api/decks import(server._import_pptx → import_pptx --deck) → 창이 닫히고 새 덱(제목 importpptx · 1장 · 요소 4개)이 열림",
          "js": B64 + SL + r"""
-const id0=S.id; sessionStorage.removeItem('imp_id'); sessionStorage.removeItem('imp2_id'); const stopA=probe(id0,'a');
+const id0=S.id; sessionStorage.removeItem('imp_id'); sessionStorage.removeItem('imp2_id'); sessionStorage.removeItem('imp3_id'); const stopA=probe(id0,'a');
 const lb=q('[data-dk="list"]'); if(!lb) return 'no deck list button';
 lb.click(); await w(400); const nb=qa('.menu button').find(b=>/새 덱/.test(b.textContent)); if(!nb) return J({menu:qa('.menu button').map(b=>b.textContent.trim())});
 nb.click(); if(!await until(()=>q('.nd-back .nd-kinds button'),8000)) return 'no new-doc dialog';
@@ -397,7 +403,7 @@ if(opened) sessionStorage.setItem('imp2_id',S.id);
 const P=window.__pr.b, at=P.at, f1=P.fr[0];
 const ok=opened&&!!at&&at.id===S.id&&!at.old&&at.nw&&!!f1&&!f1.old&&f1.nw&&same(els().map(x=>x.type),['table']);
 return ok||J({opened,id0,id:S.id,title:S.deck&&S.deck.title,err:(q('#ndErr')||{}).textContent,at,fr:P.fr,kinds:els().map(x=>x.type)});"""},
-        {"name": "⑧ 표 스타일 표 데이터 · 화면 - 덱 = 기대값(열 정렬 ['', center, right] · color #333399 · headColor #FFFFFF · header true · 머리 굵게 · (2,2) '경고 [[#FF0000|빨강]]' · cellFill 머리 1F4E79 · 줄무늬 DDEBF7 · 전체 FFFFFF · (3,0) 칸 채움 FFF2CC 우선) · 화면 rs-cell text-align · 칸 배경 · 글 색(머리 흰색 굵게 · 본문 #333399 · 빨강 run)",
+        {"name": "⑧ 표 스타일 표 데이터 · 화면 - 덱 = 기대값(열 정렬 ['', center, right] · color #333399 · headColor #FFFFFF · header true · headFill #1F4E79(be80f0f - cellFill 에는 머리 행 없음) · 머리 칸 글에 ** 없음(머리 행 렌더가 굵게) · (2,2) '경고 [[#FF0000|빨강]]' · cellFill 줄무늬 DDEBF7 · 전체 FFFFFF · (3,0) 칸 채움 FFF2CC 우선) · 화면 rs-cell text-align · 칸 배경(머리 = headFill) · 글 색(머리 흰색 굵게 · 본문 #333399 · 빨강 run)",
          "js": SL + r"""
 if(!sessionStorage.getItem('imp2_id')||S.id!==sessionStorage.getItem('imp2_id')) return 'style deck not open '+S.id;
 const t=EL('table'); if(!t) return 'no table';
@@ -414,7 +420,8 @@ for(let i=0;i<4;i++) for(let j=0;j<3;j++){
  const cols=sp.map(s=>getComputedStyle(s).color), wts=sp.map(s=>getComputedStyle(s).fontWeight);
  const want=i===0?hexRgb(X2.t.headColor):hexRgb(X2.t.color);
  if(ta!==AL[j]) errs.push([i,j,'align',ta]);
- if(bg!==hexRgb(fill[i+','+j])) errs.push([i,j,'bg',bg,fill[i+','+j]]);
+ const fb=i===0?t.headFill:fill[i+','+j];
+ if(!fb||bg!==hexRgb(fb)) errs.push([i,j,'bg',bg,fb]);
  if(i===2&&j===2){ const red=sp.find(s=>s.textContent==='빨강'), rest=sp.filter(s=>s!==red); if(!red||getComputedStyle(red).color!==hexRgb('#FF0000')||!rest.length||rest.some(s=>getComputedStyle(s).color!==want)) errs.push([i,j,'inline',sp.map(s=>[s.textContent,getComputedStyle(s).color])]); }
  else if(!sp.length||cols.some(x=>x!==want)) errs.push([i,j,'color',cols,want]);
  if(i===0&&wts.some(x=>+x<600)) errs.push([i,j,'bold',wts]);
@@ -431,10 +438,23 @@ const txt=async(n)=>{const f=files[n]; if(!f) return ''; if(f.m===0) return new 
 const x=await txt('ppt/slides/slide1.xml'); if(!x) return J({files:Object.keys(files)});
 const got=X2.rx.map(([n,r,k])=>[n,(x.match(new RegExp(r,'g'))||[]).length,k]); const bad=got.filter(g=>g[1]<g[2]);
 return !bad.length||J({bad,got});"""},
-        {"name": "⑩ 정리 - 가져온 덱 둘 지우기(POST /api/decks delete → 휴지통)",
-         "js": r"""const ids=['imp2_id','imp_id'].map(k=>sessionStorage.getItem(k)).filter(Boolean); const st=[];
+        {"name": "⑩ 왕복 - 표 스타일 덱 PPTX 내보내기(POST /api/export/<id>) → 그 PPTX(" + FILE3_NAME + ")를 ☰ › '새 덱…' › 'PowerPoint(.pptx)에서 가져오기'로 다시 가져옴 → 새 덱 표의 header · headColor · headFill · align · color · rows · cellFill 이 원래 가져온 덱(⑧)과 같음",
+         "js": SL + r"""
+const id=sessionStorage.getItem('imp2_id'); if(!id||S.id!==id) return 'style deck not open '+S.id;
+await esc(); sessionStorage.removeItem('imp3_id');
+const t0=EL('table'); if(!t0) return 'no table'; const orig=JSON.parse(J(pick(t0,X2.rt)));
+const ex=await (await fetch('/api/export/'+encodeURIComponent(id),{method:'POST'})).json(); if(!ex.url) return J({ex});
+const buf=new Uint8Array(await (await fetch(ex.url)).arrayBuffer()); if(buf[0]!==0x50||buf[1]!==0x4b) return 'export not zip '+buf.length;
+const id0=S.id; const e=await openImport(new File([buf],'""" + FILE3_NAME + r"""',{type:MIME})); if(e) return e;
+const opened=await until(()=>!q('.nd-back')&&S.id&&S.id!==id0&&S.deck&&S.deck.title==='""" + FILE3_NAME[:-5] + r"""'&&E((els()[0]||{}).id),40000);
+if(opened) sessionStorage.setItem('imp3_id',S.id);
+const t=EL('table'); if(!opened||!t) return J({opened,id0,id:S.id,title:S.deck&&S.deck.title,err:(q('#ndErr')||{}).textContent,kinds:els().map(x=>x.type)});
+const got=pick(t,X2.rt); const bad=X2.rt.filter(k=>!same(got[k],orig[k]));
+return !bad.length||J({bad,got:pick(t,bad),want:pick(orig,bad)});"""},
+        {"name": "⑪ 정리 - 가져온 덱 셋 지우기(POST /api/decks delete → 휴지통)",
+         "js": r"""const ids=['imp3_id','imp2_id','imp_id'].map(k=>sessionStorage.getItem(k)).filter(Boolean); const st=[];
 for(const id of ids){ const r=await fetch('/api/decks',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'delete',id})}); st.push(r.status); }
-sessionStorage.removeItem('imp_id'); sessionStorage.removeItem('imp2_id');
+sessionStorage.removeItem('imp_id'); sessionStorage.removeItem('imp2_id'); sessionStorage.removeItem('imp3_id');
 return st.every(x=>x===200)||('delete '+J(st));"""},
     ]
     return {"base": "http://127.0.0.1:5667", "timeout": 600, "ignoreErrors": "api/engine( |$)", "pages": [
