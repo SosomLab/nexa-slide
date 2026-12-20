@@ -318,16 +318,6 @@
       td.insertAdjacentHTML("beforeend", `<button class="flt${on ? " on" : ""}" data-fc="${c}" data-fr="${g.r1}" style="right:${o.right}px;bottom:${o.bottom}px" title="${on ? "필터 걸림 - " : ""}값 고르기·조건·정렬">${on ? "⏷" : "▼"}</button>`);
     }
   }
-  /** 틀 고정 - 유효성 ▼·목록 밖 값 삼각형이 고정 칸을 따라간다(선택 표시와 같은 길 = paneOf). 스크롤 쪽이 고정 칸 밑으로 들어가면 감춘다.
-   *  필터 단추는 칸 안의 요소라 여기서 옮기지 않는다(renderFilterBtns) */
-  function placeFilterBtns() {
-    const x = X(); if (!x || !x.paneOf) return;
-    for (const b of document.querySelectorAll("#dvLay i, #dvBtn[data-fr]")) {
-      const p = x.paneOf(+b.dataset.fr, +b.dataset.fc), l = +b.dataset.x + p.dx, t = +b.dataset.y + p.dy;
-      b.style.left = l + "px"; b.style.top = t + "px";
-      b.style.visibility = (p.cx != null && l < p.cx) || (p.cy != null && t < p.cy) ? "hidden" : "";
-    }
-  }
   function filterMenu(btn, c) {
     const x = X(), sh = x.sheet(), g = fRange(sh), L = x.colName(c), cr = (sh.filter.cols || {})[L] || null;
     const other = hiddenBy(sh, c), vals = new Map(), fills = new Set(), fonts = new Set(); let nums = 0, texts = 0;
@@ -516,32 +506,39 @@
     const out = []; x.eachCell(g, (r, c, k) => { const t = N().display(N().effCell(sh.cells[k])); if (t !== "" && !out.includes(t)) out.push(t); });
     return out;
   }
+  /** 유효성 ▼ 의 자리 - 활성 칸(td) 안쪽 오른쪽 아래(right · bottom px). 칸 안의 요소라 칸과 한 몸으로 움직인다(틀 고정 sticky · 스크롤 · 가상 스크롤).
+   *  채우기 손잡이(칸 오른쪽 아래 모서리 · 안쪽 5px)와 칸 테두리(#curBox 2px)를 비켜 오른쪽 5 · 아래 2 띄운다. 같은 칸에 필터 ▼ 가 있으면 그 왼쪽(17)에 */
+  function dvOff(hasFlt) { return { right: hasFlt ? 17 : 5, bottom: 2 }; }
+  /** 유효성 ▼ - 활성 칸 td 안에 넣는다. 전에는 #gridIn 위에 절대 좌표로 두고 틀 고정이면 scroll 이벤트로 좌표를 되돌려(placeFilterBtns) 스크롤 때 딸려 갔다 돌아왔다(필터 ▼ 와 같은 까닭).
+   *  칸을 옮기면(onSel) 새 칸으로 옮겨 붙이고, 격자를 다시 그리면(renderGrid → onGrid) 다시 붙인다. 감출 때(유효성 없음 · 편집 중 · 칸이 그려지지 않음)는 #gridIn 에 숨겨 둔다(늘 있다 - Alt+↓ · 시나리오가 hidden 을 본다) */
   function renderDv() {
     const x = X(); if (!x) return;
-    let b = $("#dvBtn"); if (!b) { b = document.createElement("button"); b.id = "dvBtn"; b.textContent = "▼"; b.title = "목록에서 고르기 (Alt+↓)"; $("#gridIn").appendChild(b); }
+    let b = $("#dvBtn"); if (!b) { b = document.createElement("button"); b.id = "dvBtn"; b.textContent = "▼"; b.title = "목록에서 고르기 (Alt+↓)"; b.hidden = true; $("#gridIn").appendChild(b); }
+    for (const t of document.querySelectorAll("#grid td.dvh")) t.classList.remove("dvh");
     const S = N().S, sh = x.sheet(), dv = dvAt(sh, S.cur.r, S.cur.c);
-    if (!dv || S.edit) { b.hidden = true; return; }
-    const R = x.rectOf({ r1: S.cur.r, c1: S.cur.c, r2: S.cur.r, c2: S.cur.c });
-    Object.assign(b.dataset, { fr: S.cur.r, fc: S.cur.c, x: R.x + R.w + 1, y: R.y + R.h - 18 });
-    Object.assign(b.style, { left: R.x + R.w + 1 + "px", top: R.y + R.h - 18 + "px" }); b.hidden = false;
-    placeFilterBtns();
+    const m = x.mergeAt(sh, S.cur.r, S.cur.c) || { r1: S.cur.r, c1: S.cur.c };
+    const td = dv && !S.edit ? $(`#grid td[data-r="${m.r1}"][data-c="${m.c1}"]`) : null;
+    if (!td) { b.hidden = true; if (b.parentNode !== $("#gridIn")) $("#gridIn").appendChild(b); return; }
+    const o = dvOff(!!td.querySelector(".flt"));
+    Object.assign(b.dataset, { fr: S.cur.r, fc: S.cur.c }); Object.assign(b.style, { right: o.right + "px", bottom: o.bottom + "px" });
+    td.classList.add("dvh"); if (b.parentNode !== td) td.appendChild(b); b.hidden = false;
   }
-  function dvMarks() {  // 목록에 없는 값 - 칸 오른쪽 위 붉은 삼각형
+  /** 목록에 없는 값 - 칸 왼쪽 위 붉은 삼각형(td.dvx 의 .cv::before). 칸의 표지라 칸과 한 몸으로 움직인다(전에는 #gridIn 위 겹층 #dvLay 에 절대 좌표 · 스크롤 이벤트로 되돌림).
+   *  자리 - 오른쪽 위는 메모(td.nt ::after) · 댓글(td.cm ::before), 오른쪽 아래는 필터 · 유효성 ▼ 라 왼쪽 위에 둔다 */
+  function dvMarks() {
     const x = X(); if (!x) return;
-    let lay = $("#dvLay"); if (!lay) { lay = document.createElement("div"); lay.id = "dvLay"; $("#gridIn").appendChild(lay); }
-    const sh = x.sheet(), out = [];
+    for (const t of document.querySelectorAll("#grid td.dvx")) t.classList.remove("dvx");
+    const sh = x.sheet();
     for (const dv of sh.validations || []) {
       const items = new Set(dvItems(dv));
       for (const part of String(dv.range || "").split(/\s+/)) {
         const g = x.parseRange(part); if (!g) continue;
         x.eachCell(x.clampRange(g), (r, c, k) => {
           const t = N().display(N().effCell(sh.cells[k])); if (t === "" || items.has(t)) return;
-          const R = x.rectOf({ r1: r, c1: c, r2: r, c2: c }); out.push(`<i data-fr="${r}" data-fc="${c}" data-x="${R.x + R.w - 7}" data-y="${R.y + 1}" style="left:${R.x + R.w - 7}px;top:${R.y + 1}px" title="목록에 없는 값"></i>`);
+          const td = $(`#grid td[data-r="${r}"][data-c="${c}"]`); if (td) td.classList.add("dvx");  // 가상 스크롤로 빠진 행 · 병합에 덮인 칸은 없다 - 다시 그릴 때 붙는다
         });
       }
     }
-    lay.innerHTML = out.join("");
-    placeFilterBtns();
   }
   function dvPick() {
     const x = X(), S = N().S, sh = x.sheet(), dv = dvAt(sh, S.cur.r, S.cur.c); if (!dv) return;
@@ -763,7 +760,7 @@
     if (ctrl && e.shiftKey && k === "v") { e.preventDefault(); e.stopPropagation(); pasteValues(); return; }
     if (ctrl && e.shiftKey && !e.altKey && k === "l") { e.preventDefault(); e.stopPropagation(); filterToggle(); return; }  // 엑셀 필터 켜기·끄기
     if (e.altKey && !ctrl && (e.key === "=" || e.code === "Equal")) { e.preventDefault(); e.stopPropagation(); autoSum(); return; }
-    if (e.altKey && !ctrl && e.key === "ArrowDown" && !$("#dvBtn").hidden) { e.preventDefault(); e.stopPropagation(); dvPick(); return; }
+    if (e.altKey && !ctrl && e.key === "ArrowDown" && $("#dvBtn") && !$("#dvBtn").hidden) { e.preventDefault(); e.stopPropagation(); dvPick(); return; }
   }
   function tools() {
     const t = $("#tools"); if (!t || $("#xSort")) return;
@@ -787,12 +784,12 @@
     const b = e.target.closest("#fltLay .flt"); if (b) { e.preventDefault(); e.stopPropagation(); filterMenu(b, +b.dataset.fc); return; }
     if (e.target.closest("#dvBtn")) { e.preventDefault(); e.stopPropagation(); dvPick(); }
   }, true);
-  for (const ev of ["dblclick", "contextmenu"]) document.addEventListener(ev, (e) => { if (e.target.closest && e.target.closest("#fltLay .flt")) { e.preventDefault(); e.stopPropagation(); } }, true);  // 필터 ▼ 는 머리 칸(td) 안 - 두 번 누름이 칸 편집 · 오른쪽 클릭이 칸 메뉴로 가지 않게(겹층일 때와 같다)
+  for (const ev of ["dblclick", "contextmenu"]) document.addEventListener(ev, (e) => { if (e.target.closest && e.target.closest("#fltLay .flt, #dvBtn")) { e.preventDefault(); e.stopPropagation(); } }, true);  // 필터 ▼ · 유효성 ▼ 는 칸(td) 안 - 두 번 누름이 칸 편집 · 오른쪽 클릭이 칸 메뉴로 가지 않게(겹층일 때와 같다)
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", tools); else tools();
   // 자동 완성 - 편집칸 입력·커서 이동마다(편집이 끝나면 닫힘)
   document.addEventListener("input", (e) => { if (X() && e.target === X().ED()) { AC.i = 0; setTimeout(acUpdate, 0); } }, true);
   document.addEventListener("keyup", (e) => { if (X() && e.target === X().ED() && /^(Arrow(Left|Right)|Home|End)$/.test(e.key)) acUpdate(); }, true);
   document.addEventListener("mousedown", (e) => { const it = e.target.closest("#acBox [data-ac]"); if (it) { e.preventDefault(); acPick(it.dataset.ac); } else if (!e.target.closest("#acBox")) acHide(); }, true);
   setInterval(() => { if (X() && !N().S.edit) acHide(); }, 400);
-  window.NexaSheetX = { onSel: () => { onSel(); renderFilterBtns(); renderDv(); dvMarks(); }, onChange: () => { onSel(); renderFilterBtns(); renderDv(); dvMarks(); }, dvCreate, dvClear, dvPick, condMap, condDialog, condClear, sortRange, fillDir, findBox, autoSum, hide, placeFilterBtns, renderFilterBtns, filterToggle, filterClear, filterReapply, setCrit, hiddenBy, paintArm, paintOff, paintApply, removeDuplicates, textToColumns };
+  window.NexaSheetX = { onSel: () => { onSel(); renderFilterBtns(); renderDv(); dvMarks(); }, onChange: () => { onSel(); renderFilterBtns(); renderDv(); dvMarks(); }, dvCreate, dvClear, dvPick, condMap, condDialog, condClear, sortRange, fillDir, findBox, autoSum, hide, renderFilterBtns, onGrid: () => { renderFilterBtns(); renderDv(); dvMarks(); }, filterToggle, filterClear, filterReapply, setCrit, hiddenBy, paintArm, paintOff, paintApply, removeDuplicates, textToColumns };
 })();

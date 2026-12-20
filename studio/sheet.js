@@ -813,7 +813,7 @@
   }
   let vRaf = 0, vTim = 0;
   function onGridScroll() {  // 그린 범위 끝에 가까워지면 다시 그린다
-    if (S.deck && sheet().freeze) { placeSel(); placePins(); placeDraws(); if (window.NexaSheetX && NexaSheetX.placeFilterBtns) NexaSheetX.placeFilterBtns(); }  // 틀 고정 - 고정 칸 쪽 선택 표시 · 유효성 ▼ 가 따라오고 스크롤 쪽은 고정 칸 밑으로(필터 ▼ 는 칸 안이라 스스로 따라간다)
+    if (S.deck && sheet().freeze) { placeSel(); placePins(); placeDraws(); }  // 틀 고정 - 고정 칸 쪽 선택 표시가 따라오고 스크롤 쪽은 고정 칸 밑으로(필터 ▼ · 유효성 ▼ · 목록 밖 값 표지는 칸 안이라 스스로 따라간다)
     if (G.rows <= VIRT || vRaf) return;
     // 다음 화면 그리기 때 한 번 - 창이 가려져 있거나 바쁘면 rAF 가 오지 않아 그린 범위가 그대로 남는다(멀리 간 칸이 안 그려짐) → 150ms 안에 안 오면 타이머로
     const redraw = () => {
@@ -948,7 +948,7 @@
     $("#grid").innerHTML = h.join("");
     measureGrid();
     renderMarks(); renderDrawings();
-    if (window.NexaSheetX && NexaSheetX.renderFilterBtns) NexaSheetX.renderFilterBtns();  // 필터 ▼ 는 머리 칸(td) 안의 요소 - 칸을 새로 만들었으니 다시 붙인다(가상 스크롤로 돌아온 머리 행 포함)
+    if (window.NexaSheetX && NexaSheetX.onGrid) NexaSheetX.onGrid();  // 필터 ▼ · 유효성 ▼ · 목록 밖 값 표지는 칸(td) 안 - 칸을 새로 만들었으니 다시 붙인다(가상 스크롤로 돌아온 행 포함)
   }
   /** 그린 격자를 재서 G.colX·G.rowY 를 실제 자리에 맞춘다 - 선택 상자·편집 칸·표시(marks)·그림이 이 좌표로 놓인다.
    *  축소(50%·60% 등)하면 브라우저가 칸 너비·테두리·줄 높이를 화면 픽셀에 맞춰 조금씩 다르게 잡아(열·행이 많을수록 쌓인다) 계산한 좌표와 그린 칸이 어긋났다.
