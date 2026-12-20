@@ -83,6 +83,7 @@ LOST = {
     "anchor_link": "문서 안 링크(책갈피로 가는 링크) {n}곳은 글만 옮겼다",
     "bookmark": "책갈피 {n}개는 옮기지 않았다",
     "font": "글꼴 이름 {n}곳은 옮기지 않았다(작업 공간 글꼴로)",
+    "numfmt": "지원하지 않는 번호 꼴 {n}곳은 숫자로 옮겼다",
 }
 
 
@@ -143,6 +144,7 @@ class Reader:
         self.cm_open = [[]]             # 열린 댓글 범위(Word id) - 글 상자 · 머리말은 제 목록(바깥 범위와 섞이지 않게)
         self.cm_where = {}              # 스레드 id → 범위가 시작한 문단 id(글이 없는 점 범위 · 참조만 있는 댓글의 자리)
         self.fld = []                   # 열린 필드(문단을 넘어 이어진다 - 목차 필드 등) [{instr, res: 결과 쪽인가, kind}] - 글 상자 · 머리말은 제 목록
+        self.list_nid = {}              # 목록 문단 id → (numId, 단계) - 이어 매기기 · 새로 시작을 read 끝에서 가린다(_list_runs)
         self._base = {}                 # 지금 문단의 사용자 스타일 글자 서식(글 조각 서식 밑에 깐다)
         self.lost = {}                  # 옮기지 못한 서식 · 설정 종류 → 센 수(LOST - read 끝에서 경고로)
 
@@ -223,18 +225,73 @@ class Reader:
         return m
 
     def _numbering(self):
-        """numId → {ilvl: 'bullet' | 'number'} (+ 확인란 글머리 ☐☑ 는 'check' · 'done')."""
+        """numId → {ilvl: 'bullet' | 'number'} (+ 확인란 글머리 ☐☑ 는 'check' · 'done'). 번호 꼴 · 시작 값 · 글머리 글자 · 다단계는 self.numx(_list_extra 가 쓴다)."""
+        self.numx = {}
         x = self._xml("word/numbering.xml")
         if x is None:
             return {}
-        absn = {}
+        absn, absx = {}, {}
         for a in x.findall(W + "abstractNum"):
-            lv = {}
+            lv, info = {}, {}
             for l in a.findall(W + "lvl"):
                 fmt, text = v(l.find(W + "numFmt"), "val"), v(l.find(W + "lvlText"), "val") or ""
-                lv[int(l.get(W + "ilvl", "0"))] = ("done" if "☑" in text else "check" if "☐" in text else "bullet") if fmt == "bullet" else "number"
-            absn[a.get(W + "abstractNumId")] = lv
-        return {n.get(W + "numId"): absn.get(v(n.find(W + "abstractNumId"), "val"), {}) for n in x.findall(W + "num")}
+                il = int(l.get(W + "ilvl", "0"))
+                lv[il] = ("done" if "☑" in text else "check" if "☐" in text else "bullet") if fmt == "bullet" else "number"
+                try:
+                    st = int(v(l.find(W + "start"), "val", "1") or 1)
+                except ValueError:
+                    st = 1
+                fo = l.find(f"{W}rPr/{W}rFonts")
+                info[il] = {"fmt": fmt, "text": text, "start": st, "font": (v(fo, "ascii") or v(fo, "hAnsi") or "") if fo is not None else ""}
+            aid = a.get(W + "abstractNumId")
+            absn[aid] = lv
+            m1 = (info.get(1) or {}).get("text", "")  # 다단계 번호 - 둘째 단계 꼴이 "%1.%2." 처럼 윗 단계 번호를 품고 숫자 꼴
+            absx[aid] = {"lv": info, "multi": re.fullmatch(r"%1\.%2\.?", m1) is not None and all((info.get(k) or {}).get("fmt", "decimal") == "decimal" for k in (0, 1))}
+        out = {}
+        for n in x.findall(W + "num"):
+            aid = v(n.find(W + "abstractNumId"), "val")
+            ovr = {}
+            for o in n.findall(W + "lvlOverride"):
+                so = o.find(W + "startOverride")
+                if so is not None and str(v(so, "val", "")).isdigit():
+                    ovr[int(o.get(W + "ilvl", "0"))] = int(v(so, "val"))
+            out[n.get(W + "numId")] = absn.get(aid, {})
+            self.numx[n.get(W + "numId")] = {"abs": aid, "ovr": ovr, **absx.get(aid, {"lv": {}, "multi": False})}
+        return out
+
+    BULLET_FONT = {"courier new": {0x6F: "◦"}}  # 글머리에 흔한 글꼴 문자 - 기호 글꼴(SYM_FONTS) 말고
+
+    def _list_extra(self, nid, lv, kind):
+        """번호 정의(numbering.xml)의 그 단계 꼴 → 목록 필드(기본과 다른 것만) - 번호: fmt · pat · start · multi / 글머리: bullet."""
+        nx = self.numx.get(nid) or {}
+        info = (nx.get("lv") or {}).get(lv) or {}
+        out = {}
+        if kind == "bullet":
+            t = info.get("text") or ""
+            if len(t) == 1 and 0xF000 <= ord(t) <= 0xF0FF or (len(t) == 1 and info.get("font", "").lower() in self.BULLET_FONT):
+                low = ord(t) - 0xF000 if ord(t) >= 0xF000 else ord(t)
+                t = (SYM_FONTS.get(info.get("font", "").strip().lower()) or self.BULLET_FONT.get(info.get("font", "").strip().lower()) or {}).get(low) or "•"
+            if t and 1 <= len(t) <= 2 and t.strip() and t != "•◦▪"[lv % 3]:
+                out["bullet"] = t
+            return out
+        if kind != "number":
+            return out
+        if nx.get("multi"):
+            out["multi"] = True
+        else:
+            fmt, text = info.get("fmt") or "decimal", info.get("text") or f"%{lv + 1}."
+            if fmt in page_doc.NUM_FMTS and fmt != page_doc.LEVEL_FMTS[lv % 3]:
+                out["fmt"] = fmt
+            elif fmt not in page_doc.NUM_FMTS:
+                self._lose("numfmt")
+                if page_doc.LEVEL_FMTS[lv % 3] != "decimal":
+                    out["fmt"] = "decimal"
+            if text != f"%{lv + 1}." and page_doc.PAT_RE.match(text) and "%" in text:
+                out["pat"] = text
+        st = (nx.get("ovr") or {}).get(lv, info.get("start", 1))
+        if isinstance(st, int) and st != 1 and 0 <= st <= 9999:
+            out["start"] = st
+        return out
 
     def _comments(self):
         """word/comments.xml(+ commentsExtended.xml 의 답글 · 해결) → (Word id → 스레드 id, 스레드 목록). 스레드 = 공용 nexa-comments.js 형식."""
@@ -863,7 +920,8 @@ class Reader:
                 nid, lv = v(num.find(W + "numId"), "val"), int(v(num.find(W + "ilvl"), "val", "0") or 0)
                 kind = self.nums.get(nid, {}).get(lv)
                 if kind and nid != "0":
-                    b["list"] = {"kind": "check" if kind == "done" else kind, "level": min(8, lv), **({"done": True} if kind == "done" else {})}
+                    b["list"] = {"kind": "check" if kind == "done" else kind, "level": min(8, lv), **({"done": True} if kind == "done" else {}), **self._list_extra(nid, lv, kind)}
+                    self.list_nid[b["id"]] = (nid, min(8, lv))  # 이어 매기기 · 새로 시작 판정(_list_runs)
             ind = pp("ind")
             if ind is not None and "list" not in b:
                 left = mm(v(ind, "left") or v(ind, "start"))
@@ -1309,10 +1367,39 @@ class Reader:
         if len(objects) != len(self.objects):
             self._warn("표 칸·머리말 안의 도형은 옮기지 않았다")
         self._sect_lost(order, x)
+        self._list_runs(blocks)
+        for b in blocks:
+            for r in b.get("rows") or [] if b.get("type") == "table" else []:
+                for c in r["cells"]:
+                    self._list_runs(c["blocks"])
         for key in LOST:  # 종류별로 센 것 - 한 줄씩(LOST 차례)
             if self.lost.get(key):
                 self._warn(LOST[key].format(n=self.lost[key]))
         return {"page": page, "blocks": blocks, "objects": objects, "comments": self.cm_threads}
+
+    def _list_runs(self, blocks):
+        """번호 목록의 이어 매기기 · 새로 시작 - Word 는 번호를 번호 정의(abstractNum)마다 센다: 같은 정의의 다른 numId 라도 시작 값 덮어쓰기(startOverride)가
+        없으면 이어 세고, 있으면 그 단계부터 다시 센다. 모형은 이어진 목록 문단이 한 목록이라 - 이어진 묶음 가운데서 정의가 바뀌거나 덮어쓴 numId 로 바뀌면 restart,
+        끊긴 뒤 같은 정의를 이어 쓰면(같은 numId 이거나 덮어쓰기 없음) cont 를 단다."""
+        prev_list, cur, last = False, None, None  # cur · last = (abs, numId) - 지금 묶음의 마지막 번호 · 끊기기 전 마지막 번호
+        for b in blocks:
+            ls = b.get("list") if b.get("type") == "p" else None
+            if not ls:
+                if prev_list and cur:
+                    last = cur
+                prev_list, cur = False, None
+                continue
+            got = self.list_nid.get(b.get("id"))
+            if ls.get("kind") == "number" and got:
+                nid, lv = got
+                nx = self.numx.get(nid) or {}
+                now = (nx.get("abs"), nid)
+                if prev_list and cur and (now[0] != cur[0] or (nid != cur[1] and lv in (nx.get("ovr") or {}))):
+                    ls["restart"] = True
+                elif not prev_list and last and now[0] == last[0] and (nid == last[1] or lv not in (nx.get("ovr") or {})):
+                    ls["cont"] = True
+                cur = now
+            prev_list = True
 
     def _sect_lost(self, order, doc_x):
         """구역 설정에서 옮기지 않는 것을 센다 - 첫 쪽 · 짝수 쪽 머리말 · 쪽 테두리 · 줄 번호 · 세로쓰기 · 쪽 배경."""

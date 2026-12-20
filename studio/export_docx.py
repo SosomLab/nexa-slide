@@ -66,7 +66,9 @@ class Ctx:
         self.images = images or {}     # src → (bytes, 너비 px, 높이 px)
         self.rels = []                 # (rId, type, target, external)
         self.media = {}                # 파일 이름 → bytes
-        self.nums = []                 # numbering 인스턴스 [(numId, abstractId)]
+        self.nums = []                 # numbering 인스턴스 [(numId, abstractId, 단계별 시작 값 9개)]
+        self.abs = {}                  # 번호 꼴이 기본과 다른 목록 - 단계 꼴 9개(튜플) → abstractNum id(10 부터) · 글머리 글자 → (abstractNum id, numId)
+        self.last_num = None           # 마지막 번호 목록 인스턴스(numId) - 앞 목록에 이어 매기기(list.cont)가 다시 쓴다
         self.pic = 0
         self.notes = []                # 각주 글(문서 순서) - 번호 = 색인 + 1(Word 의 각주 id 는 2 부터: 0·1 은 구분선)
         self.enotes = []               # 미주 글(문서 순서) - 각주와 같이 id 는 2 부터(0·1 은 구분선) · 번호 꼴은 settings 의 endnotePr(lowerRoman)
@@ -762,14 +764,22 @@ def _blocks_in(blocks, ctx, width_mm, style_ids, head):
             if prev is None or ls.get("restart") or (kind == "number" and prev.get("kind") != "number" and cur is None):
                 cur = None
             if kind == "number":
-                if cur is None or prev is None or ls.get("restart"):
-                    cur = len(ctx.nums) + 10  # 번호 목록은 이어진 묶음마다 새 번호 인스턴스(1부터 다시)
-                    ctx.nums.append((cur, 2))
+                if prev is None and ls.get("cont") and ctx.last_num:
+                    cur = ctx.last_num  # 앞 목록에 이어 매기기 - 끊기기 전 번호 인스턴스를 다시 쓴다(Word 가 번호를 이어 센다)
+                elif cur is None or prev is None or ls.get("restart"):
+                    cur = len(ctx.nums) + 10  # 번호 목록은 이어진 묶음마다 새 번호 인스턴스(시작 값부터 다시)
+                    levels = _num_levels(blocks, k_)
+                    ctx.nums.append((cur, _abs_id(ctx, levels), [x[2] for x in levels]))
+                ctx.last_num = cur
                 num = (cur, min(8, ls.get("level", 0)))
             else:
                 num = (1 if kind == "bullet" else 3, min(8, ls.get("level", 0)))
                 if kind == "check" and ls.get("done"):
                     num = (4, num[1])
+                elif kind == "bullet" and isinstance(ls.get("bullet"), str) and ls["bullet"] and ls["bullet"] != "•◦▪"[num[1] % 3]:  # 글머리 글자를 바꾼 목록 - 그 글자의 번호 정의
+                    if ls["bullet"] not in ctx.abs:
+                        ctx.abs[ls["bullet"]] = (10 + len(ctx.abs), 1000 + len(ctx.abs))
+                    num = (ctx.abs[ls["bullet"]][1], num[1])
             prev = ls
         else:
             num, prev, cur = None, None, None
@@ -863,7 +873,42 @@ def _styles(doc, ctx):
     return "".join(x)
 
 
+DEFAULT_LEVELS = tuple((page_doc.LEVEL_FMTS[lv % 3], f"%{lv + 1}.", 1) for lv in range(9))
+
+
+def _num_levels(blocks, k):
+    """번호 목록 묶음(blocks[k] 부터 - 끊기거나 새로 시작하기 전까지)의 단계별 (numFmt, lvlText, 시작 값) 9개 - 단계마다 처음 나온 문단의 꼴(없는 단계는 기본 · 다단계면 다단계 꼴)."""
+    seen, multi = {}, False
+    for j in range(k, len(blocks)):
+        b = blocks[j] if isinstance(blocks[j], dict) else {}
+        ls = b.get("list") if b.get("type") == "p" else None
+        if not ls or (j > k and ls.get("restart")):
+            break
+        if ls.get("kind") != "number":
+            continue
+        lv = min(8, ls.get("level", 0))
+        multi = multi or bool(ls.get("multi"))
+        if lv not in seen:
+            seen[lv] = ("decimal" if ls.get("multi") else ls.get("fmt") or page_doc.LEVEL_FMTS[lv % 3], page_doc.list_pat(ls, lv), ls.get("start", 1) if isinstance(ls.get("start"), int) else 1)
+    return tuple(seen.get(lv) or (("decimal", page_doc.list_pat({"multi": True}, lv), 1) if multi else DEFAULT_LEVELS[lv]) for lv in range(9))
+
+
+def _abs_id(ctx, levels):
+    """단계 꼴 9개 → abstractNum id - 기본 꼴이면 2(전과 같은 글), 아니면 꼴마다 하나(10 부터)."""
+    if tuple((f, t) for f, t, _ in levels) == tuple((f, t) for f, t, _ in DEFAULT_LEVELS):
+        return 2
+    key = tuple((f, t) for f, t, _ in levels)
+    if key not in ctx.abs:
+        ctx.abs[key] = (10 + len(ctx.abs), None)
+    return ctx.abs[key][0]
+
+
 def _numbering(ctx):
+    def lvl(lv, fmt, text, start=1):
+        left, hang = tw((lv + 1) * LIST_INDENT), tw(LIST_INDENT)
+        return (f'<w:lvl w:ilvl="{lv}"><w:start w:val="{start}"/><w:numFmt w:val="{fmt}"/><w:lvlText w:val="{escape(text, {chr(34): "&quot;"})}"/><w:lvlJc w:val="left"/>'
+                f'<w:pPr><w:ind w:left="{left}" w:hanging="{hang}"/></w:pPr></w:lvl>')
+
     def lvls(kind):
         out = []
         for lv in range(9):
@@ -878,10 +923,16 @@ def _numbering(ctx):
     x = [XML, f"<w:numbering {NS}>"]
     for aid, kind in ((1, "bullet"), (2, "number"), (3, "check"), (4, "done")):
         x.append(f'<w:abstractNum w:abstractNumId="{aid}"><w:multiLevelType w:val="hybridMultilevel"/>{lvls(kind)}</w:abstractNum>')
+    for key, (aid, bnid) in ctx.abs.items():  # 꼴이 기본과 다른 번호 목록 · 글머리 글자를 바꾼 목록
+        body = "".join(lvl(lv, "bullet", key) for lv in range(9)) if isinstance(key, str) else "".join(lvl(lv, f, t) for lv, (f, t) in enumerate(key))
+        x.append(f'<w:abstractNum w:abstractNumId="{aid}"><w:multiLevelType w:val="{"multilevel" if not isinstance(key, str) and any("%1" in t for _, t in key[1:]) else "hybridMultilevel"}"/>{body}</w:abstractNum>')
     for nid, aid in ((1, 1), (3, 3), (4, 4)):
         x.append(f'<w:num w:numId="{nid}"><w:abstractNumId w:val="{aid}"/></w:num>')
-    for nid, aid in ctx.nums:  # 번호 목록 묶음마다 - 모든 단계를 1부터 다시
-        x.append(f'<w:num w:numId="{nid}"><w:abstractNumId w:val="{aid}"/>' + "".join(f'<w:lvlOverride w:ilvl="{lv}"><w:startOverride w:val="1"/></w:lvlOverride>' for lv in range(9)) + "</w:num>")
+    for key, (aid, bnid) in ctx.abs.items():
+        if bnid:
+            x.append(f'<w:num w:numId="{bnid}"><w:abstractNumId w:val="{aid}"/></w:num>')
+    for nid, aid, starts in ctx.nums:  # 번호 목록 묶음마다 - 모든 단계를 시작 값(기본 1)부터 다시
+        x.append(f'<w:num w:numId="{nid}"><w:abstractNumId w:val="{aid}"/>' + "".join(f'<w:lvlOverride w:ilvl="{lv}"><w:startOverride w:val="{starts[lv]}"/></w:lvlOverride>' for lv in range(9)) + "</w:num>")
     x.append("</w:numbering>")
     return "".join(x)
 

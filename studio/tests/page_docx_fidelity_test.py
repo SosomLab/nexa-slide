@@ -13,6 +13,7 @@ import export_docx as X  # noqa: E402
 import import_docx as I  # noqa: E402
 import page_doc as P  # noqa: E402
 
+sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 fails, n = [], 0
 
 
@@ -247,6 +248,53 @@ for bad in ({"caps": "x"}, {"sp": 200}, {"uc": "red"}):
     check(f"글자 서식 검사 - 틀린 값 거절 {bad}", e is not None, e)
 check("MARKS - nexa-text.js 와 같은 표", '"ds", "caps", "sp", "uc"' in (Path(__file__).resolve().parents[1] / "nexa-text.js").read_text(encoding="utf-8") and P.MARKS[8:12] == ("ds", "caps", "sp", "uc"))
 check("이중 취소선은 켜짐 값(BOOL) · 0 자간은 뺀다", P.norm_runs([{"t": "a", "ds": 1, "sp": 0}]) == [{"t": "a", "ds": True}], P.norm_runs([{"t": "a", "ds": 1, "sp": 0}]))
+
+# 8. 목록 - 번호 꼴 · 시작 값 · 이어 매기기/새로 시작 · 글머리 모양 · 다단계 번호
+def LI(i, kind, lv=0, **kw):
+    return {"id": i, "type": "p", "list": {"kind": kind, "level": lv, **kw}, "runs": [{"t": i}]}
+
+
+LB = [LI("a1", "number", fmt="upperRoman", pat="(%1)", start=3), LI("a2", "number", fmt="upperRoman", pat="(%1)", start=3), LI("a3", "number", 1, fmt="ganada", pat="%2)"),
+      {"id": "x1", "type": "p", "runs": [{"t": "끊김"}]},
+      LI("b1", "number", fmt="upperRoman", pat="(%1)", start=3, cont=True), LI("b2", "number", fmt="decimalEnclosedCircle", pat="%1", restart=True),
+      {"id": "x2", "type": "p", "runs": [{"t": "끊김"}]},
+      LI("c1", "number", multi=True), LI("c2", "number", 1, multi=True), LI("c3", "number", 2, multi=True),
+      {"id": "x3", "type": "p", "runs": [{"t": "끊김"}]},
+      LI("d1", "bullet", bullet="✓"), LI("d2", "bullet", 1, bullet="➢"), LI("d3", "bullet", 2), LI("e1", "number")]
+doc, data = build(LB)
+check("목록 필드 검사 통과", P.validate(doc) is None, P.validate(doc))
+mk = P.list_markers(doc["blocks"])
+check("머리 기호 - 꼴 · 시작 · 이어 · 새로 · 다단계 · 글머리", [mk[k] for k in ("a1", "a2", "a3", "b1", "b2", "c1", "c2", "c3", "d1", "d2", "d3", "e1")]
+      == ["(III)", "(IV)", "가)", "(V)", "①", "1.", "1.1.", "1.1.1.", "✓", "➢", "▪", "1."], mk)
+nx = part(data, "word/numbering.xml")
+check("numbering - 꼴 · lvlText · 시작 값 덮어쓰기", '<w:numFmt w:val="upperRoman"/><w:lvlText w:val="(%1)"/>' in nx and '<w:numFmt w:val="ganada"/><w:lvlText w:val="%2)"/>' in nx
+      and '<w:startOverride w:val="3"/>' in nx and '<w:lvlText w:val="%1.%2.%3."/>' in nx and '<w:lvlText w:val="✓"/>' in nx, nx[-1500:])
+d2, _, _ = back(data)
+lk = ("kind", "level", "fmt", "pat", "start", "multi", "cont", "restart", "bullet")
+got = {b["id"]: {k: b["list"][k] for k in lk if k in b["list"]} for b in d2["blocks"] if b.get("list")}
+order = [b["id"] for b in d2["blocks"] if b.get("list")]
+want = [{k: b["list"][k] for k in lk if k in b["list"]} for b in LB if b.get("list")]
+got_l = [got[i] for i in order]
+check("왕복 - 목록 필드(시작 값은 그 단계 문단마다 · 다단계는 모든 단계에 multi)", got_l == want, got_l)
+check("왕복 - 머리 기호가 같다", list(P.list_markers(d2["blocks"]).values()) == [mk[b["id"]] for b in LB if b.get("list")], P.list_markers(d2["blocks"]))
+# 기본 목록만 있는 문서의 numbering 은 전과 같은 글(꼴 abstract 1~4 · 시작 1)
+_, plain = build([LI("p1", "number"), LI("p2", "bullet")])
+check("기본 목록 - 새 abstractNum 없음", 'w:abstractNumId="10"' not in part(plain, "word/numbering.xml") and '<w:startOverride w:val="1"/>' in part(plain, "word/numbering.xml"))
+# Word 가 만든 번호 정의 - Symbol 글머리 · 같은 정의(abstractNum)의 다른 numId(덮어쓰기 없음 = 이어 셈 · 있음 = 새로)
+NUMX = ('<w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="bullet"/><w:lvlText w:val=""/><w:rPr><w:rFonts w:ascii="Symbol" w:hAnsi="Symbol"/></w:rPr></w:lvl>'
+        '<w:lvl w:ilvl="1"><w:numFmt w:val="bullet"/><w:lvlText w:val=""/><w:rPr><w:rFonts w:ascii="Wingdings"/></w:rPr></w:lvl></w:abstractNum>'
+        '<w:abstractNum w:abstractNumId="1"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1)"/></w:lvl>'
+        '<w:lvl w:ilvl="1"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1.%2."/></w:lvl></w:abstractNum>'
+        '<w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num><w:num w:numId="2"><w:abstractNumId w:val="1"/></w:num><w:num w:numId="3"><w:abstractNumId w:val="1"/></w:num>'
+        '<w:num w:numId="4"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="5"/></w:lvlOverride></w:num>')
+np_ = lambda t, nid, lv=0: para(run(t), f'<w:numPr><w:ilvl w:val="{lv}"/><w:numId w:val="{nid}"/></w:numPr>')  # noqa: E731
+d, _, w = imp(np_("가", 1) + np_("나", 1, 1) + np_("하나", 2) + np_("둘", 2, 1) + para(run("끊김")) + np_("셋", 3) + np_("넷", 4), numbering=NUMX)
+ls_ = [b.get("list") for b in d["blocks"] if b.get("list")]
+check("Word 글머리 - Symbol  → 기본(•) · Wingdings Ø → ➢", ls_[0] == {"kind": "bullet", "level": 0} and ls_[1].get("bullet") == "➢", ls_[:2])
+check("다단계 정의 → multi · 같은 정의 다른 numId(덮어쓰기 없음) → cont · 덮어쓰기 → 새로 + 시작 5",
+      ls_[2].get("multi") and ls_[4].get("cont") is True and ls_[5].get("start") == 5 and ls_[5].get("restart") is True, ls_)
+mk = P.list_markers(d["blocks"])
+check("Word 번호 머리 기호", [mk[b["id"]] for b in d["blocks"] if b.get("list")][2:] == ["1.", "1.1.", "2.", "5."], mk)
 
 print()
 print(f"실패 {len(fails)} / {n}" if fails else f"전부 통과 ({n}사례)")

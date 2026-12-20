@@ -418,8 +418,56 @@
   function shiftLevel(d) {
     mapSel((b) => {
       if (!b.list) { const ind = Math.max(0, (b.indent || 0) + d * 6); const y = { ...b }; if (ind) y.indent = ind; else delete y.indent; return y; }
-      return { ...b, list: { ...b.list, level: Math.max(0, Math.min(8, (b.list.level || 0) + d)) } };
+      const lv0 = b.list.level || 0, lv1 = Math.max(0, Math.min(8, lv0 + d)), l = { ...b.list, level: lv1 };
+      if (l.pat && lv1 !== lv0 && (l.pat.match(/%[1-9]/g) || []).join() === "%" + (lv0 + 1)) l.pat = l.pat.replace("%" + (lv0 + 1), "%" + (lv1 + 1));  // 한 단계 번호만 쓰는 꼴("%1)")은 새 단계 번호로
+      return { ...b, list: l };
     });
+  }
+  /** 목록 대화 상자(DOCX 충실도 8) - 번호 꼴(1. 1) (1) a. A. i. I. 가. ㄱ. ① · 다단계 1.1.1) · 시작 값 · 번호 매기기(이어서 · 새로 시작 · 앞 목록에 이어) · 글머리 모양.
+   *  고른 문단들에 건다(목록이 아니면 고른 종류의 목록으로). 새로 시작 · 앞 목록에 이어는 고른 첫 문단에만. 본문에서만(표 칸 목록은 아직 없다) */
+  const LIST_PRESETS = [["", "단계별 기본 (1. → a. → i.)", {}], ["d.", "1.", { fmt: "decimal" }], ["d)", "1)", { fmt: "decimal", pat: "%)" }], ["(d)", "(1)", { fmt: "decimal", pat: "(%)" }],
+    ["a.", "a.", { fmt: "lowerLetter" }], ["A.", "A.", { fmt: "upperLetter" }], ["i.", "i.", { fmt: "lowerRoman" }], ["I.", "I.", { fmt: "upperRoman" }], ["가.", "가.", { fmt: "ganada" }],
+    ["ㄱ.", "ㄱ.", { fmt: "chosung" }], ["①", "①", { fmt: "decimalEnclosedCircle", pat: "%" }], ["multi", "다단계 1. → 1.1. → 1.1.1.", { multi: true }]];
+  const BULLETS = ["•", "◦", "▪", "–", "✓", "➢", "■", "○", "◆", "★", "※", "▶"];
+  function listDialog() {
+    const s = ed.selection(); if (!s || cur !== ed) { toast("본문 목록 문단에 커서를 두고 여세요"); return; }
+    const b = blockAt(s.f.id) || {}, ls = b.list || {}, lv = ls.level || 0;
+    const presetOf = (l) => { if (l.multi) return "multi"; const p = (l.pat || "").replace(/%[1-9]/g, "%"); const f = l.fmt || ""; const k = LIST_PRESETS.find(([, , o]) => (o.fmt || "") === f && (o.pat || "%.") === (p || "%.")); return k ? k[0] : f ? "" : ""; };
+    const opt = (list, now) => list.map(([v, t]) => `<option value="${v}" ${v === now ? "selected" : ""}>${t}</option>`).join("");
+    const back = document.createElement("div"); back.className = "dlg-back";
+    back.innerHTML = `<div class="dlg" role="dialog" aria-label="목록"><h3>목록</h3><div class="grid">
+      <label>종류</label><select id="liKind">${opt([["bullet", "글머리"], ["number", "번호"], ["check", "확인란"]], ls.kind || "number")}</select>
+      <label>번호 꼴</label><select id="liFmt">${opt(LIST_PRESETS.map(([v, t]) => [v, t]), presetOf(ls))}</select>
+      <label>시작 값</label><input type="number" id="liStart" min="0" max="9999" step="1" value="${Number.isInteger(ls.start) ? ls.start : ""}" placeholder="1">
+      <label>번호 매기기</label><select id="liRun">${opt([["", "이어서 (이 목록)"], ["restart", "여기서 새로 시작"], ["cont", "앞 목록에 이어 매기기"]], ls.restart ? "restart" : ls.cont ? "cont" : "")}</select>
+      <label>글머리 모양</label><select id="liBul">${opt([["", "단계별 기본 (• ◦ ▪)"], ...BULLETS.map((c) => [c, c])], ls.bullet || "")}</select>
+      </div><div class="err" id="liErr"></div><div class="foot"><button class="btn" id="liCancel">취소</button><button class="btn primary" id="liOk">적용</button></div></div>`;
+    document.body.appendChild(back);
+    const q = (x) => back.querySelector(x), close = () => { back.remove(); document.removeEventListener("keydown", onEsc, true); ed.focus(); };
+    function onEsc(e) { if (e.key === "Escape") { e.stopPropagation(); close(); } }
+    document.addEventListener("keydown", onEsc, true);
+    back.addEventListener("mousedown", (e) => { if (e.target === back) close(); });
+    q("#liCancel").onclick = close;
+    q("#liOk").onclick = () => {
+      const st = q("#liStart").value.trim(), start = st === "" ? null : Number(st);
+      if (start !== null && !(Number.isInteger(start) && start >= 0 && start <= 9999)) { q("#liErr").textContent = "시작 값은 0~9999 의 정수로 적어 주세요"; return; }
+      const kind = q("#liKind").value, pre = (LIST_PRESETS.find(([v]) => v === q("#liFmt").value) || LIST_PRESETS[0])[2], bul = q("#liBul").value, run = q("#liRun").value;
+      let first = true;
+      ed.focus(); ed.select(s.a, s.f);
+      mapSel((x) => {
+        const l = { kind, level: (x.list && x.list.level) || 0, ...(x.list && x.list.done && kind === "check" ? { done: true } : {}) };
+        if (kind === "number") {
+          if (pre.multi) l.multi = true; else { if (pre.fmt && pre.fmt !== ["decimal", "lowerLetter", "lowerRoman"][l.level % 3]) l.fmt = pre.fmt; if (pre.pat) l.pat = pre.pat.replace("%", "%" + (l.level + 1)); }
+          if (pre.fmt === "decimal" && !pre.pat && l.level % 3) l.fmt = "decimal";
+          if (start !== null && start !== 1) l.start = start;
+          if (first && run) l[run] = true;
+        } else if (kind === "bullet" && bul && bul !== "•◦▪"[l.level % 3]) l.bullet = bul;
+        first = false;
+        return { ...x, list: l };
+      }, "format");
+      close();
+    };
+    q("#liKind").focus();
   }
   // ---------------------------------------------------------------- 표 - 칸마다 편집기를 붙인다(칸 안에는 문단들)
   const rid = (p) => p + Date.now().toString(36).slice(-4) + (idSeq++).toString(36) + Math.random().toString(36).slice(2, 4);
@@ -2900,6 +2948,7 @@
         ${b && T.isText(b) ? `<label>줄 간격</label><select data-pa="line">${NexaFormat.options(NexaFormat.LINES, "기본", b.line)}</select>
         <label>바탕</label>${moreColor(seg("pa-fill", withNow([["", "없음"], ["#e6e6e6", "회색"], ["#fff59d", "노랑"], ["#e3f2fd", "하늘"]], b.fill || ""), b.fill || ""), "pa-fill", b.fill)}
         <label>목록</label>${seg("pa-list", [["", "없음"], ["bullet", "글머리"], ["number", "번호"], ["check", "확인란"]], (b.list && b.list.kind) || "")}` : ""}
+        ${b && T.isText(b) && b.list && !inCell ? `<div class="full"><button class="chip sm" data-li-dlg="1" title="번호 꼴 · 시작 값 · 이어 매기기 · 새로 시작 · 글머리 모양">목록 서식…</button></div>` : ""}
         ${b && T.isText(b) ? `<div class="full"><button class="chip sm" data-pa-dlg="1" title="간격 · 줄 간격(고정 · 최소) · 들여쓰기 · 첫 줄 · 쪽 나눔 규칙">문단 서식…</button></div>` : ""}
         </div>${inCell ? `<div class="hint" style="margin-top:8px">${cc ? "칸에서 오른쪽 단추 메뉴로도 같은 일을 할 수 있습니다." : "행·열·합치기는 칸에서 오른쪽 단추 메뉴."}</div>` : ""}</div>`;
     } else h += `<div class="sec"><h3>선택 없음</h3><div class="hint">문단·그림·도형을 고르면 그 속성이 여기에 보입니다.</div></div>`;
@@ -2913,6 +2962,7 @@
     const d = t.dataset, po = t.closest("[data-po]"), pb = t.closest("[data-pb]"), pr = t.closest("[data-pr]");
     if (d.pdSetup) return pageSetup();
     if (d.paDlg) return paraDialog();
+    if (d.liDlg) return listDialog();
     if (pr) {  // 글자처럼 놓인 그림 - 지우기 · 배치 바꾸기(본문 문단만)
       const at = { id: pr.dataset.pr, off: +pr.dataset.prOff }, e0 = cur || ed;
       if (d.prDel) e0.setImage(at, null);
@@ -3300,7 +3350,7 @@
       else if (b.dataset.align) fmtEd().blockAttrs({ align: b.dataset.align === "left" ? null : b.dataset.align });
       else if (!body && (b.dataset.list || ["indent", "outdent", "break", "clear", "table", "gloss"].includes(b.dataset.act))) toast("표 칸 안에서는 아직 쓸 수 없습니다");
       else if (b.dataset.list) setList(b.dataset.list);
-      else ({ undo, redo, indent: () => shiftLevel(1), outdent: () => shiftLevel(-1), break: insertBreak, setup: pageSetup, para: paraDialog, chars: charDialog,
+      else ({ undo, redo, indent: () => shiftLevel(1), outdent: () => shiftLevel(-1), break: insertBreak, setup: pageSetup, para: paraDialog, chars: charDialog, listfmt: listDialog,
         table: () => tablePicker(b), cols: () => colsMenu(b), shape: () => shapeMenu(b), image: () => $("#inImage").click(), link: setLink, ruby: setRuby, gloss: glossTable, fn: setFn, endnote: setEn, find: () => openFind(true),
         shade: () => { const e0 = cur || ed, st0 = e0.state(), b0 = st0.sel && e0 === ed ? blockAt(st0.sel.f.id) : null; e0.blockAttrs({ fill: b0 && b0.fill ? null : "#e6e6e6" }); },
         clear: () => { const s = ed.selection(); if (s) { snapshot("format"); let bs = blocks(); for (const x of T.spans(bs, s.a, s.f)) bs = bs.map((y, k) => (k === x.i ? { ...y, runs: T.clearMarks(y.runs, x.from, x.to, ["link"]) } : y)); S.deck.blocks = bs; ed.refresh(s); afterChange(); } },

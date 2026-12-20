@@ -11,7 +11,13 @@ function eq(name, got, want) { n++; if (J(got) !== J(want)) { fails++; console.l
 const L = (id, kind, level = 0, extra = {}) => ({ id, type: "p", list: { kind, level, ...extra }, runs: [] });
 const blocks = [L("a", "number"), L("b", "number"), L("c", "number", 1), L("d", "number", 1), L("e", "number", 2), L("f", "number"), L("g", "number", 1),
   { id: "x", type: "p", runs: [] }, L("h", "number"), L("i", "bullet"), L("j", "bullet", 1), L("k", "check"), L("l", "check", 0, { done: true }), L("m", "number", 0, { restart: true }),
-  ...Array.from({ length: 30 }, (_, k) => L("z" + k, "number", k < 28 ? 1 : 2))];
+  ...Array.from({ length: 30 }, (_, k) => L("z" + k, "number", k < 28 ? 1 : 2)),
+  // 목록 번호 꼴(DOCX 충실도 8) - fmt · pat · start · multi · cont · bullet
+  { id: "y0", type: "p", runs: [] }, L("n1", "number", 0, { fmt: "upperRoman", pat: "(%1)", start: 3 }), L("n2", "number", 0, { fmt: "upperRoman", pat: "(%1)" }),
+  L("n3", "number", 1, { fmt: "ganada", pat: "%1-%2)" }), L("n4", "number", 1, { fmt: "chosung" }), L("n5", "number", 2, { fmt: "decimalEnclosedCircle", pat: "%3" }),
+  { id: "y1", type: "p", runs: [] }, L("n6", "number", 0, { fmt: "upperRoman", pat: "(%1)", cont: true }), L("n7", "number", 0, { restart: true, fmt: "upperLetter", start: 26 }),
+  L("n8", "number", 0, { multi: true }), L("n9", "number", 1, { multi: true }), L("n10", "number", 2, { multi: true }), L("n11", "number", 1, { multi: true }),
+  L("u1", "bullet", 0, { bullet: "✓" }), L("u2", "bullet", 1, { bullet: "➢" }), L("u3", "bullet", 2), L("n12", "number", 0, { fmt: "lowerRoman", start: 0 })];
 // 미주 - 본문 · 표 칸(행·칸 순서) · 머리말·글 상자 안은 세지 않는다
 blocks.push({ id: "en1", type: "p", runs: [{ t: "가", en: "첫째" }, { t: "나" }, { t: "다", en: "둘째", fn: "각주" }] },
   { id: "ent", type: "table", cols: [1, 1], rows: [{ id: "r1", cells: [{ id: "c1", blocks: [{ id: "cp1", type: "p", runs: [{ t: "칸", en: "셋째" }] }] }, { id: "c2", blocks: [{ id: "cp2", type: "p", runs: [{ t: "칸2", en: "넷째" }] }] }] }] },
@@ -26,6 +32,8 @@ let ref = null;
 try { ref = JSON.parse(r.stdout); } catch (e) { console.log("FAIL 서버 규칙을 불러오지 못했다: " + (r.stderr || r.error || r.stdout).toString().slice(0, 300)); fails++; }
 if (ref) {
   eq("목록 머리 기호 - 서버와 같다", P.markers(blocks), ref.markers);
+  eq("목록 번호 꼴 - fmt · pat · start · multi · cont · bullet", ["n1", "n2", "n3", "n4", "n5", "n6", "n7", "n8", "n9", "n10", "n11", "u1", "u2", "u3", "n12"].map((k) => P.markers(blocks)[k]),
+    ["(III)", "(IV)", "IV-가)", "ㄴ.", "①", "(V)", "Z.", "27.", "27.1.", "27.1.1.", "27.2.", "✓", "➢", "▪", "xxviii."]);
   eq("쪽 상자 - 서버와 같다", P.pageBox(doc), ref.box);
   eq("미주 순서·번호 - 서버(page_doc.endnotes · roman)와 같다(본문 · 표의 행·칸 · 머리말·글 상자 제외)", P.endnoteList(doc).map((x, k) => [P.roman(k + 1), x.text]), ref.endnotes);
   eq("미주 - 문서에 미주가 넷 이상(서버 비교가 빈 목록끼리가 아님)", P.endnoteList(doc).length, 4);

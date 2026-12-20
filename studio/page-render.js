@@ -35,18 +35,34 @@
     for (const [v, t] of [[1000, "m"], [900, "cm"], [500, "d"], [400, "cd"], [100, "c"], [90, "xc"], [50, "l"], [40, "xl"], [10, "x"], [9, "ix"], [5, "v"], [4, "iv"], [1, "i"]]) while (n >= v) { out += t; n -= v; }
     return out + ".";
   }
-  /** 목록 문단의 머리 기호 {id: 글} - 번호는 이어진 목록 문단 안에서 단계별로 센다(끊기거나 restart 면 1부터) */
+  // 목록 번호 꼴(DOCX 충실도 8 - page_doc.py NUM_FMTS · fmt_num · list_pat · list_label 과 같은 규칙). list 의 선택 필드: fmt · pat(%1~%9) · start · multi · cont · bullet
+  const NUM_FMTS = ["decimal", "lowerLetter", "upperLetter", "lowerRoman", "upperRoman", "ganada", "chosung", "decimalEnclosedCircle"], LEVEL_FMTS = ["decimal", "lowerLetter", "lowerRoman"];
+  const GANADA = "가나다라마바사아자차카타파하", CHOSUNG = "ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅊㅋㅌㅍㅎ";
+  function fmtNum(n, fmt) {
+    if (fmt === "lowerLetter" || fmt === "upperLetter") { const s = numberLabel(n, 1).slice(0, -1); return fmt === "upperLetter" ? s.toUpperCase() : s; }
+    if (fmt === "lowerRoman" || fmt === "upperRoman") { const s = n > 0 ? numberLabel(n, 2).slice(0, -1) : String(n); return fmt === "upperRoman" ? s.toUpperCase() : s; }
+    if ((fmt === "ganada" || fmt === "chosung") && n > 0) { const t = fmt === "ganada" ? GANADA : CHOSUNG; return t[(n - 1) % t.length]; }
+    if (fmt === "decimalEnclosedCircle" && n >= 1 && n <= 20) return String.fromCharCode(0x2460 + n - 1);
+    return String(n);
+  }
+  const listPat = (ls, lv) => (ls.multi ? Array.from({ length: lv + 1 }, (_, k) => "%" + (k + 1)).join(".") + "." : ls.pat || `%${lv + 1}.`);
+  const listLabel = (ls, lv, counts, fmts) => listPat(ls, lv).replace(/%([1-9])/g, (m, k) => fmtNum(counts[k - 1] !== undefined ? counts[k - 1] : 1, fmts[k - 1] || LEVEL_FMTS[(k - 1) % 3]));
+  /** 목록 문단의 머리 기호 {id: 글} - 번호는 이어진 목록 문단 안에서 단계별로 센다(끊기거나 restart 면 시작 값부터 · cont 면 끊기기 전 번호에 이어) */
   function markers(blocks) {
-    const out = {}; let counts = {}, prev = null;
+    const out = {}; let counts = {}, fmts = {}, prev = null, saved = null;
     for (const b of blocks || []) {
       const ls = b && b.type === "p" ? b.list : null;
-      if (!ls) { counts = {}; prev = null; continue; }
+      if (!ls) { if (prev) saved = [counts, fmts]; counts = {}; fmts = {}; prev = null; continue; }
       const lv = ls.level || 0;
-      if (!prev || ls.restart) counts = {};
+      if (!prev && ls.cont && saved) { counts = { ...saved[0] }; fmts = { ...saved[1] }; }
+      else if (!prev || ls.restart) { counts = {}; fmts = {}; }
       for (const k of Object.keys(counts)) if (+k > lv) delete counts[k];
-      if (ls.kind === "number") { counts[lv] = (counts[lv] || 0) + 1; out[b.id] = numberLabel(counts[lv], lv); }
-      else if (ls.kind === "check") out[b.id] = ls.done ? "☑" : "☐";
-      else out[b.id] = "•◦▪"[lv % 3];
+      if (ls.kind === "number") {
+        counts[lv] = counts[lv] !== undefined ? counts[lv] + 1 : Number.isInteger(ls.start) ? ls.start : 1;
+        fmts[lv] = ls.multi ? "decimal" : ls.fmt || LEVEL_FMTS[lv % 3];
+        out[b.id] = listLabel(ls, lv, counts, fmts);
+      } else if (ls.kind === "check") out[b.id] = ls.done ? "☑" : "☐";
+      else out[b.id] = ls.bullet || "•◦▪"[lv % 3];
       prev = ls;
     }
     return out;
@@ -534,5 +550,5 @@
 `;
   function injectCss(d) { d = d || document; if (d.getElementById("pg-css")) return; const s = d.createElement("style"); s.id = "pg-css"; s.textContent = CSS; d.head.appendChild(s); }
 
-  root.NexaPage = { SIZES, LIST_INDENT, pageBox, colRatio, styleOf, numberLabel, markers, blockCss, decorate, tableGrid, tableClass, tableLook, rowLook, bandOf, cellLook, reserveOf, applyReserve, rotBox, wrapBox, floatOf, floatX, floatY, floatStack, applyFloat, roman, endnoteList, fillEndnotes, blockEl, objectSvg, borderCss, shadowCss, effectCss, cropBox, cropImgCss, objectEl, renderInto, CSS, injectCss };
+  root.NexaPage = { SIZES, LIST_INDENT, pageBox, colRatio, styleOf, numberLabel, NUM_FMTS, fmtNum, listPat, markers, blockCss, decorate, tableGrid, tableClass, tableLook, rowLook, bandOf, cellLook, reserveOf, applyReserve, rotBox, wrapBox, floatOf, floatX, floatY, floatStack, applyFloat, roman, endnoteList, fillEndnotes, blockEl, objectSvg, borderCss, shadowCss, effectCss, cropBox, cropImgCss, objectEl, renderInto, CSS, injectCss };
 })(typeof window !== "undefined" ? window : globalThis);

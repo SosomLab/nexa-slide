@@ -25,6 +25,13 @@ BOOL = {"b", "i", "s", "sup", "sub", "ds"}
 OBJ = "￼"
 BLOCK_TYPES = ("p", "table", "image", "break", "endnotes")  # endnotes = 문서 끝 미주 묶음(본문 맨 위 단계에 하나 - normalize 가 맨 끝에 두고 미주가 없으면 뺀다)
 LIST_KINDS = ("bullet", "number", "check")
+# 목록 번호 꼴(Word numFmt 이름 그대로) · 단계별 기본(1. → a. → i. 돌려 쓰기) - 목록 list 의 선택 필드(있을 때만 · 없으면 전과 같다):
+#   fmt = NUM_FMTS 하나 · pat = 번호 글 꼴(Word lvlText - %1~%9 = 그 단계의 번호, 예: "%1)" "(%1)" "%1.%2.") · start = 시작 값(0~9999 - 목록 머리 · 새로 시작에서)
+#   multi = true(다단계 번호 1. → 1.1. → 1.1.1. - 모든 단계가 숫자 · fmt/pat 보다 먼저) · cont = true(앞 목록에 이어 매기기 - 끊긴 뒤에도 같은 번호를 이어 센다)
+#   bullet = 글머리 글자(1~2자 · 없으면 단계별 • ◦ ▪)
+NUM_FMTS = ("decimal", "lowerLetter", "upperLetter", "lowerRoman", "upperRoman", "ganada", "chosung", "decimalEnclosedCircle")
+LEVEL_FMTS = ("decimal", "lowerLetter", "lowerRoman")
+PAT_RE = re.compile(r"^(?:[^%]|%[1-9]){1,20}$")
 # 개체(objects) - 본문 위에 떠 있는 도형·글 상자(PG-103). Word 와 같은 방식: 본문 문단 하나에 매이고(anchor = 그 문단 id),
 #   자리는 그 문단이 놓인 쪽의 왼쪽 위(rel "page") 또는 그 문단의 왼쪽 위(rel "para")에서 잰 x·y(mm). 문단이 다른 쪽으로 가면 따라간다.
 #   {id, type: "shape", shape, anchor, rel, x, y, w, h, fill?, line?: {c, w(pt), dash}|None, flip?(선이 오른쪽 위로), z?: "front"|"behind",
@@ -409,6 +416,17 @@ def _check_blocks(bs, where, styles, depth=0):
                     return f"{w}: 목록 kind = {' | '.join(LIST_KINDS)}"
                 if not isinstance(ls.get("level", 0), int) or isinstance(ls.get("level", 0), bool) or not 0 <= ls.get("level", 0) <= 8:
                     return f"{w}: 목록 level 은 0~8"
+                if "fmt" in ls and ls["fmt"] not in NUM_FMTS:
+                    return f"{w}: 목록 fmt = {' | '.join(NUM_FMTS)}"
+                if "pat" in ls and not (isinstance(ls["pat"], str) and PAT_RE.match(ls["pat"]) and "%" in ls["pat"]):
+                    return f"{w}: 목록 pat 은 %1~%9 가 든 20자 이하 글(예: \"%1)\")"
+                if "start" in ls and not (isinstance(ls["start"], int) and not isinstance(ls["start"], bool) and 0 <= ls["start"] <= 9999):
+                    return f"{w}: 목록 start 는 0~9999"
+                if "bullet" in ls and not (isinstance(ls["bullet"], str) and 1 <= len(ls["bullet"]) <= 2 and ls["bullet"].strip()):
+                    return f"{w}: 목록 bullet 은 1~2 글자"
+                for k in ("multi", "cont", "restart", "done"):
+                    if k in ls and not isinstance(ls[k], bool):
+                        return f"{w}: 목록 {k} 는 true/false"
         elif t == "table":
             if depth:
                 return f"{w}: 표 안의 표는 지원하지 않는다"
@@ -631,28 +649,68 @@ def validate(doc):
 
 
 def list_markers(blocks):
-    """목록 문단의 머리 기호 {id: 글} - 번호는 이어진 목록 문단 안에서 단계별로 센다(목록이 끊기거나 restart 면 1부터).
-    화면 page-render.js markers 와 같은 규칙. 글머리 = • ◦ ▪ 를 단계마다 돌려 쓰고, 번호 = 1. → a. → i. 차례."""
-    out, counts, prev = {}, {}, None
+    """목록 문단의 머리 기호 {id: 글} - 번호는 이어진 목록 문단 안에서 단계별로 센다(목록이 끊기거나 restart 면 시작 값부터 · cont 면 끊기기 전 번호에 이어).
+    화면 page-render.js markers 와 같은 규칙. 글머리 = bullet 또는 • ◦ ▪ 를 단계마다 돌려 쓰고, 번호 = list_fmt(fmt · pat · multi - 없으면 1. → a. → i. 차례)."""
+    out, counts, fmts, prev, saved = {}, {}, {}, None, None
     for b in blocks or []:
         ls = b.get("list") if isinstance(b, dict) and b.get("type") == "p" else None
         if not ls:
-            counts, prev = {}, None
+            if prev is not None:
+                saved = (counts, fmts)  # 끊기기 전 번호 - 다음 목록이 cont 면 이어 센다
+            counts, fmts, prev = {}, {}, None
             continue
         lv = ls.get("level", 0)
-        if prev is None or ls.get("restart"):
-            counts = {}
+        if prev is None and ls.get("cont") and saved:
+            counts, fmts = dict(saved[0]), dict(saved[1])
+        elif prev is None or ls.get("restart"):
+            counts, fmts = {}, {}
         for k in [k for k in counts if k > lv]:  # 더 깊은 단계의 번호는 얕은 단계로 돌아오면 다시 센다
             del counts[k]
         if ls["kind"] == "number":
-            counts[lv] = counts.get(lv, 0) + 1
-            out[b["id"]] = _number(counts[lv], lv)
+            counts[lv] = counts[lv] + 1 if lv in counts else ls.get("start", 1) if isinstance(ls.get("start"), int) else 1
+            fmts[lv] = "decimal" if ls.get("multi") else ls.get("fmt") or LEVEL_FMTS[lv % 3]
+            out[b["id"]] = list_label(ls, lv, counts, fmts)
         elif ls["kind"] == "check":
             out[b["id"]] = "☑" if ls.get("done") else "☐"
         else:
-            out[b["id"]] = "•◦▪"[lv % 3]
+            out[b["id"]] = ls.get("bullet") or "•◦▪"[lv % 3]
         prev = ls
     return out
+
+
+def list_pat(ls, lv):
+    """번호 글 꼴(Word lvlText) - multi = "%1.%2." · pat · 없으면 "%{단계+1}." """
+    if ls.get("multi"):
+        return ".".join(f"%{k + 1}" for k in range(lv + 1)) + "."
+    return ls.get("pat") or f"%{lv + 1}."
+
+
+def list_label(ls, lv, counts, fmts):
+    """번호 머리 글 - 꼴(list_pat)의 %k 를 k-1 단계의 번호(그 단계의 번호 꼴)로. 아직 세지 않은 윗 단계는 1."""
+    return re.sub(r"%([1-9])", lambda m: fmt_num(counts.get(int(m.group(1)) - 1, 1), fmts.get(int(m.group(1)) - 1) or LEVEL_FMTS[(int(m.group(1)) - 1) % 3]), list_pat(ls, lv))
+
+
+GANADA = "가나다라마바사아자차카타파하"
+CHOSUNG = "ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅊㅋㅌㅍㅎ"
+
+
+def fmt_num(n, fmt):
+    """번호 n 을 꼴 fmt(NUM_FMTS)로 - 화면 page-render.js fmtNum 과 같다."""
+    if fmt in ("lowerLetter", "upperLetter"):
+        s = ""
+        while n > 0:
+            n, r = divmod(n - 1, 26)
+            s = chr(97 + r) + s
+        return s.upper() if fmt == "upperLetter" else s
+    if fmt in ("lowerRoman", "upperRoman"):
+        s = _number(n, 2)[:-1] if n > 0 else str(n)
+        return s.upper() if fmt == "upperRoman" else s
+    if fmt in ("ganada", "chosung") and n > 0:
+        t = GANADA if fmt == "ganada" else CHOSUNG
+        return t[(n - 1) % len(t)]
+    if fmt == "decimalEnclosedCircle" and 1 <= n <= 20:
+        return chr(0x2460 + n - 1)
+    return str(n)
 
 
 def _number(n, level):
