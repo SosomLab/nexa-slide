@@ -134,9 +134,9 @@ SL = [
      "const okM=t.style&&t.style.gridLines===true&&!('borders' in t)&&has(bs," + need2("#C00000") + "," + allow2("#C00000") + ");\n"
      + seen("DRED", "2", "BLUE", "3") +
      "const back=await undoTo(r.ids0); return (r.pd&&okM&&vis&&back)||J({pd:r.pd,okM,vis,style:t.style,cbd:bs,borders:t.borders,a,d,back});"),
-    ("④b 시트 범위(OPX) → 슬라이드 1 Ctrl+V → 새 표 객체 · 칸 bd 0,0 {B,R: [#FF0000, 2]} · 1,1 {B,R: [#0000FF, 3, dash]}(이웃 같은 선 허용) · 다른 선 없음 · borders 키 없음 · 화면 아래 · 오른 변 · 실행 취소",
+    ("④b 시트 범위(OPX) → 슬라이드 1 Ctrl+V → 새 표 객체 · 칸 bd 0,0 {B,R: [#FF0000, 2]} · 1,1 {B,R: [#0000FF, 3, dash]}(이웃 같은 선 허용) · 다른 선 없음(빈 선 '' 0 은 허용) · 격자 · rule 없음(PG-202 - 모든 자리에 보이는 선이 아니면 표 선으로 올리지 않음) · borders 키 없음 · 화면 아래 · 오른 변 · 실행 취소",
      SL0 + "const c=load('OPX'); if(!c) return 'no OPX'; await goS(1); await esc(); const r=await pasteWait(c,1,8000); const t=r.nw.find(e=>e.type==='table-obj')||{}; await w(300); if(!t.id) return J({pd:r.pd,nw:r.nw.map(e=>e.type)}); const bs=cbd(t);\n"
-     "const okM=t.style&&t.style.gridLines===true&&!('borders' in t)&&has(bs," + need2("#FF0000") + "," + allow2("#FF0000") + ");\n"
+     "const okM=t.style&&!t.style.gridLines&&!t.style.rule&&!('borders' in t)&&bs.filter(x=>x[3]==='').every(x=>x[4]===0)&&has(bs.filter(x=>x[3]!=='')," + need2("#FF0000") + "," + allow2("#FF0000") + ");\n"
      + seen("RED", "2", "BLUE", "3") +
      "const back=await undoTo(r.ids0); return (r.pd&&okM&&vis&&back)||J({pd:r.pd,okM,vis,style:t.style,cbd:bs,borders:t.borders,a,d,back});"),
     ("⑤a 옛 덧씌우기 표 객체 eo(격자 켬 · borders [0,0,TBLR,초록] · [null,0,L,파랑] · [1,1,T,초록]) 0,0 에 es 0,0 칸(칸 bd 아래·오른 빨강 2) 복사 → 붙이기 → eo 0,0 칸 bd 에 B·R 빨강 · 0,0 을 콕 집은 항목에서 붙인 bd 의 변이 빠짐 · [null,0,L,파랑] · [1,1,T,초록] 그대로 · 새 요소 없음 · 화면 0,0 아래·오른 빨강 2 · 왼쪽 파랑 1(줄 전체 항목) · 실행 취소 1회로 처음",
