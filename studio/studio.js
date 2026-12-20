@@ -3085,6 +3085,8 @@
     const txtCells = all.filter((c) => String(c.t == null ? "" : c.t).trim()), c0 = txtCells.length ? txtCells[0].c || "" : "", baseColor = c0 && txtCells.every((c) => (c.c || "") === c0) ? c0 : null;
     const keepFace = !!(opt && opt.face), baseFace = keepFace ? NexaClip.faceMost(all) : null;
     const bdg = window.NexaClip && NexaClip.bdCells ? NexaClip.bdCells(tb.rows, nr, nc) : null;  // 칸 선(F16 - htmlTable 이 rule 과 다른 변만 남긴다) → 칸 bd { 변: [색, 굵기 px, 종류?] }(PG-134 ⑤ ⑥ - 칸 bd 가 격자를 이긴다 · 전에는 덧씌우기 borders)
+    // 칸마다 선이 다른 표(PG-202 - htmlTable 이 rule 없이 아는 변을 모두 칸 선으로 준다) = 격자를 끄고 칸 선만. 본문 행 아래 기본 선(rule)이 보이지 않게 아래 선이 없는 칸은 아래 '없음'(["", 0] - 명시 없음이 기본 선을 이긴다)
+    const cellLines = !tb.rule && !!bdg && bdg.some((r) => r.some(Boolean));  // 선(굵기 > 0)이 있는 칸이 하나라도 - 선이 하나도 없는 표(선 없음 · 모름뿐)는 전과 같다
     const rows = tb.rows.slice(0, nr).map((r, i) => ({ h: Math.max(1, Math.round(tb.rowH[i])), cells: r.slice(0, nc).map((c, j) => {
       if (!c) return "";  // 합친 칸에 가려진 칸
       const o = { v: rawText(c.t) };
@@ -3097,12 +3099,13 @@
       if (keepFace && c.ff && c.ff !== baseFace) o.face = c.ff;
       const px = c.size ? Math.max(8, Math.round((c.size / 0.75) * k)) : 0; if (px && px !== base) o.size = px;
       const rs = Math.min(c.rs || 1, nr - i), cs = Math.min(c.cs || 1, nc - j); if (rs > 1 || cs > 1) o.span = [rs, cs];
-      if (bdg && bdg[i][j]) o.bd = bdg[i][j];
+      const b0 = bdg && bdg[i][j], bd = cellLines && !(b0 && b0.B) ? { ...(b0 || {}), B: ["", 0] } : b0;
+      if (bd) o.bd = bd;
       return Object.keys(o).length === 1 ? o.v : o;
     }) }));
     const w = Math.max(40, Math.round(tw * k)), h = Math.max(20, Math.round(th * k));
     const el = { type: "table-obj", w, h, cols: tb.colW.slice(0, nc).map((v) => ({ w: Math.max(1, Math.round(v)) })), rows,
-      style: { header: false, size: base, gridLines: true, ...(baseColor ? { color: baseColor } : {}), ...(baseFace ? { face: baseFace } : {}), ...(tb.rule ? { rule: tb.rule } : {}) } };
+      style: { header: false, size: base, ...(cellLines ? {} : { gridLines: true }), ...(baseColor ? { color: baseColor } : {}), ...(baseFace ? { face: baseFace } : {}), ...(tb.rule ? { rule: tb.rule } : {}) } };
     return { el, nr, nc, cut: tb.rows.length > nr || tb.colW.length > nc };
   }
   /** 표와 글이 섞인 HTML(Word · 웹 · 페이지 본문 범위 - NexaClip.htmlParts) → 글은 글 상자 · 표는 표 객체로 차례대로 위에서 아래로(F2 - 전에는 첫 표만 남고 글은 버려졌다) → 새 id 들.
