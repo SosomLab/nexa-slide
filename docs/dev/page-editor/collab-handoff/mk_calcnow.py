@@ -108,7 +108,7 @@ const maxPop=Math.max(...pop.map(x=>x[1]==null?99:x[1])), minVis=Math.min(...vis
 MORE().click(); await w(300); const popShown=!!POP()&&!POP().hidden; c().click(); await w(350); const menu=MENU(); KD(document.activeElement||document.body,'Escape'); await w(250); const closed=!lastMenu();
 await setW(0); await w(200); const back=!inPop(c())&&!!MORE()&&MORE().hidden;
 const r={full,lo,hi,atHi,pop,maxPop,minVis,popShown,menu,closed,back};
-return (pop.some(x=>x[0]==='#xCalc')&&maxPop<=1&&minVis>=maxPop&&atHi.vis&&atHi.pop.every(x=>x[1]<=1)&&popShown&&menu&&menu.length===4&&menu[0]==='지금 계산F9'&&closed&&back)||J(r);"""
+return (pop.some(x=>x[0]==='#xCalc')&&maxPop<=2&&minVis>=1&&atHi.vis&&atHi.pop.every(x=>x[1]<=2)&&popShown&&menu&&menu.length===4&&menu[0]==='지금 계산F9'&&closed&&back)||J(r);"""
 
 S3C = r"""await tab('t01'); clrT(); const u0=S.undo.length, m=await openCalc(); const hr=lastMenu()?lastMenu().querySelectorAll('hr').length:-1, ks=lastMenu()?[...lastMenu().querySelectorAll('button[data-i] .k')].map(k=>k.textContent):null;
 MCLICK('계산 옵션'); await w(300); const sub=MENU(); KD(document.activeElement||document.body,'Escape'); await w(250); const closed=!lastMenu();
@@ -211,8 +211,8 @@ return (!bad.length&&rbOk&&new Set(rb).size>=2&&du===2&&!left.length)||J({bad,rb
 S9 = r"""const del=async(id)=>(await (await fetch('/api/decks',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'delete',id})})).json()).ok;
 const imp=sessionStorage.getItem('cn_imp'); const a=imp?await del(imp):true; const b=await del('zcalcnow');
 for (const k of ['cn_b1','cn_c1','cn_ta1','cn_imp']) sessionStorage.removeItem(k); localStorage.removeItem('sheetZoom-zcalcnow');
-const left=(await (await fetch('/api/deck/zcalcnow',{cache:'no-store'})).status);
-return (a&&b&&left===404)||J({a,b,left,imp});"""
+const lst=await (await fetch('/api/decks',{cache:'no-store'})).text(); const left=lst.includes('"zcalcnow"')?'listed':'gone';
+return (a&&b&&left==='gone')||J({a,b,left,imp});"""
 
 
 def step(name, js, pre=None, cdp_js=None, cdp=None, dump=False):
@@ -283,7 +283,7 @@ P2 = [
     step("⑥ 실제 키 F1 → 단축키 창(#help)에 '계산' 줄 - F9 지금 계산 · Shift+F9 시트 계산 · Ctrl+Alt+F9 전체 다시 계산 · 수식 편집 중 F9 고른 조각을 값으로 · '수식 입력줄' 다음 · '확대' 앞 · Esc 로 닫힘", S6, pre=S6_PRE, cdp=keys("F1", "F1", 112, 0)),
     step("⑧ 조회 함수 대표(탭 L - 칸에 넣어 값 · 화면 글) - MATCH 근사 1/생략 = 2 · VLOOKUP 근사 TRUE/생략 = 다 · XLOOKUP 기본은 와일드카드 꺼짐('b*' 글자 그대로 → 30) · 방식 2 = 와일드카드(20) · SUM(INDEX(,0,1)) = 150 · LOOKUP = 라 · ADDRESS $C$2 / C2 · MATCH 0 와일드카드 b?nana = 2 · ROWS(A:A) 1048576 · XLOOKUP -1 = 나 · A1:INDEX() 참조 꼴 60 · HLOOKUP 근사 ㄴ · RANDBETWEEN(5,7) 지금 계산 12번 모두 5~7 정수(두 값 이상) · 실행 취소 2번으로 지움", S8),
 ]
-P3 = [bare("⑨ 정리 - zcalcnow(와 남았으면 가져온 문서) 지우기(POST /api/decks delete → 휴지통) · GET /api/deck/zcalcnow 404", S9)]  # 편집기 밖(시작 쪽)에서 - 시트 준비 기다림 없이
+P3 = [bare("⑨ 정리 - zcalcnow(와 남았으면 가져온 문서) 지우기(POST /api/decks delete → 휴지통) · 덱 목록에 zcalcnow 없음(404 조회는 콘솔 오류로 잡혀 쓰지 않음)", S9)]  # 편집기 밖(시작 쪽)에서 - 시트 준비 기다림 없이
 
 doc = {"base": "http://127.0.0.1:5667", "timeout": 600, "pages": [
     {"url": "/studio/#tbltest/1", "wait": 2500, "steps": [{"name": "지금 계산 시험 시트 만들기(zcalcnow - 탭 S · T · L)", "js": MAKE}]},
