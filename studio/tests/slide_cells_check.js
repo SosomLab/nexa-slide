@@ -115,6 +115,15 @@ const el = (o, id) => o.SL.elements.find((x) => x.id === id);
   t("표 객체 - 원본 글꼴 유지: 가장 많은 글꼴 → style.face · 다른 칸만 칸 face · 글꼴 없는 칸은 표 글꼴", b.style.face === "맑은 고딕" && JSON.stringify(faces(b)) === JSON.stringify([["Arial", null], [null, "Segoe UI"], [null, null]]), [b.style, faces(b)]);
   const strip = (e) => JSON.parse(JSON.stringify(e, (k, v) => (k === "face" ? undefined : v)).replace(/\{"v":("(?:[^"\\]|\\.)*")\}/g, "$1"));
   t("표 객체 - face 말고는 옵션이 없을 때와 같다", JSON.stringify(strip(b)) === JSON.stringify(a), [strip(b), a]);
+  // 0.26.15 ②s Word 표: 머리 두 칸 검정 음영 + 흰 글자 · 노랑칸 '자동'(색 없음) · 보통칸 색 없음 → 표 style.color 없음 · 흰색은 머리 칸 color 로만
+  const W = mkAdd(); W.add({ colW: [100, 100], rowH: [30, 30], rule: "#000000", rows: [
+    [{ t: "머리가", bg: "#000000", c: "#FFFFFF" }, { t: "머리나", bg: "#000000", c: "#FFFFFF" }],
+    [{ t: "노랑", bg: "#FFFF00" }, { t: "보통" }]] });
+  const w = W.SL.elements[0], wc = w.rows.map((r) => r.cells);
+  t("표 객체 ②s - 글 칸 일부만 명시색이면 style.color 로 올리지 않는다 · 머리 칸 color #FFFFFF · 노랑칸 fill 만 · 보통칸 그대로", !("color" in w.style) && wc[0][0].color === "#FFFFFF" && wc[0][0].fill === "#000000" && wc[0][1].color === "#FFFFFF" && wc[1][0].fill === "#FFFF00" && !("color" in wc[1][0]) && wc[1][1] === "보통", [w.style, wc]);
+  const U = mkAdd(); U.add({ colW: [100, 100], rowH: [30, 30], rule: null, rows: [[{ t: "가", c: "#C00000" }, { t: "나", c: "#C00000" }], [{ t: "" }, { t: "다", c: "#C00000" }]] });
+  const u = U.SL.elements[0];
+  t("표 객체 ②s - 글 있는 모든 칸이 같은 명시색이면 style.color 로(빈 칸은 세지 않음) · 칸 color 없음", u.style.color === "#C00000" && u.rows.every((r) => r.cells.every((c) => typeof c === "string" || !("color" in c))), [u.style, u.rows]);
 }
 { // 10) F2 표와 글이 섞인 HTML → 글 상자 · 표 객체를 차례대로 위에서 아래로(addHtmlParts) · 실행 취소 한 번 · 알림(빠진 그림 · 넘침)
   //     F1 다른 화면에서 온 서식 있는 표(공용 모형) → 표 객체(portableTable - 공용 NexaClip.tableObj · 배율)

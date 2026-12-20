@@ -31,7 +31,7 @@ const src = fs.readFileSync(path.join(dir, "sheetfxbar.js"), "utf8");
       classList: { toggle: (c, v) => (v ? cls.add(c) : cls.delete(c)), contains: (c) => cls.has(c), add: (c) => cls.add(c) },
       setAttribute: (k, v) => { attrs[k] = String(v); }, getAttribute: (k) => attrs[k], attrs,
       addEventListener: (t, f) => { (ls[t] = ls[t] || []).push(f); }, fire: (t, e) => (ls[t] || []).forEach((f) => f(e)),
-      closest: () => null };
+      closest: () => null, focus() { win.document.activeElement = this; } };
   };
   const inp = el("fxIn"), bar = el("fbar"), tog = el("fxTog"), sp = el("fxSplit"), center = el("center");
   inp.closest = (s) => (s === "#center" ? center : null);
@@ -77,6 +77,19 @@ const src = fs.readFileSync(path.join(dir, "sheetfxbar.js"), "utf8");
   api.setOpen(true); inp.scrollTop = 0; inp.fire("wheel", { deltaY: 120, preventDefault: () => pd++ });
   eq("펼침에서는 휠을 막지 않는다(스크롤 막대 · 기본 스크롤)", [inp.scrollTop, pd], [0, 1]);
   eq("높이가 바뀔 때마다 격자 다시 맞춤(onLayout) 부름", layouts.length >= 5, true);
+  // PG-199 - 줄 수 띠의 aria 값 = 줄 수(공용 띠의 px 를 덮는다) · 띠에 초점을 둔 채 접으면 초점은 쉐브론으로
+  eq("띠 aria - role 은 공용 띠가 · 값 = 지금 줄 수 · 최소 1 · 최대 = 화면 최대 줄", [sp.attrs["aria-valuenow"], sp.attrs["aria-valuemin"], sp.attrs["aria-valuemax"]], ["2", "1", "2"]);
+  win.innerHeight = 1000; api.apply(false);
+  eq("화면이 커지면 최대 줄도 다시(값은 기억한 줄 수)", [sp.attrs["aria-valuenow"], sp.attrs["aria-valuemax"]], ["2", "28"]);
+  key({ key: "ArrowDown", target: sp });
+  eq("띠 ↓ 뒤 aria-valuenow = 3(줄)", sp.attrs["aria-valuenow"], "3");
+  sp.setAttribute("aria-valuenow", "59"); sp.fire("focus", {});
+  eq("초점을 받을 때 공용 띠가 적은 px 를 줄 수로 다시 덮음", sp.attrs["aria-valuenow"], "3");
+  sp.closest = (s) => (s === "#center" ? center : null); win.document.activeElement = sp;
+  key({ ctrlKey: true, shiftKey: true, key: "U", code: "KeyU", target: sp });
+  eq("띠에 초점을 둔 채 Ctrl+Shift+U 로 접음 - 띠 숨김 · 초점은 쉐브론으로", [api.open(), sp.hidden, win.document.activeElement === tog], [false, true, true]);
+  tog.closest = sp.closest; key({ ctrlKey: true, shiftKey: true, key: "U", code: "KeyU", target: tog });
+  eq("쉐브론에 초점 · Ctrl+Shift+U = 다시 펼침(초점은 쉐브론 그대로)", [api.open(), sp.hidden, win.document.activeElement === tog, tog.attrs["aria-expanded"]], [true, false, true, "true"]);
 }
 
 // ---------------------------------------------------------------- 3. 마크업 · 배선(정적)
@@ -91,6 +104,13 @@ const src = fs.readFileSync(path.join(dir, "sheetfxbar.js"), "utf8");
   eq("sheetfxbar.js - 입력줄 ResizeObserver → onBox(한 프레임에 한 번) · 콜백에서 높이 안 바꿈", (() => { const a = src.indexOf("new root.ResizeObserver("), b = src.indexOf("}).observe(inp);", a), body = src.slice(a, b); return a > 0 && b > a && /requestAnimationFrame/.test(body) && /o\.onBox\(\)/.test(body) && !/style\.height|apply\(/.test(body); })(), true);
   eq("sheet.js - 입력줄 Alt+Enter = 줄바꿈 넣기(Enter 확정보다 먼저)", (() => { const a = js.indexOf('if (e.key === "Enter" && e.altKey) { e.preventDefault(); if (!document.execCommand("insertText", false, "\\n"))'), b = js.indexOf('if (e.key === "Enter" || e.key === "Tab") {\n        e.preventDefault(); const v = fx.value'); return a > 0 && a < b; })(), true);
   eq("sheet.js - 칸을 바꿔 고르면 입력줄 스크롤 맨 위 · 거울 세로 스크롤 따라감", [/fx\.value = rawText\(sh, key\(S\.cur\.r, S\.cur\.c\)\); fx\.scrollTop = 0;/.test(js), /h\.scrollTop = fx\.scrollTop/.test(js)], [true, true]);
+  // PG-199 - Tab 으로 쉐브론 · 줄 수 띠에 닿게: 마크업 차례 이름 칸 → 쉐브론 → 띠 → 입력줄(입력줄의 Tab 은 칸 확정 · 이동) · 보이는 자리는 order 로 오른쪽 끝 · 키보드 초점 테두리
+  eq("초점 차례 - nameBox < fxTog < fxSplit < fxWrap(fxIn) · 쉐브론 order 1 · focus-visible 테두리 · 띠 aria-label", [
+    (() => { const a = html.indexOf('<input id="nameBox"'), b = html.indexOf('id="fxTog"'), c = html.indexOf('<div id="fxSplit"'), d = html.indexOf('<span id="fxWrap">'); return a > 0 && a < b && b < c && c < d; })(),
+    /#fxTog \{[^}]*order: 1;/.test(html), /#fxTog:focus-visible \{ outline: 2px solid var\(--p\);/.test(html), /<div id="fxSplit"[^>]* aria-label="수식 입력줄 높이\(줄 수\)"/.test(html), /tabindex="-1"[^>]*id="fxTog"|id="fxTog"[^>]*tabindex="-1"/.test(html)], [true, true, true, true, false]);
+  eq("입력줄 Tab · Shift+Tab = 칸 확정 · 이동 그대로(preventDefault)", /if \(e\.key === "Enter" \|\| e\.key === "Tab"\) \{\s*e\.preventDefault\(\);/.test(js), true);
+  eq("PG-199 ③ - 그림 · 도형을 고른 채 입력줄에 들어오면 선택을 푼다(입력줄 화살표 = 글자 이동 · 돌아온 뒤 화살표 = 칸)", /fx\.addEventListener\("focus", \(\) => \{ if \(S\.drawSel\) \{ S\.drawSel = null; markDrawings\(\); renderReqTarget\(\); \}/.test(js), true);
+  eq("en 사전 - 띠 이름", /"수식 입력줄 높이\(줄 수\)": "Formula bar height \(lines\)"/.test(fs.readFileSync(path.join(dir, "i18n", "en.js"), "utf8")), true);
   eq("단축키 도움말 - 수식 입력줄 줄(Ctrl+Shift+U · Alt+Enter)", /\["수식 입력줄", "<kbd>Ctrl<\/kbd>\+<kbd>Shift<\/kbd>\+<kbd>U<\/kbd> 펼치기\/접기/.test(js), true);
 }
 
