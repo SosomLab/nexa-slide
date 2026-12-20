@@ -5,7 +5,9 @@
 
 표준 라이브러리(zipfile·ElementTree)만 쓴다. 공유 수식(shared formula)은 셀마다 상대 참조를 옮겨 풀고, 계산값은 v 에 캐시로 둔다.
 그림·도형은 작업 공간 assets/sheets/<id>/ 에 PNG 로 두고 탭 drawings 로 같은 자리에 놓는다 - Excel 이 있으면(Windows) 도형 묶음·글 상자까지
-떠내고(xlsx_shapes.ps1), 없으면 파일 안의 그림(png·jpg·gif)만. 선·차트·피벗은 아직 옮기지 않는다(결과의 warnings 에 적는다).
+떠내고(xlsx_shapes.ps1), 없으면 파일 안의 그림(png·jpg·gif)만. 선·차트·피벗·스파크라인·슬라이서·데이터 연결·외부 링크·창 나누기·사용자 지정 보기·
+3색 색조의 가운데 색·조건부 서식 stopIfTrue·표 요약 행 함수는 옮기지 않는다 - 종류마다 결과의 warnings 에 한 줄씩 적는다(sheet_warnings · book_warnings).
+칸 링크 · 정렬 확장 · 무늬/그라데이션 · 데이터 유효성 전 종류 · 페이지 설정 · 시트 보호 · 행/열 그룹은 옮긴다(export_xlsx 와 왕복 - tests/sheet_xlsx_fidelity_test.py).
 매크로 통합 문서(.xlsm)면 VBA 프로젝트(xl/vbaProject.bin)를 작업 공간 assets/sheets/<id>/ 에 두고 문서 macros 에 적는다 -
 내보내면 .xlsm 으로 매크로가 그대로 들어간다(통합 문서·시트 codeName 도 옮겨 매크로가 시트를 찾게). 매크로 단추·양식 컨트롤은 아직 옮기지 않는다.
 """
@@ -417,6 +419,14 @@ def import_xlsx(src, title=None):
             tab["conds"] = conds
         if skipped:
             warnings.append(f"{tab['name']}: 조건부 서식 {skipped}개(수식·아이콘·데이터 막대 등)는 옮기지 않았다")
+        rules = [r for cf in x.iter(N + "conditionalFormatting") for r in cf.findall(N + "cfRule")]
+        n3 = sum(1 for r in rules if r.get("type") == "colorScale" and r.find(N + "colorScale") is not None and len(r.find(N + "colorScale").findall(N + "color")) > 2)
+        if n3:
+            warnings.append(f"{tab['name']}: 3색 색조 {n3}개는 2색(가장 작은 값 · 가장 큰 값 색)으로 옮겼다 - 가운데 색은 빠진다")
+        nst = sum(1 for r in rules if r.get("stopIfTrue") in ("1", "true"))
+        if nst:
+            warnings.append(f"{tab['name']}: 조건부 서식의 'True 일 경우 중지' {nst}개는 옮기지 않았다 - 뒤 규칙도 함께 칠해질 수 있다")
+        sheet_warnings(x, tab["name"], warnings)
         af = x.find(N + "autoFilter")  # 시트 자동 필터(엑셀 표의 필터는 표 파트에 따로 있다)
         if af is not None and af.get("ref"):
             flt, lost = filter_of(af, dxfs, color)
@@ -467,6 +477,9 @@ def import_xlsx(src, title=None):
             tx = ET.fromstring(z.read(tp))
             t = {"name": tx.get("displayName") or tx.get("name"), "ref": tx.get("ref"),
                  "cols": [c.get("name") for c in tx.iter(N + "tableColumn")]}
+            fns = [c.get("totalsRowFunction") for c in tx.iter(N + "tableColumn") if c.get("totalsRowFunction") not in (None, "none")]
+            if fns:  # 요약 행 함수 - 요약 행이 있다는 것(totals)과 칸 값 · 수식만 옮긴다
+                warnings.append(f"{tab['name']}: 표 {t['name']} 요약 행 함수 {len(fns)}개({', '.join(sorted(set(fns)))})는 표 설정으로 옮기지 않았다 - 요약 칸의 값 · 수식은 그대로")
             if tx.get("headerRowCount") == "0":
                 t["header"] = False
             if int(tx.get("totalsRowCount") or 0):
@@ -491,6 +504,7 @@ def import_xlsx(src, title=None):
         sheet_border.fold_tab(tab)  # 칸 테두리 - 병합 안 가려진 칸의 bd 는 버리고 바깥 변만 왼쪽 위 칸에 · Excel 이 두 칸에 겹쳐 쓴 맞닿은 변은 소유 칸 하나로(PG-194)
 
         tabs.append(tab)
+    book_warnings(z, wb, warnings)
     return tabs, warnings, base_font
 
 
@@ -643,6 +657,46 @@ def outline_of(x, sp):
     if op is not None and op.get("summaryRight") in ("0", "false"):
         ol["left"] = True
     return ol if (ol.get("rows") or ol.get("cols")) else None
+
+
+def sheet_warnings(x, name, warnings):
+    """시트 하나에서 말없이 사라지던 것 - 스파크라인 · 창 나누기 · 사용자 지정 보기(경고 한 줄씩)"""
+    ns = sum(1 for e in x.iter() if isinstance(e.tag, str) and e.tag.endswith("}sparkline"))  # x14:sparkline(extLst 안)
+    if ns:
+        warnings.append(f"{name}: 스파크라인 {ns}개는 옮기지 않았다")
+    for v in x.iter(N + "sheetView"):
+        p = v.find(N + "pane")
+        if p is not None and (p.get("state") == "split" or (p.get("state") is None and (p.get("xSplit") or p.get("ySplit")))):
+            warnings.append(f"{name}: 창 나누기는 옮기지 않았다(틀 고정만 옮긴다)")
+            break
+    ncv = len(list(x.iter(N + "customSheetView")))
+    if ncv:
+        warnings.append(f"{name}: 사용자 지정 보기 {ncv}개는 옮기지 않았다")
+
+
+def book_warnings(z, wb, warnings):
+    """통합 문서 전체에서 말없이 사라지던 것 - 피벗 테이블 · 슬라이서/시간 표시 막대 · 차트 · 데이터 연결/파워 쿼리 · 외부 링크 · 사용자 지정 보기"""
+    names = z.namelist()
+    cnt = lambda rx: sum(1 for n in names if re.match(rx, n))  # noqa: E731
+    pv = cnt(r"xl/pivotTables/pivotTable\d+\.xml$")
+    if pv:
+        warnings.append(f"피벗 테이블 {pv}개는 옮기지 않았다 - 엑셀이 저장한 값은 칸에 그대로 남는다(GROUPBY · PIVOTBY 수식으로 다시 만들 수 있다)")
+    sl, tl = cnt(r"xl/slicers/slicer\d+\.xml$"), cnt(r"xl/timelines/timeline\d+\.xml$")
+    if sl or tl:
+        warnings.append(" · ".join(x for x in (f"슬라이서 {sl}개" if sl else "", f"시간 표시 막대 {tl}개" if tl else "") if x) + "는 옮기지 않았다 - 걸러 둔 결과는 남지 않는다")
+    ch = cnt(r"xl/charts/chart\d+\.xml$")
+    if ch:
+        warnings.append(f"차트 {ch}개는 차트로 옮기지 않는다 - Excel 이 있는 PC 에서 가져오면 그림으로, 없으면 빠진다(시트 범위를 슬라이드 차트로 연결해 다시 만들 수 있다)")
+    con, qt = "xl/connections.xml" in names, cnt(r"xl/queryTables/queryTable\d+\.xml$")
+    pq = any(n.startswith("customXml/item") and b"DataMashup" in z.read(n)[:4000] for n in names if n.startswith("customXml/item") and n.endswith(".xml"))
+    if con or qt or pq:
+        warnings.append("데이터 연결 · 파워 쿼리" + (" (쿼리 표 %d개)" % qt if qt else "") + "는 옮기지 않았다 - 마지막으로 가져온 값만 칸에 남고 새로 고칠 수 없다")
+    el = cnt(r"xl/externalLinks/externalLink\d+\.xml$")
+    if el:
+        warnings.append(f"외부 통합 문서 링크 {el}개는 옮기지 않았다 - 그 값을 쓰는 수식은 엑셀이 마지막에 계산한 값을 그대로 둔다")
+    ncv = len(list(wb.iter(N + "customWorkbookView")))
+    if ncv:
+        warnings.append(f"통합 문서 사용자 지정 보기 {ncv}개는 옮기지 않았다")
 
 
 def read_links(z, x, part, cells, tc):

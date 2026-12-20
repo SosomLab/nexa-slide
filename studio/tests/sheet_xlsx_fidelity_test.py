@@ -238,13 +238,43 @@ def outline_check():
     check("그룹 - 파일 형식(outlineLevel · collapsed · outlineLevelRow)", 'outlineLevel="2"' in x1 and 'collapsed="1"' in x1 and 'outlineLevelRow="2"' in x1, re.findall(r"<(?:row|col|sheetFormatPr) [^>]*>", x1)[:12])
 
 
+# ---------------------------------------------------------------- 9. 가져오기 경고 - 지금 조용히 사라지던 것마다 한 줄
+def warn_check():
+    doc = doc_of({"conds": [{"range": "A1:A5", "type": "scale", "colors": ["#FFFFFF", "#FF0000"]}], "tables": [{"name": "표1", "ref": "C1:D3", "cols": ["가", "나"], "totals": True}],
+                  "cells": {"A1": 1, "C1": "가", "D1": "나", "C2": 1, "D2": 2}})
+    src, parts = export(doc, "warn-0.xlsx")
+    tbl = next(n for n in parts if n.startswith("xl/tables/"))
+    x14 = ('<extLst><ext uri="{05C60535-1F16-4fd2-B633-F4F36F0B64E0}" xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"><x14:sparklineGroups>'
+           '<x14:sparklineGroup><x14:sparklines><x14:sparkline><xm:f xmlns:xm="http://schemas.microsoft.com/office/excel/2006/main">S1!A1:A5</xm:f><xm:sqref xmlns:xm="http://schemas.microsoft.com/office/excel/2006/main">B1</xm:sqref></x14:sparkline>'
+           '</x14:sparklines></x14:sparklineGroup></x14:sparklineGroups></ext></extLst>')
+
+    def sheet(t):
+        t = t.replace('<cfRule type="colorScale" priority="1">', '<cfRule type="colorScale" priority="1" stopIfTrue="1">')
+        t = re.sub(r"(<colorScale>.*?)(<color [^>]*/>)(<color [^>]*/>)(</colorScale>)", lambda m: m.group(1).replace('<cfvo type="max"/>', '<cfvo type="percentile" val="50"/><cfvo type="max"/>') + m.group(2) + '<color rgb="FFFFFF00"/>' + m.group(3) + m.group(4), t, flags=re.S)
+        t = re.sub(r"<sheetView ([^>]*)/>", r'<sheetView \1><pane xSplit="2000" ySplit="1500" topLeftCell="C5"/></sheetView>', t)
+        t = t.replace("</worksheet>", "<customSheetViews><customSheetView guid=\"{00000000-0000-0000-0000-000000000001}\"/></customSheetViews>" + x14 + "</worksheet>") if "<extLst>" not in t else t
+        return t
+    add = {"xl/pivotTables/pivotTable1.xml": "<pivotTableDefinition/>", "xl/slicers/slicer1.xml": "<slicers/>", "xl/timelines/timeline1.xml": "<timelines/>", "xl/charts/chart1.xml": "<chartSpace/>",
+           "xl/connections.xml": "<connections/>", "xl/externalLinks/externalLink1.xml": "<externalLink/>", "customXml/item1.xml": "<DataMashup xmlns=\"http://schemas.microsoft.com/DataMashup\">AAA</DataMashup>"}
+    edits = {"xl/worksheets/sheet1.xml": sheet, tbl: lambda t: t.replace('<tableColumn id="2" name="나"/>', '<tableColumn id="2" name="나" totalsRowFunction="sum"/>'),
+             "xl/workbook.xml": lambda t: t.replace("</bookViews>", '</bookViews><customWorkbookViews><customWorkbookView name="v" guid="{00000000-0000-0000-0000-000000000002}" windowWidth="1" windowHeight="1" activeSheetId="1"/></customWorkbookViews>')}
+    xs = patch(src, "warn.xlsx", edits, add)
+    _, warnings, _ = sheet_import.import_xlsx(xs)
+    want = ["3색 색조", "True 일 경우 중지", "스파크라인 1개", "창 나누기", "사용자 지정 보기 1개", "요약 행 함수 1개(sum)", "피벗 테이블 1개", "슬라이서 1개 · 시간 표시 막대 1개", "차트 1개",
+            "데이터 연결 · 파워 쿼리", "외부 통합 문서 링크 1개", "통합 문서 사용자 지정 보기 1개"]
+    miss = [w for w in want if not any(w in x for x in warnings)]
+    check("경고 - 종류마다 한 줄(3색 색조 · stopIfTrue · 스파크라인 · 창 나누기 · 사용자 지정 보기 · 요약 행 함수 · 피벗 · 슬라이서/시간 막대 · 차트 · 데이터 연결/파워 쿼리 · 외부 링크)", not miss, (miss, warnings))
+    _, w0, _ = sheet_import.import_xlsx(src)
+    check("경고 - 그런 것이 없는 파일은 새 경고 없음", w0 == [], w0)
+
+
 def main():
     for st in (sys.stdout, sys.stderr):
         try:
             st.reconfigure(encoding="utf-8", errors="replace")
         except Exception:  # noqa: BLE001
             pass
-    for fn in [links_check, align_check, tabs_check, look_check, dv_check, print_check, protect_check, outline_check]:
+    for fn in [links_check, align_check, tabs_check, look_check, dv_check, print_check, protect_check, outline_check, warn_check]:
         try:
             fn()
         except Exception as e:  # noqa: BLE001 - 한 묶음이 죽어도 나머지는 돈다

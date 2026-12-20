@@ -863,7 +863,7 @@
     "잠긴 칸(셀 서식 → 보호 → 잠금 - 기본)은 고칠 수 없습니다. 암호는 걸지 않습니다(엑셀에서 연 사람도 바로 해제할 수 있습니다)": "Locked cells (Format cells → Protection → Locked - the default) cannot be edited. No password is set (anyone opening it in Excel can unprotect it)",
     "보호된 시트의 잠긴 칸입니다 - 탭 오른쪽 메뉴 '시트 보호 해제' 뒤에 고치세요": "This cell is locked on a protected sheet - unprotect it from the tab menu first",
     "암호가 있어 해제할 수 없습니다 - 엑셀에서 암호로 해제하세요(보호는 그대로 둡니다)": "Password protected - unprotect it in Excel with the password (protection is kept)",
-    "행 그룹": "Group rows", "열 그룹": "Group columns", "행 그룹 해제": "Ungroup rows", "열 그룹 해제": "Ungroup columns", "행 그룹 접기": "Collapse row group", "행 그룹 펴기": "Expand row group",
+    "그룹": "Group", "행 그룹": "Group rows", "열 그룹": "Group columns", "행 그룹 해제": "Ungroup rows", "열 그룹 해제": "Ungroup columns", "행 그룹 접기": "Collapse row group", "행 그룹 펴기": "Expand row group",
     "열 그룹 접기": "Collapse column group", "열 그룹 펴기": "Expand column group", "행 수준까지 보이기": "Show row levels", "열 수준까지 보이기": "Show column levels",
     "고른 범위에 그룹이 없습니다": "No group in the selection", "지금 칸에 그룹이 없습니다 - 데이터 ▾ 그룹 › 로 먼저 묶으세요": "No group at this cell - group first from Data ▾ Group ›", "이 탭에 그룹이 없습니다": "This sheet has no groups",
     "탭 색…": "Tab color…", "탭 색": "Tab color", "숨기기 취소": "Unhide", "숨긴 시트": "Hidden sheets", "색 없음": "No color",
