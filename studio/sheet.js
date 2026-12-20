@@ -1770,8 +1770,16 @@
     if (!S.edit) return;
     const e = ED(), text = e.value, { r, c, orig } = S.edit;
     S.edit = null; e.classList.remove("on"); e.value = ""; fmlHl();
-    if (commit && text !== orig) mutate(() => { const sh = sheet(); setInput(sh, key(r, c), text); growSize(sh, r, c); });
+    if (commit && text !== orig) { mutate(() => { const sh = sheet(); setInput(sh, key(r, c), text); growSize(sh, r, c); }); dvAfter(r, c, text); }
     else renderSel();
+  }
+  /** 넣은 값이 데이터 유효성에 맞지 않으면(sheetx.js dvVerdict) - 중지 = 되돌리고 그 칸을 다시 고치게 · 경고 = 계속할지 묻고 아니면 되돌림 · 정보 = 알리기만 */
+  function dvAfter(r, c, text) {
+    const v = window.NexaSheetX && NexaSheetX.dvVerdict ? NexaSheetX.dvVerdict(r, c) : null; if (!v) return;
+    const d0 = S.deck, ti = S.ti;
+    if (v.style === "stop") { undo(); toast(`${v.title} - ${v.text}`, 4000); setTimeout(() => { if (S.deck !== d0 || S.ti !== ti || S.edit) return; selectCell(r, c); startEdit("edit", text); }, 0); return; }
+    if (v.style === "warning") { sure(`${v.text}\n\n계속할까요?`, { title: v.title, ok: "예", cancel: "아니요" }).then((yes) => { if (!yes && S.deck === d0 && S.ti === ti) { undo(); selectCell(r, c); } }); return; }
+    toast(`${v.title} - ${v.text}`, 4000);
   }
   function growSize(sh, r, c) {
     const d = dims(sh); if (r < d.rows && c < d.cols) return;

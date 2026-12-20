@@ -840,12 +840,27 @@
     "링크 주소 - https://… · mailto:… · #탭!A1 · #A1 · #이름 (비우면 링크를 지웁니다)": "Link address - https://… · mailto:… · #Sheet!A1 · #A1 · #name (empty removes the link)",
     "균등 분할": "Distributed", "들여쓰기": "Indent", "글 회전": "Text rotation", "세로 쌓기": "Stacked", "셀에 맞춤": "Shrink to fit", "도 - 위로 + · 아래로 −": "degrees - up + · down −",
     "첨자": "Script", "위 첨자": "Superscript", "아래 첨자": "Subscript",
-    "탭 색…": "Tab color…", "탭 색": "Tab color", "숨기기": "Hide", "숨기기 취소": "Unhide", "숨긴 시트": "Hidden sheets", "색 없음": "No color",
+    "데이터 유효성 검사…": "Data validation…", "유효성 지우기(고른 범위)": "Clear validation (selection)", "고른 범위에 유효성 규칙이 없습니다": "No validation rules in the selection",
+    "모든 값": "Any value", "정수": "Whole number", "소수": "Decimal", "목록": "List", "날짜": "Date", "글 길이": "Text length", "사용자 지정(수식)": "Custom (formula)",
+    "사이": "between", "사이 밖": "not between", "설정": "Settings", "제한 대상": "Allow", "조건": "Data", "최솟값": "Minimum", "최댓값": "Maximum", "수식 =": "Formula =",
+    "빈 칸 무시": "Ignore blank", "칸 안 드롭다운": "In-cell dropdown", "입력 메시지": "Input message", "칸을 고르면 보이기": "Show when the cell is selected",
+    "오류 메시지": "Error alert", "맞지 않는 값을 넣으면 알리기": "Show an alert after invalid data is entered", "스타일": "Style", "중지": "Stop",
+    "모두 지우기": "Clear all", "데이터 유효성": "Data validation", "목록 원본을 적으세요": "Enter the list source", "수식을 적으세요": "Enter a formula", "값을 적으세요": "Enter a value", "최댓값을 적으세요": "Enter the maximum",
+    "모든 값은 입력 메시지가 있을 때만 남깁니다": "'Any value' is kept only with an input message", "목록에 있는 값": "a value from the list",
+    "쉼표로 항목(대기,진행,완료) 또는 = 로 범위(=$D$1:$D$5 · ='코드'!A2:A20)": "Items separated by commas (todo,doing,done) or a range with = (=$D$1:$D$5 · ='Codes'!A2:A20)",
+    "날짜는 2026-01-31 처럼 · 엑셀 일련번호 · 참조($A$1)": "Dates like 2026-01-31 · Excel serial number · reference ($A$1)", "시간은 9:30 처럼 · 하루의 몫(0.5) · 참조": "Times like 9:30 · fraction of a day (0.5) · reference",
+    "참 · 거짓을 내는 수식 - 범위 왼쪽 위 칸 기준(예: =ISNUMBER(A1))": "A formula returning TRUE/FALSE - relative to the top-left cell (e.g. =ISNUMBER(A1))", "글자 수": "Number of characters",
+    "탭 색…": "Tab color…", "탭 색": "Tab color", "숨기기 취소": "Unhide", "숨긴 시트": "Hidden sheets", "색 없음": "No color",
     "행·열 머리글 표시(엑셀)": "Show row/column headings (Excel)", "탭 색 - #RRGGBB (비우면 지움)": "Tab color - #RRGGBB (empty removes it)",
     "내어쓰기 - 들여쓰기 한 단계 줄임": "Decrease indent", "들여쓰기 - 한 단계 늘림(셀 서식에서 회전 · 세로 쌓기 · 셀에 맞춤)": "Increase indent (rotation · stacked · shrink to fit in Format cells)",
   });
   en.patterns.push(
     [/^(.+) - Ctrl\+클릭 = 링크로 이동$/, "$1 - Ctrl+click = follow the link", "whole"],
     [/^(.+) 숨기기 취소$/, "Unhide $1", "whole"],
+    [/^데이터 유효성 검사 - (.+)$/, "Data validation - $1", "whole"],
+    [/^(\S+) 에 데이터 유효성을 걸었습니다$/, "Data validation set on $1", "whole"],
+    [/^유효성 규칙 (\d+)개를 지웠습니다$/, "Cleared $1 validation rule(s)"],
+    [/^이 칸에는 (.+)만 넣을 수 있습니다$/, "This cell only accepts $1", "whole"],
+    [/^([\s\S]+)\n\n계속할까요\?$/, (m, a) => `${t(a)}\n\nContinue?`, "whole"],
   );
 })();

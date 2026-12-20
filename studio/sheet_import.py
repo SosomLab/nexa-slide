@@ -386,12 +386,7 @@ def import_xlsx(src, title=None):
             pane = v0.find(N + "pane")
             if pane is not None and pane.get("state") in ("frozen", "frozenSplit") and pane.get("topLeftCell"):
                 tab["freeze"] = pane.get("topLeftCell")
-        dvs = []
-        for dv in x.iter(N + "dataValidation"):
-            f1 = dv.find(N + "formula1")
-            if dv.get("type") == "list" and f1 is not None and f1.text:
-                items = f1.text.strip('"').split(",") if f1.text.startswith('"') else None
-                dvs.append({"range": dv.get("sqref"), **({"list": items} if items else {"source": f1.text})})
+        dvs = [d for d in (dv_of(dv) for dv in x.iter(N + "dataValidation")) if d]
         if dvs:
             tab["validations"] = dvs
         tab["size"] = {"rows": max(maxr + 20, 50), "cols": max(maxc + 2, 12)}
@@ -482,6 +477,67 @@ def import_xlsx(src, title=None):
 
         tabs.append(tab)
     return tabs, warnings, base_font
+
+
+DV_TYPES = {"whole": "whole", "decimal": "decimal", "date": "date", "time": "time", "textLength": "textLength", "custom": "custom", "none": "any"}
+DV_OPS = {"between": "between", "notBetween": "notBetween", "equal": "eq", "notEqual": "ne", "greaterThan": "gt", "lessThan": "lt", "greaterThanOrEqual": "ge", "lessThanOrEqual": "le"}
+
+
+def dv_of(dv):
+    """<dataValidation> → 탭 validations 항목(export_xlsx.dv_option 의 짝) - 목록은 전과 같은 꼴 {range, list | source}, 그 밖은 type · op(사이면 생략) · v1 · v2(수 또는 수식 글).
+    엑셀 기본(빈 칸 무시 · 입력/오류 메시지 보임 · 중지)과 다른 것만 적는다 - blank:false · noDrop · noPrompt · noError · prompt{title, text} · error{title, text, style}"""
+    t = dv.get("type") or "none"
+    f1, f2 = dv.find(N + "formula1"), dv.find(N + "formula2")
+    s1, s2 = (f1.text if f1 is not None else None), (f2.text if f2 is not None else None)
+
+    def num(s):
+        try:
+            v = float(s)
+            return int(v) if v.is_integer() else v
+        except (TypeError, ValueError):
+            return s
+    if t == "list":
+        if not s1:
+            return None
+        items = s1.strip('"').split(",") if s1.startswith('"') else None
+        out = {"range": dv.get("sqref"), **({"list": items} if items else {"source": s1})}
+    elif t in DV_TYPES:
+        out = {"range": dv.get("sqref"), "type": DV_TYPES[t]}
+        if t == "custom":
+            if not s1:
+                return None
+            out["v1"] = s1
+        elif t != "none":
+            op = DV_OPS.get(dv.get("operator") or "between", "between")
+            if not s1 or (op in ("between", "notBetween") and not s2):
+                return None
+            if op != "between":
+                out["op"] = op
+            out["v1"] = num(s1)
+            if op in ("between", "notBetween"):
+                out["v2"] = num(s2)
+    else:
+        return None
+    on = lambda k: dv.get(k) in ("1", "true")  # noqa: E731
+    if not on("allowBlank"):
+        out["blank"] = False
+    if on("showDropDown"):  # 이름과 반대로 '칸 안 드롭다운 감춤'
+        out["noDrop"] = True
+    pr = {k: dv.get(a) for k, a in (("title", "promptTitle"), ("text", "prompt")) if dv.get(a)}
+    er = {k: dv.get(a) for k, a in (("title", "errorTitle"), ("text", "error")) if dv.get(a)}
+    if dv.get("errorStyle") in ("warning", "information"):
+        er["style"] = dv.get("errorStyle")
+    if pr:
+        out["prompt"] = pr
+        if not on("showInputMessage"):
+            out["noPrompt"] = True
+    if er:
+        out["error"] = er
+    if not on("showErrorMessage"):
+        out["noError"] = True
+    if t == "none" and not pr:
+        return None
+    return out
 
 
 def read_links(z, x, part, cells, tc):

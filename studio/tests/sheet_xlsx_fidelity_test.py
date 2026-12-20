@@ -170,13 +170,32 @@ def look_check():
           (t["cells"].get("B1"), t["cells"].get("B2")))
 
 
+# ---------------------------------------------------------------- 5. 데이터 유효성 전 종류
+def dv_check():
+    dvs = [{"range": "A1:A5", "list": ["가", "나"]}, {"range": "B1:B5", "source": "$H$1:$H$3"},  # 예전 꼴 - 출력이 바뀌지 않아야 한다
+           {"range": "C1:C5", "type": "whole", "v1": 1, "v2": 10, "prompt": {"title": "정수", "text": "1~10"}, "error": {"title": "틀림", "text": "1에서 10까지", "style": "warning"}},
+           {"range": "D1:D5", "type": "decimal", "op": "gt", "v1": 0.5, "blank": False},
+           {"range": "E1:E5", "type": "date", "op": "ge", "v1": 46023, "error": {"style": "information"}},
+           {"range": "F1:F5", "type": "time", "op": "notBetween", "v1": 0.25, "v2": 0.75, "noError": True},
+           {"range": "G1:G5", "type": "textLength", "op": "le", "v1": "$H$1"},
+           {"range": "I1:I5", "type": "custom", "v1": "ISNUMBER(I1)", "prompt": {"text": "숫자만"}, "noPrompt": True},
+           {"range": "J1:J5", "type": "any", "prompt": {"title": "안내", "text": "아무 값"}},
+           {"range": "K1:K5", "list": ["a", "b"], "noDrop": True}]
+    tabs, _, parts = roundtrip(doc_of({"validations": dvs, "cells": {"H1": 5}}), "dv.xlsx")
+    got = tabs[0].get("validations")
+    check("유효성 - 전 종류 왕복(조건 · 값 · 빈 칸 · 드롭다운 · 입력/오류 메시지 · 스타일)", got == dvs, [(a, b) for a, b in zip(got or [], dvs) if a != b] or got)
+    x1 = parts["xl/worksheets/sheet1.xml"]
+    check("유효성 - 파일 형식(whole between · decimal greaterThan · errorStyle · custom 수식 · showDropDown)",
+          all(s in x1 for s in ('type="whole"', 'operator="greaterThan"', 'errorStyle="warning"', 'errorStyle="information"', "<formula1>ISNUMBER(I1)</formula1>", 'showDropDown="1"', 'type="textLength"')), re.findall(r"<dataValidation [^>]*>", x1))
+
+
 def main():
     for st in (sys.stdout, sys.stderr):
         try:
             st.reconfigure(encoding="utf-8", errors="replace")
         except Exception:  # noqa: BLE001
             pass
-    for fn in [links_check, align_check, tabs_check, look_check]:
+    for fn in [links_check, align_check, tabs_check, look_check, dv_check]:
         try:
             fn()
         except Exception as e:  # noqa: BLE001 - 한 묶음이 죽어도 나머지는 돈다

@@ -205,6 +205,63 @@ def put_link(ws, r, c, d):
     ws.hyperlinks[r][c] = url
 
 
+DV_TYPES = {"any": "any", "whole": "integer", "decimal": "decimal", "date": "date", "time": "time", "textLength": "length", "custom": "custom"}
+DV_OPS = {"between": "between", "notBetween": "not between", "eq": "==", "ne": "!=", "gt": ">", "lt": "<", "ge": ">=", "le": "<="}
+
+
+def dv_option(dv):
+    """탭 validations 항목 → XlsxWriter data_validation 옵션(못 쓰는 꼴이면 None). type 이 없으면 목록(list · source - 전과 같은 옵션).
+    v1 · v2 = 수 또는 수식 글(= 없이 · 참조 $A$1 · 날짜/시간은 엑셀 일련번호) · 입력 메시지 prompt{title, text} · 오류 error{title, text, style stop|warning|information} ·
+    blank:false(빈 칸 무시 끔) · noDrop(드롭다운 감춤) · noPrompt · noError - 있을 때만 옵션에 넣는다(예전 문서의 출력은 그대로)"""
+    t = dv.get("type") or ("list" if dv.get("list") or dv.get("source") else None)
+    val = lambda v: v if _num(v) else str(v)  # noqa: E731
+    if t == "list":
+        opt = {"validate": "list", "source": dv["list"]} if dv.get("list") else {"validate": "list", "source": "=" + str(dv.get("source") or "").lstrip("=")} if dv.get("source") else None
+        if opt and isinstance(opt["source"], list) and sum(len(str(x)) + 1 for x in opt["source"]) > 255:
+            opt = None  # 엑셀 목록은 255자까지 - 넘으면 범위 참조로 둬야 한다(가져온 것은 보통 범위)
+    elif t in DV_TYPES:
+        opt = {"validate": DV_TYPES[t]}
+        if t == "custom":
+            if dv.get("v1") in (None, ""):
+                return None
+            opt["value"] = "=" + str(dv["v1"]).lstrip("=")
+        elif t != "any":
+            op = dv.get("op") or "between"
+            if op not in DV_OPS or dv.get("v1") in (None, ""):
+                return None
+            opt["criteria"], opt["value"] = DV_OPS[op], val(dv["v1"])
+            if op in ("between", "notBetween"):
+                if dv.get("v2") in (None, ""):
+                    return None
+                opt["maximum"] = val(dv["v2"])
+    else:
+        return None
+    if not opt:
+        return None
+    if dv.get("blank") is False:
+        opt["ignore_blank"] = False
+    if dv.get("noDrop"):
+        opt["dropdown"] = False
+    if dv.get("noPrompt"):
+        opt["show_input"] = False
+    if dv.get("noError"):
+        opt["show_error"] = False
+    pr, er = dv.get("prompt") if isinstance(dv.get("prompt"), dict) else {}, dv.get("error") if isinstance(dv.get("error"), dict) else {}
+    if pr.get("title"):
+        opt["input_title"] = str(pr["title"])[:32]
+    if pr.get("text"):
+        opt["input_message"] = str(pr["text"])[:255]
+    if er.get("title"):
+        opt["error_title"] = str(er["title"])[:32]
+    if er.get("text"):
+        opt["error_message"] = str(er["text"])[:255]
+    if er.get("style") in ("warning", "information"):
+        opt["error_type"] = er["style"]
+    if t == "any" and not (pr.get("title") or pr.get("text")):
+        return None  # 모든 값 + 메시지 없음 = 규칙 없음
+    return opt
+
+
 CF_CRIT = {"gt": ">", "ge": ">=", "lt": "<", "le": "<=", "eq": "==", "ne": "!="}
 
 
@@ -840,11 +897,9 @@ def _export(deck, out, macros, tmp):
                 tc_fx.append((len(wb.worksheets()), t.get("id"), ref, cmt))
             elif d.get("note"):
                 ws.write_comment(r, col, str(d["note"]))
-        for dv in t.get("validations") or []:  # 목록 유효성(드롭다운) - 가져온 엑셀·화면에서 정한 것
+        for dv in t.get("validations") or []:  # 데이터 유효성 - 목록(드롭다운) · 정수 · 소수 · 날짜 · 시간 · 글 길이 · 사용자 지정 + 입력/오류 메시지(dv_option)
             rng = str(dv.get("range") or "").split()
-            opt = {"validate": "list", "source": dv["list"]} if dv.get("list") else {"validate": "list", "source": "=" + str(dv.get("source") or "").lstrip("=")} if dv.get("source") else None
-            if opt and sum(len(str(x)) + 1 for x in opt["source"]) > 255 if isinstance(opt and opt["source"], list) else False:
-                opt = None  # 엑셀 목록은 255자까지 - 넘으면 범위 참조로 둬야 한다(가져온 것은 보통 범위)
+            opt = dv_option(dv)
             for r in rng if opt else []:
                 try:
                     ws.data_validation(r, opt)
