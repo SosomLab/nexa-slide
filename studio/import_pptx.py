@@ -377,8 +377,9 @@ def _cell_runs(cell, theme, tx=None):
     return lines, sizes, align or "left"
 
 
-def _cell_compose(lines, base):
-    """줄 목록 → 칸 글. 굵은 run 은 **…**, 기준 색(base - 표 color/headColor)과 다른 색 run 은 이어진 것끼리 [[#RRGGBB|…]](덱 인라인 색 · render.js runs 와 같은 표기)."""
+def _cell_compose(lines, base, head=False):
+    """줄 목록 → 칸 글. 굵은 run 은 **…**(머리 행 칸 head = 굵게가 기본이라 표기하지 않는다), 기준 색(base - 표 color/headColor)과 다른 색 run 은
+    이어진 것끼리 [[#RRGGBB|…]](덱 인라인 색 · render.js runs 와 같은 표기)."""
     out = []
     for runs_ in lines:
         groups = []
@@ -390,7 +391,7 @@ def _cell_compose(lines, base):
                 groups.append((c, [(t, b)]))
         s = ""
         for c, items in groups:
-            inner = "".join(_wrap(t, "**", "**") if b else t for t, b in items)
+            inner = "".join(_wrap(t, "**", "**") if b and not head else t for t, b in items)
             s += _wrap(inner, f"[[{c}|", "]]") if c else inner
         out.append(s.rstrip())
     return "\n".join(out).strip("\n")
@@ -548,8 +549,32 @@ def _table(sh, scale, theme, styles=None):
     out = {"rows": rows}
     if merge:
         out["merge"] = merge
-    # 머리 행 - 칸 선이 적힌 표는 끔(아래), 정의를 푼 표 스타일이 있으면 그 firstRow 표시, 아니면 덱 기본(켬)
+    fills = []  # 칸 채움 [행, 열, 색] - 칸 tcPr 채움 > 표 스타일 채움(_tbl_style_cell)
+    for i in range(nr):
+        for j in range(nc):
+            if area[i][j][:2] != (i, j):
+                continue  # 합친 칸에 덮인 칸 - 원점 칸 값을 쓴다
+            p = tcpr(i, j)
+            if p is not None and p.find(f"{_A}noFill") is not None:
+                continue  # 칸이 채움 없음을 적었다 - 스타일 채움보다 앞선다
+            col = (_color(p.find(f"{_A}solidFill"), theme) if p is not None else None) or sty(i)[0]
+            if col:
+                fills.append([i, j, col])
+    # 머리 행 - 정의를 푼 표 스타일이 있으면 그 firstRow 표시, 칸 선이 적힌 표는 끔, 아니면 덱 기본(켬).
+    # 단 칸 선이 적힌 표라도 보이는 선이 '본문 행 아래 선'(모두 같은 1px 실선 또는 없음)뿐이고 첫 행 아래 선이 없으며 첫 행 칸이 모두 같은 채움 · 모든 run 굵게면
+    # 우리 export 가 머리 행 표(header true)를 쓴 꼴이다(export 는 firstRow 표지를 남기지 않고 머리 칸을 채움 · 굵게 · 글 색으로, 머리 아래 선은 없이 쓴다) → 머리 행 켬
     head = False if explicit else (tst[0] if tst else True)
+    head_rule = None
+    if explicit and not tst and nr >= 2 and not any(m[0] == 0 and m[2] > 1 for m in merge):
+        f0 = [f[2] for f in fills if f[0] == 0]
+        r0 = [b for k in runs_of if k[0] == 0 for ln in runs_of[k] for _t, b, _c in ln]
+        others = [v for (r, c, s), v in own.items() if not (s == "B" and r > 0)]
+        body_b = [v for (r, c, s), v in own.items() if s == "B" and r > 0]
+        lines_ok = all(not isinstance(v, list) for v in others) and (
+            all(not isinstance(v, list) for v in body_b) or all(isinstance(v, list) and v == body_b[0] and v[1] == 1 and not v[2] for v in body_b))
+        if lines_ok and len(f0) == sum(1 for (i, j) in runs_of if i == 0) and len(set(f0)) == 1 and r0 and all(r0):
+            head, explicit = True, False
+            head_rule = body_b[0][0] if body_b and isinstance(body_b[0], list) else "#00000000"
 
     def base_of(keys):  # 가장 흔한 run 색(같으면 먼저 나온 것) - 색 없는 run 도 한 표로 센다
         cnt = {}
@@ -562,7 +587,7 @@ def _table(sh, scale, theme, styles=None):
     base = base_of(body)
     hbase = base_of([k for k in runs_of if k[0] == 0]) if head else None
     for (i, j), lines in runs_of.items():
-        rows[i][j] = _cell_compose(lines, hbase if head and i == 0 else base)
+        rows[i][j] = _cell_compose(lines, hbase if head and i == 0 else base, head and i == 0)
     if base:
         out["color"] = base
     if hbase:
@@ -578,21 +603,16 @@ def _table(sh, scale, theme, styles=None):
         out["align"] = al
     if mixed:
         out["alignMixed"] = mixed  # 열 정렬과 다른 칸 수(덱 표는 칸마다 정렬이 없다)
-    fills = []
-    for i in range(nr):
-        for j in range(nc):
-            if area[i][j][:2] != (i, j):
-                continue  # 합친 칸에 덮인 칸 - 원점 칸 값을 쓴다
-            p = tcpr(i, j)
-            if p is not None and p.find(f"{_A}noFill") is not None:
-                continue  # 칸이 채움 없음을 적었다 - 스타일 채움보다 앞선다
-            col = (_color(p.find(f"{_A}solidFill"), theme) if p is not None else None) or sty(i)[0]
-            if col:
-                fills.append([i, j, col])
+    f0 = [f for f in fills if f[0] == 0]
+    if head and f0 and len(f0) == sum(1 for (i, j) in runs_of if i == 0) and len({f[2] for f in f0}) == 1:
+        out["headFill"] = f0[0][2]  # 머리 행 채움이 모두 같으면 headFill(덱 머리 행 값) - 칸 채움에서는 뺀다
+        fills = [f for f in fills if f[0] != 0]
     if fills:
         out["cellFill"] = fills
-    if tst:
+    if tst or head_rule:
         out["header"] = head
+    if head_rule:
+        out["rule"] = head_rule  # 본문 행 아래 선 색(없으면 투명)
     if explicit:
         out["header"] = False
         bvals = [v for (r, c, s), v in own.items() if s == "B"]
@@ -1218,10 +1238,34 @@ def selftest(out_dir):
     head_fill = "#" + _hsl_mod(th.scheme("accent1"), [("lumMod", 0.75)])
     checks += [
         ("표 스타일 머리 행 켬 · 글 색", st_t.get("header") is True and st_t.get("headColor") == "#" + th.scheme("bg1") and st_t.get("color") == "#222222"),
-        ("표 스타일 채움(머리 · 줄무늬 · 전체 · 칸 채움 우선)", st_t.get("cellFill") == [[0, 0, head_fill], [0, 1, head_fill], [1, 0, "#EEEEEE"], [1, 1, "#EEEEEE"],
-                                                       [2, 0, "#FFFFFF"], [2, 1, "#123456"]]),
-        ("표 스타일 굵게 · run 색 우선", st_t.get("rows") == [["**머리1**", "**머리2**"], ["a", "b"], ["[[#00AA00|c]]", "d"]]),
+        ("표 스타일 채움(머리 · 줄무늬 · 전체 · 칸 채움 우선)", st_t.get("headFill") == head_fill
+         and st_t.get("cellFill") == [[1, 0, "#EEEEEE"], [1, 1, "#EEEEEE"], [2, 0, "#FFFFFF"], [2, 1, "#123456"]]),
+        ("표 스타일 굵게(머리 행 기본) · run 색 우선", st_t.get("rows") == [["머리1", "머리2"], ["a", "b"], ["[[#00AA00|c]]", "d"]]),
         ("표 열 정렬 다수 · 다른 칸 수", st_t.get("align") == ["", "center"] and st_t.get("alignMixed") == 1),
+    ]
+
+    # 머리 행 표 왕복 - export 는 firstRow 표지 없이 머리 칸을 채움 · 굵게 · 글 색으로 쓴다(머리 아래 선 없음 · 본문 행 아래 rule) → 가져오기가 머리 행으로 되읽는가
+    def rt(el, name):  # 표 요소 하나 → export → 가져오기 → 덱 표 요소
+        p = out_dir / f"{name}.pptx"
+        export_pptx.export({"id": name, "title": name, "slides": [{"id": "s01", "elements": [json.loads(json.dumps(el))]}]}, p)
+        d = to_deck(extract(p, out_dir / name, images=False), name, out_dir / name)
+        return next((e for e in d["slides"][0]["elements"] if e["type"] == "table"), {})
+    KEYS = ("header", "headColor", "headFill", "color", "rows", "cellFill", "align", "rule", "borders", "merge")
+    hd = {"id": "t1", "type": "table", "x": 100, "y": 100, "w": 600, "h": 160, "headFill": "#336699", "headColor": "#FFFFFF", "color": "#112233",
+          "rule": "#CCCCCC", "rows": [["이름", "값"], ["a", "[[#FF0000|1]]"], ["b", "2"]]}
+    h1 = rt(hd, "rt-head1")
+    h2 = rt(h1, "rt-head2")
+    bd = rt({**hd, "borders": [[1, 0, "R", "#00AA00", 2]]}, "rt-headbd")
+    s1 = to_deck(extract(sp, out_dir / "tstyle", images=False), "rt-st", out_dir / "tstyle")["slides"][0]["elements"][0]
+    s2 = rt(s1, "rt-st2")
+    s3 = rt(s2, "rt-st3")
+    checks += [
+        ("ⓐ 머리 행 표 왕복(header · headColor · headFill · color · rule · 칸 글)", h1.get("header", True) is True and all(h1.get(k) == hd.get(k) for k in ("headColor", "headFill", "color", "rule", "rows"))
+         and "cellFill" not in h1 and "borders" not in h1),
+        ("ⓑ 머리 행 표 두 번 왕복 안정", all(h2.get(k) == h1.get(k) for k in KEYS)),
+        ("ⓒ 보이는 칸 선이 있는 머리 행 표는 header false(그대로)", bd.get("header") is False and any(b[:3] == [1, 0, "R"] for b in bd.get("borders") or [])),
+        ("ⓓ 표 스타일 가져온 덱 → export → 가져오기 값 유지 · 다시 돌려도 안정",
+         all(s2.get(k) == s1.get(k) for k in ("header", "headColor", "headFill", "color", "rows", "cellFill", "align")) and all(s3.get(k) == s2.get(k) for k in KEYS)),
     ]
     bad = [n for n, ok in checks if not ok]
     print("selftest: " + ("모두 통과 " + str([n for n, _ in checks]) if not bad else "실패 " + str(bad)))
@@ -1298,7 +1342,7 @@ def to_deck(doc, deck_id, out_dir, title=None):
                     el["colW"], el["colMode"] = list(it["colW"]), "manual"  # 원본 열 폭(px) 그대로 - 자동 맞춤이 다시 나누지 않게
                 if it.get("rowH") and len(it["rowH"]) == len(rows) and all(v > 0 for v in it["rowH"]):
                     el["rowH"] = list(it["rowH"])
-                for key in ("header", "rule", "merge", "borders", "cellFill", "align", "color", "headColor"):  # 병합 · 칸 선 · 칸 채움 · 열 정렬 · 글 색(_table)
+                for key in ("header", "rule", "merge", "borders", "cellFill", "align", "color", "headColor", "headFill"):  # 병합 · 칸 선 · 칸 채움 · 열 정렬 · 글 색(_table)
                     if key in it:
                         el[key] = it[key]
                 els.append(el)
