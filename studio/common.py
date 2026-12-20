@@ -1184,7 +1184,7 @@ def bullet_rows(el):
             cnt[lvl] = 0
             if not lvl:
                 off = 0
-            return [text, lvl, 0, {"label": "", "scheme": None, "start": 0, "kind": "off"}]  # kind off - 글은 그 수준 글 시작 x · 내어쓰기 0(render.js 와 같다)
+            return [text, lvl, 0, {"label": "", "scheme": None, "start": 0, "kind": "off"}]  # kind off - 글은 목록 왼쪽 끝(marL 0 · indent 0 · render.js 와 같다)
         num = bullet_num(text, roman) if auto else None  # 글 앞에 적은 번호·기호가 먼저
         if num:
             text = num.pop("rest")

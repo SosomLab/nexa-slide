@@ -510,6 +510,10 @@ def _text_of(sh, theme, ctx=None, scale=None):
         rows.pop(0)
     while rows and not rows[-1][0]["text"]:
         rows.pop()
+    if any(r.get("marker") or r.get("bullet") for r, _p, _l, _rs in rows):  # 글머리 목록 가운데 글머리가 없는 문단(pPr 없음 · indent 만 · buNone) = 글머리 없음
+        for r, p_, lvl_, _rs in rows:  # PowerPoint 로 글머리를 끈 문단은 pPr 가 통째로 없거나(Bullet.Visible=0) indent 만 남는다(Type none) - 사슬에도 글머리가 없으면
+            if r["text"] and not r.get("marker") and "bullet" not in r and tx.bu(p_, lvl_) in (None, "none"):
+                r["bullet"] = None
     out = [r[0] for r in rows]
 
     def mode(vals):  # 문단 수로 가장 흔한 값
@@ -527,13 +531,15 @@ def _text_of(sh, theme, ctx=None, scale=None):
         if all(r["level"] == 0 for r, _pv in full):
             bu_own = [(r, pv) for r, pv in own if r.get("marker") or r.get("bullet") is not None] or own  # 글머리 없음(buNone) 문단은 글머리 자리가 없다
             b0 = min(pv["marL"] + pv["indent"] for _r, pv in bu_own)
+            starts = {}  # 수준 → 글머리 문단의 가장 왼쪽 글 시작(marL)
             for r, pv in own:
                 if r.get("marker") or r.get("bullet") is not None or bu_own is own:
                     d = pv["marL"] + pv["indent"] - b0
                     r["level"] = min(range(len(BULLET_BP)), key=lambda k: abs(BULLET_BP[k] - d))
-                else:  # buNone - 글 시작(marL)이 가장 가까운 수준의 글 시작(BULLET_LVL marL)으로(항목 bullet:false 는 그 수준 글 시작에 쓴다)
-                    d = pv["marL"] - b0
-                    r["level"] = min(range(len(BULLET_LVL)), key=lambda k: abs(BULLET_LVL[k][1] - d))
+                    starts[r["level"]] = min(starts.get(r["level"], pv["marL"]), pv["marL"])
+            for r, pv in own:  # 글머리 없음(buNone · pPr 없음) - 글 시작이 그 수준 글머리 문단의 글 시작 이상인 가장 깊은 수준 · 없으면 항목 수준 0
+                if not (r.get("marker") or r.get("bullet") is not None or bu_own is own):  # (PowerPoint 로 끈 문단 marL 0 · 우리 export bullet:false marL 0 = 항목 수준)
+                    r["level"] = max([L for L, st in starts.items() if st <= pv["marL"] + 2], default=0)
             ind = b0
         else:
             l0 = [pv["marL"] + pv["indent"] for r, pv in full if r["level"] == 0]
@@ -740,6 +746,7 @@ class _Theme:
         self.colors, self.map, self.ln_w = dict(self.DEFAULT), {"bg1": "lt1", "tx1": "dk1", "bg2": "lt2", "tx2": "dk2"}, [6350, 12700, 19050]
         self.tbl_styles = {}  # 표 스타일 정의(tableStyles.xml - _tbl_styles)
         self.bg_styles = []  # 테마 배경 채움 스타일(bgFillStyleLst - 배경 bgRef idx 1001~)
+        self.fill_styles = []  # 테마 채움 스타일(fillStyleLst - fillRef idx 1~ · 표 배경 tblBg 등)
         self.fonts = {}  # 테마 글꼴(fontScheme) - "mj-lt" · "mj-ea" · "mn-lt" · "mn-ea"(ea 가 비면 한글 script 글꼴) → 이름
         if prs is None:
             return
@@ -764,6 +771,8 @@ class _Theme:
                 self.ln_w = [int(ln.get("w") or 9525) for ln in lst.findall(f"{_A}ln")] or self.ln_w
             bl = root.find(f".//{_A}bgFillStyleLst")
             self.bg_styles = list(bl) if bl is not None else []
+            fl = root.find(f".//{_A}fillStyleLst")
+            self.fill_styles = list(fl) if fl is not None else []
             for key, tag in (("mj", "majorFont"), ("mn", "minorFont")):
                 fn = root.find(f".//{_A}fontScheme/{_A}{tag}")
                 if fn is None:
@@ -795,17 +804,22 @@ def _hsl_mod(rgb, mods):
         x = max(0.0, min(1.0, x))
         return x * 12.92 if x <= 0.0031308 else 1.055 * x ** (1 / 2.4) - 0.055
     r, g, b = (int(rgb[i:i + 2], 16) / 255 for i in (0, 2, 4))
-    for k, v in mods:
+    for k, v in mods:  # 적힌 차례대로(PowerPoint 와 같다 - 테마 그라데이션 정지점은 lumMod · satMod · tint 차례로 적힌다)
         if k == "tint":
             r, g, b = (srgb(lin(x) * v + (1 - v)) for x in (r, g, b))
         elif k == "shade":
             r, g, b = (srgb(lin(x) * v) for x in (r, g, b))
-    lm = next((v for k, v in mods if k == "lumMod"), None)
-    lo = next((v for k, v in mods if k == "lumOff"), None)
-    if lm is not None or lo is not None:
-        h, lum, s = colorsys.rgb_to_hls(r, g, b)
-        lum = min(1.0, max(0.0, lum * (lm if lm is not None else 1) + (lo or 0)))
-        r, g, b = colorsys.hls_to_rgb(h, lum, s)
+        elif k in ("lumMod", "lumOff", "satMod", "satOff"):
+            h, lum, sat = colorsys.rgb_to_hls(r, g, b)
+            if k == "lumMod":
+                lum *= v
+            elif k == "lumOff":
+                lum += v
+            elif k == "satMod":
+                sat *= v
+            else:
+                sat += v
+            r, g, b = colorsys.hls_to_rgb(h, min(1.0, max(0.0, lum)), min(1.0, max(0.0, sat)))
     return "".join(f"{max(0, min(255, round(x * 255))):02X}" for x in (r, g, b))
 
 
@@ -838,7 +852,7 @@ def _color(holder, theme):
                 continue
             if mt == "alpha":
                 alpha = v
-            elif mt in ("lumMod", "lumOff", "tint", "shade"):
+            elif mt in ("lumMod", "lumOff", "satMod", "satOff", "tint", "shade"):
                 mods.append((mt, v))
         if mods:
             base = _hsl_mod(base, mods)
@@ -967,6 +981,66 @@ def _tbl_style_part(st, name, theme):
     return fill, col, bold
 
 
+def _tbl_bg(sh, styles, theme):
+    """표 스타일의 표 배경(a:tblBg - solidFill 또는 테마 채움 스타일 fillRef idx) → f(세로 비율 0~1) → "#RRGGBB" | None(배경 없음).
+    fillRef 는 테마 fillStyleLst[idx-1] 의 phClr 자리에 그 색을 넣어 푼다 - 선형 그라데이션은 위→아래(ang 90°)면 비율에서 정지점 사이를 섞고, 다른 각도는 가운데 값."""
+    import copy
+    tblPr = sh.table._tbl.tblPr
+    sid = tblPr.find(f"{_A}tableStyleId") if tblPr is not None else None
+    st = styles.get((sid.text or "").strip()) if sid is not None else None
+    bg = st.find(f"{_A}tblBg") if st is not None else None
+    if bg is None:
+        return None
+    fill = next((c for c in (bg.find(f"{_A}fill") if bg.find(f"{_A}fill") is not None else bg) if c.tag.split("}")[-1] in ("solidFill", "gradFill")), None)  # a:fill/채움 또는 바로 채움
+    if fill is None:
+        fr = bg.find(f"{_A}fillRef")
+        try:
+            idx = int(fr.get("idx") or 0) if fr is not None else 0
+        except ValueError:
+            idx = 0
+        if not 1 <= idx <= len(theme.fill_styles):
+            return None
+        ph = _color(fr, theme)
+        fill = copy.deepcopy(theme.fill_styles[idx - 1])
+        for c in list(fill.iter(f"{_A}schemeClr")):
+            if c.get("val") == "phClr" and ph:
+                c.tag = f"{_A}srgbClr"
+                c.set("val", ph[1:7])
+    tag = fill.tag.split("}")[-1]
+    if tag == "solidFill":
+        c = _color(fill, theme)
+        return (lambda f: c[:7]) if c else None
+    if tag != "gradFill":
+        return None
+    stops = sorted((int(gs.get("pos") or 0) / 100000, _color(gs, theme)) for gs in fill.findall(f"{_A}gsLst/{_A}gs"))
+    stops = [(p_, c[:7]) for p_, c in stops if c]
+    if not stops:
+        return None
+    lin = fill.find(f"{_A}lin")
+    vertical = lin is not None and (lin.get("ang") or "0") == "5400000"
+
+    def at(f):
+        f = f if vertical else 0.5
+        if f <= stops[0][0]:
+            return stops[0][1]
+        for (p0, c0), (p1, c1) in zip(stops, stops[1:]):
+            if f <= p1:
+                t = (f - p0) / (p1 - p0) if p1 > p0 else 0
+                return "#" + "".join(f"{round(int(c0[k:k + 2], 16) * (1 - t) + int(c1[k:k + 2], 16) * t):02X}" for k in (1, 3, 5))
+        return stops[-1][1]
+    return at
+
+
+def _over(col, bg):
+    """칸 채움(#RRGGBB[AA] | None) 을 표 배경(#RRGGBB) 위에 알파 합성한 불투명 색 - 채움 없으면 배경."""
+    if not col:
+        return bg
+    if len(col) < 9:
+        return col
+    a = int(col[7:9], 16) / 255
+    return "#" + "".join(f"{round(int(col[k:k + 2], 16) * a + int(bg[k:k + 2], 16) * (1 - a)):02X}" for k in (1, 3, 5))
+
+
 def _tbl_style_cell(sh, styles, theme):
     """표의 tableStyleId 가 tableStyles.xml 에 정의돼 있으면 (머리 행 켬?, 칸(i) → (채움, 글 색, 굵게)) - 우선순위 firstRow > band1H/band2H > wholeTbl.
     tcPr 의 칸 채움 · run 색이 있으면 그쪽이 이긴다(_table). 테두리(tcBdr)·첫 열 · 마지막 행/열 · 세로 줄무늬는 풀지 않는다. 정의가 없으면 None."""
@@ -1083,14 +1157,18 @@ def _table(sh, scale, theme, styles=None):
     if merge:
         out["merge"] = merge
     fills = []  # 칸 채움 [행, 열, 색] - 칸 tcPr 채움 > 표 스타일 채움(_tbl_style_cell)
+    bgf = _tbl_bg(sh, styles or {}, theme)  # 표 스타일의 표 배경(tblBg - Themed Style 계열) - 덱 표에 배경 필드가 없어 칸 채움에 합성
+    hs = [max(1, int(rw.height or 0)) for rw in tbl.rows]
     for i in range(nr):
         for j in range(nc):
             if area[i][j][:2] != (i, j):
                 continue  # 합친 칸에 덮인 칸 - 원점 칸 값을 쓴다
             p = tcpr(i, j)
-            if p is not None and p.find(f"{_A}noFill") is not None:
-                continue  # 칸이 채움 없음을 적었다 - 스타일 채움보다 앞선다
-            col = (_color(p.find(f"{_A}solidFill"), theme) if p is not None else None) or sty(i)[0]
+            nofill = p is not None and p.find(f"{_A}noFill") is not None  # 칸이 채움 없음을 적었다 - 스타일 채움보다 앞선다
+            col = None if nofill else (_color(p.find(f"{_A}solidFill"), theme) if p is not None else None) or sty(i)[0]
+            if bgf:  # 배경 위에 칸 채움(반투명이면 알파 합성 · 없으면 배경) - 배경 색은 그 행 가운데 높이의 색(위→아래 그라데이션)
+                bgc = bgf((sum(hs[:i]) + hs[i] / 2) / sum(hs))
+                col = _over(col, bgc) if bgc else col
             if col:
                 fills.append([i, j, col])
     # 머리 행 - 정의를 푼 표 스타일이 있으면 그 firstRow 표시, 칸 선이 적힌 표는 끔, 아니면 덱 기본(켬).
@@ -2116,6 +2194,58 @@ def _make_style_sample(path):
     return _Theme(prs)
 
 
+TS1A1_ID = "{3C2FFA5D-87B4-456A-9821-1D502468CF0F}"  # Themed Style 1 - Accent 1(내장 id)
+# PowerPoint 2013+ 기본 테마의 채움 스타일(fillStyleLst) - native2.pptx(실측 파일)와 같은 글. idx 2 = 위→아래 그라데이션(phClr = fillRef 색)
+_FILL_STYLES_2013 = ('<a:fillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:gradFill rotWithShape="1"><a:gsLst>'
+                     '<a:gs pos="0"><a:schemeClr val="phClr"><a:lumMod val="110000"/><a:satMod val="105000"/><a:tint val="67000"/></a:schemeClr></a:gs>'
+                     '<a:gs pos="50000"><a:schemeClr val="phClr"><a:lumMod val="105000"/><a:satMod val="103000"/><a:tint val="73000"/></a:schemeClr></a:gs>'
+                     '<a:gs pos="100000"><a:schemeClr val="phClr"><a:lumMod val="105000"/><a:satMod val="109000"/><a:tint val="81000"/></a:schemeClr></a:gs>'
+                     '</a:gsLst><a:lin ang="5400000" scaled="0"/></a:gradFill><a:gradFill rotWithShape="1"><a:gsLst>'
+                     '<a:gs pos="0"><a:schemeClr val="phClr"><a:satMod val="103000"/><a:lumMod val="102000"/><a:tint val="94000"/></a:schemeClr></a:gs>'
+                     '<a:gs pos="50000"><a:schemeClr val="phClr"><a:satMod val="110000"/><a:lumMod val="100000"/><a:shade val="100000"/></a:schemeClr></a:gs>'
+                     '<a:gs pos="100000"><a:schemeClr val="phClr"><a:lumMod val="99000"/><a:satMod val="120000"/><a:shade val="78000"/></a:schemeClr></a:gs>'
+                     '</a:gsLst><a:lin ang="5400000" scaled="0"/></a:gradFill></a:fillStyleLst>')
+
+
+def _make_tblbg_sample(path):
+    """표 배경(tblBg) 견본 - native2.pptx 의 Themed Style 1 - Accent 1 꼴(테마 accent1 #156082 · fillStyleLst 2013 · 4×3 표 · 행 높이 같음)"""
+    import re as _re
+    from lxml import etree
+    from pptx import Presentation
+    from pptx.opc.constants import RELATIONSHIP_TYPE as RT
+    from pptx.util import Emu
+    prs = Presentation()
+    prs.slide_width, prs.slide_height = Emu(12192000), Emu(6858000)
+    th = prs.slide_masters[0].part.part_related_by(RT.THEME)
+    tx = th.blob.decode("utf-8")
+    tx = _re.sub(r"<a:fillStyleLst>.*?</a:fillStyleLst>", _FILL_STYLES_2013, tx, flags=_re.S)
+    tx = _re.sub(r"<a:accent1>.*?</a:accent1>", '<a:accent1><a:srgbClr val="156082"/></a:accent1>', tx, flags=_re.S)
+    th._blob = tx.encode("utf-8")
+    part = prs.part.part_related_by(RT.TABLE_STYLES)
+    part._blob = (f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><a:tblStyleLst xmlns:a="{_A[1:-1]}" def="{TS1A1_ID}">'
+                  f'<a:tblStyle styleId="{TS1A1_ID}" styleName="Themed Style 1 - Accent 1">'
+                  '<a:tblBg><a:fillRef idx="2"><a:schemeClr val="accent1"/></a:fillRef><a:effectRef idx="1"><a:schemeClr val="accent1"/></a:effectRef></a:tblBg>'
+                  '<a:wholeTbl><a:tcTxStyle><a:fontRef idx="minor"/><a:schemeClr val="dk1"/></a:tcTxStyle><a:tcStyle><a:fill><a:noFill/></a:fill></a:tcStyle></a:wholeTbl>'
+                  '<a:band1H><a:tcStyle><a:tcBdr/><a:fill><a:solidFill><a:schemeClr val="accent1"><a:alpha val="40000"/></a:schemeClr></a:solidFill></a:fill></a:tcStyle></a:band1H>'
+                  '<a:band2H><a:tcStyle><a:tcBdr/></a:tcStyle></a:band2H>'
+                  '<a:firstRow><a:tcTxStyle b="on"><a:fontRef idx="minor"/><a:schemeClr val="lt1"/></a:tcTxStyle>'
+                  '<a:tcStyle><a:fill><a:solidFill><a:schemeClr val="accent1"/></a:solidFill></a:fill></a:tcStyle></a:firstRow>'
+                  '</a:tblStyle></a:tblStyleLst>').encode("utf-8")
+    s = prs.slides.add_slide(prs.slide_layouts[6])
+    t = s.shapes.add_table(4, 3, Emu(254000), Emu(4572000), Emu(5588000), Emu(1905000)).table
+    for i in range(4):
+        for j in range(3):
+            t.cell(i, j).text = f"r{i + 1} c{j + 1}"
+    tblPr = t._tbl.tblPr
+    tblPr.set("firstRow", "1")
+    tblPr.set("bandRow", "1")
+    sid = tblPr.find(f"{_A}tableStyleId")
+    if sid is None:
+        sid = etree.SubElement(tblPr, f"{_A}tableStyleId")
+    sid.text = TS1A1_ID
+    prs.save(str(path))
+
+
 def _align_sample_deck():
     """열 정렬 · 표 글 색 · 칸 글 인라인 색 · 굵게 · 칸 채움(반투명) - 우리 export 로 만든 표를 다시 가져와 같은 값인지(PG-197 왕복)"""
     return {"id": "imp-align", "title": "표 정렬·색", "slides": [{"id": "s01", "elements": [
@@ -2268,6 +2398,19 @@ def _make_ppt_numbering(path):
     box(5, 0.5, [(0, "가", '<a:buAutoNum type="arabicParenR"/>'), (0, "나", '<a:buAutoNum type="arabicParenR"/>'), (0, "다", '<a:buAutoNum type="arabicParenR"/>')])
     box(0.5, 4, [(0, "로마 하나", rm), (0, "로마 둘", rm), (0, "로마 셋", rm)])
     box(5, 4, [(0, "앞", '<a:buAutoNum type="arabicPeriod"/>'), (0, "번호 없음", "<a:buNone/>"), (0, "뒤", '<a:buAutoNum type="arabicPeriod"/>')])
+    # 둘째 장 - PowerPoint 로 글머리를 끈 문단(native2.pptx 꼴): Bullet.Visible=0 = pPr 가 통째로 없음 · Type=none = indent 만 남음 · 목록 문단은 marL 없이 indent 만
+    s = prs.slides.add_slide(prs.slide_layouts[6])
+
+    def raw(x, y, ps):  # ps = [pPr XML(없으면 "") · 글]
+        txb = s.shapes.add_textbox(Inches(x), Inches(y), Inches(4), Inches(2)).text_frame._txBody
+        for q in txb.findall(f"{_A}p"):
+            txb.remove(q)
+        for ppr, t in ps:
+            txb.append(etree.fromstring(f'<a:p xmlns:a="{_A[1:-1]}">{ppr}<a:r><a:rPr lang="ko-KR" sz="2000"/><a:t>{t}</a:t></a:r></a:p>'))
+    num = '<a:pPr indent="-457200"><a:buFont typeface="+mj-lt"/><a:buAutoNum type="arabicPeriod"/></a:pPr>'
+    dot = '<a:pPr marL="342900" indent="-342900"><a:buFont typeface="Arial"/><a:buChar char="\u2022"/></a:pPr>'
+    for (x, y), lp, off in (((0.5, 0.5), num, ""), ((5, 0.5), num, '<a:pPr indent="-457200"/>'), ((0.5, 4), dot, ""), ((5, 4), dot, '<a:pPr marL="342900" indent="-342900"><a:buNone/></a:pPr>')):
+        raw(x, y, [(lp, "가"), (lp, "나"), (off, "설명 문단"), (lp, "다"), (lp, "라")])
     prs.save(str(path))
 
 
@@ -2566,7 +2709,10 @@ def selftest(out_dir):
     ]
     # PowerPoint 꼴 번호 목록 - 같은 startAt 을 모든 문단에 · startAt 없음 · 하위는 상위가 바뀌면 다시 시작 · 덱에 없는 형식 · 가운데 buNone(끊김)
     _make_ppt_numbering(out_dir / "pptnum.pptx")
-    nk = to_deck(extract(out_dir / "pptnum.pptx", out_dir / "pptnum", images=False), "imp-pptnum", out_dir / "pptnum")["slides"][0]["elements"]
+    nkd = to_deck(extract(out_dir / "pptnum.pptx", out_dir / "pptnum", images=False), "imp-pptnum", out_dir / "pptnum")
+    nk = nkd["slides"][0]["elements"]
+    off4 = [e for e in nkd["slides"][1]["elements"] if e["type"] == "bullets"]
+    OFFI = ["가", "나", {"text": "설명 문단", "bullet": False}, "다", "라"]
     nb = {tuple(e[k] for k in "xy"): e for e in nk if e["type"] == "bullets"}
     na, nbb, nr, nn = (nb.get(k, {}) for k in ((48, 48), (480, 48), (48, 384), (480, 384)))
     checks += [
@@ -2575,7 +2721,20 @@ def selftest(out_dir):
         ("PowerPoint 꼴 번호(startAt 없음) → marker", nbb.get("marker") == "1)" and "start" not in nbb and nbb.get("items") == ["가", "나", "다"]),
         ("로마 숫자 번호 형식 → marker I.(글 앞에 번호 없음)", nr.get("marker") == "I." and nr.get("items") == ["로마 하나", "로마 둘", "로마 셋"]),
         ("가운데 buNone = 그 항목만 글머리 없음({bullet: false}) · 뒤 번호는 1부터 - marker 1.", nn.get("marker") == "1." and nn.get("items") == ["앞", {"text": "번호 없음", "bullet": False}, "뒤"]),
+        ("PowerPoint 로 글머리를 끈 문단(pPr 없음 · indent 만 · buNone) → 항목 {bullet: false} · 번호 · 기호 목록은 marker 로(글에 번호 · 기호 없음)",
+         len(off4) == 4 and all(e.get("items") == OFFI for e in off4) and [e.get("marker") for e in off4] == ["1.", "1.", "\u2022", "\u2022"]),
     ]
+    # 표 배경(tblBg - Themed Style 1 - Accent 1) → 칸 채움에 합성. 기대 = PowerPoint 실측 PNG 의 칸 가운데 색(native2_2.png - 띠 #608AA2 · 본문 #8AA0B2 · 띠 #54829C, ±2)
+    _make_tblbg_sample(out_dir / "tblbg.pptx")
+    tbg = next((i for i in extract(out_dir / "tblbg.pptx", out_dir / "tblbg", images=False)["slides"][0]["shapes"] if i["kind"] == "table"), {})
+    fby = {}
+    for r_, c_, col_ in tbg.get("cellFill") or []:
+        fby.setdefault(r_, set()).add(col_)
+
+    def near(a, b, tol=2):
+        return len(a) == 7 and all(abs(int(a[k:k + 2], 16) - int(b[k:k + 2], 16)) <= tol for k in (1, 3, 5))
+    checks.append(("표 배경(tblBg · 테마 그라데이션) 위에 띠 채움 합성 = PowerPoint 실측(행 1 · 2 · 3)", tbg.get("headFill") == "#156082"
+                   and all(len(fby.get(r_, ())) == 1 and near(next(iter(fby[r_])), want) for r_, want in ((1, "#608AA2"), (2, "#8AA0B2"), (3, "#54829C")))))
     # 3단계 - 마스터 · 레이아웃의 보이는 도형을 그 슬라이드 맨 아래에(잠금) · showMasterSp=0 · 같은 그림은 파일 하나
     _make_master_sample(out_dir / "master.pptx")
     md = extract(out_dir / "master.pptx", out_dir / "master")
