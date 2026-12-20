@@ -107,6 +107,50 @@
     return el;
   }
 
+  // ---------------------------------------------------------------- 자동 목차(DOCX 충실도 12) - 블록 {type: "toc", levels?: 1~6(기본 3), title?(없으면 "목차" · "" = 제목 없음)}
+  //   항목은 저장하지 않고 그릴 때 본문 맨 위 단계의 제목 문단(h1~h{levels})에서 만든다(page_doc.toc_entries 와 같다). 표로 그린다(행 = 항목) - 쪽 나눔(page-flow)이 행 단위로 나눈다.
+  //   쪽 번호 칸은 폭이 고정이라 번호가 바뀌어도 목차 높이가 그대로다 - 쪽 나눔이 끝난 뒤 setTocPages 로 채운다(번호 때문에 흐름을 다시 돌지 않는다)
+  const TOC_LEVELS = 3, TOC_TITLE = "목차";
+  function tocEntries(doc, levels) {
+    const out = [], lv = levels >= 1 && levels <= 6 ? levels : TOC_LEVELS;
+    for (const b of (doc && doc.blocks) || []) {
+      if (!b || b.type !== "p") continue;
+      const m = /^h([1-6])$/.exec(String(b.style || "")), t = String((b.runs || []).map((r) => r.t || "").join("")).replace(/\uFFFC/g, "").split(/\s+/).filter(Boolean).join(" ");
+      if (m && +m[1] <= lv && t) out.push([b.id, +m[1], t]);
+    }
+    return out;
+  }
+  /** 목차 요소의 안을 (다시) 채운다 - 제목 행(.pg-toc-head) + 항목 행(.pg-toc-item data-bid · data-lv). 바뀌지 않았으면 그대로(false) */
+  function fillToc(el, doc, b, ctx = {}) {
+    const d = ctx.document || el.ownerDocument || document, list = tocEntries(doc, b.levels), title = b.title === undefined ? TOC_TITLE : String(b.title || "");
+    const key = JSON.stringify([title, list]); if (el.dataset.key === key) return false;
+    const body = d.createElement("tbody"), rows = [];
+    if (title) { const tr = d.createElement("tr"); tr.className = "pg-toc-head"; const td = d.createElement("td"); td.colSpan = 2; td.textContent = title; tr.appendChild(td); rows.push(tr); }
+    for (const [id, lv, t] of list) {
+      const tr = d.createElement("tr"); tr.className = "pg-toc-item"; tr.dataset.bid = id; tr.dataset.lv = String(lv);
+      const a = d.createElement("td"); a.className = "pg-toc-t"; a.style.paddingLeft = ((lv - 1) * 5) + "mm";
+      const w = d.createElement("div"), tx = d.createElement("span"), ld = d.createElement("span"); tx.className = "pg-toc-txt"; tx.textContent = t; ld.className = "pg-toc-lead"; w.append(tx, ld); a.appendChild(w);
+      const no = d.createElement("td"); no.className = "pg-toc-no"; no.textContent = "";
+      tr.append(a, no); rows.push(tr);
+    }
+    if (!list.length) { const tr = d.createElement("tr"); tr.className = "pg-toc-empty"; const td = d.createElement("td"); td.colSpan = 2; td.textContent = `제목 문단(제목 1~${b.levels || TOC_LEVELS})이 없습니다`; tr.appendChild(td); rows.push(tr); }
+    body.append(...rows); el.replaceChildren(body); el.dataset.key = key; el.dataset.levels = String(b.levels || TOC_LEVELS);
+    return true;
+  }
+  /** DOCX 내보내기 요청 본문 - 목차가 있는 문서만 {tocPages: {제목 블록 id: 쪽 번호 글}}(가장 깊은 목차 수준까지의 항목 중 pages 에 있는 것), 목차가 없으면 null(본문 없는 요청 그대로).
+   *  pages = 편집기가 쪽 나눔 뒤 매긴 값(page.js tocPages - 시작 번호 · 꼴 적용). 서버는 항목이 다 있으면 PAGEREF 결과로 채우고 updateFields 를 넣지 않는다(export_docx.build toc_pages) */
+  function tocExportBody(doc, pages) {
+    const tocs = ((doc && doc.blocks) || []).filter((b) => b && b.type === "toc"); if (!tocs.length) return null;
+    const lv = Math.max(...tocs.map((b) => (b.levels >= 1 && b.levels <= 6 ? b.levels : TOC_LEVELS))), out = {};
+    for (const [id] of tocEntries(doc, lv)) if (pages && typeof pages[id] === "string" && pages[id]) out[id] = pages[id];
+    return { tocPages: out };
+  }
+  /** 쪽 번호를 채운다 - pages = {제목 블록 id: 번호 글}. 바뀐 칸만 고친다 → 고친 칸 수 */
+  function setTocPages(el, pages) {
+    let n = 0;
+    for (const tr of el.querySelectorAll ? el.querySelectorAll("tr.pg-toc-item") : []) { const td = tr.lastChild, v = (pages && pages[tr.dataset.bid]) || ""; if (td && td.textContent !== v) { td.textContent = v; n++; } }
+    return n;
+  }
   /** 문단의 CSS(스타일 + 문단 속성) - 길이 mm · 글자 pt 그대로(인쇄 치수) */
   function blockCss(doc, block, ctx = {}) {
     const st = styleOf(doc, block.style), css = {};
@@ -330,7 +374,8 @@
       if (b.w) img.style.width = b.w + "mm"; if (b.h) img.style.height = b.h + "mm";
       el.appendChild(img);
       if (b.caption) { const c = d.createElement("div"); c.className = "pg-caption"; c.textContent = b.caption; Object.assign(c.style, blockCss(doc, { style: "caption" }, ctx)); el.appendChild(c); }
-    } else if (b.type === "endnotes") { el = d.createElement("table"); el.className = "pg-endnotes"; fillEndnotes(el, doc, { ...ctx, document: d }); }  // 문서 끝 미주 묶음 - 글은 문서의 en 에서 그 자리에서 모은다
+    } else if (b.type === "toc") { el = d.createElement("table"); el.className = "pg-toc"; el.contentEditable = "false"; fillToc(el, doc, b, { ...ctx, document: d }); }  // 자동 목차 - 글은 제목 문단에서 그 자리에서 만든다
+    else if (b.type === "endnotes") { el = d.createElement("table"); el.className = "pg-endnotes"; fillEndnotes(el, doc, { ...ctx, document: d }); }  // 문서 끝 미주 묶음 - 글은 문서의 en 에서 그 자리에서 모은다
     else { el = d.createElement("div"); el.className = "pg-break " + (b.kind || "page"); el.dataset.label = { page: "쪽 나누기", column: "단 나누기", section: "구역 나누기" }[b.kind || "page"];
       if (b.kind === "section") { const c = b.columns || {}, n = c.count > 1 ? c.count : 1; el.dataset.cols = n; if (c.gap !== undefined) el.dataset.gap = c.gap; if (c.line && n > 1) el.dataset.line = "1";
         const wr = colRatio(c); if (wr) el.dataset.widths = wr.join(",");  // 너비가 다른 단 - 단마다 너비 비율(쪽 나눔이 읽는다)
@@ -524,6 +569,17 @@
 [data-fn]::after, [data-en]::after { content: attr(data-fnn); vertical-align: super; font-size: .62em; line-height: 1; font-weight: 400; font-style: normal; text-decoration: none; color: var(--accent, #c8553d); margin-left: .5px; }
 [data-en]::after { content: attr(data-enn); }
 [data-fn][data-en]::after { content: attr(data-fnn) "," attr(data-enn); }  /* 한 조각에 각주와 미주가 같이 걸리면 둘 다(1,i) */
+.pg-toc { border-collapse: collapse; border-spacing: 0; width: 100%; table-layout: fixed; margin: 4pt 0 10pt; }
+.pg-toc td { border: 0; padding: 1.5pt 0; vertical-align: bottom; text-align: left; font-weight: 400; }
+.pg-toc .pg-toc-head td { font-size: 1.25em; font-weight: 700; padding-bottom: 6pt; }
+.pg-toc .pg-toc-t > div { display: flex; align-items: baseline; min-width: 0; }
+.pg-toc .pg-toc-txt { overflow-wrap: anywhere; }
+.pg-toc .pg-toc-lead { flex: 1 1 auto; min-width: 2em; margin: 0 3pt; border-bottom: 1.2px dotted #8a857d; transform: translateY(-.25em); }
+.pg-toc td.pg-toc-no { width: 3.6em; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pg-toc tr.pg-toc-item[data-lv="1"] { font-weight: 600; }
+.pg-toc .pg-toc-empty td { color: #999; font-style: italic; }
+#ed .pg-toc .pg-toc-item { cursor: pointer; } #ed .pg-toc .pg-toc-item:hover { background: rgba(0, 0, 0, .04); }
+@media print { #ed .pg-toc .pg-toc-item:hover { background: none; } .pg-toc .pg-toc-empty { display: none; } }
 .pg-endnotes { border-collapse: collapse; border-spacing: 0; width: 100%; table-layout: auto; margin: 14pt 0 0; font-size: 9pt; line-height: 1.4; color: #333; }
 .pg-endnotes td { border: 0; padding: 0; vertical-align: top; text-align: left; font-weight: 400; }
 .pg-en-rule { width: 33%; border-top: .5pt solid #8a857d; margin-bottom: 3pt; }  /* 구분선은 왼쪽 1/3 만(각주와 같다) */
@@ -552,5 +608,5 @@
 `;
   function injectCss(d) { d = d || document; if (d.getElementById("pg-css")) return; const s = d.createElement("style"); s.id = "pg-css"; s.textContent = CSS; d.head.appendChild(s); }
 
-  root.NexaPage = { SIZES, LIST_INDENT, pageBox, colRatio, styleOf, numberLabel, NUM_FMTS, fmtNum, listPat, pageLabel, markers, blockCss, decorate, tableGrid, tableClass, tableLook, rowLook, bandOf, cellLook, reserveOf, applyReserve, rotBox, wrapBox, floatOf, floatX, floatY, floatStack, applyFloat, roman, endnoteList, fillEndnotes, blockEl, objectSvg, borderCss, shadowCss, effectCss, cropBox, cropImgCss, objectEl, renderInto, CSS, injectCss };
+  root.NexaPage = { SIZES, LIST_INDENT, pageBox, colRatio, styleOf, numberLabel, NUM_FMTS, fmtNum, listPat, pageLabel, markers, blockCss, decorate, tableGrid, tableClass, tableLook, rowLook, bandOf, cellLook, reserveOf, applyReserve, rotBox, wrapBox, floatOf, floatX, floatY, floatStack, applyFloat, roman, endnoteList, fillEndnotes, tocEntries, fillToc, setTocPages, tocExportBody, TOC_LEVELS, blockEl, objectSvg, borderCss, shadowCss, effectCss, cropBox, cropImgCss, objectEl, renderInto, CSS, injectCss };
 })(typeof window !== "undefined" ? window : globalThis);

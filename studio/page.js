@@ -2743,7 +2743,7 @@
     S.reqSel = ids.slice(Math.min(ia, ib), Math.max(ia, ib) + 1); renderReqTarget();
   }
   const reqBlocks = () => ($("#reqWhole").checked ? [] : S.reqSel.filter((id) => blockAt(id)));
-  const blockBrief = (b) => { if (!b) return "?"; if (b.type === "table") return "표"; if (b.type === "image") return "그림"; if (b.type === "break") return "쪽 나누기"; const t = T.stripObj(T.text(b.runs || [])).trim(); return t ? `"${t.length > 14 ? t.slice(0, 14) + "…" : t}"` : "빈 문단"; };
+  const blockBrief = (b) => { if (!b) return "?"; if (b.type === "table") return "표"; if (b.type === "image") return "그림"; if (b.type === "break") return "쪽 나누기"; if (b.type === "toc") return "목차"; const t = T.stripObj(T.text(b.runs || [])).trim(); return t ? `"${t.length > 14 ? t.slice(0, 14) + "…" : t}"` : "빈 문단"; };
   function renderReqTarget() {
     const ids = reqBlocks(), on = document.activeElement && document.activeElement.closest && !!document.activeElement.closest("#side .compose");
     $("#reqTarget").textContent = !ids.length ? "문서 전체" : ids.length === 1 ? blockBrief(blockAt(ids[0])) : `${blockBrief(blockAt(ids[0]))} 부터 블록 ${ids.length}개`;
@@ -2977,7 +2977,11 @@
         <div class="full"><button class="chip sm" data-pr-del="1">지우기</button></div>
         <div class="full hint">글과 함께 줄을 따라 움직입니다. Delete·Backspace 로 지우고, 그림 앞뒤에서 글을 칩니다.</div></div></div>`;
     } else if (pb) {
-      h += `<div class="sec"><h3>${esc(blockBrief(pb))}</h3><div class="hint">이 블록은 고칠 속성이 없습니다. Del 로 지웁니다.</div></div>`;
+      if (pb.type === "toc") h += `<div class="sec"><h3>목차</h3><div class="pp" data-pt="${esc(pb.id)}">
+        <label>수준</label><select data-ptn="levels">${[1, 2, 3, 4, 5, 6].map((n) => `<option value="${n}"${n === (pb.levels || 3) ? " selected" : ""}>제목 1~${n}</option>`).join("")}</select>
+        <label>제목 글</label><input type="text" data-ptn="title" maxlength="100" value="${esc(pb.title === undefined ? "목차" : pb.title)}" placeholder="비우면 제목 없음">
+        <div class="full hint">항목 · 쪽 번호는 제목 문단에서 저절로 만들어집니다(갱신 단추 없음). 항목을 누르면 그 제목으로 갑니다. Del 로 지웁니다.</div></div></div>`;
+      else h += `<div class="sec"><h3>${esc(blockBrief(pb))}</h3><div class="hint">이 블록은 고칠 속성이 없습니다. Del 로 지웁니다.</div></div>`;
     } else if (b || inCell) {
       const style = b ? b.style || "body" : "", align = b ? b.align || P.styleOf(S.deck, b.style).align || "left" : "";
       const cc = inCell ? curCell() : null;
@@ -3049,7 +3053,11 @@
     updTools(); renderProps(true);
   }
   function onPropsChange(e) {
-    const t = e.target, d = t.dataset, po = t.closest("[data-po]"), pb = t.closest("[data-pb]"), pr = t.closest("[data-pr]");
+    const t = e.target, d = t.dataset, po = t.closest("[data-po]"), pb = t.closest("[data-pb]"), pr = t.closest("[data-pr]"), pt = t.closest("[data-pt]");
+    if (pt && d.ptn) {  // 목차 - 수준(1~6 · 3 이면 필드를 뺀다) · 제목 글("목차" 면 필드를 뺀다 · 빈 글 = 제목 없음)
+      const v = d.ptn === "levels" ? +t.value : String(t.value).trim().slice(0, 100);
+      return changeBlock(pt.dataset.pt, (x) => { const y = { ...x }; if (d.ptn === "levels") { if (v === 3) delete y.levels; else y.levels = v; } else if (v === "목차") delete y.title; else y.title = v; return y; });
+    }
     if (pr && d.prn) {  // 글자처럼 놓인 그림의 너비(mm) - 높이가 있으면 비율대로 같이
       const v = +t.value, at = { id: pr.dataset.pr, off: +pr.dataset.prOff }, e0 = cur || ed, hit = e0.imageSel({ a: at, f: { id: at.id, off: at.off + 1 } });
       if (!hit || !isFinite(v) || v <= 0) return;
@@ -3139,7 +3147,41 @@
     let e = 0; for (const sp of $$("#ed [data-en]")) { if (sp.closest(".pg-headrep, .pg-endnotes")) continue; const v = P.roman(++e); if (sp.dataset.enn !== v) sp.dataset.enn = v; }
     const box = $("#ed > .pg-endnotes");
     if (box) { const key = JSON.stringify(P.endnoteList(S.deck).map((x) => x.text)); if (box._key !== key) { P.fillEndnotes(box, S.deck); box._key = key; } }
+    // 자동 목차 - 항목(제목 문단의 글 · 수준)은 쪽 나눔 전에 다시 만든다(높이가 바뀌는 것). 쪽 번호는 쪽 나눔이 끝난 뒤 tocPages 가 채운다
+    for (const el of $$("#ed > .pg-toc")) { const b = blockAt(el.dataset.id); if (b && b.type === "toc") P.fillToc(el, S.deck, b); }
   }
+  /** 목차 쪽 번호(쪽 나눔이 끝날 때마다 - onPages) - 제목 블록 요소가 놓인 쪽(종이 좌표 / 쪽 걸음) → 쪽 번호 글(시작 번호 · 꼴 = pageLabel).
+   *  번호 칸은 폭이 고정이라 번호를 채워도 목차 높이는 그대로다 - 흐름을 다시 돌지 않는다. 그래도 높이가 달라지면(긴 번호 꼴 등) 한 번만 더 흐르고,
+   *  거기서도 달라지면 그 결과로 둔다(tocAgain - 최대 2회 · 무한 반복 없음) */
+  let tocAgain = 0, tocLast = null;  // tocLast = 마지막으로 매긴 목차 쪽 번호 {제목 블록 id: 글} - DOCX 내보내기가 서버로 보낸다(P.tocExportBody)
+  function tocPages() {
+    const boxes = $$("#ed > .pg-toc"); if (!boxes.length || !geo || !S.box) return;
+    const pr = $("#paper").getBoundingClientRect(), z = pr.width / (S.box.w * geo.mm) || 1, step = S.box.h * geo.mm + geo.gap, pages = {};
+    for (const [id] of P.tocEntries(S.deck, 6)) {
+      const el = $(`#ed > [data-id="${CSS.escape(id)}"]`); if (!el) continue;
+      pages[id] = pageLabel(Math.max(0, Math.floor((el.getBoundingClientRect().top - pr.top) / z / step + 1e-6)));
+    }
+    tocLast = pages;
+    const h0 = boxes.map((b) => b.offsetHeight); let n = 0;
+    for (const box of boxes) n += P.setTocPages(box, pages);
+    const grew = boxes.some((b, k) => b.offsetHeight !== h0[k]);
+    if (grew && tocAgain < 1) { tocAgain++; flow.schedule(); } else if (!n || !grew) tocAgain = 0;
+  }
+  /** 목차 항목 누르기 - 그 제목 문단으로 가서 커서를 머리에 둔다(목차 고르기는 푼다) */
+  function goHeading(id) {
+    const el = $(`#ed > [data-id="${CSS.escape(id)}"]`); if (!el) return;
+    S.pick = null; markPick(); cur = ed; el.scrollIntoView({ block: "center" }); ed.focus(); ed.select({ id, off: 0 }, { id, off: 0 });
+  }
+  /** 목차 넣기 - 커서 문단 뒤에(쪽 나누기와 같은 자리 규칙 · 뒤에 빈 문단 하나) */
+  function insertToc(levels) {
+    const s = ed.selection(); if (!s || cur !== ed) { toast("본문에 커서를 두고 넣으세요"); return; }
+    const i = blocks().findIndex((b) => b.id === s.f.id); if (i < 0) return;
+    snapshot("enter");
+    const tc = { id: newId(), type: "toc", ...(levels !== 3 ? { levels } : {}) }, p = { id: newId(), type: "p", runs: [] };
+    S.deck.blocks = [...blocks().slice(0, i + 1), tc, p, ...blocks().slice(i + 1)];
+    ed.refresh({ a: { id: p.id, off: 0 }, f: { id: p.id, off: 0 } }); afterChange();
+  }
+  const tocMenu = (anchor) => openMenu(anchor, [{ h: "목차 넣기 - 제목 문단에서 자동으로" }, ...[[2, "제목 1~2"], [3, "제목 1~3 (기본)"], [4, "제목 1~4"], [6, "제목 1~6"]].map(([n, t]) => ({ label: t, act: () => insertToc(n) }))]);
   /** 쪽마다 그 쪽에 참조가 있는 각주를 본문 아래에 그린다(쪽 나눔이 끝날 때마다) */
   /** 단 사이 구분선(구역의 columns.line) - 쪽 나눔이 알려 준 자리(본문 좌표)에 세로선을 그린다. 가림막 층(#covers)에 둬서 인쇄의 쪽 사본에도 그대로 나온다 */
   function drawColLines(lines) {
@@ -3390,7 +3432,7 @@
       else if (b.dataset.align) fmtEd().blockAttrs({ align: b.dataset.align === "left" ? null : b.dataset.align });
       else if (!body && (b.dataset.list || ["indent", "outdent", "break", "clear", "table", "gloss"].includes(b.dataset.act))) toast("표 칸 안에서는 아직 쓸 수 없습니다");
       else if (b.dataset.list) setList(b.dataset.list);
-      else ({ undo, redo, indent: () => shiftLevel(1), outdent: () => shiftLevel(-1), break: insertBreak, setup: pageSetup, para: paraDialog, chars: charDialog, listfmt: listDialog,
+      else ({ undo, redo, indent: () => shiftLevel(1), outdent: () => shiftLevel(-1), break: insertBreak, toc: () => tocMenu(b), setup: pageSetup, para: paraDialog, chars: charDialog, listfmt: listDialog,
         table: () => tablePicker(b), cols: () => colsMenu(b), shape: () => shapeMenu(b), image: () => $("#inImage").click(), link: setLink, ruby: setRuby, gloss: glossTable, fn: setFn, endnote: setEn, find: () => openFind(true),
         shade: () => { const e0 = cur || ed, st0 = e0.state(), b0 = st0.sel && e0 === ed ? blockAt(st0.sel.f.id) : null; e0.blockAttrs({ fill: b0 && b0.fill ? null : "#e6e6e6" }); },
         clear: () => { const s = ed.selection(); if (s) { snapshot("format"); let bs = blocks(); for (const x of T.spans(bs, s.a, s.f)) bs = bs.map((y, k) => (k === x.i ? { ...y, runs: T.clearMarks(y.runs, x.from, x.to, ["link"]) } : y)); S.deck.blocks = bs; ed.refresh(s); afterChange(); } },
@@ -3510,7 +3552,8 @@
   const exporter = () => EXP || (EXP = NexaExport.create({ button: $("#btnExport"), link: $("#dl"), api, base: BASE, toast, id: () => S.id, title: () => S.deck && S.deck.title,
     before: async () => { if (S.dirty) await save(); if (S.dirty || S.conflict) { toast("저장되지 않은 변경이 있어 내보내지 못했습니다", 5000); return false; } return true; } }));
   function doExport(pdf, via) {
-    return exporter().run({ query: pdf ? "?pdf=1" + (via ? "&via=" + via : "") : "", busy: pdf ? "PDF 만드는 중" : "Word 문서 만드는 중", ext: pdf ? ".pdf" : ".docx",
+    // 목차가 있으면 화면의 쪽 번호를 함께 보낸다(서버가 목차 PAGEREF 결과로 채우고 Word 가 열 때 묻지 않게) - 없으면 본문 없는 요청 그대로
+    return exporter().run({ query: pdf ? "?pdf=1" + (via ? "&via=" + via : "") : "", body: P.tocExportBody(S.deck, tocLast), busy: pdf ? "PDF 만드는 중" : "Word 문서 만드는 중", ext: pdf ? ".pdf" : ".docx",
       done: (d, name) => `내보냈습니다: ${name}${d.pages ? ` (${d.pages}쪽)` : ""}` });
   }
   async function init() {
@@ -3539,7 +3582,7 @@
       host: $("#ed"), box: () => S.box, off: () => !!S.printing || !!S.printBack,
       saveSel: () => (document.activeElement === $("#ed") ? ed.selection() : null), restoreSel: (s) => ed.select(s.a, s.f),
       noteH, noteSep, prepare: numberNotes, columns: () => (S.deck.page || {}).columns,
-      onPages: (n, info) => { const at = performance.now(); geo = info; drawSheets(n); pageInfo(); drawObjects(); drawNotes(); drawColLines(info.lines); railSoon(); if (CMT) CMT.refresh(); Object.assign(PERF, { flow: info.ms, passes: info.passes, blocks: info.blocks, changed: info.changed, draw: performance.now() - at, runs: PERF.runs + 1 }); },
+      onPages: (n, info) => { const at = performance.now(); geo = info; drawSheets(n); pageInfo(); drawObjects(); drawNotes(); drawColLines(info.lines); tocPages(); railSoon(); if (CMT) CMT.refresh(); Object.assign(PERF, { flow: info.ms, passes: info.passes, blocks: info.blocks, changed: info.changed, draw: performance.now() - at, runs: PERF.runs + 1 }); },
     });
     window.addEventListener("beforeprint", enterPrint);
     window.addEventListener("afterprint", leavePrint);
@@ -3695,6 +3738,7 @@
     // 그림·쪽 나누기 고르기 - 누르면 고르고(Del·Backspace 로 지움), 그림은 오른쪽 클릭으로 크기·정렬
     $("#ed").addEventListener("mousedown", (e) => { const o = e.target.closest("#ed > .nt-obj"); S.pick = o && !o.classList.contains("pg-table") && !o.classList.contains("pg-endnotes") ? o.dataset.id : null; markPick(); });  // 미주 묶음은 고르지 않는다(지울 수 없다)
     // 미주 묶음의 항목을 누르면 그 미주 글을 고친다(비우면 뗀다)
+    $("#ed").addEventListener("click", (e) => { const it = e.target.closest("#ed > .pg-toc .pg-toc-item"); if (!it) return; e.preventDefault(); goHeading(it.dataset.bid); });  // 목차 항목 → 그 제목으로
     $("#ed").addEventListener("click", (e) => { const it = e.target.closest("#ed > .pg-endnotes .pg-en-item"); if (!it) return; e.preventDefault(); editEndnote(+it.dataset.k); });
     $("#ed").addEventListener("contextmenu", (e) => { const o = e.target.closest("#ed > .pg-image"); if (!o) return; e.preventDefault(); S.pick = o.dataset.id; markPick(); imageMenu(o.dataset.id, { x: e.clientX, y: e.clientY }); });
     document.addEventListener("keydown", (e) => {

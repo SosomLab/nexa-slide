@@ -13,6 +13,8 @@ try {
   $word.Visible = $false; $word.DisplayAlerts = 0; $word.AutomationSecurity = 3
   # Open(FileName, ConfirmConversions, ReadOnly, AddToRecentFiles)
   $doc = $word.Documents.Open($Docx, $false, $true, $false)
+  # 자동 목차(TOC 필드)의 쪽 번호를 Word 의 쪽 나눔으로 다시 매긴다 - export_docx.py --for-pdf 는 열 때 묻는 updateFields 를 넣지 않으므로 여기서 갱신(저장하지 않는다)
+  try { foreach ($t in $doc.TablesOfContents) { $t.Update() } } catch { Write-Output "toc-update-failed $($_.Exception.Message)" }
   # ExportAsFixedFormat(OutputFileName, ExportFormat 17 = PDF, OpenAfterExport, OptimizeFor 0 = 인쇄, Range 0 = 전체, From, To, Item 0 = 본문, IncludeDocProps, KeepIRM, CreateBookmarks 1 = 제목)
   $doc.ExportAsFixedFormat($pdfPath, 17, $false, 0, 0, 0, 0, 0, $true, $true, 1)
   $pages = $doc.ComputeStatistics(2)  # wdStatisticPages

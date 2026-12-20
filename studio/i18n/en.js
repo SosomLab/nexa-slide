@@ -827,6 +827,7 @@
   // 페이지 편집기 DOCX 충실도(문단 · 글자 · 목록 · 머리말 대화 상자의 알림 - 편집기는 #toast 만 번역)
   Object.assign(en.dict, {
     "문단에 커서를 두고 여세요": "Place the cursor in a paragraph first",
+    "본문에 커서를 두고 넣으세요": "Place the cursor in the body first",
     "본문 목록 문단에 커서를 두고 여세요": "Place the cursor in a list paragraph in the body first",
   });
   // 분리형 단추 · 크기 칸의 풍선말(title · aria-label = "<이름> - <값>") - 묶음 = 이름 + 값이라 조각(' · ') 번역보다 먼저(whole) · 이름과 값을 따로 번역한다

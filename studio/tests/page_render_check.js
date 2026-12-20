@@ -21,7 +21,12 @@ const blocks = [L("a", "number"), L("b", "number"), L("c", "number", 1), L("d", 
 // 미주 - 본문 · 표 칸(행·칸 순서) · 머리말·글 상자 안은 세지 않는다
 blocks.push({ id: "en1", type: "p", runs: [{ t: "가", en: "첫째" }, { t: "나" }, { t: "다", en: "둘째", fn: "각주" }] },
   { id: "ent", type: "table", cols: [1, 1], rows: [{ id: "r1", cells: [{ id: "c1", blocks: [{ id: "cp1", type: "p", runs: [{ t: "칸", en: "셋째" }] }] }, { id: "c2", blocks: [{ id: "cp2", type: "p", runs: [{ t: "칸2", en: "넷째" }] }] }] }] },
-  { id: "endnotes", type: "endnotes" });
+  { id: "endnotes", type: "endnotes" },
+  // 자동 목차(DOCX 충실도 12) - 본문 맨 위 단계의 제목 문단(h1~h6 · 글이 있는 것)만 · 표 칸 안 제목 · 빈 제목 · 제목 아닌 스타일은 빼고 · 여러 칸 띄움은 하나로
+  { id: "th1", type: "p", style: "h1", runs: [{ t: "1장  " }, { t: "서론", b: true }] }, { id: "th2", type: "p", style: "h2", runs: [{ t: "배경" }] },
+  { id: "th0", type: "p", style: "h3", runs: [] }, { id: "th4", type: "p", style: "h4", runs: [{ t: "깊은 제목" }] }, { id: "thq", type: "p", style: "quote", runs: [{ t: "인용" }] },
+  { id: "tht", type: "table", cols: [1], rows: [{ id: "tr1", cells: [{ id: "tc1", blocks: [{ id: "tcp", type: "p", style: "h1", runs: [{ t: "칸 제목" }] }] }] }] },
+  { id: "toc1", type: "toc", levels: 2 });
 const doc = { kind: "page", page: { size: "B5", orient: "landscape", margin: { t: 10, r: 12, b: 14, l: 16 }, header: { blocks: [{ id: "h1", type: "p", runs: [{ t: "머리", en: "머리말 미주" }] }] } },
   objects: [{ id: "o1", type: "shape", anchor: "x", blocks: [{ id: "ob", type: "p", runs: [{ t: "상자", en: "상자 미주" }] }] }],
   styles: { body: { font: "body", size: 10.5, line: 1.6, after: 6 }, h1: { name: "제목 1", based: "body", size: 20, bold: true, before: 12 }, h2: { based: "h1", size: 15 }, loop1: { based: "loop2" }, loop2: { based: "loop1", size: 9 } }, blocks };
@@ -37,6 +42,8 @@ if (ref) {
   eq("쪽 상자 - 서버와 같다", P.pageBox(doc), ref.box);
   eq("미주 순서·번호 - 서버(page_doc.endnotes · roman)와 같다(본문 · 표의 행·칸 · 머리말·글 상자 제외)", P.endnoteList(doc).map((x, k) => [P.roman(k + 1), x.text]), ref.endnotes);
   eq("미주 - 문서에 미주가 넷 이상(서버 비교가 빈 목록끼리가 아님)", P.endnoteList(doc).length, 4);
+  eq("목차 항목 - 서버(page_doc.toc_entries)와 같다(수준 6 · 2)", [P.tocEntries(doc, 6), P.tocEntries(doc, 2)], [ref.toc, ref.toc2]);
+  eq("목차 항목 - 맨 위 단계 제목만 · 빈 제목 · 인용 · 표 칸 제외", P.tocEntries(doc, 6), [["th1", 1, "1장 서론"], ["th2", 2, "배경"], ["th4", 4, "깊은 제목"]]);
   for (const k of ["body", "h1", "h2", "nope"]) eq(`스타일 풀기 ${k} - 서버와 같다`, P.styleOf(doc, k), ref.styles[k]);
 }
 eq("쪽 번호 글 - pageLabel(page_doc.page_label 과 같은 값)", [undefined, "lowerRoman", "upperRoman", "lowerLetter", "upperLetter", "dash"].map((f) => P.pageLabel(4, f)), ["4", "iv", "IV", "d", "D", "- 4 -"]);
@@ -169,5 +176,23 @@ eq("CSS - 미주 표시(data-enn) · 각주와 같이(1,i) · 묶음(구분선·
   eq("tableLook indent - 20 → marginLeft 20mm · width calc(100% - 20mm) / 가운데 · 오른쪽 정렬이면 marginLeft 없음(들여쓰기 무시) / 없으면 둘 다 없음",
     [a.style.marginLeft, a.style.width, c.style.marginLeft === "auto", r.style.marginLeft === "auto", n.style.marginLeft, n.style.width],
     ["20mm", "calc(100% - 20mm)", true, false, undefined, undefined]); }
+// 목차 그리기(가짜 DOM) - 제목 행 · 항목 행(수준 들여쓰기 · data-bid) · 쪽 번호 칸(setTocPages - 바뀐 칸만) · 같은 항목이면 다시 그리지 않음
+{
+  const mk = (tag) => { const e = { tagName: tag.toUpperCase(), children: [], dataset: {}, style: {}, className: "", textContent: "", colSpan: 1,
+    append(...x) { this.children.push(...x); }, appendChild(x) { this.children.push(x); }, replaceChildren(...x) { this.children = x; } };
+    Object.defineProperty(e, "lastChild", { get() { return this.children[this.children.length - 1]; } }); return e; };
+  const D = { createElement: mk }, el = mk("table"); el.ownerDocument = D;
+  el.querySelectorAll = (sel) => { const out = [], walk = (x) => { for (const c of x.children || []) { if (sel === "tr.pg-toc-item" && c.className === "pg-toc-item") out.push(c); walk(c); } }; walk(el); return out; };
+  const tb = { id: "toc1", type: "toc", levels: 2 }, a = P.fillToc(el, doc, tb), b = P.fillToc(el, doc, tb), rows = el.children[0].children;
+  eq("fillToc - 제목 행 + 항목 2(수준 2) · 들여쓰기 · 두 번째는 그대로", [a, b, rows.map((r) => r.className), rows[0].children[0].textContent, rows.map((r) => r.dataset.bid || ""), rows[2].children[0].style.paddingLeft, rows[1].children[0].children[0].children[0].textContent],
+    [true, false, ["pg-toc-head", "pg-toc-item", "pg-toc-item"], "목차", ["", "th1", "th2"], "5mm", "1장 서론"]);
+  const n1 = P.setTocPages(el, { th1: "1", th2: "iv" }), n2 = P.setTocPages(el, { th1: "1", th2: "iv" });
+  eq("setTocPages - 쪽 번호 칸 · 바뀐 칸만", [n1, n2, rows[1].children[1].textContent, rows[2].children[1].textContent], [2, 0, "1", "iv"]);
+  const e2 = mk("table"); e2.ownerDocument = D; P.fillToc(e2, doc, { id: "t2", type: "toc", title: "", levels: 1 });
+  eq("tocExportBody - 목차 있으면 가장 깊은 수준까지의 항목 중 매긴 것만 · 없으면 null", [P.tocExportBody(doc, { th1: "1", th2: "2", th4: "3", zz: "9" }), P.tocExportBody(doc, null),
+    P.tocExportBody({ blocks: [{ id: "a", type: "p", style: "h1", runs: [{ t: "x" }] }] }, { a: "1" }), P.tocExportBody({ blocks: [{ id: "t", type: "toc", levels: 4 }, ...doc.blocks.filter((b) => b.type === "p")] }, { th1: "1", th4: "3", th2: "" })],
+    [{ tocPages: { th1: "1", th2: "2" } }, { tocPages: {} }, null, { tocPages: { th1: "1", th4: "3" } }]);
+  eq("fillToc - 제목 없음(title \"\") · 수준 1", e2.children[0].children.map((r) => r.className), ["pg-toc-item"]);
+}
 console.log(fails ? `\n실패 ${fails}` : `\n전부 통과 (${n}사례)`);
 process.exit(fails ? 1 : 0);

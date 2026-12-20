@@ -105,7 +105,7 @@ d, _, _ = imp(para(f'<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrT
               + para('<w:hyperlink w:anchor="_Toc2">' + run("2. 본론") + fld("PAGEREF _Toc2 \\h", run("3")) + '</w:hyperlink>')
               + para('<w:r><w:fldChar w:fldCharType="end"/></w:r>') + para(run("본문 시작")))
 tx = texts(d)
-check("목차 필드 결과 문단 - 항목 글 · 쪽 번호가 남는다", tx[:2] == ["1. 서론1", "2. 본론3"] and "본문 시작" in tx and not any("TOC" in t for t in tx), tx)
+check("목차 필드 구간 → toc 블록(결과 문단은 버린다 - 12)", tx == ["본문 시작"] and d["blocks"][0]["type"] == "toc", (tx, d["blocks"][0]))
 
 # 3. 기호 · 이동 · smartTag · customXml · 수식 · 차트 · 숨김 글
 d, _, w = imp(para(run("가") + '<w:r><w:sym w:font="Symbol" w:char="F061"/></w:r><w:r><w:sym w:font="Wingdings" w:char="F0FC"/></w:r><w:r><w:sym w:font="Webdings" w:char="0041"/></w:r>')
@@ -254,9 +254,9 @@ def LI(i, kind, lv=0, **kw):
     return {"id": i, "type": "p", "list": {"kind": kind, "level": lv, **kw}, "runs": [{"t": i}]}
 
 
-LB = [LI("a1", "number", fmt="upperRoman", pat="(%1)", start=3), LI("a2", "number", fmt="upperRoman", pat="(%1)", start=3), LI("a3", "number", 1, fmt="ganada", pat="%2)"),
+LB = [LI("a1", "number", fmt="upperRoman", pat="(%1)", start=3), LI("a2", "number", fmt="upperRoman", pat="(%1)"), LI("a3", "number", 1, fmt="ganada", pat="%2)"),
       {"id": "x1", "type": "p", "runs": [{"t": "끊김"}]},
-      LI("b1", "number", fmt="upperRoman", pat="(%1)", start=3, cont=True), LI("b2", "number", fmt="decimalEnclosedCircle", pat="%1", restart=True),
+      LI("b1", "number", fmt="upperRoman", pat="(%1)", cont=True), LI("b2", "number", fmt="decimalEnclosedCircle", pat="%1", restart=True),
       {"id": "x2", "type": "p", "runs": [{"t": "끊김"}]},
       LI("c1", "number", multi=True), LI("c2", "number", 1, multi=True), LI("c3", "number", 2, multi=True),
       {"id": "x3", "type": "p", "runs": [{"t": "끊김"}]},
@@ -275,8 +275,18 @@ got = {b["id"]: {k: b["list"][k] for k in lk if k in b["list"]} for b in d2["blo
 order = [b["id"] for b in d2["blocks"] if b.get("list")]
 want = [{k: b["list"][k] for k in lk if k in b["list"]} for b in LB if b.get("list")]
 got_l = [got[i] for i in order]
-check("왕복 - 목록 필드(시작 값은 그 단계 문단마다 · 다단계는 모든 단계에 multi)", got_l == want, got_l)
+check("왕복 - 목록 필드(시작 값은 그 단계를 처음 세는 문단에만 · 다단계는 모든 단계에 multi)", got_l == want, got_l)
 check("왕복 - 머리 기호가 같다", list(P.list_markers(d2["blocks"]).values()) == [mk[b["id"]] for b in LB if b.get("list")], P.list_markers(d2["blocks"]))
+# 시작 3 목록 → 다른 문단 → 앞 목록에 이어(cont) 쓴 문단들 → export → import = 원래 list 값(cont 문단에 start 가 붙지 않는다) · 두 번 돌려도 같다
+SC = [LI("q1", "number", start=3), LI("q2", "number"), LI("q3", "number", 1), {"id": "qx", "type": "p", "runs": [{"t": "사이 글"}]},
+      LI("q4", "number", cont=True), LI("q5", "number"), LI("q6", "number", 1), {"id": "qy", "type": "p", "runs": [{"t": "끝"}]}]
+lists = lambda bs: [b.get("list") for b in bs if b.get("list")]  # noqa: E731
+_, sc1 = build(SC)
+r1 = back(sc1)[0]
+_, sc2 = build(r1["blocks"])
+r2 = back(sc2)[0]
+check("왕복 - start 3 목록 · cont 로 이은 목록 = 원래 list 값(2회 안정)", lists(r1["blocks"]) == lists(SC) and lists(r2["blocks"]) == lists(SC), (lists(r1["blocks"]), lists(r2["blocks"])))
+check("왕복 - 머리 기호도 같다", list(P.list_markers(r2["blocks"]).values()) == list(P.list_markers(SC).values()) == ["3.", "4.", "a.", "5.", "6.", "a."], P.list_markers(r2["blocks"]))
 # 기본 목록만 있는 문서의 numbering 은 전과 같은 글(꼴 abstract 1~4 · 시작 1)
 _, plain = build([LI("p1", "number"), LI("p2", "bullet")])
 check("기본 목록 - 새 abstractNum 없음", 'w:abstractNumId="10"' not in part(plain, "word/numbering.xml") and '<w:startOverride w:val="1"/>' in part(plain, "word/numbering.xml"))
@@ -329,6 +339,61 @@ for bad in ({"number": {"show": True, "pos": "footer-center", "fmt": "x"}}, {"fi
 _, plain = build([HP("b1", "본문")], page={"footer": {"blocks": [HP("f1", "꼬리")]}, "number": {"show": True, "pos": "footer-right"}})
 check("갈래 · 꼴이 없으면 전과 같은 글(footer1 · default · pgNumType/titlePg 없음)", "word/footer1.xml" in zipfile.ZipFile(io.BytesIO(plain)).namelist() and "pgNumType" not in part(plain, "word/document.xml")
       and "titlePg" not in part(plain, "word/document.xml") and "evenAndOdd" not in part(plain, "word/settings.xml"))
+
+# 12. 자동 목차 - 모형 검사 · 항목 · export(sdt + TOC 필드 + 결과 문단 + _Toc 책갈피 + PAGEREF + 스타일 + updateFields) · import 왕복 · Word 목차 가져오기
+H_ = lambda i, lv, t: {"id": i, "type": "p", "style": f"h{lv}", "runs": [{"t": t}]}  # noqa: E731
+TB = [{"id": "toc", "type": "toc", "levels": 2}, H_("s1", 1, "서론"), {"id": "p1", "type": "p", "runs": [{"t": "본문"}]}, H_("s2", 2, "배경 & 목적"), H_("s3", 3, "세부")]
+doc, data = build(TB)
+check("목차 검사 통과 · 항목(수준 2 까지)", P.validate(doc) is None and P.toc_entries(doc, 2) == [("s1", 1, "서론"), ("s2", 2, "배경 & 목적")], (P.validate(doc), P.toc_entries(doc, 2)))
+for bad in ({"levels": 7}, {"title": 3}):
+    e = P.validate(P.normalize({**P.new_page("v", "v"), "blocks": [{"id": "z", "type": "toc", **bad}]}))
+    check(f"목차 검사 - 틀린 값 거절 {bad}", e is not None, e)
+e = P.validate(P.normalize({**P.new_page("v", "v"), "blocks": [{"id": "t", "type": "table", "cols": [1], "rows": [{"id": "r", "cells": [{"id": "c", "blocks": [{"id": "z", "type": "toc"}]}]}]}]}))
+check("목차 검사 - 표 칸 안은 거절", e is not None and "본문 맨 위" in e, e)
+dx = part(data, "word/document.xml")
+check("export - 목차 콘텐츠 컨트롤 · TOC \\o 1-2 · 제목 '목차'", '<w:docPartGallery w:val="Table of Contents"/>' in dx and 'TOC \\o "1-2" \\h \\z \\u' in dx and '<w:pStyle w:val="TOCHeading"/>' in dx and ">목차<" in dx, dx[:1200])
+check("export - 결과 문단(TOC1 · TOC2 · 점선 오른쪽 탭 · 링크 · PAGEREF) · 수준 3 은 빼고", '<w:pStyle w:val="TOC1"/>' in dx and '<w:pStyle w:val="TOC2"/>' in dx and '<w:pStyle w:val="TOC3"/>' not in dx
+      and 'w:leader="dot"' in dx and '<w:hyperlink w:anchor="_Toc100000001"' in dx and "PAGEREF _Toc100000002 \\h" in dx and "배경 &amp; 목적" in dx, dx)
+check("export - 제목에 _Toc 책갈피(수준 2 까지)", '<w:bookmarkStart w:id="100000" w:name="_Toc100000001"/>' in dx and '<w:bookmarkEnd w:id="100001"/>' in dx and "_Toc100000003" not in dx, dx)
+check("export - 필드 끝은 마지막 항목 문단에 · begin/end 짝", dx.count('w:fldCharType="begin"') == dx.count('w:fldCharType="end"') and "<w:p><w:r><w:fldChar w:fldCharType=\"end\"/></w:r></w:p>" not in dx)
+sx = part(data, "word/styles.xml")
+check("export - 스타일 TOC Heading(개요 9) · toc 1~6", 'w:styleId="TOCHeading"' in sx and '<w:outlineLvl w:val="9"/>' in sx and 'w:styleId="TOC6"' in sx and '<w:name w:val="toc 1"/>' in sx)
+check("export - 쪽 번호를 모르면 updateFields", '<w:updateFields w:val="true"/>' in part(data, "word/settings.xml"))
+full = X.build(doc, toc_pages={"s1": "1", "s2": "2"})
+check("export - 쪽 번호(toc_pages)가 다 있으면 결과로 채우고 updateFields 없음", "updateFields" not in part(full, "word/settings.xml") and '<w:t xml:space="preserve">2</w:t>' in part(full, "word/document.xml"))
+part_ = X.build(doc, toc_pages={"s1": "1"})
+check("export - 쪽 번호를 일부만 받으면 받은 것만 채우고 updateFields(Word 가 다시 셈)", "updateFields" in part(part_, "word/settings.xml")
+      and re.search(r'PAGEREF _Toc100000001 \\h </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t xml:space="preserve">1</w:t>', part(part_, "word/document.xml")) is not None
+      and re.search(r'PAGEREF _Toc100000002 \\h </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t xml:space="preserve"></w:t>', part(part_, "word/document.xml")) is not None)
+full2 = X.build(doc, toc_pages={"s1": "iii", "s2": "- 4 -", "s3": "9"})
+check("export - 다 받으면(남는 id 는 무시) 꼴 그대로 · updateFields 없음", "updateFields" not in part(full2, "word/settings.xml") and ">- 4 -</w:t>" in part(full2, "word/document.xml") and ">iii</w:t>" in part(full2, "word/document.xml"))
+check("export - PDF 용(update_fields=False)은 updateFields 없음", "updateFields" not in part(X.build(doc, update_fields=False), "word/settings.xml"))
+_, plain = build([H_("s1", 1, "서론")])
+check("목차가 없으면 전과 같은 글(책갈피 · TOC 스타일 · updateFields 없음)", "bookmarkStart" not in part(plain, "word/document.xml") and "TOCHeading" not in part(plain, "word/styles.xml") and "updateFields" not in part(plain, "word/settings.xml"))
+d2, _, w2 = back(data)
+check("왕복 - toc 블록(수준 2 · 제목 기본) · 결과 문단은 버림 · 제목 문단은 그대로", [(b["type"], b.get("levels"), b.get("title")) for b in d2["blocks"][:1]] == [("toc", 2, None)]
+      and [P.runs_text(b.get("runs")) for b in d2["blocks"] if b["type"] == "p"][:4] == ["서론", "본문", "배경 & 목적", "세부"], d2["blocks"])
+check("왕복 - _Toc 책갈피 · 목차 링크는 경고하지 않는다", not any("책갈피" in x or "문서 안 링크" in x for x in w2), w2)
+doc3, data3 = build([{"id": "toc", "type": "toc", "title": ""}, H_("s1", 1, "하나")])
+check("왕복 - 제목 없음(title \"\")", back(data3)[0]["blocks"][0] == {"id": back(data3)[0]["blocks"][0]["id"], "type": "toc", "title": ""}, back(data3)[0]["blocks"][0])
+doc4, data4 = build([{"id": "toc", "type": "toc", "title": "차례", "levels": 4}, H_("s1", 1, "하나")])
+check("왕복 - 제목 글 · 수준 4", {k: back(data4)[0]["blocks"][0].get(k) for k in ("type", "title", "levels")} == {"type": "toc", "title": "차례", "levels": 4}, back(data4)[0]["blocks"][0])
+# Word 가 만든 목차 - 콘텐츠 컨트롤 없는 TOC 필드 구간(문단 셋에 걸침) → toc 블록 하나(제목 없음) · 결과 글은 버린다
+d, _, w = imp(para(f'<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> TOC \\o "1-4" \\h \\z \\u </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>'
+                   + '<w:hyperlink w:anchor="_Toc1">' + run("1. 서론") + fld("PAGEREF _Toc1 \\h", run("1")) + '</w:hyperlink>')
+              + para('<w:hyperlink w:anchor="_Toc2">' + run("2. 본론") + fld("PAGEREF _Toc2 \\h", run("3")) + '</w:hyperlink>')
+              + para('<w:r><w:fldChar w:fldCharType="end"/></w:r>') + para('<w:bookmarkStart w:id="0" w:name="_Toc1"/>' + run("본문 시작") + '<w:bookmarkEnd w:id="0"/>'))
+check("Word TOC 필드 구간 → toc 블록(수준 4 · 제목 없음) · 결과 문단 버림", [(b["type"], b.get("levels"), b.get("title")) for b in d["blocks"]][:2] == [("toc", 4, ""), ("p", None, None)]
+      and texts(d) == ["본문 시작"] and not any("책갈피" in x for x in w), (d["blocks"], w))
+
+# 목차 블록의 병합(한 쪽은 수준 · 다른 쪽은 제목) · 변경 비교 이름
+import deckmerge as DM  # noqa: E402
+base = P.new_page("m", "m", {"blocks": [{"id": "toc", "type": "toc"}, H_("s1", 1, "하나")]})
+ours, theirs = __import__("copy").deepcopy(base), __import__("copy").deepcopy(base)
+ours["blocks"][0]["levels"] = 2
+theirs["blocks"][0]["title"] = "차례"
+mg, cf = DM.merge3(base, ours, theirs)
+check("병합 - 목차 수준 · 제목을 따로 고치면 둘 다", mg["blocks"][0] == {"id": "toc", "type": "toc", "levels": 2, "title": "차례"} and not cf, (mg["blocks"][0], cf))
 
 print()
 print(f"실패 {len(fails)} / {n}" if fails else f"전부 통과 ({n}사례)")
