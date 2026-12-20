@@ -993,10 +993,58 @@ _NUM_PATTERNS = [  # (정규식, 종류) - 글 앞의 "1. " "1) " "(1) " "a. " "
 BULLET_HEAVY = "●■◆▲▼★◉"  # 글자 크기의 60% 로 그리는 굵은 기호(● 과 같게) - 나머지 기호·번호는 100%
 
 
-def bullet_num(text):
-    """글 앞의 번호(1. · a) · ① …)나 글머리 기호(* - · • ■ …)를 떼어 {label, scheme, start, rest[, kind=symbol]} 로. 없으면 None.
-    scheme 은 PPTX a:buAutoNum type(없으면 글자 그대로 buChar). 기호는 kind=symbol - 글머리 색으로 그린다."""
+# 로마 숫자 번호 - 글 앞 "II. " "iv) " 꼴(1~39 · I V X 만). 여러 글자면 로마 숫자, 한 글자(I · V · X · i · v · x)는 같은 목록(형제 항목)에
+#   같은 꼴(대소문자 · 구두점)의 여러 글자 로마 번호가 있을 때만(아니면 알파벳 - "I. " 뒤 "J. ") - render.js ROMAN_HEAD · romanCtx 와 같다
+_ROMAN_HEAD = re.compile(r"^\s*([ivx]+|[IVX]+)([.)])\s+(?=\S)")
+_ROMAN_OK = re.compile(r"^X{0,3}(IX|IV|V?I{0,3})$")
+
+
+def _roman_val(t):
+    u = t.upper()
+    if not _ROMAN_OK.match(u):
+        return 0
+    n = hi = 0
+    for ch in reversed(u):
+        v = {"I": 1, "V": 5, "X": 10}[ch]
+        n += -v if v < hi else v
+        hi = max(hi, v)
+    return n
+
+
+def _roman_key(t, sep):
+    return ("I" if t == t.upper() else "i") + sep
+
+
+def roman_ctx(texts):
+    """한 목록의 글들 → 그 목록에 있는 여러 글자 로마 번호 꼴 집합("I." · "i)" …)."""
+    out = set()
+    for t in texts:
+        m = _ROMAN_HEAD.match(str(t if t is not None else ""))
+        if m and len(m.group(1)) > 1 and _roman_val(m.group(1)):
+            out.add(_roman_key(m.group(1), m.group(2)))
+    return out
+
+
+def roman_of(n):
+    """순번 → 로마 숫자(대문자 · 1~3999, 그 밖은 아라비아 숫자) - render.js romanOf 와 같다."""
+    if not 1 <= n <= 3999:
+        return str(n)
+    out = ""
+    for v, r in ((1000, "M"), (900, "CM"), (500, "D"), (400, "CD"), (100, "C"), (90, "XC"), (50, "L"), (40, "XL"), (10, "X"), (9, "IX"), (5, "V"), (4, "IV"), (1, "I")):
+        while n >= v:
+            out += r
+            n -= v
+    return out
+
+
+def bullet_num(text, roman=None):
+    """글 앞의 번호(1. · a) · ① · II. …)나 글머리 기호(* - · • ■ …)를 떼어 {label, scheme, start, rest[, kind=symbol]} 로. 없으면 None.
+    scheme 은 PPTX a:buAutoNum type(없으면 글자 그대로 buChar). 기호는 kind=symbol - 글머리 색으로 그린다. roman = 그 목록의 roman_ctx(한 글자 로마 판정)."""
     s = str(text if text is not None else "")
+    rm = _ROMAN_HEAD.match(s)
+    if rm and _roman_val(rm.group(1)) and (len(rm.group(1)) > 1 or (roman and _roman_key(rm.group(1), rm.group(2)) in roman)):
+        t, sep = rm.group(1), rm.group(2)
+        return {"label": t + sep, "scheme": ("romanUc" if t == t.upper() else "romanLc") + ("Period" if sep == "." else "ParenR"), "start": _roman_val(t), "rest": s[rm.end():]}
     for rx, kind in _NUM_PATTERNS:
         m = rx.match(s)
         if not m:
@@ -1034,6 +1082,7 @@ def num_hang(label, size, hang):
 NUM_STYLES = {  # 번호 매기기 종류 → PPTX a:buAutoNum type(None 이면 글자 그대로 buChar)
     "1.": "arabicPeriod", "1)": "arabicParenR", "(1)": "arabicParenBoth", "a.": "alphaLcPeriod", "a)": "alphaLcParenR",
     "A.": "alphaUcPeriod", "A)": "alphaUcParenR", "①": "circleNumDbPlain", "가.": None,
+    "i.": "romanLcPeriod", "i)": "romanLcParenR", "I.": "romanUcPeriod", "I)": "romanUcParenR",
 }
 KOR_NUM = "가나다라마바사아자차카타파하"
 
@@ -1046,6 +1095,8 @@ def num_label(style, n):
         return chr(0x2460 + n - 1) if 1 <= n <= 20 else f"({n})"
     if style == "가.":
         return (KOR_NUM[n - 1] if 1 <= n <= len(KOR_NUM) else str(n)) + "."
+    if style in ("i.", "i)", "I.", "I)"):
+        return (roman_of(n) if style[0] == "I" else roman_of(n).lower()) + style[1]
     a = chr(96 + n) if 1 <= n <= 26 else str(n)
     return {"1.": f"{n}.", "1)": f"{n})", "(1)": f"({n})", "a.": f"{a}.", "a)": f"{a})", "A.": f"{a.upper()}.", "A)": f"{a.upper()})"}[style]
 
@@ -1115,11 +1166,11 @@ def bullet_rows(el):
     st = _js_int(el.get("start"))
     off = st - 1 if st is not None and st > 1 else 0  # 번호 시작 값(start - 항목 수준의 번호 매기기만 · 기본 1)
 
-    def row(text, lvl):
+    def row(text, lvl, roman):
         cnt[lvl] += 1
         for k in range(lvl + 1, len(cnt)):
             cnt[k] = 0
-        num = bullet_num(text) if auto else None  # 글 앞에 적은 번호·기호가 먼저
+        num = bullet_num(text, roman) if auto else None  # 글 앞에 적은 번호·기호가 먼저
         if num:
             text = num.pop("rest")
         elif lvl <= 1:
@@ -1127,11 +1178,12 @@ def bullet_rows(el):
         return [text, lvl, 0, num]
 
     def walk(items, lvl):  # items = 문자열 또는 {text, sub:[…]} - sub 의 항목도 {text, sub} 면 한 단계 더(4 단계 아래는 4 단계로)
+        roman = roman_ctx([it.get("text") if isinstance(it, dict) else it for it in items or []])  # 이 목록(형제 항목)의 로마 번호 꼴
         for it in items or []:
             if lvl == 0 and isinstance(it, str):
                 it = {"text": it}
             obj = lvl == 0 or isinstance(it, dict)
-            rows.append(row(it.get("text", "") if obj else it, lvl))
+            rows.append(row(it.get("text", "") if obj else it, lvl, roman))
             if obj and it.get("sub"):
                 walk(it["sub"], min(lvl + 1, len(BULLET_LVL) - 1))
 

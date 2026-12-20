@@ -577,8 +577,21 @@
     [/^\s*([·‧∙ㆍ•●○◦◎■□▪▫◆◇◈▲△▼▽▶►▸▹▷→➜➤➢✓✔✗✘✦✧★☆※◉⦁])\s*(?=\S)/, "symbol"],  // 글머리 기호(공백 없어도)
   ];
   const BULLET_HEAVY = "●■◆▲▼★◉";  // 글자 크기의 60% 로 그리는 굵은 기호(● 과 같게) - 나머지 기호·번호는 100%
-  function bulletNum(text) {
-    const s = String(text == null ? "" : text);
+  /** 로마 숫자 번호 - 글 앞 "II. " "iv) " 꼴(1~39 · I V X 만 - "CV." 같은 낱말은 아니다). 여러 글자(II · iv …)면 로마 숫자,
+      한 글자(I · V · X · i · v · x)는 같은 목록(형제 항목)에 같은 꼴(대소문자 · 구두점)의 여러 글자 로마 번호가 있을 때만 로마 숫자(아니면 알파벳 - "I. " 뒤 "J. ") - common 과 같다 */
+  const ROMAN_HEAD = /^\s*([ivx]+|[IVX]+)([.)])\s+(?=\S)/, ROMAN_OK = /^X{0,3}(IX|IV|V?I{0,3})$/;
+  const romanVal = (t) => { const u = t.toUpperCase(); if (!ROMAN_OK.test(u)) return 0; let n = 0, hi = 0; for (const ch of [...u].reverse()) { const v = { I: 1, V: 5, X: 10 }[ch]; n += v < hi ? -v : v; hi = Math.max(hi, v); } return n; };
+  /** 한 목록의 글들 → 그 목록에 있는 여러 글자 로마 번호 꼴 Set("I." · "i)" …) */
+  function romanCtx(texts) {
+    const out = new Set();
+    for (const t of texts) { const m = ROMAN_HEAD.exec(String(t == null ? "" : t)); if (m && m[1].length > 1 && romanVal(m[1])) out.add((m[1] === m[1].toUpperCase() ? "I" : "i") + m[2]); }
+    return out;
+  }
+  function bulletNum(text, roman) {
+    const s = String(text == null ? "" : text), rm = ROMAN_HEAD.exec(s);
+    if (rm && romanVal(rm[1]) && (rm[1].length > 1 || (roman && roman.has((rm[1] === rm[1].toUpperCase() ? "I" : "i") + rm[2])))) {
+      return { label: rm[1] + rm[2], scheme: (rm[1] === rm[1].toUpperCase() ? "romanUc" : "romanLc") + (rm[2] === "." ? "Period" : "ParenR"), start: romanVal(rm[1]), rest: s.slice(rm[0].length) };
+    }
     for (const [rx, kind] of NUM_PATTERNS) {
       const m = rx.exec(s); if (!m) continue;
       const rest = s.slice(m[0].length);
@@ -595,12 +608,16 @@
   const numHang = (label, size, hang) => label.length <= 1 ? hang : Math.max(hang, Math.ceil(size * ([...label].reduce((a, ch) => a + (ch.charCodeAt(0) > 0x2E80 ? 1.0 : 0.55), 0) + 0.25)));  // 한글·한자 같은 전각 글자는 1em
 
   /** 글머리 종류(marker · subMarker) - 번호 매기기 종류 → PPTX 자동 번호 type (common.NUM_STYLES 와 같다) */
-  const NUM_STYLES = { "1.": "arabicPeriod", "1)": "arabicParenR", "(1)": "arabicParenBoth", "a.": "alphaLcPeriod", "a)": "alphaLcParenR", "A.": "alphaUcPeriod", "A)": "alphaUcParenR", "①": "circleNumDbPlain", "가.": null };
+  const NUM_STYLES = { "1.": "arabicPeriod", "1)": "arabicParenR", "(1)": "arabicParenBoth", "a.": "alphaLcPeriod", "a)": "alphaLcParenR", "A.": "alphaUcPeriod", "A)": "alphaUcParenR", "①": "circleNumDbPlain", "가.": null,
+    "i.": "romanLcPeriod", "i)": "romanLcParenR", "I.": "romanUcPeriod", "I)": "romanUcParenR" };
+  /** 순번 → 로마 숫자(대문자 · 1~3999, 그 밖은 아라비아 숫자) */
+  const romanOf = (n) => { if (!(n >= 1 && n <= 3999)) return String(n); let out = ""; for (const [v, r] of [[1000, "M"], [900, "CM"], [500, "D"], [400, "CD"], [100, "C"], [90, "XC"], [50, "L"], [40, "XL"], [10, "X"], [9, "IX"], [5, "V"], [4, "IV"], [1, "I"]]) while (n >= v) { out += r; n -= v; } return out; };
   const KOR_NUM = "가나다라마바사아자차카타파하";
   function numLabel(style, n) {
     if (!(style in NUM_STYLES)) return null;
     if (style === "①") return n >= 1 && n <= 20 ? String.fromCharCode(0x2460 + n - 1) : `(${n})`;
     if (style === "가.") return (n >= 1 && n <= KOR_NUM.length ? KOR_NUM[n - 1] : String(n)) + ".";
+    if (/^[iI][.)]$/.test(style)) return (style[0] === "I" ? romanOf(n) : romanOf(n).toLowerCase()) + style[1];
     const a = n >= 1 && n <= 26 ? String.fromCharCode(96 + n) : String(n);
     return { "1.": `${n}.`, "1)": `${n})`, "(1)": `(${n})`, "a.": `${a}.`, "a)": `${a})`, "A.": `${a.toUpperCase()}.`, "A)": `${a.toUpperCase()})` }[style];
   }
@@ -620,18 +637,19 @@
   function bulletRows(el) {
     const gap = el.gap == null ? 14 : el.gap, sub = el.subGap == null ? 6 : el.subGap, rows = [], auto = el.autoNum !== false, cnt = [0, 0, 0, 0, 0];
     const st = parseInt(el.start, 10), off = st > 1 ? st - 1 : 0;  // 번호 시작 값(start - 항목 수준의 번호 매기기만 · 기본 1)
-    const row = (text, lvl) => {
+    const row = (text, lvl, roman) => {
       cnt[lvl] += 1; for (let k = lvl + 1; k < cnt.length; k++) cnt[k] = 0;  // 수준별 순번(번호 매기기용) - 하위는 상위 항목마다 다시 1부터
-      let num = auto ? bulletNum(text) : null;  // 글 앞에 적은 번호·기호가 먼저
+      let num = auto ? bulletNum(text, roman) : null;  // 글 앞에 적은 번호·기호가 먼저
       if (num) { text = num.rest; delete num.rest; } else num = lvl > 1 ? null : markerNum(lvl === 0 ? el.marker : el.subMarker, lvl, cnt[lvl] + (lvl ? 0 : off));  // 요소에 고른 글머리 종류
       return [text, lvl, 0, num];
     };
     // items = 문자열 또는 {text, sub:[…]} - sub 의 항목도 {text, sub} 면 한 단계 더(4 단계 아래는 4 단계로)
     const walk = (list, lvl) => {
+      const roman = romanCtx((list || []).map((it) => (it && typeof it === "object" ? it.text : it)));  // 이 목록(형제 항목)의 로마 번호 꼴
       for (let it of list || []) {
         if (lvl === 0 && typeof it === "string") it = { text: it };
         const obj = lvl === 0 || (it && typeof it === "object");
-        rows.push(row(obj ? it.text || "" : it, lvl));
+        rows.push(row(obj ? it.text || "" : it, lvl, roman));
         if (obj && it.sub && it.sub.length) walk(it.sub, Math.min(lvl + 1, BULLET_LVL.length - 1));
       }
     };

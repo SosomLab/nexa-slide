@@ -88,7 +88,8 @@ PRST_TO_SHAPE = {  # PowerPoint 프리셋(prstGeom prst) → 덱 shape 종류(re
     "flowChartProcess": "flowChartProcess", "flowChartDecision": "flowChartDecision", "flowChartDocument": "flowChartDocument", "flowChartInputOutput": "flowChartInputOutput",  # 순서도(0.22.23)
 }
 PRST_TO_SHAPE.update({k: k for k in PRESET_GEOM})  # 프리셋 기하 도형 43종 - 덱 이름 = prst 그대로(블록 화살표 · 순서도 · 설명선 · 별/현수막 · 기본 · 수식)
-AUTONUM_TO_MARKER = {"arabicPeriod": "1.", "arabicParenR": "1)", "arabicParenBoth": "(1)", "alphaLcPeriod": "a.", "alphaLcParenR": "a)", "alphaUcPeriod": "A.", "alphaUcParenR": "A)", "circleNumDbPlain": "①"}
+AUTONUM_TO_MARKER = {"arabicPeriod": "1.", "arabicParenR": "1)", "arabicParenBoth": "(1)", "alphaLcPeriod": "a.", "alphaLcParenR": "a)", "alphaUcPeriod": "A.", "alphaUcParenR": "A)", "circleNumDbPlain": "①",
+                     "romanLcPeriod": "i.", "romanLcParenR": "i)", "romanUcPeriod": "I.", "romanUcParenR": "I)"}  # 로마 숫자(덱 번호 형식 i. · i) · I. · I))
 _A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
 
 
@@ -2535,7 +2536,7 @@ def selftest(out_dir):
         ("PowerPoint 꼴 번호(모든 문단 startAt=5 · 하위 a) 다시 시작) → marker · start · subMarker", na.get("marker") == "1." and na.get("start") == 5 and na.get("subMarker") == "a)"
          and na.get("items") == ["첫째", {"text": "둘째", "sub": ["빨강", "초록"]}, {"text": "셋째", "sub": ["파랑", "노랑"]}, "넷째"]),
         ("PowerPoint 꼴 번호(startAt 없음) → marker", nbb.get("marker") == "1)" and "start" not in nbb and nbb.get("items") == ["가", "나", "다"]),
-        ("덱에 없는 번호 형식(로마 숫자)은 글 앞에 실제 번호", "marker" not in nr and nr.get("items") == ["I. 로마 하나", "II. 로마 둘", "III. 로마 셋"]),
+        ("로마 숫자 번호 형식 → marker I.(글 앞에 번호 없음)", nr.get("marker") == "I." and nr.get("items") == ["로마 하나", "로마 둘", "로마 셋"]),
         ("가운데 buNone = 끊김(새 목록) - 번호는 글 앞에", nn.get("items") == ["1. 앞", "번호 없음", "1. 뒤"]),
     ]
     # 3단계 - 마스터 · 레이아웃의 보이는 도형을 그 슬라이드 맨 아래에(잠금) · showMasterSp=0 · 같은 그림은 파일 하나
@@ -2581,7 +2582,7 @@ def _roman(n):
 
 def _auto_label(m, n):
     """자동 번호 종류(덱 marker 종류 또는 덱에 없는 PPTX buAutoNum type) · 번호 → 글 앞에 적을 번호 글자. 덱 9형식은 num_label,
-    그 밖은 type 이름(arabic · alphaLc · alphaUc · romanLc · romanUc + Period · ParenR · ParenBoth · Plain)으로 만든다(로마 숫자는 덱 자동 감지가 받지 못해 글로 남는다)."""
+    그 밖은 type 이름(arabic · alphaLc · alphaUc · romanLc · romanUc + Period · ParenR · ParenBoth · Plain)으로 만든다(로마 숫자 Period · ParenR 는 덱 형식 i. · i) · I. · I) - 그 밖 꼴은 글로 남는다)."""
     lab = num_label(m, n)
     if lab:
         return lab
