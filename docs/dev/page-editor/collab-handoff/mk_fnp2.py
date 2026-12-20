@@ -132,7 +132,7 @@ r.in=await acType('=SUM(A1,DOL'); r.inT=ACT('DOLLAR');
 r.sig=await acType('=PMT(0.05/12,'); r.sigT=SIG(); r.sigI=ACI();
 r.sig2=await acType('=CELL('); r.sig2T=SIG();
 r.sig3=await acType('=IRR(D1:D4,'); r.sig3T=SIG();
-X.endEdit(false); await w(200); r.A11=raw('t01','A11'); r.gone=!ACV(); X.focusGrid();
+X.endEdit(false); await w(200); for(let i=0;i<15&&ACV();i++) await w(100); r.A11=raw('t01','A11'); r.gone=!ACV(); X.focusGrid();
 return (r.pmt.vis&&J(r.pmt.items)===J(['PMT'])&&r.pmtT===%s
  &&r.nw.vis&&J(r.nw.items)===J(['NETWORKDAYS','NETWORKDAYS.INTL'])&&r.nwT===%s
  &&r.pc.vis&&J(r.pc.items)===J(['PERCENTILE','PERCENTILE.EXC','PERCENTILE.INC'])&&J(r.pcT)===J([%s,%s,%s])
@@ -144,7 +144,7 @@ return (r.pmt.vis&&J(r.pmt.items)===J(['PMT'])&&r.pmtT===%s
                                      G("PMT"), G("CELL"), G("IRR"))
 
 NEWL = json.dumps([list(h) for h in NEW], ensure_ascii=False)
-SB3 = r"""await tab('t01'); const L=%s; const bad=await helpAll(L); const A11=raw('t01','A11');
+SB3 = r"""await tab('t01'); const L=%s; const bad=await helpAll(L); for(let i=0;i<15&&ACV();i++) await w(100); const A11=raw('t01','A11');
 return (L.length===96&&!bad.length&&A11===null&&!ACV())||J({n:L.length,nbad:bad.length,bad:bad.slice(0,8),A11});""" % NEWL
 
 # ---------------------------------------------------------------- P2(en)

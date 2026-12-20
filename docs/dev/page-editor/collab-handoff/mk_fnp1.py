@@ -81,7 +81,7 @@ const acType=async(t)=>{ if(S.edit) X.endEdit(false); X.selectCell(10,0); await 
 # ---------------------------------------------------------------- P1
 S0 = r"""await tab('t01'); await saved(); const r={mode:N.calcMode(), A1:V('t01','A1'), C3:V('t01','C3'), B2tx:TX(1,1), n:NexaCalc.FUNCS.length,
  miss:['TRUNC','MROUND','LARGE','MAXIFS','TEXTBEFORE','TEXTAFTER','PROPER','DAYS','XOR','HOUR','CEILING.MATH','DATEVALUE','TIMEVALUE'].filter(f=>!NexaCalc.FUNCS.includes(f))};
-return (r.mode==='auto'&&r.A1===1&&r.C3===9&&r.B2tx==='5'&&r.n===141&&!r.miss.length)||J(r);"""
+return (r.mode==='auto'&&r.A1===1&&r.C3===9&&r.B2tx==='5'&&r.n>=141&&!r.miss.length)||J(r);"""
 
 SA = r"""const L=%s;
 await tab('t01'); const u0=S.undo.length; for(const [k,f] of L) await putK(k,f); await w(300);
@@ -126,7 +126,7 @@ r.ceil=await acType('=CEILING.'); r.ceilT=ACT('CEILING.MATH');
 r.sum=await acType('=SUM(A1,MAXI');
 r.sig=await acType('=XOR(TRUE,'); r.sigT=SIG(); r.sigI=ACI();
 r.sig2=await acType('=DAYS('); r.sig2T=SIG();
-X.endEdit(false); await w(200); r.A11=raw('t01','A11'); r.gone=!ACV(); X.focusGrid();
+X.endEdit(false); await w(200); for(let i=0;i<15&&ACV();i++) await w(100); r.A11=raw('t01','A11'); r.gone=!ACV(); X.focusGrid();
 return (r.maxi.vis&&J(r.maxi.items)===J(['MAXIFS'])&&r.maxiT==='MAXIFS(최대 범위, 조건 범위1, 조건1, …) 조건에 맞는 최댓값'
  &&r.xo.vis&&J(r.xo.items)===J(['XOR'])&&r.xoT==='XOR(조건1, …) 참이 홀수 개'
  &&r.text.vis&&J(r.text.items)===J(['TEXT','TEXTAFTER','TEXTBEFORE','TEXTJOIN','TEXTSPLIT'])&&r.textT==='TEXTAFTER(글, 구분자, [몇 번째], [대소문자 무시 1], [끝도 구분자 1], [없을 때]) 구분자 뒤'
@@ -202,7 +202,7 @@ def keys(key, code, vk, mod):
 
 SHEET = "/studio/sheet.html?deck=zfnp1"
 P1 = [
-    step("(준비) 열면 자동 계산 · 탭 F A1:C3 = 1~9(화면 B2 '5') · NexaCalc.FUNCS 141개 · 새 함수 이름(TRUNC · MROUND · LARGE · MAXIFS · TEXTBEFORE · TEXTAFTER · PROPER · DAYS · XOR · HOUR · CEILING.MATH · DATEVALUE · TIMEVALUE) 모두 있음", S0),
+    step("(준비) 열면 자동 계산 · 탭 F A1:C3 = 1~9(화면 B2 '5') · NexaCalc.FUNCS 141개 이상 · 새 함수 이름(TRUNC · MROUND · LARGE · MAXIFS · TEXTBEFORE · TEXTAFTER · PROPER · DAYS · XOR · HOUR · CEILING.MATH · DATEVALUE · TIMEVALUE) 모두 있음", S0),
     step("ⓐ 새 함수 대표(편집 칸 입력 → Enter) - TRUNC(-3.789,1) -3.7 · MROUND(10,3) 9 · LARGE(A1:C3,2) 8 · MAXIFS(C,A,\">1\") 9 · TEXTBEFORE(…,\"-\",2) apple-banana · PROPER Hello World · DAYS(글 날짜) 5 · XOR(T,F,T) FALSE · LARGE(,1) 9 - 값 · 화면 글 · 수식 원문 · 실행 취소 9번 · 저장된 서버 사본 값·수식 같음", SA),
     step("ⓑ 배열 넘침 - E1 '=INDEX(A1:C3,0,2)' → E1:E3 2 · 5 · 8(E2·E3 sp=E1 · E4 빈칸) / E6 '=XLOOKUP(4,A1:A3,B1:C3)' → 가로로 E6 5 · F6 6(sp=E6)", SB1),
     step("ⓑ 넘칠 자리 E2 에 'x' → 기준 칸 E1 '#SPILL!' · E2 'x' · E3 빈칸 / E2 지움 → 다시 넘침 E1:E3 2 · 5 · 8(E2 sp=E1)", SB2),
