@@ -30,6 +30,7 @@ CELL = re.compile(r"^([A-Z]{1,3})([1-9][0-9]*)$")
 ALIGN = {"left": "left", "center": "center", "right": "right", "fill": "fill", "justify": "justify", "distributed": "distributed"}  # 채우기 · 양쪽 맞춤 · 균등 분할
 VALIGN = {"top": "top", "middle": "vcenter", "bottom": "bottom", "justify": "vjustify", "distributed": "vdistributed"}
 HEX8 = re.compile(r"^#[0-9a-fA-F]{8}$")
+HEX = re.compile(r"^#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?$")
 
 
 def rgb6(c):
@@ -71,6 +72,12 @@ def font_names(deck, theme):
     return base, roles
 
 
+UNDERLINE = {True: 1, "double": 2, "singleAccounting": 33, "doubleAccounting": 34}  # 셀 키 u → XlsxWriter underline
+# 채움 무늬(patternFill patternType) → XlsxWriter pattern 번호(1 = solid 는 fill)
+PATTERNS = {"mediumGray": 2, "darkGray": 3, "lightGray": 4, "darkHorizontal": 5, "darkVertical": 6, "darkDown": 7, "darkUp": 8, "darkGrid": 9, "darkTrellis": 10,
+            "lightHorizontal": 11, "lightVertical": 12, "lightDown": 13, "lightUp": 14, "lightGrid": 15, "lightTrellis": 16, "gray125": 17, "gray0625": 18}
+
+
 def _num(v):
     return isinstance(v, (int, float)) and not isinstance(v, bool)
 
@@ -85,13 +92,28 @@ def cell_format(c):
     if c.get("i"):
         f["italic"] = True
     if c.get("u"):
-        f["underline"] = 1
+        f["underline"] = UNDERLINE.get(c["u"], 1) if isinstance(c["u"], (bool, str)) else 1  # true = 한 줄 · "double" 이중 · 회계용
     if c.get("strike"):
         f["font_strikeout"] = True
+    if c.get("va") in ("super", "sub"):  # 위 · 아래 첨자
+        f["font_script"] = 1 if c["va"] == "super" else 2
     if c.get("color"):
         f["font_color"] = rgb6(c["color"])
     if c.get("fill"):
         f["bg_color"], f["pattern"] = rgb6(c["fill"]), 1
+    pat = c.get("pat") if isinstance(c.get("pat"), dict) else None
+    if pat and PATTERNS.get(pat.get("t")):  # 채움 무늬 - 무늬 색(fg) · 바탕 색(bg) · 단색 채움(fill)보다 먼저
+        f["pattern"] = PATTERNS[pat["t"]]
+        f.pop("bg_color", None)
+        if HEX.match(str(pat.get("fg") or "")):
+            f["fg_color"] = rgb6(pat["fg"])
+        if HEX.match(str(pat.get("bg") or "")):
+            f["bg_color"] = rgb6(pat["bg"])
+    dg = c.get("diag") if isinstance(c.get("diag"), dict) else None
+    if dg and (dg.get("up") or dg.get("down")):  # 대각선 테두리 - 1 ↗ · 2 ↘ · 3 둘 다
+        f["diag_type"] = (1 if dg.get("up") else 0) + (2 if dg.get("down") else 0)
+        f["diag_border"] = border_style(dg) or 1
+        f["diag_color"] = rgb6(dg["c"]) if HEX.match(str(dg.get("c") or "")) else "#000000"
     if c.get("align") in ALIGN:
         f["align"] = ALIGN[c["align"]]
     if c.get("valign") in VALIGN:
@@ -136,6 +158,8 @@ def border_style(v):
         w = 0.75
     if w <= 0:
         return 0
+    if v.get("dbl"):  # 이중선(가져온 double - 화면은 두 줄로)
+        return 6
     if v.get("dash") == "dot":
         return 4
     if v.get("dash") == "dash":
@@ -582,6 +606,62 @@ def _shape_fx(out, shapes, pics=()):
     Path(out).write_bytes(buf.getvalue())
 
 
+def zip_fix(out, fixes):
+    """닫힌 xlsx 의 파트 글을 고친다 - fixes {파트 이름: 글 → 글}. 바뀐 것이 없으면 파일을 다시 쓰지 않는다(XlsxWriter 가 못 쓰는 것 - 그라데이션 · 보호 해시 등)"""
+    import io
+    import zipfile
+    if not fixes:
+        return
+    data = Path(out).read_bytes()
+    with zipfile.ZipFile(io.BytesIO(data)) as zin:
+        got = {n: fn(zin.read(n).decode("utf-8")) for n, fn in fixes.items() if n in zin.namelist()}
+        changed = {n: t for n, t in got.items() if t != zin.read(n).decode("utf-8")}
+        if not changed:
+            return
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zout:
+            for info in zin.infolist():
+                zout.writestr(info, changed[info.filename].encode("utf-8") if info.filename in changed else zin.read(info.filename))
+    Path(out).write_bytes(buf.getvalue())
+
+
+def grad_of(g):
+    """셀 키 grad → 깨끗한 그라데이션 {deg, stops[[위치 0~1, #RRGGBB]…], path?} 또는 None(못 쓰는 꼴)"""
+    if not isinstance(g, dict) or not isinstance(g.get("stops"), list):
+        return None
+    stops = [(float(p), str(c)[:7].upper()) for p, c in (s for s in g["stops"] if isinstance(s, (list, tuple)) and len(s) == 2) if _num(p) and HEX.match(str(c))]
+    if len(stops) < 2:
+        return None
+    out = {"deg": float(g["deg"]) if _num(g.get("deg")) else 0.0, "stops": stops}
+    if isinstance(g.get("path"), dict):
+        out["path"] = {k: float(g["path"].get(k) or 0) for k in ("l", "r", "t", "b")}
+    return out
+
+
+def grad_xml(g):
+    """그라데이션 → <fill><gradientFill …> (엑셀 styles.xml 꼴)"""
+    stops = "".join(f'<stop position="{p:g}"><color rgb="FF{c[1:]}"/></stop>' for p, c in g["stops"])
+    if g.get("path"):
+        p = g["path"]
+        head = f'<gradientFill type="path" left="{p["l"]:g}" right="{p["r"]:g}" top="{p["t"]:g}" bottom="{p["b"]:g}">'
+    else:
+        head = f'<gradientFill degree="{g["deg"]:g}">' if g["deg"] else "<gradientFill>"
+    return f"<fill>{head}{stops}</gradientFill></fill>"
+
+
+def _grad_styles(grads):
+    """styles.xml 의 자리 표시 단색 채움(그라데이션 칸) → gradientFill - <fills> 안에서만"""
+    def fix(t):
+        i, j = t.find("<fills"), t.find("</fills>")
+        if i < 0 or j < 0:
+            return t
+        part = t[i:j]
+        for ph, g in grads.items():
+            part = re.sub(rf'<fill><patternFill patternType="solid"><fgColor rgb="FF{ph[1:]}"/>.*?</fill>', lambda _m: grad_xml(g), part, flags=re.S)
+        return t[:i] + part + t[j:]
+    return fix
+
+
 def _shape_rgb(c):
     """도형 색 "#RRGGBB" / "#RRGGBBAA" → ("#RRGGBB", 투명도 0~100) · 그 밖(없음·토큰)은 None"""
     import re
@@ -632,6 +712,25 @@ def _export(deck, out, macros, tmp):
         wb.set_calc_mode("manual" if mode == "manual" else "auto_except_tables")
     cache, used = {}, set()
     doc_key = str(deck.get("id") or deck.get("title") or "")  # 댓글 GUID 의 바탕(같은 문서 = 같은 GUID)
+    grads = {}  # 그라데이션 자리 표시 색 → 그라데이션(같은 그라데이션 = 같은 색)
+    taken = set()
+
+    def grad_ph(g):
+        import json
+        if not taken:
+            taken.update(x.upper() for x in re.findall(r"#[0-9A-Fa-f]{6}", json.dumps(deck)))
+            taken.add("#")
+        for ph, x in grads.items():
+            if x == g:
+                return ph
+        n = len(grads)
+        while True:  # 문서가 쓰지 않는 색만 자리 표시로
+            ph = f"#{0x01FE00 + n:06X}"
+            n += 1
+            if ph not in taken:
+                break
+        grads[ph] = g
+        return ph
 
     def fmt(props):
         if not props:
@@ -701,6 +800,10 @@ def _export(deck, out, macros, tmp):
                 d["font"] = role_font[d["font"]]
             if d.get("link") and not d.get("color") and not d.get("u"):  # 링크 칸 기본 모양(파랑 밑줄 - 화면과 같다 · 가져올 때 이 모양이면 다시 뗀다)
                 d = {**d, "color": LINK_COLOR, "u": True}
+            gr = grad_of(d.get("grad")) if d.get("grad") else None
+            if gr:  # 그라데이션 채움 - XlsxWriter 에 없어 자리 표시 단색으로 쓰고 닫은 뒤 styles.xml 에서 바꾼다(_grad_styles)
+                d = {k: v for k, v in d.items() if k != "pat"}
+                d["fill"] = grad_ph(gr)
             f = fmt(cell_format(d))
             v = d.get("v")
             if ref in merged:
@@ -821,6 +924,8 @@ def _export(deck, out, macros, tmp):
     define_names(wb, deck)
     wb.close()
     _shape_fx(out, shape_fx, pic_fx)
+    if grads:
+        zip_fix(out, {"xl/styles.xml": _grad_styles(grads)})
     xlsx_comments.fx(out, tc_fx, doc_key)  # 댓글이 없으면 아무것도 하지 않는다
     return out
 

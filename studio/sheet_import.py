@@ -105,11 +105,19 @@ BORDER_W = {"medium": (1.5, None), "thick": (2.25, None), "double": (2.25, None)
 
 
 def border_side(style, c):
-    """XLSX 테두리 style · 색 → bd 의 변 값(thin · hair · 모르는 style = 색 글)"""
+    """XLSX 테두리 style · 색 → bd 의 변 값(thin · hair · 모르는 style = 색 글) · double = {c, w 2.25, dbl}(화면 두 줄 · 내보낼 때 double)"""
     w = BORDER_W.get(style)
     if not w:
         return c
-    return {"c": c, "w": w[0], **({"dash": w[1]} if w[1] else {})}
+    return {"c": c, "w": w[0], **({"dash": w[1]} if w[1] else {}), **({"dbl": True} if style == "double" else {})}
+
+
+# 옛 색 번호(indexed) 0~63 - 엑셀 기본 표(64 · 65 = 시스템 글자 · 바탕 = 색 없음)
+INDEXED = ["000000", "FFFFFF", "FF0000", "00FF00", "0000FF", "FFFF00", "FF00FF", "00FFFF"] * 2 + [
+    "800000", "008000", "000080", "808000", "800080", "008080", "C0C0C0", "808080", "9999FF", "993366", "FFFFCC", "CCFFFF", "660066", "FF8080", "0066CC", "CCCCFF",
+    "000080", "FF00FF", "FFFF00", "00FFFF", "800080", "800000", "008080", "0000FF", "00CCFF", "CCFFFF", "CCFFCC", "FFFF99", "99CCFF", "FF99CC", "CC99FF", "FFCC99",
+    "3366FF", "33CCCC", "99CC00", "FFCC00", "FF9900", "FF6600", "666699", "969696", "003366", "339966", "003300", "333300", "993300", "993366", "333399", "333333"]
+UNDERLINES = {"double": "double", "singleAccounting": "singleAccounting", "doubleAccounting": "doubleAccounting"}  # <u val> → 셀 키 u(한 줄은 true)
 
 
 def import_xlsx(src, title=None):
@@ -130,15 +138,18 @@ def import_xlsx(src, title=None):
             h = tc.get((THEME_ORDER + ["hlink", "folHlink"])[int(e.get("theme"))], "000000")
             t = float(e.get("tint") or 0)
             return _tint(h, t) if t else "#" + h.upper()
-        if e.get("indexed") is not None:
-            return {"8": "#000000", "9": "#FFFFFF", "10": "#FF0000", "12": "#0000FF", "64": None}.get(e.get("indexed"))
+        if e.get("indexed") is not None and e.get("indexed").isdigit():  # 옛 색 번호 - 통합 문서가 바꾼 표(indexedColors)가 먼저 · 64 · 65 = 시스템 색(없음)
+            ix = int(e.get("indexed"))
+            tbl = idx_colors if ix < len(idx_colors) and idx_colors[ix] else INDEXED
+            return "#" + tbl[ix][-6:].upper() if ix < len(tbl) else None
         return None
     ss = []
     if "xl/sharedStrings.xml" in names:
         for si in ET.fromstring(z.read("xl/sharedStrings.xml")).iter(N + "si"):
             ss.append("".join(t.text or "" for t in si.iter(N + "t")))
     st = ET.fromstring(z.read("xl/styles.xml")) if "xl/styles.xml" in names else None
-    fmts = {int(n.get("numFmtId")): n.get("formatCode") for n in (st.iter(N + "numFmt") if st is not None else [])}
+    idx_colors = [c.get("rgb") or "" for c in st.iter(N + "rgbColor")] if st is not None else []  # <colors><indexedColors> - 통합 문서가 바꾼 옛 색 표
+    fmts ={int(n.get("numFmtId")): n.get("formatCode") for n in (st.iter(N + "numFmt") if st is not None else [])}
     fonts = st.find(N + "fonts") if st is not None else None
     fills = st.find(N + "fills") if st is not None else None
     borders = st.find(N + "borders") if st is not None else None
@@ -178,8 +189,11 @@ def import_xlsx(src, title=None):
                 d["b"] = True
             if f.find(N + "i") is not None and f.find(N + "i").get("val") not in ("0", "false"):
                 d["i"] = True
-            if f.find(N + "u") is not None:
-                d["u"] = True
+            if f.find(N + "u") is not None and f.find(N + "u").get("val") != "none":
+                d["u"] = UNDERLINES.get(f.find(N + "u").get("val"), True)  # 이중 · 회계용 밑줄은 이름 그대로
+            va = f.find(N + "vertAlign")
+            if va is not None and va.get("val") in ("superscript", "subscript"):  # 위 · 아래 첨자
+                d["va"] = "super" if va.get("val") == "superscript" else "sub"
             if f.find(N + "strike") is not None and f.find(N + "strike").get("val") not in ("0", "false"):
                 d["strike"] = True
             c = color(f.find(N + "color"))
@@ -191,11 +205,31 @@ def import_xlsx(src, title=None):
             fn = f.find(N + "name")
             if fn is not None and fn.get("val") and fn.get("val") != base_font["name"]:  # 기본과 다른 칸 글꼴(화면·내보내기 font)
                 d["font"] = fn.get("val")
-        pf = fills[int(x.get("fillId") or 0)].find(N + "patternFill") if fills is not None else None
+        fe = fills[int(x.get("fillId") or 0)] if fills is not None and int(x.get("fillId") or 0) < len(fills) else None
+        pf = fe.find(N + "patternFill") if fe is not None else None
         if pf is not None and pf.get("patternType") == "solid":
             c = color(pf.find(N + "fgColor"))
             if c:
                 d["fill"] = c
+        elif pf is not None and pf.get("patternType") not in (None, "none"):  # 채움 무늬 - 무늬 색(fg) · 바탕 색(bg)
+            pat = {"t": pf.get("patternType")}
+            for k in ("fg", "bg"):
+                c = color(pf.find(N + k + "Color"))
+                if c:
+                    pat[k] = c
+            d["pat"] = pat
+        gf = fe.find(N + "gradientFill") if fe is not None else None
+        if gf is not None:  # 그라데이션 - 선형(degree) · 가운데에서(path)
+            stops = [[float(s.get("position") or 0), color(s.find(N + "color")) or "#FFFFFF"] for s in gf.findall(N + "stop")]
+            if len(stops) >= 2:
+                g = {"deg": float(gf.get("degree") or 0), "stops": [[int(p) if p.is_integer() else p, c] for p, c in stops]}
+                g["deg"] = int(g["deg"]) if g["deg"].is_integer() else g["deg"]
+                if gf.get("type") == "path":
+                    g.pop("deg")
+                    g["path"] = {k: float(gf.get(a) or 0) for k, a in (("l", "left"), ("r", "right"), ("t", "top"), ("b", "bottom"))}
+                elif not g["deg"]:
+                    g.pop("deg")
+                d["grad"] = g
         b = borders[int(x.get("borderId") or 0)] if borders is not None else None
         if b is not None:
             bd = {}
@@ -206,6 +240,11 @@ def import_xlsx(src, title=None):
             if bd:
                 vals = list(bd.values())
                 d["bd"] = vals[0] if len(bd) == 4 and all(isinstance(v, str) and v == vals[0] for v in vals) else bd
+            de = b.find(N + "diagonal")
+            up, dn = b.get("diagonalUp") in ("1", "true"), b.get("diagonalDown") in ("1", "true")
+            if de is not None and de.get("style") and de.get("style") != "none" and (up or dn):  # 대각선 테두리 {up, down, c, w, dash, dbl}
+                sd = border_side(de.get("style"), color(de.find(N + "color")) or "#000000")
+                d["diag"] = {**({"up": True} if up else {}), **({"down": True} if dn else {}), **(sd if isinstance(sd, dict) else {"c": sd})}
         al = x.find(N + "alignment")
         if al is not None:
             if al.get("horizontal") in ("left", "center", "right", "fill", "justify", "distributed"):  # 채우기 · 양쪽 맞춤 · 균등 분할도

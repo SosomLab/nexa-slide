@@ -140,13 +140,43 @@ def tabs_check():
         check("탭 - 두째 탭만 숨김이면 활성 그대로(activeTab 없음)", "activeTab" not in z.read("xl/workbook.xml").decode("utf-8"), "")
 
 
+# ---------------------------------------------------------------- 4. 무늬 · 그라데이션 · 대각선 · 이중선 · 첨자 · 이중 밑줄 · indexed 색
+LOOK_KEYS = ("v", "fill", "pat", "grad", "diag", "bd", "va", "u", "color")
+
+
+def look_check():
+    cells = {"A1": {"v": 1, "pat": {"t": "darkGrid", "fg": "#FF0000", "bg": "#FFFF00"}}, "A2": {"v": 2, "pat": {"t": "gray125", "fg": "#000000"}},
+             "A3": {"v": 3, "grad": {"deg": 90, "stops": [[0, "#FFFFFF"], [1, "#4472C4"]]}}, "A4": {"v": 4, "grad": {"stops": [[0, "#FF0000"], [0.5, "#00FF00"], [1, "#0000FF"]]}},
+             "A5": {"v": 5, "grad": {"path": {"l": 0.5, "r": 0.5, "t": 0.5, "b": 0.5}, "stops": [[0, "#FFFFFF"], [1, "#000000"]]}},
+             "A6": {"v": 6, "diag": {"up": True, "c": "#FF0000"}}, "A7": {"v": 7, "diag": {"up": True, "down": True, "c": "#0000FF", "w": 1.5}},
+             "A8": {"v": 8, "bd": {"b": {"c": "#000000", "w": 2.25, "dbl": True}}}, "A9": {"v": "x2", "va": "super"}, "A10": {"v": "H2O", "va": "sub"},
+             "A11": {"v": "이중", "u": "double"}, "A12": {"v": "회계", "u": "singleAccounting"}, "A13": {"v": "한 줄", "u": True},
+             "A14": {"v": 14, "grad": {"deg": 45, "stops": [[0, "#FFFFFF"], [1, "#4472C4"]]}}}
+    tabs, _, parts = roundtrip(doc_of({"cells": cells}), "look.xlsx")
+    st = parts["xl/styles.xml"]
+    check("모양 - 파일 형식(무늬 · gradientFill · diagonalUp/Down · double · vertAlign · 이중 밑줄)",
+          all(s in st for s in ('patternType="darkGrid"', 'patternType="gray125"', '<gradientFill degree="90">', '<gradientFill type="path" left="0.5"', 'diagonalUp="1"', 'diagonalDown="1"',
+                                'style="double"', '<vertAlign val="superscript"/>', '<u val="double"/>', '<u val="singleAccounting"/>')) and "01FE0" not in st, "")
+    got = {k: {kk: vv for kk, vv in cell(tabs[0], k).items() if kk in LOOK_KEYS} for k in cells}
+    check("모양 - 왕복", got == cells, {k: (got[k], cells[k]) for k in cells if got[k] != cells[k]})
+    src, _ = export(doc_of({"cells": {"B1": "가", "B2": "나"}}), "look-x0.xlsx")
+    sty = lambda t: t.replace("</fills>", '<fill><patternFill patternType="solid"><fgColor indexed="22"/><bgColor indexed="64"/></patternFill></fill></fills>').replace(  # noqa: E731
+        '<fills count="2">', '<fills count="3">').replace("</fonts>", '<font><sz val="11"/><color indexed="53"/><name val="Calibri"/></font><font><sz val="11"/><color indexed="12"/><name val="Calibri"/></font></fonts>').replace(
+        '<fonts count="1">', '<fonts count="3">').replace("</cellXfs>", '<xf numFmtId="0" fontId="1" fillId="2" borderId="0" applyFill="1" applyFont="1"/><xf numFmtId="0" fontId="2" fillId="0" borderId="0" applyFont="1"/></cellXfs>').replace(
+        '<cellXfs count="1">', '<cellXfs count="3">').replace("</styleSheet>", '<colors><indexedColors>' + '<rgbColor rgb="FF000000"/>' * 12 + '<rgbColor rgb="FF123456"/></indexedColors></colors></styleSheet>')
+    xs = patch(src, "look-x.xlsx", {"xl/styles.xml": sty, "xl/worksheets/sheet1.xml": lambda t: t.replace('<c r="B1" t="s">', '<c r="B1" s="1" t="s">').replace('<c r="B2" t="s">', '<c r="B2" s="2" t="s">')})
+    t = sheet_import.import_xlsx(xs)[0][0]
+    check("모양 - indexed 색(기본 표 22 · 53 · 통합 문서가 바꾼 12)", cell(t, "B1").get("fill") == "#C0C0C0" and cell(t, "B1").get("color") == "#FF6600" and cell(t, "B2").get("color") == "#123456",
+          (t["cells"].get("B1"), t["cells"].get("B2")))
+
+
 def main():
     for st in (sys.stdout, sys.stderr):
         try:
             st.reconfigure(encoding="utf-8", errors="replace")
         except Exception:  # noqa: BLE001
             pass
-    for fn in [links_check, align_check, tabs_check]:
+    for fn in [links_check, align_check, tabs_check, look_check]:
         try:
             fn()
         except Exception as e:  # noqa: BLE001 - 한 묶음이 죽어도 나머지는 돈다

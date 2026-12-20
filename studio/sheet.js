@@ -683,7 +683,11 @@
   const LINE_DEF = "#BFBFBF";  // 팔레트에 line 이 없을 때 테두리 색
   function bdColor(v) { if (v === true) v = "line"; if (typeof v !== "string" || !v) return null; const c = palColor(v); return /^#[0-9a-f]{3,8}$/i.test(c) ? c : LINE_DEF; }
   /** 테두리 값 → {t, r, b, l: {c(풀린 색), w(pt), dash?}}. "line"·"#hex" = 네 변 가는 실선(0.75pt), {t,r,b,l} = 변마다(없는 변은 선 없음 · 변 = 색 | {c, w, dash}) - sheetborder.js */
-  function bdSides(bd) { return SB.sides(bd, bdColor); }
+  function bdSides(bd) {
+    const o = SB.sides(bd, bdColor);
+    if (bd && typeof bd === "object") for (const s of ["t", "r", "b", "l"]) if (o[s] && bd[s] && bd[s].dbl) o[s].dbl = true;  // 이중선(가져온 double) - 그리기만 두 줄(edgeCss)
+    return o;
+  }
   /** 칸(td)의 테두리 CSS - b · r = 그 칸 아래·오른쪽 자리에 그릴 변 · t · l = 1행 위 · A열 왼쪽(td 에 border 가 없는 자리) · 변 = {c, w(pt), dash?} | null.
    *  격자 폭은 1px 고정(칸 폭 계산 · 선택 상자 · 틀 고정이 이 전제에 기댄다 - border-width 를 바꾸지 않는다):
    *  1px = border 색(+ 대시 · 점선은 border-style) · 굵은 실선 = border 1px + 나머지를 안쪽 그림자(inset) ·
@@ -693,6 +697,12 @@
     const one = (x, edge, own) => {
       if (!x) return;
       const n = SB.px(x.w), sty = x.dash === "dot" ? "dotted" : "dashed";
+      if (x.dbl) {  // 이중선 - 선 1px · 틈 1px · 선 1px 띠(배경 그림 - 대시 띠와 같은 자리)
+        const hz = edge === "top" || edge === "bottom";
+        if (own) out.push(`border-${edge}-color:transparent`);
+        img.push({ img: `linear-gradient(${hz ? 180 : 90}deg,${x.c} 0 1px,transparent 1px 2px,${x.c} 2px 3px)`, size: hz ? "100% 3px" : "3px 100%", pos: edge === "bottom" ? "left bottom" : edge === "right" ? "right top" : "left top" });
+        return;
+      }
       if (x.dash && n >= 2) { if (own) out.push(`border-${edge}-color:transparent`); img.push(SB.strip(edge, n, x.c, x.dash)); return; }
       if (!own) { if (x.dash) img.push(SB.strip(edge, n, x.c, x.dash)); else shd.push(edge === "top" ? `inset 0 ${n}px 0 ${x.c}` : `inset ${n}px 0 0 ${x.c}`); return; }
       out.push(`border-${edge}-color:${x.c}`); if (x.dash) out.push(`border-${edge}-style:${sty}`);
@@ -828,6 +838,10 @@
     if (o.b) cv.push("font-weight:700");
     if (o.i) cv.push("font-style:italic");
     if (o.u || o.strike) cv.push(`text-decoration:${[o.u ? "underline" : "", o.strike ? "line-through" : ""].filter(Boolean).join(" ")}`);
+    if (o.u === "double" || o.u === "doubleAccounting") cv.push("text-decoration-style:double");  // 이중 밑줄
+    const fx = fillFx(o);  // 채움 무늬 · 그라데이션 · 대각선 - 바탕 색은 칸(td), 그림은 글 상자(.cv) 배경(칸 테두리 띠와 겹치지 않게)
+    if (fx.bg && !o.fill) st.push(`background:${fx.bg}`);
+    if (fx.img) cv.push(`background-image:${fx.img}`);
     if (o.size) cv.push(`font-size:${+o.size}pt`);
     if (o.font) { const ff = cellFamily(o); if (ff) cv.push(`font-family:${ff}`); }
     const al = o.align || (isNum === "num" ? "right" : isNum === "mid" ? "center" : "left"), jt = al === "justify" || al === "distributed";
@@ -840,7 +854,36 @@
     if (o.vert) sp.push("writing-mode:vertical-rl", "text-orientation:upright", "white-space:pre");
     else if (+o.rot) sp.push(`transform:rotate(${-Math.max(-90, Math.min(90, +o.rot))}deg)`, "transform-origin:center", "display:inline-block", "overflow:visible");
     if (jt) sp.push("width:100%");
+    if (o.va === "super" || o.va === "sub") sp.push("font-size:.7em", "position:relative", `top:${o.va === "super" ? "-.45em" : ".2em"}`);  // 위 · 아래 첨자
     return [st.join(";"), cv.join(";"), sp.join(";")];
+  }
+  const HEXC = (v, d) => (/^#[0-9a-f]{6}/i.test(v || "") ? String(v).slice(0, 7) : d);
+  const mixHex = (a, b, t) => "#" + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - t) + parseInt(b.slice(i, i + 2), 16) * t).toString(16).padStart(2, "0")).join("").toUpperCase();
+  const PAT_MIX = { gray0625: 0.0625, gray125: 0.125, lightGray: 0.25, mediumGray: 0.5, darkGray: 0.75 };
+  /** 셀 키 pat(채움 무늬) · grad(그라데이션) · diag(대각선) → {bg 칸 바탕 색, img 글 상자 배경 그림} - 회색 무늬는 섞은 단색(대표 색) · 줄 무늬는 반복 그림 */
+  function fillFx(o) {
+    const imgs = []; let bg = "";
+    if (o.pat && typeof o.pat === "object" && o.pat.t) {
+      const fg = HEXC(o.pat.fg, "#000000"), b0 = HEXC(o.pat.bg, "#FFFFFF");
+      if (PAT_MIX[o.pat.t]) bg = mixHex(b0, fg, PAT_MIX[o.pat.t]);
+      else {
+        bg = b0; const w = /^dark/.test(o.pat.t) ? 2 : 1, line = (deg) => `repeating-linear-gradient(${deg}deg,${fg} 0 ${w}px,transparent ${w}px 4px)`;
+        imgs.push(...({ Horizontal: [line(0)], Vertical: [line(90)], Down: [line(45)], Up: [line(135)], Grid: [line(0), line(90)], Trellis: [line(45), line(135)] }[o.pat.t.replace(/^(dark|light)/, "")] || []));
+      }
+    }
+    if (o.grad && typeof o.grad === "object" && Array.isArray(o.grad.stops) && o.grad.stops.length >= 2) {
+      const stops = o.grad.stops.map((s) => `${HEXC(s[1], "#FFFFFF")} ${Math.round((+s[0] || 0) * 1000) / 10}%`).join(",");
+      const p = o.grad.path;
+      imgs.unshift(p ? `radial-gradient(circle at ${Math.round((+p.l || 0) * 100)}% ${Math.round((+p.t || 0) * 100)}%,${stops})` : `linear-gradient(${(+o.grad.deg || 0) + 90}deg,${stops})`);  // 엑셀 0° = 왼쪽 → 오른쪽(CSS 90deg)
+      bg = bg || HEXC(o.grad.stops[0][1], "");
+    }
+    const d = o.diag;
+    if (d && typeof d === "object" && (d.up || d.down)) {
+      const c = HEXC(d.c, "#000000"), h = Math.max(0.5, (SB.px(d.w) || 1) / 2), ln = (to) => `linear-gradient(to ${to},transparent calc(50% - ${h}px),${c} calc(50% - ${h}px) calc(50% + ${h}px),transparent calc(50% + ${h}px))`;
+      if (d.up) imgs.unshift(ln("top right"));
+      if (d.down) imgs.unshift(ln("bottom right"));
+    }
+    return { bg, img: imgs.join(",") };
   }
   /** 칸 정렬 확장 - 넘치지 않는 칸(채우기 · 양쪽 · 균등 · 회전 · 세로 쌓기 · 셀에 맞춤) */
   const noSpill = (o) => o.wrap || o.shrink || o.vert || +o.rot || o.align === "fill" || o.align === "justify" || o.align === "distributed";
@@ -1551,7 +1594,7 @@
       <div class="sec"><h4>표시 형식</h4><div class="row"><select data-k="fmtp">${FMTS.map(([f, l]) => opt(f, FMTS.some(([x]) => x === (o.fmt || "")) ? o.fmt : "__", l)).join("")}<option value="__"${FMTS.some(([x]) => x === (o.fmt || "")) ? "" : " selected"}>직접 입력</option></select><input data-k="fmt" value="${esc(o.fmt || "")}" placeholder="예: #,##0.00 · 0.0% · yyyy-mm-dd · @"></div><div class="hint" data-k="prev"></div></div>
       <div class="sec"><h4>맞춤</h4><div class="row">가로 <select data-k="align">${opt("", o.align, "일반")}${opt("left", o.align, "왼쪽")}${opt("center", o.align, "가운데")}${opt("right", o.align, "오른쪽")}${opt("fill", o.align, "채우기")}${opt("justify", o.align, "양쪽 맞춤")}${opt("distributed", o.align, "균등 분할")}</select> 세로 <select data-k="valign">${opt("", o.valign, "아래")}${opt("middle", o.valign, "가운데")}${opt("top", o.valign, "위")}${opt("justify", o.valign, "양쪽 맞춤")}${opt("distributed", o.valign, "균등 분할")}</select><label><input type="checkbox" data-k="wrap"${o.wrap ? " checked" : ""}> 줄바꿈</label></div>
         <div class="row">들여쓰기 <input type="number" data-k="indent" min="0" max="15" step="1" value="${+o.indent || 0}" style="width:52px"> 글 회전 <input type="number" data-k="rot" min="-90" max="90" step="1" value="${+o.rot || 0}" style="width:58px" title="도 - 위로 + · 아래로 −">°<label><input type="checkbox" data-k="vert"${o.vert ? " checked" : ""}> 세로 쌓기</label><label><input type="checkbox" data-k="shrink"${o.shrink ? " checked" : ""}> 셀에 맞춤</label></div></div>
-      <div class="sec"><h4>글꼴</h4><div class="row"><label><input type="checkbox" data-k="b"${o.b ? " checked" : ""}> <b>굵게</b></label><label><input type="checkbox" data-k="i"${o.i ? " checked" : ""}> <i>기울임</i></label><label><input type="checkbox" data-k="u"${o.u ? " checked" : ""}> <u>밑줄</u></label><label><input type="checkbox" data-k="strike"${o.strike ? " checked" : ""}> <s>취소선</s></label> 크기 ${NexaFormat.sizeHtml({ attr: 'data-k="size"', list: sizes, value: +(o.size || defSize()), title: "글자 크기(pt)", unit: "pt" })}</div>
+      <div class="sec"><h4>글꼴</h4><div class="row"><label><input type="checkbox" data-k="b"${o.b ? " checked" : ""}> <b>굵게</b></label><label><input type="checkbox" data-k="i"${o.i ? " checked" : ""}> <i>기울임</i></label><label><input type="checkbox" data-k="u"${o.u ? " checked" : ""}> <u>밑줄</u></label><label><input type="checkbox" data-k="strike"${o.strike ? " checked" : ""}> <s>취소선</s></label> 첨자 <select data-k="va">${opt("", o.va, "없음")}${opt("super", o.va, "위 첨자")}${opt("sub", o.va, "아래 첨자")}</select> 크기 ${NexaFormat.sizeHtml({ attr: 'data-k="size"', list: sizes, value: +(o.size || defSize()), title: "글자 크기(pt)", unit: "pt" })}</div>
         <div class="row">글자색 <input type="color" data-k="color" value="${esc(/^#[0-9a-f]{6}$/i.test(o.color || "") ? o.color : "#000000")}"><label><input type="checkbox" data-k="colorOn"${o.color ? " checked" : ""}> 지정</label> 채우기 <input type="color" data-k="fill" value="${esc(/^#[0-9a-f]{6}$/i.test(o.fill || "") ? o.fill : "#FFFFFF")}"><label><input type="checkbox" data-k="fillOn"${o.fill ? " checked" : ""}> 지정</label></div></div>
       <div class="acts"><span class="hint">Enter = 확인 · Esc = 닫기</span><span style="flex:1"></span><button class="chip sm" data-d="no">취소</button><button class="chip sm primary" data-d="ok">확인</button></div>`;
     document.body.appendChild(dlg);
@@ -1572,11 +1615,12 @@
       const want = { fmt: g("fmt").value.trim() || undefined, align: g("align").value || undefined, valign: g("valign").value || undefined, wrap: g("wrap").checked || undefined,
         b: g("b").checked || undefined, i: g("i").checked || undefined, u: g("u").checked || undefined, strike: g("strike").checked || undefined,
         size: +g("size").value === defSize() ? undefined : +g("size").value, color: g("colorOn").checked ? g("color").value.toUpperCase() : undefined, fill: g("fillOn").checked ? g("fill").value.toUpperCase() : undefined,
-        indent: Math.max(0, Math.min(15, Math.round(+g("indent").value || 0))) || undefined, rot: g("vert").checked ? undefined : Math.max(-90, Math.min(90, Math.round(+g("rot").value || 0))) || undefined, vert: g("vert").checked || undefined, shrink: g("shrink").checked || undefined };
-      const have = { fmt: o.fmt || undefined, align: o.align || undefined, valign: o.valign || undefined, wrap: o.wrap || undefined, b: o.b || undefined, i: o.i || undefined, u: o.u || undefined, strike: o.strike || undefined,
+        indent: Math.max(0, Math.min(15, Math.round(+g("indent").value || 0))) || undefined, rot: g("vert").checked ? undefined : Math.max(-90, Math.min(90, Math.round(+g("rot").value || 0))) || undefined, vert: g("vert").checked || undefined, shrink: g("shrink").checked || undefined, va: g("va").value || undefined };
+      const have = { fmt: o.fmt || undefined, align: o.align || undefined, valign: o.valign || undefined, wrap: o.wrap || undefined, b: o.b || undefined, i: o.i || undefined, u: o.u ? true : undefined, strike: o.strike || undefined,
         size: o.size && +o.size !== defSize() ? +o.size : undefined, color: o.color ? String(o.color).toUpperCase() : undefined, fill: o.fill ? String(o.fill).toUpperCase() : undefined,
-        indent: +o.indent || undefined, rot: +o.rot || undefined, vert: o.vert || undefined, shrink: o.shrink || undefined };
+        indent: +o.indent || undefined, rot: +o.rot || undefined, vert: o.vert || undefined, shrink: o.shrink || undefined, va: o.va || undefined };
       const patch = {}; for (const k of Object.keys(want)) if (want[k] !== have[k]) patch[k] = want[k];
+      if ("fill" in patch && (o.pat || o.grad)) Object.assign(patch, { pat: undefined, grad: undefined });  // 채우기를 바꾸면 가져온 무늬 · 그라데이션은 지운다(엑셀과 같다)
       close();
       if (Object.keys(patch).length) mutate(() => { const sh = sheet(); eachCell(S.sel, (r, c, k) => { const x = { ...cellObj(sh, k), ...patch }; for (const kk of Object.keys(patch)) if (patch[kk] === undefined) { const st = styleOf(x.s); if (st && st[kk]) x[kk] = kk === "size" ? defSize() : false; else delete x[kk]; } putCell(sh, k, x); }); });
     };
