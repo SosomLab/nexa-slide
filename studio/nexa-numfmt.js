@@ -109,7 +109,7 @@
         const b = src.slice(i + 1, j), bl = b.toLowerCase(); let m;
         i = j + 1;
         if ((m = COND_RX.exec(b.trim()))) { sec.cond = [m[1], +m[2]]; continue; }
-        if (b[0] === "$") { const sym = b.slice(1).split("-")[0]; if (sym) lit(sym); if (b.includes("-") && /412$/i.test(b.slice(b.indexOf("-") + 1).trim())) sec.ko = true; continue; }  // 로캘 표지 412(한국어) - AM/PM = 오전/오후 · ddd/dddd = 요일(numfmt.py 와 같다)
+        if (b[0] === "$") { const sym = b.slice(1).split("-")[0]; if (sym) lit(sym); if (b.includes("-") && /^(?:[0-9a-f]*412|ko(?:-kr)?)$/i.test(b.slice(b.indexOf("-") + 1).trim())) sec.ko = true; continue; }  // 로캘 표지 412(한국어) - AM/PM = 오전/오후 · ddd/dddd = 요일(numfmt.py 와 같다)
         if (/^(h+|m+|s+)$/i.test(b)) { T.push({ t: "e" + bl[0], n: b.length, r: "[" + b + "]" }); sec.date = true; continue; }
         if (COLORS[bl]) { sec.color = COLORS[bl]; continue; }
         if ((m = /^(?:color|색)\s*(\d+)$/i.exec(b.trim()))) { const k = +m[1]; if (k >= 1 && k <= 56) sec.color = "#" + PALETTE[k - 1]; continue; }
@@ -187,9 +187,25 @@
     Object.assign(sec, { ip, fp, ep, di, ei, group, scale });
   }
   const cache = new Map();
+  /** 그리기 전 정규화(numfmt.py excel_code 와 같다) - Excel 이 받지 않아 General 로 내보내는 코드(%% 잇달음)는 General · 지수의 소문자 e 는 E */
+  function excelCode(code) {
+    if (!code || /^general$/i.test(code)) return code;
+    let out = "", q = false, b = false, bare = "";
+    for (let i = 0; i < code.length; i++) {
+      let ch = code[i];
+      if (q) q = ch !== '"';
+      else if (b) b = ch !== "]";
+      else if (ch === '"') q = true;
+      else if (ch === "[") b = true;
+      else { if (ch === "e" && "+-".includes(code[i + 1] || "x") && i && "0#?.".includes(code[i - 1]) && (i < 2 || !"\\_*".includes(code[i - 2]))) ch = "E"; bare += ch; }
+      out += ch;
+    }
+    return /%%/.test(bare) ? "General" : out;
+  }
   function compile(code) {
     code = code == null ? "" : String(code);
     let c = cache.get(code); if (c) return c;
+    const key = code; code = excelCode(code);  // Excel 이 보일 꼴로 그린다(캐시는 원래 코드로)
     let secs = splitSections(code).slice(0, 4).map(parseSection);
     if (code === "" || /^general$/i.test(code)) secs = [];
     let text = null, nums = secs;
@@ -197,7 +213,7 @@
     else if (secs.length && secs[secs.length - 1].at) { text = secs[secs.length - 1]; nums = secs.slice(0, -1); }
     c = { nums, text, date: nums.some((s) => s.date) };
     if (cache.size > 2000) cache.clear();
-    cache.set(code, c);
+    cache.set(key, c);
     return c;
   }
 
