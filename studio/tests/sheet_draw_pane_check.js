@@ -43,7 +43,7 @@ eq("놓기 - 스크롤하지 않았으면 자리 그대로(사분면만 화면 �
 // 배선(정적) - 틀 고정이 없으면 전과 같은 길 · 스크롤 · 다시 그리기 · 고르기 · 글 편집 칸이 같은 층 규칙을 탄다
 const body = (name) => fnOf(name);
 eq("배선 - renderDrawings: 틀 고정이 없으면 innerHTML = out.join(\"\") 그대로 · 있으면 사분면 층", [/if \(!fzOn\) box\.innerHTML = out\.join\(""\)/.test(body("renderDrawings")), /class="drw-q" data-q=/.test(body("renderDrawings"))], [true, true]);
-eq("배선 - onGridScroll 틀 고정 분기 · markDrawings 에서 placeDraws", [/placePins\(\); placeDraws\(\)/.test(body("onGridScroll")), /placeDraws\(\)/.test(body("markDrawings"))], [true, true]);
+eq("배선 - onGridScroll 틀 고정 분기 · markDrawings 에서 placeDraws", [/sheet\(\)\.freeze\) placeDraws\(\);/.test(body("onGridScroll")), /placeDraws\(\)/.test(body("markDrawings"))], [true, true]);
 eq("배선 - 손잡이 상자 · 도형 글 편집 칸은 손잡이 층(#drawUi) 안", [/drawUi\(\)\.appendChild\(box\)/.test(body("drawHandles")), /drawUi\(\)\.appendChild\(box\)/.test(body("startShapeEdit"))], [true, true]);
 eq("배선 - placeDraws 는 층도 손잡이 층 표시도 없으면 바로 돌아간다(틀 고정 없음 = 불변)", /if \(!layers\.length && !\(ui && ui\.style\.zIndex\)\) return;/.test(body("placeDraws")), true);
 eq("배선 - 끌어 놓기(move)만 화면 자리의 사분면으로(화살표 · 크기는 매인 사분면 그대로)", /why === "move"[^\n]*drawDrop\(/.test(src), true);

@@ -51,6 +51,13 @@ eq("placeSel - 선택 상자 · 기준 칸 상자 · 복사 상자는 placeParts
 eq("placeSel - 채우기 손잡이 = 범위 오른쪽 아래 칸의 사분면 층(#selLay) · 편집 중에만 숨김", [/paneLayer\(\$\("#selLay"\), drawQ\(g\.r2, g\.c2, frz\(\)\)\)/.test(ps), /H\.hidden = !!S\.edit;/.test(ps)], [true, true]);
 eq("placeParts - 조각마다 사분면 층으로 옮기고 덧 조각(.pq-x · q-<id>)은 남는 만큼 지운다", [/paneLayer\(host, q\.q\)/.test(pp), /classList\.add\("pq-x"\)/.test(pp), /classList\.add\(`q-\$\{el\.id\}`\)/.test(pp), /ex\.splice\(Math\.max\(0, parts\.length - 1\)\)\.forEach\(\(e\) => e\.remove\(\)\)/.test(pp), /sx\(\)|sy\(\)/.test(pp)], [true, true, true, true, false]);
 eq("마크업 - #selLay(.pqh) > .pq[00] 안에 #clipBox · #selBox · #curBox · #fillHandle", /<div id="selLay" class="pqh"><div class="pq" data-q="00">\s*<div id="clipBox" class="ov" hidden><\/div>\s*<div id="selBox" class="ov"><\/div>\s*<div id="curBox" class="ov"><\/div>\s*<div id="fillHandle"/.test(html), true);
+// (b) 표시(data-pin) · 변경 표시
+const pins = fnOf(sj, "placePins"), pm = fnOf(side, "placeMarks"), rm = fnOf(side, "renderMarks");
+eq("placePins - data-pin 표시마다 placeParts(덧 조각 .pq-x 는 건너뜀) · 스크롤 값 · paneOf 없음", [/querySelectorAll\("#gridIn \[data-pin\]:not\(\.pq-x\)"\)/.test(pins), /placeParts\(el, \{ r1, c1, r2, c2 \}\)/.test(pins), /sx\(\)|sy\(\)|paneOf|clipPath/.test(pins)], [true, true, false]);
+eq("변경 표시 - 표지마다 data-i(층으로 옮겨도 P.marks 와 짝) · placeMarks = x.placeParts · paneOf 없음", [/<div class="cm" data-i="\$\{i\}"><\/div>/.test(rm), /querySelectorAll\("\.cm\[data-i\]:not\(\.pq-x\)"\)/.test(pm), /x\.placeParts\(el, g\)/.test(pm), /paneOf|clipPath/.test(side)], [true, true, true, false]);
+eq("api - paneOf 대신 placeParts 를 내보낸다 · sheet.js 에 paneOf · placeQ 없음", [/undo: aiUndo \}, placeParts, mergeAt,/.test(sj), /paneOf|placeQ/.test(sj)], [true, false]);
+eq("마크업 - 표시 · 변경 표시 · 참조 테두리 · 그림 = 담는 틀(.pqh)", [/<div id="marks" class="pqh"><\/div>/.test(html), /<div id="chgMarks" class="pqh"><\/div>/.test(html), /<div id="refMarks" class="pqh"><\/div>/.test(html), /<div id="draws" class="pqh"><\/div>/.test(html)], [true, true, true, true]);
+eq("onGridScroll - 선택 상자 · 표시 · 변경 표시를 스크롤 때 다시 놓지 않는다", /placeSel|placePins|onPlace|placeParts/.test(fnOf(sj, "onGridScroll")), false);
 // CSS - 층 · 쌓임
 eq("CSS - .pqh = #gridIn 크기 · 누름은 지나감 / .pq 00 = absolute z 1 · 10 = sticky 위 z 3 · 01 = sticky 왼쪽 z 3 · 11 = sticky 둘 다 z 5", [
   /\.pqh \{ position: absolute; left: 0; top: 0; right: 0; bottom: 0; pointer-events: none; \}/.test(html),

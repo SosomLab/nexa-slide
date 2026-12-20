@@ -813,7 +813,7 @@
   }
   let vRaf = 0, vTim = 0;
   function onGridScroll() {  // 그린 범위 끝에 가까워지면 다시 그린다
-    if (S.deck && sheet().freeze) { placePins(); placeDraws(); if (window.NexaSheetSide) NexaSheetSide.onPlace(); }  // 틀 고정 - (선택 상자 · 채우기 손잡이는 사분면 층 sticky 라 스스로 붙는다) 고정 칸 쪽 표시가 따라오고 스크롤 쪽은 고정 칸 밑으로(필터 ▼ · 유효성 ▼ · 목록 밖 값 표지는 칸 안이라 스스로 따라간다)
+    if (S.deck && sheet().freeze) placeDraws();  // 틀 고정 - 그림 층(선택 상자 · 채우기 손잡이 · 표시 · 변경 표시는 사분면 층 sticky 라 스스로 붙는다) - 고정 칸 쪽이 따라오고 스크롤 쪽은 고정 칸 밑으로(필터 ▼ · 유효성 ▼ · 목록 밖 값 표지는 칸 안이라 스스로 따라간다)
     if (G.rows <= VIRT || vRaf) return;
     // 다음 화면 그리기 때 한 번 - 창이 가려져 있거나 바쁘면 rAF 가 오지 않아 그린 범위가 그대로 남는다(멀리 간 칸이 안 그려짐) → 150ms 안에 안 오면 타이머로
     const redraw = () => {
@@ -1366,12 +1366,6 @@
   //   고정 쪽 층은 sticky 라 브라우저가 고정 칸(td.fz sticky)과 같은 프레임에 붙이고, 스크롤 쪽이 고정 칸 밑으로 들어가는 것은 쌓임(z)이 덮는다(엑셀과 같다).
   //   전에는 scroll 이벤트에서 스크롤 값만큼 좌표를 다시 놓았는데, 브라우저가 스크롤을 먼저 합성해 고정 쪽 표지가 한 프레임 이상 내용과 함께 밀렸다 돌아왔다(흔들림)
   const frz = () => effFz(sheet());
-  function paneOf(r, c) {  // 그 칸이 있는 사분면의 이동량(dx·dy)과 가림 선(cx·cy, 내용 좌표 - 이보다 왼쪽·위는 고정 칸이 덮는다)
-    const fz = frz();
-    if (!fz.r && !fz.c) return { dx: 0, dy: 0, cx: null, cy: null };
-    const fr = r < fz.r, fc = c < fz.c;
-    return { dx: fc ? sx() : 0, dy: fr ? sy() : 0, cx: fc ? null : sx() + G.colX[fz.c], cy: fr ? null : sy() + G.rowY[fz.r] };
-  }
   /** 범위 g 를 틀 고정 사분면 조각으로 - [{ q, r1, c1, r2, c2 }] · 모서리 → 고정 행 띠 → 고정 열 띠 → 스크롤 차례(첫 조각에 범위의 왼쪽 위) · 틀 고정이 없으면 g 하나("00") */
   function paneParts(g, fz) {
     const out = [];
@@ -1720,15 +1714,12 @@
     }).join("");
     placePins();
   }
-  /** 격자 위 표시(data-pin="r1,c1,r2,c2")를 틀 고정에 맞춰 놓는다 - 고정 칸의 표시는 스크롤을 따라가고, 스크롤 쪽 표시는 고정 칸 밑으로 가린다(placeQ·sheetside placeMarks 와 같은 규칙).
-   *  전에는 수식 참조 테두리·요청 범위·AI 변경 칸이 내용과 같이 스크롤돼 고정된 칸을 떠났다 */
+  /** 격자 위 표시(data-pin="r1,c1,r2,c2" - 요청 범위 · AI 변경 칸 · 함께 보는 사람 · 수식 참조 테두리)를 칸이 든 사분면 층에 놓는다(placeParts - 선택 상자 · 변경 표시와 같은 층 규칙).
+   *  고정 칸의 표시는 sticky 층이라 스크롤을 스스로 따라가고, 스크롤 쪽 표시는 고정 칸 밑으로 들어간다(쌓임). 사분면에 걸친 범위는 조각으로(꼬리표는 첫 조각에만).
+   *  그린 뒤 · 격자가 바뀐 뒤에만 부른다 - 스크롤 이벤트에서 부르지 않는다(전에는 스크롤마다 좌표를 다시 놓아 한 프레임 늦게 따라왔다) */
   function placePins() {
     if (!S.deck) return;
-    for (const el of document.querySelectorAll("#gridIn [data-pin]")) {
-      const [r1, c1, r2, c2] = el.dataset.pin.split(",").map(Number), R = rectOf({ r1, c1, r2, c2 }), p = paneOf(r1, c1);
-      const x = R.x + p.dx, y = R.y + p.dy, w = R.w + 1, h = R.h + 1, t = p.cy == null ? 0 : Math.max(0, p.cy - y), l = p.cx == null ? 0 : Math.max(0, p.cx - x);
-      Object.assign(el.style, { left: x + "px", top: y + "px", clipPath: t || l ? `inset(${t}px 0 0 ${l}px)` : "", visibility: t >= h || l >= w ? "hidden" : "" });
-    }
+    for (const el of document.querySelectorAll("#gridIn [data-pin]:not(.pq-x)")) { const [r1, c1, r2, c2] = el.dataset.pin.split(",").map(Number); placeParts(el, { r1, c1, r2, c2 }); }
   }
   const MIRROR = ["fontFamily", "fontSize", "fontWeight", "fontStyle", "letterSpacing", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "textAlign"];
   function mirror(el, hl, refs, box) {
@@ -3315,7 +3306,7 @@
     x: { selMix, shiftAxis, G, sheet, key, parseRef, colHidden, rowHidden, rectOf, colIndex, parseRange, rangeName, colName, cellObj, putCell, mutate, renderAll, renderSel, selectRange, selectCell, clampRange, eachCell, toggleOn, toast, openMenu,
       endEdit, startEdit, focusGrid, pasteText, scrollIntoView, growSize, clone, ED, esc,
       // 패널 속성·기록·변경 탭(sheetside.js)
-      api, TAB, LS, FMTS, ai: { hl: () => AI.hl, diff: (rid) => AI.diff[rid], load: loadAiDiff, show: showAi, undo: aiUndo }, paneOf, mergeAt, styleOf, defSize, rawText, normSheet, setupVba, place, drawId, drawPick, markDrawings, drawDelete, assetUrl, inRange, switchTab, save, snapshot, afterChange, setZoomRef: () => Z } };
+      api, TAB, LS, FMTS, ai: { hl: () => AI.hl, diff: (rid) => AI.diff[rid], load: loadAiDiff, show: showAi, undo: aiUndo }, placeParts, mergeAt, styleOf, defSize, rawText, normSheet, setupVba, place, drawId, drawPick, markDrawings, drawDelete, assetUrl, inRange, switchTab, save, snapshot, afterChange, setZoomRef: () => Z } };
   // 뒤에 실리는 모듈(sheetx.js · sheetside.js)까지 다 실린 뒤에 시작한다 - 응답이 스크립트보다 먼저 오면 초기화가 중간에 죽었다
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
 })();
