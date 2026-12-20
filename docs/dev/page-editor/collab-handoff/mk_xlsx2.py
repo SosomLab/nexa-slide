@@ -92,7 +92,7 @@ S_["t02"]["cells"] = {"A1": {"v": "지역", "b": True}, "B1": {"v": "금액", "b
                       "A4": "부산", "B4": {"v": 700, "fmt": F}, "C4": "c", "A5": "서울", "B5": {"v": 2300, "fmt": F}, "C5": "b",
                       "A6": "서울", "B6": {"v": 900, "fmt": F}, "C6": "d"}
 S_["t03"]["cells"].update({"A5": "귤", "B5": 4, "A6": "요약", "B6": {"f": "=SUBTOTAL(109,$B$2:$B$5)", "v": 14}})
-S_["t03"]["filter"] = {"ref": "A1:B5"}  # 요약 행을 켠 표를 범위로 바꾸면 필터(A1:B5)가 남는다(표 ref A1:B6 과 달라 지우지 못함 - 실측 · 제품 확인 필요)
+# 표 탭 filter 없음 - 요약 행을 켠 표를 범위로 바꾸면 표가 건 필터(요약 행을 뺀 A1:B5)도 지운다(cfa8d1b · tableFilterOwned)
 S_["t04"].update({"cells": {"A1": "항목", "B1": "값", "A2": "x", "B2": 1, "A4": "y", "B4": 2, "A5": "z", "B5": 3},
                   "print": {"area": "A1:B5", "titleRows": "1:1"}, "conds": [{"range": "B2:B5", "type": "gt", "value": 1, "style": {"fill": "#FFC7CE"}}],
                   "tables": [{"name": "매출표", "ref": "A1:B5", "cols": ["항목", "값"], "style": "TableStyleLight9"}], "hiddenRows": ["5"]})
@@ -275,7 +275,7 @@ return (r.f&&r.ref==='A1:B4'&&r.head&&r.st==='TableStyleMedium2'&&r.nst===10&&r.
  &&r.bg[0]==='rgb(68, 114, 196)'&&r.bg[1]==='rgb(218, 227, 243)'&&r.bg[2]!==r.bg[1]&&r.bg[3]===r.bg[1]&&J(r.h)===J(['rgb(255, 255, 255)','700'])&&r.btn===2)||J(r);"""
 
 # ④ 아래 줄(5행) 입력 → ref A1:B5(필터도) · 데이터 ▾ 표 › 요약 행 켜기 → A6 '요약' · B6 =SUBTOTAL(109,표1[수량]) = 14 · 범위로 변환 → 표 없음 · B6 수식 = $B$2:$B$5
-# (요약 행을 켠 뒤 변환하면 필터 A1:B5 가 남는다 - 표 ref(A1:B6)와 달라 지우지 않음. 현재 동작 그대로 적어 두고 판정하지 않는다 - 회신 '제품 이상 의심')
+# (요약 행을 켠 뒤 변환하면 표가 건 필터 A1:B5(요약 행을 뺀 머리+본문)도 지운다 - cfa8d1b · 머리 ▼ 0)
 S4B = sub(r"""await tab('t03'); const r={}; await put('A5','귤'); await put('B5','4'); r.ref1=SH().tables[0].ref; r.flt1=(SH().filter||{}).ref;
 await sel('A2'); await dataM(); await MCLICK('표'); r.tm=MENU(); clrT(); await MCLICK('요약 행 켜기'); await w(400); r.t1=TOAST();
 r.tb2=JK(SH().tables); r.a6=V('A6'); r.b6f=(raw('B6')||{}).f; await until(()=>V('B6')===14,4000); r.b6v=V('B6'); r.flt2=(SH().filter||{}).ref;
@@ -285,7 +285,7 @@ r.tb3=SH().tables===undefined; r.b6f2=(raw('B6')||{}).f; await until(()=>V('B6')
 await away(); r.a2=bg('A2'); r.btn=qa('#grid td[data-r="0"] .flt').length;
 return (r.ref1==='A1:B5'&&r.flt1==='A1:B5'&&J(r.tm)===J(['‹ 표','표로 만들기…Ctrl+L','표 스타일›','요약 행 켜기','범위로 변환'])&&r.t1==='요약 행을 넣었습니다 - 끝 열 = SUBTOTAL(109, …)'
  &&r.tb2===JK([{name:'표1',ref:'A1:B6',cols:['품목','수량'],style:'TableStyleMedium2',totals:true}])&&r.a6==='요약'&&r.b6f==='=SUBTOTAL(109,표1[수량])'&&r.b6v===14&&r.flt2==='A1:B5'
- &&J(r.tot)===J(['700',true])&&r.t2==='표 표1 를 범위로 바꿨습니다'&&r.tb3&&r.b6f2==='=SUBTOTAL(109,$B$2:$B$5)'&&r.b6v2===14&&r.cells&&r.a2!=='rgb(218, 227, 243)')||J(r);""",
+ &&J(r.tot)===J(['700',true])&&r.t2==='표 표1 를 범위로 바꿨습니다'&&r.tb3&&r.b6f2==='=SUBTOTAL(109,$B$2:$B$5)'&&r.b6v2===14&&r.flt3===null&&r.cells&&r.a2!=='rgb(218, 227, 243)'&&r.btn===0)||J(r);""",
           T3F={k: pc(c) for k, c in S_["t03"]["cells"].items()})
 
 # ⑤ 행 3 전체 고르고 Ctrl++ → 칸 · print.area(A1:B5) · titleRows 그대로 · conds(B2:B5) · tables(A1:B5) · hiddenRows(4 → 5) · 저장본도 같음(서버 sheet_struct)
@@ -386,14 +386,14 @@ P1 = [
     step("② A2:A5 수식 '=$B2>500'(노랑 채움 · 값 칸 이름 '수식 =' · 도움말) · C2:C5 데이터 막대(서식 칸 숨김) · D2:D5 아이콘 3방향 화살표(16종 · ↓→↑ · 33 · 67%) · E2:E5 3색 색조 → conds 6개 · condMap = cond_eval/condEval 실측 · 화면 A2 노랑 · C2 막대 빨강(음수) · C3 파랑 · D2 ↓ 빨강 · D3 → 노랑 · D4 ↑ 초록 · E2/E3/E4 색조 · B2 빨강 그대로", S2),
     step("③ 정렬 탭 A1 → 데이터 ▾ 정렬… - '정렬 - A1:C6' · 머리글 켬(굵게) · + 기준 추가 → 정렬 기준 지역(A) · 다음 기준 금액(B) · 열 목록 '지역 (A)' '금액 (B)' '메모 (C)' / 금액 내림차순 → 확인 → 대구 1200 · 부산 1500 · 부산 700 · 서울 2300 · 서울 900(칸 서식 #,##0 같이) · 알림 'A2:C6 를 기준 2개로 정렬했습니다 (첫 줄은 머리글)' · 실행 취소 1 · B2 보이는 글 '1,200'", S3),
     step("④ 표 탭 A1 에서 Ctrl+L → 표 만들기 창(데이터 A1:B4 · 머리글 포함 · 스타일 10개 중 보통 2) → tables [표1 A1:B4 품목 · 수량 TableStyleMedium2] · filter A1:B4 · 알림 · 화면 머리 #4472C4 흰 굵게 · 줄무늬 1 · 3 줄 #DAE3F3 · 머리 ▼ 2개", S4A),
-    step("④ 아래 줄 A5 '귤' · B5 4 → 표 A1:B5(필터도) / 데이터 ▾ 표 › [표로 만들기…(끔) · 표 스타일 › · 요약 행 켜기 · 범위로 변환] 요약 행 켜기 → A6 '요약' · B6 =SUBTOTAL(109,표1[수량]) = 14 · 요약 행 굵게 · 위 선 / 범위로 변환 → 표 없음 · B6 =SUBTOTAL(109,$B$2:$B$5) = 14 · 줄무늬 없어짐(필터 A1:B5 는 남음 - 판정 밖)", S4B),
+    step("④ 아래 줄 A5 '귤' · B5 4 → 표 A1:B5(필터도) / 데이터 ▾ 표 › [표로 만들기…(끔) · 표 스타일 › · 요약 행 켜기 · 범위로 변환] 요약 행 켜기 → A6 '요약' · B6 =SUBTOTAL(109,표1[수량]) = 14 · 요약 행 굵게 · 위 선 / 범위로 변환 → 표 없음 · B6 =SUBTOTAL(109,$B$2:$B$5) = 14 · 줄무늬 없어짐 · 표가 건 필터 A1:B5 도 지워짐(filter 없음 · 머리 ▼ 0 - cfa8d1b)", S4B),
     step("⑤ 삽입 탭 행 3 전체 고르고 Ctrl++ → 칸 y z 가 4 · 5행 · print.area A1:B5 · titleRows 1:1 그대로 · conds B2:B5 · 표 매출표 A1:B5 · hiddenRows 4 → 5 · 실행 취소 1 · 저장본(서버 sheet_struct)도 같음", S5),
     step("⑥ 정렬 탭 내보내기 ▾ › CSV 내보내기 - 지금 탭 › 보이는 값 (.csv) → 요청 POST /api/export/zxlsx2?fmt=csv&tab=t02&values=shown&delim=comma · 응답 ok · /out/zxlsx2.csv · 이름 '시트 XLSX 2.csv' · 받기 · 알림 / 받은 바이트 = UTF-8 BOM + '지역,금액,메모 … 대구,\"1,200\",e …'(export_csv 실측) / values=raw = 1200 …", S6A),
     step("⑥ 내보내기 ▾ › 가져오기 › CSV · TSV 파일을 새 탭으로… (견본.csv · CP949 바이트) → action csvCells 응답(쉼표 · cp949 · 경고 · 칸 15) · 새 탭 '견본'으로 넘어감 · 칸 = sheet_csv.parse 실측(1,234 → #,##0 · 12% → 0% · 날짜 → yyyy-mm-dd · '007 → 글 · 따옴표 안 쉼표) · 알림 · 보이는 글", S6B),
     step("⑥ 서버 경로 POST /api/decks {action import, name 견본.csv} → 시트 문서 '견본' 한 탭 · 칸 = to_doc 실측 · 경고 CP949 한 줄 → 바로 지움", S6C),
     step("⑦ 붙여 탭 A1(10) 복사 → C1:C5 고르고 Ctrl+Alt+V → 골라 붙여넣기 창의 연산 넷(더하기 · 빼기 · 곱하기 · 나누기 켬) · '연산 - 곱하기' → C1 10 · C2 20 · C3 =(C1+C2)*10 = 300 · C4 '글' 그대로 · 빈 칸 C5 0 · 실행 취소 1 · 고른 범위 그대로", S7),
     step("⑧ 붙여 탭 A1 → 데이터 ▾ 이동 옵션… - '이동 옵션 - 사용한 범위 전체' · 빈 셀 · 수식 · 상수 · 조건부 서식 · 데이터 유효성 · 수식이면 값 종류 칸 보임 / 수식 → 확인 → E1 고름 · td.gsp 2 · 막대 '이동 옵션 - 수식 1/2' → ▶ C3 2/2 → ▶ E1 1/2 → ✕ 막대 · 표시 없음", S8),
-    step("⑨ XLSX 왕복(서버 API · Office 없음) - 끝 상태(화면 · 저장본) = ①~⑧ 기대 투영 / POST /api/export/zxlsx2 → POST /api/decks import → 경고 없음 · 7탭 · 가져온 탭 = 저장본 탭 완전히 같음(조건부 서식 전 종류 33개 · 조건 탭 6개 · 표 매출표 · 숨긴 행 5 · 필터 · 수식 값 · CSV 탭 - id · size 만 뺌) · 가져온 문서 바로 지움", S9),
+    step("⑨ XLSX 왕복(서버 API · Office 없음) - 끝 상태(화면 · 저장본) = ①~⑧ 기대 투영 / POST /api/export/zxlsx2 → POST /api/decks import → 경고 없음 · 7탭 · 가져온 탭 = 저장본 탭 완전히 같음(조건부 서식 전 종류 33개 · 조건 탭 6개 · 표 매출표 · 숨긴 행 5 · 수식 값 · CSV 탭(필터 없음) - id · size 만 뺌) · 가져온 문서 바로 지움", S9),
 ]
 P2 = [bare("⑩ 정리 - zxlsx2 와 남았으면 가져온 문서(XLSX · CSV) 지우기(휴지통) · 확대 · nexa-clip 기억 지움 · 덱 목록에 zxlsx2 없음", S10)]
 
