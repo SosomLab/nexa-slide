@@ -447,7 +447,7 @@
     const o = T.ordered(blocks(), s.a, s.f); if (!o) return;
     const ia = blocks().findIndex((b) => b.id === o[0].id), ib = blocks().findIndex((b) => b.id === o[1].id);
     snapshot(why || "format");
-    S.deck.blocks = blocks().map((b, k) => (k >= ia && k <= ib && T.isText(b) ? fn(b) : b));
+    S.deck.blocks = P.fixStarts(blocks(), blocks().map((b, k) => (k >= ia && k <= ib && T.isText(b) ? fn(b) : b)));  // 목록 시작 값은 그 단계 첫 문단에만
     ed.refresh(s); afterChange();
   }
   function setList(kind) {
@@ -3625,7 +3625,7 @@
     layout();
     syncEndnotes();  // 밖(AI·가져오기)에서 미주를 단 문서 - 묶음을 그리기 전에 맞춘다(다음 저장에 함께 나간다)
     ed = T.mount($("#ed"), {
-      get: blocks, set: (b, why) => { snapshot(why); reanchor(S.deck.blocks, b); S.deck.blocks = b; afterChange(); }, newId,
+      get: blocks, set: (b, why) => { snapshot(why); reanchor(S.deck.blocks, b); S.deck.blocks = P.fixStarts(S.deck.blocks, b); afterChange(); }, newId,  // 목록 시작 값은 그 단계 첫 문단에만(fixStarts)
       nextStyle: (b) => { const n = P.styleOf(S.deck, b.style).next; return n === undefined ? undefined : n === "body" ? null : n; },
       decorate: (el, b) => P.decorate(el, b, S.deck, ctx, P.markers(blocks())[b.id]),
       renderBlock: (b) => (b.type === "table" ? tableEl(b) : P.blockEl(S.deck, b, ctx)),

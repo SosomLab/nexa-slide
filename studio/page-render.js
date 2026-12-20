@@ -70,6 +70,43 @@
     return out;
   }
 
+  /** 번호 목록의 셈(markers 와 같은 셈) - 블록 id → { run: 이어진 목록 문단 묶음 번호, lv, n: 셈 값, first: 그 단계를 처음 세나, base: 그 단계를 처음 셀 때의 시작 값 } */
+  function listCounts(blocks) {
+    const out = {}; let counts = {}, bases = {}, prev = null, saved = null, run = 0;
+    for (const b of blocks || []) {
+      const ls = b && b.type === "p" ? b.list : null;
+      if (!ls) { if (prev) { saved = [counts, bases]; run++; } counts = {}; bases = {}; prev = null; continue; }
+      const lv = ls.level || 0;
+      if (!prev && ls.cont && saved) { counts = { ...saved[0] }; bases = { ...saved[1] }; } else if (!prev || ls.restart) { counts = {}; bases = {}; }
+      for (const k of Object.keys(counts)) if (+k > lv) { delete counts[k]; delete bases[k]; }
+      if (ls.kind === "number") {
+        const first = counts[lv] === undefined;
+        if (first) { counts[lv] = Number.isInteger(ls.start) ? ls.start : 1; bases[lv] = counts[lv]; } else counts[lv]++;
+        out[b.id] = { run, lv, n: counts[lv], first, base: bases[lv] };
+      } else out[b.id] = { run, lv, n: 0, first: false, base: 0 };
+      prev = ls;
+    }
+    return out;
+  }
+  /** 목록 시작 값(start) 저장 규칙 - 그 목록 · 그 단계를 **처음 세는 문단에만**(DOCX 가져오기 _strip_starts 와 같다). 고친 뒤(prev → next) 부른다:
+   *  ① 처음 세는 문단이 아닌데 start 가 있으면 뺀다(보이는 번호는 그대로 - 셈에 쓰이지 않는다)
+   *  ② 시작 값을 가진 첫 문단이 지워지거나 합쳐져 다음 문단이 처음 세게 되면 그 단계의 시작 값을 옮긴다(번호가 그대로 이어지게 - Word 와 같다)
+   *  고친 목록 묶음(블록이 바뀌었거나 셈이 달라진 묶음)만 본다 - 손대지 않은 목록의 옛 꼴(모든 문단에 start)은 그대로 읽힌다. 바뀐 블록만 새 객체 */
+  function fixStarts(prev, next) {
+    const old = listCounts(prev), now = listCounts(next), pb = new Set(prev || []), dirty = new Set();
+    for (const b of next || []) { const c = now[b.id]; if (!c) continue; const o = old[b.id]; if (!pb.has(b) || !o || o.n !== c.n || o.first !== c.first) dirty.add(c.run); }
+    if (!dirty.size) return next;
+    let changed = false;
+    const out = (next || []).map((b) => {
+      const c = now[b.id]; if (!c || !dirty.has(c.run) || b.list.kind !== "number") return b;
+      const has = Number.isInteger(b.list.start), o = old[b.id];
+      if (!c.first && b.list.start !== undefined) { const l = { ...b.list }; delete l.start; changed = true; return { ...b, list: l }; }
+      if (c.first && !has && o && !o.first && o.base !== 1) { changed = true; return { ...b, list: { ...b.list, start: o.base } }; }
+      return b;
+    });
+    return changed ? out : next;
+  }
+
   // ---------------------------------------------------------------- 미주(PG-105) - 글 조각의 en(미주 글). 번호 = 로마자 소문자(i, ii …) 문서 순서, 글은 본문 끝의 묶음 블록 {type: "endnotes"}
   /** 미주 번호 글(1 → i · 4 → iv) - 목록의 셋째 단계 번호와 같은 꼴에서 점을 뺀다 */
   const roman = (n) => numberLabel(n, 2).slice(0, -1);
@@ -669,5 +706,5 @@
 `;
   function injectCss(d) { d = d || document; if (d.getElementById("pg-css")) return; const s = d.createElement("style"); s.id = "pg-css"; s.textContent = CSS; d.head.appendChild(s); }
 
-  root.NexaPage = { SIZES, LIST_INDENT, pageBox, colRatio, styleOf, numberLabel, NUM_FMTS, fmtNum, listPat, pageLabel, markers, blockCss, decorate, tableGrid, tableClass, tableLook, rowLook, bandOf, cellLook, reserveOf, applyReserve, rotBox, wrapBox, floatOf, floatX, floatY, floatStack, applyFloat, roman, endnoteList, fillEndnotes, tocEntries, fillToc, setTocPages, tocExportBody, TOC_LEVELS, BM_RE, bodyBlocks, bookmarks, refTarget, seqNumbers, blockText, fillFields, fieldValue, pageRefTargets, blockEl, objectSvg, borderCss, shadowCss, effectCss, cropBox, cropImgCss, objectEl, renderInto, CSS, injectCss };
+  root.NexaPage = { SIZES, LIST_INDENT, pageBox, colRatio, styleOf, numberLabel, NUM_FMTS, fmtNum, listPat, pageLabel, markers, listCounts, fixStarts, blockCss, decorate, tableGrid, tableClass, tableLook, rowLook, bandOf, cellLook, reserveOf, applyReserve, rotBox, wrapBox, floatOf, floatX, floatY, floatStack, applyFloat, roman, endnoteList, fillEndnotes, tocEntries, fillToc, setTocPages, tocExportBody, TOC_LEVELS, BM_RE, bodyBlocks, bookmarks, refTarget, seqNumbers, blockText, fillFields, fieldValue, pageRefTargets, blockEl, objectSvg, borderCss, shadowCss, effectCss, cropBox, cropImgCss, objectEl, renderInto, CSS, injectCss };
 })(typeof window !== "undefined" ? window : globalThis);

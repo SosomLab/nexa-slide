@@ -40,6 +40,7 @@ const fdoc = { kind: "page", blocks: [
   { id: "f5", type: "p", bm: "f1", runs: [{ t: "책갈피가 블록 id 보다 먼저" }] },
 ], page: { header: { blocks: [{ id: "fh", type: "p", bm: "머리", runs: [{ t: O, seq: "그림" }] }] } } };
 doc.fields = fdoc;
+doc.listx = [{ id: "s0", type: "p", runs: [] }, L("s1", "number", 0, { start: 3 }), L("s2", "number", 0, { start: 3 }), L("s3", "number", 1, { start: 2 }), L("s4", "number", 1, { start: 2 }), L("s5", "number", 0, { start: 3 })];  // 목록 시작 값 정리 사례(서버 _strip_starts 와 맞춰 본다)
 
 // 서버 규칙으로 같은 것을 계산(자식 파이썬 - 스크립트 파일로 부른다. Windows pyenv 의 python 은 .bat 래퍼라 -c 여러 줄이 깨진다)
 const r = spawnSync(process.env.NEXA_PYTHON || "python", [path.join(__dirname, "page_rules_dump.py")], { input: J(doc), encoding: "utf8", shell: process.platform === "win32" && !process.env.NEXA_PYTHON });
@@ -55,6 +56,19 @@ if (ref) {
   eq("목차 항목 - 서버(page_doc.toc_entries)와 같다(수준 6 · 2)", [P.tocEntries(doc, 6), P.tocEntries(doc, 2)], [ref.toc, ref.toc2]);
   eq("목차 항목 - 맨 위 단계 제목만 · 빈 제목 · 인용 · 표 칸 제외", P.tocEntries(doc, 6), [["th1", 1, "1장 서론"], ["th2", 2, "배경"], ["th4", 4, "깊은 제목"]]);
   for (const k of ["body", "h1", "h2", "nope"]) eq(`스타일 풀기 ${k} - 서버와 같다`, P.styleOf(doc, k), ref.styles[k]);
+  // 목록 시작 값 저장 규칙(start 는 그 단계 첫 문단에만) - 처음 정리(prev 없음)는 가져오기 _strip_starts 와 같고 · 번호는 그대로
+  const SB = [...blocks, ...doc.listx];
+  const fixed = P.fixStarts([], SB);
+  eq("fixStarts(처음) - 가져오기 _strip_starts 와 같다(옛 꼴 · 여러 단계 포함)", fixed, ref.stripped);
+  eq("fixStarts - 번호(markers)는 그대로", P.markers(fixed), P.markers(SB));
+  eq("fixStarts - 단계 첫 문단에만 start", ["s1", "s2", "s3", "s4", "s5"].map((k) => fixed.find((b) => b.id === k).list.start ?? null), [3, null, 2, null, null]);
+  eq("fixStarts - 바뀐 것 없으면 같은 배열 · 손대지 않은 목록은 옛 꼴 그대로", [P.fixStarts(SB, SB) === SB, P.fixStarts(fixed, fixed) === fixed], [true, true]);
+  const del1 = fixed.filter((b) => b.id !== "s1"), after = P.fixStarts(fixed, del1);
+  eq("fixStarts - 시작 값 가진 첫 문단을 지우면 다음 문단이 그 값을 받는다(번호 3 부터)", [after.find((b) => b.id === "s2").list.start, P.markers(after).s2], [3, "3."]);
+  const ins = [...fixed.slice(0, fixed.findIndex((b) => b.id === "s1") + 1), L("sn", "number", 0, { start: 3 }), ...fixed.slice(fixed.findIndex((b) => b.id === "s1") + 1)];
+  const ai = P.fixStarts(fixed, ins);
+  eq("fixStarts - 목록 가운데 넣은 문단(나누기 사본)의 start 는 뺀다 · 번호는 이어서", [ai.find((b) => b.id === "sn").list.start ?? null, P.markers(ai).sn, P.markers(ai).s2], [null, "4.", "5."]);
+  eq("fixStarts - 손대지 않은 다른 목록은 그대로(같은 객체)", ai.find((b) => b.id === "n1") === fixed.find((b) => b.id === "n1"), true);
   const seqs = P.seqNumbers(fdoc), tos = ["구조도", "칸_1", "f1", "f4", "없음", "머리"];
   eq("캡션 번호 - 서버(page_doc.seq_numbers)와 같다", seqs, ref.seqs);
   eq("캡션 번호 - 이름마다 문서 순서(표 칸 포함 · 머리말 제외)", seqs, { "f2|3": 1, "f3p|2": 1, "f3p|3": 2, "f4|15": 3 });
