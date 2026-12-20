@@ -125,12 +125,30 @@ def main():
     again = {"sheets": copy.deepcopy(tabs)}  # 이름 정의 없이 - 이름 칸은 엑셀 값을 그대로 둬야 같다
     sheet_calc.recalc(again)
     check("다시 계산해도 같다(가져온 문서)", json.dumps(again["sheets"], ensure_ascii=False, sort_keys=True) == json.dumps(tabs, ensure_ascii=False, sort_keys=True), "")
+    calc_check()
     shapes_check()
     lines_check()
     shape_fx_check()
     print("경고:", warnings or "없음")
     print("\n실패:", FAILS or "없음")
     sys.exit(1 if FAILS else 0)
+
+
+def calc_check():
+    """계산 옵션(문서 calc.mode) ↔ XLSX workbook.xml <calcPr calcMode> - 수동 · 데이터 표만 수동 · 자동(키 없음). 수동 문서의 내보낸 값은 저장 전 다시 계산한 값(엑셀 기본과 같게)."""
+    for mode, want in (("manual", 'calcMode="manual"'), ("autoNoTable", 'calcMode="autoNoTable"'), (None, None)):
+        d = {"kind": "sheet", "title": "계산", "slides": [], "sheets": [{"id": "t01", "name": "S", "cells": {"A1": 5, "B1": {"f": "=A1*2", "v": 2}}}]}
+        if mode:
+            d["calc"] = {"mode": mode}
+        out = TMP / f"calc-{mode or 'auto'}.xlsx"
+        export_xlsx.export(copy.deepcopy(d), out)
+        with zipfile.ZipFile(out) as z:
+            wbx = z.read("xl/workbook.xml").decode("utf-8")
+        cp = (re.findall(r"<calcPr[^>]*/>", wbx) or [""])[0]
+        check(f"계산 옵션 {mode or '자동'} - 파일 calcPr", (want in cp) if want else "calcMode" not in cp, cp)
+        doc2, _ = sheet_import.to_doc("calc", "계산", out)
+        check(f"계산 옵션 {mode or '자동'} - 가져오면 문서 calc", doc2.get("calc") == ({"mode": mode} if mode else None), doc2.get("calc"))
+        check(f"계산 옵션 {mode or '자동'} - 내보낸 계산값은 다시 계산한 값", val(doc2["sheets"][0]["cells"].get("B1")) == 10, doc2["sheets"][0]["cells"].get("B1"))
 
 
 def shapes_check():

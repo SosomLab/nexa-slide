@@ -771,14 +771,22 @@
     sort.onclick = () => X().openMenu(sort, [{ label: "오름차순 (가 → 하, 작은 수 → 큰 수)", act: () => sortRange(false) }, { label: "내림차순", act: () => sortRange(true) }]);
     const sum = document.createElement("button"); sum.className = "ib"; sum.title = "자동 합계 (Alt+=) - 위(왼쪽)로 이어진 숫자의 합계"; sum.textContent = "Σ";
     sum.onclick = () => autoSum();
-    const find = document.createElement("button"); find.className = "ib"; find.title = "찾기·바꾸기 (Ctrl+F · Ctrl+H)"; find.textContent = "🔍";
+    // 계산(엑셀 수식 → 계산 그룹) - 지금 계산 · 시트 계산 · 전체 다시 계산 · 계산 옵션 ›(자동 · 수동). 수동에서 남은 계산은 상태 줄 '계산'(sheet.js calcMark)
+    const calc = document.createElement("button"); calc.className = "ib"; calc.id = "xCalc"; calc.title = "계산 - 지금 계산 (F9) · 시트 계산 (Shift+F9) · 계산 옵션(자동 · 수동)"; calc.textContent = "계산 ▾";
+    calc.onclick = () => {
+      const s = N(), man = s.calcMode() === "manual";
+      X().openMenu(calc, [{ label: "지금 계산", key: "F9", act: () => s.calcNow("all") }, { label: "시트 계산", key: "Shift+F9", act: () => s.calcNow("sheet") },
+        { label: "전체 다시 계산", key: "Ctrl+Alt+F9", act: () => s.calcNow("all") }, "-",
+        { label: "계산 옵션", sub: [{ label: "자동", on: !man, act: () => s.setCalcMode("auto") }, { label: "수동", on: man, act: () => s.setCalcMode("manual") }] }]);
+    };
+    const find =document.createElement("button"); find.className = "ib"; find.title = "찾기·바꾸기 (Ctrl+F · Ctrl+H)"; find.textContent = "🔍";
     find.onclick = () => findBox(true);
     const paint = document.createElement("button"); paint.className = "ib"; paint.id = "xPaint"; paint.title = "서식 복사 - 고른 칸의 서식을 다음에 고르는 칸에 붙인다(두 번 누르면 계속 · Esc 끝)"; paint.textContent = "🖌";
     let pt = 0; paint.onclick = () => { clearTimeout(pt); pt = setTimeout(() => paintArm(false), 220); }; paint.ondblclick = () => { clearTimeout(pt); paintOff(); paintArm(true); };
     const data = document.createElement("button"); data.className = "ib"; data.id = "xData"; data.title = "필터·행/열 숨기기"; data.textContent = "데이터 ▾";
     data.onclick = () => dataMenu(data);
-    paint.dataset.prio = "5"; sum.dataset.prio = "4"; sort.dataset.prio = "3"; data.dataset.prio = "2"; find.dataset.prio = "1";  /* 넘침 차례(PG-128 · sheet.html #tools 표) - 서식 복사 5 · 자동 합계 4 · 정렬 3 · 데이터 2 · 찾기 1(Ctrl+F) */
-    t.append(sep, paint, sum, sort, data, find);
+    paint.dataset.prio = "5"; sum.dataset.prio = "4"; sort.dataset.prio = "3"; data.dataset.prio = "2"; calc.dataset.prio = "1"; find.dataset.prio = "1";  /* 넘침 차례(PG-128 · sheet.html #tools 표) - 서식 복사 5 · 자동 합계 4 · 정렬 3 · 데이터 2 · 계산 1(F9) · 찾기 1(Ctrl+F) */
+    t.append(sep, paint, sum, calc, sort, data, find);
   }
   document.addEventListener("keydown", onKey, true);
   document.addEventListener("click", (e) => { if (e.target.closest("#sumBar")) { more = !more; onSel(); } });

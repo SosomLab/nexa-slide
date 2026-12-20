@@ -713,6 +713,9 @@ def to_doc(i, title, src, asset_root=None):
         except Exception as e:  # noqa: BLE001 - 그림은 덤 - 실패해도 값·수식은 가져온다
             warnings.append(f"그림·도형을 옮기지 못했다: {e}")
     import_names(z, doc, warnings)
+    cp = ET.fromstring(z.read("xl/workbook.xml")).find(N + "calcPr")
+    if cp is not None and cp.get("calcMode") in ("manual", "autoNoTable"):  # 계산 옵션 - 수동(F9 로 계산) · 데이터 표만 수동. 자동이면 키를 두지 않는다
+        doc["calc"] = {"mode": cp.get("calcMode")}
     for t in tabs:
         for k in ("_defW", "_defH", "_part", "_rowsAll"):
             t.pop(k, None)
