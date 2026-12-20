@@ -118,6 +118,31 @@
       border: `${b.dash === "double" ? Math.max(w, 1.5) : w}pt ${st} ${b.c}`, boxSizing: "border-box" };
   }
 
+  /** 글자 수 세기(Word 충실도 3-7 - Word 의 '단어 개수' 창) - 본문 맨 위 문단 + (opt.cells) 표 칸 문단 + (opt.notes) 각주 · 미주 글 · 글 상자 안 글.
+   *  머리말 · 꼬리말 · 목차 · 미주 묶음 블록은 세지 않는다. 그림 · 필드 자리 글자(U+FFFC)는 뺀다. 줄바꿈은 글자로 세지 않는다.
+   *  → { chars(공백 포함), noSpace(공백 제외), words(빈칸으로 나눈 낱말 - 한국어는 어절), paras(글이 있는 문단), cells(센 표 칸 수) } */
+  function countText(doc, opt = {}) {
+    const out = { chars: 0, noSpace: 0, words: 0, paras: 0, cells: 0 };
+    const add = (t) => {
+      for (const ln of String(t).replace(/\uFFFC/g, "").split("\n")) {
+        const cs = Array.from(ln); out.chars += cs.length; out.noSpace += cs.filter((c) => !/\s/.test(c)).length;
+        out.words += ln.split(/\s+/).filter(Boolean).length;
+      }
+      if (/\S/.test(String(t).replace(/\uFFFC/g, ""))) out.paras++;
+    };
+    const para = (b) => {
+      add((b.runs || []).map((r) => r.t || "").join(""));
+      if (opt.notes) for (const r of b.runs || []) { if (r && typeof r.fn === "string" && r.fn) add(r.fn); if (r && typeof r.en === "string" && r.en) add(r.en); }
+    };
+    for (const b of (doc && doc.blocks) || []) {
+      if (!b) continue;
+      if (Array.isArray(b.runs)) para(b);
+      else if (b.type === "table" && opt.cells) for (const row of b.rows || []) for (const c of (row && row.cells) || []) { out.cells++; for (const x of (c && c.blocks) || []) if (x && Array.isArray(x.runs)) para(x); }
+    }
+    if (opt.notes) for (const o of (doc && doc.objects) || []) for (const x of (o && o.blocks) || []) if (x && Array.isArray(x.runs)) para(x);
+    return out;
+  }
+
   // ---------------------------------------------------------------- 미주(PG-105) - 글 조각의 en(미주 글). 번호 = 로마자 소문자(i, ii …) 문서 순서, 글은 본문 끝의 묶음 블록 {type: "endnotes"}
   /** 미주 번호 글(1 → i · 4 → iv) - 목록의 셋째 단계 번호와 같은 꼴에서 점을 뺀다 */
   const roman = (n) => numberLabel(n, 2).slice(0, -1);
@@ -720,5 +745,5 @@
 `;
   function injectCss(d) { d = d || document; if (d.getElementById("pg-css")) return; const s = d.createElement("style"); s.id = "pg-css"; s.textContent = CSS; d.head.appendChild(s); }
 
-  root.NexaPage = { SIZES, LIST_INDENT, pageBox, colRatio, styleOf, numberLabel, NUM_FMTS, fmtNum, listPat, pageLabel, markers, listCounts, fixStarts, pageBorderCss, blockCss, decorate, tableGrid, tableClass, tableLook, rowLook, bandOf, cellLook, reserveOf, applyReserve, rotBox, wrapBox, floatOf, floatX, floatY, floatStack, applyFloat, roman, endnoteList, fillEndnotes, tocEntries, fillToc, setTocPages, tocExportBody, TOC_LEVELS, BM_RE, bodyBlocks, bookmarks, refTarget, seqNumbers, blockText, fillFields, fieldValue, pageRefTargets, blockEl, objectSvg, borderCss, shadowCss, effectCss, cropBox, cropImgCss, objectEl, renderInto, CSS, injectCss };
+  root.NexaPage = { SIZES, LIST_INDENT, pageBox, colRatio, styleOf, numberLabel, NUM_FMTS, fmtNum, listPat, pageLabel, markers, listCounts, fixStarts, pageBorderCss, countText, blockCss, decorate, tableGrid, tableClass, tableLook, rowLook, bandOf, cellLook, reserveOf, applyReserve, rotBox, wrapBox, floatOf, floatX, floatY, floatStack, applyFloat, roman, endnoteList, fillEndnotes, tocEntries, fillToc, setTocPages, tocExportBody, TOC_LEVELS, BM_RE, bodyBlocks, bookmarks, refTarget, seqNumbers, blockText, fillFields, fieldValue, pageRefTargets, blockEl, objectSvg, borderCss, shadowCss, effectCss, cropBox, cropImgCss, objectEl, renderInto, CSS, injectCss };
 })(typeof window !== "undefined" ? window : globalThis);

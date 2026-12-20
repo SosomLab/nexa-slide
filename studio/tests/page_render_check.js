@@ -97,6 +97,16 @@ eq("번호 꼴 - 1. a. i. 돌려 쓰기", [P.numberLabel(3, 0), P.numberLabel(27
   P.cellLook(a, { pads: { t: 1, r: 2, b: 3, l: 4 }, pad: 5 }); P.cellLook(b, { pad: 2 }); P.cellLook(c, { dir: "vert" });
   eq("칸 여백 네 변 · 같은 여백 · 세로 글", [a.style.padding, b.style.padding, c.style.writingMode, b.style.writingMode], ["1mm 2mm 3mm 4mm", "2mm", "vertical-rl", undefined]);
 }
+// 글자 수 세기(Word 충실도 3-7) - 본문 · 표 칸(선택) · 각주/미주/글 상자(선택) · 머리말 · 목차 제외 · 그림 자리 글자 · 줄바꿈 제외
+{
+  const cd = { page: { header: { blocks: [{ id: "h", type: "p", runs: [{ t: "머리 말" }] }] } }, objects: [{ id: "o", type: "shape", blocks: [{ id: "ob", type: "p", runs: [{ t: "상자 글" }] }] }], blocks: [
+    { id: "a", type: "p", runs: [{ t: "가나 다" }, { t: "\uFFFC", img: { src: "x.png" } }, { t: "라", fn: "각주 글", en: "미주" }] },
+    { id: "b", type: "p", runs: [] }, { id: "c", type: "p", runs: [{ t: "둘째 줄\n셋" }] }, { id: "t", type: "toc" },
+    { id: "tb", type: "table", cols: [1, 1], rows: [{ id: "r", cells: [{ id: "c1", blocks: [{ id: "cp", type: "p", runs: [{ t: "칸 하나" }] }] }, { id: "c2", blocks: [] }] }] }] };
+  eq("글자 수 - 본문만", P.countText(cd), { chars: 10, noSpace: 8, words: 5, paras: 2, cells: 0 });
+  eq("글자 수 - 표 칸 포함", P.countText(cd, { cells: true }), { chars: 14, noSpace: 11, words: 7, paras: 3, cells: 2 });
+  eq("글자 수 - 각주 · 미주 · 글 상자 포함", P.countText(cd, { notes: true }), { chars: 20, noSpace: 16, words: 10, paras: 5, cells: 0 });
+}
 eq("스타일 풀기 - 도는 기준은 멈춘다", P.styleOf(doc, "loop1"), { size: 9 });
 const ctx = { font: (f) => "F:" + f, color: (c) => "C:" + c };
 eq("문단 CSS - 제목(상속·굵게·간격)", P.blockCss(doc, { style: "h2", align: "center" }, ctx), { fontFamily: "F:body", fontSize: "15pt", fontWeight: "700", lineHeight: "1.6", marginTop: "12pt", marginBottom: "6pt", textAlign: "center" });

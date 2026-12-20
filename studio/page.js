@@ -606,7 +606,31 @@
   function pageInfo() {
     const chars = blocks().reduce((a, b) => a + (T.isText(b) ? T.length(b.runs) : 0), 0);
     $("#pageInfo").textContent = `${S.pages || 1}쪽 · ${typeof S.deck.page.size === "string" ? S.deck.page.size : "사용자 크기"} · ${chars.toLocaleString()}자`;
-    $("#pageInfo").title = "쪽 수는 이 화면의 쪽 나눔 기준(Word 로 내보내면 글꼴·줄 나눔 차이로 달라질 수 있다) · 글자 수는 본문 문단 기준(표 칸 제외)";
+    $("#pageInfo").title = "쪽 수는 이 화면의 쪽 나눔 기준(Word 로 내보내면 글꼴·줄 나눔 차이로 달라질 수 있다) · 글자 수는 본문 문단 기준(표 칸 제외) · 누르면 글자 수 창(낱말 · 문단 · 표 칸 · 각주 포함)";
+    if (!$("#pageInfo").onclick) $("#pageInfo").onclick = countDialog;
+  }
+  /** 글자 수 창(Word 충실도 3-7 - 아래 칩 #pageInfo 를 누르면) - 쪽 · 낱말 · 글자(공백 포함/제외) · 문단 · 표 칸 · 각주/미주/글 상자 포함 여부(이 브라우저에 기억) */
+  function countDialog() {
+    const LS_KEY = "nexa-page-count", saved = (() => { try { return JSON.parse(localStorage.getItem(LS_KEY) || "{}") || {}; } catch (e) { return {}; } })();
+    const back = document.createElement("div"); back.className = "dlg-back";
+    back.innerHTML = `<div class="dlg" role="dialog" aria-label="글자 수" style="width:min(380px, calc(100vw - 32px))"><h3>글자 수</h3><div class="grid" id="wcGrid"></div>
+      <div style="display:flex;flex-direction:column;gap:4px;margin-top:10px"><label><input type="checkbox" id="wcCells" ${saved.cells !== false ? "checked" : ""}> 표 칸 포함</label>
+      <label><input type="checkbox" id="wcNotes" ${saved.notes ? "checked" : ""}> 각주 · 미주 · 글 상자 포함</label></div>
+      <div class="hint" style="margin-top:6px;font-size:12px;color:#888">쪽 수는 이 화면의 쪽 나눔 기준 · 낱말은 빈칸으로 나눈 수(한국어는 어절) · 머리말 · 꼬리말은 세지 않습니다</div>
+      <div class="foot"><button class="btn primary" id="wcClose">닫기</button></div></div>`;
+    document.body.appendChild(back);
+    const q = (x) => back.querySelector(x), close = () => { back.remove(); document.removeEventListener("keydown", onEsc, true); };
+    function onEsc(e) { if (e.key === "Escape" || e.key === "Enter") { e.stopPropagation(); e.preventDefault(); close(); } }
+    const draw = () => {
+      const o = { cells: q("#wcCells").checked, notes: q("#wcNotes").checked }, c = P.countText(S.deck, o);
+      try { localStorage.setItem(LS_KEY, JSON.stringify(o)); } catch (e) { /* 기억하지 않는다 */ }
+      const rows = [["쪽", S.pages || 1], ["낱말", c.words], ["글자 (공백 포함)", c.chars], ["글자 (공백 제외)", c.noSpace], ["문단", c.paras], ...(o.cells ? [["표 칸", c.cells]] : [])];
+      q("#wcGrid").innerHTML = rows.map(([k, v]) => `<label>${esc(k)}</label><div style="text-align:right;font-variant-numeric:tabular-nums">${Number(v).toLocaleString()}</div>`).join("");
+    };
+    q("#wcCells").onchange = draw; q("#wcNotes").onchange = draw; q("#wcClose").onclick = close;
+    document.addEventListener("keydown", onEsc, true);
+    back.addEventListener("mousedown", (e) => { if (e.target === back) close(); });
+    draw(); q("#wcClose").focus();
   }
   /** 목록 머리 기호는 다른 문단이 바뀌어도 달라진다(번호) - 저장할 때마다 전부 다시 단다 */
   function decorateAll() {

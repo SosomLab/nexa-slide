@@ -856,6 +856,10 @@
     "기호": "Symbols", "수학": "Math", "통화": "Currency", "괄호": "Brackets", "단위": "Units", "원문자": "Enclosed", "그리스": "Greek",
     "최근 쓴 기호가 없습니다": "No recently used symbols",
     "기호 넣기 - 화살표 · 수학 · 통화 · 괄호 · 단위 · 원문자 · 최근 쓴 것. 누를 때마다 커서 자리에 넣습니다(Esc 닫기)": "Insert symbol - arrows · math · currency · brackets · units · enclosed · recent. Each click inserts at the cursor (Esc closes)",
+    // 글자 수 창
+    "글자 수": "Word count", "표 칸 포함": "Include table cells", "각주 · 미주 · 글 상자 포함": "Include footnotes, endnotes and text boxes", "낱말": "Words",
+    "글자 (공백 포함)": "Characters (with spaces)", "글자 (공백 제외)": "Characters (no spaces)", "표 칸": "Table cells",
+    "쪽 수는 이 화면의 쪽 나눔 기준 · 낱말은 빈칸으로 나눈 수(한국어는 어절) · 머리말 · 꼬리말은 세지 않습니다": "Pages follow this screen's pagination · words are split on spaces · headers and footers are not counted",
     // 표 - 행 나눔 · 칸 글 방향 · 칸 여백 네 변
     "행을 쪽에서 나누지 않기 (Word)": "Don't split row across pages (Word)", "칸 글 세로로": "Vertical cell text", "칸 여백 (위 · 오른쪽 · 아래 · 왼쪽)…": "Cell margins (top · right · bottom · left)…",
     "칸 여백 (mm · 0~10) - 위, 오른쪽, 아래, 왼쪽 · 숫자 하나면 네 변 같게 · 비우면 표의 칸 여백": "Cell margins (mm · 0-10) - top, right, bottom, left · one number = all sides · empty = table margins", "칸 여백": "Cell margins",
