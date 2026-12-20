@@ -1933,5 +1933,128 @@
     }
    ]
   }
+ },
+ {
+  "name": "차트 데이터 범위 - 열 삽입 · 삭제를 따라간다(같은 탭 · 다른 탭 '탭!범위') · 범위 열만 지우면 #REF!",
+  "doc": {
+   "id": "d",
+   "kind": "sheet",
+   "slides": [],
+   "sheets": [
+    {
+     "id": "t01",
+     "name": "Sheet1",
+     "cells": {
+      "A1": "분기",
+      "B1": "매출",
+      "C1": "이익",
+      "A2": "1Q",
+      "B2": 10,
+      "C2": 3
+     },
+     "drawings": [
+      {
+       "type": "chart",
+       "id": "chart1",
+       "chart": "column",
+       "range": "A1:C4",
+       "at": "E1",
+       "w": 480,
+       "h": 288
+      },
+      {
+       "type": "chart",
+       "id": "chart2",
+       "chart": "line",
+       "range": "B1:B4",
+       "at": "E20"
+      }
+     ]
+    },
+    {
+     "id": "t02",
+     "name": "요약 탭",
+     "cells": {},
+     "drawings": [
+      {
+       "type": "chart",
+       "id": "chart1",
+       "chart": "pie",
+       "range": "Sheet1!A1:C4",
+       "at": "A1"
+      }
+     ]
+    }
+   ]
+  },
+  "ops": [
+   {
+    "op": "insertCols",
+    "tab": "t01",
+    "at": 1,
+    "n": 2
+   },
+   {
+    "op": "deleteCols",
+    "tab": "t01",
+    "at": 3,
+    "n": 1
+   },
+   {
+    "op": "deleteCols",
+    "tab": "t01",
+    "at": 1,
+    "n": 1
+   }
+  ],
+  "expect": {
+   "id": "d",
+   "kind": "sheet",
+   "slides": [],
+   "sheets": [
+    {
+     "id": "t01",
+     "name": "Sheet1",
+     "cells": {
+      "A1": "분기",
+      "C1": "이익",
+      "A2": "1Q",
+      "C2": 3
+     },
+     "drawings": [
+      {
+       "type": "chart",
+       "id": "chart1",
+       "chart": "column",
+       "range": "A1:C4",
+       "at": "E1",
+       "w": 480,
+       "h": 288
+      },
+      {
+       "type": "chart",
+       "id": "chart2",
+       "chart": "line",
+       "range": "#REF!",
+       "at": "E20"
+      }
+     ]
+    },
+    {
+     "id": "t02",
+     "name": "요약 탭",
+     "cells": {},
+     "drawings": [
+      {
+       "type": "chart",
+       "id": "chart1",
+       "chart": "pie",
+       "range": "Sheet1!A1:C4",
+       "at": "A1"
+      }
+     ]
+    }
+   ]
+  }
  }
 ]

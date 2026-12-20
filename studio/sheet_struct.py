@@ -155,6 +155,10 @@ def shift(doc, tab, axis, at, n):
     for s2 in sheets:
         if isinstance(s2.get("names"), dict):
             s2["names"] = {k: name_def(v, s2) for k, v in s2["names"].items()}
+    for s2 in sheets:  # 차트 데이터 범위(탭 drawings type chart · range) - 이름 정의와 같은 규칙(sheet.js shiftAxis 와 같다)
+        for d in s2.get("drawings") or []:
+            if isinstance(d, dict) and d.get("type") == "chart" and isinstance(d.get("range"), str) and d["range"]:
+                d["range"] = name_def(d["range"], s2)
     return doc
 
 

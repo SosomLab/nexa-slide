@@ -1116,7 +1116,16 @@
     $$("#draws .drw").forEach((im) => im.classList.toggle("on", !!(S.drawSel && S.drawSel.has(im.dataset.did))));
     drawHandles(S.drawSel && S.drawSel.size === 1 ? drawEl([...S.drawSel][0]) : null);
     placeDraws();
+    chartRange();
     if (window.NexaSheetSide) NexaSheetSide.onSel();
+  }
+  /** 고른 차트(하나)의 데이터 범위에 테두리(엑셀처럼) - 선택 층(#selLay)의 표지 #chartRng · 틀 고정 사분면은 placeParts. 다른 탭 범위 · 범위 없음이면 감춘다 */
+  function chartRange() {
+    const one = S.drawSel && S.drawSel.size === 1 ? drawOf([...S.drawSel][0]) : null, g = one && window.NexaSheetChart ? NexaSheetChart.ownRange(one, sheet()) : null;
+    let el = $("#chartRng");
+    if (!el && !g) return;
+    if (!el) { el = document.createElement("div"); el.id = "chartRng"; el.className = "ov"; const L = $("#selLay .pq"); if (!L) return; L.appendChild(el); }
+    el.hidden = !g; placeParts(el, g ? clampRange(g) : { r1: 0, c1: 0, r2: 0, c2: 0 }, { off: 1 });
   }
   /** 손잡이 상자(#drawHandles) · 도형 글 편집 칸(#shapeEd)을 담는 층 - 담는 틀 #drawUiH(.pqh) 안의 사분면 층 하나(.pq). 틀 고정 때 고른 그림의 사분면으로 data-q 만 바꾼다(placeDraws) */
   function drawUi() {
@@ -1146,7 +1155,7 @@
   const drawShift = (el) => { const L = el && el.closest(".drw-q"), p = L ? drawPane(L.dataset.q, sx(), sy()) : null; return p ? [p.dx, p.dy] : [0, 0]; };
   const drawOf = (id) => (sheet().drawings || []).find((d, i) => drawId(d, i) === String(id));
   /** 고른 것의 이름 - 모두 도형이면 "도형", 모두 그림이면 "그림", 섞였으면 "그림·도형" */
-  const drawWord = (ids) => { const ks = new Set(ids.map((id) => ((drawOf(id) || {}).type === "shape" ? "도형" : "그림"))); return ks.size > 1 ? "그림·도형" : [...ks][0] || "그림"; };
+  const drawWord = (ids) => { const ks = new Set(ids.map((id) => ({ shape: "도형", chart: "차트" }[(drawOf(id) || {}).type] || "그림"))); return ks.size > 1 ? "그림·도형" : [...ks][0] || "그림"; };
   const drawIdx = (sh) => (sh.drawings || []).map((d, i) => [drawId(d, i), i]);
   // ---- 개체 클립보드의 공용 모형(nexa-clip.js) - 시트 그림 · 도형 ↔ 다른 화면(슬라이드 · 페이지)
   /** 다른 작업 공간에서 복사한 그림 · 도형(사본 [{ id, d }])의 그림 주소 자리(NexaClip.moveIn 꼴 - F5) - 그림의 src(못 가져오면 그 그림만 뺀다) */
@@ -1161,7 +1170,10 @@
     for (const id of ids) {
       const d = drawOf(id), im = drawEl(id); if (!d || !im) continue;
       const base = { x: im.offsetLeft, y: im.offsetTop, w: im.offsetWidth, h: im.offsetHeight };
-      if (d.type !== "shape") out.push({ kind: "image", ...base, src: d.src, url: absUrl(d.src), ...(d.crop ? { crop: d.crop } : {}), ...(typeof d.opacity === "number" ? { opacity: d.opacity } : {}), ...(d.alt ? { alt: d.alt } : {}) });
+      if (d.type === "chart") {  // 차트 = 화면의 SVG 를 실어 받는 화면이 붙일 때 그림으로(슬라이드 차트 복사와 같은 길 - NexaClip.chartSvg · svgPics)
+        let svg = null; try { svg = NexaClip.chartSvg ? NexaClip.chartSvg(im.innerHTML) : null; } catch (e) { svg = null; }
+        out.push({ kind: "other", ...base, label: "chart", ...(svg ? { svg } : {}) });
+      } else if (d.type !== "shape") out.push({ kind: "image", ...base, src: d.src, url: absUrl(d.src), ...(d.crop ? { crop: d.crop } : {}), ...(typeof d.opacity === "number" ? { opacity: d.opacity } : {}), ...(d.alt ? { alt: d.alt } : {}) });
       else if (["rect", "round", "ellipse", "line", "arrow"].includes(d.shape)) {
         const rot = SHAPE_LINES.includes(d.shape) ? 0 : NexaClip.rotNorm(d.rot);  // 회전(F6 - 도형만 · 그림은 시트에 회전이 없다)
         out.push({ kind: "shape", ...base, ...(rot ? { rot } : {}), shape: d.shape, ...(typeof d.fill === "string" && d.fill ? { fill: d.fill } : {}), line: d.line === null ? null : { c: (d.line && d.line.c) || "#333333", w: d.line && typeof d.line.w === "number" ? d.line.w : 1, ...(d.line && d.line.dash ? { dash: d.line.dash } : {}) },
@@ -1229,7 +1241,7 @@
       place: (v, free) => (free ? v : Math.round(v / 8) * 8),  // 격자 8px - 떠 있는 개체(그림 · 도형)에만: 옮기기 · 크기 조절의 끈 변 · Ctrl = 풀기(슬라이드와 같다)
       hit: (t) => { if (!t.closest) return null; const im = t.closest("#draws .drw"); if (im) return im.dataset.did; return t.closest("#drawHandles .nx-h") && S.drawSel && S.drawSel.size === 1 ? [...S.drawSel][0] : null; },
       el: drawEl, rect: (id) => { const im = drawEl(id); return im ? { x: im.offsetLeft, y: im.offsetTop, w: im.offsetWidth, h: im.offsetHeight } : { x: HW, y: HH, w: 8, h: 8 }; },
-      scale: () => Z, rules: (id) => { const d = drawOf(id); return d && d.type === "shape" ? (SHAPE_LINES.includes(d.shape) ? { ratio: "shift", min: 0, line: true, flip: !!d.flip } : { ratio: "shift", min: 8, rot: +d.rot || 0 }) : { ratio: "keep", min: 8 }; },  // 도형 = Shift 로 비율 · 그림 = 늘 비율(Shift 로 풀기) - 페이지와 같은 기준
+      scale: () => Z, rules: (id) => { const d = drawOf(id); if (d && d.type === "chart") return { ratio: "shift", min: 40 }; return d && d.type === "shape" ? (SHAPE_LINES.includes(d.shape) ? { ratio: "shift", min: 0, line: true, flip: !!d.flip } : { ratio: "shift", min: 8, rot: +d.rot || 0 }) : { ratio: "keep", min: 8 }; },  // 도형 = Shift 로 비율 · 그림 = 늘 비율(Shift 로 풀기) - 페이지와 같은 기준
       onPress: () => { if (S.edit) endEdit(true); focusGrid(); },
       // 안내선·붙음(공용) - 목표선 = 다른 그림·도형의 왼쪽·가운데·오른쪽(위·가운데·아래) · 좌표는 격자 px(rect 와 같다)
       guides: (ids) => {
@@ -1422,10 +1434,11 @@
   function renderDrawings() {
     const sh = sheet(), out = [], fz = frz(), fzOn = !!(fz.r || fz.c), qs = [];  // 틀 고정이면 그림마다 매인 칸의 사분면(drawQ) - 층으로 묶는다(placeDraws)
     for (const [i, d] of (sh.drawings || []).entries()) {
-      if (d.type && d.type !== "image" && d.type !== "shape") continue;
+      if (d.type && d.type !== "image" && d.type !== "shape" && d.type !== "chart") continue;
       const p = parseRef(d.at || "A1"); if (!p) continue;
       qs[out.length] = drawQ(p.r, p.c, fz);
       const x = (G.colX[Math.min(p.c, G.colX.length - 1)] || HW) + (+d.dx || 0), y = (G.rowY[Math.min(p.r, G.rowY.length - 1)] || HH) + (+d.dy || 0);
+      if (d.type === "chart") { if (window.NexaSheetChart) out.push(NexaSheetChart.html(d, drawId(d, i), x, y, sh)); else qs.length = out.length; continue; }  // 차트 - 그리기는 슬라이드 차트와 같은 함수(render.js elChart · sheetchart.js) · 값은 범위에서 그릴 때마다
       if (d.type === "shape") { out.push(shapeHtml(d, drawId(d, i), x, y)); continue; }
       const src = assetUrl(d.src); if (!src) continue;
       const id = drawId(d, i);
@@ -2159,6 +2172,7 @@
       const nameDef = (v, own) => { if (typeof v !== "string" || !v) return v; const f = v[0] === "=" ? v : "=" + v, out = rewriteFormula(f, moveRefs(own)); return v[0] === "=" ? out : out.slice(1); };
       if (S.deck.names && typeof S.deck.names === "object") for (const k of Object.keys(S.deck.names)) S.deck.names[k] = nameDef(S.deck.names[k], null);
       for (const s2 of S.deck.sheets) if (s2.names && typeof s2.names === "object") for (const k of Object.keys(s2.names)) s2.names[k] = nameDef(s2.names[k], s2);
+      for (const s2 of S.deck.sheets) for (const d of s2.drawings || []) if (d && d.type === "chart" && typeof d.range === "string" && d.range) d.range = nameDef(d.range, s2);  // 차트 데이터 범위 - 이름 정의와 같은 규칙(범위 안에 넣으면 늘고 · 지운 칸만 가리키면 #REF! · sheet_struct.py 와 같다)
     });
   }
   function rowColMenu(anchor) {
@@ -3370,7 +3384,8 @@
       { label: "넣기", sub: [
         { label: "그림 넣기…", act: pickImages }, "-",
         ...NexaShape.kindList("sheet").map(([k, t]) => ({ label: "도형 넣기 - " + t, act: () => insertShape(k) })),  // 사각형 · 둥근 사각형 · 타원 · 선 · 화살표(공용 목록)
-        { label: "글 상자 넣기", act: () => insertShape("rect", true) }] },
+        { label: "글 상자 넣기", act: () => insertShape("rect", true) },
+        ...(window.NexaSheetChart ? ["-", { label: "차트 넣기…", act: () => NexaSheetChart.menu(at) }] : [])] },  // 차트 - 고른 범위(한 칸이면 이어진 데이터)로 · 종류 목록은 슬라이드와 같은 것(render.js chartKinds)
       "-",
       { label: "이 범위에 AI 요청 남기기", act: () => { $("#reqWhole").checked = false; document.body.classList.remove("noside"); if (window.NexaSheetSide) NexaSheetSide.showTab("reqs"); renderReqTarget(); $("#reqText").focus(); } },
     ];
@@ -3537,6 +3552,7 @@
       else if (t === "clearClr") applyStyle({ color: undefined, fill: undefined });
       else if (t === "merge") toggleMerge();
       else if (t === "rowcol") { rowColMenu(b); return; }
+      else if (t === "chart") { if (window.NexaSheetChart) NexaSheetChart.menu(b); return; }  // 차트 넣기 ▾ - 종류 목록(슬라이드와 같은 것)
       else if (t === "freeze") toggleFreeze();
       else if (t === "grid") toggleGrid();
       else if (t === "border") { const go = (v) => { const o = window.NexaColor ? NexaColor.setBorder(v) : v; applyBorder(o); }; if (window.NexaColor && NexaColor.openBorder) NexaColor.openBorder(b, { groups: colorGroups(), onPick: go }); else openMenu(b, [["all", "모든 테두리"], ["box", "바깥 테두리"], ["bottom", "아래 테두리"], ["clear", "테두리 없음"]].map(([w, l]) => ({ label: l, act: () => go({ where: w }) }))); return; }  // ▾ = 공용 테두리 창(어디에 · 굵기 · 모양 · 색 - 페이지 '선 적용'과 같은 구성) · 고른 것 = 마지막 테두리(공용 tborder)

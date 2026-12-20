@@ -154,6 +154,8 @@
   /* 도형(type shape) - 그림과 같은 층·같은 조작. 모양은 페이지 도형과 같은 SVG(NexaPage.objectSvg) */
   #draws .drw.shape.lined::before { content: ""; position: absolute; inset: -6px; }
   /* 선·화살표 - 높이가 0 이어도 눌리게 누르는 자리를 넓힌다(위 줄) · SVG 크기는 요소에 px 로 직접 준다(shapeHtml) */
+  #draws .drw.chart { background: #fff; box-shadow: 0 0 0 1px #D9D9D9; overflow: hidden; }  /* 차트 - 엑셀 차트 영역처럼 흰 바탕 · 옅은 테두리(그리기는 render.js elChart) */
+  #draws .drw.chart > svg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }  /* 크기를 끄는 동안 늘려 보인다(놓으면 새 크기로 다시 그림) */
   #draws .drw.shape > svg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; display: block; pointer-events: none; }
   #draws .drw.shape > .drw-text { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 4px 6px; font-size: 13px; line-height: 1.35; white-space: pre-wrap; overflow: hidden; pointer-events: none; color: #222; }
   #draws .drw.shape.sed > .drw-text { visibility: hidden; }  /* 도형 글을 그 자리에서 고치는 동안(#shapeEd) 그려진 글은 감춘다 */
@@ -175,6 +177,8 @@
   #fillBox.shrink { border-style: solid; border-color: #888; background: rgba(0, 0, 0, .12); }
   #fillTip { position: absolute; z-index: 8; pointer-events: none; background: #fff; border: 1px solid #999; border-radius: 3px; box-shadow: 0 1px 3px rgba(0, 0, 0, .2); font: 12px/18px var(--font); padding: 0 6px; white-space: nowrap; }
   #clipBox, .q-clipBox { border: 2px dashed var(--sel); }
+  #chartRng, .q-chartRng { border: 2px solid #7B4FC4; background: rgba(123, 79, 196, .06); }  /* 고른 차트의 데이터 범위(엑셀처럼 색 테두리 - sheet.js chartRange) */
+  #chartRng[hidden] { display: none; }
   .reqBox { border: 2px dashed #E0A100; }
   .reqBox.working { border-color: var(--info); }
   .reqBox.draft { border-color: #E5484D; }
@@ -353,6 +357,7 @@
   <span class="vsep"></span>
   <button class="ib" data-t="border" data-prio="5" title="테두리 - 모든·바깥·아래·없음">▦ 테두리 ▾</button>
   <button class="ib" data-t="grid" data-prio="2" title="눈금선 보이기/숨기기(이 탭)">＃ 눈금선</button>
+  <button class="ib" data-t="chart" data-prio="2" title="차트 넣기 - 고른 범위(한 칸이면 이어진 데이터)로 · 첫 행 = 계열 이름 · 첫 열 = 범주">📊 차트 ▾</button>
   <span class="vsep" id="styleSep" hidden></span>
   <select id="styleSel" data-prio="1" title="테마 셀 스타일 - 고른 범위에 적용(셀에 직접 준 서식이 이긴다)" hidden></select>
 </div>
@@ -450,6 +455,8 @@
 <script src="sheetcmt.js"></script><!-- 댓글의 셀 쪽 규칙(셀 키 cm) -->
 <script src="sheetborder.js"></script><!-- 칸 테두리(셀 키 bd) 규칙 - 읽기 · 쓰기(소유 칸 한 곳) · 겹침 -->
 <script src="sheetfxbar.js"></script><!-- 수식 입력줄 펼치기 · 접기 · 높이(엑셀과 같다 - sheet.js init 가 연결) -->
+<script src="render.js"></script><!-- 슬라이드 렌더 규칙 - 시트는 차트 그리기(Render.elChart · chartKinds)만 쓴다 -->
+<script src="sheetchart.js"></script><!-- 시트 차트(탭 drawings type chart) - 범위 → 데이터 · 그리기 · 넣기 · 속성 -->
 <script src="sheet.js"></script>
 <script src="sheetx.js"></script>
 <script src="sheetside.js"></script><!-- 패널 속성·기록·변경 탭 · 그림 메뉴 -->

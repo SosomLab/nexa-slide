@@ -593,6 +593,12 @@
     "댓글 - 사람끼리 남기는 글 스레드(Excel 댓글로 내보낸다 · Ctrl+Alt+M)": "Comments - discussion threads between people (exported as Excel comments · Ctrl+Alt+M)",
   });
   en.patterns.push([/^댓글 · (.+)$/s, "Comment · $1", "whole"]);
+  // ---- 시트 차트(sheetchart.js - 탭 drawings type chart) 알림
+  Object.assign(en.dict, {
+    "차트로 그릴 데이터가 없습니다 - 표(첫 행 = 계열 이름 · 첫 열 = 범주)를 고르고 넣으세요": "No data to chart - select a table (first row = series names · first column = categories) and insert again",
+    "범위를 적으세요(예: A1:D6 · '탭'!A1:D6)": "Enter a range (e.g. A1:D6 · 'Tab'!A1:D6)",
+  });
+  en.patterns.push([/^(\S+) 로 차트를 넣었습니다 - 값을 고치면 차트도 다시 그려집니다\(속성 패널에서 종류 · 제목 · 범위\)$/, "Inserted a chart from $1 - it redraws when the values change (type · title · range in the Properties panel)", "whole"]);
   en.patterns.push([/^지금 계산 - 모든 탭을 다시 계산했습니다\(바뀐 칸 (\d+)개\)$/, "Calculate Now - recalculated all tabs ($1 cell(s) changed)"], [/^시트 계산 - 이 탭을 다시 계산했습니다\(바뀐 칸 (\d+)개\)$/, "Calculate Sheet - recalculated this tab ($1 cell(s) changed)"]);
   en.patterns.push(
     [/^확인하지 않은 변경 (\d+)개$/, "$1 unreviewed change(s)"], [/^전체 (\d+)개$/, "All $1"], [/^더 보기 \(전체 (\d+)개\)$/, "More (all $1)"],
