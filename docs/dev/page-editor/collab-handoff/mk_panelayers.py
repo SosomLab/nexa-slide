@@ -53,7 +53,7 @@ const vis=(els)=>els.filter(e=>!e.hidden&&getComputedStyle(e).display!=='none');
 const byQ=(els)=>{ const o={}; for(const e of els) o[QQ(e)]=e; return o; };
 const ltrb=(e,a,b)=>{ const x=box(e), A=box(a), B=box(b||a); return [x.left-A.left,x.top-A.top,x.right-B.right,x.bottom-B.bottom]; };
 const absF=(e,qq)=>()=>{ const x=box(e); return [x.left+(qq[1]==='1'?0:W.scrollLeft), x.top+(qq[0]==='1'?0:W.scrollTop)]; };
-const pieceSpecs=(els,g,fz,tag,ex)=>{ const o=byQ(els); return split(g,fz).flatMap(p=>{ const e=o[p.q]; return [{k:tag+p.q, e:ex, f:()=>{ const a=td(p.r1,p.c1), b=td(p.r2,p.c2); return e&&a&&b?ltrb(e,a,b):null; }}, {k:tag+p.q+'@abs', f:()=>e?absF(e,p.q)():null}]; }); };
+const pieceSpecs=(els,g,fz,tag,ex)=>{ const pick=(q)=>byQ(typeof els==='string'?qa(els):els)[q]; return split(g,fz).flatMap(p=>[{k:tag+p.q, e:ex, f:()=>{ const e=pick(p.q), a=td(p.r1,p.c1), b=td(p.r2,p.c2); return e&&a&&b?ltrb(e,a,b):null; }}, {k:tag+p.q+'@abs', f:()=>{ const e=pick(p.q); return e?absF(e,p.q)():null; }}]); };
 const SL=[0,37,150,300], ST=[0,53,200,420];
 const sweep=async(specs,o={})=>{ await scr(0,0); const base={}, bad=[], mx={};
   for(const s of specs){ const v=s.f(); if(!v){ bad.push({k:s.k,miss:'base'}); continue; } base[s.k]=v; mx[s.k]=0; if(s.e&&s.e.some((x,i)=>Math.abs(v[i]-x*Zm())>TOL)) bad.push({k:s.k,exp:s.e,got:v.map(R2)}); }
@@ -167,8 +167,8 @@ await add('B3:D6'); const got=await until(()=>qa('.reqBox[data-pin="2,1,5,3"]').
 const g={r1:2,c1:1,r2:5,c2:3}, ps=qa('.reqBox[data-pin="2,1,5,3"]'), o=byQ(ps);
 const info={got:!!got, n:ps.length, qs:Object.keys(o).sort(), main:ps.filter(e=>!e.classList.contains('pq-x')).map(QQ), tag:Object.fromEntries(Object.entries(o).map(([k,e])=>[k,getComputedStyle(e.querySelector('.reqTag')).display])), vis:ps.map(e=>getComputedStyle(e).visibility+'/'+(e.style.clipPath||''))};
 const okS=info.n===4&&J(info.qs)===J(['00','01','10','11'])&&J(info.main)===J(['11'])&&info.tag['11']!=='none'&&['00','01','10'].every(k=>info.tag[k]==='none')&&info.vis.every(v=>v==='visible/');
-const s=await sweep(pieceSpecs(ps,g,FZ,'req',[0,0,1,1]),{tag:'④'});
-const p=o['00']; W.scrollTop=30; const fb=box(td(2,3)).bottom, b=p?box(p):{top:1e9}; const pr=!p?['nopiece']:b.top<fb-4?probe(p,[[b.left+b.width/2,fb-6],[b.left+b.width/2,Math.min(b.bottom-4,fb+10)]]):['nocover',b.top,fb]; await scr(0,0);
+const s=await sweep(pieceSpecs('.reqBox[data-pin="2,1,5,3"]',g,FZ,'req',[0,0,1,1]),{tag:'④'});
+const p=byQ(qa('.reqBox[data-pin="2,1,5,3"]'))['00']; W.scrollTop=30; const fb=box(td(2,3)).bottom, b=p?box(p):{top:1e9}; const pr=!p?['nopiece']:b.top<fb-4?probe(p,[[b.left+b.width/2,fb-6],[b.left+b.width/2,Math.min(b.bottom-4,fb+10)]]):['nocover',b.top,fb]; await scr(0,0);
 const okP=/^fz:[0-2],/.test(pr[0])&&pr[1]==='self';
 return (okS&&s.ok&&okP)||J({info,s,pr});""")
 
