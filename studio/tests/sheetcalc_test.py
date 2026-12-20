@@ -127,6 +127,22 @@ def main():
         else:
             FAILS.append(f)
             print(f"FAIL {f}\n  결과 {got}{' (더 넘침)' if extra else ''}\n  기대 {grid}")
+    ex = spec.get("excel") or {"cases": []}
+
+    def near(a, b):
+        if isinstance(a, (int, float)) and not isinstance(a, bool) and isinstance(b, (int, float)) and not isinstance(b, bool):
+            return abs(a - b) <= 1e-7 * max(1.0, abs(a), abs(b))
+        return a == b and type(a) is type(b) if isinstance(a, bool) or isinstance(b, bool) else a == b
+    for f, want, g in ex["cases"]:  # 엑셀 실측(탭 Sheet1 의 H1) - 숫자는 상대 오차 1e-7
+        doc = {"sheets": [copy.deepcopy(ex["sheet"])]}
+        doc["sheets"][0]["cells"][ex["at"]] = {"f": f}
+        sheet_calc.recalc(doc)
+        got = doc["sheets"][0]["cells"][ex["at"]].get("v")
+        if near(got, want):
+            ok += 1
+        else:
+            FAILS.append(f)
+            print(f"FAIL [엑셀 {g}] {f} → {got!r} (엑셀 {want!r})")
     # 순환 참조 · 내보내기 캐시
     doc = {"sheets": [{"id": "t01", "name": "S", "cells": {"A1": {"f": "=B1+1"}, "B1": {"f": "=A1+1"}}}]}
     sheet_calc.recalc(doc)
@@ -140,7 +156,7 @@ def main():
         FAILS.append("모르는 이름 - 엑셀 값 유지")
         print("FAIL 모르는 이름 - 엑셀 값 유지 →", doc["sheets"][0]["cells"]["A1"]["v"])
     calc_scope()
-    print(f"사례 {len(spec['cases']) + len(spec.get('spills', [])) + len(pv['arrays'])}개 중 {ok}개 같음(Python)")
+    print(f"사례 {len(spec['cases']) + len(spec.get('spills', [])) + len(pv['arrays']) + len(ex['cases'])}개 중 {ok}개 같음(Python)")
     import shutil
     import subprocess
     if shutil.which("node"):  # 화면 계산기(sheetcalc.js)도 같은 사례로 - 두 곳 동일성

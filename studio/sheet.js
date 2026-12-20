@@ -117,7 +117,7 @@
     "(TRUE|FALSE)(?![\\p{L}\\p{N}_])",                                           // 6 불
     "(\\d+(?:\\.\\d*)?(?:[eE][+-]?\\d+)?|\\.\\d+(?:[eE][+-]?\\d+)?)",           // 7 숫자
     "(<=|>=|<>|[-+*/^&=<>(),%])",                                                // 8 연산자
-    "(#[A-Z/0]+[!?])",                                                           // 9 오류 값
+    "(#N/A|#[A-Z/0]+[!?])",                                                           // 9 오류 값
     "([\\p{L}_][\\p{L}\\p{N}_.]*)",                                              // 10 이름(정의 안 됨 → #NAME?)
   ].join("|"), "uiy");
   function tokenize(src) {
@@ -299,7 +299,7 @@
   }
   /** 모든 탭의 수식을 다시 계산해 v 에 넣는다 - 바뀐 칸 수(0 = 그대로). scope: 없음 = 계산 옵션대로(수동이면 고친 수식만) · "all" = 모두(F9 · Ctrl+Alt+F9) · "sheet" = 지금 탭만(Shift+F9) */
   function recalc(scope) {
-    // 계산은 sheetcalc.js(NexaCalc - Python sheet_calc 와 같은 규칙, 엑셀 함수 106개·배열 수식). 모르는 함수(매크로 사용자 함수)는 마지막 엑셀 값을 그대로 둔다
+    // 계산은 sheetcalc.js(NexaCalc - Python sheet_calc 와 같은 규칙, 엑셀 함수 237개·배열 수식). 모르는 함수(매크로 사용자 함수)는 마지막 엑셀 값을 그대로 둔다
     // - 아래 옛 계산기(16개 함수)는 모르는 함수를 #NAME? 로 덮어 가져온 엑셀의 계산값을 잃었다. NexaCalc 가 없을 때만 쓴다
     if (window.NexaCalc) {
       let keep = null;
@@ -328,7 +328,7 @@
     "(\\s+)", '("(?:[^"]|"")*")',
     "((?:'(?:[^']|'')+'|[\\p{L}_][\\p{L}\\p{N}_.]*)!)?(\\$?[A-Za-z]{1,3}\\$?\\d+(?::\\$?[A-Za-z]{1,3}\\$?\\d+)?|\\$?[A-Za-z]{1,3}:\\$?[A-Za-z]{1,3}|\\$?\\d+:\\$?\\d+)(?![\\p{L}\\p{N}_(])",
     "([\\p{L}_][\\p{L}\\p{N}_.]*)(?=\\s*\\()", "(TRUE|FALSE)(?![\\p{L}\\p{N}_])", "(\\d+(?:\\.\\d*)?(?:[eE][+-]?\\d+)?|\\.\\d+(?:[eE][+-]?\\d+)?)",
-    "(<=|>=|<>|[-+*/^&=<>(),%])", "(#[A-Z/0]+[!?])", "((?:[\\p{L}_][\\p{L}\\p{N}_.]*)?\\[(?:[^\\[\\]]|\\[[^\\[\\]]*\\])*\\])", "([\\p{L}_][\\p{L}\\p{N}_.]*)",
+    "(<=|>=|<>|[-+*/^&=<>(),%])", "(#N/A|#[A-Z/0]+[!?])", "((?:[\\p{L}_][\\p{L}\\p{N}_.]*)?\\[(?:[^\\[\\]]|\\[[^\\[\\]]*\\])*\\])", "([\\p{L}_][\\p{L}\\p{N}_.]*)",
   ].join("|"), "uiy");
   /** fn(끝점들[], 탭 이름|null) → 새 끝점들 또는 null(#REF!) */
   function rewriteFormula(f, fn) {
@@ -3211,7 +3211,8 @@
     W.addEventListener("drop", (e) => { const fs2 = [...(e.dataTransfer.files || [])]; if (!fs2.some((f) => /^image\//.test(f.type))) return; e.preventDefault(); const td = document.elementFromPoint(e.clientX, e.clientY); const c = td && td.closest("td[data-r]"); if (c) selectCell(+c.dataset.r, +c.dataset.c); insertImages(fs2); });
     // 수식 줄
     const fx = $("#fxIn");
-    fx.addEventListener("focus", () => { if (S.edit) { fx.value = ED().value; } fmlHl(); });
+    // 입력줄은 칸의 값을 고친다 - 그림 · 도형을 고른 채 들어오면 그 선택을 푼다(PG-199 ③): 입력줄의 화살표는 늘 글자 · 줄 이동(textarea 기본)이고, Enter · Tab 으로 격자에 돌아온 뒤의 화살표도 개체가 아니라 칸을 옮긴다
+    fx.addEventListener("focus", () => { if (S.drawSel) { S.drawSel = null; markDrawings(); renderReqTarget(); } if (S.edit) { fx.value = ED().value; } fmlHl(); });
     fx.addEventListener("input", () => { if (S.edit) { ED().value = fx.value; placeEditor(); } else fmlHl(); });
     fx.addEventListener("blur", () => setTimeout(fmlHl, 0));
     fx.addEventListener("scroll", () => { const h = $("#fxHl"); h.scrollLeft = fx.scrollLeft; h.scrollTop = fx.scrollTop; });
