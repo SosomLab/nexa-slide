@@ -3426,6 +3426,12 @@
       { label: "캡션 번호 - 표 n", act: () => putField({ seq: "표" }, "표 ", range) },
     ]);
   }
+  /** 기호 넣기(공용 NexaSymbols 창) - 고를 때마다 지금 커서 자리에(고른 글은 바뀐다) · 창은 열어 둔다 */
+  function symbolPick(anchor) {
+    if (!window.NexaSymbols) return;
+    if (NexaSymbols.isOpen()) { NexaSymbols.close(); return; }
+    NexaSymbols.open(anchor, { onPick: (ch) => { const e0 = cur || ed; if (!e0.state().sel) { toast("넣을 자리에 커서를 두세요"); return; } e0.typeText(ch); } });
+  }
   const tocMenu = (anchor) => openMenu(anchor, [{ h: "목차 넣기 - 제목 문단에서 자동으로" }, ...[[2, "제목 1~2"], [3, "제목 1~3 (기본)"], [4, "제목 1~4"], [6, "제목 1~6"]].map(([n, t]) => ({ label: t, act: () => insertToc(n) }))]);
   /** 쪽마다 그 쪽에 참조가 있는 각주를 본문 아래에 그린다(쪽 나눔이 끝날 때마다) */
   /** 단 사이 구분선(구역의 columns.line) - 쪽 나눔이 알려 준 자리(본문 좌표)에 세로선을 그린다. 가림막 층(#covers)에 둬서 인쇄의 쪽 사본에도 그대로 나온다 */
@@ -3678,7 +3684,7 @@
       else if (b.dataset.align) fmtEd().blockAttrs({ align: b.dataset.align === "left" ? null : b.dataset.align });
       else if (!body && (b.dataset.list || ["indent", "outdent", "break", "clear", "table", "gloss"].includes(b.dataset.act))) toast("표 칸 안에서는 아직 쓸 수 없습니다");
       else if (b.dataset.list) setList(b.dataset.list);
-      else ({ undo, redo, indent: () => shiftLevel(1), outdent: () => shiftLevel(-1), break: insertBreak, toc: () => tocMenu(b), xref: () => xrefMenu(b), styles: () => styleDialog(), paint: paintClick, setup: pageSetup, para: paraDialog, chars: charDialog, listfmt: listDialog,
+      else ({ undo, redo, indent: () => shiftLevel(1), outdent: () => shiftLevel(-1), break: insertBreak, toc: () => tocMenu(b), xref: () => xrefMenu(b), styles: () => styleDialog(), paint: paintClick, symbol: () => symbolPick(b), setup: pageSetup, para: paraDialog, chars: charDialog, listfmt: listDialog,
         table: () => tablePicker(b), cols: () => colsMenu(b), shape: () => shapeMenu(b), image: () => $("#inImage").click(), link: setLink, ruby: setRuby, gloss: glossTable, fn: setFn, endnote: setEn, find: () => openFind(true),
         shade: () => { const e0 = cur || ed, st0 = e0.state(), b0 = st0.sel && e0 === ed ? blockAt(st0.sel.f.id) : null; e0.blockAttrs({ fill: b0 && b0.fill ? null : "#e6e6e6" }); },
         clear: () => { const s = ed.selection(); if (s) { snapshot("format"); let bs = blocks(); for (const x of T.spans(bs, s.a, s.f)) bs = bs.map((y, k) => (k === x.i ? { ...y, runs: T.clearMarks(y.runs, x.from, x.to, ["link"]) } : y)); S.deck.blocks = bs; ed.refresh(s); afterChange(); } },

@@ -852,6 +852,10 @@
     "서식 복사 - 커서 글의 글자 서식과 문단 서식을 다음에 고르는 글에 붙입니다(한 번 누르면 한 번 · 두 번 누르면 계속 · Esc 끝)": "Format painter - copies the character and paragraph formatting at the cursor to the next text you select (click = once · double-click = keep painting · Esc ends)",
     "서식 복사(계속) - 글을 고를 때마다 붙입니다 · Esc 끝": "Format painter (sticky) - applies each time you select text · Esc to end", "서식 복사 - 붙일 글을 고르세요(누르면 그 낱말) · Esc 취소": "Format painter - select the text to format (click = that word) · Esc to cancel",
     "서식을 가져올 글에 커서를 두세요": "Place the cursor in the text whose formatting you want to copy",
+    // 기호 삽입 창(공용 nexa-symbols.js)
+    "기호": "Symbols", "수학": "Math", "통화": "Currency", "괄호": "Brackets", "단위": "Units", "원문자": "Enclosed", "그리스": "Greek",
+    "최근 쓴 기호가 없습니다": "No recently used symbols",
+    "기호 넣기 - 화살표 · 수학 · 통화 · 괄호 · 단위 · 원문자 · 최근 쓴 것. 누를 때마다 커서 자리에 넣습니다(Esc 닫기)": "Insert symbol - arrows · math · currency · brackets · units · enclosed · recent. Each click inserts at the cursor (Esc closes)",
     // 표 - 행 나눔 · 칸 글 방향 · 칸 여백 네 변
     "행을 쪽에서 나누지 않기 (Word)": "Don't split row across pages (Word)", "칸 글 세로로": "Vertical cell text", "칸 여백 (위 · 오른쪽 · 아래 · 왼쪽)…": "Cell margins (top · right · bottom · left)…",
     "칸 여백 (mm · 0~10) - 위, 오른쪽, 아래, 왼쪽 · 숫자 하나면 네 변 같게 · 비우면 표의 칸 여백": "Cell margins (mm · 0-10) - top, right, bottom, left · one number = all sides · empty = table margins", "칸 여백": "Cell margins",
