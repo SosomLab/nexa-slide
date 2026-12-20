@@ -254,13 +254,57 @@ def parse_number_text(s):
         v = float(m.group(2).replace(",", "")) * (10 ** int(m.group(3)) if m.group(3) else 1)
         v = -v if m.group(1) == "-" else v
         return v / 100 if m.group(4) else v
-    m = re.fullmatch(r"(\d{4})[-./](\d{1,2})[-./](\d{1,2})", s)
-    if m:
+    return date_time_text(s)
+
+
+# 날짜·시각 글 → 일련값(엑셀 실측 - 글이 숫자로 바뀌는 모든 자리: "12:45:30" · "6:45 PM" · "12시 45분" · "2026-12-20" · "20-Dec-2026" · "Dec 20, 2026" · "2026년 12월 20일" · 날짜 시각)
+# "6:45PM"(띄움 없음) · "10000:00" · "12/20/2026" · "오후 6:45" 는 못 읽는다(None) - sheetcalc.js dateTimeText 와 같다
+MONRX = r"(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)"
+MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
+DATE_RX = [
+    (re.compile(r"(\d{4})[-./](\d{1,2})[-./](\d{1,2})"), lambda m: (int(m[1]), int(m[2]), int(m[3]))),
+    (re.compile(r"(\d{4})년\s*(\d{1,2})월\s*(\d{1,2})일"), lambda m: (int(m[1]), int(m[2]), int(m[3]))),
+    (re.compile(r"(\d{1,2})[- ]" + MONRX + r"[- ](\d{4})", re.I), lambda m: (int(m[3]), MONTHS.index(m[2][:3].lower()) + 1, int(m[1]))),
+    (re.compile(MONRX + r"\s+(\d{1,2}),?\s+(\d{4})", re.I), lambda m: (int(m[3]), MONTHS.index(m[1][:3].lower()) + 1, int(m[2]))),
+]
+TIME_RX = [re.compile(r"(\d{1,4}):(\d{1,2})(?::(\d{1,2}(?:\.\d+)?))?(?:\s+([AP]M))?", re.I), re.compile(r"(\d{1,4})시(?:\s*(\d{1,2})분)?(?:\s*(\d{1,2}(?:\.\d+)?)초)?")]
+
+
+def time_text(s):
+    """하루 안의 소수(시는 9999 까지 · AM/PM 이면 12 까지) 또는 None."""
+    for rx in TIME_RX:
+        m = rx.fullmatch(s)
+        if not m:
+            continue
+        h, mi, sec = int(m[1]), int(m[2]) if m[2] else 0, float(m[3]) if m[3] else 0
+        if h > 9999:
+            return None
+        if rx.groups > 3 and m[4]:
+            if h > 12:
+                return None
+            h = h % 12 + (12 if m[4][0] in "pP" else 0)
+        return (h * 3600 + mi * 60 + sec) / 86400
+    return None
+
+
+def date_time_text(s):
+    for rx, ymd in DATE_RX:
+        m = rx.match(s)
+        if not m:
+            continue
+        y, mo, dd = ymd(m)
         try:
-            return (dt.date(int(m.group(1)), int(m.group(2)), int(m.group(3))) - DAY0).days
+            day = (dt.date(y, mo, dd) - DAY0).days
         except ValueError:
             return None
-    return None
+        rest = s[m.end():]
+        if not rest:
+            return day
+        if not rest[0].isspace():
+            return None
+        t = time_text(rest.strip())
+        return None if t is None else day + t
+    return time_text(s)
 
 
 def to_num(v):
@@ -403,6 +447,7 @@ class Calc:
         self.names, self.naming = {}, set()  # 이름 정의 (탭 id|None, 이름) → 구문 트리 · 계산 중인 이름(순환)
         self.depth = 0  # LAMBDA 부르기 깊이
         self.keep = None  # keep(탭, 칸, raw) 가 참인 수식 칸은 저장된 값 그대로(recalc keep - 수동 계산 · 시트 계산)
+        self.softs, self.cyc, self.trail, self.skip = {}, 0, [], set()  # 수식 → INDEX·XLOOKUP 넘침 후보인가 · 순환 만난 수 · 계산한 칸 순서 · 미리 계산을 미룬 칸
 
     def kept(self, sh, k):
         """다시 계산하지 않고 저장된 값을 쓰는 수식 칸인가."""
@@ -474,6 +519,30 @@ class Calc:
             self.dyn[raw["f"]] = dynamic(raw)
         return self.dyn[raw["f"]]
 
+    def is_soft(self, raw):
+        """결과가 배열일 때만 넘치는 수식인가(INDEX · XLOOKUP 을 쓰고 동적 배열 함수는 없는) - sheetcalc.js isSoft 와 같다."""
+        if self.is_dyn(raw):
+            return False
+        if raw["f"] not in self.softs:
+            self.softs[raw["f"]] = soft(raw)
+        return self.softs[raw["f"]]
+
+    def probe(self, sh, k, key):
+        """빈 칸을 읽다가 왼쪽 위의 INDEX · XLOOKUP 칸을 미리 계산해 본다 - 그 안에서 계산 중인 칸을 만나면(순환 #REF!) 그동안 계산한 값을 모두 버린다
+        (넘치지 않는 보통 수식이 미리 계산 때문에 순환 오류로 굳지 않게 - 그 칸은 나중에 제 차례에 다시 계산된다)."""
+        t0, c0 = len(self.trail), self.cyc
+        self.cell(sh, k)
+        if self.cyc == c0:
+            return
+        gone = set(self.trail[t0:])
+        del self.trail[t0:]
+        for x in gone:
+            self.memo.pop(x, None)
+            self.extent.pop(x, None)
+        for p in [p for p, e in self.spill.items() if (p[0], e[1]) in gone]:
+            del self.spill[p]
+        self.skip.add(key)
+
     def sref(self, n, sh):
         """표1[열] · [@열] · 표1[[#Headers],[열1]:[열2]] → ("ref"|"range", 탭 이름, …)."""
         _, name, inner = n
@@ -525,11 +594,14 @@ class Calc:
         """빈 칸(또는 넘친 칸)의 값 - 왼쪽 위의 동적 배열 수식을 먼저 계산해 넘친 값이 있으면 그것."""
         sid = sh.get("id")
         if sid not in self.anchors:
-            self.anchors[sid] = [(p, k) for k, raw in (sh.get("cells") or {}).items()
-                                 if isinstance(raw, dict) and raw.get("f") and self.is_dyn(raw) and (p := parse_ref(k))]
-        for (ar, ac), k in self.anchors[sid]:
+            self.anchors[sid] = [(p, k, not self.is_dyn(raw)) for k, raw in (sh.get("cells") or {}).items()
+                                 if isinstance(raw, dict) and raw.get("f") and (self.is_dyn(raw) or self.is_soft(raw)) and (p := parse_ref(k))]
+        for (ar, ac), k, sft in self.anchors[sid]:
             if ar <= r and ac <= c and (sid, k) not in self.memo and (sid, k) not in self.busy:
-                self.cell(sh, k)
+                if not sft:
+                    self.cell(sh, k)
+                elif (sid, k) not in self.skip:
+                    self.probe(sh, k, (sid, k))
         hit = self.spill.get((sid, r, c))
         return hit[0] if hit else None
 
@@ -581,18 +653,23 @@ class Calc:
         if key in self.memo:
             return self.memo[key]
         if key in self.busy:
+            self.cyc += 1
             return FErr("#REF!")  # 순환 참조
         if self.kept(sh, k):  # 저장된 값 그대로 - 넘친 범위 크기는 넘친 칸(sp)에서
             sv = sh["cells"][k].get("v")
             v = FErr(sv) if isinstance(sv, str) and sv in ERRS else sv
-            if self.is_dyn(sh["cells"][k]):
-                p, h, w = parse_ref(k), 1, 1
+            dyn, sft = self.is_dyn(sh["cells"][k]), self.is_soft(sh["cells"][k])
+            if dyn or sft:  # INDEX · XLOOKUP 은 넘친 칸이 있을 때만
+                p, h, w, n = parse_ref(k), 1, 1, 0
                 for kk, x in sh["cells"].items():
                     q = parse_ref(kk) if isinstance(x, dict) and x.get("sp") == k else None
                     if q:
+                        n += 1
                         h, w = max(h, q[0] - p[0] + 1), max(w, q[1] - p[1] + 1)
-                self.extent[key] = (h, w)
+                if dyn or n:
+                    self.extent[key] = (h, w)
             self.memo[key] = v
+            self.trail.append(key)
             return v
         self.busy.add(key)
         self.at.append(parse_ref(k))
@@ -609,6 +686,8 @@ class Calc:
                     v = self.spill_out(sh, k, v)
                 if not isinstance(v, FErr) and (sh.get("id"), k) not in self.extent:
                     self.extent[(sh.get("id"), k)] = (1, 1)
+            elif isinstance(v, Rng) and len(v.vals) > 1 and self.is_soft(sh["cells"][k]):
+                v = self.spill_out(sh, k, v)  # INDEX · XLOOKUP 결과가 배열 - 넘친다(한 값이면 보통 수식 그대로)
             if isinstance(v, Lam):
                 v = FErr("#CALC!")  # 칸 값이 함수 - 엑셀도 #CALC!
             if isinstance(v, Rng):
@@ -623,6 +702,9 @@ class Calc:
         self.busy.discard(key)
         self.at.pop()
         self.memo[key] = v
+        self.trail.append(key)
+        if not self.busy:
+            self.skip.clear()  # 맨 바깥 칸을 다 계산했다 - 순환으로 미뤘던 미리 계산을 다시 해 볼 수 있다
         return v
 
     def dim(self, s):
@@ -1695,6 +1777,34 @@ def _mod(a, b):
 
 
 # ---------------------------------------------------------------- 표시 형식(TEXT 함수·화면 표시와 같은 규칙의 하위 집합)
+def format_time(v, sec):
+    """시각이 든 날짜 형식(h · hh · 시 뒤나 초 앞의 m·mm = 분 · s · ss · AM/PM) - 가장 가까운 초로. sheetcalc.js formatTime 과 같다."""
+    tot = math.floor(v * 86400 + 0.5)
+    day = tot // 86400
+    t = tot - day * 86400
+    d = DAY0 + dt.timedelta(days=day)
+    mi, s, ap = (t // 60) % 60, t % 60, bool(re.search(r"AM/PM", sec, re.I))
+    h = t // 3600
+    pm = h >= 12
+    if ap:
+        h = h % 12 or 12
+    out = re.sub(r'"([^"]*)"', r"\1", sec)
+    out = re.sub(r"(h+)([^A-Za-z]*)(m{1,2})(?![A-Za-z])", lambda q: q[1] + q[2] + ("\x01" if len(q[3]) > 1 else "\x02"), out, flags=re.I)
+    out = re.sub(r"(?<![A-Za-z])(m{1,2})([^A-Za-z]*s)", lambda q: ("\x01" if len(q[1]) > 1 else "\x02") + q[2], out, flags=re.I)
+    out = re.sub("hh", f"{h:02d}", out, flags=re.I)
+    out = re.sub("h", str(h), out, flags=re.I)
+    out = re.sub("ss", f"{s:02d}", out, flags=re.I)
+    out = re.sub(r"(?<![A-Za-z])s(?![A-Za-z])", str(s), out, flags=re.I)
+    out = re.sub("yyyy", f"{d.year}", out, flags=re.I)
+    out = re.sub("yy", f"{d.year % 100:02d}", out, flags=re.I)
+    out = out.replace("mm", f"{d.month:02d}")
+    out = re.sub(r"(?<![A-Za-z])m(?![A-Za-z])", str(d.month), out)
+    out = re.sub("dd", f"{d.day:02d}", out, flags=re.I)
+    out = re.sub(r"(?<![A-Za-z])d(?![A-Za-z])", str(d.day), out, flags=re.I)
+    out = re.sub(r"AM/PM", "PM" if pm else "AM", out, flags=re.I)
+    return out.replace("\x01", f"{mi:02d}").replace("\x02", str(mi))
+
+
 def format_value(v, fmt):
     secs = fmt.split(";")
     sec = secs[0]
@@ -1703,6 +1813,8 @@ def format_value(v, fmt):
         sec, v, neg = secs[1], -v, False
     bare = re.sub(r'"[^"]*"', "", sec)
     if re.search(r"[yd]|mm(?!.*0)", bare, re.I) and not re.search(r"[#0]", bare):
+        if re.search(r"[hs]", bare, re.I):
+            return format_time(v, sec)
         d = DAY0 + dt.timedelta(days=v)
         out = re.sub(r'"([^"]*)"', r"\1", sec)
         out = re.sub("yyyy", f"{d.year}", out, flags=re.I)
@@ -2189,13 +2301,13 @@ def _ceil_floor_math(up):
 
 
 def _mround(c, A, sh):
-    """0 에서 멀어지게 가장 가까운 배수 - 부호가 다르면 #NUM! · 몫은 15자리로 맞추지 않는다(엑셀 실측 MROUND(6.05, 0.1) = 6)."""
+    """0 에서 멀어지게 가장 가까운 배수 - 부호가 다르면 #NUM!."""
     x, m = to_num(c.one(A, 0, sh)), to_num(c.one(A, 1, sh))
     if x == 0 or m == 0:
         return 0
     if (x > 0) != (m > 0):
         raise FErr("#NUM!")
-    return _q15(math.floor(x / m + 0.5) * m)
+    return math.floor(x / m + 0.5 + 2e-15) * m  # 몫 반올림에 2e-15 덤(엑셀 실측 120건 - 0.15/0.1 은 올림 · 6.05/0.1 은 내림) · 곱은 깎지 않는다
 
 
 def _sqrt(c, A, sh):
@@ -2375,6 +2487,14 @@ def _weeknum(c, A, sh):
     return (d - j + (date_of(j).isoweekday() % 7 - st + 7) % 7) // 7 + 1
 
 
+def _dt_arg(v):
+    """DATEVALUE · TIMEVALUE 의 인수 - 날짜·시각 글만(숫자 · 숫자 글은 #VALUE!)."""
+    n = date_time_text(v.strip()) if isinstance(v, str) else None
+    if n is None:
+        raise FErr("#VALUE!")
+    return n
+
+
 def _na(c, A, sh):
     raise FErr("#N/A")
 
@@ -2418,6 +2538,7 @@ FUNCS.update({
     "TIME": _time, "HOUR": _hms(0), "MINUTE": _hms(1), "SECOND": _hms(2), "DAYS": _days, "WEEKNUM": _weeknum,
     "ISERR": _is(lambda v: isinstance(v, FErr) and v.code != "#N/A"), "ISLOGICAL": _is(lambda v: isinstance(v, bool)),
     "NA": _na, "N": _n, "XOR": _xor,
+    "DATEVALUE": lambda c, A, sh: math.floor(_dt_arg(c.one(A, 0, sh))), "TIMEVALUE": lambda c, A, sh: (lambda n: n - math.floor(n))(_dt_arg(c.one(A, 0, sh))),
 })
 SCALAR |= {"TRUNC", "CEILING", "FLOOR", "CEILING.MATH", "FLOOR.MATH", "MROUND", "SQRT", "POWER", "REPT", "PROPER", "REPLACE", "EXACT", "TIME", "HOUR", "MINUTE", "SECOND",
            "DAYS", "WEEKNUM", "ISERR", "ISLOGICAL"}
@@ -2432,6 +2553,20 @@ def dynamic(raw):
     f = raw["f"]
     try:
         return any((t[0] == "fn" and t[1] in DYN) or (t[0] == "ref" and len(t) > 3) for t in tokenize(f[1:] if f.startswith("=") else f))
+    except FErr:
+        return False
+
+
+SOFT = {"INDEX", "XLOOKUP"}  # 결과가 실제로 배열일 때만 넘치는 함수(INDEX(범위, 0, 2) · XLOOKUP 여러 열) - 한 값이면 넘침 없는 보통 수식 그대로
+
+
+def soft(raw):
+    """INDEX · XLOOKUP 을 쓰고 동적 배열이 아닌 수식인가 - 계산 결과가 배열이면 넘친다(내보내기는 넘친 칸 sp 가 있을 때만 동적 배열)."""
+    if not isinstance(raw, dict) or not raw.get("f") or dynamic(raw):
+        return False
+    f = raw["f"]
+    try:
+        return any(t[0] == "fn" and t[1] in SOFT for t in tokenize(f[1:] if f.startswith("=") else f))
     except FErr:
         return False
 

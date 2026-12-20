@@ -1,12 +1,13 @@
 /* nexa-slide 시트 수식 계산기(화면) - sheet_calc.py 와 같은 규칙(두 곳 동일성). 같은 사례 파일 tests/sheetcalc_cases.json 로 시험한다.
      NexaCalc.recalc(doc, {keep})   → 모든 탭의 수식 칸 v 를 계산값(오류는 "#…" 문자열)으로. 바뀐 칸 수. keep(탭, 칸, raw) 참인 칸은 저장값 그대로(수동 계산 · 시트 계산)
      NexaCalc.cell(doc, tab, "B3")  → 한 칸 값
-   문법: 사칙연산·^·&·비교·%, 셀·범위(열 전체 A:A·행 전체 1:1), 다른 탭 '이름'!A1, 함수 FUNCS(엑셀 함수 139개 - 조회 MATCH·INDEX·VLOOKUP·HLOOKUP·LOOKUP·XLOOKUP·XMATCH·ADDRESS · 수학·통계 CEILING·MROUND·LARGE·RANK.EQ·MAXIFS·STDEV.S · 글 TEXTBEFORE·TEXTAFTER · 날짜 TIME·WEEKNUM 포함), 배열 수식(칸마다).
+   문법: 사칙연산·^·&·비교·%, 셀·범위(열 전체 A:A·행 전체 1:1), 다른 탭 '이름'!A1, 함수 FUNCS(엑셀 함수 141개 - 조회 MATCH·INDEX·VLOOKUP·HLOOKUP·LOOKUP·XLOOKUP·XMATCH·ADDRESS · 수학·통계 CEILING·MROUND·LARGE·RANK.EQ·MAXIFS·STDEV.S · 글 TEXTBEFORE·TEXTAFTER · 날짜 TIME·WEEKNUM 포함), 배열 수식(칸마다).
    node 에서도 쓴다(module.exports) - tests/sheetcalc_test.js. */
 (function (root) {
   "use strict";
   const ERRS = ["#DIV/0!", "#VALUE!", "#REF!", "#NAME?", "#NUM!", "#N/A", "#NULL!", "#SPILL!", "#CALC!"];
   const DYN = new Set(["FILTER", "SORT", "SORTBY", "UNIQUE", "SEQUENCE", "TRANSPOSE", "TAKE", "DROP", "CHOOSECOLS", "CHOOSEROWS", "HSTACK", "VSTACK", "TOCOL", "TOROW", "TEXTSPLIT", "GROUPBY", "PIVOTBY", "MAP", "BYROW", "BYCOL", "SCAN", "MAKEARRAY"]);  // 동적 배열 함수 - 이 함수를 쓴(또는 가져온 동적 배열 da) 수식만 옆 칸으로 넘친다
+  const SOFT = new Set(["INDEX", "XLOOKUP"]);  // 결과가 실제로 배열일 때만 넘치는 함수(INDEX(범위, 0, 2) · XLOOKUP 여러 열) - 한 값이면 넘침 없는 보통 수식 그대로
   const DAY0 = Date.UTC(1899, 11, 30);
   class FErr { constructor(code) { this.code = code; } }
   class Pend extends FErr { constructor() { super("#N/A"); } }  // VBA 사용자 함수가 Worker 에서 계산 중 - 이 칸과 이 칸에 기대는 칸은 저장된 값을 그대로(recalc)
@@ -113,9 +114,41 @@
     const s = String(t).trim(); if (!s) return null;
     let m = /^([+-]?)((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d*)?|\.\d+)(?:[eE]([+-]?\d+))?(%?)$/.exec(s);
     if (m) { let v = parseFloat(m[2].replace(/,/g, "")) * (m[3] ? Math.pow(10, +m[3]) : 1); if (m[1] === "-") v = -v; return m[4] ? v / 100 : v; }
-    m = /^(\d{4})[-./](\d{1,2})[-./](\d{1,2})$/.exec(s);
-    if (m) { const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])); if (d.getUTCMonth() !== +m[2] - 1) return null; return (d - DAY0) / 864e5; }
+    return dateTimeText(s);
+  }
+  // 날짜·시각 글 → 일련값(엑셀 실측 - 글이 숫자로 바뀌는 모든 자리: "12:45:30" · "6:45 PM" · "12시 45분" · "2026-12-20" · "20-Dec-2026" · "Dec 20, 2026" · "2026년 12월 20일" · 날짜 시각)
+  // "6:45PM"(띄움 없음) · "10000:00" · "12/20/2026" · "오후 6:45" 는 못 읽는다(null) - sheet_calc.py date_time_text 와 같다
+  const MONRX = "(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)";
+  const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+  const monNum = (w) => MONTHS.indexOf(w.slice(0, 3).toLowerCase()) + 1;
+  const DATE_RX = [
+    [/^(\d{4})[-./](\d{1,2})[-./](\d{1,2})/, (m) => [+m[1], +m[2], +m[3]]],
+    [/^(\d{4})년\s*(\d{1,2})월\s*(\d{1,2})일/, (m) => [+m[1], +m[2], +m[3]]],
+    [new RegExp("^(\\d{1,2})[- ]" + MONRX + "[- ](\\d{4})", "i"), (m) => [+m[3], monNum(m[2]), +m[1]]],
+    [new RegExp("^" + MONRX + "\\s+(\\d{1,2}),?\\s+(\\d{4})", "i"), (m) => [+m[3], monNum(m[1]), +m[2]]],
+  ];
+  const TIME_RX = [/^(\d{1,4}):(\d{1,2})(?::(\d{1,2}(?:\.\d+)?))?(?:\s+([AP]M))?$/i, /^(\d{1,4})시(?:\s*(\d{1,2})분)?(?:\s*(\d{1,2}(?:\.\d+)?)초)?$/];
+  function timeText(s) {  // 하루 안의 소수(시는 9999 까지 · AM/PM 이면 12 까지) 또는 null
+    for (const rx of TIME_RX) {
+      const m = rx.exec(s); if (!m) continue;
+      let h = +m[1]; const mi = m[2] ? +m[2] : 0, sec = m[3] ? parseFloat(m[3]) : 0;
+      if (h > 9999) return null;
+      if (m[4]) { if (h > 12) return null; h = h % 12 + (/^p/i.test(m[4]) ? 12 : 0); }
+      return (h * 3600 + mi * 60 + sec) / 86400;
+    }
     return null;
+  }
+  function dateTimeText(s) {
+    for (const [rx, ymd] of DATE_RX) {
+      const m = rx.exec(s); if (!m) continue;
+      const [y, mo, dd] = ymd(m), d = new Date(Date.UTC(y, mo - 1, dd));
+      if (mo < 1 || d.getUTCMonth() !== mo - 1) return null;
+      const day = (d - DAY0) / 864e5, rest = s.slice(m[0].length);
+      if (!rest) return day;
+      if (!/^\s/.test(rest)) return null;
+      const t = timeText(rest.trim()); return t === null ? null : day + t;
+    }
+    return timeText(s);
   }
   function toNum(v) {
     if (v instanceof FErr) throw v;
@@ -203,7 +236,7 @@
   /** LAMBDA 값 - 매개변수 이름·본문·만든 곳의 LET 이름 묶음 */
   class Lam { constructor(params, body, scope) { this.params = params; this.body = body; this.scope = scope; } }
   class Calc {
-    constructor(doc) { this.doc = doc; this.sheets = doc.sheets || []; this.memo = new Map(); this.busy = new Set(); this.ast = new Map(); this.at = []; this.dims = new Map(); this.spill = new Map(); this.anchors = new Map(); this.dyn = new Map(); this.extent = new Map(); this.scope = []; this.names = new Map(); this.naming = new Set(); this.depth = 0; this.ids = []; this.links = new Map(); this.pend = new Set(); this.keep = null; }
+    constructor(doc) { this.doc = doc; this.sheets = doc.sheets || []; this.memo = new Map(); this.busy = new Set(); this.ast = new Map(); this.at = []; this.dims = new Map(); this.spill = new Map(); this.anchors = new Map(); this.dyn = new Map(); this.extent = new Map(); this.scope = []; this.names = new Map(); this.naming = new Set(); this.depth = 0; this.ids = []; this.links = new Map(); this.pend = new Set(); this.keep = null; this.softs = new Map(); this.cyc = 0; this.trail = []; this.skip = new Set(); }
     /** f(…) 의 f - LET 이름이나 이름 정의에 담긴 LAMBDA(없으면 null) */
     lamOf(nm, sh) {
       for (let i = this.scope.length - 1; i >= 0; i--) if (this.scope[i].has(nm)) { const v = this.scope[i].get(nm); return v instanceof Lam ? v : null; }
@@ -244,6 +277,23 @@
       if (raw.da) return true;
       if (!this.dyn.has(raw.f)) { let d = false; try { d = tokenize(raw.f.replace(/^=/, "")).some((t) => (t[0] === "fn" && DYN.has(t[1])) || (t[0] === "ref" && t.length > 3)); } catch (e) { /* 문법 오류 */ } this.dyn.set(raw.f, d); }
       return this.dyn.get(raw.f);
+    }
+    /** 결과가 배열일 때만 넘치는 수식인가(INDEX · XLOOKUP 을 쓰고 동적 배열 함수는 없는) - sheet_calc.py is_soft 와 같다 */
+    isSoft(raw) {
+      if (this.isDyn(raw)) return false;
+      if (!this.softs.has(raw.f)) { let d = false; try { d = tokenize(raw.f.replace(/^=/, "")).some((t) => t[0] === "fn" && SOFT.has(t[1])); } catch (e) { /* 문법 오류 */ } this.softs.set(raw.f, d); }
+      return this.softs.get(raw.f);
+    }
+    /** 빈 칸을 읽다가 왼쪽 위의 INDEX · XLOOKUP 칸을 미리 계산해 본다 - 그 안에서 계산 중인 칸을 만나면(순환 #REF!) 그동안 계산한 값을 모두 버린다
+     *  (넘치지 않는 보통 수식이 미리 계산 때문에 순환 오류로 굳지 않게 - 그 칸은 나중에 제 차례에 다시 계산된다) */
+    probe(sh, k, id) {
+      const t0 = this.trail.length, c0 = this.cyc;
+      this.cell(sh, k);
+      if (this.cyc === c0) return;
+      const gone = new Set(this.trail.splice(t0));
+      for (const x of gone) { this.memo.delete(x); this.extent.delete(x); this.links.delete(x); this.pend.delete(x); }
+      for (const [p, e] of this.spill) if (gone.has(e[2] + "!" + e[1])) this.spill.delete(p);
+      this.skip.add(id);
     }
     /** 표1[열] · [@열] · 표1[[#Headers],[열1]:[열2]] → ["ref"|"range", 탭 이름, …] */
     sref(n, sh) {
@@ -297,8 +347,11 @@
     }
     /** 빈 칸(또는 넘친 칸)의 값 - 왼쪽 위의 동적 배열 수식을 먼저 계산해 넘친 값이 있으면 그것 */
     spilled(sh, r, c) {
-      if (!this.anchors.has(sh.id)) this.anchors.set(sh.id, Object.entries(sh.cells || {}).filter(([k, raw]) => raw && typeof raw === "object" && raw.f && parseRef(k) && this.isDyn(raw)).map(([k]) => [parseRef(k), k]));
-      for (const [[ar, ac], k] of this.anchors.get(sh.id)) { const id = sh.id + "!" + k; if (ar <= r && ac <= c && !this.memo.has(id) && !this.busy.has(id)) this.cell(sh, k); }
+      if (!this.anchors.has(sh.id)) this.anchors.set(sh.id, Object.entries(sh.cells || {}).filter(([k, raw]) => raw && typeof raw === "object" && raw.f && parseRef(k) && (this.isDyn(raw) || this.isSoft(raw))).map(([k, raw]) => [parseRef(k), k, !this.isDyn(raw)]));
+      for (const [[ar, ac], k, soft] of this.anchors.get(sh.id)) {
+        const id = sh.id + "!" + k; if (!(ar <= r && ac <= c && !this.memo.has(id) && !this.busy.has(id))) continue;
+        if (!soft) this.cell(sh, k); else if (!this.skip.has(id)) this.probe(sh, k, id);
+      }
       const hit = this.spill.get(sh.id + "!" + r + "," + c);
       return hit ? hit[0] : null;
     }
@@ -330,11 +383,16 @@
     cell(sh, k) {
       const id = sh.id + "!" + k;
       if (this.memo.has(id)) { if (this.pend.has(id)) for (const x of this.ids) this.pend.add(x); return this.memo.get(id); }
-      if (this.busy.has(id)) return new FErr("#REF!");
+      if (this.busy.has(id)) { this.cyc++; return new FErr("#REF!"); }
       if (this.kept(sh, k)) {  // 저장된 값 그대로(수동 계산에서 고치지 않은 수식 · 시트 계산의 다른 탭) - 넘친 범위 크기는 넘친 칸(sp)에서
         const sv = sh.cells[k].v, v = sv === undefined || sv === null ? null : typeof sv === "string" && ERRS.includes(sv) ? new FErr(sv) : sv;
-        if (this.isDyn(sh.cells[k])) { const p = parseRef(k); let h = 1, w = 1; for (const [kk, x] of Object.entries(sh.cells)) if (x && typeof x === "object" && x.sp === k) { const q = parseRef(kk); if (q) { h = Math.max(h, q[0] - p[0] + 1); w = Math.max(w, q[1] - p[1] + 1); } } this.extent.set(id, [h, w]); }
-        this.memo.set(id, v); return v;
+        const dyn = this.isDyn(sh.cells[k]), soft = this.isSoft(sh.cells[k]);
+        if (dyn || soft) {  // INDEX · XLOOKUP 은 넘친 칸이 있을 때만
+          const p = parseRef(k); let h = 1, w = 1, n = 0;
+          for (const [kk, x] of Object.entries(sh.cells)) if (x && typeof x === "object" && x.sp === k) { const q = parseRef(kk); if (q) { n++; h = Math.max(h, q[0] - p[0] + 1); w = Math.max(w, q[1] - p[1] + 1); } }
+          if (dyn || n) this.extent.set(id, [h, w]);
+        }
+        this.memo.set(id, v); this.trail.push(id); return v;
       }
       this.busy.add(id); this.at.push(parseRef(k)); this.ids.push(id);
       const f = sh.cells[k].f; let v;
@@ -344,13 +402,14 @@
         if (this.isDyn(sh.cells[k])) {
           if (isMulti(v)) v = this.spillOut(sh, k, v);
           if (!(v instanceof FErr) && !this.extent.has(id)) this.extent.set(id, [1, 1]);
-        }
+        } else if (isMulti(v) && this.isSoft(sh.cells[k])) v = this.spillOut(sh, k, v);  // INDEX · XLOOKUP 결과가 배열 - 넘친다(한 값이면 보통 수식 그대로)
         if (v instanceof Lam) v = new FErr("#CALC!");  // 칸 값이 함수 - 엑셀도 #CALC!
         if (v instanceof Rng) v = v.vals.length === 1 ? v.vals[0] : new FErr("#VALUE!");
         if (v == null) v = 0;
         if (!(v instanceof FErr)) v = fix(v);
       } catch (e) { v = e instanceof FErr ? e : new FErr("#VALUE!"); }
-      this.busy.delete(id); this.at.pop(); this.ids.pop(); this.memo.set(id, v);
+      this.busy.delete(id); this.at.pop(); this.ids.pop(); this.memo.set(id, v); this.trail.push(id);
+      if (!this.busy.size) this.skip.clear();  // 맨 바깥 칸을 다 계산했다 - 순환으로 미뤘던 미리 계산을 다시 해 볼 수 있다
       return v;
     }
     dim(s) {
@@ -643,11 +702,23 @@
     const i = s.indexOf(what, st - 1); if (i < 0) throw new FErr("#VALUE!"); return i + 1;
   };
   function concatF(c, A, sh) { return A.map((a) => { const v = c.ev(a, sh); return v instanceof Rng ? v.vals.map(toStr).join("") : toStr(v); }).join(""); }
+  /** 시각이 든 날짜 형식(h · hh · 시 뒤나 초 앞의 m·mm = 분 · s · ss · AM/PM) - 가장 가까운 초로. sheet_calc.py format_time 과 같다 */
+  function formatTime(v, sec) {
+    const tot = Math.floor(v * 86400 + 0.5), day = Math.floor(tot / 86400), t = tot - day * 86400, p2 = (x) => String(x).padStart(2, "0");
+    const d = new Date(DAY0 + day * 864e5), Y = d.getUTCFullYear(), M = d.getUTCMonth() + 1, D = d.getUTCDate(), mi = Math.floor(t / 60) % 60, s = t % 60, ap = /AM\/PM/i.test(sec);
+    let H = Math.floor(t / 3600); const pm = H >= 12; if (ap) H = H % 12 || 12;
+    let out = sec.replace(/"([^"]*)"/g, "$1");
+    out = out.replace(/(h+)([^A-Za-z]*)(m{1,2})(?![A-Za-z])/gi, (_, a, b, x) => a + b + (x.length > 1 ? "\u0001" : "\u0002")).replace(/(?<![A-Za-z])(m{1,2})([^A-Za-z]*s)/gi, (_, x, b) => (x.length > 1 ? "\u0001" : "\u0002") + b);
+    out = out.replace(/hh/gi, p2(H)).replace(/h/gi, H).replace(/ss/gi, p2(s)).replace(/(?<![A-Za-z])s(?![A-Za-z])/gi, s);
+    out = out.replace(/yyyy/gi, Y).replace(/yy/gi, p2(Y % 100)).replace(/mm/g, p2(M)).replace(/(?<![A-Za-z])m(?![A-Za-z])/g, M).replace(/dd/gi, p2(D)).replace(/(?<![A-Za-z])d(?![A-Za-z])/gi, D);
+    return out.replace(/AM\/PM/gi, pm ? "PM" : "AM").replace(/\u0001/g, p2(mi)).replace(/\u0002/g, mi);
+  }
   function formatValue(v, fmt) {
     const secs = fmt.split(";"); let sec = secs[0], neg = v < 0;
     if (neg && secs[1]) { sec = secs[1]; v = -v; neg = false; }
     const bare = sec.replace(/"[^"]*"/g, "");
     if (/[yd]|mm(?!.*0)/i.test(bare) && !/[#0]/.test(bare)) {
+      if (/[hs]/i.test(bare)) return formatTime(v, sec);
       const d = new Date(DAY0 + v * 864e5), Y = d.getUTCFullYear(), M = d.getUTCMonth() + 1, D = d.getUTCDate(), p2 = (x) => String(x).padStart(2, "0");
       return sec.replace(/"([^"]*)"/g, "$1").replace(/yyyy/gi, Y).replace(/yy/gi, p2(Y % 100)).replace(/mm/g, p2(M)).replace(/(?<![A-Za-z])m(?![A-Za-z])/g, M).replace(/dd/gi, p2(D)).replace(/(?<![A-Za-z])d(?![A-Za-z])/gi, D);
     }
@@ -994,15 +1065,17 @@
   };
   /** WEEKNUM 의 주 시작 요일(0 = 일) - 1·17 일 · 2·11 월 · 12 화 · 13 수 · 14 목 · 15 금 · 16 토 (21 = ISO 는 따로) */
   const WEEKSTART = { 1: 0, 17: 0, 2: 1, 11: 1, 12: 2, 13: 3, 14: 4, 15: 5, 16: 6 };
+  /** DATEVALUE · TIMEVALUE 의 인수 - 날짜·시각 글만(숫자 · 숫자 글은 #VALUE!) */
+  const dtArg = (v) => { const n = typeof v === "string" ? dateTimeText(v.trim()) : null; if (n === null) throw new FErr("#VALUE!"); return n; };
   const jan1 = (d) => serial(new Date(Date.UTC(dateOf(d).getUTCFullYear(), 0, 1)));
   Object.assign(FUNCS, {
     TRUNC: (c, A, sh) => roundX(toNum(c.one(A, 0, sh)), n0(c, A, sh, 1, 0), "down"),
     CEILING: ceilFloor(true), FLOOR: ceilFloor(false), "CEILING.MATH": ceilFloorMath(true), "FLOOR.MATH": ceilFloorMath(false),
-    MROUND: (c, A, sh) => {  // 0 에서 멀어지게 가장 가까운 배수 - 부호가 다르면 #NUM! · 몫은 15자리로 맞추지 않는다(엑셀 실측 MROUND(6.05, 0.1) = 6)
+    MROUND: (c, A, sh) => {  // 0 에서 멀어지게 가장 가까운 배수 - 부호가 다르면 #NUM!
       const x = toNum(c.one(A, 0, sh)), m = toNum(c.one(A, 1, sh));
       if (x === 0 || m === 0) return 0;
       if ((x > 0) !== (m > 0)) throw new FErr("#NUM!");
-      return q15(Math.floor(x / m + 0.5) * m);
+      return Math.floor(x / m + 0.5 + 2e-15) * m;  // 몫 반올림에 2e-15 덤(엑셀 실측 120건 - 0.15/0.1 은 올림 · 6.05/0.1 은 내림) · 곱은 깎지 않는다
     },
     SQRT: (c, A, sh) => { const x = toNum(c.one(A, 0, sh)); if (x < 0) throw new FErr("#NUM!"); return Math.sqrt(x); },
     POWER: (c, A, sh) => {
@@ -1041,6 +1114,7 @@
     ISERR: isF((v) => v instanceof FErr && v.code !== "#N/A"), ISLOGICAL: isF((v) => typeof v === "boolean"),
     NA: () => { throw new FErr("#N/A"); },
     N: (c, A, sh) => { const v = c.one(A, 0, sh); return isNum(v) ? v : v === true ? 1 : 0; },
+    DATEVALUE: (c, A, sh) => Math.floor(dtArg(c.one(A, 0, sh))), TIMEVALUE: (c, A, sh) => { const n = dtArg(c.one(A, 0, sh)); return n - Math.floor(n); },
     XOR: (c, A, sh) => {  // 참이 홀수 개 - 범위 안 글·빈 칸은 건너뛰고, 논리값이 하나도 없으면 #VALUE!
       let n = 0, seen = 0;
       for (const a of A) {
