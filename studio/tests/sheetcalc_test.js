@@ -29,6 +29,14 @@ for (const [f, grid] of pv.arrays) {  // GROUPBY·PIVOTBY - 넘친 배열 전체
   const got = grid.map((row, r) => row.map((_, k) => val(r, k))), extra = val(grid.length, 0) !== "" || val(0, grid[0].length) !== "";
   if (!extra && grid.every((row, r) => row.every((w, k) => same(got[r][k], w)))) ok++; else { fails.push(f); console.log(`FAIL ${f}\n  결과 ${JSON.stringify(got)}${extra ? " (더 넘침)" : ""}\n  기대 ${JSON.stringify(grid)}`); }
 }
+const ex = spec.excel || { cases: [] }, near = (a, b) => (typeof a === "number" && typeof b === "number" ? Math.abs(a - b) <= 1e-7 * Math.max(1, Math.abs(a), Math.abs(b)) : a === b);
+for (const [f, want, g] of ex.cases) {  // 엑셀 실측(탭 Sheet1 의 H1) - 숫자는 상대 오차 1e-7
+  const doc = { sheets: [JSON.parse(JSON.stringify(ex.sheet))] };
+  doc.sheets[0].cells[ex.at] = { f };
+  C.recalc(doc);
+  const got = doc.sheets[0].cells[ex.at].v;
+  if (near(got, want)) ok++; else { fails.push(f); console.log(`FAIL [엑셀 ${g}] ${f} → ${JSON.stringify(got)} (엑셀 ${JSON.stringify(want)})`); }
+}
 const cyc = { sheets: [{ id: "t01", name: "S", cells: { A1: { f: "=B1+1" }, B1: { f: "=A1+1" } } }] };
 C.recalc(cyc);
 if (cyc.sheets[0].cells.A1.v !== "#REF!") { fails.push("순환 참조"); console.log("FAIL 순환 참조 →", cyc.sheets[0].cells.A1.v); }
@@ -64,6 +72,6 @@ if (JSON.stringify(hlGot) !== JSON.stringify(["#목록!D3", "◀", "https://x.y"
   chk("휘발성 - 수동에서는 그대로 · 지금 계산하면 바뀜", [r1 === r2, r1 !== r3, typeof r3 === "number" && r3 >= 0 && r3 < 1], [true, true, true]);
   chk("휘발성 함수 목록", C.VOLATILE.filter((f) => C.FUNCS.includes(f)), ["NOW", "TODAY", "RAND", "RANDBETWEEN", "OFFSET", "INDIRECT"]);
 }
-console.log(`사례 ${spec.cases.length + (spec.spills || []).length + pv.arrays.length}개 중 ${ok}개 같음`);
+console.log(`사례 ${spec.cases.length + (spec.spills || []).length + pv.arrays.length + ex.cases.length}개 중 ${ok}개 같음`);
 console.log("\n실패:", fails.length ? fails.join(", ") : "없음");
 process.exit(fails.length ? 1 : 0);
