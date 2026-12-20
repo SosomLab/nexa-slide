@@ -24,7 +24,7 @@ import tmpfiles  # noqa: E402
 import xlsx_comments  # noqa: E402
 
 import xlsxwriter  # noqa: E402  (python-pptx 의존성)
-from xlsxwriter.utility import xl_cell_to_rowcol  # noqa: E402
+from xlsxwriter.utility import xl_cell_to_rowcol, xl_col_to_name  # noqa: E402
 
 CELL = re.compile(r"^([A-Z]{1,3})([1-9][0-9]*)$")
 ALIGN = {"left": "left", "center": "center", "right": "right", "fill": "fill", "justify": "justify", "distributed": "distributed"}  # 채우기 · 양쪽 맞춤 · 균등 분할
@@ -971,7 +971,13 @@ def _export(deck, out, macros, tmp):
             opt = {"name": tb.get("name"), "header_row": tb.get("header", True), "total_row": bool(tb.get("totals")),
                    "style": tb.get("style") or "Table Style Medium 2", "autofilter": tb.get("header", True)}
             if tb.get("cols"):
-                opt["columns"] = [{"header": str(h)} for h in tb["cols"]]
+                cells0 = t.get("cells") or {}
+
+                def head(j, h):  # 머리글 칸 글이 열 이름과 다르면 칸 글(엑셀은 둘이 같아야 연다 - 편집기에서 머리글을 고친 표)
+                    raw = cells0.get(f"{xl_col_to_name(c1 + j)}{r1 + 1}")
+                    v = raw.get("v") if isinstance(raw, dict) else raw
+                    return v.strip() if tb.get("header", True) and isinstance(v, str) and v.strip() and not (isinstance(raw, dict) and raw.get("f")) else str(h)
+                opt["columns"] = [{"header": head(j, h)} for j, h in enumerate(tb["cols"])]
             try:
                 ws.add_table(r1, c1, r2, c2, opt)
             except Exception as e:  # noqa: BLE001 - 표가 겹치거나 이름이 잘못되면 표 없이 셀만
@@ -1053,6 +1059,8 @@ def _export(deck, out, macros, tmp):
                 info = ws.col_info.get(ci)  # 숨겨도 사용자 너비는 그대로(다시 보이면 그 너비 - 엑셀과 같다)
                 ws.set_column_pixels(ci, ci, info.width if info else None, info.column_format if info else None, {"hidden": True})
         flt = t.get("filter") if isinstance(t.get("filter"), dict) else None
+        if flt and any(str(tb.get("ref")) == str(flt.get("ref")) for tb in t.get("tables") or []):  # 표 머리글의 필터(편집기는 탭 필터로 그린다) - 표 파트가 필터를 가진다 · 가린 행은 아래에서 그대로
+            flt = {k: v for k, v in flt.items() if k == "rows"}
         if flt and FREF.fullmatch(str(flt.get("ref") or "")):  # 자동 필터 - 범위·열 조건, 가린 행은 아래에서 숨긴 행으로(엑셀 파일 형식이 그렇다)
             ws.autofilter(flt["ref"])
             for L, cr in (flt.get("cols") or {}).items():

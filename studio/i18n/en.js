@@ -895,6 +895,16 @@
     "정렬 기준": "Sort by", "다음 기준": "Then by", "셀 값": "Cell values", "셀 색": "Cell color", "글꼴 색": "Font color", "위에 표시": "On top", "아래쪽에 표시": "On bottom",
     "오름차순": "Ascending", "내림차순": "Descending", "이 열에 색이 없습니다": "No colors in this column", "기준 삭제": "Delete level", "정렬 기준을 고르세요": "Choose a sort level",
     "위 기준이 먼저 - 값이 같으면 다음 기준으로 · 빈 칸은 늘 맨 뒤 · 수식의 상대 참조는 줄과 함께 옮긴다": "Upper levels first - ties go to the next level · blanks always last · relative references move with the rows",
+    // ---- 시트 표(ListObject) 만들기 · 스타일(feat/sheet-xlsx-2)
+    "표로 만들기…": "Format as table…", "표 스타일": "Table style", "요약 행 켜기": "Turn on total row", "요약 행 끄기": "Turn off total row", "범위로 변환": "Convert to range",
+    "표 만들기": "Create table", "표에 사용할 데이터": "Data for the table", "머리글 포함": "My table has headers", "요약": "Total",
+    "밝게 1": "Light 1", "밝게 9": "Light 9", "밝게 15": "Light 15", "보통 2": "Medium 2", "보통 3": "Medium 3", "보통 4": "Medium 4", "보통 7": "Medium 7", "보통 9": "Medium 9", "어둡게 1": "Dark 1", "어둡게 2": "Dark 2",
+    "머리글에 필터 단추 · 줄무늬 · 아래 줄에 넣으면 표가 넓어집니다 · 수식에서 표1[열] 로 부를 수 있습니다": "Filter buttons on the header · banded rows · typing right below grows the table · refer to it in formulas as Table1[Column]",
+    "이미 표 안입니다 - 데이터 ▾ 표 › 에서 스타일 · 요약 행 · 범위로 변환": "Already inside a table - use Data ▾ Table › for style · total row · convert to range",
+    "범위를 A1:D9 꼴로 적으세요": "Enter the range like A1:D9", "머리글 아래에 데이터 줄이 하나는 있어야 합니다": "At least one data row is needed below the header",
+    "지금 칸이 표 안이 아닙니다 - 표 안의 칸을 고른 뒤 쓰세요": "The current cell is not in a table - select a cell inside a table first",
+    "표 바로 아래 줄이 비어 있어야 요약 행을 넣을 수 있습니다": "The row right below the table must be empty to add a total row",
+    "요약 행을 뺐습니다": "Total row removed", "요약 행을 넣었습니다 - 끝 열 = SUBTOTAL(109, …)": "Total row added - last column = SUBTOTAL(109, …)", "표 스타일을 바꿨습니다": "Table style changed",
     "내어쓰기 - 들여쓰기 한 단계 줄임": "Decrease indent", "들여쓰기 - 한 단계 늘림(셀 서식에서 회전 · 세로 쌓기 · 셀에 맞춤)": "Increase indent (rotation · stacked · shrink to fit in Format cells)",
   });
   en.patterns.push(
@@ -912,7 +922,8 @@
     [/^유효성 규칙 (\d+)개를 지웠습니다$/, "Cleared $1 validation rule(s)"],
     [/^(새 조건부 서식 규칙|조건부 서식 규칙 고치기|조건부 서식 규칙 관리) - (.+)$/, (m, a, b) => `${t(a)} - ${b}`, "whole"],
     [/^(.+) 에 조건부 서식을 걸었습니다$/, "Applied conditional formatting to $1", "whole"], [/^조건부 서식 (\d+)개를 지웠습니다$/, "Cleared $1 conditional formatting rule(s)", "whole"],
-    [/^고른 범위\((.+)\)$/, "Selection ($1)", "whole"], [/^정렬 - ([A-Z]+\d+(?::[A-Z]+\d+)?)$/, "Sort - $1", "whole"],
+    [/^고른 범위\((.+)\)$/, "Selection ($1)", "whole"], [/^(\S+) 를 표 (\S+) 로 만들었습니다$/, "Made $1 into table $2", "whole"], [/^표 (\S+) 를 범위로 바꿨습니다$/, "Converted table $1 to a range", "whole"],
+    [/^(\S+) 와 겹칩니다$/, "Overlaps $1", "whole"], [/^표를 부르는 수식 (\d+)개는 바꾸지 못했습니다\(#Headers · #Totals 같은 특수 지정\)$/, "$1 formula(s) referring to the table could not be converted (#Headers · #Totals)", "whole"], [/^정렬 - ([A-Z]+\d+(?::[A-Z]+\d+)?)$/, "Sort - $1", "whole"],
     [/^(\S+) 를 기준 (\d+)개로 정렬했습니다( \(첫 줄은 머리글\))?$/, (m, a, n, h) => `Sorted ${a} by ${n} level(s)${h ? " (first row is the header)" : ""}`, "whole"], [/^백분율 기준 - 낮은 값부터 (.+)% 에서 다음 아이콘$/, "Percent thresholds - next icon at $1% from the lowest value", "whole"],
     [/^이 칸에는 (.+)만 넣을 수 있습니다$/, "This cell only accepts $1", "whole"],
     [/^([\s\S]+)\n\n계속할까요\?$/, (m, a) => `${t(a)}\n\nContinue?`, "whole"],

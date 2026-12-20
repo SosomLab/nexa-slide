@@ -554,6 +554,171 @@
     dlg.addEventListener("keydown", (e) => { if (e.key === "Escape") dlg.remove(); if (e.key === "Enter") ok(); e.stopPropagation(); });
     const first = dlg.querySelector("input"); if (first) { first.focus(); first.select(); }
   }
+  // ---------------------------------------------------------------- 표(엑셀 ListObject) - 탭 tables [{name, ref, cols, header(false = 머리글 없음), totals, style}]
+  // 표로 만들기(Ctrl+L · 브라우저가 Ctrl+T 를 가져가면 Ctrl+L) · 표 스타일(엑셀 내장 이름의 줄무늬 · 머리 · 요약 색을 화면에 - 근사) · 요약 행(SUBTOTAL) · 아래 줄에 넣으면 표가 넓어짐 · 범위로 변환
+  const TB_STYLES = [["TableStyleLight1", "밝게 1"], ["TableStyleLight9", "밝게 9"], ["TableStyleLight15", "밝게 15"], ["TableStyleMedium2", "보통 2"], ["TableStyleMedium3", "보통 3"],
+    ["TableStyleMedium4", "보통 4"], ["TableStyleMedium7", "보통 7"], ["TableStyleMedium9", "보통 9"], ["TableStyleDark1", "어둡게 1"], ["TableStyleDark2", "어둡게 2"]];
+  const hexMix = (a, b, t) => "#" + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - t) + parseInt(b.slice(i, i + 2), 16) * t).toString(16).padStart(2, "0")).join("").toUpperCase();
+  const TB_ACC = ["#000000", "#4472C4", "#ED7D31", "#A5A5A5", "#FFC000", "#5B9BD5", "#70AD47"];  // 오피스 테마 강조색 1~6(앞 = 검정 묶음)
+  /** 엑셀 표 스타일 이름 → 화면 색 {head{fill, color, b, line}, band1, band2, color(본문 글자), tot{b, line, fill, color}} - 엑셀 내장 표의 대표 모양을 근사 */
+  function tableLook(name) {
+    const m = /^TableStyle(Light|Medium|Dark)(\d+)$/i.exec(String(name || "TableStyleMedium2").replace(/\s+/g, ""));
+    if (!m) return null;
+    const kind = m[1].toLowerCase(), n = +m[2], i = (n - 1) % 7, grp = Math.floor((n - 1) / 7), acc = TB_ACC[i], blk = i === 0;
+    const tint = (t) => hexMix(blk ? "#808080" : acc, "#FFFFFF", t), shade = (t) => hexMix(acc, "#000000", t);
+    if (kind === "light") {
+      if (grp === 1) return { head: { fill: acc, color: "#FFFFFF", b: true }, line: acc, tot: { b: true, line: acc } };
+      return { head: { b: true, line: acc }, band1: blk ? "#D9D9D9" : tint(0.8), color: blk || grp === 2 ? null : shade(0.25), tot: { b: true, line: acc } };
+    }
+    if (kind === "medium") {
+      if (grp === 0) return { head: { fill: acc, color: "#FFFFFF", b: true }, band1: blk ? "#D9D9D9" : tint(0.8), tot: { b: true, line: acc } };
+      if (grp === 1) return { head: { fill: acc, color: "#FFFFFF", b: true }, band1: blk ? "#A6A6A6" : tint(0.6), band2: blk ? "#D9D9D9" : tint(0.8), tot: { b: true, line: acc } };
+      if (grp === 2) return { head: { fill: "#000000", color: "#FFFFFF", b: true }, band1: blk ? "#D9D9D9" : tint(0.8), tot: { b: true, line: "#000000" } };
+      return { head: { fill: blk ? "#BFBFBF" : tint(0.6), b: true }, band1: blk ? "#D9D9D9" : tint(0.8), band2: blk ? "#F2F2F2" : tint(0.9), tot: { b: true, line: acc } };
+    }
+    if (grp === 0) return { head: { fill: "#000000", color: "#FFFFFF", b: true }, band1: blk ? "#595959" : shade(0.25), band2: blk ? "#737373" : acc, color: "#FFFFFF", tot: { b: true, fill: blk ? "#262626" : shade(0.5), color: "#FFFFFF" } };
+    return { head: { fill: "#000000", color: "#FFFFFF", b: true }, band1: tint(0.6), band2: tint(0.8), tot: { b: true, line: "#000000" } };
+  }
+  const tbRange = (tb) => X().parseRange(String(tb.ref || ""));
+  function tableAt(sh, r, c) { for (const tb of sh.tables || []) { const g = tbRange(tb); if (g && r >= g.r1 && r <= g.r2 && c >= g.c1 && c <= g.c2) return tb; } return null; }
+  /** 탭의 표 → Map(행*4096+열 → 표 스타일 서식 {fill, color, b, tbB(머리 아래 선), tbT(요약 위 선)}) - 칸에 직접 준 서식이 이긴다(엑셀과 같다) */
+  function tableMap(sh) {
+    if (!sh.tables || !sh.tables.length) return null;
+    const out = new Map();
+    for (const tb of sh.tables) {
+      const g = tbRange(tb), L = g && tableLook(tb.style); if (!L) continue;
+      const hd = tb.header !== false, d1 = hd ? g.r1 + 1 : g.r1, d2 = tb.totals ? g.r2 - 1 : g.r2;
+      for (let c = g.c1; c <= g.c2; c++) {
+        if (hd) out.set(g.r1 * 4096 + c, { ...(L.head.fill ? { fill: L.head.fill } : {}), ...(L.head.color ? { color: L.head.color } : {}), b: true, ...(L.head.line ? { tbB: L.head.line } : {}) });
+        for (let r = d1; r <= d2; r++) { const band = (r - d1) % 2 === 0 ? L.band1 : L.band2; const o = {}; if (band) o.fill = band; if (L.color) o.color = L.color; if (o.fill || o.color) out.set(r * 4096 + c, o); }
+        if (tb.totals && g.r2 >= d1) out.set(g.r2 * 4096 + c, { b: true, ...(L.tot.fill ? { fill: L.tot.fill } : {}), ...(L.tot.color ? { color: L.tot.color } : {}), ...(L.tot.line ? { tbT: L.tot.line } : {}) });
+      }
+    }
+    return out;
+  }
+  function tbName(doc) { const used = new Set(); for (const s of doc.sheets || []) for (const t of s.tables || []) used.add(String(t.name).toLowerCase()); let i = 1; while (used.has("표" + i)) i++; return "표" + i; }
+  function tbCols(sh, g, header) {
+    const x = X(), seen = new Set(), out = [];
+    for (let c = g.c1; c <= g.c2; c++) {
+      let h = header ? String(N().display(N().effCell(sh.cells[x.key(g.r1, c)])) || "").trim() : "";
+      if (!h) h = "열" + (c - g.c1 + 1);
+      let u = h, k = 2; while (seen.has(u.toLowerCase())) u = h + k++;
+      seen.add(u.toLowerCase()); out.push(u);
+    }
+    return out;
+  }
+  /** 표로 만들기 창 - 범위(고른 범위 · 한 칸이면 이어진 데이터) · 머리글 포함 · 스타일 */
+  function tableCreate() {
+    const x = X(), S = N().S, sh = x.sheet(), esc = x.esc, d0 = S.deck;
+    if (S.edit) x.endEdit(true);
+    if (tableAt(sh, S.cur.r, S.cur.c)) { x.toast("이미 표 안입니다 - 데이터 ▾ 표 › 에서 스타일 · 요약 행 · 범위로 변환"); return; }
+    let g = x.clampRange(S.sel); if (g.r1 === g.r2 && g.c1 === g.c2) g = region(sh, S.cur.r, S.cur.c);
+    const p = sortPrep(); const head0 = p.header || [...Array(g.c2 - g.c1 + 1)].every((_, j) => typeof valOf(sh.cells[x.key(g.r1, g.c1 + j)]) === "string");
+    document.querySelectorAll(".tblDlg").forEach((y) => y.remove());
+    const dlg = document.createElement("div"); dlg.className = "fmtDlg tblDlg";
+    const sw = (st) => { const L = tableLook(st); return `<span class="cfSw" style="background:linear-gradient(${L.head.fill || "#fff"} 0 34%,${L.band1 || "#fff"} 34% 67%,${L.band2 || "#fff"} 67%);width:30px;min-width:30px"></span>`; };
+    dlg.innerHTML = `<b>표 만들기</b>
+      <div class="row">표에 사용할 데이터 <input data-k="ref" value="${esc(x.rangeName(g))}" style="flex:1"></div>
+      <div class="row"><label><input type="checkbox" data-k="head"${head0 ? " checked" : ""}> 머리글 포함</label></div>
+      <div class="sec"><h4>표 스타일</h4><div class="row" style="flex-wrap:wrap">${TB_STYLES.map(([k, l], i) => `<label title="${esc(k)}"><input type="radio" name="tbst" value="${k}"${i === 3 ? " checked" : ""}> ${sw(k)} ${esc(l)}</label>`).join("")}</div></div>
+      <div class="hint">머리글에 필터 단추 · 줄무늬 · 아래 줄에 넣으면 표가 넓어집니다 · 수식에서 표1[열] 로 부를 수 있습니다</div>
+      <div class="acts"><span style="flex:1"></span><button class="chip sm" data-t="no">취소</button><button class="chip sm primary" data-t="ok">확인</button></div>`;
+    document.body.appendChild(dlg);
+    const q = (k) => dlg.querySelector(`[data-k="${k}"]`), close = () => { dlg.remove(); x.focusGrid(); };
+    const ok = () => {
+      const h = x.parseRange(q("ref").value.trim().replace(/\$/g, "").toUpperCase()); if (!h) { x.toast("범위를 A1:D9 꼴로 적으세요"); return; }
+      const hd = q("head").checked; if (h.r2 <= h.r1 && hd) { x.toast("머리글 아래에 데이터 줄이 하나는 있어야 합니다"); return; }
+      for (const s of N().S.deck.sheets) for (const t of s.tables || []) { const o = s === sh && tbRange(t); if (o && !(o.r2 < h.r1 || o.r1 > h.r2 || o.c2 < h.c1 || o.c1 > h.c2)) { x.toast(`표 ${t.name} 와 겹칩니다`); return; } }
+      const st = (dlg.querySelector('input[name="tbst"]:checked') || {}).value || "TableStyleMedium2";
+      close(); if (N().S.deck !== d0) return;
+      const tb = { name: tbName(N().S.deck), ref: x.rangeName(h), cols: tbCols(sh, h, hd), ...(hd ? {} : { header: false }), style: st };
+      x.mutate(() => {
+        sh.tables = (sh.tables || []).concat([tb]);
+        if (hd) for (let c = h.c1; c <= h.c2; c++) { const k = x.key(h.r1, c), v = valOf(sh.cells[k]); if (v == null || v === "") N().setInput(sh, k, tb.cols[c - h.c1]); }  // 빈 머리글 칸 = 열1 · 열2
+        if (hd && !sh.filter) sh.filter = { ref: tb.ref };  // 머리글 필터 단추 = 탭 자동 필터(같은 범위 - 내보낼 때는 표의 필터로)
+      });
+      x.toast(`${tb.ref} 를 표 ${tb.name} 로 만들었습니다`);
+    };
+    dlg.addEventListener("click", (e) => { const b = e.target.closest("[data-t]"); if (!b) return; if (b.dataset.t === "ok") ok(); else close(); });
+    dlg.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Escape") close(); if (e.key === "Enter") { e.preventDefault(); ok(); } });
+    q("ref").focus(); q("ref").select();
+  }
+  function tableEdit(fn, msg) {
+    const x = X(), S = N().S, sh = x.sheet(), tb = tableAt(sh, S.cur.r, S.cur.c);
+    if (!tb) { x.toast("지금 칸이 표 안이 아닙니다 - 표 안의 칸을 고른 뒤 쓰세요"); return; }
+    const i = sh.tables.indexOf(tb), r = x.mutate(() => { const t = { ...tb }; const res = fn(t, sh); if (res === false) return false; sh.tables = sh.tables.map((y, j) => (j === i ? t : y)).filter((y) => !y._drop); if (!sh.tables.length) delete sh.tables; return true; });
+    if (r !== false && msg) x.toast(typeof msg === "function" ? msg(tb) : msg);
+  }
+  /** 요약 행 켜기 · 끄기 - 켜면 표 아래 줄을 표에 넣고 첫 열 '요약' · 끝 열 =SUBTOTAL(109,표1[열])(엑셀 기본) · 끄면 그 줄을 비우고 표에서 뺀다 */
+  function tableTotals() {
+    const x = X();
+    tableEdit((t, sh) => {
+      const g = tbRange(t), last = t.cols[t.cols.length - 1];
+      if (t.totals) { for (let c = g.c1; c <= g.c2; c++) delete sh.cells[x.key(g.r2, c)]; delete t.totals; t.ref = x.rangeName({ ...g, r2: g.r2 - 1 }); return true; }
+      const r = g.r2 + 1; for (let c = g.c1; c <= g.c2; c++) { const v = valOf(sh.cells[x.key(r, c)]); if (v != null && v !== "") { x.toast("표 바로 아래 줄이 비어 있어야 요약 행을 넣을 수 있습니다"); return false; } }
+      t.totals = true; t.ref = x.rangeName({ ...g, r2: r });
+      N().setInput(sh, x.key(r, g.c1), "요약");
+      if (g.c2 > g.c1 || typeof valOf(sh.cells[x.key(g.r2, g.c2)]) === "number") N().setInput(sh, x.key(r, g.c2), `=SUBTOTAL(109,${t.name}[${last}])`);
+      if (x.growSize) x.growSize(sh, r, g.c2);
+      if (sh.filter && sh.filter.ref === x.rangeName(g)) sh.filter = { ...sh.filter, ref: x.rangeName({ ...g, r2: r - 1 }) };
+      return true;
+    }, (tb) => (tb.totals ? "요약 행을 뺐습니다" : "요약 행을 넣었습니다 - 끝 열 = SUBTOTAL(109, …)"));
+  }
+  function tableStyle(st) { tableEdit((t) => { t.style = st; return true; }, "표 스타일을 바꿨습니다"); }
+  /** 범위로 변환 - 표 정의만 지우고 칸 · 서식은 그대로. 표를 부르는 수식(표1[열] · [@열])은 칸 주소로 바꾼다(엑셀과 같다) */
+  function tableToRange() {
+    const x = X();
+    tableEdit((t, sh) => {
+      const g = tbRange(t), hd = t.header !== false, d1 = hd ? g.r1 + 1 : g.r1, d2 = t.totals ? g.r2 - 1 : g.r2, esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const colOf = (nm) => { const j = t.cols.findIndex((c) => c.toLowerCase() === String(nm).replace(/'/g, "").trim().toLowerCase()); return j < 0 ? null : g.c1 + j; };
+      const abs = (r, c) => "$" + x.colName(c) + "$" + (r + 1);
+      let left = 0;
+      for (const s of N().S.deck.sheets) for (const [k, raw] of Object.entries(s.cells)) {
+        if (!raw || typeof raw !== "object" || !raw.f) continue;
+        const p = x.parseRef(k), own = s === sh && p && p.r >= g.r1 && p.r <= g.r2 && p.c >= g.c1 && p.c <= g.c2;
+        let f = raw.f.replace(new RegExp(`(?:${esc(t.name)})?\\[@\\[?([^\\]]+)\\]?\\]`, "gi"), (m0, nm) => { if (!own && !m0.toLowerCase().startsWith(t.name.toLowerCase())) return m0; const c = colOf(nm); return c == null || !p ? m0 : x.colName(c) + (p.r + 1); });
+        f = f.replace(new RegExp(`${esc(t.name)}\\[([^\\[\\]#@]+)\\]`, "gi"), (m0, nm) => { const c = colOf(nm); return c == null ? m0 : `${abs(d1, c)}:${abs(d2, c)}`; });
+        f = f.replace(new RegExp(`${esc(t.name)}(?![\\p{L}\\p{N}_\\[])`, "giu"), () => `${abs(d1, g.c1)}:${abs(d2, g.c2)}`);
+        if (new RegExp(`${esc(t.name)}\\[`, "i").test(f)) left++;
+        if (f !== raw.f) { s.cells[k] = { ...raw, f }; delete s.cells[k].v; }
+      }
+      if (sh.filter && sh.filter.ref === t.ref) delete sh.filter;
+      t._drop = true;
+      if (left) x.toast(`표를 부르는 수식 ${left}개는 바꾸지 못했습니다(#Headers · #Totals 같은 특수 지정)`, 4000);
+      return true;
+    }, (tb) => `표 ${tb.name} 를 범위로 바꿨습니다`);
+  }
+  /** 칸에 넣은 뒤(sheet.js endEdit 의 mutate 안) - 표 바로 아래 줄(또는 머리글 오른쪽 칸)에 넣으면 표를 넓히고, 머리글 칸을 고치면 열 이름을 맞춘다 */
+  function tableGrow(sh, r, c, text) {
+    const x = X();
+    if (!sh.tables || !sh.tables.length) return;
+    sh.tables = sh.tables.map((tb) => {
+      const g = tbRange(tb); if (!g) return tb;
+      const hd = tb.header !== false;
+      if (hd && r === g.r1 && c >= g.c1 && c <= g.c2) { const cols = tb.cols.slice(); cols[c - g.c1] = String(text || "").trim() || "열" + (c - g.c1 + 1); return { ...tb, cols }; }
+      if (String(text || "") === "") return tb;
+      if (!tb.totals && r === g.r2 + 1 && c >= g.c1 && c <= g.c2) {
+        const ng = { ...g, r2: r };
+        if (sh.filter && sh.filter.ref === tb.ref) sh.filter = { ...sh.filter, ref: x.rangeName(ng) };
+        return { ...tb, ref: x.rangeName(ng) };
+      }
+      if (hd && r === g.r1 && c === g.c2 + 1 && !tableAt(sh, r, c)) {
+        const ng = { ...g, c2: c };
+        if (sh.filter && sh.filter.ref === tb.ref) sh.filter = { ...sh.filter, ref: x.rangeName(ng) };
+        return { ...tb, ref: x.rangeName(ng), cols: tb.cols.concat([String(text).trim()]) };
+      }
+      return tb;
+    });
+  }
+  function tableMenu() {
+    const x = X(), S = N().S, sh = x.sheet(), tb = tableAt(sh, S.cur.r, S.cur.c);
+    const cur = tb ? String(tb.style || "TableStyleMedium2").replace(/\s+/g, "") : "";
+    return [{ label: "표로 만들기…", key: "Ctrl+L", disabled: !!tb, act: tableCreate },
+      { label: "표 스타일", disabled: !tb, sub: TB_STYLES.map(([k, l]) => ({ label: `${l} (${k.replace("TableStyle", "")})`, on: k === cur, act: () => tableStyle(k) })) },
+      { label: tb && tb.totals ? "요약 행 끄기" : "요약 행 켜기", disabled: !tb, act: tableTotals },
+      { label: "범위로 변환", disabled: !tb, act: tableToRange }];
+  }
+
   // ---------------------------------------------------------------- 중복된 항목 제거 · 텍스트 나누기(엑셀 데이터 탭)
   function dataRange() {
     const S = N().S, x = X(); let g = x.clampRange(S.sel);
@@ -614,6 +779,7 @@
       "-",
       { label: "숨기기", sub: [{ label: "고른 행 숨기기", act: () => hide("r", true) }, { label: "고른 열 숨기기", act: () => hide("c", true) },
         { label: "행 숨기기 취소(고른 범위와 그 옆)", act: () => hide("r", false) }, { label: "열 숨기기 취소(고른 범위와 그 옆)", act: () => hide("c", false) }] },  // 메뉴 14개 상한 - 넷을 하위 메뉴로
+      { label: "표", sub: tableMenu() },  // 표로 만들기 · 스타일 · 요약 행 · 범위로 변환
       { label: "그룹", sub: groupMenu() },  // 행 · 열 그룹(윤곽) - 묶기 · 풀기 · 접기 · 펴기 · 수준까지 보이기
       "-",
       { label: "데이터 유효성 검사…", act: dvDialog },
@@ -1182,6 +1348,7 @@
     if (ctrl && !e.altKey && !e.shiftKey && k === "r") { e.preventDefault(); e.stopPropagation(); fillDir(false); return; }
     if (ctrl && e.shiftKey && k === "v") { e.preventDefault(); e.stopPropagation(); pasteValues(); return; }
     if (ctrl && e.shiftKey && !e.altKey && k === "l") { e.preventDefault(); e.stopPropagation(); filterToggle(); return; }  // 엑셀 필터 켜기·끄기
+    if (ctrl && !e.shiftKey && !e.altKey && (k === "l" || k === "t")) { e.preventDefault(); e.stopPropagation(); tableCreate(); return; }  // 표로 만들기(엑셀 Ctrl+T · Ctrl+L - 브라우저가 Ctrl+T 를 먼저 가져가면 Ctrl+L)
     if (e.altKey && !ctrl && (e.key === "=" || e.code === "Equal")) { e.preventDefault(); e.stopPropagation(); autoSum(); return; }
     if (e.altKey && !ctrl && e.key === "ArrowDown" && $("#dvBtn") && !$("#dvBtn").hidden) { e.preventDefault(); e.stopPropagation(); dvPick(); return; }
   }
@@ -1222,5 +1389,5 @@
   document.addEventListener("keyup", (e) => { if (X() && e.target === X().ED() && /^(Arrow(Left|Right)|Home|End)$/.test(e.key)) acUpdate(); }, true);
   document.addEventListener("mousedown", (e) => { const it = e.target.closest("#acBox [data-ac]"); if (it) { e.preventDefault(); acPick(it.dataset.ac); } else if (!e.target.closest("#acBox")) acHide(); }, true);
   setInterval(() => { if (X() && !N().S.edit) acHide(); }, 400);
-  window.NexaSheetX = { onSel: () => { onSel(); renderFilterBtns(); renderDv(); dvMarks(); }, onChange: () => { onSel(); renderFilterBtns(); renderDv(); dvMarks(); }, dvCreate, dvClear, dvPick, dvDialog, dvVerdict, dvOk, group, fold, showLevel, condMap, condDialog, condManage, condClear, cfIcon, sortRange, sortBy, sortDialog, fillDir, findBox, autoSum, hide, renderFilterBtns, onGrid: () => { renderFilterBtns(); renderDv(); dvMarks(); }, filterToggle, filterClear, filterReapply, setCrit, hiddenBy, paintArm, paintOff, paintApply, removeDuplicates, textToColumns };
+  window.NexaSheetX = { onSel: () => { onSel(); renderFilterBtns(); renderDv(); dvMarks(); }, onChange: () => { onSel(); renderFilterBtns(); renderDv(); dvMarks(); }, dvCreate, dvClear, dvPick, dvDialog, dvVerdict, dvOk, group, fold, showLevel, condMap, condDialog, condManage, condClear, cfIcon, sortRange, sortBy, sortDialog, tableMap, tableLook, tableAt, tableCreate, tableTotals, tableStyle, tableToRange, tableGrow, fillDir, findBox, autoSum, hide, renderFilterBtns, onGrid: () => { renderFilterBtns(); renderDv(); dvMarks(); }, filterToggle, filterClear, filterReapply, setCrit, hiddenBy, paintArm, paintOff, paintApply, removeDuplicates, textToColumns };
 })();

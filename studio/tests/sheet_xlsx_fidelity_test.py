@@ -327,13 +327,29 @@ def exact_check():
         check(f"왕복 정확 - {name}", got == t, {k: (got.get(k), t.get(k)) for k in set(got) | set(t) if got.get(k) != t.get(k)})
 
 
+# ---------------------------------------------------------------- 12. 표 - 편집기에서 만든 표(머리글 필터 = 탭 필터 · 머리글을 고친 표 · 요약 행 SUBTOTAL · 스타일)
+def table_check():
+    cells = {"A1": "이름", "B1": "새 금액", "A2": "가", "B2": 10, "A3": "나", "B3": 20, "A4": "요약", "B4": {"f": "=SUBTOTAL(109,표1[금액])"}}
+    tb = {"name": "표1", "ref": "A1:B4", "cols": ["이름", "금액"], "totals": True, "style": "TableStyleLight9"}
+    tabs, _, parts = roundtrip(doc_of({"cells": cells, "tables": [tb], "filter": {"ref": "A1:B4"}}), "table.xlsx")
+    tx = next(v for k, v in parts.items() if k.startswith("xl/tables/"))
+    x1 = parts["xl/worksheets/sheet1.xml"]
+    check("표 - 머리글 칸 글로 열 이름(새 금액) · 탭 필터가 표 범위면 시트 autoFilter 를 쓰지 않는다 · 스타일 이름",
+          'name="새 금액"' in tx and "<autoFilter" not in x1 and 'TableStyleLight9' in tx, (re.findall(r"<tableColumn [^>]*>", tx), "<autoFilter" in x1))
+    t = tabs[0].get("tables") or [{}]
+    check("표 - 왕복(이름 · 범위 · 열 · 요약 · 스타일)", t[0] == {**tb, "cols": ["이름", "새 금액"]}, t)
+    plain, _ = export(doc_of({"cells": cells, "filter": {"ref": "A1:B4"}}), "table-flt.xlsx")
+    with zipfile.ZipFile(plain) as z:
+        check("표 - 표가 없으면 탭 필터는 그대로", "<autoFilter" in z.read("xl/worksheets/sheet1.xml").decode("utf-8"), "")
+
+
 def main():
     for st in (sys.stdout, sys.stderr):
         try:
             st.reconfigure(encoding="utf-8", errors="replace")
         except Exception:  # noqa: BLE001
             pass
-    for fn in [links_check, align_check, tabs_check, look_check, dv_check, print_check, protect_check, outline_check, warn_check, cond_check, exact_check]:
+    for fn in [links_check, align_check, tabs_check, look_check, dv_check, print_check, protect_check, outline_check, warn_check, cond_check, exact_check, table_check]:
         try:
             fn()
         except Exception as e:  # noqa: BLE001 - 한 묶음이 죽어도 나머지는 돈다
