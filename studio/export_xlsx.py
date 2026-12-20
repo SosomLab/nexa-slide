@@ -403,26 +403,68 @@ def filter_crit(ws, c, cr):
         print(f"  필터 조건을 쓰지 못했다: {e}", file=sys.stderr)
 
 
+CF_TEXT = {"contains": "containing", "notContains": "not containing", "begins": "begins with", "ends": "ends with"}
+CF_PERIOD = {"today": "today", "yesterday": "yesterday", "tomorrow": "tomorrow", "last7Days": "last 7 days", "thisWeek": "this week", "lastWeek": "last week",
+             "nextWeek": "next week", "thisMonth": "this month", "lastMonth": "last month", "nextMonth": "next month"}
+CF_ICONSET = {"3Arrows": "3_arrows", "3ArrowsGray": "3_arrows_gray", "3Flags": "3_flags", "3TrafficLights1": "3_traffic_lights", "3TrafficLights2": "3_traffic_lights_rimmed",
+              "3Signs": "3_signs", "3Symbols": "3_symbols_circled", "3Symbols2": "3_symbols", "4Arrows": "4_arrows", "4ArrowsGray": "4_arrows_gray", "4RedToBlack": "4_red_to_black",
+              "4Rating": "4_ratings", "4TrafficLights": "4_traffic_lights", "5Arrows": "5_arrows", "5ArrowsGray": "5_arrows_gray", "5Rating": "5_ratings", "5Quarters": "5_quarters"}
+
+
 def cond_option(wb, cd):
-    """조건부 서식 하나 → XlsxWriter conditional_format 옵션(모르는 종류면 None)."""
+    """조건부 서식 하나 → XlsxWriter conditional_format 옵션(모르는 종류면 None). conds 차례 = 우선순위(앞 = 1 - XlsxWriter 가 부른 차례로 매긴다).
+    기울임 · 밑줄 · 취소선 · 테두리 · 중지는 있을 때만 - 예전 문서의 파트는 그대로."""
     st = cd.get("style") or {}
-    fmt = wb.add_format({k: v for k, v in (("bg_color", rgb6(st.get("fill"))), ("font_color", rgb6(st.get("color"))), ("bold", bool(st.get("b")) or None)) if v}) if st else None
+    fmt = wb.add_format({k: v for k, v in (("bg_color", rgb6(st.get("fill"))), ("font_color", rgb6(st.get("color"))), ("bold", bool(st.get("b")) or None),
+                                           ("italic", bool(st.get("i")) or None), ("underline", 1 if st.get("u") else None), ("font_strikeout", bool(st.get("strike")) or None),
+                                           ("border", 1 if st.get("bd") else None), ("border_color", rgb6(st.get("bd")))) if v}) if st else None
     t, v = cd.get("type"), cd.get("value")
     lit = v if isinstance(v, (int, float)) and not isinstance(v, bool) else f'"{v}"'
+    out = None
     if t in CF_CRIT:
-        return {"type": "cell", "criteria": CF_CRIT[t], "value": lit, "format": fmt}
-    if t == "between":
-        return {"type": "cell", "criteria": "between", "minimum": v, "maximum": cd.get("value2"), "format": fmt}
-    if t == "text":
-        return {"type": "text", "criteria": "containing", "value": str(v or ""), "format": fmt}
-    if t == "dup":
-        return {"type": "duplicate", "format": fmt}
-    if t in ("top", "bottom"):
-        return {"type": t, "value": int(v or 10), "format": fmt}
-    if t == "scale":
+        out = {"type": "cell", "criteria": CF_CRIT[t], "value": lit, "format": fmt}
+    elif t in ("between", "notBetween"):
+        out = {"type": "cell", "criteria": "between" if t == "between" else "not between", "minimum": v, "maximum": cd.get("value2"), "format": fmt}
+    elif t == "text":
+        out = {"type": "text", "criteria": CF_TEXT.get(cd.get("op") or "contains", "containing"), "value": str(v or ""), "format": fmt}
+    elif t in ("dup", "unique"):
+        out = {"type": "duplicate" if t == "dup" else "unique", "format": fmt}
+    elif t in ("top", "bottom"):
+        out = {"type": t, "value": int(v or 10), "format": fmt, **({"criteria": "%"} if cd.get("pct") else {})}
+    elif t in ("above", "below"):
+        out = {"type": "average", "criteria": ("equal or " if cd.get("eq") else "") + t, "format": fmt}
+    elif t in ("blank", "noblank", "error", "noerror"):
+        out = {"type": {"blank": "blanks", "noblank": "no_blanks", "error": "errors", "noerror": "no_errors"}[t], "format": fmt}
+    elif t == "date" and v in CF_PERIOD:
+        out = {"type": "time_period", "criteria": CF_PERIOD[v], "format": fmt}
+    elif t == "formula" and v:
+        out = {"type": "formula", "criteria": "=" + str(v).lstrip("="), "format": fmt}
+    elif t == "scale":
         c = cd.get("colors") or ["#FFFFFF", "#63BE7B"]
+        if len(c) >= 3:
+            return {"type": "3_color_scale", "min_color": c[0], "mid_color": c[1], "max_color": c[-1]}
         return {"type": "2_color_scale", "min_color": c[0], "max_color": c[-1]}
-    return None
+    elif t == "bar":
+        b = cd.get("bar") or {}
+        out = {"type": "data_bar", "data_bar_2010": True, "bar_color": rgb6(b.get("color")) or "#638EC6"}
+        if b.get("solid"):
+            out["bar_solid"] = True
+        if b.get("neg"):
+            out["bar_negative_color"] = rgb6(b["neg"])
+        return out
+    elif t == "icons":
+        ic = cd.get("icons") or {}
+        out = {"type": "icon_set", "icon_style": CF_ICONSET.get(ic.get("set"), "3_arrows")}
+        if ic.get("rev"):
+            out["reverse_icons"] = True
+        if ic.get("only"):
+            out["icons_only"] = True
+        if isinstance(ic.get("cut"), list):
+            out["icons"] = [{"criteria": ">=", "type": "percent", "value": p} for p in reversed(ic["cut"])]
+        return out
+    if out and cd.get("stop"):
+        out["stop_if_true"] = True
+    return out
 
 
 def this_row(form, tab, ref):

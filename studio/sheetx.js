@@ -6,7 +6,7 @@
    - 데이터 ▾: 필터(Ctrl+Shift+L, 탭 filter 에 저장 - 머리글 ▼: 정렬·값 검색·체크·텍스트/숫자 조건·상위 10·색 기준) · 행·열 숨기기/숨기기 취소(저장 - 탭 hiddenRows·hiddenCols)
              드롭다운 목록(탭 validations [{range, list|source}] - 고른 칸 옆 ▼ 로 고르기, 목록에 없는 값은 칸 모서리 표시)
    - 함수 자동 완성: 수식 입력 중 =SU… → 맞는 함수 목록(Tab·클릭 = 넣기, ↑↓ 고르기, Esc 닫기), 괄호 안에서는 인수 안내
-             조건부 서식(탭 conds [{range, type, value, value2, style{fill,color,b}, colors}] - gt·ge·lt·le·eq·ne·between·text·dup·top·bottom·scale, xlsx 왕복)
+             조건부 서식(탭 conds - 값 비교 · 글 · 날짜 · 빈 칸/오류 · 상위/하위 · 평균 · 중복/고유 · 수식 · 2/3색 색조 · 데이터 막대 · 아이콘 집합 · 앞 규칙 우선 · 중지, xlsx 왕복)
    모든 고치기는 x.mutate 로 - 실행 취소·저장·다시 계산이 같이 된다. */
 (function () {
   "use strict";
@@ -550,7 +550,7 @@
       { label: "데이터 유효성 검사…", act: dvDialog },
       { label: "드롭다운 목록 만들기·고치기…", act: dvCreate }, { label: "유효성 지우기(고른 범위)", act: dvClear },
       "-",
-      { label: "조건부 서식…", act: condDialog }, { label: "조건부 서식 지우기(고른 범위)", act: condClear },
+      { label: "조건부 서식", sub: [{ label: "새 규칙…", act: () => condDialog() }, { label: "규칙 관리…", act: condManage }, { label: "조건부 서식 지우기(고른 범위)", act: condClear }] },  // 새 규칙(맨 앞 = 우선순위 1) · 관리(차례 · 중지 · 고치기)
     ]);
   }
 
@@ -741,69 +741,209 @@
   }
 
   // ---------------------------------------------------------------- 조건부 서식
-  const CF_TYPES = [["gt", "보다 큼"], ["ge", "이상"], ["lt", "보다 작음"], ["le", "이하"], ["eq", "같음"], ["ne", "같지 않음"], ["between", "사이(값1~값2)"],
-    ["text", "글 포함"], ["dup", "중복 값"], ["top", "상위 N"], ["bottom", "하위 N"], ["scale", "색조(작은 값 → 큰 값)"]];
+  // 탭 conds [{range, type, value, value2, op, pct, eq, style{fill, color, b, i, u, strike, bd}, colors[2|3], bar{color, solid, neg}, icons{set, rev, only, cut}, stop}] -
+  // 앞 규칙이 우선(엑셀 우선순위 1 = 맨 앞 · 내보내기도 이 차례로 priority 1, 2, …). 판정은 sheetcalc.js condEval(= sheet_calc.py cond_eval)
+  const CF_TYPES = [["gt", "보다 큼"], ["ge", "이상"], ["lt", "보다 작음"], ["le", "이하"], ["eq", "같음"], ["ne", "같지 않음"], ["between", "사이(값1~값2)"], ["notBetween", "사이 밖"],
+    ["text", "글 포함"], ["date", "날짜"], ["blank", "빈 칸"], ["noblank", "빈 칸 아님"], ["error", "오류"], ["noerror", "오류 아님"],
+    ["top", "상위 N"], ["bottom", "하위 N"], ["above", "평균 초과"], ["below", "평균 미만"], ["dup", "중복 값"], ["unique", "고유 값"],
+    ["formula", "수식(참이면 서식)"], ["scale", "색조(작은 값 → 큰 값)"], ["bar", "데이터 막대"], ["icons", "아이콘 집합"]];
   const CF_STYLES = [["빨강 채움", { fill: "#FFC7CE", color: "#9C0006" }], ["초록 채움", { fill: "#C6EFCE", color: "#006100" }], ["노랑 채움", { fill: "#FFEB9C", color: "#9C5700" }],
     ["굵은 빨강 글자", { color: "#C0392B", b: true }], ["파랑 채움", { fill: "#DDEBF7", color: "#1F4E79" }]];
-  const hexMix = (a, b, t) => "#" + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - t) + parseInt(b.slice(i, i + 2), 16) * t).toString(16).padStart(2, "0")).join("").toUpperCase();
-  /** 탭의 조건부 서식 → Map(행*4096+열 → 덧씌울 서식). 뒤 규칙이 앞 규칙을 덮는다 */
+  const CF_TEXT_OPS = [["contains", "포함"], ["notContains", "포함 안 함"], ["begins", "시작"], ["ends", "끝"]];
+  const CF_PERIODS = [["today", "오늘"], ["yesterday", "어제"], ["tomorrow", "내일"], ["last7Days", "지난 7일"], ["thisWeek", "이번 주"], ["lastWeek", "지난주"], ["nextWeek", "다음 주"],
+    ["thisMonth", "이번 달"], ["lastMonth", "지난달"], ["nextMonth", "다음 달"]];
+  // 아이콘 집합 - 낮은 값 → 높은 값 차례의 [글리프, 색](유니코드 - 그림 파일 없이)
+  const G3 = ["#E0453A", "#F2B800", "#2EA04E"], GR = "#7F7F7F", BLUE = "#4472C4";
+  const CF_ICONS = {
+    "3Arrows": [["↓", G3[0]], ["→", G3[1]], ["↑", G3[2]]], "3ArrowsGray": [["↓", GR], ["→", GR], ["↑", GR]], "3Triangles": [["▼", G3[0]], ["▬", G3[1]], ["▲", G3[2]]],
+    "3TrafficLights1": [["●", G3[0]], ["●", G3[1]], ["●", G3[2]]], "3TrafficLights2": [["⬤", G3[0]], ["⬤", G3[1]], ["⬤", G3[2]]], "3Signs": [["◆", G3[0]], ["▲", G3[1]], ["●", G3[2]]],
+    "3Symbols": [["✖", G3[0]], ["!", G3[1]], ["✔", G3[2]]], "3Symbols2": [["✕", G3[0]], ["!", G3[1]], ["✓", G3[2]]], "3Flags": [["⚑", G3[0]], ["⚑", G3[1]], ["⚑", G3[2]]],
+    "3Stars": [["☆", "#F2B800"], ["✬", "#F2B800"], ["★", "#F2B800"]],
+    "4Arrows": [["↓", G3[0]], ["↘", G3[1]], ["↗", G3[1]], ["↑", G3[2]]], "4ArrowsGray": [["↓", GR], ["↘", GR], ["↗", GR], ["↑", GR]],
+    "4RedToBlack": [["●", "#000000"], ["●", "#808080"], ["●", "#F4A6A6"], ["●", G3[0]]], "4Rating": [["▁", BLUE], ["▃", BLUE], ["▅", BLUE], ["▇", BLUE]],
+    "4TrafficLights": [["●", "#000000"], ["●", G3[0]], ["●", G3[1]], ["●", G3[2]]],
+    "5Arrows": [["↓", G3[0]], ["↘", G3[1]], ["→", G3[1]], ["↗", G3[1]], ["↑", G3[2]]], "5ArrowsGray": [["↓", GR], ["↘", GR], ["→", GR], ["↗", GR], ["↑", GR]],
+    "5Rating": [["▁", BLUE], ["▂", BLUE], ["▄", BLUE], ["▆", BLUE], ["█", BLUE]], "5Quarters": [["○", "#404040"], ["◔", "#404040"], ["◑", "#404040"], ["◕", "#404040"], ["●", "#404040"]],
+    "5Boxes": [["□", BLUE], ["▖", BLUE], ["▚", BLUE], ["▙", BLUE], ["■", BLUE]],
+  };
+  const CF_SETS = [["3Arrows", "3방향 화살표"], ["3ArrowsGray", "3방향 화살표(회색)"], ["3Triangles", "3 삼각형"], ["3TrafficLights1", "3 신호등"], ["3Signs", "3 표지"], ["3Symbols", "3 기호"],
+    ["3Flags", "3 깃발"], ["3Stars", "3 별"], ["4Arrows", "4방향 화살표"], ["4RedToBlack", "빨강 → 검정"], ["4Rating", "4 등급"], ["4TrafficLights", "4 신호등"],
+    ["5Arrows", "5방향 화살표"], ["5Rating", "5 등급"], ["5Quarters", "5 사분원"], ["5Boxes", "5 상자"]];
+  /** 아이콘 [글리프, 색] - 화면(sheet.js)이 칸 왼쪽에 그린다 */
+  const cfIcon = (ic) => { const s = CF_ICONS[ic && ic.set] || CF_ICONS["3Arrows"]; return s[Math.max(0, Math.min(s.length - 1, (ic && ic.i) || 0))]; };
+  /** 탭의 조건부 서식 → Map(행*4096+열 → 덧씌울 서식 · cfBar · cfIcon · cfBd). 앞 규칙이 이긴다(엑셀 우선순위) */
   function condMap(sh) {
-    if (!sh.conds || !sh.conds.length) return null;
-    const x = X(), out = new Map();
-    for (const cd of sh.conds) {
-      const cells = [];
-      for (const part of String(cd.range || "").split(/\s+/)) { const g = x.parseRange(part); if (g) x.eachCell(x.clampRange(g), (r, c, k) => cells.push([r, c, valOf(sh.cells[k]), N().display(N().effCell(sh.cells[k]))])); }
-      const nums = cells.map((q) => q[2]).filter(isNum), v1 = cd.value, v2 = cd.value2;
-      const n1 = typeof v1 === "number" ? v1 : parseFloat(v1), n2 = typeof v2 === "number" ? v2 : parseFloat(v2);
-      let test;
-      if (cd.type === "scale") {
-        if (!nums.length) continue;
-        const lo = Math.min(...nums), hi = Math.max(...nums), [c1, c2] = cd.colors || ["#FFFFFF", "#63BE7B"];
-        for (const [r, c, v] of cells) if (isNum(v)) out.set(r * 4096 + c, { ...(out.get(r * 4096 + c) || {}), fill: hexMix(c1, c2, hi === lo ? 1 : (v - lo) / (hi - lo)) });
-        continue;
-      }
-      if (cd.type === "dup") { const cnt = new Map(); for (const q of cells) if (q[3] !== "") cnt.set(q[3], (cnt.get(q[3]) || 0) + 1); test = (v, t) => t !== "" && cnt.get(t) > 1; }
-      else if (cd.type === "top" || cd.type === "bottom") { const srt = [...nums].sort((a, b) => (cd.type === "top" ? b - a : a - b)), cut = srt[Math.max(0, Math.min(srt.length, n1 || 10) - 1)]; test = (v) => isNum(v) && (cd.type === "top" ? v >= cut : v <= cut); }
-      else if (cd.type === "text") test = (v, t) => t !== "" && t.toLowerCase().includes(String(v1 || "").toLowerCase());
-      else if (cd.type === "between") test = (v) => isNum(v) && v >= Math.min(n1, n2) && v <= Math.max(n1, n2);
-      else {
-        const num = !isNaN(n1);
-        test = (v, t) => {
-          if (num && !isNum(v)) return false;
-          const a = num ? v : t, b = num ? n1 : String(v1);
-          return { gt: a > b, ge: a >= b, lt: a < b, le: a <= b, eq: a === b, ne: a !== b }[cd.type];
-        };
-      }
-      for (const [r, c, v, t] of cells) if (test(v, t)) out.set(r * 4096 + c, { ...(out.get(r * 4096 + c) || {}), ...(cd.style || {}) });
-    }
-    return out;
+    if (!sh.conds || !sh.conds.length || !window.NexaCalc || !NexaCalc.condEval) return null;
+    const x = X(), all = x.clampRange({ r1: 0, c1: 0, r2: 1048575, c2: 16383 });
+    return NexaCalc.condEval(sh, sh.conds, { rows: all.r2 + 1, cols: all.c2 + 1, doc: N().S.deck, text: (r, c) => String(N().display(N().effCell(sh.cells[x.key(r, c)]))) });
   }
-  function condDialog() {
-    const x = X(), S = N().S, g = x.clampRange(S.sel), sh = x.sheet();
-    document.querySelectorAll(".cfDlg").forEach((d) => d.remove());
-    const dlg = document.createElement("div"); dlg.className = "cfDlg fltPop";
-    dlg.innerHTML = `<b>조건부 서식 - ${x.rangeName(g)}</b>
-      <label>조건 <select data-k="type">${CF_TYPES.map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select></label>
-      <label class="v1">값 <input data-k="v1" placeholder="예: 1000 · 완료"></label><label class="v2">값2 <input data-k="v2"></label>
-      <label class="st">서식 <select data-k="st">${CF_STYLES.map(([l], i) => `<option value="${i}">${l}</option>`).join("")}</select></label>
-      <div class="acts"><button data-fa="ok" class="primary">적용</button><button data-fa="no">취소</button></div>`;
-    const R = $("#xData").getBoundingClientRect(); Object.assign(dlg.style, { left: R.left + "px", top: R.bottom + 4 + "px", width: "280px" });
+  const cfName = (t) => (CF_TYPES.find((y) => y[0] === t) || [, t])[1];
+  /** 규칙을 사람이 읽는 글(규칙 관리 창) */
+  function cfDesc(cd) {
+    const t = cd.type, v = cd.value == null ? "" : String(cd.value);
+    if (t === "between" || t === "notBetween") return `${cfName(t)} ${v} ~ ${cd.value2 == null ? "" : cd.value2}`;
+    if (["gt", "ge", "lt", "le", "eq", "ne"].includes(t)) return `값 ${{ gt: ">", ge: "≥", lt: "<", le: "≤", eq: "=", ne: "≠" }[t]} ${v}`;
+    if (t === "text") return `글 ${(CF_TEXT_OPS.find((y) => y[0] === (cd.op || "contains")) || [, ""])[1]} "${v}"`;
+    if (t === "date") return `날짜 - ${(CF_PERIODS.find((y) => y[0] === v) || [, v])[1]}`;
+    if (t === "top" || t === "bottom") return `${t === "top" ? "상위" : "하위"} ${v || 10}${cd.pct ? "%" : ""}`;
+    if (t === "above" || t === "below") return `평균 ${t === "above" ? "초과" : "미만"}${cd.eq ? "(같음 포함)" : ""}`;
+    if (t === "formula") return `수식 =${v.replace(/^=/, "")}`;
+    if (t === "scale") return `${(cd.colors || []).length >= 3 ? 3 : 2}색 색조`;
+    if (t === "icons") return `아이콘 - ${(CF_SETS.find((y) => y[0] === (cd.icons || {}).set) || [, "3방향 화살표"])[1]}`;
+    return cfName(t);
+  }
+  /** 서식 견본(규칙 관리 · 미리 보기) */
+  function cfSample(cd) {
+    const esc = X().esc;
+    if (cd.type === "scale") { const cs = cd.colors || ["#FFFFFF", "#63BE7B"]; return `<span class="cfSw" style="background:linear-gradient(90deg,${cs.map(esc).join(",")})"></span>`; }
+    if (cd.type === "bar") { const b = cd.bar || {}, c = esc(b.color || "#638EC6"); return `<span class="cfSw" style="background:${b.solid ? c : `linear-gradient(90deg,${c},#fff)`}"></span>`; }
+    if (cd.type === "icons") { const s = CF_ICONS[(cd.icons || {}).set] || CF_ICONS["3Arrows"]; return `<span class="cfSw">${s.map(([g, c]) => `<i style="color:${c};font-style:normal">${g}</i>`).join("")}</span>`; }
+    const st = cd.style || {}, css = [st.fill ? `background:${st.fill}` : "", st.color ? `color:${st.color}` : "", st.b ? "font-weight:700" : "", st.i ? "font-style:italic" : "",
+      st.u || st.strike ? `text-decoration:${[st.u ? "underline" : "", st.strike ? "line-through" : ""].filter(Boolean).join(" ")}` : "", st.bd ? `box-shadow:inset 0 0 0 1px ${st.bd}` : ""].filter(Boolean).map(esc).join(";");
+    return `<span class="cfSw" style="${css}">가A1</span>`;
+  }
+  /** 새 규칙 · 규칙 고치기 창 - idx 가 있으면 그 규칙을 고친다(없으면 고른 범위에 새 규칙 - 맨 앞 = 우선순위 1, 엑셀과 같다) */
+  function condDialog(idx, back) {
+    const x = X(), S = N().S, sh = x.sheet(), d0 = S.deck, esc = x.esc;
+    if (S.edit) x.endEdit(true);
+    const old = idx != null && sh.conds ? sh.conds[idx] : null, cd0 = old || { range: x.rangeName(x.clampRange(S.sel)), type: "gt", style: { ...CF_STYLES[0][1] } };
+    document.querySelectorAll(".cfDlg").forEach((y) => y.remove());
+    const dlg = document.createElement("div"); dlg.className = "fmtDlg cfDlg";
+    const opt = (list, v) => list.map(([k, l]) => `<option value="${k}"${k === v ? " selected" : ""}>${esc(l)}</option>`).join("");
+    const st0 = cd0.style || {}, pre = old ? CF_STYLES.findIndex(([, s]) => JSON.stringify(s) === JSON.stringify(st0)) : 0;
+    const col = { fill: st0.fill || "", color: st0.color || "", bd: st0.bd || "", s0: (cd0.colors || [])[0] || "#F8696B", s1: (cd0.colors || [])[2] ? cd0.colors[1] : "#FFEB84",
+      s2: (cd0.colors || [])[(cd0.colors || []).length - 1] || "#63BE7B", bar: (cd0.bar || {}).color || "#638EC6" };
+    if (cd0.type === "scale" && (cd0.colors || []).length === 2) col.s0 = cd0.colors[0];
+    const cb = (k, l) => `<label><input type="checkbox" data-k="${k}"${st0[k] ? " checked" : ""}> ${l}</label>`, sw = (k, l) => `${l} <button class="chip sm cfC" data-c="${k}" title="${esc(l)}"><i></i></button>`;
+    const isPeriod = cd0.type === "date", v1 = isPeriod ? "" : cd0.value == null ? "" : String(cd0.value);
+    dlg.innerHTML = `<b>${old ? "조건부 서식 규칙 고치기" : "새 조건부 서식 규칙"} - ${esc(sh.name)}</b>
+      <div class="row">적용 범위 <input data-k="range" value="${esc(cd0.range || "")}" style="flex:1" title="여러 범위는 띄어 쓴다(A1:A9 C1:C9)"></div>
+      <div class="row">조건 <select data-k="type">${opt(CF_TYPES, cd0.type)}</select>
+        <select data-k="op">${opt(CF_TEXT_OPS, cd0.op || "contains")}</select><select data-k="period">${opt(CF_PERIODS, isPeriod ? String(cd0.value) : "today")}</select></div>
+      <div class="row" data-w="v"><span data-k="l1">값</span> <input data-k="v1" value="${esc(v1)}" placeholder="예: 1000 · 완료" style="flex:1"><span data-w="v2">~ <input data-k="v2" value="${esc(cd0.value2 == null ? "" : String(cd0.value2))}" style="width:110px"></span>
+        <label data-w="pct"><input type="checkbox" data-k="pct"${cd0.pct ? " checked" : ""}> %</label><label data-w="eq"><input type="checkbox" data-k="eq"${cd0.eq ? " checked" : ""}> 평균과 같음 포함</label></div>
+      <div class="hint" data-k="hint"></div>
+      <div class="sec" data-w="fmt"><h4>서식</h4><div class="row">미리 정한 서식 <select data-k="st"><option value="">직접 고르기</option>${CF_STYLES.map(([l], i) => `<option value="${i}"${i === pre ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></div>
+        <div class="row">${sw("fill", "채움")} ${sw("color", "글자색")} ${sw("bd", "테두리")}</div>
+        <div class="row">${cb("b", "굵게")}${cb("i", "기울임")}${cb("u", "밑줄")}${cb("strike", "취소선")}</div></div>
+      <div class="sec" data-w="scale"><h4>색조</h4><div class="row"><select data-k="sn"><option value="2">2색</option><option value="3"${(cd0.colors || []).length >= 3 ? " selected" : ""}>3색</option></select>
+        ${sw("s0", "최소")} <span data-w="s1">${sw("s1", "중간(50%)")}</span> ${sw("s2", "최대")}</div></div>
+      <div class="sec" data-w="bar"><h4>데이터 막대</h4><div class="row">${sw("bar", "막대 색")} <label><input type="checkbox" data-k="solid"${(cd0.bar || {}).solid ? " checked" : ""}> 단색 채우기(끄면 그라데이션)</label></div>
+        <div class="hint">최소 · 최대 = 자동(0 과 값 범위) · 음수는 빨강으로 0 축 왼쪽</div></div>
+      <div class="sec" data-w="icons"><h4>아이콘 집합</h4><div class="row"><select data-k="set">${opt(CF_SETS, (cd0.icons || {}).set || "3Arrows")}</select> <span data-k="iconPv"></span></div>
+        <div class="row"><label><input type="checkbox" data-k="rev"${(cd0.icons || {}).rev ? " checked" : ""}> 아이콘 순서 거꾸로</label><label><input type="checkbox" data-k="only"${(cd0.icons || {}).only ? " checked" : ""}> 아이콘만 표시</label></div>
+        <div class="hint" data-k="cutHint"></div></div>
+      <div class="row" data-w="stopW"><label><input type="checkbox" data-k="stop"${cd0.stop ? " checked" : ""}> True 일 경우 중지(아래 규칙은 이 칸에 적용하지 않음)</label></div>
+      <div class="row">미리 보기 <span data-k="pv"></span></div>
+      <div class="acts">${back ? '<button class="chip sm" data-fa="back">‹ 규칙 관리</button>' : ""}<span style="flex:1"></span><button class="chip sm" data-fa="no">취소</button><button class="chip sm primary" data-fa="ok">확인</button></div>`;
     document.body.appendChild(dlg);
-    const q = (k) => dlg.querySelector(`[data-k="${k}"]`), sync = () => { const t = q("type").value; dlg.querySelector(".v1").hidden = ["dup", "scale"].includes(t); dlg.querySelector(".v2").hidden = t !== "between"; dlg.querySelector(".st").hidden = t === "scale"; };
-    q("type").onchange = sync; sync();
+    const q = (k) => dlg.querySelector(`[data-k="${k}"]`), W = (k) => dlg.querySelector(`[data-w="${k}"]`);
+    const paint = () => { for (const b of dlg.querySelectorAll("[data-c]")) { const v = col[b.dataset.c]; b.firstElementChild.style.cssText = `display:inline-block;width:16px;height:12px;vertical-align:middle;border:1px solid var(--line);background:${v || "repeating-linear-gradient(45deg,#fff 0 3px,#ddd 3px 6px)"}`; } };
+    const styleNow = () => {
+      if (q("st").value !== "") return { ...CF_STYLES[+q("st").value][1] };
+      const s = {}; for (const k of ["fill", "color", "bd"]) if (col[k]) s[k] = col[k].toUpperCase();
+      for (const k of ["b", "i", "u", "strike"]) if (q(k).checked) s[k] = true;
+      return s;
+    };
+    const build = () => {
+      const t = q("type").value, cd = { range: q("range").value.trim().replace(/\s+/g, " ").toUpperCase(), type: t };
+      const num = (v) => (v !== "" && !isNaN(+v) ? +v : v);
+      if (["gt", "ge", "lt", "le", "eq", "ne", "between", "notBetween", "text", "top", "bottom", "formula"].includes(t)) cd.value = t === "formula" ? q("v1").value.trim().replace(/^=/, "") : t === "text" ? q("v1").value.trim() : num(q("v1").value.trim());
+      if (t === "between" || t === "notBetween") cd.value2 = num(q("v2").value.trim());
+      if (t === "text" && q("op").value !== "contains") cd.op = q("op").value;
+      if (t === "date") cd.value = q("period").value;
+      if ((t === "top" || t === "bottom") && q("pct").checked) cd.pct = true;
+      if ((t === "above" || t === "below") && q("eq").checked) cd.eq = true;
+      if (t === "scale") cd.colors = q("sn").value === "3" ? [col.s0, col.s1, col.s2].map((c) => c.toUpperCase()) : [col.s0, col.s2].map((c) => c.toUpperCase());
+      else if (t === "bar") cd.bar = { color: col.bar.toUpperCase(), ...(q("solid").checked ? { solid: true } : {}) };
+      else if (t === "icons") cd.icons = { set: q("set").value, ...(q("rev").checked ? { rev: true } : {}), ...(q("only").checked ? { only: true } : {}) };
+      else { cd.style = styleNow(); if (q("stop").checked) cd.stop = true; }
+      return cd;
+    };
+    const sync = () => {
+      const t = q("type").value, cmp = ["gt", "ge", "lt", "le", "eq", "ne", "between", "notBetween"].includes(t), rich = ["scale", "bar", "icons"].includes(t);
+      W("v").hidden = !(cmp || ["text", "top", "bottom", "formula", "above", "below"].includes(t)); q("v1").hidden = q("l1").hidden = t === "above" || t === "below";
+      W("v2").hidden = t !== "between" && t !== "notBetween"; W("pct").hidden = t !== "top" && t !== "bottom"; W("eq").hidden = t !== "above" && t !== "below";
+      q("op").hidden = t !== "text"; q("period").hidden = t !== "date";
+      q("l1").textContent = t === "formula" ? "수식 =" : t === "top" || t === "bottom" ? "개수" : t === "between" || t === "notBetween" ? "값1" : "값";
+      q("hint").textContent = t === "formula" ? "참 · 거짓을 내는 수식 - 적용 범위 왼쪽 위 칸 기준(예: =$B2>100 · =MOD(ROW(),2)=0) - 칸마다 상대 참조를 옮겨 계산" : "";
+      W("fmt").hidden = rich; W("stopW").hidden = rich; W("scale").hidden = t !== "scale"; W("bar").hidden = t !== "bar"; W("icons").hidden = t !== "icons";
+      W("s1").hidden = q("sn").value !== "3";
+      const set = CF_ICONS[q("set").value] || CF_ICONS["3Arrows"], cut = { 3: "33 · 67", 4: "25 · 50 · 75", 5: "20 · 40 · 60 · 80" }[set.length];
+      q("iconPv").innerHTML = (q("rev").checked ? [...set].reverse() : set).map(([g, c]) => `<i style="color:${c};font-style:normal;font-size:15px">${g}</i>`).join(" ");
+      q("cutHint").textContent = `백분율 기준 - 낮은 값부터 ${cut}% 에서 다음 아이콘`;
+      q("pv").innerHTML = cfSample(build());
+      paint();
+    };
+    const toPreset = () => { const s = q("st").value === "" ? null : CF_STYLES[+q("st").value][1]; if (!s) return; col.fill = s.fill || ""; col.color = s.color || ""; col.bd = s.bd || ""; for (const k of ["b", "i", "u", "strike"]) q(k).checked = !!s[k]; };
+    toPreset();
+    dlg.addEventListener("change", (e) => { if (e.target === q("st")) toPreset(); else if (["b", "i", "u", "strike"].includes(e.target.dataset.k)) q("st").value = ""; sync(); });
+    dlg.addEventListener("input", (e) => { if (e.target.tagName === "INPUT" && e.target.type !== "checkbox") sync(); });
+    const close = () => { if (window.NexaColor) NexaColor.close(); dlg.remove(); x.focusGrid(); };
+    const ok = () => {
+      const cd = build(), parts = cd.range.split(" ").filter(Boolean);
+      if (!parts.length || !parts.every((p) => x.parseRange(p))) { x.toast("적용 범위를 A1:B9 꼴로 적으세요"); return; }
+      if ((["gt", "ge", "lt", "le", "eq", "ne", "between", "notBetween", "text", "formula"].includes(cd.type)) && (cd.value === "" || cd.value == null)) { x.toast("값을 적으세요"); return; }
+      if ((cd.type === "between" || cd.type === "notBetween") && (cd.value2 === "" || cd.value2 == null)) { x.toast("값2를 적으세요"); return; }
+      if (cd.type === "formula" && window.NexaCalc) { try { NexaCalc.parse(String(cd.value).replace(/^=/, "")); } catch (e) { x.toast("수식을 읽을 수 없습니다"); return; } }
+      close(); if (N().S.deck !== d0) return;
+      x.mutate(() => { const list = (sh.conds || []).slice(); if (old && list.indexOf(old) >= 0) list[list.indexOf(old)] = cd; else list.unshift(cd); sh.conds = list; });
+      x.toast(old ? "조건부 서식 규칙을 고쳤습니다" : `${cd.range} 에 조건부 서식을 걸었습니다`);
+      if (back) condManage();
+    };
     dlg.addEventListener("click", (e) => {
+      const c = e.target.closest("[data-c]");
+      if (c && window.NexaColor) { const k = c.dataset.c; NexaColor.open(c, { value: col[k] ? col[k].toLowerCase() : "", z: 120, allowNone: ["fill", "color", "bd"].includes(k), noneLabel: "없음", onPick: (v) => { col[k] = v ? String(v).slice(0, 7).toUpperCase() : ""; if (["fill", "color", "bd"].includes(k)) q("st").value = ""; sync(); } }); return; }
       const fa = e.target.closest("[data-fa]"); if (!fa) return;
-      if (fa.dataset.fa === "ok") {
-        const t = q("type").value, cd = { range: x.rangeName(g), type: t };
-        const num = (v) => (v !== "" && !isNaN(+v) ? +v : v);
-        if (!["dup", "scale"].includes(t)) cd.value = num(q("v1").value.trim());
-        if (t === "between") cd.value2 = num(q("v2").value.trim());
-        if (t === "scale") cd.colors = ["#FFFFFF", "#63BE7B"]; else cd.style = { ...CF_STYLES[+q("st").value][1] };
-        x.mutate(() => { sh.conds = (sh.conds || []).concat([cd]); });
-        x.toast(`${cd.range} 에 조건부 서식을 걸었습니다`);
-      }
-      dlg.remove();
+      if (fa.dataset.fa === "ok") ok(); else { close(); if (fa.dataset.fa === "back") condManage(); }
     });
+    dlg.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Escape") close(); if (e.key === "Enter" && e.target.tagName !== "SELECT") { e.preventDefault(); ok(); } });
+    sync(); q("type").focus();
+  }
+  /** 조건부 서식 규칙 관리 - 위가 우선(엑셀 우선순위) · ▲▼ 로 차례 · 중지 · 고치기 · 지우기. 바꿀 때마다 실행 취소 한 단계 */
+  function condManage() {
+    const x = X(), S = N().S, sh = x.sheet(), esc = x.esc;
+    if (S.edit) x.endEdit(true);
+    document.querySelectorAll(".cfDlg").forEach((y) => y.remove());
+    const g = x.clampRange(S.sel), dlg = document.createElement("div"); dlg.className = "fmtDlg cfDlg cfMgr";
+    let scope = sh.conds && sh.conds.some((d) => over(d, g)) ? "sel" : "all";
+    function over(d, h) { return String(d.range || "").split(/\s+/).some((part) => { const p = x.parseRange(part); return p && !(p.r2 < h.r1 || p.r1 > h.r2 || p.c2 < h.c1 || p.c1 > h.c2); }); }
+    const draw = () => {
+      const list = (sh.conds || []).map((d, i) => [d, i]).filter(([d]) => scope === "all" || over(d, g));
+      dlg.innerHTML = `<b>조건부 서식 규칙 관리 - ${esc(sh.name)}</b>
+        <div class="row">보기 <select data-k="scope"><option value="sel"${scope === "sel" ? " selected" : ""}>고른 범위(${esc(x.rangeName(g))})</option><option value="all"${scope === "all" ? " selected" : ""}>이 탭 전체</option></select></div>
+        <div class="sec cfList">${list.length ? list.map(([d, i], n) => `<div class="row cfRow" data-i="${i}"><span class="cfN">${i + 1}</span>${cfSample(d)}<span class="cfD" title="${esc(cfDesc(d))}">${esc(cfDesc(d))}</span><code>${esc(d.range || "")}</code>
+          ${["scale", "bar", "icons"].includes(d.type) ? "<span></span>" : `<label title="True 일 경우 중지"><input type="checkbox" data-a="stop"${d.stop ? " checked" : ""}> 중지</label>`}
+          <button class="chip sm" data-a="up"${n ? "" : " disabled"} title="위로(우선순위 올림)">▲</button><button class="chip sm" data-a="down"${n < list.length - 1 ? "" : " disabled"} title="아래로">▼</button>
+          <button class="chip sm" data-a="edit">고치기</button><button class="chip sm" data-a="del">지우기</button></div>`).join("") : '<div class="hint">규칙이 없습니다</div>'}</div>
+        <div class="hint">위에 있는 규칙이 먼저입니다(엑셀 우선순위) - 같은 서식 속성은 위 규칙이 이기고, 겹치지 않는 속성은 합쳐집니다</div>
+        <div class="acts"><button class="chip sm primary" data-a="new">새 규칙…</button><span style="flex:1"></span><button class="chip sm" data-a="close">닫기</button></div>`;
+      dlg._list = list;
+    };
+    draw(); document.body.appendChild(dlg);
+    const close = () => { dlg.remove(); x.focusGrid(); };
+    dlg.addEventListener("change", (e) => {
+      if (e.target.dataset.k === "scope") { scope = e.target.value; draw(); return; }
+      const row = e.target.closest(".cfRow"); if (!row || e.target.dataset.a !== "stop") return;
+      const i = +row.dataset.i, on = e.target.checked;
+      x.mutate(() => { const d = { ...sh.conds[i] }; if (on) d.stop = true; else delete d.stop; sh.conds = sh.conds.map((y, j) => (j === i ? d : y)); });
+      draw();
+    });
+    dlg.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-a]"); if (!b || b.dataset.a === "stop") return;
+      const a = b.dataset.a, row = b.closest(".cfRow"), i = row ? +row.dataset.i : -1;
+      if (a === "close") { close(); return; }
+      if (a === "new") { dlg.remove(); condDialog(null, true); return; }
+      if (a === "edit") { dlg.remove(); condDialog(i, true); return; }
+      if (a === "del") { x.mutate(() => { sh.conds = sh.conds.filter((_, j) => j !== i); if (!sh.conds.length) delete sh.conds; }); draw(); return; }
+      if (a === "up" || a === "down") {  // 보이는 목록의 이웃과 자리를 바꾼다
+        const L = dlg._list, n = L.findIndex(([, j]) => j === i), m = a === "up" ? n - 1 : n + 1; if (m < 0 || m >= L.length) return;
+        const j = L[m][1];
+        x.mutate(() => { const list = sh.conds.slice(); [list[i], list[j]] = [list[j], list[i]]; sh.conds = list; });
+        draw();
+      }
+    });
+    dlg.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Escape") close(); });
   }
   function condClear() {
     const x = X(), S = N().S, g = x.clampRange(S.sel), sh = x.sheet();
@@ -812,7 +952,6 @@
     x.mutate(() => { sh.conds = sh.conds.filter((d) => !over(d)); if (!sh.conds.length) delete sh.conds; });
     x.toast(`조건부 서식 ${n}개를 지웠습니다`);
   }
-
   // ---------------------------------------------------------------- 함수 자동 완성·인수 안내
   const FN_HELP = {
     SUM: ["수1, [수2], …", "합계"], AVERAGE: ["수1, [수2], …", "평균"], MIN: ["수1, …", "최솟값"], MAX: ["수1, …", "최댓값"], COUNT: ["값1, …", "숫자 칸 수"],
@@ -1014,5 +1153,5 @@
   document.addEventListener("keyup", (e) => { if (X() && e.target === X().ED() && /^(Arrow(Left|Right)|Home|End)$/.test(e.key)) acUpdate(); }, true);
   document.addEventListener("mousedown", (e) => { const it = e.target.closest("#acBox [data-ac]"); if (it) { e.preventDefault(); acPick(it.dataset.ac); } else if (!e.target.closest("#acBox")) acHide(); }, true);
   setInterval(() => { if (X() && !N().S.edit) acHide(); }, 400);
-  window.NexaSheetX = { onSel: () => { onSel(); renderFilterBtns(); renderDv(); dvMarks(); }, onChange: () => { onSel(); renderFilterBtns(); renderDv(); dvMarks(); }, dvCreate, dvClear, dvPick, dvDialog, dvVerdict, dvOk, group, fold, showLevel, condMap, condDialog, condClear, sortRange, fillDir, findBox, autoSum, hide, renderFilterBtns, onGrid: () => { renderFilterBtns(); renderDv(); dvMarks(); }, filterToggle, filterClear, filterReapply, setCrit, hiddenBy, paintArm, paintOff, paintApply, removeDuplicates, textToColumns };
+  window.NexaSheetX = { onSel: () => { onSel(); renderFilterBtns(); renderDv(); dvMarks(); }, onChange: () => { onSel(); renderFilterBtns(); renderDv(); dvMarks(); }, dvCreate, dvClear, dvPick, dvDialog, dvVerdict, dvOk, group, fold, showLevel, condMap, condDialog, condManage, condClear, cfIcon, sortRange, fillDir, findBox, autoSum, hide, renderFilterBtns, onGrid: () => { renderFilterBtns(); renderDv(); dvMarks(); }, filterToggle, filterClear, filterReapply, setCrit, hiddenBy, paintArm, paintOff, paintApply, removeDuplicates, textToColumns };
 })();

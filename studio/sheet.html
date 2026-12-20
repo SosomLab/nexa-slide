@@ -247,9 +247,17 @@
   #acBox .it.on { background: var(--selFill); }
   #acBox .hint { font-size: 11px; padding: 2px 8px; border-top: 1px solid var(--line); margin-top: 2px; }
   #acBox .sig { padding: 3px 8px; white-space: nowrap; }
-  .cfDlg label { display: flex; gap: 6px; align-items: center; justify-content: space-between; }
-  .cfDlg label[hidden] { display: none; }
-  .cfDlg select, .cfDlg input { font: inherit; padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; width: 170px; }
+  .cfDlg label { display: inline-flex; gap: 4px; align-items: center; }
+  .cfDlg [hidden] { display: none !important; }
+  .cfDlg input:not([type="checkbox"]), .cfDlg select { font: inherit; padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; }
+  .cfDlg .hint { color: var(--ink2); font-size: 11.5px; }
+  .cfDlg .cfSw { display: inline-block; min-width: 44px; height: 18px; line-height: 18px; padding: 0 4px; border: 1px solid var(--line); border-radius: 4px; text-align: center; font-size: 12px; }
+  .cfMgr { width: 660px; }
+  .cfMgr .cfList { max-height: 320px; overflow: auto; display: flex; flex-direction: column; gap: 2px; }
+  .cfMgr .cfRow { flex-wrap: nowrap; }
+  .cfMgr .cfD { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cfMgr .cfN { width: 18px; color: var(--ink2); text-align: right; }
+  #grid td .cv .cfi { font-style: normal; flex: none; }
   #grid td.dvx > .cv::before { content: ""; position: absolute; top: 0; left: 0; width: 0; height: 0; border-top: 6px solid #E5484D; border-right: 6px solid transparent; pointer-events: none; }  /* 목록에 없는 값 - 왼쪽 위(오른쪽 위 = 메모 · 댓글). 칸(td)이 기준이라 .cv 가 자르지 않는다 */
   #tabs { align-items: center; gap: 2px; padding: 3px 8px; background: var(--card); border-top: 1px solid var(--line); min-height: 34px; overflow-x: auto; }
   #tabs button.t { border: 0; background: none; border-radius: 0 0 8px 8px; padding: 4px 14px; white-space: nowrap; color: var(--ink2); }

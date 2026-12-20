@@ -83,6 +83,32 @@ def calc_scope():
     chk("슬라이드 연결(sheet_link) - 수동 문서는 화면 값(v)을 그대로 · v 없는 칸만 계산", rows, [["5", "2", "15"]])
 
 
+def cond_check(node):
+    """조건부 서식 판정(sheetcond_cases.json) - 파이썬 cond_eval · 화면 condEval(node) 이 기대값과 같아야 한다(우선순위 · 중지 · 수식 · 평균 · 고유 · 빈 칸/오류 · 날짜 · 색조 · 막대 · 아이콘)."""
+    import subprocess
+    spec = json.loads((HERE / "sheetcond_cases.json").read_text(encoding="utf-8"))
+
+    def eq(a, b):
+        if isinstance(a, dict) and isinstance(b, dict):
+            return a.keys() == b.keys() and all(eq(a[k], b[k]) for k in a)
+        return same(a, b)
+    py = {"shift": [sheet_calc.shift_refs(f, dr, dc) for f, dr, dc, _ in spec["shift"]], "cases": []}
+    for k in spec["cases"]:
+        m = sheet_calc.cond_eval(copy.deepcopy(spec["sheet"]), k["conds"], today=spec["today"], rows=7)
+        py["cases"].append({f"{sheet_calc.col_name(c)}{r + 1}": o for (r, c), o in m.items()})
+    sides = [("Python", py)]
+    if node:
+        r = subprocess.run(["node", str(HERE / "sheetcond_check.js")], capture_output=True, text=True, encoding="utf-8", errors="replace")
+        sides.append(("화면", json.loads(r.stdout) if r.returncode == 0 and r.stdout.strip() else {"shift": [], "cases": []}))
+    for side, got in sides:
+        bad = [s[0] for s, g in zip(spec["shift"], got["shift"] + [None] * len(spec["shift"])) if g != s[3]]
+        bad += [k["name"] for k, g in zip(spec["cases"], got["cases"] + [None] * len(spec["cases"])) if g is None or not eq(g, k["expect"])]
+        for b in bad:
+            FAILS.append(f"조건부 서식({side}) {b}")
+            print(f"FAIL 조건부 서식({side}) {b}")
+        print(f"조건부 서식({side}): 사례 {len(spec['shift']) + len(spec['cases'])}개 중 {len(spec['shift']) + len(spec['cases']) - len(bad)}개 같음")
+
+
 def main():
     for st in (sys.stdout, sys.stderr):
         try:
@@ -164,6 +190,7 @@ def main():
         print((r.stdout or "").strip().replace("실패:", "화면 실패:"))
         if r.returncode:
             FAILS.append("화면 계산기(sheetcalc.js)")
+    cond_check(shutil.which("node"))
     print("\n실패:", FAILS or "없음")
     sys.exit(1 if FAILS else 0)
 
