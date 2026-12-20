@@ -51,6 +51,14 @@
     if (!kind) return null;
     const y = sysColor(s, kind); return y === undefined ? null : y;
   }
+  /** Word '자동' 글자색 - color:black 과 함께 mso-color-alt:windowtext(또는 auto)를 적는다 → 기본색(""). 검정일 때만(color:white + mso-color-alt:windowtext = 어두운 음영 위 '자동' 글자 - 흰색 그대로).
+   *  decl = 선언 묶음({ "mso-color-alt": … }) · col = 이미 읽은 글자색 → col | "" (세 읽기 htmlTable · NexaRich · 시트가 같이 쓴다 - PG-185 ④ 실물) */
+  function autoText(decl, col) {
+    if (col !== "#000000" || !decl) return col;
+    return /\b(windowtext|auto)\b/i.test(String(decl["mso-color-alt"] || "")) ? "" : col;
+  }
+  /** 선언 묶음의 글자색 → cssColor(color, "text") + 위 autoText */
+  const textColorOf = (decl) => (decl ? autoText(decl, cssColor(decl.color, "text")) : null);
   /** "속성: 값; …" → { 속성: 값 }(속성 이름은 소문자) */
   function cssDecl(text) { const o = {}; for (const part of String(text == null ? "" : text).split(";")) { const i = part.indexOf(":"); if (i > 0) o[part.slice(0, i).trim().toLowerCase()] = part.slice(i + 1).trim(); } return o; }
   /** CSS 길이 → px | null(pt · px · in · cm · mm · 단위 없는 수 = px) */
@@ -153,10 +161,19 @@
     }
     return rules;
   }
-  /** clip 꼴 칸 style - 태그 규칙 → 클래스 규칙(속성 차례) → 인라인 */
+  /** clip 꼴 칸 style - 태그 규칙 → 클래스 규칙(속성 차례) → 인라인.
+   *  요소 규칙(td · th · tr · table · body { … })의 color 는 '문서 기본 글자색'(Excel 365 = td {color:black})이라 넣지 않는다 - 기본색(색 지정 없음).
+   *  명시 색은 클래스 · 인라인 · <font> 에서 온 것만(시트(요소 규칙을 안 읽음) · NexaRich(tagRule) 와 같은 결과 - PG-185 ④ 실물). 배경 · 테두리의 요소 규칙은 그대로 */
+  const DOC_TAG = /^(td|th|tr|table|body)$/;
+  /** 요소 규칙 선언 묶음 → 문서 기본 글자색(color · mso-color-alt)을 뺀 사본(td · th · tr · table · body 만 - 그 밖의 태그는 그대로) - styleClip · NexaRich 가 같이 쓴다 */
+  function tagRule(tag, decl) {
+    if (!decl || !DOC_TAG.test(String(tag || "").toLowerCase()) || (!("color" in decl) && !("mso-color-alt" in decl))) return decl;
+    const o = { ...decl }; delete o.color; delete o["mso-color-alt"]; return o;
+  }
   function styleClip(rules, el) {
     if (!el) return {};
-    let o = { ...(rules[String(el.tagName || "").toLowerCase()] || {}) };
+    const tag = String(el.tagName || "").toLowerCase();
+    let o = { ...(tagRule(tag, rules[tag]) || {}) };
     for (const k of String(el.getAttribute("class") || "").split(/\s+/).filter(Boolean)) o = { ...o, ...(rules["." + k.toLowerCase()] || {}) };
     return { ...o, ...cssDecl(el.getAttribute("style")) };
   }
@@ -213,6 +230,6 @@
       src: html ? srcOf(html) : "web", excel: html ? isExcel(html) : false };
   }
 
-  root.NexaHtmlGrid = { htmlGrid, place, spanAttrs, cssColor, cssDecl, cssPx, bdOfCss, appOf, isExcel, srcOf, flatText, blockText, TEXT };
+  root.NexaHtmlGrid = { htmlGrid, place, spanAttrs, cssColor, autoText, textColorOf, tagRule, cssDecl, cssPx, bdOfCss, appOf, isExcel, srcOf, flatText, blockText, TEXT };
   if (typeof module !== "undefined" && module.exports) module.exports = root.NexaHtmlGrid;
 })(typeof window !== "undefined" ? window : globalThis);

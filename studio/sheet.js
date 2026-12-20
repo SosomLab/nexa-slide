@@ -2095,7 +2095,7 @@
       const fw = get("font-weight"); if (fw && (fw === "bold" || +fw >= 600)) o.b = true;
       if (/italic/i.test(get("font-style") || "")) o.i = true;
       const td2 = get("text-decoration") || ""; if (/underline/i.test(td2)) o.u = true; if (/line-through/i.test(td2)) o.strike = true;
-      const col = toHex(get("color"), "text"); if (col && col !== "#000000" && col !== "#000") o.color = col;
+      const col = NexaHtmlGrid.autoText({ "mso-color-alt": get("mso-color-alt") }, toHex(get("color"), "text")); if (col && col !== "#000000" && col !== "#000") o.color = col;
       const bg = toHex(get("background") || get("background-color"), "fill"); if (bg && bg !== "#FFFFFF") o.fill = bg;
       const al = (get("text-align") || "").toLowerCase(); if (["left", "center", "right"].includes(al)) o.align = al;
       const va = (get("vertical-align") || "").toLowerCase(); if (va === "top") o.valign = "top"; else if (va === "middle") o.valign = "middle";
