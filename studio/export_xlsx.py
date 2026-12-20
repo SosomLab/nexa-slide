@@ -236,18 +236,6 @@ def xleta(form):
     return "".join(part if part.startswith('"') else fix(part) for part in re.split(r'("(?:[^"]|"")*")', form))
 
 
-XLFN_MORE = ("NETWORKDAYS.INTL", "WORKDAY.INTL")  # 엑셀 2010 새 함수 가운데 XlsxWriter(use_future_functions)가 접두사를 붙이지 않는 것
-
-
-def xlfn_more(form):
-    """XLFN_MORE 함수 → 파일 형식 _xlfn.이름 (따옴표 안 글은 그대로 · 가져올 때 sheet_import 가 뗀다)."""
-    if not re.search(r"(?:NETWORKDAYS|WORKDAY)\.INTL\(", form, re.I):
-        return form
-    rx = r"(?<![\w.])(" + "|".join(re.escape(n) for n in XLFN_MORE) + r")\("
-    return "".join(part if part.startswith('"') else re.sub(rx, lambda m: "_xlfn." + m.group(1).upper() + "(", part, flags=re.I)
-                   for part in re.split(r'("(?:[^"]|"")*")', form))
-
-
 def xlpm(form):
     """LET 의 이름·LAMBDA 매개변수 → 엑셀 파일 형식 _xlpm.이름 (따옴표 안 글은 그대로)."""
     if "LET(" not in form.upper() and "LAMBDA(" not in form.upper():
@@ -660,7 +648,6 @@ def _export(deck, out, macros, tmp):
                 form = form if form.startswith("=") else "=" + form
                 form = xlpm(form)  # LET 이름 → _xlpm.이름
                 form = xleta(form)  # GROUPBY(…, SUM) → _xlfn.GROUPBY(…, _xleta.SUM)
-                form = xlfn_more(form)  # NETWORKDAYS.INTL · WORKDAY.INTL → _xlfn.(XlsxWriter 목록에 없다)
                 form = this_row(form, t, ref)  # 표1[@열] · [@열] → 파일 형식 표1[[#This Row],[열]]
                 form = re.sub(r"((?:'[^']+'|[^\W\d][\w.]*)!)?(\$?[A-Z]{1,3}\$?\d+)#", r"ANCHORARRAY(\1\2)", form)  # 넘친 범위 참조 H2# → 엑셀 파일 형식
                 if sheet_calc.dynamic(c) or (ref in spill_end and sheet_calc.soft(c)):  # 동적 배열 - 엑셀이 넘침으로 계산하게(넘친 칸 값은 아래에서 그대로 쓴다) · INDEX·XLOOKUP 은 실제로 넘쳤을 때만
