@@ -113,8 +113,9 @@ DOCX7 = base64.b64encode(docx(
            '<w:style w:type="paragraph" w:styleId="h2"><w:name w:val="작은 머리"/><w:basedOn w:val="Normal"/><w:rPr><w:b/><w:sz w:val="30"/></w:rPr></w:style>')).decode("ascii")
 
 # ---------------------------------------------------------------- 기대값(실측 - export_docx.build → import_docx.read · import_docx.read(DOCX6/7) - 서버 · Word 없이)
-#   실측 2026-12-21(2188fda): 왕복 뒤 l3 · l4 의 list 에 start 3 이 붙는다(같은 번호 정의를 이어 쓴 문단에 정의의 시작 값이 따라옴 - 머리 기호 (5) (6) 은 같다).
-#   화면 값(①~④)과 다른 곳은 이것뿐 - 기대는 실측 그대로 두고 보고에 적었다.
+#   실측 2026-12-21(c13912a 뒤): 가져올 때 번호 시작 값(start)은 그 단계를 처음 세는 문단(l1)에만 - 목록 가운데 문단(l2) · 앞 목록에 이어 쓴 문단(l3 · l4)에는 없다
+#   (2188fda 때는 l3 · l4 에 start 3 이 붙었다). 화면 값(①~④)과 다른 곳 = l2 의 start(화면은 l1 · l2 둘 다 start 3 - 머리 기호 (3) (4) (5) (6) 은 같다).
+#   두 번째 왕복(가져온 문서를 다시 내보내 다시 가져오기)도 첫 왕복과 같다(메모리 실측 - 시나리오에는 넣지 않음).
 _LS = lambda **kw: {"kind": "number", "level": 0, **kw}  # noqa: E731
 _PR = lambda t, **kw: {"t": t, **kw, "runs": ["t=" + t]}  # noqa: E731
 EXP5 = {"kind": "page", "paras": [
@@ -122,8 +123,8 @@ EXP5 = {"kind": "page", "paras": [
     _PR("첫 문단 - 배분 정렬과 고정 줄 간격", before=12, after=6, lineExact=18, right=10, firstCh=2, align="distribute", keepNext=True),
     _PR("둘째 문단 - 최소 줄 간격", lineMin=20, keepLines=True),
     {"t": "Alpha Beta Gamma Delta", "runs": ["t=Alpha&u=wave&uc=#c00000", "t= ", "ds=true&t=Beta", "t= ", "caps=small&t=Gamma", "t= ", "sp=2&t=Delta"]},
-    _PR("목록 하나", list=_LS(pat="(%1)", start=3)), _PR("목록 둘", list=_LS(pat="(%1)", start=3)), _PR("끊는 문단"),
-    _PR("목록 셋", list=_LS(pat="(%1)", start=3, cont=True)), _PR("목록 넷", list=_LS(pat="(%1)", start=3)), _PR("끊는 문단 둘"),
+    _PR("목록 하나", list=_LS(pat="(%1)", start=3)), _PR("목록 둘", list=_LS(pat="(%1)")), _PR("끊는 문단"),
+    _PR("목록 셋", list=_LS(pat="(%1)", cont=True)), _PR("목록 넷", list=_LS(pat="(%1)")), _PR("끊는 문단 둘"),
     _PR("다단계 하나", list=_LS(multi=True)), _PR("다단계 둘", list={"kind": "number", "level": 1, "multi": True}), _PR("다단계 셋", list={"kind": "number", "level": 2, "multi": True}),
     _PR("둘째 쪽 글"), _PR("셋째 쪽 글")],
     "breaks": 2, "num": {"show": True, "pos": "footer-center", "fmt": "upperRoman", "start": 3, "total": True},
