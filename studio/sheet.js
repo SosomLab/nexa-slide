@@ -531,7 +531,8 @@
     if (!NexaDoc.accept(S, { keep: keepView, editing: S.edit || S.shapeEd, savedSince, scheduleSave, hist: HIST, dump: deckJson })) return false;  // 다시 읽는 사이 내가 고쳤다 - 읽은 것을 버린다. 내 저장이 서버에서 합친다
     if (!keepView) S.struct = [];
     S.version = got.version;
-    if (!keepView) { const z = +LS.get(`sheetZoom-${S.id}`, 1) || 1; Z = 1; $("#gridIn").style.zoom = ""; if (z !== 1) setTimeout(() => setZoom(z), 0); renderZoom(); }
+    // 기억한 배율이 없으면 첫 탭의 엑셀 확대 비율(zoom %)
+    if (!keepView) { const tz = deck.sheets && deck.sheets[0] && +deck.sheets[0].zoom, z = +LS.get(`sheetZoom-${S.id}`, 0) || (tz >= 10 && tz <= 400 ? tz / 100 : 1); Z = 1; $("#gridIn").style.zoom = ""; if (z !== 1) setTimeout(() => setZoom(z), 0); renderZoom(); }
     S.deck = deck; S.savedJson = deckJson();
     S.dirty = false; S.conflict = false; banner(false);
     if (!keepView) {
@@ -1485,7 +1486,8 @@
   function clampRange(g) { return { r1: Math.max(0, Math.min(g.r1, G.rows - 1)), c1: Math.max(0, Math.min(g.c1, G.cols - 1)), r2: Math.max(0, Math.min(g.r2, G.rows - 1)), c2: Math.max(0, Math.min(g.c2, G.cols - 1)) }; }
   function renderTabs() {
     const cnt = (sid) => activeReqs().filter((q) => reqSlide(q) === sid).length;
-    $("#tabs").innerHTML = S.deck.sheets.map((s, i) => `<button class="t${i === S.ti ? " on" : ""}${s.hidden ? " hid" : ""}" data-ti="${i}" title="${esc(s.name)} · id ${esc(s.id)}${s.hidden ? " · 엑셀에서 숨긴 시트" : ""} - 두 번 클릭: 이름 바꾸기 · 오른쪽 클릭: 메뉴">${esc(s.name)}${cnt(s.id) ? `<span class="n">${cnt(s.id)}</span>` : ""}</button>`).join("")
+    const tcS = (s) => (/^#[0-9a-f]{6}$/i.test(s.tabColor || "") ? ` style="box-shadow:inset 0 -3px 0 ${s.tabColor}"` : "");  // 탭 색 - 엑셀처럼 탭 아래 띠
+    $("#tabs").innerHTML = S.deck.sheets.map((s, i) => `<button class="t${i === S.ti ? " on" : ""}${s.hidden ? " hid" : ""}" data-ti="${i}"${tcS(s)} title="${esc(s.name)} · id ${esc(s.id)}${s.hidden ? " · 숨긴 시트" : ""} - 두 번 클릭: 이름 바꾸기 · 오른쪽 클릭: 메뉴">${esc(s.name)}${cnt(s.id) ? `<span class="n">${cnt(s.id)}</span>` : ""}</button>`).join("")
       + `<button class="ib add" data-addtab="1" title="${theme() && (theme().pages || []).length ? "새 탭 · 테마 페이지 추가" : "새 탭"}">＋</button>`;
   }
   function renderToolState() {
@@ -2618,6 +2620,13 @@
     inp.addEventListener("keydown", (e) => { if (e.isComposing) return; if (e.key === "Enter") fin(true); if (e.key === "Escape") fin(false); });
     inp.addEventListener("blur", () => fin(true));
   }
+  /** 탭 색(엑셀 탭 색) - 공용 색 창 · 없음 = 지움 */
+  function tabColor(i) {
+    const sh = S.deck.sheets[i], b = $(`#tabs [data-ti="${i}"]`);
+    const put = (v) => { if (S.deck.sheets[i] !== sh) return; mutate(() => { if (/^#[0-9a-f]{6}$/i.test(v || "")) sh.tabColor = v.toUpperCase(); else delete sh.tabColor; }); };
+    if (window.NexaColor && b) NexaColor.open(b, { value: sh.tabColor || "", groups: colorGroups(), lastKey: "tab", noneLabel: "색 없음", onPick: put });
+    else ask("탭 색 - #RRGGBB (비우면 지움)", sh.tabColor || "", { title: "탭 색" }).then((v) => { if (v != null) put(v.trim()); });
+  }
   function tabMenu(e, i) {
     e.preventDefault();
     const sh = S.deck.sheets[i], n = S.deck.sheets.length;
@@ -2627,6 +2636,11 @@
       { label: "왼쪽으로 옮기기", disabled: i === 0, act: () => mutate(() => { const a = S.deck.sheets; [a[i - 1], a[i]] = [a[i], a[i - 1]]; S.ti = i - 1; }) },
       { label: "오른쪽으로 옮기기", disabled: i === n - 1, act: () => mutate(() => { const a = S.deck.sheets; [a[i + 1], a[i]] = [a[i], a[i + 1]]; S.ti = i + 1; }) },
       { label: "복제", act: () => mutate(() => { const c = clone(sh); c.id = newTabId(); c.name = (sh.name + " (2)").slice(0, 31); SC.reid(c, cmNewId); S.deck.sheets.splice(i + 1, 0, c); S.ti = i + 1; }) },
+      "-",
+      { label: "탭 색…", act: () => tabColor(i) },
+      { label: sh.hidden ? "숨기기 취소" : "숨기기", disabled: !sh.hidden && S.deck.sheets.filter((t) => !t.hidden).length <= 1, act: () => mutate(() => { if (sh.hidden) delete sh.hidden; else sh.hidden = true; }) },  // 숨긴 탭은 흐리게 남는다(고칠 수 있게) · 보이는 탭이 하나면 숨기지 않는다(엑셀과 같다)
+      ...(S.deck.sheets.some((t) => t.hidden) ? [{ label: "숨긴 시트", sub: S.deck.sheets.map((t, j) => (t.hidden ? { label: `${t.name} 숨기기 취소`, act: () => mutate(() => { delete S.deck.sheets[j].hidden; }) } : null)).filter(Boolean) }] : []),
+      { label: "행·열 머리글 표시(엑셀)", on: sh.headers !== false, act: () => mutate(() => { if (sh.headers === false) delete sh.headers; else sh.headers = false; }) },  // 엑셀 보기 → 머리글 - 이 편집기는 늘 머리글을 보인다(편집에 필요) · 내보낼 때 그대로
       "-",
       { label: "탭 삭제", disabled: n <= 1, act: async () => { const d0 = S.deck; if (!((await sure(`탭 "${sh.name}" 을 지울까요? (Ctrl+Z 로 되돌릴 수 있습니다)`, { title: "탭 삭제", ok: "지우기", danger: true })) && sameDoc(d0)) || S.deck.sheets.length <= 1) return; mutate(() => { S.deck.sheets.splice(i, 1); S.ti = Math.max(0, Math.min(S.ti, S.deck.sheets.length - 1)); }); } },
     ]);

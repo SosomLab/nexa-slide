@@ -124,13 +124,29 @@ def align_check():
     check("정렬 - 엑셀 꼴(textRotation 135 = 아래로 45 · indent · shrinkToFit=true · 선택 영역의 가운데 = 가운데)", b1 == {"v": "가", "align": "center", "rot": -45, "indent": 3, "shrink": True}, b1)
 
 
+# ---------------------------------------------------------------- 3. 탭 색 · 숨김 · 머리글 · 확대
+def tabs_check():
+    doc = doc_of({"hidden": True, "tabColor": "#FF0000", "cells": {"A1": 1}}, {"tabColor": "#00B050", "headers": False, "zoom": 85, "cells": {"A1": 2}},
+                 {"hidden": "very", "zoom": 150, "cells": {"A1": 3}})
+    tabs, _, parts = roundtrip(doc, "tabs.xlsx")
+    keys = ("name", "hidden", "tabColor", "headers", "zoom")
+    got = [{k: t.get(k) for k in keys if k in t} for t in tabs]
+    want = [{k: t.get(k) for k in keys if k in t} for t in doc["sheets"]]
+    check("탭 - 색 · 숨김(첫 탭도) · veryHidden · 머리글 · 확대 왕복", got == want, (got, want))
+    wb = parts["xl/workbook.xml"]
+    check("탭 - 첫 탭이 숨김이면 보이는 첫 탭이 활성(activeTab=1)", 'activeTab="1"' in wb and 'state="hidden"' in wb and 'state="veryHidden"' in wb, re.findall(r"<(?:workbookView|sheet) [^>]*>", wb))
+    plain, _ = export(doc_of({"cells": {"A1": 1}}, {"hidden": True, "cells": {}}), "tabs-plain.xlsx")
+    with zipfile.ZipFile(plain) as z:
+        check("탭 - 두째 탭만 숨김이면 활성 그대로(activeTab 없음)", "activeTab" not in z.read("xl/workbook.xml").decode("utf-8"), "")
+
+
 def main():
     for st in (sys.stdout, sys.stderr):
         try:
             st.reconfigure(encoding="utf-8", errors="replace")
         except Exception:  # noqa: BLE001
             pass
-    for fn in [links_check, align_check]:
+    for fn in [links_check, align_check, tabs_check]:
         try:
             fn()
         except Exception as e:  # noqa: BLE001 - 한 묶음이 죽어도 나머지는 돈다

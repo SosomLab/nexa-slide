@@ -839,9 +839,12 @@
     "링크…": "Link…", "링크 고치기…": "Edit link…", "보일 글": "Text to display", "Ctrl+클릭 = 링크로 이동": "Ctrl+click = follow the link",
     "링크 주소 - https://… · mailto:… · #탭!A1 · #A1 · #이름 (비우면 링크를 지웁니다)": "Link address - https://… · mailto:… · #Sheet!A1 · #A1 · #name (empty removes the link)",
     "균등 분할": "Distributed", "들여쓰기": "Indent", "글 회전": "Text rotation", "세로 쌓기": "Stacked", "셀에 맞춤": "Shrink to fit", "도 - 위로 + · 아래로 −": "degrees - up + · down −",
+    "탭 색…": "Tab color…", "탭 색": "Tab color", "숨기기": "Hide", "숨기기 취소": "Unhide", "숨긴 시트": "Hidden sheets", "색 없음": "No color",
+    "행·열 머리글 표시(엑셀)": "Show row/column headings (Excel)", "탭 색 - #RRGGBB (비우면 지움)": "Tab color - #RRGGBB (empty removes it)",
     "내어쓰기 - 들여쓰기 한 단계 줄임": "Decrease indent", "들여쓰기 - 한 단계 늘림(셀 서식에서 회전 · 세로 쌓기 · 셀에 맞춤)": "Increase indent (rotation · stacked · shrink to fit in Format cells)",
   });
   en.patterns.push(
     [/^(.+) - Ctrl\+클릭 = 링크로 이동$/, "$1 - Ctrl+click = follow the link", "whole"],
+    [/^(.+) 숨기기 취소$/, "Unhide $1", "whole"],
   );
 })();

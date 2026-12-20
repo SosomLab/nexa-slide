@@ -646,7 +646,19 @@ def _export(deck, out, macros, tmp):
         if vba:
             ws.set_vba_name(t.get("codeName") or f"Sheet{len(used)}")  # 매크로가 시트를 부르는 이름(가져올 때 옮긴 codeName)
         if t.get("hidden"):
-            ws.hide()
+            ws.very_hidden() if t.get("hidden") == "very" else ws.hide()  # "very" = 엑셀 veryHidden(VBA 로만 다시 보임)
+            if len(wb.worksheets()) == 1 and not all((x or {}).get("hidden") for x in deck.get("sheets") or []):  # 첫 탭이 숨김이면 보이는 첫 탭을 활성으로 - 안 그러면 XlsxWriter 가 첫 탭 숨김을 풀어 버린다
+                ws._nx_first_hidden = True
+        elif getattr(wb.worksheets()[0], "_nx_first_hidden", False) and not getattr(wb, "_nx_active", False):
+            ws.activate()
+            ws.set_first_sheet()
+            wb._nx_active = True
+        if isinstance(t.get("tabColor"), str) and re.fullmatch(r"#[0-9a-fA-F]{6}", t["tabColor"]):  # 탭 색
+            ws.set_tab_color(t["tabColor"])
+        if t.get("headers") is False:  # 행·열 머리글 숨김(엑셀 보기 → 머리글)
+            ws.hide_row_col_headers()
+        if _num(t.get("zoom")) and 10 <= t["zoom"] <= 400 and t["zoom"] != 100:  # 확대 비율(%)
+            ws.set_zoom(int(t["zoom"]))
         for letters, w in (t.get("cols") or {}).items():
             if re.fullmatch(r"[A-Z]{1,3}", str(letters)) and isinstance(w, (int, float)):
                 c = col_index(letters)

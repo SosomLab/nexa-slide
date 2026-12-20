@@ -310,7 +310,10 @@ def import_xlsx(src, title=None):
         if sp is not None and sp.get("codeName"):  # 매크로(VBA)가 시트를 부르는 이름
             tab["codeName"] = sp.get("codeName")
         if sh.get("state") in ("hidden", "veryHidden"):
-            tab["hidden"] = True
+            tab["hidden"] = "very" if sh.get("state") == "veryHidden" else True  # "very" = VBA 로만 다시 보이는 숨김(내보낼 때 그대로)
+        tcol = color(sp.find(N + "tabColor")) if sp is not None else None
+        if tcol:  # 탭 색
+            tab["tabColor"] = tcol
         cols = {}
         for cc in x.iter(N + "col"):
             if cc.get("width"):
@@ -336,6 +339,11 @@ def import_xlsx(src, title=None):
         if v0 is not None:
             if v0.get("showGridLines") in ("0", "false"):
                 tab["grid"] = False
+            if v0.get("showRowColHeaders") in ("0", "false"):  # 행·열 머리글 숨김
+                tab["headers"] = False
+            zs = v0.get("zoomScale")
+            if zs and zs.isdigit() and int(zs) != 100 and 10 <= int(zs) <= 400:  # 확대 비율(%)
+                tab["zoom"] = int(zs)
             pane = v0.find(N + "pane")
             if pane is not None and pane.get("state") in ("frozen", "frozenSplit") and pane.get("topLeftCell"):
                 tab["freeze"] = pane.get("topLeftCell")
