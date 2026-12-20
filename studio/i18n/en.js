@@ -834,4 +834,12 @@
     [/^(.+?) - (#[0-9a-fA-F]{3,8}|[a-z][a-z0-9-]*|[\d.]+pt · .+|(?:모두|바깥|안쪽|위|아래|왼쪽|오른쪽|지우기) · (?:[\d.]+pt.*|없음)|마지막 설정)$/, (m, a, b) => `${t(a)} - ${t(b)}`, "whole"],
     [/^기본 \((.+)\)$/, "Default ($1)"],
   );
+  // ---- 시트 XLSX 충실도(feat/sheet-xlsx-fidelity) - 칸 링크 · 정렬 · 탭 · 무늬 · 유효성 · 페이지 설정 · 보호 · 그룹
+  Object.assign(en.dict, {
+    "링크…": "Link…", "링크 고치기…": "Edit link…", "보일 글": "Text to display", "Ctrl+클릭 = 링크로 이동": "Ctrl+click = follow the link",
+    "링크 주소 - https://… · mailto:… · #탭!A1 · #A1 · #이름 (비우면 링크를 지웁니다)": "Link address - https://… · mailto:… · #Sheet!A1 · #A1 · #name (empty removes the link)",
+  });
+  en.patterns.push(
+    [/^(.+) - Ctrl\+클릭 = 링크로 이동$/, "$1 - Ctrl+click = follow the link", "whole"],
+  );
 })();

@@ -119,15 +119,15 @@ def import_xlsx(src, title=None):
     if "xl/workbook.xml" not in names:
         raise ValueError("xl/workbook.xml 이 없다 - Excel 통합 문서가 아니다")
     th = z.read("xl/theme/theme1.xml").decode("utf-8") if "xl/theme/theme1.xml" in names else ""
-    tc = dict(re.findall(r'<a:(dk1|lt1|dk2|lt2|accent\d|hlink)>.*?(?:val|lastClr)="([0-9A-Fa-f]{6})"', th, re.S))
+    tc = dict(re.findall(r'<a:(dk1|lt1|dk2|lt2|accent\d|hlink|folHlink)>.*?(?:val|lastClr)="([0-9A-Fa-f]{6})"', th, re.S))
 
     def color(e):
         if e is None:
             return None
         if e.get("rgb"):
             return "#" + e.get("rgb")[-6:].upper()
-        if e.get("theme") is not None and int(e.get("theme")) < len(THEME_ORDER):
-            h = tc.get(THEME_ORDER[int(e.get("theme"))], "000000")
+        if e.get("theme") is not None and int(e.get("theme")) < len(THEME_ORDER) + 2:  # 10 · 11 = 링크 · 열어 본 링크(엑셀 '하이퍼링크' 스타일 글자색)
+            h = tc.get((THEME_ORDER + ["hlink", "folHlink"])[int(e.get("theme"))], "000000")
             t = float(e.get("tint") or 0)
             return _tint(h, t) if t else "#" + h.upper()
         if e.get("indexed") is not None:
@@ -418,10 +418,41 @@ def import_xlsx(src, title=None):
                 tables.append(t)
         if tables:
             tab["tables"] = tables
+        read_links(z, x, part, cells, tc)
         sheet_border.fold_tab(tab)  # 칸 테두리 - 병합 안 가려진 칸의 bd 는 버리고 바깥 변만 왼쪽 위 칸에 · Excel 이 두 칸에 겹쳐 쓴 맞닿은 변은 소유 칸 하나로(PG-194)
 
         tabs.append(tab)
     return tabs, warnings, base_font
+
+
+def read_links(z, x, part, cells, tc):
+    """시트 <hyperlinks> → 셀 키 link("https://…" · "mailto:…" · 문서 안 위치 "#탭!A1" · 다른 파일 경로) · linkTip(풍선말).
+    주소(r:id → 시트 rels 의 Target) + 위치(location)면 "주소#위치". 범위(ref="A1:B2")에 건 링크는 칸마다(5000칸까지).
+    링크 칸의 기본 모양(엑셀 '하이퍼링크' 스타일 - 테마 링크 색 · #0563C1 · #0000FF 에 밑줄 한 줄)은 떼어 둔다 - 화면 · 내보내기가 link 만 보고 그 모양을 다시 입힌다"""
+    rels = {r.get("Id"): r.get("Target") or "" for r in _rels_of(z, part) if r.get("Type", "").endswith("/hyperlink")}
+    plain = {"#0563C1", "#0000FF"} | ({"#" + tc["hlink"].upper()} if tc.get("hlink") else set())
+    n = 0
+    for hl in x.iter(N + "hyperlink"):
+        tgt, loc = rels.get(hl.get(R + "id"), ""), hl.get("location") or ""
+        link = (tgt + ("#" + loc if loc else "")) if tgt else ("#" + loc if loc else "")
+        a, _, b = str(hl.get("ref") or "").partition(":")
+        (r1, c1), (r2, c2) = split_ref(a), split_ref(b or a)
+        if not link or r1 is None or r2 is None:
+            continue
+        for rr in range(r1, min(r2, MAX_ROWS - 1) + 1):
+            for cc in range(c1, min(c2, MAX_COLS - 1) + 1):
+                n += 1
+                if n > 5000:
+                    return
+                ref = f"{col_name(cc)}{rr + 1}"
+                c0 = cells.get(ref)
+                o = {**(c0 if isinstance(c0, dict) else {} if c0 is None else {"v": c0}), "link": link}
+                if hl.get("tooltip"):
+                    o["linkTip"] = hl.get("tooltip")
+                if o.get("u") is True and str(o.get("color", "")).upper() in plain:
+                    o.pop("u")
+                    o.pop("color")
+                cells[ref] = o
 
 
 def _offset_px(tab, r, c):

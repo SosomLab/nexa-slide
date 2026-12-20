@@ -817,10 +817,12 @@
   // ---------------------------------------------------------------- 그리기
   const G = { colX: [], rowY: [], rows: 0, cols: 0 };
   function renderAll() { renderFontChip(); renderGrid(); renderTabs(); renderSel(); renderReqs(); if (window.NexaSheetSide) NexaSheetSide.onRender(); if (CMT) CMT.refresh(); }
+  const LINK_COLOR = "#0563C1";
   function cellStyle(o, isNum) {
     const st = [];
     if (o.fill) st.push(`background:${o.fill}`);
     const cv = [];
+    if (o.link && !o.color && !o.u) o = { ...o, color: LINK_COLOR, u: true };  // 칸 링크 - 글자색 · 밑줄을 따로 주지 않았으면 엑셀 하이퍼링크 모양(파랑 밑줄 - export_xlsx 와 같다)
     if (o.color) cv.push(`color:${o.color}`);
     if (o.b) cv.push("font-weight:700");
     if (o.i) cv.push("font-style:italic");
@@ -976,7 +978,7 @@
         if (o.note) cls.push("nt");  // 메모 - 오른쪽 위 빨간 삼각형(엑셀과 같다)
         const cmt = SC.cmOf(raw);  // 댓글(스레드 - 공용 nexa-comments.js) - 오른쪽 위 보라 표지(메모와 구분 · 해결된 것은 '해결된 댓글 보기' 때만)
         if (cmt) cls.push(cmt.resolved ? "cm cmd" : "cm");
-        const hl = o.f && !err && HL_RE.test(o.f);
+        const hl = o.link || (o.f && !err && HL_RE.test(o.f));
         const slc = OV.sl.get(c), ovg = OV.ov.get(slc != null ? slc : c), ovS = ovg ? `;width:${G.colX[ovg.R + 1] - G.colX[ovg.L] - 1}px;margin-left:${G.colX[ovg.L] - G.colX[c]}px` : "";
         if (ovg) cls.push(slc != null ? "ovs" : "ovf");
         const so = slc != null && slc !== c ? ovg.o : o, fpx = (+so.size || (T && +T.size) || 11) * 4 / 3;
@@ -987,7 +989,7 @@
           extra.push(...edgeCss(bb && bb.s, br && br.s, r === 0 && eT.get(c) ? eT.get(c).s : null, c === 0 && eL.get(r) ? eL.get(r).s : null));
           if (!br && OV.hideR.has(c)) extra.push(slc != null ? "border-right-width:0" : "border-right-color:transparent");  // 조각은 선 자리(1px)에도 글이 이어지게 선을 없앤다
         }
-        h.push(`<td data-r="${r}" data-c="${c}"${span}${cls.length ? ` class="${cls.join(" ")}"` : ""} style="${[tdS, ...extra.filter(Boolean)].filter(Boolean).join(";")}"${o.note ? ` title="${esc(o.note)}"` : cmt ? ` title="${esc("댓글 · " + SC.tip(cmt))}"` : err && ERR_WHY[o.v] ? ` title="${esc(o.v + " - " + ERR_WHY[o.v])}"` : hl ? ' title="Ctrl+클릭 = 링크로 이동"' : ""}>`
+        h.push(`<td data-r="${r}" data-c="${c}"${span}${cls.length ? ` class="${cls.join(" ")}"` : ""} style="${[tdS, ...extra.filter(Boolean)].filter(Boolean).join(";")}"${o.note ? ` title="${esc(o.note)}"` : cmt ? ` title="${esc("댓글 · " + SC.tip(cmt))}"` : err && ERR_WHY[o.v] ? ` title="${esc(o.v + " - " + ERR_WHY[o.v])}"` : hl ? ` title="${esc(o.link ? (o.linkTip || o.link) + " - Ctrl+클릭 = 링크로 이동" : "Ctrl+클릭 = 링크로 이동")}"` : ""}>`
           + `<div class="cv${o.wrap ? " wrap" : ""}" style="height:${hh - 1}px;${cvS2}${ovS}${lhS}"><span>${esc(txt2)}</span></div></td>`);
       }
       h.push("</tr>");
@@ -1572,12 +1574,23 @@
     const d0 = S.deck;
     const sh = sheet(), k = key(S.cur.r, S.cur.c), o = cellObj(sh, k);
     const m = o.f && /^=HYPERLINK\(\s*"((?:[^"]|"")*)"\s*(?:,\s*"((?:[^"]|"")*)")?\s*\)$/i.exec(o.f);
+    if (!m) { cellLink(); return; }  // HYPERLINK() 수식 칸이 아니면 칸 링크(셀 키 link - 엑셀 <hyperlink>와 오간다)
     const addr = await ask("링크 주소 - https://… · #탭!A1 · #A1 · mailto:…", m ? m[1].replace(/""/g, '"') : "", { title: "링크" }); if (addr == null || !sameDoc(d0)) return;
     if (!addr.trim()) { if (m) mutate(() => { const x = { ...cellObj(sh, k) }; delete x.f; x.v = m[2] ? m[2].replace(/""/g, '"') : ""; putCell(sh, k, x); }); return; }
     const cur = m ? (m[2] || "").replace(/""/g, '"') : String(display(effCell(sh.cells[k])) || "");
     const text = await ask("보일 글", cur || addr.trim(), { title: "링크" }); if (text == null || !sameDoc(d0)) return;
     const q = (t) => '"' + t.replace(/"/g, '""') + '"';
     mutate(() => { const x = { ...cellObj(sh, k) }; delete x.v; x.f = `=HYPERLINK(${q(addr.trim())}${text && text !== addr.trim() ? ", " + q(text) : ""})`; putCell(sh, k, x); recalc(); });
+  }
+  /** 칸 링크 넣기 · 고치기 · 지우기(Ctrl+K · 오른쪽 메뉴 '링크…') - 셀 키 link(https://… · mailto:… · #탭!A1 · #A1 · #이름). 주소를 비우면 고른 범위의 링크를 지운다.
+   *  빈 칸이면 보일 글도 묻는다. 고른 범위 모두에 같은 링크(엑셀과 같다) */
+  async function cellLink() {
+    const d0 = S.deck, sh = sheet(), g = clampRange(S.sel), o = cellObj(sh, key(S.cur.r, S.cur.c));
+    const addr = await ask("링크 주소 - https://… · mailto:… · #탭!A1 · #A1 · #이름 (비우면 링크를 지웁니다)", o.link || "", { title: "링크" }); if (addr == null || !sameDoc(d0)) return;
+    const u = addr.trim();
+    if (!u) { mutate(() => eachCell(g, (r, c, k) => { const x = { ...cellObj(sh, k) }; if (x.link) { delete x.link; delete x.linkTip; putCell(sh, k, x); } })); return; }
+    const empty = o.v == null || o.v === "", text = empty && !o.f ? await ask("보일 글", u, { title: "링크" }) : null; if (empty && !o.f && (text == null || !sameDoc(d0))) return;
+    mutate(() => eachCell(g, (r, c, k) => { const x = { ...cellObj(sh, k), link: u }; if (r === S.cur.r && c === S.cur.c && text) x.v = text; putCell(sh, k, x); }));
   }
   function fillFmtSel(cur) {
     const list = FMTS.some(([f]) => f === cur) ? FMTS : [...FMTS, [cur, cur]];
@@ -2742,6 +2755,7 @@
   const HL_RE = /\bHYPERLINK\s*\(/i;
   function followCell(r, c) {
     const raw = sheet().cells[key(r, c)];
+    if (raw && typeof raw === "object" && raw.link) { followHref(raw.link); return true; }  // 칸 링크(셀 키 link - 엑셀 <hyperlink>)가 HYPERLINK() 수식보다 먼저(엑셀과 같다)
     if (!raw || typeof raw !== "object" || !raw.f || !HL_RE.test(raw.f) || !window.NexaCalc) return false;
     const u = NexaCalc.link(S.deck, sheet().id, key(r, c));
     if (u) followHref(u); else toast("링크 주소를 계산하지 못했습니다");
@@ -3068,7 +3082,8 @@
       { label: "붙여넣기", key: "Ctrl+V", act: menuPaste },  // Ctrl+V 와 같은 길(PG-178 - 전에는 readText 로 글만)
       { label: "내용 지우기", key: "Delete", act: () => clearRange(g) },
       { label: "셀 서식…", key: "Ctrl+1", act: formatDialog },
-      { label: "서식 지우기", act: () => mutate(() => { const sh = sheet(); eachCell(g, (r, c, k) => { const o = cellObj(sh, k); putCell(sh, k, { v: o.v, f: o.f, cm: o.cm }); }); }) },  // 댓글은 남긴다(엑셀과 같다)
+      { label: "서식 지우기", act: () => mutate(() => { const sh = sheet(); eachCell(g, (r, c, k) => { const o = cellObj(sh, k); putCell(sh, k, { v: o.v, f: o.f, cm: o.cm, link: o.link, linkTip: o.linkTip }); }); }) },  // 댓글 · 링크는 남긴다(엑셀과 같다)
+      { label: cellObj(sheet(), key(S.cur.r, S.cur.c)).link ? "링크 고치기…" : "링크…", key: "Ctrl+K", act: insertLink },
       "-",
       ...(CMT ? [CMT.menuItem()] : []),  // 새 댓글(공용 nexa-comments.js - 세 화면 같은 항목 · 댓글이 있는 칸이면 그 스레드로)
       { label: cellObj(sheet(), key(S.cur.r, S.cur.c)).note ? "메모 고치기…" : "메모 넣기…", key: "Shift+F2", act: noteEdit },

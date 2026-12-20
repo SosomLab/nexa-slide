@@ -131,6 +131,44 @@ def border_style(v):
     return 1 if w <= 1 else 2 if w <= 2 else 5
 
 
+LINK_COLOR = "#0563C1"  # 링크 칸의 기본 모양(엑셀 '하이퍼링크' 스타일 · 화면 sheet.js cellStyle 과 같다) - 글자색 · 밑줄을 따로 주지 않은 칸만
+
+
+def link_url(link):
+    """셀 키 link → XlsxWriter Url 글(못 쓰는 꼴이면 None) - "#탭!A1"·"#A1"·"#이름" = 문서 안 위치(internal:) · www. 는 http:// 를 붙이고 ·
+    https:// · mailto: · ftp:// 같은 주소는 그대로 · 그 밖(경로)은 다른 파일(external:)"""
+    u = str(link or "").strip()
+    if not u:
+        return None
+    if u.startswith("#"):
+        return "internal:" + u[1:] if len(u) > 1 else None
+    if re.match(r"(?i)www\.", u):
+        return "http://" + u
+    if u.lower().startswith("mailto:") or "://" in u:
+        return u
+    return "external:" + u
+
+
+def put_link(ws, r, c, d):
+    """칸 링크(셀 키 link · linkTip) → 시트 <hyperlinks> - 칸 값 · 수식 · 서식은 위에서 쓴 그대로 두고 링크만 더한다(write_url 은 값을 글로 덮는다).
+    XlsxWriter 의 링크 목록(hyperlinks)에 직접 넣는다 - 글이 아닌 칸(수 · 수식)은 XlsxWriter 가 display 를 붙인다"""
+    from xlsxwriter.url import Url
+    u = link_url(d.get("link"))
+    if not u:
+        return
+    try:
+        url = Url(u)
+    except ValueError as e:
+        print(f"  링크를 쓰지 못했다({xl_rowcol_to_cell(r, c)}): {e}", file=sys.stderr)
+        return
+    v = d.get("v")
+    url._text = str(v) if v not in (None, "") else str(d.get("link"))
+    if d.get("linkTip"):
+        url._tip = str(d["linkTip"])[:255]
+    ws.hlink_count += 1
+    ws.hyperlinks[r][c] = url
+
+
 CF_CRIT = {"gt": ">", "ge": ">=", "lt": "<", "le": "<=", "eq": "==", "ne": "!="}
 
 
@@ -637,6 +675,8 @@ def _export(deck, out, macros, tmp):
             d = sheet_theme.resolve_cell(theme, c)
             if d.get("font") in role_font:  # 역할 → 그 세트의 글꼴 이름
                 d["font"] = role_font[d["font"]]
+            if d.get("link") and not d.get("color") and not d.get("u"):  # 링크 칸 기본 모양(파랑 밑줄 - 화면과 같다 · 가져올 때 이 모양이면 다시 뗀다)
+                d = {**d, "color": LINK_COLOR, "u": True}
             f = fmt(cell_format(d))
             v = d.get("v")
             if ref in merged:
@@ -663,6 +703,8 @@ def _export(deck, out, macros, tmp):
                 ws.write_blank(r, col, None, f)
             else:
                 ws.write_string(r, col, str(v), f)
+            if d.get("link"):  # 칸 링크(HYPERLINK() 수식과 따로 - 칸 속성)
+                put_link(ws, r, col, d)
             if isinstance(d, dict) and isinstance(d.get("cm"), dict) and d.get("note"):  # 메모와 댓글이 한 칸에 - 메모를 답글로 접어 함께 내보낸다
                 d = xlsx_comments.fold_note(dict(d))
             cmt = xlsx_comments.thread_of(d.get("cm"))

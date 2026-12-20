@@ -1,0 +1,121 @@
+# -*- coding: utf-8 -*-
+"""시트 XLSX 충실도 시험 - 엑셀에서 자주 쓰는데 가져오기 · 내보내기에서 말없이 잃던 것(칸 링크 · 정렬 확장 · 탭 색/숨김/머리글/확대 ·
+채움 무늬 · 그라데이션 · 대각선/이중 테두리 · 위/아래 첨자 · 이중 밑줄 · indexed 색 · 데이터 유효성 전 종류 · 페이지 설정 · 시트 보호 · 행/열 그룹 · 가져오기 경고).
+
+기준은 왕복: 우리 문서 → export_xlsx → sheet_import.import_xlsx = 같은 값. 엑셀이 쓴 꼴은 내보낸 파일의 XML 을 코드로 고쳐 만든다(저장소에 xlsx 를 두지 않는다).
+서버 · Excel · 브라우저 없이 돈다 - import_xlsx 만 부른다(그림 · 도형 분기 import_drawings 는 to_doc 의 asset_root 가 있을 때만 - 여기서는 부르지 않는다).
+
+    python studio/tests/sheet_xlsx_fidelity_test.py
+"""
+import copy
+import os
+import re
+import sys
+import zipfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+import tmpfiles  # noqa: E402
+TMP = tmpfiles.process_dir("sheet-fid")  # 시험이 끝나면 지운다
+(TMP / "nexa-slide.json").write_text("{}", encoding="utf-8")
+os.environ["NEXA_SLIDE_WORKSPACE"] = str(TMP)  # export_xlsx 가 common 을 읽는다 - 빈 작업 공간이면 된다
+import export_xlsx  # noqa: E402
+import sheet_import  # noqa: E402
+
+FAILS = []
+
+
+def check(name, ok, got=None):
+    print(("OK   " if ok else "FAIL ") + name + ("" if ok else f" → {got}"))
+    if not ok:
+        FAILS.append(name)
+
+
+def doc_of(*tabs, **top):
+    return {"kind": "sheet", "title": "충실도", "slides": [], "sheets": [{"id": f"t{i + 1:02d}", "name": f"S{i + 1}", "cells": {}, **t} for i, t in enumerate(tabs)], **top}
+
+
+def export(doc, name):
+    out = TMP / name
+    export_xlsx.export(copy.deepcopy(doc), out)
+    with zipfile.ZipFile(out) as z:
+        parts = {n: z.read(n).decode("utf-8", "replace") for n in z.namelist() if n.endswith((".xml", ".rels"))}
+    return out, parts
+
+
+def roundtrip(doc, name):
+    """(가져온 탭들, 경고, 내보낸 XML 파트) - import_xlsx 만(Excel 을 띄우는 그림 분기 없음)"""
+    out, parts = export(doc, name)
+    tabs, warnings, _ = sheet_import.import_xlsx(out)
+    return tabs, warnings, parts
+
+
+def patch(src, name, edits=None, add=None):
+    """xlsx 의 파트 글을 고친 사본 - edits {파트: 글 → 글} · add {파트: 글}(새 파트 · [Content_Types] 는 부르는 쪽이 edits 로)"""
+    dst = TMP / name
+    with zipfile.ZipFile(src) as zin, zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) as zout:
+        for info in zin.infolist():
+            data = zin.read(info.filename)
+            if edits and info.filename in edits:
+                data = edits[info.filename](data.decode("utf-8")).encode("utf-8")
+            zout.writestr(info.filename, data)
+        for n, t in (add or {}).items():
+            zout.writestr(n, t.encode("utf-8"))
+    return dst
+
+
+def cell(tab, ref):
+    c = tab["cells"].get(ref)
+    return c if isinstance(c, dict) else {"v": c}
+
+
+# ---------------------------------------------------------------- 1. 칸 링크
+def links_check():
+    doc = doc_of({"cells": {
+        "A1": {"v": "홈", "link": "https://example.com/a"}, "A2": {"v": 5, "link": "#'S2'!B2", "linkTip": "둘째 탭으로"},
+        "A3": {"f": "=1+1", "link": "mailto:x@y.z"}, "A4": {"v": "빨강", "link": "https://a.b", "color": "#FF0000"},
+        "A5": {"v": "이 탭", "link": "#C9"}, "A6": {"v": "값만"}}}, {"cells": {"B2": "여기"}})
+    tabs, _, parts = roundtrip(doc, "links.xlsx")
+    x1 = parts["xl/worksheets/sheet1.xml"]
+    check("링크 - <hyperlinks> 에 칸 다섯", x1.count("<hyperlink ") == 5 and 'location="\'S2\'!B2"' in x1 and 'tooltip="둘째 탭으로"' in x1, re.findall(r"<hyperlink [^>]*>", x1))
+    check("링크 - 바깥 주소는 rels(External)", "https://example.com/a" in parts["xl/worksheets/_rels/sheet1.xml.rels"] and "mailto:x@y.z" in parts["xl/worksheets/_rels/sheet1.xml.rels"], parts.get("xl/worksheets/_rels/sheet1.xml.rels"))
+    a, e = tabs[0], doc["sheets"][0]["cells"]
+    got = {k: {kk: vv for kk, vv in cell(a, k).items() if kk in ("v", "f", "link", "linkTip", "color", "u")} for k in e}
+    want = {k: {kk: vv for kk, vv in (c if isinstance(c, dict) else {"v": c}).items() if kk in ("v", "f", "link", "linkTip", "color", "u")} for k, c in e.items()}
+    want["A3"]["v"] = 2
+    check("링크 - 왕복(값 · 수식 · 주소 · 풍선말 · 직접 준 색은 남고 기본 파랑 밑줄은 떼어짐)", got == want, (got, want))
+    # 엑셀이 쓴 꼴 - 범위에 건 링크 · 위치만 있는 링크 · 주소#위치 · 하이퍼링크 스타일(테마 링크 색 theme=10 + 밑줄)
+    src, _ = export(doc_of({"cells": {"B1": "가", "B2": "나", "C1": "다"}}), "links-x0.xlsx")
+    rel = '<Relationship Id="rIdL1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="https://ex.com/doc.html" TargetMode="External"/>'
+    sty = lambda t: t.replace("</fonts>", '<font><u/><sz val="11"/><color theme="10"/><name val="Calibri"/></font></fonts>').replace('<fonts count="1">', '<fonts count="2">').replace(  # noqa: E731
+        "</cellXfs>", '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" applyFont="1"/></cellXfs>').replace('<cellXfs count="1">', '<cellXfs count="2">')
+    sheet = lambda t: t.replace('<c r="C1" t="s">', '<c r="C1" s="1" t="s">').replace("</sheetData>", '</sheetData><hyperlinks><hyperlink ref="B1:B2" r:id="rIdL1" location="part2"/>'  # noqa: E731
+                                                                                     '<hyperlink ref="C1" location="S1!A1" display="다" tooltip="처음"/></hyperlinks>')
+    rels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + rel + "</Relationships>"
+    xs = patch(src, "links-x.xlsx", {"xl/styles.xml": sty, "xl/worksheets/sheet1.xml": sheet}, {"xl/worksheets/_rels/sheet1.xml.rels": rels})
+    t = sheet_import.import_xlsx(xs)[0][0]
+    check("링크 - 엑셀 꼴(범위 링크는 칸마다 · 주소#위치 · 위치만 · 링크 스타일 색 떼기)",
+          cell(t, "B1").get("link") == "https://ex.com/doc.html#part2" and cell(t, "B2").get("link") == "https://ex.com/doc.html#part2"
+          and cell(t, "C1") == {"v": "다", "link": "#S1!A1", "linkTip": "처음"}, {k: t["cells"].get(k) for k in ("B1", "B2", "C1")})
+
+
+def main():
+    for st in (sys.stdout, sys.stderr):
+        try:
+            st.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:  # noqa: BLE001
+            pass
+    for fn in [links_check]:
+        try:
+            fn()
+        except Exception as e:  # noqa: BLE001 - 한 묶음이 죽어도 나머지는 돈다
+            import traceback
+            traceback.print_exc()
+            check(f"{fn.__name__} 가 끝까지 돌았다", False, f"{type(e).__name__}: {e}")
+    print(f"\n{'실패 ' + str(len(FAILS)) + '건' if FAILS else '모두 통과'}")
+    sys.exit(1 if FAILS else 0)
+
+
+if __name__ == "__main__":
+    main()
