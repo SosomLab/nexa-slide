@@ -3064,10 +3064,11 @@
     await exporter().run({ query: macros ? "" : "?macros=0", busy: "내보내는 중", ext: ".xlsx" });  // 흐름은 공용 nexa-export.js(슬라이드·페이지와 같다)
   }
   /** 지금 탭 → CSV · TSV(서버 sheet_csv.py) - values shown(보이는 값 · 표시 형식) | raw(원 값 · 수식은 계산값) · UTF-8 BOM(엑셀이 한글을 바로 읽는다) */
-  async function exportCsv(values, delim) {
+  async function exportCsv(values, delim, enc) {
     if (S.edit) endEdit(true);
     if (S.dirty) await save();
-    await exporter().run({ query: `?fmt=csv&tab=${encodeURIComponent(sheet().id)}&values=${values}&delim=${delim || "comma"}`, busy: "내보내는 중", ext: delim === "tab" ? ".tsv" : ".csv" });
+    await exporter().run({ query: `?fmt=csv&tab=${encodeURIComponent(sheet().id)}&values=${values}&delim=${delim || "comma"}${enc === "cp949" ? "&enc=cp949" : ""}`, busy: "내보내는 중", ext: delim === "tab" ? ".tsv" : ".csv",
+      done: (d, name) => (d && d.lost ? `내보냈습니다: ${name} - CP949 로 쓸 수 없는 글자 ${d.lost}개는 ? 로 바꿨습니다(UTF-8 로 내보내면 그대로)` : null) });  // CP949(한국어 ANSI) - 못 쓰는 글자 알림
   }
   /** CSV · TSV 파일 → 새 탭(인코딩 UTF-8/CP949 · 구분자 자동 · 값은 입력과 같은 규칙 - 서버 sheet_csv.py) */
   function importCsv() {
@@ -3657,7 +3658,7 @@
     $("#undoBtn").onclick = () => { undo(); focusGrid(); }; $("#redoBtn").onclick = () => { redo(); focusGrid(); };
     // 머리줄 = 슬라이드와 같은 구성: [내보내기 ▾](메뉴) [⋯ 더보기] [▤]
     $("#exportBtn").onclick = (e) => openMenu(e.currentTarget, [{ icon: "📊", label: "엑셀 내보내기 (.xlsx)", act: () => exportXlsx() },
-      { icon: "🧾", label: "CSV 내보내기 - 지금 탭", sub: [{ label: "보이는 값 (.csv)", act: () => exportCsv("shown") }, { label: "원 값 (.csv)", act: () => exportCsv("raw") }, { label: "보이는 값 - 세미콜론 (.csv)", act: () => exportCsv("shown", "semicolon") }, { label: "보이는 값 - 탭 (.tsv)", act: () => exportCsv("shown", "tab") }] },
+      { icon: "🧾", label: "CSV 내보내기 - 지금 탭", sub: [{ label: "보이는 값 (.csv)", act: () => exportCsv("shown") }, { label: "원 값 (.csv)", act: () => exportCsv("raw") }, { label: "보이는 값 - 세미콜론 (.csv)", act: () => exportCsv("shown", "semicolon") }, { label: "보이는 값 - 탭 (.tsv)", act: () => exportCsv("shown", "tab") }, "-", { label: "보이는 값 - CP949 (한국어 ANSI .csv)", act: () => exportCsv("shown", "comma", "cp949") }] },
       "-", { icon: "📥", label: "가져오기", sub: [{ label: "CSV · TSV 파일을 새 탭으로…", act: importCsv }] }], { right: true });  // 내보내기 › CSV · 가져오기 › CSV(서버 sheet_csv.py)
     $("#moreBtn").onclick = (e) => { const b = e.currentTarget, vba = $("#vbaBtn"); openMenu(b, [
       { h: "문서" },

@@ -117,8 +117,9 @@ def to_doc(i, title, data, name=""):
     return doc, warnings
 
 
-def export_csv(doc, tab=None, shown=True, delim=",", bom=True):
-    """탭(id · 이름 · 없으면 첫 탭) → CSV 바이트. shown = 보이는 값(표시 형식) · 아니면 원 값(수식은 계산값). 끝 빈 줄 · 열은 넣지 않는다."""
+def export_csv(doc, tab=None, shown=True, delim=",", bom=True, encoding="utf-8", lost=None):
+    """탭(id · 이름 · 없으면 첫 탭) → CSV 바이트. shown = 보이는 값(표시 형식) · 아니면 원 값(수식은 계산값). 끝 빈 줄 · 열은 넣지 않는다.
+    encoding = "utf-8"(bom 이면 BOM - 엑셀이 한글을 바로 읽는다) | "cp949"(한국어 ANSI - BOM 없음 · 못 쓰는 글자는 ? 로 바꾸고 그 수를 lost 목록에 더한다)."""
     sheets = doc.get("sheets") or []
     sh = next((s for s in sheets if tab is not None and (s.get("id") == tab or s.get("name") == tab)), None) or (sheets[0] if sheets else {"cells": {}})
     theme = None
@@ -144,4 +145,18 @@ def export_csv(doc, tab=None, shown=True, delim=",", bom=True):
     w = csv.writer(out, delimiter=delim, lineterminator="\r\n", quoting=csv.QUOTE_MINIMAL)
     for r in range(mr + 1):
         w.writerow([grid.get((r, c), "") for c in range(mc + 1)])
-    return (b"\xef\xbb\xbf" if bom else b"") + out.getvalue().encode("utf-8")
+    text = out.getvalue()
+    if encoding == "cp949":
+        n = sum(1 for ch in text if not _cp949_ok(ch))
+        if n and lost is not None:
+            lost.append(n)
+        return text.encode("cp949", "replace")
+    return (b"\xef\xbb\xbf" if bom else b"") + text.encode("utf-8")
+
+
+def _cp949_ok(ch):
+    try:
+        ch.encode("cp949")
+        return True
+    except UnicodeEncodeError:
+        return False

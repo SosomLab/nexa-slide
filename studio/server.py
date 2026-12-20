@@ -3402,12 +3402,14 @@ class H(BaseHTTPRequestHandler):
             g = lambda k, d="": (q.get(k) or [d])[0]  # noqa: E731
             delim = {"comma": ",", "tab": "\t", "semicolon": ";"}.get(g("delim", "comma"), ",")
             try:
-                data = sheet_csv.export_csv(json.loads(deck_path(i).read_text(encoding="utf-8")), g("tab") or None, g("values", "shown") != "raw", delim, g("bom", "1") != "0")
+                lost = []  # CP949 로 못 쓴 글자 수(? 로 바뀜 - 알림)
+                data = sheet_csv.export_csv(json.loads(deck_path(i).read_text(encoding="utf-8")), g("tab") or None, g("values", "shown") != "raw", delim, g("bom", "1") != "0",
+                                            "cp949" if g("enc") == "cp949" else "utf-8", lost)
             except Exception as e:  # noqa: BLE001
                 return self.send_json({"ok": False, "error": f"CSV 내보내기 실패: {e}"}, 500)
             f = OUT / f"{i}{'.tsv' if delim == chr(9) else '.csv'}"
             f.write_bytes(data)
-            return self.send_json({"ok": True, "path": str(f), "url": f"/out/{f.name}?v={ver(f)}", "name": export_name(i, f.suffix)})
+            return self.send_json({"ok": True, "path": str(f), "url": f"/out/{f.name}?v={ver(f)}", "name": export_name(i, f.suffix), **({"lost": lost[0]} if lost else {})})
         if deck_kind(i) == "sheet":  # 시트 문서 → out/<id>.xlsx, 매크로(VBA)가 있으면 .xlsm (export_xlsx.py)
             no_macros = (q.get("macros") or ["1"])[0] == "0"  # 매크로를 빼고 .xlsx(위험 코드 확인창에서 고른 것)
             code, log = run([sys.executable, str(STUDIO / "export_xlsx.py"), i] + (["--no-macros"] if no_macros else []), 120)
