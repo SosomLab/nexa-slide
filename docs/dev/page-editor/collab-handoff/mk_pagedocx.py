@@ -43,8 +43,8 @@ for _b in json.loads(json.dumps(BLOCKS)):
     _b.update(_after.get(_b["id"], {}))
     if _b["id"] == "c01":
         _b["runs"] = [{"t": "Alpha", "u": "wave", "uc": "#c00000"}, {"t": " "}, {"t": "Beta", "ds": True}, {"t": " "}, {"t": "Gamma", "caps": "small"}, {"t": " "}, {"t": "Delta", "sp": 2}]
-    if _b["id"] in ("l1", "l2"):
-        _b["list"] = {"kind": "number", "level": 0, "pat": "(%1)", "start": 3}
+    if _b["id"] in ("l1", "l2"):  # e955677 뒤: 편집기도 start 는 그 단계를 처음 세는 문단(l1)에만 저장(NexaPage.fixStarts)
+        _b["list"] = {"kind": "number", "level": 0, "pat": "(%1)", **({"start": 3} if _b["id"] == "l1" else {})}
     if _b["id"] == "l3":
         _b["list"] = {"kind": "number", "level": 0, "pat": "(%1)", "cont": True}
     if _b["id"] == "l4":
@@ -114,7 +114,7 @@ DOCX7 = base64.b64encode(docx(
 
 # ---------------------------------------------------------------- 기대값(실측 - export_docx.build → import_docx.read · import_docx.read(DOCX6/7) - 서버 · Word 없이)
 #   실측 2026-12-21(c13912a 뒤): 가져올 때 번호 시작 값(start)은 그 단계를 처음 세는 문단(l1)에만 - 목록 가운데 문단(l2) · 앞 목록에 이어 쓴 문단(l3 · l4)에는 없다
-#   (2188fda 때는 l3 · l4 에 start 3 이 붙었다). 화면 값(①~④)과 다른 곳 = l2 의 start(화면은 l1 · l2 둘 다 start 3 - 머리 기호 (3) (4) (5) (6) 은 같다).
+#   (2188fda 때는 l3 · l4 에 start 3 이 붙었다). e955677(편집기 fixStarts) 뒤로는 화면 값도 l1 에만 start 3 - 화면 ③ 과 왕복 ⑤ 가 같다(재실측 2026-12-21 f4857d7 - EXP5~7 그대로).
 #   두 번째 왕복(가져온 문서를 다시 내보내 다시 가져오기)도 첫 왕복과 같다(메모리 실측 - 시나리오에는 넣지 않음).
 _LS = lambda **kw: {"kind": "number", "level": 0, **kw}  # noqa: E731
 _PR = lambda t, **kw: {"t": t, **kw, "runs": ["t=" + t]}  # noqa: E731
@@ -222,8 +222,8 @@ await cancelDlg(); return r.u==='wave'&&r.s===''&&r.c===''&&r.sp===''&&/192, 0, 
 # ③ 목록
 S3A = r"""await sel('l1',0,'l2',1); const lab=await tool('listfmt'); setv('#liKind','number'); setv('#liFmt','(d)'); setv('#liStart',3); await okDlg(); await w(300);
 const r={lab, l1:pick(blk('l1').list,LK), l2:pick(blk('l2').list,LK), m:[mk('l1'),mk('l2'),mk('l3'),mk('l4')]};
-const L={kind:'number',level:0,pat:'(%1)',start:3};
-return lab==='목록'&&J(r.l1)===J(L)&&J(r.l2)===J(L)&&J(r.m)===J(['(3)','(4)','1.','2.'])||J(r);"""
+const L={kind:'number',level:0,pat:'(%1)',start:3}, L2={kind:'number',level:0,pat:'(%1)'};
+return lab==='목록'&&J(r.l1)===J(L)&&J(r.l2)===J(L2)&&J(r.m)===J(['(3)','(4)','1.','2.'])||J(r);"""
 S3B = r"""await sel('l3',0,'l4',1); await tool('listfmt'); setv('#liFmt','(d)'); setv('#liRun','cont'); await okDlg(); await w(300);
 const r={l3:pick(blk('l3').list,LK), l4:pick(blk('l4').list,LK), m:[mk('l1'),mk('l2'),mk('l3'),mk('l4')]};
 return J(r.l3)===J({kind:'number',level:0,pat:'(%1)',cont:true})&&J(r.l4)===J({kind:'number',level:0,pat:'(%1)'})&&J(r.m)===J(['(3)','(4)','(5)','(6)'])||J(r);"""
@@ -303,7 +303,7 @@ def build():
         step("①[문단] 창을 b01 에서 다시 열면 지금 값(배분 · 10 · 들여쓰기 2 글자 · 12 · 6 · 고정 18 · 다음 문단과 함께 켬 · 왼쪽 빈 칸) · 취소 = 그대로", S1C),
         step("②[글자] 창(data-act=chars) - Alpha 물결 밑줄 + 밑줄 색(공용 색 창 표준 #c00000) · Beta 두 줄 취소선 · Gamma 작은 대문자 · Delta 자간 2pt → runs [Alpha u=wave uc=#c00000][ ][Beta ds][ ][Gamma caps=small][ ][Delta sp=2] · span 물결(wavy · 색) · line-through double · small-caps · letter-spacing 2pt", S2A),
         step("②[글자] 창을 Alpha 안에서 다시 열면 밑줄 '물결' · 취소선 없음 · 대문자 그대로 · 자간 빈 칸 · 밑줄 색 견본 #c00000 · 취소 = 닫힘", S2B),
-        step("③[목록…] 창(data-act=listfmt) - l1~l2 번호 '(1)' + 시작 3 → list {pat:'(%1)',start:3} · 머리 (3) (4) · 뒤 목록 l3 l4 는 1. 2.", S3A),
+        step("③[목록…] 창(data-act=listfmt) - l1~l2 번호 '(1)' + 시작 3 → l1 list {pat:'(%1)',start:3} · l2 {pat} (start 는 첫 문단에만 - e955677 fixStarts) · 머리 (3) (4) · 뒤 목록 l3 l4 는 1. 2.", S3A),
         step("③[목록…] 창 - l3~l4 '(1)' + '앞 목록에 이어 매기기' → l3 {pat,cont:true} · l4 {pat} · 머리 (5) (6)", S3B),
         step("③[목록…] 창 - m1~m3 '다단계 1. → 1.1. → 1.1.1.' → 모두 multi · 머리 1. 2. 3.", S3C),
         step("③ m2 에서 실제 키 Tab → 단계 1 · 머리 1. 1.1. 2.", S3D, pre=S3D_PRE, cdp=TAB),
