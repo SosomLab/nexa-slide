@@ -582,6 +582,8 @@ def _check_blocks(bs, where, styles, depth=0):
                     return f"{w}: 행은 {{id, cells}}"
                 if "h" in row and not (num(row["h"]) and row["h"] > 0):
                     return f"{w}: 행 h 는 양수(mm · 최소 높이)"
+                if "cantSplit" in row and row["cantSplit"] is not True:
+                    return f"{w}: 행 cantSplit = true(행을 쪽에서 나누지 않음 - Word · 끄려면 필드를 뺀다)"
                 span = 0
                 for c in row["cells"]:
                     if not isinstance(c, dict):
@@ -593,6 +595,11 @@ def _check_blocks(bs, where, styles, depth=0):
                         return f"{w}: 칸 valign = top | middle | bottom"
                     if "pad" in c and not (num(c["pad"]) and 0 <= c["pad"] <= 10):
                         return f"{w}: 칸 pad 는 0~10(mm · 그 칸의 여백 - 표의 칸 여백을 따르려면 필드를 뺀다)"
+                    pd = c.get("pads")  # 네 변이 다른 칸 여백(mm) - 있으면 pad 보다 먼저
+                    if pd is not None and not (isinstance(pd, dict) and set(pd) == {"t", "r", "b", "l"} and all(num(x) and 0 <= x <= 10 for x in pd.values())):
+                        return f"{w}: 칸 pads = {{t, r, b, l}}(mm 0~10 - 네 변 모두)"
+                    if c.get("dir", "vert") != "vert":
+                        return f"{w}: 칸 dir = vert(세로쓰기 - 위에서 아래 · 오른쪽 줄부터)"
                     bd = c.get("border")
                     side_ok = lambda v: v in ("none", "thick") or (isinstance(v, dict) and all(k in ("w", "c", "dash") for k in v) and ("w" not in v or (num(v["w"]) and 0.25 <= v["w"] <= 6))  # noqa: E731
                                                                     and ("c" not in v or hexc(v["c"])) and v.get("dash", "solid") in ("solid", "dash", "dot", "double"))

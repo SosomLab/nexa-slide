@@ -1898,7 +1898,10 @@
         { label: "칸 채우기(회색)", on: !!t.rows[ri].cells[ci].fill, act: () => changeTable(tid, (x) => { const c = x.rows[ri].cells[ci]; if (c.fill) delete c.fill; else c.fill = "#eeeeee"; return x; }) }, "-",
         { label: "테두리 없음(배치용 표)", on: t.border === "none", act: () => changeTable(tid, (x) => { if (x.border === "none") delete x.border; else x.border = "none"; return x; }) },
         { label: "칸 사이 세로선만", on: t.border === "inner-v", act: () => changeTable(tid, (x) => { if (x.border === "inner-v") delete x.border; else x.border = "inner-v"; return x; }) }, "-",
-        { label: "행 높이 고르게", act: () => { focusCellById(cid); evenRows(tid, cid); } }] },
+        { label: "행 높이 고르게", act: () => { focusCellById(cid); evenRows(tid, cid); } }, "-",
+        { label: "행을 쪽에서 나누지 않기 (Word)", on: !!t.rows[ri].cantSplit, act: () => changeTable(tid, (x) => { if (x.rows[ri].cantSplit) delete x.rows[ri].cantSplit; else x.rows[ri].cantSplit = true; return x; }) },
+        { label: "칸 글 세로로", on: t.rows[ri].cells[ci].dir === "vert", act: () => changeTable(tid, (x) => { const c = x.rows[ri].cells[ci]; if (c.dir) delete c.dir; else c.dir = "vert"; return x; }) },
+        { label: "칸 여백 (위 · 오른쪽 · 아래 · 왼쪽)…", act: () => cellPadsAsk(tid, ri, ci) }] },
       { label: "표", sub: [
         { label: "행 위로 옮기기", key: "Alt+Shift+↑", disabled: ri < 1, act: () => { focusCellById(cid); moveRow(tid, cid, -1); } },
         { label: "행 아래로 옮기기", key: "Alt+Shift+↓", disabled: ri >= t.rows.length - 1, act: () => { focusCellById(cid); moveRow(tid, cid, 1); } },
@@ -1912,6 +1915,15 @@
         { label: "표 지우기", act: () => changeTable(tid, () => null) }] },
       ...(CMT ? ["-", CMT.menuItem()] : []),  // 새 댓글(공용 - 칸에서 고른 글 · 커서 자리 낱말)
     ];
+  }
+  /** 칸 여백 네 변(mm) - "위, 오른쪽, 아래, 왼쪽" 또는 숫자 하나(네 변 같게 = pad) · 비우면 표의 칸 여백을 따른다 */
+  async function cellPadsAsk(tid, ri, ci) {
+    const t = blockAt(tid), c = t && t.rows[ri] && t.rows[ri].cells[ci]; if (!c) return;
+    const now = c.pads ? [c.pads.t, c.pads.r, c.pads.b, c.pads.l].join(", ") : typeof c.pad === "number" ? String(c.pad) : "";
+    const ans = await ask("칸 여백 (mm · 0~10) - 위, 오른쪽, 아래, 왼쪽 · 숫자 하나면 네 변 같게 · 비우면 표의 칸 여백", now, { title: "칸 여백" }); if (ans === null) return;
+    const v = ans.trim() === "" ? [] : ans.split(/[,\s]+/).filter(Boolean).map(Number);
+    if (v.some((x) => !(x >= 0 && x <= 10)) || ![0, 1, 4].includes(v.length)) { toast("0~10 의 수를 하나 또는 넷(위, 오른쪽, 아래, 왼쪽) 적어 주세요", 4000); return; }
+    changeTable(tid, (x) => { const cc = x.rows[ri].cells[ci]; delete cc.pad; delete cc.pads; if (v.length === 1) cc.pad = v[0]; else if (v.length === 4) { if (v.every((y) => y === v[0])) cc.pad = v[0]; else cc.pads = { t: v[0], r: v[1], b: v[2], l: v[3] }; } return x; });
   }
   function tableMenu(tid, cid, at) {
     const items = tableMenuItems(tid, cid); if (items) openMenu(at, items);

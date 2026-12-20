@@ -91,6 +91,12 @@ eq("번호 꼴 - 1. a. i. 돌려 쓰기", [P.numberLabel(3, 0), P.numberLabel(27
   eq("쪽 테두리 CSS - 본문에서 4pt 바깥 · 이중선", [b.top, b.left, b.border], [(25 - 4 * 0.3528) + "mm", (20 - 4 * 0.3528) + "mm", "1.5pt double #000000"]);
   eq("쪽 테두리 CSS - 없음 · 틀린 색", [P.pageBorderCss(pd(undefined)), P.pageBorderCss(pd({ w: 1, c: "red" }))], [null, null]);
 }
+// 표 칸(Word 충실도 3-4) - 네 변 칸 여백(pads 가 pad 보다 먼저) · 세로 글
+{
+  const td = () => ({ style: {} }), a = td(), b = td(), c = td();
+  P.cellLook(a, { pads: { t: 1, r: 2, b: 3, l: 4 }, pad: 5 }); P.cellLook(b, { pad: 2 }); P.cellLook(c, { dir: "vert" });
+  eq("칸 여백 네 변 · 같은 여백 · 세로 글", [a.style.padding, b.style.padding, c.style.writingMode, b.style.writingMode], ["1mm 2mm 3mm 4mm", "2mm", "vertical-rl", undefined]);
+}
 eq("스타일 풀기 - 도는 기준은 멈춘다", P.styleOf(doc, "loop1"), { size: 9 });
 const ctx = { font: (f) => "F:" + f, color: (c) => "C:" + c };
 eq("문단 CSS - 제목(상속·굵게·간격)", P.blockCss(doc, { style: "h2", align: "center" }, ctx), { fontFamily: "F:body", fontSize: "15pt", fontWeight: "700", lineHeight: "1.6", marginTop: "12pt", marginBottom: "6pt", textAlign: "center" });

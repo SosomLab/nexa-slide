@@ -852,6 +852,10 @@
     "서식 복사 - 커서 글의 글자 서식과 문단 서식을 다음에 고르는 글에 붙입니다(한 번 누르면 한 번 · 두 번 누르면 계속 · Esc 끝)": "Format painter - copies the character and paragraph formatting at the cursor to the next text you select (click = once · double-click = keep painting · Esc ends)",
     "서식 복사(계속) - 글을 고를 때마다 붙입니다 · Esc 끝": "Format painter (sticky) - applies each time you select text · Esc to end", "서식 복사 - 붙일 글을 고르세요(누르면 그 낱말) · Esc 취소": "Format painter - select the text to format (click = that word) · Esc to cancel",
     "서식을 가져올 글에 커서를 두세요": "Place the cursor in the text whose formatting you want to copy",
+    // 표 - 행 나눔 · 칸 글 방향 · 칸 여백 네 변
+    "행을 쪽에서 나누지 않기 (Word)": "Don't split row across pages (Word)", "칸 글 세로로": "Vertical cell text", "칸 여백 (위 · 오른쪽 · 아래 · 왼쪽)…": "Cell margins (top · right · bottom · left)…",
+    "칸 여백 (mm · 0~10) - 위, 오른쪽, 아래, 왼쪽 · 숫자 하나면 네 변 같게 · 비우면 표의 칸 여백": "Cell margins (mm · 0-10) - top, right, bottom, left · one number = all sides · empty = table margins", "칸 여백": "Cell margins",
+    "0~10 의 수를 하나 또는 넷(위, 오른쪽, 아래, 왼쪽) 적어 주세요": "Enter one or four numbers 0-10 (top, right, bottom, left)",
     // 쪽 설정 - 쪽 배경색 · 쪽 테두리 · 줄 번호
     "쪽 배경색": "Page color", "없음 (흰색)": "None (white)", "쪽 테두리": "Page border", "이중선": "Double", "굵기 (pt)": "Width (pt)", "색 #RRGGBB": "Color #RRGGBB",
     "매 줄": "Every line", "5줄마다": "Every 5 lines", "10줄마다": "Every 10 lines", "쪽마다 다시": "Restart each page", "이어서": "Continuous", "구역마다 다시": "Restart each section", "Word 에서 보임": "Shown in Word",

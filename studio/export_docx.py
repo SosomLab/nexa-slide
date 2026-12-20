@@ -748,7 +748,7 @@ def _table(b, ctx, width_mm, style_ids):
     carry = {}  # 열 번호 → [남은 행 수, 칸 수] - 위에서 내려온 세로 병합
     for row in b["rows"]:
         rh = row.get("h")  # 행의 최소 높이(mm) - 글이 많으면 Word 도 늘린다(atLeast)
-        trpr = (f'<w:trHeight w:val="{tw(rh)}" w:hRule="atLeast"/>' if isinstance(rh, (int, float)) and not isinstance(rh, bool) and rh > 0 else "") + ("<w:tblHeader/>" if row.get("head") else "")
+        trpr = ("<w:cantSplit/>" if row.get("cantSplit") is True else "") + (f'<w:trHeight w:val="{tw(rh)}" w:hRule="atLeast"/>' if isinstance(rh, (int, float)) and not isinstance(rh, bool) and rh > 0 else "") + ("<w:tblHeader/>" if row.get("head") else "")
         x.append("<w:tr>" + (f"<w:trPr>{trpr}</w:trPr>" if trpr else ""))
         banded = b.get("band") is True and not row.get("head") and body_i % 2 == 1
         if not row.get("head"):
@@ -798,9 +798,14 @@ def _table(b, ctx, width_mm, style_ids):
             fill = ctx.color(c.get("fill")) or (head_fill if row.get("head") and border == "all" else "F5F5F5" if banded else None)
             if fill:
                 pr.append(f'<w:shd w:val="clear" w:color="auto" w:fill="{fill}"/>')
-            if isnum(c.get("pad")) and 0 <= c["pad"] <= 10:  # 그 칸만의 여백 - tcMar 는 shd 뒤 · vAlign 앞
+            pds = c.get("pads") if isinstance(c.get("pads"), dict) else None
+            if pds:  # 네 변이 다른 칸 여백(Word 충실도 3-4) - pad 보다 먼저
+                pr.append("<w:tcMar>" + "".join(f'<w:{s} w:w="{tw(pds.get(k, 0))}" w:type="dxa"/>' for s, k in (("top", "t"), ("left", "l"), ("bottom", "b"), ("right", "r"))) + "</w:tcMar>")
+            elif isnum(c.get("pad")) and 0 <= c["pad"] <= 10:  # 그 칸만의 여백 - tcMar 는 shd 뒤 · vAlign 앞
                 cm = tw(c["pad"])
                 pr.append("<w:tcMar>" + "".join(f'<w:{s} w:w="{cm}" w:type="dxa"/>' for s in ("top", "left", "bottom", "right")) + "</w:tcMar>")
+            if c.get("dir") == "vert":  # 칸 글 방향 - 세로(위에서 아래 · 오른쪽 줄부터) · tcMar 뒤 vAlign 앞
+                pr.append('<w:textDirection w:val="tbRl"/>')
             if c.get("valign") in ("middle", "bottom"):
                 pr.append(f'<w:vAlign w:val="{"center" if c["valign"] == "middle" else "bottom"}"/>')
             body = _blocks(c.get("blocks") or [], ctx, w / TW - 4, style_ids, head=bool(row.get("head")) and border == "all") or "<w:p/>"

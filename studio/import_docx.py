@@ -80,7 +80,8 @@ LOST = {
     "tabs": "탭 위치 {n}곳은 옮기지 않았다(기본 탭 간격으로)",
     "pbdr": "문단 테두리 {n}곳은 옮기지 않았다",
     "float_tbl": "떠 있는 표 {n}개는 본문 표로 옮겼다(자리는 옮기지 않음)",
-    "tblstyle": "표 스타일의 조건부 서식(첫 행·줄무늬 색 등) {n}곳은 옮기지 않았다",
+    "tblstyle": "표 스타일의 조건부 서식 가운데 선 · 글꼴 · 크기 등 {n}곳은 옮기지 않았다(채움 · 글자색 · 굵게 · 기울임은 칸에 옮김)",
+    "vert_up": "아래에서 위로 쓴 칸 {n}곳은 위에서 아래로(세로) 옮겼다",
     "anchor_link": "문서 안 링크(없는 책갈피로 가는 링크) {n}곳은 글만 옮겼다",
     "bookmark": "책갈피 {n}개는 옮기지 않았다(한 문단에 둘째 책갈피 · 표 밖 자리 · 쓸 수 없는 이름)",
     "xref": "상호 참조 {n}곳은 결과 글로 옮겼다(없는 책갈피 · 번호 참조 등 - 필드로 옮기지 않음)",
@@ -1167,18 +1168,104 @@ class Reader:
         self._base = base_keep
         return out + boxed, has_page
 
+    TBL_KEEP = {W + "b", W + "bCs", W + "i", W + "iCs", W + "color"}
+
+    def _bake_tbl_style(self, tbl, ts, rows):
+        """표 스타일(tblStyle)의 조건부 서식을 칸 값으로 굽는다 - 표가 켠 것(tblLook: 첫 행 · 마지막 행 · 첫 열 · 마지막 열 · 가로/세로 줄무늬)만,
+        Word 의 겹침 차례(표 전체 < 세로 줄무늬 < 가로 줄무늬 < 첫/마지막 열 < 첫/마지막 행 < 모서리 칸)로. 굽는 것 = 칸 채움(그 칸이 제 채움이 없을 때) ·
+        글자 굵게 · 기울임 · 색(글 조각이 그 서식을 직접 적지 않았을 때). 선 · 글꼴 · 크기 · 문단 서식은 굽지 않고 센다(LOST tblstyle)."""
+        chain, seen, sid = [], set(), ts
+        while sid in self.styles and sid not in seen and self.styles[sid].get("kind") == "table":
+            seen.add(sid)
+            chain.append(self.styles[sid]["el"])
+            sid = self.styles[sid].get("based")
+        conds, lost = {}, 0
+        for el in reversed(chain):  # 먼 기준 먼저 - 가까운 스타일이 덮는다
+            parts = [("whole", el)] + [(x.get(W + "type"), x) for x in el.findall(W + "tblStylePr")]
+            for typ, x in parts:
+                fill = v(x.find(f"{W}tcPr/{W}shd"), "fill")
+                rpr = x.find(W + "rPr")
+                m = self._marks(rpr) if rpr is not None else {}
+                got = conds.setdefault(typ, {})
+                if fill and re.fullmatch(r"[0-9A-Fa-f]{6}", fill):
+                    got["fill"] = "#" + fill.lower()
+                for k in ("b", "i", "c"):
+                    if rpr is not None and (rpr.find(W + {"b": "b", "i": "i", "c": "color"}[k]) is not None):
+                        got[k] = m.get(k, False if k != "c" else None)
+                if typ != "whole" and ((x.find(f"{W}tcPr/{W}tcBorders") is not None) or (rpr is not None and any(ch.tag not in self.TBL_KEEP for ch in rpr)) or x.find(W + "pPr") is not None):
+                    lost += 1
+        if lost:
+            self._lose("tblstyle", lost)
+        look = tbl.find(f"{W}tblPr/{W}tblLook")
+        bits = 0x04A0  # Word 기본 - 첫 행 · 첫 열 · 세로 줄무늬 없음
+        if look is not None:
+            try:
+                bits = int(v(look, "val", "0") or "0", 16) if v(look, "val") else 0
+            except ValueError:
+                bits = 0
+            for attr, bit in (("firstRow", 0x20), ("lastRow", 0x40), ("firstColumn", 0x80), ("lastColumn", 0x100), ("noHBand", 0x200), ("noVBand", 0x400)):
+                a = v(look, attr)
+                if a is not None:
+                    bits = bits | bit if a in ("1", "true", "on") else bits & ~bit
+        f_row, l_row, f_col, l_col, hband, vband = bits & 0x20, bits & 0x40, bits & 0x80, bits & 0x100, not bits & 0x200, not bits & 0x400
+        if not any(k != "whole" for k in conds) and not conds.get("whole"):
+            return
+        nrow = len(rows)
+        ncol = max((sum(c.get("colspan", 1) for c in r["cells"]) for r in rows), default=0)
+        busy = {}
+        for ri, row in enumerate(rows):
+            col = 0
+            for c in row["cells"]:
+                while busy.get(col, 0) > 0:
+                    col += 1
+                span, last_c = c.get("colspan", 1), col + c.get("colspan", 1) - 1
+                order = ["whole"]
+                bc = col - (1 if f_col else 0)
+                if vband and not (f_col and col == 0) and not (l_col and last_c == ncol - 1) and bc >= 0:
+                    order.append("band1Vert" if bc % 2 == 0 else "band2Vert")
+                br = ri - (1 if f_row else 0)
+                if hband and not (f_row and ri == 0) and not (l_row and ri == nrow - 1) and br >= 0:
+                    order.append("band1Horz" if br % 2 == 0 else "band2Horz")
+                if f_col and col == 0:
+                    order.append("firstCol")
+                if l_col and last_c == ncol - 1:
+                    order.append("lastCol")
+                if f_row and ri == 0:
+                    order.append("firstRow")
+                if l_row and ri == nrow - 1:
+                    order.append("lastRow")
+                corner = {(True, True): "nwCell", (True, False): "neCell", (False, True): "swCell", (False, False): "seCell"}
+                if (f_row and ri == 0 or l_row and ri == nrow - 1) and (f_col and col == 0 or l_col and last_c == ncol - 1):
+                    order.append(corner[(ri == 0, col == 0)])
+                got = {}
+                for typ in order:
+                    got.update(conds.get(typ) or {})
+                if got.get("fill") and "fill" not in c and got["fill"] not in ("#ffffff", "#auto"):
+                    c["fill"] = got["fill"]
+                marks = {k: got[k] for k in ("b", "i", "c") if got.get(k)}
+                if marks:
+                    for b in c.get("blocks") or []:
+                        if isinstance(b.get("runs"), list):
+                            b["runs"] = page_doc.norm_runs([{**{k: x for k, x in marks.items() if k not in r}, **r} if not r.get("img") else r for r in b["runs"]])
+                if c.get("rowspan", 1) > 1:
+                    for k in range(span):
+                        busy[col + k] = c["rowspan"]
+                col += span
+            for k in list(busy):
+                busy[k] -= 1
+
     def _table(self, tbl):
         if tbl.find(f"{W}tblPr/{W}tblpPr") is not None:
             self._lose("float_tbl")
         ts = v(tbl.find(f"{W}tblPr/{W}tblStyle"), "val")
-        if ts and self.styles.get(ts, {}).get("cond"):
-            self._lose("tblstyle")
         grid = [int(g.get(W + "w", "0") or 0) for g in tbl.findall(f"{W}tblGrid/{W}gridCol")]
         rows, open_cells = [], {}  # open_cells[열] = 세로로 이어지는 칸(restart 한 칸)
         for tr in self._cm_kids(tbl, "tr"):
             row = {"id": self.new_id("r"), "cells": []}
             if tr.find(f"{W}trPr/{W}tblHeader") is not None:
                 row["head"] = True
+            if on(tr.find(f"{W}trPr/{W}cantSplit")):
+                row["cantSplit"] = True  # 행을 쪽에서 나누지 않음(Word - 화면은 원래 행을 나누지 않는다)
             try:  # 행 높이(최소 · 고정 모두 최소 높이로 읽는다)
                 rh = float(v(tr.find(f"{W}trPr/{W}trHeight"), "val", "0") or 0) / TW
             except ValueError:
@@ -1231,10 +1318,18 @@ class Reader:
                 if va in ("center", "bottom"):
                     cell["valign"] = "middle" if va == "center" else "bottom"
                 cmar = pr.find(W + "tcMar") if pr is not None else None
-                if cmar is not None:  # 그 칸만의 여백 - 네 변이 같은 값일 때만(표의 칸 여백과 같은 규칙)
-                    cws = [v(cmar.find(W + s), "w", "") for s in ("top", "left", "bottom", "right")]
+                if cmar is not None:  # 그 칸만의 여백 - 네 변이 같으면 pad · 다르면 pads(적지 않은 변은 0)
+                    cws = [v(cmar.find(W + s), "w", "") or v(cmar.find(W + alt), "w", "") for s, alt in (("top", "top"), ("left", "start"), ("bottom", "bottom"), ("right", "end"))]
                     if all(x and x.isdigit() for x in cws) and len(set(cws)) == 1:
                         cell["pad"] = max(0, min(10, round(int(cws[0]) / 56.6929, 1)))
+                    elif any(x and x.isdigit() for x in cws):
+                        t_, l_, b_, r_ = (max(0, min(10, round(int(x) / 56.6929, 1))) if x and x.isdigit() else 0 for x in cws)
+                        cell["pads"] = {"t": t_, "r": r_, "b": b_, "l": l_}
+                tdir = v(pr.find(W + "textDirection"), "val") if pr is not None else None
+                if tdir in ("tbRl", "tbRlV", "tb", "tbV", "btLr", "lrTbV", "tbLrV"):
+                    cell["dir"] = "vert"  # 칸 글 방향 - 세로
+                    if tdir in ("btLr",):
+                        self._lose("vert_up")
                 if vm is not None:
                     open_cells[col] = cell
                 else:
@@ -1246,6 +1341,8 @@ class Reader:
         ncol = len(grid) or max((sum(c.get("colspan", 1) for c in r["cells"]) for r in rows), default=1)
         total = sum(grid) or ncol
         cols = [round(g / total * 100, 1) for g in grid] if grid and total else [round(100 / ncol, 1)] * ncol
+        if ts and self.styles.get(ts, {}).get("kind") == "table":
+            self._bake_tbl_style(tbl, ts, rows)  # 표 스타일의 조건부 서식(첫 행 · 줄무늬 등) → 칸 채움 · 글 서식(Word 충실도 3-4)
         if rows and rows[0].get("head"):  # (테두리 있는 표) 머리글 칸의 굵게는 내보낼 때 다시 붙는다 - 문서에는 남기지 않는다
             for c in rows[0]["cells"]:
                 for b in c["blocks"]:
