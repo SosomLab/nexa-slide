@@ -213,6 +213,67 @@
     });
   }
 
+  // ---------------------------------------------------------------- 행 · 열 그룹(엑셀 데이터 → 윤곽) - 탭 outline {rows{"5": 수준}, cols{"B": 수준}, closedRows, closedCols, above, left}
+  // 수준 1~7 · 접기 = 그룹 안 줄을 숨기고(hiddenRows · hiddenCols) 요약 줄(그룹 바로 아래 행 · 오른쪽 열 - above/left 면 위 · 왼쪽)에 접힘 표시 · 펴기 = 그 반대
+  const olId = (axis, i) => (axis === "r" ? String(i + 1) : X().colName(i));
+  const olMap = (sh, axis) => ((sh.outline || {})[axis === "r" ? "rows" : "cols"] || {});
+  const olLv = (sh, axis, i) => +olMap(sh, axis)[olId(axis, i)] || 0;
+  function olTidy(sh) {  // 빈 것은 지운다
+    const o = sh.outline; if (!o) return;
+    for (const k of ["rows", "cols"]) if (o[k] && !Object.keys(o[k]).length) delete o[k];
+    for (const k of ["closedRows", "closedCols"]) if (o[k] && !o[k].length) delete o[k];
+    if (!o.rows && !o.cols) delete sh.outline;
+  }
+  /** 고른 행(열)을 그룹으로 묶기(d = 1) · 풀기(d = -1) - 수준을 하나 올리거나 내린다 */
+  function group(axis, d) {
+    const S = N().S, x = X(), g = x.clampRange(S.sel), sh = x.sheet();
+    const a = axis === "r" ? g.r1 : g.c1, b = axis === "r" ? g.r2 : g.c2;
+    if (d < 0 && ![...Array(b - a + 1)].some((_, k) => olLv(sh, axis, a + k))) { x.toast("고른 범위에 그룹이 없습니다"); return; }
+    x.mutate(() => {
+      const o = (sh.outline = sh.outline || {}), k = axis === "r" ? "rows" : "cols", m = (o[k] = o[k] || {});
+      for (let i = a; i <= b; i++) { const n = Math.max(0, Math.min(7, (+m[olId(axis, i)] || 0) + d)); if (n) m[olId(axis, i)] = n; else delete m[olId(axis, i)]; }
+      olTidy(sh);
+    });
+  }
+  /** 지금 줄이 든 그룹(같은 수준 이상이 이어진 범위) - 요약 줄에 있으면 그 옆 그룹 */
+  function olBlock(sh, axis, i, max) {
+    const before = (sh.outline || {})[axis === "r" ? "above" : "left"], step = before ? 1 : -1;
+    let at = i; if (!olLv(sh, axis, at) && olLv(sh, axis, at + step)) at += step;
+    const lv = olLv(sh, axis, at); if (!lv) return null;
+    let a = at, b = at; while (a > 0 && olLv(sh, axis, a - 1) >= lv) a--; while (b < max && olLv(sh, axis, b + 1) >= lv) b++;
+    return { a, b, lv, sum: before ? a - 1 : b + 1 };
+  }
+  /** 그룹 접기(on) · 펴기 - 지금 칸의 행(axis r) 또는 열(axis c) */
+  function fold(axis, on) {
+    const S = N().S, x = X(), sh = x.sheet(), G = x.G, blk = olBlock(sh, axis, axis === "r" ? S.cur.r : S.cur.c, axis === "r" ? G.rows - 1 : G.cols - 1);
+    if (!blk) { x.toast("지금 칸에 그룹이 없습니다 - 데이터 ▾ 그룹 › 로 먼저 묶으세요"); return; }
+    x.mutate(() => {
+      const hk = axis === "r" ? "hiddenRows" : "hiddenCols", ck = axis === "r" ? "closedRows" : "closedCols", hid = new Set(sh[hk] || []), o = (sh.outline = sh.outline || {}), cl = new Set(o[ck] || []);
+      for (let i = blk.a; i <= blk.b; i++) { if (on) hid.add(olId(axis, i)); else if (olLv(sh, axis, i) >= blk.lv) hid.delete(olId(axis, i)); }
+      if (blk.sum >= 0) { if (on) cl.add(olId(axis, blk.sum)); else cl.delete(olId(axis, blk.sum)); }
+      if (hid.size) sh[hk] = [...hid].sort((p, q) => (axis === "r" ? p - q : x.colIndex(p) - x.colIndex(q))); else delete sh[hk];
+      o[ck] = [...cl]; olTidy(sh);
+    });
+    if (on) { const to = Math.max(0, blk.sum); if (axis === "r") x.selectCell(Math.min(to, G.rows - 1), S.cur.c); else x.selectCell(S.cur.r, Math.min(to, G.cols - 1)); }
+  }
+  /** 그룹 수준 n 까지 보이기(엑셀 여백의 1 2 3 단추) - n 보다 깊은 줄은 숨기고 나머지는 보인다 */
+  function showLevel(axis, n) {
+    const x = X(), sh = x.sheet(), m = olMap(sh, axis); if (!Object.keys(m).length) { x.toast("이 탭에 그룹이 없습니다"); return; }
+    x.mutate(() => {
+      const hk = axis === "r" ? "hiddenRows" : "hiddenCols", hid = new Set(sh[hk] || []);
+      for (const [id, lv] of Object.entries(m)) { if (+lv >= n) hid.add(id); else hid.delete(id); }
+      if (hid.size) sh[hk] = [...hid].sort((p, q) => (axis === "r" ? p - q : x.colIndex(p) - x.colIndex(q))); else delete sh[hk];
+    });
+  }
+  function groupMenu() {
+    const sh = X().sheet(), has = (a) => Object.keys(olMap(sh, a)).length > 0, mx = (a) => Math.max(0, ...Object.values(olMap(sh, a)).map(Number));
+    return [{ label: "행 그룹", act: () => group("r", 1) }, { label: "열 그룹", act: () => group("c", 1) }, { label: "행 그룹 해제", act: () => group("r", -1) }, { label: "열 그룹 해제", act: () => group("c", -1) }, "-",
+      { label: "행 그룹 접기", disabled: !has("r"), act: () => fold("r", true) }, { label: "행 그룹 펴기", disabled: !has("r"), act: () => fold("r", false) },
+      { label: "열 그룹 접기", disabled: !has("c"), act: () => fold("c", true) }, { label: "열 그룹 펴기", disabled: !has("c"), act: () => fold("c", false) }, "-",
+      { label: "행 수준까지 보이기", disabled: !has("r"), sub: [...Array(mx("r") + 1)].map((_, k) => ({ label: `수준 ${k + 1}`, act: () => showLevel("r", k + 1) })) },
+      { label: "열 수준까지 보이기", disabled: !has("c"), sub: [...Array(mx("c") + 1)].map((_, k) => ({ label: `수준 ${k + 1}`, act: () => showLevel("c", k + 1) })) }];
+  }
+
   // ---------------------------------------------------------------- 필터(엑셀 자동 필터 - 탭 filter 에 저장, Ctrl+Shift+L)
   // filter = { ref: "A1:D20"(첫 줄 = 머리글), cols: { 열 문자: 조건 }, rows: ["5", …](조건으로 가린 행) }
   // 가린 행은 엑셀처럼 조건을 바꾸거나 [다시 적용] 할 때만 다시 계산한다 - 값을 고쳤다고 그 행이 바로 사라지지 않는다
@@ -482,10 +543,12 @@
       "-",
       { label: "중복된 항목 제거…", act: removeDuplicates }, { label: "텍스트 나누기…(한 열 → 여러 열)", act: textToColumns },
       "-",
-      { label: "고른 행 숨기기", act: () => hide("r", true) }, { label: "고른 열 숨기기", act: () => hide("c", true) },
-      { label: "행 숨기기 취소(고른 범위와 그 옆)", act: () => hide("r", false) }, { label: "열 숨기기 취소(고른 범위와 그 옆)", act: () => hide("c", false) },
+      { label: "숨기기", sub: [{ label: "고른 행 숨기기", act: () => hide("r", true) }, { label: "고른 열 숨기기", act: () => hide("c", true) },
+        { label: "행 숨기기 취소(고른 범위와 그 옆)", act: () => hide("r", false) }, { label: "열 숨기기 취소(고른 범위와 그 옆)", act: () => hide("c", false) }] },  // 메뉴 14개 상한 - 넷을 하위 메뉴로
+      { label: "그룹", sub: groupMenu() },  // 행 · 열 그룹(윤곽) - 묶기 · 풀기 · 접기 · 펴기 · 수준까지 보이기
       "-",
-      { label: "드롭다운 목록 만들기·고치기…", act: dvCreate }, { label: "드롭다운 지우기(고른 범위)", act: dvClear },
+      { label: "데이터 유효성 검사…", act: dvDialog },
+      { label: "드롭다운 목록 만들기·고치기…", act: dvCreate }, { label: "유효성 지우기(고른 범위)", act: dvClear },
       "-",
       { label: "조건부 서식…", act: condDialog }, { label: "조건부 서식 지우기(고른 범위)", act: condClear },
     ]);
@@ -515,7 +578,8 @@
     const x = X(); if (!x) return;
     let b = $("#dvBtn"); if (!b) { b = document.createElement("button"); b.id = "dvBtn"; b.textContent = "▼"; b.title = "목록에서 고르기 (Alt+↓)"; b.hidden = true; $("#gridIn").appendChild(b); }
     for (const t of document.querySelectorAll("#grid td.dvh")) t.classList.remove("dvh");
-    const S = N().S, sh = x.sheet(), dv = dvAt(sh, S.cur.r, S.cur.c);
+    const S = N().S, sh = x.sheet(), dv0 = dvAt(sh, S.cur.r, S.cur.c), dv = dv0 && dvType(dv0) === "list" && !dv0.noDrop ? dv0 : null;  // ▼ 는 목록(드롭다운 감춤이 아닌 것)만
+    dvTip(dv0);
     const m = x.mergeAt(sh, S.cur.r, S.cur.c) || { r1: S.cur.r, c1: S.cur.c };
     const td = dv && !S.edit ? $(`#grid td[data-r="${m.r1}"][data-c="${m.c1}"]`) : null;
     if (!td) { b.hidden = true; if (b.parentNode !== $("#gridIn")) $("#gridIn").appendChild(b); return; }
@@ -530,15 +594,128 @@
     for (const t of document.querySelectorAll("#grid td.dvx")) t.classList.remove("dvx");
     const sh = x.sheet();
     for (const dv of sh.validations || []) {
-      const items = new Set(dvItems(dv));
+      const list = dvType(dv) === "list", items = list ? new Set(dvItems(dv)) : null;
       for (const part of String(dv.range || "").split(/\s+/)) {
         const g = x.parseRange(part); if (!g) continue;
         x.eachCell(x.clampRange(g), (r, c, k) => {
-          const t = N().display(N().effCell(sh.cells[k])); if (t === "" || items.has(t)) return;
+          const t = N().display(N().effCell(sh.cells[k])); if (t === "" || (list ? items.has(t) : dvOk(sh, dv, r, c))) return;  // 목록 밖 값 · 규칙(정수 · 날짜 · 길이 · 수식 …)에 맞지 않는 값
           const td = $(`#grid td[data-r="${r}"][data-c="${c}"]`); if (td) td.classList.add("dvx");  // 가상 스크롤로 빠진 행 · 병합에 덮인 칸은 없다 - 다시 그릴 때 붙는다
         });
       }
     }
+  }
+  // ---------------------------------------------------------------- 데이터 유효성 전 종류(엑셀 데이터 → 데이터 유효성 검사) - 항목 {range, type, op, v1, v2, list | source, blank, noDrop, prompt{title, text}, noPrompt, error{title, text, style}, noError}
+  // type 이 없으면 목록(전의 드롭다운). v1 · v2 = 수 또는 수식 글(= 없이 - 참조 $A$1 · 날짜/시간은 엑셀 일련번호) · 사용자 지정의 v1 = 참 · 거짓을 내는 수식(범위 왼쪽 위 칸 기준 상대 참조)
+  const DV_TYPES = [["any", "모든 값"], ["whole", "정수"], ["decimal", "소수"], ["list", "목록"], ["date", "날짜"], ["time", "시간"], ["textLength", "글 길이"], ["custom", "사용자 지정(수식)"]];
+  const DV_OPS = [["between", "사이"], ["notBetween", "사이 밖"], ["eq", "="], ["ne", "≠"], ["gt", ">"], ["lt", "<"], ["ge", "≥"], ["le", "≤"]];
+  const dvType = (dv) => dv.type || (dv.list || dv.source ? "list" : "any");
+  /** 이 칸이 든 범위 조각의 왼쪽 위(사용자 지정 수식 · 경계 수식의 상대 참조 기준) */
+  function dvOrigin(dv, r, c) { const x = X(); for (const part of String(dv.range || "").split(/\s+/)) { const g = x.parseRange(part); if (g && r >= g.r1 && r <= g.r2 && c >= g.c1 && c <= g.c2) return g; } return { r1: r, c1: c }; }
+  /** 수식 글을 이 칸 자리에서 계산(범위 왼쪽 위 기준 상대 참조를 옮겨서) - 계산기가 없거나 오류면 null */
+  function dvEval(src, dv, r, c) {
+    if (!window.NexaCalc || !NexaCalc.evalText) return null;
+    const x = X(), o = dvOrigin(dv, r, c), f = N().shiftFormula("=" + String(src).replace(/^=/, ""), r - o.r1, c - o.c1);
+    const v = NexaCalc.evalText(N().S.deck, x.sheet().id, x.key(r, c), f);
+    return v && typeof v === "object" && !Array.isArray(v) && !(v instanceof Date) && !("v" in v) ? null : Array.isArray(v) ? v.flat(Infinity)[0] : v;
+  }
+  const dvNum = (v, dv, r, c) => (typeof v === "number" ? v : v == null || v === "" ? null : !isNaN(+v) ? +v : (() => { const e = dvEval(v, dv, r, c); return typeof e === "number" ? e : null; })());
+  /** 칸 값이 규칙에 맞나(빈 칸은 늘 맞다 - 엑셀도 비우기는 검사하지 않는다) */
+  function dvOk(sh, dv, r, c) {
+    const x = X(), raw = sh.cells[x.key(r, c)], o = N().effCell(raw), v = o.v, t = dvType(dv);
+    if (v == null || v === "") return true;
+    if (t === "any") return true;
+    if (t === "list") return new Set(dvItems(dv)).has(N().display(o));
+    if (t === "custom") { const e = dvEval(dv.v1, dv, r, c); return e === true || (typeof e === "number" && e !== 0); }
+    let n;
+    if (t === "textLength") n = String(N().display(o)).length;
+    else { if (typeof v !== "number") return false; n = v; if (t === "whole" && !Number.isInteger(v)) return false; if (t === "time" && (v < 0 || v >= 1)) return false; }
+    const a = dvNum(dv.v1, dv, r, c), b = dvNum(dv.v2, dv, r, c), op = dv.op || "between", eps = 1e-9;
+    if (a == null) return true;  // 경계를 계산하지 못하면 막지 않는다
+    if (op === "between") return b == null || (n >= a - eps && n <= b + eps);
+    if (op === "notBetween") return b == null || n < a - eps || n > b + eps;
+    return { eq: Math.abs(n - a) <= eps, ne: Math.abs(n - a) > eps, gt: n > a + eps, lt: n < a - eps, ge: n >= a - eps, le: n <= a + eps }[op] !== false;
+  }
+  /** 규칙을 사람이 읽는 글 - 오류 알림의 기본 문구 */
+  function dvRule(dv) {
+    const t = dvType(dv), tn = (DV_TYPES.find((x) => x[0] === t) || [, t])[1], op = DV_OPS.find((x) => x[0] === (dv.op || "between"));
+    if (t === "list") return "목록에 있는 값";
+    if (t === "custom") return `수식 =${String(dv.v1 || "").replace(/^=/, "")} 이 참인 값`;
+    return `${tn} ${op && (op[0] === "between" || op[0] === "notBetween") ? `${dv.v1} ~ ${dv.v2} ${op[1]}` : `${op ? op[1] : ""} ${dv.v1}`}`;
+  }
+  /** 칸을 넣은 뒤(sheet.js endEdit) - 규칙에 맞지 않으면 {style stop|warning|information, title, text} · 맞거나 규칙 없음 · 오류 알림 끔이면 null */
+  function dvVerdict(r, c) {
+    const x = X(); if (!x) return null;
+    const sh = x.sheet(), dv = dvAt(sh, r, c); if (!dv || dv.noError || dvOk(sh, dv, r, c)) return null;
+    const er = dv.error || {};
+    return { style: er.style || "stop", title: er.title || "데이터 유효성", text: er.text || `이 칸에는 ${dvRule(dv)}만 넣을 수 있습니다` };
+  }
+  /** 입력 메시지 - 고른 칸 아래 작은 상자(엑셀 '설명 메시지') */
+  function dvTip(dv) {
+    let b = $("#dvTip"); const S = N().S, pr = dv && !dv.noPrompt && dv.prompt;
+    if (!pr || !(pr.title || pr.text) || S.edit) { if (b) b.hidden = true; return; }
+    if (!b) { b = document.createElement("div"); b.id = "dvTip"; Object.assign(b.style, { position: "absolute", zIndex: 9, maxWidth: "260px", padding: "6px 9px", background: "#FFFFE1", border: "1px solid #999", borderRadius: "3px", font: "12px/1.4 var(--font, sans-serif)", color: "#222", whiteSpace: "pre-wrap", pointerEvents: "none", boxShadow: "0 2px 6px rgba(0,0,0,.15)" }); $("#gridIn").appendChild(b); }
+    const x = X(), R = x.rectOf({ r1: S.cur.r, c1: S.cur.c, r2: S.cur.r, c2: S.cur.c });
+    b.innerHTML = (pr.title ? `<b>${x.esc(pr.title)}</b>\n` : "") + x.esc(pr.text || "");
+    Object.assign(b.style, { left: R.x + Math.min(R.w, 40) + "px", top: R.y + R.h + 4 + "px" }); b.hidden = false;
+  }
+  /** 데이터 유효성 검사 창 - 고른 범위에 규칙 · 입력 메시지 · 오류 메시지(셀 서식 창과 같은 틀 .fmtDlg) */
+  function dvDialog() {
+    const x = X(), S = N().S, g = x.clampRange(S.sel), sh = x.sheet(), d0 = S.deck, rn = x.rangeName(g);
+    if (S.edit) x.endEdit(true);
+    const cur = dvAt(sh, S.cur.r, S.cur.c) || {}, t0 = cur.range ? dvType(cur) : "any", esc = x.esc;
+    document.querySelectorAll(".fmtDlg").forEach((y) => y.remove());
+    const dlg = document.createElement("div"); dlg.className = "fmtDlg";
+    const opt = (list, v) => list.map(([k, l]) => `<option value="${k}"${k === v ? " selected" : ""}>${esc(l)}</option>`).join("");
+    const lv = cur.list ? cur.list.join(",") : cur.source ? "=" + String(cur.source).replace(/^=/, "") : cur.v1 != null ? String(cur.v1) : "";
+    dlg.innerHTML = `<b>데이터 유효성 검사 - ${esc(sh.name)}!${esc(rn)}</b>
+      <div class="sec"><h4>설정</h4><div class="row">제한 대상 <select data-k="type">${opt(DV_TYPES, t0)}</select> <span data-k="opW">조건 <select data-k="op">${opt(DV_OPS, cur.op || "between")}</select></span></div>
+        <div class="row"><span data-k="l1">최솟값</span> <input data-k="v1" value="${esc(lv)}" style="flex:1"><span data-k="v2W"> <span>최댓값</span> <input data-k="v2" value="${esc(cur.v2 != null ? String(cur.v2) : "")}" style="width:110px"></span></div>
+        <div class="hint" data-k="hint"></div>
+        <div class="row"><label><input type="checkbox" data-k="blank"${cur.blank === false ? "" : " checked"}> 빈 칸 무시</label><label data-k="dropW"><input type="checkbox" data-k="drop"${cur.noDrop ? "" : " checked"}> 칸 안 드롭다운</label></div></div>
+      <div class="sec"><h4>입력 메시지</h4><div class="row"><label><input type="checkbox" data-k="pOn"${cur.noPrompt ? "" : " checked"}> 칸을 고르면 보이기</label></div>
+        <div class="row">제목 <input data-k="pt" maxlength="32" value="${esc((cur.prompt || {}).title || "")}" style="flex:1"></div><div class="row">내용 <input data-k="px" maxlength="255" value="${esc((cur.prompt || {}).text || "")}" style="flex:1"></div></div>
+      <div class="sec"><h4>오류 메시지</h4><div class="row"><label><input type="checkbox" data-k="eOn"${cur.noError ? "" : " checked"}> 맞지 않는 값을 넣으면 알리기</label> 스타일 <select data-k="es">${opt([["stop", "중지"], ["warning", "경고"], ["information", "정보"]], (cur.error || {}).style || "stop")}</select></div>
+        <div class="row">제목 <input data-k="et" maxlength="32" value="${esc((cur.error || {}).title || "")}" style="flex:1"></div><div class="row">내용 <input data-k="ex" maxlength="255" value="${esc((cur.error || {}).text || "")}" style="flex:1"></div></div>
+      <div class="acts"><button class="chip sm" data-d="clear">모두 지우기</button><span style="flex:1"></span><button class="chip sm" data-d="no">취소</button><button class="chip sm primary" data-d="ok">확인</button></div>`;
+    document.body.appendChild(dlg);
+    const q = (k) => dlg.querySelector(`[data-k="${k}"]`);
+    const sync = () => {
+      const t = q("type").value, two = q("op").value === "between" || q("op").value === "notBetween", plain = t === "list" || t === "custom" || t === "any";
+      q("opW").hidden = plain; q("v2W").hidden = plain || !two; q("dropW").hidden = t !== "list"; q("v1").disabled = t === "any";
+      q("l1").textContent = t === "list" ? "원본" : t === "custom" ? "수식 =" : plain ? "" : two ? "최솟값" : "값";
+      q("hint").textContent = { list: "쉼표로 항목(대기,진행,완료) 또는 = 로 범위(=$D$1:$D$5 · ='코드'!A2:A20)", date: "날짜는 2026-01-31 처럼 · 엑셀 일련번호 · 참조($A$1)", time: "시간은 9:30 처럼 · 하루의 몫(0.5) · 참조",
+        custom: "참 · 거짓을 내는 수식 - 범위 왼쪽 위 칸 기준(예: =ISNUMBER(A1))", textLength: "글자 수" }[t] || "";
+    };
+    q("type").onchange = sync; q("op").onchange = sync; sync();
+    const close = () => { dlg.remove(); x.focusGrid(); };
+    const bound = (s, t) => {  // 경계 입력 → 수 · 수식 글 - 날짜(yyyy-mm-dd) · 시간(h:mm)은 입력처럼 알아본다
+      s = String(s || "").trim(); if (!s) return null; if (s[0] === "=") return s.slice(1);
+      const n = N().parseNumberText(s); if (n && (t === "date" || t === "time" || typeof n.v === "number")) return n.v;
+      return !isNaN(+s) ? +s : s;
+    };
+    const ok = () => {
+      const t = q("type").value, op = q("op").value, dv = { range: rn };
+      if (t === "list") { const s = q("v1").value.trim(); if (!s) { x.toast("목록 원본을 적으세요"); return; } if (s[0] === "=") dv.source = s.slice(1); else dv.list = s.split(",").map((y) => y.trim()).filter(Boolean); }
+      else if (t === "custom") { const s = q("v1").value.trim().replace(/^=/, ""); if (!s) { x.toast("수식을 적으세요"); return; } dv.type = t; dv.v1 = s; }
+      else if (t !== "any") {
+        dv.type = t; if (op !== "between") dv.op = op;
+        dv.v1 = bound(q("v1").value, t); if (dv.v1 == null) { x.toast("값을 적으세요"); return; }
+        if (op === "between" || op === "notBetween") { dv.v2 = bound(q("v2").value, t); if (dv.v2 == null) { x.toast("최댓값을 적으세요"); return; } }
+      } else dv.type = "any";
+      if (!q("blank").checked) dv.blank = false;
+      if (t === "list" && !q("drop").checked) dv.noDrop = true;
+      const pr = { title: q("pt").value.trim(), text: q("px").value.trim() }, er = { title: q("et").value.trim(), text: q("ex").value.trim(), style: q("es").value };
+      if (pr.title || pr.text) { dv.prompt = Object.fromEntries(Object.entries(pr).filter(([, v]) => v)); if (!q("pOn").checked) dv.noPrompt = true; }
+      if (er.title || er.text || er.style !== "stop") dv.error = Object.fromEntries(Object.entries(er).filter(([k, v]) => v && !(k === "style" && v === "stop")));
+      if (!q("eOn").checked) dv.noError = true;
+      if (t === "any" && !dv.prompt) { x.toast("모든 값은 입력 메시지가 있을 때만 남깁니다"); return; }
+      close(); if (N().S.deck !== d0) return;
+      x.mutate(() => { sh.validations = (sh.validations || []).filter((d) => d.range !== dv.range).concat([dv]); });
+      x.toast(`${dv.range} 에 데이터 유효성을 걸었습니다`);
+    };
+    dlg.addEventListener("click", (e) => { const b = e.target.closest("[data-d]"); if (!b) return; if (b.dataset.d === "ok") ok(); else if (b.dataset.d === "clear") { close(); dvClear(); } else close(); });
+    dlg.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Escape") close(); if (e.key === "Enter" && e.target.tagName !== "SELECT") { e.preventDefault(); ok(); } });
+    q("type").focus();
   }
   function dvPick() {
     const x = X(), S = N().S, sh = x.sheet(), dv = dvAt(sh, S.cur.r, S.cur.c); if (!dv) return;
@@ -558,9 +735,9 @@
   function dvClear() {
     const x = X(), S = N().S, g = x.clampRange(S.sel), sh = x.sheet();
     const over = (d) => String(d.range || "").split(/\s+/).some((part) => { const h = x.parseRange(part); return h && !(h.r2 < g.r1 || h.r1 > g.r2 || h.c2 < g.c1 || h.c1 > g.c2); });
-    const n = (sh.validations || []).filter(over).length; if (!n) { x.toast("고른 범위에 드롭다운이 없습니다"); return; }
+    const n = (sh.validations || []).filter(over).length; if (!n) { x.toast("고른 범위에 유효성 규칙이 없습니다"); return; }
     x.mutate(() => { sh.validations = sh.validations.filter((d) => !over(d)); if (!sh.validations.length) delete sh.validations; });
-    x.toast(`드롭다운 ${n}개를 지웠습니다`);
+    x.toast(`유효성 규칙 ${n}개를 지웠습니다`);
   }
 
   // ---------------------------------------------------------------- 조건부 서식
@@ -837,5 +1014,5 @@
   document.addEventListener("keyup", (e) => { if (X() && e.target === X().ED() && /^(Arrow(Left|Right)|Home|End)$/.test(e.key)) acUpdate(); }, true);
   document.addEventListener("mousedown", (e) => { const it = e.target.closest("#acBox [data-ac]"); if (it) { e.preventDefault(); acPick(it.dataset.ac); } else if (!e.target.closest("#acBox")) acHide(); }, true);
   setInterval(() => { if (X() && !N().S.edit) acHide(); }, 400);
-  window.NexaSheetX = { onSel: () => { onSel(); renderFilterBtns(); renderDv(); dvMarks(); }, onChange: () => { onSel(); renderFilterBtns(); renderDv(); dvMarks(); }, dvCreate, dvClear, dvPick, condMap, condDialog, condClear, sortRange, fillDir, findBox, autoSum, hide, renderFilterBtns, onGrid: () => { renderFilterBtns(); renderDv(); dvMarks(); }, filterToggle, filterClear, filterReapply, setCrit, hiddenBy, paintArm, paintOff, paintApply, removeDuplicates, textToColumns };
+  window.NexaSheetX = { onSel: () => { onSel(); renderFilterBtns(); renderDv(); dvMarks(); }, onChange: () => { onSel(); renderFilterBtns(); renderDv(); dvMarks(); }, dvCreate, dvClear, dvPick, dvDialog, dvVerdict, dvOk, group, fold, showLevel, condMap, condDialog, condClear, sortRange, fillDir, findBox, autoSum, hide, renderFilterBtns, onGrid: () => { renderFilterBtns(); renderDv(); dvMarks(); }, filterToggle, filterClear, filterReapply, setCrit, hiddenBy, paintArm, paintOff, paintApply, removeDuplicates, textToColumns };
 })();

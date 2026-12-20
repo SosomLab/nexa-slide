@@ -1,0 +1,289 @@
+# -*- coding: utf-8 -*-
+"""시트 XLSX 충실도 시험 - 엑셀에서 자주 쓰는데 가져오기 · 내보내기에서 말없이 잃던 것(칸 링크 · 정렬 확장 · 탭 색/숨김/머리글/확대 ·
+채움 무늬 · 그라데이션 · 대각선/이중 테두리 · 위/아래 첨자 · 이중 밑줄 · indexed 색 · 데이터 유효성 전 종류 · 페이지 설정 · 시트 보호 · 행/열 그룹 · 가져오기 경고).
+
+기준은 왕복: 우리 문서 → export_xlsx → sheet_import.import_xlsx = 같은 값. 엑셀이 쓴 꼴은 내보낸 파일의 XML 을 코드로 고쳐 만든다(저장소에 xlsx 를 두지 않는다).
+서버 · Excel · 브라우저 없이 돈다 - import_xlsx 만 부른다(그림 · 도형 분기 import_drawings 는 to_doc 의 asset_root 가 있을 때만 - 여기서는 부르지 않는다).
+
+    python studio/tests/sheet_xlsx_fidelity_test.py
+"""
+import copy
+import os
+import re
+import sys
+import zipfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+import tmpfiles  # noqa: E402
+TMP = tmpfiles.process_dir("sheet-fid")  # 시험이 끝나면 지운다
+(TMP / "nexa-slide.json").write_text("{}", encoding="utf-8")
+os.environ["NEXA_SLIDE_WORKSPACE"] = str(TMP)  # export_xlsx 가 common 을 읽는다 - 빈 작업 공간이면 된다
+import export_xlsx  # noqa: E402
+import sheet_import  # noqa: E402
+
+FAILS = []
+
+
+def check(name, ok, got=None):
+    print(("OK   " if ok else "FAIL ") + name + ("" if ok else f" → {got}"))
+    if not ok:
+        FAILS.append(name)
+
+
+def doc_of(*tabs, **top):
+    return {"kind": "sheet", "title": "충실도", "slides": [], "sheets": [{"id": f"t{i + 1:02d}", "name": f"S{i + 1}", "cells": {}, **t} for i, t in enumerate(tabs)], **top}
+
+
+def export(doc, name):
+    out = TMP / name
+    export_xlsx.export(copy.deepcopy(doc), out)
+    with zipfile.ZipFile(out) as z:
+        parts = {n: z.read(n).decode("utf-8", "replace") for n in z.namelist() if n.endswith((".xml", ".rels"))}
+    return out, parts
+
+
+def roundtrip(doc, name):
+    """(가져온 탭들, 경고, 내보낸 XML 파트) - import_xlsx 만(Excel 을 띄우는 그림 분기 없음)"""
+    out, parts = export(doc, name)
+    tabs, warnings, _ = sheet_import.import_xlsx(out)
+    return tabs, warnings, parts
+
+
+def patch(src, name, edits=None, add=None):
+    """xlsx 의 파트 글을 고친 사본 - edits {파트: 글 → 글} · add {파트: 글}(새 파트 · [Content_Types] 는 부르는 쪽이 edits 로)"""
+    dst = TMP / name
+    with zipfile.ZipFile(src) as zin, zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) as zout:
+        for info in zin.infolist():
+            data = zin.read(info.filename)
+            if edits and info.filename in edits:
+                data = edits[info.filename](data.decode("utf-8")).encode("utf-8")
+            zout.writestr(info.filename, data)
+        for n, t in (add or {}).items():
+            zout.writestr(n, t.encode("utf-8"))
+    return dst
+
+
+def cell(tab, ref):
+    c = tab["cells"].get(ref)
+    return c if isinstance(c, dict) else {"v": c}
+
+
+# ---------------------------------------------------------------- 1. 칸 링크
+def links_check():
+    doc = doc_of({"cells": {
+        "A1": {"v": "홈", "link": "https://example.com/a"}, "A2": {"v": 5, "link": "#'S2'!B2", "linkTip": "둘째 탭으로"},
+        "A3": {"f": "=1+1", "link": "mailto:x@y.z"}, "A4": {"v": "빨강", "link": "https://a.b", "color": "#FF0000"},
+        "A5": {"v": "이 탭", "link": "#C9"}, "A6": {"v": "값만"}}}, {"cells": {"B2": "여기"}})
+    tabs, _, parts = roundtrip(doc, "links.xlsx")
+    x1 = parts["xl/worksheets/sheet1.xml"]
+    check("링크 - <hyperlinks> 에 칸 다섯", x1.count("<hyperlink ") == 5 and 'location="\'S2\'!B2"' in x1 and 'tooltip="둘째 탭으로"' in x1, re.findall(r"<hyperlink [^>]*>", x1))
+    check("링크 - 바깥 주소는 rels(External)", "https://example.com/a" in parts["xl/worksheets/_rels/sheet1.xml.rels"] and "mailto:x@y.z" in parts["xl/worksheets/_rels/sheet1.xml.rels"], parts.get("xl/worksheets/_rels/sheet1.xml.rels"))
+    a, e = tabs[0], doc["sheets"][0]["cells"]
+    got = {k: {kk: vv for kk, vv in cell(a, k).items() if kk in ("v", "f", "link", "linkTip", "color", "u")} for k in e}
+    want = {k: {kk: vv for kk, vv in (c if isinstance(c, dict) else {"v": c}).items() if kk in ("v", "f", "link", "linkTip", "color", "u")} for k, c in e.items()}
+    want["A3"]["v"] = 2
+    check("링크 - 왕복(값 · 수식 · 주소 · 풍선말 · 직접 준 색은 남고 기본 파랑 밑줄은 떼어짐)", got == want, (got, want))
+    # 엑셀이 쓴 꼴 - 범위에 건 링크 · 위치만 있는 링크 · 주소#위치 · 하이퍼링크 스타일(테마 링크 색 theme=10 + 밑줄)
+    src, _ = export(doc_of({"cells": {"B1": "가", "B2": "나", "C1": "다"}}), "links-x0.xlsx")
+    rel = '<Relationship Id="rIdL1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="https://ex.com/doc.html" TargetMode="External"/>'
+    sty = lambda t: t.replace("</fonts>", '<font><u/><sz val="11"/><color theme="10"/><name val="Calibri"/></font></fonts>').replace('<fonts count="1">', '<fonts count="2">').replace(  # noqa: E731
+        "</cellXfs>", '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" applyFont="1"/></cellXfs>').replace('<cellXfs count="1">', '<cellXfs count="2">')
+    sheet = lambda t: t.replace('<c r="C1" t="s">', '<c r="C1" s="1" t="s">').replace("</sheetData>", '</sheetData><hyperlinks><hyperlink ref="B1:B2" r:id="rIdL1" location="part2"/>'  # noqa: E731
+                                                                                     '<hyperlink ref="C1" location="S1!A1" display="다" tooltip="처음"/></hyperlinks>')
+    rels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + rel + "</Relationships>"
+    xs = patch(src, "links-x.xlsx", {"xl/styles.xml": sty, "xl/worksheets/sheet1.xml": sheet}, {"xl/worksheets/_rels/sheet1.xml.rels": rels})
+    t = sheet_import.import_xlsx(xs)[0][0]
+    check("링크 - 엑셀 꼴(범위 링크는 칸마다 · 주소#위치 · 위치만 · 링크 스타일 색 떼기)",
+          cell(t, "B1").get("link") == "https://ex.com/doc.html#part2" and cell(t, "B2").get("link") == "https://ex.com/doc.html#part2"
+          and cell(t, "C1") == {"v": "다", "link": "#S1!A1", "linkTip": "처음"}, {k: t["cells"].get(k) for k in ("B1", "B2", "C1")})
+
+
+# ---------------------------------------------------------------- 2. 정렬 확장
+ALIGN_KEYS = ("v", "align", "valign", "indent", "rot", "vert", "shrink", "wrap")
+
+
+def align_check():
+    cells = {"A1": {"v": "들여", "align": "left", "indent": 2}, "A2": {"v": "오른", "align": "right", "indent": 1}, "A3": {"v": "위로", "rot": 45},
+             "A4": {"v": "아래로", "rot": -30}, "A5": {"v": "세로", "vert": True}, "A6": {"v": "줄여서 맞춤 긴 글", "shrink": True},
+             "A7": {"v": "*", "align": "fill"}, "A8": {"v": "양쪽 맞춤 글", "align": "justify", "valign": "justify"}, "A9": {"v": "균등", "align": "distributed", "valign": "distributed"},
+             "A10": {"v": "끝까지 위", "rot": 90}, "A11": {"v": "끝까지 아래", "rot": -90}}
+    tabs, _, parts = roundtrip(doc_of({"cells": cells}), "align.xlsx")
+    st = parts["xl/styles.xml"]
+    check("정렬 - 파일 형식(indent · textRotation 45/120/255/90/180 · shrinkToFit · fill · justify · distributed)",
+          all(s in st for s in ('indent="2"', 'textRotation="45"', 'textRotation="120"', 'textRotation="255"', 'textRotation="90"', 'textRotation="180"', 'shrinkToFit="1"',
+                                'horizontal="fill"', 'horizontal="justify"', 'horizontal="distributed"', 'vertical="justify"', 'vertical="distributed"')), re.findall(r"<alignment[^>]*>", st))
+    got = {k: {kk: vv for kk, vv in cell(tabs[0], k).items() if kk in ALIGN_KEYS} for k in cells}
+    check("정렬 - 왕복", got == cells, {k: (got[k], cells[k]) for k in cells if got[k] != cells[k]})
+    src, _ = export(doc_of({"cells": {"B1": "가"}}), "align-x0.xlsx")
+    sty = lambda t: t.replace("</cellXfs>", '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" applyAlignment="1"><alignment horizontal="centerContinuous" textRotation="135" indent="3" shrinkToFit="true"/></xf></cellXfs>').replace(  # noqa: E731
+        '<cellXfs count="1">', '<cellXfs count="2">')
+    xs = patch(src, "align-x.xlsx", {"xl/styles.xml": sty, "xl/worksheets/sheet1.xml": lambda t: t.replace('<c r="B1" t="s">', '<c r="B1" s="1" t="s">')})
+    b1 = cell(sheet_import.import_xlsx(xs)[0][0], "B1")
+    check("정렬 - 엑셀 꼴(textRotation 135 = 아래로 45 · indent · shrinkToFit=true · 선택 영역의 가운데 = 가운데)", b1 == {"v": "가", "align": "center", "rot": -45, "indent": 3, "shrink": True}, b1)
+
+
+# ---------------------------------------------------------------- 3. 탭 색 · 숨김 · 머리글 · 확대
+def tabs_check():
+    doc = doc_of({"hidden": True, "tabColor": "#FF0000", "cells": {"A1": 1}}, {"tabColor": "#00B050", "headers": False, "zoom": 85, "cells": {"A1": 2}},
+                 {"hidden": "very", "zoom": 150, "cells": {"A1": 3}})
+    tabs, _, parts = roundtrip(doc, "tabs.xlsx")
+    keys = ("name", "hidden", "tabColor", "headers", "zoom")
+    got = [{k: t.get(k) for k in keys if k in t} for t in tabs]
+    want = [{k: t.get(k) for k in keys if k in t} for t in doc["sheets"]]
+    check("탭 - 색 · 숨김(첫 탭도) · veryHidden · 머리글 · 확대 왕복", got == want, (got, want))
+    wb = parts["xl/workbook.xml"]
+    check("탭 - 첫 탭이 숨김이면 보이는 첫 탭이 활성(activeTab=1)", 'activeTab="1"' in wb and 'state="hidden"' in wb and 'state="veryHidden"' in wb, re.findall(r"<(?:workbookView|sheet) [^>]*>", wb))
+    plain, _ = export(doc_of({"cells": {"A1": 1}}, {"hidden": True, "cells": {}}), "tabs-plain.xlsx")
+    with zipfile.ZipFile(plain) as z:
+        check("탭 - 두째 탭만 숨김이면 활성 그대로(activeTab 없음)", "activeTab" not in z.read("xl/workbook.xml").decode("utf-8"), "")
+
+
+# ---------------------------------------------------------------- 4. 무늬 · 그라데이션 · 대각선 · 이중선 · 첨자 · 이중 밑줄 · indexed 색
+LOOK_KEYS = ("v", "fill", "pat", "grad", "diag", "bd", "va", "u", "color")
+
+
+def look_check():
+    cells = {"A1": {"v": 1, "pat": {"t": "darkGrid", "fg": "#FF0000", "bg": "#FFFF00"}}, "A2": {"v": 2, "pat": {"t": "gray125", "fg": "#000000"}},
+             "A3": {"v": 3, "grad": {"deg": 90, "stops": [[0, "#FFFFFF"], [1, "#4472C4"]]}}, "A4": {"v": 4, "grad": {"stops": [[0, "#FF0000"], [0.5, "#00FF00"], [1, "#0000FF"]]}},
+             "A5": {"v": 5, "grad": {"path": {"l": 0.5, "r": 0.5, "t": 0.5, "b": 0.5}, "stops": [[0, "#FFFFFF"], [1, "#000000"]]}},
+             "A6": {"v": 6, "diag": {"up": True, "c": "#FF0000"}}, "A7": {"v": 7, "diag": {"up": True, "down": True, "c": "#0000FF", "w": 1.5}},
+             "A8": {"v": 8, "bd": {"b": {"c": "#000000", "w": 2.25, "dbl": True}}}, "A9": {"v": "x2", "va": "super"}, "A10": {"v": "H2O", "va": "sub"},
+             "A11": {"v": "이중", "u": "double"}, "A12": {"v": "회계", "u": "singleAccounting"}, "A13": {"v": "한 줄", "u": True},
+             "A14": {"v": 14, "grad": {"deg": 45, "stops": [[0, "#FFFFFF"], [1, "#4472C4"]]}}}
+    tabs, _, parts = roundtrip(doc_of({"cells": cells}), "look.xlsx")
+    st = parts["xl/styles.xml"]
+    check("모양 - 파일 형식(무늬 · gradientFill · diagonalUp/Down · double · vertAlign · 이중 밑줄)",
+          all(s in st for s in ('patternType="darkGrid"', 'patternType="gray125"', '<gradientFill degree="90">', '<gradientFill type="path" left="0.5"', 'diagonalUp="1"', 'diagonalDown="1"',
+                                'style="double"', '<vertAlign val="superscript"/>', '<u val="double"/>', '<u val="singleAccounting"/>')) and "01FE0" not in st, "")
+    got = {k: {kk: vv for kk, vv in cell(tabs[0], k).items() if kk in LOOK_KEYS} for k in cells}
+    check("모양 - 왕복", got == cells, {k: (got[k], cells[k]) for k in cells if got[k] != cells[k]})
+    src, _ = export(doc_of({"cells": {"B1": "가", "B2": "나"}}), "look-x0.xlsx")
+    sty = lambda t: t.replace("</fills>", '<fill><patternFill patternType="solid"><fgColor indexed="22"/><bgColor indexed="64"/></patternFill></fill></fills>').replace(  # noqa: E731
+        '<fills count="2">', '<fills count="3">').replace("</fonts>", '<font><sz val="11"/><color indexed="53"/><name val="Calibri"/></font><font><sz val="11"/><color indexed="12"/><name val="Calibri"/></font></fonts>').replace(
+        '<fonts count="1">', '<fonts count="3">').replace("</cellXfs>", '<xf numFmtId="0" fontId="1" fillId="2" borderId="0" applyFill="1" applyFont="1"/><xf numFmtId="0" fontId="2" fillId="0" borderId="0" applyFont="1"/></cellXfs>').replace(
+        '<cellXfs count="1">', '<cellXfs count="3">').replace("</styleSheet>", '<colors><indexedColors>' + '<rgbColor rgb="FF000000"/>' * 12 + '<rgbColor rgb="FF123456"/></indexedColors></colors></styleSheet>')
+    xs = patch(src, "look-x.xlsx", {"xl/styles.xml": sty, "xl/worksheets/sheet1.xml": lambda t: t.replace('<c r="B1" t="s">', '<c r="B1" s="1" t="s">').replace('<c r="B2" t="s">', '<c r="B2" s="2" t="s">')})
+    t = sheet_import.import_xlsx(xs)[0][0]
+    check("모양 - indexed 색(기본 표 22 · 53 · 통합 문서가 바꾼 12)", cell(t, "B1").get("fill") == "#C0C0C0" and cell(t, "B1").get("color") == "#FF6600" and cell(t, "B2").get("color") == "#123456",
+          (t["cells"].get("B1"), t["cells"].get("B2")))
+
+
+# ---------------------------------------------------------------- 5. 데이터 유효성 전 종류
+def dv_check():
+    dvs = [{"range": "A1:A5", "list": ["가", "나"]}, {"range": "B1:B5", "source": "$H$1:$H$3"},  # 예전 꼴 - 출력이 바뀌지 않아야 한다
+           {"range": "C1:C5", "type": "whole", "v1": 1, "v2": 10, "prompt": {"title": "정수", "text": "1~10"}, "error": {"title": "틀림", "text": "1에서 10까지", "style": "warning"}},
+           {"range": "D1:D5", "type": "decimal", "op": "gt", "v1": 0.5, "blank": False},
+           {"range": "E1:E5", "type": "date", "op": "ge", "v1": 46023, "error": {"style": "information"}},
+           {"range": "F1:F5", "type": "time", "op": "notBetween", "v1": 0.25, "v2": 0.75, "noError": True},
+           {"range": "G1:G5", "type": "textLength", "op": "le", "v1": "$H$1"},
+           {"range": "I1:I5", "type": "custom", "v1": "ISNUMBER(I1)", "prompt": {"text": "숫자만"}, "noPrompt": True},
+           {"range": "J1:J5", "type": "any", "prompt": {"title": "안내", "text": "아무 값"}},
+           {"range": "K1:K5", "list": ["a", "b"], "noDrop": True}]
+    tabs, _, parts = roundtrip(doc_of({"validations": dvs, "cells": {"H1": 5}}), "dv.xlsx")
+    got = tabs[0].get("validations")
+    check("유효성 - 전 종류 왕복(조건 · 값 · 빈 칸 · 드롭다운 · 입력/오류 메시지 · 스타일)", got == dvs, [(a, b) for a, b in zip(got or [], dvs) if a != b] or got)
+    x1 = parts["xl/worksheets/sheet1.xml"]
+    check("유효성 - 파일 형식(whole between · decimal greaterThan · errorStyle · custom 수식 · showDropDown)",
+          all(s in x1 for s in ('type="whole"', 'operator="greaterThan"', 'errorStyle="warning"', 'errorStyle="information"', "<formula1>ISNUMBER(I1)</formula1>", 'showDropDown="1"', 'type="textLength"')), re.findall(r"<dataValidation [^>]*>", x1))
+
+
+# ---------------------------------------------------------------- 6. 페이지 설정
+def print_check():
+    full = {"landscape": True, "paper": 9, "scale": 85, "margins": {"l": 0.5, "r": 0.5, "t": 1, "h": 0.2}, "area": "A1:F30", "titleRows": "1:2", "titleCols": "A:B",
+            "breaks": {"rows": [20, 40], "cols": [6]}, "header": "&C&A", "footer": "&C&P / &N", "gridlines": True, "headings": True, "centerH": True, "centerV": True}
+    fit = {"fitWidth": 1, "fitHeight": 2}
+    old = {"landscape": True, "fitWidth": 1}  # 예전 꼴 - 그대로 돌아와야 한다
+    doc = doc_of({"print": full, "cells": {"A1": 1}}, {"print": fit, "cells": {"A1": 2}}, {"print": old, "cells": {"A1": 3}}, {"cells": {"A1": 4}})
+    out, parts = export(doc, "print.xlsx")
+    d2, _ = sheet_import.to_doc("pr", "인쇄", out)  # 인쇄 영역 · 제목은 이름 정의 - to_doc(asset_root 없음 = 그림 분기 없음)
+    got = [t.get("print") for t in d2["sheets"]]
+    check("페이지 설정 - 왕복(용지 · 배율 · 여백 · 영역 · 제목 행/열 · 쪽 나누기 · 머리글/바닥글 · 눈금선/머리글 인쇄 · 가운데 · 맞춤 · 예전 꼴)", got == [full, fit, old, None], got)
+    wb, x1 = parts["xl/workbook.xml"], parts["xl/worksheets/sheet1.xml"]
+    check("페이지 설정 - 파일 형식(_xlnm.Print_Area · Print_Titles · rowBreaks · printOptions)",
+          "_xlnm.Print_Area" in wb and "_xlnm.Print_Titles" in wb and '<rowBreaks count="2"' in x1 and 'gridLines="1"' in x1 and 'paperSize="9"' in x1, re.findall(r"<definedName[^>]*>[^<]*", wb))
+    check("페이지 설정 - 이름 정의(_xlnm.)는 문서 names 에 새지 않는다", not d2.get("names") and not any(t.get("names") for t in d2["sheets"]), d2.get("names"))
+
+
+# ---------------------------------------------------------------- 7. 시트 보호 · 잠금 칸
+def protect_check():
+    p1 = {"allow": ["selectLockedCells", "selectUnlockedCells"]}
+    p2 = {"allow": ["selectUnlockedCells", "formatCells", "insertRows", "sort", "autoFilter", "objects"]}
+    p3 = {"allow": ["selectLockedCells", "selectUnlockedCells"], "pw": {"legacy": "CC1A"}}
+    p4 = {"allow": ["selectLockedCells", "selectUnlockedCells"], "pw": {"alg": "SHA-512", "hash": "aGFzaA==", "salt": "c2FsdA==", "spin": 100000}}
+    cells = {"A1": {"v": 1, "unlock": True}, "A2": {"f": "=A1*2", "hideF": True}, "A3": 3}
+    doc = doc_of({"protect": p1, "cells": cells}, {"protect": p2, "cells": {"A1": 1}}, {"protect": p3, "cells": {"A1": 1}}, {"protect": p4, "cells": {"A1": 1}}, {"cells": {"A1": 1}})
+    tabs, _, parts = roundtrip(doc, "protect.xlsx")
+    got = [t.get("protect") for t in tabs]
+    check("보호 - 왕복(허용 목록 · 옛 해시 · 새 해시 보존 · 보호 없음)", got == [p1, p2, p3, p4, None], got)
+    a = tabs[0]["cells"]
+    check("보호 - 칸 잠금 풀림 · 수식 숨김", a["A1"].get("unlock") is True and a["A2"].get("hideF") is True and not isinstance(a["A3"], dict), a)
+    x4 = parts["xl/worksheets/sheet4.xml"]
+    check("보호 - 새 해시는 <sheetProtection> 속성으로", 'algorithmName="SHA-512"' in x4 and 'spinCount="100000"' in x4 and 'sheet="1"' in x4, re.findall(r"<sheetProtection[^>]*>", x4))
+
+
+# ---------------------------------------------------------------- 8. 행 · 열 그룹(윤곽)
+def outline_check():
+    o1 = {"rows": {"2": 1, "3": 2, "4": 2, "5": 1}, "cols": {"B": 1, "C": 1}, "closedRows": ["6"], "closedCols": ["D"]}
+    o2 = {"rows": {"3": 1}, "above": True, "left": True}
+    doc = doc_of({"outline": o1, "rows": {"3": 40}, "hiddenRows": ["2", "3", "4", "5"], "hiddenCols": ["B", "C"], "cols": {"C": 120}, "cells": {"A1": 1}}, {"outline": o2, "cells": {"A1": 1}})
+    tabs, _, parts = roundtrip(doc, "outline.xlsx")
+    got = [t.get("outline") for t in tabs]
+    check("그룹 - 왕복(행/열 수준 · 접힌 요약 줄 · 요약 위/왼쪽)", got == [o1, o2], got)
+    t0 = tabs[0]
+    check("그룹 - 숨김은 그대로 · 접힘 표시만 있는 열(D)에 너비가 생기지 않는다", t0.get("hiddenRows") == ["2", "3", "4", "5"] and t0.get("hiddenCols") == ["B", "C"] and "D" not in (t0.get("cols") or {}),
+          (t0.get("hiddenRows"), t0.get("hiddenCols"), t0.get("cols")))
+    x1 = parts["xl/worksheets/sheet1.xml"]
+    check("그룹 - 파일 형식(outlineLevel · collapsed · outlineLevelRow)", 'outlineLevel="2"' in x1 and 'collapsed="1"' in x1 and 'outlineLevelRow="2"' in x1, re.findall(r"<(?:row|col|sheetFormatPr) [^>]*>", x1)[:12])
+
+
+# ---------------------------------------------------------------- 9. 가져오기 경고 - 지금 조용히 사라지던 것마다 한 줄
+def warn_check():
+    doc = doc_of({"conds": [{"range": "A1:A5", "type": "scale", "colors": ["#FFFFFF", "#FF0000"]}], "tables": [{"name": "표1", "ref": "C1:D3", "cols": ["가", "나"], "totals": True}],
+                  "cells": {"A1": 1, "C1": "가", "D1": "나", "C2": 1, "D2": 2}})
+    src, parts = export(doc, "warn-0.xlsx")
+    tbl = next(n for n in parts if n.startswith("xl/tables/"))
+    x14 = ('<extLst><ext uri="{05C60535-1F16-4fd2-B633-F4F36F0B64E0}" xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"><x14:sparklineGroups>'
+           '<x14:sparklineGroup><x14:sparklines><x14:sparkline><xm:f xmlns:xm="http://schemas.microsoft.com/office/excel/2006/main">S1!A1:A5</xm:f><xm:sqref xmlns:xm="http://schemas.microsoft.com/office/excel/2006/main">B1</xm:sqref></x14:sparkline>'
+           '</x14:sparklines></x14:sparklineGroup></x14:sparklineGroups></ext></extLst>')
+
+    def sheet(t):
+        t = t.replace('<cfRule type="colorScale" priority="1">', '<cfRule type="colorScale" priority="1" stopIfTrue="1">')
+        t = re.sub(r"(<colorScale>.*?)(<color [^>]*/>)(<color [^>]*/>)(</colorScale>)", lambda m: m.group(1).replace('<cfvo type="max"/>', '<cfvo type="percentile" val="50"/><cfvo type="max"/>') + m.group(2) + '<color rgb="FFFFFF00"/>' + m.group(3) + m.group(4), t, flags=re.S)
+        t = re.sub(r"<sheetView ([^>]*)/>", r'<sheetView \1><pane xSplit="2000" ySplit="1500" topLeftCell="C5"/></sheetView>', t)
+        t = t.replace("</worksheet>", "<customSheetViews><customSheetView guid=\"{00000000-0000-0000-0000-000000000001}\"/></customSheetViews>" + x14 + "</worksheet>") if "<extLst>" not in t else t
+        return t
+    add = {"xl/pivotTables/pivotTable1.xml": "<pivotTableDefinition/>", "xl/slicers/slicer1.xml": "<slicers/>", "xl/timelines/timeline1.xml": "<timelines/>", "xl/charts/chart1.xml": "<chartSpace/>",
+           "xl/connections.xml": "<connections/>", "xl/externalLinks/externalLink1.xml": "<externalLink/>", "customXml/item1.xml": "<DataMashup xmlns=\"http://schemas.microsoft.com/DataMashup\">AAA</DataMashup>"}
+    edits = {"xl/worksheets/sheet1.xml": sheet, tbl: lambda t: t.replace('<tableColumn id="2" name="나"/>', '<tableColumn id="2" name="나" totalsRowFunction="sum"/>'),
+             "xl/workbook.xml": lambda t: t.replace("</bookViews>", '</bookViews><customWorkbookViews><customWorkbookView name="v" guid="{00000000-0000-0000-0000-000000000002}" windowWidth="1" windowHeight="1" activeSheetId="1"/></customWorkbookViews>')}
+    xs = patch(src, "warn.xlsx", edits, add)
+    _, warnings, _ = sheet_import.import_xlsx(xs)
+    want = ["3색 색조", "True 일 경우 중지", "스파크라인 1개", "창 나누기", "사용자 지정 보기 1개", "요약 행 함수 1개(sum)", "피벗 테이블 1개", "슬라이서 1개 · 시간 표시 막대 1개", "차트 1개",
+            "데이터 연결 · 파워 쿼리", "외부 통합 문서 링크 1개", "통합 문서 사용자 지정 보기 1개"]
+    miss = [w for w in want if not any(w in x for x in warnings)]
+    check("경고 - 종류마다 한 줄(3색 색조 · stopIfTrue · 스파크라인 · 창 나누기 · 사용자 지정 보기 · 요약 행 함수 · 피벗 · 슬라이서/시간 막대 · 차트 · 데이터 연결/파워 쿼리 · 외부 링크)", not miss, (miss, warnings))
+    _, w0, _ = sheet_import.import_xlsx(src)
+    check("경고 - 그런 것이 없는 파일은 새 경고 없음", w0 == [], w0)
+
+
+def main():
+    for st in (sys.stdout, sys.stderr):
+        try:
+            st.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:  # noqa: BLE001
+            pass
+    for fn in [links_check, align_check, tabs_check, look_check, dv_check, print_check, protect_check, outline_check, warn_check]:
+        try:
+            fn()
+        except Exception as e:  # noqa: BLE001 - 한 묶음이 죽어도 나머지는 돈다
+            import traceback
+            traceback.print_exc()
+            check(f"{fn.__name__} 가 끝까지 돌았다", False, f"{type(e).__name__}: {e}")
+    print(f"\n{'실패 ' + str(len(FAILS)) + '건' if FAILS else '모두 통과'}")
+    sys.exit(1 if FAILS else 0)
+
+
+if __name__ == "__main__":
+    main()

@@ -515,7 +515,8 @@
     if (!NexaDoc.accept(S, { keep: keepView, editing: S.edit || S.shapeEd, savedSince, scheduleSave, hist: HIST, dump: deckJson })) return false;  // 다시 읽는 사이 내가 고쳤다 - 읽은 것을 버린다. 내 저장이 서버에서 합친다
     if (!keepView) S.struct = [];
     S.version = got.version;
-    if (!keepView) { const z = +LS.get(`sheetZoom-${S.id}`, 1) || 1; Z = 1; $("#gridIn").style.zoom = ""; if (z !== 1) setTimeout(() => setZoom(z), 0); renderZoom(); }
+    // 기억한 배율이 없으면 첫 탭의 엑셀 확대 비율(zoom %)
+    if (!keepView) { const tz = deck.sheets && deck.sheets[0] && +deck.sheets[0].zoom, z = +LS.get(`sheetZoom-${S.id}`, 0) || (tz >= 10 && tz <= 400 ? tz / 100 : 1); Z = 1; $("#gridIn").style.zoom = ""; if (z !== 1) setTimeout(() => setZoom(z), 0); renderZoom(); }
     S.deck = deck; S.savedJson = deckJson();
     S.dirty = false; S.conflict = false; banner(false);
     if (!keepView) {
@@ -666,7 +667,11 @@
   const LINE_DEF = "#BFBFBF";  // 팔레트에 line 이 없을 때 테두리 색
   function bdColor(v) { if (v === true) v = "line"; if (typeof v !== "string" || !v) return null; const c = palColor(v); return /^#[0-9a-f]{3,8}$/i.test(c) ? c : LINE_DEF; }
   /** 테두리 값 → {t, r, b, l: {c(풀린 색), w(pt), dash?}}. "line"·"#hex" = 네 변 가는 실선(0.75pt), {t,r,b,l} = 변마다(없는 변은 선 없음 · 변 = 색 | {c, w, dash}) - sheetborder.js */
-  function bdSides(bd) { return SB.sides(bd, bdColor); }
+  function bdSides(bd) {
+    const o = SB.sides(bd, bdColor);
+    if (bd && typeof bd === "object") for (const s of ["t", "r", "b", "l"]) if (o[s] && bd[s] && bd[s].dbl) o[s].dbl = true;  // 이중선(가져온 double) - 그리기만 두 줄(edgeCss)
+    return o;
+  }
   /** 칸(td)의 테두리 CSS - b · r = 그 칸 아래·오른쪽 자리에 그릴 변 · t · l = 1행 위 · A열 왼쪽(td 에 border 가 없는 자리) · 변 = {c, w(pt), dash?} | null.
    *  격자 폭은 1px 고정(칸 폭 계산 · 선택 상자 · 틀 고정이 이 전제에 기댄다 - border-width 를 바꾸지 않는다):
    *  1px = border 색(+ 대시 · 점선은 border-style) · 굵은 실선 = border 1px + 나머지를 안쪽 그림자(inset) ·
@@ -676,6 +681,12 @@
     const one = (x, edge, own) => {
       if (!x) return;
       const n = SB.px(x.w), sty = x.dash === "dot" ? "dotted" : "dashed";
+      if (x.dbl) {  // 이중선 - 선 1px · 틈 1px · 선 1px 띠(배경 그림 - 대시 띠와 같은 자리)
+        const hz = edge === "top" || edge === "bottom";
+        if (own) out.push(`border-${edge}-color:transparent`);
+        img.push({ img: `linear-gradient(${hz ? 180 : 90}deg,${x.c} 0 1px,transparent 1px 2px,${x.c} 2px 3px)`, size: hz ? "100% 3px" : "3px 100%", pos: edge === "bottom" ? "left bottom" : edge === "right" ? "right top" : "left top" });
+        return;
+      }
       if (x.dash && n >= 2) { if (own) out.push(`border-${edge}-color:transparent`); img.push(SB.strip(edge, n, x.c, x.dash)); return; }
       if (!own) { if (x.dash) img.push(SB.strip(edge, n, x.c, x.dash)); else shd.push(edge === "top" ? `inset 0 ${n}px 0 ${x.c}` : `inset ${n}px 0 0 ${x.c}`); return; }
       out.push(`border-${edge}-color:${x.c}`); if (x.dash) out.push(`border-${edge}-style:${sty}`);
@@ -801,21 +812,65 @@
   // ---------------------------------------------------------------- 그리기
   const G = { colX: [], rowY: [], rows: 0, cols: 0 };
   function renderAll() { renderFontChip(); renderGrid(); renderTabs(); renderSel(); renderReqs(); if (window.NexaSheetSide) NexaSheetSide.onRender(); if (CMT) CMT.refresh(); }
+  const LINK_COLOR = "#0563C1";
   function cellStyle(o, isNum) {
     const st = [];
     if (o.fill) st.push(`background:${o.fill}`);
     const cv = [];
+    if (o.link && !o.color && !o.u) o = { ...o, color: LINK_COLOR, u: true };  // 칸 링크 - 글자색 · 밑줄을 따로 주지 않았으면 엑셀 하이퍼링크 모양(파랑 밑줄 - export_xlsx 와 같다)
     if (o.color) cv.push(`color:${o.color}`);
     if (o.b) cv.push("font-weight:700");
     if (o.i) cv.push("font-style:italic");
     if (o.u || o.strike) cv.push(`text-decoration:${[o.u ? "underline" : "", o.strike ? "line-through" : ""].filter(Boolean).join(" ")}`);
+    if (o.u === "double" || o.u === "doubleAccounting") cv.push("text-decoration-style:double");  // 이중 밑줄
+    const fx = fillFx(o);  // 채움 무늬 · 그라데이션 · 대각선 - 바탕 색은 칸(td), 그림은 글 상자(.cv) 배경(칸 테두리 띠와 겹치지 않게)
+    if (fx.bg && !o.fill) st.push(`background:${fx.bg}`);
+    if (fx.img) cv.push(`background-image:${fx.img}`);
     if (o.size) cv.push(`font-size:${+o.size}pt`);
     if (o.font) { const ff = cellFamily(o); if (ff) cv.push(`font-family:${ff}`); }
-    const al = o.align || (isNum === "num" ? "right" : isNum === "mid" ? "center" : "left");
-    cv.push(`justify-content:${al === "right" ? "flex-end" : al === "center" ? "center" : "flex-start"}`, `text-align:${al}`);
-    cv.push(`align-items:${o.valign === "top" ? "flex-start" : o.valign === "middle" ? "center" : "flex-end"}`);
-    return [st.join(";"), cv.join(";")];
+    const al = o.align || (isNum === "num" ? "right" : isNum === "mid" ? "center" : "left"), jt = al === "justify" || al === "distributed";
+    cv.push(`justify-content:${al === "right" ? "flex-end" : al === "center" ? "center" : "flex-start"}`, `text-align:${jt ? "justify" : al === "fill" ? "left" : al}`);
+    if (al === "distributed") cv.push("text-align-last:justify");  // 균등 분할 - 마지막 줄까지 양쪽에 맞춘다
+    cv.push(`align-items:${o.valign === "top" ? "flex-start" : o.valign === "middle" || o.valign === "distributed" || o.valign === "justify" ? "center" : "flex-end"}`);
+    const ind = Math.max(0, Math.min(15, +o.indent || 0));  // 들여쓰기 - 엑셀 한 단계 ≈ 9px(오른쪽 정렬은 오른쪽에서)
+    if (ind) cv.push(`padding-${al === "right" ? "right" : "left"}:${4 + ind * 9}px`);
+    const sp = [];  // 글 조각(span) - 회전 · 세로 쌓기 · 양쪽 맞춤 폭
+    if (o.vert) sp.push("writing-mode:vertical-rl", "text-orientation:upright", "white-space:pre");
+    else if (+o.rot) sp.push(`transform:rotate(${-Math.max(-90, Math.min(90, +o.rot))}deg)`, "transform-origin:center", "display:inline-block", "overflow:visible");
+    if (jt) sp.push("width:100%");
+    if (o.va === "super" || o.va === "sub") sp.push("font-size:.7em", "position:relative", `top:${o.va === "super" ? "-.45em" : ".2em"}`);  // 위 · 아래 첨자
+    return [st.join(";"), cv.join(";"), sp.join(";")];
   }
+  const HEXC = (v, d) => (/^#[0-9a-f]{6}/i.test(v || "") ? String(v).slice(0, 7) : d);
+  const mixHex = (a, b, t) => "#" + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - t) + parseInt(b.slice(i, i + 2), 16) * t).toString(16).padStart(2, "0")).join("").toUpperCase();
+  const PAT_MIX = { gray0625: 0.0625, gray125: 0.125, lightGray: 0.25, mediumGray: 0.5, darkGray: 0.75 };
+  /** 셀 키 pat(채움 무늬) · grad(그라데이션) · diag(대각선) → {bg 칸 바탕 색, img 글 상자 배경 그림} - 회색 무늬는 섞은 단색(대표 색) · 줄 무늬는 반복 그림 */
+  function fillFx(o) {
+    const imgs = []; let bg = "";
+    if (o.pat && typeof o.pat === "object" && o.pat.t) {
+      const fg = HEXC(o.pat.fg, "#000000"), b0 = HEXC(o.pat.bg, "#FFFFFF");
+      if (PAT_MIX[o.pat.t]) bg = mixHex(b0, fg, PAT_MIX[o.pat.t]);
+      else {
+        bg = b0; const w = /^dark/.test(o.pat.t) ? 2 : 1, line = (deg) => `repeating-linear-gradient(${deg}deg,${fg} 0 ${w}px,transparent ${w}px 4px)`;
+        imgs.push(...({ Horizontal: [line(0)], Vertical: [line(90)], Down: [line(45)], Up: [line(135)], Grid: [line(0), line(90)], Trellis: [line(45), line(135)] }[o.pat.t.replace(/^(dark|light)/, "")] || []));
+      }
+    }
+    if (o.grad && typeof o.grad === "object" && Array.isArray(o.grad.stops) && o.grad.stops.length >= 2) {
+      const stops = o.grad.stops.map((s) => `${HEXC(s[1], "#FFFFFF")} ${Math.round((+s[0] || 0) * 1000) / 10}%`).join(",");
+      const p = o.grad.path;
+      imgs.unshift(p ? `radial-gradient(circle at ${Math.round((+p.l || 0) * 100)}% ${Math.round((+p.t || 0) * 100)}%,${stops})` : `linear-gradient(${(+o.grad.deg || 0) + 90}deg,${stops})`);  // 엑셀 0° = 왼쪽 → 오른쪽(CSS 90deg)
+      bg = bg || HEXC(o.grad.stops[0][1], "");
+    }
+    const d = o.diag;
+    if (d && typeof d === "object" && (d.up || d.down)) {
+      const c = HEXC(d.c, "#000000"), h = Math.max(0.5, (SB.px(d.w) || 1) / 2), ln = (to) => `linear-gradient(to ${to},transparent calc(50% - ${h}px),${c} calc(50% - ${h}px) calc(50% + ${h}px),transparent calc(50% + ${h}px))`;
+      if (d.up) imgs.unshift(ln("top right"));
+      if (d.down) imgs.unshift(ln("bottom right"));
+    }
+    return { bg, img: imgs.join(",") };
+  }
+  /** 칸 정렬 확장 - 넘치지 않는 칸(채우기 · 양쪽 · 균등 · 회전 · 세로 쌓기 · 셀에 맞춤) */
+  const noSpill = (o) => o.wrap || o.shrink || o.vert || +o.rot || o.align === "fill" || o.align === "justify" || o.align === "distributed";
   // 가상 스크롤 - 행이 VIRT 개를 넘으면 보이는 행 ± VBUF 만 그린다(5,000행에서 고칠 때마다 13만 칸을 다시 그리던 것). 범위에 걸친 병합은 끝까지 넓힌다
   const VIRT = 300, VBUF = 40;
   // 확대·축소(엑셀 아래 확대 막대 · Ctrl+휠) - #gridIn 에 CSS zoom. 격자 좌표(G.colX·rowY·offsetLeft)는 확대 전 px, 스크롤·마우스 이동은 화면 px 라 Z 로 나눈다
@@ -892,10 +947,11 @@
     grid.style.width = G.colX[cols] + "px";  // 표 너비가 auto 면 table-layout: fixed 가 무시돼 긴 글이 열을 넓힌다 - 선택 상자(G.colX)와 칸이 어긋남
     grid.style.fontFamily = baseFamily();  // 문서 글꼴 세트 > 테마 > 엑셀 글꼴 > 작업 공간 세트
     grid.style.fontSize = T && T.size ? `${+T.size}pt` : "";
+    const colOl = (c) => (sh.outline && sh.outline.cols ? Math.min(7, +sh.outline.cols[colName(c)] || 0) : 0);  // 열 그룹 수준 - 머리 위 띠
     const h = [`<colgroup><col style="width:${HW}px">`];
     for (let c = 0; c < cols; c++) if (!colHidden(sh, c)) h.push(`<col style="width:${colW(sh, c)}px">`);
     h.push(`</colgroup><thead><tr><th class="corner" title="모두 선택 (Ctrl+A)"></th>`);
-    for (let c = 0; c < cols; c++) if (!colHidden(sh, c)) h.push(`<th data-col="${c}"${colHidden(sh, c + 1) || (c > 0 && colHidden(sh, c - 1)) ? ' class="hidN" title="옆에 숨긴 열이 있습니다 - 오른쪽 클릭 → 숨기기 취소"' : ""}${c < fz.c ? ` style="left:${G.colX[c]}px;z-index:7"` : ""}>${colName(c)}<span class="rz" data-rzc="${c}"></span></th>`);  // 고정 열의 열 머리 - 가로로 스크롤해도 제 칸 위에 남는다(전에는 머리만 밀려 A 열 위에 D 가 보였다)
+    for (let c = 0; c < cols; c++) if (!colHidden(sh, c)) h.push(`<th data-col="${c}"${colHidden(sh, c + 1) || (c > 0 && colHidden(sh, c - 1)) ? ' class="hidN" title="옆에 숨긴 열이 있습니다 - 오른쪽 클릭 → 숨기기 취소"' : ""}${c < fz.c || colOl(c) ? ` style="${[c < fz.c ? `left:${G.colX[c]}px;z-index:7` : "", colOl(c) ? `box-shadow:inset 0 ${colOl(c) * 2}px 0 #9AA7B8` : ""].filter(Boolean).join(";")}"` : ""}${colOl(c) ? ` title="그룹 수준 ${colOl(c)}"` : ""}>${colName(c)}<span class="rz" data-rzc="${c}"></span></th>`);  // 고정 열의 열 머리 - 가로로 스크롤해도 제 칸 위에 남는다(전에는 머리만 밀려 A 열 위에 D 가 보였다)
     h.push("</tr></thead><tbody>");
     const visN = (a, b, hid) => { let n = 0; for (let i = a; i <= b; i++) if (!hid(sh, i)) n++; return n; };
     const CF = window.NexaSheetX && NexaSheetX.condMap ? NexaSheetX.condMap(sh) : null;  // 조건부 서식(sheetx.js) - 칸 → 덧씌울 서식
@@ -912,7 +968,7 @@
       for (const c of rowCells.get(r) || []) {
         if (c >= cols || colHidden(sh, c) || cover.has(r * 4096 + c)) continue;
         let o = effCell(sh.cells[key(r, c)]); if (CF && CF.has(r * 4096 + c)) o = { ...o, ...CF.get(r * 4096 + c) };
-        if (o.wrap || o.shrink || typeof o.v === "number" || typeof o.v === "boolean" || (o.f && isErrStr(o.v))) continue;
+        if (noSpill(o) || typeof o.v === "number" || typeof o.v === "boolean" || (o.f && isErrStr(o.v))) continue;
         const txt = display(o); if (!txt || /\n/.test(txt)) continue;
         const w0 = G.colX[c + 1] - G.colX[c]; const em = (+o.size || (T && +T.size) || 11) * 4 / 3;  // 글자 크기(px)
         if ([...String(txt)].reduce((n, ch) => n + (ch.charCodeAt(0) > 0x2e7f ? em * 1.15 : em * 0.8), 0) < w0 - 8) continue;  // 분명히 들어가는 짧은 글은 재지 않는다 - 폭의 **위쪽** 어림(전에는 아래쪽 어림(한글 9px)이라 '보통 글 gy 프로' 같은 글이 넘치는데도 건너뛰었다)
@@ -940,7 +996,9 @@
       const rh = rowH(sh, r);
       const thc = [rowHidden(sh, r + 1) || (r > 0 && rowHidden(sh, r - 1)) ? "hidN" : "", fg && r > fg.r1 && r <= fg.r2 ? "flr" : ""].filter(Boolean).join(" ");  // flr - 조건이 걸린 필터의 데이터 행(엑셀은 행 번호가 파랗다)
       const thz = r < fz.r;  // 고정 행 - 행 번호 칸도 셀과 같은 자리에 붙인다(없으면 번호만 스크롤돼 고정 행 옆에 다른 행 번호가 보인다)
-      h.push(`<tr style="height:${rh}px"><th data-row="${r}"${thc || thz ? ` class="${[thc, thz ? "fz" : ""].filter(Boolean).join(" ")}"` : ""}${thz ? ` style="top:${G.rowY[r]}px"` : ""}>${r + 1}<span class="rz" data-rzr="${r}"></span></th>`);
+      const olv = sh.outline && sh.outline.rows ? Math.min(7, +sh.outline.rows[r + 1] || 0) : 0;  // 행 그룹 수준 - 머리 왼쪽 띠(수준마다 2px · 데이터 ▾ 그룹 ›)
+      const ths = [thz ? `top:${G.rowY[r]}px` : "", olv ? `box-shadow:inset ${olv * 2}px 0 0 #9AA7B8` : ""].filter(Boolean).join(";");
+      h.push(`<tr style="height:${rh}px"><th data-row="${r}"${thc || thz ? ` class="${[thc, thz ? "fz" : ""].filter(Boolean).join(" ")}"` : ""}${ths ? ` style="${ths}"` : ""}${olv ? ` title="그룹 수준 ${olv}"` : ""}>${r + 1}<span class="rz" data-rzr="${r}"></span></th>`);
       const OV = overflowRow(r);
       for (let c = 0; c < cols; c++) {
         if (colHidden(sh, c)) continue;
@@ -952,9 +1010,14 @@
         const fx = fmtShow(o), txt = fx.text, err = o.f && isErrStr(o.v);
         if (fx.color && !(cf && cf.color)) o = { ...o, color: fx.color };  // 형식 색([Red] 등)이 칸 글자색보다 앞선다 - 조건부 서식 글자색이 있으면 그것
         const kind = typeof o.v === "number" ? "num" : typeof o.v === "boolean" || err ? "mid" : "txt";
-        const [tdS, cvS] = cellStyle(o, kind);
+        let [tdS, cvS, spS] = cellStyle(o, kind), txtX = txt;
         let span = "", hh = rh;
         if (cm) { span = ` rowspan="${visN(cm.r1, cm.r2, rowHidden)}" colspan="${visN(cm.c1, cm.c2, colHidden)}"`; hh = G.rowY[cm.r2 + 1] - G.rowY[cm.r1]; }
+        if (txt !== "" && (o.shrink || o.align === "fill") && !o.wrap && !o.vert && !+o.rot) {  // 셀에 맞춤(글자를 줄여 칸에) · 채우기(글을 칸 폭만큼 되풀이) - 칸 폭을 재서
+          const w0 = (cm ? G.colX[cm.c2 + 1] - G.colX[cm.c1] : G.colX[c + 1] - G.colX[c]) - 9 - Math.max(0, Math.min(15, +o.indent || 0)) * 9, tw = textPx(o, txt);
+          if (o.align === "fill" && tw > 0) txtX = String(txt).repeat(Math.max(1, Math.floor(w0 / tw)));
+          else if (o.shrink && tw > w0 && w0 > 0) cvS += `;font-size:${Math.max(1, Math.floor((+o.size || defSize()) * (w0 / tw) * 10) / 10)}pt`;
+        }
         const cls = [], extra = [];
         if (r < fz.r || c < fz.c) { cls.push("fz"); extra.push(r < fz.r ? `top:${G.rowY[r]}px` : "", c < fz.c ? `left:${G.colX[c]}px` : ""); if (r < fz.r && c < fz.c) extra.push("z-index:4"); }  // 모서리 칸 - 띠 칸(2) · 띠 겹층(3) 위(sheet.html td.fz 쌓임)
         if (fz.r && r === fz.r - 1) cls.push("fzr"); if (fz.c && c === fz.c - 1) cls.push("fzc");
@@ -962,19 +1025,19 @@
         if (o.note) cls.push("nt");  // 메모 - 오른쪽 위 빨간 삼각형(엑셀과 같다)
         const cmt = SC.cmOf(raw);  // 댓글(스레드 - 공용 nexa-comments.js) - 오른쪽 위 보라 표지(메모와 구분 · 해결된 것은 '해결된 댓글 보기' 때만)
         if (cmt) cls.push(cmt.resolved ? "cm cmd" : "cm");
-        const hl = o.f && !err && HL_RE.test(o.f);
+        const hl = o.link || (o.f && !err && HL_RE.test(o.f));
         const slc = OV.sl.get(c), ovg = OV.ov.get(slc != null ? slc : c), ovS = ovg ? `;width:${G.colX[ovg.R + 1] - G.colX[ovg.L] - 1}px;margin-left:${G.colX[ovg.L] - G.colX[c]}px` : "";
         if (ovg) cls.push(slc != null ? "ovs" : "ovf");
         const so = slc != null && slc !== c ? ovg.o : o, fpx = (+so.size || (T && +T.size) || 11) * 4 / 3;
         const lhS = !so.wrap && fpx * 1.5 > hh - 1 ? `;line-height:${hh - 1}px` : "";  // 큰 글자 - 줄 상자가 칸보다 크면 위가 잘린다 → 줄 높이를 칸에 맞춘다(엑셀처럼 글자만 들어가면 보인다)
-        const cvS2 = slc != null && slc !== c ? cellStyle(ovg.o, "txt")[1] : cvS, txt2 = slc != null && slc !== c ? ovg.txt : txt;  // 조각 - 시작 칸의 글·글꼴을 그대로
+        const cvS2 = slc != null && slc !== c ? cellStyle(ovg.o, "txt")[1] : cvS, txt2 = slc != null && slc !== c ? ovg.txt : txtX;  // 조각 - 시작 칸의 글·글꼴을 그대로
         {  // 테두리
           const r2 = cm ? cm.r2 : r, c2 = cm ? cm.c2 : c, bb = eB.get(r2 * 4096 + c), br = eR.get(r * 4096 + c2);
           extra.push(...edgeCss(bb && bb.s, br && br.s, r === 0 && eT.get(c) ? eT.get(c).s : null, c === 0 && eL.get(r) ? eL.get(r).s : null));
           if (!br && OV.hideR.has(c)) extra.push(slc != null ? "border-right-width:0" : "border-right-color:transparent");  // 조각은 선 자리(1px)에도 글이 이어지게 선을 없앤다
         }
-        h.push(`<td data-r="${r}" data-c="${c}"${span}${cls.length ? ` class="${cls.join(" ")}"` : ""} style="${[tdS, ...extra.filter(Boolean)].filter(Boolean).join(";")}"${o.note ? ` title="${esc(o.note)}"` : cmt ? ` title="${esc("댓글 · " + SC.tip(cmt))}"` : err && ERR_WHY[o.v] ? ` title="${esc(o.v + " - " + ERR_WHY[o.v])}"` : hl ? ' title="Ctrl+클릭 = 링크로 이동"' : ""}>`
-          + `<div class="cv${o.wrap ? " wrap" : ""}" style="height:${hh - 1}px;${cvS2}${ovS}${lhS}"><span>${esc(txt2)}</span></div></td>`);
+        h.push(`<td data-r="${r}" data-c="${c}"${span}${cls.length ? ` class="${cls.join(" ")}"` : ""} style="${[tdS, ...extra.filter(Boolean)].filter(Boolean).join(";")}"${o.note ? ` title="${esc(o.note)}"` : cmt ? ` title="${esc("댓글 · " + SC.tip(cmt))}"` : err && ERR_WHY[o.v] ? ` title="${esc(o.v + " - " + ERR_WHY[o.v])}"` : hl ? ` title="${esc(o.link ? (o.linkTip || o.link) + " - Ctrl+클릭 = 링크로 이동" : "Ctrl+클릭 = 링크로 이동")}"` : ""}>`
+          + `<div class="cv${o.wrap || o.align === "justify" || o.align === "distributed" ? " wrap" : ""}" style="height:${hh - 1}px;${cvS2}${ovS}${lhS}"><span${spS && !(slc != null && slc !== c) ? ` style="${spS}"` : ""}>${esc(txt2)}</span></div></td>`);
       }
       h.push("</tr>");
     }
@@ -1455,7 +1518,8 @@
   function clampRange(g) { return { r1: Math.max(0, Math.min(g.r1, G.rows - 1)), c1: Math.max(0, Math.min(g.c1, G.cols - 1)), r2: Math.max(0, Math.min(g.r2, G.rows - 1)), c2: Math.max(0, Math.min(g.c2, G.cols - 1)) }; }
   function renderTabs() {
     const cnt = (sid) => activeReqs().filter((q) => reqSlide(q) === sid).length;
-    $("#tabs").innerHTML = S.deck.sheets.map((s, i) => `<button class="t${i === S.ti ? " on" : ""}${s.hidden ? " hid" : ""}" data-ti="${i}" title="${esc(s.name)} · id ${esc(s.id)}${s.hidden ? " · 엑셀에서 숨긴 시트" : ""} - 두 번 클릭: 이름 바꾸기 · 오른쪽 클릭: 메뉴">${esc(s.name)}${cnt(s.id) ? `<span class="n">${cnt(s.id)}</span>` : ""}</button>`).join("")
+    const tcS = (s) => (/^#[0-9a-f]{6}$/i.test(s.tabColor || "") ? ` style="box-shadow:inset 0 -3px 0 ${s.tabColor}"` : "");  // 탭 색 - 엑셀처럼 탭 아래 띠
+    $("#tabs").innerHTML = S.deck.sheets.map((s, i) => `<button class="t${i === S.ti ? " on" : ""}${s.hidden ? " hid" : ""}" data-ti="${i}"${tcS(s)} title="${esc(s.name)} · id ${esc(s.id)}${s.hidden ? " · 숨긴 시트" : ""} - 두 번 클릭: 이름 바꾸기 · 오른쪽 클릭: 메뉴">${esc(s.name)}${cnt(s.id) ? `<span class="n">${cnt(s.id)}</span>` : ""}</button>`).join("")
       + `<button class="ib add" data-addtab="1" title="${theme() && (theme().pages || []).length ? "새 탭 · 테마 페이지 추가" : "새 탭"}">＋</button>`;
   }
   function renderToolState() {
@@ -1514,6 +1578,7 @@
   /** 셀 서식(Ctrl+1) - 표시 형식·맞춤·글꼴·채우기를 한 창에서. 바꾼 칸만 고른 범위 모두에 */
   function formatDialog() {
     if (S.edit) endEdit(true);
+    if (lockedIn(S.sel, "formatCells")) return;
     const o = effCell(sheet().cells[key(S.cur.r, S.cur.c)]);
     document.querySelectorAll(".fmtDlg").forEach((x) => x.remove());
     const dlg = document.createElement("div"); dlg.className = "fmtDlg";
@@ -1521,9 +1586,11 @@
     const sizes = NexaFormat.SIZES;
     dlg.innerHTML = `<b>셀 서식 - ${esc(sheet().name)}!${esc(rangeName(clampRange(S.sel)))}</b>
       <div class="sec"><h4>표시 형식</h4><div class="row"><select data-k="fmtp">${FMTS.map(([f, l]) => opt(f, FMTS.some(([x]) => x === (o.fmt || "")) ? o.fmt : "__", l)).join("")}<option value="__"${FMTS.some(([x]) => x === (o.fmt || "")) ? "" : " selected"}>직접 입력</option></select><input data-k="fmt" value="${esc(o.fmt || "")}" placeholder="예: #,##0.00 · 0.0% · yyyy-mm-dd · @"></div><div class="hint" data-k="prev"></div></div>
-      <div class="sec"><h4>맞춤</h4><div class="row">가로 <select data-k="align">${opt("", o.align, "일반")}${opt("left", o.align, "왼쪽")}${opt("center", o.align, "가운데")}${opt("right", o.align, "오른쪽")}</select> 세로 <select data-k="valign">${opt("", o.valign, "아래")}${opt("middle", o.valign, "가운데")}${opt("top", o.valign, "위")}</select><label><input type="checkbox" data-k="wrap"${o.wrap ? " checked" : ""}> 줄바꿈</label></div></div>
-      <div class="sec"><h4>글꼴</h4><div class="row"><label><input type="checkbox" data-k="b"${o.b ? " checked" : ""}> <b>굵게</b></label><label><input type="checkbox" data-k="i"${o.i ? " checked" : ""}> <i>기울임</i></label><label><input type="checkbox" data-k="u"${o.u ? " checked" : ""}> <u>밑줄</u></label><label><input type="checkbox" data-k="strike"${o.strike ? " checked" : ""}> <s>취소선</s></label> 크기 ${NexaFormat.sizeHtml({ attr: 'data-k="size"', list: sizes, value: +(o.size || defSize()), title: "글자 크기(pt)", unit: "pt" })}</div>
+      <div class="sec"><h4>맞춤</h4><div class="row">가로 <select data-k="align">${opt("", o.align, "일반")}${opt("left", o.align, "왼쪽")}${opt("center", o.align, "가운데")}${opt("right", o.align, "오른쪽")}${opt("fill", o.align, "채우기")}${opt("justify", o.align, "양쪽 맞춤")}${opt("distributed", o.align, "균등 분할")}</select> 세로 <select data-k="valign">${opt("", o.valign, "아래")}${opt("middle", o.valign, "가운데")}${opt("top", o.valign, "위")}${opt("justify", o.valign, "양쪽 맞춤")}${opt("distributed", o.valign, "균등 분할")}</select><label><input type="checkbox" data-k="wrap"${o.wrap ? " checked" : ""}> 줄바꿈</label></div>
+        <div class="row">들여쓰기 <input type="number" data-k="indent" min="0" max="15" step="1" value="${+o.indent || 0}" style="width:52px"> 글 회전 <input type="number" data-k="rot" min="-90" max="90" step="1" value="${+o.rot || 0}" style="width:58px" title="도 - 위로 + · 아래로 −">°<label><input type="checkbox" data-k="vert"${o.vert ? " checked" : ""}> 세로 쌓기</label><label><input type="checkbox" data-k="shrink"${o.shrink ? " checked" : ""}> 셀에 맞춤</label></div></div>
+      <div class="sec"><h4>글꼴</h4><div class="row"><label><input type="checkbox" data-k="b"${o.b ? " checked" : ""}> <b>굵게</b></label><label><input type="checkbox" data-k="i"${o.i ? " checked" : ""}> <i>기울임</i></label><label><input type="checkbox" data-k="u"${o.u ? " checked" : ""}> <u>밑줄</u></label><label><input type="checkbox" data-k="strike"${o.strike ? " checked" : ""}> <s>취소선</s></label> 첨자 <select data-k="va">${opt("", o.va, "없음")}${opt("super", o.va, "위 첨자")}${opt("sub", o.va, "아래 첨자")}</select> 크기 ${NexaFormat.sizeHtml({ attr: 'data-k="size"', list: sizes, value: +(o.size || defSize()), title: "글자 크기(pt)", unit: "pt" })}</div>
         <div class="row">글자색 <input type="color" data-k="color" value="${esc(/^#[0-9a-f]{6}$/i.test(o.color || "") ? o.color : "#000000")}"><label><input type="checkbox" data-k="colorOn"${o.color ? " checked" : ""}> 지정</label> 채우기 <input type="color" data-k="fill" value="${esc(/^#[0-9a-f]{6}$/i.test(o.fill || "") ? o.fill : "#FFFFFF")}"><label><input type="checkbox" data-k="fillOn"${o.fill ? " checked" : ""}> 지정</label></div></div>
+      <div class="sec"><h4>보호</h4><div class="row"><label><input type="checkbox" data-k="lock"${o.unlock ? "" : " checked"}> 잠금</label><label><input type="checkbox" data-k="hideF"${o.hideF ? " checked" : ""}> 수식 숨김</label><span class="hint">시트를 보호해야 효과가 있습니다(탭 오른쪽 메뉴 '시트 보호…')</span></div></div>
       <div class="acts"><span class="hint">Enter = 확인 · Esc = 닫기</span><span style="flex:1"></span><button class="chip sm" data-d="no">취소</button><button class="chip sm primary" data-d="ok">확인</button></div>`;
     document.body.appendChild(dlg);
     const g = (k) => dlg.querySelector(`[data-k="${k}"]`);
@@ -1542,10 +1609,13 @@
     const ok = () => {
       const want = { fmt: g("fmt").value.trim() || undefined, align: g("align").value || undefined, valign: g("valign").value || undefined, wrap: g("wrap").checked || undefined,
         b: g("b").checked || undefined, i: g("i").checked || undefined, u: g("u").checked || undefined, strike: g("strike").checked || undefined,
-        size: +g("size").value === defSize() ? undefined : +g("size").value, color: g("colorOn").checked ? g("color").value.toUpperCase() : undefined, fill: g("fillOn").checked ? g("fill").value.toUpperCase() : undefined };
-      const have = { fmt: o.fmt || undefined, align: o.align || undefined, valign: o.valign || undefined, wrap: o.wrap || undefined, b: o.b || undefined, i: o.i || undefined, u: o.u || undefined, strike: o.strike || undefined,
-        size: o.size && +o.size !== defSize() ? +o.size : undefined, color: o.color ? String(o.color).toUpperCase() : undefined, fill: o.fill ? String(o.fill).toUpperCase() : undefined };
+        size: +g("size").value === defSize() ? undefined : +g("size").value, color: g("colorOn").checked ? g("color").value.toUpperCase() : undefined, fill: g("fillOn").checked ? g("fill").value.toUpperCase() : undefined,
+        indent: Math.max(0, Math.min(15, Math.round(+g("indent").value || 0))) || undefined, rot: g("vert").checked ? undefined : Math.max(-90, Math.min(90, Math.round(+g("rot").value || 0))) || undefined, vert: g("vert").checked || undefined, shrink: g("shrink").checked || undefined, va: g("va").value || undefined, unlock: !g("lock").checked || undefined, hideF: g("hideF").checked || undefined };
+      const have = { fmt: o.fmt || undefined, align: o.align || undefined, valign: o.valign || undefined, wrap: o.wrap || undefined, b: o.b || undefined, i: o.i || undefined, u: o.u ? true : undefined, strike: o.strike || undefined,
+        size: o.size && +o.size !== defSize() ? +o.size : undefined, color: o.color ? String(o.color).toUpperCase() : undefined, fill: o.fill ? String(o.fill).toUpperCase() : undefined,
+        indent: +o.indent || undefined, rot: +o.rot || undefined, vert: o.vert || undefined, shrink: o.shrink || undefined, va: o.va || undefined, unlock: o.unlock || undefined, hideF: o.hideF || undefined };
       const patch = {}; for (const k of Object.keys(want)) if (want[k] !== have[k]) patch[k] = want[k];
+      if ("fill" in patch && (o.pat || o.grad)) Object.assign(patch, { pat: undefined, grad: undefined });  // 채우기를 바꾸면 가져온 무늬 · 그라데이션은 지운다(엑셀과 같다)
       close();
       if (Object.keys(patch).length) mutate(() => { const sh = sheet(); eachCell(S.sel, (r, c, k) => { const x = { ...cellObj(sh, k), ...patch }; for (const kk of Object.keys(patch)) if (patch[kk] === undefined) { const st = styleOf(x.s); if (st && st[kk]) x[kk] = kk === "size" ? defSize() : false; else delete x[kk]; } putCell(sh, k, x); }); });
     };
@@ -1562,12 +1632,23 @@
     const d0 = S.deck;
     const sh = sheet(), k = key(S.cur.r, S.cur.c), o = cellObj(sh, k);
     const m = o.f && /^=HYPERLINK\(\s*"((?:[^"]|"")*)"\s*(?:,\s*"((?:[^"]|"")*)")?\s*\)$/i.exec(o.f);
+    if (!m) { cellLink(); return; }  // HYPERLINK() 수식 칸이 아니면 칸 링크(셀 키 link - 엑셀 <hyperlink>와 오간다)
     const addr = await ask("링크 주소 - https://… · #탭!A1 · #A1 · mailto:…", m ? m[1].replace(/""/g, '"') : "", { title: "링크" }); if (addr == null || !sameDoc(d0)) return;
     if (!addr.trim()) { if (m) mutate(() => { const x = { ...cellObj(sh, k) }; delete x.f; x.v = m[2] ? m[2].replace(/""/g, '"') : ""; putCell(sh, k, x); }); return; }
     const cur = m ? (m[2] || "").replace(/""/g, '"') : String(display(effCell(sh.cells[k])) || "");
     const text = await ask("보일 글", cur || addr.trim(), { title: "링크" }); if (text == null || !sameDoc(d0)) return;
     const q = (t) => '"' + t.replace(/"/g, '""') + '"';
     mutate(() => { const x = { ...cellObj(sh, k) }; delete x.v; x.f = `=HYPERLINK(${q(addr.trim())}${text && text !== addr.trim() ? ", " + q(text) : ""})`; putCell(sh, k, x); recalc(); });
+  }
+  /** 칸 링크 넣기 · 고치기 · 지우기(Ctrl+K · 오른쪽 메뉴 '링크…') - 셀 키 link(https://… · mailto:… · #탭!A1 · #A1 · #이름). 주소를 비우면 고른 범위의 링크를 지운다.
+   *  빈 칸이면 보일 글도 묻는다. 고른 범위 모두에 같은 링크(엑셀과 같다) */
+  async function cellLink() {
+    const d0 = S.deck, sh = sheet(), g = clampRange(S.sel), o = cellObj(sh, key(S.cur.r, S.cur.c));
+    const addr = await ask("링크 주소 - https://… · mailto:… · #탭!A1 · #A1 · #이름 (비우면 링크를 지웁니다)", o.link || "", { title: "링크" }); if (addr == null || !sameDoc(d0)) return;
+    const u = addr.trim();
+    if (!u) { mutate(() => eachCell(g, (r, c, k) => { const x = { ...cellObj(sh, k) }; if (x.link) { delete x.link; delete x.linkTip; putCell(sh, k, x); } })); return; }
+    const empty = o.v == null || o.v === "", text = empty && !o.f ? await ask("보일 글", u, { title: "링크" }) : null; if (empty && !o.f && (text == null || !sameDoc(d0))) return;
+    mutate(() => eachCell(g, (r, c, k) => { const x = { ...cellObj(sh, k), link: u }; if (r === S.cur.r && c === S.cur.c && text) x.v = text; putCell(sh, k, x); }));
   }
   function fillFmtSel(cur) {
     const list = FMTS.some(([f]) => f === cur) ? FMTS : [...FMTS, [cur, cur]];
@@ -1673,6 +1754,7 @@
   }
   function focusGrid() { const e = ED(); if (document.activeElement !== e) e.focus({ preventScroll: true }); }
   function startEdit(mode, text) {
+    if (lockedIn({ r1: S.cur.r, c1: S.cur.c, r2: S.cur.r, c2: S.cur.c })) { ED().value = ""; return; }  // 보호된 시트의 잠긴 칸
     const sh = sheet(), k = key(S.cur.r, S.cur.c);
     S.edit = { r: S.cur.r, c: S.cur.c, mode, orig: rawText(sh, k) };
     const e = ED(); e.classList.add("on");
@@ -1684,8 +1766,16 @@
     if (!S.edit) return;
     const e = ED(), text = e.value, { r, c, orig } = S.edit;
     S.edit = null; e.classList.remove("on"); e.value = ""; fmlHl();
-    if (commit && text !== orig) mutate(() => { const sh = sheet(); setInput(sh, key(r, c), text); growSize(sh, r, c); });
+    if (commit && text !== orig) { mutate(() => { const sh = sheet(); setInput(sh, key(r, c), text); growSize(sh, r, c); }); dvAfter(r, c, text); }
     else renderSel();
+  }
+  /** 넣은 값이 데이터 유효성에 맞지 않으면(sheetx.js dvVerdict) - 중지 = 되돌리고 그 칸을 다시 고치게 · 경고 = 계속할지 묻고 아니면 되돌림 · 정보 = 알리기만 */
+  function dvAfter(r, c, text) {
+    const v = window.NexaSheetX && NexaSheetX.dvVerdict ? NexaSheetX.dvVerdict(r, c) : null; if (!v) return;
+    const d0 = S.deck, ti = S.ti;
+    if (v.style === "stop") { undo(); toast(`${v.title} - ${v.text}`, 4000); setTimeout(() => { if (S.deck !== d0 || S.ti !== ti || S.edit) return; selectCell(r, c); startEdit("edit", text); }, 0); return; }
+    if (v.style === "warning") { sure(`${v.text}\n\n계속할까요?`, { title: v.title, ok: "예", cancel: "아니요" }).then((yes) => { if (!yes && S.deck === d0 && S.ti === ti) { undo(); selectCell(r, c); } }); return; }
+    toast(`${v.title} - ${v.text}`, 4000);
   }
   function growSize(sh, r, c) {
     const d = dims(sh); if (r < d.rows && c < d.cols) return;
@@ -1869,8 +1959,9 @@
 
   // ---------------------------------------------------------------- 고치기(서식·지우기·병합·행열)
   function eachCell(g, fn) { for (let r = g.r1; r <= g.r2; r++) for (let c = g.c1; c <= g.c2; c++) fn(r, c, key(r, c)); }
-  function clearRange(g) { mutate(() => { const sh = sheet(); eachCell(g, (r, c, k) => { const o = { ...cellObj(sh, k) }; delete o.v; delete o.f; putCell(sh, k, o); }); }); }
+  function clearRange(g) { if (lockedIn(g)) return; mutate(() => { const sh = sheet(); eachCell(g, (r, c, k) => { const o = { ...cellObj(sh, k) }; delete o.v; delete o.f; putCell(sh, k, o); }); }); }
   function applyStyle(patch) {
+    if (lockedIn(S.sel, "formatCells")) return;
     mutate(() => { const sh = sheet(); eachCell(S.sel, (r, c, k) => { putCell(sh, k, { ...cellObj(sh, k), ...patch }); }); });
   }
   /** 켜고 끄기의 다음 값 - 엑셀과 같게: 고른 범위에 하나라도 꺼진 칸이 있으면 켠다, 전부 켜져 있을 때만 끈다(사용자 결정 2026-12-08).
@@ -1902,6 +1993,7 @@
   }
   /** 켜고 끄기(굵게·줄바꿈 등) - 스타일까지 푼 값 기준(toggleOn). 스타일이 켠 것을 끌 때는 false 로 덮는다 */
   function toggleStyle(t) {
+    if (lockedIn(S.sel, "formatCells")) return;
     const on = toggleOn(t);
     mutate(() => { const sh = sheet(); eachCell(S.sel, (r, c, k) => { const o = cellObj(sh, k), st = styleOf(o.s); putCell(sh, k, { ...o, [t]: on ? true : st && st[t] ? false : undefined }); }); });
   }
@@ -2293,6 +2385,7 @@
     for (const s2 of S.deck.sheets) if (s2.names && typeof s2.names === "object") for (const k of Object.keys(s2.names)) s2.names[k] = nameDef(s2.names[k], s2);
   }
   function pasteText(text) {
+    if (lockedIn(S.sel)) return;
     const sh = sheet(), at = { r: S.sel.r1, c: S.sel.c1 }, clip = S.clip && text.replace(/\r\n?/g, "\n").replace(/\n$/, "") === S.clip.tsv.replace(/\r\n?/g, "\n") ? S.clip : null;
     const grid = clip ? clip.cells : parseTsv(text);
     const h = grid.length, w = Math.max(...grid.map((r) => r.length));
@@ -2507,6 +2600,7 @@
     return out;
   }
   function doFill(g, t, ctrl) {
+    if (lockedIn(t.area || g)) return;
     if (t.shrink) { clearRange(t.area); S.sel = t.keep; renderSel(); return; }
     mutate(() => {
       const sh = sheet();
@@ -2599,6 +2693,99 @@
     inp.addEventListener("keydown", (e) => { if (e.isComposing) return; if (e.key === "Enter") fin(true); if (e.key === "Escape") fin(false); });
     inp.addEventListener("blur", () => fin(true));
   }
+  /** 페이지 설정(엑셀 페이지 레이아웃) - 탭 print {landscape, paper, scale | fitWidth · fitHeight, margins{l,r,t,b,h,f}(인치), area, titleRows, titleCols, breaks{rows, cols}, header, footer, gridlines, headings, centerH, centerV}.
+   *  여백은 cm 로 보이고 인치로 저장한다. 화면 인쇄 미리 보기는 없다 - 엑셀로 내보낼 때 쓰인다 */
+  function pageSetup(i) {
+    if (S.edit) endEdit(true);
+    const sh = S.deck.sheets[i], p = sh.print || {}, d0 = S.deck, mg = p.margins || {};
+    const MG = [["t", "위", 0.75], ["b", "아래", 0.75], ["l", "왼쪽", 0.7], ["r", "오른쪽", 0.7], ["h", "머리글", 0.3], ["f", "바닥글", 0.3]];
+    const PAPERS = [[9, "A4"], [8, "A3"], [11, "A5"], [12, "B4 (JIS)"], [13, "B5 (JIS)"], [1, "Letter"], [5, "Legal"]];
+    const cm = (inch) => Math.round(inch * 2.54 * 100) / 100, fit = p.fitWidth != null || p.fitHeight != null;
+    document.querySelectorAll(".fmtDlg").forEach((x) => x.remove());
+    const dlg = document.createElement("div"); dlg.className = "fmtDlg";
+    const chk = (k, l) => `<label><input type="checkbox" data-k="${k}"${p[k] ? " checked" : ""}> ${esc(l)}</label>`;
+    dlg.innerHTML = `<b>페이지 설정 - ${esc(sh.name)}</b>
+      <div class="sec"><h4>페이지</h4><div class="row">방향 <select data-k="or"><option value="">세로</option><option value="l"${p.landscape ? " selected" : ""}>가로</option></select> 용지 <select data-k="paper"><option value="">기본</option>${PAPERS.map(([n, l]) => `<option value="${n}"${+p.paper === n ? " selected" : ""}>${l}</option>`).join("")}${p.paper && !PAPERS.some(([n]) => n === +p.paper) ? `<option value="${+p.paper}" selected>용지 ${+p.paper}</option>` : ""}</select></div>
+        <div class="row"><label><input type="radio" name="pgfit" data-k="byScale"${fit ? "" : " checked"}> 배율</label> <input type="number" data-k="scale" min="10" max="400" value="${+p.scale || 100}" style="width:60px">% <label><input type="radio" name="pgfit" data-k="byFit"${fit ? " checked" : ""}> 한 쪽에 맞춤 - 가로</label> <input type="number" data-k="fw" min="0" value="${p.fitWidth != null ? +p.fitWidth : 1}" style="width:48px"> × 세로 <input type="number" data-k="fh" min="0" value="${p.fitHeight != null ? +p.fitHeight : 0}" style="width:48px" title="0 = 자동"> 쪽</div></div>
+      <div class="sec"><h4>여백 (cm)</h4><div class="row">${MG.map(([k, l, dft]) => `${l} <input type="number" step="0.1" min="0" data-k="m${k}" value="${cm(mg[k] != null ? +mg[k] : dft)}" style="width:56px">`).join(" ")}</div>
+        <div class="row">${chk("centerH", "가로 가운데")}${chk("centerV", "세로 가운데")}</div></div>
+      <div class="sec"><h4>머리글 / 바닥글</h4><div class="row">머리글 <input data-k="header" value="${esc(p.header || "")}" placeholder="&C&P / &N" style="flex:1"></div><div class="row">바닥글 <input data-k="footer" value="${esc(p.footer || "")}" placeholder="&L&D &R&F" style="flex:1"></div>
+        <div class="hint">엑셀 코드 - &L 왼쪽 · &C 가운데 · &R 오른쪽 · &P 쪽 번호 · &N 전체 쪽 · &D 날짜 · &F 파일 이름 · &A 탭 이름</div></div>
+      <div class="sec"><h4>시트</h4><div class="row">인쇄 영역 <input data-k="area" value="${esc(p.area || "")}" placeholder="A1:F30" style="width:110px"> 반복할 행 <input data-k="titleRows" value="${esc(p.titleRows || "")}" placeholder="1:2" style="width:64px"> 반복할 열 <input data-k="titleCols" value="${esc(p.titleCols || "")}" placeholder="A:B" style="width:64px"></div>
+        <div class="row">쪽 나누기 - 이 행 뒤 <input data-k="bRows" value="${esc(((p.breaks || {}).rows || []).join(","))}" placeholder="20,40" style="width:100px"> 이 열 뒤 <input data-k="bCols" value="${esc(((p.breaks || {}).cols || []).join(","))}" placeholder="6" style="width:70px" title="열 번호(A = 1)"></div>
+        <div class="row">${chk("gridlines", "눈금선 인쇄")}${chk("headings", "행/열 머리글 인쇄")}</div></div>
+      <div class="acts"><span class="hint">엑셀로 내보낼 때 쓰입니다 · Enter = 확인 · Esc = 닫기</span><span style="flex:1"></span><button class="chip sm" data-d="no">취소</button><button class="chip sm primary" data-d="ok">확인</button></div>`;
+    document.body.appendChild(dlg);
+    const g = (k) => dlg.querySelector(`[data-k="${k}"]`);
+    const close = () => { dlg.remove(); focusGrid(); };
+    const nums = (s) => [...new Set(String(s || "").split(/[,\s]+/).map((x) => Math.round(+x)).filter((x) => x > 0))].sort((a, b) => a - b);
+    const ok = () => {
+      const n = {};
+      if (g("or").value === "l") n.landscape = true;
+      if (g("paper").value) n.paper = +g("paper").value;
+      if (g("byFit").checked) { const w = Math.max(0, Math.round(+g("fw").value || 0)), h = Math.max(0, Math.round(+g("fh").value || 0)); if (w) n.fitWidth = w; if (h) n.fitHeight = h; else if (!w) n.fitWidth = 1; }
+      else { const s = Math.round(+g("scale").value || 100); if (s !== 100) n.scale = Math.max(10, Math.min(400, s)); }
+      const m = {}; for (const [k, , dft] of MG) { const v = Math.round((+g("m" + k).value || 0) / 2.54 * 1000) / 1000; if (Math.abs(v - dft) > 0.005) m[k] = v; }
+      if (Object.keys(m).length) n.margins = m;
+      for (const k of ["centerH", "centerV", "gridlines", "headings"]) if (g(k).checked) n[k] = true;
+      for (const k of ["header", "footer"]) if (g(k).value) n[k] = g(k).value;
+      const area = g("area").value.trim().toUpperCase().replace(/\$/g, ""), tr = g("titleRows").value.trim().replace(/\$/g, ""), tc = g("titleCols").value.trim().toUpperCase().replace(/\$/g, "");
+      if (area && !parseRange(area)) { toast("인쇄 영역은 A1:F30 꼴로 적으세요"); return; } if (area) n.area = area;
+      if (tr && !/^\d+:\d+$/.test(tr)) { toast("반복할 행은 1:2 꼴로 적으세요"); return; } if (tr) n.titleRows = tr;
+      if (tc && !/^[A-Z]{1,3}:[A-Z]{1,3}$/.test(tc)) { toast("반복할 열은 A:B 꼴로 적으세요"); return; } if (tc) n.titleCols = tc;
+      const br = nums(g("bRows").value), bc = nums(g("bCols").value); if (br.length || bc.length) n.breaks = { ...(br.length ? { rows: br } : {}), ...(bc.length ? { cols: bc } : {}) };
+      close(); if (S.deck !== d0) return;
+      if (JSON.stringify(n) === JSON.stringify(sh.print || {})) return;
+      mutate(() => { if (Object.keys(n).length) sh.print = n; else delete sh.print; });
+    };
+    dlg.addEventListener("click", (e) => { const b = e.target.closest("[data-d]"); if (b) (b.dataset.d === "ok" ? ok : close)(); });
+    dlg.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Escape") close(); if (e.key === "Enter" && e.target.tagName !== "SELECT") { e.preventDefault(); ok(); } });
+    g("or").focus();
+  }
+  // ---------------------------------------------------------------- 시트 보호 - 탭 protect {allow[엑셀 속성 이름], pw?(가져온 해시 - 보존만)} · 칸 unlock(잠금 풀림) · hideF(수식 숨김)
+  const PROT = [["selectLockedCells", "잠긴 셀 선택"], ["selectUnlockedCells", "잠기지 않은 셀 선택"], ["formatCells", "셀 서식"], ["formatColumns", "열 서식"], ["formatRows", "행 서식"],
+    ["insertColumns", "열 삽입"], ["insertRows", "행 삽입"], ["insertHyperlinks", "하이퍼링크 삽입"], ["deleteColumns", "열 삭제"], ["deleteRows", "행 삭제"], ["sort", "정렬"],
+    ["autoFilter", "자동 필터 사용"], ["pivotTables", "피벗 테이블"], ["objects", "개체 편집"], ["scenarios", "시나리오 편집"]];
+  const PROT_DEF = ["selectLockedCells", "selectUnlockedCells"];
+  /** 보호된 탭에서 범위에 잠긴 칸(unlock 이 없는 칸)이 있으면 알리고 true - what = 허용 항목(formatCells 등)이 켜져 있으면 막지 않는다. 잠기지 않은 칸은 늘 고칠 수 있다(엑셀과 같다) */
+  function lockedIn(g, what) {
+    const sh = sheet(), p = sh && sh.protect; if (!p || typeof p !== "object") return false;
+    if (what && (Array.isArray(p.allow) ? p.allow : PROT_DEF).includes(what)) return false;
+    const gg = clampRange(g); let n = 0;
+    for (let r = gg.r1; r <= gg.r2; r++) for (let c = gg.c1; c <= gg.c2; c++) {
+      if (++n > 50000) break;
+      if (!effCell(sh.cells[key(r, c)]).unlock) { toast("보호된 시트의 잠긴 칸입니다 - 탭 오른쪽 메뉴 '시트 보호 해제' 뒤에 고치세요", 3500); return true; }
+    }
+    return false;
+  }
+  /** 시트 보호 창 - 허용할 것 고르기(엑셀 '시트 보호' 목록). 암호는 만들지 않는다(암호 없는 보호) */
+  function protectDialog(i) {
+    const sh = S.deck.sheets[i], d0 = S.deck;
+    document.querySelectorAll(".fmtDlg").forEach((x) => x.remove());
+    const dlg = document.createElement("div"); dlg.className = "fmtDlg";
+    dlg.innerHTML = `<b>시트 보호 - ${esc(sh.name)}</b>
+      <div class="sec"><h4>이 시트의 모든 사용자에게 허용할 내용</h4>${PROT.map(([k, l]) => `<div class="row"><label><input type="checkbox" data-k="${k}"${PROT_DEF.includes(k) ? " checked" : ""}> ${esc(l)}</label></div>`).join("")}
+        <div class="hint">잠긴 칸(셀 서식 → 보호 → 잠금 - 기본)은 고칠 수 없습니다. 암호는 걸지 않습니다(엑셀에서 연 사람도 바로 해제할 수 있습니다)</div></div>
+      <div class="acts"><span style="flex:1"></span><button class="chip sm" data-d="no">취소</button><button class="chip sm primary" data-d="ok">보호</button></div>`;
+    document.body.appendChild(dlg);
+    const close = () => { dlg.remove(); focusGrid(); };
+    const ok = () => { const allow = PROT.map(([k]) => k).filter((k) => dlg.querySelector(`[data-k="${k}"]`).checked); close(); if (S.deck !== d0) return; mutate(() => { sh.protect = { allow }; }); toast(`"${sh.name}" 을 보호했습니다 - 잠긴 칸은 고칠 수 없습니다`); };
+    dlg.addEventListener("click", (e) => { const b = e.target.closest("[data-d]"); if (b) (b.dataset.d === "ok" ? ok : close)(); });
+    dlg.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Escape") close(); if (e.key === "Enter") { e.preventDefault(); ok(); } });
+    dlg.querySelector("input").focus();
+  }
+  function unprotect(i) {
+    const sh = S.deck.sheets[i], p = sh.protect || {};
+    if (p.pw && (p.pw.legacy || p.pw.hash)) { toast("암호가 있어 해제할 수 없습니다 - 엑셀에서 암호로 해제하세요(보호는 그대로 둡니다)", 4500); return; }
+    mutate(() => { delete sh.protect; }); toast(`"${sh.name}" 의 보호를 풀었습니다`);
+  }
+  /** 탭 색(엑셀 탭 색) - 공용 색 창 · 없음 = 지움 */
+  function tabColor(i) {
+    const sh = S.deck.sheets[i], b = $(`#tabs [data-ti="${i}"]`);
+    const put = (v) => { if (S.deck.sheets[i] !== sh) return; mutate(() => { if (/^#[0-9a-f]{6}$/i.test(v || "")) sh.tabColor = v.toUpperCase(); else delete sh.tabColor; }); };
+    if (window.NexaColor && b) NexaColor.open(b, { value: sh.tabColor || "", groups: colorGroups(), lastKey: "tab", noneLabel: "색 없음", onPick: put });
+    else ask("탭 색 - #RRGGBB (비우면 지움)", sh.tabColor || "", { title: "탭 색" }).then((v) => { if (v != null) put(v.trim()); });
+  }
   function tabMenu(e, i) {
     e.preventDefault();
     const sh = S.deck.sheets[i], n = S.deck.sheets.length;
@@ -2608,6 +2795,13 @@
       { label: "왼쪽으로 옮기기", disabled: i === 0, act: () => mutate(() => { const a = S.deck.sheets; [a[i - 1], a[i]] = [a[i], a[i - 1]]; S.ti = i - 1; }) },
       { label: "오른쪽으로 옮기기", disabled: i === n - 1, act: () => mutate(() => { const a = S.deck.sheets; [a[i + 1], a[i]] = [a[i], a[i + 1]]; S.ti = i + 1; }) },
       { label: "복제", act: () => mutate(() => { const c = clone(sh); c.id = newTabId(); c.name = (sh.name + " (2)").slice(0, 31); SC.reid(c, cmNewId); S.deck.sheets.splice(i + 1, 0, c); S.ti = i + 1; }) },
+      "-",
+      { label: "탭 색…", act: () => tabColor(i) },
+      { label: "페이지 설정…", act: () => pageSetup(i) },
+      sh.protect ? { label: "시트 보호 해제", act: () => unprotect(i) } : { label: "시트 보호…", act: () => protectDialog(i) },
+      { label: sh.hidden ? "숨기기 취소" : "숨기기", disabled: !sh.hidden && S.deck.sheets.filter((t) => !t.hidden).length <= 1, act: () => mutate(() => { if (sh.hidden) delete sh.hidden; else sh.hidden = true; }) },  // 숨긴 탭은 흐리게 남는다(고칠 수 있게) · 보이는 탭이 하나면 숨기지 않는다(엑셀과 같다)
+      ...(S.deck.sheets.some((t) => t.hidden) ? [{ label: "숨긴 시트", sub: S.deck.sheets.map((t, j) => (t.hidden ? { label: `${t.name} 숨기기 취소`, act: () => mutate(() => { delete S.deck.sheets[j].hidden; }) } : null)).filter(Boolean) }] : []),
+      { label: "행·열 머리글 표시(엑셀)", on: sh.headers !== false, act: () => mutate(() => { if (sh.headers === false) delete sh.headers; else sh.headers = false; }) },  // 엑셀 보기 → 머리글 - 이 편집기는 늘 머리글을 보인다(편집에 필요) · 내보낼 때 그대로
       "-",
       { label: "탭 삭제", disabled: n <= 1, act: async () => { const d0 = S.deck; if (!((await sure(`탭 "${sh.name}" 을 지울까요? (Ctrl+Z 로 되돌릴 수 있습니다)`, { title: "탭 삭제", ok: "지우기", danger: true })) && sameDoc(d0)) || S.deck.sheets.length <= 1) return; mutate(() => { S.deck.sheets.splice(i, 1); S.ti = Math.max(0, Math.min(S.ti, S.deck.sheets.length - 1)); }); } },
     ]);
@@ -2753,6 +2947,7 @@
   const HL_RE = /\bHYPERLINK\s*\(/i;
   function followCell(r, c) {
     const raw = sheet().cells[key(r, c)];
+    if (raw && typeof raw === "object" && raw.link) { followHref(raw.link); return true; }  // 칸 링크(셀 키 link - 엑셀 <hyperlink>)가 HYPERLINK() 수식보다 먼저(엑셀과 같다)
     if (!raw || typeof raw !== "object" || !raw.f || !HL_RE.test(raw.f) || !window.NexaCalc) return false;
     const u = NexaCalc.link(S.deck, sheet().id, key(r, c));
     if (u) followHref(u); else toast("링크 주소를 계산하지 못했습니다");
@@ -3003,6 +3198,7 @@
    *  dt = { getData(형식) → 글, files: [File] } - 그림 · Excel 표 · Word 글 + 그림 · PowerPoint 도형 · 이 화면 복사(S.clip) 판정이 모두 여기. 글로 붙여넣기(Ctrl+Shift+V)는 부르는 쪽이 먼저 가른다 */
   function pasteData(dt) {
     const t = dt.getData("text/plain"), imgs = [...(dt.files || [])].filter((f) => /^image\//.test(f.type));
+    if (t && lockedIn(S.sel)) return;  // 보호된 시트의 잠긴 칸에는 붙이지 않는다
     if (imgs.length && !t) {  // 그림만 있으면 지금 칸에 그림(엑셀과 같다) - PowerPoint 도형(서버 PC 클립보드의 고유 형식)이면 떠 있는 도형으로
       const png = imgs.find((f) => f.type === "image/png");
       if (png && window.NexaClip && NexaClip.pptPaste && NexaClip.pptPaste({ base: BASE, deck: S.id, png, plain: "", done: pastePpt, fallback: () => insertImages(imgs) })) return;
@@ -3079,7 +3275,8 @@
       { label: "붙여넣기", key: "Ctrl+V", act: menuPaste },  // Ctrl+V 와 같은 길(PG-178 - 전에는 readText 로 글만)
       { label: "내용 지우기", key: "Delete", act: () => clearRange(g) },
       { label: "셀 서식…", key: "Ctrl+1", act: formatDialog },
-      { label: "서식 지우기", act: () => mutate(() => { const sh = sheet(); eachCell(g, (r, c, k) => { const o = cellObj(sh, k); putCell(sh, k, { v: o.v, f: o.f, cm: o.cm }); }); }) },  // 댓글은 남긴다(엑셀과 같다)
+      { label: "서식 지우기", act: () => mutate(() => { const sh = sheet(); eachCell(g, (r, c, k) => { const o = cellObj(sh, k); putCell(sh, k, { v: o.v, f: o.f, cm: o.cm, link: o.link, linkTip: o.linkTip }); }); }) },  // 댓글 · 링크는 남긴다(엑셀과 같다)
+      { label: cellObj(sheet(), key(S.cur.r, S.cur.c)).link ? "링크 고치기…" : "링크…", key: "Ctrl+K", act: insertLink },
       "-",
       ...(CMT ? [CMT.menuItem()] : []),  // 새 댓글(공용 nexa-comments.js - 세 화면 같은 항목 · 댓글이 있는 칸이면 그 스레드로)
       { label: cellObj(sheet(), key(S.cur.r, S.cur.c)).note ? "메모 고치기…" : "메모 넣기…", key: "Shift+F2", act: noteEdit },
@@ -3255,6 +3452,7 @@
       if (b.dataset.mark) return;  // 공용 글자 서식 단추 - NexaFormat.bind 가 처리했다
       if (t === "al") { const cur = cellObj(sheet(), key(S.cur.r, S.cur.c)).align; applyStyle({ align: cur === b.dataset.v ? undefined : b.dataset.v }); }
       else if (t === "wrap") toggleStyle("wrap");
+      else if (t === "indInc" || t === "indDec") mutate(() => { const sh = sheet(), d = t === "indInc" ? 1 : -1; eachCell(S.sel, (r, c, k) => { const o = cellObj(sh, k), n = Math.max(0, Math.min(15, (+o.indent || 0) + d)); putCell(sh, k, { ...o, indent: n || undefined }); }); });  // 들여쓰기 한 단계(엑셀 0~15)
       else if (t === "clearClr") applyStyle({ color: undefined, fill: undefined });
       else if (t === "merge") toggleMerge();
       else if (t === "rowcol") { rowColMenu(b); return; }

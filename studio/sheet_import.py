@@ -5,7 +5,9 @@
 
 표준 라이브러리(zipfile·ElementTree)만 쓴다. 공유 수식(shared formula)은 셀마다 상대 참조를 옮겨 풀고, 계산값은 v 에 캐시로 둔다.
 그림·도형은 작업 공간 assets/sheets/<id>/ 에 PNG 로 두고 탭 drawings 로 같은 자리에 놓는다 - Excel 이 있으면(Windows) 도형 묶음·글 상자까지
-떠내고(xlsx_shapes.ps1), 없으면 파일 안의 그림(png·jpg·gif)만. 선·차트·피벗은 아직 옮기지 않는다(결과의 warnings 에 적는다).
+떠내고(xlsx_shapes.ps1), 없으면 파일 안의 그림(png·jpg·gif)만. 선·차트·피벗·스파크라인·슬라이서·데이터 연결·외부 링크·창 나누기·사용자 지정 보기·
+3색 색조의 가운데 색·조건부 서식 stopIfTrue·표 요약 행 함수는 옮기지 않는다 - 종류마다 결과의 warnings 에 한 줄씩 적는다(sheet_warnings · book_warnings).
+칸 링크 · 정렬 확장 · 무늬/그라데이션 · 데이터 유효성 전 종류 · 페이지 설정 · 시트 보호 · 행/열 그룹은 옮긴다(export_xlsx 와 왕복 - tests/sheet_xlsx_fidelity_test.py).
 매크로 통합 문서(.xlsm)면 VBA 프로젝트(xl/vbaProject.bin)를 작업 공간 assets/sheets/<id>/ 에 두고 문서 macros 에 적는다 -
 내보내면 .xlsm 으로 매크로가 그대로 들어간다(통합 문서·시트 codeName 도 옮겨 매크로가 시트를 찾게). 매크로 단추·양식 컨트롤은 아직 옮기지 않는다.
 """
@@ -105,11 +107,19 @@ BORDER_W = {"medium": (1.5, None), "thick": (2.25, None), "double": (2.25, None)
 
 
 def border_side(style, c):
-    """XLSX 테두리 style · 색 → bd 의 변 값(thin · hair · 모르는 style = 색 글)"""
+    """XLSX 테두리 style · 색 → bd 의 변 값(thin · hair · 모르는 style = 색 글) · double = {c, w 2.25, dbl}(화면 두 줄 · 내보낼 때 double)"""
     w = BORDER_W.get(style)
     if not w:
         return c
-    return {"c": c, "w": w[0], **({"dash": w[1]} if w[1] else {})}
+    return {"c": c, "w": w[0], **({"dash": w[1]} if w[1] else {}), **({"dbl": True} if style == "double" else {})}
+
+
+# 옛 색 번호(indexed) 0~63 - 엑셀 기본 표(64 · 65 = 시스템 글자 · 바탕 = 색 없음)
+INDEXED = ["000000", "FFFFFF", "FF0000", "00FF00", "0000FF", "FFFF00", "FF00FF", "00FFFF"] * 2 + [
+    "800000", "008000", "000080", "808000", "800080", "008080", "C0C0C0", "808080", "9999FF", "993366", "FFFFCC", "CCFFFF", "660066", "FF8080", "0066CC", "CCCCFF",
+    "000080", "FF00FF", "FFFF00", "00FFFF", "800080", "800000", "008080", "0000FF", "00CCFF", "CCFFFF", "CCFFCC", "FFFF99", "99CCFF", "FF99CC", "CC99FF", "FFCC99",
+    "3366FF", "33CCCC", "99CC00", "FFCC00", "FF9900", "FF6600", "666699", "969696", "003366", "339966", "003300", "333300", "993300", "993366", "333399", "333333"]
+UNDERLINES = {"double": "double", "singleAccounting": "singleAccounting", "doubleAccounting": "doubleAccounting"}  # <u val> → 셀 키 u(한 줄은 true)
 
 
 def import_xlsx(src, title=None):
@@ -119,26 +129,29 @@ def import_xlsx(src, title=None):
     if "xl/workbook.xml" not in names:
         raise ValueError("xl/workbook.xml 이 없다 - Excel 통합 문서가 아니다")
     th = z.read("xl/theme/theme1.xml").decode("utf-8") if "xl/theme/theme1.xml" in names else ""
-    tc = dict(re.findall(r'<a:(dk1|lt1|dk2|lt2|accent\d|hlink)>.*?(?:val|lastClr)="([0-9A-Fa-f]{6})"', th, re.S))
+    tc = dict(re.findall(r'<a:(dk1|lt1|dk2|lt2|accent\d|hlink|folHlink)>.*?(?:val|lastClr)="([0-9A-Fa-f]{6})"', th, re.S))
 
     def color(e):
         if e is None:
             return None
         if e.get("rgb"):
             return "#" + e.get("rgb")[-6:].upper()
-        if e.get("theme") is not None and int(e.get("theme")) < len(THEME_ORDER):
-            h = tc.get(THEME_ORDER[int(e.get("theme"))], "000000")
+        if e.get("theme") is not None and int(e.get("theme")) < len(THEME_ORDER) + 2:  # 10 · 11 = 링크 · 열어 본 링크(엑셀 '하이퍼링크' 스타일 글자색)
+            h = tc.get((THEME_ORDER + ["hlink", "folHlink"])[int(e.get("theme"))], "000000")
             t = float(e.get("tint") or 0)
             return _tint(h, t) if t else "#" + h.upper()
-        if e.get("indexed") is not None:
-            return {"8": "#000000", "9": "#FFFFFF", "10": "#FF0000", "12": "#0000FF", "64": None}.get(e.get("indexed"))
+        if e.get("indexed") is not None and e.get("indexed").isdigit():  # 옛 색 번호 - 통합 문서가 바꾼 표(indexedColors)가 먼저 · 64 · 65 = 시스템 색(없음)
+            ix = int(e.get("indexed"))
+            tbl = idx_colors if ix < len(idx_colors) and idx_colors[ix] else INDEXED
+            return "#" + tbl[ix][-6:].upper() if ix < len(tbl) else None
         return None
     ss = []
     if "xl/sharedStrings.xml" in names:
         for si in ET.fromstring(z.read("xl/sharedStrings.xml")).iter(N + "si"):
             ss.append("".join(t.text or "" for t in si.iter(N + "t")))
     st = ET.fromstring(z.read("xl/styles.xml")) if "xl/styles.xml" in names else None
-    fmts = {int(n.get("numFmtId")): n.get("formatCode") for n in (st.iter(N + "numFmt") if st is not None else [])}
+    idx_colors = [c.get("rgb") or "" for c in st.iter(N + "rgbColor")] if st is not None else []  # <colors><indexedColors> - 통합 문서가 바꾼 옛 색 표
+    fmts ={int(n.get("numFmtId")): n.get("formatCode") for n in (st.iter(N + "numFmt") if st is not None else [])}
     fonts = st.find(N + "fonts") if st is not None else None
     fills = st.find(N + "fills") if st is not None else None
     borders = st.find(N + "borders") if st is not None else None
@@ -178,8 +191,11 @@ def import_xlsx(src, title=None):
                 d["b"] = True
             if f.find(N + "i") is not None and f.find(N + "i").get("val") not in ("0", "false"):
                 d["i"] = True
-            if f.find(N + "u") is not None:
-                d["u"] = True
+            if f.find(N + "u") is not None and f.find(N + "u").get("val") != "none":
+                d["u"] = UNDERLINES.get(f.find(N + "u").get("val"), True)  # 이중 · 회계용 밑줄은 이름 그대로
+            va = f.find(N + "vertAlign")
+            if va is not None and va.get("val") in ("superscript", "subscript"):  # 위 · 아래 첨자
+                d["va"] = "super" if va.get("val") == "superscript" else "sub"
             if f.find(N + "strike") is not None and f.find(N + "strike").get("val") not in ("0", "false"):
                 d["strike"] = True
             c = color(f.find(N + "color"))
@@ -191,11 +207,31 @@ def import_xlsx(src, title=None):
             fn = f.find(N + "name")
             if fn is not None and fn.get("val") and fn.get("val") != base_font["name"]:  # 기본과 다른 칸 글꼴(화면·내보내기 font)
                 d["font"] = fn.get("val")
-        pf = fills[int(x.get("fillId") or 0)].find(N + "patternFill") if fills is not None else None
+        fe = fills[int(x.get("fillId") or 0)] if fills is not None and int(x.get("fillId") or 0) < len(fills) else None
+        pf = fe.find(N + "patternFill") if fe is not None else None
         if pf is not None and pf.get("patternType") == "solid":
             c = color(pf.find(N + "fgColor"))
             if c:
                 d["fill"] = c
+        elif pf is not None and pf.get("patternType") not in (None, "none"):  # 채움 무늬 - 무늬 색(fg) · 바탕 색(bg)
+            pat = {"t": pf.get("patternType")}
+            for k in ("fg", "bg"):
+                c = color(pf.find(N + k + "Color"))
+                if c:
+                    pat[k] = c
+            d["pat"] = pat
+        gf = fe.find(N + "gradientFill") if fe is not None else None
+        if gf is not None:  # 그라데이션 - 선형(degree) · 가운데에서(path)
+            stops = [[float(s.get("position") or 0), color(s.find(N + "color")) or "#FFFFFF"] for s in gf.findall(N + "stop")]
+            if len(stops) >= 2:
+                g = {"deg": float(gf.get("degree") or 0), "stops": [[int(p) if p.is_integer() else p, c] for p, c in stops]}
+                g["deg"] = int(g["deg"]) if g["deg"].is_integer() else g["deg"]
+                if gf.get("type") == "path":
+                    g.pop("deg")
+                    g["path"] = {k: float(gf.get(a) or 0) for k, a in (("l", "left"), ("r", "right"), ("t", "top"), ("b", "bottom"))}
+                elif not g["deg"]:
+                    g.pop("deg")
+                d["grad"] = g
         b = borders[int(x.get("borderId") or 0)] if borders is not None else None
         if b is not None:
             bd = {}
@@ -206,16 +242,39 @@ def import_xlsx(src, title=None):
             if bd:
                 vals = list(bd.values())
                 d["bd"] = vals[0] if len(bd) == 4 and all(isinstance(v, str) and v == vals[0] for v in vals) else bd
+            de = b.find(N + "diagonal")
+            up, dn = b.get("diagonalUp") in ("1", "true"), b.get("diagonalDown") in ("1", "true")
+            if de is not None and de.get("style") and de.get("style") != "none" and (up or dn):  # 대각선 테두리 {up, down, c, w, dash, dbl}
+                sd = border_side(de.get("style"), color(de.find(N + "color")) or "#000000")
+                d["diag"] = {**({"up": True} if up else {}), **({"down": True} if dn else {}), **(sd if isinstance(sd, dict) else {"c": sd})}
+        prot = x.find(N + "protection")
+        if prot is not None:  # 칸 보호 - 잠금 풀림(엑셀 기본은 잠김) · 수식 숨김
+            if prot.get("locked") in ("0", "false"):
+                d["unlock"] = True
+            if prot.get("hidden") in ("1", "true"):
+                d["hideF"] = True
         al = x.find(N + "alignment")
         if al is not None:
-            if al.get("horizontal") in ("left", "center", "right"):
+            if al.get("horizontal") in ("left", "center", "right", "fill", "justify", "distributed"):  # 채우기 · 양쪽 맞춤 · 균등 분할도
                 d["align"] = al.get("horizontal")
             elif al.get("horizontal") == "centerContinuous":
                 d["align"] = "center"
-            if al.get("vertical") in ("top", "center", "bottom"):
+            if al.get("vertical") in ("top", "center", "bottom", "justify", "distributed"):
                 d["valign"] = {"center": "middle"}.get(al.get("vertical"), al.get("vertical"))
             if al.get("wrapText") in ("1", "true"):
                 d["wrap"] = True
+            ind = int(al.get("indent")) if (al.get("indent") or "").isdigit() else 0
+            if ind > 0:  # 들여쓰기 단계
+                d["indent"] = min(15, ind)
+            rot = int(al.get("textRotation")) if (al.get("textRotation") or "").isdigit() else 0
+            if rot == 255:  # 세로 쌓기
+                d["vert"] = True
+            elif 0 < rot <= 90:  # 위로(시계 반대) 0~90
+                d["rot"] = rot
+            elif 90 < rot <= 180:  # 아래로 = -(값 - 90)
+                d["rot"] = 90 - rot
+            if al.get("shrinkToFit") in ("1", "true"):
+                d["shrink"] = True
         style_cache[s] = d
         return d
     wb = ET.fromstring(z.read("xl/workbook.xml"))
@@ -298,10 +357,13 @@ def import_xlsx(src, title=None):
         if sp is not None and sp.get("codeName"):  # 매크로(VBA)가 시트를 부르는 이름
             tab["codeName"] = sp.get("codeName")
         if sh.get("state") in ("hidden", "veryHidden"):
-            tab["hidden"] = True
+            tab["hidden"] = "very" if sh.get("state") == "veryHidden" else True  # "very" = VBA 로만 다시 보이는 숨김(내보낼 때 그대로)
+        tcol = color(sp.find(N + "tabColor")) if sp is not None else None
+        if tcol:  # 탭 색
+            tab["tabColor"] = tcol
         cols = {}
         for cc in x.iter(N + "col"):
-            if cc.get("width"):
+            if cc.get("width") and not (cc.get("customWidth") not in ("1", "true") and (cc.get("outlineLevel") or cc.get("collapsed"))):  # 그룹 표시만 있는 기본 너비 열은 너비를 적지 않는다
                 w = col_px(cc.get("width"), mdw)
                 for ci in range(int(cc.get("min")) - 1, min(int(cc.get("max")), MAX_COLS)):
                     cols[col_name(ci)] = w
@@ -324,15 +386,15 @@ def import_xlsx(src, title=None):
         if v0 is not None:
             if v0.get("showGridLines") in ("0", "false"):
                 tab["grid"] = False
+            if v0.get("showRowColHeaders") in ("0", "false"):  # 행·열 머리글 숨김
+                tab["headers"] = False
+            zs = v0.get("zoomScale")
+            if zs and zs.isdigit() and int(zs) != 100 and 10 <= int(zs) <= 400:  # 확대 비율(%)
+                tab["zoom"] = int(zs)
             pane = v0.find(N + "pane")
             if pane is not None and pane.get("state") in ("frozen", "frozenSplit") and pane.get("topLeftCell"):
                 tab["freeze"] = pane.get("topLeftCell")
-        dvs = []
-        for dv in x.iter(N + "dataValidation"):
-            f1 = dv.find(N + "formula1")
-            if dv.get("type") == "list" and f1 is not None and f1.text:
-                items = f1.text.strip('"').split(",") if f1.text.startswith('"') else None
-                dvs.append({"range": dv.get("sqref"), **({"list": items} if items else {"source": f1.text})})
+        dvs = [d for d in (dv_of(dv) for dv in x.iter(N + "dataValidation")) if d]
         if dvs:
             tab["validations"] = dvs
         tab["size"] = {"rows": max(maxr + 20, 50), "cols": max(maxc + 2, 12)}
@@ -357,6 +419,14 @@ def import_xlsx(src, title=None):
             tab["conds"] = conds
         if skipped:
             warnings.append(f"{tab['name']}: 조건부 서식 {skipped}개(수식·아이콘·데이터 막대 등)는 옮기지 않았다")
+        rules = [r for cf in x.iter(N + "conditionalFormatting") for r in cf.findall(N + "cfRule")]
+        n3 = sum(1 for r in rules if r.get("type") == "colorScale" and r.find(N + "colorScale") is not None and len(r.find(N + "colorScale").findall(N + "color")) > 2)
+        if n3:
+            warnings.append(f"{tab['name']}: 3색 색조 {n3}개는 2색(가장 작은 값 · 가장 큰 값 색)으로 옮겼다 - 가운데 색은 빠진다")
+        nst = sum(1 for r in rules if r.get("stopIfTrue") in ("1", "true"))
+        if nst:
+            warnings.append(f"{tab['name']}: 조건부 서식의 'True 일 경우 중지' {nst}개는 옮기지 않았다 - 뒤 규칙도 함께 칠해질 수 있다")
+        sheet_warnings(x, tab["name"], warnings)
         af = x.find(N + "autoFilter")  # 시트 자동 필터(엑셀 표의 필터는 표 파트에 따로 있다)
         if af is not None and af.get("ref"):
             flt, lost = filter_of(af, dxfs, color)
@@ -407,6 +477,9 @@ def import_xlsx(src, title=None):
             tx = ET.fromstring(z.read(tp))
             t = {"name": tx.get("displayName") or tx.get("name"), "ref": tx.get("ref"),
                  "cols": [c.get("name") for c in tx.iter(N + "tableColumn")]}
+            fns = [c.get("totalsRowFunction") for c in tx.iter(N + "tableColumn") if c.get("totalsRowFunction") not in (None, "none")]
+            if fns:  # 요약 행 함수 - 요약 행이 있다는 것(totals)과 칸 값 · 수식만 옮긴다
+                warnings.append(f"{tab['name']}: 표 {t['name']} 요약 행 함수 {len(fns)}개({', '.join(sorted(set(fns)))})는 표 설정으로 옮기지 않았다 - 요약 칸의 값 · 수식은 그대로")
             if tx.get("headerRowCount") == "0":
                 t["header"] = False
             if int(tx.get("totalsRowCount") or 0):
@@ -418,10 +491,242 @@ def import_xlsx(src, title=None):
                 tables.append(t)
         if tables:
             tab["tables"] = tables
+        read_links(z, x, part, cells, tc)
+        pr = print_of(x)
+        if pr:
+            tab["print"] = pr
+        pt = protect_of(x.find(N + "sheetProtection"))
+        if pt:
+            tab["protect"] = pt
+        ol = outline_of(x, sp)
+        if ol:
+            tab["outline"] = ol
         sheet_border.fold_tab(tab)  # 칸 테두리 - 병합 안 가려진 칸의 bd 는 버리고 바깥 변만 왼쪽 위 칸에 · Excel 이 두 칸에 겹쳐 쓴 맞닿은 변은 소유 칸 하나로(PG-194)
 
         tabs.append(tab)
+    book_warnings(z, wb, warnings)
     return tabs, warnings, base_font
+
+
+DV_TYPES = {"whole": "whole", "decimal": "decimal", "date": "date", "time": "time", "textLength": "textLength", "custom": "custom", "none": "any"}
+DV_OPS = {"between": "between", "notBetween": "notBetween", "equal": "eq", "notEqual": "ne", "greaterThan": "gt", "lessThan": "lt", "greaterThanOrEqual": "ge", "lessThanOrEqual": "le"}
+
+
+def dv_of(dv):
+    """<dataValidation> → 탭 validations 항목(export_xlsx.dv_option 의 짝) - 목록은 전과 같은 꼴 {range, list | source}, 그 밖은 type · op(사이면 생략) · v1 · v2(수 또는 수식 글).
+    엑셀 기본(빈 칸 무시 · 입력/오류 메시지 보임 · 중지)과 다른 것만 적는다 - blank:false · noDrop · noPrompt · noError · prompt{title, text} · error{title, text, style}"""
+    t = dv.get("type") or "none"
+    f1, f2 = dv.find(N + "formula1"), dv.find(N + "formula2")
+    s1, s2 = (f1.text if f1 is not None else None), (f2.text if f2 is not None else None)
+
+    def num(s):
+        try:
+            v = float(s)
+            return int(v) if v.is_integer() else v
+        except (TypeError, ValueError):
+            return s
+    if t == "list":
+        if not s1:
+            return None
+        items = s1.strip('"').split(",") if s1.startswith('"') else None
+        out = {"range": dv.get("sqref"), **({"list": items} if items else {"source": s1})}
+    elif t in DV_TYPES:
+        out = {"range": dv.get("sqref"), "type": DV_TYPES[t]}
+        if t == "custom":
+            if not s1:
+                return None
+            out["v1"] = s1
+        elif t != "none":
+            op = DV_OPS.get(dv.get("operator") or "between", "between")
+            if not s1 or (op in ("between", "notBetween") and not s2):
+                return None
+            if op != "between":
+                out["op"] = op
+            out["v1"] = num(s1)
+            if op in ("between", "notBetween"):
+                out["v2"] = num(s2)
+    else:
+        return None
+    on = lambda k: dv.get(k) in ("1", "true")  # noqa: E731
+    if not on("allowBlank"):
+        out["blank"] = False
+    if on("showDropDown"):  # 이름과 반대로 '칸 안 드롭다운 감춤'
+        out["noDrop"] = True
+    pr = {k: dv.get(a) for k, a in (("title", "promptTitle"), ("text", "prompt")) if dv.get(a)}
+    er = {k: dv.get(a) for k, a in (("title", "errorTitle"), ("text", "error")) if dv.get(a)}
+    if dv.get("errorStyle") in ("warning", "information"):
+        er["style"] = dv.get("errorStyle")
+    if pr:
+        out["prompt"] = pr
+        if not on("showInputMessage"):
+            out["noPrompt"] = True
+    if er:
+        out["error"] = er
+    if not on("showErrorMessage"):
+        out["noError"] = True
+    if t == "none" and not pr:
+        return None
+    return out
+
+
+MARGINS = {"left": ("l", 0.7), "right": ("r", 0.7), "top": ("t", 0.75), "bottom": ("b", 0.75), "header": ("h", 0.3), "footer": ("f", 0.3)}
+
+
+def print_of(x):
+    """시트 페이지 설정 → 탭 print(export_xlsx.print_setup 의 짝) - 방향 · 용지 · 배율 · 한 쪽에 맞춤 · 여백(기본과 다를 때) · 머리글/바닥글 ·
+    눈금선/머리글 인쇄 · 가운데 맞춤 · 수동 쪽 나누기. 인쇄 영역 · 제목 행/열은 이름 정의(_xlnm.)라 import_names 가 더한다"""
+    pr = {}
+    ps, sp = x.find(N + "pageSetup"), x.find(N + "sheetPr")
+    if ps is not None:
+        if ps.get("orientation") == "landscape":
+            pr["landscape"] = True
+        if (ps.get("paperSize") or "").isdigit():
+            pr["paper"] = int(ps.get("paperSize"))
+        if (ps.get("scale") or "").isdigit() and int(ps.get("scale")) != 100:
+            pr["scale"] = int(ps.get("scale"))
+        fit = sp is not None and sp.find(N + "pageSetUpPr") is not None and sp.find(N + "pageSetUpPr").get("fitToPage") in ("1", "true")
+        if fit:  # 한 쪽에 맞춤 - 값이 없으면 엑셀 기본 1 · 0 = 자동
+            fw, fh = int(ps.get("fitToWidth") or 1), int(ps.get("fitToHeight") or 1)
+            if fw:
+                pr["fitWidth"] = fw
+            if fh:
+                pr["fitHeight"] = fh
+    pm = x.find(N + "pageMargins")
+    if pm is not None:
+        mg = {k: float(pm.get(a)) for a, (k, d) in MARGINS.items() if pm.get(a) and abs(float(pm.get(a)) - d) > 1e-6}
+        if mg:
+            pr["margins"] = mg
+    po = x.find(N + "printOptions")
+    if po is not None:
+        for a, k in (("gridLines", "gridlines"), ("headings", "headings"), ("horizontalCentered", "centerH"), ("verticalCentered", "centerV")):
+            if po.get(a) in ("1", "true"):
+                pr[k] = True
+    hf = x.find(N + "headerFooter")
+    if hf is not None:
+        for a, k in (("oddHeader", "header"), ("oddFooter", "footer")):
+            e = hf.find(N + a)
+            if e is not None and e.text:
+                pr[k] = e.text
+    bk = {k: [int(b.get("id")) for b in (x.find(N + tag) or []) if (b.get("id") or "").isdigit() and b.get("man") in ("1", "true")] for k, tag in (("rows", "rowBreaks"), ("cols", "colBreaks"))}
+    bk = {k: v for k, v in bk.items() if v}
+    if bk:
+        pr["breaks"] = bk
+    return pr
+
+
+# 시트 보호 속성 - 값 1 = 막음. 앞 넷은 속성이 없으면 허용(엑셀 기본), 나머지는 0 일 때만 허용
+PROTECT_OPEN = ("objects", "scenarios", "selectLockedCells", "selectUnlockedCells")
+PROTECT_SHUT = ("formatCells", "formatColumns", "formatRows", "insertColumns", "insertRows", "insertHyperlinks", "deleteColumns", "deleteRows", "sort", "autoFilter", "pivotTables")
+PROTECT_ALL = ("selectLockedCells", "selectUnlockedCells", "formatCells", "formatColumns", "formatRows", "insertColumns", "insertRows", "insertHyperlinks", "deleteColumns", "deleteRows",
+               "sort", "autoFilter", "pivotTables", "objects", "scenarios")  # 엑셀 '시트 보호' 창 · 화면 sheet.js PROT 순서
+
+
+def protect_of(sp):
+    """<sheetProtection sheet="1"> → 탭 protect {allow(허용 목록 - 엑셀 속성 이름), pw?(해시 그대로 - legacy 또는 alg · hash · salt · spin)}"""
+    if sp is None or sp.get("sheet") not in ("1", "true"):
+        return None
+    on = lambda a: sp.get(a) in ("1", "true")  # noqa: E731
+    out = {"allow": [a for a in PROTECT_ALL if (a in PROTECT_OPEN and not on(a)) or (a in PROTECT_SHUT and sp.get(a) in ("0", "false"))]}
+    pw = {k: sp.get(a) for a, k in (("password", "legacy"), ("algorithmName", "alg"), ("hashValue", "hash"), ("saltValue", "salt"), ("spinCount", "spin")) if sp.get(a)}
+    if pw.get("spin", "").isdigit():
+        pw["spin"] = int(pw["spin"])
+    if pw:
+        out["pw"] = pw
+    return out
+
+
+def outline_of(x, sp):
+    """행 · 열 그룹(윤곽) → 탭 outline {rows{"5": 수준}, cols{"B": 수준}, closedRows, closedCols, above, left}(export_xlsx.outline_set 의 짝)"""
+    ol = {}
+    rows = {r.get("r"): int(r.get("outlineLevel")) for r in x.iter(N + "row") if (r.get("outlineLevel") or "0").isdigit() and int(r.get("outlineLevel") or 0) > 0 and r.get("r")}
+    cr = [r.get("r") for r in x.iter(N + "row") if r.get("collapsed") in ("1", "true") and r.get("r")]
+    cols, cc = {}, []
+    for c in x.iter(N + "col"):
+        lv = int(c.get("outlineLevel")) if (c.get("outlineLevel") or "").isdigit() else 0
+        for ci in range(int(c.get("min")) - 1, min(int(c.get("max")), MAX_COLS)):
+            if lv > 0:
+                cols[col_name(ci)] = lv
+            if c.get("collapsed") in ("1", "true"):
+                cc.append(col_name(ci))
+    for k, v in (("rows", rows), ("cols", cols), ("closedRows", cr), ("closedCols", cc)):
+        if v:
+            ol[k] = v
+    op = sp.find(N + "outlinePr") if sp is not None else None
+    if op is not None and op.get("summaryBelow") in ("0", "false"):
+        ol["above"] = True
+    if op is not None and op.get("summaryRight") in ("0", "false"):
+        ol["left"] = True
+    return ol if (ol.get("rows") or ol.get("cols")) else None
+
+
+def sheet_warnings(x, name, warnings):
+    """시트 하나에서 말없이 사라지던 것 - 스파크라인 · 창 나누기 · 사용자 지정 보기(경고 한 줄씩)"""
+    ns = sum(1 for e in x.iter() if isinstance(e.tag, str) and e.tag.endswith("}sparkline"))  # x14:sparkline(extLst 안)
+    if ns:
+        warnings.append(f"{name}: 스파크라인 {ns}개는 옮기지 않았다")
+    for v in x.iter(N + "sheetView"):
+        p = v.find(N + "pane")
+        if p is not None and (p.get("state") == "split" or (p.get("state") is None and (p.get("xSplit") or p.get("ySplit")))):
+            warnings.append(f"{name}: 창 나누기는 옮기지 않았다(틀 고정만 옮긴다)")
+            break
+    ncv = len(list(x.iter(N + "customSheetView")))
+    if ncv:
+        warnings.append(f"{name}: 사용자 지정 보기 {ncv}개는 옮기지 않았다")
+
+
+def book_warnings(z, wb, warnings):
+    """통합 문서 전체에서 말없이 사라지던 것 - 피벗 테이블 · 슬라이서/시간 표시 막대 · 차트 · 데이터 연결/파워 쿼리 · 외부 링크 · 사용자 지정 보기"""
+    names = z.namelist()
+    cnt = lambda rx: sum(1 for n in names if re.match(rx, n))  # noqa: E731
+    pv = cnt(r"xl/pivotTables/pivotTable\d+\.xml$")
+    if pv:
+        warnings.append(f"피벗 테이블 {pv}개는 옮기지 않았다 - 엑셀이 저장한 값은 칸에 그대로 남는다(GROUPBY · PIVOTBY 수식으로 다시 만들 수 있다)")
+    sl, tl = cnt(r"xl/slicers/slicer\d+\.xml$"), cnt(r"xl/timelines/timeline\d+\.xml$")
+    if sl or tl:
+        warnings.append(" · ".join(x for x in (f"슬라이서 {sl}개" if sl else "", f"시간 표시 막대 {tl}개" if tl else "") if x) + "는 옮기지 않았다 - 걸러 둔 결과는 남지 않는다")
+    ch = cnt(r"xl/charts/chart\d+\.xml$")
+    if ch:
+        warnings.append(f"차트 {ch}개는 차트로 옮기지 않는다 - Excel 이 있는 PC 에서 가져오면 그림으로, 없으면 빠진다(시트 범위를 슬라이드 차트로 연결해 다시 만들 수 있다)")
+    con, qt = "xl/connections.xml" in names, cnt(r"xl/queryTables/queryTable\d+\.xml$")
+    pq = any(n.startswith("customXml/item") and b"DataMashup" in z.read(n)[:4000] for n in names if n.startswith("customXml/item") and n.endswith(".xml"))
+    if con or qt or pq:
+        warnings.append("데이터 연결 · 파워 쿼리" + (" (쿼리 표 %d개)" % qt if qt else "") + "는 옮기지 않았다 - 마지막으로 가져온 값만 칸에 남고 새로 고칠 수 없다")
+    el = cnt(r"xl/externalLinks/externalLink\d+\.xml$")
+    if el:
+        warnings.append(f"외부 통합 문서 링크 {el}개는 옮기지 않았다 - 그 값을 쓰는 수식은 엑셀이 마지막에 계산한 값을 그대로 둔다")
+    ncv = len(list(wb.iter(N + "customWorkbookView")))
+    if ncv:
+        warnings.append(f"통합 문서 사용자 지정 보기 {ncv}개는 옮기지 않았다")
+
+
+def read_links(z, x, part, cells, tc):
+    """시트 <hyperlinks> → 셀 키 link("https://…" · "mailto:…" · 문서 안 위치 "#탭!A1" · 다른 파일 경로) · linkTip(풍선말).
+    주소(r:id → 시트 rels 의 Target) + 위치(location)면 "주소#위치". 범위(ref="A1:B2")에 건 링크는 칸마다(5000칸까지).
+    링크 칸의 기본 모양(엑셀 '하이퍼링크' 스타일 - 테마 링크 색 · #0563C1 · #0000FF 에 밑줄 한 줄)은 떼어 둔다 - 화면 · 내보내기가 link 만 보고 그 모양을 다시 입힌다"""
+    rels = {r.get("Id"): r.get("Target") or "" for r in _rels_of(z, part) if r.get("Type", "").endswith("/hyperlink")}
+    plain = {"#0563C1", "#0000FF"} | ({"#" + tc["hlink"].upper()} if tc.get("hlink") else set())
+    n = 0
+    for hl in x.iter(N + "hyperlink"):
+        tgt, loc = rels.get(hl.get(R + "id"), ""), hl.get("location") or ""
+        link = (tgt + ("#" + loc if loc else "")) if tgt else ("#" + loc if loc else "")
+        a, _, b = str(hl.get("ref") or "").partition(":")
+        (r1, c1), (r2, c2) = split_ref(a), split_ref(b or a)
+        if not link or r1 is None or r2 is None:
+            continue
+        for rr in range(r1, min(r2, MAX_ROWS - 1) + 1):
+            for cc in range(c1, min(c2, MAX_COLS - 1) + 1):
+                n += 1
+                if n > 5000:
+                    return
+                ref = f"{col_name(cc)}{rr + 1}"
+                c0 = cells.get(ref)
+                o = {**(c0 if isinstance(c0, dict) else {} if c0 is None else {"v": c0}), "link": link}
+                if hl.get("tooltip"):
+                    o["linkTip"] = hl.get("tooltip")
+                if o.get("u") is True and str(o.get("color", "")).upper() in plain:
+                    o.pop("u")
+                    o.pop("color")
+                cells[ref] = o
 
 
 def _offset_px(tab, r, c):
@@ -671,6 +976,22 @@ def _rels_of(z, part):
     return list(ET.fromstring(z.read(rp))) if rp in z.namelist() else []
 
 
+def print_names(tab, nm, ref):
+    """_xlnm.Print_Area("'탭'!$A$1:$F$30" - 여러 조각이면 첫 조각) · _xlnm.Print_Titles("'탭'!$1:$2,'탭'!$A:$B") → tab print area · titleRows · titleCols"""
+    pr = tab.setdefault("print", {})
+    for part in re.split(r",(?=(?:[^']*'[^']*')*[^']*$)", ref):
+        rng = part.split("!")[-1].replace("$", "").strip()
+        if nm == "_xlnm.Print_Area":
+            if re.fullmatch(r"[A-Z]{1,3}\d+:[A-Z]{1,3}\d+", rng) and "area" not in pr:
+                pr["area"] = rng
+        elif re.fullmatch(r"\d+:\d+", rng):
+            pr["titleRows"] = rng
+        elif re.fullmatch(r"[A-Z]{1,3}:[A-Z]{1,3}", rng):
+            pr["titleCols"] = rng
+    if not pr:
+        tab.pop("print")
+
+
 def import_names(z, doc, warnings):
     """이름 정의(엑셀 이름 관리자) → 문서 names(통합 문서 범위)·탭 names(시트 범위, localSheetId). 계산기가 =SUM(매출) 을 계산한다.
     엑셀 내부 이름(_xlnm.Print_Area 등)·숨은 이름·외부 통합 문서 참조([1]…)·깨진 참조(#REF!)는 뺀다."""
@@ -680,6 +1001,11 @@ def import_names(z, doc, warnings):
     skipped = 0
     for d in wbx.iter(N + "definedName"):
         nm, ref = d.get("name") or "", (d.text or "").strip()
+        if nm in ("_xlnm.Print_Area", "_xlnm.Print_Titles") and d.get("localSheetId") is not None and int(d.get("localSheetId")) < len(order):  # 인쇄 영역 · 제목 행/열 → 탭 print
+            tab = tabs.get(order[int(d.get("localSheetId"))])
+            if tab is not None:
+                print_names(tab, nm, ref)
+            continue
         if not nm or not ref or nm.lower().startswith(("_xlnm.", "_xlfn.", "_xlpm.")) or d.get("hidden") == "1":
             continue
         if "[" in ref.split("!")[0] or "#REF!" in ref:
