@@ -56,8 +56,8 @@
      "js": "document.querySelector('[data-sel=\"e02\"]').click(); await new Promise(r=>setTimeout(r,400)); const F=document.querySelector('#ftb'); const on=F.querySelector('[data-f=\"link\"]').classList.contains('on') && F.querySelector('[data-f=\"shadow\"]').classList.contains('on'); F.querySelector('[data-f=\"link\"]').click(); const del=await until(()=>[...document.querySelectorAll('#menu button')].find(b=>b.textContent.includes('링크 지우기')), 3000); if(!del) return 'no del'; del.click(); await new Promise(r=>setTimeout(r,400)); const off=!document.querySelector('#ftb [data-f=\"link\"]').classList.contains('on'); document.querySelector('#undoBtn').click(); await until(()=>on && off, 3000); return on && off ? true : 'on='+on+' off='+off"
     },
     {
-     "name": "  회전 메뉴 → 90° → rot=90",
-     "js": "document.querySelector('#ftb [data-f=\"rot\"]').click(); const it=await until(()=>[...document.querySelectorAll('#menu button')].find(b=>b.textContent.trim()==='90°'), 3000); if(!it) return 'no 90'; it.click(); await new Promise(r=>setTimeout(r,400)); const v=document.querySelector('#tab-props input[data-k=\"rot\"]').value; document.querySelector('#undoBtn').click(); await until(()=>v==='90', 3000); return v==='90' ? true : 'rot='+v"
+     "name": "  회전 메뉴 → '회전 90°'(공용 rotItems 문구 0.26.14) → rot=90",
+     "js": "document.querySelector('#ftb [data-f=\"rot\"]').click(); const it=await until(()=>[...document.querySelectorAll('#menu button')].find(b=>b.textContent.replace(/^✓\\s*/,'').trim()==='회전 90°'), 3000); if(!it) return 'no 90'; it.click(); await new Promise(r=>setTimeout(r,400)); const v=document.querySelector('#tab-props input[data-k=\"rot\"]').value; document.querySelector('#undoBtn').click(); await until(()=>v==='90', 3000); return v==='90' ? true : 'rot='+v"
     },
     {
      "name": "  글 상자 간격 메뉴의 '줄 간격' = 공용 목록 10개(1 · 1.15 · 1.2 · 1.4 · 1.5 · 1.6 · 1.8 · 2 · 2.5 · 3 - 21d0e8c · 글머리의 '줄 높이' 메뉴는 따로) · 1.6 → lineHeight 1.6 · Ctrl+Z",
