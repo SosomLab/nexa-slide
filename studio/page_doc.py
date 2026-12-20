@@ -53,6 +53,12 @@ PARA_NUM = {"before": (0, 200), "after": (0, 200), "lineExact": (1, 500), "lineM
 PARA_FLAG = ("keepNext", "keepLines")
 ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
 
+# 머리말·꼬리말 갈래(DOCX 충실도 11) - page.first = 첫 쪽만 다르게 {header, footer, number?: 첫 쪽에도 쪽 번호} · page.even = 짝수 쪽 다르게 {header, footer}.
+#   없거나 None 이면 모든 쪽이 기본 머리말·꼬리말(전과 같다). Word 의 titlePg · evenAndOddHeaders
+HF_VARIANTS = ("first", "even")
+# 쪽 번호(page.number)의 선택 필드 - fmt = 번호 꼴 · start = 첫 쪽 번호 · total = "n / N"(전체 쪽 수와 함께). 머리말·꼬리말 글의 자리 표시 {page} {pages} {date} {title}
+PAGE_NUM_FMTS = ("decimal", "lowerRoman", "upperRoman", "lowerLetter", "upperLetter", "dash")
+HF_FIELDS = ("page", "pages", "date", "title")
 DEFAULT_PAGE = {"size": "A4", "orient": "portrait", "margin": {"t": 25, "r": 20, "b": 25, "l": 20},
                 "header": {"blocks": []}, "footer": {"blocks": []}, "first": None, "number": {"show": False, "pos": "footer-center"}}
 DEFAULT_STYLES = {
@@ -151,6 +157,10 @@ def walk(doc):
     page = doc.get("page") or {}
     for part in ("header", "footer"):
         yield from blocks((page.get(part) or {}).get("blocks"), (part,))
+    for var in HF_VARIANTS:  # 첫 쪽 · 짝수 쪽 머리말·꼬리말 - 경로 머리는 기본과 같은 header · footer(머리말 규칙 - 각주 · 댓글을 받지 않는다 - 이 그대로 걸린다)
+        v = page.get(var) if isinstance(page.get(var), dict) else {}
+        for part in ("header", "footer"):
+            yield from blocks((v.get(part) or {}).get("blocks") if isinstance(v.get(part), dict) else None, (part, var))
     for o in doc.get("objects") if isinstance(doc.get("objects"), list) else []:
         if isinstance(o, dict):
             yield ("objects", o.get("id")), o
@@ -631,6 +641,30 @@ def validate(doc):
             e = _check_blocks(hb.get("blocks", []), part, styles)
             if e:
                 return e
+    for var in HF_VARIANTS:
+        hv = page.get(var)
+        if hv is None:
+            continue
+        if not isinstance(hv, dict) or any(k not in ("header", "footer", "number") for k in hv) or ("number" in hv and not isinstance(hv["number"], bool)):
+            return f"page.{var} = {{header?: {{blocks}}, footer?: {{blocks}}{', number?: true/false' if var == 'first' else ''}}}"
+        if var != "first" and "number" in hv:
+            return f"page.{var}: number 는 첫 쪽(first)만"
+        for part in ("header", "footer"):
+            hb = hv.get(part)
+            if hb is not None:
+                if not isinstance(hb, dict):
+                    return f"page.{var}.{part} 는 {{blocks}}"
+                e = _check_blocks(hb.get("blocks", []), part, styles)
+                if e:
+                    return e
+    num = page.get("number")
+    if isinstance(num, dict):
+        if "fmt" in num and num["fmt"] not in PAGE_NUM_FMTS:
+            return f"쪽 번호 fmt = {' | '.join(PAGE_NUM_FMTS)}"
+        if "start" in num and not (isinstance(num["start"], int) and not isinstance(num["start"], bool) and 0 <= num["start"] <= 9999):
+            return "쪽 번호 start 는 0~9999"
+        if "total" in num and not isinstance(num["total"], bool):
+            return "쪽 번호 total 은 true/false"
     e = _check_objects(doc.get("objects"), set(anchors(doc)), styles)
     if e:
         return e
@@ -711,6 +745,13 @@ def fmt_num(n, fmt):
     if fmt == "decimalEnclosedCircle" and 1 <= n <= 20:
         return chr(0x2460 + n - 1)
     return str(n)
+
+
+def page_label(n, fmt=None):
+    """쪽 번호 글 - fmt(PAGE_NUM_FMTS)에 따라 1 · i · I · a · A · - 1 -. 화면 page.js pageLabel 과 같다."""
+    if fmt == "dash":
+        return f"- {n} -"
+    return fmt_num(n, fmt) if fmt in ("lowerRoman", "upperRoman", "lowerLetter", "upperLetter") else str(n)
 
 
 def _number(n, level):

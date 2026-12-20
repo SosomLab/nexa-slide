@@ -77,6 +77,8 @@ class Ctx:
         self.objs = {}                 # 문단 id → 그 문단에 매인 개체들
         self.style_ids = set()
         self.width = None              # 지금 내보내는 블록들이 놓인 너비(mm) - 글자처럼 놓인 그림이 넘지 않게(_blocks 가 정한다)
+        self.hf = 0                    # 머리말·꼬리말을 내보내는 중(자리 표시 {page} 등 → 필드)
+        self.title = ""                # 문서 제목({title} 필드의 결과 글)
         self.cm = None                 # 댓글 - 문서에 스레드가 있을 때만 dict(_cm_prepare). None 이면 댓글 없는 문서와 바이트까지 같다
 
     def font(self, f):
@@ -178,7 +180,7 @@ def _runs(runs, ctx):
                  f'<w:lid w:val="ko-KR"/></w:rubyPr><w:rt><w:r><w:rPr><w:sz w:val="{hps}"/></w:rPr><w:t>{escape(str(r["ruby"]))}</w:t></w:r></w:rt>'
                  f'<w:rubyBase><w:r>{rpr}{_text(r["t"])}</w:r></w:rubyBase></w:ruby></w:r>')
         else:
-            x = f'<w:r>{rpr}{_text(r["t"])}</w:r>'
+            x = (_hf_fields(r["t"], rpr, ctx) if ctx.hf else None) or f'<w:r>{rpr}{_text(r["t"])}</w:r>'
         if r.get("fn"):  # 각주 - 이 글 조각 바로 뒤에 번호. 각주를 받지 않는 자리에서는 글로 푼다
             if ctx.no_notes:
                 x += f'<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:t xml:space="preserve">[주: {escape(str(r["fn"]))}]</w:t></w:r>'
@@ -818,7 +820,9 @@ def _sect(ctx):
         avail = s.get("cw", 0) - (n - 1) * gap
         each = "".join(f'<w:col w:w="{tw(avail * v / sum(r))}"{" w:space=" + chr(34) + str(tw(gap)) + chr(34) if k < n - 1 else ""}/>' for k, v in enumerate(r))
         cols = cols[:-2] + f' w:equalWidth="0">{each}</w:cols>'
-    x = f'<w:sectPr>{s["refs"]}{"<w:type w:val=" + chr(34) + "continuous" + chr(34) + "/>" if s["n"] else ""}{s["inner"]}{cols}</w:sectPr>'
+    pgnum = s.get("pgfmt", "") if s["n"] else s.get("pgnum", "")  # 쪽 번호 꼴(모든 구역) · 첫 쪽 번호(첫 구역만)
+    title_pg = "<w:titlePg/>" if s.get("titlePg") and not s["n"] else ""  # 첫 쪽 다르게 - 첫 구역만(뒤 구역은 이어서 시작)
+    x = f'<w:sectPr>{s["refs"]}{"<w:type w:val=" + chr(34) + "continuous" + chr(34) + "/>" if s["n"] else ""}{s["inner"]}{pgnum}{cols}{title_pg}</w:sectPr>'
     s["refs"] = ""
     s["n"] += 1
     return x
@@ -937,10 +941,41 @@ def _numbering(ctx):
     return "".join(x)
 
 
-def _page_number(pos):
+PAGE_FMT = {"lowerRoman": "lowerRoman", "upperRoman": "upperRoman", "lowerLetter": "lowerLetter", "upperLetter": "upperLetter", "dash": "numberInDash"}
+
+
+def _field(instr, result, rpr=""):
+    """복합 필드 한 개의 run 들(begin · 명령 · separate · 결과 · end)."""
+    return (f'<w:r>{rpr}<w:fldChar w:fldCharType="begin"/></w:r><w:r>{rpr}<w:instrText xml:space="preserve"> {escape(instr)} </w:instrText></w:r>'
+            f'<w:r>{rpr}<w:fldChar w:fldCharType="separate"/></w:r><w:r>{rpr}<w:t xml:space="preserve">{escape(result)}</w:t></w:r><w:r>{rpr}<w:fldChar w:fldCharType="end"/></w:r>')
+
+
+def _page_number(pos, number=None):
     jc = {"left": "left", "center": "center", "right": "right"}[pos.rsplit("-", 1)[-1] if "-" in pos else "center"]
-    return (f'<w:p><w:pPr><w:jc w:val="{jc}"/></w:pPr><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r>'
-            '<w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>1</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>')
+    if not (number or {}).get("total"):
+        return (f'<w:p><w:pPr><w:jc w:val="{jc}"/></w:pPr><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r>'
+                '<w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>1</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>')
+    return f'<w:p><w:pPr><w:jc w:val="{jc}"/></w:pPr>{_field("PAGE", "1")}<w:r><w:t xml:space="preserve"> / </w:t></w:r>{_field("NUMPAGES", "1")}</w:p>'  # n / N
+
+
+HF_RE = re.compile(r"\{(page|pages|date|title)\}")
+
+
+def _hf_fields(t, rpr, ctx):
+    """머리말·꼬리말 글의 자리 표시 → 필드 - {page} PAGE · {pages} NUMPAGES · {date} DATE(yyyy-MM-dd) · {title} TITLE(문서 제목). 자리 표시가 없으면 None."""
+    if not HF_RE.search(t):
+        return None
+    import datetime as dt
+    out = []
+    for k, part in enumerate(HF_RE.split(t)):
+        if k % 2 == 0:
+            if part:
+                out.append(f"<w:r>{rpr}{_text(part)}</w:r>")
+        else:
+            instr, res = {"page": ("PAGE", "1"), "pages": ("NUMPAGES", "1"), "date": ('DATE \\@ "yyyy-MM-dd"', dt.date.today().isoformat()),
+                          "title": ("TITLE", getattr(ctx, "title", "") or "")}[part]
+            out.append(_field(instr, res, rpr))
+    return "".join(out)
 
 
 def build(doc, fonts=None, colors=None, images=None, tz=None):
@@ -958,24 +993,37 @@ def build(doc, fonts=None, colors=None, images=None, tz=None):
         ctx.objs.setdefault(o["anchor"], []).append(o)
     number = page.get("number") or {}
     parts, refs = {}, []
-    for part, tag in (("header", "hdr"), ("footer", "ftr")):
-        blocks = (page.get(part) or {}).get("blocks") or []
-        ctx.no_notes += 1
-        if ctx.cm:
-            ctx.cm["off"] += 1  # 머리말·꼬리말은 댓글을 받지 않는다(Word 와 같다)
-        inner = _blocks(blocks, ctx, box["cw"], style_ids)
-        if ctx.cm:
-            ctx.cm["off"] -= 1
-        ctx.no_notes -= 1
-        if number.get("show") and str(number.get("pos") or "footer-center").startswith(part):
-            inner += _page_number(str(number.get("pos") or "footer-center"))
-        if inner:
-            rid = ctx.rel(f"http://schemas.openxmlformats.org/officeDocument/2006/relationships/{part}", f"{part}1.xml")
-            parts[f"word/{part}1.xml"] = XML + f"<w:{tag} {NS}>{inner}</w:{tag}>"
-            refs.append(f'<w:{part}Reference w:type="default" r:id="{rid}"/>')
+    ctx.title = str(doc.get("title") or "")
+    # 머리말·꼬리말 - 기본(default) + 갈래(첫 쪽 first · 짝수 쪽 even - 있을 때만). 갈래는 비어 있어도 낸다(첫 쪽만 비우기 = Word 의 '첫 쪽 다르게' 빈 머리말)
+    variants = [("default", page)] + [(v, page[v]) for v in page_doc.HF_VARIANTS if isinstance(page.get(v), dict)]
+    nfile = {"header": 0, "footer": 0}
+    for var, src in variants:
+        for part, tag in (("header", "hdr"), ("footer", "ftr")):
+            blocks = (src.get(part) or {}).get("blocks") or [] if isinstance(src.get(part), dict) or src.get(part) is None else []
+            ctx.no_notes += 1
+            ctx.hf += 1  # 머리말 글의 자리 표시 {page} {pages} {date} {title} → 필드
+            if ctx.cm:
+                ctx.cm["off"] += 1  # 머리말·꼬리말은 댓글을 받지 않는다(Word 와 같다)
+            inner = _blocks(blocks, ctx, box["cw"], style_ids)
+            if ctx.cm:
+                ctx.cm["off"] -= 1
+            ctx.hf -= 1
+            ctx.no_notes -= 1
+            if number.get("show") and str(number.get("pos") or "footer-center").startswith(part) and (var != "first" or src.get("number") is True):
+                inner += _page_number(str(number.get("pos") or "footer-center"), number)
+            if inner or var != "default":
+                nfile[part] += 1
+                fname = f"{part}{nfile[part]}.xml"
+                rid = ctx.rel(f"http://schemas.openxmlformats.org/officeDocument/2006/relationships/{part}", fname)
+                parts[f"word/{fname}"] = XML + f"<w:{tag} {NS}>{inner or '<w:p/>'}</w:{tag}>"
+                refs.append(f'<w:{part}Reference w:type="{var}" r:id="{rid}"/>')
     orient = ' w:orient="landscape"' if page.get("orient") == "landscape" else ""
     pc = page.get("columns") or {}
-    ctx.sect = {"refs": "".join(refs), "n": 0, "cw": box["cw"], "cols": {"count": pc.get("count", 1), "gap": pc.get("gap", 8), "line": bool(pc.get("line")), "widths": page_doc.col_ratio(pc)},
+    pfmt = PAGE_FMT.get(number.get("fmt")) if number.get("fmt") not in (None, "decimal") else None  # 쪽 번호 꼴 · 첫 쪽 번호(w:pgNumType - start 는 첫 구역에만)
+    pst = number.get("start") if isinstance(number.get("start"), int) and not isinstance(number.get("start"), bool) and number["start"] != 1 else None
+    ctx.sect = {"refs": "".join(refs), "n": 0, "titlePg": isinstance(page.get("first"), dict),
+                "pgnum": (f'<w:pgNumType{" w:fmt=" + chr(34) + pfmt + chr(34) if pfmt else ""}{" w:start=" + chr(34) + str(pst) + chr(34) if pst is not None else ""}/>' if pfmt or pst is not None else ""),
+                "pgfmt": (f'<w:pgNumType w:fmt="{pfmt}"/>' if pfmt else ""), "cw": box["cw"], "cols": {"count": pc.get("count", 1), "gap": pc.get("gap", 8), "line": bool(pc.get("line")), "widths": page_doc.col_ratio(pc)},
                 "inner": (f'<w:pgSz w:w="{tw(box["w"])}" w:h="{tw(box["h"])}"{orient}/>'
                           f'<w:pgMar w:top="{tw(box["t"])}" w:right="{tw(box["r"])}" w:bottom="{tw(box["b"])}" w:left="{tw(box["l"])}" w:header="{tw(min(12.5, box["t"] / 2))}" w:footer="{tw(min(12.5, box["b"] / 2))}" w:gutter="0"/>')}
     body = _blocks(doc["blocks"], ctx, box["cw"], style_ids)  # 구역 나누기를 만나면 그때까지의 구역을 닫는다(_sect) - 머리말·꼬리말을 먼저 만들어야 첫 구역이 참조를 갖는다
@@ -1013,7 +1061,8 @@ def build(doc, fonts=None, colors=None, images=None, tz=None):
             f'<dc:title>{escape(str(doc.get("title") or ""))}</dc:title><dc:creator>nexa-slide</dc:creator></cp:coreProperties>')
     # 미주가 있으면 번호 꼴 = 로마자 소문자 · 자리 = 문서 끝(Word 기본과 같지만 적어 둔다 - 화면 i, ii … 와 맞춘다). 구분선 미주(0·1)를 settings 에서도 가리킨다(Word 가 만드는 꼴)
     enpr = ('<w:endnotePr><w:pos w:val="docEnd"/><w:numFmt w:val="lowerRoman"/><w:endnote w:id="0"/><w:endnote w:id="1"/></w:endnotePr>' if ctx.enotes else "")
-    settings = XML + f'<w:settings {NS}><w:defaultTabStop w:val="{tw(10)}"/><w:characterSpacingControl w:val="doNotCompress"/>{enpr}<w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>'
+    eo = "<w:evenAndOddHeaders/>" if isinstance(page.get("even"), dict) else ""  # 짝수 쪽 머리말 다르게(settings 순서: defaultTabStop → evenAndOddHeaders → characterSpacingControl)
+    settings = XML + f'<w:settings {NS}><w:defaultTabStop w:val="{tw(10)}"/>{eo}<w:characterSpacingControl w:val="doNotCompress"/>{enpr}<w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>'
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("[Content_Types].xml", types)

@@ -48,6 +48,8 @@ HIGHLIGHT = {"black": "#000000", "yellow": "#ffff00", "green": "#00ff00", "cyan"
 UNDER = {"double": "double", "dotted": "dot", "dash": "dash", "wave": "wave"}
 JC = {"center": "center", "right": "right", "end": "right", "both": "justify", "distribute": "distribute"}
 MAX_IMAGE = 20 * 1024 * 1024
+HF_PH = {"PAGE": "{page}", "NUMPAGES": "{pages}", "SECTIONPAGES": "{pages}", "DATE": "{date}", "CREATEDATE": "{date}", "SAVEDATE": "{date}", "PRINTDATE": "{date}",
+         "TITLE": "{title}", "FILENAME": "{title}"}  # 머리말·꼬리말 필드 → 자리 표시(page_doc.HF_FIELDS)
 VERT = ("tbRl", "tbRlV", "tbLrV", "btLr", "tb", "tbV", "rl", "rlV")  # 세로쓰기 글 방향(textDirection)
 M ="{http://schemas.openxmlformats.org/officeDocument/2006/math}"
 V = "{urn:schemas-microsoft-com:vml}"
@@ -70,7 +72,6 @@ LOST = {
     "preview": "차트·포함 개체 {n}개는 미리 보기 그림으로 옮겼다",
     "sym": "기호 글꼴 문자 {n}개는 대응하는 유니코드를 몰라 코드 그대로 옮겼다",
     "h7": "제목 7~9 {n}곳은 제목 6 으로 옮겼다",
-    "hf_first": "첫 쪽·짝수 쪽 머리말·꼬리말은 옮기지 않았다(기본 머리말·꼬리말만)",
     "pgborder": "쪽 테두리는 옮기지 않았다",
     "bg": "쪽 배경색은 옮기지 않았다",
     "lnnum": "줄 번호는 옮기지 않았다",
@@ -144,6 +145,8 @@ class Reader:
         self.cm_open = [[]]             # 열린 댓글 범위(Word id) - 글 상자 · 머리말은 제 목록(바깥 범위와 섞이지 않게)
         self.cm_where = {}              # 스레드 id → 범위가 시작한 문단 id(글이 없는 점 범위 · 참조만 있는 댓글의 자리)
         self.fld = []                   # 열린 필드(문단을 넘어 이어진다 - 목차 필드 등) [{instr, res: 결과 쪽인가, kind}] - 글 상자 · 머리말은 제 목록
+        self.in_hf = 0                  # 머리말·꼬리말을 읽는 중(필드 → 자리 표시 {page} 등)
+        self._ph_out = None             # 방금 만난 머리말 필드의 자리 표시(_para 가 글 조각으로 넣는다)
         self.list_nid = {}              # 목록 문단 id → (numId, 단계) - 이어 매기기 · 새로 시작을 read 끝에서 가린다(_list_runs)
         self._base = {}                 # 지금 문단의 사용자 스타일 글자 서식(글 조각 서식 밑에 깐다)
         self.lost = {}                  # 옮기지 못한 서식 · 설정 종류 → 센 수(LOST - read 끝에서 경고로)
@@ -868,6 +871,9 @@ class Reader:
         top = self.fld[-1]
         if top["kind"] is None and f in ("separate", "end"):
             top["kind"] = self._fkind(top["instr"])
+            if self.in_hf and top["kind"] in HF_PH:  # 머리말·꼬리말 - 쪽 번호 · 전체 쪽 수 · 날짜 · 제목 필드는 자리 표시로(결과 글은 버린다)
+                top["ph"] = HF_PH[top["kind"]]
+                self._ph_out = HF_PH[top["kind"]]
             m = re.search(r'HYPERLINK\s+"([^"]+)"', top["instr"]) if top["kind"] == "HYPERLINK" and "\\l" not in top["instr"] else None
             top["link"] = m.group(1) if m and re.match(r"^(https?:|mailto:)", m.group(1)) else None
         if f == "separate":
@@ -880,7 +886,7 @@ class Reader:
         """지금 자리의 글을 남기나 · 걸 링크 - 열린 필드가 모두 결과 쪽이고 쪽 번호(PAGE) 결과가 아닐 때만 남긴다."""
         link = None
         for f in self.fld:
-            if not f["res"] or f["kind"] == "PAGE":
+            if not f["res"] or f["kind"] == "PAGE" or f.get("ph"):
                 return False, None
             link = f.get("link") or link
         return True, link
@@ -985,6 +991,9 @@ class Reader:
             for it in items:
                 if "__fld" in it or "__instr" in it:  # 복합 필드 - 결과 글은 남기고(PAGE 만 지금처럼 쪽 번호 표시로) 명령은 버린다
                     has_page = self._field(it) or has_page
+                    if self._ph_out:  # 머리말 필드 → 자리 표시 글
+                        runs.append({"t": self._ph_out})
+                        self._ph_out = None
                     continue
                 vis, flink = self._fld_now()
                 if not vis:
@@ -1253,32 +1262,40 @@ class Reader:
         self.page_field = page_field
         return out
 
-    def _hf(self, sect, kind):
-        """머리말·꼬리말(default) → (블록들, 쪽 번호 위치 | None)."""
+    def _hf(self, sect, kind, typ="default"):
+        """머리말·꼬리말(typ = default | first | even) → (블록들, 쪽 번호 위치 | None, "n / N" 인가). 그 종류의 참조가 없으면 블록 None.
+        필드는 자리 표시로({page} {pages} {date} {title}) - 자리 표시 {page}(또는 "{page} / {pages}")만 있는 문단은 쪽 번호 표시로 바꾼다(전과 같다)."""
         for ref in sect.findall(W + f"{kind}Reference") if sect is not None else []:
-            if ref.get(W + "type", "default") != "default":
+            if ref.get(W + "type", "default") != typ:
                 continue
             target = self.rels.get(ref.get(R + "id"), (None, False))[0]
             x = self._xml("word/" + target) if target else None
             if x is None:
                 continue
-            blocks, pos = [], None
+            blocks, pos, total = [], None, False
             self.cm_open.append([])  # 머리말·꼬리말은 댓글을 받지 않는다 - 바깥 범위가 새어 들지 않게(안의 범위 표시는 버린다)
             keep_fld, self.fld = self.fld, []  # 머리말 안 필드는 제 목록
+            self.in_hf += 1
             for p in [q for q in self._kids(x) if q.tag == W + "p"]:
                 bs, hp = self._para(p)
                 for b0 in bs:
                     if b0.get("runs"):
                         b0["runs"] = page_doc.norm_runs([{k: v for k, v in r.items() if k != "cm"} for r in b0["runs"]])
                 bs = [b for b in bs if b["type"] == "p"]
-                if hp:
-                    pos = f"{kind}-{(bs[0].get('align') if bs else None) or 'left'}".replace("justify", "left")
-                    bs = [b for b in bs if b["runs"]]
+                for b0 in bs:
+                    tx = re.sub(r"\s+", " ", page_doc.runs_text(b0["runs"])).strip()
+                    if pos is None and re.fullmatch(r"\{page\}( ?/ ?\{pages\})?", tx):  # 쪽 번호만 있는 문단 → 쪽 번호 표시(자리 = 그 문단 정렬)
+                        pos = f"{kind}-{b0.get('align') or 'left'}".replace("justify", "left").replace("distribute", "left")
+                        total = "{pages}" in tx
+                        b0["runs"] = []
+                    elif hp and pos is None and not tx:
+                        pos = f"{kind}-{b0.get('align') or 'left'}".replace("justify", "left").replace("distribute", "left")
                 blocks += [b for b in bs if b["runs"]]
+            self.in_hf -= 1
             self.cm_open.pop()
             self.fld = keep_fld
-            return blocks, pos
-        return [], None
+            return blocks, pos, total
+        return None, None, False
 
     def read(self):
         x = self._xml("word/document.xml")
@@ -1351,16 +1368,44 @@ class Reader:
             # 머리말·꼬리말 - Word 는 뒤 구역이 '앞과 같게'이면 그 구역에 참조를 적지 않는다(앞 구역 것을 이어 쓴다).
             #   그래서 마지막 구역에 없으면 앞 구역으로 거슬러 올라가 가장 가까운 것을 쓴다(전에는 마지막 구역만 봐서, 구역이 여럿이고 머리말이 첫 구역에만 있는 문서는 머리말·쪽 번호가 빠졌다)
             chain = [sect] + [x for x in reversed(sects) if x is not sect]
+            total = False
             for kind in ("header", "footer"):
                 bs, pos = [], None
                 for sx in chain:
-                    bs, pos = self._hf(sx, kind)
+                    bs, pos, tt = self._hf(sx, kind)
                     if bs or pos:
+                        total = total or (tt and bool(pos))
                         break
-                page[kind] = {"blocks": bs}
+                page[kind] = {"blocks": bs or []}
                 number = number or pos
             if number:
-                page["number"] = {"show": True, "pos": number}
+                page["number"] = {"show": True, "pos": number, **({"total": True} if total else {})}
+            # 첫 쪽 다르게(titlePg - 문서 첫 쪽이 든 첫 구역 것) · 짝수 쪽 다르게(settings evenAndOddHeaders) - 참조가 없으면 빈 머리말(Word 도 비워 보인다)
+            first_sect = order[0] if order and order[0] is not None else sect
+            st_x = self._xml("word/settings.xml")
+            variants = [("first", on(first_sect.find(W + "titlePg")), [first_sect] + [s_ for s_ in chain if s_ is not first_sect]),
+                        ("even", st_x is not None and on(st_x.find(W + "evenAndOddHeaders")), chain)]
+            for var, want, ch_ in variants:
+                if not want:
+                    continue
+                hv = {}
+                for kind in ("header", "footer"):
+                    bs, pos = None, None
+                    for sx in ch_:
+                        bs, pos, tt = self._hf(sx, kind, var)
+                        if bs is not None:
+                            break
+                    hv[kind] = {"blocks": bs or []}
+                    if var == "first" and pos:
+                        hv["number"] = True
+                page[var] = hv
+            pn = sect.find(W + "pgNumType") if first_sect is None else (first_sect.find(W + "pgNumType") if first_sect.find(W + "pgNumType") is not None else sect.find(W + "pgNumType"))
+            if pn is not None:  # 쪽 번호 꼴 · 첫 쪽 번호
+                fmt = {"lowerRoman": "lowerRoman", "upperRoman": "upperRoman", "lowerLetter": "lowerLetter", "upperLetter": "upperLetter", "numberInDash": "dash"}.get(v(pn, "fmt"))
+                st_ = v(pn, "start")
+                extra = {**({"fmt": fmt} if fmt else {}), **({"start": int(st_)} if st_ and st_.isdigit() and int(st_) != 1 and int(st_) <= 9999 else {})}
+                if extra:
+                    page["number"] = {**(page.get("number") or {"show": False, "pos": "footer-center"}), **extra}
         # 개체는 본문 맨 위 단계의 문단에만 맬 수 있다 - 표 칸·머리말·글 상자 안에 있던 도형은 옮기지 못한다
         top = {b["id"] for b in blocks if b.get("type") == "p"}
         objects = [o for o in self.objects if o.get("anchor") in top]
@@ -1406,8 +1451,6 @@ class Reader:
         for s in order:
             if s is None:
                 continue
-            if on(s.find(W + "titlePg")) or any(r.get(W + "type") in ("first", "even") for r in s if r.tag in (W + "headerReference", W + "footerReference")):
-                self.lost["hf_first"] = 1
             if s.find(W + "pgBorders") is not None:
                 self.lost["pgborder"] = 1
             if s.find(W + "lnNumType") is not None:

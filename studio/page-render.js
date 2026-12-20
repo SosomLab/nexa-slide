@@ -45,6 +45,8 @@
     if (fmt === "decimalEnclosedCircle" && n >= 1 && n <= 20) return String.fromCharCode(0x2460 + n - 1);
     return String(n);
   }
+  /** 쪽 번호 글 - fmt = decimal(없음) · lowerRoman · upperRoman · lowerLetter · upperLetter · dash("- 1 -") - page_doc.page_label 과 같다 */
+  const pageLabel = (n, fmt) => (fmt === "dash" ? `- ${n} -` : ["lowerRoman", "upperRoman", "lowerLetter", "upperLetter"].includes(fmt) ? fmtNum(n, fmt) : String(n));
   const listPat = (ls, lv) => (ls.multi ? Array.from({ length: lv + 1 }, (_, k) => "%" + (k + 1)).join(".") + "." : ls.pat || `%${lv + 1}.`);
   const listLabel = (ls, lv, counts, fmts) => listPat(ls, lv).replace(/%([1-9])/g, (m, k) => fmtNum(counts[k - 1] !== undefined ? counts[k - 1] : 1, fmts[k - 1] || LEVEL_FMTS[(k - 1) % 3]));
   /** 목록 문단의 머리 기호 {id: 글} - 번호는 이어진 목록 문단 안에서 단계별로 센다(끊기거나 restart 면 시작 값부터 · cont 면 끊기기 전 번호에 이어) */
@@ -550,5 +552,5 @@
 `;
   function injectCss(d) { d = d || document; if (d.getElementById("pg-css")) return; const s = d.createElement("style"); s.id = "pg-css"; s.textContent = CSS; d.head.appendChild(s); }
 
-  root.NexaPage = { SIZES, LIST_INDENT, pageBox, colRatio, styleOf, numberLabel, NUM_FMTS, fmtNum, listPat, markers, blockCss, decorate, tableGrid, tableClass, tableLook, rowLook, bandOf, cellLook, reserveOf, applyReserve, rotBox, wrapBox, floatOf, floatX, floatY, floatStack, applyFloat, roman, endnoteList, fillEndnotes, blockEl, objectSvg, borderCss, shadowCss, effectCss, cropBox, cropImgCss, objectEl, renderInto, CSS, injectCss };
+  root.NexaPage = { SIZES, LIST_INDENT, pageBox, colRatio, styleOf, numberLabel, NUM_FMTS, fmtNum, listPat, pageLabel, markers, blockCss, decorate, tableGrid, tableClass, tableLook, rowLook, bandOf, cellLook, reserveOf, applyReserve, rotBox, wrapBox, floatOf, floatX, floatY, floatStack, applyFloat, roman, endnoteList, fillEndnotes, blockEl, objectSvg, borderCss, shadowCss, effectCss, cropBox, cropImgCss, objectEl, renderInto, CSS, injectCss };
 })(typeof window !== "undefined" ? window : globalThis);

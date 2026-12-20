@@ -39,6 +39,7 @@ if (ref) {
   eq("미주 - 문서에 미주가 넷 이상(서버 비교가 빈 목록끼리가 아님)", P.endnoteList(doc).length, 4);
   for (const k of ["body", "h1", "h2", "nope"]) eq(`스타일 풀기 ${k} - 서버와 같다`, P.styleOf(doc, k), ref.styles[k]);
 }
+eq("쪽 번호 글 - pageLabel(page_doc.page_label 과 같은 값)", [undefined, "lowerRoman", "upperRoman", "lowerLetter", "upperLetter", "dash"].map((f) => P.pageLabel(4, f)), ["4", "iv", "IV", "d", "D", "- 4 -"]);
 eq("번호 꼴 - 1. a. i. 돌려 쓰기", [P.numberLabel(3, 0), P.numberLabel(27, 1), P.numberLabel(4, 2), P.numberLabel(12, 3), P.numberLabel(2, 4)], ["3.", "aa.", "iv.", "12.", "b."]);
 eq("스타일 풀기 - 도는 기준은 멈춘다", P.styleOf(doc, "loop1"), { size: 9 });
 const ctx = { font: (f) => "F:" + f, color: (c) => "C:" + c };

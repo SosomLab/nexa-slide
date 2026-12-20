@@ -172,20 +172,28 @@
     // 브라우저 인쇄(PDF 로 저장)도 같은 용지·여백으로 - 종이의 안쪽 여백은 인쇄 때 빼고 @page 여백이 대신한다
     let st = document.getElementById("pg-print"); if (!st) { st = document.createElement("style"); st.id = "pg-print"; document.head.appendChild(st); }
     // 머리말·꼬리말·쪽 번호는 @page 의 여백 상자로(Chrome 131+) - 한 줄 글과 정렬만 옮긴다. 아래 여백은 1mm 덜어 쪽 끝 줄이 반올림으로 넘치지 않게 한다
-    const page = S.deck.page || {}, num = page.number || {}, q = (t) => `"${String(t).replace(/[\\"]/g, "\\$&").replace(/\n/g, " ")}"`, boxes = [];
-    for (const part of ["header", "footer"]) for (const al of ["left", "center", "right"]) {
-      const c = [];
-      if (hfText(part) && hfAlign(part) === al) c.push(q(hfText(part)));
-      if (num.show && String(num.pos || "footer-center") === `${part}-${al}`) c.push("counter(page)");
-      if (c.length) boxes.push(`@${part === "header" ? "top" : "bottom"}-${al} { content: ${c.join(' " " ')}; font-size: 9pt; color: #8a857d; }`);
-    }
-    st.textContent = `@page { size: ${box.w}mm ${box.h}mm; margin: ${box.t}mm ${box.r}mm ${Math.max(0, box.b - 1)}mm ${box.l}mm; ${boxes.join(" ")} }`;
+    const page = S.deck.page || {}, num = page.number || {}, q = (t) => `"${String(t).replace(/[\\"]/g, "\\$&").replace(/\n/g, " ")}"`;
+    // 쪽 번호 꼴(counter 모양 · - 1 -) · 자리 표시 {page} {pages} {date} {title} → content 조각 · 첫 쪽(:first) · 짝수 쪽(:left)은 여섯 상자를 다 적는다(기본 것이 새어 들지 않게 - 빈 상자 = none)
+    const cnt = `counter(page, ${{ lowerRoman: "lower-roman", upperRoman: "upper-roman", lowerLetter: "lower-alpha", upperLetter: "upper-alpha" }[num.fmt] || "decimal"})`, pageC = num.fmt === "dash" ? `"- " ${cnt} " -"` : cnt;
+    const css = (t) => String(t).split(/(\{(?:page|pages|date|title)\})/).filter(Boolean).map((s) => (s === "{page}" ? pageC : s === "{pages}" ? "counter(pages)" : s === "{date}" ? q(hfToday()) : s === "{title}" ? q(S.deck.title || "") : q(s))).join(" ");
+    const rules = (src, withNum, all) => {
+      const out = [];
+      for (const part of ["header", "footer"]) for (const al of ["left", "center", "right"]) {
+        const c = [], t = hfText(part, src);
+        if (t && hfAlign(part, src) === al) c.push(css(t));
+        if (withNum && num.show && String(num.pos || "footer-center") === `${part}-${al}`) c.push(num.total ? `${pageC} " / " counter(pages)` : pageC);
+        if (c.length || all) out.push(`@${part === "header" ? "top" : "bottom"}-${al} { content: ${c.length ? c.join(' " " ') : "none"}; font-size: 9pt; color: #8a857d; }`);
+      }
+      return out.join(" ");
+    };
+    st.textContent = `@page { size: ${box.w}mm ${box.h}mm; margin: ${box.t}mm ${box.r}mm ${Math.max(0, box.b - 1)}mm ${box.l}mm; ${rules(page, true, false)} }`
+      + (page.even ? ` @page :left { ${rules(page.even, true, true)} }` : "") + (page.first ? ` @page :first { ${rules(page.first, !!page.first.number, true)} }` : "");
   }
   /** 종이 장 n 개와 덮개(여백 가림 · 쪽 틈 · 머리말·꼬리말·쪽 번호)를 그린다 - 쪽 수·쪽 설정이 같으면 다시 그리지 않는다.
    *  첫 쪽의 머리말·꼬리말은 id pgHeader · pgFooter(쪽 설정 확인용) */
   function drawSheets(n) {
     const box = S.box, page = S.deck.page || {}, num = page.number || {}, gap = flow ? flow.gap : 24;
-    const key = JSON.stringify([n, box, page.header, page.footer, num, gap]);
+    const key = JSON.stringify([n, box, page.header, page.footer, page.first, page.even, num, gap, S.deck.title]);
     S.pages = n; $("#paper").style.minHeight = `calc(${n * box.h}mm + ${(n - 1) * gap}px)`;
     if (key === S.sheetKey) return; S.sheetKey = key;
     const sheets = $("#sheets"), covers = $("#covers"); sheets.replaceChildren(); covers.replaceChildren();
@@ -199,17 +207,28 @@
         const el = document.createElement("div"); el.className = "pg-hf"; if (k === 0) el.id = part === "header" ? "pgHeader" : "pgFooter";
         el.style.padding = `0 ${box.r}mm 0 ${box.l}mm`;
         if (part === "header") el.style.top = Math.max(2, box.t / 2 - 2) + "mm"; else el.style.bottom = Math.max(2, box.b / 2 - 2) + "mm";
-        P.renderInto(el, S.deck, (page[part] || {}).blocks || [], ctx);
-        if (num.show && String(num.pos || "footer-center").startsWith(part)) {
-          const d = document.createElement("div"); d.className = "pg-p pg-num"; d.style.textAlign = String(num.pos || "footer-center").split("-")[1] || "center"; d.textContent = String(k + 1); d.title = "쪽 번호"; el.appendChild(d);
+        // 첫 쪽(page.first) · 짝수 쪽(page.even) 머리말·꼬리말 - 있으면 그 쪽에는 그 갈래를(첫 쪽이 짝수 갈래보다 먼저 · Word 와 같다). 자리 표시는 그 쪽 값으로
+        const vr = k === 0 && page.first ? page.first : page.even && k % 2 === 1 ? page.even : null, src = vr || page;
+        el.dataset.hf = vr ? (vr === page.first ? "first" : "even") : "default";
+        P.renderInto(el, S.deck, hfFill(((src[part] || {}).blocks) || [], k, n), ctx);
+        if (num.show && String(num.pos || "footer-center").startsWith(part) && !(vr && vr === page.first && !page.first.number)) {
+          const d = document.createElement("div"); d.className = "pg-p pg-num"; d.style.textAlign = String(num.pos || "footer-center").split("-")[1] || "center";
+          d.textContent = num.total ? `${pageLabel(k)} / ${n}` : pageLabel(k); d.title = "쪽 번호"; el.appendChild(d);
         }
         pb.appendChild(el);
       }
       covers.appendChild(pb);
     }
   }
-  const hfText = (part) => (((S.deck.page || {})[part] || {}).blocks || []).map((b) => T.stripObj(T.text(b.runs || []))).join(" ");  // 글자처럼 놓인 그림(U+FFFC)은 한 줄 글에 넣지 않는다
-  const hfAlign = (part) => ((((S.deck.page || {})[part] || {}).blocks || [])[0] || {}).align || "left";
+  // src = 머리말·꼬리말을 가진 것(기본 = 쪽 설정 · 첫 쪽 page.first · 짝수 쪽 page.even)
+  const hfText = (part, src) => ((((src || S.deck.page || {})[part]) || {}).blocks || []).map((b) => T.stripObj(T.text(b.runs || []))).join(" ");  // 글자처럼 놓인 그림(U+FFFC)은 한 줄 글에 넣지 않는다
+  const hfAlign = (part, src) => (((((src || S.deck.page || {})[part]) || {}).blocks || [])[0] || {}).align || "left";
+  /** 쪽 번호 글(k = 0 부터의 쪽 순번) - 시작 번호(number.start) · 꼴(number.fmt - page_doc.page_label 과 같다) */
+  const pageLabel = (k) => { const num = (S.deck.page || {}).number || {}; return P.pageLabel((Number.isInteger(num.start) ? num.start : 1) + k, num.fmt); };
+  const hfToday = () => { const d = new Date(), p = (x) => String(x).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
+  /** 머리말 글의 자리 표시 {page} {pages} {date} {title} 를 그 쪽 값으로 바꾼 사본(모형은 그대로 - Word 로는 필드로 나간다) */
+  const hfFill = (blocks, k, n) => blocks.map((b) => (Array.isArray(b.runs) && b.runs.some((r) => /\{(?:page|pages|date|title)\}/.test(r.t || ""))
+    ? { ...b, runs: b.runs.map((r) => ({ ...r, t: String(r.t || "").replace(/\{page\}/g, pageLabel(k)).replace(/\{pages\}/g, String(n)).replace(/\{date\}/g, hfToday()).replace(/\{title\}/g, S.deck.title || "") })) } : b));
   /** 쪽 설정 대화 상자 - 용지·방향·여백(mm)·머리말·꼬리말(한 줄 글 + 정렬)·쪽 번호 */
   // 단 너비(columns.widths - PG-101) - 미리 정한 비율과 직접 입력. 비율은 단 수만큼의 양수 · 어느 단도 15% 보다 좁지 않게(page_doc 검사와 같다)
   const COLW_PRESETS = { 2: [[2, 1], [1, 2]], 3: [[2, 1, 1], [1, 1, 2], [1, 2, 1]], 4: [[2, 1, 1, 1], [1, 1, 1, 2]] };
@@ -238,10 +257,23 @@
       <label>단</label><select id="psCols">${opt([["1", "1단"], ["2", "2단"], ["3", "3단"], ["4", "4단"]], String((page.columns || {}).count || 1))}</select>
       <label>단 너비</label><div style="display:flex;gap:6px"><select id="psColW"></select><input type="text" id="psColWc" placeholder="비율 - 쉼표로" style="width:120px" title="단마다 너비 비율 - 단 수만큼 쉼표로(예: 2, 1)"></div>
       <label>쪽 번호</label><select id="psNum">${opt([["", "없음"], ["footer-center", "아래 가운데"], ["footer-right", "아래 오른쪽"], ["footer-left", "아래 왼쪽"], ["header-right", "위 오른쪽"], ["header-center", "위 가운데"]], num.show ? num.pos || "footer-center" : "")}</select>
+      <label>번호 꼴</label><div style="display:flex;gap:6px;align-items:center"><select id="psNumFmt" style="width:96px">${opt([["", "1"], ["lowerRoman", "i"], ["upperRoman", "I"], ["lowerLetter", "a"], ["upperLetter", "A"], ["dash", "- 1 -"]], num.fmt || "")}</select>
+        <span>시작</span><input type="number" id="psNumStart" min="0" max="9999" step="1" style="width:64px" value="${Number.isInteger(num.start) ? num.start : ""}" placeholder="1"><label><input type="checkbox" id="psNumTotal" ${num.total ? "checked" : ""}> n / N</label></div>
+      <label>첫 쪽</label><div style="display:flex;gap:10px"><label><input type="checkbox" id="psFirst" ${page.first ? "checked" : ""}> 첫 쪽만 다르게</label><label><input type="checkbox" id="psFirstNum" ${page.first && page.first.number ? "checked" : ""}> 첫 쪽에도 쪽 번호</label></div>
+      <label>첫 쪽 머리말</label><div style="display:flex;gap:6px"><input type="text" id="psFHeader" maxlength="200" placeholder="비우면 첫 쪽 머리말 없음"><select id="psFHeaderAlign" style="width:96px">${opt(aligns, hfAlign("header", page.first || {}))}</select></div>
+      <label>첫 쪽 꼬리말</label><div style="display:flex;gap:6px"><input type="text" id="psFFooter" maxlength="200"><select id="psFFooterAlign" style="width:96px">${opt(aligns, hfAlign("footer", page.first || {}))}</select></div>
+      <label>짝수 쪽</label><div><label><input type="checkbox" id="psEven" ${page.even ? "checked" : ""}> 홀수 · 짝수 쪽 다르게</label></div>
+      <label>짝수 쪽 머리말</label><div style="display:flex;gap:6px"><input type="text" id="psEHeader" maxlength="200"><select id="psEHeaderAlign" style="width:96px">${opt(aligns, hfAlign("header", page.even || {}))}</select></div>
+      <label>짝수 쪽 꼬리말</label><div style="display:flex;gap:6px"><input type="text" id="psEFooter" maxlength="200"><select id="psEFooterAlign" style="width:96px">${opt(aligns, hfAlign("footer", page.even || {}))}</select></div>
+      <div class="full hint" style="grid-column:1/-1">머리말 · 꼬리말 글의 자리 표시: {page} 쪽 번호 · {pages} 전체 쪽 수 · {date} 날짜 · {title} 문서 제목 (Word 로는 필드로 나갑니다)</div>
       </div><div class="err" id="psErr"></div><div class="foot"><button class="btn" id="psCancel">취소</button><button class="btn primary" id="psOk">적용</button></div></div>`;
     document.body.appendChild(back);
     const q = (s) => back.querySelector(s);
     q("#psHeader").value = hfText("header"); q("#psFooter").value = hfText("footer");
+    q("#psFHeader").value = hfText("header", page.first || {}); q("#psFFooter").value = hfText("footer", page.first || {});
+    q("#psEHeader").value = hfText("header", page.even || {}); q("#psEFooter").value = hfText("footer", page.even || {});
+    const varOn = () => { for (const [cb, ids] of [["#psFirst", ["#psFHeader", "#psFHeaderAlign", "#psFFooter", "#psFFooterAlign", "#psFirstNum"]], ["#psEven", ["#psEHeader", "#psEHeaderAlign", "#psEFooter", "#psEFooterAlign"]]]) for (const x of ids) q(x).disabled = !q(cb).checked; };
+    q("#psFirst").onchange = varOn; q("#psEven").onchange = varOn; varOn();
     const colW = (n, cur) => {  // 단 수에 맞춰 단 너비 목록을 다시 채운다 - cur = 지금 비율(없으면 같게)
       const sel = q("#psColW"), inp = q("#psColWc"), list = [["", "같게"], ...(COLW_PRESETS[n] || []).map((w) => [w.join(","), w.join(":")]), ["custom", "비율 직접 입력"]];
       const k = cur ? (list.some(([v]) => v === cur.join(",")) ? cur.join(",") : "custom") : "";
@@ -260,16 +292,24 @@
       const mg = {}; for (const k of "tblr") { const v = Number(q("#psM" + k).value); if (!Number.isFinite(v) || v < 0 || v > 150) { q("#psErr").textContent = "여백은 0~150 mm 로 적어 주세요"; return; } mg[k] = v; }
       const sz = P.SIZES[q("#psSize").value], land = q("#psOrient").value === "landscape", w = land ? sz[1] : sz[0], h = land ? sz[0] : sz[1];
       if (w - mg.l - mg.r < 30 || h - mg.t - mg.b < 30) { q("#psErr").textContent = "여백이 너무 커서 본문 자리가 없습니다"; return; }
-      const part = (name, old) => {  // 한 줄 글 - 글이 그대로면 있던 블록(서식 포함)을 두고 정렬만 바꾼다
-        const text = q(name === "header" ? "#psHeader" : "#psFooter").value.trim(), align = q(name === "header" ? "#psHeaderAlign" : "#psFooterAlign").value;
+      const part = (name, old, pre = "", src = null) => {  // 한 줄 글 - 글이 그대로면 있던 블록(서식 포함)을 두고 정렬만 바꾼다. pre = 입력 칸 이름 앞(첫 쪽 F · 짝수 쪽 E)
+        const id0 = name === "header" ? "Header" : "Footer", text = q(`#ps${pre}${id0}`).value.trim(), align = q(`#ps${pre}${id0}Align`).value;
         if (!text) return { blocks: [] };
-        const keep = (old.blocks || [])[0], same = keep && hfText(name) === text;
-        const b = same ? { ...keep } : { id: (keep && keep.id) || `${name}-1`, type: "p", runs: [{ t: text }] };
+        const keep = (old.blocks || [])[0], same = keep && hfText(name, src || undefined) === text;
+        const b = same ? { ...keep } : { id: (keep && keep.id) || `${pre ? (pre === "F" ? "first-" : "even-") : ""}${name}-1`, type: "p", runs: [{ t: text }] };
         if (align === "left") delete b.align; else b.align = align;
         return { blocks: [b] };
       };
+      const nst = q("#psNumStart").value.trim(), nstart = nst === "" ? null : Number(nst);
+      if (nstart !== null && !(Number.isInteger(nstart) && nstart >= 0 && nstart <= 9999)) { q("#psErr").textContent = "쪽 번호 시작은 0~9999 의 정수로 적어 주세요"; return; }
+      const numX = { ...(q("#psNumFmt").value ? { fmt: q("#psNumFmt").value } : {}), ...(nstart !== null && nstart !== 1 ? { start: nstart } : {}), ...(q("#psNumTotal").checked ? { total: true } : {}) };  // 쪽 번호 꼴 · 시작 · n / N(있을 때만)
       const next = { ...page, size: q("#psSize").value, orient: q("#psOrient").value, margin: mg, header: part("header", page.header || {}), footer: part("footer", page.footer || {}),
-        number: q("#psNum").value ? { show: true, pos: q("#psNum").value } : { show: false, pos: num.pos || "footer-center" } };
+        number: q("#psNum").value ? { show: true, pos: q("#psNum").value, ...numX } : { show: false, pos: num.pos || "footer-center", ...numX } };
+      // 첫 쪽 · 짝수 쪽 머리말 갈래(DOCX 충실도 11) - 끄면 first = null(page_doc 기본값과 같다) · even 은 뺀다
+      if (q("#psFirst").checked) next.first = { header: part("header", (page.first || {}).header || {}, "F", page.first || {}), footer: part("footer", (page.first || {}).footer || {}, "F", page.first || {}), ...(q("#psFirstNum").checked ? { number: true } : {}) };
+      else if (page.first) next.first = null;
+      if (q("#psEven").checked) next.even = { header: part("header", (page.even || {}).header || {}, "E", page.even || {}), footer: part("footer", (page.even || {}).footer || {}, "E", page.even || {}) };
+      else delete next.even;
       const nc = +q("#psCols").value, wv = q("#psColW").value, cw = nc < 2 || !wv ? null : parseColW(wv === "custom" ? q("#psColWc").value : wv, nc);
       if (typeof cw === "string") { q("#psErr").textContent = cw; return; }
       if (nc > 1) next.columns = withColW({ count: nc, gap: (page.columns || {}).gap === undefined ? 8 : page.columns.gap, ...((page.columns || {}).line ? { line: true } : {}) }, cw); else delete next.columns;

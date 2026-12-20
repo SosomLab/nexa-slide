@@ -148,7 +148,7 @@ d, _, w = imp(para(run("탭") , '<w:tabs><w:tab w:val="left" w:pos="2000"/></w:t
               sect=SECT, doc_extra='<w:background w:color="FFF2CC"/>',
               styles='<w:style w:type="table" w:styleId="G1"><w:name w:val="Grid Table 4"/><w:tblStylePr w:type="firstRow"><w:rPr><w:b/></w:rPr></w:tblStylePr></w:style>')
 for key, frag in (("탭", "탭 위치 1곳"), ("문단 테두리", "문단 테두리 1곳"), ("문서 안 링크", "문서 안 링크"), ("책갈피", "책갈피 1개"), ("글꼴", "글꼴 이름 1곳"),
-                  ("떠 있는 표", "떠 있는 표 1개"), ("표 스타일", "조건부 서식"), ("첫 쪽 머리말", "첫 쪽·짝수 쪽"), ("쪽 테두리", "쪽 테두리"), ("줄 번호", "줄 번호"),
+                  ("떠 있는 표", "떠 있는 표 1개"), ("표 스타일", "조건부 서식"), ("쪽 테두리", "쪽 테두리"), ("줄 번호", "줄 번호"),
                   ("5단", "5단 이상"), ("배경", "쪽 배경색")):
     check(f"경고 - {key}", any(frag in x for x in w), w)
 check("5단 이상 → 4단", (d["page"].get("columns") or {}).get("count") == 4, d["page"].get("columns"))
@@ -295,6 +295,40 @@ check("다단계 정의 → multi · 같은 정의 다른 numId(덮어쓰기 없
       ls_[2].get("multi") and ls_[4].get("cont") is True and ls_[5].get("start") == 5 and ls_[5].get("restart") is True, ls_)
 mk = P.list_markers(d["blocks"])
 check("Word 번호 머리 기호", [mk[b["id"]] for b in d["blocks"] if b.get("list")][2:] == ["1.", "1.1.", "2.", "5."], mk)
+
+d, _, _ = imp(para(run("x")), sect='<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:titlePg/></w:sectPr>')
+check("첫 쪽 다르게(titlePg) → page.first(참조가 없으면 빈 머리말)", isinstance(d["page"].get("first"), dict) and d["page"]["first"]["header"]["blocks"] == [], d["page"].get("first"))
+
+# 10 · 11. 쪽 번호 꼴 · 시작 번호 · n / N · 머리말 자리 표시 · 첫 쪽 / 짝수 쪽 머리말
+HP = lambda i, t, al=None: {"id": i, "type": "p", "runs": [{"t": t}], **({"align": al} if al else {})}  # noqa: E731
+pg = {"header": {"blocks": [HP("h1", "{title} · {date}")]}, "footer": {"blocks": [HP("f1", "{page}쪽 / 전체 {pages}쪽", "right")]},
+      "number": {"show": True, "pos": "footer-center", "fmt": "upperRoman", "start": 3, "total": True},
+      "first": {"header": {"blocks": []}, "footer": {"blocks": [HP("ff1", "표지")]}, "number": False},
+      "even": {"header": {"blocks": [HP("eh1", "짝수 쪽 {page}")]}, "footer": {"blocks": []}}}
+doc, data = build([HP("b1", "본문")], page=pg)
+doc["title"] = "보고서"
+data = X.build(doc)
+check("머리말 갈래 · 쪽 번호 필드 검사 통과", P.validate(doc) is None, P.validate(doc))
+z = zipfile.ZipFile(io.BytesIO(data))
+dx = part(data, "word/document.xml")
+check("sectPr - 갈래 참조 · pgNumType(꼴 · 시작) · titlePg", 'w:type="first"' in dx and 'w:type="even"' in dx and '<w:pgNumType w:fmt="upperRoman" w:start="3"/>' in dx and "<w:titlePg/>" in dx, dx[-900:])
+check("settings - evenAndOddHeaders", "<w:evenAndOddHeaders/>" in part(data, "word/settings.xml"))
+hx = "".join(part(data, n) for n in z.namelist() if n.startswith("word/header") or n.startswith("word/footer"))
+check("자리 표시 → 필드(TITLE · DATE · PAGE · NUMPAGES) · n / N 쪽 번호", " TITLE " in hx and 'DATE \\@ "yyyy-MM-dd"' in hx and hx.count(" NUMPAGES ") >= 2 and "보고서" in hx, hx[:600])
+check("첫 쪽 꼬리말에는 쪽 번호를 넣지 않는다(number false)", sum(1 for n in z.namelist() if n.startswith("word/footer")) == 3)
+d2, _, w2 = back(data)
+p2 = d2["page"]
+check("왕복 - 쪽 번호(꼴 · 시작 · n / N)", p2.get("number") == {"show": True, "pos": "footer-center", "total": True, "fmt": "upperRoman", "start": 3}, p2.get("number"))
+check("왕복 - 머리말 자리 표시", P.runs_text(p2["header"]["blocks"][0]["runs"]) == "{title} · {date}" and P.runs_text(p2["footer"]["blocks"][0]["runs"]) == "{page}쪽 / 전체 {pages}쪽", (p2["header"], p2["footer"]))
+check("왕복 - 첫 쪽 · 짝수 쪽 머리말", P.runs_text(p2["first"]["footer"]["blocks"][0]["runs"]) == "표지" and p2["first"]["header"]["blocks"] == [] and "number" not in p2["first"]
+      and P.runs_text(p2["even"]["header"]["blocks"][0]["runs"]) == "짝수 쪽 {page}", (p2.get("first"), p2.get("even")))
+check("쪽 번호 글 - page_label", [P.page_label(4, f) for f in (None, "lowerRoman", "upperRoman", "lowerLetter", "upperLetter", "dash")] == ["4", "iv", "IV", "d", "D", "- 4 -"])
+for bad in ({"number": {"show": True, "pos": "footer-center", "fmt": "x"}}, {"first": {"header": 1}}, {"even": {"number": True}}):
+    e = P.validate(P.normalize({**P.new_page("v", "v"), "page": {**P.DEFAULT_PAGE, **bad}}))
+    check(f"쪽 설정 검사 - 틀린 값 거절 {list(bad)}", e is not None, e)
+_, plain = build([HP("b1", "본문")], page={"footer": {"blocks": [HP("f1", "꼬리")]}, "number": {"show": True, "pos": "footer-right"}})
+check("갈래 · 꼴이 없으면 전과 같은 글(footer1 · default · pgNumType/titlePg 없음)", "word/footer1.xml" in zipfile.ZipFile(io.BytesIO(plain)).namelist() and "pgNumType" not in part(plain, "word/document.xml")
+      and "titlePg" not in part(plain, "word/document.xml") and "evenAndOdd" not in part(plain, "word/settings.xml"))
 
 print()
 print(f"실패 {len(fails)} / {n}" if fails else f"전부 통과 ({n}사례)")
