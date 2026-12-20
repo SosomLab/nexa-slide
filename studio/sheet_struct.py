@@ -2,6 +2,7 @@
 """시트 구조 작업(행·열 삽입·삭제) - 동시 편집 3-2(docs/collab.md). 화면 sheet.js 의 shiftAxis 와 같은 규칙.
 
     apply(doc, ops)          문서 사본에 구조 작업들을 차례로 - ops = [{op: insertRows|deleteRows|insertCols|deleteCols, tab, at, n}]
+                             셀 단위(엑셀 삽입… · 삭제…의 셀 밀기 · 당기기) = {op: insertCellsDown|deleteCellsUp|insertCellsRight|deleteCellsLeft, tab, at, n, lo, hi} - shift_cells
     shift(doc, tab, axis, at, n)  탭 하나의 행("r")·열("c")을 at 부터 n 칸(음수 = 삭제) 옮긴다(문서를 고친다)
 
 옮기는 것: 셀 키 · 병합 셀 · 행 높이(rows)·열 너비(cols) · 틀 고정 · 화면 크기(size) · 모든 탭의 수식 참조(같은 탭의 이름 없는 참조,
@@ -300,7 +301,7 @@ def _shift_more(sh, axis, at, cnt, dele, mv, mv_range, rw):
             sh.pop("tables")
 
 
-def _rewrite(f, targets, axis, mv, mv_range):
+def _rewrite(f, targets, axis, mv, mv_range, span=None):
     """수식의 참조 중 이 탭을 가리키는 것만 옮긴다 - 글자("…")·함수 이름은 그대로. 읽지 못하는 수식은 그대로 둔다."""
     src, out, i, last = f[1:], [], 0, 0
     while i < len(src):
@@ -311,7 +312,7 @@ def _rewrite(f, targets, axis, mv, mv_range):
         if g[3]:
             nm = g[2][:-1].strip("'").replace("''", "'") if g[2] else None
             if targets(nm):
-                new = _move_ref(g[3], axis, mv, mv_range)
+                new = _move_ref(g[3], axis, mv, mv_range, span)
                 s = m.start(4)
                 out.append(src[last:s] + new)
                 last = m.end(4)
@@ -321,7 +322,7 @@ def _rewrite(f, targets, axis, mv, mv_range):
     return "=" + "".join(out) + src[last:]
 
 
-def _move_ref(text, axis, mv, mv_range):
+def _move_ref(text, axis, mv, mv_range, span=None):
     parts = text.split(":")
     ends = []
     for p in parts:
@@ -332,6 +333,10 @@ def _move_ref(text, axis, mv, mv_range):
     idx = "r" if axis == "r" else "c"
     if any(e[idx] is None for e in ends):  # 열 전체(A:C)를 행 작업이 · 행 전체(3:5)를 열 작업이 - 그대로
         return text
+    if span is not None:  # 셀 단위 밀기 · 당기기 - 직각 방향이 그 열(행) 범위 안에 통째로 든 참조만 옮긴다(엑셀과 같다)
+        pi = "c" if axis == "r" else "r"
+        if any(e[pi] is None or not span[0] <= e[pi] <= span[1] for e in ends):
+            return text
 
     def fmt(e):
         return (f"{e['ca']}{col_name(e['c'])}" if e["c"] is not None else "") + (f"{e['ra']}{e['r'] + 1}" if e["r"] is not None else "")
@@ -348,10 +353,167 @@ def _move_ref(text, axis, mv, mv_range):
     return fmt(ends[0]) + ":" + fmt(ends[1])
 
 
+CELL_OPS = {"insertCellsDown": ("r", 1), "deleteCellsUp": ("r", -1), "insertCellsRight": ("c", 1), "deleteCellsLeft": ("c", -1)}
+
+
+def cell_block(sh, axis, at, lo, hi):
+    """셀 단위 밀기 · 당기기(행 axis "r" = 그 열 lo..hi 의 at 행부터 아래쪽)를 막는 까닭 | None.
+    병합 칸 · 표 · 조건부 서식 · 필터 범위가 움직이는 칸과 안 움직이는 칸에 걸치면 엑셀처럼 막는다(sheet.js cellBlock 과 같다)."""
+    def straddle(g):
+        a2, p1, p2 = (g["r2"], g["c1"], g["c2"]) if axis == "r" else (g["c2"], g["r1"], g["r2"])
+        return a2 >= at and p2 >= lo and p1 <= hi and (p1 < lo or p2 > hi)
+    for m in sh.get("merges") or []:
+        g = _range(m)
+        if g and straddle(g):
+            return f"병합 칸({m})"
+    for tb in sh.get("tables") or []:
+        g = _range(str((tb or {}).get("ref") or "")) if isinstance(tb, dict) else None
+        if g and straddle(g):
+            return f"표({tb.get('name') or tb.get('ref')})"
+    for cd in sh.get("conds") or []:
+        for part in str((cd or {}).get("range") or "").split() if isinstance(cd, dict) else []:
+            g = _range(part.replace("$", ""))
+            if g and straddle(g):
+                return f"조건부 서식({part})"
+    flt = sh.get("filter")
+    g = _range(str(flt.get("ref") or "")) if isinstance(flt, dict) else None
+    if g and straddle(g):
+        return f"필터({flt.get('ref')})"
+    return None
+
+
+def shift_cells(doc, tab, axis, at, n, lo, hi):
+    """셀 단위 삽입(n > 0 = 아래로 · 오른쪽으로 밀기)·삭제(n < 0 = 위로 · 왼쪽으로 당기기) - 직각 방향 lo..hi(행 작업이면 열 번호) 안의 칸만.
+    행·열 작업(shift)의 규칙을 그 범위 안으로 한정해 쓴다: 셀 키 · 병합 · 조건부 서식 · 유효성 · 표 · 필터(범위가 통째로 안에 든 것) · 모든 탭 수식 · 이름 정의 · 차트 범위(참조가 통째로 안에 든 것).
+    행 높이 · 열 너비 · 숨김 · 그룹 · 틀 고정 · 그림 자리는 그대로(엑셀과 같다). 막힌 작업(cell_block)은 아무것도 하지 않는다. → 막은 까닭 | None"""
+    sheets = [t for t in doc.get("sheets") or [] if isinstance(t, dict)]
+    sh = next((t for t in sheets if t.get("id") == tab), None)
+    if sh is None or not n or lo > hi:
+        return None
+    why = cell_block(sh, axis, at, lo, hi)
+    if why:
+        return why
+    dele, cnt = n < 0, abs(n)
+    end = at + cnt - 1
+
+    def mv(v):
+        if not dele:
+            return v + cnt if v >= at else v
+        if v > end:
+            return v - cnt
+        return None if v >= at else v
+
+    def mv_range(a, b):
+        if dele:
+            if a >= at and b <= end:
+                return None
+            return (a - cnt if a > end else at if a >= at else a), (b - cnt if b > end else at - 1 if b >= at else b)
+        return (a + cnt if a >= at else a), (b + cnt if b >= at else b)
+    ri, pi = (0, 1) if axis == "r" else (1, 0)
+    inside = lambda g: lo <= (g["c1"] if axis == "r" else g["r1"]) and (g["c2"] if axis == "r" else g["r2"]) <= hi  # noqa: E731
+
+    def mv_g(text):  # "A1:B5" → 새 글 | None(통째로 지워짐) · 직각 방향이 범위 밖이면 그대로
+        g = _range(str(text).replace("$", ""))
+        if not g or not inside(g):
+            return text
+        nr = mv_range(*((g["r1"], g["r2"]) if axis == "r" else (g["c1"], g["c2"])))
+        return None if nr is None else _range_name({**g, **({"r1": nr[0], "r2": nr[1]} if axis == "r" else {"c1": nr[0], "c2": nr[1]})})
+    cells = {}
+    for k, raw in (sh.get("cells") or {}).items():
+        p = _ref(k)
+        if not p or not lo <= p[pi] <= hi:
+            cells[k] = raw
+            continue
+        v = mv(p[ri])
+        if v is not None:
+            cells[key(v, p[1]) if axis == "r" else key(p[0], v)] = raw
+    sh["cells"] = cells
+    if sh.get("merges"):
+        out = []
+        for m in sh["merges"]:
+            nm = mv_g(m)
+            g = _range(nm) if nm else None
+            if g and (g["r1"] != g["r2"] or g["c1"] != g["c2"]):
+                out.append(nm)
+        if out:
+            sh["merges"] = out
+        else:
+            sh.pop("merges", None)
+    name = str(sh.get("name") or "")
+    own = lambda f: _rewrite(f, lambda nm: True if nm is None else nm.lower() == name.lower(), axis, mv, mv_range, (lo, hi))  # noqa: E731
+    for k in ("conds", "validations"):
+        if isinstance(sh.get(k), list):
+            out = []
+            for it in sh[k]:
+                if not isinstance(it, dict):
+                    continue
+                parts = [x for x in (mv_g(x) for x in str(it.get("range") or "").split()) if x]
+                if not parts:
+                    continue
+                it["range"] = " ".join(parts)
+                for f in (("value",) if k == "conds" and it.get("type") == "formula" else ("source", "v1", "v2") if k == "validations" else ()):
+                    if isinstance(it.get(f), str) and it[f]:
+                        v = it[f]
+                        it[f] = own(v) if v.startswith("=") else own("=" + v)[1:]
+                out.append(it)
+            if out:
+                sh[k] = out
+            else:
+                sh.pop(k)
+    if isinstance(sh.get("tables"), list):
+        out = []
+        for tb in sh["tables"]:
+            if isinstance(tb, dict) and tb.get("ref"):
+                nr = mv_g(tb["ref"])
+                if nr is None:
+                    continue
+                tb["ref"] = nr
+            out.append(tb)
+        if out:
+            sh["tables"] = out
+        else:
+            sh.pop("tables")
+    flt = sh.get("filter")
+    if isinstance(flt, dict) and flt.get("ref"):
+        nr = mv_g(flt["ref"])
+        if nr is None:
+            sh.pop("filter")
+        else:
+            flt["ref"] = nr
+    for s2 in sheets:
+        for k, raw in (s2.get("cells") or {}).items():
+            if isinstance(raw, dict) and isinstance(raw.get("f"), str) and raw["f"].startswith("="):
+                raw["f"] = _rewrite(raw["f"], lambda nm: (s2 is sh) if nm is None else nm.lower() == name.lower(), axis, mv, mv_range, (lo, hi))
+
+    def name_def(v, own_tab):
+        if not isinstance(v, str) or not v:
+            return v
+        out = _rewrite(v if v.startswith("=") else "=" + v, lambda nm: (own_tab is sh) if nm is None else nm.lower() == name.lower(), axis, mv, mv_range, (lo, hi))
+        return out if v.startswith("=") else out[1:]
+    if isinstance(doc.get("names"), dict):
+        doc["names"] = {k: name_def(v, None) for k, v in doc["names"].items()}
+    for s2 in sheets:
+        if isinstance(s2.get("names"), dict):
+            s2["names"] = {k: name_def(v, s2) for k, v in s2["names"].items()}
+        for d in s2.get("drawings") or []:
+            if isinstance(d, dict) and d.get("type") == "chart" and isinstance(d.get("range"), str) and d["range"]:
+                d["range"] = name_def(d["range"], s2)
+    return None
+
+
 def apply(doc, ops):
     """문서 사본에 구조 작업들을 차례로. 모르는 작업·잘못된 값은 건너뛴다."""
     out = copy.deepcopy(doc)
     for o in ops or []:
+        if isinstance(o, dict) and o.get("op") in CELL_OPS:  # 셀 단위 - {op, tab, at, n, lo, hi}(lo..hi = 직각 방향 번호)
+            axis, sign = CELL_OPS[o["op"]]
+            try:
+                at, n, lo, hi = int(o.get("at")), int(o.get("n") or 1), int(o.get("lo")), int(o.get("hi"))
+            except (TypeError, ValueError):
+                continue
+            if at >= 0 and n > 0 and 0 <= lo <= hi:
+                shift_cells(out, o.get("tab"), axis, at, sign * n, lo, hi)
+            continue
         if not isinstance(o, dict) or o.get("op") not in OPS:
             continue
         axis, sign = OPS[o["op"]]

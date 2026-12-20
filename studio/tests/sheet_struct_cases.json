@@ -2056,5 +2056,253 @@
     }
    ]
   }
+ },
+ {
+  "name": "셀 단위 - 아래로 밀기(B3:C3 삽입): 그 열 안 칸 · 범위 안 참조 · 다른 탭 · 이름 · 조건부 서식 · 차트만 옮김, 넓은 범위 · 열 전체는 그대로",
+  "doc": {
+   "id": "d",
+   "kind": "sheet",
+   "slides": [],
+   "sheets": [
+    {
+     "id": "t01",
+     "name": "Sheet1",
+     "cells": {
+      "A4": "왼쪽",
+      "B2": 2,
+      "B4": 4,
+      "C4": 40,
+      "D4": "오른쪽",
+      "B9": 9,
+      "E1": {
+       "f": "=SUM(B2:B5)"
+      },
+      "E2": {
+       "f": "=SUM(A2:D5)"
+      },
+      "E3": {
+       "f": "=B4+A4+D4"
+      },
+      "E4": {
+       "f": "=SUM(B:B)"
+      }
+     },
+     "merges": [
+      "E6:F7"
+     ],
+     "conds": [
+      {
+       "range": "B1:C9",
+       "type": "gt",
+       "value": 1,
+       "style": {
+        "fill": "#FF0000"
+       }
+      }
+     ],
+     "drawings": [
+      {
+       "type": "chart",
+       "id": "chart1",
+       "chart": "column",
+       "range": "B1:C5",
+       "at": "H1"
+      }
+     ]
+    },
+    {
+     "id": "t02",
+     "name": "S2",
+     "cells": {
+      "A1": {
+       "f": "=Sheet1!C4*2"
+      }
+     }
+    }
+   ],
+   "names": {
+    "합": "Sheet1!$B$2:$B$5"
+   }
+  },
+  "ops": [
+   {
+    "op": "insertCellsDown",
+    "tab": "t01",
+    "at": 2,
+    "n": 1,
+    "lo": 1,
+    "hi": 2
+   }
+  ],
+  "expect": {
+   "id": "d",
+   "kind": "sheet",
+   "slides": [],
+   "sheets": [
+    {
+     "id": "t01",
+     "name": "Sheet1",
+     "cells": {
+      "A4": "왼쪽",
+      "B2": 2,
+      "B5": 4,
+      "C5": 40,
+      "D4": "오른쪽",
+      "B10": 9,
+      "E1": {
+       "f": "=SUM(B2:B6)"
+      },
+      "E2": {
+       "f": "=SUM(A2:D5)"
+      },
+      "E3": {
+       "f": "=B5+A4+D4"
+      },
+      "E4": {
+       "f": "=SUM(B:B)"
+      }
+     },
+     "merges": [
+      "E6:F7"
+     ],
+     "conds": [
+      {
+       "range": "B1:C10",
+       "type": "gt",
+       "value": 1,
+       "style": {
+        "fill": "#FF0000"
+       }
+      }
+     ],
+     "drawings": [
+      {
+       "type": "chart",
+       "id": "chart1",
+       "chart": "column",
+       "range": "B1:C6",
+       "at": "H1"
+      }
+     ]
+    },
+    {
+     "id": "t02",
+     "name": "S2",
+     "cells": {
+      "A1": {
+       "f": "=Sheet1!C5*2"
+      }
+     }
+    }
+   ],
+   "names": {
+    "합": "Sheet1!$B$2:$B$6"
+   }
+  }
+ },
+ {
+  "name": "셀 단위 - 왼쪽으로 당기기(B2:B3 삭제): 지운 칸 참조 #REF! · 그 행 밖은 그대로 · 범위는 줄어듦",
+  "doc": {
+   "id": "d",
+   "kind": "sheet",
+   "slides": [],
+   "sheets": [
+    {
+     "id": "t01",
+     "name": "Sheet1",
+     "cells": {
+      "B2": "지움",
+      "C2": 3,
+      "D3": 4,
+      "C5": 5,
+      "A1": {
+       "f": "=C2+B2+D3+C5+SUM(B2:D3)"
+      }
+     }
+    }
+   ]
+  },
+  "ops": [
+   {
+    "op": "deleteCellsLeft",
+    "tab": "t01",
+    "at": 1,
+    "n": 1,
+    "lo": 1,
+    "hi": 2
+   }
+  ],
+  "expect": {
+   "id": "d",
+   "kind": "sheet",
+   "slides": [],
+   "sheets": [
+    {
+     "id": "t01",
+     "name": "Sheet1",
+     "cells": {
+      "B2": 3,
+      "C3": 4,
+      "C5": 5,
+      "A1": {
+       "f": "=B2+#REF!+C3+C5+SUM(B2:C3)"
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "셀 단위 - 병합 칸(B4:D4)이 걸치면 막는다(문서 그대로)",
+  "doc": {
+   "id": "d",
+   "kind": "sheet",
+   "slides": [],
+   "sheets": [
+    {
+     "id": "t01",
+     "name": "Sheet1",
+     "cells": {
+      "B5": 1,
+      "A1": {
+       "f": "=B5"
+      }
+     },
+     "merges": [
+      "B4:D4"
+     ]
+    }
+   ]
+  },
+  "ops": [
+   {
+    "op": "insertCellsDown",
+    "tab": "t01",
+    "at": 2,
+    "n": 1,
+    "lo": 1,
+    "hi": 2
+   }
+  ],
+  "expect": {
+   "id": "d",
+   "kind": "sheet",
+   "slides": [],
+   "sheets": [
+    {
+     "id": "t01",
+     "name": "Sheet1",
+     "cells": {
+      "B5": 1,
+      "A1": {
+       "f": "=B5"
+      }
+     },
+     "merges": [
+      "B4:D4"
+     ]
+    }
+   ]
+  }
  }
 ]

@@ -2175,9 +2175,73 @@
       for (const s2 of S.deck.sheets) for (const d of s2.drawings || []) if (d && d.type === "chart" && typeof d.range === "string" && d.range) d.range = nameDef(d.range, s2);  // 차트 데이터 범위 - 이름 정의와 같은 규칙(범위 안에 넣으면 늘고 · 지운 칸만 가리키면 #REF! · sheet_struct.py 와 같다)
     });
   }
+  // ---- 셀 단위 삽입 · 삭제(엑셀 '삽입…' · '삭제…'의 셀 밀기 · 당기기) - 행·열 작업의 규칙을 고른 범위의 열(행) 안으로 한정. 서버 sheet_struct.shift_cells 와 같은 규칙(골든 sheet_struct_cases '셀 단위' · sheet_cells_check.js)
+  /** 막는 까닭 | null - 병합 칸 · 표 · 조건부 서식 · 필터 범위가 움직이는 칸(직각 lo..hi · 축 at 이후)과 안 움직이는 칸에 걸치면(엑셀과 같다) */
+  function cellBlock(sh, axis, at, lo, hi) {
+    const straddle = (g) => { const a2 = axis === "r" ? g.r2 : g.c2, p1 = axis === "r" ? g.c1 : g.r1, p2 = axis === "r" ? g.c2 : g.r2; return a2 >= at && p2 >= lo && p1 <= hi && (p1 < lo || p2 > hi); };
+    for (const m of sh.merges || []) { const g = parseRange(m); if (g && straddle(g)) return `병합 칸(${m})`; }
+    for (const tb of sh.tables || []) { const g = tb && parseRange(String(tb.ref || "")); if (g && straddle(g)) return `표(${tb.name || tb.ref})`; }
+    for (const cd of sh.conds || []) for (const part of String((cd && cd.range) || "").split(/\s+/).filter(Boolean)) { const g = parseRange(part.replace(/\$/g, "")); if (g && straddle(g)) return `조건부 서식(${part})`; }
+    { const g = sh.filter && parseRange(String(sh.filter.ref || "")); if (g && straddle(g)) return `필터(${sh.filter.ref})`; }
+    return null;
+  }
+  /** 문서 deck 의 탭 sh 에서 직각 lo..hi 안의 칸만 축 at 부터 n 칸 옮긴다(n < 0 = 삭제 · 당기기) - 막히면 까닭(아무것도 고치지 않음) · 순수(deck 만 고친다) */
+  function cellShift(deck, sh, axis, at, n, lo, hi) {
+    const why = cellBlock(sh, axis, at, lo, hi); if (why) return why;
+    const del = n < 0, cnt = Math.abs(n), end = at + cnt - 1, pk = axis === "r" ? "c" : "r";
+    const mv = (v) => (!del ? (v >= at ? v + cnt : v) : v > end ? v - cnt : v >= at ? null : v);
+    const mvRange = (a, b) => { if (del) { if (a >= at && b <= end) return null; return [a > end ? a - cnt : a >= at ? at : a, b > end ? b - cnt : b >= at ? at - 1 : b]; } return [a >= at ? a + cnt : a, b >= at ? b + cnt : b]; };
+    const inside = (g) => lo <= (axis === "r" ? g.c1 : g.r1) && (axis === "r" ? g.c2 : g.r2) <= hi;
+    const mvG = (text) => { const g = parseRange(String(text).replace(/\$/g, "")); if (!g || !inside(g)) return text; const nr = mvRange(axis === "r" ? g.r1 : g.c1, axis === "r" ? g.r2 : g.c2); return nr ? rangeName(axis === "r" ? { ...g, r1: nr[0], r2: nr[1] } : { ...g, c1: nr[0], c2: nr[1] }) : null; };
+    const cells = {};
+    for (const [k, raw] of Object.entries(sh.cells)) {
+      const p = parseRef(k); if (!p || p[pk] < lo || p[pk] > hi) { cells[k] = raw; continue; }
+      const v = mv(axis === "r" ? p.r : p.c); if (v !== null) cells[axis === "r" ? key(v, p.c) : key(p.r, v)] = raw;
+    }
+    sh.cells = cells;
+    if (sh.merges) { sh.merges = sh.merges.map(mvG).filter((m) => { const g = m && parseRange(m); return g && (g.r1 !== g.r2 || g.c1 !== g.c2); }); if (!sh.merges.length) delete sh.merges; }
+    const byName = (nm, from) => (nm == null ? from : (deck.sheets || []).find((s) => String(s.name).toLowerCase() === String(nm).toLowerCase()) || null);
+    const moveRefs = (own) => (ends, nm) => {  // 참조가 이 탭이고 직각 방향이 lo..hi 안에 통째로 들면 옮긴다(넓은 범위 · 열 전체 · 행 전체는 그대로 - 엑셀과 같다)
+      if (byName(nm, own) !== sh) return ends;
+      if (ends.some((e) => e[axis] == null || e[pk] == null || e[pk] < lo || e[pk] > hi)) return ends;
+      if (ends.length === 1) { const v = mv(ends[0][axis]); return v === null ? null : [{ ...ends[0], [axis]: v }]; }
+      const nr = mvRange(ends[0][axis], ends[1][axis]); return nr ? [{ ...ends[0], [axis]: nr[0] }, { ...ends[1], [axis]: nr[1] }] : null;
+    };
+    const rwOwn = (v) => { if (typeof v !== "string" || !v) return v; const out = rewriteFormula(v[0] === "=" ? v : "=" + v, moveRefs(sh)); return v[0] === "=" ? out : out.slice(1); };
+    for (const k of ["conds", "validations"]) {
+      if (!Array.isArray(sh[k])) continue;
+      sh[k] = sh[k].filter((it) => it && typeof it === "object").map((it) => { const parts = String(it.range || "").split(/\s+/).filter(Boolean).map(mvG).filter(Boolean); if (!parts.length) return null; it.range = parts.join(" "); for (const f of k === "conds" ? (it.type === "formula" ? ["value"] : []) : ["source", "v1", "v2"]) if (typeof it[f] === "string" && it[f]) it[f] = rwOwn(it[f]); return it; }).filter(Boolean);
+      if (!sh[k].length) delete sh[k];
+    }
+    if (Array.isArray(sh.tables)) { sh.tables = sh.tables.filter((tb) => { if (!tb || typeof tb !== "object" || !tb.ref) return true; const nr = mvG(tb.ref); if (nr === null) return false; tb.ref = nr; return true; }); if (!sh.tables.length) delete sh.tables; }
+    if (sh.filter && sh.filter.ref) { const nr = mvG(sh.filter.ref); if (nr === null) delete sh.filter; else sh.filter.ref = nr; }
+    for (const s2 of deck.sheets) for (const raw of Object.values(s2.cells || {})) if (raw && typeof raw === "object" && typeof raw.f === "string" && raw.f[0] === "=") raw.f = rewriteFormula(raw.f, moveRefs(s2));
+    const nameDef = (v, own) => { if (typeof v !== "string" || !v) return v; const out = rewriteFormula(v[0] === "=" ? v : "=" + v, moveRefs(own)); return v[0] === "=" ? out : out.slice(1); };
+    if (deck.names && typeof deck.names === "object") for (const k of Object.keys(deck.names)) deck.names[k] = nameDef(deck.names[k], null);
+    for (const s2 of deck.sheets) {
+      if (s2.names && typeof s2.names === "object") for (const k of Object.keys(s2.names)) s2.names[k] = nameDef(s2.names[k], s2);
+      for (const d of s2.drawings || []) if (d && d.type === "chart" && typeof d.range === "string" && d.range) d.range = nameDef(d.range, s2);
+    }
+    return null;
+  }
+  /** 고른 범위 g 를 셀 단위로 넣기 · 지우기 - how = right(오른쪽으로 밀기) · down(아래로 밀기) · left(왼쪽으로 당기기) · up(위로 당기기) */
+  function shiftCells(g, how) {
+    if (S.edit) endEdit(true);
+    const axis = how === "down" || how === "up" ? "r" : "c", del = how === "left" || how === "up";
+    const at = axis === "r" ? g.r1 : g.c1, n = axis === "r" ? g.r2 - g.r1 + 1 : g.c2 - g.c1 + 1, lo = axis === "r" ? g.c1 : g.r1, hi = axis === "r" ? g.c2 : g.r2;
+    const why = cellBlock(sheet(), axis, at, lo, hi);
+    if (why) { toast(`${why}에 걸쳐 있어 셀을 ${del ? "당길" : "밀"} 수 없습니다 - 엑셀과 같이 막았습니다(행 · 열 전체로 하거나 범위를 바꾸세요)`, 4500); return; }
+    (S.struct = S.struct || []).push({ op: { right: "insertCellsRight", down: "insertCellsDown", left: "deleteCellsLeft", up: "deleteCellsUp" }[how], tab: sheet().id, at, n, lo, hi });  // 다음 저장에 함께(서버 sheet_struct.shift_cells - 같은 규칙)
+    mutate(() => { cellShift(S.deck, sheet(), axis, at, del ? -n : n, lo, hi); });
+  }
   function rowColMenu(anchor) {
     const g = S.sel, nr = g.r2 - g.r1 + 1, nc = g.c2 - g.c1 + 1;
     openMenu(anchor, [
+      { h: `셀 ${rangeName(g)}` },
+      { label: "셀 삽입 - 오른쪽으로 밀기", act: () => shiftCells(g, "right") },
+      { label: "셀 삽입 - 아래로 밀기", act: () => shiftCells(g, "down") },
+      { label: "셀 삭제 - 왼쪽으로 당기기", act: () => shiftCells(g, "left") },
+      { label: "셀 삭제 - 위로 당기기", act: () => shiftCells(g, "up") },
       { h: "행" },
       { label: `위에 행 ${nr}개 삽입`, act: () => shiftAxis("r", g.r1, nr) },
       { label: `아래에 행 ${nr}개 삽입`, act: () => shiftAxis("r", g.r2 + 1, nr) },

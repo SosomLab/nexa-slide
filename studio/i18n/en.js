@@ -598,6 +598,7 @@
     "차트로 그릴 데이터가 없습니다 - 표(첫 행 = 계열 이름 · 첫 열 = 범주)를 고르고 넣으세요": "No data to chart - select a table (first row = series names · first column = categories) and insert again",
     "범위를 적으세요(예: A1:D6 · '탭'!A1:D6)": "Enter a range (e.g. A1:D6 · 'Tab'!A1:D6)",
   });
+  en.patterns.push([/^(.+)에 걸쳐 있어 셀을 (밀|당길) 수 없습니다 - 엑셀과 같이 막았습니다\(행 · 열 전체로 하거나 범위를 바꾸세요\)$/, (m, a, b) => `Cannot ${b === "밀" ? "shift" : "pull"} cells across ${a.replace(/^병합 칸/, "a merged cell").replace(/^표/, "a table").replace(/^조건부 서식/, "conditional formatting").replace(/^필터/, "a filter")} - blocked like Excel (use entire rows · columns or change the range)`, "whole"]);  // 셀 단위 삽입 · 삭제(sheet.js shiftCells)
   en.patterns.push([/^(\S+) 로 차트를 넣었습니다 - 값을 고치면 차트도 다시 그려집니다\(속성 패널에서 종류 · 제목 · 범위\)$/, "Inserted a chart from $1 - it redraws when the values change (type · title · range in the Properties panel)", "whole"]);
   en.patterns.push([/^지금 계산 - 모든 탭을 다시 계산했습니다\(바뀐 칸 (\d+)개\)$/, "Calculate Now - recalculated all tabs ($1 cell(s) changed)"], [/^시트 계산 - 이 탭을 다시 계산했습니다\(바뀐 칸 (\d+)개\)$/, "Calculate Sheet - recalculated this tab ($1 cell(s) changed)"]);
   en.patterns.push(
