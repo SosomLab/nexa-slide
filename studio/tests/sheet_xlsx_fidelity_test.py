@@ -105,7 +105,8 @@ ALIGN_KEYS = ("v", "align", "valign", "indent", "rot", "vert", "shrink", "wrap")
 
 
 def align_check():
-    cells = {"A1": {"v": "들여", "align": "left", "indent": 2}, "A2": {"v": "오른", "align": "right", "indent": 1}, "A3": {"v": "위로", "rot": 45},
+    cells = {"A1": {"v": "들여", "indent": 2}, "A2": {"v": "오른", "align": "right", "indent": 1},  # 글 칸의 왼쪽 + 들여쓰기 = 들여쓰기만(일반 정렬과 같다 - 파일에는 왼쪽으로 적힌다)
+             "A3": {"v": "위로", "rot": 45},
              "A4": {"v": "아래로", "rot": -30}, "A5": {"v": "세로", "vert": True}, "A6": {"v": "줄여서 맞춤 긴 글", "shrink": True},
              "A7": {"v": "*", "align": "fill"}, "A8": {"v": "양쪽 맞춤 글", "align": "justify", "valign": "justify"}, "A9": {"v": "균등", "align": "distributed", "valign": "distributed"},
              "A10": {"v": "끝까지 위", "rot": 90}, "A11": {"v": "끝까지 아래", "rot": -90}}
@@ -305,13 +306,34 @@ def cond_check():
     check("조건부 서식 - 엑셀 꼴(우선순위가 파일 차례와 다름 → 우선순위 차례로)", got2 == two[::-1], got2)
 
 
+# ---------------------------------------------------------------- 11. 문서 → export → import = 완전히 같은 문서(키 단위 - 없던 값이 생기거나 있던 값이 빠지면 잡는다)
+EXACT = {
+    "숨긴 행 · 열 + 그룹 접기(사용자 높이 · 너비 유지 · 기본 높이는 적지 않음)": {
+        "cells": {"A1": 1, "A2": 2, "A6": "요약"}, "rows": {"4": 40}, "cols": {"C": 120}, "hiddenRows": ["2", "3", "4", "5"], "hiddenCols": ["C", "D"],
+        "outline": {"rows": {"2": 1, "3": 1, "4": 1, "5": 1}, "closedRows": ["6"]}},
+    "링크 · 들여쓰기 칸(일반 정렬이 왼쪽으로 바뀌지 않음)": {"cells": {"B2": {"v": "홈", "link": "https://example.com"}, "B3": {"v": "들여", "indent": 2}, "B4": {"v": 5, "align": "left", "indent": 1}}},
+    "그라데이션 · 대각선(기본값 deg 0 · w 1 은 적지 않는 꼴)": {"cells": {"C1": {"v": 1, "grad": {"stops": [[0, "#FFFFFF"], [1, "#000000"]]}}, "C2": {"v": 2, "diag": {"up": True, "c": "#FF0000"}}}},
+    "조건부 서식 · 유효성 · 페이지 설정 · 보호": {"cells": {"A1": 1, "A2": 2}, "conds": [{"range": "A1:A2", "type": "formula", "value": "$A1>1", "style": {"fill": "#FFC7CE"}, "stop": True}],
+                                       "validations": [{"range": "B1:B5", "list": ["가", "나"]}], "protect": {"allow": ["selectLockedCells", "selectUnlockedCells"]}},
+    "탭 색 · 확대 · 틀 고정 · 병합": {"cells": {"A1": "머리", "B2": 3}, "tabColor": "#00B050", "zoom": 85, "freeze": "A2", "merges": ["C1:D2"]},
+}
+
+
+def exact_check():
+    for name, t in EXACT.items():
+        out, _ = export(doc_of(t), "exact.xlsx")
+        d2, _ = sheet_import.to_doc("ex", "정확", out)  # asset_root 없음 = 그림 분기 없음
+        got = {k: v for k, v in d2["sheets"][0].items() if k not in ("id", "name", "size")}
+        check(f"왕복 정확 - {name}", got == t, {k: (got.get(k), t.get(k)) for k in set(got) | set(t) if got.get(k) != t.get(k)})
+
+
 def main():
     for st in (sys.stdout, sys.stderr):
         try:
             st.reconfigure(encoding="utf-8", errors="replace")
         except Exception:  # noqa: BLE001
             pass
-    for fn in [links_check, align_check, tabs_check, look_check, dv_check, print_check, protect_check, outline_check, warn_check, cond_check]:
+    for fn in [links_check, align_check, tabs_check, look_check, dv_check, print_check, protect_check, outline_check, warn_check, cond_check, exact_check]:
         try:
             fn()
         except Exception as e:  # noqa: BLE001 - 한 묶음이 죽어도 나머지는 돈다

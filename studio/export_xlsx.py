@@ -344,12 +344,12 @@ def outline_set(ws, ol):
     closed_r = {int(k) - 1 for k in ol.get("closedRows") or [] if str(k).isdigit()}
     for r in sorted(set(rows) | closed_r):
         ri = ws.row_info.get(r)
-        ws.set_row(r, ri.height if ri else None, ri.row_format if ri else None, {"hidden": bool(ri and ri.hidden), "level": rows.get(r, ri.level if ri else 0), "collapsed": r in closed_r})
+        ws.set_row_pixels(r, ri.height if ri else None, ri.row_format if ri else None, {"hidden": bool(ri and ri.hidden), "level": rows.get(r, ri.level if ri else 0), "collapsed": r in closed_r})  # row_info 높이는 px
     cols = {col_index(k): max(0, min(7, int(v))) for k, v in (ol.get("cols") or {}).items() if re.fullmatch(r"[A-Z]{1,3}", str(k)) and _num(v)}
     closed_c = {col_index(k) for k in ol.get("closedCols") or [] if re.fullmatch(r"[A-Z]{1,3}", str(k))}
     for c in sorted(set(cols) | closed_c):
         ci = ws.col_info.get(c)
-        ws.set_column(c, c, ci.width if ci else None, ci.column_format if ci else None, {"hidden": bool(ci and ci.hidden), "level": cols.get(c, ci.level if ci else 0), "collapsed": c in closed_c})
+        ws.set_column_pixels(c, c, ci.width if ci else None, ci.column_format if ci else None, {"hidden": bool(ci and ci.hidden), "level": cols.get(c, ci.level if ci else 0), "collapsed": c in closed_c})  # col_info 너비는 px
     if ol.get("above") or ol.get("left"):  # 요약 행이 그룹 위 · 요약 열이 그룹 왼쪽(엑셀 기본은 아래 · 오른쪽)
         ws.outline_settings(True, not ol.get("above"), not ol.get("left"), False)
 
@@ -1050,7 +1050,8 @@ def _export(deck, out, macros, tmp):
         for c in t.get("hiddenCols") or []:  # 숨긴 열·행
             if re.fullmatch(r"[A-Z]{1,3}", str(c)):
                 ci = col_index(c)
-                ws.set_column(ci, ci, None, None, {"hidden": True})
+                info = ws.col_info.get(ci)  # 숨겨도 사용자 너비는 그대로(다시 보이면 그 너비 - 엑셀과 같다)
+                ws.set_column_pixels(ci, ci, info.width if info else None, info.column_format if info else None, {"hidden": True})
         flt = t.get("filter") if isinstance(t.get("filter"), dict) else None
         if flt and FREF.fullmatch(str(flt.get("ref") or "")):  # 자동 필터 - 범위·열 조건, 가린 행은 아래에서 숨긴 행으로(엑셀 파일 형식이 그렇다)
             ws.autofilter(flt["ref"])
@@ -1059,7 +1060,8 @@ def _export(deck, out, macros, tmp):
                     filter_crit(ws, col_index(L), cr)
         for r in list(t.get("hiddenRows") or []) + list((flt or {}).get("rows") or []):
             if str(r).isdigit():
-                ws.set_row(int(r) - 1, None, None, {"hidden": True})
+                info = ws.row_info.get(int(r) - 1)  # 숨겨도 사용자 높이는 그대로
+                ws.set_row_pixels(int(r) - 1, info.height if info else None, info.row_format if info else None, {"hidden": True})
         if isinstance(t.get("outline"), dict):  # 행 · 열 그룹(윤곽) - 높이 · 너비 · 숨김은 위에서 정한 그대로 두고 수준 · 접힘만 더한다
             outline_set(ws, t["outline"])
         if t.get("grid") is False:

@@ -340,6 +340,8 @@ def import_xlsx(src, title=None):
                     else:
                         arrays += 1
             o = {kk: vv for kk, vv in o.items() if vv not in (None, "")}
+            if o.get("indent") and o.get("align") == "left" and not (isinstance(o.get("v"), (int, float)) and not isinstance(o.get("v"), bool)) and not o.get("f"):
+                o.pop("align")  # 들여쓰기는 엑셀 파일에 왼쪽 정렬로 적힌다(일반 정렬엔 들여쓰기가 없다) - 글 칸에서는 일반 정렬과 같으니 적지 않는다(편집기 꼴 = 들여쓰기만)
             if not o:
                 continue
             cells[c.get("r")] = o["v"] if list(o) == ["v"] else o
@@ -362,14 +364,20 @@ def import_xlsx(src, title=None):
         if tcol:  # 탭 색
             tab["tabColor"] = tcol
         cols = {}
+        fp0 = x.find(N + "sheetFormatPr")
+        def_w = col_px(fp0.get("defaultColWidth"), mdw) if fp0 is not None and fp0.get("defaultColWidth") else DEF_COL_PX.get(mdw, 64)
+        def_h = {base_font["rowPx"]} | ({round(float(fp0.get("defaultRowHeight")) / 0.75)} if fp0 is not None and fp0.get("defaultRowHeight") else set())
         for cc in x.iter(N + "col"):
             if cc.get("width") and not (cc.get("customWidth") not in ("1", "true") and (cc.get("outlineLevel") or cc.get("collapsed"))):  # 그룹 표시만 있는 기본 너비 열은 너비를 적지 않는다
                 w = col_px(cc.get("width"), mdw)
+                if w == def_w or (w == 0 and cc.get("hidden") in ("1", "true")):  # 기본 너비와 같거나 숨김 때문에 0 으로 적힌 너비는 적지 않는다
+                    continue
                 for ci in range(int(cc.get("min")) - 1, min(int(cc.get("max")), MAX_COLS)):
                     cols[col_name(ci)] = w
         if cols:
             tab["cols"] = cols
         rows = {r.get("r"): round(float(r.get("ht")) / 0.75) for r in x.iter(N + "row") if r.get("ht") and r.get("customHeight") in ("1", "true")}
+        rows = {k: h for k, h in rows.items() if h not in def_h}  # 기본 높이와 같은 값(숨긴 행에 엑셀 · XlsxWriter 가 적어 둔 것 포함)은 적지 않는다
         hr = [r.get("r") for r in x.iter(N + "row") if r.get("hidden") in ("1", "true")][:2000]
         if hr:
             tab["hiddenRows"] = hr
