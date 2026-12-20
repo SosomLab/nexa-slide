@@ -1,7 +1,7 @@
 /* nexa-slide 시트 수식 계산기(화면) - sheet_calc.py 와 같은 규칙(두 곳 동일성). 같은 사례 파일 tests/sheetcalc_cases.json 로 시험한다.
      NexaCalc.recalc(doc, {keep})   → 모든 탭의 수식 칸 v 를 계산값(오류는 "#…" 문자열)으로. 바뀐 칸 수. keep(탭, 칸, raw) 참인 칸은 저장값 그대로(수동 계산 · 시트 계산)
      NexaCalc.cell(doc, tab, "B3")  → 한 칸 값
-   문법: 사칙연산·^·&·비교·%, 셀·범위(열 전체 A:A·행 전체 1:1), 다른 탭 '이름'!A1, 함수 FUNCS(엑셀 함수 106개 - 조회 MATCH·INDEX·VLOOKUP·HLOOKUP·LOOKUP·XLOOKUP·XMATCH·ADDRESS 포함), 배열 수식(칸마다).
+   문법: 사칙연산·^·&·비교·%, 셀·범위(열 전체 A:A·행 전체 1:1), 다른 탭 '이름'!A1, 함수 FUNCS(엑셀 함수 139개 - 조회 MATCH·INDEX·VLOOKUP·HLOOKUP·LOOKUP·XLOOKUP·XMATCH·ADDRESS · 수학·통계 CEILING·MROUND·LARGE·RANK.EQ·MAXIFS·STDEV.S · 글 TEXTBEFORE·TEXTAFTER · 날짜 TIME·WEEKNUM 포함), 배열 수식(칸마다).
    node 에서도 쓴다(module.exports) - tests/sheetcalc_test.js. */
 (function (root) {
   "use strict";
@@ -23,7 +23,7 @@
     "(TRUE|FALSE)(?![\\p{L}\\p{N}_])",
     "(\\d+(?:\\.\\d*)?(?:[eE][+-]?\\d+)?|\\.\\d+(?:[eE][+-]?\\d+)?)",
     "(<=|>=|<>|[-+*/^&=<>(),%{};:])",
-    "(#[A-Z/0]+[!?])",
+    "(#N/A|#[A-Z/0]+[!?])",
     `((?:${L}[\\p{L}\\p{N}_.]*)?\\[(?:[^\\[\\]]|\\[[^\\[\\]]*\\])*\\])`,  // 표 구조적 참조 표1[열] · [@열] · 표1[[#Headers],[열]]
     `(${L}[\\p{L}\\p{N}_.]*)`,
   ].join("|"), "uiy");
@@ -163,6 +163,7 @@
   const hasWild = (s) => /[*?~]/.test(s);
   function criteria(c) {
     if (isNum(c)) return (v) => rank(v) === 1 && v === c;
+    if (typeof c === "boolean") return (v) => v === c;  // 조건이 논리값 TRUE · FALSE 면 같은 논리값 칸만(엑셀 실측 - MINIFS(…, D1:D10, TRUE))
     const s = toStr(c), m = /^(<=|>=|<>|<|>|=)?([\s\S]*)$/.exec(s), op = m[1] || "=", rest = m[2];
     const n = parseNumberText(rest);
     if (n !== null) return op !== "<>" ? (v) => rank(v) === 1 && compare(v, n, op) : (v) => !(rank(v) === 1 && v === n);
@@ -509,21 +510,30 @@
   /** 근사 일치 이진 탐색(엑셀 MATCH 1 · -1 · VLOOKUP TRUE · LOOKUP · XMATCH 2/-2) - 정렬돼 있다고 보고 반씩 좁힌다.
    *  오름차순이면 찾는 값 이하 중 마지막, desc(내림차순)이면 이상 중 마지막 - 같은 값이 여럿이면 마지막 칸. 없으면 -1.
    *  형이 다른 칸(빈 칸·오류·글/숫자)은 가운데서 아래로(없으면 위로) 건너뛴다 - 정렬되지 않은 자료에서는 엑셀처럼 뜻밖의 칸이 나올 수 있다 */
-  function bsearch(look, vals, desc) {
+  function bsearch(look, vals, desc, stop, strict) {  // stop = 같은 값을 만나면 거기서(XMATCH 이진) · strict = 내림차순에서 찾는 값보다 큰 것만(MATCH -1)
     let lo = 0, hi = vals.length - 1, best = -1;
     while (lo <= hi) {
       const mid = (lo + hi) >> 1; let m = mid;
       while (m <= hi && !same(vals[m], look)) m++;
       if (m > hi) { m = mid - 1; while (m >= lo && !same(vals[m], look)) m--; if (m < lo) break; }
-      if (compare(vals[m], look, desc ? ">=" : "<=")) { best = m; lo = m + 1; } else hi = m - 1;
+      if (stop && compare(vals[m], look, "=")) return m;
+      if (compare(vals[m], look, desc ? (strict ? ">" : ">=") : "<=")) { best = m; lo = m + 1; } else hi = m - 1;
     }
     return best;
   }
-  /** MATCH · VLOOKUP 위치(0 부터) - mode 0 정확(와일드카드) · 1 오름차순 근사(이하 중 가장 큰) · -1 내림차순 근사(이상 중 가장 작은). 빈 칸을 찾으면 #N/A */
+  /** MATCH · VLOOKUP 위치(0 부터) - mode 0 정확(와일드카드) · 1 오름차순 근사(이하 중 가장 큰 - 같은 값이 여럿이면 마지막) ·
+   *  -1 내림차순 근사(이상 중 가장 작은 - 같은 값이 여럿이면 첫 칸, 엑셀 실측). 빈 칸을 찾으면 #N/A */
   function matchPos(look, vals, mode) {
     if (look == null) throw new FErr("#N/A");
     if (mode === 0) { const ok = exactOk(look, true); for (let i = 0; i < vals.length; i++) if (ok(vals[i])) return i; throw new FErr("#N/A"); }
-    const i = bsearch(look, vals, mode < 0); if (i < 0) throw new FErr("#N/A");
+    if (mode < 0) {  // 찾는 값보다 큰 것 중 마지막 → 그다음 비교할 수 있는 칸이 같은 값이면 그 칸
+      const p = bsearch(look, vals, true, false, true); let j = p + 1;
+      while (j < vals.length && !same(vals[j], look)) j++;
+      if (j < vals.length && compare(vals[j], look, "=")) return j;
+      if (p < 0) throw new FErr("#N/A");
+      return p;
+    }
+    const i = bsearch(look, vals, false); if (i < 0) throw new FErr("#N/A");
     return i;
   }
   /** XMATCH · XLOOKUP 찾기 → 위치(0 부터) 또는 -1. mode 0 정확 · -1 정확 또는 다음 작은 값 · 1 정확 또는 다음 큰 값 · 2 와일드카드
@@ -533,7 +543,7 @@
     if (look == null) return -1;
     if (Math.abs(search) === 2) {
       if (mode === 2) throw new FErr("#VALUE!");  // 와일드카드는 이진 탐색과 함께 쓸 수 없다
-      const desc = search < 0, i = bsearch(look, vals, desc);
+      const desc = search < 0, i = bsearch(look, vals, desc, true);  // 가운데 칸이 같은 값이면 거기서 멈춘다(엑셀 실측 - 같은 값이 여럿이어도 처음·마지막이 아닐 수 있다)
       if (i >= 0 && compare(vals[i], look, "=")) return i;
       if (mode === 0) return -1;
       if ((mode === -1) !== desc) return i;  // 오름차순의 다음 작은 값 · 내림차순의 다음 큰 값 = 찾은 자리
@@ -573,19 +583,27 @@
     return ["range", tab, Math.min(r1, r2), Math.min(c1, c2), Math.max(r1, r2), Math.max(c1, c2)];
   }
   /** ADDRESS 의 탭 이름 - 글자·숫자·밑줄·점이 아닌 것이 있거나 숫자로 시작하면 작은따옴표로 감싼다 */
-  const tabRef = (t) => (/^[\p{L}_][\p{L}\p{N}_.]*$/u.test(t) && !/^[A-Za-z]{1,3}\d+$/.test(t) && !/^[Rr]\d*[Cc]\d*$/.test(t) ? t : "'" + t.replace(/'/g, "''") + "'");
+  const plainTab = (t) => /^[\p{L}_][\p{L}\p{N}_.]*$/u.test(t) && !/^[A-Za-z]{1,3}\d+$/.test(t) && !/^[Rr]\d*[Cc]\d*$/.test(t);
+  /** 통합 문서 이름이 붙은 [Book1]Sheet1 은 탭 이름 부분만 보고 감싸지 않는다(엑셀 실측) */
+  const tabRef = (t) => { const m = /^\[[^\]]+\](.*)$/.exec(t); return plainTab(m ? m[1] : t) ? t : "'" + t.replace(/'/g, "''") + "'"; };
   const raise = (v) => { if (v instanceof FErr) throw v; return v; };
   function ifAgg(kind) {
     return (c, A, sh) => {
       const multi = kind.endsWith("S"), cnt = kind.startsWith("COUNT");
       const sumR = multi ? (cnt ? null : c.area(A[0], sh)) : (A.length > 2 && !cnt ? c.area(A[2], sh) : null);
       const pairs = multi ? (cnt ? A : A.slice(1)) : A.slice(0, 2), conds = [];
-      for (let i = 0; i + 1 < pairs.length; i += 2) conds.push([c.area(pairs[i], sh).vals, criteria(c.one(pairs, i + 1, sh))]);
+      for (let i = 0; i + 1 < pairs.length; i += 2) {
+        const r = c.area(pairs[i], sh);
+        if ((kind === "MAXIFS" || kind === "MINIFS") && (r.rows.length !== sumR.rows.length || r.rows[0].length !== sumR.rows[0].length)) throw new FErr("#VALUE!");  // 범위 모양이 다르면(엑셀 실측)
+        conds.push([r.vals, criteria(c.one(pairs, i + 1, sh))]);
+      }
       const n = conds.length ? conds[0][0].length : 0, hits = [];
       for (let j = 0; j < n; j++) if (conds.every(([vals, ok]) => j < vals.length && ok(vals[j]))) hits.push(j);
       if (cnt) return hits.length;
       const src = sumR ? sumR.vals : conds[0][0], xs = hits.filter((j) => j < src.length && isNum(src[j])).map((j) => src[j]);
       if (kind.startsWith("AVERAGE")) { if (!xs.length) throw new FErr("#DIV/0!"); return xs.reduce((s, x) => s + x, 0) / xs.length; }
+      if (kind === "MAXIFS") return xs.length ? Math.max(...xs) : 0;  // 맞는 것이 없으면 0(엑셀과 같게)
+      if (kind === "MINIFS") return xs.length ? Math.min(...xs) : 0;
       return xs.reduce((s, x) => s + x, 0);
     };
   }
@@ -694,7 +712,15 @@
       else res = wide ? a.rows[h - 1] : a.rows.map((r) => r[w - 1]);
       if (look == null) throw new FErr("#N/A");
       const i = bsearch(look, keys, false);
-      if (i < 0 || i >= res.length) throw new FErr("#N/A");
+      if (i < 0) throw new FErr("#N/A");
+      if (i >= res.length && A.length > 2) {  // 결과 줄이 짧으면 같은 방향으로 늘려 읽는다(엑셀 실측 - LOOKUP(2, A1:A10, B1:B5) 가 B6)
+        const n = c.refish(A[2], sh), s = n[0] === "ref" || n[0] === "range" ? c.sheet(n[1], sh) : null;
+        if (s) {
+          const [r1, c1, r2, c2] = n[0] === "range" ? c.bounds(n, s) : [n[2], n[3], n[2], n[3]], down = r2 > r1 || (c2 === c1 && !wide);
+          return raise(down ? c.value(s, r1 + i, c1) : c.value(s, r1, c1 + i));
+        }
+      }
+      if (i >= res.length) throw new FErr("#N/A");
       return raise(res[i]);
     },
     XLOOKUP: (c, A, sh) => {  // XLOOKUP(값, 찾는 줄, 돌려줄 범위, [없을 때], [방식 0], [찾는 순서 1]) - 돌려줄 범위가 여러 열(행)이면 그 행(열) 전체
@@ -712,8 +738,9 @@
       if (r < 1 || k < 1 || r > 1048576 || k > 16384 || abs < 1 || abs > 4) throw new FErr("#VALUE!");
       const ra = abs === 1 || abs === 2, ca = abs === 1 || abs === 3;
       const s = a1 ? (ca ? "$" : "") + colName(k - 1) + (ra ? "$" : "") + r : "R" + (ra ? r : `[${r}]`) + "C" + (ca ? k : `[${k}]`);
-      const t = st == null ? "" : toStr(st);
-      return t ? tabRef(t) + "!" + s : s;
+      if (st == null) return s;
+      const t = toStr(st);
+      return (t ? tabRef(t) : "") + "!" + s;  // 빈 글이어도 ! 를 붙인다(엑셀 실측 - !$C$2)
     },
     RAND: () => Math.random(),
     RANDBETWEEN: (c, A, sh) => { const lo = Math.ceil(toNum(c.one(A, 0, sh))), hi = Math.floor(toNum(c.one(A, 1, sh))); if (lo > hi) throw new FErr("#NUM!"); return lo + Math.floor(Math.random() * (hi - lo + 1)); },
@@ -895,8 +922,142 @@
   });
   function holidays(c, A, i, sh) { return i >= A.length || (A[i][0] === "lit" && A[i][1] == null) ? new Set() : new Set(c.area(A[i], sh).vals.filter((v) => v != null && v !== "").map((v) => Math.trunc(toNum(v)))); }
   function isWork(d) { const w = dateOf(d).getUTCDay(); return w !== 0 && w !== 6; }
+
+  // ---------------------------------------------------------------- 수학 · 통계 · 글 · 날짜·시간 · 정보 함수(엑셀 규칙) - sheet_calc.py 와 같은 규칙
+  /** 15자리로 맞춘 수 - 나눗셈 몫의 부동소수 오차(0.3/0.1 = 2.9999…)를 없앤 뒤 올림·내림한다(엑셀이 보는 값과 같게) */
+  const q15 = (x) => Number(x.toPrecision(15)) || 0;
+  /** CEILING · FLOOR(수, 배수) - 배수 0: CEILING 0 · FLOOR #DIV/0! / 양수 값 · 음수 배수 #NUM! / 음수 값 · 양수 배수: CEILING 0 쪽 · FLOOR 0 에서 멀리 / 둘 다 음수: CEILING 0 에서 멀리 · FLOOR 0 쪽 */
+  const ceilFloor = (up) => (c, A, sh) => {
+    const x = toNum(c.one(A, 0, sh)), s = toNum(opt(c, A, 1, sh, 1));
+    if (s === 0) { if (up) return 0; throw new FErr("#DIV/0!"); }
+    if (x > 0 && s < 0) throw new FErr("#NUM!");
+    return q15((up ? Math.ceil : Math.floor)(q15(x / s)) * s);
+  };
+  /** CEILING.MATH · FLOOR.MATH(수, [배수 1], [방식 0]) - 배수 부호는 보지 않는다 · 배수 0 은 0 · 음수 값은 방식 0 이면 CEILING 0 쪽 · FLOOR 0 에서 멀리, 0 이 아니면 반대 */
+  const ceilFloorMath = (up) => (c, A, sh) => {
+    const x = toNum(c.one(A, 0, sh)), s = Math.abs(toNum(opt(c, A, 1, sh, 1))), mode = toNum(opt(c, A, 2, sh, 0));
+    if (s === 0) return 0;
+    const f = (x < 0 && mode !== 0) !== up ? Math.ceil : Math.floor;
+    return q15(f(q15(x / s)) * s);
+  };
+  /** LARGE · SMALL(범위, k) - k 는 올림(1.5 → 2) · 1 미만이거나 숫자 개수보다 크면 #NUM! */
+  const kth = (large) => (c, A, sh) => {
+    const l = c.nums([A[0]], sh).sort((a, b) => a - b), k = Math.ceil(q15(toNum(c.one(A, 1, sh))));
+    if (k < 1 || k > l.length) throw new FErr("#NUM!");
+    return large ? l[l.length - k] : l[k - 1];
+  };
+  /** RANK.EQ(수, 범위, [0 내림차순 · 그 밖 오름차순]) - 같은 값은 같은 순위, 범위에 없으면 #N/A */
+  const rankEq = (c, A, sh) => {
+    const x = toNum(c.one(A, 0, sh)), l = c.nums([A[1]], sh), asc = toNum(opt(c, A, 2, sh, 0)) !== 0;
+    if (!l.includes(x)) throw new FErr("#N/A");
+    return 1 + l.filter((v) => (asc ? v < x : v > x)).length;
+  };
+  /** STDEV.S - 표본 표준 편차(n-1). 범위 안 글·논리값은 건너뛰고 직접 쓴 값은 숫자로(SUM 과 같은 nums) · 2개 미만 #DIV/0! */
+  const stdevS = (c, A, sh) => {
+    const l = c.nums(A, sh); if (l.length < 2) throw new FErr("#DIV/0!");
+    let m = 0; for (const x of l) m += x; m /= l.length;
+    let s = 0; for (const x of l) s += (x - m) * (x - m);
+    return Math.sqrt(s / (l.length - 1));
+  };
+  /** TEXTBEFORE · TEXTAFTER(글, 구분자(배열이면 아무거나), [몇 번째 1 · 음수 = 뒤에서], [1 = 대소문자 무시], [1 = 글 끝(음수면 처음)도 구분자], [없을 때 #N/A])
+   *  몇 번째 0 이거나 글 길이보다 크면 #VALUE! · 빈 구분자는 글자 사이마다(앞에서 찾으면 처음 자리부터) */
+  const textCut = (after) => (c, A, sh) => {
+    if (A.length < 2) throw new FErr("#VALUE!");
+    const text = toStr(c.one(A, 0, sh)), dv = c.ev(A[1], sh), keys0 = (dv instanceof Rng ? dv.vals : [dv]).map(toStr);
+    const n = Math.trunc(toNum(opt(c, A, 2, sh, 1))), ci = toNum(opt(c, A, 3, sh, 0)), end = toNum(opt(c, A, 4, sh, 0)) !== 0;
+    if (n === 0 || Math.abs(n) > text.length || (ci !== 0 && ci !== 1)) throw new FErr("#VALUE!");
+    const hay = ci ? text.toLowerCase() : text, keys = keys0.map((k) => (ci ? k.toLowerCase() : k)), back = n < 0;
+    const find = (from) => {  // from 부터 다음(뒤로면 from 앞에서 끝나는 이전) 구분자 [시작, 끝] - 같은 자리면 긴 것
+      let best = null;
+      for (const k of keys) {
+        const i = back ? hay.lastIndexOf(k, from - k.length) : hay.indexOf(k, from);
+        if (i < 0 || (back && (from - k.length < 0 || i + k.length > from))) continue;
+        const e = i + k.length;
+        if (!best || (back ? e > best[1] || (e === best[1] && i < best[0]) : i < best[0] || (i === best[0] && e > best[1]))) best = [i, e];
+      }
+      return best;
+    };
+    let from = back ? hay.length : 0, hit = null;
+    for (let k = 0; k < Math.abs(n); k++) {
+      hit = back ? (from < 0 ? null : find(from)) : (from > hay.length ? null : find(from));
+      if (!hit) { if (end && k === Math.abs(n) - 1) hit = back ? [0, 0] : [hay.length, hay.length]; break; }
+      from = back ? (hit[1] > hit[0] ? hit[0] : hit[0] - 1) : (hit[1] > hit[0] ? hit[1] : hit[1] + 1);
+    }
+    if (!hit) { if (A.length > 5 && !(A[5][0] === "lit" && A[5][1] == null)) return c.ev(A[5], sh); throw new FErr("#N/A"); }
+    return after ? text.slice(hit[1]) : text.slice(0, hit[0]);
+  };
+  /** HOUR · MINUTE · SECOND - 일련값의 소수부를 가장 가까운 초로(24:00:00 은 0) · 음수 #NUM! */
+  const hms = (part) => (c, A, sh) => {
+    const x = toNum(c.one(A, 0, sh)); if (x < 0) throw new FErr("#NUM!");
+    const s = Math.ceil((x - Math.floor(x)) * 86400 - 0.5) % 86400;  // 0.5초는 내림(엑셀 실측 SECOND(0.5+0.5/86400) = 0)
+    return part === 0 ? Math.floor(s / 3600) : part === 1 ? Math.floor(s / 60) % 60 : s % 60;
+  };
+  /** WEEKNUM 의 주 시작 요일(0 = 일) - 1·17 일 · 2·11 월 · 12 화 · 13 수 · 14 목 · 15 금 · 16 토 (21 = ISO 는 따로) */
+  const WEEKSTART = { 1: 0, 17: 0, 2: 1, 11: 1, 12: 2, 13: 3, 14: 4, 15: 5, 16: 6 };
+  const jan1 = (d) => serial(new Date(Date.UTC(dateOf(d).getUTCFullYear(), 0, 1)));
+  Object.assign(FUNCS, {
+    TRUNC: (c, A, sh) => roundX(toNum(c.one(A, 0, sh)), n0(c, A, sh, 1, 0), "down"),
+    CEILING: ceilFloor(true), FLOOR: ceilFloor(false), "CEILING.MATH": ceilFloorMath(true), "FLOOR.MATH": ceilFloorMath(false),
+    MROUND: (c, A, sh) => {  // 0 에서 멀어지게 가장 가까운 배수 - 부호가 다르면 #NUM! · 몫은 15자리로 맞추지 않는다(엑셀 실측 MROUND(6.05, 0.1) = 6)
+      const x = toNum(c.one(A, 0, sh)), m = toNum(c.one(A, 1, sh));
+      if (x === 0 || m === 0) return 0;
+      if ((x > 0) !== (m > 0)) throw new FErr("#NUM!");
+      return q15(Math.floor(x / m + 0.5) * m);
+    },
+    SQRT: (c, A, sh) => { const x = toNum(c.one(A, 0, sh)); if (x < 0) throw new FErr("#NUM!"); return Math.sqrt(x); },
+    POWER: (c, A, sh) => {
+      const x = toNum(c.one(A, 0, sh)), y = toNum(c.one(A, 1, sh));
+      if (x === 0 && y === 0) throw new FErr("#NUM!");
+      if (x === 0 && y < 0) throw new FErr("#DIV/0!");
+      const odd = x < 0 && !Number.isInteger(y) && Math.abs(q15(1 / y)) % 2 === 1, r = odd ? -Math.pow(-x, y) : Math.pow(x, y); if (!isFinite(r) || Number.isNaN(r)) throw new FErr("#NUM!"); return r;
+    },
+    LARGE: kth(true), SMALL: kth(false), "RANK.EQ": rankEq, RANK: rankEq,
+    MAXIFS: ifAgg("MAXIFS"), MINIFS: ifAgg("MINIFS"), "STDEV.S": stdevS, STDEV: stdevS,
+    REPT: (c, A, sh) => { const s = toStr(c.one(A, 0, sh)), n = Math.trunc(toNum(c.one(A, 1, sh))); if (n < 0 || s.length * n > 32767) throw new FErr("#VALUE!"); return s.repeat(n); },
+    PROPER: t1((s) => { let out = "", prev = false; for (const ch of s) { const isL = /\p{L}/u.test(ch); out += isL ? (prev ? ch.toLowerCase() : ch.toUpperCase()) : ch; prev = isL; } return out; }),
+    REPLACE: (c, A, sh) => {
+      const s = toStr(c.one(A, 0, sh)), st = Math.trunc(toNum(c.one(A, 1, sh))), n = Math.trunc(toNum(c.one(A, 2, sh))), nw = toStr(c.one(A, 3, sh));
+      if (st < 1 || n < 0) throw new FErr("#VALUE!");
+      return s.slice(0, st - 1) + nw + s.slice(st - 1 + n);
+    },
+    EXACT: (c, A, sh) => toStr(c.one(A, 0, sh)) === toStr(c.one(A, 1, sh)),
+    TEXTBEFORE: textCut(false), TEXTAFTER: textCut(true),
+    TIME: (c, A, sh) => {  // 하루 안의 소수(24시 넘으면 나머지) - 각 인수는 정수로 자르고 32767 넘으면 · 합이 음수면 #NUM!
+      const h = n0(c, A, sh, 0), m = n0(c, A, sh, 1), s = n0(c, A, sh, 2);
+      if (Math.abs(h) > 32767 || Math.abs(m) > 32767 || Math.abs(s) > 32767) throw new FErr("#NUM!");
+      const t = h * 3600 + m * 60 + s; if (t < 0) throw new FErr("#NUM!");
+      return (t % 86400) / 86400;
+    },
+    HOUR: hms(0), MINUTE: hms(1), SECOND: hms(2),
+    DAYS: (c, A, sh) => { const e = toNum(c.one(A, 0, sh)), s = toNum(c.one(A, 1, sh)); if (e < 0 || s < 0) throw new FErr("#NUM!"); return Math.floor(e) - Math.floor(s); },
+    WEEKNUM: (c, A, sh) => {
+      const x = toNum(c.one(A, 0, sh)), t = Math.trunc(toNum(opt(c, A, 1, sh, 1)));
+      if (x < 0) throw new FErr("#NUM!");
+      const d = Math.floor(x), dow = dateOf(d).getUTCDay();
+      if (t === 21) { const th = d + 3 - (dow + 6) % 7; return Math.floor((th - jan1(th)) / 7) + 1; }  // ISO - 그 주 목요일이 든 해의 몇째 주
+      const st = WEEKSTART[t]; if (st === undefined) throw new FErr("#NUM!");
+      const j = jan1(d); return Math.floor((d - j + (dateOf(j).getUTCDay() - st + 7) % 7) / 7) + 1;
+    },
+    ISERR: isF((v) => v instanceof FErr && v.code !== "#N/A"), ISLOGICAL: isF((v) => typeof v === "boolean"),
+    NA: () => { throw new FErr("#N/A"); },
+    N: (c, A, sh) => { const v = c.one(A, 0, sh); return isNum(v) ? v : v === true ? 1 : 0; },
+    XOR: (c, A, sh) => {  // 참이 홀수 개 - 범위 안 글·빈 칸은 건너뛰고, 논리값이 하나도 없으면 #VALUE!
+      let n = 0, seen = 0;
+      for (const a of A) {
+        const r = c.refish(a, sh), v = c.ev(r, sh), inRef = v instanceof Rng || r[0] === "ref";
+        for (const x of v instanceof Rng ? v.vals : [v]) {
+          if (x instanceof FErr) throw x;
+          if (x == null || (typeof x === "string" && inRef)) continue;
+          seen++; if (toBool(x)) n++;
+        }
+      }
+      if (!seen) throw new FErr("#VALUE!");
+      return n % 2 === 1;
+    },
+  });
   const SCALAR = new Set(["ISNUMBER", "ISTEXT", "ISBLANK", "ISERROR", "ISNA", "SEARCH", "FIND", "LEFT", "RIGHT", "MID", "LEN", "TRIM", "UPPER", "LOWER", "SUBSTITUTE",
-    "VALUE", "TEXT", "ABS", "INT", "ROUND", "ROUNDUP", "ROUNDDOWN", "MOD", "YEAR", "MONTH", "DAY", "NOT"]);
+    "VALUE", "TEXT", "ABS", "INT", "ROUND", "ROUNDUP", "ROUNDDOWN", "MOD", "YEAR", "MONTH", "DAY", "NOT",
+    "TRUNC", "CEILING", "FLOOR", "CEILING.MATH", "FLOOR.MATH", "MROUND", "SQRT", "POWER", "REPT", "PROPER", "REPLACE", "EXACT", "TIME", "HOUR", "MINUTE", "SECOND", "DAYS", "WEEKNUM", "ISERR", "ISLOGICAL"]);
 
   // 모르는 함수(매크로 사용자 함수 등)·읽지 못하는 수식(외부 통합 문서 참조 등) - 엑셀이 마지막에 계산한 값을 둔다
   // ---------------------------------------------------------------- LAMBDA (엑셀 365) - 값으로 넘기는 함수. MAP·BYROW·BYCOL·REDUCE·SCAN·MAKEARRAY·GROUPBY 가 부르고,

@@ -46,7 +46,7 @@ TOK = re.compile("|".join([
     r"(TRUE|FALSE)(?!\w)",
     r"(\d+(?:\.\d*)?(?:[eE][+-]?\d+)?|\.\d+(?:[eE][+-]?\d+)?)",
     r"(<=|>=|<>|[-+*/^&=<>(),%{};:])",
-    r"(#[A-Z/0]+[!?])",
+    r"(#N/A|#[A-Z/0]+[!?])",
     rf"((?:{L}[\w.]*)?\[(?:[^\[\]]|\[[^\[\]]*\])*\])",  # 표 구조적 참조 표1[열] · [@열] · 표1[[#Headers],[열]]
     rf"({L}[\w.]*)",
 ]), re.I)
@@ -373,6 +373,8 @@ def criteria(c):
     """SUMIF·COUNTIF 조건 → 판정 함수. ">5" · "<>x" · "=a" · "a*b?" · "~*"(글자 *) · 5."""
     if isinstance(c, (int, float)) and not isinstance(c, bool):
         return lambda v: rank(v) == 1 and v == c
+    if isinstance(c, bool):  # 조건이 논리값 TRUE · FALSE 면 같은 논리값 칸만(엑셀 실측 - MINIFS(…, D1:D10, TRUE))
+        return lambda v: isinstance(v, bool) and v == c
     s = to_str(c)
     m = re.match(r"^(<=|>=|<>|<|>|=)?(.*)$", s, re.S)
     op, rest = m.group(1) or "=", m.group(2)
@@ -1085,7 +1087,12 @@ def _ifagg(kind):
         else:
             pairs = A[:2]
             sum_rng = c.area(A[2], sh) if len(A) > 2 and kind != "COUNTIF" else None
-        conds = [(c.area(pairs[i], sh).vals, criteria(c.one(pairs, i + 1, sh))) for i in range(0, len(pairs) - 1, 2)]
+        conds = []
+        for i in range(0, len(pairs) - 1, 2):
+            r = c.area(pairs[i], sh)
+            if kind in ("MAXIFS", "MINIFS") and (len(r.rows) != len(sum_rng.rows) or len(r.rows[0]) != len(sum_rng.rows[0])):
+                raise FErr("#VALUE!")  # 범위 모양이 다르면(엑셀 실측)
+            conds.append((r.vals, criteria(c.one(pairs, i + 1, sh))))
         n = len(conds[0][0]) if conds else 0
         hits = [j for j in range(n) if all(j < len(vals) and ok(vals[j]) for vals, ok in conds)]
         if kind.startswith("COUNT"):
@@ -1096,6 +1103,10 @@ def _ifagg(kind):
             if not xs:
                 raise FErr("#DIV/0!")
             return sum(xs) / len(xs)
+        if kind == "MAXIFS":
+            return max(xs) if xs else 0  # 맞는 것이 없으면 0(엑셀과 같게)
+        if kind == "MINIFS":
+            return min(xs) if xs else 0
         return sum(xs)
     return f
 
@@ -1137,9 +1148,10 @@ def _exact_ok(look, wild):
     return lambda v: _same(v, look) and compare(v, look, "=")
 
 
-def _bsearch(look, vals, desc):
+def _bsearch(look, vals, desc, stop=False, strict=False):
     """근사 일치 이진 탐색(엑셀 MATCH 1·-1 · VLOOKUP TRUE · LOOKUP · XMATCH 2/-2) - 정렬돼 있다고 보고 반씩 좁힌다.
     오름차순이면 찾는 값 이하 중 마지막, desc(내림차순)이면 이상 중 마지막 - 같은 값이 여럿이면 마지막 칸. 없으면 -1.
+    stop = 같은 값을 만나면 거기서(XMATCH 이진) · strict = 내림차순에서 찾는 값보다 큰 것만(MATCH -1).
     형이 다른 칸은 가운데서 아래로(없으면 위로) 건너뛴다 - 정렬되지 않은 자료에서는 엑셀처럼 뜻밖의 칸이 나올 수 있다."""
     lo, hi, best = 0, len(vals) - 1, -1
     while lo <= hi:
@@ -1153,7 +1165,9 @@ def _bsearch(look, vals, desc):
                 m -= 1
             if m < lo:
                 break
-        if compare(vals[m], look, ">=" if desc else "<="):
+        if stop and compare(vals[m], look, "="):
+            return m
+        if compare(vals[m], look, (">" if strict else ">=") if desc else "<="):
             best, lo = m, m + 1
         else:
             hi = m - 1
@@ -1161,7 +1175,8 @@ def _bsearch(look, vals, desc):
 
 
 def _match_pos(look, vals, mode):
-    """MATCH·VLOOKUP 위치(0 부터) - mode 0 정확(와일드카드) · 1 오름차순 근사 · -1 내림차순 근사. 빈 칸을 찾으면 #N/A."""
+    """MATCH·VLOOKUP 위치(0 부터) - mode 0 정확(와일드카드) · 1 오름차순 근사(같은 값이 여럿이면 마지막) ·
+    -1 내림차순 근사(같은 값이 여럿이면 첫 칸, 엑셀 실측). 빈 칸을 찾으면 #N/A."""
     if look is None:
         raise FErr("#N/A")
     if mode == 0:
@@ -1170,7 +1185,17 @@ def _match_pos(look, vals, mode):
             if ok(v):
                 return i
         raise FErr("#N/A")
-    i = _bsearch(look, vals, mode < 0)
+    if mode < 0:  # 찾는 값보다 큰 것 중 마지막 → 그다음 비교할 수 있는 칸이 같은 값이면 그 칸
+        p = _bsearch(look, vals, True, strict=True)
+        j = p + 1
+        while j < len(vals) and not _same(vals[j], look):
+            j += 1
+        if j < len(vals) and compare(vals[j], look, "="):
+            return j
+        if p < 0:
+            raise FErr("#N/A")
+        return p
+    i = _bsearch(look, vals, False)
     if i < 0:
         raise FErr("#N/A")
     return i
@@ -1187,7 +1212,7 @@ def _xfind(look, vals, mode, search):
         if mode == 2:
             raise FErr("#VALUE!")  # 와일드카드는 이진 탐색과 함께 쓸 수 없다
         desc = search < 0
-        i = _bsearch(look, vals, desc)
+        i = _bsearch(look, vals, desc, stop=True)  # 가운데 칸이 같은 값이면 거기서 멈춘다(엑셀 실측)
         if i >= 0 and compare(vals[i], look, "="):
             return i
         if mode == 0:
@@ -1252,8 +1277,11 @@ def r1c1(s, at):
 
 
 def _tab_ref(t):
-    """ADDRESS 의 탭 이름 - 글자·숫자·밑줄·점이 아닌 것이 있거나 숫자로 시작하면 작은따옴표로 감싼다."""
-    if re.fullmatch(r"[^\W\d][\w.]*", t) and not re.fullmatch(r"[A-Za-z]{1,3}\d+", t) and not re.fullmatch(r"[Rr]\d*[Cc]\d*", t):
+    """ADDRESS 의 탭 이름 - 글자·숫자·밑줄·점이 아닌 것이 있거나 숫자로 시작하면 작은따옴표로 감싼다.
+    통합 문서 이름이 붙은 [Book1]Sheet1 은 탭 이름 부분만 보고 감싸지 않는다(엑셀 실측)."""
+    m = re.fullmatch(r"\[[^\]]+\](.*)", t, re.S)
+    p = m.group(1) if m else t
+    if re.fullmatch(r"[^\W\d][\w.]*", p) and not re.fullmatch(r"[A-Za-z]{1,3}\d+", p) and not re.fullmatch(r"[Rr]\d*[Cc]\d*", p):
         return t
     return "'" + t.replace("'", "''") + "'"
 
@@ -1311,7 +1339,16 @@ def _lookup(c, A, sh):
     if look is None:
         raise FErr("#N/A")
     i = _bsearch(look, keys, False)
-    if i < 0 or i >= len(res):
+    if i < 0:
+        raise FErr("#N/A")
+    if i >= len(res) and len(A) > 2:  # 결과 줄이 짧으면 같은 방향으로 늘려 읽는다(엑셀 실측 - LOOKUP(2, A1:A10, B1:B5) 가 B6)
+        n = c.refish(A[2], sh)
+        s = c.sheet(n[1], sh) if n[0] in ("ref", "range") else None
+        if s is not None:
+            r1, c1, r2, c2 = c.bounds(n, s) if n[0] == "range" else (n[2], n[3], n[2], n[3])
+            down = r2 > r1 or (c2 == c1 and not wide)
+            return _raise(c.value(s, r1 + i, c1) if down else c.value(s, r1, c1 + i))
+    if i >= len(res):
         raise FErr("#N/A")
     return _raise(res[i])
 
@@ -1342,8 +1379,10 @@ def _address(c, A, sh):
         raise FErr("#VALUE!")
     ra, ca = ab in (1, 2), ab in (1, 3)
     s = (("$" if ca else "") + col_name(k - 1) + ("$" if ra else "") + str(r)) if a1 else ("R" + (str(r) if ra else f"[{r}]") + "C" + (str(k) if ca else f"[{k}]"))
-    t = "" if st is None else to_str(st)
-    return _tab_ref(t) + "!" + s if t else s
+    if st is None:
+        return s
+    t = to_str(st)
+    return (_tab_ref(t) if t else "") + "!" + s  # 빈 글이어도 ! 를 붙인다(엑셀 실측 - !$C$2)
 
 
 def _randbetween(c, A, sh):
@@ -2116,6 +2155,272 @@ def _pivotby(c, A, sh):
 
 
 FUNCS.update({"GROUPBY": _groupby, "PIVOTBY": _pivotby})
+
+
+# ---------------------------------------------------------------- 수학 · 통계 · 글 · 날짜·시간 · 정보 함수(엑셀 규칙) - sheetcalc.js 와 같은 규칙
+def _q15(x):
+    """15자리로 맞춘 수 - 나눗셈 몫의 부동소수 오차(0.3/0.1 = 2.9999…)를 없앤 뒤 올림·내림한다(엑셀이 보는 값과 같게)."""
+    return float(f"{x:.15g}") + 0.0
+
+
+def _ceil_floor(up):
+    """CEILING · FLOOR(수, 배수) - 배수 0: CEILING 0 · FLOOR #DIV/0! / 양수 값 · 음수 배수 #NUM! / 음수 값 · 양수 배수: CEILING 0 쪽 · FLOOR 0 에서 멀리 / 둘 다 음수: CEILING 0 에서 멀리 · FLOOR 0 쪽."""
+    def f(c, A, sh):
+        x, s = to_num(c.one(A, 0, sh)), to_num(_opt(c, A, 1, sh, 1))
+        if s == 0:
+            if up:
+                return 0
+            raise FErr("#DIV/0!")
+        if x > 0 and s < 0:
+            raise FErr("#NUM!")
+        return _q15((math.ceil if up else math.floor)(_q15(x / s)) * s)
+    return f
+
+
+def _ceil_floor_math(up):
+    """CEILING.MATH · FLOOR.MATH(수, [배수 1], [방식 0]) - 배수 부호는 보지 않는다 · 배수 0 은 0 · 음수 값은 방식 0 이면 CEILING 0 쪽 · FLOOR 0 에서 멀리, 0 이 아니면 반대."""
+    def f(c, A, sh):
+        x, s, mode = to_num(c.one(A, 0, sh)), abs(to_num(_opt(c, A, 1, sh, 1))), to_num(_opt(c, A, 2, sh, 0))
+        if s == 0:
+            return 0
+        g = math.ceil if ((x < 0 and mode != 0) != up) else math.floor
+        return _q15(g(_q15(x / s)) * s)
+    return f
+
+
+def _mround(c, A, sh):
+    """0 에서 멀어지게 가장 가까운 배수 - 부호가 다르면 #NUM! · 몫은 15자리로 맞추지 않는다(엑셀 실측 MROUND(6.05, 0.1) = 6)."""
+    x, m = to_num(c.one(A, 0, sh)), to_num(c.one(A, 1, sh))
+    if x == 0 or m == 0:
+        return 0
+    if (x > 0) != (m > 0):
+        raise FErr("#NUM!")
+    return _q15(math.floor(x / m + 0.5) * m)
+
+
+def _sqrt(c, A, sh):
+    x = to_num(c.one(A, 0, sh))
+    if x < 0:
+        raise FErr("#NUM!")
+    return math.sqrt(x)
+
+
+def _power(c, A, sh):
+    x, y = to_num(c.one(A, 0, sh)), to_num(c.one(A, 1, sh))
+    if x == 0 and y == 0:
+        raise FErr("#NUM!")
+    if x == 0 and y < 0:
+        raise FErr("#DIV/0!")
+    try:
+        odd = x < 0 and not float(y).is_integer() and abs(_q15(1 / y)) % 2 == 1  # 음수의 홀수 제곱근(POWER(-8, 1/3) = -2, 엑셀 실측)
+        r = -(float(-x) ** y) if odd else float(x) ** y
+    except (OverflowError, ZeroDivisionError):
+        raise FErr("#NUM!")
+    if isinstance(r, complex) or math.isinf(r) or math.isnan(r):
+        raise FErr("#NUM!")
+    return r
+
+
+def _kth(large):
+    """LARGE · SMALL(범위, k) - k 는 올림(1.5 → 2) · 1 미만이거나 숫자 개수보다 크면 #NUM!."""
+    def f(c, A, sh):
+        lst = sorted(c.nums([A[0]], sh))
+        k = math.ceil(_q15(to_num(c.one(A, 1, sh))))
+        if k < 1 or k > len(lst):
+            raise FErr("#NUM!")
+        return lst[len(lst) - k] if large else lst[k - 1]
+    return f
+
+
+def _rank_eq(c, A, sh):
+    """RANK.EQ(수, 범위, [0 내림차순 · 그 밖 오름차순]) - 같은 값은 같은 순위, 범위에 없으면 #N/A."""
+    x, lst, asc = to_num(c.one(A, 0, sh)), c.nums([A[1]], sh), to_num(_opt(c, A, 2, sh, 0)) != 0
+    if x not in lst:
+        raise FErr("#N/A")
+    return 1 + sum(1 for v in lst if (v < x if asc else v > x))
+
+
+def _stdev_s(c, A, sh):
+    """STDEV.S - 표본 표준 편차(n-1). 범위 안 글·논리값은 건너뛰고 직접 쓴 값은 숫자로(SUM 과 같은 nums) · 2개 미만 #DIV/0!."""
+    lst = c.nums(A, sh)
+    if len(lst) < 2:
+        raise FErr("#DIV/0!")
+    m = 0.0
+    for x in lst:  # sum() 은 보정 합이라 화면(JS)과 끝자리가 다를 수 있다 - 같은 순서로 더한다
+        m += x
+    m /= len(lst)
+    s = 0.0
+    for x in lst:
+        s += (x - m) * (x - m)
+    return math.sqrt(s / (len(lst) - 1))
+
+
+def _rept(c, A, sh):
+    s, n = to_str(c.one(A, 0, sh)), int(to_num(c.one(A, 1, sh)))
+    if n < 0 or len(s) * n > 32767:
+        raise FErr("#VALUE!")
+    return s * n
+
+
+def _proper(s):
+    """글자 아닌 것(숫자·기호·공백) 뒤의 첫 글자는 대문자, 나머지 글자는 소문자."""
+    out, prev = [], False
+    for ch in s:
+        is_l = ch.isalpha()
+        out.append((ch.lower() if prev else ch.upper()) if is_l else ch)
+        prev = is_l
+    return "".join(out)
+
+
+def _replace(c, A, sh):
+    s, st, n, new = to_str(c.one(A, 0, sh)), int(to_num(c.one(A, 1, sh))), int(to_num(c.one(A, 2, sh))), to_str(c.one(A, 3, sh))
+    if st < 1 or n < 0:
+        raise FErr("#VALUE!")
+    return s[:st - 1] + new + s[st - 1 + n:]
+
+
+def _text_cut(after):
+    """TEXTBEFORE · TEXTAFTER(글, 구분자(배열이면 아무거나), [몇 번째 1 · 음수 = 뒤에서], [1 = 대소문자 무시], [1 = 글 끝(음수면 처음)도 구분자], [없을 때 #N/A]).
+    몇 번째 0 이거나 글 길이보다 크면 #VALUE! · 빈 구분자는 글자 사이마다(앞에서 찾으면 처음 자리부터)."""
+    def f(c, A, sh):
+        if len(A) < 2:
+            raise FErr("#VALUE!")
+        text, dv = to_str(c.one(A, 0, sh)), c.ev(A[1], sh)
+        keys0 = [to_str(v) for v in (dv.vals if isinstance(dv, Rng) else [dv])]
+        n, ci, end = int(to_num(_opt(c, A, 2, sh, 1))), to_num(_opt(c, A, 3, sh, 0)), to_num(_opt(c, A, 4, sh, 0)) != 0
+        if n == 0 or abs(n) > len(text) or ci not in (0, 1):
+            raise FErr("#VALUE!")
+        hay = text.lower() if ci else text
+        keys = [k.lower() if ci else k for k in keys0]
+        back = n < 0
+
+        def find(frm):  # frm 부터 다음(뒤로면 frm 앞에서 끝나는 이전) 구분자 (시작, 끝) - 같은 자리면 긴 것
+            best = None
+            for k in keys:
+                if back:
+                    i = hay.rfind(k, 0, frm)
+                else:
+                    i = hay.find(k, frm)
+                if i < 0:
+                    continue
+                e = i + len(k)
+                if best is None or ((e > best[1] or (e == best[1] and i < best[0])) if back else (i < best[0] or (i == best[0] and e > best[1]))):
+                    best = (i, e)
+            return best
+        frm, hit = (len(hay) if back else 0), None
+        for k in range(abs(n)):
+            hit = (None if frm < 0 else find(frm)) if back else (None if frm > len(hay) else find(frm))
+            if hit is None:
+                if end and k == abs(n) - 1:
+                    hit = (0, 0) if back else (len(hay), len(hay))
+                break
+            frm = (hit[0] if hit[1] > hit[0] else hit[0] - 1) if back else (hit[1] if hit[1] > hit[0] else hit[1] + 1)
+        if hit is None:
+            if len(A) > 5 and A[5] != ("lit", None):
+                return c.ev(A[5], sh)
+            raise FErr("#N/A")
+        return text[hit[1]:] if after else text[:hit[0]]
+    return f
+
+
+def _time(c, A, sh):
+    """하루 안의 소수(24시 넘으면 나머지) - 각 인수는 정수로 자르고 32767 넘으면 · 합이 음수면 #NUM!."""
+    h, m, s = (int(to_num(c.one(A, i, sh))) for i in range(3))
+    if max(abs(h), abs(m), abs(s)) > 32767:
+        raise FErr("#NUM!")
+    t = h * 3600 + m * 60 + s
+    if t < 0:
+        raise FErr("#NUM!")
+    return (t % 86400) / 86400
+
+
+def _hms(part):
+    """HOUR · MINUTE · SECOND - 일련값의 소수부를 가장 가까운 초로(24:00:00 은 0) · 음수 #NUM!."""
+    def f(c, A, sh):
+        x = to_num(c.one(A, 0, sh))
+        if x < 0:
+            raise FErr("#NUM!")
+        s = math.ceil((x - math.floor(x)) * 86400 - 0.5) % 86400  # 0.5초는 내림(엑셀 실측 SECOND(0.5+0.5/86400) = 0)
+        return s // 3600 if part == 0 else (s // 60) % 60 if part == 1 else s % 60
+    return f
+
+
+def _days(c, A, sh):
+    e, s = to_num(c.one(A, 0, sh)), to_num(c.one(A, 1, sh))
+    if e < 0 or s < 0:
+        raise FErr("#NUM!")
+    return math.floor(e) - math.floor(s)
+
+
+WEEKSTART = {1: 0, 17: 0, 2: 1, 11: 1, 12: 2, 13: 3, 14: 4, 15: 5, 16: 6}  # WEEKNUM 의 주 시작 요일(0 = 일) - 21 = ISO 는 따로
+
+
+def _jan1(d):
+    return serial(dt.date(date_of(d).year, 1, 1))
+
+
+def _weeknum(c, A, sh):
+    x, t = to_num(c.one(A, 0, sh)), int(to_num(_opt(c, A, 1, sh, 1)))
+    if x < 0:
+        raise FErr("#NUM!")
+    d = math.floor(x)
+    dow = date_of(d).isoweekday() % 7  # 0 = 일
+    if t == 21:  # ISO - 그 주 목요일이 든 해의 몇째 주
+        th = d + 3 - (dow + 6) % 7
+        return (th - _jan1(th)) // 7 + 1
+    st = WEEKSTART.get(t)
+    if st is None:
+        raise FErr("#NUM!")
+    j = _jan1(d)
+    return (d - j + (date_of(j).isoweekday() % 7 - st + 7) % 7) // 7 + 1
+
+
+def _na(c, A, sh):
+    raise FErr("#N/A")
+
+
+def _n(c, A, sh):
+    v = c.one(A, 0, sh)
+    if isinstance(v, bool):
+        return 1 if v else 0
+    return v if isinstance(v, (int, float)) else 0
+
+
+def _xor(c, A, sh):
+    """참이 홀수 개 - 범위 안 글·빈 칸은 건너뛰고, 논리값이 하나도 없으면 #VALUE!."""
+    n = seen = 0
+    for a in A:
+        r = c.refish(a, sh)
+        v = c.ev(r, sh)
+        in_ref = isinstance(v, Rng) or r[0] == "ref"
+        for x in (v.vals if isinstance(v, Rng) else [v]):
+            if isinstance(x, FErr):
+                raise x
+            if x is None or (isinstance(x, str) and in_ref):
+                continue
+            seen += 1
+            if to_bool(x):
+                n += 1
+    if not seen:
+        raise FErr("#VALUE!")
+    return n % 2 == 1
+
+
+FUNCS.update({
+    "TRUNC": lambda c, A, sh: round_x(to_num(c.one(A, 0, sh)), int(to_num(c.one(A, 1, sh, 0))), "down"),
+    "CEILING": _ceil_floor(True), "FLOOR": _ceil_floor(False), "CEILING.MATH": _ceil_floor_math(True), "FLOOR.MATH": _ceil_floor_math(False),
+    "MROUND": _mround, "SQRT": _sqrt, "POWER": _power,
+    "LARGE": _kth(True), "SMALL": _kth(False), "RANK.EQ": _rank_eq, "RANK": _rank_eq,
+    "MAXIFS": _ifagg("MAXIFS"), "MINIFS": _ifagg("MINIFS"), "STDEV.S": _stdev_s, "STDEV": _stdev_s,
+    "REPT": _rept, "PROPER": _text1(_proper), "REPLACE": _replace,
+    "EXACT": lambda c, A, sh: to_str(c.one(A, 0, sh)) == to_str(c.one(A, 1, sh)),
+    "TEXTBEFORE": _text_cut(False), "TEXTAFTER": _text_cut(True),
+    "TIME": _time, "HOUR": _hms(0), "MINUTE": _hms(1), "SECOND": _hms(2), "DAYS": _days, "WEEKNUM": _weeknum,
+    "ISERR": _is(lambda v: isinstance(v, FErr) and v.code != "#N/A"), "ISLOGICAL": _is(lambda v: isinstance(v, bool)),
+    "NA": _na, "N": _n, "XOR": _xor,
+})
+SCALAR |= {"TRUNC", "CEILING", "FLOOR", "CEILING.MATH", "FLOOR.MATH", "MROUND", "SQRT", "POWER", "REPT", "PROPER", "REPLACE", "EXACT", "TIME", "HOUR", "MINUTE", "SECOND",
+           "DAYS", "WEEKNUM", "ISERR", "ISLOGICAL"}
 
 
 def dynamic(raw):
