@@ -1409,6 +1409,41 @@
     return `<div class="row"><label>${label}</label><select class="ell" ${attr} title="${esc(scope)} - ${esc(eff ? `${eff.name}: ${eff.label}` : "기본")}"><option value="">${dfltLabel}</option>${presets.map((p) => `<option value="${esc(p.name)}"${cur === p.name ? " selected" : ""}>${esc(p.name)} · ${esc(p.label)}</option>`).join("")}</select></div>
       <div class="sub" title="${esc(scope)}">${sub}</div>`;
   }
+  /** 슬라이드 배경 칸 - 종류(단색 · 그라데이션 · 그림) + 종류별 칸(render.bgSpec 과 같은 뜻).
+   *  단색 = 토큰 · #hex 글자(전과 같은 값) · 그라데이션 = {gradient: {angle, stops: [색, 색]}}(정지점이 셋 이상이면 첫 · 끝만 고친다) · 그림 = {image: assetRoot 기준 경로}(채우기 cover) */
+  function slideBgRows(s) {
+    const v = s.bg, b = Render.bgSpec(v), kind = b.kind === "image" || b.kind === "gradient" ? b.kind : "solid";
+    const pick = `<button type="button" class="chip sm" data-colorpick="1" title="다른 색 고르기(테마 색 · 표준 색 · 직접 고르기)">색…</button>`;
+    let h = `<div class="row"><label>배경</label><span class="seg">${[["solid", "단색"], ["gradient", "그라데이션"], ["image", "그림"]].map(([k, l]) => `<button type="button" data-bgkind="${k}" class="${kind === k ? "on" : ""}">${l}</button>`).join("")}</span></div>`;
+    if (kind === "solid") h += `<div class="row"><label>색</label><select class="colorSel" data-slide="bg">${colorOptions(typeof v === "string" && v ? v : v && typeof v.color === "string" ? v.color : "surface")}</select>${pick}</div>`;
+    if (kind === "gradient") {
+      const [c0, c1] = bgStops(v), ang = parseFloat(v.gradient.angle) || 0;
+      h += `<div class="row"><label>시작 색</label><select class="colorSel" data-slide="bgG0">${colorOptions(c0)}</select>${pick}</div>`
+        + `<div class="row"><label>끝 색</label><select class="colorSel" data-slide="bgG1">${colorOptions(c1)}</select>${pick}</div>`
+        + `<div class="row"><label>각도</label><input type="number" step="15" data-slide="bgAng" value="${ang}" title="0 = 왼쪽 → 오른쪽 · 90 = 위 → 아래(시계 방향 - PowerPoint 와 같다)"></div>`;
+    }
+    if (kind === "image") h += `<div class="row"><label>그림</label><input type="text" data-slide="bgImg" value="${esc(b.src)}" placeholder="assets/images/…" title="작업 공간(assetRoot) 기준 경로 - 슬라이드를 채우게 잘라 맞춘다(cover)"><button type="button" class="chip sm" data-bgimg="1" title="새 그림 파일을 올려 배경으로">그림 고르기…</button></div>`;
+    return h;
+  }
+  /** 배경 그라데이션의 첫 · 끝 색(토큰 · #hex 글자) - 없으면 surface → primary */
+  function bgStops(v) {
+    const raw = ((v && v.gradient && v.gradient.stops) || []).map((x) => (typeof x === "string" ? x : Array.isArray(x) ? x[1] : "")).filter((x) => typeof x === "string" && x);
+    return [raw[0] || "surface", raw.length > 1 ? raw[raw.length - 1] : "primary"];
+  }
+  /** 배경 그림 고르기 - 그림 파일을 올려(POST /api/image, 그림 요소와 같은 길) 이 장의 배경으로 */
+  function slideBgImage() {
+    const f = $("#imgFile"), sid = slide() && slide().id; if (!f || !sid) return;
+    f.onchange = async () => {
+      const file = [...f.files].find((x) => /^image\//.test(x.type || "")); f.value = ""; if (!file) return;
+      const dataUrl = await new Promise((res) => { const rd = new FileReader(); rd.onload = () => res(String(rd.result)); rd.readAsDataURL(file); });
+      const r = await api("POST", "/api/image", { name: file.name, type: file.type, data: dataUrl.split(",")[1] || "" });
+      if (!r.ok) { toast("그림을 올리지 못했습니다: " + ((r.data && r.data.error) || r.status), 5000); return; }
+      const s = S.deck.slides.find((x) => x.id === sid); if (!s) return;
+      snapshot(); s.bg = { image: r.data.src }; afterChange();
+      if (/\.svg$/i.test(r.data.src)) toast("SVG 그림은 PPTX 배경으로 넣지 못합니다(PPTX 는 밑색만) - PNG · JPG 를 쓰세요", 5000);
+    };
+    f.click();
+  }
   function renderProps() {
     const P = $("#tab-props"), s = slide();
     if (!s) { P.innerHTML = ""; return; }
@@ -1416,7 +1451,7 @@
     const list = `<div class="sec"><h3>요소 (${s.elements.length}) - 가려진 요소도 여기서 선택</h3><div class="ellist">${s.elements.map((e) => `<div data-sel="${esc(e.id)}" class="${selIds().includes(e.id) ? "on" : ""}" title="클릭 = 선택 · Ctrl+클릭 = 더하거나 빼기 · Shift+클릭 = 범위 선택">${esc(elLabel(e))}${e.locked ? " 🔒" : ""}</div>`).join("")}</div></div>`;
     if (!el) {
       P.innerHTML = `<div class="sec"><h3>슬라이드 ${S.cur + 1} · ${esc(s.id)} · 레이아웃 ${esc(s.layout || "-")}</h3>
-        <div class="row"><label>배경</label><select class="colorSel" data-slide="bg">${colorOptions(s.bg || "surface")}</select><button type="button" class="chip sm" data-colorpick="1" title="다른 색 고르기(테마 색 · 표준 색 · 직접 고르기)">색…</button></div>
+        ${slideBgRows(s)}
         ${fontSetRow("이 장 글꼴", 'data-slide="fontPreset"', s.fontPreset, `(덱 기본${S.deck.fontPreset ? ` - ${esc(S.deck.fontPreset)}` : ""})`, S.deck.fontPreset || (S.fonts && S.fonts.current), "이 슬라이드만")}
         ${fontSetRow("덱 글꼴", 'data-deckfont="1"', S.deck.fontPreset, `(작업 공간 - ${esc((S.fonts && S.fonts.current) || "기본")})`, S.fonts && S.fonts.current, "덱 전체")}
         <div class="row"><label title="PPTX 구분(섹션)">섹션</label><input type="text" data-slide="section" value="${esc(s.section || "")}" placeholder="${s.layout === "chapter" ? "장 표지 - 제목으로 자동" : "(없음)"}" title="PPTX 구분(섹션) 이름 - 이 슬라이드부터 새 구분이 시작된다. 장 표지(chapter) 레이아웃은 비워도 제목으로 자동"></div>
@@ -1578,6 +1613,12 @@
   function onPropChange(e) {
     const t = e.target, el = selEl(), s = slide();
     if (t.dataset.slide === "bg") { snapshot(); s.bg = t.value; afterChange(); return; }
+    if (t.dataset.slide === "bgG0" || t.dataset.slide === "bgG1" || t.dataset.slide === "bgAng") {  // 배경 그라데이션 - 첫 · 끝 색 · 각도(두 정지점으로 다시 쓴다)
+      const st = bgStops(s.bg), g = (s.bg && s.bg.gradient) || {}; let ang = parseFloat(g.angle) || 0;
+      if (t.dataset.slide === "bgAng") ang = ((parseFloat(t.value) || 0) % 360 + 360) % 360; else st[t.dataset.slide === "bgG0" ? 0 : 1] = t.value || st[0];
+      snapshot(); s.bg = { gradient: { angle: ang, stops: st } }; afterChange(); return;
+    }
+    if (t.dataset.slide === "bgImg") { snapshot(); const v = t.value.trim(); if (v) s.bg = { image: v }; else delete s.bg; afterChange(); return; }  // 배경 그림 경로(비우면 배경 없음 = surface)
     if (t.dataset.slide === "fontPreset") { snapshot(); if (t.value) s.fontPreset = t.value; else delete s.fontPreset; afterChange(true); return; }  // 이 장만
     if (t.dataset.slide === "section") { snapshot(); const v = t.value.trim(); if (v) s.section = v; else delete s.section; afterChange(true); return; }  // PPTX 구분(섹션) 시작
     if (t.dataset.slide === "hidden") { snapshot(); if (t.checked) s.hidden = true; else delete s.hidden; afterChange(true); return; }
@@ -2251,6 +2292,16 @@
   function onPropClick(e) {
     const b = e.target.closest("button, [data-sel]"); if (!b) return;
     const el = selEl(), s = slide();
+    if (b.dataset.bgimg) { slideBgImage(); return; }
+    if (b.dataset.bgkind) {  // 배경 종류 - 단색 ← 그라데이션의 첫 색(그림이면 기본) · 그라데이션 ← 지금 단색에서 primary 로 · 그림 = 파일 고르기
+      const k = b.dataset.bgkind, cur = Render.bgSpec(s.bg).kind, kind = cur === "image" || cur === "gradient" ? cur : "solid";
+      if (k === kind) return;
+      if (k === "image") { slideBgImage(); return; }
+      snapshot();
+      if (k === "solid") { if (kind === "gradient") s.bg = bgStops(s.bg)[0]; else delete s.bg; }
+      else s.bg = { gradient: { angle: 90, stops: [typeof s.bg === "string" && s.bg ? s.bg : s.bg && typeof s.bg.color === "string" ? s.bg.color : "surface", "primary"] } };
+      afterChange(); return;
+    }
     if (b.dataset.sel) {  // 요소 목록: 클릭 = 선택(기준점) · Ctrl/⌘+클릭 = 더하거나 빼기 · Shift+클릭 = 기준점부터 이 요소까지 범위
       const id = b.dataset.sel, order = s.elements.map((x) => x.id);
       // 고른 요소에 따라 위쪽 절이 바뀌어 목록이 위아래로 움직인다 → 다시 그린 뒤 목록이 화면의 같은 자리에 있도록 패널 스크롤을 맞춘다

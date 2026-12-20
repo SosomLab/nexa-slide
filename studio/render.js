@@ -1204,9 +1204,24 @@
     return (els || []).map((e, i) => [e, i]).sort((a, b) => ((a[0].z || 0) - (b[0].z || 0)) || (a[1] - b[1])).map((x) => x[0]);
   }
 
+  /** 슬라이드 배경(bg) → {kind: solid|gradient|image, …} (common.bg_spec 과 같은 규칙 - check_parity).
+      글자(토큰 · #RRGGBB) = 전과 같은 단색 · 객체 = 도형 채우기(fillSpec - {color, alpha} · {gradient}) 또는 {image: assetRoot 기준 경로}(채우기 cover · 밑색 surface). 모르는 값은 surface */
+  function bgSpec(v) {
+    if (!v || typeof v === "string") return { kind: "solid", color: color(v || "surface"), alpha: 1 };
+    if (typeof v === "object" && !Array.isArray(v) && typeof v.image === "string" && v.image.trim()) return { kind: "image", src: v.image.trim() };
+    return fillSpec(v) || { kind: "solid", color: color("surface"), alpha: 1 };
+  }
+  /** 슬라이드 배경 CSS(background 값) - 글자 bg 는 전과 같은 #RRGGBB, 그림은 밑색 위에 cover */
+  function bgCss(v) {
+    if (!v || typeof v === "string") return color(v || "surface");
+    const b = bgSpec(v);
+    if (b.kind === "image") return `${color("surface")} url('${esc(`${root.RENDER_BASE || "/"}${b.src}`).replace(/'/g, "%27")}') center / cover no-repeat`;
+    return b.kind === "solid" ? rgba(b.color, b.alpha) : fillCss(v);
+  }
+
   /** 슬라이드 → HTML 문자열 (1280×720, 축소는 호출자가 transform 으로) */
   function renderSlide(slide, page) {
-    const bg = color(slide.bg || "surface");
+    const bg = bgCss(slide.bg);
     FO = presetFonts(slide.fontPreset || DECK_FP);
     return `<div class="rs-slide" style="background:${bg}${FO ? `;font-family:${font("body")}` : ""}">${sorted(slide.elements).map((e) => renderElement(e, page)).join("")}</div>`;
   }
@@ -1230,7 +1245,7 @@
 .rs-cell>.rs-ct{white-space:pre-wrap;word-break:keep-all;flex:1}`;
   }
 
-  const api = { setLazy, setDeckFonts, presetFonts, fontRole, fontFace, fontNames, setTokens, setLangs, langOf, color, colorAlpha, fillSpec, fillCss, radius, runs, plain, markEsc, markUnesc, markJoin, markWrap, markItalic, hlSQL, hlPython, codeLines, planRuns, tableGrid, tableMerges, resolveEdges, tableEdges, chartAxis, chartData, chartFmt, comboLines, tableToObj, objToTable, iconNames, bulletRows, bulletNum, numHang, markerNum, numLabel, paraSpec, BULLET_LVL, shapePath, shapeNames, shapeRect, strokeCss, renderElement, renderSlide, css, esc, lineBox };
+  const api = { setLazy, setDeckFonts, presetFonts, fontRole, fontFace, fontNames, setTokens, setLangs, langOf, color, colorAlpha, fillSpec, fillCss, radius, runs, plain, markEsc, markUnesc, markJoin, markWrap, markItalic, hlSQL, hlPython, codeLines, planRuns, tableGrid, tableMerges, resolveEdges, tableEdges, chartAxis, chartData, chartFmt, comboLines, tableToObj, objToTable, iconNames, bulletRows, bulletNum, numHang, markerNum, numLabel, paraSpec, BULLET_LVL, bgSpec, bgCss, shapePath, shapeNames, shapeRect, strokeCss, renderElement, renderSlide, css, esc, lineBox };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.Render = api;
 })(typeof window !== "undefined" ? window : globalThis);

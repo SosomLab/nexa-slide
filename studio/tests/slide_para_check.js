@@ -31,4 +31,13 @@ const old = el({ type: "bullets", items: ["가", { text: "나", sub: ["나-1"] }
 ok("2단계 덱은 전과 같은 글머리 · 여백(● 60% · – 100% · 28 · 48)", /font-size:60%[^>]*>●</.test(old) && /font-size:100%[^>]*>–</.test(old) && !/margin-top/.test(old)
   && JSON.stringify([...old.matchAll(/class="rs-p" style="[^"]*padding-left:([\d.]+)px/g)].map((m) => +m[1])) === JSON.stringify([28, 28, 48]));
 
+// 3. 슬라이드 배경 - 글자(전과 같음) · 그라데이션 · 그림(cover) · 썸네일 · 발표 · 인쇄는 모두 renderSlide 를 쓴다
+const sl = (bg) => R.renderSlide({ id: "s1", ...(bg === undefined ? {} : { bg }), elements: [] }, 1);
+ok("배경 없음 · 토큰 · #hex = 전과 같은 단색", sl().includes('style="background:#FFFFFF"') && sl("primary").includes('style="background:#002F7B"') && sl("#123456").includes('style="background:#123456"'));
+ok("배경 그라데이션 = linear-gradient(PPT 90 = 위→아래 = CSS 180deg)", sl({ gradient: { angle: 90, stops: ["surface", "primary"] } }).includes("background:linear-gradient(180deg, #FFFFFF 0%, #002F7B 100%)"));
+globalThis.RENDER_BASE = "/ws/";
+ok("배경 그림 = 밑색 위 cover(작업 공간 기준 경로)", sl({ image: "assets/images/it's.png" }).includes("background:#FFFFFF url('/ws/assets/images/it%27s.png') center / cover no-repeat"));
+ok("배경 단색 + 투명도 = rgba", sl({ color: "primary", alpha: 0.5 }).includes("background:rgba(0,47,123,0.5)"));
+ok("bgSpec - 빈 그림 · 잘못된 값은 surface", R.bgSpec({ image: " " }).color === "#FFFFFF" && R.bgSpec([1]).color === "#FFFFFF");
+
 process.exit(bad);

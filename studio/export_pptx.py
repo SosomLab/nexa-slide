@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import (cur_fonts, line_dash, font_face, font_role, use_fonts, BULLET_HEAVY, BULLET_LVL, para_spec, table_edges, CODE_GUTTER_W, CODE_PAD_Y, OUT, REPO, HL_ROLE, bullet_rows, num_hang, code_lines, code_style, color, color_alpha, fill_spec, load_deck,  # noqa: E402
+from common import (cur_fonts, line_dash, font_face, font_role, use_fonts, BULLET_HEAVY, BULLET_LVL, para_spec, table_edges, CODE_GUTTER_W, CODE_PAD_Y, OUT, REPO, HL_ROLE, bullet_rows, num_hang, code_lines, code_style, color, color_alpha, fill_spec, bg_spec, load_deck,  # noqa: E402
                     pad_of, plan_runs, radius, runs, safe_id, table_grid, tokens)
 
 from lxml import etree  # noqa: E402  (python-pptx 의존성)
@@ -251,6 +251,58 @@ def set_line_color(line, value, default="#000000"):
         alpha_el(line._get_or_add_ln().find(qn("a:solidFill")).find(qn("a:srgbClr")), a)
 
 
+def grad_fill_el(f):
+    """fill_spec 의 그라데이션 → a:gradFill(gsLst + lin). ang = 1/60000 도, 0 = 왼→오, 시계 방향. scaled=0 = CSS linear-gradient 와 같은 기하"""
+    gf = etree.Element(qn("a:gradFill"))
+    gf.set("rotWithShape", "1")
+    gs = etree.SubElement(gf, qn("a:gsLst"))
+    for pos, hexv, alpha in f["stops"]:
+        g = etree.SubElement(gs, qn("a:gs"))
+        g.set("pos", str(int(round(pos * 100000))))
+        alpha_el(rgb_el(g, hexv), alpha)
+    lin = etree.SubElement(gf, qn("a:lin"))
+    lin.set("ang", str(int(round(f["angle"] * 60000))))
+    lin.set("scaled", "0")
+    return gf
+
+
+def slide_background(slide, bg):
+    """슬라이드 배경(p:bg) - render.js bgCss 와 같은 규칙(common.bg_spec). 글자 bg(토큰 · #RRGGBB)는 전과 같은 단색 그대로.
+    객체: 단색(+투명도) · 선형 그라데이션(a:gradFill) · 그림(a:blipFill - 채우기 cover = 그림 비율이 슬라이드(16:9)와 다르면 넘치는 쪽을 a:srcRect 로 고르게 잘라 늘림)."""
+    slide.background.fill.solid()
+    if not bg or isinstance(bg, str):
+        slide.background.fill.fore_color.rgb = RGBColor.from_string(color(bg or "surface")[1:])
+        return
+    b = bg_spec(bg)
+    slide.background.fill.fore_color.rgb = RGBColor.from_string((b["color"] if b["kind"] == "solid" else b["stops"][0][1] if b["kind"] == "gradient" else color("surface"))[1:])
+    sf = slide._element.find(".//" + qn("p:bgPr")).find(qn("a:solidFill"))
+    if b["kind"] == "solid":
+        alpha_el(sf.find(qn("a:srgbClr")), b["alpha"])
+    elif b["kind"] == "gradient":
+        sf.getparent().replace(sf, grad_fill_el(b))
+    else:
+        p = REPO / b["src"]
+        if not p.is_file() or p.suffix.lower() == ".svg":  # 없는 그림 · SVG 는 밑색(surface)만 - 화면은 그림이 안 보이는 것과 같다
+            print(f"  ! 배경 그림 {'없음' if not p.is_file() else '(SVG 는 배경으로 못 넣음)'}: {b['src']}")
+            return
+        _, rid = slide.part.get_or_add_image_part(str(p))
+        from PIL import Image  # python-pptx 의존성
+        with Image.open(p) as im:
+            iw, ih = im.size
+        bf = etree.Element(qn("a:blipFill"))
+        bf.set("dpi", "0")
+        bf.set("rotWithShape", "1")
+        etree.SubElement(bf, qn("a:blip")).set(qn("r:embed"), rid)
+        sr = etree.SubElement(bf, qn("a:srcRect"))
+        ia, sa = iw / max(1, ih), 1280 / 720
+        if abs(ia - sa) > 1e-6:  # cover - 넘치는 쪽을 양쪽 고르게(비율 1/100000)
+            k = str(int(round((1 - sa / ia) / 2 * 100000))) if ia > sa else str(int(round((1 - ia / sa) / 2 * 100000)))
+            for side in (("l", "r") if ia > sa else ("t", "b")):
+                sr.set(side, k)
+        etree.SubElement(etree.SubElement(bf, qn("a:stretch")), qn("a:fillRect"))
+        sf.getparent().replace(sf, bf)
+
+
 def shape_fill_line(shape, el):
     f = fill_spec(el.get("fill"))  # 단색(+투명도) · 선형 그라데이션 - render.fillCss 와 같은 규칙
     if f:
@@ -259,18 +311,8 @@ def shape_fill_line(shape, el):
         sf = shape._element.spPr.find(qn("a:solidFill"))
         if f["kind"] == "solid":
             alpha_el(sf.find(qn("a:srgbClr")), f["alpha"])
-        else:  # solidFill 자리에 gradFill(gsLst + lin). ang = 1/60000 도, 0 = 왼→오, 시계 방향. scaled=0 = CSS linear-gradient 와 같은 기하
-            gf = etree.Element(qn("a:gradFill"))
-            gf.set("rotWithShape", "1")
-            gs = etree.SubElement(gf, qn("a:gsLst"))
-            for pos, hexv, alpha in f["stops"]:
-                g = etree.SubElement(gs, qn("a:gs"))
-                g.set("pos", str(int(round(pos * 100000))))
-                alpha_el(rgb_el(g, hexv), alpha)
-            lin = etree.SubElement(gf, qn("a:lin"))
-            lin.set("ang", str(int(round(f["angle"] * 60000))))
-            lin.set("scaled", "0")
-            sf.getparent().replace(sf, gf)
+        else:  # solidFill 자리에 gradFill
+            sf.getparent().replace(sf, grad_fill_el(f))
     else:
         shape.fill.background()
     if el.get("stroke"):
@@ -1313,8 +1355,7 @@ def export(deck, out):
         use_fonts(s.get("fontPreset") or deck.get("fontPreset"))  # 슬라이드 > 덱 > 작업 공간
         slide = prs.slides.add_slide(blank)
         _CUR["part"] = slide.part
-        slide.background.fill.solid()
-        slide.background.fill.fore_color.rgb = RGBColor.from_string(color(s.get("bg", "surface"))[1:])
+        slide_background(slide, s.get("bg", "surface"))  # 글자 bg 는 전과 같은 단색 · 객체는 그라데이션 · 그림(0.26 문단 서식 · 배경)
         els = sorted(enumerate(s.get("elements", [])), key=lambda t: (t[1].get("z", 0), t[0]))
         for _, el in els:
             h = HANDLERS.get(el.get("type"))
@@ -1379,12 +1420,16 @@ def selftest(out):
         {"id": "p01", "type": "text", "x": 80, "y": 80, "w": 500, "h": 200, "text": "가\n나", "align": "justify", "spaceBefore": 6, "spaceAfter": 12, "indentLeft": 24, "indentFirst": -24},
         {"id": "p02", "type": "bullets", "x": 640, "y": 80, "w": 560, "h": 400, "marker": "1.", "start": 5, "spaceBefore": 4, "indentLeft": 10,
          "items": [{"text": "a", "sub": [{"text": "b", "sub": [{"text": "c", "sub": [{"text": "d", "sub": ["e"]}]}]}]}, "f"]},
-    ]}]}
+    ]}, {"id": "s03", "bg": {"gradient": {"angle": 90, "stops": ["#FFFFFF", "#002F7B"]}}, "elements": []},  # 배경 그라데이션
+        {"id": "s04", "bg": {"image": "assets/brand/logo.png"}, "elements": []},  # 배경 그림(작업 공간에 있으면 blipFill · cover)
+        {"id": "s05", "bg": "#123456", "elements": []}]}  # 글자 bg 는 전과 같은 단색
     out = Path(out)
     export(deck, out)
     with zipfile.ZipFile(out) as z:
         xml = z.read("ppt/slides/slide1.xml").decode("utf-8")
         xml2 = z.read("ppt/slides/slide2.xml").decode("utf-8")
+        bgs = [(re.search(r"<p:bg>.*?</p:bg>", z.read(f"ppt/slides/slide{k}.xml").decode("utf-8"), re.S) or re.search("$", "")).group(0) for k in (1, 3, 4, 5)]
+    logo = REPO / "assets/brand/logo.png"
     p01 = (re.search(r"<p:sp>(?:(?!</p:sp>).)*name=\"p01 .*?</p:sp>", xml2, re.S) or re.search("$", "")).group(0)
     p02 = (re.search(r"<p:sp>(?:(?!</p:sp>).)*name=\"p02 .*?</p:sp>", xml2, re.S) or re.search("$", "")).group(0)
     p02_ppr = re.findall(r"<a:pPr\b[^>]*>", p02)
@@ -1443,6 +1488,11 @@ def selftest(out):
         ("글머리 5단계 기호 · 수준별 marL(+indentLeft) · 앞 간격", [re.search(r'<a:buChar char="(.)"', x).group(1) if re.search(r'<a:buChar char="(.)"', x) else "" for x in re.findall(r"<a:pPr\b.*?</a:pPr>", p02, re.S)] == ["", "–", "●", "–", "»", ""]
          and [re.search(r'marL="(\d+)"', x).group(1) for x in p02_ppr] == [str(v * PX) for v in (38, 58, 82, 106, 130, 38)] and p02.count('<a:spcBef><a:spcPts val="300"/>') == 6),
         ("번호 시작 값 startAt(항목 수준만)", re.findall(r'<a:buAutoNum type="arabicPeriod" startAt="(\d+)"/>', p02) == ["5", "6"]),
+        ("배경 없음 = surface 단색(전과 같음) · 글자 #hex = 단색", f'<p:bgPr><a:solidFill><a:srgbClr val="{color("surface")[1:]}"/></a:solidFill>' in bgs[0]
+         and '<p:bgPr><a:solidFill><a:srgbClr val="123456"/></a:solidFill>' in bgs[3]),
+        ("배경 그라데이션 → p:bg 안 a:gradFill(위→아래)", '<p:bgPr><a:gradFill rotWithShape="1"><a:gsLst><a:gs pos="0"><a:srgbClr val="FFFFFF"/></a:gs><a:gs pos="100000"><a:srgbClr val="002F7B"/></a:gs></a:gsLst><a:lin ang="5400000" scaled="0"/></a:gradFill>' in bgs[1]),
+        ("배경 그림 → a:blipFill(cover = srcRect 양쪽 고르게) · 그림이 없으면 밑색", bool(re.search(r'<p:bgPr><a:blipFill dpi="0" rotWithShape="1"><a:blip r:embed="rId\d+"/><a:srcRect( [lt]="\d+" [rb]="\d+")?/><a:stretch><a:fillRect/></a:stretch></a:blipFill>', bgs[2]))
+         if logo.is_file() else "<a:solidFill>" in bgs[2]),
     ]
     bad = [n for n, ok in checks if not ok]
     print("selftest: " + ("모두 통과 " + str([n for n, _ in checks]) if not bad else "실패 " + str(bad)))

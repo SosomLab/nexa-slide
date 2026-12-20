@@ -497,6 +497,17 @@ def fill_spec(value):
     return {"kind": "gradient", "angle": round(ang, 2), "stops": stops}
 
 
+def bg_spec(value):
+    """슬라이드 배경(bg) → {"kind": "solid"|"gradient"|"image", …} (render.bgSpec 과 같은 규칙 - check_parity).
+    글자(토큰 · #RRGGBB) = 전과 같은 단색(color) · 객체 = 도형 채우기(fill_spec - {color, alpha} · {gradient}) 또는 {"image": assetRoot 기준 경로}(채우기 cover · 밑색 surface).
+    모르는 값은 surface."""
+    if not value or isinstance(value, str):
+        return {"kind": "solid", "color": color(value or "surface"), "alpha": 1}
+    if isinstance(value, dict) and isinstance(value.get("image"), str) and value["image"].strip():
+        return {"kind": "image", "src": value["image"].strip()}
+    return fill_spec(value) or {"kind": "solid", "color": color("surface"), "alpha": 1}
+
+
 def radius(value, w, h):
     """radius(px 숫자 또는 토큰 r-s/r-m/r-l/r-full) → px (짧은 변의 절반을 넘지 않음)."""
     if value in (None, 0, "0", ""):

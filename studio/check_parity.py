@@ -5,7 +5,7 @@
 
 비교 대상: 덱의 모든 code 요소 줄 하이라이트(codeLines) · 모든 요소의 인라인 강조(runs) · plan 강조 · 표 격자(tableGrid) · 글머리 행(bulletRows, 균등 간격 포함)
   · 채우기(fillSpec) · 선·테두리 색(colorAlpha - stroke·선 color 의 #RRGGBBAA · 표 칸 채움의 #RRGGBBAA PG-194) · 도형 글 영역(shapeRect ↔ shape_text_rect, 모든 도형 종류)
-  · 글꼴 이름 정리(fontFace ↔ font_face) · 표 칸 맞닿은 변 해소(tableEdges ↔ table_edges) · 문단 서식(paraSpec ↔ para_spec).
+  · 글꼴 이름 정리(fontFace ↔ font_face) · 표 칸 맞닿은 변 해소(tableEdges ↔ table_edges) · 문단 서식(paraSpec ↔ para_spec) · 슬라이드 배경(bgSpec ↔ bg_spec).
 """
 import json
 import subprocess
@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import DECKS, LANGS, STUDIO, bullet_rows, para_spec, font_face, num_hang, code_lines, color_alpha, fill_spec, obj_to_table, resolve_tokens, plan_runs, runs, shape_text_rect, table_edges, table_grid, table_to_obj  # noqa: E402
+from common import DECKS, LANGS, STUDIO, bullet_rows, para_spec, bg_spec, font_face, num_hang, code_lines, color_alpha, fill_spec, obj_to_table, resolve_tokens, plan_runs, runs, shape_text_rect, table_edges, table_grid, table_to_obj  # noqa: E402
 
 SAMPLES = [
     {"type": "code", "lang": "python", "text": "def f(x):\n    # 주석\n    return x * 2 + 'a'  # 끝\n"},
@@ -44,6 +44,9 @@ BULLET_SAMPLES = [
     {"type": "bullets", "h": 300, "marker": "A.", "start": 0, "items": ["가"]},
     {"type": "bullets", "h": 300, "marker": "가.", "start": "x", "items": ["가"]},
 ]
+# 슬라이드 배경(bgSpec ↔ bg_spec) - 글자(토큰 · #hex · 빈 값) · 단색+투명도 · 그라데이션 · 그림(앞뒤 빈칸) · 빈 그림 · 잘못된 값
+BG_SAMPLES = ["surface", "primary", "#123456", "#12345678", "", None, {"color": "primary", "alpha": 0.5}, {"gradient": {"angle": 90, "stops": ["surface", "primary"]}},
+              {"gradient": {"angle": 45, "stops": [[0, "#FFFFFF"], [1, "#000000", 0.5]]}}, {"image": " assets/images/bg.png "}, {"image": ""}, {"image": 3}, [1], 5, True]
 # 문단 서식(paraSpec ↔ para_spec) - 앞 · 뒤 간격 · 왼쪽 · 첫 줄(내어쓰기는 왼쪽보다 못 감) · 음수 · 글 · 잘못된 값
 PARA_SAMPLES = [
     {}, {"spaceBefore": 6, "spaceAfter": 12.345}, {"indentLeft": 24, "indentFirst": -24}, {"indentLeft": 10, "indentFirst": -30}, {"indentFirst": 18},
@@ -171,6 +174,7 @@ const out = {code: inp.code.map(e => R.codeLines(e).map(l => ({n: l.n, focus: l.
   conv: inp.conv.map(e => { const o = R.tableToObj(e); const back = R.objToTable(o); return {obj: o, back: back.el, dropped: back.dropped}; }),
   faces: inp.faces.map(v => R.fontFace(v)),
   paras: inp.paras.map(e => R.paraSpec(e)),
+  bgs: inp.bgs.map(v => R.bgSpec(v)),
   edges: inp.tables.map(e => R.tableEdges(e).E)};
 process.stdout.write(JSON.stringify(out));
 """
@@ -211,6 +215,7 @@ def main():
                 if e["type"] == "table":
                     texts += [c for r in e["rows"] for c in r]
     tokens = resolve_tokens()
+    bgs = list(BG_SAMPLES) + [s.get("bg") for i in ids for s in json.loads((DECKS / f"{i}.json").read_text(encoding="utf-8"))["slides"] if s.get("bg")]  # 배경: 고정 예제 + 덱의 모든 bg
     # 채우기: 고정 예제 + 덱의 모든 fill 값
     fills = list(FILL_SAMPLES) + [e["fill"] for i in ids for s in json.loads((DECKS / f"{i}.json").read_text(encoding="utf-8"))["slides"]
                                   for e in s["elements"] if e.get("fill")]
@@ -221,7 +226,7 @@ def main():
                 for e in s["elements"] if e["type"] == "image" and isinstance(e.get("border"), dict) and isinstance(e["border"].get("c"), str) and e["border"]["c"]]
     # 칸 채움 색(cellFill · headFill · bandFill · 표 객체 칸/행 fill) - 화면은 strokeCss(colorAlpha), PPTX 는 stroke_rgb(color_alpha) 로 같은 규칙(PG-194)
     strokes += [c["fill"] for e in tables for r in table_grid(e)["cells"] for c in r if isinstance(c.get("fill"), str) and c["fill"]]
-    inp = json.dumps({"tokens": tokens, "langs": LANGS, "code": code, "texts": texts, "plans": plans, "tables": tables, "bullets": bullets, "fills": fills, "conv": CONV_SAMPLES, "faces": FACE_SAMPLES, "paras": PARA_SAMPLES,
+    inp = json.dumps({"tokens": tokens, "langs": LANGS, "code": code, "texts": texts, "plans": plans, "tables": tables, "bullets": bullets, "fills": fills, "conv": CONV_SAMPLES, "faces": FACE_SAMPLES, "paras": PARA_SAMPLES, "bgs": bgs,
                       "strokes": strokes, "sizes": SHAPE_SIZES},
                      ensure_ascii=False)
     r = subprocess.run(["node", "-e", JS, str(STUDIO / "render.js")], input=inp.encode("utf-8"), capture_output=True)
@@ -249,6 +254,7 @@ def main():
           "conv": [(lambda o: {"obj": o, "back": obj_to_table(o)[0], "dropped": obj_to_table(o)[1]})(table_to_obj(e)) for e in CONV_SAMPLES],
           "faces": [font_face(v) for v in FACE_SAMPLES],
           "paras": [para_spec(e) for e in PARA_SAMPLES],
+          "bgs": [bg_spec(v) for v in bgs],
           "edges": [table_edges(e)[3] for e in tables]}
     def canon(o):  # 직렬화 차이(정수/실수, 빠진 키/null) 제거
         if isinstance(o, dict):
@@ -271,7 +277,7 @@ def main():
             bad += 1
             print(f"개수 다름: {k} py={len(py[k])} js={len(js[k])}")
     n = {k: len(v) for k, v in py.items()}
-    print(f"비교: 코드 {n['code']}개 · 인라인 {n['runs']}줄 · plan {n['plan']}줄 · 표 {n['grid']}개 · 글머리 {n['bullets']}개 · 채우기 {n['fills']}개 · 선 색 {n['strokes']}개 · 도형 글 영역 {n['shapes']}개({len(js['shapeNames'])}종) · 글꼴 이름 {n['faces']}개 · 칸 변 해소 {n['edges']}개 · 문단 서식 {n['paras']}개 → {'모두 같음' if not bad else f'{bad}건 다름'}")
+    print(f"비교: 코드 {n['code']}개 · 인라인 {n['runs']}줄 · plan {n['plan']}줄 · 표 {n['grid']}개 · 글머리 {n['bullets']}개 · 채우기 {n['fills']}개 · 선 색 {n['strokes']}개 · 도형 글 영역 {n['shapes']}개({len(js['shapeNames'])}종) · 글꼴 이름 {n['faces']}개 · 칸 변 해소 {n['edges']}개 · 문단 서식 {n['paras']}개 · 배경 {n['bgs']}개 → {'모두 같음' if not bad else f'{bad}건 다름'}")
     sys.exit(1 if bad else 0)
 
 

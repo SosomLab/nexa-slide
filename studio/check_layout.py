@@ -234,6 +234,10 @@ def check_slide(slide, n):
     out = []
     textual = []
     bg = slide.get("bg", "surface")
+    if bg and not isinstance(bg, str):  # 배경 객체(그라데이션 · 그림) - 대비는 대표 색(단색 · 첫 정지점)으로, 그림이면 재지 않는다
+        from common import bg_spec
+        b = bg_spec(bg)
+        bg = b["color"] if b["kind"] == "solid" else b["stops"][0][1] if b["kind"] == "gradient" else None
     for el in slide.get("elements", []):  # t6 대비 · t7 대체 텍스트
         t = el.get("type")
         if el.get("role") == "decor":
