@@ -1,0 +1,165 @@
+# -*- coding: utf-8 -*-
+"""DOCX 충실도 시험 - Word 에서 자주 쓰는데 가져오기/내보내기에서 잃던 것.  python studio/tests/page_docx_fidelity_test.py
+가져오기 = 코드로 만든 DOCX XML 견본(서버 · Word 없이) · 내보내기 = 왕복(우리 문서 → export → import = 같은 값)."""
+import io
+import struct
+import sys
+import zipfile
+import zlib
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import export_docx as X  # noqa: E402
+import import_docx as I  # noqa: E402
+import page_doc as P  # noqa: E402
+
+fails, n = [], 0
+
+
+def check(name, ok, got=None):
+    global n
+    n += 1
+    if not ok:
+        fails.append(name)
+        print(f"FAIL {name}" + (f" - {got!r}" if got is not None else ""))
+
+
+NS = ('xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" '
+      'xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
+      'xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" '
+      'xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office" '
+      'xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"')
+
+
+def png(w, h):
+    raw = b"".join(b"\x00" + b"\xcc\x55\x3d" * w for _ in range(h))
+    chunk = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)  # noqa: E731
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
+
+
+def docx(body, styles="", numbering="", rels="", parts=None, sect="", doc_extra=""):
+    """본문 XML(w:body 안) → .docx 바이트. rels = document.xml.rels 의 Relationship 들 · parts = {zip 이름: 바이트|글}."""
+    bio = io.BytesIO()
+    with zipfile.ZipFile(bio, "w") as z:
+        z.writestr("[Content_Types].xml", '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>')
+        z.writestr("word/document.xml", f'<?xml version="1.0" encoding="UTF-8"?><w:document {NS}>{doc_extra}<w:body>{body}{sect}</w:body></w:document>')
+        z.writestr("word/_rels/document.xml.rels", '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + rels + "</Relationships>")
+        if styles:
+            z.writestr("word/styles.xml", f'<?xml version="1.0"?><w:styles {NS}>{styles}</w:styles>')
+        if numbering:
+            z.writestr("word/numbering.xml", f'<?xml version="1.0"?><w:numbering {NS}>{numbering}</w:numbering>')
+        for k, x in (parts or {}).items():
+            z.writestr(k, x)
+    return bio.getvalue()
+
+
+def imp(body, **kw):
+    doc, images, warn = I.read(docx(body, **kw), images=True, doc_id="t", title="t")
+    return doc, images, warn
+
+
+def texts(doc):
+    return [P.runs_text(b.get("runs")) for b in doc["blocks"] if b.get("type") == "p"]
+
+
+def run(t, rpr=""):
+    return f'<w:r>{"<w:rPr>" + rpr + "</w:rPr>" if rpr else ""}<w:t xml:space="preserve">{t}</w:t></w:r>'
+
+
+def para(inner, ppr=""):
+    return f'<w:p>{"<w:pPr>" + ppr + "</w:pPr>" if ppr else ""}{inner}</w:p>'
+
+
+def fld(instr, result):
+    return (f'<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> {instr} </w:instrText></w:r>'
+            f'<w:r><w:fldChar w:fldCharType="separate"/></w:r>{result}<w:r><w:fldChar w:fldCharType="end"/></w:r>')
+
+
+# ================================================================ 1부 - 가져오기에서 글이 통째로 사라지던 것
+# 1. 콘텐츠 컨트롤(sdt) - 본문 수준 · 문단 안 수준 · 표 행 수준
+d, _, w = imp('<w:sdt><w:sdtPr><w:alias w:val="표지"/></w:sdtPr><w:sdtContent>' + para(run("표지 제목")) + para(run("부제")) + '</w:sdtContent></w:sdt>'
+              + para(run("앞 ") + '<w:sdt><w:sdtContent>' + run("컨트롤 안") + '</w:sdtContent></w:sdt>' + run(" 뒤"))
+              + '<w:tbl><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid><w:sdt><w:sdtContent><w:tr><w:tc>' + para(run("칸 글")) + '</w:tc></w:tr></w:sdtContent></w:sdt></w:tbl>')
+check("sdt 본문 수준 - 안의 문단을 그대로", texts(d)[:3] == ["표지 제목", "부제", "앞 컨트롤 안 뒤"], texts(d))
+tb = next((b for b in d["blocks"] if b["type"] == "table"), None)
+check("sdt 로 감싼 표 행도 읽는다", tb is not None and P.runs_text(tb["rows"][0]["cells"][0]["blocks"][0]["runs"]) == "칸 글", tb)
+
+# 2. 필드 - 결과 글을 남긴다(DATE · REF · SEQ · NUMPAGES · PAGEREF · MERGEFIELD) · PAGE 는 전처럼(본문 결과는 버림) · HYPERLINK 는 링크
+d, _, w = imp(para(run("날짜: ") + fld("DATE \\@ \"yyyy-MM-dd\"", run("2026-12-21")))
+              + para(run("그림 ") + fld("SEQ 그림 \\* ARABIC", run("3")) + run(" · 참조 ") + fld("REF _Ref1 \\h", run("표 2"))
+                     + run(" · ") + fld("PAGEREF _Ref1 \\h", run("7")) + run(" · 총 ") + fld("NUMPAGES", run("12")))
+              + para('<w:fldSimple w:instr=" MERGEFIELD 이름 ">' + run("«이름»") + '</w:fldSimple>' + run(" 님"))
+              + para(run("쪽 ") + fld("PAGE", run("5")))
+              + para(fld('HYPERLINK "https://example.com/a"', run("예제 링크", '<w:rStyle w:val="Hyperlink"/>'))))
+tx = texts(d)
+check("DATE 필드 결과", tx[0] == "날짜: 2026-12-21", tx)
+check("SEQ · REF · PAGEREF · NUMPAGES 결과", tx[1] == "그림 3 · 참조 표 2 · 7 · 총 12", tx)
+check("fldSimple(MERGEFIELD) 결과", tx[2] == "«이름» 님", tx)
+check("본문 PAGE 결과는 전처럼 버린다", tx[3] == "쪽 ", tx)
+lk = [r for r in d["blocks"][4]["runs"] if r.get("link")]
+check("HYPERLINK 필드 → 링크", lk and lk[0]["link"] == "https://example.com/a" and lk[0]["t"] == "예제 링크", d["blocks"][4]["runs"])
+# 목차 필드(문단을 넘어 이어짐) - 결과 문단들이 모두 남고, 명령 글은 남지 않는다
+d, _, _ = imp(para(f'<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> TOC \\o "1-3" \\h \\z \\u </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>'
+                   + '<w:hyperlink w:anchor="_Toc1">' + run("1. 서론") + fld("PAGEREF _Toc1 \\h", run("1")) + '</w:hyperlink>')
+              + para('<w:hyperlink w:anchor="_Toc2">' + run("2. 본론") + fld("PAGEREF _Toc2 \\h", run("3")) + '</w:hyperlink>')
+              + para('<w:r><w:fldChar w:fldCharType="end"/></w:r>') + para(run("본문 시작")))
+tx = texts(d)
+check("목차 필드 결과 문단 - 항목 글 · 쪽 번호가 남는다", tx[:2] == ["1. 서론1", "2. 본론3"] and "본문 시작" in tx and not any("TOC" in t for t in tx), tx)
+
+# 3. 기호 · 이동 · smartTag · customXml · 수식 · 차트 · 숨김 글
+d, _, w = imp(para(run("가") + '<w:r><w:sym w:font="Symbol" w:char="F061"/></w:r><w:r><w:sym w:font="Wingdings" w:char="F0FC"/></w:r><w:r><w:sym w:font="Webdings" w:char="0041"/></w:r>')
+              + para('<w:moveFrom>' + run("옛 자리") + '</w:moveFrom>' + '<w:moveTo>' + run("새 자리") + '</w:moveTo>')
+              + para('<w:smartTag w:uri="urn:x" w:element="place"><w:smartTagPr/>' + run("서울") + '</w:smartTag><w:customXml w:element="x">' + run(" 시청") + '</w:customXml>')
+              + para(run("식: ") + '<m:oMath><m:r><m:t>x</m:t></m:r><m:sSup><m:e><m:r><m:t>y</m:t></m:r></m:e><m:sup><m:r><m:t>2</m:t></m:r></m:sup></m:sSup></m:oMath>')
+              + para(run("보임") + run("숨김", "<w:vanish/>")))
+tx = texts(d)
+check("w:sym - Symbol α · Wingdings ✓ · 모르는 글꼴은 코드 문자", tx[0] == "가α✓A", tx)
+check("moveTo 는 받아들이고 moveFrom 은 버린다", tx[1] == "새 자리", tx)
+check("smartTag · customXml 안 글", tx[2] == "서울 시청", tx)
+check("수식 m:oMath → 한 줄 글", tx[3] == "식: xy2", tx)
+check("숨김 글(w:vanish)은 버린다", tx[4] == "보임", tx)
+check("경고 - 수식 · 숨김 · 기호", any("수식 1개" in x for x in w) and any("숨김 글 1곳" in x for x in w) and any("기호 글꼴 문자 1개" in x for x in w), w)
+# 차트(줄 안) - 미리 보기 그림이 없으면 자리 글, 포함 개체(OLE)는 VML 미리 보기 그림으로
+CHART = ('<w:r><w:drawing><wp:inline><wp:extent cx="1800000" cy="900000"/><wp:docPr id="1" name="Chart 1"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart">'
+         '<c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" r:id="rId9"/></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>')
+OLE = '<w:r><w:object><v:shape id="o1" style="width:72pt;height:36pt"><v:imagedata r:id="rIdP" o:title=""/></v:shape></w:object></w:r>'
+d, ims, w = imp(para(run("앞 ") + CHART + run(" 뒤")) + para(run("개체 ") + OLE),
+                rels='<Relationship Id="rIdP" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/p.png"/>',
+                parts={"word/media/p.png": png(4, 2)})
+tx = texts(d)
+check("차트 → [차트] 자리 글", tx[0] == "앞 [차트] 뒤", tx)
+im = [r for r in d["blocks"][1]["runs"] if r.get("img")]
+check("포함 개체 → 미리 보기 그림(글 조각 그림 · 72pt = 25.4mm)", im and im[0]["img"].get("w") == 25.4 and im[0]["img"].get("h") == 12.7 and len(ims) == 1, d["blocks"][1]["runs"])
+check("경고 - 자리 글 · 미리 보기", any("[차트]" in x for x in w) and any("미리 보기 그림" in x for x in w), w)
+# SmartArt 를 mc:AlternateContent 로(Fallback 미리 보기 그림 있음)
+SA = ('<w:r><mc:AlternateContent><mc:Choice Requires="wps"><w:drawing><wp:inline><wp:extent cx="3600000" cy="1800000"/><wp:docPr id="2" name="Diagram"/><a:graphic>'
+      '<a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/diagram"/></a:graphic></wp:inline></w:drawing></mc:Choice>'
+      '<mc:Fallback><w:pict><v:shape style="width:100pt;height:50pt"><v:imagedata r:id="rIdP"/></v:shape></w:pict></mc:Fallback></mc:AlternateContent></w:r>')
+d, ims, w = imp(para(SA), rels='<Relationship Id="rIdP" Type="x/image" Target="media/p.png"/>', parts={"word/media/p.png": png(4, 2)})
+check("SmartArt(AlternateContent) - 그림만 있는 문단은 그림 블록(Fallback 미리 보기)", d["blocks"][0]["type"] == "image" and d["blocks"][0]["src"].startswith("import-"), d["blocks"])
+
+# 4. 경고 보강 - 조용히 버리던 것을 종류별로
+SECT = ('<w:sectPr><w:headerReference w:type="first" r:id="rIdH"/><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/>'
+        '<w:pgBorders><w:top w:val="single" w:sz="4"/></w:pgBorders><w:lnNumType w:countBy="1"/><w:cols w:num="6"/><w:titlePg/></w:sectPr>')
+d, _, w = imp(para(run("탭") , '<w:tabs><w:tab w:val="left" w:pos="2000"/></w:tabs><w:pBdr><w:top w:val="single" w:sz="4"/></w:pBdr>')
+              + para('<w:hyperlink w:anchor="장1">' + run("1장으로", '<w:rFonts w:ascii="Arial" w:eastAsia="바탕"/>') + '</w:hyperlink><w:bookmarkStart w:id="0" w:name="장1"/><w:bookmarkEnd w:id="0"/>')
+              + '<w:tbl><w:tblPr><w:tblStyle w:val="G1"/><w:tblpPr w:leftFromText="180" w:vertAnchor="text"/></w:tblPr><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid><w:tr><w:tc>' + para(run("x")) + '</w:tc></w:tr></w:tbl>',
+              sect=SECT, doc_extra='<w:background w:color="FFF2CC"/>',
+              styles='<w:style w:type="table" w:styleId="G1"><w:name w:val="Grid Table 4"/><w:tblStylePr w:type="firstRow"><w:rPr><w:b/></w:rPr></w:tblStylePr></w:style>')
+for key, frag in (("탭", "탭 위치 1곳"), ("문단 테두리", "문단 테두리 1곳"), ("문서 안 링크", "문서 안 링크"), ("책갈피", "책갈피 1개"), ("글꼴", "글꼴 이름 1곳"),
+                  ("떠 있는 표", "떠 있는 표 1개"), ("표 스타일", "조건부 서식"), ("첫 쪽 머리말", "첫 쪽·짝수 쪽"), ("쪽 테두리", "쪽 테두리"), ("줄 번호", "줄 번호"),
+                  ("5단", "5단 이상"), ("배경", "쪽 배경색")):
+    check(f"경고 - {key}", any(frag in x for x in w), w)
+check("5단 이상 → 4단", (d["page"].get("columns") or {}).get("count") == 4, d["page"].get("columns"))
+
+# 5. 제목 4~9 - 제목 4~6 은 살리고 7~9 는 6 으로
+STY = "".join(f'<w:style w:type="paragraph" w:styleId="Heading{k}"><w:name w:val="heading {k}"/><w:pPr><w:outlineLvl w:val="{k - 1}"/></w:pPr></w:style>' for k in range(1, 10))
+d, _, w = imp("".join(para(run(f"제목{k}"), f'<w:pStyle w:val="Heading{k}"/>') for k in (1, 3, 4, 5, 6, 7, 9)), styles=STY)
+check("제목 4~6 살림 · 7~9 → 6", [b.get("style") for b in d["blocks"]] == ["h1", "h3", "h4", "h5", "h6", "h6", "h6"], [b.get("style") for b in d["blocks"]])
+check("문서 스타일에 h4~h6 정의", all(k in d["styles"] for k in ("h4", "h5", "h6")), list(d["styles"]))
+check("경고 - 제목 7~9", any("제목 7~9 2곳" in x for x in w), w)
+check("검사 통과", P.validate(d) is None, P.validate(d))
+
+print()
+print(f"실패 {len(fails)} / {n}" if fails else f"전부 통과 ({n}사례)")
+sys.exit(1 if fails else 0)

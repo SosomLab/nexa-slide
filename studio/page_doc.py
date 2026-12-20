@@ -47,6 +47,9 @@ DEFAULT_STYLES = {
     "h1": {"name": "제목 1", "based": "body", "font": "title", "size": 20, "bold": True, "before": 12, "after": 8, "next": "body"},
     "h2": {"name": "제목 2", "based": "h1", "size": 15, "before": 10, "after": 6},
     "h3": {"name": "제목 3", "based": "h1", "size": 12, "before": 8, "after": 4},
+    "h4": {"name": "제목 4", "based": "h1", "size": 11, "before": 6, "after": 3},  # 제목 4~6 - Word 의 제목 4~6 과 짝(새 문서 · 가져온 문서에 들어간다 - 있던 문서는 그대로)
+    "h5": {"name": "제목 5", "based": "h1", "size": 10.5, "before": 6, "after": 3},
+    "h6": {"name": "제목 6", "based": "h1", "size": 10.5, "italic": True, "before": 6, "after": 3},
     "title": {"name": "문서 제목", "based": "h1", "size": 26, "align": "center", "after": 14},
     "quote": {"name": "인용", "based": "body", "indent": 8, "color": "muted", "italic": True},
     "caption": {"name": "캡션", "based": "body", "size": 9, "color": "muted", "align": "center"},

@@ -4,11 +4,17 @@
     python3 studio/import_docx.py <파일.docx> [--id <덱 id>] [--title 제목]    # 작업 공간 decks/<id>.json 을 만든다
     read(data, images=True) → (문서 dict, {그림 이름: bytes}, 경고 목록)        # 파일을 쓰지 않는 순수 함수
 
-옮기는 것: 쪽 설정(용지·방향·여백) · 문단(정렬·들여쓰기·줄 간격·제목 수준) · 글 조각(굵게·기울임·밑줄·취소선·색·형광/음영·첨자·크기·링크·윗주·줄바꿈·탭) ·
-목록(글머리·번호·단계 - numbering.xml 의 번호 꼴로 가린다) · 표(가로·세로 병합·머리글 행·칸 채움) · 글자처럼 놓인 그림 · 쪽 나누기 · 머리말·꼬리말 글 · 쪽 번호 ·
-댓글(comments.xml + commentsExtended.xml 의 답글 · 해결 → 문서 comments · 범위는 글 조각 cm 표지).
-옮기지 않는 것(경고로 알린다): 떠 있는 개체·글 상자·도형 · 각주 · 변경 내용 추적 · 필드(쪽 번호 말고) · 구역이 여럿일 때 둘째부터의 쪽 설정 · 다단.
-글꼴 이름·스타일 정의는 가져오지 않는다 - 문서는 이 작업 공간의 스타일(본문·제목 1~3)을 쓰고, 스타일과 다른 글자 크기·색만 글 조각에 남긴다.
+옮기는 것: 쪽 설정(용지·방향·여백) · 구역별 단(1~4단 · 너비 비율 · 구분선) · 문단(정렬·들여쓰기·줄 간격·음영·제목 수준 1~6) ·
+글 조각(굵게·기울임·밑줄·취소선·색·형광/음영·첨자·크기·링크·윗주·줄바꿈·탭·기호 글꼴 문자 w:sym → 유니코드) ·
+목록(글머리·번호·단계 - numbering.xml 의 번호 꼴로 가린다) · 표(가로·세로 병합·머리글 행·칸 채움·테두리·너비·들여쓰기) · 글자처럼 놓인 그림 ·
+떠 있는 기본 도형·글 상자·그림 → 개체 · 각주 · 미주 · 쪽 나누기 · 머리말·꼬리말 글 · 쪽 번호 ·
+댓글(comments.xml + commentsExtended.xml 의 답글 · 해결 → 문서 comments · 범위는 글 조각 cm 표지) ·
+콘텐츠 컨트롤(sdt)·smartTag·customXml·옮긴 글(moveTo) 안의 내용 · 필드의 결과 글(DATE · REF · SEQ · PAGEREF · 목차 결과 문단 등 - HYPERLINK 필드는 링크).
+글로 바꿔 옮기는 것(경고): 수식(m:oMath → 안의 글을 이은 한 줄) · 차트·SmartArt·포함 개체(미리 보기 그림이 있으면 그림, 없으면 "[차트]" 같은 자리 글).
+버리는 것(경고 - 종류별로 센 수): 숨김 글(w:vanish) · 변경 내용 추적의 지운 글(받아들인 것으로) · 첫 쪽/짝수 쪽 머리말 · 쪽 테두리 · 쪽 배경 · 줄 번호 · 세로쓰기 ·
+5단 이상(4단으로) · 탭 위치 · 문단 테두리 · 떠 있는 표의 자리 · 표 스타일의 조건부 서식 · 문서 안 링크(책갈피) · 책갈피 · 글꼴 이름 · 제목 7~9(6 으로) ·
+구역이 여럿일 때 둘째부터의 용지 설정 · 표 안의 표(글만) · 표 칸·머리말 안의 도형.
+글꼴 이름·스타일 정의는 가져오지 않는다 - 문서는 이 작업 공간의 스타일(본문·제목 1~6)을 쓰고, 스타일과 다른 글자 크기·색만 글 조각에 남긴다.
 """
 import argparse
 import io
@@ -42,15 +48,56 @@ HIGHLIGHT = {"yellow": "#ffff00", "green": "#00ff00", "cyan": "#00ffff", "magent
 UNDER = {"double": "double", "dotted": "dot", "dash": "dash", "wave": "wave"}
 JC = {"center": "center", "right": "right", "end": "right", "both": "justify", "distribute": "justify"}
 MAX_IMAGE = 20 * 1024 * 1024
+VERT = ("tbRl", "tbRlV", "tbLrV", "btLr", "tb", "tbV", "rl", "rlV")  # 세로쓰기 글 방향(textDirection)
+M ="{http://schemas.openxmlformats.org/officeDocument/2006/math}"
+V = "{urn:schemas-microsoft-com:vml}"
+WRAPS = (W + "customXml", W + "smartTag", W + "moveTo", W + "dir", W + "bdo")  # 안의 내용을 그대로 읽는 감싸개(콘텐츠 컨트롤 sdt 는 sdtContent 를 따로 푼다)
+# 기호 글꼴(w:sym) 문자 → 유니코드 - 흔한 것만(없으면 그 코드 문자 + 경고). 코드는 F0xx(글꼴 개인 영역)에서 F000 을 뺀 값
+SYM_SYMBOL = {**{0x41 + k: c for k, c in enumerate("ΑΒΧΔΕΦΓΗΙϑΚΛΜΝΟΠΘΡΣΤΥςΩΞΨΖ")}, **{0x61 + k: c for k, c in enumerate("αβχδεφγηιϕκλμνοπθρστυϖωξψζ")},
+              0x22: "∀", 0x24: "∃", 0x27: "∋", 0x2D: "−", 0xA2: "′", 0xA3: "≤", 0xA5: "∞", 0xA7: "♣", 0xA8: "♦", 0xA9: "♥", 0xAA: "♠", 0xAB: "↔", 0xAC: "←", 0xAD: "↑",
+              0xAE: "→", 0xAF: "↓", 0xB0: "°", 0xB1: "±", 0xB2: "″", 0xB3: "≥", 0xB4: "×", 0xB5: "∝", 0xB6: "∂", 0xB7: "•", 0xB8: "÷", 0xB9: "≠", 0xBA: "≡", 0xBB: "≈",
+              0xBC: "…", 0xC6: "∅", 0xC7: "∩", 0xC8: "∪", 0xCE: "∈", 0xCF: "∉", 0xD0: "∠", 0xD5: "∏", 0xD6: "√", 0xD7: "⋅", 0xD8: "¬", 0xD9: "∧", 0xDA: "∨", 0xDB: "⇔",
+              0xDE: "⇒", 0xE2: "®", 0xE3: "©", 0xE4: "™", 0xE5: "∑", 0xF2: "∫"}
+SYM_WINGDINGS = {0x28: "☎", 0x2A: "✉", 0x4A: "☺", 0x4B: "😐", 0x4C: "☹", 0x6C: "●", 0x6E: "■", 0x6F: "□", 0x71: "❑", 0x75: "◆", 0x76: "❖", 0x77: "⬥", 0x9F: "•", 0xA1: "○",
+                 0xA7: "▪", 0xA8: "◻", 0xD8: "➢", 0xDF: "←", 0xE0: "→", 0xE8: "➔", 0xF0: "⇨", 0xFB: "✗", 0xFC: "✓", 0xFD: "☒", 0xFE: "☑"}
+SYM_WINGDINGS2 = {0x4F: "✗", 0x50: "✓", 0x52: "☑", 0x53: "☒", 0x54: "☒", 0x97: "●", 0x98: "○", 0xA3: "□", 0xA2: "■"}
+SYM_FONTS = {"symbol": SYM_SYMBOL, "wingdings": SYM_WINGDINGS, "wingdings 2": SYM_WINGDINGS2}
+# 조용히 버리던 서식 · 설정을 종류별로 세어 경고 한 줄씩(read 끝에서 - {n} = 센 수)
+LOST = {
+    "vanish": "숨김 글 {n}곳은 버렸다",
+    "math": "수식 {n}개는 글로 옮겼다(안의 글을 이은 한 줄 - 수식 모양은 옮기지 않음)",
+    "chart": "차트·SmartArt·포함 개체 {n}개는 자리 글([차트] 등)로 옮겼다",
+    "preview": "차트·포함 개체 {n}개는 미리 보기 그림으로 옮겼다",
+    "sym": "기호 글꼴 문자 {n}개는 대응하는 유니코드를 몰라 코드 그대로 옮겼다",
+    "h7": "제목 7~9 {n}곳은 제목 6 으로 옮겼다",
+    "hf_first": "첫 쪽·짝수 쪽 머리말·꼬리말은 옮기지 않았다(기본 머리말·꼬리말만)",
+    "pgborder": "쪽 테두리는 옮기지 않았다",
+    "bg": "쪽 배경색은 옮기지 않았다",
+    "lnnum": "줄 번호는 옮기지 않았다",
+    "vert": "세로쓰기 {n}곳은 가로쓰기로 옮겼다",
+    "cols5": "5단 이상은 4단으로 옮겼다",
+    "tabs": "탭 위치 {n}곳은 옮기지 않았다(기본 탭 간격으로)",
+    "pbdr": "문단 테두리 {n}곳은 옮기지 않았다",
+    "float_tbl": "떠 있는 표 {n}개는 본문 표로 옮겼다(자리는 옮기지 않음)",
+    "tblstyle": "표 스타일의 조건부 서식(첫 행·줄무늬 색 등) {n}곳은 옮기지 않았다",
+    "anchor_link": "문서 안 링크(책갈피로 가는 링크) {n}곳은 글만 옮겼다",
+    "bookmark": "책갈피 {n}개는 옮기지 않았다",
+    "font": "글꼴 이름 {n}곳은 옮기지 않았다(작업 공간 글꼴로)",
+}
 
 
 def _has_text(p):
-    """문단에 글이 있나 - 문단의 글 조각(직계 w:r · 링크·삽입 안의 w:r)의 w:t 에 공백 아닌 글자가 하나라도. 글 상자 안의 글은 세지 않는다."""
-    for ch in p:
-        rs = [ch] if ch.tag == W + "r" else ch.findall(W + "r") if ch.tag in (W + "hyperlink", W + "ins") else []
-        for r in rs:
-            if any((t.text or "").strip() for t in r.findall(W + "t")):
+    """문단에 글이 있나 - 문단의 글 조각(감싸개 · 링크 · 삽입 · 필드 안 포함)의 w:t · 수식 m:t · 기호 w:sym 에 공백 아닌 글자가 하나라도.
+    글 상자 안 · 지운 글 · 숨김 글은 세지 않는다."""
+    skip = (W + "txbxContent", W + "del", W + "moveFrom", W + "pPr", W + "rPr", W + "instrText", MC + "Fallback")
+    stack = [p]
+    while stack:
+        for ch in stack.pop():
+            if ch.tag in skip or (ch.tag == W + "r" and on(ch.find(f"{W}rPr/{W}vanish"))):
+                continue
+            if (ch.tag in (W + "t", M + "t") and (ch.text or "").strip()) or ch.tag == W + "sym":
                 return True
+            stack.append(ch)
     return False
 
 
@@ -95,6 +142,32 @@ class Reader:
         self.cm_tid, self.cm_threads = self._comments()  # Word 댓글 id → 스레드 id · 스레드 목록(없으면 {} · [])
         self.cm_open = [[]]             # 열린 댓글 범위(Word id) - 글 상자 · 머리말은 제 목록(바깥 범위와 섞이지 않게)
         self.cm_where = {}              # 스레드 id → 범위가 시작한 문단 id(글이 없는 점 범위 · 참조만 있는 댓글의 자리)
+        self.fld = []                   # 열린 필드(문단을 넘어 이어진다 - 목차 필드 등) [{instr, res: 결과 쪽인가, kind}] - 글 상자 · 머리말은 제 목록
+        self.lost = {}                  # 옮기지 못한 서식 · 설정 종류 → 센 수(LOST - read 끝에서 경고로)
+
+    def _lose(self, key, n=1):
+        self.lost[key] = self.lost.get(key, 0) + n
+
+    def _kids(self, el):
+        """el 의 자식 - 감싸개(콘텐츠 컨트롤 sdt 의 sdtContent · customXml · smartTag · moveTo · dir · bdo)는 풀어서 그 안의 자식을 차례로.
+        moveFrom(옮기기 전 자리 - 옮긴 글은 moveTo 에 있다)은 버린다."""
+        for ch in el:
+            if ch.tag == W + "sdt":
+                c = ch.find(W + "sdtContent")
+                if c is not None:
+                    yield from self._kids(c)
+            elif ch.tag in WRAPS:
+                yield from self._kids(ch)
+            elif ch.tag != W + "moveFrom":
+                yield ch
+
+    def _story(self, fn, *a):
+        """딴 이야기(글 상자 · 머리말)를 읽는 동안 열린 필드 목록을 따로 둔다(바깥 필드가 새어 들지 않게)."""
+        keep, self.fld = self.fld, []
+        try:
+            return fn(*a)
+        finally:
+            self.fld = keep
 
     def _xml(self, name):
         try:
@@ -117,7 +190,8 @@ class Reader:
             level = int(m.group(1)) if m else (int(lvl) + 1 if lvl is not None and str(lvl).isdigit() else None)
             out[sid] = {"level": level, "title": name in ("title", "제목", "문서 제목") or str(sid).lower() == "title", "based": v(st.find(W + "basedOn"), "val"),
                         "size": int(v(rpr.find(W + "sz"), "val")) / 2 if rpr is not None and rpr.find(W + "sz") is not None else None,
-                        "bold": on(rpr.find(W + "b")) if rpr is not None else False, "quote": "quote" in name or "인용" in name, "caption": "caption" in name or "캡션" in name}
+                        "bold": on(rpr.find(W + "b")) if rpr is not None else False, "quote": "quote" in name or "인용" in name, "caption": "caption" in name or "캡션" in name,
+                        "cond": st.find(W + "tblStylePr") is not None}
         return out
 
     def _numbering(self):
@@ -210,7 +284,7 @@ class Reader:
 
     def _cm_kids(self, parent, tag):
         """parent 의 tag 자식들 - 그 사이(표 · 행 층위)의 댓글 범위 표시는 차례대로 처리한다(Word 가 </w:tc> 와 </w:tr> 사이에도 쓴다)."""
-        for ch in parent:
+        for ch in self._kids(parent):  # 행 · 칸을 감싼 콘텐츠 컨트롤(sdt)도 푼다
             if ch.tag == W + tag:
                 yield ch
             else:
@@ -284,19 +358,39 @@ class Reader:
             if base:
                 out.append({"t": base, **self._marks(rb if rb is not None else r.find(W + "rPr"), style_size), **extra, **({"ruby": top} if top else {})})
             return out
-        m = {**self._marks(r.find(W + "rPr"), style_size), **extra}
+        rpr = r.find(W + "rPr")
+        m = {**self._marks(rpr, style_size), **extra}
+        hidden = rpr is not None and on(rpr.find(W + "vanish"))  # 숨김 글 - 버린다(필드 표시는 읽는다 - 필드 짝이 어긋나지 않게)
+        if hidden and any(ch.tag in (W + "t", W + "sym", W + "drawing") for ch in r):
+            self._lose("vanish")
+        if rpr is not None and not hidden:
+            fo = rpr.find(W + "rFonts")
+            if fo is not None and any(fo.get(W + k) for k in ("ascii", "hAnsi", "eastAsia")):
+                self._lose("font")
         for ch in r:
             tag = ch.tag
+            if hidden and tag not in (W + "fldChar", W + "instrText"):
+                continue
             if tag == W + "t":
                 if ch.text:
                     out.append({"t": ch.text, **m})
             elif tag == W + "tab":
                 out.append({"t": "\t", **m})
+            elif tag == W + "sym":
+                out.append({"t": self._sym(ch), **m})
             elif tag == W + "br":
                 kind = ch.get(W + "type")
                 out.append({"__break": "column" if kind == "column" else "page"} if kind in ("page", "column") else {"t": "\n", **m})
             elif tag == W + "drawing" and ch.find(WP + "inline") is not None:
-                out.append({"__image": ch})
+                out.append(self._inline(ch, None, m))
+            elif tag == MC + "AlternateContent" and ch.find(MC + "Choice") is not None and next(iter(ch.find(MC + "Choice").iter(WP + "inline")), None) is not None:
+                # 줄 안 개체의 새 형식(Choice) - 그림이면 그대로, 차트 · SmartArt 면 옛 형식(Fallback)의 미리 보기 그림 또는 자리 글
+                dr = next(iter(ch.find(MC + "Choice").iter(W + "drawing")), None)
+                out.append(self._inline(dr, ch.find(MC + "Fallback"), m) if dr is not None else self._preview(ch.find(MC + "Fallback"), "개체", m))
+            elif tag == W + "object":  # 포함 개체(OLE) - 미리 보기 그림(VML imagedata)이 있으면 그림으로, 없으면 자리 글
+                out.append(self._preview(ch, "개체", m))
+            elif tag == W + "pict" and next(iter(ch.iter(W + "txbxContent")), None) is None and next(iter(ch.iter(V + "imagedata")), None) is not None:
+                out.append(self._preview(ch, "그림", m))  # 옛 형식(VML) 그림 - 글자처럼 놓인 그림으로
             elif tag in (W + "drawing", W + "pict", MC + "AlternateContent"):
                 # 떠 있는 개체 - 글 상자면 그 안의 글을 문단으로 꺼내고(위치·모양은 옮기지 않는다), 그 밖(도형·떠 있는 그림)은 경고만
                 # AlternateContent 는 같은 개체를 새 형식(Choice)과 옛 형식(Fallback)으로 두 번 담는다 - 한쪽만 본다
@@ -322,9 +416,71 @@ class Reader:
                     out.append({"__en": t})
             elif tag == W + "commentReference":  # 댓글 참조 표시(글 없음) - 범위가 없는 댓글의 자리만 적는다
                 out.append({"__cmref": ch.get(W + "id")})
-            elif tag == W + "fldChar" or tag == W + "instrText":
-                out.append({"__field": (ch.text or "") if tag == W + "instrText" else v(ch, "fldCharType")})
+            elif tag == W + "fldChar":
+                out.append({"__fld": v(ch, "fldCharType")})
+            elif tag == W + "instrText":
+                out.append({"__instr": ch.text or ""})
         return out
+
+    def _sym(self, el):
+        """w:sym(기호 글꼴의 문자) → 유니코드 글자. 대응표에 없으면 그 코드의 문자 그대로(+ 경고)."""
+        try:
+            code = int(v(el, "char", "0") or "0", 16)
+        except ValueError:
+            code = 0
+        low = code - 0xF000 if code >= 0xF000 else code
+        got = SYM_FONTS.get((v(el, "font") or "").strip().lower(), {}).get(low)
+        if got:
+            return got
+        self._lose("sym")
+        return chr(low) if 0x20 <= low < 0xD800 else "?"
+
+    def _pic_item(self, name, w=None, h=None):
+        """그림 파일 이름 → 줄 안 그림 표지(_para 가 글 조각 그림 또는 그림 블록으로 놓는다)."""
+        im = {"src": name}
+        if w and 0 < w <= 2000:
+            im["w"] = round(w, 1)
+        if h and 0 < h <= 2000:
+            im["h"] = round(h, 1)
+        return {"__pic": im}
+
+    def _inline(self, drawing, fallback, m):
+        """줄 안 w:drawing - 그림(a:blip)이면 지금처럼 그림 표지, 차트 · SmartArt 처럼 그림이 아니면 미리 보기 그림 또는 자리 글."""
+        inline = drawing.find(WP + "inline")
+        if inline is not None and inline.find(f".//{A}blip") is not None:
+            return {"__image": drawing}
+        uri = next((g.get("uri") or "" for g in drawing.iter(A + "graphicData")), "")
+        kind = "차트" if "chart" in uri else "SmartArt" if "diagram" in uri else "개체"
+        ext = inline.find(WP + "extent") if inline is not None else None
+        try:
+            w, h = (int(ext.get("cx", "0")) / 36000, int(ext.get("cy", "0")) / 36000) if ext is not None else (None, None)
+        except ValueError:
+            w = h = None
+        return self._preview(fallback, kind, m, w, h)
+
+    def _preview(self, node, kind, m, w=None, h=None):
+        """개체의 미리 보기 그림(VML v:imagedata 또는 a:blip) → 그림 표지, 없으면 자리 글 "[차트]" 등(+ 경고)."""
+        name = None
+        if node is not None:
+            idata = next(iter(node.iter(V + "imagedata")), None)
+            if idata is not None and idata.get(R + "id"):
+                name = self._pic_rid(idata.get(R + "id"))
+                shp = next((s for s in node.iter() if s.tag in (V + "shape", V + "rect") and s.get("style")), None)
+                if shp is not None:
+                    st = dict(x.split(":", 1) for x in shp.get("style").replace(" ", "").split(";") if ":" in x)
+                    mmv = lambda s: (float(s[:-2]) * 25.4 / 72 if s.endswith("pt") else float(s[:-2]) if s.endswith("mm") else float(s[:-2]) * 25.4 if s.endswith("in") else None) if s else None  # noqa: E731
+                    try:
+                        w, h = mmv(st.get("width", "")) or w, mmv(st.get("height", "")) or h
+                    except ValueError:
+                        pass
+            elif node.find(f".//{A}blip") is not None:
+                name = self._pic_file(node)
+        if name:
+            if kind != "그림":
+                self._lose("preview")
+            return self._pic_item(name, w, h)
+        self._lose("chart")
+        return {"t": f"[{kind}]", **m}
 
     def _shape(self, scope):
         """떠 있는 도형(wp:anchor 안의 wps:wsp · 기본 도형) → 개체 dict(anchor 는 비워 둔다). 모르는 모양·묶음·그림이면 None."""
@@ -410,7 +566,7 @@ class Reader:
             tx = wsps[0].find(f"{WPS}txbx/{W}txbxContent")
             if tx is not None:
                 self.cm_open.append([])  # 글 상자 안은 제 범위(바깥 범위가 새어 들지 않게)
-                bs = [x for q in tx.findall(W + "p") for x in self._para(q)[0] if x["type"] == "p"]
+                bs = [x for q in self._kids(tx) if q.tag == W + "p" for x in self._story(self._para, q)[0] if x["type"] == "p"]
                 self.cm_open.pop()
                 while bs and not bs[-1]["runs"]:
                     bs.pop()
@@ -444,7 +600,11 @@ class Reader:
     def _pic_file(self, node):
         """그 안의 그림 파일을 꺼내 둔다 → 문서에 적을 임시 이름(import-N.ext - save_images 가 작업 공간 경로로 바꾼다). 못 옮기면 None"""
         blip = node.find(f".//{A}blip")
-        target = self.rels.get(blip.get(R + "embed"), (None, False))[0] if blip is not None else None
+        return self._pic_rid(blip.get(R + "embed")) if blip is not None else None
+
+    def _pic_rid(self, rid):
+        """관계 id 의 그림 파일 → 임시 이름(_pic_file 과 같다 - VML 미리 보기 그림도 이것으로)."""
+        target = self.rels.get(rid, (None, False))[0]
         if not target:
             return None
         ext = target.rsplit(".", 1)[-1].lower()
@@ -558,6 +718,71 @@ class Reader:
             b["alt"] = alt
         return b
 
+    # ---- 문단 안 내용
+    def _items(self, ch, style_size, link=None):
+        """문단의 자식 하나 → 글 조각 · 표지 목록. 링크 · 삽입 · 간단 필드(fldSimple) 안은 그 안의 자식을 차례로(감싸개는 _kids 가 푼다)."""
+        ex = {"link": link} if link else {}
+        if ch.tag == W + "r":
+            return self._run(ch, ex, style_size)
+        if ch.tag == W + "hyperlink":
+            tgt = self.rels.get(ch.get(R + "id"), (None, False))
+            lk = tgt[0] if tgt[0] and tgt[1] and re.match(r"^(https?:|mailto:)", tgt[0]) else None
+            if not lk and ch.get(W + "anchor") and not str(ch.get(W + "anchor")).startswith("_Toc"):
+                self._lose("anchor_link")  # 문서 안 링크(책갈피) - 글만(목차 항목의 _Toc 링크는 목차가 다룬다)
+            return [x for c in self._kids(ch) for x in self._items(c, style_size, lk or link)]
+        if ch.tag == W + "ins":
+            self._warn("변경 내용 추적은 받아들인 것으로 옮겼다")
+            return [x for c in self._kids(ch) for x in self._items(c, style_size, link)]
+        if ch.tag == W + "del":
+            self._warn("변경 내용 추적은 받아들인 것으로 옮겼다")
+            return []
+        if ch.tag == W + "fldSimple":  # 간단 필드 = 복합 필드와 같은 표지로 풀어 같은 규칙(결과 글 남김 · PAGE 는 쪽 번호)
+            body = [x for c in self._kids(ch) for x in self._items(c, style_size, link)]
+            return [{"__fld": "begin"}, {"__instr": ch.get(W + "instr") or ""}, {"__fld": "separate"}, *body, {"__fld": "end"}]
+        if ch.tag in (M + "oMath", M + "oMathPara"):  # 수식 - 안의 m:t 글을 이어 한 줄 글로
+            t = "".join(x.text or "" for x in ch.iter(M + "t"))
+            self._lose("math")
+            return [{"t": t, **ex}] if t else []
+        return []
+
+    @staticmethod
+    def _fkind(instr):
+        """필드 명령의 첫 낱말(대문자) - 'PAGE' · 'HYPERLINK' · 'TOC' …"""
+        m = re.match(r"\s*([A-Za-z]+)", instr or "")
+        return m.group(1).upper() if m else ""
+
+    def _field(self, it):
+        """복합 필드 표지 하나를 처리 - 열린 필드 목록을 고친다. → 이 표지로 쪽 번호(PAGE) 필드를 만났나."""
+        if "__instr" in it:
+            if self.fld and not self.fld[-1]["res"]:
+                self.fld[-1]["instr"] += it["__instr"]
+            return False
+        f = it["__fld"]
+        if f == "begin":
+            self.fld.append({"instr": "", "res": False, "kind": None})
+            return False
+        if not self.fld:
+            return False
+        top = self.fld[-1]
+        if top["kind"] is None and f in ("separate", "end"):
+            top["kind"] = self._fkind(top["instr"])
+            m = re.search(r'HYPERLINK\s+"([^"]+)"', top["instr"]) if top["kind"] == "HYPERLINK" and "\\l" not in top["instr"] else None
+            top["link"] = m.group(1) if m and re.match(r"^(https?:|mailto:)", m.group(1)) else None
+        if f == "separate":
+            top["res"] = True
+        elif f == "end":
+            self.fld.pop()
+        return top["kind"] == "PAGE"
+
+    def _fld_now(self):
+        """지금 자리의 글을 남기나 · 걸 링크 - 열린 필드가 모두 결과 쪽이고 쪽 번호(PAGE) 결과가 아닐 때만 남긴다."""
+        link = None
+        for f in self.fld:
+            if not f["res"] or f["kind"] == "PAGE":
+                return False, None
+            link = f.get("link") or link
+        return True, link
+
     # ---- 문단
     def _para(self, p):
         """문단 하나 → 블록 목록(문단 안의 그림·쪽 나누기는 따로 블록이 된다). (블록들, 이 문단이 쪽 번호 필드를 가졌나)"""
@@ -572,7 +797,9 @@ class Reader:
         if st.get("title") or (cur and cur.get("title")):
             b["style"] = "title"
         elif (cur or {}).get("level"):
-            b["style"] = f"h{min(3, cur['level'])}"
+            b["style"] = f"h{min(6, cur['level'])}"  # 제목 1~6(page_doc 기본 스타일) - 7~9 는 6 으로
+            if cur["level"] > 6:
+                self._lose("h7")
         elif st.get("quote"):
             b["style"] = "quote"
         elif st.get("caption"):
@@ -601,7 +828,14 @@ class Reader:
             sp = ppr.find(W + "spacing")
             if sp is not None and v(sp, "line") and v(sp, "lineRule", "auto") == "auto":
                 b["line"] = round(int(v(sp, "line")) / 240, 2)
-        runs, out, field, has_page, boxed, dropped, objs = [], [], None, False, [], False, []
+            tabs = ppr.find(W + "tabs")
+            if tabs is not None and any(v(t, "val") != "clear" for t in tabs.findall(W + "tab")):
+                self._lose("tabs")
+            if ppr.find(W + "pBdr") is not None and len(ppr.find(W + "pBdr")):
+                self._lose("pbdr")
+            if v(ppr.find(W + "textDirection"), "val") in VERT:
+                self._lose("vert")
+        runs, out, has_page, boxed, dropped, objs = [], [], False, [], False, []
         style_size = st.get("size")
         # 글이 있는 문단의 inline 그림은 그 자리의 글 조각(글자처럼 놓인 그림)으로, 그림만 있는 문단은 지금처럼 그림 블록으로
         inline_runs = _has_text(p)
@@ -613,43 +847,26 @@ class Reader:
             out.append(bb)
             b = {**{k: x for k, x in b.items() if k not in ("id",)}, "id": self.new_id()}
 
-        for ch in p:
-            items = []
+        for ch in self._kids(p):
             if self._cm_marker(ch, b["id"]):
                 continue
-            if ch.tag == W + "r":
-                items = self._run(ch, {}, style_size)
-            elif ch.tag == W + "hyperlink":
-                tgt = self.rels.get(ch.get(R + "id"), (None, False))
-                link = {"link": tgt[0]} if tgt[0] and tgt[1] and re.match(r"^(https?:|mailto:)", tgt[0]) else {}
-                for r in ch.findall(W + "r"):
-                    items += self._run(r, link, style_size)
-            elif ch.tag in (W + "ins",):
-                for r in ch.findall(W + "r"):
-                    items += self._run(r, {}, style_size)
-                self._warn("변경 내용 추적은 받아들인 것으로 옮겼다")
-            elif ch.tag == W + "del":
-                self._warn("변경 내용 추적은 받아들인 것으로 옮겼다")
+            if ch.tag == W + "bookmarkStart" and not (ch.get(W + "name") or "_").startswith("_"):
+                self._lose("bookmark")  # 사람이 단 책갈피(_Toc · _GoBack 처럼 Word 가 단 것은 세지 않는다)
+            items = self._items(ch, style_size)
             for it in items:
-                if "__field" in it:  # 필드 - PAGE 만 알아본다(결과 글은 버린다)
-                    f = it["__field"]
-                    if f == "begin":
-                        field = ""
-                    elif f == "end":
-                        field = None
-                    elif f == "separate":
-                        field = "result"
-                    elif field == "":
-                        if re.search(r"\bPAGE\b", f or ""):
-                            has_page = True
+                if "__fld" in it or "__instr" in it:  # 복합 필드 - 결과 글은 남기고(PAGE 만 지금처럼 쪽 번호 표시로) 명령은 버린다
+                    has_page = self._field(it) or has_page
                     continue
-                if field is not None:
-                    continue  # 필드 안의 글(명령·결과)은 옮기지 않는다
+                vis, flink = self._fld_now()
+                if not vis:
+                    continue  # 필드 명령 쪽(결과 전)의 글 · 쪽 번호 결과 글
+                if flink and "t" in it and "link" not in it:
+                    it = {**it, "link": flink}
                 if "__dropped" in it:
                     dropped = True
                 elif "__textbox" in it:  # 글 상자의 글 - 이 문단 뒤에 문단들로
                     self.cm_open.append([])
-                    boxed += [x for q in it["__textbox"].findall(W + "p") for x in self._para(q)[0] if x["type"] == "p" and x["runs"]]
+                    boxed += [x for q in self._kids(it["__textbox"]) if q.tag == W + "p" for x in self._story(self._para, q)[0] if x["type"] == "p" and x["runs"]]
                     self.cm_open.pop()
                 elif "__cmref" in it:
                     if it["__cmref"] in self.cm_tid:
@@ -691,6 +908,15 @@ class Reader:
                         if b.get("align") in ("left", "right"):
                             img["align"] = b["align"]
                         out.append(img)
+                elif "__pic" in it and inline_runs:  # 미리 보기 그림(차트 · 포함 개체 · 옛 VML 그림) - __image 와 같은 자리 규칙
+                    runs.append(self._cm_mark({"t": page_doc.OBJ, "img": it["__pic"]}))
+                elif "__pic" in it:
+                    if runs:
+                        flush()
+                    img = {"id": self.new_id("i"), "type": "image", **{k: x for k, x in it["__pic"].items() if k != "h"}}
+                    if b.get("align") in ("left", "right"):
+                        img["align"] = b["align"]
+                    out.append(img)
                 else:
                     runs.append(self._cm_mark(it))
         if runs or not out:
@@ -708,6 +934,11 @@ class Reader:
         return out + boxed, has_page
 
     def _table(self, tbl):
+        if tbl.find(f"{W}tblPr/{W}tblpPr") is not None:
+            self._lose("float_tbl")
+        ts = v(tbl.find(f"{W}tblPr/{W}tblStyle"), "val")
+        if ts and self.styles.get(ts, {}).get("cond"):
+            self._lose("tblstyle")
         grid = [int(g.get(W + "w", "0") or 0) for g in tbl.findall(f"{W}tblGrid/{W}gridCol")]
         rows, open_cells = [], {}  # open_cells[열] = 세로로 이어지는 칸(restart 한 칸)
         for tr in self._cm_kids(tbl, "tr"):
@@ -855,7 +1086,7 @@ class Reader:
 
     def _blocks(self, parent, nested=False):
         out, page_field, after_table = [], False, False
-        for ch in parent:
+        for ch in self._kids(parent):
             if self._cm_marker(ch, None):  # 문단 사이(본문 · 칸 단계)의 범위 표시
                 continue
             if ch.tag == W + "p":
@@ -903,7 +1134,8 @@ class Reader:
                 continue
             blocks, pos = [], None
             self.cm_open.append([])  # 머리말·꼬리말은 댓글을 받지 않는다 - 바깥 범위가 새어 들지 않게(안의 범위 표시는 버린다)
-            for p in x.findall(W + "p"):
+            keep_fld, self.fld = self.fld, []  # 머리말 안 필드는 제 목록
+            for p in [q for q in self._kids(x) if q.tag == W + "p"]:
                 bs, hp = self._para(p)
                 for b0 in bs:
                     if b0.get("runs"):
@@ -914,6 +1146,7 @@ class Reader:
                     bs = [b for b in bs if b["runs"]]
                 blocks += [b for b in bs if b["runs"]]
             self.cm_open.pop()
+            self.fld = keep_fld
             return blocks, pos
         return [], None
 
@@ -934,6 +1167,8 @@ class Reader:
                 n = 1
             if n <= 1:
                 return None
+            if n > 4:
+                self.lost["cols5"] = 1
             gap = mm(v(c, "space"))
             out = {"count": min(4, n), "gap": max(0, min(50, round(gap))) if gap else 8}
             if (v(c, "sep") or "").lower() in ("1", "true", "on"):  # 단 사이 구분선
@@ -1001,7 +1236,28 @@ class Reader:
         objects = [o for o in self.objects if o.get("anchor") in top]
         if len(objects) != len(self.objects):
             self._warn("표 칸·머리말 안의 도형은 옮기지 않았다")
+        self._sect_lost(order, x)
+        for key in LOST:  # 종류별로 센 것 - 한 줄씩(LOST 차례)
+            if self.lost.get(key):
+                self._warn(LOST[key].format(n=self.lost[key]))
         return {"page": page, "blocks": blocks, "objects": objects, "comments": self.cm_threads}
+
+    def _sect_lost(self, order, doc_x):
+        """구역 설정에서 옮기지 않는 것을 센다 - 첫 쪽 · 짝수 쪽 머리말 · 쪽 테두리 · 줄 번호 · 세로쓰기 · 쪽 배경."""
+        for s in order:
+            if s is None:
+                continue
+            if on(s.find(W + "titlePg")) or any(r.get(W + "type") in ("first", "even") for r in s if r.tag in (W + "headerReference", W + "footerReference")):
+                self.lost["hf_first"] = 1
+            if s.find(W + "pgBorders") is not None:
+                self.lost["pgborder"] = 1
+            if s.find(W + "lnNumType") is not None:
+                self.lost["lnnum"] = 1
+            if v(s.find(W + "textDirection"), "val") in VERT:
+                self._lose("vert")
+        bg = doc_x.find(W + "background")
+        if bg is not None and (v(bg, "color") or "ffffff").lower() not in ("ffffff", "auto"):
+            self.lost["bg"] = 1
 
 
 def read(data, images=True, doc_id="imported", title=None, tz=None):
