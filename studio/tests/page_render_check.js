@@ -79,6 +79,7 @@ if (ref) {
   eq("쪽 번호 참조 대상 · 내보내기 본문(목차 없어도)", [P.pageRefTargets(fdoc), P.tocExportBody(fdoc, { f5: "4", zz: "1" }), P.tocExportBody(fdoc, null)], [["f5"], { tocPages: { f5: "4" } }, { tocPages: {} }]);
   eq("필드 조각 첫 값 - 글 참조 · 쪽 번호(null) · 캡션(null) · 없는 대상", [P.fieldValue(fdoc, { ref: { to: "구조도" } }), P.fieldValue(fdoc, { ref: { to: "f1", show: "page" } }), P.fieldValue(fdoc, { seq: "그림" }), P.fieldValue(fdoc, { ref: { to: "x" } })],
     ["그림 1 전체 구조", null, null, "참조 없음"]);
+  eq("레이블 참조(show label) - 첫 캡션 번호까지 · 서버 block_text(label) 와 같은 규칙", [P.fieldValue(fdoc, { ref: { to: "구조도", show: "label" } }), P.blockText(fdoc, P.refTarget(fdoc, "칸_1"), null, true), P.blockText(fdoc, P.refTarget(fdoc, "f1"), null, true)], ["그림 1", "표 1", "책갈피가 블록 id 보다 먼저"]);
   eq("책갈피 이름 규칙 - 서버 BM_RE 와 같다", ["구조도", "_Ref123", "a1", "1a", "a-b", "a b", "x".repeat(40), "x".repeat(41)].map((t) => P.BM_RE.test(t)), ref.bmre);
 }
 eq("쪽 번호 글 - pageLabel(page_doc.page_label 과 같은 값)", [undefined, "lowerRoman", "upperRoman", "lowerLetter", "upperLetter", "dash"].map((f) => P.pageLabel(4, f)), ["4", "iv", "IV", "d", "D", "- 4 -"]);

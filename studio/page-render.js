@@ -220,9 +220,9 @@
     return out;
   }
   /** 블록의 보이는 글(상호 참조의 '글' 값) - 캡션 번호는 번호로 · 그림 · 상호 참조 자리는 뺀다 · 빈칸은 하나로 */
-  function blockText(doc, b, seqs) {
+  function blockText(doc, b, seqs, label) {  // label = 첫 캡션 번호까지만(레이블 + 번호 - show label)
     seqs = seqs || seqNumbers(doc); const out = []; let pos = 0;
-    for (const r of (b && b.runs) || []) { if (typeof r.seq === "string") out.push(String(seqs[b.id + "|" + pos] || "")); else if (!r.img && !r.ref) out.push(r.t || ""); pos += (r.t || "").length; }
+    for (const r of (b && b.runs) || []) { if (typeof r.seq === "string") { out.push(String(seqs[b.id + "|" + pos] || "")); if (label) break; } else if (!r.img && !r.ref) out.push(r.t || ""); pos += (r.t || "").length; }
     return out.join("").replace(/￼/g, "").split(/\s+/).filter(Boolean).join(" ");
   }
   /** 본문의 필드 요소(.nt-fld)를 다시 채운다 - 캡션 번호(DOM 순서 = 문서 순서) · 상호 참조 글. 쪽 번호 참조는 pages(대상 블록 id → 쪽 글)가 있을 때만 · 없으면 그대로.
@@ -235,7 +235,7 @@
       const t = refTarget(doc, el.dataset.ref || "");
       if (!t) set(el, "참조 없음");
       else if (el.dataset.show === "page") { if (pages && pages[t.id] !== undefined) set(el, pages[t.id]); }
-      else set(el, blockText(doc, t, seqs));
+      else set(el, blockText(doc, t, seqs, el.dataset.show === "label"));
     }
     return n;
   }
@@ -243,7 +243,7 @@
   function fieldValue(doc, r) {
     if (r.seq) return null;
     const t = refTarget(doc, r.ref && r.ref.to); if (!t) return "참조 없음";
-    return r.ref.show === "page" ? null : blockText(doc, t);
+    return r.ref.show === "page" ? null : blockText(doc, t, null, r.ref.show === "label");
   }
   /** 쪽 번호 상호 참조가 가리키는 블록 id 들(문서 순서 · 겹침 없음) */
   function pageRefTargets(doc) {

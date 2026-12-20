@@ -512,7 +512,7 @@
   function fieldRunEl(doc, r, opts) {
     const sp = doc.createElement("span");
     sp.className = "nt-img nt-fld"; sp.contentEditable = "false";
-    if (r.ref) { sp.dataset.ref = r.ref.to; sp.dataset.show = r.ref.show === "page" ? "page" : "text"; } else sp.dataset.seq = r.seq;
+    if (r.ref) { sp.dataset.ref = r.ref.to; sp.dataset.show = r.ref.show === "page" || r.ref.show === "label" ? r.ref.show : "text"; } else sp.dataset.seq = r.seq;
     const v = opts && opts.field ? opts.field(r) : null; sp.dataset.v = v === null || v === undefined ? "?" : String(v);
     paintRun(sp, r, opts || {});
     const ch = doc.createElement("span"); ch.className = "nt-img-ch"; ch.textContent = OBJ; sp.appendChild(ch);
