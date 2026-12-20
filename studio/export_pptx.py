@@ -61,6 +61,28 @@ _RUN_LINKS = []  # (rPr, 링크, 슬라이드 part) - 글자 단위 링크([[lin
 _CUR = {"part": None}  # 지금 그리는 슬라이드의 part(export 루프가 바꾼다)
 
 
+PAGE_MARK = "\ue000"  # {page} 자리(쓰는 영역 글자 - 덱 글에 없다) - 표기를 푼 뒤 run 안에서 슬라이드 번호 필드로 바꾼다
+SLIDENUM_ID = "{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}"  # 슬라이드 번호 필드 id(고정 - 내보내기마다 같은 XML)
+
+
+def page_runs(line, page):
+    """runs(line, page) 와 같되 {page} 는 PAGE_MARK 로 남긴다(put_runs 가 a:fld type=slidenum 으로)."""
+    return runs(line.replace("{page}", PAGE_MARK) if page is not None else line, page)
+
+
+def put_runs(p, t, page, fmt):
+    """run 글 t 를 문단 p 에 - PAGE_MARK 자리는 슬라이드 번호 필드(a:fld type="slidenum" · 글 = 지금 번호 · 서식은 run 과 같다). fmt(run, 글) 가 서식을 쓴다."""
+    for i, part in enumerate(t.split(PAGE_MARK)):
+        if i:
+            r = p.add_run()
+            fmt(r, str(page))
+            r._r.tag = qn("a:fld")
+            r._r.set("id", SLIDENUM_ID)
+            r._r.set("type", "slidenum")
+        if part:
+            fmt(p.add_run(), part)
+
+
 def set_run(r, text, size, bold=False, col="#000000", font="body", highlight=None, italic=False, underline=False, st=None, face=None):
     """run 서식을 XML로 직접 쓴다(순서: solidFill → highlight → latin → ea → cs → hlinkClick).
     face = 글꼴 이름(요소 · 표 칸의 face) - 유효하면 latin · ea · cs 셋 다 그 이름이고, 본문 글꼴 기준의 빈 글자 나누기(_blank_split)는 하지 않는다.
@@ -221,9 +243,9 @@ def fill_markup_text(tf, el, page, default_color="on-surface"):
     for i, line in enumerate(lines):
         p = tf.paragraphs[0] if i == 0 else tf.add_paragraph()
         para_indent(para_fmt(p, size, lh, el.get("align", "center" if el["type"] in ("pill", "ellipse") else "left"), ps["after"], ps["before"]), ps["marL"], ps["first"])
-        for t, st in runs(line, page):
+        for t, st in page_runs(line, page):
             if t:
-                set_run(p.add_run(), t, size, st.get("bold", bold), color(st.get("color")) if st.get("color") else base, font, italic=st.get("italic", False), underline=st.get("underline", False), st=st, face=el.get("face"))
+                put_runs(p, t, page, lambda r, x, st=st: set_run(r, x, size, st.get("bold", bold), color(st.get("color")) if st.get("color") else base, font, italic=st.get("italic", False), underline=st.get("underline", False), st=st, face=el.get("face")))
         end_para(p, size)
 
 
@@ -708,10 +730,10 @@ def do_table(slide, el, page):
             for li, line in enumerate(str(c["text"]).split("\n")):
                 p = tf.paragraphs[0] if li == 0 else tf.add_paragraph()
                 para_fmt(p, csize, 1.4, c["align"])
-                for t, st in runs(line, page):
+                for t, st in page_runs(line, page):
                     if t:
-                        set_run(p.add_run(), t, csize, st.get("bold", c["bold"]),
-                                color(st.get("color") or c["color"]), c["font"], italic=st.get("italic", bool(c.get("italic"))), underline=st.get("underline", False), st=st, face=c.get("face"))
+                        put_runs(p, t, page, lambda r, x, st=st, c=c: set_run(r, x, csize, st.get("bold", c["bold"]),
+                                 color(st.get("color") or c["color"]), c["font"], italic=st.get("italic", bool(c.get("italic"))), underline=st.get("underline", False), st=st, face=c.get("face")))
                 end_para(p, csize)
             tcPr = cell._tc.get_or_add_tcPr()
             for ch in list(tcPr):
@@ -858,9 +880,9 @@ def do_bullets(slide, el, page):
             bf = etree.SubElement(pPr, qn("a:buFont"))
             bf.set("typeface", "맑은 고딕")
             etree.SubElement(pPr, qn("a:buChar")).set("char", glyph)
-        for tt, st in runs(t, page):
+        for tt, st in page_runs(t, page):
             if tt:
-                set_run(p.add_run(), tt, sz, st.get("bold", False), color(st.get("color")) if st.get("color") else base, "body", italic=st.get("italic", False), underline=st.get("underline", False), st=st, face=el.get("face"))
+                put_runs(p, tt, page, lambda r, x, st=st: set_run(r, x, sz, st.get("bold", False), color(st.get("color")) if st.get("color") else base, "body", italic=st.get("italic", False), underline=st.get("underline", False), st=st, face=el.get("face")))
         end_para(p, sz)
     return shp
 
@@ -1438,7 +1460,8 @@ def selftest(out):
         {"id": "s07", "elements": [  # 선 - 모양 · 화살촉 종류/크기 · 꺾인(세로 먼저) · 굽은 연결선
             {"id": "l1", "type": "arrow", "x1": 40, "y1": 40, "x2": 400, "y2": 40, "width": 2, "head": "both", "dash": "lgDashDot", "arrowStart": {"type": "stealth", "size": "sm"}, "arrowEnd": {"type": "oval"}},
             {"id": "l2", "type": "line", "x1": 40, "y1": 100, "x2": 400, "y2": 300, "width": 2, "route": "elbowV", "dash": "dot"},
-            {"id": "l3", "type": "arrow", "x1": 500, "y1": 100, "x2": 800, "y2": 300, "width": 2, "head": "end", "route": "curved"}]}]}
+            {"id": "l3", "type": "arrow", "x1": 500, "y1": 100, "x2": 800, "y2": 300, "width": 2, "head": "end", "route": "curved"},
+            {"id": "pg", "type": "text", "x": 40, "y": 600, "w": 400, "h": 40, "text": "쪽 {page} / **{page}**끝"}]}]}
     out = Path(out)
     export(deck, out)
     with zipfile.ZipFile(out) as z:
@@ -1516,6 +1539,9 @@ def selftest(out):
     ]
     checks.append(("프리셋 기하 43종 → prstGeom prst 이름 그대로(차례대로)", re.findall(r'<a:prstGeom prst="([A-Za-z0-9]+)"', xml6) == list(PRESET_GEOM) and len(PRESET_GEOM) == 43))
     cx7 = re.findall(r"<p:cxnSp>.*?</p:cxnSp>", xml7, re.S)
+    pg7 = (re.search(r"<p:sp>(?:(?!</p:sp>).)*name=\"pg .*?</p:sp>", xml7, re.S) or re.search("$", "")).group(0)
+    checks.append(("{page} → a:fld type=slidenum(글 = 지금 번호 · 굵게 서식 이어받음 · 앞뒤 글은 run)", re.findall(r"<a:(r|fld)\b[^>]*>.*?<a:t>([^<]*)</a:t>", pg7, re.S) == [("r", "쪽 "), ("fld", "7"), ("r", " / "), ("fld", "7"), ("r", "끝")]
+                   and pg7.count(f'<a:fld id="{SLIDENUM_ID}" type="slidenum">') == 2 and re.search(r'<a:fld [^>]*><a:rPr [^>]*b="1"', pg7) is not None))
     checks.append(("선 모양 · 화살촉 종류 · 크기 → prstDash · headEnd · tailEnd", len(cx7) == 3 and '<a:prstDash val="lgDashDot"/><a:headEnd type="stealth" w="sm" len="sm"/><a:tailEnd type="oval" w="med" len="med"/>' in cx7[0]))
     checks.append(("꺾인 연결선(세로 먼저) → bentConnector3 + rot 5400000 · 점선 sysDot", len(cx7) == 3 and '<a:prstGeom prst="bentConnector3">' in cx7[1] and 'rot="5400000"' in cx7[1]
                    and '<a:prstDash val="sysDot"/>' in cx7[1] and "<a:headEnd" not in cx7[1] and "<a:tailEnd" not in cx7[1]))
