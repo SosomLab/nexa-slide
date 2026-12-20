@@ -853,11 +853,11 @@ def do_bullets(slide, el, page):
         sz = size if lvl == 0 else sub
         pPr = para_fmt(p, sz, lh, "left", after, ps["before"])
         glyph, marL0, hang0 = BULLET_LVL[lvl]  # 수준별 기본 글머리 · 글 시작 · 글머리 폭(0 · 1 단계는 전과 같다)
-        none = bool(num) and num.get("kind") == "none"
-        hang = 0 if none else lhang[lvl]
+        none = bool(num) and num.get("kind") in ("none", "off")  # off = 항목 bullet:false - buNone · marL 은 그 수준 글 시작 · indent 0
+        hang = 0 if num and num.get("kind") == "none" else lhang[lvl]
         marL = marL0 - hang0 + hang + ps["marL"] if ps["marL"] else marL0 - hang0 + hang
         pPr.set("marL", str(int(round(marL * PX))))
-        pPr.set("indent", str(-hang * PX))
+        pPr.set("indent", "0" if num and num.get("kind") == "off" else str(-hang * PX))
         pPr.set("lvl", "0")
         base = color(el.get("color", "on-surface") if lvl == 0 else el.get("subColor", "on-surface-variant"))
         bc = etree.SubElement(pPr, qn("a:buClr"))
@@ -1468,6 +1468,7 @@ def selftest(out):
          "items": [{"text": "a", "sub": [{"text": "b", "sub": [{"text": "c", "sub": [{"text": "d", "sub": ["e"]}]}]}]}, "f"]},
         {"id": "p03", "type": "text", "x": 80, "y": 320, "w": 500, "h": 80, "text": "작은[[sz:32|큰]][[s1,sz:12|색 작은]]", "size": 20},  # 글자 단위 크기(px → run sz)
         {"id": "p04", "type": "bullets", "x": 80, "y": 420, "w": 500, "h": 280, "size": 14, "marker": "1.", "items": [str(k) for k in range(1, 12)]},  # 1. ~ 11. - 한 내어쓰기
+        {"id": "p05", "type": "bullets", "x": 640, "y": 500, "w": 500, "h": 160, "size": 20, "marker": "1.", "items": ["가", {"text": "설명", "bullet": False}, "다"]},  # 항목 글머리 없음
     ]}, {"id": "s03", "hidden": True, "bg": {"gradient": {"angle": 90, "stops": ["#FFFFFF", "#002F7B"]}}, "elements": []},  # 숨긴 장도 슬라이드 번호를 센다(s07 = 7)  # 배경 그라데이션
         {"id": "s04", "bg": {"image": "assets/brand/logo.png"}, "elements": []},  # 배경 그림(작업 공간에 있으면 blipFill · cover)
         {"id": "s05", "bg": "#123456", "elements": []},  # 글자 bg 는 전과 같은 단색
@@ -1492,6 +1493,7 @@ def selftest(out):
     p01 = (re.search(r"<p:sp>(?:(?!</p:sp>).)*name=\"p01 .*?</p:sp>", xml2, re.S) or re.search("$", "")).group(0)
     p02 = (re.search(r"<p:sp>(?:(?!</p:sp>).)*name=\"p02 .*?</p:sp>", xml2, re.S) or re.search("$", "")).group(0)
     p02_ppr = re.findall(r"<a:pPr\b[^>]*>", p02)
+    p05 = (re.search(r"<p:sp>(?:(?!</p:sp>).)*name=\"p05 .*?</p:sp>", xml2, re.S) or re.search("$", "")).group(0)
     p04 = (re.search(r"<p:sp>(?:(?!</p:sp>).)*name=\"p04 .*?</p:sp>", xml2, re.S) or re.search("$", "")).group(0)
     sp = {}  # 요소 id → spPr XML
     for m in re.finditer(r"<p:sp>.*?</p:sp>", xml, re.S):
@@ -1558,6 +1560,10 @@ def selftest(out):
     ]
     checks.append(("프리셋 기하 43종 → prstGeom prst 이름 그대로(차례대로)", re.findall(r'<a:prstGeom prst="([A-Za-z0-9]+)"', xml6) == list(PRESET_GEOM) and len(PRESET_GEOM) == 43))
     cx7 = re.findall(r"<p:cxnSp>.*?</p:cxnSp>", xml7, re.S)
+    p05p = re.findall(r"<a:pPr [^>]*>.*?</a:pPr>", p05, re.S)
+    checks.append(("항목 bullet:false → buNone · marL = 다른 항목 marL · indent 0 · 뒤 번호 1부터", len(p05p) == 3 and "<a:buNone/>" in p05p[1]
+                   and re.search(r'marL="(\d+)"', p05p[1]).group(1) == re.search(r'marL="(\d+)"', p05p[0]).group(1) == re.search(r'marL="(\d+)"', p05p[2]).group(1)
+                   and 'indent="0"' in p05p[1] and 'startAt="1"' in p05p[0] and 'startAt="1"' in p05p[2]))
     checks.append(("번호 1. ~ 11. 목록 = 문단마다 같은 marL · indent(가장 넓은 번호 폭 하나)", len(set(re.findall(r'<a:pPr [^>]*marL="(\d+)" indent="(-?\d+)"', p04))) == 1
                    and len(re.findall(r'<a:pPr [^>]*marL=', p04)) == 11))
     pg7 = (re.search(r"<p:sp>(?:(?!</p:sp>).)*name=\"pg .*?</p:sp>", xml7, re.S) or re.search("$", "")).group(0)

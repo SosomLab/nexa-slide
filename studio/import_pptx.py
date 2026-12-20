@@ -525,10 +525,15 @@ def _text_of(sh, theme, ctx=None, scale=None):
     lpara, lmixed = {}, False
     if own:
         if all(r["level"] == 0 for r, _pv in full):
-            b0 = min(pv["marL"] + pv["indent"] for _r, pv in own)
+            bu_own = [(r, pv) for r, pv in own if r.get("marker") or r.get("bullet") is not None] or own  # 글머리 없음(buNone) 문단은 글머리 자리가 없다
+            b0 = min(pv["marL"] + pv["indent"] for _r, pv in bu_own)
             for r, pv in own:
-                d = pv["marL"] + pv["indent"] - b0
-                r["level"] = min(range(len(BULLET_BP)), key=lambda k: abs(BULLET_BP[k] - d))
+                if r.get("marker") or r.get("bullet") is not None or bu_own is own:
+                    d = pv["marL"] + pv["indent"] - b0
+                    r["level"] = min(range(len(BULLET_BP)), key=lambda k: abs(BULLET_BP[k] - d))
+                else:  # buNone - 글 시작(marL)이 가장 가까운 수준의 글 시작(BULLET_LVL marL)으로(항목 bullet:false 는 그 수준 글 시작에 쓴다)
+                    d = pv["marL"] - b0
+                    r["level"] = min(range(len(BULLET_LVL)), key=lambda k: abs(BULLET_LVL[k][1] - d))
             ind = b0
         else:
             l0 = [pv["marL"] + pv["indent"] for r, pv in full if r["level"] == 0]
@@ -2274,7 +2279,7 @@ def _para_sample_deck(pic):
             {"id": "b1", "type": "bullets", "x": 60, "y": 40, "w": 500, "h": 300, "size": 20, "subSize": 17, "items": deep},
             {"id": "b2", "type": "bullets", "x": 600, "y": 40, "w": 500, "h": 300, "size": 20, "subSize": 17, "marker": "1.", "start": 3, "subMarker": "a)",
              "spaceBefore": 6, "indentLeft": 12, "items": ["가", {"text": "나", "sub": ["x", "y"]}, "다"]},
-            {"id": "b3", "type": "bullets", "x": 60, "y": 380, "w": 500, "h": 120, "size": 20, "subSize": 17, "marker": "■", "items": ["p", "q"]},
+            {"id": "b3", "type": "bullets", "x": 60, "y": 380, "w": 500, "h": 120, "size": 20, "marker": "■", "items": ["p", "q", {"text": "글머리 없음", "bullet": False}, "r"]},
             {"id": "b4", "type": "bullets", "x": 600, "y": 380, "w": 500, "h": 120, "size": 20, "subSize": 17, "marker": "가.", "items": ["첫", "둘", {"text": "셋", "sub": ["1. 하위 번호", "2. 둘"]}]}]},
         {"id": "s02", "bg": {"gradient": {"angle": 45, "stops": [[0, "#FF0000"], [1, "#0000FF", 0.5]]}}, "elements": [
             {"id": "p1", "type": "text", "x": 60, "y": 40, "w": 600, "h": 200, "size": 20, "color": "#000000", "text": "가\n나", "align": "justify",
@@ -2542,7 +2547,8 @@ def selftest(out_dir):
     checks += [
         ("글머리 5단계 왕복(수준 · 기본 기호 - 글 앞 ● 없음)", same(pe(pk1, 0, pse[0][0]), pse[0][0], BK)),
         ("글머리 번호 marker · start · subMarker · 앞 간격 · 왼쪽 들여쓰기 왕복", same(pe(pk1, 0, pse[0][1]), pse[0][1], BK)),
-        ("글머리 기호 marker(■) 왕복", same(pe(pk1, 0, pse[0][2]), pse[0][2], BK)),
+        ("글머리 기호 marker(■) · 항목 bullet:false 왕복 · 하위 없으면 subSize · subColor · subMarker 없음", same(pe(pk1, 0, pse[0][2]), pse[0][2], BK)
+         and not any(k in pe(pk1, 0, pse[0][2]) for k in ("subSize", "subColor", "subMarker"))),
         ("글머리 가. 번호(글자 그대로) · 하위 글 앞 번호 → subMarker", b4.get("marker") == "가." and b4.get("subMarker") == "1." and b4.get("items") == ["첫", "둘", {"text": "셋", "sub": ["하위 번호", "둘"]}]),
         ("글머리 두 번 왕복 안정", all(same(pe(pk2, 0, e), pe(pk1, 0, e), BK) for e in pse[0])),
         ("문단 서식 왕복(양쪽 맞춤 · 앞뒤 간격 · 들여쓰기 · 첫 줄)", same(pe(pk1, 1, pse[1][0]), pse[1][0], PK) and _same_text(pe(pk1, 1, pse[1][0]).get("text"), "가\n나")),
@@ -2879,13 +2885,16 @@ def to_deck(doc, deck_id, out_dir, title=None, img_dir=None):
                     sub = [p["pt"] for p in full if p.get("pt") and p.get("level")]
                     size = _px_size(lpt[0]) if lpt[0] else _px_size(max(set(top), key=top.count)) if top else size
                     sub_pt = lpt[1] or (max(set(sub), key=sub.count) if sub else None)
+                    has_sub = any(p.get("level") for p in full)  # 하위 항목이 없으면 subSize · subColor · subMarker 를 적지 않는다(쓰이지 않는 필드)
                     el = {"id": nid(), "type": "bullets", "x": x, "y": y, "w": w, "h": h, "items": items, "size": size,
-                          "subSize": _px_size(sub_pt) if sub_pt else max(11, int(size * 0.85)), **lf}
+                          **({"subSize": _px_size(sub_pt) if sub_pt else max(11, int(size * 0.85))} if has_sub else {}), **lf}
+                    if not has_sub:
+                        el.pop("subMarker", None)
                     _apply_text(el, ts)
                     lc = ts.get("listColor") or [None, None]
                     if lc[0]:
                         el["color"] = lc[0]  # 항목 글 색 · 하위 글 색(subColor)이 따로 - 글의 다른 색은 그 기준으로 [[#…|…]]
-                    if lc[1]:
+                    if lc[1] and has_sub:
                         el["subColor"] = lc[1]
                     dots = [p["buClr"] for p in full if p.get("buClr") and not p.get("level") and not p.get("marker")]
                     if dots:
