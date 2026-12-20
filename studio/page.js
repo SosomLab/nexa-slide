@@ -1961,9 +1961,31 @@
     if (!lined(o)) { const t = document.createElement("i"); t.className = "pg-rot"; t.title = "끌어서 회전(Shift = 15° 단위)"; el.appendChild(t); }  // 회전 손잡이(선·화살표는 기울기를 크기로 정한다)
     return el;
   }
+  /** 앞 문단의 옆으로 흐름 그림 자리가 이 문단까지 내려와 겹치면 쌓지 않고 줄마다 넓은 쪽만 비키게 고친다(PG-196 · page-render.js floatStack).
+   *  배치 뒤 잰 값(문단 내용 위 끝 · 왼쪽 · 오른쪽 끝)으로 셈해 --pg-fw · --pg-fh · --pg-fy · --pg-fc 를 덮어쓴다(applyFloat 가 floatOf 로 적은 값 위에 - 겹침이 없으면 그 값 그대로).
+   *  고치면 배치가 바뀌어 다시 재므로 바뀐 횟수를 세어 연달아 두 번 넘게는 쪽 나눔을 다시 부르지 않는다(진동 막기) → 쪽 나눔을 다시 할까 */
+  let stackRuns = 0;
+  function stackFloats() {
+    if (!geo) return false;
+    const els = $$("#ed > .pg-p[data-fl]"); if (!els.length) { stackRuns = 0; return false; }  // 하나뿐이어도 돈다 - 앞서 고친 값(clear 등)이 남아 있으면 floatOf 값으로 되돌린다
+    const sc = edScale(), M = geo.mm, er = $("#ed").getBoundingClientRect(), items = [];
+    for (const el of els) {
+      const f = P.floatOf(S.deck, el.dataset.id); if (!f) continue;
+      const r = el.getBoundingClientRect(), cs = getComputedStyle(el), px = (v) => parseFloat(v) || 0, lead = el.classList.contains("pg-li") && f.side === "left" ? P.LIST_INDENT : 0;
+      items.push({ el, side: f.side, w: f.w + lead, h: f.h, y: f.y, top: ((r.top - er.top) / sc + px(cs.borderTopWidth) + px(cs.paddingTop)) / M,
+        L: ((r.left - er.left) / sc + px(cs.paddingLeft)) / M, R: ((r.right - er.left) / sc - px(cs.paddingRight)) / M });
+    }
+    let changed = false;
+    P.floatStack(items).forEach((o, k) => {
+      const st = items[k].el.style, want = { "--pg-fw": o.w + "mm", "--pg-fh": o.h + "mm", "--pg-fy": o.y + "mm", "--pg-fc": o.clear };
+      for (const [n, v] of Object.entries(want)) if (st.getPropertyValue(n) !== v) { if (v) st.setProperty(n, v); else st.removeProperty(n); changed = true; }
+    });
+    stackRuns = changed ? stackRuns + 1 : 0;
+    return changed && stackRuns <= 2;
+  }
   /** 개체를 제자리에 놓는다 - 쪽 나눔이 끝날 때마다(매인 문단이 다른 쪽으로 가면 따라간다). 개체 객체가 바뀐 것만 다시 만든다 */
   function drawObjects() {
-    { let moved = false; for (const el of $$("#ed > .pg-p")) { if (P.applyReserve(el, P.reserveOf(S.deck, el.dataset.id))) moved = true; if (P.applyFloat(el, P.floatOf(S.deck, el.dataset.id), el.classList.contains("pg-li"))) moved = true; } if (moved) pageLines(); }  // '위아래' 그림이 차지할 자리(바뀌면 쪽 나눔을 다시)
+    { let moved = false; for (const el of $$("#ed > .pg-p")) { if (P.applyReserve(el, P.reserveOf(S.deck, el.dataset.id))) moved = true; if (P.applyFloat(el, P.floatOf(S.deck, el.dataset.id), el.classList.contains("pg-li"))) moved = true; } if (stackFloats()) moved = true; if (moved) pageLines(); }  // '위아래' 그림이 차지할 자리(바뀌면 쪽 나눔을 다시)
     if (!geo) return;
     const box = S.box, keep = new Set(), sheet = box.h * geo.mm + geo.gap;
     for (const o of objs()) {
@@ -1980,7 +2002,8 @@
         const fx = P.floatX(o) * geo.mm;  // 돌린 그림 - Word 처럼 둘러싸기 상자(wrapBox)가 단 끝에 붙게 안쪽으로(page-render.js floatX)
         el.style.left = (o.side === "right" ? r0 - o.w * geo.mm - fx : l0 + fx) + "px";
       }
-      el.style.top = (exact ? (a.getBoundingClientRect().top - $("#objs").getBoundingClientRect().top) / edScale() + Math.max(0, o.y) * geo.mm
+      // floatY = 돌린 그림의 둘러싸기 상자가 매인 문단 위로 넘치지 않게 내린 길이(page-render.js floatY · 저장 값 불변 · 돌리지 않은 그림은 0)
+      el.style.top = (exact ? (a.getBoundingClientRect().top - $("#objs").getBoundingClientRect().top) / edScale() + (Math.max(0, o.y) + P.floatY(o)) * geo.mm
         : o.rel === "para" ? box.t * geo.mm + pos.y + o.y * geo.mm : pos.page * sheet + o.y * geo.mm) + "px";
       el._page = pos.page; keep.add(o.id);
     }
