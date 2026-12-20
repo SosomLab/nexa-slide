@@ -850,7 +850,7 @@
     "쉼표로 항목(대기,진행,완료) 또는 = 로 범위(=$D$1:$D$5 · ='코드'!A2:A20)": "Items separated by commas (todo,doing,done) or a range with = (=$D$1:$D$5 · ='Codes'!A2:A20)",
     "날짜는 2026-01-31 처럼 · 엑셀 일련번호 · 참조($A$1)": "Dates like 2026-01-31 · Excel serial number · reference ($A$1)", "시간은 9:30 처럼 · 하루의 몫(0.5) · 참조": "Times like 9:30 · fraction of a day (0.5) · reference",
     "참 · 거짓을 내는 수식 - 범위 왼쪽 위 칸 기준(예: =ISNUMBER(A1))": "A formula returning TRUE/FALSE - relative to the top-left cell (e.g. =ISNUMBER(A1))", "글자 수": "Number of characters",
-    "페이지 설정…": "Page setup…", "방향": "Orientation", "용지": "Paper", "배율": "Scaling", "한 쪽에 맞춤 - 가로": "Fit to - wide", "× 세로": "× tall", "쪽": "page(s)", "0 = 자동": "0 = automatic",
+    "페이지 설정…": "Page setup…", "방향": "Orientation", "용지": "Paper", "배율": "Scaling", "한 쪽에 맞춤 - 가로": "Fit to - wide", "× 세로": "× tall", "0 = 자동": "0 = automatic",
     "여백 (cm)": "Margins (cm)", "머리글": "Header", "바닥글": "Footer", "머리글 / 바닥글": "Header / footer",
     "엑셀 코드 - &L 왼쪽 · &C 가운데 · &R 오른쪽 · &P 쪽 번호 · &N 전체 쪽 · &D 날짜 · &F 파일 이름 · &A 탭 이름": "Excel codes - &L left · &C center · &R right · &P page number · &N total pages · &D date · &F file name · &A sheet name",
     "인쇄 영역": "Print area", "반복할 행": "Rows to repeat", "반복할 열": "Columns to repeat", "쪽 나누기 - 이 행 뒤": "Page breaks - after row", "이 열 뒤": "after column", "열 번호(A = 1)": "Column number (A = 1)",
