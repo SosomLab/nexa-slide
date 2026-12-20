@@ -1411,7 +1411,7 @@
     for (let c = g.c1; c <= g.c2; c++) { const t = $(`#grid th[data-col="${c}"]`); if (t) t.classList.add("on"); }
     for (let r = g.r1; r <= g.r2; r++) { const t = $(`#grid th[data-row="${r}"]`); if (t) t.classList.add("on"); }
     $("#nameBox").value = rangeName(g);
-    if (document.activeElement !== $("#fxIn")) $("#fxIn").value = rawText(sh, key(S.cur.r, S.cur.c));
+    if (document.activeElement !== $("#fxIn")) { const fx = $("#fxIn"); fx.value = rawText(sh, key(S.cur.r, S.cur.c)); fx.scrollTop = 0; }  // 칸을 바꿔 고르면 입력줄 스크롤은 맨 위로(엑셀과 같다)
     if (!S.edit) placeEditor();
     renderToolState(); renderReqTarget();
     if (window.NexaSheetX) NexaSheetX.onSel();  // 엑셀 기능(sheetx.js) - 상태 표시줄 합계 등
@@ -1723,8 +1723,9 @@
     const el = fmlEl(), e = ED(), fx = fx$(), refs = el ? fmlRefs(el.value) : [];
     renderRefBoxes(refs);
     mirror(e, $("#edHl"), S.edit ? fmlRefs(e.value) : [], { left: e.style.left, top: e.style.top, width: e.offsetWidth + "px", height: e.offsetHeight + "px", zIndex: 1 });
-    const fcs = getComputedStyle(fx), pad = parseFloat(fcs.paddingTop) + parseFloat(fcs.paddingBottom) + parseFloat(fcs.borderTopWidth) + parseFloat(fcs.borderBottomWidth);
-    mirror(fx, $("#fxHl"), el ? fmlRefs(fx.value) : [], { left: fx.offsetLeft + "px", top: fx.offsetTop + "px", width: fx.offsetWidth + "px", height: fx.offsetHeight + "px", lineHeight: fx.offsetHeight - pad + "px" });
+    // 수식 줄(여러 줄 textarea) - 거울은 같은 줄 높이 · 같은 줄바꿈. 세로 스크롤 막대가 생기면 그 폭만큼 오른쪽 여백을 더해 같은 자리에서 줄을 바꾼다
+    const fcs = getComputedStyle(fx), sbw = Math.max(0, fx.offsetWidth - fx.clientWidth - parseFloat(fcs.borderLeftWidth) - parseFloat(fcs.borderRightWidth));
+    mirror(fx, $("#fxHl"), el ? fmlRefs(fx.value) : [], { left: fx.offsetLeft + "px", top: fx.offsetTop + "px", width: fx.offsetWidth + "px", height: fx.offsetHeight + "px", paddingRight: parseFloat(fcs.paddingRight) + sbw + "px" });
     evalTip();
   }
   /** 고른 수식 조각의 값(엑셀 F9) - 고르지 않았으면 수식 전체. {text, whole, s, t, src} · 완전한 식이 아니면 {bad} */
@@ -3146,13 +3147,14 @@
     fx.addEventListener("focus", () => { if (S.edit) { fx.value = ED().value; } fmlHl(); });
     fx.addEventListener("input", () => { if (S.edit) { ED().value = fx.value; placeEditor(); } else fmlHl(); });
     fx.addEventListener("blur", () => setTimeout(fmlHl, 0));
-    fx.addEventListener("scroll", () => { $("#fxHl").scrollLeft = fx.scrollLeft; });
-    document.addEventListener("selectionchange", () => { if (fmlEl()) { $("#fxHl").scrollLeft = fx.scrollLeft; evalTip(); } else $("#evalTip").hidden = true; });
+    fx.addEventListener("scroll", () => { const h = $("#fxHl"); h.scrollLeft = fx.scrollLeft; h.scrollTop = fx.scrollTop; });
+    document.addEventListener("selectionchange", () => { if (fmlEl()) { const h = $("#fxHl"); h.scrollLeft = fx.scrollLeft; h.scrollTop = fx.scrollTop; evalTip(); } else $("#evalTip").hidden = true; });
     // selectionchange 하나에만 기대지 않는다 - 브라우저가 그 이벤트를 그리기 주기에 실어 보내 늦거나 빠질 수 있다(가려진 창 등). 입력칸의 select · 키·마우스를 뗄 때도 같이 본다
     for (const el of [ED(), fx]) for (const t of ["select", "keyup", "mouseup"]) el.addEventListener(t, () => { if (fmlEl() === el) evalTip(); });
     fx.addEventListener("keydown", (e) => {
       if (e.isComposing) return;
       if (e.key === "F9") { e.preventDefault(); evalF9(fx); return; }
+      if (e.key === "Enter" && e.altKey) { e.preventDefault(); if (!document.execCommand("insertText", false, "\n")) { fx.setRangeText("\n", fx.selectionStart, fx.selectionEnd, "end"); fx.dispatchEvent(new Event("input")); } return; }  // 줄바꿈 넣기(칸 안 편집과 같다 - 엑셀) · 방향키는 입력줄 안에서 줄 · 글자 이동(textarea 기본)
       if (e.key === "Enter" || e.key === "Tab") {
         e.preventDefault(); const v = fx.value, k = key(S.cur.r, S.cur.c);
         if (S.edit) { S.edit = null; ED().classList.remove("on"); ED().value = ""; }
@@ -3161,6 +3163,8 @@
       }
       if (e.key === "Escape") { e.preventDefault(); if (S.edit) endEdit(false); fx.value = rawText(sheet(), key(S.cur.r, S.cur.c)); fx.blur(); focusGrid(); fmlHl(); }  // 참조 표시도 바로 걷는다(초점이 이미 격자에 있으면 blur 가 오지 않는다)
     });
+    // 수식 입력줄 펼치기 · 접기 · 높이(sheetfxbar.js - 쉐브론 · Ctrl+Shift+U · 아래 가장자리 끌기 · 기억). 높이가 바뀌면 격자 영역이 그만큼 줄고(flex) 거울 · 가상 스크롤 · 틀 고정을 다시 맞춘다
+    if (window.NexaFxBar) NexaFxBar.bind({ input: fx, bar: $("#fbar"), toggle: $("#fxTog"), split: $("#fxSplit"), onLayout: () => { fmlHl(); onGridScroll(); fzRecheck(); }, onBox: fmlHl });
     $("#nameBox").addEventListener("keydown", (e) => {
       if (e.key !== "Enter") return; e.preventDefault();
       let v = $("#nameBox").value.trim(), ti = S.ti;
@@ -3234,7 +3238,7 @@
     const toggleSide = () => { const off = document.body.classList.toggle("noside"); LS.set("sheetNoSide", off ? "1" : ""); };  // 슬라이드(#rightBtn · Ctrl+\)와 같은 단추·같은 단축키
     $("#sideBtn").onclick = toggleSide;
     shellKeys({ save: () => save(), undo: () => { undo(); focusGrid(); }, redo: () => { redo(); focusGrid(); }, busy: () => !!S.edit });  // 격자 밖(패널 · 창 · 칸 편집 중)에서도 Ctrl+S 가 저장
-    if (window.NexaKeys) NexaKeys.set([NexaKeys.ROW.save, ["붙여넣기", "<kbd>Ctrl</kbd>+<kbd>V</kbd> 그대로(개체 · 표) · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> 글로 · <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>V</kbd> 골라 붙여넣기(개체 · 표 / 그림 / 글)"], ["찾기/바꾸기", "<kbd>Ctrl</kbd>+<kbd>F</kbd> 찾기 · <kbd>Ctrl</kbd>+<kbd>H</kbd> 바꾸기 · <kbd>Enter</kbd> 다음 · Aa/ab/.* 토글 · <kbd>Esc</kbd> 닫기"], ["글자 서식", "<kbd>Ctrl</kbd>+<kbd>B</kbd> 굵게 · <kbd>Ctrl</kbd>+<kbd>I</kbd> 기울임 · <kbd>Ctrl</kbd>+<kbd>U</kbd> 밑줄 · <kbd>Ctrl</kbd>+<kbd>5</kbd> 취소선 · <kbd>Ctrl</kbd>+<kbd>1</kbd> 셀 서식 · <kbd>Ctrl</kbd>+<kbd>K</kbd> 링크"], ["고르기", "<kbd>Ctrl</kbd>+<kbd>A</kbd> 전체 · <kbd>Ctrl</kbd>+<kbd>Space</kbd> 열 전체 · <kbd>Ctrl</kbd>+<kbd>Home</kbd> 첫 칸 · <kbd>Ctrl</kbd>+<kbd>End</kbd> 마지막 칸"], ["채우기", "<kbd>Ctrl</kbd>+<kbd>D</kbd> 아래로 · <kbd>Ctrl</kbd>+<kbd>R</kbd> 오른쪽으로 · 편집 중 <kbd>Ctrl</kbd>+<kbd>Enter</kbd> 고른 범위에 채우기 · <kbd>Ctrl</kbd>+<kbd>;</kbd> 오늘 날짜"], ["행 · 열", "행·열 전체를 고르고 <kbd>Ctrl</kbd>+<kbd>-</kbd> 지우기 · <kbd>Ctrl</kbd>+<kbd>+</kbd> 넣기 · <kbd>Ctrl</kbd>+<kbd>9</kbd> 행 숨기기 · <kbd>Ctrl</kbd>+<kbd>0</kbd> 열 숨기기"], ["그림 · 도형", "고른 뒤 <kbd>Ctrl</kbd>+<kbd>D</kbd> 복제 · <kbd>Ctrl</kbd>+<kbd>C</kbd>/<kbd>X</kbd>/<kbd>V</kbd> 복사 · 잘라내기 · 붙여넣기 · <kbd>Ctrl</kbd>+<kbd>A</kbd> 모두 고르기 · <kbd>Ctrl</kbd>+<kbd>]</kbd> 앞으로 · <kbd>Ctrl</kbd>+<kbd>[</kbd> 뒤로(<kbd>Alt</kbd> 를 더하면 맨 앞/맨 뒤) · <kbd>Delete</kbd> 지우기 · <kbd>Esc</kbd> 선택 풀기 · 도형을 두 번 누르면 그 자리에서 글 고치기(<kbd>Enter</kbd> 줄바꿈 · <kbd>Ctrl</kbd>+<kbd>Enter</kbd> 또는 밖을 누르기 = 넣기 · <kbd>Esc</kbd> 도 넣기)"], ["시트 탭", "<kbd>Ctrl</kbd>+<kbd>PageDown</kbd> 다음 · <kbd>Ctrl</kbd>+<kbd>PageUp</kbd> 이전"], ["확대", "<kbd>Ctrl</kbd>+휠"], NexaKeys.ROW.req, NexaKeys.ROW.cmt, ["패널", "<kbd>Ctrl</kbd>+<kbd>\\</kbd> 오른쪽 패널"], NexaKeys.ROW.help], { typing: () => true });  // F1 = 단축키 도움말(공용 - 격자는 늘 글을 치는 자리라 ? 는 글자)
+    if (window.NexaKeys) NexaKeys.set([NexaKeys.ROW.save, ["붙여넣기", "<kbd>Ctrl</kbd>+<kbd>V</kbd> 그대로(개체 · 표) · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> 글로 · <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>V</kbd> 골라 붙여넣기(개체 · 표 / 그림 / 글)"], ["찾기/바꾸기", "<kbd>Ctrl</kbd>+<kbd>F</kbd> 찾기 · <kbd>Ctrl</kbd>+<kbd>H</kbd> 바꾸기 · <kbd>Enter</kbd> 다음 · Aa/ab/.* 토글 · <kbd>Esc</kbd> 닫기"], ["글자 서식", "<kbd>Ctrl</kbd>+<kbd>B</kbd> 굵게 · <kbd>Ctrl</kbd>+<kbd>I</kbd> 기울임 · <kbd>Ctrl</kbd>+<kbd>U</kbd> 밑줄 · <kbd>Ctrl</kbd>+<kbd>5</kbd> 취소선 · <kbd>Ctrl</kbd>+<kbd>1</kbd> 셀 서식 · <kbd>Ctrl</kbd>+<kbd>K</kbd> 링크"], ["고르기", "<kbd>Ctrl</kbd>+<kbd>A</kbd> 전체 · <kbd>Ctrl</kbd>+<kbd>Space</kbd> 열 전체 · <kbd>Ctrl</kbd>+<kbd>Home</kbd> 첫 칸 · <kbd>Ctrl</kbd>+<kbd>End</kbd> 마지막 칸"], ["채우기", "<kbd>Ctrl</kbd>+<kbd>D</kbd> 아래로 · <kbd>Ctrl</kbd>+<kbd>R</kbd> 오른쪽으로 · 편집 중 <kbd>Ctrl</kbd>+<kbd>Enter</kbd> 고른 범위에 채우기 · <kbd>Ctrl</kbd>+<kbd>;</kbd> 오늘 날짜"], ["행 · 열", "행·열 전체를 고르고 <kbd>Ctrl</kbd>+<kbd>-</kbd> 지우기 · <kbd>Ctrl</kbd>+<kbd>+</kbd> 넣기 · <kbd>Ctrl</kbd>+<kbd>9</kbd> 행 숨기기 · <kbd>Ctrl</kbd>+<kbd>0</kbd> 열 숨기기"], ["그림 · 도형", "고른 뒤 <kbd>Ctrl</kbd>+<kbd>D</kbd> 복제 · <kbd>Ctrl</kbd>+<kbd>C</kbd>/<kbd>X</kbd>/<kbd>V</kbd> 복사 · 잘라내기 · 붙여넣기 · <kbd>Ctrl</kbd>+<kbd>A</kbd> 모두 고르기 · <kbd>Ctrl</kbd>+<kbd>]</kbd> 앞으로 · <kbd>Ctrl</kbd>+<kbd>[</kbd> 뒤로(<kbd>Alt</kbd> 를 더하면 맨 앞/맨 뒤) · <kbd>Delete</kbd> 지우기 · <kbd>Esc</kbd> 선택 풀기 · 도형을 두 번 누르면 그 자리에서 글 고치기(<kbd>Enter</kbd> 줄바꿈 · <kbd>Ctrl</kbd>+<kbd>Enter</kbd> 또는 밖을 누르기 = 넣기 · <kbd>Esc</kbd> 도 넣기)"], ["시트 탭", "<kbd>Ctrl</kbd>+<kbd>PageDown</kbd> 다음 · <kbd>Ctrl</kbd>+<kbd>PageUp</kbd> 이전"], ["수식 입력줄", "<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>U</kbd> 펼치기/접기 · 입력줄에서 <kbd>Alt</kbd>+<kbd>Enter</kbd> 줄바꿈 · <kbd>Enter</kbd> 넣기 · <kbd>Esc</kbd> 취소"], ["확대", "<kbd>Ctrl</kbd>+휠"], NexaKeys.ROW.req, NexaKeys.ROW.cmt, ["패널", "<kbd>Ctrl</kbd>+<kbd>\\</kbd> 오른쪽 패널"], NexaKeys.ROW.help], { typing: () => true });  // F1 = 단축키 도움말(공용 - 격자는 늘 글을 치는 자리라 ? 는 글자)
     document.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key === "\\") { e.preventDefault(); toggleSide(); } });
     $("#bnTheirs").onclick = async () => { const mine = deckJson(); S.dirty = false; S.conflict = false; if (S.edit) endEdit(false); await reloadExternal("밖의 버전을 불러왔습니다(내 편집은 Ctrl+Z 로 복구)"); HIST.revive(mine); };  // Ctrl+Z 한 번 = 버린 내 문서(세 편집기 같다)
     $("#bnMine").onclick = async () => { S.conflict = false; if (S.edit) endEdit(true); await save(true); };
