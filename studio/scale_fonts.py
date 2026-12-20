@@ -111,7 +111,7 @@ def fit_el(el):
         for i, (text, lvl, after, num) in enumerate(rows):
             sz = sub if lvl else size
             _, marl0, hang0 = BULLET_LVL[lvl]  # 수준별 글 시작 · 글머리 폭(0 · 1 단계는 전과 같다 - 28 · 48 / 28 · 20)
-            need += _lines(text, sz, False, False, el["w"] - pl - pr - marl0 - ps["marL"] - ((lhang[lvl] - hang0) if not (num and num.get("kind") == "none") else 0)) * sz * lh
+            need += _lines(text, sz, False, False, el["w"] - pl - pr - marl0 - ps["marL"] - ((lhang[lvl] - hang0) if not (num and num.get("kind") in ("none", "off")) else -marl0 if num.get("kind") == "off" else 0)) * sz * lh
             need += (after if i < len(rows) - 1 else 0) + ps["before"]
         if need > el["h"] + 1:
             dh = math.ceil(need) - el["h"]

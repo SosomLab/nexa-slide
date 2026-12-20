@@ -853,9 +853,11 @@ def do_bullets(slide, el, page):
         sz = size if lvl == 0 else sub
         pPr = para_fmt(p, sz, lh, "left", after, ps["before"])
         glyph, marL0, hang0 = BULLET_LVL[lvl]  # 수준별 기본 글머리 · 글 시작 · 글머리 폭(0 · 1 단계는 전과 같다)
-        none = bool(num) and num.get("kind") in ("none", "off")  # off = 항목 bullet:false - buNone · marL 은 그 수준 글 시작 · indent 0
+        none = bool(num) and num.get("kind") in ("none", "off")  # off = 항목 bullet:false - buNone · marL 0(+ indentLeft) · indent 0
         hang = 0 if num and num.get("kind") == "none" else lhang[lvl]
         marL = marL0 - hang0 + hang + ps["marL"] if ps["marL"] else marL0 - hang0 + hang
+        if num and num.get("kind") == "off":  # 항목 bullet:false - 목록 왼쪽 끝(marL 0 · indent 0 + indentLeft · buNone - PowerPoint 가 글머리를 끈 문단 실측)
+            marL = ps["marL"]
         pPr.set("marL", str(int(round(marL * PX))))
         pPr.set("indent", "0" if num and num.get("kind") == "off" else str(-hang * PX))
         pPr.set("lvl", "0")
@@ -1561,9 +1563,8 @@ def selftest(out):
     checks.append(("프리셋 기하 43종 → prstGeom prst 이름 그대로(차례대로)", re.findall(r'<a:prstGeom prst="([A-Za-z0-9]+)"', xml6) == list(PRESET_GEOM) and len(PRESET_GEOM) == 43))
     cx7 = re.findall(r"<p:cxnSp>.*?</p:cxnSp>", xml7, re.S)
     p05p = re.findall(r"<a:pPr [^>]*>.*?</a:pPr>", p05, re.S)
-    checks.append(("항목 bullet:false → buNone · marL = 다른 항목 marL · indent 0 · 뒤 번호 1부터", len(p05p) == 3 and "<a:buNone/>" in p05p[1]
-                   and re.search(r'marL="(\d+)"', p05p[1]).group(1) == re.search(r'marL="(\d+)"', p05p[0]).group(1) == re.search(r'marL="(\d+)"', p05p[2]).group(1)
-                   and 'indent="0"' in p05p[1] and 'startAt="1"' in p05p[0] and 'startAt="1"' in p05p[2]))
+    checks.append(("항목 bullet:false → buNone · marL 0 · indent 0(목록 왼쪽 끝 - PowerPoint 실측) · 뒤 번호 1부터", len(p05p) == 3 and "<a:buNone/>" in p05p[1]
+                   and 'marL="0"' in p05p[1] and 'indent="0"' in p05p[1] and 'marL="0"' not in p05p[0] and 'startAt="1"' in p05p[0] and 'startAt="1"' in p05p[2]))
     checks.append(("번호 1. ~ 11. 목록 = 문단마다 같은 marL · indent(가장 넓은 번호 폭 하나)", len(set(re.findall(r'<a:pPr [^>]*marL="(\d+)" indent="(-?\d+)"', p04))) == 1
                    and len(re.findall(r'<a:pPr [^>]*marL=', p04)) == 11))
     pg7 = (re.search(r"<p:sp>(?:(?!</p:sp>).)*name=\"pg .*?</p:sp>", xml7, re.S) or re.search("$", "")).group(0)
