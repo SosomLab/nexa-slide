@@ -212,9 +212,9 @@ _FNR = [{"t": "각주 "}, {"t": "굵게", "b": True}, {"t": " · "}, {"t": "기�
 EXP7 = {"blocks": [{"t": "본문 하나 뒤", "runs": ["t=본문 하", f"fn={EXP_FN_TXT}&fnr={_cj(_FNR)}&t=나", "t= 뒤"]}, {"t": "본문 둘", "runs": ["t=본문 ", "fn=그냥 각주&t=둘"]}], "styles": [], "page": {}}
 EXP10FN = EXP7  # 각주 문서 왕복 = 가져온 그대로(실측)
 #   ㉢ 레이블 참조(r1 → 책갈피 '구조도' show label) = 왕복해도 {to:'구조도',show:'label'} · cap1.bm '구조도' 그대로(문단 전체 책갈피 = bm · 레이블 책갈피는 별칭 - abc674a 실측)
-#      document.xml = cap1 에 bookmarkStart '구조도'(문단 전체) 안쪽으로 '_RefL_cap1'(머리부터 SEQ 뒤까지) · r1 = REF _RefL_cap1 \h. 두 번째 왕복도 같은 요약(실측)
+#      document.xml = cap1 에 bookmarkStart '구조도'(문단 전체) 안쪽으로 '_RefL_구조도'(머리부터 SEQ 뒤까지) · r1 = REF _RefL_구조도 \h. 두 번째 왕복도 같은 요약(실측 73ef3fc - 레이블 책갈피 이름은 문단 책갈피 이름에서)
 LABEL_TXT, FULL_TXT = "그림 1", "그림 1 구조도"  # cap1 의 레이블 참조 값 · 글 참조 값 - 화면 NexaPage.blockText(…, label) = 서버 page_doc.block_text(label=True) 실측
-DOCX10_NEED = ['w:name="_RefL_cap1"', 'REF _RefL_cap1 \\h', 'w:name="구조도"']  # ⑩ 내보낸 document.xml 에 든 글(export_docx.build 실측)
+DOCX10_NEED = ['w:name="_RefL_구조도"', 'REF _RefL_구조도 \\h', 'w:name="구조도"']  # ⑩ 내보낸 document.xml 에 든 글(export_docx.build 실측)
 # ④ NexaPage.pageBorderCss(모형) - node 실측(쪽 가장자리에서 24pt = 8.4672mm · 이중선은 최소 1.5pt)
 BORDER_CSS = {"top": "8.4672mm", "right": "8.4672mm", "bottom": "8.4672mm", "left": "8.4672mm", "border": "1.5pt double #1f4e79"}
 # ⑧ NexaPage.countText(모형, {cells, notes}) - node 실측. t/f = 표 칸 · 각주 포함 여부
@@ -527,7 +527,7 @@ def build():
         step("⑨ [목록…] 창 - n1~n3 고르고 시작 3 → n1 에만 start 3 · n2 · n3 는 start 없음(e955677 fixStarts) · 머리 3. 4. 5.", S9 % J_(MARK9)),
         step("⑩ 편집기 문서(S.deck) · 서버 사본 = 모형 요약(문단 글 · 스타일 이름 · 정렬 · 책갈피 · 목록 · 조각(ref · seq · link · fn) · 표 칸 pads/dir · 사용자 스타일 · 쪽 bg/border)", S10A % (J_(MODEL10), DECK)),
         step("⑩ DOCX 왕복 - POST /api/export/zpageword3 → .docx → import → 요약 = export_docx.build → import_docx.read 실측(책갈피 · REF/PAGEREF/SEQ 필드 · 레이블 참조 show label 유지 · 문서 안 링크 · 사용자 스타일 · 칸 여백 · 세로 글 · 쪽 배경 · 테두리 · 각주 · 목록 start) · "
-             "document.xml 에 레이블 책갈피 _RefL_cap1 · REF _RefL_cap1 · 문단 책갈피 구조도 · 가져온 것은 지움",
+             "document.xml 에 레이블 책갈피 _RefL_구조도 · REF _RefL_구조도 · 문단 책갈피 구조도 · 가져온 것은 지움",
              S10B % (J_(EXP10), DECK, J_(DOCX10_NEED)), timeout=120000),
         step("⑩ DOCX 두 번째 왕복 - 1회째 가져온 문서를 다시 내보내고 가져와도 요약이 1회째와 같음(각주 한 자리 · _Ref_ 책갈피가 더 바뀌지 않음) · 가져온 것은 지움",
              S10C % DECK, timeout=180000),
