@@ -103,6 +103,7 @@
   function styleOf(el, rules) {
     const st = {}, put = (ds) => { for (const [k, v] of ds) st[k] = v; };
     for (const ds of rules.tag[el.tag] || []) put(ds);
+    if (HG && HG.tagRule) { const t = HG.tagRule(el.tag, st); if (t !== st) { delete st.color; delete st["mso-color-alt"]; } }  // td · body … 요소 규칙의 color = 문서 기본 글자색 → 기본색(세 읽기 같은 규칙 - PG-185 ④)
     for (const c of String(el.attrs.class || "").toLowerCase().split(/\s+/)) for (const r of rules.cls[c] || []) if (!r.tag || r.tag === el.tag) put(r.d);
     put(decls(el.attrs.style));
     return st;
@@ -280,7 +281,7 @@
     if (/^none$/.test(td) && tag !== "a") { delete m.u; delete m.s; }
     const va = String(st["vertical-align"] || "").toLowerCase();
     if (tag === "sup" || va === "super") { m.sup = true; delete m.sub; } else if (tag === "sub" || va === "sub") { m.sub = true; delete m.sup; } else if (va === "baseline") { delete m.sup; delete m.sub; }
-    const col = hex(st.color, "text"); if (col === "") delete m.c; else if (col) { if (col === "#000000") delete m.c; else m.c = col; }  // windowtext · auto = 기본색(물려받은 색을 끊는다 - PG-185 ④)
+    const col = HG && HG.autoText ? HG.autoText(st, hex(st.color, "text")) : hex(st.color, "text"); if (col === "") delete m.c; else if (col) { if (col === "#000000") delete m.c; else m.c = col; }  // windowtext · auto = 기본색(물려받은 색을 끊는다 - PG-185 ④)
     const inline = !BLOCK.has(tag) && !/^(td|th|tr|table|tbody|thead|tfoot|ul|ol)$/.test(tag);
     const hl = st["mso-highlight"] ? HL[String(st["mso-highlight"]).toLowerCase().trim()] || hex(st["mso-highlight"], "fill") : null;
     const bg = hl || (inline ? hex(st.background || st["background-color"], "fill") : null);

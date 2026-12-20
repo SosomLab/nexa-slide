@@ -827,6 +827,7 @@
     "수식 입력줄 펼치기 (Ctrl+Shift+U)": "Expand formula bar (Ctrl+Shift+U)", "수식 입력줄 접기 (Ctrl+Shift+U)": "Collapse formula bar (Ctrl+Shift+U)",
     "끌어서 입력줄 높이 조절(줄 단위) · 두 번 눌러 3줄 · ↑ ↓ 키로도": "Drag to resize the formula bar (by lines) · double-click for 3 lines · or use ↑ ↓",
     "값 또는 = 로 시작하는 수식": "A value or a formula starting with =",
+    "수식 입력줄 높이(줄 수)": "Formula bar height (lines)",
     // ---- 시트 지금 계산 · 계산 옵션(sheet.js calcNow · setCalcMode - 엑셀 수식 → 계산 그룹)
     "계산 옵션: 수동 - 고쳐도 딸린 수식은 다시 계산하지 않습니다(F9 지금 계산 · Shift+F9 시트 계산)": "Calculation options: Manual - dependent formulas are not recalculated when you edit (F9 Calculate Now · Shift+F9 Calculate Sheet)",
     "계산 옵션: 자동 - 고칠 때마다 다시 계산합니다": "Calculation options: Automatic - recalculates on every edit",

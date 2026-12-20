@@ -2975,7 +2975,9 @@
     const tw = sum(tb.colW.slice(0, nc)), th = sum(tb.rowH.slice(0, nr)), k = Math.min(1, (SW - 64) / tw, (SH - 64) / th);
     const most = (vals, dflt) => { const n = {}; let best = dflt, top = 0; for (const v of vals) { if (v == null) continue; n[v] = (n[v] || 0) + 1; if (n[v] > top) { top = n[v]; best = v; } } return best; };
     const all = tb.rows.slice(0, nr).flatMap((r) => r.slice(0, nc)).filter(Boolean);
-    const basePt = most(all.map((c) => c.size), 12), base = Math.max(8, Math.round((basePt / 0.75) * k)), baseColor = most(all.map((c) => c.c || ""), "") || null;  // 색 없는 칸도 "기본"으로 센다 - 한 칸만 색이 있으면 표 전체 글자색이 그 색이 되던 것(0.25.214)
+    const basePt = most(all.map((c) => c.size), 12), base = Math.max(8, Math.round((basePt / 0.75) * k));
+    // 표 글자색(style.color) = 글이 있는 모든 칸이 같은 명시색일 때만 - 하나라도 색이 없거나(기본색) 다르면 올리지 않고 칸마다 color 로 둔다(0.26.15 ②s - 전에는 '가장 많은 색'이라 머리 두 칸의 흰색이 표 색이 되어 기본색 칸도 흰 글자 · 0.25.214)
+    const txtCells = all.filter((c) => String(c.t == null ? "" : c.t).trim()), c0 = txtCells.length ? txtCells[0].c || "" : "", baseColor = c0 && txtCells.every((c) => (c.c || "") === c0) ? c0 : null;
     const keepFace = !!(opt && opt.face), baseFace = keepFace ? NexaClip.faceMost(all) : null;
     const bdg = window.NexaClip && NexaClip.bdCells ? NexaClip.bdCells(tb.rows, nr, nc) : null;  // 칸 선(F16 - htmlTable 이 rule 과 다른 변만 남긴다) → 칸 bd { 변: [색, 굵기 px, 종류?] }(PG-134 ⑤ ⑥ - 칸 bd 가 격자를 이긴다 · 전에는 덧씌우기 borders)
     const rows = tb.rows.slice(0, nr).map((r, i) => ({ h: Math.max(1, Math.round(tb.rowH[i])), cells: r.slice(0, nc).map((c, j) => {

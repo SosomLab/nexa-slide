@@ -539,7 +539,7 @@
         if (spEl && !sp.color && spEl.getAttribute("color")) sp.color = spEl.getAttribute("color");
         const size = cssPx(sp["font-size"] || p0["font-size"] || st["font-size"]), wt = sp["font-weight"] || p0["font-weight"] || st["font-weight"] || "", fs = sp["font-style"] || st["font-style"] || "";
         const cell = { t: ps.length ? ps.map(text).join("\n").replace(/\n+$/, "") : text(td) };
-        const bg = cssColor(st.background || st["background-color"] || td.getAttribute("bgcolor"), "fill"), col = cssColor(sp.color || p0.color || st.color, "text");  // windowtext · auto = 기본색 · 채움 없음("" - 공용 cssColor 규칙 · PG-185 ④)
+        const bg = cssColor(st.background || st["background-color"] || td.getAttribute("bgcolor"), "fill"), col = HG.textColorOf(sp.color ? sp : p0.color ? p0 : st);  // windowtext · auto = 기본색 · 채움 없음("" - 공용 cssColor 규칙 · PG-185 ④) · Word '자동'(black + mso-color-alt:windowtext) = 기본색 · td 요소 규칙의 color 는 styleClip 이 뺀다
         if (bg) cell.bg = bg; if (col) cell.c = col;
         if (/bold|[6-9]00/i.test(wt) || td.querySelector("b, strong")) cell.b = true;
         if (/italic/i.test(fs) || td.querySelector("i, em")) cell.i = true;
