@@ -610,7 +610,7 @@
   /** 수준별 내어쓰기 하나(PowerPoint 처럼 같은 목록 · 같은 수준의 글이 같은 x 에서 시작) - 그 수준 행(글머리 없음 제외)의 가장 넓은 번호 폭. common.level_hangs 와 같다 */
   function levelHangs(rows, size, sub) {
     const out = BULLET_LVL.map((b) => b[2]);
-    for (const [, lvl, , num] of rows) if (!(num && num.kind === "none")) out[lvl] = Math.max(out[lvl], num ? numHang(num.label, lvl ? sub : size, BULLET_LVL[lvl][2]) : BULLET_LVL[lvl][2]);
+    for (const [, lvl, , num] of rows) if (!(num && (num.kind === "none" || num.kind === "off"))) out[lvl] = Math.max(out[lvl], num ? numHang(num.label, lvl ? sub : size, BULLET_LVL[lvl][2]) : BULLET_LVL[lvl][2]);
     return out;
   }
   /** 글머리 종류(marker · subMarker) - 번호 매기기 종류 → PPTX 자동 번호 type (common.NUM_STYLES 와 같다) */
@@ -645,7 +645,7 @@
     const st = parseInt(el.start, 10); let off = st > 1 ? st - 1 : 0;  // 번호 시작 값(start - 항목 수준의 번호 매기기만 · 기본 1)
     const row = (text, lvl, roman, nob) => {
       cnt[lvl] += 1; for (let k = lvl + 1; k < cnt.length; k++) cnt[k] = 0;  // 수준별 순번(번호 매기기용) - 하위는 상위 항목마다 다시 1부터
-      if (nob) { cnt[lvl] = 0; if (!lvl) off = 0; return [text, lvl, 0, { label: "", scheme: null, start: 0, kind: "none" }]; }  // 항목 {bullet: false} = 글머리 없음 · 뒤 번호는 1부터 다시(PowerPoint buNone 끊김 - start 도 더하지 않는다)
+      if (nob) { cnt[lvl] = 0; if (!lvl) off = 0; return [text, lvl, 0, { label: "", scheme: null, start: 0, kind: "off" }]; }  // 항목 {bullet: false} = 글머리 없음(kind off - 글은 그 수준 글 시작 x · 내어쓰기 0) · 뒤 번호는 1부터 다시(PowerPoint buNone 끊김 - start 도 더하지 않는다)
       let num = auto ? bulletNum(text, roman) : null;  // 글 앞에 적은 번호·기호가 먼저
       if (num) { text = num.rest; delete num.rest; } else num = lvl > 1 ? null : markerNum(lvl === 0 ? el.marker : el.subMarker, lvl, cnt[lvl] + (lvl ? 0 : off));  // 요소에 고른 글머리 종류
       return [text, lvl, 0, num];
@@ -1303,7 +1303,7 @@
     const [pt, pr, pb, pl] = padOf(el), P = paraSpec(el);  // 문단 앞 간격(spaceBefore) · 왼쪽 들여쓰기(indentLeft - 모든 수준의 글 시작에 더함). 뒤 간격은 gap · subGap
     const BR = bulletRows(el), LH = levelHangs(BR, size, sub);
     const rows = BR.map(([t, lvl, after, num], ri) => {  // ri = 0 첫 문단은 앞 간격 0(PowerPoint 와 같다)
-      const [glyph, marL0, hang0] = BULLET_LVL[lvl], sz = lvl ? sub : size, none = num && num.kind === "none", hang = none ? 0 : LH[lvl], marL = marL0 - hang0 + hang + P.marL;
+      const [glyph, marL0, hang0] = BULLET_LVL[lvl], sz = lvl ? sub : size, none = num && (num.kind === "none" || num.kind === "off"), hang = num && num.kind === "none" ? 0 : LH[lvl], marL = marL0 - hang0 + hang + P.marL;  // off(항목 bullet:false) = 글머리만 없고 글은 다른 항목 글과 같은 x(PowerPoint 가 marL 을 지킨다)
       const base = color(lvl ? el.subColor || "on-surface-variant" : el.color || "on-surface");
       const sym = num && num.kind === "symbol";
       const bc = num && !sym ? base : color(lvl ? el.subColor || "on-surface-variant" : el.dot || "primary");  // 번호는 글 색(PowerPoint 자동 번호 기본), 기호는 글머리 색

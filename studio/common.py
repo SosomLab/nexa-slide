@@ -1082,7 +1082,7 @@ def level_hangs(rows, size, sub):
     """수준별 내어쓰기 하나(PowerPoint 처럼 같은 목록 · 같은 수준의 글이 같은 x 에서 시작) - 그 수준 행(글머리 없음 제외)의 가장 넓은 번호 폭. render.js levelHangs 와 같다."""
     out = [b[2] for b in BULLET_LVL]
     for _t, lvl, _a, num in rows:
-        if not (num and num.get("kind") == "none"):
+        if not (num and num.get("kind") in ("none", "off")):
             out[lvl] = max(out[lvl], num_hang(num["label"], sub if lvl else size, BULLET_LVL[lvl][2]) if num else BULLET_LVL[lvl][2])
     return out
 
@@ -1184,7 +1184,7 @@ def bullet_rows(el):
             cnt[lvl] = 0
             if not lvl:
                 off = 0
-            return [text, lvl, 0, {"label": "", "scheme": None, "start": 0, "kind": "none"}]
+            return [text, lvl, 0, {"label": "", "scheme": None, "start": 0, "kind": "off"}]  # kind off - 글은 그 수준 글 시작 x · 내어쓰기 0(render.js 와 같다)
         num = bullet_num(text, roman) if auto else None  # 글 앞에 적은 번호·기호가 먼저
         if num:
             text = num.pop("rest")
