@@ -522,6 +522,30 @@ c0 = d["blocks"][0]["rows"][0]["cells"][0]
 check("칸 글 방향 btLr → 세로 + 경고 · 일부 변만 적은 칸 여백 → pads(나머지 0)", c0.get("dir") == "vert" and c0.get("pads") == {"t": 1.0, "r": 0, "b": 0, "l": 2.0} and any("아래에서 위로" in x for x in w), (c0, w))
 check("tblLook 없음 = Word 기본(첫 행 · 첫 열)", cell(0, 0)[0] == "#4472c4" if False else d["blocks"][0]["rows"][0]["cells"][1].get("fill") == "#4472c4", d["blocks"][0]["rows"][0]["cells"])
 
+# ================================================================ Word 충실도 3-6 - 각주 · 미주 글의 서식(fnr · enr)
+FR = [{"t": "굵은", "b": True}, {"t": " 글 "}, {"t": "기울임", "i": True}, {"t": " "}, {"t": "링크", "link": "https://example.com/a", "u": True}, {"t": " · "}, {"t": "안", "link": "#h1"}]
+FT = "".join(x["t"] for x in FR)
+NB = [H_("h1", 1, "서론"), {"id": "p", "type": "p", "runs": [{"t": "본문", "fn": FT, "fnr": FR}, {"t": " 둘", "en": "미주 굵게", "enr": [{"t": "미주 "}, {"t": "굵게", "b": True}]}]}]
+check("검사 - fnr · enr 통과 · 글이 다르면 막음", P.validate(P.new_page("v", "v", {"blocks": NB})) is None
+      and P.validate({**P.new_page("v", "v"), "blocks": [{"id": "z", "type": "p", "runs": [{"t": "가", "fn": "x", "fnr": [{"t": "y"}]}]}]}) is not None)
+check("정규화 - 글이 다른 fnr 은 뗀다(nexa-text 와 같다)", P.norm_runs([{"t": "가", "fn": "다른", "fnr": FR}]) == [{"t": "가", "fn": "다른"}] and P.norm_runs([{"t": "가", "fn": FT, "fnr": FR}])[0]["fnr"] == FR)
+doc, data = build(NB)
+fx, ex = part(data, "word/footnotes.xml"), part(data, "word/endnotes.xml")
+check("export - 각주 글 서식(굵게 · 기울임 · 밖 링크 · 문서 안 링크)", '<w:r><w:rPr><w:b/><w:bCs/></w:rPr><w:t xml:space="preserve">굵은</w:t></w:r>' in fx and '<w:i/>' in fx
+      and '<w:hyperlink r:id="rId1" w:history="1">' in fx and '<w:hyperlink w:anchor="_Ref_h1" w:history="1">' in fx, fx[-1200:])
+check("export - 각주 부분 관계 파일(밖 링크) · 미주 굵게", 'Target="https://example.com/a" TargetMode="External"' in part(data, "word/_rels/footnotes.xml.rels") and "<w:b/>" in ex
+      and "word/_rels/endnotes.xml.rels" not in zipfile.ZipFile(io.BytesIO(data)).namelist())
+_, plain = build([{"id": "p", "type": "p", "runs": [{"t": "본문", "fn": "그냥 각주"}]}])
+check("서식 없는 각주는 전과 같은 글", '<w:footnoteRef/></w:r><w:r><w:t xml:space="preserve"> </w:t></w:r><w:r><w:t xml:space="preserve">그냥 각주</w:t></w:r>' in part(plain, "word/footnotes.xml")
+      and "footnotes.xml.rels" not in " ".join(zipfile.ZipFile(io.BytesIO(plain)).namelist()))
+r, _, w = back(data)
+rr = [x for x in r["blocks"][1]["runs"]]
+fr_back = next(x for x in rr if x.get("fn"))
+check("왕복 - 각주 글 · 서식 같은 값(밑줄 포함 · 문서 안 링크는 _Ref_ 책갈피 이름으로)", fr_back.get("fn") == FT and fr_back.get("fnr") == FR[:-1] + [{"t": "안", "link": "#_Ref_h1"}], fr_back)
+check("왕복 - 미주 서식", next(x for x in rr if x.get("en")).get("enr") == [{"t": "미주 "}, {"t": "굵게", "b": True}], rr)
+_, plain_b = build([{"id": "p", "type": "p", "runs": [{"t": "본문", "fn": "그냥 각주"}]}])
+check("왕복 - 서식 없는 각주는 fnr 없음", "fnr" not in back(plain_b)[0]["blocks"][0]["runs"][0], back(plain_b)[0]["blocks"][0]["runs"])
+
 print()
 print(f"실패 {len(fails)} / {n}" if fails else f"전부 통과 ({n}사례)")
 sys.exit(1 if fails else 0)

@@ -12,10 +12,14 @@
   // ds = 이중 취소선 · caps = "all" | "small"(모두 · 작은 대문자) · sp = 자간(pt) · uc = 밑줄 색(#RRGGBB) - page_doc.py MARKS 와 같은 표(Word 글자 서식)
   // ref = 상호 참조 필드 {to: 책갈피 이름 | 블록 id, show?: "text" | "page"(기본 text)} · seq = 캡션 번호 필드(이름 - "그림" · "표") - img 처럼 OBJ 한 글자 조각(필드 조각).
   //   보이는 값은 모형에 두지 않고 그릴 때 화면이 채운다(.nt-fld 의 data-v - 글 길이는 늘 1). 서식(굵게 등)은 걸리고 치는 글로 번지지 않는다
-  const MARKS = ["b", "i", "u", "s", "c", "hl", "sup", "sub", "ds", "caps", "sp", "uc", "font", "size", "link", "ruby", "fn", "en", "img", "cm", "ref", "seq"];
+  // fnr · enr = 각주 · 미주 글의 서식(글 조각 목록 - 굵게 · 기울임 · 링크 …). fn · en 글과 글자까지 같을 때만 뜻이 있다(다르면 정규화가 뗀다 - 각주 글을 고치면 서식은 풀린다)
+  const MARKS = ["b", "i", "u", "s", "c", "hl", "sup", "sub", "ds", "caps", "sp", "uc", "font", "size", "link", "ruby", "fn", "en", "img", "cm", "ref", "seq", "fnr", "enr"];
+  const NOTE_MARKS = ["b", "i", "u", "s", "c", "hl", "sup", "sub", "ds", "link"];  // 각주 · 미주 글이 갖는 서식
   const ATOMS = ["img", "ref", "seq"];
   /** 글 한 글자(OBJ)짜리 조각인가 - 그림 · 필드 */
   const atom = (r) => !!(r && (r.img || r.ref || r.seq));
+  /** 각주 · 미주 글의 서식 조각 - 글 + 허용 서식만(정규화 · 합침은 하지 않는다 - 내보내기와 같은 꼴로 둔다) */
+  const noteRuns = (rs) => (Array.isArray(rs) ? rs : []).filter((r) => r && typeof r.t === "string" && r.t).map((r) => { const o = { t: r.t }; for (const k of NOTE_MARKS) if (r[k]) o[k] = r[k]; return o; });
   const OBJ = "￼";
   const OBJ_RE = /￼/g;
   const BOOL = new Set(["b", "i", "s", "sup", "sub", "ds"]);  // 켜짐/꺼짐뿐인 서식(u 는 종류가 있다: true | "double" | "dot" …)
@@ -26,7 +30,7 @@
   const cmList = (v) => (typeof v === "string" ? v.split(/\s+/).filter(Boolean) : []);
   const cmStr = (ids) => [...new Set(ids)].sort().join(" ");
   /** 치는 글에 붙일 서식 - 그림과 링크·윗주·각주·미주·댓글처럼 이어 붙지 않는 것을 뗀다 */
-  function typingMarks(m, alsoLink) { delete m.img; delete m.ref; delete m.seq; if (alsoLink) { delete m.link; delete m.ruby; delete m.fn; delete m.en; delete m.cm; } return m; }
+  function typingMarks(m, alsoLink) { delete m.img; delete m.ref; delete m.seq; if (alsoLink) { delete m.link; delete m.ruby; delete m.fn; delete m.en; delete m.cm; delete m.fnr; delete m.enr; } return m; }
 
   /** 조각의 서식만 - 꺼진 것(false · null · undefined · "")은 뺀다 */
   function marksOf(r) {
@@ -52,6 +56,7 @@
       if (m.ref && (typeof m.ref !== "object" || Array.isArray(m.ref) || typeof m.ref.to !== "string" || !m.ref.to)) delete m.ref;  // 가리킬 곳이 없는 참조는 필드가 아니다
       if (m.seq !== undefined && typeof m.seq !== "string") delete m.seq;
       if (m.img) { delete m.ref; delete m.seq; } else if (m.ref) delete m.seq;  // 한 조각에 필드는 하나
+      for (const [k, rk] of [["fn", "fnr"], ["en", "enr"]]) if (m[rk] !== undefined && !(Array.isArray(m[rk]) && m[k] && noteRuns(m[rk]).map((x) => x.t).join("") === m[k])) delete m[rk];  // 각주 글과 어긋난 서식은 뗀다
       if (atom(m)) { out.push(mk(OBJ, m)); continue; }
       const t = r.t.indexOf(OBJ) >= 0 ? stripObj(r.t) : r.t; if (!t) continue;
       if (last && !atom(last) && sameMarks(last, m)) last.t += t; else out.push(mk(t, m));
@@ -480,7 +485,7 @@
     if (r.size) st.fontSize = r.size + "pt";
     if (r.link) { span.dataset.link = r.link; span.classList.add("nt-link"); }
     if (r.ruby) span.dataset.ruby = r.ruby;
-    if (r.fn) { span.dataset.fn = r.fn; span.title = r.fn; }
+    if (r.fn) { span.dataset.fn = r.fn; span.title = r.fn; if (r.fnr) span._fnr = r.fnr; }  // 서식 있는 각주 글 - 쪽 아래 각주가 그린다(page.js drawNotes)
     if (r.en) { span.dataset.en = r.en; span.title = r.fn ? `${r.fn}\n미주: ${r.en}` : `미주: ${r.en}`; }  // 번호(data-enn)는 화면이 문서 순서로 단다(page.js numberNotes)
     if (r.cm) span.dataset.cm = r.cm;  // 댓글 범위(공백으로 이은 스레드 id - 화면이 [data-cm~=id] 로 칠하고 표지 자리를 잰다 · 인쇄 · 렌더에는 보이지 않는다)
   }
@@ -857,7 +862,7 @@
     };
   }
 
-  root.NexaText = { MARKS, ATOMS, atom, OBJ, marksOf, sameMarks, normalize, length, text, fromPlain, slice, split, join, marksAt, commonMarks,
+  root.NexaText = { MARKS, ATOMS, NOTE_MARKS, noteRuns, atom, OBJ, marksOf, sameMarks, normalize, length, text, fromPlain, slice, split, join, marksAt, commonMarks,
     insertRuns, insertText, remove, replaceText, setMark, toggleMark, clearMarks, splitBlock, joinBlocks, plainToParagraphs,
     insertImage, imageAt, setImage, insertImageAt, stripObj,
     isText, ordered, deleteRange, insertAt, splitAt, joinBackward, joinForward, spans, markRange, marksInRange, setBlockAttrs, insertParas, sliceBlocks, insertBlocks, paintRun, fillRuns, mount,

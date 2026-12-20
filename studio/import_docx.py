@@ -570,11 +570,11 @@ class Reader:
             elif tag == W + "footnoteReference":
                 t = self._note(ch.get(W + "id"))
                 if t:
-                    out.append({"__fn": t})
+                    out.append({"__fn": t, **({"__fnr": self._note_runs(ch.get(W + "id"))} if self._note_runs(ch.get(W + "id")) else {})})
             elif tag == W + "endnoteReference":
                 t = self._note(ch.get(W + "id"), "endnote")
                 if t:
-                    out.append({"__en": t})
+                    out.append({"__en": t, **({"__enr": self._note_runs(ch.get(W + "id"), "endnote")} if self._note_runs(ch.get(W + "id"), "endnote") else {})})
             elif tag == W + "commentReference":  # 댓글 참조 표시(글 없음) - 범위가 없는 댓글의 자리만 적는다
                 out.append({"__cmref": ch.get(W + "id")})
             elif tag == W + "fldChar":
@@ -753,6 +753,62 @@ class Reader:
                 got[f.get(W + "id")] = "\n".join("".join(t.text or "" for t in p.iter(W + "t")).strip() for p in f.findall(W + "p")).strip()[:2000]
             setattr(self, attr, got)
         return getattr(self, attr).get(i) or ""
+
+    def _note_runs(self, i, kind="footnote"):
+        """각주 · 미주 글의 서식 조각(fnr · enr) - 굵게 · 기울임 · 밑줄 · 색 · 형광 · 위/아래 첨자 · 링크. 서식이 하나도 없거나
+        글이 _note 의 글과 어긋나면(필드 · 감싸개 안 글 등) None - 그때는 전처럼 글만."""
+        cache = self.__dict__.setdefault("_note_rs", {})
+        if (kind, i) in cache:
+            return cache[(kind, i)]
+        plain = self._note(i, kind)
+        root = self._xml(f"word/{kind}s.xml")
+        rels = self._rels(f"word/_rels/{kind}s.xml.rels")
+        f = next((x for x in (root.findall(W + kind) if root is not None else []) if x.get(W + "id") == i), None)
+        out = None
+        if f is not None and plain:
+            paras = []
+            for p in f.findall(W + "p"):
+                rs = []
+
+                def take(r, link=None):
+                    if r.find(W + "footnoteRef") is not None or r.find(W + "endnoteRef") is not None:
+                        return
+                    t = "".join(x.text or "" for x in r.iter(W + "t"))
+                    if t:
+                        m = {k: x for k, x in self._marks(r.find(W + "rPr")).items() if k in page_doc.NOTE_MARKS}
+                        rs.append({"t": t, **m, **({"link": link} if link else {})})
+                for ch in p:
+                    if ch.tag == W + "r":
+                        take(ch)
+                    elif ch.tag == W + "hyperlink":
+                        tgt = rels.get(ch.get(R + "id"), (None, False))
+                        an = ch.get(W + "anchor") or ""
+                        lk = tgt[0] if tgt[0] and tgt[1] and re.match(r"^(https?:|mailto:)", tgt[0]) else ("#" + an if an and self._bm_ok(an) else None)
+                        for r in ch.findall(W + "r"):
+                            take(r, lk)
+                while rs and not rs[0]["t"].lstrip():  # 문단 앞뒤 빈칸(_note 의 strip 과 같게)
+                    rs.pop(0)
+                if rs:
+                    rs[0] = {**rs[0], "t": rs[0]["t"].lstrip()}
+                while rs and not rs[-1]["t"].rstrip():
+                    rs.pop()
+                if rs:
+                    rs[-1] = {**rs[-1], "t": rs[-1]["t"].rstrip()}
+                paras.append(rs)
+            while paras and not paras[0]:
+                paras.pop(0)
+            while paras and not paras[-1]:
+                paras.pop()
+            got = []
+            for k, rs in enumerate(paras):
+                if k:
+                    got.append({"t": "\n"})
+                got += rs
+            got = [r for r in got if r["t"]]
+            if "".join(r["t"] for r in got) == plain and any(len(r) > 1 for r in got):
+                out = got
+        cache[(kind, i)] = out
+        return out
 
     def _warn(self, msg):
         if msg not in self.warn:
@@ -1109,23 +1165,25 @@ class Reader:
                     objs.append(it["__obj"])
                 elif "__fn" in it:  # 각주 - 바로 앞 글자에 단다(앞에 글이 없으면 표시 글자 ※ 를 둔다)
                     last = runs[-1] if runs and "t" in runs[-1] and runs[-1]["t"] and not runs[-1].get("fn") else None
+                    nm = {"fn": it["__fn"], **({"fnr": it["__fnr"]} if it.get("__fnr") else {})}  # 각주 글 + 서식 조각(있으면)
                     if last is None:
-                        runs.append({"t": "※", "fn": it["__fn"]})
+                        runs.append({"t": "※", **nm})
                     elif len(last["t"]) > 1:
                         runs[-1] = {**last, "t": last["t"][:-1]}
-                        runs.append({**last, "t": last["t"][-1], "fn": it["__fn"]})
+                        runs.append({**last, "t": last["t"][-1], **nm})
                     else:
-                        last["fn"] = it["__fn"]
+                        last.update(nm)
                 elif "__en" in it:  # 미주 - 각주와 같이 바로 앞 글자에(그 글자에 각주가 있어도 된다 · 앞에 글이 없으면 ※). 묶음 블록은 page_doc.normalize 가 문서 끝에 둔다
                     last = runs[-1] if runs and "t" in runs[-1] and runs[-1]["t"] and not runs[-1].get("en") and not runs[-1].get("img") else None
+                    nm = {"en": it["__en"], **({"enr": it["__enr"]} if it.get("__enr") else {})}
                     if last is None:
-                        runs.append({"t": "※", "en": it["__en"]})
+                        runs.append({"t": "※", **nm})
                     elif len(last["t"]) > 1:
-                        head = {k: v for k, v in last.items() if k != "fn"}  # 각주 번호는 조각 끝(끝 글자)에 있었다 - 끝 글자 쪽에 남긴다
+                        head = {k: v for k, v in last.items() if k not in ("fn", "fnr")}  # 각주 번호는 조각 끝(끝 글자)에 있었다 - 끝 글자 쪽에 남긴다
                         runs[-1] = {**head, "t": last["t"][:-1]}
-                        runs.append({**last, "t": last["t"][-1], "en": it["__en"]})
+                        runs.append({**last, "t": last["t"][-1], **nm})
                     else:
-                        last["en"] = it["__en"]
+                        last.update(nm)
                 elif "__break" in it:
                     if runs:
                         flush()
@@ -1564,6 +1622,10 @@ class Reader:
         instr = "".join([t.text or "" for t in body.iter(W + "instrText")] + [" " + (f.get(W + "instr") or "") + " " for f in body.iter(W + "fldSimple")])
         self.bm_refd = set(re.findall(r"\b(?:PAGEREF|REF)\s+([^\s\\\"]+)", instr)) | set(re.findall(r'HYPERLINK\s+\\l\s+"([^"]+)"', instr))
         self.bm_refd |= {h.get(W + "anchor") for h in body.iter(W + "hyperlink") if h.get(W + "anchor")}
+        for part in ("footnotes", "endnotes"):  # 각주 · 미주 글의 문서 안 링크가 가리키는 책갈피도
+            px = self._xml(f"word/{part}.xml")
+            if px is not None:
+                self.bm_refd |= {h.get(W + "anchor") for h in px.iter(W + "hyperlink") if h.get(W + "anchor")}
         blocks = self._blocks(body)
         sects = [s for s in body.iter(W + "sectPr")]
         sect = body.find(W + "sectPr") if body.find(W + "sectPr") is not None else (sects[-1] if sects else None)

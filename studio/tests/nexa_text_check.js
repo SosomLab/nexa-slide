@@ -204,7 +204,7 @@ eq("줄바꿈에서 줄을 나눈다(서식 유지 · 빈 줄)", T.splitLines([{
 }
 // 댓글 표지(cm) - 공백으로 이은 정렬된 스레드 id · 전용 함수로만 단다(페이지 댓글 · DOCX 와 같은 규칙)
 {
-  eq("cm - MARKS 끝(img 다음 · 그 뒤 필드 ref · seq)", T.MARKS.slice(-4), ["img", "cm", "ref", "seq"]);
+  eq("cm - MARKS 끝(img 다음 · 그 뒤 필드 ref · seq · 각주 · 미주 서식 fnr · enr)", T.MARKS.slice(-6), ["img", "cm", "ref", "seq", "fnr", "enr"]);
   const P = () => [{ id: "p1", type: "p", runs: [{ t: "가나다라마" }] }, { id: "p2", type: "p", runs: [{ t: "바사아" }] }];
   const a1 = T.cmAdd(P(), { id: "p1", off: 1 }, { id: "p1", off: 3 }, "c7");
   eq("cmAdd - 한 문단 구간", a1[0].runs, [{ t: "가" }, { t: "나다", cm: "c7" }, { t: "라마" }]);
@@ -273,6 +273,13 @@ eq("줄바꿈에서 줄을 나눈다(서식 유지 · 빈 줄)", T.splitLines([{
   eq("필드 - 굵게를 걸 수 있다 · ref 는 서식으로 걸지 않는다", [T.setMark(F, 4, 5, "b", true)[2], T.setMark(F, 0, 2, "ref", { to: "x" })], [{ t: O, b: true, ref: { to: "a" } }, T.normalize(F)]);
   eq("필드 - 서식 지우기에 남는다", T.clearMarks(F, 0, 8), [{ t: "보라 " }, { t: O, ref: { to: "a" } }, { t: O, ref: { to: "a" } }, { t: O, seq: "그림" }, { t: "끝" }]);
   eq("필드 - 슬라이드 표기에서는 뺀다", T.markupRuns(F), [{ t: "보라 끝" }]);
+  // 각주 · 미주 글의 서식(Word 충실도 3-6) - fn 글과 같을 때만 · 글을 고치면(다르면) 서식은 떨어진다 · 치는 글로 번지지 않는다
+  const FR = [{ t: "굵게", b: true }, { t: " 보통 " }, { t: "링크", link: "https://x.y" }];
+  eq("각주 서식 - 글이 같으면 남는다", T.normalize([{ t: "가", fn: "굵게 보통 링크", fnr: FR }])[0].fnr, FR);
+  eq("각주 서식 - 글이 다르면 · fn 이 없으면 뗀다", [T.normalize([{ t: "가", fn: "다른 글", fnr: FR }])[0].fnr, T.normalize([{ t: "가", fnr: FR }])[0].fnr], [undefined, undefined]);
+  eq("각주 서식 - setMark 로 fn 을 바꾸면 서식이 떨어진다", T.setMark([{ t: "가", fn: "굵게 보통 링크", fnr: FR }], 0, 1, "fn", "새 글"), [{ t: "가", fn: "새 글" }]);
+  eq("각주 서식 - 끝에서 친 글로 번지지 않는다", T.insertText([{ t: "가", fn: "굵게 보통 링크", fnr: FR }], 1, "나"), [{ t: "가", fn: "굵게 보통 링크", fnr: FR }, { t: "나" }]);
+  eq("각주 서식 - 허용 서식만(noteRuns)", T.noteRuns([{ t: "가", b: true, font: "x", fn: "y" }, { t: "" }]), [{ t: "가", b: true }]);
   eq("문단 나누기 - 책갈피(bm)는 앞 문단에만", T.splitBlock({ id: "p", type: "p", bm: "가", runs: [{ t: "가나" }] }, 1, "q").map((b) => b.bm || null), ["가", null]);
 }
 n++;

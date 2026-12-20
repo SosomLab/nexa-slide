@@ -3454,7 +3454,11 @@
     for (const [k, list] of by) {
       const d = document.createElement("div"); d.className = "pg-fnotes"; d.dataset.page = k + 1;
       d.style.left = box.l + "mm"; d.style.width = box.cw + "mm"; d.style.top = `calc(${k * sheet}px + ${box.h - box.b}mm)`;
-      for (const sp of list) { const n = document.createElement("div"); n.className = "pg-fnote"; const s = document.createElement("sup"); s.textContent = sp.dataset.fnn || ""; n.append(s, sp.dataset.fn); d.appendChild(n); }
+      for (const sp of list) {
+        const n = document.createElement("div"); n.className = "pg-fnote"; const s = document.createElement("sup"); s.textContent = sp.dataset.fnn || ""; n.append(s);
+        if (sp._fnr) { const w = document.createElement("span"); T.fillRuns(w, T.noteRuns(sp._fnr), ctx); if (w.lastChild && w.lastChild.tagName === "BR") w.lastChild.remove(); n.append(w); } else n.append(sp.dataset.fn);  // 서식 있는 각주 글(fnr)
+        d.appendChild(n);
+      }
       layer.appendChild(d);
     }
   }

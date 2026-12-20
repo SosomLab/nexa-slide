@@ -16,7 +16,8 @@ import re
 
 import shape_style
 
-MARKS = ("b", "i", "u", "s", "c", "hl", "sup", "sub", "ds", "caps", "sp", "uc", "font", "size", "link", "ruby", "fn", "en", "img", "cm", "ref", "seq")
+MARKS = ("b", "i", "u", "s", "c", "hl", "sup", "sub", "ds", "caps", "sp", "uc", "font", "size", "link", "ruby", "fn", "en", "img", "cm", "ref", "seq", "fnr", "enr")
+NOTE_MARKS = ("b", "i", "u", "s", "c", "hl", "sup", "sub", "ds", "link")  # 각주 · 미주 글(fnr · enr)의 서식 - fn · en 글과 글자까지 같을 때만(다르면 정규화가 뗀다)
 ATOMS = ("img", "ref", "seq")  # 글 한 글자(OBJ)짜리 조각 - 그림 · 상호 참조 필드 {to, show?: text | page} · 캡션 번호 필드(이름) - nexa-text.js 와 같다
 BM_RE = re.compile(r"^[^\W\d]\w{0,39}$")  # 책갈피 이름(문단 bm) - 글자나 _ 로 시작 · 글자 · 숫자 · _ 40자 이하(Word 책갈피 규칙)
 REF_SHOW = ("text", "page")
@@ -104,6 +105,9 @@ def norm_runs(runs):
             del m["ref"]
         if "seq" in m and not isinstance(m["seq"], str):
             del m["seq"]
+        for k, rk in (("fn", "fnr"), ("en", "enr")):  # 각주 · 미주 글과 어긋난 서식은 뗀다(nexa-text.js normalize 와 같다)
+            if rk in m and not (isinstance(m[rk], list) and m.get(k) and "".join(x["t"] for x in note_runs(m[rk])) == m[k]):
+                del m[rk]
         if "img" in m:  # 한 조각에 필드는 하나
             m.pop("ref", None)
             m.pop("seq", None)
@@ -126,6 +130,11 @@ def norm_runs(runs):
         else:
             out.append({"t": t, **m})
     return out
+
+
+def note_runs(rs):
+    """각주 · 미주 글의 서식 조각 - 글 + 허용 서식만(nexa-text.js noteRuns 와 같다)."""
+    return [{"t": r["t"], **{k: r[k] for k in NOTE_MARKS if _on(r.get(k))}} for r in (rs if isinstance(rs, list) else []) if isinstance(r, dict) and isinstance(r.get("t"), str) and r["t"]]
 
 
 def run_images(doc):
@@ -298,7 +307,7 @@ def link_targets(doc):
             out.setdefault(b.get("id"), b["bm"])
     names = set(out.values())
     for b in body_blocks(doc):
-        for r in b.get("runs") or []:
+        for r in [x for r0 in b.get("runs") or [] for x in [r0, *note_runs(r0.get("fnr")), *note_runs(r0.get("enr"))]]:  # 각주 · 미주 글의 링크도
             to = r["ref"]["to"] if isinstance(r.get("ref"), dict) else (r["link"][1:] if isinstance(r.get("link"), str) and r["link"].startswith("#") else None)
             if not to or to in names:
                 continue
@@ -385,6 +394,11 @@ def _check_runs(runs, where):
             return f"{where}: 각주(fn)는 글(1~2000자)"
         if "en" in r and (not isinstance(r["en"], str) or not r["en"].strip() or len(r["en"]) > 2000):
             return f"{where}: 미주(en)는 글(1~2000자)"
+        for k, rk in (("fn", "fnr"), ("en", "enr")):
+            if rk in r:
+                rs = r[rk]
+                if not (isinstance(rs, list) and rs and all(isinstance(x, dict) and isinstance(x.get("t"), str) and set(x) <= {"t", *NOTE_MARKS} for x in rs)) or "".join(x["t"] for x in rs) != r.get(k):
+                    return f"{where}: {rk} 는 {k} 글과 같은 글의 조각 목록(서식 {', '.join(NOTE_MARKS)})"
         if "img" in r:
             e = _check_img(r["img"], r["t"])
             if e:

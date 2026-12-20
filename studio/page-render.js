@@ -125,7 +125,7 @@
    *  page_doc.py endnotes 와 같은 규칙(tests/page_render_check.js) */
   function endnoteList(doc) {
     const out = [];
-    const runsOf = (b) => { for (const r of (b && Array.isArray(b.runs) ? b.runs : [])) if (r && typeof r.en === "string" && r.en) out.push({ block: b.id, text: r.en }); };
+    const runsOf = (b) => { for (const r of (b && Array.isArray(b.runs) ? b.runs : [])) if (r && typeof r.en === "string" && r.en) out.push({ block: b.id, text: r.en, ...(Array.isArray(r.enr) ? { runs: r.enr } : {}) }); };
     for (const b of (doc && doc.blocks) || []) {
       if (!b) continue;
       if (b.type === "table") { for (const row of b.rows || []) for (const c of (row && row.cells) || []) for (const x of (c && c.blocks) || []) runsOf(x); }
@@ -146,7 +146,8 @@
     const items = list.map((x, k) => {
       const it = d.createElement("tr"); it.className = "pg-en-item"; it.dataset.k = String(k);
       const no = d.createElement("td"); no.className = "pg-en-no"; no.textContent = roman(k + 1) + ".";
-      const tx = d.createElement("td"); tx.className = "pg-en-text"; tx.textContent = x.text;
+      const tx = d.createElement("td"); tx.className = "pg-en-text";
+      if (x.runs && root.NexaText) root.NexaText.fillRuns(tx, root.NexaText.noteRuns(x.runs), ctx); else tx.textContent = x.text;  // 서식 있는 미주 글(enr)
       it.append(no, tx); return it;
     });
     body.append(head, ...items);

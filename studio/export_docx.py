@@ -173,6 +173,26 @@ def _text(t):
     return "".join(out)
 
 
+def _note_body(t, rs, ctx, rels):
+    """각주 · 미주 글 → 글 조각 XML. 서식 조각(fnr · enr)이 있으면 조각마다 서식 · 링크(문서 안 = w:anchor · 밖 = 그 부분의 관계 rels 에 더함), 없으면 전과 같은 한 조각."""
+    if not rs:
+        return f'<w:r><w:t xml:space="preserve">{escape(t)}</w:t></w:r>'
+    out = []
+    for r in page_doc.note_runs(rs):
+        x = f'<w:r>{_rpr(r, ctx)}{_text(r["t"])}</w:r>'
+        lk = r.get("link") if isinstance(r.get("link"), str) else None
+        if lk and lk.startswith("#"):
+            name = _anchor(ctx, lk[1:])
+            if name:
+                x = f'<w:hyperlink w:anchor="{escape(name)}" w:history="1">{x}</w:hyperlink>'
+        elif lk:
+            rid = f"rId{len(rels) + 1}"
+            rels.append((rid, "http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink", lk, True))
+            x = f'<w:hyperlink r:id="{rid}" w:history="1">{x}</w:hyperlink>'
+        out.append(x)
+    return "".join(out)
+
+
 def _anchor(ctx, to):
     """문서 안 링크 · 상호 참조의 대상 → 책갈피 이름(대상이 없으면 None)."""
     t = page_doc.ref_target(ctx.doc, to) if ctx.doc is not None else None
@@ -207,13 +227,13 @@ def _runs(runs, ctx):
             if ctx.no_notes:
                 x += f'<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:t xml:space="preserve">[주: {escape(str(r["fn"]))}]</w:t></w:r>'
             else:
-                ctx.notes.append(str(r["fn"]))
+                ctx.notes.append((str(r["fn"]), r.get("fnr")))
                 x += f'<w:r><w:rPr><w:rStyle w:val="FootnoteReference"/></w:rPr><w:footnoteReference w:id="{len(ctx.notes) + 1}"/></w:r>'
         if r.get("en"):  # 미주 - 각주와 같은 자리(각주가 같이 걸리면 각주 번호 뒤). 글은 Word 가 문서 끝에 모은다(묶음 블록은 내보내지 않는다)
             if ctx.no_notes:
                 x += f'<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:t xml:space="preserve">[미주: {escape(str(r["en"]))}]</w:t></w:r>'
             else:
-                ctx.enotes.append(str(r["en"]))
+                ctx.enotes.append((str(r["en"]), r.get("enr")))
                 x += f'<w:r><w:rPr><w:rStyle w:val="EndnoteReference"/><w:vertAlign w:val="superscript"/></w:rPr><w:endnoteReference w:id="{len(ctx.enotes) + 1}"/></w:r>'
         if isinstance(r.get("link"), str) and r["link"].startswith("#"):  # 문서 안 링크 - 책갈피로(대상이 없으면 글만)
             name = _anchor(ctx, r["link"][1:])
@@ -1148,15 +1168,22 @@ def build(doc, fonts=None, colors=None, images=None, tz=None, toc_pages=None, up
     sect = _sect(ctx)
     bgc = str(page.get("bg") or "").lstrip("#").upper()  # 쪽 배경색 - w:background(본문 앞) + settings displayBackgroundShape(Word 가 화면 · 인쇄에 보이게)
     document = XML + f"<w:document {NS}>{'<w:background w:color=' + chr(34) + bgc + chr(34) + '/>' if bgc else ''}<w:body>{body}{sect}</w:body></w:document>"
+    note_rels = {}  # 각주 · 미주 부분의 관계 파일(밖 링크가 있을 때만)
     if ctx.notes:  # 각주 부분 - id 0·1 은 본문과 각주 사이 구분선(Word 가 요구한다), 2 부터가 각주
         fref = '<w:r><w:rPr><w:rStyle w:val="FootnoteReference"/></w:rPr><w:footnoteRef/></w:r><w:r><w:t xml:space="preserve"> </w:t></w:r>'
-        notes = "".join(f'<w:footnote w:id="{k + 2}"><w:p><w:pPr><w:pStyle w:val="FootnoteText"/></w:pPr>{fref}<w:r><w:t xml:space="preserve">{escape(t)}</w:t></w:r></w:p></w:footnote>' for k, t in enumerate(ctx.notes))
+        fn_rels = []  # 각주 부분의 관계(밖 링크) - 있을 때만 word/_rels/footnotes.xml.rels
+        notes = "".join(f'<w:footnote w:id="{k + 2}"><w:p><w:pPr><w:pStyle w:val="FootnoteText"/></w:pPr>{fref}{_note_body(t, rs, ctx, fn_rels)}</w:p></w:footnote>' for k, (t, rs) in enumerate(ctx.notes))
+        if fn_rels:
+            note_rels["word/_rels/footnotes.xml.rels"] = fn_rels
         parts["word/footnotes.xml"] = XML + (f'<w:footnotes {NS}><w:footnote w:type="separator" w:id="0"><w:p><w:r><w:separator/></w:r></w:p></w:footnote>'
                                              f'<w:footnote w:type="continuationSeparator" w:id="1"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:footnote>{notes}</w:footnotes>')
         ctx.rel("http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes", "footnotes.xml")
     if ctx.enotes:  # 미주 부분 - 각주와 같은 꼴(id 0·1 = 구분선)
         eref = '<w:r><w:rPr><w:rStyle w:val="EndnoteReference"/><w:vertAlign w:val="superscript"/></w:rPr><w:endnoteRef/></w:r><w:r><w:t xml:space="preserve"> </w:t></w:r>'
-        enotes = "".join(f'<w:endnote w:id="{k + 2}"><w:p><w:pPr><w:pStyle w:val="EndnoteText"/></w:pPr>{eref}<w:r><w:t xml:space="preserve">{escape(t)}</w:t></w:r></w:p></w:endnote>' for k, t in enumerate(ctx.enotes))
+        en_rels = []
+        enotes = "".join(f'<w:endnote w:id="{k + 2}"><w:p><w:pPr><w:pStyle w:val="EndnoteText"/></w:pPr>{eref}{_note_body(t, rs, ctx, en_rels)}</w:p></w:endnote>' for k, (t, rs) in enumerate(ctx.enotes))
+        if en_rels:
+            note_rels["word/_rels/endnotes.xml.rels"] = en_rels
         parts["word/endnotes.xml"] = XML + (f'<w:endnotes {NS}><w:endnote w:type="separator" w:id="0"><w:p><w:r><w:separator/></w:r></w:p></w:endnote>'
                                             f'<w:endnote w:type="continuationSeparator" w:id="1"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:endnote>{enotes}</w:endnotes>')
         ctx.rel("http://schemas.openxmlformats.org/officeDocument/2006/relationships/endnotes", "endnotes.xml")
@@ -1197,6 +1224,8 @@ def build(doc, fonts=None, colors=None, images=None, tz=None, toc_pages=None, up
         z.writestr("word/settings.xml", settings)
         for name, xml in parts.items():
             z.writestr(name, xml)
+        for name, items in note_rels.items():
+            z.writestr(name, rel_xml(items))
         for name, xml in cm_parts.items():
             z.writestr(name, xml)
         for name, data in ctx.media.items():
