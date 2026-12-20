@@ -313,7 +313,7 @@ EXPECT = {
     "num10": {"type": "bullets", "x": NUM["x"], "y": NUM["y"], "w": NUM["w"], "h": NUM["h"], "size": 24, "marker": "1.", "items": [t for t, _l, _b in NUM_P]},
     "num10Scr": {"glyphs": [f"{k}." for k in range(1, 11)], "pads": [46] * 10},
     "nbn": {"type": "bullets", "x": NBN["x"], "y": NBN["y"], "w": NBN["w"], "h": NBN["h"], "size": 24, "marker": "1.", "items": ["앞", {"text": "번호 없음", "bullet": False}, "뒤"]},
-    "nbnScr": {"glyphs": ["1.", "1."], "pads": [33, 33, 33]},  # 글머리 없음 문단(kind off)은 그 수준 글 시작과 같은 x(fc14f68 - marL 유지 · indent 0 · 번호 폭 계산에서 뺌)
+    "nbnScr": {"glyphs": ["1.", "1."], "pads": [33, 0, 33]},  # 글머리 없음 문단(kind off)은 목록 왼쪽 끝(요소 indentLeft · 없으면 0) - PowerPoint 실측(4340e8c)
     "num10No": ["start", "subMarker"],
     "para": {"type": "text", "x": PARA["x"], "y": PARA["y"], "w": PARA["w"], "h": PARA["h"], "size": 24, "text": "\n".join(PARA_T),
              "align": "justify", "spaceBefore": 8, "spaceAfter": 16, "indentLeft": 24, "indentFirst": -24},  # 6pt = 600/75 = 8px · 12pt = 16px · marL 24 · indent -24
@@ -409,7 +409,7 @@ const m={gn:glyphs(bn.id),pn:pads(bn.id),gr:glyphs(br.id),pr:pads(br.id)};
 return (same(m.gn,X.ppnScr.glyphs)&&same(m.pn,X.ppnScr.pads)&&same(m.gr,X.romScr.glyphs)&&same(m.pr,X.romScr.pads))||J(m);"""},
         {"name": "①-3 덱 A 5장(c4f692d · 1415120) - PowerPoint 꼴 번호 열 문단(arabicPeriod · startAt 없음) → 덱 bullets marker '1.' · items 항목 1 ~ 항목 10(글 앞 번호 없음) · start/subMarker 없음 + "
                  "화면 기호 1. ~ 10. · 글 시작 46px 열 개(levelHangs = '10.' 폭) · 화면에서 잰 글 x 열 개가 모두 같음 / "
-                 "가운데 buNone(앞 · 번호 없음 · 뒤) → marker '1.' · items ['앞', {text:'번호 없음', bullet:false}, '뒤'] + 화면 기호 1. · 1.(뒤는 다시 1부터 · 가운데 기호 없음) · 글 시작 33 · 33 · 33px(fc14f68 - 글머리 없는 항목도 그 수준 글 시작)",
+                 "가운데 buNone(앞 · 번호 없음 · 뒤) → marker '1.' · items ['앞', {text:'번호 없음', bullet:false}, '뒤'] + 화면 기호 1. · 1.(뒤는 다시 1부터 · 가운데 기호 없음) · 글 시작 33 · 0 · 33px(4340e8c - PowerPoint 실측: 글머리 끈 문단은 목록 왼쪽 끝)",
          "js": PRE + deck_a + r"""
 if(!await goDeck(ida,5)) return 'cannot open A/5 '+J({id:S.id,cur:S.cur});
 await esc();
