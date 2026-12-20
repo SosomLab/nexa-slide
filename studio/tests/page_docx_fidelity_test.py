@@ -150,8 +150,10 @@ d, _, w = imp(para(run("탭") , '<w:tabs><w:tab w:val="left" w:pos="2000"/></w:t
               styles='<w:style w:type="table" w:styleId="G1"><w:name w:val="Grid Table 4"/><w:tblStylePr w:type="firstRow"><w:rPr><w:b/></w:rPr></w:tblStylePr></w:style>')
 for key, frag in (("탭", "탭 위치 1곳"), ("문단 테두리", "문단 테두리 1곳"), ("문서 안 링크", "문서 안 링크"), ("책갈피", "책갈피 1개"), ("글꼴", "글꼴 이름 1곳"),
                   ("떠 있는 표", "떠 있는 표 1개"), ("표 스타일", "조건부 서식"), ("쪽 테두리", "쪽 테두리"), ("줄 번호", "줄 번호"),
-                  ("5단", "5단 이상"), ("배경", "쪽 배경색")):
+                  ("5단", "5단 이상")):
     check(f"경고 - {key}", any(frag in x for x in w), w)
+check("쪽 배경색 · 쪽 테두리(위 변만 → 네 변 · 경고) · 줄 번호는 옮긴다(3-3)", d["page"].get("bg") == "#fff2cc" and d["page"].get("border") == {"w": 0.5, "c": "#000000", "space": 0, "from": "text"}
+      and d["page"].get("lineNum") == {"by": 1} and not any("배경" in x for x in w), (d["page"].get("bg"), d["page"].get("border"), d["page"].get("lineNum"), w))
 check("5단 이상 → 4단", (d["page"].get("columns") or {}).get("count") == 4, d["page"].get("columns"))
 
 # 5. 제목 4~9 - 제목 4~6 은 살리고 7~9 는 6 으로
@@ -450,6 +452,25 @@ check("Word 꼴 - 결과 글로 옮긴 상호 참조 경고(2곳)", any("상호 
 d, _, w = imp(para(run("가") + '<w:bookmarkStart w:id="1" w:name="장1"/><w:bookmarkEnd w:id="1"/>'), )
 check("사람이 단 책갈피(가리키는 것 없어도) 살림 · 경고 없음", d["blocks"][0].get("bm") == "장1" and not any("책갈피" in x for x in w), (d["blocks"], w))
 check("변경 비교 이름 - 책갈피", '"bm": "책갈피"' in (Path(__file__).resolve().parents[1] / "deckdiff.py").read_text(encoding="utf-8"))
+
+# ================================================================ Word 충실도 3-3 - 쪽 배경색 · 쪽 테두리 · 줄 번호
+PG3 = {"bg": "#fdf6e3", "border": {"w": 1.5, "c": "#1f4e79", "dash": "double", "space": 20}, "lineNum": {"by": 5, "start": 3, "restart": "continuous", "dist": 4}}
+check("검사 - 쪽 배경 · 테두리 · 줄 번호 통과", P.validate(P.new_page("v", "v", {"page": PG3})) is None, P.validate(P.new_page("v", "v", {"page": PG3})))
+for bad, why in (({"bg": "red"}, "bg #RRGGBB"), ({"border": {"w": 9, "c": "#000000"}}, "테두리 굵기"), ({"border": {"w": 1, "c": "#000000", "dash": "wave"}}, "테두리 모양"),
+                 ({"border": {"w": 1, "c": "#000000", "from": "page"}}, "from 은 text 만"), ({"lineNum": {"by": 0}}, "줄 번호 by"), ({"lineNum": {"by": 1, "restart": "page"}}, "줄 번호 restart")):
+    check(f"검사 - 틀린 것 막음: {why}", P.validate(P.new_page("v", "v", {"page": bad})) is not None)
+doc, data = build([{"id": "a", "type": "p", "runs": [{"t": "가"}]}], page=PG3)
+dx, sx = part(data, "word/document.xml"), part(data, "word/settings.xml")
+check("export - w:background(본문 앞) · displayBackgroundShape(settings 맨 앞)", '<w:background w:color="FDF6E3"/><w:body>' in dx and "<w:displayBackgroundShape/><w:defaultTabStop" in sx, (dx[:400], sx[:300]))
+check("export - pgBorders(쪽 가장자리 · 네 변 · 이중 · 1.5pt=12 · 색 · 24 대신 20) · pgMar 뒤", '<w:gutter="0"/>' not in dx and 'w:gutter="0"/><w:pgBorders w:offsetFrom="page"><w:top w:val="double" w:sz="12" w:space="20" w:color="1F4E79"/>' in dx and dx.count('w:val="double" w:sz="12"') == 4, dx[-700:])
+check("export - lnNumType(5줄마다 · 시작 3 = start 2 · 4mm · 이어서) · pgBorders 뒤", '</w:pgBorders><w:lnNumType w:countBy="5" w:start="2" w:distance="227" w:restart="continuous"/>' in dx, dx[-400:])
+_, plain = build([{"id": "a", "type": "p", "runs": [{"t": "가"}]}])
+check("쪽 배경 · 테두리 · 줄 번호가 없으면 전과 같은 글", all(x not in part(plain, "word/document.xml") + part(plain, "word/settings.xml") for x in ("background", "pgBorders", "lnNumType", "displayBackgroundShape")))
+r, _, w = back(data)
+check("왕복 - 쪽 배경 · 테두리 · 줄 번호 같은 값", {k: r["page"].get(k) for k in ("bg", "border", "lineNum")} == PG3, ({k: r["page"].get(k) for k in ("bg", "border", "lineNum")}, w))
+check("왕복 - 경고는 줄 번호(화면에 안 그림)만", [x for x in w if "쪽 테두리" in x or "배경" in x] == [] and any("줄 번호" in x for x in w), w)
+_, d2 = build([{"id": "a", "type": "p", "runs": [{"t": "가"}]}], page={"border": {"w": 0.5, "c": "#000000", "space": 4, "from": "text"}})
+check("export - 본문에서 재는 테두리(offsetFrom text)", '<w:pgBorders w:offsetFrom="text"><w:top w:val="single" w:sz="4" w:space="4" w:color="000000"/>' in part(d2, "word/document.xml") and back(d2)[0]["page"]["border"] == {"w": 0.5, "c": "#000000", "space": 4, "from": "text"})
 
 print()
 print(f"실패 {len(fails)} / {n}" if fails else f"전부 통과 ({n}사례)")

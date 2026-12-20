@@ -883,6 +883,31 @@ def _blocks_in(blocks, ctx, width_mm, style_ids, head):
     return "".join(out)
 
 
+PG_BORDER_VAL = {"single": "single", "double": "double", "dot": "dotted", "dash": "dashed"}
+
+
+def _pg_borders(page):
+    """쪽 테두리(page.border) → w:pgBorders(네 변 같게) - 없으면 "". 자리 = 쪽 가장자리에서 space pt(기본 24) · from text 면 본문에서."""
+    b = page.get("border")
+    if not isinstance(b, dict):
+        return ""
+    sz = max(2, min(96, int(round(float(b.get("w") or 0.5) * 8))))  # 1/8 pt
+    val, c, sp = PG_BORDER_VAL.get(b.get("dash"), "single"), str(b.get("c") or "#000000").lstrip("#").upper(), int(round(float(b.get("space", 24 if b.get("from") != "text" else 4))))
+    side = lambda k: f'<w:{k} w:val="{val}" w:sz="{sz}" w:space="{sp}" w:color="{c}"/>'  # noqa: E731
+    return f'<w:pgBorders w:offsetFrom="{"text" if b.get("from") == "text" else "page"}">' + "".join(side(k) for k in ("top", "left", "bottom", "right")) + "</w:pgBorders>"
+
+
+def _ln_num(page):
+    """줄 번호(page.lineNum) → w:lnNumType - 없으면 "". start 는 Word 처럼 (첫 번호 - 1) 로 적는다(1 이면 적지 않음)."""
+    ln = page.get("lineNum")
+    if not isinstance(ln, dict):
+        return ""
+    st = int(ln.get("start") or 1)
+    rs = {"section": "newSection", "continuous": "continuous"}.get(ln.get("restart"))
+    return (f'<w:lnNumType w:countBy="{int(ln.get("by") or 1)}"' + (f' w:start="{st - 1}"' if st != 1 else "") + (f' w:distance="{tw(ln["dist"])}"' if ln.get("dist") else "")
+            + (f' w:restart="{rs}"' if rs else "") + "/>")
+
+
 def _sect(ctx):
     """지금 구역의 w:sectPr - 용지·여백은 문서 것, 단은 구역 것. 머리말·꼬리말 참조는 첫 구역에만(뒤 구역은 물려받는다), 둘째 구역부터는 이어서 시작."""
     s = ctx.sect
@@ -1112,10 +1137,12 @@ def build(doc, fonts=None, colors=None, images=None, tz=None, toc_pages=None, up
                 "pgnum": (f'<w:pgNumType{" w:fmt=" + chr(34) + pfmt + chr(34) if pfmt else ""}{" w:start=" + chr(34) + str(pst) + chr(34) if pst is not None else ""}/>' if pfmt or pst is not None else ""),
                 "pgfmt": (f'<w:pgNumType w:fmt="{pfmt}"/>' if pfmt else ""), "cw": box["cw"], "cols": {"count": pc.get("count", 1), "gap": pc.get("gap", 8), "line": bool(pc.get("line")), "widths": page_doc.col_ratio(pc)},
                 "inner": (f'<w:pgSz w:w="{tw(box["w"])}" w:h="{tw(box["h"])}"{orient}/>'
-                          f'<w:pgMar w:top="{tw(box["t"])}" w:right="{tw(box["r"])}" w:bottom="{tw(box["b"])}" w:left="{tw(box["l"])}" w:header="{tw(min(12.5, box["t"] / 2))}" w:footer="{tw(min(12.5, box["b"] / 2))}" w:gutter="0"/>')}
+                          f'<w:pgMar w:top="{tw(box["t"])}" w:right="{tw(box["r"])}" w:bottom="{tw(box["b"])}" w:left="{tw(box["l"])}" w:header="{tw(min(12.5, box["t"] / 2))}" w:footer="{tw(min(12.5, box["b"] / 2))}" w:gutter="0"/>'
+                          + _pg_borders(page) + _ln_num(page))}
     body = _blocks(doc["blocks"], ctx, box["cw"], style_ids)  # 구역 나누기를 만나면 그때까지의 구역을 닫는다(_sect) - 머리말·꼬리말을 먼저 만들어야 첫 구역이 참조를 갖는다
     sect = _sect(ctx)
-    document = XML + f"<w:document {NS}><w:body>{body}{sect}</w:body></w:document>"
+    bgc = str(page.get("bg") or "").lstrip("#").upper()  # 쪽 배경색 - w:background(본문 앞) + settings displayBackgroundShape(Word 가 화면 · 인쇄에 보이게)
+    document = XML + f"<w:document {NS}>{'<w:background w:color=' + chr(34) + bgc + chr(34) + '/>' if bgc else ''}<w:body>{body}{sect}</w:body></w:document>"
     if ctx.notes:  # 각주 부분 - id 0·1 은 본문과 각주 사이 구분선(Word 가 요구한다), 2 부터가 각주
         fref = '<w:r><w:rPr><w:rStyle w:val="FootnoteReference"/></w:rPr><w:footnoteRef/></w:r><w:r><w:t xml:space="preserve"> </w:t></w:r>'
         notes = "".join(f'<w:footnote w:id="{k + 2}"><w:p><w:pPr><w:pStyle w:val="FootnoteText"/></w:pPr>{fref}<w:r><w:t xml:space="preserve">{escape(t)}</w:t></w:r></w:p></w:footnote>' for k, t in enumerate(ctx.notes))
@@ -1151,7 +1178,7 @@ def build(doc, fonts=None, colors=None, images=None, tz=None, toc_pages=None, up
     eo = "<w:evenAndOddHeaders/>" if isinstance(page.get("even"), dict) else ""
     # 목차 쪽 번호를 모르면(편집기 값이 없으면) Word 가 열 때 필드를 갱신하게 - settings 순서: characterSpacingControl → updateFields → endnotePr
     upd = '<w:updateFields w:val="true"/>' if (tocs or prefs) and update_fields and not all(b in ctx.toc_pages for b in [*ctx.toc_marks, *prefs]) else ""  # 쪽 번호 참조도 값을 모르면  # 짝수 쪽 머리말 다르게(settings 순서: defaultTabStop → evenAndOddHeaders → characterSpacingControl)
-    settings = XML + f'<w:settings {NS}><w:defaultTabStop w:val="{tw(10)}"/>{eo}<w:characterSpacingControl w:val="doNotCompress"/>{upd}{enpr}<w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>'
+    settings = XML + f'<w:settings {NS}>{"<w:displayBackgroundShape/>" if bgc else ""}<w:defaultTabStop w:val="{tw(10)}"/>{eo}<w:characterSpacingControl w:val="doNotCompress"/>{upd}{enpr}<w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>'
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("[Content_Types].xml", types)

@@ -72,9 +72,9 @@ LOST = {
     "preview": "차트·포함 개체 {n}개는 미리 보기 그림으로 옮겼다",
     "sym": "기호 글꼴 문자 {n}개는 대응하는 유니코드를 몰라 코드 그대로 옮겼다",
     "h7": "제목 7~9 {n}곳은 제목 6 으로 옮겼다",
-    "pgborder": "쪽 테두리는 옮기지 않았다",
-    "bg": "쪽 배경색은 옮기지 않았다",
-    "lnnum": "줄 번호는 옮기지 않았다",
+    "pgborder": "쪽 테두리의 변마다 다른 모양 · 그림 테두리는 한 모양(첫 변)으로 옮겼다",
+    "bg": "쪽 배경의 그림 · 채우기 효과는 옮기지 않았다(색만)",
+    "lnnum": "줄 번호는 화면에 그리지 않는다(Word 로 내보내면 그대로 - 쪽 설정에서 끌 수 있다)",
     "vert": "세로쓰기 {n}곳은 가로쓰기로 옮겼다",
     "cols5": "5단 이상은 4단으로 옮겼다",
     "tabs": "탭 위치 {n}곳은 옮기지 않았다(기본 탭 간격으로)",
@@ -1576,7 +1576,7 @@ class Reader:
         objects = [o for o in self.objects if o.get("anchor") in top]
         if len(objects) != len(self.objects):
             self._warn("표 칸·머리말 안의 도형은 옮기지 않았다")
-        self._sect_lost(order, x)
+        self._sect_lost(order, x, page)
         self._list_runs(blocks)
         _strip_starts(blocks)
         for b in blocks:
@@ -1613,20 +1613,47 @@ class Reader:
                 cur = now
             prev_list = True
 
-    def _sect_lost(self, order, doc_x):
-        """구역 설정에서 옮기지 않는 것을 센다 - 첫 쪽 · 짝수 쪽 머리말 · 쪽 테두리 · 줄 번호 · 세로쓰기 · 쪽 배경."""
+    def _sect_lost(self, order, doc_x, page):
+        """구역 설정 - 쪽 테두리 · 줄 번호(첫 구역 것 - 문서 전체에 하나) · 쪽 배경색을 page 에 옮기고, 옮기지 않는 것(세로쓰기 · 변마다 다른 테두리 등)을 센다."""
         for s in order:
             if s is None:
                 continue
-            if s.find(W + "pgBorders") is not None:
-                self.lost["pgborder"] = 1
-            if s.find(W + "lnNumType") is not None:
-                self.lost["lnnum"] = 1
+            pb = s.find(W + "pgBorders")
+            if pb is not None and "border" not in page:
+                sides = [x for x in (pb.find(W + k) for k in ("top", "left", "bottom", "right")) if x is not None and v(x, "val") not in (None, "nil", "none")]
+                if sides:
+                    x0 = sides[0]
+                    try:
+                        w = max(0.25, min(6.0, int(v(x0, "sz", "4") or 4) / 8))
+                        sp = max(0, min(31, int(v(x0, "space", "0") or 0)))
+                    except ValueError:
+                        w, sp = 0.5, 0
+                    c = v(x0, "color") or "000000"
+                    dash = {"single": "single", "thick": "single", "double": "double", "dotted": "dot", "dashed": "dash", "dashSmallGap": "dash", "dotDash": "dash"}.get(v(x0, "val"))
+                    page["border"] = {"w": w, "c": "#" + (c.lower() if re.fullmatch(r"[0-9A-Fa-f]{6}", c) else "000000"), **({"dash": dash} if dash and dash != "single" else {}),
+                                      "space": sp, **({"from": "text"} if (v(pb, "offsetFrom") or "text") == "text" else {})}
+                    same = lambda a, b: all(v(a, k) == v(b, k) for k in ("val", "sz", "color", "space"))  # noqa: E731
+                    if len(sides) != 4 or not all(same(x0, x) for x in sides) or dash is None:
+                        self.lost["pgborder"] = 1
+            ln = s.find(W + "lnNumType")
+            if ln is not None and "lineNum" not in page:
+                try:
+                    by, st = int(v(ln, "countBy", "1") or 1), int(v(ln, "start", "0") or 0) + 1
+                except ValueError:
+                    by, st = 1, 1
+                rs = {"newSection": "section", "continuous": "continuous"}.get(v(ln, "restart"))
+                dist = mm(v(ln, "distance"))
+                if 1 <= by <= 100:
+                    page["lineNum"] = {"by": by, **({"start": min(32767, st)} if st > 1 else {}), **({"restart": rs} if rs else {}), **({"dist": round(min(50, dist), 1)} if dist else {})}
+                    self.lost["lnnum"] = 1
             if v(s.find(W + "textDirection"), "val") in VERT:
                 self._lose("vert")
         bg = doc_x.find(W + "background")
-        if bg is not None and (v(bg, "color") or "ffffff").lower() not in ("ffffff", "auto"):
-            self.lost["bg"] = 1
+        col = (v(bg, "color") or "ffffff") if bg is not None else "ffffff"
+        if re.fullmatch(r"[0-9A-Fa-f]{6}", col) and col.lower() != "ffffff":
+            page["bg"] = "#" + col.lower()
+        if bg is not None and len(bg):
+            self.lost["bg"] = 1  # 그림 · 그라데이션 채우기(v:background) - 색만
 
 
 def _strip_starts(blocks):

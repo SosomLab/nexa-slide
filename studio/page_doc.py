@@ -65,6 +65,10 @@ ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
 HF_VARIANTS = ("first", "even")
 # 쪽 번호(page.number)의 선택 필드 - fmt = 번호 꼴 · start = 첫 쪽 번호 · total = "n / N"(전체 쪽 수와 함께). 머리말·꼬리말 글의 자리 표시 {page} {pages} {date} {title}
 PAGE_NUM_FMTS = ("decimal", "lowerRoman", "upperRoman", "lowerLetter", "upperLetter", "dash")
+# 쪽 배경 · 쪽 테두리 · 줄 번호(Word 충실도 3-3) - 있을 때만. bg = "#RRGGBB" · border = {w: pt 0.25~6, c: "#RRGGBB", dash: single | double | dot | dash, space?: pt 0~31(기본 24), from?: "text"(본문에서 - 없으면 쪽 가장자리에서)}
+#   lineNum = {by: 1~100(몇 줄마다), start?: 1~32767(첫 번호), restart?: "section" | "continuous"(없으면 쪽마다), dist?: mm 0~50(본문과 사이)} - 줄 번호는 화면에 그리지 않고 DOCX 로 오간다
+PAGE_BORDER_DASH = ("single", "double", "dot", "dash")
+LNNUM_RESTART = ("section", "continuous")
 HF_FIELDS = ("page", "pages", "date", "title")
 DEFAULT_PAGE = {"size": "A4", "orient": "portrait", "margin": {"t": 25, "r": 20, "b": 25, "l": 20},
                 "header": {"blocks": []}, "footer": {"blocks": []}, "first": None, "number": {"show": False, "pos": "footer-center"}}
@@ -775,6 +779,18 @@ def validate(doc):
                 e = _check_blocks(hb.get("blocks", []), part, styles)
                 if e:
                     return e
+    hexc = lambda x: isinstance(x, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", x) is not None  # noqa: E731
+    isnum = lambda x: isinstance(x, (int, float)) and not isinstance(x, bool)  # noqa: E731
+    if "bg" in page and not hexc(page["bg"]):
+        return "쪽 배경 bg 는 #RRGGBB"
+    pb = page.get("border")
+    if pb is not None and not (isinstance(pb, dict) and set(pb) <= {"w", "c", "dash", "space", "from"} and isnum(pb.get("w")) and 0.25 <= pb["w"] <= 6 and hexc(pb.get("c"))
+                               and pb.get("dash", "single") in PAGE_BORDER_DASH and (not isnum(pb.get("space", 0)) or 0 <= pb.get("space", 0) <= 31) and isnum(pb.get("space", 0)) and pb.get("from", "text") == "text"):
+        return "쪽 테두리 border = {w: 0.25~6(pt), c: #RRGGBB, dash?: single | double | dot | dash, space?: 0~31(pt), from?: text}"
+    ln = page.get("lineNum")
+    if ln is not None and not (isinstance(ln, dict) and set(ln) <= {"by", "start", "restart", "dist"} and isinstance(ln.get("by"), int) and not isinstance(ln.get("by"), bool) and 1 <= ln["by"] <= 100
+                               and (isinstance(ln.get("start", 1), int) and 1 <= ln.get("start", 1) <= 32767) and ln.get("restart", "section") in LNNUM_RESTART and isnum(ln.get("dist", 0)) and 0 <= ln.get("dist", 0) <= 50):
+        return "줄 번호 lineNum = {by: 1~100, start?: 1~32767, restart?: section | continuous, dist?: 0~50(mm)}"
     num = page.get("number")
     if isinstance(num, dict):
         if "fmt" in num and num["fmt"] not in PAGE_NUM_FMTS:

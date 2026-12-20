@@ -193,8 +193,9 @@
    *  첫 쪽의 머리말·꼬리말은 id pgHeader · pgFooter(쪽 설정 확인용) */
   function drawSheets(n) {
     const box = S.box, page = S.deck.page || {}, num = page.number || {}, gap = flow ? flow.gap : 24;
-    const key = JSON.stringify([n, box, page.header, page.footer, page.first, page.even, num, gap, S.deck.title]);
+    const key = JSON.stringify([n, box, page.header, page.footer, page.first, page.even, num, gap, S.deck.title, page.bg, page.border]);
     S.pages = n; $("#paper").style.minHeight = `calc(${n * box.h}mm + ${(n - 1) * gap}px)`;
+    if (/^#[0-9a-f]{6}$/i.test(page.bg || "")) $("#paper").style.setProperty("--paper", page.bg); else $("#paper").style.removeProperty("--paper");  // 쪽 배경색 - 종이 장 · 여백 가림막이 같이 쓴다
     if (key === S.sheetKey) return; S.sheetKey = key;
     const sheets = $("#sheets"), covers = $("#covers"); sheets.replaceChildren(); covers.replaceChildren();
     for (let k = 0; k < n; k++) {
@@ -203,6 +204,7 @@
       const pb = document.createElement("div"); pb.className = "pg-pagebox"; pb.style.top = top; pb.style.height = box.h + "mm";
       for (const [cls, h] of [["t", box.t], ["b", box.b]]) { const m = document.createElement("div"); m.className = "pg-mask " + cls; m.style.height = h + "mm"; m.style[cls === "t" ? "top" : "bottom"] = "0"; pb.appendChild(m); }
       if (k < n - 1) { const bt = document.createElement("div"); bt.className = "pg-between"; bt.style.height = gap + "px"; pb.appendChild(bt); }
+      const bd = P.pageBorderCss(S.deck); if (bd) { const d = document.createElement("div"); d.className = "pg-pgborder"; Object.assign(d.style, bd); pb.appendChild(d); }  // 쪽 테두리(Word 충실도 3-3)
       for (const part of ["header", "footer"]) {
         const el = document.createElement("div"); el.className = "pg-hf"; if (k === 0) el.id = part === "header" ? "pgHeader" : "pgFooter";
         el.style.padding = `0 ${box.r}mm 0 ${box.l}mm`;
@@ -263,6 +265,11 @@
       <label>첫 쪽 머리말</label><div style="display:flex;gap:6px"><input type="text" id="psFHeader" maxlength="200" placeholder="비우면 첫 쪽 머리말 없음"><select id="psFHeaderAlign" style="width:96px">${opt(aligns, hfAlign("header", page.first || {}))}</select></div>
       <label>첫 쪽 꼬리말</label><div style="display:flex;gap:6px"><input type="text" id="psFFooter" maxlength="200"><select id="psFFooterAlign" style="width:96px">${opt(aligns, hfAlign("footer", page.first || {}))}</select></div>
       <label>짝수 쪽</label><div><label><input type="checkbox" id="psEven" ${page.even ? "checked" : ""}> 홀수 · 짝수 쪽 다르게</label></div>
+      <label>쪽 배경색</label><div style="display:flex;gap:6px"><input type="text" id="psBg" placeholder="없음 (흰색)" value="${esc(page.bg || "")}" style="flex:1"><button class="btn" id="psBgPick" type="button">색…</button></div>
+      <label>쪽 테두리</label><div style="display:flex;gap:6px;align-items:center"><select id="psBd" style="width:96px">${opt([["", "없음"], ["single", "실선"], ["double", "이중선"], ["dot", "점선"], ["dash", "파선"]], page.border ? page.border.dash || "single" : "")}</select>
+        <input type="number" id="psBdW" min="0.25" max="6" step="0.25" style="width:64px" title="굵기 (pt)" value="${page.border ? page.border.w : 0.75}"><span>pt</span><input type="text" id="psBdC" style="width:84px" title="색 #RRGGBB" value="${esc(page.border ? page.border.c : "#000000")}"><button class="btn" id="psBdPick" type="button">색…</button></div>
+      <label>줄 번호</label><div style="display:flex;gap:6px;align-items:center"><select id="psLn" style="width:110px">${opt([["", "없음"], ["1", "매 줄"], ["5", "5줄마다"], ["10", "10줄마다"]], page.lineNum ? String(page.lineNum.by) : "")}</select>
+        <select id="psLnR" style="width:120px">${opt([["", "쪽마다 다시"], ["section", "구역마다 다시"], ["continuous", "이어서"]], (page.lineNum || {}).restart || "")}</select><span class="hint" title="줄 번호는 화면에 그리지 않고 Word 로 내보냅니다">Word 에서 보임</span></div>
       <label>짝수 쪽 머리말</label><div style="display:flex;gap:6px"><input type="text" id="psEHeader" maxlength="200"><select id="psEHeaderAlign" style="width:96px">${opt(aligns, hfAlign("header", page.even || {}))}</select></div>
       <label>짝수 쪽 꼬리말</label><div style="display:flex;gap:6px"><input type="text" id="psEFooter" maxlength="200"><select id="psEFooterAlign" style="width:96px">${opt(aligns, hfAlign("footer", page.even || {}))}</select></div>
       <div class="full hint" style="grid-column:1/-1">머리말 · 꼬리말 글의 자리 표시: {page} 쪽 번호 · {pages} 전체 쪽 수 · {date} 날짜 · {title} 문서 제목 (Word 로는 필드로 나갑니다)</div>
@@ -274,6 +281,7 @@
     q("#psEHeader").value = hfText("header", page.even || {}); q("#psEFooter").value = hfText("footer", page.even || {});
     const varOn = () => { for (const [cb, ids] of [["#psFirst", ["#psFHeader", "#psFHeaderAlign", "#psFFooter", "#psFFooterAlign", "#psFirstNum"]], ["#psEven", ["#psEHeader", "#psEHeaderAlign", "#psEFooter", "#psEFooterAlign"]]]) for (const x of ids) q(x).disabled = !q(cb).checked; };
     q("#psFirst").onchange = varOn; q("#psEven").onchange = varOn; varOn();
+    for (const [btn, inp] of [["#psBgPick", "#psBg"], ["#psBdPick", "#psBdC"]]) q(btn).onclick = () => NexaColor.open(q(btn), { value: q(inp).value, color: (c) => ctx.color(c), noneLabel: btn === "#psBgPick" ? "없음 (흰색)" : "검정", onPick: (c) => { const v = c && /^#[0-9a-f]{6}$/i.test(ctx.color(c) || "") ? ctx.color(c) : c && /^#[0-9a-f]{6}$/i.test(c) ? c : ""; q(inp).value = v || (btn === "#psBdPick" ? "#000000" : ""); } });
     const colW = (n, cur) => {  // 단 수에 맞춰 단 너비 목록을 다시 채운다 - cur = 지금 비율(없으면 같게)
       const sel = q("#psColW"), inp = q("#psColWc"), list = [["", "같게"], ...(COLW_PRESETS[n] || []).map((w) => [w.join(","), w.join(":")]), ["custom", "비율 직접 입력"]];
       const k = cur ? (list.some(([v]) => v === cur.join(",")) ? cur.join(",") : "custom") : "";
@@ -313,6 +321,16 @@
       const nc = +q("#psCols").value, wv = q("#psColW").value, cw = nc < 2 || !wv ? null : parseColW(wv === "custom" ? q("#psColWc").value : wv, nc);
       if (typeof cw === "string") { q("#psErr").textContent = cw; return; }
       if (nc > 1) next.columns = withColW({ count: nc, gap: (page.columns || {}).gap === undefined ? 8 : page.columns.gap, ...((page.columns || {}).line ? { line: true } : {}) }, cw); else delete next.columns;
+      // 쪽 배경 · 테두리 · 줄 번호(Word 충실도 3-3) - 있을 때만 적는다
+      const bg = q("#psBg").value.trim(); if (bg && !/^#[0-9a-f]{6}$/i.test(bg)) { q("#psErr").textContent = "쪽 배경색은 #RRGGBB 로 적어 주세요"; return; }
+      if (bg && bg.toLowerCase() !== "#ffffff") next.bg = bg.toLowerCase(); else delete next.bg;
+      if (q("#psBd").value) {
+        const bw = Number(q("#psBdW").value), bc = q("#psBdC").value.trim();
+        if (!(bw >= 0.25 && bw <= 6) || !/^#[0-9a-f]{6}$/i.test(bc)) { q("#psErr").textContent = "쪽 테두리 굵기는 0.25~6 pt, 색은 #RRGGBB 로 적어 주세요"; return; }
+        const old = page.border || {};
+        next.border = { w: bw, c: bc.toLowerCase(), ...(q("#psBd").value !== "single" ? { dash: q("#psBd").value } : {}), space: old.space !== undefined ? old.space : 24, ...(old.from ? { from: old.from } : {}) };
+      } else delete next.border;
+      if (q("#psLn").value) { const old = page.lineNum || {}; next.lineNum = { ...old, by: +q("#psLn").value }; if (q("#psLnR").value) next.lineNum.restart = q("#psLnR").value; else delete next.lineNum.restart; } else delete next.lineNum;
       if (JSON.stringify(next) !== JSON.stringify(page)) { snapshot("format"); S.deck.page = next; layout(); afterChange(true); }
       close();
     };

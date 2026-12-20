@@ -83,6 +83,14 @@ if (ref) {
 }
 eq("쪽 번호 글 - pageLabel(page_doc.page_label 과 같은 값)", [undefined, "lowerRoman", "upperRoman", "lowerLetter", "upperLetter", "dash"].map((f) => P.pageLabel(4, f)), ["4", "iv", "IV", "d", "D", "- 4 -"]);
 eq("번호 꼴 - 1. a. i. 돌려 쓰기", [P.numberLabel(3, 0), P.numberLabel(27, 1), P.numberLabel(4, 2), P.numberLabel(12, 3), P.numberLabel(2, 4)], ["3.", "aa.", "iv.", "12.", "b."]);
+// 쪽 테두리(Word 충실도 3-3) - 쪽 가장자리에서 space pt · 본문에서(from text) · 이중선은 1.5pt 이상 · 없으면 null
+{
+  const pd = (border) => ({ page: { size: "A4", margin: { t: 25, r: 20, b: 25, l: 20 }, border } });
+  const a = P.pageBorderCss(pd({ w: 1, c: "#112233", space: 24 })), b = P.pageBorderCss(pd({ w: 0.5, c: "#000000", space: 4, from: "text", dash: "double" }));
+  eq("쪽 테두리 CSS - 가장자리 24pt · 실선", [a.top, a.left, a.border], ["8.4672mm", "8.4672mm", "1pt solid #112233"]);
+  eq("쪽 테두리 CSS - 본문에서 4pt 바깥 · 이중선", [b.top, b.left, b.border], [(25 - 4 * 0.3528) + "mm", (20 - 4 * 0.3528) + "mm", "1.5pt double #000000"]);
+  eq("쪽 테두리 CSS - 없음 · 틀린 색", [P.pageBorderCss(pd(undefined)), P.pageBorderCss(pd({ w: 1, c: "red" }))], [null, null]);
+}
 eq("스타일 풀기 - 도는 기준은 멈춘다", P.styleOf(doc, "loop1"), { size: 9 });
 const ctx = { font: (f) => "F:" + f, color: (c) => "C:" + c };
 eq("문단 CSS - 제목(상속·굵게·간격)", P.blockCss(doc, { style: "h2", align: "center" }, ctx), { fontFamily: "F:body", fontSize: "15pt", fontWeight: "700", lineHeight: "1.6", marginTop: "12pt", marginBottom: "6pt", textAlign: "center" });

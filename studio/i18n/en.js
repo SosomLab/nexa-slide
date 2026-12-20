@@ -851,7 +851,12 @@
     "이름을 적어 주세요": "Enter a name", "색은 #RRGGBB 나 테마 색 이름으로 적어 주세요": "Enter the color as #RRGGBB or a theme color name", "문단에 커서를 두고 만드세요": "Place the cursor in a paragraph first",
     "서식 복사 - 커서 글의 글자 서식과 문단 서식을 다음에 고르는 글에 붙입니다(한 번 누르면 한 번 · 두 번 누르면 계속 · Esc 끝)": "Format painter - copies the character and paragraph formatting at the cursor to the next text you select (click = once · double-click = keep painting · Esc ends)",
     "서식 복사(계속) - 글을 고를 때마다 붙입니다 · Esc 끝": "Format painter (sticky) - applies each time you select text · Esc to end", "서식 복사 - 붙일 글을 고르세요(누르면 그 낱말) · Esc 취소": "Format painter - select the text to format (click = that word) · Esc to cancel",
-    "서식을 가져올 글에 커서를 두세요": "Place the cursor in the text whose formatting you want to copy", "http(s):// · mailto: 로 시작하는 주소나 #책갈피만 걸 수 있습니다": "Only http(s)://, mailto: addresses or #bookmark can be linked",
+    "서식을 가져올 글에 커서를 두세요": "Place the cursor in the text whose formatting you want to copy",
+    // 쪽 설정 - 쪽 배경색 · 쪽 테두리 · 줄 번호
+    "쪽 배경색": "Page color", "없음 (흰색)": "None (white)", "쪽 테두리": "Page border", "이중선": "Double", "굵기 (pt)": "Width (pt)", "색 #RRGGBB": "Color #RRGGBB",
+    "매 줄": "Every line", "5줄마다": "Every 5 lines", "10줄마다": "Every 10 lines", "쪽마다 다시": "Restart each page", "이어서": "Continuous", "구역마다 다시": "Restart each section", "Word 에서 보임": "Shown in Word",
+    "줄 번호는 화면에 그리지 않고 Word 로 내보냅니다": "Line numbers are not drawn on screen; they are exported to Word",
+    "쪽 배경색은 #RRGGBB 로 적어 주세요": "Enter the page color as #RRGGBB", "쪽 테두리 굵기는 0.25~6 pt, 색은 #RRGGBB 로 적어 주세요": "Page border width must be 0.25-6 pt and the color #RRGGBB", "http(s):// · mailto: 로 시작하는 주소나 #책갈피만 걸 수 있습니다": "Only http(s)://, mailto: addresses or #bookmark can be linked",
   });
   en.patterns.push(
     [/^'(.+)' 책갈피가 이미 다른 문단에 있습니다$/, "Bookmark '$1' is already on another paragraph", "whole"],

@@ -107,6 +107,17 @@
     return changed ? out : next;
   }
 
+  /** 쪽 테두리(page.border - Word 충실도 3-3) → 종이 장 안 테두리 상자의 CSS(쪽 상자 기준 절대 자리) · 없으면 null.
+   *  자리 = 쪽 가장자리에서 space pt(기본 24) · from "text" 면 본문 가장자리에서 바깥으로 space pt(export_docx _pg_borders 와 같은 뜻) */
+  function pageBorderCss(doc) {
+    const b = doc && doc.page && doc.page.border; if (!b || !(+b.w > 0) || !/^#[0-9a-f]{6}$/i.test(b.c || "")) return null;
+    const box = pageBox(doc), PT = 0.3528, sp = (b.space !== undefined ? +b.space : b.from === "text" ? 4 : 24) * PT, w = Math.max(0.25, Math.min(6, +b.w));
+    const ins = b.from === "text" ? { t: box.t - sp, r: box.r - sp, b: box.b - sp, l: box.l - sp } : { t: sp, r: sp, b: sp, l: sp };
+    const st = { double: "double", dot: "dotted", dash: "dashed" }[b.dash] || "solid";
+    return { position: "absolute", pointerEvents: "none", top: Math.max(0, ins.t) + "mm", right: Math.max(0, ins.r) + "mm", bottom: Math.max(0, ins.b) + "mm", left: Math.max(0, ins.l) + "mm",
+      border: `${b.dash === "double" ? Math.max(w, 1.5) : w}pt ${st} ${b.c}`, boxSizing: "border-box" };
+  }
+
   // ---------------------------------------------------------------- 미주(PG-105) - 글 조각의 en(미주 글). 번호 = 로마자 소문자(i, ii …) 문서 순서, 글은 본문 끝의 묶음 블록 {type: "endnotes"}
   /** 미주 번호 글(1 → i · 4 → iv) - 목록의 셋째 단계 번호와 같은 꼴에서 점을 뺀다 */
   const roman = (n) => numberLabel(n, 2).slice(0, -1);
@@ -706,5 +717,5 @@
 `;
   function injectCss(d) { d = d || document; if (d.getElementById("pg-css")) return; const s = d.createElement("style"); s.id = "pg-css"; s.textContent = CSS; d.head.appendChild(s); }
 
-  root.NexaPage = { SIZES, LIST_INDENT, pageBox, colRatio, styleOf, numberLabel, NUM_FMTS, fmtNum, listPat, pageLabel, markers, listCounts, fixStarts, blockCss, decorate, tableGrid, tableClass, tableLook, rowLook, bandOf, cellLook, reserveOf, applyReserve, rotBox, wrapBox, floatOf, floatX, floatY, floatStack, applyFloat, roman, endnoteList, fillEndnotes, tocEntries, fillToc, setTocPages, tocExportBody, TOC_LEVELS, BM_RE, bodyBlocks, bookmarks, refTarget, seqNumbers, blockText, fillFields, fieldValue, pageRefTargets, blockEl, objectSvg, borderCss, shadowCss, effectCss, cropBox, cropImgCss, objectEl, renderInto, CSS, injectCss };
+  root.NexaPage = { SIZES, LIST_INDENT, pageBox, colRatio, styleOf, numberLabel, NUM_FMTS, fmtNum, listPat, pageLabel, markers, listCounts, fixStarts, pageBorderCss, blockCss, decorate, tableGrid, tableClass, tableLook, rowLook, bandOf, cellLook, reserveOf, applyReserve, rotBox, wrapBox, floatOf, floatX, floatY, floatStack, applyFloat, roman, endnoteList, fillEndnotes, tocEntries, fillToc, setTocPages, tocExportBody, TOC_LEVELS, BM_RE, bodyBlocks, bookmarks, refTarget, seqNumbers, blockText, fillFields, fieldValue, pageRefTargets, blockEl, objectSvg, borderCss, shadowCss, effectCss, cropBox, cropImgCss, objectEl, renderInto, CSS, injectCss };
 })(typeof window !== "undefined" ? window : globalThis);
