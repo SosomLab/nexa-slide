@@ -3,8 +3,8 @@
 #   ③ 탭 색 · 숨기기 · 숨긴 시트 › · 머리글 표시 · 확대 비율 ④ 채움 무늬 · 그라데이션 · 대각선 · 이중 테두리 · 첨자 · 이중 밑줄
 #   ⑤ 데이터 유효성 전 종류(창 · 중지/경고/정보 · #dvTip · td.dvx) ⑥ 페이지 설정 ⑦ 시트 보호 · 잠금 칸 ⑧ 행 그룹(윤곽) ⑨ XLSX 왕복
 # 덱 = zxlsxfid(이 시나리오 전용 · 탭 S1 S2 S3 P). 끝에 덱(과 가져온 문서)을 지운다(휴지통). 서버 API 만 - Office 를 띄우지 않는다(그림 없는 통합 문서).
-# ⑨ 기대값은 끝 상태 문서를 파이썬 export_xlsx.export → sheet_import.to_doc(asset_root 없음)로 실측한 값(2026-12-21) - 가져오면 B2 에 align "left" 가 붙고
-#   그라데이션 deg 0 · 대각선 w 1(기본값)은 빠진다. 그 밖(link · linkTip · pat · dbl · va · u double · unlock · 유효성 3종 · print · protect(pw 포함) · outline · 탭 색 · 숨김 · 머리글 · zoom)은 그대로 · 경고 없음.
+# ⑨ 기대값은 끝 상태 문서를 파이썬 export_xlsx.export → sheet_import.to_doc(asset_root 없음)로 실측한 값(2026-12-21 · 59ff091 뒤) - 완전히 같음(탭 키 전부 · id · size 만 뺌):
+#   B2 align left 안 붙음(글 칸 들여쓰기) · 숨긴 행(그룹)에 rows 높이 안 생김 · 그라데이션 deg 0 · 대각선 w 1 은 '적지 않는 꼴'이라 덱 JSON 에서도 뺀다(편집기 꼴). 경고 없음.
 # 쪽: P0 덱 만들기 → P1 ⓪~⑨ → P2 ⑩ 정리
 #   python mk_xlsxfid.py [--out <json>]
 import copy
@@ -24,8 +24,8 @@ CELLS = {
     "B4": {"v": "균등", "align": "distributed", "valign": "middle"},
     "D1": {"v": "무늬", "pat": {"t": "darkHorizontal", "fg": "#FF0000", "bg": "#FFFF00"}},
     "D2": {"v": "회색", "pat": {"t": "gray125", "fg": "#000000", "bg": "#FFFFFF"}},
-    "D3": {"v": "그라데", "grad": {"deg": 0, "stops": [[0, "#FF0000"], [1, "#0000FF"]]}},
-    "D4": {"v": "대각", "diag": {"down": True, "c": "#00B050", "w": 1}},
+    "D3": {"v": "그라데", "grad": {"stops": [[0, "#FF0000"], [1, "#0000FF"]]}},  # deg 0 · w 1 = 기본값(적지 않는 꼴 - 59ff091)
+    "D4": {"v": "대각", "diag": {"down": True, "c": "#00B050"}},
     "D5": {"v": "이중", "bd": {"b": {"c": "#000000", "w": 2.25, "dbl": True}}},
     "D6": {"v": "첨자", "va": "super", "u": "double"},
     "C4": 1,  # ⑦ 잠긴 칸
@@ -55,14 +55,11 @@ s1["cells"].update({"A1": {"v": "목차", "link": "#S2!B2"}, "B1": "예제", "B2
                     "E1": 7, "F2": 150, "G1": "abcd", "C5": {"v": 42, "unlock": True}})
 s1.update({"headers": False, "validations": VALID + [DV_E], "print": PRINT, "protect": PROT, "outline": OUTLINE, "hiddenRows": ["2", "3", "4", "5"]})
 FIN["sheets"][2].update({"tabColor": "#FF0000", "hidden": True})
-IMP = copy.deepcopy(FIN)  # 가져온 쪽 - 실측 차이
-ic = IMP["sheets"][0]["cells"]
-ic["B2"]["align"] = "left"
-del ic["D3"]["grad"]["deg"]
-del ic["D4"]["diag"]["w"]
+IMP = copy.deepcopy(FIN)  # 가져온 쪽 = 끝 상태 그대로(59ff091 뒤 실측 - 차이 없음)
 
 PK = ["v", "link", "linkTip", "indent", "rot", "shrink", "align", "valign", "pat", "grad", "diag", "bd", "va", "u", "unlock", "hideF"]
-TK = ["name", "hidden", "tabColor", "headers", "zoom", "print", "protect", "outline", "hiddenRows", "validations"]
+TK = ["name", "hidden", "tabColor", "headers", "zoom", "print", "protect", "outline", "hiddenRows", "validations", "rows", "cols", "hiddenCols"]  # rows = 숨긴 행 높이(옛 29px)가 생기면 잡는다
+
 
 
 def proj(d):  # JS PD 와 같은 투영(값이 있는 키만 · 칸은 PK 만)
@@ -178,6 +175,9 @@ return (r.d1[0]==='rgb(255, 255, 0)'&&/repeating-linear-gradient/.test(r.d1[1])&
  &&r.d6[0]==='0.7em'&&r.d6[1]==='-0.45em'&&/underline/.test(r.d6[2])&&r.d6[3]==='double')||J(r);"""
 
 # ⑤ 데이터 ▾ 메뉴 정리 + 데이터 유효성 검사 창(E1:E5 정수 1~10 · 입력 메시지)
+# 최상위 14개(sheetx.js dataMenu - 6259ffb: 정렬… · 표 › · 이동 옵션… · 조건부 서식 › 더함 · 필터 없는 탭)
+DMENU = ['필터 켜기 (Ctrl+Shift+L)', '필터 지우기(모든 조건)', '다시 적용', '정렬…', '중복된 항목 제거…', '텍스트 나누기…(한 열 → 여러 열)', '숨기기›', '표›', '그룹›',
+         '데이터 유효성 검사…', '드롭다운 목록 만들기·고치기…', '유효성 지우기(고른 범위)', '이동 옵션…', '조건부 서식›']
 S5A = r"""await tab('t01'); const r={}; r.m=await dataM(); closeM();
 X.selectRange({r1:0,c1:4,r2:4,c2:4}); await w(150); await dataM(); await MCLICK('데이터 유효성 검사…'); await w(200);
 const d=q('.fmtDlg'); r.dlg=!!d; if(!d) return J(r); const g=(k)=>d.querySelector('[data-k="'+k+'"]');
@@ -188,9 +188,10 @@ r.gone=!q('.fmtDlg'); r.dv=JK((SH().validations||[]).find(x=>x.range==='E1:E5')|
 await sel('E1'); await w(200); const tip=q('#dvTip'); r.tip=tip&&!tip.hidden?tip.textContent:null; r.btn=!!q('#dvBtn')&&!q('#dvBtn').hidden;
 await sel('A3'); await w(200); r.tip2=!q('#dvTip')||q('#dvTip').hidden;
 const has=(t)=>!!r.m&&r.m.includes(t);
-return (has('숨기기›')&&has('그룹›')&&has('데이터 유효성 검사…')&&has('드롭다운 목록 만들기·고치기…')&&has('유효성 지우기(고른 범위)')&&!has('고른 행 숨기기')&&!r.m.some(t=>/드롭다운 지우기/.test(t))
+return (J(r.m)===J(__DM__)&&!has('고른 행 숨기기')&&!r.m.some(t=>/드롭다운 지우기/.test(t))
  &&r.dlg&&r.head==='데이터 유효성 검사 - S1!E1:E5'&&r.types==='any,whole,decimal,list,date,time,textLength,custom'&&r.l1==='최솟값'&&!r.v2h&&r.drop
- &&r.gone&&r.dv===JK(__DV__)&&r.t==='E1:E5 에 데이터 유효성을 걸었습니다'&&r.n===3&&r.tip==='정수\n1~10'&&!r.btn&&r.tip2)||J(r);""".replace("__DV__", json.dumps(DV_E, ensure_ascii=False))
+ &&r.gone&&r.dv===JK(__DV__)&&r.t==='E1:E5 에 데이터 유효성을 걸었습니다'&&r.n===3&&r.tip==='정수\n1~10'&&!r.btn&&r.tip2)||J(r);""".replace("__DV__", json.dumps(DV_E, ensure_ascii=False)).replace(
+    "__DM__", json.dumps(DMENU, ensure_ascii=False))
 
 S5B = r"""await tab('t01'); clrT(); const u0=S.undo.length; await put('E1','15'); await w(200);
 const r={edit:S.edit?[S.edit.r,S.edit.c]:null, val:ED().value, v:V('E1'), t:TOAST(), du:S.undo.length-u0};
@@ -259,14 +260,16 @@ const PD=(d)=>SK((d.sheets||[]).map(PT));
 const diff=(a,b)=>{const out=[]; for(let i=0;i<Math.max(a.length,b.length);i++){ const x=a[i]||{}, y=b[i]||{}; for(const k of new Set([...Object.keys(x),...Object.keys(y)])){ if(k==='cells'){ for(const c of new Set([...Object.keys(x.cells||{}),...Object.keys(y.cells||{})])) if(J((x.cells||{})[c])!==J((y.cells||{})[c])) out.push(i+'.'+c+' '+J((x.cells||{})[c])+' ≠ '+J((y.cells||{})[c])); } else if(J(x[k])!==J(y[k])) out.push(i+'.'+k+' '+J(x[k])+' ≠ '+J(y[k])); } } return out;};
 const b64=(buf)=>{ const u=new Uint8Array(buf); let s=''; for(let i=0;i<u.length;i+=0x8000) s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000)); return btoa(s); };
 await tab('t01'); await saved(); const r={};
-const loc=PD(S.deck), sv=PD(await srv()); r.dl=diff(loc,SK(EL)); r.ds=diff(sv,SK(EL));
+const svr=await srv(); const loc=PD(S.deck), sv=PD(svr); r.dl=diff(loc,SK(EL)); r.ds=diff(sv,SK(EL));
 const ex=await (await fetch('/api/export/zxlsxfid',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})).json(); if(!ex.ok||!ex.url) return J({ex,r});
 const buf=await (await fetch(ex.url,{cache:'no-store'})).arrayBuffer();
 const im=await (await fetch('/api/decks',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'import',name:'zxlsxfid.xlsx',title:'XLSX 충실도 왕복',data:b64(buf)})})).json();
 const id=im&&im.id; if(id) sessionStorage.setItem('xf_imp',id); const d=id?await srv(id):{};
 r.url=ex.url; r.imOk=im&&im.ok; r.warn=im&&im.warnings; r.kind=d.kind; r.di=diff(PD(d),SK(EI));
+const FT=(s)=>{const x={}; for(const k of Object.keys(s)) if(k!=='id'&&k!=='size') x[k]=s[k]; x.cells={}; for(const k of Object.keys(s.cells||{})){ const c=s.cells[k]; x.cells[k]=c&&typeof c==='object'?c:{v:c}; } return x;};
+r.df=diff(SK((d.sheets||[]).map(FT)),SK((svr.sheets||[]).map(FT)));
 if(id){ const del=await (await fetch('/api/decks',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'delete',id})})).json(); r.del=!!del.ok; if(r.del) sessionStorage.removeItem('xf_imp'); }
-return (!r.dl.length&&!r.ds.length&&/\.xlsx(\?|$)/.test(r.url)&&r.imOk&&r.kind==='sheet'&&Array.isArray(r.warn)&&!r.warn.length&&!r.di.length&&r.del)||J(r);""".replace(
+return (!r.dl.length&&!r.ds.length&&/\.xlsx(\?|$)/.test(r.url)&&r.imOk&&r.kind==='sheet'&&Array.isArray(r.warn)&&!r.warn.length&&!r.di.length&&!r.df.length&&r.del)||J(r);""".replace(
     "__EL__", json.dumps(proj(FIN), ensure_ascii=False)).replace("__EI__", json.dumps(proj(IMP), ensure_ascii=False)).replace("__PK__", json.dumps(PK)).replace("__TK__", json.dumps(TK))
 
 S10 = r"""const del=async(id)=>(await (await fetch('/api/decks',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'delete',id})})).json()).ok;
@@ -309,14 +312,14 @@ P1 = [
     step("② 셀 서식 창 맞춤 - 가로 목록 일반·왼쪽·가운데·오른쪽·채우기·양쪽 맞춤·균등 분할 · 들여쓰기/글 회전/세로 쌓기/셀에 맞춤/첨자/잠금/수식 숨김 칸 / B2 들여쓰기 2 · 회전 45 → {indent 2, rot 45} · span transform rotate(-45deg) · .cv padding-left 22px / B3 셀에 맞춤 → shrink · .cv font-size(pt) < 기본 크기 / 도구줄 ⇥ → indent 3(31px) · ⇤ → 2 · 실행 취소 4", S2),
     step("③ 탭 메뉴(S3) 탭 색… → 색 창 #hex 'ff0000' Enter → tabColor '#FF0000' · 탭 띠(box-shadow) / 숨기기 → hidden true · 탭 .hid · 메뉴 '숨기기 취소' · S1 메뉴 '숨긴 시트 ›' [S3 숨기기 취소] / S2·P 도 숨기면 S1 '숨기기' 꺼짐 · 숨긴 시트 › S2 숨기기 취소 / '✓ 행·열 머리글 표시(엑셀)' 누름 → headers false · 메뉴 ✓ 없음 · 화면 머리글은 그대로", S3),
     step("④ 덱 JSON 칸 그리기 - D1 무늬 darkHorizontal(td 바탕 노랑 · .cv repeating-linear-gradient 빨강) · D2 gray125 → 섞은 단색 rgb(223,223,223) · D3 그라데이션 0° → td 빨강 · .cv linear-gradient(90deg, 빨강 0%, 파랑 100%) · D4 대각선 down(to right bottom · #00B050) · D5 이중선(td background-image 180deg 띠 · 아래 선 투명) · D6 위 첨자(span .7em · top -.45em) · 이중 밑줄(.cv underline double)", S4),
-    step("⑤ 데이터 ▾ - '숨기기 ›' · '그룹 ›' · '데이터 유효성 검사…' · '유효성 지우기(고른 범위)'(옛 '고른 행 숨기기' · '드롭다운 지우기' 없음) / E1:E5 고르고 창 → 제목 'S1!E1:E5' · 제한 대상 8종 · 정수 → 최솟값·최댓값 · 드롭다운 칸 숨김 / 1~10 · 입력 메시지 '정수' '1~10' → validations 3개(E1:E5 {type whole, v1 1, v2 10, prompt}) · 알림 / E1 고르면 #dvTip '정수\\n1~10'(▼ 단추 없음) · 다른 칸이면 숨김", S5A),
+    step("⑤ 데이터 ▾ 최상위 14개(필터 켜기·지우기·다시 적용 · 정렬… · 중복 제거… · 텍스트 나누기… · 숨기기 › · 표 › · 그룹 › · 데이터 유효성 검사… · 드롭다운… · 유효성 지우기 · 이동 옵션… · 조건부 서식 ›)(옛 '고른 행 숨기기' · '드롭다운 지우기' 없음) / E1:E5 고르고 창 → 제목 'S1!E1:E5' · 제한 대상 8종 · 정수 → 최솟값·최댓값 · 드롭다운 칸 숨김 / 1~10 · 입력 메시지 '정수' '1~10' → validations 3개(E1:E5 {type whole, v1 1, v2 10, prompt}) · 알림 / E1 고르면 #dvTip '정수\\n1~10'(▼ 단추 없음) · 다른 칸이면 숨김", S5A),
     step("⑤ 중지 - E1 에 15 → 되돌림(v 없음) · 같은 칸 다시 편집('15') · 알림 '데이터 유효성 - 이 칸에는 정수 1 ~ 10 사이만 넣을 수 있습니다' / 취소 뒤 7 → 들어감 · td.dvx 아님", S5B),
     step("⑤ 경고(F1:F3 소수 ≤ 100 · warning) - 확인창(window.confirm) '100 이하 권장\\n\\n계속할까요?' 아니요 → F1 되돌림 / 예 → F2 150 남음 · 정보(G1:G3 글 길이 ≤ 3 · information) - 'abcd' 남고 알림만 · td.dvx = F2 · G1(규칙 밖 값 표지)", S5C),
     step("⑥ 탭 메뉴 '페이지 설정…' - 제목 '페이지 설정 - S1' · 용지 목록(기본 · A4 9 · A3 8 · A5 11 · B4 12 · B5 13 · Letter 1 · Legal 5) / 가로 · A4 · 반복할 행 1:2 → print {landscape, paper 9, titleRows '1:2'}(여백 기본은 저장 안 함) / 다시 열면 그대로 · 위 여백 1.91(cm) · Esc 닫힘", S6),
     step("⑦ 셀 서식 → 보호 '잠금'(기본 켬) 끔 → C5 unlock / 탭 메뉴 '시트 보호…' → 창 15항목(잠긴·잠기지 않은 셀 선택만 켬) → protect {allow[2]} · 알림 · 메뉴가 '시트 보호 해제'로", S7A),
     step("⑦ 잠긴 칸 C4 - 입력 · Delete · Ctrl+B · 셀 서식 창 모두 막힘 + 알림 '보호된 시트의 잠긴 칸입니다 …' / 잠금 푼 C5 는 42 로 고쳐짐(실행 취소 1) / 암호 있는 탭 P '시트 보호 해제' → 알림 '암호가 있어 해제할 수 없습니다 …' · protect 그대로", S7B),
     step("⑧ 데이터 ▾ 그룹 › - 행 2~5 '행 그룹' → outline.rows 2~5 수준 1 · 행 머리 title '그룹 수준 1' · 왼쪽 띠 2px / 접기 → hiddenRows 2~5 · closedRows ['6'] · 요약 행(6)으로 / 펴기 → 둘 다 없음 / 3~4 한 번 더 → 수준 2 / 수준까지 보이기 › 2 → 3·4 숨김 · 1 → 2~5 · 3 → 없음 / 다시 접기(⑨ 대상)", S8),
-    step("⑨ XLSX 왕복(서버 API · Office 없음) - 끝 상태(화면 · 저장본) = ①~⑧ 기대 / POST /api/export/zxlsxfid → POST /api/decks import → 경고 없음 · 4탭 링크 · linkTip · 정렬 · 무늬 · 그라데이션 · 대각선 · 이중선 · 첨자 · 이중 밑줄 · 잠금 · 유효성 3종 · print · protect(pw) · outline · 숨김 행 · 탭 색 · 숨김 탭 · 머리글 · zoom 같음(B2 align left 추가 · 기본값 grad deg 0 · diag w 1 빠짐 - 실측) · 가져온 문서는 바로 지움", S9),
+    step("⑨ XLSX 왕복(서버 API · Office 없음) - 끝 상태(화면 · 저장본) = ①~⑧ 기대 / POST /api/export/zxlsxfid → POST /api/decks import → 경고 없음 · 4탭 링크 · linkTip · 정렬 · 무늬 · 그라데이션 · 대각선 · 이중선 · 첨자 · 이중 밑줄 · 잠금 · 유효성 3종 · print · protect(pw) · outline · 숨김 행 · 탭 색 · 숨김 탭 · 머리글 · zoom 완전히 같음(탭 키 전부 - id · size 만 뺌 · B2 align 없음 · 숨긴 행 rows 높이 없음 · 59ff091 실측) · 가져온 문서는 바로 지움", S9),
 ]
 P2 = [bare("⑩ 정리 - zxlsxfid(와 남았으면 가져온 문서) 지우기(POST /api/decks delete → 휴지통) · 덱 목록에 zxlsxfid 없음", S10)]
 
