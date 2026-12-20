@@ -813,7 +813,7 @@
   }
   let vRaf = 0, vTim = 0;
   function onGridScroll() {  // 그린 범위 끝에 가까워지면 다시 그린다
-    if (S.deck && sheet().freeze) { placeSel(); placePins(); placeDraws(); }  // 틀 고정 - 고정 칸 쪽 선택 표시가 따라오고 스크롤 쪽은 고정 칸 밑으로(필터 ▼ · 유효성 ▼ · 목록 밖 값 표지는 칸 안이라 스스로 따라간다)
+    if (S.deck && sheet().freeze) { placePins(); placeDraws(); if (window.NexaSheetSide) NexaSheetSide.onPlace(); }  // 틀 고정 - (선택 상자 · 채우기 손잡이는 사분면 층 sticky 라 스스로 붙는다) 고정 칸 쪽 표시가 따라오고 스크롤 쪽은 고정 칸 밑으로(필터 ▼ · 유효성 ▼ · 목록 밖 값 표지는 칸 안이라 스스로 따라간다)
     if (G.rows <= VIRT || vRaf) return;
     // 다음 화면 그리기 때 한 번 - 창이 가려져 있거나 바쁘면 rAF 가 오지 않아 그린 범위가 그대로 남는다(멀리 간 칸이 안 그려짐) → 150ms 안에 안 오면 타이머로
     const redraw = () => {
@@ -863,7 +863,7 @@
     const h = [`<colgroup><col style="width:${HW}px">`];
     for (let c = 0; c < cols; c++) if (!colHidden(sh, c)) h.push(`<col style="width:${colW(sh, c)}px">`);
     h.push(`</colgroup><thead><tr><th class="corner" title="모두 선택 (Ctrl+A)"></th>`);
-    for (let c = 0; c < cols; c++) if (!colHidden(sh, c)) h.push(`<th data-col="${c}"${colHidden(sh, c + 1) || (c > 0 && colHidden(sh, c - 1)) ? ' class="hidN" title="옆에 숨긴 열이 있습니다 - 오른쪽 클릭 → 숨기기 취소"' : ""}${c < fz.c ? ` style="left:${G.colX[c]}px;z-index:4"` : ""}>${colName(c)}<span class="rz" data-rzc="${c}"></span></th>`);  // 고정 열의 열 머리 - 가로로 스크롤해도 제 칸 위에 남는다(전에는 머리만 밀려 A 열 위에 D 가 보였다)
+    for (let c = 0; c < cols; c++) if (!colHidden(sh, c)) h.push(`<th data-col="${c}"${colHidden(sh, c + 1) || (c > 0 && colHidden(sh, c - 1)) ? ' class="hidN" title="옆에 숨긴 열이 있습니다 - 오른쪽 클릭 → 숨기기 취소"' : ""}${c < fz.c ? ` style="left:${G.colX[c]}px;z-index:7"` : ""}>${colName(c)}<span class="rz" data-rzc="${c}"></span></th>`);  // 고정 열의 열 머리 - 가로로 스크롤해도 제 칸 위에 남는다(전에는 머리만 밀려 A 열 위에 D 가 보였다)
     h.push("</tr></thead><tbody>");
     const visN = (a, b, hid) => { let n = 0; for (let i = a; i <= b; i++) if (!hid(sh, i)) n++; return n; };
     const CF = window.NexaSheetX && NexaSheetX.condMap ? NexaSheetX.condMap(sh) : null;  // 조건부 서식(sheetx.js) - 칸 → 덧씌울 서식
@@ -922,7 +922,7 @@
         let span = "", hh = rh;
         if (cm) { span = ` rowspan="${visN(cm.r1, cm.r2, rowHidden)}" colspan="${visN(cm.c1, cm.c2, colHidden)}"`; hh = G.rowY[cm.r2 + 1] - G.rowY[cm.r1]; }
         const cls = [], extra = [];
-        if (r < fz.r || c < fz.c) { cls.push("fz"); extra.push(r < fz.r ? `top:${G.rowY[r]}px` : "", c < fz.c ? `left:${G.colX[c]}px` : ""); if (r < fz.r && c < fz.c) extra.push("z-index:2"); }
+        if (r < fz.r || c < fz.c) { cls.push("fz"); extra.push(r < fz.r ? `top:${G.rowY[r]}px` : "", c < fz.c ? `left:${G.colX[c]}px` : ""); if (r < fz.r && c < fz.c) extra.push("z-index:4"); }  // 모서리 칸 - 띠 칸(2) · 띠 겹층(3) 위(sheet.html td.fz 쌓임)
         if (fz.r && r === fz.r - 1) cls.push("fzr"); if (fz.c && c === fz.c - 1) cls.push("fzc");
         if (err) cls.push("err");
         if (o.note) cls.push("nt");  // 메모 - 오른쪽 위 빨간 삼각형(엑셀과 같다)
@@ -1362,47 +1362,69 @@
   // 표시 상자의 자리 - 칸의 격자선은 "왼쪽 칸의 오른쪽 끝 1px · 그 칸의 오른쪽 끝 1px"(칸마다 오른쪽·아래 테두리)이라, 상자는 [x-1, x+w) 에 놓아야 네 변이 모두 선 위에 온다.
   //   (전에는 [x-inset, x+w+inset+1) 이라 오른쪽·아래 변이 선보다 1~2px 바깥으로 나가 있었다 - 굵은 테두리의 칸에서 눈에 띄었다)
   function place(el, g) { const R = rectOf(g); Object.assign(el.style, { left: R.x - 1 + "px", top: R.y - 1 + "px", width: R.w + 1 + "px", height: R.h + 1 + "px" }); }
-  // 틀 고정 - 고정 행·열 칸(sticky)은 스크롤만큼 따라 움직인다. 선택 표시를 고정·스크롤 사분면으로 나눠 고정 쪽은 같이 옮기고, 스크롤 쪽은 고정 칸 밑으로 가린다(엑셀과 같다)
+  // 틀 고정 - 겹층 표지(선택 상자 · 채우기 손잡이 · 표시 · 그림 · 편집 칸)는 칸이 든 사분면의 층(sheet.html .pqh > .pq[data-q])에 '그 층 좌표'(= 스크롤 0 의 내용 좌표 = rectOf)로 한 번 놓는다.
+  //   고정 쪽 층은 sticky 라 브라우저가 고정 칸(td.fz sticky)과 같은 프레임에 붙이고, 스크롤 쪽이 고정 칸 밑으로 들어가는 것은 쌓임(z)이 덮는다(엑셀과 같다).
+  //   전에는 scroll 이벤트에서 스크롤 값만큼 좌표를 다시 놓았는데, 브라우저가 스크롤을 먼저 합성해 고정 쪽 표지가 한 프레임 이상 내용과 함께 밀렸다 돌아왔다(흔들림)
   const frz = () => effFz(sheet());
   function paneOf(r, c) {  // 그 칸이 있는 사분면의 이동량(dx·dy)과 가림 선(cx·cy, 내용 좌표 - 이보다 왼쪽·위는 고정 칸이 덮는다)
-    const fz = frz(), W = $("#gridWrap");
+    const fz = frz();
     if (!fz.r && !fz.c) return { dx: 0, dy: 0, cx: null, cy: null };
     const fr = r < fz.r, fc = c < fz.c;
     return { dx: fc ? sx() : 0, dy: fr ? sy() : 0, cx: fc ? null : sx() + G.colX[fz.c], cy: fr ? null : sy() + G.rowY[fz.r] };
   }
-  function placeQ(el, g, inset = 0, hole = null) {  // hole = 색을 비울 칸(범위 안의 기준 칸)
-    const fz = frz(), parts = [];
-    if (!el.hidden) for (const [r1, r2] of [[g.r1, Math.min(g.r2, fz.r - 1)], [Math.max(g.r1, fz.r), g.r2]]) for (const [c1, c2] of [[g.c1, Math.min(g.c2, fz.c - 1)], [Math.max(g.c1, fz.c), g.c2]]) if (r1 <= r2 && c1 <= c2) parts.push({ r1, c1, r2, c2 });
-    const extra = [...el.parentNode.querySelectorAll(`.q-${el.id}`)];
+  /** 범위 g 를 틀 고정 사분면 조각으로 - [{ q, r1, c1, r2, c2 }] · 모서리 → 고정 행 띠 → 고정 열 띠 → 스크롤 차례(첫 조각에 범위의 왼쪽 위) · 틀 고정이 없으면 g 하나("00") */
+  function paneParts(g, fz) {
+    const out = [];
+    for (const [r1, r2] of [[g.r1, Math.min(g.r2, fz.r - 1)], [Math.max(g.r1, fz.r), g.r2]]) for (const [c1, c2] of [[g.c1, Math.min(g.c2, fz.c - 1)], [Math.max(g.c1, fz.c), g.c2]]) if (r1 <= r2 && c1 <= c2) out.push({ q: drawQ(r1, c1, fz), r1, c1, r2, c2 });
+    return out;
+  }
+  /** 조각 q(사분면 조각)의 층 안 상자와 구멍 - off = 왼쪽 위를 당길 px(선택 상자 1 = 네 변이 격자선 위 · place 와 같다), hole = 색을 비울 칸(층 좌표의 상자 기준 상대) ·
+   *  조각 사이 변(edges)은 그리지 않는다. rect = rectOf(같은 G 좌표) - 순수 계산(sheet_pane_layers_check.js 가 떼어 시험) */
+  function partBox(q, g, off, hole, rect) {
+    const R = rect(q), x = R.x - off, y = R.y - off, w = R.w + 1, h = R.h + 1;
+    let clip = "";
+    const hq = hole && { r1: Math.max(hole.r1, q.r1), c1: Math.max(hole.c1, q.c1), r2: Math.min(hole.r2, q.r2), c2: Math.min(hole.c2, q.c2) };
+    if (hq && hq.r1 <= hq.r2 && hq.c1 <= hq.c2) {  // 기준 칸 자리를 뚫는다 - 칸 안쪽(그 칸의 오른쪽·아래 선은 뺀다)만, 범위 테두리(2px)는 건드리지 않는다
+      const H = rect(hq), B = 2, x1 = Math.max(B, H.x - x), y1 = Math.max(B, H.y - y), x2 = Math.min(w - B, H.x - x + H.w - 1), y2 = Math.min(h - B, H.y - y + H.h - 1);
+      if (x2 > x1 && y2 > y1) clip = `path(evenodd, "M0 0H${w}V${h}H0Z M${x1} ${y1}H${x2}V${y2}H${x1}Z")`;
+    }
+    return { x, y, w, h, clip, edges: [q.r1 > g.r1, q.c2 < g.c2, q.r2 < g.r2, q.c1 > g.c1] };  // 위 · 오른쪽 · 아래 · 왼쪽 - true = 다른 조각과 맞닿은 변(안 그림)
+  }
+  /** host(.pqh) 안의 사분면 층 q - 없으면 만든다 */
+  function paneLayer(host, q) {
+    for (const L of host.children) if (L.classList.contains("pq") && L.dataset.q === q) return L;
+    const L = document.createElement("div"); L.className = "pq"; L.dataset.q = q; host.appendChild(L); return L;
+  }
+  const PARTS = new WeakMap();  // 표지 → 덧 조각들(사분면에 걸친 범위의 둘째 조각부터 · 복제 .pq-x)
+  /** 겹층 표지 el 을 범위 g 에 놓는다 - 사분면 조각마다(첫 조각 = el · 나머지 = 복제 .pq-x) 그 사분면 층에 층 좌표로. 스크롤 때 다시 부르지 않는다.
+   *  o.off · o.hole = partBox. el.hidden 이면 덧 조각만 치운다(el 은 그 자리) */
+  function placeParts(el, g, o = {}) {
+    const host = el.closest(".pqh"); if (!host) return;
+    const parts = el.hidden ? [] : paneParts(g, frz()), ex = PARTS.get(el) || [];
     parts.forEach((q, i) => {
       let e = el;
-      if (i) { e = extra[i - 1]; if (!e) { e = document.createElement("div"); e.className = `ov q-${el.id}`; (extra[extra.length - 1] || el).after(e); extra.push(e); } e.hidden = false; }
-      const R = rectOf(q), p = paneOf(q.r1, q.c1), x = R.x - 1 + p.dx, y = R.y - 1 + p.dy, w = R.w + 1, h = R.h + 1;  // 네 변이 격자선 위에(place 와 같다)
-      const t = p.cy == null ? 0 : Math.max(0, p.cy - y), l = p.cx == null ? 0 : Math.max(0, p.cx - x);
-      let clip = t || l ? `inset(${t}px 0 0 ${l}px)` : "";
-      const hq = hole && { r1: Math.max(hole.r1, q.r1), c1: Math.max(hole.c1, q.c1), r2: Math.min(hole.r2, q.r2), c2: Math.min(hole.c2, q.c2) };
-      if (hq && hq.r1 <= hq.r2 && hq.c1 <= hq.c2) {  // 기준 칸 자리를 뚫는다(칸 안쪽만 - 격자선 1px 은 남긴다). 틀 고정에 가린 쪽은 같은 경로에서 같이 자른다
-        // 칸 안쪽(그 칸의 오른쪽·아래 선은 뺀다)만 뚫고, 범위 테두리(B px)는 건드리지 않는다
-        const H = rectOf(hq), B = inset ? 2 : 1, x1 = Math.max(B, H.x + p.dx - x), y1 = Math.max(B, H.y + p.dy - y), x2 = Math.min(w - B, H.x + p.dx - x + H.w - 1), y2 = Math.min(h - B, H.y + p.dy - y + H.h - 1);
-        if (x2 > x1 && y2 > y1) clip = `path(evenodd, "M${l} ${t}H${w}V${h}H${l}Z M${x1} ${y1}H${x2}V${y2}H${x1}Z")`;
-      }
-      Object.assign(e.style, { left: x + "px", top: y + "px", width: w + "px", height: h + "px", clipPath: clip, visibility: t >= h || l >= w ? "hidden" : "",
-        borderTopStyle: q.r1 > g.r1 ? "none" : "", borderLeftStyle: q.c1 > g.c1 ? "none" : "", borderBottomStyle: q.r2 < g.r2 ? "none" : "", borderRightStyle: q.c2 < g.c2 ? "none" : "" });  // 사분면 사이 경계선은 안 그린다
+      if (i) { e = ex[i - 1]; if (!e) { e = el.cloneNode(true); e.removeAttribute("id"); e.classList.add("pq-x"); if (el.id) e.classList.add(`q-${el.id}`); ex.push(e); } e.hidden = false; }
+      const L = paneLayer(host, q.q); if (e.parentNode !== L) L.appendChild(e);
+      const b = partBox(q, g, o.off || 0, o.hole, rectOf), [et, er, eb, el2] = b.edges;
+      Object.assign(e.style, { left: b.x + "px", top: b.y + "px", width: b.w + "px", height: b.h + "px", clipPath: b.clip, visibility: "",
+        borderTopStyle: et ? "none" : "", borderRightStyle: er ? "none" : "", borderBottomStyle: eb ? "none" : "", borderLeftStyle: el2 ? "none" : "" });
     });
-    extra.slice(Math.max(0, parts.length - 1)).forEach((e) => { e.hidden = true; });
+    ex.splice(Math.max(0, parts.length - 1)).forEach((e) => e.remove());
+    PARTS.set(el, ex);
   }
   function placeSel() {
     const sh = sheet(), g = clampRange(S.sel), cm = mergeAt(sh, S.cur.r, S.cur.c) || { r1: S.cur.r, c1: S.cur.c, r2: S.cur.r, c2: S.cur.c };
     // 칸 하나(합친 칸 하나)면 그 칸에 굵은 테두리(#curBox). 범위면 범위 전체에 굵은 테두리 + 옅은 색(#selBox), 기준 칸은 색만 비운다 - 엑셀과 같다
     const one = (g.r1 === g.r2 && g.c1 === g.c2) || rangeName(g) === rangeName(cm);
-    $("#selBox").hidden = one; placeQ($("#selBox"), g, 1, cm);
-    $("#curBox").hidden = !one; placeQ($("#curBox"), cm, 1);
-    {  // 채우기 핸들 - 선택 범위 오른쪽 아래, 고정 칸에 덮이면 감춘다
-      const R = rectOf(g), H = $("#fillHandle"), p = paneOf(g.r2, g.c2), x = R.x + R.w - 5 + p.dx, y = R.y + R.h - 5 + p.dy;  /* 범위의 오른쪽 아래 모서리(선 위)에 가운데를 맞춘다 */
-      H.style.left = x + "px"; H.style.top = y + "px"; H.hidden = !!S.edit || (p.cx != null && x < p.cx) || (p.cy != null && y < p.cy);
+    $("#selBox").hidden = one; placeParts($("#selBox"), g, { off: 1, hole: cm });
+    $("#curBox").hidden = !one; placeParts($("#curBox"), cm, { off: 1 });
+    {  // 채우기 핸들 - 선택 범위 오른쪽 아래 모서리(선 위)에 가운데 · 그 칸의 사분면 층(고정 칸 밑으로 들어가면 고정 칸이 덮는다)
+      const R = rectOf(g), H = $("#fillHandle"), L = paneLayer($("#selLay"), drawQ(g.r2, g.c2, frz()));
+      if (H.parentNode !== L) L.appendChild(H);
+      H.style.left = R.x + R.w - 5 + "px"; H.style.top = R.y + R.h - 5 + "px"; H.hidden = !!S.edit;
     }
-    const cb = $("#clipBox"); cb.hidden = !(S.clip && S.clip.ti === sh.id && S.clip.show); placeQ(cb, cb.hidden ? g : S.clip.g);
-    if (window.NexaSheetSide) NexaSheetSide.onPlace();  // 변경 표시(sheetside.js) - 선택 표시와 같은 좌표·틀 고정 규칙
+    const cb = $("#clipBox"); cb.hidden = !(S.clip && S.clip.ti === sh.id && S.clip.show); placeParts(cb, cb.hidden ? g : S.clip.g, { off: 1 });
+    if (window.NexaSheetSide) NexaSheetSide.onPlace();  // 변경 표시(sheetside.js) - 선택 표시와 같은 층 규칙(placeParts)
   }
   function renderSel() {
     const sh = sheet(), g = clampRange(S.sel);
