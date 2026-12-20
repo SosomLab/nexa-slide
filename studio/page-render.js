@@ -137,6 +137,14 @@
     body.append(...rows); el.replaceChildren(body); el.dataset.key = key; el.dataset.levels = String(b.levels || TOC_LEVELS);
     return true;
   }
+  /** DOCX 내보내기 요청 본문 - 목차가 있는 문서만 {tocPages: {제목 블록 id: 쪽 번호 글}}(가장 깊은 목차 수준까지의 항목 중 pages 에 있는 것), 목차가 없으면 null(본문 없는 요청 그대로).
+   *  pages = 편집기가 쪽 나눔 뒤 매긴 값(page.js tocPages - 시작 번호 · 꼴 적용). 서버는 항목이 다 있으면 PAGEREF 결과로 채우고 updateFields 를 넣지 않는다(export_docx.build toc_pages) */
+  function tocExportBody(doc, pages) {
+    const tocs = ((doc && doc.blocks) || []).filter((b) => b && b.type === "toc"); if (!tocs.length) return null;
+    const lv = Math.max(...tocs.map((b) => (b.levels >= 1 && b.levels <= 6 ? b.levels : TOC_LEVELS))), out = {};
+    for (const [id] of tocEntries(doc, lv)) if (pages && typeof pages[id] === "string" && pages[id]) out[id] = pages[id];
+    return { tocPages: out };
+  }
   /** 쪽 번호를 채운다 - pages = {제목 블록 id: 번호 글}. 바뀐 칸만 고친다 → 고친 칸 수 */
   function setTocPages(el, pages) {
     let n = 0;
@@ -600,5 +608,5 @@
 `;
   function injectCss(d) { d = d || document; if (d.getElementById("pg-css")) return; const s = d.createElement("style"); s.id = "pg-css"; s.textContent = CSS; d.head.appendChild(s); }
 
-  root.NexaPage = { SIZES, LIST_INDENT, pageBox, colRatio, styleOf, numberLabel, NUM_FMTS, fmtNum, listPat, pageLabel, markers, blockCss, decorate, tableGrid, tableClass, tableLook, rowLook, bandOf, cellLook, reserveOf, applyReserve, rotBox, wrapBox, floatOf, floatX, floatY, floatStack, applyFloat, roman, endnoteList, fillEndnotes, tocEntries, fillToc, setTocPages, TOC_LEVELS, blockEl, objectSvg, borderCss, shadowCss, effectCss, cropBox, cropImgCss, objectEl, renderInto, CSS, injectCss };
+  root.NexaPage = { SIZES, LIST_INDENT, pageBox, colRatio, styleOf, numberLabel, NUM_FMTS, fmtNum, listPat, pageLabel, markers, blockCss, decorate, tableGrid, tableClass, tableLook, rowLook, bandOf, cellLook, reserveOf, applyReserve, rotBox, wrapBox, floatOf, floatX, floatY, floatStack, applyFloat, roman, endnoteList, fillEndnotes, tocEntries, fillToc, setTocPages, tocExportBody, TOC_LEVELS, blockEl, objectSvg, borderCss, shadowCss, effectCss, cropBox, cropImgCss, objectEl, renderInto, CSS, injectCss };
 })(typeof window !== "undefined" ? window : globalThis);

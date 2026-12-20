@@ -189,6 +189,9 @@ eq("CSS - 미주 표시(data-enn) · 각주와 같이(1,i) · 묶음(구분선·
   const n1 = P.setTocPages(el, { th1: "1", th2: "iv" }), n2 = P.setTocPages(el, { th1: "1", th2: "iv" });
   eq("setTocPages - 쪽 번호 칸 · 바뀐 칸만", [n1, n2, rows[1].children[1].textContent, rows[2].children[1].textContent], [2, 0, "1", "iv"]);
   const e2 = mk("table"); e2.ownerDocument = D; P.fillToc(e2, doc, { id: "t2", type: "toc", title: "", levels: 1 });
+  eq("tocExportBody - 목차 있으면 가장 깊은 수준까지의 항목 중 매긴 것만 · 없으면 null", [P.tocExportBody(doc, { th1: "1", th2: "2", th4: "3", zz: "9" }), P.tocExportBody(doc, null),
+    P.tocExportBody({ blocks: [{ id: "a", type: "p", style: "h1", runs: [{ t: "x" }] }] }, { a: "1" }), P.tocExportBody({ blocks: [{ id: "t", type: "toc", levels: 4 }, ...doc.blocks.filter((b) => b.type === "p")] }, { th1: "1", th4: "3", th2: "" })],
+    [{ tocPages: { th1: "1", th2: "2" } }, { tocPages: {} }, null, { tocPages: { th1: "1", th4: "3" } }]);
   eq("fillToc - 제목 없음(title \"\") · 수준 1", e2.children[0].children.map((r) => r.className), ["pg-toc-item"]);
 }
 console.log(fails ? `\n실패 ${fails}` : `\n전부 통과 (${n}사례)`);

@@ -1162,11 +1162,11 @@ def _collect_images(doc, root):
     return out
 
 
-def export(doc, out, fonts=None, colors=None, root=None, update_fields=True):
+def export(doc, out, fonts=None, colors=None, root=None, update_fields=True, toc_pages=None):
     """파일로 쓴다 - out 경로를 돌려준다. update_fields=False = Word PDF 변환용(목차 갱신은 render_docx.ps1 이 한다 - 열 때 묻는 창이 자동화를 막지 않게)."""
     from common import WORKSPACE
     images = _collect_images(doc, root or WORKSPACE)
-    data = build(doc, fonts, colors, images, update_fields=update_fields)
+    data = build(doc, fonts, colors, images, toc_pages=toc_pages, update_fields=update_fields)
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp = out.with_suffix(out.suffix + ".tmp")
@@ -1224,6 +1224,7 @@ def main():
     ap = argparse.ArgumentParser(description="페이지 문서 → docx")
     ap.add_argument("id")
     ap.add_argument("--out")
+    ap.add_argument("--toc-pages", help="목차 쪽 번호 JSON 파일 {제목 블록 id: 글} - 편집기가 매긴 값(서버가 넘긴다). 항목이 다 있으면 PAGEREF 결과로 채우고 updateFields 를 넣지 않는다")
     ap.add_argument("--for-pdf", action="store_true", help="Word PDF 변환용 - 목차가 있어도 updateFields 를 넣지 않는다(render_docx.ps1 이 목차를 갱신)")
     a = ap.parse_args()
     safe_id(a.id)
@@ -1231,7 +1232,15 @@ def main():
     if doc.get("kind") != "page":
         sys.exit(f"페이지 문서가 아니다: {a.id} (kind = {doc.get('kind') or 'deck'})")
     fonts, colors = workspace_tokens()
-    out = export(doc, Path(a.out) if a.out else OUT / f"{a.id}.docx", fonts, colors, update_fields=not a.for_pdf)
+    toc_pages = None
+    if a.toc_pages:
+        import json
+        try:
+            got = json.loads(Path(a.toc_pages).read_text(encoding="utf-8"))
+            toc_pages = {str(k): str(v) for k, v in got.items()} if isinstance(got, dict) else None
+        except (OSError, ValueError):
+            toc_pages = None  # 못 읽으면 쪽 번호 없이(updateFields) - 내보내기는 그대로
+    out = export(doc, Path(a.out) if a.out else OUT / f"{a.id}.docx", fonts, colors, update_fields=not a.for_pdf, toc_pages=toc_pages)
     print(out)
 
 

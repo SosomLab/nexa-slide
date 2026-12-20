@@ -351,6 +351,12 @@ check("export - 스타일 TOC Heading(개요 9) · toc 1~6", 'w:styleId="TOCHead
 check("export - 쪽 번호를 모르면 updateFields", '<w:updateFields w:val="true"/>' in part(data, "word/settings.xml"))
 full = X.build(doc, toc_pages={"s1": "1", "s2": "2"})
 check("export - 쪽 번호(toc_pages)가 다 있으면 결과로 채우고 updateFields 없음", "updateFields" not in part(full, "word/settings.xml") and '<w:t xml:space="preserve">2</w:t>' in part(full, "word/document.xml"))
+part_ = X.build(doc, toc_pages={"s1": "1"})
+check("export - 쪽 번호를 일부만 받으면 받은 것만 채우고 updateFields(Word 가 다시 셈)", "updateFields" in part(part_, "word/settings.xml")
+      and re.search(r'PAGEREF _Toc100000001 \\h </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t xml:space="preserve">1</w:t>', part(part_, "word/document.xml")) is not None
+      and re.search(r'PAGEREF _Toc100000002 \\h </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t xml:space="preserve"></w:t>', part(part_, "word/document.xml")) is not None)
+full2 = X.build(doc, toc_pages={"s1": "iii", "s2": "- 4 -", "s3": "9"})
+check("export - 다 받으면(남는 id 는 무시) 꼴 그대로 · updateFields 없음", "updateFields" not in part(full2, "word/settings.xml") and ">- 4 -</w:t>" in part(full2, "word/document.xml") and ">iii</w:t>" in part(full2, "word/document.xml"))
 check("export - PDF 용(update_fields=False)은 updateFields 없음", "updateFields" not in part(X.build(doc, update_fields=False), "word/settings.xml"))
 _, plain = build([H_("s1", 1, "서론")])
 check("목차가 없으면 전과 같은 글(책갈피 · TOC 스타일 · updateFields 없음)", "bookmarkStart" not in part(plain, "word/document.xml") and "TOCHeading" not in part(plain, "word/styles.xml") and "updateFields" not in part(plain, "word/settings.xml"))

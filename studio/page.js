@@ -3153,7 +3153,7 @@
   /** 목차 쪽 번호(쪽 나눔이 끝날 때마다 - onPages) - 제목 블록 요소가 놓인 쪽(종이 좌표 / 쪽 걸음) → 쪽 번호 글(시작 번호 · 꼴 = pageLabel).
    *  번호 칸은 폭이 고정이라 번호를 채워도 목차 높이는 그대로다 - 흐름을 다시 돌지 않는다. 그래도 높이가 달라지면(긴 번호 꼴 등) 한 번만 더 흐르고,
    *  거기서도 달라지면 그 결과로 둔다(tocAgain - 최대 2회 · 무한 반복 없음) */
-  let tocAgain = 0;
+  let tocAgain = 0, tocLast = null;  // tocLast = 마지막으로 매긴 목차 쪽 번호 {제목 블록 id: 글} - DOCX 내보내기가 서버로 보낸다(P.tocExportBody)
   function tocPages() {
     const boxes = $$("#ed > .pg-toc"); if (!boxes.length || !geo || !S.box) return;
     const pr = $("#paper").getBoundingClientRect(), z = pr.width / (S.box.w * geo.mm) || 1, step = S.box.h * geo.mm + geo.gap, pages = {};
@@ -3161,6 +3161,7 @@
       const el = $(`#ed > [data-id="${CSS.escape(id)}"]`); if (!el) continue;
       pages[id] = pageLabel(Math.max(0, Math.floor((el.getBoundingClientRect().top - pr.top) / z / step + 1e-6)));
     }
+    tocLast = pages;
     const h0 = boxes.map((b) => b.offsetHeight); let n = 0;
     for (const box of boxes) n += P.setTocPages(box, pages);
     const grew = boxes.some((b, k) => b.offsetHeight !== h0[k]);
@@ -3551,7 +3552,8 @@
   const exporter = () => EXP || (EXP = NexaExport.create({ button: $("#btnExport"), link: $("#dl"), api, base: BASE, toast, id: () => S.id, title: () => S.deck && S.deck.title,
     before: async () => { if (S.dirty) await save(); if (S.dirty || S.conflict) { toast("저장되지 않은 변경이 있어 내보내지 못했습니다", 5000); return false; } return true; } }));
   function doExport(pdf, via) {
-    return exporter().run({ query: pdf ? "?pdf=1" + (via ? "&via=" + via : "") : "", busy: pdf ? "PDF 만드는 중" : "Word 문서 만드는 중", ext: pdf ? ".pdf" : ".docx",
+    // 목차가 있으면 화면의 쪽 번호를 함께 보낸다(서버가 목차 PAGEREF 결과로 채우고 Word 가 열 때 묻지 않게) - 없으면 본문 없는 요청 그대로
+    return exporter().run({ query: pdf ? "?pdf=1" + (via ? "&via=" + via : "") : "", body: P.tocExportBody(S.deck, tocLast), busy: pdf ? "PDF 만드는 중" : "Word 문서 만드는 중", ext: pdf ? ".pdf" : ".docx",
       done: (d, name) => `내보냈습니다: ${name}${d.pages ? ` (${d.pages}쪽)` : ""}` });
   }
   async function init() {
