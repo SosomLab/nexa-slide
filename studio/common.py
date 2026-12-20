@@ -1193,7 +1193,7 @@ def bullet_rows(el):
     if el.get("spread") and len(rows) > 1:
         size, sub, lh = float(el.get("size", 20)), float(el.get("subSize", 17)), float(el.get("lineHeight", 1.55))
         pt, _, pb, _ = pad_of(el)
-        used = sum((sub if lvl else size) * lh * (str(t).count("\n") + 1) for t, lvl, _, _ in rows) + para_spec(el)["before"] * len(rows)
+        used = sum((sub if lvl else size) * lh * (str(t).count("\n") + 1) for t, lvl, _, _ in rows) + para_spec(el)["before"] * max(0, len(rows) - 1)  # 첫 문단 앞 간격은 PowerPoint 가 그리지 않는다
         g = max(0.0, (float(el["h"]) - pt - pb - used) / (len(rows) - 1))
         for i, r in enumerate(rows):
             r[2] = g if i < len(rows) - 1 else 0

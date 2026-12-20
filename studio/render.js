@@ -657,7 +657,7 @@
     rows.forEach((r, i) => { r[2] = i < rows.length - 1 && rows[i + 1][1] > 0 ? sub : gap; });  // 뒤 간격 - 다음 행이 하위면 subGap, 아니면(마지막 포함) gap
     if (el.spread && rows.length > 1) {
       const size = +el.size || 20, subSz = +el.subSize || 17, lh = +(el.lineHeight || 1.55), [pt, , pb] = padOf(el);
-      const used = rows.reduce((a, [t, lvl]) => a + (lvl ? subSz : size) * lh * String(t == null ? "" : t).split("\n").length, 0) + paraSpec(el).before * rows.length;
+      const used = rows.reduce((a, [t, lvl]) => a + (lvl ? subSz : size) * lh * String(t == null ? "" : t).split("\n").length, 0) + paraSpec(el).before * Math.max(0, rows.length - 1);  // 첫 문단 앞 간격은 PowerPoint 가 그리지 않는다
       const g = Math.max(0, (+el.h - pt - pb - used) / (rows.length - 1));
       rows.forEach((r, i) => { r[2] = i < rows.length - 1 ? g : 0; });
     }
@@ -711,12 +711,13 @@
     const size = +el.size || 20, lh = +(el.lineHeight || o.lh), L = size * lh;
     const base = color(el.color || "on-surface"), bold = el.bold !== undefined ? !!el.bold : !!o.bold;
     const align = el.align || o.align, wrap = el.wrap !== undefined ? el.wrap : o.wrap;
-    const sh = shift(shiftRole(el.face, el.font), size, lh), pc = paraCss(paraSpec(el), wrap);
-    return String(el.text == null ? "" : el.text).split("\n").map((line) => {
+    const sh = shift(shiftRole(el.face, el.font), size, lh), P = paraSpec(el), pc = paraCss(P, wrap), pc0 = paraCss({ ...P, before: 0 }, wrap);  // 첫 문단은 앞 간격 0(PowerPoint 가 글 상자 첫 문단의 spcBef 를 그리지 않는다)
+    return String(el.text == null ? "" : el.text).split("\n").map((line, li) => {
+      const pcl = li ? pc : pc0;
       const inner = spanRuns(line, page, base, bold) || "&#8203;";
       return wrap
-        ? `<div class="rs-p" style="position:relative;top:${sh}px;line-height:${L}px;height:auto;min-height:${L}px;text-align:${align}${pc}">${inner}</div>`
-        : `<div class="rs-p rs-nw" style="position:relative;top:${sh}px;line-height:${L}px;height:${L}px;justify-content:${HJUST[align] || "flex-start"}${pc}">${inner}</div>`;
+        ? `<div class="rs-p" style="position:relative;top:${sh}px;line-height:${L}px;height:auto;min-height:${L}px;text-align:${align}${pcl}">${inner}</div>`
+        : `<div class="rs-p rs-nw" style="position:relative;top:${sh}px;line-height:${L}px;height:${L}px;justify-content:${HJUST[align] || "flex-start"}${pcl}">${inner}</div>`;
     }).join("");
   }
 
@@ -1289,7 +1290,7 @@
   function elBullets(el, page) {
     const size = +el.size || 20, sub = +el.subSize || 17, lh = +(el.lineHeight || 1.55);
     const [pt, pr, pb, pl] = padOf(el), P = paraSpec(el);  // 문단 앞 간격(spaceBefore) · 왼쪽 들여쓰기(indentLeft - 모든 수준의 글 시작에 더함). 뒤 간격은 gap · subGap
-    const rows = bulletRows(el).map(([t, lvl, after, num]) => {
+    const rows = bulletRows(el).map(([t, lvl, after, num], ri) => {  // ri = 0 첫 문단은 앞 간격 0(PowerPoint 와 같다)
       const [glyph, marL0, hang0] = BULLET_LVL[lvl], sz = lvl ? sub : size, none = num && num.kind === "none", hang = none ? 0 : num ? numHang(num.label, sz, hang0) : hang0, marL = marL0 - hang0 + hang + P.marL;
       const base = color(lvl ? el.subColor || "on-surface-variant" : el.color || "on-surface");
       const sym = num && num.kind === "symbol";
@@ -1297,7 +1298,7 @@
       const pct = num ? (sym && BULLET_HEAVY.includes(num.label) ? 60 : 100) : BULLET_HEAVY.includes(glyph) ? 60 : 100;
       const L = sz * lh;  // 글머리는 첫 줄 상자(높이 L)의 세로 가운데 - 글자 기준선에 두면 작은 ● 가 아래로 처진다. 글은 marL 에서 시작(내어쓰기 = 여백)
       const bu = none ? "" : `<span class="rs-bu" style="left:${marL - hang}px;width:${hang}px;height:${L}px;font-size:${pct}%;color:${bc}">${num ? esc(num.label) : glyph}</span>`;
-      return `<div class="rs-p" style="position:relative;top:${shift("body", sz, lh)}px;font-size:${sz}px;line-height:${L}px;padding-left:${marL}px;padding-bottom:${after}px${P.before ? `;margin-top:${P.before}px` : ""}">${bu}${spanRuns(t, page, base, false)}</div>`;
+      return `<div class="rs-p" style="position:relative;top:${shift("body", sz, lh)}px;font-size:${sz}px;line-height:${L}px;padding-left:${marL}px;padding-bottom:${after}px${P.before && ri ? `;margin-top:${P.before}px` : ""}">${bu}${spanRuns(t, page, base, false)}</div>`;
     }).join("");
     return `<div class="rs-box" style="padding:${pt}px ${pr}px ${pb}px ${pl}px;justify-content:${JUST[el.valign || "top"]};font-family:${fontOf(el.face, "body")}">${rows}</div>`;
   }
