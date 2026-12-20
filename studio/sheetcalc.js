@@ -9,6 +9,7 @@
   const DYN = new Set(["FILTER", "SORT", "SORTBY", "UNIQUE", "SEQUENCE", "TRANSPOSE", "TAKE", "DROP", "CHOOSECOLS", "CHOOSEROWS", "HSTACK", "VSTACK", "TOCOL", "TOROW", "TEXTSPLIT", "GROUPBY", "PIVOTBY", "MAP", "BYROW", "BYCOL", "SCAN", "MAKEARRAY"]);  // 동적 배열 함수 - 이 함수를 쓴(또는 가져온 동적 배열 da) 수식만 옆 칸으로 넘친다
   const SOFT = new Set(["INDEX", "XLOOKUP"]);  // 결과가 실제로 배열일 때만 넘치는 함수(INDEX(범위, 0, 2) · XLOOKUP 여러 열) - 한 값이면 넘침 없는 보통 수식 그대로
   const DAY0 = Date.UTC(1899, 11, 30);
+  const NF = root.NexaNumFmt || (typeof require === "function" ? require("./nexa-numfmt.js") : null);  // 표시 형식 엔진 - 브라우저 · 작업자는 먼저 불러 둔 전역, node 는 require
   class FErr { constructor(code) { this.code = code; } }
   class Pend extends FErr { constructor() { super("#N/A"); } }  // VBA 사용자 함수가 Worker 에서 계산 중 - 이 칸과 이 칸에 기대는 칸은 저장된 값을 그대로(recalc)
   class Rng { constructor(rows) { this.rows = rows; } get vals() { return [].concat(...this.rows); } }
@@ -711,34 +712,8 @@
     const i = s.indexOf(what, st - 1); if (i < 0) throw new FErr("#VALUE!"); return i + 1;
   };
   function concatF(c, A, sh) { return A.map((a) => { const v = c.ev(a, sh); return v instanceof Rng ? v.vals.map(toStr).join("") : toStr(v); }).join(""); }
-  /** 시각이 든 날짜 형식(h · hh · 시 뒤나 초 앞의 m·mm = 분 · s · ss · AM/PM) - 가장 가까운 초로. sheet_calc.py format_time 과 같다 */
-  function formatTime(v, sec) {
-    const tot = Math.floor(v * 86400 + 0.5), day = Math.floor(tot / 86400), t = tot - day * 86400, p2 = (x) => String(x).padStart(2, "0");
-    const d = new Date(DAY0 + day * 864e5), Y = d.getUTCFullYear(), M = d.getUTCMonth() + 1, D = d.getUTCDate(), mi = Math.floor(t / 60) % 60, s = t % 60, ap = /AM\/PM/i.test(sec);
-    let H = Math.floor(t / 3600); const pm = H >= 12; if (ap) H = H % 12 || 12;
-    let out = sec.replace(/"([^"]*)"/g, "$1");
-    out = out.replace(/(h+)([^A-Za-z]*)(m{1,2})(?![A-Za-z])/gi, (_, a, b, x) => a + b + (x.length > 1 ? "\u0001" : "\u0002")).replace(/(?<![A-Za-z])(m{1,2})([^A-Za-z]*s)/gi, (_, x, b) => (x.length > 1 ? "\u0001" : "\u0002") + b);
-    out = out.replace(/hh/gi, p2(H)).replace(/h/gi, H).replace(/ss/gi, p2(s)).replace(/(?<![A-Za-z])s(?![A-Za-z])/gi, s);
-    out = out.replace(/yyyy/gi, Y).replace(/yy/gi, p2(Y % 100)).replace(/mm/g, p2(M)).replace(/(?<![A-Za-z])m(?![A-Za-z])/g, M).replace(/dd/gi, p2(D)).replace(/(?<![A-Za-z])d(?![A-Za-z])/gi, D);
-    return out.replace(/AM\/PM/gi, pm ? "PM" : "AM").replace(/\u0001/g, p2(mi)).replace(/\u0002/g, mi);
-  }
-  function formatValue(v, fmt) {
-    const secs = fmt.split(";"); let sec = secs[0], neg = v < 0;
-    if (neg && secs[1]) { sec = secs[1]; v = -v; neg = false; }
-    const bare = sec.replace(/"[^"]*"/g, "");
-    if (/[yd]|mm(?!.*0)/i.test(bare) && !/[#0]/.test(bare)) {
-      if (/[hs]/i.test(bare)) return formatTime(v, sec);
-      const d = new Date(DAY0 + v * 864e5), Y = d.getUTCFullYear(), M = d.getUTCMonth() + 1, D = d.getUTCDate(), p2 = (x) => String(x).padStart(2, "0");
-      return sec.replace(/"([^"]*)"/g, "$1").replace(/yyyy/gi, Y).replace(/yy/gi, p2(Y % 100)).replace(/mm/g, p2(M)).replace(/(?<![A-Za-z])m(?![A-Za-z])/g, M).replace(/dd/gi, p2(D)).replace(/(?<![A-Za-z])d(?![A-Za-z])/gi, D);
-    }
-    const m = /([#0,]*0|#[#,]*)(\.([0#]+))?/.exec(sec); if (!m) return general(v);
-    const x = Math.abs(sec.includes("%") ? v * 100 : v), dec = m[3] || "", minD = (dec.match(/0/g) || []).length, maxD = dec.length;
-    let s = roundX(x, maxD).toFixed(maxD);
-    if (maxD > minD) s = s.replace(new RegExp(`0{1,${maxD - minD}}$`), "").replace(/\.$/, "");
-    if (m[1].includes(",")) { const [i, d] = s.split("."); s = i.replace(/\B(?=(\d{3})+(?!\d))/g, ",") + (d ? "." + d : ""); }
-    const lit = (t) => t.replace(/"([^"]*)"|([^"]+)/g, (_, q, u) => (q != null ? q : u.replace(/\\/g, "").replace(/[#0,?]/g, "")));
-    return (neg && roundX(x, maxD) !== 0 ? "-" : "") + lit(sec.slice(0, m.index)) + s + lit(sec.slice(m.index + m[0].length));
-  }
+  /** 표시 형식 - 공용 엔진(nexa-numfmt.js · 파이썬 numfmt.py 와 같은 규칙). TEXT 함수와 화면 표시가 같은 것을 쓴다 */
+  const formatValue = (v, fmt) => NF.text(v, fmt);
   const modF = (a, b) => { if (b === 0) throw new FErr("#DIV/0!"); return a - b * Math.floor(a / b); };
   const n0 = (c, A, sh, i, d) => Math.trunc(toNum(c.one(A, i, sh, d)));
   const FUNCS = {
@@ -837,7 +812,10 @@
     },
     FIND: findF(false), SEARCH: findF(true),
     VALUE: (c, A, sh) => { const v = c.one(A, 0, sh); if (isNum(v)) return v; const n = parseNumberText(toStr(v)); if (n === null) throw new FErr("#VALUE!"); return n; },
-    TEXT: (c, A, sh) => { const v = c.one(A, 0, sh), f = toStr(c.one(A, 1, sh)); let x; try { x = toNum(v); } catch (e) { return toStr(v); } return formatValue(x, f); },
+    TEXT: (c, A, sh) => {  // 글 값은 형식의 글 구역(@)으로 · 날짜로 보일 수 없는 값(음수 날짜 등)은 #VALUE!
+      const v = c.one(A, 0, sh), f = toStr(c.one(A, 1, sh)); let x; try { x = toNum(v); } catch (e) { return NF.text(toStr(v), f); }
+      const r = NF.format(x, f); if (r.bad) throw new FErr("#VALUE!"); return r.text;
+    },
     TODAY: () => serial(new Date(Date.UTC(new Date().getFullYear(), new Date().getMonth(), new Date().getDate()))),
     NOW: () => { const t = new Date(); return serial(new Date(Date.UTC(t.getFullYear(), t.getMonth(), t.getDate()))) + (t.getHours() * 3600 + t.getMinutes() * 60 + t.getSeconds()) / 86400; },
     DATE: (c, A, sh) => { let y = n0(c, A, sh, 0); const m = n0(c, A, sh, 1), d = n0(c, A, sh, 2); if (y < 1900) y += 1900; return serial(addMonths(new Date(Date.UTC(y, 0, 1)), m - 1)) + d - 1; },

@@ -18,6 +18,9 @@ import re
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent)) if str(Path(__file__).resolve().parent) not in sys.path else None
+import numfmt  # noqa: E402 - 표시 형식 엔진(TEXT 함수 · 화면 nexa-numfmt.js 와 같은 규칙)
+
 ERRS = ("#DIV/0!", "#VALUE!", "#REF!", "#NAME?", "#NUM!", "#N/A", "#NULL!", "#SPILL!", "#CALC!")
 DYN = {"FILTER", "SORT", "SORTBY", "UNIQUE", "SEQUENCE", "TRANSPOSE", "TAKE", "DROP", "CHOOSECOLS", "CHOOSEROWS", "HSTACK", "VSTACK", "TOCOL", "TOROW", "TEXTSPLIT", "GROUPBY", "PIVOTBY", "MAP", "BYROW", "BYCOL", "SCAN", "MAKEARRAY"}  # 동적 배열 함수 - 이 함수를 쓴(또는 가져온 동적 배열 da) 수식만 옆 칸으로 넘친다
 DAY0 = dt.date(1899, 12, 30)
@@ -1580,12 +1583,16 @@ def _value(c, A, sh):
 
 
 def _text(c, A, sh):
+    """TEXT - 글 값은 형식의 글 구역(@)으로 · 날짜로 보일 수 없는 값(음수 날짜 등)은 #VALUE! (sheetcalc.js 와 같다)."""
     v, fmt = c.one(A, 0, sh), to_str(c.one(A, 1, sh))
     try:
         x = to_num(v)
     except FErr:
-        return to_str(v)
-    return format_value(x, fmt)
+        return numfmt.text(to_str(v), fmt)
+    r = numfmt.format(x, fmt)
+    if r.get("bad"):
+        raise FErr("#VALUE!")
+    return r["text"]
 
 
 def _date(c, A, sh):
@@ -1812,71 +1819,10 @@ def _mod(a, b):
     return a - b * math.floor(a / b)
 
 
-# ---------------------------------------------------------------- 표시 형식(TEXT 함수·화면 표시와 같은 규칙의 하위 집합)
-def format_time(v, sec):
-    """시각이 든 날짜 형식(h · hh · 시 뒤나 초 앞의 m·mm = 분 · s · ss · AM/PM) - 가장 가까운 초로. sheetcalc.js formatTime 과 같다."""
-    tot = math.floor(v * 86400 + 0.5)
-    day = tot // 86400
-    t = tot - day * 86400
-    d = DAY0 + dt.timedelta(days=day)
-    mi, s, ap = (t // 60) % 60, t % 60, bool(re.search(r"AM/PM", sec, re.I))
-    h = t // 3600
-    pm = h >= 12
-    if ap:
-        h = h % 12 or 12
-    out = re.sub(r'"([^"]*)"', r"\1", sec)
-    out = re.sub(r"(h+)([^A-Za-z]*)(m{1,2})(?![A-Za-z])", lambda q: q[1] + q[2] + ("\x01" if len(q[3]) > 1 else "\x02"), out, flags=re.I)
-    out = re.sub(r"(?<![A-Za-z])(m{1,2})([^A-Za-z]*s)", lambda q: ("\x01" if len(q[1]) > 1 else "\x02") + q[2], out, flags=re.I)
-    out = re.sub("hh", f"{h:02d}", out, flags=re.I)
-    out = re.sub("h", str(h), out, flags=re.I)
-    out = re.sub("ss", f"{s:02d}", out, flags=re.I)
-    out = re.sub(r"(?<![A-Za-z])s(?![A-Za-z])", str(s), out, flags=re.I)
-    out = re.sub("yyyy", f"{d.year}", out, flags=re.I)
-    out = re.sub("yy", f"{d.year % 100:02d}", out, flags=re.I)
-    out = out.replace("mm", f"{d.month:02d}")
-    out = re.sub(r"(?<![A-Za-z])m(?![A-Za-z])", str(d.month), out)
-    out = re.sub("dd", f"{d.day:02d}", out, flags=re.I)
-    out = re.sub(r"(?<![A-Za-z])d(?![A-Za-z])", str(d.day), out, flags=re.I)
-    out = re.sub(r"AM/PM", "PM" if pm else "AM", out, flags=re.I)
-    return out.replace("\x01", f"{mi:02d}").replace("\x02", str(mi))
-
-
+# ---------------------------------------------------------------- 표시 형식 - 공용 엔진(numfmt.py · 화면 nexa-numfmt.js 와 같은 규칙)
 def format_value(v, fmt):
-    secs = fmt.split(";")
-    sec = secs[0]
-    neg = v < 0
-    if neg and len(secs) > 1 and secs[1]:
-        sec, v, neg = secs[1], -v, False
-    bare = re.sub(r'"[^"]*"', "", sec)
-    if re.search(r"[yd]|mm(?!.*0)", bare, re.I) and not re.search(r"[#0]", bare):
-        if re.search(r"[hs]", bare, re.I):
-            return format_time(v, sec)
-        d = DAY0 + dt.timedelta(days=v)
-        out = re.sub(r'"([^"]*)"', r"\1", sec)
-        out = re.sub("yyyy", f"{d.year}", out, flags=re.I)
-        out = re.sub("yy", f"{d.year % 100:02d}", out, flags=re.I)
-        out = out.replace("mm", f"{d.month:02d}")
-        out = re.sub(r"(?<![A-Za-z])m(?![A-Za-z])", str(d.month), out)
-        out = re.sub("dd", f"{d.day:02d}", out, flags=re.I)
-        out = re.sub(r"(?<![A-Za-z])d(?![A-Za-z])", str(d.day), out, flags=re.I)
-        return out
-    m = re.search(r"([#0,]*0|#[#,]*)(\.([0#]+))?", sec)
-    if not m:
-        return general(v)
-    pct = "%" in sec
-    x = abs(v * 100 if pct else v)
-    dec = m.group(3) or ""
-    mind, maxd = dec.count("0"), len(dec)
-    s = f"{round_x(x, maxd):.{maxd}f}"
-    if maxd > mind:
-        s = re.sub(rf"0{{1,{maxd - mind}}}$", "", s).rstrip(".")
-    if "," in m.group(1):
-        i, _, d = s.partition(".")
-        s = f"{int(i):,}" + (f".{d}" if d else "")
-
-    def lit(t):
-        return re.sub(r'"([^"]*)"|([^"]+)', lambda q: q.group(1) if q.group(1) is not None else re.sub(r"[#0,?]", "", q.group(2).replace("\\", "")), t)
-    return ("-" if neg and round_x(x, maxd) != 0 else "") + lit(sec[:m.start()]) + s + lit(sec[m.end():])
+    """값 → 형식 코드대로 보이는 글(TEXT 함수 · sheet_link 표 글)."""
+    return numfmt.text(v, fmt)
 
 
 # ---------------------------------------------------------------- 문서 전체 계산
