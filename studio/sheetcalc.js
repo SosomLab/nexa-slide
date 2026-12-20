@@ -1,7 +1,7 @@
 /* nexa-slide 시트 수식 계산기(화면) - sheet_calc.py 와 같은 규칙(두 곳 동일성). 같은 사례 파일 tests/sheetcalc_cases.json 로 시험한다.
      NexaCalc.recalc(doc, {keep})   → 모든 탭의 수식 칸 v 를 계산값(오류는 "#…" 문자열)으로. 바뀐 칸 수. keep(탭, 칸, raw) 참인 칸은 저장값 그대로(수동 계산 · 시트 계산)
      NexaCalc.cell(doc, tab, "B3")  → 한 칸 값
-   문법: 사칙연산·^·&·비교·%, 셀·범위(열 전체 A:A·행 전체 1:1), 다른 탭 '이름'!A1, 함수 FUNCS(엑셀 함수 141개 - 조회 MATCH·INDEX·VLOOKUP·HLOOKUP·LOOKUP·XLOOKUP·XMATCH·ADDRESS · 수학·통계 CEILING·MROUND·LARGE·RANK.EQ·MAXIFS·STDEV.S · 글 TEXTBEFORE·TEXTAFTER · 날짜 TIME·WEEKNUM 포함), 배열 수식(칸마다).
+   문법: 사칙연산·^·&·비교·%, 셀·범위(열 전체 A:A·행 전체 1:1), 다른 탭 '이름'!A1, 함수 FUNCS(엑셀 함수 237개 - 조회 MATCH·INDEX·VLOOKUP·HLOOKUP·LOOKUP·XLOOKUP·XMATCH·ADDRESS · 수학·통계 CEILING·MROUND·LARGE·RANK.EQ·MAXIFS·STDEV.S · 글 TEXTBEFORE·TEXTAFTER · 날짜 TIME·WEEKNUM 포함), 배열 수식(칸마다).
    node 에서도 쓴다(module.exports) - tests/sheetcalc_test.js. */
 (function (root) {
   "use strict";
@@ -178,6 +178,8 @@
     return { "=": d === 0, "<>": d !== 0, "<": d < 0, ">": d > 0, "<=": d <= 0, ">=": d >= 0 }[op];
   }
   const dateOf = (n) => new Date(DAY0 + Math.floor(toNum(n)) * 864e5);
+  /** 날짜 인수 - 음수면 #NUM!(EDATE · EOMONTH) */
+  const posDate = (v) => { const x = toNum(v); if (x < 0) throw new FErr("#NUM!"); return x; };
   const serial = (d) => Math.round((d - DAY0) / 864e5);
   function addMonths(d, k) {
     const y = d.getUTCFullYear(), m = d.getUTCMonth() + k, last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
@@ -701,6 +703,7 @@
   const t1 = (f) => (c, A, sh) => f(toStr(c.one(A, 0, sh)));
   const findF = (ci) => (c, A, sh) => {
     const what = toStr(c.one(A, 0, sh)), s = toStr(c.one(A, 1, sh)), st = A.length > 2 ? Math.trunc(toNum(c.one(A, 2, sh))) : 1;
+    if (st < 1 || st > s.length + 1) throw new FErr("#VALUE!");  // 시작이 1 미만이거나 글 길이+1 보다 크면(엑셀 실측)
     if (ci) {
       const rx = wildRx(what, false), m = rx.exec(s.slice(st - 1));
       if (!m) throw new FErr("#VALUE!"); return m.index + st;
@@ -742,7 +745,7 @@
     SUM: (c, A, sh) => c.nums(A, sh).reduce((s, x) => s + x, 0),
     AVERAGE: (c, A, sh) => { const l = c.nums(A, sh); if (!l.length) throw new FErr("#DIV/0!"); return l.reduce((s, x) => s + x, 0) / l.length; },
     MEDIAN: (c, A, sh) => { const l = c.nums(A, sh).sort((a, b) => a - b); if (!l.length) throw new FErr("#NUM!"); const m = l.length >> 1; return l.length % 2 ? l[m] : (l[m - 1] + l[m]) / 2; },
-    PRODUCT: (c, A, sh) => c.nums(A, sh).reduce((p, x) => p * x, 1),
+    PRODUCT: (c, A, sh) => { const l = c.nums(A, sh); return l.length ? l.reduce((p, x) => p * x, 1) : 0; },  // 숫자가 없으면 0(엑셀 실측)
     MIN: (c, A, sh) => { const l = c.nums(A, sh); return l.length ? Math.min(...l) : 0; },
     MAX: (c, A, sh) => { const l = c.nums(A, sh); return l.length ? Math.max(...l) : 0; },
     COUNT: (c, A, sh) => c.nums(A, sh, "count").length, COUNTA: (c, A, sh) => c.nums(A, sh, "counta").length, COUNTBLANK: (c, A, sh) => c.nums(A, sh, "blank").length,
@@ -822,14 +825,14 @@
     RAND: () => Math.random(),
     RANDBETWEEN: (c, A, sh) => { const lo = Math.ceil(toNum(c.one(A, 0, sh))), hi = Math.floor(toNum(c.one(A, 1, sh))); if (lo > hi) throw new FErr("#NUM!"); return lo + Math.floor(Math.random() * (hi - lo + 1)); },
     CONCAT: concatF, CONCATENATE: concatF,
-    TEXTJOIN: (c, A, sh) => { const d = toStr(c.one(A, 0, sh)), skip = toBool(c.one(A, 1, sh)), parts = []; for (const a of A.slice(2)) { const v = c.ev(a, sh); for (const x of v instanceof Rng ? v.vals : [v]) { const s = toStr(x); if (s || !skip) parts.push(s); } } return parts.join(d); },
+    TEXTJOIN: (c, A, sh) => { const dv = c.ev(A[0], sh), ds = (dv instanceof Rng ? dv.vals : [dv]).map(toStr), skip = toBool(c.one(A, 1, sh)), parts = []; for (const a of A.slice(2)) { const v = c.ev(a, sh); for (const x of v instanceof Rng ? v.vals : [v]) { const s = toStr(x); if (s || !skip) parts.push(s); } } return parts.reduce((o, p, i) => (i ? o + ds[(i - 1) % ds.length] + p : p), ""); },  // 구분자 배열이면 돌아가며(엑셀 실측)
     LEFT: (c, A, sh) => toStr(c.one(A, 0, sh)).slice(0, A.length > 1 ? n0(c, A, sh, 1) : 1),
     RIGHT: (c, A, sh) => { const s = toStr(c.one(A, 0, sh)), n = A.length > 1 ? n0(c, A, sh, 1) : 1; return n ? s.slice(-n) : ""; },
     MID: (c, A, sh) => { const s = toStr(c.one(A, 0, sh)), st = n0(c, A, sh, 1), n = n0(c, A, sh, 2); if (st < 1 || n < 0) throw new FErr("#VALUE!"); return s.slice(st - 1, st - 1 + n); },
     LEN: t1((s) => [...s].length), TRIM: t1((s) => s.replace(/^ +| +$/g, "").replace(/ +/g, " ")), UPPER: t1((s) => s.toUpperCase()), LOWER: t1((s) => s.toLowerCase()),
     SUBSTITUTE: (c, A, sh) => {
       const s = toStr(c.one(A, 0, sh)), o = toStr(c.one(A, 1, sh)), nw = toStr(c.one(A, 2, sh));
-      if (A.length > 3) { const k = n0(c, A, sh, 3); let idx = -1; for (let i = 0; i < k; i++) { idx = s.indexOf(o, idx + 1); if (idx < 0) return s; } return s.slice(0, idx) + nw + s.slice(idx + o.length); }
+      if (A.length > 3) { const k = n0(c, A, sh, 3); if (k < 1) throw new FErr("#VALUE!"); let idx = -1; for (let i = 0; i < k; i++) { idx = s.indexOf(o, idx + 1); if (idx < 0) return s; } return s.slice(0, idx) + nw + s.slice(idx + o.length); }
       return o ? s.split(o).join(nw) : s;
     },
     FIND: findF(false), SEARCH: findF(true),
@@ -839,9 +842,17 @@
     NOW: () => { const t = new Date(); return serial(new Date(Date.UTC(t.getFullYear(), t.getMonth(), t.getDate()))) + (t.getHours() * 3600 + t.getMinutes() * 60 + t.getSeconds()) / 86400; },
     DATE: (c, A, sh) => { let y = n0(c, A, sh, 0); const m = n0(c, A, sh, 1), d = n0(c, A, sh, 2); if (y < 1900) y += 1900; return serial(addMonths(new Date(Date.UTC(y, 0, 1)), m - 1)) + d - 1; },
     YEAR: (c, A, sh) => dateOf(c.one(A, 0, sh)).getUTCFullYear(), MONTH: (c, A, sh) => dateOf(c.one(A, 0, sh)).getUTCMonth() + 1, DAY: (c, A, sh) => dateOf(c.one(A, 0, sh)).getUTCDate(),
-    WEEKDAY: (c, A, sh) => { const d = dateOf(c.one(A, 0, sh)).getUTCDay(), t = A.length > 1 ? n0(c, A, sh, 1) : 1; return t === 2 ? (d + 6) % 7 + 1 : t === 3 ? (d + 6) % 7 : d + 1; },
-    EDATE: (c, A, sh) => serial(addMonths(dateOf(c.one(A, 0, sh)), n0(c, A, sh, 1))),
-    EOMONTH: (c, A, sh) => { const d = addMonths(dateOf(c.one(A, 0, sh)), n0(c, A, sh, 1)); return serial(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0))); },
+    WEEKDAY: (c, A, sh) => {  // 방식 1 일=1 · 2 월=1 · 3 월=0 · 11~17 월~일=1 · 그 밖 #NUM! · 음수 날짜 #NUM!
+      const x = toNum(c.one(A, 0, sh)); if (x < 0) throw new FErr("#NUM!");
+      const d = dateOf(x).getUTCDay(), t = Math.trunc(toNum(opt(c, A, 1, sh, 1)));
+      if (t === 1) return d + 1;
+      if (t === 2) return (d + 6) % 7 + 1;
+      if (t === 3) return (d + 6) % 7;
+      if (t >= 11 && t <= 17) return (d - (t - 10) % 7 + 7) % 7 + 1;
+      throw new FErr("#NUM!");
+    },
+    EDATE: (c, A, sh) => serial(addMonths(dateOf(posDate(c.one(A, 0, sh))), n0(c, A, sh, 1))),
+    EOMONTH: (c, A, sh) => { const d = addMonths(dateOf(posDate(c.one(A, 0, sh))), n0(c, A, sh, 1)); return serial(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0))); },
     ROW: rowCol(0), COLUMN: rowCol(1),
     ROWS: (c, A, sh) => { const n = c.refish(A[0], sh); if (n[0] === "range" && n[4] < 0) return 1048576 - n[2]; return c.area(n, sh).rows.length; },  // 열 전체 A:A = 1048576
     COLUMNS: (c, A, sh) => { const n = c.refish(A[0], sh); if (n[0] === "range" && n[5] < 0) return 16384 - n[3]; const r = c.area(n, sh); return r.rows.length ? r.rows[0].length : 0; },
@@ -852,7 +863,7 @@
       if (id) { const u = cellv(() => toStr(c.one(A, 0, sh))); if (!(u instanceof FErr)) c.links.set(id, u); }  // 값은 sheet_calc.py 와 같게 - 주소 오류는 값에 안 미친다
       return v;
     },
-    ISBLANK: isF((v) => v == null || v === ""), ISNUMBER: isF((v) => isNum(v)), ISTEXT: isF((v) => typeof v === "string"), ISERROR: isF((v) => v instanceof FErr), ISNA: isF((v) => v instanceof FErr && v.code === "#N/A"),
+    ISBLANK: (c, A, sh) => (A[0] && A[0][0] === "lit" ? A[0][1] == null : isF((v) => v == null || v === "")(c, A, sh)), ISNUMBER: isF((v) => isNum(v)), ISTEXT: isF((v) => typeof v === "string"), ISERROR: isF((v) => v instanceof FErr), ISNA: isF((v) => v instanceof FErr && v.code === "#N/A"),  // ISBLANK - 직접 쓴 "" 는 빈 칸이 아니다(엑셀 실측)
   };
   // ---- 동적 배열 함수
   const opt = (c, A, i, sh, d) => (i >= A.length || (A[i][0] === "lit" && A[i][1] == null) ? d : c.one(A, i, sh));
@@ -932,8 +943,8 @@
       if (u === "M") return months;
       if (u === "D") return days(a, b);
       if (u === "YM") return months % 12;
-      if (u === "MD") return days(addMonths(a, months), b);
-      if (u === "YD") { const k = b.getUTCFullYear() - a.getUTCFullYear() - (b.getUTCMonth() * 100 + b.getUTCDate() < a.getUTCMonth() * 100 + a.getUTCDate() ? 1 : 0); return days(addMonths(a, 12 * k), b); }
+      if (u === "MD") { const d1 = a.getUTCDate(), d2 = b.getUTCDate(); return d2 >= d1 ? d2 - d1 : d2 - d1 + new Date(Date.UTC(b.getUTCFullYear(), b.getUTCMonth(), 0)).getUTCDate(); }  // 앞 달 날 수로 - 음수도 나온다(엑셀 실측 1/31→3/1 = -1)
+      if (u === "YD") { const y = a.getUTCFullYear(); let e = new Date(Date.UTC(y, b.getUTCMonth(), b.getUTCDate())); if (e < a) e = new Date(Date.UTC(y + 1, b.getUTCMonth(), b.getUTCDate())); return days(a, e); }  // 끝 날짜의 월·일을 시작 해(지났으면 다음 해)로 옮겨 센다(엑셀 실측)
       throw new FErr("#NUM!");
     },
     NETWORKDAYS: (c, A, sh) => {
@@ -989,8 +1000,11 @@
     TEXTSPLIT: (c, A, sh) => {
       const text = toStr(c.one(A, 0, sh)), cd = toStr(opt(c, A, 1, sh, "")), rd = opt(c, A, 2, sh, null), skip = toBool(opt(c, A, 3, sh, false));
       const pad = A.length > 5 && !(A[5][0] === "lit" && A[5][1] == null) ? opt(c, A, 5, sh, null) : new FErr("#N/A");
-      const lines = rd != null && rd !== "" ? text.split(toStr(rd)) : [text];
-      let rows = lines.map((ln) => (cd ? ln.split(cd) : [ln]));
+      const ci = toNum(opt(c, A, 4, sh, 0)) !== 0, rds = rd == null ? "" : toStr(rd);
+      if (!cd && !rds) throw new FErr("#VALUE!");  // 구분자가 모두 비면(엑셀 실측)
+      const cut = (s, d) => (ci ? s.split(new RegExp(d.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i")) : s.split(d));  // 4번째 = 1 이면 대소문자 무시
+      const lines = rds ? cut(text, rds) : [text];
+      let rows = lines.map((ln) => (cd ? cut(ln, cd) : [ln]));
       if (skip) rows = rows.map((r) => r.filter((x) => x !== "")).filter((r) => r.length);
       if (!rows.length) throw new FErr("#CALC!");
       const w = Math.max(...rows.map((r) => r.length));
@@ -1135,9 +1149,342 @@
       return n % 2 === 1;
     },
   });
+
+  // ---------------------------------------------------------------- 2순위 함수 - 수학 · 통계 · 재무 · 날짜 · 글 · 정보(엑셀 규칙, sheet_calc.py 와 같은 규칙)
+  /** 결과가 무한·NaN 이면 #NUM!(오버플로 · 정의역 밖) */
+  const nf = (f) => (c, A, sh) => { const r = f(c, A, sh); if (typeof r === "number" && !isFinite(r)) throw new FErr("#NUM!"); return r; };
+  const x0 = (c, A, sh, i) => toNum(c.one(A, i, sh));
+  /** 정수 인수(소수는 버림) - 음수면 #NUM! */
+  const nn = (c, A, sh, i) => { const v = Math.trunc(toNum(c.one(A, i, sh))); if (v < 0) throw new FErr("#NUM!"); return v; };
+  /** 삼각 함수 인수 - 2^27 이상이면 #NUM!(엑셀) */
+  const trig = (f) => nf((c, A, sh) => { const x = x0(c, A, sh, 0); if (Math.abs(x) >= 134217728) throw new FErr("#NUM!"); return f(x); });
+  /** ISODD · ISEVEN · 직접 준 논리값은 #VALUE! */
+  const parity = (odd) => (c, A, sh) => { const v = c.one(A, 0, sh); if (typeof v === "boolean") throw new FErr("#VALUE!"); return Math.abs(Math.trunc(toNum(v))) % 2 === (odd ? 1 : 0); };
+  /** GCD · LCM 의 수 - 범위도, 소수는 버림, 음수 #NUM! */
+  const ints = (c, A, sh) => c.nums(A, sh).map((x) => { const v = Math.trunc(x); if (v < 0 || v >= 9007199254740992) throw new FErr("#NUM!"); return v; });
+  const gcd2 = (a, b) => { while (b) [a, b] = [b, a % b]; return a; };
+  /** AVERAGEA · MAXA · MINA - 범위 안 글은 0 · 논리값 1/0 · 빈 칸은 건너뜀, 직접 쓴 값은 숫자로 */
+  function numsA(c, A, sh) {
+    const out = [];
+    for (const a0 of A) {
+      const a = c.refish(a0, sh), isRef = a[0] === "ref" || a[0] === "range" || a[0] === "arr", v = c.ev(a, sh);
+      for (const x of v instanceof Rng ? v.vals : [v]) {
+        if (x instanceof FErr) throw x;
+        if (x == null) continue;
+        out.push(isRef ? (isNum(x) ? x : x === true ? 1 : 0) : toNum(x));
+      }
+    }
+    return out;
+  }
+  /** 평균과 편차 제곱합 - 같은 순서로 더한다(Python 과 끝자리까지 같게) */
+  const devs = (l) => { let m = 0; for (const x of l) m += x; m /= l.length; let s = 0; for (const x of l) s += (x - m) * (x - m); return [m, s]; };
+  const varF = (pop, sd) => (c, A, sh) => { const l = c.nums(A, sh); if (l.length < (pop ? 1 : 2)) throw new FErr("#DIV/0!"); const v = devs(l)[1] / (l.length - (pop ? 0 : 1)); return sd ? Math.sqrt(v) : v; };
+  /** PERCENTILE · QUARTILE - INC 는 (n-1)k, EXC 는 (n+1)k-1 자리를 앞뒤 값으로 나눠 잡는다 */
+  function pctl(l, k, exc) {
+    const n = l.length; if (!n) throw new FErr("#NUM!");
+    let h;
+    if (exc) { if (k <= 0 || k >= 1) throw new FErr("#NUM!"); const rk = q15(k * (n + 1)); if (rk < 1 || rk > n) throw new FErr("#NUM!"); h = rk - 1; }
+    else { if (k < 0 || k > 1) throw new FErr("#NUM!"); h = k * (n - 1); }
+    const lo = Math.floor(h), f = h - lo;
+    return lo + 1 < n ? l[lo] + f * (l[lo + 1] - l[lo]) : l[lo];
+  }
+  const pctlF = (exc, quart) => nf((c, A, sh) => {
+    const l = c.nums([A[0]], sh).sort((a, b) => a - b); let k = x0(c, A, sh, 1);
+    if (quart) { k = Math.trunc(k); if (exc ? k < 1 || k > 3 : k < 0 || k > 4) throw new FErr("#NUM!"); k /= 4; }
+    return pctl(l, k, exc);
+  });
+  /** 두 범위의 짝(둘 다 숫자인 자리만) - 길이가 다르면 #N/A · 오류는 그대로 */
+  function pairs(c, ya, xa, sh) {
+    const y = c.area(ya, sh).vals, x = c.area(xa, sh).vals;
+    if (y.length !== x.length) throw new FErr("#N/A");
+    const P = [];
+    for (let i = 0; i < y.length; i++) { if (y[i] instanceof FErr) throw y[i]; if (x[i] instanceof FErr) throw x[i]; if (isNum(y[i]) && isNum(x[i])) P.push([x[i], y[i]]); }
+    if (!P.length) throw new FErr("#DIV/0!");
+    let mx = 0, my = 0; for (const [a, b] of P) { mx += a; my += b; } mx /= P.length; my /= P.length;
+    let sxx = 0, syy = 0, sxy = 0; for (const [a, b] of P) { sxx += (a - mx) * (a - mx); syy += (b - my) * (b - my); sxy += (a - mx) * (b - my); }
+    return { mx, my, sxx, syy, sxy };
+  }
+  const slopeOf = (p) => { if (p.sxx === 0) throw new FErr("#DIV/0!"); return p.sxy / p.sxx; };
+  const correlOf = (p) => { if (p.sxx === 0 || p.syy === 0) throw new FErr("#DIV/0!"); return p.sxy / Math.sqrt(p.sxx * p.syy); };
+  const forecast = (c, A, sh) => { const x = x0(c, A, sh, 0), p = pairs(c, A[1], A[2], sh), b = slopeOf(p); return p.my - b * p.mx + b * x; };
+  /** 재무 - 종류(type) 0 = 기간 끝 · 그 밖 = 기간 처음 */
+  const typ = (c, A, sh, i) => (toNum(opt(c, A, i, sh, 0)) !== 0 ? 1 : 0);
+  const fo = (c, A, sh, i) => toNum(opt(c, A, i, sh, 0));
+  function fvOf(r, n, pmt, pv, t) { if (r === 0) return -(pv + pmt * n); const g = Math.pow(1 + r, n); return -(pv * g + pmt * (1 + r * t) * (g - 1) / r); }
+  function pmtOf(r, n, pv, fv, t) { if (n === 0 || r === -1) throw new FErr("#NUM!"); if (r === 0) return -(pv + fv) / n; const g = Math.pow(1 + r, n); return -(r * (fv + pv * g)) / ((1 + r * t) * (g - 1)); }
+  function ipmtOf(r, per, n, pv, fv, t) {
+    const pmt = pmtOf(r, n, pv, fv, t);
+    const ip = per === 1 ? (t ? 0 : -pv) : t ? fvOf(r, per - 2, pmt, pv, 1) - pmt : fvOf(r, per - 1, pmt, pv, 0);
+    return ip * r;
+  }
+  /** 뉴턴법 20회 · 고친 폭 1e-7 아래면 끝, 아니면 #NUM!(엑셀 RATE · IRR) */
+  function newton(f, g) {
+    let r = g;
+    for (let i = 0; i < 20; i++) {
+      const [y, d] = f(r), r2 = r - y / d;
+      if (!isFinite(r2)) throw new FErr("#NUM!");
+      if (Math.abs(r2 - r) < 1e-7) return r2;
+      r = r2;
+    }
+    throw new FErr("#NUM!");
+  }
+  const cum = (prin) => nf((c, A, sh) => {
+    const r = x0(c, A, sh, 0), n = x0(c, A, sh, 1), pv = x0(c, A, sh, 2), s = Math.trunc(x0(c, A, sh, 3)), e = Math.trunc(x0(c, A, sh, 4)), t = x0(c, A, sh, 5);
+    if (r <= 0 || n <= 0 || pv <= 0 || s < 1 || e < s || e > n || (t !== 0 && t !== 1)) throw new FErr("#NUM!");
+    const pmt = pmtOf(r, n, pv, 0, t); let sum = 0;
+    for (let p = s; p <= e; p++) { const ip = ipmtOf(r, p, n, pv, 0, t); sum += prin ? pmt - ip : ip; }
+    return sum;
+  });
+  /** 주말 요일(0 = 일) - 1~7 두 요일 · 11~17 한 요일 · "0000011"(월~일, 1 = 주말). all = "1111111" 을 받을지(NETWORKDAYS.INTL) */
+  function weekendMask(c, A, i, sh, all) {
+    const w = opt(c, A, i, sh, 1);
+    if (typeof w === "string") { if (!/^[01]{7}$/.test(w) || (w === "1111111" && !all)) throw new FErr("#VALUE!"); return [w[6], w[0], w[1], w[2], w[3], w[4], w[5]].map((x) => x === "1"); }
+    const k = Math.trunc(toNum(w)), m = Array(7).fill(false);
+    if (k >= 1 && k <= 7) { m[(k + 5) % 7] = true; m[(k + 6) % 7] = true; } else if (k >= 11 && k <= 17) m[k - 11] = true; else throw new FErr("#NUM!");
+    return m;
+  }
+  const workM = (d, m) => !m[dateOf(d).getUTCDay()];
+  const leap = (y) => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+  const mdays = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate();  // m 월(1~12)의 날 수
+  /** YEARFRAC(시작, 끝, [0 미국 30/360 · 1 실제/실제 · 2 실제/360 · 3 실제/365 · 4 유럽 30/360]) */
+  function yearFrac(s, e, basis) {
+    if (s > e) [s, e] = [e, s];
+    const a = dateOf(s), b = dateOf(e), y1 = a.getUTCFullYear(), m1 = a.getUTCMonth() + 1, y2 = b.getUTCFullYear(), m2 = b.getUTCMonth() + 1;
+    let d1 = a.getUTCDate(), d2 = b.getUTCDate();
+    const days = Math.floor(e) - Math.floor(s);
+    if (basis === 0) {
+      const lf1 = m1 === 2 && d1 === mdays(y1, 2), lf2 = m2 === 2 && d2 === mdays(y2, 2);
+      if (d1 === 31 && d2 === 31) { d1 = 30; d2 = 30; } else if (d1 === 31) d1 = 30; else if (d1 === 30 && d2 === 31) d2 = 30; else if (lf1 && lf2) { d1 = 30; d2 = 30; } else if (lf1) d1 = 30;
+      return (d2 + m2 * 30 + y2 * 360 - (d1 + m1 * 30 + y1 * 360)) / 360;
+    }
+    if (basis === 4) return (Math.min(d2, 30) + m2 * 30 + y2 * 360 - (Math.min(d1, 30) + m1 * 30 + y1 * 360)) / 360;
+    if (basis === 2) return days / 360;
+    if (basis === 3) return days / 365;
+    if (y1 === y2 || (y1 + 1 === y2 && (m1 > m2 || (m1 === m2 && d1 >= d2)))) {
+      const mar = (y) => serial(new Date(Date.UTC(y, 2, 1))), f29 = (leap(y1) && Math.floor(s) < mar(y1) && Math.floor(e) >= mar(y1)) || (leap(y2) && Math.floor(e) >= mar(y2) && Math.floor(s) < mar(y2));
+      return days / ((y1 === y2 && leap(y1)) || f29 || (m2 === 2 && d2 === 29) ? 366 : 365);
+    }
+    const tot = serial(new Date(Date.UTC(y2 + 1, 0, 1))) - serial(new Date(Date.UTC(y1, 0, 1)));
+    return days / (tot / (y2 - y1 + 1));
+  }
+  /** CODE · CHAR 의 코드 페이지 949(한국어 엑셀) - 128 이상 글자는 euc-kr 디코더를 거꾸로 써서 찾는다(한 번 만들어 둔다) */
+  let CP949 = null;
+  function cp949(ch) {
+    if (!CP949) {
+      CP949 = new Map();
+      try {
+        const dec = new TextDecoder("euc-kr"), buf = new Uint8Array(2);
+        for (let a = 0x81; a <= 0xfe; a++) for (let b = 0x41; b <= 0xfe; b++) { buf[0] = a; buf[1] = b; const s = dec.decode(buf); if (s.length === 1 && s !== "�" && !CP949.has(s)) CP949.set(s, a * 256 + b); }
+      } catch (e) { /* 디코더가 없으면 유니코드 그대로 */ }
+    }
+    return CP949.get(ch);
+  }
+  /** FIXED · DOLLAR - d 자리(음수면 10의 배수)로 반올림 · 쉼표 */
+  function fixedText(x, d, comma) {
+    if (d > 127) throw new FErr("#VALUE!");
+    const v = roundX(x, d), s = Math.abs(v).toFixed(Math.min(Math.max(d, 0), 100)), [i, f] = s.split(".");
+    return [v < 0, (comma ? i.replace(/\B(?=(\d{3})+(?!\d))/g, ",") : i) + (f ? "." + f : "")];
+  }
+  /** ARRAYTOTEXT · VALUETOTEXT 의 한 값 - strict 면 글을 따옴표로 */
+  const v2t = (x, strict) => (x instanceof FErr ? x.code : x == null ? "" : typeof x === "string" ? (strict ? '"' + x.replace(/"/g, '""') + '"' : x) : toStr(x));
+  const ETYPE = { "#NULL!": 1, "#DIV/0!": 2, "#VALUE!": 3, "#REF!": 4, "#NAME?": 5, "#NUM!": 6, "#N/A": 7, "#SPILL!": 9, "#CALC!": 14 };
+  /** 참조 노드(ref · range) 또는 null - ISREF · ISFORMULA · SHEET · CELL */
+  const refOf = (c, a, sh) => { let n; try { n = c.refish(a, sh); if (n[0] === "sref") n = c.sref(n, sh); } catch (e) { if (e instanceof FErr) return null; throw e; } return n[0] === "ref" || n[0] === "range" ? n : null; };
+  const rankAvg = (c, A, sh) => {
+    const x = x0(c, A, sh, 0), l = c.nums([A[1]], sh), asc = toNum(opt(c, A, 2, sh, 0)) !== 0, e = l.filter((v) => v === x).length;
+    if (!e) throw new FErr("#N/A");
+    return 1 + l.filter((v) => (asc ? v < x : v > x)).length + (e - 1) / 2;
+  };
+  /** PERCENTRANK.INC(범위, 값, [자릿수 3]) - 사이 값은 앞뒤로 나눠 잡고, 결과는 자릿수에서 잘라낸다 */
+  const pctRank = (c, A, sh) => {
+    const l = c.nums([A[0]], sh).sort((a, b) => a - b), x = x0(c, A, sh, 1), sig = Math.trunc(toNum(opt(c, A, 2, sh, 3))), n = l.length;
+    if (!n || sig < 1) throw new FErr("#NUM!");
+    if (x < l[0] || x > l[n - 1]) throw new FErr("#N/A");
+    let lo = 0; while (lo < n && l[lo] < x) lo++;
+    const r = l[lo] === x ? (n === 1 ? 1 : lo / (n - 1)) : (lo - 1 + (x - l[lo - 1]) / (l[lo] - l[lo - 1])) / (n - 1), p = Math.pow(10, sig);
+    return Math.floor(q15(r * p)) / p;
+  };
+  const modeF = (c, A, sh) => {
+    const l = c.nums(A, sh), cnt = new Map(); for (const x of l) cnt.set(x, (cnt.get(x) || 0) + 1);
+    let best = null, bn = 1; for (const x of l) if (cnt.get(x) > bn) { bn = cnt.get(x); best = x; }
+    if (best === null) throw new FErr("#N/A");
+    return best;
+  };
+  Object.assign(FUNCS, {
+    SIGN: (c, A, sh) => Math.sign(x0(c, A, sh, 0)) || 0, EXP: nf((c, A, sh) => Math.exp(x0(c, A, sh, 0))),
+    LN: nf((c, A, sh) => { const x = x0(c, A, sh, 0); if (x <= 0) throw new FErr("#NUM!"); return Math.log(x); }),
+    LOG: nf((c, A, sh) => { const x = x0(c, A, sh, 0), b = toNum(opt(c, A, 1, sh, 10)); if (x <= 0 || b <= 0) throw new FErr("#NUM!"); if (b === 1) throw new FErr("#DIV/0!"); return b === 10 ? Math.log10(x) : Math.log(x) / Math.log(b); }),
+    LOG10: nf((c, A, sh) => { const x = x0(c, A, sh, 0); if (x <= 0) throw new FErr("#NUM!"); return Math.log10(x); }),
+    PI: () => Math.PI,
+    QUOTIENT: (c, A, sh) => { const a = x0(c, A, sh, 0), b = x0(c, A, sh, 1); if (b === 0) throw new FErr("#DIV/0!"); return Math.trunc(a / b); },
+    GCD: (c, A, sh) => ints(c, A, sh).reduce(gcd2, 0),
+    LCM: nf((c, A, sh) => { const l = ints(c, A, sh); if (l.includes(0)) return 0; return l.reduce((a, b) => (a / gcd2(a, b)) * b, 1); }),
+    FACT: nf((c, A, sh) => { const n = nn(c, A, sh, 0); if (n > 170) throw new FErr("#NUM!"); let r = 1; for (let i = 2; i <= n; i++) r *= i; return r; }),
+    COMBIN: nf((c, A, sh) => { const n = nn(c, A, sh, 0), k = nn(c, A, sh, 1); if (k > n) throw new FErr("#NUM!"); let r = 1; for (let i = 1; i <= k; i++) r = (r * (n - k + i)) / i; return Math.round(r); }),
+    PERMUT: nf((c, A, sh) => { const n = nn(c, A, sh, 0), k = nn(c, A, sh, 1); if (k > n) throw new FErr("#NUM!"); let r = 1; for (let i = 0; i < k; i++) r *= n - i; return r; }),
+    SUMSQ: nf((c, A, sh) => c.nums(A, sh).reduce((s, x) => s + x * x, 0)),
+    RADIANS: (c, A, sh) => (x0(c, A, sh, 0) * Math.PI) / 180, DEGREES: (c, A, sh) => (x0(c, A, sh, 0) * 180) / Math.PI,
+    SIN: trig(Math.sin), COS: trig(Math.cos), TAN: trig(Math.tan),
+    ASIN: nf((c, A, sh) => { const x = x0(c, A, sh, 0); if (Math.abs(x) > 1) throw new FErr("#NUM!"); return Math.asin(x); }),
+    ACOS: nf((c, A, sh) => { const x = x0(c, A, sh, 0); if (Math.abs(x) > 1) throw new FErr("#NUM!"); return Math.acos(x); }),
+    ATAN: (c, A, sh) => Math.atan(x0(c, A, sh, 0)),
+    ATAN2: (c, A, sh) => { const x = x0(c, A, sh, 0), y = x0(c, A, sh, 1); if (x === 0 && y === 0) throw new FErr("#DIV/0!"); return Math.atan2(y, x); },
+    ODD: (c, A, sh) => { const x = x0(c, A, sh, 0); let a = Math.ceil(q15(Math.abs(x))); if (a % 2 === 0) a++; return x < 0 ? -a : a; },
+    EVEN: (c, A, sh) => { const x = x0(c, A, sh, 0); let a = Math.ceil(q15(Math.abs(x))); if (a % 2) a++; return x < 0 ? -a : a; },
+    ISODD: parity(true), ISEVEN: parity(false),
+    PERCENTILE: pctlF(false, false), "PERCENTILE.INC": pctlF(false, false), "PERCENTILE.EXC": pctlF(true, false),
+    QUARTILE: pctlF(false, true), "QUARTILE.INC": pctlF(false, true), "QUARTILE.EXC": pctlF(true, true),
+    "VAR.S": varF(false, false), VAR: varF(false, false), "VAR.P": varF(true, false), VARP: varF(true, false), "STDEV.P": varF(true, true), STDEVP: varF(true, true),
+    MODE: modeF, "MODE.SNGL": modeF,
+    AVERAGEA: (c, A, sh) => { const l = numsA(c, A, sh); if (!l.length) throw new FErr("#DIV/0!"); return l.reduce((s, x) => s + x, 0) / l.length; },
+    MAXA: (c, A, sh) => { const l = numsA(c, A, sh); return l.length ? Math.max(...l) : 0; }, MINA: (c, A, sh) => { const l = numsA(c, A, sh); return l.length ? Math.min(...l) : 0; },
+    GEOMEAN: nf((c, A, sh) => { const l = c.nums(A, sh); if (!l.length || l.some((x) => x <= 0)) throw new FErr("#NUM!"); let s = 0; for (const x of l) s += Math.log(x); return Math.exp(s / l.length); }),
+    HARMEAN: nf((c, A, sh) => { const l = c.nums(A, sh); if (!l.length || l.some((x) => x <= 0)) throw new FErr("#NUM!"); let s = 0; for (const x of l) s += 1 / x; return l.length / s; }),
+    CORREL: (c, A, sh) => correlOf(pairs(c, A[0], A[1], sh)), RSQ: (c, A, sh) => { const r = correlOf(pairs(c, A[0], A[1], sh)); return r * r; },
+    SLOPE: (c, A, sh) => slopeOf(pairs(c, A[0], A[1], sh)), INTERCEPT: (c, A, sh) => { const p = pairs(c, A[0], A[1], sh); return p.my - slopeOf(p) * p.mx; },
+    FORECAST: forecast, "FORECAST.LINEAR": forecast, "RANK.AVG": rankAvg, PERCENTRANK: pctRank, "PERCENTRANK.INC": pctRank,
+    AVEDEV: (c, A, sh) => { const l = c.nums(A, sh); if (!l.length) throw new FErr("#NUM!"); const m = devs(l)[0]; let s = 0; for (const x of l) s += Math.abs(x - m); return s / l.length; },
+    DEVSQ: (c, A, sh) => { const l = c.nums(A, sh); if (!l.length) throw new FErr("#NUM!"); return devs(l)[1]; },
+    PMT: nf((c, A, sh) => pmtOf(x0(c, A, sh, 0), x0(c, A, sh, 1), x0(c, A, sh, 2), fo(c, A, sh, 3), typ(c, A, sh, 4))),
+    PV: nf((c, A, sh) => {
+      const r = x0(c, A, sh, 0), n = x0(c, A, sh, 1), pmt = x0(c, A, sh, 2), fv = fo(c, A, sh, 3), t = typ(c, A, sh, 4);
+      if (r === 0) return -(fv + pmt * n);
+      const g = Math.pow(1 + r, n); return -(fv + (pmt * (1 + r * t) * (g - 1)) / r) / g;
+    }),
+    FV: nf((c, A, sh) => fvOf(x0(c, A, sh, 0), x0(c, A, sh, 1), x0(c, A, sh, 2), fo(c, A, sh, 3), typ(c, A, sh, 4))),
+    NPER: nf((c, A, sh) => {
+      const r = x0(c, A, sh, 0), pmt = x0(c, A, sh, 1), pv = x0(c, A, sh, 2), fv = fo(c, A, sh, 3), t = typ(c, A, sh, 4);
+      if (r === 0) { if (pmt === 0) throw new FErr("#DIV/0!"); return -(pv + fv) / pmt; }
+      const z = (pmt * (1 + r * t)) / r, a = (-fv + z) / (pv + z);
+      if (!(a > 0)) throw new FErr("#NUM!");
+      return Math.log(a) / Math.log(1 + r);
+    }),
+    RATE: nf((c, A, sh) => {
+      const n = x0(c, A, sh, 0), pmt = x0(c, A, sh, 1), pv = x0(c, A, sh, 2), fv = fo(c, A, sh, 3), t = typ(c, A, sh, 4), g = toNum(opt(c, A, 5, sh, 0.1));
+      if (n <= 0) throw new FErr("#NUM!");
+      return newton((r) => {
+        if (Math.abs(r) < 1e-10) return [pv + pmt * n + fv, pv * n + pmt * ((n * (n - 1)) / 2 + t * n)];
+        const g1 = Math.pow(1 + r, n), g0 = Math.pow(1 + r, n - 1);
+        return [pv * g1 + (pmt * (1 + r * t) * (g1 - 1)) / r + fv, pv * n * g0 + pmt * ((t * (g1 - 1)) / r + ((1 + r * t) * (n * g0 * r - (g1 - 1))) / (r * r))];
+      }, g);
+    }),
+    IPMT: nf((c, A, sh) => {
+      const r = x0(c, A, sh, 0), per = x0(c, A, sh, 1), n = x0(c, A, sh, 2), pv = x0(c, A, sh, 3), fv = fo(c, A, sh, 4), t = typ(c, A, sh, 5);
+      if (per < 1 || per > n) throw new FErr("#NUM!");
+      return ipmtOf(r, per, n, pv, fv, t);
+    }),
+    PPMT: nf((c, A, sh) => {
+      const r = x0(c, A, sh, 0), per = x0(c, A, sh, 1), n = x0(c, A, sh, 2), pv = x0(c, A, sh, 3), fv = fo(c, A, sh, 4), t = typ(c, A, sh, 5);
+      if (per < 1 || per > n) throw new FErr("#NUM!");
+      return pmtOf(r, n, pv, fv, t) - ipmtOf(r, per, n, pv, fv, t);
+    }),
+    NPV: nf((c, A, sh) => { const r = x0(c, A, sh, 0); if (r === -1) throw new FErr("#DIV/0!"); let s = 0; c.nums(A.slice(1), sh).forEach((v, i) => { s += v / Math.pow(1 + r, i + 1); }); return s; }),
+    IRR: nf((c, A, sh) => {
+      const v = c.nums([A[0]], sh), g = toNum(opt(c, A, 1, sh, 0.1));
+      if (!v.some((x) => x > 0) || !v.some((x) => x < 0)) throw new FErr("#NUM!");
+      return newton((r) => { let f = 0, d = 0; for (let j = 0; j < v.length; j++) { const p = Math.pow(1 + r, j); f += v[j] / p; d -= (j * v[j]) / (p * (1 + r)); } return [f, d]; }, g);
+    }),
+    SLN: (c, A, sh) => { const l = x0(c, A, sh, 2); if (l === 0) throw new FErr("#DIV/0!"); return (x0(c, A, sh, 0) - x0(c, A, sh, 1)) / l; },
+    DB: nf((c, A, sh) => {
+      const cost = x0(c, A, sh, 0), salv = x0(c, A, sh, 1), life = x0(c, A, sh, 2), per = Math.trunc(x0(c, A, sh, 3)), mon = Math.trunc(toNum(opt(c, A, 4, sh, 12)));
+      if (cost < 0 || salv < 0 || life <= 0 || per <= 0 || mon < 1 || mon > 12 || per > life + (mon < 12 ? 1 : 0)) throw new FErr("#NUM!");
+      if (cost === 0) return 0;
+      const rate = roundX(1 - Math.pow(salv / cost, 1 / life), 3);
+      let total = (cost * rate * mon) / 12;
+      if (per === 1) return total;
+      for (let p = 2; p <= per; p++) { const dep = p > life ? ((cost - total) * rate * (12 - mon)) / 12 : (cost - total) * rate; if (p === per) return dep; total += dep; }
+      return 0;
+    }),
+    DDB: nf((c, A, sh) => {
+      const cost = x0(c, A, sh, 0), salv = x0(c, A, sh, 1), life = x0(c, A, sh, 2), per = x0(c, A, sh, 3), fac = toNum(opt(c, A, 4, sh, 2));
+      if (cost < 0 || salv < 0 || life <= 0 || per <= 0 || per > life || fac <= 0) throw new FErr("#NUM!");
+      let rate = fac / life, old;
+      if (rate >= 1) { rate = 1; old = per === 1 ? cost : 0; } else old = cost * Math.pow(1 - rate, per - 1);
+      const nw = cost * Math.pow(1 - rate, per), d = nw < salv ? old - salv : old - nw;
+      return d < 0 ? 0 : d;
+    }),
+    CUMIPMT: cum(false), CUMPRINC: cum(true),
+    EFFECT: nf((c, A, sh) => { const r = x0(c, A, sh, 0), p = Math.trunc(x0(c, A, sh, 1)); if (r <= 0 || p < 1) throw new FErr("#NUM!"); return Math.pow(1 + r / p, p) - 1; }),
+    NOMINAL: nf((c, A, sh) => { const r = x0(c, A, sh, 0), p = Math.trunc(x0(c, A, sh, 1)); if (r <= 0 || p < 1) throw new FErr("#NUM!"); return (Math.pow(r + 1, 1 / p) - 1) * p; }),
+    "NETWORKDAYS.INTL": (c, A, sh) => {
+      let a = Math.trunc(x0(c, A, sh, 0)), b = Math.trunc(x0(c, A, sh, 1)), sign = 1; const m = weekendMask(c, A, 2, sh, true), hol = holidays(c, A, 3, sh);
+      if (a > b) { [a, b] = [b, a]; sign = -1; }
+      let n = 0; for (let d = a; d <= b; d++) if (workM(d, m) && !hol.has(d)) n++;
+      return sign * n;
+    },
+    "WORKDAY.INTL": (c, A, sh) => {
+      let d = Math.trunc(x0(c, A, sh, 0)), n = Math.trunc(x0(c, A, sh, 1)); const m = weekendMask(c, A, 2, sh, false), hol = holidays(c, A, 3, sh), step = n >= 0 ? 1 : -1;
+      while (n) { d += step; if (workM(d, m) && !hol.has(d)) n -= step; }
+      return d;
+    },
+    YEARFRAC: (c, A, sh) => { const s = x0(c, A, sh, 0), e = x0(c, A, sh, 1), b = Math.trunc(toNum(opt(c, A, 2, sh, 0))); if (b < 0 || b > 4 || s < 0 || e < 0) throw new FErr("#NUM!"); return yearFrac(s, e, b); },
+    ISOWEEKNUM: (c, A, sh) => FUNCS.WEEKNUM(c, [A[0], ["lit", 21]], sh),
+    DAYS360: (c, A, sh) => {
+      const a = dateOf(c.one(A, 0, sh)), b = dateOf(c.one(A, 1, sh)), eu = toBool(opt(c, A, 2, sh, false));
+      const y1 = a.getUTCFullYear(), m1 = a.getUTCMonth() + 1, y2 = b.getUTCFullYear(), m2 = b.getUTCMonth() + 1; let d1 = a.getUTCDate(), d2 = b.getUTCDate();
+      if (d1 === 31) d1 = 30; else if (!eu && m1 === 2 && d1 === mdays(y1, 2)) d1 = 30;
+      if (d2 === 31 && (eu || d1 === 30)) d2 = 30;
+      return d2 + m2 * 30 + y2 * 360 - d1 - m1 * 30 - y1 * 360;
+    },
+    CHAR: (c, A, sh) => { const n = Math.trunc(x0(c, A, sh, 0)); if (n < 1 || n > 255) throw new FErr("#VALUE!"); return String.fromCharCode(n); },
+    CODE: (c, A, sh) => { const s = toStr(c.one(A, 0, sh)); if (!s) throw new FErr("#VALUE!"); const ch = String.fromCodePoint(s.codePointAt(0)), u = ch.codePointAt(0); return u < 128 ? u : cp949(ch) || u; },
+    UNICHAR: (c, A, sh) => { const n = Math.trunc(x0(c, A, sh, 0)); if (n < 1 || n > 0x10ffff || (n >= 0xd800 && n <= 0xdfff)) throw new FErr("#VALUE!"); return String.fromCodePoint(n); },
+    UNICODE: (c, A, sh) => { const s = toStr(c.one(A, 0, sh)); if (!s) throw new FErr("#VALUE!"); return s.codePointAt(0); },
+    CLEAN: t1((s) => s.replace(/[\x00-\x1f]/g, "")),
+    FIXED: (c, A, sh) => { const [neg, s] = fixedText(x0(c, A, sh, 0), Math.trunc(toNum(opt(c, A, 1, sh, 2))), !toBool(opt(c, A, 2, sh, false))); return (neg ? "-" : "") + s; },
+    DOLLAR: (c, A, sh) => { const [neg, s] = fixedText(x0(c, A, sh, 0), Math.trunc(toNum(opt(c, A, 1, sh, 0))), true); return (neg ? "-" : "") + "₩" + s; },
+    NUMBERVALUE: (c, A, sh) => {
+      const v = c.one(A, 0, sh); if (isNum(v)) return v;
+      let s = toStr(v).replace(/\s/g, ""); const ds = toStr(opt(c, A, 1, sh, ".")), gs = toStr(opt(c, A, 2, sh, ","));
+      if (!ds || !gs || ds[0] === gs[0]) throw new FErr("#VALUE!");
+      if (!s) return 0;
+      let pct = 0; while (s.endsWith("%")) { pct++; s = s.slice(0, -1); }
+      const di = s.indexOf(ds[0]); if (di >= 0 && s.indexOf(gs[0], di) >= 0) throw new FErr("#VALUE!");
+      s = s.split(gs[0]).join(""); if (s.split(ds[0]).length > 2) throw new FErr("#VALUE!"); s = s.replace(ds[0], ".");
+      if (!/^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(s)) throw new FErr("#VALUE!");
+      return parseFloat(s) / Math.pow(100, pct);
+    },
+    T: (c, A, sh) => { const v = c.one(A, 0, sh); return typeof v === "string" ? v : ""; },
+    ARRAYTOTEXT: (c, A, sh) => {
+      const r = c.area(A[0], sh), f = Math.trunc(toNum(opt(c, A, 1, sh, 0)));
+      if (f !== 0 && f !== 1) throw new FErr("#VALUE!");
+      return f ? "{" + r.rows.map((row) => row.map((x) => v2t(x, true)).join(",")).join(";") + "}" : r.vals.map((x) => v2t(x, false)).join(", ");
+    },
+    VALUETOTEXT: (c, A, sh) => { let v; try { v = c.one(A, 0, sh); } catch (e) { if (!(e instanceof FErr)) throw e; v = e; } const f = Math.trunc(toNum(opt(c, A, 1, sh, 0))); if (f !== 0 && f !== 1) throw new FErr("#VALUE!"); return v2t(v, f === 1); },
+    ISFORMULA: (c, A, sh) => { const n = refOf(c, A[0], sh); if (!n) throw new FErr("#VALUE!"); const s = c.sheet(n[1], sh), raw = s && (s.cells || {})[colName(n[3]) + (n[2] + 1)]; return !!(raw && typeof raw === "object" && raw.f); },
+    ISREF: (c, A, sh) => !!refOf(c, A[0], sh),
+    "ERROR.TYPE": (c, A, sh) => { try { c.one(A, 0, sh); } catch (e) { if (e instanceof FErr && ETYPE[e.code]) return ETYPE[e.code]; throw e; } throw new FErr("#N/A"); },
+    TYPE: (c, A, sh) => {
+      let v; try { v = c.ev(A[0], sh); } catch (e) { if (e instanceof FErr) return 16; throw e; }
+      if (v instanceof Rng) { if (v.vals.length > 1) return 64; v = v.vals[0]; }
+      return v instanceof Lam ? 128 : v instanceof FErr ? 16 : typeof v === "string" ? 2 : typeof v === "boolean" ? 4 : 1;
+    },
+    ISNONTEXT: isF((v) => typeof v !== "string"),
+    SHEET: (c, A, sh) => {
+      const idx = (s) => c.sheets.indexOf(s) + 1;
+      if (!A.length || (A[0][0] === "lit" && A[0][1] == null)) return idx(sh);
+      const n = refOf(c, A[0], sh); if (n) return idx(c.sheet(n[1], sh));
+      const v = c.one(A, 0, sh); if (typeof v !== "string") throw new FErr("#N/A");
+      const s = c.sheet(v, null); if (!s) throw new FErr("#N/A"); return idx(s);
+    },
+    SHEETS: (c, A, sh) => { if (!A.length || (A[0][0] === "lit" && A[0][1] == null)) return c.sheets.length; if (refOf(c, A[0], sh)) return 1; throw new FErr("#N/A"); },
+    CELL: (c, A, sh) => {
+      const info = toStr(c.one(A, 0, sh)).toLowerCase(); let s = sh, r, k;
+      if (A.length > 1 && !(A[1][0] === "lit" && A[1][1] == null)) { const n = refOf(c, A[1], sh); if (!n) throw new FErr("#VALUE!"); s = c.sheet(n[1], sh) || sh; r = n[2]; k = n[3]; }
+      else [r, k] = c.at.length ? c.at[c.at.length - 1] : [0, 0];
+      if (info === "row") return r + 1;
+      if (info === "col") return k + 1;
+      if (info === "address") return (s === sh ? "" : tabRef(s.name) + "!") + "$" + colName(k) + "$" + (r + 1);
+      if (info === "contents") { const v = c.value(s, r, k); if (v instanceof FErr) throw v; return v == null ? 0 : v; }
+      if (info === "type") { const raw = (s.cells || {})[colName(k) + (r + 1)]; if (raw && typeof raw === "object" && raw.f) return "v"; const v = c.value(s, r, k); return v == null ? "b" : typeof v === "string" ? "l" : "v"; }  // 빈 칸 b · 글 l · 그 밖(숫자 · 수식) v
+      throw new FErr("#VALUE!");
+    },
+  });
   const SCALAR = new Set(["ISNUMBER", "ISTEXT", "ISBLANK", "ISERROR", "ISNA", "SEARCH", "FIND", "LEFT", "RIGHT", "MID", "LEN", "TRIM", "UPPER", "LOWER", "SUBSTITUTE",
     "VALUE", "TEXT", "ABS", "INT", "ROUND", "ROUNDUP", "ROUNDDOWN", "MOD", "YEAR", "MONTH", "DAY", "NOT",
-    "TRUNC", "CEILING", "FLOOR", "CEILING.MATH", "FLOOR.MATH", "MROUND", "SQRT", "POWER", "REPT", "PROPER", "REPLACE", "EXACT", "TIME", "HOUR", "MINUTE", "SECOND", "DAYS", "WEEKNUM", "ISERR", "ISLOGICAL"]);
+    "TRUNC", "CEILING", "FLOOR", "CEILING.MATH", "FLOOR.MATH", "MROUND", "SQRT", "POWER", "REPT", "PROPER", "REPLACE", "EXACT", "TIME", "HOUR", "MINUTE", "SECOND", "DAYS", "WEEKNUM", "ISERR", "ISLOGICAL",
+    "SIGN", "EXP", "LN", "LOG", "LOG10", "QUOTIENT", "FACT", "COMBIN", "PERMUT", "RADIANS", "DEGREES", "SIN", "COS", "TAN", "ASIN", "ACOS", "ATAN", "ATAN2", "ODD", "EVEN", "ISODD", "ISEVEN",
+    "EFFECT", "NOMINAL", "YEARFRAC", "ISOWEEKNUM", "WEEKDAY", "DAYS360", "CHAR", "CODE", "UNICHAR", "UNICODE", "CLEAN", "FIXED", "DOLLAR", "NUMBERVALUE", "T", "ISNONTEXT", "ERROR.TYPE"]);
 
   // 모르는 함수(매크로 사용자 함수 등)·읽지 못하는 수식(외부 통합 문서 참조 등) - 엑셀이 마지막에 계산한 값을 둔다
   // ---------------------------------------------------------------- LAMBDA (엑셀 365) - 값으로 넘기는 함수. MAP·BYROW·BYCOL·REDUCE·SCAN·MAKEARRAY·GROUPBY 가 부르고,
