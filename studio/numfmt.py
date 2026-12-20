@@ -102,11 +102,14 @@ def general(v):
         m = re.sub(r"\.?0+$", "", d[0] + "." + d[1:])
         ea = abs(e)
         return sg + m + "E" + ("-" if e < 0 else "+") + ("0" if ea < 10 else "") + str(ea)
-    ip, fp = _plain(*_sci(a, 11))
+    ip, fp = _plain(*_sci(a, 10))  # 유효 10자리(Excel 실측 3.14159265358979 → 3.141592654)
     return sg + ip + ("." + fp if fp else "")
 
 
 # ---------------------------------------------------------------- 해석
+SYS_FMT = {"F800": '[$-412]yyyy"년" m"월" d"일" dddd', "F400": "[$-412]AM/PM h:mm:ss"}  # 시스템 긴 날짜 · 시간(한국어 Windows - 실측 2026년 12월 20일 일요일) - 구역의 나머지 코드는 쓰지 않는다(Excel 과 같다)
+
+
 def _split_sections(code):
     out, cur, q, i, n = [], "", False, 0, len(code)
     while i < n:
@@ -153,6 +156,9 @@ def _tok(t, **kw):
 
 
 def _parse_section(src):
+    m = re.search(r"\[\$-(F800|F400)\]", src, re.I)
+    if m:
+        src = SYS_FMT[m.group(1).upper()]
     T = []
     sec = {"T": T, "color": None, "cond": None, "date": False, "at": False, "gen": False, "empty": src == ""}
 
@@ -178,7 +184,8 @@ def _parse_section(src):
             lit(" ")
             i += 2
             continue
-        if ch == "*":
+        if ch == "*":  # 채움 - 칸 너비만큼 되풀이하는 글자를 한 번만(Excel 은 적어도 한 번 · 화면 · TEXT 는 너비를 모른다)
+            lit(src[i + 1:i + 2])
             i += 2
             continue
         if ch == "[":
@@ -467,10 +474,10 @@ def _render_num(sec, x):
             d, e = _sci(x, 15)
 
             def exp_of(ee):
-                return (ee // ni) * ni if eng else ee - max(ni, 1) + 1 + (1 if ni == 0 else 0)
+                return (ee // ni) * ni if eng else ee + (1 if ni == 0 else 0)  # 정수부가 0 만이면 정수 한 자리 + 앞 0 채움(Excel 실측 00.00E+00 → 01.23E+04)
             E = exp_of(e)
             I, F = _round_dec(*_plain(d, e - E), nd)
-            lim = ni if eng else max(ni, 1) - (1 if ni == 0 else 0)
+            lim = ni if eng else 1 - (1 if ni == 0 else 0)
             if (0 if I == "0" else len(I)) > lim:
                 E = exp_of(e + 1)
                 I, F = _round_dec(*_plain(d, e - E), nd)
@@ -523,15 +530,17 @@ def _render_frac(sec, x, out):
         d = f["fixed"]
         n = math.floor(rest * d + 0.5)
     else:
-        max_d = 10 ** f["w"] - 1
-        best, n, d = math.inf, 0, 1
-        for q in range(1, max_d + 1):
-            p = math.floor(rest * q + 0.5)
-            err = abs(rest - p / q)
-            if err < best:
-                best, n, d = err, p, q
-                if err == 0:
-                    break
+        max_d = 10 ** f["w"] - 1  # 연분수 수렴 분수 가운데 분모가 자리 수 안인 마지막 것(Excel 실측 π # ??/?? → 3 1/7 - 가장 가까운 14/99 가 아니다)
+        n, d, h0, h1, k0, k1, y = 0, 1, 0, 1, 1, 0, rest
+        for _ in range(64):
+            a = math.floor(y)
+            h2, k2 = a * h1 + h0, a * k1 + k0
+            if k2 > max_d:
+                break
+            n, d, h0, h1, k0, k1 = h2, k2, h1, h2, k1, k2
+            if y - a < 1e-12:
+                break
+            y = 1 / (y - a)
     if has_i and n >= d:
         I += 1
         n -= d
@@ -645,8 +654,9 @@ def _render_text(sec, s):
 def format(v, code):  # noqa: A001 - nexa-numfmt.js format 과 같은 이름
     if v is None or v == "":
         return {"text": "", "color": None}
-    if isinstance(v, bool):
-        return {"text": "TRUE" if v else "FALSE", "color": None}
+    if isinstance(v, bool):  # 논리값 - 글 구역(@)이 있으면 그 구역으로(Excel 실측 "x"@ → xTRUE)
+        t = compile_fmt(code)["text"]
+        return {"text": _render_text(t, "TRUE" if v else "FALSE"), "color": t["color"]} if t else {"text": "TRUE" if v else "FALSE", "color": None}
     if hasattr(v, "code"):
         return {"text": str(v.code), "color": None}
     c = compile_fmt(code)
@@ -662,9 +672,10 @@ def format(v, code):  # noqa: A001 - nexa-numfmt.js format 과 같은 이름
     if i is None:
         return {"text": general(v), "color": None}
     sec = c["nums"][i]
-    hide = (i == 0 and sec["cond"]) or i == 1
-    neg = v < 0 and not hide
+    cd = sec["cond"]  # 부호를 떼는 구역 = 조건 없는 형식의 둘째 구역 · 조건이 음수만 받는 구역([<0] · [<=-1]) - 그 밖의 조건 형식은 음수에 -(Excel 실측 [>=100]"big";"small" → -small · [<=100]0 → -5 · [<0]"neg" → neg)
+    hide = (i == 1 and not any(s["cond"] for s in c["nums"])) or bool(cd and ((cd[0] == "<" and cd[1] <= 0) or (cd[0] == "<=" and cd[1] < 0)))
     x = abs(v)
+    neg = v < 0 and not hide and not _rounds_zero(sec, x)  # 0 으로 반올림된 음수는 부호 없음(Excel 실측 0 → -0.4 = 0)
     if sec["empty"]:
         return {"text": "", "color": sec["color"]}
     if sec["date"]:
@@ -672,6 +683,18 @@ def format(v, code):  # noqa: A001 - nexa-numfmt.js format 과 같은 이름
         return {"text": "####", "color": sec["color"], "bad": True} if t is None else {"text": t, "color": sec["color"]}
     body = _render_gen(sec, x) if sec["gen"] else _render_text(sec, general(x)) if sec["at"] else _render_num(sec, x)
     return {"text": ("-" if neg else "") + body, "color": sec["color"]}
+
+
+def _rounds_zero(sec, x):
+    """보이는 숫자가 0 인가(소수 자리에서 반올림) - 날짜 · 지수 · 분수 · 일반 구역은 아니라고 본다."""
+    if sec["date"] or sec["gen"] or sec["at"] or sec.get("frac") or sec.get("ei", -1) >= 0 or "fp" not in sec:
+        return False
+    if sec.get("pct"):
+        x *= float(100 ** sec["pct"])
+    if sec.get("scale"):
+        x /= float(1000 ** sec["scale"])
+    I, F = _round_dec(*_dec(x), len(sec["fp"]))
+    return I == "0" and not F.strip("0")
 
 
 def text(v, code):
