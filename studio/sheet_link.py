@@ -47,7 +47,8 @@ def range_data(doc, tab, rng, as_="table", header=True):
     if doc.get("kind") != "sheet":
         raise ValueError("시트 문서가 아니다")
     d = copy.deepcopy(doc)
-    sheet_calc.recalc(d)
+    manual = isinstance(d.get("calc"), dict) and d["calc"].get("mode") == "manual"  # 수동 계산 - 시트 화면에 보이는 값(계산해 둔 v)을 그대로, v 가 없는 칸만 계산
+    sheet_calc.recalc(d, keep=(lambda sh, k, raw: "v" in raw) if manual else None)
     t = find_tab(d, tab)
     if t is None:
         raise ValueError(f"없는 탭: {tab}")

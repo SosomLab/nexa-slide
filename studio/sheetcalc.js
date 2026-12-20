@@ -1,7 +1,7 @@
 /* nexa-slide 시트 수식 계산기(화면) - sheet_calc.py 와 같은 규칙(두 곳 동일성). 같은 사례 파일 tests/sheetcalc_cases.json 로 시험한다.
-     NexaCalc.recalc(doc)           → 모든 탭의 수식 칸 v 를 계산값(오류는 "#…" 문자열)으로. 바뀐 칸 수
+     NexaCalc.recalc(doc, {keep})   → 모든 탭의 수식 칸 v 를 계산값(오류는 "#…" 문자열)으로. 바뀐 칸 수. keep(탭, 칸, raw) 참인 칸은 저장값 그대로(수동 계산 · 시트 계산)
      NexaCalc.cell(doc, tab, "B3")  → 한 칸 값
-   문법: 사칙연산·^·&·비교·%, 셀·범위(열 전체 A:A·행 전체 1:1), 다른 탭 '이름'!A1, 함수 FUNCS(엑셀 기본 약 70개), 배열 수식(칸마다).
+   문법: 사칙연산·^·&·비교·%, 셀·범위(열 전체 A:A·행 전체 1:1), 다른 탭 '이름'!A1, 함수 FUNCS(엑셀 함수 106개 - 조회 MATCH·INDEX·VLOOKUP·HLOOKUP·LOOKUP·XLOOKUP·XMATCH·ADDRESS 포함), 배열 수식(칸마다).
    node 에서도 쓴다(module.exports) - tests/sheetcalc_test.js. */
 (function (root) {
   "use strict";
@@ -22,7 +22,7 @@
     `(${L}[\\p{L}\\p{N}_.]*)(?=\\s*\\()`,
     "(TRUE|FALSE)(?![\\p{L}\\p{N}_])",
     "(\\d+(?:\\.\\d*)?(?:[eE][+-]?\\d+)?|\\.\\d+(?:[eE][+-]?\\d+)?)",
-    "(<=|>=|<>|[-+*/^&=<>(),%{};])",
+    "(<=|>=|<>|[-+*/^&=<>(),%{};:])",
     "(#[A-Z/0]+[!?])",
     `((?:${L}[\\p{L}\\p{N}_.]*)?\\[(?:[^\\[\\]]|\\[[^\\[\\]]*\\])*\\])`,  // 표 구조적 참조 표1[열] · [@열] · 표1[[#Headers],[열]]
     `(${L}[\\p{L}\\p{N}_.]*)`,
@@ -62,8 +62,10 @@
     function unary() {
       if (isOp("-")) { p++; return ["neg", unary()]; }
       if (isOp("+")) { p++; return unary(); }
-      let a = prim(); while (isOp("%")) { p++; a = ["pct", a]; } return a;
+      let a = span(); while (isOp("%")) { p++; a = ["pct", a]; } return a;
     }
+    /** 범위 연산자 A1:INDEX(…) · INDEX(…):INDEX(…) - 양쪽이 참조인 식(엑셀에서 가장 먼저 묶인다) */
+    function span() { let a = prim(); while (isOp(":")) { p++; a = ["span", a, prim()]; } return a; }
     function prim() {
       const t = peek(); if (!t) throw new FErr("#NAME?"); p++;
       const k = t[0];
@@ -148,13 +150,24 @@
     const y = d.getUTCFullYear(), m = d.getUTCMonth() + k, last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
     return new Date(Date.UTC(y, m, Math.min(d.getUTCDate(), last)));
   }
+  /** 엑셀 와일드카드 → 정규식(대소문자 무시). ? 한 글자 · * 여러 글자 · ~ 뒤의 ~ * ? 는 글자 그대로. whole = 전체 일치(아니면 들어 있기만 - SEARCH) */
+  function wildRx(s, whole = true) {
+    let out = "";
+    for (let i = 0; i < s.length; i++) {
+      const ch = s[i];
+      if (ch === "~" && i + 1 < s.length && "~*?".includes(s[i + 1])) { out += "\\" + s[++i]; continue; }
+      out += ch === "*" ? "[\\s\\S]*" : ch === "?" ? "[\\s\\S]" : ch.replace(/[.+^${}()|[\]\\]/g, "\\$&");
+    }
+    return new RegExp(whole ? "^" + out + "$" : out, "i");
+  }
+  const hasWild = (s) => /[*?~]/.test(s);
   function criteria(c) {
     if (isNum(c)) return (v) => rank(v) === 1 && v === c;
     const s = toStr(c), m = /^(<=|>=|<>|<|>|=)?([\s\S]*)$/.exec(s), op = m[1] || "=", rest = m[2];
     const n = parseNumberText(rest);
     if (n !== null) return op !== "<>" ? (v) => rank(v) === 1 && compare(v, n, op) : (v) => !(rank(v) === 1 && v === n);
-    if ((op === "=" || op === "<>") && /[*?]/.test(rest)) {
-      const rx = new RegExp("^" + rest.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, "[\\s\\S]*").replace(/\?/g, "[\\s\\S]") + "$", "i");
+    if ((op === "=" || op === "<>") && hasWild(rest)) {
+      const rx = wildRx(rest);
       const hit = (v) => typeof v === "string" && rx.test(v);
       return op === "=" ? hit : (v) => !hit(v);
     }
@@ -189,7 +202,7 @@
   /** LAMBDA 값 - 매개변수 이름·본문·만든 곳의 LET 이름 묶음 */
   class Lam { constructor(params, body, scope) { this.params = params; this.body = body; this.scope = scope; } }
   class Calc {
-    constructor(doc) { this.doc = doc; this.sheets = doc.sheets || []; this.memo = new Map(); this.busy = new Set(); this.ast = new Map(); this.at = []; this.dims = new Map(); this.spill = new Map(); this.anchors = new Map(); this.dyn = new Map(); this.extent = new Map(); this.scope = []; this.names = new Map(); this.naming = new Set(); this.depth = 0; this.ids = []; this.links = new Map(); this.pend = new Set(); }
+    constructor(doc) { this.doc = doc; this.sheets = doc.sheets || []; this.memo = new Map(); this.busy = new Set(); this.ast = new Map(); this.at = []; this.dims = new Map(); this.spill = new Map(); this.anchors = new Map(); this.dyn = new Map(); this.extent = new Map(); this.scope = []; this.names = new Map(); this.naming = new Set(); this.depth = 0; this.ids = []; this.links = new Map(); this.pend = new Set(); this.keep = null; }
     /** f(…) 의 f - LET 이름이나 이름 정의에 담긴 LAMBDA(없으면 null) */
     lamOf(nm, sh) {
       for (let i = this.scope.length - 1; i >= 0; i--) if (this.scope[i].has(nm)) { const v = this.scope[i].get(nm); return v instanceof Lam ? v : null; }
@@ -303,9 +316,12 @@
       return v.rows[0][0];
     }
     sheet(name, cur) { if (name == null) return cur; return this.sheets.find((s) => String(s.name || "").toLowerCase() === name.toLowerCase()) || null; }
+    /** 다시 계산하지 않고 저장된 값을 쓰는 수식 칸인가(수동 계산 · 시트 계산 - recalc 의 keep) */
+    kept(sh, k) { if (!this.keep) return false; const raw = (sh.cells || {})[k]; return !!(raw && typeof raw === "object" && raw.f) && !!this.keep(sh, k, raw); }
     value(sh, r, c) {
       const k = colName(c) + (r + 1), raw = (sh.cells || {})[k];
       if (raw && typeof raw === "object" && raw.f) return this.cell(sh, k);
+      if (raw && typeof raw === "object" && raw.sp && raw.v !== undefined && this.kept(sh, raw.sp)) return typeof raw.v === "string" && ERRS.includes(raw.v) ? new FErr(raw.v) : raw.v;  // 다시 계산하지 않는 동적 배열이 넘친 값
       let v = raw && typeof raw === "object" ? (raw.v === undefined || raw.sp ? null : raw.v) : raw === undefined ? null : raw;
       if (v == null) v = this.spilled(sh, r, c);
       return typeof v === "string" && ERRS.includes(v) ? new FErr(v) : v;
@@ -314,6 +330,11 @@
       const id = sh.id + "!" + k;
       if (this.memo.has(id)) { if (this.pend.has(id)) for (const x of this.ids) this.pend.add(x); return this.memo.get(id); }
       if (this.busy.has(id)) return new FErr("#REF!");
+      if (this.kept(sh, k)) {  // 저장된 값 그대로(수동 계산에서 고치지 않은 수식 · 시트 계산의 다른 탭) - 넘친 범위 크기는 넘친 칸(sp)에서
+        const sv = sh.cells[k].v, v = sv === undefined || sv === null ? null : typeof sv === "string" && ERRS.includes(sv) ? new FErr(sv) : sv;
+        if (this.isDyn(sh.cells[k])) { const p = parseRef(k); let h = 1, w = 1; for (const [kk, x] of Object.entries(sh.cells)) if (x && typeof x === "object" && x.sp === k) { const q = parseRef(kk); if (q) { h = Math.max(h, q[0] - p[0] + 1); w = Math.max(w, q[1] - p[1] + 1); } } this.extent.set(id, [h, w]); }
+        this.memo.set(id, v); return v;
+      }
       this.busy.add(id); this.at.push(parseRef(k)); this.ids.push(id);
       const f = sh.cells[k].f; let v;
       try {
@@ -361,6 +382,7 @@
           return this.rng(["range", n[1], n[2], n[3], n[2] + h - 1, n[3] + w - 1], sh);
         }
         case "sref": return this.ev(this.sref(n, sh), sh);  // 표 구조적 참조 → 셀·범위
+        case "span": return this.ev(this.refnode(n, sh), sh);  // A1:INDEX(…) - 두 참조를 감싸는 범위
         case "name": {
           for (let i = this.scope.length - 1; i >= 0; i--) if (this.scope[i].has(n[1])) { const v = this.scope[i].get(n[1]); if (v instanceof FErr) throw v; return v; }
           const node = this.named(n[1], sh); if (!node) throw new FErr("#NAME?");  // 이름 정의(매출 = 데이터!$B$2:$B$5 · 세율 = 0.1)
@@ -416,7 +438,7 @@
     nums(A, sh, mode = "") {
       const out = [];
       for (const a0 of A) {
-        const a = this.deref(a0, sh), isRef = a[0] === "ref" || a[0] === "range" || a[0] === "arr", v = this.ev(a, sh);
+        const a = this.refish(a0, sh), isRef = a[0] === "ref" || a[0] === "range" || a[0] === "arr", v = this.ev(a, sh);
         for (const x of v instanceof Rng ? v.vals : [v]) {
           if (x instanceof FErr) { if (mode === "count" || mode === "counta" || mode === "blank") { if (mode === "counta") out.push(x); continue; } throw x; }
           if (mode === "blank") { if (x == null || x === "") out.push(x); }
@@ -429,10 +451,38 @@
       return out;
     }
     area(a, sh) { const v = this.ev(a, sh); return v instanceof Rng ? v : new Rng([[v]]); }
+    /** 참조를 돌려주는 함수(INDEX · OFFSET · INDIRECT · CHOOSE · A1:INDEX(…))면 그 참조 노드 - SUM 등이 범위처럼(글·논리는 건너뜀) 보게. 아니면 그대로 */
+    refish(n, sh) {
+      n = this.deref(n, sh);
+      if ((n[0] === "fn" && REFFN.has(n[1])) || n[0] === "span") { try { return this.refnode(n, sh); } catch (e) { if (!(e instanceof FErr)) throw e; } }
+      return n;
+    }
     refnode(n, sh) {
       n = this.deref(n, sh);
       if (n[0] === "ref" || n[0] === "range") return n;
-      if (n[0] === "fn" && n[1] === "INDIRECT") { let node; try { node = parse(toStr(this.one(n[2], 0, sh))); } catch (e) { throw new FErr("#REF!"); } if (node[0] !== "ref" && node[0] !== "range") throw new FErr("#REF!"); return node; }
+      if (n[0] === "sref") return this.sref(n, sh);
+      if (n[0] === "fn" && n[1] === "INDIRECT") {
+        const A = n[2], txt = toStr(this.one(A, 0, sh)).trim(), a1 = A.length > 1 ? toBool(this.one(A, 1, sh)) : true;
+        let node;
+        if (!a1) node = r1c1(txt, this.at.length ? this.at[this.at.length - 1] : [0, 0]);
+        else { try { node = parse(txt); } catch (e) { throw new FErr("#REF!"); } }
+        if (node && node[0] === "name") { const d = this.deref(node, sh); if (d !== node && (d[0] === "ref" || d[0] === "range")) node = d; }  // 이름 정의 INDIRECT("매출")
+        if (!node || (node[0] !== "ref" && node[0] !== "range")) throw new FErr("#REF!");
+        return node;
+      }
+      if (n[0] === "fn" && n[1] === "INDEX") {  // INDEX(범위, 행, 열) - 참조 꼴(A1:INDEX(…) · SUM(INDEX(…, 0, 2)))
+        const base = this.refnode(n[2][0], sh), s = this.sheet(base[1], sh) || sh;
+        const [r1, c1, r2, c2] = base[0] === "range" ? this.bounds(base, s) : [base[2], base[3], base[2], base[3]];
+        const [a, b, e, f] = indexBox(r2 - r1 + 1, c2 - c1 + 1, n[2], this, sh);
+        return a === e && b === f ? ["ref", base[1], r1 + a, c1 + b] : ["range", base[1], r1 + a, c1 + b, r1 + e, c1 + f];
+      }
+      if (n[0] === "fn" && n[1] === "CHOOSE") { const i = n0(this, n[2], sh, 0); if (i < 1 || i >= n[2].length) throw new FErr("#VALUE!"); return this.refnode(n[2][i], sh); }
+      if (n[0] === "span") {  // 두 참조를 감싸는 범위 - 같은 탭이어야
+        const a = this.refnode(n[1], sh), b = this.refnode(n[2], sh), sa = this.sheet(a[1], sh), sb = this.sheet(b[1], sh);
+        if (!sa || sa !== sb) throw new FErr("#REF!");
+        const box = (x) => (x[0] === "range" ? this.bounds(x, sa) : [x[2], x[3], x[2], x[3]]), p = box(a), q = box(b);
+        return ["range", a[1], Math.min(p[0], q[0]), Math.min(p[1], q[1]), Math.max(p[2], q[2]), Math.max(p[3], q[3])];
+      }
       if (n[0] === "fn" && n[1] === "OFFSET") {
         const A = n[2], base = this.refnode(A[0], sh), dr = Math.trunc(toNum(this.one(A, 1, sh, 0))), dc = Math.trunc(toNum(this.one(A, 2, sh, 0))), s = this.sheet(base[1], sh) || sh;
         let r1 = base[2], c1 = base[3], h = 1, w = 1;
@@ -447,20 +497,83 @@
     }
   }
 
-  function matchPos(look, vals, mode) {
-    if (mode === 0) {
-      const ok = typeof look === "string" && /[*?]/.test(look) ? criteria(look) : (v) => rank(v) === rank(look) && compare(v, look, "=");
-      for (let i = 0; i < vals.length; i++) if (ok(vals[i])) return i;
-      throw new FErr("#N/A");
+  // ---------------------------------------------------------------- 조회 - MATCH · VLOOKUP · HLOOKUP · LOOKUP · XMATCH · XLOOKUP 이 같이 쓴다(sheet_calc.py 와 같은 규칙)
+  const REFFN = new Set(["INDEX", "OFFSET", "INDIRECT", "CHOOSE"]);  // 참조를 돌려줄 수 있는 함수
+  /** 찾는 값과 비교할 수 있는 칸 - 빈 칸 · 오류 · 형(숫자 / 글 / 논리)이 다른 칸은 건너뛴다 */
+  const same = (v, look) => v != null && !(v instanceof FErr) && rank(v) === rank(look);
+  /** 정확히 같은 값 찾기 - 글은 대소문자 무시, wild 면 ? * ~ 와일드카드(글끼리만) */
+  function exactOk(look, wild) {
+    if (wild && typeof look === "string" && hasWild(look)) { const rx = wildRx(look); return (v) => typeof v === "string" && rx.test(v); }
+    return (v) => same(v, look) && compare(v, look, "=");
+  }
+  /** 근사 일치 이진 탐색(엑셀 MATCH 1 · -1 · VLOOKUP TRUE · LOOKUP · XMATCH 2/-2) - 정렬돼 있다고 보고 반씩 좁힌다.
+   *  오름차순이면 찾는 값 이하 중 마지막, desc(내림차순)이면 이상 중 마지막 - 같은 값이 여럿이면 마지막 칸. 없으면 -1.
+   *  형이 다른 칸(빈 칸·오류·글/숫자)은 가운데서 아래로(없으면 위로) 건너뛴다 - 정렬되지 않은 자료에서는 엑셀처럼 뜻밖의 칸이 나올 수 있다 */
+  function bsearch(look, vals, desc) {
+    let lo = 0, hi = vals.length - 1, best = -1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1; let m = mid;
+      while (m <= hi && !same(vals[m], look)) m++;
+      if (m > hi) { m = mid - 1; while (m >= lo && !same(vals[m], look)) m--; if (m < lo) break; }
+      if (compare(vals[m], look, desc ? ">=" : "<=")) { best = m; lo = m + 1; } else hi = m - 1;
     }
-    let best = null;
-    for (let i = 0; i < vals.length; i++) {
-      const v = vals[i]; if (v == null || rank(v) !== rank(look)) continue;
-      if ((mode === 1 && compare(v, look, "<=")) || (mode === -1 && compare(v, look, ">="))) best = i; else if (best !== null) break;
-    }
-    if (best === null) throw new FErr("#N/A");
     return best;
   }
+  /** MATCH · VLOOKUP 위치(0 부터) - mode 0 정확(와일드카드) · 1 오름차순 근사(이하 중 가장 큰) · -1 내림차순 근사(이상 중 가장 작은). 빈 칸을 찾으면 #N/A */
+  function matchPos(look, vals, mode) {
+    if (look == null) throw new FErr("#N/A");
+    if (mode === 0) { const ok = exactOk(look, true); for (let i = 0; i < vals.length; i++) if (ok(vals[i])) return i; throw new FErr("#N/A"); }
+    const i = bsearch(look, vals, mode < 0); if (i < 0) throw new FErr("#N/A");
+    return i;
+  }
+  /** XMATCH · XLOOKUP 찾기 → 위치(0 부터) 또는 -1. mode 0 정확 · -1 정확 또는 다음 작은 값 · 1 정확 또는 다음 큰 값 · 2 와일드카드
+   *  search 1 처음부터 · -1 끝부터 · 2 이진(오름차순) · -2 이진(내림차순). 다음 작은/큰 값이 여럿이면 찾는 순서로 처음 것 */
+  function xfind(look, vals, mode, search) {
+    if (![0, -1, 1, 2].includes(mode) || ![1, -1, 2, -2].includes(search)) throw new FErr("#VALUE!");
+    if (look == null) return -1;
+    if (Math.abs(search) === 2) {
+      if (mode === 2) throw new FErr("#VALUE!");  // 와일드카드는 이진 탐색과 함께 쓸 수 없다
+      const desc = search < 0, i = bsearch(look, vals, desc);
+      if (i >= 0 && compare(vals[i], look, "=")) return i;
+      if (mode === 0) return -1;
+      if ((mode === -1) !== desc) return i;  // 오름차순의 다음 작은 값 · 내림차순의 다음 큰 값 = 찾은 자리
+      for (let j = i + 1; j < vals.length; j++) if (same(vals[j], look)) return j;  // 그다음 비교할 수 있는 칸
+      return -1;
+    }
+    const idx = vals.map((_, i) => i); if (search < 0) idx.reverse();
+    const ok = exactOk(look, mode === 2), hit = idx.find((i) => ok(vals[i]));
+    if (hit !== undefined) return hit;
+    if (mode !== 1 && mode !== -1) return -1;
+    let best = -1;
+    for (const i of idx) if (same(vals[i], look) && compare(vals[i], look, mode === 1 ? ">" : "<") && (best < 0 || compare(vals[i], vals[best], mode === 1 ? "<" : ">"))) best = i;
+    return best;
+  }
+  /** INDEX 고르기 - h×w 영역에서 행 · 열(0 또는 생략 = 그 줄 전체) → [r1, c1, r2, c2](영역 안, 0 부터). 한 행 영역에 수 하나면 열 위치.
+   *  음수 #VALUE! · 영역 밖 #REF! · 영역 번호(넷째 인수)는 1 만(여러 영역 (A1:B2,D1:E2) 은 아직 없다) */
+  function indexBox(h, w, A, c, sh) {
+    const num = (i) => (i < A.length && !(A[i][0] === "lit" && A[i][1] == null) ? Math.trunc(toNum(c.one(A, i, sh))) : 0);
+    let r = num(1), k = num(2);
+    if (A.length > 3 && (num(3) || 1) !== 1) throw new FErr("#REF!");
+    if (A.length <= 2 && h === 1) { k = r; r = 0; }
+    if (r < 0 || k < 0) throw new FErr("#VALUE!");
+    if (r > h || k > w) throw new FErr("#REF!");
+    return [r ? r - 1 : 0, k ? k - 1 : 0, r ? r - 1 : h - 1, k ? k - 1 : w - 1];
+  }
+  /** R1C1 주소 글(INDIRECT(…, FALSE)) → 참조 노드. R2C3 절대 · R[-1]C[2] 상대(at = 계산하는 칸) · 'Sheet 2'!R1C1:R2C2 · 못 읽으면 null */
+  function r1c1(s, at) {
+    const m = /^(?:('(?:[^']|'')+'|[^!:]+)!)?R(\[-?\d+\]|\d+)?C(\[-?\d+\]|\d+)?(?::R(\[-?\d+\]|\d+)?C(\[-?\d+\]|\d+)?)?$/i.exec(String(s).trim());
+    if (!m) return null;
+    const tab = m[1] ? m[1].replace(/^'|'$/g, "").replace(/''/g, "'") : null;
+    const one = (x, base) => (x == null ? base : x[0] === "[" ? base + +x.slice(1, -1) : +x - 1);
+    const r1 = one(m[2], at[0]), c1 = one(m[3], at[1]);
+    if (r1 < 0 || c1 < 0) return null;
+    if (m[0].indexOf(":") < 0) return ["ref", tab, r1, c1];
+    const r2 = one(m[4], at[0]), c2 = one(m[5], at[1]);
+    if (r2 < 0 || c2 < 0) return null;
+    return ["range", tab, Math.min(r1, r2), Math.min(c1, c2), Math.max(r1, r2), Math.max(c1, c2)];
+  }
+  /** ADDRESS 의 탭 이름 - 글자·숫자·밑줄·점이 아닌 것이 있거나 숫자로 시작하면 작은따옴표로 감싼다 */
+  const tabRef = (t) => (/^[\p{L}_][\p{L}\p{N}_.]*$/u.test(t) && !/^[A-Za-z]{1,3}\d+$/.test(t) && !/^[Rr]\d*[Cc]\d*$/.test(t) ? t : "'" + t.replace(/'/g, "''") + "'");
   const raise = (v) => { if (v instanceof FErr) throw v; return v; };
   function ifAgg(kind) {
     return (c, A, sh) => {
@@ -481,7 +594,8 @@
       const look = c.one(A, 0, sh), tbl = c.area(A[1], sh), idx = Math.trunc(toNum(c.one(A, 2, sh)));
       const approx = A.length > 3 ? toBool(c.one(A, 3, sh, true)) : true;
       const rows = horiz ? tbl.rows[0].map((_, j) => tbl.rows.map((r) => r[j])) : tbl.rows;
-      if (idx < 1 || idx > (rows[0] ? rows[0].length : 0)) throw new FErr("#REF!");
+      if (idx < 1) throw new FErr("#VALUE!");  // 열(행) 번호 1 미만 #VALUE! · 표 너비 밖 #REF!
+      if (idx > (rows[0] ? rows[0].length : 0)) throw new FErr("#REF!");
       return raise(rows[matchPos(look, rows.map((r) => r[0]), approx ? 1 : 0)][idx - 1]);
     };
   }
@@ -495,7 +609,7 @@
         if (which === 0) return r2 > r1 ? new Rng(Array.from({ length: r2 - r1 + 1 }, (_, i) => [r1 + i + 1])) : r1 + 1;
         return c2 > c1 ? new Rng([Array.from({ length: c2 - c1 + 1 }, (_, i) => c1 + i + 1)]) : c1 + 1;
       }
-      if (n[0] === "fn" && (n[1] === "INDIRECT" || n[1] === "OFFSET")) return f(c, [c.refnode(n, sh)], sh);
+      if ((n[0] === "fn" && REFFN.has(n[1])) || n[0] === "span" || n[0] === "sref") return f(c, [c.refnode(n, sh)], sh);
       throw new FErr("#VALUE!");
     };
     return f;
@@ -505,7 +619,7 @@
   const findF = (ci) => (c, A, sh) => {
     const what = toStr(c.one(A, 0, sh)), s = toStr(c.one(A, 1, sh)), st = A.length > 2 ? Math.trunc(toNum(c.one(A, 2, sh))) : 1;
     if (ci) {
-      const rx = new RegExp(what.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, "[\\s\\S]*").replace(/\?/g, "[\\s\\S]"), "i"), m = rx.exec(s.slice(st - 1));
+      const rx = wildRx(what, false), m = rx.exec(s.slice(st - 1));
       if (!m) throw new FErr("#VALUE!"); return m.index + st;
     }
     const i = s.indexOf(what, st - 1); if (i < 0) throw new FErr("#VALUE!"); return i + 1;
@@ -559,22 +673,50 @@
     IFERROR: (c, A, sh) => { try { return c.one(A, 0, sh); } catch (e) { if (e instanceof FErr) return A.length > 1 ? c.one(A, 1, sh, "") : ""; throw e; } },
     IFNA: (c, A, sh) => { try { return c.one(A, 0, sh); } catch (e) { if (e instanceof FErr && e.code === "#N/A") return A.length > 1 ? c.one(A, 1, sh, "") : ""; throw e; } },
     SWITCH: (c, A, sh) => { const x = c.one(A, 0, sh); let i = 1; for (; i + 1 < A.length; i += 2) if (compare(x, c.one(A, i, sh), "=")) return c.one(A, i + 1, sh); if (i < A.length) return c.one(A, i, sh); throw new FErr("#N/A"); },
-    CHOOSE: (c, A, sh) => { const i = n0(c, A, sh, 0); if (i < 1 || i >= A.length) throw new FErr("#VALUE!"); return c.one(A, i, sh); },
+    CHOOSE: (c, A, sh) => { const i = n0(c, A, sh, 0); if (i < 1 || i >= A.length) throw new FErr("#VALUE!"); return c.ev(A[i], sh); },  // 고른 인수 그대로(범위도 - SUM(CHOOSE(2, A1:A3, B1:B3)))
     AND: (c, A, sh) => A.every((_, i) => toBool(c.one(A, i, sh))), OR: (c, A, sh) => A.some((_, i) => toBool(c.one(A, i, sh))), NOT: (c, A, sh) => !toBool(c.one(A, 0, sh)),
     VLOOKUP: lookup(false), HLOOKUP: lookup(true),
-    MATCH: (c, A, sh) => matchPos(c.one(A, 0, sh), c.area(A[1], sh).vals, A.length > 2 ? n0(c, A, sh, 2, 1) : 1) + 1,
-    INDEX: (c, A, sh) => {
-      const t = c.area(A[0], sh); let r = A.length > 1 ? n0(c, A, sh, 1, 0) : 0, k = A.length > 2 ? n0(c, A, sh, 2, 0) : 0;
-      if (t.rows.length === 1 && A.length === 2) { k = r; r = 1; }
-      if (r < 0 || k < 0 || r > t.rows.length || (t.rows[0] && k > t.rows[0].length)) throw new FErr("#REF!");
-      return raise(t.rows[Math.max(r, 1) - 1][Math.max(k, 1) - 1]);
+    MATCH: (c, A, sh) => {  // 찾는 범위는 한 줄(2차원이면 #N/A) · 방식 생략 = 1(오름차순 근사) · 비운 인수(MATCH(x, r, )) = 0
+      const look = c.one(A, 0, sh), a = c.area(A[1], sh), mode = Math.sign(A.length > 2 ? n0(c, A, sh, 2, 1) : 1);
+      if (a.rows.length > 1 && a.rows[0].length > 1) throw new FErr("#N/A");
+      return matchPos(look, a.vals, mode) + 1;
     },
-    XLOOKUP: (c, A, sh) => {
-      const look = c.one(A, 0, sh), src = c.area(A[1], sh).vals, ret = c.area(A[2], sh); let i;
-      try { i = matchPos(look, src, 0); } catch (e) { if (e instanceof FErr && A.length > 3 && !(A[3][0] === "lit" && A[3][1] == null)) return c.one(A, 3, sh); throw e; }
-      const rv = ret.rows.length === src.length && ret.rows.length > 1 ? ret.rows[i] : ret.vals.length === src.length ? [ret.vals[i]] : null;
-      if (!rv) throw new FErr("#VALUE!"); return raise(rv[0]);
+    INDEX: (c, A, sh) => {  // 행·열 0(또는 생략) = 그 줄 전체(배열) - 참조 꼴(A1:INDEX(…) · SUM(INDEX(…)))은 refnode
+      const t = c.area(A[0], sh), [r1, c1, r2, c2] = indexBox(t.rows.length, t.rows[0].length, A, c, sh);
+      if (r1 === r2 && c1 === c2) return raise(t.rows[r1][c1]);
+      return new Rng(t.rows.slice(r1, r2 + 1).map((row) => row.slice(c1, c2 + 1)));
     },
+    LOOKUP: (c, A, sh) => {  // 근사 일치만(이하 중 가장 큰 - 이진 탐색). 벡터 꼴 LOOKUP(값, 찾는 줄, 결과 줄) · 배열 꼴 LOOKUP(값, 표) = 넓으면 첫 행에서 찾아 끝 행, 아니면 첫 열 → 끝 열
+      const look = c.one(A, 0, sh), a = c.area(A[1], sh), h = a.rows.length, w = a.rows[0].length, wide = w > h;
+      const keys = wide ? a.rows[0] : a.rows.map((r) => r[0]);
+      let res;
+      if (A.length > 2) { const r = c.area(A[2], sh); res = r.rows.length === 1 ? r.rows[0] : r.rows.map((x) => x[0]); }
+      else res = wide ? a.rows[h - 1] : a.rows.map((r) => r[w - 1]);
+      if (look == null) throw new FErr("#N/A");
+      const i = bsearch(look, keys, false);
+      if (i < 0 || i >= res.length) throw new FErr("#N/A");
+      return raise(res[i]);
+    },
+    XLOOKUP: (c, A, sh) => {  // XLOOKUP(값, 찾는 줄, 돌려줄 범위, [없을 때], [방식 0], [찾는 순서 1]) - 돌려줄 범위가 여러 열(행)이면 그 행(열) 전체
+      const look = c.one(A, 0, sh), la = c.area(A[1], sh), ra = c.area(A[2], sh), lh = la.rows.length, lw = la.rows[0].length;
+      if (lh > 1 && lw > 1) throw new FErr("#VALUE!");
+      const vert = lw === 1 && (lh > 1 || ra.rows.length === 1);
+      if (vert ? ra.rows.length !== lh : ra.rows[0].length !== lw) throw new FErr("#VALUE!");
+      const i = xfind(look, la.vals, Math.trunc(toNum(opt(c, A, 4, sh, 0))), Math.trunc(toNum(opt(c, A, 5, sh, 1))));
+      if (i < 0) { if (A.length > 3 && !(A[3][0] === "lit" && A[3][1] == null)) return c.ev(A[3], sh); throw new FErr("#N/A"); }
+      const out = vert ? [ra.rows[i]] : ra.rows.map((r) => [r[i]]);
+      return out.length === 1 && out[0].length === 1 ? raise(out[0][0]) : new Rng(out);
+    },
+    ADDRESS: (c, A, sh) => {  // ADDRESS(행, 열, [1 $A$1 · 2 A$1 · 3 $A1 · 4 A1], [A1 꼴 TRUE / R1C1 FALSE], [탭 이름])
+      const r = n0(c, A, sh, 0), k = n0(c, A, sh, 1), abs = Math.trunc(toNum(opt(c, A, 2, sh, 1))), a1 = toBool(opt(c, A, 3, sh, true)), st = opt(c, A, 4, sh, null);
+      if (r < 1 || k < 1 || r > 1048576 || k > 16384 || abs < 1 || abs > 4) throw new FErr("#VALUE!");
+      const ra = abs === 1 || abs === 2, ca = abs === 1 || abs === 3;
+      const s = a1 ? (ca ? "$" : "") + colName(k - 1) + (ra ? "$" : "") + r : "R" + (ra ? r : `[${r}]`) + "C" + (ca ? k : `[${k}]`);
+      const t = st == null ? "" : toStr(st);
+      return t ? tabRef(t) + "!" + s : s;
+    },
+    RAND: () => Math.random(),
+    RANDBETWEEN: (c, A, sh) => { const lo = Math.ceil(toNum(c.one(A, 0, sh))), hi = Math.floor(toNum(c.one(A, 1, sh))); if (lo > hi) throw new FErr("#NUM!"); return lo + Math.floor(Math.random() * (hi - lo + 1)); },
     CONCAT: concatF, CONCATENATE: concatF,
     TEXTJOIN: (c, A, sh) => { const d = toStr(c.one(A, 0, sh)), skip = toBool(c.one(A, 1, sh)), parts = []; for (const a of A.slice(2)) { const v = c.ev(a, sh); for (const x of v instanceof Rng ? v.vals : [v]) { const s = toStr(x); if (s || !skip) parts.push(s); } } return parts.join(d); },
     LEFT: (c, A, sh) => toStr(c.one(A, 0, sh)).slice(0, A.length > 1 ? n0(c, A, sh, 1) : 1),
@@ -597,7 +739,8 @@
     EDATE: (c, A, sh) => serial(addMonths(dateOf(c.one(A, 0, sh)), n0(c, A, sh, 1))),
     EOMONTH: (c, A, sh) => { const d = addMonths(dateOf(c.one(A, 0, sh)), n0(c, A, sh, 1)); return serial(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0))); },
     ROW: rowCol(0), COLUMN: rowCol(1),
-    ROWS: (c, A, sh) => c.area(A[0], sh).rows.length, COLUMNS: (c, A, sh) => { const r = c.area(A[0], sh); return r.rows.length ? r.rows[0].length : 0; },
+    ROWS: (c, A, sh) => { const n = c.refish(A[0], sh); if (n[0] === "range" && n[4] < 0) return 1048576 - n[2]; return c.area(n, sh).rows.length; },  // 열 전체 A:A = 1048576
+    COLUMNS: (c, A, sh) => { const n = c.refish(A[0], sh); if (n[0] === "range" && n[5] < 0) return 16384 - n[3]; const r = c.area(n, sh); return r.rows.length ? r.rows[0].length : 0; },
     INDIRECT: (c, A, sh) => c.ev(c.refnode(["fn", "INDIRECT", A], sh), sh), OFFSET: (c, A, sh) => c.ev(c.refnode(["fn", "OFFSET", A], sh), sh),
     SUBTOTAL: (c, A, sh) => { const k = n0(c, A, sh, 0) % 100, fn = { 1: "AVERAGE", 2: "COUNT", 3: "COUNTA", 4: "MAX", 5: "MIN", 6: "PRODUCT", 9: "SUM" }[k]; if (!fn) throw new FErr("#VALUE!"); return FUNCS[fn](c, A.slice(1), sh); },
     HYPERLINK: (c, A, sh) => {  // 값은 보이는 글 - 주소는 칸마다 links 에 둔다(시트 화면 Ctrl+클릭 이동, link())
@@ -701,20 +844,11 @@
       return d;
     },
     XMATCH: (c, A, sh) => {
-      const look = c.one(A, 0, sh), vals = c.area(A[1], sh).vals, mode = Math.trunc(toNum(opt(c, A, 2, sh, 0))), order = Math.trunc(toNum(opt(c, A, 3, sh, 1)));
-      const idx = vals.map((_, i) => i); if (order < 0) idx.reverse();
-      const same = (v) => v != null && rank(v) === rank(look);
-      let hit;
-      if (mode === 2) { const ok = criteria(look); hit = idx.find((i) => ok(vals[i])); }
-      else {
-        hit = idx.find((i) => same(vals[i]) && compare(vals[i], look, "="));
-        if (hit === undefined && (mode === 1 || mode === -1)) {
-          const cand = idx.filter((i) => same(vals[i]) && compare(vals[i], look, mode === 1 ? ">" : "<"));
-          if (cand.length) { hit = cand[0]; for (const i of cand) if (compare(vals[i], vals[hit], mode === 1 ? "<" : ">")) hit = i; }
-        }
-      }
-      if (hit === undefined) throw new FErr("#N/A");
-      return hit + 1;
+      const look = c.one(A, 0, sh), a = c.area(A[1], sh);
+      if (a.rows.length > 1 && a.rows[0].length > 1) throw new FErr("#VALUE!");
+      const i = xfind(look, a.vals, Math.trunc(toNum(opt(c, A, 2, sh, 0))), Math.trunc(toNum(opt(c, A, 3, sh, 1))));
+      if (i < 0) throw new FErr("#N/A");
+      return i + 1;
     },
   });
   // ---- 배열 모양 함수
@@ -888,11 +1022,14 @@
   });
   function unknownName(f, c, sh) { try { return tokenize(f.replace(/^=/, "")).some((t) => t[0] === "name" && !c.named(t[1].toUpperCase(), sh)); } catch (e) { return true; } }  // 정의를 모르는 이름(names 없이 가져온 문서)
   function unknownFn(f) { try { const src = f.replace(/^=/, ""); parse(src); return tokenize(src).some((t) => t[0] === "fn" && !FUNCS[t[1]]); } catch (e) { return true; } }
-  /** 모든 탭의 수식 칸 v 를 계산값으로 - 바뀐 칸 수 */
-  function recalc(doc) {
+  /** 모든 탭의 수식 칸 v 를 계산값으로 - 바뀐 칸 수.
+   *  opt.keep(탭, 칸, raw) 가 참인 수식 칸은 다시 계산하지 않고 저장된 v 를 그대로 쓴다(엑셀 수동 계산 - 고친 칸만 · 시트 계산 Shift+F9 - 다른 탭은 그대로) */
+  function recalc(doc, opt) {
     const c = new Calc(doc); let changed = 0; const noTables = !(doc.sheets || []).some((s) => s.tables && s.tables.length);
+    c.keep = (opt && opt.keep) || null;
     for (const sh of doc.sheets || []) for (const [k, raw] of Object.entries(sh.cells || {})) {
       if (!raw || typeof raw !== "object" || !raw.f) continue;
+      if (c.keep && c.keep(sh, k, raw)) continue;
       let v = c.cell(sh, k); if (c.pend.has(sh.id + "!" + k)) continue;  // VBA 결과를 기다리는 칸 - 지금 값을 그대로(결과가 오면 다시 계산)
       v = v instanceof FErr ? v.code : v;
       if (v === "#NAME?" && raw.v != null && raw.v !== "#NAME?" && (unknownFn(raw.f) || unknownName(raw.f, c, sh))) continue;  // 매크로(VBA) 사용자 함수·정의를 모르는 이름 - 엑셀이 마지막에 계산한 값을 그대로
@@ -908,7 +1045,7 @@
       const cells = sh.cells || {}, nw = new Map();
       for (const [v, a, sid, k] of c.spill.values()) if (sid === sh.id) nw.set(k, [v, a]);
       for (const [k, raw] of Object.entries(cells)) {
-        if (!raw || typeof raw !== "object" || !raw.sp || nw.has(k) || c.pend.has(sh.id + "!" + raw.sp)) continue;  // 기준 칸이 VBA 결과를 기다리면 넘친 값을 그대로
+        if (!raw || typeof raw !== "object" || !raw.sp || nw.has(k) || c.pend.has(sh.id + "!" + raw.sp) || c.kept(sh, raw.sp)) continue;  // 기준 칸이 VBA 결과를 기다리거나 다시 계산하지 않는 칸이면 넘친 값을 그대로
         const a = cells[raw.sp], p = parseRef(k), ap = parseRef(raw.sp);
         const gone = !(a && typeof a === "object" && a.f) || (p && ap && p[0] >= ap[0] && p[1] >= ap[1]);
         delete raw.sp;
@@ -960,6 +1097,7 @@
     try { return c.ev(parse(String(src).replace(/^=/, "")), sh); } catch (e) { return e instanceof FErr ? e : new FErr("#VALUE!"); }
   }
   const blank = () => { const sh = { id: "", name: "", cells: {} }; return { c: new Calc({ sheets: [sh] }), sh }; };
-  const API = { recalc, cell, link, evalText, setVba, sheetFn, vba: null, parse, tokenize, formatValue, parseNumberText, FUNCS: Object.keys(FUNCS), FErr };
+  const VOLATILE = ["NOW", "TODAY", "RAND", "RANDBETWEEN", "OFFSET", "INDIRECT"];  // 휘발성 함수(엑셀 - 계산할 때마다 다시) 가운데 여기 있는 것. CELL · INFO 는 아직 없다
+  const API = { recalc, cell, link, evalText, setVba, sheetFn, vba: null, parse, tokenize, formatValue, parseNumberText, FUNCS: Object.keys(FUNCS), VOLATILE, FErr };
   if (typeof module === "object" && module.exports) module.exports = API; else root.NexaCalc = API;
 })(typeof window !== "undefined" ? window : globalThis);
