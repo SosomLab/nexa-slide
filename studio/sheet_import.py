@@ -361,7 +361,7 @@ def import_xlsx(src, title=None):
             tab["tabColor"] = tcol
         cols = {}
         for cc in x.iter(N + "col"):
-            if cc.get("width"):
+            if cc.get("width") and not (cc.get("customWidth") not in ("1", "true") and (cc.get("outlineLevel") or cc.get("collapsed"))):  # 그룹 표시만 있는 기본 너비 열은 너비를 적지 않는다
                 w = col_px(cc.get("width"), mdw)
                 for ci in range(int(cc.get("min")) - 1, min(int(cc.get("max")), MAX_COLS)):
                     cols[col_name(ci)] = w
@@ -485,6 +485,9 @@ def import_xlsx(src, title=None):
         pt = protect_of(x.find(N + "sheetProtection"))
         if pt:
             tab["protect"] = pt
+        ol = outline_of(x, sp)
+        if ol:
+            tab["outline"] = ol
         sheet_border.fold_tab(tab)  # 칸 테두리 - 병합 안 가려진 칸의 bd 는 버리고 바깥 변만 왼쪽 위 칸에 · Excel 이 두 칸에 겹쳐 쓴 맞닿은 변은 소유 칸 하나로(PG-194)
 
         tabs.append(tab)
@@ -616,6 +619,30 @@ def protect_of(sp):
     if pw:
         out["pw"] = pw
     return out
+
+
+def outline_of(x, sp):
+    """행 · 열 그룹(윤곽) → 탭 outline {rows{"5": 수준}, cols{"B": 수준}, closedRows, closedCols, above, left}(export_xlsx.outline_set 의 짝)"""
+    ol = {}
+    rows = {r.get("r"): int(r.get("outlineLevel")) for r in x.iter(N + "row") if (r.get("outlineLevel") or "0").isdigit() and int(r.get("outlineLevel") or 0) > 0 and r.get("r")}
+    cr = [r.get("r") for r in x.iter(N + "row") if r.get("collapsed") in ("1", "true") and r.get("r")]
+    cols, cc = {}, []
+    for c in x.iter(N + "col"):
+        lv = int(c.get("outlineLevel")) if (c.get("outlineLevel") or "").isdigit() else 0
+        for ci in range(int(c.get("min")) - 1, min(int(c.get("max")), MAX_COLS)):
+            if lv > 0:
+                cols[col_name(ci)] = lv
+            if c.get("collapsed") in ("1", "true"):
+                cc.append(col_name(ci))
+    for k, v in (("rows", rows), ("cols", cols), ("closedRows", cr), ("closedCols", cc)):
+        if v:
+            ol[k] = v
+    op = sp.find(N + "outlinePr") if sp is not None else None
+    if op is not None and op.get("summaryBelow") in ("0", "false"):
+        ol["above"] = True
+    if op is not None and op.get("summaryRight") in ("0", "false"):
+        ol["left"] = True
+    return ol if (ol.get("rows") or ol.get("cols")) else None
 
 
 def read_links(z, x, part, cells, tc):

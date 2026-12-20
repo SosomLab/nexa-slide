@@ -213,6 +213,67 @@
     });
   }
 
+  // ---------------------------------------------------------------- 행 · 열 그룹(엑셀 데이터 → 윤곽) - 탭 outline {rows{"5": 수준}, cols{"B": 수준}, closedRows, closedCols, above, left}
+  // 수준 1~7 · 접기 = 그룹 안 줄을 숨기고(hiddenRows · hiddenCols) 요약 줄(그룹 바로 아래 행 · 오른쪽 열 - above/left 면 위 · 왼쪽)에 접힘 표시 · 펴기 = 그 반대
+  const olId = (axis, i) => (axis === "r" ? String(i + 1) : X().colName(i));
+  const olMap = (sh, axis) => ((sh.outline || {})[axis === "r" ? "rows" : "cols"] || {});
+  const olLv = (sh, axis, i) => +olMap(sh, axis)[olId(axis, i)] || 0;
+  function olTidy(sh) {  // 빈 것은 지운다
+    const o = sh.outline; if (!o) return;
+    for (const k of ["rows", "cols"]) if (o[k] && !Object.keys(o[k]).length) delete o[k];
+    for (const k of ["closedRows", "closedCols"]) if (o[k] && !o[k].length) delete o[k];
+    if (!o.rows && !o.cols) delete sh.outline;
+  }
+  /** 고른 행(열)을 그룹으로 묶기(d = 1) · 풀기(d = -1) - 수준을 하나 올리거나 내린다 */
+  function group(axis, d) {
+    const S = N().S, x = X(), g = x.clampRange(S.sel), sh = x.sheet();
+    const a = axis === "r" ? g.r1 : g.c1, b = axis === "r" ? g.r2 : g.c2;
+    if (d < 0 && ![...Array(b - a + 1)].some((_, k) => olLv(sh, axis, a + k))) { x.toast("고른 범위에 그룹이 없습니다"); return; }
+    x.mutate(() => {
+      const o = (sh.outline = sh.outline || {}), k = axis === "r" ? "rows" : "cols", m = (o[k] = o[k] || {});
+      for (let i = a; i <= b; i++) { const n = Math.max(0, Math.min(7, (+m[olId(axis, i)] || 0) + d)); if (n) m[olId(axis, i)] = n; else delete m[olId(axis, i)]; }
+      olTidy(sh);
+    });
+  }
+  /** 지금 줄이 든 그룹(같은 수준 이상이 이어진 범위) - 요약 줄에 있으면 그 옆 그룹 */
+  function olBlock(sh, axis, i, max) {
+    const before = (sh.outline || {})[axis === "r" ? "above" : "left"], step = before ? 1 : -1;
+    let at = i; if (!olLv(sh, axis, at) && olLv(sh, axis, at + step)) at += step;
+    const lv = olLv(sh, axis, at); if (!lv) return null;
+    let a = at, b = at; while (a > 0 && olLv(sh, axis, a - 1) >= lv) a--; while (b < max && olLv(sh, axis, b + 1) >= lv) b++;
+    return { a, b, lv, sum: before ? a - 1 : b + 1 };
+  }
+  /** 그룹 접기(on) · 펴기 - 지금 칸의 행(axis r) 또는 열(axis c) */
+  function fold(axis, on) {
+    const S = N().S, x = X(), sh = x.sheet(), G = x.G, blk = olBlock(sh, axis, axis === "r" ? S.cur.r : S.cur.c, axis === "r" ? G.rows - 1 : G.cols - 1);
+    if (!blk) { x.toast("지금 칸에 그룹이 없습니다 - 데이터 ▾ 그룹 › 로 먼저 묶으세요"); return; }
+    x.mutate(() => {
+      const hk = axis === "r" ? "hiddenRows" : "hiddenCols", ck = axis === "r" ? "closedRows" : "closedCols", hid = new Set(sh[hk] || []), o = (sh.outline = sh.outline || {}), cl = new Set(o[ck] || []);
+      for (let i = blk.a; i <= blk.b; i++) { if (on) hid.add(olId(axis, i)); else if (olLv(sh, axis, i) >= blk.lv) hid.delete(olId(axis, i)); }
+      if (blk.sum >= 0) { if (on) cl.add(olId(axis, blk.sum)); else cl.delete(olId(axis, blk.sum)); }
+      if (hid.size) sh[hk] = [...hid].sort((p, q) => (axis === "r" ? p - q : x.colIndex(p) - x.colIndex(q))); else delete sh[hk];
+      o[ck] = [...cl]; olTidy(sh);
+    });
+    if (on) { const to = Math.max(0, blk.sum); if (axis === "r") x.selectCell(Math.min(to, G.rows - 1), S.cur.c); else x.selectCell(S.cur.r, Math.min(to, G.cols - 1)); }
+  }
+  /** 그룹 수준 n 까지 보이기(엑셀 여백의 1 2 3 단추) - n 보다 깊은 줄은 숨기고 나머지는 보인다 */
+  function showLevel(axis, n) {
+    const x = X(), sh = x.sheet(), m = olMap(sh, axis); if (!Object.keys(m).length) { x.toast("이 탭에 그룹이 없습니다"); return; }
+    x.mutate(() => {
+      const hk = axis === "r" ? "hiddenRows" : "hiddenCols", hid = new Set(sh[hk] || []);
+      for (const [id, lv] of Object.entries(m)) { if (+lv >= n) hid.add(id); else hid.delete(id); }
+      if (hid.size) sh[hk] = [...hid].sort((p, q) => (axis === "r" ? p - q : x.colIndex(p) - x.colIndex(q))); else delete sh[hk];
+    });
+  }
+  function groupMenu() {
+    const sh = X().sheet(), has = (a) => Object.keys(olMap(sh, a)).length > 0, mx = (a) => Math.max(0, ...Object.values(olMap(sh, a)).map(Number));
+    return [{ label: "행 그룹", act: () => group("r", 1) }, { label: "열 그룹", act: () => group("c", 1) }, { label: "행 그룹 해제", act: () => group("r", -1) }, { label: "열 그룹 해제", act: () => group("c", -1) }, "-",
+      { label: "행 그룹 접기", disabled: !has("r"), act: () => fold("r", true) }, { label: "행 그룹 펴기", disabled: !has("r"), act: () => fold("r", false) },
+      { label: "열 그룹 접기", disabled: !has("c"), act: () => fold("c", true) }, { label: "열 그룹 펴기", disabled: !has("c"), act: () => fold("c", false) }, "-",
+      { label: "행 수준까지 보이기", disabled: !has("r"), sub: [...Array(mx("r") + 1)].map((_, k) => ({ label: `수준 ${k + 1}`, act: () => showLevel("r", k + 1) })) },
+      { label: "열 수준까지 보이기", disabled: !has("c"), sub: [...Array(mx("c") + 1)].map((_, k) => ({ label: `수준 ${k + 1}`, act: () => showLevel("c", k + 1) })) }];
+  }
+
   // ---------------------------------------------------------------- 필터(엑셀 자동 필터 - 탭 filter 에 저장, Ctrl+Shift+L)
   // filter = { ref: "A1:D20"(첫 줄 = 머리글), cols: { 열 문자: 조건 }, rows: ["5", …](조건으로 가린 행) }
   // 가린 행은 엑셀처럼 조건을 바꾸거나 [다시 적용] 할 때만 다시 계산한다 - 값을 고쳤다고 그 행이 바로 사라지지 않는다
@@ -484,6 +545,7 @@
       "-",
       { label: "숨기기", sub: [{ label: "고른 행 숨기기", act: () => hide("r", true) }, { label: "고른 열 숨기기", act: () => hide("c", true) },
         { label: "행 숨기기 취소(고른 범위와 그 옆)", act: () => hide("r", false) }, { label: "열 숨기기 취소(고른 범위와 그 옆)", act: () => hide("c", false) }] },  // 메뉴 14개 상한 - 넷을 하위 메뉴로
+      { label: "그룹", sub: groupMenu() },  // 행 · 열 그룹(윤곽) - 묶기 · 풀기 · 접기 · 펴기 · 수준까지 보이기
       "-",
       { label: "데이터 유효성 검사…", act: dvDialog },
       { label: "드롭다운 목록 만들기·고치기…", act: dvCreate }, { label: "유효성 지우기(고른 범위)", act: dvClear },
@@ -952,5 +1014,5 @@
   document.addEventListener("keyup", (e) => { if (X() && e.target === X().ED() && /^(Arrow(Left|Right)|Home|End)$/.test(e.key)) acUpdate(); }, true);
   document.addEventListener("mousedown", (e) => { const it = e.target.closest("#acBox [data-ac]"); if (it) { e.preventDefault(); acPick(it.dataset.ac); } else if (!e.target.closest("#acBox")) acHide(); }, true);
   setInterval(() => { if (X() && !N().S.edit) acHide(); }, 400);
-  window.NexaSheetX = { onSel: () => { onSel(); renderFilterBtns(); renderDv(); dvMarks(); }, onChange: () => { onSel(); renderFilterBtns(); renderDv(); dvMarks(); }, dvCreate, dvClear, dvPick, dvDialog, dvVerdict, dvOk, condMap, condDialog, condClear, sortRange, fillDir, findBox, autoSum, hide, renderFilterBtns, onGrid: () => { renderFilterBtns(); renderDv(); dvMarks(); }, filterToggle, filterClear, filterReapply, setCrit, hiddenBy, paintArm, paintOff, paintApply, removeDuplicates, textToColumns };
+  window.NexaSheetX = { onSel: () => { onSel(); renderFilterBtns(); renderDv(); dvMarks(); }, onChange: () => { onSel(); renderFilterBtns(); renderDv(); dvMarks(); }, dvCreate, dvClear, dvPick, dvDialog, dvVerdict, dvOk, group, fold, showLevel, condMap, condDialog, condClear, sortRange, fillDir, findBox, autoSum, hide, renderFilterBtns, onGrid: () => { renderFilterBtns(); renderDv(); dvMarks(); }, filterToggle, filterClear, filterReapply, setCrit, hiddenBy, paintArm, paintOff, paintApply, removeDuplicates, textToColumns };
 })();

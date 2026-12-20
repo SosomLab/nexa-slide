@@ -337,6 +337,23 @@ def protect_sheet(ws, pt, idx, fixes):
         fixes[part] = lambda t, prev=prev, extra=extra: (lambda s: s.replace("<sheetProtection ", "<sheetProtection" + extra + " ", 1))(prev(t) if prev else t)
 
 
+def outline_set(ws, ol):
+    """탭 outline {rows{"5": 수준}, cols{"B": 수준}, closedRows[…], closedCols[…], above, left} → set_row/set_column 의 level · collapsed + outline_settings.
+    수준 1~7(엑셀) · closed = 접힌 그룹의 요약 줄(엑셀 collapsed 속성 - 그룹 바로 아래 행 · 오른쪽 열) · 그룹 안 행의 숨김은 hiddenRows 가 정한다"""
+    rows = {int(k) - 1: max(0, min(7, int(v))) for k, v in (ol.get("rows") or {}).items() if str(k).isdigit() and _num(v)}
+    closed_r = {int(k) - 1 for k in ol.get("closedRows") or [] if str(k).isdigit()}
+    for r in sorted(set(rows) | closed_r):
+        ri = ws.row_info.get(r)
+        ws.set_row(r, ri.height if ri else None, ri.row_format if ri else None, {"hidden": bool(ri and ri.hidden), "level": rows.get(r, ri.level if ri else 0), "collapsed": r in closed_r})
+    cols = {col_index(k): max(0, min(7, int(v))) for k, v in (ol.get("cols") or {}).items() if re.fullmatch(r"[A-Z]{1,3}", str(k)) and _num(v)}
+    closed_c = {col_index(k) for k in ol.get("closedCols") or [] if re.fullmatch(r"[A-Z]{1,3}", str(k))}
+    for c in sorted(set(cols) | closed_c):
+        ci = ws.col_info.get(c)
+        ws.set_column(c, c, ci.width if ci else None, ci.column_format if ci else None, {"hidden": bool(ci and ci.hidden), "level": cols.get(c, ci.level if ci else 0), "collapsed": c in closed_c})
+    if ol.get("above") or ol.get("left"):  # 요약 행이 그룹 위 · 요약 열이 그룹 왼쪽(엑셀 기본은 아래 · 오른쪽)
+        ws.outline_settings(True, not ol.get("above"), not ol.get("left"), False)
+
+
 CF_CRIT = {"gt": ">", "ge": ">=", "lt": "<", "le": "<=", "eq": "==", "ne": "!="}
 
 
@@ -1001,6 +1018,8 @@ def _export(deck, out, macros, tmp):
         for r in list(t.get("hiddenRows") or []) + list((flt or {}).get("rows") or []):
             if str(r).isdigit():
                 ws.set_row(int(r) - 1, None, None, {"hidden": True})
+        if isinstance(t.get("outline"), dict):  # 행 · 열 그룹(윤곽) - 높이 · 너비 · 숨김은 위에서 정한 그대로 두고 수준 · 접힘만 더한다
+            outline_set(ws, t["outline"])
         if t.get("grid") is False:
             ws.hide_gridlines(2)
         pr = t.get("print") or {}

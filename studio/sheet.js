@@ -963,10 +963,11 @@
     grid.style.width = G.colX[cols] + "px";  // 표 너비가 auto 면 table-layout: fixed 가 무시돼 긴 글이 열을 넓힌다 - 선택 상자(G.colX)와 칸이 어긋남
     grid.style.fontFamily = baseFamily();  // 문서 글꼴 세트 > 테마 > 엑셀 글꼴 > 작업 공간 세트
     grid.style.fontSize = T && T.size ? `${+T.size}pt` : "";
+    const colOl = (c) => (sh.outline && sh.outline.cols ? Math.min(7, +sh.outline.cols[colName(c)] || 0) : 0);  // 열 그룹 수준 - 머리 위 띠
     const h = [`<colgroup><col style="width:${HW}px">`];
     for (let c = 0; c < cols; c++) if (!colHidden(sh, c)) h.push(`<col style="width:${colW(sh, c)}px">`);
     h.push(`</colgroup><thead><tr><th class="corner" title="모두 선택 (Ctrl+A)"></th>`);
-    for (let c = 0; c < cols; c++) if (!colHidden(sh, c)) h.push(`<th data-col="${c}"${colHidden(sh, c + 1) || (c > 0 && colHidden(sh, c - 1)) ? ' class="hidN" title="옆에 숨긴 열이 있습니다 - 오른쪽 클릭 → 숨기기 취소"' : ""}${c < fz.c ? ` style="left:${G.colX[c]}px;z-index:7"` : ""}>${colName(c)}<span class="rz" data-rzc="${c}"></span></th>`);  // 고정 열의 열 머리 - 가로로 스크롤해도 제 칸 위에 남는다(전에는 머리만 밀려 A 열 위에 D 가 보였다)
+    for (let c = 0; c < cols; c++) if (!colHidden(sh, c)) h.push(`<th data-col="${c}"${colHidden(sh, c + 1) || (c > 0 && colHidden(sh, c - 1)) ? ' class="hidN" title="옆에 숨긴 열이 있습니다 - 오른쪽 클릭 → 숨기기 취소"' : ""}${c < fz.c || colOl(c) ? ` style="${[c < fz.c ? `left:${G.colX[c]}px;z-index:7` : "", colOl(c) ? `box-shadow:inset 0 ${colOl(c) * 2}px 0 #9AA7B8` : ""].filter(Boolean).join(";")}"` : ""}${colOl(c) ? ` title="그룹 수준 ${colOl(c)}"` : ""}>${colName(c)}<span class="rz" data-rzc="${c}"></span></th>`);  // 고정 열의 열 머리 - 가로로 스크롤해도 제 칸 위에 남는다(전에는 머리만 밀려 A 열 위에 D 가 보였다)
     h.push("</tr></thead><tbody>");
     const visN = (a, b, hid) => { let n = 0; for (let i = a; i <= b; i++) if (!hid(sh, i)) n++; return n; };
     const CF = window.NexaSheetX && NexaSheetX.condMap ? NexaSheetX.condMap(sh) : null;  // 조건부 서식(sheetx.js) - 칸 → 덧씌울 서식
@@ -1011,7 +1012,9 @@
       const rh = rowH(sh, r);
       const thc = [rowHidden(sh, r + 1) || (r > 0 && rowHidden(sh, r - 1)) ? "hidN" : "", fg && r > fg.r1 && r <= fg.r2 ? "flr" : ""].filter(Boolean).join(" ");  // flr - 조건이 걸린 필터의 데이터 행(엑셀은 행 번호가 파랗다)
       const thz = r < fz.r;  // 고정 행 - 행 번호 칸도 셀과 같은 자리에 붙인다(없으면 번호만 스크롤돼 고정 행 옆에 다른 행 번호가 보인다)
-      h.push(`<tr style="height:${rh}px"><th data-row="${r}"${thc || thz ? ` class="${[thc, thz ? "fz" : ""].filter(Boolean).join(" ")}"` : ""}${thz ? ` style="top:${G.rowY[r]}px"` : ""}>${r + 1}<span class="rz" data-rzr="${r}"></span></th>`);
+      const olv = sh.outline && sh.outline.rows ? Math.min(7, +sh.outline.rows[r + 1] || 0) : 0;  // 행 그룹 수준 - 머리 왼쪽 띠(수준마다 2px · 데이터 ▾ 그룹 ›)
+      const ths = [thz ? `top:${G.rowY[r]}px` : "", olv ? `box-shadow:inset ${olv * 2}px 0 0 #9AA7B8` : ""].filter(Boolean).join(";");
+      h.push(`<tr style="height:${rh}px"><th data-row="${r}"${thc || thz ? ` class="${[thc, thz ? "fz" : ""].filter(Boolean).join(" ")}"` : ""}${ths ? ` style="${ths}"` : ""}${olv ? ` title="그룹 수준 ${olv}"` : ""}>${r + 1}<span class="rz" data-rzr="${r}"></span></th>`);
       const OV = overflowRow(r);
       for (let c = 0; c < cols; c++) {
         if (colHidden(sh, c)) continue;

@@ -223,13 +223,28 @@ def protect_check():
     check("보호 - 새 해시는 <sheetProtection> 속성으로", 'algorithmName="SHA-512"' in x4 and 'spinCount="100000"' in x4 and 'sheet="1"' in x4, re.findall(r"<sheetProtection[^>]*>", x4))
 
 
+# ---------------------------------------------------------------- 8. 행 · 열 그룹(윤곽)
+def outline_check():
+    o1 = {"rows": {"2": 1, "3": 2, "4": 2, "5": 1}, "cols": {"B": 1, "C": 1}, "closedRows": ["6"], "closedCols": ["D"]}
+    o2 = {"rows": {"3": 1}, "above": True, "left": True}
+    doc = doc_of({"outline": o1, "rows": {"3": 40}, "hiddenRows": ["2", "3", "4", "5"], "hiddenCols": ["B", "C"], "cols": {"C": 120}, "cells": {"A1": 1}}, {"outline": o2, "cells": {"A1": 1}})
+    tabs, _, parts = roundtrip(doc, "outline.xlsx")
+    got = [t.get("outline") for t in tabs]
+    check("그룹 - 왕복(행/열 수준 · 접힌 요약 줄 · 요약 위/왼쪽)", got == [o1, o2], got)
+    t0 = tabs[0]
+    check("그룹 - 숨김은 그대로 · 접힘 표시만 있는 열(D)에 너비가 생기지 않는다", t0.get("hiddenRows") == ["2", "3", "4", "5"] and t0.get("hiddenCols") == ["B", "C"] and "D" not in (t0.get("cols") or {}),
+          (t0.get("hiddenRows"), t0.get("hiddenCols"), t0.get("cols")))
+    x1 = parts["xl/worksheets/sheet1.xml"]
+    check("그룹 - 파일 형식(outlineLevel · collapsed · outlineLevelRow)", 'outlineLevel="2"' in x1 and 'collapsed="1"' in x1 and 'outlineLevelRow="2"' in x1, re.findall(r"<(?:row|col|sheetFormatPr) [^>]*>", x1)[:12])
+
+
 def main():
     for st in (sys.stdout, sys.stderr):
         try:
             st.reconfigure(encoding="utf-8", errors="replace")
         except Exception:  # noqa: BLE001
             pass
-    for fn in [links_check, align_check, tabs_check, look_check, dv_check, print_check, protect_check]:
+    for fn in [links_check, align_check, tabs_check, look_check, dv_check, print_check, protect_check, outline_check]:
         try:
             fn()
         except Exception as e:  # noqa: BLE001 - 한 묶음이 죽어도 나머지는 돈다
