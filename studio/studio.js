@@ -764,7 +764,7 @@
   // 서식 복사(🖌) - 요소 종류마다 "서식"으로 치는 키. 복사한 뒤 다른 요소를 클릭하면 같은 종류의 키만 옮긴다(없는 값은 지움). Ctrl+Shift+C / Ctrl+Shift+V 도 같다
   const STYLE_KEYS = (x) => {
     if (isLine(x) || x.type === "curve") return ["color", "width", "dash", "head"];
-    if (x.type === "bullets") return ["size", "subSize", "lineHeight", "color", "subColor", "dot", "marker", "subMarker", "gap", "subGap", "spread", "pad", "shadow", "face"];
+    if (x.type === "bullets") return ["size", "subSize", "lineHeight", "color", "subColor", "dot", "marker", "subMarker", "gap", "subGap", "spread", "pad", "shadow", "face", "spaceBefore", "indentLeft"];
     if (x.type === "table") return ["size", "font", "face", "colFont", "headFill", "headColor", "rule", "gridLines", "shadow"];
     if (x.type === "table-obj") return ["style", "face", "shadow"];
     if (x.type === "image") return ["effect", "effectLevel", "effectColor", "frameColor", "frameWidth", "opacity", "shadow", "border"];
@@ -772,7 +772,7 @@
     if (x.type === "icon") return ["fill", "color", "shadow"];
     if (x.type === "code") return ["size", "lineHeight", "lineNo", "radius"];
     if (x.type === "plan") return ["size", "lineHeight", "fill", "color", "pad", "radius"];
-    return ["size", "bold", "color", "font", "face", "align", "valign", "lineHeight", "wrap", "fill", "stroke", "strokeWidth", "strokeDash", "radius", "shadow", "pad"];  // text·pill·rect·ellipse·shape
+    return ["size", "bold", "color", "font", "face", "align", "valign", "lineHeight", "wrap", "fill", "stroke", "strokeWidth", "strokeDash", "radius", "shadow", "pad", "spaceBefore", "spaceAfter", "indentLeft", "indentFirst"];  // text·pill·rect·ellipse·shape
   };
   const pickStyle = (x) => { const o = { _type: x.type }; for (const k of STYLE_KEYS(x)) if (x[k] !== undefined) o[k] = clone(x[k]); return o; };
   function applyStyle(x, st) {  // 같은 종류끼리는 전부, 다른 종류끼리는 공통 키만(글자류 ↔ 글머리 등)
@@ -847,13 +847,13 @@
         const bold = boldOf(el) && !mxB;
         h += `${vsep}<button class="ib${bold ? " on" : ""}" data-f="bold"${mxAttr(mxB)} title="굵게 (Ctrl+B)${mxB ? " - 섞임(누르면 모두 굵게)" : ""}"><b>B</b></button>`;
         const al = mxA ? "" : alOf(el);
-        h += vsep + NexaFormat.alignHtml(["left", "center", "right"], { cls: "ib", on: al, attr: (k) => `data-f="align" data-v="${k}"${mxAttr(mxA)}` });  // 정렬 단추 = 공용 그림(선택자 data-f="align" 은 그대로)
-        h += `<button class="ib" data-f="spacing" title="줄 간격·세로 정렬">↕ ▾</button>`;
+        h += vsep + NexaFormat.alignHtml(["left", "center", "right", "justify"], { cls: "ib", on: al, attr: (k) => `data-f="align" data-v="${k}"${mxAttr(mxA)}` });  // 정렬 단추 = 공용 그림(선택자 data-f="align" 은 그대로)
+        h += `<button class="ib" data-f="spacing" title="줄 간격 · 문단 간격 · 세로 정렬">↕ ▾</button>`;
         if (t === "text") h += `<button class="ib" data-f="conv" data-v="bullets" title="글머리 목록으로 바꾸기 - 줄마다 항목(앞에 공백 두 칸 = 하위 항목, 글 앞의 번호·기호는 자동 감지)">≡</button>`;
       }
       if (t === "bullets") {
         h += `${vsep}<button class="ib" data-f="marker" title="글머리 종류 - 항목 ${esc(el.marker || "●")} · 하위 ${esc(el.subMarker || "–")} (글 앞에 직접 적은 번호·기호가 우선)">${esc(el.marker === "none" ? "없음" : el.marker || "●")} ▾</button>` + sw("dot", "●", "점 색(기호 글머리)", el.dot, "primary")
-          + `<button class="ib" data-f="spacing" title="줄 높이 · 항목 간격 · 하위 크기">↕ ▾</button><button class="ib" data-f="conv" data-v="text" title="글자 상자로 바꾸기 - 항목을 줄로 펼침(하위 항목은 앞에 공백 두 칸)">T</button>`;
+          + `<button class="ib" data-f="spacing" title="줄 높이 · 항목 간격 · 문단 앞 간격 · 하위 크기">↕ ▾</button><button class="ib" data-f="conv" data-v="text" title="글자 상자로 바꾸기 - 항목을 줄로 펼침(하위 항목은 앞에 공백 두 칸)">T</button>`;
       }
       if (isTbl(el) && S.cell && S.cell.id === el.id) {  // 셀 선택 - 셀 서식·병합·행/열 삽입(고른 셀 기준)
         const n = S.cell.set.size, va = cellProp(el, "valign") || "middle";
@@ -1063,6 +1063,10 @@
       { h: "하위 항목" }, { html: `<div class="pal" style="grid-template-columns:repeat(6,auto)">${SUB_MARKER_OPTS.map(([k, l]) => `<button data-smk="${esc(k)}" class="${(el.subMarker || "–") === k ? " on" : ""}" style="width:auto;min-width:22px;padding:0 5px;background:#fff;font:12px var(--font)" title="${esc(l)}">${esc(l)}</button>`).join("")}</div>`, bind: (n) => n.addEventListener("click", (ev) => { const b = ev.target.closest("[data-smk]"); if (b) { closeMenu(); mutate((x) => setProp(x, "subMarker", b.dataset.smk), (x) => x.type === "bullets"); } }) }, "-",
       { label: "글 앞 번호·기호 감지", on: el.autoNum !== false, act: () => mutate((x) => setProp(x, "autoNum", x.autoNum === false ? "on" : "off"), (x) => x.type === "bullets") },
     ]);
+    // 문단 앞 · 뒤 간격(spaceBefore · spaceAfter - px) 고르기 - 0 = 키를 지움(기본). 지금 값이 목록에 없으면 그 값도 끼워 보인다
+    const paraGapItems = (key, label, ok) => { const cur = +el[key] || 0, list = [0, 4, 8, 12, 18, 24, 36]; if (!list.includes(cur)) list.push(cur); list.sort((x, y) => x - y);
+      return [{ h: `${label} px (지금 ${cur})` }, { html: `<div class="pal" style="grid-template-columns:repeat(8,auto)">${list.map((v) => `<button data-pg="${v}" class="${cur === v ? " on" : ""}" style="width:auto;min-width:26px;padding:0 5px;background:#fff;font:12px var(--font)">${v}</button>`).join("")}</div>`,
+        bind: (n) => n.addEventListener("click", (ev) => { const b = ev.target.closest("[data-pg]"); if (b) { closeMenu(); mutate((x) => setProp(x, key, +b.dataset.pg ? b.dataset.pg : ""), ok); } }) }]; };
     // 줄 간격 목록 = 공용(NexaFormat.LINES - 페이지 · 시트와 같은 것). 지금 값이 목록에 없으면(예: 1.3) 그 값도 끼워 보인다
     const lineList = (cur) => (NexaFormat.LINES.some((v) => Math.abs(v - cur) < 0.001) ? NexaFormat.LINES : [...NexaFormat.LINES, cur].sort((x, y) => x - y));
     if (f === "spacing" && el.type === "bullets") {
@@ -1070,6 +1074,7 @@
       openMenu(t, [
         { h: `줄 높이 (지금 ${lh})` }, ...lineList(lh).map((v) => ({ label: String(v), on: Math.abs(lh - v) < 0.001, act: () => mutate((x) => { x.lineHeight = v; }, (x) => x.type === "bullets") })), "-",
         { h: `항목 간격 px (지금 ${gap})` }, ...[0, 6, 10, 14, 20, 28, 35, 44].map((v) => ({ label: String(v), on: gap === v, act: () => mutate((x) => { x.gap = v; }, (x) => x.type === "bullets") })), "-",
+        ...paraGapItems("spaceBefore", "문단 앞 간격", (x) => x.type === "bullets"), "-",
         { h: `하위 크기 px (지금 ${el.subSize || `자동 ${sub}`})` }, ...[-6, -4, -2, 0].map((d) => { const v = (el.size || defSize(el)) + d; return { label: `${v}${d ? ` (${d})` : " (같게)"}`, on: el.subSize === v, act: () => mutate((x) => { x.subSize = v; }, (x) => x.type === "bullets") }; }), { label: "자동", on: !el.subSize, act: () => mutate((x) => { delete x.subSize; }, (x) => x.type === "bullets") },
       ]);
       return;
@@ -1109,6 +1114,7 @@
       const lh = el.lineHeight || (el.type === "text" ? 1.4 : 1.2), va = el.valign || (el.type === "text" ? "top" : "middle");
       openMenu(t, [
         { h: `줄 간격 (지금 ${lh})` }, ...lineList(lh).map((v) => ({ label: String(v), on: Math.abs(lh - v) < 0.001, act: () => mutate((x) => { x.lineHeight = v; }, (x) => TEXTY.has(x.type)) })), "-",
+        ...paraGapItems("spaceBefore", "문단 앞 간격", (x) => TEXTY.has(x.type)), "-", ...paraGapItems("spaceAfter", "문단 뒤 간격", (x) => TEXTY.has(x.type)), "-",
         { h: "세로 정렬" }, ...[["top", "위"], ["middle", "가운데"], ["bottom", "아래"]].map(([k, l]) => ({ label: l, on: va === k, act: () => mutate((x) => { x.valign = k; }, (x) => TEXTY.has(x.type)) })),
       ]);
     }
@@ -1307,6 +1313,9 @@
   //   빈 값 = 키를 지움(기본 · 자동 - 전의 숫자 칸과 같다) · 섞임이면 빈 값 + data-mixed(고르지 않고 나가면 그대로)
   const szNum = (key, el, first = "기본") => { const m = mixedKey(el, key); return NexaFormat.sizeHtml({ attr: `data-k="${key}" data-pt="1"${m ? ` data-mixed="${key}"` : ""}`, list: SIZE_PT, value: m || el[key] == null ? "" : pxPt(el[key]), first: m ? "섞임" : first, min: 4.5, max: 300, title: "글자 크기(pt) - PowerPoint 와 같은 단위(저장은 px = pt ÷ 0.75)", unit: "pt" }); };
   const szRow = (label, key, el, first) => `<div class="row"><label>${label}</label>${szNum(key, el, first)}</div>`;
+  /** 문단 서식 칸(px) - 글 요소 = 앞 · 뒤 간격 · 왼쪽 들여쓰기 · 첫 줄(음수 = 내어쓰기) / 글머리 = 앞 간격 · 왼쪽 들여쓰기(뒤 간격은 항목 간격, 내어쓰기는 글머리 폭) */
+  const paraRows = (el, text) => (text ? [["문단 앞 간격", "spaceBefore"], ["문단 뒤 간격", "spaceAfter"], ["왼쪽 들여쓰기", "indentLeft"], ["첫 줄 (음수 = 내어쓰기)", "indentFirst"]]
+    : [["문단 앞 간격", "spaceBefore"], ["왼쪽 들여쓰기", "indentLeft"]]).map(([l, k]) => num(l, k, el)).join("");
   function seg(label, key, el, opts, dflt) {
     const v = el[key] || dflt, m = mixedKey(el, key, dflt);
     return `<div class="row"><label>${label}${m ? mixTag(key) : ""}</label><span class="seg" data-k="${key}">${opts.map(([k, t]) => `<button data-v="${k}" class="${k === v && !m ? "on" : ""}">${t}</button>`).join("")}</span></div>`;
@@ -1328,19 +1337,35 @@
     if (to === "bullets" && el.type === "text") {
       el.type = "bullets"; el.items = textToBullets(el.text || "") ; if (!el.items.length) el.items = ["항목"]; delete el.text;
       el.size = el.size || 20; el.subSize = el.subSize || Math.round(el.size * 0.85); el.lineHeight = el.lineHeight || 1.55;
-      ["bold", "align", "valign"].forEach((k) => delete el[k]);
+      ["bold", "align", "valign", "spaceAfter", "indentFirst"].forEach((k) => delete el[k]);  // 글머리는 뒤 간격 = 항목 간격 · 내어쓰기 = 글머리 폭
     } else if (to === "text" && el.type === "bullets") {
       el.type = "text"; el.text = bulletsToText(el.items); el.lineHeight = el.lineHeight || 1.55;
-      ["items", "subSize", "gap", "subGap", "dot", "subColor", "marker", "subMarker", "spread", "autoNum"].forEach((k) => delete el[k]);
+      ["items", "subSize", "gap", "subGap", "dot", "subColor", "marker", "subMarker", "spread", "autoNum", "start"].forEach((k) => delete el[k]);
     }
   }
-  function bulletsToText(items) { return (items || []).map((it) => typeof it === "string" ? it : [it.text || "", ...(it.sub || []).map((x) => "  " + x)].join("\n")).join("\n"); }
+  const BUL_MAX = 4;  // 글머리 수준 0~4(5단계) - Render.BULLET_LVL 과 같다
+  /** 글머리 항목 → 줄 글(하위는 수준마다 앞에 공백 두 칸) */
+  function bulletsToText(items) {
+    const out = [], walk = (list, lvl) => (list || []).forEach((it) => { const o = it && typeof it === "object"; out.push("  ".repeat(lvl) + (o ? it.text || "" : it)); if (o && it.sub && it.sub.length) walk(it.sub, Math.min(lvl + 1, BUL_MAX)); });
+    walk(items, 0);
+    return out.join("\n");
+  }
+  /** 줄 글 → 글머리 항목. 앞 공백(탭 = 두 칸) 한두 칸 = 1단계, 두 칸마다 한 단계(5단계까지) - 바로 위 행보다 한 단계 넘게 깊어지지 않는다.
+      하위가 없는 항목은 글자 그대로(전과 같은 모양), 하위가 있으면 {text, sub} */
   function textToBullets(t) {
-    const out = [];
+    const out = [], stack = [];  // stack[k] = k 수준의 마지막 항목을 담은 배열과 그 자리 [목록, 번호]
     for (const line of t.split("\n")) {
       if (!line.trim()) continue;
-      if (/^\s/.test(line) && out.length) { let last = out[out.length - 1]; if (typeof last === "string") last = out[out.length - 1] = { text: last, sub: [] }; last.sub.push(line.trim()); }
-      else out.push(line.trim());
+      const n = /^\s*/.exec(line)[0].replace(/\t/g, "  ").length;
+      const lvl = Math.min(n ? Math.max(1, Math.floor(n / 2)) : 0, stack.length, BUL_MAX);
+      stack.length = lvl;
+      let list = out;
+      if (lvl) {
+        const [pl, pi] = stack[lvl - 1];
+        if (typeof pl[pi] !== "object") pl[pi] = { text: pl[pi], sub: [] };
+        list = pl[pi].sub = pl[pi].sub || [];
+      }
+      list.push(line.trim()); stack.push([list, list.length - 1]);
     }
     return out;
   }
@@ -1412,9 +1437,9 @@
     if (TEXTY.has(el.type)) {
       h += `${el.type === "text" ? `<div class="row" style="margin:0 0 6px"><button class="chip sm" data-conv="bullets" title="줄마다 항목인 글머리 목록으로 바꿉니다(앞에 공백 두 칸 = 하위 항목, 글 앞의 번호·기호는 자동 감지)">≡ 글머리 목록으로 바꾸기</button></div>` : ""}<div class="sec"><h3>글자 <span class="hint" style="cursor:help" title="인라인 표기(겹쳐 쓸 수 있다): **굵게** · ==강조== · [[토큰|색]] · __밑줄__ · *기울임* · ~~취소~~ · ^{위}_{아래} · [[bg:토큰|형광]] · [[link:url|글]]·[[link:#3|글]] · {page}">**굵게** · ==강조== · [[토큰|색]] … ⓘ</span></h3><textarea data-k="text" style="min-height:70px;font-family:var(--font);font-size:13px">${esc(el.text || "")}</textarea>
         <div class="row"><label>크기</label>${szNum("size", el)}${mixedBy(boldOf) ? mixTag("bold") : ""}<span class="seg" data-k="bold" style="margin-left:auto"><button data-v="0" class="${boldOf(el) || mixedBy(boldOf) ? "" : "on"}">보통</button><button data-v="1" class="${boldOf(el) && !mixedBy(boldOf) ? "on" : ""}" style="font-weight:700">굵게</button></span></div>
-        ${seg("정렬", "align", el, [["left", "⇤ 왼쪽"], ["center", "↔ 가운데"], ["right", "⇥ 오른쪽"]], el.type === "pill" || el.type === "ellipse" ? "center" : "left")}
+        ${seg("정렬", "align", el, [["left", "⇤ 왼쪽"], ["center", "↔ 가운데"], ["right", "⇥ 오른쪽"], ["justify", "☰ 양쪽"]], el.type === "pill" || el.type === "ellipse" ? "center" : "left")}
         ${seg("세로", "valign", el, [["top", "⤒ 위"], ["middle", "↕ 가운데"], ["bottom", "⤓ 아래"]], el.type === "text" ? "top" : "middle")}
-        ${num("줄 높이", "lineHeight", el, 0.05)}${colorRow("글자색", "color", el)}
+        ${num("줄 높이", "lineHeight", el, 0.05)}${paraRows(el, true)}${colorRow("글자색", "color", el)}
         ${fontPickRow(el)}${fontInfoHtml(el)}</div>`;
     }
     if (el.type === "shape") h += `<div class="sec"><h3>도형</h3><div class="row"><label>모양</label><select data-k="shape">${SHAPE_PRESETS().map(([k, ko]) => `<option value="${k}"${el.shape === k ? " selected" : ""}>${ko}</option>`).join("")}</select></div><div class="hint">PowerPoint 기본 도형(기본 조정값). 글은 도형의 글 영역에 가운데.</div></div>`;
@@ -1465,12 +1490,12 @@
         <div class="row"><button class="chip sm" data-fit="code">높이를 줄 수에 맞추기</button><span class="hint">표시 ${Render.codeLines(el).length}줄 (15~18줄 이내 권장)</span></div></div>`; }
     if (el.type === "plan") h += `<div class="sec"><h3>실행계획 원문 - [[값]] = 경고 강조, [[ok:값]] = 개선 강조 (폭 불변)</h3><textarea data-k="text" style="min-height:180px">${esc(el.text || "")}</textarea>
         ${szRow("크기", "size", el)}${num("줄 높이", "lineHeight", el, 0.05)}${fontInfoHtml(el)}</div>`;
-    if (el.type === "bullets") h += `<div class="sec"><h3>글머리 - 줄마다 항목, 앞에 공백 두 칸 = 하위 항목</h3><textarea data-bul="1" style="min-height:140px;font-family:var(--font);font-size:13px">${esc(bulletsToText(el.items))}</textarea>
-        ${szRow("크기", "size", el)}${szRow("하위 크기", "subSize", el, "자동")}${num("줄 높이", "lineHeight", el, 0.05)}${num("항목 간격", "gap", el)}
+    if (el.type === "bullets") h += `<div class="sec"><h3>글머리 - 줄마다 항목, 앞에 공백 두 칸 = 하위 항목(두 칸마다 한 단계 · 5단계까지)</h3><textarea data-bul="1" style="min-height:140px;font-family:var(--font);font-size:13px">${esc(bulletsToText(el.items))}</textarea>
+        ${szRow("크기", "size", el)}${szRow("하위 크기", "subSize", el, "자동")}${num("줄 높이", "lineHeight", el, 0.05)}${num("항목 간격", "gap", el)}${paraRows(el, false)}
         ${colorRow("점 색", "dot", el)}${colorRow("글자색", "color", el)}${colorRow("하위 글자색", "subColor", el)}
         ${fontPickRow(el)}${fontInfoHtml(el)}</div>
         <details class="sec fold" data-fold="bul-marker"${LS.get("fold-bul-marker", "0") === "1" ? " open" : ""}><summary><h3 style="display:inline-flex;margin:0">글머리 종류 <span class="hint" title="항목 글 앞에 직접 적은 번호·기호(1. · a) · ① · - · • …)가 있으면 그것이 먼저 쓰인다">글 앞의 번호·기호가 우선</span></h3></summary>
-        ${seg("항목", "marker", el, MARKER_OPTS, "●")}${seg("하위 항목", "subMarker", el, SUB_MARKER_OPTS, "–")}
+        ${seg("항목", "marker", el, MARKER_OPTS, "●")}${seg("하위 항목", "subMarker", el, SUB_MARKER_OPTS, "–")}${num("시작 번호", "start", el)}
         ${seg("글 앞 번호·기호 감지", "autoNum", { autoNum: el.autoNum === false ? "off" : "on" }, [["on", "켬"], ["off", "끔"]], "on")}
         <div class="row"><button class="chip sm" data-conv="text" title="항목을 줄로 펼친 글자 상자로 바꿉니다(하위 항목은 앞에 공백 두 칸)">글자 상자로 바꾸기</button></div></details>`;
     if (isTbl(el) && S.cell && S.cell.id === el.id) {  // 고른 셀
@@ -1522,7 +1547,7 @@
     toast(`클립보드에 복사했습니다 (${t.split("\n").length}줄)`);
   }
   function setProp(el, k, v) {
-    if (["x", "y", "w", "h", "x1", "y1", "x2", "y2", "size", "subSize", "lineHeight", "width", "gap", "start", "rot", "effectLevel", "strokeWidth", "frameWidth"].includes(k)) { if (v === "" || v == null || (k === "rot" && +v === 0)) delete el[k]; else el[k] = +v; }
+    if (["x", "y", "w", "h", "x1", "y1", "x2", "y2", "size", "subSize", "lineHeight", "width", "gap", "start", "rot", "effectLevel", "strokeWidth", "frameWidth", "spaceBefore", "spaceAfter", "indentLeft", "indentFirst"].includes(k)) { if (v === "" || v == null || (k === "rot" && +v === 0)) delete el[k]; else el[k] = +v; }
     else if (k === "strokeDash") { if (v && v !== "solid") el.strokeDash = v; else delete el.strokeDash; }
     else if (k === "gridLines") { if (v === "on") el.gridLines = true; else delete el.gridLines; }  // 표 격자(모든 칸 테두리)
     else if (k === "banding") { if (v === "on") el.banding = true; else delete el.banding; }
@@ -2801,7 +2826,7 @@
   /** 요소의 글 - 복사할 때 text/plain 으로 · 다른 화면에 글 상자로(서식 표기 ** == 는 벗긴다) */
   function elPlain(x) {
     if (!x) return "";
-    if (x.type === "bullets") return (x.items || []).map((it) => (typeof it === "string" ? Render.plain(it) : [Render.plain(String(it.text || "")), ...(it.sub || []).map((u) => "  " + Render.plain(String(typeof u === "string" ? u : u.text || "")))].join("\n"))).join("\n");
+    if (x.type === "bullets") { const out = [], walk = (list, lvl) => (list || []).forEach((it) => { const o = it && typeof it === "object"; out.push("  ".repeat(lvl) + Render.plain(String(o ? it.text || "" : it))); if (o) walk(it.sub, Math.min(lvl + 1, BUL_MAX)); }); walk(x.items, 0); return out.join("\n"); }
     if (["table", "table-obj", "plan-table"].includes(x.type)) return clipRows(x).map((r) => r.map((c) => c.replace(/[\t\n]/g, " ")).join("\t")).join("\n");
     if (x.type === "group") return (x.children || []).map(elPlain).filter(Boolean).join("\n");
     if (x.type === "code" || x.type === "plan") return String(x.text || "");
@@ -3476,7 +3501,7 @@
     for (const e of s.elements) {
       const L = `${TYPE_KO[e.type] || e.type} ${e.id}`;
       if (e.text != null && (TEXTY.has(e.type) || e.type === "code" || e.type === "plan")) slot(L, e, () => String(e.text), (v) => { e.text = v; });
-      if (e.type === "bullets") (e.items || []).forEach((it, i) => { if (typeof it === "string") slot(L, e, () => it, (v) => { e.items[i] = v; }); else { slot(L, e, () => String(it.text || ""), (v) => { it.text = v; }); (it.sub || []).forEach((sv, j) => slot(L, e, () => String(sv), (v) => { it.sub[j] = v; })); } });
+      if (e.type === "bullets") { const walk = (list) => (list || []).forEach((it, i) => { if (it && typeof it === "object") { slot(L, e, () => String(it.text || ""), (v) => { it.text = v; }); walk(it.sub); } else slot(L, e, () => String(it), (v) => { list[i] = v; }); }); walk(e.items); }  // 하위의 하위(3~5단계)까지
       if (e.type === "table") (e.rows || []).forEach((r, i) => r.forEach((c, j) => slot(`${L} (${i + 1},${j + 1})`, e, () => String(c), (v) => { e.rows[i][j] = v; })));
       if (e.type === "table-obj") objRows(e).forEach((r, i) => (r.cells || []).forEach((c, j) => { if (c && typeof c === "object") slot(`${L} (${i + 1},${j + 1})`, e, () => cellVal(c), (v) => { c.v = v; }); else slot(`${L} (${i + 1},${j + 1})`, e, () => cellVal(c), (v) => { r.cells[j] = v; }); }));
       if (e.type === "plan-table") (e.rows || []).forEach((r) => { (r.cells || []).forEach((c, j) => slot(L, e, () => String(c), (v) => { r.cells[j] = v; })); if (r.note) slot(L, e, () => String(r.note), (v) => { r.note = v; }); });

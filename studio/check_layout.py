@@ -95,9 +95,12 @@ def text_extent(el):
         ox, oy, bw, bh = l0, t0, r0 - l0, b0 - t0
     iw, ih = bw - pl - pr, bh - pt - pb
     lines = str(el.get("text") or "").split("\n")
-    widths = [text_width(ln, size, bold, mono) for ln in lines]
-    n = sum(_wrap_count(ln, size, bold, mono, iw) for ln in lines) if wrap else len(lines)
-    need_h = n * size * lh
+    from common import para_spec
+    ps = para_spec(el)  # 문단 앞 · 뒤 간격 · 들여쓰기(있을 때만 더한다 - 없으면 전과 같은 값)
+    ind = ps["marL"] + max(0.0, ps["first"])
+    widths = [text_width(ln, size, bold, mono) + ind if ind else text_width(ln, size, bold, mono) for ln in lines]
+    n = sum(_wrap_count(ln, size, bold, mono, iw - ind if ind else iw) for ln in lines) if wrap else len(lines)
+    need_h = n * size * lh + (ps["before"] + ps["after"]) * len(lines) if ps["before"] or ps["after"] else n * size * lh
     need_w = max(widths) if widths else 0
     cw = min(need_w, iw) if wrap else need_w
     ch = need_h

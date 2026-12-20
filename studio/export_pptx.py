@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import (cur_fonts, line_dash, font_face, font_role, use_fonts, BULLET_HEAVY, table_edges, CODE_GUTTER_W, CODE_PAD_Y, OUT, REPO, HL_ROLE, bullet_rows, num_hang, code_lines, code_style, color, color_alpha, fill_spec, load_deck,  # noqa: E402
+from common import (cur_fonts, line_dash, font_face, font_role, use_fonts, BULLET_HEAVY, BULLET_LVL, para_spec, table_edges, CODE_GUTTER_W, CODE_PAD_Y, OUT, REPO, HL_ROLE, bullet_rows, num_hang, code_lines, code_style, color, color_alpha, fill_spec, load_deck,  # noqa: E402
                     pad_of, plan_runs, radius, runs, safe_id, table_grid, tokens)
 
 from lxml import etree  # noqa: E402  (python-pptx 의존성)
@@ -40,7 +40,7 @@ def hpt(px):
     return int(round(float(px) * 0.75 * 100))
 
 
-ALIGN = {"left": PP_ALIGN.LEFT, "center": PP_ALIGN.CENTER, "right": PP_ALIGN.RIGHT}
+ALIGN = {"left": PP_ALIGN.LEFT, "center": PP_ALIGN.CENTER, "right": PP_ALIGN.RIGHT, "justify": PP_ALIGN.JUSTIFY}  # justify = 양쪽 맞춤(algn="just" - render.js text-align: justify)
 ANCHOR = {"top": MSO_ANCHOR.TOP, "middle": MSO_ANCHOR.MIDDLE, "bottom": MSO_ANCHOR.BOTTOM}
 NOSTYLE_TABLE = "{2D5ABB26-0587-4C30-8999-92F81FD0307C}"  # No Style, No Grid
 
@@ -174,7 +174,7 @@ def end_para(p, size):
     epr.set("sz", str(hpt(size)))
 
 
-def para_fmt(p, size, lh, align="left", after_px=0):
+def para_fmt(p, size, lh, align="left", after_px=0, before_px=0):
     p.alignment = ALIGN.get(align, PP_ALIGN.LEFT)
     pPr = p._p.get_or_add_pPr()
     for tag in ("a:lnSpc", "a:spcBef", "a:spcAft"):
@@ -183,7 +183,7 @@ def para_fmt(p, size, lh, align="left", after_px=0):
     ln = etree.SubElement(pPr, qn("a:lnSpc"))
     etree.SubElement(ln, qn("a:spcPts")).set("val", str(hpt(size * lh)))
     sb = etree.SubElement(pPr, qn("a:spcBef"))
-    etree.SubElement(sb, qn("a:spcPts")).set("val", "0")
+    etree.SubElement(sb, qn("a:spcPts")).set("val", str(hpt(before_px)))  # 문단 앞 간격(spaceBefore - 없으면 0 그대로)
     sa = etree.SubElement(pPr, qn("a:spcAft"))
     etree.SubElement(sa, qn("a:spcPts")).set("val", str(hpt(after_px)))
     return pPr
@@ -199,17 +199,26 @@ def frame(tf, pad=(0, 0, 0, 0), valign="top", wrap=True):
     bp.set("rtlCol", "0")
 
 
+def para_indent(pPr, marl, first):
+    """왼쪽 들여쓰기(marL) · 첫 줄(indent) px → pPr 속성 - 0 이면 쓰지 않는다(새 필드가 없는 덱은 XML 그대로)"""
+    if marl:
+        pPr.set("marL", str(int(round(marl * PX))))
+    if first:
+        pPr.set("indent", str(int(round(first * PX))))
+
+
 def fill_markup_text(tf, el, page, default_color="on-surface"):
-    """text/pill/rect 글자(인라인 강조 포함) → 단락들"""
+    """text/pill/rect 글자(인라인 강조 포함) → 단락들. 문단 서식(spaceBefore · spaceAfter · indentLeft · indentFirst)은 common.para_spec(render.js paraSpec 과 같다)"""
     size = float(el.get("size", 20))
     lh = float(el.get("lineHeight", 1.2 if el["type"] in ("pill", "ellipse", "rect") else 1.4))
     base = color(el.get("color", default_color))
     bold = bool(el.get("bold", el["type"] == "pill"))
     font = el.get("font", "body")
     lines = str(el.get("text", "")).split("\n")
+    ps = para_spec(el)
     for i, line in enumerate(lines):
         p = tf.paragraphs[0] if i == 0 else tf.add_paragraph()
-        para_fmt(p, size, lh, el.get("align", "center" if el["type"] in ("pill", "ellipse") else "left"))
+        para_indent(para_fmt(p, size, lh, el.get("align", "center" if el["type"] in ("pill", "ellipse") else "left"), ps["after"], ps["before"]), ps["marL"], ps["first"])
         for t, st in runs(line, page):
             if t:
                 set_run(p.add_run(), t, size, st.get("bold", bold), color(st.get("color")) if st.get("color") else base, font, italic=st.get("italic", False), underline=st.get("underline", False), st=st, face=el.get("face"))
@@ -759,15 +768,16 @@ def do_bullets(slide, el, page):
     frame(tf, pad_of(el), el.get("valign", "top"), True)
     size, sub = float(el.get("size", 20)), float(el.get("subSize", 17))
     lh = float(el.get("lineHeight", 1.55))
+    ps = para_spec(el)  # 문단 앞 간격(spaceBefore) · 왼쪽 들여쓰기(indentLeft - 모든 수준의 글 시작에 더함). 뒤 간격은 gap · subGap
     for i, (t, lvl, after, num) in enumerate(bullet_rows(el)):
         p = tf.paragraphs[0] if i == 0 else tf.add_paragraph()
         sz = size if lvl == 0 else sub
-        pPr = para_fmt(p, sz, lh, "left", after)
-        marL0, hang0 = (28, 28) if lvl == 0 else (48, 20)
+        pPr = para_fmt(p, sz, lh, "left", after, ps["before"])
+        glyph, marL0, hang0 = BULLET_LVL[lvl]  # 수준별 기본 글머리 · 글 시작 · 글머리 폭(0 · 1 단계는 전과 같다)
         none = bool(num) and num.get("kind") == "none"
         hang = 0 if none else num_hang(num["label"], sz, hang0) if num else hang0
-        marL = marL0 - hang0 + hang
-        pPr.set("marL", str(marL * PX))
+        marL = marL0 - hang0 + hang + ps["marL"] if ps["marL"] else marL0 - hang0 + hang
+        pPr.set("marL", str(int(round(marL * PX))))
         pPr.set("indent", str(-hang * PX))
         pPr.set("lvl", "0")
         base = color(el.get("color", "on-surface") if lvl == 0 else el.get("subColor", "on-surface-variant"))
@@ -793,10 +803,10 @@ def do_bullets(slide, el, page):
                 etree.SubElement(pPr, qn("a:buChar")).set("char", num["label"])
         else:
             rgb_el(bc, color(el.get("dot", "primary") if lvl == 0 else el.get("subColor", "on-surface-variant")))
-            etree.SubElement(pPr, qn("a:buSzPct")).set("val", "60000" if lvl == 0 else "100000")
+            etree.SubElement(pPr, qn("a:buSzPct")).set("val", "60000" if glyph in BULLET_HEAVY else "100000")
             bf = etree.SubElement(pPr, qn("a:buFont"))
             bf.set("typeface", "맑은 고딕")
-            etree.SubElement(pPr, qn("a:buChar")).set("char", "●" if lvl == 0 else "–")
+            etree.SubElement(pPr, qn("a:buChar")).set("char", glyph)
         for tt, st in runs(t, page):
             if tt:
                 set_run(p.add_run(), tt, sz, st.get("bold", False), color(st.get("color")) if st.get("color") else base, "body", italic=st.get("italic", False), underline=st.get("underline", False), st=st, face=el.get("face"))
@@ -1365,11 +1375,19 @@ def selftest(out):
         # 격자 켠 표 객체 - 칸 자신의 bd(B·R)가 격자에 덮이지 않는다 · 굵기 0 은 noFill
         {"id": "e14", "type": "table-obj", "x": 960, "y": 780, "w": 300, "h": 100, "style": {"gridLines": True, "header": False},
          "rows": [[{"v": "a", "bd": {"B": ["#FF0000", 3], "R": ["#00FF00", 0]}}, "b"], ["1", "2"]]},
+    ]}, {"id": "s02", "elements": [  # 문단 서식(양쪽 맞춤 · 앞/뒤 간격 · 들여쓰기 · 내어쓰기) · 글머리 5단계 · 번호 시작 값
+        {"id": "p01", "type": "text", "x": 80, "y": 80, "w": 500, "h": 200, "text": "가\n나", "align": "justify", "spaceBefore": 6, "spaceAfter": 12, "indentLeft": 24, "indentFirst": -24},
+        {"id": "p02", "type": "bullets", "x": 640, "y": 80, "w": 560, "h": 400, "marker": "1.", "start": 5, "spaceBefore": 4, "indentLeft": 10,
+         "items": [{"text": "a", "sub": [{"text": "b", "sub": [{"text": "c", "sub": [{"text": "d", "sub": ["e"]}]}]}]}, "f"]},
     ]}]}
     out = Path(out)
     export(deck, out)
     with zipfile.ZipFile(out) as z:
         xml = z.read("ppt/slides/slide1.xml").decode("utf-8")
+        xml2 = z.read("ppt/slides/slide2.xml").decode("utf-8")
+    p01 = (re.search(r"<p:sp>(?:(?!</p:sp>).)*name=\"p01 .*?</p:sp>", xml2, re.S) or re.search("$", "")).group(0)
+    p02 = (re.search(r"<p:sp>(?:(?!</p:sp>).)*name=\"p02 .*?</p:sp>", xml2, re.S) or re.search("$", "")).group(0)
+    p02_ppr = re.findall(r"<a:pPr\b[^>]*>", p02)
     sp = {}  # 요소 id → spPr XML
     for m in re.finditer(r"<p:sp>.*?</p:sp>", xml, re.S):
         nm, pr = re.search(r'name="(e\d\d) ', m.group(0)), re.search(r"<p:spPr>.*?</p:spPr>", m.group(0), re.S)
@@ -1420,6 +1438,11 @@ def selftest(out):
         ("칸 글 줄바꿈 → 줄마다 a:p(정렬·크기 이어받음 · LF 없음) · 줄바꿈 없는 칸은 a:p 하나", len(tbls) > 3 and (lambda tcs13: len(re.findall(r"<a:p>", tcs13[2])) == 3
          and len(re.findall(r'<a:pPr algn="ctr"', tcs13[2])) == 3 and "\n" not in "".join(re.findall(r"<a:t>(.*?)</a:t>", tcs13[2], re.S)) and re.search(r'b="1"[^>]*>(?:(?!</a:r>).)*<a:t>나</a:t>', tcs13[2], re.S)
          and len(re.findall(r"<a:p>", tcs13[3])) == 1)(re.findall(r"<a:tc>.*?</a:tc>", tbls[3], re.S))),
+        ("양쪽 맞춤 algn=just · 들여쓰기 marL · 내어쓰기 indent(문단마다)", len(re.findall(r'<a:pPr (?=[^>]*algn="just")(?=[^>]*marL="228600")(?=[^>]*indent="-228600")[^>]*>', p01)) == 2),
+        ("문단 앞 · 뒤 간격 spcBef · spcAft", len(re.findall(r'<a:spcBef><a:spcPts val="450"/></a:spcBef><a:spcAft><a:spcPts val="900"/></a:spcAft>', p01)) == 2),
+        ("글머리 5단계 기호 · 수준별 marL(+indentLeft) · 앞 간격", [re.search(r'<a:buChar char="(.)"', x).group(1) if re.search(r'<a:buChar char="(.)"', x) else "" for x in re.findall(r"<a:pPr\b.*?</a:pPr>", p02, re.S)] == ["", "–", "●", "–", "»", ""]
+         and [re.search(r'marL="(\d+)"', x).group(1) for x in p02_ppr] == [str(v * PX) for v in (38, 58, 82, 106, 130, 38)] and p02.count('<a:spcBef><a:spcPts val="300"/>') == 6),
+        ("번호 시작 값 startAt(항목 수준만)", re.findall(r'<a:buAutoNum type="arabicPeriod" startAt="(\d+)"/>', p02) == ["5", "6"]),
     ]
     bad = [n for n, ok in checks if not ok]
     print("selftest: " + ("모두 통과 " + str([n for n, _ in checks]) if not bad else "실패 " + str(bad)))
