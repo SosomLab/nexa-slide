@@ -444,6 +444,14 @@ const im=await post({action:'import',name:ID+'.docx',title:ID+' 왕복',data:b64
 keepImp(id); const d=await getDeck(id); const ok1=await del(id); if(ok1) dropImp(id);
 const got=sumD(d); return /\.docx(\?|$)/.test(ex.url)&&ok1&&CJ(got)===CJ(EXP)||J({url:ex.url,ok1,diff:diff(got,EXP),warn:im.warnings});"""
 
+# ⑩ 두 번째 왕복 - 1회째 결과를 다시 내보내고 가져와도 요약이 그대로(각주 마지막 글자 · _Ref_ 책갈피 정규화가 더 바뀌지 않음)
+S10C = r"""const ID='%s';
+const rt=async(src,tag)=>{const ex=await (await fetch('/api/export/'+src,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})).json(); if(!ex||!ex.ok||!ex.url) return {err:J({tag,ex})};
+const buf=await (await fetch(ex.url,{cache:'no-store'})).arrayBuffer(); const im=await post({action:'import',name:src+'.docx',title:ID+' 왕복'+tag,data:b64e(buf)}); const id=im&&im.id; if(!id) return {err:J({tag,im})}; keepImp(id); return {id,d:await getDeck(id)};};
+await saved(); const a=await rt(ID,'1'); if(a.err) return a.err; const b=await rt(a.id,'2'); if(b.err){ if(await del(a.id)) dropImp(a.id); return b.err; }
+const s1=sumD(a.d), s2=sumD(b.d); const o1=await del(a.id); if(o1) dropImp(a.id); const o2=await del(b.id); if(o2) dropImp(b.id);
+return o1&&o2&&CJ(s1)===CJ(s2)||J({o1,o2,diff:diff(s2,s1)});"""
+
 # ⑪ 정리
 S11 = r"""const imp=JSON.parse(sessionStorage.getItem('pw3_imp')||'[]'); const r={imp:[]}; for(const id of imp) r.imp.push(await del(id));
 r.main=await del('%s'); r.fn=await del('%s'); sessionStorage.removeItem('pw3_imp');
@@ -490,6 +498,8 @@ def build():
         step("⑩ 편집기 문서(S.deck) · 서버 사본 = 모형 요약(문단 글 · 스타일 이름 · 정렬 · 책갈피 · 목록 · 조각(ref · seq · link · fn) · 표 칸 pads/dir · 사용자 스타일 · 쪽 bg/border)", S10A % (J_(MODEL10), DECK)),
         step("⑩ DOCX 왕복 - POST /api/export/zpageword3 → .docx → import → 요약 = export_docx.build → import_docx.read 실측(책갈피 · REF/PAGEREF/SEQ 필드 · 문서 안 링크 · 사용자 스타일 · 칸 여백 · 세로 글 · 쪽 배경 · 테두리 · 각주 · 목록 start) · 가져온 것은 지움",
              S10B % (J_(EXP10), DECK), timeout=120000),
+        step("⑩ DOCX 두 번째 왕복 - 1회째 가져온 문서를 다시 내보내고 가져와도 요약이 1회째와 같음(각주 한 자리 · _Ref_ 책갈피가 더 바뀌지 않음) · 가져온 것은 지움",
+             S10C % DECK, timeout=180000),
         step(f"⑩ 각주 문서({FNDECK}) DOCX 왕복 → 각주 글 서식(fnr) · 링크 그대로(실측)", S10B % (J_(EXP10FN), FNDECK), timeout=120000),
     ]
     return {"base": "http://127.0.0.1:5667", "timeout": 600, "pages": [
