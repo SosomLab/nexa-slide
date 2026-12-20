@@ -3190,7 +3190,8 @@
     W.addEventListener("drop", (e) => { const fs2 = [...(e.dataTransfer.files || [])]; if (!fs2.some((f) => /^image\//.test(f.type))) return; e.preventDefault(); const td = document.elementFromPoint(e.clientX, e.clientY); const c = td && td.closest("td[data-r]"); if (c) selectCell(+c.dataset.r, +c.dataset.c); insertImages(fs2); });
     // 수식 줄
     const fx = $("#fxIn");
-    fx.addEventListener("focus", () => { if (S.edit) { fx.value = ED().value; } fmlHl(); });
+    // 입력줄은 칸의 값을 고친다 - 그림 · 도형을 고른 채 들어오면 그 선택을 푼다(PG-199 ③): 입력줄의 화살표는 늘 글자 · 줄 이동(textarea 기본)이고, Enter · Tab 으로 격자에 돌아온 뒤의 화살표도 개체가 아니라 칸을 옮긴다
+    fx.addEventListener("focus", () => { if (S.drawSel) { S.drawSel = null; markDrawings(); renderReqTarget(); } if (S.edit) { fx.value = ED().value; } fmlHl(); });
     fx.addEventListener("input", () => { if (S.edit) { ED().value = fx.value; placeEditor(); } else fmlHl(); });
     fx.addEventListener("blur", () => setTimeout(fmlHl, 0));
     fx.addEventListener("scroll", () => { const h = $("#fxHl"); h.scrollLeft = fx.scrollLeft; h.scrollTop = fx.scrollTop; });
