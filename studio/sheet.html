@@ -126,7 +126,6 @@
   .pq[data-q="01"] { position: sticky; top: auto; z-index: 3; }  /* 고정 열 띠 - 가로만 */
   .pq[data-q="11"] { position: sticky; z-index: 5; }  /* 모서리 - 둘 다 */
   .pq-x > * { display: none; }  /* 사분면에 걸친 표지의 덧 조각 - 꼬리표 · 모서리 점은 첫 조각에만 */
-  #draws > .drw-q, #drawUi { position: absolute; left: 0; top: 0; width: 0; height: 0; }  /* 틀 고정 때만 - 그림 · 도형을 매인 칸의 사분면 층(.drw-q)에 넣고 층째 옮기고 자른다(sheet.js placeDraws) */
   #draws .drw { position: absolute; z-index: 1; pointer-events: auto; user-select: none; object-fit: contain; cursor: pointer; }  /* 누르면 그림 고르기(Ctrl·Shift = 여럿) - 요청 대상 */
   body.painting #grid td { cursor: copy; }
   #grid td.ovf { overflow: visible; position: relative; z-index: 1; }  /* 넘치는 글 - 빈 옆 칸 위로(엑셀과 같다) */

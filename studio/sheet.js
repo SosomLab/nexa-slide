@@ -813,7 +813,7 @@
   }
   let vRaf = 0, vTim = 0;
   function onGridScroll() {  // 그린 범위 끝에 가까워지면 다시 그린다
-    if (S.deck && sheet().freeze) placeDraws();  // 틀 고정 - 그림 층(선택 상자 · 채우기 손잡이 · 표시 · 변경 표시는 사분면 층 sticky 라 스스로 붙는다) - 고정 칸 쪽이 따라오고 스크롤 쪽은 고정 칸 밑으로(필터 ▼ · 유효성 ▼ · 목록 밖 값 표지는 칸 안이라 스스로 따라간다)
+    // 틀 고정 - 겹층 표지(선택 상자 · 채우기 손잡이 · 표시 · 변경 표시 · 편집 칸 · 그림 · 손잡이)는 사분면 층(sticky)이라 브라우저가 고정 칸과 같은 프레임에 붙인다 - 여기서 좌표를 다시 놓지 않는다(필터 ▼ · 유효성 ▼ · 목록 밖 값 표지는 칸 안)
     if (G.rows <= VIRT || vRaf) return;
     // 다음 화면 그리기 때 한 번 - 창이 가려져 있거나 바쁘면 rAF 가 오지 않아 그린 범위가 그대로 남는다(멀리 간 칸이 안 그려짐) → 150ms 안에 안 오면 타이머로
     const redraw = () => {
@@ -1013,49 +1013,32 @@
     placeDraws();
     if (window.NexaSheetSide) NexaSheetSide.onSel();
   }
-  /** 손잡이 상자(#drawHandles) · 도형 글 편집 칸(#shapeEd)을 담는 층 - 틀 고정 때 고른 그림의 사분면을 따라 옮기고 자른다(placeDraws) */
+  /** 손잡이 상자(#drawHandles) · 도형 글 편집 칸(#shapeEd)을 담는 층 - 담는 틀 #drawUiH(.pqh) 안의 사분면 층 하나(.pq). 틀 고정 때 고른 그림의 사분면으로 data-q 만 바꾼다(placeDraws) */
   function drawUi() {
     let u = $("#drawUi");
-    if (!u) { u = document.createElement("div"); u.id = "drawUi"; $("#gridIn").appendChild(u); }
+    if (!u) { const h = document.createElement("div"); h.id = "drawUiH"; h.className = "pqh"; u = document.createElement("div"); u.id = "drawUi"; u.className = "pq"; u.dataset.q = "00"; h.appendChild(u); $("#gridIn").appendChild(h); }
     return u;
   }
   // ---- 틀 고정과 그림 · 도형(엑셀과 같게 - 매인 칸 at 의 사분면 · data-pin 과 같은 규칙). 계산은 순수 함수(sheet_draw_pane_check.js 가 떼어 시험)
   /** 매인 칸(r, c)의 사분면 열쇠 - 두 글자 "행열"(1 = 고정 쪽): "00" 스크롤 · "10" 고정 행 띠 · "01" 고정 열 띠 · "11" 모서리 */
   function drawQ(r, c, fz) { return `${r < fz.r ? 1 : 0}${c < fz.c ? 1 : 0}`; }
-  /** 사분면 q 층의 자리 - 이동량(dx·dy = 고정 쪽은 스크롤만큼) · 자를 선(l·t = 층 좌표, 이보다 왼쪽·위는 고정 칸이 덮는다 · null = 자르지 않음) ·
-   *  손잡이 층의 자를 선(hl·ht - 머리글도 덮지 않게) · 쌓임(z - 모서리 = 2: 모서리 고정 칸(2) 위 · 나머지 1: 같은 1 인 고정 칸보다 뒤에 있어 위) */
-  function drawPane(q, fz, sx, sy, colX, rowY) {
-    const fr = q[0] === "1", fc = q[1] === "1", dx = fc ? sx : 0, dy = fr ? sy : 0;
-    const l = fz.c && !fc ? sx + colX[fz.c] - dx : null, t = fz.r && !fr ? sy + rowY[fz.r] - dy : null;
-    return { dx, dy, l, t, hl: Math.max(l == null ? -Infinity : l, sx + colX[0] - dx), ht: Math.max(t == null ? -Infinity : t, sy + rowY[0] - dy), z: fr && fc ? 2 : 1 };
-  }
-  /** 자를 선 → clip-path(층 좌표 · 오른쪽 · 아래는 끝없이). 둘 다 없으면 "" */
-  function drawClip(l, t) {
-    if (l == null && t == null) return "";
-    const B = 1e7, x = l == null ? -B : l, y = t == null ? -B : t;
-    return `polygon(${x}px ${y}px, ${B}px ${y}px, ${B}px ${B}px, ${x}px ${B}px)`;
-  }
+  /** 사분면 q 층의 지금 이동량 - 고정 쪽은 sticky 층이 스크롤만큼 붙어 있다(dx = sx · dy = sy), 스크롤 쪽은 0. 층 좌표 ↔ 내용 좌표(끌어 놓기 · 안내선)에만 쓴다 -
+   *  층의 자리는 브라우저(sticky)가 정한다(전에는 스크롤마다 transform 으로 옮기고 clip-path 로 잘랐다) */
+  function drawPane(q, sx, sy) { return { dx: q[1] === "1" ? sx : 0, dy: q[0] === "1" ? sy : 0 }; }
   /** 끌어 놓은 왼쪽 위(층 좌표 x·y, 그 층의 이동량 dx·dy) → 내용 좌표. 화면에서 고정 칸 자리에 놓았으면 고정 사분면 좌표로(매인 칸이 고정 쪽으로 바뀜), 아니면 스크롤 쪽 좌표로 */
   function drawDrop(x, y, dx, dy, fz, sx, sy, colX, rowY) {
     const xd = x + dx, yd = y + dy;
     return [fz.c && xd < sx + colX[fz.c] ? xd - sx : xd, fz.r && yd < sy + rowY[fz.r] ? yd - sy : yd];
   }
-  /** 틀 고정 - 그림 · 도형 층(.drw-q)과 손잡이 층(#drawUi)을 지금 스크롤에 맞춘다: 고정 사분면에 매인 것은 스크롤만큼 옮기고, 스크롤 쪽은 고정 칸 경계에서 자른다.
-   *  경계를 걸친 그림은 매인 칸의 사분면으로 통째로(나눠 그리지 않는다). 돌린 도형은 층이 잘라 돌리지 않은 좌표로 잘린다. 틀 고정이 없으면 아무것도 하지 않는다(층도 없다).
-   *  스크롤마다 부른다 - 스크롤 값만 읽고 스타일만 쓴다 */
+  /** 손잡이 층(#drawUi)을 고른 그림(도형 글 편집 중이면 그 도형)의 사분면 층으로 - data-q 만 바꾼다(요소를 옮기지 않아 도형 글 편집 칸의 초점 유지).
+   *  그림 층(.drw-q)은 sticky 사분면 층이라 스크롤 때 할 일이 없다 - 고르기 · 다시 그리기 때만 부른다. 틀 고정이 없거나 고른 것이 없으면 "00" */
   function placeDraws() {
-    const layers = $$("#draws > .drw-q"), ui = $("#drawUi");
-    if (!layers.length && !(ui && ui.style.zIndex)) return;
-    const fz = frz(), on = !!(fz.r || fz.c), X = on ? sx() : 0, Y = on ? sy() : 0, at = (q) => drawPane(q, fz, X, Y, G.colX, G.rowY);
-    for (const L of layers) { const p = at(L.dataset.q); L.dataset.dx = p.dx; L.dataset.dy = p.dy; Object.assign(L.style, { transform: p.dx || p.dy ? `translate(${p.dx}px, ${p.dy}px)` : "", clipPath: drawClip(p.l, p.t), zIndex: p.z }); }
-    if (!ui) return;
-    const id = S.shapeEd ? S.shapeEd.id : S.drawSel && S.drawSel.size === 1 ? [...S.drawSel][0] : null, el = on && id ? drawEl(id) : null, L = el && el.closest(".drw-q");
-    if (!L) { Object.assign(ui.style, { transform: "", clipPath: "", zIndex: "" }); return; }
-    const p = at(L.dataset.q);
-    Object.assign(ui.style, { transform: p.dx || p.dy ? `translate(${p.dx}px, ${p.dy}px)` : "", clipPath: drawClip(p.hl, p.ht), zIndex: 4 });  // 손잡이 = 제 그림 바로 위 · 머리글 자리는 잘라 머리글이 맨 위
+    const ui = $("#drawUi"); if (!ui) return;
+    const id = S.shapeEd ? S.shapeEd.id : S.drawSel && S.drawSel.size === 1 ? [...S.drawSel][0] : null, el = id ? drawEl(id) : null, L = el && el.closest(".drw-q");
+    ui.dataset.q = L ? L.dataset.q : "00";  // 손잡이 = 제 그림과 같은 층(같은 쌓임 · 뒤에 있어 위) · 머리글 · 더 높은 고정 칸이 덮는다
   }
-  /** 그림 요소가 든 사분면 층의 이동량 [dx, dy](틀 고정이 없으면 [0, 0]) */
-  const drawShift = (el) => { const L = el && el.closest(".drw-q"); return L ? [+L.dataset.dx || 0, +L.dataset.dy || 0] : [0, 0]; };
+  /** 그림 요소가 든 사분면 층의 지금 이동량 [dx, dy](틀 고정이 없거나 스크롤 쪽이면 [0, 0]) */
+  const drawShift = (el) => { const L = el && el.closest(".drw-q"), p = L ? drawPane(L.dataset.q, sx(), sy()) : null; return p ? [p.dx, p.dy] : [0, 0]; };
   const drawOf = (id) => (sheet().drawings || []).find((d, i) => drawId(d, i) === String(id));
   /** 고른 것의 이름 - 모두 도형이면 "도형", 모두 그림이면 "그림", 섞였으면 "그림·도형" */
   const drawWord = (ids) => { const ks = new Set(ids.map((id) => ((drawOf(id) || {}).type === "shape" ? "도형" : "그림"))); return ks.size > 1 ? "그림·도형" : [...ks][0] || "그림"; };
@@ -1352,7 +1335,7 @@
     }
     const box = $("#draws");
     if (!fzOn) box.innerHTML = out.join("");  // 틀 고정이 없으면 전과 같다(층 없음)
-    else box.innerHTML = ["00", "10", "01", "11"].map((q) => { const h = out.filter((x, i) => qs[i] === q).join(""); return h ? `<div class="drw-q" data-q="${q}">${h}</div>` : ""; }).join("");  // 스크롤 → 고정 행 띠 → 고정 열 띠 → 모서리(뒤가 위)
+    else box.innerHTML = ["00", "10", "01", "11"].map((q) => { const h = out.filter((x, i) => qs[i] === q).join(""); return h ? `<div class="drw-q pq" data-q="${q}">${h}</div>` : ""; }).join("");  // 사분면 층(.pq - 고정 쪽은 sticky · 쌓임 1 · 3 · 5) 스크롤 → 고정 행 띠 → 고정 열 띠 → 모서리
     if (S.drawSel) { const have = new Set((sh.drawings || []).map(drawId)); for (const id of [...S.drawSel]) if (!have.has(id)) S.drawSel.delete(id); if (!S.drawSel.size) S.drawSel = null; }
     markDrawings();
     if (S.shapeEd) { const x = sh.id === S.shapeEd.tab ? drawEl(S.shapeEd.id) : null; if (x) { x.classList.add("sed"); Object.assign(S.shapeEd.box.style, { left: x.style.left, top: x.style.top }); } }  // 도형 글 편집 중에 다시 그렸다 - 그려진 글은 계속 감추고 편집 칸을 도형 자리에 맞춘다
