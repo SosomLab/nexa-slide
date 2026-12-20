@@ -779,14 +779,22 @@ class _Theme:
 
 
 def _hsl_mod(rgb, mods):
-    """RRGGBB 의 밝기 변형 - tint(흰색 쪽) · shade(검은색 쪽) · lumMod · lumOff(HSL 의 L). 근사(PowerPoint 와 1~2 단계 차이 날 수 있음)."""
+    """RRGGBB 의 밝기 변형 - tint(흰색 쪽) · shade(검은색 쪽)는 PowerPoint 처럼 선형 RGB 에서 섞는다(sRGB → 선형 → 섞기 → sRGB -
+    실측: 검정 tint 40% = #CBCBCB · 20% = #E7E7E7) · lumMod · lumOff 는 HSL 의 L."""
     import colorsys
+
+    def lin(x):
+        return x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4
+
+    def srgb(x):
+        x = max(0.0, min(1.0, x))
+        return x * 12.92 if x <= 0.0031308 else 1.055 * x ** (1 / 2.4) - 0.055
     r, g, b = (int(rgb[i:i + 2], 16) / 255 for i in (0, 2, 4))
     for k, v in mods:
         if k == "tint":
-            r, g, b = (x + (1 - x) * (1 - v) for x in (r, g, b))
+            r, g, b = (srgb(lin(x) * v + (1 - v)) for x in (r, g, b))
         elif k == "shade":
-            r, g, b = (x * v for x in (r, g, b))
+            r, g, b = (srgb(lin(x) * v) for x in (r, g, b))
     lm = next((v for k, v in mods if k == "lumMod"), None)
     lo = next((v for k, v in mods if k == "lumOff"), None)
     if lm is not None or lo is not None:
@@ -2560,7 +2568,7 @@ def selftest(out_dir):
          and na.get("items") == ["첫째", {"text": "둘째", "sub": ["빨강", "초록"]}, {"text": "셋째", "sub": ["파랑", "노랑"]}, "넷째"]),
         ("PowerPoint 꼴 번호(startAt 없음) → marker", nbb.get("marker") == "1)" and "start" not in nbb and nbb.get("items") == ["가", "나", "다"]),
         ("로마 숫자 번호 형식 → marker I.(글 앞에 번호 없음)", nr.get("marker") == "I." and nr.get("items") == ["로마 하나", "로마 둘", "로마 셋"]),
-        ("가운데 buNone = 끊김(새 목록) - 번호는 글 앞에", nn.get("items") == ["1. 앞", "번호 없음", "1. 뒤"]),
+        ("가운데 buNone = 그 항목만 글머리 없음({bullet: false}) · 뒤 번호는 1부터 - marker 1.", nn.get("marker") == "1." and nn.get("items") == ["앞", {"text": "번호 없음", "bullet": False}, "뒤"]),
     ]
     # 3단계 - 마스터 · 레이아웃의 보이는 도형을 그 슬라이드 맨 아래에(잠금) · showMasterSp=0 · 같은 그림은 파일 하나
     _make_master_sample(out_dir / "master.pptx")
@@ -2586,6 +2594,10 @@ def selftest(out_dir):
                                                        and _same_text(e.get("text") or "", o.get("text") or "") for e, o in zip(gel, gsrc["slides"][0]["elements"]))),
         ("프리셋 기하 - 사각형으로 바꿨다는 경고 없음", not any("사각형" in w for w in gd["warnings"])),
     ]
+    # tint · shade = 선형 RGB 섞기(PowerPoint 실측 - 검정 tint 40% #CBCBCB · 20% #E7E7E7) · lumMod/lumOff 는 HSL 그대로
+    checks.append(("tint · shade 선형 RGB(검정 tint 40% CBCBCB · 20% E7E7E7 · 흰색 shade 50% BCBCBC · lumMod 75% 그대로)",
+                   [_hsl_mod("000000", [("tint", 0.4)]), _hsl_mod("000000", [("tint", 0.2)]), _hsl_mod("FFFFFF", [("shade", 0.5)]), _hsl_mod("4472C4", [("lumMod", 0.75)])]
+                   == ["CBCBCB", "E7E7E7", "BCBCBC", "2F5597"]))
     # 선 - 모양 9종 · 화살촉 종류 · 크기(양 끝 따로) · 꺾인 · 굽은 연결선(가로 · 세로 먼저) · 도형 테두리 모양 왕복(두 번 안정)
     dl = ["dash", "dot", "sysDash", "dashDot", "lgDash", "lgDashDot", "lgDashDotDot"]
     lsrc = {"id": "lines", "title": "lines", "slides": [{"id": "s01", "elements": [
@@ -2672,20 +2684,28 @@ def _list_items(full, bold=False):
         prev_key[lvl + 1:] = [None] * (len(prev_key) - lvl - 1)
         if key is not None:
             r[1] = ("auto", lab[1], lab[2] + run[lvl])
-    cnt = [0] * len(BULLET_LVL)
-    for r in rows:  # 수준별 순번 - 하위는 상위 항목마다 다시 1부터(bullet_rows 와 같다)
+    cnt, brk = [0] * len(BULLET_LVL), [False] * len(BULLET_LVL)
+    for r in rows:  # 수준별 순번 - 하위는 상위 항목마다 다시 1부터 · 글머리 없음(buNone) 항목 뒤는 다시 1부터(bullet_rows 의 {bullet: false} 와 같다)
         cnt[r[0]] += 1
         cnt[r[0] + 1:] = [0] * (len(cnt) - r[0] - 1)
+        brk[r[0] + 1:] = [False] * (len(brk) - r[0] - 1)
         r[2] = cnt[r[0]]
+        r.append(brk[r[0]])  # r[4] = 이 수준에서 앞에 끊김(buNone)이 있었나 - 있으면 start 를 더하지 않는다
+        if r[1][0] == "none":
+            cnt[r[0]], brk[r[0]] = 0, True
 
-    def pick(L):  # 수준 L 의 글머리 규칙 → (marker 값 | "" = 기본, 시작 번호) · 못 맞추면 None
-        g = [(lab, n) for lvl, lab, n, _p in rows if lvl == L]
-        kinds = {lab[0] for lab, _n in g}
-        if not g:
+    def pick(L):  # 수준 L 의 글머리 규칙 → (marker 값 | "" = 기본, 시작 번호) · 못 맞추면 None. 글머리 없음(buNone) 문단은 항목 {bullet: false} 로 따로 둔다
+        g0 = [(lab, n, ab) for lvl, lab, n, _p, ab in rows if lvl == L]
+        if not g0:
             return "", 1
+        if {lab[0] for lab, _n, _ab in g0} == {"none"}:
+            return "none", 1
+        g = [(lab, n) for lab, n, _ab in g0 if lab[0] != "none"]
+        after = [ab for lab, _n, ab in g0 if lab[0] != "none"]
+        kinds = {lab[0] for lab, _n in g}
         if kinds == {"auto"} and len({lab[1] for lab, _n in g}) == 1 and g[0][0][1] in NUM_STYLES:
             off = g[0][0][2] - g[0][1]
-            if (off == 0 or (L == 0 and off > 0)) and all(lab[2] == n + off for lab, n in g):
+            if (off == 0 or (L == 0 and off > 0)) and all(lab[2] == n + (0 if ab else off) for (lab, n), ab in zip(g, after)):
                 return g[0][0][1], off + 1
         if kinds == {"char"}:
             cs = {lab[1] for lab, _n in g}
@@ -2698,8 +2718,6 @@ def _list_items(full, bold=False):
                 off = 0 if L else max(0, next((k for k in range(1, 100) if num_label(st, k) == g[0][0][1]), 1) - g[0][1])
                 if all(lab[1] == num_label(st, n + off) for lab, n in g):
                     return st, off + 1
-        if kinds == {"none"}:
-            return "none", 1
         return None
     rule = [pick(0), pick(1)]
     fields = {}
@@ -2710,10 +2728,12 @@ def _list_items(full, bold=False):
     if rule[1] and rule[1][0]:
         fields["subMarker"] = rule[1][0]
     items, path = [], []
-    for lvl, lab, _n, p in rows:
+    for lvl, lab, _n, p, _ab in rows:
         t = p.get("ltext", p["text"])
         t = mark_wrap("**", t, "**") if bold else t  # 덱 글머리에는 굵게 필드가 없다 - 모두 굵으면 항목마다 **…**
-        if lvl > 1 or rule[lvl] is None:
+        if lab[0] == "none" and not (lvl <= 1 and rule[lvl] and rule[lvl][0] == "none"):
+            t = {"text": t, "bullet": False}  # 목록 가운데 글머리 없는 문단(buNone) - 그 항목만 기호 없음 · 뒤 번호는 1부터(PowerPoint 와 같다)
+        elif lvl > 1 or rule[lvl] is None:
             if lab[0] == "auto":
                 t = _auto_label(lab[1], lab[2]) + " " + t
             elif lab[0] == "char" and lab[1] != BULLET_LVL[lvl][0]:

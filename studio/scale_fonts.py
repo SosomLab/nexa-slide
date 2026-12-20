@@ -33,7 +33,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import BULLET_LVL, CELL_PADX, CODE_PAD_Y, DECKS, bullet_rows, num_hang, para_spec, code_lines, load_deck, pad_of, safe_id, table_grid, use_fonts  # noqa: E402
+from common import BULLET_LVL, CELL_PADX, CODE_PAD_Y, DECKS, bullet_rows, level_hangs, num_hang, para_spec, code_lines, load_deck, pad_of, safe_id, table_grid, use_fonts  # noqa: E402
 from check_layout import W, H, _wrap_count, table_col_fit, table_row_need, text_extent  # noqa: E402
 
 FIXED_ROLES = ("crumb", "page", "footnotes", "decor")  # 바닥·장식 부품 — 고르지 않으면 크기를 바꾸지 않고, 자리는 언제나 그대로
@@ -107,10 +107,11 @@ def fit_el(el):
         rows = bullet_rows({**el, "spread": False})  # 균등 간격이라도 보통 간격만큼은 들어가게
         ps = para_spec(el)  # 문단 앞 간격 · 왼쪽 들여쓰기(있을 때만 - 없으면 전과 같은 값)
         need = pt + pb
+        lhang = level_hangs(rows, size, sub)  # 수준별 내어쓰기 하나(render.js levelHangs 와 같다)
         for i, (text, lvl, after, num) in enumerate(rows):
             sz = sub if lvl else size
             _, marl0, hang0 = BULLET_LVL[lvl]  # 수준별 글 시작 · 글머리 폭(0 · 1 단계는 전과 같다 - 28 · 48 / 28 · 20)
-            need += _lines(text, sz, False, False, el["w"] - pl - pr - marl0 - ps["marL"] - ((num_hang(num["label"], sz, hang0) - hang0) if num else 0)) * sz * lh
+            need += _lines(text, sz, False, False, el["w"] - pl - pr - marl0 - ps["marL"] - ((lhang[lvl] - hang0) if not (num and num.get("kind") == "none") else 0)) * sz * lh
             need += (after if i < len(rows) - 1 else 0) + ps["before"]
         if need > el["h"] + 1:
             dh = math.ceil(need) - el["h"]

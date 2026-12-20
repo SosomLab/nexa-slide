@@ -607,6 +607,12 @@
   /** 번호 글머리의 내어쓰기 폭 px - 번호가 ●보다 넓으면 넓힌다 (common.num_hang 과 같은 식) */
   const numHang = (label, size, hang) => label.length <= 1 ? hang : Math.max(hang, Math.ceil(size * ([...label].reduce((a, ch) => a + (ch.charCodeAt(0) > 0x2E80 ? 1.0 : 0.55), 0) + 0.25)));  // 한글·한자 같은 전각 글자는 1em
 
+  /** 수준별 내어쓰기 하나(PowerPoint 처럼 같은 목록 · 같은 수준의 글이 같은 x 에서 시작) - 그 수준 행(글머리 없음 제외)의 가장 넓은 번호 폭. common.level_hangs 와 같다 */
+  function levelHangs(rows, size, sub) {
+    const out = BULLET_LVL.map((b) => b[2]);
+    for (const [, lvl, , num] of rows) if (!(num && num.kind === "none")) out[lvl] = Math.max(out[lvl], num ? numHang(num.label, lvl ? sub : size, BULLET_LVL[lvl][2]) : BULLET_LVL[lvl][2]);
+    return out;
+  }
   /** 글머리 종류(marker · subMarker) - 번호 매기기 종류 → PPTX 자동 번호 type (common.NUM_STYLES 와 같다) */
   const NUM_STYLES = { "1.": "arabicPeriod", "1)": "arabicParenR", "(1)": "arabicParenBoth", "a.": "alphaLcPeriod", "a)": "alphaLcParenR", "A.": "alphaUcPeriod", "A)": "alphaUcParenR", "①": "circleNumDbPlain", "가.": null,
     "i.": "romanLcPeriod", "i)": "romanLcParenR", "I.": "romanUcPeriod", "I)": "romanUcParenR" };
@@ -636,9 +642,10 @@
   const BULLET_LVL = [["●", 28, 28], ["–", 48, 20], ["●", 72, 20], ["–", 96, 20], ["»", 120, 20]];
   function bulletRows(el) {
     const gap = el.gap == null ? 14 : el.gap, sub = el.subGap == null ? 6 : el.subGap, rows = [], auto = el.autoNum !== false, cnt = [0, 0, 0, 0, 0];
-    const st = parseInt(el.start, 10), off = st > 1 ? st - 1 : 0;  // 번호 시작 값(start - 항목 수준의 번호 매기기만 · 기본 1)
-    const row = (text, lvl, roman) => {
+    const st = parseInt(el.start, 10); let off = st > 1 ? st - 1 : 0;  // 번호 시작 값(start - 항목 수준의 번호 매기기만 · 기본 1)
+    const row = (text, lvl, roman, nob) => {
       cnt[lvl] += 1; for (let k = lvl + 1; k < cnt.length; k++) cnt[k] = 0;  // 수준별 순번(번호 매기기용) - 하위는 상위 항목마다 다시 1부터
+      if (nob) { cnt[lvl] = 0; if (!lvl) off = 0; return [text, lvl, 0, { label: "", scheme: null, start: 0, kind: "none" }]; }  // 항목 {bullet: false} = 글머리 없음 · 뒤 번호는 1부터 다시(PowerPoint buNone 끊김 - start 도 더하지 않는다)
       let num = auto ? bulletNum(text, roman) : null;  // 글 앞에 적은 번호·기호가 먼저
       if (num) { text = num.rest; delete num.rest; } else num = lvl > 1 ? null : markerNum(lvl === 0 ? el.marker : el.subMarker, lvl, cnt[lvl] + (lvl ? 0 : off));  // 요소에 고른 글머리 종류
       return [text, lvl, 0, num];
@@ -649,7 +656,7 @@
       for (let it of list || []) {
         if (lvl === 0 && typeof it === "string") it = { text: it };
         const obj = lvl === 0 || (it && typeof it === "object");
-        rows.push(row(obj ? it.text || "" : it, lvl, roman));
+        rows.push(row(obj ? it.text || "" : it, lvl, roman, obj && it.bullet === false));
         if (obj && it.sub && it.sub.length) walk(it.sub, Math.min(lvl + 1, BULLET_LVL.length - 1));
       }
     };
@@ -657,7 +664,7 @@
     rows.forEach((r, i) => { r[2] = i < rows.length - 1 && rows[i + 1][1] > 0 ? sub : gap; });  // 뒤 간격 - 다음 행이 하위면 subGap, 아니면(마지막 포함) gap
     if (el.spread && rows.length > 1) {
       const size = +el.size || 20, subSz = +el.subSize || 17, lh = +(el.lineHeight || 1.55), [pt, , pb] = padOf(el);
-      const used = rows.reduce((a, [t, lvl]) => a + (lvl ? subSz : size) * lh * String(t == null ? "" : t).split("\n").length, 0) + paraSpec(el).before * rows.length;
+      const used = rows.reduce((a, [t, lvl]) => a + (lvl ? subSz : size) * lh * String(t == null ? "" : t).split("\n").length, 0) + paraSpec(el).before * Math.max(0, rows.length - 1);  // 첫 문단 앞 간격은 PowerPoint 가 그리지 않는다
       const g = Math.max(0, (+el.h - pt - pb - used) / (rows.length - 1));
       rows.forEach((r, i) => { r[2] = i < rows.length - 1 ? g : 0; });
     }
@@ -711,12 +718,13 @@
     const size = +el.size || 20, lh = +(el.lineHeight || o.lh), L = size * lh;
     const base = color(el.color || "on-surface"), bold = el.bold !== undefined ? !!el.bold : !!o.bold;
     const align = el.align || o.align, wrap = el.wrap !== undefined ? el.wrap : o.wrap;
-    const sh = shift(shiftRole(el.face, el.font), size, lh), pc = paraCss(paraSpec(el), wrap);
-    return String(el.text == null ? "" : el.text).split("\n").map((line) => {
+    const sh = shift(shiftRole(el.face, el.font), size, lh), P = paraSpec(el), pc = paraCss(P, wrap), pc0 = paraCss({ ...P, before: 0 }, wrap);  // 첫 문단은 앞 간격 0(PowerPoint 가 글 상자 첫 문단의 spcBef 를 그리지 않는다)
+    return String(el.text == null ? "" : el.text).split("\n").map((line, li) => {
+      const pcl = li ? pc : pc0;
       const inner = spanRuns(line, page, base, bold) || "&#8203;";
       return wrap
-        ? `<div class="rs-p" style="position:relative;top:${sh}px;line-height:${L}px;height:auto;min-height:${L}px;text-align:${align}${pc}">${inner}</div>`
-        : `<div class="rs-p rs-nw" style="position:relative;top:${sh}px;line-height:${L}px;height:${L}px;justify-content:${HJUST[align] || "flex-start"}${pc}">${inner}</div>`;
+        ? `<div class="rs-p" style="position:relative;top:${sh}px;line-height:${L}px;height:auto;min-height:${L}px;text-align:${align}${pcl}">${inner}</div>`
+        : `<div class="rs-p rs-nw" style="position:relative;top:${sh}px;line-height:${L}px;height:${L}px;justify-content:${HJUST[align] || "flex-start"}${pcl}">${inner}</div>`;
     }).join("");
   }
 
@@ -823,7 +831,7 @@
   function geoVars(def, w, h) {
     const v = { w, h, ss: Math.min(w, h), ls: Math.max(w, h), l: 0, t: 0, r: w, b: h, hc: w / 2, vc: h / 2, cd2: 10800000, cd4: 5400000, cd8: 2700000, "3cd4": 16200000, "3cd8": 8100000, "5cd8": 13500000, "7cd8": 18900000 };
     const val = (x) => { if (x in v) return v[x]; const m = /^(w|h|ss)d(\d+)$/.exec(x); return m ? v[m[1]] / +m[2] : +x; };
-    for (const [n, f] of def.a.concat(def.g)) { const [op, ...s] = f.split(" "), [x, y, z] = s.map(val); v[n] = FMLA[op](x, y, z); }
+    for (const [n, f] of def.a.concat(def.g)) { const [op, ...s] = f.trim().split(/\s+/), [x, y, z] = s.map(val); v[n] = FMLA[op](x, y, z); }
     return val;
   }
   /** 경로 → { fill: 채우는 경로(norm), stroke: 선 경로, faces: [{d, mode}](밝게 · 어둡게 면), box: [x0,y0,x1,y1](원 상자 밖 꼬리 포함) } - (ox, oy) 만큼 빼서 쓴다 */
@@ -866,6 +874,10 @@
     ["frame", "액자"], ["donut", "도넛"], ["noSmoking", "금지"], ["heart", "하트"], ["lightningBolt", "번개"], ["moon", "달"], ["cloud", "구름"], ["arc", "원호"], ["pie", "부분 원"], ["chord", "현"],
     ["mathPlus", "더하기 기호"], ["mathMinus", "빼기 기호"], ["mathMultiply", "곱하기 기호"], ["mathDivide", "나누기 기호"], ["mathEqual", "등호"],
   ].forEach(([k, ko]) => { SHAPES[k] = geoShape(k, ko); });
+  /** 옛 도형 9종의 글 상자 = PowerPoint 프리셋 rect 식(기본 조절값 - presetShapeDefinitions · 덱 이름 → prst: roundCallout = wedgeRoundRectCallout).
+      모양(경로)은 그대로 · PPTX 는 PowerPoint 가 프리셋 글 상자를 쓰므로 바뀌지 않는다(화면 줄바꿈이 PowerPoint 와 같아진다). common.RECT_GEOM 과 같은 자료 */
+  const RECT_GEOM = {"rtTriangle":{"a":[],"g":[["it","*/ h 7 12"],["ir","*/ w 7 12"],["ib","*/ h 11 12"]],"r":["wd12","it","ir","ib"]},"parallelogram":{"a":[["adj","val 25000"]],"g":[["maxAdj","*/ 100000 w ss"],["a","pin 0 adj maxAdj"],["x1","*/ ss a 200000"],["x2","*/ ss a 100000"],["x6","+- r 0 x1"],["x5","+- r 0 x2"],["x3","*/ x5 1 2"],["x4","+- r 0 x3"],["il","*/ wd2 a maxAdj"],["q1","*/ 5 a maxAdj"],["q2","+/ 1 q1 12"],["il","*/ q2 w 1"],["it","*/ q2 h 1"],["ir","+- r 0 il"],["ib","+- b 0 it"],["q3","*/ h hc x2"],["y1","pin 0 q3 h"],["y2","+- b 0 y1"]],"r":["il","it","ir","ib"]},"trapezoid":{"a":[["adj","val 25000"]],"g":[["maxAdj","*/ 50000 w ss"],["a","pin 0 adj maxAdj"],["x1","*/ ss a 200000"],["x2","*/ ss a 100000"],["x3","+- r 0 x2"],["x4","+- r 0 x1"],["il","*/ wd3 a maxAdj"],["it","*/ hd3 a maxAdj"],["ir","+- r 0 il"]],"r":["il","it","ir","b"]},"pentagon":{"a":[["hf","val 105146"],["vf","val 110557"]],"g":[["swd2","*/ wd2 hf 100000"],["shd2","*/ hd2 vf 100000"],["svc","*/ vc  vf 100000"],["dx1","cos swd2 1080000"],["dx2","cos swd2 18360000"],["dy1","sin shd2 1080000"],["dy2","sin shd2 18360000"],["x1","+- hc 0 dx1"],["x2","+- hc 0 dx2"],["x3","+- hc dx2 0"],["x4","+- hc dx1 0"],["y1","+- svc 0 dy1"],["y2","+- svc 0 dy2"],["it","*/ y1 dx2 dx1"]],"r":["x2","it","x3","y2"]},"hexagon":{"a":[["adj","val 25000"],["vf","val 115470"]],"g":[["maxAdj","*/ 50000 w ss"],["a","pin 0 adj maxAdj"],["shd2","*/ hd2 vf 100000"],["x1","*/ ss a 100000"],["x2","+- r 0 x1"],["dy1","sin shd2 3600000"],["y1","+- vc 0 dy1"],["y2","+- vc dy1 0"],["q1","*/ maxAdj -1 2"],["q2","+- a q1 0"],["q3","?: q2 4 2"],["q4","?: q2 3 2"],["q5","?: q2 q1 0"],["q6","+/ a q5 q1"],["q7","*/ q6 q4 -1"],["q8","+- q3 q7 0"],["il","*/ w q8 24"],["it","*/ h q8 24"],["ir","+- r 0 il"],["ib","+- b 0 it"]],"r":["il","it","ir","ib"]},"chevron":{"a":[["adj","val 50000"]],"g":[["maxAdj","*/ 100000 w ss"],["a","pin 0 adj maxAdj"],["x1","*/ ss a 100000"],["x2","+- r 0 x1"],["x3","*/ x2 1 2"],["dx","+- x2 0 x1"],["il","?: dx x1 l"],["ir","?: dx x2 r"]],"r":["il","t","ir","b"]},"star5":{"a":[["adj","val 19098"],["hf","val 105146"],["vf","val 110557"]],"g":[["a","pin 0 adj 50000"],["swd2","*/ wd2 hf 100000"],["shd2","*/ hd2 vf 100000"],["svc","*/ vc  vf 100000"],["dx1","cos swd2 1080000"],["dx2","cos swd2 18360000"],["dy1","sin shd2 1080000"],["dy2","sin shd2 18360000"],["x1","+- hc 0 dx1"],["x2","+- hc 0 dx2"],["x3","+- hc dx2 0"],["x4","+- hc dx1 0"],["y1","+- svc 0 dy1"],["y2","+- svc 0 dy2"],["iwd2","*/ swd2 a 50000"],["ihd2","*/ shd2 a 50000"],["sdx1","cos iwd2 20520000"],["sdx2","cos iwd2 3240000"],["sdy1","sin ihd2 3240000"],["sdy2","sin ihd2 20520000"],["sx1","+- hc 0 sdx1"],["sx2","+- hc 0 sdx2"],["sx3","+- hc sdx2 0"],["sx4","+- hc sdx1 0"],["sy1","+- svc 0 sdy1"],["sy2","+- svc 0 sdy2"],["sy3","+- svc ihd2 0"],["yAdj","+- svc 0 ihd2"]],"r":["sx1","sy1","sx4","sy3"]},"plus":{"a":[["adj","val 25000"]],"g":[["a","pin 0 adj 50000"],["x1","*/ ss a 100000"],["x2","+- r 0 x1"],["y2","+- b 0 x1"],["d","+- w 0 h"],["il","?: d l x1"],["ir","?: d r x2"],["it","?: d x1 t"],["ib","?: d y2 b"]],"r":["il","it","ir","ib"]},"roundCallout":{"a":[["adj1","val -20833"],["adj2","val 62500"],["adj3","val 16667"]],"g":[["dxPos","*/ w adj1 100000"],["dyPos","*/ h adj2 100000"],["xPos","+- hc dxPos 0"],["yPos","+- vc dyPos 0"],["dq","*/ dxPos h w"],["ady","abs dyPos"],["adq","abs dq"],["dz","+- ady 0 adq"],["xg1","?: dxPos 7 2"],["xg2","?: dxPos 10 5"],["x1","*/ w xg1 12"],["x2","*/ w xg2 12"],["yg1","?: dyPos 7 2"],["yg2","?: dyPos 10 5"],["y1","*/ h yg1 12"],["y2","*/ h yg2 12"],["t1","?: dxPos l xPos"],["xl","?: dz l t1"],["t2","?: dyPos x1 xPos"],["xt","?: dz t2 x1"],["t3","?: dxPos xPos r"],["xr","?: dz r t3"],["t4","?: dyPos xPos x1"],["xb","?: dz t4 x1"],["t5","?: dxPos y1 yPos"],["yl","?: dz y1 t5"],["t6","?: dyPos t yPos"],["yt","?: dz t6 t"],["t7","?: dxPos yPos y1"],["yr","?: dz y1 t7"],["t8","?: dyPos yPos b"],["yb","?: dz t8 b"],["u1","*/ ss adj3 100000"],["u2","+- r 0 u1"],["v2","+- b 0 u1"],["il","*/ u1 29289 100000"],["ir","+- r 0 il"],["ib","+- b 0 il"]],"r":["il","il","ir","ib"]}};
+  for (const k of Object.keys(RECT_GEOM)) SHAPES[k].rect = (w, h) => { const val = geoVars(RECT_GEOM[k], w, h); return RECT_GEOM[k].r.map((x) => val(x)); };
   /** 프리셋 기하 도형(geo) 그리기 - 채움(clip-path) · 밝게/어둡게 면 · 선(SVG) 을 원 상자 밖 꼬리까지 덮는 상자에 */
   function geoShapeHtml(g, el, w, h, fill) {
     const b = geoPaths(g.geo, w, h, 0, 0).box, x0 = Math.min(0, b[0]), y0 = Math.min(0, b[1]), bw = Math.max(w, b[2]) - x0, bh = Math.max(h, b[3]) - y0;
@@ -1289,15 +1301,16 @@
   function elBullets(el, page) {
     const size = +el.size || 20, sub = +el.subSize || 17, lh = +(el.lineHeight || 1.55);
     const [pt, pr, pb, pl] = padOf(el), P = paraSpec(el);  // 문단 앞 간격(spaceBefore) · 왼쪽 들여쓰기(indentLeft - 모든 수준의 글 시작에 더함). 뒤 간격은 gap · subGap
-    const rows = bulletRows(el).map(([t, lvl, after, num]) => {
-      const [glyph, marL0, hang0] = BULLET_LVL[lvl], sz = lvl ? sub : size, none = num && num.kind === "none", hang = none ? 0 : num ? numHang(num.label, sz, hang0) : hang0, marL = marL0 - hang0 + hang + P.marL;
+    const BR = bulletRows(el), LH = levelHangs(BR, size, sub);
+    const rows = BR.map(([t, lvl, after, num], ri) => {  // ri = 0 첫 문단은 앞 간격 0(PowerPoint 와 같다)
+      const [glyph, marL0, hang0] = BULLET_LVL[lvl], sz = lvl ? sub : size, none = num && num.kind === "none", hang = none ? 0 : LH[lvl], marL = marL0 - hang0 + hang + P.marL;
       const base = color(lvl ? el.subColor || "on-surface-variant" : el.color || "on-surface");
       const sym = num && num.kind === "symbol";
       const bc = num && !sym ? base : color(lvl ? el.subColor || "on-surface-variant" : el.dot || "primary");  // 번호는 글 색(PowerPoint 자동 번호 기본), 기호는 글머리 색
       const pct = num ? (sym && BULLET_HEAVY.includes(num.label) ? 60 : 100) : BULLET_HEAVY.includes(glyph) ? 60 : 100;
       const L = sz * lh;  // 글머리는 첫 줄 상자(높이 L)의 세로 가운데 - 글자 기준선에 두면 작은 ● 가 아래로 처진다. 글은 marL 에서 시작(내어쓰기 = 여백)
       const bu = none ? "" : `<span class="rs-bu" style="left:${marL - hang}px;width:${hang}px;height:${L}px;font-size:${pct}%;color:${bc}">${num ? esc(num.label) : glyph}</span>`;
-      return `<div class="rs-p" style="position:relative;top:${shift("body", sz, lh)}px;font-size:${sz}px;line-height:${L}px;padding-left:${marL}px;padding-bottom:${after}px${P.before ? `;margin-top:${P.before}px` : ""}">${bu}${spanRuns(t, page, base, false)}</div>`;
+      return `<div class="rs-p" style="position:relative;top:${shift("body", sz, lh)}px;font-size:${sz}px;line-height:${L}px;padding-left:${marL}px;padding-bottom:${after}px${P.before && ri ? `;margin-top:${P.before}px` : ""}">${bu}${spanRuns(t, page, base, false)}</div>`;
     }).join("");
     return `<div class="rs-box" style="padding:${pt}px ${pr}px ${pb}px ${pl}px;justify-content:${JUST[el.valign || "top"]};font-family:${fontOf(el.face, "body")}">${rows}</div>`;
   }
@@ -1384,7 +1397,7 @@
 .rs-cell>.rs-ct{white-space:pre-wrap;word-break:keep-all;flex:1}`;
   }
 
-  const api = { setLazy, setDeckFonts, presetFonts, fontRole, fontFace, fontNames, setTokens, setLangs, langOf, color, colorAlpha, fillSpec, fillCss, radius, runs, plain, markEsc, markUnesc, markJoin, markWrap, markItalic, hlSQL, hlPython, codeLines, planRuns, tableGrid, tableMerges, resolveEdges, tableEdges, chartAxis, chartData, chartFmt, comboLines, tableToObj, objToTable, iconNames, bulletRows, bulletNum, numHang, markerNum, numLabel, paraSpec, BULLET_LVL, bgSpec, bgCss, LINE_DASHES, ARROW_TYPES, ARROW_SIZES, arrowOf, routeGeom, shapePath, shapeNames, shapeRect, strokeCss, renderElement, renderSlide, css, esc, lineBox };
+  const api = { setLazy, setDeckFonts, presetFonts, fontRole, fontFace, fontNames, setTokens, setLangs, langOf, color, colorAlpha, fillSpec, fillCss, radius, runs, plain, markEsc, markUnesc, markJoin, markWrap, markItalic, hlSQL, hlPython, codeLines, planRuns, tableGrid, tableMerges, resolveEdges, tableEdges, chartAxis, chartData, chartFmt, comboLines, tableToObj, objToTable, iconNames, bulletRows, bulletNum, numHang, levelHangs, markerNum, numLabel, paraSpec, BULLET_LVL, bgSpec, bgCss, LINE_DASHES, ARROW_TYPES, ARROW_SIZES, arrowOf, routeGeom, shapePath, shapeNames, shapeRect, strokeCss, renderElement, renderSlide, css, esc, lineBox };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.Render = api;
 })(typeof window !== "undefined" ? window : globalThis);
