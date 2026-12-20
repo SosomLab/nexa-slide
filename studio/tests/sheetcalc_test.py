@@ -30,6 +30,59 @@ def a1(r, k):
     return f"{s}{r + 1}"
 
 
+def calc_scope():
+    """계산 범위(recalc keep) - 수동 계산 · 시트 계산(Shift+F9) · 지금 계산(F9) · 휘발성. sheetcalc_test.js 와 같은 사례."""
+    def chk(name, got, want):
+        if got != want:
+            FAILS.append(name)
+            print(f"FAIL {name} → {got!r} (기대 {want!r})")
+
+    def mk():
+        return {"sheets": [
+            {"id": "t01", "name": "S", "cells": {"A1": 1, "B1": {"f": "=A1*2", "v": 2}, "C1": {"f": "=B1+1", "v": 3}, "A3": {"f": "=SEQUENCE(3)", "v": 1},
+                                                 "A4": {"v": 2, "sp": "A3"}, "A5": {"v": 3, "sp": "A3"}, "B3": {"f": "=SUM(A3#)", "v": 6}}},
+            {"id": "t02", "name": "T", "cells": {"A1": {"f": "=S!B1*3", "v": 6}}}]}
+
+    def v(d, t, k):
+        x = d["sheets"][t]["cells"].get(k)
+        return x.get("v") if isinstance(x, dict) else x
+
+    manual = lambda sh, k, raw: "v" in raw  # noqa: E731 - 화면 수동 모드와 같은 기준(고친 수식 = v 없음)
+    d = mk()
+    d["sheets"][0]["cells"]["A1"] = 5
+    sheet_calc.recalc(d, keep=manual)
+    chk("수동 - 고친 칸에 딸린 수식은 그대로", [v(d, 0, "B1"), v(d, 0, "C1"), v(d, 1, "A1")], [2, 3, 6])
+    d["sheets"][0]["cells"]["D1"] = {"f": "=B1*10"}
+    sheet_calc.recalc(d, keep=manual)
+    chk("수동 - 새로 넣은 수식은 지금 값(낡은 B1)으로 계산", v(d, 0, "D1"), 20)
+    sheet_calc.recalc(d)
+    chk("지금 계산(F9) - 모두 다시", [v(d, 0, "B1"), v(d, 0, "C1"), v(d, 0, "D1"), v(d, 1, "A1")], [10, 11, 100, 30])
+    d = mk()
+    d["sheets"][0]["cells"]["A1"] = 5
+    sheet_calc.recalc(d, keep=lambda sh, k, raw: sh["id"] != "t02")
+    chk("시트 계산(Shift+F9) - 이 탭만, 다른 탭 수식은 저장값으로 읽음", [v(d, 0, "B1"), v(d, 1, "A1")], [2, 6])
+    d = mk()
+    d["sheets"][0]["cells"]["A1"] = 5
+    sheet_calc.recalc(d, keep=lambda sh, k, raw: sh["id"] != "t01")
+    chk("시트 계산 - 앞 탭만 하면 뒤 탭은 그대로", [v(d, 0, "B1"), v(d, 0, "C1"), v(d, 1, "A1")], [10, 11, 6])
+    d = mk()
+    d["sheets"][0]["cells"]["B3"] = {"f": "=SUM(A3#)*2"}
+    sheet_calc.recalc(d, keep=manual)
+    chk("수동 - 다시 계산하지 않는 동적 배열의 넘친 값·범위(A3#)는 그대로", [v(d, 0, "B3"), v(d, 0, "A4"), d["sheets"][0]["cells"]["A5"].get("sp")], [12, 2, "A3"])
+    vol = {"sheets": [{"id": "t01", "name": "S", "cells": {"A1": {"f": "=RAND()"}, "B1": {"f": "=A1*0+1"}}}]}
+    sheet_calc.recalc(vol)
+    r1 = vol["sheets"][0]["cells"]["A1"]["v"]
+    sheet_calc.recalc(vol, keep=manual)
+    r2 = vol["sheets"][0]["cells"]["A1"]["v"]
+    sheet_calc.recalc(vol)
+    r3 = vol["sheets"][0]["cells"]["A1"]["v"]
+    chk("휘발성 - 수동에서는 그대로 · 지금 계산하면 바뀜", [r1 == r2, r1 != r3, isinstance(r3, float) and 0 <= r3 < 1], [True, True, True])
+    import sheet_link
+    sd = {"kind": "sheet", "calc": {"mode": "manual"}, "sheets": [{"id": "t01", "name": "S", "cells": {"A1": 5, "B1": {"f": "=A1*2", "v": 2}, "C1": {"f": "=A1*3"}}}]}
+    rows = sheet_link.range_data(sd, "t01", "A1:C1", "table", header=False).get("rows")
+    chk("슬라이드 연결(sheet_link) - 수동 문서는 화면 값(v)을 그대로 · v 없는 칸만 계산", rows, [["5", "2", "15"]])
+
+
 def main():
     for st in (sys.stdout, sys.stderr):
         try:
@@ -86,6 +139,7 @@ def main():
     if doc["sheets"][0]["cells"]["A1"]["v"] != 42:
         FAILS.append("모르는 이름 - 엑셀 값 유지")
         print("FAIL 모르는 이름 - 엑셀 값 유지 →", doc["sheets"][0]["cells"]["A1"]["v"])
+    calc_scope()
     print(f"사례 {len(spec['cases']) + len(spec.get('spills', [])) + len(pv['arrays'])}개 중 {ok}개 같음(Python)")
     import shutil
     import subprocess

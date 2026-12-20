@@ -199,6 +199,9 @@
   #zoomPct { min-width: 44px; }
   #sumBar { flex: none; align-self: center; padding: 0 12px; font-size: 12px; color: var(--ink2); white-space: nowrap; cursor: pointer; user-select: none; }
   #sumBar:hover { color: var(--ink); }
+  #calcNeed { flex: none; align-self: center; margin-right: 8px; padding: 1px 10px; font-size: 12px; font-weight: 700; border: 1px solid #E0A100; border-radius: 10px; background: #FFF4D6; color: #7A5600; cursor: pointer; }  /* 수동 계산에서 남은 계산(엑셀 상태 표시줄 Calculate) - 누르면 지금 계산 */
+  #calcNeed:hover { background: #FFE8A8; }
+  #calcNeed[hidden] { display: none; }
   /* 찾기 상자(#findBox)의 모양은 공용 모듈이 넣는다 - search.js NexaSearch.box */
   #grid th.hidN { box-shadow: inset 0 0 0 1px var(--sel); }  /* 옆에 숨긴 행·열 */
   #grid td.fh:not(.fz) { position: relative; }  /* 필터 머리 칸 - ▼ 단추(sheetx.js renderFilterBtns)가 칸 안에 붙는다(고정 칸 sticky 는 그대로) */
@@ -371,7 +374,7 @@
         <button class="chip sm" id="addRows" title="아래에 빈 행을 더 둡니다">＋ 행 20개 더</button>
       </div>
     </div>
-    <div id="tabsRow"><div id="tabs"></div><div id="sumBar" hidden title="누르면 숫자 개수·최소·최대도"></div><div id="zoomBar" title="확대·축소 (Ctrl+휠)"><button id="zoomOut" title="축소">−</button><button id="zoomPct">100%</button><button id="zoomIn" title="확대">＋</button></div></div>
+    <div id="tabsRow"><div id="tabs"></div><div id="sumBar" hidden title="누르면 숫자 개수·최소·최대도"></div><button id="calcNeed" hidden title="계산 옵션이 수동입니다 - 고친 뒤 다시 계산하지 않은 수식이 있습니다. 누르면 지금 계산 (F9)">계산</button><div id="zoomBar" title="확대·축소 (Ctrl+휠)"><button id="zoomOut" title="축소">−</button><button id="zoomPct">100%</button><button id="zoomIn" title="확대">＋</button></div></div>
   </div>
   <aside id="side" class="nx-pane nx-pane-l">
     <div id="sideSplit" title="끌어서 폭 조절 · 두 번 눌러 처음 폭 · ← → 키로도(Shift 크게)"></div>

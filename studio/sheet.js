@@ -286,11 +286,29 @@
     }
     throw new FErr("#NAME?");
   }
-  /** 모든 탭의 수식을 다시 계산해 v 에 넣는다. 바뀐 셀이 있으면 true */
-  function recalc() {
-    // 계산은 sheetcalc.js(NexaCalc - Python sheet_calc 와 같은 규칙, 엑셀 함수 약 70개·배열 수식). 모르는 함수(매크로 사용자 함수)는 마지막 엑셀 값을 그대로 둔다
+  // ---------------------------------------------------------------- 계산 옵션 · 지금 계산(엑셀 수식 → 계산 그룹) - 문서 calc {mode: "manual"|"autoNoTable"}(없으면 자동, 저장 · XLSX calcPr)
+  // 자동: 고칠 때마다 모두 다시(휘발성 NOW·RAND 도). 수동: 고친(새로 넣은) 수식만 계산하고 딸린 수식은 저장값 그대로 - 상태 줄 '계산' 표지 · F9 로 모두
+  // seen = 마지막 계산 때의 칸 → 수식(그 뒤 수식이 바뀐 칸 = 새로 넣은 칸) · sig = 마지막 '모두 계산' 때의 내용 지문(값·수식 - 같으면 '계산' 표지를 끈다)
+  const CALCM = { need: false, seen: new Map(), sig: "" };
+  const calcManual = () => !!(S.deck && S.deck.calc && S.deck.calc.mode === "manual");
+  function calcSeen() { CALCM.seen = new Map(); for (const sh of S.deck.sheets) for (const [k, raw] of Object.entries(sh.cells)) if (raw && typeof raw === "object" && raw.f) CALCM.seen.set(sh.id + "!" + k, raw.f); }
+  function calcSig() {
+    const out = [];
+    for (const sh of S.deck.sheets) { out.push("\u0002" + sh.id); for (const [k, raw] of Object.entries(sh.cells)) { const o = raw && typeof raw === "object" ? raw : { v: raw }; if (o.sp) continue; out.push(k + "\u0001" + (o.f ? "=" + o.f : JSON.stringify(o.v === undefined ? null : o.v))); } }
+    return out.join("\u0003");
+  }
+  /** 모든 탭의 수식을 다시 계산해 v 에 넣는다 - 바뀐 칸 수(0 = 그대로). scope: 없음 = 계산 옵션대로(수동이면 고친 수식만) · "all" = 모두(F9 · Ctrl+Alt+F9) · "sheet" = 지금 탭만(Shift+F9) */
+  function recalc(scope) {
+    // 계산은 sheetcalc.js(NexaCalc - Python sheet_calc 와 같은 규칙, 엑셀 함수 106개·배열 수식). 모르는 함수(매크로 사용자 함수)는 마지막 엑셀 값을 그대로 둔다
     // - 아래 옛 계산기(16개 함수)는 모르는 함수를 #NAME? 로 덮어 가져온 엑셀의 계산값을 잃었다. NexaCalc 가 없을 때만 쓴다
-    if (window.NexaCalc) return NexaCalc.recalc(S.deck) > 0;
+    if (window.NexaCalc) {
+      let keep = null;
+      if (scope === "sheet") { const id = sheet().id; keep = (sh) => sh.id !== id; }
+      else if (scope !== "all" && calcManual()) keep = (sh, k, raw) => raw.v !== undefined && CALCM.seen.get(sh.id + "!" + k) === raw.f;
+      const n = NexaCalc.recalc(S.deck, keep ? { keep } : undefined);
+      if (calcManual()) calcSeen();  // 수동 계산이면 이번에 계산(또는 그대로 둔) 수식을 적어 둔다 - 다음 편집에서 바뀐 수식만 계산
+      return n;
+    }
     CALC.memo = new Map(); CALC.busy = new Set(); let changed = false;
     for (const sh of S.deck.sheets) for (const [k, raw] of Object.entries(sh.cells)) {
       if (!raw || typeof raw !== "object" || !raw.f) continue;
@@ -426,18 +444,44 @@
   function updUndo() { $("#undoBtn").disabled = !S.undo.length; $("#redoBtn").disabled = !S.redo.length; }
   // 남의 변경(다른 창·AI·병합 저장)을 받은 뒤의 실행 취소는 내 편집만 되돌린다 - NexaMerge.seal/undoTarget(nexa-merge.js, 편집기와 같다 - docs/collab.md 1단계)
   const HIST = NexaDoc.history({ state: S, json: () => deckJson(), max: 150, beforePush: () => aiBusyWarn(), onChange: () => updUndo(), onKept: (n) => toast(`그 뒤 다른 창·AI 가 고친 ${n}곳은 되돌리지 않았습니다(밖의 변경은 변경 탭에서 되돌립니다)`, 4000),
-    apply: (deck) => { S.deck = deck; S.struct = []; afterChange(); } });  // 구조 작업은 실행 취소와 짝을 맞출 수 없어 비운다(그 저장은 예전처럼 셀 병합만)
+    apply: (deck) => { if (S.deck.calc) deck.calc = S.deck.calc; else delete deck.calc; S.deck = deck; S.struct = []; afterChange(); } });  // 구조 작업은 실행 취소와 짝을 맞출 수 없어 비운다(그 저장은 예전처럼 셀 병합만) · 계산 옵션은 실행 취소에 들지 않는다(엑셀과 같다)
   const undo = () => HIST.undo(), redo = () => HIST.redo();
   /** 바꾼 뒤: 다시 계산 · 그리기 · 자동 저장 예약 */
   function afterChange() {
     if (S.ti >= S.deck.sheets.length) S.ti = S.deck.sheets.length - 1;
     recalc(); S.dirty = true; setStatus("dirty", "저장 대기"); updUndo();
+    if (calcManual()) calcMark(calcSig() !== CALCM.sig);  // 수동 계산 - 마지막으로 모두 계산한 뒤 내용이 바뀌었으면 '계산'
     renderAll(); scheduleSave();
     if (window.NexaSheetX) NexaSheetX.onChange();
     if ((S.deck.theme || null) !== TH.name) loadTheme(S.deck.theme).then(() => { renderThemeChip(); renderAll(); });  // 실행 취소로 테마가 바뀌었으면
   }
   /** 고치기 - snapshot → fn → afterChange */
   function mutate(fn) { snapshot(); const r = fn(); afterChange(); return r; }
+  /** 상태 줄 '계산' 표지(엑셀 상태 표시줄의 Calculate) - 수동 계산에서 계산할 것이 남았을 때. 누르면 지금 계산 */
+  function calcMark(on) {
+    CALCM.need = !!on && calcManual();
+    const b = $("#calcNeed"); if (b) b.hidden = !CALCM.need;
+  }
+  /** 지금 계산(F9 · Ctrl+Alt+F9 = "all") · 시트 계산(Shift+F9 = "sheet") - 실행 취소에 넣지 않는다(엑셀과 같다). 바뀐 값은 저장 */
+  function calcNow(scope, quiet) {
+    if (!S.deck || !window.NexaCalc) return;
+    if (S.edit) endEdit(true);
+    const n = recalc(scope === "sheet" ? "sheet" : "all");
+    if (scope === "sheet") { if (!S.deck.sheets.some((s, i) => i !== S.ti && Object.values(s.cells).some((x) => x && typeof x === "object" && x.f))) { CALCM.sig = calcSig(); calcMark(false); } }  // 다른 탭에 수식이 있으면 '계산' 은 남는다
+    else { if (calcManual()) CALCM.sig = calcSig(); calcMark(false); }
+    if (n && !PREVIEW) { S.dirty = true; setStatus("dirty", "저장 대기"); scheduleSave(); }
+    renderAll(); if (window.NexaSheetX) NexaSheetX.onChange();
+    if (!quiet) toast(scope === "sheet" ? `시트 계산 - 이 탭을 다시 계산했습니다(바뀐 칸 ${n}개)` : `지금 계산 - 모든 탭을 다시 계산했습니다(바뀐 칸 ${n}개)`, 1800);
+  }
+  /** 계산 옵션 - "auto"(기본 · 키 없음) | "manual". 문서에 저장되지만 실행 취소에는 들지 않는다. 자동으로 돌리면 곧바로 모두 계산(엑셀과 같다) */
+  function setCalcMode(mode) {
+    if (!S.deck) return;
+    const cur = calcManual() ? "manual" : "auto"; if (mode === cur) return;
+    if (mode === "manual") S.deck.calc = { ...(S.deck.calc || {}), mode: "manual" }; else delete S.deck.calc;
+    S.dirty = true; setStatus("dirty", "저장 대기"); scheduleSave();
+    if (mode === "manual") { CALCM.sig = calcSig(); calcSeen(); calcMark(false); toast("계산 옵션: 수동 - 고쳐도 딸린 수식은 다시 계산하지 않습니다(F9 지금 계산 · Shift+F9 시트 계산)", 4000); }
+    else { calcMark(false); calcNow("all", true); toast("계산 옵션: 자동 - 고칠 때마다 다시 계산합니다", 3000); }
+  }
   // 자동 저장 - 상태기계는 공용(nexa-doc.js · 페이지 편집기와 같이 쓴다). 여기는 시트 고유: 보내는 방법(작업 저장·구조 작업·action) · 합친 뒤 계산·그리기
   const SAVER = NexaDoc.saver({
     state: S, api, setStatus, banner, toast, id: () => S.id, json: () => deckJson(), delay: 700, errorMs: 5000, savedBody: true,
@@ -499,7 +543,10 @@
     $("#titleText").textContent = deck.title || S.id; $("#title").title = `${deck.title || ""} · id ${S.id}`;
     setStatus("saved", "저장됨"); updUndo(); renderThemeChip();
     // 세션이 값만 넣고 계산값(v)을 비웠으면 여기서 계산해 저장(엑셀 내보내기에 계산값이 들어가게)
+    // 수동 계산 문서는 엑셀처럼 열 때 다시 계산하지 않는다 - 계산값이 없는 수식만(읽은 수식을 '계산한 것' 으로 먼저 적어 둔다)
+    if (calcManual()) calcSeen();
     if (recalc() && !reqBusy()) { S.dirty = true; setStatus("dirty", "저장 대기"); scheduleSave(); }
+    if (!calcManual()) calcMark(false); else if (!keepView) { CALCM.sig = calcSig(); calcMark(false); } else calcMark(calcSig() !== CALCM.sig);  // 다시 읽기(밖의 변경)면 '계산' 을 그 뒤 내용으로 다시 판단
     renderAll();
     return true;
   }
@@ -516,7 +563,8 @@
     document.title = `${r.data.label || deck.title} - 시트 테마 미리 보기`;
     $("#titleText").textContent = deck.title; $("#title").title = `시트 테마 ${r.data.label || ""} 미리 보기 - 고쳐 볼 수 있지만 저장되지 않습니다`;
     setStatus("saved", "미리 보기 · 저장 안 됨"); updUndo(); renderThemeChip();
-    recalc(); renderAll();
+    if (calcManual()) calcSeen();
+    recalc(); if (calcManual()) CALCM.sig = calcSig(); calcMark(false); renderAll();
     return true;
   }
   // ---------------------------------------------------------------- VBA(사용자 함수 실행기 vba.js · 코드 창)
@@ -1778,6 +1826,7 @@
       return;
     }
     const k = e.key;
+    if (k === "F9") { e.preventDefault(); calcNow(e.shiftKey && !(ctrl && e.altKey) ? "sheet" : "all"); return; }  // 엑셀 지금 계산 F9 · 시트 계산 Shift+F9 · 전체 다시 계산 Ctrl+Alt+F9(+Shift) - 편집 중의 F9 는 위(고른 수식 조각 값)
     if (ctrl && !e.altKey) {
       const lk = k.toLowerCase();
       if (lk === "z") { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
@@ -3215,6 +3264,7 @@
       applyStyle({ fmt: f || undefined }); focusGrid();
     });
     // 탭
+    $("#calcNeed").addEventListener("click", () => { calcNow("all"); focusGrid(); });  // 상태 줄 '계산' - 수동 계산에서 남은 계산(엑셀 상태 표시줄 Calculate)
     $("#tabs").addEventListener("click", (e) => { if (e.target.closest("[data-addtab]")) { addTabMenu(e.target.closest("[data-addtab]")); return; } const b = e.target.closest("[data-ti]"); if (b) switchTab(+b.dataset.ti); });
     $("#tabs").addEventListener("dblclick", (e) => { const b = e.target.closest("[data-ti]"); if (b) renameTab(+b.dataset.ti); });
     $("#tabs").addEventListener("contextmenu", (e) => { const b = e.target.closest("[data-ti]"); if (b) tabMenu(e, +b.dataset.ti); });
@@ -3235,7 +3285,7 @@
     const toggleSide = () => { const off = document.body.classList.toggle("noside"); LS.set("sheetNoSide", off ? "1" : ""); };  // 슬라이드(#rightBtn · Ctrl+\)와 같은 단추·같은 단축키
     $("#sideBtn").onclick = toggleSide;
     shellKeys({ save: () => save(), undo: () => { undo(); focusGrid(); }, redo: () => { redo(); focusGrid(); }, busy: () => !!S.edit });  // 격자 밖(패널 · 창 · 칸 편집 중)에서도 Ctrl+S 가 저장
-    if (window.NexaKeys) NexaKeys.set([NexaKeys.ROW.save, ["붙여넣기", "<kbd>Ctrl</kbd>+<kbd>V</kbd> 그대로(개체 · 표) · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> 글로 · <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>V</kbd> 골라 붙여넣기(개체 · 표 / 그림 / 글)"], ["찾기/바꾸기", "<kbd>Ctrl</kbd>+<kbd>F</kbd> 찾기 · <kbd>Ctrl</kbd>+<kbd>H</kbd> 바꾸기 · <kbd>Enter</kbd> 다음 · Aa/ab/.* 토글 · <kbd>Esc</kbd> 닫기"], ["글자 서식", "<kbd>Ctrl</kbd>+<kbd>B</kbd> 굵게 · <kbd>Ctrl</kbd>+<kbd>I</kbd> 기울임 · <kbd>Ctrl</kbd>+<kbd>U</kbd> 밑줄 · <kbd>Ctrl</kbd>+<kbd>5</kbd> 취소선 · <kbd>Ctrl</kbd>+<kbd>1</kbd> 셀 서식 · <kbd>Ctrl</kbd>+<kbd>K</kbd> 링크"], ["고르기", "<kbd>Ctrl</kbd>+<kbd>A</kbd> 전체 · <kbd>Ctrl</kbd>+<kbd>Space</kbd> 열 전체 · <kbd>Ctrl</kbd>+<kbd>Home</kbd> 첫 칸 · <kbd>Ctrl</kbd>+<kbd>End</kbd> 마지막 칸"], ["채우기", "<kbd>Ctrl</kbd>+<kbd>D</kbd> 아래로 · <kbd>Ctrl</kbd>+<kbd>R</kbd> 오른쪽으로 · 편집 중 <kbd>Ctrl</kbd>+<kbd>Enter</kbd> 고른 범위에 채우기 · <kbd>Ctrl</kbd>+<kbd>;</kbd> 오늘 날짜"], ["행 · 열", "행·열 전체를 고르고 <kbd>Ctrl</kbd>+<kbd>-</kbd> 지우기 · <kbd>Ctrl</kbd>+<kbd>+</kbd> 넣기 · <kbd>Ctrl</kbd>+<kbd>9</kbd> 행 숨기기 · <kbd>Ctrl</kbd>+<kbd>0</kbd> 열 숨기기"], ["그림 · 도형", "고른 뒤 <kbd>Ctrl</kbd>+<kbd>D</kbd> 복제 · <kbd>Ctrl</kbd>+<kbd>C</kbd>/<kbd>X</kbd>/<kbd>V</kbd> 복사 · 잘라내기 · 붙여넣기 · <kbd>Ctrl</kbd>+<kbd>A</kbd> 모두 고르기 · <kbd>Ctrl</kbd>+<kbd>]</kbd> 앞으로 · <kbd>Ctrl</kbd>+<kbd>[</kbd> 뒤로(<kbd>Alt</kbd> 를 더하면 맨 앞/맨 뒤) · <kbd>Delete</kbd> 지우기 · <kbd>Esc</kbd> 선택 풀기 · 도형을 두 번 누르면 그 자리에서 글 고치기(<kbd>Enter</kbd> 줄바꿈 · <kbd>Ctrl</kbd>+<kbd>Enter</kbd> 또는 밖을 누르기 = 넣기 · <kbd>Esc</kbd> 도 넣기)"], ["시트 탭", "<kbd>Ctrl</kbd>+<kbd>PageDown</kbd> 다음 · <kbd>Ctrl</kbd>+<kbd>PageUp</kbd> 이전"], ["수식 입력줄", "<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>U</kbd> 펼치기/접기 · 입력줄에서 <kbd>Alt</kbd>+<kbd>Enter</kbd> 줄바꿈 · <kbd>Enter</kbd> 넣기 · <kbd>Esc</kbd> 취소"], ["확대", "<kbd>Ctrl</kbd>+휠"], NexaKeys.ROW.req, NexaKeys.ROW.cmt, ["패널", "<kbd>Ctrl</kbd>+<kbd>\\</kbd> 오른쪽 패널"], NexaKeys.ROW.help], { typing: () => true });  // F1 = 단축키 도움말(공용 - 격자는 늘 글을 치는 자리라 ? 는 글자)
+    if (window.NexaKeys) NexaKeys.set([NexaKeys.ROW.save, ["붙여넣기", "<kbd>Ctrl</kbd>+<kbd>V</kbd> 그대로(개체 · 표) · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> 글로 · <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>V</kbd> 골라 붙여넣기(개체 · 표 / 그림 / 글)"], ["찾기/바꾸기", "<kbd>Ctrl</kbd>+<kbd>F</kbd> 찾기 · <kbd>Ctrl</kbd>+<kbd>H</kbd> 바꾸기 · <kbd>Enter</kbd> 다음 · Aa/ab/.* 토글 · <kbd>Esc</kbd> 닫기"], ["글자 서식", "<kbd>Ctrl</kbd>+<kbd>B</kbd> 굵게 · <kbd>Ctrl</kbd>+<kbd>I</kbd> 기울임 · <kbd>Ctrl</kbd>+<kbd>U</kbd> 밑줄 · <kbd>Ctrl</kbd>+<kbd>5</kbd> 취소선 · <kbd>Ctrl</kbd>+<kbd>1</kbd> 셀 서식 · <kbd>Ctrl</kbd>+<kbd>K</kbd> 링크"], ["고르기", "<kbd>Ctrl</kbd>+<kbd>A</kbd> 전체 · <kbd>Ctrl</kbd>+<kbd>Space</kbd> 열 전체 · <kbd>Ctrl</kbd>+<kbd>Home</kbd> 첫 칸 · <kbd>Ctrl</kbd>+<kbd>End</kbd> 마지막 칸"], ["채우기", "<kbd>Ctrl</kbd>+<kbd>D</kbd> 아래로 · <kbd>Ctrl</kbd>+<kbd>R</kbd> 오른쪽으로 · 편집 중 <kbd>Ctrl</kbd>+<kbd>Enter</kbd> 고른 범위에 채우기 · <kbd>Ctrl</kbd>+<kbd>;</kbd> 오늘 날짜"], ["행 · 열", "행·열 전체를 고르고 <kbd>Ctrl</kbd>+<kbd>-</kbd> 지우기 · <kbd>Ctrl</kbd>+<kbd>+</kbd> 넣기 · <kbd>Ctrl</kbd>+<kbd>9</kbd> 행 숨기기 · <kbd>Ctrl</kbd>+<kbd>0</kbd> 열 숨기기"], ["그림 · 도형", "고른 뒤 <kbd>Ctrl</kbd>+<kbd>D</kbd> 복제 · <kbd>Ctrl</kbd>+<kbd>C</kbd>/<kbd>X</kbd>/<kbd>V</kbd> 복사 · 잘라내기 · 붙여넣기 · <kbd>Ctrl</kbd>+<kbd>A</kbd> 모두 고르기 · <kbd>Ctrl</kbd>+<kbd>]</kbd> 앞으로 · <kbd>Ctrl</kbd>+<kbd>[</kbd> 뒤로(<kbd>Alt</kbd> 를 더하면 맨 앞/맨 뒤) · <kbd>Delete</kbd> 지우기 · <kbd>Esc</kbd> 선택 풀기 · 도형을 두 번 누르면 그 자리에서 글 고치기(<kbd>Enter</kbd> 줄바꿈 · <kbd>Ctrl</kbd>+<kbd>Enter</kbd> 또는 밖을 누르기 = 넣기 · <kbd>Esc</kbd> 도 넣기)"], ["시트 탭", "<kbd>Ctrl</kbd>+<kbd>PageDown</kbd> 다음 · <kbd>Ctrl</kbd>+<kbd>PageUp</kbd> 이전"], ["수식 입력줄", "<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>U</kbd> 펼치기/접기 · 입력줄에서 <kbd>Alt</kbd>+<kbd>Enter</kbd> 줄바꿈 · <kbd>Enter</kbd> 넣기 · <kbd>Esc</kbd> 취소"], ["계산", "<kbd>F9</kbd> 지금 계산 · <kbd>Shift</kbd>+<kbd>F9</kbd> 시트 계산 · <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>F9</kbd> 전체 다시 계산 · 수식 편집 중 <kbd>F9</kbd> 고른 조각을 값으로"], ["확대", "<kbd>Ctrl</kbd>+휠"], NexaKeys.ROW.req, NexaKeys.ROW.cmt, ["패널", "<kbd>Ctrl</kbd>+<kbd>\\</kbd> 오른쪽 패널"], NexaKeys.ROW.help], { typing: () => true });  // F1 = 단축키 도움말(공용 - 격자는 늘 글을 치는 자리라 ? 는 글자)
     document.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key === "\\") { e.preventDefault(); toggleSide(); } });
     $("#bnTheirs").onclick = async () => { const mine = deckJson(); S.dirty = false; S.conflict = false; if (S.edit) endEdit(false); await reloadExternal("밖의 버전을 불러왔습니다(내 편집은 Ctrl+Z 로 복구)"); HIST.revive(mine); };  // Ctrl+Z 한 번 = 버린 내 문서(세 편집기 같다)
     $("#bnMine").onclick = async () => { S.conflict = false; if (S.edit) endEdit(true); await save(true); };
@@ -3285,7 +3335,7 @@
     document.body.dataset.ready = "1";  // 준비 끝 표지(세 편집기 · 보기 화면 같은 이름) - 리스너 · 첫 그리기 · 따라 읽기까지. 중간에 끝나거나(문서 없음) 예외면 서지 않는다
   }
   // 시험용(브라우저 콘솔·스모크) - 수식 계산·표시 형식을 따로 불러 볼 수 있게
-  window.NexaSheet = { S, TH, VB, ready: () => document.body.dataset.ready === "1", copyHtml, parseHtmlTable, pasteHtml, setZoom, zoom: () => Z, numFmt, bumpFmt, insertLink, formatDialog, drawDelete, autoFitCols, lastCell, noteEdit, insertImages, vbaOpen, vbaApply, macroAsk, exportXlsx, colorGroups, effCell, bdSides, fillVars, comments: () => CMT, reload: reloadExternal, applyVersion, recalc, parseFormula, display, fmtNumber, parseNumberText, shiftFormula, setInput, parseTsv, fillSeries, fillTarget,
+  window.NexaSheet = { S, TH, VB, ready: () => document.body.dataset.ready === "1", copyHtml, parseHtmlTable, pasteHtml, setZoom, zoom: () => Z, numFmt, bumpFmt, insertLink, formatDialog, drawDelete, autoFitCols, lastCell, noteEdit, insertImages, vbaOpen, vbaApply, macroAsk, exportXlsx, colorGroups, effCell, bdSides, fillVars, comments: () => CMT, reload: reloadExternal, applyVersion, recalc, calcNow, setCalcMode, calcMode: () => (calcManual() ? "manual" : "auto"), calcNeed: () => CALCM.need, parseFormula, display, fmtNumber, parseNumberText, shiftFormula, setInput, parseTsv, fillSeries, fillTarget,
     // 엑셀 기능 모듈(sheetx.js)이 쓰는 안쪽 함수 - 격자·선택·고치기(실행 취소·저장 포함)
     x: { selMix, shiftAxis, G, sheet, key, parseRef, colHidden, rowHidden, rectOf, colIndex, parseRange, rangeName, colName, cellObj, putCell, mutate, renderAll, renderSel, selectRange, selectCell, clampRange, eachCell, toggleOn, toast, openMenu,
       endEdit, startEdit, focusGrid, pasteText, scrollIntoView, growSize, clone, ED, esc,
