@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import ARROW_SIZES, ARROW_TYPES, LINE_DASHES, DECKS, LANGS, STUDIO, bullet_rows, para_spec, bg_spec, font_face, num_hang, code_lines, color_alpha, fill_spec, obj_to_table, resolve_tokens, plan_runs, runs, shape_text_rect, table_edges, table_grid, table_to_obj  # noqa: E402
+from common import ARROW_SIZES, ARROW_TYPES, LINE_DASHES, DECKS, LANGS, STUDIO, bullet_rows, level_hangs, para_spec, bg_spec, font_face, num_hang, code_lines, color_alpha, fill_spec, obj_to_table, resolve_tokens, plan_runs, runs, shape_text_rect, table_edges, table_grid, table_to_obj  # noqa: E402
 
 SAMPLES = [
     {"type": "code", "lang": "python", "text": "def f(x):\n    # 주석\n    return x * 2 + 'a'  # 끝\n"},
@@ -178,6 +178,7 @@ const out = {code: inp.code.map(e => R.codeLines(e).map(l => ({n: l.n, focus: l.
   runs: inp.texts.map(t => R.runs(t, 3).map(([t2, st]) => [t2, Object.fromEntries(Object.entries(st).filter(([k, v]) => v))])),
   plan: inp.plans.map(p => R.planRuns(p)),
   grid: inp.tables.map(e => { const g = R.tableGrid(e); return {colW: g.colW.map(v => +v.toFixed(3)), rowH: g.rowH.map(v => +v.toFixed(3)), cells: g.cells, callouts: g.callouts.map(c => ({...c, x: +c.x.toFixed(3), y: +c.y.toFixed(3), h: +c.h.toFixed(3), cy: +c.cy.toFixed(3), tx: +c.tx.toFixed(3)}))}; }),
+  hangs: inp.bullets.map(e => R.levelHangs(R.bulletRows(e), +e.size || 20, +e.subSize || 17)),
   bullets: inp.bullets.map(e => R.bulletRows(e).map(([t, lvl, after, num]) => [t, lvl, +(+after).toFixed(3), num ? [num.label, num.scheme || "", num.start, num.kind || "", R.numHang(num.label, lvl ? +e.subSize || 17 : +e.size || 20, lvl ? 20 : 28)] : null])),
   fills: inp.fills.map(f => R.fillSpec(f)),
   strokes: inp.strokes.map(s => R.colorAlpha(s)),
@@ -258,6 +259,7 @@ def main():
           "runs": [norm_runs(runs(t, 3)) for t in texts],
           "plan": [[list(x) for x in plan_runs(p)] for p in plans],
           "grid": [rnd(table_grid(e)) for e in tables],
+          "hangs": [level_hangs(bullet_rows(e), float(e.get("size", 20)), float(e.get("subSize", 17))) for e in bullets],
           "bullets": [[[t, lvl, round(float(after), 3), [num["label"], num.get("scheme") or "", num["start"], num.get("kind") or "", num_hang(num["label"], float(e.get("subSize", 17)) if lvl else float(e.get("size", 20)), 20 if lvl else 28)] if num else None]
                        for t, lvl, after, num in bullet_rows(e)] for e in bullets],
           "fills": [fill_spec(f) for f in fills],

@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import (cur_fonts, line_dash, font_face, font_role, use_fonts, BULLET_HEAVY, BULLET_LVL, para_spec, table_edges, CODE_GUTTER_W, CODE_PAD_Y, OUT, REPO, HL_ROLE, bullet_rows, num_hang, code_lines, code_style, color, color_alpha, fill_spec, bg_spec, load_deck,  # noqa: E402
+from common import (cur_fonts, line_dash, font_face, font_role, use_fonts, BULLET_HEAVY, BULLET_LVL, para_spec, table_edges, CODE_GUTTER_W, CODE_PAD_Y, OUT, REPO, HL_ROLE, bullet_rows, level_hangs, num_hang, code_lines, code_style, color, color_alpha, fill_spec, bg_spec, load_deck,  # noqa: E402
                     pad_of, plan_runs, radius, runs, safe_id, table_grid, tokens, PRESET_GEOM, LINE_ROUTES, arrow_of, prst_dash)
 
 from lxml import etree  # noqa: E402  (python-pptx 의존성)
@@ -846,13 +846,15 @@ def do_bullets(slide, el, page):
     size, sub = float(el.get("size", 20)), float(el.get("subSize", 17))
     lh = float(el.get("lineHeight", 1.55))
     ps = para_spec(el)  # 문단 앞 간격(spaceBefore) · 왼쪽 들여쓰기(indentLeft - 모든 수준의 글 시작에 더함). 뒤 간격은 gap · subGap
-    for i, (t, lvl, after, num) in enumerate(bullet_rows(el)):
+    rows = bullet_rows(el)
+    lhang = level_hangs(rows, size, sub)  # 수준별 내어쓰기 하나(같은 수준의 글이 같은 x - PowerPoint 목록과 같다)
+    for i, (t, lvl, after, num) in enumerate(rows):
         p = tf.paragraphs[0] if i == 0 else tf.add_paragraph()
         sz = size if lvl == 0 else sub
         pPr = para_fmt(p, sz, lh, "left", after, ps["before"])
         glyph, marL0, hang0 = BULLET_LVL[lvl]  # 수준별 기본 글머리 · 글 시작 · 글머리 폭(0 · 1 단계는 전과 같다)
         none = bool(num) and num.get("kind") == "none"
-        hang = 0 if none else num_hang(num["label"], sz, hang0) if num else hang0
+        hang = 0 if none else lhang[lvl]
         marL = marL0 - hang0 + hang + ps["marL"] if ps["marL"] else marL0 - hang0 + hang
         pPr.set("marL", str(int(round(marL * PX))))
         pPr.set("indent", str(-hang * PX))
@@ -1465,6 +1467,7 @@ def selftest(out):
         {"id": "p02", "type": "bullets", "x": 640, "y": 80, "w": 560, "h": 400, "marker": "1.", "start": 5, "spaceBefore": 4, "indentLeft": 10,
          "items": [{"text": "a", "sub": [{"text": "b", "sub": [{"text": "c", "sub": [{"text": "d", "sub": ["e"]}]}]}]}, "f"]},
         {"id": "p03", "type": "text", "x": 80, "y": 320, "w": 500, "h": 80, "text": "작은[[sz:32|큰]][[s1,sz:12|색 작은]]", "size": 20},  # 글자 단위 크기(px → run sz)
+        {"id": "p04", "type": "bullets", "x": 80, "y": 420, "w": 500, "h": 280, "size": 14, "marker": "1.", "items": [str(k) for k in range(1, 12)]},  # 1. ~ 11. - 한 내어쓰기
     ]}, {"id": "s03", "hidden": True, "bg": {"gradient": {"angle": 90, "stops": ["#FFFFFF", "#002F7B"]}}, "elements": []},  # 숨긴 장도 슬라이드 번호를 센다(s07 = 7)  # 배경 그라데이션
         {"id": "s04", "bg": {"image": "assets/brand/logo.png"}, "elements": []},  # 배경 그림(작업 공간에 있으면 blipFill · cover)
         {"id": "s05", "bg": "#123456", "elements": []},  # 글자 bg 는 전과 같은 단색
@@ -1489,6 +1492,7 @@ def selftest(out):
     p01 = (re.search(r"<p:sp>(?:(?!</p:sp>).)*name=\"p01 .*?</p:sp>", xml2, re.S) or re.search("$", "")).group(0)
     p02 = (re.search(r"<p:sp>(?:(?!</p:sp>).)*name=\"p02 .*?</p:sp>", xml2, re.S) or re.search("$", "")).group(0)
     p02_ppr = re.findall(r"<a:pPr\b[^>]*>", p02)
+    p04 = (re.search(r"<p:sp>(?:(?!</p:sp>).)*name=\"p04 .*?</p:sp>", xml2, re.S) or re.search("$", "")).group(0)
     sp = {}  # 요소 id → spPr XML
     for m in re.finditer(r"<p:sp>.*?</p:sp>", xml, re.S):
         nm, pr = re.search(r'name="(e\d\d) ', m.group(0)), re.search(r"<p:spPr>.*?</p:spPr>", m.group(0), re.S)
@@ -1554,6 +1558,8 @@ def selftest(out):
     ]
     checks.append(("프리셋 기하 43종 → prstGeom prst 이름 그대로(차례대로)", re.findall(r'<a:prstGeom prst="([A-Za-z0-9]+)"', xml6) == list(PRESET_GEOM) and len(PRESET_GEOM) == 43))
     cx7 = re.findall(r"<p:cxnSp>.*?</p:cxnSp>", xml7, re.S)
+    checks.append(("번호 1. ~ 11. 목록 = 문단마다 같은 marL · indent(가장 넓은 번호 폭 하나)", len(set(re.findall(r'<a:pPr [^>]*marL="(\d+)" indent="(-?\d+)"', p04))) == 1
+                   and len(re.findall(r'<a:pPr [^>]*marL=', p04)) == 11))
     pg7 = (re.search(r"<p:sp>(?:(?!</p:sp>).)*name=\"pg .*?</p:sp>", xml7, re.S) or re.search("$", "")).group(0)
     checks.append(("{page} → a:fld type=slidenum(글 = 지금 번호 · 굵게 서식 이어받음 · 앞뒤 글은 run)", re.findall(r"<a:(r|fld)\b[^>]*>.*?<a:t>([^<]*)</a:t>", pg7, re.S) == [("r", "쪽 "), ("fld", "7"), ("r", " / "), ("fld", "7"), ("r", "끝")]
                    and pg7.count(f'<a:fld id="{SLIDENUM_ID}" type="slidenum">') == 2 and re.search(r'<a:fld [^>]*><a:rPr [^>]*b="1"', pg7) is not None))

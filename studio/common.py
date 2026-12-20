@@ -1078,6 +1078,15 @@ def num_hang(label, size, hang):
     return max(hang, math.ceil(size * (w + 0.25)))
 
 
+def level_hangs(rows, size, sub):
+    """수준별 내어쓰기 하나(PowerPoint 처럼 같은 목록 · 같은 수준의 글이 같은 x 에서 시작) - 그 수준 행(글머리 없음 제외)의 가장 넓은 번호 폭. render.js levelHangs 와 같다."""
+    out = [b[2] for b in BULLET_LVL]
+    for _t, lvl, _a, num in rows:
+        if not (num and num.get("kind") == "none"):
+            out[lvl] = max(out[lvl], num_hang(num["label"], sub if lvl else size, BULLET_LVL[lvl][2]) if num else BULLET_LVL[lvl][2])
+    return out
+
+
 # ---------- 글머리 종류(marker · subMarker) - 기호 또는 번호 매기기 (render.js markerNum 과 같은 규칙) ----------
 NUM_STYLES = {  # 번호 매기기 종류 → PPTX a:buAutoNum type(None 이면 글자 그대로 buChar)
     "1.": "arabicPeriod", "1)": "arabicParenR", "(1)": "arabicParenBoth", "a.": "alphaLcPeriod", "a)": "alphaLcParenR",
