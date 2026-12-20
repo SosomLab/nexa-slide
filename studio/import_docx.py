@@ -46,7 +46,7 @@ TW = 1440 / 25.4
 HIGHLIGHT = {"yellow": "#ffff00", "green": "#00ff00", "cyan": "#00ffff", "magenta": "#ff00ff", "blue": "#0000ff", "red": "#ff0000", "darkBlue": "#000080",
              "darkCyan": "#008080", "darkGreen": "#008000", "darkMagenta": "#800080", "darkRed": "#800000", "darkYellow": "#808000", "darkGray": "#808080", "lightGray": "#c0c0c0"}
 UNDER = {"double": "double", "dotted": "dot", "dash": "dash", "wave": "wave"}
-JC = {"center": "center", "right": "right", "end": "right", "both": "justify", "distribute": "justify"}
+JC = {"center": "center", "right": "right", "end": "right", "both": "justify", "distribute": "distribute"}
 MAX_IMAGE = 20 * 1024 * 1024
 VERT = ("tbRl", "tbRlV", "tbLrV", "btLr", "tb", "tbV", "rl", "rlV")  # 세로쓰기 글 방향(textDirection)
 M ="{http://schemas.openxmlformats.org/officeDocument/2006/math}"
@@ -855,14 +855,35 @@ class Reader:
                 if left:
                     b["indent"] = left
                 first = mm(v(ind, "firstLine"))
+                hang = mm(v(ind, "hanging"))
                 if first:
                     b["first"] = first
+                elif hang:
+                    b["first"] = -hang  # 내어쓰기(음수)
+                try:  # 글자 단위(1/100 글자) - mm 보다 먼저
+                    fch = int(v(ind, "firstLineChars") or 0) / 100 or -int(v(ind, "hangingChars") or 0) / 100
+                except ValueError:
+                    fch = 0
+                if fch and -20 <= fch <= 20:
+                    b["firstCh"] = round(fch, 2)
+            right = mm(v(ind, "right") or v(ind, "end")) if ind is not None else None
+            if right and -100 <= right <= 200:
+                b["right"] = right
             pf = v(pp("shd"), "fill")
             if pf and re.fullmatch(r"[0-9A-Fa-f]{6}", pf) and pf.lower() != "ffffff":
                 b["fill"] = "#" + pf.lower()
             sp = pp("spacing")
             if sp is not None and v(sp, "line") and v(sp, "lineRule", "auto") == "auto":
                 b["line"] = round(int(v(sp, "line")) / 240, 2)
+            elif sp is not None and v(sp, "line") and str(v(sp, "line")).isdigit() and 1 <= int(v(sp, "line")) / 20 <= 500:  # 고정 · 최소(pt)
+                b["lineExact" if v(sp, "lineRule") == "exact" else "lineMin"] = round(int(v(sp, "line")) / 20, 1)
+            for k in ("before", "after"):  # 문단 앞 · 뒤 간격(pt) - 문단(또는 사용자 스타일)이 직접 정한 것만
+                x_ = v(sp, k) if sp is not None else None
+                if x_ and str(x_).isdigit() and int(x_) / 20 <= 200 and v(sp, k + "Autospacing") not in ("1", "true", "on"):
+                    b[k] = round(int(x_) / 20, 1)
+            for k in ("keepNext", "keepLines"):
+                if on(pp(k)):
+                    b[k] = True
             tabs = pp("tabs")
             if tabs is not None and any(v(t, "val") != "clear" for t in tabs.findall(W + "tab")):
                 self._lose("tabs")

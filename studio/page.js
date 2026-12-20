@@ -278,6 +278,52 @@
     };
     q("#psSize").focus();
   }
+  /** 커서가 있는 문단(본문 · 표 칸 · 글 상자 · 머리말) - 문단 대화 상자가 지금 값을 읽는다 */
+  function caretPara() {
+    const e0 = cur || ed, st0 = e0.state ? e0.state() : null, id = st0 && st0.sel && st0.sel.f && st0.sel.f.id; if (!id) return null;
+    const look = (bs) => { for (const b of bs || []) { if (!b) continue; if (b.id === id) return b; if (b.type === "table") for (const r of b.rows || []) for (const c of r.cells || []) { const x = look(c.blocks); if (x) return x; } } return null; };
+    return look(S.deck.blocks) || (S.deck.objects || []).reduce((a, o) => a || look(o.blocks), null);
+  }
+  /** 문단 대화 상자(DOCX 충실도 6) - 정렬(배분 포함) · 왼쪽/오른쪽 들여쓰기(mm) · 첫 줄 들여쓰기/내어쓰기(mm 또는 글자) · 문단 앞/뒤 간격(pt) ·
+   *  줄 간격(배수 · 고정 pt · 최소 pt) · 다음 문단과 함께 · 줄 나눔 금지. 고른 문단들에 한 번에 건다(빈 칸 = 스타일 그대로 - 필드를 뺀다). 도구줄 들여쓰기 단추(6mm)는 그대로 */
+  function paraDialog() {
+    const b = caretPara(); if (!b) { toast("문단에 커서를 두고 여세요"); return; }
+    const st = P.styleOf(S.deck, b.style), opt = (list, cur) => list.map(([v, t]) => `<option value="${v}" ${v === cur ? "selected" : ""}>${t}</option>`).join("");
+    const val = (x) => (typeof x === "number" && isFinite(x) ? String(x) : "");
+    const fk = b.firstCh ? (b.firstCh > 0 ? "first" : "hang") : b.first ? (b.first > 0 ? "first" : "hang") : "", fv = b.firstCh ? Math.abs(b.firstCh) : b.first ? Math.abs(b.first) : "", fu = b.firstCh ? "ch" : "mm";
+    const lk = b.lineExact ? "exact" : b.lineMin ? "min" : b.line ? "multi" : "", lv = b.lineExact || b.lineMin || b.line || "";
+    const back = document.createElement("div"); back.className = "dlg-back";
+    back.innerHTML = `<div class="dlg" role="dialog" aria-label="문단"><h3>문단</h3><div class="grid">
+      <label>정렬</label><select id="paAlign">${opt([["", "스타일 그대로"], ["left", "왼쪽"], ["center", "가운데"], ["right", "오른쪽"], ["justify", "양쪽"], ["distribute", "배분"]], b.align || "")}</select>
+      <label>들여쓰기 (mm)</label><div style="display:flex;gap:6px;align-items:center"><span>왼쪽</span><input type="number" id="paLeft" min="0" max="200" step="0.5" style="width:72px" value="${val(b.indent)}"><span>오른쪽</span><input type="number" id="paRight" min="-100" max="200" step="0.5" style="width:72px" value="${val(b.right)}"></div>
+      <label>첫 줄</label><div style="display:flex;gap:6px"><select id="paFirstK" style="width:110px">${opt([["", "없음"], ["first", "들여쓰기"], ["hang", "내어쓰기"]], fk)}</select><input type="number" id="paFirstV" min="0" max="100" step="0.5" style="width:72px" value="${fv}"><select id="paFirstU" style="width:72px">${opt([["mm", "mm"], ["ch", "글자"]], fu)}</select></div>
+      <label>간격 (pt)</label><div style="display:flex;gap:6px;align-items:center"><span>앞</span><input type="number" id="paBefore" min="0" max="200" step="1" style="width:72px" value="${val(b.before)}" placeholder="${st.before || 0}"><span>뒤</span><input type="number" id="paAfter" min="0" max="200" step="1" style="width:72px" value="${val(b.after)}" placeholder="${st.after || 0}"></div>
+      <label>줄 간격</label><div style="display:flex;gap:6px"><select id="paLineK" style="width:130px">${opt([["", "스타일 그대로"], ["multi", "배수"], ["exact", "고정 (pt)"], ["min", "최소 (pt)"]], lk)}</select><input type="number" id="paLineV" min="0.5" max="500" step="0.1" style="width:72px" value="${lv}"></div>
+      <label>쪽 나눔</label><div style="display:flex;gap:12px"><label><input type="checkbox" id="paKeepNext" ${b.keepNext ? "checked" : ""}> 다음 문단과 함께</label><label><input type="checkbox" id="paKeepLines" ${b.keepLines ? "checked" : ""}> 줄 나눔 금지</label></div>
+      </div><div class="err" id="paErr"></div><div class="foot"><button class="btn" id="paCancel">취소</button><button class="btn primary" id="paOk">적용</button></div></div>`;
+    document.body.appendChild(back);
+    const q = (s) => back.querySelector(s), close = () => { back.remove(); document.removeEventListener("keydown", onEsc, true); (cur || ed).focus(); };
+    function onEsc(e) { if (e.key === "Escape") { e.stopPropagation(); close(); } }
+    document.addEventListener("keydown", onEsc, true);
+    back.addEventListener("mousedown", (e) => { if (e.target === back) close(); });
+    q("#paCancel").onclick = close;
+    q("#paOk").onclick = () => {
+      const num = (sel, lo, hi, what) => { const t = q(sel).value.trim(); if (t === "") return null; const v = Number(t); if (!isFinite(v) || v < lo || v > hi) throw new Error(`${what}은(는) ${lo}~${hi} 로 적어 주세요`); return v; };
+      try {
+        const a = { align: q("#paAlign").value || null, indent: num("#paLeft", 0, 200, "왼쪽 들여쓰기"), right: num("#paRight", -100, 200, "오른쪽 들여쓰기"),
+          before: num("#paBefore", 0, 200, "문단 앞 간격"), after: num("#paAfter", 0, 200, "문단 뒤 간격"), first: null, firstCh: null, line: null, lineExact: null, lineMin: null,
+          keepNext: q("#paKeepNext").checked || null, keepLines: q("#paKeepLines").checked || null };
+        if (a.right === 0) a.right = null; if (a.indent === 0) a.indent = null;
+        const fk2 = q("#paFirstK").value, fv2 = num("#paFirstV", 0, 100, "첫 줄 값");
+        if (fk2 && fv2) { const sgn = fk2 === "hang" ? -1 : 1; if (q("#paFirstU").value === "ch") { if (fv2 > 20) throw new Error("글자 단위는 20 글자까지입니다"); a.firstCh = sgn * fv2; } else a.first = sgn * fv2; }
+        const lk2 = q("#paLineK").value, lv2 = lk2 ? num("#paLineV", lk2 === "multi" ? 0.5 : 1, lk2 === "multi" ? 10 : 500, "줄 간격") : null;
+        if (lk2 && lv2) a[{ multi: "line", exact: "lineExact", min: "lineMin" }[lk2]] = lv2;
+        fmtEd().blockAttrs(a);
+      } catch (err) { q("#paErr").textContent = err.message; return; }
+      close(); updTools();
+    };
+    q("#paAlign").focus();
+  }
   /** 확대 - 종이를 화면에서만 키우고 줄인다(CSS zoom). "fit" 은 창 너비에 종이를 맞춘다. 고른 값은 이 브라우저에 기억한다 */
   function applyZoom(v) {
     const paper = $("#paper"), box = S.box; if (!box) return;
@@ -2811,10 +2857,11 @@
       if (cc) h += tableProps(cc, seg);
       h += `<div class="sec"><h3>${inCell ? "표 칸의 문단" : b.type === "table" ? "표" : "문단"}${b && T.isText(b) ? ` <span class="hint">${T.length(b.runs)}자</span>` : ""}</h3><div class="pp">
         ${b && T.isText(b) ? `<label>스타일</label><select data-pa="style">${Object.entries(S.deck.styles).map(([k, v]) => `<option value="${esc(k)}"${k === style ? " selected" : ""}>${esc(v.name || k)}</option>`).join("")}</select>` : ""}
-        <label>정렬</label>${seg("pa-align", [["left", "왼쪽"], ["center", "가운데"], ["right", "오른쪽"], ["justify", "양쪽"]], align)}
+        <label>정렬</label>${seg("pa-align", [["left", "왼쪽"], ["center", "가운데"], ["right", "오른쪽"], ["justify", "양쪽"], ["distribute", "배분"]], align)}
         ${b && T.isText(b) ? `<label>줄 간격</label><select data-pa="line">${NexaFormat.options(NexaFormat.LINES, "기본", b.line)}</select>
         <label>바탕</label>${moreColor(seg("pa-fill", withNow([["", "없음"], ["#e6e6e6", "회색"], ["#fff59d", "노랑"], ["#e3f2fd", "하늘"]], b.fill || ""), b.fill || ""), "pa-fill", b.fill)}
         <label>목록</label>${seg("pa-list", [["", "없음"], ["bullet", "글머리"], ["number", "번호"], ["check", "확인란"]], (b.list && b.list.kind) || "")}` : ""}
+        ${b && T.isText(b) ? `<div class="full"><button class="chip sm" data-pa-dlg="1" title="간격 · 줄 간격(고정 · 최소) · 들여쓰기 · 첫 줄 · 쪽 나눔 규칙">문단 서식…</button></div>` : ""}
         </div>${inCell ? `<div class="hint" style="margin-top:8px">${cc ? "칸에서 오른쪽 단추 메뉴로도 같은 일을 할 수 있습니다." : "행·열·합치기는 칸에서 오른쪽 단추 메뉴."}</div>` : ""}</div>`;
     } else h += `<div class="sec"><h3>선택 없음</h3><div class="hint">문단·그림·도형을 고르면 그 속성이 여기에 보입니다.</div></div>`;
     const pg = S.deck.page || {}, cols = (pg.columns || {}).count || 1, colw = colWLabel(pg.columns || {});
@@ -2826,6 +2873,7 @@
     const t = e.target.closest("button"); if (!t) return;
     const d = t.dataset, po = t.closest("[data-po]"), pb = t.closest("[data-pb]"), pr = t.closest("[data-pr]");
     if (d.pdSetup) return pageSetup();
+    if (d.paDlg) return paraDialog();
     if (pr) {  // 글자처럼 놓인 그림 - 지우기 · 배치 바꾸기(본문 문단만)
       const at = { id: pr.dataset.pr, off: +pr.dataset.prOff }, e0 = cur || ed;
       if (d.prDel) e0.setImage(at, null);
@@ -3213,7 +3261,7 @@
       else if (b.dataset.align) fmtEd().blockAttrs({ align: b.dataset.align === "left" ? null : b.dataset.align });
       else if (!body && (b.dataset.list || ["indent", "outdent", "break", "clear", "table", "gloss"].includes(b.dataset.act))) toast("표 칸 안에서는 아직 쓸 수 없습니다");
       else if (b.dataset.list) setList(b.dataset.list);
-      else ({ undo, redo, indent: () => shiftLevel(1), outdent: () => shiftLevel(-1), break: insertBreak, setup: pageSetup,
+      else ({ undo, redo, indent: () => shiftLevel(1), outdent: () => shiftLevel(-1), break: insertBreak, setup: pageSetup, para: paraDialog,
         table: () => tablePicker(b), cols: () => colsMenu(b), shape: () => shapeMenu(b), image: () => $("#inImage").click(), link: setLink, ruby: setRuby, gloss: glossTable, fn: setFn, endnote: setEn, find: () => openFind(true),
         shade: () => { const e0 = cur || ed, st0 = e0.state(), b0 = st0.sel && e0 === ed ? blockAt(st0.sel.f.id) : null; e0.blockAttrs({ fill: b0 && b0.fill ? null : "#e6e6e6" }); },
         clear: () => { const s = ed.selection(); if (s) { snapshot("format"); let bs = blocks(); for (const x of T.spans(bs, s.a, s.f)) bs = bs.map((y, k) => (k === x.i ? { ...y, runs: T.clearMarks(y.runs, x.from, x.to, ["link"]) } : y)); S.deck.blocks = bs; ed.refresh(s); afterChange(); } },

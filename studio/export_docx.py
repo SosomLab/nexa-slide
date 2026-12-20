@@ -36,7 +36,7 @@ XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
 DEFAULT_FONTS = {"body": "맑은 고딕", "title": "맑은 고딕", "heading": "맑은 고딕", "mono": "Consolas"}
 DEFAULT_COLORS = {"accent": "C8553D", "muted": "7A756D", "ink": "1F1F1F"}
 UNDERLINE = {"double": "double", "dot": "dotted", "dash": "dash", "wave": "wave"}
-JC = {"left": "left", "center": "center", "right": "right", "justify": "both"}
+JC = {"left": "left", "center": "center", "right": "right", "justify": "both", "distribute": "distribute"}
 LIST_INDENT = 6  # mm - 화면 page-render.js 와 같다
 IMG_TYPES = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "gif": "image/gif"}
 # 스타일 → Word 내장 스타일 id · 이름(Word 의 탐색 창 · 자동 목차 · 스타일 갤러리가 알아본다 - 이름은 Word 가 제 언어로 보인다). 그 밖의 스타일은 키 그대로(사용자 스타일)
@@ -186,27 +186,46 @@ def _runs(runs, ctx):
 
 def _ppr(b, ctx, num=None, style_ids=None):
     """문단 속성 - 스타일 · 목록 · 정렬 · 들여쓰기(스타일에 있는 것은 스타일이 낸다 - 여기는 문단이 직접 정한 것만)."""
+    # pPr 안의 순서(스키마): pStyle → keepNext → keepLines → numPr → shd → spacing → ind → jc
     x = []
+    isnum = lambda k: isinstance(b.get(k), (int, float)) and not isinstance(b.get(k), bool)  # noqa: E731
     st = b.get("style")
     if st and (style_ids is None or st in style_ids) and st != "body":
         x.append(f'<w:pStyle w:val="{_sid(st)}"/>')
+    if b.get("keepNext") is True:  # 다음 문단과 함께
+        x.append("<w:keepNext/>")
+    if b.get("keepLines") is True:  # 줄 나눔 금지(문단을 쪽에서 나누지 않는다)
+        x.append("<w:keepLines/>")
     if num:
         x.append(f'<w:numPr><w:ilvl w:val="{num[1]}"/><w:numId w:val="{num[0]}"/></w:numPr>')
+    fill = ctx.color(b.get("fill"))
+    if fill:  # 문단 음영
+        x.append(f'<w:shd w:val="clear" w:color="auto" w:fill="{fill}"/>')
+    sp = []  # 문단이 직접 정한 앞 · 뒤 간격(pt) · 줄 간격(고정 pt > 최소 pt > 배수 - 하나만)
+    for k in ("before", "after"):
+        if isnum(k) and b[k] >= 0:
+            sp.append(f'w:{k}="{int(round(b[k] * 20))}"')
+    if isnum("lineExact") and b["lineExact"] > 0:
+        sp.append(f'w:line="{int(round(b["lineExact"] * 20))}" w:lineRule="exact"')
+    elif isnum("lineMin") and b["lineMin"] > 0:
+        sp.append(f'w:line="{int(round(b["lineMin"] * 20))}" w:lineRule="atLeast"')
+    elif isnum("line") and b["line"] > 0:
+        sp.append(f'w:line="{int(round(b["line"] * 240))}" w:lineRule="auto"')
+    if sp:
+        x.append("<w:spacing " + " ".join(sp) + "/>")
     ind = []
     if b.get("indent") is not None and not num:
         ind.append(f'w:left="{tw(b["indent"])}"')
     elif num and b.get("indent"):
         ind.append(f'w:left="{tw(b["indent"] + (num[1] + 1) * LIST_INDENT)}" w:hanging="{tw(LIST_INDENT)}"')
-    if b.get("first") is not None:
+    if isnum("right") and b["right"]:  # 오른쪽 들여쓰기(mm)
+        ind.append(f'w:right="{tw(b["right"])}"')
+    if isnum("firstCh") and b["firstCh"]:  # 첫 줄 들여쓰기 · 내어쓰기(글자 - 1/100 글자 단위)
+        ind.append(f'w:firstLineChars="{int(round(b["firstCh"] * 100))}"' if b["firstCh"] > 0 else f'w:hangingChars="{int(round(-b["firstCh"] * 100))}"')
+    elif b.get("first") is not None:
         ind.append(f'w:firstLine="{tw(b["first"])}"' if b["first"] >= 0 else f'w:hanging="{tw(-b["first"])}"')
     if ind:
         x.append("<w:ind " + " ".join(ind) + "/>")
-    fill = ctx.color(b.get("fill"))
-    if fill:  # 문단 음영 - pPr 안의 순서: pStyle → numPr → shd → spacing → ind → jc
-        x.insert(sum(1 for e in x if e.startswith(("<w:pStyle", "<w:numPr"))), f'<w:shd w:val="clear" w:color="auto" w:fill="{fill}"/>')
-    if isinstance(b.get("line"), (int, float)) and not isinstance(b.get("line"), bool) and b["line"] > 0:  # 문단이 직접 정한 줄 간격(배수)
-        at = sum(1 for e in x if e.startswith(("<w:pStyle", "<w:numPr", "<w:shd")))  # pPr 안의 순서: pStyle → numPr → shd → spacing → ind → jc
-        x.insert(at, f'<w:spacing w:line="{int(round(b["line"] * 240))}" w:lineRule="auto"/>')
     if b.get("align") in JC:
         x.append(f'<w:jc w:val="{JC[b["align"]]}"/>')
     return "<w:pPr>" + "".join(x) + "</w:pPr>" if x else ""

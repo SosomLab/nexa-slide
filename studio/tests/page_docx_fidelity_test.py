@@ -208,6 +208,28 @@ check("사용자 스타일 - 문단 서식(정렬 · 음영) 풀기", b0.get("al
 check("사용자 스타일 - 글자 서식(기준 스타일 포함) 풀기 + 문자 스타일", b0["runs"] == [{"t": "노트", "b": True, "i": True, "c": "#c00000", "size": 14.0}, {"t": "표시", "b": True, "i": True, "c": "#c00000", "size": 14.0, "u": "double"}], b0["runs"])
 check("기본 Normal · 링크 문자 스타일은 풀지 않는다", b1["runs"] == [{"t": "보통링크"}] and "align" not in b1, b1)
 
+# 6. 문단 - 앞/뒤 간격 · 줄 간격 고정/최소 · 오른쪽 들여쓰기 · 첫 줄(mm · 글자) · 배분 정렬 · 다음 문단과 함께 · 줄 나눔 금지
+PB = [{"id": "p1", "type": "p", "runs": [{"t": "가"}], "before": 12, "after": 3.5, "lineExact": 18, "right": 10, "firstCh": 2, "align": "distribute", "keepNext": True},
+      {"id": "p2", "type": "p", "runs": [{"t": "나"}], "after": 0, "lineMin": 14, "first": -5, "indent": 10, "keepLines": True},
+      {"id": "p3", "type": "p", "runs": [{"t": "다"}], "line": 1.2, "firstCh": -1.5}]
+doc, data = build(PB)
+check("문단 필드 검사 통과", P.validate(doc) is None, P.validate(doc))
+dx = part(data, "word/document.xml")
+check("pPr 순서 - keepNext → spacing(before · after · exact) → ind(right · firstLineChars) → jc distribute",
+      '<w:pPr><w:keepNext/><w:spacing w:before="240" w:after="70" w:line="360" w:lineRule="exact"/><w:ind w:right="567" w:firstLineChars="200"/><w:jc w:val="distribute"/></w:pPr>' in dx, dx[:600])
+check("pPr - keepLines · atLeast · 내어쓰기 mm · hangingChars", '<w:keepLines/>' in dx and 'w:after="0" w:line="280" w:lineRule="atLeast"' in dx and 'w:hanging="283"' in dx and 'w:hangingChars="150"' in dx, dx)
+d2, _, _ = back(data)
+keys = ("before", "after", "lineExact", "lineMin", "line", "right", "firstCh", "first", "indent", "align", "keepNext", "keepLines")
+got = [{k: b[k] for k in keys if k in b} for b in d2["blocks"] if b["type"] == "p"][:3]
+want = [{k: b[k] for k in keys if k in b} for b in PB]
+check("왕복 - 문단 서식이 그대로", got == want, got)
+for bad in ({"before": -1}, {"lineExact": 0}, {"firstCh": 30}, {"keepNext": False}, {"align": "middle"}):
+    e = P.validate(P.normalize({**P.new_page("v", "v"), "blocks": [{"id": "z", "type": "p", "runs": [], **bad}]}))
+    check(f"문단 필드 검사 - 틀린 값 거절 {bad}", e is not None, e)
+_, plain = build([{"id": "q", "type": "p", "runs": [{"t": "보통"}]}, {"id": "r", "type": "p", "line": 1.5, "first": 4, "runs": [{"t": "줄"}]}])
+px = part(plain, "word/document.xml")
+check("새 필드가 없으면 전과 같은 글", '<w:p><w:r><w:t xml:space="preserve">보통</w:t></w:r></w:p>' in px and '<w:pPr><w:spacing w:line="360" w:lineRule="auto"/><w:ind w:firstLine="227"/></w:pPr>' in px, px)
+
 print()
 print(f"실패 {len(fails)} / {n}" if fails else f"전부 통과 ({n}사례)")
 sys.exit(1 if fails else 0)

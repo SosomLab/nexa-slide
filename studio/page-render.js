@@ -98,15 +98,23 @@
     if (st.italic) css.fontStyle = "italic";
     if (st.color) css.color = ctx.color ? ctx.color(st.color) : st.color;
     const line = block.line !== undefined ? block.line : st.line;  // 문단이 직접 정한 줄 간격이 스타일보다 먼저
-    if (line) css.lineHeight = String(line);
-    css.marginTop = (st.before || 0) + "pt"; css.marginBottom = (st.after || 0) + "pt";
-    const align = block.align || st.align; if (align) css.textAlign = align;
+    const num = (k) => typeof block[k] === "number" && isFinite(block[k]);  // 문단이 직접 정한 서식(있을 때만 - page_doc.PARA_NUM)
+    if (num("lineExact") && block.lineExact > 0) css.lineHeight = block.lineExact + "pt";  // 줄 간격 고정(pt) > 최소(pt) > 배수
+    else if (num("lineMin") && block.lineMin > 0) css.lineHeight = `max(${line || 1.2}em, ${block.lineMin}pt)`;
+    else if (line) css.lineHeight = String(line);
+    css.marginTop = (num("before") ? block.before : st.before || 0) + "pt"; css.marginBottom = (num("after") ? block.after : st.after || 0) + "pt";
+    const align = block.align || st.align;
+    if (align === "distribute") { css.textAlign = "justify"; css.textAlignLast = "justify"; }  // 배분 정렬 - 마지막 줄까지 양쪽
+    else if (align) css.textAlign = align;
     const lv = block.list ? (block.list.level || 0) + 1 : 0;
     const indent = (block.indent !== undefined ? block.indent : st.indent || 0) + lv * LIST_INDENT;
     if (indent) css.paddingLeft = indent + "mm";
+    const right = num("right") ? block.right : 0;  // 오른쪽 들여쓰기(mm)
+    if (right) css.paddingRight = right + "mm";
     const fill = block.fill !== undefined ? block.fill : st.fill;  // 문단 음영 - 배경색(상자처럼 보이게 안쪽 여백을 조금 둔다)
-    if (fill) { css.backgroundColor = ctx.color ? ctx.color(fill) : fill; css.paddingRight = "2mm"; css.paddingLeft = (indent + 2) + "mm"; css.paddingTop = "1mm"; css.paddingBottom = "1mm"; }
-    if (block.first !== undefined || st.first) css.textIndent = (block.first !== undefined ? block.first : st.first) + "mm";
+    if (fill) { css.backgroundColor = ctx.color ? ctx.color(fill) : fill; css.paddingRight = (right + 2) + "mm"; css.paddingLeft = (indent + 2) + "mm"; css.paddingTop = "1mm"; css.paddingBottom = "1mm"; }
+    if (num("firstCh") && block.firstCh) css.textIndent = block.firstCh + "em";  // 첫 줄 들여쓰기 · 내어쓰기(글자) - mm 보다 먼저
+    else if (block.first !== undefined || st.first) css.textIndent = (block.first !== undefined ? block.first : st.first) + "mm";
     return css;
   }
   /** 문단 요소 꾸미기 - 스타일·정렬·들여쓰기와 목록 머리 기호(::before 가 data-marker 를 그린다) */
@@ -208,6 +216,7 @@
     applyReserve(el, reserveOf(doc, block.id));
     applyFloat(el, floatOf(doc, block.id), !!block.list);
     el.classList.add("pg-p"); if (block.style) el.dataset.style = block.style;
+    for (const k of ["keepNext", "keepLines"]) { if (block[k] === true) el.dataset[k] = "1"; else delete el.dataset[k]; }  // 쪽 나눔(page-flow)이 읽는다 - 다음 문단과 함께 · 줄 나눔 금지
     if (block.list) { el.classList.add("pg-li"); el.dataset.marker = marker || ""; el.dataset.list = block.list.kind; if (block.list.done) el.classList.add("done"); }
   }
 

@@ -246,7 +246,17 @@
     }
 
     const CS = !!(opt && opt.colSplit);
-    for (const it of items) {
+    /** 다음 문단과 함께(keepNext - 1단 구역) - 이 블록은 이 쪽에 들어가도 다음 블록의 첫 줄(표면 첫 행)이 이 쪽에 못 들어가면 이 블록째 다음 쪽으로(이미 쪽 머리면 그대로).
+     *  다음 블록도 keepNext 면 이어서 본다(제목 둘 + 본문 첫 줄 - Word 와 같다 · 쪽보다 길어지면 멈춘다) */
+    const keepWithNext = (k) => {
+      let j = k, last = null;
+      while (j < items.length && items[j].keepNext && items[j].kind === "p") { j++; if (j < items.length && items[j].bottom - items[k].top > H) return false; }
+      last = items[j]; if (!last || (last.cols > 1) || (last.kind !== "p" && last.kind !== "table")) return false;
+      const L = last.kind === "p" ? (linesOf && linesOf(last)) || [] : null, first = last.kind === "p" ? (L[0] ? L[0].bottom : last.bottom) : (last.rows && last.rows[0] ? last.rows[0].bottom : last.bottom);
+      return first + shift > room(0) + EPS;
+    };
+    for (let ii = 0; ii < items.length; ii++) {
+      const it = items[ii];
       const cn = it.cols > 1 ? it.cols : 1;
       if (Math.abs(carry) > EPS) { emitPush(it, carry, false); carry = 0; }  // 앞 문단이 단을 넘어가며 생긴 이동을 이 블록의 실제 자리로 옮긴다
       if (n === 1 && cn === 1) settle(it.top + shift);
@@ -276,11 +286,14 @@
         if (over && CS && it.kind === "p" && !it.nosplit && colPara(it)) { /* 단 경계에서 나눴다(각주 자리는 줄마다 잡았다) */ }
         else if (over && CS && it.kind === "table" && !it.nosplit && colTable(it)) { /* 행 사이에서 나눴다(각주 자리는 행마다) */ }
         else { if (over && it.top + shift > slotTop() + EPS) moveSlot(it); take(fn); place[it.id] = col; }
+      } else if (it.kind === "p" && it.keepLines && it.bottom + shift > room(fn) + EPS && it.top + shift > start(page) + EPS && it.bottom - it.top <= H - (fn || 0)) {
+        push(it); take(fn);  // 줄 나눔 금지(keepLines) - 문단째 다음 쪽으로(쪽보다 긴 문단은 보통처럼 나눈다)
       } else if (it.bottom + shift > room(fn) + EPS) {
         if (it.kind === "p") para(it);
         else if (it.kind === "table") table(it);
         else { if (it.top + shift > start(page) + EPS) push(it); take(fn); }
-      } else take(fn);
+      } else if (it.keepNext && it.kind === "p" && it.top + shift > start(page) + EPS && keepWithNext(ii)) { push(it); take(fn); }  // 다음 문단과 함께 - 다음 블록 첫 줄이 이 쪽에 못 들어간다
+      else take(fn);
       mark(it.bottom + shift);
       prevBottom = it.bottom;
     }
@@ -349,6 +362,7 @@
         if (own) applied.push({ id, type: "push", h: own });
         if (el._pgCol) applied.push({ id, type: "col", at: el._pgCol, h: 0 });
         const it = { id, el, kind: kindOf(el), top: y(r.top) - A - own, base: A + own, z, y };
+        if (el.dataset.keepNext) it.keepNext = true; if (el.dataset.keepLines) it.keepLines = true;  // 문단 쪽 나눔 규칙(decorate 가 단다)
         it.refs = refsOf(el); it.fn = it.refs.reduce((a, x) => a + x.h, 0); it.cols = el._pgN || 1; it.colLine = !!el._pgLine; it.step = el._pgStep || 0; it.gapPx = el._pgGap || 0;
         let inner = 0;
         if (it.kind === "table") {

@@ -327,5 +327,15 @@ const ubrief = (r) => r.breaks.map((b) => b.type === "colsplit" ? `${b.id}:colsp
     // 첫 행도 안 들어간다 → 표째 둘째(넓은) 단으로 - 줄이지 않고 통째(30행 1500 은 넘치지만 예전 동작 그대로)
     check("97 첫 행도 안 들어가 넓은 단으로 넘어간 표 - 통째", rbrief(r) === "t:push:-980" && r.place.t === 1, rbrief(r) + J(r.place)); }
 }
+// 문단 쪽 나눔 규칙(DOCX 충실도 6) - keepNext(다음 문단과 함께) · keepLines(줄 나눔 금지)
+{ // 제목(50) 이 쪽 끝(900~950)에 들어가도 다음 문단의 첫 줄(950~1010)이 못 들어가면 제목째 다음 쪽으로
+  const items = stack([900, { h: 50, kind: "p", keepNext: true }, { h: 300, kind: "p" }]); const r = F.plan(items, H, G, (it) => lines(it, it.bottom - it.top >= 300 ? 5 : 1, 60));
+  check("98 keepNext - 다음 문단 첫 줄이 안 들어가면 제목째 다음 쪽", brief(r).startsWith("b1:push:300") && r.pages === 2, brief(r)); }
+{ const items = stack([900, { h: 50, kind: "p" }, { h: 300, kind: "p" }]); const r = F.plan(items, H, G, (it) => lines(it, it.bottom - it.top >= 300 ? 5 : 1, 60));
+  check("99 keepNext 없으면 전처럼 제목은 이 쪽에 남는다", !brief(r).includes("b1:push"), brief(r)); }
+{ const items = stack([800, { h: 400, kind: "p", keepLines: true }]); const r = F.plan(items, H, G, (it) => lines(it, 8, 50));
+  check("100 keepLines - 나누지 않고 문단째 다음 쪽", brief(r) === "b1:push:400" && r.pages === 2, brief(r)); }
+{ const items = stack([{ h: 2500, kind: "p", keepLines: true }]); const r = F.plan(items, H, G, (it) => lines(it, 50, 50));
+  check("101 keepLines 라도 쪽보다 긴 문단은 나눈다", brief(r) === "b0:split@20:200 b0:split@40:200", brief(r)); }
 console.log(`RESULT ${fail ? "FAIL" : "PASS"} ${n - fail}/${n}`);
 process.exit(fail ? 1 : 0);

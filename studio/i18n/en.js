@@ -824,6 +824,10 @@
     "계산 옵션: 수동 - 고쳐도 딸린 수식은 다시 계산하지 않습니다(F9 지금 계산 · Shift+F9 시트 계산)": "Calculation options: Manual - dependent formulas are not recalculated when you edit (F9 Calculate Now · Shift+F9 Calculate Sheet)",
     "계산 옵션: 자동 - 고칠 때마다 다시 계산합니다": "Calculation options: Automatic - recalculates on every edit",
   });
+  // 페이지 편집기 DOCX 충실도(문단 · 글자 · 목록 · 머리말 대화 상자의 알림 - 편집기는 #toast 만 번역)
+  Object.assign(en.dict, {
+    "문단에 커서를 두고 여세요": "Place the cursor in a paragraph first",
+  });
   // 분리형 단추 · 크기 칸의 풍선말(title · aria-label = "<이름> - <값>") - 묶음 = 이름 + 값이라 조각(' · ') 번역보다 먼저(whole) · 이름과 값을 따로 번역한다
   en.patterns.push(
     [/^(.+) - 마지막 설정 다시 적용$/, (m, a) => `${t(a)} - reapply the last setting`, "whole"],

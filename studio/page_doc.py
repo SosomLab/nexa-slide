@@ -37,7 +37,12 @@ OBJ_SHAPES = shape_style.shape_kinds("page")  # rect · round · ellipse · line
 OBJ_LINES = shape_style.shape_kinds("page", "line")  # line · arrow
 OBJ_DASH = ("solid", "dash", "dot")
 SIZES = {"A4": (210, 297), "A5": (148, 210), "B5": (182, 257), "Letter": (215.9, 279.4), "Legal": (215.9, 355.6)}  # mm(세로 방향 기준)
-ALIGN = ("left", "center", "right", "justify")
+ALIGN = ("left", "center", "right", "justify", "distribute")  # distribute = 배분 정렬(마지막 줄까지 양쪽 - Word jc distribute)
+# 문단이 직접 정한 서식(있을 때만 - 없으면 스타일 그대로). 검사 = (최소, 최대) · True = 켬만(끄려면 필드를 뺀다)
+#   before · after = 문단 앞 · 뒤 간격(pt) · lineExact = 줄 간격 고정(pt) · lineMin = 줄 간격 최소(pt) - line(배수)과 함께 쓰지 않는다(lineExact > lineMin > line 차례로 하나만 쓰인다)
+#   right = 오른쪽 들여쓰기(mm) · firstCh = 첫 줄 들여쓰기(글자 - 음수 = 내어쓰기 · first(mm)보다 먼저) · keepNext = 다음 문단과 함께 · keepLines = 줄 나눔 금지
+PARA_NUM = {"before": (0, 200), "after": (0, 200), "lineExact": (1, 500), "lineMin": (1, 500), "right": (-100, 200), "firstCh": (-20, 20)}
+PARA_FLAG = ("keepNext", "keepLines")
 ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
 
 DEFAULT_PAGE = {"size": "A4", "orient": "portrait", "margin": {"t": 25, "r": 20, "b": 25, "l": 20},
@@ -385,6 +390,12 @@ def _check_blocks(bs, where, styles, depth=0):
             e = _check_runs(b.get("runs"), w)
             if e:
                 return e
+            for k, (lo, hi) in PARA_NUM.items():
+                if k in b and not (isinstance(b[k], (int, float)) and not isinstance(b[k], bool) and lo <= b[k] <= hi):
+                    return f"{w}: {k} 는 {lo}~{hi} 의 수"
+            for k in PARA_FLAG:
+                if k in b and b[k] is not True:
+                    return f"{w}: {k} = true(끄려면 필드를 뺀다)"
             if "list" in b:  # 목록은 문단의 속성이다(Word 의 번호 매기기와 같다) - 이어진 목록 문단이 한 목록
                 ls = b["list"]
                 if not isinstance(ls, dict) or ls.get("kind") not in LIST_KINDS:
