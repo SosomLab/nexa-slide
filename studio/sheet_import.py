@@ -145,10 +145,11 @@ def import_xlsx(src, title=None):
             tbl = idx_colors if ix < len(idx_colors) and idx_colors[ix] else INDEXED
             return "#" + tbl[ix][-6:].upper() if ix < len(tbl) else None
         return None
-    ss = []
+    ss, ss_si = [], []
     if "xl/sharedStrings.xml" in names:
         for si in ET.fromstring(z.read("xl/sharedStrings.xml")).iter(N + "si"):
             ss.append("".join(t.text or "" for t in si.iter(N + "t")))
+            ss_si.append(si if si.find(N + "r") is not None else None)  # 칸 안 일부 글자 서식(rich text) - 칸에서 runs 로(rich_runs)
     st = ET.fromstring(z.read("xl/styles.xml")) if "xl/styles.xml" in names else None
     idx_colors = [c.get("rgb") or "" for c in st.iter(N + "rgbColor")] if st is not None else []  # <colors><indexedColors> - 통합 문서가 바꾼 옛 색 표
     fmts ={int(n.get("numFmtId")): n.get("formatCode") for n in (st.iter(N + "numFmt") if st is not None else [])}
@@ -305,6 +306,9 @@ def import_xlsx(src, title=None):
             o = dict(style(c.get("s") or "0"))
             if t == "s" and val is not None:
                 o["v"] = ss[int(val)] if int(val) < len(ss) else ""
+                rr = rich_runs(ss_si[int(val)], color, base_font) if int(val) < len(ss_si) and ss_si[int(val)] is not None else None
+                if rr:
+                    o["runs"] = rr
             elif t == "inlineStr":
                 o["v"] = "".join(tt.text or "" for tt in c.iter(N + "t"))
             elif t == "b" and val is not None:
@@ -517,6 +521,47 @@ def import_xlsx(src, title=None):
 
 DV_TYPES = {"whole": "whole", "decimal": "decimal", "date": "date", "time": "time", "textLength": "textLength", "custom": "custom", "none": "any"}
 DV_OPS = {"between": "between", "notBetween": "notBetween", "equal": "eq", "notEqual": "ne", "greaterThan": "gt", "lessThan": "lt", "greaterThanOrEqual": "ge", "lessThanOrEqual": "le"}
+
+
+def rich_runs(si, color, base_font):
+    """공유 문자열의 서식 있는 조각(<r><rPr>) → 칸 runs [{t, b, i, u, s, c, size, font, sup, sub}] | None(서식 조각이 없거나 글이 다르면).
+    통합 문서 기본 글꼴 · 크기와 같은 값 · 테마 글자색(tx1)은 적지 않는다(엑셀은 조각마다 글꼴 전부를 적는다 - 우리가 내보낸 것을 다시 읽으면 같은 runs).
+    모양(키 이름)은 페이지 · 슬라이드 글 조각(nexa-text runs)과 같다 - 크기는 pt."""
+    runs = []
+    for r in si.findall(N + "r"):
+        o = {"t": "".join(x.text or "" for x in r.findall(N + "t"))}
+        rp = r.find(N + "rPr")
+        on = lambda tag: rp is not None and rp.find(N + tag) is not None and rp.find(N + tag).get("val") not in ("0", "false")  # noqa: E731
+        if on("b"):
+            o["b"] = True
+        if on("i"):
+            o["i"] = True
+        if rp is not None and rp.find(N + "u") is not None and rp.find(N + "u").get("val") != "none":
+            o["u"] = True
+        if on("strike"):
+            o["s"] = True
+        if rp is not None:
+            sz = rp.find(N + "sz")
+            if sz is not None and sz.get("val"):
+                v = float(sz.get("val"))
+                if v != base_font.get("size"):
+                    o["size"] = int(v) if v.is_integer() else v
+            fn = rp.find(N + "rFont")
+            if fn is not None and fn.get("val") and fn.get("val") != base_font.get("name"):
+                o["font"] = fn.get("val")
+            ce = rp.find(N + "color")
+            if ce is not None and ce.get("theme") != "1":
+                c = color(ce)
+                if c:
+                    o["c"] = c
+            va = rp.find(N + "vertAlign")
+            if va is not None and va.get("val") in ("superscript", "subscript"):
+                o["sup" if va.get("val") == "superscript" else "sub"] = True
+        if o["t"]:
+            runs.append(o)
+    if not any(len(x) > 1 for x in runs):
+        return None
+    return runs
 
 
 def dv_of(dv):

@@ -385,13 +385,28 @@ def chart_check():
     check("차트 - 차트 없는 문서는 차트 파트 · drawings · 경고 없음", not [k for k in parts if "chart" in k] and "drawings" not in tabs[0] and not warnings, (list(parts), warnings))
 
 
+# ---------------------------------------------------------------- 14. 칸 안 일부 글자 서식(runs ↔ 엑셀 rich string)
+def rich_check():
+    runs = [{"t": "굵게 ", "b": True}, {"t": "빨강", "c": "#FF0000", "size": 14}, {"t": " 보통 "}, {"t": "기울임밑줄", "i": True, "u": True, "s": True, "font": "Arial"}, {"t": "2", "sup": True}]
+    v = "".join(r["t"] for r in runs)
+    cells = {"A1": {"v": v, "runs": runs}, "A2": {"v": "고친 글", "runs": runs}, "A3": {"v": "한 조각", "runs": [{"t": "한 조각", "b": True}]}, "A4": {"f": "=A1", "runs": runs}}
+    tabs, warnings, parts = roundtrip(doc_of({"cells": cells}), "rich.xlsx")
+    c = tabs[0]["cells"]
+    sst = parts.get("xl/sharedStrings.xml", "")
+    check("rich - 왕복(굵게 · 색 · 크기 · 기울임 · 밑줄 · 취소선 · 글꼴 · 위 첨자) · 파일은 <r><rPr>", cell(tabs[0], "A1") == {"v": v, "runs": runs} and "<r><rPr><b/>" in sst, (c.get("A1"), sst[:400]))
+    check("rich - 글이 runs 와 다른 칸(고친 칸) · 수식 칸은 보통 글 · 한 조각은 칸 서식으로(runs 없음)", "runs" not in cell(tabs[0], "A2") and "runs" not in cell(tabs[0], "A4") and "runs" not in cell(tabs[0], "A3"),
+          (c.get("A2"), c.get("A3"), c.get("A4")))
+    _, _, p0 = roundtrip(doc_of({"cells": {"A1": {"v": v}}}), "rich-0.xlsx")
+    check("rich - runs 없는 문서는 rich string 을 쓰지 않는다", "<r>" not in p0.get("xl/sharedStrings.xml", ""), p0.get("xl/sharedStrings.xml", "")[:200])
+
+
 def main():
     for st in (sys.stdout, sys.stderr):
         try:
             st.reconfigure(encoding="utf-8", errors="replace")
         except Exception:  # noqa: BLE001
             pass
-    for fn in [links_check, align_check, tabs_check, look_check, dv_check, print_check, protect_check, outline_check, warn_check, cond_check, exact_check, table_check, chart_check]:
+    for fn in [links_check, align_check, tabs_check, look_check, dv_check, print_check, protect_check, outline_check, warn_check, cond_check, exact_check, table_check, chart_check, rich_check]:
         try:
             fn()
         except Exception as e:  # noqa: BLE001 - 한 묶음이 죽어도 나머지는 돈다

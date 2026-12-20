@@ -372,6 +372,18 @@
     try { return NexaNumFmt.format(v, o.fmt); } catch (e) { return { text: typeof v === "number" ? generalNum(v) : String(v), color: null }; }
   }
   function display(raw) { return fmtShow(raw).text; }
+  /** 칸 안 일부 글자 서식(runs - 가져온 엑셀 rich text · 페이지 · 슬라이드 글 조각과 같은 키 b i u s c size(pt) font sup sub) → 칸 글 HTML.
+   *  쓰는 때 = 수식이 아닌 글 칸이고 보이는 글이 값 그대로 · 조각 글을 이으면 값과 같을 때만(고친 칸 · 형식이 바꾼 글 · 넘침 조각은 예전처럼 한 덩어리). 편집 UI 는 아직 없다(왕복 보존) */
+  function runsHtml(o, txt, piece) {
+    const runs = o && o.runs;
+    if (piece || !Array.isArray(runs) || o.f || typeof o.v !== "string" || txt !== o.v || runs.map((x) => (x && x.t) || "").join("") !== o.v) return esc(txt);
+    return runs.map((x) => {
+      const st = [x.b ? "font-weight:700" : "", x.i ? "font-style:italic" : "", x.u || x.s ? `text-decoration:${[x.u ? "underline" : "", x.s ? "line-through" : ""].filter(Boolean).join(" ")}` : "",
+        typeof x.c === "string" && /^#[0-9a-fA-F]{6}$/.test(x.c) ? `color:${x.c}` : "", +x.size > 0 ? `font-size:${+x.size}pt` : "", typeof x.font === "string" && x.font && !/[;"'<>{}\\]/.test(x.font) ? `font-family:'${x.font}'` : "",
+        x.sup || x.sub ? `vertical-align:${x.sup ? "super" : "sub"};font-size:smaller` : ""].filter(Boolean).join(";");
+      return st ? `<span style="${st}">${esc(x.t)}</span>` : esc(x.t);
+    }).join("");
+  }
   /** 입력 글이 숫자로 읽히면 {v, fmt?}. 1,234 · -3.5 · 15% · 1e3 · 2026-10-28(날짜 일련번호 + yyyy-mm-dd) */
   function parseNumberText(t) {
     const s = t.trim(); if (!s) return null;
@@ -393,6 +405,7 @@
     else if (text[0] === "'") o.v = text.slice(1);
     else if (/^(true|false)$/i.test(text.trim())) o.v = /^true$/i.test(text.trim());
     else { const n = parseNumberText(text); if (n) { o.v = n.v; if (n.fmt && !o.fmt) o.fmt = n.fmt; } else o.v = text; }
+    if (o.runs && (o.f || o.v !== cellObj(sh, k).v)) delete o.runs;  // 글을 바꾸면 일부 글자 서식(runs)은 버린다(같은 글을 다시 넣으면 그대로)
     putCell(sh, k, o);
   }
   /** 입력칸에 보일 원문 - 수식은 f, 날짜 형식이면 날짜 글 */
@@ -1045,7 +1058,7 @@
         if (cf && cf.cfBar) { const B = cf.cfBar, a = (B.a * 100).toFixed(2), b = (B.b * 100).toFixed(2), end = B.solid ? B.c : `${B.c}22`; cfBar = `;background-image:linear-gradient(90deg,transparent ${a}%,${B.c} ${a}%,${end} ${b}%,transparent ${b}%);background-repeat:no-repeat;background-size:100% 76%;background-position:center`; }
         if (cf && cf.cfIcon && window.NexaSheetX && NexaSheetX.cfIcon) { const [gl, gc] = NexaSheetX.cfIcon(cf.cfIcon); cfIco = `<i class="cfi" style="color:${gc};margin-right:${kind === "num" || o.align === "right" ? "auto" : "3px"}">${gl}</i>`; if (cf.cfIcon.only) txt3 = ""; }
         h.push(`<td data-r="${r}" data-c="${c}"${span}${cls.length ? ` class="${cls.join(" ")}"` : ""} style="${[tdS, ...extra.filter(Boolean)].filter(Boolean).join(";")}"${o.note ? ` title="${esc(o.note)}"` : cmt ? ` title="${esc("댓글 · " + SC.tip(cmt))}"` : err && ERR_WHY[o.v] ? ` title="${esc(o.v + " - " + ERR_WHY[o.v])}"` : hl ? ` title="${esc(o.link ? (o.linkTip || o.link) + " - Ctrl+클릭 = 링크로 이동" : "Ctrl+클릭 = 링크로 이동")}"` : ""}>`
-          + `<div class="cv${o.wrap || o.align === "justify" || o.align === "distributed" ? " wrap" : ""}" style="height:${hh - 1}px;${cvS2}${ovS}${lhS}${cfBar}">${cfIco}<span${spS && !(slc != null && slc !== c) ? ` style="${spS}"` : ""}>${esc(txt3)}</span></div></td>`);
+          + `<div class="cv${o.wrap || o.align === "justify" || o.align === "distributed" ? " wrap" : ""}" style="height:${hh - 1}px;${cvS2}${ovS}${lhS}${cfBar}">${cfIco}<span${spS && !(slc != null && slc !== c) ? ` style="${spS}"` : ""}>${runsHtml(o, txt3, slc != null)}</span></div></td>`);
       }
       h.push("</tr>");
     }

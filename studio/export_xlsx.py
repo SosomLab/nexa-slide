@@ -174,6 +174,35 @@ def border_style(v):
 LINK_COLOR = "#0563C1"  # 링크 칸의 기본 모양(엑셀 '하이퍼링크' 스타일 · 화면 sheet.js cellStyle 과 같다) - 글자색 · 밑줄을 따로 주지 않은 칸만
 
 
+def rich_ok(d):
+    """칸 runs 를 rich string 으로 쓸 수 있나 - 수식이 아니고 글 값 = 조각 글을 이은 것 · 조각 둘 이상(엑셀 rich string 은 둘 이상)."""
+    runs, v = d.get("runs"), d.get("v")
+    return (isinstance(runs, list) and not d.get("f") and isinstance(v, str) and len([x for x in runs if isinstance(x, dict) and x.get("t")]) >= 2
+            and all(isinstance(x, dict) for x in runs) and "".join(str(x.get("t") or "") for x in runs) == v)
+
+
+def run_props(run):
+    """조각 서식 → XlsxWriter 글꼴 속성(없으면 {} - 칸 서식 그대로)."""
+    p = {}
+    if run.get("b"):
+        p["bold"] = True
+    if run.get("i"):
+        p["italic"] = True
+    if run.get("u"):
+        p["underline"] = 1
+    if run.get("s"):
+        p["font_strikeout"] = True
+    if isinstance(run.get("c"), str) and re.fullmatch(r"#[0-9A-Fa-f]{6}", run["c"]):
+        p["font_color"] = run["c"]
+    if isinstance(run.get("size"), (int, float)) and run["size"] > 0:
+        p["font_size"] = run["size"]
+    if isinstance(run.get("font"), str) and run["font"]:
+        p["font_name"] = run["font"]
+    if run.get("sup") or run.get("sub"):
+        p["font_script"] = 1 if run.get("sup") else 2
+    return p
+
+
 def link_url(link):
     """셀 키 link → XlsxWriter Url 글(못 쓰는 꼴이면 None) - "#탭!A1"·"#A1"·"#이름" = 문서 안 위치(internal:) · www. 는 http:// 를 붙이고 ·
     https:// · mailto: · ftp:// 같은 주소는 그대로 · 그 밖(경로)은 다른 파일(external:)"""
@@ -1028,6 +1057,8 @@ def _export(deck, out, macros, tmp):
                 ws.write_number(r, col, v, f)
             elif v is None or v == "":
                 ws.write_blank(r, col, None, f)
+            elif rich_ok(d):  # 칸 안 일부 글자 서식(runs - 가져온 rich text) - 조각마다 글꼴(엑셀 rich string). 글이 v 와 다르면(고친 칸) 쓰지 않는다
+                ws.write_rich_string(r, col, *[x for run in d["runs"] if run.get("t") for x in ((fmt(run_props(run)), str(run["t"])) if run_props(run) else (str(run["t"]),))], *([f] if f is not None else []))
             else:
                 ws.write_string(r, col, str(v), f)
             if d.get("link"):  # 칸 링크(HYPERLINK() 수식과 따로 - 칸 속성)
