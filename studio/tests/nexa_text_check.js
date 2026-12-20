@@ -248,6 +248,19 @@ eq("줄바꿈에서 줄을 나눈다(서식 유지 · 빈 줄)", T.splitLines([{
   eq("cmIds - 표 칸 안까지", [...T.cmIds(clip)].sort(), ["c1", "c2", "c3"]);
   eq("cmRemove - 표 칸 안 · 바뀐 칸만 새 객체", (() => { const o = T.cmRemove(clip, "c3"); return [o[1].rows[0].cells[0].blocks[0].runs, o[1] !== clip[1]]; })(), [[{ t: "D", cm: "c2" }], true]);
 }
+// 글자 서식(DOCX 충실도 7) - ds(이중 취소선 · s 와 배타) · caps · sp(자간) · uc(밑줄 색) 의 정규화 · 그리기
+{
+  eq("새 서식 - MARKS(sub 다음 · font 앞)", T.MARKS.slice(T.MARKS.indexOf("sub") + 1, T.MARKS.indexOf("font")), ["ds", "caps", "sp", "uc"]);
+  eq("ds 는 켜짐 값 · sp 0 은 뺀다 · 같은 서식은 합친다", T.normalize([{ t: "a", ds: 1, sp: 0 }, { t: "b", ds: true }]), [{ t: "ab", ds: true }]);
+  eq("이중 취소선을 켜면 한 줄 취소선은 꺼진다(배타)", T.setMark([{ t: "ab", s: true }], 0, 2, "ds", true), [{ t: "ab", ds: true }]);
+  const mkEl = (tag) => ({ tag, style: {}, dataset: {}, children: [], textContent: "", className: "", classList: { list: [], add(c) { this.list.push(c); } },
+    appendChild(x) { this.children.push(x); }, append(...xs) { this.children.push(...xs); }, replaceChildren() { this.children = []; } });
+  const host = mkEl("div"); host.ownerDocument = { createElement: mkEl, createTextNode: (t) => ({ t }) };
+  T.fillRuns(host, [{ t: "a", ds: true }, { t: "b", u: "wave", uc: "#ff0000" }, { t: "c", caps: "small", sp: 1.5 }, { t: "d", caps: "all" }]);
+  const st = host.children.map((c) => c.style || {});
+  eq("그리기 - 이중 취소선 · 밑줄 색 · 작은 대문자 · 자간 · 모두 대문자", [st[0].textDecoration, st[0].textDecorationStyle, st[1].textDecorationStyle, st[1].textDecorationColor, st[2].fontVariant, st[2].letterSpacing, st[3].textTransform],
+    ["line-through", "double", "wavy", "#ff0000", "small-caps", "1.5pt", "uppercase"]);
+}
 n++;
 console.log(fails ? `\n실패 ${fails}` : `\n전부 통과 (${n}사례)`);
 process.exit(fails ? 1 : 0);

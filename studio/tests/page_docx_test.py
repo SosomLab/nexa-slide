@@ -87,7 +87,7 @@ ppr = p2.find(f"{W}pPr")
 check("문단 - 양쪽 정렬·들여쓰기", ppr.find(f"{W}jc").get(f"{W}val") == "both" and ppr.find(f"{W}ind").get(f"{W}left") == "567", ET.tostring(ppr, encoding="unicode"))
 x2 = ET.tostring(p2, encoding="unicode")
 for label, frag in (("굵게", "<ns0:b />"), ("기울임", "<ns0:i />"), ("이중 밑줄", 'ns0:val="double"'), ("취소선", "<ns0:strike />"), ("색 토큰", 'ns0:val="C8553D"'),
-                    ("형광(음영)", 'ns0:fill="FFFF00"'), ("위 첨자", 'ns0:val="superscript"'), ("크기 14pt", '<ns0:sz ns0:val="28" />'), ("글꼴", "Consolas"),
+                    ("형광(Word 형광 16색 = w:highlight)", 'ns0:val="yellow"'), ("위 첨자", 'ns0:val="superscript"'), ("크기 14pt", '<ns0:sz ns0:val="28" />'), ("글꼴", "Consolas"),
                     ("윗주", "<ns0:ruby>"), ("줄바꿈", "<ns0:br />"), ("탭", "<ns0:tab />")):
     check(f"글 조각 - {label}", frag in x2, x2[:0])
 link = p2.find(f"{W}hyperlink")

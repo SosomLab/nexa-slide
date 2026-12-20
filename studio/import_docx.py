@@ -43,7 +43,7 @@ W16CEX = "{http://schemas.microsoft.com/office/word/2018/wordml/cex}"
 PRST_SHAPE = {"rect": "rect", "roundRect": "round", "ellipse": "ellipse", "line": "line", "straightConnector1": "line",
               "leftBracket": "bracket-l", "rightBracket": "bracket-r", "leftBrace": "brace-l", "rightBrace": "brace-r"}  # Word 기본 도형 → 개체 모양(export_docx.PRST 의 거꾸로)
 TW = 1440 / 25.4
-HIGHLIGHT = {"yellow": "#ffff00", "green": "#00ff00", "cyan": "#00ffff", "magenta": "#ff00ff", "blue": "#0000ff", "red": "#ff0000", "darkBlue": "#000080",
+HIGHLIGHT = {"black": "#000000", "yellow": "#ffff00", "green": "#00ff00", "cyan": "#00ffff", "magenta": "#ff00ff", "blue": "#0000ff", "red": "#ff0000", "darkBlue": "#000080",
              "darkCyan": "#008080", "darkGreen": "#008000", "darkMagenta": "#800080", "darkRed": "#800000", "darkYellow": "#808000", "darkGray": "#808080", "lightGray": "#c0c0c0"}
 UNDER = {"double": "double", "dotted": "dot", "dash": "dash", "wave": "wave"}
 JC = {"center": "center", "right": "right", "end": "right", "both": "justify", "distribute": "distribute"}
@@ -354,9 +354,24 @@ class Reader:
             m["i"] = True
         if on(rpr.find(W + "strike")):
             m["s"] = True
+        elif on(rpr.find(W + "dstrike")):
+            m["ds"] = True  # 이중 취소선
+        if on(rpr.find(W + "caps")):
+            m["caps"] = "all"
+        elif on(rpr.find(W + "smallCaps")):
+            m["caps"] = "small"
+        try:  # 자간(1/20 pt)
+            spv = int(v(rpr.find(W + "spacing"), "val", "0") or 0) / 20
+        except ValueError:
+            spv = 0
+        if spv and -20 <= spv <= 100:
+            m["sp"] = round(spv, 2)
         u = rpr.find(W + "u")
         if u is not None and v(u, "val", "single") != "none":
             m["u"] = UNDER.get(v(u, "val", "single"), True)
+            uc = v(u, "color")
+            if uc and re.fullmatch(r"[0-9A-Fa-f]{6}", uc) and uc.lower() != "000000":
+                m["uc"] = "#" + uc.lower()  # 밑줄 색
         c = v(rpr.find(W + "color"), "val")
         if c and re.fullmatch(r"[0-9A-Fa-f]{6}", c) and c.lower() != "000000":
             m["c"] = "#" + c.lower()

@@ -36,6 +36,9 @@ XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
 DEFAULT_FONTS = {"body": "맑은 고딕", "title": "맑은 고딕", "heading": "맑은 고딕", "mono": "Consolas"}
 DEFAULT_COLORS = {"accent": "C8553D", "muted": "7A756D", "ink": "1F1F1F"}
 UNDERLINE = {"double": "double", "dot": "dotted", "dash": "dash", "wave": "wave"}
+# Word 형광(w:highlight) 색 - 이 색이면 형광으로, 아니면 음영(w:shd)으로 낸다(import_docx.HIGHLIGHT 의 거꾸로 + 검정)
+HIGHLIGHT = {"ffff00": "yellow", "00ff00": "green", "00ffff": "cyan", "ff00ff": "magenta", "0000ff": "blue", "ff0000": "red", "000080": "darkBlue", "008080": "darkCyan",
+             "008000": "darkGreen", "800080": "darkMagenta", "800000": "darkRed", "808000": "darkYellow", "808080": "darkGray", "c0c0c0": "lightGray", "000000": "black"}
 JC = {"left": "left", "center": "center", "right": "right", "justify": "both", "distribute": "distribute"}
 LIST_INDENT = 6  # mm - 화면 page-render.js 와 같다
 IMG_TYPES = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "gif": "image/gif"}
@@ -116,19 +119,30 @@ def _rpr(m, ctx, style=False):
         x.append("<w:b/><w:bCs/>")
     if i:
         x.append("<w:i/><w:iCs/>")
+    # rPr 안의 순서(스키마): rFonts → b → i → caps · smallCaps → strike · dstrike → color → spacing → sz → highlight → u → shd → vertAlign
+    if not style and m.get("caps") in ("all", "small"):
+        x.append("<w:caps/>" if m["caps"] == "all" else "<w:smallCaps/>")
     if not style and m.get("s"):
         x.append("<w:strike/>")
+    elif not style and m.get("ds"):  # 이중 취소선
+        x.append("<w:dstrike/>")
     c = ctx.color(color)
     if c:
         x.append(f'<w:color w:val="{c}"/>')
+    if not style and isinstance(m.get("sp"), (int, float)) and not isinstance(m.get("sp"), bool) and m["sp"]:  # 자간(pt → 1/20 pt)
+        x.append(f'<w:spacing w:val="{int(round(m["sp"] * 20))}"/>')
     if size:
         hp = int(round(float(size) * 2))
         x.append(f'<w:sz w:val="{hp}"/><w:szCs w:val="{hp}"/>')
     if not style:
-        if m.get("u"):
-            x.append(f'<w:u w:val="{UNDERLINE.get(m["u"], "single")}"/>')
         hl = ctx.color(m.get("hl"))
-        if hl:
+        word_hl = HIGHLIGHT.get(hl.lower()) if hl else None  # Word 형광 16색과 같은 색이면 형광(w:highlight), 아니면 음영(w:shd)
+        if word_hl:
+            x.append(f'<w:highlight w:val="{word_hl}"/>')
+        if m.get("u"):
+            uc = ctx.color(m.get("uc"))
+            x.append(f'<w:u w:val="{UNDERLINE.get(m["u"], "single")}"' + (f' w:color="{uc}"' if uc else "") + "/>")
+        if hl and not word_hl:
             x.append(f'<w:shd w:val="clear" w:color="auto" w:fill="{hl}"/>')
         if m.get("sup") or m.get("sub"):
             x.append(f'<w:vertAlign w:val="{"superscript" if m.get("sup") else "subscript"}"/>')

@@ -16,10 +16,11 @@ import re
 
 import shape_style
 
-MARKS = ("b", "i", "u", "s", "c", "hl", "sup", "sub", "font", "size", "link", "ruby", "fn", "en", "img", "cm")
+MARKS = ("b", "i", "u", "s", "c", "hl", "sup", "sub", "ds", "caps", "sp", "uc", "font", "size", "link", "ruby", "fn", "en", "img", "cm")
+# ds = 이중 취소선(s 와 함께 켜지 않는다) · caps = "all"(모두 대문자) | "small"(작은 대문자) · sp = 자간(pt · 음수 = 좁게) · uc = 밑줄 색(#RRGGBB) - nexa-text.js 와 같은 표
 # cm = 댓글 범위 - 스레드 id 를 공백으로 이은 정렬된 글("c1 c7" = 겹침). 문서 최상위 comments[] 의 스레드와 짝(nexa-text.js · 공용 nexa-comments.js)
 CM_RE = re.compile(r"^[A-Za-z0-9_-]{1,40}( [A-Za-z0-9_-]{1,40})*$")
-BOOL = {"b", "i", "s", "sup", "sub"}
+BOOL = {"b", "i", "s", "sup", "sub", "ds"}
 # 글자처럼 놓인 그림(Word 의 '텍스트 줄 안') = 글 조각 {t: OBJ, img: {src, w(mm)?, h(mm)?, alt?}} - 글은 늘 OBJ 한 글자, 이웃과 합치지 않는다
 OBJ = "￼"
 BLOCK_TYPES = ("p", "table", "image", "break", "endnotes")  # endnotes = 문서 끝 미주 묶음(본문 맨 위 단계에 하나 - normalize 가 맨 끝에 두고 미주가 없으면 뺀다)
@@ -266,6 +267,12 @@ def _check_runs(runs, where):
                 return f"{where}: {e}"
         if "cm" in r and (not isinstance(r["cm"], str) or not CM_RE.match(r["cm"])):
             return f"{where}: 댓글 표지(cm)는 공백으로 이은 id 글"
+        if "caps" in r and r["caps"] not in ("all", "small"):
+            return f"{where}: caps = all | small"
+        if "sp" in r and not (isinstance(r["sp"], (int, float)) and not isinstance(r["sp"], bool) and -20 <= r["sp"] <= 100):
+            return f"{where}: 자간 sp 는 -20~100(pt)"
+        if "uc" in r and not (isinstance(r["uc"], str) and re.fullmatch(r"#[0-9a-fA-F]{6}", r["uc"])):
+            return f"{where}: 밑줄 색 uc 는 #RRGGBB"
     return None
 
 

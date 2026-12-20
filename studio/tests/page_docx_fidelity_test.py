@@ -230,6 +230,24 @@ _, plain = build([{"id": "q", "type": "p", "runs": [{"t": "보통"}]}, {"id": "r
 px = part(plain, "word/document.xml")
 check("새 필드가 없으면 전과 같은 글", '<w:p><w:r><w:t xml:space="preserve">보통</w:t></w:r></w:p>' in px and '<w:pPr><w:spacing w:line="360" w:lineRule="auto"/><w:ind w:firstLine="227"/></w:pPr>' in px, px)
 
+# 7. 글자 - 이중 취소선 · 작은/모두 대문자 · 자간 · 밑줄 종류 + 색 · 형광(Word 16색 = highlight · 그 밖 = shd)
+RUNS = [{"t": "두줄", "ds": True}, {"t": "작은", "caps": "small"}, {"t": "모두", "caps": "all", "b": True}, {"t": "넓게", "sp": 2}, {"t": "좁게", "sp": -0.5},
+        {"t": "물결", "u": "wave", "uc": "#ff0000"}, {"t": "노랑", "hl": "#ffff00"}, {"t": "연노랑", "hl": "#fff59d"}]
+doc, data = build([{"id": "c1", "type": "p", "runs": RUNS}])
+check("글자 서식 검사 통과", P.validate(doc) is None, P.validate(doc))
+dx = part(data, "word/document.xml")
+for name, frag in (("이중 취소선", "<w:dstrike/>"), ("작은 대문자", "<w:smallCaps/>"), ("모두 대문자 - b 뒤", "<w:b/><w:bCs/><w:caps/>"), ("자간 2pt", '<w:spacing w:val="40"/>'),
+                   ("자간 -0.5pt", '<w:spacing w:val="-10"/>'), ("밑줄 물결 + 색", '<w:u w:val="wave" w:color="FF0000"/>'), ("Word 형광 yellow", '<w:highlight w:val="yellow"/>'),
+                   ("그 밖 형광은 음영", 'w:fill="FFF59D"')):
+    check(f"내보내기 - {name}", frag in dx, dx[:900])
+d2, _, _ = back(data)
+check("왕복 - 글자 서식이 그대로", d2["blocks"][0]["runs"] == P.norm_runs(RUNS), d2["blocks"][0]["runs"])
+for bad in ({"caps": "x"}, {"sp": 200}, {"uc": "red"}):
+    e = P.validate(P.normalize({**P.new_page("v", "v"), "blocks": [{"id": "z", "type": "p", "runs": [{"t": "a", **bad}]}]}))
+    check(f"글자 서식 검사 - 틀린 값 거절 {bad}", e is not None, e)
+check("MARKS - nexa-text.js 와 같은 표", '"ds", "caps", "sp", "uc"' in (Path(__file__).resolve().parents[1] / "nexa-text.js").read_text(encoding="utf-8") and P.MARKS[8:12] == ("ds", "caps", "sp", "uc"))
+check("이중 취소선은 켜짐 값(BOOL) · 0 자간은 뺀다", P.norm_runs([{"t": "a", "ds": 1, "sp": 0}]) == [{"t": "a", "ds": True}], P.norm_runs([{"t": "a", "ds": 1, "sp": 0}]))
+
 print()
 print(f"실패 {len(fails)} / {n}" if fails else f"전부 통과 ({n}사례)")
 sys.exit(1 if fails else 0)

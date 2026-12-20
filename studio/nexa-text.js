@@ -9,11 +9,12 @@
   //   서식처럼 조각에 붙지만 글 서식이 아니다: 이웃과 합치지 않고 · 치는 글로 번지지 않고 · setMark/toggleMark 로 걸 수 없고 · 서식 지우기로 벗겨지지 않는다
   // cm = 댓글 범위(공용 nexa-comments.js 의 스레드 id 를 공백으로 이은 **정렬된** 글 - "c1 c7" = 두 댓글이 겹친 자리). 서식이 아니라 표지다:
   //   setMark/toggleMark 로 걸 수 없고(cmAdd · cmRemove 전용) · 서식 지우기로 벗겨지지 않고 · 끝에서 치면 빠지고 가운데서 치면 범위 안(Word 와 같다)
-  const MARKS = ["b", "i", "u", "s", "c", "hl", "sup", "sub", "font", "size", "link", "ruby", "fn", "en", "img", "cm"];
+  // ds = 이중 취소선 · caps = "all" | "small"(모두 · 작은 대문자) · sp = 자간(pt) · uc = 밑줄 색(#RRGGBB) - page_doc.py MARKS 와 같은 표(Word 글자 서식)
+  const MARKS = ["b", "i", "u", "s", "c", "hl", "sup", "sub", "ds", "caps", "sp", "uc", "font", "size", "link", "ruby", "fn", "en", "img", "cm"];
   const OBJ = "￼";
   const OBJ_RE = /￼/g;
-  const BOOL = new Set(["b", "i", "s", "sup", "sub"]);  // 켜짐/꺼짐뿐인 서식(u 는 종류가 있다: true | "double" | "dot" …)
-  const EXCL = { sup: "sub", sub: "sup" };  // 함께 켤 수 없는 짝 - 하나를 켜면 다른 하나는 끈다
+  const BOOL = new Set(["b", "i", "s", "sup", "sub", "ds"]);  // 켜짐/꺼짐뿐인 서식(u 는 종류가 있다: true | "double" | "dot" …)
+  const EXCL = { sup: "sub", sub: "sup", s: "ds", ds: "s" };  // 함께 켤 수 없는 짝 - 하나를 켜면 다른 하나는 끈다
   /** 글에서 그림 자리 글자(U+FFFC)를 뺀다 - 그림 없는 U+FFFC 가 생기지 않게(치기·붙여넣기) */
   const stripObj = (s) => String(s).replace(OBJ_RE, "");
   /** 댓글 표지 cm 글 → id 목록 · id 목록 → 정렬된 글(같은 것은 하나로) */
@@ -457,9 +458,13 @@
     const st = span.style;
     if (r.b) st.fontWeight = "700";
     if (r.i) st.fontStyle = "italic";
-    const deco = [r.u ? "underline" : "", r.s ? "line-through" : ""].filter(Boolean).join(" ");
+    const deco = [r.u ? "underline" : "", r.s || r.ds ? "line-through" : ""].filter(Boolean).join(" ");
     if (deco) st.textDecoration = deco;
     if (r.u && r.u !== true) st.textDecorationStyle = { double: "double", dot: "dotted", dash: "dashed", wave: "wavy" }[r.u] || "";
+    else if (r.ds) st.textDecorationStyle = "double";  // 이중 취소선
+    if (r.u && r.uc) st.textDecorationColor = r.uc;  // 밑줄 색(취소선이 같이 있으면 둘 다 그 색 - CSS 한계)
+    if (r.caps === "all") st.textTransform = "uppercase"; else if (r.caps === "small") st.fontVariant = "small-caps";
+    if (typeof r.sp === "number" && r.sp) st.letterSpacing = r.sp + "pt";
     if (r.c) st.color = opts.color ? opts.color(r.c) : r.c;
     if (r.hl) st.backgroundColor = opts.color ? opts.color(r.hl) : r.hl;
     if (r.sup || r.sub) { st.verticalAlign = r.sup ? "super" : "sub"; st.fontSize = "0.7em"; }

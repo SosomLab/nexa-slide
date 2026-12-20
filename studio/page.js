@@ -288,6 +288,7 @@
    *  줄 간격(배수 · 고정 pt · 최소 pt) · 다음 문단과 함께 · 줄 나눔 금지. 고른 문단들에 한 번에 건다(빈 칸 = 스타일 그대로 - 필드를 뺀다). 도구줄 들여쓰기 단추(6mm)는 그대로 */
   function paraDialog() {
     const b = caretPara(); if (!b) { toast("문단에 커서를 두고 여세요"); return; }
+    const e0 = cur || ed, sel = e0.selection ? e0.selection() : null;  // 대화 상자가 초점을 가져간다 - 적용할 때 고르던 범위를 되살린다(askSel 과 같다)
     const st = P.styleOf(S.deck, b.style), opt = (list, cur) => list.map(([v, t]) => `<option value="${v}" ${v === cur ? "selected" : ""}>${t}</option>`).join("");
     const val = (x) => (typeof x === "number" && isFinite(x) ? String(x) : "");
     const fk = b.firstCh ? (b.firstCh > 0 ? "first" : "hang") : b.first ? (b.first > 0 ? "first" : "hang") : "", fv = b.firstCh ? Math.abs(b.firstCh) : b.first ? Math.abs(b.first) : "", fu = b.firstCh ? "ch" : "mm";
@@ -318,11 +319,49 @@
         if (fk2 && fv2) { const sgn = fk2 === "hang" ? -1 : 1; if (q("#paFirstU").value === "ch") { if (fv2 > 20) throw new Error("글자 단위는 20 글자까지입니다"); a.firstCh = sgn * fv2; } else a.first = sgn * fv2; }
         const lk2 = q("#paLineK").value, lv2 = lk2 ? num("#paLineV", lk2 === "multi" ? 0.5 : 1, lk2 === "multi" ? 10 : 500, "줄 간격") : null;
         if (lk2 && lv2) a[{ multi: "line", exact: "lineExact", min: "lineMin" }[lk2]] = lv2;
+        if (sel && e0.select) { e0.focus(); e0.select(sel.a, sel.f); }
         fmtEd().blockAttrs(a);
       } catch (err) { q("#paErr").textContent = err.message; return; }
       close(); updTools();
     };
     q("#paAlign").focus();
+  }
+  /** 글자 대화 상자(DOCX 충실도 7) - 밑줄 종류 · 밑줄 색(공용 색 창) · 취소선(한 줄 · 두 줄) · 대문자(모두 · 작은) · 자간(pt).
+   *  고른 글에 건다(바뀐 항목만 - 지금 값과 같으면 건드리지 않는다). 굵게 · 기울임 · 색 · 형광은 도구줄 그대로 */
+  function charDialog() {
+    const e0 = cur || ed, st0 = e0.state ? e0.state() : null, m = (st0 && st0.marks) || {}, sel = e0.selection ? e0.selection() : null;
+    const opt = (list, now) => list.map(([v, t]) => `<option value="${v}" ${v === now ? "selected" : ""}>${t}</option>`).join("");
+    const uNow = m.u === true ? "single" : m.u || "", sNow = m.ds ? "double" : m.s ? "single" : "", cNow = m.caps || "", spNow = typeof m.sp === "number" ? String(m.sp) : "";
+    let uc = m.uc || "";
+    const back = document.createElement("div"); back.className = "dlg-back";
+    back.innerHTML = `<div class="dlg" role="dialog" aria-label="글자"><h3>글자</h3><div class="grid">
+      <label>밑줄</label><div style="display:flex;gap:6px"><select id="chU" style="width:120px">${opt([["", "없음"], ["single", "실선"], ["double", "이중"], ["dot", "점선"], ["dash", "파선"], ["wave", "물결"]], uNow)}</select>
+        <button class="btn" id="chUc" title="밑줄 색 - 공용 색 창">밑줄 색 <span id="chUcSw" style="display:inline-block;width:12px;height:12px;border:1px solid #999;vertical-align:-2px"></span></button></div>
+      <label>취소선</label><select id="chS">${opt([["", "없음"], ["single", "한 줄"], ["double", "두 줄"]], sNow)}</select>
+      <label>대문자</label><select id="chCaps">${opt([["", "그대로"], ["small", "작은 대문자"], ["all", "모두 대문자"]], cNow)}</select>
+      <label>자간 (pt)</label><input type="number" id="chSp" min="-20" max="100" step="0.5" value="${spNow}" placeholder="0 = 보통 · 음수 = 좁게">
+      </div><div class="err" id="chErr"></div><div class="foot"><button class="btn" id="chCancel">취소</button><button class="btn primary" id="chOk">적용</button></div></div>`;
+    document.body.appendChild(back);
+    const q = (s) => back.querySelector(s), close = () => { back.remove(); document.removeEventListener("keydown", onEsc, true); e0.focus(); };
+    const sw = () => { q("#chUcSw").style.background = uc ? ctx.color(uc) : "transparent"; }; sw();
+    function onEsc(e) { if (e.key === "Escape" && !document.querySelector(".nxc-pop, .nx-color")) { e.stopPropagation(); close(); } }
+    document.addEventListener("keydown", onEsc, true);
+    back.addEventListener("mousedown", (e) => { if (e.target === back) close(); });
+    q("#chUc").onclick = (e) => NexaColor.open(e.currentTarget, { value: uc, groups: colorGroups(), color: (c) => ctx.color(c), noneLabel: "밑줄 색 없음(글자색)", onPick: (c) => { uc = /^#[0-9a-f]{6}$/i.test(c || "") ? c.toLowerCase() : ""; sw(); } });
+    q("#chCancel").onclick = close;
+    q("#chOk").onclick = () => {
+      const spT = q("#chSp").value.trim(), sp = spT === "" ? 0 : Number(spT);
+      if (!isFinite(sp) || sp < -20 || sp > 100) { q("#chErr").textContent = "자간은 -20~100 pt 로 적어 주세요"; return; }
+      if (sel && e0.select) { e0.focus(); e0.select(sel.a, sel.f); }  // 고르던 글을 되살린 뒤 건다
+      const t = fmtEd(), u = q("#chU").value, s = q("#chS").value, caps = q("#chCaps").value;
+      if (u !== uNow) t.setMark("u", u ? (u === "single" ? true : u) : null);
+      if ((uc || "") !== (m.uc || "")) t.setMark("uc", uc || null);
+      if (s !== sNow) { if (s === "double") t.setMark("ds", true); else if (s === "single") t.setMark("s", true); else { t.setMark("s", null); t.setMark("ds", null); } }
+      if (caps !== cNow) t.setMark("caps", caps || null);
+      if (String(sp || "") !== String(spNow === "0" ? "" : spNow)) t.setMark("sp", sp || null);
+      close(); updTools();
+    };
+    q("#chU").focus();
   }
   /** 확대 - 종이를 화면에서만 키우고 줄인다(CSS zoom). "fit" 은 창 너비에 종이를 맞춘다. 고른 값은 이 브라우저에 기억한다 */
   function applyZoom(v) {
@@ -3261,7 +3300,7 @@
       else if (b.dataset.align) fmtEd().blockAttrs({ align: b.dataset.align === "left" ? null : b.dataset.align });
       else if (!body && (b.dataset.list || ["indent", "outdent", "break", "clear", "table", "gloss"].includes(b.dataset.act))) toast("표 칸 안에서는 아직 쓸 수 없습니다");
       else if (b.dataset.list) setList(b.dataset.list);
-      else ({ undo, redo, indent: () => shiftLevel(1), outdent: () => shiftLevel(-1), break: insertBreak, setup: pageSetup, para: paraDialog,
+      else ({ undo, redo, indent: () => shiftLevel(1), outdent: () => shiftLevel(-1), break: insertBreak, setup: pageSetup, para: paraDialog, chars: charDialog,
         table: () => tablePicker(b), cols: () => colsMenu(b), shape: () => shapeMenu(b), image: () => $("#inImage").click(), link: setLink, ruby: setRuby, gloss: glossTable, fn: setFn, endnote: setEn, find: () => openFind(true),
         shade: () => { const e0 = cur || ed, st0 = e0.state(), b0 = st0.sel && e0 === ed ? blockAt(st0.sel.f.id) : null; e0.blockAttrs({ fill: b0 && b0.fill ? null : "#e6e6e6" }); },
         clear: () => { const s = ed.selection(); if (s) { snapshot("format"); let bs = blocks(); for (const x of T.spans(bs, s.a, s.f)) bs = bs.map((y, k) => (k === x.i ? { ...y, runs: T.clearMarks(y.runs, x.from, x.to, ["link"]) } : y)); S.deck.blocks = bs; ed.refresh(s); afterChange(); } },
