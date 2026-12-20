@@ -650,7 +650,7 @@ def _export(deck, out, macros, tmp):
                 form = xleta(form)  # GROUPBY(…, SUM) → _xlfn.GROUPBY(…, _xleta.SUM)
                 form = this_row(form, t, ref)  # 표1[@열] · [@열] → 파일 형식 표1[[#This Row],[열]]
                 form = re.sub(r"((?:'[^']+'|[^\W\d][\w.]*)!)?(\$?[A-Z]{1,3}\$?\d+)#", r"ANCHORARRAY(\1\2)", form)  # 넘친 범위 참조 H2# → 엑셀 파일 형식
-                if sheet_calc.dynamic(c):  # 동적 배열 - 엑셀이 넘침으로 계산하게(넘친 칸 값은 아래에서 그대로 쓴다)
+                if sheet_calc.dynamic(c) or (ref in spill_end and sheet_calc.soft(c)):  # 동적 배열 - 엑셀이 넘침으로 계산하게(넘친 칸 값은 아래에서 그대로 쓴다) · INDEX·XLOOKUP 은 실제로 넘쳤을 때만
                     e = spill_end.get(ref, (r, col))
                     ws.write_dynamic_array_formula(r, col, max(e[0], r), max(e[1], col), form, f, v if v is not None else 0)
                 else:
