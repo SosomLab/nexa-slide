@@ -785,8 +785,75 @@
       { label: "데이터 유효성 검사…", act: dvDialog },
       { label: "드롭다운 목록 만들기·고치기…", act: dvCreate }, { label: "유효성 지우기(고른 범위)", act: dvClear },
       "-",
+      { label: "이동 옵션…", act: gotoSpecial },  // 빈 셀 · 수식 · 상수 · 조건부 서식 · 유효성 칸 찾아 차례로
       { label: "조건부 서식", sub: [{ label: "새 규칙…", act: () => condDialog() }, { label: "규칙 관리…", act: condManage }, { label: "조건부 서식 지우기(고른 범위)", act: condClear }] },  // 새 규칙(맨 앞 = 우선순위 1) · 관리(차례 · 중지 · 고치기)
     ]);
+  }
+
+  // ---------------------------------------------------------------- 이동 옵션(엑셀 홈 → 찾기 및 선택 → 이동 옵션) - 빈 셀 · 수식 · 상수 · 조건부 서식 · 데이터 유효성
+  // 여러 범위 선택이 없으므로 찾은 칸을 표시(테두리)하고 첫 칸을 고른 뒤 막대(◀ ▶)로 차례로 옮겨 다닌다
+  let GS = null;  // {tab, list[{r, c}], i, label}
+  const GS_KINDS = [["blank", "빈 셀"], ["formula", "수식"], ["const", "상수"], ["cond", "조건부 서식"], ["dv", "데이터 유효성"]];
+  /** 찾기(순수 - 탭 · 범위 · 종류 · 값 종류 {num, text, bool, err}) → [{r, c}] 행 → 열 차례 */
+  function gsFind(sh, g, kind, types) {
+    const x = X(), out = [], errs = /^#(DIV\/0!|VALUE!|REF!|NAME\?|NUM!|N\/A|NULL!|SPILL!|CALC!)$/;
+    const typeOk = (v) => (typeof v === "number" ? types.num : typeof v === "boolean" ? types.bool : typeof v === "string" && errs.test(v) ? types.err : types.text);
+    const inParts = (list) => (r, c) => list.some((d) => String(d.range || "").split(/\s+/).some((p) => { const h = x.parseRange(p); return h && r >= h.r1 && r <= h.r2 && c >= h.c1 && c <= h.c2; }));
+    const cf = kind === "cond" ? inParts(sh.conds || []) : null, dv = kind === "dv" ? inParts(sh.validations || []) : null;
+    for (let r = g.r1; r <= g.r2; r++) for (let c = g.c1; c <= g.c2; c++) {
+      const raw = sh.cells[x.key(r, c)], v = valOf(raw), f = raw && typeof raw === "object" && raw.f;
+      const hit = kind === "blank" ? !f && (v == null || v === "") : kind === "formula" ? !!f && typeOk(v) : kind === "const" ? !f && v != null && v !== "" && typeOk(v) : kind === "cond" ? cf(r, c) : dv(r, c);
+      if (hit) out.push({ r, c });
+    }
+    return out;
+  }
+  function gsUsed(sh) { const x = X(); let r2 = 0, c2 = 0; for (const k of Object.keys(sh.cells)) { const p = x.parseRef(k); if (p) { r2 = Math.max(r2, p.r); c2 = Math.max(c2, p.c); } } return { r1: 0, c1: 0, r2, c2 }; }
+  function gotoSpecial() {
+    const x = X(), S = N().S, sh = x.sheet(), esc = x.esc;
+    if (S.edit) x.endEdit(true);
+    const g0 = x.clampRange(S.sel), one = g0.r1 === g0.r2 && g0.c1 === g0.c2;
+    document.querySelectorAll(".gsDlg").forEach((y) => y.remove());
+    const dlg = document.createElement("div"); dlg.className = "fmtDlg gsDlg cfDlg";
+    dlg.innerHTML = `<b>이동 옵션 - ${one ? "사용한 범위 전체" : esc(x.rangeName(g0))}</b>
+      <div class="sec">${GS_KINDS.map(([k, l], i) => `<div class="row"><label><input type="radio" name="gsk" value="${k}"${i === 0 ? " checked" : ""}> ${esc(l)}</label></div>`).join("")}
+        <div class="row" data-w="types" style="padding-left:22px">${[["num", "숫자"], ["text", "텍스트"], ["bool", "논리값"], ["err", "오류"]].map(([k, l]) => `<label><input type="checkbox" data-t="${k}" checked> ${l}</label>`).join("")}</div></div>
+      <div class="hint">찾은 칸에 테두리를 두르고 첫 칸을 고릅니다 - 막대의 ◀ ▶ 로 차례로 옮겨 갑니다</div>
+      <div class="acts"><span style="flex:1"></span><button class="chip sm" data-g="no">취소</button><button class="chip sm primary" data-g="ok">확인</button></div>`;
+    document.body.appendChild(dlg);
+    const close = () => { dlg.remove(); x.focusGrid(); };
+    const sync = () => { const k = (dlg.querySelector('input[name="gsk"]:checked') || {}).value; dlg.querySelector('[data-w="types"]').hidden = k !== "formula" && k !== "const"; };
+    dlg.addEventListener("change", sync); sync();
+    const ok = () => {
+      const k = (dlg.querySelector('input[name="gsk"]:checked') || {}).value || "blank", types = {};
+      for (const b of dlg.querySelectorAll("[data-t]")) types[b.dataset.t] = b.checked;
+      const list = gsFind(sh, one ? gsUsed(sh) : g0, k, types);
+      close();
+      if (!list.length) { gsOff(); x.toast("해당하는 칸이 없습니다"); return; }
+      GS = { tab: sh.id, list, i: 0, label: (GS_KINDS.find((y) => y[0] === k) || [, k])[1] };
+      gsGo(0);
+    };
+    dlg.addEventListener("click", (e) => { const b = e.target.closest("[data-g]"); if (!b) return; if (b.dataset.g === "ok") ok(); else close(); });
+    dlg.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Escape") close(); if (e.key === "Enter") { e.preventDefault(); ok(); } });
+  }
+  function gsGo(d) {
+    const x = X(); if (!GS || x.sheet().id !== GS.tab) { gsOff(); return; }
+    GS.i = (GS.i + d + GS.list.length) % GS.list.length;
+    const h = GS.list[GS.i]; x.selectCell(h.r, h.c);
+    let bar = $("#gsBar");
+    if (!bar) {
+      bar = document.createElement("div"); bar.id = "gsBar";
+      Object.assign(bar.style, { position: "fixed", right: "24px", bottom: "64px", zIndex: 90, display: "flex", gap: "6px", alignItems: "center", padding: "6px 10px", background: "var(--card, #fff)", border: "1px solid var(--line, #ccc)", borderRadius: "10px", boxShadow: "0 4px 14px rgba(0,0,0,.18)", font: "12.5px var(--font, sans-serif)" });
+      bar.addEventListener("mousedown", (e) => { e.preventDefault(); const b = e.target.closest("[data-gs]"); if (!b) return; if (b.dataset.gs === "x") gsOff(); else gsGo(b.dataset.gs === "n" ? 1 : -1); });
+      document.body.appendChild(bar);
+    }
+    bar.innerHTML = `<span>이동 옵션 - ${x.esc(GS.label)} ${GS.i + 1}/${GS.list.length}</span><button class="chip sm" data-gs="p" title="이전">◀</button><button class="chip sm" data-gs="n" title="다음">▶</button><button class="chip sm" data-gs="x" title="닫기(표시 지우기)">✕</button>`;
+    gsMarks();
+  }
+  function gsOff() { GS = null; const b = $("#gsBar"); if (b) b.remove(); document.querySelectorAll("#grid td.gsp").forEach((td) => td.classList.remove("gsp")); }
+  function gsMarks() {
+    document.querySelectorAll("#grid td.gsp").forEach((td) => td.classList.remove("gsp"));
+    if (!GS || !X() || X().sheet().id !== GS.tab) { if (GS) gsOff(); return; }
+    for (const h of GS.list) { const td = document.querySelector(`#grid td[data-r="${h.r}"][data-c="${h.c}"]`); if (td) td.classList.add("gsp"); }
   }
 
   // ---------------------------------------------------------------- 드롭다운(목록 유효성)
@@ -1389,5 +1456,5 @@
   document.addEventListener("keyup", (e) => { if (X() && e.target === X().ED() && /^(Arrow(Left|Right)|Home|End)$/.test(e.key)) acUpdate(); }, true);
   document.addEventListener("mousedown", (e) => { const it = e.target.closest("#acBox [data-ac]"); if (it) { e.preventDefault(); acPick(it.dataset.ac); } else if (!e.target.closest("#acBox")) acHide(); }, true);
   setInterval(() => { if (X() && !N().S.edit) acHide(); }, 400);
-  window.NexaSheetX = { onSel: () => { onSel(); renderFilterBtns(); renderDv(); dvMarks(); }, onChange: () => { onSel(); renderFilterBtns(); renderDv(); dvMarks(); }, dvCreate, dvClear, dvPick, dvDialog, dvVerdict, dvOk, group, fold, showLevel, condMap, condDialog, condManage, condClear, cfIcon, sortRange, sortBy, sortDialog, tableMap, tableLook, tableAt, tableCreate, tableTotals, tableStyle, tableToRange, tableGrow, fillDir, findBox, autoSum, hide, renderFilterBtns, onGrid: () => { renderFilterBtns(); renderDv(); dvMarks(); }, filterToggle, filterClear, filterReapply, setCrit, hiddenBy, paintArm, paintOff, paintApply, removeDuplicates, textToColumns };
+  window.NexaSheetX = { onSel: () => { onSel(); renderFilterBtns(); renderDv(); dvMarks(); }, onChange: () => { onSel(); renderFilterBtns(); renderDv(); dvMarks(); }, dvCreate, dvClear, dvPick, dvDialog, dvVerdict, dvOk, group, fold, showLevel, condMap, condDialog, condManage, condClear, cfIcon, sortRange, sortBy, sortDialog, tableMap, tableLook, tableAt, tableCreate, tableTotals, tableStyle, tableToRange, tableGrow, fillDir, findBox, autoSum, hide, renderFilterBtns, onGrid: () => { renderFilterBtns(); renderDv(); dvMarks(); gsMarks(); }, gotoSpecial, gsFind, filterToggle, filterClear, filterReapply, setCrit, hiddenBy, paintArm, paintOff, paintApply, removeDuplicates, textToColumns };
 })();

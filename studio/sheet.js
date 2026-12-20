@@ -2470,7 +2470,7 @@
   // ---------------------------------------------------------------- 골라 붙여넣기 - 서식만 · 수식만 · 행/열 바꿈 · 빈 칸 건너뛰기(PG-165 · F21 - Excel 의 '선택하여 붙여넣기')
   // 원본 = 이 화면에서 복사한 범위(S.clip - 수식 · 서식 · 병합 그대로) 또는 밖에서 온 HTML 표(parseHtmlTable → pasteHtml 을 돌린 뒤 붙이기 전 칸과 섞는다).
   // 잘라낸 것은 고를 수 없다(Excel 과 같다 - 항목을 끄고 까닭). 한 mutate(실행 취소 한 번)
-  const SP_MODES = ["fmt", "formula", "transpose", "skip"], SP_BODY = ["v", "f", "sp"];
+  const SP_MODES = ["fmt", "formula", "transpose", "skip", "add", "sub", "mul", "div"], SP_BODY = ["v", "f", "sp"], SP_OPS = { add: "+", sub: "-", mul: "*", div: "/" };  // 연산(엑셀 '선택하여 붙여넣기 - 연산') - 붙일 자리 값 ○ 원본 값
   /** 붙이려는 글이 이 화면에서 복사한 범위인가(pasteText 와 같은 판정) → S.clip | null */
   const clipOf = (text) => (S.clip && text && text.replace(/\r\n?/g, "\n").replace(/\n$/, "") === S.clip.tsv.replace(/\r\n?/g, "\n") ? S.clip : null);
   /** 골라 붙여넣기 창에 더할 항목 - [값, 이름, 설명, 끈 까닭?] (nexa-clip special 의 more) */
@@ -2483,6 +2483,7 @@
       ["formula", "수식만", "서식 없이 수식 · 값만(붙일 자리의 서식은 그대로)", no],
       ["transpose", "행/열 바꿈", "행과 열을 바꿔서 - 수식은 값으로", no],
       ["skip", "빈 칸 건너뛰기", "원본의 빈 칸은 붙일 자리의 값을 지우지 않습니다", no],
+      ...[["add", "더하기"], ["sub", "빼기"], ["mul", "곱하기"], ["div", "나누기"]].map(([k, l]) => [k, `연산 - ${l}`, `붙일 자리의 값 ${SP_OPS[k]} 복사한 값(서식은 그대로 · 수식 칸은 =(수식)${SP_OPS[k]}값 · 글 칸과 원본의 빈 칸은 그대로)`, no || (clip ? "" : "이 화면에서 복사한 범위만 연산으로 붙일 수 있습니다")]),
     ];
   }
   /** 칸 하나의 결과(순수 - 단위 검사가 뗀다). t = 붙일 자리의 원래 칸 객체 · s = 원본 칸 객체(빈 칸 = {}) · fx(f) = 옮긴 자리로 고친 수식 → 새 칸 객체 | null(그대로 둔다).
@@ -2498,6 +2499,13 @@
     if (mode === "formula") return cmt({ ...look(t), ...note(t), ...moved(s) });
     if (mode === "skip") { if ((s.v == null || s.v === "") && !s.f) return null; const x = { ...s }; if (x.f) x.f = fx(x.f); return cmt(x); }
     if (mode === "transpose") { const x = { ...s }; delete x.f; delete x.sp; return cmt(x); }
+    if (SP_OPS[mode]) {  // 연산 - 원본 값(수식이면 계산값) · 빈 칸은 그대로 · 글은 그대로 · 자리의 빈 칸 = 0
+      const sv = s.v, tv = t.v;
+      if (sv == null || sv === "" || typeof sv !== "number" || (tv != null && tv !== "" && typeof tv !== "number")) return null;
+      if (t.f) { const x = { ...t, f: `=(${String(t.f).replace(/^=/, "")})${SP_OPS[mode]}${sv}` }; delete x.v; return x; }
+      const a = typeof tv === "number" ? tv : 0, r = mode === "add" ? a + sv : mode === "sub" ? a - sv : mode === "mul" ? a * sv : sv === 0 ? "#DIV/0!" : a / sv;
+      return { ...t, v: typeof r === "number" ? Number(r.toPrecision(15)) : r };
+    }
     return null;
   }
   /** 골라 붙여넣기의 네 항목 - 이 화면 복사면 pasteClipAs · 밖의 HTML 표면 pasteHtmlAs */
@@ -2505,6 +2513,7 @@
     const clip = clipOf(d.plain);
     if (clip) { if (clip.cut) { toast("잘라낸 것은 골라 붙일 수 없습니다 - 복사(Ctrl+C)한 뒤 고르세요", 4000); return null; } return pasteClipAs(mode, clip); }
     const g = d.html ? parseHtmlTable(d.html) : null;
+    if (SP_OPS[mode]) { toast("이 화면에서 복사한 범위만 연산으로 붙일 수 있습니다", 3000); return null; }
     if (g && g.length && g[0].length) return pasteHtmlAs(mode, g);
     toast("이 항목으로 붙일 표가 없습니다", 3000); return null;
   }
@@ -2527,7 +2536,7 @@
         const out = spCell(mode, { ...cellObj(sh, k) }, s, (f) => shiftFormula(f, r - (clip.g.r1 + si), c - (clip.g.c1 + sj)));
         if (out) putCell(sh, k, out);
       });
-      if (!fill && mode !== "formula" && clip.merges && clip.merges.length) {  // 복사한 범위의 병합(붙인 자리에 걸친 옛 병합은 지운다 - pasteText 와 같다)
+      if (!fill && mode !== "formula" && !SP_OPS[mode] && clip.merges && clip.merges.length) {  // 복사한 범위의 병합(붙인 자리에 걸친 옛 병합은 지운다 - pasteText 와 같다)
         const hit = (m) => !(m.r2 < target.r1 || m.r1 > target.r2 || m.c2 < target.c1 || m.c1 > target.c2);
         const ms = clip.merges.map((m) => (tr ? { r1: m.c1, c1: m.r1, r2: m.c2, c2: m.r2 } : m));
         const all = [...merges(sh).filter((m) => !hit(m)).map(rangeName), ...ms.map((m) => rangeName({ r1: target.r1 + m.r1, c1: target.c1 + m.c1, r2: target.r1 + m.r2, c2: target.c1 + m.c2 }))];
