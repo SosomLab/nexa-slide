@@ -83,7 +83,7 @@ LOST = {
     "tblstyle": "표 스타일의 조건부 서식 가운데 선 · 글꼴 · 크기 등 {n}곳은 옮기지 않았다(채움 · 글자색 · 굵게 · 기울임은 칸에 옮김)",
     "vert_up": "아래에서 위로 쓴 칸 {n}곳은 위에서 아래로(세로) 옮겼다",
     "anchor_link": "문서 안 링크(없는 책갈피로 가는 링크) {n}곳은 글만 옮겼다",
-    "bookmark": "책갈피 {n}개는 옮기지 않았다(한 문단에 둘째 책갈피 · 표 밖 자리 · 쓸 수 없는 이름)",
+    "bookmark": "책갈피 {n}개는 옮기지 않았다(쓸 수 없는 이름 - 글자 · 숫자 · _ 만)",
     "xref": "상호 참조 {n}곳은 결과 글로 옮겼다(없는 책갈피 · 번호 참조 등 - 필드로 옮기지 않음)",
     "font": "글꼴 이름 {n}곳은 옮기지 않았다(작업 공간 글꼴로)",
     "numfmt": "지원하지 않는 번호 꼴 {n}곳은 숫자로 옮겼다",
@@ -156,6 +156,8 @@ class Reader:
         self.user_style_of = {}         # Word 스타일 id → 문서 스타일 이름
         self.bm_names = set()           # 본문의 책갈피 이름(read 가 먼저 훑는다) - 문서 안 링크 · 상호 참조를 필드로 옮길지
         self.bm_refd = set()            # 링크 · REF/PAGEREF 가 가리키는 이름 - Word 가 숨겨 단 책갈피(_Ref…)도 가리키는 것이면 옮긴다
+        self.bm_alias = {}              # 책갈피 이름 → 그 문단에 남긴 이름(bm) - Word 는 참조마다 숨은 책갈피를 따로 달아 한 문단에 여럿이 있다
+        self.bm_kind = {}               # 책갈피 이름 → full(문단 전체) | label(머리부터 첫 캡션 번호까지 - "그림 1") | part(그 밖의 일부)
 
     def _bm_ok(self, n):
         """옮길 책갈피 이름인가 - 본문에 있고 · 쓸 수 있는 이름이고 · Word 가 단 것(_Toc · _GoBack · 가리키지 않는 _…)이 아니다."""
@@ -1122,15 +1124,25 @@ class Reader:
             out.append(bb)
             b = {**{k: x for k, x in b.items() if k not in ("id", "bm")}, "id": self.new_id()}  # 책갈피는 앞 문단에만
 
+        bms, bm_ids = [], {}  # 이 문단의 책갈피 [이름, 시작 자리, 끝 자리, 끝 바로 앞이 캡션 번호인가, 그때의 블록]
+        here = lambda: sum(len(x.get("t") or "") for x in runs if "t" in x)  # noqa: E731 - 지금 블록의 글 길이(책갈피 범위 재기)
         for ch in self._kids(p):
             if self._cm_marker(ch, b["id"]):
                 continue
             if ch.tag == W + "bookmarkStart":
                 n = ch.get(W + "name") or ""
-                if self._bm_ok(n) and "bm" not in b:
-                    b["bm"] = n  # 문단의 책갈피(문서 안 링크 · 상호 참조의 대상) - 문단에 하나
+                if self._bm_ok(n):
+                    e_ = [n, here(), None, False, b]
+                    bms.append(e_)
+                    bm_ids[ch.get(W + "id")] = e_
+                    if "bm" not in b:
+                        b["bm"] = n  # 문단의 책갈피(문서 안 링크 · 상호 참조의 대상) - 문단에 하나 · 둘째부터는 별칭(문단 끝에서 정한다)
                 elif n and not n.startswith("_"):
-                    self._lose("bookmark")  # 둘째 책갈피 · 쓸 수 없는 이름(_Toc · _GoBack 처럼 Word 가 단 것은 세지 않는다)
+                    self._lose("bookmark")  # 쓸 수 없는 이름(_Toc · _GoBack 처럼 Word 가 단 것은 세지 않는다)
+            elif ch.tag == W + "bookmarkEnd" and ch.get(W + "id") in bm_ids:
+                e_ = bm_ids[ch.get(W + "id")]
+                if e_[4] is b:
+                    e_[2], e_[3] = here(), bool(runs and runs[-1].get("seq"))
             items = self._items(ch, style_size)
             for it in items:
                 if "__fld" in it or "__instr" in it:  # 복합 필드 - 결과 글은 남기고(PAGE 만 지금처럼 쪽 번호 표시로) 명령은 버린다
@@ -1211,6 +1223,21 @@ class Reader:
                     out.append(img)
                 else:
                     runs.append(self._cm_mark(it))
+        if bms:  # 책갈피 별칭 - 문단 전체를 감싼 것을 bm 으로(없으면 첫 것) · 나머지는 그 이름으로 잇고 범위 종류를 적는다(read 끝에서 참조를 고친다)
+            total = here()
+            grp = [e_ for e_ in bms if e_[4] is b]
+            full = [e_ for e_ in grp if e_[1] == 0 and (e_[2] is None or e_[2] >= total)]
+            if grp:
+                prim = (full or grp)[0][0]
+                b["bm"] = prim
+                for e_ in grp:
+                    self.bm_alias[e_[0]] = prim
+                    self.bm_kind[e_[0]] = "full" if e_ in full else "label" if e_[1] == 0 and e_[3] else "part"
+            for e_ in bms:
+                if e_[4] is not b:  # 문단 가운데서 나뉜(그림 · 나누기) 앞 블록의 책갈피 - 그 블록의 bm 으로
+                    tgt = e_[4].get("bm") or e_[0]
+                    self.bm_alias[e_[0]] = tgt
+                    self.bm_kind[e_[0]] = "full" if e_[0] == tgt else "part"
         if runs or not out:
             out.append({**b, "runs": page_doc.norm_runs(runs)})
         if (boxed or dropped) and not objs and len(out) == 1 and out[0]["type"] == "p" and not out[0]["runs"]:
@@ -1227,6 +1254,25 @@ class Reader:
         return out + boxed, has_page
 
     TBL_KEEP = {W + "b", W + "bCs", W + "i", W + "iCs", W + "color"}
+
+    def _fix_refs(self, doc):
+        """책갈피 별칭을 따라 상호 참조(ref.to) · 문서 안 링크(#…) · 각주 글 링크를 문단에 남긴 이름으로 바꾼다.
+        "그림 1"만 감싼 책갈피를 가리키던 글 참조 = show label · 문단 일부를 감싼 책갈피의 글 참조 = 문단 전체 글로(경고 xref)."""
+        alias, kind = self.bm_alias, self.bm_kind
+        for _, b in page_doc.walk(doc):
+            for r in b.get("runs") or [] if isinstance(b.get("runs"), list) else []:
+                f = r.get("ref") if isinstance(r, dict) else None
+                if isinstance(f, dict) and f.get("to") in alias:
+                    k = kind.get(f["to"])
+                    if f.get("show") != "page" and k == "label":
+                        f["show"] = "label"
+                    elif f.get("show") != "page" and k == "part":
+                        self._lose("xref")
+                    f["to"] = alias[f["to"]]
+                for x in [r, *(r.get("fnr") or []), *(r.get("enr") or [])] if isinstance(r, dict) else []:
+                    lk = x.get("link")
+                    if isinstance(lk, str) and lk.startswith("#") and lk[1:] in alias:
+                        x["link"] = "#" + alias[lk[1:]]
 
     def _bake_tbl_style(self, tbl, ts, rows):
         """표 스타일(tblStyle)의 조건부 서식을 칸 값으로 굽는다 - 표가 켠 것(tblLook: 첫 행 · 마지막 행 · 첫 열 · 마지막 열 · 가로/세로 줄무늬)만,
@@ -1736,6 +1782,7 @@ class Reader:
         if len(objects) != len(self.objects):
             self._warn("표 칸·머리말 안의 도형은 옮기지 않았다")
         self._sect_lost(order, x, page)
+        self._fix_refs({"blocks": blocks, "page": page, "objects": objects})
         self._list_runs(blocks)
         _strip_starts(blocks)
         for b in blocks:

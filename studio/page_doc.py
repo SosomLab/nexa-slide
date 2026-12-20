@@ -20,7 +20,7 @@ MARKS = ("b", "i", "u", "s", "c", "hl", "sup", "sub", "ds", "caps", "sp", "uc", 
 NOTE_MARKS = ("b", "i", "u", "s", "c", "hl", "sup", "sub", "ds", "link")  # 각주 · 미주 글(fnr · enr)의 서식 - fn · en 글과 글자까지 같을 때만(다르면 정규화가 뗀다)
 ATOMS = ("img", "ref", "seq")  # 글 한 글자(OBJ)짜리 조각 - 그림 · 상호 참조 필드 {to, show?: text | page} · 캡션 번호 필드(이름) - nexa-text.js 와 같다
 BM_RE = re.compile(r"^[^\W\d]\w{0,39}$")  # 책갈피 이름(문단 bm) - 글자나 _ 로 시작 · 글자 · 숫자 · _ 40자 이하(Word 책갈피 규칙)
-REF_SHOW = ("text", "page")
+REF_SHOW = ("text", "page", "label")  # label = 캡션의 레이블 + 번호만(대상 문단의 글을 첫 캡션 번호까지 - Word 가 "그림 1"만 감싼 책갈피로 거는 참조)
 SEQ_RE = re.compile(r"^[^\W\d]\w{0,19}$")  # 캡션 번호 이름(그림 · 표 · Figure …)
 # ds = 이중 취소선(s 와 함께 켜지 않는다) · caps = "all"(모두 대문자) | "small"(작은 대문자) · sp = 자간(pt · 음수 = 좁게) · uc = 밑줄 색(#RRGGBB) - nexa-text.js 와 같은 표
 # cm = 댓글 범위 - 스레드 id 를 공백으로 이은 정렬된 글("c1 c7" = 겹침). 문서 최상위 comments[] 의 스레드와 짝(nexa-text.js · 공용 nexa-comments.js)
@@ -285,17 +285,32 @@ def seq_numbers(doc):
     return out
 
 
-def block_text(doc, b, seqs=None):
-    """블록의 보이는 글 - 캡션 번호는 그 번호로, 그림 · 상호 참조 자리 글자는 뺀다(상호 참조의 '글' 값). 빈칸은 하나로 · 앞뒤 빈칸 없음."""
+def block_text(doc, b, seqs=None, label=False):
+    """블록의 보이는 글 - 캡션 번호는 그 번호로, 그림 · 상호 참조 자리 글자는 뺀다(상호 참조의 '글' 값). 빈칸은 하나로 · 앞뒤 빈칸 없음.
+    label = 첫 캡션 번호까지만(레이블 + 번호 - 상호 참조 show label · 캡션 번호가 없으면 글 전체)."""
     seqs = seq_numbers(doc) if seqs is None else seqs
     out, pos = [], 0
     for r in b.get("runs") or []:
         if isinstance(r.get("seq"), str):
             out.append(str(seqs.get((b.get("id"), pos), "")))
+            if label:
+                break
         elif not any(k in r for k in ("img", "ref")):
             out.append(r.get("t") or "")
         pos += len(r.get("t") or "")
     return " ".join("".join(out).replace(OBJ, "").split())
+
+
+def label_targets(doc):
+    """레이블 참조(ref show label)가 가리키는 블록 id 들(문서 순서) - 내보낼 때 첫 캡션 번호까지만 감싸는 책갈피를 따로 단다."""
+    out = []
+    for b in body_blocks(doc):
+        for r in b.get("runs") or []:
+            if isinstance(r.get("ref"), dict) and r["ref"].get("show") == "label":
+                t = ref_target(doc, r["ref"]["to"])
+                if t is not None and t.get("id") not in out:
+                    out.append(t.get("id"))
+    return out
 
 
 def link_targets(doc):
@@ -406,7 +421,7 @@ def _check_runs(runs, where):
         if "ref" in r:
             f = r["ref"]
             if not (isinstance(f, dict) and isinstance(f.get("to"), str) and 1 <= len(f["to"]) <= 40 and set(f) <= {"to", "show"} and f.get("show", "text") in REF_SHOW) or r["t"] != OBJ:
-                return f"{where}: 상호 참조 ref 는 {{to: 책갈피 이름 | 블록 id, show?: text | page}} 이고 글은 OBJ 한 글자"
+                return f"{where}: 상호 참조 ref 는 {{to: 책갈피 이름 | 블록 id, show?: text | page | label}} 이고 글은 OBJ 한 글자"
         if "seq" in r and (not isinstance(r["seq"], str) or not SEQ_RE.match(r["seq"]) or r["t"] != OBJ):
             return f"{where}: 캡션 번호 seq 는 이름(글자로 시작 20자 이하)이고 글은 OBJ 한 글자"
         if "cm" in r and (not isinstance(r["cm"], str) or not CM_RE.match(r["cm"])):

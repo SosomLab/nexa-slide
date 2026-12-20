@@ -44,7 +44,7 @@ LIST_INDENT = 6  # mm - 화면 page-render.js 와 같다
 IMG_TYPES = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "gif": "image/gif"}
 # 스타일 → Word 내장 스타일 id · 이름(Word 의 탐색 창 · 자동 목차 · 스타일 갤러리가 알아본다 - 이름은 Word 가 제 언어로 보인다). 그 밖의 스타일은 키 그대로(사용자 스타일)
 STYLE_ID = {"body": "Normal", "title": "Title", "quote": "Quote", "caption": "Caption", **{f"h{k}": f"Heading{k}" for k in range(1, 7)}}
-STYLE_NAME = {"title": "Title", "quote": "Quote", "caption": "caption", **{f"h{k}": f"heading {k}" for k in range(1, 7)}}
+STYLE_NAME = {"body": "Normal", "title": "Title", "quote": "Quote", "caption": "caption", **{f"h{k}": f"heading {k}" for k in range(1, 7)}}
 
 
 def _sid(name):
@@ -86,6 +86,8 @@ class Ctx:
         self.doc = None                # 내보내는 문서(상호 참조 값 · 캡션 번호)
         self.seqs = {}                 # 캡션 번호 (블록 id, 조각 위치) → 번호(page_doc.seq_numbers)
         self.cur_bid = None            # 지금 내보내는 문단 id(_para 가 정한다 - 캡션 번호를 찾는다)
+        self.label_marks = {}          # 레이블 참조의 대상 문단 id → (책갈피 이름, id) - 문단 머리부터 첫 캡션 번호까지 감싼다(REF 가 "그림 1"만 보이게)
+        self.label_open = set()        # 지금 문단에서 아직 닫지 않은 레이블 책갈피
         self.cm = None                 # 댓글 - 문서에 스레드가 있을 때만 dict(_cm_prepare). None 이면 댓글 없는 문서와 바이트까지 같다
 
     def font(self, f):
@@ -209,11 +211,16 @@ def _runs(runs, ctx):
         im = r.get("img") if isinstance(r.get("img"), dict) else None
         if isinstance(r.get("ref"), dict):  # 상호 참조 - REF(글) · PAGEREF(쪽 번호) 필드. 결과 = 편집기가 그린 값(글은 대상 문단의 글 · 쪽은 넘겨받은 값)
             name, t = _anchor(ctx, r["ref"]["to"]), page_doc.ref_target(ctx.doc, r["ref"]["to"])
-            page = r["ref"].get("show") == "page"
-            val = (ctx.toc_pages.get(t.get("id"), "") if page else page_doc.block_text(ctx.doc, t, ctx.seqs)) if t is not None else ""
+            page, lab = r["ref"].get("show") == "page", r["ref"].get("show") == "label"
+            if lab and t is not None and t.get("id") in ctx.label_marks:
+                name = ctx.label_marks[t.get("id")][0]
+            val = (ctx.toc_pages.get(t.get("id"), "") if page else page_doc.block_text(ctx.doc, t, ctx.seqs, lab)) if t is not None else ""
             x = _field(f"{'PAGEREF' if page else 'REF'} {name} \\h", val, rpr) if name else f'<w:r>{rpr}<w:t xml:space="preserve">{escape(val or "[참조 없음]")}</w:t></w:r>'
         elif isinstance(r.get("seq"), str):  # 캡션 번호 - SEQ 필드(이름마다 문서 순서 번호)
             x = _field(f"SEQ {r['seq']} \\* ARABIC", str(ctx.seqs.get((bid, at), 1)), rpr)
+            if bid in ctx.label_open:  # 레이블 책갈피는 첫 캡션 번호 뒤에서 닫는다
+                ctx.label_open.discard(bid)
+                x += f'<w:bookmarkEnd w:id="{ctx.label_marks[bid][1]}"/>'
         elif im:  # 글자처럼 놓인 그림 - 문단 안 그 자리의 wp:inline(그림 블록과 같은 run). 너비는 지금 칸·본문 너비를 넘지 않게
             x = _pic_run(im.get("src") or "", im.get("w"), im.get("h"), im.get("alt"), ctx, getattr(ctx, "width", None) or 1000) or                 f'<w:r><w:rPr><w:color w:val="999999"/></w:rPr><w:t>[그림 없음: {escape(str(im.get("src") or ""))}]</w:t></w:r>'
         elif r.get("ruby"):  # 윗주(루비) - 본문 글 위에 작은 글
@@ -303,8 +310,16 @@ def _para(b, ctx, num=None, style_ids=None):
     um = ctx.bm_marks.get(b.get("id")) if b.get("id") and ctx.bm_marks else None  # 책갈피(문단 bm · 상호 참조 · 문서 안 링크의 대상) - 목차 책갈피 안쪽에
     if um:
         bs, be = bs + f'<w:bookmarkStart w:id="{um[1]}" w:name="{escape(um[0])}"/>', f'<w:bookmarkEnd w:id="{um[1]}"/>' + be
+    lm = ctx.label_marks.get(b.get("id")) if b.get("id") and ctx.label_marks else None  # 레이블 참조의 대상 - 머리부터 첫 캡션 번호까지(_runs 가 닫는다)
+    if lm:
+        bs += f'<w:bookmarkStart w:id="{lm[1]}" w:name="{escape(lm[0])}"/>'
+        ctx.label_open.add(b.get("id"))
     ctx.cur_bid = b.get("id")
-    return f"<w:p>{_ppr(b, ctx, num, style_ids)}{bs}{objs}{pts}{_runs(b.get('runs'), ctx)}{be}</w:p>"
+    body = _runs(b.get("runs"), ctx)
+    if lm and b.get("id") in ctx.label_open:  # 캡션 번호가 없으면 문단 끝에서
+        ctx.label_open.discard(b.get("id"))
+        body += f'<w:bookmarkEnd w:id="{lm[1]}"/>'
+    return f"<w:p>{_ppr(b, ctx, num, style_ids)}{bs}{objs}{pts}{body}{be}</w:p>"
 
 
 # ---------------------------------------------------------------- 자동 목차(DOCX 충실도 12) - toc 블록 → 콘텐츠 컨트롤(docPartGallery "Table of Contents") 안의 TOC 필드 + 결과 문단
@@ -951,6 +966,17 @@ def _sect(ctx):
     return x
 
 
+def _based_on_heading(doc, name):
+    """스타일의 기준 사슬에 제목 1~6 이 있나(그 자신은 빼고) - 있으면 Word 에서 개요 수준을 물려받는다."""
+    styles, seen, cur = doc.get("styles") or {}, {name}, (doc.get("styles") or {}).get(name, {}).get("based")
+    while cur and cur in styles and cur not in seen:
+        if re.fullmatch(r"h[1-6]", cur):
+            return True
+        seen.add(cur)
+        cur = styles[cur].get("based")
+    return False
+
+
 def _styles(doc, ctx):
     body = page_doc.resolve_style(doc, "body")
     x = [XML, f"<w:styles {NS}><w:docDefaults><w:rPrDefault>{_rpr(body, ctx, True) or '<w:rPr/>'}</w:rPrDefault><w:pPrDefault><w:pPr/></w:pPrDefault></w:docDefaults>"]
@@ -962,6 +988,9 @@ def _styles(doc, ctx):
             ppr_next = f'<w:next w:val="{_sid(st["next"])}"/>'
         else:
             ppr_next = ""
+        lvl = {f"h{k}": k - 1 for k in range(1, 7)}.get(name)
+        if lvl is not None:
+            ppr.append("<w:keepNext/>")  # 제목 - 다음 문단과 붙인다(pPr 차례: keepNext 가 맨 앞 · 개요 수준은 jc 뒤)
         sfill = ctx.color(own.get("fill"))
         if sfill:
             ppr.append(f'<w:shd w:val="clear" w:color="auto" w:fill="{sfill}"/>')
@@ -984,14 +1013,15 @@ def _styles(doc, ctx):
             ppr.append("<w:ind " + " ".join(ind) + "/>")
         if own.get("align") in JC:
             ppr.append(f'<w:jc w:val="{JC[own["align"]]}"/>')
-        lvl = {f"h{k}": k - 1 for k in range(1, 7)}.get(name)
         if lvl is not None:
-            ppr.append(f'<w:keepNext/><w:outlineLvl w:val="{lvl}"/>')  # 제목 - 다음 문단과 붙이고 개요 수준을 준다(목차·탐색 창)
+            ppr.append(f'<w:outlineLvl w:val="{lvl}"/>')  # 제목 - 개요 수준(목차 · 탐색 창)
+        elif name != "body" and _based_on_heading(doc, name):
+            ppr.append('<w:outlineLvl w:val="9"/>')  # 제목을 바탕으로 한 스타일(문서 제목 등) - 개요 수준을 물려받지 않게(본문 수준 · Word 내장 Title 과 같게 목차 · 탐색 창에 안 들어감)
         based = "" if name == "body" else f'<w:basedOn w:val="{_sid(st.get("based", "body"))}"/>'
         default = ' w:default="1"' if name == "body" else ""
         own_name = st.get("name") or name  # 내장 스타일은 Word 이름(heading 1 …) + 문서의 이름이 기본과 다르면 별칭(aliases)으로 남긴다
         wname = STYLE_NAME.get(name, own_name)
-        alias = f'<w:aliases w:val="{escape(own_name, {chr(34): "&quot;"})}"/>' if name in STYLE_NAME and own_name != (page_doc.DEFAULT_STYLES.get(name) or {}).get("name") else ""
+        alias = f'<w:aliases w:val="{escape(own_name, {chr(34): "&quot;"})}"/>' if name in STYLE_NAME and (name == "body" or own_name != (page_doc.DEFAULT_STYLES.get(name) or {}).get("name")) else ""  # 기본 스타일 = 이름 Normal + 별칭(본문)
         x.append(f'<w:style w:type="paragraph"{default} w:styleId="{sid}"><w:name w:val="{escape(wname, {chr(34): "&quot;"})}"/>{alias}{based}{ppr_next}<w:qFormat/>'
                  + ("<w:pPr>" + "".join(ppr) + "</w:pPr>" if ppr else "") + _rpr(own, ctx, True) + "</w:style>")
     if ctx.cm:
@@ -1121,6 +1151,7 @@ def build(doc, fonts=None, colors=None, images=None, tz=None, toc_pages=None, up
     ctx.doc = doc
     ctx.bm_marks = {bid: (name, 200000 + k) for k, (bid, name) in enumerate(page_doc.link_targets(doc).items())}
     ctx.seqs = page_doc.seq_numbers(doc)
+    ctx.label_marks = {bid: ("_RefL_" + re.sub(r"\W", "_", str(bid))[:34], 300000 + k) for k, bid in enumerate(page_doc.label_targets(doc))}
     ctx.toc_pages = {k: str(v) for k, v in (toc_pages or {}).items()}
     prefs = {page_doc.ref_target(doc, r["ref"]["to"]).get("id") for b in page_doc.body_blocks(doc) for r in b.get("runs") or []
              if isinstance(r.get("ref"), dict) and r["ref"].get("show") == "page" and page_doc.ref_target(doc, r["ref"]["to"]) is not None}  # 쪽 번호 참조의 대상

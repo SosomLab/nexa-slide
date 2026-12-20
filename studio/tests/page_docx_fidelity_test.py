@@ -144,7 +144,7 @@ SECT = ('<w:sectPr><w:headerReference w:type="first" r:id="rIdH"/><w:pgSz w:w="1
         '<w:pgBorders><w:top w:val="single" w:sz="4"/></w:pgBorders><w:lnNumType w:countBy="1"/><w:cols w:num="6"/><w:titlePg/></w:sectPr>')
 d, _, w = imp(para(run("탭") , '<w:tabs><w:tab w:val="left" w:pos="2000"/></w:tabs><w:pBdr><w:top w:val="single" w:sz="4"/></w:pBdr>')
               + para('<w:hyperlink w:anchor="없는곳">' + run("1장으로", '<w:rFonts w:ascii="Arial" w:eastAsia="바탕"/>') + '</w:hyperlink><w:bookmarkStart w:id="0" w:name="장1"/><w:bookmarkEnd w:id="0"/>'
-                     '<w:bookmarkStart w:id="1" w:name="장2"/><w:bookmarkEnd w:id="1"/>')
+                     '<w:bookmarkStart w:id="1" w:name="장-2"/><w:bookmarkEnd w:id="1"/>')
               + '<w:tbl><w:tblPr><w:tblStyle w:val="G1"/><w:tblpPr w:leftFromText="180" w:vertAnchor="text"/></w:tblPr><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid><w:tr><w:tc>' + para(run("x")) + '</w:tc></w:tr></w:tbl>',
               sect=SECT, doc_extra='<w:background w:color="FFF2CC"/>',
               styles='<w:style w:type="table" w:styleId="G1"><w:name w:val="Grid Table 4"/><w:tblStylePr w:type="firstRow"><w:tcPr><w:tcBorders><w:bottom w:val="single" w:sz="12"/></w:tcBorders></w:tcPr><w:rPr><w:b/></w:rPr></w:tblStylePr></w:style>')
@@ -545,6 +545,46 @@ check("왕복 - 각주 글 · 서식 같은 값(밑줄 포함 · 문서 안 링�
 check("왕복 - 미주 서식", next(x for x in rr if x.get("en")).get("enr") == [{"t": "미주 "}, {"t": "굵게", "b": True}], rr)
 _, plain_b = build([{"id": "p", "type": "p", "runs": [{"t": "본문", "fn": "그냥 각주"}]}])
 check("왕복 - 서식 없는 각주는 fnr 없음", "fnr" not in back(plain_b)[0]["blocks"][0]["runs"][0], back(plain_b)[0]["blocks"][0]["runs"])
+
+# ================================================================ 실제 Word 대조 결함(feat/page-word-fix)
+# D1 · D3 · D4 - 스타일: 문서 제목은 개요 수준을 물려받지 않음 · 기본 스타일 이름 Normal + 별칭 · 제목 pPr 차례(keepNext → spacing → outlineLvl)
+_, sd = build([{"id": "t", "type": "p", "style": "title", "runs": [{"t": "문서 제목"}]}, H_("h1", 1, "개요")],
+              styles={**P.DEFAULT_STYLES, "big": {"name": "큰 제목", "based": "h2", "size": 30}, "note": {"name": "노트", "based": "body"}})
+sx = part(sd, "word/styles.xml")
+stl = lambda sid: re.search(r'<w:style [^>]*w:styleId="' + sid + r'">.*?</w:style>', sx).group(0)  # noqa: E731
+check("D1 - Title 은 개요 수준 9(본문) · 0 아님", '<w:outlineLvl w:val="9"/>' in stl("Title") and 'w:val="0"' not in stl("Title"), stl("Title"))
+check("D1 - 제목을 바탕으로 한 사용자 스타일도 9 · Quote · Caption · 본문 바탕 스타일은 개요 수준 없음", '<w:outlineLvl w:val="9"/>' in stl("big") and all("outlineLvl" not in stl(x) for x in ("Quote", "Caption", "note", "Normal")), stl("big"))
+check("D3 - 기본 스타일 이름 Normal + 별칭 본문", '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:aliases w:val="본문"/>' in sx, stl("Normal")[:200])
+h1x = stl("Heading1")
+check("D4 - 제목 pPr 차례 keepNext → spacing → outlineLvl", re.search(r"<w:pPr><w:keepNext/><w:spacing [^>]*/><w:outlineLvl w:val=\"0\"/></w:pPr>", h1x) is not None, h1x)
+r3, _, _ = back(sd)
+check("D3 - 새 꼴(Normal + 별칭) · 제목 스타일 왕복(사용자 스타일 big 만 새로)", [b.get("style") for b in r3["blocks"]] == ["title", "h1"] and "Normal" not in r3["styles"] and "body" in r3["styles"], (list(r3["styles"]), [b.get("style") for b in r3["blocks"]]))
+OLDN = '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="본문"/><w:rPr><w:sz w:val="21"/></w:rPr></w:style>'
+d, _, _ = imp(para(run("옛 꼴 본문")), styles=OLDN)
+check("D3 - 옛 꼴(이름 본문) Normal 도 기본 스타일로(사용자 스타일 아님)", "style" not in d["blocks"][0] and not any(k not in P.DEFAULT_STYLES for k in d["styles"]), (d["blocks"][0], list(d["styles"])))
+# D2 - Word 상호 참조: 한 문단에 숨은 책갈피 둘(_Ref…654 = "그림 1"만 · _Ref…655 = 문단 전체) → 별칭 · REF 는 label · PAGEREF 는 그대로
+W11 = (para('<w:bookmarkStart w:id="4" w:name="_Ref248730654"/><w:bookmarkStart w:id="5" w:name="_Ref248730655"/>' + run("그림 ")
+            + '<w:fldSimple w:instr=" SEQ 그림 \\* ARABIC "><w:r><w:t>1</w:t></w:r></w:fldSimple><w:bookmarkEnd w:id="4"/>' + run(" 구조도") + '<w:bookmarkEnd w:id="5"/>', '<w:pStyle w:val="Caption"/>')
+       + para(run("참조: ") + fld("REF _Ref248730654 \\h", run("그림 ") + run("1")) + run(" 를 보라 · 쪽 ") + fld("PAGEREF _Ref248730655 \\h", run("1"))
+              + run(" · 전체 ") + fld("REF _Ref248730655 \\h", run("그림 1 구조도"))))
+d, _, w = imp(W11, styles='<w:style w:type="paragraph" w:styleId="Caption"><w:name w:val="caption"/></w:style>')
+cap, rp = d["blocks"][0], d["blocks"][1]
+refs = [x["ref"] for x in rp["runs"] if x.get("ref")]
+check("D2 - 문단 전체 책갈피를 bm 으로 · 레이블 책갈피는 별칭", cap.get("bm") == "_Ref248730655", cap)
+check("D2 - REF(그림 1만) → show label · PAGEREF · REF(전체) 는 같은 대상", refs == [{"to": "_Ref248730655", "show": "label"}, {"to": "_Ref248730655", "show": "page"}, {"to": "_Ref248730655"}], refs)
+check("D2 - 레이블 값 = 그림 1 · 전체 값 = 그림 1 구조도 · 경고 없음", P.block_text(d, cap, None, True) == "그림 1" and P.block_text(d, cap) == "그림 1 구조도" and not any("상호 참조" in x or "책갈피" in x for x in w), w)
+xd = X.build(d, toc_pages={cap["id"]: "1"})
+dx = part(xd, "word/document.xml")
+check("D2 - export 에 [참조 없음] 없음 · PAGEREF 대상 살아 있음 · 레이블은 따로 감싼 책갈피(첫 캡션 번호 뒤에서 닫음)", "참조 없음" not in dx and " PAGEREF _Ref248730655 \\h " in dx
+      and re.search(r'<w:bookmarkStart w:id="(\d+)" w:name="_RefL_[^"]+"/>.*?SEQ 그림.*?<w:fldChar w:fldCharType="end"/></w:r><w:bookmarkEnd w:id="\1"/>', dx) is not None
+      and re.search(r" REF _RefL_\S+ \\h .*?<w:t xml:space=\"preserve\">그림 1</w:t>", dx) is not None, dx[-2500:])
+r2, _, w2 = back(xd)
+refs2 = [x["ref"] for x in r2["blocks"][1]["runs"] if x.get("ref")]
+check("D2 - 왕복 뒤에도 label · page · 글 참조가 같은 문단으로", refs2 == refs and r2["blocks"][0].get("bm") == "_Ref248730655", (refs2, r2["blocks"][0].get("bm"), w2))
+d, _, w = imp(para('<w:bookmarkStart w:id="1" w:name="_Ref1"/><w:bookmarkStart w:id="2" w:name="_Ref2"/>' + run("앞 ") + '<w:bookmarkEnd w:id="2"/>' + run("뒤") + '<w:bookmarkEnd w:id="1"/>')
+              + para(fld("REF _Ref2 \\h", run("앞")) + run(" ") + '<w:hyperlink w:anchor="_Ref2">' + run("가기") + "</w:hyperlink>"))
+r_ = [x for x in d["blocks"][1]["runs"]]
+check("D2 - 문단 일부만 감싼 책갈피(가리키지 않는 _Ref1 은 버림)의 글 참조 → 그 문단 bm · 문단 전체 글 + 경고", d["blocks"][0].get("bm") == "_Ref2" and r_[0].get("ref") == {"to": "_Ref2"} and r_[-1].get("link") == "#_Ref2" and any("상호 참조 1곳" in x for x in w), (r_, w))
 
 print()
 print(f"실패 {len(fails)} / {n}" if fails else f"전부 통과 ({n}사례)")
