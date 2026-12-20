@@ -4,6 +4,7 @@
 #   슬라이드에 넣는 시트 범위(GET /api/sheet-range - sheet_link.py display)도 같은 엔진(numfmt.py)
 # 덱 = znumfmt(이 시나리오 전용 · 탭 N). 끝에 덱을 지운다(휴지통). 서버 API 만 - Office 를 띄우지 않는다.
 # 기대값은 node 로 nexa-numfmt.js · sheetcalc.js 를 직접 불러, 시트 범위는 파이썬 sheet_link.range_data 로 실측한 값(2026-12-21).
+#   7d7c345 뒤 다시 실측: * 채움 글자를 한 번 넣는다(회계 ' ₩ 1,234 ' - 옛 ' ₩1,234 ') · 90984f9 FMTS '시간 오전/오후 h:mm' 코드 = [$-412]AM/PM h:mm(화면 같음).
 # 쪽: P0 덱 만들기 → P1 ①~⑩ → P2 ⑪ 정리
 #   python mk_numfmt.py [--out <json>]
 import json
@@ -32,9 +33,9 @@ CELLS = {
 DECK = {"id": "znumfmt", "title": "표시 형식", "kind": "sheet", "slides": [], "sheets": [{"id": "t01", "name": "N", "cells": CELLS}]}
 
 # ⑨ 슬라이드 연결 범위 A1:H4(머리줄 없음) - 끝 상태(①에서 A1 = 5 · ⑦ G1:G3 수식 · ⑧ H1 ₩ 형식 · H2 #,##0.0"원") 기준. 파이썬 sheet_link.range_data 실측
-ROWS = [["5", "3", "13:30", "2026년 12월 20일 일요일", " ₩1,234 ", "1 1/2", "#VALUE!", "₩1,235"],
-        ["-1,234", "3", "오후 1:30", "", "-₩1,234 ", "1.23E+04", "2026-12-20", "1,234.5원"],
-        ["", "영", "13:30", "", " ₩- ", "", "-1,234", "1234.5"],
+ROWS = [["5", "3", "13:30", "2026년 12월 20일 일요일", " ₩ 1,234 ", "1 1/2", "#VALUE!", "₩1,235"],
+        ["-1,234", "3", "오후 1:30", "", "-₩ 1,234 ", "1.23E+04", "2026-12-20", "1,234.5원"],
+        ["", "영", "13:30", "", " ₩ - ", "", "-1,234", "1234.5"],
         ["", "", "36:00", "", " abc ", "", "", ""]]
 
 FMT_LABELS = ["일반", "숫자 0", "#,##0 (천 단위)", "#,##0.00", "0.0", "음수 빨강 #,##0", "0%", "0.0%", "통화 ₩#,##0", "통화 ₩ (음수 빨강)", "회계 ₩", "회계",
@@ -94,7 +95,7 @@ return (r.D1==='2026년 12월 20일 일요일'&&r.v===46376)||J(r);"""
 
 S5 = r"""const ACC=__ACC__; const it=X.FMTS.find(x=>x[0]===ACC);
 const r={label:it&&it[1], E1:SP('E1'), E2:SP('E2'), E3:SP('E3'), E4:SP('E4'), t:[TXK('E1'),TXK('E2'),TXK('E3'),TXK('E4')]};
-return (r.label==='회계 ₩'&&r.E1===' ₩1,234 '&&r.E2==='-₩1,234 '&&r.E3===' ₩- '&&r.E4===' abc '&&J(r.t)===J(['₩1,234','-₩1,234','₩-','abc']))||J(r);""".replace("__ACC__", json.dumps(ACC, ensure_ascii=False))
+return (r.label==='회계 ₩'&&r.E1===' ₩ 1,234 '&&r.E2==='-₩ 1,234 '&&r.E3===' ₩ - '&&r.E4===' abc '&&J(r.t)===J(['₩ 1,234','-₩ 1,234','₩ -','abc']))||J(r);""".replace("__ACC__", json.dumps(ACC, ensure_ascii=False))
 
 S6 = r"""const r={F1:TXK('F1'), F2:TXK('F2')};
 return (r.F1==='1 1/2'&&r.F2==='1.23E+04')||J(r);"""
@@ -134,10 +135,11 @@ S10 = r"""const L=__LABELS__; await sel('A4'); await w(150);
 const fs=q('#fmtSel'), lab=[...fs.options].map(o=>o.textContent), vals=[...fs.options].map(o=>o.value);
 const r={n:X.FMTS.length, fsn:fs.options.length, same:J(lab.slice(0,25))===J(L)&&lab[25]==='직접 입력…'&&vals[25]==='__custom', cur:fs.value,
  inBar:!!fs.closest('#tools'), inMore:!!fs.closest('.nx-morepop'), vis:fs.offsetWidth>0, multi:fs.multiple||fs.size>1, uniq:new Set(X.FMTS.map(x=>x[0])).size};
+const ap=X.FMTS.find(x=>x[1]==='시간 오전/오후 h:mm'); r.ap=ap?[ap[0],NexaNumFmt.text(0.5625,ap[0]),NexaNumFmt.text(0.25,ap[0])]:null;
 const more=q('#tools .nx-more'); r.moreHidden=more?more.hidden:true;
 N.formatDialog(); await w(200); const d=q('.fmtDlg'), ds=d&&d.querySelector('[data-k="fmtp"]'); r.dlg=ds?[...ds.options].map(o=>o.textContent):null;
 if(d) KD(d.querySelector('[data-k="fmt"]'),'Escape'); await w(200); r.dlgGone=!q('.fmtDlg');
-return (r.n===25&&r.uniq===25&&r.fsn===26&&r.same&&r.cur===''&&!r.multi&&(r.vis||r.inMore)&&(r.inMore?!r.moreHidden:r.inBar)
+return (r.n===25&&r.uniq===25&&r.fsn===26&&r.same&&r.cur===''&&J(r.ap)===J(['[$-412]AM/PM h:mm','오후 1:30','오전 6:00'])&&!r.multi&&(r.vis||r.inMore)&&(r.inMore?!r.moreHidden:r.inBar)
  &&r.dlg&&r.dlg.length===26&&J(r.dlg.slice(0,25))===J(L)&&r.dlg[25]==='직접 입력'&&r.dlgGone)||J(r);""".replace("__LABELS__", json.dumps(FMT_LABELS, ensure_ascii=False))
 
 S11 = r"""const del=async(id)=>(await (await fetch('/api/decks',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'delete',id})})).json()).ok;
@@ -178,14 +180,14 @@ P1 = [
     step("② '[파랑]0;[빨강]0;\"영\"' - B1 3 → 파란 '3' · B2 -3 → 빨간 '3'(음수 구역에 - 없음) · B3 0 → '영'(기본 글자색)", S2),
     step("③ 시간 - 0.5625 'h:mm' 13:30 · '오전/오후 h:mm' 오후 1:30 · '[h]:mm' 13:30 / 1.5 '[h]:mm' 36:00", S3),
     step("④ 날짜 - 46376 'yyyy\"년\" m\"월\" d\"일\" aaaa' → '2026년 12월 20일 일요일'", S4),
-    step("⑤ 회계 ₩(FMTS '회계 ₩' 항목의 코드) - 1234 ' ₩1,234 ' · -1234 '-₩1,234 ' · 0 ' ₩- ' · 'abc' ' abc '(칸 글 그대로 - 앞뒤 _- 공백 · * 채움은 글에 넣지 않음)", S5),
+    step("⑤ 회계 ₩(FMTS '회계 ₩' 항목의 코드) - 1234 ' ₩ 1,234 ' · -1234 '-₩ 1,234 ' · 0 ' ₩ - ' · 'abc' ' abc '(칸 글 그대로 - 앞뒤 _- 공백 · * 채움 글자(빈칸)는 한 번 - 7d7c345 Excel 실측 맞춤)", S5),
     step("⑥ 분수 1.5 '# ?/?' → '1 1/2' · 지수 12345 '0.00E+00' → '1.23E+04'", S6),
     step("⑦ TEXT - '=TEXT(-1,\"yyyy-mm-dd\")' 값·화면 '#VALUE!' · '=TEXT(46376,\"yyyy-mm-dd\")' '2026-12-20' · '=TEXT(-1234,\"#,##0;[Red]-#,##0\")' '-1,234'(글 결과 - 빨강 아님)", S7),
     step("⑧ 셀 서식 창 - H2(1234.5 · #,##0.00)에서 실제 키 Ctrl+1(CDP) → 창 'N!H2' · 형식 칸 '#,##0.00' · '보기: 1,234.50' · 목록 26(25 + 직접 입력) / 목록 '지수' → '보기: 1.23E+03' · '음수 빨강' → '보기: 1,235' / 직접 '[h]:mm' → '보기: 29628:00' · '#,##0.0\"원\"' → '보기: 1,234.5원' · Enter → 창 닫힘 · 칸 '1,234.5원' · 실행 취소 1",
          S8A, pre=S8A_PRE, cdp=keys("1", "Digit1", 49, 2)),
     step("⑧ 옆 패널 속성 탭 - H1(1234.5 · 형식 없음) '보기: 1234.5' · 목록 26 / 형식 칸에 '0.0%' 입력 중 → '보기: 123450.0%'(아직 칸에 안 들어감) / 목록 '통화 ₩ (음수 빨강)' → '보기: ₩1,235' · 칸 fmt · 화면 '₩1,235'(양수 - 기본 글자색)", S8B),
     step("⑨ 슬라이드에 넣는 시트 범위 GET /api/sheet-range?deck=znumfmt&tab=N&range=A1:H4&header=0 의 표 글 = 시트 화면 칸 글(앞뒤 공백까지) = 기대(일반 숫자 '1234.5' · 형식 숫자 · 회계 · 시간 · 날짜 · TEXT · #VALUE!)", S9),
-    step("⑩ 형식 목록 - FMTS 25개(코드 중복 없음) · 도구줄 #fmtSel 보기 26(25 + '직접 입력…') · 이름 차례 그대로 · 빈 칸 A4 = '일반' · 한 줄 select(여러 줄 아님 - 펼침 목록의 높이·스크롤은 브라우저 기본) · 도구줄에 보이거나 ⋯ 넘침 창 안 / 셀 서식 창 목록도 26(25 + '직접 입력') · Esc 로 닫힘", S10),
+    step("⑩ 형식 목록 - FMTS 25개(코드 중복 없음) · 도구줄 #fmtSel 보기 26(25 + '직접 입력…') · 이름 차례 그대로 · '시간 오전/오후 h:mm' 코드 = '[$-412]AM/PM h:mm'(90984f9 - 0.5625 '오후 1:30' · 0.25 '오전 6:00') · 빈 칸 A4 = '일반' · 한 줄 select(여러 줄 아님 - 펼침 목록의 높이·스크롤은 브라우저 기본) · 도구줄에 보이거나 ⋯ 넘침 창 안 / 셀 서식 창 목록도 26(25 + '직접 입력') · Esc 로 닫힘", S10),
 ]
 P2 = [bare("⑪ 정리 - znumfmt 지우기(POST /api/decks delete → 휴지통) · 덱 목록에 znumfmt 없음", S11)]
 

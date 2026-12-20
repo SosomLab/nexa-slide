@@ -6,6 +6,7 @@
 #   (FN_HELP 에서 SIGN 부터 끝까지 = 새 96개). 시트 화면은 i18n 범위 제한(data-i18n-scope="#help, #toast, .nxc-back" - PG-172)이라 en 에서도 #acBox 문구는 한국어 그대로.
 # 덱 = zfnp2(이 시나리오 전용 · 탭 F - A1:C3 = 1~9 · D1:D4 = -1000 · 300 · 400 · 500). 끝에 덱을 지운다(휴지통). XLSX 가져오기는 그림이 없는 통합 문서라 Excel 을 띄우지 않는다.
 # 기대값은 studio/sheetcalc.js(node)와 studio/sheet_calc.py 로 같은 값을 확인했다(수식 칸 결과에는 fmt 가 붙지 않아 화면 글 = generalNum).
+#   화면 글(일반 = NexaNumFmt.general)은 7d7c345 뒤 유효 10자리(Excel 실측) - node 로 다시 실측(2026-12-21): 29970.8971 · 0.08896339469 · 2.581988897.
 # 언어: 덱 만들 때 localStorage nexa-lang 원래 값을 sessionStorage fnp2_lang0 에 적어 두고, ⓒ 는 ?lang=en 으로 연다(i18n.js 가 nexa-lang=en 저장).
 #       ⓒ 끝 단계와 ⓔ 정리에서 원래 값으로 되돌린다(없었으면 지움) - mk_comments ⑬ · mk_fxbar ⑩ 와 같은 방법.
 # 쪽: P0 덱 만들기 → P1 ⓐ ⓑ → P2(en) ⓒ · 언어 되돌림 → P3 ⓓ → P4 ⓔ 정리
@@ -39,13 +40,13 @@ SS = ["fn2_imp"]
 
 # ⓐ 새 함수 대표 - (칸, 수식, 값, 화면 글)
 NEWF = [
-    ("G1", "=PMT(0.05/12,36,-1000000)", 29970.8971046656, "29970.897105"),
-    ("G2", "=IRR(D1:D4)", 0.0889633946933447, "0.088963394693"),
+    ("G1", "=PMT(0.05/12,36,-1000000)", 29970.8971046656, "29970.8971"),
+    ("G2", "=IRR(D1:D4)", 0.0889633946933447, "0.08896339469"),
     ("G3", "=PERCENTILE(A1:C3,0.9)", 8.2, "8.2"),
     ("G4", '=NETWORKDAYS.INTL("2026-12-01","2026-12-31",1)', 23, "23"),
     ("G5", '=CELL("address",B3)', "$B$3", "$B$3"),
     ("G6", "=DOLLAR(1234.5)", "₩1,235", "₩1,235"),
-    ("G7", "=STDEV.P(A1:C3)", 2.58198889747161, "2.5819888975"),
+    ("G7", "=STDEV.P(A1:C3)", 2.58198889747161, "2.581988897"),
     ("G8", "=FIXED(1234.567,1)", "1,234.6", "1,234.6"),
     ("G9", "=ERROR.TYPE(1/0)", 2, "2"),
 ]
@@ -210,7 +211,7 @@ def bare(name, js, cdp=None, dump=False):
 SHEET = "/studio/sheet.html?deck=zfnp2"
 P1 = [
     step("(준비) 열면 자동 계산 · 탭 F A1=1 · D1 -1000(화면 '-1000') · NexaCalc.FUNCS 237개 · 새 함수 96개(FN_HELP SIGN~CELL) 이름 모두 있음", S0),
-    step("ⓐ 새 함수 대표(편집 칸 입력 → Enter) - PMT(0.05/12,36,-1000000) 29970.897105 · IRR(D1:D4) 0.088963394693 · PERCENTILE(A1:C3,0.9) 8.2 · NETWORKDAYS.INTL(2026-12-01~31,1) 23 · CELL(\"address\",B3) $B$3 · DOLLAR(1234.5) ₩1,235 · STDEV.P 2.5819888975 · FIXED(1234.567,1) 1,234.6 · ERROR.TYPE(1/0) 2 - 값 · 화면 글 · 수식 원문 · 실행 취소 9번 · 서버 사본 값·수식 같음", SA),
+    step("ⓐ 새 함수 대표(편집 칸 입력 → Enter) - PMT(0.05/12,36,-1000000) 29970.8971 · IRR(D1:D4) 0.08896339469 · PERCENTILE(A1:C3,0.9) 8.2 · NETWORKDAYS.INTL(2026-12-01~31,1) 23 · CELL(\"address\",B3) $B$3 · DOLLAR(1234.5) ₩1,235 · STDEV.P 2.581988897 · FIXED(1234.567,1) 1,234.6 · ERROR.TYPE(1/0) 2 - 값 · 화면 글 · 수식 원문 · 실행 취소 9번 · 서버 사본 값·수식 같음", SA),
     step("ⓐ TEXTSPLIT 가로 넘침 - I1 '=TEXTSPLIT(\"a,b,c\",\",\")' → I1 a · J1 b · K1 c(J1·K1 sp=I1 · 수식 없음) · L1 · I2 빈칸 · 실행 취소 1번 · 서버 사본 I1 값·수식", SA2),
     step("ⓑ 자동 완성 - A11 편집 칸 '=' 에 실제 글 입력(CDP insertText 'NETWORKDAYS.I') → #acBox [NETWORKDAYS.INTL] · 항목 글 = FN_HELP / Tab → '=NETWORKDAYS.INTL(' · 인수 안내 .sig = FN_HELP / 편집 취소 → A11 빈칸",
          SB1, pre=SB1_PRE, cdp=SB1_CDP),
