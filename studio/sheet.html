@@ -55,7 +55,6 @@
   #editor.hl { background: transparent; }
   #edHl { background: #fff; }
   #fxIn.hl::selection, #editor.hl::selection { background: rgba(47, 111, 219, .28); color: transparent; }
-  #refMarks { position: absolute; left: 0; top: 0; pointer-events: none; }
   #refMarks .rf { position: absolute; box-sizing: border-box; border: 2px solid; z-index: 2; }
   #refMarks .rf i { position: absolute; width: 5px; height: 5px; background: currentColor; }
   #evalTip { position: fixed; z-index: 60; background: #FFFBE6; border: 1px solid #E0C36A; border-radius: 6px; padding: 2px 8px; font: 12px Consolas, "Malgun Gothic", monospace; white-space: pre; box-shadow: 0 2px 6px rgba(0,0,0,.15); pointer-events: none; max-width: 520px; overflow: hidden; text-overflow: ellipsis; }
@@ -97,19 +96,19 @@
   /* 테마 미리 보기(sheet.html?preview=) - 시작 페이지 창 안. 저장·요청·세션·내보내기 단추는 없다 */
   body.preview #backLink, body.preview #deckBar, body.preview #themeChip, body.preview #fontChip, body.preview #sessChip, body.preview #exportBtn, body.preview #moreBtn, body.preview #sideBtn, body.preview #vbaBtn { display: none !important; }
   #center { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-  #gridWrap { flex: 1; overflow: auto; background: #fff; position: relative; outline: none; }
+  #gridWrap { flex: 1; overflow: auto; background: #fff; position: relative; outline: none; isolation: isolate; }  /* isolate - 안쪽 쌓임(칸 · 겹층 · 머리글 1~7)이 밖(수식 줄 띠 · 메뉴)과 섞이지 않게 */
   #gridIn { position: relative; width: max-content; }
   #grid { border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: 11pt; }
   #grid th { background: var(--hd); color: var(--ink2); font-weight: 400; font-size: 12px; border-right: 1px solid var(--grid); border-bottom: 1px solid var(--grid); position: sticky; user-select: none; padding: 0; }
-  #grid thead th { top: 0; z-index: 3; height: 24px; text-align: center; }
-  #grid tbody th { left: 0; z-index: 3; text-align: center; }
-  #grid tbody th.fz { z-index: 4; }  /* 고정 행의 행 번호 - 스크롤되는 행 번호(3)와 고정 칸(1·2) 위에 */
-  #grid thead th.corner { left: 0; z-index: 4; cursor: pointer; }
+  #grid thead th { top: 0; z-index: 6; height: 24px; text-align: center; }
+  #grid tbody th { left: 0; z-index: 6; text-align: center; }
+  #grid tbody th.fz { z-index: 7; }  /* 고정 행의 행 번호 - 스크롤되는 행 번호(6)와 고정 칸 · 겹층(1~5) 위에 */
+  #grid thead th.corner { left: 0; z-index: 7; cursor: pointer; }
   #grid th.on { background: var(--hdOn); color: var(--onpc); font-weight: 700; }
   #grid th .rz { position: absolute; right: -3px; top: 0; width: 6px; height: 100%; cursor: col-resize; z-index: 1; }
   #grid tbody th .rz { right: 0; left: 0; top: auto; bottom: -3px; width: 100%; height: 6px; cursor: row-resize; }
   #grid td { border-right: 1px solid var(--grid); border-bottom: 1px solid var(--grid); padding: 0; background: #fff; overflow: hidden; }
-  #grid td.fz { position: sticky; z-index: 1; }
+  #grid td.fz { position: sticky; z-index: 2; }  /* 고정 칸 - 띠 2 · 모서리 4(sheet.js renderGrid 인라인). 쌓임 = 본문 칸 < 본문 겹층 1 < 띠 칸 2 < 띠 겹층 3 < 모서리 칸 4 < 모서리 겹층 5 < 머리글 6·7 */
   #grid tr.vsp td { border: 0; background: transparent; }  /* 가상 스크롤 - 그리지 않은 행의 높이만 */
   #grid td.fzr { border-bottom: 2px solid #B9B0B0; }
   #grid td.fzc { border-right: 2px solid #B9B0B0; }
@@ -118,8 +117,16 @@
   #grid td .cv.wrap > span { white-space: pre-wrap; word-break: break-word; }
   #grid td.err .cv { color: var(--err); }
   #grid.nogrid td { border-color: transparent; }  /* 눈금선 숨김(탭·테마 grid:false) - 테두리(bd)는 칸마다 색을 따로 준다 */
-  #draws > .drw-q, #drawUi { position: absolute; left: 0; top: 0; width: 0; height: 0; }  /* 틀 고정 때만 - 그림 · 도형을 매인 칸의 사분면 층(.drw-q)에 넣고 층째 옮기고 자른다(sheet.js placeDraws). #drawUi = 손잡이 상자 · 도형 글 편집 칸을 담는 층(틀 고정이 없으면 쌓임 맥락이 아니라 전과 같다) */
-  #draws .drw { position: absolute; z-index: 1; user-select: none; object-fit: contain; cursor: pointer; }  /* 누르면 그림 고르기(Ctrl·Shift = 여럿) - 요청 대상 */
+  /* 겹층 사분면 층(sheet.js paneLayer · placeParts) - 표지(선택 상자 · 표시 · 그림 · 편집 칸)를 칸이 든 사분면의 층에 '그 층 좌표(= 스크롤 0 의 내용 좌표)'로 한 번 놓는다.
+     고정 쪽 층은 sticky 라 브라우저가 고정 칸(td.fz sticky)과 같은 프레임에 붙인다(전에는 scroll 이벤트로 좌표를 다시 놓아 한 프레임 늦게 따라와 흔들렸다).
+     스크롤 쪽이 고정 칸 밑으로 들어가는 것은 자르지 않고 쌓임으로 덮는다(위 td.fz 의 순서). 담는 틀(.pqh)은 #gridIn 크기 - sticky 가 움직일 자리 · 누름은 지나간다 */
+  .pqh { position: absolute; left: 0; top: 0; right: 0; bottom: 0; pointer-events: none; }
+  .pq { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 1; }  /* 00 = 스크롤(본문) 쪽 */
+  .pq[data-q="10"] { position: sticky; left: auto; z-index: 3; }  /* 고정 행 띠 - 세로만 붙는다 */
+  .pq[data-q="01"] { position: sticky; top: auto; z-index: 3; }  /* 고정 열 띠 - 가로만 */
+  .pq[data-q="11"] { position: sticky; z-index: 5; }  /* 모서리 - 둘 다 */
+  .pq-x > * { display: none; }  /* 사분면에 걸친 표지의 덧 조각 - 꼬리표 · 모서리 점은 첫 조각에만 */
+  #draws .drw { position: absolute; z-index: 1; pointer-events: auto; user-select: none; object-fit: contain; cursor: pointer; }  /* 누르면 그림 고르기(Ctrl·Shift = 여럿) - 요청 대상 */
   body.painting #grid td { cursor: copy; }
   #grid td.ovf { overflow: visible; position: relative; z-index: 1; }  /* 넘치는 글 - 빈 옆 칸 위로(엑셀과 같다) */
   #grid td.ovs .cv { box-sizing: border-box; }  /* 틀 고정 칸의 넘침 조각 - 이어지는 칸마다 같은 글 상자(이어진 폭 · 여백 포함)를 밀어 넣고 칸(td)이 자른다(sticky 라 글을 밖으로 내보낼 수 없다) */
@@ -142,7 +149,7 @@
   #drawHandles[hidden] { display: none; }
   #drawHandles { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 4; }  /* z-index - 돌리면(transform) 이 상자가 쌓임 맥락이 되어 안의 손잡이 z-index 가 밖에서 안 먹는다 → 상자 자체를 도형(z 1) 위로 */
   /* 도형 회전 손잡이 - 위쪽 가운데 바깥(손잡이 상자와 같이 돈다) */
-  #drawHandles .drw-rot { position: absolute; z-index: 4; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: #fff; border: 1.5px solid var(--sel); cursor: grab; }
+  #drawHandles .drw-rot { position: absolute; z-index: 4; pointer-events: auto; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: #fff; border: 1.5px solid var(--sel); cursor: grab; }
   #drawHandles .drw-rot[hidden] { display: none; }  /* 돌린 도형에서는 이 상자를 도형 가운데 기준으로 같이 돌린다(drawHandles) */
   /* 도형(type shape) - 그림과 같은 층·같은 조작. 모양은 페이지 도형과 같은 SVG(NexaPage.objectSvg) */
   #draws .drw.shape.lined::before { content: ""; position: absolute; inset: -6px; }
@@ -150,9 +157,9 @@
   #draws .drw.shape > svg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; display: block; pointer-events: none; }
   #draws .drw.shape > .drw-text { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 4px 6px; font-size: 13px; line-height: 1.35; white-space: pre-wrap; overflow: hidden; pointer-events: none; color: #222; }
   #draws .drw.shape.sed > .drw-text { visibility: hidden; }  /* 도형 글을 그 자리에서 고치는 동안(#shapeEd) 그려진 글은 감춘다 */
-  #shapeEd { position: absolute; z-index: 3; box-sizing: border-box; display: flex; align-items: center; padding: 4px 6px; outline: 1.5px dashed var(--sel); outline-offset: -1px; }  /* 도형 글 편집 칸(sheet.js startShapeEdit - PG-129) - 도형과 같은 상자 · 회전 · 손잡이(z 4) 아래 */
+  #shapeEd { position: absolute; z-index: 3; pointer-events: auto; box-sizing: border-box; display: flex; align-items: center; padding: 4px 6px; outline: 1.5px dashed var(--sel); outline-offset: -1px; }  /* 도형 글 편집 칸(sheet.js startShapeEdit - PG-129) - 도형과 같은 상자 · 회전 · 손잡이(z 4) 아래 */
   #shapeEd textarea { display: block; width: 100%; max-height: 100%; margin: 0; padding: 0; border: 0; outline: 0; resize: none; overflow: auto; background: transparent; color: #222; font-size: 13px; line-height: 1.35; text-align: center; white-space: pre-wrap; box-sizing: border-box; }  /* 글 모양 = .drw-text 와 같게 */
-  #drawHandles .nx-h { position: absolute; z-index: 4; width: 8px; height: 8px; margin: -4px 0 0 -4px; background: var(--sel); border: 1px solid #fff; }
+  #drawHandles .nx-h { position: absolute; z-index: 4; pointer-events: auto; width: 8px; height: 8px; margin: -4px 0 0 -4px; background: var(--sel); border: 1px solid #fff; }
   #drawHandles .nx-h[data-nxh=p1], #drawHandles .nx-h[data-nxh=p2] { cursor: crosshair; }  /* 선 · 화살표의 끝점 손잡이 */
   #drawHandles [data-nxh=nw], #drawHandles [data-nxh=se] { cursor: nwse-resize; } #drawHandles [data-nxh=ne], #drawHandles [data-nxh=sw] { cursor: nesw-resize; }
   #drawHandles [data-nxh=n], #drawHandles [data-nxh=s] { cursor: ns-resize; } #drawHandles [data-nxh=e], #drawHandles [data-nxh=w] { cursor: ew-resize; }
@@ -163,10 +170,10 @@
   .ov { position: absolute; pointer-events: none; z-index: 2; }
   #selBox, .q-selBox { border: 2px solid var(--sel); background: var(--selFill); }  /* 범위 - 굵은 테두리 하나(기준 칸은 clip-path 로 색을 비운다) */
   #curBox, .q-curBox { border: 2px solid var(--sel); }
-  #fillHandle { position: absolute; z-index: 4; width: 7px; height: 7px; background: var(--sel); border: 1px solid #fff; cursor: crosshair; box-sizing: content-box; }
+  #fillHandle { position: absolute; z-index: 4; pointer-events: auto; width: 7px; height: 7px; background: var(--sel); border: 1px solid #fff; cursor: crosshair; box-sizing: content-box; }
   #fillBox { border: 1px dashed #444; z-index: 3; }
   #fillBox.shrink { border-style: solid; border-color: #888; background: rgba(0, 0, 0, .12); }
-  #fillTip { position: absolute; z-index: 5; pointer-events: none; background: #fff; border: 1px solid #999; border-radius: 3px; box-shadow: 0 1px 3px rgba(0, 0, 0, .2); font: 12px/18px var(--font); padding: 0 6px; white-space: nowrap; }
+  #fillTip { position: absolute; z-index: 8; pointer-events: none; background: #fff; border: 1px solid #999; border-radius: 3px; box-shadow: 0 1px 3px rgba(0, 0, 0, .2); font: 12px/18px var(--font); padding: 0 6px; white-space: nowrap; }
   #clipBox, .q-clipBox { border: 2px dashed var(--sel); }
   .reqBox { border: 2px dashed #E0A100; }
   .reqBox.working { border-color: var(--info); }
@@ -264,7 +271,6 @@
   .chg-h .chip.on[data-chg-ai] { background: #DCFCE7; color: #14532D; }
   .chg-tbl col.n { width: 64px; } .chg-tbl col.o { width: 50px; } .chg-tbl col.a { width: 40px; }
   /* 격자의 변경 표시(확인하지 않은 변경 - 파란 점선, 편집기 캔버스와 같다) */
-  #chgMarks { position: absolute; left: 0; top: 0; pointer-events: none; }
   /* 셀·그림 모두 같은 기준 - 그 칸(병합이면 병합 전체)·그림의 바깥 경계에 2px 파란 점선 */
   #chgMarks .cm { position: absolute; box-sizing: border-box; border: 2px dashed #2F6FDB; background: rgba(47, 111, 219, .06); z-index: 2; }
   #draws .drw.chg { outline: 2px dashed #2F6FDB; outline-offset: -1px; }
@@ -346,18 +352,22 @@
     <div id="gridWrap">
       <div id="gridIn">
         <table id="grid"></table>
-        <div id="draws"></div>
-        <div id="marks"></div>
-        <div id="chgMarks"></div>
-        <div id="clipBox" class="ov" hidden></div>
-        <div id="selBox" class="ov"></div>
-        <div id="curBox" class="ov"></div>
+        <div id="draws" class="pqh"></div>
+        <div id="marks" class="pqh"></div>
+        <div id="chgMarks" class="pqh"></div>
+        <div id="selLay" class="pqh"><div class="pq" data-q="00">
+          <div id="clipBox" class="ov" hidden></div>
+          <div id="selBox" class="ov"></div>
+          <div id="curBox" class="ov"></div>
+          <div id="fillHandle" title="끌어서 채우기(Ctrl = 복사/증가 바꾸기) · 두 번 누르면 옆 열 끝까지 아래로"></div>
+        </div></div>
         <div id="fillBox" class="ov" hidden></div>
-        <div id="fillHandle" title="끌어서 채우기(Ctrl = 복사/증가 바꾸기) · 두 번 누르면 옆 열 끝까지 아래로"></div>
         <div id="fillTip" hidden></div>
-        <div id="refMarks"></div>
-        <div id="edHl" aria-hidden="true"></div>
-        <textarea id="editor" spellcheck="false" autocomplete="off"></textarea>
+        <div id="refMarks" class="pqh"></div>
+        <div id="edLay" class="pqh"><div id="edPane" class="pq" data-q="00"><!-- 편집 칸은 옮기지 않고(초점 · 한글 조합 유지) 층의 사분면(data-q)만 바꾼다 - sheet.js placeEditor -->
+          <div id="edHl" aria-hidden="true"></div>
+          <textarea id="editor" spellcheck="false" autocomplete="off"></textarea>
+        </div></div>
         <button class="chip sm" id="addRows" title="아래에 빈 행을 더 둡니다">＋ 행 20개 더</button>
       </div>
     </div>

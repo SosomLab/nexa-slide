@@ -300,20 +300,15 @@
       if (!seen.has(id)) { seen.add(id); out.push(g); }
     }
     P.marks = out; P.markTab = sh.id;
-    box.innerHTML = out.map(() => `<div class="cm"></div>`).join("");
+    box.innerHTML = out.map((g, i) => `<div class="cm" data-i="${i}"></div>`).join("");  // data-i - 사분면 층으로 옮겨도 P.marks 와 짝(placeMarks)
     placeMarks();
     $$("#draws .drw").forEach((im) => im.classList.toggle("chg", m.draws.has(im.dataset.did)));
   }
-  /** 변경 표시 놓기 - 지금 격자 좌표(rectOf)로, 틀 고정 칸은 스크롤을 따라가고 스크롤 쪽은 고정 칸 밑으로 가린다(sheet.js placeQ 와 같다) */
+  /** 변경 표시 놓기 - 지금 격자 좌표(rectOf)로 칸이 든 사분면 층에(sheet.js placeParts - 선택 상자와 같은 층 규칙: 고정 칸 쪽은 sticky 층이 스스로 따라가고 스크롤 쪽은 고정 칸 밑으로) */
   function placeMarks() {
     const x = X(), box = $("#chgMarks"); if (!x || !box || !P.marks) return;
     if (P.markTab !== x.sheet().id) return renderMarks();  // 탭이 바뀌었다 - 그 탭의 표시로
-    [...box.children].forEach((el, i) => {
-      const g = P.marks[i]; if (!g) return;
-      const R = x.rectOf(g), p = x.paneOf(g.r1, g.c1), X0 = R.x + p.dx, Y0 = R.y + p.dy, w = R.w + 1, h = R.h + 1;
-      const t = p.cy == null ? 0 : Math.max(0, p.cy - Y0), l = p.cx == null ? 0 : Math.max(0, p.cx - X0);
-      Object.assign(el.style, { left: X0 + "px", top: Y0 + "px", width: w + "px", height: h + "px", clipPath: t || l ? `inset(${t}px 0 0 ${l}px)` : "", visibility: t >= h || l >= w ? "hidden" : "" });
-    });
+    for (const el of box.querySelectorAll(".cm[data-i]:not(.pq-x)")) { const g = P.marks[+el.dataset.i]; if (g) x.placeParts(el, g); }
   }
   /** AI 가 바꾼 셀 초록 표시(sheet.js AI.hl) - 요청이 끝날 때 켜진다. 변경 탭에서도 확인(끄기)·되돌리기 */
   function aiBar() {
