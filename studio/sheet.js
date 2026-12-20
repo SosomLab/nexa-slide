@@ -1585,6 +1585,7 @@
   /** 셀 서식(Ctrl+1) - 표시 형식·맞춤·글꼴·채우기를 한 창에서. 바꾼 칸만 고른 범위 모두에 */
   function formatDialog() {
     if (S.edit) endEdit(true);
+    if (lockedIn(S.sel, "formatCells")) return;
     const o = effCell(sheet().cells[key(S.cur.r, S.cur.c)]);
     document.querySelectorAll(".fmtDlg").forEach((x) => x.remove());
     const dlg = document.createElement("div"); dlg.className = "fmtDlg";
@@ -1596,6 +1597,7 @@
         <div class="row">들여쓰기 <input type="number" data-k="indent" min="0" max="15" step="1" value="${+o.indent || 0}" style="width:52px"> 글 회전 <input type="number" data-k="rot" min="-90" max="90" step="1" value="${+o.rot || 0}" style="width:58px" title="도 - 위로 + · 아래로 −">°<label><input type="checkbox" data-k="vert"${o.vert ? " checked" : ""}> 세로 쌓기</label><label><input type="checkbox" data-k="shrink"${o.shrink ? " checked" : ""}> 셀에 맞춤</label></div></div>
       <div class="sec"><h4>글꼴</h4><div class="row"><label><input type="checkbox" data-k="b"${o.b ? " checked" : ""}> <b>굵게</b></label><label><input type="checkbox" data-k="i"${o.i ? " checked" : ""}> <i>기울임</i></label><label><input type="checkbox" data-k="u"${o.u ? " checked" : ""}> <u>밑줄</u></label><label><input type="checkbox" data-k="strike"${o.strike ? " checked" : ""}> <s>취소선</s></label> 첨자 <select data-k="va">${opt("", o.va, "없음")}${opt("super", o.va, "위 첨자")}${opt("sub", o.va, "아래 첨자")}</select> 크기 ${NexaFormat.sizeHtml({ attr: 'data-k="size"', list: sizes, value: +(o.size || defSize()), title: "글자 크기(pt)", unit: "pt" })}</div>
         <div class="row">글자색 <input type="color" data-k="color" value="${esc(/^#[0-9a-f]{6}$/i.test(o.color || "") ? o.color : "#000000")}"><label><input type="checkbox" data-k="colorOn"${o.color ? " checked" : ""}> 지정</label> 채우기 <input type="color" data-k="fill" value="${esc(/^#[0-9a-f]{6}$/i.test(o.fill || "") ? o.fill : "#FFFFFF")}"><label><input type="checkbox" data-k="fillOn"${o.fill ? " checked" : ""}> 지정</label></div></div>
+      <div class="sec"><h4>보호</h4><div class="row"><label><input type="checkbox" data-k="lock"${o.unlock ? "" : " checked"}> 잠금</label><label><input type="checkbox" data-k="hideF"${o.hideF ? " checked" : ""}> 수식 숨김</label><span class="hint">시트를 보호해야 효과가 있습니다(탭 오른쪽 메뉴 '시트 보호…')</span></div></div>
       <div class="acts"><span class="hint">Enter = 확인 · Esc = 닫기</span><span style="flex:1"></span><button class="chip sm" data-d="no">취소</button><button class="chip sm primary" data-d="ok">확인</button></div>`;
     document.body.appendChild(dlg);
     const g = (k) => dlg.querySelector(`[data-k="${k}"]`);
@@ -1615,10 +1617,10 @@
       const want = { fmt: g("fmt").value.trim() || undefined, align: g("align").value || undefined, valign: g("valign").value || undefined, wrap: g("wrap").checked || undefined,
         b: g("b").checked || undefined, i: g("i").checked || undefined, u: g("u").checked || undefined, strike: g("strike").checked || undefined,
         size: +g("size").value === defSize() ? undefined : +g("size").value, color: g("colorOn").checked ? g("color").value.toUpperCase() : undefined, fill: g("fillOn").checked ? g("fill").value.toUpperCase() : undefined,
-        indent: Math.max(0, Math.min(15, Math.round(+g("indent").value || 0))) || undefined, rot: g("vert").checked ? undefined : Math.max(-90, Math.min(90, Math.round(+g("rot").value || 0))) || undefined, vert: g("vert").checked || undefined, shrink: g("shrink").checked || undefined, va: g("va").value || undefined };
+        indent: Math.max(0, Math.min(15, Math.round(+g("indent").value || 0))) || undefined, rot: g("vert").checked ? undefined : Math.max(-90, Math.min(90, Math.round(+g("rot").value || 0))) || undefined, vert: g("vert").checked || undefined, shrink: g("shrink").checked || undefined, va: g("va").value || undefined, unlock: !g("lock").checked || undefined, hideF: g("hideF").checked || undefined };
       const have = { fmt: o.fmt || undefined, align: o.align || undefined, valign: o.valign || undefined, wrap: o.wrap || undefined, b: o.b || undefined, i: o.i || undefined, u: o.u ? true : undefined, strike: o.strike || undefined,
         size: o.size && +o.size !== defSize() ? +o.size : undefined, color: o.color ? String(o.color).toUpperCase() : undefined, fill: o.fill ? String(o.fill).toUpperCase() : undefined,
-        indent: +o.indent || undefined, rot: +o.rot || undefined, vert: o.vert || undefined, shrink: o.shrink || undefined, va: o.va || undefined };
+        indent: +o.indent || undefined, rot: +o.rot || undefined, vert: o.vert || undefined, shrink: o.shrink || undefined, va: o.va || undefined, unlock: o.unlock || undefined, hideF: o.hideF || undefined };
       const patch = {}; for (const k of Object.keys(want)) if (want[k] !== have[k]) patch[k] = want[k];
       if ("fill" in patch && (o.pat || o.grad)) Object.assign(patch, { pat: undefined, grad: undefined });  // 채우기를 바꾸면 가져온 무늬 · 그라데이션은 지운다(엑셀과 같다)
       close();
@@ -1759,6 +1761,7 @@
   }
   function focusGrid() { const e = ED(); if (document.activeElement !== e) e.focus({ preventScroll: true }); }
   function startEdit(mode, text) {
+    if (lockedIn({ r1: S.cur.r, c1: S.cur.c, r2: S.cur.r, c2: S.cur.c })) { ED().value = ""; return; }  // 보호된 시트의 잠긴 칸
     const sh = sheet(), k = key(S.cur.r, S.cur.c);
     S.edit = { r: S.cur.r, c: S.cur.c, mode, orig: rawText(sh, k) };
     const e = ED(); e.classList.add("on");
@@ -1963,8 +1966,9 @@
 
   // ---------------------------------------------------------------- 고치기(서식·지우기·병합·행열)
   function eachCell(g, fn) { for (let r = g.r1; r <= g.r2; r++) for (let c = g.c1; c <= g.c2; c++) fn(r, c, key(r, c)); }
-  function clearRange(g) { mutate(() => { const sh = sheet(); eachCell(g, (r, c, k) => { const o = { ...cellObj(sh, k) }; delete o.v; delete o.f; putCell(sh, k, o); }); }); }
+  function clearRange(g) { if (lockedIn(g)) return; mutate(() => { const sh = sheet(); eachCell(g, (r, c, k) => { const o = { ...cellObj(sh, k) }; delete o.v; delete o.f; putCell(sh, k, o); }); }); }
   function applyStyle(patch) {
+    if (lockedIn(S.sel, "formatCells")) return;
     mutate(() => { const sh = sheet(); eachCell(S.sel, (r, c, k) => { putCell(sh, k, { ...cellObj(sh, k), ...patch }); }); });
   }
   /** 켜고 끄기의 다음 값 - 엑셀과 같게: 고른 범위에 하나라도 꺼진 칸이 있으면 켠다, 전부 켜져 있을 때만 끈다(사용자 결정 2026-12-08).
@@ -1996,6 +2000,7 @@
   }
   /** 켜고 끄기(굵게·줄바꿈 등) - 스타일까지 푼 값 기준(toggleOn). 스타일이 켠 것을 끌 때는 false 로 덮는다 */
   function toggleStyle(t) {
+    if (lockedIn(S.sel, "formatCells")) return;
     const on = toggleOn(t);
     mutate(() => { const sh = sheet(); eachCell(S.sel, (r, c, k) => { const o = cellObj(sh, k), st = styleOf(o.s); putCell(sh, k, { ...o, [t]: on ? true : st && st[t] ? false : undefined }); }); });
   }
@@ -2366,6 +2371,7 @@
     for (const s2 of S.deck.sheets) if (s2.names && typeof s2.names === "object") for (const k of Object.keys(s2.names)) s2.names[k] = nameDef(s2.names[k], s2);
   }
   function pasteText(text) {
+    if (lockedIn(S.sel)) return;
     const sh = sheet(), at = { r: S.sel.r1, c: S.sel.c1 }, clip = S.clip && text.replace(/\r\n?/g, "\n").replace(/\n$/, "") === S.clip.tsv.replace(/\r\n?/g, "\n") ? S.clip : null;
     const grid = clip ? clip.cells : parseTsv(text);
     const h = grid.length, w = Math.max(...grid.map((r) => r.length));
@@ -2580,6 +2586,7 @@
     return out;
   }
   function doFill(g, t, ctrl) {
+    if (lockedIn(t.area || g)) return;
     if (t.shrink) { clearRange(t.area); S.sel = t.keep; renderSel(); return; }
     mutate(() => {
       const sh = sheet();
@@ -2721,6 +2728,43 @@
     dlg.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Escape") close(); if (e.key === "Enter" && e.target.tagName !== "SELECT") { e.preventDefault(); ok(); } });
     g("or").focus();
   }
+  // ---------------------------------------------------------------- 시트 보호 - 탭 protect {allow[엑셀 속성 이름], pw?(가져온 해시 - 보존만)} · 칸 unlock(잠금 풀림) · hideF(수식 숨김)
+  const PROT = [["selectLockedCells", "잠긴 셀 선택"], ["selectUnlockedCells", "잠기지 않은 셀 선택"], ["formatCells", "셀 서식"], ["formatColumns", "열 서식"], ["formatRows", "행 서식"],
+    ["insertColumns", "열 삽입"], ["insertRows", "행 삽입"], ["insertHyperlinks", "하이퍼링크 삽입"], ["deleteColumns", "열 삭제"], ["deleteRows", "행 삭제"], ["sort", "정렬"],
+    ["autoFilter", "자동 필터 사용"], ["pivotTables", "피벗 테이블"], ["objects", "개체 편집"], ["scenarios", "시나리오 편집"]];
+  const PROT_DEF = ["selectLockedCells", "selectUnlockedCells"];
+  /** 보호된 탭에서 범위에 잠긴 칸(unlock 이 없는 칸)이 있으면 알리고 true - what = 허용 항목(formatCells 등)이 켜져 있으면 막지 않는다. 잠기지 않은 칸은 늘 고칠 수 있다(엑셀과 같다) */
+  function lockedIn(g, what) {
+    const sh = sheet(), p = sh && sh.protect; if (!p || typeof p !== "object") return false;
+    if (what && (Array.isArray(p.allow) ? p.allow : PROT_DEF).includes(what)) return false;
+    const gg = clampRange(g); let n = 0;
+    for (let r = gg.r1; r <= gg.r2; r++) for (let c = gg.c1; c <= gg.c2; c++) {
+      if (++n > 50000) break;
+      if (!effCell(sh.cells[key(r, c)]).unlock) { toast("보호된 시트의 잠긴 칸입니다 - 탭 오른쪽 메뉴 '시트 보호 해제' 뒤에 고치세요", 3500); return true; }
+    }
+    return false;
+  }
+  /** 시트 보호 창 - 허용할 것 고르기(엑셀 '시트 보호' 목록). 암호는 만들지 않는다(암호 없는 보호) */
+  function protectDialog(i) {
+    const sh = S.deck.sheets[i], d0 = S.deck;
+    document.querySelectorAll(".fmtDlg").forEach((x) => x.remove());
+    const dlg = document.createElement("div"); dlg.className = "fmtDlg";
+    dlg.innerHTML = `<b>시트 보호 - ${esc(sh.name)}</b>
+      <div class="sec"><h4>이 시트의 모든 사용자에게 허용할 내용</h4>${PROT.map(([k, l]) => `<div class="row"><label><input type="checkbox" data-k="${k}"${PROT_DEF.includes(k) ? " checked" : ""}> ${esc(l)}</label></div>`).join("")}
+        <div class="hint">잠긴 칸(셀 서식 → 보호 → 잠금 - 기본)은 고칠 수 없습니다. 암호는 걸지 않습니다(엑셀에서 연 사람도 바로 해제할 수 있습니다)</div></div>
+      <div class="acts"><span style="flex:1"></span><button class="chip sm" data-d="no">취소</button><button class="chip sm primary" data-d="ok">보호</button></div>`;
+    document.body.appendChild(dlg);
+    const close = () => { dlg.remove(); focusGrid(); };
+    const ok = () => { const allow = PROT.map(([k]) => k).filter((k) => dlg.querySelector(`[data-k="${k}"]`).checked); close(); if (S.deck !== d0) return; mutate(() => { sh.protect = { allow }; }); toast(`"${sh.name}" 을 보호했습니다 - 잠긴 칸은 고칠 수 없습니다`); };
+    dlg.addEventListener("click", (e) => { const b = e.target.closest("[data-d]"); if (b) (b.dataset.d === "ok" ? ok : close)(); });
+    dlg.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Escape") close(); if (e.key === "Enter") { e.preventDefault(); ok(); } });
+    dlg.querySelector("input").focus();
+  }
+  function unprotect(i) {
+    const sh = S.deck.sheets[i], p = sh.protect || {};
+    if (p.pw && (p.pw.legacy || p.pw.hash)) { toast("암호가 있어 해제할 수 없습니다 - 엑셀에서 암호로 해제하세요(보호는 그대로 둡니다)", 4500); return; }
+    mutate(() => { delete sh.protect; }); toast(`"${sh.name}" 의 보호를 풀었습니다`);
+  }
   /** 탭 색(엑셀 탭 색) - 공용 색 창 · 없음 = 지움 */
   function tabColor(i) {
     const sh = S.deck.sheets[i], b = $(`#tabs [data-ti="${i}"]`);
@@ -2740,6 +2784,7 @@
       "-",
       { label: "탭 색…", act: () => tabColor(i) },
       { label: "페이지 설정…", act: () => pageSetup(i) },
+      sh.protect ? { label: "시트 보호 해제", act: () => unprotect(i) } : { label: "시트 보호…", act: () => protectDialog(i) },
       { label: sh.hidden ? "숨기기 취소" : "숨기기", disabled: !sh.hidden && S.deck.sheets.filter((t) => !t.hidden).length <= 1, act: () => mutate(() => { if (sh.hidden) delete sh.hidden; else sh.hidden = true; }) },  // 숨긴 탭은 흐리게 남는다(고칠 수 있게) · 보이는 탭이 하나면 숨기지 않는다(엑셀과 같다)
       ...(S.deck.sheets.some((t) => t.hidden) ? [{ label: "숨긴 시트", sub: S.deck.sheets.map((t, j) => (t.hidden ? { label: `${t.name} 숨기기 취소`, act: () => mutate(() => { delete S.deck.sheets[j].hidden; }) } : null)).filter(Boolean) }] : []),
       { label: "행·열 머리글 표시(엑셀)", on: sh.headers !== false, act: () => mutate(() => { if (sh.headers === false) delete sh.headers; else sh.headers = false; }) },  // 엑셀 보기 → 머리글 - 이 편집기는 늘 머리글을 보인다(편집에 필요) · 내보낼 때 그대로
@@ -3139,6 +3184,7 @@
    *  dt = { getData(형식) → 글, files: [File] } - 그림 · Excel 표 · Word 글 + 그림 · PowerPoint 도형 · 이 화면 복사(S.clip) 판정이 모두 여기. 글로 붙여넣기(Ctrl+Shift+V)는 부르는 쪽이 먼저 가른다 */
   function pasteData(dt) {
     const t = dt.getData("text/plain"), imgs = [...(dt.files || [])].filter((f) => /^image\//.test(f.type));
+    if (t && lockedIn(S.sel)) return;  // 보호된 시트의 잠긴 칸에는 붙이지 않는다
     if (imgs.length && !t) {  // 그림만 있으면 지금 칸에 그림(엑셀과 같다) - PowerPoint 도형(서버 PC 클립보드의 고유 형식)이면 떠 있는 도형으로
       const png = imgs.find((f) => f.type === "image/png");
       if (png && window.NexaClip && NexaClip.pptPaste && NexaClip.pptPaste({ base: BASE, deck: S.id, png, plain: "", done: pastePpt, fallback: () => insertImages(imgs) })) return;

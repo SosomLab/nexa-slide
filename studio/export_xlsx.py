@@ -132,6 +132,10 @@ def cell_format(c):
         f["rotation"] = int(max(-90, min(90, c["rot"])))
     if c.get("shrink"):  # 셀에 맞춤
         f["shrink"] = True
+    if c.get("unlock"):  # 잠금 풀린 칸(시트 보호 때 고칠 수 있다 - 엑셀 기본은 잠김)
+        f["locked"] = False
+    if c.get("hideF"):  # 수식 숨김(시트 보호 때 수식 줄에 보이지 않는다)
+        f["hidden"] = True
     if c.get("fmt"):
         f["num_format"] = str(c["fmt"])
     bd = c.get("bd")
@@ -308,6 +312,29 @@ def print_setup(ws, pr):
             ws.center_vertically()
     except Exception as e:  # noqa: BLE001 - 잘못된 값은 그 설정만 빠진다
         print(f"  페이지 설정 일부를 쓰지 못했다: {e}", file=sys.stderr)
+
+
+# 시트 보호에서 허용할 것(탭 protect.allow - 엑셀 속성 이름) → XlsxWriter protect 옵션. allow 가 없으면 엑셀 기본(잠긴 칸 · 안 잠긴 칸 고르기만)
+PROTECT = {"objects": "objects", "scenarios": "scenarios", "formatCells": "format_cells", "formatColumns": "format_columns", "formatRows": "format_rows",
+           "insertColumns": "insert_columns", "insertRows": "insert_rows", "insertHyperlinks": "insert_hyperlinks", "deleteColumns": "delete_columns", "deleteRows": "delete_rows",
+           "selectLockedCells": "select_locked_cells", "selectUnlockedCells": "select_unlocked_cells", "sort": "sort", "autoFilter": "autofilter", "pivotTables": "pivot_tables"}
+PROTECT_DEF = ("selectLockedCells", "selectUnlockedCells")
+
+
+def protect_sheet(ws, pt, idx, fixes):
+    """탭 protect {allow?, pw?} → 시트 보호. 암호는 가져온 해시를 그대로 둘 뿐(이 편집기는 암호를 만들거나 검사하지 않는다) -
+    옛 해시 pw.legacy 는 XlsxWriter 의 password 자리에, 새 해시(pw.alg · hash · salt · spin)는 닫은 뒤 <sheetProtection> 에 속성으로 더한다(fixes)"""
+    allow = pt.get("allow") if isinstance(pt.get("allow"), list) else list(PROTECT_DEF)
+    ws.protect("", {v: (k in allow) for k, v in PROTECT.items()})
+    pw = pt.get("pw") if isinstance(pt.get("pw"), dict) else {}
+    if re.fullmatch(r"[0-9A-Fa-f]{1,4}", str(pw.get("legacy") or "")):
+        ws.protect_options["password"] = str(pw["legacy"]).upper()
+    if pw.get("hash") and pw.get("alg"):
+        from xml.sax.saxutils import quoteattr
+        extra = "".join(f" {a}={quoteattr(str(pw[k]))}" for a, k in (("algorithmName", "alg"), ("hashValue", "hash"), ("saltValue", "salt"), ("spinCount", "spin")) if pw.get(k) not in (None, ""))
+        part = f"xl/worksheets/sheet{idx}.xml"
+        prev = fixes.get(part)
+        fixes[part] = lambda t, prev=prev, extra=extra: (lambda s: s.replace("<sheetProtection ", "<sheetProtection" + extra + " ", 1))(prev(t) if prev else t)
 
 
 CF_CRIT = {"gt": ">", "ge": ">=", "lt": "<", "le": "<=", "eq": "==", "ne": "!="}
@@ -817,6 +844,7 @@ def _export(deck, out, macros, tmp):
         wb.set_calc_mode("manual" if mode == "manual" else "auto_except_tables")
     cache, used = {}, set()
     doc_key = str(deck.get("id") or deck.get("title") or "")  # 댓글 GUID 의 바탕(같은 문서 = 같은 GUID)
+    sheet_fixes = {}  # 닫은 뒤 고칠 파트 {이름: 글 → 글}(zip_fix - 보호 새 해시 · 그라데이션)
     grads = {}  # 그라데이션 자리 표시 색 → 그라데이션(같은 그라데이션 = 같은 색)
     taken = set()
 
@@ -983,6 +1011,8 @@ def _export(deck, out, macros, tmp):
         elif pr.get("fitWidth"):
             ws.fit_to_pages(int(pr["fitWidth"]), 0)
         print_setup(ws, pr)
+        if isinstance(t.get("protect"), dict):  # 시트 보호(잠긴 칸 = 셀 키 unlock 이 없는 칸)
+            protect_sheet(ws, t["protect"], len(wb.worksheets()), sheet_fixes)
         for dr in t.get("drawings") or []:  # 셀에 고정한 그림(px)
             if dr.get("type") == "shape" and dr.get("shape") in LINE_SHAPES:
                 # 선·화살표 - XlsxWriter 에 선 도형이 없어 같은 자리 · 크기의 빈 글 상자를 자리 표시로 넣고(앵커 = 닫힌 도형과 같은 계산),
@@ -1031,7 +1061,8 @@ def _export(deck, out, macros, tmp):
     wb.close()
     _shape_fx(out, shape_fx, pic_fx)
     if grads:
-        zip_fix(out, {"xl/styles.xml": _grad_styles(grads)})
+        sheet_fixes["xl/styles.xml"] = _grad_styles(grads)
+    zip_fix(out, sheet_fixes)  # 고칠 것이 없으면 파일을 다시 쓰지 않는다
     xlsx_comments.fx(out, tc_fx, doc_key)  # 댓글이 없으면 아무것도 하지 않는다
     return out
 

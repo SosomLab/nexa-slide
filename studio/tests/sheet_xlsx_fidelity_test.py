@@ -206,13 +206,30 @@ def print_check():
     check("페이지 설정 - 이름 정의(_xlnm.)는 문서 names 에 새지 않는다", not d2.get("names") and not any(t.get("names") for t in d2["sheets"]), d2.get("names"))
 
 
+# ---------------------------------------------------------------- 7. 시트 보호 · 잠금 칸
+def protect_check():
+    p1 = {"allow": ["selectLockedCells", "selectUnlockedCells"]}
+    p2 = {"allow": ["selectUnlockedCells", "formatCells", "insertRows", "sort", "autoFilter", "objects"]}
+    p3 = {"allow": ["selectLockedCells", "selectUnlockedCells"], "pw": {"legacy": "CC1A"}}
+    p4 = {"allow": ["selectLockedCells", "selectUnlockedCells"], "pw": {"alg": "SHA-512", "hash": "aGFzaA==", "salt": "c2FsdA==", "spin": 100000}}
+    cells = {"A1": {"v": 1, "unlock": True}, "A2": {"f": "=A1*2", "hideF": True}, "A3": 3}
+    doc = doc_of({"protect": p1, "cells": cells}, {"protect": p2, "cells": {"A1": 1}}, {"protect": p3, "cells": {"A1": 1}}, {"protect": p4, "cells": {"A1": 1}}, {"cells": {"A1": 1}})
+    tabs, _, parts = roundtrip(doc, "protect.xlsx")
+    got = [t.get("protect") for t in tabs]
+    check("보호 - 왕복(허용 목록 · 옛 해시 · 새 해시 보존 · 보호 없음)", got == [p1, p2, p3, p4, None], got)
+    a = tabs[0]["cells"]
+    check("보호 - 칸 잠금 풀림 · 수식 숨김", a["A1"].get("unlock") is True and a["A2"].get("hideF") is True and not isinstance(a["A3"], dict), a)
+    x4 = parts["xl/worksheets/sheet4.xml"]
+    check("보호 - 새 해시는 <sheetProtection> 속성으로", 'algorithmName="SHA-512"' in x4 and 'spinCount="100000"' in x4 and 'sheet="1"' in x4, re.findall(r"<sheetProtection[^>]*>", x4))
+
+
 def main():
     for st in (sys.stdout, sys.stderr):
         try:
             st.reconfigure(encoding="utf-8", errors="replace")
         except Exception:  # noqa: BLE001
             pass
-    for fn in [links_check, align_check, tabs_check, look_check, dv_check, print_check]:
+    for fn in [links_check, align_check, tabs_check, look_check, dv_check, print_check, protect_check]:
         try:
             fn()
         except Exception as e:  # noqa: BLE001 - 한 묶음이 죽어도 나머지는 돈다

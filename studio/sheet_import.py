@@ -245,6 +245,12 @@ def import_xlsx(src, title=None):
             if de is not None and de.get("style") and de.get("style") != "none" and (up or dn):  # 대각선 테두리 {up, down, c, w, dash, dbl}
                 sd = border_side(de.get("style"), color(de.find(N + "color")) or "#000000")
                 d["diag"] = {**({"up": True} if up else {}), **({"down": True} if dn else {}), **(sd if isinstance(sd, dict) else {"c": sd})}
+        prot = x.find(N + "protection")
+        if prot is not None:  # 칸 보호 - 잠금 풀림(엑셀 기본은 잠김) · 수식 숨김
+            if prot.get("locked") in ("0", "false"):
+                d["unlock"] = True
+            if prot.get("hidden") in ("1", "true"):
+                d["hideF"] = True
         al = x.find(N + "alignment")
         if al is not None:
             if al.get("horizontal") in ("left", "center", "right", "fill", "justify", "distributed"):  # 채우기 · 양쪽 맞춤 · 균등 분할도
@@ -476,6 +482,9 @@ def import_xlsx(src, title=None):
         pr = print_of(x)
         if pr:
             tab["print"] = pr
+        pt = protect_of(x.find(N + "sheetProtection"))
+        if pt:
+            tab["protect"] = pt
         sheet_border.fold_tab(tab)  # 칸 테두리 - 병합 안 가려진 칸의 bd 는 버리고 바깥 변만 왼쪽 위 칸에 · Excel 이 두 칸에 겹쳐 쓴 맞닿은 변은 소유 칸 하나로(PG-194)
 
         tabs.append(tab)
@@ -586,6 +595,27 @@ def print_of(x):
     if bk:
         pr["breaks"] = bk
     return pr
+
+
+# 시트 보호 속성 - 값 1 = 막음. 앞 넷은 속성이 없으면 허용(엑셀 기본), 나머지는 0 일 때만 허용
+PROTECT_OPEN = ("objects", "scenarios", "selectLockedCells", "selectUnlockedCells")
+PROTECT_SHUT = ("formatCells", "formatColumns", "formatRows", "insertColumns", "insertRows", "insertHyperlinks", "deleteColumns", "deleteRows", "sort", "autoFilter", "pivotTables")
+PROTECT_ALL = ("selectLockedCells", "selectUnlockedCells", "formatCells", "formatColumns", "formatRows", "insertColumns", "insertRows", "insertHyperlinks", "deleteColumns", "deleteRows",
+               "sort", "autoFilter", "pivotTables", "objects", "scenarios")  # 엑셀 '시트 보호' 창 · 화면 sheet.js PROT 순서
+
+
+def protect_of(sp):
+    """<sheetProtection sheet="1"> → 탭 protect {allow(허용 목록 - 엑셀 속성 이름), pw?(해시 그대로 - legacy 또는 alg · hash · salt · spin)}"""
+    if sp is None or sp.get("sheet") not in ("1", "true"):
+        return None
+    on = lambda a: sp.get(a) in ("1", "true")  # noqa: E731
+    out = {"allow": [a for a in PROTECT_ALL if (a in PROTECT_OPEN and not on(a)) or (a in PROTECT_SHUT and sp.get(a) in ("0", "false"))]}
+    pw = {k: sp.get(a) for a, k in (("password", "legacy"), ("algorithmName", "alg"), ("hashValue", "hash"), ("saltValue", "salt"), ("spinCount", "spin")) if sp.get(a)}
+    if pw.get("spin", "").isdigit():
+        pw["spin"] = int(pw["spin"])
+    if pw:
+        out["pw"] = pw
+    return out
 
 
 def read_links(z, x, part, cells, tc):
