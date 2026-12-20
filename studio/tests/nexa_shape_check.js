@@ -209,8 +209,10 @@ eq2(P.borderCss({ w: 1, c: "red;x:y" }, {}, "mm"), "box-sizing:border-box;border
   eq2(S.kindList("slide", "closed").concat(S.kindList("slide", "line")), PAGE.slice(0, 5), "kindList('slide') 기본 다섯 = 페이지 · 시트와 같은 값 · 이름 · 차례");
   require(path.join(dir, "render.js"));
   eq2(S.kindList("slide", "preset"), globalThis.Render.shapeNames(), "kindList('slide','preset') = render.js shapeNames(25종 값 · 이름 · 차례)");
-  ok(S.kindList("slide", "preset").length === 25, "슬라이드 도형 25종");
-  eq2(S.kindGroups("slide").map((g) => g.length), [3, 2, 25], "kindGroups('slide') - 닫힌 / 선 / 도형 25종");
+  ok(S.kindList("slide", "preset").length === 68, "슬라이드 도형 68종(25 + 프리셋 기하 43)");
+  eq2(S.presetCats().flatMap(([, ks]) => ks).map(([k]) => k).sort(), S.kindList("slide", "preset").map(([k]) => k).sort(), "presetCats - 모든 도형이 갈래 하나에(빠짐 · 겹침 없음)");
+  eq2(S.presetCats().map(([c, ks]) => [c, ks.length]), [["기본 도형", 21], ["블록 화살표", 13], ["순서도", 16], ["설명선", 5], ["별 및 현수막", 8], ["수식 도형", 5]], "presetCats - 갈래 이름 · 차례 · 개수");
+  eq2(S.kindGroups("slide").map((g) => g.length), [3, 2, 68], "kindGroups('slide') - 닫힌 / 선 / 도형 68종");
   eq2([S.kindList("page", "preset"), S.kindList("sheet", "preset")], [[], []], "도형 25종은 슬라이드만(페이지 · 시트 렌더는 못 그린다)");
   eq2(S.kindGroups("page"), [["rect", "round", "ellipse"], ["line", "arrow"], ["bracket-l", "bracket-r", "brace-l", "brace-r"]], "kindGroups('page') - 닫힌 / 선 / 괄호(넣기 메뉴 구분선 3개)");
   eq2(S.kindGroups("sheet"), [["rect", "round", "ellipse"], ["line", "arrow"]], "kindGroups('sheet')");
@@ -273,7 +275,7 @@ eq2(P.borderCss({ w: 1, c: "red;x:y" }, {}, "mm"), "box-sizing:border-box;border
   ok(/NexaShape\.rotItems\(/.test(st) && !/label: "\+15°"/.test(st) && !/label: "−15°"/.test(st), "슬라이드 서식 줄 ↻ ▾ = NexaShape.rotItems(옛 +15° · −15° 없음)");
   ok((st.match(/NexaShape\.orderItems\(zorder\)/g) || []).length === 2 && !/맨 앞으로 가져오기/.test(st) && !/맨 뒤로 보내기/.test(st), "슬라이드 위치 조정(한 개 · 여럿) = NexaShape.orderItems(옛 '맨 앞으로 가져오기' 없음)");
   ok(/const EFFECTS = \[\.\.\.NexaShape\.EFFECT_LIST, \["frame"/.test(st) && !/"원형"\], \["frame"/.test(st), "슬라이드 그림 효과 = 공용 넷 + 액자 · 빛");
-  ok(!/Render\.shapeNames\(\)/.test(st) && (st.match(/SHAPE_PRESETS\(\)/g) || []).length === 4, "슬라이드 도형 25종 목록 네 곳 = 공용 kindList('slide','preset')");
+  ok(!/Render\.shapeNames\(\)/.test(st) && (st.match(/SHAPE_PRESETS\(\)/g) || []).length === 2 && (st.match(/NexaShape\.presetCats\(\)/g) || []).length === 2, "슬라이드 도형 68종 목록 = 공용(속성 모양 두 곳 kindList · 넣기 패널 · 도형 메뉴 두 곳 presetCats)");
 }
 
 console.log(`nexa_shape_check: 통과 ${pass} · 실패 ${fail}`);

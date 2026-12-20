@@ -8,12 +8,13 @@
   · 글꼴 이름 정리(fontFace ↔ font_face) · 표 칸 맞닿은 변 해소(tableEdges ↔ table_edges) · 문단 서식(paraSpec ↔ para_spec) · 슬라이드 배경(bgSpec ↔ bg_spec).
 """
 import json
+import math
 import subprocess
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import DECKS, LANGS, STUDIO, bullet_rows, para_spec, bg_spec, font_face, num_hang, code_lines, color_alpha, fill_spec, obj_to_table, resolve_tokens, plan_runs, runs, shape_text_rect, table_edges, table_grid, table_to_obj  # noqa: E402
+from common import ARROW_SIZES, ARROW_TYPES, LINE_DASHES, DECKS, LANGS, STUDIO, bullet_rows, para_spec, bg_spec, font_face, num_hang, code_lines, color_alpha, fill_spec, obj_to_table, resolve_tokens, plan_runs, runs, shape_text_rect, table_edges, table_grid, table_to_obj  # noqa: E402
 
 SAMPLES = [
     {"type": "code", "lang": "python", "text": "def f(x):\n    # 주석\n    return x * 2 + 'a'  # 끝\n"},
@@ -35,6 +36,12 @@ BULLET_SAMPLES = [
     {"type": "bullets", "h": 300, "marker": "①", "subMarker": "none", "items": [{"text": "원", "sub": ["글머리 없음"]}, "둘"]},
     {"type": "bullets", "h": 300, "marker": "가.", "subMarker": "▸", "items": [{"text": "한글", "sub": ["기호"]}, "둘", "셋"]},
     {"type": "bullets", "h": 300, "marker": "■", "items": ["네모", "네모"]},
+    # 로마 숫자 - marker/subMarker 로 고른 i. · I. · i) · I)(시작 값 포함) · 글 앞 자동 감지는 목록 전체를 보고(I. II. III. = 로마 · I. J. = 알파벳 · 한 글자만 = 알파벳 · CV. = 낱말)
+    {"type": "bullets", "h": 400, "marker": "I.", "subMarker": "i)", "start": 3, "items": [{"text": "셋", "sub": ["하나", "둘", "셋", "넷"]}, "넷", "다섯", "여섯", "일곱"]},
+    {"type": "bullets", "h": 300, "marker": "i.", "subMarker": "I)", "items": [{"text": "a", "sub": ["b", "c"]}, "d"]},
+    {"type": "bullets", "h": 300, "items": ["I. 로마 하나", "II. 로마 둘", "III. 로마 셋", "IV. 넷", "IX. 아홉"]},
+    {"type": "bullets", "h": 300, "items": ["I. 알파벳", "J. 다음"]},
+    {"type": "bullets", "h": 300, "items": [{"text": "i) 소문자", "sub": ["ii) 하위 목록은 따로", "v) 하위 v"]}, "v) 로마 다섯", "ii) 둘", "CV. 낱말", "I. 꼴이 다른 한 글자", "x. 알파벳"]},
     # 글머리 3~5단계(sub 안의 {text, sub}) - 수준별 순번 · 6단계 이상은 5단계로 · 뒤 간격(다음 행이 하위면 subGap) · 1단계 subMarker 는 2단계 이상에 안 감
     {"type": "bullets", "h": 400, "marker": "1.", "subMarker": "a)", "items": [{"text": "하나", "sub": [{"text": "가", "sub": ["셋째", {"text": "셋째2", "sub": [{"text": "넷째", "sub": ["다섯째", {"text": "다섯", "sub": ["여섯→다섯"]}]}]}]}, "나"]}, "둘"]},
     {"type": "bullets", "h": 500, "spread": True, "spaceBefore": 6, "items": [{"text": "a", "sub": [{"text": "b", "sub": ["c"]}]}, "d\n두 줄"]},
@@ -172,7 +179,8 @@ const out = {code: inp.code.map(e => R.codeLines(e).map(l => ({n: l.n, focus: l.
   fills: inp.fills.map(f => R.fillSpec(f)),
   strokes: inp.strokes.map(s => R.colorAlpha(s)),
   shapeNames: R.shapeNames().map(([k]) => k),
-  shapes: R.shapeNames().flatMap(([k]) => inp.sizes.map(([w, h]) => [k, w, h, R.shapeRect(k, w, h).map(v => +v.toFixed(3))])),
+  lineRules: [R.LINE_DASHES, R.ARROW_TYPES, R.ARROW_SIZES],
+  shapes: R.shapeNames().flatMap(([k]) => inp.sizes.map(([w, h]) => [k, w, h, R.shapeRect(k, w, h).map(v => Math.floor(v * 1000 + 0.5) / 1000)])),
   conv: inp.conv.map(e => { const o = R.tableToObj(e); const back = R.objToTable(o); return {obj: o, back: back.el, dropped: back.dropped}; }),
   faces: inp.faces.map(v => R.fontFace(v)),
   paras: inp.paras.map(e => R.paraSpec(e)),
@@ -252,7 +260,8 @@ def main():
           "fills": [fill_spec(f) for f in fills],
           "strokes": [list(color_alpha(s)) for s in strokes],
           "shapeNames": js["shapeNames"],
-          "shapes": [[k, w, h, [round(v, 3) for v in shape_text_rect(k, w, h)]] for k in js["shapeNames"] for w, h in SHAPE_SIZES],
+          "lineRules": [LINE_DASHES, ARROW_TYPES, ARROW_SIZES],
+          "shapes": [[k, w, h, [math.floor(v * 1000 + 0.5) / 1000 for v in shape_text_rect(k, w, h)]] for k in js["shapeNames"] for w, h in SHAPE_SIZES],
           "conv": [(lambda o: {"obj": o, "back": obj_to_table(o)[0], "dropped": obj_to_table(o)[1]})(table_to_obj(e)) for e in CONV_SAMPLES],
           "faces": [font_face(v) for v in FACE_SAMPLES],
           "paras": [para_spec(e) for e in PARA_SAMPLES],
