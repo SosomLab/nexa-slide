@@ -30,6 +30,17 @@ blocks.push({ id: "en1", type: "p", runs: [{ t: "가", en: "첫째" }, { t: "나
 const doc = { kind: "page", page: { size: "B5", orient: "landscape", margin: { t: 10, r: 12, b: 14, l: 16 }, header: { blocks: [{ id: "h1", type: "p", runs: [{ t: "머리", en: "머리말 미주" }] }] } },
   objects: [{ id: "o1", type: "shape", anchor: "x", blocks: [{ id: "ob", type: "p", runs: [{ t: "상자", en: "상자 미주" }] }] }],
   styles: { body: { font: "body", size: 10.5, line: 1.6, after: 6 }, h1: { name: "제목 1", based: "body", size: 20, bold: true, before: 12 }, h2: { based: "h1", size: 15 }, loop1: { based: "loop2" }, loop2: { based: "loop1", size: 9 } }, blocks };
+// 책갈피 · 상호 참조 · 캡션 번호(Word 충실도 3-1) - 다른 목록 사례를 흔들지 않게 따로 둔 문서(서버에는 doc.fields 로 같이 보낸다)
+const O = "\uFFFC";
+const fdoc = { kind: "page", blocks: [
+  { id: "f1", type: "p", style: "h1", runs: [{ t: "개요  " }, { t: "부분", b: true }] },
+  { id: "f2", type: "p", style: "caption", bm: "구조도", runs: [{ t: "그림 " }, { t: O, seq: "그림" }, { t: " 전체 구조" }] },
+  { id: "f3", type: "table", cols: [1], rows: [{ id: "fr", cells: [{ id: "fc", blocks: [{ id: "f3p", type: "p", bm: "칸_1", runs: [{ t: "표 " }, { t: O, seq: "표" }, { t: O, seq: "그림" }] }] }] }] },
+  { id: "f4", type: "p", runs: [{ t: "보라 " }, { t: O, ref: { to: "구조도" } }, { t: " · " }, { t: O, ref: { to: "f1", show: "page" } }, { t: " · " }, { t: O, ref: { to: "없음" } }, { t: "그림 " }, { t: O, seq: "그림", b: true }] },
+  { id: "f5", type: "p", bm: "f1", runs: [{ t: "책갈피가 블록 id 보다 먼저" }] },
+], page: { header: { blocks: [{ id: "fh", type: "p", bm: "머리", runs: [{ t: O, seq: "그림" }] }] } } };
+doc.fields = fdoc;
+doc.listx = [{ id: "s0", type: "p", runs: [] }, L("s1", "number", 0, { start: 3 }), L("s2", "number", 0, { start: 3 }), L("s3", "number", 1, { start: 2 }), L("s4", "number", 1, { start: 2 }), L("s5", "number", 0, { start: 3 })];  // 목록 시작 값 정리 사례(서버 _strip_starts 와 맞춰 본다)
 
 // 서버 규칙으로 같은 것을 계산(자식 파이썬 - 스크립트 파일로 부른다. Windows pyenv 의 python 은 .bat 래퍼라 -c 여러 줄이 깨진다)
 const r = spawnSync(process.env.NEXA_PYTHON || "python", [path.join(__dirname, "page_rules_dump.py")], { input: J(doc), encoding: "utf8", shell: process.platform === "win32" && !process.env.NEXA_PYTHON });
@@ -45,9 +56,57 @@ if (ref) {
   eq("목차 항목 - 서버(page_doc.toc_entries)와 같다(수준 6 · 2)", [P.tocEntries(doc, 6), P.tocEntries(doc, 2)], [ref.toc, ref.toc2]);
   eq("목차 항목 - 맨 위 단계 제목만 · 빈 제목 · 인용 · 표 칸 제외", P.tocEntries(doc, 6), [["th1", 1, "1장 서론"], ["th2", 2, "배경"], ["th4", 4, "깊은 제목"]]);
   for (const k of ["body", "h1", "h2", "nope"]) eq(`스타일 풀기 ${k} - 서버와 같다`, P.styleOf(doc, k), ref.styles[k]);
+  // 목록 시작 값 저장 규칙(start 는 그 단계 첫 문단에만) - 처음 정리(prev 없음)는 가져오기 _strip_starts 와 같고 · 번호는 그대로
+  const SB = [...blocks, ...doc.listx];
+  const fixed = P.fixStarts([], SB);
+  eq("fixStarts(처음) - 가져오기 _strip_starts 와 같다(옛 꼴 · 여러 단계 포함)", fixed, ref.stripped);
+  eq("fixStarts - 번호(markers)는 그대로", P.markers(fixed), P.markers(SB));
+  eq("fixStarts - 단계 첫 문단에만 start", ["s1", "s2", "s3", "s4", "s5"].map((k) => fixed.find((b) => b.id === k).list.start ?? null), [3, null, 2, null, null]);
+  eq("fixStarts - 바뀐 것 없으면 같은 배열 · 손대지 않은 목록은 옛 꼴 그대로", [P.fixStarts(SB, SB) === SB, P.fixStarts(fixed, fixed) === fixed], [true, true]);
+  const del1 = fixed.filter((b) => b.id !== "s1"), after = P.fixStarts(fixed, del1);
+  eq("fixStarts - 시작 값 가진 첫 문단을 지우면 다음 문단이 그 값을 받는다(번호 3 부터)", [after.find((b) => b.id === "s2").list.start, P.markers(after).s2], [3, "3."]);
+  const ins = [...fixed.slice(0, fixed.findIndex((b) => b.id === "s1") + 1), L("sn", "number", 0, { start: 3 }), ...fixed.slice(fixed.findIndex((b) => b.id === "s1") + 1)];
+  const ai = P.fixStarts(fixed, ins);
+  eq("fixStarts - 목록 가운데 넣은 문단(나누기 사본)의 start 는 뺀다 · 번호는 이어서", [ai.find((b) => b.id === "sn").list.start ?? null, P.markers(ai).sn, P.markers(ai).s2], [null, "4.", "5."]);
+  eq("fixStarts - 손대지 않은 다른 목록은 그대로(같은 객체)", ai.find((b) => b.id === "n1") === fixed.find((b) => b.id === "n1"), true);
+  const seqs = P.seqNumbers(fdoc), tos = ["구조도", "칸_1", "f1", "f4", "없음", "머리"];
+  eq("캡션 번호 - 서버(page_doc.seq_numbers)와 같다", seqs, ref.seqs);
+  eq("캡션 번호 - 이름마다 문서 순서(표 칸 포함 · 머리말 제외)", seqs, { "f2|3": 1, "f3p|2": 1, "f3p|3": 2, "f4|15": 3 });
+  eq("책갈피 - 서버와 같다(본문 · 표 칸 · 머리말 제외)", P.bookmarks(fdoc), ref.bms);
+  eq("상호 참조 대상 · 글 - 서버(ref_target · block_text)와 같다", tos.map((t) => { const b = P.refTarget(fdoc, t); return b ? [b.id, P.blockText(fdoc, b)] : null; }), ref.refs);
+  eq("상호 참조 - 책갈피가 블록 id 보다 먼저 · 캡션 번호는 번호로 · 없는 대상 null", tos.map((t) => { const b = P.refTarget(fdoc, t); return b ? P.blockText(fdoc, b) : null; }),
+    ["그림 1 전체 구조", "표 12", "책갈피가 블록 id 보다 먼저", "보라 · · 그림 3", null, null]);
+  eq("쪽 번호 참조 대상 · 내보내기 본문(목차 없어도)", [P.pageRefTargets(fdoc), P.tocExportBody(fdoc, { f5: "4", zz: "1" }), P.tocExportBody(fdoc, null)], [["f5"], { tocPages: { f5: "4" } }, { tocPages: {} }]);
+  eq("필드 조각 첫 값 - 글 참조 · 쪽 번호(null) · 캡션(null) · 없는 대상", [P.fieldValue(fdoc, { ref: { to: "구조도" } }), P.fieldValue(fdoc, { ref: { to: "f1", show: "page" } }), P.fieldValue(fdoc, { seq: "그림" }), P.fieldValue(fdoc, { ref: { to: "x" } })],
+    ["그림 1 전체 구조", null, null, "참조 없음"]);
+  eq("책갈피 이름 규칙 - 서버 BM_RE 와 같다", ["구조도", "_Ref123", "a1", "1a", "a-b", "a b", "x".repeat(40), "x".repeat(41)].map((t) => P.BM_RE.test(t)), ref.bmre);
 }
 eq("쪽 번호 글 - pageLabel(page_doc.page_label 과 같은 값)", [undefined, "lowerRoman", "upperRoman", "lowerLetter", "upperLetter", "dash"].map((f) => P.pageLabel(4, f)), ["4", "iv", "IV", "d", "D", "- 4 -"]);
 eq("번호 꼴 - 1. a. i. 돌려 쓰기", [P.numberLabel(3, 0), P.numberLabel(27, 1), P.numberLabel(4, 2), P.numberLabel(12, 3), P.numberLabel(2, 4)], ["3.", "aa.", "iv.", "12.", "b."]);
+// 쪽 테두리(Word 충실도 3-3) - 쪽 가장자리에서 space pt · 본문에서(from text) · 이중선은 1.5pt 이상 · 없으면 null
+{
+  const pd = (border) => ({ page: { size: "A4", margin: { t: 25, r: 20, b: 25, l: 20 }, border } });
+  const a = P.pageBorderCss(pd({ w: 1, c: "#112233", space: 24 })), b = P.pageBorderCss(pd({ w: 0.5, c: "#000000", space: 4, from: "text", dash: "double" }));
+  eq("쪽 테두리 CSS - 가장자리 24pt · 실선", [a.top, a.left, a.border], ["8.4672mm", "8.4672mm", "1pt solid #112233"]);
+  eq("쪽 테두리 CSS - 본문에서 4pt 바깥 · 이중선", [b.top, b.left, b.border], [(25 - 4 * 0.3528) + "mm", (20 - 4 * 0.3528) + "mm", "1.5pt double #000000"]);
+  eq("쪽 테두리 CSS - 없음 · 틀린 색", [P.pageBorderCss(pd(undefined)), P.pageBorderCss(pd({ w: 1, c: "red" }))], [null, null]);
+}
+// 표 칸(Word 충실도 3-4) - 네 변 칸 여백(pads 가 pad 보다 먼저) · 세로 글
+{
+  const td = () => ({ style: {} }), a = td(), b = td(), c = td();
+  P.cellLook(a, { pads: { t: 1, r: 2, b: 3, l: 4 }, pad: 5 }); P.cellLook(b, { pad: 2 }); P.cellLook(c, { dir: "vert" });
+  eq("칸 여백 네 변 · 같은 여백 · 세로 글", [a.style.padding, b.style.padding, c.style.writingMode, b.style.writingMode], ["1mm 2mm 3mm 4mm", "2mm", "vertical-rl", undefined]);
+}
+// 글자 수 세기(Word 충실도 3-7) - 본문 · 표 칸(선택) · 각주/미주/글 상자(선택) · 머리말 · 목차 제외 · 그림 자리 글자 · 줄바꿈 제외
+{
+  const cd = { page: { header: { blocks: [{ id: "h", type: "p", runs: [{ t: "머리 말" }] }] } }, objects: [{ id: "o", type: "shape", blocks: [{ id: "ob", type: "p", runs: [{ t: "상자 글" }] }] }], blocks: [
+    { id: "a", type: "p", runs: [{ t: "가나 다" }, { t: "\uFFFC", img: { src: "x.png" } }, { t: "라", fn: "각주 글", en: "미주" }] },
+    { id: "b", type: "p", runs: [] }, { id: "c", type: "p", runs: [{ t: "둘째 줄\n셋" }] }, { id: "t", type: "toc" },
+    { id: "tb", type: "table", cols: [1, 1], rows: [{ id: "r", cells: [{ id: "c1", blocks: [{ id: "cp", type: "p", runs: [{ t: "칸 하나" }] }] }, { id: "c2", blocks: [] }] }] }] };
+  eq("글자 수 - 본문만", P.countText(cd), { chars: 10, noSpace: 8, words: 5, paras: 2, cells: 0 });
+  eq("글자 수 - 표 칸 포함", P.countText(cd, { cells: true }), { chars: 14, noSpace: 11, words: 7, paras: 3, cells: 2 });
+  eq("글자 수 - 각주 · 미주 · 글 상자 포함", P.countText(cd, { notes: true }), { chars: 20, noSpace: 16, words: 10, paras: 5, cells: 0 });
+}
 eq("스타일 풀기 - 도는 기준은 멈춘다", P.styleOf(doc, "loop1"), { size: 9 });
 const ctx = { font: (f) => "F:" + f, color: (c) => "C:" + c };
 eq("문단 CSS - 제목(상속·굵게·간격)", P.blockCss(doc, { style: "h2", align: "center" }, ctx), { fontFamily: "F:body", fontSize: "15pt", fontWeight: "700", lineHeight: "1.6", marginTop: "12pt", marginBottom: "6pt", textAlign: "center" });

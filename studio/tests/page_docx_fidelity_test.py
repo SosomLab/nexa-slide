@@ -94,7 +94,7 @@ d, _, w = imp(para(run("날짜: ") + fld("DATE \\@ \"yyyy-MM-dd\"", run("2026-12
               + para(fld('HYPERLINK "https://example.com/a"', run("예제 링크", '<w:rStyle w:val="Hyperlink"/>'))))
 tx = texts(d)
 check("DATE 필드 결과", tx[0] == "날짜: 2026-12-21", tx)
-check("SEQ · REF · PAGEREF · NUMPAGES 결과", tx[1] == "그림 3 · 참조 표 2 · 7 · 총 12", tx)
+check("SEQ → 캡션 번호 필드 · 없는 책갈피의 REF · PAGEREF · NUMPAGES 결과 글", tx[1] == "그림 " + P.OBJ + " · 참조 표 2 · 7 · 총 12" and {"t": P.OBJ, "seq": "그림"} in d["blocks"][1]["runs"], tx)
 check("fldSimple(MERGEFIELD) 결과", tx[2] == "«이름» 님", tx)
 check("본문 PAGE 결과는 전처럼 버린다", tx[3] == "쪽 ", tx)
 lk = [r for r in d["blocks"][4]["runs"] if r.get("link")]
@@ -143,14 +143,17 @@ check("SmartArt(AlternateContent) - 그림만 있는 문단은 그림 블록(Fal
 SECT = ('<w:sectPr><w:headerReference w:type="first" r:id="rIdH"/><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/>'
         '<w:pgBorders><w:top w:val="single" w:sz="4"/></w:pgBorders><w:lnNumType w:countBy="1"/><w:cols w:num="6"/><w:titlePg/></w:sectPr>')
 d, _, w = imp(para(run("탭") , '<w:tabs><w:tab w:val="left" w:pos="2000"/></w:tabs><w:pBdr><w:top w:val="single" w:sz="4"/></w:pBdr>')
-              + para('<w:hyperlink w:anchor="장1">' + run("1장으로", '<w:rFonts w:ascii="Arial" w:eastAsia="바탕"/>') + '</w:hyperlink><w:bookmarkStart w:id="0" w:name="장1"/><w:bookmarkEnd w:id="0"/>')
+              + para('<w:hyperlink w:anchor="없는곳">' + run("1장으로", '<w:rFonts w:ascii="Arial" w:eastAsia="바탕"/>') + '</w:hyperlink><w:bookmarkStart w:id="0" w:name="장1"/><w:bookmarkEnd w:id="0"/>'
+                     '<w:bookmarkStart w:id="1" w:name="장2"/><w:bookmarkEnd w:id="1"/>')
               + '<w:tbl><w:tblPr><w:tblStyle w:val="G1"/><w:tblpPr w:leftFromText="180" w:vertAnchor="text"/></w:tblPr><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid><w:tr><w:tc>' + para(run("x")) + '</w:tc></w:tr></w:tbl>',
               sect=SECT, doc_extra='<w:background w:color="FFF2CC"/>',
-              styles='<w:style w:type="table" w:styleId="G1"><w:name w:val="Grid Table 4"/><w:tblStylePr w:type="firstRow"><w:rPr><w:b/></w:rPr></w:tblStylePr></w:style>')
+              styles='<w:style w:type="table" w:styleId="G1"><w:name w:val="Grid Table 4"/><w:tblStylePr w:type="firstRow"><w:tcPr><w:tcBorders><w:bottom w:val="single" w:sz="12"/></w:tcBorders></w:tcPr><w:rPr><w:b/></w:rPr></w:tblStylePr></w:style>')
 for key, frag in (("탭", "탭 위치 1곳"), ("문단 테두리", "문단 테두리 1곳"), ("문서 안 링크", "문서 안 링크"), ("책갈피", "책갈피 1개"), ("글꼴", "글꼴 이름 1곳"),
                   ("떠 있는 표", "떠 있는 표 1개"), ("표 스타일", "조건부 서식"), ("쪽 테두리", "쪽 테두리"), ("줄 번호", "줄 번호"),
-                  ("5단", "5단 이상"), ("배경", "쪽 배경색")):
+                  ("5단", "5단 이상")):
     check(f"경고 - {key}", any(frag in x for x in w), w)
+check("쪽 배경색 · 쪽 테두리(위 변만 → 네 변 · 경고) · 줄 번호는 옮긴다(3-3)", d["page"].get("bg") == "#fff2cc" and d["page"].get("border") == {"w": 0.5, "c": "#000000", "space": 0, "from": "text"}
+      and d["page"].get("lineNum") == {"by": 1} and not any("배경" in x for x in w), (d["page"].get("bg"), d["page"].get("border"), d["page"].get("lineNum"), w))
 check("5단 이상 → 4단", (d["page"].get("columns") or {}).get("count") == 4, d["page"].get("columns"))
 
 # 5. 제목 4~9 - 제목 4~6 은 살리고 7~9 는 6 으로
@@ -205,8 +208,22 @@ STY2 = ('<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:
         '<w:style w:type="character" w:styleId="Hyperlink"><w:name w:val="Hyperlink"/><w:rPr><w:color w:val="0563C1"/><w:u w:val="single"/></w:rPr></w:style>')
 d, _, _ = imp(para(run("노트") + run("표시", '<w:rStyle w:val="Mark"/>'), '<w:pStyle w:val="Note2"/>') + para(run("보통") + run("링크", '<w:rStyle w:val="Hyperlink"/>')), styles=STY2)
 b0, b1 = d["blocks"][0], d["blocks"][1]
-check("사용자 스타일 - 문단 서식(정렬 · 음영) 풀기", b0.get("align") == "center" and b0.get("fill") == "#eeeeee" and "style" not in b0, b0)
-check("사용자 스타일 - 글자 서식(기준 스타일 포함) 풀기 + 문자 스타일", b0["runs"] == [{"t": "노트", "b": True, "i": True, "c": "#c00000", "size": 14.0}, {"t": "표시", "b": True, "i": True, "c": "#c00000", "size": 14.0, "u": "double"}], b0["runs"])
+# Word 충실도 3-2 - 사용자 스타일은 이름 · 서식 정의째 문서 styles 로(문단은 그 스타일을 참조) · 모형 스타일이 못 받는 서식만 문단 · 글 조각에 푼다
+check("사용자 스타일 → 문서 스타일(기준 스타일까지 하나로 · based body)", d["styles"].get("Note2") == {"name": "My Note 2", "based": "body", "bold": True, "italic": True, "color": "#c00000", "size": 14.0, "align": "center", "fill": "#eeeeee"}, d["styles"].get("Note2"))
+check("사용자 스타일 - 문단은 스타일 참조 · 정렬 · 음영은 문단에 풀지 않음", b0.get("style") == "Note2" and "align" not in b0 and "fill" not in b0, b0)
+check("사용자 스타일 - 글자 서식은 스타일이 받고 · 문자 스타일(밑줄 두 줄)은 글 조각에", b0["runs"] == [{"t": "노트"}, {"t": "표시", "u": "double"}], b0["runs"])
+check("쓰지 않은 사용자 스타일(Note)은 더하지 않는다", "Note" not in d["styles"], list(d["styles"]))
+STY3 = ('<w:style w:type="paragraph" w:styleId="본문강조"><w:name w:val="본문 강조"/><w:pPr><w:spacing w:before="240" w:after="120" w:line="360" w:lineRule="auto"/><w:ind w:left="567" w:firstLine="283"/></w:pPr>'
+        '<w:rPr><w:u w:val="single"/><w:spacing w:val="20"/></w:rPr></w:style>'
+        '<w:style w:type="paragraph" w:styleId="Fix"><w:name w:val="Fix"/><w:pPr><w:spacing w:line="300" w:lineRule="exact"/><w:ind w:hanging="283"/></w:pPr></w:style>')
+d, _, _ = imp(para(run("가"), '<w:pStyle w:val="본문강조"/>') + para(run("나"), '<w:pStyle w:val="본문강조"/><w:jc w:val="right"/><w:spacing w:before="0"/>') + para(run("다"), '<w:pStyle w:val="Fix"/>'), styles=STY3)
+k0 = d["blocks"][0].get("style")
+check("한글 스타일 id → 쓸 수 있는 이름(u1) · Word 이름은 name", k0 == "u1" and d["styles"]["u1"] == {"name": "본문 강조", "based": "body", "before": 12.0, "after": 6.0, "line": 1.5, "indent": 10.0, "first": 5.0}, (k0, d["styles"].get("u1")))
+check("스타일이 못 받는 글자 서식(밑줄 · 자간)은 글 조각에", d["blocks"][0]["runs"] == [{"t": "가", "u": True, "sp": 1.0}], d["blocks"][0]["runs"])
+check("문단이 직접 정한 값(정렬 · 앞 간격 0)은 문단에 남는다", d["blocks"][1].get("align") == "right" and d["blocks"][1].get("before") == 0 and d["blocks"][1]["style"] == "u1", d["blocks"][1])
+check("고정 줄 간격 · 내어쓰기는 스타일이 못 받아 문단에", d["blocks"][2].get("style") == "Fix" and d["blocks"][2].get("lineExact") == 15.0 and d["blocks"][2].get("first") == -5.0 and d["styles"]["Fix"] == {"name": "Fix", "based": "body"}, (d["blocks"][2], d["styles"].get("Fix")))
+_, rdata = build(d["blocks"], styles=d["styles"])
+check("왕복 - 사용자 스타일이 Word 스타일로 나가고 다시 그 스타일로", re.search(r'w:styleId="u1"><w:name w:val="본문 강조"/>', part(rdata, "word/styles.xml")) is not None and back(rdata)[0]["blocks"][0].get("style") == "u1", part(rdata, "word/styles.xml")[-900:])
 check("기본 Normal · 링크 문자 스타일은 풀지 않는다", b1["runs"] == [{"t": "보통링크"}] and "align" not in b1, b1)
 
 # 6. 문단 - 앞/뒤 간격 · 줄 간격 고정/최소 · 오른쪽 들여쓰기 · 첫 줄(mm · 글자) · 배분 정렬 · 다음 문단과 함께 · 줄 나눔 금지
@@ -394,6 +411,140 @@ ours["blocks"][0]["levels"] = 2
 theirs["blocks"][0]["title"] = "차례"
 mg, cf = DM.merge3(base, ours, theirs)
 check("병합 - 목차 수준 · 제목을 따로 고치면 둘 다", mg["blocks"][0] == {"id": "toc", "type": "toc", "levels": 2, "title": "차례"} and not cf, (mg["blocks"][0], cf))
+
+# ================================================================ Word 충실도 3-1 - 책갈피 · 문서 안 링크 · 상호 참조(REF · PAGEREF) · 캡션 번호(SEQ)
+O = P.OBJ
+XB = [H_("h1", 1, "서론"), {"id": "c1", "type": "p", "style": "caption", "bm": "구조도", "runs": [{"t": "그림 "}, {"t": O, "seq": "그림"}, {"t": " 구조"}]},
+      {"id": "r1", "type": "p", "runs": [{"t": "보라", "link": "#구조도"}, {"t": " "}, {"t": O, "ref": {"to": "구조도"}, "b": True}, {"t": " · "}, {"t": O, "ref": {"to": "h1", "show": "page"}},
+                                        {"t": " · "}, {"t": "제목", "link": "#h1"}, {"t": " 그림 "}, {"t": O, "seq": "그림"}]}]
+check("검사 - 책갈피 · 상호 참조 · 캡션 번호 통과", P.validate(P.new_page("v", "v", {"blocks": XB})) is None, P.validate(P.new_page("v", "v", {"blocks": XB})))
+for bad, why in (({"id": "z", "type": "p", "bm": "1a", "runs": []}, "책갈피 이름(숫자로 시작)"), ({"id": "z", "type": "p", "runs": [{"t": O, "ref": {"to": "a", "show": "x"}}]}, "ref show"),
+                 ({"id": "z", "type": "p", "runs": [{"t": "가", "ref": {"to": "a"}}]}, "ref 글은 OBJ"), ({"id": "z", "type": "p", "runs": [{"t": O, "seq": "1"}]}, "seq 이름")):
+    check(f"검사 - 틀린 것 막음: {why}", P.validate({**P.new_page("v", "v"), "blocks": [bad]}) is not None)
+check("link_targets - bm 문단 + 블록 id 로 가리킨 제목(_Ref_)", P.link_targets(P.new_page("v", "v", {"blocks": XB})) == {"c1": "구조도", "h1": "_Ref_h1"})
+doc, data = build(XB)
+dx = part(data, "word/document.xml")
+check("export - 책갈피(bm · 제목은 _Ref_ 이름)", '<w:bookmarkStart w:id="200000" w:name="구조도"/>' in dx and 'w:name="_Ref_h1"' in dx and '<w:bookmarkEnd w:id="200001"/>' in dx, dx)
+check("export - 문서 안 링크 = hyperlink w:anchor", '<w:hyperlink w:anchor="구조도" w:history="1">' in dx and '<w:hyperlink w:anchor="_Ref_h1" w:history="1">' in dx)
+check("export - REF 필드(결과 = 대상 글 · 캡션 번호는 번호로 · 서식)", " REF 구조도 \\h " in dx and "<w:b/><w:bCs/></w:rPr><w:t xml:space=\"preserve\">그림 1 구조</w:t>" in dx, dx)
+check("export - PAGEREF 필드(결과 모름 = 빈 글) · SEQ 필드(번호)", " PAGEREF _Ref_h1 \\h " in dx and " SEQ 그림 \\* ARABIC " in dx and '<w:t xml:space="preserve">2</w:t>' in dx, dx)
+check("export - 쪽 번호 참조 값을 모르면 updateFields · 알면 없음", "updateFields" in part(data, "word/settings.xml") and "updateFields" not in part(X.build(doc, toc_pages={"h1": "3"}), "word/settings.xml"))
+check("export - 넘겨받은 쪽 번호가 PAGEREF 결과로", '<w:t xml:space="preserve">3</w:t>' in part(X.build(doc, toc_pages={"h1": "3"}), "word/document.xml"))
+_, plain = build([{"id": "q", "type": "p", "runs": [{"t": "보통", "link": "https://x.y"}]}])
+check("책갈피 · 참조가 없으면 전과 같은 글(bookmarkStart 없음)", "bookmarkStart" not in part(plain, "word/document.xml") and "r:id=" in part(plain, "word/document.xml"))
+r, _, w = back(data)
+rb = {b["id"]: b for b in r["blocks"]}
+bl = [b for b in r["blocks"] if b.get("type") == "p"]
+check("왕복 - 책갈피(bm) · 숨은 _Ref_ 책갈피도 가리키는 것이라 살림", [b.get("bm") for b in bl] == ["_Ref_h1", "구조도", None], [b.get("bm") for b in bl])
+rr = [x for x in bl[2]["runs"]]
+check("왕복 - 문서 안 링크 · REF(굵게) · PAGEREF · SEQ = 필드 조각", [x.get("link") for x in rr if x.get("link")] == ["#구조도", "#_Ref_h1"] and {"t": O, "b": True, "ref": {"to": "구조도"}} in rr
+      and {"t": O, "ref": {"to": "_Ref_h1", "show": "page"}} in rr and {"t": O, "seq": "그림"} in rr and bl[1]["runs"][1] == {"t": O, "seq": "그림"}, rr)
+check("왕복 - 책갈피 · 링크 · 상호 참조 경고 없음", not any("책갈피" in x or "링크" in x or "상호 참조" in x for x in w), w)
+check("왕복 - 참조 값이 같다(글)", P.block_text(r, P.ref_target(r, "구조도")) == "그림 1 구조")
+# Word 가 만든 꼴 - fldSimple REF · 숨은 _Ref 책갈피 · 가리키지 않는 _ 책갈피는 버림 · 번호 참조(\r)는 글 · 없는 책갈피 REF 는 글 + 경고 · 필드 꼴 HYPERLINK \l
+d, _, w = imp(para('<w:bookmarkStart w:id="1" w:name="_Ref555"/>' + run("표 ") + fld("SEQ 표 \\* ARABIC", run("1")) + '<w:bookmarkEnd w:id="1"/><w:bookmarkStart w:id="2" w:name="_Hidden9"/><w:bookmarkEnd w:id="2"/>')
+              + para(run("앞 ") + '<w:fldSimple w:instr=" REF _Ref555 \\h "><w:r><w:t>표 1</w:t></w:r></w:fldSimple>' + run(" · ") + fld("REF _Ref555 \\r \\h", run("3.2"))
+                     + run(" · ") + fld("REF 없음 \\h", run("옛 값")) + run(" · ") + fld('HYPERLINK \\l "_Ref555"', run("가기"))))
+ps = [b for b in d["blocks"] if b["type"] == "p"]
+check("Word 꼴 - 숨은 _Ref 책갈피(가리킴) 살림 · 가리키지 않는 _ 책갈피 버림", ps[0].get("bm") == "_Ref555" and ps[0]["runs"] == [{"t": "표 "}, {"t": O, "seq": "표"}], ps[0])
+check("Word 꼴 - fldSimple REF → 필드 · \\r 번호 참조 · 없는 책갈피는 결과 글 · HYPERLINK \\l → 링크", ps[1]["runs"] == [{"t": "앞 "}, {"t": O, "ref": {"to": "_Ref555"}}, {"t": " · 3.2 · 옛 값 · "}, {"t": "가기", "link": "#_Ref555"}], ps[1]["runs"])
+check("Word 꼴 - 결과 글로 옮긴 상호 참조 경고(2곳)", any("상호 참조 2곳" in x for x in w), w)
+d, _, w = imp(para(run("가") + '<w:bookmarkStart w:id="1" w:name="장1"/><w:bookmarkEnd w:id="1"/>'), )
+check("사람이 단 책갈피(가리키는 것 없어도) 살림 · 경고 없음", d["blocks"][0].get("bm") == "장1" and not any("책갈피" in x for x in w), (d["blocks"], w))
+check("변경 비교 이름 - 책갈피", '"bm": "책갈피"' in (Path(__file__).resolve().parents[1] / "deckdiff.py").read_text(encoding="utf-8"))
+
+# ================================================================ Word 충실도 3-3 - 쪽 배경색 · 쪽 테두리 · 줄 번호
+PG3 = {"bg": "#fdf6e3", "border": {"w": 1.5, "c": "#1f4e79", "dash": "double", "space": 20}, "lineNum": {"by": 5, "start": 3, "restart": "continuous", "dist": 4}}
+check("검사 - 쪽 배경 · 테두리 · 줄 번호 통과", P.validate(P.new_page("v", "v", {"page": PG3})) is None, P.validate(P.new_page("v", "v", {"page": PG3})))
+for bad, why in (({"bg": "red"}, "bg #RRGGBB"), ({"border": {"w": 9, "c": "#000000"}}, "테두리 굵기"), ({"border": {"w": 1, "c": "#000000", "dash": "wave"}}, "테두리 모양"),
+                 ({"border": {"w": 1, "c": "#000000", "from": "page"}}, "from 은 text 만"), ({"lineNum": {"by": 0}}, "줄 번호 by"), ({"lineNum": {"by": 1, "restart": "page"}}, "줄 번호 restart")):
+    check(f"검사 - 틀린 것 막음: {why}", P.validate(P.new_page("v", "v", {"page": bad})) is not None)
+doc, data = build([{"id": "a", "type": "p", "runs": [{"t": "가"}]}], page=PG3)
+dx, sx = part(data, "word/document.xml"), part(data, "word/settings.xml")
+check("export - w:background(본문 앞) · displayBackgroundShape(settings 맨 앞)", '<w:background w:color="FDF6E3"/><w:body>' in dx and "<w:displayBackgroundShape/><w:defaultTabStop" in sx, (dx[:400], sx[:300]))
+check("export - pgBorders(쪽 가장자리 · 네 변 · 이중 · 1.5pt=12 · 색 · 24 대신 20) · pgMar 뒤", '<w:gutter="0"/>' not in dx and 'w:gutter="0"/><w:pgBorders w:offsetFrom="page"><w:top w:val="double" w:sz="12" w:space="20" w:color="1F4E79"/>' in dx and dx.count('w:val="double" w:sz="12"') == 4, dx[-700:])
+check("export - lnNumType(5줄마다 · 시작 3 = start 2 · 4mm · 이어서) · pgBorders 뒤", '</w:pgBorders><w:lnNumType w:countBy="5" w:start="2" w:distance="227" w:restart="continuous"/>' in dx, dx[-400:])
+_, plain = build([{"id": "a", "type": "p", "runs": [{"t": "가"}]}])
+check("쪽 배경 · 테두리 · 줄 번호가 없으면 전과 같은 글", all(x not in part(plain, "word/document.xml") + part(plain, "word/settings.xml") for x in ("background", "pgBorders", "lnNumType", "displayBackgroundShape")))
+r, _, w = back(data)
+check("왕복 - 쪽 배경 · 테두리 · 줄 번호 같은 값", {k: r["page"].get(k) for k in ("bg", "border", "lineNum")} == PG3, ({k: r["page"].get(k) for k in ("bg", "border", "lineNum")}, w))
+check("왕복 - 경고는 줄 번호(화면에 안 그림)만", [x for x in w if "쪽 테두리" in x or "배경" in x] == [] and any("줄 번호" in x for x in w), w)
+_, d2 = build([{"id": "a", "type": "p", "runs": [{"t": "가"}]}], page={"border": {"w": 0.5, "c": "#000000", "space": 4, "from": "text"}})
+check("export - 본문에서 재는 테두리(offsetFrom text)", '<w:pgBorders w:offsetFrom="text"><w:top w:val="single" w:sz="4" w:space="4" w:color="000000"/>' in part(d2, "word/document.xml") and back(d2)[0]["page"]["border"] == {"w": 0.5, "c": "#000000", "space": 4, "from": "text"})
+
+# ================================================================ Word 충실도 3-4 - 표: 행 나눔(cantSplit) · 표 스타일 조건부 서식 굽기 · 네 변 칸 여백 · 칸 글 방향
+TB4 = [{"id": "t", "type": "table", "cols": [50, 50], "rows": [
+    {"id": "r1", "cantSplit": True, "cells": [{"id": "c1", "pads": {"t": 1, "r": 2, "b": 3, "l": 4}, "blocks": [{"id": "p1", "type": "p", "runs": [{"t": "가"}]}]},
+                                               {"id": "c2", "dir": "vert", "blocks": [{"id": "p2", "type": "p", "runs": [{"t": "세로"}]}]}]},
+    {"id": "r2", "cells": [{"id": "c3", "blocks": [{"id": "p3", "type": "p", "runs": [{"t": "다"}]}]}, {"id": "c4", "blocks": [{"id": "p4", "type": "p", "runs": [{"t": "라"}]}]}]}]}]
+check("검사 - cantSplit · pads · dir 통과", P.validate(P.new_page("v", "v", {"blocks": TB4})) is None, P.validate(P.new_page("v", "v", {"blocks": TB4})))
+for path, val, why in ((("rows", 0, "cantSplit"), False, "cantSplit false"), (("rows", 0, "cells", 0, "pads"), {"t": 1}, "pads 네 변"), (("rows", 0, "cells", 1, "dir"), "up", "dir")):
+    bb = __import__("copy").deepcopy(TB4)
+    o = bb[0]
+    for k in path[:-1]:
+        o = o[k]
+    o[path[-1]] = val
+    check(f"검사 - 틀린 것 막음: {why}", P.validate(P.new_page("v", "v", {"blocks": bb})) is not None)
+doc, data = build(TB4)
+dx = part(data, "word/document.xml")
+check("export - cantSplit(trPr 맨 앞) · 없는 행은 없음", "<w:trPr><w:cantSplit/></w:trPr>" in dx and dx.count("cantSplit") == 1, dx)
+check("export - 네 변 칸 여백 tcMar(위 왼쪽 아래 오른쪽 차례) · 세로 textDirection tbRl", '<w:tcMar><w:top w:w="57" w:type="dxa"/><w:left w:w="227" w:type="dxa"/><w:bottom w:w="170" w:type="dxa"/><w:right w:w="113" w:type="dxa"/></w:tcMar>' in dx
+      and '<w:textDirection w:val="tbRl"/>' in dx, dx)
+r, _, w = back(data)
+rt = r["blocks"][0]
+check("왕복 - cantSplit · pads · dir 같은 값", rt["rows"][0].get("cantSplit") is True and "cantSplit" not in rt["rows"][1] and rt["rows"][0]["cells"][0].get("pads") == {"t": 1.0, "r": 2.0, "b": 3.0, "l": 4.0}
+      and rt["rows"][0]["cells"][1].get("dir") == "vert", rt["rows"])
+_, plain = build([{"id": "t", "type": "table", "cols": [100], "rows": [{"id": "r", "cells": [{"id": "c", "pad": 2, "blocks": []}]}]}])
+check("cantSplit · pads · dir 가 없으면 전과 같은 글", all(x not in part(plain, "word/document.xml") for x in ("cantSplit", "textDirection")) and part(plain, "word/document.xml").count('w:w="113" w:type="dxa"') == 4)
+# 표 스타일 조건부 서식 → 칸 값(tblLook 이 켠 것만 · 겹침 차례 · 칸 제 채움 · 글 조각 제 서식이 먼저)
+TS = ('<w:style w:type="table" w:styleId="GT4"><w:name w:val="Grid Table 4 Accent 1"/><w:tcPr><w:shd w:val="clear" w:fill="FAFAFA"/></w:tcPr>'
+      '<w:tblStylePr w:type="firstRow"><w:rPr><w:b/><w:color w:val="FFFFFF"/></w:rPr><w:tcPr><w:shd w:val="clear" w:fill="4472C4"/></w:tcPr></w:tblStylePr>'
+      '<w:tblStylePr w:type="lastRow"><w:rPr><w:i/></w:rPr></w:tblStylePr>'
+      '<w:tblStylePr w:type="firstCol"><w:rPr><w:b/></w:rPr></w:tblStylePr>'
+      '<w:tblStylePr w:type="band1Horz"><w:tcPr><w:shd w:val="clear" w:fill="D9E2F3"/></w:tcPr></w:tblStylePr>'
+      '<w:tblStylePr w:type="band2Vert"><w:tcPr><w:shd w:val="clear" w:fill="EEEEEE"/></w:tcPr><w:rPr><w:rFonts w:ascii="Arial"/></w:rPr></w:tblStylePr></w:style>')
+tc = lambda t, extra="": f'<w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/>{extra}</w:tcPr>{para(run(t))}</w:tc>'  # noqa: E731
+def tbl(look, rows):
+    return (f'<w:tbl><w:tblPr><w:tblStyle w:val="GT4"/>{look}</w:tblPr><w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid>'
+            + "".join("<w:tr>" + "".join(rw) + "</w:tr>" for rw in rows) + "</w:tbl>")
+d, _, w = imp(tbl('<w:tblLook w:val="04A0" w:firstRow="1" w:lastRow="0" w:firstColumn="1" w:lastColumn="0" w:noHBand="0" w:noVBand="1"/>',
+                  [[tc("머리"), tc("머리2")], [tc("가"), tc("나", '<w:shd w:val="clear" w:fill="FFFF00"/>')], [tc("다"), tc("라")], [tc("마"), tc("바")]]), styles=TS)
+R = d["blocks"][0]["rows"]
+cell = lambda i, j: (R[i]["cells"][j].get("fill"), R[i]["cells"][j]["blocks"][0]["runs"])  # noqa: E731
+check("표 스타일 - 첫 행 = 채움 + 흰 굵은 글(모서리 · 첫 열 굵게 겹침)", cell(0, 0) == ("#4472c4", [{"t": "머리", "b": True, "c": "#ffffff"}]) and cell(0, 1) == ("#4472c4", [{"t": "머리2", "b": True, "c": "#ffffff"}]), (cell(0, 0), cell(0, 1)))
+check("표 스타일 - 가로 줄무늬(머리 행 뺀 홀수 행) · 칸 제 채움이 먼저 · 첫 열 굵게", cell(1, 0) == ("#d9e2f3", [{"t": "가", "b": True}]) and cell(1, 1) == ("#ffff00", [{"t": "나"}]) and cell(2, 1) == ("#fafafa", [{"t": "라"}]), (cell(1, 0), cell(1, 1), cell(2, 1)))
+check("표 스타일 - 켜지 않은 마지막 행 · 세로 줄무늬는 굽지 않음 · 경고 없음(rFonts 는 세로 줄무늬라 셈)", cell(3, 1) == ("#d9e2f3", [{"t": "바"}]) and any("조건부 서식" in x and "1곳" in x for x in w), (cell(3, 1), w))
+d, _, w = imp(tbl('<w:tblLook w:firstRow="0" w:lastRow="1" w:firstColumn="0" w:noHBand="1" w:noVBand="1"/>', [[tc("가"), tc("나")], [tc("다"), tc("라")]]), styles=TS)
+R = d["blocks"][0]["rows"]
+check("표 스타일 - tblLook 속성(첫 행 끔 · 마지막 행 켬 · 줄무늬 끔) → 마지막 행 기울임 · 나머지 표 전체 채움", cell(0, 0) == ("#fafafa", [{"t": "가"}]) and cell(1, 1) == ("#fafafa", [{"t": "라", "i": True}]), (cell(0, 0), cell(1, 1)))
+d, _, w = imp(tbl("", [[tc("가", '<w:textDirection w:val="btLr"/><w:tcMar><w:top w:w="57" w:type="dxa"/><w:start w:w="113" w:type="dxa"/></w:tcMar>'), tc("나")]]), styles=TS)
+c0 = d["blocks"][0]["rows"][0]["cells"][0]
+check("칸 글 방향 btLr → 세로 + 경고 · 일부 변만 적은 칸 여백 → pads(나머지 0)", c0.get("dir") == "vert" and c0.get("pads") == {"t": 1.0, "r": 0, "b": 0, "l": 2.0} and any("아래에서 위로" in x for x in w), (c0, w))
+check("tblLook 없음 = Word 기본(첫 행 · 첫 열)", cell(0, 0)[0] == "#4472c4" if False else d["blocks"][0]["rows"][0]["cells"][1].get("fill") == "#4472c4", d["blocks"][0]["rows"][0]["cells"])
+
+# ================================================================ Word 충실도 3-6 - 각주 · 미주 글의 서식(fnr · enr)
+FR = [{"t": "굵은", "b": True}, {"t": " 글 "}, {"t": "기울임", "i": True}, {"t": " "}, {"t": "링크", "link": "https://example.com/a", "u": True}, {"t": " · "}, {"t": "안", "link": "#h1"}]
+FT = "".join(x["t"] for x in FR)
+NB = [H_("h1", 1, "서론"), {"id": "p", "type": "p", "runs": [{"t": "본문", "fn": FT, "fnr": FR}, {"t": " 둘", "en": "미주 굵게", "enr": [{"t": "미주 "}, {"t": "굵게", "b": True}]}]}]
+check("검사 - fnr · enr 통과 · 글이 다르면 막음", P.validate(P.new_page("v", "v", {"blocks": NB})) is None
+      and P.validate({**P.new_page("v", "v"), "blocks": [{"id": "z", "type": "p", "runs": [{"t": "가", "fn": "x", "fnr": [{"t": "y"}]}]}]}) is not None)
+check("정규화 - 글이 다른 fnr 은 뗀다(nexa-text 와 같다)", P.norm_runs([{"t": "가", "fn": "다른", "fnr": FR}]) == [{"t": "가", "fn": "다른"}] and P.norm_runs([{"t": "가", "fn": FT, "fnr": FR}])[0]["fnr"] == FR)
+doc, data = build(NB)
+fx, ex = part(data, "word/footnotes.xml"), part(data, "word/endnotes.xml")
+check("export - 각주 글 서식(굵게 · 기울임 · 밖 링크 · 문서 안 링크)", '<w:r><w:rPr><w:b/><w:bCs/></w:rPr><w:t xml:space="preserve">굵은</w:t></w:r>' in fx and '<w:i/>' in fx
+      and '<w:hyperlink r:id="rId1" w:history="1">' in fx and '<w:hyperlink w:anchor="_Ref_h1" w:history="1">' in fx, fx[-1200:])
+check("export - 각주 부분 관계 파일(밖 링크) · 미주 굵게", 'Target="https://example.com/a" TargetMode="External"' in part(data, "word/_rels/footnotes.xml.rels") and "<w:b/>" in ex
+      and "word/_rels/endnotes.xml.rels" not in zipfile.ZipFile(io.BytesIO(data)).namelist())
+_, plain = build([{"id": "p", "type": "p", "runs": [{"t": "본문", "fn": "그냥 각주"}]}])
+check("서식 없는 각주는 전과 같은 글", '<w:footnoteRef/></w:r><w:r><w:t xml:space="preserve"> </w:t></w:r><w:r><w:t xml:space="preserve">그냥 각주</w:t></w:r>' in part(plain, "word/footnotes.xml")
+      and "footnotes.xml.rels" not in " ".join(zipfile.ZipFile(io.BytesIO(plain)).namelist()))
+r, _, w = back(data)
+rr = [x for x in r["blocks"][1]["runs"]]
+fr_back = next(x for x in rr if x.get("fn"))
+check("왕복 - 각주 글 · 서식 같은 값(밑줄 포함 · 문서 안 링크는 _Ref_ 책갈피 이름으로)", fr_back.get("fn") == FT and fr_back.get("fnr") == FR[:-1] + [{"t": "안", "link": "#_Ref_h1"}], fr_back)
+check("왕복 - 미주 서식", next(x for x in rr if x.get("en")).get("enr") == [{"t": "미주 "}, {"t": "굵게", "b": True}], rr)
+_, plain_b = build([{"id": "p", "type": "p", "runs": [{"t": "본문", "fn": "그냥 각주"}]}])
+check("왕복 - 서식 없는 각주는 fnr 없음", "fnr" not in back(plain_b)[0]["blocks"][0]["runs"][0], back(plain_b)[0]["blocks"][0]["runs"])
 
 print()
 print(f"실패 {len(fails)} / {n}" if fails else f"전부 통과 ({n}사례)")

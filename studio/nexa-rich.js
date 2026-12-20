@@ -413,6 +413,7 @@
     const src = (s) => (o.asset ? o.asset(s) : s);
     const px = (v) => Math.round((v * 96) / 25.4);
     const runHtml = (r) => {
+      if (r.ref || r.seq) return "";  // 필드 조각(상호 참조 · 캡션 번호) - 값은 문서를 보고 그리는 것이라 밖으로는 내지 않는다
       if (r.img) return `<img src="${escH(src(r.img.src))}"${r.img.w ? ` width="${px(r.img.w)}"` : ""}${r.img.h ? ` height="${px(r.img.h)}"` : ""}${r.img.alt ? ` alt="${escH(r.img.alt)}"` : ""}>`;
       let s = escH(r.t).replace(/ {2,}/g, (m) => " " + "&nbsp;".repeat(m.length - 1)).replace(/\t/g, "<span style=\"mso-tab-count:1\">&#9;</span>").replace(/\n/g, "<br>");
       if (r.ruby) s = `<ruby>${s}<rt>${escH(r.ruby)}</rt></ruby>`;
@@ -541,7 +542,7 @@
    *  opt 없음 = 전과 같다(칸 안 문단 = 빈칸 · 탭 · 줄바꿈 = 빈칸 - 공용 조각 htmlParts · 슬라이드 글 표기처럼 칸을 한 줄 글로 읽는 곳) */
   function toPlain(blocks, opt) {
     const lines = [], tsv = !!(opt && opt.tsv);
-    const runsText = (runs) => (runs || []).filter((r) => !r.img).map((r) => r.t).join("");
+    const runsText = (runs) => (runs || []).filter((r) => !r.img && !r.ref && !r.seq).map((r) => r.t).join("");
     const field = (s) => (/[\t\n"]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s);
     // tsv(본문 범위 복사) = 범위 양 끝의 빈 문단 조각은 적지 않는다 - page.js bodyCopy 의 filled 와 같은 기준(표만 고른 범위면 칸 범위 복사와 같은 글 · 0.25.223 PG-170a). 가운데 빈 문단은 그대로
     const empty = (b) => b && b.type === "p" && !(b.runs || []).some((x) => x.img || String(x.t || "").trim());

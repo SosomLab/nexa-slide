@@ -72,17 +72,19 @@ LOST = {
     "preview": "차트·포함 개체 {n}개는 미리 보기 그림으로 옮겼다",
     "sym": "기호 글꼴 문자 {n}개는 대응하는 유니코드를 몰라 코드 그대로 옮겼다",
     "h7": "제목 7~9 {n}곳은 제목 6 으로 옮겼다",
-    "pgborder": "쪽 테두리는 옮기지 않았다",
-    "bg": "쪽 배경색은 옮기지 않았다",
-    "lnnum": "줄 번호는 옮기지 않았다",
+    "pgborder": "쪽 테두리의 변마다 다른 모양 · 그림 테두리는 한 모양(첫 변)으로 옮겼다",
+    "bg": "쪽 배경의 그림 · 채우기 효과는 옮기지 않았다(색만)",
+    "lnnum": "줄 번호는 화면에 그리지 않는다(Word 로 내보내면 그대로 - 쪽 설정에서 끌 수 있다)",
     "vert": "세로쓰기 {n}곳은 가로쓰기로 옮겼다",
     "cols5": "5단 이상은 4단으로 옮겼다",
     "tabs": "탭 위치 {n}곳은 옮기지 않았다(기본 탭 간격으로)",
     "pbdr": "문단 테두리 {n}곳은 옮기지 않았다",
     "float_tbl": "떠 있는 표 {n}개는 본문 표로 옮겼다(자리는 옮기지 않음)",
-    "tblstyle": "표 스타일의 조건부 서식(첫 행·줄무늬 색 등) {n}곳은 옮기지 않았다",
-    "anchor_link": "문서 안 링크(책갈피로 가는 링크) {n}곳은 글만 옮겼다",
-    "bookmark": "책갈피 {n}개는 옮기지 않았다",
+    "tblstyle": "표 스타일의 조건부 서식 가운데 선 · 글꼴 · 크기 등 {n}곳은 옮기지 않았다(채움 · 글자색 · 굵게 · 기울임은 칸에 옮김)",
+    "vert_up": "아래에서 위로 쓴 칸 {n}곳은 위에서 아래로(세로) 옮겼다",
+    "anchor_link": "문서 안 링크(없는 책갈피로 가는 링크) {n}곳은 글만 옮겼다",
+    "bookmark": "책갈피 {n}개는 옮기지 않았다(한 문단에 둘째 책갈피 · 표 밖 자리 · 쓸 수 없는 이름)",
+    "xref": "상호 참조 {n}곳은 결과 글로 옮겼다(없는 책갈피 · 번호 참조 등 - 필드로 옮기지 않음)",
     "font": "글꼴 이름 {n}곳은 옮기지 않았다(작업 공간 글꼴로)",
     "numfmt": "지원하지 않는 번호 꼴 {n}곳은 숫자로 옮겼다",
 }
@@ -150,6 +152,14 @@ class Reader:
         self.list_nid = {}              # 목록 문단 id → (numId, 단계) - 이어 매기기 · 새로 시작을 read 끝에서 가린다(_list_runs)
         self._base = {}                 # 지금 문단의 사용자 스타일 글자 서식(글 조각 서식 밑에 깐다)
         self.lost = {}                  # 옮기지 못한 서식 · 설정 종류 → 센 수(LOST - read 끝에서 경고로)
+        self.user_styles = {}           # 사용자 문단 스타일 → 문서 스타일 정의(이름 → {name, based: body, …}) - 문단은 그 스타일을 참조(_user_style)
+        self.user_style_of = {}         # Word 스타일 id → 문서 스타일 이름
+        self.bm_names = set()           # 본문의 책갈피 이름(read 가 먼저 훑는다) - 문서 안 링크 · 상호 참조를 필드로 옮길지
+        self.bm_refd = set()            # 링크 · REF/PAGEREF 가 가리키는 이름 - Word 가 숨겨 단 책갈피(_Ref…)도 가리키는 것이면 옮긴다
+
+    def _bm_ok(self, n):
+        """옮길 책갈피 이름인가 - 본문에 있고 · 쓸 수 있는 이름이고 · Word 가 단 것(_Toc · _GoBack · 가리키지 않는 _…)이 아니다."""
+        return bool(n) and n in self.bm_names and bool(page_doc.BM_RE.match(n)) and not n.startswith("_Toc") and n != "_GoBack" and (not n.startswith("_") or n in self.bm_refd)
 
     def _lose(self, key, n=1):
         self.lost[key] = self.lost.get(key, 0) + n
@@ -221,6 +231,48 @@ class Reader:
         """사용자 스타일인가 - 제목 · 문서 제목 · 인용 · 캡션(작업 공간 스타일로 옮기는 것) · 기본 문단 스타일이 아닌 문단 스타일. 이 스타일의 서식은 문단에 풀어 남긴다."""
         ch = self._chain(sid)
         return bool(ch) and not any(s.get("level") or s.get("title") or s.get("quote") or s.get("caption") for s in ch)
+
+    def _user_style(self, sid):
+        """사용자 문단 스타일 → 문서 스타일 이름(처음 부를 때 self.user_styles 에 정의를 더한다). 모형 스타일이 받는 서식만 정의에 둔다:
+        글자 = 굵게 · 기울임 · 색 · 크기 / 문단 = 정렬 · 앞뒤 간격 · 줄 간격(배수) · 왼쪽 들여쓰기 · 첫 줄 들여쓰기(mm) · 음영. 기준 스타일들은 하나로 풀고 based = body.
+        받지 못하는 서식(밑줄 · 자간 · 고정 줄 간격 · 내어쓰기 등)은 전처럼 문단 · 글 조각에 푼다(_para · self._base)."""
+        if sid in self.user_style_of:
+            return self.user_style_of[sid]
+        chain = self._chain(sid)
+        sdef, m = {}, self._style_marks(sid)
+        for k, sk in (("b", "bold"), ("i", "italic"), ("c", "color"), ("size", "size")):
+            if k in m:
+                sdef[sk] = m[k]
+        pprs = [x for x in (s_["el"].find(W + "pPr") for s_ in chain) if x is not None]
+        pp = lambda tag: next((x.find(W + tag) for x in pprs if x.find(W + tag) is not None), None)  # noqa: E731
+        jc = JC.get(v(pp("jc"), "val"))
+        if jc:
+            sdef["align"] = jc
+        sp = pp("spacing")
+        for k in ("before", "after"):
+            x_ = v(sp, k) if sp is not None else None
+            if x_ and str(x_).isdigit() and int(x_) / 20 <= 200 and v(sp, k + "Autospacing") not in ("1", "true", "on"):
+                sdef[k] = round(int(x_) / 20, 1)
+        if sp is not None and v(sp, "line") and v(sp, "lineRule", "auto") == "auto" and str(v(sp, "line")).isdigit():
+            sdef["line"] = round(int(v(sp, "line")) / 240, 2)
+        ind = pp("ind")
+        if ind is not None:
+            left, first = mm(v(ind, "left") or v(ind, "start")), mm(v(ind, "firstLine"))
+            if left:
+                sdef["indent"] = left
+            if first and not v(ind, "firstLineChars"):
+                sdef["first"] = first
+        pf = v(pp("shd"), "fill")
+        if pf and re.fullmatch(r"[0-9A-Fa-f]{6}", pf) and pf.lower() != "ffffff":
+            sdef["fill"] = "#" + pf.lower()
+        el = self.styles[sid]["el"]
+        name = (v(el.find(W + "name"), "val") or str(sid)).strip()[:40] or str(sid)
+        key = str(sid) if page_doc.ID_RE.match(str(sid)) and str(sid) not in page_doc.DEFAULT_STYLES and str(sid) not in self.user_styles else f"u{len(self.user_styles) + 1}"
+        while key in self.user_styles or key in page_doc.DEFAULT_STYLES:
+            key += "_"
+        self.user_styles[key] = {"name": name, "based": "body", **sdef}
+        self.user_style_of[sid] = key
+        return key
 
     def _style_marks(self, sid):
         """스타일(기준 스타일 포함)의 글자 서식 → 글 조각 서식(먼 기준 먼저 · 가까운 것이 덮는다). 링크 문자 스타일은 빼다(링크는 링크로 보인다)."""
@@ -518,11 +570,11 @@ class Reader:
             elif tag == W + "footnoteReference":
                 t = self._note(ch.get(W + "id"))
                 if t:
-                    out.append({"__fn": t})
+                    out.append({"__fn": t, **({"__fnr": self._note_runs(ch.get(W + "id"))} if self._note_runs(ch.get(W + "id")) else {})})
             elif tag == W + "endnoteReference":
                 t = self._note(ch.get(W + "id"), "endnote")
                 if t:
-                    out.append({"__en": t})
+                    out.append({"__en": t, **({"__enr": self._note_runs(ch.get(W + "id"), "endnote")} if self._note_runs(ch.get(W + "id"), "endnote") else {})})
             elif tag == W + "commentReference":  # 댓글 참조 표시(글 없음) - 범위가 없는 댓글의 자리만 적는다
                 out.append({"__cmref": ch.get(W + "id")})
             elif tag == W + "fldChar":
@@ -702,6 +754,62 @@ class Reader:
             setattr(self, attr, got)
         return getattr(self, attr).get(i) or ""
 
+    def _note_runs(self, i, kind="footnote"):
+        """각주 · 미주 글의 서식 조각(fnr · enr) - 굵게 · 기울임 · 밑줄 · 색 · 형광 · 위/아래 첨자 · 링크. 서식이 하나도 없거나
+        글이 _note 의 글과 어긋나면(필드 · 감싸개 안 글 등) None - 그때는 전처럼 글만."""
+        cache = self.__dict__.setdefault("_note_rs", {})
+        if (kind, i) in cache:
+            return cache[(kind, i)]
+        plain = self._note(i, kind)
+        root = self._xml(f"word/{kind}s.xml")
+        rels = self._rels(f"word/_rels/{kind}s.xml.rels")
+        f = next((x for x in (root.findall(W + kind) if root is not None else []) if x.get(W + "id") == i), None)
+        out = None
+        if f is not None and plain:
+            paras = []
+            for p in f.findall(W + "p"):
+                rs = []
+
+                def take(r, link=None):
+                    if r.find(W + "footnoteRef") is not None or r.find(W + "endnoteRef") is not None:
+                        return
+                    t = "".join(x.text or "" for x in r.iter(W + "t"))
+                    if t:
+                        m = {k: x for k, x in self._marks(r.find(W + "rPr")).items() if k in page_doc.NOTE_MARKS}
+                        rs.append({"t": t, **m, **({"link": link} if link else {})})
+                for ch in p:
+                    if ch.tag == W + "r":
+                        take(ch)
+                    elif ch.tag == W + "hyperlink":
+                        tgt = rels.get(ch.get(R + "id"), (None, False))
+                        an = ch.get(W + "anchor") or ""
+                        lk = tgt[0] if tgt[0] and tgt[1] and re.match(r"^(https?:|mailto:)", tgt[0]) else ("#" + an if an and self._bm_ok(an) else None)
+                        for r in ch.findall(W + "r"):
+                            take(r, lk)
+                while rs and not rs[0]["t"].lstrip():  # 문단 앞뒤 빈칸(_note 의 strip 과 같게)
+                    rs.pop(0)
+                if rs:
+                    rs[0] = {**rs[0], "t": rs[0]["t"].lstrip()}
+                while rs and not rs[-1]["t"].rstrip():
+                    rs.pop()
+                if rs:
+                    rs[-1] = {**rs[-1], "t": rs[-1]["t"].rstrip()}
+                paras.append(rs)
+            while paras and not paras[0]:
+                paras.pop(0)
+            while paras and not paras[-1]:
+                paras.pop()
+            got = []
+            for k, rs in enumerate(paras):
+                if k:
+                    got.append({"t": "\n"})
+                got += rs
+            got = [r for r in got if r["t"]]
+            if "".join(r["t"] for r in got) == plain and any(len(r) > 1 for r in got):
+                out = got
+        cache[(kind, i)] = out
+        return out
+
     def _warn(self, msg):
         if msg not in self.warn:
             self.warn.append(msg)
@@ -836,8 +944,12 @@ class Reader:
         if ch.tag == W + "hyperlink":
             tgt = self.rels.get(ch.get(R + "id"), (None, False))
             lk = tgt[0] if tgt[0] and tgt[1] and re.match(r"^(https?:|mailto:)", tgt[0]) else None
-            if not lk and ch.get(W + "anchor") and not str(ch.get(W + "anchor")).startswith("_Toc"):
-                self._lose("anchor_link")  # 문서 안 링크(책갈피) - 글만(목차 항목의 _Toc 링크는 목차가 다룬다)
+            an = str(ch.get(W + "anchor") or "")
+            if not lk and an and not an.startswith("_Toc"):
+                if self._bm_ok(an):
+                    lk = "#" + an  # 문서 안 링크 - 그 책갈피로(옮긴 문단의 bm)
+                else:
+                    self._lose("anchor_link")  # 없는 책갈피로 가는 링크 - 글만(목차 항목의 _Toc 링크는 목차가 다룬다)
             return [x for c in self._kids(ch) for x in self._items(c, style_size, lk or link)]
         if ch.tag == W + "ins":
             self._warn("변경 내용 추적은 받아들인 것으로 옮겼다")
@@ -880,6 +992,19 @@ class Reader:
                 self._ph_out = HF_PH[top["kind"]]
             m = re.search(r'HYPERLINK\s+"([^"]+)"', top["instr"]) if top["kind"] == "HYPERLINK" and "\\l" not in top["instr"] else None
             top["link"] = m.group(1) if m and re.match(r"^(https?:|mailto:)", m.group(1)) else None
+            ml = re.search(r'HYPERLINK\s+\\l\s+"([^"]+)"', top["instr"]) if top["kind"] == "HYPERLINK" else None  # 문서 안 링크(필드 꼴)
+            if ml and self._bm_ok(ml.group(1)):
+                top["link"] = "#" + ml.group(1)
+            if not self.in_hf and top["kind"] in ("REF", "PAGEREF", "SEQ"):  # 상호 참조 · 캡션 번호 → 필드 조각 하나(결과 글은 버린다 - 그릴 때 채운다)
+                a = top["instr"].split()
+                name = a[1] if len(a) > 1 and not a[1].startswith("\\") else ""
+                sw = {x.lower() for x in a[2:] if x.startswith("\\")}
+                if top["kind"] == "SEQ" and name and page_doc.SEQ_RE.match(name) and not sw & {"\\c", "\\h", "\\r", "\\s"}:
+                    top["atom"] = {"seq": name}
+                elif top["kind"] != "SEQ" and self._bm_ok(name) and not sw & {"\\n", "\\r", "\\w", "\\p", "\\f"}:  # 문단 번호 · 위/아래 · 각주 참조는 글로
+                    top["atom"] = {"ref": {"to": name, **({"show": "page"} if top["kind"] == "PAGEREF" else {})}}
+                elif top["kind"] != "SEQ" and not name.startswith("_Toc"):  # 목차 결과의 PAGEREF _Toc… 는 목차가 다룬다
+                    self._lose("xref")
         if f == "separate":
             top["res"] = True
         elif f == "end":
@@ -890,7 +1015,7 @@ class Reader:
         """지금 자리의 글을 남기나 · 걸 링크 - 열린 필드가 모두 결과 쪽이고 쪽 번호(PAGE) 결과가 아닐 때만 남긴다."""
         link = None
         for f in self.fld:
-            if not f["res"] or f["kind"] == "PAGE" or f.get("ph"):
+            if not f["res"] or f["kind"] == "PAGE" or f.get("ph") or f.get("atom"):
                 return False, None
             link = f.get("link") or link
         return True, link
@@ -918,9 +1043,15 @@ class Reader:
             b["style"] = "caption"
         # 사용자 스타일이면 그 스타일(기준 스타일 포함)의 문단 · 글자 서식을 이 문단에 풀어 남긴다 - 문단이 직접 정한 것이 먼저(pp 가 앞에서부터 찾는다)
         custom = self._custom(sid)
+        ukey = self._user_style(sid) if custom and not self.in_hf else None  # 사용자 스타일 → 문서 스타일로 살린다(머리말 · 꼬리말 안은 전처럼 푼다)
+        if ukey:
+            b["style"] = ukey
         pprs = [x for x in [ppr] + ([s_["el"].find(W + "pPr") for s_ in self._chain(sid)] if custom else []) if x is not None]
         pp = lambda tag: next((x.find(W + tag) for x in pprs if x.find(W + tag) is not None), None)  # noqa: E731
         base_keep, self._base = self._base, (self._style_marks(sid) if custom else {})
+        if ukey:  # 스타일이 받은 글자 서식은 글 조각에 풀지 않는다(나머지 - 밑줄 · 자간 등 - 는 전처럼)
+            sdef = self.user_styles[ukey]
+            self._base = {k: x for k, x in self._base.items() if not (k in ("b", "i", "c", "size") and {"b": "bold", "i": "italic", "c": "color", "size": "size"}[k] in sdef)}
         if pprs:
             jc = JC.get(v(pp("jc"), "val"))
             if jc:
@@ -974,8 +1105,13 @@ class Reader:
                 self._lose("pbdr")
             if v(pp("textDirection"), "val") in VERT:
                 self._lose("vert")
+        if ukey:  # 스타일이 정한 문단 서식은 문단에서 뺀다 - 문단이 직접 같은 값을 적었어도 같다(값이 다르면 문단 것이 남는다)
+            sdef = self.user_styles[ukey]
+            for k in ("align", "before", "after", "line", "indent", "first", "fill"):
+                if k in b and k in sdef and b[k] == sdef[k]:
+                    del b[k]
         runs, out, has_page, boxed, dropped, objs = [], [], False, [], False, []
-        style_size = st.get("size")
+        style_size = (self.user_styles[ukey].get("size") if ukey else None) or st.get("size")
         # 글이 있는 문단의 inline 그림은 그 자리의 글 조각(글자처럼 놓인 그림)으로, 그림만 있는 문단은 지금처럼 그림 블록으로
         inline_runs = _has_text(p)
 
@@ -984,16 +1120,24 @@ class Reader:
             bb = {**b, "runs": page_doc.norm_runs(runs)}
             runs = []
             out.append(bb)
-            b = {**{k: x for k, x in b.items() if k not in ("id",)}, "id": self.new_id()}
+            b = {**{k: x for k, x in b.items() if k not in ("id", "bm")}, "id": self.new_id()}  # 책갈피는 앞 문단에만
 
         for ch in self._kids(p):
             if self._cm_marker(ch, b["id"]):
                 continue
-            if ch.tag == W + "bookmarkStart" and not (ch.get(W + "name") or "_").startswith("_"):
-                self._lose("bookmark")  # 사람이 단 책갈피(_Toc · _GoBack 처럼 Word 가 단 것은 세지 않는다)
+            if ch.tag == W + "bookmarkStart":
+                n = ch.get(W + "name") or ""
+                if self._bm_ok(n) and "bm" not in b:
+                    b["bm"] = n  # 문단의 책갈피(문서 안 링크 · 상호 참조의 대상) - 문단에 하나
+                elif n and not n.startswith("_"):
+                    self._lose("bookmark")  # 둘째 책갈피 · 쓸 수 없는 이름(_Toc · _GoBack 처럼 Word 가 단 것은 세지 않는다)
             items = self._items(ch, style_size)
             for it in items:
                 if "__fld" in it or "__instr" in it:  # 복합 필드 - 결과 글은 남기고(PAGE 만 지금처럼 쪽 번호 표시로) 명령은 버린다
+                    top = self.fld[-1] if self.fld else None
+                    if it.get("__fld") == "end" and top and top.get("atom") and not top.get("done"):  # 결과 글이 없던 필드 - 끝에서 조각 하나
+                        runs.append(self._cm_mark({"t": page_doc.OBJ, **top["atom"]}))
+                        top["done"] = True
                     has_page = self._field(it) or has_page
                     if self._ph_out:  # 머리말 필드 → 자리 표시 글
                         runs.append({"t": self._ph_out})
@@ -1001,6 +1145,10 @@ class Reader:
                     continue
                 vis, flink = self._fld_now()
                 if not vis:
+                    fa = next((f for f in reversed(self.fld) if f.get("atom") and f["res"]), None)
+                    if fa and not fa.get("done") and "t" in it:  # 상호 참조 · 캡션 번호의 결과 글 → 필드 조각 하나(첫 결과 조각의 서식으로)
+                        runs.append(self._cm_mark({**{k: x for k, x in it.items() if k not in ("t", "img")}, "t": page_doc.OBJ, **fa["atom"]}))
+                        fa["done"] = True
                     continue  # 필드 명령 쪽(결과 전)의 글 · 쪽 번호 결과 글
                 if flink and "t" in it and "link" not in it:
                     it = {**it, "link": flink}
@@ -1017,23 +1165,25 @@ class Reader:
                     objs.append(it["__obj"])
                 elif "__fn" in it:  # 각주 - 바로 앞 글자에 단다(앞에 글이 없으면 표시 글자 ※ 를 둔다)
                     last = runs[-1] if runs and "t" in runs[-1] and runs[-1]["t"] and not runs[-1].get("fn") else None
+                    nm = {"fn": it["__fn"], **({"fnr": it["__fnr"]} if it.get("__fnr") else {})}  # 각주 글 + 서식 조각(있으면)
                     if last is None:
-                        runs.append({"t": "※", "fn": it["__fn"]})
+                        runs.append({"t": "※", **nm})
                     elif len(last["t"]) > 1:
                         runs[-1] = {**last, "t": last["t"][:-1]}
-                        runs.append({**last, "t": last["t"][-1], "fn": it["__fn"]})
+                        runs.append({**last, "t": last["t"][-1], **nm})
                     else:
-                        last["fn"] = it["__fn"]
+                        last.update(nm)
                 elif "__en" in it:  # 미주 - 각주와 같이 바로 앞 글자에(그 글자에 각주가 있어도 된다 · 앞에 글이 없으면 ※). 묶음 블록은 page_doc.normalize 가 문서 끝에 둔다
                     last = runs[-1] if runs and "t" in runs[-1] and runs[-1]["t"] and not runs[-1].get("en") and not runs[-1].get("img") else None
+                    nm = {"en": it["__en"], **({"enr": it["__enr"]} if it.get("__enr") else {})}
                     if last is None:
-                        runs.append({"t": "※", "en": it["__en"]})
+                        runs.append({"t": "※", **nm})
                     elif len(last["t"]) > 1:
-                        head = {k: v for k, v in last.items() if k != "fn"}  # 각주 번호는 조각 끝(끝 글자)에 있었다 - 끝 글자 쪽에 남긴다
+                        head = {k: v for k, v in last.items() if k not in ("fn", "fnr")}  # 각주 번호는 조각 끝(끝 글자)에 있었다 - 끝 글자 쪽에 남긴다
                         runs[-1] = {**head, "t": last["t"][:-1]}
-                        runs.append({**last, "t": last["t"][-1], "en": it["__en"]})
+                        runs.append({**last, "t": last["t"][-1], **nm})
                     else:
-                        last["en"] = it["__en"]
+                        last.update(nm)
                 elif "__break" in it:
                     if runs:
                         flush()
@@ -1076,18 +1226,104 @@ class Reader:
         self._base = base_keep
         return out + boxed, has_page
 
+    TBL_KEEP = {W + "b", W + "bCs", W + "i", W + "iCs", W + "color"}
+
+    def _bake_tbl_style(self, tbl, ts, rows):
+        """표 스타일(tblStyle)의 조건부 서식을 칸 값으로 굽는다 - 표가 켠 것(tblLook: 첫 행 · 마지막 행 · 첫 열 · 마지막 열 · 가로/세로 줄무늬)만,
+        Word 의 겹침 차례(표 전체 < 세로 줄무늬 < 가로 줄무늬 < 첫/마지막 열 < 첫/마지막 행 < 모서리 칸)로. 굽는 것 = 칸 채움(그 칸이 제 채움이 없을 때) ·
+        글자 굵게 · 기울임 · 색(글 조각이 그 서식을 직접 적지 않았을 때). 선 · 글꼴 · 크기 · 문단 서식은 굽지 않고 센다(LOST tblstyle)."""
+        chain, seen, sid = [], set(), ts
+        while sid in self.styles and sid not in seen and self.styles[sid].get("kind") == "table":
+            seen.add(sid)
+            chain.append(self.styles[sid]["el"])
+            sid = self.styles[sid].get("based")
+        conds, lost = {}, 0
+        for el in reversed(chain):  # 먼 기준 먼저 - 가까운 스타일이 덮는다
+            parts = [("whole", el)] + [(x.get(W + "type"), x) for x in el.findall(W + "tblStylePr")]
+            for typ, x in parts:
+                fill = v(x.find(f"{W}tcPr/{W}shd"), "fill")
+                rpr = x.find(W + "rPr")
+                m = self._marks(rpr) if rpr is not None else {}
+                got = conds.setdefault(typ, {})
+                if fill and re.fullmatch(r"[0-9A-Fa-f]{6}", fill):
+                    got["fill"] = "#" + fill.lower()
+                for k in ("b", "i", "c"):
+                    if rpr is not None and (rpr.find(W + {"b": "b", "i": "i", "c": "color"}[k]) is not None):
+                        got[k] = m.get(k, False if k != "c" else None)
+                if typ != "whole" and ((x.find(f"{W}tcPr/{W}tcBorders") is not None) or (rpr is not None and any(ch.tag not in self.TBL_KEEP for ch in rpr)) or x.find(W + "pPr") is not None):
+                    lost += 1
+        if lost:
+            self._lose("tblstyle", lost)
+        look = tbl.find(f"{W}tblPr/{W}tblLook")
+        bits = 0x04A0  # Word 기본 - 첫 행 · 첫 열 · 세로 줄무늬 없음
+        if look is not None:
+            try:
+                bits = int(v(look, "val", "0") or "0", 16) if v(look, "val") else 0
+            except ValueError:
+                bits = 0
+            for attr, bit in (("firstRow", 0x20), ("lastRow", 0x40), ("firstColumn", 0x80), ("lastColumn", 0x100), ("noHBand", 0x200), ("noVBand", 0x400)):
+                a = v(look, attr)
+                if a is not None:
+                    bits = bits | bit if a in ("1", "true", "on") else bits & ~bit
+        f_row, l_row, f_col, l_col, hband, vband = bits & 0x20, bits & 0x40, bits & 0x80, bits & 0x100, not bits & 0x200, not bits & 0x400
+        if not any(k != "whole" for k in conds) and not conds.get("whole"):
+            return
+        nrow = len(rows)
+        ncol = max((sum(c.get("colspan", 1) for c in r["cells"]) for r in rows), default=0)
+        busy = {}
+        for ri, row in enumerate(rows):
+            col = 0
+            for c in row["cells"]:
+                while busy.get(col, 0) > 0:
+                    col += 1
+                span, last_c = c.get("colspan", 1), col + c.get("colspan", 1) - 1
+                order = ["whole"]
+                bc = col - (1 if f_col else 0)
+                if vband and not (f_col and col == 0) and not (l_col and last_c == ncol - 1) and bc >= 0:
+                    order.append("band1Vert" if bc % 2 == 0 else "band2Vert")
+                br = ri - (1 if f_row else 0)
+                if hband and not (f_row and ri == 0) and not (l_row and ri == nrow - 1) and br >= 0:
+                    order.append("band1Horz" if br % 2 == 0 else "band2Horz")
+                if f_col and col == 0:
+                    order.append("firstCol")
+                if l_col and last_c == ncol - 1:
+                    order.append("lastCol")
+                if f_row and ri == 0:
+                    order.append("firstRow")
+                if l_row and ri == nrow - 1:
+                    order.append("lastRow")
+                corner = {(True, True): "nwCell", (True, False): "neCell", (False, True): "swCell", (False, False): "seCell"}
+                if (f_row and ri == 0 or l_row and ri == nrow - 1) and (f_col and col == 0 or l_col and last_c == ncol - 1):
+                    order.append(corner[(ri == 0, col == 0)])
+                got = {}
+                for typ in order:
+                    got.update(conds.get(typ) or {})
+                if got.get("fill") and "fill" not in c and got["fill"] not in ("#ffffff", "#auto"):
+                    c["fill"] = got["fill"]
+                marks = {k: got[k] for k in ("b", "i", "c") if got.get(k)}
+                if marks:
+                    for b in c.get("blocks") or []:
+                        if isinstance(b.get("runs"), list):
+                            b["runs"] = page_doc.norm_runs([{**{k: x for k, x in marks.items() if k not in r}, **r} if not r.get("img") else r for r in b["runs"]])
+                if c.get("rowspan", 1) > 1:
+                    for k in range(span):
+                        busy[col + k] = c["rowspan"]
+                col += span
+            for k in list(busy):
+                busy[k] -= 1
+
     def _table(self, tbl):
         if tbl.find(f"{W}tblPr/{W}tblpPr") is not None:
             self._lose("float_tbl")
         ts = v(tbl.find(f"{W}tblPr/{W}tblStyle"), "val")
-        if ts and self.styles.get(ts, {}).get("cond"):
-            self._lose("tblstyle")
         grid = [int(g.get(W + "w", "0") or 0) for g in tbl.findall(f"{W}tblGrid/{W}gridCol")]
         rows, open_cells = [], {}  # open_cells[열] = 세로로 이어지는 칸(restart 한 칸)
         for tr in self._cm_kids(tbl, "tr"):
             row = {"id": self.new_id("r"), "cells": []}
             if tr.find(f"{W}trPr/{W}tblHeader") is not None:
                 row["head"] = True
+            if on(tr.find(f"{W}trPr/{W}cantSplit")):
+                row["cantSplit"] = True  # 행을 쪽에서 나누지 않음(Word - 화면은 원래 행을 나누지 않는다)
             try:  # 행 높이(최소 · 고정 모두 최소 높이로 읽는다)
                 rh = float(v(tr.find(f"{W}trPr/{W}trHeight"), "val", "0") or 0) / TW
             except ValueError:
@@ -1140,10 +1376,18 @@ class Reader:
                 if va in ("center", "bottom"):
                     cell["valign"] = "middle" if va == "center" else "bottom"
                 cmar = pr.find(W + "tcMar") if pr is not None else None
-                if cmar is not None:  # 그 칸만의 여백 - 네 변이 같은 값일 때만(표의 칸 여백과 같은 규칙)
-                    cws = [v(cmar.find(W + s), "w", "") for s in ("top", "left", "bottom", "right")]
+                if cmar is not None:  # 그 칸만의 여백 - 네 변이 같으면 pad · 다르면 pads(적지 않은 변은 0)
+                    cws = [v(cmar.find(W + s), "w", "") or v(cmar.find(W + alt), "w", "") for s, alt in (("top", "top"), ("left", "start"), ("bottom", "bottom"), ("right", "end"))]
                     if all(x and x.isdigit() for x in cws) and len(set(cws)) == 1:
                         cell["pad"] = max(0, min(10, round(int(cws[0]) / 56.6929, 1)))
+                    elif any(x and x.isdigit() for x in cws):
+                        t_, l_, b_, r_ = (max(0, min(10, round(int(x) / 56.6929, 1))) if x and x.isdigit() else 0 for x in cws)
+                        cell["pads"] = {"t": t_, "r": r_, "b": b_, "l": l_}
+                tdir = v(pr.find(W + "textDirection"), "val") if pr is not None else None
+                if tdir in ("tbRl", "tbRlV", "tb", "tbV", "btLr", "lrTbV", "tbLrV"):
+                    cell["dir"] = "vert"  # 칸 글 방향 - 세로
+                    if tdir in ("btLr",):
+                        self._lose("vert_up")
                 if vm is not None:
                     open_cells[col] = cell
                 else:
@@ -1155,6 +1399,8 @@ class Reader:
         ncol = len(grid) or max((sum(c.get("colspan", 1) for c in r["cells"]) for r in rows), default=1)
         total = sum(grid) or ncol
         cols = [round(g / total * 100, 1) for g in grid] if grid and total else [round(100 / ncol, 1)] * ncol
+        if ts and self.styles.get(ts, {}).get("kind") == "table":
+            self._bake_tbl_style(tbl, ts, rows)  # 표 스타일의 조건부 서식(첫 행 · 줄무늬 등) → 칸 채움 · 글 서식(Word 충실도 3-4)
         if rows and rows[0].get("head"):  # (테두리 있는 표) 머리글 칸의 굵게는 내보낼 때 다시 붙는다 - 문서에는 남기지 않는다
             for c in rows[0]["cells"]:
                 for b in c["blocks"]:
@@ -1372,6 +1618,14 @@ class Reader:
         if x is None or x.find(W + "body") is None:
             raise ValueError("Word 문서가 아니다(word/document.xml 없음)")
         body = x.find(W + "body")
+        self.bm_names = {b_.get(W + "name") for b_ in body.iter(W + "bookmarkStart") if b_.get(W + "name")}
+        instr = "".join([t.text or "" for t in body.iter(W + "instrText")] + [" " + (f.get(W + "instr") or "") + " " for f in body.iter(W + "fldSimple")])
+        self.bm_refd = set(re.findall(r"\b(?:PAGEREF|REF)\s+([^\s\\\"]+)", instr)) | set(re.findall(r'HYPERLINK\s+\\l\s+"([^"]+)"', instr))
+        self.bm_refd |= {h.get(W + "anchor") for h in body.iter(W + "hyperlink") if h.get(W + "anchor")}
+        for part in ("footnotes", "endnotes"):  # 각주 · 미주 글의 문서 안 링크가 가리키는 책갈피도
+            px = self._xml(f"word/{part}.xml")
+            if px is not None:
+                self.bm_refd |= {h.get(W + "anchor") for h in px.iter(W + "hyperlink") if h.get(W + "anchor")}
         blocks = self._blocks(body)
         sects = [s for s in body.iter(W + "sectPr")]
         sect = body.find(W + "sectPr") if body.find(W + "sectPr") is not None else (sects[-1] if sects else None)
@@ -1481,7 +1735,7 @@ class Reader:
         objects = [o for o in self.objects if o.get("anchor") in top]
         if len(objects) != len(self.objects):
             self._warn("표 칸·머리말 안의 도형은 옮기지 않았다")
-        self._sect_lost(order, x)
+        self._sect_lost(order, x, page)
         self._list_runs(blocks)
         _strip_starts(blocks)
         for b in blocks:
@@ -1492,7 +1746,7 @@ class Reader:
         for key in LOST:  # 종류별로 센 것 - 한 줄씩(LOST 차례)
             if self.lost.get(key):
                 self._warn(LOST[key].format(n=self.lost[key]))
-        return {"page": page, "blocks": blocks, "objects": objects, "comments": self.cm_threads}
+        return {"page": page, "blocks": blocks, "objects": objects, "comments": self.cm_threads, "styles": self.user_styles}
 
     def _list_runs(self, blocks):
         """번호 목록의 이어 매기기 · 새로 시작 - Word 는 번호를 번호 정의(abstractNum)마다 센다: 같은 정의의 다른 numId 라도 시작 값 덮어쓰기(startOverride)가
@@ -1518,20 +1772,47 @@ class Reader:
                 cur = now
             prev_list = True
 
-    def _sect_lost(self, order, doc_x):
-        """구역 설정에서 옮기지 않는 것을 센다 - 첫 쪽 · 짝수 쪽 머리말 · 쪽 테두리 · 줄 번호 · 세로쓰기 · 쪽 배경."""
+    def _sect_lost(self, order, doc_x, page):
+        """구역 설정 - 쪽 테두리 · 줄 번호(첫 구역 것 - 문서 전체에 하나) · 쪽 배경색을 page 에 옮기고, 옮기지 않는 것(세로쓰기 · 변마다 다른 테두리 등)을 센다."""
         for s in order:
             if s is None:
                 continue
-            if s.find(W + "pgBorders") is not None:
-                self.lost["pgborder"] = 1
-            if s.find(W + "lnNumType") is not None:
-                self.lost["lnnum"] = 1
+            pb = s.find(W + "pgBorders")
+            if pb is not None and "border" not in page:
+                sides = [x for x in (pb.find(W + k) for k in ("top", "left", "bottom", "right")) if x is not None and v(x, "val") not in (None, "nil", "none")]
+                if sides:
+                    x0 = sides[0]
+                    try:
+                        w = max(0.25, min(6.0, int(v(x0, "sz", "4") or 4) / 8))
+                        sp = max(0, min(31, int(v(x0, "space", "0") or 0)))
+                    except ValueError:
+                        w, sp = 0.5, 0
+                    c = v(x0, "color") or "000000"
+                    dash = {"single": "single", "thick": "single", "double": "double", "dotted": "dot", "dashed": "dash", "dashSmallGap": "dash", "dotDash": "dash"}.get(v(x0, "val"))
+                    page["border"] = {"w": w, "c": "#" + (c.lower() if re.fullmatch(r"[0-9A-Fa-f]{6}", c) else "000000"), **({"dash": dash} if dash and dash != "single" else {}),
+                                      "space": sp, **({"from": "text"} if (v(pb, "offsetFrom") or "text") == "text" else {})}
+                    same = lambda a, b: all(v(a, k) == v(b, k) for k in ("val", "sz", "color", "space"))  # noqa: E731
+                    if len(sides) != 4 or not all(same(x0, x) for x in sides) or dash is None:
+                        self.lost["pgborder"] = 1
+            ln = s.find(W + "lnNumType")
+            if ln is not None and "lineNum" not in page:
+                try:
+                    by, st = int(v(ln, "countBy", "1") or 1), int(v(ln, "start", "0") or 0) + 1
+                except ValueError:
+                    by, st = 1, 1
+                rs = {"newSection": "section", "continuous": "continuous"}.get(v(ln, "restart"))
+                dist = mm(v(ln, "distance"))
+                if 1 <= by <= 100:
+                    page["lineNum"] = {"by": by, **({"start": min(32767, st)} if st > 1 else {}), **({"restart": rs} if rs else {}), **({"dist": round(min(50, dist), 1)} if dist else {})}
+                    self.lost["lnnum"] = 1
             if v(s.find(W + "textDirection"), "val") in VERT:
                 self._lose("vert")
         bg = doc_x.find(W + "background")
-        if bg is not None and (v(bg, "color") or "ffffff").lower() not in ("ffffff", "auto"):
-            self.lost["bg"] = 1
+        col = (v(bg, "color") or "ffffff") if bg is not None else "ffffff"
+        if re.fullmatch(r"[0-9A-Fa-f]{6}", col) and col.lower() != "ffffff":
+            page["bg"] = "#" + col.lower()
+        if bg is not None and len(bg):
+            self.lost["bg"] = 1  # 그림 · 그라데이션 채우기(v:background) - 색만
 
 
 def _strip_starts(blocks):
@@ -1579,7 +1860,7 @@ def read(data, images=True, doc_id="imported", title=None, tz=None):
         first = next((b for b in got["blocks"] if b["type"] == "p" and b["runs"]), None)
         t = page_doc.runs_text(first["runs"]).replace(page_doc.OBJ, "").strip()[:80] if first else doc_id  # 글자처럼 놓인 그림 자리 글자는 빼고
         t = t or doc_id
-    doc = page_doc.new_page(doc_id, t, {"page": got["page"], "blocks": got["blocks"] or None})
+    doc = page_doc.new_page(doc_id, t, {"page": got["page"], "blocks": got["blocks"] or None, **({"styles": got["styles"]} if got.get("styles") else {})})
     if got.get("objects"):
         doc["objects"] = got["objects"]
     if got.get("comments"):
