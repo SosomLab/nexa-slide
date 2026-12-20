@@ -122,7 +122,8 @@
   const scheduleSave = SAVER.schedule, save = SAVER.save, stopSave = SAVER.cancel;
 
   // ---------------------------------------------------------------- 불러오기·외부 변경 감지
-  async function loadDeck(id, keep) {
+  /** drawNow = 덱을 바꾼 같은 틱에 캔버스 · 썸네일을 먼저 그린다(PG-198 - 가져오기 직후 아래 loadReqs 를 기다리는 사이 앞 덱 렌더가 남던 틈). 덱 열기 · 다시 읽기는 그대로 */
+  async function loadDeck(id, keep, drawNow) {
     const savedSince = NexaDoc.readMark(S, () => poll(true));
     // 읽기·받을지 판정·실행 취소 정리는 공용 뼈대(nexa-doc.js 의 read · accept - 세 편집기가 같은 기준). 시트·페이지 문서면 그 편집기로 옮긴다
     const got = await NexaDoc.read({ base: BASE, id, keep, kind: "deck", toast, setStatus, what: "덱을" });
@@ -139,6 +140,7 @@
     if (S.sel && !selEl()) S.sel = null;
     setStatus("saved", "저장됨"); updUndo();
     renderDeckTabs();
+    if (drawNow) { S.reqs = []; renderThumbs(); renderCanvas(); }  // 앞 덱의 요청은 새 덱 것이 아니다 - 비우고 그린다(바로 아래 loadReqs 가 새 목록을 채운 뒤 renderAll)
     await loadReqs();  // 요청 표시(썸네일 배지 · 캔버스 표시)는 첫 그리기에 들어가므로 기다린다 - 아직 문서를 그리기 전이라 "보이는데 입력이 안 먹는" 구간이 아니다
     // 아래 둘은 기다리지 않는다(PG-117) - 첫 loadDeck 가 끝나야 init 이 입력 리스너를 다는데, 그리기 뒤에 기다리면 서버가 느릴 때 덱은 보이는데 키 · 마우스가 안 먹었다.
     //   렌더 그림 목록 = 미리 보기 칸만(도착하면 renderPng · 그 사이 덱을 바꿨으면 loadPngs 가 버린다) · 변경 목록 = 옆 패널 · 배지만(loadChanges 가 덱 id 를 비교해 버리고 도착하면 redraw)
@@ -349,7 +351,7 @@
     let list = r.decks;
     if (!Array.isArray(list)) { const l = await api("GET", "/api/decks"); list = l.ok && Array.isArray(l.data) ? l.data : null; }
     if (list) setDecks(list);
-    await loadDeck(r.id); toast(`만들었습니다: ${r.title || r.id}`, 4000);
+    await loadDeck(r.id, false, Array.isArray(r.warnings)); toast(`만들었습니다: ${r.title || r.id}`, 4000);  // warnings 가 있는 응답 = 파일 가져오기(nexa-newdoc) - 같은 틱에 그린다(PG-198)
   }
   const reqsOf = (sid, st) => {  // 썸네일 배지 - 후속 요청은 thread 단위로 하나만 센다
     const l = S.reqs.filter((r) => r.slide === sid && (st ? r.status === st : r.status !== "done"));

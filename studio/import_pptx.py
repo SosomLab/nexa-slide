@@ -230,8 +230,10 @@ class _Theme:
 
     def __init__(self, prs=None):
         self.colors, self.map, self.ln_w = dict(self.DEFAULT), {"bg1": "lt1", "tx1": "dk1", "bg2": "lt2", "tx2": "dk2"}, [6350, 12700, 19050]
+        self.tbl_styles = {}  # 표 스타일 정의(tableStyles.xml - _tbl_styles)
         if prs is None:
             return
+        self.tbl_styles = _tbl_styles(prs)
         try:
             from lxml import etree
             from pptx.opc.constants import RELATIONSHIP_TYPE as RT
@@ -332,27 +334,138 @@ def _ln(ln, theme):
     return [col, _px(ln.get("w") or 12700), DASH_OF.get(pd.get("val") if pd is not None else "", "")]
 
 
-def _cell_text(cell):
-    """칸 글 - 문단은 \\n 으로(가운데 빈 문단도 줄로 남기고 앞뒤 빈 줄만 뺀다), 굵은 run 은 **…**, 줄바꿈(수직 탭)도 \\n. → (글, run 글자 크기 pt 목록)"""
-    lines, sizes = [], []
+ALGN_OF = {"l": "left", "ctr": "center", "r": "right"}  # a:pPr algn → 덱 표 열 정렬(align) - just·dist 등은 왼쪽
+
+
+def _wrap(t, pre, post):
+    """앞뒤 공백은 표기 밖에 두고 감싼다(**…** · [[색|…]])."""
+    core = t.strip()
+    if not core:
+        return t
+    return f"{t[:len(t) - len(t.lstrip())]}{pre}{core}{post}{t[len(t.rstrip()):]}"
+
+
+def _cell_runs(cell, theme, tx=None):
+    """칸 글 → (줄 목록[[(글, 굵게, 색 #RRGGBB|None)]], run 글자 크기 pt 목록, 첫 문단 정렬 'left'|'center'|'right').
+    문단 = 줄(가운데 빈 문단도 남기고 앞뒤 빈 줄은 _cell_compose 가 뺀다), 줄바꿈(수직 탭)도 줄. 색 = run 의 a:solidFill(테마 색은 _color 로) ·
+    없으면 표 스타일 글 색(tx = (색, 굵게) - _tbl_style_cell). 투명도는 글자 색에 쓰지 않는다(덱 [[색|글]] 은 6자리)."""
+    lines, sizes, align = [], [], None
+    sc, sb = tx or (None, False)
     for p in cell.text_frame.paragraphs:
-        parts = []
+        if align is None:
+            pPr = p._p.find(f"{_A}pPr")
+            align = ALGN_OF.get(pPr.get("algn") if pPr is not None else None, "left")
+        cur = []
         for r in p.runs:
             t = r.text
             if not t:
                 continue
             if r.font.size is not None:
                 sizes.append(r.font.size.pt)
-            if r.font.bold and t.strip():
-                t = f"{t[:len(t) - len(t.lstrip())]}**{t.strip()}**{t[len(t.rstrip()):]}"
-            parts.append(t)
-        lines.append(("".join(parts) or p.text).replace("\x0b", "\n").rstrip())
-    return "\n".join(lines).strip("\n"), sizes
+            rPr = r._r.find(f"{_A}rPr")
+            col = _color(rPr.find(f"{_A}solidFill"), theme) if rPr is not None else None
+            bold = r.font.bold if r.font.bold is not None else sb
+            for k, part in enumerate(t.replace("\x0b", "\n").split("\n")):
+                if k:
+                    lines.append(cur)
+                    cur = []
+                if part:
+                    cur.append((part, bool(bold), (col or sc or "")[:7] or None))
+        if not cur and p.text:
+            cur = [(p.text.replace("\x0b", " "), False, None)]
+        lines.append(cur)
+    return lines, sizes, align or "left"
 
 
-def _table(sh, scale, theme):
+def _cell_compose(lines, base):
+    """줄 목록 → 칸 글. 굵은 run 은 **…**, 기준 색(base - 표 color/headColor)과 다른 색 run 은 이어진 것끼리 [[#RRGGBB|…]](덱 인라인 색 · render.js runs 와 같은 표기)."""
+    out = []
+    for runs_ in lines:
+        groups = []
+        for t, b, c in runs_:
+            c = c if c != base else None
+            if groups and groups[-1][0] == c:
+                groups[-1][1].append((t, b))
+            else:
+                groups.append((c, [(t, b)]))
+        s = ""
+        for c, items in groups:
+            inner = "".join(_wrap(t, "**", "**") if b else t for t, b in items)
+            s += _wrap(inner, f"[[{c}|", "]]") if c else inner
+        out.append(s.rstrip())
+    return "\n".join(out).strip("\n")
+
+
+def _tbl_styles(prs):
+    """표 스타일 정의(ppt/tableStyles.xml) → {styleId: a:tblStyle}. 내장 스타일은 파일에 정의가 없으면 풀지 못한다(그 표는 스타일 없이)."""
+    try:
+        from lxml import etree
+        from pptx.opc.constants import RELATIONSHIP_TYPE as RT
+        root = etree.fromstring(prs.part.part_related_by(RT.TABLE_STYLES).blob)
+        return {s.get("styleId"): s for s in root.findall(f"{_A}tblStyle") if s.get("styleId")}
+    except Exception:  # noqa: BLE001 - 파트 없음 · 깨짐
+        return {}
+
+
+def _tbl_style_part(st, name, theme):
+    """표 스타일의 한 부분(wholeTbl · band1H · band2H · firstRow) → (채움 색 | "none" | None, 글 색 | None, 굵게 bool | None)."""
+    part = st.find(f"{_A}{name}") if st is not None else None
+    if part is None:
+        return None, None, None
+    fill = None
+    tcs = part.find(f"{_A}tcStyle")
+    if tcs is not None:
+        f = tcs.find(f"{_A}fill")
+        if f is not None:
+            if f.find(f"{_A}noFill") is not None:
+                fill = "none"
+            elif f.find(f"{_A}solidFill") is not None:
+                fill = _color(f.find(f"{_A}solidFill"), theme)
+        fr = tcs.find(f"{_A}fillRef")
+        if fill is None and fr is not None:
+            fill = "none" if (fr.get("idx") or "0") == "0" else _color(fr, theme)
+    col, bold = None, None
+    tx = part.find(f"{_A}tcTxStyle")
+    if tx is not None:
+        col = _color(tx, theme) or _color(tx.find(f"{_A}fontRef"), theme)
+        if tx.get("b") in ("on", "off"):
+            bold = tx.get("b") == "on"
+    return fill, col, bold
+
+
+def _tbl_style_cell(sh, styles, theme):
+    """표의 tableStyleId 가 tableStyles.xml 에 정의돼 있으면 (머리 행 켬?, 칸(i) → (채움, 글 색, 굵게)) - 우선순위 firstRow > band1H/band2H > wholeTbl.
+    tcPr 의 칸 채움 · run 색이 있으면 그쪽이 이긴다(_table). 테두리(tcBdr)·첫 열 · 마지막 행/열 · 세로 줄무늬는 풀지 않는다. 정의가 없으면 None."""
+    tblPr = sh.table._tbl.tblPr
+    sid = tblPr.find(f"{_A}tableStyleId") if tblPr is not None else None
+    st = styles.get((sid.text or "").strip()) if sid is not None else None
+    if st is None:
+        return None
+    on = lambda k: tblPr.get(k) in ("1", "true")  # noqa: E731
+    first, band = on("firstRow"), on("bandRow")
+    whole, b1, b2, head = (_tbl_style_part(st, n, theme) for n in ("wholeTbl", "band1H", "band2H", "firstRow"))
+
+    def cell(i):
+        layers = [whole]
+        if band and not (first and i == 0):
+            layers.append(b1 if (i - (1 if first else 0)) % 2 == 0 else b2)
+        if first and i == 0:
+            layers.append(head)
+        fill, col, bold = None, None, False
+        for f, c, b in layers:
+            fill = f if f is not None else fill
+            col = c or col
+            bold = b if b is not None else bold
+        return (None if fill == "none" else fill), col, bold
+    return first, cell
+
+
+def _table(sh, scale, theme, styles=None):
     """PowerPoint 표(graphicFrame a:tbl) → 렌더 표(type table) 필드. 병합 = merge [[행, 열, 행수, 열수]](gridSpan · rowSpan · hMerge · vMerge),
     칸 선 = borders [[행, 열, 변, 색, 두께 px, 종류?]], 칸 채움 = cellFill [[행, 열, 색]], 열 폭 colW · 행 높이 rowH(px), 글자 크기 pt(가장 흔한 run 크기).
+    열 정렬 align = 열마다 칸 첫 문단 algn 의 다수(덱 표는 열 단위 - 다른 칸 수는 alignMixed), 글 색 = 가장 흔한 run 색 → color(머리 행이 켜져 있으면
+    머리 행은 headColor), 그와 다른 run 은 칸 글에 [[#RRGGBB|…]]. 표 스타일(tableStyleId)이 tableStyles.xml 에 정의돼 있으면 머리 행 · 줄무늬 · 전체의
+    채움 · 글 색 · 굵게를 칸 값으로 굽는다(_tbl_style_cell). 칸 세로 정렬(anchor) · 칸 여백(marL…)은 덱 표(table)에 칸 값이 없어 옮기지 않는다.
     맞닿은 변(위 칸 lnB ↔ 아래 칸 lnT · 왼쪽 칸 lnR ↔ 오른쪽 칸 lnL)은 위·왼쪽 칸(합친 칸이면 그 원점)이 한 번만 가진다 - common.resolve_edges
     (feat/table-edges)의 '명시 > 기본'·'같으면 위·왼쪽 칸' 규칙의 역방향이라 다시 내보내면 두 칸에 같은 값이 쓰인다. 둘이 다르면 위·왼쪽 값
     (PowerPoint 가 그리는 쪽), 위·왼쪽에 색 있는 선 요소가 없을 때만 아래·오른쪽 값. 합친 칸의 바깥 변은 그 변에 닿은 바닥 칸의 선(오른쪽 = 마지막 열 칸 lnR ·
@@ -362,6 +475,9 @@ def _table(sh, scale, theme):
     tbl = sh.table
     nr, nc = len(tbl.rows), len(tbl.columns)
     rows, sizes, merge = [], [], []
+    tst = _tbl_style_cell(sh, styles or {}, theme)
+    sty = tst[1] if tst else (lambda i: (None, None, False))
+    runs_of, aligns = {}, [[] for _ in range(nc)]  # (행, 열) → 줄 목록(색은 아래에서 기준 색이 정해진 뒤 글로) · 열마다 칸 정렬
     area = [[(i, j, 1, 1) for j in range(nc)] for i in range(nr)]
     for i in range(nr):
         row = []
@@ -370,8 +486,11 @@ def _table(sh, scale, theme):
             if c.is_spanned:
                 row.append("")
                 continue
-            t, sz = _cell_text(c)
-            row.append(t)
+            _f, scol, sbold = sty(i)
+            lines, sz, al = _cell_runs(c, theme, (scol, sbold))
+            runs_of[(i, j)] = lines
+            aligns[j].append(al)
+            row.append("")
             sizes += sz
             if c.is_merge_origin:
                 rs, cs = max(1, min(c.span_height, nr - i)), max(1, min(c.span_width, nc - j))
@@ -429,15 +548,51 @@ def _table(sh, scale, theme):
     out = {"rows": rows}
     if merge:
         out["merge"] = merge
+    # 머리 행 - 칸 선이 적힌 표는 끔(아래), 정의를 푼 표 스타일이 있으면 그 firstRow 표시, 아니면 덱 기본(켬)
+    head = False if explicit else (tst[0] if tst else True)
+
+    def base_of(keys):  # 가장 흔한 run 색(같으면 먼저 나온 것) - 색 없는 run 도 한 표로 센다
+        cnt = {}
+        for k in keys:
+            for ln in runs_of[k]:
+                for _t, _b, c in ln:
+                    cnt[c] = cnt.get(c, 0) + 1
+        return max(cnt, key=cnt.get) if cnt else None
+    body = [k for k in runs_of if not (head and k[0] == 0)]
+    base = base_of(body)
+    hbase = base_of([k for k in runs_of if k[0] == 0]) if head else None
+    for (i, j), lines in runs_of.items():
+        rows[i][j] = _cell_compose(lines, hbase if head and i == 0 else base)
+    if base:
+        out["color"] = base
+    if hbase:
+        out["headColor"] = hbase
+    al, mixed = [], 0
+    for lst in aligns:
+        pick = max(dict.fromkeys(lst), key=lst.count) if lst else "left"
+        mixed += sum(1 for a in lst if a != pick)
+        al.append("" if pick == "left" else pick)
+    while al and not al[-1]:
+        al.pop()
+    if al:
+        out["align"] = al
+    if mixed:
+        out["alignMixed"] = mixed  # 열 정렬과 다른 칸 수(덱 표는 칸마다 정렬이 없다)
     fills = []
     for i in range(nr):
         for j in range(nc):
-            p = tcpr(i, j) if area[i][j][:2] == (i, j) else None
-            col = _color(p.find(f"{_A}solidFill"), theme) if p is not None else None
+            if area[i][j][:2] != (i, j):
+                continue  # 합친 칸에 덮인 칸 - 원점 칸 값을 쓴다
+            p = tcpr(i, j)
+            if p is not None and p.find(f"{_A}noFill") is not None:
+                continue  # 칸이 채움 없음을 적었다 - 스타일 채움보다 앞선다
+            col = (_color(p.find(f"{_A}solidFill"), theme) if p is not None else None) or sty(i)[0]
             if col:
                 fills.append([i, j, col])
     if fills:
         out["cellFill"] = fills
+    if tst:
+        out["header"] = head
     if explicit:
         out["header"] = False
         bvals = [v for (r, c, s), v in own.items() if s == "B"]
@@ -611,7 +766,7 @@ def _walk(shapes, xf, sn, images, scale, items, theme=None):
             item["role"] = role
         if getattr(sh, "has_table", False) and sh.has_table:
             item["kind"] = "table"
-            item.update(_table(sh, scale, theme))  # 글(문단 = \n) · 병합 · 칸 선 · 칸 채움 · 열 폭 · 행 높이
+            item.update(_table(sh, scale, theme, theme.tbl_styles))  # 글(문단 = \n) · 병합 · 칸 선 · 칸 채움 · 열 폭 · 행 높이 · 열 정렬 · 글 색 · 표 스타일
         elif getattr(sh, "has_chart", False) and sh.has_chart:
             item.update(_chart(sh))
         elif st == MSO_SHAPE_TYPE.PICTURE or (sh.is_placeholder and hasattr(sh, "image") and role == "picture"):
@@ -736,6 +891,10 @@ def to_markdown(doc):
                     L.append("  - 칸 선 [행, 열, 변, 색, 두께 px, 종류]: " + json.dumps(it["borders"], ensure_ascii=False))
                 if it.get("cellFill"):
                     L.append("  - 칸 채움 [행, 열, 색]: " + json.dumps(it["cellFill"]))
+                if it.get("align"):
+                    L.append("  - 열 정렬: " + json.dumps(it["align"]) + (f" (열 정렬과 다른 칸 {it['alignMixed']}개)" if it.get("alignMixed") else ""))
+                if it.get("color") or it.get("headColor"):
+                    L.append("  - 글 색: " + " · ".join(f"{k} {it[k]}" for k in ("color", "headColor") if it.get(k)) + " (다른 색 글은 칸 글에 [[#색|글]])")
             elif k == "chart":
                 L.append(f"- **차트** {it['type']}" + (f" - {it['title']}" if it.get("title") else "") + box)
                 if it.get("categories"):
@@ -919,6 +1078,56 @@ def _make_table_sample(path):
     prs.save(str(path))
 
 
+TSTYLE_ID = "{0E3FDE45-AF77-4B5C-9715-49D594BDF05E}"  # 견본 표 스타일 id(선택 - 내장 스타일과 겹치지 않는 값)
+
+
+def _make_style_sample(path):
+    """표 스타일(tableStyles.xml 에 정의 · firstRow · bandRow) + 칸 정렬 · run 색 · 칸 채움이 든 3×2 표(PG-197)"""
+    from lxml import etree
+    from pptx import Presentation
+    from pptx.dml.color import RGBColor
+    from pptx.enum.text import PP_ALIGN
+    from pptx.opc.constants import RELATIONSHIP_TYPE as RT
+    from pptx.util import Emu, Inches
+    prs = Presentation()
+    prs.slide_width, prs.slide_height = Emu(12192000), Emu(6858000)
+    part = prs.part.part_related_by(RT.TABLE_STYLES)
+    part._blob = (f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><a:tblStyleLst xmlns:a="{_A[1:-1]}" def="{TSTYLE_ID}">'
+                  f'<a:tblStyle styleId="{TSTYLE_ID}" styleName="견본">'
+                  '<a:wholeTbl><a:tcTxStyle><a:srgbClr val="222222"/></a:tcTxStyle><a:tcStyle><a:fill><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill></a:fill></a:tcStyle></a:wholeTbl>'
+                  '<a:band1H><a:tcStyle><a:fill><a:solidFill><a:srgbClr val="EEEEEE"/></a:solidFill></a:fill></a:tcStyle></a:band1H>'
+                  '<a:firstRow><a:tcTxStyle b="on"><a:fontRef idx="minor"/><a:schemeClr val="bg1"/></a:tcTxStyle>'
+                  '<a:tcStyle><a:fill><a:solidFill><a:schemeClr val="accent1"><a:lumMod val="75000"/></a:schemeClr></a:solidFill></a:fill></a:tcStyle></a:firstRow>'
+                  '</a:tblStyle></a:tblStyleLst>').encode("utf-8")
+    s = prs.slides.add_slide(prs.slide_layouts[6])
+    t = s.shapes.add_table(3, 2, Inches(1), Inches(1), Inches(6), Inches(2)).table
+    for i, row in enumerate((("머리1", "머리2"), ("a", "b"), ("c", "d"))):
+        for j, v in enumerate(row):
+            t.cell(i, j).text = v
+    tblPr = t._tbl.tblPr
+    tblPr.set("firstRow", "1")
+    tblPr.set("bandRow", "1")
+    sid = tblPr.find(f"{_A}tableStyleId")
+    if sid is None:
+        sid = etree.SubElement(tblPr, f"{_A}tableStyleId")
+    sid.text = TSTYLE_ID
+    for i in (1, 2):
+        t.cell(i, 1).text_frame.paragraphs[0].alignment = PP_ALIGN.CENTER  # 열 1 = 가운데 둘 · 머리 왼쪽 하나(alignMixed 1)
+    t.cell(2, 0).text_frame.paragraphs[0].runs[0].font.color.rgb = RGBColor(0x00, 0xAA, 0x00)  # run 색이 스타일 글 색보다 앞선다
+    t.cell(2, 1).fill.solid()
+    t.cell(2, 1).fill.fore_color.rgb = RGBColor(0x12, 0x34, 0x56)  # 칸 채움이 스타일 채움보다 앞선다
+    prs.save(str(path))
+    return _Theme(prs)
+
+
+def _align_sample_deck():
+    """열 정렬 · 표 글 색 · 칸 글 인라인 색 · 굵게 · 칸 채움(반투명) - 우리 export 로 만든 표를 다시 가져와 같은 값인지(PG-197 왕복)"""
+    return {"id": "imp-align", "title": "표 정렬·색", "slides": [{"id": "s01", "elements": [
+        {"id": "t1", "type": "table", "x": 100, "y": 100, "w": 600, "h": 160, "header": False,
+         "rows": [["가", "나", "다"], ["**굵게**", "[[#FF0000|빨강]] 글", "3"]], "align": ["center", "", "right"], "color": "#112233",
+         "cellFill": [[0, 0, "#DDEEFF"], [1, 2, "#FF000040"]]}]}]}
+
+
 def _shape_sample_deck():
     """글자 없는 도형 · 선 · 그 도형에 단 댓글 - 우리 export 로 PPTX 를 만든다"""
     return {"id": "imp-shape", "title": "빈 도형", "slides": [{"id": "s01", "elements": [
@@ -990,6 +1199,29 @@ def selftest(out_dir):
         ("빈 타원 반투명", ell.get("fill") == "#FFCC0080" and "stroke" not in ell),
         ("화살표", [arr.get(k) for k in ("x1", "y1", "x2", "y2")] == [100, 400, 500, 300] and arr.get("head") == "end" and arr.get("width") == 2),
         ("빈 도형 댓글 = 요소 앵커", (cm.get("anchor") or {}).get("el") == rect.get("id") and rect.get("id") is not None),
+    ]
+    # 표 열 정렬 · 글 색 · 인라인 색 왕복(우리 export → 가져오기 → 덱) - PG-197
+    src_t = _align_sample_deck()["slides"][0]["elements"][0]
+    ap = out_dir / "align.pptx"
+    export_pptx.export(_align_sample_deck(), ap)
+    at = next((e for e in to_deck(extract(ap, out_dir / "align", images=False), "imp-align", out_dir / "align")["slides"][0]["elements"] if e["type"] == "table"), {})
+    checks += [
+        ("표 열 정렬 왕복", at.get("align") == src_t["align"]),
+        ("표 글 색 왕복", at.get("color") == src_t["color"] and "headColor" not in at),
+        ("표 칸 글 인라인 색 · 굵게 왕복", at.get("rows") == src_t["rows"]),
+        ("표 칸 채움 왕복(정렬·색과 함께)", at.get("cellFill") == src_t["cellFill"]),
+    ]
+    # 표 스타일(tableStyles.xml) - 머리 행 · 줄무늬 · 전체 채움과 글 색을 칸 값으로 · 칸 채움 · run 색이 스타일보다 앞선다
+    sp = out_dir / "tstyle.pptx"
+    th = _make_style_sample(sp)
+    st_t = next((i for i in extract(sp, out_dir / "tstyle", images=False)["slides"][0]["shapes"] if i["kind"] == "table"), {})
+    head_fill = "#" + _hsl_mod(th.scheme("accent1"), [("lumMod", 0.75)])
+    checks += [
+        ("표 스타일 머리 행 켬 · 글 색", st_t.get("header") is True and st_t.get("headColor") == "#" + th.scheme("bg1") and st_t.get("color") == "#222222"),
+        ("표 스타일 채움(머리 · 줄무늬 · 전체 · 칸 채움 우선)", st_t.get("cellFill") == [[0, 0, head_fill], [0, 1, head_fill], [1, 0, "#EEEEEE"], [1, 1, "#EEEEEE"],
+                                                       [2, 0, "#FFFFFF"], [2, 1, "#123456"]]),
+        ("표 스타일 굵게 · run 색 우선", st_t.get("rows") == [["**머리1**", "**머리2**"], ["a", "b"], ["[[#00AA00|c]]", "d"]]),
+        ("표 열 정렬 다수 · 다른 칸 수", st_t.get("align") == ["", "center"] and st_t.get("alignMixed") == 1),
     ]
     bad = [n for n, ok in checks if not ok]
     print("selftest: " + ("모두 통과 " + str([n for n, _ in checks]) if not bad else "실패 " + str(bad)))
@@ -1066,7 +1298,7 @@ def to_deck(doc, deck_id, out_dir, title=None):
                     el["colW"], el["colMode"] = list(it["colW"]), "manual"  # 원본 열 폭(px) 그대로 - 자동 맞춤이 다시 나누지 않게
                 if it.get("rowH") and len(it["rowH"]) == len(rows) and all(v > 0 for v in it["rowH"]):
                     el["rowH"] = list(it["rowH"])
-                for key in ("header", "rule", "merge", "borders", "cellFill"):  # 병합 · 칸 선 · 칸 채움(_table)
+                for key in ("header", "rule", "merge", "borders", "cellFill", "align", "color", "headColor"):  # 병합 · 칸 선 · 칸 채움 · 열 정렬 · 글 색(_table)
                     if key in it:
                         el[key] = it[key]
                 els.append(el)
