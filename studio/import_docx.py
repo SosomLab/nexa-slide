@@ -1226,13 +1226,15 @@ class Reader:
         if bms:  # 책갈피 별칭 - 문단 전체를 감싼 것을 bm 으로(없으면 첫 것) · 나머지는 그 이름으로 잇고 범위 종류를 적는다(read 끝에서 참조를 고친다)
             total = here()
             grp = [e_ for e_ in bms if e_[4] is b]
-            full = [e_ for e_ in grp if e_[1] == 0 and (e_[2] is None or e_[2] >= total)]
+            lab = lambda e_: e_[0].startswith("_RefL_")  # noqa: E731 - 이 앱이 내보낸 레이블 책갈피(머리부터 첫 캡션 번호까지) - 문단 bm 으로 쓰지 않는다
+            full = [e_ for e_ in grp if e_[1] == 0 and (e_[2] is None or e_[2] >= total) and not lab(e_)]
             if grp:
-                prim = (full or grp)[0][0]
+                rest = [e_ for e_ in grp if not lab(e_)]
+                prim = (full or rest)[0][0] if (full or rest) else "_Ref_" + grp[0][0][6:]  # 레이블 책갈피뿐이면 그 꼬리로 문단 전체 이름(_RefL_x → _Ref_x - 다시 내보내도 같은 이름)
                 b["bm"] = prim
                 for e_ in grp:
                     self.bm_alias[e_[0]] = prim
-                    self.bm_kind[e_[0]] = "full" if e_ in full else "label" if e_[1] == 0 and e_[3] else "part"
+                    self.bm_kind[e_[0]] = "full" if e_ in full else "label" if lab(e_) or (e_[1] == 0 and e_[3]) else "part"
             for e_ in bms:
                 if e_[4] is not b:  # 문단 가운데서 나뉜(그림 · 나누기) 앞 블록의 책갈피 - 그 블록의 bm 으로
                     tgt = e_[4].get("bm") or e_[0]

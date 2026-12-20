@@ -1151,7 +1151,9 @@ def build(doc, fonts=None, colors=None, images=None, tz=None, toc_pages=None, up
     ctx.doc = doc
     ctx.bm_marks = {bid: (name, 200000 + k) for k, (bid, name) in enumerate(page_doc.link_targets(doc).items())}
     ctx.seqs = page_doc.seq_numbers(doc)
-    ctx.label_marks = {bid: ("_RefL_" + re.sub(r"\W", "_", str(bid))[:34], 300000 + k) for k, bid in enumerate(page_doc.label_targets(doc))}
+    # 레이블 책갈피 이름은 문단 전체 책갈피 이름에서 만든다(_Ref_x → _RefL_x · 사람 책갈피 구조도 → _RefL_구조도) - 블록 id 는 가져올 때 바뀌므로 쓰지 않는다(왕복마다 같은 이름)
+    lab = lambda full: ("_RefL_" + re.sub(r"\W", "_", full[5:] if full.startswith("_Ref_") else full))[:40]  # noqa: E731
+    ctx.label_marks = {bid: (lab(ctx.bm_marks[bid][0] if bid in ctx.bm_marks else "_Ref_" + str(bid)), 300000 + k) for k, bid in enumerate(page_doc.label_targets(doc))}
     ctx.toc_pages = {k: str(v) for k, v in (toc_pages or {}).items()}
     prefs = {page_doc.ref_target(doc, r["ref"]["to"]).get("id") for b in page_doc.body_blocks(doc) for r in b.get("runs") or []
              if isinstance(r.get("ref"), dict) and r["ref"].get("show") == "page" and page_doc.ref_target(doc, r["ref"]["to"]) is not None}  # 쪽 번호 참조의 대상

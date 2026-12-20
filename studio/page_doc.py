@@ -320,6 +320,9 @@ def link_targets(doc):
     for b in body_blocks(doc):
         if isinstance(b.get("bm"), str):
             out.setdefault(b.get("id"), b["bm"])
+    for t in [ref_target(doc, x) for x in label_targets(doc)]:  # 레이블 참조의 대상도 문단 전체 책갈피를 단다(레이블 책갈피 이름이 그 이름에서 나온다)
+        if t is not None and t.get("id") not in out:
+            out[t.get("id")] = "_Ref_" + re.sub(r"\W", "_", str(t.get("id")))[:35]
     names = set(out.values())
     for b in body_blocks(doc):
         for r in [x for r0 in b.get("runs") or [] for x in [r0, *note_runs(r0.get("fnr")), *note_runs(r0.get("enr"))]]:  # 각주 · 미주 글의 링크도

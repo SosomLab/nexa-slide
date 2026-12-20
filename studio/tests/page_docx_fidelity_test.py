@@ -586,6 +586,31 @@ d, _, w = imp(para('<w:bookmarkStart w:id="1" w:name="_Ref1"/><w:bookmarkStart w
 r_ = [x for x in d["blocks"][1]["runs"]]
 check("D2 - 문단 일부만 감싼 책갈피(가리키지 않는 _Ref1 은 버림)의 글 참조 → 그 문단 bm · 문단 전체 글 + 경고", d["blocks"][0].get("bm") == "_Ref2" and r_[0].get("ref") == {"to": "_Ref2"} and r_[-1].get("link") == "#_Ref2" and any("상호 참조 1곳" in x for x in w), (r_, w))
 
+# 레이블 참조 왕복 안정 - bm 없는 캡션(블록 id 로 가리킴) · bm 있는 캡션 · 레이블만 / 레이블 + 쪽 번호. export → import → export → import 의 1회째 = 2회째
+def _rt_sum(doc, data):
+    dx = part(data, "word/document.xml")
+    return ([b.get("bm") for b in doc["blocks"]], [r["ref"] for b in doc["blocks"] for r in b.get("runs", []) if r.get("ref")],
+            re.findall(r'<w:bookmark(?:Start|End)[^>]*/>|<w:instrText[^>]*>[^<]*</w:instrText>', dx))
+for bm_, with_page in ((None, True), (None, False), ("구조도", True), ("구조도", False)):
+    cap_ = {"id": "cap1", "type": "p", "style": "caption", "runs": [{"t": "그림 "}, {"t": O, "seq": "그림"}, {"t": " 구조도"}], **({"bm": bm_} if bm_ else {})}
+    to_ = bm_ or "cap1"
+    d0 = P.new_page("x", "x", {"blocks": [cap_, {"id": "r", "type": "p", "runs": [{"t": "보라 "}, {"t": O, "ref": {"to": to_, "show": "label"}}]
+                                              + ([{"t": " 쪽 "}, {"t": O, "ref": {"to": to_, "show": "page"}}] if with_page else [])}]})
+    x1 = X.build(d0)
+    r1 = back(x1)[0]
+    x2 = X.build(r1)
+    r2 = back(x2)[0]
+    x3 = X.build(r2)
+    s1, s2 = _rt_sum(r1, x2), _rt_sum(r2, x3)
+    want_bm = bm_ or "_Ref_cap1"
+    check(f"레이블 참조 왕복 안정(bm {bm_ or '없음'} · 쪽 번호 참조 {'있음' if with_page else '없음'}) - 1회째 = 2회째 · 책갈피 이름이 굴러가지 않음",
+          s1 == s2 and _rt_sum(d0, x1)[2] == s1[2] and s1[0][0] == want_bm and all(f["to"] == want_bm for f in s1[1]) and s1[1][0]["show"] == "label"
+          and f'w:name="_RefL_{"구조도" if bm_ else "cap1"}"' in part(x2, "word/document.xml"), (s1, s2))
+# 앞 판이 내보낸 꼴(레이블 책갈피 _RefL_x 하나뿐) - 그것을 문단 bm 으로 쓰지 않고 _Ref_x 로 · 참조는 label
+d, _, w = imp(para('<w:bookmarkStart w:id="1" w:name="_RefL_cap1"/>' + run("그림 ") + '<w:fldSimple w:instr=" SEQ 그림 \\* ARABIC "><w:r><w:t>1</w:t></w:r></w:fldSimple><w:bookmarkEnd w:id="1"/>' + run(" 끝"))
+              + para(fld("REF _RefL_cap1 \\h", run("그림 1"))))
+check("레이블 책갈피뿐인 문단 → bm _Ref_cap1 · 참조 label", d["blocks"][0].get("bm") == "_Ref_cap1" and d["blocks"][1]["runs"][0].get("ref") == {"to": "_Ref_cap1", "show": "label"}, (d["blocks"], w))
+
 print()
 print(f"실패 {len(fails)} / {n}" if fails else f"전부 통과 ({n}사례)")
 sys.exit(1 if fails else 0)
