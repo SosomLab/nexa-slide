@@ -497,6 +497,17 @@ def fill_spec(value):
     return {"kind": "gradient", "angle": round(ang, 2), "stops": stops}
 
 
+def bg_spec(value):
+    """슬라이드 배경(bg) → {"kind": "solid"|"gradient"|"image", …} (render.bgSpec 과 같은 규칙 - check_parity).
+    글자(토큰 · #RRGGBB) = 전과 같은 단색(color) · 객체 = 도형 채우기(fill_spec - {color, alpha} · {gradient}) 또는 {"image": assetRoot 기준 경로}(채우기 cover · 밑색 surface).
+    모르는 값은 surface."""
+    if not value or isinstance(value, str):
+        return {"kind": "solid", "color": color(value or "surface"), "alpha": 1}
+    if isinstance(value, dict) and isinstance(value.get("image"), str) and value["image"].strip():
+        return {"kind": "image", "src": value["image"].strip()}
+    return fill_spec(value) or {"kind": "solid", "color": color("surface"), "alpha": 1}
+
+
 def radius(value, w, h):
     """radius(px 숫자 또는 토큰 r-s/r-m/r-l/r-full) → px (짧은 변의 절반을 넘지 않음)."""
     if value in (None, 0, "0", ""):
@@ -510,9 +521,10 @@ def radius(value, w, h):
 
 
 # ---------- 인라인 강조 ----------
-_MARK = re.compile(r"\*\*(.+?)\*\*|==(.+?)==|\[\[([#A-Za-z0-9_-]+(?:,bg:[#A-Za-z0-9_-]+)?)\|(.+?)\]\]|__(.+?)__|(?<![A-Za-z0-9_*])\*([^*\s](?:[^*]*?[^*\s])?)\*(?![A-Za-z0-9_*])"
-                   r"|~~(.+?)~~|\^\{(.+?)\}|_\{(.+?)\}|\[\[(?:link|url):(\S+?)\|(.+?)\]\]|\[\[bg:([#A-Za-z0-9_-]+)\|(.+?)\]\]")
+_MARK = re.compile(r"\*\*(.+?)\*\*|==(.+?)==|\[\[([#A-Za-z0-9_-]+(?:,bg:[#A-Za-z0-9_-]+)?(?:,sz:\d{1,3}(?:\.\d{1,2})?)?)\|(.+?)\]\]|__(.+?)__|(?<![A-Za-z0-9_*])\*([^*\s](?:[^*]*?[^*\s])?)\*(?![A-Za-z0-9_*])"
+                   r"|~~(.+?)~~|\^\{(.+?)\}|_\{(.+?)\}|\[\[(?:link|url):(\S+?)\|(.+?)\]\]|\[\[bg:([#A-Za-z0-9_-]+(?:,sz:\d{1,3}(?:\.\d{1,2})?)?)\|(.+?)\]\]|\[\[sz:(\d{1,3}(?:\.\d{1,2})?)\|(.+?)\]\]")
 # **굵게** ==강조== [[색|글]] __밑줄__ *기울임* ~~취소선~~ ^{위첨자} _{아래첨자} [[link:url|글]](글자 링크, #3 = 슬라이드) [[bg:색|글]](형광펜 배경) (render.js MARK 와 같다)
+# [[sz:24|글]] = 글자 단위 크기(px - 덱 단위 · PPTX run sz = px × 0.75) - 색 · 형광과 한 꼴로도 적는다: [[색,sz:24|글]] · [[색,bg:색,sz:24|글]] · [[bg:색,sz:24|글]]
 # 낱말 글자는 [A-Za-z0-9_] 로 적는다(\w 아님 - PG-183): Python 의 \w 는 유니코드라 `*강조*는` · `가*x*나` · [[한글|글]] 이 화면(JS - \w = ASCII)과 갈렸다.
 # 기준은 화면이다. re.ASCII 플래그는 \s 까지 ASCII 로 바꿔 막음 글자(별 뒤 U+200A)가 깨지므로 쓰지 않는다.
 # 표기 막기(mark_esc) · 막음 글자 빼기(mark_unesc) - 규칙은 markup_esc.py 하나(render.js Render.markEsc · markUnesc 와 같다 · PG-183).
@@ -520,9 +532,15 @@ _MARK = re.compile(r"\*\*(.+?)\*\*|==(.+?)==|\[\[([#A-Za-z0-9_-]+(?:,bg:[#A-Za-z
 from markup_esc import mark_esc, mark_unesc  # noqa: E402,F401
 
 
+def _split_sz(s):
+    """'색,bg:색,sz:24' → ('색,bg:색', 24.0) · 크기가 없으면 (글 그대로, None)"""
+    head, sep, n = s.partition(",sz:")
+    return (head, float(n)) if sep else (s, None)
+
+
 def runs(text, page=None, base=None):
     """'a **b** ==c== [[s1|d]] __u__ *i* ~~s~~ ^{2} _{2} [[link:u|l]] [[bg:s1|h]]'
-    → [(글자, {'bold'|'color'|'underline'|'italic'|'strike'|'sup'|'sub'|'link'|'bg'})] (줄바꿈은 호출자가 먼저 나눈다).
+    → [(글자, {'bold'|'color'|'underline'|'italic'|'strike'|'sup'|'sub'|'link'|'bg'|'size'})] (줄바꿈은 호출자가 먼저 나눈다 · size = 글자 단위 크기 px).
     강조는 겹쳐 쓸 수 있다 - 안쪽 글을 다시 풀어 바깥 스타일과 합친다(예: [[s1|**굵은 색 글자**]], **[[s1|색]]**). render.js runs 와 같은 규칙."""
     if page is not None:
         text = text.replace("{page}", str(page))
@@ -551,10 +569,15 @@ def runs(text, page=None, base=None):
         elif m.group(11) is not None:
             push(m.group(11), {"link": m.group(10)})
         elif m.group(13) is not None:
-            push(m.group(13), {"bg": m.group(12)})
-        else:  # [[색|글]] 또는 [[색,bg:색|글]](글자색 + 형광)
-            c, _, g = m.group(3).partition(",bg:")
-            push(m.group(4), {"color": c, "bg": g} if g else {"color": c})
+            g, z = _split_sz(m.group(12))
+            push(m.group(13), {"bg": g, "size": z} if z else {"bg": g})
+        elif m.group(15) is not None:  # [[sz:24|글]] 글자 단위 크기(px)
+            push(m.group(15), {"size": float(m.group(14))})
+        else:  # [[색|글]] 또는 [[색,bg:색|글]](글자색 + 형광) · 끝에 ,sz:24(크기)
+            cg, z = _split_sz(m.group(3))
+            c, _, g = cg.partition(",bg:")
+            st = {"color": c, "bg": g} if g else {"color": c}
+            push(m.group(4), {**st, "size": z} if z else st)
         pos = m.end()
     if pos < len(text):
         out.append((text[pos:], dict(b)))
@@ -1039,6 +1062,44 @@ def marker_num(style, lvl, n):
     return {"label": str(style), "scheme": None, "start": 0, "kind": "symbol"}
 
 
+# 글머리 수준(0~4 = 5단계)별 기본 글머리 · 글 시작(marL) · 글머리 폭(hang) px - PowerPoint 기본(• – • – ») 꼴. 0 · 1 단계는 전과 같다(render.js BULLET_LVL 과 같다).
+# 2단계 이상은 하위(subSize · subColor)와 같은 크기 · 색, 글머리 종류는 기본 기호(subMarker 는 1단계만)
+BULLET_LVL = [("●", 28, 28), ("–", 48, 20), ("●", 72, 20), ("–", 96, 20), ("»", 120, 20)]
+_JS_FLOAT = re.compile(r"\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)")
+_JS_INT = re.compile(r"\s*([+-]?\d+)")
+
+
+def _js_float(v):
+    """JS parseFloat 과 같은 뜻 - 숫자 또는 숫자로 시작하는 글 → float, 아니면 None(참·거짓은 숫자가 아님)"""
+    if isinstance(v, bool) or v is None:
+        return None
+    if isinstance(v, (int, float)):
+        return float(v) if math.isfinite(v) else None
+    m = _JS_FLOAT.match(str(v))
+    return float(m.group(1)) if m else None
+
+
+def _js_int(v):
+    """JS parseInt(v, 10) 과 같은 뜻 - 숫자는 소수점 아래를 버리고, 글은 앞의 정수, 아니면 None"""
+    if isinstance(v, bool) or v is None:
+        return None
+    if isinstance(v, (int, float)):
+        return int(v) if math.isfinite(v) else None
+    m = _JS_INT.match(str(v))
+    return int(m.group(1)) if m else None
+
+
+def para_spec(el):
+    """문단 서식(요소 단위) → {before, after, marL, first} px (render.js paraSpec 과 같은 규칙 - check_parity).
+    spaceBefore · spaceAfter = 문단 앞 · 뒤 간격(PPTX a:spcBef · a:spcAft) · indentLeft = 왼쪽 들여쓰기(marL) · indentFirst = 첫 줄(양수 들여쓰기 · 음수 내어쓰기 - indent, marL 보다 왼쪽으로는 못 감).
+    숫자가 아니거나 음수인 간격 · 들여쓰기는 0 - 0 이면 아무것도 쓰지 않는다(새 필드가 없는 덱은 PPTX 그대로)."""
+    def n(k):
+        f = _js_float(el.get(k))
+        return math.floor(f * 100 + 0.5) / 100 if f is not None else 0.0  # JS Math.round(n * 100) / 100
+    before, after, marl = max(0.0, n("spaceBefore")), max(0.0, n("spaceAfter")), max(0.0, n("indentLeft"))
+    return {"before": before, "after": after, "marL": marl, "first": max(-marl, n("indentFirst"))}
+
+
 # ---------- 글머리(bullets) → 행 (render.js bulletRows 와 같은 규칙) ----------
 def bullet_rows(el):
     """bullets → [[글자, 수준, 뒤 간격 px, 번호]]. gap(항목 사이)·subGap(하위 사이).
@@ -1050,32 +1111,37 @@ def bullet_rows(el):
     auto = el.get("autoNum", True) is not False
     marker, sub_marker = el.get("marker"), el.get("subMarker")
     rows = []
-    cnt = [0, 0]  # 수준별 순번(번호 매기기용) - 하위는 상위 항목마다 다시 1부터
+    cnt = [0] * len(BULLET_LVL)  # 수준별 순번(번호 매기기용) - 하위는 상위 항목마다 다시 1부터
+    st = _js_int(el.get("start"))
+    off = st - 1 if st is not None and st > 1 else 0  # 번호 시작 값(start - 항목 수준의 번호 매기기만 · 기본 1)
 
-    def row(text, lvl, after):
-        if lvl == 0:
-            cnt[0] += 1
-            cnt[1] = 0
-        else:
-            cnt[1] += 1
+    def row(text, lvl):
+        cnt[lvl] += 1
+        for k in range(lvl + 1, len(cnt)):
+            cnt[k] = 0
         num = bullet_num(text) if auto else None  # 글 앞에 적은 번호·기호가 먼저
         if num:
             text = num.pop("rest")
-        else:
-            num = marker_num(marker if lvl == 0 else sub_marker, lvl, cnt[lvl])  # 요소에 고른 글머리 종류
-        return [text, lvl, after, num]
+        elif lvl <= 1:
+            num = marker_num(marker if lvl == 0 else sub_marker, lvl, cnt[lvl] + (0 if lvl else off))  # 요소에 고른 글머리 종류(subMarker 는 1단계만)
+        return [text, lvl, 0, num]
 
-    for it in el.get("items", []):
-        if isinstance(it, str):
-            it = {"text": it}
-        subs = it.get("sub", []) or []
-        rows.append(row(it.get("text", ""), 0, sub_gap if subs else gap))
-        for k, s in enumerate(subs):
-            rows.append(row(s, 1, sub_gap if k < len(subs) - 1 else gap))
+    def walk(items, lvl):  # items = 문자열 또는 {text, sub:[…]} - sub 의 항목도 {text, sub} 면 한 단계 더(4 단계 아래는 4 단계로)
+        for it in items or []:
+            if lvl == 0 and isinstance(it, str):
+                it = {"text": it}
+            obj = lvl == 0 or isinstance(it, dict)
+            rows.append(row(it.get("text", "") if obj else it, lvl))
+            if obj and it.get("sub"):
+                walk(it["sub"], min(lvl + 1, len(BULLET_LVL) - 1))
+
+    walk(el.get("items", []), 0)
+    for i, r in enumerate(rows):  # 뒤 간격 - 다음 행이 하위면 subGap, 아니면(마지막 포함) gap
+        r[2] = sub_gap if i < len(rows) - 1 and rows[i + 1][1] > 0 else gap
     if el.get("spread") and len(rows) > 1:
         size, sub, lh = float(el.get("size", 20)), float(el.get("subSize", 17)), float(el.get("lineHeight", 1.55))
         pt, _, pb, _ = pad_of(el)
-        used = sum((sub if lvl else size) * lh * (str(t).count("\n") + 1) for t, lvl, _, _ in rows)
+        used = sum((sub if lvl else size) * lh * (str(t).count("\n") + 1) for t, lvl, _, _ in rows) + para_spec(el)["before"] * len(rows)
         g = max(0.0, (float(el["h"]) - pt - pb - used) / (len(rows) - 1))
         for i, r in enumerate(rows):
             r[2] = g if i < len(rows) - 1 else 0

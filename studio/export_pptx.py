@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import (cur_fonts, line_dash, font_face, font_role, use_fonts, BULLET_HEAVY, table_edges, CODE_GUTTER_W, CODE_PAD_Y, OUT, REPO, HL_ROLE, bullet_rows, num_hang, code_lines, code_style, color, color_alpha, fill_spec, load_deck,  # noqa: E402
+from common import (cur_fonts, line_dash, font_face, font_role, use_fonts, BULLET_HEAVY, BULLET_LVL, para_spec, table_edges, CODE_GUTTER_W, CODE_PAD_Y, OUT, REPO, HL_ROLE, bullet_rows, num_hang, code_lines, code_style, color, color_alpha, fill_spec, bg_spec, load_deck,  # noqa: E402
                     pad_of, plan_runs, radius, runs, safe_id, table_grid, tokens)
 
 from lxml import etree  # noqa: E402  (python-pptx 의존성)
@@ -40,7 +40,7 @@ def hpt(px):
     return int(round(float(px) * 0.75 * 100))
 
 
-ALIGN = {"left": PP_ALIGN.LEFT, "center": PP_ALIGN.CENTER, "right": PP_ALIGN.RIGHT}
+ALIGN = {"left": PP_ALIGN.LEFT, "center": PP_ALIGN.CENTER, "right": PP_ALIGN.RIGHT, "justify": PP_ALIGN.JUSTIFY}  # justify = 양쪽 맞춤(algn="just" - render.js text-align: justify)
 ANCHOR = {"top": MSO_ANCHOR.TOP, "middle": MSO_ANCHOR.MIDDLE, "bottom": MSO_ANCHOR.BOTTOM}
 NOSTYLE_TABLE = "{2D5ABB26-0587-4C30-8999-92F81FD0307C}"  # No Style, No Grid
 
@@ -66,6 +66,8 @@ def set_run(r, text, size, bold=False, col="#000000", font="body", highlight=Non
     face = 글꼴 이름(요소 · 표 칸의 face) - 유효하면 latin · ea · cs 셋 다 그 이름이고, 본문 글꼴 기준의 빈 글자 나누기(_blank_split)는 하지 않는다.
     st = common.runs 의 스타일 사전 - strike(취소선 sngStrike) · sup/sub(baseline ±) · bg(형광펜 = a:highlight) · link(글자 링크 - 밑줄, 색은 글자색 유지)."""
     st = st or {}
+    if st.get("size"):  # 글자 단위 크기([[sz:24|글]] - px)가 요소 · 칸 크기를 이긴다
+        size = float(st["size"])
     r.text = text
     rPr = r._r.get_or_add_rPr()
     for c in list(rPr):
@@ -174,7 +176,7 @@ def end_para(p, size):
     epr.set("sz", str(hpt(size)))
 
 
-def para_fmt(p, size, lh, align="left", after_px=0):
+def para_fmt(p, size, lh, align="left", after_px=0, before_px=0):
     p.alignment = ALIGN.get(align, PP_ALIGN.LEFT)
     pPr = p._p.get_or_add_pPr()
     for tag in ("a:lnSpc", "a:spcBef", "a:spcAft"):
@@ -183,7 +185,7 @@ def para_fmt(p, size, lh, align="left", after_px=0):
     ln = etree.SubElement(pPr, qn("a:lnSpc"))
     etree.SubElement(ln, qn("a:spcPts")).set("val", str(hpt(size * lh)))
     sb = etree.SubElement(pPr, qn("a:spcBef"))
-    etree.SubElement(sb, qn("a:spcPts")).set("val", "0")
+    etree.SubElement(sb, qn("a:spcPts")).set("val", str(hpt(before_px)))  # 문단 앞 간격(spaceBefore - 없으면 0 그대로)
     sa = etree.SubElement(pPr, qn("a:spcAft"))
     etree.SubElement(sa, qn("a:spcPts")).set("val", str(hpt(after_px)))
     return pPr
@@ -199,17 +201,26 @@ def frame(tf, pad=(0, 0, 0, 0), valign="top", wrap=True):
     bp.set("rtlCol", "0")
 
 
+def para_indent(pPr, marl, first):
+    """왼쪽 들여쓰기(marL) · 첫 줄(indent) px → pPr 속성 - 0 이면 쓰지 않는다(새 필드가 없는 덱은 XML 그대로)"""
+    if marl:
+        pPr.set("marL", str(int(round(marl * PX))))
+    if first:
+        pPr.set("indent", str(int(round(first * PX))))
+
+
 def fill_markup_text(tf, el, page, default_color="on-surface"):
-    """text/pill/rect 글자(인라인 강조 포함) → 단락들"""
+    """text/pill/rect 글자(인라인 강조 포함) → 단락들. 문단 서식(spaceBefore · spaceAfter · indentLeft · indentFirst)은 common.para_spec(render.js paraSpec 과 같다)"""
     size = float(el.get("size", 20))
     lh = float(el.get("lineHeight", 1.2 if el["type"] in ("pill", "ellipse", "rect") else 1.4))
     base = color(el.get("color", default_color))
     bold = bool(el.get("bold", el["type"] == "pill"))
     font = el.get("font", "body")
     lines = str(el.get("text", "")).split("\n")
+    ps = para_spec(el)
     for i, line in enumerate(lines):
         p = tf.paragraphs[0] if i == 0 else tf.add_paragraph()
-        para_fmt(p, size, lh, el.get("align", "center" if el["type"] in ("pill", "ellipse") else "left"))
+        para_indent(para_fmt(p, size, lh, el.get("align", "center" if el["type"] in ("pill", "ellipse") else "left"), ps["after"], ps["before"]), ps["marL"], ps["first"])
         for t, st in runs(line, page):
             if t:
                 set_run(p.add_run(), t, size, st.get("bold", bold), color(st.get("color")) if st.get("color") else base, font, italic=st.get("italic", False), underline=st.get("underline", False), st=st, face=el.get("face"))
@@ -242,6 +253,58 @@ def set_line_color(line, value, default="#000000"):
         alpha_el(line._get_or_add_ln().find(qn("a:solidFill")).find(qn("a:srgbClr")), a)
 
 
+def grad_fill_el(f):
+    """fill_spec 의 그라데이션 → a:gradFill(gsLst + lin). ang = 1/60000 도, 0 = 왼→오, 시계 방향. scaled=0 = CSS linear-gradient 와 같은 기하"""
+    gf = etree.Element(qn("a:gradFill"))
+    gf.set("rotWithShape", "1")
+    gs = etree.SubElement(gf, qn("a:gsLst"))
+    for pos, hexv, alpha in f["stops"]:
+        g = etree.SubElement(gs, qn("a:gs"))
+        g.set("pos", str(int(round(pos * 100000))))
+        alpha_el(rgb_el(g, hexv), alpha)
+    lin = etree.SubElement(gf, qn("a:lin"))
+    lin.set("ang", str(int(round(f["angle"] * 60000))))
+    lin.set("scaled", "0")
+    return gf
+
+
+def slide_background(slide, bg):
+    """슬라이드 배경(p:bg) - render.js bgCss 와 같은 규칙(common.bg_spec). 글자 bg(토큰 · #RRGGBB)는 전과 같은 단색 그대로.
+    객체: 단색(+투명도) · 선형 그라데이션(a:gradFill) · 그림(a:blipFill - 채우기 cover = 그림 비율이 슬라이드(16:9)와 다르면 넘치는 쪽을 a:srcRect 로 고르게 잘라 늘림)."""
+    slide.background.fill.solid()
+    if not bg or isinstance(bg, str):
+        slide.background.fill.fore_color.rgb = RGBColor.from_string(color(bg or "surface")[1:])
+        return
+    b = bg_spec(bg)
+    slide.background.fill.fore_color.rgb = RGBColor.from_string((b["color"] if b["kind"] == "solid" else b["stops"][0][1] if b["kind"] == "gradient" else color("surface"))[1:])
+    sf = slide._element.find(".//" + qn("p:bgPr")).find(qn("a:solidFill"))
+    if b["kind"] == "solid":
+        alpha_el(sf.find(qn("a:srgbClr")), b["alpha"])
+    elif b["kind"] == "gradient":
+        sf.getparent().replace(sf, grad_fill_el(b))
+    else:
+        p = REPO / b["src"]
+        if not p.is_file() or p.suffix.lower() == ".svg":  # 없는 그림 · SVG 는 밑색(surface)만 - 화면은 그림이 안 보이는 것과 같다
+            print(f"  ! 배경 그림 {'없음' if not p.is_file() else '(SVG 는 배경으로 못 넣음)'}: {b['src']}")
+            return
+        _, rid = slide.part.get_or_add_image_part(str(p))
+        from PIL import Image  # python-pptx 의존성
+        with Image.open(p) as im:
+            iw, ih = im.size
+        bf = etree.Element(qn("a:blipFill"))
+        bf.set("dpi", "0")
+        bf.set("rotWithShape", "1")
+        etree.SubElement(bf, qn("a:blip")).set(qn("r:embed"), rid)
+        sr = etree.SubElement(bf, qn("a:srcRect"))
+        ia, sa = iw / max(1, ih), 1280 / 720
+        if abs(ia - sa) > 1e-6:  # cover - 넘치는 쪽을 양쪽 고르게(비율 1/100000)
+            k = str(int(round((1 - sa / ia) / 2 * 100000))) if ia > sa else str(int(round((1 - ia / sa) / 2 * 100000)))
+            for side in (("l", "r") if ia > sa else ("t", "b")):
+                sr.set(side, k)
+        etree.SubElement(etree.SubElement(bf, qn("a:stretch")), qn("a:fillRect"))
+        sf.getparent().replace(sf, bf)
+
+
 def shape_fill_line(shape, el):
     f = fill_spec(el.get("fill"))  # 단색(+투명도) · 선형 그라데이션 - render.fillCss 와 같은 규칙
     if f:
@@ -250,18 +313,8 @@ def shape_fill_line(shape, el):
         sf = shape._element.spPr.find(qn("a:solidFill"))
         if f["kind"] == "solid":
             alpha_el(sf.find(qn("a:srgbClr")), f["alpha"])
-        else:  # solidFill 자리에 gradFill(gsLst + lin). ang = 1/60000 도, 0 = 왼→오, 시계 방향. scaled=0 = CSS linear-gradient 와 같은 기하
-            gf = etree.Element(qn("a:gradFill"))
-            gf.set("rotWithShape", "1")
-            gs = etree.SubElement(gf, qn("a:gsLst"))
-            for pos, hexv, alpha in f["stops"]:
-                g = etree.SubElement(gs, qn("a:gs"))
-                g.set("pos", str(int(round(pos * 100000))))
-                alpha_el(rgb_el(g, hexv), alpha)
-            lin = etree.SubElement(gf, qn("a:lin"))
-            lin.set("ang", str(int(round(f["angle"] * 60000))))
-            lin.set("scaled", "0")
-            sf.getparent().replace(sf, gf)
+        else:  # solidFill 자리에 gradFill
+            sf.getparent().replace(sf, grad_fill_el(f))
     else:
         shape.fill.background()
     if el.get("stroke"):
@@ -759,15 +812,16 @@ def do_bullets(slide, el, page):
     frame(tf, pad_of(el), el.get("valign", "top"), True)
     size, sub = float(el.get("size", 20)), float(el.get("subSize", 17))
     lh = float(el.get("lineHeight", 1.55))
+    ps = para_spec(el)  # 문단 앞 간격(spaceBefore) · 왼쪽 들여쓰기(indentLeft - 모든 수준의 글 시작에 더함). 뒤 간격은 gap · subGap
     for i, (t, lvl, after, num) in enumerate(bullet_rows(el)):
         p = tf.paragraphs[0] if i == 0 else tf.add_paragraph()
         sz = size if lvl == 0 else sub
-        pPr = para_fmt(p, sz, lh, "left", after)
-        marL0, hang0 = (28, 28) if lvl == 0 else (48, 20)
+        pPr = para_fmt(p, sz, lh, "left", after, ps["before"])
+        glyph, marL0, hang0 = BULLET_LVL[lvl]  # 수준별 기본 글머리 · 글 시작 · 글머리 폭(0 · 1 단계는 전과 같다)
         none = bool(num) and num.get("kind") == "none"
         hang = 0 if none else num_hang(num["label"], sz, hang0) if num else hang0
-        marL = marL0 - hang0 + hang
-        pPr.set("marL", str(marL * PX))
+        marL = marL0 - hang0 + hang + ps["marL"] if ps["marL"] else marL0 - hang0 + hang
+        pPr.set("marL", str(int(round(marL * PX))))
         pPr.set("indent", str(-hang * PX))
         pPr.set("lvl", "0")
         base = color(el.get("color", "on-surface") if lvl == 0 else el.get("subColor", "on-surface-variant"))
@@ -793,10 +847,10 @@ def do_bullets(slide, el, page):
                 etree.SubElement(pPr, qn("a:buChar")).set("char", num["label"])
         else:
             rgb_el(bc, color(el.get("dot", "primary") if lvl == 0 else el.get("subColor", "on-surface-variant")))
-            etree.SubElement(pPr, qn("a:buSzPct")).set("val", "60000" if lvl == 0 else "100000")
+            etree.SubElement(pPr, qn("a:buSzPct")).set("val", "60000" if glyph in BULLET_HEAVY else "100000")
             bf = etree.SubElement(pPr, qn("a:buFont"))
             bf.set("typeface", "맑은 고딕")
-            etree.SubElement(pPr, qn("a:buChar")).set("char", "●" if lvl == 0 else "–")
+            etree.SubElement(pPr, qn("a:buChar")).set("char", glyph)
         for tt, st in runs(t, page):
             if tt:
                 set_run(p.add_run(), tt, sz, st.get("bold", False), color(st.get("color")) if st.get("color") else base, "body", italic=st.get("italic", False), underline=st.get("underline", False), st=st, face=el.get("face"))
@@ -1303,8 +1357,7 @@ def export(deck, out):
         use_fonts(s.get("fontPreset") or deck.get("fontPreset"))  # 슬라이드 > 덱 > 작업 공간
         slide = prs.slides.add_slide(blank)
         _CUR["part"] = slide.part
-        slide.background.fill.solid()
-        slide.background.fill.fore_color.rgb = RGBColor.from_string(color(s.get("bg", "surface"))[1:])
+        slide_background(slide, s.get("bg", "surface"))  # 글자 bg 는 전과 같은 단색 · 객체는 그라데이션 · 그림(0.26 문단 서식 · 배경)
         els = sorted(enumerate(s.get("elements", [])), key=lambda t: (t[1].get("z", 0), t[0]))
         for _, el in els:
             h = HANDLERS.get(el.get("type"))
@@ -1365,11 +1418,24 @@ def selftest(out):
         # 격자 켠 표 객체 - 칸 자신의 bd(B·R)가 격자에 덮이지 않는다 · 굵기 0 은 noFill
         {"id": "e14", "type": "table-obj", "x": 960, "y": 780, "w": 300, "h": 100, "style": {"gridLines": True, "header": False},
          "rows": [[{"v": "a", "bd": {"B": ["#FF0000", 3], "R": ["#00FF00", 0]}}, "b"], ["1", "2"]]},
-    ]}]}
+    ]}, {"id": "s02", "elements": [  # 문단 서식(양쪽 맞춤 · 앞/뒤 간격 · 들여쓰기 · 내어쓰기) · 글머리 5단계 · 번호 시작 값
+        {"id": "p01", "type": "text", "x": 80, "y": 80, "w": 500, "h": 200, "text": "가\n나", "align": "justify", "spaceBefore": 6, "spaceAfter": 12, "indentLeft": 24, "indentFirst": -24},
+        {"id": "p02", "type": "bullets", "x": 640, "y": 80, "w": 560, "h": 400, "marker": "1.", "start": 5, "spaceBefore": 4, "indentLeft": 10,
+         "items": [{"text": "a", "sub": [{"text": "b", "sub": [{"text": "c", "sub": [{"text": "d", "sub": ["e"]}]}]}]}, "f"]},
+        {"id": "p03", "type": "text", "x": 80, "y": 320, "w": 500, "h": 80, "text": "작은[[sz:32|큰]][[s1,sz:12|색 작은]]", "size": 20},  # 글자 단위 크기(px → run sz)
+    ]}, {"id": "s03", "bg": {"gradient": {"angle": 90, "stops": ["#FFFFFF", "#002F7B"]}}, "elements": []},  # 배경 그라데이션
+        {"id": "s04", "bg": {"image": "assets/brand/logo.png"}, "elements": []},  # 배경 그림(작업 공간에 있으면 blipFill · cover)
+        {"id": "s05", "bg": "#123456", "elements": []}]}  # 글자 bg 는 전과 같은 단색
     out = Path(out)
     export(deck, out)
     with zipfile.ZipFile(out) as z:
         xml = z.read("ppt/slides/slide1.xml").decode("utf-8")
+        xml2 = z.read("ppt/slides/slide2.xml").decode("utf-8")
+        bgs = [(re.search(r"<p:bg>.*?</p:bg>", z.read(f"ppt/slides/slide{k}.xml").decode("utf-8"), re.S) or re.search("$", "")).group(0) for k in (1, 3, 4, 5)]
+    logo = REPO / "assets/brand/logo.png"
+    p01 = (re.search(r"<p:sp>(?:(?!</p:sp>).)*name=\"p01 .*?</p:sp>", xml2, re.S) or re.search("$", "")).group(0)
+    p02 = (re.search(r"<p:sp>(?:(?!</p:sp>).)*name=\"p02 .*?</p:sp>", xml2, re.S) or re.search("$", "")).group(0)
+    p02_ppr = re.findall(r"<a:pPr\b[^>]*>", p02)
     sp = {}  # 요소 id → spPr XML
     for m in re.finditer(r"<p:sp>.*?</p:sp>", xml, re.S):
         nm, pr = re.search(r'name="(e\d\d) ', m.group(0)), re.search(r"<p:spPr>.*?</p:spPr>", m.group(0), re.S)
@@ -1420,6 +1486,18 @@ def selftest(out):
         ("칸 글 줄바꿈 → 줄마다 a:p(정렬·크기 이어받음 · LF 없음) · 줄바꿈 없는 칸은 a:p 하나", len(tbls) > 3 and (lambda tcs13: len(re.findall(r"<a:p>", tcs13[2])) == 3
          and len(re.findall(r'<a:pPr algn="ctr"', tcs13[2])) == 3 and "\n" not in "".join(re.findall(r"<a:t>(.*?)</a:t>", tcs13[2], re.S)) and re.search(r'b="1"[^>]*>(?:(?!</a:r>).)*<a:t>나</a:t>', tcs13[2], re.S)
          and len(re.findall(r"<a:p>", tcs13[3])) == 1)(re.findall(r"<a:tc>.*?</a:tc>", tbls[3], re.S))),
+        ("양쪽 맞춤 algn=just · 들여쓰기 marL · 내어쓰기 indent(문단마다)", len(re.findall(r'<a:pPr (?=[^>]*algn="just")(?=[^>]*marL="228600")(?=[^>]*indent="-228600")[^>]*>', p01)) == 2),
+        ("문단 앞 · 뒤 간격 spcBef · spcAft", len(re.findall(r'<a:spcBef><a:spcPts val="450"/></a:spcBef><a:spcAft><a:spcPts val="900"/></a:spcAft>', p01)) == 2),
+        ("글머리 5단계 기호 · 수준별 marL(+indentLeft) · 앞 간격", [re.search(r'<a:buChar char="(.)"', x).group(1) if re.search(r'<a:buChar char="(.)"', x) else "" for x in re.findall(r"<a:pPr\b.*?</a:pPr>", p02, re.S)] == ["", "–", "●", "–", "»", ""]
+         and [re.search(r'marL="(\d+)"', x).group(1) for x in p02_ppr] == [str(v * PX) for v in (38, 58, 82, 106, 130, 38)] and p02.count('<a:spcBef><a:spcPts val="300"/>') == 6),
+        ("번호 시작 값 startAt(항목 수준만)", re.findall(r'<a:buAutoNum type="arabicPeriod" startAt="(\d+)"/>', p02) == ["5", "6"]),
+        ("글자 단위 크기 [[sz:px|글]] → run sz(px × 75) · 나머지는 요소 크기", (lambda p03: re.findall(r'<a:rPr [^>]*sz="(\d+)"[^>]*>(?:(?!</a:r>).)*<a:t>([^<]*)</a:t>', p03, re.S))(
+            (re.search(r"<p:sp>(?:(?!</p:sp>).)*name=\"p03 .*?</p:sp>", xml2, re.S) or re.search("$", "")).group(0)) == [("1500", "작은"), ("2400", "큰"), ("900", "색 작은")]),
+        ("배경 없음 = surface 단색(전과 같음) · 글자 #hex = 단색", f'<p:bgPr><a:solidFill><a:srgbClr val="{color("surface")[1:]}"/></a:solidFill>' in bgs[0]
+         and '<p:bgPr><a:solidFill><a:srgbClr val="123456"/></a:solidFill>' in bgs[3]),
+        ("배경 그라데이션 → p:bg 안 a:gradFill(위→아래)", '<p:bgPr><a:gradFill rotWithShape="1"><a:gsLst><a:gs pos="0"><a:srgbClr val="FFFFFF"/></a:gs><a:gs pos="100000"><a:srgbClr val="002F7B"/></a:gs></a:gsLst><a:lin ang="5400000" scaled="0"/></a:gradFill>' in bgs[1]),
+        ("배경 그림 → a:blipFill(cover = srcRect 양쪽 고르게) · 그림이 없으면 밑색", bool(re.search(r'<p:bgPr><a:blipFill dpi="0" rotWithShape="1"><a:blip r:embed="rId\d+"/><a:srcRect( [lt]="\d+" [rb]="\d+")?/><a:stretch><a:fillRect/></a:stretch></a:blipFill>', bgs[2]))
+         if logo.is_file() else "<a:solidFill>" in bgs[2]),
     ]
     bad = [n for n, ok in checks if not ok]
     print("selftest: " + ("모두 통과 " + str([n for n, _ in checks]) if not bad else "실패 " + str(bad)))
