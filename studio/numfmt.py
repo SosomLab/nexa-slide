@@ -102,11 +102,14 @@ def general(v):
         m = re.sub(r"\.?0+$", "", d[0] + "." + d[1:])
         ea = abs(e)
         return sg + m + "E" + ("-" if e < 0 else "+") + ("0" if ea < 10 else "") + str(ea)
-    ip, fp = _plain(*_sci(a, 11))
+    ip, fp = _plain(*_sci(a, 10))  # 유효 10자리(Excel 실측 3.14159265358979 → 3.141592654)
     return sg + ip + ("." + fp if fp else "")
 
 
 # ---------------------------------------------------------------- 해석
+SYS_FMT = {"F800": '[$-412]yyyy"년" m"월" d"일" dddd', "F400": "[$-412]AM/PM h:mm:ss"}  # 시스템 긴 날짜 · 시간(한국어 Windows - 실측 2026년 12월 20일 일요일) - 구역의 나머지 코드는 쓰지 않는다(Excel 과 같다)
+
+
 def _split_sections(code):
     out, cur, q, i, n = [], "", False, 0, len(code)
     while i < n:
@@ -153,6 +156,9 @@ def _tok(t, **kw):
 
 
 def _parse_section(src):
+    m = re.search(r"\[\$-(F800|F400)\]", src, re.I)
+    if m:
+        src = SYS_FMT[m.group(1).upper()]
     T = []
     sec = {"T": T, "color": None, "cond": None, "date": False, "at": False, "gen": False, "empty": src == ""}
 
@@ -178,7 +184,8 @@ def _parse_section(src):
             lit(" ")
             i += 2
             continue
-        if ch == "*":
+        if ch == "*":  # 채움 - 칸 너비만큼 되풀이하는 글자를 한 번만(Excel 은 적어도 한 번 · 화면 · TEXT 는 너비를 모른다)
+            lit(src[i + 1:i + 2])
             i += 2
             continue
         if ch == "[":
@@ -197,6 +204,8 @@ def _parse_section(src):
                 sym = b[1:].split("-")[0]
                 if sym:
                     lit(sym)
+                if "-" in b and b.split("-", 1)[1].strip().upper().endswith("412"):
+                    sec["ko"] = True  # 로캘 표지 412(한국어) - AM/PM = 오전/오후 · ddd/dddd = 요일(Excel 한국어와 같다 · to_excel 이 오전/오후를 이 꼴로 쓴다)
                 continue
             if re.fullmatch(r"h+|m+|s+", b, re.I):
                 T.append({"t": "e" + bl[0], "n": len(b), "r": "[" + b + "]"})
@@ -465,10 +474,10 @@ def _render_num(sec, x):
             d, e = _sci(x, 15)
 
             def exp_of(ee):
-                return (ee // ni) * ni if eng else ee - max(ni, 1) + 1 + (1 if ni == 0 else 0)
+                return (ee // ni) * ni if eng else ee + (1 if ni == 0 else 0)  # 정수부가 0 만이면 정수 한 자리 + 앞 0 채움(Excel 실측 00.00E+00 → 01.23E+04)
             E = exp_of(e)
             I, F = _round_dec(*_plain(d, e - E), nd)
-            lim = ni if eng else max(ni, 1) - (1 if ni == 0 else 0)
+            lim = ni if eng else 1 - (1 if ni == 0 else 0)
             if (0 if I == "0" else len(I)) > lim:
                 E = exp_of(e + 1)
                 I, F = _round_dec(*_plain(d, e - E), nd)
@@ -521,15 +530,17 @@ def _render_frac(sec, x, out):
         d = f["fixed"]
         n = math.floor(rest * d + 0.5)
     else:
-        max_d = 10 ** f["w"] - 1
-        best, n, d = math.inf, 0, 1
-        for q in range(1, max_d + 1):
-            p = math.floor(rest * q + 0.5)
-            err = abs(rest - p / q)
-            if err < best:
-                best, n, d = err, p, q
-                if err == 0:
-                    break
+        max_d = 10 ** f["w"] - 1  # 연분수 수렴 분수 가운데 분모가 자리 수 안인 마지막 것(Excel 실측 π # ??/?? → 3 1/7 - 가장 가까운 14/99 가 아니다)
+        n, d, h0, h1, k0, k1, y = 0, 1, 0, 1, 1, 0, rest
+        for _ in range(64):
+            a = math.floor(y)
+            h2, k2 = a * h1 + h0, a * k1 + k0
+            if k2 > max_d:
+                break
+            n, d, h0, h1, k0, k1 = h2, k2, h1, h2, k1, k2
+            if y - a < 1e-12:
+                break
+            y = 1 / (y - a)
     if has_i and n >= d:
         I += 1
         n -= d
@@ -604,7 +615,7 @@ def _render_date(sec, x):
             r.append(str(Mi) if t["n"] == 1 else _p2(Mi))
         elif tt == "d":
             n = t["n"]
-            r.append(str(D) if n == 1 else _p2(D) if n == 2 else WDAY[wd][:3] if n == 3 else WDAY[wd])
+            r.append(str(D) if n == 1 else _p2(D) if n == 2 else (KDAY[wd] + ("요일" if n >= 4 else "")) if sec.get("ko") else WDAY[wd][:3] if n == 3 else WDAY[wd])
         elif tt == "h":
             h = (H % 12 or 12) if sec["ap"] else H
             r.append(str(h) if t["n"] == 1 else _p2(h))
@@ -620,7 +631,7 @@ def _render_date(sec, x):
             if t["k"] == 0:
                 r.append("오후" if pm else "오전")
             elif t["k"] == 5:
-                r.append(t["r"][3:5] if pm else t["r"][0:2])
+                r.append(("오후" if pm else "오전") if sec.get("ko") else t["r"][3:5] if pm else t["r"][0:2])
             else:
                 r.append(t["r"][2] if pm else t["r"][0])
         elif tt == "wk":
@@ -643,8 +654,9 @@ def _render_text(sec, s):
 def format(v, code):  # noqa: A001 - nexa-numfmt.js format 과 같은 이름
     if v is None or v == "":
         return {"text": "", "color": None}
-    if isinstance(v, bool):
-        return {"text": "TRUE" if v else "FALSE", "color": None}
+    if isinstance(v, bool):  # 논리값 - 글 구역(@)이 있으면 그 구역으로(Excel 실측 "x"@ → xTRUE)
+        t = compile_fmt(code)["text"]
+        return {"text": _render_text(t, "TRUE" if v else "FALSE"), "color": t["color"]} if t else {"text": "TRUE" if v else "FALSE", "color": None}
     if hasattr(v, "code"):
         return {"text": str(v.code), "color": None}
     c = compile_fmt(code)
@@ -660,9 +672,10 @@ def format(v, code):  # noqa: A001 - nexa-numfmt.js format 과 같은 이름
     if i is None:
         return {"text": general(v), "color": None}
     sec = c["nums"][i]
-    hide = (i == 0 and sec["cond"]) or i == 1
-    neg = v < 0 and not hide
+    cd = sec["cond"]  # 부호를 떼는 구역 = 조건 없는 형식의 둘째 구역 · 조건이 음수만 받는 구역([<0] · [<=-1]) - 그 밖의 조건 형식은 음수에 -(Excel 실측 [>=100]"big";"small" → -small · [<=100]0 → -5 · [<0]"neg" → neg)
+    hide = (i == 1 and not any(s["cond"] for s in c["nums"])) or bool(cd and ((cd[0] == "<" and cd[1] <= 0) or (cd[0] == "<=" and cd[1] < 0)))
     x = abs(v)
+    neg = v < 0 and not hide and not _rounds_zero(sec, x)  # 0 으로 반올림된 음수는 부호 없음(Excel 실측 0 → -0.4 = 0)
     if sec["empty"]:
         return {"text": "", "color": sec["color"]}
     if sec["date"]:
@@ -672,8 +685,87 @@ def format(v, code):  # noqa: A001 - nexa-numfmt.js format 과 같은 이름
     return {"text": ("-" if neg else "") + body, "color": sec["color"]}
 
 
+def _rounds_zero(sec, x):
+    """보이는 숫자가 0 인가(소수 자리에서 반올림) - 날짜 · 지수 · 분수 · 일반 구역은 아니라고 본다."""
+    if sec["date"] or sec["gen"] or sec["at"] or sec.get("frac") or sec.get("ei", -1) >= 0 or "fp" not in sec:
+        return False
+    if sec.get("pct"):
+        x *= float(100 ** sec["pct"])
+    if sec.get("scale"):
+        x /= float(1000 ** sec["scale"])
+    I, F = _round_dec(*_dec(x), len(sec["fp"]))
+    return I == "0" and not F.strip("0")
+
+
 def text(v, code):
     return format(v, code)["text"]
+
+
+XL_COLORS = {"검정": "Black", "파랑": "Blue", "녹청": "Cyan", "녹색": "Green", "자홍": "Magenta", "빨강": "Red", "흰색": "White", "노랑": "Yellow"}
+_HANGUL = re.compile(r"[\u1100-\u11ff\u3131-\u318e\uac00-\ud7a3]+")
+
+
+def to_excel(code, warn=None):
+    """편집기 형식 코드 → Excel 이 파일에서 받는 꼴(내보내기 전용 · 화면 표시는 같다 - 실측 거부 14건, office-live-1221 a_report2).
+    한국어 색 [빨강] → [Red] · [색N] → [ColorN] · 오전/오후 → AM/PM(구역 앞에 [$-412] - 엔진은 412 의 AM/PM 을 오전/오후로 그린다) · 지수 e+ → E+ ·
+    따옴표 없는 한글(원 · 년 · 시 …) → "원" · [$원](로캘 없는 통화 기호) → "원". 고칠 수 없는 꼴(%% 잇달음)은 General + warn 에 한 줄."""
+    if not isinstance(code, str) or not code or code.lower() == "general":
+        return code
+    out_secs = []
+    for sec in _split_sections(code):
+        o, i, n, ko = [], 0, len(sec), False
+        while i < n:
+            ch = sec[i]
+            if ch == '"':
+                j = sec.find('"', i + 1)
+                j = n - 1 if j < 0 else j
+                o.append(sec[i:j + 1])
+                i = j + 1
+                continue
+            if ch in "\\_*" and i + 1 < n:
+                o.append(sec[i:i + 2])
+                i += 2
+                continue
+            if ch == "[":
+                j = sec.find("]", i)
+                j = n - 1 if j < 0 else j
+                b = sec[i + 1:j]
+                m = re.fullmatch(r"색\s*(\d+)", b.strip())
+                if b.strip() in XL_COLORS:
+                    o.append("[" + XL_COLORS[b.strip()] + "]")
+                elif m:
+                    o.append(f"[Color{m.group(1)}]")
+                elif b[:1] == "$" and "-" not in b and _HANGUL.search(b):
+                    o.append('"' + b[1:].replace('"', "") + '"')
+                else:
+                    o.append(sec[i:j + 1])
+                i = j + 1
+                continue
+            if sec.startswith("오전/오후", i):
+                o.append("AM/PM")
+                ko = True
+                i += 5
+                continue
+            if ch == "e" and sec[i + 1:i + 2] in ("+", "-") and i and sec[i - 1] in "0#?.":
+                o.append("E")
+                i += 1
+                continue
+            m = _HANGUL.match(sec, i)
+            if m:
+                o.append('"' + m.group(0) + '"')
+                i = m.end()
+                continue
+            o.append(ch)
+            i += 1
+        s = "".join(o)
+        if ko and not re.search(r"\[\$[^\]]*-[^\]]*\]", s):
+            s = "[$-412]" + s
+        if re.search(r"%%", re.sub(r'"[^"]*"', "", s)):
+            if warn is not None:
+                warn.append(f"표시 형식 {code} 는 Excel 이 받지 않는 꼴(%% 잇달음)이라 General 로 내보냈다")
+            return "General"
+        out_secs.append(s)
+    return ";".join(out_secs)
 
 
 def is_date(code):

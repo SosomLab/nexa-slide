@@ -71,7 +71,7 @@
       const [d, e] = sci(a, 6), m = (d[0] + "." + d.slice(1)).replace(/\.?0+$/, ""), ea = Math.abs(e);
       return sg + m + "E" + (e < 0 ? "-" : "+") + (ea < 10 ? "0" : "") + ea;
     }
-    const [ip, fp] = plain(...sci(a, 11));
+    const [ip, fp] = plain(...sci(a, 10));  // 유효 10자리(Excel 실측)
     return sg + ip + (fp ? "." + fp : "");
   }
 
@@ -91,7 +91,9 @@
     return out;
   }
   const COND_RX = /^(<=|>=|<>|<|>|=)\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)$/;
+  const SYS_FMT = { F800: '[$-412]yyyy"년" m"월" d"일" dddd', F400: "[$-412]AM/PM h:mm:ss" };  // 시스템 긴 날짜 · 시간(numfmt.py SYS_FMT 와 같다)
   function parseSection(src) {
+    { const m = /\[\$-(F800|F400)\]/i.exec(src); if (m) src = SYS_FMT[m[1].toUpperCase()]; }
     const T = [], sec = { T, color: null, cond: null, date: false, at: false, gen: false, empty: src === "" };
     const lit = (s, r) => T.push({ t: "lit", v: s, r: r == null ? s : r });
     let i = 0; const n = src.length;
@@ -100,14 +102,14 @@
       if (ch === '"') { let j = src.indexOf('"', i + 1); if (j < 0) j = n; lit(src.slice(i + 1, j)); i = j + 1; continue; }
       if (ch === "\\") { lit(src[i + 1] || ""); i += 2; continue; }
       if (ch === "_") { lit(" "); i += 2; continue; }
-      if (ch === "*") { i += 2; continue; }  // 채움 - 화면 · TEXT 에서는 생략
+      if (ch === "*") { lit(src.slice(i + 1, i + 2)); i += 2; continue; }  // 채움 - 되풀이 글자를 한 번만(Excel 은 적어도 한 번 · 화면 · TEXT 는 칸 너비를 모른다)
       if (ch === "[") {
         const j = src.indexOf("]", i);
         if (j < 0) { lit(src.slice(i)); break; }
         const b = src.slice(i + 1, j), bl = b.toLowerCase(); let m;
         i = j + 1;
         if ((m = COND_RX.exec(b.trim()))) { sec.cond = [m[1], +m[2]]; continue; }
-        if (b[0] === "$") { const sym = b.slice(1).split("-")[0]; if (sym) lit(sym); continue; }
+        if (b[0] === "$") { const sym = b.slice(1).split("-")[0]; if (sym) lit(sym); if (b.includes("-") && /412$/i.test(b.slice(b.indexOf("-") + 1).trim())) sec.ko = true; continue; }  // 로캘 표지 412(한국어) - AM/PM = 오전/오후 · ddd/dddd = 요일(numfmt.py 와 같다)
         if (/^(h+|m+|s+)$/i.test(b)) { T.push({ t: "e" + bl[0], n: b.length, r: "[" + b + "]" }); sec.date = true; continue; }
         if (COLORS[bl]) { sec.color = COLORS[bl]; continue; }
         if ((m = /^(?:color|색)\s*(\d+)$/i.exec(b.trim()))) { const k = +m[1]; if (k >= 1 && k <= 56) sec.color = "#" + PALETTE[k - 1]; continue; }
@@ -252,9 +254,9 @@
       if (x === 0) { I = "0"; F = "0".repeat(nd); E = 0; }
       else {
         const [d, e] = sci(x, 15);
-        const expOf = (ee) => (eng ? Math.floor(ee / ni) * ni : ee - Math.max(ni, 1) + 1 + (ni === 0 ? 1 : 0));
+        const expOf = (ee) => (eng ? Math.floor(ee / ni) * ni : ee + (ni === 0 ? 1 : 0));  // 정수부가 0 만이면 정수 한 자리 + 앞 0 채움(Excel 실측)
         E = expOf(e); [I, F] = roundDec(...plain(d, e - E), nd);
-        const lim = eng ? ni : Math.max(ni, 1) - (ni === 0 ? 1 : 0);
+        const lim = eng ? ni : 1 - (ni === 0 ? 1 : 0);
         if ((I === "0" ? 0 : I.length) > lim) { E = expOf(e + 1); [I, F] = roundDec(...plain(d, e - E), nd); }
       }
     } else [I, F] = roundDec(...dec(x), nd);
@@ -286,8 +288,9 @@
     if (hasI) { I = Math.floor(x); rest = x - I; }
     if (f.fixed) { d = f.fixed; n = Math.floor(rest * d + 0.5); }
     else {
-      const maxD = Math.pow(10, f.w) - 1; let best = Infinity; n = 0; d = 1;
-      for (let q = 1; q <= maxD; q++) { const p = Math.floor(rest * q + 0.5), err = Math.abs(rest - p / q); if (err < best) { best = err; n = p; d = q; if (err === 0) break; } }
+      const maxD = Math.pow(10, f.w) - 1; n = 0; d = 1;  // 연분수 수렴 분수 가운데 분모가 자리 수 안인 마지막 것(numfmt.py 와 같다 - Excel 실측)
+      let h0 = 0, h1 = 1, k0 = 1, k1 = 0, y = rest;
+      for (let it = 0; it < 64; it++) { const a = Math.floor(y), h2 = a * h1 + h0, k2 = a * k1 + k0; if (k2 > maxD) break; n = h2; d = k2; h0 = h1; h1 = h2; k0 = k1; k1 = k2; if (y - a < 1e-12) break; y = 1 / (y - a); }
     }
     if (hasI && n >= d) { I += 1; n -= d; }
     const blank = hasI && n === 0;
@@ -330,7 +333,7 @@
         case "y": r += t.n <= 2 ? p2(Y % 100) : String(Y); break;
         case "m": r += t.n === 1 ? M : t.n === 2 ? p2(M) : t.n === 3 ? MON[M - 1].slice(0, 3) : t.n === 5 ? MON[M - 1][0] : MON[M - 1]; break;
         case "mi": r += t.n === 1 ? Mi : p2(Mi); break;
-        case "d": r += t.n === 1 ? D : t.n === 2 ? p2(D) : t.n === 3 ? WDAY[wd].slice(0, 3) : WDAY[wd]; break;
+        case "d": r += t.n === 1 ? D : t.n === 2 ? p2(D) : sec.ko ? KDAY[wd] + (t.n >= 4 ? "요일" : "") : t.n === 3 ? WDAY[wd].slice(0, 3) : WDAY[wd]; break;
         case "h": { const h = sec.ap ? H % 12 || 12 : H; r += t.n === 1 ? h : p2(h); break; }
         case "s": r += t.n === 1 ? Sx : p2(Sx); break;
         case "sub": r += "." + String(sub).padStart(k, "0").slice(0, t.n); break;
@@ -338,7 +341,7 @@
         case "ap": {
           const pm = H >= 12;
           if (t.k === 0) r += pm ? "오후" : "오전";
-          else if (t.k === 5) r += pm ? t.r.slice(3, 5) : t.r.slice(0, 2);
+          else if (t.k === 5) r += sec.ko ? (pm ? "오후" : "오전") : pm ? t.r.slice(3, 5) : t.r.slice(0, 2);
           else r += pm ? t.r[2] : t.r[0];
           break;
         }
@@ -361,7 +364,7 @@
   }
   function format(v, code) {
     if (v == null || v === "") return { text: "", color: null };
-    if (typeof v === "boolean") return { text: v ? "TRUE" : "FALSE", color: null };
+    if (typeof v === "boolean") { const t = compile(code).text; return t ? { text: renderText(t, v ? "TRUE" : "FALSE"), color: t.color } : { text: v ? "TRUE" : "FALSE", color: null }; }  // 논리값 - 글 구역(@)이 있으면 그 구역으로(Excel 실측)
     if (typeof v === "object") return { text: String(v.code != null ? v.code : v), color: null };
     const c = compile(code);
     if (typeof v === "string") return c.text ? { text: renderText(c.text, v), color: c.text.color } : { text: v, color: null };
@@ -369,11 +372,19 @@
     if (!isFinite(v)) return { text: "#NUM!", color: null };
     const i = pick(c.nums, v);
     if (i == null) return { text: general(v), color: null };
-    const sec = c.nums[i], abs = (i === 0 && sec.cond) || i === 1, neg = v < 0 && !abs, x = Math.abs(v);
+    const sec = c.nums[i], cd = sec.cond, abs = (i === 1 && !c.nums.some((s) => s.cond)) || !!(cd && ((cd[0] === "<" && cd[1] <= 0) || (cd[0] === "<=" && cd[1] < 0))), x = Math.abs(v), neg = v < 0 && !abs && !roundsZero(sec, x);  // 둘째 구역만 부호를 뗀다(조건 구역이 있으면 어느 구역이든 -) · 0 으로 반올림된 음수는 부호 없음(Excel 실측)
     if (sec.empty) return { text: "", color: sec.color };
     if (sec.date) { const t = renderDate(sec, neg ? -x : x); return t == null ? { text: "####", color: sec.color, bad: true } : { text: t, color: sec.color }; }
     const body = sec.gen ? renderGen(sec, x) : sec.at ? renderText(sec, general(x)) : renderNum(sec, x);
     return { text: (neg ? "-" : "") + body, color: sec.color };
+  }
+  /** 보이는 숫자가 0 인가(소수 자리에서 반올림 - numfmt.py _rounds_zero 와 같다) */
+  function roundsZero(sec, x) {
+    if (sec.date || sec.gen || sec.at || sec.frac || sec.ei >= 0 || !sec.fp) return false;
+    if (sec.pct) x *= Math.pow(100, sec.pct);
+    if (sec.scale) x /= Math.pow(1000, sec.scale);
+    const [I, F] = roundDec(...dec(x), sec.fp.length);
+    return I === "0" && !/[1-9]/.test(F);
   }
   const text = (v, code) => format(v, code).text;
   const isDate = (code) => compile(code).date;

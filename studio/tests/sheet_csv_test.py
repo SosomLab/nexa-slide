@@ -48,6 +48,14 @@ def main():
     check("내보내기 - 원 값 · 탭 · BOM 없음", raw.startswith("이름\t금액") and "\t1234\t46376\t0.12" in raw and "\t2468\t" in raw, raw)
     back = sheet_csv.parse(sheet_csv.export_csv(doc), "b.csv")[0]
     check("왕복 - 보이는 값으로 내보낸 CSV 를 다시 가져오면 같은 값", all(back.get(k) == cells.get(k) for k in ("A2", "B2", "C2", "D2", "B3", "E3")), {k: (back.get(k), cells.get(k)) for k in ("B2", "C2", "D2")})
+    lost = []
+    ansi = sheet_csv.export_csv(doc, encoding="cp949", lost=lost)
+    back2, _, _, enc2 = sheet_csv.parse(ansi, "a.csv")
+    check("내보내기 CP949 - BOM 없음 · 다시 읽으면 CP949 · 같은 값 · 못 쓴 글자 없음", not ansi.startswith(b"\xef\xbb\xbf") and enc2 == "cp949" and back2.get("A2") == cells.get("A2") and not lost, (enc2, lost))
+    d2 = {"kind": "sheet", "sheets": [{"id": "t", "name": "t", "cells": {"A1": "한글 😀 ✓"}}]}
+    lost2 = []
+    out2 = sheet_csv.export_csv(d2, encoding="cp949", lost=lost2)
+    check("내보내기 CP949 - 못 쓰는 글자(😀 · ✓)는 ? 로 바꾸고 그 수를 알린다", lost2 == [2] and out2.decode("cp949").startswith("한글 ?"), (lost2, out2))
     print(f"\n{'실패 ' + str(len(FAILS)) + '건' if FAILS else '모두 통과'}")
     sys.exit(1 if FAILS else 0)
 

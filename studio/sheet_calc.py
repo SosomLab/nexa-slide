@@ -2347,8 +2347,15 @@ def _kth(large):
     return f
 
 
+def _ref_only(A, i):
+    """참조여야 하는 인수(RANK 계열의 범위)에 배열 상수 {…} 를 주면 #VALUE! - Excel 은 그런 수식을 받지 않는다(실측 b13s_12 파일 거부)."""
+    if len(A) > i and isinstance(A[i], tuple) and A[i] and A[i][0] == "arr":
+        raise FErr("#VALUE!")
+
+
 def _rank_eq(c, A, sh):
     """RANK.EQ(수, 범위, [0 내림차순 · 그 밖 오름차순]) - 같은 값은 같은 순위, 범위에 없으면 #N/A."""
+    _ref_only(A, 1)
     x, lst, asc = to_num(c.one(A, 0, sh)), c.nums([A[1]], sh), to_num(_opt(c, A, 2, sh, 0)) != 0
     if x not in lst:
         raise FErr("#N/A")
@@ -2830,6 +2837,7 @@ def _intercept(c, A, sh):
 
 
 def _rank_avg(c, A, sh):
+    _ref_only(A, 1)
     x, lst, asc = _x0(c, A, sh, 0), c.nums([A[1]], sh), to_num(_opt(c, A, 2, sh, 0)) != 0
     e = sum(1 for v in lst if v == x)
     if not e:

@@ -1016,7 +1016,10 @@
     return large ? l[l.length - k] : l[k - 1];
   };
   /** RANK.EQ(수, 범위, [0 내림차순 · 그 밖 오름차순]) - 같은 값은 같은 순위, 범위에 없으면 #N/A */
+  /** 참조여야 하는 인수(RANK 계열의 범위)에 배열 상수 {…} 를 주면 #VALUE! - Excel 은 그런 수식을 받지 않는다(sheet_calc._ref_only 와 같다) */
+  const refOnly = (A, i) => { if (A[i] && A[i][0] === "arr") throw new FErr("#VALUE!"); };
   const rankEq = (c, A, sh) => {
+    refOnly(A, 1);
     const x = toNum(c.one(A, 0, sh)), l = c.nums([A[1]], sh), asc = toNum(opt(c, A, 2, sh, 0)) !== 0;
     if (!l.includes(x)) throw new FErr("#N/A");
     return 1 + l.filter((v) => (asc ? v < x : v > x)).length;
@@ -1269,6 +1272,7 @@
   /** 참조 노드(ref · range) 또는 null - ISREF · ISFORMULA · SHEET · CELL */
   const refOf = (c, a, sh) => { let n; try { n = c.refish(a, sh); if (n[0] === "sref") n = c.sref(n, sh); } catch (e) { if (e instanceof FErr) return null; throw e; } return n[0] === "ref" || n[0] === "range" ? n : null; };
   const rankAvg = (c, A, sh) => {
+    refOnly(A, 1);
     const x = x0(c, A, sh, 0), l = c.nums([A[1]], sh), asc = toNum(opt(c, A, 2, sh, 0)) !== 0, e = l.filter((v) => v === x).length;
     if (!e) throw new FErr("#N/A");
     return 1 + l.filter((v) => (asc ? v < x : v > x)).length + (e - 1) / 2;

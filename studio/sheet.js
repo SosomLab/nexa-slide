@@ -378,7 +378,8 @@
     const runs = o && o.runs;
     if (piece || !Array.isArray(runs) || o.f || typeof o.v !== "string" || txt !== o.v || runs.map((x) => (x && x.t) || "").join("") !== o.v) return esc(txt);
     return runs.map((x) => {
-      const st = [x.b ? "font-weight:700" : "", x.i ? "font-style:italic" : "", x.u || x.s ? `text-decoration:${[x.u ? "underline" : "", x.s ? "line-through" : ""].filter(Boolean).join(" ")}` : "",
+      const st = [x.b ? "font-weight:700" : x.b === false ? "font-weight:400" : "", x.i ? "font-style:italic" : x.i === false ? "font-style:normal" : "",
+        x.u || x.s ? `text-decoration:${[x.u ? "underline" : "", x.s ? "line-through" : ""].filter(Boolean).join(" ")}` : x.u === false || x.s === false ? "text-decoration:none" : "",  // false = 칸 글꼴이 켠 것을 이 조각만 끔
         typeof x.c === "string" && /^#[0-9a-fA-F]{6}$/.test(x.c) ? `color:${x.c}` : "", +x.size > 0 ? `font-size:${+x.size}pt` : "", typeof x.font === "string" && x.font && !/[;"'<>{}\\]/.test(x.font) ? `font-family:'${x.font}'` : "",
         x.sup || x.sub ? `vertical-align:${x.sup ? "super" : "sub"};font-size:smaller` : ""].filter(Boolean).join(";");
       return st ? `<span style="${st}">${esc(x.t)}</span>` : esc(x.t);
@@ -1587,7 +1588,7 @@
   const FMTS = [["", "일반"], ["0", "숫자 0"], ["#,##0", "#,##0 (천 단위)"], ["#,##0.00", "#,##0.00"], ["0.0", "0.0"], ["#,##0;[Red]-#,##0", "음수 빨강 #,##0"],
     ["0%", "0%"], ["0.0%", "0.0%"], ["₩#,##0", "통화 ₩#,##0"], ["₩#,##0;[Red]-₩#,##0", "통화 ₩ (음수 빨강)"], ['_-"₩"* #,##0_-;-"₩"* #,##0_-;_-"₩"* "-"_-;_-@_-', "회계 ₩"],
     ['_-* #,##0_-;-* #,##0_-;_-* "-"_-;_-@_-', "회계"], ["yyyy-mm-dd", "날짜 yyyy-mm-dd"], ["m/d", "짧은 날짜 m/d"], ['yyyy"년" m"월" d"일"', "긴 날짜 yyyy년 m월 d일"],
-    ['yyyy"년" m"월" d"일" aaaa', "긴 날짜 + 요일"], ["yyyy-mm-dd h:mm", "날짜 시간"], ["h:mm", "시간 h:mm"], ["h:mm:ss", "시간 h:mm:ss"], ["오전/오후 h:mm", "시간 오전/오후 h:mm"],
+    ['yyyy"년" m"월" d"일" aaaa', "긴 날짜 + 요일"], ["yyyy-mm-dd h:mm", "날짜 시간"], ["h:mm", "시간 h:mm"], ["h:mm:ss", "시간 h:mm:ss"], ["[$-412]AM/PM h:mm", "시간 오전/오후 h:mm"],
     ["[h]:mm:ss", "경과 시간 [h]:mm:ss"], ["# ?/?", "분수 한 자리 # ?/?"], ["# ??/??", "분수 두 자리 # ??/??"], ["0.00E+00", "지수 0.00E+00"], ["@", "텍스트"]];  // 목록 데이터만 - 해석은 NexaNumFmt
   /** 표시 형식 빠른 단추 - pct·comma·inc(자릿수 늘림)·dec(줄임). 날짜·글 형식 칸은 건너뛴다(엑셀과 같다) */
   function bumpFmt(f, how) {
@@ -3084,10 +3085,11 @@
     await exporter().run({ query: macros ? "" : "?macros=0", busy: "내보내는 중", ext: ".xlsx" });  // 흐름은 공용 nexa-export.js(슬라이드·페이지와 같다)
   }
   /** 지금 탭 → CSV · TSV(서버 sheet_csv.py) - values shown(보이는 값 · 표시 형식) | raw(원 값 · 수식은 계산값) · UTF-8 BOM(엑셀이 한글을 바로 읽는다) */
-  async function exportCsv(values, delim) {
+  async function exportCsv(values, delim, enc) {
     if (S.edit) endEdit(true);
     if (S.dirty) await save();
-    await exporter().run({ query: `?fmt=csv&tab=${encodeURIComponent(sheet().id)}&values=${values}&delim=${delim || "comma"}`, busy: "내보내는 중", ext: delim === "tab" ? ".tsv" : ".csv" });
+    await exporter().run({ query: `?fmt=csv&tab=${encodeURIComponent(sheet().id)}&values=${values}&delim=${delim || "comma"}${enc === "cp949" ? "&enc=cp949" : ""}`, busy: "내보내는 중", ext: delim === "tab" ? ".tsv" : ".csv",
+      done: (d, name) => (d && d.lost ? `내보냈습니다: ${name} - CP949 로 쓸 수 없는 글자 ${d.lost}개는 ? 로 바꿨습니다(UTF-8 로 내보내면 그대로)` : null) });  // CP949(한국어 ANSI) - 못 쓰는 글자 알림
   }
   /** CSV · TSV 파일 → 새 탭(인코딩 UTF-8/CP949 · 구분자 자동 · 값은 입력과 같은 규칙 - 서버 sheet_csv.py) */
   function importCsv() {
@@ -3678,7 +3680,7 @@
     $("#undoBtn").onclick = () => { undo(); focusGrid(); }; $("#redoBtn").onclick = () => { redo(); focusGrid(); };
     // 머리줄 = 슬라이드와 같은 구성: [내보내기 ▾](메뉴) [⋯ 더보기] [▤]
     $("#exportBtn").onclick = (e) => openMenu(e.currentTarget, [{ icon: "📊", label: "엑셀 내보내기 (.xlsx)", act: () => exportXlsx() },
-      { icon: "🧾", label: "CSV 내보내기 - 지금 탭", sub: [{ label: "보이는 값 (.csv)", act: () => exportCsv("shown") }, { label: "원 값 (.csv)", act: () => exportCsv("raw") }, { label: "보이는 값 - 세미콜론 (.csv)", act: () => exportCsv("shown", "semicolon") }, { label: "보이는 값 - 탭 (.tsv)", act: () => exportCsv("shown", "tab") }] },
+      { icon: "🧾", label: "CSV 내보내기 - 지금 탭", sub: [{ label: "보이는 값 (.csv)", act: () => exportCsv("shown") }, { label: "원 값 (.csv)", act: () => exportCsv("raw") }, { label: "보이는 값 - 세미콜론 (.csv)", act: () => exportCsv("shown", "semicolon") }, { label: "보이는 값 - 탭 (.tsv)", act: () => exportCsv("shown", "tab") }, "-", { label: "보이는 값 - CP949 (한국어 ANSI .csv)", act: () => exportCsv("shown", "comma", "cp949") }] },
       "-", { icon: "📥", label: "가져오기", sub: [{ label: "CSV · TSV 파일을 새 탭으로…", act: importCsv }] }], { right: true });  // 내보내기 › CSV · 가져오기 › CSV(서버 sheet_csv.py)
     $("#moreBtn").onclick = (e) => { const b = e.currentTarget, vba = $("#vbaBtn"); openMenu(b, [
       { h: "문서" },

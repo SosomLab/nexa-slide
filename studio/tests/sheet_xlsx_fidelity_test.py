@@ -338,6 +338,23 @@ def table_check():
           'name="새 금액"' in tx and "<autoFilter" not in x1 and 'TableStyleLight9' in tx, (re.findall(r"<tableColumn [^>]*>", tx), "<autoFilter" in x1))
     t = tabs[0].get("tables") or [{}]
     check("표 - 왕복(이름 · 범위 · 열 · 요약 · 스타일)", t[0] == {**tb, "cols": ["이름", "새 금액"]}, t)
+    # 엑셀이 여는 꼴(실측 b10j · b10k): 요약 칸에 글/수식이 있으면 표 열에 totalsRowLabel · totalsRowFunction(SUBTOTAL 109 = sum …) · 그 밖은 custom + totalsRowFormula
+    cols = re.findall(r"<tableColumn [^>]*?(?:/>|>.*?</tableColumn>)", tx)
+    check("표 - 요약 행 열 속성(이름 열 totalsRowLabel · 금액 열 totalsRowFunction sum) · 구조적 참조도 새 열 이름",
+          len(cols) == 2 and 'totalsRowLabel="요약"' in cols[0] and 'totalsRowFunction="sum"' in cols[1] and "<f>SUBTOTAL(109,표1[새 금액])</f>" in x1, (cols, re.findall(r"<f>[^<]*</f>", x1)))
+    cu = {**cells, "B4": {"f": "=SUBTOTAL(109,표1[금액])*2"}, "C1": {"f": "=SUM(표1[금액])"}}
+    tabs2, w2, p2 = roundtrip(doc_of({"cells": cu, "tables": [tb]}), "table-custom.xlsx")
+    tx2 = next(v for k, v in p2.items() if k.startswith("xl/tables/"))
+    check("표 - 요약 칸이 다른 수식이면 custom + totalsRowFormula · 가져올 때 경고 없음 · 칸 수식은 새 열 이름",
+          'totalsRowFunction="custom"><totalsRowFormula>SUBTOTAL(109,표1[새 금액])*2</totalsRowFormula>' in tx2 and not [w for w in w2 if "요약" in w]
+          and cell(tabs2[0], "B4").get("f") == "=SUBTOTAL(109,표1[새 금액])*2" and cell(tabs2[0], "C1").get("f") == "=SUM(표1[새 금액])", (tx2[150:700], w2))
+    bad = {**tb, "name": "Tbl1"}
+    tabs3, _, p3 = roundtrip(doc_of({"cells": {**cells, "B4": {"f": "=SUBTOTAL(109,Tbl1[금액])"}}, "tables": [bad]}), "table-badname.xlsx")
+    tx3 = next(v for k, v in p3.items() if k.startswith("xl/tables/"))
+    check("표 - 칸 주소 꼴 이름(Tbl1)은 _Tbl1 로 내보내고 수식도 같이(엑셀이 깨진 파일로 보던 것)",
+          'displayName="_Tbl1"' in tx3 and "<f>SUBTOTAL(109,_Tbl1[새 금액])</f>" in p3["xl/worksheets/sheet1.xml"] and (tabs3[0].get("tables") or [{}])[0].get("name") == "_Tbl1", tx3[100:300])
+    check("표 이름 판정 - 칸 주소 · R1C1 꼴 · 빈칸 · 숫자 시작은 안 됨", [export_xlsx.table_name_ok(n) for n in ["표1", "Sales_2026", "Tbl1", "A1", "XFD1048576", "XFE1", "R1C1", "R", "c", "표 1", "1표"]],
+          [True, True, False, False, False, True, False, False, False, False, False])
     plain, _ = export(doc_of({"cells": cells, "filter": {"ref": "A1:B4"}}), "table-flt.xlsx")
     with zipfile.ZipFile(plain) as z:
         check("표 - 표가 없으면 탭 필터는 그대로", "<autoFilter" in z.read("xl/worksheets/sheet1.xml").decode("utf-8"), "")
@@ -400,6 +417,43 @@ def rich_check():
     check("rich - runs 없는 문서는 rich string 을 쓰지 않는다", "<r>" not in p0.get("xl/sharedStrings.xml", ""), p0.get("xl/sharedStrings.xml", "")[:200])
 
 
+# ---------------------------------------------------------------- 16. 표시 형식 - Excel 이 거부하는 꼴(실측 14건 office-live-1221 a_report2)을 받는 꼴로 · 화면 표시는 같게
+XL_REJECT = {"0.00e+00": "0.00E+00", "#,##0원": '#,##0"원"', "[빨강]0": "[Red]0", "[파랑]#,##0;[빨강]-#,##0": "[Blue]#,##0;[Red]-#,##0", "[색5]0": "[Color5]0",
+             "[녹색]0": "[Green]0", "[검정]0": "[Black]0", "#,##0 [$원]": '#,##0 "원"', "yyyy년 mm월 dd일": 'yyyy"년" mm"월" dd"일"', "오전/오후 h:mm": "[$-412]AM/PM h:mm",
+             "h시 mm분": 'h"시" mm"분"', "0%%": "General"}
+
+
+def xlfmt_check():
+    import numfmt
+    got = {k: numfmt.to_excel(k) for k in XL_REJECT}
+    check("형식 정규화 - 거부 꼴 → 받는 꼴(%% 는 General)", got == XL_REJECT, {k: v for k, v in got.items() if v != XL_REJECT[k]})
+    same = [k for k, v in XL_REJECT.items() if v != "General" and "e+" not in k for x in [46376.75, -1234.5, 5] if numfmt.text(x, k) != numfmt.text(x, v)]
+    check("형식 정규화 - 화면 표시는 같다(오전/오후 = [$-412]AM/PM · 따옴표 붙인 한글 · 영어 색)", not same, same)
+    cells = {f"A{i + 1}": {"v": 46376.75 if "h" in k or "y" in k else 1234, "fmt": k} for i, k in enumerate(XL_REJECT)}
+    _, _, parts = roundtrip(doc_of({"cells": cells}), "xlfmt.xlsx")
+    codes = re.findall(r'formatCode="([^"]*)"', parts["xl/styles.xml"])
+    import html as H
+    codes = [H.unescape(c) for c in codes]
+    check("형식 정규화 - styles.xml 에 거부 꼴이 없다", not [c for c in codes if c in XL_REJECT and XL_REJECT[c] != c], codes)
+    check("형식 정규화 - 거부 없는 꼴(₩ · 영어 색 · aaaa)은 그대로", [numfmt.to_excel(c) for c in ["[$₩-412]#,##0", "#,##0;[Red]-#,##0", 'yyyy"년" m"월" d"일" aaaa', "General", ""]] == ["[$₩-412]#,##0", "#,##0;[Red]-#,##0", 'yyyy"년" m"월" d"일" aaaa', "General", ""])
+
+
+# ---------------------------------------------------------------- 17. 가져오기 보강 - 슬라이서 이름 · 둘 곳 없는 도형 경고 · rich 조각의 '끔'
+def import_more_check():
+    src, _ = export(doc_of({"cells": {"A1": 1}}), "imp-0.xlsx")
+    sl = patch(src, "imp-sl.xlsx", {"xl/workbook.xml": lambda t: t.replace("</workbook>", '<definedNames><definedName name="Slicer_지역">#N/A</definedName><definedName name="합계">S1!$A$1</definedName></definedNames></workbook>')
+                                     if "<definedNames>" not in t else t.replace("<definedNames>", '<definedNames><definedName name="Slicer_지역">#N/A</definedName><definedName name="합계">S1!$A$1</definedName>')})
+    d, _ = sheet_import.to_doc("sl", "슬라이서", sl)
+    check("가져오기 - 슬라이서 이름(Slicer_…: #N/A)은 버리고 다른 이름은 그대로", d.get("names") == {"합계": "S1!$A$1"}, d.get("names"))
+    box = {"type": "shape", "id": "s1", "shape": "rect", "at": "A3", "w": 120, "h": 40, "text": "도형"}
+    out, _ = export(doc_of({"cells": CHART_CELLS, "drawings": [CHARTS["꺾은선"], box]}), "imp-noroot.xlsx")
+    d2, w2 = sheet_import.to_doc("nr", "둘 곳 없음", out)
+    check("가져오기 - 작업 공간 없이 가져오면 도형은 경고(차트는 옮김)", [x.get("type") for x in d2["sheets"][0].get("drawings") or []] == ["chart"] and any("둘 곳" in x and "1개" in x for x in w2), w2)
+    runs = [{"t": "굵게 "}, {"t": "보통", "b": False}, {"t": " 기울임", "i": True}]
+    tabs, _, _ = roundtrip(doc_of({"cells": {"A1": {"v": "굵게 보통 기울임", "b": True, "runs": runs}}}), "imp-rich.xlsx")
+    check("rich - 굵은 칸의 보통 조각은 b:false 로 왕복(Excel 은 첫 조각 서식을 칸 글꼴에 둔다)", cell(tabs[0], "A1").get("runs") == runs, cell(tabs[0], "A1"))
+
+
 # ---------------------------------------------------------------- 15. Excel(COM) 분기 - XML 로 읽은 차트만이면 Excel 을 띄우지 않고, 도형이 섞여 띄워도 차트를 그림으로 또 넣지 않는다
 def excel_gate_check():
     import sheet_theme
@@ -439,7 +493,7 @@ def main():
             st.reconfigure(encoding="utf-8", errors="replace")
         except Exception:  # noqa: BLE001
             pass
-    for fn in [links_check, align_check, tabs_check, look_check, dv_check, print_check, protect_check, outline_check, warn_check, cond_check, exact_check, table_check, chart_check, rich_check, excel_gate_check]:
+    for fn in [links_check, align_check, tabs_check, look_check, dv_check, print_check, protect_check, outline_check, warn_check, cond_check, exact_check, table_check, chart_check, rich_check, excel_gate_check, xlfmt_check, import_more_check]:
         try:
             fn()
         except Exception as e:  # noqa: BLE001 - 한 묶음이 죽어도 나머지는 돈다
