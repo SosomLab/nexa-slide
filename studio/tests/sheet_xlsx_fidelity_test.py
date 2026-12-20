@@ -417,6 +417,27 @@ def rich_check():
     check("rich - runs 없는 문서는 rich string 을 쓰지 않는다", "<r>" not in p0.get("xl/sharedStrings.xml", ""), p0.get("xl/sharedStrings.xml", "")[:200])
 
 
+# ---------------------------------------------------------------- 16. 표시 형식 - Excel 이 거부하는 꼴(실측 14건 office-live-1221 a_report2)을 받는 꼴로 · 화면 표시는 같게
+XL_REJECT = {"0.00e+00": "0.00E+00", "#,##0원": '#,##0"원"', "[빨강]0": "[Red]0", "[파랑]#,##0;[빨강]-#,##0": "[Blue]#,##0;[Red]-#,##0", "[색5]0": "[Color5]0",
+             "[녹색]0": "[Green]0", "[검정]0": "[Black]0", "#,##0 [$원]": '#,##0 "원"', "yyyy년 mm월 dd일": 'yyyy"년" mm"월" dd"일"', "오전/오후 h:mm": "[$-412]AM/PM h:mm",
+             "h시 mm분": 'h"시" mm"분"', "0%%": "General"}
+
+
+def xlfmt_check():
+    import numfmt
+    got = {k: numfmt.to_excel(k) for k in XL_REJECT}
+    check("형식 정규화 - 거부 꼴 → 받는 꼴(%% 는 General)", got == XL_REJECT, {k: v for k, v in got.items() if v != XL_REJECT[k]})
+    same = [k for k, v in XL_REJECT.items() if v != "General" and "e+" not in k for x in [46376.75, -1234.5, 5] if numfmt.text(x, k) != numfmt.text(x, v)]
+    check("형식 정규화 - 화면 표시는 같다(오전/오후 = [$-412]AM/PM · 따옴표 붙인 한글 · 영어 색)", not same, same)
+    cells = {f"A{i + 1}": {"v": 46376.75 if "h" in k or "y" in k else 1234, "fmt": k} for i, k in enumerate(XL_REJECT)}
+    _, _, parts = roundtrip(doc_of({"cells": cells}), "xlfmt.xlsx")
+    codes = re.findall(r'formatCode="([^"]*)"', parts["xl/styles.xml"])
+    import html as H
+    codes = [H.unescape(c) for c in codes]
+    check("형식 정규화 - styles.xml 에 거부 꼴이 없다", not [c for c in codes if c in XL_REJECT and XL_REJECT[c] != c], codes)
+    check("형식 정규화 - 거부 없는 꼴(₩ · 영어 색 · aaaa)은 그대로", [numfmt.to_excel(c) for c in ["[$₩-412]#,##0", "#,##0;[Red]-#,##0", 'yyyy"년" m"월" d"일" aaaa', "General", ""]] == ["[$₩-412]#,##0", "#,##0;[Red]-#,##0", 'yyyy"년" m"월" d"일" aaaa', "General", ""])
+
+
 # ---------------------------------------------------------------- 15. Excel(COM) 분기 - XML 로 읽은 차트만이면 Excel 을 띄우지 않고, 도형이 섞여 띄워도 차트를 그림으로 또 넣지 않는다
 def excel_gate_check():
     import sheet_theme
@@ -456,7 +477,7 @@ def main():
             st.reconfigure(encoding="utf-8", errors="replace")
         except Exception:  # noqa: BLE001
             pass
-    for fn in [links_check, align_check, tabs_check, look_check, dv_check, print_check, protect_check, outline_check, warn_check, cond_check, exact_check, table_check, chart_check, rich_check, excel_gate_check]:
+    for fn in [links_check, align_check, tabs_check, look_check, dv_check, print_check, protect_check, outline_check, warn_check, cond_check, exact_check, table_check, chart_check, rich_check, excel_gate_check, xlfmt_check]:
         try:
             fn()
         except Exception as e:  # noqa: BLE001 - 한 묶음이 죽어도 나머지는 돈다

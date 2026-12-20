@@ -107,7 +107,7 @@
         const b = src.slice(i + 1, j), bl = b.toLowerCase(); let m;
         i = j + 1;
         if ((m = COND_RX.exec(b.trim()))) { sec.cond = [m[1], +m[2]]; continue; }
-        if (b[0] === "$") { const sym = b.slice(1).split("-")[0]; if (sym) lit(sym); continue; }
+        if (b[0] === "$") { const sym = b.slice(1).split("-")[0]; if (sym) lit(sym); if (b.includes("-") && /412$/i.test(b.slice(b.indexOf("-") + 1).trim())) sec.ko = true; continue; }  // 로캘 표지 412(한국어) - AM/PM = 오전/오후 · ddd/dddd = 요일(numfmt.py 와 같다)
         if (/^(h+|m+|s+)$/i.test(b)) { T.push({ t: "e" + bl[0], n: b.length, r: "[" + b + "]" }); sec.date = true; continue; }
         if (COLORS[bl]) { sec.color = COLORS[bl]; continue; }
         if ((m = /^(?:color|색)\s*(\d+)$/i.exec(b.trim()))) { const k = +m[1]; if (k >= 1 && k <= 56) sec.color = "#" + PALETTE[k - 1]; continue; }
@@ -330,7 +330,7 @@
         case "y": r += t.n <= 2 ? p2(Y % 100) : String(Y); break;
         case "m": r += t.n === 1 ? M : t.n === 2 ? p2(M) : t.n === 3 ? MON[M - 1].slice(0, 3) : t.n === 5 ? MON[M - 1][0] : MON[M - 1]; break;
         case "mi": r += t.n === 1 ? Mi : p2(Mi); break;
-        case "d": r += t.n === 1 ? D : t.n === 2 ? p2(D) : t.n === 3 ? WDAY[wd].slice(0, 3) : WDAY[wd]; break;
+        case "d": r += t.n === 1 ? D : t.n === 2 ? p2(D) : sec.ko ? KDAY[wd] + (t.n >= 4 ? "요일" : "") : t.n === 3 ? WDAY[wd].slice(0, 3) : WDAY[wd]; break;
         case "h": { const h = sec.ap ? H % 12 || 12 : H; r += t.n === 1 ? h : p2(h); break; }
         case "s": r += t.n === 1 ? Sx : p2(Sx); break;
         case "sub": r += "." + String(sub).padStart(k, "0").slice(0, t.n); break;
@@ -338,7 +338,7 @@
         case "ap": {
           const pm = H >= 12;
           if (t.k === 0) r += pm ? "오후" : "오전";
-          else if (t.k === 5) r += pm ? t.r.slice(3, 5) : t.r.slice(0, 2);
+          else if (t.k === 5) r += sec.ko ? (pm ? "오후" : "오전") : pm ? t.r.slice(3, 5) : t.r.slice(0, 2);
           else r += pm ? t.r[2] : t.r[0];
           break;
         }

@@ -92,6 +92,12 @@ def combo_lines(d, names):
     return out if out and len(out) < len(names) else {len(names) - 1}
 
 
+def _xf(code):
+    """차트 숫자 형식 → Excel 이 받는 꼴(칸 형식과 같은 numfmt.to_excel)."""
+    import numfmt
+    return numfmt.to_excel(str(code))
+
+
 def _hex(c):
     return c if isinstance(c, str) and re.fullmatch(r"#[0-9A-Fa-f]{6}", c) else None
 
@@ -137,7 +143,7 @@ def add_chart(wb, ws, d, find, text_at):
             if kind == "area":
                 s["fill"]["transparency"] = 70
         if d.get("labels"):
-            s["data_labels"] = {"percentage": True} if pie else {"value": True, **({"num_format": d["numFmt2" if sec and i in lines else "numFmt"]} if d.get("numFmt2" if sec and i in lines else "numFmt") else {})}
+            s["data_labels"] = {"percentage": True} if pie else {"value": True, **({"num_format": _xf(d["numFmt2" if sec and i in lines else "numFmt"])} if d.get("numFmt2" if sec and i in lines else "numFmt") else {})}
             if font:
                 s["data_labels"]["font"] = font
         if i in lines:
@@ -152,7 +158,7 @@ def add_chart(wb, ws, d, find, text_at):
             if d.get("axisTitle2"):
                 y2["name"] = str(d["axisTitle2"])
             if d.get("numFmt2"):
-                y2["num_format"] = str(d["numFmt2"])
+                y2["num_format"] = _xf(d["numFmt2"])
             if isinstance(d.get("axisMax2"), (int, float)) and d["axisMax2"] > 0:
                 y2["max"] = d["axisMax2"]
             if font:
@@ -170,7 +176,7 @@ def add_chart(wb, ws, d, find, text_at):
         if d.get("axisTitle"):
             y["name"] = str(d["axisTitle"])
         if d.get("numFmt"):
-            y["num_format"] = str(d["numFmt"])
+            y["num_format"] = _xf(d["numFmt"])
         if isinstance(d.get("axisMax"), (int, float)) and d["axisMax"] > 0 and kind not in ("stackedColumn100", "stackedBar100"):
             y["max"] = d["axisMax"]
         if d.get("grid") is False:

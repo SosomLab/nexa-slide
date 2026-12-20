@@ -33,6 +33,21 @@ HEX8 = re.compile(r"^#[0-9a-fA-F]{8}$")
 HEX = re.compile(r"^#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?$")
 
 
+FMT_WARNED = set()
+
+
+def xl_fmt(code):
+    """표시 형식 → Excel 이 파일에서 받는 꼴(numfmt.to_excel). 고칠 수 없어 General 로 바꾼 것은 한 번만 알린다(stderr)."""
+    import numfmt
+    w = []
+    out = numfmt.to_excel(code, w)
+    for x in w:
+        if x not in FMT_WARNED:
+            FMT_WARNED.add(x)
+            print("  " + x, file=sys.stderr)
+    return out
+
+
 def rgb6(c):
     """XLSX 칸 색에는 투명도가 없다 - "#RRGGBBAA"(슬라이드 표 칸 채움의 투명도 · PG-194)는 색 부분만. 그 밖의 값은 그대로"""
     return c[:7] if isinstance(c, str) and HEX8.match(c) else c
@@ -137,7 +152,7 @@ def cell_format(c):
     if c.get("hideF"):  # 수식 숨김(시트 보호 때 수식 줄에 보이지 않는다)
         f["hidden"] = True
     if c.get("fmt"):
-        f["num_format"] = str(c["fmt"])
+        f["num_format"] = xl_fmt(str(c["fmt"]))  # Excel 이 받는 꼴로(numfmt.to_excel - 한국어 색 · 오전/오후 · 따옴표 없는 한글 · 소문자 e+)
     bd = c.get("bd")
     if isinstance(bd, str) and bd:  # 네 변 가는 선
         bd = {k: bd for k in ("t", "r", "b", "l")}

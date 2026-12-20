@@ -197,6 +197,8 @@ def _parse_section(src):
                 sym = b[1:].split("-")[0]
                 if sym:
                     lit(sym)
+                if "-" in b and b.split("-", 1)[1].strip().upper().endswith("412"):
+                    sec["ko"] = True  # 로캘 표지 412(한국어) - AM/PM = 오전/오후 · ddd/dddd = 요일(Excel 한국어와 같다 · to_excel 이 오전/오후를 이 꼴로 쓴다)
                 continue
             if re.fullmatch(r"h+|m+|s+", b, re.I):
                 T.append({"t": "e" + bl[0], "n": len(b), "r": "[" + b + "]"})
@@ -604,7 +606,7 @@ def _render_date(sec, x):
             r.append(str(Mi) if t["n"] == 1 else _p2(Mi))
         elif tt == "d":
             n = t["n"]
-            r.append(str(D) if n == 1 else _p2(D) if n == 2 else WDAY[wd][:3] if n == 3 else WDAY[wd])
+            r.append(str(D) if n == 1 else _p2(D) if n == 2 else (KDAY[wd] + ("요일" if n >= 4 else "")) if sec.get("ko") else WDAY[wd][:3] if n == 3 else WDAY[wd])
         elif tt == "h":
             h = (H % 12 or 12) if sec["ap"] else H
             r.append(str(h) if t["n"] == 1 else _p2(h))
@@ -620,7 +622,7 @@ def _render_date(sec, x):
             if t["k"] == 0:
                 r.append("오후" if pm else "오전")
             elif t["k"] == 5:
-                r.append(t["r"][3:5] if pm else t["r"][0:2])
+                r.append(("오후" if pm else "오전") if sec.get("ko") else t["r"][3:5] if pm else t["r"][0:2])
             else:
                 r.append(t["r"][2] if pm else t["r"][0])
         elif tt == "wk":
@@ -674,6 +676,73 @@ def format(v, code):  # noqa: A001 - nexa-numfmt.js format 과 같은 이름
 
 def text(v, code):
     return format(v, code)["text"]
+
+
+XL_COLORS = {"검정": "Black", "파랑": "Blue", "녹청": "Cyan", "녹색": "Green", "자홍": "Magenta", "빨강": "Red", "흰색": "White", "노랑": "Yellow"}
+_HANGUL = re.compile(r"[\u1100-\u11ff\u3131-\u318e\uac00-\ud7a3]+")
+
+
+def to_excel(code, warn=None):
+    """편집기 형식 코드 → Excel 이 파일에서 받는 꼴(내보내기 전용 · 화면 표시는 같다 - 실측 거부 14건, office-live-1221 a_report2).
+    한국어 색 [빨강] → [Red] · [색N] → [ColorN] · 오전/오후 → AM/PM(구역 앞에 [$-412] - 엔진은 412 의 AM/PM 을 오전/오후로 그린다) · 지수 e+ → E+ ·
+    따옴표 없는 한글(원 · 년 · 시 …) → "원" · [$원](로캘 없는 통화 기호) → "원". 고칠 수 없는 꼴(%% 잇달음)은 General + warn 에 한 줄."""
+    if not isinstance(code, str) or not code or code.lower() == "general":
+        return code
+    out_secs = []
+    for sec in _split_sections(code):
+        o, i, n, ko = [], 0, len(sec), False
+        while i < n:
+            ch = sec[i]
+            if ch == '"':
+                j = sec.find('"', i + 1)
+                j = n - 1 if j < 0 else j
+                o.append(sec[i:j + 1])
+                i = j + 1
+                continue
+            if ch in "\\_*" and i + 1 < n:
+                o.append(sec[i:i + 2])
+                i += 2
+                continue
+            if ch == "[":
+                j = sec.find("]", i)
+                j = n - 1 if j < 0 else j
+                b = sec[i + 1:j]
+                m = re.fullmatch(r"색\s*(\d+)", b.strip())
+                if b.strip() in XL_COLORS:
+                    o.append("[" + XL_COLORS[b.strip()] + "]")
+                elif m:
+                    o.append(f"[Color{m.group(1)}]")
+                elif b[:1] == "$" and "-" not in b and _HANGUL.search(b):
+                    o.append('"' + b[1:].replace('"', "") + '"')
+                else:
+                    o.append(sec[i:j + 1])
+                i = j + 1
+                continue
+            if sec.startswith("오전/오후", i):
+                o.append("AM/PM")
+                ko = True
+                i += 5
+                continue
+            if ch == "e" and sec[i + 1:i + 2] in ("+", "-") and i and sec[i - 1] in "0#?.":
+                o.append("E")
+                i += 1
+                continue
+            m = _HANGUL.match(sec, i)
+            if m:
+                o.append('"' + m.group(0) + '"')
+                i = m.end()
+                continue
+            o.append(ch)
+            i += 1
+        s = "".join(o)
+        if ko and not re.search(r"\[\$[^\]]*-[^\]]*\]", s):
+            s = "[$-412]" + s
+        if re.search(r"%%", re.sub(r'"[^"]*"', "", s)):
+            if warn is not None:
+                warn.append(f"표시 형식 {code} 는 Excel 이 받지 않는 꼴(%% 잇달음)이라 General 로 내보냈다")
+            return "General"
+        out_secs.append(s)
+    return ";".join(out_secs)
 
 
 def is_date(code):
