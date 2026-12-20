@@ -1158,7 +1158,18 @@ def _export(deck, out, macros, tmp):
                 a, b = merged.pop(ref).split(":")
                 (r1, c1), (r2, c2) = xl_cell_to_rowcol(a), xl_cell_to_rowcol(b)
                 ws.merge_range(r1, c1, r2, c2, "", f)
-            if d.get("f"):
+            why = sheet_calc.excel_rejects(str(d["f"]) if str(d.get("f") or "").startswith("=") else "=" + str(d.get("f") or "")) if d.get("f") else None
+            if why:  # Excel 이 입력부터 받지 않는 수식(파일째 거부) - 수식은 쓰지 않고 계산 값만(오류는 =#VALUE! 같은 오류 값 칸) · 왕복하면 값이 된다
+                print(f"  칸 {t.get('name')}!{ref}: {why} - 수식을 빼고 값만 내보냈다", file=sys.stderr)
+                if isinstance(v, str) and v in sheet_calc.ERRS:
+                    ws.write_formula(r, col, "=" + v, f, v)
+                elif isinstance(v, bool):
+                    ws.write_boolean(r, col, v, f)
+                elif isinstance(v, (int, float)):
+                    ws.write_number(r, col, v, f)
+                else:
+                    ws.write_string(r, col, "" if v is None else str(v), f)
+            elif d.get("f"):
                 form = str(d["f"])
                 form = form if form.startswith("=") else "=" + form
                 form = xlpm(form)  # LET 이름 → _xlpm.이름
