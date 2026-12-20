@@ -39,6 +39,31 @@ const hl = { sheets: [{ id: "t01", name: "S", cells: { A1: "목록", A2: 3, B1: 
 C.recalc(hl);
 const hlGot = [C.link(hl, "t01", "B1"), hl.sheets[0].cells.B1.v, C.link(hl, "t01", "B2"), hl.sheets[0].cells.B2.v, C.link(hl, "t01", "B3"), C.link(hl, "t01", "A1")];
 if (JSON.stringify(hlGot) !== JSON.stringify(["#목록!D3", "◀", "https://x.y", "https://x.y", null, null])) { fails.push("HYPERLINK 주소"); console.log("FAIL HYPERLINK 주소 →", JSON.stringify(hlGot)); }
+// 계산 범위(recalc opt.keep) - 수동 계산 · 시트 계산(Shift+F9) · 지금 계산(F9) · 휘발성 - sheetcalc_test.py calc_scope 와 같은 사례
+{
+  const chk = (name, got, want) => { if (JSON.stringify(got) !== JSON.stringify(want)) { fails.push(name); console.log(`FAIL ${name} → ${JSON.stringify(got)} (기대 ${JSON.stringify(want)})`); } };
+  const mk = () => ({ sheets: [
+    { id: "t01", name: "S", cells: { A1: 1, B1: { f: "=A1*2", v: 2 }, C1: { f: "=B1+1", v: 3 }, A3: { f: "=SEQUENCE(3)", v: 1 }, A4: { v: 2, sp: "A3" }, A5: { v: 3, sp: "A3" }, B3: { f: "=SUM(A3#)", v: 6 } } },
+    { id: "t02", name: "T", cells: { A1: { f: "=S!B1*3", v: 6 } } }] });
+  const v = (d, t, k) => { const x = d.sheets[t].cells[k]; return x && typeof x === "object" ? x.v : x; };
+  const manual = (sh, k, raw) => raw.v !== undefined;  // 화면 수동 모드와 같은 기준(고친 수식 = v 없음)
+  let d = mk(); d.sheets[0].cells.A1 = 5; C.recalc(d, { keep: manual });
+  chk("수동 - 고친 칸에 딸린 수식은 그대로", [v(d, 0, "B1"), v(d, 0, "C1"), v(d, 1, "A1")], [2, 3, 6]);
+  d.sheets[0].cells.D1 = { f: "=B1*10" }; C.recalc(d, { keep: manual });
+  chk("수동 - 새로 넣은 수식은 지금 값(낡은 B1)으로 계산", v(d, 0, "D1"), 20);
+  C.recalc(d);
+  chk("지금 계산(F9) - 모두 다시", [v(d, 0, "B1"), v(d, 0, "C1"), v(d, 0, "D1"), v(d, 1, "A1")], [10, 11, 100, 30]);
+  d = mk(); d.sheets[0].cells.A1 = 5; C.recalc(d, { keep: (sh) => sh.id !== "t02" });
+  chk("시트 계산(Shift+F9) - 이 탭만, 다른 탭 수식은 저장값으로 읽음", [v(d, 0, "B1"), v(d, 1, "A1")], [2, 6]);
+  d = mk(); d.sheets[0].cells.A1 = 5; C.recalc(d, { keep: (sh) => sh.id !== "t01" });
+  chk("시트 계산 - 앞 탭만 하면 뒤 탭은 그대로", [v(d, 0, "B1"), v(d, 0, "C1"), v(d, 1, "A1")], [10, 11, 6]);
+  d = mk(); d.sheets[0].cells.B3 = { f: "=SUM(A3#)*2" }; C.recalc(d, { keep: manual });
+  chk("수동 - 다시 계산하지 않는 동적 배열의 넘친 값·범위(A3#)는 그대로", [v(d, 0, "B3"), v(d, 0, "A4"), d.sheets[0].cells.A5.sp], [12, 2, "A3"]);
+  const vol = { sheets: [{ id: "t01", name: "S", cells: { A1: { f: "=RAND()" }, B1: { f: "=A1*0+1" } } }] };
+  C.recalc(vol); const r1 = vol.sheets[0].cells.A1.v; C.recalc(vol, { keep: manual }); const r2 = vol.sheets[0].cells.A1.v; C.recalc(vol); const r3 = vol.sheets[0].cells.A1.v;
+  chk("휘발성 - 수동에서는 그대로 · 지금 계산하면 바뀜", [r1 === r2, r1 !== r3, typeof r3 === "number" && r3 >= 0 && r3 < 1], [true, true, true]);
+  chk("휘발성 함수 목록", C.VOLATILE.filter((f) => C.FUNCS.includes(f)), ["NOW", "TODAY", "RAND", "RANDBETWEEN", "OFFSET", "INDIRECT"]);
+}
 console.log(`사례 ${spec.cases.length + (spec.spills || []).length + pv.arrays.length}개 중 ${ok}개 같음`);
 console.log("\n실패:", fails.length ? fails.join(", ") : "없음");
 process.exit(fails.length ? 1 : 0);

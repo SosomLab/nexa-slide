@@ -11,6 +11,7 @@ import argparse
 import datetime as dt
 import json
 import math
+import random
 import re
 import sys
 from pathlib import Path
@@ -44,7 +45,7 @@ TOK = re.compile("|".join([
     rf"({L}[\w.]*)(?=\s*\()",
     r"(TRUE|FALSE)(?!\w)",
     r"(\d+(?:\.\d*)?(?:[eE][+-]?\d+)?|\.\d+(?:[eE][+-]?\d+)?)",
-    r"(<=|>=|<>|[-+*/^&=<>(),%{};])",
+    r"(<=|>=|<>|[-+*/^&=<>(),%{};:])",
     r"(#[A-Z/0]+[!?])",
     rf"((?:{L}[\w.]*)?\[(?:[^\[\]]|\[[^\[\]]*\])*\])",  # 표 구조적 참조 표1[열] · [@열] · 표1[[#Headers],[열]]
     rf"({L}[\w.]*)",
@@ -141,10 +142,18 @@ def parse(src):
         if is_op("+"):
             p[0] += 1
             return unary()
-        a = prim()
+        a = span()
         while is_op("%"):
             p[0] += 1
             a = ("pct", a)
+        return a
+
+    def span():
+        """범위 연산자 A1:INDEX(…) · INDEX(…):INDEX(…) - 양쪽이 참조인 식(엑셀에서 가장 먼저 묶인다)."""
+        a = prim()
+        while is_op(":"):
+            p[0] += 1
+            a = ("span", a, prim())
         return a
 
     def prim():
@@ -341,8 +350,27 @@ def add_months(d, k):
     return dt.date(y, m + 1, min(d.day, last))
 
 
+def wild_rx(s, whole=True):
+    """엑셀 와일드카드 → 정규식(대소문자 무시). ? 한 글자 · * 여러 글자 · ~ 뒤의 ~ * ? 는 글자 그대로. whole = 전체 일치(아니면 들어 있기만 - SEARCH)."""
+    out, i = [], 0
+    while i < len(s):
+        ch = s[i]
+        if ch == "~" and i + 1 < len(s) and s[i + 1] in "~*?":
+            out.append(re.escape(s[i + 1]))
+            i += 2
+            continue
+        out.append(".*" if ch == "*" else "." if ch == "?" else re.escape(ch))
+        i += 1
+    body = "".join(out)
+    return re.compile(f"^{body}$" if whole else body, re.I | re.S)
+
+
+def has_wild(s):
+    return bool(re.search(r"[*?~]", s))
+
+
 def criteria(c):
-    """SUMIF·COUNTIF 조건 → 판정 함수. ">5" · "<>x" · "=a" · "a*b?" · 5."""
+    """SUMIF·COUNTIF 조건 → 판정 함수. ">5" · "<>x" · "=a" · "a*b?" · "~*"(글자 *) · 5."""
     if isinstance(c, (int, float)) and not isinstance(c, bool):
         return lambda v: rank(v) == 1 and v == c
     s = to_str(c)
@@ -351,8 +379,8 @@ def criteria(c):
     n = parse_number_text(rest)
     if n is not None:
         return lambda v: (rank(v) == 1 and compare(v, n, op)) if op != "<>" else not (rank(v) == 1 and v == n)
-    if op in ("=", "<>") and re.search(r"[*?]", rest):
-        rx = re.compile("^" + re.escape(rest).replace(r"\*", ".*").replace(r"\?", ".") + "$", re.I | re.S)
+    if op in ("=", "<>") and has_wild(rest):
+        rx = wild_rx(rest)
         hit = lambda v: isinstance(v, str) and bool(rx.match(v))  # noqa: E731
         return hit if op == "=" else (lambda v: not hit(v))
     if op == "=" and rest == "":
@@ -372,6 +400,14 @@ class Calc:
         self.extent, self.scope = {}, []  # 동적 배열 기준 칸 → 넘친 크기 (행 수, 열 수) · LET 이름 묶음  # 넘친 칸 (탭 id, 행, 열) → (값, 기준 칸) · 탭별 동적 배열 수식 칸 · 수식 → 동적인가
         self.names, self.naming = {}, set()  # 이름 정의 (탭 id|None, 이름) → 구문 트리 · 계산 중인 이름(순환)
         self.depth = 0  # LAMBDA 부르기 깊이
+        self.keep = None  # keep(탭, 칸, raw) 가 참인 수식 칸은 저장된 값 그대로(recalc keep - 수동 계산 · 시트 계산)
+
+    def kept(self, sh, k):
+        """다시 계산하지 않고 저장된 값을 쓰는 수식 칸인가."""
+        if self.keep is None:
+            return False
+        raw = (sh.get("cells") or {}).get(k)
+        return isinstance(raw, dict) and bool(raw.get("f")) and bool(self.keep(sh, k, raw))
 
     def named(self, nm, sh):
         """이름 정의 → 구문 트리(없으면 None). 탭 names(엑셀 시트 범위 이름)가 문서 names 보다 먼저, 이름은 대소문자 무시.
@@ -528,6 +564,9 @@ class Calc:
         raw = (sh.get("cells") or {}).get(k)
         if isinstance(raw, dict) and raw.get("f"):
             return self.cell(sh, k)
+        if isinstance(raw, dict) and raw.get("sp") and "v" in raw and self.kept(sh, raw["sp"]):  # 다시 계산하지 않는 동적 배열이 넘친 값
+            v = raw["v"]
+            return FErr(v) if isinstance(v, str) and v in ERRS else v
         v = raw.get("v") if isinstance(raw, dict) and not raw.get("sp") else None if isinstance(raw, dict) else raw
         if v is None:
             v = self.spilled(sh, r, c)
@@ -541,6 +580,18 @@ class Calc:
             return self.memo[key]
         if key in self.busy:
             return FErr("#REF!")  # 순환 참조
+        if self.kept(sh, k):  # 저장된 값 그대로 - 넘친 범위 크기는 넘친 칸(sp)에서
+            sv = sh["cells"][k].get("v")
+            v = FErr(sv) if isinstance(sv, str) and sv in ERRS else sv
+            if self.is_dyn(sh["cells"][k]):
+                p, h, w = parse_ref(k), 1, 1
+                for kk, x in sh["cells"].items():
+                    q = parse_ref(kk) if isinstance(x, dict) and x.get("sp") == k else None
+                    if q:
+                        h, w = max(h, q[0] - p[0] + 1), max(w, q[1] - p[1] + 1)
+                self.extent[key] = (h, w)
+            self.memo[key] = v
+            return v
         self.busy.add(key)
         self.at.append(parse_ref(k))
         f = sh["cells"][k]["f"]
@@ -632,6 +683,8 @@ class Calc:
             return self.rng(("range", n[1], n[2], n[3], n[2] + h - 1, n[3] + w - 1), sh)
         if k == "sref":  # 표 구조적 참조 → 셀·범위
             return self.ev(self.sref(n, sh), sh)
+        if k == "span":  # A1:INDEX(…) - 두 참조를 감싸는 범위
+            return self.ev(self.refnode(n, sh), sh)
         if k == "name":
             for sc in reversed(self.scope):
                 if n[1] in sc:
@@ -729,7 +782,7 @@ class Calc:
         """집계 인수 - 참조·범위 안은 숫자만(글·빈 칸 무시, 오류는 그대로), 직접 쓴 값은 숫자로. mode count·counta·blank."""
         out = []
         for a in args:
-            a = self.deref(a, sh)
+            a = self.refish(a, sh)
             is_ref = a[0] in ("ref", "range", "arr")
             v = self.ev(a, sh)
             for x in (v.vals if isinstance(v, Rng) else [v]):
@@ -761,20 +814,60 @@ class Calc:
         v = self.ev(a, sh)
         return v if isinstance(v, Rng) else Rng([[v]])
 
+    def refish(self, n, sh):
+        """참조를 돌려주는 함수(INDEX·OFFSET·INDIRECT·CHOOSE·A1:INDEX(…))면 그 참조 노드 - SUM 등이 범위처럼(글·논리는 건너뜀) 보게. 아니면 그대로."""
+        n = self.deref(n, sh)
+        if (n[0] == "fn" and n[1] in REFFN) or n[0] == "span":
+            try:
+                return self.refnode(n, sh)
+            except FErr:
+                pass
+        return n
+
     def refnode(self, n, sh):
-        """INDIRECT·OFFSET·이름 정의 → 참조 노드(ref·range). 다른 함수가 범위로 쓸 수 있게."""
+        """INDIRECT·OFFSET·INDEX·CHOOSE·A1:B(…)·이름 정의 → 참조 노드(ref·range). 다른 함수가 범위로 쓸 수 있게."""
         n = self.deref(n, sh)
         if n[0] in ("ref", "range"):
             return n
+        if n[0] == "sref":
+            return self.sref(n, sh)
         if n[0] == "fn" and n[1] == "INDIRECT":
-            txt = to_str(self.one(n[2], 0, sh))
-            try:
-                node = parse(txt)
-            except FErr:
-                raise FErr("#REF!")
-            if node[0] not in ("ref", "range"):
+            A = n[2]
+            txt = to_str(self.one(A, 0, sh)).strip()
+            a1 = to_bool(self.one(A, 1, sh)) if len(A) > 1 else True
+            if not a1:
+                node = r1c1(txt, self.at[-1] if self.at else (0, 0))
+            else:
+                try:
+                    node = parse(txt)
+                except FErr:
+                    raise FErr("#REF!")
+            if node is not None and node[0] == "name":  # 이름 정의 INDIRECT("매출")
+                d = self.deref(node, sh)
+                if d is not node and d[0] in ("ref", "range"):
+                    node = d
+            if node is None or node[0] not in ("ref", "range"):
                 raise FErr("#REF!")
             return node
+        if n[0] == "fn" and n[1] == "INDEX":  # INDEX(범위, 행, 열) - 참조 꼴(A1:INDEX(…) · SUM(INDEX(…, 0, 2)))
+            base = self.refnode(n[2][0], sh)
+            s = self.sheet(base[1], sh) or sh
+            r1, c1, r2, c2 = self.bounds(base, s) if base[0] == "range" else (base[2], base[3], base[2], base[3])
+            a, b, e, f = index_box(r2 - r1 + 1, c2 - c1 + 1, n[2], self, sh)
+            return ("ref", base[1], r1 + a, c1 + b) if a == e and b == f else ("range", base[1], r1 + a, c1 + b, r1 + e, c1 + f)
+        if n[0] == "fn" and n[1] == "CHOOSE":
+            i = int(to_num(self.one(n[2], 0, sh)))
+            if i < 1 or i >= len(n[2]):
+                raise FErr("#VALUE!")
+            return self.refnode(n[2][i], sh)
+        if n[0] == "span":  # 두 참조를 감싸는 범위 - 같은 탭이어야
+            a, b = self.refnode(n[1], sh), self.refnode(n[2], sh)
+            sa, sb = self.sheet(a[1], sh), self.sheet(b[1], sh)
+            if sa is None or sa is not sb:
+                raise FErr("#REF!")
+            box = lambda x: self.bounds(x, sa) if x[0] == "range" else (x[2], x[3], x[2], x[3])  # noqa: E731
+            p, q = box(a), box(b)
+            return ("range", a[1], min(p[0], q[0]), min(p[1], q[1]), max(p[2], q[2]), max(p[3], q[3]))
         if n[0] == "fn" and n[1] == "OFFSET":
             A = n[2]
             base = self.refnode(A[0], sh)
@@ -857,7 +950,7 @@ def _row_col(which):
             if which == 0:
                 return Rng([[r + 1] for r in range(r1, r2 + 1)]) if r2 > r1 else r1 + 1
             return Rng([[k + 1 for k in range(c1, c2 + 1)]]) if c2 > c1 else c1 + 1
-        if n[0] == "fn" and n[1] in ("INDIRECT", "OFFSET"):
+        if (n[0] == "fn" and n[1] in REFFN) or n[0] in ("span", "sref"):
             return f(c, [c.refnode(n, sh)], sh)
         raise FErr("#VALUE!")
     return f
@@ -881,7 +974,10 @@ def _subtotal(c, A, sh):
 
 def _rows_cols(which):
     def f(c, A, sh):
-        r = c.area(A[0], sh)
+        n = c.refish(A[0], sh)
+        if n[0] == "range" and n[4 + which] < 0:  # 열 전체 A:A = 1048576 행 · 행 전체 1:1 = 16384 열
+            return 1048576 - n[2] if which == 0 else 16384 - n[3]
+        r = c.area(n, sh)
         return len(r.rows) if which == 0 else len(r.rows[0]) if r.rows else 0
     return f
 
@@ -976,7 +1072,7 @@ def _choose(c, A, sh):
     i = int(to_num(c.one(A, 0, sh)))
     if i < 1 or i >= len(A):
         raise FErr("#VALUE!")
-    return c.one(A, i, sh)
+    return c.ev(A[i], sh)  # 고른 인수 그대로(범위도 - SUM(CHOOSE(2, A1:A3, B1:B3)))
 
 
 def _ifagg(kind):
@@ -1024,24 +1120,148 @@ def _product(c, A, sh):
     return p
 
 
+# ---------------------------------------------------------------- 조회 - MATCH·VLOOKUP·HLOOKUP·LOOKUP·XMATCH·XLOOKUP 이 같이 쓴다(sheetcalc.js 와 같은 규칙)
+REFFN = {"INDEX", "OFFSET", "INDIRECT", "CHOOSE"}  # 참조를 돌려줄 수 있는 함수
+
+
+def _same(v, look):
+    """찾는 값과 비교할 수 있는 칸 - 빈 칸·오류·형(숫자/글/논리)이 다른 칸은 건너뛴다."""
+    return v is not None and not isinstance(v, FErr) and rank(v) == rank(look)
+
+
+def _exact_ok(look, wild):
+    """정확히 같은 값 찾기 - 글은 대소문자 무시, wild 면 ? * ~ 와일드카드(글끼리만)."""
+    if wild and isinstance(look, str) and has_wild(look):
+        rx = wild_rx(look)
+        return lambda v: isinstance(v, str) and bool(rx.match(v))
+    return lambda v: _same(v, look) and compare(v, look, "=")
+
+
+def _bsearch(look, vals, desc):
+    """근사 일치 이진 탐색(엑셀 MATCH 1·-1 · VLOOKUP TRUE · LOOKUP · XMATCH 2/-2) - 정렬돼 있다고 보고 반씩 좁힌다.
+    오름차순이면 찾는 값 이하 중 마지막, desc(내림차순)이면 이상 중 마지막 - 같은 값이 여럿이면 마지막 칸. 없으면 -1.
+    형이 다른 칸은 가운데서 아래로(없으면 위로) 건너뛴다 - 정렬되지 않은 자료에서는 엑셀처럼 뜻밖의 칸이 나올 수 있다."""
+    lo, hi, best = 0, len(vals) - 1, -1
+    while lo <= hi:
+        mid = (lo + hi) >> 1
+        m = mid
+        while m <= hi and not _same(vals[m], look):
+            m += 1
+        if m > hi:
+            m = mid - 1
+            while m >= lo and not _same(vals[m], look):
+                m -= 1
+            if m < lo:
+                break
+        if compare(vals[m], look, ">=" if desc else "<="):
+            best, lo = m, m + 1
+        else:
+            hi = m - 1
+    return best
+
+
 def _match_pos(look, vals, mode):
+    """MATCH·VLOOKUP 위치(0 부터) - mode 0 정확(와일드카드) · 1 오름차순 근사 · -1 내림차순 근사. 빈 칸을 찾으면 #N/A."""
+    if look is None:
+        raise FErr("#N/A")
     if mode == 0:
-        ok = criteria(look) if isinstance(look, str) and re.search(r"[*?]", look) else (lambda v: compare(v, look, "=") and rank(v) == rank(look))
+        ok = _exact_ok(look, True)
         for i, v in enumerate(vals):
             if ok(v):
                 return i
         raise FErr("#N/A")
-    best = None
-    for i, v in enumerate(vals):
-        if v is None or rank(v) != rank(look):
-            continue
-        if (mode == 1 and compare(v, look, "<=")) or (mode == -1 and compare(v, look, ">=")):
-            best = i
-        elif best is not None:
-            break
-    if best is None:
+    i = _bsearch(look, vals, mode < 0)
+    if i < 0:
         raise FErr("#N/A")
+    return i
+
+
+def _xfind(look, vals, mode, search):
+    """XMATCH·XLOOKUP 찾기 → 위치(0 부터) 또는 -1. mode 0 정확 · -1 정확 또는 다음 작은 값 · 1 정확 또는 다음 큰 값 · 2 와일드카드 /
+    search 1 처음부터 · -1 끝부터 · 2 이진(오름차순) · -2 이진(내림차순). 다음 작은/큰 값이 여럿이면 찾는 순서로 처음 것."""
+    if mode not in (0, -1, 1, 2) or search not in (1, -1, 2, -2):
+        raise FErr("#VALUE!")
+    if look is None:
+        return -1
+    if abs(search) == 2:
+        if mode == 2:
+            raise FErr("#VALUE!")  # 와일드카드는 이진 탐색과 함께 쓸 수 없다
+        desc = search < 0
+        i = _bsearch(look, vals, desc)
+        if i >= 0 and compare(vals[i], look, "="):
+            return i
+        if mode == 0:
+            return -1
+        if (mode == -1) != desc:
+            return i
+        return next((j for j in range(i + 1, len(vals)) if _same(vals[j], look)), -1)
+    idx = list(range(len(vals)))[::-1 if search < 0 else 1]
+    ok = _exact_ok(look, mode == 2)
+    hit = next((i for i in idx if ok(vals[i])), None)
+    if hit is not None:
+        return hit
+    if mode not in (1, -1):
+        return -1
+    best = -1
+    for i in idx:
+        if _same(vals[i], look) and compare(vals[i], look, ">" if mode == 1 else "<") and (best < 0 or compare(vals[i], vals[best], "<" if mode == 1 else ">")):
+            best = i
     return best
+
+
+def index_box(h, w, A, c, sh):
+    """INDEX 고르기 - h×w 영역에서 행·열(0 또는 생략 = 그 줄 전체) → (r1, c1, r2, c2)(영역 안, 0 부터). 한 행 영역에 수 하나면 열 위치.
+    음수 #VALUE! · 영역 밖 #REF! · 영역 번호(넷째 인수)는 1 만."""
+    def num(i):
+        return int(to_num(c.one(A, i, sh))) if i < len(A) and A[i] != ("lit", None) else 0
+    r, k = num(1), num(2)
+    if len(A) > 3 and (num(3) or 1) != 1:
+        raise FErr("#REF!")
+    if len(A) <= 2 and h == 1:
+        r, k = 0, r
+    if r < 0 or k < 0:
+        raise FErr("#VALUE!")
+    if r > h or k > w:
+        raise FErr("#REF!")
+    return (r - 1 if r else 0, k - 1 if k else 0, r - 1 if r else h - 1, k - 1 if k else w - 1)
+
+
+_R1C1 = re.compile(r"^(?:('(?:[^']|'')+'|[^!:]+)!)?R(\[-?\d+\]|\d+)?C(\[-?\d+\]|\d+)?(?::R(\[-?\d+\]|\d+)?C(\[-?\d+\]|\d+)?)?$", re.I)
+
+
+def r1c1(s, at):
+    """R1C1 주소 글(INDIRECT(…, FALSE)) → 참조 노드. R2C3 절대 · R[-1]C[2] 상대(at = 계산하는 칸) · 'Sheet 2'!R1C1:R2C2 · 못 읽으면 None."""
+    m = _R1C1.match(str(s).strip())
+    if not m:
+        return None
+    tab = m.group(1)
+    if tab:
+        tab = re.sub(r"^'|'$", "", tab).replace("''", "'")
+
+    def one(x, base):
+        return base if x is None else base + int(x[1:-1]) if x[0] == "[" else int(x) - 1
+    r1, c1 = one(m.group(2), at[0]), one(m.group(3), at[1])
+    if r1 < 0 or c1 < 0:
+        return None
+    if ":" not in m.group(0):
+        return ("ref", tab, r1, c1)
+    r2, c2 = one(m.group(4), at[0]), one(m.group(5), at[1])
+    if r2 < 0 or c2 < 0:
+        return None
+    return ("range", tab, min(r1, r2), min(c1, c2), max(r1, r2), max(c1, c2))
+
+
+def _tab_ref(t):
+    """ADDRESS 의 탭 이름 - 글자·숫자·밑줄·점이 아닌 것이 있거나 숫자로 시작하면 작은따옴표로 감싼다."""
+    if re.fullmatch(r"[^\W\d][\w.]*", t) and not re.fullmatch(r"[A-Za-z]{1,3}\d+", t) and not re.fullmatch(r"[Rr]\d*[Cc]\d*", t):
+        return t
+    return "'" + t.replace("'", "''") + "'"
+
+
+def _raise(v):
+    if isinstance(v, FErr):
+        raise v
+    return v
 
 
 def _vlookup(horiz):
@@ -1050,51 +1270,87 @@ def _vlookup(horiz):
         idx = int(to_num(c.one(A, 2, sh)))
         approx = to_bool(c.one(A, 3, sh, True)) if len(A) > 3 else True
         rows = tbl.rows if not horiz else [list(x) for x in zip(*tbl.rows)]
-        if idx < 1 or idx > (len(rows[0]) if rows else 0):
+        if idx < 1:
+            raise FErr("#VALUE!")  # 열(행) 번호 1 미만 #VALUE! · 표 너비 밖 #REF!
+        if idx > (len(rows[0]) if rows else 0):
             raise FErr("#REF!")
         pos = _match_pos(look, [r[0] for r in rows], 1 if approx else 0)
-        v = rows[pos][idx - 1]
-        if isinstance(v, FErr):
-            raise v
-        return v
+        return _raise(rows[pos][idx - 1])
     return f
 
 
 def _match(c, A, sh):
-    look, vals = c.one(A, 0, sh), c.area(A[1], sh).vals
-    mode = int(to_num(c.one(A, 2, sh, 1))) if len(A) > 2 else 1
-    return _match_pos(look, vals, mode) + 1
+    """찾는 범위는 한 줄(2차원이면 #N/A) · 방식 생략 = 1(오름차순 근사) · 비운 인수(MATCH(x, r, )) = 0."""
+    look, a = c.one(A, 0, sh), c.area(A[1], sh)
+    t = int(to_num(c.one(A, 2, sh, 1))) if len(A) > 2 else 1
+    if len(a.rows) > 1 and len(a.rows[0]) > 1:
+        raise FErr("#N/A")
+    return _match_pos(look, a.vals, (t > 0) - (t < 0)) + 1
 
 
 def _index(c, A, sh):
-    tbl = c.area(A[0], sh)
-    r = int(to_num(c.one(A, 1, sh, 0))) if len(A) > 1 else 0
-    k = int(to_num(c.one(A, 2, sh, 0))) if len(A) > 2 else 0
-    if len(tbl.rows) == 1 and len(A) == 2:  # 한 줄 범위는 두 번째 인수가 열 위치
-        r, k = 1, r
-    if r < 0 or k < 0 or r > len(tbl.rows) or (tbl.rows and k > len(tbl.rows[0])):
-        raise FErr("#REF!")
-    v = tbl.rows[max(r, 1) - 1][max(k, 1) - 1]
-    if isinstance(v, FErr):
-        raise v
-    return v
+    """행·열 0(또는 생략) = 그 줄 전체(배열) - 참조 꼴(A1:INDEX(…) · SUM(INDEX(…)))은 refnode."""
+    t = c.area(A[0], sh)
+    r1, c1, r2, c2 = index_box(len(t.rows), len(t.rows[0]), A, c, sh)
+    if r1 == r2 and c1 == c2:
+        return _raise(t.rows[r1][c1])
+    return Rng([row[c1:c2 + 1] for row in t.rows[r1:r2 + 1]])
+
+
+def _lookup(c, A, sh):
+    """근사 일치만(이하 중 가장 큰 - 이진 탐색). 벡터 꼴 LOOKUP(값, 찾는 줄, 결과 줄) · 배열 꼴 LOOKUP(값, 표) = 넓으면 첫 행 → 끝 행, 아니면 첫 열 → 끝 열."""
+    look, a = c.one(A, 0, sh), c.area(A[1], sh)
+    h, w = len(a.rows), len(a.rows[0])
+    wide = w > h
+    keys = a.rows[0] if wide else [r[0] for r in a.rows]
+    if len(A) > 2:
+        r = c.area(A[2], sh)
+        res = r.rows[0] if len(r.rows) == 1 else [x[0] for x in r.rows]
+    else:
+        res = a.rows[h - 1] if wide else [r[w - 1] for r in a.rows]
+    if look is None:
+        raise FErr("#N/A")
+    i = _bsearch(look, keys, False)
+    if i < 0 or i >= len(res):
+        raise FErr("#N/A")
+    return _raise(res[i])
 
 
 def _xlookup(c, A, sh):
-    look, src, ret = c.one(A, 0, sh), c.area(A[1], sh).vals, c.area(A[2], sh)
-    try:
-        i = _match_pos(look, src, 0)
-    except FErr:
-        if len(A) > 3 and A[3] != ("lit", None):
-            return c.one(A, 3, sh)
-        raise
-    rv = ret.rows[i] if len(ret.rows) == len(src) and len(ret.rows) > 1 else [ret.vals[i]] if len(ret.vals) == len(src) else None
-    if rv is None:
+    """XLOOKUP(값, 찾는 줄, 돌려줄 범위, [없을 때], [방식 0], [찾는 순서 1]) - 돌려줄 범위가 여러 열(행)이면 그 행(열) 전체."""
+    look, la, ra = c.one(A, 0, sh), c.area(A[1], sh), c.area(A[2], sh)
+    lh, lw = len(la.rows), len(la.rows[0])
+    if lh > 1 and lw > 1:
         raise FErr("#VALUE!")
-    v = rv[0]
-    if isinstance(v, FErr):
-        raise v
-    return v
+    vert = lw == 1 and (lh > 1 or len(ra.rows) == 1)
+    if (len(ra.rows) != lh) if vert else (len(ra.rows[0]) != lw):
+        raise FErr("#VALUE!")
+    i = _xfind(look, la.vals, int(to_num(_opt(c, A, 4, sh, 0))), int(to_num(_opt(c, A, 5, sh, 1))))
+    if i < 0:
+        if len(A) > 3 and A[3] != ("lit", None):
+            return c.ev(A[3], sh)
+        raise FErr("#N/A")
+    out = [list(ra.rows[i])] if vert else [[r[i]] for r in ra.rows]
+    return _raise(out[0][0]) if len(out) == 1 and len(out[0]) == 1 else Rng(out)
+
+
+def _address(c, A, sh):
+    """ADDRESS(행, 열, [1 $A$1 · 2 A$1 · 3 $A1 · 4 A1], [A1 꼴 TRUE / R1C1 FALSE], [탭 이름])."""
+    r, k = int(to_num(c.one(A, 0, sh))), int(to_num(c.one(A, 1, sh)))
+    ab, a1, st = int(to_num(_opt(c, A, 2, sh, 1))), to_bool(_opt(c, A, 3, sh, True)), _opt(c, A, 4, sh, None)
+    if r < 1 or k < 1 or r > 1048576 or k > 16384 or ab < 1 or ab > 4:
+        raise FErr("#VALUE!")
+    ra, ca = ab in (1, 2), ab in (1, 3)
+    s = (("$" if ca else "") + col_name(k - 1) + ("$" if ra else "") + str(r)) if a1 else ("R" + (str(r) if ra else f"[{r}]") + "C" + (str(k) if ca else f"[{k}]"))
+    t = "" if st is None else to_str(st)
+    return _tab_ref(t) + "!" + s if t else s
+
+
+def _randbetween(c, A, sh):
+    lo, hi = math.ceil(to_num(c.one(A, 0, sh))), math.floor(to_num(c.one(A, 1, sh)))
+    if lo > hi:
+        raise FErr("#NUM!")
+    return random.randint(lo, hi)
 
 
 def _text1(fn):
@@ -1135,7 +1391,7 @@ def _find(ci):
         what, s = to_str(c.one(A, 0, sh)), to_str(c.one(A, 1, sh))
         st = int(to_num(c.one(A, 2, sh, 1))) if len(A) > 2 else 1
         if ci:
-            rx = re.compile(re.escape(what).replace(r"\*", ".*").replace(r"\?", "."), re.I | re.S)
+            rx = wild_rx(what, False)
             m = rx.search(s, st - 1)
             if not m:
                 raise FErr("#VALUE!")
@@ -1369,6 +1625,7 @@ FUNCS = {
     "OR": lambda c, A, sh: any(to_bool(c.one(A, i, sh)) for i in range(len(A))),
     "NOT": lambda c, A, sh: not to_bool(c.one(A, 0, sh)),
     "VLOOKUP": _vlookup(False), "HLOOKUP": _vlookup(True), "MATCH": _match, "INDEX": _index, "XLOOKUP": _xlookup,
+    "LOOKUP": _lookup, "ADDRESS": _address, "RAND": lambda c, A, sh: random.random(), "RANDBETWEEN": _randbetween,
     "CONCAT": _concat, "CONCATENATE": _concat, "TEXTJOIN": _textjoin,
     "LEFT": _left, "RIGHT": _right, "MID": _mid, "LEN": _text1(len), "TRIM": _text1(lambda s: re.sub(r" +", " ", s.strip(" "))),
     "UPPER": _text1(str.upper), "LOWER": _text1(str.lower), "SUBSTITUTE": _substitute, "FIND": _find(False), "SEARCH": _find(True),
@@ -1436,14 +1693,18 @@ def format_value(v, fmt):
 
 
 # ---------------------------------------------------------------- 문서 전체 계산
-def recalc(doc):
-    """모든 탭의 수식을 계산해 v 에 넣는다(오류는 "#…" 문자열). 바뀐 셀 수."""
+def recalc(doc, keep=None):
+    """모든 탭의 수식을 계산해 v 에 넣는다(오류는 "#…" 문자열). 바뀐 셀 수.
+    keep(탭, 칸, raw) 가 참인 수식 칸은 다시 계산하지 않고 저장된 v 를 그대로 쓴다(엑셀 수동 계산 · 시트 계산 - sheetcalc.js recalc opt.keep 과 같다)."""
     c = Calc(doc)
+    c.keep = keep
     changed = 0
     no_tables = not any(s.get("tables") for s in doc.get("sheets") or [])
     for sh in doc.get("sheets") or []:
         for k, raw in (sh.get("cells") or {}).items():
             if isinstance(raw, dict) and raw.get("f"):
+                if keep is not None and keep(sh, k, raw):
+                    continue
                 v = c.cell(sh, k)
                 v = v.code if isinstance(v, FErr) else v
                 if v == "#NAME?" and raw.get("v") not in (None, "#NAME?") and (unknown_fn(raw["f"]) or unknown_name(raw["f"], c, sh)):
@@ -1517,24 +1778,13 @@ def _workday(c, A, sh):
 
 
 def _xmatch(c, A, sh):
-    look, vals = c.one(A, 0, sh), c.area(A[1], sh).vals
-    mode, order = int(to_num(_opt(c, A, 2, sh, 0))), int(to_num(_opt(c, A, 3, sh, 1)))
-    idx = list(range(len(vals)))[::-1 if order < 0 else 1]
-    if mode == 2:
-        ok = criteria(look)
-        hit = next((i for i in idx if ok(vals[i])), None)
-    else:
-        hit = next((i for i in idx if vals[i] is not None and rank(vals[i]) == rank(look) and compare(vals[i], look, "=")), None)
-        if hit is None and mode in (1, -1):
-            cand = [i for i in idx if vals[i] is not None and rank(vals[i]) == rank(look) and compare(vals[i], look, ">" if mode == 1 else "<")]
-            if cand:
-                hit = cand[0]
-                for i in cand:
-                    if compare(vals[i], vals[hit], "<" if mode == 1 else ">"):
-                        hit = i
-    if hit is None:
+    look, a = c.one(A, 0, sh), c.area(A[1], sh)
+    if len(a.rows) > 1 and len(a.rows[0]) > 1:
+        raise FErr("#VALUE!")
+    i = _xfind(look, a.vals, int(to_num(_opt(c, A, 2, sh, 0))), int(to_num(_opt(c, A, 3, sh, 1))))
+    if i < 0:
         raise FErr("#N/A")
-    return hit + 1
+    return i + 1
 
 
 def _rows(c, A, i, sh):
@@ -1889,7 +2139,7 @@ def sync_spill(doc, c):
         sid, cells = sh.get("id"), sh.get("cells") or {}
         new = {f"{col_name(cc)}{r + 1}": hit for (s, r, cc), hit in c.spill.items() if s == sid}
         for k, raw in list(cells.items()):
-            if not isinstance(raw, dict) or not raw.get("sp") or k in new:
+            if not isinstance(raw, dict) or not raw.get("sp") or k in new or c.kept(sh, raw["sp"]):  # 다시 계산하지 않는 기준 칸이면 넘친 값을 그대로
                 continue
             a, p, ap = cells.get(raw["sp"]), parse_ref(k), parse_ref(raw["sp"])
             gone = not (isinstance(a, dict) and a.get("f")) or (p and ap and p[0] >= ap[0] and p[1] >= ap[1])

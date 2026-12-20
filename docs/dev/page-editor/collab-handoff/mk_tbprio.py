@@ -69,10 +69,10 @@ SHW = lambda wd, cond, extra="": dict(
 SH = [
     dict(name="  (준비) 시트 아주 넓은 창(2600) - 원래 순서 기록", cdp=SIZE(2600),
          js=SH1 + "window.__sfull=VISK(); return J({n:window.__sfull.length,pop:POPK().length,full:PSET(window.__sfull)});", dump=True),
-    dict(name="⑨ 시트 넓은 창 - ⋯ 없음 · 구분선 말고 모든 단위에 data-prio(sheetx 단추: 서식 복사 5 · 자동 합계 4 · 정렬 3 · 데이터 2 · 찾기 1 - f8632dd) · 첫 로드 B I U S 가 #undoSep 바로 뒤(unpop)",
-         js=SH1 + "const m=MORE(); const noP=ITEMS().filter(n=>KEY(n)!=='sep'&&n.dataset.prio==null&&!n.hidden).map(KEY); const xi=ITEMS().findIndex(n=>n.id==='xPaint'); const xs=ITEMS().slice(xi).filter(n=>KEY(n)!=='sep'&&!n.hidden).map(n=>+n.dataset.prio); if(J(xs)!==J([5,4,3,2,1])) return J({xs}); const u=q('#undoSep'); const after=[];let n=u&&u.nextElementSibling; for(let i=0;i<4&&n;i++,n=n.nextElementSibling) after.push(n.dataset.t);"
+    dict(name="⑨ 시트 넓은 창 - ⋯ 없음 · 구분선 말고 모든 단위에 data-prio(sheetx 단추: 서식 복사 5 · 자동 합계 4 · 계산 ▾ 1(#xCalc - Σ 바로 뒤 · 2c3f548) · 정렬 3 · 데이터 2 · 찾기 1 - f8632dd) · 첫 로드 B I U S 가 #undoSep 바로 뒤(unpop)",
+         js=SH1 + "const m=MORE(); const noP=ITEMS().filter(n=>KEY(n)!=='sep'&&n.dataset.prio==null&&!n.hidden).map(KEY); const xi=ITEMS().findIndex(n=>n.id==='xPaint'); const xs=ITEMS().slice(xi).filter(n=>KEY(n)!=='sep'&&!n.hidden).map(n=>+n.dataset.prio); const xc=q('#xCalc'); if(J(xs)!==J([5,4,1,3,2,1])||!xc||xc.previousElementSibling.textContent!=='Σ'||xc.nextElementSibling.id!=='xSort') return J({xs,xc:!!xc}); const u=q('#undoSep'); const after=[];let n=u&&u.nextElementSibling; for(let i=0;i<4&&n;i++,n=n.nextElementSibling) after.push(n.dataset.t);"
             " return (!m||m.hidden)&&POPK().length===0&&!noP.length&&J(after)===J(['b','i','u','s'])&&u.parentNode===T()||J({noP,after,pop:POPK()});"),
-    SHW(1300, "has('t:grid')&&vis('t:b')", "눈금선 ⋯ · 낮은 prio 부터(보이는 최소 ≥ ⋯ 안 최대)"),
+    SHW(1300, "has('t:grid')&&has('#xCalc')&&vis('t:b')", "눈금선 · 계산 ▾(prio 1) ⋯ · 낮은 prio 부터(보이는 최소 ≥ ⋯ 안 최대)"),
     SHW(1100, "['t:merge','t:rowcol','t:freeze','t:grid'].every(has)", "병합 · 행열 · 틀 고정 ⋯"),
     SHW(900, "['nf:inc','nf:dec','t:border','t:borderlast'].every(has)", "자릿수 · 테두리(왼쪽+▾) ⋯"),
     SHW(700, "['t:b','t:i','t:u','t:s','t:color','t:fill','last:c','last:hl'].every(vis)&&has('#undoBtn')&&has('#fmtSel')", "↶↷ · 표시 형식 ⋯ · 서식 핵심(B I U S 글자색 배경 - prio 10) 남음"),

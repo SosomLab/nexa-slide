@@ -577,6 +577,9 @@ def _export(deck, out, macros, tmp):
         wb.add_vba_project(str(vba))
         wb.set_vba_name(deck["macros"].get("codeName") or "ThisWorkbook")
     wb.set_properties({"title": deck.get("title") or deck.get("id") or ""})
+    mode = (deck.get("calc") or {}).get("mode") if isinstance(deck.get("calc"), dict) else None
+    if mode in ("manual", "autoNoTable"):  # 계산 옵션(수식 → 계산 옵션) - 수동이면 엑셀이 열 때 다시 계산하지 않고 위에서 계산한 값을 쓴다
+        wb.set_calc_mode("manual" if mode == "manual" else "auto_except_tables")
     cache, used = {}, set()
     doc_key = str(deck.get("id") or deck.get("title") or "")  # 댓글 GUID 의 바탕(같은 문서 = 같은 GUID)
 

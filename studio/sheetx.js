@@ -291,28 +291,31 @@
   const filterClear = () => setFilter((t) => { delete t.filter.cols; }, (t) => `필터 조건을 모두 지웠습니다 · ${shownMsg(t)}`);
   const filterReapply = () => setFilter(() => {}, shownMsg);
   function setCrit(c, cr) { setFilter((t) => { const cols = (t.filter.cols = t.filter.cols || {}); const L = X().colName(c); if (cr) cols[L] = cr; else delete cols[L]; }, shownMsg); }
+  /** 필터 ▼ 단추의 자리 - 머리 칸(td) 안쪽 가장자리에서 띄울 px(right·bottom). 단추는 칸 안의 요소라 칸과 한 몸으로 움직인다(틀 고정 sticky · 가로·세로 스크롤 · 가상 스크롤).
+   *  box = 단추가 든 td 의 상자(병합이면 병합 범위)의 rectOf · one = 머리 행 · 그 열 한 칸의 rectOf - 병합 칸이면 그 열의 오른쪽 끝 · 머리 행의 아래 끝에 맞춘다.
+   *  틀 고정 경계 칸(fzr · fzc)은 선이 2px 라 1px 덜 띄운다 - 어느 칸이든 단추 끝이 칸 끝에서 1px 안(옛 자리와 같다) */
+  function fltOff(box, one, thickR, thickB) {
+    return { right: box.x + box.w - (one.x + one.w) - (thickR ? 1 : 0), bottom: box.y + box.h - (one.y + one.h) - (thickB ? 1 : 0) };
+  }
+  /** 필터 ▼ 단추 - 머리 행 칸(td) 안에 넣는다. 전에는 #gridIn 위 겹층(#fltLay)에 두고 스크롤 이벤트로 좌표를 다시 계산해(placeFilterBtns) 틀 고정 머리글을 따라가게 했는데,
+   *  스크롤은 합성기가 먼저 화면을 옮기고 scroll 이벤트는 그 뒤 프레임에 와서, 그 사이 단추가 내용과 같이 밀려(데이터 행 위에 떠) 있다가 제자리로 돌아왔다(사용자 2026-12-20).
+   *  칸 안에 두면 sticky 칸과 같은 합성 층이라 한 프레임도 어긋나지 않는다. 격자를 다시 그리면(renderGrid - 가상 스크롤 · 확대 포함) 끝에서 다시 붙인다.
+   *  tbody 에 옛 겹층 이름(fltLay)을 붙여 둔다 - 선택자 #fltLay .flt 가 그대로 맞는다 */
   function renderFilterBtns() {
-    let lay = $("#fltLay"); const x = X(); if (!x) return;
-    if (!lay) { lay = document.createElement("div"); lay.id = "fltLay"; $("#gridIn").appendChild(lay); }
-    const sh = x.sheet(), g = fRange(sh);
-    if (!g) { lay.innerHTML = ""; return; }
-    const out = [], cols = sh.filter.cols || {};
+    const x = X(); if (!x) return;
+    for (const b of document.querySelectorAll("#grid .flt")) b.remove();
+    for (const t of document.querySelectorAll("#grid td.fh")) t.classList.remove("fh");
+    const body = $("#grid tbody"); if (!body) return;
+    body.id = "fltLay";
+    const sh = x.sheet(), g = fRange(sh); if (!g) return;
+    const cols = sh.filter.cols || {};
     for (let c = g.c1; c <= g.c2; c++) {
       if (x.colHidden(sh, c)) continue;
-      const R = x.rectOf({ r1: g.r1, c1: c, r2: g.r1, c2: c }), on = !!cols[x.colName(c)];
-      out.push(`<button class="flt${on ? " on" : ""}" data-fc="${c}" data-fr="${g.r1}" data-x="${R.x + R.w - 17}" data-y="${R.y + R.h - 17}" style="left:${R.x + R.w - 17}px;top:${R.y + R.h - 17}px" title="${on ? "필터 걸림 - " : ""}값 고르기·조건·정렬">${on ? "⏷" : "▼"}</button>`);
-    }
-    lay.innerHTML = out.join("");
-    placeFilterBtns();
-  }
-  /** 틀 고정 - 머리글 칸이 고정(sticky)이면 단추도 그 칸을 따라간다(선택 표시와 같은 길 = paneOf). 스크롤 쪽 단추가 고정 칸 밑으로 들어가면 감춘다.
-   *  전에는 단추가 내용과 같이 스크롤돼 고정된 머리글을 떠나 위로 올라갔다(사용자 2026-12-04) */
-  function placeFilterBtns() {
-    const x = X(); if (!x || !x.paneOf) return;
-    for (const b of document.querySelectorAll("#fltLay .flt, #dvLay i, #dvBtn[data-fr]")) {  // 유효성 ▼·목록 밖 값 삼각형도 같은 길
-      const p = x.paneOf(+b.dataset.fr, +b.dataset.fc), l = +b.dataset.x + p.dx, t = +b.dataset.y + p.dy;
-      b.style.left = l + "px"; b.style.top = t + "px";
-      b.style.visibility = (p.cx != null && l < p.cx) || (p.cy != null && t < p.cy) ? "hidden" : "";
+      const m = x.mergeAt(sh, g.r1, c), a = m || { r1: g.r1, c1: c, r2: g.r1, c2: c };
+      const td = body.querySelector(`td[data-r="${a.r1}"][data-c="${a.c1}"]`); if (!td) continue;  // 가상 스크롤로 빠진 행 · 숨긴 머리 행 - 다시 그릴 때 붙는다
+      const on = !!cols[x.colName(c)], o = fltOff(x.rectOf(a), x.rectOf({ r1: g.r1, c1: c, r2: g.r1, c2: c }), td.classList.contains("fzc"), td.classList.contains("fzr"));
+      td.classList.add("fh");
+      td.insertAdjacentHTML("beforeend", `<button class="flt${on ? " on" : ""}" data-fc="${c}" data-fr="${g.r1}" style="right:${o.right}px;bottom:${o.bottom}px" title="${on ? "필터 걸림 - " : ""}값 고르기·조건·정렬">${on ? "⏷" : "▼"}</button>`);
     }
   }
   function filterMenu(btn, c) {
@@ -503,32 +506,39 @@
     const out = []; x.eachCell(g, (r, c, k) => { const t = N().display(N().effCell(sh.cells[k])); if (t !== "" && !out.includes(t)) out.push(t); });
     return out;
   }
+  /** 유효성 ▼ 의 자리 - 활성 칸(td) 안쪽 오른쪽 아래(right · bottom px). 칸 안의 요소라 칸과 한 몸으로 움직인다(틀 고정 sticky · 스크롤 · 가상 스크롤).
+   *  채우기 손잡이(칸 오른쪽 아래 모서리 · 안쪽 5px)와 칸 테두리(#curBox 2px)를 비켜 오른쪽 5 · 아래 2 띄운다. 같은 칸에 필터 ▼ 가 있으면 그 왼쪽(17)에 */
+  function dvOff(hasFlt) { return { right: hasFlt ? 17 : 5, bottom: 2 }; }
+  /** 유효성 ▼ - 활성 칸 td 안에 넣는다. 전에는 #gridIn 위에 절대 좌표로 두고 틀 고정이면 scroll 이벤트로 좌표를 되돌려(placeFilterBtns) 스크롤 때 딸려 갔다 돌아왔다(필터 ▼ 와 같은 까닭).
+   *  칸을 옮기면(onSel) 새 칸으로 옮겨 붙이고, 격자를 다시 그리면(renderGrid → onGrid) 다시 붙인다. 감출 때(유효성 없음 · 편집 중 · 칸이 그려지지 않음)는 #gridIn 에 숨겨 둔다(늘 있다 - Alt+↓ · 시나리오가 hidden 을 본다) */
   function renderDv() {
     const x = X(); if (!x) return;
-    let b = $("#dvBtn"); if (!b) { b = document.createElement("button"); b.id = "dvBtn"; b.textContent = "▼"; b.title = "목록에서 고르기 (Alt+↓)"; $("#gridIn").appendChild(b); }
+    let b = $("#dvBtn"); if (!b) { b = document.createElement("button"); b.id = "dvBtn"; b.textContent = "▼"; b.title = "목록에서 고르기 (Alt+↓)"; b.hidden = true; $("#gridIn").appendChild(b); }
+    for (const t of document.querySelectorAll("#grid td.dvh")) t.classList.remove("dvh");
     const S = N().S, sh = x.sheet(), dv = dvAt(sh, S.cur.r, S.cur.c);
-    if (!dv || S.edit) { b.hidden = true; return; }
-    const R = x.rectOf({ r1: S.cur.r, c1: S.cur.c, r2: S.cur.r, c2: S.cur.c });
-    Object.assign(b.dataset, { fr: S.cur.r, fc: S.cur.c, x: R.x + R.w + 1, y: R.y + R.h - 18 });
-    Object.assign(b.style, { left: R.x + R.w + 1 + "px", top: R.y + R.h - 18 + "px" }); b.hidden = false;
-    placeFilterBtns();
+    const m = x.mergeAt(sh, S.cur.r, S.cur.c) || { r1: S.cur.r, c1: S.cur.c };
+    const td = dv && !S.edit ? $(`#grid td[data-r="${m.r1}"][data-c="${m.c1}"]`) : null;
+    if (!td) { b.hidden = true; if (b.parentNode !== $("#gridIn")) $("#gridIn").appendChild(b); return; }
+    const o = dvOff(!!td.querySelector(".flt"));
+    Object.assign(b.dataset, { fr: S.cur.r, fc: S.cur.c }); Object.assign(b.style, { right: o.right + "px", bottom: o.bottom + "px" });
+    td.classList.add("dvh"); if (b.parentNode !== td) td.appendChild(b); b.hidden = false;
   }
-  function dvMarks() {  // 목록에 없는 값 - 칸 오른쪽 위 붉은 삼각형
+  /** 목록에 없는 값 - 칸 왼쪽 위 붉은 삼각형(td.dvx 의 .cv::before). 칸의 표지라 칸과 한 몸으로 움직인다(전에는 #gridIn 위 겹층 #dvLay 에 절대 좌표 · 스크롤 이벤트로 되돌림).
+   *  자리 - 오른쪽 위는 메모(td.nt ::after) · 댓글(td.cm ::before), 오른쪽 아래는 필터 · 유효성 ▼ 라 왼쪽 위에 둔다 */
+  function dvMarks() {
     const x = X(); if (!x) return;
-    let lay = $("#dvLay"); if (!lay) { lay = document.createElement("div"); lay.id = "dvLay"; $("#gridIn").appendChild(lay); }
-    const sh = x.sheet(), out = [];
+    for (const t of document.querySelectorAll("#grid td.dvx")) t.classList.remove("dvx");
+    const sh = x.sheet();
     for (const dv of sh.validations || []) {
       const items = new Set(dvItems(dv));
       for (const part of String(dv.range || "").split(/\s+/)) {
         const g = x.parseRange(part); if (!g) continue;
         x.eachCell(x.clampRange(g), (r, c, k) => {
           const t = N().display(N().effCell(sh.cells[k])); if (t === "" || items.has(t)) return;
-          const R = x.rectOf({ r1: r, c1: c, r2: r, c2: c }); out.push(`<i data-fr="${r}" data-fc="${c}" data-x="${R.x + R.w - 7}" data-y="${R.y + 1}" style="left:${R.x + R.w - 7}px;top:${R.y + 1}px" title="목록에 없는 값"></i>`);
+          const td = $(`#grid td[data-r="${r}"][data-c="${c}"]`); if (td) td.classList.add("dvx");  // 가상 스크롤로 빠진 행 · 병합에 덮인 칸은 없다 - 다시 그릴 때 붙는다
         });
       }
     }
-    lay.innerHTML = out.join("");
-    placeFilterBtns();
   }
   function dvPick() {
     const x = X(), S = N().S, sh = x.sheet(), dv = dvAt(sh, S.cur.r, S.cur.c); if (!dv) return;
@@ -637,7 +647,9 @@
     IFERROR: ["값, 오류일 때", "오류면 대신할 값"], IFNA: ["값, #N/A 일 때", "#N/A 면 대신할 값"], SWITCH: ["식, 값1, 결과1, …, [기본]", "값에 맞는 결과"],
     CHOOSE: ["번호, 값1, 값2, …", "번호째 값"], AND: ["조건1, …", "모두 참"], OR: ["조건1, …", "하나라도 참"], NOT: ["조건", "반대"],
     VLOOKUP: ["찾을 값, 표, 열 번호, [근사=TRUE]", "세로로 찾기"], HLOOKUP: ["찾을 값, 표, 행 번호, [근사]", "가로로 찾기"], MATCH: ["찾을 값, 범위, [방식 1·0·-1]", "위치"],
-    INDEX: ["범위, 행, [열]", "그 자리의 값"], XLOOKUP: ["찾을 값, 찾을 범위, 돌려줄 범위, [없을 때]", "찾기(새)"], CONCAT: ["글1, …", "이어 붙이기"],
+    INDEX: ["범위, 행, [열]", "그 자리의 값(0 = 줄 전체)"], XLOOKUP: ["찾을 값, 찾을 범위, 돌려줄 범위, [없을 때], [0·-1·1·2], [1·-1·2·-2]", "찾기(새)"],
+    LOOKUP: ["찾을 값, 찾을 줄, [결과 줄]", "근사 찾기(오름차순)"], ADDRESS: ["행, 열, [1~4], [A1 꼴], [탭]", "주소 글"], RAND: ["", "0~1 난수(F9 마다)"],
+    RANDBETWEEN: ["아래, 위", "정수 난수(F9 마다)"], CONCAT: ["글1, …", "이어 붙이기"],
     CONCATENATE: ["글1, …", "이어 붙이기"], TEXTJOIN: ["구분자, 빈칸 무시, 글1, …", "구분자로 잇기"], LEFT: ["글, [글자 수]", "왼쪽"], RIGHT: ["글, [글자 수]", "오른쪽"],
     MID: ["글, 시작, 글자 수", "가운데"], LEN: ["글", "글자 수"], TRIM: ["글", "공백 정리"], UPPER: ["글", "대문자"], LOWER: ["글", "소문자"],
     SUBSTITUTE: ["글, 옛 글, 새 글, [몇 번째]", "바꾸기"], FIND: ["찾을 글, 글, [시작]", "위치(대소문자 구분)"], SEARCH: ["찾을 글, 글, [시작]", "위치(* ? 가능)"],
@@ -648,7 +660,7 @@
     HYPERLINK: ["주소, [보일 글]", "링크(보이는 글)"], ISBLANK: ["값", "빈 칸?"], ISNUMBER: ["값", "숫자?"], ISTEXT: ["값", "글?"], ISERROR: ["값", "오류?"], ISNA: ["값", "#N/A?"],
     FILTER: ["범위, 조건 배열, [없을 때]", "조건에 맞는 행만(넘침)"], SORT: ["범위, [기준 열], [1·-1], [열 방향]", "정렬(넘침)"], SORTBY: ["범위, 기준 범위1, [1·-1], …", "다른 범위로 정렬(넘침)"],
     UNIQUE: ["범위, [열 방향], [한 번만]", "중복 빼기(넘침)"], SEQUENCE: ["행 수, [열 수], [시작], [간격]", "일련번호(넘침)"], TRANSPOSE: ["범위", "행·열 바꾸기(넘침)"],
-    LET: ["이름1, 값1, …, 계산", "이름을 붙여 계산"], XMATCH: ["찾을 값, 범위, [0·-1·1·2], [1·-1]", "위치(새 - 정렬 안 해도 근사)"], DATEDIF: ["시작, 끝, \"Y·M·D·YM·MD·YD\"", "두 날짜 사이"],
+    LET: ["이름1, 값1, …, 계산", "이름을 붙여 계산"], XMATCH: ["찾을 값, 범위, [0·-1·1·2], [1·-1·2·-2]", "위치(새 - 정렬 안 해도 근사)"], DATEDIF: ["시작, 끝, \"Y·M·D·YM·MD·YD\"", "두 날짜 사이"],
     NETWORKDAYS: ["시작, 끝, [휴일]", "평일 수"], WORKDAY: ["시작, 평일 수, [휴일]", "평일로 며칠 뒤"],
     GROUPBY: ["행 필드, 값, SUM·AVERAGE·COUNT…|LAMBDA, [머리글 0·1·2·3], [합계 1·0·-1 · 2↑ 소계], [정렬 ±n|{±n,±m}], [거르기]", "묶어서 요약(넘침)"],
     LAMBDA: ["매개변수1, …, 계산", "함수 만들기 - MAP 등에 넘기거나 LET·이름 정의에 담아 f(값)"], MAP: ["범위1, …, LAMBDA(값1, …)", "칸마다(넘침)"],
@@ -750,7 +762,7 @@
     if (ctrl && e.shiftKey && k === "v") { e.preventDefault(); e.stopPropagation(); pasteValues(); return; }
     if (ctrl && e.shiftKey && !e.altKey && k === "l") { e.preventDefault(); e.stopPropagation(); filterToggle(); return; }  // 엑셀 필터 켜기·끄기
     if (e.altKey && !ctrl && (e.key === "=" || e.code === "Equal")) { e.preventDefault(); e.stopPropagation(); autoSum(); return; }
-    if (e.altKey && !ctrl && e.key === "ArrowDown" && !$("#dvBtn").hidden) { e.preventDefault(); e.stopPropagation(); dvPick(); return; }
+    if (e.altKey && !ctrl && e.key === "ArrowDown" && $("#dvBtn") && !$("#dvBtn").hidden) { e.preventDefault(); e.stopPropagation(); dvPick(); return; }
   }
   function tools() {
     const t = $("#tools"); if (!t || $("#xSort")) return;
@@ -759,14 +771,22 @@
     sort.onclick = () => X().openMenu(sort, [{ label: "오름차순 (가 → 하, 작은 수 → 큰 수)", act: () => sortRange(false) }, { label: "내림차순", act: () => sortRange(true) }]);
     const sum = document.createElement("button"); sum.className = "ib"; sum.title = "자동 합계 (Alt+=) - 위(왼쪽)로 이어진 숫자의 합계"; sum.textContent = "Σ";
     sum.onclick = () => autoSum();
-    const find = document.createElement("button"); find.className = "ib"; find.title = "찾기·바꾸기 (Ctrl+F · Ctrl+H)"; find.textContent = "🔍";
+    // 계산(엑셀 수식 → 계산 그룹) - 지금 계산 · 시트 계산 · 전체 다시 계산 · 계산 옵션 ›(자동 · 수동). 수동에서 남은 계산은 상태 줄 '계산'(sheet.js calcMark)
+    const calc = document.createElement("button"); calc.className = "ib"; calc.id = "xCalc"; calc.title = "계산 - 지금 계산 (F9) · 시트 계산 (Shift+F9) · 계산 옵션(자동 · 수동)"; calc.textContent = "계산 ▾";
+    calc.onclick = () => {
+      const s = N(), man = s.calcMode() === "manual";
+      X().openMenu(calc, [{ label: "지금 계산", key: "F9", act: () => s.calcNow("all") }, { label: "시트 계산", key: "Shift+F9", act: () => s.calcNow("sheet") },
+        { label: "전체 다시 계산", key: "Ctrl+Alt+F9", act: () => s.calcNow("all") }, "-",
+        { label: "계산 옵션", sub: [{ label: "자동", on: !man, act: () => s.setCalcMode("auto") }, { label: "수동", on: man, act: () => s.setCalcMode("manual") }] }]);
+    };
+    const find =document.createElement("button"); find.className = "ib"; find.title = "찾기·바꾸기 (Ctrl+F · Ctrl+H)"; find.textContent = "🔍";
     find.onclick = () => findBox(true);
     const paint = document.createElement("button"); paint.className = "ib"; paint.id = "xPaint"; paint.title = "서식 복사 - 고른 칸의 서식을 다음에 고르는 칸에 붙인다(두 번 누르면 계속 · Esc 끝)"; paint.textContent = "🖌";
     let pt = 0; paint.onclick = () => { clearTimeout(pt); pt = setTimeout(() => paintArm(false), 220); }; paint.ondblclick = () => { clearTimeout(pt); paintOff(); paintArm(true); };
     const data = document.createElement("button"); data.className = "ib"; data.id = "xData"; data.title = "필터·행/열 숨기기"; data.textContent = "데이터 ▾";
     data.onclick = () => dataMenu(data);
-    paint.dataset.prio = "5"; sum.dataset.prio = "4"; sort.dataset.prio = "3"; data.dataset.prio = "2"; find.dataset.prio = "1";  /* 넘침 차례(PG-128 · sheet.html #tools 표) - 서식 복사 5 · 자동 합계 4 · 정렬 3 · 데이터 2 · 찾기 1(Ctrl+F) */
-    t.append(sep, paint, sum, sort, data, find);
+    paint.dataset.prio = "5"; sum.dataset.prio = "4"; sort.dataset.prio = "3"; data.dataset.prio = "2"; calc.dataset.prio = "1"; find.dataset.prio = "1";  /* 넘침 차례(PG-128 · sheet.html #tools 표) - 서식 복사 5 · 자동 합계 4 · 정렬 3 · 데이터 2 · 계산 1(F9) · 찾기 1(Ctrl+F) */
+    t.append(sep, paint, sum, calc, sort, data, find);
   }
   document.addEventListener("keydown", onKey, true);
   document.addEventListener("click", (e) => { if (e.target.closest("#sumBar")) { more = !more; onSel(); } });
@@ -774,11 +794,12 @@
     const b = e.target.closest("#fltLay .flt"); if (b) { e.preventDefault(); e.stopPropagation(); filterMenu(b, +b.dataset.fc); return; }
     if (e.target.closest("#dvBtn")) { e.preventDefault(); e.stopPropagation(); dvPick(); }
   }, true);
+  for (const ev of ["dblclick", "contextmenu"]) document.addEventListener(ev, (e) => { if (e.target.closest && e.target.closest("#fltLay .flt, #dvBtn")) { e.preventDefault(); e.stopPropagation(); } }, true);  // 필터 ▼ · 유효성 ▼ 는 칸(td) 안 - 두 번 누름이 칸 편집 · 오른쪽 클릭이 칸 메뉴로 가지 않게(겹층일 때와 같다)
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", tools); else tools();
   // 자동 완성 - 편집칸 입력·커서 이동마다(편집이 끝나면 닫힘)
   document.addEventListener("input", (e) => { if (X() && e.target === X().ED()) { AC.i = 0; setTimeout(acUpdate, 0); } }, true);
   document.addEventListener("keyup", (e) => { if (X() && e.target === X().ED() && /^(Arrow(Left|Right)|Home|End)$/.test(e.key)) acUpdate(); }, true);
   document.addEventListener("mousedown", (e) => { const it = e.target.closest("#acBox [data-ac]"); if (it) { e.preventDefault(); acPick(it.dataset.ac); } else if (!e.target.closest("#acBox")) acHide(); }, true);
   setInterval(() => { if (X() && !N().S.edit) acHide(); }, 400);
-  window.NexaSheetX = { onSel: () => { onSel(); renderFilterBtns(); renderDv(); dvMarks(); }, onChange: () => { onSel(); renderFilterBtns(); renderDv(); dvMarks(); }, dvCreate, dvClear, dvPick, condMap, condDialog, condClear, sortRange, fillDir, findBox, autoSum, hide, placeFilterBtns, filterToggle, filterClear, filterReapply, setCrit, hiddenBy, paintArm, paintOff, paintApply, removeDuplicates, textToColumns };
+  window.NexaSheetX = { onSel: () => { onSel(); renderFilterBtns(); renderDv(); dvMarks(); }, onChange: () => { onSel(); renderFilterBtns(); renderDv(); dvMarks(); }, dvCreate, dvClear, dvPick, condMap, condDialog, condClear, sortRange, fillDir, findBox, autoSum, hide, renderFilterBtns, onGrid: () => { renderFilterBtns(); renderDv(); dvMarks(); }, filterToggle, filterClear, filterReapply, setCrit, hiddenBy, paintArm, paintOff, paintApply, removeDuplicates, textToColumns };
 })();

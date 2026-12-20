@@ -18,7 +18,8 @@
     "행 · 열": "Rows · columns", "행·열 전체를 고르고": "select whole rows or columns, then", "지우기 ·": "delete ·", "넣기 ·": "insert ·",
     "행 숨기기 ·": "hide rows ·", "열 숨기기": "hide columns",
     "고른 뒤": "with a selection:", "복제 ·": "duplicate ·", "복사 · 잘라내기 · 붙여넣기 ·": "copy · cut · paste ·", "모두 고르기 ·": "select all ·", "뒤로(": "backward (", "를 더하면 맨 앞/맨 뒤) ·": "adds: to front / to back) ·", "선택 풀기": "clear the selection", "선택 풀기 · 도형을 두 번 누르면 그 자리에서 글 고치기(": "clear the selection · double-click a shape to edit its text in place (", "줄바꿈 ·": "new line ·", "또는 밖을 누르기 = 넣기 ·": "or click outside = apply ·", "도 넣기)": "also applies)",
-    "시트 탭": "Sheet tabs", "다음 ·": "next ·", "+휠": "+wheel", "오른쪽 패널": "right panel",
+    "시트 탭": "Sheet tabs", "펼치기/접기 · 입력줄에서": "expand/collapse · in the formula bar:", "다음 ·": "next ·", "+휠": "+wheel", "오른쪽 패널": "right panel",
+    "계산": "Calculation", "지금 계산 ·": "calculate now ·", "시트 계산 ·": "calculate sheet ·", "전체 다시 계산 · 수식 편집 중": "full recalculation · while editing a formula", "고른 조각을 값으로": "replace the selected part with its value",
     // ---- 페이지
     "- 문서 전체 ·": "- whole document ·", "이전 · Aa/ab/.* 토글 ·": "previous · Aa/ab/.* toggles ·",
     "쪽": "Pages", "쪽 나누기 ·": "page break ·", "인쇄": "print",
