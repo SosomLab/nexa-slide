@@ -15,6 +15,8 @@
 채움 · 테두리와 함께 요소로 옮긴다(_shape_style - 그 도형에 단 댓글이 요소 앵커로 붙는다).
 글 서식(_text_of): run 의 굵게 · 기울임 · 밑줄 · 취소선 · 위/아래 첨자 · 글자색 · 형광 · 링크를 덱 인라인 표기로, 크기 · 글꼴 · 정렬 · 줄 간격 · 세로 맞춤 · 여백을
 요소 필드로(자리 표시자 → 레이아웃 → 마스터 → 프레젠테이션 기본 서식의 상속까지). 버렸거나 바꾼 것은 종류별로 세어 warnings(slides.json · 서버 응답)로 알린다.
+글 든 도형 · 그림 · 효과(그림자 · 광선 · 부드러운 가장자리) · 묶음 · 차트 옵션 · 배경 단색 · 구분(섹션)도 덱 모형에 있는 만큼 옮기고, 마스터 · 레이아웃의
+보이는 도형(로고 · 띠 - 자리 표시자 아님)은 슬라이드마다 맨 아래에 잠긴 요소로 넣는다(showMasterSp="0" 이면 뺌).
 --deck 없이는 PPTX 를 덱 JSON 으로 자동 변환하지는 않는다 - 세션이 내용을 읽고 slide_types·layout_samples 로 알맞은 장을 고른다.
 """
 import argparse
@@ -1471,9 +1473,12 @@ def extract(src, out_dir, images=True):
         name = next((nm for nm, r in (("4:3", 0.75), ("16:10", 0.625), ("A4", 0.7071), ("A4 세로", 1.4142)) if abs(hgt / SLIDE_W - r) < 0.006), f"1280×{hgt}")
         ctx.warn.head.append(f"{name} 슬라이드를 16:9 덱 폭(1280)에 맞춰 옮겼습니다 - " + (f"높이가 {hgt}px 라 아래쪽은 장(720) 밖으로 나갈 수 있습니다" if hgt > 720 else f"높이가 {hgt}px 라 아래가 비어 보입니다"))
     sections = _sections(prs)
+    bgs = {}  # 레이아웃 · 마스터의 보이는 도형(자리 표시자 아님) - 부품마다 한 번만 읽고 슬라이드마다 복사
     for n, sld in enumerate(prs.slides, 1):
         items = []
         _walk(sld.shapes, _Xf(), n, imgs, scale, items, theme, ctx.at(n, sld))
+        under = _master_items(sld, n, bgs, imgs, scale, theme, ctx)
+        ctx.at(n, sld)
         title = None
         try:
             if sld.shapes.title is not None:
@@ -1494,7 +1499,7 @@ def extract(src, out_dir, images=True):
                 notes = sld.notes_slide.notes_text_frame.text.replace("\x0b", "\n").strip() or None
         except Exception:  # noqa: BLE001
             notes = None
-        s = {"n": n, "layout": sld.slide_layout.name if sld.slide_layout is not None else None, "title": title, "shapes": items, "notes": notes}
+        s = {"n": n, "layout": sld.slide_layout.name if sld.slide_layout is not None else None, "title": title, "shapes": under + items, "notes": notes}
         if sld._element.get("show") == "0":
             s["hidden"] = True
         bg, skipped = _bg_of(sld, ctx, theme)
@@ -1516,6 +1521,37 @@ def extract(src, out_dir, images=True):
     ctx.warn.add("unconverted", k=len(imgs.skipped))
     doc["warnings"] = ctx.warn.lines()  # 가져오며 버렸거나 바꾼 것(사람이 읽는 문장) - to_deck 이 덧붙이고 서버가 응답 warnings 로 돌려준다
     return doc
+
+
+def _master_items(sld, n, cache, imgs, scale, theme, ctx):
+    """슬라이드가 쓰는 마스터 · 레이아웃의 보이는 도형(로고 · 띠 · 선 - 자리 표시자가 아닌 것) → 그 슬라이드 맨 아래 순서의 항목(마스터 → 레이아웃 순서, master 표시).
+    showMasterSp="0" - 레이아웃에 있으면 마스터 것을, 슬라이드에 있으면(배경 그래픽 숨기기) 둘 다 뺀다. 같은 그림은 파일 하나를 같이 쓴다(_Images 해시)."""
+    import copy
+    if sld._element.get("showMasterSp") in ("0", "false"):
+        return []
+    try:
+        lay = sld.slide_layout
+        mas = lay.slide_master
+    except Exception:  # noqa: BLE001
+        return []
+    parts = ([] if lay._element.get("showMasterSp") in ("0", "false") else [("master", mas)]) + [("layout", lay)]
+    out = []
+    for kind, obj in parts:
+        key = str(obj.part.partname)
+        if key not in cache:
+            got = []
+            ctx.n, ctx.part, ctx.on_master = n, obj.part, True
+            ctx.layout_el, ctx.master_el = (lay._element, mas._element)
+            try:
+                _walk([sh for sh in obj.shapes if not sh.is_placeholder], _Xf(), n, imgs, scale, got, theme, ctx)
+            except Exception as e:  # noqa: BLE001 - 읽지 못해도 슬라이드 내용은 그대로
+                print(f"  ! {kind} 도형을 읽지 못했습니다: {e}", file=sys.stderr)
+                got = []
+            for it in got:
+                it["master"] = kind
+            cache[key] = got
+        out += copy.deepcopy(cache[key])
+    return out
 
 
 def _sections(prs):
@@ -1589,7 +1625,7 @@ def to_markdown(doc):
         head = f"## 슬라이드 {s['n']}" + (f" - {s['title']}" if s.get("title") else "") + (" (숨김)" if s.get("hidden") else "")
         L += [head, f"- 레이아웃: {s.get('layout') or '-'}"] + ([f"- 배경: {s['bg']}"] if s.get("bg") else []) + ([f"- 구분(섹션) 시작: {s['section']}"] if s.get("section") else [])
         for it in _flat(s["shapes"]):
-            box = f" box {it['box']}" if it.get("box") else ""
+            box = (f" box {it['box']}" if it.get("box") else "") + ({"master": " · 마스터 도형", "layout": " · 레이아웃 도형"}.get(it.get("master"), ""))
             k = it["kind"]
             if k == "text":
                 role = it.get("role") or it.get("name") or "글"
@@ -1963,6 +1999,35 @@ def _make_ppt2_sample(path):
     return _Theme(prs)
 
 
+def _make_master_sample(path):
+    """3단계 - 마스터에 띠(사각형) · 레이아웃에 로고(그림)를 넣고, 레이아웃 showMasterSp=0 · 슬라이드 showMasterSp=0 인 장을 둔다(python-pptx 로 XML 을 옮겨 만든다)"""
+    from pptx import Presentation
+    from pptx.dml.color import RGBColor
+    from pptx.enum.shapes import MSO_SHAPE
+    from pptx.opc.constants import RELATIONSHIP_TYPE as RT
+    from pptx.util import Emu, Inches
+    prs = Presentation()
+    prs.slide_width, prs.slide_height = Emu(12192000), Emu(6858000)
+    lay, lay2 = prs.slide_layouts[6], prs.slide_layouts[5]
+    mas = lay.slide_master
+    tmp = prs.slides.add_slide(lay)
+    band = tmp.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, 0, Emu(12192000), Inches(0.5))
+    band.fill.solid()
+    band.fill.fore_color.rgb = RGBColor(0x00, 0x33, 0x66)
+    pic = tmp.shapes.add_picture(io.BytesIO(_PNG1), Inches(12), Inches(6.5), Inches(1), Inches(0.5))
+    mas.shapes._spTree.append(band._element)
+    blip = pic._element.find(f".//{_A}blip")
+    img_part = tmp.part.related_part(blip.get(f"{_R}embed"))
+    blip.set(f"{_R}embed", lay.part.relate_to(img_part, RT.IMAGE))
+    lay.shapes._spTree.append(pic._element)
+    lay2._element.set("showMasterSp", "0")
+    tmp.shapes.add_textbox(Inches(1), Inches(1), Inches(4), Inches(1)).text_frame.text = "본 슬라이드 글"  # 1장 = 마스터 띠 + 레이아웃 로고 + 글
+    prs.slides.add_slide(lay2)  # 2장 = 레이아웃이 마스터 도형을 숨김(제목 자리만)
+    s3 = prs.slides.add_slide(lay)
+    s3._element.set("showMasterSp", "0")  # 3장 = 배경 그래픽 숨기기
+    prs.save(str(path))
+
+
 def _same_text(a, b):
     """두 덱 글이 같은가 - 보이지 않는 막음 글자(U+200A · U+200B)는 빼고 본다."""
     return mark_unesc(a or "") == mark_unesc(b or "")
@@ -2161,6 +2226,19 @@ def selftest(out_dir):
         ("차트 든 묶음은 풀어서(차트 · 글 따로)", {e["type"] for e in p2e} >= {"chart", "text"} and not any(e["type"] == "group" for e in p2e)
          and next((e for e in p2e if e["type"] == "chart"), {}).get("chart") == "pie"),
         ("경고: 4:3 · 그라데이션 배경", any(w.startswith("4:3 슬라이드를 16:9") for w in p2["warnings"]) and any("배경" in w for w in p2["warnings"])),
+    ]
+    # 3단계 - 마스터 · 레이아웃의 보이는 도형을 그 슬라이드 맨 아래에(잠금) · showMasterSp=0 · 같은 그림은 파일 하나
+    _make_master_sample(out_dir / "master.pptx")
+    md = extract(out_dir / "master.pptx", out_dir / "master")
+    mk = to_deck(md, "imp-master", out_dir / "master", img_dir=out_dir / "master-assets")
+    m1, m2, m3 = (sl["elements"] for sl in mk["slides"])
+    checks += [
+        ("마스터 띠 · 레이아웃 로고 → 맨 아래 잠긴 요소(마스터 → 레이아웃 → 슬라이드 순)", [e["type"] for e in m1] == ["rect", "image", "text"] and m1[0].get("locked") and m1[1].get("locked")
+         and not m1[2].get("locked") and m1[0].get("fill") == "#003366" and [m1[0][k] for k in "xywh"] == [0, 0, 1280, 48]),
+        ("레이아웃 showMasterSp=0 → 마스터 띠 뺌", not any(e["type"] == "rect" for e in m2)),
+        ("슬라이드 showMasterSp=0 → 둘 다 뺌", not any(e.get("locked") for e in m3)),
+        ("마스터 그림은 파일 하나를 같이 씀", len({e["src"] for sl in mk["slides"] for e in sl["elements"] if e["type"] == "image"}) == 1),
+        ("빈 자리 표시자는 경고하지 않음", md["warnings"] == []),
     ]
     bad = [n for n, ok in checks if not ok]
     print("selftest: " + ("모두 통과 " + str([n for n, _ in checks]) if not bad else "실패 " + str(bad)))
@@ -2423,10 +2501,13 @@ def to_deck(doc, deck_id, out_dir, title=None, img_dir=None):
             if len(els) > before:
                 if it.get("link") and els[-1]["type"] not in ("line", "arrow"):
                     els[-1]["link"] = it["link"]  # 도형 클릭 이동(선 제외 모든 요소)
+                if it.get("master"):
+                    for e in els[before:]:
+                        e["locked"] = True  # 마스터 · 레이아웃에서 온 로고 · 띠 - 장마다 복사본이라 잘못 옮기지 않게 잠근다(편집기에서 풀 수 있다)
             elif k == "chart":
                 tw.add("chartLost", s["n"])
-            elif k in ("text", "table", "shape", "line") or (k == "image" and it.get("file")):
-                tw.add("dropped", s["n"])
+            elif k in ("text", "table", "line") or (k == "shape" and not it.get("role")) or (k == "image" and it.get("file")):
+                tw.add("dropped", s["n"])  # 빈 자리 표시자(글 없는 제목 자리 등)는 잃은 것이 아니다
         for it in s["shapes"]:
             conv(it, els)
         sl = {"id": f"s{s['n']:02d}", "layout": "import", "elements": els}
@@ -2434,7 +2515,7 @@ def to_deck(doc, deck_id, out_dir, title=None, img_dir=None):
             sl["notes"] = s["notes"]
         if s.get("comments"):  # 댓글 - 오른쪽 위가 댓글 자리와 맞는 요소에 다시 단다(내보낸 덱을 다시 읽으면 같은 요소)
             import pptx_comments
-            sl["comments"] = pptx_comments.to_threads(s["comments"], {e["id"]: pptx_comments.el_box(e) for e in els}, sl["id"])
+            sl["comments"] = pptx_comments.to_threads(s["comments"], {e["id"]: pptx_comments.el_box(e) for e in els if not e.get("locked")}, sl["id"])
         if s.get("hidden"):
             sl["hidden"] = True
         for key in ("bg", "section"):  # 배경 단색 · 구분(섹션)
