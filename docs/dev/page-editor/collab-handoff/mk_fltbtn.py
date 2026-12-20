@@ -207,7 +207,7 @@ step("⑧-2 같은 칸에 필터 ▼ 가 있으면(D5 - 머리 칸 · 유효성)
      r"""await toTab('t1'); X.selectCell(4,3); await w(250); await scr(0,0);
 const b=DV(), f=fl(3), t=td(4,3); const br=rc(b), fr=rc(f), fR=parseFloat(f.style.right), fB=parseFloat(f.style.bottom);
 const gap=R2(fr.l-br.r), db=R2(fr.b-br.b);
-const ok=!b.hidden&&b.parentElement===t&&f.parentElement===t&&b.style.right==='17px'&&b.style.bottom==='2px'&&Math.abs(gap-(1-fR))<0.01&&Math.abs(db-(2+fB))<0.01&&inside(b,t)&&inside(f,t)&&lab(b)==='self'&&lab(f)==='self';
+const ok=!b.hidden&&b.parentElement===t&&f.parentElement===t&&b.style.right==='17px'&&b.style.bottom==='2px'&&Math.abs(gap-(1-fR))<0.01&&Math.abs(db-(2-fB))<0.01&&inside(b,t)&&inside(f,t)&&lab(b)==='self'&&lab(f)==='self';
 return ok||J({hid:b.hidden,same:[b.parentElement===t,f.parentElement===t],st:[b.style.right,b.style.bottom,f.style.right,f.style.bottom],br,fr,gap,db,L:[lab(b),lab(f)]});""")
 
 step("⑧-3 고정 칸의 유효성 ▼ - B3(모서리 고정)을 고르고 scrollTop · scrollLeft 를 바꾼 같은 동기 코드 안에서 칸과의 rect 차 그대로 · 칸 rect 도 그대로 / F3(고정 행 · 스크롤 열)도 rect 차 그대로(세로는 칸 그대로 · 가로는 칸과 함께) - 0px",
