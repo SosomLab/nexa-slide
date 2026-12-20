@@ -814,6 +814,11 @@
     "고른 글에 적용 · Esc 로 끝": "Applies to the selected text · Esc to finish",
     "투명도 % (0 = 불투명 - 페이지 · 시트 그림과 같은 뜻)": "Transparency % (0 = opaque - same meaning as page and sheet pictures)",
     "0 = 불투명(그대로) - 페이지 · 시트 그림과 같은 뜻": "0 = opaque (unchanged) - same meaning as page and sheet pictures",
+    // ---- 시트 수식 입력줄 펼치기 · 접기 · 높이(sheetfxbar.js)
+    "수식 입력줄": "Formula bar", "수식 입력줄 펼치기": "Expand formula bar", "수식 입력줄 접기": "Collapse formula bar",
+    "수식 입력줄 펼치기 (Ctrl+Shift+U)": "Expand formula bar (Ctrl+Shift+U)", "수식 입력줄 접기 (Ctrl+Shift+U)": "Collapse formula bar (Ctrl+Shift+U)",
+    "끌어서 입력줄 높이 조절(줄 단위) · 두 번 눌러 3줄 · ↑ ↓ 키로도": "Drag to resize the formula bar (by lines) · double-click for 3 lines · or use ↑ ↓",
+    "값 또는 = 로 시작하는 수식": "A value or a formula starting with =",
   });
   // 분리형 단추 · 크기 칸의 풍선말(title · aria-label = "<이름> - <값>") - 묶음 = 이름 + 값이라 조각(' · ') 번역보다 먼저(whole) · 이름과 값을 따로 번역한다
   en.patterns.push(
