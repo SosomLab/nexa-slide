@@ -509,7 +509,9 @@ def import_xlsx(src, title=None):
         sheet_border.fold_tab(tab)  # 칸 테두리 - 병합 안 가려진 칸의 bd 는 버리고 바깥 변만 왼쪽 위 칸에 · Excel 이 두 칸에 겹쳐 쓴 맞닿은 변은 소유 칸 하나로(PG-194)
 
         tabs.append(tab)
-    book_warnings(z, wb, warnings)
+    import sheet_chart
+    read = sheet_chart.read_charts(z, tabs, warnings, _rels_of, _offset_px)  # 차트 XML → 시트 차트 개체(Excel 없이 - 계열이 한 덩어리 범위면 range · 아니면 값) · 못 읽은 종류는 아래 경고 · 그림 분기
+    book_warnings(z, wb, warnings, read)
     return tabs, warnings, base_font
 
 
@@ -679,7 +681,7 @@ def sheet_warnings(x, name, warnings):
         warnings.append(f"{name}: 사용자 지정 보기 {ncv}개는 옮기지 않았다")
 
 
-def book_warnings(z, wb, warnings):
+def book_warnings(z, wb, warnings, charts_read=0):
     """통합 문서 전체에서 말없이 사라지던 것 - 피벗 테이블 · 슬라이서/시간 표시 막대 · 차트 · 데이터 연결/파워 쿼리 · 외부 링크 · 사용자 지정 보기"""
     names = z.namelist()
     cnt = lambda rx: sum(1 for n in names if re.match(rx, n))  # noqa: E731
@@ -689,9 +691,9 @@ def book_warnings(z, wb, warnings):
     sl, tl = cnt(r"xl/slicers/slicer\d+\.xml$"), cnt(r"xl/timelines/timeline\d+\.xml$")
     if sl or tl:
         warnings.append(" · ".join(x for x in (f"슬라이서 {sl}개" if sl else "", f"시간 표시 막대 {tl}개" if tl else "") if x) + "는 옮기지 않았다 - 걸러 둔 결과는 남지 않는다")
-    ch = cnt(r"xl/charts/chart\d+\.xml$")
-    if ch:
-        warnings.append(f"차트 {ch}개는 차트로 옮기지 않는다 - Excel 이 있는 PC 에서 가져오면 그림으로, 없으면 빠진다(시트 범위를 슬라이드 차트로 연결해 다시 만들 수 있다)")
+    ch = cnt(r"xl/charts/chart\d+\.xml$") - charts_read  # 시트 차트로 읽은 것(sheet_chart.read_charts)은 빼고 - 못 읽는 종류(분산형 · 방사형 · 주식형 …) · 차트 시트
+    if ch > 0:
+        warnings.append(f"차트 {ch}개는 차트로 옮기지 않는다(분산형 · 거품형 · 방사형 · 주식형 · 폭포 · 히스토그램 · 차트 시트 등) - Excel 이 있는 PC 에서 가져오면 그림으로, 없으면 빠진다")
     con, qt = "xl/connections.xml" in names, cnt(r"xl/queryTables/queryTable\d+\.xml$")
     pq = any(n.startswith("customXml/item") and b"DataMashup" in z.read(n)[:4000] for n in names if n.startswith("customXml/item") and n.endswith(".xml"))
     if con or qt or pq:
@@ -776,6 +778,8 @@ def _import_shapes(src, tmp, tabs, dest, dest_rel, warnings):
                 lines += int(s.get("type") == 9)
                 continue
             tab = tabs[ti]
+            if s.get("type") == 3 and s.get("name") in (tab.get("_chartNames") or ()):
+                continue  # 3 = 차트 - XML 에서 차트 개체로 읽었다(sheet_chart.read_charts) · 그림으로 또 넣지 않는다
             m = re.fullmatch(r"\$?([A-Z]{1,3})\$?(\d+)", str(s.get("cell") or "A1"))
             r0, c0 = (int(m.group(2)) - 1, col_index(m.group(1))) if m else (0, 0)
             x0, y0 = _offset_px(tab, r0, c0)
@@ -823,10 +827,13 @@ def _import_pictures(z, tabs, dest, dest_rel, warnings):
         if not drw or drw not in z.namelist():
             continue
         rels = {r.get("Id"): "xl/" + r.get("Target").replace("../", "") for r in _rels_of(z, drw)}
+        charts = set(tab.get("_chartNames") or ())
         for anc in ET.fromstring(z.read(drw)):
             pic = anc.find(XD + "pic")
             if pic is None:
-                skipped += 1
+                nm = anc.find(f"{XD}graphicFrame/{XD}nvGraphicFramePr/{XD}cNvPr")
+                if nm is None or nm.get("name") not in charts:  # 차트 개체로 읽은 차트는 세지 않는다
+                    skipped += 1
                 continue
             blip = pic.find(f".//{A}blip")
             media = rels.get(blip.get(R + "embed")) if blip is not None else None
@@ -1133,7 +1140,7 @@ def to_doc(i, title, src, asset_root=None):
     if cp is not None and cp.get("calcMode") in ("manual", "autoNoTable"):  # 계산 옵션 - 수동(F9 로 계산) · 데이터 표만 수동. 자동이면 키를 두지 않는다
         doc["calc"] = {"mode": cp.get("calcMode")}
     for t in tabs:
-        for k in ("_defW", "_defH", "_part", "_rowsAll"):
+        for k in ("_defW", "_defH", "_part", "_rowsAll", "_chartNames"):
             t.pop(k, None)
     if "xl/vbaProject.bin" in z.namelist():
         if asset_root is None:

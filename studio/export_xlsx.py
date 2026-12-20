@@ -932,8 +932,10 @@ def _export(deck, out, macros, tmp):
             cache[k] = wb.add_format(props)
         return cache[k]
 
+    placed = []  # (엑셀 시트, 탭) - 차트는 모든 시트를 만든 뒤 넣는다(다른 탭 범위를 시트 이름으로 가리킨다)
     for t in deck.get("sheets") or [{}]:
         ws = wb.add_worksheet(sheet_name(t.get("name"), used))
+        placed.append((ws, t))
         if vba:
             ws.set_vba_name(t.get("codeName") or f"Sheet{len(used)}")  # 매크로가 시트를 부르는 이름(가져올 때 옮긴 codeName)
         if t.get("hidden"):
@@ -1128,6 +1130,14 @@ def _export(deck, out, macros, tmp):
             a, b = rng.split(":")
             (r1, c1), (r2, c2) = xl_cell_to_rowcol(a), xl_cell_to_rowcol(b)
             ws.merge_range(r1, c1, r2, c2, "", None)
+    charts = [(ws, t, dr) for ws, t in placed for dr in t.get("drawings") or [] if isinstance(dr, dict) and dr.get("type") == "chart"]
+    if charts:  # 시트 차트 → 엑셀 네이티브 차트(계열 = 시트 범위 참조 - 엑셀에서 고칠 수 있다 · sheet_chart.add_chart). 차트가 없는 문서는 이 줄을 지나지 않는다
+        import sheet_chart
+        from sheet_link import display
+        by = {str(t.get("name") or "").lower(): (ws.name, t) for ws, t in placed}
+        for ws, t, dr in charts:
+            sheet_chart.add_chart(wb, ws, dr, lambda nm, own=(ws.name, t): own if nm is None else by.get(str(nm).lower()),
+                                  lambda tab, r, c: display((tab.get("cells") or {}).get(f"{xl_col_to_name(c)}{r + 1}")))
     define_names(wb, deck)
     wb.close()
     _shape_fx(out, shape_fx, pic_fx)

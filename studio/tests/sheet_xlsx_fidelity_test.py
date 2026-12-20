@@ -343,13 +343,55 @@ def table_check():
         check("표 - 표가 없으면 탭 필터는 그대로", "<autoFilter" in z.read("xl/worksheets/sheet1.xml").decode("utf-8"), "")
 
 
+# ---------------------------------------------------------------- 13. 차트 - 시트 차트 개체 → 엑셀 네이티브 차트(계열 = 시트 범위 참조) → 가져오기 = 같은 개체
+CHART_CELLS = {"A1": "분기", "B1": "매출", "C1": "이익", "A2": "1Q", "B2": 100, "C2": 10, "A3": "2Q", "B3": 150, "C3": 25, "A4": "3Q", "B4": 120, "C4": {"v": 0.3, "fmt": "0%"}}
+CHARTS = {
+    "세로 막대 · 제목 · 값 표시 · 계열 색 · 숫자 형식 · 축 제목": {"type": "chart", "id": "chart1", "chart": "column", "range": "A1:C4", "title": "분기 실적", "labels": True,
+                                                  "colors": [None, "#112233"], "numFmt": "#,##0", "axisTitle": "억 원", "catTitle": "분기", "at": "E2", "dx": 8, "dy": 4, "w": 480, "h": 288},
+    "누적 가로 · 계열 = 행 · 범례 오른쪽 · 눈금선 끔": {"type": "chart", "id": "chart1", "chart": "stackedBar", "range": "A1:C4", "byRow": True, "legend": "right", "grid": False, "at": "E2", "dx": 0, "dy": 0, "w": 400, "h": 240},
+    "100% 세로 · 꺾은선 · 영역": {"type": "chart", "id": "chart1", "chart": "stackedColumn100", "range": "A1:C4", "at": "F3", "dx": 0, "dy": 0, "w": 320, "h": 200},
+    "콤보 · 보조 축(선 = 마지막 계열) · 보조 형식 · 보조 제목": {"type": "chart", "id": "chart1", "chart": "combo", "range": "A1:C4", "secondaryAxis": True, "numFmt2": "0%", "axisTitle2": "이익률",
+                                                 "at": "E2", "dx": 0, "dy": 0, "w": 480, "h": 288},
+    "원형 · 값 표시(백분율) · 한 계열 범위": {"type": "chart", "id": "chart1", "chart": "pie", "range": "A1:B4", "labels": True, "at": "E2", "dx": 0, "dy": 0, "w": 300, "h": 300},
+    "도넛 · 글자 크기": {"type": "chart", "id": "chart1", "chart": "doughnut", "range": "A1:B4", "size": 16, "at": "E2", "dx": 0, "dy": 0, "w": 300, "h": 300},
+    "꺾은선": {"type": "chart", "id": "chart1", "chart": "line", "range": "A1:C4", "at": "E2", "dx": 0, "dy": 0, "w": 480, "h": 288},
+    "영역": {"type": "chart", "id": "chart1", "chart": "area", "range": "A1:C4", "at": "E2", "dx": 0, "dy": 0, "w": 480, "h": 288},
+}
+
+
+def chart_check():
+    for name, ch in CHARTS.items():
+        tabs, warnings, parts = roundtrip(doc_of({"cells": CHART_CELLS, "drawings": [ch]}), "chart.xlsx")
+        got = (tabs[0].get("drawings") or [None])[0]
+        check(f"차트 왕복 - {name}", got == ch and not [w for w in warnings if "차트" in w],
+              ({k: (got.get(k), ch.get(k)) for k in set(got or {}) | set(ch) if (got or {}).get(k) != ch.get(k)} if got else got, warnings))
+    _, _, parts = roundtrip(doc_of({"cells": CHART_CELLS, "drawings": [CHARTS["세로 막대 · 제목 · 값 표시 · 계열 색 · 숫자 형식 · 축 제목"]]}), "chart-x.xlsx")
+    cx = parts.get("xl/charts/chart1.xml", "")
+    check("차트 - 파일 형식(barDir col · 계열 = 시트 범위 참조 · 이름 칸 참조 · 제목 · 숫자 형식 · 엑셀 기본 색)",
+          all(s in cx for s in ('<c:barDir val="col"/>', "<c:f>'S1'!$B$2:$B$4</c:f>", "<c:f>'S1'!$A$2:$A$4</c:f>", "<c:f>'S1'!$C$1</c:f>", "분기 실적", 'formatCode="#,##0"', "4472C4", "112233")), cx[:300])
+    # 다른 탭 범위 · 숨긴 행(엑셀이 뺀다 - plotVisOnly) · 범위 없는 차트(값만)는 내보내지 않는다
+    t2 = {"type": "chart", "id": "chart1", "chart": "column", "range": "'S1'!A1:C4", "at": "A1", "dx": 0, "dy": 0, "w": 480, "h": 288}
+    tabs, _, parts = roundtrip(doc_of({"cells": CHART_CELLS, "hiddenRows": ["3"]}, {"name": "요약 탭", "drawings": [t2, {"type": "chart", "id": "chart2", "chart": "pie", "categories": ["가"], "series": [{"name": "s", "values": [1]}], "at": "H1"}]}), "chart-tab.xlsx")
+    got = (tabs[1].get("drawings") or [None])
+    check("차트 - 다른 탭 범위('탭!범위') 왕복 · 값만인 차트는 내보내지 않음", got == [t2] and 'plotVisOnly val="1"' in "".join(v for k, v in parts.items() if k.startswith("xl/charts/")), got)
+    # 엑셀이 쓴 꼴 - 계열이 떨어진 열(B · D)이면 범위로 못 읽어 값만 + 경고
+    src, _ = export(doc_of({"cells": {**CHART_CELLS, "D1": "비용", "D2": 1, "D3": 2, "D4": 3}, "drawings": [{**CHARTS["꺾은선"], "range": "A1:D4"}]}), "chart-sc0.xlsx")
+    sc = patch(src, "chart-sc.xlsx", {"xl/charts/chart1.xml": lambda t: t.replace("$C$1", "$D$1").replace("$C$2:$C$4", "$D$2:$D$4")})
+    tabs, warnings, _ = sheet_import.import_xlsx(sc)
+    d = (tabs[0].get("drawings") or [{}])[0]
+    check("차트 - 흩어진 계열은 값만(categories · series) + 경고 · 범위 없음", "range" not in d and d.get("categories") == ["1Q", "2Q", "3Q"] and len(d.get("series", [])) == 3 and any("값만" in w for w in warnings), (d, warnings))
+    # 차트가 없는 문서 - 차트 파트 없음 · 가져오기에 drawings 없음
+    tabs, warnings, parts = roundtrip(doc_of({"cells": CHART_CELLS}), "chart-none.xlsx")
+    check("차트 - 차트 없는 문서는 차트 파트 · drawings · 경고 없음", not [k for k in parts if "chart" in k] and "drawings" not in tabs[0] and not warnings, (list(parts), warnings))
+
+
 def main():
     for st in (sys.stdout, sys.stderr):
         try:
             st.reconfigure(encoding="utf-8", errors="replace")
         except Exception:  # noqa: BLE001
             pass
-    for fn in [links_check, align_check, tabs_check, look_check, dv_check, print_check, protect_check, outline_check, warn_check, cond_check, exact_check, table_check]:
+    for fn in [links_check, align_check, tabs_check, look_check, dv_check, print_check, protect_check, outline_check, warn_check, cond_check, exact_check, table_check, chart_check]:
         try:
             fn()
         except Exception as e:  # noqa: BLE001 - 한 묶음이 죽어도 나머지는 돈다
