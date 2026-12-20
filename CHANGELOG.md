@@ -1,5 +1,63 @@
 # 변경 이력
 
+## 0.26.25 - 2026-12-21 · PPTX 가져오기 충실도 - 글 서식 · 도형 · 그림 · 묶음 · 차트 · 배경 · 구분 · 마스터 도형 · 경고(PG-197)
+
+- **글 서식**(fb0d661) - run 서식을 덱 인라인 표기로(기울임 · 밑줄 · 취소선 · 위/아래 첨자 · 글자색 · 형광 · 링크(URL · 슬라이드 이동) · 줄바꿈 · 쪽 번호 필드 `{page}`) · 글 속 `*` `==` `[[` 는 막음 글자로 · 같은 서식 run 은 한 조각. 상속(제 lstStyle → 레이아웃 · 마스터 자리 표시자 → 마스터 txStyles → defaultTextStyle)으로 크기 · 굵게 · 색 · 글꼴 · 정렬 · 줄 간격 · 여백 · 세로 맞춤 · 자동 맞춤 fontScale · 테마 글꼴(+mj/+mn)을 풀고 종류 기본값과 같으면 적지 않음 · 도형 클릭 링크 · 글머리 수준별 크기 · 색 · 글꼴.
+- **도형 · 그림 · 묶음 · 차트**(098a6ea) - 글이 든 도형은 rect · ellipse · shape 요소 하나에 글까지(채움 · 테두리 · 회전 · 뒤집기 · 효과) · 덱에 없는 모양은 사각형(경고) · 그림 자르기 · 회전 · 뒤집기 · 투명도 · 테두리 · 대체 텍스트 · 둥근/원 자르기 · 톤 · 효과(그림자 · 광선 · 부드러운 가장자리) · 묶음은 덱 group 으로 유지(표 · 차트 · 미디어가 든 묶음은 전처럼 풂) · 차트는 붙여넣기와 같은 규칙(누적 · 100% · 콤보 · 보조 축 · 값 표시 · 범례 · 계열 색 · 축 제목 · 숫자 형식).
+- **배경 · 구분 · 화면 비율** - 슬라이드 배경 단색(슬라이드 → 레이아웃 → 마스터) · 구분(p14:sectionLst → section) · 16:9 가 아니면 경고(4:3 · 16:10 · A4).
+- **마스터 · 레이아웃 도형**(0e28f70) - 자리 표시자가 아닌 로고 · 띠 · 선을 장마다 맨 아래에 요소로(locked · 같은 그림은 파일 하나 · showMasterSp="0" 따름 · 댓글 앵커 대상 아님). 빈 자리 표시자를 '옮기지 못한 개체'로 세던 경고 고침.
+- **경고 채널** - 동영상 · OLE · 연결 그림 · SmartArt · 자유형 도형 · 채움/효과 버림 · 크기 섞임 · 차트 종류 · 표 정렬/선 → slides.json warnings · 가져오기 응답 warnings(빈 배열이어도 키).
+- 왕복 남은 차이(기록): 색 토큰 → hex · 배경/차트 size 기본값 · 글+채움 → rect · 작은 여백 → 0 · 첫 장 구분 = 덱 제목 · 광선 색 투명도 · 액자 효과 → 테두리 + 그림자 · 묶음 자식 효과/링크 · 그림 대체 텍스트가 파일 이름이면 그대로(0.26.31 에서 고침) · 글머리 수준(0.26.31 에서 고침).
+- 렌더 규칙 그대로.
+- 시험: 새 시나리오 `importpptx3_test`(11단계 - 글 서식 · 경고 창 · 글 든 도형 · 자른/돌린 그림 · 묶음 · 마스터 잠김 · 차트 · 배경 · 구분 · 4:3) · import_pptx --selftest 64/64.
+- 검증(feat/pi3-collab): engine_regress 34 same · check_parity 같음 · 단위 impforce · pptstart · cmtpptx · pptxblank · tableobj · slidecells · clipgaps10 · clipgaps9 · nexaborder · nexaclip · clipppt · htmlgrid · initorder · i18n · keysi18n · comments · smoke · 시나리오 56 · quick 51/51 · full `20261221-063445 130/131(pageui 묶음 Temp 누수 검사 = 개발 쪽 Excel 수정 서브에이전트의 nexa-slide-tmp-xlfix-* · 화면 단계 전부 통과 · 환경)`.
+
+## 0.26.24 - 2026-12-21 · 붙여넣은 표 선 - 모든 자리에 선이 있을 때만 표 선(PG-202)
+
+- **표 선(rule)으로 올리는 조건**(1c2180b · 2bba55d) - 슬라이드에 붙여넣은 HTML 표는 맞닿은 두 변을 합친 보이는 선이 바깥 둘레까지 **모든 자리에** 있을 때만 표 선 = 가장 많은 색 + 다른 변만 칸 선(Excel 합계 행 굵은 선 · PowerPoint 꼴은 전과 같은 덱 값). 빈 자리가 있으면 표 선 없이 아는 변만 칸 선으로 남기고 격자를 끈다 - 선이 없던 칸에 다수색 격자가 보이던 것 고침. 아래 선 없는 칸은 B `["", 0]`(본문 행 아래 기본 선을 막음 · 0.26.8 w 0 = 선 없음 · DP-P177).
+- Word 꼴(맞닿은 변 한쪽 none) · 모든 변 같은 선 · 선 없는 표는 전과 같음. 페이지 · 시트는 표 선을 쓰지 않아 영향 없음 · 변 해소 규칙 그대로.
+- 렌더 규칙 그대로(check_parity 같음).
+- 시험: 새 시나리오 `tblrule_test`(8단계 - 빈 자리 있으면 격자 끔 · 선 있는 변만 bd · Word · Excel 그대로 · PPTX 내보내기 선 자리) · objpastebd ④b 기대 갱신(시트 범위 → 격자 · 표 선 없음 · 빈 선) · clip_gaps10 · slide_cells · html_grid 기준선.
+- 검증: 0.26.23 과 한 배치 - full `20261221-040217 131/131`.
+
+## 0.26.23 - 2026-12-21 · PPTX 가져오기 표 칸 정렬 · 글 색 · 표 스타일 · 가져온 직후 화면(PG-197 · PG-198)
+
+- **표 칸**(93d9acf) - 열 정렬 = 열마다 칸 첫 문단 정렬의 다수(다른 칸 수 alignMixed) · 글 색 = 가장 흔한 run 색(머리 행이면 headColor) · 다른 색 run 은 칸 글 `[[#RRGGBB|…]]`.
+- **표 스타일(tableStyleId)** - tableStyles.xml 에 정의가 있으면 전체 · 줄무늬(band1H/band2H) · 첫 행의 채움 · 글 색 · 굵게를 칸 채움 · 칸 글로 굽고 header = 첫 행 표시(칸 채움 · noFill · run 색이 앞선다).
+- **머리 행 표 왕복**(be80f0f) - 우리가 내보낸 꼴(머리 칸 채움 · 굵게 · 머리 아래 선 없음 · 본문 행 아래 선)을 머리 행 켠 표로 되읽음(rule = 본문 아래 선 색 · headFill · 굵게 표기 없음 · DP-P176). 보이는 칸 선이 있으면 header false 유지.
+- **가져온 직후 화면**(PG-198) - 파일 가져오기 뒤 앞 덱 렌더가 잠깐 남던 틈 - 요청 목록을 같은 틱에 비우고 썸네일 · 캔버스를 먼저 그림(덱 열기 · 다시 읽기 순서는 그대로).
+- 왕복 남은 차이(기록): 표 선 없음 → 기본 토큰 hex(#ECE8E8) · 색 토큰 → hex · 머리 행 안 굵지 않은 글은 굵게. 세로 정렬 · 칸 여백은 덱 표에 칸 값이 없어 옮기지 않음(PG-197 남음).
+- 렌더 규칙 그대로.
+- 시험: 새 시나리오 `importpptx_test`(11단계 - 열 정렬 · 글 색 · 표 스타일 · 머리 행 headFill · 가져온 직후 첫 그리기 · 스타일 표 내보내기 → 다시 가져오기 왕복) · import_pptx --selftest 35/35.
+- 검증(0.26.23 ~ 0.26.24 한 배치 · feat/pi2-collab): engine_regress 34 same · check_parity 같음 · 단위 impforce · pptstart · cmtpptx · pptxblank · tableobj · slidecells · clipgaps10 · clipgaps9 · nexaborder · nexaclip · clipppt · htmlgrid · initorder · i18n · keysi18n · comments · smoke · 시나리오 55 · quick 51/51 · full `20261221-040217 131/131`.
+
+## 0.26.22 - 2026-12-21 · 수식 입력줄 키보드 접근(PG-199)
+
+- **쉐브론에 Tab 으로**(e86f6fc) - 초점 차례 = 이름 칸 → 쉐브론 → 줄 수 띠(펼쳤을 때만) → 입력줄(마크업 순서 · 화면 자리는 그대로 오른쪽 끝) · Enter/Space 로 펼치기·접기 · focus-visible 테두리. 입력줄 안 Tab/Shift+Tab 은 전처럼 칸 확정·이동.
+- **줄 수 띠** - aria-valuenow/min/max 를 줄 수로 · aria-label(en 사전) · ↑↓ Home End(0.26.16) · 띠에 초점을 둔 채 Ctrl+Shift+U 로 접으면 초점이 쉐브론으로.
+- **그림 선택 중 입력줄** - 입력줄에 초점이 오면 그림·도형 선택을 푼다(Enter 로 격자에 돌아온 뒤 화살표가 숨은 개체를 옮기던 것 방지 · DP-P175).
+- 렌더 규칙 그대로.
+- 시험: 새 시나리오 `fxkeys_test`(16단계 - 쉐브론 Tab · Enter/Space · 띠 값 · ↓↓↑ Home End · Ctrl+Shift+U 초점 · 그림 선택 중 입력줄 클릭 · en aria-label) · sheet_fxbar_check 43/43.
+- 검증: 0.26.20 과 한 배치 - full `20261221-012424 131/131`.
+
+## 0.26.21 - 2026-12-21 · 시트 함수 237개(2순위 96개) · Excel 실측 사례
+
+- **새 함수 96개**(c921866 · 5f3f88c) - 수학(SIGN · EXP · LN · LOG · LOG10 · PI · QUOTIENT · GCD · LCM · FACT · COMBIN · PERMUT · SUMSQ · 삼각 · ODD · EVEN · ISODD · ISEVEN) · 통계(PERCENTILE · QUARTILE · VAR · STDEV.P · MODE · AVERAGEA · MAXA · MINA · GEOMEAN · HARMEAN · CORREL · SLOPE · INTERCEPT · RSQ · FORECAST · RANK.AVG · PERCENTRANK · AVEDEV · DEVSQ …) · 재무(PMT · PV · FV · NPER · RATE · IPMT · PPMT · NPV · IRR · SLN · DB · DDB · CUMIPMT · CUMPRINC · EFFECT · NOMINAL) · 날짜(NETWORKDAYS.INTL · WORKDAY.INTL · YEARFRAC · ISOWEEKNUM · DAYS360) · 글(CHAR · CODE · UNICHAR · UNICODE · CLEAN · FIXED · DOLLAR · NUMBERVALUE · T · ARRAYTOTEXT · VALUETOTEXT) · 정보(ISFORMULA · ISREF · ERROR.TYPE · TYPE · ISNONTEXT · SHEET · SHEETS · CELL). 자동 완성 · 도움말 FN_HELP 237.
+- **함께 바뀐 기존 동작(Excel 실측)** - WEEKDAY 방식 11~17 · 그 밖/음수 날짜 #NUM! · DATEDIF "MD"(음수 가능) · "YD"(시작 해 기준) · PRODUCT 숫자 없으면 0 · TEXTJOIN 구분자 배열 · TEXTSPLIT 5번째 인자 · 빈 구분자 #VALUE! · SUBSTITUTE instance < 1 #VALUE! · FIND · SEARCH 시작이 범위 밖 #VALUE! · EDATE · EOMONTH 음수 날짜 #NUM! · ISBLANK("") FALSE.
+- **Excel 실측 사례** - sheetcalc_cases.json 의 `excel` 절에 Excel 16.0 실측 618건(Excel 없이 JS · 파이썬 대조 · DP-P174) · XLSX `_xlfn.` 접두는 Excel 저장 파일과 같음(NETWORKDAYS.INTL · WORKDAY.INTL · PERMUT · DAYS360 은 접두 없음).
+- 렌더 규칙 그대로.
+- 시험: 새 시나리오 `fnp2_test`(값 9 · TEXTSPLIT 넘침 · 새 함수 96개 자동 완성/인수 안내 ko · en · XLSX 왕복) · JS=Python 1521/1521 · 협업 서버 쪽 확인 - 기존 함수 24개 문서 XLSX 가 main 과 같음 · 새 함수 33개 + TEXTSPLIT 넘침 왕복 값 같음 · sheet_roundtrip.
+- 검증: 0.26.20 과 한 배치 - full `20261221-012424 131/131`.
+
+## 0.26.20 - 2026-12-21 · 시트 함수 141개(1순위 35개) · INDEX/XLOOKUP 배열 넘침 · 시각·날짜 글 읽기
+
+- **새 함수 35개**(5b37a5a · aca623a · 7defa89) - TRUNC · CEILING · FLOOR · CEILING.MATH · FLOOR.MATH · MROUND · SQRT · POWER · LARGE · SMALL · RANK.EQ · RANK · MAXIFS · MINIFS · STDEV.S · STDEV · REPT · PROPER · REPLACE · EXACT · TEXTBEFORE · TEXTAFTER · TIME · HOUR · MINUTE · SECOND · DAYS · WEEKNUM · ISERR · ISLOGICAL · NA · N · XOR · DATEVALUE · TIMEVALUE.
+- **함께 바뀐 기존 동작** - MATCH -1 같은 값 = 첫 칸 · XLOOKUP/XMATCH 이진 탐색(2 · -2) 같은 값에서 멈춤 · LOOKUP 짧은 결과 벡터 늘려 읽기 · ADDRESS `[Book1]Sheet1` 따옴표 없음 · 빈 이름도 `!` · 수식 안 `#N/A` 상수 · 조건이 TRUE/FALSE 면 논리값 칸만(COUNTIF · SUMIFS 등) · 글 → 수 변환이 시각 글("6:45 PM" · "25:10" · "12시 45분") · 날짜 글("20-Dec-2026" · "2026년 12월 20일") · 날짜+시각을 읽음 · TEXT 시각 형식(h:mm:ss · AM/PM) · **INDEX · XLOOKUP 결과가 배열이면 넘침**(한 값이면 그대로 · `=INDEX(범위,0,2)` 가 #VALUE! → 넘침 · DP-P173).
+- XLSX - 넘친 INDEX · XLOOKUP 만 동적 배열 수식으로(한 값이면 전과 같은 일반 수식 - main 과 sheet XML 같음 확인) · 새 함수 10개(TEXTBEFORE · TEXTAFTER · MAXIFS · MINIFS · RANK.EQ · STDEV.S · CEILING.MATH · FLOOR.MATH · DAYS · XOR) `_xlfn.` 접두 · 가져오면 뗌.
+- 렌더 규칙 그대로.
+- 시험: 새 시나리오 `fnp1_test`(새 함수 값 · INDEX/XLOOKUP 넘침 · #SPILL! · 시각 글 · 자동 완성/인수 안내 · 수동 계산 F9 · XLSX 왕복) · JS=Python 735/735 · Excel 실측 truth 371/372 · truth2 169/170 · sheet_roundtrip.
+- 검증(0.26.20 ~ 0.26.22 한 배치 · feat/fn-collab): engine_regress 34 same · check_parity 같음 · 단위 sheetcalc · sheetrt · sheetdoc · sheetpanelayers · sheetfxbar · toolbarprio · initorder · i18n · keysi18n · comments · smoke · 시나리오 53 · quick 50/51(vba 묶음 Temp 누수 검사 - 같은 시각 다른 worktree 의 sheet_roundtrip · 개발 서브에이전트 vba 시험 임시 폴더가 잡힘 · 환경) · full `20261221-012424 131/131`.
+
 ## 0.26.19 - 2026-12-20 · 시트 지금 계산 · 계산 옵션 · 조회 함수 엑셀 규칙
 
 - **지금 계산 · 계산 옵션**(2c3f548 · DP-P171) - 격자에서 F9 = 지금 계산(모든 탭 · NOW · TODAY · RAND · RANDBETWEEN 갱신) · Shift+F9 = 시트 계산(지금 탭만) · Ctrl+Alt+F9 = 전체 다시 계산 · 편집 중 F9 는 전처럼 고른 조각을 값으로. 도구줄 Σ 옆 '계산 ▾'(지금 계산 · 시트 계산 · 전체 다시 계산 · 계산 옵션 › 자동 · 수동). 수동이면 고친 칸에 딸린 수식은 저장 값 그대로(새 수식은 넣을 때 계산) · 상태 줄 노란 '계산' 표지(누르면 지금 계산 · 실행 취소로 내용이 돌아가면 꺼짐) · 열 때 다시 계산 안 함 · 슬라이드 연결도 화면 값.
