@@ -122,7 +122,8 @@
   const scheduleSave = SAVER.schedule, save = SAVER.save, stopSave = SAVER.cancel;
 
   // ---------------------------------------------------------------- 불러오기·외부 변경 감지
-  async function loadDeck(id, keep) {
+  /** drawNow = 덱을 바꾼 같은 틱에 캔버스 · 썸네일을 먼저 그린다(PG-198 - 가져오기 직후 아래 loadReqs 를 기다리는 사이 앞 덱 렌더가 남던 틈). 덱 열기 · 다시 읽기는 그대로 */
+  async function loadDeck(id, keep, drawNow) {
     const savedSince = NexaDoc.readMark(S, () => poll(true));
     // 읽기·받을지 판정·실행 취소 정리는 공용 뼈대(nexa-doc.js 의 read · accept - 세 편집기가 같은 기준). 시트·페이지 문서면 그 편집기로 옮긴다
     const got = await NexaDoc.read({ base: BASE, id, keep, kind: "deck", toast, setStatus, what: "덱을" });
@@ -139,6 +140,7 @@
     if (S.sel && !selEl()) S.sel = null;
     setStatus("saved", "저장됨"); updUndo();
     renderDeckTabs();
+    if (drawNow) { S.reqs = []; renderThumbs(); renderCanvas(); }  // 앞 덱의 요청은 새 덱 것이 아니다 - 비우고 그린다(바로 아래 loadReqs 가 새 목록을 채운 뒤 renderAll)
     await loadReqs();  // 요청 표시(썸네일 배지 · 캔버스 표시)는 첫 그리기에 들어가므로 기다린다 - 아직 문서를 그리기 전이라 "보이는데 입력이 안 먹는" 구간이 아니다
     // 아래 둘은 기다리지 않는다(PG-117) - 첫 loadDeck 가 끝나야 init 이 입력 리스너를 다는데, 그리기 뒤에 기다리면 서버가 느릴 때 덱은 보이는데 키 · 마우스가 안 먹었다.
     //   렌더 그림 목록 = 미리 보기 칸만(도착하면 renderPng · 그 사이 덱을 바꿨으면 loadPngs 가 버린다) · 변경 목록 = 옆 패널 · 배지만(loadChanges 가 덱 id 를 비교해 버리고 도착하면 redraw)
@@ -349,7 +351,7 @@
     let list = r.decks;
     if (!Array.isArray(list)) { const l = await api("GET", "/api/decks"); list = l.ok && Array.isArray(l.data) ? l.data : null; }
     if (list) setDecks(list);
-    await loadDeck(r.id); toast(`만들었습니다: ${r.title || r.id}`, 4000);
+    await loadDeck(r.id, false, Array.isArray(r.warnings)); toast(`만들었습니다: ${r.title || r.id}`, 4000);  // warnings 가 있는 응답 = 파일 가져오기(nexa-newdoc) - 같은 틱에 그린다(PG-198)
   }
   const reqsOf = (sid, st) => {  // 썸네일 배지 - 후속 요청은 thread 단위로 하나만 센다
     const l = S.reqs.filter((r) => r.slide === sid && (st ? r.status === st : r.status !== "done"));
@@ -2980,6 +2982,8 @@
     const txtCells = all.filter((c) => String(c.t == null ? "" : c.t).trim()), c0 = txtCells.length ? txtCells[0].c || "" : "", baseColor = c0 && txtCells.every((c) => (c.c || "") === c0) ? c0 : null;
     const keepFace = !!(opt && opt.face), baseFace = keepFace ? NexaClip.faceMost(all) : null;
     const bdg = window.NexaClip && NexaClip.bdCells ? NexaClip.bdCells(tb.rows, nr, nc) : null;  // 칸 선(F16 - htmlTable 이 rule 과 다른 변만 남긴다) → 칸 bd { 변: [색, 굵기 px, 종류?] }(PG-134 ⑤ ⑥ - 칸 bd 가 격자를 이긴다 · 전에는 덧씌우기 borders)
+    // 칸마다 선이 다른 표(PG-202 - htmlTable 이 rule 없이 아는 변을 모두 칸 선으로 준다) = 격자를 끄고 칸 선만. 본문 행 아래 기본 선(rule)이 보이지 않게 아래 선이 없는 칸은 아래 '없음'(["", 0] - 명시 없음이 기본 선을 이긴다)
+    const cellLines = !tb.rule && !!bdg && bdg.some((r) => r.some(Boolean));  // 선(굵기 > 0)이 있는 칸이 하나라도 - 선이 하나도 없는 표(선 없음 · 모름뿐)는 전과 같다
     const rows = tb.rows.slice(0, nr).map((r, i) => ({ h: Math.max(1, Math.round(tb.rowH[i])), cells: r.slice(0, nc).map((c, j) => {
       if (!c) return "";  // 합친 칸에 가려진 칸
       const o = { v: rawText(c.t) };
@@ -2992,12 +2996,13 @@
       if (keepFace && c.ff && c.ff !== baseFace) o.face = c.ff;
       const px = c.size ? Math.max(8, Math.round((c.size / 0.75) * k)) : 0; if (px && px !== base) o.size = px;
       const rs = Math.min(c.rs || 1, nr - i), cs = Math.min(c.cs || 1, nc - j); if (rs > 1 || cs > 1) o.span = [rs, cs];
-      if (bdg && bdg[i][j]) o.bd = bdg[i][j];
+      const b0 = bdg && bdg[i][j], bd = cellLines && !(b0 && b0.B) ? { ...(b0 || {}), B: ["", 0] } : b0;
+      if (bd) o.bd = bd;
       return Object.keys(o).length === 1 ? o.v : o;
     }) }));
     const w = Math.max(40, Math.round(tw * k)), h = Math.max(20, Math.round(th * k));
     const el = { type: "table-obj", w, h, cols: tb.colW.slice(0, nc).map((v) => ({ w: Math.max(1, Math.round(v)) })), rows,
-      style: { header: false, size: base, gridLines: true, ...(baseColor ? { color: baseColor } : {}), ...(baseFace ? { face: baseFace } : {}), ...(tb.rule ? { rule: tb.rule } : {}) } };
+      style: { header: false, size: base, ...(cellLines ? {} : { gridLines: true }), ...(baseColor ? { color: baseColor } : {}), ...(baseFace ? { face: baseFace } : {}), ...(tb.rule ? { rule: tb.rule } : {}) } };
     return { el, nr, nc, cut: tb.rows.length > nr || tb.colW.length > nc };
   }
   /** 표와 글이 섞인 HTML(Word · 웹 · 페이지 본문 범위 - NexaClip.htmlParts) → 글은 글 상자 · 표는 표 객체로 차례대로 위에서 아래로(F2 - 전에는 첫 표만 남고 글은 버려졌다) → 새 id 들.
