@@ -1,5 +1,13 @@
 # 변경 이력
 
+## 0.26.14 - 2026-12-20 · 슬라이드 도형 종류 · 회전 · 순서 · 그림 효과 항목을 공용으로
+
+- **도형 종류 목록 = 공용 `NexaShape.KINDS`**(68cd26a · PG-133 ⑤ 3단계 · PG-109 · DP-P166) - 슬라이드 화면을 더함: 기본 다섯(사각형 · 둥근 사각형 · 타원 · 선 · 화살표)은 세 화면 같은 이름 · 차례, preset 무리 = 슬라이드 전용 PowerPoint 기본 도형 25종. 슬라이드 넣기 패널 '기본' 의 상자 · 원 · 화살표 → 사각형 · 둥근 사각형 · 타원 · 선(새로) · 화살표 · 서식 줄 · 속성 패널 · 도형 격자 · 넣기 패널의 25종 = `kindList("slide","preset")` · 칸 이름 '종류' → '모양'.
+- **회전 · 순서 · 그림 효과 항목 공용**(b46a1a6) - `NexaShape.rotItems`('회전 N°' 머리 · 0/90/180/270° · 오른쪽/왼쪽으로 15° - 개체 메뉴 세 화면과 슬라이드 서식 줄 ↻ ▾) · `orderItems`(맨 앞으로 · 앞으로 가져오기 · 뒤로 보내기 · 맨 뒤로 + 세 화면 같은 단축키 - 페이지 · 시트 메뉴에도 단축키 표시) · `EFFECT_LIST`(그림 효과 없음 · 둥근 모서리 · 원 · 부드러운 가장자리 - 슬라이드 '원형' → '원' · '수준' → '효과 세기'). 영어 사전에 회전 · 순서 항목(전에는 페이지 · 시트 메뉴의 회전 항목이 번역되지 않음).
+- 저장 형식 · 렌더 규칙(render.js · common.py · export_pptx.py) 그대로.
+- 시험: 새 시나리오 `shapecommon_test`(세 화면 도형 목록 · 회전 · 순서 · 효과 항목 · 단축키 · 영어) · ftb_test '회전 90°' 단계 · nexa_shape_check ⑧.
+- 검증: engine_regress 34 same · check_parity 같음 · 단위 · 시나리오 41 · quick 51/51 · full `20261220-084507 128/128`.
+
 ## 0.26.12 - 2026-12-20 · 붙여넣기 HTML 의 시스템 색을 세 화면이 한 규칙으로
 
 - **공용 `NexaHtmlGrid.cssColor(v, kind)`**(afe5478 · 937f5c0 · PG-185 ④ · DP-P164) - kind "text" | "fill" | "border": 글자 windowtext · auto · initial = 기본색(검정으로 굳히지 않음 · 물려받은 색도 끊음) · inherit · currentcolor = 물려받음 / 배경 window · auto · initial · transparent = 채움 없음 · **windowtext = 검정 채움 #000000**(Word 반전 머리 행 - 빠지면 흰 글자만 남아 안 보임) / 선 windowtext · auto · currentcolor = #000000(DP-P123 그대로) · window = #FFFFFF · transparent = 선 없음 / 거의 투명한 rgba(알파 < 0.1) = 색 없음(전에는 슬라이드 표에서 rgba(0,0,0,0) 이 검정 글자 · 검정 채움).
