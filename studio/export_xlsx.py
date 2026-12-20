@@ -496,6 +496,89 @@ def cond_option(wb, cd):
     return out
 
 
+SUBTOTAL_FN = {101: "average", 102: "count_nums", 103: "count", 104: "max", 105: "min", 107: "std_dev", 109: "sum", 110: "var"}  # 요약 행 SUBTOTAL 번호 → XlsxWriter total_function
+
+
+def table_name_ok(n):
+    """엑셀 표 이름으로 쓸 수 있나 - 글자 · _ · \\ 로 시작 · 빈칸 없음 · 칸 주소(A1 · Tbl1 · XFD1048576) · R1C1 꼴(R · C · R1C1)이 아님(실측: 칸 주소 꼴이면 파일이 깨진다)."""
+    if not isinstance(n, str) or not n or len(n) > 255 or not re.fullmatch(r"[^\W\d]|[_\\]", n[0]) or re.search(r"[\s!\"#$%&'()*+,\-/:;<=>?@\[\]^`{|}~]", n):
+        return False
+    m = re.fullmatch(r"([A-Za-z]{1,3})(\d+)", n)
+    if m and col_index(m.group(1)) < 16384 and 1 <= int(m.group(2)) <= 1048576:
+        return False
+    return not re.fullmatch(r"[RrCc]|[Rr]\d*[Cc]\d*", n)
+
+
+def table_prep(deck):
+    """내보내기 전 표 손질(문서 사본을 고친다): ① 엑셀이 받지 않는 표 이름(칸 주소 꼴 등)은 _이름 으로(겹치면 _이름_2) ·
+    ② 머리글 칸 글이 열 이름과 다른 표(편집기에서 머리글을 고친 표)는 열 이름을 칸 글로 - 두 바꿈 모두 모든 탭 수식의 구조적 참조(표[열] · 표[@열] · [@열])에 같이 적용."""
+    used = {str(tb.get("name") or "").lower() for t in deck.get("sheets") or [] for tb in t.get("tables") or [] if isinstance(tb, dict)}
+    names, cols = {}, {}
+    for t in deck.get("sheets") or []:
+        cells = t.get("cells") or {}
+        for tb in t.get("tables") or []:
+            if not isinstance(tb, dict) or not tb.get("name"):
+                continue
+            old = str(tb["name"])
+            if not table_name_ok(old):
+                base = "_" + re.sub(r"[^\w\\.]", "_", old)
+                new, k = base, 2
+                while new.lower() in used or not table_name_ok(new):
+                    new, k = f"{base}_{k}", k + 1
+                used.add(new.lower())
+                names[old.lower()] = new
+                tb["name"] = new
+            a, _, b = str(tb.get("ref", "")).partition(":")
+            if tb.get("header", True) is not False and isinstance(tb.get("cols"), list) and CELL.match(a):
+                r1, c1 = xl_cell_to_rowcol(a)
+                ren = {}
+                for j, h in enumerate(tb["cols"]):
+                    raw = cells.get(f"{xl_col_to_name(c1 + j)}{r1 + 1}")
+                    v = raw.get("v") if isinstance(raw, dict) else raw
+                    if isinstance(v, str) and v.strip() and not (isinstance(raw, dict) and raw.get("f")) and v.strip() != str(h):
+                        ren[str(h).lower()] = v.strip()
+                if ren:
+                    cols[tb["name"].lower()] = ren
+                    tb["cols"] = [ren.get(str(h).lower(), h) for h in tb["cols"]]
+    if not names and not cols:
+        return
+    for t in deck.get("sheets") or []:
+        for ref, raw in (t.get("cells") or {}).items():
+            if isinstance(raw, dict) and isinstance(raw.get("f"), str) and "[" in raw["f"]:
+                raw["f"] = table_refs(raw["f"], t, ref, names, cols)
+
+
+def table_refs(form, tab, ref, names, cols):
+    """수식 글의 구조적 참조에 표 이름 · 열 이름 바꿈을 적용한다(글자 "…" 안은 그대로). [@열] 은 그 칸이 든 표."""
+    import sheet_calc as sc
+    here = sc.parse_ref(ref)
+    own = next((str(tb.get("name")) for tb in tab.get("tables") or [] if isinstance(tb, dict) and here and tb.get("ref") and _in_table(tb, here)), None)
+
+    def fix(m):
+        nm, inner = m.group(1), m.group(2)
+        nm2 = names.get(nm.lower(), nm) if nm else ""
+        ren = cols.get((nm2 or own or "").lower()) or {}
+        if ren:
+            inner = re.sub(r"(^|\[|@|,\s*)([^\[\]@,#]+?)(?=\]|$)", lambda q: q.group(1) + ren.get(q.group(2).strip().lower(), q.group(2)), inner)
+        return f"{nm2}[{inner}]"
+    parts = re.split(r'("(?:[^"]|"")*")', form)
+    return "".join(p if p.startswith('"') else re.sub(r"((?:[^\W\d][\w.]*)?)\[((?:[^\[\]]|\[[^\[\]]*\])*)\]", fix, p) for p in parts)
+
+
+def total_spec(raw, tname, col):
+    """요약 행 칸 → ("label", 글) | ("function", XlsxWriter 이름) | ("custom", 수식 글 = 없이) | None(빈 칸)."""
+    v = raw.get("v") if isinstance(raw, dict) else raw
+    f = raw.get("f") if isinstance(raw, dict) else None
+    if isinstance(f, str) and f.strip("= "):
+        m = re.fullmatch(r"=?\s*SUBTOTAL\(\s*(\d+)\s*,\s*([^\W\d][\w.]*)\[\s*([^\[\]]+?)\s*\]\s*\)\s*", f, re.I)
+        if m and int(m.group(1)) in SUBTOTAL_FN and m.group(2).lower() == str(tname).lower() and m.group(3).lower() == str(col).lower():
+            return "function", SUBTOTAL_FN[int(m.group(1))]
+        return "custom", f.lstrip("=")
+    if v is None or v == "":
+        return None
+    return "label", str(v)
+
+
 def this_row(form, tab, ref):
     """구조적 참조의 @(이 행) → 엑셀 파일 형식. 표 이름이 없으면 그 칸이 든 표의 이름을 붙인다."""
     if "[@" not in form:
@@ -898,6 +981,7 @@ def _export(deck, out, macros, tmp):
     import copy
     deck = copy.deepcopy(deck)
     sheet_calc.recalc(deck)  # 수식 계산값 캐시 - AI 세션이 f 만 쓴 칸도 뷰어·미리보기에서 0 이 아니라 값이 보이게(엑셀은 열 때 다시 계산)
+    table_prep(deck)  # 표 이름(칸 주소 꼴 등 엑셀이 거부) · 고친 머리글 → 열 이름 + 구조적 참조(계산 뒤 - 계산은 원래 이름으로)
     out.parent.mkdir(parents=True, exist_ok=True)
     theme = sheet_theme.load(deck["theme"]) if deck.get("theme") else None
     opts = {"strings_to_numbers": False, "strings_to_formulas": False, "strings_to_urls": False,
@@ -961,6 +1045,7 @@ def _export(deck, out, macros, tmp):
             cache[k] = wb.add_format(props)
         return cache[k]
 
+    tbl_no, tbl_custom = [0], []  # 넣은 표 수(XlsxWriter 표 파트 번호 = 넣은 차례) · 요약 행 사용자 수식(표 번호, 열 번호, 수식)
     placed = []  # (엑셀 시트, 탭) - 차트는 모든 시트를 만든 뒤 넣는다(다른 탭 범위를 시트 이름으로 가리킨다)
     for t in deck.get("sheets") or [{}]:
         ws = wb.add_worksheet(sheet_name(t.get("name"), used))
@@ -1009,8 +1094,18 @@ def _export(deck, out, macros, tmp):
                     v = raw.get("v") if isinstance(raw, dict) else raw
                     return v.strip() if tb.get("header", True) and isinstance(v, str) and v.strip() and not (isinstance(raw, dict) and raw.get("f")) else str(h)
                 opt["columns"] = [{"header": head(j, h)} for j, h in enumerate(tb["cols"])]
+                if tb.get("totals"):  # 요약 행 - 칸에 글/수식이 있으면 표 열에도 적어야 엑셀이 연다(totalsRowLabel · totalsRowFunction · custom 은 totalsRowFormula - 실측 b10j · b10k)
+                    for j, col in enumerate(opt["columns"]):
+                        sp = total_spec(cells0.get(f"{xl_col_to_name(c1 + j)}{r2 + 1}"), tb.get("name"), col["header"])
+                        if sp and sp[0] == "label":
+                            col["total_string"] = sp[1]
+                        elif sp and sp[0] == "function":
+                            col["total_function"] = sp[1]
+                        elif sp:
+                            tbl_custom.append((tbl_no[0] + 1, j + 1, this_row(sp[1], t, f"{xl_col_to_name(c1 + j)}{r2 + 1}")))
             try:
                 ws.add_table(r1, c1, r2, c2, opt)
+                tbl_no[0] += 1
             except Exception as e:  # noqa: BLE001 - 표가 겹치거나 이름이 잘못되면 표 없이 셀만
                 print(f"  표 {tb.get('name')} 를 넣지 못했다: {e}", file=sys.stderr)
         spill_end = {}  # 동적 배열 기준 칸 → 넘친 범위 끝 (행, 열)
@@ -1174,6 +1269,12 @@ def _export(deck, out, macros, tmp):
     _shape_fx(out, shape_fx, pic_fx)
     if grads:
         sheet_fixes["xl/styles.xml"] = _grad_styles(grads)
+    for n, k, form in tbl_custom:  # 요약 행 사용자 수식 - XlsxWriter 에 없어 표 XML 을 고친다(totalsRowFunction="custom" + totalsRowFormula)
+        def fx(x, k=k, form=form):
+            from xml.sax.saxutils import escape
+            return re.sub(rf'<tableColumn id="{k}" ([^>]*?)(?:/>|>(.*?)</tableColumn>)', lambda m: f'<tableColumn id="{k}" {m.group(1)} totalsRowFunction="custom"><totalsRowFormula>{escape(form)}</totalsRowFormula></tableColumn>', x, count=1)
+        prev = sheet_fixes.get(f"xl/tables/table{n}.xml")
+        sheet_fixes[f"xl/tables/table{n}.xml"] = (lambda x, prev=prev, fx=fx: fx(prev(x))) if prev else fx
     zip_fix(out, sheet_fixes)  # 고칠 것이 없으면 파일을 다시 쓰지 않는다
     xlsx_comments.fx(out, tc_fx, doc_key)  # 댓글이 없으면 아무것도 하지 않는다
     return out

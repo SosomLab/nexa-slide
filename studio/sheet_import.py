@@ -486,7 +486,9 @@ def import_xlsx(src, title=None):
             tx = ET.fromstring(z.read(tp))
             t = {"name": tx.get("displayName") or tx.get("name"), "ref": tx.get("ref"),
                  "cols": [c.get("name") for c in tx.iter(N + "tableColumn")]}
-            fns = [c.get("totalsRowFunction") for c in tx.iter(N + "tableColumn") if c.get("totalsRowFunction") not in (None, "none")]
+            (tr1, tc1), (tr2, _) = split_ref((t["ref"] or "A1").split(":")[0]), split_ref((t["ref"] or "A1").split(":")[-1])
+            fns = [c.get("totalsRowFunction") for j, c in enumerate(tx.iter(N + "tableColumn")) if c.get("totalsRowFunction") not in (None, "none")
+                   and (tr2 is None or cells.get(f"{col_name(tc1 + j)}{tr2 + 1}") in (None, ""))]  # 요약 칸에 값 · 수식이 있으면 그대로 옮겨진다 - 칸이 빈 함수만 센다
             if fns:  # 요약 행 함수 - 요약 행이 있다는 것(totals)과 칸 값 · 수식만 옮긴다
                 warnings.append(f"{tab['name']}: 표 {t['name']} 요약 행 함수 {len(fns)}개({', '.join(sorted(set(fns)))})는 표 설정으로 옮기지 않았다 - 요약 칸의 값 · 수식은 그대로")
             if tx.get("headerRowCount") == "0":

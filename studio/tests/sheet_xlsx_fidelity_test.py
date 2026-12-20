@@ -338,6 +338,23 @@ def table_check():
           'name="새 금액"' in tx and "<autoFilter" not in x1 and 'TableStyleLight9' in tx, (re.findall(r"<tableColumn [^>]*>", tx), "<autoFilter" in x1))
     t = tabs[0].get("tables") or [{}]
     check("표 - 왕복(이름 · 범위 · 열 · 요약 · 스타일)", t[0] == {**tb, "cols": ["이름", "새 금액"]}, t)
+    # 엑셀이 여는 꼴(실측 b10j · b10k): 요약 칸에 글/수식이 있으면 표 열에 totalsRowLabel · totalsRowFunction(SUBTOTAL 109 = sum …) · 그 밖은 custom + totalsRowFormula
+    cols = re.findall(r"<tableColumn [^>]*?(?:/>|>.*?</tableColumn>)", tx)
+    check("표 - 요약 행 열 속성(이름 열 totalsRowLabel · 금액 열 totalsRowFunction sum) · 구조적 참조도 새 열 이름",
+          len(cols) == 2 and 'totalsRowLabel="요약"' in cols[0] and 'totalsRowFunction="sum"' in cols[1] and "<f>SUBTOTAL(109,표1[새 금액])</f>" in x1, (cols, re.findall(r"<f>[^<]*</f>", x1)))
+    cu = {**cells, "B4": {"f": "=SUBTOTAL(109,표1[금액])*2"}, "C1": {"f": "=SUM(표1[금액])"}}
+    tabs2, w2, p2 = roundtrip(doc_of({"cells": cu, "tables": [tb]}), "table-custom.xlsx")
+    tx2 = next(v for k, v in p2.items() if k.startswith("xl/tables/"))
+    check("표 - 요약 칸이 다른 수식이면 custom + totalsRowFormula · 가져올 때 경고 없음 · 칸 수식은 새 열 이름",
+          'totalsRowFunction="custom"><totalsRowFormula>SUBTOTAL(109,표1[새 금액])*2</totalsRowFormula>' in tx2 and not [w for w in w2 if "요약" in w]
+          and cell(tabs2[0], "B4").get("f") == "=SUBTOTAL(109,표1[새 금액])*2" and cell(tabs2[0], "C1").get("f") == "=SUM(표1[새 금액])", (tx2[150:700], w2))
+    bad = {**tb, "name": "Tbl1"}
+    tabs3, _, p3 = roundtrip(doc_of({"cells": {**cells, "B4": {"f": "=SUBTOTAL(109,Tbl1[금액])"}}, "tables": [bad]}), "table-badname.xlsx")
+    tx3 = next(v for k, v in p3.items() if k.startswith("xl/tables/"))
+    check("표 - 칸 주소 꼴 이름(Tbl1)은 _Tbl1 로 내보내고 수식도 같이(엑셀이 깨진 파일로 보던 것)",
+          'displayName="_Tbl1"' in tx3 and "<f>SUBTOTAL(109,_Tbl1[새 금액])</f>" in p3["xl/worksheets/sheet1.xml"] and (tabs3[0].get("tables") or [{}])[0].get("name") == "_Tbl1", tx3[100:300])
+    check("표 이름 판정 - 칸 주소 · R1C1 꼴 · 빈칸 · 숫자 시작은 안 됨", [export_xlsx.table_name_ok(n) for n in ["표1", "Sales_2026", "Tbl1", "A1", "XFD1048576", "XFE1", "R1C1", "R", "c", "표 1", "1표"]],
+          [True, True, False, False, False, True, False, False, False, False, False])
     plain, _ = export(doc_of({"cells": cells, "filter": {"ref": "A1:B4"}}), "table-flt.xlsx")
     with zipfile.ZipFile(plain) as z:
         check("표 - 표가 없으면 탭 필터는 그대로", "<autoFilter" in z.read("xl/worksheets/sheet1.xml").decode("utf-8"), "")
