@@ -2143,7 +2143,7 @@
       const fw = get("font-weight"); if (fw && (fw === "bold" || +fw >= 600)) o.b = true;
       if (/italic/i.test(get("font-style") || "")) o.i = true;
       const td2 = get("text-decoration") || ""; if (/underline/i.test(td2)) o.u = true; if (/line-through/i.test(td2)) o.strike = true;
-      const col = toHex(get("color"), "text"); if (col && col !== "#000000" && col !== "#000") o.color = col;
+      const col = NexaHtmlGrid.autoText({ "mso-color-alt": get("mso-color-alt") }, toHex(get("color"), "text")); if (col && col !== "#000000" && col !== "#000") o.color = col;
       const bg = toHex(get("background") || get("background-color"), "fill"); if (bg && bg !== "#FFFFFF") o.fill = bg;
       const al = (get("text-align") || "").toLowerCase(); if (["left", "center", "right"].includes(al)) o.align = al;
       const va = (get("vertical-align") || "").toLowerCase(); if (va === "top") o.valign = "top"; else if (va === "middle") o.valign = "middle";
@@ -2164,7 +2164,26 @@
     };
     // 칸 안의 글이 모두 굵은가 - <b> · <strong> · style font-weight(bold · 600 이상)인 조상 아래(mso-bidi-font-weight 는 오른쪽에서 왼쪽 글자용이라 보지 않는다)
     const boldAt = (n, td) => { for (let x = n.parentNode; x && x !== td; x = x.parentNode) { if (/^(b|strong)$/i.test(x.nodeName)) return true; const m = /(?:^|;)\s*font-weight\s*:\s*([^;]+)/i.exec((x.getAttribute && x.getAttribute("style")) || ""); if (m) { const v = m[1].trim().toLowerCase(); return v === "bold" || +v >= 600; } } return false; };
-    const innerBold = (td) => { const tw = td.ownerDocument.createTreeWalker(td, 4); let n, any = false; while ((n = tw.nextNode())) { if (!n.nodeValue.trim()) continue; if (!boldAt(n, td)) return false; any = true; } return any; };
+    // 칸 안 글 조각의 글자색 - 가까운 조상(<span> · <font> · <p> …)부터 칸 앞까지 처음 색을 정한 것(.클래스 규칙 + 인라인 style · <font color>) · 없으면 칸의 색(base).
+    // 색 읽기 = 공용 한 규칙(textColorOf - windowtext · auto · Word '자동' black + mso-color-alt = 기본색 ""). 검정은 시트에서 기본색과 같다(칸 color 에 검정을 두지 않는다 - 위 styleOf2)
+    const declOf = (x) => { const css = [...(x.classList || [])].map((k) => g.rules[k] || "").join(";") + ";" + ((x.getAttribute && x.getAttribute("style")) || ""), d = {}; for (const m of css.matchAll(/(?:^|;)\s*(color|mso-color-alt)\s*:\s*([^;]+)/gi)) d[m[1].toLowerCase()] = m[2].trim(); return d; };
+    const colorAt = (n, td, base) => {
+      for (let x = n.parentNode; x && x !== td; x = x.parentNode) {
+        if (x.nodeType !== 1) continue;
+        const d = declOf(x); if (d.color == null && /^font$/i.test(x.nodeName) && x.getAttribute("color")) d.color = x.getAttribute("color");
+        if (d.color == null) continue;
+        const v = NexaHtmlGrid.textColorOf(d); if (v == null) continue;  // inherit · currentcolor · 못 읽음 = 위로
+        return v === "#000000" ? "" : v;
+      }
+      return base;
+    };
+    // 칸 안 글 - 굵게(모든 조각이 굵은가)와 글자색(조각 글자 수가 가장 많은 색 · 기본색 "" 포함)을 한 번의 순회로. Word 는 굵게 · 색을 칸이 아니라 안쪽 <b> · <span> 에 싣는다(Excel 은 칸 style)
+    const innerLook = (td, base) => {
+      const tw = td.ownerDocument.createTreeWalker(td, 4), cnt = new Map(); let n, any = false, bold = true;
+      while ((n = tw.nextNode())) { const t = n.nodeValue.replace(/\s+/g, ""); if (!t) continue; any = true; if (bold && !boldAt(n, td)) bold = false; const k = colorAt(n, td, base); cnt.set(k, (cnt.get(k) || 0) + t.length); }
+      let color = base, best = -1; for (const [k, v] of cnt) if (v > best) { best = v; color = k; }
+      return { bold: any && bold, color: any ? color : base };
+    };
     const grid = Array.from({ length: g.rows }, () => []), fmlas = [];  // 칸 자리 = 공용 낮은 층(nexa-htmlgrid.js · span 규칙 spanAttrs - colspan 1000 · rowspan 은 표 끝까지 · 그 밖의 상한 없음) · fmlas = 칸의 x:fmla [행, 열, 수식]
     // 칸의 글(낮은 층 "cell") - 줄바꿈은 <br>(칸 안 Alt+Enter) 과 문단 경계에서만. HTML 원문의 줄바꿈 · 들여쓰기는 빈칸 하나다(엑셀은 긴 글과 <br> 뒤를 원문에서 줄을 나눠 들여 적는다 -
     // 그대로 읽으면 Enter 를 친 것처럼 줄이 갈리고 둘째 줄부터 앞에 빈칸이 붙는다). 줄 앞뒤의 빈칸은 떼고, 띄어쓰기를 지키는 &nbsp;(mso-spacerun)는 남긴다
@@ -2172,7 +2191,9 @@
       for (let i = 0; i < rs; i++) for (let j = 0; j < cs; j++) if (i || j) grid[r + i][c + j] = { text: "", style: {} };
       const text = raw.replace(/ /g, " ").replace(/\n$/, "");
       const st = styleOf2(css), xn = xl.num, xf = xl.fmla;
-      if (!st.b && innerBold(td)) st.b = true;  // Word 는 굵게를 칸이 아니라 안쪽 <b> 에 싣는다(Excel 은 칸 style)
+      const lk = innerLook(td, st.color || "");  // Word 는 굵게 · 글자색을 칸이 아니라 안쪽 <b> · <span> 에 싣는다(Excel 은 칸 style) - 시트 글자색은 칸 단위라 가장 많은 색 하나(PG-185 ④)
+      if (!st.b && lk.bold) st.b = true;
+      if (lk.color) st.color = lk.color; else delete st.color;
       const num = xn != null && xn.trim() !== "" && isFinite(+xn) ? +xn : null;  // 엑셀이 준 숫자 원값(표시 글 1,234 · 12% · 날짜 대신)
       if (xl.str != null && !(xf && xf.trim())) st._text = true;  // x:str = 엑셀이 글이라고 적은 칸(일반 서식에 ' 로 친 '0012 · 옛 형식) - 글 서식(@)처럼 글 그대로(앞의 0 유지). 수식 칸의 x:str 은 글 결과값이라 수식을 살린다(PG-185)
       grid[r][c] = { text: text.trim() === "" ? "" : text, style: st, span: rs > 1 || cs > 1 ? [rs, cs] : null, ...(num != null && !st._text ? { num } : {}), ...(st._text ? { asText: true } : {}) };

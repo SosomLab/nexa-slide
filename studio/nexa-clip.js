@@ -153,6 +153,23 @@
     });
     return rule || null;
   }
+  /** 칸 서식 격자(bdFold 와 같은 입력 · 합친 칸 = 원점 칸의 rs · cs)의 보이는 선 - 맞닿은 두 변 가운데 선이 있는 쪽 · 둘 다면 굵은 쪽(HTML border-collapse 처럼 - Word 는 맞닿은 변 한쪽을 none 으로 적는다).
+   *  → { any: 선이 있는 자리가 하나라도 있는가, all: 모든 자리(바깥 둘레 포함)에 보이는 선이 있는가(색 · 굵기는 달라도 됨), one: all 이고 굵기 · 색 · 모양이 하나인가 } - htmlTable 이 rule 로 올릴지 정한다(PG-202) */
+  function bdEdges(cells) {
+    const rows = cells || [], nr = rows.length, nc = Math.max(0, ...rows.map((r) => (r || []).length)), own = rows.map(() => Array(nc).fill(null));
+    rows.forEach((r, i) => { for (let j = 0; j < nc; j++) { const c = r && r[j]; if (!c || typeof c !== "object") continue; const rs = Math.max(1, +c.rs || 1), cs = Math.max(1, +c.cs || 1); for (let a = i; a < Math.min(nr, i + rs); a++) for (let b = j; b < Math.min(nc, j + cs); b++) if (!own[a][b]) own[a][b] = c; } });
+    const side = (c, k) => { if (!c) return null; const b = c.bd && typeof c.bd === "object" ? c.bd : typeof c.bd === "string" ? { [k]: c.bd } : {}, s = bdSide(b[k]); return s && s.w > 0 ? s : null; };
+    let key = null, any = false, all = true, one = true;
+    const edge = (p, q) => {
+      const s = p && q ? (p.w !== q.w ? (p.w > q.w ? p : q) : bdKey(p) === bdKey(q) ? p : null) : p || q;
+      if (p || q) any = true; else all = false;
+      if (!s) { one = false; return; }
+      const k = bdKey(s); if (key === null) key = k; else if (k !== key) one = false;
+    };
+    for (let i = 0; i <= nr; i++) for (let j = 0; j < nc; j++) { const a = i > 0 ? own[i - 1][j] : null, b = i < nr ? own[i][j] : null; if (!(a && a === b)) edge(side(a, "b"), side(b, "t")); }
+    for (let i = 0; i < nr; i++) for (let j = 0; j <= nc; j++) { const a = j > 0 ? own[i][j - 1] : null, b = j < nc ? own[i][j] : null; if (!(a && a === b)) edge(side(a, "r"), side(b, "l")); }
+    return { any, all: any && all, one: any && all && one };
+  }
   /** 페이지 표 칸 선(border.{top,right,bottom,left} = "none" | "thick" | { w(pt), c, dash }) → 공용 모형 bd(굵기 px · 색 대문자 · 색 없는 변 #333333) | null(칸이 정한 선 없음) - 껍데기(codec fromPage → toClip) */
   function bdOfPage(border) {
     const cell = NB.fromPage(border), o = {};
@@ -539,7 +556,7 @@
         if (spEl && !sp.color && spEl.getAttribute("color")) sp.color = spEl.getAttribute("color");
         const size = cssPx(sp["font-size"] || p0["font-size"] || st["font-size"]), wt = sp["font-weight"] || p0["font-weight"] || st["font-weight"] || "", fs = sp["font-style"] || st["font-style"] || "";
         const cell = { t: ps.length ? ps.map(text).join("\n").replace(/\n+$/, "") : text(td) };
-        const bg = cssColor(st.background || st["background-color"] || td.getAttribute("bgcolor"), "fill"), col = cssColor(sp.color || p0.color || st.color, "text");  // windowtext · auto = 기본색 · 채움 없음("" - 공용 cssColor 규칙 · PG-185 ④)
+        const bg = cssColor(st.background || st["background-color"] || td.getAttribute("bgcolor"), "fill"), col = HG.textColorOf(sp.color ? sp : p0.color ? p0 : st);  // windowtext · auto = 기본색 · 채움 없음("" - 공용 cssColor 규칙 · PG-185 ④) · Word '자동'(black + mso-color-alt:windowtext) = 기본색 · td 요소 규칙의 color 는 styleClip 이 뺀다
         if (bg) cell.bg = bg; if (col) cell.c = col;
         if (/bold|[6-9]00/i.test(wt) || td.querySelector("b, strong")) cell.b = true;
         if (/italic/i.test(fs) || td.querySelector("i, em")) cell.i = true;
@@ -566,7 +583,9 @@
     const cols = g.colEls.map((el) => cssPx(styleOf(el).width) || cssPx(el.getAttribute("width")) || 0);
     const colW = Array.from({ length: m }, (_, i) => (cols.length === m && cols[i]) || cellW[i] || 0), known = colW.filter((v) => v > 0), avgW = known.length ? known.reduce((a, v) => a + v, 0) / known.length : 120;
     const knownH = rowH.filter((v) => v > 0), avgH = knownH.length ? knownH.reduce((a, v) => a + v, 0) / knownH.length : 28;
-    const rule = Object.keys(borders).sort((a, b) => borders[b] - borders[a])[0] || null; bdFold(rows, rule);  // rule 은 전과 같게(가장 많은 색) - 칸 선은 다를 때만 남는다
+    // rule = 가장 많은 색(전과 같은 값) - 단 선이 있는데 보이는 선(맞닿은 변을 합친 것 - bdEdges)이 없는 자리가 있으면 rule 없이 아는 변을 모두 칸 선으로(PG-202 - 전에는 선이 있는 칸만 세어 rule 로 올려,
+    // 일부 칸에만 선이 있는 표를 슬라이드에 붙이면 선이 없던 칸에도 rule 격자가 보였다). 모든 자리에 선이 있으면(색 · 굵기가 섞여도 · Word 처럼 맞닿은 변 한쪽이 none 이어도) · 선이 하나도 없는 표는 전과 같다
+    const most = Object.keys(borders).sort((a, b) => borders[b] - borders[a])[0] || null, eg = bdEdges(rows), rule = eg.any && !eg.all ? null : most; bdFold(rows, rule);
     return { rows: rows.map((r) => Array.from({ length: m }, (_, i) => (r[i] === undefined ? { t: "" } : r[i]))), colW: colW.map((v) => v || avgW), rowH: rows.map((_, i) => rowH[i] || avgH), rule };
   }
   /** HTML 의 맨 바깥 표들 → [<table…>…</table> 글] (표 안의 표는 바깥 표에 든 채로) */
@@ -1336,5 +1355,5 @@
   }
   /** 셀 · 칸 범위 복사의 HTML 에 표식을 넣는다(서버가 이 PC 의 복사인지 보는 표식 - 개체 복사의 data-nexa-clip 과 같다) → { html, id } */
   function markHtml(html) { const id = newId(); return { id, html: /<table/i.test(html) ? html.replace(/<table/i, `<table data-nexa-clip="${id}"`) : `<div data-nexa-clip="${id}"></div>` + html }; }
-  root.NexaClip = { bdSide, bdOfCss, bdFold, bdOfPage, pageOfBd, bdOfSlide, bdBorders, bdCells, slideRich, slideCopy, fileSrcs, clipFiles, pastePics, clipPics, webPics, bigNote, fetchPic, moveIn, grpXf, xfPt, xfBox, rotNorm, slideEls, tableObj, portableOf, unmark, zwOff, zwPortable, chartSvg, svgPng, svgPics, shotSize, scalePng, shotCopy, shotItems, SHOT, pagePx, shotFetch, nativeSend, pptPaste, pptAsk, onNotice, notice, bump, baseUrl, appOf, textOverPic, htmlParts, sheetParts, htmlTables, picPlan, picPng, markEsc, slideText, htmlSlideText, richTable, markHtml, r1c1ToA1, xlFormulas, a1ToR1C1, xlsXml, xlsSend, xlsFontKeeps, xlHtmlFormula, xlHtmlBack, KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, nativeOn, draw, cropPng, wrap, writeWithPng, asText, htmlGrid, htmlTable, faceOf, faceMost, tsvGrid, readAll, choose, special, idOf, clean, cssColor, cssPx, cssDecl, tableHtml, famCss };
+  root.NexaClip = { bdSide, bdOfCss, bdFold, bdEdges, bdOfPage, pageOfBd, bdOfSlide, bdBorders, bdCells, slideRich, slideCopy, fileSrcs, clipFiles, pastePics, clipPics, webPics, bigNote, fetchPic, moveIn, grpXf, xfPt, xfBox, rotNorm, slideEls, tableObj, portableOf, unmark, zwOff, zwPortable, chartSvg, svgPng, svgPics, shotSize, scalePng, shotCopy, shotItems, SHOT, pagePx, shotFetch, nativeSend, pptPaste, pptAsk, onNotice, notice, bump, baseUrl, appOf, textOverPic, htmlParts, sheetParts, htmlTables, picPlan, picPng, markEsc, slideText, htmlSlideText, richTable, markHtml, r1c1ToA1, xlFormulas, a1ToR1C1, xlsXml, xlsSend, xlsFontKeeps, xlHtmlFormula, xlHtmlBack, KEY, PX_MM, PT_PX, WS, newId, put, get, match, plain, html, bounds, fit, localize, pngOn, nativeOn, draw, cropPng, wrap, writeWithPng, asText, htmlGrid, htmlTable, faceOf, faceMost, tsvGrid, readAll, choose, special, idOf, clean, cssColor, cssPx, cssDecl, tableHtml, famCss };
 })(typeof window !== "undefined" ? window : globalThis);
