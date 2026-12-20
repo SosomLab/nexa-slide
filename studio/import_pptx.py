@@ -779,14 +779,22 @@ class _Theme:
 
 
 def _hsl_mod(rgb, mods):
-    """RRGGBB 의 밝기 변형 - tint(흰색 쪽) · shade(검은색 쪽) · lumMod · lumOff(HSL 의 L). 근사(PowerPoint 와 1~2 단계 차이 날 수 있음)."""
+    """RRGGBB 의 밝기 변형 - tint(흰색 쪽) · shade(검은색 쪽)는 PowerPoint 처럼 선형 RGB 에서 섞는다(sRGB → 선형 → 섞기 → sRGB -
+    실측: 검정 tint 40% = #CBCBCB · 20% = #E7E7E7) · lumMod · lumOff 는 HSL 의 L."""
     import colorsys
+
+    def lin(x):
+        return x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4
+
+    def srgb(x):
+        x = max(0.0, min(1.0, x))
+        return x * 12.92 if x <= 0.0031308 else 1.055 * x ** (1 / 2.4) - 0.055
     r, g, b = (int(rgb[i:i + 2], 16) / 255 for i in (0, 2, 4))
     for k, v in mods:
         if k == "tint":
-            r, g, b = (x + (1 - x) * (1 - v) for x in (r, g, b))
+            r, g, b = (srgb(lin(x) * v + (1 - v)) for x in (r, g, b))
         elif k == "shade":
-            r, g, b = (x * v for x in (r, g, b))
+            r, g, b = (srgb(lin(x) * v) for x in (r, g, b))
     lm = next((v for k, v in mods if k == "lumMod"), None)
     lo = next((v for k, v in mods if k == "lumOff"), None)
     if lm is not None or lo is not None:
@@ -2586,6 +2594,10 @@ def selftest(out_dir):
                                                        and _same_text(e.get("text") or "", o.get("text") or "") for e, o in zip(gel, gsrc["slides"][0]["elements"]))),
         ("프리셋 기하 - 사각형으로 바꿨다는 경고 없음", not any("사각형" in w for w in gd["warnings"])),
     ]
+    # tint · shade = 선형 RGB 섞기(PowerPoint 실측 - 검정 tint 40% #CBCBCB · 20% #E7E7E7) · lumMod/lumOff 는 HSL 그대로
+    checks.append(("tint · shade 선형 RGB(검정 tint 40% CBCBCB · 20% E7E7E7 · 흰색 shade 50% BCBCBC · lumMod 75% 그대로)",
+                   [_hsl_mod("000000", [("tint", 0.4)]), _hsl_mod("000000", [("tint", 0.2)]), _hsl_mod("FFFFFF", [("shade", 0.5)]), _hsl_mod("4472C4", [("lumMod", 0.75)])]
+                   == ["CBCBCB", "E7E7E7", "BCBCBC", "2F5597"]))
     # 선 - 모양 9종 · 화살촉 종류 · 크기(양 끝 따로) · 꺾인 · 굽은 연결선(가로 · 세로 먼저) · 도형 테두리 모양 왕복(두 번 안정)
     dl = ["dash", "dot", "sysDash", "dashDot", "lgDash", "lgDashDot", "lgDashDotDot"]
     lsrc = {"id": "lines", "title": "lines", "slides": [{"id": "s01", "elements": [
