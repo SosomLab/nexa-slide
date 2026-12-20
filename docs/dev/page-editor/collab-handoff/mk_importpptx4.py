@@ -5,7 +5,7 @@
 #     1장(배경 단색 #112233 불투명도 50%) - 5단계 글머리(수준 0 번호 1. startAt 5 · 수준 1~4 기호 – ● – ») · '가.' 글머리(buChar 가. 나. 다.) + 하위 a) 번호
 #     2장(배경 선형 그라데이션 45° #FF0000 → #0000FF 50%) - 양쪽 맞춤 · 앞 6pt · 뒤 12pt · 왼쪽 24px · 내어쓰기 -24px 글 · 한 문단 안 크기 섞임(18 · 24 · 12pt) · 표 칸 a*b · x == y · [[c]]
 #     3장(배경 그림) - 글 상자 하나
-#     4장(8763d1e) - PowerPoint 꼴 번호(상위 모두 arabicPeriod startAt=5 · 하위 alphaLcParenR startAt 없음) · romanUcPeriod 목록(덱에 없는 형식)
+#     4장(8763d1e) - PowerPoint 꼴 번호(상위 모두 arabicPeriod startAt=5 · 하위 alphaLcParenR startAt 없음) · romanUcPeriod 목록(0b8d7f7 부터 marker 'I.')
 #   견본 B importpara-warn.pptx(무늬 배경 + 문단마다 정렬이 다른 글) → 새 문서 창 경고 두 줄 + [열기]
 #   ① A 가져오기(창이 바로 닫힘) + 글머리 덱 값 · 화면 기호 · 글 시작 ①-2 4장 PowerPoint 꼴 번호 → marker · start · subMarker / 로마 숫자 글 앞 ② 문단 서식 덱 값 · 화면 ③ 크기 섞임 [[sz:…]] · 화면 run font-size
 #   ④ 배경 셋 덱 값 · 캔버스 · 썸네일 ⑤ B 경고 창 ⑥ 내보내기 → 다시 가져오기 2회(2회째 = 1회째) ⑦ 표 칸 표기 막기 ⑧ 정리
@@ -162,7 +162,7 @@ TBL = dict(x=660, y=60, w=480, h=120)
 TBL_ROWS = [["a*b", "x == y"], ["[[c]]", "**d**"]]
 PIC_T = dict(x=60, y=60, w=600, h=80)
 # 4장 - PowerPoint 꼴 번호 목록(8763d1e): 상위 문단마다 같은 arabicPeriod startAt=5 · 하위(lvl 1) alphaLcParenR startAt 없음(상위가 바뀌면 다시 a) 부터) /
-# 덱에 없는 형식 romanUcPeriod(startAt 없음) - 실제 번호를 글 앞에('I. ' 'II. ' 'III. ' - 한계)
+# romanUcPeriod(startAt 없음) - 0b8d7f7 부터 덱 marker 'I.'(전에는 덱에 없는 형식이라 글 앞에 'I. ' 'II. ' 'III. ')
 PPN = dict(x=60, y=60, w=560, h=420)
 PPN_P = [("하나", 0, ("auto", "arabicPeriod", 5)), ("빨강", 1, ("auto", "alphaLcParenR", None)), ("초록", 1, ("auto", "alphaLcParenR", None)),
          ("둘", 0, ("auto", "arabicPeriod", 5)), ("파랑", 1, ("auto", "alphaLcParenR", None)), ("노랑", 1, ("auto", "alphaLcParenR", None)),
@@ -289,10 +289,11 @@ EXPECT = {
     "ppn": {"type": "bullets", "x": PPN["x"], "y": PPN["y"], "w": PPN["w"], "h": PPN["h"], "size": 24, "subSize": 24, "marker": "1.", "start": 5, "subMarker": "a)",
             "items": [{"text": "하나", "sub": ["빨강", "초록"]}, {"text": "둘", "sub": ["파랑", "노랑"]}, "셋"]},
     "ppnScr": {"glyphs": ["5.", "a)", "b)", "6.", "a)", "b)", "7."], "pads": [33, 61, 61, 33, 61, 61, 33]},  # 하위 a) 는 상위마다 다시
-    "rom": {"type": "bullets", "x": ROM["x"], "y": ROM["y"], "w": ROM["w"], "h": ROM["h"], "items": ["I. 로마 하나", "II. 로마 둘", "III. 로마 셋"]},
-    "romNo": ["marker", "start", "subMarker"],  # 로마 숫자는 덱 9형식에 없어 marker 로 받지 않는다(글 앞 번호 = 한계)
-    # 화면(실측 · 한계): render.js 자동 감지가 첫 항목 'I. ' 만 alphaUc(I = 9번째 글자)로 떼어 기호 'I.' 로 그리고, 'II. ' 'III. ' 는 감지 못해 ● + 글 그대로
-    "romScr": {"glyphs": ["I.", "●", "●"], "pads": [33, 28, 28]},
+    # 0b8d7f7 - romanUcPeriod → marker 'I.'(AUTONUM_TO_MARKER 로마 네 꼴) · 글 앞 번호 없음 · start · subMarker 없음
+    "rom": {"type": "bullets", "x": ROM["x"], "y": ROM["y"], "w": ROM["w"], "h": ROM["h"], "marker": "I.", "items": ["로마 하나", "로마 둘", "로마 셋"]},
+    "romNo": ["start", "subMarker"],
+    # 화면(render.js 실측): 기호 칸 I. II. III. 모두(numLabel romanOf) · 글 시작은 번호 글자 폭마다(numHang) 33 · 46 · 59px
+    "romScr": {"glyphs": ["I.", "II.", "III."], "pads": [33, 46, 59]},
     "para": {"type": "text", "x": PARA["x"], "y": PARA["y"], "w": PARA["w"], "h": PARA["h"], "size": 24, "text": "\n".join(PARA_T),
              "align": "justify", "spaceBefore": 8, "spaceAfter": 16, "indentLeft": 24, "indentFirst": -24},  # 6pt = 600/75 = 8px · 12pt = 16px · marL 24 · indent -24
     "paraScr": {"n": 2, "ta": "justify", "mt": "8px", "mb": "16px", "pl": "24px", "ti": "-24px"},
@@ -306,7 +307,7 @@ EXPECT = {
     "warnB": ["무늬 · 방사형(경로) 그라데이션 배경 1장은 버렸습니다(배경은 단색 · 선형 그라데이션 · 그림)",
               "문단마다 서식(정렬 · 앞뒤 간격 · 들여쓰기)이 다른 글 1개는 가장 많이 쓴 값 하나로 맞췄습니다"],
     "b": {"type": "text", "text": "\n".join(WARN_T), "align": "center"},  # 왼쪽 1 · 가운데 2 → 가장 많이 쓴 값
-    # ⑥ 왕복 - 첫 왕복(A → rt1)에서 달라지는 키(실측: '가.' 목록 dot #222222 · 4장 로마 목록 dot #A91F24 · 표 header true · rule · color · headColor · headFill = export 가 쓴 덱 기본 표 꼴을 되읽음).
+    # ⑥ 왕복 - 첫 왕복(A → rt1)에서 달라지는 키(실측: 0b8d7f7 뒤 로마 목록은 marker 로 받아 dot 차이 없음 · '가.' 목록 dot #222222 · 표 header true · rule · color · headColor · headFill = export 가 쓴 덱 기본 표 꼴을 되읽음).
     #   개발 쪽 예상(글 앞 번호 → marker · 색 토큰 → hex · gap/subGap · 소수 간격 반올림)은 이 견본에선 생기지 않음(글 앞 번호 없음 · 색은 처음부터 hex · 간격 정수).
     #   2회째(rt1 → rt2)는 id · src · 그림 경로(덱 id 폴더)만 빼고 모두 같아야 한다.
     "rt1Skip": ["id", "src", "dot", "header", "rule", "color", "headColor", "headFill"],
@@ -375,7 +376,7 @@ const m={g5:glyphs(b5.id),p5:pads(b5.id),gk:glyphs(bk.id),pk:pads(bk.id)};
 return (same(m.g5,X.bul5Scr.glyphs)&&same(m.p5,X.bul5Scr.pads)&&same(m.gk,X.korScr.glyphs)&&same(m.pk,X.korScr.pads))||J(m);"""},
         {"name": "①-2 덱 A 4장 PowerPoint 꼴 번호(8763d1e) - 상위 세 문단 모두 buAutoNum arabicPeriod startAt=5 · 그 사이 하위(lvl 1) alphaLcParenR startAt 없음 두 문단씩 → "
                  "덱 bullets marker '1.' · start 5 · subMarker 'a)' · items 에 번호 글 없음(하나{빨강 · 초록} · 둘{파랑 · 노랑} · 셋) + 화면 기호 5. a) b) 6. a) b) 7.(하위는 상위마다 다시 a) · 글 시작 33 · 61 · 61 · 33 · 61 · 61 · 33px / "
-                 "romanUcPeriod 목록(덱에 없는 형식) → marker 없음 · items 글 앞 'I. ' 'II. ' 'III. '(한계) + 화면 기호 I. ● ●(첫 항목만 자동 감지 - 한계 실측)",
+                 "romanUcPeriod 목록(0b8d7f7) → marker 'I.' · items 글 앞 번호 없음(로마 하나 · 로마 둘 · 로마 셋) · start/subMarker 없음 + 화면 기호 칸 I. II. III. 모두 · 글 시작 33 · 46 · 59px",
          "js": PRE + deck_a + r"""
 if(!await goDeck(ida,4)) return 'cannot open A/4 '+J({id:S.id,cur:S.cur});
 await esc();
@@ -430,7 +431,7 @@ const t=els()[0]; const d=diff(t,X.b); const bg=S.deck.slides[0].bg??null;
 return (opened&&els().length===1&&!d&&bg===null)||J({opened,id:S.id,title:S.deck&&S.deck.title,d,bg,n:els().length});"""},
         {"name": f"⑥ 왕복 2회 - 덱 A PPTX 내보내기(POST /api/export) → {NAME_RT1} 가져오기(경고 없음) → 그 덱을 다시 내보내 {NAME_RT2} 가져오기(경고 없음) · "
                  "서버 사본(GET /api/deck) 비교: rt1 = A(뺀 키: id · src · dot · 표 header/rule/color/headColor/headFill - 첫 왕복에서 덱 기본 값이 적힘 · 그림 경로는 파일 이름만) · "
-                 "rt2 = rt1(id · src 만 뺌 = 2회째 안정) · 글머리 수준(5단계 중첩) · marker '1.' · start 5 · '가.' · subMarker 'a)' 유지 · rt2 4장 PowerPoint 꼴 번호(marker '1.' · start 5 · subMarker 'a)') · 로마 글 앞 번호 유지 · rt2 1장 화면 기호 · 글 시작이 ①과 같음",
+                 "rt2 = rt1(id · src 만 뺌 = 2회째 안정) · 글머리 수준(5단계 중첩) · marker '1.' · start 5 · '가.' · subMarker 'a)' 유지 · rt2 4장 PowerPoint 꼴 번호(marker '1.' · start 5 · subMarker 'a)') · 로마 marker 'I.' 유지 · rt2 1장 화면 기호 · 글 시작이 ①과 같음",
          "js": PRE + deck_a + r"""
 await esc();
 const b1=await exportOf(ida); if(!b1) return 'export A failed';
