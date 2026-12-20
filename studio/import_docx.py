@@ -154,14 +154,18 @@ class Reader:
     def _lose(self, key, n=1):
         self.lost[key] = self.lost.get(key, 0) + n
 
-    def _kids(self, el):
+    def _kids(self, el, keep_toc=False):
         """el 의 자식 - 감싸개(콘텐츠 컨트롤 sdt 의 sdtContent · customXml · smartTag · moveTo · dir · bdo)는 풀어서 그 안의 자식을 차례로.
-        moveFrom(옮기기 전 자리 - 옮긴 글은 moveTo 에 있다)은 버린다."""
+        moveFrom(옮기기 전 자리 - 옮긴 글은 moveTo 에 있다)은 버린다. keep_toc 면 목차 콘텐츠 컨트롤(docPartGallery "Table of Contents")은 풀지 않고 그대로 낸다."""
         for ch in el:
             if ch.tag == W + "sdt":
+                gal = ch.find(f"{W}sdtPr/{W}docPartObj/{W}docPartGallery")
+                if keep_toc and gal is not None and "table of contents" in (v(gal, "val") or "").lower():
+                    yield ch
+                    continue
                 c = ch.find(W + "sdtContent")
                 if c is not None:
-                    yield from self._kids(c)
+                    yield from self._kids(c, keep_toc)
             elif ch.tag in WRAPS:
                 yield from self._kids(ch)
             elif ch.tag != W + "moveFrom":
@@ -1223,11 +1227,77 @@ class Reader:
                 for c in odd:
                     c.pop("fill", None)
 
+    # ---- 자동 목차(DOCX 충실도 12) - 목차 콘텐츠 컨트롤 · TOC 필드 구간 → toc 블록(결과 문단은 버린다 - 항목은 화면이 제목에서 만든다)
+    @staticmethod
+    def _fld_tokens(p):
+        """문단 안의 복합 필드 표지를 문서 차례로 - [("begin"|"separate"|"end", None) | ("instr", 글)]."""
+        out = []
+        for el in p.iter():
+            if el.tag == W + "fldChar":
+                out.append((v(el, "fldCharType"), None))
+            elif el.tag == W + "instrText":
+                out.append(("instr", el.text or ""))
+        return out
+
+    @staticmethod
+    def _toc_start(tokens):
+        """TOC 필드가 시작하는 표지 자리와 명령 글 - (자리, 명령) | (None, None)."""
+        for k, (kind, _) in enumerate(tokens):
+            if kind == "begin":
+                j, parts = k + 1, []
+                while j < len(tokens) and tokens[j][0] == "instr":
+                    parts.append(tokens[j][1])
+                    j += 1
+                instr = "".join(parts)
+                if re.match(r"\s*TOC\b", instr):
+                    return k, instr
+        return None, None
+
+    def _toc_block(self, instr, title=None):
+        m = re.search(r'\\o\s+"?(\d)\s*-\s*(\d)', instr or "")
+        lv = max(1, min(6, int(m.group(2)))) if m else page_doc.TOC_LEVELS
+        b = {"id": self.new_id("toc"), "type": "toc"}
+        if lv != page_doc.TOC_LEVELS:
+            b["levels"] = lv
+        if title is not None and title != page_doc.TOC_TITLE:
+            b["title"] = title[:100]
+        return b
+
+    def _toc_sdt(self, sdt):
+        """목차 콘텐츠 컨트롤 → toc 블록. 제목 = 필드 앞 문단의 글(Word 의 TOC Heading - "목차" 면 기본 · 없으면 제목 없음)."""
+        body = sdt.find(W + "sdtContent")
+        title, instr = "", ""
+        for p in ([] if body is None else [q for q in self._kids(body) if q.tag == W + "p"]):
+            k, ins = self._toc_start(self._fld_tokens(p))
+            if k is not None:
+                instr = ins
+                break
+            t = " ".join("".join(x.text or "" for x in p.iter(W + "t")).split())
+            if t and not title:
+                title = t
+        return self._toc_block(instr, title)
+
     def _blocks(self, parent, nested=False):
         out, page_field, after_table = [], False, False
-        for ch in self._kids(parent):
+        toc_depth = 0  # TOC 필드 구간(콘텐츠 컨트롤 없이 문단에 바로 든 것) - 끝 표지까지의 남은 깊이
+        for ch in self._kids(parent, keep_toc=not nested):
             if self._cm_marker(ch, None):  # 문단 사이(본문 · 칸 단계)의 범위 표시
                 continue
+            if ch.tag == W + "sdt":  # 목차 콘텐츠 컨트롤(_kids 가 풀지 않고 낸 것)
+                out.append(self._toc_sdt(ch))
+                continue
+            if ch.tag == W + "p" and not nested:
+                tk = self._fld_tokens(ch)
+                if toc_depth > 0:  # 목차 결과 문단 - 버린다(끝 표지에서 구간이 닫힌다)
+                    toc_depth += sum(1 if kd == "begin" else -1 if kd == "end" else 0 for kd, _ in tk)
+                    continue
+                k, ins = self._toc_start(tk)
+                if k is not None:
+                    out.append(self._toc_block(ins))
+                    if "title" not in out[-1]:
+                        out[-1]["title"] = ""  # 콘텐츠 컨트롤 없는 목차는 제목 문단이 따로 없다(제목 없음)
+                    toc_depth = sum(1 if kd == "begin" else -1 if kd == "end" else 0 for kd, _ in tk[k:])
+                    continue
             if ch.tag == W + "p":
                 bs, hp = self._para(ch)
                 # 표 바로 뒤의 빈 문단 하나는 Word 형식이 요구하는 자리(표 뒤에는 문단이 있어야 한다 - export_docx 가 넣는다)라 옮기지 않는다

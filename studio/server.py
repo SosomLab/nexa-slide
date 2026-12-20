@@ -3333,7 +3333,7 @@ class H(BaseHTTPRequestHandler):
         if not deck_path(i).exists():
             return self.err(404, "덱 없음")
         if deck_kind(i) == "page":  # 페이지 문서 → out/<id>.docx (export_docx.py), ?pdf=1 이면 Word 로 PDF(render_docx.ps1)
-            code, log = run([sys.executable, str(STUDIO / "export_docx.py"), i], 120)
+            code, log = run([sys.executable, str(STUDIO / "export_docx.py"), i] + (["--for-pdf"] if (q.get("pdf") or ["0"])[0] == "1" else []), 120)  # PDF 면 목차 updateFields 를 빼고(Word 자동화가 묻는 창에 막히지 않게) render_docx.ps1 이 목차를 갱신
             f = OUT / f"{i}.docx"
             if code != 0 or not f.exists():
                 return self.send_json({"ok": False, "error": "DOCX 내보내기 실패", "log": log}, 500)

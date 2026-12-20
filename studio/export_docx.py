@@ -77,6 +77,9 @@ class Ctx:
         self.objs = {}                 # 문단 id → 그 문단에 매인 개체들
         self.style_ids = set()
         self.width = None              # 지금 내보내는 블록들이 놓인 너비(mm) - 글자처럼 놓인 그림이 넘지 않게(_blocks 가 정한다)
+        self.toc_marks = {}            # 목차가 가리키는 제목 문단 id → (_Toc 책갈피 이름, 책갈피 id) - 문서에 목차가 있을 때만
+        self.toc_entries = []          # 목차 항목 [(블록 id, 수준, 글)] - page_doc.toc_entries(가장 깊은 목차 수준)
+        self.toc_pages = {}            # 제목 블록 id → 쪽 번호 글(편집기가 넘겨 주면 PAGEREF 결과로 · 없으면 빈 결과 + updateFields)
         self.hf = 0                    # 머리말·꼬리말을 내보내는 중(자리 표시 {page} 등 → 필드)
         self.title = ""                # 문서 제목({title} 필드의 결과 글)
         self.cm = None                 # 댓글 - 문서에 스레드가 있을 때만 dict(_cm_prepare). None 이면 댓글 없는 문서와 바이트까지 같다
@@ -252,7 +255,48 @@ def _ppr(b, ctx, num=None, style_ids=None):
 def _para(b, ctx, num=None, style_ids=None):
     objs = "".join(_object(o, ctx) for o in ctx.objs.pop(b.get("id"), []))  # 이 문단에 매인 개체(도형·글 상자)는 문단 맨 앞의 떠 있는 그림으로
     pts = _cm_points(ctx, b.get("id")) if ctx.cm else ""  # 위치 없는 댓글(표지가 다 지워진 것) - 그 문단 머리에 점 범위로
-    return f"<w:p>{_ppr(b, ctx, num, style_ids)}{objs}{pts}{_runs(b.get('runs'), ctx)}</w:p>"
+    mk = ctx.toc_marks.get(b.get("id")) if b.get("id") else None  # 목차가 가리키는 제목 - _Toc 책갈피로 감싼다(PAGEREF · 링크의 대상)
+    bs, be = (f'<w:bookmarkStart w:id="{mk[1]}" w:name="{mk[0]}"/>', f'<w:bookmarkEnd w:id="{mk[1]}"/>') if mk else ("", "")
+    return f"<w:p>{_ppr(b, ctx, num, style_ids)}{bs}{objs}{pts}{_runs(b.get('runs'), ctx)}{be}</w:p>"
+
+
+# ---------------------------------------------------------------- 자동 목차(DOCX 충실도 12) - toc 블록 → 콘텐츠 컨트롤(docPartGallery "Table of Contents") 안의 TOC 필드 + 결과 문단
+#   결과 문단 = 제목마다 TOC1~6 스타일 · 오른쪽 탭(점선 채움) · _Toc 책갈피로 가는 링크 + PAGEREF 필드. 쪽 번호 결과는 toc_pages(있으면 - 편집기의 쪽 나눔 값)로,
+#   없으면 비워 두고 settings 의 updateFields 로 Word 가 열 때 갱신하게 한다(Word PDF 변환 경로는 render_docx.ps1 이 목차를 직접 갱신)
+def _toc(b, ctx, width_mm):
+    lv = b.get("levels") if isinstance(b.get("levels"), int) and 1 <= b["levels"] <= 6 else page_doc.TOC_LEVELS
+    title = page_doc.TOC_TITLE if "title" not in b else str(b.get("title") or "")
+    head = f'<w:p><w:pPr><w:pStyle w:val="TOCHeading"/></w:pPr><w:r><w:t xml:space="preserve">{escape(title)}</w:t></w:r></w:p>' if title else ""
+    begin = (f'<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> TOC \\o "1-{lv}" \\h \\z \\u </w:instrText></w:r>'
+             '<w:r><w:fldChar w:fldCharType="separate"/></w:r>')
+    end = '<w:r><w:fldChar w:fldCharType="end"/></w:r>'
+    ps = []
+    for bid, level, text in [e for e in ctx.toc_entries if e[1] <= lv]:
+        name = ctx.toc_marks[bid][0]
+        link = (f'<w:hyperlink w:anchor="{name}" w:history="1"><w:r><w:t xml:space="preserve">{escape(text)}</w:t></w:r><w:r><w:tab/></w:r>'
+                + _field(f"PAGEREF {name} \\h", str(ctx.toc_pages.get(bid, ""))) + "</w:hyperlink>")
+        ps.append(f'<w:p><w:pPr><w:pStyle w:val="TOC{level}"/><w:tabs><w:tab w:val="right" w:leader="dot" w:pos="{tw(width_mm)}"/></w:tabs></w:pPr>{begin if not ps else ""}{link}</w:p>')
+    if ps:
+        ps[-1] = ps[-1][:-len("</w:p>")] + end + "</w:p>"  # 필드 끝은 마지막 항목 문단 끝에(빈 문단을 더하지 않는다 - Word 와 같다)
+    else:
+        ps = [f"<w:p>{begin}{end}</w:p>"]
+    return ('<w:sdt><w:sdtPr><w:docPartObj><w:docPartGallery w:val="Table of Contents"/><w:docPartUnique/></w:docPartObj></w:sdtPr><w:sdtContent>'
+            + head + "".join(ps) + "</w:sdtContent></w:sdt>")
+
+
+def _toc_styles(doc):
+    """목차 스타일(문서에 같은 이름이 없을 때만) - TOC Heading(목차 제목 · 개요 수준 9 = 목차에 안 든다) · toc 1~6(5mm 씩 들여쓰기)."""
+    have = set(doc.get("styles") or {})
+    based = "Heading1" if "h1" in have else "Normal"
+    out = []
+    if "TOCHeading" not in have:
+        out.append(f'<w:style w:type="paragraph" w:styleId="TOCHeading"><w:name w:val="TOC Heading"/><w:basedOn w:val="{based}"/><w:next w:val="Normal"/><w:uiPriority w:val="39"/>'
+                   '<w:unhideWhenUsed/><w:qFormat/><w:pPr><w:outlineLvl w:val="9"/></w:pPr></w:style>')
+    for k in range(1, 7):
+        if f"TOC{k}" not in have:
+            out.append(f'<w:style w:type="paragraph" w:styleId="TOC{k}"><w:name w:val="toc {k}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:uiPriority w:val="39"/>'
+                       f'<w:unhideWhenUsed/><w:pPr><w:spacing w:after="60"/><w:ind w:left="{tw((k - 1) * 5)}"/></w:pPr></w:style>')
+    return "".join(out)
 
 
 # ---------------------------------------------------------------- 댓글(Word comments) - 공용 nexa-comments.js 스레드 ↔ comments.xml · commentsExtended.xml · people.xml
@@ -796,6 +840,8 @@ def _blocks_in(blocks, ctx, width_mm, style_ids, head):
             out.append("<w:p/>")  # 표 뒤에는 문단이 있어야 한다(표가 맨 끝이거나 표가 이어질 때)
         elif t == "image":
             out.append(_image(b, ctx, width_mm))
+        elif t == "toc":  # 자동 목차
+            out.append(_toc(b, ctx, width_mm))
         elif t == "endnotes":  # 문서 끝 미주 묶음 - Word 가 미주를 문서 끝에 스스로 놓으므로 아무것도 내지 않는다
             continue
         elif t == "break":
@@ -873,6 +919,8 @@ def _styles(doc, ctx):
                  + ("<w:pPr>" + "".join(ppr) + "</w:pPr>" if ppr else "") + _rpr(own, ctx, True) + "</w:style>")
     if ctx.cm:
         x.append(_cm_styles(doc))
+    if ctx.toc_marks is not None and any(isinstance(b, dict) and b.get("type") == "toc" for b in doc.get("blocks") or []):
+        x.append(_toc_styles(doc))
     x.append("</w:styles>")
     return "".join(x)
 
@@ -978,8 +1026,9 @@ def _hf_fields(t, rpr, ctx):
     return "".join(out)
 
 
-def build(doc, fonts=None, colors=None, images=None, tz=None):
-    """페이지 문서 → .docx 바이트. images = {src: (bytes, 너비 px, 높이 px)}."""
+def build(doc, fonts=None, colors=None, images=None, tz=None, toc_pages=None, update_fields=True):
+    """페이지 문서 → .docx 바이트. images = {src: (bytes, 너비 px, 높이 px)}.
+    toc_pages = {제목 블록 id: 쪽 번호 글}(목차 PAGEREF 결과 - 모두 있으면 updateFields 를 넣지 않는다) · update_fields = 목차가 있을 때 Word 가 열며 필드를 갱신하게(PDF 변환은 끈다)."""
     doc = page_doc.normalize(doc)
     e = page_doc.validate(doc)
     if e:
@@ -991,6 +1040,11 @@ def build(doc, fonts=None, colors=None, images=None, tz=None):
     style_ids = ctx.style_ids = set(doc["styles"])
     for o in doc.get("objects") or []:
         ctx.objs.setdefault(o["anchor"], []).append(o)
+    tocs = [b for b in doc["blocks"] if isinstance(b, dict) and b.get("type") == "toc"]
+    if tocs:  # 목차 - 가장 깊은 수준까지의 제목에 _Toc 책갈피(이름 · id 는 차례로 - 같은 문서면 같은 글)
+        ctx.toc_entries = page_doc.toc_entries(doc, max(x.get("levels", page_doc.TOC_LEVELS) for x in tocs))
+        ctx.toc_marks = {bid: (f"_Toc{100000001 + k}", 100000 + k) for k, (bid, _, _) in enumerate(ctx.toc_entries)}
+        ctx.toc_pages = {k: str(v) for k, v in (toc_pages or {}).items()}
     number = page.get("number") or {}
     parts, refs = {}, []
     ctx.title = str(doc.get("title") or "")
@@ -1061,8 +1115,10 @@ def build(doc, fonts=None, colors=None, images=None, tz=None):
             f'<dc:title>{escape(str(doc.get("title") or ""))}</dc:title><dc:creator>nexa-slide</dc:creator></cp:coreProperties>')
     # 미주가 있으면 번호 꼴 = 로마자 소문자 · 자리 = 문서 끝(Word 기본과 같지만 적어 둔다 - 화면 i, ii … 와 맞춘다). 구분선 미주(0·1)를 settings 에서도 가리킨다(Word 가 만드는 꼴)
     enpr = ('<w:endnotePr><w:pos w:val="docEnd"/><w:numFmt w:val="lowerRoman"/><w:endnote w:id="0"/><w:endnote w:id="1"/></w:endnotePr>' if ctx.enotes else "")
-    eo = "<w:evenAndOddHeaders/>" if isinstance(page.get("even"), dict) else ""  # 짝수 쪽 머리말 다르게(settings 순서: defaultTabStop → evenAndOddHeaders → characterSpacingControl)
-    settings = XML + f'<w:settings {NS}><w:defaultTabStop w:val="{tw(10)}"/>{eo}<w:characterSpacingControl w:val="doNotCompress"/>{enpr}<w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>'
+    eo = "<w:evenAndOddHeaders/>" if isinstance(page.get("even"), dict) else ""
+    # 목차 쪽 번호를 모르면(편집기 값이 없으면) Word 가 열 때 필드를 갱신하게 - settings 순서: characterSpacingControl → updateFields → endnotePr
+    upd = '<w:updateFields w:val="true"/>' if tocs and update_fields and not all(b in ctx.toc_pages for b in ctx.toc_marks) else ""  # 짝수 쪽 머리말 다르게(settings 순서: defaultTabStop → evenAndOddHeaders → characterSpacingControl)
+    settings = XML + f'<w:settings {NS}><w:defaultTabStop w:val="{tw(10)}"/>{eo}<w:characterSpacingControl w:val="doNotCompress"/>{upd}{enpr}<w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>'
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("[Content_Types].xml", types)
@@ -1106,11 +1162,11 @@ def _collect_images(doc, root):
     return out
 
 
-def export(doc, out, fonts=None, colors=None, root=None):
-    """파일로 쓴다 - out 경로를 돌려준다."""
+def export(doc, out, fonts=None, colors=None, root=None, update_fields=True):
+    """파일로 쓴다 - out 경로를 돌려준다. update_fields=False = Word PDF 변환용(목차 갱신은 render_docx.ps1 이 한다 - 열 때 묻는 창이 자동화를 막지 않게)."""
     from common import WORKSPACE
     images = _collect_images(doc, root or WORKSPACE)
-    data = build(doc, fonts, colors, images)
+    data = build(doc, fonts, colors, images, update_fields=update_fields)
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp = out.with_suffix(out.suffix + ".tmp")
@@ -1168,13 +1224,14 @@ def main():
     ap = argparse.ArgumentParser(description="페이지 문서 → docx")
     ap.add_argument("id")
     ap.add_argument("--out")
+    ap.add_argument("--for-pdf", action="store_true", help="Word PDF 변환용 - 목차가 있어도 updateFields 를 넣지 않는다(render_docx.ps1 이 목차를 갱신)")
     a = ap.parse_args()
     safe_id(a.id)
     doc = load_deck(a.id)
     if doc.get("kind") != "page":
         sys.exit(f"페이지 문서가 아니다: {a.id} (kind = {doc.get('kind') or 'deck'})")
     fonts, colors = workspace_tokens()
-    out = export(doc, Path(a.out) if a.out else OUT / f"{a.id}.docx", fonts, colors)
+    out = export(doc, Path(a.out) if a.out else OUT / f"{a.id}.docx", fonts, colors, update_fields=not a.for_pdf)
     print(out)
 
 
