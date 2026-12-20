@@ -151,6 +151,8 @@ class Reader:
         self.list_nid = {}              # 목록 문단 id → (numId, 단계) - 이어 매기기 · 새로 시작을 read 끝에서 가린다(_list_runs)
         self._base = {}                 # 지금 문단의 사용자 스타일 글자 서식(글 조각 서식 밑에 깐다)
         self.lost = {}                  # 옮기지 못한 서식 · 설정 종류 → 센 수(LOST - read 끝에서 경고로)
+        self.user_styles = {}           # 사용자 문단 스타일 → 문서 스타일 정의(이름 → {name, based: body, …}) - 문단은 그 스타일을 참조(_user_style)
+        self.user_style_of = {}         # Word 스타일 id → 문서 스타일 이름
         self.bm_names = set()           # 본문의 책갈피 이름(read 가 먼저 훑는다) - 문서 안 링크 · 상호 참조를 필드로 옮길지
         self.bm_refd = set()            # 링크 · REF/PAGEREF 가 가리키는 이름 - Word 가 숨겨 단 책갈피(_Ref…)도 가리키는 것이면 옮긴다
 
@@ -228,6 +230,48 @@ class Reader:
         """사용자 스타일인가 - 제목 · 문서 제목 · 인용 · 캡션(작업 공간 스타일로 옮기는 것) · 기본 문단 스타일이 아닌 문단 스타일. 이 스타일의 서식은 문단에 풀어 남긴다."""
         ch = self._chain(sid)
         return bool(ch) and not any(s.get("level") or s.get("title") or s.get("quote") or s.get("caption") for s in ch)
+
+    def _user_style(self, sid):
+        """사용자 문단 스타일 → 문서 스타일 이름(처음 부를 때 self.user_styles 에 정의를 더한다). 모형 스타일이 받는 서식만 정의에 둔다:
+        글자 = 굵게 · 기울임 · 색 · 크기 / 문단 = 정렬 · 앞뒤 간격 · 줄 간격(배수) · 왼쪽 들여쓰기 · 첫 줄 들여쓰기(mm) · 음영. 기준 스타일들은 하나로 풀고 based = body.
+        받지 못하는 서식(밑줄 · 자간 · 고정 줄 간격 · 내어쓰기 등)은 전처럼 문단 · 글 조각에 푼다(_para · self._base)."""
+        if sid in self.user_style_of:
+            return self.user_style_of[sid]
+        chain = self._chain(sid)
+        sdef, m = {}, self._style_marks(sid)
+        for k, sk in (("b", "bold"), ("i", "italic"), ("c", "color"), ("size", "size")):
+            if k in m:
+                sdef[sk] = m[k]
+        pprs = [x for x in (s_["el"].find(W + "pPr") for s_ in chain) if x is not None]
+        pp = lambda tag: next((x.find(W + tag) for x in pprs if x.find(W + tag) is not None), None)  # noqa: E731
+        jc = JC.get(v(pp("jc"), "val"))
+        if jc:
+            sdef["align"] = jc
+        sp = pp("spacing")
+        for k in ("before", "after"):
+            x_ = v(sp, k) if sp is not None else None
+            if x_ and str(x_).isdigit() and int(x_) / 20 <= 200 and v(sp, k + "Autospacing") not in ("1", "true", "on"):
+                sdef[k] = round(int(x_) / 20, 1)
+        if sp is not None and v(sp, "line") and v(sp, "lineRule", "auto") == "auto" and str(v(sp, "line")).isdigit():
+            sdef["line"] = round(int(v(sp, "line")) / 240, 2)
+        ind = pp("ind")
+        if ind is not None:
+            left, first = mm(v(ind, "left") or v(ind, "start")), mm(v(ind, "firstLine"))
+            if left:
+                sdef["indent"] = left
+            if first and not v(ind, "firstLineChars"):
+                sdef["first"] = first
+        pf = v(pp("shd"), "fill")
+        if pf and re.fullmatch(r"[0-9A-Fa-f]{6}", pf) and pf.lower() != "ffffff":
+            sdef["fill"] = "#" + pf.lower()
+        el = self.styles[sid]["el"]
+        name = (v(el.find(W + "name"), "val") or str(sid)).strip()[:40] or str(sid)
+        key = str(sid) if page_doc.ID_RE.match(str(sid)) and str(sid) not in page_doc.DEFAULT_STYLES and str(sid) not in self.user_styles else f"u{len(self.user_styles) + 1}"
+        while key in self.user_styles or key in page_doc.DEFAULT_STYLES:
+            key += "_"
+        self.user_styles[key] = {"name": name, "based": "body", **sdef}
+        self.user_style_of[sid] = key
+        return key
 
     def _style_marks(self, sid):
         """스타일(기준 스타일 포함)의 글자 서식 → 글 조각 서식(먼 기준 먼저 · 가까운 것이 덮는다). 링크 문자 스타일은 빼다(링크는 링크로 보인다)."""
@@ -942,9 +986,15 @@ class Reader:
             b["style"] = "caption"
         # 사용자 스타일이면 그 스타일(기준 스타일 포함)의 문단 · 글자 서식을 이 문단에 풀어 남긴다 - 문단이 직접 정한 것이 먼저(pp 가 앞에서부터 찾는다)
         custom = self._custom(sid)
+        ukey = self._user_style(sid) if custom and not self.in_hf else None  # 사용자 스타일 → 문서 스타일로 살린다(머리말 · 꼬리말 안은 전처럼 푼다)
+        if ukey:
+            b["style"] = ukey
         pprs = [x for x in [ppr] + ([s_["el"].find(W + "pPr") for s_ in self._chain(sid)] if custom else []) if x is not None]
         pp = lambda tag: next((x.find(W + tag) for x in pprs if x.find(W + tag) is not None), None)  # noqa: E731
         base_keep, self._base = self._base, (self._style_marks(sid) if custom else {})
+        if ukey:  # 스타일이 받은 글자 서식은 글 조각에 풀지 않는다(나머지 - 밑줄 · 자간 등 - 는 전처럼)
+            sdef = self.user_styles[ukey]
+            self._base = {k: x for k, x in self._base.items() if not (k in ("b", "i", "c", "size") and {"b": "bold", "i": "italic", "c": "color", "size": "size"}[k] in sdef)}
         if pprs:
             jc = JC.get(v(pp("jc"), "val"))
             if jc:
@@ -998,8 +1048,13 @@ class Reader:
                 self._lose("pbdr")
             if v(pp("textDirection"), "val") in VERT:
                 self._lose("vert")
+        if ukey:  # 스타일이 정한 문단 서식은 문단에서 뺀다 - 문단이 직접 같은 값을 적었어도 같다(값이 다르면 문단 것이 남는다)
+            sdef = self.user_styles[ukey]
+            for k in ("align", "before", "after", "line", "indent", "first", "fill"):
+                if k in b and k in sdef and b[k] == sdef[k]:
+                    del b[k]
         runs, out, has_page, boxed, dropped, objs = [], [], False, [], False, []
-        style_size = st.get("size")
+        style_size = (self.user_styles[ukey].get("size") if ukey else None) or st.get("size")
         # 글이 있는 문단의 inline 그림은 그 자리의 글 조각(글자처럼 놓인 그림)으로, 그림만 있는 문단은 지금처럼 그림 블록으로
         inline_runs = _has_text(p)
 
@@ -1532,7 +1587,7 @@ class Reader:
         for key in LOST:  # 종류별로 센 것 - 한 줄씩(LOST 차례)
             if self.lost.get(key):
                 self._warn(LOST[key].format(n=self.lost[key]))
-        return {"page": page, "blocks": blocks, "objects": objects, "comments": self.cm_threads}
+        return {"page": page, "blocks": blocks, "objects": objects, "comments": self.cm_threads, "styles": self.user_styles}
 
     def _list_runs(self, blocks):
         """번호 목록의 이어 매기기 · 새로 시작 - Word 는 번호를 번호 정의(abstractNum)마다 센다: 같은 정의의 다른 numId 라도 시작 값 덮어쓰기(startOverride)가
@@ -1619,7 +1674,7 @@ def read(data, images=True, doc_id="imported", title=None, tz=None):
         first = next((b for b in got["blocks"] if b["type"] == "p" and b["runs"]), None)
         t = page_doc.runs_text(first["runs"]).replace(page_doc.OBJ, "").strip()[:80] if first else doc_id  # 글자처럼 놓인 그림 자리 글자는 빼고
         t = t or doc_id
-    doc = page_doc.new_page(doc_id, t, {"page": got["page"], "blocks": got["blocks"] or None})
+    doc = page_doc.new_page(doc_id, t, {"page": got["page"], "blocks": got["blocks"] or None, **({"styles": got["styles"]} if got.get("styles") else {})})
     if got.get("objects"):
         doc["objects"] = got["objects"]
     if got.get("comments"):

@@ -326,6 +326,166 @@
   }
   /** 문단 대화 상자(DOCX 충실도 6) - 정렬(배분 포함) · 왼쪽/오른쪽 들여쓰기(mm) · 첫 줄 들여쓰기/내어쓰기(mm 또는 글자) · 문단 앞/뒤 간격(pt) ·
    *  줄 간격(배수 · 고정 pt · 최소 pt) · 다음 문단과 함께 · 줄 나눔 금지. 고른 문단들에 한 번에 건다(빈 칸 = 스타일 그대로 - 필드를 뺀다). 도구줄 들여쓰기 단추(6mm)는 그대로 */
+  /** 도구줄 스타일 목록(#selStyle) - 문서 스타일에서 다시 채운다(스타일 창에서 만들거나 지운 뒤) */
+  function fillStyleSel() {
+    const sel = $("#selStyle"); if (!sel) return; const v = sel.value;
+    sel.replaceChildren(...Object.entries(S.deck.styles).map(([k, st]) => { const o = document.createElement("option"); o.value = k; o.textContent = st.name || k; return o; }));
+    if (v && S.deck.styles[v]) sel.value = v;
+  }
+  /** 문서의 글 블록 전부(본문 · 표 칸 · 머리말 · 꼬리말 · 첫 쪽/짝수 쪽 · 개체 안) - fn(b) 가 돌려준 블록으로 바꾼다(그 자리에서) */
+  function eachTextBlock(fn) {
+    const walk = (bs) => (bs || []).map((b) => {
+      if (!b) return b;
+      if (b.type === "table") { for (const r of b.rows || []) for (const c of r.cells || []) c.blocks = walk(c.blocks); return b; }
+      return T.isText(b) ? fn(b) : b;
+    });
+    S.deck.blocks = walk(S.deck.blocks);
+    const pg = S.deck.page || {};
+    for (const v of [pg, pg.first, pg.even]) if (v && typeof v === "object") for (const part of ["header", "footer"]) if (v[part] && Array.isArray(v[part].blocks)) v[part].blocks = walk(v[part].blocks);
+    for (const o of S.deck.objects || []) if (Array.isArray(o.blocks)) o.blocks = walk(o.blocks);
+  }
+  /** 스타일을 고친 뒤 - 문단 요소의 스타일 CSS 를 모두 다시 입힌다(블록 객체가 그대로라 편집기가 다시 그리지 않는다) */
+  const STYLE_CSS = ["fontFamily", "fontSize", "fontWeight", "fontStyle", "color", "lineHeight", "marginTop", "marginBottom", "textAlign", "textAlignLast", "paddingLeft", "paddingRight", "backgroundColor", "paddingTop", "paddingBottom", "textIndent"];
+  function restyleAll() {
+    const by = new Map(); eachTextBlock((b) => { by.set(b.id, b); return b; });
+    for (const el of $$("#ed .pg-p[data-id]")) { const b = by.get(el.dataset.id); if (!b) continue; for (const k of STYLE_CSS) el.style[k] = ""; P.decorate(el, b, S.deck, ctx, el.dataset.marker); }
+  }
+  // ---------------------------------------------------------------- 스타일 창(Word 충실도 3-2) - 목록 · 새 스타일(지금 문단 서식에서) · 고치기 · 이름 바꾸기 · 지우기.
+  //   스타일을 고치면 그 스타일을 쓰는 문단이 모두 바뀐다(문단은 이름으로 참조 - 그리기가 styleOf 로 푼다). 빈 칸 = 기준 스타일 값을 물려받음
+  const STYLE_FIXED = ["body", "h1", "h2", "h3", "h4", "h5", "h6", "title", "quote", "caption"];  // 기본 스타일 - 지우지 않는다(Word 내장 스타일과 짝)
+  const STYLE_NUM = [["size", "크기 (pt)", 4, 200, 0.5], ["before", "앞 간격 (pt)", 0, 200, 1], ["after", "뒤 간격 (pt)", 0, 200, 1], ["line", "줄 간격 (배수)", 0.5, 10, 0.1], ["indent", "들여쓰기 (mm)", 0, 200, 0.5], ["first", "첫 줄 (mm)", 0, 100, 0.5]];
+  function styleDialog(pick) {
+    const e0 = cur || ed, sel0 = e0.selection ? e0.selection() : null, b0 = caretPara();
+    let now = pick || (b0 && b0.style) || "body", dirty = false;
+    const opt = (list, v) => list.map(([k, t]) => `<option value="${esc(k)}" ${k === v ? "selected" : ""}>${esc(t)}</option>`).join("");
+    const back = document.createElement("div"); back.className = "dlg-back";
+    back.innerHTML = `<div class="dlg" role="dialog" aria-label="스타일" style="width:min(680px, calc(100vw - 32px))"><h3>스타일</h3><div style="display:flex;gap:14px;align-items:flex-start">
+      <div style="display:flex;flex-direction:column;gap:6px;width:180px"><select id="syList" size="14" style="width:100%"></select>
+        <button class="btn" id="syNew" title="커서 문단의 서식(스타일 · 정렬 · 간격 · 들여쓰기 · 글자 굵게 · 기울임 · 색 · 크기 · 글꼴)으로 새 스타일을 만들고 그 문단에 적용합니다">새 스타일 (지금 문단에서)</button>
+        <button class="btn" id="syDel">지우기</button></div>
+      <div class="grid" style="flex:1"><label>이름</label><input type="text" id="syName" maxlength="40">
+        <label>기준 스타일</label><select id="syBased"></select>
+        <label>글꼴</label><select id="syFont"></select>
+        <label>글자</label><div style="display:flex;gap:12px"><label><input type="checkbox" id="syBold"> 굵게</label><label><input type="checkbox" id="syItalic"> 기울임</label></div>
+        <label>색</label><div style="display:flex;gap:6px"><input type="text" id="syColor" placeholder="물려받음" style="flex:1"><button class="btn" id="syColorPick" title="색 고르기">색…</button></div>
+        <label>정렬</label><select id="syAlign">${opt([["", "물려받음"], ["left", "왼쪽"], ["center", "가운데"], ["right", "오른쪽"], ["justify", "양쪽"], ["distribute", "배분"]], "")}</select>
+        ${STYLE_NUM.map(([k, t, lo, hi, step]) => `<label>${t}</label><input type="number" id="sy_${k}" min="${lo}" max="${hi}" step="${step}">`).join("")}
+      </div></div><div class="err" id="syErr"></div>
+      <div class="foot"><span id="syUse" style="margin-right:auto;color:var(--muted, #888);font-size:12px"></span><button class="btn" id="syClose">닫기</button><button class="btn primary" id="syOk">적용</button></div></div>`;
+    document.body.appendChild(back);
+    const q = (x) => back.querySelector(x), close = () => { back.remove(); document.removeEventListener("keydown", onEsc, true); if (sel0 && e0.select) { try { e0.focus(); e0.select(sel0.a, sel0.f); } catch (e) { /* 고르던 문단이 없어졌다 */ } } };
+    function onEsc(e) { if (e.key === "Escape" && !document.querySelector(".menu")) { e.stopPropagation(); close(); } }
+    document.addEventListener("keydown", onEsc, true);
+    back.addEventListener("mousedown", (e) => { if (e.target === back) close(); });
+    const uses = (k) => { let n = 0; eachTextBlock((b) => { if ((b.style || "body") === k) n++; return b; }); return n; };
+    const chainHas = (k, target) => { const seen = new Set(); let c = k; while (c && S.deck.styles[c] && !seen.has(c)) { if (c === target) return true; seen.add(c); c = S.deck.styles[c].based; } return false; };
+    function list() {
+      q("#syList").innerHTML = opt(Object.entries(S.deck.styles).map(([k, st]) => [k, (st.name || k) + (STYLE_FIXED.includes(k) ? "" : " ✎")]), now);
+    }
+    function load() {
+      const st = S.deck.styles[now] || {}, inh = st.based ? P.styleOf(S.deck, st.based) : {}, val = (x) => (typeof x === "number" ? String(x) : "");
+      q("#syName").value = st.name || now;
+      q("#syBased").innerHTML = now === "body" ? `<option value="">(없음 - 바탕 스타일)</option>` : opt(Object.keys(S.deck.styles).filter((k) => k !== now && !chainHas(k, now)).map((k) => [k, S.deck.styles[k].name || k]), st.based || "body");
+      q("#syBased").disabled = now === "body";
+      const f = q("#syFont"); f.innerHTML = NexaFormat.fontHtml({ inner: true, first: "물려받음", names: NexaFormat.fontNames(FT.tokens, FT.catalog, NexaFormat.roleIn(st.font || ""), FONT_ROLES), base: FONTS.body }); f.value = NexaFormat.roleIn(st.font || "");
+      q("#syBold").checked = st.bold === undefined ? !!inh.bold : !!st.bold; q("#syItalic").checked = st.italic === undefined ? !!inh.italic : !!st.italic;
+      q("#syColor").value = st.color || ""; q("#syColor").placeholder = inh.color ? "물려받음 (" + inh.color + ")" : "물려받음";
+      q("#syAlign").value = st.align || "";
+      for (const [k] of STYLE_NUM) { q("#sy_" + k).value = val(st[k]); q("#sy_" + k).placeholder = val(inh[k]) || "물려받음"; }
+      q("#syDel").disabled = STYLE_FIXED.includes(now);
+      q("#syUse").textContent = `이 스타일을 쓰는 문단 ${uses(now)}개`;
+      q("#syErr").textContent = ""; dirty = false;
+    }
+    /** 칸 → 스타일 정의(빈 칸 = 물려받음 - 키를 뺀다). 틀리면 Error */
+    function form() {
+      const st = S.deck.styles[now] || {}, inh = st.based ? P.styleOf(S.deck, st.based) : {}, out = {};
+      const name = q("#syName").value.trim(); if (!name) throw new Error("이름을 적어 주세요");
+      out.name = name; if (now !== "body") out.based = q("#syBased").value || "body";
+      for (const k of ["next"]) if (st[k] !== undefined) out[k] = st[k];
+      const font = fontOut(q("#syFont").value); if (font) out.font = font;
+      if (q("#syBold").checked !== !!inh.bold || st.bold !== undefined) out.bold = q("#syBold").checked;
+      if (q("#syItalic").checked !== !!inh.italic || st.italic !== undefined) out.italic = q("#syItalic").checked;
+      const c = q("#syColor").value.trim(); if (c) { if (!/^#[0-9a-f]{6}$/i.test(c) && !COLORS[c]) throw new Error("색은 #RRGGBB 나 테마 색 이름으로 적어 주세요"); out.color = c; }
+      if (q("#syAlign").value) out.align = q("#syAlign").value;
+      for (const [k, t, lo, hi] of STYLE_NUM) { const v = q("#sy_" + k).value.trim(); if (v === "") continue; const n = Number(v); if (!isFinite(n) || n < lo || n > hi) throw new Error(`${t} 은(는) ${lo}~${hi}`); out[k] = n; }
+      for (const k of Object.keys(st)) if (!(k in out) && !["name", "based", "font", "bold", "italic", "color", "align", ...STYLE_NUM.map((x) => x[0])].includes(k)) out[k] = st[k];  // 창에 없는 키(fill 등)는 그대로
+      if (out.bold === false && !inh.bold && st.bold === undefined) delete out.bold;
+      if (out.italic === false && !inh.italic && st.italic === undefined) delete out.italic;
+      return out;
+    }
+    function apply() {
+      if (!dirty) return true;
+      let def; try { def = form(); } catch (err) { q("#syErr").textContent = err.message; return false; }
+      if (JSON.stringify(def) === JSON.stringify(S.deck.styles[now])) { dirty = false; return true; }
+      snapshot("format"); S.deck.styles = { ...S.deck.styles, [now]: def }; afterChange(); ed.redraw(); restyleAll(); fillStyleSel(); dirty = false; list(); return true;
+    }
+    q("#syList").onchange = () => { const to = q("#syList").value; if (!apply()) { q("#syList").value = now; return; } now = to; load(); };
+    back.addEventListener("input", (e) => { if (e.target.closest(".grid")) dirty = true; });
+    back.addEventListener("change", (e) => { if (e.target.closest(".grid")) dirty = true; });
+    q("#syColorPick").onclick = () => NexaColor.open(q("#syColorPick"), { value: q("#syColor").value, groups: colorGroups(), color: (c) => ctx.color(c), noneLabel: "물려받음", onPick: (c) => { q("#syColor").value = c || ""; dirty = true; } });
+    q("#syOk").onclick = () => { if (apply()) toast("스타일을 고쳤습니다 - 이 스타일을 쓰는 문단이 모두 바뀝니다"); };
+    q("#syClose").onclick = () => { if (apply()) close(); };
+    q("#syNew").onclick = async () => {
+      if (!apply()) return;
+      const b = b0; if (!b) { toast("문단에 커서를 두고 만드세요"); return; }
+      const name = await ask("새 스타일 이름 - 커서 문단의 서식으로 만들고 그 문단에 적용합니다", "", { title: "새 스타일" }); if (!name || !name.trim()) return;
+      if (Object.values(S.deck.styles).some((x) => (x.name || "") === name.trim())) { toast("같은 이름의 스타일이 있습니다"); return; }
+      let k = 1; while (S.deck.styles["s" + k]) k++;
+      const id = "s" + k, def = { name: name.trim().slice(0, 40), based: b.style || "body" }, m = (e0.state && e0.state().marks) || {};
+      for (const [from, to] of [["b", "bold"], ["i", "italic"], ["c", "color"], ["size", "size"], ["font", "font"]]) if (m[from]) def[to] = m[from];
+      for (const key of ["align", "before", "after", "line", "indent", "first", "fill"]) if (b[key] !== undefined && b[key] !== null) def[key] = b[key];
+      snapshot("format"); S.deck.styles = { ...S.deck.styles, [id]: def };
+      eachTextBlock((x) => { if (x.id !== b.id) return x; const y = { ...x, style: id }; for (const key of ["align", "before", "after", "line", "indent", "first", "fill"]) delete y[key]; return y; });
+      afterChange(); ed.redraw(); restyleAll(); fillStyleSel(); now = id; list(); load();
+    };
+    q("#syDel").onclick = () => {
+      if (STYLE_FIXED.includes(now)) return;
+      const gone = now, st = S.deck.styles[gone] || {}, to = st.based && S.deck.styles[st.based] ? st.based : "body";
+      snapshot("format");
+      const styles = {}; for (const [k, x] of Object.entries(S.deck.styles)) { if (k === gone) continue; const y = { ...x }; if (y.based === gone) y.based = to; if (y.next === gone) delete y.next; styles[k] = y; }
+      S.deck.styles = styles;
+      let n = 0; eachTextBlock((x) => { if (x.style !== gone) return x; n++; const y = { ...x }; if (to === "body") delete y.style; else y.style = to; return y; });
+      afterChange(); ed.redraw(); restyleAll(); fillStyleSel(); toast(`스타일 '${st.name || gone}'을(를) 지웠습니다 - 쓰던 문단 ${n}개는 '${(S.deck.styles[to] || {}).name || to}'(으)로`);
+      now = to; list(); load();
+    };
+    list(); load(); q("#syList").focus();
+  }
+  // ---------------------------------------------------------------- 서식 복사(붓 - Word 충실도 3-2) - 슬라이드 · 시트와 같은 UX: 한 번 누르면 한 번 · 두 번 누르면 계속 · Esc 끝.
+  //   잡는 것 = 커서(고른 글)의 글자 서식 + 커서 문단의 문단 서식(스타일 · 정렬 · 들여쓰기 · 간격 · 줄 간격 · 음영 · 쪽 나눔 규칙 - 목록은 빼고).
+  //   붙이기 = 다음에 고른 글(그냥 누르면 그 낱말)에 글자 서식 · 걸친 문단에 문단 서식(링크 · 각주 · 윗주 · 댓글 · 그림 · 필드는 그대로)
+  const PAINT_CHAR = ["b", "i", "u", "s", "c", "hl", "sup", "sub", "ds", "caps", "sp", "uc", "font", "size"];
+  const PAINT_PARA = ["style", "align", "indent", "first", "firstCh", "right", "before", "after", "line", "lineExact", "lineMin", "fill", "keepNext", "keepLines"];
+  const PAINT = { fmt: null, keep: false };
+  function paintArm(keep) {
+    if (PAINT.fmt && !keep) { paintOff(); return; }
+    const e0 = cur || ed, st = e0.state(), b = caretPara(); if (!st.sel) { toast("서식을 가져올 글에 커서를 두세요"); return; }
+    const marks = {}, para = {};
+    for (const k of PAINT_CHAR) if (st.marks[k] !== undefined) marks[k] = st.marks[k];
+    for (const k of PAINT_PARA) para[k] = b && b[k] !== undefined ? b[k] : null;
+    PAINT.fmt = { marks, para }; PAINT.keep = !!keep;
+    const btn = $("[data-act=paint]"); if (btn) btn.classList.add("on");
+    document.body.classList.add("pg-painting");
+    toast(keep ? "서식 복사(계속) - 글을 고를 때마다 붙입니다 · Esc 끝" : "서식 복사 - 붙일 글을 고르세요(누르면 그 낱말) · Esc 취소", 3000);
+  }
+  function paintOff() { PAINT.fmt = null; PAINT.keep = false; const btn = $("[data-act=paint]"); if (btn) btn.classList.remove("on"); document.body.classList.remove("pg-painting"); }
+  function paintApply() {
+    if (!PAINT.fmt) return;
+    const e0 = cur || ed, st = e0.state(), s = st.sel; if (!s || !e0.paint) return;
+    let a = s.a, f = s.f;
+    if (a.id === f.id && a.off === f.off) {  // 그냥 누름 - 그 자리 낱말(Word 와 같다 · 낱말이 아니면 문단 서식만)
+      const b = caretPara(), t = b ? T.text(b.runs || []) : "", W = /[\p{L}\p{N}_]/u; let i = a.off, j = a.off;
+      while (i > 0 && W.test(t[i - 1])) i--; while (j < t.length && W.test(t[j])) j++;
+      if (j > i) { a = { id: a.id, off: i }; f = { id: a.id, off: j }; }
+    }
+    e0.paint(a, f, PAINT.fmt.marks, PAINT.fmt.para);
+    if (!PAINT.keep) paintOff();
+    updTools();
+  }
+  document.addEventListener("mouseup", (e) => { if (PAINT.fmt && e.button === 0 && e.target.closest && e.target.closest("#ed")) setTimeout(paintApply, 0); }, true);
+  document.addEventListener("keydown", (e) => { if (PAINT.fmt && e.key === "Escape") { e.preventDefault(); e.stopPropagation(); paintOff(); } }, true);
+  let paintT = 0;
+  const paintClick = () => { clearTimeout(paintT); paintT = setTimeout(() => paintArm(false), 220); };
+  const paintDbl = () => { clearTimeout(paintT); paintOff(); paintArm(true); };
   function paraDialog() {
     const b = caretPara(); if (!b) { toast("문단에 커서를 두고 여세요"); return; }
     const e0 = cur || ed, sel = e0.selection ? e0.selection() : null;  // 대화 상자가 초점을 가져간다 - 적용할 때 고르던 범위를 되살린다(askSel 과 같다)
@@ -3462,7 +3622,7 @@
       pick: (k, anchor, apply, now) => NexaColor.open(anchor, { value: now || "", groups: colorGroups(), color: (c) => ctx.color(c), noneLabel: k === "c" ? "색 없음(기본 글자색)" : "형광 없음", onPick: apply }),
     });
     const sel = $("#selStyle");
-    sel.replaceChildren(...Object.entries(S.deck.styles).map(([k, v]) => { const o = document.createElement("option"); o.value = k; o.textContent = v.name || k; return o; }));
+    fillStyleSel();
     sel.onchange = () => { fmtEd().blockAttrs({ style: sel.value === "body" ? null : sel.value }); };
     let lastTxtSel = null;  /* 크기 숫자 칸을 누르면 문서 선택이 입력 칸으로 옮겨 가 본문 선택을 잃는다 - 마지막 글 선택을 기억했다가 되살린다 */
     document.addEventListener("selectionchange", () => { const t = cur || ed, s = t && t.selection && t.selection(); if (s) lastTxtSel = { t, s }; });
@@ -3479,7 +3639,8 @@
       const k = e.key.toLowerCase();
       if (k === "f" || k === "h") { e.preventDefault(); openFind(k === "h"); } else if (k === "k") { e.preventDefault(); setLink(); }
     });
-    $("#tools").addEventListener("mousedown", (e) => { if (e.target.closest("button")) e.preventDefault(); });  // 누를 때 본문 선택을 잃지 않게
+    $("#tools").addEventListener("mousedown", (e) => { if (e.target.closest("button")) e.preventDefault(); });
+    $("#tools").addEventListener("dblclick", (e) => { if (e.target.closest("[data-act=paint]")) paintDbl(); });  // 서식 복사 두 번 누름 = 계속  // 누를 때 본문 선택을 잃지 않게
     $("#tools").addEventListener("click", (e) => {
       const b = e.target.closest("button"); if (!b || b.disabled) return;
       const now = cur || ed, body = now === ed;  // 표 칸 안에서는 글자 서식·정렬만(목록·들여쓰기·쪽 나누기는 본문에서)
@@ -3487,7 +3648,7 @@
       else if (b.dataset.align) fmtEd().blockAttrs({ align: b.dataset.align === "left" ? null : b.dataset.align });
       else if (!body && (b.dataset.list || ["indent", "outdent", "break", "clear", "table", "gloss"].includes(b.dataset.act))) toast("표 칸 안에서는 아직 쓸 수 없습니다");
       else if (b.dataset.list) setList(b.dataset.list);
-      else ({ undo, redo, indent: () => shiftLevel(1), outdent: () => shiftLevel(-1), break: insertBreak, toc: () => tocMenu(b), xref: () => xrefMenu(b), setup: pageSetup, para: paraDialog, chars: charDialog, listfmt: listDialog,
+      else ({ undo, redo, indent: () => shiftLevel(1), outdent: () => shiftLevel(-1), break: insertBreak, toc: () => tocMenu(b), xref: () => xrefMenu(b), styles: () => styleDialog(), paint: paintClick, setup: pageSetup, para: paraDialog, chars: charDialog, listfmt: listDialog,
         table: () => tablePicker(b), cols: () => colsMenu(b), shape: () => shapeMenu(b), image: () => $("#inImage").click(), link: setLink, ruby: setRuby, gloss: glossTable, fn: setFn, endnote: setEn, find: () => openFind(true),
         shade: () => { const e0 = cur || ed, st0 = e0.state(), b0 = st0.sel && e0 === ed ? blockAt(st0.sel.f.id) : null; e0.blockAttrs({ fill: b0 && b0.fill ? null : "#e6e6e6" }); },
         clear: () => { const s = ed.selection(); if (s) { snapshot("format"); let bs = blocks(); for (const x of T.spans(bs, s.a, s.f)) bs = bs.map((y, k) => (k === x.i ? { ...y, runs: T.clearMarks(y.runs, x.from, x.to, ["link"]) } : y)); S.deck.blocks = bs; ed.refresh(s); afterChange(); } },

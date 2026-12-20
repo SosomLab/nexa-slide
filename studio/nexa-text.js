@@ -813,6 +813,19 @@
         replaceSel((bs, pos) => { const r = insertImageAt(bs, pos, img); return { blocks: r.blocks, pos: r.pos }; }, "paste", range);
         const s = selection(); if (s && s.f.off > 0) { select({ id: s.f.id, off: s.f.off - 1 }, s.f); notify(); }
       },
+      /** 서식 복사(붓) 적용 - [a, f) 글의 서식을 marks 로 바꾸고(링크 · 윗주 · 각주 · 미주 · 댓글 · 그림 · 필드는 남김) 걸친 문단에 attrs 를 건다. 한 번의 실행 취소 */
+      paint(a, f, marks, attrs) {
+        if (!a || !f) return;
+        let bs = blocks();
+        if (!collapsed(a, f) && marks) for (const x of spans(bs, a, f)) bs = bs.map((y, k) => {
+          if (k !== x.i) return y;
+          let rs = clearMarks(y.runs, x.from, x.to, ["link", "ruby", "fn", "en"]);
+          for (const [key, v] of Object.entries(marks)) rs = setMark(rs, x.from, x.to, key, v);
+          return { ...y, runs: rs };
+        });
+        if (attrs) bs = setBlockAttrs(bs, a, f, attrs);
+        opts.set(bs, "format"); render(); select(a, f); notify();
+      },
       /** 지금 자리(고른 것은 지우고)에 필드 조각을 넣는다 - f = {ref: {to, show}} | {seq: 이름}. 앞 글자의 서식(굵게 등)을 잇는다 */
       insertField(f, range) {
         if (!f || !(f.ref || f.seq)) return;

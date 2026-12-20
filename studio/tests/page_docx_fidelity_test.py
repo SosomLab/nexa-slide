@@ -206,8 +206,22 @@ STY2 = ('<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:
         '<w:style w:type="character" w:styleId="Hyperlink"><w:name w:val="Hyperlink"/><w:rPr><w:color w:val="0563C1"/><w:u w:val="single"/></w:rPr></w:style>')
 d, _, _ = imp(para(run("노트") + run("표시", '<w:rStyle w:val="Mark"/>'), '<w:pStyle w:val="Note2"/>') + para(run("보통") + run("링크", '<w:rStyle w:val="Hyperlink"/>')), styles=STY2)
 b0, b1 = d["blocks"][0], d["blocks"][1]
-check("사용자 스타일 - 문단 서식(정렬 · 음영) 풀기", b0.get("align") == "center" and b0.get("fill") == "#eeeeee" and "style" not in b0, b0)
-check("사용자 스타일 - 글자 서식(기준 스타일 포함) 풀기 + 문자 스타일", b0["runs"] == [{"t": "노트", "b": True, "i": True, "c": "#c00000", "size": 14.0}, {"t": "표시", "b": True, "i": True, "c": "#c00000", "size": 14.0, "u": "double"}], b0["runs"])
+# Word 충실도 3-2 - 사용자 스타일은 이름 · 서식 정의째 문서 styles 로(문단은 그 스타일을 참조) · 모형 스타일이 못 받는 서식만 문단 · 글 조각에 푼다
+check("사용자 스타일 → 문서 스타일(기준 스타일까지 하나로 · based body)", d["styles"].get("Note2") == {"name": "My Note 2", "based": "body", "bold": True, "italic": True, "color": "#c00000", "size": 14.0, "align": "center", "fill": "#eeeeee"}, d["styles"].get("Note2"))
+check("사용자 스타일 - 문단은 스타일 참조 · 정렬 · 음영은 문단에 풀지 않음", b0.get("style") == "Note2" and "align" not in b0 and "fill" not in b0, b0)
+check("사용자 스타일 - 글자 서식은 스타일이 받고 · 문자 스타일(밑줄 두 줄)은 글 조각에", b0["runs"] == [{"t": "노트"}, {"t": "표시", "u": "double"}], b0["runs"])
+check("쓰지 않은 사용자 스타일(Note)은 더하지 않는다", "Note" not in d["styles"], list(d["styles"]))
+STY3 = ('<w:style w:type="paragraph" w:styleId="본문강조"><w:name w:val="본문 강조"/><w:pPr><w:spacing w:before="240" w:after="120" w:line="360" w:lineRule="auto"/><w:ind w:left="567" w:firstLine="283"/></w:pPr>'
+        '<w:rPr><w:u w:val="single"/><w:spacing w:val="20"/></w:rPr></w:style>'
+        '<w:style w:type="paragraph" w:styleId="Fix"><w:name w:val="Fix"/><w:pPr><w:spacing w:line="300" w:lineRule="exact"/><w:ind w:hanging="283"/></w:pPr></w:style>')
+d, _, _ = imp(para(run("가"), '<w:pStyle w:val="본문강조"/>') + para(run("나"), '<w:pStyle w:val="본문강조"/><w:jc w:val="right"/><w:spacing w:before="0"/>') + para(run("다"), '<w:pStyle w:val="Fix"/>'), styles=STY3)
+k0 = d["blocks"][0].get("style")
+check("한글 스타일 id → 쓸 수 있는 이름(u1) · Word 이름은 name", k0 == "u1" and d["styles"]["u1"] == {"name": "본문 강조", "based": "body", "before": 12.0, "after": 6.0, "line": 1.5, "indent": 10.0, "first": 5.0}, (k0, d["styles"].get("u1")))
+check("스타일이 못 받는 글자 서식(밑줄 · 자간)은 글 조각에", d["blocks"][0]["runs"] == [{"t": "가", "u": True, "sp": 1.0}], d["blocks"][0]["runs"])
+check("문단이 직접 정한 값(정렬 · 앞 간격 0)은 문단에 남는다", d["blocks"][1].get("align") == "right" and d["blocks"][1].get("before") == 0 and d["blocks"][1]["style"] == "u1", d["blocks"][1])
+check("고정 줄 간격 · 내어쓰기는 스타일이 못 받아 문단에", d["blocks"][2].get("style") == "Fix" and d["blocks"][2].get("lineExact") == 15.0 and d["blocks"][2].get("first") == -5.0 and d["styles"]["Fix"] == {"name": "Fix", "based": "body"}, (d["blocks"][2], d["styles"].get("Fix")))
+_, rdata = build(d["blocks"], styles=d["styles"])
+check("왕복 - 사용자 스타일이 Word 스타일로 나가고 다시 그 스타일로", re.search(r'w:styleId="u1"><w:name w:val="본문 강조"/>', part(rdata, "word/styles.xml")) is not None and back(rdata)[0]["blocks"][0].get("style") == "u1", part(rdata, "word/styles.xml")[-900:])
 check("기본 Normal · 링크 문자 스타일은 풀지 않는다", b1["runs"] == [{"t": "보통링크"}] and "align" not in b1, b1)
 
 # 6. 문단 - 앞/뒤 간격 · 줄 간격 고정/최소 · 오른쪽 들여쓰기 · 첫 줄(mm · 글자) · 배분 정렬 · 다음 문단과 함께 · 줄 나눔 금지

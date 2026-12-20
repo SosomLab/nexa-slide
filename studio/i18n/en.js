@@ -838,7 +838,20 @@
     "본문 · 표 칸의 문단에만 책갈피를 달 수 있습니다": "Bookmarks can only be added to body or table cell paragraphs",
     "책갈피 이름(글자 · 숫자 · _ · 40자 이하 · 비우면 뗍니다) - 문서 안 링크 · 상호 참조가 이 문단을 가리킵니다": "Bookmark name (letters · digits · _ · up to 40 · empty removes it) - internal links and cross-references point to this paragraph",
     "책갈피 이름은 글자나 _ 로 시작하고 글자 · 숫자 · _ 만 씁니다(40자 이하)": "A bookmark name starts with a letter or _ and uses only letters, digits and _ (up to 40)",
-    "넣을 자리에 커서를 두세요": "Place the cursor where it should go", "http(s):// · mailto: 로 시작하는 주소나 #책갈피만 걸 수 있습니다": "Only http(s)://, mailto: addresses or #bookmark can be linked",
+    "넣을 자리에 커서를 두세요": "Place the cursor where it should go",
+    // 스타일 창 · 서식 복사
+    "스타일…": "Styles…", "스타일": "Styles", "새 스타일 (지금 문단에서)": "New style (from this paragraph)", "기준 스타일": "Based on", "물려받음": "Inherited",
+    "(없음 - 바탕 스타일)": "(none - base style)", "기울임": "Italic",
+    "크기 (pt)": "Size (pt)", "앞 간격 (pt)": "Space before (pt)", "뒤 간격 (pt)": "Space after (pt)", "줄 간격 (배수)": "Line spacing (multiple)", "들여쓰기 (mm)": "Indent (mm)", "첫 줄 (mm)": "First line (mm)",
+    "스타일 - 목록 · 새 스타일(지금 문단 서식에서) · 고치기(글꼴 · 크기 · 굵게 · 색 · 정렬 · 간격 · 줄 간격 · 들여쓰기) · 이름 바꾸기 · 지우기. 고치면 그 스타일을 쓰는 문단이 모두 바뀝니다":
+      "Styles - list · new style (from this paragraph's formatting) · modify (font · size · bold · color · alignment · spacing · line spacing · indent) · rename · delete. Changing a style updates every paragraph that uses it",
+    "커서 문단의 서식(스타일 · 정렬 · 간격 · 들여쓰기 · 글자 굵게 · 기울임 · 색 · 크기 · 글꼴)으로 새 스타일을 만들고 그 문단에 적용합니다": "Create a new style from the formatting of the paragraph at the cursor and apply it to that paragraph",
+    "새 스타일 이름 - 커서 문단의 서식으로 만들고 그 문단에 적용합니다": "New style name - created from the paragraph at the cursor and applied to it", "새 스타일": "New style",
+    "스타일을 고쳤습니다 - 이 스타일을 쓰는 문단이 모두 바뀝니다": "Style updated - every paragraph using it changes", "같은 이름의 스타일이 있습니다": "A style with that name already exists",
+    "이름을 적어 주세요": "Enter a name", "색은 #RRGGBB 나 테마 색 이름으로 적어 주세요": "Enter the color as #RRGGBB or a theme color name", "문단에 커서를 두고 만드세요": "Place the cursor in a paragraph first",
+    "서식 복사 - 커서 글의 글자 서식과 문단 서식을 다음에 고르는 글에 붙입니다(한 번 누르면 한 번 · 두 번 누르면 계속 · Esc 끝)": "Format painter - copies the character and paragraph formatting at the cursor to the next text you select (click = once · double-click = keep painting · Esc ends)",
+    "서식 복사(계속) - 글을 고를 때마다 붙입니다 · Esc 끝": "Format painter (sticky) - applies each time you select text · Esc to end", "서식 복사 - 붙일 글을 고르세요(누르면 그 낱말) · Esc 취소": "Format painter - select the text to format (click = that word) · Esc to cancel",
+    "서식을 가져올 글에 커서를 두세요": "Place the cursor in the text whose formatting you want to copy", "http(s):// · mailto: 로 시작하는 주소나 #책갈피만 걸 수 있습니다": "Only http(s)://, mailto: addresses or #bookmark can be linked",
   });
   en.patterns.push(
     [/^'(.+)' 책갈피가 이미 다른 문단에 있습니다$/, "Bookmark '$1' is already on another paragraph", "whole"],
