@@ -1,5 +1,14 @@
 # 변경 이력
 
+## 0.26.19 - 2026-12-20 · 시트 지금 계산 · 계산 옵션 · 조회 함수 엑셀 규칙
+
+- **지금 계산 · 계산 옵션**(2c3f548 · DP-P171) - 격자에서 F9 = 지금 계산(모든 탭 · NOW · TODAY · RAND · RANDBETWEEN 갱신) · Shift+F9 = 시트 계산(지금 탭만) · Ctrl+Alt+F9 = 전체 다시 계산 · 편집 중 F9 는 전처럼 고른 조각을 값으로. 도구줄 Σ 옆 '계산 ▾'(지금 계산 · 시트 계산 · 전체 다시 계산 · 계산 옵션 › 자동 · 수동). 수동이면 고친 칸에 딸린 수식은 저장 값 그대로(새 수식은 넣을 때 계산) · 상태 줄 노란 '계산' 표지(누르면 지금 계산 · 실행 취소로 내용이 돌아가면 꺼짐) · 열 때 다시 계산 안 함 · 슬라이드 연결도 화면 값.
+- **저장** - 문서 최상위 `calc: {mode: "manual"}`(자동이면 키 없음) · XLSX `<calcPr calcMode>` 양방향 · 내보내기는 늘 다시 계산한 값 · 계산 옵션 변경과 지금 계산은 실행 취소에 들지 않음.
+- **조회 함수 엑셀 규칙**(3072a7d) - MATCH · VLOOKUP · HLOOKUP 근사 일치 = 이진 탐색(전에는 앞에서 훑어 정렬 안 된 자료에서 결과가 달랐음) · 와일드카드 `? * ~` · INDEX 행 · 열 0 = 줄 전체 · 참조 꼴(A1:INDEX()) · XLOOKUP 방식 0 · -1 · 1 · 2 · 순서 1 · -1 · 2 · -2 · 여러 열 반환 · 와일드카드가 기본으로 켜져 있던 것 고침 · CHOOSE 범위 반환 · INDIRECT R1C1 · ROWS(A:A) = 1048576 · **새 함수 LOOKUP · ADDRESS · RAND · RANDBETWEEN**(함수 106개) - 화면 sheetcalc.js 와 파이썬 sheet_calc.py 같은 규칙.
+- 렌더 규칙 그대로.
+- 시험: 새 시나리오 `calcnow_test`(F9 · Shift+F9 · Ctrl+Alt+F9 · '계산 ▾' 넘침 · 수동 표지 · 새로고침 · sheet-range · XLSX calcMode 왕복 · 조회 함수 15) · tbprio 시트 prio 목록에 #xCalc · 단위 sheetcalc 사례 299 → 463(JS · 파이썬 같음) · sheet_roundtrip calc 옵션.
+- 검증: engine_regress 34 same · check_parity 같음 · 단위 · 시나리오 49 · quick 51/51 · full `20261220-201638 131/131`.
+
 ## 0.26.18 - 2026-12-20 · 틀 고정 시트 스크롤 때 겹층 표지가 칸과 같은 프레임에 - 사분면 sticky 층
 
 - **겹층 표지를 사분면 sticky 층으로**(c977849 · c6edc6f · 6ac044c · 6fc3da8 · PG-200 · DP-P170) - 담는 틀 `.pqh`(#draws · #marks · #chgMarks · #selLay · #refMarks · #edLay · #drawUiH) 안에 사분면 층 `.pq[data-q]`(00 본문 absolute · 10 위 띠 · 01 왼 띠 sticky · 11 모서리 sticky). 선택 상자 · 채우기 손잡이 · 변경 표시 · 요청 · AI 칸 · 함께 보는 사람 · 수식 참조 테두리 · 편집 칸 · 그림 · 도형 · 손잡이를 칸이 든 사분면 층에 한 번 놓고, 스크롤 때 다시 놓지 않음 - 전에는 scroll 이벤트에서 좌표를 다시 놓아 고정 쪽 표지가 한 프레임 늦게 따라왔음.
