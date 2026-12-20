@@ -142,6 +142,14 @@ const el = (o, id) => o.SL.elements.find((x) => x.id === id);
   const PN = mkAdd(); PN.add({ colW: [100, 100], rowH: [30, 30], rule: null, rows: [[{ t: "a", bd: all4({ w: 0 }) }, { t: "b" }], [{ t: "c" }, { t: "d" }]] });
   const pn = PN.SL.elements[0];
   t("PG-202 선이 하나도 없는 표(선 없음 · 모름뿐) = 전과 같다(격자 켬 · rule 없음 · 칸 bd 없음)", JSON.stringify(pn.style) === JSON.stringify({ header: false, size: 16, gridLines: true }) && cellsOf(pn).every((r) => r.every((c) => typeof c === "string")), [pn.style, cellsOf(pn)]);
+  // ⓔ 모든 변에 선 · 한 변만 굵음(htmlTable = rule #000000 + 그 변만 bd) → 격자 켬 · rule · 그 칸 B 만 bd - 0.26.8 변 해소로 그린 변이 원본과 같다(굵은 변 = 위 칸 B · 아래 칸 T 3px · 나머지 1px)
+  const PE = mkAdd(); PE.add({ colW: [100, 100], rowH: [30, 30], rule: "#000000", rows: [[{ t: "a", bd: { b: { c: "#000000", w: 3 } } }, { t: "b" }], [{ t: "c" }, { t: "d" }]] });
+  const pe = PE.SL.elements[0], pec = cellsOf(pe), ee = Render.tableEdges ? Render.tableEdges(pe).E : null, wOf = (v) => (v ? +v[1] : 0);
+  // 자리마다 보이는 선 = 맞닿은 두 값 가운데 있는 것(render.js 가 한 번만 그린다 - hSeg · vSeg)
+  const hS = (i, j) => (i === 0 ? ee[0][j].T : i === 2 ? ee[1][j].B : ee[i - 1][j].B || ee[i][j].T), vS = (i, j) => (j === 0 ? ee[i][0].L : j === 2 ? ee[i][1].R : ee[i][j - 1].R || ee[i][j].L);
+  const thinAll = ee && [[0, 0], [0, 1], [1, 1], [2, 0], [2, 1]].every(([i, j]) => wOf(hS(i, j)) === 1) && [0, 1].every((i) => [0, 1, 2].every((j) => wOf(vS(i, j)) === 1));
+  t("PG-202 ⓔ 한 변만 굵은 표 - 격자 켬 · rule #000000 · 그 칸 B 만 bd · 그린 변 = 굵은 변 3px(위 B · 아래 T) · 나머지 1px", pe.style.gridLines === true && pe.style.rule === "#000000" && Object.keys(pec[0][0].bd).join() === "B" && pec[0][0].bd.B[1] === 3
+    && typeof pec[0][1] === "string" && typeof pec[1][0] === "string" && (!ee || (wOf(ee[0][0].B) === 3 && wOf(ee[1][0].T) === 3 && thinAll)), [pe.style, pec, ee]);
   // 그린 모습(Render.tableGrid + 맞닿은 변 해소) - ⓐ 선 없던 칸의 변은 그리지 않는다(전에는 rule 격자가 모든 칸에)
   const ed = Render.tableEdges ? Render.tableEdges(pa).E : null, on = (v) => !!v && +v[1] > 0;
   t("PG-202 ⓐ 그린 변 - 선 있는 칸의 네 변과 맞닿은 변만 · 오른쪽 아래 칸은 위 · 왼쪽 변도 없음", !ed || (on(ed[0][0].T) && on(ed[0][0].B) && on(ed[0][1].L) && on(ed[1][0].T) && !on(ed[1][1].T) && !on(ed[1][1].L) && !on(ed[1][1].B) && !on(ed[1][1].R) && !on(ed[0][1].R) && !on(ed[1][0].B)), ed);
