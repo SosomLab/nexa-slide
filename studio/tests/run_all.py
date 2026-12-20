@@ -102,6 +102,7 @@ TESTS = [  # (이름, 실행, 설명, claude 필요)
     ("nexaobjects", ["node", "nexa_objects_check.js"], "개체 조작 nexa-objects.js - 선택·이동·크기 계산 18사례(화면 미연결) - PG-112 · 원래 크기 naturalSize(단위 · max 무작위 5천 · 페이지/슬라이드 원문 함수 · PG-133 ⑩)", False),
     ("sheetdrawpane", ["node", "sheet_draw_pane_check.js"], "시트 틀 고정과 그림 · 도형(sheet.js 원문 순수 함수를 떼어 - 화면 미연결) - 매인 칸 → 사분면 · sticky 층의 이동량(끌어 놓기 · 안내선) · 끌어 놓은 자리의 사분면 · 손잡이 층 = 고른 그림의 사분면 · 스크롤 때 옮기지 않음 · 틀 고정 없으면 불변(배선 정적)", False),
     ("sheetchart", ["node", "sheet_chart_check.js"], "시트 차트(sheetchart.js 순수 - 화면 미연결) - 범위 글 ↔ 범위 · 범위 → 차트 데이터(머리 규칙 · 행/열 · 숨김 · 숫자 형식) · 기본 색 · 그리기 = render.js elChart(슬라이드 renderElement 와 같은 SVG) · 배선 정적", False),
+    ("sheettablefilter", ["node", "sheet_table_filter_check.js"], "표 → 범위로 변환 때 같이 지울 탭 필터(sheetx.js tableFilterOwned - 표 범위 · 요약 행을 뺀 머리+본문 · 다른 범위 필터는 남김)", False),
     ("sheetpanelayers", ["node", "sheet_pane_layers_check.js"], "시트 겹층 사분면 층(sheet.js 원문 paneParts · partBox 를 떼어 - 화면 미연결) - 범위 → 사분면 조각(모서리 → 고정 행 띠 → 고정 열 띠 → 스크롤) · 층 좌표 상자(스크롤 값 없음) · 조각 사이 변 · 기준 칸 구멍 · 고정 쪽 층 sticky · 쌓임(띠 칸 2 · 모서리 4 · 머리글 6·7) · 스크롤 때 좌표를 다시 놓지 않음(배선 정적)", False),
     ("sheetfltbtn", ["node", "sheet_filter_btn_check.js"], "시트 필터 ▼ 단추 자리(sheetx.js 원문 fltOff 를 떼어 - 화면 미연결) - 머리 칸 td 안 · 칸 기준 right·bottom · 틀 고정 경계 2px 선 · 병합 머리 칸 · 스크롤 이벤트로 옮기지 않음(배선 정적)", False),
     ("sheetfxbar", ["node", "sheet_fxbar_check.js"], "시트 수식 입력줄 펼치기 · 접기 · 높이(sheetfxbar.js - 가짜 DOM · 화면 미연결) - 줄 수 ↔ 높이 · 끌기 줄 맞춤 · 키 한 줄 · 기억 읽기/쓰기 · 접힘 1줄 휠 · 쉐브론 · Ctrl+Shift+U · textarea 마크업 · Alt+Enter 배선", False),

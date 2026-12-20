@@ -665,6 +665,12 @@
     }, (tb) => (tb.totals ? "요약 행을 뺐습니다" : "요약 행을 넣었습니다 - 끝 열 = SUBTOTAL(109, …)"));
   }
   function tableStyle(st) { tableEdit((t) => { t.style = st; return true; }, "표 스타일을 바꿨습니다"); }
+  /** 탭 필터가 표 t(범위 g)가 건 것인가 - 필터 범위 = 표 범위 또는 요약 행을 뺀 머리+본문 범위(요약 행을 켜면 필터는 요약 행 앞까지 - tableTotals). 순수(sheet_table_filter_check.js) */
+  function tableFilterOwned(flt, t, g, rangeName) {
+    if (!flt || !t || !g) return false;
+    const body = t.totals && g.r2 > g.r1 ? rangeName({ ...g, r2: g.r2 - 1 }) : null;
+    return flt.ref === t.ref || flt.ref === rangeName(g) || (body !== null && flt.ref === body);
+  }
   /** 범위로 변환 - 표 정의만 지우고 칸 · 서식은 그대로. 표를 부르는 수식(표1[열] · [@열])은 칸 주소로 바꾼다(엑셀과 같다) */
   function tableToRange() {
     const x = X();
@@ -682,7 +688,7 @@
         if (new RegExp(`${esc(t.name)}\\[`, "i").test(f)) left++;
         if (f !== raw.f) { s.cells[k] = { ...raw, f }; delete s.cells[k].v; }
       }
-      if (sh.filter && sh.filter.ref === t.ref) delete sh.filter;
+      if (tableFilterOwned(sh.filter, t, g, x.rangeName)) delete sh.filter;  // 표가 건 필터(표 범위 · 요약 행을 뺀 머리+본문)는 같이 없앤다 - 가린 행(filter.rows)도 다시 보인다(엑셀과 같다). 따로 건 다른 범위 필터는 그대로
       t._drop = true;
       if (left) x.toast(`표를 부르는 수식 ${left}개는 바꾸지 못했습니다(#Headers · #Totals 같은 특수 지정)`, 4000);
       return true;
