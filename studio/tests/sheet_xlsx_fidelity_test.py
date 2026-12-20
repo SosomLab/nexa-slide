@@ -189,13 +189,30 @@ def dv_check():
           all(s in x1 for s in ('type="whole"', 'operator="greaterThan"', 'errorStyle="warning"', 'errorStyle="information"', "<formula1>ISNUMBER(I1)</formula1>", 'showDropDown="1"', 'type="textLength"')), re.findall(r"<dataValidation [^>]*>", x1))
 
 
+# ---------------------------------------------------------------- 6. 페이지 설정
+def print_check():
+    full = {"landscape": True, "paper": 9, "scale": 85, "margins": {"l": 0.5, "r": 0.5, "t": 1, "h": 0.2}, "area": "A1:F30", "titleRows": "1:2", "titleCols": "A:B",
+            "breaks": {"rows": [20, 40], "cols": [6]}, "header": "&C&A", "footer": "&C&P / &N", "gridlines": True, "headings": True, "centerH": True, "centerV": True}
+    fit = {"fitWidth": 1, "fitHeight": 2}
+    old = {"landscape": True, "fitWidth": 1}  # 예전 꼴 - 그대로 돌아와야 한다
+    doc = doc_of({"print": full, "cells": {"A1": 1}}, {"print": fit, "cells": {"A1": 2}}, {"print": old, "cells": {"A1": 3}}, {"cells": {"A1": 4}})
+    out, parts = export(doc, "print.xlsx")
+    d2, _ = sheet_import.to_doc("pr", "인쇄", out)  # 인쇄 영역 · 제목은 이름 정의 - to_doc(asset_root 없음 = 그림 분기 없음)
+    got = [t.get("print") for t in d2["sheets"]]
+    check("페이지 설정 - 왕복(용지 · 배율 · 여백 · 영역 · 제목 행/열 · 쪽 나누기 · 머리글/바닥글 · 눈금선/머리글 인쇄 · 가운데 · 맞춤 · 예전 꼴)", got == [full, fit, old, None], got)
+    wb, x1 = parts["xl/workbook.xml"], parts["xl/worksheets/sheet1.xml"]
+    check("페이지 설정 - 파일 형식(_xlnm.Print_Area · Print_Titles · rowBreaks · printOptions)",
+          "_xlnm.Print_Area" in wb and "_xlnm.Print_Titles" in wb and '<rowBreaks count="2"' in x1 and 'gridLines="1"' in x1 and 'paperSize="9"' in x1, re.findall(r"<definedName[^>]*>[^<]*", wb))
+    check("페이지 설정 - 이름 정의(_xlnm.)는 문서 names 에 새지 않는다", not d2.get("names") and not any(t.get("names") for t in d2["sheets"]), d2.get("names"))
+
+
 def main():
     for st in (sys.stdout, sys.stderr):
         try:
             st.reconfigure(encoding="utf-8", errors="replace")
         except Exception:  # noqa: BLE001
             pass
-    for fn in [links_check, align_check, tabs_check, look_check, dv_check]:
+    for fn in [links_check, align_check, tabs_check, look_check, dv_check, print_check]:
         try:
             fn()
         except Exception as e:  # noqa: BLE001 - 한 묶음이 죽어도 나머지는 돈다

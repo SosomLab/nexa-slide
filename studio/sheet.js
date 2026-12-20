@@ -2672,6 +2672,55 @@
     inp.addEventListener("keydown", (e) => { if (e.isComposing) return; if (e.key === "Enter") fin(true); if (e.key === "Escape") fin(false); });
     inp.addEventListener("blur", () => fin(true));
   }
+  /** 페이지 설정(엑셀 페이지 레이아웃) - 탭 print {landscape, paper, scale | fitWidth · fitHeight, margins{l,r,t,b,h,f}(인치), area, titleRows, titleCols, breaks{rows, cols}, header, footer, gridlines, headings, centerH, centerV}.
+   *  여백은 cm 로 보이고 인치로 저장한다. 화면 인쇄 미리 보기는 없다 - 엑셀로 내보낼 때 쓰인다 */
+  function pageSetup(i) {
+    if (S.edit) endEdit(true);
+    const sh = S.deck.sheets[i], p = sh.print || {}, d0 = S.deck, mg = p.margins || {};
+    const MG = [["t", "위", 0.75], ["b", "아래", 0.75], ["l", "왼쪽", 0.7], ["r", "오른쪽", 0.7], ["h", "머리글", 0.3], ["f", "바닥글", 0.3]];
+    const PAPERS = [[9, "A4"], [8, "A3"], [11, "A5"], [12, "B4 (JIS)"], [13, "B5 (JIS)"], [1, "Letter"], [5, "Legal"]];
+    const cm = (inch) => Math.round(inch * 2.54 * 100) / 100, fit = p.fitWidth != null || p.fitHeight != null;
+    document.querySelectorAll(".fmtDlg").forEach((x) => x.remove());
+    const dlg = document.createElement("div"); dlg.className = "fmtDlg";
+    const chk = (k, l) => `<label><input type="checkbox" data-k="${k}"${p[k] ? " checked" : ""}> ${esc(l)}</label>`;
+    dlg.innerHTML = `<b>페이지 설정 - ${esc(sh.name)}</b>
+      <div class="sec"><h4>페이지</h4><div class="row">방향 <select data-k="or"><option value="">세로</option><option value="l"${p.landscape ? " selected" : ""}>가로</option></select> 용지 <select data-k="paper"><option value="">기본</option>${PAPERS.map(([n, l]) => `<option value="${n}"${+p.paper === n ? " selected" : ""}>${l}</option>`).join("")}${p.paper && !PAPERS.some(([n]) => n === +p.paper) ? `<option value="${+p.paper}" selected>용지 ${+p.paper}</option>` : ""}</select></div>
+        <div class="row"><label><input type="radio" name="pgfit" data-k="byScale"${fit ? "" : " checked"}> 배율</label> <input type="number" data-k="scale" min="10" max="400" value="${+p.scale || 100}" style="width:60px">% <label><input type="radio" name="pgfit" data-k="byFit"${fit ? " checked" : ""}> 한 쪽에 맞춤 - 가로</label> <input type="number" data-k="fw" min="0" value="${p.fitWidth != null ? +p.fitWidth : 1}" style="width:48px"> × 세로 <input type="number" data-k="fh" min="0" value="${p.fitHeight != null ? +p.fitHeight : 0}" style="width:48px" title="0 = 자동"> 쪽</div></div>
+      <div class="sec"><h4>여백 (cm)</h4><div class="row">${MG.map(([k, l, dft]) => `${l} <input type="number" step="0.1" min="0" data-k="m${k}" value="${cm(mg[k] != null ? +mg[k] : dft)}" style="width:56px">`).join(" ")}</div>
+        <div class="row">${chk("centerH", "가로 가운데")}${chk("centerV", "세로 가운데")}</div></div>
+      <div class="sec"><h4>머리글 / 바닥글</h4><div class="row">머리글 <input data-k="header" value="${esc(p.header || "")}" placeholder="&C&P / &N" style="flex:1"></div><div class="row">바닥글 <input data-k="footer" value="${esc(p.footer || "")}" placeholder="&L&D &R&F" style="flex:1"></div>
+        <div class="hint">엑셀 코드 - &L 왼쪽 · &C 가운데 · &R 오른쪽 · &P 쪽 번호 · &N 전체 쪽 · &D 날짜 · &F 파일 이름 · &A 탭 이름</div></div>
+      <div class="sec"><h4>시트</h4><div class="row">인쇄 영역 <input data-k="area" value="${esc(p.area || "")}" placeholder="A1:F30" style="width:110px"> 반복할 행 <input data-k="titleRows" value="${esc(p.titleRows || "")}" placeholder="1:2" style="width:64px"> 반복할 열 <input data-k="titleCols" value="${esc(p.titleCols || "")}" placeholder="A:B" style="width:64px"></div>
+        <div class="row">쪽 나누기 - 이 행 뒤 <input data-k="bRows" value="${esc(((p.breaks || {}).rows || []).join(","))}" placeholder="20,40" style="width:100px"> 이 열 뒤 <input data-k="bCols" value="${esc(((p.breaks || {}).cols || []).join(","))}" placeholder="6" style="width:70px" title="열 번호(A = 1)"></div>
+        <div class="row">${chk("gridlines", "눈금선 인쇄")}${chk("headings", "행/열 머리글 인쇄")}</div></div>
+      <div class="acts"><span class="hint">엑셀로 내보낼 때 쓰입니다 · Enter = 확인 · Esc = 닫기</span><span style="flex:1"></span><button class="chip sm" data-d="no">취소</button><button class="chip sm primary" data-d="ok">확인</button></div>`;
+    document.body.appendChild(dlg);
+    const g = (k) => dlg.querySelector(`[data-k="${k}"]`);
+    const close = () => { dlg.remove(); focusGrid(); };
+    const nums = (s) => [...new Set(String(s || "").split(/[,\s]+/).map((x) => Math.round(+x)).filter((x) => x > 0))].sort((a, b) => a - b);
+    const ok = () => {
+      const n = {};
+      if (g("or").value === "l") n.landscape = true;
+      if (g("paper").value) n.paper = +g("paper").value;
+      if (g("byFit").checked) { const w = Math.max(0, Math.round(+g("fw").value || 0)), h = Math.max(0, Math.round(+g("fh").value || 0)); if (w) n.fitWidth = w; if (h) n.fitHeight = h; else if (!w) n.fitWidth = 1; }
+      else { const s = Math.round(+g("scale").value || 100); if (s !== 100) n.scale = Math.max(10, Math.min(400, s)); }
+      const m = {}; for (const [k, , dft] of MG) { const v = Math.round((+g("m" + k).value || 0) / 2.54 * 1000) / 1000; if (Math.abs(v - dft) > 0.005) m[k] = v; }
+      if (Object.keys(m).length) n.margins = m;
+      for (const k of ["centerH", "centerV", "gridlines", "headings"]) if (g(k).checked) n[k] = true;
+      for (const k of ["header", "footer"]) if (g(k).value) n[k] = g(k).value;
+      const area = g("area").value.trim().toUpperCase().replace(/\$/g, ""), tr = g("titleRows").value.trim().replace(/\$/g, ""), tc = g("titleCols").value.trim().toUpperCase().replace(/\$/g, "");
+      if (area && !parseRange(area)) { toast("인쇄 영역은 A1:F30 꼴로 적으세요"); return; } if (area) n.area = area;
+      if (tr && !/^\d+:\d+$/.test(tr)) { toast("반복할 행은 1:2 꼴로 적으세요"); return; } if (tr) n.titleRows = tr;
+      if (tc && !/^[A-Z]{1,3}:[A-Z]{1,3}$/.test(tc)) { toast("반복할 열은 A:B 꼴로 적으세요"); return; } if (tc) n.titleCols = tc;
+      const br = nums(g("bRows").value), bc = nums(g("bCols").value); if (br.length || bc.length) n.breaks = { ...(br.length ? { rows: br } : {}), ...(bc.length ? { cols: bc } : {}) };
+      close(); if (S.deck !== d0) return;
+      if (JSON.stringify(n) === JSON.stringify(sh.print || {})) return;
+      mutate(() => { if (Object.keys(n).length) sh.print = n; else delete sh.print; });
+    };
+    dlg.addEventListener("click", (e) => { const b = e.target.closest("[data-d]"); if (b) (b.dataset.d === "ok" ? ok : close)(); });
+    dlg.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Escape") close(); if (e.key === "Enter" && e.target.tagName !== "SELECT") { e.preventDefault(); ok(); } });
+    g("or").focus();
+  }
   /** 탭 색(엑셀 탭 색) - 공용 색 창 · 없음 = 지움 */
   function tabColor(i) {
     const sh = S.deck.sheets[i], b = $(`#tabs [data-ti="${i}"]`);
@@ -2690,6 +2739,7 @@
       { label: "복제", act: () => mutate(() => { const c = clone(sh); c.id = newTabId(); c.name = (sh.name + " (2)").slice(0, 31); SC.reid(c, cmNewId); S.deck.sheets.splice(i + 1, 0, c); S.ti = i + 1; }) },
       "-",
       { label: "탭 색…", act: () => tabColor(i) },
+      { label: "페이지 설정…", act: () => pageSetup(i) },
       { label: sh.hidden ? "숨기기 취소" : "숨기기", disabled: !sh.hidden && S.deck.sheets.filter((t) => !t.hidden).length <= 1, act: () => mutate(() => { if (sh.hidden) delete sh.hidden; else sh.hidden = true; }) },  // 숨긴 탭은 흐리게 남는다(고칠 수 있게) · 보이는 탭이 하나면 숨기지 않는다(엑셀과 같다)
       ...(S.deck.sheets.some((t) => t.hidden) ? [{ label: "숨긴 시트", sub: S.deck.sheets.map((t, j) => (t.hidden ? { label: `${t.name} 숨기기 취소`, act: () => mutate(() => { delete S.deck.sheets[j].hidden; }) } : null)).filter(Boolean) }] : []),
       { label: "행·열 머리글 표시(엑셀)", on: sh.headers !== false, act: () => mutate(() => { if (sh.headers === false) delete sh.headers; else sh.headers = false; }) },  // 엑셀 보기 → 머리글 - 이 편집기는 늘 머리글을 보인다(편집에 필요) · 내보낼 때 그대로

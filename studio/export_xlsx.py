@@ -262,6 +262,54 @@ def dv_option(dv):
     return opt
 
 
+MARGINS = {"l": 0.7, "r": 0.7, "t": 0.75, "b": 0.75, "h": 0.3, "f": 0.3}  # 엑셀 · XlsxWriter 기본 여백(인치)
+COLS_RE = re.compile(r"^\$?([A-Z]{1,3}):\$?([A-Z]{1,3})$")
+ROWS_RE = re.compile(r"^\$?(\d+):\$?(\d+)$")
+
+
+def print_setup(ws, pr):
+    """탭 print 의 페이지 설정(landscape · fitWidth/fitHeight 는 부르는 쪽) - 용지 · 여백 · 배율 · 인쇄 영역 · 제목 행/열 · 수동 쪽 나누기 · 머리글/바닥글 ·
+    눈금선/머리글 인쇄 · 가운데 맞춤. 키가 있을 때만 부른다(예전 문서의 출력은 그대로)"""
+    try:
+        if _num(pr.get("paper")) and pr["paper"] > 0:
+            ws.set_paper(int(pr["paper"]))
+        if _num(pr.get("scale")) and 10 <= pr["scale"] <= 400:
+            ws.set_print_scale(int(pr["scale"]))
+        mg = pr.get("margins") if isinstance(pr.get("margins"), dict) else None
+        if mg:
+            m = {k: float(mg[k]) if _num(mg.get(k)) else d for k, d in MARGINS.items()}
+            ws.set_margins(m["l"], m["r"], m["t"], m["b"])
+        if pr.get("header") or (mg and _num(mg.get("h"))):
+            ws.set_header(str(pr.get("header") or ""), {"margin": float(mg["h"]) if mg and _num(mg.get("h")) else MARGINS["h"]})
+        if pr.get("footer") or (mg and _num(mg.get("f"))):
+            ws.set_footer(str(pr.get("footer") or ""), {"margin": float(mg["f"]) if mg and _num(mg.get("f")) else MARGINS["f"]})
+        if pr.get("area") and FREF.fullmatch(str(pr["area"]).replace("$", "")):
+            ws.print_area(str(pr["area"]).replace("$", ""))
+        m = ROWS_RE.match(str(pr.get("titleRows") or ""))
+        if m:  # 제목 행 반복 "1:2"(1부터) → _xlnm.Print_Titles
+            ws.repeat_rows(int(m.group(1)) - 1, int(m.group(2)) - 1)
+        m = COLS_RE.match(str(pr.get("titleCols") or ""))
+        if m:
+            ws.repeat_columns(col_index(m.group(1)), col_index(m.group(2)))
+        bk = pr.get("breaks") if isinstance(pr.get("breaks"), dict) else {}
+        rows = sorted({int(x) for x in bk.get("rows") or [] if _num(x) and x > 0})
+        cols = sorted({int(x) for x in bk.get("cols") or [] if _num(x) and x > 0})
+        if rows:  # 수동 쪽 나누기 - n 번째 행(열) 뒤에서 나눈다
+            ws.set_h_pagebreaks(rows)
+        if cols:
+            ws.set_v_pagebreaks(cols)
+        if pr.get("gridlines"):  # 눈금선 인쇄(화면 눈금선 grid 와 따로)
+            ws.print_gridlines, ws.print_options_changed = 1, True
+        if pr.get("headings"):  # 행 · 열 머리글 인쇄
+            ws.print_row_col_headers()
+        if pr.get("centerH"):
+            ws.center_horizontally()
+        if pr.get("centerV"):
+            ws.center_vertically()
+    except Exception as e:  # noqa: BLE001 - 잘못된 값은 그 설정만 빠진다
+        print(f"  페이지 설정 일부를 쓰지 못했다: {e}", file=sys.stderr)
+
+
 CF_CRIT = {"gt": ">", "ge": ">=", "lt": "<", "le": "<=", "eq": "==", "ne": "!="}
 
 
@@ -930,8 +978,11 @@ def _export(deck, out, macros, tmp):
         pr = t.get("print") or {}
         if pr.get("landscape"):
             ws.set_landscape()
-        if pr.get("fitWidth"):
+        if pr.get("fitHeight") is not None and _num(pr.get("fitHeight")):  # 한 쪽에 맞춤 - 가로 n 쪽 × 세로 m 쪽(0 = 자동)
+            ws.fit_to_pages(int(pr.get("fitWidth") or 0), int(pr["fitHeight"]))
+        elif pr.get("fitWidth"):
             ws.fit_to_pages(int(pr["fitWidth"]), 0)
+        print_setup(ws, pr)
         for dr in t.get("drawings") or []:  # 셀에 고정한 그림(px)
             if dr.get("type") == "shape" and dr.get("shape") in LINE_SHAPES:
                 # 선·화살표 - XlsxWriter 에 선 도형이 없어 같은 자리 · 크기의 빈 글 상자를 자리 표시로 넣고(앵커 = 닫힌 도형과 같은 계산),

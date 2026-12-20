@@ -473,6 +473,9 @@ def import_xlsx(src, title=None):
         if tables:
             tab["tables"] = tables
         read_links(z, x, part, cells, tc)
+        pr = print_of(x)
+        if pr:
+            tab["print"] = pr
         sheet_border.fold_tab(tab)  # 칸 테두리 - 병합 안 가려진 칸의 bd 는 버리고 바깥 변만 왼쪽 위 칸에 · Excel 이 두 칸에 겹쳐 쓴 맞닿은 변은 소유 칸 하나로(PG-194)
 
         tabs.append(tab)
@@ -538,6 +541,51 @@ def dv_of(dv):
     if t == "none" and not pr:
         return None
     return out
+
+
+MARGINS = {"left": ("l", 0.7), "right": ("r", 0.7), "top": ("t", 0.75), "bottom": ("b", 0.75), "header": ("h", 0.3), "footer": ("f", 0.3)}
+
+
+def print_of(x):
+    """시트 페이지 설정 → 탭 print(export_xlsx.print_setup 의 짝) - 방향 · 용지 · 배율 · 한 쪽에 맞춤 · 여백(기본과 다를 때) · 머리글/바닥글 ·
+    눈금선/머리글 인쇄 · 가운데 맞춤 · 수동 쪽 나누기. 인쇄 영역 · 제목 행/열은 이름 정의(_xlnm.)라 import_names 가 더한다"""
+    pr = {}
+    ps, sp = x.find(N + "pageSetup"), x.find(N + "sheetPr")
+    if ps is not None:
+        if ps.get("orientation") == "landscape":
+            pr["landscape"] = True
+        if (ps.get("paperSize") or "").isdigit():
+            pr["paper"] = int(ps.get("paperSize"))
+        if (ps.get("scale") or "").isdigit() and int(ps.get("scale")) != 100:
+            pr["scale"] = int(ps.get("scale"))
+        fit = sp is not None and sp.find(N + "pageSetUpPr") is not None and sp.find(N + "pageSetUpPr").get("fitToPage") in ("1", "true")
+        if fit:  # 한 쪽에 맞춤 - 값이 없으면 엑셀 기본 1 · 0 = 자동
+            fw, fh = int(ps.get("fitToWidth") or 1), int(ps.get("fitToHeight") or 1)
+            if fw:
+                pr["fitWidth"] = fw
+            if fh:
+                pr["fitHeight"] = fh
+    pm = x.find(N + "pageMargins")
+    if pm is not None:
+        mg = {k: float(pm.get(a)) for a, (k, d) in MARGINS.items() if pm.get(a) and abs(float(pm.get(a)) - d) > 1e-6}
+        if mg:
+            pr["margins"] = mg
+    po = x.find(N + "printOptions")
+    if po is not None:
+        for a, k in (("gridLines", "gridlines"), ("headings", "headings"), ("horizontalCentered", "centerH"), ("verticalCentered", "centerV")):
+            if po.get(a) in ("1", "true"):
+                pr[k] = True
+    hf = x.find(N + "headerFooter")
+    if hf is not None:
+        for a, k in (("oddHeader", "header"), ("oddFooter", "footer")):
+            e = hf.find(N + a)
+            if e is not None and e.text:
+                pr[k] = e.text
+    bk = {k: [int(b.get("id")) for b in (x.find(N + tag) or []) if (b.get("id") or "").isdigit() and b.get("man") in ("1", "true")] for k, tag in (("rows", "rowBreaks"), ("cols", "colBreaks"))}
+    bk = {k: v for k, v in bk.items() if v}
+    if bk:
+        pr["breaks"] = bk
+    return pr
 
 
 def read_links(z, x, part, cells, tc):
@@ -817,6 +865,22 @@ def _rels_of(z, part):
     return list(ET.fromstring(z.read(rp))) if rp in z.namelist() else []
 
 
+def print_names(tab, nm, ref):
+    """_xlnm.Print_Area("'탭'!$A$1:$F$30" - 여러 조각이면 첫 조각) · _xlnm.Print_Titles("'탭'!$1:$2,'탭'!$A:$B") → tab print area · titleRows · titleCols"""
+    pr = tab.setdefault("print", {})
+    for part in re.split(r",(?=(?:[^']*'[^']*')*[^']*$)", ref):
+        rng = part.split("!")[-1].replace("$", "").strip()
+        if nm == "_xlnm.Print_Area":
+            if re.fullmatch(r"[A-Z]{1,3}\d+:[A-Z]{1,3}\d+", rng) and "area" not in pr:
+                pr["area"] = rng
+        elif re.fullmatch(r"\d+:\d+", rng):
+            pr["titleRows"] = rng
+        elif re.fullmatch(r"[A-Z]{1,3}:[A-Z]{1,3}", rng):
+            pr["titleCols"] = rng
+    if not pr:
+        tab.pop("print")
+
+
 def import_names(z, doc, warnings):
     """이름 정의(엑셀 이름 관리자) → 문서 names(통합 문서 범위)·탭 names(시트 범위, localSheetId). 계산기가 =SUM(매출) 을 계산한다.
     엑셀 내부 이름(_xlnm.Print_Area 등)·숨은 이름·외부 통합 문서 참조([1]…)·깨진 참조(#REF!)는 뺀다."""
@@ -826,6 +890,11 @@ def import_names(z, doc, warnings):
     skipped = 0
     for d in wbx.iter(N + "definedName"):
         nm, ref = d.get("name") or "", (d.text or "").strip()
+        if nm in ("_xlnm.Print_Area", "_xlnm.Print_Titles") and d.get("localSheetId") is not None and int(d.get("localSheetId")) < len(order):  # 인쇄 영역 · 제목 행/열 → 탭 print
+            tab = tabs.get(order[int(d.get("localSheetId"))])
+            if tab is not None:
+                print_names(tab, nm, ref)
+            continue
         if not nm or not ref or nm.lower().startswith(("_xlnm.", "_xlfn.", "_xlpm.")) or d.get("hidden") == "1":
             continue
         if "[" in ref.split("!")[0] or "#REF!" in ref:
