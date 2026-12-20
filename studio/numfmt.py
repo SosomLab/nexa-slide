@@ -565,13 +565,10 @@ def _p2(x):
     return ("0" if x < 10 else "") + str(x)
 
 
-def _ymd(day):
-    """날짜 일련번호(정수) → (년, 월, 일) - 1900 날짜 체계(1900-02-29 가 있다고 보는 엑셀 규칙 · 0 = 1900-01-00)."""
-    if day == 0:
-        return 1900, 1, 0
-    if day == 60:
-        return 1900, 2, 29
-    z = day - 25569 + (1 if day < 60 else 0) + 719468
+def ymd(day):
+    """날짜 일련번호(정수) → (년, 월, 일) - 계산 엔진(sheet_calc.py DAY0 · sheetcalc.js)과 같은 기준일 1899-12-30 · 1900 윤년 버그 미적용(0.26.20).
+    일련번호 61 이상은 엑셀과 같고, 60(엑셀 1900-02-29)과 그 앞은 엑셀보다 하루 앞 날짜다."""
+    z = day - 25569 + 719468
     era = z // 146097
     doe = z - era * 146097
     yoe = (doe - doe // 1460 + doe // 36524 - doe // 146096) // 365
@@ -593,7 +590,7 @@ def _render_date(sec, x):
     day = tot // 86400
     tod = tot - day * 86400
     H, Mi, Sx = tod // 3600, (tod // 60) % 60, tod % 60
-    Y, M, D = _ymd(day)
+    Y, M, D = ymd(day)
     wd = (day + 6) % 7
     r = []
     for t in sec["T"]:

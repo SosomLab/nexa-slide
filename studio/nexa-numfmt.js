@@ -309,11 +309,10 @@
     return r;
   }
   const p2 = (x) => (x < 10 ? "0" : "") + x;
-  /** 날짜 일련번호(정수) → [년, 월, 일] - 1900 날짜 체계(1900-02-29 가 있다고 보는 엑셀 규칙 · 0 = 1900-01-00) */
+  /** 날짜 일련번호(정수) → [년, 월, 일] - 계산 엔진(sheetcalc.js · sheet_calc.py DAY0)과 같은 기준일 1899-12-30 · 1900 윤년 버그 미적용(0.26.20).
+      일련번호 61 이상은 엑셀과 같고, 60(엑셀 1900-02-29)과 그 앞은 엑셀보다 하루 앞 날짜다 */
   function ymd(day) {
-    if (day === 0) return [1900, 1, 0];
-    if (day === 60) return [1900, 2, 29];
-    let z = day - 25569 + (day < 60 ? 1 : 0) + 719468;  // 1970-01-01 기준 일 수 → 그레고리력(H. Hinnant civil_from_days)
+    let z = day - 25569 + 719468;  // 25569 = 1899-12-30 → 1970-01-01 일 수 · 그레고리력(H. Hinnant civil_from_days)
     const era = Math.floor(z / 146097), doe = z - era * 146097, yoe = Math.floor((doe - Math.floor(doe / 1460) + Math.floor(doe / 36524) - Math.floor(doe / 146096)) / 365);
     const doy = doe - (365 * yoe + Math.floor(yoe / 4) - Math.floor(yoe / 100)), mp = Math.floor((5 * doy + 2) / 153);
     const d = doy - Math.floor((153 * mp + 2) / 5) + 1, m = mp < 10 ? mp + 3 : mp - 9;
@@ -380,6 +379,6 @@
   const isDate = (code) => compile(code).date;
   const builtin = (id) => (BUILTIN[id] != null ? BUILTIN[id] : null);
 
-  root.NexaNumFmt = { format, text, general, isDate, builtin, compile, COLORS, PALETTE, BUILTIN };
+  root.NexaNumFmt = { format, text, general, isDate, builtin, compile, ymd, COLORS, PALETTE, BUILTIN };
   if (typeof module !== "undefined" && module.exports) module.exports = root.NexaNumFmt;
 })(typeof window !== "undefined" ? window : globalThis);
