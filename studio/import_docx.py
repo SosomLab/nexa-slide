@@ -143,6 +143,7 @@ class Reader:
         self.cm_open = [[]]             # 열린 댓글 범위(Word id) - 글 상자 · 머리말은 제 목록(바깥 범위와 섞이지 않게)
         self.cm_where = {}              # 스레드 id → 범위가 시작한 문단 id(글이 없는 점 범위 · 참조만 있는 댓글의 자리)
         self.fld = []                   # 열린 필드(문단을 넘어 이어진다 - 목차 필드 등) [{instr, res: 결과 쪽인가, kind}] - 글 상자 · 머리말은 제 목록
+        self._base = {}                 # 지금 문단의 사용자 스타일 글자 서식(글 조각 서식 밑에 깐다)
         self.lost = {}                  # 옮기지 못한 서식 · 설정 종류 → 센 수(LOST - read 끝에서 경고로)
 
     def _lose(self, key, n=1):
@@ -191,8 +192,35 @@ class Reader:
             out[sid] = {"level": level, "title": name in ("title", "제목", "문서 제목") or str(sid).lower() == "title", "based": v(st.find(W + "basedOn"), "val"),
                         "size": int(v(rpr.find(W + "sz"), "val")) / 2 if rpr is not None and rpr.find(W + "sz") is not None else None,
                         "bold": on(rpr.find(W + "b")) if rpr is not None else False, "quote": "quote" in name or "인용" in name, "caption": "caption" in name or "캡션" in name,
-                        "cond": st.find(W + "tblStylePr") is not None}
+                        "cond": st.find(W + "tblStylePr") is not None, "el": st, "name": name,
+                        "kind": st.get(W + "type") or "paragraph", "default": st.get(W + "default") in ("1", "true")}
         return out
+
+    def _chain(self, sid):
+        """스타일과 그 기준 스타일들(가까운 것 먼저) - 기본 문단 스타일(Normal)에서 멈춘다(본문 스타일은 작업 공간 것을 쓴다)."""
+        out, seen = [], set()
+        while sid in self.styles and sid not in seen:
+            st = self.styles[sid]
+            if st["default"] or str(sid).lower() == "normal":
+                break
+            seen.add(sid)
+            out.append(st)
+            sid = st.get("based")
+        return out
+
+    def _custom(self, sid):
+        """사용자 스타일인가 - 제목 · 문서 제목 · 인용 · 캡션(작업 공간 스타일로 옮기는 것) · 기본 문단 스타일이 아닌 문단 스타일. 이 스타일의 서식은 문단에 풀어 남긴다."""
+        ch = self._chain(sid)
+        return bool(ch) and not any(s.get("level") or s.get("title") or s.get("quote") or s.get("caption") for s in ch)
+
+    def _style_marks(self, sid):
+        """스타일(기준 스타일 포함)의 글자 서식 → 글 조각 서식(먼 기준 먼저 · 가까운 것이 덮는다). 링크 문자 스타일은 빼다(링크는 링크로 보인다)."""
+        m = {}
+        for st in reversed(self._chain(sid)):
+            if "hyperlink" in st["name"]:
+                continue
+            m.update(self._marks(st["el"].find(W + "rPr")))
+        return m
 
     def _numbering(self):
         """numId → {ilvl: 'bullet' | 'number'} (+ 확인란 글머리 ☐☑ 는 'check' · 'done')."""
@@ -359,7 +387,9 @@ class Reader:
                 out.append({"t": base, **self._marks(rb if rb is not None else r.find(W + "rPr"), style_size), **extra, **({"ruby": top} if top else {})})
             return out
         rpr = r.find(W + "rPr")
-        m = {**self._marks(rpr, style_size), **extra}
+        rs = v(rpr.find(W + "rStyle"), "val") if rpr is not None else None  # 문자 스타일(사용자) - 서식을 풀어 깐다
+        cbase = self._style_marks(rs) if rs and self.styles.get(rs, {}).get("kind") == "character" else {}
+        m = {**self._base, **cbase, **self._marks(rpr, style_size), **extra}
         hidden = rpr is not None and on(rpr.find(W + "vanish"))  # 숨김 글 - 버린다(필드 표시는 읽는다 - 필드 짝이 어긋나지 않게)
         if hidden and any(ch.tag in (W + "t", W + "sym", W + "drawing") for ch in r):
             self._lose("vanish")
@@ -804,17 +834,22 @@ class Reader:
             b["style"] = "quote"
         elif st.get("caption"):
             b["style"] = "caption"
-        if ppr is not None:
-            jc = JC.get(v(ppr.find(W + "jc"), "val"))
+        # 사용자 스타일이면 그 스타일(기준 스타일 포함)의 문단 · 글자 서식을 이 문단에 풀어 남긴다 - 문단이 직접 정한 것이 먼저(pp 가 앞에서부터 찾는다)
+        custom = self._custom(sid)
+        pprs = [x for x in [ppr] + ([s_["el"].find(W + "pPr") for s_ in self._chain(sid)] if custom else []) if x is not None]
+        pp = lambda tag: next((x.find(W + tag) for x in pprs if x.find(W + tag) is not None), None)  # noqa: E731
+        base_keep, self._base = self._base, (self._style_marks(sid) if custom else {})
+        if pprs:
+            jc = JC.get(v(pp("jc"), "val"))
             if jc:
                 b["align"] = jc
-            num = ppr.find(W + "numPr")
+            num = pp("numPr")
             if num is not None:
                 nid, lv = v(num.find(W + "numId"), "val"), int(v(num.find(W + "ilvl"), "val", "0") or 0)
                 kind = self.nums.get(nid, {}).get(lv)
                 if kind and nid != "0":
                     b["list"] = {"kind": "check" if kind == "done" else kind, "level": min(8, lv), **({"done": True} if kind == "done" else {})}
-            ind = ppr.find(W + "ind")
+            ind = pp("ind")
             if ind is not None and "list" not in b:
                 left = mm(v(ind, "left") or v(ind, "start"))
                 if left:
@@ -822,18 +857,18 @@ class Reader:
                 first = mm(v(ind, "firstLine"))
                 if first:
                     b["first"] = first
-            pf = v(ppr.find(W + "shd"), "fill")
+            pf = v(pp("shd"), "fill")
             if pf and re.fullmatch(r"[0-9A-Fa-f]{6}", pf) and pf.lower() != "ffffff":
                 b["fill"] = "#" + pf.lower()
-            sp = ppr.find(W + "spacing")
+            sp = pp("spacing")
             if sp is not None and v(sp, "line") and v(sp, "lineRule", "auto") == "auto":
                 b["line"] = round(int(v(sp, "line")) / 240, 2)
-            tabs = ppr.find(W + "tabs")
+            tabs = pp("tabs")
             if tabs is not None and any(v(t, "val") != "clear" for t in tabs.findall(W + "tab")):
                 self._lose("tabs")
-            if ppr.find(W + "pBdr") is not None and len(ppr.find(W + "pBdr")):
+            if pp("pBdr") is not None and len(pp("pBdr")):
                 self._lose("pbdr")
-            if v(ppr.find(W + "textDirection"), "val") in VERT:
+            if v(pp("textDirection"), "val") in VERT:
                 self._lose("vert")
         runs, out, has_page, boxed, dropped, objs = [], [], False, [], False, []
         style_size = st.get("size")
@@ -931,6 +966,7 @@ class Reader:
             for o in objs:
                 o["anchor"] = host["id"]
                 self.objects.append(o)
+        self._base = base_keep
         return out + boxed, has_page
 
     def _table(self, tbl):

@@ -160,6 +160,54 @@ check("문서 스타일에 h4~h6 정의", all(k in d["styles"] for k in ("h4", "
 check("경고 - 제목 7~9", any("제목 7~9 2곳" in x for x in w), w)
 check("검사 통과", P.validate(d) is None, P.validate(d))
 
+# ================================================================ 2부
+import re  # noqa: E402
+import xml.etree.ElementTree as ET  # noqa: E402
+
+WN = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+
+
+def build(blocks, page=None, styles=None, **kw):
+    doc = P.new_page("x", "x", {"blocks": blocks, **({"page": page} if page else {}), **({"styles": styles} if styles else {})})
+    for k, v in kw.items():
+        doc[k] = v
+    return doc, X.build(doc)
+
+
+def part(data, name):
+    return zipfile.ZipFile(io.BytesIO(data)).read(name).decode("utf-8")
+
+
+def back(data):
+    return I.read(data, images=False, doc_id="b", title="b")
+
+
+# 9. 스타일 - Word 내장 제목 스타일 · 제목 4~6 · 사용자 스타일 풀기
+doc, data = build([{"id": "a", "type": "p", "style": "h1", "runs": [{"t": "하나"}]}, {"id": "b", "type": "p", "style": "h4", "runs": [{"t": "넷"}]},
+                   {"id": "c", "type": "p", "style": "h6", "runs": [{"t": "여섯"}]}, {"id": "d", "type": "p", "style": "title", "runs": [{"t": "제목"}]},
+                   {"id": "e", "type": "p", "style": "quote", "runs": [{"t": "인용"}]}, {"id": "f", "type": "p", "style": "caption", "runs": [{"t": "캡션"}]}],
+                  styles={"h2": {"name": "장 제목", "based": "h1", "size": 15}})
+sx = ET.fromstring(part(data, "word/styles.xml"))
+sts = {s.get(f"{WN}styleId"): s for s in sx.findall(f"{WN}style")}
+check("내장 스타일 id - Heading1~6 · Title · Quote · Caption", all(k in sts for k in ("Normal", "Heading1", "Heading4", "Heading6", "Title", "Quote", "Caption")), sorted(sts))
+check("내장 이름 heading 4 · 개요 수준 3", sts["Heading4"].find(f"{WN}name").get(f"{WN}val") == "heading 4" and sts["Heading4"].find(f"{WN}pPr/{WN}outlineLvl").get(f"{WN}val") == "3")
+check("이름을 바꾼 제목 2 → 별칭(aliases)", sts["Heading2"].find(f"{WN}aliases") is not None and sts["Heading2"].find(f"{WN}aliases").get(f"{WN}val") == "장 제목")
+check("본문 pStyle 도 내장 id", re.findall(r'<w:pStyle w:val="([^"]+)"/>', part(data, "word/document.xml")) == ["Heading1", "Heading4", "Heading6", "Title", "Quote", "Caption"])
+d2, _, _ = back(data)
+check("왕복 - 스타일이 그대로", [b.get("style") for b in d2["blocks"] if b["type"] == "p"][:6] == ["h1", "h4", "h6", "title", "quote", "caption"], [b.get("style") for b in d2["blocks"]])
+# 가져오기 - 사용자 문단 스타일 · 문자 스타일의 서식을 문단 · 글 조각에 풀어 남긴다(기본 Normal 은 풀지 않는다)
+STY2 = ('<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:pPr><w:jc w:val="both"/></w:pPr><w:rPr><w:color w:val="111111"/></w:rPr></w:style>'
+        '<w:style w:type="paragraph" w:styleId="Note"><w:name w:val="My Note"/><w:basedOn w:val="Normal"/><w:pPr><w:jc w:val="center"/><w:shd w:val="clear" w:fill="EEEEEE"/></w:pPr>'
+        '<w:rPr><w:b/><w:color w:val="C00000"/><w:sz w:val="28"/></w:rPr></w:style>'
+        '<w:style w:type="paragraph" w:styleId="Note2"><w:name w:val="My Note 2"/><w:basedOn w:val="Note"/><w:rPr><w:i/></w:rPr></w:style>'
+        '<w:style w:type="character" w:styleId="Mark"><w:name w:val="Mark"/><w:rPr><w:u w:val="double"/></w:rPr></w:style>'
+        '<w:style w:type="character" w:styleId="Hyperlink"><w:name w:val="Hyperlink"/><w:rPr><w:color w:val="0563C1"/><w:u w:val="single"/></w:rPr></w:style>')
+d, _, _ = imp(para(run("노트") + run("표시", '<w:rStyle w:val="Mark"/>'), '<w:pStyle w:val="Note2"/>') + para(run("보통") + run("링크", '<w:rStyle w:val="Hyperlink"/>')), styles=STY2)
+b0, b1 = d["blocks"][0], d["blocks"][1]
+check("사용자 스타일 - 문단 서식(정렬 · 음영) 풀기", b0.get("align") == "center" and b0.get("fill") == "#eeeeee" and "style" not in b0, b0)
+check("사용자 스타일 - 글자 서식(기준 스타일 포함) 풀기 + 문자 스타일", b0["runs"] == [{"t": "노트", "b": True, "i": True, "c": "#c00000", "size": 14.0}, {"t": "표시", "b": True, "i": True, "c": "#c00000", "size": 14.0, "u": "double"}], b0["runs"])
+check("기본 Normal · 링크 문자 스타일은 풀지 않는다", b1["runs"] == [{"t": "보통링크"}] and "align" not in b1, b1)
+
 print()
 print(f"실패 {len(fails)} / {n}" if fails else f"전부 통과 ({n}사례)")
 sys.exit(1 if fails else 0)

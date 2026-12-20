@@ -39,6 +39,14 @@ UNDERLINE = {"double": "double", "dot": "dotted", "dash": "dash", "wave": "wave"
 JC = {"left": "left", "center": "center", "right": "right", "justify": "both"}
 LIST_INDENT = 6  # mm - 화면 page-render.js 와 같다
 IMG_TYPES = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "gif": "image/gif"}
+# 스타일 → Word 내장 스타일 id · 이름(Word 의 탐색 창 · 자동 목차 · 스타일 갤러리가 알아본다 - 이름은 Word 가 제 언어로 보인다). 그 밖의 스타일은 키 그대로(사용자 스타일)
+STYLE_ID = {"body": "Normal", "title": "Title", "quote": "Quote", "caption": "Caption", **{f"h{k}": f"Heading{k}" for k in range(1, 7)}}
+STYLE_NAME = {"title": "Title", "quote": "Quote", "caption": "caption", **{f"h{k}": f"heading {k}" for k in range(1, 7)}}
+
+
+def _sid(name):
+    """스타일 키 → Word styleId(내장 스타일이면 그 id)"""
+    return escape(STYLE_ID.get(name, name), {'"': "&quot;"})
 
 
 def tw(mm):
@@ -181,7 +189,7 @@ def _ppr(b, ctx, num=None, style_ids=None):
     x = []
     st = b.get("style")
     if st and (style_ids is None or st in style_ids) and st != "body":
-        x.append(f'<w:pStyle w:val="{escape(st)}"/>')
+        x.append(f'<w:pStyle w:val="{_sid(st)}"/>')
     if num:
         x.append(f'<w:numPr><w:ilvl w:val="{num[1]}"/><w:numId w:val="{num[0]}"/></w:numPr>')
     ind = []
@@ -595,7 +603,7 @@ def _image(b, ctx, width_mm):
     jc = JC.get(b.get("align") or "center", "center")
     out = f'<w:p><w:pPr><w:jc w:val="{jc}"/></w:pPr>{pic}</w:p>'
     if b.get("caption"):
-        out += f'<w:p><w:pPr><w:pStyle w:val="caption"/></w:pPr><w:r><w:t xml:space="preserve">{escape(str(b["caption"]))}</w:t></w:r></w:p>'
+        out += f'<w:p><w:pPr><w:pStyle w:val="Caption"/></w:pPr><w:r><w:t xml:space="preserve">{escape(str(b["caption"]))}</w:t></w:r></w:p>'
     return out
 
 
@@ -777,11 +785,11 @@ def _styles(doc, ctx):
     body = page_doc.resolve_style(doc, "body")
     x = [XML, f"<w:styles {NS}><w:docDefaults><w:rPrDefault>{_rpr(body, ctx, True) or '<w:rPr/>'}</w:rPrDefault><w:pPrDefault><w:pPr/></w:pPrDefault></w:docDefaults>"]
     for name, st in (doc.get("styles") or {}).items():
-        sid = "Normal" if name == "body" else escape(name, {'"': "&quot;"})
+        sid = _sid(name)
         own = {k: v for k, v in st.items() if k not in ("based", "name")} if name != "body" else body
         ppr = []
         if st.get("next") and st["next"] in doc["styles"]:
-            ppr_next = f'<w:next w:val="{"Normal" if st["next"] == "body" else escape(st["next"])}"/>'
+            ppr_next = f'<w:next w:val="{_sid(st["next"])}"/>'
         else:
             ppr_next = ""
         sfill = ctx.color(own.get("fill"))
@@ -806,12 +814,15 @@ def _styles(doc, ctx):
             ppr.append("<w:ind " + " ".join(ind) + "/>")
         if own.get("align") in JC:
             ppr.append(f'<w:jc w:val="{JC[own["align"]]}"/>')
-        lvl = {"h1": 0, "h2": 1, "h3": 2}.get(name)
+        lvl = {f"h{k}": k - 1 for k in range(1, 7)}.get(name)
         if lvl is not None:
             ppr.append(f'<w:keepNext/><w:outlineLvl w:val="{lvl}"/>')  # 제목 - 다음 문단과 붙이고 개요 수준을 준다(목차·탐색 창)
-        based = "" if name == "body" else f'<w:basedOn w:val="{"Normal" if st.get("based", "body") == "body" else escape(st.get("based", "body"))}"/>'
+        based = "" if name == "body" else f'<w:basedOn w:val="{_sid(st.get("based", "body"))}"/>'
         default = ' w:default="1"' if name == "body" else ""
-        x.append(f'<w:style w:type="paragraph"{default} w:styleId="{sid}"><w:name w:val="{escape(st.get("name") or name, {chr(34): "&quot;"})}"/>{based}{ppr_next}<w:qFormat/>'
+        own_name = st.get("name") or name  # 내장 스타일은 Word 이름(heading 1 …) + 문서의 이름이 기본과 다르면 별칭(aliases)으로 남긴다
+        wname = STYLE_NAME.get(name, own_name)
+        alias = f'<w:aliases w:val="{escape(own_name, {chr(34): "&quot;"})}"/>' if name in STYLE_NAME and own_name != (page_doc.DEFAULT_STYLES.get(name) or {}).get("name") else ""
+        x.append(f'<w:style w:type="paragraph"{default} w:styleId="{sid}"><w:name w:val="{escape(wname, {chr(34): "&quot;"})}"/>{alias}{based}{ppr_next}<w:qFormat/>'
                  + ("<w:pPr>" + "".join(ppr) + "</w:pPr>" if ppr else "") + _rpr(own, ctx, True) + "</w:style>")
     if ctx.cm:
         x.append(_cm_styles(doc))

@@ -81,7 +81,7 @@ check("여백(twip)", (mar.get(f"{W}top"), mar.get(f"{W}left")) == ("1134", "850
 check("머리말·꼬리말 참조", len(sect.findall(f"{W}headerReference")) == 1 and len(sect.findall(f"{W}footerReference")) == 1)
 paras = [k for k in kids if k.tag == f"{W}p"]
 p1 = paras[0]
-check("제목 문단 - 스타일·글 이스케이프", p1.find(f"{W}pPr/{W}pStyle").get(f"{W}val") == "h1" and "".join(t.text for t in p1.iter(f"{W}t")) == "제목 & <꺾쇠>")
+check("제목 문단 - 스타일·글 이스케이프", p1.find(f"{W}pPr/{W}pStyle").get(f"{W}val") == "Heading1" and "".join(t.text for t in p1.iter(f"{W}t")) == "제목 & <꺾쇠>")
 p2 = paras[1]
 ppr = p2.find(f"{W}pPr")
 check("문단 - 양쪽 정렬·들여쓰기", ppr.find(f"{W}jc").get(f"{W}val") == "both" and ppr.find(f"{W}ind").get(f"{W}left") == "567", ET.tostring(ppr, encoding="unicode"))
@@ -126,11 +126,12 @@ check("쪽 나누기", '<w:br w:type="page"/>' in xml)
 check("머리말 글·꼬리말 쪽 번호", "머리말 글" in z.read("word/header1.xml").decode("utf-8") and " PAGE " in z.read("word/footer1.xml").decode("utf-8"))
 st = trees["word/styles.xml"]
 styles = {s.get(f"{W}styleId"): s for s in st.findall(f"{W}style")}
-check("스타일 - 본문이 기본, 제목은 상속·개요 수준", styles["Normal"].get(f"{W}default") == "1" and styles["h1"].find(f"{W}basedOn").get(f"{W}val") == "Normal"
-      and styles["h2"].find(f"{W}basedOn").get(f"{W}val") == "h1" and styles["h2"].find(f"{W}pPr/{W}outlineLvl").get(f"{W}val") == "1", sorted(styles))
+check("스타일 - 본문이 기본, 제목은 상속·개요 수준", styles["Normal"].get(f"{W}default") == "1" and styles["Heading1"].find(f"{W}basedOn").get(f"{W}val") == "Normal"
+      and styles["Heading2"].find(f"{W}basedOn").get(f"{W}val") == "Heading1" and styles["Heading2"].find(f"{W}pPr/{W}outlineLvl").get(f"{W}val") == "1"
+      and styles["Heading1"].find(f"{W}name").get(f"{W}val") == "heading 1", sorted(styles))
 sp = styles["Normal"].find(f"{W}pPr/{W}spacing")
 check("스타일 - 줄 간격 1.6·문단 뒤 6pt·크기 10.5pt", (sp.get(f"{W}line"), sp.get(f"{W}after")) == ("384", "120") and styles["Normal"].find(f"{W}rPr/{W}sz").get(f"{W}val") == "21", dict(sp.attrib))
-check("스타일 - 제목 다음은 본문", styles["h1"].find(f"{W}next").get(f"{W}val") == "Normal")
+check("스타일 - 제목 다음은 본문", styles["Heading1"].find(f"{W}next").get(f"{W}val") == "Normal")
 ct = z.read("[Content_Types].xml").decode("utf-8")
 check("콘텐츠 종류 - png·머리말·꼬리말", 'Extension="png"' in ct and "header1.xml" in ct and "footer1.xml" in ct)
 check("문서 정보 - 제목 이스케이프", "시험 &lt;문서&gt; &amp; 제목" in z.read("docProps/core.xml").decode("utf-8"))
