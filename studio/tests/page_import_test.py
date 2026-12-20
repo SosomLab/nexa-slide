@@ -276,11 +276,22 @@ for _i, ((_w, _h), _r, _how) in enumerate([(s, r, how) for s in ((30, 15), (15, 
     _rw["objects"].append(_o)
     _rwk[_alt] = _o
 _rwr, _, _ = I.read(_X2.build(_rw, images={"assets/a.png": (png(4, 2), 400, 200)}), doc_id="rw", title="돌린 그림 자리")
-_KEYS = ("rel", "wrap", "side", "x", "y", "w", "h", "rot")
-_rwbad = [(a, {k: o.get(k) for k in _KEYS}, {k: _rwk[a].get(k) for k in _KEYS}) for o in _rwr.get("objects") or [] for a in [o.get("alt")]
-          if a in _rwk and any(o.get(k) != _rwk[a].get(k) for k in _KEYS)]
-check(f"돌린 그림 자리 왕복 - {len(_rwk)}개(넓은·세로로 긴 × 30 · 44.9 · 45 · 90 · 134.9 · 135 · 225 · 270 · 315 × 위아래 · 옆 왼쪽/오른쪽 · 쪽 기준) x · y · w · h · rot · 배치 그대로",
+# 세로 자리는 저장 값 y 가 아니라 **그려지는 자리(max(0, y) + floatY)** 로 견준다(PG-196): 내보내기가 posOffset 을 편집기가 그리는 자리(y + floatY)로 쓰므로
+#   다시 가져오면 y 가 그 값이 되고, 그 y 에서는 둘러싸기 상자가 이미 문단 안이라 floatY 가 0(또는 0.05 안의 반올림 몫)이 되어 화면 자리는 같다.
+#   floatY 가 0 인 그림(y 가 충분히 크거나 · 세로가 줄어드는 각도 · 쪽 기준)은 y 도 그대로. 가져오기는 0.1mm 로 반올림하므로 ±0.06 안
+_KEYS = ("rel", "wrap", "side", "x", "w", "h", "rot")
+_drawn = lambda o: max(0.0, float(o.get("y") or 0)) + _X2.float_y(o)  # noqa: E731
+_rwbad = [(a, {k: o.get(k) for k in _KEYS + ("y",)}, {k: _rwk[a].get(k) for k in _KEYS + ("y",)}) for o in _rwr.get("objects") or [] for a in [o.get("alt")]
+          if a in _rwk and (any(o.get(k) != _rwk[a].get(k) for k in _KEYS) or abs(_drawn(o) - _drawn(_rwk[a])) > 0.06 or (not _X2.float_y(_rwk[a]) and o.get("y") != _rwk[a].get("y")))]
+check(f"돌린 그림 자리 왕복 - {len(_rwk)}개(넓은·세로로 긴 × 30 · 44.9 · 45 · 90 · 134.9 · 135 · 225 · 270 · 315 × 위아래 · 옆 왼쪽/오른쪽 · 쪽 기준) x · w · h · rot · 배치 그대로 · 그려지는 세로 자리(y + floatY) 같음 · floatY 0 이면 y 도 그대로",
       not _rwbad and sum(1 for o in _rwr.get("objects") or [] if o.get("alt") in _rwk) == len(_rwk), _rwbad[:4])
+_rwmv = sorted({a for o in _rwr.get("objects") or [] for a in [o.get("alt")] if a in _rwk and _X2.float_y(_rwk[a])})
+check("돌린 그림 자리 왕복 - 내린 그림(floatY > 0)은 다시 가져온 뒤 floatY ≤ 0.05(다시 내리지 않음 - 두 번 왕복해도 자리 불변)",
+      len(_rwmv) > 10 and all(_X2.float_y(o) <= 0.05 for o in _rwr.get("objects") or [] if o.get("alt") in _rwmv), len(_rwmv))
+_rwr2, _, _ = I.read(_X2.build(_rwr, images={o["src"]: (png(4, 2), 400, 200) for o in _rwr.get("objects") or []}), doc_id="rw2", title="돌린 그림 자리 2")
+_rwy1 = {o.get("alt"): (o.get("y"), round(_drawn(o), 2)) for o in _rwr.get("objects") or []}
+_rwy2 = {o.get("alt"): (o.get("y"), round(_drawn(o), 2)) for o in _rwr2.get("objects") or []}
+check("돌린 그림 자리 두 번째 왕복 - y · 그려지는 자리 모두 첫 왕복과 같음(고정점)", _rwy1 == _rwy2, [(k, _rwy1.get(k), _rwy2.get(k)) for k in _rwy1 if _rwy1.get(k) != _rwy2.get(k)][:4])
 
 # 개체 투명도 왕복(ee68a60) - 채움·선 #RRGGBBAA · 그림 opacity
 _ta = _P2.new_page("ta", "투명도")
