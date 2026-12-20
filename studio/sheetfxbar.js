@@ -36,6 +36,8 @@
     write(st) { const r = Math.round(+st.rows); return JSON.stringify({ open: !!st.open, rows: r >= 1 ? Math.min(r, MAX_STORE) : DEF_ROWS }); },
     /** 보일 줄 수 - 접힘 1 · 펼침 = 기억한 줄 수(화면 최대로 자름 - 기억은 그대로) */
     shown(st, max) { return st.open ? clamp(st.rows, 1, Math.max(1, max)) : 1; },
+    /** 폭이 바뀌어 줄 수가 달라진 뒤 scrollTop 이 내용 범위(0 ~ scrollH - clientH)를 넘지 않게 */
+    clampTop(top, scrollH, clientH) { return clamp(top, 0, Math.max(0, scrollH - clientH)); },
     /** 접힌 상태의 휠 → 새 scrollTop(한 줄씩 · 줄 경계에 맞춤 · 0 ~ 내용 끝) */
     wheel(top, dy, lh, scrollH, clientH) {
       const end = Math.max(0, scrollH - clientH), n = dy > 0 ? 1 : dy < 0 ? -1 : 0;
@@ -44,6 +46,7 @@
   };
 
   /** 화면에 연결 - o: input(#fxIn textarea) · bar(#fbar) · toggle(#fxTog) · split(#fxSplit) · onLayout(live)(높이가 바뀐 뒤 - 격자 영역 · 거울 · 틀 고정 다시 맞춤)
+   *     onBox()(입력줄 상자 크기가 바뀐 뒤 - 창 · 옆 패널 · 스플리터 · 미리보기 · 확대 무엇 때문이든. 거울 폭 · 줄바꿈 자리 · 스크롤 막대 여백 다시)
    *  → { open() · toggle() · setOpen(v) · rows() · apply() } */
   function bind(o) {
     const inp = o.input, bar = o.bar, tog = o.toggle, sp = o.split;
@@ -117,6 +120,19 @@
           apply(a.live);
         },
       });
+    }
+    // 입력줄 상자 크기 감시 - 호출처(toggleSide · 스플리터 · 창 크기 …)마다 넣지 않고 한 곳에서. 콜백에서는 높이를 바꾸지 않는다(되먹임 없음 - scrollTop 범위와 거울만)
+    if (o.onBox && root.ResizeObserver) {
+      let raf = 0;
+      new root.ResizeObserver(() => {
+        if (raf) return;
+        raf = root.requestAnimationFrame(() => {
+          raf = 0;
+          const t = math.clampTop(inp.scrollTop, inp.scrollHeight, inp.clientHeight);
+          if (t !== inp.scrollTop) inp.scrollTop = t;
+          o.onBox();
+        });
+      }).observe(inp);
     }
     root.addEventListener("resize", () => apply(false));  // 화면 높이가 바뀌면 최대 줄 수도 바뀐다(기억한 줄 수는 그대로)
     apply(false);

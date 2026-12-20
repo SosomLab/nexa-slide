@@ -3163,7 +3163,7 @@
       if (e.key === "Escape") { e.preventDefault(); if (S.edit) endEdit(false); fx.value = rawText(sheet(), key(S.cur.r, S.cur.c)); fx.blur(); focusGrid(); fmlHl(); }  // 참조 표시도 바로 걷는다(초점이 이미 격자에 있으면 blur 가 오지 않는다)
     });
     // 수식 입력줄 펼치기 · 접기 · 높이(sheetfxbar.js - 쉐브론 · Ctrl+Shift+U · 아래 가장자리 끌기 · 기억). 높이가 바뀌면 격자 영역이 그만큼 줄고(flex) 거울 · 가상 스크롤 · 틀 고정을 다시 맞춘다
-    if (window.NexaFxBar) NexaFxBar.bind({ input: fx, bar: $("#fbar"), toggle: $("#fxTog"), split: $("#fxSplit"), onLayout: () => { fmlHl(); onGridScroll(); fzRecheck(); } });
+    if (window.NexaFxBar) NexaFxBar.bind({ input: fx, bar: $("#fbar"), toggle: $("#fxTog"), split: $("#fxSplit"), onLayout: () => { fmlHl(); onGridScroll(); fzRecheck(); }, onBox: fmlHl });
     $("#nameBox").addEventListener("keydown", (e) => {
       if (e.key !== "Enter") return; e.preventDefault();
       let v = $("#nameBox").value.trim(), ti = S.ti;

@@ -18,6 +18,7 @@ const src = fs.readFileSync(path.join(dir, "sheetfxbar.js"), "utf8");
   eq("저장 읽기 - 값 · 반올림 · 0 은 기본 · 너무 크면 99", [M.read('{"open":true,"rows":5}'), M.read('{"open":true,"rows":4.6}'), M.read('{"open":false,"rows":0}'), M.read('{"open":true,"rows":500}')].map((o) => [o.open, o.rows]), [[true, 5], [true, 5], [false, 3], [true, 99]]);
   eq("저장 쓰기 → 읽기 왕복", [M.read(M.write({ open: true, rows: 6 })), M.read(M.write({ open: false, rows: -2 }))].map((o) => [o.open, o.rows]), [[true, 6], [false, 3]]);
   eq("보일 줄 - 접힘 1 · 펼침 = 줄 수 · 화면 최대로 자름", [M.shown({ open: false, rows: 5 }, 10), M.shown({ open: true, rows: 5 }, 10), M.shown({ open: true, rows: 50 }, 7)], [1, 5, 7]);
+  eq("폭이 줄어 줄 수가 바뀐 뒤 scrollTop 범위 맞춤", [M.clampTop(80, 76, 25), M.clampTop(20, 76, 25), M.clampTop(30, 25, 25), M.clampTop(-5, 76, 25)], [51, 20, 0, 0]);
   eq("접힌 1줄 휠 - 한 줄씩 · 줄 경계 · 0 ~ 내용 끝", [M.wheel(0, 100, LH, 76, 25), M.wheel(17, 100, LH, 76, 25), M.wheel(51, 100, LH, 76, 25), M.wheel(17, -3, LH, 76, 25), M.wheel(0, -100, LH, 76, 25), M.wheel(0, 100, LH, 25, 25), M.wheel(10, 0, LH, 76, 25)], [17, 34, 51, 0, 0, 0, 17]);
 }
 
@@ -86,7 +87,8 @@ const src = fs.readFileSync(path.join(dir, "sheetfxbar.js"), "utf8");
   eq("CSS - 한 줄 25px · 줄 17px · 손으로 크기 바꾸기 없음 · 펼침만 스크롤 막대 · 거울도 같은 줄바꿈", [
     /#fxIn \{[^}]*height: 25px;[^}]*resize: none;[^}]*white-space: pre-wrap;[^}]*font: 13px\/17px/.test(html), /#fbar\.fxOpen #fxIn \{ overflow-y: auto; \}/.test(html), /#fxHl \{ white-space: pre-wrap;/.test(html)], [true, true, true]);
   eq("불러오는 순서 - nexa-side.js → sheetfxbar.js → sheet.js", (() => { const a = html.indexOf('src="nexa-side.js"'), b = html.indexOf('src="sheetfxbar.js"'), c = html.indexOf('src="sheet.js"'); return a > 0 && a < b && b < c; })(), true);
-  eq("sheet.js - init 에서 연결 · 높이가 바뀌면 거울 · 가상 스크롤 · 틀 고정 다시", /NexaFxBar\.bind\(\{ input: fx, bar: \$\("#fbar"\), toggle: \$\("#fxTog"\), split: \$\("#fxSplit"\), onLayout: \(\) => \{ fmlHl\(\); onGridScroll\(\); fzRecheck\(\); \} \}\)/.test(js), true);
+  eq("sheet.js - init 에서 연결 · 높이가 바뀌면 거울 · 가상 스크롤 · 틀 고정 다시", /NexaFxBar\.bind\(\{ input: fx, bar: \$\("#fbar"\), toggle: \$\("#fxTog"\), split: \$\("#fxSplit"\), onLayout: \(\) => \{ fmlHl\(\); onGridScroll\(\); fzRecheck\(\); \}, onBox: fmlHl \}\)/.test(js), true);
+  eq("sheetfxbar.js - 입력줄 ResizeObserver → onBox(한 프레임에 한 번) · 콜백에서 높이 안 바꿈", (() => { const a = src.indexOf("new root.ResizeObserver("), b = src.indexOf("}).observe(inp);", a), body = src.slice(a, b); return a > 0 && b > a && /requestAnimationFrame/.test(body) && /o\.onBox\(\)/.test(body) && !/style\.height|apply\(/.test(body); })(), true);
   eq("sheet.js - 입력줄 Alt+Enter = 줄바꿈 넣기(Enter 확정보다 먼저)", (() => { const a = js.indexOf('if (e.key === "Enter" && e.altKey) { e.preventDefault(); if (!document.execCommand("insertText", false, "\\n"))'), b = js.indexOf('if (e.key === "Enter" || e.key === "Tab") {\n        e.preventDefault(); const v = fx.value'); return a > 0 && a < b; })(), true);
   eq("sheet.js - 칸을 바꿔 고르면 입력줄 스크롤 맨 위 · 거울 세로 스크롤 따라감", [/fx\.value = rawText\(sh, key\(S\.cur\.r, S\.cur\.c\)\); fx\.scrollTop = 0;/.test(js), /h\.scrollTop = fx\.scrollTop/.test(js)], [true, true]);
   eq("단축키 도움말 - 수식 입력줄 줄(Ctrl+Shift+U · Alt+Enter)", /\["수식 입력줄", "<kbd>Ctrl<\/kbd>\+<kbd>Shift<\/kbd>\+<kbd>U<\/kbd> 펼치기\/접기/.test(js), true);
