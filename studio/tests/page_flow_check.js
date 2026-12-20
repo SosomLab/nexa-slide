@@ -337,5 +337,10 @@ const ubrief = (r) => r.breaks.map((b) => b.type === "colsplit" ? `${b.id}:colsp
   check("100 keepLines - 나누지 않고 문단째 다음 쪽", brief(r) === "b1:push:400" && r.pages === 2, brief(r)); }
 { const items = stack([{ h: 2500, kind: "p", keepLines: true }]); const r = F.plan(items, H, G, (it) => lines(it, 50, 50));
   check("101 keepLines 라도 쪽보다 긴 문단은 나눈다", brief(r) === "b0:split@20:200 b0:split@40:200", brief(r)); }
+{ // 자동 목차(DOCX 충실도 12) - 표(행 = 항목 · 머리글 행 없음)로 그려 항목 단위로 다음 쪽에 이어진다 · 제목 행은 되풀이하지 않는다(headH 0)
+  const items = stack([850, { h: 400, kind: "table" }]); const t = items[1];
+  t.rows = Array.from({ length: 16 }, (_, i) => ({ top: t.top + i * 25, bottom: t.top + (i + 1) * 25, ok: true })); t.headH = 0;
+  const r = F.plan(items, H, G);
+  check("102 목차 - 항목(행) 사이에서 나뉜다 · 머리글 되풀이 없음", brief(r) === "b1:row@6:200" && r.breaks[0].head === 0 && r.pages === 2, brief(r) + J(r.breaks)); }
 console.log(`RESULT ${fail ? "FAIL" : "PASS"} ${n - fail}/${n}`);
 process.exit(fail ? 1 : 0);

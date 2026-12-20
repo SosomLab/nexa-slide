@@ -23,7 +23,10 @@ CM_RE = re.compile(r"^[A-Za-z0-9_-]{1,40}( [A-Za-z0-9_-]{1,40})*$")
 BOOL = {"b", "i", "s", "sup", "sub", "ds"}
 # 글자처럼 놓인 그림(Word 의 '텍스트 줄 안') = 글 조각 {t: OBJ, img: {src, w(mm)?, h(mm)?, alt?}} - 글은 늘 OBJ 한 글자, 이웃과 합치지 않는다
 OBJ = "￼"
-BLOCK_TYPES = ("p", "table", "image", "break", "endnotes")  # endnotes = 문서 끝 미주 묶음(본문 맨 위 단계에 하나 - normalize 가 맨 끝에 두고 미주가 없으면 뺀다)
+BLOCK_TYPES = ("p", "table", "image", "break", "endnotes", "toc")
+# toc = 자동 목차 {id, type: "toc", levels?: 1~6(기본 3), title?: 글(없으면 "목차" · "" = 제목 없음)} - 본문 맨 위 단계에만. 항목은 저장하지 않고 그릴 때 본문의 제목 문단(h1~h{levels})에서 만든다(toc_entries)
+TOC_LEVELS = 3
+TOC_TITLE = "목차"  # endnotes = 문서 끝 미주 묶음(본문 맨 위 단계에 하나 - normalize 가 맨 끝에 두고 미주가 없으면 뺀다)
 LIST_KINDS = ("bullet", "number", "check")
 # 목록 번호 꼴(Word numFmt 이름 그대로) · 단계별 기본(1. → a. → i. 돌려 쓰기) - 목록 list 의 선택 필드(있을 때만 · 없으면 전과 같다):
 #   fmt = NUM_FMTS 하나 · pat = 번호 글 꼴(Word lvlText - %1~%9 = 그 단계의 번호, 예: "%1)" "(%1)" "%1.%2.") · start = 시작 값(0~9999 - 목록 머리 · 새로 시작에서)
@@ -199,6 +202,19 @@ def endnotes(doc):
 def roman(n):
     """미주 번호 글 - 1 → i · 4 → iv(목록 셋째 단계 번호의 꼴에서 점을 뺀 것 · 화면 NexaPage.roman)"""
     return _number(n, 2)[:-1]
+
+
+def toc_entries(doc, levels=TOC_LEVELS):
+    """목차 항목 - 본문 맨 위 단계의 제목 문단(스타일 h1~h{levels} · 글이 있는 것) [(블록 id, 수준 1~6, 글)]. 화면 page-render.js tocEntries 와 같다."""
+    out = []
+    for b in doc.get("blocks") or []:
+        if not isinstance(b, dict) or b.get("type") != "p":
+            continue
+        m = re.fullmatch(r"h([1-6])", str(b.get("style") or ""))
+        t = " ".join(runs_text(b.get("runs")).replace(OBJ, "").split())
+        if m and int(m.group(1)) <= levels and t:
+            out.append((b.get("id"), int(m.group(1)), t))
+    return out
 
 
 def text_blocks(doc):
@@ -492,6 +508,13 @@ def _check_blocks(bs, where, styles, depth=0):
         elif t == "image":
             if not isinstance(b.get("src"), str) or not b["src"]:
                 return f"{w}: 그림은 src 필요"
+        elif t == "toc":  # 자동 목차 - 본문 맨 위 단계에서만
+            if depth or where != "본문":
+                return f"{w}: 목차(toc)는 본문 맨 위 단계에만"
+            if "levels" in b and not (isinstance(b["levels"], int) and not isinstance(b["levels"], bool) and 1 <= b["levels"] <= 6):
+                return f"{w}: 목차 levels 는 1~6"
+            if "title" in b and not (isinstance(b["title"], str) and len(b["title"]) <= 100):
+                return f"{w}: 목차 title 은 100자 이하 글"
         elif t == "endnotes":  # 미주 묶음 - 본문 맨 위 단계에서만(표 칸·머리말·글 상자 안 금지 - validate 가 머리말·개체 쪽도 본다). 자리는 normalize 가 맨 끝으로
             if depth or where != "본문":
                 return f"{w}: 미주 묶음(endnotes)은 본문 맨 위 단계에만"
