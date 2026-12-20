@@ -15,7 +15,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common import (cur_fonts, line_dash, font_face, font_role, use_fonts, BULLET_HEAVY, BULLET_LVL, para_spec, table_edges, CODE_GUTTER_W, CODE_PAD_Y, OUT, REPO, HL_ROLE, bullet_rows, num_hang, code_lines, code_style, color, color_alpha, fill_spec, bg_spec, load_deck,  # noqa: E402
-                    pad_of, plan_runs, radius, runs, safe_id, table_grid, tokens)
+                    pad_of, plan_runs, radius, runs, safe_id, table_grid, tokens, PRESET_GEOM)
 
 from lxml import etree  # noqa: E402  (python-pptx 의존성)
 from pptx import Presentation  # noqa: E402
@@ -387,6 +387,8 @@ SHAPE_PRESETS = {  # render.js SHAPES 와 같은 이름 → PowerPoint 프리셋
     # 순서도 4종(0.22.23) - prst flowChartProcess · flowChartDecision · flowChartDocument · flowChartInputOutput
     "flowChartProcess": MSO_SHAPE.FLOWCHART_PROCESS, "flowChartDecision": MSO_SHAPE.FLOWCHART_DECISION, "flowChartDocument": MSO_SHAPE.FLOWCHART_DOCUMENT, "flowChartInputOutput": MSO_SHAPE.FLOWCHART_DATA,
 }
+# 프리셋 기하 도형 43종(블록 화살표 · 순서도 · 설명선 · 별/현수막 · 기본 · 수식) - 덱 이름 = prst 그대로(render.js PRESET_GEOM · common.PRESET_GEOM 과 같은 이름)
+SHAPE_PRESETS.update({k: MSO_SHAPE.from_xml(k) for k in PRESET_GEOM})
 
 
 def do_shape(slide, el, page):
@@ -1425,12 +1427,15 @@ def selftest(out):
         {"id": "p03", "type": "text", "x": 80, "y": 320, "w": 500, "h": 80, "text": "작은[[sz:32|큰]][[s1,sz:12|색 작은]]", "size": 20},  # 글자 단위 크기(px → run sz)
     ]}, {"id": "s03", "bg": {"gradient": {"angle": 90, "stops": ["#FFFFFF", "#002F7B"]}}, "elements": []},  # 배경 그라데이션
         {"id": "s04", "bg": {"image": "assets/brand/logo.png"}, "elements": []},  # 배경 그림(작업 공간에 있으면 blipFill · cover)
-        {"id": "s05", "bg": "#123456", "elements": []}]}  # 글자 bg 는 전과 같은 단색
+        {"id": "s05", "bg": "#123456", "elements": []},  # 글자 bg 는 전과 같은 단색
+        {"id": "s06", "elements": [{"id": f"g{i:02d}", "type": "shape", "shape": k, "x": 20 + (i % 9) * 140, "y": 20 + (i // 9) * 140, "w": 120, "h": 100,
+                                    "fill": "primary", "stroke": "#000000", "text": "가" if i % 2 else ""} for i, k in enumerate(PRESET_GEOM)]}]}  # 프리셋 기하 43종 → prstGeom
     out = Path(out)
     export(deck, out)
     with zipfile.ZipFile(out) as z:
         xml = z.read("ppt/slides/slide1.xml").decode("utf-8")
         xml2 = z.read("ppt/slides/slide2.xml").decode("utf-8")
+        xml6 = z.read("ppt/slides/slide6.xml").decode("utf-8")
         bgs = [(re.search(r"<p:bg>.*?</p:bg>", z.read(f"ppt/slides/slide{k}.xml").decode("utf-8"), re.S) or re.search("$", "")).group(0) for k in (1, 3, 4, 5)]
     logo = REPO / "assets/brand/logo.png"
     p01 = (re.search(r"<p:sp>(?:(?!</p:sp>).)*name=\"p01 .*?</p:sp>", xml2, re.S) or re.search("$", "")).group(0)
@@ -1499,6 +1504,7 @@ def selftest(out):
         ("배경 그림 → a:blipFill(cover = srcRect 양쪽 고르게) · 그림이 없으면 밑색", bool(re.search(r'<p:bgPr><a:blipFill dpi="0" rotWithShape="1"><a:blip r:embed="rId\d+"/><a:srcRect( [lt]="\d+" [rb]="\d+")?/><a:stretch><a:fillRect/></a:stretch></a:blipFill>', bgs[2]))
          if logo.is_file() else "<a:solidFill>" in bgs[2]),
     ]
+    checks.append(("프리셋 기하 43종 → prstGeom prst 이름 그대로(차례대로)", re.findall(r'<a:prstGeom prst="([A-Za-z0-9]+)"', xml6) == list(PRESET_GEOM) and len(PRESET_GEOM) == 43))
     bad = [n for n, ok in checks if not ok]
     print("selftest: " + ("모두 통과 " + str([n for n, _ in checks]) if not bad else "실패 " + str(bad)))
     return 0 if not bad else 1

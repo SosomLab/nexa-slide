@@ -39,23 +39,40 @@
   "use strict";
   /** 도형 종류 목록(PG-133 ⑤ - 보이는 이름 · 순서 · 무리를 한 곳에. 값은 각 화면의 모델 값 그대로 · on = 그 종류를 넣을 수 있는 화면).
    *  슬라이드(PG-133 ⑤ 3단계): 기본 다섯(사각형 · 둥근 사각형 · 타원 · 선 · 화살표)은 세 화면 같은 이름 · 차례 - 슬라이드 모델은 요소 type(rect · rect+모서리 r-m · ellipse · line · arrow)으로 넣는다(studio.js addEl).
-   *  무리 preset = 슬라이드 전용 PowerPoint 기본 도형 25종(요소 type "shape" 의 shape 값) - 모양은 render.js SHAPES · common.py 가 그리고(페이지 · 시트 렌더는 못 그린다) 이름 · 차례는 여기가 원본
+   *  무리 preset = 슬라이드 전용 PowerPoint 기본 도형 68종(요소 type "shape" 의 shape 값) - 모양은 render.js SHAPES · common.py 가 그리고(페이지 · 시트 렌더는 못 그린다) 이름 · 차례는 여기가 원본
    *  (nexa_shape_check 가 render.js shapeNames 와 값 · 이름 · 차례를 대조한다).
    *  검사 쪽 목록(shape_style.SHAPE_KINDS → page_doc.OBJ_SHAPES · sheet_doc.SHAPES)과 같아야 한다 */
-  const P_ = (id, label) => ({ id, label, group: "preset", on: ["slide"] });
+  const P_ = (id, label, cat) => ({ id, label, group: "preset", cat, on: ["slide"] });
+  /** 슬라이드 도형(preset) 갈래 - 넣기 패널 · 도형 메뉴가 이 차례 · 이름으로 묶는다(PowerPoint 도형 갈래) */
+  const PRESET_CATS = [["basic", "기본 도형"], ["arrow", "블록 화살표"], ["flow", "순서도"], ["callout", "설명선"], ["star", "별 및 현수막"], ["math", "수식 도형"]];
   const KINDS = [
     { id: "rect", label: "사각형", group: "closed", on: ["page", "sheet", "slide"] }, { id: "round", label: "둥근 사각형", group: "closed", on: ["page", "sheet", "slide"] },
     { id: "ellipse", label: "타원", group: "closed", on: ["page", "sheet", "slide"] },
     { id: "line", label: "선", group: "line", on: ["page", "sheet", "slide"] }, { id: "arrow", label: "화살표", group: "line", on: ["page", "sheet", "slide"] },
     { id: "bracket-l", label: "대괄호 [", group: "bracket", on: ["page"] }, { id: "bracket-r", label: "대괄호 ]", group: "bracket", on: ["page"] },
     { id: "brace-l", label: "중괄호 {", group: "bracket", on: ["page"] }, { id: "brace-r", label: "중괄호 }", group: "bracket", on: ["page"] },
-    P_("triangle", "삼각형"), P_("rtTriangle", "직각 삼각형"), P_("diamond", "마름모"), P_("parallelogram", "평행사변형"), P_("trapezoid", "사다리꼴"),
-    P_("pentagon", "오각형"), P_("hexagon", "육각형"), P_("octagon", "팔각형"),
-    P_("rightArrow", "오른쪽 화살표"), P_("leftArrow", "왼쪽 화살표"), P_("upArrow", "위쪽 화살표"), P_("downArrow", "아래쪽 화살표"), P_("leftRightArrow", "좌우 화살표"),
-    P_("chevron", "갈매기형 수장"), P_("homePlate", "오각 화살표"), P_("star5", "별"), P_("plus", "십자형"),
-    P_("callout", "사각형 설명선"), P_("roundCallout", "모서리가 둥근 설명선"), P_("can", "원기둥"), P_("cube", "정육면체"),
-    P_("flowChartProcess", "순서도: 프로세스"), P_("flowChartDecision", "순서도: 판단"), P_("flowChartDocument", "순서도: 문서"), P_("flowChartInputOutput", "순서도: 데이터"),
+    P_("triangle", "삼각형", "basic"), P_("rtTriangle", "직각 삼각형", "basic"), P_("diamond", "마름모", "basic"), P_("parallelogram", "평행사변형", "basic"), P_("trapezoid", "사다리꼴", "basic"),
+    P_("pentagon", "오각형", "basic"), P_("hexagon", "육각형", "basic"), P_("octagon", "팔각형", "basic"),
+    P_("rightArrow", "오른쪽 화살표", "arrow"), P_("leftArrow", "왼쪽 화살표", "arrow"), P_("upArrow", "위쪽 화살표", "arrow"), P_("downArrow", "아래쪽 화살표", "arrow"), P_("leftRightArrow", "좌우 화살표", "arrow"),
+    P_("chevron", "갈매기형 수장", "arrow"), P_("homePlate", "오각 화살표", "arrow"), P_("star5", "별", "star"), P_("plus", "십자형", "basic"),
+    P_("callout", "사각형 설명선", "callout"), P_("roundCallout", "모서리가 둥근 설명선", "callout"), P_("can", "원기둥", "basic"), P_("cube", "정육면체", "basic"),
+    P_("flowChartProcess", "순서도: 프로세스", "flow"), P_("flowChartDecision", "순서도: 판단", "flow"), P_("flowChartDocument", "순서도: 문서", "flow"), P_("flowChartInputOutput", "순서도: 데이터", "flow"),
+    // 프리셋 기하 43종(render.js PRESET_GEOM - 값 = PowerPoint prst 그대로)
+    P_("upDownArrow", "상하 화살표", "arrow"), P_("bentArrow", "굽은 화살표", "arrow"), P_("uturnArrow", "U자형 화살표", "arrow"), P_("stripedRightArrow", "줄무늬 오른쪽 화살표", "arrow"),
+    P_("notchedRightArrow", "톱니 오른쪽 화살표", "arrow"), P_("rightArrowCallout", "오른쪽 화살표 설명선", "arrow"),
+    P_("flowChartTerminator", "순서도: 종료", "flow"), P_("flowChartMultidocument", "순서도: 다중 문서", "flow"), P_("flowChartPredefinedProcess", "순서도: 미리 정의된 처리", "flow"),
+    P_("flowChartManualInput", "순서도: 수동 입력", "flow"), P_("flowChartPreparation", "순서도: 준비", "flow"), P_("flowChartConnector", "순서도: 연결자", "flow"),
+    P_("flowChartOffpageConnector", "순서도: 페이지 연결자", "flow"), P_("flowChartOnlineStorage", "순서도: 저장 데이터", "flow"), P_("flowChartMagneticDisk", "순서도: 자기 디스크", "flow"),
+    P_("flowChartDelay", "순서도: 지연", "flow"), P_("flowChartMerge", "순서도: 병합", "flow"), P_("flowChartCollate", "순서도: 대조", "flow"),
+    P_("wedgeEllipseCallout", "타원형 설명선", "callout"), P_("cloudCallout", "구름 모양 설명선", "callout"), P_("borderCallout1", "선 설명선 1", "callout"),
+    P_("star4", "별: 꼭짓점 4개", "star"), P_("star6", "별: 꼭짓점 6개", "star"), P_("star8", "별: 꼭짓점 8개", "star"), P_("star16", "별: 꼭짓점 16개", "star"),
+    P_("irregularSeal1", "폭발 1", "star"), P_("ribbon2", "리본", "star"), P_("wave", "물결", "star"),
+    P_("frame", "액자", "basic"), P_("donut", "도넛", "basic"), P_("noSmoking", "금지", "basic"), P_("heart", "하트", "basic"), P_("lightningBolt", "번개", "basic"), P_("moon", "달", "basic"),
+    P_("cloud", "구름", "basic"), P_("arc", "원호", "basic"), P_("pie", "부분 원", "basic"), P_("chord", "현", "basic"),
+    P_("mathPlus", "더하기 기호", "math"), P_("mathMinus", "빼기 기호", "math"), P_("mathMultiply", "곱하기 기호", "math"), P_("mathDivide", "나누기 기호", "math"), P_("mathEqual", "등호", "math"),
   ];
+  /** 슬라이드 도형 갈래별 목록 [[갈래 이름, [[값, 이름], …]], …](PRESET_CATS 차례 · 갈래 안은 KINDS 차례) */
+  const presetCats = () => PRESET_CATS.map(([c, l]) => [l, KINDS.filter((k) => k.group === "preset" && k.cat === c).map((k) => [k.id, k.label])]);
   /** 그 화면("page" | "sheet" | "slide")의 도형 종류 [[값, 이름], …](목록 순서 · group 을 주면 그 무리만) */
   const kindList = (screen, group) => KINDS.filter((k) => k.on.includes(screen) && (!group || k.group === group)).map((k) => [k.id, k.label]);
   /** 그 화면의 도형 바꾸기 무리 [[값, …], …](무리가 처음 나오는 순서 - 닫힌 도형 / 선 / 괄호) */
@@ -455,5 +472,5 @@
     }, true);
   }
 
-  root.NexaShape = { KINDS, kindList, kindGroups, kindName, LINES, CLOSED, SWAP_GROUPS, HEADS, EFFECT_LIST, orderItems, rotItems, swapShape, SHADOW_DEF, isLine, base6, alphaPct, alphaHex, gradOf, canBorder, borderOf, shadowOf, apply, rows, mixedOf, menu, bind };
+  root.NexaShape = { KINDS, PRESET_CATS, presetCats, kindList, kindGroups, kindName, LINES, CLOSED, SWAP_GROUPS, HEADS, EFFECT_LIST, orderItems, rotItems, swapShape, SHADOW_DEF, isLine, base6, alphaPct, alphaHex, gradOf, canBorder, borderOf, shadowOf, apply, rows, mixedOf, menu, bind };
 })(typeof window !== "undefined" ? window : globalThis);

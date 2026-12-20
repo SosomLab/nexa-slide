@@ -8,6 +8,7 @@
   · 글꼴 이름 정리(fontFace ↔ font_face) · 표 칸 맞닿은 변 해소(tableEdges ↔ table_edges) · 문단 서식(paraSpec ↔ para_spec) · 슬라이드 배경(bgSpec ↔ bg_spec).
 """
 import json
+import math
 import subprocess
 import sys
 from pathlib import Path
@@ -172,7 +173,7 @@ const out = {code: inp.code.map(e => R.codeLines(e).map(l => ({n: l.n, focus: l.
   fills: inp.fills.map(f => R.fillSpec(f)),
   strokes: inp.strokes.map(s => R.colorAlpha(s)),
   shapeNames: R.shapeNames().map(([k]) => k),
-  shapes: R.shapeNames().flatMap(([k]) => inp.sizes.map(([w, h]) => [k, w, h, R.shapeRect(k, w, h).map(v => +v.toFixed(3))])),
+  shapes: R.shapeNames().flatMap(([k]) => inp.sizes.map(([w, h]) => [k, w, h, R.shapeRect(k, w, h).map(v => Math.floor(v * 1000 + 0.5) / 1000)])),
   conv: inp.conv.map(e => { const o = R.tableToObj(e); const back = R.objToTable(o); return {obj: o, back: back.el, dropped: back.dropped}; }),
   faces: inp.faces.map(v => R.fontFace(v)),
   paras: inp.paras.map(e => R.paraSpec(e)),
@@ -252,7 +253,7 @@ def main():
           "fills": [fill_spec(f) for f in fills],
           "strokes": [list(color_alpha(s)) for s in strokes],
           "shapeNames": js["shapeNames"],
-          "shapes": [[k, w, h, [round(v, 3) for v in shape_text_rect(k, w, h)]] for k in js["shapeNames"] for w, h in SHAPE_SIZES],
+          "shapes": [[k, w, h, [math.floor(v * 1000 + 0.5) / 1000 for v in shape_text_rect(k, w, h)]] for k in js["shapeNames"] for w, h in SHAPE_SIZES],
           "conv": [(lambda o: {"obj": o, "back": obj_to_table(o)[0], "dropped": obj_to_table(o)[1]})(table_to_obj(e)) for e in CONV_SAMPLES],
           "faces": [font_face(v) for v in FACE_SAMPLES],
           "paras": [para_spec(e) for e in PARA_SAMPLES],

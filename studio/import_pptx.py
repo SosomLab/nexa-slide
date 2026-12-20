@@ -31,7 +31,7 @@ import zipfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import BULLET_LVL, DECKS, NUM_STYLES, OUT, REPO, WORKSPACE, num_label  # noqa: E402
+from common import BULLET_LVL, DECKS, NUM_STYLES, OUT, PRESET_GEOM, REPO, WORKSPACE, num_label  # noqa: E402
 from markup_esc import mark_edges, mark_esc, mark_italic, mark_join, mark_unesc, mark_wrap  # noqa: E402 - 표기 막기 · 잇기(render.js 와 같은 규칙)
 
 SLIDE_W = 1280  # 덱 좌표계(docs/deck-format.md) - PPTX 폭을 여기에 맞춰 환산
@@ -87,6 +87,7 @@ PRST_TO_SHAPE = {  # PowerPoint 프리셋(prstGeom prst) → 덱 shape 종류(re
     "wedgeRectCallout": "callout", "wedgeRoundRectCallout": "roundCallout", "can": "can", "cube": "cube",
     "flowChartProcess": "flowChartProcess", "flowChartDecision": "flowChartDecision", "flowChartDocument": "flowChartDocument", "flowChartInputOutput": "flowChartInputOutput",  # 순서도(0.22.23)
 }
+PRST_TO_SHAPE.update({k: k for k in PRESET_GEOM})  # 프리셋 기하 도형 43종 - 덱 이름 = prst 그대로(블록 화살표 · 순서도 · 설명선 · 별/현수막 · 기본 · 수식)
 AUTONUM_TO_MARKER = {"arabicPeriod": "1.", "arabicParenR": "1)", "arabicParenBoth": "(1)", "alphaLcPeriod": "a.", "alphaLcParenR": "a)", "alphaUcPeriod": "A.", "alphaUcParenR": "A)", "circleNumDbPlain": "①"}
 _A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
 
@@ -2510,6 +2511,17 @@ def selftest(out_dir):
         ("슬라이드 showMasterSp=0 → 둘 다 뺌", not any(e.get("locked") for e in m3)),
         ("마스터 그림은 파일 하나를 같이 씀", len({e["src"] for sl in mk["slides"] for e in sl["elements"] if e["type"] == "image"}) == 1),
         ("빈 자리 표시자는 경고하지 않음", md["warnings"] == []),
+    ]
+    # 프리셋 기하 도형 43종 왕복(빈 도형 · 글 든 도형 - prst 이름 그대로 · 자리 · 크기 · 경고 없음)
+    gsrc = {"id": "geom", "title": "geom", "slides": [{"id": "s01", "elements": [
+        {"id": f"g{i:02d}", "type": "shape", "shape": k, "x": 20 + (i % 9) * 140, "y": 20 + (i // 9) * 140, "w": 120, "h": 100, "fill": "#336699", "stroke": "#000000",
+         **({"text": "가", "color": "#FFFFFF"} if i % 2 else {})} for i, k in enumerate(PRESET_GEOM)]}]}
+    gk, gd = rt_deck(gsrc, "geom1")
+    gel = gk["slides"][0]["elements"]
+    checks += [
+        ("프리셋 기하 43종 왕복(shape 이름 · 자리 · 크기 · 글)", len(gel) == 43 and all(e.get("type") == "shape" and e.get("shape") == o["shape"] and [e.get(k) for k in "xywh"] == [o[k] for k in "xywh"]
+                                                       and _same_text(e.get("text") or "", o.get("text") or "") for e, o in zip(gel, gsrc["slides"][0]["elements"]))),
+        ("프리셋 기하 - 사각형으로 바꿨다는 경고 없음", not any("사각형" in w for w in gd["warnings"])),
     ]
     bad = [n for n, ok in checks if not ok]
     print("selftest: " + ("모두 통과 " + str([n for n, _ in checks]) if not bad else "실패 " + str(bad)))

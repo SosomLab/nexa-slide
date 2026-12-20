@@ -42,6 +42,12 @@ PRST_TO_SHAPE = {  # import_pptx.PRST_TO_SHAPE 와 같은 표(render.js SHAPES /
     "wedgeRectCallout": "callout", "wedgeRoundRectCallout": "roundCallout", "can": "can", "cube": "cube",
     "flowChartProcess": "flowChartProcess", "flowChartDecision": "flowChartDecision", "flowChartDocument": "flowChartDocument", "flowChartInputOutput": "flowChartInputOutput",
 }
+# 프리셋 기하 도형 43종 - 덱 이름 = prst 그대로(common.PRESET_GEOM 의 키와 같다 - common 을 들이지 않아 이름만 따로 적는다)
+PRST_TO_SHAPE.update({k: k for k in (
+    "upDownArrow bentArrow uturnArrow stripedRightArrow notchedRightArrow rightArrowCallout flowChartTerminator flowChartMultidocument flowChartPredefinedProcess "
+    "flowChartManualInput flowChartPreparation flowChartConnector flowChartOffpageConnector flowChartOnlineStorage flowChartMagneticDisk flowChartDelay flowChartMerge "
+    "flowChartCollate wedgeEllipseCallout cloudCallout borderCallout1 star4 star6 star8 star16 irregularSeal1 ribbon2 wave frame donut noSmoking heart lightningBolt "
+    "moon cloud arc pie chord mathPlus mathMinus mathMultiply mathDivide mathEqual").split()})
 LINE_PRST = ("line", "straightConnector1", "bentConnector2", "bentConnector3", "curvedConnector3")
 ALIGN = {"l": "left", "ctr": "center", "r": "right", "just": "left", "dist": "center"}
 VALIGN = {"t": "top", "ctr": "middle", "b": "bottom"}

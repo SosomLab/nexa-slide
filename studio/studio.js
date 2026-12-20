@@ -749,7 +749,7 @@
   const TEXTY = new Set(["text", "pill", "rect", "ellipse", "shape"]);
   const SIZED = new Set(["text", "pill", "rect", "ellipse", "shape", "bullets", "table", "plan-table", "table-obj", "code", "plan", "chart"]);
   const isTbl = (x) => !!x && (x.type === "table" || x.type === "table-obj");  // 셀 선택·셀 편집을 지원하는 표 두 종류
-  /** 슬라이드 도형 종류(요소 type "shape" 의 shape 값 25종) - 이름 · 차례는 공용 목록(NexaShape.KINDS 무리 preset - PG-133 ⑤) · 모양(아이콘 · 렌더)은 render.js shapePath */
+  /** 슬라이드 도형 종류(요소 type "shape" 의 shape 값 68종 · 갈래 = NexaShape.PRESET_CATS) - 이름 · 차례는 공용 목록(NexaShape.KINDS 무리 preset - PG-133 ⑤) · 모양(아이콘 · 렌더)은 render.js shapePath */
   const SHAPE_PRESETS = () => NexaShape.kindList("slide", "preset");
   /** 넣기 '기본'의 도형 다섯(사각형 · 둥근 사각형 · 타원 · 선 · 화살표 - 페이지 · 시트와 같은 이름 · 차례) → 넣기 키(addEl - 둥근 사각형 = 모서리 r-m 상자) · 아이콘 · 찾기 말 */
   const BASIC_SHAPE_TILE = { rect: ["▭", "상자 rect box"], round: ["▢", "상자 rect box 둥근 round"], ellipse: ["◯", "원 circle ellipse"], line: ["╱", "line"], arrow: ["→", "선 line connector arrow"] };
@@ -3262,7 +3262,9 @@
     s.elements.push(el); S.sel = el.id; afterChange();
   }
   // 도형 기본 크기(PowerPoint 처럼 종류마다) - 채우기는 장 색, 글은 비워 둔다(두 번 클릭해 쓴다)
-  const SHAPE_SIZE = { rightArrow: [200, 90], leftArrow: [200, 90], upArrow: [90, 200], downArrow: [90, 200], leftRightArrow: [240, 90], chevron: [160, 80], homePlate: [160, 80], callout: [200, 110], roundCallout: [200, 110], can: [120, 150], cube: [140, 140], star5: [140, 140], plus: [120, 120], flowChartProcess: [180, 90], flowChartDecision: [160, 120], flowChartDocument: [160, 120], flowChartInputOutput: [180, 90] };
+  const SHAPE_SIZE = { rightArrow: [200, 90], leftArrow: [200, 90], upArrow: [90, 200], downArrow: [90, 200], leftRightArrow: [240, 90], chevron: [160, 80], homePlate: [160, 80], callout: [200, 110], roundCallout: [200, 110], can: [120, 150], cube: [140, 140], star5: [140, 140], plus: [120, 120], flowChartProcess: [180, 90], flowChartDecision: [160, 120], flowChartDocument: [160, 120], flowChartInputOutput: [180, 90],
+    upDownArrow: [90, 200], bentArrow: [160, 140], uturnArrow: [160, 140], stripedRightArrow: [200, 90], notchedRightArrow: [200, 90], rightArrowCallout: [220, 110], flowChartTerminator: [180, 70], flowChartMultidocument: [180, 120], flowChartPredefinedProcess: [180, 90], flowChartManualInput: [180, 90], flowChartPreparation: [180, 90], flowChartConnector: [100, 100], flowChartOffpageConnector: [100, 100], flowChartOnlineStorage: [180, 90], flowChartMagneticDisk: [140, 140], flowChartDelay: [160, 100], flowChartMerge: [120, 100], flowChartCollate: [100, 120],
+    wedgeEllipseCallout: [200, 110], cloudCallout: [200, 120], borderCallout1: [200, 110], star4: [140, 140], star6: [140, 140], star8: [140, 140], star16: [140, 140], irregularSeal1: [160, 140], ribbon2: [260, 100], wave: [220, 110], frame: [140, 140], donut: [140, 140], noSmoking: [140, 140], heart: [140, 130], lightningBolt: [120, 140], moon: [90, 160], cloud: [200, 130], arc: [140, 140], pie: [140, 140], chord: [140, 140], mathPlus: [140, 140], mathMinus: [140, 140], mathMultiply: [140, 140], mathDivide: [140, 140], mathEqual: [140, 140] };
   // 차트 기본 데이터 - 범주 4개 · 계열 2개(원형은 1개)
   const CHART_KINDS = [["column", "▮▮", "세로 막대"], ["stackedColumn", "▮", "누적 세로 막대"], ["stackedColumn100", "▮%", "세로 100%"], ["bar", "▬", "가로 막대"], ["stackedBar", "▬▬", "누적 가로"], ["stackedBar100", "▬%", "가로 100%"], ["line", "⟋", "꺾은선"], ["area", "◢", "영역"], ["combo", "▮⟋", "콤보 막대+선"], ["pie", "◔", "원형"], ["doughnut", "◎", "도넛"]];  // render.js elChart · export_pptx.CHART_TYPES
   function chartBase(kind) {
@@ -3284,10 +3286,11 @@
     const [w, h] = SHAPE_SIZE[shape] || [160, 120];
     return { type: "shape", shape, x: Math.round(640 - w / 2), y: Math.round(360 - h / 2), w, h, fill: `${part}-container`, color: `on-${part}-container`, text: "", size: 18 };
   }
-  // ＋ 추가 → 도형… : 도형 격자(아이콘 = render.js 경로)
+  // ＋ 추가 → 도형… : 도형 격자(아이콘 = render.js 경로) - 갈래(NexaShape.presetCats - 기본 도형 · 블록 화살표 · 순서도 · 설명선 · 별 및 현수막 · 수식 도형)마다 머리 + 격자
+  const shapeIcon = (k, w, h) => `<svg viewBox="-2 -2 52 40" width="${w}" height="${h}"><path d="${Render.shapePath(k, 48, 36)}" fill="currentColor"/></svg>`;
   function shapeMenu(btn) {
-    const grid = `<div class="shpgrid">${SHAPE_PRESETS().map(([k, ko]) => `<button type="button" class="shp" data-shape="${k}" title="${esc(ko)}"><svg viewBox="-2 -2 52 40" width="40" height="30"><path d="${Render.shapePath(k, 48, 36)}" fill="currentColor"/></svg></button>`).join("")}</div>`;
-    openMenu(btn, [{ h: "도형" }, { html: grid, bind: (div) => div.querySelectorAll("[data-shape]").forEach((b) => { b.onclick = () => { closeMenu(); addEl("shape:" + b.dataset.shape); }; }) }]);
+    const bind = (div) => div.querySelectorAll("[data-shape]").forEach((b) => { b.onclick = () => { closeMenu(); addEl("shape:" + b.dataset.shape); }; });
+    openMenu(btn, NexaShape.presetCats().flatMap(([cat, ks]) => [{ h: cat }, { html: `<div class="shpgrid">${ks.map(([k, ko]) => `<button type="button" class="shp" data-shape="${k}" title="${esc(ko)}">${shapeIcon(k, 40, 30)}</button>`).join("")}</div>`, bind }]));
   }
   // ＋ 추가 → 다이어그램… : 요소 묶음을 넣는다(SmartArt 대신 - 넣은 뒤 요소마다 자유롭게 고친다)
   const DIAGRAMS = [["process", "⮞⮞⮞", "프로세스 (갈매기)"], ["flow", "▭→▭", "흐름 (상자·화살표)"], ["cycle", "↻", "순환"], ["hierarchy", "⏢", "계층 (조직도)"], ["columns", "▥", "열 목록"], ["venn", "◎", "벤 다이어그램"], ["timeline", "⋯", "타임라인"], ["matrix", "▦", "매트릭스 2×2"], ["pyramid", "▲", "피라미드"]];
@@ -3452,9 +3455,9 @@
     const data = [["table", "▦", "표", "table 격자 렌더"], ["tableobj", "▦+", "표 객체", "table object cells 셀 서식"], ["sheetlink", "▦⇢", "시트에서 표·차트", "sheet 시트 엑셀 연결 link 범위"], ["code", "{ }", "코드", "code sql"]].concat(CHART_KINDS.map(([k, i, l]) => [`chart:${k}`, i, l, `차트 chart ${k}`]));
     const icons = Render.iconNames().map(([k, ko]) => [`icon:${k}`, `<svg viewBox="0 0 24 24" width="22" height="22"><g>${(Render.ICONS ? Render.ICONS[k] : null) ? "" : ""}</g>${iconSvgInner(k)}</svg>`, ko, `아이콘 icon ${k}`]);
     const media = [["imgfile", "🖼", "그림 파일", "image photo 사진 업로드"], ["image", "🏷", "로고", "brand logo"], ["mermaid", "⤳", "다이어그램 코드", "mermaid flowchart sequence 코드"]];
-    const shapes = SHAPE_PRESETS().map(([k, ko]) => [`shape:${k}`, `<svg viewBox="-2 -2 52 40" width="34" height="26"><path d="${Render.shapePath(k, 48, 36)}" fill="currentColor"/></svg>`, ko, `도형 shape ${k}`]);
+    const shapeCats = NexaShape.presetCats().map(([cat, ks]) => [cat, ks.map(([k, ko]) => [`shape:${k}`, shapeIcon(k, 34, 26), ko, `도형 shape ${k} ${cat}`])]);  // 도형 = 갈래(PRESET_CATS)마다 한 묶음
     const diagrams = DIAGRAMS.map(([k, i, l]) => [`diagram:${k}`, i, l, `다이어그램 diagram smartart ${k}`]);
-    return [["기본", base], ["데이터", data], ["미디어", media], ["도형", shapes], ["아이콘", icons], ["다이어그램", diagrams]];
+    return [["기본", base], ["데이터", data], ["미디어", media], ...shapeCats, ["아이콘", icons], ["다이어그램", diagrams]];
   }
   function iconSvgInner(k) { const el = { type: "icon", icon: k, w: 24, h: 24, fill: "primary", color: "white" }; const m = Render.renderElement(el, 1).match(/<g[^>]*>([\s\S]*?)<\/g>/); return m ? `<g>${m[1]}</g>` : ""; }
   function runInsert(kind) {
