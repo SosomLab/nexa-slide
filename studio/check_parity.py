@@ -41,6 +41,9 @@ BULLET_SAMPLES = [
     {"type": "bullets", "h": 300, "marker": "i.", "subMarker": "I)", "items": [{"text": "a", "sub": ["b", "c"]}, "d"]},
     {"type": "bullets", "h": 300, "items": ["I. 로마 하나", "II. 로마 둘", "III. 로마 셋", "IV. 넷", "IX. 아홉"]},
     {"type": "bullets", "h": 300, "items": ["I. 알파벳", "J. 다음"]},
+    # 항목 글머리 없음({text, bullet: false}) - 그 항목은 buNone · 뒤 번호는 1부터 다시(start 도 빠짐) · 하위에서도 · 글 앞 번호는 감지하지 않음
+    {"type": "bullets", "h": 400, "marker": "1.", "start": 3, "items": ["앞", "둘", {"text": "1. 번호 없음", "bullet": False}, "뒤", {"text": "하위", "sub": ["a", {"text": "끊김", "bullet": False}, "b"]}]},
+    {"type": "bullets", "h": 300, "items": ["기호", {"text": "없음", "bullet": False}, "기호"]},
     {"type": "bullets", "h": 300, "items": [{"text": "i) 소문자", "sub": ["ii) 하위 목록은 따로", "v) 하위 v"]}, "v) 로마 다섯", "ii) 둘", "CV. 낱말", "I. 꼴이 다른 한 글자", "x. 알파벳"]},
     # 글머리 3~5단계(sub 안의 {text, sub}) - 수준별 순번 · 6단계 이상은 5단계로 · 뒤 간격(다음 행이 하위면 subGap) · 1단계 subMarker 는 2단계 이상에 안 감
     {"type": "bullets", "h": 400, "marker": "1.", "subMarker": "a)", "items": [{"text": "하나", "sub": [{"text": "가", "sub": ["셋째", {"text": "셋째2", "sub": [{"text": "넷째", "sub": ["다섯째", {"text": "다섯", "sub": ["여섯→다섯"]}]}]}]}, "나"]}, "둘"]},

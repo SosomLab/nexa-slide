@@ -636,9 +636,10 @@
   const BULLET_LVL = [["●", 28, 28], ["–", 48, 20], ["●", 72, 20], ["–", 96, 20], ["»", 120, 20]];
   function bulletRows(el) {
     const gap = el.gap == null ? 14 : el.gap, sub = el.subGap == null ? 6 : el.subGap, rows = [], auto = el.autoNum !== false, cnt = [0, 0, 0, 0, 0];
-    const st = parseInt(el.start, 10), off = st > 1 ? st - 1 : 0;  // 번호 시작 값(start - 항목 수준의 번호 매기기만 · 기본 1)
-    const row = (text, lvl, roman) => {
+    const st = parseInt(el.start, 10); let off = st > 1 ? st - 1 : 0;  // 번호 시작 값(start - 항목 수준의 번호 매기기만 · 기본 1)
+    const row = (text, lvl, roman, nob) => {
       cnt[lvl] += 1; for (let k = lvl + 1; k < cnt.length; k++) cnt[k] = 0;  // 수준별 순번(번호 매기기용) - 하위는 상위 항목마다 다시 1부터
+      if (nob) { cnt[lvl] = 0; if (!lvl) off = 0; return [text, lvl, 0, { label: "", scheme: null, start: 0, kind: "none" }]; }  // 항목 {bullet: false} = 글머리 없음 · 뒤 번호는 1부터 다시(PowerPoint buNone 끊김 - start 도 더하지 않는다)
       let num = auto ? bulletNum(text, roman) : null;  // 글 앞에 적은 번호·기호가 먼저
       if (num) { text = num.rest; delete num.rest; } else num = lvl > 1 ? null : markerNum(lvl === 0 ? el.marker : el.subMarker, lvl, cnt[lvl] + (lvl ? 0 : off));  // 요소에 고른 글머리 종류
       return [text, lvl, 0, num];
@@ -649,7 +650,7 @@
       for (let it of list || []) {
         if (lvl === 0 && typeof it === "string") it = { text: it };
         const obj = lvl === 0 || (it && typeof it === "object");
-        rows.push(row(obj ? it.text || "" : it, lvl, roman));
+        rows.push(row(obj ? it.text || "" : it, lvl, roman, obj && it.bullet === false));
         if (obj && it.sub && it.sub.length) walk(it.sub, Math.min(lvl + 1, BULLET_LVL.length - 1));
       }
     };

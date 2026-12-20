@@ -1166,10 +1166,16 @@ def bullet_rows(el):
     st = _js_int(el.get("start"))
     off = st - 1 if st is not None and st > 1 else 0  # 번호 시작 값(start - 항목 수준의 번호 매기기만 · 기본 1)
 
-    def row(text, lvl, roman):
+    def row(text, lvl, roman, nob=False):
+        nonlocal off
         cnt[lvl] += 1
         for k in range(lvl + 1, len(cnt)):
             cnt[k] = 0
+        if nob:  # 항목 {bullet: false} = 글머리 없음 · 뒤 번호는 1부터 다시(PowerPoint buNone 끊김 - start 도 더하지 않는다) - render.js 와 같다
+            cnt[lvl] = 0
+            if not lvl:
+                off = 0
+            return [text, lvl, 0, {"label": "", "scheme": None, "start": 0, "kind": "none"}]
         num = bullet_num(text, roman) if auto else None  # 글 앞에 적은 번호·기호가 먼저
         if num:
             text = num.pop("rest")
@@ -1183,7 +1189,7 @@ def bullet_rows(el):
             if lvl == 0 and isinstance(it, str):
                 it = {"text": it}
             obj = lvl == 0 or isinstance(it, dict)
-            rows.append(row(it.get("text", "") if obj else it, lvl, roman))
+            rows.append(row(it.get("text", "") if obj else it, lvl, roman, obj and it.get("bullet") is False))
             if obj and it.get("sub"):
                 walk(it["sub"], min(lvl + 1, len(BULLET_LVL) - 1))
 
