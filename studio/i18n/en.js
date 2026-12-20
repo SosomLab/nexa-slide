@@ -593,6 +593,7 @@
     "댓글 - 사람끼리 남기는 글 스레드(Excel 댓글로 내보낸다 · Ctrl+Alt+M)": "Comments - discussion threads between people (exported as Excel comments · Ctrl+Alt+M)",
   });
   en.patterns.push([/^댓글 · (.+)$/s, "Comment · $1", "whole"]);
+  en.patterns.push([/^지금 계산 - 모든 탭을 다시 계산했습니다\(바뀐 칸 (\d+)개\)$/, "Calculate Now - recalculated all tabs ($1 cell(s) changed)"], [/^시트 계산 - 이 탭을 다시 계산했습니다\(바뀐 칸 (\d+)개\)$/, "Calculate Sheet - recalculated this tab ($1 cell(s) changed)"]);
   en.patterns.push(
     [/^확인하지 않은 변경 (\d+)개$/, "$1 unreviewed change(s)"], [/^전체 (\d+)개$/, "All $1"], [/^더 보기 \(전체 (\d+)개\)$/, "More (all $1)"],
     [/^추천 - (.+) 와 비슷한 색 \(점수 ([\d.]+)\)$/, "Recommended - colors similar to $1 (score $2)"],
@@ -819,6 +820,9 @@
     "수식 입력줄 펼치기 (Ctrl+Shift+U)": "Expand formula bar (Ctrl+Shift+U)", "수식 입력줄 접기 (Ctrl+Shift+U)": "Collapse formula bar (Ctrl+Shift+U)",
     "끌어서 입력줄 높이 조절(줄 단위) · 두 번 눌러 3줄 · ↑ ↓ 키로도": "Drag to resize the formula bar (by lines) · double-click for 3 lines · or use ↑ ↓",
     "값 또는 = 로 시작하는 수식": "A value or a formula starting with =",
+    // ---- 시트 지금 계산 · 계산 옵션(sheet.js calcNow · setCalcMode - 엑셀 수식 → 계산 그룹)
+    "계산 옵션: 수동 - 고쳐도 딸린 수식은 다시 계산하지 않습니다(F9 지금 계산 · Shift+F9 시트 계산)": "Calculation options: Manual - dependent formulas are not recalculated when you edit (F9 Calculate Now · Shift+F9 Calculate Sheet)",
+    "계산 옵션: 자동 - 고칠 때마다 다시 계산합니다": "Calculation options: Automatic - recalculates on every edit",
   });
   // 분리형 단추 · 크기 칸의 풍선말(title · aria-label = "<이름> - <값>") - 묶음 = 이름 + 값이라 조각(' · ') 번역보다 먼저(whole) · 이름과 값을 따로 번역한다
   en.patterns.push(

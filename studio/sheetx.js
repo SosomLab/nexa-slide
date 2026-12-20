@@ -647,7 +647,9 @@
     IFERROR: ["값, 오류일 때", "오류면 대신할 값"], IFNA: ["값, #N/A 일 때", "#N/A 면 대신할 값"], SWITCH: ["식, 값1, 결과1, …, [기본]", "값에 맞는 결과"],
     CHOOSE: ["번호, 값1, 값2, …", "번호째 값"], AND: ["조건1, …", "모두 참"], OR: ["조건1, …", "하나라도 참"], NOT: ["조건", "반대"],
     VLOOKUP: ["찾을 값, 표, 열 번호, [근사=TRUE]", "세로로 찾기"], HLOOKUP: ["찾을 값, 표, 행 번호, [근사]", "가로로 찾기"], MATCH: ["찾을 값, 범위, [방식 1·0·-1]", "위치"],
-    INDEX: ["범위, 행, [열]", "그 자리의 값"], XLOOKUP: ["찾을 값, 찾을 범위, 돌려줄 범위, [없을 때]", "찾기(새)"], CONCAT: ["글1, …", "이어 붙이기"],
+    INDEX: ["범위, 행, [열]", "그 자리의 값(0 = 줄 전체)"], XLOOKUP: ["찾을 값, 찾을 범위, 돌려줄 범위, [없을 때], [0·-1·1·2], [1·-1·2·-2]", "찾기(새)"],
+    LOOKUP: ["찾을 값, 찾을 줄, [결과 줄]", "근사 찾기(오름차순)"], ADDRESS: ["행, 열, [1~4], [A1 꼴], [탭]", "주소 글"], RAND: ["", "0~1 난수(F9 마다)"],
+    RANDBETWEEN: ["아래, 위", "정수 난수(F9 마다)"], CONCAT: ["글1, …", "이어 붙이기"],
     CONCATENATE: ["글1, …", "이어 붙이기"], TEXTJOIN: ["구분자, 빈칸 무시, 글1, …", "구분자로 잇기"], LEFT: ["글, [글자 수]", "왼쪽"], RIGHT: ["글, [글자 수]", "오른쪽"],
     MID: ["글, 시작, 글자 수", "가운데"], LEN: ["글", "글자 수"], TRIM: ["글", "공백 정리"], UPPER: ["글", "대문자"], LOWER: ["글", "소문자"],
     SUBSTITUTE: ["글, 옛 글, 새 글, [몇 번째]", "바꾸기"], FIND: ["찾을 글, 글, [시작]", "위치(대소문자 구분)"], SEARCH: ["찾을 글, 글, [시작]", "위치(* ? 가능)"],
@@ -658,7 +660,7 @@
     HYPERLINK: ["주소, [보일 글]", "링크(보이는 글)"], ISBLANK: ["값", "빈 칸?"], ISNUMBER: ["값", "숫자?"], ISTEXT: ["값", "글?"], ISERROR: ["값", "오류?"], ISNA: ["값", "#N/A?"],
     FILTER: ["범위, 조건 배열, [없을 때]", "조건에 맞는 행만(넘침)"], SORT: ["범위, [기준 열], [1·-1], [열 방향]", "정렬(넘침)"], SORTBY: ["범위, 기준 범위1, [1·-1], …", "다른 범위로 정렬(넘침)"],
     UNIQUE: ["범위, [열 방향], [한 번만]", "중복 빼기(넘침)"], SEQUENCE: ["행 수, [열 수], [시작], [간격]", "일련번호(넘침)"], TRANSPOSE: ["범위", "행·열 바꾸기(넘침)"],
-    LET: ["이름1, 값1, …, 계산", "이름을 붙여 계산"], XMATCH: ["찾을 값, 범위, [0·-1·1·2], [1·-1]", "위치(새 - 정렬 안 해도 근사)"], DATEDIF: ["시작, 끝, \"Y·M·D·YM·MD·YD\"", "두 날짜 사이"],
+    LET: ["이름1, 값1, …, 계산", "이름을 붙여 계산"], XMATCH: ["찾을 값, 범위, [0·-1·1·2], [1·-1·2·-2]", "위치(새 - 정렬 안 해도 근사)"], DATEDIF: ["시작, 끝, \"Y·M·D·YM·MD·YD\"", "두 날짜 사이"],
     NETWORKDAYS: ["시작, 끝, [휴일]", "평일 수"], WORKDAY: ["시작, 평일 수, [휴일]", "평일로 며칠 뒤"],
     GROUPBY: ["행 필드, 값, SUM·AVERAGE·COUNT…|LAMBDA, [머리글 0·1·2·3], [합계 1·0·-1 · 2↑ 소계], [정렬 ±n|{±n,±m}], [거르기]", "묶어서 요약(넘침)"],
     LAMBDA: ["매개변수1, …, 계산", "함수 만들기 - MAP 등에 넘기거나 LET·이름 정의에 담아 f(값)"], MAP: ["범위1, …, LAMBDA(값1, …)", "칸마다(넘침)"],
@@ -769,14 +771,22 @@
     sort.onclick = () => X().openMenu(sort, [{ label: "오름차순 (가 → 하, 작은 수 → 큰 수)", act: () => sortRange(false) }, { label: "내림차순", act: () => sortRange(true) }]);
     const sum = document.createElement("button"); sum.className = "ib"; sum.title = "자동 합계 (Alt+=) - 위(왼쪽)로 이어진 숫자의 합계"; sum.textContent = "Σ";
     sum.onclick = () => autoSum();
-    const find = document.createElement("button"); find.className = "ib"; find.title = "찾기·바꾸기 (Ctrl+F · Ctrl+H)"; find.textContent = "🔍";
+    // 계산(엑셀 수식 → 계산 그룹) - 지금 계산 · 시트 계산 · 전체 다시 계산 · 계산 옵션 ›(자동 · 수동). 수동에서 남은 계산은 상태 줄 '계산'(sheet.js calcMark)
+    const calc = document.createElement("button"); calc.className = "ib"; calc.id = "xCalc"; calc.title = "계산 - 지금 계산 (F9) · 시트 계산 (Shift+F9) · 계산 옵션(자동 · 수동)"; calc.textContent = "계산 ▾";
+    calc.onclick = () => {
+      const s = N(), man = s.calcMode() === "manual";
+      X().openMenu(calc, [{ label: "지금 계산", key: "F9", act: () => s.calcNow("all") }, { label: "시트 계산", key: "Shift+F9", act: () => s.calcNow("sheet") },
+        { label: "전체 다시 계산", key: "Ctrl+Alt+F9", act: () => s.calcNow("all") }, "-",
+        { label: "계산 옵션", sub: [{ label: "자동", on: !man, act: () => s.setCalcMode("auto") }, { label: "수동", on: man, act: () => s.setCalcMode("manual") }] }]);
+    };
+    const find =document.createElement("button"); find.className = "ib"; find.title = "찾기·바꾸기 (Ctrl+F · Ctrl+H)"; find.textContent = "🔍";
     find.onclick = () => findBox(true);
     const paint = document.createElement("button"); paint.className = "ib"; paint.id = "xPaint"; paint.title = "서식 복사 - 고른 칸의 서식을 다음에 고르는 칸에 붙인다(두 번 누르면 계속 · Esc 끝)"; paint.textContent = "🖌";
     let pt = 0; paint.onclick = () => { clearTimeout(pt); pt = setTimeout(() => paintArm(false), 220); }; paint.ondblclick = () => { clearTimeout(pt); paintOff(); paintArm(true); };
     const data = document.createElement("button"); data.className = "ib"; data.id = "xData"; data.title = "필터·행/열 숨기기"; data.textContent = "데이터 ▾";
     data.onclick = () => dataMenu(data);
-    paint.dataset.prio = "5"; sum.dataset.prio = "4"; sort.dataset.prio = "3"; data.dataset.prio = "2"; find.dataset.prio = "1";  /* 넘침 차례(PG-128 · sheet.html #tools 표) - 서식 복사 5 · 자동 합계 4 · 정렬 3 · 데이터 2 · 찾기 1(Ctrl+F) */
-    t.append(sep, paint, sum, sort, data, find);
+    paint.dataset.prio = "5"; sum.dataset.prio = "4"; sort.dataset.prio = "3"; data.dataset.prio = "2"; calc.dataset.prio = "1"; find.dataset.prio = "1";  /* 넘침 차례(PG-128 · sheet.html #tools 표) - 서식 복사 5 · 자동 합계 4 · 정렬 3 · 데이터 2 · 계산 1(F9) · 찾기 1(Ctrl+F) */
+    t.append(sep, paint, sum, calc, sort, data, find);
   }
   document.addEventListener("keydown", onKey, true);
   document.addEventListener("click", (e) => { if (e.target.closest("#sumBar")) { more = !more; onSel(); } });
