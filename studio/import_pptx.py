@@ -2207,6 +2207,33 @@ def _make_ppt2_sample(path):
     return _Theme(prs)
 
 
+def _make_ppt_numbering(path):
+    """PowerPoint 가 쓰는 꼴의 번호 목록(XML 직접) - 모든 문단 같은 startAt="5" · startAt 없음 · 하위 alphaLcParenR(startAt 없음, 상위가 바뀌면 다시 시작) ·
+    덱에 없는 형식(romanUcPeriod) · 가운데 buNone"""
+    from lxml import etree
+    from pptx import Presentation
+    from pptx.util import Emu, Inches
+    prs = Presentation()
+    prs.slide_width, prs.slide_height = Emu(12192000), Emu(6858000)
+    s = prs.slides.add_slide(prs.slide_layouts[6])
+
+    def box(x, y, paras):  # paras = [(lvl, 글, 글머리 XML)]
+        tb = s.shapes.add_textbox(Inches(x), Inches(y), Inches(4), Inches(3)).text_frame
+        txb = tb._txBody
+        for p in txb.findall(f"{_A}p"):
+            txb.remove(p)
+        for lvl, t, bu in paras:
+            marl = 342900 + 457200 * lvl
+            txb.append(etree.fromstring(f'<a:p xmlns:a="{_A[1:-1]}"><a:pPr marL="{marl}" lvl="{lvl}" indent="-342900">{bu}</a:pPr>'
+                                        f'<a:r><a:rPr lang="ko-KR" sz="1800"/><a:t>{t}</a:t></a:r></a:p>'))
+    n5, ap, rm = '<a:buFont typeface="+mj-lt"/><a:buAutoNum type="arabicPeriod" startAt="5"/>', '<a:buAutoNum type="alphaLcParenR"/>', '<a:buAutoNum type="romanUcPeriod"/>'
+    box(0.5, 0.5, [(0, "첫째", n5), (0, "둘째", n5), (1, "빨강", ap), (1, "초록", ap), (0, "셋째", n5), (1, "파랑", ap), (1, "노랑", ap), (0, "넷째", n5)])
+    box(5, 0.5, [(0, "가", '<a:buAutoNum type="arabicParenR"/>'), (0, "나", '<a:buAutoNum type="arabicParenR"/>'), (0, "다", '<a:buAutoNum type="arabicParenR"/>')])
+    box(0.5, 4, [(0, "로마 하나", rm), (0, "로마 둘", rm), (0, "로마 셋", rm)])
+    box(5, 4, [(0, "앞", '<a:buAutoNum type="arabicPeriod"/>'), (0, "번호 없음", "<a:buNone/>"), (0, "뒤", '<a:buAutoNum type="arabicPeriod"/>')])
+    prs.save(str(path))
+
+
 def _para_sample_deck(pic):
     """4단계 왕복 - 글머리 5단계 · 번호(start · subMarker) · 기호 marker · 문단 서식 · 배경(투명 단색 · 그라데이션 · 그림) · 글자 단위 크기 · 표 칸 별"""
     deep = ["하나", {"text": "둘", "sub": ["둘-가", {"text": "둘-나", "sub": [{"text": "셋", "sub": [{"text": "넷", "sub": ["다섯"]}]}]}]}, "셋째"]
@@ -2499,6 +2526,18 @@ def selftest(out_dir):
         ("글자 크기 · 배경 경고 없음", not any(("글자 크기" in w or "배경" in w or "문단마다" in w) for w in pd1["warnings"])),
         ("차트 크기 정수", all(isinstance(e.get("size", 0), int) for s_ in sdk["slides"] for e in s_["elements"] if e["type"] == "chart")),
     ]
+    # PowerPoint 꼴 번호 목록 - 같은 startAt 을 모든 문단에 · startAt 없음 · 하위는 상위가 바뀌면 다시 시작 · 덱에 없는 형식 · 가운데 buNone(끊김)
+    _make_ppt_numbering(out_dir / "pptnum.pptx")
+    nk = to_deck(extract(out_dir / "pptnum.pptx", out_dir / "pptnum", images=False), "imp-pptnum", out_dir / "pptnum")["slides"][0]["elements"]
+    nb = {tuple(e[k] for k in "xy"): e for e in nk if e["type"] == "bullets"}
+    na, nbb, nr, nn = (nb.get(k, {}) for k in ((48, 48), (480, 48), (48, 384), (480, 384)))
+    checks += [
+        ("PowerPoint 꼴 번호(모든 문단 startAt=5 · 하위 a) 다시 시작) → marker · start · subMarker", na.get("marker") == "1." and na.get("start") == 5 and na.get("subMarker") == "a)"
+         and na.get("items") == ["첫째", {"text": "둘째", "sub": ["빨강", "초록"]}, {"text": "셋째", "sub": ["파랑", "노랑"]}, "넷째"]),
+        ("PowerPoint 꼴 번호(startAt 없음) → marker", nbb.get("marker") == "1)" and "start" not in nbb and nbb.get("items") == ["가", "나", "다"]),
+        ("덱에 없는 번호 형식(로마 숫자)은 글 앞에 실제 번호", "marker" not in nr and nr.get("items") == ["I. 로마 하나", "II. 로마 둘", "III. 로마 셋"]),
+        ("가운데 buNone = 끊김(새 목록) - 번호는 글 앞에", nn.get("items") == ["1. 앞", "번호 없음", "1. 뒤"]),
+    ]
     # 3단계 - 마스터 · 레이아웃의 보이는 도형을 그 슬라이드 맨 아래에(잠금) · showMasterSp=0 · 같은 그림은 파일 하나
     _make_master_sample(out_dir / "master.pptx")
     md = extract(out_dir / "master.pptx", out_dir / "master")
@@ -2532,6 +2571,28 @@ CHART_MAP = {"COLUMN_CLUSTERED": "column", "COLUMN_STACKED": "stackedColumn", "C
              "LINE": "line", "LINE_MARKERS": "line", "LINE_STACKED": "line", "AREA": "area", "AREA_STACKED": "area", "PIE": "pie", "PIE_EXPLODED": "pie", "DOUGHNUT": "doughnut", "DOUGHNUT_EXPLODED": "doughnut"}
 
 
+def _roman(n):
+    out = ""
+    for v, s in ((1000, "M"), (900, "CM"), (500, "D"), (400, "CD"), (100, "C"), (90, "XC"), (50, "L"), (40, "XL"), (10, "X"), (9, "IX"), (5, "V"), (4, "IV"), (1, "I")):
+        while n >= v:
+            out, n = out + s, n - v
+    return out
+
+
+def _auto_label(m, n):
+    """자동 번호 종류(덱 marker 종류 또는 덱에 없는 PPTX buAutoNum type) · 번호 → 글 앞에 적을 번호 글자. 덱 9형식은 num_label,
+    그 밖은 type 이름(arabic · alphaLc · alphaUc · romanLc · romanUc + Period · ParenR · ParenBoth · Plain)으로 만든다(로마 숫자는 덱 자동 감지가 받지 못해 글로 남는다)."""
+    lab = num_label(m, n)
+    if lab:
+        return lab
+    mm = re.match(r"(arabic|alphaLc|alphaUc|romanLc|romanUc)(Period|ParenR|ParenBoth|Plain|Minus)?", str(m or ""))
+    if not mm:
+        return f"{n}."
+    a = chr(96 + n) if 1 <= n <= 26 else str(n)
+    core = {"arabic": str(n), "alphaLc": a, "alphaUc": a.upper(), "romanLc": _roman(n).lower(), "romanUc": _roman(n)}[mm.group(1)]
+    return {"ParenR": f"{core})", "ParenBoth": f"({core})", "Plain": core, "Minus": f"- {core}"}.get(mm.group(2), f"{core}.")
+
+
 def _list_items(full, bold=False):
     """글머리 문단들 → (덱 bullets items - {text, sub} 중첩으로 수준 0~4, 요소 필드 {marker, subMarker, start}). common.bullet_rows 의 반대.
     항목(수준 0) · 하위(수준 1)의 글머리가 모두 같은 규칙이면 요소 marker · subMarker 로 - 번호는 이어질 때만(항목은 start 부터, 하위는 상위마다 1부터),
@@ -2548,6 +2609,18 @@ def _list_items(full, bold=False):
         else:
             lab = ("char", BULLET_LVL[lvl][0], None)  # 문단에 글머리 설정이 없음(상속) - 기본 기호
         rows.append([lvl, lab, 0, p])
+    # 자동 번호의 실제 번호(PowerPoint 규칙) - 같은 수준에서 이어진 같은 (type, startAt) 문단은 startAt, startAt+1, … 로 센다.
+    # 더 얕은 수준 문단이 끼면 그 아래 수준은 다시 시작, 같은 수준에 다른 글머리(기호 · buNone · 다른 type · 다른 startAt)가 끼면 끊김 = 새 목록.
+    # 우리 export 꼴(문단마다 startAt 이 순번대로 5, 6, 7)은 문단마다 키가 달라 그대로 startAt, PowerPoint 꼴(모두 5 또는 startAt 없음 = 1)은 5, 6, 7 이 된다
+    prev_key, run = [None] * len(BULLET_LVL), [0] * len(BULLET_LVL)
+    for r in rows:
+        lvl, lab = r[0], r[1]
+        key = (lab[1], lab[2]) if lab[0] == "auto" else None
+        run[lvl] = run[lvl] + 1 if key is not None and prev_key[lvl] == key else 0
+        prev_key[lvl] = key
+        prev_key[lvl + 1:] = [None] * (len(prev_key) - lvl - 1)
+        if key is not None:
+            r[1] = ("auto", lab[1], lab[2] + run[lvl])
     cnt = [0] * len(BULLET_LVL)
     for r in rows:  # 수준별 순번 - 하위는 상위 항목마다 다시 1부터(bullet_rows 와 같다)
         cnt[r[0]] += 1
@@ -2591,7 +2664,7 @@ def _list_items(full, bold=False):
         t = mark_wrap("**", t, "**") if bold else t  # 덱 글머리에는 굵게 필드가 없다 - 모두 굵으면 항목마다 **…**
         if lvl > 1 or rule[lvl] is None:
             if lab[0] == "auto":
-                t = (num_label(lab[1], lab[2]) or f"{lab[2]}.") + " " + t
+                t = _auto_label(lab[1], lab[2]) + " " + t
             elif lab[0] == "char" and lab[1] != BULLET_LVL[lvl][0]:
                 t = f"{lab[1]} {t}"
         if lvl == 0:
