@@ -454,6 +454,20 @@ def import_more_check():
     check("rich - 굵은 칸의 보통 조각은 b:false 로 왕복(Excel 은 첫 조각 서식을 칸 글꼴에 둔다)", cell(tabs[0], "A1").get("runs") == runs, cell(tabs[0], "A1"))
 
 
+# ---------------------------------------------------------------- 18. Excel 이 입력부터 받지 않는 수식(RANK 의 범위 인수에 배열 상수 · 계산 배열) - 수식은 빼고 값만
+def rank_export_check():
+    cells = {"A1": {"f": "=RANK.AVG(3,{1,3,3,5})"}, "A2": {"f": "=RANK(2,SEQUENCE(3))"}, "A3": {"f": "=RANK(2,B1:B3)"}, "B1": 1, "B2": 2, "B3": 3}
+    tabs, _, parts = roundtrip(doc_of({"cells": cells}), "rank.xlsx")
+    x1 = parts["xl/worksheets/sheet1.xml"]
+    fs = re.findall(r"<f>([^<]*)</f>", x1)
+    check("수식 거부 - RANK 의 배열 상수 · 계산 배열 수식은 파일에 없고 #VALUE! 값 · 범위를 준 RANK 는 수식 그대로",
+          not [f for f in fs if "{" in f or "SEQUENCE" in f] and any("RANK(2,B1:B3)" in f for f in fs) and cell(tabs[0], "A1").get("v") == "#VALUE!" and cell(tabs[0], "A3").get("f") == "=RANK(2,B1:B3)", (fs, cell(tabs[0], "A1")))
+    import sheet_calc
+    check("수식 거부 판정(sheet_calc.excel_rejects) - 배열 상수 · 계산 · 값은 까닭 · 범위 · INDEX · 이름은 None",
+          [bool(sheet_calc.excel_rejects(f)) for f in ["=RANK(1,{1,2})", "=RANK.EQ(1,A1:A3*2)", "=RANK(1,5)", "=RANK(1,A1:A3)", "=RANK(1,INDEX(A1:B3,0,1))", "=RANK(1,매출)", "=SUM({1,2})", "=1+RANK(1,Sheet2!A1:A3)"]]
+          == [True, True, True, False, False, False, False, False])
+
+
 # ---------------------------------------------------------------- 15. Excel(COM) 분기 - XML 로 읽은 차트만이면 Excel 을 띄우지 않고, 도형이 섞여 띄워도 차트를 그림으로 또 넣지 않는다
 def excel_gate_check():
     import sheet_theme
@@ -493,7 +507,7 @@ def main():
             st.reconfigure(encoding="utf-8", errors="replace")
         except Exception:  # noqa: BLE001
             pass
-    for fn in [links_check, align_check, tabs_check, look_check, dv_check, print_check, protect_check, outline_check, warn_check, cond_check, exact_check, table_check, chart_check, rich_check, excel_gate_check, xlfmt_check, import_more_check]:
+    for fn in [links_check, align_check, tabs_check, look_check, dv_check, print_check, protect_check, outline_check, warn_check, cond_check, exact_check, table_check, chart_check, rich_check, excel_gate_check, xlfmt_check, import_more_check, rank_export_check]:
         try:
             fn()
         except Exception as e:  # noqa: BLE001 - 한 묶음이 죽어도 나머지는 돈다

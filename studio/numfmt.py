@@ -110,6 +110,9 @@ def general(v):
 SYS_FMT = {"F800": '[$-412]yyyy"년" m"월" d"일" dddd', "F400": "[$-412]AM/PM h:mm:ss"}  # 시스템 긴 날짜 · 시간(한국어 Windows - 실측 2026년 12월 20일 일요일) - 구역의 나머지 코드는 쓰지 않는다(Excel 과 같다)
 
 
+_KO_LC = re.compile(r"[0-9a-f]*412|ko(?:-kr)?", re.I)  # 로캘 표지가 한국어 - LCID(412 · 0412 · F412) 또는 이름(ko · ko-KR · 대소문자 무시)
+
+
 def _split_sections(code):
     out, cur, q, i, n = [], "", False, 0, len(code)
     while i < n:
@@ -204,7 +207,7 @@ def _parse_section(src):
                 sym = b[1:].split("-")[0]
                 if sym:
                     lit(sym)
-                if "-" in b and b.split("-", 1)[1].strip().upper().endswith("412"):
+                if "-" in b and _KO_LC.fullmatch(b.split("-", 1)[1].strip()):
                     sec["ko"] = True  # 로캘 표지 412(한국어) - AM/PM = 오전/오후 · ddd/dddd = 요일(Excel 한국어와 같다 · to_excel 이 오전/오후를 이 꼴로 쓴다)
                 continue
             if re.fullmatch(r"h+|m+|s+", b, re.I):
@@ -370,6 +373,7 @@ def compile_fmt(code):
     c = _cache.get(code)
     if c:
         return c
+    key, code = code, excel_code(code)  # Excel 이 내보낸 파일에서 보일 꼴로 그린다(to_excel 이 바꾸는 것 가운데 표시가 달라지는 것 - 소문자 e 지수 · General 로 떨어지는 코드) · 캐시는 원래 코드로
     secs = [_parse_section(s) for s in _split_sections(code)[:4]]
     if code == "" or code.lower() == "general":
         secs = []
@@ -381,8 +385,30 @@ def compile_fmt(code):
     c = {"nums": nums, "text": text, "date": any(s["date"] for s in nums)}
     if len(_cache) > 2000:
         _cache.clear()
-    _cache[code] = c
+    _cache[key] = c
     return c
+
+
+def excel_code(code):
+    """그리기 전 정규화(nexa-numfmt.js excelCode 와 같다) - to_excel 이 General 로 떨어뜨리는 코드는 General · 지수의 소문자 e 는 E."""
+    if not code or code.lower() == "general":
+        return code
+    if to_excel(code) == "General":
+        return "General"
+    out, q, b = [], False, False
+    for i, ch in enumerate(code):
+        if q:
+            q = ch != '"'
+        elif b:
+            b = ch != "]"
+        elif ch == '"':
+            q = True
+        elif ch == "[":
+            b = True
+        elif ch == "e" and code[i + 1:i + 2] in ("+", "-") and i and code[i - 1] in "0#?." and (i < 2 or code[i - 2] not in "\\_*"):
+            ch = "E"
+        out.append(ch)
+    return "".join(out)
 
 
 # ---------------------------------------------------------------- 그리기

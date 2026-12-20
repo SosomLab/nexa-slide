@@ -1017,7 +1017,9 @@
   };
   /** RANK.EQ(수, 범위, [0 내림차순 · 그 밖 오름차순]) - 같은 값은 같은 순위, 범위에 없으면 #N/A */
   /** 참조여야 하는 인수(RANK 계열의 범위)에 배열 상수 {…} 를 주면 #VALUE! - Excel 은 그런 수식을 받지 않는다(sheet_calc._ref_only 와 같다) */
-  const refOnly = (A, i) => { if (A[i] && A[i][0] === "arr") throw new FErr("#VALUE!"); };
+  const REF_NODES = ["ref", "range", "name", "sref", "spill"], REF_FNS = ["INDIRECT", "OFFSET", "INDEX", "CHOOSE", "IF", "IFS", "SWITCH", "XLOOKUP", "LET"];  // sheet_calc.REF_NODES · REF_FNS 와 같다
+  const notRef = (n) => Array.isArray(n) && n.length > 0 && !(REF_NODES.includes(n[0]) || (n[0] === "fn" && REF_FNS.includes(n[1])));
+  const refOnly = (A, i) => { if (A[i] && notRef(A[i])) throw new FErr("#VALUE!"); };
   const rankEq = (c, A, sh) => {
     refOnly(A, 1);
     const x = toNum(c.one(A, 0, sh)), l = c.nums([A[1]], sh), asc = toNum(opt(c, A, 2, sh, 0)) !== 0;

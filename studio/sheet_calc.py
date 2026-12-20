@@ -2347,10 +2347,42 @@ def _kth(large):
     return f
 
 
+REF_NODES = ("ref", "range", "name", "sref", "spill")  # 참조 노드(칸 · 범위 · 이름 · 다른 탭 · 넘친 범위)
+REF_FNS = ("INDIRECT", "OFFSET", "INDEX", "CHOOSE", "IF", "IFS", "SWITCH", "XLOOKUP", "LET")  # 참조를 돌려줄 수 있는 함수
+REF_ARGS = {"RANK": (1,), "RANK.EQ": (1,), "RANK.AVG": (1,)}  # 함수 → 참조여야 하는 인수 번호(0부터) - Excel 은 여기에 배열 상수 · 계산 배열 · 값을 주면 수식을 받지 않는다(실측 b13s_12)
+
+
+def not_ref(n):
+    """참조가 아닌 인수 노드인가(배열 상수 {…} · 계산 · 값) - sheetcalc.js notRef 와 같다."""
+    return isinstance(n, tuple) and bool(n) and not (n[0] in REF_NODES or (n[0] == "fn" and len(n) > 1 and n[1] in REF_FNS))
+
+
 def _ref_only(A, i):
-    """참조여야 하는 인수(RANK 계열의 범위)에 배열 상수 {…} 를 주면 #VALUE! - Excel 은 그런 수식을 받지 않는다(실측 b13s_12 파일 거부)."""
-    if len(A) > i and isinstance(A[i], tuple) and A[i] and A[i][0] == "arr":
+    """참조여야 하는 인수에 참조가 아닌 것을 주면 #VALUE!(Excel 은 그런 수식을 받지 않는다 - 내보내기는 excel_rejects 로 수식을 빼고 값만)."""
+    if len(A) > i and not_ref(A[i]):
         raise FErr("#VALUE!")
+
+
+def excel_rejects(f):
+    """Excel 이 입력부터 받지 않는 수식이면 까닭(글) | None - 지금은 REF_ARGS 의 참조 인수에 참조가 아닌 것(_ref_only 와 같은 판정). 읽지 못하는 수식은 None."""
+    if not isinstance(f, str) or not f.startswith("="):
+        return None
+    try:
+        tree = parse(f[1:])
+    except Exception:  # noqa: BLE001
+        return None
+    stack = [tree]
+    while stack:
+        n = stack.pop()
+        if isinstance(n, tuple) and n:
+            if n[0] == "fn" and len(n) > 2 and n[1] in REF_ARGS:
+                for i in REF_ARGS[n[1]]:
+                    if len(n[2]) > i and not_ref(n[2][i]):
+                        return f"{n[1]} 의 {i + 1}번째 인수는 범위(참조)여야 한다"
+            stack.extend(x for x in n if isinstance(x, (tuple, list)))
+        elif isinstance(n, list):
+            stack.extend(n)
+    return None
 
 
 def _rank_eq(c, A, sh):
