@@ -35,6 +35,15 @@
 - 시험: 새 시나리오 `fxbar_test`(한 줄 정렬 · 줄바꿈 · 휠 · 펼침/접힘 · 참조 색칠 겹침 · 띠 끌기 · 틀 고정 · 단축키 · 기억 · 미리보기 · 옆 패널 · 영어 사전) · sheet_fxbar_check.
 - 검증: engine_regress 34 same · check_parity 같음 · 단위 11 · 시나리오 44 · quick 51/51 · full `20261220-131447 129/129`.
 
+## 0.26.15 - 2026-12-20 · 붙여넣은 표 글자색 - 기본 글자가 검정으로 굳지 않게 · Word 칸 안 글자색
+
+- **기본 글자가 검정으로 굳던 것 둘**(a6baf88 · PG-185 ④ 실물) - 요소 규칙(td · th · tr · table · body { color }) = 문서 기본 글자색이라 '색 지정 없음'으로 읽는다(Excel 365 의 `td {color:black}` 때문에 슬라이드 표 '기본' 칸이 #000000 으로 굳어 '자동' 칸과 어긋났음) · Word '자동' 글자(color:black + mso-color-alt:windowtext · auto) = 기본색(검정일 때만 - 흰색은 그대로). 공용 NexaHtmlGrid.tagRule · autoText · textColorOf 를 슬라이드 htmlTable · NexaRich · 시트가 같이 쓴다. 배경 · 테두리의 요소 규칙은 그대로.
+- **시트가 Word 표 칸 안 글자색을 읽는다**(203914f) - Word 는 색을 칸이 아니라 안쪽 `<span>` · `<font>` · `<p>` 에 싣는다. 검정 음영 머리 행의 흰 글자가 기본색이 되어 검정 위 검정으로 안 보이던 것. 칸 단위 글자색은 글자 수가 가장 많은 색(기본색 포함).
+- **슬라이드 표 글자색을 표 전체로 올리는 규칙**(d3d1c8d) - '가장 많은 칸 색' → '글이 있는 모든 칸이 같은 명시색일 때만'. Word 표(머리 두 칸 흰 글자 · '자동' 칸 · 색 없는 칸)에서 동률로 흰색이 표 색이 되어 기본색 칸까지 흰 글자로 보이던 것.
+- 렌더 규칙 그대로(읽는 쪽만).
+- 시험: 새 시나리오 `wintext2_test`(Excel 365 · Word 표를 슬라이드 · 페이지 · 시트에 붙여 칸마다 글자색) · nexa_clip_check autoText · tagRule · slide_cells_check ②s 두 건 · html_grid_check 기준선(요소 규칙 글자색 빠짐 · 예제 excel365_textcolor.html · word_autocolor.html).
+- 검증: engine_regress 34 same · check_parity 같음 · 단위 · 시나리오 50 · quick 51/51 · full `20261220-224359 130/131 - editor 의 common_test 덱 탭 줄 단계가 넘친 탭 줄(scrollWidth 22136) 환경에서 실패 · 같은 브랜치 단독 재실행 OK`.
+
 ## 0.26.14 - 2026-12-20 · 슬라이드 도형 종류 · 회전 · 순서 · 그림 효과 항목을 공용으로
 
 - **도형 종류 목록 = 공용 `NexaShape.KINDS`**(68cd26a · PG-133 ⑤ 3단계 · PG-109 · DP-P166) - 슬라이드 화면을 더함: 기본 다섯(사각형 · 둥근 사각형 · 타원 · 선 · 화살표)은 세 화면 같은 이름 · 차례, preset 무리 = 슬라이드 전용 PowerPoint 기본 도형 25종. 슬라이드 넣기 패널 '기본' 의 상자 · 원 · 화살표 → 사각형 · 둥근 사각형 · 타원 · 선(새로) · 화살표 · 서식 줄 · 속성 패널 · 도형 격자 · 넣기 패널의 25종 = `kindList("slide","preset")` · 칸 이름 '종류' → '모양'.
