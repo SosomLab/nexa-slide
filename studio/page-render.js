@@ -130,10 +130,19 @@
     const half = (v) => Math.round(v * 50) / 100 + 0, dx = half(Math.max(sw ? h : w, b.w) - w), dy = half(Math.max(sw ? w : h, b.h) - h);
     return { w: w + 2 * dx, h: h + 2 * dy, dx, dy };
   }
+  /** 돌린 '옆으로 흐름' · '위아래' 그림을 화면에서 아래로 내리는 길이(mm · PG-196) - 둘러싸기 상자(wrapBox) 위 끝이 매인 문단 꼭대기보다 올라가지 않게.
+   *  올라간 몫은 앞 문단(또는 쪽 위 여백) 자리라 편집기가 비울 수 없어 그림이 앞 문단 글과 겹쳤다(rotwrap2 g1 100×10 45° = 5줄).
+   *  Word 는 쪽 첫 문단이면 그림을 위 여백 아래로 내리고(실측 270° · 60° 7.5mm) · 쪽 가운데면 앞 문단 줄이 둘러싸기 상자를 비켜 간다(흐름 엔진 몫 - 편집기는 그림을 내려 겹치지 않게만).
+   *  저장 값(y)은 그대로 · 화면 자리만(floatX 와 같은 방식). 돌리지 않은 그림 · 0° · 180° 는 dy = 0 이라 0(전과 같은 자리) */
+  const floatY = (o) => {
+    if (!o || !o.rot || o.type !== "image" || o.rel !== "para" || (o.wrap !== "square" && o.wrap !== "topbottom")) return 0;
+    const v = wrapBox(+o.w || 0, +o.h || 0, o.rot).dy - Math.max(0, +o.y || 0);
+    return v > 0 ? Math.round(v * 100) / 100 : 0;
+  };
   function reserveOf(doc, id) {
     let mm = 0;
-    // 돌린 그림은 둘러싸기 상자(wrapBox - Word 와 같은 상자)의 아래 끝까지(그림은 돌리기 전 상자 자리 y 에 그려지고 가운데 기준으로 돈다 - 위로 넘친 몫은 앞 문단 쪽이라 띄울 수 없다)
-    for (const o of (doc && doc.objects) || []) if (o && o.type === "image" && o.wrap === "topbottom" && o.rel === "para" && o.anchor === id) mm = Math.max(mm, Math.max(0, +o.y || 0) + (+o.h || 0) + wrapBox(+o.w || 0, +o.h || 0, o.rot).dy + WRAP_GAP);
+    // 돌린 그림은 둘러싸기 상자(wrapBox - Word 와 같은 상자)의 아래 끝까지(그림은 돌리기 전 상자 자리 y 에 그려지고 가운데 기준으로 돈다 - 위로 넘칠 몫은 floatY 만큼 내려 문단 안에 둔다)
+    for (const o of (doc && doc.objects) || []) if (o && o.type === "image" && o.wrap === "topbottom" && o.rel === "para" && o.anchor === id) mm = Math.max(mm, Math.max(0, +o.y || 0) + floatY(o) + (+o.h || 0) + wrapBox(+o.w || 0, +o.h || 0, o.rot).dy + WRAP_GAP);
     return mm > 0 ? Math.round(mm * 10) / 10 : 0;
   }
   /** 바뀌었을 때만 고친다(같은 값을 다시 적어 쪽 나눔을 헛돌리지 않게) → 바뀌었나 */
@@ -150,7 +159,7 @@
    *  위 = 둘러싸기 상자 위 끝(문단 위로는 못 올라감 - 0) · 아래 = 둘러싸기 상자 아래 끝 + 간격. 0° · 180° 에서는 dx = dy = 0 이라 전과 같은 값 */
   function floatOf(doc, id) {
     for (const o of (doc && doc.objects) || []) if (o && o.type === "image" && o.wrap === "square" && o.rel === "para" && o.anchor === id) {
-      const w = +o.w || 0, h = +o.h || 0, b = wrapBox(w, h, o.rot), y0 = Math.max(0, +o.y || 0), top = Math.max(0, y0 - b.dy);
+      const w = +o.w || 0, h = +o.h || 0, b = wrapBox(w, h, o.rot), y0 = Math.max(0, +o.y || 0) + floatY(o), top = Math.max(0, y0 - b.dy);  // y0 = 화면에 그리는 자리(floatY 로 내린 뒤)
       return { side: o.side === "right" ? "right" : "left", w: b.w + WRAP_GAP * 2, h: h + WRAP_GAP + (y0 - top) + b.dy, y: top };
     }
     return null;
@@ -158,6 +167,29 @@
   /** 옆으로 흐름 그림을 그릴 가로 자리 - 단 끝(왼쪽이면 왼쪽 끝 · 오른쪽이면 오른쪽 끝)에서 돌리기 전 상자의 가까운 변까지 안쪽으로 들어간 길이(mm · 음수면 바깥으로).
    *  둘러싸기 상자(wrapBox)가 단 끝에 붙게 = dx. 돌리지 않은 그림은 0(전과 같은 자리) */
   const floatX = (o) => (o && o.rot ? wrapBox(+o.w || 0, +o.h || 0, o.rot).dx : 0);
+  /** 옆으로 흐름 그림 자리가 앞 문단의 그림 자리와 겹칠 때(PG-196) - 줄마다 들여쓰기 = 그 줄을 덮는 같은 쪽 그림 자리 가운데 **가장 넓은 것**(Word 와 같다 · 쌓지 않는다).
+   *  CSS float 는 앞 float 가 아직 내려와 있으면 그 오른쪽(오른쪽 그림이면 왼쪽)에 쌓여 두 너비의 합만큼 비키고 빈 띠가 생겼다(rotwrap ③ - 80.78 + 23).
+   *  items = 문서 차례의 그림 자리 [{ side, top(문단 내용 위 끝) · L · R(문단 내용 왼쪽 · 오른쪽 끝) · w(자리 너비 · 글머리 몫 포함) · h · y(floatOf) }] - 모두 같은 기준의 mm(배치 뒤 잰 값).
+   *  앞 그림 자리 가운데 이 문단 위 끝보다 아래까지 내려온 같은 쪽 것(cand)의 바깥 끝까지 A · 가장 아래 끝 e(문단 기준):
+   *   A 없음 → 그대로 / w > A → 쌓이는 자리에 너비 w − A(바깥 끝 = 이 문단의 w - 겹친 구간 max = w · 아래도 w) /
+   *   w ≤ A → 겹친 구간은 앞 자리(A ≥ w)로 충분 - 이 자리는 clear 로 앞 자리 아래(e)부터 원래 아래 끝까지만(다 덮이면 0).
+   *  → [{ w, h, y, clear, box: { t0, t1, x } }] (box = 그 자리가 실제로 차지하는 세로 구간과 바깥 끝 - 시험 · 다음 문단 셈용). 겹침이 없으면 floatOf 값 그대로(전과 같은 배치) */
+  function floatStack(items) {
+    const done = [], out = [], r2 = (v) => Math.round(v * 100) / 100 + 0;
+    for (const it of items) {
+      const left = it.side !== "right", reach = (x) => (left ? x - it.L : it.R - x), bot = it.top + it.y + it.h, edge = left ? it.L + it.w : it.R - it.w;
+      const cand = done.filter((d) => d.left === left && d.t1 > it.top + 0.01);
+      const A = cand.reduce((m, d) => Math.max(m, reach(d.x)), 0), e = cand.reduce((m, d) => Math.max(m, d.t1), it.top) - it.top;
+      let o;
+      if (A <= 0.01) o = { w: it.w, h: it.h, y: it.y, clear: "", box: { t0: it.top, t1: bot, x: edge } };
+      else if (it.w > A) o = { w: r2(it.w - A), h: it.h, y: it.y, clear: "", box: { t0: it.top, t1: bot, x: edge } };
+      else if (e >= it.y + it.h) o = { w: 0, h: 0, y: 0, clear: "", box: null };
+      else o = { w: it.w, h: r2(it.y + it.h - Math.max(it.y, e)), y: r2(Math.max(0, it.y - e)), clear: left ? "left" : "right", box: { t0: it.top + e, t1: bot, x: edge } };
+      if (o.box) done.push({ left, ...o.box });
+      out.push(o);
+    }
+    return out;
+  }
   function applyFloat(el, f, isList) {
     // 목록 문단의 글머리 자리(--pg-lx · --pg-ly) = 문단 안쪽 여백의 끝에서 글머리 폭만큼 왼쪽 · 그림이 왼쪽이면 그림 너비만큼 더 오른쪽(글머리가 글과 함께 그림 옆으로 간다 - Word 와 같다)
     const pl = el.style.paddingLeft || "0mm", pt = el.style.paddingTop || "0mm", li = !!isList;
@@ -168,7 +200,7 @@
       const lead = li && f.side === "left";
       el.dataset.fl = f.side; el.dataset.flSig = sig; el.style.setProperty("--pg-fw", (f.w + (lead ? LIST_INDENT : 0)) + "mm"); el.style.setProperty("--pg-fh", f.h + "mm"); el.style.setProperty("--pg-fy", f.y + "mm");
       el.style.setProperty("--pg-lx", lead ? `calc(${pl} + ${f.w}mm)` : `calc(${pl} - ${LIST_INDENT}mm)`); el.style.setProperty("--pg-ly", pt);
-    } else { delete el.dataset.fl; delete el.dataset.flSig; for (const k of ["--pg-fw", "--pg-fh", "--pg-fy", "--pg-lx", "--pg-ly"]) el.style.removeProperty(k); }
+    } else { delete el.dataset.fl; delete el.dataset.flSig; for (const k of ["--pg-fw", "--pg-fh", "--pg-fy", "--pg-fc", "--pg-lx", "--pg-ly"]) el.style.removeProperty(k); }
     return true;
   }
   function decorate(el, block, doc, ctx, marker) {
@@ -477,7 +509,7 @@
 [data-ruby]::before { content: attr(data-ruby); position: absolute; left: 50%; bottom: 100%; transform: translateX(-50%); font-size: .55em; line-height: 1.1; white-space: nowrap; font-weight: 400; font-style: normal; text-decoration: none; pointer-events: none; }
 .pg-obj { position: absolute; box-sizing: border-box; pointer-events: auto; }
 .pg-obj > svg { position: absolute; left: 0; top: 0; overflow: visible; }
-.pg-p[data-fl]::before { content: ""; position: static; width: var(--pg-fw); height: var(--pg-fh); margin: var(--pg-fy, 0) 0 0 0; }
+.pg-p[data-fl]::before { content: ""; position: static; width: var(--pg-fw); height: var(--pg-fh); margin: var(--pg-fy, 0) 0 0 0; clear: var(--pg-fc, none); }
 .pg-p[data-fl="left"]::before { float: left; } .pg-p[data-fl="right"]::before { float: right; }
 /* 목록 문단에 옆으로 흐름이 걸리면 ::before 는 그림 자리(float)라, 글머리는 ::after 로 문단 첫 줄 자리에 그린다 */
 .pg-li[data-fl] { position: relative; }
@@ -493,5 +525,5 @@
 `;
   function injectCss(d) { d = d || document; if (d.getElementById("pg-css")) return; const s = d.createElement("style"); s.id = "pg-css"; s.textContent = CSS; d.head.appendChild(s); }
 
-  root.NexaPage = { SIZES, LIST_INDENT, pageBox, colRatio, styleOf, numberLabel, markers, blockCss, decorate, tableGrid, tableClass, tableLook, rowLook, bandOf, cellLook, reserveOf, applyReserve, rotBox, wrapBox, floatOf, floatX, applyFloat, roman, endnoteList, fillEndnotes, blockEl, objectSvg, borderCss, shadowCss, effectCss, cropBox, cropImgCss, objectEl, renderInto, CSS, injectCss };
+  root.NexaPage = { SIZES, LIST_INDENT, pageBox, colRatio, styleOf, numberLabel, markers, blockCss, decorate, tableGrid, tableClass, tableLook, rowLook, bandOf, cellLook, reserveOf, applyReserve, rotBox, wrapBox, floatOf, floatX, floatY, floatStack, applyFloat, roman, endnoteList, fillEndnotes, blockEl, objectSvg, borderCss, shadowCss, effectCss, cropBox, cropImgCss, objectEl, renderInto, CSS, injectCss };
 })(typeof window !== "undefined" ? window : globalThis);
