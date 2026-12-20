@@ -905,6 +905,10 @@
     "지금 칸이 표 안이 아닙니다 - 표 안의 칸을 고른 뒤 쓰세요": "The current cell is not in a table - select a cell inside a table first",
     "표 바로 아래 줄이 비어 있어야 요약 행을 넣을 수 있습니다": "The row right below the table must be empty to add a total row",
     "요약 행을 뺐습니다": "Total row removed", "요약 행을 넣었습니다 - 끝 열 = SUBTOTAL(109, …)": "Total row added - last column = SUBTOTAL(109, …)", "표 스타일을 바꿨습니다": "Table style changed",
+    // ---- 시트 CSV · TSV(feat/sheet-xlsx-2)
+    "CSV 내보내기 - 지금 탭": "Export CSV - this sheet", "보이는 값 (.csv)": "Displayed values (.csv)", "원 값 (.csv)": "Raw values (.csv)", "보이는 값 - 세미콜론 (.csv)": "Displayed values - semicolon (.csv)",
+    "보이는 값 - 탭 (.tsv)": "Displayed values - tab (.tsv)", "가져오기": "Import", "CSV · TSV 파일을 새 탭으로…": "CSV · TSV file as a new sheet…", "30MB 보다 큰 파일은 가져오지 않습니다": "Files larger than 30MB are not imported",
+    "그 사이 문서가 밖에서 바뀌어 그만두었습니다 - 다시 해 주세요": "The document changed outside meanwhile - try again",
     "내어쓰기 - 들여쓰기 한 단계 줄임": "Decrease indent", "들여쓰기 - 한 단계 늘림(셀 서식에서 회전 · 세로 쌓기 · 셀에 맞춤)": "Increase indent (rotation · stacked · shrink to fit in Format cells)",
   });
   en.patterns.push(
@@ -922,7 +926,8 @@
     [/^유효성 규칙 (\d+)개를 지웠습니다$/, "Cleared $1 validation rule(s)"],
     [/^(새 조건부 서식 규칙|조건부 서식 규칙 고치기|조건부 서식 규칙 관리) - (.+)$/, (m, a, b) => `${t(a)} - ${b}`, "whole"],
     [/^(.+) 에 조건부 서식을 걸었습니다$/, "Applied conditional formatting to $1", "whole"], [/^조건부 서식 (\d+)개를 지웠습니다$/, "Cleared $1 conditional formatting rule(s)", "whole"],
-    [/^고른 범위\((.+)\)$/, "Selection ($1)", "whole"], [/^(\S+) 를 표 (\S+) 로 만들었습니다$/, "Made $1 into table $2", "whole"], [/^표 (\S+) 를 범위로 바꿨습니다$/, "Converted table $1 to a range", "whole"],
+    [/^고른 범위\((.+)\)$/, "Selection ($1)", "whole"], [/^CSV 를 읽지 못했습니다: (.+)$/, "Could not read the CSV: $1", "whole"],
+    [/^(.+) 를 새 탭으로 가져왔습니다 - 칸 (\d+)개 · (\S+) · (\S+)([\s\S]*)$/, (m, f, n, d, e, w) => `Imported ${f} as a new sheet - ${n} cells · ${{ "쉼표": "comma", "탭": "tab", "세미콜론": "semicolon", "세로줄": "pipe" }[d] || d} · ${e}${w}`, "whole"], [/^(\S+) 를 표 (\S+) 로 만들었습니다$/, "Made $1 into table $2", "whole"], [/^표 (\S+) 를 범위로 바꿨습니다$/, "Converted table $1 to a range", "whole"],
     [/^(\S+) 와 겹칩니다$/, "Overlaps $1", "whole"], [/^표를 부르는 수식 (\d+)개는 바꾸지 못했습니다\(#Headers · #Totals 같은 특수 지정\)$/, "$1 formula(s) referring to the table could not be converted (#Headers · #Totals)", "whole"], [/^정렬 - ([A-Z]+\d+(?::[A-Z]+\d+)?)$/, "Sort - $1", "whole"],
     [/^(\S+) 를 기준 (\d+)개로 정렬했습니다( \(첫 줄은 머리글\))?$/, (m, a, n, h) => `Sorted ${a} by ${n} level(s)${h ? " (first row is the header)" : ""}`, "whole"], [/^백분율 기준 - 낮은 값부터 (.+)% 에서 다음 아이콘$/, "Percent thresholds - next icon at $1% from the lowest value", "whole"],
     [/^이 칸에는 (.+)만 넣을 수 있습니다$/, "This cell only accepts $1", "whole"],

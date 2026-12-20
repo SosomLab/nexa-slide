@@ -2962,6 +2962,33 @@
     }
     await exporter().run({ query: macros ? "" : "?macros=0", busy: "내보내는 중", ext: ".xlsx" });  // 흐름은 공용 nexa-export.js(슬라이드·페이지와 같다)
   }
+  /** 지금 탭 → CSV · TSV(서버 sheet_csv.py) - values shown(보이는 값 · 표시 형식) | raw(원 값 · 수식은 계산값) · UTF-8 BOM(엑셀이 한글을 바로 읽는다) */
+  async function exportCsv(values, delim) {
+    if (S.edit) endEdit(true);
+    if (S.dirty) await save();
+    await exporter().run({ query: `?fmt=csv&tab=${encodeURIComponent(sheet().id)}&values=${values}&delim=${delim || "comma"}`, busy: "내보내는 중", ext: delim === "tab" ? ".tsv" : ".csv" });
+  }
+  /** CSV · TSV 파일 → 새 탭(인코딩 UTF-8/CP949 · 구분자 자동 · 값은 입력과 같은 규칙 - 서버 sheet_csv.py) */
+  function importCsv() {
+    const inp = document.createElement("input"); inp.type = "file"; inp.accept = ".csv,.tsv,.txt";
+    inp.onchange = async () => {
+      const f = inp.files && inp.files[0]; if (!f) return;
+      if (f.size > 30 * 1024 * 1024) { toast("30MB 보다 큰 파일은 가져오지 않습니다"); return; }
+      const data = await new Promise((ok) => { const rd = new FileReader(); rd.onload = () => ok(String(rd.result).split(",")[1] || ""); rd.onerror = () => ok(""); rd.readAsDataURL(f); });
+      const d0 = S.deck, r = await api("POST", "/api/decks", { action: "csvCells", name: f.name, data });
+      if (!r.ok || !r.data || !r.data.cells) { toast("CSV 를 읽지 못했습니다: " + ((r.data && r.data.error) || r.status), 4000); return; }
+      if (S.deck !== d0) { toast("그 사이 문서가 밖에서 바뀌어 그만두었습니다 - 다시 해 주세요", 4000); return; }
+      const n = Object.keys(r.data.cells).length;
+      mutate(() => {
+        const ns = new Set(S.deck.sheets.map((s) => s.name.toLowerCase())), base = String(f.name).replace(/\.(csv|tsv|txt)$/i, "").replace(/[[\]:*?/\\]/g, "_").slice(0, 26) || "CSV";
+        let name = base; for (let i = 2; ns.has(name.toLowerCase()); i++) name = `${base} (${i})`;
+        S.deck.sheets.push(normSheet({ id: newTabId(), name, cells: r.data.cells }, S.deck.sheets.length)); S.ti = S.deck.sheets.length - 1;
+        S.sel = { r1: 0, c1: 0, r2: 0, c2: 0 }; S.cur = { r: 0, c: 0 }; S.anchor = { r: 0, c: 0 };
+      });
+      toast(`${f.name} 를 새 탭으로 가져왔습니다 - 칸 ${n}개 · ${{ ",": "쉼표", "\t": "탭", ";": "세미콜론", "|": "세로줄" }[r.data.delim] || r.data.delim} · ${r.data.encoding}${(r.data.warnings || []).length ? "\n" + r.data.warnings.join("\n") : ""}`, 4500);
+    };
+    inp.click();
+  }
   let EXP = null;
   const exporter = () => EXP || (EXP = NexaExport.create({ button: $("#exportBtn"), link: $("#dl"), api, base: BASE, toast, id: () => S.id, title: () => S.deck && S.deck.title }));
   /** 위험 코드 목록을 보여 주고 고르기 → "keep"(매크로 포함 .xlsm) | "drop"(매크로 빼고 .xlsx) | null(취소) */
@@ -3526,7 +3553,9 @@
     // 머리줄
     $("#undoBtn").onclick = () => { undo(); focusGrid(); }; $("#redoBtn").onclick = () => { redo(); focusGrid(); };
     // 머리줄 = 슬라이드와 같은 구성: [내보내기 ▾](메뉴) [⋯ 더보기] [▤]
-    $("#exportBtn").onclick = (e) => openMenu(e.currentTarget, [{ icon: "📊", label: "엑셀 내보내기 (.xlsx)", act: () => exportXlsx() }], { right: true });
+    $("#exportBtn").onclick = (e) => openMenu(e.currentTarget, [{ icon: "📊", label: "엑셀 내보내기 (.xlsx)", act: () => exportXlsx() },
+      { icon: "🧾", label: "CSV 내보내기 - 지금 탭", sub: [{ label: "보이는 값 (.csv)", act: () => exportCsv("shown") }, { label: "원 값 (.csv)", act: () => exportCsv("raw") }, { label: "보이는 값 - 세미콜론 (.csv)", act: () => exportCsv("shown", "semicolon") }, { label: "보이는 값 - 탭 (.tsv)", act: () => exportCsv("shown", "tab") }] },
+      "-", { icon: "📥", label: "가져오기", sub: [{ label: "CSV · TSV 파일을 새 탭으로…", act: importCsv }] }], { right: true });  // 내보내기 › CSV · 가져오기 › CSV(서버 sheet_csv.py)
     $("#moreBtn").onclick = (e) => { const b = e.currentTarget, vba = $("#vbaBtn"); openMenu(b, [
       { h: "문서" },
       { label: "시트 테마…", act: () => themeMenu(b) },

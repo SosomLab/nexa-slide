@@ -1141,7 +1141,7 @@ class H(BaseHTTPRequestHandler):
             self.send_header("Cache-Control", "private, max-age=0, must-revalidate")
         else:
             self.send_header("Cache-Control", "no-store")
-        if parts and parts[0] == "out" and p.parent == root and p.suffix.lower() in (".pptx", ".pdf", ".xlsx", ".xlsm", ".docx"):  # 내보내기 결과는 덱 제목으로 받게
+        if parts and parts[0] == "out" and p.parent == root and p.suffix.lower() in (".pptx", ".pdf", ".xlsx", ".xlsm", ".docx", ".csv", ".tsv"):  # 내보내기 결과는 덱 제목으로 받게
             from urllib.parse import quote as _q
             nm = export_name(p.stem, p.suffix.lower())
             self.send_header("Content-Disposition", f"attachment; filename=\"{p.name}\"; filename*=UTF-8''{_q(nm)}")
@@ -1171,7 +1171,9 @@ class H(BaseHTTPRequestHandler):
                                                 theme=b.get("theme"), pages=b.get("pages"), vars_=b.get("vars"))
                 elif act == "import":  # 파일 → 문서 {name, data(base64), title?}: .docx → 페이지 · .pptx → 슬라이드 덱 · .xlsx/.xlsm → 시트
                     low = str(b.get("name") or "").lower()
-                    out = self._import_docx(b) if low.endswith(".docx") else self._import_pptx(b) if low.endswith(".pptx") else self._import_xlsx(b)
+                    out = self._import_docx(b) if low.endswith(".docx") else self._import_pptx(b) if low.endswith(".pptx") else self._import_csv(b) if low.endswith((".csv", ".tsv", ".txt")) else self._import_xlsx(b)
+                elif act == "csvCells":  # CSV · TSV → 칸들만(문서는 만들지 않는다 - 시트 편집기 '가져오기 › CSV' 가 새 탭으로 넣는다)
+                    out = self._csv_cells(b)
                 elif act == "copy":
                     out = deck_admin.copy(i, b.get("title"))
                 elif act == "start":
@@ -1189,7 +1191,7 @@ class H(BaseHTTPRequestHandler):
                     out = deck_admin.delete(i)
                     LAST.pop(i, None)
                 else:
-                    return self.err(400, "action = create|import|copy|start|rename|retitle|delete")
+                    return self.err(400, "action = create|import|csvCells|copy|start|rename|retitle|delete")
         except ValueError as e:
             return self.err(400, str(e))
         self._event = f"deck.{act}:{i}" + (f"→{out.get('id')}" if act in ("rename", "copy") else "")
@@ -1321,6 +1323,38 @@ class H(BaseHTTPRequestHandler):
             raise ValueError("엑셀 파일이 아니다(zip 형식 아님)")
         atomic_write(DECKS / f"{i}.json", dumps(doc))
         return {"id": i, "title": doc["title"], "kind": "sheet", "slides": 0, "sheets": len(doc["sheets"]), "warnings": warnings}
+
+    def _csv_cells(self, b):
+        import base64
+        import sheet_csv
+        try:
+            data = base64.b64decode(str(b.get("data") or ""), validate=True)
+        except (ValueError, TypeError):
+            raise ValueError("data 는 base64")
+        if not data or len(data) > 30 * 1024 * 1024:
+            raise ValueError("내용 없음" if not data else "30MB 보다 크다")
+        cells, warnings, delim, enc = sheet_csv.parse(data, str(b.get("name") or ""))
+        return {"cells": cells, "warnings": warnings, "delim": delim, "encoding": enc}
+
+    def _import_csv(self, b):
+        """CSV · TSV → 시트 문서(sheet_csv.py - 인코딩 · 구분자 자동 · 값 해석은 편집기 입력과 같다). 원본은 out/import 에 남긴다(엑셀 가져오기와 같다)."""
+        import base64
+        import deck_admin
+        import sheet_csv
+        name = str(b.get("name") or "시트.csv")[:120]
+        try:
+            data = base64.b64decode(str(b.get("data") or ""), validate=True)
+        except (ValueError, TypeError):
+            raise ValueError("data 는 base64")
+        if not data or len(data) > 30 * 1024 * 1024:
+            raise ValueError("내용 없음" if not data else "30MB 보다 크다")
+        d = OUT / "import"
+        d.mkdir(parents=True, exist_ok=True)
+        (d / f"{dt.datetime.now().strftime('%Y%m%d-%H%M%S')}-{re.sub(r'[^0-9A-Za-z가-힣._-]+', '_', name)}").write_bytes(data)
+        i = deck_admin.new_id()
+        doc, warnings = sheet_csv.to_doc(i, " ".join(str(b.get("title") or Path(name).stem).split())[:200] or i, data, name)
+        atomic_write(DECKS / f"{i}.json", dumps(doc))
+        return {"id": i, "title": doc["title"], "kind": "sheet", "slides": 0, "sheets": 1, "warnings": warnings}
 
     def api_get_sheet_range(self, _, q):
         """시트 → 슬라이드 연결 데이터 ?deck=&tab=&range=&as=table|chart&header=1 → {rows} · {categories, series, numFmt?} (sheet_link.py)."""
@@ -3363,6 +3397,17 @@ class H(BaseHTTPRequestHandler):
             else:
                 err.append("Chrome/Edge 없음")
             return self.send_json({"ok": False, "error": "PDF 를 만들지 못했습니다 - 편집기의 [인쇄] 에서 'PDF 로 저장'을 쓰세요", "needPrint": True, "log": " / ".join(err)}, 501)
+        if deck_kind(i) == "sheet" and (q.get("fmt") or [""])[0] == "csv":  # 시트 탭 하나 → out/<id>.csv (sheet_csv.py - 보이는 값 · 원 값 · 구분자 · UTF-8 BOM)
+            import sheet_csv
+            g = lambda k, d="": (q.get(k) or [d])[0]  # noqa: E731
+            delim = {"comma": ",", "tab": "\t", "semicolon": ";"}.get(g("delim", "comma"), ",")
+            try:
+                data = sheet_csv.export_csv(json.loads(deck_path(i).read_text(encoding="utf-8")), g("tab") or None, g("values", "shown") != "raw", delim, g("bom", "1") != "0")
+            except Exception as e:  # noqa: BLE001
+                return self.send_json({"ok": False, "error": f"CSV 내보내기 실패: {e}"}, 500)
+            f = OUT / f"{i}{'.tsv' if delim == chr(9) else '.csv'}"
+            f.write_bytes(data)
+            return self.send_json({"ok": True, "path": str(f), "url": f"/out/{f.name}?v={ver(f)}", "name": export_name(i, f.suffix)})
         if deck_kind(i) == "sheet":  # 시트 문서 → out/<id>.xlsx, 매크로(VBA)가 있으면 .xlsm (export_xlsx.py)
             no_macros = (q.get("macros") or ["1"])[0] == "0"  # 매크로를 빼고 .xlsx(위험 코드 확인창에서 고른 것)
             code, log = run([sys.executable, str(STUDIO / "export_xlsx.py"), i] + (["--no-macros"] if no_macros else []), 120)
