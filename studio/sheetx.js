@@ -2,7 +2,7 @@
    - 상태 표시줄: 고른 범위의 평균·개수·합계(누르면 최소·최대·숫자 개수까지)
    - 찾기·바꾸기(Ctrl+F · Ctrl+H): 이 탭/모든 탭, 대소문자, 셀 전체 일치, 수식 안
    - 채우기 단축키: Ctrl+D 아래로 · Ctrl+R 오른쪽으로 · 편집 중 Ctrl+Enter 고른 범위 모두에 같은 값(수식은 상대 참조 이동)
-   - 값만 붙여넣기(Ctrl+Shift+V) · 자동 합계(Alt+=) · 정렬(도구 막대 ⇅ - 지금 열 기준, 첫 줄 머리글 자동 판정)
+   - 값만 붙여넣기(Ctrl+Shift+V) · 자동 합계(Alt+=) · 정렬(도구 막대 ⇅ - 지금 열 기준, 첫 줄 머리글 자동 판정 · 사용자 지정 정렬 = 여러 기준 · 셀 색/글꼴 색 · 대/소문자)
    - 데이터 ▾: 필터(Ctrl+Shift+L, 탭 filter 에 저장 - 머리글 ▼: 정렬·값 검색·체크·텍스트/숫자 조건·상위 10·색 기준) · 행·열 숨기기/숨기기 취소(저장 - 탭 hiddenRows·hiddenCols)
              드롭다운 목록(탭 validations [{range, list|source}] - 고른 칸 옆 ▼ 로 고르기, 목록에 없는 값은 칸 모서리 표시)
    - 함수 자동 완성: 수식 입력 중 =SU… → 맞는 함수 목록(Tab·클릭 = 넣기, ↑↓ 고르기, Esc 닫기), 괄호 안에서는 인수 안내
@@ -162,30 +162,38 @@
     }
     return g;
   }
-  function sortRange(desc, header, byColor) {  // byColor {k: "fill"|"color", v} - 그 색인 줄을 위로(나머지 순서는 그대로, 엑셀 "색 기준 정렬")
+  /** 정렬할 범위 · 머리글 판정 - 고른 범위(한 칸이면 이어진 데이터 전체) · 첫 줄이 머리글인가(모두 글이고 굵게·스타일이 있거나, 기준 열의 아래 칸에 숫자가 있는데 첫 칸은 글) */
+  function sortPrep(col) {
     const S = N().S, x = X(), sh = x.sheet();
     let g = x.clampRange(S.sel);
     if (g.r1 === g.r2 && g.c1 === g.c2) g = region(sh, S.cur.r, S.cur.c);
-    if (g.r2 <= g.r1) { x.toast("정렬할 줄이 없습니다"); return; }
-    const col = Math.min(Math.max(S.cur.c, g.c1), g.c2);
-    // 첫 줄이 머리글인가: 모두 글이고 굵게·스타일이 있거나, 정렬 열의 아래 칸에 숫자가 있는데 첫 칸은 글
+    if (col == null) col = Math.min(Math.max(S.cur.c, g.c1), g.c2);
     const first = [], keyFirst = valOf(sh.cells[x.key(g.r1, col)]);
     for (let c = g.c1; c <= g.c2; c++) first.push(sh.cells[x.key(g.r1, c)]);
     const styled = first.some((o) => o && typeof o === "object" && (o.b || o.s || o.fill));
     const below = valOf(sh.cells[x.key(g.r1 + 1, col)]);
-    if (header === undefined) header = first.every((o) => typeof valOf(o) === "string" || valOf(o) == null) && (styled || (typeof keyFirst === "string" && isNum(below)));
+    const header = first.every((o) => typeof valOf(o) === "string" || valOf(o) == null) && (styled || (typeof keyFirst === "string" && isNum(below)));
+    return { g, col, header };
+  }
+  /** 여러 기준 정렬(엑셀 '사용자 지정 정렬') - keys [{c(열 번호), by: "value"|"fill"|"color", v(색 - 색 기준), desc(값 = 내림차순 · 색 = 아래에)}] · cs 대/소문자 구분.
+   *  값: 숫자 → 글 → 불 → 빈 칸(빈 칸은 늘 뒤) · 색: 그 색인 줄을 위(desc 면 아래)로 · 같으면 다음 기준 · 모두 같으면 원래 차례(안정 정렬) */
+  function sortBy(g, header, keys, cs) {
+    const S = N().S, x = X(), sh = x.sheet();
     const r0 = header ? g.r1 + 1 : g.r1;
+    if (g.r2 < r0) { x.toast("정렬할 줄이 없습니다"); return false; }
+    const rank = (v) => (v == null || v === "" ? 3 : isNum(v) ? 0 : typeof v === "string" ? 1 : 2);
+    const keyOf = (r, k) => (k.by === "fill" || k.by === "color" ? (String(N().effCell(sh.cells[x.key(r, k.c)])[k.by] || "").toUpperCase() === String(k.v || "").toUpperCase() ? 0 : 1) : valOf(sh.cells[x.key(r, k.c)]));
     const rows = [];
-    for (let r = r0; r <= g.r2; r++) { const cells = []; for (let c = g.c1; c <= g.c2; c++) cells.push(sh.cells[x.key(r, c)]); rows.push({ r, cells, key: byColor ? (String(N().effCell(sh.cells[x.key(r, col)])[byColor.k] || "").toUpperCase() === String(byColor.v).toUpperCase() ? 0 : 1) : valOf(sh.cells[x.key(r, col)]) }); }
-    const rank = (v) => (v == null || v === "" ? 3 : isNum(v) ? 0 : typeof v === "string" ? 1 : 2);  // 숫자 → 글 → 불 → 빈 칸(빈 칸은 늘 뒤)
-    rows.sort((a, b) => {
-      if (byColor) return a.key - b.key;
-      const ra = rank(a.key), rb = rank(b.key);
+    for (let r = r0; r <= g.r2; r++) { const cells = []; for (let c = g.c1; c <= g.c2; c++) cells.push(sh.cells[x.key(r, c)]); rows.push({ r, cells, ks: keys.map((k) => keyOf(r, k)) }); }
+    const cmp1 = (k, a, b) => {
+      if (k.by === "fill" || k.by === "color") return k.desc ? b - a : a - b;
+      const ra = rank(a), rb = rank(b);
       if (ra === 3 || rb === 3) return ra - rb;
-      if (ra !== rb) return desc ? rb - ra : ra - rb;
-      const d = ra === 0 ? a.key - b.key : String(a.key).localeCompare(String(b.key), "ko", { numeric: true, sensitivity: "base" });
-      return desc ? -d : d;
-    });
+      if (ra !== rb) return k.desc ? rb - ra : ra - rb;
+      const d = ra === 0 ? a - b : ra === 2 ? Number(a) - Number(b) : String(a).localeCompare(String(b), "ko", cs ? { numeric: true, sensitivity: "variant", caseFirst: "lower" } : { numeric: true, sensitivity: "base" });
+      return k.desc ? -d : d;
+    };
+    rows.sort((a, b) => { for (let i = 0; i < keys.length; i++) { const d = cmp1(keys[i], a.ks[i], b.ks[i]); if (d) return d; } return 0; });
     x.mutate(() => {
       rows.forEach((row, i) => {
         const r = r0 + i;
@@ -199,7 +207,68 @@
       });
       S.sel = g;
     });
-    x.toast(`${x.rangeName({ ...g, r1: r0 })} 를 ${x.colName(col)} 열 ${byColor ? "색 기준" : desc ? "내림차순" : "오름차순"}으로 정렬했습니다${header ? " (첫 줄은 머리글)" : ""}`, 3500);
+    return true;
+  }
+  function sortRange(desc, header, byColor) {  // byColor {k: "fill"|"color", v} - 그 색인 줄을 위로(나머지 순서는 그대로, 엑셀 "색 기준 정렬")
+    const x = X(), p = sortPrep();
+    if (p.g.r2 <= p.g.r1) { x.toast("정렬할 줄이 없습니다"); return; }
+    if (header === undefined) header = p.header;
+    if (!sortBy(p.g, header, [byColor ? { c: p.col, by: byColor.k, v: byColor.v } : { c: p.col, desc: !!desc }])) return;
+    x.toast(`${x.rangeName({ ...p.g, r1: header ? p.g.r1 + 1 : p.g.r1 })} 를 ${x.colName(p.col)} 열 ${byColor ? "색 기준" : desc ? "내림차순" : "오름차순"}으로 정렬했습니다${header ? " (첫 줄은 머리글)" : ""}`, 3500);
+  }
+  /** 정렬 창(엑셀 데이터 → 정렬) - 기준 추가 · 삭제 · 차례 · 열 · 값/셀 색/글꼴 색 · 오름/내림(색 = 위에/아래에) · 머리글 포함 · 대/소문자 구분 */
+  function sortDialog() {
+    const x = X(), S = N().S, sh = x.sheet(), esc = x.esc, d0 = S.deck;
+    if (S.edit) x.endEdit(true);
+    const p = sortPrep(); if (p.g.r2 <= p.g.r1) { x.toast("정렬할 줄이 없습니다"); return; }
+    document.querySelectorAll(".sortDlg").forEach((y) => y.remove());
+    const g = p.g, dlg = document.createElement("div"); dlg.className = "fmtDlg sortDlg";
+    let header = p.header, cs = false, keys = [{ c: p.col, by: "value", desc: false }];
+    const colLabel = (c) => { const h = header ? N().display(N().effCell(sh.cells[x.key(g.r1, c)])) : ""; return h ? `${h} (${x.colName(c)})` : `열 ${x.colName(c)}`; };
+    const colorsIn = (c, k) => { const set = new Set(); for (let r = header ? g.r1 + 1 : g.r1; r <= g.r2; r++) { const v = N().effCell(sh.cells[x.key(r, c)])[k]; if (v) set.add(String(v).toUpperCase()); } return [...set].slice(0, 40); };
+    const draw = () => {
+      const cols = []; for (let c = g.c1; c <= g.c2; c++) cols.push(c);
+      dlg.innerHTML = `<b>정렬 - ${esc(x.rangeName(g))}</b>
+        <div class="row"><button class="chip sm" data-s="add">+ 기준 추가</button><span style="flex:1"></span><label><input type="checkbox" data-k="header"${header ? " checked" : ""}> 내 데이터에 머리글 표시</label><label><input type="checkbox" data-k="cs"${cs ? " checked" : ""}> 대/소문자 구분</label></div>
+        <div class="sec">${keys.map((k, i) => {
+          const isC = k.by !== "value", cl = isC ? colorsIn(k.c, k.by) : [];
+          if (isC && !k.v && cl.length) k.v = cl[0];
+          return `<div class="row" data-i="${i}"><span style="width:58px">${i ? "다음 기준" : "정렬 기준"}</span>
+            <select data-f="c">${cols.map((c) => `<option value="${c}"${c === k.c ? " selected" : ""}>${esc(colLabel(c))}</option>`).join("")}</select>
+            <select data-f="by"><option value="value"${k.by === "value" ? " selected" : ""}>셀 값</option><option value="fill"${k.by === "fill" ? " selected" : ""}>셀 색</option><option value="color"${k.by === "color" ? " selected" : ""}>글꼴 색</option></select>
+            ${isC ? (cl.length ? `<select data-f="v">${cl.map((v) => `<option value="${esc(v)}"${v === k.v ? " selected" : ""} style="background:${esc(v)}">■ ${esc(v)}</option>`).join("")}</select>` : '<span class="hint">이 열에 색이 없습니다</span>')
+              + `<select data-f="desc"><option value="0"${k.desc ? "" : " selected"}>위에 표시</option><option value="1"${k.desc ? " selected" : ""}>아래쪽에 표시</option></select>`
+              : `<select data-f="desc"><option value="0"${k.desc ? "" : " selected"}>오름차순</option><option value="1"${k.desc ? " selected" : ""}>내림차순</option></select>`}
+            <span style="flex:1"></span><button class="chip sm" data-s="up"${i ? "" : " disabled"} title="위로">▲</button><button class="chip sm" data-s="down"${i < keys.length - 1 ? "" : " disabled"} title="아래로">▼</button><button class="chip sm" data-s="del"${keys.length > 1 ? "" : " disabled"} title="기준 삭제">✕</button></div>`;
+        }).join("")}</div>
+        <div class="hint">위 기준이 먼저 - 값이 같으면 다음 기준으로 · 빈 칸은 늘 맨 뒤 · 수식의 상대 참조는 줄과 함께 옮긴다</div>
+        <div class="acts"><span style="flex:1"></span><button class="chip sm" data-s="no">취소</button><button class="chip sm primary" data-s="ok">확인</button></div>`;
+    };
+    draw(); document.body.appendChild(dlg);
+    const close = () => { dlg.remove(); x.focusGrid(); };
+    dlg.addEventListener("change", (e) => {
+      const k = e.target.dataset.k; if (k === "header") { header = e.target.checked; draw(); return; } if (k === "cs") { cs = e.target.checked; return; }
+      const row = e.target.closest("[data-i]"), f = e.target.dataset.f; if (!row || !f) return;
+      const key = keys[+row.dataset.i];
+      if (f === "c") { key.c = +e.target.value; key.v = undefined; } else if (f === "by") { key.by = e.target.value; key.v = undefined; } else if (f === "v") key.v = e.target.value; else if (f === "desc") key.desc = e.target.value === "1";
+      draw();
+    });
+    const ok = () => {
+      const use = keys.filter((k) => k.by === "value" || k.v); if (!use.length) { x.toast("정렬 기준을 고르세요"); return; }
+      close(); if (N().S.deck !== d0) return;
+      if (sortBy(g, header, use, cs)) x.toast(`${x.rangeName({ ...g, r1: header ? g.r1 + 1 : g.r1 })} 를 기준 ${use.length}개로 정렬했습니다${header ? " (첫 줄은 머리글)" : ""}`, 3500);
+    };
+    dlg.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-s]"); if (!b) return;
+      const a = b.dataset.s, row = b.closest("[data-i]"), i = row ? +row.dataset.i : -1;
+      if (a === "ok") { ok(); return; } if (a === "no") { close(); return; }
+      if (a === "add") { const used = new Set(keys.map((k) => k.c)); let c = g.c1; while (used.has(c) && c < g.c2) c++; keys.push({ c, by: "value", desc: false }); }
+      else if (a === "del") keys.splice(i, 1);
+      else if (a === "up" && i > 0) [keys[i - 1], keys[i]] = [keys[i], keys[i - 1]];
+      else if (a === "down" && i < keys.length - 1) [keys[i + 1], keys[i]] = [keys[i], keys[i + 1]];
+      draw();
+    });
+    dlg.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Escape") close(); if (e.key === "Enter" && e.target.tagName !== "SELECT") { e.preventDefault(); ok(); } });
   }
 
   // ---------------------------------------------------------------- 행·열 숨기기(저장)
@@ -539,7 +608,7 @@
     x.openMenu(btn, [
       { label: sh.filter ? "필터 끄기 (Ctrl+Shift+L)" : "필터 켜기 (Ctrl+Shift+L)", act: filterToggle },
       { label: "필터 지우기(모든 조건)", disabled: !(sh.filter && sh.filter.cols), act: filterClear },
-      { label: "다시 적용", disabled: !sh.filter, act: filterReapply },
+      { label: "다시 적용", disabled: !sh.filter, act: filterReapply }, { label: "정렬…", act: sortDialog },  // 사용자 지정 정렬(여러 기준)
       "-",
       { label: "중복된 항목 제거…", act: removeDuplicates }, { label: "텍스트 나누기…(한 열 → 여러 열)", act: textToColumns },
       "-",
@@ -1120,7 +1189,7 @@
     const t = $("#tools"); if (!t || $("#xSort")) return;
     const sep = document.createElement("span"); sep.className = "vsep";
     const sort = document.createElement("button"); sort.className = "ib"; sort.id = "xSort"; sort.title = "정렬 - 지금 열 기준(범위를 고르지 않으면 이어진 데이터 전체, 첫 줄 머리글 자동 판정)"; sort.textContent = "⇅ 정렬 ▾";
-    sort.onclick = () => X().openMenu(sort, [{ label: "오름차순 (가 → 하, 작은 수 → 큰 수)", act: () => sortRange(false) }, { label: "내림차순", act: () => sortRange(true) }]);
+    sort.onclick = () => X().openMenu(sort, [{ label: "오름차순 (가 → 하, 작은 수 → 큰 수)", act: () => sortRange(false) }, { label: "내림차순", act: () => sortRange(true) }, "-", { label: "사용자 지정 정렬…", act: sortDialog }]);  // 여러 기준 · 색 기준 · 대/소문자
     const sum = document.createElement("button"); sum.className = "ib"; sum.title = "자동 합계 (Alt+=) - 위(왼쪽)로 이어진 숫자의 합계"; sum.textContent = "Σ";
     sum.onclick = () => autoSum();
     // 계산(엑셀 수식 → 계산 그룹) - 지금 계산 · 시트 계산 · 전체 다시 계산 · 계산 옵션 ›(자동 · 수동). 수동에서 남은 계산은 상태 줄 '계산'(sheet.js calcMark)
@@ -1153,5 +1222,5 @@
   document.addEventListener("keyup", (e) => { if (X() && e.target === X().ED() && /^(Arrow(Left|Right)|Home|End)$/.test(e.key)) acUpdate(); }, true);
   document.addEventListener("mousedown", (e) => { const it = e.target.closest("#acBox [data-ac]"); if (it) { e.preventDefault(); acPick(it.dataset.ac); } else if (!e.target.closest("#acBox")) acHide(); }, true);
   setInterval(() => { if (X() && !N().S.edit) acHide(); }, 400);
-  window.NexaSheetX = { onSel: () => { onSel(); renderFilterBtns(); renderDv(); dvMarks(); }, onChange: () => { onSel(); renderFilterBtns(); renderDv(); dvMarks(); }, dvCreate, dvClear, dvPick, dvDialog, dvVerdict, dvOk, group, fold, showLevel, condMap, condDialog, condManage, condClear, cfIcon, sortRange, fillDir, findBox, autoSum, hide, renderFilterBtns, onGrid: () => { renderFilterBtns(); renderDv(); dvMarks(); }, filterToggle, filterClear, filterReapply, setCrit, hiddenBy, paintArm, paintOff, paintApply, removeDuplicates, textToColumns };
+  window.NexaSheetX = { onSel: () => { onSel(); renderFilterBtns(); renderDv(); dvMarks(); }, onChange: () => { onSel(); renderFilterBtns(); renderDv(); dvMarks(); }, dvCreate, dvClear, dvPick, dvDialog, dvVerdict, dvOk, group, fold, showLevel, condMap, condDialog, condManage, condClear, cfIcon, sortRange, sortBy, sortDialog, fillDir, findBox, autoSum, hide, renderFilterBtns, onGrid: () => { renderFilterBtns(); renderDv(); dvMarks(); }, filterToggle, filterClear, filterReapply, setCrit, hiddenBy, paintArm, paintOff, paintApply, removeDuplicates, textToColumns };
 })();

@@ -890,6 +890,11 @@
     "참 · 거짓을 내는 수식 - 적용 범위 왼쪽 위 칸 기준(예: =$B2>100 · =MOD(ROW(),2)=0) - 칸마다 상대 참조를 옮겨 계산": "A TRUE/FALSE formula relative to the top-left cell of the range (e.g. =$B2>100 · =MOD(ROW(),2)=0) - relative references move per cell",
     "적용 범위를 A1:B9 꼴로 적으세요": "Enter the range like A1:B9", "값2를 적으세요": "Enter value 2", "수식을 읽을 수 없습니다": "Cannot read the formula",
     "조건부 서식 규칙을 고쳤습니다": "Formatting rule updated", "고른 범위에 조건부 서식이 없습니다": "No conditional formatting in the selection",
+    // ---- 시트 여러 기준 정렬(feat/sheet-xlsx-2)
+    "사용자 지정 정렬…": "Custom sort…", "정렬…": "Sort…", "+ 기준 추가": "+ Add level", "내 데이터에 머리글 표시": "My data has headers", "대/소문자 구분": "Case sensitive",
+    "정렬 기준": "Sort by", "다음 기준": "Then by", "셀 값": "Cell values", "셀 색": "Cell color", "글꼴 색": "Font color", "위에 표시": "On top", "아래쪽에 표시": "On bottom",
+    "오름차순": "Ascending", "내림차순": "Descending", "이 열에 색이 없습니다": "No colors in this column", "기준 삭제": "Delete level", "정렬 기준을 고르세요": "Choose a sort level",
+    "위 기준이 먼저 - 값이 같으면 다음 기준으로 · 빈 칸은 늘 맨 뒤 · 수식의 상대 참조는 줄과 함께 옮긴다": "Upper levels first - ties go to the next level · blanks always last · relative references move with the rows",
     "내어쓰기 - 들여쓰기 한 단계 줄임": "Decrease indent", "들여쓰기 - 한 단계 늘림(셀 서식에서 회전 · 세로 쌓기 · 셀에 맞춤)": "Increase indent (rotation · stacked · shrink to fit in Format cells)",
   });
   en.patterns.push(
@@ -907,7 +912,8 @@
     [/^유효성 규칙 (\d+)개를 지웠습니다$/, "Cleared $1 validation rule(s)"],
     [/^(새 조건부 서식 규칙|조건부 서식 규칙 고치기|조건부 서식 규칙 관리) - (.+)$/, (m, a, b) => `${t(a)} - ${b}`, "whole"],
     [/^(.+) 에 조건부 서식을 걸었습니다$/, "Applied conditional formatting to $1", "whole"], [/^조건부 서식 (\d+)개를 지웠습니다$/, "Cleared $1 conditional formatting rule(s)", "whole"],
-    [/^고른 범위\((.+)\)$/, "Selection ($1)", "whole"], [/^백분율 기준 - 낮은 값부터 (.+)% 에서 다음 아이콘$/, "Percent thresholds - next icon at $1% from the lowest value", "whole"],
+    [/^고른 범위\((.+)\)$/, "Selection ($1)", "whole"], [/^정렬 - ([A-Z]+\d+(?::[A-Z]+\d+)?)$/, "Sort - $1", "whole"],
+    [/^(\S+) 를 기준 (\d+)개로 정렬했습니다( \(첫 줄은 머리글\))?$/, (m, a, n, h) => `Sorted ${a} by ${n} level(s)${h ? " (first row is the header)" : ""}`, "whole"], [/^백분율 기준 - 낮은 값부터 (.+)% 에서 다음 아이콘$/, "Percent thresholds - next icon at $1% from the lowest value", "whole"],
     [/^이 칸에는 (.+)만 넣을 수 있습니다$/, "This cell only accepts $1", "whole"],
     [/^([\s\S]+)\n\n계속할까요\?$/, (m, a) => `${t(a)}\n\nContinue?`, "whole"],
   );
