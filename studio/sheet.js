@@ -2040,6 +2040,64 @@
     });
   }
   /** 행(axis "r")·열("c") 삽입(n>0)·삭제(n<0) - 셀·병합·너비·높이·틀 고정·모든 탭 수식의 참조를 같이 옮긴다 */
+  /** 행·열 삽입·삭제 때 함께 옮길 것 - 숨긴 행·열 · 그룹(outline) · 페이지 설정(인쇄 영역 · 제목 행/열 · 쪽 나누기) · 조건부 서식 · 유효성 · 표(sheet_struct.py _shift_more 와 같은 규칙).
+   *  범위가 통째로 지워지면 그 항목을 뺀다 · 조건부 서식 수식 · 유효성 수식/원본은 이 탭 참조를 수식처럼(rw) */
+  function shiftMore(sh, axis, at, cnt, del, mv, mvRange, rw) {
+    const isR = axis === "r";
+    const idxOf = (k) => (isR ? (/^\d+$/.test(String(k)) ? +k - 1 : null) : /^[A-Za-z]{1,3}$/.test(String(k)) ? colIndex(String(k)) : null), nameOf = (i) => (isR ? String(i + 1) : colName(i));
+    const mvI = (i) => mv(isR ? { r: i, c: 0 } : { r: 0, c: i });
+    const mvKey = (k) => { const i = idxOf(k); if (i === null) return k; const v = mvI(i); return v === null ? null : nameOf(v); };
+    const mvG = (s) => { const g = parseRange(String(s).replace(/\$/g, "")); if (!g) return s; const h = mvRange(g); return h ? rangeName(h) : null; };
+    const mvParts = (s) => { const out = String(s || "").split(/\s+/).filter(Boolean).map(mvG).filter(Boolean); return out.length ? out.join(" ") : null; };
+    const rwv = (v) => { if (typeof v !== "string" || !v) return v; const out = rw(v[0] === "=" ? v : "=" + v); return v[0] === "=" ? out : out.slice(1); };
+    const hk = isR ? "hiddenRows" : "hiddenCols";
+    if (Array.isArray(sh[hk])) { sh[hk] = sh[hk].map(mvKey).filter((y) => y !== null); if (!sh[hk].length) delete sh[hk]; }
+    const ol = sh.outline;
+    if (ol && typeof ol === "object") {
+      const lk = isR ? "rows" : "cols", ck = isR ? "closedRows" : "closedCols";
+      if (ol[lk] && typeof ol[lk] === "object") { const o = {}; for (const [k, v] of Object.entries(ol[lk])) { const y = mvKey(k); if (y !== null) o[y] = v; } ol[lk] = o; }
+      if (Array.isArray(ol[ck])) ol[ck] = ol[ck].map(mvKey).filter((y) => y !== null);
+      for (const k of [lk, ck]) if (k in ol && !(Array.isArray(ol[k]) ? ol[k].length : Object.keys(ol[k] || {}).length)) delete ol[k];
+      if (!Object.keys(ol).length) delete sh.outline;
+    }
+    const pr = sh.print;
+    if (pr && typeof pr === "object") {
+      if (pr.area) { const a = mvParts(pr.area); if (a) pr.area = a; else delete pr.area; }
+      const tk = isR ? "titleRows" : "titleCols", m = (isR ? /^\$?(\d+):\$?(\d+)$/ : /^\$?([A-Za-z]{1,3}):\$?([A-Za-z]{1,3})$/).exec(String(pr[tk] || ""));
+      if (m) {
+        const a = idxOf(m[1]), b = idxOf(m[2]), g = mvRange(isR ? { r1: Math.min(a, b), r2: Math.max(a, b), c1: 0, c2: 0 } : { c1: Math.min(a, b), c2: Math.max(a, b), r1: 0, r2: 0 });
+        if (!g) delete pr[tk]; else pr[tk] = isR ? `${g.r1 + 1}:${g.r2 + 1}` : `${colName(g.c1)}:${colName(g.c2)}`;
+      }
+      const bk = isR ? "rows" : "cols";  // 쪽 나누기 = 이 줄 뒤(1부터) = 다음 쪽 첫 줄(0부터)
+      if (pr.breaks && Array.isArray(pr.breaks[bk])) { pr.breaks[bk] = pr.breaks[bk].map((b) => (typeof b === "number" ? mvI(b) : b)).filter((v) => v !== null); if (!pr.breaks[bk].length) delete pr.breaks[bk]; if (!Object.keys(pr.breaks).length) delete pr.breaks; }
+    }
+    if (Array.isArray(sh.conds)) {
+      sh.conds = sh.conds.filter((cd) => cd && typeof cd === "object").map((cd) => { const rg = mvParts(cd.range); if (!rg) return null; cd.range = rg; if (cd.type === "formula") cd.value = rwv(cd.value); return cd; }).filter(Boolean);
+      if (!sh.conds.length) delete sh.conds;
+    }
+    if (Array.isArray(sh.validations)) {
+      sh.validations = sh.validations.filter((dv) => dv && typeof dv === "object").map((dv) => { const rg = mvParts(dv.range); if (!rg) return null; dv.range = rg; for (const k of ["source", "v1", "v2"]) if (typeof dv[k] === "string") dv[k] = rwv(dv[k]); return dv; }).filter(Boolean);
+      if (!sh.validations.length) delete sh.validations;
+    }
+    if (Array.isArray(sh.tables)) {
+      sh.tables = sh.tables.map((tb) => {
+        const g = tb && typeof tb === "object" ? parseRange(String(tb.ref || "")) : null; if (!g) return tb && typeof tb === "object" ? tb : null;
+        const h = mvRange(g); if (!h) return null;
+        tb.ref = rangeName(h);
+        if (!isR && Array.isArray(tb.cols)) {  // 열 이름 - 지운 열은 빼고 표 안에 넣은 열은 '열n'
+          let cols = tb.cols.filter((_, j) => mvI(g.c1 + j) !== null);
+          if (!del && g.c1 < at && at <= g.c2) {
+            const seen = new Set(cols.map((y) => String(y).toLowerCase())), add = []; let k = 1;
+            while (add.length < cnt) { const nm = `열${cols.length + k}`; k++; if (!seen.has(nm.toLowerCase())) { seen.add(nm.toLowerCase()); add.push(nm); } }
+            const p = at - g.c1; cols = cols.slice(0, p).concat(add, cols.slice(p));
+          }
+          tb.cols = cols;
+        }
+        return tb;
+      }).filter(Boolean);
+      if (!sh.tables.length) delete sh.tables;
+    }
+  }
   function shiftAxis(axis, at, n) {
     (S.struct = S.struct || []).push({ op: (n < 0 ? "delete" : "insert") + (axis === "r" ? "Rows" : "Cols"), tab: sheet().id, at, n: Math.abs(n) });  // 다음 저장에 함께(서버 sheet_struct.py - 같은 규칙)
     mutate(() => {
@@ -2096,6 +2154,7 @@
         if (!raw || typeof raw !== "object" || !raw.f) continue;
         raw.f = rewriteFormula(raw.f, moveRefs(s2));
       }
+      shiftMore(sh, axis, at, cnt, del, mv, mvRange, (f) => rewriteFormula(f, moveRefs(sh)));
       // 이름 정의(엑셀 이름 관리자) - 문서 names·탭 names 의 값도 같은 규칙으로(범위 안에 넣으면 늘고, 지운 칸만 가리키면 #REF!)
       const nameDef = (v, own) => { if (typeof v !== "string" || !v) return v; const f = v[0] === "=" ? v : "=" + v, out = rewriteFormula(f, moveRefs(own)); return v[0] === "=" ? out : out.slice(1); };
       if (S.deck.names && typeof S.deck.names === "object") for (const k of Object.keys(S.deck.names)) S.deck.names[k] = nameDef(S.deck.names[k], null);
