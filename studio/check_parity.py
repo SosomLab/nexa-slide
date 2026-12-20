@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import DECKS, LANGS, STUDIO, bullet_rows, para_spec, bg_spec, font_face, num_hang, code_lines, color_alpha, fill_spec, obj_to_table, resolve_tokens, plan_runs, runs, shape_text_rect, table_edges, table_grid, table_to_obj  # noqa: E402
+from common import ARROW_SIZES, ARROW_TYPES, LINE_DASHES, DECKS, LANGS, STUDIO, bullet_rows, para_spec, bg_spec, font_face, num_hang, code_lines, color_alpha, fill_spec, obj_to_table, resolve_tokens, plan_runs, runs, shape_text_rect, table_edges, table_grid, table_to_obj  # noqa: E402
 
 SAMPLES = [
     {"type": "code", "lang": "python", "text": "def f(x):\n    # 주석\n    return x * 2 + 'a'  # 끝\n"},
@@ -179,6 +179,7 @@ const out = {code: inp.code.map(e => R.codeLines(e).map(l => ({n: l.n, focus: l.
   fills: inp.fills.map(f => R.fillSpec(f)),
   strokes: inp.strokes.map(s => R.colorAlpha(s)),
   shapeNames: R.shapeNames().map(([k]) => k),
+  lineRules: [R.LINE_DASHES, R.ARROW_TYPES, R.ARROW_SIZES],
   shapes: R.shapeNames().flatMap(([k]) => inp.sizes.map(([w, h]) => [k, w, h, R.shapeRect(k, w, h).map(v => Math.floor(v * 1000 + 0.5) / 1000)])),
   conv: inp.conv.map(e => { const o = R.tableToObj(e); const back = R.objToTable(o); return {obj: o, back: back.el, dropped: back.dropped}; }),
   faces: inp.faces.map(v => R.fontFace(v)),
@@ -259,6 +260,7 @@ def main():
           "fills": [fill_spec(f) for f in fills],
           "strokes": [list(color_alpha(s)) for s in strokes],
           "shapeNames": js["shapeNames"],
+          "lineRules": [LINE_DASHES, ARROW_TYPES, ARROW_SIZES],
           "shapes": [[k, w, h, [math.floor(v * 1000 + 0.5) / 1000 for v in shape_text_rect(k, w, h)]] for k in js["shapeNames"] for w, h in SHAPE_SIZES],
           "conv": [(lambda o: {"obj": o, "back": obj_to_table(o)[0], "dropped": obj_to_table(o)[1]})(table_to_obj(e)) for e in CONV_SAMPLES],
           "faces": [font_face(v) for v in FACE_SAMPLES],

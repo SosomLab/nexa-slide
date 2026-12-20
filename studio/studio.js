@@ -895,7 +895,7 @@
       h += sw("color", "━", "선 색", el.color, "on-surface") + `
         <input class="num" type="number" min="0.5" max="20" step="0.5" data-f="width" value="${el.width || 2}" title="두께(px)">
         <button class="ib" data-f="head" title="화살 머리 - 누를 때마다 바뀜">${{ none: "-", end: "→", start: "←", both: "↔" }[el.head || (el.type === "arrow" ? "end" : "none")]}</button>
-        <button class="ib" data-f="dash" title="선 모양 - 누를 때마다 바뀜">${{ solid: "실선", dash: "파선", dot: "점선" }[el.dash || "solid"]}</button>` + lsw();
+        <button class="ib" data-f="dash" title="선 모양 - 누를 때마다 바뀜">${{ solid: "실선", dash: "파선", dot: "점선" }[el.dash || "solid"] || "기타"}</button>` + lsw();
     }
     if (t === "code") h += `${vsep}<button class="ib" data-f="lang" title="코드 언어 - ${el.lang ? esc(langLabel(Render.langOf(el))) : "지정 안 함(SQL 색)"}">${el.lang ? esc(langLabel(Render.langOf(el))) : "언어"} ▾</button><button class="ib${el.lineNo === false ? "" : " on"}" data-f="lineno" title="줄 번호">#</button><button class="ib" data-f="copy" title="코드를 클립보드에 복사">📋</button>`;
     // 공통 - 링크(선 제외) · 그림자(면이 있는 것·그림) · 회전·뒤집기
@@ -1124,7 +1124,7 @@
         { h: "세로 정렬" }, ...[["top", "위"], ["middle", "가운데"], ["bottom", "아래"]].map(([k, l]) => ({ label: l, on: va === k, act: () => mutate((x) => { x.valign = k; }, (x) => TEXTY.has(x.type)) })),
       ]);
     }
-    if (f === "head") { const o = ["none", "end", "start", "both"], v = o[(o.indexOf(el.head || (el.type === "arrow" ? "end" : "none")) + 1) % 4]; mutate((x) => { x.head = v; }, isLine); }
+    if (f === "head") { const o = ["none", "end", "start", "both"], v = o[(o.indexOf(el.head || (el.type === "arrow" ? "end" : "none")) + 1) % 4]; mutate((x) => setHead(x, v), isLine); }
     if (f === "dash") { const o = ["solid", "dash", "dot"], v = o[(o.indexOf(el.dash || "solid") + 1) % 3]; mutate((x) => { x.dash = v; }, isLine); if (window.NexaColor) NexaColor.lineMerge({ dash: v }); }
     if (f === "lstyle" && window.NexaColor) {  // 선 모양 분리형 - 왼쪽 = 마지막 굵기 · 모양(선 · 테두리 있는 도형 모두) · 오른쪽 = 목록(고른 한 가지만 걸고 마지막 설정에 합친다)
       const put = (v) => mutate((x) => {
@@ -1518,7 +1518,7 @@
         <div class="row"><button class="chip sm" data-imgpick="1" title="새 그림 파일을 올려 이 자리에 바꿔 넣습니다(폭 유지, 높이는 비율로)">그림 바꾸기</button>${el.mermaid != null ? `<button class="chip sm" data-mermaid="1" title="mermaid 코드를 고쳐 다시 그립니다(폭 유지)">다이어그램 코드 수정</button>` : ""}<span class="hint" style="margin:0">assetRoot 기준 경로 · 모서리 핸들은 비율 유지</span></div></div>`;
     // 선·화살표 - 선 종류 · 선 색 · 굵기는 공용 칸(페이지·시트의 선과 같은 이름 · 순서 · 컨트롤). 머리는 슬라이드 고유 칸(선에도 있다)이라 뒤에 - 공용 머리 칸(head)은 no 로 뺀다
     if (isLine(el)) h += `<div class="sec"><h3>선</h3><div class="pp" data-nsp="1">${NexaShape.rows(toShape(el), { unit: "px", lwUnit: "px", lw0: 2, no: ["head", ...(/^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(el.color || "") ? [] : ["lalpha"])] })}</div>
-        ${seg("머리", "head", el, [["none", "없음"], ["end", "끝"], ["start", "시작"], ["both", "양쪽"]], el.type === "arrow" ? "end" : "none")}</div>`;
+        ${seg("머리", "head", el, [["none", "없음"], ["end", "끝"], ["start", "시작"], ["both", "양쪽"]], el.type === "arrow" ? "end" : "none")}${el.type === "curve" ? "" : lineMoreRows(el)}</div>`;
     if (el.type === "code") { const lk = Render.langOf(el), ln = el.lineNo !== false; h += `<div class="sec"><h3>코드</h3>${fontInfoHtml(el)}<textarea data-k="text" style="min-height:160px">${esc(el.text || "")}</textarea>
         <div class="row"><label>언어</label><label class="switch" style="margin:0 8px 0 0" title="캔버스 코드 블록 오른쪽 위 언어 이름표 표시 여부(편집 화면에만, 모든 코드 블록 공통)"><input type="checkbox" data-langtag="1"${LS.get("langTag", "1") === "1" ? " checked" : ""}><span class="track"></span></label>
           <input type="search" list="langList" data-lang="1" value="${el.lang ? esc(langLabel(lk)) : ""}" placeholder="언어 찾기 - 예: bash, c#, json, rust" title="입력하면 목록이 좁혀집니다 - 이름·별칭(sh, cs, js, py …)으로 찾기" style="flex:1;min-width:0"></div>
@@ -1587,9 +1587,34 @@
     catch (e) { const ta = document.createElement("textarea"); ta.value = t; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove(); }
     toast(`클립보드에 복사했습니다 (${t.split("\n").length}줄)`);
   }
+  /** 선 자세히(슬라이드 선 · 화살표) - 선 모양 9종 · 선 경로(직선 · 꺾인 · 굽은 연결선) · 양 끝 화살촉 종류 · 크기(render.js LINE_DASHES · ARROW_TYPES · ARROW_SIZES) */
+  const LINE_DASH_KO = [["solid", "실선"], ["dash", "파선"], ["dot", "점선"], ["sysDash", "짧은 파선"], ["dashDot", "파선-점선"], ["lgDash", "긴 파선"], ["lgDashDot", "긴 파선-점선"], ["lgDashDotDot", "긴 파선-점선-점선"]];
+  const LINE_ROUTE_KO = [["", "직선"], ["elbow", "꺾인 연결선"], ["elbowV", "꺾인 연결선(세로 먼저)"], ["curved", "굽은 연결선"], ["curvedV", "굽은 연결선(세로 먼저)"]];
+  const ARROW_KO = [["none", "없음"], ["triangle", "삼각형"], ["arrow", "열린 화살표"], ["stealth", "스텔스"], ["diamond", "마름모"], ["oval", "원"]], ARROW_SIZE_KO = [["sm", "작게"], ["med", "보통"], ["lg", "크게"]];
+  function lineMoreRows(el) {
+    const opt = (list, cur) => list.map(([k, l]) => `<option value="${k}"${cur === k ? " selected" : ""}>${esc(l)}</option>`).join("");
+    const end = (key, label) => { const a = Render.arrowOf(el, key === "arrowStart" ? "start" : "end") || { type: "none", size: "med" };
+      return `<div class="row"><label>${label}</label><select data-k="${key}.type">${opt(ARROW_KO, a.type)}</select><select data-k="${key}.size">${opt(ARROW_SIZE_KO, a.size)}</select></div>`; };
+    return `<div class="row"><label>선 모양</label><select data-k="dash">${opt(LINE_DASH_KO, el.dash || "solid")}</select></div>
+      <div class="row"><label>선 경로</label><select data-k="route">${opt(LINE_ROUTE_KO, el.route || "")}</select></div>${end("arrowStart", "시작 화살촉")}${end("arrowEnd", "끝 화살촉")}`;
+  }
+  /** 화살 머리(head) 바꾸기 - 화살촉을 따로 고른 끝(arrowStart · arrowEnd)이 새 head 와 어긋나면 그 끝은 옛 꼴(head 따름)로 되돌린다 */
+  function setHead(x, v) {
+    x.head = v;
+    for (const [key, end] of [["arrowStart", "start"], ["arrowEnd", "end"]]) if (x[key] && (x[key].type !== "none") !== (v === "both" || v === end)) delete x[key];
+  }
   function setProp(el, k, v) {
     if (["x", "y", "w", "h", "x1", "y1", "x2", "y2", "size", "subSize", "lineHeight", "width", "gap", "start", "rot", "effectLevel", "strokeWidth", "frameWidth", "spaceBefore", "spaceAfter", "indentLeft", "indentFirst"].includes(k)) { if (v === "" || v == null || (k === "rot" && +v === 0)) delete el[k]; else el[k] = +v; }
     else if (k === "strokeDash") { if (v && v !== "solid") el.strokeDash = v; else delete el.strokeDash; }
+    else if (k === "head" && isLine(el)) setHead(el, v);
+    else if (k === "route") { if (v) el.route = v; else delete el.route; }  // 선 경로(꺾인 · 굽은 연결선)
+    else if (k === "dash" && isLine(el)) { if (v && v !== "solid") el.dash = v; else delete el.dash; }
+    else if (/^arrow(Start|End)\.(type|size)$/.test(k)) {  // 화살촉 - 한 끝을 고치면 그 끝을 {type, size} 로 적고 head(옛 필드)도 맞춘다
+      const [key, part] = k.split("."), end = key === "arrowStart" ? "start" : "end", cur = Render.arrowOf(el, end) || { type: "none", size: "med" };
+      el[key] = { ...cur, [part]: v };
+      const has = (e) => !!Render.arrowOf(el, e), hs = has("start"), he = has("end");
+      el.head = hs && he ? "both" : hs ? "start" : he ? "end" : "none";
+    }
     else if (k === "gridLines") { if (v === "on") el.gridLines = true; else delete el.gridLines; }  // 표 격자(모든 칸 테두리)
     else if (k === "banding") { if (v === "on") el.banding = true; else delete el.banding; }
     else if (k.startsWith("style.")) {  // 표 객체의 style.* (크기·머리 면·머리 글자·선 색·격자·머리 행)

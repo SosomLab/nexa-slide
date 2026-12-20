@@ -737,7 +737,9 @@
     return s;
   }
   /** 선 모양 dash(solid·dash·dot) → SVG stroke-dasharray (선 요소 lineSvg 와 같은 간격, PPTX prstDash dash·sysDot) */
-  const dashArray = (d, w) => (d === "dot" ? `${w} ${w}` : d && d !== "solid" ? `${w * 4} ${w * 3}` : "");
+  /** 선 모양(dash · strokeDash) → 굵기 배수 무늬 - PowerPoint prstDash 와 같은 이름 · 무늬(dash · dot 은 옛 값 그대로: dot = sysDot). common.LINE_DASHES 와 같은 목록(check_parity) */
+  const LINE_DASHES = { solid: [], dash: [4, 3], dot: [1, 1], sysDash: [3, 1], sysDot: [1, 1], dashDot: [4, 3, 1, 3], lgDash: [8, 3], lgDashDot: [8, 3, 1, 3], lgDashDotDot: [8, 3, 1, 3, 1, 3] };
+  const dashArray = (d, w) => (!d || d === "solid" ? "" : (typeof d === "string" && Object.prototype.hasOwnProperty.call(LINE_DASHES, d) ? LINE_DASHES[d] : LINE_DASHES.dash).map((k) => w * k).join(" "));
   /** 도형(rect·pill·ellipse·글 상자) 테두리의 점선·파선 - box-shadow 는 점선을 못 그려 안쪽 선 자리에 SVG 로 */
   function strokeDashSvg(el, shape) {
     const sw = +el.strokeWidth || 1, da = dashArray(el.strokeDash, sw);
@@ -1113,18 +1115,63 @@
     };
     if (head === "end" || head === "both") { bx = x2 - ux * hl * 0.9; by = y2 - uy * hl * 0.9; polys += tri(x2, y2, ux, uy); }
     if (head === "start" || head === "both") { ax = x1 + ux * hl * 0.9; ay = y1 + uy * hl * 0.9; polys += tri(x1, y1, -ux, -uy); }
-    const dash = el.dash === "dot" ? `stroke-dasharray="${w} ${w}"` : el.dash && el.dash !== "solid" ? `stroke-dasharray="${w * 4} ${w * 3}"` : "";
+    const dash = dashArray(el.dash, w) ? `stroke-dasharray="${dashArray(el.dash, w)}"` : "";
     return `<line x1="${ax}" y1="${ay}" x2="${bx}" y2="${by}" stroke="${c}" stroke-width="${w}" ${dash}/>${polys}`;
   }
+  /** 화살촉 종류 · 크기(a:headEnd · a:tailEnd type · w · len) - 크기 배수(굵기 × k - lg 5 = 옛 삼각 머리 크기). common.ARROW_TYPES · ARROW_SIZES 와 같다 */
+  const ARROW_TYPES = ["none", "triangle", "arrow", "stealth", "diamond", "oval"], ARROW_SIZES = { sm: 2, med: 3, lg: 5 };
+  /** 한 끝의 화살촉 {type, size} | null - arrowStart · arrowEnd({type, size?}) 가 있으면 그것, 없으면 옛 head(삼각 · 크게) */
+  function arrowOf(el, end) {
+    const o = el[end === "start" ? "arrowStart" : "arrowEnd"];
+    if (o && typeof o === "object") return ARROW_TYPES.includes(o.type) && o.type !== "none" ? { type: o.type, size: o.size in ARROW_SIZES ? o.size : "med" } : null;
+    const head = el.head || (el.type === "arrow" ? "end" : "none");
+    return head === "both" || head === end ? { type: "triangle", size: "lg" } : null;
+  }
+  /** 선 경로(route: elbow · elbowV 꺾인 연결선 · curved · curvedV 굽은 연결선 - 꺾임 50% · V = 세로 먼저) → 점들(꺾임) 또는 3차 곡선 조각 */
+  function routeGeom(route, x1, y1, x2, y2) {
+    const v = /V$/.test(route), xm = (x1 + x2) / 2, ym = (y1 + y2) / 2;
+    if (/^elbow/.test(route)) return { pts: v ? [[x1, y1], [x1, ym], [x2, ym], [x2, y2]] : [[x1, y1], [xm, y1], [xm, y2], [x2, y2]] };
+    if (/^curved/.test(route)) return { cubic: v ? [[x1, y1], [x1, (y1 + ym) / 2], [x1 + (x2 - x1) / 4, ym], [xm, ym], [x1 + (3 * (x2 - x1)) / 4, ym], [x2, (ym + y2) / 2], [x2, y2]]
+      : [[x1, y1], [(x1 + xm) / 2, y1], [xm, y1 + (y2 - y1) / 4], [xm, ym], [xm, y1 + (3 * (y2 - y1)) / 4], [(xm + x2) / 2, y2], [x2, y2]] };
+    return { pts: [[x1, y1], [x2, y2]] };
+  }
+  /** 새 선(종류 route · 화살촉 arrowStart/arrowEnd 중 하나라도 있을 때) - 경로 + 화살촉. 옛 선은 lineSvg 그대로(바이트 같음) */
+  function lineSvg2(el, ox, oy) {
+    const x1 = el.x1 - ox, y1 = el.y1 - oy, x2 = el.x2 - ox, y2 = el.y2 - oy, w = +el.width || 2, c = strokeCss(el.color || "on-surface");
+    const g = routeGeom(el.route, x1, y1, x2, y2), P = (g.pts || g.cubic).map((q) => q.slice());
+    const dirAt = (end) => {  // 끝 쪽 접선(바깥 방향 단위 벡터) - 길이 0 인 조각은 건너뛴다
+      const seq = end === "end" ? P.slice().reverse() : P, [tx, ty] = seq[0];
+      for (let i = 1; i < seq.length; i++) { const dx = tx - seq[i][0], dy = ty - seq[i][1], l = Math.hypot(dx, dy); if (l > 1e-6) return [dx / l, dy / l]; }
+      return end === "end" ? [1, 0] : [-1, 0];
+    };
+    let marks = "";
+    for (const end of ["start", "end"]) {
+      const a = arrowOf(el, end); if (!a) continue;
+      const k = ARROW_SIZES[a.size], hl = w * k, hw = w * k, [ux, uy] = dirAt(end), i = end === "end" ? P.length - 1 : 0, [tx, ty] = P[i], nx = -uy * hw / 2, ny = ux * hw / 2;
+      const pt = (d, n) => `${R2(tx - ux * d + nx * n)},${R2(ty - uy * d + ny * n)}`;
+      let cut = 0;
+      if (a.type === "triangle") { marks += `<polygon points="${pt(0, 0)} ${pt(hl, 1)} ${pt(hl, -1)}" fill="${c}"/>`; cut = hl * 0.9; }
+      else if (a.type === "stealth") { marks += `<polygon points="${pt(0, 0)} ${pt(hl, 1)} ${pt(hl * 0.6, 0)} ${pt(hl, -1)}" fill="${c}"/>`; cut = hl * 0.55; }
+      else if (a.type === "arrow") { marks += `<polyline points="${pt(hl, 1)} ${pt(0, 0)} ${pt(hl, -1)}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linejoin="miter"/>`; cut = w / 2; }
+      else if (a.type === "diamond") marks += `<polygon points="${pt(-hl / 2, 0)} ${pt(0, 1)} ${pt(hl / 2, 0)} ${pt(0, -1)}" fill="${c}"/>`;
+      else if (a.type === "oval") marks += `<ellipse cx="${R2(tx)}" cy="${R2(ty)}" rx="${R2(hl / 2)}" ry="${R2(hw / 2)}" transform="rotate(${R2(Math.atan2(uy, ux) * 180 / Math.PI)} ${R2(tx)} ${R2(ty)})" fill="${c}"/>`;
+      P[i] = [tx - ux * cut, ty - uy * cut];  // 선 끝을 화살촉 안쪽까지만(촉 끝이 선 굵기로 뭉개지지 않게)
+    }
+    const d = g.cubic ? `M${R2(P[0][0])} ${R2(P[0][1])}C${P.slice(1, 4).map((q) => `${R2(q[0])} ${R2(q[1])}`).join(" ")}C${P.slice(4).map((q) => `${R2(q[0])} ${R2(q[1])}`).join(" ")}`
+      : "M" + P.map((q) => `${R2(q[0])} ${R2(q[1])}`).join("L");
+    const da = dashArray(el.dash, w);
+    return `<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linejoin="round"${da ? ` stroke-dasharray="${da}"` : ""}/>${marks}`;
+  }
+  const isNewLine = (el) => !!(el.route || el.arrowStart || el.arrowEnd);
   function elLine(el) {
     const m = 20; // 화살 머리가 상자 밖으로 나가도 보이게
-    return `<svg class="rs-svg" style="left:${-m}px;top:${-m}px" width="${Math.max(1, el.w) + 2 * m}" height="${Math.max(1, el.h) + 2 * m}">${lineSvg(el, el.x - m, el.y - m)}</svg>`;
+    return `<svg class="rs-svg" style="left:${-m}px;top:${-m}px" width="${Math.max(1, el.w) + 2 * m}" height="${Math.max(1, el.h) + 2 * m}">${(isNewLine(el) ? lineSvg2 : lineSvg)(el, el.x - m, el.y - m)}</svg>`;
   }
 
   /** 곡선(꺾은선 근사): points = 요소 상자 기준 [[x,y],…], head = end/none - 화살 머리는 마지막 선분 방향 */
   function elCurve(el) {
     const m = 20, pts = el.points || [], w = +el.width || 2, c = strokeCss(el.color || "on-surface");
-    const dash = el.dash === "dot" ? `stroke-dasharray="${w} ${w}"` : el.dash && el.dash !== "solid" ? `stroke-dasharray="${w * 4} ${w * 3}"` : "";
+    const dash = dashArray(el.dash, w) ? `stroke-dasharray="${dashArray(el.dash, w)}"` : "";
     if (pts.length < 2) return "";
     const P = pts.map(([x, y]) => [x + m, y + m]);
     let polys = "";
@@ -1337,7 +1384,7 @@
 .rs-cell>.rs-ct{white-space:pre-wrap;word-break:keep-all;flex:1}`;
   }
 
-  const api = { setLazy, setDeckFonts, presetFonts, fontRole, fontFace, fontNames, setTokens, setLangs, langOf, color, colorAlpha, fillSpec, fillCss, radius, runs, plain, markEsc, markUnesc, markJoin, markWrap, markItalic, hlSQL, hlPython, codeLines, planRuns, tableGrid, tableMerges, resolveEdges, tableEdges, chartAxis, chartData, chartFmt, comboLines, tableToObj, objToTable, iconNames, bulletRows, bulletNum, numHang, markerNum, numLabel, paraSpec, BULLET_LVL, bgSpec, bgCss, shapePath, shapeNames, shapeRect, strokeCss, renderElement, renderSlide, css, esc, lineBox };
+  const api = { setLazy, setDeckFonts, presetFonts, fontRole, fontFace, fontNames, setTokens, setLangs, langOf, color, colorAlpha, fillSpec, fillCss, radius, runs, plain, markEsc, markUnesc, markJoin, markWrap, markItalic, hlSQL, hlPython, codeLines, planRuns, tableGrid, tableMerges, resolveEdges, tableEdges, chartAxis, chartData, chartFmt, comboLines, tableToObj, objToTable, iconNames, bulletRows, bulletNum, numHang, markerNum, numLabel, paraSpec, BULLET_LVL, bgSpec, bgCss, LINE_DASHES, ARROW_TYPES, ARROW_SIZES, arrowOf, routeGeom, shapePath, shapeNames, shapeRect, strokeCss, renderElement, renderSlide, css, esc, lineBox };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.Render = api;
 })(typeof window !== "undefined" ? window : globalThis);

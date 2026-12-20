@@ -15,7 +15,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common import (cur_fonts, line_dash, font_face, font_role, use_fonts, BULLET_HEAVY, BULLET_LVL, para_spec, table_edges, CODE_GUTTER_W, CODE_PAD_Y, OUT, REPO, HL_ROLE, bullet_rows, num_hang, code_lines, code_style, color, color_alpha, fill_spec, bg_spec, load_deck,  # noqa: E402
-                    pad_of, plan_runs, radius, runs, safe_id, table_grid, tokens, PRESET_GEOM)
+                    pad_of, plan_runs, radius, runs, safe_id, table_grid, tokens, PRESET_GEOM, LINE_ROUTES, arrow_of, prst_dash)
 
 from lxml import etree  # noqa: E402  (python-pptx 의존성)
 from pptx import Presentation  # noqa: E402
@@ -323,7 +323,7 @@ def shape_fill_line(shape, el):
         d = el.get("strokeDash")
         if d and d != "solid":  # 도형 테두리 점선·파선(render.js strokeDashSvg 와 같은 간격 - 선 요소의 dash 와 같은 값)
             from pptx.enum.dml import MSO_LINE_DASH_STYLE
-            shape.line.dash_style = MSO_LINE_DASH_STYLE.ROUND_DOT if d == "dot" else MSO_LINE_DASH_STYLE.DASH
+            shape.line.dash_style = MSO_LINE_DASH_STYLE.from_xml(prst_dash(d))  # dot = sysDot(ROUND_DOT) · dash · 그 밖 prstDash 같은 이름(common.LINE_DASHES)
     else:
         shape.line.fill.background()
 
@@ -608,7 +608,14 @@ def do_line(slide, el, page):
     x1, y1, x2, y2 = (el.get(k) for k in ("x1", "y1", "x2", "y2"))
     if x1 is None:
         x1, y1, x2, y2 = el["x"], el["y"], el["x"] + el["w"], el["y"] + el["h"]
-    c = slide.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, E(x1), E(y1), E(x2), E(y2))
+    route = el.get("route") if el.get("route") in LINE_ROUTES else None
+    if route and route.endswith("V"):  # 세로 먼저 = 가로 먼저 연결선을 90° 돌린 것 - 가운데를 축으로 끝점을 거꾸로 돌려 놓고 rot 5400000
+        cx, cy = (x1 + x2) / 2, (y1 + y2) / 2
+        x1, y1, x2, y2 = cx + (y1 - cy), cy - (x1 - cx), cx + (y2 - cy), cy - (x2 - cx)
+    kind = MSO_CONNECTOR.ELBOW if route in ("elbow", "elbowV") else MSO_CONNECTOR.CURVE if route in ("curved", "curvedV") else MSO_CONNECTOR.STRAIGHT
+    c = slide.shapes.add_connector(kind, E(x1), E(y1), E(x2), E(y2))
+    if route and route.endswith("V"):
+        c._element.spPr.find(qn("a:xfrm")).set("rot", "5400000")
     strip_style(c)
     style_line(c.line._get_or_add_ln(), el)
     return c
@@ -636,15 +643,13 @@ def style_line(ln, el):
     sf = etree.SubElement(ln, qn("a:solidFill"))
     hexv, a = stroke_rgb(el.get("color", "on-surface"))
     alpha_el(rgb_el(sf, hexv), a)  # #RRGGBBAA 면 a:alpha(0.22.23)
-    if el.get("dash") and el["dash"] != "solid":
-        etree.SubElement(ln, qn("a:prstDash")).set("val", "sysDot" if el["dash"] == "dot" else "dash")
-    head = el.get("head", "end" if el["type"] == "arrow" else "none")
-    if head in ("start", "both"):
-        he = etree.SubElement(ln, qn("a:headEnd"))
-        he.set("type", "triangle"), he.set("w", "lg"), he.set("len", "lg")
-    if head in ("end", "both"):
-        te = etree.SubElement(ln, qn("a:tailEnd"))
-        te.set("type", "triangle"), te.set("w", "lg"), te.set("len", "lg")
+    if prst_dash(el.get("dash")):
+        etree.SubElement(ln, qn("a:prstDash")).set("val", prst_dash(el["dash"]))  # dot = sysDot · dash · 그 밖 같은 이름(common.LINE_DASHES)
+    for end, tag in (("start", "a:headEnd"), ("end", "a:tailEnd")):  # 화살촉 - arrowStart · arrowEnd {type, size} 또는 옛 head(삼각 · lg)
+        a = arrow_of(el, end)
+        if a:
+            he = etree.SubElement(ln, qn(tag))
+            he.set("type", a["type"]), he.set("w", a["size"]), he.set("len", a["size"])
 
 
 def _cell_border(tcPr, side, col=None, w_px=1, dash=None):
@@ -1429,13 +1434,18 @@ def selftest(out):
         {"id": "s04", "bg": {"image": "assets/brand/logo.png"}, "elements": []},  # 배경 그림(작업 공간에 있으면 blipFill · cover)
         {"id": "s05", "bg": "#123456", "elements": []},  # 글자 bg 는 전과 같은 단색
         {"id": "s06", "elements": [{"id": f"g{i:02d}", "type": "shape", "shape": k, "x": 20 + (i % 9) * 140, "y": 20 + (i // 9) * 140, "w": 120, "h": 100,
-                                    "fill": "primary", "stroke": "#000000", "text": "가" if i % 2 else ""} for i, k in enumerate(PRESET_GEOM)]}]}  # 프리셋 기하 43종 → prstGeom
+                                    "fill": "primary", "stroke": "#000000", "text": "가" if i % 2 else ""} for i, k in enumerate(PRESET_GEOM)]},  # 프리셋 기하 43종 → prstGeom
+        {"id": "s07", "elements": [  # 선 - 모양 · 화살촉 종류/크기 · 꺾인(세로 먼저) · 굽은 연결선
+            {"id": "l1", "type": "arrow", "x1": 40, "y1": 40, "x2": 400, "y2": 40, "width": 2, "head": "both", "dash": "lgDashDot", "arrowStart": {"type": "stealth", "size": "sm"}, "arrowEnd": {"type": "oval"}},
+            {"id": "l2", "type": "line", "x1": 40, "y1": 100, "x2": 400, "y2": 300, "width": 2, "route": "elbowV", "dash": "dot"},
+            {"id": "l3", "type": "arrow", "x1": 500, "y1": 100, "x2": 800, "y2": 300, "width": 2, "head": "end", "route": "curved"}]}]}
     out = Path(out)
     export(deck, out)
     with zipfile.ZipFile(out) as z:
         xml = z.read("ppt/slides/slide1.xml").decode("utf-8")
         xml2 = z.read("ppt/slides/slide2.xml").decode("utf-8")
         xml6 = z.read("ppt/slides/slide6.xml").decode("utf-8")
+        xml7 = z.read("ppt/slides/slide7.xml").decode("utf-8")
         bgs = [(re.search(r"<p:bg>.*?</p:bg>", z.read(f"ppt/slides/slide{k}.xml").decode("utf-8"), re.S) or re.search("$", "")).group(0) for k in (1, 3, 4, 5)]
     logo = REPO / "assets/brand/logo.png"
     p01 = (re.search(r"<p:sp>(?:(?!</p:sp>).)*name=\"p01 .*?</p:sp>", xml2, re.S) or re.search("$", "")).group(0)
@@ -1505,6 +1515,11 @@ def selftest(out):
          if logo.is_file() else "<a:solidFill>" in bgs[2]),
     ]
     checks.append(("프리셋 기하 43종 → prstGeom prst 이름 그대로(차례대로)", re.findall(r'<a:prstGeom prst="([A-Za-z0-9]+)"', xml6) == list(PRESET_GEOM) and len(PRESET_GEOM) == 43))
+    cx7 = re.findall(r"<p:cxnSp>.*?</p:cxnSp>", xml7, re.S)
+    checks.append(("선 모양 · 화살촉 종류 · 크기 → prstDash · headEnd · tailEnd", len(cx7) == 3 and '<a:prstDash val="lgDashDot"/><a:headEnd type="stealth" w="sm" len="sm"/><a:tailEnd type="oval" w="med" len="med"/>' in cx7[0]))
+    checks.append(("꺾인 연결선(세로 먼저) → bentConnector3 + rot 5400000 · 점선 sysDot", len(cx7) == 3 and '<a:prstGeom prst="bentConnector3">' in cx7[1] and 'rot="5400000"' in cx7[1]
+                   and '<a:prstDash val="sysDot"/>' in cx7[1] and "<a:headEnd" not in cx7[1] and "<a:tailEnd" not in cx7[1]))
+    checks.append(("굽은 연결선 → curvedConnector3 · 옛 화살 머리는 삼각 lg", len(cx7) == 3 and '<a:prstGeom prst="curvedConnector3">' in cx7[2] and '<a:tailEnd type="triangle" w="lg" len="lg"/>' in cx7[2]))
     bad = [n for n, ok in checks if not ok]
     print("selftest: " + ("모두 통과 " + str([n for n, _ in checks]) if not bad else "실패 " + str(bad)))
     return 0 if not bad else 1

@@ -31,7 +31,7 @@ import zipfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import BULLET_LVL, DECKS, NUM_STYLES, OUT, PRESET_GEOM, REPO, WORKSPACE, num_label  # noqa: E402
+from common import ARROW_SIZES, ARROW_TYPES, BULLET_LVL, DECKS, NUM_STYLES, OUT, PRESET_GEOM, REPO, WORKSPACE, num_label  # noqa: E402
 from markup_esc import mark_edges, mark_esc, mark_italic, mark_join, mark_unesc, mark_wrap  # noqa: E402 - 표기 막기 · 잇기(render.js 와 같은 규칙)
 
 SLIDE_W = 1280  # 덱 좌표계(docs/deck-format.md) - PPTX 폭을 여기에 맞춰 환산
@@ -717,6 +717,10 @@ def _is_diagram(sh):
 EMU_PX = 9525  # 선 두께 EMU → px(export_pptx PX 와 같다 - 슬라이드 크기와 무관)
 DASH_OF = {"dash": "dash", "lgDash": "dash", "sysDash": "dash", "dashDot": "dash", "lgDashDot": "dash", "lgDashDotDot": "dash", "sysDashDot": "dash", "sysDashDotDot": "dash",
            "sysDot": "dot", "dot": "dot"}  # a:prstDash → 덱 선 종류(dash 긴 점선 · dot 점선 · 그 밖 실선)
+# 선 · 도형 테두리(슬라이드 선 · 도형만 - 표 칸 선은 DASH_OF)는 prstDash 를 그대로(common.LINE_DASHES) - sysDot · dot = 덱 dot(옛 왕복) · sys 점쇄선은 가까운 것
+DASH_FULL = {"dash": "dash", "sysDash": "sysDash", "sysDot": "dot", "dot": "dot", "dashDot": "dashDot", "lgDash": "lgDash", "lgDashDot": "lgDashDot",
+             "lgDashDotDot": "lgDashDotDot", "sysDashDot": "dashDot", "sysDashDotDot": "lgDashDotDot"}
+ROUTE_OF = {"bentConnector3": "elbow", "curvedConnector3": "curved"}  # 연결선 프리셋 → 덱 선 경로(꺾임 50% · 붙음 정보는 버리고 끝점 좌표만)
 PRST_CLR = {"black": "000000", "white": "FFFFFF", "red": "FF0000", "green": "008000", "blue": "0000FF", "yellow": "FFFF00", "gray": "808080"}
 _P = "{http://schemas.openxmlformats.org/presentationml/2006/main}"
 
@@ -1219,6 +1223,11 @@ def _shape_style(sh, item, theme):
             item["line"] = v
         ln = sp_pr.find(f"{_A}ln") if sp_pr is not None else None
         item["heads"] = [ln is not None and ln.find(f"{_A}{k}") is not None and (ln.find(f"{_A}{k}").get("type") or "none") != "none" for k in ("headEnd", "tailEnd")]
+        item["ends"] = [{"type": e.get("type"), "w": e.get("w") or "med", "len": e.get("len") or "med"} if h else None
+                        for h, e in zip(item["heads"], (ln.find(f"{_A}{k}") if ln is not None else None for k in ("headEnd", "tailEnd")))]  # 화살촉 종류 · 크기
+        _dash_full(ln, item)
+        if item.get("prst") in ROUTE_OF:
+            item["route"] = ROUTE_OF[item["prst"]]
         return
     f, unsupported = _fill(sp_pr, style, theme)
     if f is not None:
@@ -1227,6 +1236,7 @@ def _shape_style(sh, item, theme):
         item["fillSkipped"] = unsupported
     v = _line_style(sp_pr, style, theme)
     item["line"] = v if v is not None else "none"
+    _dash_full(sp_pr.find(f"{_A}ln") if sp_pr is not None else None, item)
     if item.get("prst") == "roundRect":
         gd = el.find(f".//{_A}prstGeom/{_A}avLst/{_A}gd")
         try:
@@ -1239,6 +1249,13 @@ def _shape_style(sh, item, theme):
     item.update(fx)  # 그림자(shadow) · 광선(effect glow) · 부드러운 가장자리(effect softEdge) - 덱 EFFECT 에 있는 것만
     if lost:
         item["effectSkipped"] = lost  # 안쪽 그림자 · 반사 · 3차원 등 - 옮기지 않는다(개수)
+
+
+def _dash_full(ln, item):
+    """선 · 도형 테두리의 선 모양을 prstDash 그대로(DASH_FULL) - item line [색, 굵기, 모양] 의 모양을 바꾼다(표 칸 선은 DASH_OF 그대로)."""
+    pd = ln.find(f"{_A}prstDash") if ln is not None else None
+    if isinstance(item.get("line"), list) and pd is not None and pd.get("val") in DASH_FULL:
+        item["line"][2] = DASH_FULL[pd.get("val")]
 
 
 def _xfrm_of(sh, item):
@@ -1583,6 +1600,12 @@ def _walk(shapes, xf, sn, images, scale, items, theme=None, ctx=None, depth=0):
                     rot = sh.rotation
                 except Exception:  # noqa: BLE001
                     rot = 0
+                if item.get("route"):  # 꺾인 · 굽은 연결선 - 90° · 270° 는 세로 먼저(V) · 0° · 180° 는 가로 먼저 · 그 밖 각도는 직선으로
+                    r90 = round(rot or 0) % 360
+                    if r90 in (90, 270):
+                        item["route"] += "V"
+                    elif r90 not in (0, 180):
+                        item.pop("route")
                 if rot:  # 선의 회전 - 가운데를 축으로 끝점을 돌린다(덱 선은 끝점 좌표뿐)
                     import math
                     cx, cy, a = x + w / 2, y + h / 2, math.radians(rot)
@@ -2563,6 +2586,33 @@ def selftest(out_dir):
                                                        and _same_text(e.get("text") or "", o.get("text") or "") for e, o in zip(gel, gsrc["slides"][0]["elements"]))),
         ("프리셋 기하 - 사각형으로 바꿨다는 경고 없음", not any("사각형" in w for w in gd["warnings"])),
     ]
+    # 선 - 모양 9종 · 화살촉 종류 · 크기(양 끝 따로) · 꺾인 · 굽은 연결선(가로 · 세로 먼저) · 도형 테두리 모양 왕복(두 번 안정)
+    dl = ["dash", "dot", "sysDash", "dashDot", "lgDash", "lgDashDot", "lgDashDotDot"]
+    lsrc = {"id": "lines", "title": "lines", "slides": [{"id": "s01", "elements": [
+        *({"id": f"d{i}", "type": "line", "x1": 40, "y1": 40 + i * 30, "x2": 400, "y2": 40 + i * 30, "color": "#000000", "width": 2, "head": "none", "dash": d} for i, d in enumerate(dl)),
+        {"id": "a1", "type": "arrow", "x1": 500, "y1": 40, "x2": 900, "y2": 40, "color": "#000000", "width": 2, "head": "both", "arrowStart": {"type": "stealth", "size": "sm"}, "arrowEnd": {"type": "oval", "size": "lg"}},
+        {"id": "a2", "type": "arrow", "x1": 500, "y1": 90, "x2": 900, "y2": 90, "color": "#000000", "width": 2, "head": "both", "arrowStart": {"type": "diamond", "size": "med"}, "arrowEnd": {"type": "arrow", "size": "med"}},
+        {"id": "a3", "type": "arrow", "x1": 500, "y1": 140, "x2": 900, "y2": 140, "color": "#000000", "width": 2, "head": "end"},
+        {"id": "r1", "type": "arrow", "x1": 100, "y1": 300, "x2": 400, "y2": 500, "color": "#000000", "width": 2, "head": "end", "route": "elbow"},
+        {"id": "r2", "type": "line", "x1": 900, "y1": 300, "x2": 500, "y2": 600, "color": "#000000", "width": 2, "head": "none", "route": "elbowV"},
+        {"id": "r3", "type": "arrow", "x1": 100, "y1": 650, "x2": 400, "y2": 550, "color": "#000000", "width": 2, "head": "end", "route": "curved"},
+        {"id": "r4", "type": "line", "x1": 1000, "y1": 300, "x2": 1200, "y2": 600, "color": "#000000", "width": 2, "head": "none", "route": "curvedV"},
+        {"id": "b1", "type": "rect", "x": 1000, "y": 40, "w": 200, "h": 100, "stroke": "#000000", "strokeWidth": 2, "strokeDash": "lgDashDot"}]}]}
+    lk1, ld1 = rt_deck(lsrc, "lines1")
+    lk2, _ = rt_deck(lk1, "lines2")
+    LK = ("type", "x1", "y1", "x2", "y2", "dash", "head", "arrowStart", "arrowEnd", "route")
+
+    def lm(deck, el):
+        return next((e for e in deck["slides"][0]["elements"] if e.get("type") == el["type"] and all(abs((e.get(k) or 0) - el[k]) <= 1 for k in ("x1", "y1", "x2", "y2"))), {}) if "x1" in el else \
+            next((e for e in deck["slides"][0]["elements"] if e.get("type") == el["type"]), {})
+    lse = lsrc["slides"][0]["elements"]
+    checks += [
+        ("선 모양 7종 왕복(prstDash 그대로)", [lm(lk1, e).get("dash") for e in lse[:7]] == dl),
+        ("화살촉 종류 · 크기 양 끝 따로 왕복 · 옛 삼각 머리는 head 만", all(lm(lk1, e).get(k) == e.get(k) for e in lse[7:10] for k in ("head", "arrowStart", "arrowEnd"))),
+        ("꺾인 · 굽은 연결선(가로 · 세로 먼저) 왕복 - 끝점 · 경로", all(same(lm(lk1, e), e, LK) for e in lse[10:14])),
+        ("도형 테두리 모양 lgDashDot 왕복", lm(lk1, lse[14]).get("strokeDash") == "lgDashDot"),
+        ("선 두 번 왕복 안정", all(same(lm(lk2, e), lm(lk1, e), LK + ("strokeDash",)) for e in lse)),
+    ]
     bad = [n for n, ok in checks if not ok]
     print("selftest: " + ("모두 통과 " + str([n for n, _ in checks]) if not bad else "실패 " + str(bad)))
     return 0 if not bad else 1
@@ -2903,6 +2953,11 @@ def to_deck(doc, deck_id, out_dir, title=None, img_dir=None):
                 el = {"id": nid(), "type": "arrow" if head != "none" else "line", "x1": x1, "y1": y1, "x2": x2, "y2": y2, "color": ln[0], "width": ln[1], "head": head}
                 if ln[2]:
                     el["dash"] = ln[2]
+                if it.get("route"):
+                    el["route"] = it["route"]  # 꺾인 · 굽은 연결선(common.LINE_ROUTES)
+                for e, key in zip(it.get("ends") or [], ("arrowStart", "arrowEnd")):  # 삼각 · 크게(옛 head 와 같은 꼴)가 아니면 화살촉 종류 · 크기를 적는다
+                    if e and e.get("type") in ARROW_TYPES and not (e["type"] == "triangle" and e.get("w") == "lg" and e.get("len") == "lg"):
+                        el[key] = {"type": e["type"], "size": e.get("len") if e.get("len") in ARROW_SIZES else "med"}
                 els.append(el)
             elif k == "smartart" and it.get("texts"):
                 els.append({"id": nid(), "type": "bullets", "x": x, "y": y, "w": w, "h": h, "items": list(it["texts"]), "size": 18})

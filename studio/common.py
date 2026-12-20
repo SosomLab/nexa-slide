@@ -1338,6 +1338,31 @@ def _tidx(v):
         return False
 
 
+# 선 · 도형 테두리 모양(dash · strokeDash) - render.js LINE_DASHES 와 같은 이름 · 무늬(굵기 배수). PPTX prstDash 는 같은 이름(dash · dot 은 옛 값 그대로 dash · sysDot)
+LINE_DASHES = {"solid": [], "dash": [4, 3], "dot": [1, 1], "sysDash": [3, 1], "sysDot": [1, 1], "dashDot": [4, 3, 1, 3], "lgDash": [8, 3], "lgDashDot": [8, 3, 1, 3],
+               "lgDashDotDot": [8, 3, 1, 3, 1, 3]}
+# 화살촉 종류 · 크기(a:headEnd · a:tailEnd type · w · len) - render.js ARROW_TYPES · ARROW_SIZES 와 같다(크기 = 굵기 배수 - 화면용)
+ARROW_TYPES = ["none", "triangle", "arrow", "stealth", "diamond", "oval"]
+ARROW_SIZES = {"sm": 2, "med": 3, "lg": 5}
+LINE_ROUTES = ("elbow", "elbowV", "curved", "curvedV")  # 선 경로 - 꺾인 · 굽은 연결선(V = 세로 먼저 · 꺾임 50%) → bentConnector3 · curvedConnector3
+
+
+def prst_dash(v):
+    """덱 선 모양 → PPTX prstDash 값(None = 실선). dot = sysDot · 모르는 값 = dash(옛 규칙 그대로)."""
+    if not v or v == "solid":
+        return None
+    return "sysDot" if v == "dot" else v if isinstance(v, str) and v in LINE_DASHES else "dash"
+
+
+def arrow_of(el, end):
+    """한 끝의 화살촉 {type, size} | None - arrowStart · arrowEnd 가 있으면 그것, 없으면 옛 head(삼각 · 크게). render.js arrowOf 와 같다."""
+    o = el.get("arrowStart" if end == "start" else "arrowEnd")
+    if isinstance(o, dict):
+        return {"type": o["type"], "size": o.get("size") if o.get("size") in ARROW_SIZES else "med"} if o.get("type") in ARROW_TYPES and o.get("type") != "none" else None
+    head = el.get("head", "end" if el.get("type") == "arrow" else "none")  # 옛 export style_line 과 같은 기본값
+    return {"type": "triangle", "size": "lg"} if head in ("both", end) else None
+
+
 def line_dash(v):
     """칸 선 종류(PG-134 ④) - "dash"(긴 점선) · "dot"(점선)만 살리고 그 밖(없음 · "solid" · 모르는 값)은 "" = 실선 (render.js lineDash 와 같다)"""
     return v if v in ("dash", "dot") else ""
