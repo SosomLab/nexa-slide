@@ -208,14 +208,26 @@ def import_xlsx(src, title=None):
                 d["bd"] = vals[0] if len(bd) == 4 and all(isinstance(v, str) and v == vals[0] for v in vals) else bd
         al = x.find(N + "alignment")
         if al is not None:
-            if al.get("horizontal") in ("left", "center", "right"):
+            if al.get("horizontal") in ("left", "center", "right", "fill", "justify", "distributed"):  # 채우기 · 양쪽 맞춤 · 균등 분할도
                 d["align"] = al.get("horizontal")
             elif al.get("horizontal") == "centerContinuous":
                 d["align"] = "center"
-            if al.get("vertical") in ("top", "center", "bottom"):
+            if al.get("vertical") in ("top", "center", "bottom", "justify", "distributed"):
                 d["valign"] = {"center": "middle"}.get(al.get("vertical"), al.get("vertical"))
             if al.get("wrapText") in ("1", "true"):
                 d["wrap"] = True
+            ind = int(al.get("indent")) if (al.get("indent") or "").isdigit() else 0
+            if ind > 0:  # 들여쓰기 단계
+                d["indent"] = min(15, ind)
+            rot = int(al.get("textRotation")) if (al.get("textRotation") or "").isdigit() else 0
+            if rot == 255:  # 세로 쌓기
+                d["vert"] = True
+            elif 0 < rot <= 90:  # 위로(시계 반대) 0~90
+                d["rot"] = rot
+            elif 90 < rot <= 180:  # 아래로 = -(값 - 90)
+                d["rot"] = 90 - rot
+            if al.get("shrinkToFit") in ("1", "true"):
+                d["shrink"] = True
         style_cache[s] = d
         return d
     wb = ET.fromstring(z.read("xl/workbook.xml"))

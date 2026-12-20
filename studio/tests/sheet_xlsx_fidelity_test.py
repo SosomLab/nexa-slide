@@ -100,13 +100,37 @@ def links_check():
           and cell(t, "C1") == {"v": "다", "link": "#S1!A1", "linkTip": "처음"}, {k: t["cells"].get(k) for k in ("B1", "B2", "C1")})
 
 
+# ---------------------------------------------------------------- 2. 정렬 확장
+ALIGN_KEYS = ("v", "align", "valign", "indent", "rot", "vert", "shrink", "wrap")
+
+
+def align_check():
+    cells = {"A1": {"v": "들여", "align": "left", "indent": 2}, "A2": {"v": "오른", "align": "right", "indent": 1}, "A3": {"v": "위로", "rot": 45},
+             "A4": {"v": "아래로", "rot": -30}, "A5": {"v": "세로", "vert": True}, "A6": {"v": "줄여서 맞춤 긴 글", "shrink": True},
+             "A7": {"v": "*", "align": "fill"}, "A8": {"v": "양쪽 맞춤 글", "align": "justify", "valign": "justify"}, "A9": {"v": "균등", "align": "distributed", "valign": "distributed"},
+             "A10": {"v": "끝까지 위", "rot": 90}, "A11": {"v": "끝까지 아래", "rot": -90}}
+    tabs, _, parts = roundtrip(doc_of({"cells": cells}), "align.xlsx")
+    st = parts["xl/styles.xml"]
+    check("정렬 - 파일 형식(indent · textRotation 45/120/255/90/180 · shrinkToFit · fill · justify · distributed)",
+          all(s in st for s in ('indent="2"', 'textRotation="45"', 'textRotation="120"', 'textRotation="255"', 'textRotation="90"', 'textRotation="180"', 'shrinkToFit="1"',
+                                'horizontal="fill"', 'horizontal="justify"', 'horizontal="distributed"', 'vertical="justify"', 'vertical="distributed"')), re.findall(r"<alignment[^>]*>", st))
+    got = {k: {kk: vv for kk, vv in cell(tabs[0], k).items() if kk in ALIGN_KEYS} for k in cells}
+    check("정렬 - 왕복", got == cells, {k: (got[k], cells[k]) for k in cells if got[k] != cells[k]})
+    src, _ = export(doc_of({"cells": {"B1": "가"}}), "align-x0.xlsx")
+    sty = lambda t: t.replace("</cellXfs>", '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" applyAlignment="1"><alignment horizontal="centerContinuous" textRotation="135" indent="3" shrinkToFit="true"/></xf></cellXfs>').replace(  # noqa: E731
+        '<cellXfs count="1">', '<cellXfs count="2">')
+    xs = patch(src, "align-x.xlsx", {"xl/styles.xml": sty, "xl/worksheets/sheet1.xml": lambda t: t.replace('<c r="B1" t="s">', '<c r="B1" s="1" t="s">')})
+    b1 = cell(sheet_import.import_xlsx(xs)[0][0], "B1")
+    check("정렬 - 엑셀 꼴(textRotation 135 = 아래로 45 · indent · shrinkToFit=true · 선택 영역의 가운데 = 가운데)", b1 == {"v": "가", "align": "center", "rot": -45, "indent": 3, "shrink": True}, b1)
+
+
 def main():
     for st in (sys.stdout, sys.stderr):
         try:
             st.reconfigure(encoding="utf-8", errors="replace")
         except Exception:  # noqa: BLE001
             pass
-    for fn in [links_check]:
+    for fn in [links_check, align_check]:
         try:
             fn()
         except Exception as e:  # noqa: BLE001 - 한 묶음이 죽어도 나머지는 돈다

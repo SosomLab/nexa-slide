@@ -27,8 +27,8 @@ import xlsxwriter  # noqa: E402  (python-pptx 의존성)
 from xlsxwriter.utility import xl_cell_to_rowcol  # noqa: E402
 
 CELL = re.compile(r"^([A-Z]{1,3})([1-9][0-9]*)$")
-ALIGN = {"left": "left", "center": "center", "right": "right"}
-VALIGN = {"top": "top", "middle": "vcenter", "bottom": "bottom"}
+ALIGN = {"left": "left", "center": "center", "right": "right", "fill": "fill", "justify": "justify", "distributed": "distributed"}  # 채우기 · 양쪽 맞춤 · 균등 분할
+VALIGN = {"top": "top", "middle": "vcenter", "bottom": "bottom", "justify": "vjustify", "distributed": "vdistributed"}
 HEX8 = re.compile(r"^#[0-9a-fA-F]{8}$")
 
 
@@ -71,6 +71,10 @@ def font_names(deck, theme):
     return base, roles
 
 
+def _num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
 def cell_format(c):
     """셀 객체(테마를 푼 것) → XlsxWriter 서식 속성(없으면 빈 dict)."""
     if not isinstance(c, dict):
@@ -98,6 +102,14 @@ def cell_format(c):
         f["font_name"] = str(c["font"])
     if c.get("wrap"):
         f["text_wrap"] = True
+    if _num(c.get("indent")) and c["indent"] > 0:  # 들여쓰기 단계(0~15)
+        f["indent"] = int(min(15, c["indent"]))
+    if c.get("vert"):  # 세로 쌓기 = 회전 270(XlsxWriter) → 파일 textRotation 255
+        f["rotation"] = 270
+    elif _num(c.get("rot")) and c["rot"]:  # 글 회전 -90~90(위로 +)
+        f["rotation"] = int(max(-90, min(90, c["rot"])))
+    if c.get("shrink"):  # 셀에 맞춤
+        f["shrink"] = True
     if c.get("fmt"):
         f["num_format"] = str(c["fmt"])
     bd = c.get("bd")
