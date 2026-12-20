@@ -799,10 +799,59 @@ def import_drawings(src, z, tabs, asset_root, i, warnings):
         return
     dest_rel = f"assets/sheets/{i}"
     dest = asset_root / dest_rel
-    with tmpfiles.temp_dir("shapes") as tmp:  # Excel 이 그린 도형 PNG - 자산 폴더로 옮긴 뒤 지운다
-        if _import_shapes(src, tmp, tabs, dest, dest_rel, warnings):
-            return
+    if needs_excel(z, tabs):  # 도형 · 선 · 묶음 · 못 읽은 차트(SmartArt 등)가 있을 때만 - 그림 · XML 로 읽은 차트만이면 Excel 없이(그림은 파일 안 그림 그대로)
+        with tmpfiles.temp_dir("shapes") as tmp:  # Excel 이 그린 도형 PNG - 자산 폴더로 옮긴 뒤 지운다
+            if _import_shapes(src, tmp, tabs, dest, dest_rel, warnings):
+                return
     _import_pictures(z, tabs, dest, dest_rel, warnings)
+
+
+def _tab_drawing(z, tab):
+    """탭의 그리기 파트 이름 | None."""
+    part = tab.get("_part")
+    drw = next((("xl/" + r.get("Target").replace("../", "")) for r in _rels_of(z, part) if r.get("Type", "").endswith("/drawing")), None) if part else None
+    return drw if drw and drw in z.namelist() else None
+
+
+def chart_done(tab, name, cell, used):
+    """Excel 목록(xlsx_shapes.ps1 의 name · cell)이나 그리기 XML 의 차트(cNvPr name · 앵커 칸)가 XML 로 이미 읽은 차트(read_charts)인가.
+    이름이 있고 읽은 차트 중 하나뿐이면 이름으로, 이름이 없거나 겹치면 앵커 칸으로 맞춘다 - used(읽은 차트 번호 집합)는 한 차트를 두 번 맞추지 않게."""
+    names, ats = tab.get("_chartNames") or [], tab.get("_chartAt") or []
+    if name and names.count(name) == 1:
+        k = names.index(name)
+        if k not in used:
+            used.add(k)
+            return True
+        return False
+    for k, (nm, at) in enumerate(zip(names, ats)):
+        if k not in used and at == cell and (not name or nm == name or not nm):
+            used.add(k)
+            return True
+    return False
+
+
+def needs_excel(z, tabs):
+    """그리기에 Excel(COM)로 그림을 떠내야 하는 개체가 있나 - 도형 xdr:sp · 연결선 xdr:cxnSp · 묶음 xdr:grpSp · 대체 내용 mc:AlternateContent · 잉크 contentPart ·
+    XML 로 못 읽은 graphicFrame(차트 · SmartArt 등). 그림 xdr:pic 과 XML 로 읽은 차트는 Excel 없이 옮긴다(_import_pictures · sheet_chart.read_charts)."""
+    XD = "{http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing}"
+    for tab in tabs:
+        drw = _tab_drawing(z, tab)
+        if not drw:
+            continue
+        used = set()
+        for anc in ET.fromstring(z.read(drw)):
+            for ch in anc:
+                tag = ch.tag.split("}")[-1]
+                if tag in ("from", "to", "pos", "ext", "clientData", "pic"):
+                    continue
+                if tag == "graphicFrame":
+                    nm = ch.find(f"{XD}nvGraphicFramePr/{XD}cNvPr")
+                    fr = anc.find(XD + "from")
+                    cell = f"{col_name(int(fr.find(XD + 'col').text))}{int(fr.find(XD + 'row').text) + 1}" if fr is not None else "A1"
+                    if chart_done(tab, nm.get("name") if nm is not None else "", cell, used):
+                        continue
+                return True
+    return False
 
 
 def _import_shapes(src, tmp, tabs, dest, dest_rel, warnings):
@@ -813,7 +862,7 @@ def _import_shapes(src, tmp, tabs, dest, dest_rel, warnings):
         shapes = sheet_theme.export_shapes(Path(src), tmp, text=True)
     except Exception:  # noqa: BLE001 - Excel 없음·실패면 파일 안 그림으로
         shapes = []
-    lines = 0
+    lines, used = 0, {}  # used = 탭마다 이미 맞춘 차트 번호(chart_done)
     if shapes:
         for s in shapes:
             ti = int(s.get("sheet") or 0) - 1
@@ -823,8 +872,8 @@ def _import_shapes(src, tmp, tabs, dest, dest_rel, warnings):
                 lines += int(s.get("type") == 9)
                 continue
             tab = tabs[ti]
-            if s.get("type") == 3 and s.get("name") in (tab.get("_chartNames") or ()):
-                continue  # 3 = 차트 - XML 에서 차트 개체로 읽었다(sheet_chart.read_charts) · 그림으로 또 넣지 않는다
+            if s.get("type") == 3 and chart_done(tab, s.get("name") or "", str(s.get("cell") or ""), used.setdefault(ti, set())):
+                continue  # 3 = 차트 - XML 에서 차트 개체로 읽었다(sheet_chart.read_charts) · 그림으로 또 넣지 않는다(이름 · 없거나 겹치면 앵커 칸으로 맞춤)
             m = re.fullmatch(r"\$?([A-Z]{1,3})\$?(\d+)", str(s.get("cell") or "A1"))
             r0, c0 = (int(m.group(2)) - 1, col_index(m.group(1))) if m else (0, 0)
             x0, y0 = _offset_px(tab, r0, c0)
@@ -872,12 +921,13 @@ def _import_pictures(z, tabs, dest, dest_rel, warnings):
         if not drw or drw not in z.namelist():
             continue
         rels = {r.get("Id"): "xl/" + r.get("Target").replace("../", "") for r in _rels_of(z, drw)}
-        charts = set(tab.get("_chartNames") or ())
+        used = set()
         for anc in ET.fromstring(z.read(drw)):
             pic = anc.find(XD + "pic")
             if pic is None:
-                nm = anc.find(f"{XD}graphicFrame/{XD}nvGraphicFramePr/{XD}cNvPr")
-                if nm is None or nm.get("name") not in charts:  # 차트 개체로 읽은 차트는 세지 않는다
+                nm, fr = anc.find(f"{XD}graphicFrame/{XD}nvGraphicFramePr/{XD}cNvPr"), anc.find(XD + "from")
+                cell = f"{col_name(int(fr.find(XD + 'col').text))}{int(fr.find(XD + 'row').text) + 1}" if fr is not None else "A1"
+                if anc.find(XD + "graphicFrame") is None or not chart_done(tab, nm.get("name") if nm is not None else "", cell, used):  # 차트 개체로 읽은 차트는 세지 않는다
                     skipped += 1
                 continue
             blip = pic.find(f".//{A}blip")
@@ -1185,7 +1235,7 @@ def to_doc(i, title, src, asset_root=None):
     if cp is not None and cp.get("calcMode") in ("manual", "autoNoTable"):  # 계산 옵션 - 수동(F9 로 계산) · 데이터 표만 수동. 자동이면 키를 두지 않는다
         doc["calc"] = {"mode": cp.get("calcMode")}
     for t in tabs:
-        for k in ("_defW", "_defH", "_part", "_rowsAll", "_chartNames"):
+        for k in ("_defW", "_defH", "_part", "_rowsAll", "_chartNames", "_chartAt"):
             t.pop(k, None)
     if "xl/vbaProject.bin" in z.namelist():
         if asset_root is None:

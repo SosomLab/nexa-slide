@@ -291,7 +291,8 @@ class _Ctx:
 
 def read_charts(z, tabs, warnings, rels_of, offset_px):
     """탭마다 그리기 파트의 차트(graphicFrame → c:chart)를 차트 개체로 탭 drawings 에 더한다. 읽은 차트 수.
-    tab["_chartNames"] = 읽은 차트의 개체 이름(cNvPr name) - Excel 로 그림을 떠내는 가져오기가 그 차트를 다시 그림으로 넣지 않게(sheet_import._import_shapes)."""
+    tab["_chartNames"] · tab["_chartAt"] = 읽은 차트의 개체 이름(cNvPr name) · 앵커 칸 - Excel 이 필요한지 판정(sheet_import.needs_excel)하고,
+    Excel 로 그림을 떠내는 가져오기가 그 차트를 다시 그림으로 넣지 않게(sheet_import._import_shapes · chart_done)."""
     import clip_paste as cp
     th = cp.Theme(z.read("xl/theme/theme1.xml") if "xl/theme/theme1.xml" in z.namelist() else None)
     total = 0
@@ -356,6 +357,7 @@ def read_charts(z, tabs, warnings, rels_of, offset_px):
             d.update(pos)
             name = gf.find(f"{XD}nvGraphicFramePr/{XD}cNvPr")
             tab.setdefault("_chartNames", []).append(name.get("name") if name is not None else "")
+            tab.setdefault("_chartAt", []).append(pos["at"])  # 이름이 없거나 겹칠 때 Excel 목록과 자리(앵커 칸)로 맞춘다(sheet_import.chart_done)
             tab.setdefault("drawings", []).append(d)
             part_ser += bool(ctx.skipped)
             total += 1

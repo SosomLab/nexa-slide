@@ -3,7 +3,7 @@
 채움 무늬 · 그라데이션 · 대각선/이중 테두리 · 위/아래 첨자 · 이중 밑줄 · indexed 색 · 데이터 유효성 전 종류 · 페이지 설정 · 시트 보호 · 행/열 그룹 · 가져오기 경고).
 
 기준은 왕복: 우리 문서 → export_xlsx → sheet_import.import_xlsx = 같은 값. 엑셀이 쓴 꼴은 내보낸 파일의 XML 을 코드로 고쳐 만든다(저장소에 xlsx 를 두지 않는다).
-서버 · Excel · 브라우저 없이 돈다 - import_xlsx 만 부른다(그림 · 도형 분기 import_drawings 는 to_doc 의 asset_root 가 있을 때만 - 여기서는 부르지 않는다).
+서버 · Excel · 브라우저 없이 돈다 - import_xlsx 만 부른다(그림 · 도형 분기 import_drawings 는 to_doc 의 asset_root 가 있을 때만 - 15번 묶음만 부르고 Excel 호출 sheet_theme.export_shapes 는 가짜로 바꾼다).
 
     python studio/tests/sheet_xlsx_fidelity_test.py
 """
@@ -400,13 +400,46 @@ def rich_check():
     check("rich - runs 없는 문서는 rich string 을 쓰지 않는다", "<r>" not in p0.get("xl/sharedStrings.xml", ""), p0.get("xl/sharedStrings.xml", "")[:200])
 
 
+# ---------------------------------------------------------------- 15. Excel(COM) 분기 - XML 로 읽은 차트만이면 Excel 을 띄우지 않고, 도형이 섞여 띄워도 차트를 그림으로 또 넣지 않는다
+def excel_gate_check():
+    import sheet_theme
+    from PIL import Image
+    png = TMP / "fake-shape.png"
+    Image.new("RGB", (8, 8), "red").save(png)
+    calls, ret = [], []
+    real = sheet_theme.export_shapes
+
+    def fake(src, out, text=False):  # Excel 을 띄우지 않는 가짜 - 부른 횟수만 센다(NEXA_SLIDE_NO_OFFICE 와 무관)
+        calls.append(str(src))
+        return [dict(x) for x in ret]
+    chart = {**CHARTS["꺾은선"]}
+    box = {"type": "shape", "id": "s1", "shape": "rect", "at": "A8", "w": 120, "h": 40, "text": "도형"}
+    sheet_theme.export_shapes = fake
+    try:
+        for name, drawings, back, want_calls, want in [
+            ("차트만 - Excel 0회 · 차트 개체 하나", [chart], [], 0, ["chart"]),
+            ("도형 + 차트 - Excel 1회 · Excel 이 차트 이름을 돌려줘도 그림 중복 없음", [chart, box],
+             [{"sheet": 1, "type": 3, "name": "Chart 1", "cell": "E2"}, {"sheet": 1, "type": 17, "name": "TextBox 2", "cell": "A8"}], 1, ["chart", "image"]),
+            ("도형 + 차트 - 이름 없이 돌아온 차트는 앵커 칸(E2)으로 맞춰 중복 없음", [chart, box],
+             [{"sheet": 1, "type": 3, "name": "", "cell": "E2"}, {"sheet": 1, "type": 17, "name": "TextBox 2", "cell": "A8"}], 1, ["chart", "image"]),
+        ]:
+            calls.clear()
+            ret[:] = [{**x, "png": str(png), "left": 0, "top": 0, "width": 30, "height": 30, "cellLeft": 0, "cellTop": 0} for x in back]
+            out, _ = export(doc_of({"cells": CHART_CELLS, "drawings": drawings}), "gate.xlsx")
+            doc, _ = sheet_import.to_doc("gate", "가드", out, asset_root=TMP / "assets")
+            got = [d.get("type") for d in doc["sheets"][0].get("drawings") or []]
+            check(f"Excel 분기 - {name}", len(calls) == want_calls and sorted(got) == sorted(want) and not any(k.startswith("_") for k in doc["sheets"][0]), (len(calls), got))
+    finally:
+        sheet_theme.export_shapes = real
+
+
 def main():
     for st in (sys.stdout, sys.stderr):
         try:
             st.reconfigure(encoding="utf-8", errors="replace")
         except Exception:  # noqa: BLE001
             pass
-    for fn in [links_check, align_check, tabs_check, look_check, dv_check, print_check, protect_check, outline_check, warn_check, cond_check, exact_check, table_check, chart_check, rich_check]:
+    for fn in [links_check, align_check, tabs_check, look_check, dv_check, print_check, protect_check, outline_check, warn_check, cond_check, exact_check, table_check, chart_check, rich_check, excel_gate_check]:
         try:
             fn()
         except Exception as e:  # noqa: BLE001 - 한 묶음이 죽어도 나머지는 돈다
