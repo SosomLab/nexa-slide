@@ -1,0 +1,481 @@
+{
+ "base": "http://127.0.0.1:5667",
+ "timeout": 300,
+ "pages": [
+  {
+   "url": "/studio/#tbltest/1",
+   "wait": 2500,
+   "steps": [
+    {
+     "name": "입력줄 키보드 시험 시트 만들기(zfxkeys - 탭 S · 도형 g1 at D2) · localStorage 맡아 두기",
+     "js": "const put=async(id,d)=>(await fetch('/api/deck/'+id+'?force=1',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)})).status;\nconst a=await put('zfxkeys',{\"id\": \"zfxkeys\", \"title\": \"입력줄 키보드\", \"kind\": \"sheet\", \"slides\": [], \"sheets\": [{\"id\": \"t01\", \"name\": \"S\", \"cells\": {\"A1\": \"가\\n나\", \"A2\": 1, \"B2\": 2, \"C2\": 3}, \"drawings\": [{\"type\": \"shape\", \"id\": \"g1\", \"shape\": \"rect\", \"at\": \"D2\", \"dx\": 4, \"dy\": 4, \"w\": 60, \"h\": 30, \"fill\": \"#88CCEE\"}]}]});\nconst keep=(k,s)=>{ if(sessionStorage.getItem(s)==null) sessionStorage.setItem(s, localStorage.getItem(k)==null?'\\u0000':localStorage.getItem(k)); };\nkeep('nexa-sheet-fxbar','fxk_ls0'); keep('nexa-sheet-fxbar-px','fxk_px0'); keep('nexa-lang','fxk_lang0');\nfor (const k of ['nexa-sheet-fxbar','nexa-sheet-fxbar-px','sheetZoom-zfxkeys']) localStorage.removeItem(k);\nreturn a===200||'put '+a;"
+    }
+   ]
+  },
+  {
+   "url": "/studio/sheet.html?deck=zfxkeys",
+   "wait": 2500,
+   "steps": [
+    {
+     "name": "1 이름 칸(#nameBox) 에서 실제 Tab → 초점 #fxTog · 쉐브론은 여전히 입력줄 오른쪽 끝(#fxWrap 오른쪽 + 6 · #fbar 오른쪽 - 10 · 위 끝 = 이름 칸) · 접힘 그대로",
+     "pre": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const qa=(s)=>[...document.querySelectorAll(s)]; const J=(o)=>JSON.stringify(o);\nawait until(()=>window.NexaSheet&&NexaSheet.S&&NexaSheet.S.deck&&q('#fxTog')&&document.body.dataset.ready==='1',15000);\nconst N=NexaSheet, X=N.x, S=N.S; const KEY='nexa-sheet-fxbar', LH=17, PAD=8, HT=(n)=>n*LH+PAD;\nconst fx=()=>q('#fxIn'), tog=()=>q('#fxTog'), sp=()=>q('#fxSplit'), bar=()=>q('#fbar'), ED=()=>X.ED();\nconst R1=(v)=>Math.round(v*10)/10;\nconst rc=(e)=>{const b=e.getBoundingClientRect(); return {l:R1(b.left),t:R1(b.top),r:R1(b.right),b:R1(b.bottom),w:R1(b.width),h:R1(b.height)};};\nconst ae=()=>{const a=document.activeElement; return a?(a.id||a.tagName):null;};\nconst isOpen=()=>tog().getAttribute('aria-expanded')==='true';\nconst mr=()=>Math.max(1,Math.floor((innerHeight*0.5-PAD)/LH));\nconst av=()=>{const e=sp(); return {now:e.getAttribute('aria-valuenow'),min:e.getAttribute('aria-valuemin'),max:e.getAttribute('aria-valuemax'),label:e.getAttribute('aria-label'),role:e.getAttribute('role'),ti:e.tabIndex,hidden:e.hidden};};\nconst st=()=>({open:isOpen(), ex:tog().getAttribute('aria-expanded'), h:fx().offsetHeight, spH:sp().hidden, ls:localStorage.getItem(KEY), foc:ae(), cur:[S.cur.r,S.cur.c]});\nconst cellRaw=(k)=>{const c=S.deck.sheets[S.ti].cells[k]; return c===undefined?null:c;};\nconst pick=async(r,c)=>{ if(document.activeElement===fx()){ fx().blur(); X.focusGrid(); } X.selectCell(r,c); await w(150); };\nconst openBar=async()=>{ if(!isOpen()){ tog().click(); await w(300); } return isOpen(); };\nconst dr=(id)=>q('#draws .drw[data-did=\"'+id+'\"]'); const dObj=(id)=>{const d=(X.sheet().drawings||[]).find(z=>z.id===id); return d?J({at:d.at,dx:d.dx,dy:d.dy,w:d.w,h:d.h}):null;};\nconst MS=(type,x,y,o)=>({method:'Input.dispatchMouseEvent',params:{type,x:Math.round(x),y:Math.round(y),...(o||{})}});\nconst CLK=(e,n)=>{const b=e.getBoundingClientRect(), x=b.left+b.width/2, y=b.top+b.height/2; window.__hit=(document.elementFromPoint(x,y)||{}).id||''; const L=[MS('mouseMoved',x,y)]; for(let i=1;i<=(n||1);i++){ L.push(MS('mousePressed',x,y,{button:'left',buttons:1,clickCount:i})); L.push(MS('mouseReleased',x,y,{button:'left',buttons:0,clickCount:i})); } L[L.length-1].wait=400; return J(L);};\nconst geo=()=>{const f=rc(fx()), t=rc(tog()), b=rc(bar()), wr=rc(q('#fxWrap')), n=rc(q('#nameBox')); return {f,t,b,wr,n,ok:Math.abs(t.l-6-wr.r)<=1&&Math.abs(b.r-10-t.r)<=1&&Math.abs(wr.r-f.r)<=1&&f.w>100&&Math.abs(t.t-n.t)<=0.5};};\nX.switchTab(0); await w(200); if(isOpen()){ tog().click(); await w(300); } await pick(1,0); q('#nameBox').focus(); await w(120); window.__fxk={foc:ae(),st:st()}; return true;",
+     "cdp": [
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "Tab",
+        "code": "Tab",
+        "windowsVirtualKeyCode": 9,
+        "nativeVirtualKeyCode": 9,
+        "modifiers": 0
+       }
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Tab",
+        "code": "Tab",
+        "windowsVirtualKeyCode": 9,
+        "nativeVirtualKeyCode": 9,
+        "modifiers": 0
+       },
+       "wait": 350
+      }
+     ],
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const qa=(s)=>[...document.querySelectorAll(s)]; const J=(o)=>JSON.stringify(o);\nawait until(()=>window.NexaSheet&&NexaSheet.S&&NexaSheet.S.deck&&q('#fxTog')&&document.body.dataset.ready==='1',15000);\nconst N=NexaSheet, X=N.x, S=N.S; const KEY='nexa-sheet-fxbar', LH=17, PAD=8, HT=(n)=>n*LH+PAD;\nconst fx=()=>q('#fxIn'), tog=()=>q('#fxTog'), sp=()=>q('#fxSplit'), bar=()=>q('#fbar'), ED=()=>X.ED();\nconst R1=(v)=>Math.round(v*10)/10;\nconst rc=(e)=>{const b=e.getBoundingClientRect(); return {l:R1(b.left),t:R1(b.top),r:R1(b.right),b:R1(b.bottom),w:R1(b.width),h:R1(b.height)};};\nconst ae=()=>{const a=document.activeElement; return a?(a.id||a.tagName):null;};\nconst isOpen=()=>tog().getAttribute('aria-expanded')==='true';\nconst mr=()=>Math.max(1,Math.floor((innerHeight*0.5-PAD)/LH));\nconst av=()=>{const e=sp(); return {now:e.getAttribute('aria-valuenow'),min:e.getAttribute('aria-valuemin'),max:e.getAttribute('aria-valuemax'),label:e.getAttribute('aria-label'),role:e.getAttribute('role'),ti:e.tabIndex,hidden:e.hidden};};\nconst st=()=>({open:isOpen(), ex:tog().getAttribute('aria-expanded'), h:fx().offsetHeight, spH:sp().hidden, ls:localStorage.getItem(KEY), foc:ae(), cur:[S.cur.r,S.cur.c]});\nconst cellRaw=(k)=>{const c=S.deck.sheets[S.ti].cells[k]; return c===undefined?null:c;};\nconst pick=async(r,c)=>{ if(document.activeElement===fx()){ fx().blur(); X.focusGrid(); } X.selectCell(r,c); await w(150); };\nconst openBar=async()=>{ if(!isOpen()){ tog().click(); await w(300); } return isOpen(); };\nconst dr=(id)=>q('#draws .drw[data-did=\"'+id+'\"]'); const dObj=(id)=>{const d=(X.sheet().drawings||[]).find(z=>z.id===id); return d?J({at:d.at,dx:d.dx,dy:d.dy,w:d.w,h:d.h}):null;};\nconst MS=(type,x,y,o)=>({method:'Input.dispatchMouseEvent',params:{type,x:Math.round(x),y:Math.round(y),...(o||{})}});\nconst CLK=(e,n)=>{const b=e.getBoundingClientRect(), x=b.left+b.width/2, y=b.top+b.height/2; window.__hit=(document.elementFromPoint(x,y)||{}).id||''; const L=[MS('mouseMoved',x,y)]; for(let i=1;i<=(n||1);i++){ L.push(MS('mousePressed',x,y,{button:'left',buttons:1,clickCount:i})); L.push(MS('mouseReleased',x,y,{button:'left',buttons:0,clickCount:i})); } L[L.length-1].wait=400; return J(L);};\nconst geo=()=>{const f=rc(fx()), t=rc(tog()), b=rc(bar()), wr=rc(q('#fxWrap')), n=rc(q('#nameBox')); return {f,t,b,wr,n,ok:Math.abs(t.l-6-wr.r)<=1&&Math.abs(b.r-10-t.r)<=1&&Math.abs(wr.r-f.r)<=1&&f.w>100&&Math.abs(t.t-n.t)<=0.5};};\nconst p=window.__fxk, g=geo(), s=st(), fv=tog().matches(':focus-visible');\nreturn (p.foc==='nameBox'&&s.foc==='fxTog'&&g.ok&&g.t.l>g.wr.r&&!s.open&&s.ex==='false'&&s.h===25&&s.spH&&J(s.cur)===J([1,0]))||J({p,s,g,fv});"
+    },
+    {
+     "name": "2 쉐브론 실제 Enter → 펼침(aria-expanded true · 3줄 59 · 띠 보임) · 기억 {open:true,rows:3} · 초점 쉐브론 · 지금 칸 · A2 그대로",
+     "pre": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const qa=(s)=>[...document.querySelectorAll(s)]; const J=(o)=>JSON.stringify(o);\nawait until(()=>window.NexaSheet&&NexaSheet.S&&NexaSheet.S.deck&&q('#fxTog')&&document.body.dataset.ready==='1',15000);\nconst N=NexaSheet, X=N.x, S=N.S; const KEY='nexa-sheet-fxbar', LH=17, PAD=8, HT=(n)=>n*LH+PAD;\nconst fx=()=>q('#fxIn'), tog=()=>q('#fxTog'), sp=()=>q('#fxSplit'), bar=()=>q('#fbar'), ED=()=>X.ED();\nconst R1=(v)=>Math.round(v*10)/10;\nconst rc=(e)=>{const b=e.getBoundingClientRect(); return {l:R1(b.left),t:R1(b.top),r:R1(b.right),b:R1(b.bottom),w:R1(b.width),h:R1(b.height)};};\nconst ae=()=>{const a=document.activeElement; return a?(a.id||a.tagName):null;};\nconst isOpen=()=>tog().getAttribute('aria-expanded')==='true';\nconst mr=()=>Math.max(1,Math.floor((innerHeight*0.5-PAD)/LH));\nconst av=()=>{const e=sp(); return {now:e.getAttribute('aria-valuenow'),min:e.getAttribute('aria-valuemin'),max:e.getAttribute('aria-valuemax'),label:e.getAttribute('aria-label'),role:e.getAttribute('role'),ti:e.tabIndex,hidden:e.hidden};};\nconst st=()=>({open:isOpen(), ex:tog().getAttribute('aria-expanded'), h:fx().offsetHeight, spH:sp().hidden, ls:localStorage.getItem(KEY), foc:ae(), cur:[S.cur.r,S.cur.c]});\nconst cellRaw=(k)=>{const c=S.deck.sheets[S.ti].cells[k]; return c===undefined?null:c;};\nconst pick=async(r,c)=>{ if(document.activeElement===fx()){ fx().blur(); X.focusGrid(); } X.selectCell(r,c); await w(150); };\nconst openBar=async()=>{ if(!isOpen()){ tog().click(); await w(300); } return isOpen(); };\nconst dr=(id)=>q('#draws .drw[data-did=\"'+id+'\"]'); const dObj=(id)=>{const d=(X.sheet().drawings||[]).find(z=>z.id===id); return d?J({at:d.at,dx:d.dx,dy:d.dy,w:d.w,h:d.h}):null;};\nconst MS=(type,x,y,o)=>({method:'Input.dispatchMouseEvent',params:{type,x:Math.round(x),y:Math.round(y),...(o||{})}});\nconst CLK=(e,n)=>{const b=e.getBoundingClientRect(), x=b.left+b.width/2, y=b.top+b.height/2; window.__hit=(document.elementFromPoint(x,y)||{}).id||''; const L=[MS('mouseMoved',x,y)]; for(let i=1;i<=(n||1);i++){ L.push(MS('mousePressed',x,y,{button:'left',buttons:1,clickCount:i})); L.push(MS('mouseReleased',x,y,{button:'left',buttons:0,clickCount:i})); } L[L.length-1].wait=400; return J(L);};\nconst geo=()=>{const f=rc(fx()), t=rc(tog()), b=rc(bar()), wr=rc(q('#fxWrap')), n=rc(q('#nameBox')); return {f,t,b,wr,n,ok:Math.abs(t.l-6-wr.r)<=1&&Math.abs(b.r-10-t.r)<=1&&Math.abs(wr.r-f.r)<=1&&f.w>100&&Math.abs(t.t-n.t)<=0.5};};\nif(ae()!=='fxTog'){ tog().focus(); await w(80); } window.__fxk={st:st(),a2:J(cellRaw('A2'))}; return true;",
+     "cdp": [
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyDown",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0,
+        "text": "\r",
+        "unmodifiedText": "\r"
+       }
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0
+       },
+       "wait": 400
+      }
+     ],
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const qa=(s)=>[...document.querySelectorAll(s)]; const J=(o)=>JSON.stringify(o);\nawait until(()=>window.NexaSheet&&NexaSheet.S&&NexaSheet.S.deck&&q('#fxTog')&&document.body.dataset.ready==='1',15000);\nconst N=NexaSheet, X=N.x, S=N.S; const KEY='nexa-sheet-fxbar', LH=17, PAD=8, HT=(n)=>n*LH+PAD;\nconst fx=()=>q('#fxIn'), tog=()=>q('#fxTog'), sp=()=>q('#fxSplit'), bar=()=>q('#fbar'), ED=()=>X.ED();\nconst R1=(v)=>Math.round(v*10)/10;\nconst rc=(e)=>{const b=e.getBoundingClientRect(); return {l:R1(b.left),t:R1(b.top),r:R1(b.right),b:R1(b.bottom),w:R1(b.width),h:R1(b.height)};};\nconst ae=()=>{const a=document.activeElement; return a?(a.id||a.tagName):null;};\nconst isOpen=()=>tog().getAttribute('aria-expanded')==='true';\nconst mr=()=>Math.max(1,Math.floor((innerHeight*0.5-PAD)/LH));\nconst av=()=>{const e=sp(); return {now:e.getAttribute('aria-valuenow'),min:e.getAttribute('aria-valuemin'),max:e.getAttribute('aria-valuemax'),label:e.getAttribute('aria-label'),role:e.getAttribute('role'),ti:e.tabIndex,hidden:e.hidden};};\nconst st=()=>({open:isOpen(), ex:tog().getAttribute('aria-expanded'), h:fx().offsetHeight, spH:sp().hidden, ls:localStorage.getItem(KEY), foc:ae(), cur:[S.cur.r,S.cur.c]});\nconst cellRaw=(k)=>{const c=S.deck.sheets[S.ti].cells[k]; return c===undefined?null:c;};\nconst pick=async(r,c)=>{ if(document.activeElement===fx()){ fx().blur(); X.focusGrid(); } X.selectCell(r,c); await w(150); };\nconst openBar=async()=>{ if(!isOpen()){ tog().click(); await w(300); } return isOpen(); };\nconst dr=(id)=>q('#draws .drw[data-did=\"'+id+'\"]'); const dObj=(id)=>{const d=(X.sheet().drawings||[]).find(z=>z.id===id); return d?J({at:d.at,dx:d.dx,dy:d.dy,w:d.w,h:d.h}):null;};\nconst MS=(type,x,y,o)=>({method:'Input.dispatchMouseEvent',params:{type,x:Math.round(x),y:Math.round(y),...(o||{})}});\nconst CLK=(e,n)=>{const b=e.getBoundingClientRect(), x=b.left+b.width/2, y=b.top+b.height/2; window.__hit=(document.elementFromPoint(x,y)||{}).id||''; const L=[MS('mouseMoved',x,y)]; for(let i=1;i<=(n||1);i++){ L.push(MS('mousePressed',x,y,{button:'left',buttons:1,clickCount:i})); L.push(MS('mouseReleased',x,y,{button:'left',buttons:0,clickCount:i})); } L[L.length-1].wait=400; return J(L);};\nconst geo=()=>{const f=rc(fx()), t=rc(tog()), b=rc(bar()), wr=rc(q('#fxWrap')), n=rc(q('#nameBox')); return {f,t,b,wr,n,ok:Math.abs(t.l-6-wr.r)<=1&&Math.abs(b.r-10-t.r)<=1&&Math.abs(wr.r-f.r)<=1&&f.w>100&&Math.abs(t.t-n.t)<=0.5};};\nconst p=window.__fxk, s=st();\nreturn (p.st.foc==='fxTog'&&!p.st.open&&s.open&&s.ex==='true'&&s.h===HT(3)&&!s.spH&&s.ls===J({open:true,rows:3})&&s.foc==='fxTog'&&J(s.cur)===J(p.st.cur)&&J(cellRaw('A2'))===p.a2)||J({p,s});"
+    },
+    {
+     "name": "2 쉐브론 실제 Space → 접힘(false · 25 · 띠 숨김) · 기억 {open:false,rows:3} · 초점 쉐브론",
+     "pre": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const qa=(s)=>[...document.querySelectorAll(s)]; const J=(o)=>JSON.stringify(o);\nawait until(()=>window.NexaSheet&&NexaSheet.S&&NexaSheet.S.deck&&q('#fxTog')&&document.body.dataset.ready==='1',15000);\nconst N=NexaSheet, X=N.x, S=N.S; const KEY='nexa-sheet-fxbar', LH=17, PAD=8, HT=(n)=>n*LH+PAD;\nconst fx=()=>q('#fxIn'), tog=()=>q('#fxTog'), sp=()=>q('#fxSplit'), bar=()=>q('#fbar'), ED=()=>X.ED();\nconst R1=(v)=>Math.round(v*10)/10;\nconst rc=(e)=>{const b=e.getBoundingClientRect(); return {l:R1(b.left),t:R1(b.top),r:R1(b.right),b:R1(b.bottom),w:R1(b.width),h:R1(b.height)};};\nconst ae=()=>{const a=document.activeElement; return a?(a.id||a.tagName):null;};\nconst isOpen=()=>tog().getAttribute('aria-expanded')==='true';\nconst mr=()=>Math.max(1,Math.floor((innerHeight*0.5-PAD)/LH));\nconst av=()=>{const e=sp(); return {now:e.getAttribute('aria-valuenow'),min:e.getAttribute('aria-valuemin'),max:e.getAttribute('aria-valuemax'),label:e.getAttribute('aria-label'),role:e.getAttribute('role'),ti:e.tabIndex,hidden:e.hidden};};\nconst st=()=>({open:isOpen(), ex:tog().getAttribute('aria-expanded'), h:fx().offsetHeight, spH:sp().hidden, ls:localStorage.getItem(KEY), foc:ae(), cur:[S.cur.r,S.cur.c]});\nconst cellRaw=(k)=>{const c=S.deck.sheets[S.ti].cells[k]; return c===undefined?null:c;};\nconst pick=async(r,c)=>{ if(document.activeElement===fx()){ fx().blur(); X.focusGrid(); } X.selectCell(r,c); await w(150); };\nconst openBar=async()=>{ if(!isOpen()){ tog().click(); await w(300); } return isOpen(); };\nconst dr=(id)=>q('#draws .drw[data-did=\"'+id+'\"]'); const dObj=(id)=>{const d=(X.sheet().drawings||[]).find(z=>z.id===id); return d?J({at:d.at,dx:d.dx,dy:d.dy,w:d.w,h:d.h}):null;};\nconst MS=(type,x,y,o)=>({method:'Input.dispatchMouseEvent',params:{type,x:Math.round(x),y:Math.round(y),...(o||{})}});\nconst CLK=(e,n)=>{const b=e.getBoundingClientRect(), x=b.left+b.width/2, y=b.top+b.height/2; window.__hit=(document.elementFromPoint(x,y)||{}).id||''; const L=[MS('mouseMoved',x,y)]; for(let i=1;i<=(n||1);i++){ L.push(MS('mousePressed',x,y,{button:'left',buttons:1,clickCount:i})); L.push(MS('mouseReleased',x,y,{button:'left',buttons:0,clickCount:i})); } L[L.length-1].wait=400; return J(L);};\nconst geo=()=>{const f=rc(fx()), t=rc(tog()), b=rc(bar()), wr=rc(q('#fxWrap')), n=rc(q('#nameBox')); return {f,t,b,wr,n,ok:Math.abs(t.l-6-wr.r)<=1&&Math.abs(b.r-10-t.r)<=1&&Math.abs(wr.r-f.r)<=1&&f.w>100&&Math.abs(t.t-n.t)<=0.5};};\nif(ae()!=='fxTog'){ tog().focus(); await w(80); } window.__fxk={st:st()}; return true;",
+     "cdp": [
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyDown",
+        "key": " ",
+        "code": "Space",
+        "windowsVirtualKeyCode": 32,
+        "nativeVirtualKeyCode": 32,
+        "modifiers": 0,
+        "text": " ",
+        "unmodifiedText": " "
+       }
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": " ",
+        "code": "Space",
+        "windowsVirtualKeyCode": 32,
+        "nativeVirtualKeyCode": 32,
+        "modifiers": 0
+       },
+       "wait": 400
+      }
+     ],
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const qa=(s)=>[...document.querySelectorAll(s)]; const J=(o)=>JSON.stringify(o);\nawait until(()=>window.NexaSheet&&NexaSheet.S&&NexaSheet.S.deck&&q('#fxTog')&&document.body.dataset.ready==='1',15000);\nconst N=NexaSheet, X=N.x, S=N.S; const KEY='nexa-sheet-fxbar', LH=17, PAD=8, HT=(n)=>n*LH+PAD;\nconst fx=()=>q('#fxIn'), tog=()=>q('#fxTog'), sp=()=>q('#fxSplit'), bar=()=>q('#fbar'), ED=()=>X.ED();\nconst R1=(v)=>Math.round(v*10)/10;\nconst rc=(e)=>{const b=e.getBoundingClientRect(); return {l:R1(b.left),t:R1(b.top),r:R1(b.right),b:R1(b.bottom),w:R1(b.width),h:R1(b.height)};};\nconst ae=()=>{const a=document.activeElement; return a?(a.id||a.tagName):null;};\nconst isOpen=()=>tog().getAttribute('aria-expanded')==='true';\nconst mr=()=>Math.max(1,Math.floor((innerHeight*0.5-PAD)/LH));\nconst av=()=>{const e=sp(); return {now:e.getAttribute('aria-valuenow'),min:e.getAttribute('aria-valuemin'),max:e.getAttribute('aria-valuemax'),label:e.getAttribute('aria-label'),role:e.getAttribute('role'),ti:e.tabIndex,hidden:e.hidden};};\nconst st=()=>({open:isOpen(), ex:tog().getAttribute('aria-expanded'), h:fx().offsetHeight, spH:sp().hidden, ls:localStorage.getItem(KEY), foc:ae(), cur:[S.cur.r,S.cur.c]});\nconst cellRaw=(k)=>{const c=S.deck.sheets[S.ti].cells[k]; return c===undefined?null:c;};\nconst pick=async(r,c)=>{ if(document.activeElement===fx()){ fx().blur(); X.focusGrid(); } X.selectCell(r,c); await w(150); };\nconst openBar=async()=>{ if(!isOpen()){ tog().click(); await w(300); } return isOpen(); };\nconst dr=(id)=>q('#draws .drw[data-did=\"'+id+'\"]'); const dObj=(id)=>{const d=(X.sheet().drawings||[]).find(z=>z.id===id); return d?J({at:d.at,dx:d.dx,dy:d.dy,w:d.w,h:d.h}):null;};\nconst MS=(type,x,y,o)=>({method:'Input.dispatchMouseEvent',params:{type,x:Math.round(x),y:Math.round(y),...(o||{})}});\nconst CLK=(e,n)=>{const b=e.getBoundingClientRect(), x=b.left+b.width/2, y=b.top+b.height/2; window.__hit=(document.elementFromPoint(x,y)||{}).id||''; const L=[MS('mouseMoved',x,y)]; for(let i=1;i<=(n||1);i++){ L.push(MS('mousePressed',x,y,{button:'left',buttons:1,clickCount:i})); L.push(MS('mouseReleased',x,y,{button:'left',buttons:0,clickCount:i})); } L[L.length-1].wait=400; return J(L);};\nconst geo=()=>{const f=rc(fx()), t=rc(tog()), b=rc(bar()), wr=rc(q('#fxWrap')), n=rc(q('#nameBox')); return {f,t,b,wr,n,ok:Math.abs(t.l-6-wr.r)<=1&&Math.abs(b.r-10-t.r)<=1&&Math.abs(wr.r-f.r)<=1&&f.w>100&&Math.abs(t.t-n.t)<=0.5};};\nconst p=window.__fxk, s=st();\nreturn (p.st.open&&!s.open&&s.ex==='false'&&s.h===25&&s.spH&&s.ls===J({open:false,rows:3})&&s.foc==='fxTog'&&J(s.cur)===J(p.st.cur))||J({p,s});"
+    },
+    {
+     "name": "3 펼친 채 쉐브론에서 실제 Tab → 초점 #fxSplit · aria-valuenow '3' · valuemin '1' · valuemax = 화면 최대 줄 · aria-label 비지 않음",
+     "pre": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const qa=(s)=>[...document.querySelectorAll(s)]; const J=(o)=>JSON.stringify(o);\nawait until(()=>window.NexaSheet&&NexaSheet.S&&NexaSheet.S.deck&&q('#fxTog')&&document.body.dataset.ready==='1',15000);\nconst N=NexaSheet, X=N.x, S=N.S; const KEY='nexa-sheet-fxbar', LH=17, PAD=8, HT=(n)=>n*LH+PAD;\nconst fx=()=>q('#fxIn'), tog=()=>q('#fxTog'), sp=()=>q('#fxSplit'), bar=()=>q('#fbar'), ED=()=>X.ED();\nconst R1=(v)=>Math.round(v*10)/10;\nconst rc=(e)=>{const b=e.getBoundingClientRect(); return {l:R1(b.left),t:R1(b.top),r:R1(b.right),b:R1(b.bottom),w:R1(b.width),h:R1(b.height)};};\nconst ae=()=>{const a=document.activeElement; return a?(a.id||a.tagName):null;};\nconst isOpen=()=>tog().getAttribute('aria-expanded')==='true';\nconst mr=()=>Math.max(1,Math.floor((innerHeight*0.5-PAD)/LH));\nconst av=()=>{const e=sp(); return {now:e.getAttribute('aria-valuenow'),min:e.getAttribute('aria-valuemin'),max:e.getAttribute('aria-valuemax'),label:e.getAttribute('aria-label'),role:e.getAttribute('role'),ti:e.tabIndex,hidden:e.hidden};};\nconst st=()=>({open:isOpen(), ex:tog().getAttribute('aria-expanded'), h:fx().offsetHeight, spH:sp().hidden, ls:localStorage.getItem(KEY), foc:ae(), cur:[S.cur.r,S.cur.c]});\nconst cellRaw=(k)=>{const c=S.deck.sheets[S.ti].cells[k]; return c===undefined?null:c;};\nconst pick=async(r,c)=>{ if(document.activeElement===fx()){ fx().blur(); X.focusGrid(); } X.selectCell(r,c); await w(150); };\nconst openBar=async()=>{ if(!isOpen()){ tog().click(); await w(300); } return isOpen(); };\nconst dr=(id)=>q('#draws .drw[data-did=\"'+id+'\"]'); const dObj=(id)=>{const d=(X.sheet().drawings||[]).find(z=>z.id===id); return d?J({at:d.at,dx:d.dx,dy:d.dy,w:d.w,h:d.h}):null;};\nconst MS=(type,x,y,o)=>({method:'Input.dispatchMouseEvent',params:{type,x:Math.round(x),y:Math.round(y),...(o||{})}});\nconst CLK=(e,n)=>{const b=e.getBoundingClientRect(), x=b.left+b.width/2, y=b.top+b.height/2; window.__hit=(document.elementFromPoint(x,y)||{}).id||''; const L=[MS('mouseMoved',x,y)]; for(let i=1;i<=(n||1);i++){ L.push(MS('mousePressed',x,y,{button:'left',buttons:1,clickCount:i})); L.push(MS('mouseReleased',x,y,{button:'left',buttons:0,clickCount:i})); } L[L.length-1].wait=400; return J(L);};\nconst geo=()=>{const f=rc(fx()), t=rc(tog()), b=rc(bar()), wr=rc(q('#fxWrap')), n=rc(q('#nameBox')); return {f,t,b,wr,n,ok:Math.abs(t.l-6-wr.r)<=1&&Math.abs(b.r-10-t.r)<=1&&Math.abs(wr.r-f.r)<=1&&f.w>100&&Math.abs(t.t-n.t)<=0.5};};\nawait openBar(); tog().focus(); await w(120); window.__fxk={st:st()}; return true;",
+     "cdp": [
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "Tab",
+        "code": "Tab",
+        "windowsVirtualKeyCode": 9,
+        "nativeVirtualKeyCode": 9,
+        "modifiers": 0
+       }
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Tab",
+        "code": "Tab",
+        "windowsVirtualKeyCode": 9,
+        "nativeVirtualKeyCode": 9,
+        "modifiers": 0
+       },
+       "wait": 350
+      }
+     ],
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const qa=(s)=>[...document.querySelectorAll(s)]; const J=(o)=>JSON.stringify(o);\nawait until(()=>window.NexaSheet&&NexaSheet.S&&NexaSheet.S.deck&&q('#fxTog')&&document.body.dataset.ready==='1',15000);\nconst N=NexaSheet, X=N.x, S=N.S; const KEY='nexa-sheet-fxbar', LH=17, PAD=8, HT=(n)=>n*LH+PAD;\nconst fx=()=>q('#fxIn'), tog=()=>q('#fxTog'), sp=()=>q('#fxSplit'), bar=()=>q('#fbar'), ED=()=>X.ED();\nconst R1=(v)=>Math.round(v*10)/10;\nconst rc=(e)=>{const b=e.getBoundingClientRect(); return {l:R1(b.left),t:R1(b.top),r:R1(b.right),b:R1(b.bottom),w:R1(b.width),h:R1(b.height)};};\nconst ae=()=>{const a=document.activeElement; return a?(a.id||a.tagName):null;};\nconst isOpen=()=>tog().getAttribute('aria-expanded')==='true';\nconst mr=()=>Math.max(1,Math.floor((innerHeight*0.5-PAD)/LH));\nconst av=()=>{const e=sp(); return {now:e.getAttribute('aria-valuenow'),min:e.getAttribute('aria-valuemin'),max:e.getAttribute('aria-valuemax'),label:e.getAttribute('aria-label'),role:e.getAttribute('role'),ti:e.tabIndex,hidden:e.hidden};};\nconst st=()=>({open:isOpen(), ex:tog().getAttribute('aria-expanded'), h:fx().offsetHeight, spH:sp().hidden, ls:localStorage.getItem(KEY), foc:ae(), cur:[S.cur.r,S.cur.c]});\nconst cellRaw=(k)=>{const c=S.deck.sheets[S.ti].cells[k]; return c===undefined?null:c;};\nconst pick=async(r,c)=>{ if(document.activeElement===fx()){ fx().blur(); X.focusGrid(); } X.selectCell(r,c); await w(150); };\nconst openBar=async()=>{ if(!isOpen()){ tog().click(); await w(300); } return isOpen(); };\nconst dr=(id)=>q('#draws .drw[data-did=\"'+id+'\"]'); const dObj=(id)=>{const d=(X.sheet().drawings||[]).find(z=>z.id===id); return d?J({at:d.at,dx:d.dx,dy:d.dy,w:d.w,h:d.h}):null;};\nconst MS=(type,x,y,o)=>({method:'Input.dispatchMouseEvent',params:{type,x:Math.round(x),y:Math.round(y),...(o||{})}});\nconst CLK=(e,n)=>{const b=e.getBoundingClientRect(), x=b.left+b.width/2, y=b.top+b.height/2; window.__hit=(document.elementFromPoint(x,y)||{}).id||''; const L=[MS('mouseMoved',x,y)]; for(let i=1;i<=(n||1);i++){ L.push(MS('mousePressed',x,y,{button:'left',buttons:1,clickCount:i})); L.push(MS('mouseReleased',x,y,{button:'left',buttons:0,clickCount:i})); } L[L.length-1].wait=400; return J(L);};\nconst geo=()=>{const f=rc(fx()), t=rc(tog()), b=rc(bar()), wr=rc(q('#fxWrap')), n=rc(q('#nameBox')); return {f,t,b,wr,n,ok:Math.abs(t.l-6-wr.r)<=1&&Math.abs(b.r-10-t.r)<=1&&Math.abs(wr.r-f.r)<=1&&f.w>100&&Math.abs(t.t-n.t)<=0.5};};\nconst p=window.__fxk, s=st(), a=av(), m=mr();\nreturn (p.st.foc==='fxTog'&&p.st.open&&s.foc==='fxSplit'&&a.now==='3'&&a.min==='1'&&a.max===String(m)&&!!(a.label&&a.label.trim())&&!a.hidden&&s.h===HT(3))||J({p,s,a,m});"
+    },
+    {
+     "name": "4 띠에서 실제 ↓↓↑ → 4줄(valuenow '4' · 입력줄 높이 4줄 89) · 기억 rows 4 · 초점 띠",
+     "pre": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const qa=(s)=>[...document.querySelectorAll(s)]; const J=(o)=>JSON.stringify(o);\nawait until(()=>window.NexaSheet&&NexaSheet.S&&NexaSheet.S.deck&&q('#fxTog')&&document.body.dataset.ready==='1',15000);\nconst N=NexaSheet, X=N.x, S=N.S; const KEY='nexa-sheet-fxbar', LH=17, PAD=8, HT=(n)=>n*LH+PAD;\nconst fx=()=>q('#fxIn'), tog=()=>q('#fxTog'), sp=()=>q('#fxSplit'), bar=()=>q('#fbar'), ED=()=>X.ED();\nconst R1=(v)=>Math.round(v*10)/10;\nconst rc=(e)=>{const b=e.getBoundingClientRect(); return {l:R1(b.left),t:R1(b.top),r:R1(b.right),b:R1(b.bottom),w:R1(b.width),h:R1(b.height)};};\nconst ae=()=>{const a=document.activeElement; return a?(a.id||a.tagName):null;};\nconst isOpen=()=>tog().getAttribute('aria-expanded')==='true';\nconst mr=()=>Math.max(1,Math.floor((innerHeight*0.5-PAD)/LH));\nconst av=()=>{const e=sp(); return {now:e.getAttribute('aria-valuenow'),min:e.getAttribute('aria-valuemin'),max:e.getAttribute('aria-valuemax'),label:e.getAttribute('aria-label'),role:e.getAttribute('role'),ti:e.tabIndex,hidden:e.hidden};};\nconst st=()=>({open:isOpen(), ex:tog().getAttribute('aria-expanded'), h:fx().offsetHeight, spH:sp().hidden, ls:localStorage.getItem(KEY), foc:ae(), cur:[S.cur.r,S.cur.c]});\nconst cellRaw=(k)=>{const c=S.deck.sheets[S.ti].cells[k]; return c===undefined?null:c;};\nconst pick=async(r,c)=>{ if(document.activeElement===fx()){ fx().blur(); X.focusGrid(); } X.selectCell(r,c); await w(150); };\nconst openBar=async()=>{ if(!isOpen()){ tog().click(); await w(300); } return isOpen(); };\nconst dr=(id)=>q('#draws .drw[data-did=\"'+id+'\"]'); const dObj=(id)=>{const d=(X.sheet().drawings||[]).find(z=>z.id===id); return d?J({at:d.at,dx:d.dx,dy:d.dy,w:d.w,h:d.h}):null;};\nconst MS=(type,x,y,o)=>({method:'Input.dispatchMouseEvent',params:{type,x:Math.round(x),y:Math.round(y),...(o||{})}});\nconst CLK=(e,n)=>{const b=e.getBoundingClientRect(), x=b.left+b.width/2, y=b.top+b.height/2; window.__hit=(document.elementFromPoint(x,y)||{}).id||''; const L=[MS('mouseMoved',x,y)]; for(let i=1;i<=(n||1);i++){ L.push(MS('mousePressed',x,y,{button:'left',buttons:1,clickCount:i})); L.push(MS('mouseReleased',x,y,{button:'left',buttons:0,clickCount:i})); } L[L.length-1].wait=400; return J(L);};\nconst geo=()=>{const f=rc(fx()), t=rc(tog()), b=rc(bar()), wr=rc(q('#fxWrap')), n=rc(q('#nameBox')); return {f,t,b,wr,n,ok:Math.abs(t.l-6-wr.r)<=1&&Math.abs(b.r-10-t.r)<=1&&Math.abs(wr.r-f.r)<=1&&f.w>100&&Math.abs(t.t-n.t)<=0.5};};\nif(ae()!=='fxSplit'){ await openBar(); sp().focus(); await w(100); } window.__fxk={st:st(),a:av()}; return true;",
+     "cdp": [
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "ArrowDown",
+        "code": "ArrowDown",
+        "windowsVirtualKeyCode": 40,
+        "nativeVirtualKeyCode": 40,
+        "modifiers": 0
+       }
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "ArrowDown",
+        "code": "ArrowDown",
+        "windowsVirtualKeyCode": 40,
+        "nativeVirtualKeyCode": 40,
+        "modifiers": 0
+       },
+       "wait": 250
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "ArrowDown",
+        "code": "ArrowDown",
+        "windowsVirtualKeyCode": 40,
+        "nativeVirtualKeyCode": 40,
+        "modifiers": 0
+       }
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "ArrowDown",
+        "code": "ArrowDown",
+        "windowsVirtualKeyCode": 40,
+        "nativeVirtualKeyCode": 40,
+        "modifiers": 0
+       },
+       "wait": 250
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "ArrowUp",
+        "code": "ArrowUp",
+        "windowsVirtualKeyCode": 38,
+        "nativeVirtualKeyCode": 38,
+        "modifiers": 0
+       }
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "ArrowUp",
+        "code": "ArrowUp",
+        "windowsVirtualKeyCode": 38,
+        "nativeVirtualKeyCode": 38,
+        "modifiers": 0
+       },
+       "wait": 250
+      }
+     ],
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const qa=(s)=>[...document.querySelectorAll(s)]; const J=(o)=>JSON.stringify(o);\nawait until(()=>window.NexaSheet&&NexaSheet.S&&NexaSheet.S.deck&&q('#fxTog')&&document.body.dataset.ready==='1',15000);\nconst N=NexaSheet, X=N.x, S=N.S; const KEY='nexa-sheet-fxbar', LH=17, PAD=8, HT=(n)=>n*LH+PAD;\nconst fx=()=>q('#fxIn'), tog=()=>q('#fxTog'), sp=()=>q('#fxSplit'), bar=()=>q('#fbar'), ED=()=>X.ED();\nconst R1=(v)=>Math.round(v*10)/10;\nconst rc=(e)=>{const b=e.getBoundingClientRect(); return {l:R1(b.left),t:R1(b.top),r:R1(b.right),b:R1(b.bottom),w:R1(b.width),h:R1(b.height)};};\nconst ae=()=>{const a=document.activeElement; return a?(a.id||a.tagName):null;};\nconst isOpen=()=>tog().getAttribute('aria-expanded')==='true';\nconst mr=()=>Math.max(1,Math.floor((innerHeight*0.5-PAD)/LH));\nconst av=()=>{const e=sp(); return {now:e.getAttribute('aria-valuenow'),min:e.getAttribute('aria-valuemin'),max:e.getAttribute('aria-valuemax'),label:e.getAttribute('aria-label'),role:e.getAttribute('role'),ti:e.tabIndex,hidden:e.hidden};};\nconst st=()=>({open:isOpen(), ex:tog().getAttribute('aria-expanded'), h:fx().offsetHeight, spH:sp().hidden, ls:localStorage.getItem(KEY), foc:ae(), cur:[S.cur.r,S.cur.c]});\nconst cellRaw=(k)=>{const c=S.deck.sheets[S.ti].cells[k]; return c===undefined?null:c;};\nconst pick=async(r,c)=>{ if(document.activeElement===fx()){ fx().blur(); X.focusGrid(); } X.selectCell(r,c); await w(150); };\nconst openBar=async()=>{ if(!isOpen()){ tog().click(); await w(300); } return isOpen(); };\nconst dr=(id)=>q('#draws .drw[data-did=\"'+id+'\"]'); const dObj=(id)=>{const d=(X.sheet().drawings||[]).find(z=>z.id===id); return d?J({at:d.at,dx:d.dx,dy:d.dy,w:d.w,h:d.h}):null;};\nconst MS=(type,x,y,o)=>({method:'Input.dispatchMouseEvent',params:{type,x:Math.round(x),y:Math.round(y),...(o||{})}});\nconst CLK=(e,n)=>{const b=e.getBoundingClientRect(), x=b.left+b.width/2, y=b.top+b.height/2; window.__hit=(document.elementFromPoint(x,y)||{}).id||''; const L=[MS('mouseMoved',x,y)]; for(let i=1;i<=(n||1);i++){ L.push(MS('mousePressed',x,y,{button:'left',buttons:1,clickCount:i})); L.push(MS('mouseReleased',x,y,{button:'left',buttons:0,clickCount:i})); } L[L.length-1].wait=400; return J(L);};\nconst geo=()=>{const f=rc(fx()), t=rc(tog()), b=rc(bar()), wr=rc(q('#fxWrap')), n=rc(q('#nameBox')); return {f,t,b,wr,n,ok:Math.abs(t.l-6-wr.r)<=1&&Math.abs(b.r-10-t.r)<=1&&Math.abs(wr.r-f.r)<=1&&f.w>100&&Math.abs(t.t-n.t)<=0.5};};\nconst p=window.__fxk, s=st(), a=av();\nreturn (p.st.foc==='fxSplit'&&p.a.now==='3'&&a.now==='4'&&s.h===HT(4)&&s.ls===J({open:true,rows:4})&&s.foc==='fxSplit'&&s.open)||J({p,s,a});"
+    },
+    {
+     "name": "4 띠에서 실제 Home → 1줄(valuenow '1' · 25) · 기억 rows 1",
+     "pre": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const qa=(s)=>[...document.querySelectorAll(s)]; const J=(o)=>JSON.stringify(o);\nawait until(()=>window.NexaSheet&&NexaSheet.S&&NexaSheet.S.deck&&q('#fxTog')&&document.body.dataset.ready==='1',15000);\nconst N=NexaSheet, X=N.x, S=N.S; const KEY='nexa-sheet-fxbar', LH=17, PAD=8, HT=(n)=>n*LH+PAD;\nconst fx=()=>q('#fxIn'), tog=()=>q('#fxTog'), sp=()=>q('#fxSplit'), bar=()=>q('#fbar'), ED=()=>X.ED();\nconst R1=(v)=>Math.round(v*10)/10;\nconst rc=(e)=>{const b=e.getBoundingClientRect(); return {l:R1(b.left),t:R1(b.top),r:R1(b.right),b:R1(b.bottom),w:R1(b.width),h:R1(b.height)};};\nconst ae=()=>{const a=document.activeElement; return a?(a.id||a.tagName):null;};\nconst isOpen=()=>tog().getAttribute('aria-expanded')==='true';\nconst mr=()=>Math.max(1,Math.floor((innerHeight*0.5-PAD)/LH));\nconst av=()=>{const e=sp(); return {now:e.getAttribute('aria-valuenow'),min:e.getAttribute('aria-valuemin'),max:e.getAttribute('aria-valuemax'),label:e.getAttribute('aria-label'),role:e.getAttribute('role'),ti:e.tabIndex,hidden:e.hidden};};\nconst st=()=>({open:isOpen(), ex:tog().getAttribute('aria-expanded'), h:fx().offsetHeight, spH:sp().hidden, ls:localStorage.getItem(KEY), foc:ae(), cur:[S.cur.r,S.cur.c]});\nconst cellRaw=(k)=>{const c=S.deck.sheets[S.ti].cells[k]; return c===undefined?null:c;};\nconst pick=async(r,c)=>{ if(document.activeElement===fx()){ fx().blur(); X.focusGrid(); } X.selectCell(r,c); await w(150); };\nconst openBar=async()=>{ if(!isOpen()){ tog().click(); await w(300); } return isOpen(); };\nconst dr=(id)=>q('#draws .drw[data-did=\"'+id+'\"]'); const dObj=(id)=>{const d=(X.sheet().drawings||[]).find(z=>z.id===id); return d?J({at:d.at,dx:d.dx,dy:d.dy,w:d.w,h:d.h}):null;};\nconst MS=(type,x,y,o)=>({method:'Input.dispatchMouseEvent',params:{type,x:Math.round(x),y:Math.round(y),...(o||{})}});\nconst CLK=(e,n)=>{const b=e.getBoundingClientRect(), x=b.left+b.width/2, y=b.top+b.height/2; window.__hit=(document.elementFromPoint(x,y)||{}).id||''; const L=[MS('mouseMoved',x,y)]; for(let i=1;i<=(n||1);i++){ L.push(MS('mousePressed',x,y,{button:'left',buttons:1,clickCount:i})); L.push(MS('mouseReleased',x,y,{button:'left',buttons:0,clickCount:i})); } L[L.length-1].wait=400; return J(L);};\nconst geo=()=>{const f=rc(fx()), t=rc(tog()), b=rc(bar()), wr=rc(q('#fxWrap')), n=rc(q('#nameBox')); return {f,t,b,wr,n,ok:Math.abs(t.l-6-wr.r)<=1&&Math.abs(b.r-10-t.r)<=1&&Math.abs(wr.r-f.r)<=1&&f.w>100&&Math.abs(t.t-n.t)<=0.5};};\nif(ae()!=='fxSplit'){ await openBar(); sp().focus(); await w(100); } window.__fxk={st:st(),a:av()}; return true;",
+     "cdp": [
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "Home",
+        "code": "Home",
+        "windowsVirtualKeyCode": 36,
+        "nativeVirtualKeyCode": 36,
+        "modifiers": 0
+       }
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Home",
+        "code": "Home",
+        "windowsVirtualKeyCode": 36,
+        "nativeVirtualKeyCode": 36,
+        "modifiers": 0
+       },
+       "wait": 300
+      }
+     ],
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const qa=(s)=>[...document.querySelectorAll(s)]; const J=(o)=>JSON.stringify(o);\nawait until(()=>window.NexaSheet&&NexaSheet.S&&NexaSheet.S.deck&&q('#fxTog')&&document.body.dataset.ready==='1',15000);\nconst N=NexaSheet, X=N.x, S=N.S; const KEY='nexa-sheet-fxbar', LH=17, PAD=8, HT=(n)=>n*LH+PAD;\nconst fx=()=>q('#fxIn'), tog=()=>q('#fxTog'), sp=()=>q('#fxSplit'), bar=()=>q('#fbar'), ED=()=>X.ED();\nconst R1=(v)=>Math.round(v*10)/10;\nconst rc=(e)=>{const b=e.getBoundingClientRect(); return {l:R1(b.left),t:R1(b.top),r:R1(b.right),b:R1(b.bottom),w:R1(b.width),h:R1(b.height)};};\nconst ae=()=>{const a=document.activeElement; return a?(a.id||a.tagName):null;};\nconst isOpen=()=>tog().getAttribute('aria-expanded')==='true';\nconst mr=()=>Math.max(1,Math.floor((innerHeight*0.5-PAD)/LH));\nconst av=()=>{const e=sp(); return {now:e.getAttribute('aria-valuenow'),min:e.getAttribute('aria-valuemin'),max:e.getAttribute('aria-valuemax'),label:e.getAttribute('aria-label'),role:e.getAttribute('role'),ti:e.tabIndex,hidden:e.hidden};};\nconst st=()=>({open:isOpen(), ex:tog().getAttribute('aria-expanded'), h:fx().offsetHeight, spH:sp().hidden, ls:localStorage.getItem(KEY), foc:ae(), cur:[S.cur.r,S.cur.c]});\nconst cellRaw=(k)=>{const c=S.deck.sheets[S.ti].cells[k]; return c===undefined?null:c;};\nconst pick=async(r,c)=>{ if(document.activeElement===fx()){ fx().blur(); X.focusGrid(); } X.selectCell(r,c); await w(150); };\nconst openBar=async()=>{ if(!isOpen()){ tog().click(); await w(300); } return isOpen(); };\nconst dr=(id)=>q('#draws .drw[data-did=\"'+id+'\"]'); const dObj=(id)=>{const d=(X.sheet().drawings||[]).find(z=>z.id===id); return d?J({at:d.at,dx:d.dx,dy:d.dy,w:d.w,h:d.h}):null;};\nconst MS=(type,x,y,o)=>({method:'Input.dispatchMouseEvent',params:{type,x:Math.round(x),y:Math.round(y),...(o||{})}});\nconst CLK=(e,n)=>{const b=e.getBoundingClientRect(), x=b.left+b.width/2, y=b.top+b.height/2; window.__hit=(document.elementFromPoint(x,y)||{}).id||''; const L=[MS('mouseMoved',x,y)]; for(let i=1;i<=(n||1);i++){ L.push(MS('mousePressed',x,y,{button:'left',buttons:1,clickCount:i})); L.push(MS('mouseReleased',x,y,{button:'left',buttons:0,clickCount:i})); } L[L.length-1].wait=400; return J(L);};\nconst geo=()=>{const f=rc(fx()), t=rc(tog()), b=rc(bar()), wr=rc(q('#fxWrap')), n=rc(q('#nameBox')); return {f,t,b,wr,n,ok:Math.abs(t.l-6-wr.r)<=1&&Math.abs(b.r-10-t.r)<=1&&Math.abs(wr.r-f.r)<=1&&f.w>100&&Math.abs(t.t-n.t)<=0.5};};\nconst p=window.__fxk, s=st(), a=av();\nreturn (p.st.foc==='fxSplit'&&a.now==='1'&&a.min==='1'&&s.h===HT(1)&&s.ls===J({open:true,rows:1})&&s.foc==='fxSplit'&&s.open)||J({p,s,a});"
+    },
+    {
+     "name": "4 띠에서 실제 End → 최대(valuenow = valuemax = 화면 최대 줄 · 높이 그만큼) · 기억 rows 최대",
+     "pre": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const qa=(s)=>[...document.querySelectorAll(s)]; const J=(o)=>JSON.stringify(o);\nawait until(()=>window.NexaSheet&&NexaSheet.S&&NexaSheet.S.deck&&q('#fxTog')&&document.body.dataset.ready==='1',15000);\nconst N=NexaSheet, X=N.x, S=N.S; const KEY='nexa-sheet-fxbar', LH=17, PAD=8, HT=(n)=>n*LH+PAD;\nconst fx=()=>q('#fxIn'), tog=()=>q('#fxTog'), sp=()=>q('#fxSplit'), bar=()=>q('#fbar'), ED=()=>X.ED();\nconst R1=(v)=>Math.round(v*10)/10;\nconst rc=(e)=>{const b=e.getBoundingClientRect(); return {l:R1(b.left),t:R1(b.top),r:R1(b.right),b:R1(b.bottom),w:R1(b.width),h:R1(b.height)};};\nconst ae=()=>{const a=document.activeElement; return a?(a.id||a.tagName):null;};\nconst isOpen=()=>tog().getAttribute('aria-expanded')==='true';\nconst mr=()=>Math.max(1,Math.floor((innerHeight*0.5-PAD)/LH));\nconst av=()=>{const e=sp(); return {now:e.getAttribute('aria-valuenow'),min:e.getAttribute('aria-valuemin'),max:e.getAttribute('aria-valuemax'),label:e.getAttribute('aria-label'),role:e.getAttribute('role'),ti:e.tabIndex,hidden:e.hidden};};\nconst st=()=>({open:isOpen(), ex:tog().getAttribute('aria-expanded'), h:fx().offsetHeight, spH:sp().hidden, ls:localStorage.getItem(KEY), foc:ae(), cur:[S.cur.r,S.cur.c]});\nconst cellRaw=(k)=>{const c=S.deck.sheets[S.ti].cells[k]; return c===undefined?null:c;};\nconst pick=async(r,c)=>{ if(document.activeElement===fx()){ fx().blur(); X.focusGrid(); } X.selectCell(r,c); await w(150); };\nconst openBar=async()=>{ if(!isOpen()){ tog().click(); await w(300); } return isOpen(); };\nconst dr=(id)=>q('#draws .drw[data-did=\"'+id+'\"]'); const dObj=(id)=>{const d=(X.sheet().drawings||[]).find(z=>z.id===id); return d?J({at:d.at,dx:d.dx,dy:d.dy,w:d.w,h:d.h}):null;};\nconst MS=(type,x,y,o)=>({method:'Input.dispatchMouseEvent',params:{type,x:Math.round(x),y:Math.round(y),...(o||{})}});\nconst CLK=(e,n)=>{const b=e.getBoundingClientRect(), x=b.left+b.width/2, y=b.top+b.height/2; window.__hit=(document.elementFromPoint(x,y)||{}).id||''; const L=[MS('mouseMoved',x,y)]; for(let i=1;i<=(n||1);i++){ L.push(MS('mousePressed',x,y,{button:'left',buttons:1,clickCount:i})); L.push(MS('mouseReleased',x,y,{button:'left',buttons:0,clickCount:i})); } L[L.length-1].wait=400; return J(L);};\nconst geo=()=>{const f=rc(fx()), t=rc(tog()), b=rc(bar()), wr=rc(q('#fxWrap')), n=rc(q('#nameBox')); return {f,t,b,wr,n,ok:Math.abs(t.l-6-wr.r)<=1&&Math.abs(b.r-10-t.r)<=1&&Math.abs(wr.r-f.r)<=1&&f.w>100&&Math.abs(t.t-n.t)<=0.5};};\nif(ae()!=='fxSplit'){ await openBar(); sp().focus(); await w(100); } window.__fxk={st:st(),a:av()}; return true;",
+     "cdp": [
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "End",
+        "code": "End",
+        "windowsVirtualKeyCode": 35,
+        "nativeVirtualKeyCode": 35,
+        "modifiers": 0
+       }
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "End",
+        "code": "End",
+        "windowsVirtualKeyCode": 35,
+        "nativeVirtualKeyCode": 35,
+        "modifiers": 0
+       },
+       "wait": 300
+      }
+     ],
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const qa=(s)=>[...document.querySelectorAll(s)]; const J=(o)=>JSON.stringify(o);\nawait until(()=>window.NexaSheet&&NexaSheet.S&&NexaSheet.S.deck&&q('#fxTog')&&document.body.dataset.ready==='1',15000);\nconst N=NexaSheet, X=N.x, S=N.S; const KEY='nexa-sheet-fxbar', LH=17, PAD=8, HT=(n)=>n*LH+PAD;\nconst fx=()=>q('#fxIn'), tog=()=>q('#fxTog'), sp=()=>q('#fxSplit'), bar=()=>q('#fbar'), ED=()=>X.ED();\nconst R1=(v)=>Math.round(v*10)/10;\nconst rc=(e)=>{const b=e.getBoundingClientRect(); return {l:R1(b.left),t:R1(b.top),r:R1(b.right),b:R1(b.bottom),w:R1(b.width),h:R1(b.height)};};\nconst ae=()=>{const a=document.activeElement; return a?(a.id||a.tagName):null;};\nconst isOpen=()=>tog().getAttribute('aria-expanded')==='true';\nconst mr=()=>Math.max(1,Math.floor((innerHeight*0.5-PAD)/LH));\nconst av=()=>{const e=sp(); return {now:e.getAttribute('aria-valuenow'),min:e.getAttribute('aria-valuemin'),max:e.getAttribute('aria-valuemax'),label:e.getAttribute('aria-label'),role:e.getAttribute('role'),ti:e.tabIndex,hidden:e.hidden};};\nconst st=()=>({open:isOpen(), ex:tog().getAttribute('aria-expanded'), h:fx().offsetHeight, spH:sp().hidden, ls:localStorage.getItem(KEY), foc:ae(), cur:[S.cur.r,S.cur.c]});\nconst cellRaw=(k)=>{const c=S.deck.sheets[S.ti].cells[k]; return c===undefined?null:c;};\nconst pick=async(r,c)=>{ if(document.activeElement===fx()){ fx().blur(); X.focusGrid(); } X.selectCell(r,c); await w(150); };\nconst openBar=async()=>{ if(!isOpen()){ tog().click(); await w(300); } return isOpen(); };\nconst dr=(id)=>q('#draws .drw[data-did=\"'+id+'\"]'); const dObj=(id)=>{const d=(X.sheet().drawings||[]).find(z=>z.id===id); return d?J({at:d.at,dx:d.dx,dy:d.dy,w:d.w,h:d.h}):null;};\nconst MS=(type,x,y,o)=>({method:'Input.dispatchMouseEvent',params:{type,x:Math.round(x),y:Math.round(y),...(o||{})}});\nconst CLK=(e,n)=>{const b=e.getBoundingClientRect(), x=b.left+b.width/2, y=b.top+b.height/2; window.__hit=(document.elementFromPoint(x,y)||{}).id||''; const L=[MS('mouseMoved',x,y)]; for(let i=1;i<=(n||1);i++){ L.push(MS('mousePressed',x,y,{button:'left',buttons:1,clickCount:i})); L.push(MS('mouseReleased',x,y,{button:'left',buttons:0,clickCount:i})); } L[L.length-1].wait=400; return J(L);};\nconst geo=()=>{const f=rc(fx()), t=rc(tog()), b=rc(bar()), wr=rc(q('#fxWrap')), n=rc(q('#nameBox')); return {f,t,b,wr,n,ok:Math.abs(t.l-6-wr.r)<=1&&Math.abs(b.r-10-t.r)<=1&&Math.abs(wr.r-f.r)<=1&&f.w>100&&Math.abs(t.t-n.t)<=0.5};};\nconst p=window.__fxk, s=st(), a=av(), m=mr();\nreturn (p.st.foc==='fxSplit'&&a.now===a.max&&a.max===String(m)&&s.h===HT(m)&&s.ls===J({open:true,rows:m})&&s.foc==='fxSplit'&&s.open)||J({p,s,a,m});"
+    },
+    {
+     "name": "5 B2 고르고 띠에서 실제 Tab → 초점 #fxIn(입력줄 값 '2') · 지금 칸 B2 그대로",
+     "pre": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const qa=(s)=>[...document.querySelectorAll(s)]; const J=(o)=>JSON.stringify(o);\nawait until(()=>window.NexaSheet&&NexaSheet.S&&NexaSheet.S.deck&&q('#fxTog')&&document.body.dataset.ready==='1',15000);\nconst N=NexaSheet, X=N.x, S=N.S; const KEY='nexa-sheet-fxbar', LH=17, PAD=8, HT=(n)=>n*LH+PAD;\nconst fx=()=>q('#fxIn'), tog=()=>q('#fxTog'), sp=()=>q('#fxSplit'), bar=()=>q('#fbar'), ED=()=>X.ED();\nconst R1=(v)=>Math.round(v*10)/10;\nconst rc=(e)=>{const b=e.getBoundingClientRect(); return {l:R1(b.left),t:R1(b.top),r:R1(b.right),b:R1(b.bottom),w:R1(b.width),h:R1(b.height)};};\nconst ae=()=>{const a=document.activeElement; return a?(a.id||a.tagName):null;};\nconst isOpen=()=>tog().getAttribute('aria-expanded')==='true';\nconst mr=()=>Math.max(1,Math.floor((innerHeight*0.5-PAD)/LH));\nconst av=()=>{const e=sp(); return {now:e.getAttribute('aria-valuenow'),min:e.getAttribute('aria-valuemin'),max:e.getAttribute('aria-valuemax'),label:e.getAttribute('aria-label'),role:e.getAttribute('role'),ti:e.tabIndex,hidden:e.hidden};};\nconst st=()=>({open:isOpen(), ex:tog().getAttribute('aria-expanded'), h:fx().offsetHeight, spH:sp().hidden, ls:localStorage.getItem(KEY), foc:ae(), cur:[S.cur.r,S.cur.c]});\nconst cellRaw=(k)=>{const c=S.deck.sheets[S.ti].cells[k]; return c===undefined?null:c;};\nconst pick=async(r,c)=>{ if(document.activeElement===fx()){ fx().blur(); X.focusGrid(); } X.selectCell(r,c); await w(150); };\nconst openBar=async()=>{ if(!isOpen()){ tog().click(); await w(300); } return isOpen(); };\nconst dr=(id)=>q('#draws .drw[data-did=\"'+id+'\"]'); const dObj=(id)=>{const d=(X.sheet().drawings||[]).find(z=>z.id===id); return d?J({at:d.at,dx:d.dx,dy:d.dy,w:d.w,h:d.h}):null;};\nconst MS=(type,x,y,o)=>({method:'Input.dispatchMouseEvent',params:{type,x:Math.round(x),y:Math.round(y),...(o||{})}});\nconst CLK=(e,n)=>{const b=e.getBoundingClientRect(), x=b.left+b.width/2, y=b.top+b.height/2; window.__hit=(document.elementFromPoint(x,y)||{}).id||''; const L=[MS('mouseMoved',x,y)]; for(let i=1;i<=(n||1);i++){ L.push(MS('mousePressed',x,y,{button:'left',buttons:1,clickCount:i})); L.push(MS('mouseReleased',x,y,{button:'left',buttons:0,clickCount:i})); } L[L.length-1].wait=400; return J(L);};\nconst geo=()=>{const f=rc(fx()), t=rc(tog()), b=rc(bar()), wr=rc(q('#fxWrap')), n=rc(q('#nameBox')); return {f,t,b,wr,n,ok:Math.abs(t.l-6-wr.r)<=1&&Math.abs(b.r-10-t.r)<=1&&Math.abs(wr.r-f.r)<=1&&f.w>100&&Math.abs(t.t-n.t)<=0.5};};\nawait pick(1,1); await openBar(); sp().focus(); await w(120); window.__fxk={st:st(),u:S.undo.length,b2:J(cellRaw('B2'))}; return true;",
+     "cdp": [
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "Tab",
+        "code": "Tab",
+        "windowsVirtualKeyCode": 9,
+        "nativeVirtualKeyCode": 9,
+        "modifiers": 0
+       }
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Tab",
+        "code": "Tab",
+        "windowsVirtualKeyCode": 9,
+        "nativeVirtualKeyCode": 9,
+        "modifiers": 0
+       },
+       "wait": 350
+      }
+     ],
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const qa=(s)=>[...document.querySelectorAll(s)]; const J=(o)=>JSON.stringify(o);\nawait until(()=>window.NexaSheet&&NexaSheet.S&&NexaSheet.S.deck&&q('#fxTog')&&document.body.dataset.ready==='1',15000);\nconst N=NexaSheet, X=N.x, S=N.S; const KEY='nexa-sheet-fxbar', LH=17, PAD=8, HT=(n)=>n*LH+PAD;\nconst fx=()=>q('#fxIn'), tog=()=>q('#fxTog'), sp=()=>q('#fxSplit'), bar=()=>q('#fbar'), ED=()=>X.ED();\nconst R1=(v)=>Math.round(v*10)/10;\nconst rc=(e)=>{const b=e.getBoundingClientRect(); return {l:R1(b.left),t:R1(b.top),r:R1(b.right),b:R1(b.bottom),w:R1(b.width),h:R1(b.height)};};\nconst ae=()=>{const a=document.activeElement; return a?(a.id||a.tagName):null;};\nconst isOpen=()=>tog().getAttribute('aria-expanded')==='true';\nconst mr=()=>Math.max(1,Math.floor((innerHeight*0.5-PAD)/LH));\nconst av=()=>{const e=sp(); return {now:e.getAttribute('aria-valuenow'),min:e.getAttribute('aria-valuemin'),max:e.getAttribute('aria-valuemax'),label:e.getAttribute('aria-label'),role:e.getAttribute('role'),ti:e.tabIndex,hidden:e.hidden};};\nconst st=()=>({open:isOpen(), ex:tog().getAttribute('aria-expanded'), h:fx().offsetHeight, spH:sp().hidden, ls:localStorage.getItem(KEY), foc:ae(), cur:[S.cur.r,S.cur.c]});\nconst cellRaw=(k)=>{const c=S.deck.sheets[S.ti].cells[k]; return c===undefined?null:c;};\nconst pick=async(r,c)=>{ if(document.activeElement===fx()){ fx().blur(); X.focusGrid(); } X.selectCell(r,c); await w(150); };\nconst openBar=async()=>{ if(!isOpen()){ tog().click(); await w(300); } return isOpen(); };\nconst dr=(id)=>q('#draws .drw[data-did=\"'+id+'\"]'); const dObj=(id)=>{const d=(X.sheet().drawings||[]).find(z=>z.id===id); return d?J({at:d.at,dx:d.dx,dy:d.dy,w:d.w,h:d.h}):null;};\nconst MS=(type,x,y,o)=>({method:'Input.dispatchMouseEvent',params:{type,x:Math.round(x),y:Math.round(y),...(o||{})}});\nconst CLK=(e,n)=>{const b=e.getBoundingClientRect(), x=b.left+b.width/2, y=b.top+b.height/2; window.__hit=(document.elementFromPoint(x,y)||{}).id||''; const L=[MS('mouseMoved',x,y)]; for(let i=1;i<=(n||1);i++){ L.push(MS('mousePressed',x,y,{button:'left',buttons:1,clickCount:i})); L.push(MS('mouseReleased',x,y,{button:'left',buttons:0,clickCount:i})); } L[L.length-1].wait=400; return J(L);};\nconst geo=()=>{const f=rc(fx()), t=rc(tog()), b=rc(bar()), wr=rc(q('#fxWrap')), n=rc(q('#nameBox')); return {f,t,b,wr,n,ok:Math.abs(t.l-6-wr.r)<=1&&Math.abs(b.r-10-t.r)<=1&&Math.abs(wr.r-f.r)<=1&&f.w>100&&Math.abs(t.t-n.t)<=0.5};};\nconst p=window.__fxk, s=st();\nreturn (p.st.foc==='fxSplit'&&s.foc==='fxIn'&&J(s.cur)===J([1,1])&&fx().value==='2'&&S.undo.length===p.u)||J({p,s,v:fx().value});"
+    },
+    {
+     "name": "5 입력줄에서 실제 Tab → 칸 확정 · 오른쪽 C2 · 초점 #editor · B2 값 · 실행 취소 기록 그대로",
+     "cdp": [
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "Tab",
+        "code": "Tab",
+        "windowsVirtualKeyCode": 9,
+        "nativeVirtualKeyCode": 9,
+        "modifiers": 0
+       }
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Tab",
+        "code": "Tab",
+        "windowsVirtualKeyCode": 9,
+        "nativeVirtualKeyCode": 9,
+        "modifiers": 0
+       },
+       "wait": 350
+      }
+     ],
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const qa=(s)=>[...document.querySelectorAll(s)]; const J=(o)=>JSON.stringify(o);\nawait until(()=>window.NexaSheet&&NexaSheet.S&&NexaSheet.S.deck&&q('#fxTog')&&document.body.dataset.ready==='1',15000);\nconst N=NexaSheet, X=N.x, S=N.S; const KEY='nexa-sheet-fxbar', LH=17, PAD=8, HT=(n)=>n*LH+PAD;\nconst fx=()=>q('#fxIn'), tog=()=>q('#fxTog'), sp=()=>q('#fxSplit'), bar=()=>q('#fbar'), ED=()=>X.ED();\nconst R1=(v)=>Math.round(v*10)/10;\nconst rc=(e)=>{const b=e.getBoundingClientRect(); return {l:R1(b.left),t:R1(b.top),r:R1(b.right),b:R1(b.bottom),w:R1(b.width),h:R1(b.height)};};\nconst ae=()=>{const a=document.activeElement; return a?(a.id||a.tagName):null;};\nconst isOpen=()=>tog().getAttribute('aria-expanded')==='true';\nconst mr=()=>Math.max(1,Math.floor((innerHeight*0.5-PAD)/LH));\nconst av=()=>{const e=sp(); return {now:e.getAttribute('aria-valuenow'),min:e.getAttribute('aria-valuemin'),max:e.getAttribute('aria-valuemax'),label:e.getAttribute('aria-label'),role:e.getAttribute('role'),ti:e.tabIndex,hidden:e.hidden};};\nconst st=()=>({open:isOpen(), ex:tog().getAttribute('aria-expanded'), h:fx().offsetHeight, spH:sp().hidden, ls:localStorage.getItem(KEY), foc:ae(), cur:[S.cur.r,S.cur.c]});\nconst cellRaw=(k)=>{const c=S.deck.sheets[S.ti].cells[k]; return c===undefined?null:c;};\nconst pick=async(r,c)=>{ if(document.activeElement===fx()){ fx().blur(); X.focusGrid(); } X.selectCell(r,c); await w(150); };\nconst openBar=async()=>{ if(!isOpen()){ tog().click(); await w(300); } return isOpen(); };\nconst dr=(id)=>q('#draws .drw[data-did=\"'+id+'\"]'); const dObj=(id)=>{const d=(X.sheet().drawings||[]).find(z=>z.id===id); return d?J({at:d.at,dx:d.dx,dy:d.dy,w:d.w,h:d.h}):null;};\nconst MS=(type,x,y,o)=>({method:'Input.dispatchMouseEvent',params:{type,x:Math.round(x),y:Math.round(y),...(o||{})}});\nconst CLK=(e,n)=>{const b=e.getBoundingClientRect(), x=b.left+b.width/2, y=b.top+b.height/2; window.__hit=(document.elementFromPoint(x,y)||{}).id||''; const L=[MS('mouseMoved',x,y)]; for(let i=1;i<=(n||1);i++){ L.push(MS('mousePressed',x,y,{button:'left',buttons:1,clickCount:i})); L.push(MS('mouseReleased',x,y,{button:'left',buttons:0,clickCount:i})); } L[L.length-1].wait=400; return J(L);};\nconst geo=()=>{const f=rc(fx()), t=rc(tog()), b=rc(bar()), wr=rc(q('#fxWrap')), n=rc(q('#nameBox')); return {f,t,b,wr,n,ok:Math.abs(t.l-6-wr.r)<=1&&Math.abs(b.r-10-t.r)<=1&&Math.abs(wr.r-f.r)<=1&&f.w>100&&Math.abs(t.t-n.t)<=0.5};};\nconst p=window.__fxk, s=st();\nreturn (s.foc==='editor'&&J(s.cur)===J([1,2])&&J(cellRaw('B2'))===p.b2&&S.undo.length===p.u)||J({p,s});"
+    },
+    {
+     "name": "5 C2 입력줄에서 실제 Shift+Tab → 왼쪽 B2 · 초점 #editor · C2 값 · 기록 그대로",
+     "pre": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const qa=(s)=>[...document.querySelectorAll(s)]; const J=(o)=>JSON.stringify(o);\nawait until(()=>window.NexaSheet&&NexaSheet.S&&NexaSheet.S.deck&&q('#fxTog')&&document.body.dataset.ready==='1',15000);\nconst N=NexaSheet, X=N.x, S=N.S; const KEY='nexa-sheet-fxbar', LH=17, PAD=8, HT=(n)=>n*LH+PAD;\nconst fx=()=>q('#fxIn'), tog=()=>q('#fxTog'), sp=()=>q('#fxSplit'), bar=()=>q('#fbar'), ED=()=>X.ED();\nconst R1=(v)=>Math.round(v*10)/10;\nconst rc=(e)=>{const b=e.getBoundingClientRect(); return {l:R1(b.left),t:R1(b.top),r:R1(b.right),b:R1(b.bottom),w:R1(b.width),h:R1(b.height)};};\nconst ae=()=>{const a=document.activeElement; return a?(a.id||a.tagName):null;};\nconst isOpen=()=>tog().getAttribute('aria-expanded')==='true';\nconst mr=()=>Math.max(1,Math.floor((innerHeight*0.5-PAD)/LH));\nconst av=()=>{const e=sp(); return {now:e.getAttribute('aria-valuenow'),min:e.getAttribute('aria-valuemin'),max:e.getAttribute('aria-valuemax'),label:e.getAttribute('aria-label'),role:e.getAttribute('role'),ti:e.tabIndex,hidden:e.hidden};};\nconst st=()=>({open:isOpen(), ex:tog().getAttribute('aria-expanded'), h:fx().offsetHeight, spH:sp().hidden, ls:localStorage.getItem(KEY), foc:ae(), cur:[S.cur.r,S.cur.c]});\nconst cellRaw=(k)=>{const c=S.deck.sheets[S.ti].cells[k]; return c===undefined?null:c;};\nconst pick=async(r,c)=>{ if(document.activeElement===fx()){ fx().blur(); X.focusGrid(); } X.selectCell(r,c); await w(150); };\nconst openBar=async()=>{ if(!isOpen()){ tog().click(); await w(300); } return isOpen(); };\nconst dr=(id)=>q('#draws .drw[data-did=\"'+id+'\"]'); const dObj=(id)=>{const d=(X.sheet().drawings||[]).find(z=>z.id===id); return d?J({at:d.at,dx:d.dx,dy:d.dy,w:d.w,h:d.h}):null;};\nconst MS=(type,x,y,o)=>({method:'Input.dispatchMouseEvent',params:{type,x:Math.round(x),y:Math.round(y),...(o||{})}});\nconst CLK=(e,n)=>{const b=e.getBoundingClientRect(), x=b.left+b.width/2, y=b.top+b.height/2; window.__hit=(document.elementFromPoint(x,y)||{}).id||''; const L=[MS('mouseMoved',x,y)]; for(let i=1;i<=(n||1);i++){ L.push(MS('mousePressed',x,y,{button:'left',buttons:1,clickCount:i})); L.push(MS('mouseReleased',x,y,{button:'left',buttons:0,clickCount:i})); } L[L.length-1].wait=400; return J(L);};\nconst geo=()=>{const f=rc(fx()), t=rc(tog()), b=rc(bar()), wr=rc(q('#fxWrap')), n=rc(q('#nameBox')); return {f,t,b,wr,n,ok:Math.abs(t.l-6-wr.r)<=1&&Math.abs(b.r-10-t.r)<=1&&Math.abs(wr.r-f.r)<=1&&f.w>100&&Math.abs(t.t-n.t)<=0.5};};\nfx().focus(); await w(100); window.__fxk2={st:st(),u:S.undo.length,c2:J(cellRaw('C2'))}; return true;",
+     "cdp": [
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "Tab",
+        "code": "Tab",
+        "windowsVirtualKeyCode": 9,
+        "nativeVirtualKeyCode": 9,
+        "modifiers": 8
+       }
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Tab",
+        "code": "Tab",
+        "windowsVirtualKeyCode": 9,
+        "nativeVirtualKeyCode": 9,
+        "modifiers": 8
+       },
+       "wait": 350
+      }
+     ],
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const qa=(s)=>[...document.querySelectorAll(s)]; const J=(o)=>JSON.stringify(o);\nawait until(()=>window.NexaSheet&&NexaSheet.S&&NexaSheet.S.deck&&q('#fxTog')&&document.body.dataset.ready==='1',15000);\nconst N=NexaSheet, X=N.x, S=N.S; const KEY='nexa-sheet-fxbar', LH=17, PAD=8, HT=(n)=>n*LH+PAD;\nconst fx=()=>q('#fxIn'), tog=()=>q('#fxTog'), sp=()=>q('#fxSplit'), bar=()=>q('#fbar'), ED=()=>X.ED();\nconst R1=(v)=>Math.round(v*10)/10;\nconst rc=(e)=>{const b=e.getBoundingClientRect(); return {l:R1(b.left),t:R1(b.top),r:R1(b.right),b:R1(b.bottom),w:R1(b.width),h:R1(b.height)};};\nconst ae=()=>{const a=document.activeElement; return a?(a.id||a.tagName):null;};\nconst isOpen=()=>tog().getAttribute('aria-expanded')==='true';\nconst mr=()=>Math.max(1,Math.floor((innerHeight*0.5-PAD)/LH));\nconst av=()=>{const e=sp(); return {now:e.getAttribute('aria-valuenow'),min:e.getAttribute('aria-valuemin'),max:e.getAttribute('aria-valuemax'),label:e.getAttribute('aria-label'),role:e.getAttribute('role'),ti:e.tabIndex,hidden:e.hidden};};\nconst st=()=>({open:isOpen(), ex:tog().getAttribute('aria-expanded'), h:fx().offsetHeight, spH:sp().hidden, ls:localStorage.getItem(KEY), foc:ae(), cur:[S.cur.r,S.cur.c]});\nconst cellRaw=(k)=>{const c=S.deck.sheets[S.ti].cells[k]; return c===undefined?null:c;};\nconst pick=async(r,c)=>{ if(document.activeElement===fx()){ fx().blur(); X.focusGrid(); } X.selectCell(r,c); await w(150); };\nconst openBar=async()=>{ if(!isOpen()){ tog().click(); await w(300); } return isOpen(); };\nconst dr=(id)=>q('#draws .drw[data-did=\"'+id+'\"]'); const dObj=(id)=>{const d=(X.sheet().drawings||[]).find(z=>z.id===id); return d?J({at:d.at,dx:d.dx,dy:d.dy,w:d.w,h:d.h}):null;};\nconst MS=(type,x,y,o)=>({method:'Input.dispatchMouseEvent',params:{type,x:Math.round(x),y:Math.round(y),...(o||{})}});\nconst CLK=(e,n)=>{const b=e.getBoundingClientRect(), x=b.left+b.width/2, y=b.top+b.height/2; window.__hit=(document.elementFromPoint(x,y)||{}).id||''; const L=[MS('mouseMoved',x,y)]; for(let i=1;i<=(n||1);i++){ L.push(MS('mousePressed',x,y,{button:'left',buttons:1,clickCount:i})); L.push(MS('mouseReleased',x,y,{button:'left',buttons:0,clickCount:i})); } L[L.length-1].wait=400; return J(L);};\nconst geo=()=>{const f=rc(fx()), t=rc(tog()), b=rc(bar()), wr=rc(q('#fxWrap')), n=rc(q('#nameBox')); return {f,t,b,wr,n,ok:Math.abs(t.l-6-wr.r)<=1&&Math.abs(b.r-10-t.r)<=1&&Math.abs(wr.r-f.r)<=1&&f.w>100&&Math.abs(t.t-n.t)<=0.5};};\nconst p=window.__fxk2, s=st();\nreturn (p.st.foc==='fxIn'&&J(p.st.cur)===J([1,2])&&s.foc==='editor'&&J(s.cur)===J([1,1])&&J(cellRaw('C2'))===p.c2&&S.undo.length===p.u)||J({p,s});"
+    },
+    {
+     "name": "6 펼치고 띠에 초점 + 실제 Ctrl+Shift+U → 접힘(띠 숨김 · 25) · 초점 #fxTog(몸으로 떨어지지 않음) · B2 밑줄 · 기록 그대로",
+     "pre": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const qa=(s)=>[...document.querySelectorAll(s)]; const J=(o)=>JSON.stringify(o);\nawait until(()=>window.NexaSheet&&NexaSheet.S&&NexaSheet.S.deck&&q('#fxTog')&&document.body.dataset.ready==='1',15000);\nconst N=NexaSheet, X=N.x, S=N.S; const KEY='nexa-sheet-fxbar', LH=17, PAD=8, HT=(n)=>n*LH+PAD;\nconst fx=()=>q('#fxIn'), tog=()=>q('#fxTog'), sp=()=>q('#fxSplit'), bar=()=>q('#fbar'), ED=()=>X.ED();\nconst R1=(v)=>Math.round(v*10)/10;\nconst rc=(e)=>{const b=e.getBoundingClientRect(); return {l:R1(b.left),t:R1(b.top),r:R1(b.right),b:R1(b.bottom),w:R1(b.width),h:R1(b.height)};};\nconst ae=()=>{const a=document.activeElement; return a?(a.id||a.tagName):null;};\nconst isOpen=()=>tog().getAttribute('aria-expanded')==='true';\nconst mr=()=>Math.max(1,Math.floor((innerHeight*0.5-PAD)/LH));\nconst av=()=>{const e=sp(); return {now:e.getAttribute('aria-valuenow'),min:e.getAttribute('aria-valuemin'),max:e.getAttribute('aria-valuemax'),label:e.getAttribute('aria-label'),role:e.getAttribute('role'),ti:e.tabIndex,hidden:e.hidden};};\nconst st=()=>({open:isOpen(), ex:tog().getAttribute('aria-expanded'), h:fx().offsetHeight, spH:sp().hidden, ls:localStorage.getItem(KEY), foc:ae(), cur:[S.cur.r,S.cur.c]});\nconst cellRaw=(k)=>{const c=S.deck.sheets[S.ti].cells[k]; return c===undefined?null:c;};\nconst pick=async(r,c)=>{ if(document.activeElement===fx()){ fx().blur(); X.focusGrid(); } X.selectCell(r,c); await w(150); };\nconst openBar=async()=>{ if(!isOpen()){ tog().click(); await w(300); } return isOpen(); };\nconst dr=(id)=>q('#draws .drw[data-did=\"'+id+'\"]'); const dObj=(id)=>{const d=(X.sheet().drawings||[]).find(z=>z.id===id); return d?J({at:d.at,dx:d.dx,dy:d.dy,w:d.w,h:d.h}):null;};\nconst MS=(type,x,y,o)=>({method:'Input.dispatchMouseEvent',params:{type,x:Math.round(x),y:Math.round(y),...(o||{})}});\nconst CLK=(e,n)=>{const b=e.getBoundingClientRect(), x=b.left+b.width/2, y=b.top+b.height/2; window.__hit=(document.elementFromPoint(x,y)||{}).id||''; const L=[MS('mouseMoved',x,y)]; for(let i=1;i<=(n||1);i++){ L.push(MS('mousePressed',x,y,{button:'left',buttons:1,clickCount:i})); L.push(MS('mouseReleased',x,y,{button:'left',buttons:0,clickCount:i})); } L[L.length-1].wait=400; return J(L);};\nconst geo=()=>{const f=rc(fx()), t=rc(tog()), b=rc(bar()), wr=rc(q('#fxWrap')), n=rc(q('#nameBox')); return {f,t,b,wr,n,ok:Math.abs(t.l-6-wr.r)<=1&&Math.abs(b.r-10-t.r)<=1&&Math.abs(wr.r-f.r)<=1&&f.w>100&&Math.abs(t.t-n.t)<=0.5};};\nX.focusGrid(); await w(80); await openBar(); sp().focus(); await w(120); window.__fxk={st:st(),b2:J(cellRaw('B2')),u:S.undo.length}; return true;",
+     "cdp": [
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "U",
+        "code": "KeyU",
+        "windowsVirtualKeyCode": 85,
+        "nativeVirtualKeyCode": 85,
+        "modifiers": 10
+       }
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "U",
+        "code": "KeyU",
+        "windowsVirtualKeyCode": 85,
+        "nativeVirtualKeyCode": 85,
+        "modifiers": 10
+       },
+       "wait": 400
+      }
+     ],
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const qa=(s)=>[...document.querySelectorAll(s)]; const J=(o)=>JSON.stringify(o);\nawait until(()=>window.NexaSheet&&NexaSheet.S&&NexaSheet.S.deck&&q('#fxTog')&&document.body.dataset.ready==='1',15000);\nconst N=NexaSheet, X=N.x, S=N.S; const KEY='nexa-sheet-fxbar', LH=17, PAD=8, HT=(n)=>n*LH+PAD;\nconst fx=()=>q('#fxIn'), tog=()=>q('#fxTog'), sp=()=>q('#fxSplit'), bar=()=>q('#fbar'), ED=()=>X.ED();\nconst R1=(v)=>Math.round(v*10)/10;\nconst rc=(e)=>{const b=e.getBoundingClientRect(); return {l:R1(b.left),t:R1(b.top),r:R1(b.right),b:R1(b.bottom),w:R1(b.width),h:R1(b.height)};};\nconst ae=()=>{const a=document.activeElement; return a?(a.id||a.tagName):null;};\nconst isOpen=()=>tog().getAttribute('aria-expanded')==='true';\nconst mr=()=>Math.max(1,Math.floor((innerHeight*0.5-PAD)/LH));\nconst av=()=>{const e=sp(); return {now:e.getAttribute('aria-valuenow'),min:e.getAttribute('aria-valuemin'),max:e.getAttribute('aria-valuemax'),label:e.getAttribute('aria-label'),role:e.getAttribute('role'),ti:e.tabIndex,hidden:e.hidden};};\nconst st=()=>({open:isOpen(), ex:tog().getAttribute('aria-expanded'), h:fx().offsetHeight, spH:sp().hidden, ls:localStorage.getItem(KEY), foc:ae(), cur:[S.cur.r,S.cur.c]});\nconst cellRaw=(k)=>{const c=S.deck.sheets[S.ti].cells[k]; return c===undefined?null:c;};\nconst pick=async(r,c)=>{ if(document.activeElement===fx()){ fx().blur(); X.focusGrid(); } X.selectCell(r,c); await w(150); };\nconst openBar=async()=>{ if(!isOpen()){ tog().click(); await w(300); } return isOpen(); };\nconst dr=(id)=>q('#draws .drw[data-did=\"'+id+'\"]'); const dObj=(id)=>{const d=(X.sheet().drawings||[]).find(z=>z.id===id); return d?J({at:d.at,dx:d.dx,dy:d.dy,w:d.w,h:d.h}):null;};\nconst MS=(type,x,y,o)=>({method:'Input.dispatchMouseEvent',params:{type,x:Math.round(x),y:Math.round(y),...(o||{})}});\nconst CLK=(e,n)=>{const b=e.getBoundingClientRect(), x=b.left+b.width/2, y=b.top+b.height/2; window.__hit=(document.elementFromPoint(x,y)||{}).id||''; const L=[MS('mouseMoved',x,y)]; for(let i=1;i<=(n||1);i++){ L.push(MS('mousePressed',x,y,{button:'left',buttons:1,clickCount:i})); L.push(MS('mouseReleased',x,y,{button:'left',buttons:0,clickCount:i})); } L[L.length-1].wait=400; return J(L);};\nconst geo=()=>{const f=rc(fx()), t=rc(tog()), b=rc(bar()), wr=rc(q('#fxWrap')), n=rc(q('#nameBox')); return {f,t,b,wr,n,ok:Math.abs(t.l-6-wr.r)<=1&&Math.abs(b.r-10-t.r)<=1&&Math.abs(wr.r-f.r)<=1&&f.w>100&&Math.abs(t.t-n.t)<=0.5};};\nconst p=window.__fxk, s=st();\nreturn (p.st.foc==='fxSplit'&&p.st.open&&!s.open&&s.ex==='false'&&s.spH&&s.h===25&&s.foc==='fxTog'&&J(cellRaw('B2'))===p.b2&&!(N.effCell(cellRaw('B2'))||{}).u&&S.undo.length===p.u)||J({p,s});"
+    },
+    {
+     "name": "7 A6 에서 도형 g1(D2) 고른 채(.drw.on 1) 입력줄 실제 마우스 클릭 → .drw.on 0 · S.drawSel 비움 · 초점 #fxIn · 지금 칸 A6 · 도형 저장 값(at · dx · dy · w · h) 그대로",
+     "pre": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const qa=(s)=>[...document.querySelectorAll(s)]; const J=(o)=>JSON.stringify(o);\nawait until(()=>window.NexaSheet&&NexaSheet.S&&NexaSheet.S.deck&&q('#fxTog')&&document.body.dataset.ready==='1',15000);\nconst N=NexaSheet, X=N.x, S=N.S; const KEY='nexa-sheet-fxbar', LH=17, PAD=8, HT=(n)=>n*LH+PAD;\nconst fx=()=>q('#fxIn'), tog=()=>q('#fxTog'), sp=()=>q('#fxSplit'), bar=()=>q('#fbar'), ED=()=>X.ED();\nconst R1=(v)=>Math.round(v*10)/10;\nconst rc=(e)=>{const b=e.getBoundingClientRect(); return {l:R1(b.left),t:R1(b.top),r:R1(b.right),b:R1(b.bottom),w:R1(b.width),h:R1(b.height)};};\nconst ae=()=>{const a=document.activeElement; return a?(a.id||a.tagName):null;};\nconst isOpen=()=>tog().getAttribute('aria-expanded')==='true';\nconst mr=()=>Math.max(1,Math.floor((innerHeight*0.5-PAD)/LH));\nconst av=()=>{const e=sp(); return {now:e.getAttribute('aria-valuenow'),min:e.getAttribute('aria-valuemin'),max:e.getAttribute('aria-valuemax'),label:e.getAttribute('aria-label'),role:e.getAttribute('role'),ti:e.tabIndex,hidden:e.hidden};};\nconst st=()=>({open:isOpen(), ex:tog().getAttribute('aria-expanded'), h:fx().offsetHeight, spH:sp().hidden, ls:localStorage.getItem(KEY), foc:ae(), cur:[S.cur.r,S.cur.c]});\nconst cellRaw=(k)=>{const c=S.deck.sheets[S.ti].cells[k]; return c===undefined?null:c;};\nconst pick=async(r,c)=>{ if(document.activeElement===fx()){ fx().blur(); X.focusGrid(); } X.selectCell(r,c); await w(150); };\nconst openBar=async()=>{ if(!isOpen()){ tog().click(); await w(300); } return isOpen(); };\nconst dr=(id)=>q('#draws .drw[data-did=\"'+id+'\"]'); const dObj=(id)=>{const d=(X.sheet().drawings||[]).find(z=>z.id===id); return d?J({at:d.at,dx:d.dx,dy:d.dy,w:d.w,h:d.h}):null;};\nconst MS=(type,x,y,o)=>({method:'Input.dispatchMouseEvent',params:{type,x:Math.round(x),y:Math.round(y),...(o||{})}});\nconst CLK=(e,n)=>{const b=e.getBoundingClientRect(), x=b.left+b.width/2, y=b.top+b.height/2; window.__hit=(document.elementFromPoint(x,y)||{}).id||''; const L=[MS('mouseMoved',x,y)]; for(let i=1;i<=(n||1);i++){ L.push(MS('mousePressed',x,y,{button:'left',buttons:1,clickCount:i})); L.push(MS('mouseReleased',x,y,{button:'left',buttons:0,clickCount:i})); } L[L.length-1].wait=400; return J(L);};\nconst geo=()=>{const f=rc(fx()), t=rc(tog()), b=rc(bar()), wr=rc(q('#fxWrap')), n=rc(q('#nameBox')); return {f,t,b,wr,n,ok:Math.abs(t.l-6-wr.r)<=1&&Math.abs(b.r-10-t.r)<=1&&Math.abs(wr.r-f.r)<=1&&f.w>100&&Math.abs(t.t-n.t)<=0.5};};\nX.focusGrid(); await pick(5,0); await w(100);\nconst e=dr('g1'), b=e.getBoundingClientRect(), cx=b.left+b.width/2, cy=b.top+b.height/2;\ne.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,cancelable:true,button:0,clientX:cx,clientY:cy})); window.dispatchEvent(new PointerEvent('pointerup',{bubbles:true,clientX:cx,clientY:cy})); await w(300);\nwindow.__fxk={sel:S.drawSel?[...S.drawSel]:[], on:qa('#draws .drw.on').length, cur:[S.cur.r,S.cur.c], d:dObj('g1'), u:S.undo.length}; return true;",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const qa=(s)=>[...document.querySelectorAll(s)]; const J=(o)=>JSON.stringify(o);\nawait until(()=>window.NexaSheet&&NexaSheet.S&&NexaSheet.S.deck&&q('#fxTog')&&document.body.dataset.ready==='1',15000);\nconst N=NexaSheet, X=N.x, S=N.S; const KEY='nexa-sheet-fxbar', LH=17, PAD=8, HT=(n)=>n*LH+PAD;\nconst fx=()=>q('#fxIn'), tog=()=>q('#fxTog'), sp=()=>q('#fxSplit'), bar=()=>q('#fbar'), ED=()=>X.ED();\nconst R1=(v)=>Math.round(v*10)/10;\nconst rc=(e)=>{const b=e.getBoundingClientRect(); return {l:R1(b.left),t:R1(b.top),r:R1(b.right),b:R1(b.bottom),w:R1(b.width),h:R1(b.height)};};\nconst ae=()=>{const a=document.activeElement; return a?(a.id||a.tagName):null;};\nconst isOpen=()=>tog().getAttribute('aria-expanded')==='true';\nconst mr=()=>Math.max(1,Math.floor((innerHeight*0.5-PAD)/LH));\nconst av=()=>{const e=sp(); return {now:e.getAttribute('aria-valuenow'),min:e.getAttribute('aria-valuemin'),max:e.getAttribute('aria-valuemax'),label:e.getAttribute('aria-label'),role:e.getAttribute('role'),ti:e.tabIndex,hidden:e.hidden};};\nconst st=()=>({open:isOpen(), ex:tog().getAttribute('aria-expanded'), h:fx().offsetHeight, spH:sp().hidden, ls:localStorage.getItem(KEY), foc:ae(), cur:[S.cur.r,S.cur.c]});\nconst cellRaw=(k)=>{const c=S.deck.sheets[S.ti].cells[k]; return c===undefined?null:c;};\nconst pick=async(r,c)=>{ if(document.activeElement===fx()){ fx().blur(); X.focusGrid(); } X.selectCell(r,c); await w(150); };\nconst openBar=async()=>{ if(!isOpen()){ tog().click(); await w(300); } return isOpen(); };\nconst dr=(id)=>q('#draws .drw[data-did=\"'+id+'\"]'); const dObj=(id)=>{const d=(X.sheet().drawings||[]).find(z=>z.id===id); return d?J({at:d.at,dx:d.dx,dy:d.dy,w:d.w,h:d.h}):null;};\nconst MS=(type,x,y,o)=>({method:'Input.dispatchMouseEvent',params:{type,x:Math.round(x),y:Math.round(y),...(o||{})}});\nconst CLK=(e,n)=>{const b=e.getBoundingClientRect(), x=b.left+b.width/2, y=b.top+b.height/2; window.__hit=(document.elementFromPoint(x,y)||{}).id||''; const L=[MS('mouseMoved',x,y)]; for(let i=1;i<=(n||1);i++){ L.push(MS('mousePressed',x,y,{button:'left',buttons:1,clickCount:i})); L.push(MS('mouseReleased',x,y,{button:'left',buttons:0,clickCount:i})); } L[L.length-1].wait=400; return J(L);};\nconst geo=()=>{const f=rc(fx()), t=rc(tog()), b=rc(bar()), wr=rc(q('#fxWrap')), n=rc(q('#nameBox')); return {f,t,b,wr,n,ok:Math.abs(t.l-6-wr.r)<=1&&Math.abs(b.r-10-t.r)<=1&&Math.abs(wr.r-f.r)<=1&&f.w>100&&Math.abs(t.t-n.t)<=0.5};};\nreturn CLK(fx());",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const qa=(s)=>[...document.querySelectorAll(s)]; const J=(o)=>JSON.stringify(o);\nawait until(()=>window.NexaSheet&&NexaSheet.S&&NexaSheet.S.deck&&q('#fxTog')&&document.body.dataset.ready==='1',15000);\nconst N=NexaSheet, X=N.x, S=N.S; const KEY='nexa-sheet-fxbar', LH=17, PAD=8, HT=(n)=>n*LH+PAD;\nconst fx=()=>q('#fxIn'), tog=()=>q('#fxTog'), sp=()=>q('#fxSplit'), bar=()=>q('#fbar'), ED=()=>X.ED();\nconst R1=(v)=>Math.round(v*10)/10;\nconst rc=(e)=>{const b=e.getBoundingClientRect(); return {l:R1(b.left),t:R1(b.top),r:R1(b.right),b:R1(b.bottom),w:R1(b.width),h:R1(b.height)};};\nconst ae=()=>{const a=document.activeElement; return a?(a.id||a.tagName):null;};\nconst isOpen=()=>tog().getAttribute('aria-expanded')==='true';\nconst mr=()=>Math.max(1,Math.floor((innerHeight*0.5-PAD)/LH));\nconst av=()=>{const e=sp(); return {now:e.getAttribute('aria-valuenow'),min:e.getAttribute('aria-valuemin'),max:e.getAttribute('aria-valuemax'),label:e.getAttribute('aria-label'),role:e.getAttribute('role'),ti:e.tabIndex,hidden:e.hidden};};\nconst st=()=>({open:isOpen(), ex:tog().getAttribute('aria-expanded'), h:fx().offsetHeight, spH:sp().hidden, ls:localStorage.getItem(KEY), foc:ae(), cur:[S.cur.r,S.cur.c]});\nconst cellRaw=(k)=>{const c=S.deck.sheets[S.ti].cells[k]; return c===undefined?null:c;};\nconst pick=async(r,c)=>{ if(document.activeElement===fx()){ fx().blur(); X.focusGrid(); } X.selectCell(r,c); await w(150); };\nconst openBar=async()=>{ if(!isOpen()){ tog().click(); await w(300); } return isOpen(); };\nconst dr=(id)=>q('#draws .drw[data-did=\"'+id+'\"]'); const dObj=(id)=>{const d=(X.sheet().drawings||[]).find(z=>z.id===id); return d?J({at:d.at,dx:d.dx,dy:d.dy,w:d.w,h:d.h}):null;};\nconst MS=(type,x,y,o)=>({method:'Input.dispatchMouseEvent',params:{type,x:Math.round(x),y:Math.round(y),...(o||{})}});\nconst CLK=(e,n)=>{const b=e.getBoundingClientRect(), x=b.left+b.width/2, y=b.top+b.height/2; window.__hit=(document.elementFromPoint(x,y)||{}).id||''; const L=[MS('mouseMoved',x,y)]; for(let i=1;i<=(n||1);i++){ L.push(MS('mousePressed',x,y,{button:'left',buttons:1,clickCount:i})); L.push(MS('mouseReleased',x,y,{button:'left',buttons:0,clickCount:i})); } L[L.length-1].wait=400; return J(L);};\nconst geo=()=>{const f=rc(fx()), t=rc(tog()), b=rc(bar()), wr=rc(q('#fxWrap')), n=rc(q('#nameBox')); return {f,t,b,wr,n,ok:Math.abs(t.l-6-wr.r)<=1&&Math.abs(b.r-10-t.r)<=1&&Math.abs(wr.r-f.r)<=1&&f.w>100&&Math.abs(t.t-n.t)<=0.5};};\nconst p=window.__fxk, hit=window.__hit, s=st(), on=qa('#draws .drw.on').length, sel=S.drawSel?[...S.drawSel]:[];\nreturn (J(p.sel)===J(['g1'])&&p.on===1&&on===0&&!sel.length&&s.foc==='fxIn'&&J(s.cur)===J(p.cur)&&dObj('g1')===p.d)||J({p,hit,s,on,sel,d:dObj('g1')});"
+    },
+    {
+     "name": "7 입력줄에서 실제 Enter → ↓ → 칸 이동(A6 → A7 → A8 · 초점 #editor) · 도형 선택 없음 · 도형 저장 값 그대로 · A6 빈칸 · 기록 그대로",
+     "cdp": [
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyDown",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0,
+        "text": "\r",
+        "unmodifiedText": "\r"
+       }
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0
+       },
+       "wait": 400
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "ArrowDown",
+        "code": "ArrowDown",
+        "windowsVirtualKeyCode": 40,
+        "nativeVirtualKeyCode": 40,
+        "modifiers": 0
+       }
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "ArrowDown",
+        "code": "ArrowDown",
+        "windowsVirtualKeyCode": 40,
+        "nativeVirtualKeyCode": 40,
+        "modifiers": 0
+       },
+       "wait": 250
+      }
+     ],
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const qa=(s)=>[...document.querySelectorAll(s)]; const J=(o)=>JSON.stringify(o);\nawait until(()=>window.NexaSheet&&NexaSheet.S&&NexaSheet.S.deck&&q('#fxTog')&&document.body.dataset.ready==='1',15000);\nconst N=NexaSheet, X=N.x, S=N.S; const KEY='nexa-sheet-fxbar', LH=17, PAD=8, HT=(n)=>n*LH+PAD;\nconst fx=()=>q('#fxIn'), tog=()=>q('#fxTog'), sp=()=>q('#fxSplit'), bar=()=>q('#fbar'), ED=()=>X.ED();\nconst R1=(v)=>Math.round(v*10)/10;\nconst rc=(e)=>{const b=e.getBoundingClientRect(); return {l:R1(b.left),t:R1(b.top),r:R1(b.right),b:R1(b.bottom),w:R1(b.width),h:R1(b.height)};};\nconst ae=()=>{const a=document.activeElement; return a?(a.id||a.tagName):null;};\nconst isOpen=()=>tog().getAttribute('aria-expanded')==='true';\nconst mr=()=>Math.max(1,Math.floor((innerHeight*0.5-PAD)/LH));\nconst av=()=>{const e=sp(); return {now:e.getAttribute('aria-valuenow'),min:e.getAttribute('aria-valuemin'),max:e.getAttribute('aria-valuemax'),label:e.getAttribute('aria-label'),role:e.getAttribute('role'),ti:e.tabIndex,hidden:e.hidden};};\nconst st=()=>({open:isOpen(), ex:tog().getAttribute('aria-expanded'), h:fx().offsetHeight, spH:sp().hidden, ls:localStorage.getItem(KEY), foc:ae(), cur:[S.cur.r,S.cur.c]});\nconst cellRaw=(k)=>{const c=S.deck.sheets[S.ti].cells[k]; return c===undefined?null:c;};\nconst pick=async(r,c)=>{ if(document.activeElement===fx()){ fx().blur(); X.focusGrid(); } X.selectCell(r,c); await w(150); };\nconst openBar=async()=>{ if(!isOpen()){ tog().click(); await w(300); } return isOpen(); };\nconst dr=(id)=>q('#draws .drw[data-did=\"'+id+'\"]'); const dObj=(id)=>{const d=(X.sheet().drawings||[]).find(z=>z.id===id); return d?J({at:d.at,dx:d.dx,dy:d.dy,w:d.w,h:d.h}):null;};\nconst MS=(type,x,y,o)=>({method:'Input.dispatchMouseEvent',params:{type,x:Math.round(x),y:Math.round(y),...(o||{})}});\nconst CLK=(e,n)=>{const b=e.getBoundingClientRect(), x=b.left+b.width/2, y=b.top+b.height/2; window.__hit=(document.elementFromPoint(x,y)||{}).id||''; const L=[MS('mouseMoved',x,y)]; for(let i=1;i<=(n||1);i++){ L.push(MS('mousePressed',x,y,{button:'left',buttons:1,clickCount:i})); L.push(MS('mouseReleased',x,y,{button:'left',buttons:0,clickCount:i})); } L[L.length-1].wait=400; return J(L);};\nconst geo=()=>{const f=rc(fx()), t=rc(tog()), b=rc(bar()), wr=rc(q('#fxWrap')), n=rc(q('#nameBox')); return {f,t,b,wr,n,ok:Math.abs(t.l-6-wr.r)<=1&&Math.abs(b.r-10-t.r)<=1&&Math.abs(wr.r-f.r)<=1&&f.w>100&&Math.abs(t.t-n.t)<=0.5};};\nconst p=window.__fxk, s=st(), on=qa('#draws .drw.on').length, sel=S.drawSel?[...S.drawSel]:[];\nreturn (s.foc==='editor'&&J(s.cur)===J([p.cur[0]+2,p.cur[1]])&&on===0&&!sel.length&&dObj('g1')===p.d&&S.undo.length===p.u&&cellRaw('A6')===null)||J({p,s,on,sel,d:dObj('g1'),u:S.undo.length,a6:cellRaw('A6')});"
+    }
+   ]
+  },
+  {
+   "url": "/studio/sheet.html?deck=zfxkeys&lang=en",
+   "wait": 2500,
+   "steps": [
+    {
+     "name": "8 영어(?lang=en) - 띠 aria-label 이 'Formula bar height (lines)'(속성 그대로 또는 I18N.t 사전 번역) · 한글 없음",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const qa=(s)=>[...document.querySelectorAll(s)]; const J=(o)=>JSON.stringify(o);\nawait until(()=>window.NexaSheet&&NexaSheet.S&&NexaSheet.S.deck&&q('#fxTog')&&document.body.dataset.ready==='1',15000);\nconst N=NexaSheet, X=N.x, S=N.S; const KEY='nexa-sheet-fxbar', LH=17, PAD=8, HT=(n)=>n*LH+PAD;\nconst fx=()=>q('#fxIn'), tog=()=>q('#fxTog'), sp=()=>q('#fxSplit'), bar=()=>q('#fbar'), ED=()=>X.ED();\nconst R1=(v)=>Math.round(v*10)/10;\nconst rc=(e)=>{const b=e.getBoundingClientRect(); return {l:R1(b.left),t:R1(b.top),r:R1(b.right),b:R1(b.bottom),w:R1(b.width),h:R1(b.height)};};\nconst ae=()=>{const a=document.activeElement; return a?(a.id||a.tagName):null;};\nconst isOpen=()=>tog().getAttribute('aria-expanded')==='true';\nconst mr=()=>Math.max(1,Math.floor((innerHeight*0.5-PAD)/LH));\nconst av=()=>{const e=sp(); return {now:e.getAttribute('aria-valuenow'),min:e.getAttribute('aria-valuemin'),max:e.getAttribute('aria-valuemax'),label:e.getAttribute('aria-label'),role:e.getAttribute('role'),ti:e.tabIndex,hidden:e.hidden};};\nconst st=()=>({open:isOpen(), ex:tog().getAttribute('aria-expanded'), h:fx().offsetHeight, spH:sp().hidden, ls:localStorage.getItem(KEY), foc:ae(), cur:[S.cur.r,S.cur.c]});\nconst cellRaw=(k)=>{const c=S.deck.sheets[S.ti].cells[k]; return c===undefined?null:c;};\nconst pick=async(r,c)=>{ if(document.activeElement===fx()){ fx().blur(); X.focusGrid(); } X.selectCell(r,c); await w(150); };\nconst openBar=async()=>{ if(!isOpen()){ tog().click(); await w(300); } return isOpen(); };\nconst dr=(id)=>q('#draws .drw[data-did=\"'+id+'\"]'); const dObj=(id)=>{const d=(X.sheet().drawings||[]).find(z=>z.id===id); return d?J({at:d.at,dx:d.dx,dy:d.dy,w:d.w,h:d.h}):null;};\nconst MS=(type,x,y,o)=>({method:'Input.dispatchMouseEvent',params:{type,x:Math.round(x),y:Math.round(y),...(o||{})}});\nconst CLK=(e,n)=>{const b=e.getBoundingClientRect(), x=b.left+b.width/2, y=b.top+b.height/2; window.__hit=(document.elementFromPoint(x,y)||{}).id||''; const L=[MS('mouseMoved',x,y)]; for(let i=1;i<=(n||1);i++){ L.push(MS('mousePressed',x,y,{button:'left',buttons:1,clickCount:i})); L.push(MS('mouseReleased',x,y,{button:'left',buttons:0,clickCount:i})); } L[L.length-1].wait=400; return J(L);};\nconst geo=()=>{const f=rc(fx()), t=rc(tog()), b=rc(bar()), wr=rc(q('#fxWrap')), n=rc(q('#nameBox')); return {f,t,b,wr,n,ok:Math.abs(t.l-6-wr.r)<=1&&Math.abs(b.r-10-t.r)<=1&&Math.abs(wr.r-f.r)<=1&&f.w>100&&Math.abs(t.t-n.t)<=0.5};};\nconst en=window.I18N?I18N.effective():null, raw=sp().getAttribute('aria-label'), tr=window.I18N?I18N.t(raw):null, WANT='Formula bar height (lines)', HG=/[ㄱ-ㆎ가-힣]/;\nconst got=raw===WANT?raw:tr;\nreturn (en==='en'&&got===WANT&&!HG.test(got))||J({en,raw,tr,scoped:window.I18N?I18N.scoped:null});"
+    }
+   ]
+  },
+  {
+   "url": "/studio/#tbltest/1",
+   "wait": 2500,
+   "steps": [
+    {
+     "name": "9 정리 - localStorage nexa-sheet-fxbar · nexa-sheet-fxbar-px · nexa-lang 을 시작 전 값으로 · sheetZoom-zfxkeys 지움 · 덱 zfxkeys 지움 · /api/decks 목록에 zfxkeys 없음",
+     "js": "const J=(o)=>JSON.stringify(o);\nconst back=(k,s)=>{ const v=sessionStorage.getItem(s); if(v==null) return 'skip'; if(v==='\\u0000') localStorage.removeItem(k); else localStorage.setItem(k,v); sessionStorage.removeItem(s); return (localStorage.getItem(k)==null?'\\u0000':localStorage.getItem(k))===v; };\nconst r={ls:back('nexa-sheet-fxbar','fxk_ls0'), px:back('nexa-sheet-fxbar-px','fxk_px0'), lang:back('nexa-lang','fxk_lang0')}; localStorage.removeItem('sheetZoom-zfxkeys');\nr.del=!!(await (await fetch('/api/decks',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'delete',id:'zfxkeys'})})).json()).ok;\nconst lst=await (await fetch('/api/decks',{cache:'no-store'})).text(); r.left=lst.includes('\"zfxkeys\"')?'listed':'gone';\nreturn (r.ls===true&&r.px===true&&r.lang===true&&r.del&&r.left==='gone')||J(r);"
+    }
+   ]
+  }
+ ]
+}

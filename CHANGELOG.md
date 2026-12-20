@@ -1,5 +1,32 @@
 # 변경 이력
 
+## 0.26.22 - 2026-12-21 · 수식 입력줄 키보드 접근(PG-199)
+
+- **쉐브론에 Tab 으로**(e86f6fc) - 초점 차례 = 이름 칸 → 쉐브론 → 줄 수 띠(펼쳤을 때만) → 입력줄(마크업 순서 · 화면 자리는 그대로 오른쪽 끝) · Enter/Space 로 펼치기·접기 · focus-visible 테두리. 입력줄 안 Tab/Shift+Tab 은 전처럼 칸 확정·이동.
+- **줄 수 띠** - aria-valuenow/min/max 를 줄 수로 · aria-label(en 사전) · ↑↓ Home End(0.26.16) · 띠에 초점을 둔 채 Ctrl+Shift+U 로 접으면 초점이 쉐브론으로.
+- **그림 선택 중 입력줄** - 입력줄에 초점이 오면 그림·도형 선택을 푼다(Enter 로 격자에 돌아온 뒤 화살표가 숨은 개체를 옮기던 것 방지 · DP-P175).
+- 렌더 규칙 그대로.
+- 시험: 새 시나리오 `fxkeys_test`(16단계 - 쉐브론 Tab · Enter/Space · 띠 값 · ↓↓↑ Home End · Ctrl+Shift+U 초점 · 그림 선택 중 입력줄 클릭 · en aria-label) · sheet_fxbar_check 43/43.
+- 검증: 0.26.20 과 한 배치 - full `20261221-012424 131/131`.
+
+## 0.26.21 - 2026-12-21 · 시트 함수 237개(2순위 96개) · Excel 실측 사례
+
+- **새 함수 96개**(c921866 · 5f3f88c) - 수학(SIGN · EXP · LN · LOG · LOG10 · PI · QUOTIENT · GCD · LCM · FACT · COMBIN · PERMUT · SUMSQ · 삼각 · ODD · EVEN · ISODD · ISEVEN) · 통계(PERCENTILE · QUARTILE · VAR · STDEV.P · MODE · AVERAGEA · MAXA · MINA · GEOMEAN · HARMEAN · CORREL · SLOPE · INTERCEPT · RSQ · FORECAST · RANK.AVG · PERCENTRANK · AVEDEV · DEVSQ …) · 재무(PMT · PV · FV · NPER · RATE · IPMT · PPMT · NPV · IRR · SLN · DB · DDB · CUMIPMT · CUMPRINC · EFFECT · NOMINAL) · 날짜(NETWORKDAYS.INTL · WORKDAY.INTL · YEARFRAC · ISOWEEKNUM · DAYS360) · 글(CHAR · CODE · UNICHAR · UNICODE · CLEAN · FIXED · DOLLAR · NUMBERVALUE · T · ARRAYTOTEXT · VALUETOTEXT) · 정보(ISFORMULA · ISREF · ERROR.TYPE · TYPE · ISNONTEXT · SHEET · SHEETS · CELL). 자동 완성 · 도움말 FN_HELP 237.
+- **함께 바뀐 기존 동작(Excel 실측)** - WEEKDAY 방식 11~17 · 그 밖/음수 날짜 #NUM! · DATEDIF "MD"(음수 가능) · "YD"(시작 해 기준) · PRODUCT 숫자 없으면 0 · TEXTJOIN 구분자 배열 · TEXTSPLIT 5번째 인자 · 빈 구분자 #VALUE! · SUBSTITUTE instance < 1 #VALUE! · FIND · SEARCH 시작이 범위 밖 #VALUE! · EDATE · EOMONTH 음수 날짜 #NUM! · ISBLANK("") FALSE.
+- **Excel 실측 사례** - sheetcalc_cases.json 의 `excel` 절에 Excel 16.0 실측 618건(Excel 없이 JS · 파이썬 대조 · DP-P174) · XLSX `_xlfn.` 접두는 Excel 저장 파일과 같음(NETWORKDAYS.INTL · WORKDAY.INTL · PERMUT · DAYS360 은 접두 없음).
+- 렌더 규칙 그대로.
+- 시험: 새 시나리오 `fnp2_test`(값 9 · TEXTSPLIT 넘침 · 새 함수 96개 자동 완성/인수 안내 ko · en · XLSX 왕복) · JS=Python 1521/1521 · 협업 서버 쪽 확인 - 기존 함수 24개 문서 XLSX 가 main 과 같음 · 새 함수 33개 + TEXTSPLIT 넘침 왕복 값 같음 · sheet_roundtrip.
+- 검증: 0.26.20 과 한 배치 - full `20261221-012424 131/131`.
+
+## 0.26.20 - 2026-12-21 · 시트 함수 141개(1순위 35개) · INDEX/XLOOKUP 배열 넘침 · 시각·날짜 글 읽기
+
+- **새 함수 35개**(5b37a5a · aca623a · 7defa89) - TRUNC · CEILING · FLOOR · CEILING.MATH · FLOOR.MATH · MROUND · SQRT · POWER · LARGE · SMALL · RANK.EQ · RANK · MAXIFS · MINIFS · STDEV.S · STDEV · REPT · PROPER · REPLACE · EXACT · TEXTBEFORE · TEXTAFTER · TIME · HOUR · MINUTE · SECOND · DAYS · WEEKNUM · ISERR · ISLOGICAL · NA · N · XOR · DATEVALUE · TIMEVALUE.
+- **함께 바뀐 기존 동작** - MATCH -1 같은 값 = 첫 칸 · XLOOKUP/XMATCH 이진 탐색(2 · -2) 같은 값에서 멈춤 · LOOKUP 짧은 결과 벡터 늘려 읽기 · ADDRESS `[Book1]Sheet1` 따옴표 없음 · 빈 이름도 `!` · 수식 안 `#N/A` 상수 · 조건이 TRUE/FALSE 면 논리값 칸만(COUNTIF · SUMIFS 등) · 글 → 수 변환이 시각 글("6:45 PM" · "25:10" · "12시 45분") · 날짜 글("20-Dec-2026" · "2026년 12월 20일") · 날짜+시각을 읽음 · TEXT 시각 형식(h:mm:ss · AM/PM) · **INDEX · XLOOKUP 결과가 배열이면 넘침**(한 값이면 그대로 · `=INDEX(범위,0,2)` 가 #VALUE! → 넘침 · DP-P173).
+- XLSX - 넘친 INDEX · XLOOKUP 만 동적 배열 수식으로(한 값이면 전과 같은 일반 수식 - main 과 sheet XML 같음 확인) · 새 함수 10개(TEXTBEFORE · TEXTAFTER · MAXIFS · MINIFS · RANK.EQ · STDEV.S · CEILING.MATH · FLOOR.MATH · DAYS · XOR) `_xlfn.` 접두 · 가져오면 뗌.
+- 렌더 규칙 그대로.
+- 시험: 새 시나리오 `fnp1_test`(새 함수 값 · INDEX/XLOOKUP 넘침 · #SPILL! · 시각 글 · 자동 완성/인수 안내 · 수동 계산 F9 · XLSX 왕복) · JS=Python 735/735 · Excel 실측 truth 371/372 · truth2 169/170 · sheet_roundtrip.
+- 검증(0.26.20 ~ 0.26.22 한 배치 · feat/fn-collab): engine_regress 34 same · check_parity 같음 · 단위 sheetcalc · sheetrt · sheetdoc · sheetpanelayers · sheetfxbar · toolbarprio · initorder · i18n · keysi18n · comments · smoke · 시나리오 53 · quick 50/51(vba 묶음 Temp 누수 검사 - 같은 시각 다른 worktree 의 sheet_roundtrip · 개발 서브에이전트 vba 시험 임시 폴더가 잡힘 · 환경) · full `20261221-012424 131/131`.
+
 ## 0.26.19 - 2026-12-20 · 시트 지금 계산 · 계산 옵션 · 조회 함수 엑셀 규칙
 
 - **지금 계산 · 계산 옵션**(2c3f548 · DP-P171) - 격자에서 F9 = 지금 계산(모든 탭 · NOW · TODAY · RAND · RANDBETWEEN 갱신) · Shift+F9 = 시트 계산(지금 탭만) · Ctrl+Alt+F9 = 전체 다시 계산 · 편집 중 F9 는 전처럼 고른 조각을 값으로. 도구줄 Σ 옆 '계산 ▾'(지금 계산 · 시트 계산 · 전체 다시 계산 · 계산 옵션 › 자동 · 수동). 수동이면 고친 칸에 딸린 수식은 저장 값 그대로(새 수식은 넣을 때 계산) · 상태 줄 노란 '계산' 표지(누르면 지금 계산 · 실행 취소로 내용이 돌아가면 꺼짐) · 열 때 다시 계산 안 함 · 슬라이드 연결도 화면 값.

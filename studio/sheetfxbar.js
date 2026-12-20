@@ -2,6 +2,7 @@
  *  - 입력줄은 여러 줄 textarea: 칸 값의 줄바꿈(\n)을 줄로 보이고 긴 줄은 입력줄 폭에서 자동 줄바꿈.
  *  - 오른쪽 끝 쉐브론(#fxTog) ▾ 펼치기 / ▴ 접기(Ctrl+Shift+U) · 접힘 = 1줄 · 펼침 = 기억한 줄 수(기본 3줄).
  *  - 펼친 상태에서 아래 가장자리(#fxSplit - 공용 크기 띠 NexaSide.resizer 의 가로 띠)를 끌면 줄 단위로 높이가 바뀐다(1줄 ~ 화면 절반) · 두 번 누르면 3줄 · 초점을 두고 ↑ ↓ 한 줄씩 · Home/End 최소/최대.
+ *    띠의 aria-valuenow/min/max 는 줄 수(공용 띠의 px 를 덮는다). 쉐브론 · 띠는 Tab 으로 닿는다(입력줄 앞 차례 - 입력줄의 Tab 은 칸 확정 · 이동 그대로) - PG-199.
  *  - 접힌 1줄에서도 휠로 한 줄씩 넘겨 본다(스크롤 막대는 펼쳤을 때만).
  *  - 펼침 여부와 줄 수는 localStorage "nexa-sheet-fxbar" 에 {open, rows} 로 기억한다.
  *  순수 계산(NexaFxBar.math)은 화면 없이 시험한다 - tests/sheet_fxbar_check.js */
@@ -59,6 +60,14 @@
     };
     const maxRows = (m) => math.maxRows(root.innerHeight, m.lh, m.pad);
     let lastH = -1;
+    // 줄 수 띠의 값 = 줄 수(1 ~ 화면 최대) - 공용 띠는 px 로 적으므로(초점 · 크기 바뀜마다) 그 뒤에 줄 수로 다시 적는다
+    const aria = (m, n) => {
+      if (!sp) return;
+      m = m || metric();
+      const max = maxRows(m);
+      sp.setAttribute("aria-valuemin", "1"); sp.setAttribute("aria-valuemax", String(max));
+      sp.setAttribute("aria-valuenow", String(n != null ? n : math.shown(st, max)));
+    };
     const apply = (live) => {
       const m = metric(), n = math.shown(st, maxRows(m)), h = math.height(n, m.lh, m.pad);
       inp.style.height = h + "px";
@@ -69,18 +78,20 @@
         tog.title = st.open ? "수식 입력줄 접기 (Ctrl+Shift+U)" : "수식 입력줄 펼치기 (Ctrl+Shift+U)";
         tog.setAttribute("aria-label", st.open ? "수식 입력줄 접기" : "수식 입력줄 펼치기");
       }
-      if (sp) sp.hidden = !st.open;
+      if (sp) { sp.hidden = !st.open; aria(m, n); }
       if (h !== lastH) { lastH = h; if (o.onLayout) o.onLayout(!!live); }
     };
     const save = () => ls.set(math.write(st));
     const setOpen = (v) => {
+      const d = root.document, onSp = !!sp && d.activeElement === sp;
       st.open = !!v; save(); apply(false);
-      if (!st.open && root.document.activeElement !== inp) inp.scrollTop = 0;
+      if (!st.open && onSp && tog && tog.focus) tog.focus();  // 띠에 초점을 둔 채 접으면(Ctrl+Shift+U) 띠가 숨는다 - 초점을 쉐브론으로(몸으로 떨어지지 않게)
+      if (!st.open && d.activeElement !== inp) inp.scrollTop = 0;
     };
     const toggle = () => setOpen(!st.open);
     if (tog) {
       tog.addEventListener("mousedown", (e) => e.preventDefault());  // 누르는 동안 초점을 옮기지 않는다 - 칸 편집 중이면 편집이 이어진다(엑셀과 같다)
-      tog.addEventListener("click", toggle);  // Enter · Space 도 click(단추 기본)
+      tog.addEventListener("click", toggle);  // Enter · Space 도 click(단추 기본) - 초점 차례는 이름 칸 → 쉐브론 → 줄 수 띠(펼침) → 입력줄(sheet.html 의 마크업 순서 · 보이는 자리는 CSS order 로 오른쪽 끝 - PG-199)
     }
     // 단축키 Ctrl+Shift+U(엑셀과 같다) - 창 캡처에서 먼저 받는다(격자의 Ctrl+U = 밑줄보다 앞). 시트 화면 가운데(도구줄 · 입력줄 · 격자 · 탭 줄)에서만
     root.addEventListener("keydown", (e) => {
@@ -120,6 +131,7 @@
           apply(a.live);
         },
       });
+      sp.addEventListener("focus", () => aria());  // 공용 띠의 초점 듣개(px 값)보다 뒤에 걸어 줄 수로 덮는다
     }
     // 입력줄 상자 크기 감시 - 호출처(toggleSide · 스플리터 · 창 크기 …)마다 넣지 않고 한 곳에서. 콜백에서는 높이를 바꾸지 않는다(되먹임 없음 - scrollTop 범위와 거울만)
     if (o.onBox && root.ResizeObserver) {
