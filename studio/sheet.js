@@ -955,6 +955,8 @@
     h.push("</tr></thead><tbody>");
     const visN = (a, b, hid) => { let n = 0; for (let i = a; i <= b; i++) if (!hid(sh, i)) n++; return n; };
     const CF = window.NexaSheetX && NexaSheetX.condMap ? NexaSheetX.condMap(sh) : null;  // 조건부 서식(sheetx.js) - 칸 → 덧씌울 서식
+    const TB = window.NexaSheetX && NexaSheetX.tableMap ? NexaSheetX.tableMap(sh) : null;  // 표 스타일(sheetx.js) - 칸에 직접 준 서식이 없는 속성만
+    const tbFill = (o, t) => { if (!t) return o; const y = { ...o }; for (const k of ["fill", "color", "b"]) if (y[k] == null || y[k] === "") y[k] = t[k]; return y; };
     const [r0, r1] = G.win = rowWindow(sh, rows, fz, ms), nVis = visN(0, cols - 1, colHidden) + 1;
     // 넘침(엑셀과 같다) - 줄바꿈 없는 글(숫자·오류 아님)이 칸보다 길면 빈 옆 칸으로 이어 보인다. 왼쪽 정렬은 오른쪽, 오른쪽 정렬은 왼쪽, 가운데는 양쪽.
     // 값·수식이 있는 칸·병합·숨긴 열에서 멈춘다. 이어진 칸 사이 눈금선은 감춘다(직접 준 테두리는 그대로)
@@ -967,7 +969,7 @@
       const ov = new Map(), hideR = new Set(), sl = new Map();
       for (const c of rowCells.get(r) || []) {
         if (c >= cols || colHidden(sh, c) || cover.has(r * 4096 + c)) continue;
-        let o = effCell(sh.cells[key(r, c)]); if (CF && CF.has(r * 4096 + c)) o = { ...o, ...CF.get(r * 4096 + c) };
+        let o = effCell(sh.cells[key(r, c)]); if (TB && TB.has(r * 4096 + c)) o = tbFill(o, TB.get(r * 4096 + c)); if (CF && CF.has(r * 4096 + c)) o = { ...o, ...CF.get(r * 4096 + c) };
         if (noSpill(o) || typeof o.v === "number" || typeof o.v === "boolean" || (o.f && isErrStr(o.v))) continue;
         const txt = display(o); if (!txt || /\n/.test(txt)) continue;
         const w0 = G.colX[c + 1] - G.colX[c]; const em = (+o.size || (T && +T.size) || 11) * 4 / 3;  // 글자 크기(px)
@@ -1005,6 +1007,8 @@
         const cm = cover.get(r * 4096 + c); if (cm === "x") continue;
         const k = key(r, c), raw = sh.cells[k];
         let o = effCell(raw);
+        const tbs = TB && TB.has(r * 4096 + c) ? TB.get(r * 4096 + c) : null;
+        if (tbs) o = tbFill(o, tbs);
         const cf = CF && CF.has(r * 4096 + c) ? CF.get(r * 4096 + c) : null;
         if (cf) o = { ...o, ...cf };
         const fx = fmtShow(o), txt = fx.text, err = o.f && isErrStr(o.v);
@@ -1036,8 +1040,12 @@
           extra.push(...edgeCss(bb && bb.s, br && br.s, r === 0 && eT.get(c) ? eT.get(c).s : null, c === 0 && eL.get(r) ? eL.get(r).s : null));
           if (!br && OV.hideR.has(c)) extra.push(slc != null ? "border-right-width:0" : "border-right-color:transparent");  // 조각은 선 자리(1px)에도 글이 이어지게 선을 없앤다
         }
+        let cfBar = "", cfIco = "", txt3 = txt2;  // 조건부 서식 - 테두리(안쪽 1px) · 데이터 막대(글 상자 배경) · 아이콘(칸 왼쪽 - 숫자는 오른쪽에 그대로)
+        { const shs = [cf && cf.cfBd ? `inset 0 0 0 1px ${cf.cfBd}` : "", tbs && tbs.tbB ? `inset 0 -1px 0 ${tbs.tbB}` : "", tbs && tbs.tbT ? `inset 0 1px 0 ${tbs.tbT}` : ""].filter(Boolean); if (shs.length) extra.push(`box-shadow:${shs.join(",")}`); }  // 조건부 서식 테두리 · 표 머리 아래 선 · 요약 위 선
+        if (cf && cf.cfBar) { const B = cf.cfBar, a = (B.a * 100).toFixed(2), b = (B.b * 100).toFixed(2), end = B.solid ? B.c : `${B.c}22`; cfBar = `;background-image:linear-gradient(90deg,transparent ${a}%,${B.c} ${a}%,${end} ${b}%,transparent ${b}%);background-repeat:no-repeat;background-size:100% 76%;background-position:center`; }
+        if (cf && cf.cfIcon && window.NexaSheetX && NexaSheetX.cfIcon) { const [gl, gc] = NexaSheetX.cfIcon(cf.cfIcon); cfIco = `<i class="cfi" style="color:${gc};margin-right:${kind === "num" || o.align === "right" ? "auto" : "3px"}">${gl}</i>`; if (cf.cfIcon.only) txt3 = ""; }
         h.push(`<td data-r="${r}" data-c="${c}"${span}${cls.length ? ` class="${cls.join(" ")}"` : ""} style="${[tdS, ...extra.filter(Boolean)].filter(Boolean).join(";")}"${o.note ? ` title="${esc(o.note)}"` : cmt ? ` title="${esc("댓글 · " + SC.tip(cmt))}"` : err && ERR_WHY[o.v] ? ` title="${esc(o.v + " - " + ERR_WHY[o.v])}"` : hl ? ` title="${esc(o.link ? (o.linkTip || o.link) + " - Ctrl+클릭 = 링크로 이동" : "Ctrl+클릭 = 링크로 이동")}"` : ""}>`
-          + `<div class="cv${o.wrap || o.align === "justify" || o.align === "distributed" ? " wrap" : ""}" style="height:${hh - 1}px;${cvS2}${ovS}${lhS}"><span${spS && !(slc != null && slc !== c) ? ` style="${spS}"` : ""}>${esc(txt2)}</span></div></td>`);
+          + `<div class="cv${o.wrap || o.align === "justify" || o.align === "distributed" ? " wrap" : ""}" style="height:${hh - 1}px;${cvS2}${ovS}${lhS}${cfBar}">${cfIco}<span${spS && !(slc != null && slc !== c) ? ` style="${spS}"` : ""}>${esc(txt3)}</span></div></td>`);
       }
       h.push("</tr>");
     }
@@ -1766,7 +1774,7 @@
     if (!S.edit) return;
     const e = ED(), text = e.value, { r, c, orig } = S.edit;
     S.edit = null; e.classList.remove("on"); e.value = ""; fmlHl();
-    if (commit && text !== orig) { mutate(() => { const sh = sheet(); setInput(sh, key(r, c), text); growSize(sh, r, c); }); dvAfter(r, c, text); }
+    if (commit && text !== orig) { mutate(() => { const sh = sheet(); setInput(sh, key(r, c), text); growSize(sh, r, c); if (window.NexaSheetX && NexaSheetX.tableGrow) NexaSheetX.tableGrow(sh, r, c, text); }); dvAfter(r, c, text); }
     else renderSel();
   }
   /** 넣은 값이 데이터 유효성에 맞지 않으면(sheetx.js dvVerdict) - 중지 = 되돌리고 그 칸을 다시 고치게 · 경고 = 계속할지 묻고 아니면 되돌림 · 정보 = 알리기만 */
@@ -2032,6 +2040,64 @@
     });
   }
   /** 행(axis "r")·열("c") 삽입(n>0)·삭제(n<0) - 셀·병합·너비·높이·틀 고정·모든 탭 수식의 참조를 같이 옮긴다 */
+  /** 행·열 삽입·삭제 때 함께 옮길 것 - 숨긴 행·열 · 그룹(outline) · 페이지 설정(인쇄 영역 · 제목 행/열 · 쪽 나누기) · 조건부 서식 · 유효성 · 표(sheet_struct.py _shift_more 와 같은 규칙).
+   *  범위가 통째로 지워지면 그 항목을 뺀다 · 조건부 서식 수식 · 유효성 수식/원본은 이 탭 참조를 수식처럼(rw) */
+  function shiftMore(sh, axis, at, cnt, del, mv, mvRange, rw) {
+    const isR = axis === "r";
+    const idxOf = (k) => (isR ? (/^\d+$/.test(String(k)) ? +k - 1 : null) : /^[A-Za-z]{1,3}$/.test(String(k)) ? colIndex(String(k)) : null), nameOf = (i) => (isR ? String(i + 1) : colName(i));
+    const mvI = (i) => mv(isR ? { r: i, c: 0 } : { r: 0, c: i });
+    const mvKey = (k) => { const i = idxOf(k); if (i === null) return k; const v = mvI(i); return v === null ? null : nameOf(v); };
+    const mvG = (s) => { const g = parseRange(String(s).replace(/\$/g, "")); if (!g) return s; const h = mvRange(g); return h ? rangeName(h) : null; };
+    const mvParts = (s) => { const out = String(s || "").split(/\s+/).filter(Boolean).map(mvG).filter(Boolean); return out.length ? out.join(" ") : null; };
+    const rwv = (v) => { if (typeof v !== "string" || !v) return v; const out = rw(v[0] === "=" ? v : "=" + v); return v[0] === "=" ? out : out.slice(1); };
+    const hk = isR ? "hiddenRows" : "hiddenCols";
+    if (Array.isArray(sh[hk])) { sh[hk] = sh[hk].map(mvKey).filter((y) => y !== null); if (!sh[hk].length) delete sh[hk]; }
+    const ol = sh.outline;
+    if (ol && typeof ol === "object") {
+      const lk = isR ? "rows" : "cols", ck = isR ? "closedRows" : "closedCols";
+      if (ol[lk] && typeof ol[lk] === "object") { const o = {}; for (const [k, v] of Object.entries(ol[lk])) { const y = mvKey(k); if (y !== null) o[y] = v; } ol[lk] = o; }
+      if (Array.isArray(ol[ck])) ol[ck] = ol[ck].map(mvKey).filter((y) => y !== null);
+      for (const k of [lk, ck]) if (k in ol && !(Array.isArray(ol[k]) ? ol[k].length : Object.keys(ol[k] || {}).length)) delete ol[k];
+      if (!Object.keys(ol).length) delete sh.outline;
+    }
+    const pr = sh.print;
+    if (pr && typeof pr === "object") {
+      if (pr.area) { const a = mvParts(pr.area); if (a) pr.area = a; else delete pr.area; }
+      const tk = isR ? "titleRows" : "titleCols", m = (isR ? /^\$?(\d+):\$?(\d+)$/ : /^\$?([A-Za-z]{1,3}):\$?([A-Za-z]{1,3})$/).exec(String(pr[tk] || ""));
+      if (m) {
+        const a = idxOf(m[1]), b = idxOf(m[2]), g = mvRange(isR ? { r1: Math.min(a, b), r2: Math.max(a, b), c1: 0, c2: 0 } : { c1: Math.min(a, b), c2: Math.max(a, b), r1: 0, r2: 0 });
+        if (!g) delete pr[tk]; else pr[tk] = isR ? `${g.r1 + 1}:${g.r2 + 1}` : `${colName(g.c1)}:${colName(g.c2)}`;
+      }
+      const bk = isR ? "rows" : "cols";  // 쪽 나누기 = 이 줄 뒤(1부터) = 다음 쪽 첫 줄(0부터)
+      if (pr.breaks && Array.isArray(pr.breaks[bk])) { pr.breaks[bk] = pr.breaks[bk].map((b) => (typeof b === "number" ? mvI(b) : b)).filter((v) => v !== null); if (!pr.breaks[bk].length) delete pr.breaks[bk]; if (!Object.keys(pr.breaks).length) delete pr.breaks; }
+    }
+    if (Array.isArray(sh.conds)) {
+      sh.conds = sh.conds.filter((cd) => cd && typeof cd === "object").map((cd) => { const rg = mvParts(cd.range); if (!rg) return null; cd.range = rg; if (cd.type === "formula") cd.value = rwv(cd.value); return cd; }).filter(Boolean);
+      if (!sh.conds.length) delete sh.conds;
+    }
+    if (Array.isArray(sh.validations)) {
+      sh.validations = sh.validations.filter((dv) => dv && typeof dv === "object").map((dv) => { const rg = mvParts(dv.range); if (!rg) return null; dv.range = rg; for (const k of ["source", "v1", "v2"]) if (typeof dv[k] === "string") dv[k] = rwv(dv[k]); return dv; }).filter(Boolean);
+      if (!sh.validations.length) delete sh.validations;
+    }
+    if (Array.isArray(sh.tables)) {
+      sh.tables = sh.tables.map((tb) => {
+        const g = tb && typeof tb === "object" ? parseRange(String(tb.ref || "")) : null; if (!g) return tb && typeof tb === "object" ? tb : null;
+        const h = mvRange(g); if (!h) return null;
+        tb.ref = rangeName(h);
+        if (!isR && Array.isArray(tb.cols)) {  // 열 이름 - 지운 열은 빼고 표 안에 넣은 열은 '열n'
+          let cols = tb.cols.filter((_, j) => mvI(g.c1 + j) !== null);
+          if (!del && g.c1 < at && at <= g.c2) {
+            const seen = new Set(cols.map((y) => String(y).toLowerCase())), add = []; let k = 1;
+            while (add.length < cnt) { const nm = `열${cols.length + k}`; k++; if (!seen.has(nm.toLowerCase())) { seen.add(nm.toLowerCase()); add.push(nm); } }
+            const p = at - g.c1; cols = cols.slice(0, p).concat(add, cols.slice(p));
+          }
+          tb.cols = cols;
+        }
+        return tb;
+      }).filter(Boolean);
+      if (!sh.tables.length) delete sh.tables;
+    }
+  }
   function shiftAxis(axis, at, n) {
     (S.struct = S.struct || []).push({ op: (n < 0 ? "delete" : "insert") + (axis === "r" ? "Rows" : "Cols"), tab: sheet().id, at, n: Math.abs(n) });  // 다음 저장에 함께(서버 sheet_struct.py - 같은 규칙)
     mutate(() => {
@@ -2088,6 +2154,7 @@
         if (!raw || typeof raw !== "object" || !raw.f) continue;
         raw.f = rewriteFormula(raw.f, moveRefs(s2));
       }
+      shiftMore(sh, axis, at, cnt, del, mv, mvRange, (f) => rewriteFormula(f, moveRefs(sh)));
       // 이름 정의(엑셀 이름 관리자) - 문서 names·탭 names 의 값도 같은 규칙으로(범위 안에 넣으면 늘고, 지운 칸만 가리키면 #REF!)
       const nameDef = (v, own) => { if (typeof v !== "string" || !v) return v; const f = v[0] === "=" ? v : "=" + v, out = rewriteFormula(f, moveRefs(own)); return v[0] === "=" ? out : out.slice(1); };
       if (S.deck.names && typeof S.deck.names === "object") for (const k of Object.keys(S.deck.names)) S.deck.names[k] = nameDef(S.deck.names[k], null);
@@ -2424,7 +2491,7 @@
   // ---------------------------------------------------------------- 골라 붙여넣기 - 서식만 · 수식만 · 행/열 바꿈 · 빈 칸 건너뛰기(PG-165 · F21 - Excel 의 '선택하여 붙여넣기')
   // 원본 = 이 화면에서 복사한 범위(S.clip - 수식 · 서식 · 병합 그대로) 또는 밖에서 온 HTML 표(parseHtmlTable → pasteHtml 을 돌린 뒤 붙이기 전 칸과 섞는다).
   // 잘라낸 것은 고를 수 없다(Excel 과 같다 - 항목을 끄고 까닭). 한 mutate(실행 취소 한 번)
-  const SP_MODES = ["fmt", "formula", "transpose", "skip"], SP_BODY = ["v", "f", "sp"];
+  const SP_MODES = ["fmt", "formula", "transpose", "skip", "add", "sub", "mul", "div"], SP_BODY = ["v", "f", "sp"], SP_OPS = { add: "+", sub: "-", mul: "*", div: "/" };  // 연산(엑셀 '선택하여 붙여넣기 - 연산') - 붙일 자리 값 ○ 원본 값
   /** 붙이려는 글이 이 화면에서 복사한 범위인가(pasteText 와 같은 판정) → S.clip | null */
   const clipOf = (text) => (S.clip && text && text.replace(/\r\n?/g, "\n").replace(/\n$/, "") === S.clip.tsv.replace(/\r\n?/g, "\n") ? S.clip : null);
   /** 골라 붙여넣기 창에 더할 항목 - [값, 이름, 설명, 끈 까닭?] (nexa-clip special 의 more) */
@@ -2437,6 +2504,7 @@
       ["formula", "수식만", "서식 없이 수식 · 값만(붙일 자리의 서식은 그대로)", no],
       ["transpose", "행/열 바꿈", "행과 열을 바꿔서 - 수식은 값으로", no],
       ["skip", "빈 칸 건너뛰기", "원본의 빈 칸은 붙일 자리의 값을 지우지 않습니다", no],
+      ...[["add", "더하기"], ["sub", "빼기"], ["mul", "곱하기"], ["div", "나누기"]].map(([k, l]) => [k, `연산 - ${l}`, `붙일 자리의 값 ${SP_OPS[k]} 복사한 값(서식은 그대로 · 수식 칸은 =(수식)${SP_OPS[k]}값 · 글 칸과 원본의 빈 칸은 그대로)`, no || (clip ? "" : "이 화면에서 복사한 범위만 연산으로 붙일 수 있습니다")]),
     ];
   }
   /** 칸 하나의 결과(순수 - 단위 검사가 뗀다). t = 붙일 자리의 원래 칸 객체 · s = 원본 칸 객체(빈 칸 = {}) · fx(f) = 옮긴 자리로 고친 수식 → 새 칸 객체 | null(그대로 둔다).
@@ -2452,6 +2520,13 @@
     if (mode === "formula") return cmt({ ...look(t), ...note(t), ...moved(s) });
     if (mode === "skip") { if ((s.v == null || s.v === "") && !s.f) return null; const x = { ...s }; if (x.f) x.f = fx(x.f); return cmt(x); }
     if (mode === "transpose") { const x = { ...s }; delete x.f; delete x.sp; return cmt(x); }
+    if (SP_OPS[mode]) {  // 연산 - 원본 값(수식이면 계산값) · 빈 칸은 그대로 · 글은 그대로 · 자리의 빈 칸 = 0
+      const sv = s.v, tv = t.v;
+      if (sv == null || sv === "" || typeof sv !== "number" || (tv != null && tv !== "" && typeof tv !== "number")) return null;
+      if (t.f) { const x = { ...t, f: `=(${String(t.f).replace(/^=/, "")})${SP_OPS[mode]}${sv}` }; delete x.v; return x; }
+      const a = typeof tv === "number" ? tv : 0, r = mode === "add" ? a + sv : mode === "sub" ? a - sv : mode === "mul" ? a * sv : sv === 0 ? "#DIV/0!" : a / sv;
+      return { ...t, v: typeof r === "number" ? Number(r.toPrecision(15)) : r };
+    }
     return null;
   }
   /** 골라 붙여넣기의 네 항목 - 이 화면 복사면 pasteClipAs · 밖의 HTML 표면 pasteHtmlAs */
@@ -2459,6 +2534,7 @@
     const clip = clipOf(d.plain);
     if (clip) { if (clip.cut) { toast("잘라낸 것은 골라 붙일 수 없습니다 - 복사(Ctrl+C)한 뒤 고르세요", 4000); return null; } return pasteClipAs(mode, clip); }
     const g = d.html ? parseHtmlTable(d.html) : null;
+    if (SP_OPS[mode]) { toast("이 화면에서 복사한 범위만 연산으로 붙일 수 있습니다", 3000); return null; }
     if (g && g.length && g[0].length) return pasteHtmlAs(mode, g);
     toast("이 항목으로 붙일 표가 없습니다", 3000); return null;
   }
@@ -2481,7 +2557,7 @@
         const out = spCell(mode, { ...cellObj(sh, k) }, s, (f) => shiftFormula(f, r - (clip.g.r1 + si), c - (clip.g.c1 + sj)));
         if (out) putCell(sh, k, out);
       });
-      if (!fill && mode !== "formula" && clip.merges && clip.merges.length) {  // 복사한 범위의 병합(붙인 자리에 걸친 옛 병합은 지운다 - pasteText 와 같다)
+      if (!fill && mode !== "formula" && !SP_OPS[mode] && clip.merges && clip.merges.length) {  // 복사한 범위의 병합(붙인 자리에 걸친 옛 병합은 지운다 - pasteText 와 같다)
         const hit = (m) => !(m.r2 < target.r1 || m.r1 > target.r2 || m.c2 < target.c1 || m.c1 > target.c2);
         const ms = clip.merges.map((m) => (tr ? { r1: m.c1, c1: m.r1, r2: m.c2, c2: m.r2 } : m));
         const all = [...merges(sh).filter((m) => !hit(m)).map(rangeName), ...ms.map((m) => rangeName({ r1: target.r1 + m.r1, c1: target.c1 + m.c1, r2: target.r1 + m.r2, c2: target.c1 + m.c2 }))];
@@ -2915,6 +2991,33 @@
       if (risks.length) { const pick = await macroAsk(risks); if (!pick) return; macros = pick === "keep"; }
     }
     await exporter().run({ query: macros ? "" : "?macros=0", busy: "내보내는 중", ext: ".xlsx" });  // 흐름은 공용 nexa-export.js(슬라이드·페이지와 같다)
+  }
+  /** 지금 탭 → CSV · TSV(서버 sheet_csv.py) - values shown(보이는 값 · 표시 형식) | raw(원 값 · 수식은 계산값) · UTF-8 BOM(엑셀이 한글을 바로 읽는다) */
+  async function exportCsv(values, delim) {
+    if (S.edit) endEdit(true);
+    if (S.dirty) await save();
+    await exporter().run({ query: `?fmt=csv&tab=${encodeURIComponent(sheet().id)}&values=${values}&delim=${delim || "comma"}`, busy: "내보내는 중", ext: delim === "tab" ? ".tsv" : ".csv" });
+  }
+  /** CSV · TSV 파일 → 새 탭(인코딩 UTF-8/CP949 · 구분자 자동 · 값은 입력과 같은 규칙 - 서버 sheet_csv.py) */
+  function importCsv() {
+    const inp = document.createElement("input"); inp.type = "file"; inp.accept = ".csv,.tsv,.txt";
+    inp.onchange = async () => {
+      const f = inp.files && inp.files[0]; if (!f) return;
+      if (f.size > 30 * 1024 * 1024) { toast("30MB 보다 큰 파일은 가져오지 않습니다"); return; }
+      const data = await new Promise((ok) => { const rd = new FileReader(); rd.onload = () => ok(String(rd.result).split(",")[1] || ""); rd.onerror = () => ok(""); rd.readAsDataURL(f); });
+      const d0 = S.deck, r = await api("POST", "/api/decks", { action: "csvCells", name: f.name, data });
+      if (!r.ok || !r.data || !r.data.cells) { toast("CSV 를 읽지 못했습니다: " + ((r.data && r.data.error) || r.status), 4000); return; }
+      if (S.deck !== d0) { toast("그 사이 문서가 밖에서 바뀌어 그만두었습니다 - 다시 해 주세요", 4000); return; }
+      const n = Object.keys(r.data.cells).length;
+      mutate(() => {
+        const ns = new Set(S.deck.sheets.map((s) => s.name.toLowerCase())), base = String(f.name).replace(/\.(csv|tsv|txt)$/i, "").replace(/[[\]:*?/\\]/g, "_").slice(0, 26) || "CSV";
+        let name = base; for (let i = 2; ns.has(name.toLowerCase()); i++) name = `${base} (${i})`;
+        S.deck.sheets.push(normSheet({ id: newTabId(), name, cells: r.data.cells }, S.deck.sheets.length)); S.ti = S.deck.sheets.length - 1;
+        S.sel = { r1: 0, c1: 0, r2: 0, c2: 0 }; S.cur = { r: 0, c: 0 }; S.anchor = { r: 0, c: 0 };
+      });
+      toast(`${f.name} 를 새 탭으로 가져왔습니다 - 칸 ${n}개 · ${{ ",": "쉼표", "\t": "탭", ";": "세미콜론", "|": "세로줄" }[r.data.delim] || r.data.delim} · ${r.data.encoding}${(r.data.warnings || []).length ? "\n" + r.data.warnings.join("\n") : ""}`, 4500);
+    };
+    inp.click();
   }
   let EXP = null;
   const exporter = () => EXP || (EXP = NexaExport.create({ button: $("#exportBtn"), link: $("#dl"), api, base: BASE, toast, id: () => S.id, title: () => S.deck && S.deck.title }));
@@ -3481,7 +3584,9 @@
     // 머리줄
     $("#undoBtn").onclick = () => { undo(); focusGrid(); }; $("#redoBtn").onclick = () => { redo(); focusGrid(); };
     // 머리줄 = 슬라이드와 같은 구성: [내보내기 ▾](메뉴) [⋯ 더보기] [▤]
-    $("#exportBtn").onclick = (e) => openMenu(e.currentTarget, [{ icon: "📊", label: "엑셀 내보내기 (.xlsx)", act: () => exportXlsx() }], { right: true });
+    $("#exportBtn").onclick = (e) => openMenu(e.currentTarget, [{ icon: "📊", label: "엑셀 내보내기 (.xlsx)", act: () => exportXlsx() },
+      { icon: "🧾", label: "CSV 내보내기 - 지금 탭", sub: [{ label: "보이는 값 (.csv)", act: () => exportCsv("shown") }, { label: "원 값 (.csv)", act: () => exportCsv("raw") }, { label: "보이는 값 - 세미콜론 (.csv)", act: () => exportCsv("shown", "semicolon") }, { label: "보이는 값 - 탭 (.tsv)", act: () => exportCsv("shown", "tab") }] },
+      "-", { icon: "📥", label: "가져오기", sub: [{ label: "CSV · TSV 파일을 새 탭으로…", act: importCsv }] }], { right: true });  // 내보내기 › CSV · 가져오기 › CSV(서버 sheet_csv.py)
     $("#moreBtn").onclick = (e) => { const b = e.currentTarget, vba = $("#vbaBtn"); openMenu(b, [
       { h: "문서" },
       { label: "시트 테마…", act: () => themeMenu(b) },

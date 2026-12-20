@@ -105,7 +105,8 @@ ALIGN_KEYS = ("v", "align", "valign", "indent", "rot", "vert", "shrink", "wrap")
 
 
 def align_check():
-    cells = {"A1": {"v": "들여", "align": "left", "indent": 2}, "A2": {"v": "오른", "align": "right", "indent": 1}, "A3": {"v": "위로", "rot": 45},
+    cells = {"A1": {"v": "들여", "indent": 2}, "A2": {"v": "오른", "align": "right", "indent": 1},  # 글 칸의 왼쪽 + 들여쓰기 = 들여쓰기만(일반 정렬과 같다 - 파일에는 왼쪽으로 적힌다)
+             "A3": {"v": "위로", "rot": 45},
              "A4": {"v": "아래로", "rot": -30}, "A5": {"v": "세로", "vert": True}, "A6": {"v": "줄여서 맞춤 긴 글", "shrink": True},
              "A7": {"v": "*", "align": "fill"}, "A8": {"v": "양쪽 맞춤 글", "align": "justify", "valign": "justify"}, "A9": {"v": "균등", "align": "distributed", "valign": "distributed"},
              "A10": {"v": "끝까지 위", "rot": 90}, "A11": {"v": "끝까지 아래", "rot": -90}}
@@ -259,13 +260,87 @@ def warn_check():
     edits = {"xl/worksheets/sheet1.xml": sheet, tbl: lambda t: t.replace('<tableColumn id="2" name="나"/>', '<tableColumn id="2" name="나" totalsRowFunction="sum"/>'),
              "xl/workbook.xml": lambda t: t.replace("</bookViews>", '</bookViews><customWorkbookViews><customWorkbookView name="v" guid="{00000000-0000-0000-0000-000000000002}" windowWidth="1" windowHeight="1" activeSheetId="1"/></customWorkbookViews>')}
     xs = patch(src, "warn.xlsx", edits, add)
-    _, warnings, _ = sheet_import.import_xlsx(xs)
-    want = ["3색 색조", "True 일 경우 중지", "스파크라인 1개", "창 나누기", "사용자 지정 보기 1개", "요약 행 함수 1개(sum)", "피벗 테이블 1개", "슬라이서 1개 · 시간 표시 막대 1개", "차트 1개",
+    t0, warnings, _ = sheet_import.import_xlsx(xs)
+    check("경고 - 3색 색조(가운데 50%) · 색조의 stopIfTrue 는 그대로 옮겨 경고가 없다", t0[0].get("conds") == [{"range": "A1:A5", "type": "scale", "colors": ["#FFFFFF", "#FFFF00", "#FF0000"]}]
+          and not any("조건부" in w for w in warnings), (t0[0].get("conds"), warnings))
+    want = ["스파크라인 1개", "창 나누기", "사용자 지정 보기 1개", "요약 행 함수 1개(sum)", "피벗 테이블 1개", "슬라이서 1개 · 시간 표시 막대 1개", "차트 1개",
             "데이터 연결 · 파워 쿼리", "외부 통합 문서 링크 1개", "통합 문서 사용자 지정 보기 1개"]
     miss = [w for w in want if not any(w in x for x in warnings)]
-    check("경고 - 종류마다 한 줄(3색 색조 · stopIfTrue · 스파크라인 · 창 나누기 · 사용자 지정 보기 · 요약 행 함수 · 피벗 · 슬라이서/시간 막대 · 차트 · 데이터 연결/파워 쿼리 · 외부 링크)", not miss, (miss, warnings))
+    check("경고 - 종류마다 한 줄(스파크라인 · 창 나누기 · 사용자 지정 보기 · 요약 행 함수 · 피벗 · 슬라이서/시간 막대 · 차트 · 데이터 연결/파워 쿼리 · 외부 링크)", not miss, (miss, warnings))
     _, w0, _ = sheet_import.import_xlsx(src)
     check("경고 - 그런 것이 없는 파일은 새 경고 없음", w0 == [], w0)
+
+
+# ---------------------------------------------------------------- 10. 조건부 서식 전 종류 · 우선순위 · 중지
+def cond_check():
+    st = lambda c: {"fill": c}  # noqa: E731
+    conds = [{"range": "A1:A6", "type": "gt", "value": 25, "style": {"fill": "#FF0000", "i": True, "u": True, "strike": True, "bd": "#00FF00"}, "stop": True},
+             {"range": "A1:A6", "type": "notBetween", "value": 15, "value2": 45, "style": {"color": "#0000FF"}},
+             {"range": "B1:B6", "type": "text", "op": "begins", "value": "가", "style": st("#FFC7CE")}, {"range": "B1:B6", "type": "text", "op": "notContains", "value": "x", "style": {"b": True}},
+             {"range": "B1:B6", "type": "text", "op": "ends", "value": "라", "style": st("#FFC7CE")},
+             {"range": "C1:C6", "type": "date", "value": "last7Days", "style": st("#C6EFCE")}, {"range": "C1:C6", "type": "date", "value": "nextMonth", "style": st("#C6EFCE")},
+             {"range": "B1:B6", "type": "blank", "style": st("#EEEEEE")}, {"range": "B1:B6", "type": "noblank", "style": st("#DDDDDD")},
+             {"range": "B1:B6", "type": "error", "style": st("#CCCCCC")}, {"range": "B1:B6", "type": "noerror", "style": st("#BBBBBB")},
+             {"range": "A1:A6", "type": "above", "eq": True, "style": st("#AAAAAA")}, {"range": "A1:A6", "type": "below", "style": st("#999999")},
+             {"range": "A1:A6", "type": "top", "value": 20, "pct": True, "style": st("#888888")}, {"range": "B1:B6", "type": "unique", "style": st("#777777")},
+             {"range": "A1:B6", "type": "formula", "value": "$A1>25", "style": st("#FFEB9C")},
+             {"range": "A1:A6", "type": "scale", "colors": ["#F8696B", "#FFEB84", "#63BE7B"]},
+             {"range": "A1:A6", "type": "bar", "bar": {"color": "#5B9BD5", "solid": True, "neg": "#00B050"}}, {"range": "C1:C6", "type": "bar", "bar": {"color": "#638EC6"}},
+             {"range": "A1:A6", "type": "icons", "icons": {"set": "3Arrows"}}, {"range": "C1:C6", "type": "icons", "icons": {"set": "5Rating", "rev": True, "only": True, "cut": [10, 30, 50, 70]}},
+             {"range": "A1:A6", "type": "icons", "icons": {"set": "3TrafficLights1"}}, {"range": "C1:C6", "type": "icons", "icons": {"set": "4RedToBlack"}}]
+    cells = {"A1": 10, "A2": 20, "A3": 30, "A4": 40, "A5": 50, "A6": -10, "B1": "가", "B2": "나", "B3": "가라", "C1": 46000, "C2": 46001}
+    tabs, warnings, parts = roundtrip(doc_of({"conds": conds, "cells": cells}), "cond.xlsx")
+    got = tabs[0].get("conds") or []
+    check("조건부 서식 - 전 종류 왕복(차례 = 우선순위 · 중지 · 기울임/밑줄/취소선/테두리 · 3색 · 막대 단색/음수 · 아이콘 거꾸로/아이콘만/기준)", got == conds,
+          [(a, b) for a, b in zip(got, conds) if a != b] or (len(got), len(conds)))
+    check("조건부 서식 - 가져오기 경고 없음", not [w for w in warnings if "조건부" in w], warnings)
+    x1 = parts["xl/worksheets/sheet1.xml"]
+    pr = [int(p) for p in re.findall(r'<cfRule [^>]*priority="(\d+)"', x1)]
+    check("조건부 서식 - 파일 형식(priority 1.. · stopIfTrue · timePeriod · expression · iconSet · x14 dataBar)",
+          sorted(pr) == list(range(1, len(conds) + 1)) and 'stopIfTrue="1"' in x1 and 'timePeriod="last7Days"' in x1 and 'type="expression"' in x1 and 'iconSet="5Rating"' in x1 and "x14:dataBar" in x1, pr)
+    # 엑셀이 쓴 꼴 - 파일 안 차례와 우선순위가 다르면 우선순위 차례로
+    two = [{"range": "A1:A6", "type": "gt", "value": 25, "style": st("#FF0000")}, {"range": "A1:A6", "type": "lt", "value": 15, "style": st("#00FF00")}]
+    src, _ = export(doc_of({"conds": two, "cells": cells}), "cond-x0.xlsx")
+    sw = lambda t: t.replace('priority="1"', 'priority="X"').replace('priority="2"', 'priority="1"').replace('priority="X"', 'priority="2"')  # noqa: E731
+    got2 = sheet_import.import_xlsx(patch(src, "cond-x.xlsx", {"xl/worksheets/sheet1.xml": sw}))[0][0].get("conds")
+    check("조건부 서식 - 엑셀 꼴(우선순위가 파일 차례와 다름 → 우선순위 차례로)", got2 == two[::-1], got2)
+
+
+# ---------------------------------------------------------------- 11. 문서 → export → import = 완전히 같은 문서(키 단위 - 없던 값이 생기거나 있던 값이 빠지면 잡는다)
+EXACT = {
+    "숨긴 행 · 열 + 그룹 접기(사용자 높이 · 너비 유지 · 기본 높이는 적지 않음)": {
+        "cells": {"A1": 1, "A2": 2, "A6": "요약"}, "rows": {"4": 40}, "cols": {"C": 120}, "hiddenRows": ["2", "3", "4", "5"], "hiddenCols": ["C", "D"],
+        "outline": {"rows": {"2": 1, "3": 1, "4": 1, "5": 1}, "closedRows": ["6"]}},
+    "링크 · 들여쓰기 칸(일반 정렬이 왼쪽으로 바뀌지 않음)": {"cells": {"B2": {"v": "홈", "link": "https://example.com"}, "B3": {"v": "들여", "indent": 2}, "B4": {"v": 5, "align": "left", "indent": 1}}},
+    "그라데이션 · 대각선(기본값 deg 0 · w 1 은 적지 않는 꼴)": {"cells": {"C1": {"v": 1, "grad": {"stops": [[0, "#FFFFFF"], [1, "#000000"]]}}, "C2": {"v": 2, "diag": {"up": True, "c": "#FF0000"}}}},
+    "조건부 서식 · 유효성 · 페이지 설정 · 보호": {"cells": {"A1": 1, "A2": 2}, "conds": [{"range": "A1:A2", "type": "formula", "value": "$A1>1", "style": {"fill": "#FFC7CE"}, "stop": True}],
+                                       "validations": [{"range": "B1:B5", "list": ["가", "나"]}], "protect": {"allow": ["selectLockedCells", "selectUnlockedCells"]}},
+    "탭 색 · 확대 · 틀 고정 · 병합": {"cells": {"A1": "머리", "B2": 3}, "tabColor": "#00B050", "zoom": 85, "freeze": "A2", "merges": ["C1:D2"]},
+}
+
+
+def exact_check():
+    for name, t in EXACT.items():
+        out, _ = export(doc_of(t), "exact.xlsx")
+        d2, _ = sheet_import.to_doc("ex", "정확", out)  # asset_root 없음 = 그림 분기 없음
+        got = {k: v for k, v in d2["sheets"][0].items() if k not in ("id", "name", "size")}
+        check(f"왕복 정확 - {name}", got == t, {k: (got.get(k), t.get(k)) for k in set(got) | set(t) if got.get(k) != t.get(k)})
+
+
+# ---------------------------------------------------------------- 12. 표 - 편집기에서 만든 표(머리글 필터 = 탭 필터 · 머리글을 고친 표 · 요약 행 SUBTOTAL · 스타일)
+def table_check():
+    cells = {"A1": "이름", "B1": "새 금액", "A2": "가", "B2": 10, "A3": "나", "B3": 20, "A4": "요약", "B4": {"f": "=SUBTOTAL(109,표1[금액])"}}
+    tb = {"name": "표1", "ref": "A1:B4", "cols": ["이름", "금액"], "totals": True, "style": "TableStyleLight9"}
+    tabs, _, parts = roundtrip(doc_of({"cells": cells, "tables": [tb], "filter": {"ref": "A1:B4"}}), "table.xlsx")
+    tx = next(v for k, v in parts.items() if k.startswith("xl/tables/"))
+    x1 = parts["xl/worksheets/sheet1.xml"]
+    check("표 - 머리글 칸 글로 열 이름(새 금액) · 탭 필터가 표 범위면 시트 autoFilter 를 쓰지 않는다 · 스타일 이름",
+          'name="새 금액"' in tx and "<autoFilter" not in x1 and 'TableStyleLight9' in tx, (re.findall(r"<tableColumn [^>]*>", tx), "<autoFilter" in x1))
+    t = tabs[0].get("tables") or [{}]
+    check("표 - 왕복(이름 · 범위 · 열 · 요약 · 스타일)", t[0] == {**tb, "cols": ["이름", "새 금액"]}, t)
+    plain, _ = export(doc_of({"cells": cells, "filter": {"ref": "A1:B4"}}), "table-flt.xlsx")
+    with zipfile.ZipFile(plain) as z:
+        check("표 - 표가 없으면 탭 필터는 그대로", "<autoFilter" in z.read("xl/worksheets/sheet1.xml").decode("utf-8"), "")
 
 
 def main():
@@ -274,7 +349,7 @@ def main():
             st.reconfigure(encoding="utf-8", errors="replace")
         except Exception:  # noqa: BLE001
             pass
-    for fn in [links_check, align_check, tabs_check, look_check, dv_check, print_check, protect_check, outline_check, warn_check]:
+    for fn in [links_check, align_check, tabs_check, look_check, dv_check, print_check, protect_check, outline_check, warn_check, cond_check, exact_check, table_check]:
         try:
             fn()
         except Exception as e:  # noqa: BLE001 - 한 묶음이 죽어도 나머지는 돈다

@@ -41,7 +41,7 @@
         <div><label class="f" for="snTitle">제목</label><input type="text" id="snTitle" placeholder="예: 요구사항 정의서"></div>
         <div><label class="f">엑셀 파일에서 가져오기 <span class="hint" style="font-weight:400">- 고르면 테마 대신 그 파일의 값·수식·서식·병합으로 만듭니다</span></label>
           <div style="display:flex;gap:6px;align-items:center"><button type="button" id="snPick">파일 고르기…</button><span class="hint" id="snFile">(고르지 않음)</span><button type="button" id="snClear" hidden>✕</button></div>
-          <input type="file" id="snInput" accept=".xlsx,.xlsm" hidden></div>
+          <input type="file" id="snInput" accept=".xlsx,.xlsm,.csv,.tsv,.txt" hidden><!-- CSV · TSV 도(서버 sheet_csv.py - 탭 하나) --></div>
         <div><label class="f" for="snTheme">테마</label><select id="snTheme"><option value="">테마 없음 - 빈 시트</option></select><div class="hint" id="snThemeHint">테마 목록을 읽는 중…</div></div>
         <div id="snPagesBox" hidden><label class="f">넣을 페이지</label><div class="pages" id="snPages"></div></div>
         <div id="snVarsBox" hidden><label class="f">문서 정보 <span class="hint" style="font-weight:400">- 페이지의 {{자리}} 에 들어갑니다(나중에 비워 둔 칸은 그대로)</span></label>

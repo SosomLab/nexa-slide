@@ -132,6 +132,7 @@ def shift(doc, tab, axis, at, n):
                 flt["cols"] = {col_name(v): x for k, x in flt["cols"].items() if re.fullmatch(r"[A-Za-z]{1,3}", str(k)) for v in [mv(col_index(k))] if v is not None}
                 if not flt["cols"]:
                     flt.pop("cols")
+    _shift_more(sh, axis, at, cnt, dele, mv, mv_range, lambda f: _rewrite(f, lambda nm: True if nm is None else nm.lower() == str(sh.get("name") or "").lower(), axis, mv, mv_range))
     if isinstance(sh.get("size"), dict):
         k2 = "rows" if axis == "r" else "cols"
         if sh["size"].get(k2):
@@ -155,6 +156,144 @@ def shift(doc, tab, axis, at, n):
         if isinstance(s2.get("names"), dict):
             s2["names"] = {k: name_def(v, s2) for k, v in s2["names"].items()}
     return doc
+
+
+def _shift_more(sh, axis, at, cnt, dele, mv, mv_range, rw):
+    """숨긴 행·열 · 그룹(outline) · 페이지 설정(인쇄 영역 · 제목 행/열 · 쪽 나누기) · 조건부 서식 · 유효성 · 표 - sheet.js shiftAxis(shiftMore)와 같은 규칙.
+    범위가 통째로 지워지면 그 항목을 뺀다 · 조건부 서식 수식 · 유효성 수식/원본은 이 탭 참조를 수식처럼 옮긴다."""
+    is_r = axis == "r"
+    idx_of = (lambda k: int(k) - 1 if str(k).isdigit() else None) if is_r else (lambda k: col_index(k) if re.fullmatch(r"[A-Za-z]{1,3}", str(k)) else None)
+    name_of = (lambda i: str(i + 1)) if is_r else col_name
+
+    def mv_key(k):  # 행 번호 "5" · 열 이름 "C" → 새 이름(지워지면 None · 모르는 꼴은 그대로)
+        i = idx_of(k)
+        if i is None:
+            return k
+        v = mv(i)
+        return None if v is None else name_of(v)
+
+    def mv_g(s):  # "A1:F30" → 새 글(통째로 지워지면 None)
+        g = _range(str(s).replace("$", ""))
+        if not g:
+            return s
+        nr = mv_range(*((g["r1"], g["r2"]) if is_r else (g["c1"], g["c2"])))
+        return None if nr is None else _range_name({**g, **({"r1": nr[0], "r2": nr[1]} if is_r else {"c1": nr[0], "c2": nr[1]})})
+
+    def mv_parts(s):  # "A1:A5 C1:C5" → 남은 조각(없으면 None)
+        out = [p for p in (mv_g(x) for x in str(s or "").split()) if p]
+        return " ".join(out) if out else None
+
+    def rwv(v):  # 수식 글(= 없어도) → 이 탭 참조를 옮긴 글
+        if not isinstance(v, str) or not v:
+            return v
+        out = rw(v if v.startswith("=") else "=" + v)
+        return out if v.startswith("=") else out[1:]
+    hk = "hiddenRows" if is_r else "hiddenCols"
+    if isinstance(sh.get(hk), list):
+        sh[hk] = [y for y in (mv_key(k) for k in sh[hk]) if y is not None]
+        if not sh[hk]:
+            sh.pop(hk)
+    ol = sh.get("outline")
+    if isinstance(ol, dict):
+        lk, ck = ("rows", "closedRows") if is_r else ("cols", "closedCols")
+        if isinstance(ol.get(lk), dict):
+            ol[lk] = {y: v for k, v in ol[lk].items() for y in [mv_key(k)] if y is not None}
+        if isinstance(ol.get(ck), list):
+            ol[ck] = [y for y in (mv_key(k) for k in ol[ck]) if y is not None]
+        for k in (lk, ck):
+            if k in ol and not ol[k]:
+                ol.pop(k)
+        if not ol:
+            sh.pop("outline")
+    pr = sh.get("print")
+    if isinstance(pr, dict):
+        if pr.get("area"):
+            a = mv_parts(pr["area"])
+            if a:
+                pr["area"] = a
+            else:
+                pr.pop("area")
+        tk = "titleRows" if is_r else "titleCols"
+        m = re.fullmatch(r"\$?(\d+):\$?(\d+)" if is_r else r"\$?([A-Za-z]{1,3}):\$?([A-Za-z]{1,3})", str(pr.get(tk) or ""))
+        if m:
+            a, b = idx_of(m.group(1)), idx_of(m.group(2))
+            nr = mv_range(min(a, b), max(a, b))
+            if nr is None:
+                pr.pop(tk)
+            else:
+                pr[tk] = f"{name_of(nr[0])}:{name_of(nr[1])}"
+        bk = "rows" if is_r else "cols"
+        if isinstance(pr.get("breaks"), dict) and isinstance(pr["breaks"].get(bk), list):  # 쪽 나누기 = 이 줄 뒤(1부터) = 다음 쪽 첫 줄(0부터)
+            pr["breaks"][bk] = [v for v in (mv(int(b)) if isinstance(b, (int, float)) and not isinstance(b, bool) else b for b in pr["breaks"][bk]) if v is not None]
+            if not pr["breaks"][bk]:
+                pr["breaks"].pop(bk)
+            if not pr["breaks"]:
+                pr.pop("breaks")
+    if isinstance(sh.get("conds"), list):
+        out = []
+        for cd in sh["conds"]:
+            if not isinstance(cd, dict):
+                continue
+            rg = mv_parts(cd.get("range"))
+            if not rg:
+                continue
+            cd["range"] = rg
+            if cd.get("type") == "formula":
+                cd["value"] = rwv(cd.get("value"))
+            out.append(cd)
+        if out:
+            sh["conds"] = out
+        else:
+            sh.pop("conds")
+    if isinstance(sh.get("validations"), list):
+        out = []
+        for dv in sh["validations"]:
+            if not isinstance(dv, dict):
+                continue
+            rg = mv_parts(dv.get("range"))
+            if not rg:
+                continue
+            dv["range"] = rg
+            for k in ("source", "v1", "v2"):
+                if isinstance(dv.get(k), str):
+                    dv[k] = rwv(dv[k])
+            out.append(dv)
+        if out:
+            sh["validations"] = out
+        else:
+            sh.pop("validations")
+    if isinstance(sh.get("tables"), list):
+        out = []
+        for tb in sh["tables"]:
+            g = _range(str(tb.get("ref") or "")) if isinstance(tb, dict) else None
+            if not g:
+                if isinstance(tb, dict):
+                    out.append(tb)
+                continue
+            a, b = (g["r1"], g["r2"]) if is_r else (g["c1"], g["c2"])
+            nr = mv_range(a, b)
+            if nr is None:
+                continue
+            tb["ref"] = _range_name({**g, **({"r1": nr[0], "r2": nr[1]} if is_r else {"c1": nr[0], "c2": nr[1]})})
+            if not is_r and isinstance(tb.get("cols"), list):  # 열 이름 - 지운 열은 빼고 표 안에 넣은 열은 '열n'
+                cols = [n for j, n in enumerate(tb["cols"]) if mv(g["c1"] + j) is not None]
+                if not dele and g["c1"] < at <= g["c2"]:
+                    seen = {str(n).lower() for n in cols}
+                    new, k = [], 1
+                    while len(new) < cnt:
+                        nm = f"열{len(cols) + k}"
+                        k += 1
+                        if nm.lower() not in seen:
+                            seen.add(nm.lower())
+                            new.append(nm)
+                    p = at - g["c1"]
+                    cols = cols[:p] + new + cols[p:]
+                tb["cols"] = cols
+            out.append(tb)
+        if out:
+            sh["tables"] = out
+        else:
+            sh.pop("tables")
 
 
 def _rewrite(f, targets, axis, mv, mv_range):

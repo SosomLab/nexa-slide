@@ -6,7 +6,7 @@
 표준 라이브러리(zipfile·ElementTree)만 쓴다. 공유 수식(shared formula)은 셀마다 상대 참조를 옮겨 풀고, 계산값은 v 에 캐시로 둔다.
 그림·도형은 작업 공간 assets/sheets/<id>/ 에 PNG 로 두고 탭 drawings 로 같은 자리에 놓는다 - Excel 이 있으면(Windows) 도형 묶음·글 상자까지
 떠내고(xlsx_shapes.ps1), 없으면 파일 안의 그림(png·jpg·gif)만. 선·차트·피벗·스파크라인·슬라이서·데이터 연결·외부 링크·창 나누기·사용자 지정 보기·
-3색 색조의 가운데 색·조건부 서식 stopIfTrue·표 요약 행 함수는 옮기지 않는다 - 종류마다 결과의 warnings 에 한 줄씩 적는다(sheet_warnings · book_warnings).
+표 요약 행 함수는 옮기지 않는다 - 종류마다 결과의 warnings 에 한 줄씩 적는다(sheet_warnings · book_warnings).
 칸 링크 · 정렬 확장 · 무늬/그라데이션 · 데이터 유효성 전 종류 · 페이지 설정 · 시트 보호 · 행/열 그룹은 옮긴다(export_xlsx 와 왕복 - tests/sheet_xlsx_fidelity_test.py).
 매크로 통합 문서(.xlsm)면 VBA 프로젝트(xl/vbaProject.bin)를 작업 공간 assets/sheets/<id>/ 에 두고 문서 macros 에 적는다 -
 내보내면 .xlsm 으로 매크로가 그대로 들어간다(통합 문서·시트 codeName 도 옮겨 매크로가 시트를 찾게). 매크로 단추·양식 컨트롤은 아직 옮기지 않는다.
@@ -340,6 +340,8 @@ def import_xlsx(src, title=None):
                     else:
                         arrays += 1
             o = {kk: vv for kk, vv in o.items() if vv not in (None, "")}
+            if o.get("indent") and o.get("align") == "left" and not (isinstance(o.get("v"), (int, float)) and not isinstance(o.get("v"), bool)) and not o.get("f"):
+                o.pop("align")  # 들여쓰기는 엑셀 파일에 왼쪽 정렬로 적힌다(일반 정렬엔 들여쓰기가 없다) - 글 칸에서는 일반 정렬과 같으니 적지 않는다(편집기 꼴 = 들여쓰기만)
             if not o:
                 continue
             cells[c.get("r")] = o["v"] if list(o) == ["v"] else o
@@ -362,14 +364,20 @@ def import_xlsx(src, title=None):
         if tcol:  # 탭 색
             tab["tabColor"] = tcol
         cols = {}
+        fp0 = x.find(N + "sheetFormatPr")
+        def_w = col_px(fp0.get("defaultColWidth"), mdw) if fp0 is not None and fp0.get("defaultColWidth") else DEF_COL_PX.get(mdw, 64)
+        def_h = {base_font["rowPx"]} | ({round(float(fp0.get("defaultRowHeight")) / 0.75)} if fp0 is not None and fp0.get("defaultRowHeight") else set())
         for cc in x.iter(N + "col"):
             if cc.get("width") and not (cc.get("customWidth") not in ("1", "true") and (cc.get("outlineLevel") or cc.get("collapsed"))):  # 그룹 표시만 있는 기본 너비 열은 너비를 적지 않는다
                 w = col_px(cc.get("width"), mdw)
+                if w == def_w or (w == 0 and cc.get("hidden") in ("1", "true")):  # 기본 너비와 같거나 숨김 때문에 0 으로 적힌 너비는 적지 않는다
+                    continue
                 for ci in range(int(cc.get("min")) - 1, min(int(cc.get("max")), MAX_COLS)):
                     cols[col_name(ci)] = w
         if cols:
             tab["cols"] = cols
         rows = {r.get("r"): round(float(r.get("ht")) / 0.75) for r in x.iter(N + "row") if r.get("ht") and r.get("customHeight") in ("1", "true")}
+        rows = {k: h for k, h in rows.items() if h not in def_h}  # 기본 높이와 같은 값(숨긴 행에 엑셀 · XlsxWriter 가 적어 둔 것 포함)은 적지 않는다
         hr = [r.get("r") for r in x.iter(N + "row") if r.get("hidden") in ("1", "true")][:2000]
         if hr:
             tab["hiddenRows"] = hr
@@ -407,25 +415,22 @@ def import_xlsx(src, title=None):
             warnings.append(f"{tab['name']}: 배열 수식 {arrays}개는 일반 수식으로 옮겼다")
         if cut:
             warnings.append(f"{tab['name']}: {MAX_ROWS}행·{MAX_COLS}열을 넘는 칸은 옮기지 않았다")
-        conds, skipped = [], 0
-        for cf in x.iter(N + "conditionalFormatting"):
-            for rule in cf.findall(N + "cfRule"):
-                cd = cond_of(rule, cf.get("sqref"), dxfs, color)
-                if cd:
-                    conds.append(cd)
-                else:
-                    skipped += 1
+        conds, skipped, approx = [], 0, []
+        ext = cf_ext(x)
+        rules = [(r, cf.get("sqref")) for cf in x.iter(N + "conditionalFormatting") for r in cf.findall(N + "cfRule")]
+        rules.sort(key=lambda p: int(p[0].get("priority") or 0) if (p[0].get("priority") or "").isdigit() else 0)  # 우선순위 차례(1 = 맨 앞) - 파일 안 차례와 다를 수 있다
+        for rule, sq in rules:
+            cd = cond_of(rule, sq, dxfs, color, ext, approx)
+            if cd:
+                conds.append(cd)
+            else:
+                skipped += 1
         if conds:
             tab["conds"] = conds
         if skipped:
-            warnings.append(f"{tab['name']}: 조건부 서식 {skipped}개(수식·아이콘·데이터 막대 등)는 옮기지 않았다")
-        rules = [r for cf in x.iter(N + "conditionalFormatting") for r in cf.findall(N + "cfRule")]
-        n3 = sum(1 for r in rules if r.get("type") == "colorScale" and r.find(N + "colorScale") is not None and len(r.find(N + "colorScale").findall(N + "color")) > 2)
-        if n3:
-            warnings.append(f"{tab['name']}: 3색 색조 {n3}개는 2색(가장 작은 값 · 가장 큰 값 색)으로 옮겼다 - 가운데 색은 빠진다")
-        nst = sum(1 for r in rules if r.get("stopIfTrue") in ("1", "true"))
-        if nst:
-            warnings.append(f"{tab['name']}: 조건부 서식의 'True 일 경우 중지' {nst}개는 옮기지 않았다 - 뒤 규칙도 함께 칠해질 수 있다")
+            warnings.append(f"{tab['name']}: 조건부 서식 {skipped}개(표준 편차 평균 · 2010 확장 아이콘 등)는 옮기지 않았다")
+        if approx:
+            warnings.append(f"{tab['name']}: 조건부 서식 {len(approx)}개는 기준을 자동으로 바꿔 옮겼다({', '.join(sorted(set(approx)))}) - 색 · 막대 · 아이콘 위치가 조금 다를 수 있다")
         sheet_warnings(x, tab["name"], warnings)
         af = x.find(N + "autoFilter")  # 시트 자동 필터(엑셀 표의 필터는 표 파트에 따로 있다)
         if af is not None and af.get("ref"):
@@ -857,19 +862,44 @@ def _import_pictures(z, tabs, dest, dest_rel, warnings):
         warnings.append(f"도형·글 상자·그 밖의 그림 {skipped}개는 옮기지 않았다(Excel 이 있는 PC 에서 가져오면 그림으로 옮긴다)")
 
 
-CF_OPS = {"greaterThan": "gt", "greaterThanOrEqual": "ge", "lessThan": "lt", "lessThanOrEqual": "le", "equal": "eq", "notEqual": "ne", "between": "between"}
+CF_OPS = {"greaterThan": "gt", "greaterThanOrEqual": "ge", "lessThan": "lt", "lessThanOrEqual": "le", "equal": "eq", "notEqual": "ne", "between": "between", "notBetween": "notBetween"}
+CF_TEXT = {"containsText": "contains", "notContainsText": "notContains", "beginsWith": "begins", "endsWith": "ends"}
+CF_SIMPLE = {"duplicateValues": "dup", "uniqueValues": "unique", "containsBlanks": "blank", "notContainsBlanks": "noblank", "containsErrors": "error", "notContainsErrors": "noerror"}
+CF_PERIODS = ("today", "yesterday", "tomorrow", "last7Days", "thisWeek", "lastWeek", "nextWeek", "thisMonth", "lastMonth", "nextMonth")
+CF_ICON_N = {"3Arrows": 3, "3ArrowsGray": 3, "3Flags": 3, "3TrafficLights1": 3, "3TrafficLights2": 3, "3Signs": 3, "3Symbols": 3, "3Symbols2": 3,
+             "4Arrows": 4, "4ArrowsGray": 4, "4RedToBlack": 4, "4Rating": 4, "4TrafficLights": 4, "5Arrows": 5, "5ArrowsGray": 5, "5Rating": 5, "5Quarters": 5}
+CF_CUTS = {3: [33, 67], 4: [25, 50, 75], 5: [20, 40, 60, 80]}
 
 
-def cond_of(rule, sqref, dxfs, color):
-    """cfRule → 시트 조건부 서식 {range, type, value, value2, style, colors} (모르는 종류면 None)."""
+def cf_ext(x):
+    """시트 extLst 의 x14 조건부 서식(엑셀 2010 데이터 막대의 단색 · 음수 색) → {id: x14:dataBar 요소}."""
+    out = {}
+    for e in x.iter():
+        if isinstance(e.tag, str) and e.tag.endswith("}cfRule") and not e.tag.startswith(N) and e.get("id"):
+            db = next((d for d in e if isinstance(d.tag, str) and d.tag.endswith("}dataBar")), None)
+            if db is not None:
+                out[e.get("id")] = db
+    return out
+
+
+def cond_of(rule, sqref, dxfs, color, ext=None, approx=None):
+    """cfRule → 시트 조건부 서식 {range, type, value, value2, op, pct, eq, style, colors, bar, icons, stop} (모르는 종류면 None).
+    approx 목록에는 기준을 자동으로 바꿔 옮긴 것의 이름을 더한다(색조 중간점 · 막대 최소/최대 · 아이콘 기준이 백분율이 아닌 것)."""
+    approx = approx if approx is not None else []
     t = rule.get("type")
     style = {}
     if rule.get("dxfId") is not None and int(rule.get("dxfId")) < len(dxfs):
         d = dxfs[int(rule.get("dxfId"))]
         f = d.find(N + "font")
         if f is not None:
-            if f.find(N + "b") is not None:
+            if f.find(N + "b") is not None and f.find(N + "b").get("val") not in ("0", "false"):
                 style["b"] = True
+            if f.find(N + "i") is not None and f.find(N + "i").get("val") not in ("0", "false"):
+                style["i"] = True
+            if f.find(N + "u") is not None and f.find(N + "u").get("val") != "none":
+                style["u"] = True
+            if f.find(N + "strike") is not None and f.find(N + "strike").get("val") not in ("0", "false"):
+                style["strike"] = True
             c = color(f.find(N + "color"))
             if c:
                 style["color"] = c
@@ -878,6 +908,11 @@ def cond_of(rule, sqref, dxfs, color):
             c = color(pf.find(N + "bgColor")) or color(pf.find(N + "fgColor"))
             if c:
                 style["fill"] = c
+        bd = d.find(N + "border")
+        if bd is not None:
+            c = next((color(s.find(N + "color")) for s in bd if s.get("style") and s.find(N + "color") is not None), None)
+            if c:
+                style["bd"] = c
     fs = [(e.text or "").strip() for e in rule.findall(N + "formula")]
 
     def val(s):
@@ -894,27 +929,82 @@ def cond_of(rule, sqref, dxfs, color):
         cd.update(type=CF_OPS[rule.get("operator")], value=val(fs[0]))
         if cd["value"] is None:
             return None
-        if cd["type"] == "between":
+        if cd["type"] in ("between", "notBetween"):
             cd["value2"] = val(fs[1]) if len(fs) > 1 else None
-    elif t == "containsText" and rule.get("text") is not None:
+    elif t in CF_TEXT and rule.get("text") is not None:
         cd.update(type="text", value=rule.get("text"))
-    elif t == "duplicateValues":
-        cd.update(type="dup")
+        if CF_TEXT[t] != "contains":
+            cd["op"] = CF_TEXT[t]
+    elif t in CF_SIMPLE:
+        cd.update(type=CF_SIMPLE[t])
+    elif t == "timePeriod" and rule.get("timePeriod") in CF_PERIODS:
+        cd.update(type="date", value=rule.get("timePeriod"))
+    elif t == "aboveAverage":
+        if rule.get("stdDev"):
+            return None
+        cd.update(type="below" if rule.get("aboveAverage") in ("0", "false") else "above")
+        if rule.get("equalAverage") in ("1", "true"):
+            cd["eq"] = True
+    elif t == "expression" and fs and fs[0]:
+        cd.update(type="formula", value=fs[0].lstrip("="))
     elif t == "top10":
         cd.update(type="bottom" if rule.get("bottom") in ("1", "true") else "top", value=int(rule.get("rank") or 10))
+        if rule.get("percent") in ("1", "true"):
+            cd["pct"] = True
     elif t == "colorScale":
         cs = rule.find(N + "colorScale")
         cols = [color(c) for c in cs.findall(N + "color")] if cs is not None else []
+        vos = [(v.get("type"), v.get("val")) for v in cs.findall(N + "cfvo")] if cs is not None else []
         if len(cols) < 2 or not all(cols):
             return None
-        return {"range": sqref, "type": "scale", "colors": [cols[0], cols[-1]]}
+        if [k for k, _ in vos][:1] != ["min"] or [k for k, _ in vos][-1:] != ["max"] or (len(vos) == 3 and vos[1] != ("percentile", "50")):
+            approx.append("색조 최소 · 중간 · 최대 기준")
+        return {"range": sqref, "type": "scale", "colors": [cols[0], cols[1], cols[-1]] if len(cols) >= 3 else [cols[0], cols[-1]]}
+    elif t == "dataBar":
+        db = rule.find(N + "dataBar")
+        bar = {"color": (color(db.find(N + "color")) if db is not None else None) or "#638EC6"}
+        x14 = None
+        for e in rule.iter():
+            if isinstance(e.tag, str) and e.tag.endswith("}id") and (e.text or "").strip() in (ext or {}):
+                x14 = ext[e.text.strip()]
+        if x14 is not None:
+            if x14.get("gradient") in ("0", "false"):
+                bar["solid"] = True
+            neg = next((color(c) for c in x14 if isinstance(c.tag, str) and c.tag.endswith("}negativeFillColor")), None)
+            if neg and neg != "#FF0000":
+                bar["neg"] = neg
+            vos = [c.get("type") for c in x14 if isinstance(c.tag, str) and c.tag.endswith("}cfvo")]
+            if vos and vos != ["autoMin", "autoMax"]:
+                approx.append("데이터 막대 최소 · 최대")
+        elif db is not None and [v.get("type") for v in db.findall(N + "cfvo")] != ["min", "max"]:
+            approx.append("데이터 막대 최소 · 최대")
+        return {"range": sqref, "type": "bar", "bar": bar}
+    elif t == "iconSet":
+        ix = rule.find(N + "iconSet")
+        st = (ix.get("iconSet") if ix is not None else None) or "3TrafficLights1"
+        st = "3TrafficLights1" if st == "3TrafficLights" else st
+        if st not in CF_ICON_N:
+            return None
+        n, ic = CF_ICON_N[st], {"set": st}
+        vos = [(v.get("type"), v.get("val")) for v in ix.findall(N + "cfvo")][1:] if ix is not None else []
+        if vos and all(k == "percent" for k, _ in vos) and len(vos) == n - 1:
+            cut = [val(v) for _, v in vos]
+            if cut != CF_CUTS[n] and all(isinstance(p, (int, float)) for p in cut):
+                ic["cut"] = cut
+        elif vos:
+            approx.append("아이콘 기준(백분율이 아님)")
+        if ix is not None and ix.get("reverse") in ("1", "true"):
+            ic["rev"] = True
+        if ix is not None and ix.get("showValue") in ("0", "false"):
+            ic["only"] = True
+        return {"range": sqref, "type": "icons", "icons": ic}
     else:
         return None
     if style:
         cd["style"] = style
+    if rule.get("stopIfTrue") in ("1", "true"):
+        cd["stop"] = True
     return cd
-
-
 _FOPS = {"equal": "eq", "notEqual": "ne", "greaterThan": "gt", "greaterThanOrEqual": "ge", "lessThan": "lt", "lessThanOrEqual": "le"}
 
 

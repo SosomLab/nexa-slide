@@ -3536,6 +3536,290 @@ def unknown_name(f, c, sh):
         return True
 
 
+# ---------------------------------------------------------------- 조건부 서식 판정(화면 sheetcalc.js condEval 과 같은 규칙 - tests/sheetcond_cases.json)
+def shift_refs(src, dr, dc):
+    """수식 글의 상대 참조를 dr 행 · dc 열 옮긴다($ 고정 · 따옴표 글은 그대로 · 범위를 벗어나면 #REF!)."""
+    def one(p):
+        m = re.fullmatch(r"(\$?)([A-Za-z]{1,3})(\$?)(\d+)", p)
+        if m:
+            c, r = col_index(m.group(2)) + (0 if m.group(1) else dc), int(m.group(4)) + (0 if m.group(3) else dr)
+            return None if c < 0 or r < 1 else f"{m.group(1)}{col_name(c)}{m.group(3)}{r}"
+        m = re.fullmatch(r"(\$?)([A-Za-z]{1,3})", p)
+        if m:
+            c = col_index(m.group(2)) + (0 if m.group(1) else dc)
+            return None if c < 0 else m.group(1) + col_name(c)
+        m = re.fullmatch(r"(\$?)(\d+)", p)
+        if m:
+            r = int(m.group(2)) + (0 if m.group(1) else dr)
+            return None if r < 1 else f"{m.group(1)}{r}"
+        return None
+    out, i = [], 0
+    while i < len(src):
+        m = TOK.match(src, i)
+        if not m or m.end() == i:
+            return "".join(out) + src[i:]
+        i = m.end()
+        if m.group(4):
+            ps = [one(p) for p in m.group(4).split(":")]
+            out.append("#REF!" if any(p is None for p in ps) else (m.group(3) or "") + ":".join(ps))
+        else:
+            out.append(m.group(0))
+    return "".join(out)
+
+
+CF_ICON_N = {"3Arrows": 3, "3ArrowsGray": 3, "3Flags": 3, "3TrafficLights1": 3, "3TrafficLights2": 3, "3Signs": 3, "3Symbols": 3, "3Symbols2": 3, "3Stars": 3, "3Triangles": 3,
+             "4Arrows": 4, "4ArrowsGray": 4, "4RedToBlack": 4, "4Rating": 4, "4TrafficLights": 4, "5Arrows": 5, "5ArrowsGray": 5, "5Rating": 5, "5Quarters": 5, "5Boxes": 5}
+CF_CUTS = {3: [33, 67], 4: [25, 50, 75], 5: [20, 40, 60, 80]}
+
+
+def _cf_mix(a, b, t):
+    return "#" + "".join(f"{math.floor(int(a[i:i + 2], 16) * (1 - t) + int(b[i:i + 2], 16) * t + 0.5):02x}" for i in (1, 3, 5)).upper()
+
+
+def _cf_pctl(xs, p):
+    s = sorted(xs)
+    k = (len(s) - 1) * p
+    f = math.floor(k)
+    return s[f] + (s[f + 1] - s[f]) * (k - f) if f + 1 < len(s) else s[f]
+
+
+def _cf_style(st):
+    o = {k: st[k] for k in ("fill", "color", "b", "i", "u", "strike") if st and st.get(k)}
+    if st and st.get("bd"):
+        o["cfBd"] = st["bd"]
+    return o
+
+
+def _cf_period(p, d, T):
+    """날짜 칸(일련번호)이 기간에 드나 - 주는 일요일부터(엑셀 기본)."""
+    ws = T - ((T + 6) % 7)
+
+    def ym(n):
+        x = DAY0 + dt.timedelta(days=n)
+        return x.year * 12 + x.month - 1
+    m = ym(d) - ym(T)
+    return {"today": d == T, "yesterday": d == T - 1, "tomorrow": d == T + 1, "last7Days": T - 6 <= d <= T, "thisWeek": ws <= d < ws + 7, "lastWeek": ws - 7 <= d < ws,
+            "nextWeek": ws + 7 <= d < ws + 14, "thisMonth": m == 0, "lastMonth": m == -1, "nextMonth": m == 1}.get(p) is True
+
+
+def _js_float(v):
+    """JS parseFloat - 앞의 수만 읽는다(없으면 nan)."""
+    if isinstance(v, bool):
+        return math.nan
+    if isinstance(v, (int, float)):
+        return v
+    m = re.match(r"\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)", str(v)) if v is not None else None
+    return float(m.group(1)) if m else math.nan
+
+
+def _js_str(v):
+    if v is None:
+        return "null"
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, float) and v.is_integer():
+        return str(int(v))
+    return str(v)
+
+
+def _fin(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+
+def cond_eval(sh, conds, doc=None, rows=None, cols=None, text=None, today=None):
+    """탭의 조건부 서식 → {(행, 열): 덧씌울 것 {fill, color, b, i, u, strike, cfBd, cfBar{a, b, c, solid}, cfIcon{set, i, only}}}.
+    conds 의 앞 규칙이 우선(엑셀 우선순위 1 = 맨 앞) - 같은 속성은 앞 규칙 것, 겹치지 않는 속성은 합친다. stop 이면 그 칸에서 뒤 규칙을 보지 않는다(sheetcalc.js condEval 과 같다)."""
+    out = {}
+    if not conds:
+        return out
+    cells = sh.get("cells") or {}
+    if rows is None or cols is None:
+        mr = mc = 0
+        for k in cells:
+            p = parse_ref(k) if re.fullmatch(r"\$?[A-Za-z]{1,3}\$?\d+", k.strip()) else None
+            if p:
+                mr, mc = max(mr, p[0] + 1), max(mc, p[1] + 1)
+        rows = mr if rows is None else rows
+        cols = mc if cols is None else cols
+
+    def raw(r, c):
+        return cells.get(f"{col_name(c)}{r + 1}")
+
+    def val(r, c):
+        x = raw(r, c)
+        return x.get("v") if isinstance(x, dict) else x
+
+    def text0(r, c, v):
+        if v is None:
+            return ""
+        x = raw(r, c)
+        if _fin(v) and isinstance(x, dict) and x.get("fmt"):
+            return numfmt.text(v, x["fmt"])
+        return to_str(v)
+    text = text or text0
+    if today is None:
+        today = (dt.date.today() - DAY0).days
+
+    def part(s):
+        a, _, b = str(s).replace("$", "").upper().partition(":")
+        e = b or a
+        m1, m2 = re.fullmatch(r"([A-Z]{1,3})(\d+)", a), re.fullmatch(r"([A-Z]{1,3})(\d+)", e)
+        if m1 and m2:
+            g = [int(m1.group(2)) - 1, col_index(m1.group(1)), int(m2.group(2)) - 1, col_index(m2.group(1))]
+        elif b and re.fullmatch(r"[A-Z]{1,3}", a) and re.fullmatch(r"[A-Z]{1,3}", b):
+            g = [0, col_index(a), rows - 1, col_index(b)]
+        elif b and a.isdigit() and b.isdigit():
+            g = [int(a) - 1, 0, int(b) - 1, cols - 1]
+        else:
+            return None
+        g = [min(g[0], g[2]), min(g[1], g[3]), min(max(g[0], g[2]), rows - 1), min(max(g[1], g[3]), cols - 1)]
+        return g if g[0] <= g[2] and g[1] <= g[3] else None
+    calc = []
+
+    def eval_f(src, r, c):
+        if not calc:
+            calc.append(Calc(doc or {"sheets": [sh]}))
+        cc = calc[0]
+        cc.at.append((r, c))
+        try:
+            v = cc.ev(parse(src), sh)
+            return v.vals[0] if isinstance(v, Rng) else v
+        except Exception:  # noqa: BLE001 - 오류 · 못 읽는 수식은 거짓
+            return None
+        finally:
+            cc.at.pop()
+    stopped = set()
+    for cd in conds:
+        if not isinstance(cd, dict) or not cd.get("type"):
+            continue
+        gs = [g for g in (part(p) for p in str(cd.get("range") or "").split()) if g]
+        pts = []
+        for g in gs:
+            for r in range(g[0], g[2] + 1):
+                for c in range(g[1], g[3] + 1):
+                    v = val(r, c)
+                    pts.append((r, c, v, text(r, c, v)))
+        if not pts:
+            continue
+        nums = [q[2] for q in pts if _fin(q[2])]
+        t, v1, v2 = cd["type"], cd.get("value"), cd.get("value2")
+        n1, n2 = _js_float(v1), _js_float(v2)
+        test = put = None
+        if t == "scale":
+            if not nums:
+                continue
+            lo, hi = min(nums), max(nums)
+            cs = cd["colors"] if isinstance(cd.get("colors"), list) and len(cd["colors"]) >= 2 else ["#FFFFFF", "#63BE7B"]
+            if len(cs) >= 3:
+                mid = _cf_pctl(nums, 0.5)
+                put = lambda v, lo=lo, hi=hi, mid=mid, cs=cs: ({"fill": _cf_mix(cs[0], cs[1], 1 if mid == lo else (v - lo) / (mid - lo)) if v <= mid else _cf_mix(cs[1], cs[2], 1 if hi == mid else (v - mid) / (hi - mid))} if _fin(v) else None)  # noqa: E731
+            else:
+                put = lambda v, lo=lo, hi=hi, cs=cs: ({"fill": _cf_mix(cs[0], cs[-1], 1 if hi == lo else (v - lo) / (hi - lo))} if _fin(v) else None)  # noqa: E731
+        elif t == "bar":
+            if not nums:
+                continue
+            b = cd.get("bar") or {}
+            lo = b["min"] if _fin(b.get("min")) else min(0, *nums)
+            hi = b["max"] if _fin(b.get("max")) else max(0, *nums)
+            if not hi > lo:
+                continue
+
+            def put(v, b=b, lo=lo, hi=hi):
+                if not _fin(v):
+                    return None
+                at = lambda x: (min(max(x, lo), hi) - lo) / (hi - lo)  # noqa: E731
+                ax, p = at(0), at(v)
+                o = {"a": min(ax, p), "b": max(ax, p), "c": (b.get("neg") or "#FF0000") if v < 0 else (b.get("color") or "#638EC6")}
+                if b.get("solid"):
+                    o["solid"] = True
+                return {"cfBar": o}
+        elif t == "icons":
+            if not nums:
+                continue
+            ic = cd.get("icons") or {}
+            st = ic.get("set") if ic.get("set") in CF_ICON_N else "3Arrows"
+            n = CF_ICON_N[st]
+            cut = ic["cut"] if isinstance(ic.get("cut"), list) and len(ic["cut"]) == n - 1 else CF_CUTS[n]
+            lo, hi = min(nums), max(nums)
+
+            def put(v, ic=ic, st=st, n=n, cut=cut, lo=lo, hi=hi):
+                if not _fin(v):
+                    return None
+                i = sum(1 for p in cut if v >= lo + (hi - lo) * p / 100)
+                o = {"set": st, "i": n - 1 - i if ic.get("rev") else i}
+                if ic.get("only"):
+                    o["only"] = True
+                return {"cfIcon": o}
+        elif t == "formula":
+            g0, src = gs[0], re.sub(r"^=", "", "" if v1 is None else str(v1))
+
+            def test(v, tx, r, c, g0=g0, src=src):
+                x = eval_f(shift_refs(src, r - g0[0], c - g0[1]), r, c)
+                return x is True or (_fin(x) and x != 0)
+        elif t in ("dup", "unique"):
+            cnt = {}
+            for q in pts:
+                if q[3] != "":
+                    cnt[q[3]] = cnt.get(q[3], 0) + 1
+            test = (lambda v, tx, r, c, cnt=cnt: tx != "" and cnt.get(tx, 0) > 1) if t == "dup" else (lambda v, tx, r, c, cnt=cnt: tx != "" and cnt.get(tx) == 1)
+        elif t in ("top", "bottom"):
+            srt = sorted(nums, reverse=t == "top")
+            nn = n1 if n1 == n1 and n1 else 10
+            k = max(1, math.floor(len(nums) * nn / 100)) if cd.get("pct") else nn
+            cut = srt[int(max(0, min(len(srt), k) - 1))] if srt else None
+            test = lambda v, tx, r, c, t=t, cut=cut: _fin(v) and (v >= cut if t == "top" else v <= cut)  # noqa: E731
+        elif t in ("above", "below"):
+            if not nums:
+                continue
+            avg = sum(nums) / len(nums)
+            eq = bool(cd.get("eq"))
+            test = lambda v, tx, r, c, t=t, avg=avg, eq=eq: _fin(v) and ((v >= avg if eq else v > avg) if t == "above" else (v <= avg if eq else v < avg))  # noqa: E731
+        elif t == "text":
+            w, op = ("" if v1 is None else _js_str(v1)).lower(), cd.get("op") or "contains"
+
+            def test(v, tx, r, c, w=w, op=op):
+                s = tx.lower()
+                if op == "notContains":
+                    return w not in s
+                return tx != "" and (s.startswith(w) if op == "begins" else s.endswith(w) if op == "ends" else w in s)
+        elif t in ("blank", "noblank"):
+            test = lambda v, tx, r, c, t=t: (v is None or (isinstance(v, str) and v.strip() == "")) == (t == "blank")  # noqa: E731
+        elif t in ("error", "noerror"):
+            test = lambda v, tx, r, c, t=t: (isinstance(v, str) and v in ERRS) == (t == "error")  # noqa: E731
+        elif t == "date":
+            test = lambda v, tx, r, c, p=_js_str(v1): _fin(v) and _cf_period(p, math.floor(v), today)  # noqa: E731
+        elif t in ("between", "notBetween"):
+            test = lambda v, tx, r, c, t=t, n1=n1, n2=n2: _fin(v) and n1 == n1 and n2 == n2 and (min(n1, n2) <= v <= max(n1, n2)) == (t == "between")  # noqa: E731
+        elif t in ("gt", "ge", "lt", "le", "eq", "ne"):
+            num = n1 == n1
+
+            def test(v, tx, r, c, t=t, num=num, n1=n1, s1=_js_str(v1)):
+                if num and not _fin(v):
+                    return False
+                a, b = (v, n1) if num else (tx, s1)
+                return {"gt": a > b, "ge": a >= b, "lt": a < b, "le": a <= b, "eq": a == b, "ne": a != b}[t]
+        else:
+            continue
+        sty = _cf_style(cd.get("style"))
+        for r, c, v, tx in pts:
+            key = (r, c)
+            if key in stopped:
+                continue
+            if put:
+                add = put(v)
+                if not add:
+                    continue
+            else:
+                if not test(v, tx, r, c):
+                    continue
+                add = sty
+                if cd.get("stop"):
+                    stopped.add(key)
+            cur = out.get(key)
+            out[key] = {**add, **cur} if cur else dict(add)
+    return out
+
+
 def main():
     for st in (sys.stdout, sys.stderr):
         try:

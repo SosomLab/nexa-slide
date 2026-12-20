@@ -24,7 +24,7 @@ import tmpfiles  # noqa: E402
 import xlsx_comments  # noqa: E402
 
 import xlsxwriter  # noqa: E402  (python-pptx 의존성)
-from xlsxwriter.utility import xl_cell_to_rowcol  # noqa: E402
+from xlsxwriter.utility import xl_cell_to_rowcol, xl_col_to_name  # noqa: E402
 
 CELL = re.compile(r"^([A-Z]{1,3})([1-9][0-9]*)$")
 ALIGN = {"left": "left", "center": "center", "right": "right", "fill": "fill", "justify": "justify", "distributed": "distributed"}  # 채우기 · 양쪽 맞춤 · 균등 분할
@@ -344,12 +344,12 @@ def outline_set(ws, ol):
     closed_r = {int(k) - 1 for k in ol.get("closedRows") or [] if str(k).isdigit()}
     for r in sorted(set(rows) | closed_r):
         ri = ws.row_info.get(r)
-        ws.set_row(r, ri.height if ri else None, ri.row_format if ri else None, {"hidden": bool(ri and ri.hidden), "level": rows.get(r, ri.level if ri else 0), "collapsed": r in closed_r})
+        ws.set_row_pixels(r, ri.height if ri else None, ri.row_format if ri else None, {"hidden": bool(ri and ri.hidden), "level": rows.get(r, ri.level if ri else 0), "collapsed": r in closed_r})  # row_info 높이는 px
     cols = {col_index(k): max(0, min(7, int(v))) for k, v in (ol.get("cols") or {}).items() if re.fullmatch(r"[A-Z]{1,3}", str(k)) and _num(v)}
     closed_c = {col_index(k) for k in ol.get("closedCols") or [] if re.fullmatch(r"[A-Z]{1,3}", str(k))}
     for c in sorted(set(cols) | closed_c):
         ci = ws.col_info.get(c)
-        ws.set_column(c, c, ci.width if ci else None, ci.column_format if ci else None, {"hidden": bool(ci and ci.hidden), "level": cols.get(c, ci.level if ci else 0), "collapsed": c in closed_c})
+        ws.set_column_pixels(c, c, ci.width if ci else None, ci.column_format if ci else None, {"hidden": bool(ci and ci.hidden), "level": cols.get(c, ci.level if ci else 0), "collapsed": c in closed_c})  # col_info 너비는 px
     if ol.get("above") or ol.get("left"):  # 요약 행이 그룹 위 · 요약 열이 그룹 왼쪽(엑셀 기본은 아래 · 오른쪽)
         ws.outline_settings(True, not ol.get("above"), not ol.get("left"), False)
 
@@ -403,26 +403,68 @@ def filter_crit(ws, c, cr):
         print(f"  필터 조건을 쓰지 못했다: {e}", file=sys.stderr)
 
 
+CF_TEXT = {"contains": "containing", "notContains": "not containing", "begins": "begins with", "ends": "ends with"}
+CF_PERIOD = {"today": "today", "yesterday": "yesterday", "tomorrow": "tomorrow", "last7Days": "last 7 days", "thisWeek": "this week", "lastWeek": "last week",
+             "nextWeek": "next week", "thisMonth": "this month", "lastMonth": "last month", "nextMonth": "next month"}
+CF_ICONSET = {"3Arrows": "3_arrows", "3ArrowsGray": "3_arrows_gray", "3Flags": "3_flags", "3TrafficLights1": "3_traffic_lights", "3TrafficLights2": "3_traffic_lights_rimmed",
+              "3Signs": "3_signs", "3Symbols": "3_symbols_circled", "3Symbols2": "3_symbols", "4Arrows": "4_arrows", "4ArrowsGray": "4_arrows_gray", "4RedToBlack": "4_red_to_black",
+              "4Rating": "4_ratings", "4TrafficLights": "4_traffic_lights", "5Arrows": "5_arrows", "5ArrowsGray": "5_arrows_gray", "5Rating": "5_ratings", "5Quarters": "5_quarters"}
+
+
 def cond_option(wb, cd):
-    """조건부 서식 하나 → XlsxWriter conditional_format 옵션(모르는 종류면 None)."""
+    """조건부 서식 하나 → XlsxWriter conditional_format 옵션(모르는 종류면 None). conds 차례 = 우선순위(앞 = 1 - XlsxWriter 가 부른 차례로 매긴다).
+    기울임 · 밑줄 · 취소선 · 테두리 · 중지는 있을 때만 - 예전 문서의 파트는 그대로."""
     st = cd.get("style") or {}
-    fmt = wb.add_format({k: v for k, v in (("bg_color", rgb6(st.get("fill"))), ("font_color", rgb6(st.get("color"))), ("bold", bool(st.get("b")) or None)) if v}) if st else None
+    fmt = wb.add_format({k: v for k, v in (("bg_color", rgb6(st.get("fill"))), ("font_color", rgb6(st.get("color"))), ("bold", bool(st.get("b")) or None),
+                                           ("italic", bool(st.get("i")) or None), ("underline", 1 if st.get("u") else None), ("font_strikeout", bool(st.get("strike")) or None),
+                                           ("border", 1 if st.get("bd") else None), ("border_color", rgb6(st.get("bd")))) if v}) if st else None
     t, v = cd.get("type"), cd.get("value")
     lit = v if isinstance(v, (int, float)) and not isinstance(v, bool) else f'"{v}"'
+    out = None
     if t in CF_CRIT:
-        return {"type": "cell", "criteria": CF_CRIT[t], "value": lit, "format": fmt}
-    if t == "between":
-        return {"type": "cell", "criteria": "between", "minimum": v, "maximum": cd.get("value2"), "format": fmt}
-    if t == "text":
-        return {"type": "text", "criteria": "containing", "value": str(v or ""), "format": fmt}
-    if t == "dup":
-        return {"type": "duplicate", "format": fmt}
-    if t in ("top", "bottom"):
-        return {"type": t, "value": int(v or 10), "format": fmt}
-    if t == "scale":
+        out = {"type": "cell", "criteria": CF_CRIT[t], "value": lit, "format": fmt}
+    elif t in ("between", "notBetween"):
+        out = {"type": "cell", "criteria": "between" if t == "between" else "not between", "minimum": v, "maximum": cd.get("value2"), "format": fmt}
+    elif t == "text":
+        out = {"type": "text", "criteria": CF_TEXT.get(cd.get("op") or "contains", "containing"), "value": str(v or ""), "format": fmt}
+    elif t in ("dup", "unique"):
+        out = {"type": "duplicate" if t == "dup" else "unique", "format": fmt}
+    elif t in ("top", "bottom"):
+        out = {"type": t, "value": int(v or 10), "format": fmt, **({"criteria": "%"} if cd.get("pct") else {})}
+    elif t in ("above", "below"):
+        out = {"type": "average", "criteria": ("equal or " if cd.get("eq") else "") + t, "format": fmt}
+    elif t in ("blank", "noblank", "error", "noerror"):
+        out = {"type": {"blank": "blanks", "noblank": "no_blanks", "error": "errors", "noerror": "no_errors"}[t], "format": fmt}
+    elif t == "date" and v in CF_PERIOD:
+        out = {"type": "time_period", "criteria": CF_PERIOD[v], "format": fmt}
+    elif t == "formula" and v:
+        out = {"type": "formula", "criteria": "=" + str(v).lstrip("="), "format": fmt}
+    elif t == "scale":
         c = cd.get("colors") or ["#FFFFFF", "#63BE7B"]
+        if len(c) >= 3:
+            return {"type": "3_color_scale", "min_color": c[0], "mid_color": c[1], "max_color": c[-1]}
         return {"type": "2_color_scale", "min_color": c[0], "max_color": c[-1]}
-    return None
+    elif t == "bar":
+        b = cd.get("bar") or {}
+        out = {"type": "data_bar", "data_bar_2010": True, "bar_color": rgb6(b.get("color")) or "#638EC6"}
+        if b.get("solid"):
+            out["bar_solid"] = True
+        if b.get("neg"):
+            out["bar_negative_color"] = rgb6(b["neg"])
+        return out
+    elif t == "icons":
+        ic = cd.get("icons") or {}
+        out = {"type": "icon_set", "icon_style": CF_ICONSET.get(ic.get("set"), "3_arrows")}
+        if ic.get("rev"):
+            out["reverse_icons"] = True
+        if ic.get("only"):
+            out["icons_only"] = True
+        if isinstance(ic.get("cut"), list):
+            out["icons"] = [{"criteria": ">=", "type": "percent", "value": p} for p in reversed(ic["cut"])]
+        return out
+    if out and cd.get("stop"):
+        out["stop_if_true"] = True
+    return out
 
 
 def this_row(form, tab, ref):
@@ -929,7 +971,13 @@ def _export(deck, out, macros, tmp):
             opt = {"name": tb.get("name"), "header_row": tb.get("header", True), "total_row": bool(tb.get("totals")),
                    "style": tb.get("style") or "Table Style Medium 2", "autofilter": tb.get("header", True)}
             if tb.get("cols"):
-                opt["columns"] = [{"header": str(h)} for h in tb["cols"]]
+                cells0 = t.get("cells") or {}
+
+                def head(j, h):  # 머리글 칸 글이 열 이름과 다르면 칸 글(엑셀은 둘이 같아야 연다 - 편집기에서 머리글을 고친 표)
+                    raw = cells0.get(f"{xl_col_to_name(c1 + j)}{r1 + 1}")
+                    v = raw.get("v") if isinstance(raw, dict) else raw
+                    return v.strip() if tb.get("header", True) and isinstance(v, str) and v.strip() and not (isinstance(raw, dict) and raw.get("f")) else str(h)
+                opt["columns"] = [{"header": head(j, h)} for j, h in enumerate(tb["cols"])]
             try:
                 ws.add_table(r1, c1, r2, c2, opt)
             except Exception as e:  # noqa: BLE001 - 표가 겹치거나 이름이 잘못되면 표 없이 셀만
@@ -1008,8 +1056,11 @@ def _export(deck, out, macros, tmp):
         for c in t.get("hiddenCols") or []:  # 숨긴 열·행
             if re.fullmatch(r"[A-Z]{1,3}", str(c)):
                 ci = col_index(c)
-                ws.set_column(ci, ci, None, None, {"hidden": True})
+                info = ws.col_info.get(ci)  # 숨겨도 사용자 너비는 그대로(다시 보이면 그 너비 - 엑셀과 같다)
+                ws.set_column_pixels(ci, ci, info.width if info else None, info.column_format if info else None, {"hidden": True})
         flt = t.get("filter") if isinstance(t.get("filter"), dict) else None
+        if flt and any(str(tb.get("ref")) == str(flt.get("ref")) for tb in t.get("tables") or []):  # 표 머리글의 필터(편집기는 탭 필터로 그린다) - 표 파트가 필터를 가진다 · 가린 행은 아래에서 그대로
+            flt = {k: v for k, v in flt.items() if k == "rows"}
         if flt and FREF.fullmatch(str(flt.get("ref") or "")):  # 자동 필터 - 범위·열 조건, 가린 행은 아래에서 숨긴 행으로(엑셀 파일 형식이 그렇다)
             ws.autofilter(flt["ref"])
             for L, cr in (flt.get("cols") or {}).items():
@@ -1017,7 +1068,8 @@ def _export(deck, out, macros, tmp):
                     filter_crit(ws, col_index(L), cr)
         for r in list(t.get("hiddenRows") or []) + list((flt or {}).get("rows") or []):
             if str(r).isdigit():
-                ws.set_row(int(r) - 1, None, None, {"hidden": True})
+                info = ws.row_info.get(int(r) - 1)  # 숨겨도 사용자 높이는 그대로
+                ws.set_row_pixels(int(r) - 1, info.height if info else None, info.row_format if info else None, {"hidden": True})
         if isinstance(t.get("outline"), dict):  # 행 · 열 그룹(윤곽) - 높이 · 너비 · 숨김은 위에서 정한 그대로 두고 수준 · 접힘만 더한다
             outline_set(ws, t["outline"])
         if t.get("grid") is False:
