@@ -1638,7 +1638,8 @@
   const ED = () => $("#editor");
   function placeEditor() {
     const sh = sheet(), m = mergeAt(sh, S.cur.r, S.cur.c) || { r1: S.cur.r, c1: S.cur.c, r2: S.cur.r, c2: S.cur.c };
-    const R = rectOf(m), e = ED();
+    const R = rectOf(m), e = ED(), P = $("#edPane");
+    if (P) P.dataset.q = drawQ(m.r1, m.c1, frz());  // 틀 고정 - 칸이 든 사분면 층(sticky)으로: 고정 칸을 고치다 스크롤해도 제자리. 칸은 옮기지 않는다(초점 · 한글 조합 유지)
     Object.assign(e.style, { left: R.x - 1 + "px", top: R.y - 1 + "px", minWidth: R.w + 3 + "px", width: R.w + 3 + "px", height: Math.max(R.h + 3, 26) + "px" });
     if (S.edit) {
       const o = effCell(sh.cells[key(S.cur.r, S.cur.c)]);

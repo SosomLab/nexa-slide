@@ -365,8 +365,10 @@
         <div id="fillBox" class="ov" hidden></div>
         <div id="fillTip" hidden></div>
         <div id="refMarks" class="pqh"></div>
-        <div id="edHl" aria-hidden="true"></div>
-        <textarea id="editor" spellcheck="false" autocomplete="off"></textarea>
+        <div id="edLay" class="pqh"><div id="edPane" class="pq" data-q="00"><!-- 편집 칸은 옮기지 않고(초점 · 한글 조합 유지) 층의 사분면(data-q)만 바꾼다 - sheet.js placeEditor -->
+          <div id="edHl" aria-hidden="true"></div>
+          <textarea id="editor" spellcheck="false" autocomplete="off"></textarea>
+        </div></div>
         <button class="chip sm" id="addRows" title="아래에 빈 행을 더 둡니다">＋ 행 20개 더</button>
       </div>
     </div>

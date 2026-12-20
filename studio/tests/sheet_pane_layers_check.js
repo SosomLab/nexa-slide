@@ -58,6 +58,10 @@ eq("변경 표시 - 표지마다 data-i(층으로 옮겨도 P.marks 와 짝) · 
 eq("api - paneOf 대신 placeParts 를 내보낸다 · sheet.js 에 paneOf · placeQ 없음", [/undo: aiUndo \}, placeParts, mergeAt,/.test(sj), /paneOf|placeQ/.test(sj)], [true, false]);
 eq("마크업 - 표시 · 변경 표시 · 참조 테두리 · 그림 = 담는 틀(.pqh)", [/<div id="marks" class="pqh"><\/div>/.test(html), /<div id="chgMarks" class="pqh"><\/div>/.test(html), /<div id="refMarks" class="pqh"><\/div>/.test(html), /<div id="draws" class="pqh"><\/div>/.test(html)], [true, true, true, true]);
 eq("onGridScroll - 선택 상자 · 표시 · 변경 표시를 스크롤 때 다시 놓지 않는다", /placeSel|placePins|onPlace|placeParts/.test(fnOf(sj, "onGridScroll")), false);
+// (c) 편집 칸
+const pe = fnOf(sj, "placeEditor");
+eq("편집 칸 - #edPane 의 사분면(data-q)만 바꾼다(칸은 옮기지 않아 초점 · 한글 조합 유지) · 좌표는 rectOf 그대로", [/P\.dataset\.q = drawQ\(m\.r1, m\.c1, frz\(\)\)/.test(pe), /appendChild|insertBefore|\.after\(|\.before\(/.test(pe), /left: R\.x - 1 \+ "px", top: R\.y - 1 \+ "px"/.test(pe), /sx\(\)|sy\(\)/.test(pe)], [true, false, true, false]);
+eq("마크업 - #edLay(.pqh) > #edPane.pq[00] 안에 #edHl · #editor(같은 층 - 거울 좌표 그대로)", /<div id="edLay" class="pqh"><div id="edPane" class="pq" data-q="00">[^\n]*\n\s*<div id="edHl" aria-hidden="true"><\/div>\s*<textarea id="editor"[^>]*><\/textarea>\s*<\/div><\/div>/.test(html), true);
 // CSS - 층 · 쌓임
 eq("CSS - .pqh = #gridIn 크기 · 누름은 지나감 / .pq 00 = absolute z 1 · 10 = sticky 위 z 3 · 01 = sticky 왼쪽 z 3 · 11 = sticky 둘 다 z 5", [
   /\.pqh \{ position: absolute; left: 0; top: 0; right: 0; bottom: 0; pointer-events: none; \}/.test(html),
