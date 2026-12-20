@@ -8,6 +8,7 @@
 같은 입력이면 화면과 같은 값이 나와야 한다 - 시험 사례는 studio/tests/sheetcalc_cases.json(화면 시나리오와 같이 쓴다).
 """
 import argparse
+import bisect
 import datetime as dt
 import json
 import math
@@ -447,7 +448,7 @@ class Calc:
         self.names, self.naming = {}, set()  # 이름 정의 (탭 id|None, 이름) → 구문 트리 · 계산 중인 이름(순환)
         self.depth = 0  # LAMBDA 부르기 깊이
         self.keep = None  # keep(탭, 칸, raw) 가 참인 수식 칸은 저장된 값 그대로(recalc keep - 수동 계산 · 시트 계산)
-        self.softs, self.cyc, self.trail, self.skip = {}, 0, [], set()  # 수식 → INDEX·XLOOKUP 넘침 후보인가 · 순환 만난 수 · 계산한 칸 순서 · 미리 계산을 미룬 칸
+        self.softs, self.cyc, self.trail, self.skip, self.todo = {}, 0, [], set(), {}  # 수식 → INDEX·XLOOKUP 넘침 후보인가 · 순환 만난 수 · 계산한 칸 순서 · 미리 계산을 미룬 칸 · 탭 → 아직 계산하지 않은 기준 칸(행 순서)
 
     def kept(self, sh, k):
         """다시 계산하지 않고 저장된 값을 쓰는 수식 칸인가."""
@@ -541,6 +542,7 @@ class Calc:
             self.extent.pop(x, None)
         for p in [p for p, e in self.spill.items() if (p[0], e[1]) in gone]:
             del self.spill[p]
+        self.todo.clear()  # 되돌린 칸이 다시 계산 대상 - 탭별 todo 를 다시 만든다
         self.skip.add(key)
 
     def sref(self, n, sh):
@@ -594,14 +596,25 @@ class Calc:
         """빈 칸(또는 넘친 칸)의 값 - 왼쪽 위의 동적 배열 수식을 먼저 계산해 넘친 값이 있으면 그것."""
         sid = sh.get("id")
         if sid not in self.anchors:
-            self.anchors[sid] = [(p, k, not self.is_dyn(raw)) for k, raw in (sh.get("cells") or {}).items()
-                                 if isinstance(raw, dict) and raw.get("f") and (self.is_dyn(raw) or self.is_soft(raw)) and (p := parse_ref(k))]
-        for (ar, ac), k, sft in self.anchors[sid]:
-            if ar <= r and ac <= c and (sid, k) not in self.memo and (sid, k) not in self.busy:
-                if not sft:
-                    self.cell(sh, k)
-                elif (sid, k) not in self.skip:
-                    self.probe(sh, k, (sid, k))
+            anchors = [(p, k, not self.is_dyn(raw)) for k, raw in (sh.get("cells") or {}).items()
+                       if isinstance(raw, dict) and raw.get("f") and (self.is_dyn(raw) or self.is_soft(raw)) and (p := parse_ref(k))]
+            self.anchors[sid] = [(p, k, sft, n) for n, (p, k, sft) in enumerate(anchors)]
+        # 아직 계산하지 않은 기준 칸만 행 순서로(todo) - 이분으로 이 칸보다 위(ar ≤ r)인 앞부분만 보고, 계산이 끝난 것은 빼 나간다. 고르는 순서는 칸 순서 그대로(n)
+        todo = self.todo.get(sid)
+        if todo is None:
+            todo = sorted((a for a in self.anchors[sid] if (sid, a[1]) not in self.memo), key=lambda a: (a[0][0], a[3]))
+            self.todo[sid] = todo
+        pick = sorted((a for a in todo[:bisect.bisect_right(todo, r, key=lambda a: a[0][0])] if a[0][1] <= c), key=lambda a: a[3])
+        for _, k, sft, _ in pick:
+            if (sid, k) in self.memo or (sid, k) in self.busy:
+                continue
+            if not sft:
+                self.cell(sh, k)
+            elif (sid, k) not in self.skip:
+                self.probe(sh, k, (sid, k))
+        if self.todo.get(sid) is todo:  # probe 되돌림이면 목록이 버려졌다(다음에 다시 만든다)
+            n = bisect.bisect_right(todo, r, key=lambda a: a[0][0])
+            todo[:n] = [a for a in todo[:n] if (sid, a[1]) not in self.memo]
         hit = self.spill.get((sid, r, c))
         return hit[0] if hit else None
 

@@ -236,7 +236,7 @@
   /** LAMBDA 값 - 매개변수 이름·본문·만든 곳의 LET 이름 묶음 */
   class Lam { constructor(params, body, scope) { this.params = params; this.body = body; this.scope = scope; } }
   class Calc {
-    constructor(doc) { this.doc = doc; this.sheets = doc.sheets || []; this.memo = new Map(); this.busy = new Set(); this.ast = new Map(); this.at = []; this.dims = new Map(); this.spill = new Map(); this.anchors = new Map(); this.dyn = new Map(); this.extent = new Map(); this.scope = []; this.names = new Map(); this.naming = new Set(); this.depth = 0; this.ids = []; this.links = new Map(); this.pend = new Set(); this.keep = null; this.softs = new Map(); this.cyc = 0; this.trail = []; this.skip = new Set(); }
+    constructor(doc) { this.doc = doc; this.sheets = doc.sheets || []; this.memo = new Map(); this.busy = new Set(); this.ast = new Map(); this.at = []; this.dims = new Map(); this.spill = new Map(); this.anchors = new Map(); this.dyn = new Map(); this.extent = new Map(); this.scope = []; this.names = new Map(); this.naming = new Set(); this.depth = 0; this.ids = []; this.links = new Map(); this.pend = new Set(); this.keep = null; this.softs = new Map(); this.cyc = 0; this.trail = []; this.skip = new Set(); this.todo = new Map(); }
     /** f(…) 의 f - LET 이름이나 이름 정의에 담긴 LAMBDA(없으면 null) */
     lamOf(nm, sh) {
       for (let i = this.scope.length - 1; i >= 0; i--) if (this.scope[i].has(nm)) { const v = this.scope[i].get(nm); return v instanceof Lam ? v : null; }
@@ -293,7 +293,7 @@
       const gone = new Set(this.trail.splice(t0));
       for (const x of gone) { this.memo.delete(x); this.extent.delete(x); this.links.delete(x); this.pend.delete(x); }
       for (const [p, e] of this.spill) if (gone.has(e[2] + "!" + e[1])) this.spill.delete(p);
-      this.skip.add(id);
+      this.todo.clear(); this.skip.add(id);  // 되돌린 칸이 다시 계산 대상 - 탭별 todo 를 다시 만든다
     }
     /** 표1[열] · [@열] · 표1[[#Headers],[열1]:[열2]] → ["ref"|"range", 탭 이름, …] */
     sref(n, sh) {
@@ -347,11 +347,17 @@
     }
     /** 빈 칸(또는 넘친 칸)의 값 - 왼쪽 위의 동적 배열 수식을 먼저 계산해 넘친 값이 있으면 그것 */
     spilled(sh, r, c) {
-      if (!this.anchors.has(sh.id)) this.anchors.set(sh.id, Object.entries(sh.cells || {}).filter(([k, raw]) => raw && typeof raw === "object" && raw.f && parseRef(k) && (this.isDyn(raw) || this.isSoft(raw))).map(([k, raw]) => [parseRef(k), k, !this.isDyn(raw)]));
-      for (const [[ar, ac], k, soft] of this.anchors.get(sh.id)) {
-        const id = sh.id + "!" + k; if (!(ar <= r && ac <= c && !this.memo.has(id) && !this.busy.has(id))) continue;
+      if (!this.anchors.has(sh.id)) this.anchors.set(sh.id, Object.entries(sh.cells || {}).filter(([k, raw]) => raw && typeof raw === "object" && raw.f && parseRef(k) && (this.isDyn(raw) || this.isSoft(raw))).map(([k, raw], n) => [parseRef(k), k, !this.isDyn(raw), n]));
+      // 아직 계산하지 않은 기준 칸만 행 순서로(todo) - 이분으로 이 칸보다 위(ar ≤ r)인 앞부분만 보고, 계산이 끝난 것은 빼 나간다. 고르는 순서는 칸 순서 그대로(n)
+      let todo = this.todo.get(sh.id);
+      if (!todo) { todo = this.anchors.get(sh.id).filter((a) => !this.memo.has(sh.id + "!" + a[1])).sort((a, b) => a[0][0] - b[0][0] || a[3] - b[3]); this.todo.set(sh.id, todo); }
+      const upto = (rows) => { let lo = 0, hi = rows.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (rows[mid][0][0] <= r) lo = mid + 1; else hi = mid; } return lo; };
+      const pick = todo.slice(0, upto(todo)).filter((a) => a[0][1] <= c).sort((a, b) => a[3] - b[3]);
+      for (const [, k, soft] of pick) {
+        const id = sh.id + "!" + k; if (this.memo.has(id) || this.busy.has(id)) continue;
         if (!soft) this.cell(sh, k); else if (!this.skip.has(id)) this.probe(sh, k, id);
       }
+      if (this.todo.get(sh.id) === todo) { const n = upto(todo); let w = 0; for (let i = 0; i < n; i++) if (!this.memo.has(sh.id + "!" + todo[i][1])) todo[w++] = todo[i]; if (w < n) todo.splice(w, n - w); }  // probe 되돌림이면 목록이 버려졌다(다음에 다시 만든다)
       const hit = this.spill.get(sh.id + "!" + r + "," + c);
       return hit ? hit[0] : null;
     }
