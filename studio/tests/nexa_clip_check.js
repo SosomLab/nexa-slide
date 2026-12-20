@@ -78,6 +78,12 @@ t("배율 - 넘치면 줄이고 키우지는 않음", C.fit(list, 260, 1000) ===
     && C.cssColor(".5pt solid windowtext", "border") === "#000000" && C.cssColor("auto", "border") === "#000000" && C.cssColor("window", "border") === "#FFFFFF" && C.cssColor("transparent", "border") === ""
     && C.cssColor("#c00000", "text") === "#C00000" && C.cssColor("white", "fill") === "#FFFFFF"
     && JSON.stringify(C.bdOfCss("1pt solid transparent")) === JSON.stringify({ w: 0 }) && C.bdOfCss(".5pt solid windowtext").c === "#000000");
+  { const HG = globalThis.NexaHtmlGrid;
+    t("PG-185 ④ 실물 - Word '자동'(black + mso-color-alt:windowtext) = 기본색 · white + windowtext = 흰색 그대로 · 요소 규칙(td · body) color 는 뺀다 · 클래스 · p 규칙은 그대로",
+      HG.textColorOf({ color: "black", "mso-color-alt": "windowtext" }) === "" && HG.textColorOf({ color: "#000", "mso-color-alt": "auto" }) === "" && HG.textColorOf({ color: "white", "mso-color-alt": "windowtext" }) === "#FFFFFF"
+      && HG.textColorOf({ color: "black" }) === "#000000" && HG.textColorOf({ color: "rgb(0, 0, 0)", "mso-color-alt": "windowtext" }) === ""
+      && !("color" in HG.tagRule("td", { color: "black", border: "none" })) && HG.tagRule("td", { color: "black", border: "none" }).border === "none" && !("color" in HG.tagRule("BODY", { color: "#333" }))
+      && HG.tagRule("p", { color: "red" }).color === "red"); }
   t("CSS 길이 → px - pt · 단위 없음 · in · 길이가 아닌 값", C.cssPx("18.0pt") === 24 && C.cssPx("213pt") === 284 && C.cssPx("71") === 71 && C.cssPx("1in") === 96 && C.cssPx("auto") === null);
   const hd = { bg: "#2F4250", c: "#FFFFFF", b: true, al: "left", va: "middle", size: 10 }, bd = { c: "#1F1B1B", al: "left", va: "middle", size: 10 };
   const it = { kind: "table", rows: [["머리 A", "머리 B", "머리 C"], ["가\n나", "<1>", "12"], ["합침", "", "끝"]],
