@@ -2,6 +2,7 @@
 #   7a24eec 표 칸 여백·세로 글 · 2d38182 기호 창 · e7d6645 각주 서식 · 0f11086 글자 수)   페이지 편집기 화면 시나리오 → studio/tests/scenarios/pageword3_test.json
 # ① 도구줄 [참조](data-act=xref): 책갈피…(p1 '목표') → 상호 참조 - 글(r1 → 목표) · 쪽 번호(r2 → 제목 h1b = 2쪽) · 문서 안 링크(lk '여기를' → #목표) · 캡션 번호 그림 n 두 번(cap1 · cap2 = 1 · 2)
 #    → p1 끝에 실제 입력 ' 고침' → r1 필드 값이 바뀜 · 필드 · 링크 실제 Ctrl+누르기 → 캐럿이 p1 머리
+#    → 레이블 참조(abc674a show label): cap1 끝에 실제 입력 ' 구조도' · 책갈피 '구조도' · r1 에 상호 참조 - 글('그림 1 구조도') → 편집기 insertField 로 show label 로 바꿈(메뉴 없음) → '그림 1' · 저장본 · ⑩ 왕복 유지 · document.xml _RefL_cap1
 # ② [스타일…](data-act=styles): 새 스타일(st1 → s1 '강조 문단') → st2 도 s1(#selStyle) → 창에서 크기 14 · 색 #c00000 적용 → 두 문단 모두 14pt · 빨강 → 지우기(두 문단 본문으로) → 실행 취소(되돌아옴)
 # ③ 🖌 서식 복사(data-act=paint): 한 번(f2 Gamma) · 두 번 = 계속(Delta · Epsilon, 그 뒤 실제 Esc 로 끝) · 한 번 + 실제로 그냥 누르기(f3 의 Zeta 낱말 전체) - 글자 굵게 · 색 + 문단 가운데
 # ④ 쪽 설정(data-act=setup): 쪽 배경색 #fff2cc · 쪽 테두리 이중선 1.5pt #1f4e79 → --paper · 종이 장 바탕 · 쪽마다 .pg-pgborder(NexaPage.pageBorderCss 실측) · 인쇄 규칙(print-color-adjust) 덤프
@@ -12,7 +13,7 @@
 # ⑨ [목록…] 창: n1~n3 에 시작 3 → n1 에만 start 3(n2 · n3 없음 - e955677 fixStarts) · 머리 3. 4. 5.
 # ⑩ 편집기 문서 = 모형(MODEL) · DOCX 왕복(POST /api/export → import) = 기대값(export_docx.build → import_docx.read 실측) · 각주 문서(zpageword3fn)도 왕복
 # ⑪ 정리 - zpageword3 · zpageword3fn · 가져온 문서 지우기(휴지통) · /api/decks 목록 글에 없음 · localStorage 두 키 처음 값으로
-# 기대값 실측(2026-12-21 f4857d7 · 서버 · 브라우저 · Word 없이): page_doc · export_docx.build → import_docx.read(BytesIO) · node page-render.js(pageBorderCss · countText · markers) · nexa-symbols.js(pushRecent)
+# 기대값 실측(2026-12-21 f4857d7 · 재실측 abc674a/795b320 - label 단계 · COUNT8 · EXP10 · 서버 · 브라우저 · Word 없이): page_doc · export_docx.build → import_docx.read(BytesIO) · node page-render.js(pageBorderCss · countText · markers) · nexa-symbols.js(pushRecent)
 # 뺀 것: 실제 인쇄(window.print) - @page · 인쇄 CSS 규칙 덤프까지 · 줄 번호(화면에 그리지 않음) · 행 cantSplit · 표 스타일 굽기(가져오기 전용 - page_docx_fidelity_test 가 덮음)
 # 실행: clipx_run.py pageword3_test   ·   생성: python mk_pageword3.py [--out <json>]
 import base64
@@ -61,6 +62,9 @@ def model_main():
     B["lk"]["runs"] = [{"t": "여기를", "link": "#목표"}, {"t": " 누르면 목표로"}]
     for k in ("cap1", "cap2"):
         B[k]["runs"] = [{"t": "그림 "}, {"t": OBJ, "seq": "그림"}]
+    B["cap1"]["runs"].append({"t": " 구조도"})  # ① 레이블 참조 - 캡션 뒤 글 · 책갈피 '구조도'(레이블 참조는 '그림 1' 까지만)
+    B["cap1"]["bm"] = "구조도"
+    B["r1"]["runs"].append({"t": OBJ, "ref": {"to": "구조도", "show": "label"}})
     B["st1"]["style"] = B["st2"]["style"] = "s1"
     B["f2"].update(runs=[{"t": "Gamma", **R}, {"t": " "}, {"t": "Delta", **R}, {"t": " "}, {"t": "Epsilon", **R}], align="center")
     B["f3"].update(runs=[{"t": "Zeta", **R}, {"t": " Eta"}], align="center")
@@ -207,11 +211,15 @@ _FNR = [{"t": "각주 "}, {"t": "굵게", "b": True}, {"t": " · "}, {"t": "기�
 # ⑦ 가져온 각주 문서 요약 - 각주 1 = fn 글 + fnr(서식 조각) · 각주 2 = fn 글만(서식 없음 → fnr 없음) · 각주는 참조 앞 마지막 글자에. 경고 없음
 EXP7 = {"blocks": [{"t": "본문 하나 뒤", "runs": ["t=본문 하", f"fn={EXP_FN_TXT}&fnr={_cj(_FNR)}&t=나", "t= 뒤"]}, {"t": "본문 둘", "runs": ["t=본문 ", "fn=그냥 각주&t=둘"]}], "styles": [], "page": {}}
 EXP10FN = EXP7  # 각주 문서 왕복 = 가져온 그대로(실측)
+#   ㉢ 레이블 참조(r1 → 책갈피 '구조도' show label) = 왕복해도 {to:'구조도',show:'label'} · cap1.bm '구조도' 그대로(문단 전체 책갈피 = bm · 레이블 책갈피는 별칭 - abc674a 실측)
+#      document.xml = cap1 에 bookmarkStart '구조도'(문단 전체) 안쪽으로 '_RefL_cap1'(머리부터 SEQ 뒤까지) · r1 = REF _RefL_cap1 \h. 두 번째 왕복도 같은 요약(실측)
+LABEL_TXT, FULL_TXT = "그림 1", "그림 1 구조도"  # cap1 의 레이블 참조 값 · 글 참조 값 - 화면 NexaPage.blockText(…, label) = 서버 page_doc.block_text(label=True) 실측
+DOCX10_NEED = ['w:name="_RefL_cap1"', 'REF _RefL_cap1 \\h', 'w:name="구조도"']  # ⑩ 내보낸 document.xml 에 든 글(export_docx.build 실측)
 # ④ NexaPage.pageBorderCss(모형) - node 실측(쪽 가장자리에서 24pt = 8.4672mm · 이중선은 최소 1.5pt)
 BORDER_CSS = {"top": "8.4672mm", "right": "8.4672mm", "bottom": "8.4672mm", "left": "8.4672mm", "border": "1.5pt double #1f4e79"}
 # ⑧ NexaPage.countText(모형, {cells, notes}) - node 실측. t/f = 표 칸 · 각주 포함 여부
-COUNT8 = {"tf": {"chars": 153, "noSpace": 119, "words": 53, "paras": 23, "cells": 4}, "ff": {"chars": 140, "noSpace": 110, "words": 45, "paras": 19, "cells": 0},
-          "ft": {"chars": 147, "noSpace": 115, "words": 48, "paras": 20, "cells": 0}, "tt": {"chars": 160, "noSpace": 124, "words": 56, "paras": 24, "cells": 4}}
+COUNT8 = {"tf": {"chars": 157, "noSpace": 122, "words": 54, "paras": 23, "cells": 4}, "ff": {"chars": 144, "noSpace": 113, "words": 46, "paras": 19, "cells": 0},
+          "ft": {"chars": 151, "noSpace": 118, "words": 49, "paras": 20, "cells": 0}, "tt": {"chars": 164, "noSpace": 127, "words": 57, "paras": 24, "cells": 4}}  # cap1 ' 구조도' 로 +4 · +3 · +1(node 재실측)
 MARK9 = ["3.", "4.", "5."]  # NexaPage.markers(모형) - node 실측
 
 # ---------------------------------------------------------------- 공용 도우미
@@ -324,6 +332,21 @@ S1G_CDP = CLICK_AT % 2 + r"""await sel('z9',1); const f=fld('r1'); f.scrollIntoV
 S1G = r"""await w(300); const r={c:caret(), focus:!!(document.activeElement&&document.activeElement.closest&&document.activeElement.closest('#ed'))};
 return J(r.c)===J(['p1',0,'p1',0])||J(r);"""
 S1H_CDP = CLICK_AT % 2 + r"""await sel('z9',1); const a=q('#ed > [data-id="lk"] .nt-link'); a.scrollIntoView({block:'center'}); await w(300); const b=a.getBoundingClientRect(); return clickAt(Math.round(b.left+b.width/2),Math.round(b.top+b.height/2));"""
+# ① 레이블 참조(show label) - 캡션 뒤 글 · 책갈피 · 글 참조(전체 글) → label 로 바꿈(메뉴가 없어 편집기 insertField 로 그 조각을 바꾼다 - putField 와 같은 길)
+S1I_PRE = r"""await sel('cap1',txt(blk('cap1')).length); return true;"""
+S1I = r"""const FULL=%s;
+await until(()=>/ 구조도$/.test(txt(blk('cap1'))),4000); await sel('cap1',0); const asked=await withPrompt('구조도',()=>xref(['책갈피…']));
+await sel('r1',txt(blk('r1')).length); await xref(['상호 참조 - 글','책갈피 구조도 - '+FULL]);
+await until(()=>fld('r1',1)&&fld('r1',1).dataset.v===FULL,4000); const f=fld('r1',1);
+const r={asked:!!asked, cap:nr(blk('cap1').runs), bm:blk('cap1').bm, runs:nr(blk('r1').runs), v:f&&f.dataset.v, show:f&&f.dataset.show};
+return r.asked&&J(r.cap)===J(['t=그림 ','seq=그림&t=%s','t= 구조도'])&&r.bm==='구조도'&&J(r.runs)===J(['t=참조 글: ','ref={"to":"목표"}&t=%s','ref={"to":"구조도"}&t=%s'])&&r.v===FULL&&r.show==='text'||J(r);""" % (J_(FULL_TXT), OBJ, OBJ, OBJ)
+S1J = r"""const LAB=%s, FULL=%s, W=['t=참조 글: ','ref={"to":"목표"}&t=%s','ref={"show":"label","to":"구조도"}&t=%s'];
+const at=txt(blk('r1')).length-1; await sel('r1',at,'r1',at+1); E.ed.insertField({ref:{to:'구조도',show:'label'}});
+await until(()=>fld('r1',1)&&fld('r1',1).dataset.show==='label'&&fld('r1',1).dataset.v===LAB,4000); await w(300); const f=fld('r1',1);
+const r={runs:nr(blk('r1').runs), v:f&&f.dataset.v, show:f&&f.dataset.show, v0:fld('r1')&&fld('r1').dataset.v, n:qa('#ed [data-id="r1"] .nt-fld').length,
+  bt:[NexaPage.blockText(S.deck,blk('cap1'),null,true), NexaPage.blockText(S.deck,blk('cap1'))], fv:NexaPage.fieldValue(S.deck,blk('r1').runs[2])};
+await saved(); const sv=((await getDeck('%s')).blocks||[]).find(b=>b.id==='r1'); r.srv=sv?nr(sv.runs):null;
+return J(r.runs)===J(W)&&r.v===LAB&&r.show==='label'&&r.v0==='목표 문단 글 고침'&&r.n===2&&J(r.bt)===J([LAB,FULL])&&r.fv===LAB&&J(r.srv)===J(W)||J(r);""" % (J_(LABEL_TXT), J_(FULL_TXT), OBJ, OBJ, DECK)
 
 # ② 스타일 창
 S2A = r"""await sel('st1',1); const lab=await tool('styles'); const n0=dq('#syList').options.length;
@@ -437,12 +460,15 @@ return lab==='목록'&&J(r.l)===J([{kind:'number',level:0,start:3},{kind:'number
 # ⑩ 편집기 문서 = 모형 · DOCX 왕복
 S10A = r"""const EXP=%s; await saved(); const got=sumD(await getDeck('%s')); const live=sumD(S.deck);
 return CJ(got)===CJ(EXP)&&CJ(live)===CJ(EXP)||J({srv:diff(got,EXP),live:diff(live,EXP)});"""
-S10B = r"""const EXP=%s, ID='%s';
+S10B = r"""const EXP=%s, ID='%s', NEED=%s;
+const zipRead=async(buf,name)=>{const u=new Uint8Array(buf),dv=new DataView(buf);let e=u.length-22;while(e>=0&&dv.getUint32(e,true)!==0x06054b50)e--;if(e<0)return null;let p=dv.getUint32(e+16,true);const n=dv.getUint16(e+10,true);
+  for(let i=0;i<n;i++){const m=dv.getUint16(p+10,true),cs=dv.getUint32(p+20,true),fl=dv.getUint16(p+28,true),xl=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true),lo=dv.getUint32(p+42,true);const nm=new TextDecoder().decode(u.subarray(p+46,p+46+fl));
+    if(nm===name){const s0=lo+30+dv.getUint16(lo+26,true)+dv.getUint16(lo+28,true),data=u.subarray(s0,s0+cs);if(m===0)return new TextDecoder().decode(data);return await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();}p+=46+fl+xl+cl;}return null;};
 await saved(); const ex=await (await fetch('/api/export/'+ID,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})).json(); if(!ex||!ex.ok||!ex.url) return J({ex});
-const buf=await (await fetch(ex.url,{cache:'no-store'})).arrayBuffer();
+const buf=await (await fetch(ex.url,{cache:'no-store'})).arrayBuffer(); const xd=NEED.length?(await zipRead(buf,'word/document.xml')||''):''; const miss=NEED.filter(s=>!xd.includes(s));
 const im=await post({action:'import',name:ID+'.docx',title:ID+' 왕복',data:b64e(buf)}); const id=im&&im.id; if(!id) return J({im});
 keepImp(id); const d=await getDeck(id); const ok1=await del(id); if(ok1) dropImp(id);
-const got=sumD(d); return /\.docx(\?|$)/.test(ex.url)&&ok1&&CJ(got)===CJ(EXP)||J({url:ex.url,ok1,diff:diff(got,EXP),warn:im.warnings});"""
+const got=sumD(d); return /\.docx(\?|$)/.test(ex.url)&&ok1&&CJ(got)===CJ(EXP)&&!miss.length||J({url:ex.url,ok1,miss,diff:diff(got,EXP),warn:im.warnings});"""
 
 # ⑩ 두 번째 왕복 - 1회째 결과를 다시 내보내고 가져와도 요약이 그대로(각주 마지막 글자 · _Ref_ 책갈피 정규화가 더 바뀌지 않음)
 S10C = r"""const ID='%s';
@@ -474,6 +500,10 @@ def build():
         step("① p1 끝에 실제 입력 ' 고침' → r1 상호 참조 값이 '목표 문단 글 고침' 으로 바뀜 · 쪽 번호 참조 2 그대로", S1F, pre=S1F_PRE, cdp=INS(" 고침")),
         step("① r1 의 상호 참조 필드를 실제 Ctrl+누르기 → 캐럿이 p1 머리(0)", S1G, cdpjs=S1G_CDP),
         step("① lk 의 문서 안 링크 '여기를' 실제 Ctrl+누르기 → 캐럿이 p1 머리(0)", S1G, cdpjs=S1H_CDP),
+        step("① 레이블 참조 준비 - cap1 끝에 실제 입력 ' 구조도' · [참조] › 책갈피…(이름 '구조도') · r1 끝에 [참조] › 상호 참조 - 글 › '책갈피 구조도 - 그림 1 구조도' → data-show text · data-v '그림 1 구조도'(캡션 전체 글)",
+             S1I, pre=S1I_PRE, cdp=INS(" 구조도")),
+        step(f"① 레이블 참조(show label - abc674a · 메뉴 없음 → 편집기 E.ed.insertField 로 그 조각을 바꿈) → r1 조각 {{ref:{{to:'구조도',show:'label'}}}} · data-show label · data-v '{LABEL_TXT}'(레이블 + 번호만) = "
+             f"NexaPage.blockText(…, label) = 서버 page_doc.block_text(label=True) 실측 · 글 참조였을 때 '{FULL_TXT}' · 첫 필드 그대로 · 서버 저장본도 label", S1J),
         step("② [스타일…](data-act=styles) 창 - st1 에서 '새 스타일 (지금 문단에서)' · 이름 '강조 문단' → styles.s1 {name,based:'body'} · st1.style = s1 · 목록 고름 s1 · '쓰는 문단 1개' · 지우기 켬 · 도구줄 #selStyle 에 s1", S2A),
         step("② st2 도 #selStyle 로 s1 → 창 다시 열기(쓰는 문단 2개) · 크기 14 · 색 #c00000 [적용] → s1 정의 · st1 · st2 모두 font-size 14pt · 색 rgb(192,0,0) (h1b 는 그대로)", S2B),
         step("② 창에서 s1 [지우기] → 스타일 없음 · st1 · st2 는 본문(style 없음 · 14pt 아님) · 알림 '쓰던 문단 2개' · #selStyle 에서 빠짐", S2C),
@@ -496,11 +526,12 @@ def build():
              "nexa-page-count 기억 → 처음 값으로", S8 % J_(COUNT8)),
         step("⑨ [목록…] 창 - n1~n3 고르고 시작 3 → n1 에만 start 3 · n2 · n3 는 start 없음(e955677 fixStarts) · 머리 3. 4. 5.", S9 % J_(MARK9)),
         step("⑩ 편집기 문서(S.deck) · 서버 사본 = 모형 요약(문단 글 · 스타일 이름 · 정렬 · 책갈피 · 목록 · 조각(ref · seq · link · fn) · 표 칸 pads/dir · 사용자 스타일 · 쪽 bg/border)", S10A % (J_(MODEL10), DECK)),
-        step("⑩ DOCX 왕복 - POST /api/export/zpageword3 → .docx → import → 요약 = export_docx.build → import_docx.read 실측(책갈피 · REF/PAGEREF/SEQ 필드 · 문서 안 링크 · 사용자 스타일 · 칸 여백 · 세로 글 · 쪽 배경 · 테두리 · 각주 · 목록 start) · 가져온 것은 지움",
-             S10B % (J_(EXP10), DECK), timeout=120000),
+        step("⑩ DOCX 왕복 - POST /api/export/zpageword3 → .docx → import → 요약 = export_docx.build → import_docx.read 실측(책갈피 · REF/PAGEREF/SEQ 필드 · 레이블 참조 show label 유지 · 문서 안 링크 · 사용자 스타일 · 칸 여백 · 세로 글 · 쪽 배경 · 테두리 · 각주 · 목록 start) · "
+             "document.xml 에 레이블 책갈피 _RefL_cap1 · REF _RefL_cap1 · 문단 책갈피 구조도 · 가져온 것은 지움",
+             S10B % (J_(EXP10), DECK, J_(DOCX10_NEED)), timeout=120000),
         step("⑩ DOCX 두 번째 왕복 - 1회째 가져온 문서를 다시 내보내고 가져와도 요약이 1회째와 같음(각주 한 자리 · _Ref_ 책갈피가 더 바뀌지 않음) · 가져온 것은 지움",
              S10C % DECK, timeout=180000),
-        step(f"⑩ 각주 문서({FNDECK}) DOCX 왕복 → 각주 글 서식(fnr) · 링크 그대로(실측)", S10B % (J_(EXP10FN), FNDECK), timeout=120000),
+        step(f"⑩ 각주 문서({FNDECK}) DOCX 왕복 → 각주 글 서식(fnr) · 링크 그대로(실측)", S10B % (J_(EXP10FN), FNDECK, "[]"), timeout=120000),
     ]
     return {"base": "http://127.0.0.1:5667", "timeout": 600, "pages": [
         {"url": "/studio/#tbltest/1", "wait": 2500, "steps": [{"name": f"Word 충실도 3 시험 문서 만들기({DECK} - zzcmpage 를 본뜸 · 쪽 나누기 하나 = 2쪽 · 표 · 각주 · 목록) · localStorage 두 키 처음 값 적어 둠", "js": MAKE}]},
