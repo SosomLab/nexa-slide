@@ -1483,10 +1483,12 @@ class Reader:
             self._warn("표 칸·머리말 안의 도형은 옮기지 않았다")
         self._sect_lost(order, x)
         self._list_runs(blocks)
+        _strip_starts(blocks)
         for b in blocks:
             for r in b.get("rows") or [] if b.get("type") == "table" else []:
                 for c in r["cells"]:
                     self._list_runs(c["blocks"])
+                    _strip_starts(c["blocks"])
         for key in LOST:  # 종류별로 센 것 - 한 줄씩(LOST 차례)
             if self.lost.get(key):
                 self._warn(LOST[key].format(n=self.lost[key]))
@@ -1530,6 +1532,34 @@ class Reader:
         bg = doc_x.find(W + "background")
         if bg is not None and (v(bg, "color") or "ffffff").lower() not in ("ffffff", "auto"):
             self.lost["bg"] = 1
+
+
+def _strip_starts(blocks):
+    """번호 목록의 시작 값(start)은 그 단계 번호를 처음 세는 문단에만 남긴다 - 번호 정의의 start 가 단계의 모든 문단에 붙어 들어오는데,
+    모형에서 start 는 그 단계 번호가 아직 없을 때만 쓰인다(page_doc.list_markers). 앞 목록에 이어 쓰는(cont) 문단 · 목록 가운데 문단에 남기면
+    보이는 번호는 같아도 원래 없던 필드가 생긴다(왕복이 달라진다). list_markers 와 같은 셈으로 '번호가 이미 있는' 문단에서 뺀다."""
+    counts, prev, saved = {}, None, None
+    for b in blocks:
+        ls = b.get("list") if isinstance(b, dict) and b.get("type") == "p" else None
+        if not ls:
+            if prev is not None:
+                saved = counts
+            counts, prev = {}, None
+            continue
+        lv = ls.get("level", 0)
+        if prev is None and ls.get("cont") and saved is not None:
+            counts = dict(saved)
+        elif prev is None or ls.get("restart"):
+            counts = {}
+        for k in [k for k in counts if k > lv]:
+            del counts[k]
+        if ls.get("kind") == "number":
+            if lv in counts:
+                ls.pop("start", None)  # 이미 세는 중 - 시작 값은 쓰이지 않는다
+                counts[lv] += 1
+            else:
+                counts[lv] = ls.get("start", 1)
+        prev = ls
 
 
 def read(data, images=True, doc_id="imported", title=None, tz=None):

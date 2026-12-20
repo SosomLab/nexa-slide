@@ -254,9 +254,9 @@ def LI(i, kind, lv=0, **kw):
     return {"id": i, "type": "p", "list": {"kind": kind, "level": lv, **kw}, "runs": [{"t": i}]}
 
 
-LB = [LI("a1", "number", fmt="upperRoman", pat="(%1)", start=3), LI("a2", "number", fmt="upperRoman", pat="(%1)", start=3), LI("a3", "number", 1, fmt="ganada", pat="%2)"),
+LB = [LI("a1", "number", fmt="upperRoman", pat="(%1)", start=3), LI("a2", "number", fmt="upperRoman", pat="(%1)"), LI("a3", "number", 1, fmt="ganada", pat="%2)"),
       {"id": "x1", "type": "p", "runs": [{"t": "끊김"}]},
-      LI("b1", "number", fmt="upperRoman", pat="(%1)", start=3, cont=True), LI("b2", "number", fmt="decimalEnclosedCircle", pat="%1", restart=True),
+      LI("b1", "number", fmt="upperRoman", pat="(%1)", cont=True), LI("b2", "number", fmt="decimalEnclosedCircle", pat="%1", restart=True),
       {"id": "x2", "type": "p", "runs": [{"t": "끊김"}]},
       LI("c1", "number", multi=True), LI("c2", "number", 1, multi=True), LI("c3", "number", 2, multi=True),
       {"id": "x3", "type": "p", "runs": [{"t": "끊김"}]},
@@ -275,8 +275,18 @@ got = {b["id"]: {k: b["list"][k] for k in lk if k in b["list"]} for b in d2["blo
 order = [b["id"] for b in d2["blocks"] if b.get("list")]
 want = [{k: b["list"][k] for k in lk if k in b["list"]} for b in LB if b.get("list")]
 got_l = [got[i] for i in order]
-check("왕복 - 목록 필드(시작 값은 그 단계 문단마다 · 다단계는 모든 단계에 multi)", got_l == want, got_l)
+check("왕복 - 목록 필드(시작 값은 그 단계를 처음 세는 문단에만 · 다단계는 모든 단계에 multi)", got_l == want, got_l)
 check("왕복 - 머리 기호가 같다", list(P.list_markers(d2["blocks"]).values()) == [mk[b["id"]] for b in LB if b.get("list")], P.list_markers(d2["blocks"]))
+# 시작 3 목록 → 다른 문단 → 앞 목록에 이어(cont) 쓴 문단들 → export → import = 원래 list 값(cont 문단에 start 가 붙지 않는다) · 두 번 돌려도 같다
+SC = [LI("q1", "number", start=3), LI("q2", "number"), LI("q3", "number", 1), {"id": "qx", "type": "p", "runs": [{"t": "사이 글"}]},
+      LI("q4", "number", cont=True), LI("q5", "number"), LI("q6", "number", 1), {"id": "qy", "type": "p", "runs": [{"t": "끝"}]}]
+lists = lambda bs: [b.get("list") for b in bs if b.get("list")]  # noqa: E731
+_, sc1 = build(SC)
+r1 = back(sc1)[0]
+_, sc2 = build(r1["blocks"])
+r2 = back(sc2)[0]
+check("왕복 - start 3 목록 · cont 로 이은 목록 = 원래 list 값(2회 안정)", lists(r1["blocks"]) == lists(SC) and lists(r2["blocks"]) == lists(SC), (lists(r1["blocks"]), lists(r2["blocks"])))
+check("왕복 - 머리 기호도 같다", list(P.list_markers(r2["blocks"]).values()) == list(P.list_markers(SC).values()) == ["3.", "4.", "a.", "5.", "6.", "a."], P.list_markers(r2["blocks"]))
 # 기본 목록만 있는 문서의 numbering 은 전과 같은 글(꼴 abstract 1~4 · 시작 1)
 _, plain = build([LI("p1", "number"), LI("p2", "bullet")])
 check("기본 목록 - 새 abstractNum 없음", 'w:abstractNumId="10"' not in part(plain, "word/numbering.xml") and '<w:startOverride w:val="1"/>' in part(plain, "word/numbering.xml"))
