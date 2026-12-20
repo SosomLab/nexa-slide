@@ -438,6 +438,22 @@ def xlfmt_check():
     check("형식 정규화 - 거부 없는 꼴(₩ · 영어 색 · aaaa)은 그대로", [numfmt.to_excel(c) for c in ["[$₩-412]#,##0", "#,##0;[Red]-#,##0", 'yyyy"년" m"월" d"일" aaaa', "General", ""]] == ["[$₩-412]#,##0", "#,##0;[Red]-#,##0", 'yyyy"년" m"월" d"일" aaaa', "General", ""])
 
 
+# ---------------------------------------------------------------- 17. 가져오기 보강 - 슬라이서 이름 · 둘 곳 없는 도형 경고 · rich 조각의 '끔'
+def import_more_check():
+    src, _ = export(doc_of({"cells": {"A1": 1}}), "imp-0.xlsx")
+    sl = patch(src, "imp-sl.xlsx", {"xl/workbook.xml": lambda t: t.replace("</workbook>", '<definedNames><definedName name="Slicer_지역">#N/A</definedName><definedName name="합계">S1!$A$1</definedName></definedNames></workbook>')
+                                     if "<definedNames>" not in t else t.replace("<definedNames>", '<definedNames><definedName name="Slicer_지역">#N/A</definedName><definedName name="합계">S1!$A$1</definedName>')})
+    d, _ = sheet_import.to_doc("sl", "슬라이서", sl)
+    check("가져오기 - 슬라이서 이름(Slicer_…: #N/A)은 버리고 다른 이름은 그대로", d.get("names") == {"합계": "S1!$A$1"}, d.get("names"))
+    box = {"type": "shape", "id": "s1", "shape": "rect", "at": "A3", "w": 120, "h": 40, "text": "도형"}
+    out, _ = export(doc_of({"cells": CHART_CELLS, "drawings": [CHARTS["꺾은선"], box]}), "imp-noroot.xlsx")
+    d2, w2 = sheet_import.to_doc("nr", "둘 곳 없음", out)
+    check("가져오기 - 작업 공간 없이 가져오면 도형은 경고(차트는 옮김)", [x.get("type") for x in d2["sheets"][0].get("drawings") or []] == ["chart"] and any("둘 곳" in x and "1개" in x for x in w2), w2)
+    runs = [{"t": "굵게 "}, {"t": "보통", "b": False}, {"t": " 기울임", "i": True}]
+    tabs, _, _ = roundtrip(doc_of({"cells": {"A1": {"v": "굵게 보통 기울임", "b": True, "runs": runs}}}), "imp-rich.xlsx")
+    check("rich - 굵은 칸의 보통 조각은 b:false 로 왕복(Excel 은 첫 조각 서식을 칸 글꼴에 둔다)", cell(tabs[0], "A1").get("runs") == runs, cell(tabs[0], "A1"))
+
+
 # ---------------------------------------------------------------- 15. Excel(COM) 분기 - XML 로 읽은 차트만이면 Excel 을 띄우지 않고, 도형이 섞여 띄워도 차트를 그림으로 또 넣지 않는다
 def excel_gate_check():
     import sheet_theme
@@ -477,7 +493,7 @@ def main():
             st.reconfigure(encoding="utf-8", errors="replace")
         except Exception:  # noqa: BLE001
             pass
-    for fn in [links_check, align_check, tabs_check, look_check, dv_check, print_check, protect_check, outline_check, warn_check, cond_check, exact_check, table_check, chart_check, rich_check, excel_gate_check, xlfmt_check]:
+    for fn in [links_check, align_check, tabs_check, look_check, dv_check, print_check, protect_check, outline_check, warn_check, cond_check, exact_check, table_check, chart_check, rich_check, excel_gate_check, xlfmt_check, import_more_check]:
         try:
             fn()
         except Exception as e:  # noqa: BLE001 - 한 묶음이 죽어도 나머지는 돈다

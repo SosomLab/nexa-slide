@@ -378,7 +378,8 @@
     const runs = o && o.runs;
     if (piece || !Array.isArray(runs) || o.f || typeof o.v !== "string" || txt !== o.v || runs.map((x) => (x && x.t) || "").join("") !== o.v) return esc(txt);
     return runs.map((x) => {
-      const st = [x.b ? "font-weight:700" : "", x.i ? "font-style:italic" : "", x.u || x.s ? `text-decoration:${[x.u ? "underline" : "", x.s ? "line-through" : ""].filter(Boolean).join(" ")}` : "",
+      const st = [x.b ? "font-weight:700" : x.b === false ? "font-weight:400" : "", x.i ? "font-style:italic" : x.i === false ? "font-style:normal" : "",
+        x.u || x.s ? `text-decoration:${[x.u ? "underline" : "", x.s ? "line-through" : ""].filter(Boolean).join(" ")}` : x.u === false || x.s === false ? "text-decoration:none" : "",  // false = 칸 글꼴이 켠 것을 이 조각만 끔
         typeof x.c === "string" && /^#[0-9a-fA-F]{6}$/.test(x.c) ? `color:${x.c}` : "", +x.size > 0 ? `font-size:${+x.size}pt` : "", typeof x.font === "string" && x.font && !/[;"'<>{}\\]/.test(x.font) ? `font-family:'${x.font}'` : "",
         x.sup || x.sub ? `vertical-align:${x.sup ? "super" : "sub"};font-size:smaller` : ""].filter(Boolean).join(";");
       return st ? `<span style="${st}">${esc(x.t)}</span>` : esc(x.t);

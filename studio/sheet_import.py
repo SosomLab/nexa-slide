@@ -306,7 +306,7 @@ def import_xlsx(src, title=None):
             o = dict(style(c.get("s") or "0"))
             if t == "s" and val is not None:
                 o["v"] = ss[int(val)] if int(val) < len(ss) else ""
-                rr = rich_runs(ss_si[int(val)], color, base_font) if int(val) < len(ss_si) and ss_si[int(val)] is not None else None
+                rr = rich_runs(ss_si[int(val)], color, base_font, o) if int(val) < len(ss_si) and ss_si[int(val)] is not None else None
                 if rr:
                     o["runs"] = rr
             elif t == "inlineStr":
@@ -525,7 +525,7 @@ DV_TYPES = {"whole": "whole", "decimal": "decimal", "date": "date", "time": "tim
 DV_OPS = {"between": "between", "notBetween": "notBetween", "equal": "eq", "notEqual": "ne", "greaterThan": "gt", "lessThan": "lt", "greaterThanOrEqual": "ge", "lessThanOrEqual": "le"}
 
 
-def rich_runs(si, color, base_font):
+def rich_runs(si, color, base_font, cell=None):
     """공유 문자열의 서식 있는 조각(<r><rPr>) → 칸 runs [{t, b, i, u, s, c, size, font, sup, sub}] | None(서식 조각이 없거나 글이 다르면).
     통합 문서 기본 글꼴 · 크기와 같은 값 · 테마 글자색(tx1)은 적지 않는다(엑셀은 조각마다 글꼴 전부를 적는다 - 우리가 내보낸 것을 다시 읽으면 같은 runs).
     모양(키 이름)은 페이지 · 슬라이드 글 조각(nexa-text runs)과 같다 - 크기는 pt."""
@@ -559,6 +559,16 @@ def rich_runs(si, color, base_font):
             va = rp.find(N + "vertAlign")
             if va is not None and va.get("val") in ("superscript", "subscript"):
                 o["sup" if va.get("val") == "superscript" else "sub"] = True
+        if cell:  # 칸 글꼴과 견준다(rPr 은 절대값 · 우리 모형은 이어받기): 칸이 켠 굵게 · 기울임 · 밑줄 · 취소선이 rPr 에 없으면 끔(False) · 칸과 같은 값은 적지 않는다(내보내기 run_props 가 다시 채운다)
+            for k, ck in (("b", "b"), ("i", "i"), ("u", "u"), ("s", "strike")):
+                if cell.get(ck):
+                    if rp is not None and k not in o:
+                        o[k] = False
+                    elif o.get(k) is True:
+                        o.pop(k)
+            for k, ck in (("size", "size"), ("font", "font"), ("c", "color")):
+                if k in o and cell.get(ck) is not None and str(o[k]).lower() == str(cell[ck]).lower():
+                    o.pop(k)
         if o["t"]:
             runs.append(o)
     if not any(len(x) > 1 for x in runs):
@@ -830,6 +840,27 @@ def chart_done(tab, name, cell, used):
             used.add(k)
             return True
     return False
+
+
+def drawings_left(z, tabs):
+    """그리기의 개체 가운데 XML 로 읽은 차트가 아닌 것의 수(그림 · 도형 · 묶음 · 못 읽은 차트 …)."""
+    XD = "{http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing}"
+    n = 0
+    for tab in tabs:
+        drw = _tab_drawing(z, tab)
+        if not drw:
+            continue
+        used = set()
+        for anc in ET.fromstring(z.read(drw)):
+            gf, fr = anc.find(XD + "graphicFrame"), anc.find(XD + "from")
+            if gf is not None:
+                nm = gf.find(f"{XD}nvGraphicFramePr/{XD}cNvPr")
+                cell = f"{col_name(int(fr.find(XD + 'col').text))}{int(fr.find(XD + 'row').text) + 1}" if fr is not None else "A1"
+                if chart_done(tab, nm.get("name") if nm is not None else "", cell, used):
+                    continue
+            if any(ch.tag.split("}")[-1] not in ("from", "to", "pos", "ext", "clientData") for ch in anc):
+                n += 1
+    return n
 
 
 def needs_excel(z, tabs):
@@ -1202,6 +1233,8 @@ def import_names(z, doc, warnings):
             continue
         if not nm or not ref or nm.lower().startswith(("_xlnm.", "_xlfn.", "_xlpm.")) or d.get("hidden") == "1":
             continue
+        if ref == "#N/A" and re.match(r"(?i)(slicer|timeline|nativetimeline)_", nm):
+            continue  # 슬라이서 · 시간 표시 막대가 만든 이름(값 #N/A - 엑셀 내부용 · 슬라이서는 옮기지 않는다)
         if "[" in ref.split("!")[0] or "#REF!" in ref:
             skipped += 1
             continue
@@ -1232,6 +1265,10 @@ def to_doc(i, title, src, asset_root=None):
             import_drawings(src, z, tabs, Path(asset_root), i, warnings)
         except Exception as e:  # noqa: BLE001 - 그림은 덤 - 실패해도 값·수식은 가져온다
             warnings.append(f"그림·도형을 옮기지 못했다: {e}")
+    else:
+        left = drawings_left(z, tabs)
+        if left:
+            warnings.append(f"그림 · 도형 {left}개는 둘 곳(작업 공간)이 없어 옮기지 않았다 - 작업 공간에서 가져오면 옮긴다(차트는 옮겼다)")
     import_names(z, doc, warnings)
     cp = ET.fromstring(z.read("xl/workbook.xml")).find(N + "calcPr")
     if cp is not None and cp.get("calcMode") in ("manual", "autoNoTable"):  # 계산 옵션 - 수동(F9 로 계산) · 데이터 표만 수동. 자동이면 키를 두지 않는다

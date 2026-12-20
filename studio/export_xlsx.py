@@ -196,17 +196,14 @@ def rich_ok(d):
             and all(isinstance(x, dict) for x in runs) and "".join(str(x.get("t") or "") for x in runs) == v)
 
 
-def run_props(run):
+def run_props(run, cell=None):
     """조각 서식 → XlsxWriter 글꼴 속성(없으면 {} - 칸 서식 그대로)."""
     p = {}
-    if run.get("b"):
-        p["bold"] = True
-    if run.get("i"):
-        p["italic"] = True
-    if run.get("u"):
-        p["underline"] = 1
-    if run.get("s"):
-        p["font_strikeout"] = True
+    for k, key, on in (("b", "bold", True), ("i", "italic", True), ("u", "underline", 1), ("s", "font_strikeout", True)):
+        if run.get(k):
+            p[key] = on
+        elif run.get(k) is False:  # 칸 글꼴이 켠 것을 이 조각만 끔(가져온 Excel rich text)
+            p[key] = 0 if k == "u" else False
     if isinstance(run.get("c"), str) and re.fullmatch(r"#[0-9A-Fa-f]{6}", run["c"]):
         p["font_color"] = run["c"]
     if isinstance(run.get("size"), (int, float)) and run["size"] > 0:
@@ -215,6 +212,18 @@ def run_props(run):
         p["font_name"] = run["font"]
     if run.get("sup") or run.get("sub"):
         p["font_script"] = 1 if run.get("sup") else 2
+    if p and isinstance(cell, dict):  # 엑셀 조각 서식은 절대값 - 조각이 적지 않은 것은 칸 글꼴을 이어받게 채운다(우리 모형은 이어받기)
+        for k, ck, key in (("b", "b", "bold"), ("i", "i", "italic"), ("s", "strike", "font_strikeout")):  # 칸의 취소선 키는 strike(s 는 스타일 이름)
+            if k not in run and cell.get(ck):
+                p[key] = True
+        if "u" not in run and cell.get("u"):
+            p["underline"] = 2 if cell.get("u") == "double" else 1
+        if "c" not in run and isinstance(cell.get("color"), str) and re.fullmatch(r"#[0-9A-Fa-f]{6}", cell["color"]):
+            p["font_color"] = cell["color"]
+        if "size" not in run and isinstance(cell.get("size"), (int, float)) and cell["size"] > 0:
+            p["font_size"] = cell["size"]
+        if "font" not in run and isinstance(cell.get("font"), str) and cell["font"]:
+            p["font_name"] = cell["font"]
     return p
 
 
@@ -1168,7 +1177,7 @@ def _export(deck, out, macros, tmp):
             elif v is None or v == "":
                 ws.write_blank(r, col, None, f)
             elif rich_ok(d):  # 칸 안 일부 글자 서식(runs - 가져온 rich text) - 조각마다 글꼴(엑셀 rich string). 글이 v 와 다르면(고친 칸) 쓰지 않는다
-                ws.write_rich_string(r, col, *[x for run in d["runs"] if run.get("t") for x in ((fmt(run_props(run)), str(run["t"])) if run_props(run) else (str(run["t"]),))], *([f] if f is not None else []))
+                ws.write_rich_string(r, col, *[x for run in d["runs"] if run.get("t") for x in ((fmt(run_props(run, d)), str(run["t"])) if run_props(run) else (str(run["t"]),))], *([f] if f is not None else []))
             else:
                 ws.write_string(r, col, str(v), f)
             if d.get("link"):  # 칸 링크(HYPERLINK() 수식과 따로 - 칸 속성)
