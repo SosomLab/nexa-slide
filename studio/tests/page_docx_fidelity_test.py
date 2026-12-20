@@ -94,7 +94,7 @@ d, _, w = imp(para(run("날짜: ") + fld("DATE \\@ \"yyyy-MM-dd\"", run("2026-12
               + para(fld('HYPERLINK "https://example.com/a"', run("예제 링크", '<w:rStyle w:val="Hyperlink"/>'))))
 tx = texts(d)
 check("DATE 필드 결과", tx[0] == "날짜: 2026-12-21", tx)
-check("SEQ · REF · PAGEREF · NUMPAGES 결과", tx[1] == "그림 3 · 참조 표 2 · 7 · 총 12", tx)
+check("SEQ → 캡션 번호 필드 · 없는 책갈피의 REF · PAGEREF · NUMPAGES 결과 글", tx[1] == "그림 " + P.OBJ + " · 참조 표 2 · 7 · 총 12" and {"t": P.OBJ, "seq": "그림"} in d["blocks"][1]["runs"], tx)
 check("fldSimple(MERGEFIELD) 결과", tx[2] == "«이름» 님", tx)
 check("본문 PAGE 결과는 전처럼 버린다", tx[3] == "쪽 ", tx)
 lk = [r for r in d["blocks"][4]["runs"] if r.get("link")]
@@ -143,7 +143,8 @@ check("SmartArt(AlternateContent) - 그림만 있는 문단은 그림 블록(Fal
 SECT = ('<w:sectPr><w:headerReference w:type="first" r:id="rIdH"/><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/>'
         '<w:pgBorders><w:top w:val="single" w:sz="4"/></w:pgBorders><w:lnNumType w:countBy="1"/><w:cols w:num="6"/><w:titlePg/></w:sectPr>')
 d, _, w = imp(para(run("탭") , '<w:tabs><w:tab w:val="left" w:pos="2000"/></w:tabs><w:pBdr><w:top w:val="single" w:sz="4"/></w:pBdr>')
-              + para('<w:hyperlink w:anchor="장1">' + run("1장으로", '<w:rFonts w:ascii="Arial" w:eastAsia="바탕"/>') + '</w:hyperlink><w:bookmarkStart w:id="0" w:name="장1"/><w:bookmarkEnd w:id="0"/>')
+              + para('<w:hyperlink w:anchor="없는곳">' + run("1장으로", '<w:rFonts w:ascii="Arial" w:eastAsia="바탕"/>') + '</w:hyperlink><w:bookmarkStart w:id="0" w:name="장1"/><w:bookmarkEnd w:id="0"/>'
+                     '<w:bookmarkStart w:id="1" w:name="장2"/><w:bookmarkEnd w:id="1"/>')
               + '<w:tbl><w:tblPr><w:tblStyle w:val="G1"/><w:tblpPr w:leftFromText="180" w:vertAnchor="text"/></w:tblPr><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid><w:tr><w:tc>' + para(run("x")) + '</w:tc></w:tr></w:tbl>',
               sect=SECT, doc_extra='<w:background w:color="FFF2CC"/>',
               styles='<w:style w:type="table" w:styleId="G1"><w:name w:val="Grid Table 4"/><w:tblStylePr w:type="firstRow"><w:rPr><w:b/></w:rPr></w:tblStylePr></w:style>')
@@ -394,6 +395,47 @@ ours["blocks"][0]["levels"] = 2
 theirs["blocks"][0]["title"] = "차례"
 mg, cf = DM.merge3(base, ours, theirs)
 check("병합 - 목차 수준 · 제목을 따로 고치면 둘 다", mg["blocks"][0] == {"id": "toc", "type": "toc", "levels": 2, "title": "차례"} and not cf, (mg["blocks"][0], cf))
+
+# ================================================================ Word 충실도 3-1 - 책갈피 · 문서 안 링크 · 상호 참조(REF · PAGEREF) · 캡션 번호(SEQ)
+O = P.OBJ
+XB = [H_("h1", 1, "서론"), {"id": "c1", "type": "p", "style": "caption", "bm": "구조도", "runs": [{"t": "그림 "}, {"t": O, "seq": "그림"}, {"t": " 구조"}]},
+      {"id": "r1", "type": "p", "runs": [{"t": "보라", "link": "#구조도"}, {"t": " "}, {"t": O, "ref": {"to": "구조도"}, "b": True}, {"t": " · "}, {"t": O, "ref": {"to": "h1", "show": "page"}},
+                                        {"t": " · "}, {"t": "제목", "link": "#h1"}, {"t": " 그림 "}, {"t": O, "seq": "그림"}]}]
+check("검사 - 책갈피 · 상호 참조 · 캡션 번호 통과", P.validate(P.new_page("v", "v", {"blocks": XB})) is None, P.validate(P.new_page("v", "v", {"blocks": XB})))
+for bad, why in (({"id": "z", "type": "p", "bm": "1a", "runs": []}, "책갈피 이름(숫자로 시작)"), ({"id": "z", "type": "p", "runs": [{"t": O, "ref": {"to": "a", "show": "x"}}]}, "ref show"),
+                 ({"id": "z", "type": "p", "runs": [{"t": "가", "ref": {"to": "a"}}]}, "ref 글은 OBJ"), ({"id": "z", "type": "p", "runs": [{"t": O, "seq": "1"}]}, "seq 이름")):
+    check(f"검사 - 틀린 것 막음: {why}", P.validate({**P.new_page("v", "v"), "blocks": [bad]}) is not None)
+check("link_targets - bm 문단 + 블록 id 로 가리킨 제목(_Ref_)", P.link_targets(P.new_page("v", "v", {"blocks": XB})) == {"c1": "구조도", "h1": "_Ref_h1"})
+doc, data = build(XB)
+dx = part(data, "word/document.xml")
+check("export - 책갈피(bm · 제목은 _Ref_ 이름)", '<w:bookmarkStart w:id="200000" w:name="구조도"/>' in dx and 'w:name="_Ref_h1"' in dx and '<w:bookmarkEnd w:id="200001"/>' in dx, dx)
+check("export - 문서 안 링크 = hyperlink w:anchor", '<w:hyperlink w:anchor="구조도" w:history="1">' in dx and '<w:hyperlink w:anchor="_Ref_h1" w:history="1">' in dx)
+check("export - REF 필드(결과 = 대상 글 · 캡션 번호는 번호로 · 서식)", " REF 구조도 \\h " in dx and "<w:b/><w:bCs/></w:rPr><w:t xml:space=\"preserve\">그림 1 구조</w:t>" in dx, dx)
+check("export - PAGEREF 필드(결과 모름 = 빈 글) · SEQ 필드(번호)", " PAGEREF _Ref_h1 \\h " in dx and " SEQ 그림 \\* ARABIC " in dx and '<w:t xml:space="preserve">2</w:t>' in dx, dx)
+check("export - 쪽 번호 참조 값을 모르면 updateFields · 알면 없음", "updateFields" in part(data, "word/settings.xml") and "updateFields" not in part(X.build(doc, toc_pages={"h1": "3"}), "word/settings.xml"))
+check("export - 넘겨받은 쪽 번호가 PAGEREF 결과로", '<w:t xml:space="preserve">3</w:t>' in part(X.build(doc, toc_pages={"h1": "3"}), "word/document.xml"))
+_, plain = build([{"id": "q", "type": "p", "runs": [{"t": "보통", "link": "https://x.y"}]}])
+check("책갈피 · 참조가 없으면 전과 같은 글(bookmarkStart 없음)", "bookmarkStart" not in part(plain, "word/document.xml") and "r:id=" in part(plain, "word/document.xml"))
+r, _, w = back(data)
+rb = {b["id"]: b for b in r["blocks"]}
+bl = [b for b in r["blocks"] if b.get("type") == "p"]
+check("왕복 - 책갈피(bm) · 숨은 _Ref_ 책갈피도 가리키는 것이라 살림", [b.get("bm") for b in bl] == ["_Ref_h1", "구조도", None], [b.get("bm") for b in bl])
+rr = [x for x in bl[2]["runs"]]
+check("왕복 - 문서 안 링크 · REF(굵게) · PAGEREF · SEQ = 필드 조각", [x.get("link") for x in rr if x.get("link")] == ["#구조도", "#_Ref_h1"] and {"t": O, "b": True, "ref": {"to": "구조도"}} in rr
+      and {"t": O, "ref": {"to": "_Ref_h1", "show": "page"}} in rr and {"t": O, "seq": "그림"} in rr and bl[1]["runs"][1] == {"t": O, "seq": "그림"}, rr)
+check("왕복 - 책갈피 · 링크 · 상호 참조 경고 없음", not any("책갈피" in x or "링크" in x or "상호 참조" in x for x in w), w)
+check("왕복 - 참조 값이 같다(글)", P.block_text(r, P.ref_target(r, "구조도")) == "그림 1 구조")
+# Word 가 만든 꼴 - fldSimple REF · 숨은 _Ref 책갈피 · 가리키지 않는 _ 책갈피는 버림 · 번호 참조(\r)는 글 · 없는 책갈피 REF 는 글 + 경고 · 필드 꼴 HYPERLINK \l
+d, _, w = imp(para('<w:bookmarkStart w:id="1" w:name="_Ref555"/>' + run("표 ") + fld("SEQ 표 \\* ARABIC", run("1")) + '<w:bookmarkEnd w:id="1"/><w:bookmarkStart w:id="2" w:name="_Hidden9"/><w:bookmarkEnd w:id="2"/>')
+              + para(run("앞 ") + '<w:fldSimple w:instr=" REF _Ref555 \\h "><w:r><w:t>표 1</w:t></w:r></w:fldSimple>' + run(" · ") + fld("REF _Ref555 \\r \\h", run("3.2"))
+                     + run(" · ") + fld("REF 없음 \\h", run("옛 값")) + run(" · ") + fld('HYPERLINK \\l "_Ref555"', run("가기"))))
+ps = [b for b in d["blocks"] if b["type"] == "p"]
+check("Word 꼴 - 숨은 _Ref 책갈피(가리킴) 살림 · 가리키지 않는 _ 책갈피 버림", ps[0].get("bm") == "_Ref555" and ps[0]["runs"] == [{"t": "표 "}, {"t": O, "seq": "표"}], ps[0])
+check("Word 꼴 - fldSimple REF → 필드 · \\r 번호 참조 · 없는 책갈피는 결과 글 · HYPERLINK \\l → 링크", ps[1]["runs"] == [{"t": "앞 "}, {"t": O, "ref": {"to": "_Ref555"}}, {"t": " · 3.2 · 옛 값 · "}, {"t": "가기", "link": "#_Ref555"}], ps[1]["runs"])
+check("Word 꼴 - 결과 글로 옮긴 상호 참조 경고(2곳)", any("상호 참조 2곳" in x for x in w), w)
+d, _, w = imp(para(run("가") + '<w:bookmarkStart w:id="1" w:name="장1"/><w:bookmarkEnd w:id="1"/>'), )
+check("사람이 단 책갈피(가리키는 것 없어도) 살림 · 경고 없음", d["blocks"][0].get("bm") == "장1" and not any("책갈피" in x for x in w), (d["blocks"], w))
+check("변경 비교 이름 - 책갈피", '"bm": "책갈피"' in (Path(__file__).resolve().parents[1] / "deckdiff.py").read_text(encoding="utf-8"))
 
 print()
 print(f"실패 {len(fails)} / {n}" if fails else f"전부 통과 ({n}사례)")

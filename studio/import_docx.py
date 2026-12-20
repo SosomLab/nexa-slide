@@ -81,8 +81,9 @@ LOST = {
     "pbdr": "문단 테두리 {n}곳은 옮기지 않았다",
     "float_tbl": "떠 있는 표 {n}개는 본문 표로 옮겼다(자리는 옮기지 않음)",
     "tblstyle": "표 스타일의 조건부 서식(첫 행·줄무늬 색 등) {n}곳은 옮기지 않았다",
-    "anchor_link": "문서 안 링크(책갈피로 가는 링크) {n}곳은 글만 옮겼다",
-    "bookmark": "책갈피 {n}개는 옮기지 않았다",
+    "anchor_link": "문서 안 링크(없는 책갈피로 가는 링크) {n}곳은 글만 옮겼다",
+    "bookmark": "책갈피 {n}개는 옮기지 않았다(한 문단에 둘째 책갈피 · 표 밖 자리 · 쓸 수 없는 이름)",
+    "xref": "상호 참조 {n}곳은 결과 글로 옮겼다(없는 책갈피 · 번호 참조 등 - 필드로 옮기지 않음)",
     "font": "글꼴 이름 {n}곳은 옮기지 않았다(작업 공간 글꼴로)",
     "numfmt": "지원하지 않는 번호 꼴 {n}곳은 숫자로 옮겼다",
 }
@@ -150,6 +151,12 @@ class Reader:
         self.list_nid = {}              # 목록 문단 id → (numId, 단계) - 이어 매기기 · 새로 시작을 read 끝에서 가린다(_list_runs)
         self._base = {}                 # 지금 문단의 사용자 스타일 글자 서식(글 조각 서식 밑에 깐다)
         self.lost = {}                  # 옮기지 못한 서식 · 설정 종류 → 센 수(LOST - read 끝에서 경고로)
+        self.bm_names = set()           # 본문의 책갈피 이름(read 가 먼저 훑는다) - 문서 안 링크 · 상호 참조를 필드로 옮길지
+        self.bm_refd = set()            # 링크 · REF/PAGEREF 가 가리키는 이름 - Word 가 숨겨 단 책갈피(_Ref…)도 가리키는 것이면 옮긴다
+
+    def _bm_ok(self, n):
+        """옮길 책갈피 이름인가 - 본문에 있고 · 쓸 수 있는 이름이고 · Word 가 단 것(_Toc · _GoBack · 가리키지 않는 _…)이 아니다."""
+        return bool(n) and n in self.bm_names and bool(page_doc.BM_RE.match(n)) and not n.startswith("_Toc") and n != "_GoBack" and (not n.startswith("_") or n in self.bm_refd)
 
     def _lose(self, key, n=1):
         self.lost[key] = self.lost.get(key, 0) + n
@@ -836,8 +843,12 @@ class Reader:
         if ch.tag == W + "hyperlink":
             tgt = self.rels.get(ch.get(R + "id"), (None, False))
             lk = tgt[0] if tgt[0] and tgt[1] and re.match(r"^(https?:|mailto:)", tgt[0]) else None
-            if not lk and ch.get(W + "anchor") and not str(ch.get(W + "anchor")).startswith("_Toc"):
-                self._lose("anchor_link")  # 문서 안 링크(책갈피) - 글만(목차 항목의 _Toc 링크는 목차가 다룬다)
+            an = str(ch.get(W + "anchor") or "")
+            if not lk and an and not an.startswith("_Toc"):
+                if self._bm_ok(an):
+                    lk = "#" + an  # 문서 안 링크 - 그 책갈피로(옮긴 문단의 bm)
+                else:
+                    self._lose("anchor_link")  # 없는 책갈피로 가는 링크 - 글만(목차 항목의 _Toc 링크는 목차가 다룬다)
             return [x for c in self._kids(ch) for x in self._items(c, style_size, lk or link)]
         if ch.tag == W + "ins":
             self._warn("변경 내용 추적은 받아들인 것으로 옮겼다")
@@ -880,6 +891,19 @@ class Reader:
                 self._ph_out = HF_PH[top["kind"]]
             m = re.search(r'HYPERLINK\s+"([^"]+)"', top["instr"]) if top["kind"] == "HYPERLINK" and "\\l" not in top["instr"] else None
             top["link"] = m.group(1) if m and re.match(r"^(https?:|mailto:)", m.group(1)) else None
+            ml = re.search(r'HYPERLINK\s+\\l\s+"([^"]+)"', top["instr"]) if top["kind"] == "HYPERLINK" else None  # 문서 안 링크(필드 꼴)
+            if ml and self._bm_ok(ml.group(1)):
+                top["link"] = "#" + ml.group(1)
+            if not self.in_hf and top["kind"] in ("REF", "PAGEREF", "SEQ"):  # 상호 참조 · 캡션 번호 → 필드 조각 하나(결과 글은 버린다 - 그릴 때 채운다)
+                a = top["instr"].split()
+                name = a[1] if len(a) > 1 and not a[1].startswith("\\") else ""
+                sw = {x.lower() for x in a[2:] if x.startswith("\\")}
+                if top["kind"] == "SEQ" and name and page_doc.SEQ_RE.match(name) and not sw & {"\\c", "\\h", "\\r", "\\s"}:
+                    top["atom"] = {"seq": name}
+                elif top["kind"] != "SEQ" and self._bm_ok(name) and not sw & {"\\n", "\\r", "\\w", "\\p", "\\f"}:  # 문단 번호 · 위/아래 · 각주 참조는 글로
+                    top["atom"] = {"ref": {"to": name, **({"show": "page"} if top["kind"] == "PAGEREF" else {})}}
+                elif top["kind"] != "SEQ" and not name.startswith("_Toc"):  # 목차 결과의 PAGEREF _Toc… 는 목차가 다룬다
+                    self._lose("xref")
         if f == "separate":
             top["res"] = True
         elif f == "end":
@@ -890,7 +914,7 @@ class Reader:
         """지금 자리의 글을 남기나 · 걸 링크 - 열린 필드가 모두 결과 쪽이고 쪽 번호(PAGE) 결과가 아닐 때만 남긴다."""
         link = None
         for f in self.fld:
-            if not f["res"] or f["kind"] == "PAGE" or f.get("ph"):
+            if not f["res"] or f["kind"] == "PAGE" or f.get("ph") or f.get("atom"):
                 return False, None
             link = f.get("link") or link
         return True, link
@@ -984,16 +1008,24 @@ class Reader:
             bb = {**b, "runs": page_doc.norm_runs(runs)}
             runs = []
             out.append(bb)
-            b = {**{k: x for k, x in b.items() if k not in ("id",)}, "id": self.new_id()}
+            b = {**{k: x for k, x in b.items() if k not in ("id", "bm")}, "id": self.new_id()}  # 책갈피는 앞 문단에만
 
         for ch in self._kids(p):
             if self._cm_marker(ch, b["id"]):
                 continue
-            if ch.tag == W + "bookmarkStart" and not (ch.get(W + "name") or "_").startswith("_"):
-                self._lose("bookmark")  # 사람이 단 책갈피(_Toc · _GoBack 처럼 Word 가 단 것은 세지 않는다)
+            if ch.tag == W + "bookmarkStart":
+                n = ch.get(W + "name") or ""
+                if self._bm_ok(n) and "bm" not in b:
+                    b["bm"] = n  # 문단의 책갈피(문서 안 링크 · 상호 참조의 대상) - 문단에 하나
+                elif n and not n.startswith("_"):
+                    self._lose("bookmark")  # 둘째 책갈피 · 쓸 수 없는 이름(_Toc · _GoBack 처럼 Word 가 단 것은 세지 않는다)
             items = self._items(ch, style_size)
             for it in items:
                 if "__fld" in it or "__instr" in it:  # 복합 필드 - 결과 글은 남기고(PAGE 만 지금처럼 쪽 번호 표시로) 명령은 버린다
+                    top = self.fld[-1] if self.fld else None
+                    if it.get("__fld") == "end" and top and top.get("atom") and not top.get("done"):  # 결과 글이 없던 필드 - 끝에서 조각 하나
+                        runs.append(self._cm_mark({"t": page_doc.OBJ, **top["atom"]}))
+                        top["done"] = True
                     has_page = self._field(it) or has_page
                     if self._ph_out:  # 머리말 필드 → 자리 표시 글
                         runs.append({"t": self._ph_out})
@@ -1001,6 +1033,10 @@ class Reader:
                     continue
                 vis, flink = self._fld_now()
                 if not vis:
+                    fa = next((f for f in reversed(self.fld) if f.get("atom") and f["res"]), None)
+                    if fa and not fa.get("done") and "t" in it:  # 상호 참조 · 캡션 번호의 결과 글 → 필드 조각 하나(첫 결과 조각의 서식으로)
+                        runs.append(self._cm_mark({**{k: x for k, x in it.items() if k not in ("t", "img")}, "t": page_doc.OBJ, **fa["atom"]}))
+                        fa["done"] = True
                     continue  # 필드 명령 쪽(결과 전)의 글 · 쪽 번호 결과 글
                 if flink and "t" in it and "link" not in it:
                     it = {**it, "link": flink}
@@ -1372,6 +1408,10 @@ class Reader:
         if x is None or x.find(W + "body") is None:
             raise ValueError("Word 문서가 아니다(word/document.xml 없음)")
         body = x.find(W + "body")
+        self.bm_names = {b_.get(W + "name") for b_ in body.iter(W + "bookmarkStart") if b_.get(W + "name")}
+        instr = "".join([t.text or "" for t in body.iter(W + "instrText")] + [" " + (f.get(W + "instr") or "") + " " for f in body.iter(W + "fldSimple")])
+        self.bm_refd = set(re.findall(r"\b(?:PAGEREF|REF)\s+([^\s\\\"]+)", instr)) | set(re.findall(r'HYPERLINK\s+\\l\s+"([^"]+)"', instr))
+        self.bm_refd |= {h.get(W + "anchor") for h in body.iter(W + "hyperlink") if h.get(W + "anchor")}
         blocks = self._blocks(body)
         sects = [s for s in body.iter(W + "sectPr")]
         sect = body.find(W + "sectPr") if body.find(W + "sectPr") is not None else (sects[-1] if sects else None)

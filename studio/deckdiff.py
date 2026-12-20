@@ -187,7 +187,7 @@ def strip_runs_cm(v):
 
 
 PAGE_KEYS = {"runs": "글", "style": "스타일", "align": "정렬", "list": "목록", "indent": "들여쓰기", "first": "첫 줄", "rows": "표 내용", "cols": "열 너비", "src": "그림", "w": "크기", "h": "크기", "caption": "캡션", "kind": "종류",
-             "levels": "목차 수준", "title": "목차 제목", "before": "문단 앞 간격", "after": "문단 뒤 간격", "right": "오른쪽 들여쓰기", "keepNext": "다음 문단과 함께", "keepLines": "줄 나눔 금지"}
+             "levels": "목차 수준", "title": "목차 제목", "before": "문단 앞 간격", "after": "문단 뒤 간격", "right": "오른쪽 들여쓰기", "keepNext": "다음 문단과 함께", "keepLines": "줄 나눔 금지", "bm": "책갈피"}
 
 
 def diff_page(old, new):

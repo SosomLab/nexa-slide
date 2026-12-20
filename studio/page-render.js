@@ -120,6 +120,63 @@
     }
     return out;
   }
+  // ---------------------------------------------------------------- 책갈피 · 문서 안 링크 · 상호 참조 · 캡션 번호(page_doc.py 의 같은 이름 함수와 같다)
+  //   책갈피 = 문단 bm(이름) · 문서 안 링크 = 글 조각 link "#대상" · 상호 참조 = 필드 조각 {t: OBJ, ref: {to, show?: text | page}} · 캡션 번호 = {t: OBJ, seq: "그림"}
+  //   대상(to) = 책갈피 이름이 먼저, 없으면 블록 id(제목으로 가기). 본문(맨 위 문단 · 표 칸 안 문단)만 센다 - 머리말 · 개체 안은 뺀다
+  const BM_RE = /^[\p{L}_][\p{L}\p{N}_]{0,39}$/u;
+  function* bodyBlocks(doc) {
+    for (const b of (doc && doc.blocks) || []) {
+      if (!b) continue;
+      if (Array.isArray(b.runs)) yield b;
+      if (b.type === "table") for (const row of b.rows || []) for (const c of (row && row.cells) || []) for (const x of (c && c.blocks) || []) if (x && Array.isArray(x.runs)) yield x;
+    }
+  }
+  /** 책갈피 이름 → 블록 id(같은 이름이 둘이면 앞의 것) */
+  function bookmarks(doc) { const out = {}; for (const b of bodyBlocks(doc)) if (typeof b.bm === "string" && !(b.bm in out)) out[b.bm] = b.id; return out; }
+  /** 상호 참조 · 문서 안 링크의 대상 블록 - 없으면 null */
+  function refTarget(doc, to) {
+    let byId = null;
+    for (const b of bodyBlocks(doc)) { if (b.bm === to) return b; if (!byId && b.id === to) byId = b; }
+    return byId;
+  }
+  /** 캡션 번호 - "블록 id|조각 위치" → 번호(이름마다 문서 순서로 1 부터) */
+  function seqNumbers(doc) {
+    const count = {}, out = {};
+    for (const b of bodyBlocks(doc)) { let pos = 0; for (const r of b.runs) { if (r && typeof r.seq === "string") { count[r.seq] = (count[r.seq] || 0) + 1; out[b.id + "|" + pos] = count[r.seq]; } pos += ((r && r.t) || "").length; } }
+    return out;
+  }
+  /** 블록의 보이는 글(상호 참조의 '글' 값) - 캡션 번호는 번호로 · 그림 · 상호 참조 자리는 뺀다 · 빈칸은 하나로 */
+  function blockText(doc, b, seqs) {
+    seqs = seqs || seqNumbers(doc); const out = []; let pos = 0;
+    for (const r of (b && b.runs) || []) { if (typeof r.seq === "string") out.push(String(seqs[b.id + "|" + pos] || "")); else if (!r.img && !r.ref) out.push(r.t || ""); pos += (r.t || "").length; }
+    return out.join("").replace(/￼/g, "").split(/\s+/).filter(Boolean).join(" ");
+  }
+  /** 본문의 필드 요소(.nt-fld)를 다시 채운다 - 캡션 번호(DOM 순서 = 문서 순서) · 상호 참조 글. 쪽 번호 참조는 pages(대상 블록 id → 쪽 글)가 있을 때만 · 없으면 그대로.
+   *  바뀐 수를 돌려준다. host = 편집기 본문(#ed) 또는 인쇄 본문 */
+  function fillFields(host, doc, pages) {
+    let n = 0; const count = {}, seqs = seqNumbers(doc), set = (el, v) => { v = v === null || v === undefined || v === "" ? "?" : String(v); if (el.dataset.v !== v) { el.dataset.v = v; n++; } };
+    for (const el of host.querySelectorAll(".nt-fld")) {
+      if (el.closest(".pg-headrep")) continue;
+      if (el.dataset.seq) { count[el.dataset.seq] = (count[el.dataset.seq] || 0) + 1; set(el, count[el.dataset.seq]); continue; }
+      const t = refTarget(doc, el.dataset.ref || "");
+      if (!t) set(el, "참조 없음");
+      else if (el.dataset.show === "page") { if (pages && pages[t.id] !== undefined) set(el, pages[t.id]); }
+      else set(el, blockText(doc, t, seqs));
+    }
+    return n;
+  }
+  /** 필드 조각 하나의 값 - 그릴 때(fillRuns opts.field) 첫 값. 쪽 번호는 모른다(null - 쪽 나눔 뒤 fillFields) · 캡션 번호도 문서 순서를 보고 다시 채운다 */
+  function fieldValue(doc, r) {
+    if (r.seq) return null;
+    const t = refTarget(doc, r.ref && r.ref.to); if (!t) return "참조 없음";
+    return r.ref.show === "page" ? null : blockText(doc, t);
+  }
+  /** 쪽 번호 상호 참조가 가리키는 블록 id 들(문서 순서 · 겹침 없음) */
+  function pageRefTargets(doc) {
+    const out = [];
+    for (const b of bodyBlocks(doc)) for (const r of b.runs) if (r && r.ref && r.ref.show === "page") { const t = refTarget(doc, r.ref.to); if (t && !out.includes(t.id)) out.push(t.id); }
+    return out;
+  }
   /** 목차 요소의 안을 (다시) 채운다 - 제목 행(.pg-toc-head) + 항목 행(.pg-toc-item data-bid · data-lv). 바뀌지 않았으면 그대로(false) */
   function fillToc(el, doc, b, ctx = {}) {
     const d = ctx.document || el.ownerDocument || document, list = tocEntries(doc, b.levels), title = b.title === undefined ? TOC_TITLE : String(b.title || "");
@@ -140,10 +197,10 @@
   /** DOCX 내보내기 요청 본문 - 목차가 있는 문서만 {tocPages: {제목 블록 id: 쪽 번호 글}}(가장 깊은 목차 수준까지의 항목 중 pages 에 있는 것), 목차가 없으면 null(본문 없는 요청 그대로).
    *  pages = 편집기가 쪽 나눔 뒤 매긴 값(page.js tocPages - 시작 번호 · 꼴 적용). 서버는 항목이 다 있으면 PAGEREF 결과로 채우고 updateFields 를 넣지 않는다(export_docx.build toc_pages) */
   function tocExportBody(doc, pages) {
-    const tocs = ((doc && doc.blocks) || []).filter((b) => b && b.type === "toc"); if (!tocs.length) return null;
-    const lv = Math.max(...tocs.map((b) => (b.levels >= 1 && b.levels <= 6 ? b.levels : TOC_LEVELS))), out = {};
-    for (const [id] of tocEntries(doc, lv)) if (pages && typeof pages[id] === "string" && pages[id]) out[id] = pages[id];
-    return { tocPages: out };
+    const tocs = ((doc && doc.blocks) || []).filter((b) => b && b.type === "toc"), refs = pageRefTargets(doc); if (!tocs.length && !refs.length) return null;
+    const lv = tocs.length ? Math.max(...tocs.map((b) => (b.levels >= 1 && b.levels <= 6 ? b.levels : TOC_LEVELS))) : 0, out = {};
+    for (const id of [...(lv ? tocEntries(doc, lv).map((e) => e[0]) : []), ...refs]) if (pages && typeof pages[id] === "string" && pages[id]) out[id] = pages[id];
+    return { tocPages: out };  // 쪽 번호 상호 참조(PAGEREF)의 대상도 같은 표로(서버 export_docx 가 toc_pages 하나로 받는다)
   }
   /** 쪽 번호를 채운다 - pages = {제목 블록 id: 번호 글}. 바뀐 칸만 고친다 → 고친 칸 수 */
   function setTocPages(el, pages) {
@@ -279,6 +336,7 @@
     applyFloat(el, floatOf(doc, block.id), !!block.list);
     el.classList.add("pg-p"); if (block.style) el.dataset.style = block.style;
     for (const k of ["keepNext", "keepLines"]) { if (block[k] === true) el.dataset[k] = "1"; else delete el.dataset[k]; }  // 쪽 나눔(page-flow)이 읽는다 - 다음 문단과 함께 · 줄 나눔 금지
+    if (typeof block.bm === "string" && block.bm) { el.dataset.bm = block.bm; el.title = "책갈피: " + block.bm; } else if (el.dataset.bm) { delete el.dataset.bm; el.removeAttribute("title"); }  // 책갈피(문서 안 링크 · 상호 참조의 대상)
     if (block.list) { el.classList.add("pg-li"); el.dataset.marker = marker || ""; el.dataset.list = block.list.kind; if (block.list.done) el.classList.add("done"); }
   }
 
@@ -559,6 +617,9 @@
 .nt-img > img { display: block; max-width: 100%; height: auto; user-select: none; }
 .nt-img-ch { position: absolute; left: 0; bottom: 0; width: 0; height: 0; overflow: hidden; font-size: 0; line-height: 0; color: transparent; user-select: none; pointer-events: none; }  /* 위치 셈용 U+FFFC - 보이지 않고 자리도 차지하지 않는다 */
 .nt-img.sel { outline: 2px solid var(--accent, #c8553d); outline-offset: 1px; }
+.nt-img.nt-fld { display: inline; line-height: inherit; max-width: none; white-space: nowrap; background: rgba(0, 0, 0, .07); border-radius: 1px; }  /* 필드(상호 참조 · 캡션 번호) - 값은 data-v(글 길이 1 그대로) · Word 의 필드 음영처럼 옅은 회색 */
+.nt-img.nt-fld::before { content: attr(data-v); }
+@media print { .nt-img.nt-fld { background: none; } }
 @media print { .nt-img.sel { outline: none; } }
 .pg-image { margin: 6pt 0; }
 .pg-image img { max-width: 100%; }
@@ -608,5 +669,5 @@
 `;
   function injectCss(d) { d = d || document; if (d.getElementById("pg-css")) return; const s = d.createElement("style"); s.id = "pg-css"; s.textContent = CSS; d.head.appendChild(s); }
 
-  root.NexaPage = { SIZES, LIST_INDENT, pageBox, colRatio, styleOf, numberLabel, NUM_FMTS, fmtNum, listPat, pageLabel, markers, blockCss, decorate, tableGrid, tableClass, tableLook, rowLook, bandOf, cellLook, reserveOf, applyReserve, rotBox, wrapBox, floatOf, floatX, floatY, floatStack, applyFloat, roman, endnoteList, fillEndnotes, tocEntries, fillToc, setTocPages, tocExportBody, TOC_LEVELS, blockEl, objectSvg, borderCss, shadowCss, effectCss, cropBox, cropImgCss, objectEl, renderInto, CSS, injectCss };
+  root.NexaPage = { SIZES, LIST_INDENT, pageBox, colRatio, styleOf, numberLabel, NUM_FMTS, fmtNum, listPat, pageLabel, markers, blockCss, decorate, tableGrid, tableClass, tableLook, rowLook, bandOf, cellLook, reserveOf, applyReserve, rotBox, wrapBox, floatOf, floatX, floatY, floatStack, applyFloat, roman, endnoteList, fillEndnotes, tocEntries, fillToc, setTocPages, tocExportBody, TOC_LEVELS, BM_RE, bodyBlocks, bookmarks, refTarget, seqNumbers, blockText, fillFields, fieldValue, pageRefTargets, blockEl, objectSvg, borderCss, shadowCss, effectCss, cropBox, cropImgCss, objectEl, renderInto, CSS, injectCss };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -829,7 +829,22 @@
     "문단에 커서를 두고 여세요": "Place the cursor in a paragraph first",
     "본문에 커서를 두고 넣으세요": "Place the cursor in the body first",
     "본문 목록 문단에 커서를 두고 여세요": "Place the cursor in a list paragraph in the body first",
+    // 참조 - 책갈피 · 문서 안 링크 · 상호 참조 · 캡션 번호
+    "참조": "References", "참조 - 책갈피 달기 · 문서 안 링크(#책갈피) · 상호 참조(제목 · 책갈피의 글 또는 쪽 번호) · 캡션 번호(그림 n · 표 n). Ctrl+누르면 그 자리로 갑니다. Word 의 책갈피 · REF/PAGEREF · SEQ 필드로 나갑니다":
+      "References - bookmarks · links within the document (#bookmark) · cross-references (text or page number of a heading or bookmark) · caption numbers (Figure n · Table n). Ctrl+click jumps there. Exported as Word bookmarks and REF/PAGEREF/SEQ fields",
+    "참조 - 책갈피 · 문서 안 링크 · 상호 참조": "References - bookmarks · internal links · cross-references", "책갈피…": "Bookmark…", "문서 안 링크": "Link within document",
+    "상호 참조 - 글": "Cross-reference - text", "상호 참조 - 쪽 번호": "Cross-reference - page number", "캡션 번호 - 그림 n": "Caption number - Figure n", "캡션 번호 - 표 n": "Caption number - Table n",
+    "책갈피 · 제목 문단이 없습니다": "No bookmarks or headings", "책갈피": "Bookmark", "책갈피는 문단 하나에 커서를 두고 답니다": "Place the cursor in a single paragraph to add a bookmark",
+    "본문 · 표 칸의 문단에만 책갈피를 달 수 있습니다": "Bookmarks can only be added to body or table cell paragraphs",
+    "책갈피 이름(글자 · 숫자 · _ · 40자 이하 · 비우면 뗍니다) - 문서 안 링크 · 상호 참조가 이 문단을 가리킵니다": "Bookmark name (letters · digits · _ · up to 40 · empty removes it) - internal links and cross-references point to this paragraph",
+    "책갈피 이름은 글자나 _ 로 시작하고 글자 · 숫자 · _ 만 씁니다(40자 이하)": "A bookmark name starts with a letter or _ and uses only letters, digits and _ (up to 40)",
+    "넣을 자리에 커서를 두세요": "Place the cursor where it should go", "http(s):// · mailto: 로 시작하는 주소나 #책갈피만 걸 수 있습니다": "Only http(s)://, mailto: addresses or #bookmark can be linked",
   });
+  en.patterns.push(
+    [/^'(.+)' 책갈피가 이미 다른 문단에 있습니다$/, "Bookmark '$1' is already on another paragraph", "whole"],
+    [/^가리키는 책갈피 · 제목이 없습니다: (.+)$/, "The bookmark or heading no longer exists: $1", "whole"],
+    [/^그런 책갈피 · 제목이 없습니다: (.+)$/, "No such bookmark or heading: $1", "whole"],
+  );
   // 분리형 단추 · 크기 칸의 풍선말(title · aria-label = "<이름> - <값>") - 묶음 = 이름 + 값이라 조각(' · ') 번역보다 먼저(whole) · 이름과 값을 따로 번역한다
   en.patterns.push(
     [/^(.+) - 마지막 설정 다시 적용$/, (m, a) => `${t(a)} - reapply the last setting`, "whole"],

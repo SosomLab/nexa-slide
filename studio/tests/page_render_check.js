@@ -30,6 +30,16 @@ blocks.push({ id: "en1", type: "p", runs: [{ t: "가", en: "첫째" }, { t: "나
 const doc = { kind: "page", page: { size: "B5", orient: "landscape", margin: { t: 10, r: 12, b: 14, l: 16 }, header: { blocks: [{ id: "h1", type: "p", runs: [{ t: "머리", en: "머리말 미주" }] }] } },
   objects: [{ id: "o1", type: "shape", anchor: "x", blocks: [{ id: "ob", type: "p", runs: [{ t: "상자", en: "상자 미주" }] }] }],
   styles: { body: { font: "body", size: 10.5, line: 1.6, after: 6 }, h1: { name: "제목 1", based: "body", size: 20, bold: true, before: 12 }, h2: { based: "h1", size: 15 }, loop1: { based: "loop2" }, loop2: { based: "loop1", size: 9 } }, blocks };
+// 책갈피 · 상호 참조 · 캡션 번호(Word 충실도 3-1) - 다른 목록 사례를 흔들지 않게 따로 둔 문서(서버에는 doc.fields 로 같이 보낸다)
+const O = "\uFFFC";
+const fdoc = { kind: "page", blocks: [
+  { id: "f1", type: "p", style: "h1", runs: [{ t: "개요  " }, { t: "부분", b: true }] },
+  { id: "f2", type: "p", style: "caption", bm: "구조도", runs: [{ t: "그림 " }, { t: O, seq: "그림" }, { t: " 전체 구조" }] },
+  { id: "f3", type: "table", cols: [1], rows: [{ id: "fr", cells: [{ id: "fc", blocks: [{ id: "f3p", type: "p", bm: "칸_1", runs: [{ t: "표 " }, { t: O, seq: "표" }, { t: O, seq: "그림" }] }] }] }] },
+  { id: "f4", type: "p", runs: [{ t: "보라 " }, { t: O, ref: { to: "구조도" } }, { t: " · " }, { t: O, ref: { to: "f1", show: "page" } }, { t: " · " }, { t: O, ref: { to: "없음" } }, { t: "그림 " }, { t: O, seq: "그림", b: true }] },
+  { id: "f5", type: "p", bm: "f1", runs: [{ t: "책갈피가 블록 id 보다 먼저" }] },
+], page: { header: { blocks: [{ id: "fh", type: "p", bm: "머리", runs: [{ t: O, seq: "그림" }] }] } } };
+doc.fields = fdoc;
 
 // 서버 규칙으로 같은 것을 계산(자식 파이썬 - 스크립트 파일로 부른다. Windows pyenv 의 python 은 .bat 래퍼라 -c 여러 줄이 깨진다)
 const r = spawnSync(process.env.NEXA_PYTHON || "python", [path.join(__dirname, "page_rules_dump.py")], { input: J(doc), encoding: "utf8", shell: process.platform === "win32" && !process.env.NEXA_PYTHON });
@@ -45,6 +55,17 @@ if (ref) {
   eq("목차 항목 - 서버(page_doc.toc_entries)와 같다(수준 6 · 2)", [P.tocEntries(doc, 6), P.tocEntries(doc, 2)], [ref.toc, ref.toc2]);
   eq("목차 항목 - 맨 위 단계 제목만 · 빈 제목 · 인용 · 표 칸 제외", P.tocEntries(doc, 6), [["th1", 1, "1장 서론"], ["th2", 2, "배경"], ["th4", 4, "깊은 제목"]]);
   for (const k of ["body", "h1", "h2", "nope"]) eq(`스타일 풀기 ${k} - 서버와 같다`, P.styleOf(doc, k), ref.styles[k]);
+  const seqs = P.seqNumbers(fdoc), tos = ["구조도", "칸_1", "f1", "f4", "없음", "머리"];
+  eq("캡션 번호 - 서버(page_doc.seq_numbers)와 같다", seqs, ref.seqs);
+  eq("캡션 번호 - 이름마다 문서 순서(표 칸 포함 · 머리말 제외)", seqs, { "f2|3": 1, "f3p|2": 1, "f3p|3": 2, "f4|15": 3 });
+  eq("책갈피 - 서버와 같다(본문 · 표 칸 · 머리말 제외)", P.bookmarks(fdoc), ref.bms);
+  eq("상호 참조 대상 · 글 - 서버(ref_target · block_text)와 같다", tos.map((t) => { const b = P.refTarget(fdoc, t); return b ? [b.id, P.blockText(fdoc, b)] : null; }), ref.refs);
+  eq("상호 참조 - 책갈피가 블록 id 보다 먼저 · 캡션 번호는 번호로 · 없는 대상 null", tos.map((t) => { const b = P.refTarget(fdoc, t); return b ? P.blockText(fdoc, b) : null; }),
+    ["그림 1 전체 구조", "표 12", "책갈피가 블록 id 보다 먼저", "보라 · · 그림 3", null, null]);
+  eq("쪽 번호 참조 대상 · 내보내기 본문(목차 없어도)", [P.pageRefTargets(fdoc), P.tocExportBody(fdoc, { f5: "4", zz: "1" }), P.tocExportBody(fdoc, null)], [["f5"], { tocPages: { f5: "4" } }, { tocPages: {} }]);
+  eq("필드 조각 첫 값 - 글 참조 · 쪽 번호(null) · 캡션(null) · 없는 대상", [P.fieldValue(fdoc, { ref: { to: "구조도" } }), P.fieldValue(fdoc, { ref: { to: "f1", show: "page" } }), P.fieldValue(fdoc, { seq: "그림" }), P.fieldValue(fdoc, { ref: { to: "x" } })],
+    ["그림 1 전체 구조", null, null, "참조 없음"]);
+  eq("책갈피 이름 규칙 - 서버 BM_RE 와 같다", ["구조도", "_Ref123", "a1", "1a", "a-b", "a b", "x".repeat(40), "x".repeat(41)].map((t) => P.BM_RE.test(t)), ref.bmre);
 }
 eq("쪽 번호 글 - pageLabel(page_doc.page_label 과 같은 값)", [undefined, "lowerRoman", "upperRoman", "lowerLetter", "upperLetter", "dash"].map((f) => P.pageLabel(4, f)), ["4", "iv", "IV", "d", "D", "- 4 -"]);
 eq("번호 꼴 - 1. a. i. 돌려 쓰기", [P.numberLabel(3, 0), P.numberLabel(27, 1), P.numberLabel(4, 2), P.numberLabel(12, 3), P.numberLabel(2, 4)], ["3.", "aa.", "iv.", "12.", "b."]);

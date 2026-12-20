@@ -16,7 +16,11 @@ import re
 
 import shape_style
 
-MARKS = ("b", "i", "u", "s", "c", "hl", "sup", "sub", "ds", "caps", "sp", "uc", "font", "size", "link", "ruby", "fn", "en", "img", "cm")
+MARKS = ("b", "i", "u", "s", "c", "hl", "sup", "sub", "ds", "caps", "sp", "uc", "font", "size", "link", "ruby", "fn", "en", "img", "cm", "ref", "seq")
+ATOMS = ("img", "ref", "seq")  # 글 한 글자(OBJ)짜리 조각 - 그림 · 상호 참조 필드 {to, show?: text | page} · 캡션 번호 필드(이름) - nexa-text.js 와 같다
+BM_RE = re.compile(r"^[^\W\d]\w{0,39}$")  # 책갈피 이름(문단 bm) - 글자나 _ 로 시작 · 글자 · 숫자 · _ 40자 이하(Word 책갈피 규칙)
+REF_SHOW = ("text", "page")
+SEQ_RE = re.compile(r"^[^\W\d]\w{0,19}$")  # 캡션 번호 이름(그림 · 표 · Figure …)
 # ds = 이중 취소선(s 와 함께 켜지 않는다) · caps = "all"(모두 대문자) | "small"(작은 대문자) · sp = 자간(pt · 음수 = 좁게) · uc = 밑줄 색(#RRGGBB) - nexa-text.js 와 같은 표
 # cm = 댓글 범위 - 스레드 id 를 공백으로 이은 정렬된 글("c1 c7" = 겹침). 문서 최상위 comments[] 의 스레드와 짝(nexa-text.js · 공용 nexa-comments.js)
 CM_RE = re.compile(r"^[A-Za-z0-9_-]{1,40}( [A-Za-z0-9_-]{1,40})*$")
@@ -92,19 +96,28 @@ def norm_runs(runs):
         m = {k: (True if k in BOOL else r[k]) for k in MARKS if _on(r.get(k))}
         if "img" in m and not isinstance(m["img"], dict):  # 그림 정보가 dict 가 아니면 그림이 아니다(글로 남는다)
             del m["img"]
+        if "ref" in m and not (isinstance(m["ref"], dict) and isinstance(m["ref"].get("to"), str) and m["ref"]["to"]):  # 가리킬 곳이 없는 참조는 필드가 아니다
+            del m["ref"]
+        if "seq" in m and not isinstance(m["seq"], str):
+            del m["seq"]
+        if "img" in m:  # 한 조각에 필드는 하나
+            m.pop("ref", None)
+            m.pop("seq", None)
+        elif "ref" in m:
+            m.pop("seq", None)
         if "cm" in m:  # 댓글 표지 - 정렬 · 중복 제거한 글 하나로(nexa-text.js normalize 와 같다)
             ids = sorted(set(m["cm"].split())) if isinstance(m["cm"], str) else []
             if ids:
                 m["cm"] = " ".join(ids)
             else:
                 del m["cm"]
-        if "img" in m:
+        if any(k in m for k in ATOMS):
             out.append({"t": OBJ, **m})
             continue
         t = r["t"].replace(OBJ, "")
         if not t:
             continue
-        if out and "img" not in out[-1] and {k: v for k, v in out[-1].items() if k != "t"} == m:
+        if out and not any(k in out[-1] for k in ATOMS) and {k: v for k, v in out[-1].items() if k != "t"} == m:
             out[-1]["t"] += t
         else:
             out.append({"t": t, **m})
@@ -217,6 +230,80 @@ def toc_entries(doc, levels=TOC_LEVELS):
     return out
 
 
+def body_blocks(doc):
+    """본문의 글 블록을 문서 순서로 - 맨 위 단계 문단 · 표 칸 안 문단(머리말 · 꼬리말 · 개체 안은 뺀다). 상호 참조 · 캡션 번호가 쓴다."""
+    for path, b in walk(doc):
+        if path and path[0] in ("header", "footer", "objects"):
+            continue
+        if isinstance(b.get("runs"), list):
+            yield b
+
+
+def bookmarks(doc):
+    """책갈피 이름 → 블록 id(문단 bm - 본문 · 표 칸. 같은 이름이 둘이면 앞의 것)."""
+    out = {}
+    for b in body_blocks(doc):
+        if isinstance(b.get("bm"), str) and b["bm"] not in out:
+            out[b["bm"]] = b.get("id")
+    return out
+
+
+def ref_target(doc, to):
+    """상호 참조 · 문서 안 링크(#…)의 대상 블록 - 책갈피 이름이 먼저, 없으면 블록 id(제목으로 가기). 없으면 None. 화면 NexaPage.refTarget 과 같다."""
+    by_id = None
+    for b in body_blocks(doc):
+        if b.get("bm") == to:
+            return b
+        if by_id is None and b.get("id") == to:
+            by_id = b
+    return by_id
+
+
+def seq_numbers(doc):
+    """캡션 번호 - (블록 id, 조각 위치) → 번호(이름마다 문서 순서로 1 부터). 화면 NexaPage.seqNumbers 와 같다."""
+    count, out = {}, {}
+    for b in body_blocks(doc):
+        pos = 0
+        for r in b.get("runs") or []:
+            if isinstance(r, dict) and isinstance(r.get("seq"), str):
+                count[r["seq"]] = count.get(r["seq"], 0) + 1
+                out[(b.get("id"), pos)] = count[r["seq"]]
+            pos += len(r.get("t") or "") if isinstance(r, dict) else 0
+    return out
+
+
+def block_text(doc, b, seqs=None):
+    """블록의 보이는 글 - 캡션 번호는 그 번호로, 그림 · 상호 참조 자리 글자는 뺀다(상호 참조의 '글' 값). 빈칸은 하나로 · 앞뒤 빈칸 없음."""
+    seqs = seq_numbers(doc) if seqs is None else seqs
+    out, pos = [], 0
+    for r in b.get("runs") or []:
+        if isinstance(r.get("seq"), str):
+            out.append(str(seqs.get((b.get("id"), pos), "")))
+        elif not any(k in r for k in ("img", "ref")):
+            out.append(r.get("t") or "")
+        pos += len(r.get("t") or "")
+    return " ".join("".join(out).replace(OBJ, "").split())
+
+
+def link_targets(doc):
+    """책갈피를 달아 내보낼 블록 id → 책갈피 이름 - bm 이 있는 문단 전부 + 상호 참조 · 문서 안 링크가 블록 id 로 가리키는 문단(이름 = _Ref_ + id).
+    화면이 가리킬 수 있는 것은 DOCX 에서도 가리킬 수 있게(export_docx 가 bookmarkStart/End 로 감싼다)."""
+    out = {}
+    for b in body_blocks(doc):
+        if isinstance(b.get("bm"), str):
+            out.setdefault(b.get("id"), b["bm"])
+    names = set(out.values())
+    for b in body_blocks(doc):
+        for r in b.get("runs") or []:
+            to = r["ref"]["to"] if isinstance(r.get("ref"), dict) else (r["link"][1:] if isinstance(r.get("link"), str) and r["link"].startswith("#") else None)
+            if not to or to in names:
+                continue
+            t = ref_target(doc, to)
+            if t is not None and t.get("id") not in out:
+                out[t.get("id")] = "_Ref_" + re.sub(r"\W", "_", str(t.get("id")))[:35]
+    return out
+
+
 def text_blocks(doc):
     """글(runs)이 든 것만 - 문단(목록 문단 포함) · 셀 안 문단."""
     for p, b in walk(doc):
@@ -298,6 +385,12 @@ def _check_runs(runs, where):
             e = _check_img(r["img"], r["t"])
             if e:
                 return f"{where}: {e}"
+        if "ref" in r:
+            f = r["ref"]
+            if not (isinstance(f, dict) and isinstance(f.get("to"), str) and 1 <= len(f["to"]) <= 40 and set(f) <= {"to", "show"} and f.get("show", "text") in REF_SHOW) or r["t"] != OBJ:
+                return f"{where}: 상호 참조 ref 는 {{to: 책갈피 이름 | 블록 id, show?: text | page}} 이고 글은 OBJ 한 글자"
+        if "seq" in r and (not isinstance(r["seq"], str) or not SEQ_RE.match(r["seq"]) or r["t"] != OBJ):
+            return f"{where}: 캡션 번호 seq 는 이름(글자로 시작 20자 이하)이고 글은 OBJ 한 글자"
         if "cm" in r and (not isinstance(r["cm"], str) or not CM_RE.match(r["cm"])):
             return f"{where}: 댓글 표지(cm)는 공백으로 이은 id 글"
         if "caps" in r and r["caps"] not in ("all", "small"):
@@ -430,6 +523,8 @@ def _check_blocks(bs, where, styles, depth=0):
             e = _check_runs(b.get("runs"), w)
             if e:
                 return e
+            if "bm" in b and not (isinstance(b["bm"], str) and BM_RE.match(b["bm"])):
+                return f"{w}: 책갈피 bm 은 글자나 _ 로 시작하는 40자 이하 이름(글자 · 숫자 · _)"
             for k, (lo, hi) in PARA_NUM.items():
                 if k in b and not (isinstance(b[k], (int, float)) and not isinstance(b[k], bool) and lo <= b[k] <= hi):
                     return f"{w}: {k} 는 {lo}~{hi} 의 수"

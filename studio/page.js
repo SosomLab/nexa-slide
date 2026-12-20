@@ -49,7 +49,7 @@
     if (tg && typeof tg === "object") for (const [n, names] of Object.entries(tg)) { const ok = (Array.isArray(names) ? names : []).filter((x) => /^#[0-9a-f]{6}$/i.test(COLORS[x] || "")); if (ok.length && !g[n]) g[n] = ok; }
     return g;
   }
-  const ctx = { color: (c) => COLORS[c] || c, font: (f) => FONTS[f] || (f && !String(f).includes(",") ? NexaFormat.fontFamily(f, FONTS.body) : f), asset: (src) => (/^(https?:|data:|\/)/.test(src) ? src : `${BASE}/${src}`) };
+  const ctx = { color: (c) => COLORS[c] || c, font: (f) => FONTS[f] || (f && !String(f).includes(",") ? NexaFormat.fontFamily(f, FONTS.body) : f), asset: (src) => (/^(https?:|data:|\/)/.test(src) ? src : `${BASE}/${src}`), field: (r) => P.fieldValue(S.deck, r) };
   const deckJson = () => JSON.stringify(S.deck);
   const blocks = () => S.deck.blocks;
   // 서식 있는 복사(0.25.202) - 고른 블록 → Word·웹에 붙일 HTML(제목 · 목록 · 서식 · 표 · 그림 - 그림은 이 서버의 절대 주소) + 글. 이 편집기끼리는 블록 그대로(nexa-rich.js)
@@ -3124,7 +3124,8 @@
     if (st.sel.a.id === st.sel.f.id && st.sel.a.off === st.sel.f.off) { toast("링크를 걸 글을 먼저 고르세요"); return; }
     const url = await askSel(e0, "링크 주소(비우면 링크를 풉니다)", st.marks.link || "https://", { title: "링크" }); if (url === null) return;
     const u = url.trim();
-    if (u && !/^(https?:|mailto:)/i.test(u)) { toast("http(s):// 또는 mailto: 로 시작하는 주소만 걸 수 있습니다", 4000); return; }
+    if (u && u[0] === "#" && !P.refTarget(S.deck, u.slice(1))) { toast("그런 책갈피 · 제목이 없습니다: " + u, 4000); return; }  // 문서 안 링크(#책갈피 · #제목 문단 id)
+    if (u && u[0] !== "#" && !/^(https?:|mailto:)/i.test(u)) { toast("http(s):// · mailto: 로 시작하는 주소나 #책갈피만 걸 수 있습니다", 4000); return; }
     e0.setMark("link", u || null);
   }
   // ---------------------------------------------------------------- 각주(PG-105) - 글 조각의 fn(각주 글). 번호는 문서 순서, 글은 그 참조가 놓인 쪽의 아래
@@ -3149,19 +3150,22 @@
     if (box) { const key = JSON.stringify(P.endnoteList(S.deck).map((x) => x.text)); if (box._key !== key) { P.fillEndnotes(box, S.deck); box._key = key; } }
     // 자동 목차 - 항목(제목 문단의 글 · 수준)은 쪽 나눔 전에 다시 만든다(높이가 바뀌는 것). 쪽 번호는 쪽 나눔이 끝난 뒤 tocPages 가 채운다
     for (const el of $$("#ed > .pg-toc")) { const b = blockAt(el.dataset.id); if (b && b.type === "toc") P.fillToc(el, S.deck, b); }
+    // 필드(캡션 번호 · 상호 참조 글) - 대상 문단의 글이 바뀌어도 필드가 든 문단은 다시 그려지지 않으므로 여기서 문서 전체를 보고 채운다(쪽 번호 참조는 쪽 나눔 뒤 tocPages)
+    P.fillFields($("#ed"), S.deck, tocLast);
   }
   /** 목차 쪽 번호(쪽 나눔이 끝날 때마다 - onPages) - 제목 블록 요소가 놓인 쪽(종이 좌표 / 쪽 걸음) → 쪽 번호 글(시작 번호 · 꼴 = pageLabel).
    *  번호 칸은 폭이 고정이라 번호를 채워도 목차 높이는 그대로다 - 흐름을 다시 돌지 않는다. 그래도 높이가 달라지면(긴 번호 꼴 등) 한 번만 더 흐르고,
    *  거기서도 달라지면 그 결과로 둔다(tocAgain - 최대 2회 · 무한 반복 없음) */
   let tocAgain = 0, tocLast = null;  // tocLast = 마지막으로 매긴 목차 쪽 번호 {제목 블록 id: 글} - DOCX 내보내기가 서버로 보낸다(P.tocExportBody)
   function tocPages() {
-    const boxes = $$("#ed > .pg-toc"); if (!boxes.length || !geo || !S.box) return;
+    const boxes = $$("#ed > .pg-toc"), refs = P.pageRefTargets(S.deck); if ((!boxes.length && !refs.length) || !geo || !S.box) return;
     const pr = $("#paper").getBoundingClientRect(), z = pr.width / (S.box.w * geo.mm) || 1, step = S.box.h * geo.mm + geo.gap, pages = {};
-    for (const [id] of P.tocEntries(S.deck, 6)) {
-      const el = $(`#ed > [data-id="${CSS.escape(id)}"]`); if (!el) continue;
+    for (const id of [...(boxes.length ? P.tocEntries(S.deck, 6).map((e) => e[0]) : []), ...refs]) {  // 목차 항목 + 쪽 번호 상호 참조의 대상(표 칸 안 문단도 - 되풀이된 머리 행 사본은 빼고)
+      const el = [...$$(`#ed [data-id="${CSS.escape(id)}"]`)].find((x) => !x.closest(".pg-headrep")); if (!el) continue;
       pages[id] = pageLabel(Math.max(0, Math.floor((el.getBoundingClientRect().top - pr.top) / z / step + 1e-6)));
     }
     tocLast = pages;
+    P.fillFields($("#ed"), S.deck, pages);  // 쪽 번호 참조 - 값 글이 짧아 흐름을 다시 돌리지 않는다(목차와 같은 규칙)
     const h0 = boxes.map((b) => b.offsetHeight); let n = 0;
     for (const box of boxes) n += P.setTocPages(box, pages);
     const grew = boxes.some((b, k) => b.offsetHeight !== h0[k]);
@@ -3180,6 +3184,57 @@
     const tc = { id: newId(), type: "toc", ...(levels !== 3 ? { levels } : {}) }, p = { id: newId(), type: "p", runs: [] };
     S.deck.blocks = [...blocks().slice(0, i + 1), tc, p, ...blocks().slice(i + 1)];
     ed.refresh({ a: { id: p.id, off: 0 }, f: { id: p.id, off: 0 } }); afterChange();
+  }
+  // ---------------------------------------------------------------- 책갈피 · 문서 안 링크 · 상호 참조 · 캡션 번호(Word 충실도 3-1)
+  //   책갈피 = 문단 bm · 문서 안 링크 = 글 조각 link "#대상" · 상호 참조 = 필드 조각 ref {to, show} · 캡션 번호 = 필드 조각 seq(이름). 대상 = 책갈피 이름 또는 제목 문단 id
+  const bodyBlock = (id) => { for (const b of P.bodyBlocks(S.deck)) if (b.id === id) return b; return null; };
+  const brief = (t) => (t.length > 30 ? t.slice(0, 30) + "…" : t || "(빈 문단)");
+  /** 갈 수 있는 곳 - 책갈피(문서 순서) + 책갈피 없는 제목 문단(제목 1~6) [{to, label}] */
+  function refTargets() {
+    const out = [], seen = new Set(), seqs = P.seqNumbers(S.deck);
+    for (const b of P.bodyBlocks(S.deck)) if (typeof b.bm === "string" && !seen.has(b.bm)) { seen.add(b.bm); out.push({ to: b.bm, label: `책갈피 ${b.bm} - ${brief(P.blockText(S.deck, b, seqs))}` }); }
+    for (const [id, lv, t] of P.tocEntries(S.deck, 6)) { const b = blockAt(id); if (!b || typeof b.bm === "string") continue; out.push({ to: id, label: `${"  ".repeat(lv - 1)}제목 ${lv} · ${brief(t)}` }); }
+    return out;
+  }
+  /** 대상으로 가기 - 그 문단을 화면 가운데로 · 본문 맨 위 문단이면 커서를 머리에 */
+  function goRef(to) {
+    const t = P.refTarget(S.deck, to); if (!t) { toast("가리키는 책갈피 · 제목이 없습니다: " + to); return; }
+    if (blockAt(t.id)) { goHeading(t.id); return; }
+    const el = [...$$(`#ed [data-id="${CSS.escape(t.id)}"]`)].find((x) => !x.closest(".pg-headrep")); if (el) el.scrollIntoView({ block: "center" });
+  }
+  /** 커서 문단에 책갈피를 단다 · 바꾼다 · 뗀다(빈 이름 = 떼기) - 문단 하나에 하나 · 문서 안에서 겹치지 않게 */
+  async function setBookmark() {
+    const e0 = cur || ed, st = e0.state(), sel = st.sel; if (!sel || sel.a.id !== sel.f.id) { toast("책갈피는 문단 하나에 커서를 두고 답니다"); return; }
+    const b = bodyBlock(sel.f.id); if (!b) { toast("본문 · 표 칸의 문단에만 책갈피를 달 수 있습니다"); return; }
+    const name = await askSel(e0, "책갈피 이름(글자 · 숫자 · _ · 40자 이하 · 비우면 뗍니다) - 문서 안 링크 · 상호 참조가 이 문단을 가리킵니다", b.bm || "", { title: "책갈피" }); if (name === null) return;
+    const n = name.trim();
+    if (n && !P.BM_RE.test(n)) { toast("책갈피 이름은 글자나 _ 로 시작하고 글자 · 숫자 · _ 만 씁니다(40자 이하)", 4000); return; }
+    const other = n ? P.bookmarks(S.deck)[n] : null; if (other && other !== b.id) { toast(`'${n}' 책갈피가 이미 다른 문단에 있습니다`, 4000); return; }
+    e0.blockAttrs({ bm: n || null });
+  }
+  /** 고른 글에 문서 안 링크(#대상)를 건다 */
+  function setInnerLink(to) {
+    const e0 = cur || ed, st = e0.state(); if (!st.sel || (st.sel.a.id === st.sel.f.id && st.sel.a.off === st.sel.f.off)) { toast("링크를 걸 글을 먼저 고르세요"); return; }
+    e0.setMark("link", "#" + to);
+  }
+  /** 커서 자리에 필드 조각(상호 참조 · 캡션 번호)을 넣는다 - 앞 글(label)이 있으면 그 글 뒤에 */
+  function putField(f, label, range) {
+    const e0 = cur || ed; if (!range) { toast("넣을 자리에 커서를 두세요"); return; }
+    if (label) { e0.typeText(label, range); e0.insertField(f); } else e0.insertField(f, range);
+  }
+  function xrefMenu(anchor) {
+    const e0 = cur || ed, range = e0.state().sel, list = refTargets(), none = [{ label: "책갈피 · 제목 문단이 없습니다", disabled: true }];
+    const pick = (fn) => (list.length ? list.map((x) => ({ label: x.label, act: () => fn(x.to) })) : none);
+    openMenu(anchor, [
+      { h: "참조 - 책갈피 · 문서 안 링크 · 상호 참조" },
+      { label: "책갈피…", act: setBookmark },
+      { label: "문서 안 링크", sub: pick((to) => setInnerLink(to)) },
+      { label: "상호 참조 - 글", sub: pick((to) => putField({ ref: { to } }, "", range)) },
+      { label: "상호 참조 - 쪽 번호", sub: pick((to) => putField({ ref: { to, show: "page" } }, "", range)) },
+      "-",
+      { label: "캡션 번호 - 그림 n", act: () => putField({ seq: "그림" }, "그림 ", range) },
+      { label: "캡션 번호 - 표 n", act: () => putField({ seq: "표" }, "표 ", range) },
+    ]);
   }
   const tocMenu = (anchor) => openMenu(anchor, [{ h: "목차 넣기 - 제목 문단에서 자동으로" }, ...[[2, "제목 1~2"], [3, "제목 1~3 (기본)"], [4, "제목 1~4"], [6, "제목 1~6"]].map(([n, t]) => ({ label: t, act: () => insertToc(n) }))]);
   /** 쪽마다 그 쪽에 참조가 있는 각주를 본문 아래에 그린다(쪽 나눔이 끝날 때마다) */
@@ -3432,7 +3487,7 @@
       else if (b.dataset.align) fmtEd().blockAttrs({ align: b.dataset.align === "left" ? null : b.dataset.align });
       else if (!body && (b.dataset.list || ["indent", "outdent", "break", "clear", "table", "gloss"].includes(b.dataset.act))) toast("표 칸 안에서는 아직 쓸 수 없습니다");
       else if (b.dataset.list) setList(b.dataset.list);
-      else ({ undo, redo, indent: () => shiftLevel(1), outdent: () => shiftLevel(-1), break: insertBreak, toc: () => tocMenu(b), setup: pageSetup, para: paraDialog, chars: charDialog, listfmt: listDialog,
+      else ({ undo, redo, indent: () => shiftLevel(1), outdent: () => shiftLevel(-1), break: insertBreak, toc: () => tocMenu(b), xref: () => xrefMenu(b), setup: pageSetup, para: paraDialog, chars: charDialog, listfmt: listDialog,
         table: () => tablePicker(b), cols: () => colsMenu(b), shape: () => shapeMenu(b), image: () => $("#inImage").click(), link: setLink, ruby: setRuby, gloss: glossTable, fn: setFn, endnote: setEn, find: () => openFind(true),
         shade: () => { const e0 = cur || ed, st0 = e0.state(), b0 = st0.sel && e0 === ed ? blockAt(st0.sel.f.id) : null; e0.blockAttrs({ fill: b0 && b0.fill ? null : "#e6e6e6" }); },
         clear: () => { const s = ed.selection(); if (s) { snapshot("format"); let bs = blocks(); for (const x of T.spans(bs, s.a, s.f)) bs = bs.map((y, k) => (k === x.i ? { ...y, runs: T.clearMarks(y.runs, x.from, x.to, ["link"]) } : y)); S.deck.blocks = bs; ed.refresh(s); afterChange(); } },
@@ -3739,6 +3794,11 @@
     $("#ed").addEventListener("mousedown", (e) => { const o = e.target.closest("#ed > .nt-obj"); S.pick = o && !o.classList.contains("pg-table") && !o.classList.contains("pg-endnotes") ? o.dataset.id : null; markPick(); });  // 미주 묶음은 고르지 않는다(지울 수 없다)
     // 미주 묶음의 항목을 누르면 그 미주 글을 고친다(비우면 뗀다)
     $("#ed").addEventListener("click", (e) => { const it = e.target.closest("#ed > .pg-toc .pg-toc-item"); if (!it) return; e.preventDefault(); goHeading(it.dataset.bid); });  // 목차 항목 → 그 제목으로
+    $("#ed").addEventListener("click", (e) => {  // Ctrl+누르기 - 문서 안 링크 · 상호 참조 → 그 대상으로(Word 와 같다 · 그냥 누르면 커서)
+      if (!(e.ctrlKey || e.metaKey)) return;
+      const f = e.target.closest && e.target.closest(".nt-fld[data-ref], .nt-link[data-link^='#']"); if (!f) return;
+      e.preventDefault(); goRef(f.dataset.ref || f.dataset.link.slice(1));
+    });
     $("#ed").addEventListener("click", (e) => { const it = e.target.closest("#ed > .pg-endnotes .pg-en-item"); if (!it) return; e.preventDefault(); editEndnote(+it.dataset.k); });
     $("#ed").addEventListener("contextmenu", (e) => { const o = e.target.closest("#ed > .pg-image"); if (!o) return; e.preventDefault(); S.pick = o.dataset.id; markPick(); imageMenu(o.dataset.id, { x: e.clientX, y: e.clientY }); });
     document.addEventListener("keydown", (e) => {
