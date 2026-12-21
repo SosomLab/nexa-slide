@@ -1488,7 +1488,7 @@
   function acPointDown(e) {
     const P = window.NexaSheetPoint, el = acEl();
     if (e.button !== 0 || !P || !el || !N().S.edit || !e.target.closest("#gridWrap td[data-r], #gridWrap th[data-col], #gridWrap th[data-row]")) return false;
-    return P.canRef(el.value, el.selectionStart, el.selectionEnd);
+    return P.canRef(el.value, el.selectionStart, el.selectionEnd) || !!(P.refAt && P.refAt(el.value, el.selectionStart, el.selectionEnd));  // 참조를 넣을 자리 · 바꿀 참조(캐럿이 참조 뒤 · 안 · 고른 참조)
   }
   document.addEventListener("mousedown", (e) => {
     const it = e.target.closest("#acBox [data-aci]");
