@@ -1,13 +1,13 @@
 # Word 충실도 3(개발 feat/page-word-3 0f11086 - a0493f2 책갈피·링크·참조·캡션 · e955677 목록 start · 7aa9529 스타일 창·서식 복사 · 396804c 쪽 배경·테두리 ·
 #   7a24eec 표 칸 여백·세로 글 · 2d38182 기호 창 · e7d6645 각주 서식 · 0f11086 글자 수)   페이지 편집기 화면 시나리오 → studio/tests/scenarios/pageword3_test.json
-# ① 도구줄 [참조](data-act=xref): 책갈피…(p1 '목표') → 상호 참조 - 글(r1 → 목표) · 쪽 번호(r2 → 제목 h1b = 2쪽) · 문서 안 링크(lk '여기를' → #목표) · 캡션 번호 그림 n 두 번(cap1 · cap2 = 1 · 2)
+# ① 도구줄 [삽입](data-act=xref - 84adbfb 에서 [참조] 이름이 [삽입] 으로 · 항목 이름 그대로): 책갈피…(p1 '목표') → 상호 참조 - 글(r1 → 목표) · 쪽 번호(r2 → 제목 h1b = 2쪽) · 문서 안 링크(lk '여기를' → #목표) · 캡션 번호 그림 n 두 번(cap1 · cap2 = 1 · 2)
 #    → p1 끝에 실제 입력 ' 고침' → r1 필드 값이 바뀜 · 필드 · 링크 실제 Ctrl+누르기 → 캐럿이 p1 머리
 #    → 레이블 참조(abc674a show label): cap1 끝에 실제 입력 ' 구조도' · 책갈피 '구조도' · r1 에 상호 참조 - 글('그림 1 구조도') → 편집기 insertField 로 show label 로 바꿈(메뉴 없음) → '그림 1' · 저장본 · ⑩ 왕복 유지 · document.xml _RefL_cap1
-# ② [스타일…](data-act=styles): 새 스타일(st1 → s1 '강조 문단') → st2 도 s1(#selStyle) → 창에서 크기 14 · 색 #c00000 적용 → 두 문단 모두 14pt · 빨강 → 지우기(두 문단 본문으로) → 실행 취소(되돌아옴)
+# ② 스타일 창(#selStyle 끝 항목 '스타일 관리…' - 84adbfb 에서 [스타일…] 단추를 없앰): 새 스타일(st1 → s1 '강조 문단') → st2 도 s1(#selStyle) → 창에서 크기 14 · 색 #c00000 적용 → 두 문단 모두 14pt · 빨강 → 지우기(두 문단 본문으로) → 실행 취소(되돌아옴)
 # ③ 🖌 서식 복사(data-act=paint): 한 번(f2 Gamma) · 두 번 = 계속(Delta · Epsilon, 그 뒤 실제 Esc 로 끝) · 한 번 + 실제로 그냥 누르기(f3 의 Zeta 낱말 전체) - 글자 굵게 · 색 + 문단 가운데
 # ④ 쪽 설정(data-act=setup): 쪽 배경색 #fff2cc · 쪽 테두리 이중선 1.5pt #1f4e79 → --paper · 종이 장 바탕 · 쪽마다 .pg-pgborder(NexaPage.pageBorderCss 실측) · 인쇄 규칙(print-color-adjust) 덤프
 # ⑤ 표 칸 메뉴(오른쪽 단추 contextmenu) › 모양 › 칸 글 세로로(c11 dir vert · writing-mode) · 칸 여백…(c12 '1, 2, 3, 4' → pads · td padding)
-# ⑥ Ω 기호 창(data-act=symbol): 화살표 → · 수학 ± · 원문자 ① 이어 넣기(창은 열린 채) → y1 '기호:→±①' · 최근 탭 ①±→ · Esc 닫기 (localStorage nexa-symbols-recent 는 처음 값으로 되돌림)
+# ⑥ 기호 창([삽입] › 기호… - 84adbfb 에서 Ω 단추를 없앰): 화살표 → · 수학 ± · 원문자 ① 이어 넣기(창은 열린 채) → y1 '기호:→±①' · 최근 탭 ①±→ · Esc 닫기 (localStorage nexa-symbols-recent 는 처음 값으로 되돌림)
 # ⑦ 각주 글 서식(굵게 · 기울임 · 색 · 링크) 든 DOCX(아래 docx() 가 zip 으로 XML 직접)를 가져오기 → fnr · 둘째 각주는 서식 없음(fnr 없음) → 고정 id zpageword3fn 으로 옮겨 열기 → 쪽 아래 각주(#fnotes .pg-fnote)가 서식째
 # ⑧ 아래 칩 #pageInfo → 글자 수 창(쪽 · 낱말 · 글자 · 문단 · 표 칸) · 표 칸 끔 · 각주 켬 = NexaPage.countText 실측값 (localStorage nexa-page-count 되돌림)
 # ⑨ [목록…] 창: n1~n3 에 시작 3 → n1 에만 start 3(n2 · n3 없음 - e955677 fixStarts) · 머리 3. 4. 5.
@@ -246,6 +246,7 @@ PGW = r"""const E=NexaPageEditor, S=E.S; const B=()=>S.deck.blocks; const blk=(i
 const sel=async(id,a,id2,f)=>{E.ed.focus(); E.ed.select({id,off:a},{id:id2||id,off:f==null?a:f}); document.dispatchEvent(new Event('selectionchange')); await w(250);};
 const dlg=()=>q('.dlg-back .dlg'); const dq=(s)=>q('.dlg-back '+s);
 const tool=async(act)=>{const b=q('#tools [data-act="'+act+'"]'); if(!b) throw new Error('도구줄에 '+act+' 없음'); b.click(); if(!await until(()=>dlg(),3000)) throw new Error(act+' 창이 안 열림 · 알림 '+((q('#toast')||{}).textContent||'')); await w(150); return dlg().getAttribute('aria-label');};
+const styleMgr=async()=>{const ss=q('#selStyle'); if(!ss) throw new Error('도구줄에 #selStyle 없음'); const o=[...ss.options].find(x=>x.textContent.trim()==='스타일 관리…'); if(!o) throw new Error('#selStyle 에 스타일 관리… 없음: '+[...ss.options].map(x=>x.textContent).join(' | ')); ss.value=o.value; ss.dispatchEvent(new Event('change',{bubbles:true})); if(!await until(()=>dlg(),3000)) throw new Error('스타일 창이 안 열림 · 알림 '+((q('#toast')||{}).textContent||'')); await w(150); return dlg().getAttribute('aria-label');};
 const setv=(s,v)=>{const x=dq(s); if(!x) throw new Error('창에 '+s+' 없음'); if(x.type==='checkbox') x.checked=!!v; else x.value=String(v); x.dispatchEvent(new Event('input',{bubbles:true})); x.dispatchEvent(new Event('change',{bubbles:true}));};
 const okDlg=async()=>{dq('.foot .btn.primary').click(); await w(500); const e=(dq('.err')||{}).textContent||''; if(dlg()) throw new Error('창이 안 닫힘: '+e); await w(300);};
 const saved=async()=>{await until(()=>!S.dirty,10000); await w(300);};
@@ -349,18 +350,18 @@ await saved(); const sv=((await getDeck('%s')).blocks||[]).find(b=>b.id==='r1');
 return J(r.runs)===J(W)&&r.v===LAB&&r.show==='label'&&r.v0==='목표 문단 글 고침'&&r.n===2&&J(r.bt)===J([LAB,FULL])&&r.fv===LAB&&J(r.srv)===J(W)||J(r);""" % (J_(LABEL_TXT), J_(FULL_TXT), OBJ, OBJ, DECK)
 
 # ② 스타일 창
-S2A = r"""await sel('st1',1); const lab=await tool('styles'); const n0=dq('#syList').options.length;
+S2A = r"""await sel('st1',1); const lab=await styleMgr(); const n0=dq('#syList').options.length;
 const asked=await withPrompt('강조 문단',async()=>{ dq('#syNew').click(); await until(()=>S.deck.styles.s1,3000); });
 const r={lab, asked:!!asked, n0, s1:S.deck.styles.s1, st1:blk('st1').style, list:dq('#syList').value, name:dq('#syName').value, use:(dq('#syUse')||{}).textContent, del:dq('#syDel').disabled, opt:qa('#selStyle option').some(o=>o.value==='s1')};
 dq('#syClose').click(); await w(300);
 return lab==='스타일'&&r.asked&&J(r.s1)===J({name:'강조 문단',based:'body'})&&r.st1==='s1'&&r.list==='s1'&&r.name==='강조 문단'&&/1개/.test(r.use)&&!r.del&&r.opt&&!dlg()||J(r);"""
 S2B = r"""await sel('st2',1); const ss=q('#selStyle'); ss.value='s1'; ss.dispatchEvent(new Event('change',{bubbles:true})); await w(300);
-await sel('st1',1); await tool('styles'); const now=dq('#syList').value, use=(dq('#syUse')||{}).textContent;
+await sel('st1',1); await styleMgr(); const now=dq('#syList').value, use=(dq('#syUse')||{}).textContent;
 setv('#sy_size',14); setv('#syColor','#c00000'); dq('#syOk').click(); await w(500); dq('#syClose').click(); await w(400);
 const st=(id)=>({fs:el(id).style.fontSize, c:rgb(el(id))});
 const r={now, use, s1:CJ(S.deck.styles.s1), st2:blk('st2').style, a:st('st1'), b:st('st2'), h:st('h1b').fs, closed:!dlg()};
 return now==='s1'&&/2개/.test(use)&&r.s1===CJ(%s)&&r.st2==='s1'&&r.a.fs==='14pt'&&r.b.fs==='14pt'&&r.a.c==='rgb(192, 0, 0)'&&r.b.c==='rgb(192, 0, 0)'&&r.h!=='14pt'&&r.closed||J(r);""" % J_(STYLE_S1)
-S2C = r"""await sel('st1',1); await tool('styles'); const now=dq('#syList').value; dq('#syDel').click(); await w(500);
+S2C = r"""await sel('st1',1); await styleMgr(); const now=dq('#syList').value; dq('#syDel').click(); await w(500);
 const after=dq('#syList').value, toast=(q('#toast')||{}).textContent||''; dq('#syClose').click(); await w(400);
 const r={now, after, s1:S.deck.styles.s1||null, st:[blk('st1').style||null, blk('st2').style||null], fs:[el('st1').style.fontSize, el('st2').style.fontSize], c:rgb(el('st1')), opt:qa('#selStyle option').some(o=>o.value==='s1'), toast};
 return now==='s1'&&after==='body'&&!r.s1&&J(r.st)===J([null,null])&&r.fs[0]!=='14pt'&&r.fs[1]!=='14pt'&&r.c!=='rgb(192, 0, 0)'&&!r.opt&&/쓰던 문단 2개/.test(toast)||J(r);"""
@@ -415,7 +416,7 @@ return r.asked&&r.pads===CJ({t:1,r:2,b:3,l:4})&&r.pad===undefined&&r.css==='1mm 
 # ⑥ 기호 창
 S6 = r"""const SY=%s;
 localStorage.removeItem('nexa-symbols-recent'); await sel('y1',txt(blk('y1')).length);
-q('#tools [data-act="symbol"]').click(); const box=await until(()=>q('.menu.nx-sym'),3000); if(!box) return '기호 창이 안 뜸';
+await xref(['기호…']); const box=await until(()=>q('.menu.nx-sym'),3000); if(!box) return '기호 창이 안 뜸';
 const tab0=(q('.nx-sym .nx-sym-tabs button.on')||{}).textContent; const tabs=qa('.nx-sym .nx-sym-tabs button').map(b=>b.textContent);
 const pickCh=async(tab,ch)=>{ const tb=qa('.nx-sym .nx-sym-tabs button').find(b=>b.textContent===tab); tb.click(); await w(150); const b=q('.nx-sym .nx-sym-grid button[data-ch="'+ch+'"]'); if(!b) throw new Error('기호 '+ch+' 없음'); b.click(); await w(250); };
 await pickCh('화살표',SY[0]); await pickCh('수학',SY[1]); await pickCh('원문자',SY[2]);
@@ -492,19 +493,19 @@ def build():
         raise SystemExit("기대값(EXP*) 이 비었다 - 실측해 채운 뒤 생성")
     pg_url, fn_url = f"/studio/page.html?deck={DECK}", f"/studio/page.html?deck={FNDECK}"
     P1 = [
-        step("① 도구줄 [참조](data-act=xref) → '책갈피…'(이름 물음 '목표') → p1.bm = '목표' · 책갈피는 p1 하나", S1A),
-        step("① [참조] › 상호 참조 - 글 › '책갈피 목표 - 목표 문단 글' → r1 끝에 필드 조각 {ref:{to:'목표'}} · .nt-fld data-ref=목표 · data-show=text · data-v='목표 문단 글'", S1B),
-        step("① [참조] › 상호 참조 - 쪽 번호 › '제목 1 · 2장 둘째 쪽' → r2 에 {ref:{to:'h1b',show:'page'}} · data-v = '2'(h1b 가 놓인 화면 쪽)", S1C),
-        step("① lk '여기를' 고르고 [참조] › 문서 안 링크 › 책갈피 목표 → 조각 link '#목표' · .nt-link data-link", S1D),
-        step("① 빈 문단 cap1 · cap2 에 [참조] › 캡션 번호 - 그림 n → 각 ['그림 ', {seq:'그림'}] · 번호 data-v 1 · 2", S1E),
+        step("① 도구줄 [삽입](data-act=xref) → '책갈피…'(이름 물음 '목표') → p1.bm = '목표' · 책갈피는 p1 하나", S1A),
+        step("① [삽입] › 상호 참조 - 글 › '책갈피 목표 - 목표 문단 글' → r1 끝에 필드 조각 {ref:{to:'목표'}} · .nt-fld data-ref=목표 · data-show=text · data-v='목표 문단 글'", S1B),
+        step("① [삽입] › 상호 참조 - 쪽 번호 › '제목 1 · 2장 둘째 쪽' → r2 에 {ref:{to:'h1b',show:'page'}} · data-v = '2'(h1b 가 놓인 화면 쪽)", S1C),
+        step("① lk '여기를' 고르고 [삽입] › 문서 안 링크 › 책갈피 목표 → 조각 link '#목표' · .nt-link data-link", S1D),
+        step("① 빈 문단 cap1 · cap2 에 [삽입] › 캡션 번호 - 그림 n → 각 ['그림 ', {seq:'그림'}] · 번호 data-v 1 · 2", S1E),
         step("① p1 끝에 실제 입력 ' 고침' → r1 상호 참조 값이 '목표 문단 글 고침' 으로 바뀜 · 쪽 번호 참조 2 그대로", S1F, pre=S1F_PRE, cdp=INS(" 고침")),
         step("① r1 의 상호 참조 필드를 실제 Ctrl+누르기 → 캐럿이 p1 머리(0)", S1G, cdpjs=S1G_CDP),
         step("① lk 의 문서 안 링크 '여기를' 실제 Ctrl+누르기 → 캐럿이 p1 머리(0)", S1G, cdpjs=S1H_CDP),
-        step("① 레이블 참조 준비 - cap1 끝에 실제 입력 ' 구조도' · [참조] › 책갈피…(이름 '구조도') · r1 끝에 [참조] › 상호 참조 - 글 › '책갈피 구조도 - 그림 1 구조도' → data-show text · data-v '그림 1 구조도'(캡션 전체 글)",
+        step("① 레이블 참조 준비 - cap1 끝에 실제 입력 ' 구조도' · [삽입] › 책갈피…(이름 '구조도') · r1 끝에 [삽입] › 상호 참조 - 글 › '책갈피 구조도 - 그림 1 구조도' → data-show text · data-v '그림 1 구조도'(캡션 전체 글)",
              S1I, pre=S1I_PRE, cdp=INS(" 구조도")),
         step(f"① 레이블 참조(show label - abc674a · 메뉴 없음 → 편집기 E.ed.insertField 로 그 조각을 바꿈) → r1 조각 {{ref:{{to:'구조도',show:'label'}}}} · data-show label · data-v '{LABEL_TXT}'(레이블 + 번호만) = "
              f"NexaPage.blockText(…, label) = 서버 page_doc.block_text(label=True) 실측 · 글 참조였을 때 '{FULL_TXT}' · 첫 필드 그대로 · 서버 저장본도 label", S1J),
-        step("② [스타일…](data-act=styles) 창 - st1 에서 '새 스타일 (지금 문단에서)' · 이름 '강조 문단' → styles.s1 {name,based:'body'} · st1.style = s1 · 목록 고름 s1 · '쓰는 문단 1개' · 지우기 켬 · 도구줄 #selStyle 에 s1", S2A),
+        step("② 스타일 창(#selStyle › '스타일 관리…') - st1 에서 '새 스타일 (지금 문단에서)' · 이름 '강조 문단' → styles.s1 {name,based:'body'} · st1.style = s1 · 목록 고름 s1 · '쓰는 문단 1개' · 지우기 켬 · 도구줄 #selStyle 에 s1", S2A),
         step("② st2 도 #selStyle 로 s1 → 창 다시 열기(쓰는 문단 2개) · 크기 14 · 색 #c00000 [적용] → s1 정의 · st1 · st2 모두 font-size 14pt · 색 rgb(192,0,0) (h1b 는 그대로)", S2B),
         step("② 창에서 s1 [지우기] → 스타일 없음 · st1 · st2 는 본문(style 없음 · 14pt 아님) · 알림 '쓰던 문단 2개' · #selStyle 에서 빠짐", S2C),
         step("② 실행 취소(도구줄 ↶) → s1 정의 · st1 · st2 = s1 · 14pt · 빨강으로 되돌아옴", S2D),
@@ -516,7 +517,7 @@ def build():
         step("  (info) 인쇄 - #pg-print @page · .pg-pgborder 의 print-color-adjust: exact 규칙", S4I, dump=True),
         step("⑤ 표 칸 c11 메뉴(contextmenu) › 모양 › '칸 글 세로로' → c11.dir = 'vert' · td writing-mode vertical-rl · 다시 열면 ✓", S5A),
         step("⑤ 표 칸 c12 메뉴 › 모양 › '칸 여백 (위 · 오른쪽 · 아래 · 왼쪽)…' 물음 '1, 2, 3, 4' → c12.pads {t:1,r:2,b:3,l:4}(pad 없음) · td padding '1mm 2mm 3mm 4mm'", S5B),
-        step(f"⑥ Ω 기호 창(data-act=symbol · 최근 비움 → 처음 탭 '화살표') - 화살표 {SYMS[0]} · 수학 {SYMS[1]} · 원문자 {SYMS[2]} 이어 누르기 → 창 열린 채 · y1 '기호:{''.join(SYMS)}' · 캐럿 6 · "
+        step(f"⑥ 기호 창([삽입] › 기호… · 최근 비움 → 처음 탭 '화살표') - 화살표 {SYMS[0]} · 수학 {SYMS[1]} · 원문자 {SYMS[2]} 이어 누르기 → 창 열린 채 · y1 '기호:{''.join(SYMS)}' · 캐럿 6 · "
              f"최근(localStorage) = {SYMS[2]}{SYMS[1]}{SYMS[0]} · 최근 탭 같은 차례 · Esc 닫힘 · localStorage 처음 값으로", S6),
         step(f"⑦ 각주 글 서식 DOCX(각주 1 = 굵게 · 기울임 · 빨강 · 바깥 링크 / 각주 2 = 서식 없음) 가져오기(POST /api/decks import) → fn · fnr(각주 1 만) · 경고 없음 → {FNDECK} 로 옮기고(PUT) 가져온 것은 지움", S7A % J_(EXP7)),
     ]

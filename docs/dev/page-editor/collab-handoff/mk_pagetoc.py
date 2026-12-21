@@ -1,12 +1,12 @@
 # 자동 목차(개발 feat/page-toc - 54c9749 모형·화면 · f574106 DOCX · 87363f7 쪽 번호 채움 · c13912a)
 #   페이지 편집기 화면 시나리오 → studio/tests/scenarios/pagetoc_test.json
-# ① 제목 1~4 가 섞인 3쪽 문서에 도구줄 [목차](data-act=toc) → 메뉴 '제목 1~3 (기본)' → 블록 {id,type:'toc'} · .pg-toc tr.pg-toc-item 의 data-bid · data-lv · 글 ·
+# ① 제목 1~4 가 섞인 3쪽 문서에 도구줄 [삽입](data-act=xref) › 목차 넣기 › '제목 1~3 (기본)'(84adbfb - 목차 단추를 [삽입] 메뉴로 합침) → 블록 {id,type:'toc'} · .pg-toc tr.pg-toc-item 의 data-bid · data-lv · 글 ·
 #    쪽 번호 칸 글 = 그 제목 블록이 화면에서 놓인 쪽(#covers .pg-pagebox 자리로 대조) = 1 1 1 2 2 3 3
 # ② 쪽 설정(data-act=setup) 쪽 번호 아래 가운데 · 꼴 I · 시작 3 → 목차 번호 III III III IV IV V V = 그 쪽 .pg-num 글
 # ③ 제목 글 고치기(실제 입력 Input.insertText) · 본문 문단을 제목 2 로(#selStyle) → 항목 바로 바뀜(글 · 새 항목 · 번호)
 # ④ 실제 Enter + 글 42번 → 제목 2 로 → 항목 50개 → 목차가 쪽을 넘어 행(항목) 단위로 나뉨(tr.pg-gaprow · 행이 쪽 경계에 걸치지 않음) · 제목 행 되풀이 없음(tr.pg-headrep 0) · 모든 번호 = 화면 쪽
 # ⑤ 항목 실제 클릭 → 캐럿이 그 제목 문단 머리 · 고른 블록 없음 · 제목이 화면 안
-# ⑥ 속성 패널(목차 고름 → [data-pt]) 수준 4 · 1 · 3 · 제목 글 '차례' → 블록 · 항목 · 머리 행 / 실제 Del → 목차 지워짐 / 실행 취소 → 되돌아옴(같은 id · 제목 '차례' · 항목 50)
+# ⑥ 속성 패널(목차 고름 → [data-toc] · 칸 data-tocn - 84adbfb 에서 표의 data-pt · data-ptn 과 나눔) 수준 4 · 1 · 3 · 제목 글 '차례' → 블록 · 항목 · 머리 행 / 실제 Del → 목차 지워짐 / 실행 취소 → 되돌아옴(같은 id · 제목 '차례' · 항목 50)
 # ⑦ 편집기 경로 내보내기(#btnExport → 'Word 문서 (.docx)' - NexaExport.run) → 요청 본문 {tocPages} = 화면 번호(50개) · document.xml PAGEREF 결과 = 화면 번호 ·
 #    settings.xml 에 updateFields 없음 · TOC \o "1-3" · 다시 가져오기(POST /api/decks import) = toc 블록 하나(title '차례') · 결과 문단 없음 · 블록 차례 같음
 # ⑧ 목차 없는 문서(실제 Del 로 지운 뒤)의 내보내기 요청 = 본문 없음 · 슬라이드(index.html) · 시트(sheet.html) 내보내기 요청도 본문 없음(공용 nexa-export.js) - 서버 응답은 모의
@@ -100,7 +100,7 @@ const numOf=(k)=>{const b=boxes()[k]; const n=b&&b.querySelector('.pg-num'); ret
 const pgBad=()=>items().map(i=>({bid:i.bid,got:i.no,k:pageOf(el(i.bid)),want:numOf(pageOf(el(i.bid)))})).filter(x=>x.k<0||x.got!==x.want);
 const stable=async(ms)=>{let a='',n=0; const t0=Date.now(); while(Date.now()-t0<(ms||8000)){ const b=J(items())+'|'+boxes().length; if(b===a){ if(++n>=5) return true; } else {a=b; n=0;} await w(120);} return false;};
 const ptab=async()=>{const t=q('#sideTabs [data-stab="props"]'); if(t&&!t.classList.contains('on')){ t.click(); await until(()=>q('#sideTabs [data-stab="props"].on'),3000); await w(200);} };
-const pickToc=async()=>{const t=tocEl(); if(!t) throw new Error('목차 요소 없음'); const h=t.querySelector('tr.pg-toc-head td')||t; h.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true})); await w(200); await ptab(); return await until(()=>q('#sp-props [data-pt] select[data-ptn="levels"]'),3000);};
+const pickToc=async()=>{const t=tocEl(); if(!t) throw new Error('목차 요소 없음'); const h=t.querySelector('tr.pg-toc-head td')||t; h.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true})); await w(200); await ptab(); return await until(()=>q('#sp-props [data-toc] select[data-tocn="levels"]'),3000);};
 """
 BARE = H
 
@@ -137,8 +137,9 @@ J_ = lambda o: json.dumps(o, ensure_ascii=False)  # noqa: E731
 
 # ① 목차 넣기
 S1 = r"""const EXP=%s, NO=%s;
-await sel('a1',2); const tb0=q('#tools [data-act="toc"]'); if(!tb0) return '도구줄에 toc 없음'; tb0.click();
-const mb=await until(()=>menuBtn('제목 1~3'),3000); if(!mb) return J({menu:qa('.menu button').map(b=>b.textContent)}); const labs=qa('.menu button').map(b=>b.textContent.trim()); mb.click();
+await sel('a1',2); const tb0=q('#tools [data-act="xref"]'); if(!tb0) return '도구줄에 xref(삽입) 없음'; tb0.click();
+const mt=await until(()=>menuBtn('목차 넣기'),3000); if(!mt) return J({menu:qa('.menu button').map(b=>b.textContent)}); mt.click(); await w(300);
+const mb=await until(()=>menuBtn('제목 1~3'),3000); if(!mb) return J({menu:qa('.menu button').map(b=>b.textContent)}); const labs=qa('.menu button:not([data-back])').map(b=>b.textContent.trim()); mb.click();
 await until(()=>tocEl()&&items().length,5000); await stable(); await saved();
 const bs=B(), i=bs.findIndex(b=>b.type==='toc'), t=bs[i]||{};
 const r={labs, keys:Object.keys(t).sort(), at:bs[i-1]&&bs[i-1].id, next:bs[i+1]&&bs[i+1].type==='p'&&!txt(bs[i+1]), n:tocB().length, head:((tocEl()||document).querySelector('tr.pg-toc-head')||{}).textContent, ent:ent(), nos:nos(), bad:pgBad(), pages:boxes().length, ce:(tocEl()||{}).contentEditable};
@@ -188,9 +189,9 @@ return J(r.s)===J(['h1c',0,'h1c',0])&&!r.pick&&r.vis&&r.foc||J(r);"""
 # ⑥ 속성 패널 · Del · 실행 취소
 S6A = r"""const L1=%s, N=%d, N4=%d;
 if(!await pickToc()) return J({pick:S.pick,tab:(q('#sideTabs .on')||{}).dataset, props:(q('#sp-props')||{}).textContent});
-const tid=tocB()[0].id; const sp=()=>q('#sp-props [data-pt]');
-const ch=async(n,v)=>{const x=q('#sp-props [data-pt] [data-ptn="'+n+'"]'); if(!x) throw new Error('속성 '+n+' 없음'); x.value=String(v); x.dispatchEvent(new Event('change',{bubbles:true})); await w(300); await stable();};
-const r={pt:sp()&&sp().dataset.pt===tid, lv0:q('#sp-props [data-ptn="levels"]').value, ti0:q('#sp-props [data-ptn="title"]').value};
+const tid=tocB()[0].id; const sp=()=>q('#sp-props [data-toc]');
+const ch=async(n,v)=>{const x=q('#sp-props [data-toc] [data-tocn="'+n+'"]'); if(!x) throw new Error('속성 '+n+' 없음'); x.value=String(v); x.dispatchEvent(new Event('change',{bubbles:true})); await w(300); await stable();};
+const r={pt:sp()&&sp().dataset.toc===tid, lv0:q('#sp-props [data-tocn="levels"]').value, ti0:q('#sp-props [data-tocn="title"]').value};
 await ch('levels',4); r.l4={b:pick(blk(tid),['levels','title']), n:items().length, h4:items().filter(i=>i.lv===4).map(i=>i.bid)};
 await ch('levels',1); r.l1={b:pick(blk(tid),['levels']), ent:ent(), lvs:tocEl().dataset.levels};
 await ch('levels',3); r.l3={has:'levels' in blk(tid), n:items().length};
@@ -257,14 +258,14 @@ def build():
     pg_url = f"/studio/page.html?deck={DECK}"
     N = len(EXP3) + MANY
     P1 = [
-        step("① 도구줄 [목차](data-act=toc) → 메뉴 '제목 1~2 · 1~3 (기본) · 1~4 · 1~6' 중 1~3 → a1 뒤에 블록 {id,type:'toc'} + 빈 문단 · 머리 행 '목차' · 항목(data-bid · data-lv · 글) = 제목 1~3 일곱 개 · "
+        step("① 도구줄 [삽입](data-act=xref) › 목차 넣기 › 수준 메뉴 '제목 1~2 · 1~3 (기본) · 1~4 · 1~6' 중 1~3 → a1 뒤에 블록 {id,type:'toc'} + 빈 문단 · 머리 행 '목차' · 항목(data-bid · data-lv · 글) = 제목 1~3 일곱 개 · "
              "쪽 번호 칸 = 제목 블록이 화면에서 놓인 쪽(#covers .pg-pagebox) = 1 1 1 2 2 3 3 · 3쪽 · 목차 글 편집 불가", S1),
         step("② 쪽 설정 - 쪽 번호 아래 가운데 · 꼴 I · 시작 3 → 목차 번호 III III III IV IV V V = 그 쪽 꼬리말 .pg-num 글", S2),
         step("③ h2a 끝에서 실제 입력 ' 고침' → 항목 글 바로 '1.1 둘째 수준 고침' · x3 를 제목 2 로(#selStyle) → 항목 하나 더(x3 · 수준 2 · V) · 번호 = 화면 쪽", S3, pre=S3_PRE, cdp=INS(" 고침", 600)),
         step(f"④ z9 끝에서 실제 Enter + 글 {MANY}번 → 범위를 제목 2 로 → 항목 {N}개 · 목차가 쪽을 넘어 행 단위로 나뉨(tr.pg-gaprow · 쪽 경계에 걸친 행 없음 · 쪽 차례 그대로) · 제목 행 되풀이 없음(pg-headrep 0) · "
              "모든 번호 = 그 제목이 놓인 쪽의 꼬리말 번호", S4, pre=S4_PRE, cdp=S4_CDP, timeout=90000),
         step("⑤ 목차 항목 '3장 끝' 실제 클릭 → 캐럿이 h1c 머리(0) · 고른 블록 없음 · 제목이 화면 안 · 초점 본문", S5, cdpjs=S5_CDP),
-        step(f"⑥ 목차 고름(mousedown) → 속성 패널 [data-pt] 수준 3 · 제목 '목차' → 수준 4(항목 {EXP6_L4} · h4a 수준 4) → 수준 1(제목 1 셋) → 수준 3(levels 필드 없음 · {N}) → 제목 글 '차례'(머리 행 · title)", S6A),
+        step(f"⑥ 목차 고름(mousedown) → 속성 패널 [data-toc] 수준 3 · 제목 '목차' → 수준 4(항목 {EXP6_L4} · h4a 수준 4) → 수준 1(제목 1 셋) → 수준 3(levels 필드 없음 · {N}) → 제목 글 '차례'(머리 행 · title)", S6A),
         step("⑥ 목차 고르고 초점을 뺀 뒤 실제 Delete → 목차 블록 · 요소 없음 · 다른 블록 그대로", S6B, pre=S6B_PRE, cdp=DELETE),
         step(f"⑥ 실행 취소(도구줄 ↶) → 목차가 같은 id 로 a1 뒤에 · title '차례' · 항목 {N} · 번호 = 화면 쪽", S6C),
         step(f"⑦ 편집기 내보내기(#btnExport → 'Word 문서 (.docx)' - NexaExport.run · 받기는 가로챔) → 요청 본문 {{tocPages}} = 화면 번호 {N}개 · document.xml 목차 링크마다 PAGEREF 결과 = 화면 번호 · "
