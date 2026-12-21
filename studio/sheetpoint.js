@@ -81,19 +81,36 @@
     if (m[2] && m[4]) { const cc = !!m[1], rr = !!m[3]; return cc && rr ? 1 : !cc && rr ? 2 : cc && !rr ? 3 : 0; }
     return m[1] || m[3] ? 1 : 0;
   }
-  /** F4 - 커서(s..e)가 걸친(또는 바로 뒤의) 참조의 절대/상대를 다음 단계로. → {text, s, e(커서 = 참조 끝)} · 참조가 없으면 null */
+  /** F4(Excel) - 절대/상대 순환 A1 → $A$1 → A$1 → $A1 → A1(열 · 행 전체는 A:A ↔ $A:$A 두 단계).
+   *  캐럿(s === e)이 참조의 앞 · 안 · 바로 뒤에 닿아 있으면 그 참조 · 글을 골라 두었으면(s < e) 선택에 걸친 참조 모두를 한꺼번에 -
+   *  다음 단계는 첫 참조의 첫 끝에서 정하고 모든 참조의 모든 끝을 그 꼴로(범위의 두 끝이 달랐어도 맞춘다). 탭 앞머리 · 글 상수 안 · 함수 이름(LOG10() · 이름 정의는 건드리지 않음.
+   *  → {text, s, e, sel} - 캐럿이면 s..e = 바뀐 참조(커서는 e) · 선택이면 sel = true 이고 s..e = 다시 고를 구간 · 닿은 참조가 없으면 null */
   function cycleAbs(text, s, e) {
     text = String(text); if (!isFormula(text)) return null; if (e == null) e = s;
-    const m0 = mask(text); let m; TOKEN_RE.lastIndex = 0;
+    const m0 = mask(text), toks = []; let m; TOKEN_RE.lastIndex = 0;
     while ((m = TOKEN_RE.exec(m0))) {
       const a = m.index, b = a + m[0].length;
-      if (!(s <= b && e >= a)) continue;
-      const pre = m[1] || "", body = text.slice(a + pre.length, b), parts = body.split(":");
-      const cells = parts.every((p) => /[A-Za-z]/.test(p) && /\d/.test(p)), st = (partState(parts[0]) + 1) % (cells ? 4 : 2);
-      const nb = parts.map((p) => cyclePart(p, st)).join(":"), t = text.slice(0, a) + pre + nb + text.slice(b);
-      return { text: t, s: a, e: a + pre.length + nb.length };
+      if (s === e ? s >= a && s <= b : a < e && s < b) toks.push({ a, b, pre: m[1] || "" });
+      if (s === e && toks.length) break;
     }
-    return null;
+    if (!toks.length) return null;
+    const body0 = text.slice(toks[0].a + toks[0].pre.length, toks[0].b), p0 = body0.split(":")[0];
+    const isCell = (p) => /[A-Za-z]/.test(p) && /\d/.test(p);
+    let ac, ar;  // 다음 단계 - 열 $ · 행 $
+    if (isCell(p0)) { const st = (partState(p0) + 1) % 4; [ac, ar] = [[false, false], [true, true], [false, true], [true, false]][st]; }
+    else { const abs = !/^\$/.test(p0); ac = ar = abs; }
+    const one = (p) => { const mm = /^\$?([A-Za-z]{1,3})?\$?(\d+)?$/.exec(p); if (!mm) return p; const col = mm[1], row = mm[2];
+      if (col && row) return (ac ? "$" : "") + col + (ar ? "$" : "") + row; if (col) return (ac ? "$" : "") + col; return (ar ? "$" : "") + row; };
+    let out = "", at = 0, delta = 0, first = 0, last = 0;
+    toks.forEach((k, i) => {
+      const body = text.slice(k.a + k.pre.length, k.b), nb = body.split(":").map(one).join(":"), na = k.a + delta;
+      out += text.slice(at, k.a) + k.pre + nb; at = k.b;
+      if (i === 0) first = na;
+      delta += nb.length - body.length; last = k.b + delta;
+    });
+    out += text.slice(at);
+    if (s === e) return { text: out, s: first, e: last, sel: false };
+    return { text: out, s: Math.min(s, toks[0].a), e: Math.max(e, toks[toks.length - 1].b) + delta, sel: true };
   }
   /** 칸을 누르면 바꿀 참조 구간(Excel - 캐럿이 참조 바로 뒤 · 안이거나 참조를 골라 둔 채 칸을 누르면 그 참조를 누른 칸으로 바꾼다).
    *  참조 = TOKEN_RE(편집 중 색 테두리 fmlRefs 와 같은 꼴 - A1 · $A$1 · A1:B3 · A:A · 5:5 · 탭!A1 · '탭 이름'!A1:B2 · 글 상수 안은 아님 · 함수 이름 · 이름 정의는 아님).
