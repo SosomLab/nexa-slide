@@ -367,7 +367,7 @@ const importNoWarn=async(file,title)=>{const id0=S.id; const [dl,stopD]=watchDlg
 const glyphs=(id)=>{const h=E(id).innerHTML; return [...h.matchAll(/class="rs-bu"[^>]*>([^<]*)</g)].map(m=>m[1]);};
 const pads=(id)=>{const h=E(id).innerHTML; return [...h.matchAll(/class="rs-p" style="[^"]*padding-left:([\d.]+)px/g)].map(m=>+m[1]);};
 const hostBg=()=>{const s=q('#host .rs-slide'); return s?s.getAttribute('style')||'':'';};
-const thumbBg=(i)=>{const s=q('#left .thumb[data-i="'+i+'"] .rs-slide'); return s?s.getAttribute('style')||'':'';};
+const thumbBg=(i)=>{const s=q('#left .thumb[data-i="'+i+'"] .rs-slide'); const h2=(n)=>(+n).toString(16).padStart(2,'0').toUpperCase(); return s?(s.getAttribute('style')||'').replace(/rgb\((\d+), (\d+), (\d+)\)/g,(m,r,g,b)=>'#'+h2(r)+h2(g)+h2(b)).replace(/rgba\([^)]*\)/g,m=>m.replace(/ /g,'')).replace(/background: /g,'background:'):'';};
 const getDeck=async(id)=>await (await fetch('/api/deck/'+encodeURIComponent(id),{cache:'no-store'})).json();
 const exportOf=async(id)=>{const ex=await (await fetch('/api/export/'+encodeURIComponent(id),{method:'POST'})).json(); if(!ex.url) return null; const buf=new Uint8Array(await (await fetch(ex.url)).arrayBuffer()); return buf[0]===0x50&&buf[1]===0x4b?buf:null;};
 const canon=(d,skip)=>JSON.parse(J((d.slides||[]).map(s=>({bg:s.bg??null,section:s.section??null,elements:s.elements||[]})),(k,v)=>skip.includes(k)?undefined:(k==='image'&&typeof v==='string'?v.split('/').pop():v)));
