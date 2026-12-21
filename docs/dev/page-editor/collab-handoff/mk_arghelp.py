@@ -144,10 +144,10 @@ return (s.v==="=SUM('SUM표'!"&&s.edit&&s.ss===s.v.length)||J(s);"""
 # 7 맞물림 - 값 제안 목록이 열린 채 칸 누름 · Ctrl+누름 · 목록 없이 ↓
 S7A = r"""const s=st();
 return (s.v==='=SUBTOTAL('&&s.vis&&s.items.length===22&&s.items.includes('109')&&s.items.includes('7')&&s.items.includes('111')&&J(s.sigB)===J(['함수 번호']))||J({s,n:s.items.length});"""
-S7B_CDP = r"""return CLK(td(1,1));"""
+S7B_CDP = r"""const g=q("#gridWrap"); if(g){g.scrollLeft=0; g.scrollTop=0;} return CLK(td(1,1));"""
 S7B = r"""const s=st(), hit=window.__hit;
 return (s.v==='=SUBTOTAL(B2'&&s.edit&&J(s.er)===J([5,5])&&s.ae==='editor'&&s.pt===s.v&&s.vis&&!s.items.length&&J(s.sigB)===J(['함수 번호']))||J({s,hit});"""
-S7C_CDP = r"""return CLK(td(2,2),2);"""
+S7C_CDP = r"""const g=q("#gridWrap"); if(g){g.scrollLeft=0; g.scrollTop=0;} return CLK(td(2,2),2);"""
 S7C = r"""const s=st(), hit=window.__hit;
 return (s.v==='=SUBTOTAL(B2,C3'&&s.edit&&J(s.er)===J([5,5])&&s.ae==='editor'&&s.pt===s.v&&s.vis&&J(s.sigB)===J(['범위1'])&&!s.items.length)||J({s,hit});"""
 S7D = r"""const s=st();
