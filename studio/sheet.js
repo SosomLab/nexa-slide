@@ -1796,7 +1796,7 @@
     const sh = sheet(), k = key(S.cur.r, S.cur.c);
     S.edit = { r: S.cur.r, c: S.cur.c, mode, orig: rawText(sh, k) };
     if (FOPT) fillOptHide();  // 무엇인가 입력하면 자동 채우기 옵션 단추는 사라진다(엑셀과 같다)
-    const e = ED(); e.classList.add("on");
+    const e = ED(); e.classList.add("on"); { const H = $("#fillHandle"); if (H) H.hidden = true; }  // 편집 중에는 채우기 핸들을 감춘다(renderSel 의 H.hidden = !!S.edit 와 같게 - 다시 그리기 전에도)
     if (text !== undefined) e.value = text; else e.value = S.edit.orig;
     focusGrid(); const n = e.value.length; e.setSelectionRange(n, n);
     placeEditor(); $("#fxIn").value = e.value;
@@ -3329,9 +3329,9 @@
   function onGridDown(e) {
     if (e.button !== 0 && e.button !== 2) return;
     if (e.target.closest("#shapeEd")) return;  // 도형 글 편집 칸 안 - 글 고르기 · 커서 옮기기는 그 칸 몫(칸 고르기 · 격자 초점으로 가지 않게)
-    if (S.edit && e.target === ED()) { if (e.button === 0) S.edit.mode = "edit"; return; }  // 편집 중인 칸 안을 눌렀다 - 커서 옮기기(편집 확정이 아니다 · Excel 처럼 '편집' 상태가 되어 화살표가 커서를 옮긴다)
+    if (S.edit && e.target === ED()) { if (e.button === 0) { S.edit.mode = "edit"; S.edit.point = null; } return; }  // 기본 동작(캐럿 · 끌어 고르기 · 두 번 = 낱말)은 살린다(preventDefault 없음) · 넣던 참조(point)는 끝  // 편집 중인 칸 안을 눌렀다 - 커서 옮기기(편집 확정이 아니다 · Excel 처럼 '편집' 상태가 되어 화살표가 커서를 옮긴다)
     if (e.target.closest("#fillOptBtn")) { e.preventDefault(); e.stopPropagation(); if (e.button === 0) fillOptMenu(); return; }  // 자동 채우기 옵션 - 칸 고르기로 가지 않게
-    if (e.button === 0 && e.target.closest("#fillHandle")) { startFill(e); return; }
+    if (e.button === 0 && e.target.closest("#fillHandle")) { if (S.edit) { e.preventDefault(); return; } startFill(e); return; }  // 편집 중에는 채우기 핸들이 없다(Excel) - 편집기 모서리 옆에 남은 핸들을 눌러도 확정하지 않는다
     const rzc = e.target.closest("[data-rzc]"), rzr = e.target.closest("[data-rzr]");
     if (rzc || rzr) { e.preventDefault(); startResize(e, rzc ? "c" : "r", +(rzc || rzr).dataset[rzc ? "rzc" : "rzr"]); return; }
     const td = e.target.closest("td[data-r]"), thc = e.target.closest("th[data-col]"), thr = e.target.closest("th[data-row]");
@@ -3722,7 +3722,7 @@
     W.addEventListener("contextmenu", (e) => { if (e.target.closest("#fillOptBtn")) { e.preventDefault(); return; } gridMenu(e); });
     W.addEventListener("dblclick", (e) => {
       if (e.target.closest("#fillOptBtn")) { e.preventDefault(); return; }
-      if (e.target.closest("#fillHandle")) { e.preventDefault(); if (performance.now() - fillDblAt > 800) fillDownAuto(); return; }  // 두 번째 누름에서 이미 채웠으면 건너뛴다(합성 dblclick 만 온 경우는 여기서 채운다)
+      if (e.target.closest("#fillHandle")) { e.preventDefault(); if (!S.edit && performance.now() - fillDblAt > 800) fillDownAuto(); return; }  // 두 번째 누름에서 이미 채웠으면 건너뛴다(합성 dblclick 만 온 경우는 여기서 채운다)
       const rz = e.target.closest("[data-rzc]"); if (rz) { e.preventDefault(); autoFitCols(+rz.dataset.rzc); return; }  // 열 경계 두 번 = 내용에 맞춤(고른 열 모두)
       const rr = e.target.closest("[data-rzr]"); if (rr) { e.preventDefault(); autoFitRows(+rr.dataset.rzr); return; }  // 행 경계 두 번 = 기본 높이(줄바꿈 칸은 줄 수만큼)
       const td = e.target.closest("td[data-r]"); if (td) { e.preventDefault(); startEdit("edit"); }
@@ -3765,7 +3765,7 @@
     // 입력줄에서 치기 시작하면 그 칸의 편집이 시작된다(S.edit - 칸 안 편집과 같은 상태: 칸에도 같은 글이 보이고 · 칸을 누르면 참조(point)나 확정 · Esc 취소).
     // 전에는 입력줄만 바뀌고 S.edit 이 없어 다른 칸을 누르면 친 글이 사라졌다. 보호된 잠긴 칸이면 전처럼 시작하지 않는다
     fx.addEventListener("input", () => {
-      if (!S.edit && S.deck && !lockedIn({ r1: S.cur.r, c1: S.cur.c, r2: S.cur.r, c2: S.cur.c })) { S.edit = { r: S.cur.r, c: S.cur.c, mode: "edit", orig: rawText(sheet(), key(S.cur.r, S.cur.c)) }; ED().classList.add("on"); }
+      if (!S.edit && S.deck && !lockedIn({ r1: S.cur.r, c1: S.cur.c, r2: S.cur.r, c2: S.cur.c })) { S.edit = { r: S.cur.r, c: S.cur.c, mode: "edit", orig: rawText(sheet(), key(S.cur.r, S.cur.c)) }; ED().classList.add("on"); const H = $("#fillHandle"); if (H) H.hidden = true; }
       if (S.edit) { ED().value = fx.value; placeEditor(); } else fmlHl();
     });
     fx.addEventListener("blur", (e) => { if (S.edit && e.relatedTarget !== ED() && !(e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest("#fxSplit, #fxTog"))) endEdit(true); setTimeout(fmlHl, 0); });  // 다른 곳으로 초점이 가면 넣는다(칸 안 편집기의 blur 와 같다 - 칸 안으로 옮길 때만 이어서)

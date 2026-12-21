@@ -1482,7 +1482,7 @@
   document.addEventListener("input", (e) => { if (isFml(e.target) && !e.isComposing) { AC.i = 0; setTimeout(acUpdate, 0); } }, true);
   document.addEventListener("compositionend", (e) => { if (isFml(e.target)) { AC.i = 0; setTimeout(acUpdate, 0); } }, true);
   document.addEventListener("keyup", (e) => { if (isFml(e.target) && !e.isComposing && /^(Arrow(Left|Right|Up|Down)|Home|End)$/.test(e.key)) acUpdate(); }, true);
-  document.addEventListener("mouseup", (e) => { if (isFml(e.target)) setTimeout(acUpdate, 0); }, true);
+  document.addEventListener("mouseup", (e) => { if (isFml(e.target) || isFml(document.activeElement)) setTimeout(acUpdate, 0); }, true);  // 편집기 안에서 끌다 밖에서 놓아도(대상은 다른 칸) 캐럿 · 고른 글에 맞춘다
   document.addEventListener("focusin", (e) => { if (e.target === $("#fxIn")) setTimeout(acUpdate, 0); }, true);
   /** 칸 · 열/행 머리를 눌러 참조를 넣을 자리인가(sheetpoint canRef) - 그러면 이 mousedown 의 기본 동작(초점 옮기기 → 편집기 blur → 확정)을 여기서 먼저 막는다 */
   function acPointDown(e) {

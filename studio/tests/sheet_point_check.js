@@ -92,5 +92,20 @@ eq("S 에 새 최상위 필드 없음(point 는 S.edit 안)", /\bS\.point\b/.tes
   eq("유효성 '중지' - 같은 문서 판정은 id(undo 가 S.deck 을 새 객체로) · 그 칸을 다시 편집(친 글 그대로)", /const id0 = S\.id, ti = S\.ti;/.test(dv) && /if \(S\.id !== id0 \|\| S\.ti !== ti \|\| S\.edit\) return; selectCell\(r, c\); startEdit\("edit", text\);/.test(dv) && !/S\.deck !== d0|S\.deck === d0/.test(dv), true);
   eq("입력줄 Enter/Tab 확정도 유효성(dvAfter)", /mutate\(\(\) => setInput\(sheet\(\), k, tv\)\); dvAfter\(r0, c0, tv\);/.test(js), true);
 }
+{  // 편집 중 편집기 글을 누르기(0.26.32 사용자 보고 - 두 번 눌러 연 뒤 다시 누르면 편집이 닫힘)
+  const gd = js.slice(js.indexOf("  function onGridDown("), js.indexOf("\n  }", js.indexOf("  function onGridDown(")));
+  const edLine = (gd.match(/\n    if \(S\.edit && e\.target === ED\(\)\)[^\n]*/) || [""])[0];
+  eq("편집기를 누름 - onGridDown 맨 앞에서 '편집' 상태 · point 끝 · 기본 동작(캐럿 · 끌어 고르기 · 낱말) 살림(preventDefault · endEdit 없음)", [!!edLine, /S\.edit\.mode = "edit"; S\.edit\.point = null;/.test(edLine), /preventDefault\(|endEdit\(/.test(edLine.replace(/\/\/.*$/, "")), gd.indexOf(edLine) < gd.indexOf("endEdit(")], [true, true, false, true]);
+  eq("편집기를 누름 - sheetx capture 안전망은 칸 · 머리만(편집기 textarea 는 막지 않음)", /e\.target\.closest\("#gridWrap td\[data-r\], #gridWrap th\[data-col\], #gridWrap th\[data-row\]"\)/.test(fs.readFileSync(path.join(dir, "sheetx.js"), "utf8")), true);
+  const dbl = js.slice(js.indexOf('W.addEventListener("dblclick"'), js.indexOf('W.addEventListener("click"'));
+  eq("편집기 안 두 번 누름 - 칸(td)만 startEdit · 편집기는 낱말 고르기 그대로 · 편집 중 채우기 핸들 두 번은 무시", [/const td = e\.target\.closest\("td\[data-r\]"\); if \(td\) \{ e\.preventDefault\(\); startEdit\("edit"\); \}/.test(dbl), /if \(!S\.edit && performance\.now\(\) - fillDblAt > 800\) fillDownAuto\(\)/.test(dbl)], [true, true]);
+  eq("편집 중 채우기 핸들 - 눌러도 확정 안 함 · 편집을 열면 감춤(startEdit · 입력줄에서 시작)", [/closest\("#fillHandle"\)\) \{ if \(S\.edit\) \{ e\.preventDefault\(\); return; \} startFill\(e\); return; \}/.test(gd), /e\.classList\.add\("on"\); \{ const H = \$\("#fillHandle"\); if \(H\) H\.hidden = true; \}/.test(js), /ED\(\)\.classList\.add\("on"\); const H = \$\("#fillHandle"\); if \(H\) H\.hidden = true; \}/.test(js)], [true, true, true]);
+  const gm = js.slice(js.indexOf("  function gridMenu("), js.indexOf("\n  }", js.indexOf("  function gridMenu(")));
+  eq("편집기 위 오른쪽 클릭 - 칸 메뉴 대신 브라우저 글 메뉴(td · th 가 아니면 그냥 돌아감) · onGridDown 오른쪽은 편집기면 확정 안 함", [/if \(!e\.target\.closest\("td, th"\)\) return;/.test(gm), /if \(S\.edit && e\.target === ED\(\)\)/.test(gd.slice(0, gd.indexOf("e.button === 2")))], [true, true]);
+  eq("칸 안 편집기 ↔ 입력줄 - blur 확정은 서로 옮길 때 타지 않음(relatedTarget)", [/ed\.addEventListener\("blur", \(e\) => \{ if \(S\.edit && e\.relatedTarget !== \$\("#fxIn"\)\) endEdit\(true\); \}\);/.test(js), /fx\.addEventListener\("blur", \(e\) => \{ if \(S\.edit && e\.relatedTarget !== ED\(\)/.test(js)], [true, true]);
+  const lay = (id) => html.indexOf(`id="${id}"`);
+  eq("편집기 층 - #edLay 가 그림 · 선택 · 참조 층보다 뒤(같은 z 면 위) · #editor z-index 2 · 켜졌을 때만 누름을 받음", [lay("edLay") > lay("draws") && lay("edLay") > lay("selLay") && lay("edLay") > lay("refMarks"), /#editor \{ position: absolute; z-index: 2;/.test(html), /#editor\.on \{ opacity: 1; pointer-events: auto; \}/.test(html)], [true, true, true]);
+  eq("편집기 크기 - 칸(합친 칸)보다 작지 않음(min-width · height) - 편집 중인 칸의 어디를 눌러도 편집기", /minWidth: R\.w \+ 3 \+ "px", width: R\.w \+ 3 \+ "px", height: Math\.max\(R\.h \+ 3, 26\) \+ "px"/.test(js), true);
+}
 console.log(`\n${n - bad}/${n} 통과`);
 process.exit(bad ? 1 : 0);
