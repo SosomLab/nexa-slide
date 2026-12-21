@@ -307,8 +307,8 @@
   /** 값 제안 - 그 인수의 값 목록을 이미 친 글(prefix)로 거른다(대소문자 · 앞 따옴표 무시). 목록이 없으면 [] */
   function suggest(fn, slot, prefix) {
     const I = info(fn), a = I && I.args[slot]; if (!a || !a.vals) return [];
-    const p = String(prefix || "").trim().replace(/^"/, "").toUpperCase();
-    return a.vals.filter(([v]) => String(v).replace(/^"/, "").toUpperCase().startsWith(p)).map(([v, d]) => ({ v, d }));
+    const typed = String(prefix || "").trim().toUpperCase(), p = typed.replace(/^"/, "");
+    return a.vals.filter(([v]) => String(v).replace(/^"/, "").toUpperCase().startsWith(p) && String(v).toUpperCase() !== typed).map(([v, d]) => ({ v, d }));  // 이미 그 값을 다 쳤으면 뺀다(남는 것이 없으면 목록 없음 → Enter = 칸 확정)
   }
   // ---------------------------------------------------------------- 자동 완성 후보(함수 · 이름 · 표 · 열 · 탭 · 값)
   /** 탭 이름을 수식에 쓸 꼴 - 글자 · 숫자 · _ · . 만이고 칸 주소처럼 보이지 않으면 그대로, 아니면 '…'(' 는 '') - sheetcalc tabRef 와 같은 규칙 */
