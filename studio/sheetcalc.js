@@ -348,12 +348,17 @@
       if (out && typeof out === "object" && out.rows) return new Rng(out.rows.map((row) => row.map((x) => (x && typeof x === "object" && x.code ? new FErr(x.code) : x))));
       return out;
     }
+    /** 탭의 넘칠 수 있는 수식 칸(동적 배열 · INDEX·XLOOKUP) [[위치, 칸, INDEX·XLOOKUP 인가, 칸 순서]] - 탭마다 한 번 만든다(sheet_calc.py anchor_list 와 같다) */
+    anchorList(sh) {
+      if (!this.anchors.has(sh.id)) this.anchors.set(sh.id, Object.entries(sh.cells || {}).filter(([k, raw]) => raw && typeof raw === "object" && raw.f && parseRef(k) && (this.isDyn(raw) || this.isSoft(raw))).map(([k, raw], n) => [parseRef(k), k, !this.isDyn(raw), n]));
+      return this.anchors.get(sh.id);
+    }
     /** 빈 칸(또는 넘친 칸)의 값 - 왼쪽 위의 동적 배열 수식을 먼저 계산해 넘친 값이 있으면 그것 */
     spilled(sh, r, c) {
-      if (!this.anchors.has(sh.id)) this.anchors.set(sh.id, Object.entries(sh.cells || {}).filter(([k, raw]) => raw && typeof raw === "object" && raw.f && parseRef(k) && (this.isDyn(raw) || this.isSoft(raw))).map(([k, raw], n) => [parseRef(k), k, !this.isDyn(raw), n]));
       // 아직 계산하지 않은 기준 칸만 행 순서로(todo) - 이분으로 이 칸보다 위(ar ≤ r)인 앞부분만 보고, 계산이 끝난 것은 빼 나간다. 고르는 순서는 칸 순서 그대로(n)
       let todo = this.todo.get(sh.id);
-      if (!todo) { todo = this.anchors.get(sh.id).filter((a) => !this.memo.has(sh.id + "!" + a[1])).sort((a, b) => a[0][0] - b[0][0] || a[3] - b[3]); this.todo.set(sh.id, todo); }
+      if (!todo) { todo = this.anchorList(sh).filter((a) => !this.memo.has(sh.id + "!" + a[1])).sort((a, b) => a[0][0] - b[0][0] || a[3] - b[3]); this.todo.set(sh.id, todo); }
+      if (!todo.length) { const hit = this.spill.get(sh.id + "!" + r + "," + c); return hit ? hit[0] : null; }  // 계산을 기다리는 기준 칸이 없다(넘침이 없는 탭 · 다 계산했다) - 고르기·지우기가 할 일이 없으니 넘친 값만 본다(결과 같음)
       const upto = (rows) => { let lo = 0, hi = rows.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (rows[mid][0][0] <= r) lo = mid + 1; else hi = mid; } return lo; };
       const pick = todo.slice(0, upto(todo)).filter((a) => a[0][1] <= c).sort((a, b) => a[3] - b[3]);
       for (const [, k, soft] of pick) {

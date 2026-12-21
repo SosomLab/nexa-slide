@@ -596,18 +596,26 @@ class Calc:
         tab = None if s is sh else s.get("name")
         return ("ref", tab, ra, ca) if ra == rb and ca == cb else ("range", tab, ra, ca, rb, cb)
 
-    def spilled(self, sh, r, c):
-        """빈 칸(또는 넘친 칸)의 값 - 왼쪽 위의 동적 배열 수식을 먼저 계산해 넘친 값이 있으면 그것."""
+    def anchor_list(self, sh):
+        """탭의 넘칠 수 있는 수식 칸(동적 배열 · INDEX·XLOOKUP) [(위치, 칸, INDEX·XLOOKUP 인가, 칸 순서)] - 탭마다 한 번 만든다."""
         sid = sh.get("id")
         if sid not in self.anchors:
             anchors = [(p, k, not self.is_dyn(raw)) for k, raw in (sh.get("cells") or {}).items()
                        if isinstance(raw, dict) and raw.get("f") and (self.is_dyn(raw) or self.is_soft(raw)) and (p := parse_ref(k))]
             self.anchors[sid] = [(p, k, sft, n) for n, (p, k, sft) in enumerate(anchors)]
+        return self.anchors[sid]
+
+    def spilled(self, sh, r, c):
+        """빈 칸(또는 넘친 칸)의 값 - 왼쪽 위의 동적 배열 수식을 먼저 계산해 넘친 값이 있으면 그것."""
+        sid = sh.get("id")
         # 아직 계산하지 않은 기준 칸만 행 순서로(todo) - 이분으로 이 칸보다 위(ar ≤ r)인 앞부분만 보고, 계산이 끝난 것은 빼 나간다. 고르는 순서는 칸 순서 그대로(n)
         todo = self.todo.get(sid)
         if todo is None:
-            todo = sorted((a for a in self.anchors[sid] if (sid, a[1]) not in self.memo), key=lambda a: (a[0][0], a[3]))
+            todo = sorted((a for a in self.anchor_list(sh) if (sid, a[1]) not in self.memo), key=lambda a: (a[0][0], a[3]))
             self.todo[sid] = todo
+        if not todo:  # 계산을 기다리는 기준 칸이 없다(넘침이 없는 탭 · 다 계산했다) - 아래 고르기·지우기가 할 일이 없으니 넘친 값만 본다(결과 같음)
+            hit = self.spill.get((sid, r, c))
+            return hit[0] if hit else None
         pick = sorted((a for a in todo[:bisect.bisect_right(todo, r, key=lambda a: a[0][0])] if a[0][1] <= c), key=lambda a: a[3])
         for _, k, sft, _ in pick:
             if (sid, k) in self.memo or (sid, k) in self.busy:
