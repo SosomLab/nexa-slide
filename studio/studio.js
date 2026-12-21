@@ -766,7 +766,7 @@
   // 서식 복사(🖌) - 요소 종류마다 "서식"으로 치는 키. 복사한 뒤 다른 요소를 클릭하면 같은 종류의 키만 옮긴다(없는 값은 지움). Ctrl+Shift+C / Ctrl+Shift+V 도 같다
   const STYLE_KEYS = (x) => {
     if (isLine(x) || x.type === "curve") return ["color", "width", "dash", "head"];
-    if (x.type === "bullets") return ["size", "subSize", "lineHeight", "color", "subColor", "dot", "marker", "subMarker", "gap", "subGap", "spread", "pad", "shadow", "face"];
+    if (x.type === "bullets") return ["size", "subSize", "lineHeight", "color", "subColor", "dot", "marker", "subMarker", "gap", "subGap", "spread", "pad", "shadow", "face", "spaceBefore", "indentLeft"];
     if (x.type === "table") return ["size", "font", "face", "colFont", "headFill", "headColor", "rule", "gridLines", "shadow"];
     if (x.type === "table-obj") return ["style", "face", "shadow"];
     if (x.type === "image") return ["effect", "effectLevel", "effectColor", "frameColor", "frameWidth", "opacity", "shadow", "border"];
@@ -774,7 +774,7 @@
     if (x.type === "icon") return ["fill", "color", "shadow"];
     if (x.type === "code") return ["size", "lineHeight", "lineNo", "radius"];
     if (x.type === "plan") return ["size", "lineHeight", "fill", "color", "pad", "radius"];
-    return ["size", "bold", "color", "font", "face", "align", "valign", "lineHeight", "wrap", "fill", "stroke", "strokeWidth", "strokeDash", "radius", "shadow", "pad"];  // text·pill·rect·ellipse·shape
+    return ["size", "bold", "color", "font", "face", "align", "valign", "lineHeight", "wrap", "fill", "stroke", "strokeWidth", "strokeDash", "radius", "shadow", "pad", "spaceBefore", "spaceAfter", "indentLeft", "indentFirst"];  // text·pill·rect·ellipse·shape
   };
   const pickStyle = (x) => { const o = { _type: x.type }; for (const k of STYLE_KEYS(x)) if (x[k] !== undefined) o[k] = clone(x[k]); return o; };
   function applyStyle(x, st) {  // 같은 종류끼리는 전부, 다른 종류끼리는 공통 키만(글자류 ↔ 글머리 등)
@@ -823,7 +823,10 @@
     const F = $("#ftb"), el = selEl();
     if (S.mode === "edit" && S.editing && S.editing.rich) {  // 글을 고치는 중 - 고른 글에 거는 글자 서식(공용 글 편집 엔진, PG-108). 누를 때 편집 상자의 초점을 잃지 않게 mousedown 을 막는다
       const o = { cls: "ib", color: (c) => Render.color(c) };
-      F.innerHTML = NexaFormat.html(["b", "i", "u", "s", "sup", "sub"], o) + `<span class="vsep"></span>` + NexaFormat.html(["c", "hl"], { ...o, split: {} }) + `<span class="pt" style="min-width:0">고른 글에 적용 · Esc 로 끝</span>`;
+      const E = S.editing, rsz = E.rich.ed.state().marks.size;  // 고른 글자의 크기(pt - 표기 [[sz:px|글]]) · 비우면 상자 크기
+      F.innerHTML = NexaFormat.html(["b", "i", "u", "s", "sup", "sub"], o) + `<span class="vsep"></span>` + NexaFormat.html(["c", "hl"], { ...o, split: {} }) + `<span class="vsep"></span>`
+        + NexaFormat.sizeHtml({ attr: `data-f="rsize"`, list: SIZE_PT, value: rsz || "", first: String(pxPt(E.el.size || defSize(E.el))), min: 4.5, max: 300, title: "고른 글자 크기(pt) - 비우면 상자 크기", unit: "pt" })
+        + `<span class="pt" style="min-width:0">고른 글에 적용 · Esc 로 끝</span>`;
       ftbPrio(F);
       NexaFormat.sync(F, S.editing.rich.ed.state().marks);
       F.classList.add("show"); return;
@@ -849,13 +852,13 @@
         const bold = boldOf(el) && !mxB;
         h += `${vsep}<button class="ib${bold ? " on" : ""}" data-f="bold"${mxAttr(mxB)} title="굵게 (Ctrl+B)${mxB ? " - 섞임(누르면 모두 굵게)" : ""}"><b>B</b></button>`;
         const al = mxA ? "" : alOf(el);
-        h += vsep + NexaFormat.alignHtml(["left", "center", "right"], { cls: "ib", on: al, attr: (k) => `data-f="align" data-v="${k}"${mxAttr(mxA)}` });  // 정렬 단추 = 공용 그림(선택자 data-f="align" 은 그대로)
-        h += `<button class="ib" data-f="spacing" title="줄 간격·세로 정렬">↕ ▾</button>`;
+        h += vsep + NexaFormat.alignHtml(["left", "center", "right", "justify"], { cls: "ib", on: al, attr: (k) => `data-f="align" data-v="${k}"${mxAttr(mxA)}` });  // 정렬 단추 = 공용 그림(선택자 data-f="align" 은 그대로)
+        h += `<button class="ib" data-f="spacing" title="줄 간격 · 문단 간격 · 세로 정렬">↕ ▾</button>`;
         if (t === "text") h += `<button class="ib" data-f="conv" data-v="bullets" title="글머리 목록으로 바꾸기 - 줄마다 항목(앞에 공백 두 칸 = 하위 항목, 글 앞의 번호·기호는 자동 감지)">≡</button>`;
       }
       if (t === "bullets") {
         h += `${vsep}<button class="ib" data-f="marker" title="글머리 종류 - 항목 ${esc(el.marker || "●")} · 하위 ${esc(el.subMarker || "–")} (글 앞에 직접 적은 번호·기호가 우선)">${esc(el.marker === "none" ? "없음" : el.marker || "●")} ▾</button>` + sw("dot", "●", "점 색(기호 글머리)", el.dot, "primary")
-          + `<button class="ib" data-f="spacing" title="줄 높이 · 항목 간격 · 하위 크기">↕ ▾</button><button class="ib" data-f="conv" data-v="text" title="글자 상자로 바꾸기 - 항목을 줄로 펼침(하위 항목은 앞에 공백 두 칸)">T</button>`;
+          + `<button class="ib" data-f="spacing" title="줄 높이 · 항목 간격 · 문단 앞 간격 · 하위 크기">↕ ▾</button><button class="ib" data-f="conv" data-v="text" title="글자 상자로 바꾸기 - 항목을 줄로 펼침(하위 항목은 앞에 공백 두 칸)">T</button>`;
       }
       if (isTbl(el) && S.cell && S.cell.id === el.id) {  // 셀 선택 - 셀 서식·병합·행/열 삽입(고른 셀 기준)
         const n = S.cell.set.size, va = cellProp(el, "valign") || "middle";
@@ -1030,6 +1033,7 @@
     const f = t.dataset.f, el = selEl(); if (!el) return;
     const same = (x) => x.type === el.type;
     if (e.type === "change") {
+      if (f === "rsize") { richSize(t.value); return; }  // 글 편집 중 - 고른 글자 크기
       if (f === "size") mutate((x) => { x.size = +t.value > 0 ? Math.max(6, Math.min(400, ptPx(+t.value))) : defSize(x); }, (x) => SIZED.has(x.type));  // 칸은 pt · 저장은 px(전과 같은 형식)
       if (f === "csize") { const v = parseFloat(t.value); cellApply("size", v > 0 ? ptPx(v) : null); }  // 셀 크기(pt → px) - 빈 값 = 표 기본
       if (f === "width") { mutate((x) => { x.width = +t.value || 2; }, isLine); if (window.NexaColor && +t.value > 0) NexaColor.lineMerge({ w: +(+t.value * 0.75).toFixed(2) }); }  // 굵기(px) - 마지막 선 모양(pt)에도
@@ -1065,6 +1069,10 @@
       { h: "하위 항목" }, { html: `<div class="pal" style="grid-template-columns:repeat(6,auto)">${SUB_MARKER_OPTS.map(([k, l]) => `<button data-smk="${esc(k)}" class="${(el.subMarker || "–") === k ? " on" : ""}" style="width:auto;min-width:22px;padding:0 5px;background:#fff;font:12px var(--font)" title="${esc(l)}">${esc(l)}</button>`).join("")}</div>`, bind: (n) => n.addEventListener("click", (ev) => { const b = ev.target.closest("[data-smk]"); if (b) { closeMenu(); mutate((x) => setProp(x, "subMarker", b.dataset.smk), (x) => x.type === "bullets"); } }) }, "-",
       { label: "글 앞 번호·기호 감지", on: el.autoNum !== false, act: () => mutate((x) => setProp(x, "autoNum", x.autoNum === false ? "on" : "off"), (x) => x.type === "bullets") },
     ]);
+    // 문단 앞 · 뒤 간격(spaceBefore · spaceAfter - px) 고르기 - 0 = 키를 지움(기본). 지금 값이 목록에 없으면 그 값도 끼워 보인다
+    const paraGapItems = (key, label, ok) => { const cur = +el[key] || 0, list = [0, 4, 8, 12, 18, 24, 36]; if (!list.includes(cur)) list.push(cur); list.sort((x, y) => x - y);
+      return [{ h: `${label} px (지금 ${cur})` }, { html: `<div class="pal" style="grid-template-columns:repeat(8,auto)">${list.map((v) => `<button data-pg="${v}" class="${cur === v ? " on" : ""}" style="width:auto;min-width:26px;padding:0 5px;background:#fff;font:12px var(--font)">${v}</button>`).join("")}</div>`,
+        bind: (n) => n.addEventListener("click", (ev) => { const b = ev.target.closest("[data-pg]"); if (b) { closeMenu(); mutate((x) => setProp(x, key, +b.dataset.pg ? b.dataset.pg : ""), ok); } }) }]; };
     // 줄 간격 목록 = 공용(NexaFormat.LINES - 페이지 · 시트와 같은 것). 지금 값이 목록에 없으면(예: 1.3) 그 값도 끼워 보인다
     const lineList = (cur) => (NexaFormat.LINES.some((v) => Math.abs(v - cur) < 0.001) ? NexaFormat.LINES : [...NexaFormat.LINES, cur].sort((x, y) => x - y));
     if (f === "spacing" && el.type === "bullets") {
@@ -1072,6 +1080,7 @@
       openMenu(t, [
         { h: `줄 높이 (지금 ${lh})` }, ...lineList(lh).map((v) => ({ label: String(v), on: Math.abs(lh - v) < 0.001, act: () => mutate((x) => { x.lineHeight = v; }, (x) => x.type === "bullets") })), "-",
         { h: `항목 간격 px (지금 ${gap})` }, ...[0, 6, 10, 14, 20, 28, 35, 44].map((v) => ({ label: String(v), on: gap === v, act: () => mutate((x) => { x.gap = v; }, (x) => x.type === "bullets") })), "-",
+        ...paraGapItems("spaceBefore", "문단 앞 간격", (x) => x.type === "bullets"), "-",
         { h: `하위 크기 px (지금 ${el.subSize || `자동 ${sub}`})` }, ...[-6, -4, -2, 0].map((d) => { const v = (el.size || defSize(el)) + d; return { label: `${v}${d ? ` (${d})` : " (같게)"}`, on: el.subSize === v, act: () => mutate((x) => { x.subSize = v; }, (x) => x.type === "bullets") }; }), { label: "자동", on: !el.subSize, act: () => mutate((x) => { delete x.subSize; }, (x) => x.type === "bullets") },
       ]);
       return;
@@ -1111,6 +1120,7 @@
       const lh = el.lineHeight || (el.type === "text" ? 1.4 : 1.2), va = el.valign || (el.type === "text" ? "top" : "middle");
       openMenu(t, [
         { h: `줄 간격 (지금 ${lh})` }, ...lineList(lh).map((v) => ({ label: String(v), on: Math.abs(lh - v) < 0.001, act: () => mutate((x) => { x.lineHeight = v; }, (x) => TEXTY.has(x.type)) })), "-",
+        ...paraGapItems("spaceBefore", "문단 앞 간격", (x) => TEXTY.has(x.type)), "-", ...paraGapItems("spaceAfter", "문단 뒤 간격", (x) => TEXTY.has(x.type)), "-",
         { h: "세로 정렬" }, ...[["top", "위"], ["middle", "가운데"], ["bottom", "아래"]].map(([k, l]) => ({ label: l, on: va === k, act: () => mutate((x) => { x.valign = k; }, (x) => TEXTY.has(x.type)) })),
       ]);
     }
@@ -1309,6 +1319,9 @@
   //   빈 값 = 키를 지움(기본 · 자동 - 전의 숫자 칸과 같다) · 섞임이면 빈 값 + data-mixed(고르지 않고 나가면 그대로)
   const szNum = (key, el, first = "기본") => { const m = mixedKey(el, key); return NexaFormat.sizeHtml({ attr: `data-k="${key}" data-pt="1"${m ? ` data-mixed="${key}"` : ""}`, list: SIZE_PT, value: m || el[key] == null ? "" : pxPt(el[key]), first: m ? "섞임" : first, min: 4.5, max: 300, title: "글자 크기(pt) - PowerPoint 와 같은 단위(저장은 px = pt ÷ 0.75)", unit: "pt" }); };
   const szRow = (label, key, el, first) => `<div class="row"><label>${label}</label>${szNum(key, el, first)}</div>`;
+  /** 문단 서식 칸(px) - 글 요소 = 앞 · 뒤 간격 · 왼쪽 들여쓰기 · 첫 줄(음수 = 내어쓰기) / 글머리 = 앞 간격 · 왼쪽 들여쓰기(뒤 간격은 항목 간격, 내어쓰기는 글머리 폭) */
+  const paraRows = (el, text) => (text ? [["문단 앞 간격", "spaceBefore"], ["문단 뒤 간격", "spaceAfter"], ["왼쪽 들여쓰기", "indentLeft"], ["첫 줄 (음수 = 내어쓰기)", "indentFirst"]]
+    : [["문단 앞 간격", "spaceBefore"], ["왼쪽 들여쓰기", "indentLeft"]]).map(([l, k]) => num(l, k, el)).join("");
   function seg(label, key, el, opts, dflt) {
     const v = el[key] || dflt, m = mixedKey(el, key, dflt);
     return `<div class="row"><label>${label}${m ? mixTag(key) : ""}</label><span class="seg" data-k="${key}">${opts.map(([k, t]) => `<button data-v="${k}" class="${k === v && !m ? "on" : ""}">${t}</button>`).join("")}</span></div>`;
@@ -1330,19 +1343,35 @@
     if (to === "bullets" && el.type === "text") {
       el.type = "bullets"; el.items = textToBullets(el.text || "") ; if (!el.items.length) el.items = ["항목"]; delete el.text;
       el.size = el.size || 20; el.subSize = el.subSize || Math.round(el.size * 0.85); el.lineHeight = el.lineHeight || 1.55;
-      ["bold", "align", "valign"].forEach((k) => delete el[k]);
+      ["bold", "align", "valign", "spaceAfter", "indentFirst"].forEach((k) => delete el[k]);  // 글머리는 뒤 간격 = 항목 간격 · 내어쓰기 = 글머리 폭
     } else if (to === "text" && el.type === "bullets") {
       el.type = "text"; el.text = bulletsToText(el.items); el.lineHeight = el.lineHeight || 1.55;
-      ["items", "subSize", "gap", "subGap", "dot", "subColor", "marker", "subMarker", "spread", "autoNum"].forEach((k) => delete el[k]);
+      ["items", "subSize", "gap", "subGap", "dot", "subColor", "marker", "subMarker", "spread", "autoNum", "start"].forEach((k) => delete el[k]);
     }
   }
-  function bulletsToText(items) { return (items || []).map((it) => typeof it === "string" ? it : [it.text || "", ...(it.sub || []).map((x) => "  " + x)].join("\n")).join("\n"); }
+  const BUL_MAX = 4;  // 글머리 수준 0~4(5단계) - Render.BULLET_LVL 과 같다
+  /** 글머리 항목 → 줄 글(하위는 수준마다 앞에 공백 두 칸) */
+  function bulletsToText(items) {
+    const out = [], walk = (list, lvl) => (list || []).forEach((it) => { const o = it && typeof it === "object"; out.push("  ".repeat(lvl) + (o ? it.text || "" : it)); if (o && it.sub && it.sub.length) walk(it.sub, Math.min(lvl + 1, BUL_MAX)); });
+    walk(items, 0);
+    return out.join("\n");
+  }
+  /** 줄 글 → 글머리 항목. 앞 공백(탭 = 두 칸) 한두 칸 = 1단계, 두 칸마다 한 단계(5단계까지) - 바로 위 행보다 한 단계 넘게 깊어지지 않는다.
+      하위가 없는 항목은 글자 그대로(전과 같은 모양), 하위가 있으면 {text, sub} */
   function textToBullets(t) {
-    const out = [];
+    const out = [], stack = [];  // stack[k] = k 수준의 마지막 항목을 담은 배열과 그 자리 [목록, 번호]
     for (const line of t.split("\n")) {
       if (!line.trim()) continue;
-      if (/^\s/.test(line) && out.length) { let last = out[out.length - 1]; if (typeof last === "string") last = out[out.length - 1] = { text: last, sub: [] }; last.sub.push(line.trim()); }
-      else out.push(line.trim());
+      const n = /^\s*/.exec(line)[0].replace(/\t/g, "  ").length;
+      const lvl = Math.min(n ? Math.max(1, Math.floor(n / 2)) : 0, stack.length, BUL_MAX);
+      stack.length = lvl;
+      let list = out;
+      if (lvl) {
+        const [pl, pi] = stack[lvl - 1];
+        if (typeof pl[pi] !== "object") pl[pi] = { text: pl[pi], sub: [] };
+        list = pl[pi].sub = pl[pi].sub || [];
+      }
+      list.push(line.trim()); stack.push([list, list.length - 1]);
     }
     return out;
   }
@@ -1386,6 +1415,41 @@
     return `<div class="row"><label>${label}</label><select class="ell" ${attr} title="${esc(scope)} - ${esc(eff ? `${eff.name}: ${eff.label}` : "기본")}"><option value="">${dfltLabel}</option>${presets.map((p) => `<option value="${esc(p.name)}"${cur === p.name ? " selected" : ""}>${esc(p.name)} · ${esc(p.label)}</option>`).join("")}</select></div>
       <div class="sub" title="${esc(scope)}">${sub}</div>`;
   }
+  /** 슬라이드 배경 칸 - 종류(단색 · 그라데이션 · 그림) + 종류별 칸(render.bgSpec 과 같은 뜻).
+   *  단색 = 토큰 · #hex 글자(전과 같은 값) · 그라데이션 = {gradient: {angle, stops: [색, 색]}}(정지점이 셋 이상이면 첫 · 끝만 고친다) · 그림 = {image: assetRoot 기준 경로}(채우기 cover) */
+  function slideBgRows(s) {
+    const v = s.bg, b = Render.bgSpec(v), kind = b.kind === "image" || b.kind === "gradient" ? b.kind : "solid";
+    const pick = `<button type="button" class="chip sm" data-colorpick="1" title="다른 색 고르기(테마 색 · 표준 색 · 직접 고르기)">색…</button>`;
+    let h = `<div class="row"><label>배경</label><span class="seg">${[["solid", "단색"], ["gradient", "그라데이션"], ["image", "그림"]].map(([k, l]) => `<button type="button" data-bgkind="${k}" class="${kind === k ? "on" : ""}">${l}</button>`).join("")}</span></div>`;
+    if (kind === "solid") h += `<div class="row"><label>색</label><select class="colorSel" data-slide="bg">${colorOptions(typeof v === "string" && v ? v : v && typeof v.color === "string" ? v.color : "surface")}</select>${pick}</div>`;
+    if (kind === "gradient") {
+      const [c0, c1] = bgStops(v), ang = parseFloat(v.gradient.angle) || 0;
+      h += `<div class="row"><label>시작 색</label><select class="colorSel" data-slide="bgG0">${colorOptions(c0)}</select>${pick}</div>`
+        + `<div class="row"><label>끝 색</label><select class="colorSel" data-slide="bgG1">${colorOptions(c1)}</select>${pick}</div>`
+        + `<div class="row"><label>각도</label><input type="number" step="15" data-slide="bgAng" value="${ang}" title="0 = 왼쪽 → 오른쪽 · 90 = 위 → 아래(시계 방향 - PowerPoint 와 같다)"></div>`;
+    }
+    if (kind === "image") h += `<div class="row"><label>그림</label><input type="text" data-slide="bgImg" value="${esc(b.src)}" placeholder="assets/images/…" title="작업 공간(assetRoot) 기준 경로 - 슬라이드를 채우게 잘라 맞춘다(cover)"><button type="button" class="chip sm" data-bgimg="1" title="새 그림 파일을 올려 배경으로">그림 고르기…</button></div>`;
+    return h;
+  }
+  /** 배경 그라데이션의 첫 · 끝 색(토큰 · #hex 글자) - 없으면 surface → primary */
+  function bgStops(v) {
+    const raw = ((v && v.gradient && v.gradient.stops) || []).map((x) => (typeof x === "string" ? x : Array.isArray(x) ? x[1] : "")).filter((x) => typeof x === "string" && x);
+    return [raw[0] || "surface", raw.length > 1 ? raw[raw.length - 1] : "primary"];
+  }
+  /** 배경 그림 고르기 - 그림 파일을 올려(POST /api/image, 그림 요소와 같은 길) 이 장의 배경으로 */
+  function slideBgImage() {
+    const f = $("#imgFile"), sid = slide() && slide().id; if (!f || !sid) return;
+    f.onchange = async () => {
+      const file = [...f.files].find((x) => /^image\//.test(x.type || "")); f.value = ""; if (!file) return;
+      const dataUrl = await new Promise((res) => { const rd = new FileReader(); rd.onload = () => res(String(rd.result)); rd.readAsDataURL(file); });
+      const r = await api("POST", "/api/image", { name: file.name, type: file.type, data: dataUrl.split(",")[1] || "" });
+      if (!r.ok) { toast("그림을 올리지 못했습니다: " + ((r.data && r.data.error) || r.status), 5000); return; }
+      const s = S.deck.slides.find((x) => x.id === sid); if (!s) return;
+      snapshot(); s.bg = { image: r.data.src }; afterChange();
+      if (/\.svg$/i.test(r.data.src)) toast("SVG 그림은 PPTX 배경으로 넣지 못합니다(PPTX 는 밑색만) - PNG · JPG 를 쓰세요", 5000);
+    };
+    f.click();
+  }
   function renderProps() {
     const P = $("#tab-props"), s = slide();
     if (!s) { P.innerHTML = ""; return; }
@@ -1393,7 +1457,7 @@
     const list = `<div class="sec"><h3>요소 (${s.elements.length}) - 가려진 요소도 여기서 선택</h3><div class="ellist">${s.elements.map((e) => `<div data-sel="${esc(e.id)}" class="${selIds().includes(e.id) ? "on" : ""}" title="클릭 = 선택 · Ctrl+클릭 = 더하거나 빼기 · Shift+클릭 = 범위 선택">${esc(elLabel(e))}${e.locked ? " 🔒" : ""}</div>`).join("")}</div></div>`;
     if (!el) {
       P.innerHTML = `<div class="sec"><h3>슬라이드 ${S.cur + 1} · ${esc(s.id)} · 레이아웃 ${esc(s.layout || "-")}</h3>
-        <div class="row"><label>배경</label><select class="colorSel" data-slide="bg">${colorOptions(s.bg || "surface")}</select><button type="button" class="chip sm" data-colorpick="1" title="다른 색 고르기(테마 색 · 표준 색 · 직접 고르기)">색…</button></div>
+        ${slideBgRows(s)}
         ${fontSetRow("이 장 글꼴", 'data-slide="fontPreset"', s.fontPreset, `(덱 기본${S.deck.fontPreset ? ` - ${esc(S.deck.fontPreset)}` : ""})`, S.deck.fontPreset || (S.fonts && S.fonts.current), "이 슬라이드만")}
         ${fontSetRow("덱 글꼴", 'data-deckfont="1"', S.deck.fontPreset, `(작업 공간 - ${esc((S.fonts && S.fonts.current) || "기본")})`, S.fonts && S.fonts.current, "덱 전체")}
         <div class="row"><label title="PPTX 구분(섹션)">섹션</label><input type="text" data-slide="section" value="${esc(s.section || "")}" placeholder="${s.layout === "chapter" ? "장 표지 - 제목으로 자동" : "(없음)"}" title="PPTX 구분(섹션) 이름 - 이 슬라이드부터 새 구분이 시작된다. 장 표지(chapter) 레이아웃은 비워도 제목으로 자동"></div>
@@ -1414,9 +1478,9 @@
     if (TEXTY.has(el.type)) {
       h += `${el.type === "text" ? `<div class="row" style="margin:0 0 6px"><button class="chip sm" data-conv="bullets" title="줄마다 항목인 글머리 목록으로 바꿉니다(앞에 공백 두 칸 = 하위 항목, 글 앞의 번호·기호는 자동 감지)">≡ 글머리 목록으로 바꾸기</button></div>` : ""}<div class="sec"><h3>글자 <span class="hint" style="cursor:help" title="인라인 표기(겹쳐 쓸 수 있다): **굵게** · ==강조== · [[토큰|색]] · __밑줄__ · *기울임* · ~~취소~~ · ^{위}_{아래} · [[bg:토큰|형광]] · [[link:url|글]]·[[link:#3|글]] · {page}">**굵게** · ==강조== · [[토큰|색]] … ⓘ</span></h3><textarea data-k="text" style="min-height:70px;font-family:var(--font);font-size:13px">${esc(el.text || "")}</textarea>
         <div class="row"><label>크기</label>${szNum("size", el)}${mixedBy(boldOf) ? mixTag("bold") : ""}<span class="seg" data-k="bold" style="margin-left:auto"><button data-v="0" class="${boldOf(el) || mixedBy(boldOf) ? "" : "on"}">보통</button><button data-v="1" class="${boldOf(el) && !mixedBy(boldOf) ? "on" : ""}" style="font-weight:700">굵게</button></span></div>
-        ${seg("정렬", "align", el, [["left", "⇤ 왼쪽"], ["center", "↔ 가운데"], ["right", "⇥ 오른쪽"]], el.type === "pill" || el.type === "ellipse" ? "center" : "left")}
+        ${seg("정렬", "align", el, [["left", "⇤ 왼쪽"], ["center", "↔ 가운데"], ["right", "⇥ 오른쪽"], ["justify", "☰ 양쪽"]], el.type === "pill" || el.type === "ellipse" ? "center" : "left")}
         ${seg("세로", "valign", el, [["top", "⤒ 위"], ["middle", "↕ 가운데"], ["bottom", "⤓ 아래"]], el.type === "text" ? "top" : "middle")}
-        ${num("줄 높이", "lineHeight", el, 0.05)}${colorRow("글자색", "color", el)}
+        ${num("줄 높이", "lineHeight", el, 0.05)}${paraRows(el, true)}${colorRow("글자색", "color", el)}
         ${fontPickRow(el)}${fontInfoHtml(el)}</div>`;
     }
     if (el.type === "shape") h += `<div class="sec"><h3>도형</h3><div class="row"><label>모양</label><select data-k="shape">${SHAPE_PRESETS().map(([k, ko]) => `<option value="${k}"${el.shape === k ? " selected" : ""}>${ko}</option>`).join("")}</select></div><div class="hint">PowerPoint 기본 도형(기본 조정값). 글은 도형의 글 영역에 가운데.</div></div>`;
@@ -1467,12 +1531,12 @@
         <div class="row"><button class="chip sm" data-fit="code">높이를 줄 수에 맞추기</button><span class="hint">표시 ${Render.codeLines(el).length}줄 (15~18줄 이내 권장)</span></div></div>`; }
     if (el.type === "plan") h += `<div class="sec"><h3>실행계획 원문 - [[값]] = 경고 강조, [[ok:값]] = 개선 강조 (폭 불변)</h3><textarea data-k="text" style="min-height:180px">${esc(el.text || "")}</textarea>
         ${szRow("크기", "size", el)}${num("줄 높이", "lineHeight", el, 0.05)}${fontInfoHtml(el)}</div>`;
-    if (el.type === "bullets") h += `<div class="sec"><h3>글머리 - 줄마다 항목, 앞에 공백 두 칸 = 하위 항목</h3><textarea data-bul="1" style="min-height:140px;font-family:var(--font);font-size:13px">${esc(bulletsToText(el.items))}</textarea>
-        ${szRow("크기", "size", el)}${szRow("하위 크기", "subSize", el, "자동")}${num("줄 높이", "lineHeight", el, 0.05)}${num("항목 간격", "gap", el)}
+    if (el.type === "bullets") h += `<div class="sec"><h3>글머리 - 줄마다 항목, 앞에 공백 두 칸 = 하위 항목(두 칸마다 한 단계 · 5단계까지)</h3><textarea data-bul="1" style="min-height:140px;font-family:var(--font);font-size:13px">${esc(bulletsToText(el.items))}</textarea>
+        ${szRow("크기", "size", el)}${szRow("하위 크기", "subSize", el, "자동")}${num("줄 높이", "lineHeight", el, 0.05)}${num("항목 간격", "gap", el)}${paraRows(el, false)}
         ${colorRow("점 색", "dot", el)}${colorRow("글자색", "color", el)}${colorRow("하위 글자색", "subColor", el)}
         ${fontPickRow(el)}${fontInfoHtml(el)}</div>
         <details class="sec fold" data-fold="bul-marker"${LS.get("fold-bul-marker", "0") === "1" ? " open" : ""}><summary><h3 style="display:inline-flex;margin:0">글머리 종류 <span class="hint" title="항목 글 앞에 직접 적은 번호·기호(1. · a) · ① · - · • …)가 있으면 그것이 먼저 쓰인다">글 앞의 번호·기호가 우선</span></h3></summary>
-        ${seg("항목", "marker", el, MARKER_OPTS, "●")}${seg("하위 항목", "subMarker", el, SUB_MARKER_OPTS, "–")}
+        ${seg("항목", "marker", el, MARKER_OPTS, "●")}${seg("하위 항목", "subMarker", el, SUB_MARKER_OPTS, "–")}${num("시작 번호", "start", el)}
         ${seg("글 앞 번호·기호 감지", "autoNum", { autoNum: el.autoNum === false ? "off" : "on" }, [["on", "켬"], ["off", "끔"]], "on")}
         <div class="row"><button class="chip sm" data-conv="text" title="항목을 줄로 펼친 글자 상자로 바꿉니다(하위 항목은 앞에 공백 두 칸)">글자 상자로 바꾸기</button></div></details>`;
     if (isTbl(el) && S.cell && S.cell.id === el.id) {  // 고른 셀
@@ -1524,7 +1588,7 @@
     toast(`클립보드에 복사했습니다 (${t.split("\n").length}줄)`);
   }
   function setProp(el, k, v) {
-    if (["x", "y", "w", "h", "x1", "y1", "x2", "y2", "size", "subSize", "lineHeight", "width", "gap", "start", "rot", "effectLevel", "strokeWidth", "frameWidth"].includes(k)) { if (v === "" || v == null || (k === "rot" && +v === 0)) delete el[k]; else el[k] = +v; }
+    if (["x", "y", "w", "h", "x1", "y1", "x2", "y2", "size", "subSize", "lineHeight", "width", "gap", "start", "rot", "effectLevel", "strokeWidth", "frameWidth", "spaceBefore", "spaceAfter", "indentLeft", "indentFirst"].includes(k)) { if (v === "" || v == null || (k === "rot" && +v === 0)) delete el[k]; else el[k] = +v; }
     else if (k === "strokeDash") { if (v && v !== "solid") el.strokeDash = v; else delete el.strokeDash; }
     else if (k === "gridLines") { if (v === "on") el.gridLines = true; else delete el.gridLines; }  // 표 격자(모든 칸 테두리)
     else if (k === "banding") { if (v === "on") el.banding = true; else delete el.banding; }
@@ -1555,6 +1619,12 @@
   function onPropChange(e) {
     const t = e.target, el = selEl(), s = slide();
     if (t.dataset.slide === "bg") { snapshot(); s.bg = t.value; afterChange(); return; }
+    if (t.dataset.slide === "bgG0" || t.dataset.slide === "bgG1" || t.dataset.slide === "bgAng") {  // 배경 그라데이션 - 첫 · 끝 색 · 각도(두 정지점으로 다시 쓴다)
+      const st = bgStops(s.bg), g = (s.bg && s.bg.gradient) || {}; let ang = parseFloat(g.angle) || 0;
+      if (t.dataset.slide === "bgAng") ang = ((parseFloat(t.value) || 0) % 360 + 360) % 360; else st[t.dataset.slide === "bgG0" ? 0 : 1] = t.value || st[0];
+      snapshot(); s.bg = { gradient: { angle: ang, stops: st } }; afterChange(); return;
+    }
+    if (t.dataset.slide === "bgImg") { snapshot(); const v = t.value.trim(); if (v) s.bg = { image: v }; else delete s.bg; afterChange(); return; }  // 배경 그림 경로(비우면 배경 없음 = surface)
     if (t.dataset.slide === "fontPreset") { snapshot(); if (t.value) s.fontPreset = t.value; else delete s.fontPreset; afterChange(true); return; }  // 이 장만
     if (t.dataset.slide === "section") { snapshot(); const v = t.value.trim(); if (v) s.section = v; else delete s.section; afterChange(true); return; }  // PPTX 구분(섹션) 시작
     if (t.dataset.slide === "hidden") { snapshot(); if (t.checked) s.hidden = true; else delete s.hidden; afterChange(true); return; }
@@ -2228,6 +2298,16 @@
   function onPropClick(e) {
     const b = e.target.closest("button, [data-sel]"); if (!b) return;
     const el = selEl(), s = slide();
+    if (b.dataset.bgimg) { slideBgImage(); return; }
+    if (b.dataset.bgkind) {  // 배경 종류 - 단색 ← 그라데이션의 첫 색(그림이면 기본) · 그라데이션 ← 지금 단색에서 primary 로 · 그림 = 파일 고르기
+      const k = b.dataset.bgkind, cur = Render.bgSpec(s.bg).kind, kind = cur === "image" || cur === "gradient" ? cur : "solid";
+      if (k === kind) return;
+      if (k === "image") { slideBgImage(); return; }
+      snapshot();
+      if (k === "solid") { if (kind === "gradient") s.bg = bgStops(s.bg)[0]; else delete s.bg; }
+      else s.bg = { gradient: { angle: 90, stops: [typeof s.bg === "string" && s.bg ? s.bg : s.bg && typeof s.bg.color === "string" ? s.bg.color : "surface", "primary"] } };
+      afterChange(); return;
+    }
     if (b.dataset.sel) {  // 요소 목록: 클릭 = 선택(기준점) · Ctrl/⌘+클릭 = 더하거나 빼기 · Shift+클릭 = 기준점부터 이 요소까지 범위
       const id = b.dataset.sel, order = s.elements.map((x) => x.id);
       // 고른 요소에 따라 위쪽 절이 바뀌어 목록이 위아래로 움직인다 → 다시 그린 뒤 목록이 화면의 같은 자리에 있도록 패널 스크롤을 맞춘다
@@ -2640,7 +2720,7 @@
       else if (e.key === "Tab") { e.preventDefault(); const cur = S.editing && S.editing.el; endEdit(true); const el2 = elById(el.id); if (el2) { const next = moveCellCursor(el2, 0, e.shiftKey ? -1 : 1); startCellEdit(el2, next); } }
       else if (e.key === "Enter" && ed.contentEditable === "true" && !rich) { e.preventDefault(); document.execCommand("insertText", false, "\n"); }
     });
-    ed.addEventListener("blur", () => { if (window.NexaColor && NexaColor.busy()) return; endEdit(true); });  // 색 고르기 창(직접 고르기)이 초점을 가져간 동안은 편집을 끝내지 않는다
+    ed.addEventListener("blur", (e) => { if (window.NexaColor && NexaColor.busy()) return; if (rich && rsizeFocus(e.relatedTarget, ed)) return; endEdit(true); });  // 색 고르기 창(직접 고르기) · 서식 줄 크기 칸(고른 글자 크기)이 초점을 가져간 동안은 편집을 끝내지 않는다
   }
   /** 글 요소 편집을 공용 글 편집 엔진(nexa-text - 페이지 편집기와 같은 것)으로: 표기(**굵게** 등)를 보이는 서식으로 고치고 Ctrl+B·I·U 가 듣는다.
    *  덱에는 전과 같은 표기 글로 적는다 - 손대지 않은 줄은 원래 표기 그대로(다시 적으며 표기가 달라져 헛저장이 나지 않게) (PG-108) */
@@ -2652,7 +2732,11 @@
     ed.textContent = "";
     st.ed = T.mount(ed, {
       get: () => st.blocks, newId: () => "l" + (++seq), color: (c) => Render.color(c),
-      onSelect: (x) => { const F = document.getElementById("ftb"); if (F && window.NexaFormat && F.querySelector("[data-mark]")) NexaFormat.sync(F, x.marks); },
+      onSelect: (x) => {
+        const F = document.getElementById("ftb"); if (F && window.NexaFormat && F.querySelector("[data-mark]")) NexaFormat.sync(F, x.marks);
+        const s = st.ed && st.ed.selection && st.ed.selection(); if (s) st.lastSel = s;  // 크기 칸에 초점이 가면 글 선택이 빠진다 - 마지막 선택에 건다(page.js lastTxtSel 과 같다)
+        const zi = F && F.querySelector('.nx-size [data-f="rsize"]') && F.querySelector(".nx-size .nx-size-in"); if (zi && document.activeElement !== zi) zi.value = x.marks && x.marks.size ? x.marks.size : "";
+      },
       set: (bs) => { st.undo.push(st.blocks); st.redo = []; st.blocks = bs.length ? bs : [blank()]; setTimeout(() => ed.dispatchEvent(new Event("nt-change")), 0); },
       undo: () => { if (st.undo.length) { st.redo.push(st.blocks); st.blocks = st.undo.pop(); st.ed.refresh(); } },
       redo: () => { if (st.redo.length) { st.undo.push(st.blocks); st.blocks = st.redo.pop(); st.ed.refresh(); } },
@@ -2724,7 +2808,26 @@
       if (e.key === "Escape" || (e.key === "Enter" && (e.ctrlKey || e.metaKey))) { e.preventDefault(); endEdit(true); }
       else if (e.key === "Enter" && ed.contentEditable === "true" && !rich) { e.preventDefault(); document.execCommand("insertText", false, "\n"); }
     });
-    ed.addEventListener("blur", () => { if (window.NexaColor && NexaColor.busy()) return; endEdit(true); });  // 색 고르기 창(직접 고르기)이 초점을 가져간 동안은 편집을 끝내지 않는다
+    ed.addEventListener("blur", (e) => { if (window.NexaColor && NexaColor.busy()) return; if (rich && rsizeFocus(e.relatedTarget, ed)) return; endEdit(true); });  // 색 고르기 창(직접 고르기) · 서식 줄 크기 칸(고른 글자 크기)이 초점을 가져간 동안은 편집을 끝내지 않는다
+  }
+  /** 글 편집 중 서식 줄 크기 칸(.nx-size)으로 초점이 갔는가 - 그렇다면 편집을 이어 가고, 크기 칸에서 편집 상자 · 크기 칸이 아닌 곳으로 나가면 그때 끝낸다 */
+  function rsizeFocus(to, ed) {
+    const w = to && to.closest && to.closest("#ftb .nx-size"); if (!w) return false;
+    if (!w.__rsz) {
+      w.__rsz = true;
+      w.addEventListener("focusout", () => setTimeout(() => {
+        const a = document.activeElement;
+        if (S.editing && S.editing.ed === ed && a !== ed && !(a && a.closest && a.closest("#ftb .nx-size"))) endEdit(true);
+      }, 0));
+    }
+    return true;
+  }
+  /** 글 편집 중 고른 글자에 크기(pt - 빈 값 = 벗김 · 상자 크기) - 선택이 크기 칸으로 빠졌으면 마지막 글 선택에. 건 뒤 편집 상자로 초점을 돌린다 */
+  function richSize(v) {
+    const E = S.editing; if (!E || !E.rich) return;
+    const r = E.rich.ed, pt = +v > 0 ? Math.max(4.5, Math.min(300, +v)) : null, s = r.selection && r.selection();
+    if (!s && E.rich.lastSel && r.setMarkAt) r.setMarkAt(E.rich.lastSel.a, E.rich.lastSel.f, "size", pt); else r.setMark("size", pt);
+    if (document.activeElement !== E.ed) E.ed.focus();
   }
   /** 글 · 표 칸 편집 중의 Ctrl+F · Ctrl+H - 편집 상자가 키를 모두 막아 문서 단축키에 닿지 않았다(브라우저 찾기가 떴다).
    *  고른 글을 먼저 읽고 → 편집을 끝내(고친 글이 덱에 들어간 뒤) → 찾기 창을 그 글로 연다. 처리했으면 true */
@@ -2803,7 +2906,7 @@
   /** 요소의 글 - 복사할 때 text/plain 으로 · 다른 화면에 글 상자로(서식 표기 ** == 는 벗긴다) */
   function elPlain(x) {
     if (!x) return "";
-    if (x.type === "bullets") return (x.items || []).map((it) => (typeof it === "string" ? Render.plain(it) : [Render.plain(String(it.text || "")), ...(it.sub || []).map((u) => "  " + Render.plain(String(typeof u === "string" ? u : u.text || "")))].join("\n"))).join("\n");
+    if (x.type === "bullets") { const out = [], walk = (list, lvl) => (list || []).forEach((it) => { const o = it && typeof it === "object"; out.push("  ".repeat(lvl) + Render.plain(String(o ? it.text || "" : it))); if (o) walk(it.sub, Math.min(lvl + 1, BUL_MAX)); }); walk(x.items, 0); return out.join("\n"); }
     if (["table", "table-obj", "plan-table"].includes(x.type)) return clipRows(x).map((r) => r.map((c) => c.replace(/[\t\n]/g, " ")).join("\t")).join("\n");
     if (x.type === "group") return (x.children || []).map(elPlain).filter(Boolean).join("\n");
     if (x.type === "code" || x.type === "plan") return String(x.text || "");
@@ -3481,7 +3584,7 @@
     for (const e of s.elements) {
       const L = `${TYPE_KO[e.type] || e.type} ${e.id}`;
       if (e.text != null && (TEXTY.has(e.type) || e.type === "code" || e.type === "plan")) slot(L, e, () => String(e.text), (v) => { e.text = v; });
-      if (e.type === "bullets") (e.items || []).forEach((it, i) => { if (typeof it === "string") slot(L, e, () => it, (v) => { e.items[i] = v; }); else { slot(L, e, () => String(it.text || ""), (v) => { it.text = v; }); (it.sub || []).forEach((sv, j) => slot(L, e, () => String(sv), (v) => { it.sub[j] = v; })); } });
+      if (e.type === "bullets") { const walk = (list) => (list || []).forEach((it, i) => { if (it && typeof it === "object") { slot(L, e, () => String(it.text || ""), (v) => { it.text = v; }); walk(it.sub); } else slot(L, e, () => String(it), (v) => { list[i] = v; }); }); walk(e.items); }  // 하위의 하위(3~5단계)까지
       if (e.type === "table") (e.rows || []).forEach((r, i) => r.forEach((c, j) => slot(`${L} (${i + 1},${j + 1})`, e, () => String(c), (v) => { e.rows[i][j] = v; })));
       if (e.type === "table-obj") objRows(e).forEach((r, i) => (r.cells || []).forEach((c, j) => { if (c && typeof c === "object") slot(`${L} (${i + 1},${j + 1})`, e, () => cellVal(c), (v) => { c.v = v; }); else slot(`${L} (${i + 1},${j + 1})`, e, () => cellVal(c), (v) => { r.cells[j] = v; }); }));
       if (e.type === "plan-table") (e.rows || []).forEach((r) => { (r.cells || []).forEach((c, j) => slot(L, e, () => String(c), (v) => { r.cells[j] = v; })); if (r.note) slot(L, e, () => String(r.note), (v) => { r.note = v; }); });
