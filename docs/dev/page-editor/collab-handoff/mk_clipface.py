@@ -77,7 +77,7 @@ P_STEP = ("④b 페이지 Ctrl+Alt+V(글꼴 있는 표) → 단추 default · te
 return (!!op&&J(bs)===J(['default','text']))||J({op:!!op,bs});""")
 X_STEP = ("④c 시트 Ctrl+Alt+V(글꼴 있는 표) → 단추 default · fmt · formula · transpose · skip · text(그림 없는 클립 · 원본 글꼴 유지 없음 · 0.25.224 PG-165 서식만 · 수식만 · 행/열 바꿈 · 빈 칸 건너뛰기 더함)",
           r"""await focusG(24,4); rdSet({'text/html':TBLF,'text/plain':TSVF}); altV(ED()); const op=await until(()=>dlg(),3000); const bs=dlgBtns(); KD('Escape'); await w(400);
-return (!!op&&J(bs)===J(['default','fmt','formula','transpose','skip','text']))||J({op:!!op,bs});""")
+return (!!op&&J(bs)===J(['default','fmt','formula','transpose','skip','add','sub','mul','div','text']))||J({op:!!op,bs});""")
 
 doc = {"base": "http://127.0.0.1:5667", "pages": [
     {"url": "/studio/#tbltest/1", "wait": 2500, "steps": [{"name": "원본 글꼴 시험 문서 만들기(슬라이드 zclface · 페이지 zclfpage · 시트 zclfsheet - clipx 와 같은 꼴)", "js": make}]},
