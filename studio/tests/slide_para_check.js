@@ -13,7 +13,8 @@ const base = el({ type: "text", text: "가\n나", size: 20 });
 ok("새 필드 없음 - margin · padding-left · text-indent 없음", !/margin-top|margin-bottom|padding-left|text-indent/.test(base.replace(/padding:[^;]*;/g, "")));
 const j = el({ type: "text", text: "가\n나", align: "justify", spaceBefore: 6, spaceAfter: 12, indentLeft: 24, indentFirst: -24 });
 ok("양쪽 맞춤 text-align:justify(문단마다)", (j.match(/text-align:justify/g) || []).length === 2);
-ok("앞 · 뒤 간격 margin-top · margin-bottom", (j.match(/;margin-top:6px;margin-bottom:12px;padding-left:24px;text-indent:-24px/g) || []).length === 2);
+ok("앞 · 뒤 간격 margin-top · margin-bottom - 첫 문단은 앞 간격 0(PowerPoint 가 첫 문단 spcBef 를 그리지 않는다)", (j.match(/;margin-top:6px;margin-bottom:12px;padding-left:24px;text-indent:-24px/g) || []).length === 1
+  && (j.match(/text-align:justify;margin-bottom:12px;padding-left:24px;text-indent:-24px/g) || []).length === 1 && j.indexOf("margin-top") > j.indexOf("가<"));
 const nw = el({ type: "text", text: "가", wrap: false, indentLeft: 20, indentFirst: 10 });
 ok("줄바꿈 없는 글 - 첫 줄 자리(왼쪽 + 첫 줄) = padding-left", /rs-nw[^>]*padding-left:30px/.test(nw));
 ok("paraSpec - 내어쓰기는 왼쪽 들여쓰기보다 못 감 · 음수 간격 0", JSON.stringify(R.paraSpec({ indentLeft: 10, indentFirst: -30, spaceBefore: -4 })) === JSON.stringify({ before: 0, after: 0, marL: 10, first: -10 }));
@@ -24,7 +25,7 @@ const glyphs = [...b.matchAll(/class="rs-bu"[^>]*>([^<]*)</g)].map((m) => m[1]);
 ok("수준별 글머리 5. – ● – » » » 6.(6단계 이상은 5단계)", JSON.stringify(glyphs) === JSON.stringify(["5.", "–", "●", "–", "»", "»", "»", "6."]));
 const pads = [...b.matchAll(/class="rs-p" style="[^"]*padding-left:([\d.]+)px/g)].map((m) => +m[1]);
 ok("수준별 글 시작(marL + indentLeft 10)", JSON.stringify(pads) === JSON.stringify([38, 58, 82, 106, 130, 130, 130, 38]));
-ok("문단 앞 간격 margin-top(행마다)", (b.match(/;margin-top:4px/g) || []).length === 8);
+ok("문단 앞 간격 margin-top(둘째 행부터 - 첫 행은 0)", (b.match(/;margin-top:4px/g) || []).length === 7);
 const rows = R.bulletRows({ items: [{ text: "a", sub: [{ text: "b", sub: ["c"] }, "d"] }, "e"] });
 ok("뒤 간격 - 다음 행이 하위면 subGap(6) 아니면 gap(14)", JSON.stringify(rows.map((r) => [r[1], r[2]])) === JSON.stringify([[0, 6], [1, 6], [2, 6], [1, 14], [0, 14]]));
 const old = el({ type: "bullets", items: ["가", { text: "나", sub: ["나-1"] }] });

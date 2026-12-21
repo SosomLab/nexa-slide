@@ -14,8 +14,8 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import (cur_fonts, line_dash, font_face, font_role, use_fonts, BULLET_HEAVY, BULLET_LVL, para_spec, table_edges, CODE_GUTTER_W, CODE_PAD_Y, OUT, REPO, HL_ROLE, bullet_rows, num_hang, code_lines, code_style, color, color_alpha, fill_spec, bg_spec, load_deck,  # noqa: E402
-                    pad_of, plan_runs, radius, runs, safe_id, table_grid, tokens)
+from common import (cur_fonts, line_dash, font_face, font_role, use_fonts, BULLET_HEAVY, BULLET_LVL, para_spec, table_edges, CODE_GUTTER_W, CODE_PAD_Y, OUT, REPO, HL_ROLE, bullet_rows, level_hangs, num_hang, code_lines, code_style, color, color_alpha, fill_spec, bg_spec, load_deck,  # noqa: E402
+                    pad_of, plan_runs, radius, runs, safe_id, table_grid, tokens, PRESET_GEOM, LINE_ROUTES, arrow_of, prst_dash)
 
 from lxml import etree  # noqa: E402  (python-pptx 의존성)
 from pptx import Presentation  # noqa: E402
@@ -59,6 +59,32 @@ def fonts_of(key):
 
 _RUN_LINKS = []  # (rPr, 링크, 슬라이드 part) - 글자 단위 링크([[link:…|글]])는 슬라이드가 모두 만들어진 뒤 건다(뒤 슬라이드로도 가게)
 _CUR = {"part": None}  # 지금 그리는 슬라이드의 part(export 루프가 바꾼다)
+
+
+PAGE_MARK = "\ue000"  # {page} 자리(쓰는 영역 글자 - 덱 글에 없다) - 표기를 푼 뒤 run 안에서 슬라이드 번호 필드로 바꾼다
+SLIDENUM_ID = "{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}"  # 슬라이드 번호 필드 id(고정 - 내보내기마다 같은 XML)
+
+
+def page_runs(line, page):
+    """runs(line, page) 와 같되 {page} 는 PAGE_MARK 로 남긴다(put_runs 가 a:fld type=slidenum 으로)."""
+    return runs(line.replace("{page}", PAGE_MARK) if page is not None else line, page)
+
+
+def put_runs(p, t, page, fmt):
+    """run 글 t 를 문단 p 에 - PAGE_MARK 자리는 슬라이드 번호 필드(a:fld type="slidenum" · 글 = 지금 번호 · 서식은 run 과 같다). fmt(run, 글) 가 서식을 쓴다.
+    필드는 PowerPoint 가 스스로 센 번호(파일 안 순서 · 숨긴 장 포함 · firstSlideNum 1 부터)로 그리므로 {page} 값이 내보내는 그 슬라이드의 순번(_CUR slidenum -
+    export 루프만 적는다)과 같을 때만 쓰고, 다르거나 모르면(클립보드 등 다른 경로) 전처럼 번호 글자(a:r)로 쓴다."""
+    field = page is not None and _CUR.get("slidenum") == page
+    for i, part in enumerate(t.split(PAGE_MARK)):
+        if i:
+            r = p.add_run()
+            fmt(r, str(page))
+            if field:
+                r._r.tag = qn("a:fld")
+                r._r.set("id", SLIDENUM_ID)
+                r._r.set("type", "slidenum")
+        if part:
+            fmt(p.add_run(), part)
 
 
 def set_run(r, text, size, bold=False, col="#000000", font="body", highlight=None, italic=False, underline=False, st=None, face=None):
@@ -221,9 +247,9 @@ def fill_markup_text(tf, el, page, default_color="on-surface"):
     for i, line in enumerate(lines):
         p = tf.paragraphs[0] if i == 0 else tf.add_paragraph()
         para_indent(para_fmt(p, size, lh, el.get("align", "center" if el["type"] in ("pill", "ellipse") else "left"), ps["after"], ps["before"]), ps["marL"], ps["first"])
-        for t, st in runs(line, page):
+        for t, st in page_runs(line, page):
             if t:
-                set_run(p.add_run(), t, size, st.get("bold", bold), color(st.get("color")) if st.get("color") else base, font, italic=st.get("italic", False), underline=st.get("underline", False), st=st, face=el.get("face"))
+                put_runs(p, t, page, lambda r, x, st=st: set_run(r, x, size, st.get("bold", bold), color(st.get("color")) if st.get("color") else base, font, italic=st.get("italic", False), underline=st.get("underline", False), st=st, face=el.get("face")))
         end_para(p, size)
 
 
@@ -323,7 +349,7 @@ def shape_fill_line(shape, el):
         d = el.get("strokeDash")
         if d and d != "solid":  # 도형 테두리 점선·파선(render.js strokeDashSvg 와 같은 간격 - 선 요소의 dash 와 같은 값)
             from pptx.enum.dml import MSO_LINE_DASH_STYLE
-            shape.line.dash_style = MSO_LINE_DASH_STYLE.ROUND_DOT if d == "dot" else MSO_LINE_DASH_STYLE.DASH
+            shape.line.dash_style = MSO_LINE_DASH_STYLE.from_xml(prst_dash(d))  # dot = sysDot(ROUND_DOT) · dash · 그 밖 prstDash 같은 이름(common.LINE_DASHES)
     else:
         shape.line.fill.background()
 
@@ -387,6 +413,8 @@ SHAPE_PRESETS = {  # render.js SHAPES 와 같은 이름 → PowerPoint 프리셋
     # 순서도 4종(0.22.23) - prst flowChartProcess · flowChartDecision · flowChartDocument · flowChartInputOutput
     "flowChartProcess": MSO_SHAPE.FLOWCHART_PROCESS, "flowChartDecision": MSO_SHAPE.FLOWCHART_DECISION, "flowChartDocument": MSO_SHAPE.FLOWCHART_DOCUMENT, "flowChartInputOutput": MSO_SHAPE.FLOWCHART_DATA,
 }
+# 프리셋 기하 도형 43종(블록 화살표 · 순서도 · 설명선 · 별/현수막 · 기본 · 수식) - 덱 이름 = prst 그대로(render.js PRESET_GEOM · common.PRESET_GEOM 과 같은 이름)
+SHAPE_PRESETS.update({k: MSO_SHAPE.from_xml(k) for k in PRESET_GEOM})
 
 
 def do_shape(slide, el, page):
@@ -606,7 +634,14 @@ def do_line(slide, el, page):
     x1, y1, x2, y2 = (el.get(k) for k in ("x1", "y1", "x2", "y2"))
     if x1 is None:
         x1, y1, x2, y2 = el["x"], el["y"], el["x"] + el["w"], el["y"] + el["h"]
-    c = slide.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, E(x1), E(y1), E(x2), E(y2))
+    route = el.get("route") if el.get("route") in LINE_ROUTES else None
+    if route and route.endswith("V"):  # 세로 먼저 = 가로 먼저 연결선을 90° 돌린 것 - 가운데를 축으로 끝점을 거꾸로 돌려 놓고 rot 5400000
+        cx, cy = (x1 + x2) / 2, (y1 + y2) / 2
+        x1, y1, x2, y2 = cx + (y1 - cy), cy - (x1 - cx), cx + (y2 - cy), cy - (x2 - cx)
+    kind = MSO_CONNECTOR.ELBOW if route in ("elbow", "elbowV") else MSO_CONNECTOR.CURVE if route in ("curved", "curvedV") else MSO_CONNECTOR.STRAIGHT
+    c = slide.shapes.add_connector(kind, E(x1), E(y1), E(x2), E(y2))
+    if route and route.endswith("V"):
+        c._element.spPr.find(qn("a:xfrm")).set("rot", "5400000")
     strip_style(c)
     style_line(c.line._get_or_add_ln(), el)
     return c
@@ -634,15 +669,13 @@ def style_line(ln, el):
     sf = etree.SubElement(ln, qn("a:solidFill"))
     hexv, a = stroke_rgb(el.get("color", "on-surface"))
     alpha_el(rgb_el(sf, hexv), a)  # #RRGGBBAA 면 a:alpha(0.22.23)
-    if el.get("dash") and el["dash"] != "solid":
-        etree.SubElement(ln, qn("a:prstDash")).set("val", "sysDot" if el["dash"] == "dot" else "dash")
-    head = el.get("head", "end" if el["type"] == "arrow" else "none")
-    if head in ("start", "both"):
-        he = etree.SubElement(ln, qn("a:headEnd"))
-        he.set("type", "triangle"), he.set("w", "lg"), he.set("len", "lg")
-    if head in ("end", "both"):
-        te = etree.SubElement(ln, qn("a:tailEnd"))
-        te.set("type", "triangle"), te.set("w", "lg"), te.set("len", "lg")
+    if prst_dash(el.get("dash")):
+        etree.SubElement(ln, qn("a:prstDash")).set("val", prst_dash(el["dash"]))  # dot = sysDot · dash · 그 밖 같은 이름(common.LINE_DASHES)
+    for end, tag in (("start", "a:headEnd"), ("end", "a:tailEnd")):  # 화살촉 - arrowStart · arrowEnd {type, size} 또는 옛 head(삼각 · lg)
+        a = arrow_of(el, end)
+        if a:
+            he = etree.SubElement(ln, qn(tag))
+            he.set("type", a["type"]), he.set("w", a["size"]), he.set("len", a["size"])
 
 
 def _cell_border(tcPr, side, col=None, w_px=1, dash=None):
@@ -701,10 +734,10 @@ def do_table(slide, el, page):
             for li, line in enumerate(str(c["text"]).split("\n")):
                 p = tf.paragraphs[0] if li == 0 else tf.add_paragraph()
                 para_fmt(p, csize, 1.4, c["align"])
-                for t, st in runs(line, page):
+                for t, st in page_runs(line, page):
                     if t:
-                        set_run(p.add_run(), t, csize, st.get("bold", c["bold"]),
-                                color(st.get("color") or c["color"]), c["font"], italic=st.get("italic", bool(c.get("italic"))), underline=st.get("underline", False), st=st, face=c.get("face"))
+                        put_runs(p, t, page, lambda r, x, st=st, c=c: set_run(r, x, csize, st.get("bold", c["bold"]),
+                                 color(st.get("color") or c["color"]), c["font"], italic=st.get("italic", bool(c.get("italic"))), underline=st.get("underline", False), st=st, face=c.get("face")))
                 end_para(p, csize)
             tcPr = cell._tc.get_or_add_tcPr()
             for ch in list(tcPr):
@@ -813,16 +846,20 @@ def do_bullets(slide, el, page):
     size, sub = float(el.get("size", 20)), float(el.get("subSize", 17))
     lh = float(el.get("lineHeight", 1.55))
     ps = para_spec(el)  # 문단 앞 간격(spaceBefore) · 왼쪽 들여쓰기(indentLeft - 모든 수준의 글 시작에 더함). 뒤 간격은 gap · subGap
-    for i, (t, lvl, after, num) in enumerate(bullet_rows(el)):
+    rows = bullet_rows(el)
+    lhang = level_hangs(rows, size, sub)  # 수준별 내어쓰기 하나(같은 수준의 글이 같은 x - PowerPoint 목록과 같다)
+    for i, (t, lvl, after, num) in enumerate(rows):
         p = tf.paragraphs[0] if i == 0 else tf.add_paragraph()
         sz = size if lvl == 0 else sub
         pPr = para_fmt(p, sz, lh, "left", after, ps["before"])
         glyph, marL0, hang0 = BULLET_LVL[lvl]  # 수준별 기본 글머리 · 글 시작 · 글머리 폭(0 · 1 단계는 전과 같다)
-        none = bool(num) and num.get("kind") == "none"
-        hang = 0 if none else num_hang(num["label"], sz, hang0) if num else hang0
+        none = bool(num) and num.get("kind") in ("none", "off")  # off = 항목 bullet:false - buNone · marL 0(+ indentLeft) · indent 0
+        hang = 0 if num and num.get("kind") == "none" else lhang[lvl]
         marL = marL0 - hang0 + hang + ps["marL"] if ps["marL"] else marL0 - hang0 + hang
+        if num and num.get("kind") == "off":  # 항목 bullet:false - 목록 왼쪽 끝(marL 0 · indent 0 + indentLeft · buNone - PowerPoint 가 글머리를 끈 문단 실측)
+            marL = ps["marL"]
         pPr.set("marL", str(int(round(marL * PX))))
-        pPr.set("indent", str(-hang * PX))
+        pPr.set("indent", "0" if num and num.get("kind") == "off" else str(-hang * PX))
         pPr.set("lvl", "0")
         base = color(el.get("color", "on-surface") if lvl == 0 else el.get("subColor", "on-surface-variant"))
         bc = etree.SubElement(pPr, qn("a:buClr"))
@@ -851,9 +888,9 @@ def do_bullets(slide, el, page):
             bf = etree.SubElement(pPr, qn("a:buFont"))
             bf.set("typeface", "맑은 고딕")
             etree.SubElement(pPr, qn("a:buChar")).set("char", glyph)
-        for tt, st in runs(t, page):
+        for tt, st in page_runs(t, page):
             if tt:
-                set_run(p.add_run(), tt, sz, st.get("bold", False), color(st.get("color")) if st.get("color") else base, "body", italic=st.get("italic", False), underline=st.get("underline", False), st=st, face=el.get("face"))
+                put_runs(p, tt, page, lambda r, x, st=st: set_run(r, x, sz, st.get("bold", False), color(st.get("color")) if st.get("color") else base, "body", italic=st.get("italic", False), underline=st.get("underline", False), st=st, face=el.get("face")))
         end_para(p, sz)
     return shp
 
@@ -1345,18 +1382,13 @@ def apply_doc_props(prs, deck):
     cp.revision = 1
 
 
-def export(deck, out):
-    prs = Presentation()
-    prs.slide_width, prs.slide_height = E(1280), E(720)
-    blank = prs.slide_layouts[6]
-    counts = []
-    links = []  # (도형, 요소) - 슬라이드가 다 만들어진 뒤 걸어야 뒤 슬라이드로도 갈 수 있다
-    sid_index = {s.get("id"): i for i, s in enumerate(deck["slides"], 1)}
-    _RUN_LINKS.clear()
+def _export_slides(prs, deck, blank, counts, links):
+    """덱 슬라이드를 차례로 만든다 - n = 파일 안 순번(1부터 · 숨긴 장 포함) = {page} 값 = PowerPoint 슬라이드 번호(firstSlideNum 기본 1)."""
     for n, s in enumerate(deck["slides"], 1):
         use_fonts(s.get("fontPreset") or deck.get("fontPreset"))  # 슬라이드 > 덱 > 작업 공간
         slide = prs.slides.add_slide(blank)
         _CUR["part"] = slide.part
+        _CUR["slidenum"] = len(prs.slides)  # 이 슬라이드의 PowerPoint 번호 - {page}(n)와 같을 때만 필드(put_runs)
         slide_background(slide, s.get("bg", "surface"))  # 글자 bg 는 전과 같은 단색 · 객체는 그라데이션 · 그림(0.26 문단 서식 · 배경)
         els = sorted(enumerate(s.get("elements", [])), key=lambda t: (t[1].get("z", 0), t[0]))
         for _, el in els:
@@ -1378,6 +1410,20 @@ def export(deck, out):
         if s.get("hidden"):  # 숨김 슬라이드(show=0) - 편집기 발표·인쇄도 건너뛴다
             slide._element.set("show", "0")
         counts.append(len(slide.shapes))
+
+
+def export(deck, out):
+    prs = Presentation()
+    prs.slide_width, prs.slide_height = E(1280), E(720)
+    blank = prs.slide_layouts[6]
+    counts = []
+    links = []  # (도형, 요소) - 슬라이드가 다 만들어진 뒤 걸어야 뒤 슬라이드로도 갈 수 있다
+    sid_index = {s.get("id"): i for i, s in enumerate(deck["slides"], 1)}
+    _RUN_LINKS.clear()
+    try:
+        _export_slides(prs, deck, blank, counts, links)
+    finally:
+        _CUR.pop("slidenum", None)  # 다른 경로(클립보드 그림 · 표)가 이어 부를 때 남은 번호로 필드를 쓰지 않게
     for shp, el in links:
         apply_link(shp, el, prs.slides, sid_index)
     apply_run_links(prs, sid_index)
@@ -1423,19 +1469,34 @@ def selftest(out):
         {"id": "p02", "type": "bullets", "x": 640, "y": 80, "w": 560, "h": 400, "marker": "1.", "start": 5, "spaceBefore": 4, "indentLeft": 10,
          "items": [{"text": "a", "sub": [{"text": "b", "sub": [{"text": "c", "sub": [{"text": "d", "sub": ["e"]}]}]}]}, "f"]},
         {"id": "p03", "type": "text", "x": 80, "y": 320, "w": 500, "h": 80, "text": "작은[[sz:32|큰]][[s1,sz:12|색 작은]]", "size": 20},  # 글자 단위 크기(px → run sz)
-    ]}, {"id": "s03", "bg": {"gradient": {"angle": 90, "stops": ["#FFFFFF", "#002F7B"]}}, "elements": []},  # 배경 그라데이션
+        {"id": "p04", "type": "bullets", "x": 80, "y": 420, "w": 500, "h": 280, "size": 14, "marker": "1.", "items": [str(k) for k in range(1, 12)]},  # 1. ~ 11. - 한 내어쓰기
+        {"id": "p05", "type": "bullets", "x": 640, "y": 500, "w": 500, "h": 160, "size": 20, "marker": "1.", "items": ["가", {"text": "설명", "bullet": False}, "다"]},  # 항목 글머리 없음
+    ]}, {"id": "s03", "hidden": True, "bg": {"gradient": {"angle": 90, "stops": ["#FFFFFF", "#002F7B"]}}, "elements": []},  # 숨긴 장도 슬라이드 번호를 센다(s07 = 7)  # 배경 그라데이션
         {"id": "s04", "bg": {"image": "assets/brand/logo.png"}, "elements": []},  # 배경 그림(작업 공간에 있으면 blipFill · cover)
-        {"id": "s05", "bg": "#123456", "elements": []}]}  # 글자 bg 는 전과 같은 단색
+        {"id": "s05", "bg": "#123456", "elements": []},  # 글자 bg 는 전과 같은 단색
+        {"id": "s06", "elements": [{"id": f"g{i:02d}", "type": "shape", "shape": k, "x": 20 + (i % 9) * 140, "y": 20 + (i // 9) * 140, "w": 120, "h": 100,
+                                    "fill": "primary", "stroke": "#000000", "text": "가" if i % 2 else ""} for i, k in enumerate(PRESET_GEOM)]},  # 프리셋 기하 43종 → prstGeom
+        {"id": "s07", "elements": [  # 선 - 모양 · 화살촉 종류/크기 · 꺾인(세로 먼저) · 굽은 연결선
+            {"id": "l1", "type": "arrow", "x1": 40, "y1": 40, "x2": 400, "y2": 40, "width": 2, "head": "both", "dash": "lgDashDot", "arrowStart": {"type": "stealth", "size": "sm"}, "arrowEnd": {"type": "oval"}},
+            {"id": "l2", "type": "line", "x1": 40, "y1": 100, "x2": 400, "y2": 300, "width": 2, "route": "elbowV", "dash": "dot"},
+            {"id": "l3", "type": "arrow", "x1": 500, "y1": 100, "x2": 800, "y2": 300, "width": 2, "head": "end", "route": "curved"},
+            {"id": "pg", "type": "text", "x": 40, "y": 600, "w": 400, "h": 40, "text": "쪽 {page} / **{page}**끝"}]}]}
     out = Path(out)
     export(deck, out)
     with zipfile.ZipFile(out) as z:
         xml = z.read("ppt/slides/slide1.xml").decode("utf-8")
         xml2 = z.read("ppt/slides/slide2.xml").decode("utf-8")
+        xml6 = z.read("ppt/slides/slide6.xml").decode("utf-8")
+        xml7 = z.read("ppt/slides/slide7.xml").decode("utf-8")
+        xml3 = z.read("ppt/slides/slide3.xml").decode("utf-8")
+        prsxml = z.read("ppt/presentation.xml").decode("utf-8")
         bgs = [(re.search(r"<p:bg>.*?</p:bg>", z.read(f"ppt/slides/slide{k}.xml").decode("utf-8"), re.S) or re.search("$", "")).group(0) for k in (1, 3, 4, 5)]
     logo = REPO / "assets/brand/logo.png"
     p01 = (re.search(r"<p:sp>(?:(?!</p:sp>).)*name=\"p01 .*?</p:sp>", xml2, re.S) or re.search("$", "")).group(0)
     p02 = (re.search(r"<p:sp>(?:(?!</p:sp>).)*name=\"p02 .*?</p:sp>", xml2, re.S) or re.search("$", "")).group(0)
     p02_ppr = re.findall(r"<a:pPr\b[^>]*>", p02)
+    p05 = (re.search(r"<p:sp>(?:(?!</p:sp>).)*name=\"p05 .*?</p:sp>", xml2, re.S) or re.search("$", "")).group(0)
+    p04 = (re.search(r"<p:sp>(?:(?!</p:sp>).)*name=\"p04 .*?</p:sp>", xml2, re.S) or re.search("$", "")).group(0)
     sp = {}  # 요소 id → spPr XML
     for m in re.finditer(r"<p:sp>.*?</p:sp>", xml, re.S):
         nm, pr = re.search(r'name="(e\d\d) ', m.group(0)), re.search(r"<p:spPr>.*?</p:spPr>", m.group(0), re.S)
@@ -1499,6 +1560,35 @@ def selftest(out):
         ("배경 그림 → a:blipFill(cover = srcRect 양쪽 고르게) · 그림이 없으면 밑색", bool(re.search(r'<p:bgPr><a:blipFill dpi="0" rotWithShape="1"><a:blip r:embed="rId\d+"/><a:srcRect( [lt]="\d+" [rb]="\d+")?/><a:stretch><a:fillRect/></a:stretch></a:blipFill>', bgs[2]))
          if logo.is_file() else "<a:solidFill>" in bgs[2]),
     ]
+    checks.append(("프리셋 기하 43종 → prstGeom prst 이름 그대로(차례대로)", re.findall(r'<a:prstGeom prst="([A-Za-z0-9]+)"', xml6) == list(PRESET_GEOM) and len(PRESET_GEOM) == 43))
+    cx7 = re.findall(r"<p:cxnSp>.*?</p:cxnSp>", xml7, re.S)
+    p05p = re.findall(r"<a:pPr [^>]*>.*?</a:pPr>", p05, re.S)
+    checks.append(("항목 bullet:false → buNone · marL 0 · indent 0(목록 왼쪽 끝 - PowerPoint 실측) · 뒤 번호 1부터", len(p05p) == 3 and "<a:buNone/>" in p05p[1]
+                   and 'marL="0"' in p05p[1] and 'indent="0"' in p05p[1] and 'marL="0"' not in p05p[0] and 'startAt="1"' in p05p[0] and 'startAt="1"' in p05p[2]))
+    checks.append(("번호 1. ~ 11. 목록 = 문단마다 같은 marL · indent(가장 넓은 번호 폭 하나)", len(set(re.findall(r'<a:pPr [^>]*marL="(\d+)" indent="(-?\d+)"', p04))) == 1
+                   and len(re.findall(r'<a:pPr [^>]*marL=', p04)) == 11))
+    pg7 = (re.search(r"<p:sp>(?:(?!</p:sp>).)*name=\"pg .*?</p:sp>", xml7, re.S) or re.search("$", "")).group(0)
+    checks.append(("{page} → a:fld type=slidenum(글 = 지금 번호 · 굵게 서식 이어받음 · 앞뒤 글은 run)", re.findall(r"<a:(r|fld)\b[^>]*>.*?<a:t>([^<]*)</a:t>", pg7, re.S) == [("r", "쪽 "), ("fld", "7"), ("r", " / "), ("fld", "7"), ("r", "끝")]
+                   and pg7.count(f'<a:fld id="{SLIDENUM_ID}" type="slidenum">') == 2 and re.search(r'<a:fld [^>]*><a:rPr [^>]*b="1"', pg7) is not None))
+    checks.append(("선 모양 · 화살촉 종류 · 크기 → prstDash · headEnd · tailEnd", len(cx7) == 3 and '<a:prstDash val="lgDashDot"/><a:headEnd type="stealth" w="sm" len="sm"/><a:tailEnd type="oval" w="med" len="med"/>' in cx7[0]))
+    checks.append(("꺾인 연결선(세로 먼저) → bentConnector3 + rot 5400000 · 점선 sysDot", len(cx7) == 3 and '<a:prstGeom prst="bentConnector3">' in cx7[1] and 'rot="5400000"' in cx7[1]
+                   and '<a:prstDash val="sysDot"/>' in cx7[1] and "<a:headEnd" not in cx7[1] and "<a:tailEnd" not in cx7[1]))
+    checks.append(("굽은 연결선 → curvedConnector3 · 옛 화살 머리는 삼각 lg", len(cx7) == 3 and '<a:prstGeom prst="curvedConnector3">' in cx7[2] and '<a:tailEnd type="triangle" w="lg" len="lg"/>' in cx7[2]))
+    from pptx import Presentation as _Prs  # {page} 값이 그 슬라이드의 PowerPoint 번호와 다르거나(5 ≠ 2) 모르면(클립보드 경로 - slidenum 없음) 글자 a:r
+    pz = _Prs()
+    sl = pz.slides.add_slide(pz.slide_layouts[6])
+    _CUR["part"] = sl.part
+    tel = {"id": "pg", "type": "text", "x": 0, "y": 0, "w": 200, "h": 40, "text": "쪽 {page}"}
+    no_num = etree.tostring(HANDLERS["text"](sl, dict(tel), 5)._element).decode("utf-8")
+    _CUR["slidenum"] = 2
+    try:
+        other = etree.tostring(HANDLERS["text"](sl, dict(tel), 5)._element).decode("utf-8")
+        same_n = etree.tostring(HANDLERS["text"](sl, dict(tel), 2)._element).decode("utf-8")
+    finally:
+        _CUR.pop("slidenum", None)
+    checks.append(("{page} 값 ≠ 슬라이드 번호 · 번호 모름 → 글자(a:r) · 같으면 필드", "a:fld" not in no_num and "<a:t>5</a:t>" in no_num and "a:fld" not in other and "<a:t>5</a:t>" in other
+                   and 'type="slidenum"' in same_n and "slidenum" not in _CUR))
+    checks.append(("숨긴 장(s03)이 있어도 s07 필드 = 7 · presentation firstSlideNum 없음(1부터)", "show=\"0\"" in xml3 and "firstSlideNum" not in prsxml))
     bad = [n for n, ok in checks if not ok]
     print("selftest: " + ("모두 통과 " + str([n for n, _ in checks]) if not bad else "실패 " + str(bad)))
     return 0 if not bad else 1

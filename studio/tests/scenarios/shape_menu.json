@@ -10,8 +10,8 @@
 "js": "const n=document.querySelectorAll('#host .rs-el[data-type=\"shape\"]').length; return n===25 ? true : 'n='+n"
 },
 {
-"name": "＋ 추가 → 삽입 패널의 도형 타일 25칸",
-"js": "document.querySelector('#addBtn').click(); await new Promise(r=>setTimeout(r,300)); const n=document.querySelectorAll('#menu .tile[data-ins^=\"shape:\"]').length; return n===25 ? true : 'tiles='+n"
+"name": "＋ 추가 → 삽입 패널의 도형 타일 68칸(0.26.34 프리셋 43종 더함)",
+"js": "document.querySelector('#addBtn').click(); await new Promise(r=>setTimeout(r,300)); const n=document.querySelectorAll('#menu .tile[data-ins^=\"shape:\"]').length; return n===68 ? true : 'tiles='+n"
 },
 {
 "name": "  별 타일 → shape 요소 26개·속성 도형 종류",

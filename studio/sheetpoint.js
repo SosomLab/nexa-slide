@@ -3,6 +3,7 @@
  *    칸을 누르면 그 자리에 A5 · 끌면 A5:B7 · 열 머리 A:A · 행 머리 5:5 를 넣는다. 넣은 참조는 point 상태로 기억해 두고
  *    연산자를 치기 전까지 다른 칸을 누르면 그 참조를 바꾼다(Shift = 범위로 넓힘 · Ctrl = 쉼표를 넣고 새 참조).
  *  - F4 = 커서가 있는 참조의 절대/상대 순환(A1 → $A$1 → A$1 → $A1 → A1).
+ *  - 캐럿이 참조 바로 뒤 · 안이거나 참조를 골라 둔 채 칸을 누르면 그 참조를 누른 칸으로 바꾼다(refAt - Excel 과 같다 · 화살표는 그대로).
  *  - 받을 수 없는 자리(숫자 · 글 · 닫힌 괄호 뒤)면 sheet.js 가 편집을 확정하고 누른 칸으로 옮긴다(Excel 과 같다).
  *  시험 = tests/sheet_point_check.js */
 (function (root) {
@@ -94,6 +95,33 @@
     }
     return null;
   }
+  /** 칸을 누르면 바꿀 참조 구간(Excel - 캐럿이 참조 바로 뒤 · 안이거나 참조를 골라 둔 채 칸을 누르면 그 참조를 누른 칸으로 바꾼다).
+   *  참조 = TOKEN_RE(편집 중 색 테두리 fmlRefs 와 같은 꼴 - A1 · $A$1 · A1:B3 · A:A · 5:5 · 탭!A1 · '탭 이름'!A1:B2 · 글 상수 안은 아님 · 함수 이름 · 이름 정의는 아님).
+   *  - 캐럿만(s === e): 참조 토큰의 안이나 끝(시작 < s ≤ 끝)이면 그 토큰 전체(범위 · 탭 앞머리 · $ 포함)
+   *  - 고른 글(s < e): 한 토큰 안이면 그 토큰 전체 · 토큰을 감싸고 남은 것이 공백뿐이면 그 토큰 · 참조가 아닌 피연산자 한 덩어리(숫자 · 이름 - 글자 · 숫자 · _ . $ 만)면 그 선택
+   *    · 연산자 · 괄호 · 쉼표를 걸치거나 글 상수 안이면 null(수식이 깨진다 - 확정 쪽)
+   *  → {s, e} | null */
+  function refAt(text, s, e) {
+    text = String(text || ""); if (!isFormula(text)) return null;
+    if (e == null) e = s; if (s == null || s < 1 || e < s || e > text.length) return null;
+    const m0 = mask(text), toks = []; let m; TOKEN_RE.lastIndex = 0;
+    while ((m = TOKEN_RE.exec(m0))) toks.push({ s: m.index, e: m.index + m[0].length });
+    if (s === e) { const t = toks.find((k) => k.s < s && s <= k.e); return t ? { s: t.s, e: t.e } : null; }
+    if (m0.slice(s, e) !== text.slice(s, e)) return null;  // 글 상수를 걸침
+    const over = toks.filter((k) => k.s < e && s < k.e);
+    if (over.length === 1) {
+      const t = over[0];
+      if (t.s <= s && e <= t.e) return { s: t.s, e: t.e };
+      if (s <= t.s && t.e <= e && !text.slice(s, t.s).trim() && !text.slice(t.e, e).trim()) return { s: t.s, e: t.e };
+      return null;
+    }
+    if (over.length) return null;
+    const sel = text.slice(s, e);
+    if (/^\s*\(/.test(m0.slice(e))) return null;  // 함수 이름을 골랐다(SUM( ) - 바꾸면 수식이 깨진다
+    const W = /[\w.$ㄱ-ㆎ가-힣]/;
+    if (W.test(m0[s - 1] || "") || W.test(m0[e] || "")) return null;  // 낱말 일부만 골랐다(매|출) - 그 자리에 주소를 넣으면 이름이 깨진다
+    return /^[\w.$ㄱ-ㆎ가-힣]+$/.test(sel) ? { s, e } : null;
+  }
   /** + · - 로 시작한 입력을 확정할 때 수식으로 바꿀지(Excel: -A1 → =-A1). 숫자로 읽히는 글(isNum)은 그대로 · 참조나 함수 호출이 있어야 수식 */
   function asTyped(text, isNum) {
     text = String(text == null ? "" : text);
@@ -101,5 +129,5 @@
     TOKEN_RE.lastIndex = 0; const m = mask(text);
     return TOKEN_RE.test(m) || /[A-Za-z_][\w.]*\(/.test(m) ? "=" + text : text;
   }
-  root.NexaSheetPoint = { colName, cellName, mask, isFormula, canRef, span, refName, sheetPrefix, pointLive, inArgs, place, clickHow, step, cycleAbs, asTyped };
+  root.NexaSheetPoint = { colName, cellName, mask, isFormula, canRef, refAt, span, refName, sheetPrefix, pointLive, inArgs, place, clickHow, step, cycleAbs, asTyped };
 })(typeof window !== "undefined" ? window : globalThis);

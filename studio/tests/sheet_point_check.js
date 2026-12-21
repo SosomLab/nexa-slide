@@ -74,14 +74,14 @@ eq("isFormula", ["=1", "+A1", "-1", "a", ""].map(P.isFormula), [true, true, true
 
 // ---------------------------------------------------------------- 8. sheet.js · sheet.html 배선(정적)
 eq("sheet.html - sheetpoint.js 가 sheet.js 보다 먼저", (() => { const a = html.indexOf('<script src="sheetpoint.js">'), b = html.indexOf('<script src="sheet.js">'); return a > 0 && a < b; })(), true);
-eq("onGridDown - 칸 · 열 머리 · 행 머리 모두 point(예전 wantsRef 는 칸만 · 칸 안 편집기만 봤다)", [/if \(\(td \|\| thc \|\| thr\) && e\.button === 0 && canPoint\(\)\)/.test(js), !/wantsRef/.test(js)], [true, true]);
-eq("onGridDown - point 갈래는 편집 확정(endEdit) · 격자 초점(focusGrid) 앞에 있다", (() => { const a = js.indexOf("&& e.button === 0 && canPoint()) {"), b = js.indexOf("if (S.edit) endEdit(true);\n    e.preventDefault(); focusGrid();"); return a > 0 && b > a; })(), true);
-eq("point 갈래는 초점을 옮기지 않는다(preventDefault · focusGrid 없음)", (() => { const a = js.indexOf("&& e.button === 0 && canPoint()) {"), b = js.indexOf("const im = e.button === 0", a), body = js.slice(a, b); return /e\.preventDefault\(\)/.test(body) && !/focusGrid|endEdit/.test(body); })(), true);
+eq("onGridDown - 칸 · 열 머리 · 행 머리 모두 point(예전 wantsRef 는 칸만 · 칸 안 편집기만 봤다)", [/if \(\(td \|\| thc \|\| thr\) && e\.button === 0 && canPointClick\(\)\)/.test(js), !/wantsRef/.test(js)], [true, true]);
+eq("onGridDown - point 갈래는 편집 확정(endEdit) · 격자 초점(focusGrid) 앞에 있다", (() => { const a = js.indexOf("&& e.button === 0 && canPointClick()) {"), b = js.indexOf("if (S.edit) endEdit(true);\n    e.preventDefault(); focusGrid();"); return a > 0 && b > a; })(), true);
+eq("point 갈래는 초점을 옮기지 않는다(preventDefault · focusGrid 없음)", (() => { const a = js.indexOf("&& e.button === 0 && canPointClick()) {"), b = js.indexOf("const im = e.button === 0", a), body = js.slice(a, b); return /e\.preventDefault\(\)/.test(body) && !/focusGrid|endEdit/.test(body); })(), true);
 eq("편집 글은 초점 있는 입력칸(입력줄 · 칸 안) 기준 · 둘 다 같은 글로", [/const edIn = \(\) => document\.activeElement === \$\("#fxIn"\) \? \$\("#fxIn"\) : ED\(\);/.test(js), /e\.value = text; fx\.value = text; el\.setSelectionRange\(pos, pos\);/.test(js)], [true, true]);
 eq("입력줄에서 치면 S.edit 시작 · 입력줄 blur 는 확정(칸 안으로 옮길 때만 이어서)", [/fx\.addEventListener\("input", \(\) => \{\n\s+if \(!S\.edit && S\.deck && !lockedIn/.test(js), /fx\.addEventListener\("blur", \(e\) => \{ if \(S\.edit && e\.relatedTarget !== ED\(\) && !\(e\.relatedTarget && e\.relatedTarget\.closest && e\.relatedTarget\.closest\("#fxSplit, #fxTog"\)\)\) endEdit\(true\);/.test(js)], [true, true]);
 eq("화살표 point · F4 · F2 는 '입력' 상태 화살표 확정보다 먼저", (() => { const a = js.indexOf("pointKey(e)) return;"), f4 = js.indexOf('if (e.key === "F4" && !ctrl && !e.altKey) { e.preventDefault(); pointF4(ED()); return; }'), b = js.indexOf('if (S.edit.mode === "enter" && e.key.startsWith("Arrow")) {'); return a > 0 && f4 > a && b > f4; })(), true);
 eq("입력줄 F4 · 확정 때 + - 수식에 = (칸 안 · 입력줄 둘 다)", [/pointF4\(fx\)/.test(js), /text = commit && e\.value !== orig \? typedText\(e\.value\) : e\.value/.test(js), /tv = v !== rawText\(sheet\(\), k\) \? typedText\(v\) : v/.test(js)], [true, true, true]);
-eq("전체 선택 단추는 point 중 무시 · 편집 칸 안 누름은 확정하지 않음", [/th\.corner"\)\) \{ e\.preventDefault\(\); if \(e\.button === 0 && canPoint\(\)\) return;/.test(js), /if \(S\.edit && e\.target === ED\(\)\) \{/.test(js)], [true, true]);
+eq("전체 선택 단추는 point 중 무시 · 편집 칸 안 누름은 확정하지 않음", [/th\.corner"\)\) \{ e\.preventDefault\(\); if \(e\.button === 0 && canPointClick\(\)\) return;/.test(js), /if \(S\.edit && e\.target === ED\(\)\) \{/.test(js)], [true, true]);
 eq("S 에 새 최상위 필드 없음(point 는 S.edit 안)", /\bS\.point\b/.test(js), false);
 
 {  // 편집 중 탭 누르기 · 데이터 유효성 '중지' 다시 고치기 · 입력줄 확정의 유효성
@@ -106,6 +106,32 @@ eq("S 에 새 최상위 필드 없음(point 는 S.edit 안)", /\bS\.point\b/.tes
   const lay = (id) => html.indexOf(`id="${id}"`);
   eq("편집기 층 - #edLay 가 그림 · 선택 · 참조 층보다 뒤(같은 z 면 위) · #editor z-index 2 · 켜졌을 때만 누름을 받음", [lay("edLay") > lay("draws") && lay("edLay") > lay("selLay") && lay("edLay") > lay("refMarks"), /#editor \{ position: absolute; z-index: 2;/.test(html), /#editor\.on \{ opacity: 1; pointer-events: auto; \}/.test(html)], [true, true, true]);
   eq("편집기 크기 - 칸(합친 칸)보다 작지 않음(min-width · height) - 편집 중인 칸의 어디를 눌러도 편집기", /minWidth: R\.w \+ 3 \+ "px", width: R\.w \+ 3 \+ "px", height: Math\.max\(R\.h \+ 3, 26\) \+ "px"/.test(js), true);
+}
+{  // 참조 바꾸기(Excel - 캐럿이 참조 뒤 · 안 · 참조를 골라 둔 채 칸을 누르면 그 참조를 누른 칸으로) - refAt + place replace
+  // '|' = 캐럿 · '[' ']' = 고른 글
+  const pos = (s) => { const t = s.replace(/[|[\]]/g, ""), c = s.indexOf("|"); if (c >= 0) return [t, c, c]; const a = s.indexOf("["), b = s.indexOf("]") - 1; return [t, a, b]; };
+  const ra = (s) => { const [t, a, b] = pos(s), r = P.refAt(t, a, b); return r ? t.slice(r.s, r.e) : null; };
+  const rep = (s, ref) => { const [t, a, b] = pos(s), r = P.refAt(t, a, b); if (!r) return null; const o = P.place(t, a, b, ref, { s: r.s, e: r.e }, "replace"); return o.text.slice(0, o.e) + "|" + o.text.slice(o.e); };
+  const C = [
+    ["=E4+E5|", "E5"], ["=E4|+E5", "E4"], ["=E4+E|5", "E5"], ["=E4+|E5", null], ["=|E4", null], ["=SUM(A1:B3|)", "A1:B3"], ["=SUM(A1:B|3)", "A1:B3"], ["=SUM(A|1:B3)", "A1:B3"],
+    ["=$A$1|", "$A$1"], ["=A$1+$B2|", "$B2"], ["=Sheet2!A1|", "Sheet2!A1"], ["='탭 이름'!A1:B2|", "'탭 이름'!A1:B2"], ["='it''s'!C3|*2", "'it''s'!C3"], ["=SUM(A:A|)", "A:A"], ["=SUM(5:7|)", "5:7"],
+    ['="E5|"', null], ['="E5"&E6|', "E6"], ["=SUM|(A1)", null], ["=SUM(A1)|", null], ["=5|", null], ["=1.5|+A1", null], ["=매출|", null], ["=LOG10|(A1)", null], ["E5|", null], ["=E5 |", null],
+    ["=E4+[E5]", "E5"], ["=E4+[E]5", "E5"], ["=E4[+E5]", null], ["=[E4+E5]", null], ["=E4+ [E5 ]", "E5"], ["=[5]+1", "5"], ["=[매출]*2", "매출"], ["=[매]출*2", null], ["=[SUM](A1)", null], ['="[ab]"', null],
+  ];
+  for (const [s, want] of C) eq(`refAt ${s}`, ra(s), want);
+  eq("바꾼 뒤 글과 캐럿 - 뒤 · 안 · 범위 · 탭 앞머리는 없앰 · 고른 글", [rep("=E4+E5|", "E6"), rep("=E4+E|5*2", "E6"), rep("=SUM(A1:B3|)", "C1"), rep("=Sheet2!A1|+1", "B2"), rep("=E4+[E5]", "E6:E8"), rep("=[5]+1", "A1")],
+    ["=E4+E6|", "=E4+E6|*2", "=SUM(C1|)", "=B2|+1", "=E4+E6:E8|", "=A1|+1"]);
+  {  // 바꾼 뒤는 point 규칙 그대로 - 끌어 범위 · Shift 넓히기 · Ctrl = 쉼표 + 새 참조
+    const t = "=SUM(E4,E5)", r = P.refAt(t, 10, 10), p0 = { s: r.s, e: r.e, text: t }, o1 = P.place(t, 10, 10, "E6", p0, "replace"), p1 = { s: o1.s, e: o1.e, text: o1.text };
+    const drag = P.place(o1.text, o1.e, o1.e, P.refName(P.span({ r: 5, c: 4 }, { r: 7, c: 4 }), "cell"), p1, "replace");
+    const comma = P.place(t, 10, 10, "F1", p0, "comma");
+    eq("바꾼 뒤 - point 살아 있음 · 끌기 = 범위 · Ctrl(함수 안) = 쉼표 + 새 참조", [P.pointLive(p1, o1.text, o1.e, o1.e), drag.text, comma.text, P.clickHow(true, true, false, true)], [true, "=SUM(E4,E6:E8)", "=SUM(E4,E5,F1)", "extend"]);
+  }
+  const gd = js.slice(js.indexOf("  function onGridDown("), js.indexOf("\n  }", js.indexOf("  function onGridDown(")));
+  eq("배선 - 마우스는 canPointClick(canPoint || refHit) · 화살표(pointKey)는 canPoint 만", [/function canPointClick\(\) \{ return canPoint\(\) \|\| !!refHit\(\); \}/.test(js), /\(td \|\| thc \|\| thr\) && e\.button === 0 && canPointClick\(\)/.test(gd), /if \(!dr && !dc \|\| e\.altKey \|\| !canPoint\(\)\) return false;/.test(js)], [true, true, true]);
+  eq("배선 - refHit 는 point 가 살아 있지 않을 때 refAt · 누른 자리를 point 로 잡고 replace(Ctrl+함수 안 = comma)", [/function refHit\(\) \{ if \(!S\.edit \|\| !PT\(\) \|\| !PT\(\)\.refAt \|\| ptLive\(\)\) return null;/.test(js), /if \(hit\) S\.edit\.point = \{ s: hit\.s, e: hit\.e, text: el\.value, a, b: a, kind \};/.test(gd), /const how0 = hit \? \(\(e\.ctrlKey \|\| e\.metaKey\) && args \? "comma" : "replace"\)/.test(gd)], [true, true, true]);
+  eq("배선 - 편집기(자기 칸) 분기가 point 보다 먼저 · 모서리 · 댓글 표지도 canPointClick", [gd.indexOf("S.edit && e.target === ED()") >= 0 && gd.indexOf("S.edit && e.target === ED()") < gd.indexOf("canPointClick()"), /th\.corner"\)\) \{ e\.preventDefault\(\); if \(e\.button === 0 && canPointClick\(\)\) return;/.test(gd), /!canPointClick\(\) && cmMarkHit/.test(gd)], [true, true, true]);
+  eq("배선 - sheetx capture 안전망도 refAt", /P\.refAt\(el\.value, el\.selectionStart, el\.selectionEnd\)/.test(fs.readFileSync(path.join(dir, "sheetx.js"), "utf8")), true);
 }
 console.log(`\n${n - bad}/${n} 통과`);
 process.exit(bad ? 1 : 0);

@@ -3,7 +3,7 @@
 # ② 서식 줄 ↻ ▾ = NexaShape.rotItems - 머리 '회전 N°' · '회전 0/90/180/270°' · '오른쪽으로 15°' · '왼쪽으로 15°'(옛 '90°' · '+15°' · '−15°' 없음) · 여럿 고르면 요소마다 ±15
 # ③ 위치 조정 ✥ ▾(한 개 · 여럿) = NexaShape.orderItems 네 항목(맨 앞으로 · 앞으로 가져오기 · 뒤로 보내기 · 맨 뒤로 + 단축키) · 실제 순서 변화 · 실행 취소
 # ④ 그림 효과 고르기 = 공용 EFFECT_LIST 차례(없음 · 둥근 모서리 · 원 · 부드러운 가장자리) + 슬라이드 고유 액자 · 빛 · 세기 칸 이름 '효과 세기'(옛 '원형' · '수준' 없음)
-# ⑤ 도형 속성 · 서식 줄 칸 이름 '모양'(옛 '종류' · '도형 종류') · 목록 = kindList("slide","preset") 25종
+# ⑤ 도형 속성 · 서식 줄 칸 이름 '모양'(옛 '종류' · '도형 종류') · 목록 = kindList("slide","preset") 68종(갈래 6 - NexaShape.PRESET_CATS)
 # ⑥ 페이지 개체 · 시트 도형 오른쪽 클릭 순서 항목에 단축키(span.k) · 실제 순서 변화 · 실행 취소
 # ⑦ 영어(?lang=en) - ↻ ▾ 회전 항목 · 위치 조정 순서 항목 번역 · 끝에 ?lang=ko 로 되돌린다(언어는 localStorage 에 남는다)
 # 덱 zshc(슬라이드) · zshcpg(페이지 - 틀은 zzcmpage) · zshcsh(시트) - 이 시나리오 전용(첫 쪽에서 PUT 으로 만든다)
@@ -108,11 +108,11 @@ return J(fo)===J(want)&&J(po)===J(want)&&J(pre)===J(want.slice(0,4))&&!J(fo).inc
 const g=await until(()=>q('#tab-props .seg[data-k="effectLevel"]'),4000); const lb=g&&g.previousElementSibling&&g.previousElementSibling.textContent.trim(); const bs=g?[...g.querySelectorAll('button')].map(b=>b.textContent.trim()):null;
 const old=qa('#tab-props label').some(l=>l.textContent.trim()==='수준'); const ef=E('im1').effect; await undo();
 return ef==='round'&&lb==='효과 세기'&&J(bs)===J(['약','중','강'])&&!old&&!E('im1').effect||J({ef,lb,bs,old,end:E('im1').effect});"""),
-    dict(name="⑦ 도형 sh1 → 속성 '도형' 절 칸 이름 '모양'(옛 '종류') · 서식 줄 고르기 title '모양'(옛 '도형 종류') · 목록 = kindList('slide','preset') 25종 값 · 이름 · 차례",
+    dict(name="⑦ 도형 sh1 → 속성 '도형' 절 칸 이름 '모양'(옛 '종류') · 서식 줄 고르기 title '모양'(옛 '도형 종류') · 목록 = kindList('slide','preset') 68종(갈래 6) 값 · 이름 · 차례",
          js=SL0 + r"""await SEL('sh1'); const p=await until(()=>q('#tab-props select[data-k="shape"]'),4000), f=await until(()=>q('#ftb select[data-f="shape"]'),4000);
 const lb=p&&p.previousElementSibling&&p.previousElementSibling.textContent.trim(); const ft=f&&f.title; const o=(s)=>s?[...s.options].map(x=>[x.value,x.textContent.trim()]):null;
 const want=NexaShape.kindList('slide','preset'); const po=o(p), fo=o(f);
-return lb==='모양'&&ft==='모양'&&want.length===25&&J(po)===J(want)&&J(fo)===J(want)&&p.value==='star5'||J({lb,ft,n:want.length,po:po&&po.slice(0,3),fo:fo&&fo.slice(0,3),v:p&&p.value});"""),
+return lb==='모양'&&ft==='모양'&&want.length===68&&NexaShape.PRESET_CATS.length===6&&J(po)===J(want)&&J(fo)===J(want)&&p.value==='star5'||J({lb,ft,n:want.length,cats:NexaShape.PRESET_CATS.length,po:po&&po.slice(0,3),fo:fo&&fo.slice(0,3),v:p&&p.value});"""),
     dict(name="  (정리) 슬라이드 덱 저장 끝 · 메뉴 닫힘",
          js=SL0 + r"""await closeM(); const ok=await until(()=>!S.dirty&&!S.saving,10000); return !!ok||J({dirty:S.dirty,saving:S.saving});"""),
 ]

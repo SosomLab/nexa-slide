@@ -50,6 +50,17 @@
 
 **회전·뒤집기**(text·pill·rect·ellipse·shape·image): `rot`(도, 시계 방향, 중심 기준 — PPT 의 회전과 같다) · `flipH` · `flipV`(참이면 뒤집기, 뒤집은 뒤 회전). 편집기 속성 "위치·크기" 아래. 선·표·글머리·코드는 회전하지 않는다.
 
+**도형 · 선 · 로마 번호 · 쪽 번호 필드(0.26.34)**
+- `shape` 요소의 `shape` 값에 PowerPoint 프리셋 43종을 더한다(이름 = prst 그대로: upDownArrow … mathEqual). 모양과 글 상자는 프리셋 기본 조절값 기하이고, 조절값은 저장하지 않는다.
+- 선(`line` · `arrow`): `dash` = solid | dash | dot | sysDash | sysDot | dashDot | lgDash | lgDashDot | lgDashDotDot(도형 `strokeDash` 도 같다) · `arrowStart` · `arrowEnd` = `{type: none|triangle|arrow|stealth|diamond|oval, size: sm|med|lg(기본 med)}`(없으면 `head` 를 따른다 - 삼각 · 크게) · `route` = elbow | elbowV | curved | curvedV(꺾인 · 굽은 연결선 · 꺾임 50% · V = 세로 먼저 · 도형에 붙지 않는다).
+- 글머리 `marker` · `subMarker` 에 i. · i) · I. · I) 를 더한다. 글 앞 자동 감지는 여러 글자 로마 번호(II. 등)를 로마 숫자로 읽고, 한 글자는 같은 목록에 같은 꼴의 여러 글자 로마 번호가 있을 때만 로마 숫자로 읽는다.
+- PPTX 내보내기에서 `{page}` 는 슬라이드 번호 필드(slidenum)로 쓴다(클립보드로 내보낼 때는 글자).
+
+**글머리 · 문단 - PowerPoint 와 같게(0.26.34)**
+- 글머리 항목 `{text, bullet: false}` - 그 항목은 글머리 없이(PPTX buNone) 목록 왼쪽 끝에서 시작하고(PowerPoint 에서 글머리를 끈 문단과 같음), 같은 수준의 뒤 번호는 1부터 다시 센다.
+- 번호 목록의 내어쓰기는 수준마다 그 수준에서 가장 넓은 번호 폭 하나를 쓴다(글이 줄마다 같은 x 에서 시작).
+- 글 상자 · 글머리의 첫 문단은 `spaceBefore` 를 그리지 않는다(PowerPoint 와 같음).
+
 **코드**: DBeaver 라이트 테마 색(예약어·함수 굵은 남색, 테이블·CTE 보라, 테이블 별칭 보라 기울임, AS 뒤 결과 별칭 청록 기울임, 문자열 녹색, 숫자 파랑, 주석 회색, 바인드 갈색).
 줄 번호는 항상 표시. 한 슬라이드 15~18줄 이내 — 긴 코드는 `show` 로 발췌(사이는 `⋮` 한 줄, 원본 줄 번호 유지)하고 전체 파일 칩을 옆에 둔다(`code_excerpt` 레이아웃, 18줄 넘으면 build 경고).
 
