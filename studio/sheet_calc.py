@@ -64,17 +64,29 @@ def col_index(s):
     return n - 1
 
 
+_COLS = {}  # 열 번호 → 이름 기억(순수 함수 - 칸 읽기마다 부른다)
+
+
 def col_name(c):
-    s = ""
+    s = _COLS.get(c)
+    if s is not None:
+        return s
+    k, s = c, ""
     c += 1
     while c:
         c, m = divmod(c - 1, 26)
         s = chr(65 + m) + s
+    if 0 <= k < 16384:
+        _COLS[k] = s
     return s
 
 
+_REF1 = re.compile(r"\$?([A-Za-z]{1,3})\$?(\d+)")
+_COLONLY, _ROWONLY = re.compile(r"\$?[A-Za-z]{1,3}"), re.compile(r"\$?\d+")
+
+
 def parse_ref(s):
-    m = re.fullmatch(r"\$?([A-Za-z]{1,3})\$?(\d+)", s.strip())
+    m = _REF1.fullmatch(s.strip())
     return (int(m.group(2)) - 1, col_index(m.group(1))) if m else None
 
 
@@ -98,7 +110,8 @@ def tokenize(src):
             else:
                 out.append(("ref", g[3], sheet))
         elif g[4]:
-            out.append(("fn", re.sub(r"^(?:_XL(?:FN|WS)\.)+", "", g[4].upper())))  # 파일에 저장된 새 함수 접두사(_xlfn.TEXTJOIN)
+            fn = g[4].upper()
+            out.append(("fn", re.sub(r"^(?:_XL(?:FN|WS)\.)+", "", fn) if fn.startswith("_XL") else fn))  # 파일에 저장된 새 함수 접두사(_xlfn.TEXTJOIN)
         elif g[5]:
             out.append(("bool", g[5].upper() == "TRUE"))
         elif g[6]:
@@ -134,11 +147,12 @@ def parse(src, T=None):
     def binl(nxt, ops):
         def f():
             a = nxt()
-            while peek() and peek()[0] == "op" and peek()[1] in ops:
-                op = peek()[1]
+            while True:  # 토큰을 한 번만 본다
+                t = peek()
+                if not (t and t[0] == "op" and t[1] in ops):
+                    return a
                 p[0] += 1
-                a = ("bin", op, a, nxt())
-            return a
+                a = ("bin", t[1], a, nxt())
         return f
 
     def unary():
@@ -181,9 +195,9 @@ def parse(src, T=None):
                 a = parse_ref(t[1])
                 return ("spill", t[2], a[0], a[1])
             ends = t[1].split(":")
-            if re.fullmatch(r"\$?[A-Za-z]{1,3}", ends[0]):  # 열 전체 A:A - 끝 행은 계산할 때 그 탭의 데이터 끝으로
+            if _COLONLY.fullmatch(ends[0]):  # 열 전체 A:A - 끝 행은 계산할 때 그 탭의 데이터 끝으로
                 return ("range", t[2], 0, col_index(ends[0].lstrip("$")), -1, col_index(ends[-1].lstrip("$")))
-            if re.fullmatch(r"\$?\d+", ends[0]):  # 행 전체 1:1
+            if _ROWONLY.fullmatch(ends[0]):  # 행 전체 1:1
                 return ("range", t[2], int(ends[0].lstrip("$")) - 1, 0, int(ends[-1].lstrip("$")) - 1, -1)
             a = parse_ref(ends[0])
             b = parse_ref(ends[-1])
