@@ -48,7 +48,7 @@ eq("render.js - 종류 목록 11가지(슬라이드와 같은 것)", Render.char
 
 // ---- 배선(정적)
 const sheet = fs.readFileSync(path.join(dir, "sheet.js"), "utf8"), side = fs.readFileSync(path.join(dir, "sheetside.js"), "utf8"), html = fs.readFileSync(path.join(dir, "sheet.html"), "utf8"), studio = fs.readFileSync(path.join(dir, "studio.js"), "utf8");
-eq("배선 - 시트 화면이 render.js · sheetchart.js 를 sheet.js 앞에 싣는다", /<script src="render\.js"><\/script>[^\n]*\n<script src="sheetchart\.js"><\/script>[^\n]*\n<script src="sheet\.js"><\/script>/.test(html), true);
+eq("배선 - 시트 화면이 render.js · sheetchart.js 를 sheet.js 앞에 싣는다", /<script src="render\.js"><\/script>[^\n]*\n<script src="sheetchart\.js"><\/script>[^\n]*\n(<script src="[\w-]+\.js"><\/script>[^\n]*\n)*<script src="sheet\.js"><\/script>/.test(html), true);
 eq("배선 - renderDrawings 가 차트를 NexaSheetChart.html 로 · 차트는 자유 비율 크기 · 구조 작업이 range 를 옮긴다", [/d\.type === "chart"\) \{ if \(window\.NexaSheetChart\) out\.push\(NexaSheetChart\.html\(/.test(sheet), /if \(d && d\.type === "chart"\) return \{ ratio: "shift", min: 40 \}/.test(sheet), /d\.type === "chart" && typeof d\.range === "string" && d\.range\) d\.range = nameDef\(d\.range, s2\)/.test(sheet)], [true, true, true]);
 eq("배선 - 속성 패널 · 메뉴가 sheetchart 를 부른다 · 슬라이드는 같은 종류 목록(Render.chartKinds)", [/NexaSheetChart\.propsHtml\(id, d, ord\)/.test(side), /NexaSheetChart\.change\(k, t, drawEdit\)/.test(side), /const CHART_KINDS = Render\.chartKinds;/.test(studio)], [true, true, true]);
 
