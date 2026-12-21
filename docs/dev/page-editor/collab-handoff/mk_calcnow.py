@@ -197,7 +197,7 @@ S6 = r"""const h=q('#help'), open=!!h&&h.classList.contains('show'); const rows=
 const i=rows.findIndex(x=>x[0]==='계산'), row=i>=0?rows[i][1]:null, names=rows.map(x=>x[0]); const kb=row?[...row.querySelectorAll('kbd')].map(k=>k.textContent):[];
 const r={open, i, names, kb, tx:row?row.textContent:null, prev:names[i-1], next:names[i+1]};
 KD(document.activeElement||document.body,'Escape'); await w(250); r.closed=!h.classList.contains('show'); X.focusGrid();
-return (open&&i>0&&J(kb)===J(['F9','Shift','F9','Ctrl','Alt','F9','F9'])&&r.tx==='F9 지금 계산 · Shift+F9 시트 계산 · Ctrl+Alt+F9 전체 다시 계산 · 수식 편집 중 F9 고른 조각을 값으로'&&r.prev==='수식 입력줄'&&r.next==='확대'&&r.closed)||J(r);"""
+return (open&&i>0&&J(kb)===J(['F9','Shift','F9','Ctrl','Alt','F9','F9'])&&r.tx==='F9 지금 계산 · Shift+F9 시트 계산 · Ctrl+Alt+F9 전체 다시 계산 · 수식 편집 중 F9 고른 조각을 값으로'&&r.prev==='수식 편집'&&r.next==='확대'&&r.closed)||J(r);"""
 
 S8 = r"""const LOOK=%s;
 await tab('t03'); const u0=S.undo.length; X.mutate(()=>{ for(const [k,f] of LOOK) N.setInput(X.sheet(),k,f); }); await w(500);
@@ -280,7 +280,7 @@ P2 = [
     step("⑦ XLSX 왕복(서버 API · Office 없음) - POST /api/export/zcalcnow → .xlsx 의 xl/workbook.xml calcPr calcMode=\"manual\" · POST /api/decks import → 새 문서 calc {mode:'manual'} · 탭 S T L · B1 = 18(내보내기는 늘 다시 계산한 값) · 수식 =A1*2 · 가져온 문서는 바로 지움 · 화면 B1 은 14 그대로", S7B),
     step("⑤ 계산 옵션 › 자동(하위 메뉴 '✓ 수동' 이었음) → 알림 '계산 옵션: 자동 - …' · 곧바로 계산(B1 18 · 화면 '18' · T!B1 27) · #calcNeed 숨김 · 문서에 calc 키 없음 · 옵션 변경은 기록 안 늘림 / Ctrl+Z → A1 9 → 7 만 되돌림(B1 14 · T!B1 21) · 계산 옵션 자동 그대로(calc 키 없음) · 서버 사본 calc 없음", S5B),
     step("⑤ 자동 - A1 → 6 이면 바로 B1 12 · T!B1 18 · RAND 도 바뀜 · #calcNeed 없음 · Ctrl+Z 로 7 · 14", S5C),
-    step("⑥ 실제 키 F1 → 단축키 창(#help)에 '계산' 줄 - F9 지금 계산 · Shift+F9 시트 계산 · Ctrl+Alt+F9 전체 다시 계산 · 수식 편집 중 F9 고른 조각을 값으로 · '수식 입력줄' 다음 · '확대' 앞 · Esc 로 닫힘", S6, pre=S6_PRE, cdp=keys("F1", "F1", 112, 0)),
+    step("⑥ 실제 키 F1 → 단축키 창(#help)에 '계산' 줄 - F9 지금 계산 · Shift+F9 시트 계산 · Ctrl+Alt+F9 전체 다시 계산 · 수식 편집 중 F9 고른 조각을 값으로 · '수식 편집'(0.26.45 F4 안내) 다음 · '확대' 앞 · Esc 로 닫힘", S6, pre=S6_PRE, cdp=keys("F1", "F1", 112, 0)),
     step("⑧ 조회 함수 대표(탭 L - 칸에 넣어 값 · 화면 글) - MATCH 근사 1/생략 = 2 · VLOOKUP 근사 TRUE/생략 = 다 · XLOOKUP 기본은 와일드카드 꺼짐('b*' 글자 그대로 → 30) · 방식 2 = 와일드카드(20) · SUM(INDEX(,0,1)) = 150 · LOOKUP = 라 · ADDRESS $C$2 / C2 · MATCH 0 와일드카드 b?nana = 2 · ROWS(A:A) 1048576 · XLOOKUP -1 = 나 · A1:INDEX() 참조 꼴 60 · HLOOKUP 근사 ㄴ · RANDBETWEEN(5,7) 지금 계산 12번 모두 5~7 정수(두 값 이상) · 실행 취소 2번으로 지움", S8),
 ]
 P3 = [bare("⑨ 정리 - zcalcnow(와 남았으면 가져온 문서) 지우기(POST /api/decks delete → 휴지통) · 덱 목록에 zcalcnow 없음(404 조회는 콘솔 오류로 잡혀 쓰지 않음)", S9)]  # 편집기 밖(시작 쪽)에서 - 시트 준비 기다림 없이
