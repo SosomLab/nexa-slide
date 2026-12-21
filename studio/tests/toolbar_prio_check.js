@@ -142,6 +142,22 @@ if (FTB) {
   const lines = tools.split("\n").map((s) => s.trim()).filter((s) => /^<(button|select|span)/.test(s));
   const noPrio = lines.filter((s) => !/data-prio="\d+"/.test(s) && !/class="sep"/.test(s));
   eq("페이지 #tools - 구분선 · 나중에 바뀌는 자리표(크기 · 정렬) 말고는 모두 data-prio", J(noPrio.map((s) => (s.match(/id="(\w+)"/) || [])[1])), J(["selSize", "fmtAlign"]));
+  // 단추 · 묶음마다 data-prio(자리표 말고) - 줄 단위가 아니라 요소 단위로 센다(한 줄에 둘이 있거나 줄이 나뉘어도)
+  const els = [...tools.matchAll(/<(button|select|span)\b([^>]*)>/g)].filter((m) => !/class="sep"/.test(m[2]));
+  eq("페이지 #tools - 요소마다(button · select · span) data-prio - 자리표(크기 · 정렬)만 빼고", J(els.filter((m) => !/data-prio="\d+"/.test(m[2])).map((m) => (m[2].match(/id="(\w+)"/) || m[2].match(/data-act="(\w+)"/) || [0, m[1]])[1])), J(["selSize", "fmtAlign"]));
+  // 넓은 창 예산 - 2600px 창(레일 226 · 옆 패널 392 → 도구줄 약 1982px)에서 ⋯ 가 생기지 않아야 한다(tbprio ①). 너비는 가늠: 글자 단추 = 16 + 13 × 글자 수(최소 30) ·
+  //   자리표 · 칸은 아는 너비 · 구분선 9 · 사이 2px. 단추를 더해 이 예산을 넘으면 넓은 창에서도 우선순위 낮은 단추(prio 1 - 찾기 · 쪽 설정 · 윗주)가 ⋯ 로 밀린다(2026-12-21 결함)
+  const KNOWN = { selStyle: 96, selFont: 130, selSize: 82, selLine: 70, fmtMarks: 300, fmtAlign: 120 };
+  const unitW = [...tools.matchAll(/<(button|select|span|input)\b([^>]*)>([^<]*)/g)].map((m) => {
+    const id = (m[2].match(/id="(\w+)"/) || [])[1];
+    if (/class="sep"/.test(m[2])) return 9;
+    if (m[1] === "input") return 0;
+    if (id && KNOWN[id] !== undefined) return KNOWN[id];
+    if (m[1] !== "button") return 0;
+    const label = m[3].trim(); return Math.max(30, 16 + 13 * [...label].length * (/^[\x00-\x7f]+$/.test(label) ? 0.6 : 1));
+  });
+  const budget = unitW.reduce((a, w) => a + w, 0) + 2 * (unitW.filter((w) => w > 0).length - 1);
+  eq(`페이지 #tools - 넓은 창 예산(가늠 ${Math.round(budget)}px ≤ 1975 - 2600px 창의 도구줄 약 1982px · 0.26.15 main 1749 · page-toc 1938)`, budget <= 1975, true);
   const pjs = fs.readFileSync(path.join(dir, "page.js"), "utf8");
   eq("page.js - 정렬 단추에 data-prio 8(양쪽 맞춤 7 - 1384px 에서 먼저 숨김)", /b\.dataset\.prio = b\.dataset\.align === "justify" \? "7" : "8";/.test(pjs), true);
   eq("page.js - 자리표를 바꾸기 전에 ⋯ 창에서 제자리로(공용 NexaShell.unpop)", /NexaShell\.unpop\(fa\)/.test(pjs) && /NexaShell\.unpop\(ss\)/.test(pjs) && !/unpopMore/.test(pjs), true);

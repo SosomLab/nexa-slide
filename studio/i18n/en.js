@@ -848,6 +848,8 @@
     "책갈피 이름(글자 · 숫자 · _ · 40자 이하 · 비우면 뗍니다) - 문서 안 링크 · 상호 참조가 이 문단을 가리킵니다": "Bookmark name (letters · digits · _ · up to 40 · empty removes it) - internal links and cross-references point to this paragraph",
     "책갈피 이름은 글자나 _ 로 시작하고 글자 · 숫자 · _ 만 씁니다(40자 이하)": "A bookmark name starts with a letter or _ and uses only letters, digits and _ (up to 40)",
     "넣을 자리에 커서를 두세요": "Place the cursor where it should go",
+    "삽입": "Insert", "삽입 - 목차 · 기호 · 책갈피 · 문서 안 링크 · 상호 참조 · 캡션 번호": "Insert - contents · symbols · bookmarks · internal links · cross-references · captions", "기호…": "Symbol…", "목차 넣기": "Table of contents",
+    "스타일 관리…": "Manage styles…", "문단 스타일 - 목록 끝 '스타일 관리…' = 새 스타일 · 고치기 · 지우기": "Paragraph style - 'Manage styles…' at the end of the list = new · modify · delete",
     // 스타일 창 · 서식 복사
     "스타일…": "Styles…", "스타일": "Styles", "새 스타일 (지금 문단에서)": "New style (from this paragraph)", "기준 스타일": "Based on", "물려받음": "Inherited",
     "(없음 - 바탕 스타일)": "(none - base style)", "기울임": "Italic",

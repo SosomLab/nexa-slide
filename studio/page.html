@@ -201,14 +201,12 @@
   <button class="ib" data-prio="6" data-act="undo" title="실행 취소 (Ctrl+Z)">↶</button>
   <button class="ib" data-prio="6" data-act="redo" title="다시 실행 (Ctrl+Y)">↷</button>
   <span class="sep"></span>
-  <select id="selStyle" data-prio="7" title="문단 스타일"></select>
-  <button class="ib" data-prio="3" data-act="styles" title="스타일 - 목록 · 새 스타일(지금 문단 서식에서) · 고치기(글꼴 · 크기 · 굵게 · 색 · 정렬 · 간격 · 줄 간격 · 들여쓰기) · 이름 바꾸기 · 지우기. 고치면 그 스타일을 쓰는 문단이 모두 바뀝니다">스타일…</button>
+  <select id="selStyle" data-prio="7" title="문단 스타일 - 목록 끝 '스타일 관리…' = 새 스타일 · 고치기 · 지우기"></select>
   <select id="selFont" data-prio="8" title="글꼴 - 기본(문단 스타일의 글꼴) · 본문/제목/고정폭(글꼴 세트의 역할) · 글꼴 이름"></select>
   <select id="selSize" title="글자 크기"></select>
   <span class="sep"></span>
   <span id="fmtMarks" data-prio="10" style="display:contents"></span>
   <button class="ib" data-prio="5" data-act="link" title="링크 걸기·풀기 (Ctrl+K)">🔗</button>
-  <button class="ib" data-prio="2" data-act="symbol" title="기호 넣기 - 화살표 · 수학 · 통화 · 괄호 · 단위 · 원문자 · 최근 쓴 것. 누를 때마다 커서 자리에 넣습니다(Esc 닫기)">Ω</button>
   <button class="ib" data-prio="3" data-act="fn" title="각주 - 고른 글(또는 커서 앞 글자) 뒤에 번호를 달고 쪽 아래에 설명을 둡니다. Word 의 각주로 나갑니다">각주</button>
   <button class="ib" data-prio="3" data-act="endnote" title="미주 - 고른 글(또는 커서 앞 글자) 뒤에 번호(i, ii …)를 달고 설명은 문서 끝 '미주'에 모읍니다. 문서 끝의 항목을 누르면 고칩니다. Word 의 미주로 나갑니다">미주</button>
   <button class="ib" data-prio="1" data-act="gloss" title="낱말 풀이 표 - 커서가 있는 문단을 낱말마다 칸으로 나누고 아래 줄에 뜻을 적는 표로 바꿉니다(테두리 없는 표 - Word 에서도 그대로). 실행 취소로 되돌립니다">낱말 풀이</button>
@@ -234,8 +232,7 @@
   <input type="file" id="inImage" accept="image/png,image/jpeg,image/gif" hidden>
   <button class="ib" data-prio="2" data-act="shape" title="도형 · 글 상자 넣기 - 끌어서 옮기고, 오른쪽 클릭으로 채움·선·글 뒤로. 글 뒤로 보낸 도형은 Alt+클릭으로 고릅니다">도형</button>
   <button class="ib" data-prio="2" data-act="break" title="쪽 나누기 (Ctrl+Enter)">쪽 나누기</button>
-  <button class="ib" data-prio="2" data-act="toc" title="목차 넣기 - 제목 문단(제목 1~n)에서 항목과 쪽 번호를 저절로 만듭니다. 항목을 누르면 그 제목으로 갑니다. Word 의 목차(TOC 필드)로 나갑니다">목차</button>
-  <button class="ib" data-prio="2" data-act="xref" title="참조 - 책갈피 달기 · 문서 안 링크(#책갈피) · 상호 참조(제목 · 책갈피의 글 또는 쪽 번호) · 캡션 번호(그림 n · 표 n). Ctrl+누르면 그 자리로 갑니다. Word 의 책갈피 · REF/PAGEREF · SEQ 필드로 나갑니다">참조</button>
+  <button class="ib" data-prio="2" data-act="xref" title="삽입 - 목차 넣기(제목 문단에서 항목 · 쪽 번호를 저절로 · Word TOC 필드) · 책갈피 달기 · 문서 안 링크(#책갈피) · 상호 참조(제목 · 책갈피의 글 또는 쪽 번호) · 캡션 번호(그림 n · 표 n). Ctrl+누르면 그 자리로 갑니다. Word 의 책갈피 · REF/PAGEREF · SEQ 필드로 나갑니다 · 기호 넣기(화살표 · 수학 · 통화 · 괄호 · 단위 · 원문자)">삽입</button>
   <button class="ib" data-prio="2" data-act="cols" title="다단 - 여기서부터 1~4단으로(구역 나누기) · 단 너비(같게 · 2:1 등) · 단 사이 구분선 · 단 나누기. Word 의 단으로 나갑니다">단</button>
   <button class="ib" data-prio="1" data-act="setup" title="용지 · 여백 · 방향 · 머리말 · 꼬리말 · 쪽 번호">쪽 설정</button>
   <button class="ib" data-prio="1" data-act="find" title="찾기 · 바꾸기 (Ctrl+F)">찾기</button>
