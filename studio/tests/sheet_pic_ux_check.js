@@ -67,7 +67,7 @@ const NW = new Function(`${fnOf("natWH")}\nreturn natWH;`)();
 eq("넣을 때 원본 크기 필드 nw · nh(둘 다 양수일 때만 · 정수)", [NW(1920, 1157), NW(0, 0), NW(100.4, 50.6), NW(undefined, 5)], [{ nw: 1920, nh: 1157 }, {}, { nw: 100, nh: 51 }, {}]);
 eq("배선 - 그림 넣기 · 서버 그림이 nw · nh 를 남긴다 · 못 읽은 서버 그림은 크기만 240 × 160", [/\.\.\.natWH\(r\.nw, r\.nh\)/.test(fnOf("insertImages")), /\.\.\.natWH\(nw, nh\)/.test(fnOf("insertImageSrcs")), /NexaImage\.fit\(nw \|\| 240, nh \|\| 160/.test(fnOf("insertImageSrcs"))], [true, true, true]);
 const dp = fnOf("drawPropsHtml", side), dc = fnOf("drawChange", side);
-eq("패널 - 크기 아래 원본 크기 · 배율(%) · 비율 고정(기억한 옵션 LOCK · 기본 켬)", [dp.indexOf('data-d="w"') < dp.indexOf("<label>원본 크기</label>"), dp.indexOf("<label>원본 크기</label>") < dp.indexOf("<label>배율(%)</label>"), /NexaFormat\.scaleHtml\(\{ x: sc \? sc\.x : "", y: sc \? sc\.y : "", attrX: 'data-d="psx"', attrY: 'data-d="psy"'/.test(dp), /data-d="lock"\$\{LOCK \? " checked" : ""\}/.test(dp), /let LOCK = true;/.test(side)], [true, true, true, true, true]);
+eq("패널 - 크기 아래 원본 크기 · 배율(%) · 비율 고정(기억한 옵션 LOCK · 기본 켬)", [dp.indexOf('data-d="w"') < dp.indexOf("<label>원본 크기</label>"), dp.indexOf("<label>원본 크기</label>") < dp.indexOf("크기 배율(%)</label>"), /NexaFormat\.scaleHtml\(\{ x: sc \? sc\.x : "", y: sc \? sc\.y : "", attrX: 'data-d="psx"', attrY: 'data-d="psy"'/.test(dp), /data-d="lock"\$\{LOCK \? " checked" : ""\}/.test(dp), /let LOCK = true;/.test(side)], [true, true, true, true, true]);
 eq("패널 - 기준 = 자른 뒤 원래 크기(naturalSize(nat, crop)) · 원본을 모르면 '읽는 중…' · 못 읽으면 알림 글", [/NexaObjects\.naturalSize\(nat\.nw, nat\.nh, d\.crop\)/.test(dp), /"읽는 중…"/.test(dp), /자른 뒤 \$\{base\.w\} × \$\{base\.h\} px/.test(dp)], [true, true, true]);
 eq("change - psx · psy 는 차트 · 도형 분기보다 먼저 · sizeAtScale(비율 고정 칸) → drawEdit 한 번(늘리기 · 실행 취소 한 단계) · 처음 안 원본은 nw · nh 로", [dc.indexOf('k === "psx" || k === "psy"') > 0 && dc.indexOf('k === "psx" || k === "psy"') < dc.indexOf("NexaSheetChart.change(k"), /NexaObjects\.sizeAtScale\(\{ w: \+d\.w \|\| 120, h: \+d\.h \|\| 60 \}, base, k === "psx" \? "x" : "y", \+t\.value, lk \? lk\.checked : LOCK, \{ min: 8 \}\)/.test(dc), (between(dc, 'k === "psx"', 'if (k === "id")').match(/drawEdit\(/g) || []).length, /o\.nw = nat\.nw; o\.nh = nat\.nh;/.test(dc), /if \(k === "lock"\) \{ LOCK = !!t\.checked; return; \}/.test(dc)], [true, true, 1, true, true]);
 eq("'원래 크기' = 배율 100%(같은 원본 natOf · 자르기 반영)", /const nat = natOf\(list\[0\]\[0\], list\[0\]\[1\]\);[\s\S]*NexaObjects\.naturalSize\(nat\.nw, nat\.nh,/.test(fnOf("drawAct", side)), true);
@@ -76,7 +76,7 @@ eq("크기 칸을 치면 배율 칸도 따라 보인다(scaleSync - 저장은 ch
 const others = ["sheet.js", "sheetx.js", "sheetchart.js", "nexa-shape.js", "nexa-format.js", "sheetcmt.js", "sheetborder.js"].map(read).join("\n");
 eq("data-* 이름 psx · psy 는 sheetside 만 · 다른 칸 이름과 겹치지 않음", [/["=]psx\b|["=]psy\b/.test(others), (side.match(/psx/g) || []).length >= 3, /data-(?:p|ns)="ps[xy]"/.test(side + others)], [false, true, false]);
 const en = read("i18n/en.js");
-eq("i18n - 새 글이 영어 사전에", ['"원본 크기"', '"배율(%)"', '"비율 고정"', '"가로 배율(원본 대비 %)"', '"세로 배율(원본 대비 %)"', '"그림 파일을 읽지 못했습니다"', "자른 뒤 (\\d+)", "개체가 시트 한도"].map((k) => en.includes(k)), [true, true, true, true, true, true, true, true]);
+eq("i18n - 새 글이 영어 사전에", ['"원본 크기"', '"크기 배율(%)"', '"비율 고정"', '"가로 배율(원본 대비 %)"', '"세로 배율(원본 대비 %)"', '"그림 파일을 읽지 못했습니다"', "자른 뒤 (\\d+)", "개체가 시트 한도"].map((k) => en.includes(k)), [true, true, true, true, true, true, true, true]);
 
 console.log(`${bad ? "실패" : "통과"} ${n - bad}/${n}`);
 if (bad) process.exit(1);

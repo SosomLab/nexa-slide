@@ -705,10 +705,13 @@
     "원래 크기": "Original size", "그림 파일의 원래 픽셀 크기로": "To the image file's original pixel size",
     "그림 파일을 아직 읽지 못했습니다 - 잠시 뒤 다시 해 주세요": "The image file has not loaded yet - try again in a moment", "이미 원래 크기입니다": "Already at original size",
     // ---- 시트 그림 속성 - 원본 크기 · 배율(%)(공용 NexaObjects.scaleOf · sizeAtScale · NexaFormat.scaleHtml)
-    "원본 크기": "Original size", "배율(%)": "Scale (%)", "비율 고정": "Lock aspect ratio", "그림 파일을 읽지 못했습니다": "Could not read the image file",
+    "원본 크기": "Original size", "크기 배율(%)": "Size scale (%)", "그림 크기를 원본 대비 %로(화면 확대/축소와는 다르다 - 그것은 오른쪽 아래 배율)": "Picture size as % of the original (not the screen zoom - that is the zoom at the bottom right)", "비율 고정": "Lock aspect ratio", "그림 파일을 읽지 못했습니다": "Could not read the image file",
     "가로 배율(원본 대비 %)": "Horizontal scale (% of original)", "세로 배율(원본 대비 %)": "Vertical scale (% of original)",
     "그림 파일의 픽셀 크기 - 자르기가 있으면 남은 부분이 배율 100%": "Pixel size of the image file - with cropping, the remaining part is 100%",
     "켜면 가로 · 세로를 같은 비율로(배율은 두 칸이 같은 값) · 끄면 따로": "On = width and height keep the same ratio (both scale boxes share one value) · off = separately",
+    // ---- 시트 화면 배율(탭마다 - 오른쪽 아래 배율 표시 메뉴 · sheet.js zoomMenu)
+    "선택 영역에 맞춤": "Fit selection", "사용자 지정…": "Custom…", "확대/축소": "Zoom", "확대/축소 비율(%) - 10~400": "Zoom (%) - 10 to 400",
+    "10 ~ 400 사이의 수를 적으세요": "Enter a number from 10 to 400",
     // 시작 페이지 가져오기 안내(가운데 <code>materials/</code> 로 글이 둘로 나뉜다) · 검토 페이지 종류 이름(없으면 일반 패턴 '템플릿 (\S+)' 에 걸려 'template 유형' 이 된다 - 사전이 패턴보다 먼저)
     "고르면 첫 덱이 그 파일에서 - 글·글머리·표·그림·차트·도형을 슬라이드 요소로 옮기고(시작용 내용 대신) 원본은 작업 공간": "When you pick one, the first deck is built from that file - its text, bullets, tables, images, charts and shapes become slide elements (instead of starter content) and the original is kept in the workspace's",
     "에 둡니다.": "folder.",

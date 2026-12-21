@@ -103,7 +103,7 @@
     const [id, d] = list[0];
     if (d.type === "shape") return shapePropsHtml(id, d, ord);
     if (d.type === "chart" && window.NexaSheetChart) return NexaSheetChart.propsHtml(id, d, ord);  // 차트 - 슬라이드 차트 속성과 같은 항목(sheetchart.js)
-    // 원본 크기 · 배율(%) - 기준 = 자른 뒤 원래 크기(NexaObjects.naturalSize - '원래 크기' 단추 = 배율 100%) · 원본을 아직 모르면 '읽는 중…'
+    // 원본 크기 · 크기 배율(%) - 기준 = 자른 뒤 원래 크기(NexaObjects.naturalSize - '원래 크기' 단추 = 배율 100%) · 원본을 아직 모르면 '읽는 중…'
     const nat = natOf(id, d), base = nat && NexaObjects.naturalSize(nat.nw, nat.nh, d.crop), sc = base && NexaObjects.scaleOf(+d.w || 120, +d.h || 60, base);
     const cut = base && (base.w !== nat.nw || base.h !== nat.nh), failed = !nat && NAT.get(d.src || "") === "fail";
     const natTxt = nat ? (cut ? `${nat.nw} × ${nat.nh} px · 자른 뒤 ${base.w} × ${base.h} px` : `${nat.nw} × ${nat.nh} px`) : failed ? "그림 파일을 읽지 못했습니다" : "읽는 중…";
@@ -114,7 +114,7 @@
         <label>칸 안 위치</label><div class="two"><input type="number" data-d="dx" value="${esc(+d.dx || 0)}" title="가로 px"><span>,</span><input type="number" data-d="dy" value="${esc(+d.dy || 0)}" title="세로 px"></div>
         <label>크기</label><div class="two"><input type="number" min="8" data-d="w" value="${esc(+d.w || 120)}"><span>×</span><input type="number" min="8" data-d="h" value="${esc(+d.h || 60)}"></div>
         <label>원본 크기</label><span class="hint" data-pic-nat="1" title="그림 파일의 픽셀 크기 - 자르기가 있으면 남은 부분이 배율 100%">${esc(natTxt)}</span>
-        <label>배율(%)</label>${NexaFormat.scaleHtml({ x: sc ? sc.x : "", y: sc ? sc.y : "", attrX: 'data-d="psx"', attrY: 'data-d="psy"', first: sc ? "" : "-" })}
+        <label title="그림 크기를 원본 대비 %로(화면 확대/축소와는 다르다 - 그것은 오른쪽 아래 배율)">크기 배율(%)</label>${NexaFormat.scaleHtml({ x: sc ? sc.x : "", y: sc ? sc.y : "", attrX: 'data-d="psx"', attrY: 'data-d="psy"', first: sc ? "" : "-" })}
         <label></label><label style="color:inherit" title="켜면 가로 · 세로를 같은 비율로(배율은 두 칸이 같은 값) · 끄면 따로"><input type="checkbox" data-d="lock"${LOCK ? " checked" : ""}> 비율 고정</label>
         <label>대체 텍스트</label><input type="text" data-d="alt" value="${esc(d.alt || "")}" placeholder="그림 설명(엑셀 대체 텍스트)">
         ${NexaShape.rows(d, { kind: "image", opacity: true })}

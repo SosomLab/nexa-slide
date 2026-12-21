@@ -443,7 +443,13 @@
   function updUndo() { $("#undoBtn").disabled = !S.undo.length; $("#redoBtn").disabled = !S.redo.length; }
   // 남의 변경(다른 창·AI·병합 저장)을 받은 뒤의 실행 취소는 내 편집만 되돌린다 - NexaMerge.seal/undoTarget(nexa-merge.js, 편집기와 같다 - docs/collab.md 1단계)
   const HIST = NexaDoc.history({ state: S, json: () => deckJson(), max: 150, beforePush: () => aiBusyWarn(), onChange: () => updUndo(), onKept: (n) => toast(`그 뒤 다른 창·AI 가 고친 ${n}곳은 되돌리지 않았습니다(밖의 변경은 변경 탭에서 되돌립니다)`, 4000),
-    apply: (deck) => { if (S.deck.calc) deck.calc = S.deck.calc; else delete deck.calc; S.deck = deck; S.struct = []; afterChange(); } });  // 구조 작업은 실행 취소와 짝을 맞출 수 없어 비운다(그 저장은 예전처럼 셀 병합만) · 계산 옵션은 실행 취소에 들지 않는다(엑셀과 같다)
+    apply: (deck) => { if (S.deck.calc) deck.calc = S.deck.calc; else delete deck.calc; keepZoom(deck, S.deck); S.deck = deck; S.struct = []; afterChange(); } });  // 탭 배율도 실행 취소에 들지 않는다(엑셀 - 보기 설정)
+  /** 실행 취소 · 다시 실행으로 돌아갈 문서(deck)의 탭 배율을 지금 문서(cur)의 같은 id 탭 값으로 - 배율은 실행 취소 기록 밖(지금 없는 탭은 그 판의 값 그대로) */
+  function keepZoom(deck, cur) {
+    const now = new Map(((cur && cur.sheets) || []).map((t) => [t.id, t]));
+    for (const t of (deck && deck.sheets) || []) { const c = now.get(t.id); if (!c) continue; if ("zoom" in c) t.zoom = c.zoom; else delete t.zoom; }
+    return deck;
+  }  // 구조 작업은 실행 취소와 짝을 맞출 수 없어 비운다(그 저장은 예전처럼 셀 병합만) · 계산 옵션은 실행 취소에 들지 않는다(엑셀과 같다)
   const undo = () => HIST.undo(), redo = () => HIST.redo();
   /** 바꾼 뒤: 다시 계산 · 그리기 · 자동 저장 예약 */
   function afterChange() {
@@ -531,8 +537,8 @@
     if (!NexaDoc.accept(S, { keep: keepView, editing: S.edit || S.shapeEd, savedSince, scheduleSave, hist: HIST, dump: deckJson })) return false;  // 다시 읽는 사이 내가 고쳤다 - 읽은 것을 버린다. 내 저장이 서버에서 합친다
     if (!keepView) S.struct = [];
     S.version = got.version;
-    // 기억한 배율이 없으면 첫 탭의 엑셀 확대 비율(zoom %)
-    if (!keepView) { const tz = deck.sheets && deck.sheets[0] && +deck.sheets[0].zoom, z = +LS.get(`sheetZoom-${S.id}`, 0) || (tz >= 10 && tz <= 400 ? tz / 100 : 1); Z = 1; $("#gridIn").style.zoom = ""; if (z !== 1) setTimeout(() => setZoom(z), 0); renderZoom(); }
+    // 배율 = 탭마다(탭 zoom % · 없으면 100% - 엑셀). 화면에 맞추기는 renderGrid 첫머리(applyTabZoom) · 옛 편집기 기억(localStorage sheetZoom-<id>)은 더 쓰지 않는다
+    if (!keepView) ZT = null;
     S.deck = deck; S.savedJson = deckJson();
     S.dirty = false; S.conflict = false; banner(false);
     if (!keepView) {
@@ -559,7 +565,7 @@
     const deck = r.data.deck;
     deck.sheets.forEach(normSheet);
     TH.name = deck.theme || null; TH.theme = r.data.theme || null;
-    S.deck = deck; S.savedJson = deckJson(); S.undo = []; S.redo = []; S.struct = []; S.dirty = false; S.ti = 0;
+    S.deck = deck; S.savedJson = deckJson(); S.undo = []; S.redo = []; S.struct = []; S.dirty = false; S.ti = 0; ZT = null;  // 탭 배율은 renderGrid 가 맞춘다
     selectRange({ r1: 0, c1: 0, r2: 0, c2: 0 }, true);
     document.title = `${r.data.label || deck.title} - 시트 테마 미리 보기`;
     $("#titleText").textContent = deck.title; $("#title").title = `시트 테마 ${r.data.label || ""} 미리 보기 - 고쳐 볼 수 있지만 저장되지 않습니다`;
@@ -892,15 +898,57 @@
   // 확대·축소(엑셀 아래 확대 막대 · Ctrl+휠) - #gridIn 에 CSS zoom. 격자 좌표(G.colX·rowY·offsetLeft)는 확대 전 px, 스크롤·마우스 이동은 화면 px 라 Z 로 나눈다
   let Z = 1;
   const sx = () => $("#gridWrap").scrollLeft / Z, sy = () => $("#gridWrap").scrollTop / Z;
+  // 배율은 탭마다(엑셀 sheetView zoomScale) - 탭 zoom(% 정수 · 10~400 · 100% 는 필드 없음). 보기 설정이라 문서에 저장하되 실행 취소에는 넣지 않는다(HIST apply 가 지금 값을 지킨다) ·
+  // 변경 원장(deckdiff TAB_EXTRA)에도 잡히지 않는다. 미리 보기(PREVIEW - 문서를 못 고치는 화면)는 탭 값을 처음 값으로만 쓰고 바꾼 값은 그 화면에서만
+  let ZT = null;  // 지금 Z 를 맞춘 탭 { id, z } - 탭이 바뀌었거나 그 탭의 zoom 이 밖에서(다른 창 · 다시 읽기) 바뀌었을 때만 다시 맞춘다(renderGrid 첫머리)
+  /** 탭의 화면 배율(1 = 100%) - zoom 이 10~400 의 수가 아니면 100% */
+  function tabZoom(sh) { const p = +(sh && sh.zoom); return isFinite(p) && p >= 10 && p <= 400 ? Math.round(p) / 100 : 1; }
+  /** 탭에 배율을 적는다 - % 정수 · 100% 는 필드를 지운다 → 바뀌었으면 true */
+  function zoomPut(sh, z) {
+    const p = Math.round(z * 100);
+    if (p === 100) { if (!("zoom" in sh)) return false; delete sh.zoom; return true; }
+    if (sh.zoom === p) return false;
+    sh.zoom = p; return true;
+  }
+  /** 고른 범위(머리글 포함 w × h px - 확대 전)가 보이는 자리(vw × vh 화면 px)에 들어가는 배율 - 10~400% · 1% 단위 내림(엑셀 '선택 영역에 맞춤') */
+  function zoomFit(w, h, vw, vh) {
+    if (!(w > 0) || !(h > 0) || !(vw > 0) || !(vh > 0)) return 1;
+    return Math.max(0.1, Math.min(4, Math.floor(Math.min(vw / w, vh / h) * 100) / 100));
+  }
+  /** 지금 탭의 배율을 화면에 - 탭이 바뀌었거나 그 탭의 zoom 이 바뀌었을 때만(renderGrid 첫머리 · 다시 그리기는 부르는 쪽이). 배율이 바뀌면 true */
+  function applyTabZoom(sh) {
+    const z = tabZoom(sh);
+    if (ZT && ZT.id === sh.id && ZT.z === z) return false;
+    ZT = { id: sh.id, z };
+    if (z === Z) return false;
+    Z = z; $("#gridIn").style.zoom = z === 1 ? "" : String(z); renderZoom();
+    return true;
+  }
   function setZoom(z, keepAt) {
-    z = Math.round(Math.max(0.25, Math.min(4, z)) * 100) / 100; if (z === Z) return;
+    z = Math.round(Math.max(0.1, Math.min(4, z)) * 100) / 100; if (z === Z) return;  // 10~400%(엑셀 · XLSX zoomScale 과 같은 범위)
     const W = $("#gridWrap"), cx = keepAt ? keepAt[0] : W.clientWidth / 2, cy = keepAt ? keepAt[1] : W.clientHeight / 2;
     const gx = (W.scrollLeft + cx) / Z, gy = (W.scrollTop + cy) / Z;  // 이 격자 점을 같은 자리에
     Z = z; $("#gridIn").style.zoom = String(z);
     W.scrollLeft = gx * Z - cx; W.scrollTop = gy * Z - cy;
-    LS.set(`sheetZoom-${S.id}`, String(z)); renderZoom();
-    if (G.rows > VIRT || sheet().freeze) renderGrid(); else { measureGrid(); renderMarks(); renderDrawings(); }  // 틀 고정은 확대에 따라 풀리거나 다시 걸린다(effFz) · 확대가 바뀌면 칸의 실제 크기가 달라진다
+    renderZoom();
+    const sh = sheet();
+    if (!PREVIEW) { if (zoomPut(sh, z)) { S.dirty = true; setStatus("dirty", "저장 대기"); scheduleSave(); } ZT = { id: sh.id, z: tabZoom(sh) }; }  // 지금 탭에 저장(실행 취소 없이 · 자동 저장 debounce)
+    else ZT = { id: sh.id, z: tabZoom(sh) };  // 미리 보기 - 탭 값은 그대로 · 이 화면에서만 바뀐 배율(탭 값이 밖에서 바뀌기 전까지 유지)
+    if (G.rows > VIRT || sh.freeze) renderGrid(); else { measureGrid(); renderMarks(); renderDrawings(); }  // 틀 고정은 확대에 따라 풀리거나 다시 걸린다(effFz) · 확대가 바뀌면 칸의 실제 크기가 달라진다
     renderSel();
+  }
+  /** '선택 영역에 맞춤' - 고른 범위(머리글 포함)가 보이는 자리에 들어가게 · 범위 왼쪽 위로 스크롤 */
+  function zoomToSel() {
+    const W = $("#gridWrap"), g = clampRange(S.sel), R = rectOf(g);
+    setZoom(zoomFit(R.w + HW, R.h + HH, W.clientWidth, W.clientHeight));
+    W.scrollLeft = Math.max(0, (G.colX[g.c1] - HW) * Z); W.scrollTop = Math.max(0, (G.rowY[g.r1] - HH) * Z);
+  }
+  /** 배율 고르기(오른쪽 아래 배율 표시 - 엑셀 '확대/축소' 창의 항목) */
+  function zoomMenu(at) {
+    const now = Math.round(Z * 100);
+    openMenu(at, [...[400, 200, 150, 125, 100, 90, 75, 50, 25].map((n) => ({ label: n + "%", on: now === n, act: () => setZoom(n / 100) })), "-",
+      { label: "선택 영역에 맞춤", act: () => zoomToSel() },
+      { label: "사용자 지정…", act: async () => { const v = await NexaDialog.prompt("확대/축소 비율(%) - 10~400", String(now), { title: "확대/축소" }); const p = Math.round(+String(v == null ? "" : v).replace(/%/g, "").trim()); if (v == null) return; if (!(p >= 10 && p <= 400)) { toast("10 ~ 400 사이의 수를 적으세요"); return; } setZoom(p / 100); } }]);
   }
   function renderZoom() { const b = $("#zoomPct"); if (b) b.textContent = Math.round(Z * 100) + "%"; }
   function rowAt(y) { let lo = 0, hi = G.rows - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (G.rowY[m] <= y) lo = m; else hi = m - 1; } return lo; }
@@ -939,7 +987,8 @@
     return { r: 0, c: 0, off: true };
   }
   function renderGrid() {
-    const sh = sheet(), { rows, cols } = viewDims(sh); G.rows = rows; G.cols = cols;  // 개체 끝까지(viewDims - 문서는 그대로)
+    const sh = sheet(); applyTabZoom(sh);  // 탭마다 배율 - 탭이 바뀌었거나 그 탭의 zoom 이 바뀌었으면 Z 를 먼저 맞춘다(effFz · rowWindow 가 Z 를 쓴다)
+    const { rows, cols } = viewDims(sh); G.rows = rows; G.cols = cols;  // 개체 끝까지(viewDims - 문서는 그대로)
     G.colX = [HW]; for (let c = 0; c < cols; c++) G.colX.push(G.colX[c] + colW(sh, c));
     G.rowY = [HH]; for (let r = 0; r < rows; r++) G.rowY.push(G.rowY[r] + rowH(sh, r));
     const fz = effFz(sh);
@@ -4068,7 +4117,7 @@
     ENG = engineNotice({ dirty: () => !!S.dirty || !!S.edit, save: async () => { if (S.edit) endEdit(true); if (S.dirty) { stopSave(); await save(); } } });
     $("#vbaBtn").addEventListener("click", vbaOpen);
     $("#zoomOut").onclick = () => setZoom(NexaZoom.step(Z, -1)); $("#zoomIn").onclick = () => setZoom(NexaZoom.step(Z, 1));  // 한 걸음 = 1.15배(세 편집기 같은 기준 - 전에는 10%p 씩)
-    $("#zoomPct").onclick = (e) => openMenu(e.currentTarget, [50, 75, 90, 100, 125, 150, 200].map((n) => ({ label: n + "%", act: () => setZoom(n / 100) })));
+    $("#zoomPct").onclick = (e) => zoomMenu(e.currentTarget);  // 배율 고르기(엑셀 확대/축소 창의 항목 - 선택 영역에 맞춤 · 사용자 지정) · 지금 탭에
     NexaZoom.bind({ host: W, get: () => Z, set: (z, a) => setZoom(z, a ? [a.x, a.y] : undefined), keys: false });  // Ctrl+휠(공용). 키는 받지 않는다 - 시트의 Ctrl+− · Ctrl++ 는 행·열 지우기·넣기(엑셀과 같다)
     window.addEventListener("beforeunload", (e) => { if (S.dirty) { save(); e.preventDefault(); e.returnValue = ""; } });
     // 여기까지 입력 리스너를 다 단 뒤에 기다린다(PG-117 · PG-114) - 문서(loadDeck)를 그린 뒤 요청 목록 · 판을 기다리는 동안에는 리스너가 없어,
