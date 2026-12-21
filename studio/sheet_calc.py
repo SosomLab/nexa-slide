@@ -115,8 +115,9 @@ def tokenize(src):
     return out
 
 
-def parse(src):
-    T, p = tokenize(src), [0]
+def parse(src, T=None):
+    """수식 글 → 구문 트리. T = 이미 나눈 토큰(같은 글을 tokenize 한 것 - Calc.is_dyn 이 나눠 둔 것을 다시 쓴다)."""
+    T, p = (tokenize(src) if T is None else T), [0]
 
     def peek():
         return T[p[0]] if p[0] < len(T) else None
@@ -453,6 +454,7 @@ class Calc:
         self.depth = 0  # LAMBDA 부르기 깊이
         self.keep = None  # keep(탭, 칸, raw) 가 참인 수식 칸은 저장된 값 그대로(recalc keep - 수동 계산 · 시트 계산)
         self.softs, self.cyc, self.trail, self.skip, self.todo = {}, 0, [], set(), {}  # 수식 → INDEX·XLOOKUP 넘침 후보인가 · 순환 만난 수 · 계산한 칸 순서 · 미리 계산을 미룬 칸 · 탭 → 아직 계산하지 않은 기준 칸(행 순서)
+        self.toks = {}  # 수식 → is_dyn 이 나눈 토큰(아직 구문 트리를 만들지 않은 수식만 - cell 이 parse 에 넘기고 지운다)
         self.rolls, self.hols = 0, {}  # probe 가 계산한 값을 되돌린 수 · 휴일 범위 기억 (탭, 범위) → (rolls, 휴일 집합) - _holidays 참고
 
     def kept(self, sh, k):
@@ -521,16 +523,23 @@ class Calc:
     def is_dyn(self, raw):
         if raw.get("da"):
             return True
-        if raw["f"] not in self.dyn:
-            self.dyn[raw["f"]] = dynamic(raw)
-        return self.dyn[raw["f"]]
+        f = raw["f"]
+        if f not in self.dyn:  # 한 번 토큰으로 나눠 동적 배열인가 · INDEX·XLOOKUP 넘침 후보인가를 같이 정한다(dynamic · soft 와 같은 판정 - 둘이 따로 나누면 세 번)
+            try:
+                T = tokenize(f[1:] if f.startswith("=") else f)
+            except FErr:
+                T = ()
+            else:
+                if f not in self.ast:
+                    self.toks[f] = T
+            d = any((t[0] == "fn" and t[1] in DYN) or (t[0] == "ref" and len(t) > 3) for t in T)
+            self.dyn[f], self.softs[f] = d, not d and any(t[0] == "fn" and t[1] in SOFT for t in T)
+        return self.dyn[f]
 
     def is_soft(self, raw):
         """결과가 배열일 때만 넘치는 수식인가(INDEX · XLOOKUP 을 쓰고 동적 배열 함수는 없는) - sheetcalc.js isSoft 와 같다."""
         if self.is_dyn(raw):
             return False
-        if raw["f"] not in self.softs:
-            self.softs[raw["f"]] = soft(raw)
         return self.softs[raw["f"]]
 
     def probe(self, sh, k, key):
@@ -704,7 +713,7 @@ class Calc:
         try:
             if f not in self.ast:
                 try:
-                    self.ast[f] = parse(f[1:] if f.startswith("=") else f)
+                    self.ast[f] = parse(f[1:] if f.startswith("=") else f, self.toks.pop(f, None))
                 except FErr as e:
                     self.ast[f] = ("err", e.code)
             v = self.ev(self.ast[f], sh)

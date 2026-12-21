@@ -56,8 +56,9 @@
     }
     return out;
   }
-  function parse(src) {
-    const T = tokenize(src); let p = 0;
+  /** 수식 글 → 구문 트리. T = 이미 나눈 토큰(같은 글을 tokenize 한 것 - Calc.isDyn 이 나눠 둔 것을 다시 쓴다 · sheet_calc.py parse 와 같다) */
+  function parse(src, T) {
+    if (!T) T = tokenize(src); let p = 0;
     const peek = () => T[p], isOp = (v) => T[p] && T[p][0] === "op" && T[p][1] === v;
     const eat = (v) => { if (!isOp(v)) throw new FErr("#NAME?"); p++; };
     const binl = (nxt, ops) => () => { let a = nxt(); while (T[p] && T[p][0] === "op" && ops.includes(T[p][1])) { const op = T[p++][1]; a = ["bin", op, a, nxt()]; } return a; };
@@ -239,7 +240,7 @@
   /** LAMBDA 값 - 매개변수 이름·본문·만든 곳의 LET 이름 묶음 */
   class Lam { constructor(params, body, scope) { this.params = params; this.body = body; this.scope = scope; } }
   class Calc {
-    constructor(doc) { this.doc = doc; this.sheets = doc.sheets || []; this.memo = new Map(); this.busy = new Set(); this.ast = new Map(); this.at = []; this.dims = new Map(); this.spill = new Map(); this.anchors = new Map(); this.dyn = new Map(); this.extent = new Map(); this.scope = []; this.names = new Map(); this.naming = new Set(); this.depth = 0; this.ids = []; this.links = new Map(); this.pend = new Set(); this.keep = null; this.softs = new Map(); this.cyc = 0; this.trail = []; this.skip = new Set(); this.todo = new Map(); this.rolls = 0; this.hols = new Map(); }
+    constructor(doc) { this.doc = doc; this.sheets = doc.sheets || []; this.memo = new Map(); this.busy = new Set(); this.ast = new Map(); this.at = []; this.dims = new Map(); this.spill = new Map(); this.anchors = new Map(); this.dyn = new Map(); this.extent = new Map(); this.scope = []; this.names = new Map(); this.naming = new Set(); this.depth = 0; this.ids = []; this.links = new Map(); this.pend = new Set(); this.keep = null; this.softs = new Map(); this.cyc = 0; this.trail = []; this.skip = new Set(); this.todo = new Map(); this.rolls = 0; this.hols = new Map(); this.toks = new Map(); }
     /** f(…) 의 f - LET 이름이나 이름 정의에 담긴 LAMBDA(없으면 null) */
     lamOf(nm, sh) {
       for (let i = this.scope.length - 1; i >= 0; i--) if (this.scope[i].has(nm)) { const v = this.scope[i].get(nm); return v instanceof Lam ? v : null; }
@@ -278,13 +279,16 @@
     }
     isDyn(raw) {
       if (raw.da) return true;
-      if (!this.dyn.has(raw.f)) { let d = false; try { d = tokenize(raw.f.replace(/^=/, "")).some((t) => (t[0] === "fn" && DYN.has(t[1])) || (t[0] === "ref" && t.length > 3)); } catch (e) { /* 문법 오류 */ } this.dyn.set(raw.f, d); }
+      if (!this.dyn.has(raw.f)) {  // 한 번 토큰으로 나눠 동적 배열인가 · INDEX·XLOOKUP 넘침 후보인가를 같이 정한다(구문 트리를 아직 만들지 않은 수식이면 토큰을 parse 에 넘긴다)
+        let T = []; try { T = tokenize(raw.f.replace(/^=/, "")); if (!this.ast.has(raw.f)) this.toks.set(raw.f, T); } catch (e) { /* 문법 오류 */ }
+        const d = T.some((t) => (t[0] === "fn" && DYN.has(t[1])) || (t[0] === "ref" && t.length > 3));
+        this.dyn.set(raw.f, d); this.softs.set(raw.f, !d && T.some((t) => t[0] === "fn" && SOFT.has(t[1])));
+      }
       return this.dyn.get(raw.f);
     }
     /** 결과가 배열일 때만 넘치는 수식인가(INDEX · XLOOKUP 을 쓰고 동적 배열 함수는 없는) - sheet_calc.py is_soft 와 같다 */
     isSoft(raw) {
       if (this.isDyn(raw)) return false;
-      if (!this.softs.has(raw.f)) { let d = false; try { d = tokenize(raw.f.replace(/^=/, "")).some((t) => t[0] === "fn" && SOFT.has(t[1])); } catch (e) { /* 문법 오류 */ } this.softs.set(raw.f, d); }
       return this.softs.get(raw.f);
     }
     /** 빈 칸을 읽다가 왼쪽 위의 INDEX · XLOOKUP 칸을 미리 계산해 본다 - 그 안에서 계산 중인 칸을 만나면(순환 #REF!) 그동안 계산한 값을 모두 버린다
@@ -412,7 +416,7 @@
       this.busy.add(id); this.at.push(parseRef(k)); this.ids.push(id);
       const f = sh.cells[k].f; let v;
       try {
-        let a = this.ast.get(f); if (!a) { try { a = parse(f.replace(/^=/, "")); } catch (e) { a = ["err", e instanceof FErr ? e.code : "#NAME?"]; } this.ast.set(f, a); }
+        let a = this.ast.get(f); if (!a) { const T = this.toks.get(f); this.toks.delete(f); try { a = parse(f.replace(/^=/, ""), T); } catch (e) { a = ["err", e instanceof FErr ? e.code : "#NAME?"]; } this.ast.set(f, a); }
         v = this.ev(a, sh);
         if (this.isDyn(sh.cells[k])) {
           if (isMulti(v)) v = this.spillOut(sh, k, v);
