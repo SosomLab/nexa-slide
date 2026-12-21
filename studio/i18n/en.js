@@ -831,6 +831,11 @@
     // ---- 시트 지금 계산 · 계산 옵션(sheet.js calcNow · setCalcMode - 엑셀 수식 → 계산 그룹)
     "계산 옵션: 수동 - 고쳐도 딸린 수식은 다시 계산하지 않습니다(F9 지금 계산 · Shift+F9 시트 계산)": "Calculation options: Manual - dependent formulas are not recalculated when you edit (F9 Calculate Now · Shift+F9 Calculate Sheet)",
     "계산 옵션: 자동 - 고칠 때마다 다시 계산합니다": "Calculation options: Automatic - recalculates on every edit",
+    // ---- 시트 자동 채우기 옵션 · 빠른 채우기(sheet.js fillOpt* · sheetfill.js - 엑셀 한국어판 · 영어판 문구 그대로)
+    "자동 채우기 옵션": "Auto Fill Options", "자동 채우기 옵션 (Alt+Shift+F10)": "Auto Fill Options (Alt+Shift+F10)",
+    "연속 데이터 채우기": "Fill Series", "서식만 채우기": "Fill Formatting Only", "서식 없이 채우기": "Fill Without Formatting", "빠른 채우기": "Flash Fill",
+    "일 단위 채우기": "Fill Days", "평일 단위 채우기": "Fill Weekdays", "월 단위 채우기": "Fill Months", "연 단위 채우기": "Fill Years",
+    "빠른 채우기 패턴을 찾지 못했습니다": "Flash Fill didn't find a pattern",
   });
   // 분리형 단추 · 크기 칸의 풍선말(title · aria-label = "<이름> - <값>") - 묶음 = 이름 + 값이라 조각(' · ') 번역보다 먼저(whole) · 이름과 값을 따로 번역한다
   en.patterns.push(
