@@ -723,6 +723,19 @@
   function subtotal(c, A, sh) {
     const k = n0(c, A, sh, 0), fn = (k >= 1 && k <= 11) || (k >= 101 && k <= 111) ? SUBTOTAL_FN[k % 100] : null;
     if (!fn || A.length < 2) throw new FErr("#VALUE!");
+    for (let i = 1; i < A.length; i++) {  // 참조 인수가 OFFSET 이면 행·열·높이·너비를 한 번만 계산해 넣는다 - 배열이면 원소마다 참조를 따로(참조 배열 - sheet_calc.py _subtotal 과 같다)
+      const n = c.deref(A[i], sh);
+      if (n[0] !== "fn" || n[1] !== "OFFSET" || n[2].length < 2) continue;
+      const B = n[2].slice(), arr = new Map();
+      for (let j = 1; j < Math.min(B.length, 5); j++) {
+        if (B[j][0] === "lit") continue;
+        const v = c.ev(B[j], sh);
+        B[j] = ["lit", v];
+        if (v instanceof Rng && v.vals.length > 1) arr.set(j, v);
+      }
+      A = A.slice(); A[i] = ["fn", "OFFSET", B];
+      if (arr.size) return subtotalEach(c, A, i, arr, sh);
+    }
     const args = A.slice(1).map((a0) => {
       let a = c.refish(a0, sh); if (a[0] === "sref") a = c.refnode(a, sh);
       if (a[0] !== "ref" && a[0] !== "range") return a0;
@@ -737,6 +750,16 @@
       return ["arr", new Rng(rows.length ? rows : [[null]])];
     });
     return FUNCS[fn](c, args, sh);
+  }
+  // SUBTOTAL(103, OFFSET(Q11:Q454, ROW(…)-MIN(ROW(…)), 0, 1)) - OFFSET 의 행·열·높이·너비 가운데 배열인 것(arr 인수 자리 → Rng)의 원소마다
+  // OFFSET 참조를 따로 만들어 SUBTOTAL 을 계산한 같은 꼴의 배열(엑셀 참조 배열 - sheet_calc.py _subtotal_each 와 같다). 한 칸·한 줄인 배열은 늘려 쓴다
+  function subtotalEach(c, A, i, arr, sh) {
+    let big = null;
+    for (const v of arr.values()) if (!big || v.vals.length > big.vals.length) big = v;
+    const h = big.rows.length, w = big.rows[0].length, B = A[i][2];
+    const pick = (v, r, q) => v.rows[v.rows.length > 1 ? r : 0][v.rows[0].length > 1 ? q : 0];
+    const el = (r, q) => { const C = B.slice(); for (const [j, v] of arr) C[j] = ["lit", pick(v, r, q)]; const D = A.slice(); D[i] = ["fn", "OFFSET", C]; return subtotal(c, D, sh); };
+    return new Rng(Array.from({ length: h }, (_, r) => Array.from({ length: w }, (_, q) => cellv(() => el(r, q)))));
   }
   const FUNCS = {
     SUM: (c, A, sh) => c.nums(A, sh).reduce((s, x) => s + x, 0),

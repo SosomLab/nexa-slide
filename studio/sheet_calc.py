@@ -1076,6 +1076,21 @@ def _subtotal(c, A, sh):
     fn = _SUBTOTAL_FN.get(k % 100) if (1 <= k <= 11 or 101 <= k <= 111) else None
     if not fn or len(A) < 2:
         raise FErr("#VALUE!")
+    for i in range(1, len(A)):  # 참조 인수가 OFFSET 이면 행·열·높이·너비를 한 번만 계산해 넣는다 - 배열이면 원소마다 참조를 따로(참조 배열)
+        n = c.deref(A[i], sh)
+        if n[0] != "fn" or n[1] != "OFFSET" or len(n[2]) < 2:
+            continue
+        B, arr = list(n[2]), {}
+        for j in range(1, min(len(B), 5)):
+            if B[j][0] != "lit":
+                v = c.ev(B[j], sh)
+                B[j] = ("lit", v)
+                if isinstance(v, Rng) and len(v.vals) > 1:
+                    arr[j] = v
+        A = list(A)
+        A[i] = ("fn", "OFFSET", B)
+        if arr:
+            return _subtotal_each(c, A, i, arr, sh)
     args = []
     for a0 in A[1:]:
         a = c.refish(a0, sh)
@@ -1104,6 +1119,24 @@ def _subtotal(c, A, sh):
                 rows.append([c.value(s, r, cc)])
         args.append(("arr", Rng(rows or [[None]])))
     return FUNCS[fn](c, args, sh)
+
+
+def _subtotal_each(c, A, i, arr, sh):
+    """SUBTOTAL(103, OFFSET(Q11:Q454, ROW(…)-MIN(ROW(…)), 0, 1)) - OFFSET 의 행·열·높이·너비 가운데 배열인 것(arr {인수 자리: Rng})의 원소마다
+    OFFSET 참조를 따로 만들어 SUBTOTAL 을 계산한 같은 꼴의 배열(엑셀 참조 배열 - "보이는 행 중 ▶ 인 칸 수" 관용구). 한 칸·한 줄인 배열은 늘려 쓴다."""
+    big = max(arr.values(), key=lambda v: len(v.vals))
+    h, w = len(big.rows), len(big.rows[0])
+    pick = lambda v, r, q: v.rows[r if len(v.rows) > 1 else 0][q if len(v.rows[0]) > 1 else 0]  # noqa: E731
+    B = A[i][2]
+
+    def el(r, q):
+        C = list(B)
+        for j, v in arr.items():
+            C[j] = ("lit", pick(v, r, q))
+        D = list(A)
+        D[i] = ("fn", "OFFSET", C)
+        return _subtotal(c, D, sh)
+    return Rng([[_cellv(el, r, q) for q in range(w)] for r in range(h)])
 
 
 def _rows_cols(which):
