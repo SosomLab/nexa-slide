@@ -171,7 +171,7 @@ return (r.d1[0]==='rgb(255, 255, 0)'&&/repeating-linear-gradient/.test(r.d1[1])&
  &&r.d2[0]==='rgb(223, 223, 223)'&&r.d2[1]==='none'
  &&r.d3[0]==='rgb(255, 0, 0)'&&/linear-gradient\(90deg, rgb\(255, 0, 0\) 0%, rgb\(0, 0, 255\) 100%\)/.test(r.d3[1])
  &&/linear-gradient\(to (right bottom|bottom right)/.test(r.d4)&&/rgb\(0, 176, 80\)/.test(r.d4)
- &&/linear-gradient\(180deg/.test(r.d5[0]||'')&&r.d5[1]==='rgba(0, 0, 0, 0)'
+ &&/linear-gradient\((180deg, )?rgb/.test(r.d5[0]||'')&&r.d5[1]==='rgba(0, 0, 0, 0)'
  &&r.d6[0]==='0.7em'&&r.d6[1]==='-0.45em'&&/underline/.test(r.d6[2])&&r.d6[3]==='double')||J(r);"""
 
 # ⑤ 데이터 ▾ 메뉴 정리 + 데이터 유효성 검사 창(E1:E5 정수 1~10 · 입력 메시지)
