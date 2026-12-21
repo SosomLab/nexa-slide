@@ -18,6 +18,9 @@ import re
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent)) if str(Path(__file__).resolve().parent) not in sys.path else None
+import numfmt  # noqa: E402 - 표시 형식 엔진(TEXT 함수 · 화면 nexa-numfmt.js 와 같은 규칙)
+
 ERRS = ("#DIV/0!", "#VALUE!", "#REF!", "#NAME?", "#NUM!", "#N/A", "#NULL!", "#SPILL!", "#CALC!")
 DYN = {"FILTER", "SORT", "SORTBY", "UNIQUE", "SEQUENCE", "TRANSPOSE", "TAKE", "DROP", "CHOOSECOLS", "CHOOSEROWS", "HSTACK", "VSTACK", "TOCOL", "TOROW", "TEXTSPLIT", "GROUPBY", "PIVOTBY", "MAP", "BYROW", "BYCOL", "SCAN", "MAKEARRAY"}  # 동적 배열 함수 - 이 함수를 쓴(또는 가져온 동적 배열 da) 수식만 옆 칸으로 넘친다
 DAY0 = dt.date(1899, 12, 30)
@@ -1062,12 +1065,45 @@ def _offset(c, A, sh):
     return c.ev(c.refnode(("fn", "OFFSET", A), sh), sh)
 
 
+_SUBTOTAL_FN = {1: "AVERAGE", 2: "COUNT", 3: "COUNTA", 4: "MAX", 5: "MIN", 6: "PRODUCT", 7: "STDEV.S", 8: "STDEV.P", 9: "SUM", 10: "VAR.S", 11: "VAR.P"}
+_SUBTOTAL_IN = re.compile(r"\b(?:SUBTOTAL|AGGREGATE)\s*\(", re.I)
+
+
 def _subtotal(c, A, sh):
-    k = int(to_num(c.one(A, 0, sh))) % 100
-    fn = {1: "AVERAGE", 2: "COUNT", 3: "COUNTA", 4: "MAX", 5: "MIN", 6: "PRODUCT", 9: "SUM"}.get(k)
-    if not fn:
+    """SUBTOTAL(함수 번호, 참조1, …) - Excel 규칙(sheetcalc.js subtotal 과 같다): 1~11 · 101~111.
+    필터로 가린 행(탭 filter.rows)은 언제나 빼고, 101~111 은 손으로 숨긴 행(hiddenRows - 그룹 접기 포함)도 뺀다. 숨긴 열은 빼지 않는다. 참조 안의 다른 SUBTOTAL 칸은 건너뛴다."""
+    k = int(math.trunc(to_num(c.one(A, 0, sh))))
+    fn = _SUBTOTAL_FN.get(k % 100) if (1 <= k <= 11 or 101 <= k <= 111) else None
+    if not fn or len(A) < 2:
         raise FErr("#VALUE!")
-    return FUNCS[fn](c, A[1:], sh)
+    args = []
+    for a0 in A[1:]:
+        a = c.refish(a0, sh)
+        if a[0] == "sref":
+            a = c.refnode(a, sh)
+        if a[0] not in ("ref", "range"):
+            args.append(a0)
+            continue
+        s = c.sheet(a[1], sh)
+        if s is None:
+            raise FErr("#REF!")
+        r1, c1, r2, c2 = (a[2], a[3], a[2], a[3]) if a[0] == "ref" else c.bounds(a, s)
+        filt = s.get("filter") if isinstance(s.get("filter"), dict) else {}
+        hid = {str(x) for x in (filt.get("rows") or [])}
+        if k > 100:
+            hid |= {str(x) for x in (s.get("hiddenRows") or [])}
+        cells = s.get("cells") or {}
+        rows = []
+        for r in range(r1, r2 + 1):
+            if str(r + 1) in hid:
+                continue
+            for cc in range(c1, c2 + 1):
+                raw = cells.get(f"{col_name(cc)}{r + 1}")
+                if isinstance(raw, dict) and raw.get("f") and _SUBTOTAL_IN.search(str(raw["f"])):
+                    continue
+                rows.append([c.value(s, r, cc)])
+        args.append(("arr", Rng(rows or [[None]])))
+    return FUNCS[fn](c, args, sh)
 
 
 def _rows_cols(which):
@@ -1580,12 +1616,16 @@ def _value(c, A, sh):
 
 
 def _text(c, A, sh):
+    """TEXT - 글 값은 형식의 글 구역(@)으로 · 날짜로 보일 수 없는 값(음수 날짜 등)은 #VALUE! (sheetcalc.js 와 같다)."""
     v, fmt = c.one(A, 0, sh), to_str(c.one(A, 1, sh))
     try:
         x = to_num(v)
     except FErr:
-        return to_str(v)
-    return format_value(x, fmt)
+        return numfmt.text(to_str(v), fmt)
+    r = numfmt.format(x, fmt)
+    if r.get("bad"):
+        raise FErr("#VALUE!")
+    return r["text"]
 
 
 def _date(c, A, sh):
@@ -1812,71 +1852,10 @@ def _mod(a, b):
     return a - b * math.floor(a / b)
 
 
-# ---------------------------------------------------------------- 표시 형식(TEXT 함수·화면 표시와 같은 규칙의 하위 집합)
-def format_time(v, sec):
-    """시각이 든 날짜 형식(h · hh · 시 뒤나 초 앞의 m·mm = 분 · s · ss · AM/PM) - 가장 가까운 초로. sheetcalc.js formatTime 과 같다."""
-    tot = math.floor(v * 86400 + 0.5)
-    day = tot // 86400
-    t = tot - day * 86400
-    d = DAY0 + dt.timedelta(days=day)
-    mi, s, ap = (t // 60) % 60, t % 60, bool(re.search(r"AM/PM", sec, re.I))
-    h = t // 3600
-    pm = h >= 12
-    if ap:
-        h = h % 12 or 12
-    out = re.sub(r'"([^"]*)"', r"\1", sec)
-    out = re.sub(r"(h+)([^A-Za-z]*)(m{1,2})(?![A-Za-z])", lambda q: q[1] + q[2] + ("\x01" if len(q[3]) > 1 else "\x02"), out, flags=re.I)
-    out = re.sub(r"(?<![A-Za-z])(m{1,2})([^A-Za-z]*s)", lambda q: ("\x01" if len(q[1]) > 1 else "\x02") + q[2], out, flags=re.I)
-    out = re.sub("hh", f"{h:02d}", out, flags=re.I)
-    out = re.sub("h", str(h), out, flags=re.I)
-    out = re.sub("ss", f"{s:02d}", out, flags=re.I)
-    out = re.sub(r"(?<![A-Za-z])s(?![A-Za-z])", str(s), out, flags=re.I)
-    out = re.sub("yyyy", f"{d.year}", out, flags=re.I)
-    out = re.sub("yy", f"{d.year % 100:02d}", out, flags=re.I)
-    out = out.replace("mm", f"{d.month:02d}")
-    out = re.sub(r"(?<![A-Za-z])m(?![A-Za-z])", str(d.month), out)
-    out = re.sub("dd", f"{d.day:02d}", out, flags=re.I)
-    out = re.sub(r"(?<![A-Za-z])d(?![A-Za-z])", str(d.day), out, flags=re.I)
-    out = re.sub(r"AM/PM", "PM" if pm else "AM", out, flags=re.I)
-    return out.replace("\x01", f"{mi:02d}").replace("\x02", str(mi))
-
-
+# ---------------------------------------------------------------- 표시 형식 - 공용 엔진(numfmt.py · 화면 nexa-numfmt.js 와 같은 규칙)
 def format_value(v, fmt):
-    secs = fmt.split(";")
-    sec = secs[0]
-    neg = v < 0
-    if neg and len(secs) > 1 and secs[1]:
-        sec, v, neg = secs[1], -v, False
-    bare = re.sub(r'"[^"]*"', "", sec)
-    if re.search(r"[yd]|mm(?!.*0)", bare, re.I) and not re.search(r"[#0]", bare):
-        if re.search(r"[hs]", bare, re.I):
-            return format_time(v, sec)
-        d = DAY0 + dt.timedelta(days=v)
-        out = re.sub(r'"([^"]*)"', r"\1", sec)
-        out = re.sub("yyyy", f"{d.year}", out, flags=re.I)
-        out = re.sub("yy", f"{d.year % 100:02d}", out, flags=re.I)
-        out = out.replace("mm", f"{d.month:02d}")
-        out = re.sub(r"(?<![A-Za-z])m(?![A-Za-z])", str(d.month), out)
-        out = re.sub("dd", f"{d.day:02d}", out, flags=re.I)
-        out = re.sub(r"(?<![A-Za-z])d(?![A-Za-z])", str(d.day), out, flags=re.I)
-        return out
-    m = re.search(r"([#0,]*0|#[#,]*)(\.([0#]+))?", sec)
-    if not m:
-        return general(v)
-    pct = "%" in sec
-    x = abs(v * 100 if pct else v)
-    dec = m.group(3) or ""
-    mind, maxd = dec.count("0"), len(dec)
-    s = f"{round_x(x, maxd):.{maxd}f}"
-    if maxd > mind:
-        s = re.sub(rf"0{{1,{maxd - mind}}}$", "", s).rstrip(".")
-    if "," in m.group(1):
-        i, _, d = s.partition(".")
-        s = f"{int(i):,}" + (f".{d}" if d else "")
-
-    def lit(t):
-        return re.sub(r'"([^"]*)"|([^"]+)', lambda q: q.group(1) if q.group(1) is not None else re.sub(r"[#0,?]", "", q.group(2).replace("\\", "")), t)
-    return ("-" if neg and round_x(x, maxd) != 0 else "") + lit(sec[:m.start()]) + s + lit(sec[m.end():])
+    """값 → 형식 코드대로 보이는 글(TEXT 함수 · sheet_link 표 글)."""
+    return numfmt.text(v, fmt)
 
 
 # ---------------------------------------------------------------- 문서 전체 계산
@@ -2401,8 +2380,47 @@ def _kth(large):
     return f
 
 
+REF_NODES = ("ref", "range", "name", "sref", "spill")  # 참조 노드(칸 · 범위 · 이름 · 다른 탭 · 넘친 범위)
+REF_FNS = ("INDIRECT", "OFFSET", "INDEX", "CHOOSE", "IF", "IFS", "SWITCH", "XLOOKUP", "LET")  # 참조를 돌려줄 수 있는 함수
+REF_ARGS = {"RANK": (1,), "RANK.EQ": (1,), "RANK.AVG": (1,)}  # 함수 → 참조여야 하는 인수 번호(0부터) - Excel 은 여기에 배열 상수 · 계산 배열 · 값을 주면 수식을 받지 않는다(실측 b13s_12)
+
+
+def not_ref(n):
+    """참조가 아닌 인수 노드인가(배열 상수 {…} · 계산 · 값) - sheetcalc.js notRef 와 같다."""
+    return isinstance(n, tuple) and bool(n) and not (n[0] in REF_NODES or (n[0] == "fn" and len(n) > 1 and n[1] in REF_FNS))
+
+
+def _ref_only(A, i):
+    """참조여야 하는 인수에 참조가 아닌 것을 주면 #VALUE!(Excel 은 그런 수식을 받지 않는다 - 내보내기는 excel_rejects 로 수식을 빼고 값만)."""
+    if len(A) > i and not_ref(A[i]):
+        raise FErr("#VALUE!")
+
+
+def excel_rejects(f):
+    """Excel 이 입력부터 받지 않는 수식이면 까닭(글) | None - 지금은 REF_ARGS 의 참조 인수에 참조가 아닌 것(_ref_only 와 같은 판정). 읽지 못하는 수식은 None."""
+    if not isinstance(f, str) or not f.startswith("="):
+        return None
+    try:
+        tree = parse(f[1:])
+    except Exception:  # noqa: BLE001
+        return None
+    stack = [tree]
+    while stack:
+        n = stack.pop()
+        if isinstance(n, tuple) and n:
+            if n[0] == "fn" and len(n) > 2 and n[1] in REF_ARGS:
+                for i in REF_ARGS[n[1]]:
+                    if len(n[2]) > i and not_ref(n[2][i]):
+                        return f"{n[1]} 의 {i + 1}번째 인수는 범위(참조)여야 한다"
+            stack.extend(x for x in n if isinstance(x, (tuple, list)))
+        elif isinstance(n, list):
+            stack.extend(n)
+    return None
+
+
 def _rank_eq(c, A, sh):
     """RANK.EQ(수, 범위, [0 내림차순 · 그 밖 오름차순]) - 같은 값은 같은 순위, 범위에 없으면 #N/A."""
+    _ref_only(A, 1)
     x, lst, asc = to_num(c.one(A, 0, sh)), c.nums([A[1]], sh), to_num(_opt(c, A, 2, sh, 0)) != 0
     if x not in lst:
         raise FErr("#N/A")
@@ -2884,6 +2902,7 @@ def _intercept(c, A, sh):
 
 
 def _rank_avg(c, A, sh):
+    _ref_only(A, 1)
     x, lst, asc = _x0(c, A, sh, 0), c.nums([A[1]], sh), to_num(_opt(c, A, 2, sh, 0)) != 0
     e = sum(1 for v in lst if v == x)
     if not e:
@@ -3588,6 +3607,290 @@ def unknown_name(f, c, sh):
         return any(t[0] == "name" and c.named(t[1].upper(), sh) is None for t in tokenize(f[1:] if f.startswith("=") else f))
     except FErr:
         return True
+
+
+# ---------------------------------------------------------------- 조건부 서식 판정(화면 sheetcalc.js condEval 과 같은 규칙 - tests/sheetcond_cases.json)
+def shift_refs(src, dr, dc):
+    """수식 글의 상대 참조를 dr 행 · dc 열 옮긴다($ 고정 · 따옴표 글은 그대로 · 범위를 벗어나면 #REF!)."""
+    def one(p):
+        m = re.fullmatch(r"(\$?)([A-Za-z]{1,3})(\$?)(\d+)", p)
+        if m:
+            c, r = col_index(m.group(2)) + (0 if m.group(1) else dc), int(m.group(4)) + (0 if m.group(3) else dr)
+            return None if c < 0 or r < 1 else f"{m.group(1)}{col_name(c)}{m.group(3)}{r}"
+        m = re.fullmatch(r"(\$?)([A-Za-z]{1,3})", p)
+        if m:
+            c = col_index(m.group(2)) + (0 if m.group(1) else dc)
+            return None if c < 0 else m.group(1) + col_name(c)
+        m = re.fullmatch(r"(\$?)(\d+)", p)
+        if m:
+            r = int(m.group(2)) + (0 if m.group(1) else dr)
+            return None if r < 1 else f"{m.group(1)}{r}"
+        return None
+    out, i = [], 0
+    while i < len(src):
+        m = TOK.match(src, i)
+        if not m or m.end() == i:
+            return "".join(out) + src[i:]
+        i = m.end()
+        if m.group(4):
+            ps = [one(p) for p in m.group(4).split(":")]
+            out.append("#REF!" if any(p is None for p in ps) else (m.group(3) or "") + ":".join(ps))
+        else:
+            out.append(m.group(0))
+    return "".join(out)
+
+
+CF_ICON_N = {"3Arrows": 3, "3ArrowsGray": 3, "3Flags": 3, "3TrafficLights1": 3, "3TrafficLights2": 3, "3Signs": 3, "3Symbols": 3, "3Symbols2": 3, "3Stars": 3, "3Triangles": 3,
+             "4Arrows": 4, "4ArrowsGray": 4, "4RedToBlack": 4, "4Rating": 4, "4TrafficLights": 4, "5Arrows": 5, "5ArrowsGray": 5, "5Rating": 5, "5Quarters": 5, "5Boxes": 5}
+CF_CUTS = {3: [33, 67], 4: [25, 50, 75], 5: [20, 40, 60, 80]}
+
+
+def _cf_mix(a, b, t):
+    return "#" + "".join(f"{math.floor(int(a[i:i + 2], 16) * (1 - t) + int(b[i:i + 2], 16) * t + 0.5):02x}" for i in (1, 3, 5)).upper()
+
+
+def _cf_pctl(xs, p):
+    s = sorted(xs)
+    k = (len(s) - 1) * p
+    f = math.floor(k)
+    return s[f] + (s[f + 1] - s[f]) * (k - f) if f + 1 < len(s) else s[f]
+
+
+def _cf_style(st):
+    o = {k: st[k] for k in ("fill", "color", "b", "i", "u", "strike") if st and st.get(k)}
+    if st and st.get("bd"):
+        o["cfBd"] = st["bd"]
+    return o
+
+
+def _cf_period(p, d, T):
+    """날짜 칸(일련번호)이 기간에 드나 - 주는 일요일부터(엑셀 기본)."""
+    ws = T - ((T + 6) % 7)
+
+    def ym(n):
+        x = DAY0 + dt.timedelta(days=n)
+        return x.year * 12 + x.month - 1
+    m = ym(d) - ym(T)
+    return {"today": d == T, "yesterday": d == T - 1, "tomorrow": d == T + 1, "last7Days": T - 6 <= d <= T, "thisWeek": ws <= d < ws + 7, "lastWeek": ws - 7 <= d < ws,
+            "nextWeek": ws + 7 <= d < ws + 14, "thisMonth": m == 0, "lastMonth": m == -1, "nextMonth": m == 1}.get(p) is True
+
+
+def _js_float(v):
+    """JS parseFloat - 앞의 수만 읽는다(없으면 nan)."""
+    if isinstance(v, bool):
+        return math.nan
+    if isinstance(v, (int, float)):
+        return v
+    m = re.match(r"\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)", str(v)) if v is not None else None
+    return float(m.group(1)) if m else math.nan
+
+
+def _js_str(v):
+    if v is None:
+        return "null"
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, float) and v.is_integer():
+        return str(int(v))
+    return str(v)
+
+
+def _fin(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+
+def cond_eval(sh, conds, doc=None, rows=None, cols=None, text=None, today=None):
+    """탭의 조건부 서식 → {(행, 열): 덧씌울 것 {fill, color, b, i, u, strike, cfBd, cfBar{a, b, c, solid}, cfIcon{set, i, only}}}.
+    conds 의 앞 규칙이 우선(엑셀 우선순위 1 = 맨 앞) - 같은 속성은 앞 규칙 것, 겹치지 않는 속성은 합친다. stop 이면 그 칸에서 뒤 규칙을 보지 않는다(sheetcalc.js condEval 과 같다)."""
+    out = {}
+    if not conds:
+        return out
+    cells = sh.get("cells") or {}
+    if rows is None or cols is None:
+        mr = mc = 0
+        for k in cells:
+            p = parse_ref(k) if re.fullmatch(r"\$?[A-Za-z]{1,3}\$?\d+", k.strip()) else None
+            if p:
+                mr, mc = max(mr, p[0] + 1), max(mc, p[1] + 1)
+        rows = mr if rows is None else rows
+        cols = mc if cols is None else cols
+
+    def raw(r, c):
+        return cells.get(f"{col_name(c)}{r + 1}")
+
+    def val(r, c):
+        x = raw(r, c)
+        return x.get("v") if isinstance(x, dict) else x
+
+    def text0(r, c, v):
+        if v is None:
+            return ""
+        x = raw(r, c)
+        if _fin(v) and isinstance(x, dict) and x.get("fmt"):
+            return numfmt.text(v, x["fmt"])
+        return to_str(v)
+    text = text or text0
+    if today is None:
+        today = (dt.date.today() - DAY0).days
+
+    def part(s):
+        a, _, b = str(s).replace("$", "").upper().partition(":")
+        e = b or a
+        m1, m2 = re.fullmatch(r"([A-Z]{1,3})(\d+)", a), re.fullmatch(r"([A-Z]{1,3})(\d+)", e)
+        if m1 and m2:
+            g = [int(m1.group(2)) - 1, col_index(m1.group(1)), int(m2.group(2)) - 1, col_index(m2.group(1))]
+        elif b and re.fullmatch(r"[A-Z]{1,3}", a) and re.fullmatch(r"[A-Z]{1,3}", b):
+            g = [0, col_index(a), rows - 1, col_index(b)]
+        elif b and a.isdigit() and b.isdigit():
+            g = [int(a) - 1, 0, int(b) - 1, cols - 1]
+        else:
+            return None
+        g = [min(g[0], g[2]), min(g[1], g[3]), min(max(g[0], g[2]), rows - 1), min(max(g[1], g[3]), cols - 1)]
+        return g if g[0] <= g[2] and g[1] <= g[3] else None
+    calc = []
+
+    def eval_f(src, r, c):
+        if not calc:
+            calc.append(Calc(doc or {"sheets": [sh]}))
+        cc = calc[0]
+        cc.at.append((r, c))
+        try:
+            v = cc.ev(parse(src), sh)
+            return v.vals[0] if isinstance(v, Rng) else v
+        except Exception:  # noqa: BLE001 - 오류 · 못 읽는 수식은 거짓
+            return None
+        finally:
+            cc.at.pop()
+    stopped = set()
+    for cd in conds:
+        if not isinstance(cd, dict) or not cd.get("type"):
+            continue
+        gs = [g for g in (part(p) for p in str(cd.get("range") or "").split()) if g]
+        pts = []
+        for g in gs:
+            for r in range(g[0], g[2] + 1):
+                for c in range(g[1], g[3] + 1):
+                    v = val(r, c)
+                    pts.append((r, c, v, text(r, c, v)))
+        if not pts:
+            continue
+        nums = [q[2] for q in pts if _fin(q[2])]
+        t, v1, v2 = cd["type"], cd.get("value"), cd.get("value2")
+        n1, n2 = _js_float(v1), _js_float(v2)
+        test = put = None
+        if t == "scale":
+            if not nums:
+                continue
+            lo, hi = min(nums), max(nums)
+            cs = cd["colors"] if isinstance(cd.get("colors"), list) and len(cd["colors"]) >= 2 else ["#FFFFFF", "#63BE7B"]
+            if len(cs) >= 3:
+                mid = _cf_pctl(nums, 0.5)
+                put = lambda v, lo=lo, hi=hi, mid=mid, cs=cs: ({"fill": _cf_mix(cs[0], cs[1], 1 if mid == lo else (v - lo) / (mid - lo)) if v <= mid else _cf_mix(cs[1], cs[2], 1 if hi == mid else (v - mid) / (hi - mid))} if _fin(v) else None)  # noqa: E731
+            else:
+                put = lambda v, lo=lo, hi=hi, cs=cs: ({"fill": _cf_mix(cs[0], cs[-1], 1 if hi == lo else (v - lo) / (hi - lo))} if _fin(v) else None)  # noqa: E731
+        elif t == "bar":
+            if not nums:
+                continue
+            b = cd.get("bar") or {}
+            lo = b["min"] if _fin(b.get("min")) else min(0, *nums)
+            hi = b["max"] if _fin(b.get("max")) else max(0, *nums)
+            if not hi > lo:
+                continue
+
+            def put(v, b=b, lo=lo, hi=hi):
+                if not _fin(v):
+                    return None
+                at = lambda x: (min(max(x, lo), hi) - lo) / (hi - lo)  # noqa: E731
+                ax, p = at(0), at(v)
+                o = {"a": min(ax, p), "b": max(ax, p), "c": (b.get("neg") or "#FF0000") if v < 0 else (b.get("color") or "#638EC6")}
+                if b.get("solid"):
+                    o["solid"] = True
+                return {"cfBar": o}
+        elif t == "icons":
+            if not nums:
+                continue
+            ic = cd.get("icons") or {}
+            st = ic.get("set") if ic.get("set") in CF_ICON_N else "3Arrows"
+            n = CF_ICON_N[st]
+            cut = ic["cut"] if isinstance(ic.get("cut"), list) and len(ic["cut"]) == n - 1 else CF_CUTS[n]
+            lo, hi = min(nums), max(nums)
+
+            def put(v, ic=ic, st=st, n=n, cut=cut, lo=lo, hi=hi):
+                if not _fin(v):
+                    return None
+                i = sum(1 for p in cut if v >= lo + (hi - lo) * p / 100)
+                o = {"set": st, "i": n - 1 - i if ic.get("rev") else i}
+                if ic.get("only"):
+                    o["only"] = True
+                return {"cfIcon": o}
+        elif t == "formula":
+            g0, src = gs[0], re.sub(r"^=", "", "" if v1 is None else str(v1))
+
+            def test(v, tx, r, c, g0=g0, src=src):
+                x = eval_f(shift_refs(src, r - g0[0], c - g0[1]), r, c)
+                return x is True or (_fin(x) and x != 0)
+        elif t in ("dup", "unique"):
+            cnt = {}
+            for q in pts:
+                if q[3] != "":
+                    cnt[q[3]] = cnt.get(q[3], 0) + 1
+            test = (lambda v, tx, r, c, cnt=cnt: tx != "" and cnt.get(tx, 0) > 1) if t == "dup" else (lambda v, tx, r, c, cnt=cnt: tx != "" and cnt.get(tx) == 1)
+        elif t in ("top", "bottom"):
+            srt = sorted(nums, reverse=t == "top")
+            nn = n1 if n1 == n1 and n1 else 10
+            k = max(1, math.floor(len(nums) * nn / 100)) if cd.get("pct") else nn
+            cut = srt[int(max(0, min(len(srt), k) - 1))] if srt else None
+            test = lambda v, tx, r, c, t=t, cut=cut: _fin(v) and (v >= cut if t == "top" else v <= cut)  # noqa: E731
+        elif t in ("above", "below"):
+            if not nums:
+                continue
+            avg = sum(nums) / len(nums)
+            eq = bool(cd.get("eq"))
+            test = lambda v, tx, r, c, t=t, avg=avg, eq=eq: _fin(v) and ((v >= avg if eq else v > avg) if t == "above" else (v <= avg if eq else v < avg))  # noqa: E731
+        elif t == "text":
+            w, op = ("" if v1 is None else _js_str(v1)).lower(), cd.get("op") or "contains"
+
+            def test(v, tx, r, c, w=w, op=op):
+                s = tx.lower()
+                if op == "notContains":
+                    return w not in s
+                return tx != "" and (s.startswith(w) if op == "begins" else s.endswith(w) if op == "ends" else w in s)
+        elif t in ("blank", "noblank"):
+            test = lambda v, tx, r, c, t=t: (v is None or (isinstance(v, str) and v.strip() == "")) == (t == "blank")  # noqa: E731
+        elif t in ("error", "noerror"):
+            test = lambda v, tx, r, c, t=t: (isinstance(v, str) and v in ERRS) == (t == "error")  # noqa: E731
+        elif t == "date":
+            test = lambda v, tx, r, c, p=_js_str(v1): _fin(v) and _cf_period(p, math.floor(v), today)  # noqa: E731
+        elif t in ("between", "notBetween"):
+            test = lambda v, tx, r, c, t=t, n1=n1, n2=n2: _fin(v) and n1 == n1 and n2 == n2 and (min(n1, n2) <= v <= max(n1, n2)) == (t == "between")  # noqa: E731
+        elif t in ("gt", "ge", "lt", "le", "eq", "ne"):
+            num = n1 == n1
+
+            def test(v, tx, r, c, t=t, num=num, n1=n1, s1=_js_str(v1)):
+                if num and not _fin(v):
+                    return False
+                a, b = (v, n1) if num else (tx, s1)
+                return {"gt": a > b, "ge": a >= b, "lt": a < b, "le": a <= b, "eq": a == b, "ne": a != b}[t]
+        else:
+            continue
+        sty = _cf_style(cd.get("style"))
+        for r, c, v, tx in pts:
+            key = (r, c)
+            if key in stopped:
+                continue
+            if put:
+                add = put(v)
+                if not add:
+                    continue
+            else:
+                if not test(v, tx, r, c):
+                    continue
+                add = sty
+                if cd.get("stop"):
+                    stopped.add(key)
+            cur = out.get(key)
+            out[key] = {**add, **cur} if cur else dict(add)
+    return out
 
 
 def main():

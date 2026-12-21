@@ -600,6 +600,14 @@
     "댓글 - 사람끼리 남기는 글 스레드(Excel 댓글로 내보낸다 · Ctrl+Alt+M)": "Comments - discussion threads between people (exported as Excel comments · Ctrl+Alt+M)",
   });
   en.patterns.push([/^댓글 · (.+)$/s, "Comment · $1", "whole"]);
+  // ---- 시트 차트(sheetchart.js - 탭 drawings type chart) 알림
+  Object.assign(en.dict, {
+    "차트로 그릴 데이터가 없습니다 - 표(첫 행 = 계열 이름 · 첫 열 = 범주)를 고르고 넣으세요": "No data to chart - select a table (first row = series names · first column = categories) and insert again",
+    "범위를 적으세요(예: A1:D6 · '탭'!A1:D6)": "Enter a range (e.g. A1:D6 · 'Tab'!A1:D6)",
+  });
+  en.patterns.push([/^(.+)에 걸쳐 있어 셀을 (밀|당길) 수 없습니다 - 엑셀과 같이 막았습니다\(행 · 열 전체로 하거나 범위를 바꾸세요\)$/, (m, a, b) => `Cannot ${b === "밀" ? "shift" : "pull"} cells across ${a.replace(/^병합 칸/, "a merged cell").replace(/^표/, "a table").replace(/^조건부 서식/, "conditional formatting").replace(/^필터/, "a filter")} - blocked like Excel (use entire rows · columns or change the range)`, "whole"]);  // 셀 단위 삽입 · 삭제(sheet.js shiftCells)
+  en.patterns.push([/^내보냈습니다: (.+) - CP949 로 쓸 수 없는 글자 (\d+)개는 \? 로 바꿨습니다\(UTF-8 로 내보내면 그대로\)$/, "Exported: $1 - $2 character(s) not in CP949 were replaced with ? (export as UTF-8 to keep them)", "whole"]);  // CSV CP949 내보내기(sheet.js exportCsv)
+  en.patterns.push([/^(\S+) 로 차트를 넣었습니다 - 값을 고치면 차트도 다시 그려집니다\(속성 패널에서 종류 · 제목 · 범위\)$/, "Inserted a chart from $1 - it redraws when the values change (type · title · range in the Properties panel)", "whole"]);
   en.patterns.push([/^지금 계산 - 모든 탭을 다시 계산했습니다\(바뀐 칸 (\d+)개\)$/, "Calculate Now - recalculated all tabs ($1 cell(s) changed)"], [/^시트 계산 - 이 탭을 다시 계산했습니다\(바뀐 칸 (\d+)개\)$/, "Calculate Sheet - recalculated this tab ($1 cell(s) changed)"]);
   en.patterns.push(
     [/^확인하지 않은 변경 (\d+)개$/, "$1 unreviewed change(s)"], [/^전체 (\d+)개$/, "All $1"], [/^더 보기 \(전체 (\d+)개\)$/, "More (all $1)"],
@@ -832,6 +840,11 @@
     // ---- 시트 지금 계산 · 계산 옵션(sheet.js calcNow · setCalcMode - 엑셀 수식 → 계산 그룹)
     "계산 옵션: 수동 - 고쳐도 딸린 수식은 다시 계산하지 않습니다(F9 지금 계산 · Shift+F9 시트 계산)": "Calculation options: Manual - dependent formulas are not recalculated when you edit (F9 Calculate Now · Shift+F9 Calculate Sheet)",
     "계산 옵션: 자동 - 고칠 때마다 다시 계산합니다": "Calculation options: Automatic - recalculates on every edit",
+    // ---- 시트 자동 채우기 옵션 · 빠른 채우기(sheet.js fillOpt* · sheetfill.js - 엑셀 한국어판 · 영어판 문구 그대로)
+    "자동 채우기 옵션": "Auto Fill Options", "자동 채우기 옵션 (Alt+Shift+F10)": "Auto Fill Options (Alt+Shift+F10)",
+    "연속 데이터 채우기": "Fill Series", "서식만 채우기": "Fill Formatting Only", "서식 없이 채우기": "Fill Without Formatting", "빠른 채우기": "Flash Fill",
+    "일 단위 채우기": "Fill Days", "평일 단위 채우기": "Fill Weekdays", "월 단위 채우기": "Fill Months", "연 단위 채우기": "Fill Years",
+    "빠른 채우기 패턴을 찾지 못했습니다": "Flash Fill didn't find a pattern",
   });
   // 페이지 편집기 DOCX 충실도(문단 · 글자 · 목록 · 머리말 대화 상자의 알림 - 편집기는 #toast 만 번역)
   Object.assign(en.dict, {
@@ -895,5 +908,111 @@
     [/^(.+\(pt\)(?: - .+)?) 목록$/, (m, a) => `${t(a)} list`, "whole"],
     [/^(.+?) - (#[0-9a-fA-F]{3,8}|[a-z][a-z0-9-]*|[\d.]+pt · .+|(?:모두|바깥|안쪽|위|아래|왼쪽|오른쪽|지우기) · (?:[\d.]+pt.*|없음)|마지막 설정)$/, (m, a, b) => `${t(a)} - ${t(b)}`, "whole"],
     [/^기본 \((.+)\)$/, "Default ($1)"],
+  );
+  // ---- 시트 XLSX 충실도(feat/sheet-xlsx-fidelity) - 칸 링크 · 정렬 · 탭 · 무늬 · 유효성 · 페이지 설정 · 보호 · 그룹
+  Object.assign(en.dict, {
+    "링크…": "Link…", "링크 고치기…": "Edit link…", "보일 글": "Text to display", "Ctrl+클릭 = 링크로 이동": "Ctrl+click = follow the link",
+    "링크 주소 - https://… · mailto:… · #탭!A1 · #A1 · #이름 (비우면 링크를 지웁니다)": "Link address - https://… · mailto:… · #Sheet!A1 · #A1 · #name (empty removes the link)",
+    "균등 분할": "Distributed", "들여쓰기": "Indent", "글 회전": "Text rotation", "세로 쌓기": "Stacked", "셀에 맞춤": "Shrink to fit", "도 - 위로 + · 아래로 −": "degrees - up + · down −",
+    "첨자": "Script", "위 첨자": "Superscript", "아래 첨자": "Subscript",
+    "데이터 유효성 검사…": "Data validation…", "유효성 지우기(고른 범위)": "Clear validation (selection)", "고른 범위에 유효성 규칙이 없습니다": "No validation rules in the selection",
+    "모든 값": "Any value", "정수": "Whole number", "소수": "Decimal", "목록": "List", "날짜": "Date", "글 길이": "Text length", "사용자 지정(수식)": "Custom (formula)",
+    "사이": "between", "사이 밖": "not between", "설정": "Settings", "제한 대상": "Allow", "조건": "Data", "최솟값": "Minimum", "최댓값": "Maximum", "수식 =": "Formula =",
+    "빈 칸 무시": "Ignore blank", "칸 안 드롭다운": "In-cell dropdown", "입력 메시지": "Input message", "칸을 고르면 보이기": "Show when the cell is selected",
+    "오류 메시지": "Error alert", "맞지 않는 값을 넣으면 알리기": "Show an alert after invalid data is entered", "중지": "Stop",
+    "모두 지우기": "Clear all", "데이터 유효성": "Data validation", "목록 원본을 적으세요": "Enter the list source", "수식을 적으세요": "Enter a formula", "값을 적으세요": "Enter a value", "최댓값을 적으세요": "Enter the maximum",
+    "모든 값은 입력 메시지가 있을 때만 남깁니다": "'Any value' is kept only with an input message", "목록에 있는 값": "a value from the list",
+    "쉼표로 항목(대기,진행,완료) 또는 = 로 범위(=$D$1:$D$5 · ='코드'!A2:A20)": "Items separated by commas (todo,doing,done) or a range with = (=$D$1:$D$5 · ='Codes'!A2:A20)",
+    "날짜는 2026-01-31 처럼 · 엑셀 일련번호 · 참조($A$1)": "Dates like 2026-01-31 · Excel serial number · reference ($A$1)", "시간은 9:30 처럼 · 하루의 몫(0.5) · 참조": "Times like 9:30 · fraction of a day (0.5) · reference",
+    "참 · 거짓을 내는 수식 - 범위 왼쪽 위 칸 기준(예: =ISNUMBER(A1))": "A formula returning TRUE/FALSE - relative to the top-left cell (e.g. =ISNUMBER(A1))",
+    "페이지 설정…": "Page setup…", "방향": "Orientation", "용지": "Paper", "배율": "Scaling", "한 쪽에 맞춤 - 가로": "Fit to - wide", "× 세로": "× tall", "0 = 자동": "0 = automatic",
+    "여백 (cm)": "Margins (cm)", "머리글": "Header", "바닥글": "Footer", "머리글 / 바닥글": "Header / footer",
+    "엑셀 코드 - &L 왼쪽 · &C 가운데 · &R 오른쪽 · &P 쪽 번호 · &N 전체 쪽 · &D 날짜 · &F 파일 이름 · &A 탭 이름": "Excel codes - &L left · &C center · &R right · &P page number · &N total pages · &D date · &F file name · &A sheet name",
+    "인쇄 영역": "Print area", "반복할 행": "Rows to repeat", "반복할 열": "Columns to repeat", "쪽 나누기 - 이 행 뒤": "Page breaks - after row", "이 열 뒤": "after column", "열 번호(A = 1)": "Column number (A = 1)",
+    "눈금선 인쇄": "Print gridlines", "행/열 머리글 인쇄": "Print row/column headings", "엑셀로 내보낼 때 쓰입니다 · Enter = 확인 · Esc = 닫기": "Used when exporting to Excel · Enter = OK · Esc = close",
+    "인쇄 영역은 A1:F30 꼴로 적으세요": "Enter the print area like A1:F30", "반복할 행은 1:2 꼴로 적으세요": "Enter rows to repeat like 1:2", "반복할 열은 A:B 꼴로 적으세요": "Enter columns to repeat like A:B",
+    "시트 보호…": "Protect sheet…", "시트 보호 해제": "Unprotect sheet", "수식 숨김": "Hidden (formula)", "시트를 보호해야 효과가 있습니다(탭 오른쪽 메뉴 '시트 보호…')": "Takes effect only when the sheet is protected (tab menu 'Protect sheet…')",
+    "잠긴 셀 선택": "Select locked cells", "잠기지 않은 셀 선택": "Select unlocked cells", "셀 서식": "Format cells", "열 서식": "Format columns", "행 서식": "Format rows", "열 삽입": "Insert columns", "행 삽입": "Insert rows",
+    "하이퍼링크 삽입": "Insert hyperlinks", "열 삭제": "Delete columns", "행 삭제": "Delete rows", "자동 필터 사용": "Use AutoFilter", "피벗 테이블": "PivotTables", "개체 편집": "Edit objects", "시나리오 편집": "Edit scenarios",
+    "이 시트의 모든 사용자에게 허용할 내용": "Allow all users of this sheet to", "보호": "Protect",
+    "잠긴 칸(셀 서식 → 보호 → 잠금 - 기본)은 고칠 수 없습니다. 암호는 걸지 않습니다(엑셀에서 연 사람도 바로 해제할 수 있습니다)": "Locked cells (Format cells → Protection → Locked - the default) cannot be edited. No password is set (anyone opening it in Excel can unprotect it)",
+    "보호된 시트의 잠긴 칸입니다 - 탭 오른쪽 메뉴 '시트 보호 해제' 뒤에 고치세요": "This cell is locked on a protected sheet - unprotect it from the tab menu first",
+    "암호가 있어 해제할 수 없습니다 - 엑셀에서 암호로 해제하세요(보호는 그대로 둡니다)": "Password protected - unprotect it in Excel with the password (protection is kept)",
+    "그룹": "Group", "행 그룹": "Group rows", "열 그룹": "Group columns", "행 그룹 해제": "Ungroup rows", "열 그룹 해제": "Ungroup columns", "행 그룹 접기": "Collapse row group", "행 그룹 펴기": "Expand row group",
+    "열 그룹 접기": "Collapse column group", "열 그룹 펴기": "Expand column group", "행 수준까지 보이기": "Show row levels", "열 수준까지 보이기": "Show column levels",
+    "고른 범위에 그룹이 없습니다": "No group in the selection", "지금 칸에 그룹이 없습니다 - 데이터 ▾ 그룹 › 로 먼저 묶으세요": "No group at this cell - group first from Data ▾ Group ›", "이 탭에 그룹이 없습니다": "This sheet has no groups",
+    "탭 색…": "Tab color…", "탭 색": "Tab color", "숨기기 취소": "Unhide", "숨긴 시트": "Hidden sheets", "색 없음": "No color",
+    "행·열 머리글 표시(엑셀)": "Show row/column headings (Excel)", "탭 색 - #RRGGBB (비우면 지움)": "Tab color - #RRGGBB (empty removes it)",
+    // ---- 시트 조건부 서식 확장(feat/sheet-xlsx-2)
+    "조건부 서식": "Conditional formatting", "새 규칙…": "New rule…", "규칙 관리…": "Manage rules…", "조건부 서식 지우기(고른 범위)": "Clear conditional formatting (selection)",
+    "새 조건부 서식 규칙": "New formatting rule", "조건부 서식 규칙 고치기": "Edit formatting rule", "조건부 서식 규칙 관리": "Conditional formatting rules manager", "적용 범위": "Applies to",
+    "보다 큼": "Greater than", "이상": "Greater than or equal", "보다 작음": "Less than", "이하": "Less than or equal", "같음": "Equal to", "같지 않음": "Not equal to",
+    "사이(값1~값2)": "Between (value 1 ~ value 2)", "글 포함": "Text that contains", "빈 칸": "Blanks", "빈 칸 아님": "No blanks", "오류 아님": "No errors",
+    "상위 N": "Top N", "하위 N": "Bottom N", "평균 초과": "Above average", "평균 미만": "Below average", "중복 값": "Duplicate values", "고유 값": "Unique values",
+    "수식(참이면 서식)": "Formula (format when TRUE)", "색조(작은 값 → 큰 값)": "Color scale (low → high)", "데이터 막대": "Data bar", "아이콘 집합": "Icon set",
+    "빨강 채움": "Light red fill", "초록 채움": "Green fill", "노랑 채움": "Yellow fill", "굵은 빨강 글자": "Bold red text", "파랑 채움": "Blue fill",
+    "포함": "contains", "포함 안 함": "does not contain", "어제": "Yesterday", "내일": "Tomorrow", "지난 7일": "In the last 7 days",
+    "이번 주": "This week", "지난주": "Last week", "다음 주": "Next week", "이번 달": "This month", "지난달": "Last month", "다음 달": "Next month",
+    "3방향 화살표": "3 arrows", "3방향 화살표(회색)": "3 arrows (gray)", "3 삼각형": "3 triangles", "3 신호등": "3 traffic lights", "3 표지": "3 signs", "3 기호": "3 symbols", "3 깃발": "3 flags", "3 별": "3 stars",
+    "4방향 화살표": "4 arrows", "빨강 → 검정": "Red to black", "4 등급": "4 ratings", "4 신호등": "4 traffic lights", "5방향 화살표": "5 arrows", "5 등급": "5 ratings", "5 사분원": "5 quarters", "5 상자": "5 boxes",
+    "미리 정한 서식": "Preset", "밑줄": "Underline", "취소선": "Strikethrough",
+    "색조": "Color scale", "2색": "2-color", "3색": "3-color", "최소": "Minimum", "중간(50%)": "Midpoint (50%)", "최대": "Maximum", "막대 색": "Bar color", "단색 채우기(끄면 그라데이션)": "Solid fill (off = gradient)",
+    "최소 · 최대 = 자동(0 과 값 범위) · 음수는 빨강으로 0 축 왼쪽": "Minimum · maximum = automatic (0 and the value range) · negatives in red left of the 0 axis",
+    "아이콘 순서 거꾸로": "Reverse icon order", "아이콘만 표시": "Show icon only", "True 일 경우 중지(아래 규칙은 이 칸에 적용하지 않음)": "Stop if true (rules below do not apply to this cell)",
+    "‹ 규칙 관리": "‹ Rules manager", "평균과 같음 포함": "Include equal to average", "개수": "Count", "값1": "Value 1", "값2": "Value 2", "보기": "Show",
+    "이 탭 전체": "This sheet", "규칙이 없습니다": "No rules", "위로(우선순위 올림)": "Move up (raise priority)", "아래로": "Move down", "True 일 경우 중지": "Stop if true",
+    "위에 있는 규칙이 먼저입니다(엑셀 우선순위) - 같은 서식 속성은 위 규칙이 이기고, 겹치지 않는 속성은 합쳐집니다": "Rules higher in the list come first (Excel priority) - for the same format property the upper rule wins; other properties combine",
+    "참 · 거짓을 내는 수식 - 적용 범위 왼쪽 위 칸 기준(예: =$B2>100 · =MOD(ROW(),2)=0) - 칸마다 상대 참조를 옮겨 계산": "A TRUE/FALSE formula relative to the top-left cell of the range (e.g. =$B2>100 · =MOD(ROW(),2)=0) - relative references move per cell",
+    "적용 범위를 A1:B9 꼴로 적으세요": "Enter the range like A1:B9", "값2를 적으세요": "Enter value 2", "수식을 읽을 수 없습니다": "Cannot read the formula",
+    "조건부 서식 규칙을 고쳤습니다": "Formatting rule updated", "고른 범위에 조건부 서식이 없습니다": "No conditional formatting in the selection",
+    // ---- 시트 여러 기준 정렬(feat/sheet-xlsx-2)
+    "사용자 지정 정렬…": "Custom sort…", "정렬…": "Sort…", "+ 기준 추가": "+ Add level", "내 데이터에 머리글 표시": "My data has headers", "대/소문자 구분": "Case sensitive",
+    "정렬 기준": "Sort by", "다음 기준": "Then by", "셀 값": "Cell values", "셀 색": "Cell color", "글꼴 색": "Font color", "위에 표시": "On top", "아래쪽에 표시": "On bottom",
+    "오름차순": "Ascending", "내림차순": "Descending", "이 열에 색이 없습니다": "No colors in this column", "기준 삭제": "Delete level", "정렬 기준을 고르세요": "Choose a sort level",
+    "위 기준이 먼저 - 값이 같으면 다음 기준으로 · 빈 칸은 늘 맨 뒤 · 수식의 상대 참조는 줄과 함께 옮긴다": "Upper levels first - ties go to the next level · blanks always last · relative references move with the rows",
+    // ---- 시트 표(ListObject) 만들기 · 스타일(feat/sheet-xlsx-2)
+    "표로 만들기…": "Format as table…", "표 스타일": "Table style", "요약 행 켜기": "Turn on total row", "요약 행 끄기": "Turn off total row", "범위로 변환": "Convert to range",
+    "표 만들기": "Create table", "표에 사용할 데이터": "Data for the table", "머리글 포함": "My table has headers", "요약": "Total",
+    "밝게 1": "Light 1", "밝게 9": "Light 9", "밝게 15": "Light 15", "보통 2": "Medium 2", "보통 3": "Medium 3", "보통 4": "Medium 4", "보통 7": "Medium 7", "보통 9": "Medium 9", "어둡게 1": "Dark 1", "어둡게 2": "Dark 2",
+    "머리글에 필터 단추 · 줄무늬 · 아래 줄에 넣으면 표가 넓어집니다 · 수식에서 표1[열] 로 부를 수 있습니다": "Filter buttons on the header · banded rows · typing right below grows the table · refer to it in formulas as Table1[Column]",
+    "이미 표 안입니다 - 데이터 ▾ 표 › 에서 스타일 · 요약 행 · 범위로 변환": "Already inside a table - use Data ▾ Table › for style · total row · convert to range",
+    "범위를 A1:D9 꼴로 적으세요": "Enter the range like A1:D9", "머리글 아래에 데이터 줄이 하나는 있어야 합니다": "At least one data row is needed below the header",
+    "지금 칸이 표 안이 아닙니다 - 표 안의 칸을 고른 뒤 쓰세요": "The current cell is not in a table - select a cell inside a table first",
+    "표 바로 아래 줄이 비어 있어야 요약 행을 넣을 수 있습니다": "The row right below the table must be empty to add a total row",
+    "요약 행을 뺐습니다": "Total row removed", "요약 행을 넣었습니다 - 끝 열 = SUBTOTAL(109, …)": "Total row added - last column = SUBTOTAL(109, …)", "표 스타일을 바꿨습니다": "Table style changed",
+    // ---- 시트 CSV · TSV(feat/sheet-xlsx-2)
+    "CSV 내보내기 - 지금 탭": "Export CSV - this sheet", "보이는 값 (.csv)": "Displayed values (.csv)", "원 값 (.csv)": "Raw values (.csv)", "보이는 값 - 세미콜론 (.csv)": "Displayed values - semicolon (.csv)",
+    "보이는 값 - 탭 (.tsv)": "Displayed values - tab (.tsv)", "가져오기": "Import", "CSV · TSV 파일을 새 탭으로…": "CSV · TSV file as a new sheet…", "30MB 보다 큰 파일은 가져오지 않습니다": "Files larger than 30MB are not imported",
+    "그 사이 문서가 밖에서 바뀌어 그만두었습니다 - 다시 해 주세요": "The document changed outside meanwhile - try again",
+    // ---- 시트 선택하여 붙여넣기 연산 · 이동 옵션(feat/sheet-xlsx-2)
+    "연산 - 더하기": "Operation - add", "연산 - 빼기": "Operation - subtract", "연산 - 곱하기": "Operation - multiply", "연산 - 나누기": "Operation - divide",
+    "이 화면에서 복사한 범위만 연산으로 붙일 수 있습니다": "Only a range copied in this editor can be pasted with an operation",
+    "이동 옵션…": "Go To Special…", "빈 셀": "Blanks", "수식": "Formulas", "상수": "Constants", "숫자": "Numbers", "텍스트": "Text", "논리값": "Logicals",
+    "찾은 칸에 테두리를 두르고 첫 칸을 고릅니다 - 막대의 ◀ ▶ 로 차례로 옮겨 갑니다": "Found cells are outlined and the first is selected - step through them with ◀ ▶ on the bar",
+    "해당하는 칸이 없습니다": "No cells were found", "사용한 범위 전체": "Used range", "닫기(표시 지우기)": "Close (clear marks)",
+    "내어쓰기 - 들여쓰기 한 단계 줄임": "Decrease indent", "들여쓰기 - 한 단계 늘림(셀 서식에서 회전 · 세로 쌓기 · 셀에 맞춤)": "Increase indent (rotation · stacked · shrink to fit in Format cells)",
+  });
+  en.patterns.push(
+    [/^(.+) - Ctrl\+클릭 = 링크로 이동$/, "$1 - Ctrl+click = follow the link", "whole"],
+    [/^(.+) 숨기기 취소$/, "Unhide $1", "whole"],
+    [/^데이터 유효성 검사 - (.+)$/, "Data validation - $1", "whole"],
+    [/^페이지 설정 - (.+)$/, "Page setup - $1", "whole"],
+    [/^시트 보호 - (.+)$/, "Protect sheet - $1", "whole"],
+    [/^수준 (\d)$/, "Level $1"],
+    [/^그룹 수준 (\d)$/, "Group level $1"],
+    [/^"(.+)" 을 보호했습니다 - 잠긴 칸은 고칠 수 없습니다$/, "Protected \"$1\" - locked cells cannot be edited", "whole"],
+    [/^"(.+)" 의 보호를 풀었습니다$/, "Unprotected \"$1\"", "whole"],
+    [/^용지 (\d+)$/, "Paper $1"],
+    [/^(\S+) 에 데이터 유효성을 걸었습니다$/, "Data validation set on $1", "whole"],
+    [/^유효성 규칙 (\d+)개를 지웠습니다$/, "Cleared $1 validation rule(s)"],
+    [/^(새 조건부 서식 규칙|조건부 서식 규칙 고치기|조건부 서식 규칙 관리) - (.+)$/, (m, a, b) => `${t(a)} - ${b}`, "whole"],
+    [/^(.+) 에 조건부 서식을 걸었습니다$/, "Applied conditional formatting to $1", "whole"], [/^조건부 서식 (\d+)개를 지웠습니다$/, "Cleared $1 conditional formatting rule(s)", "whole"],
+    [/^고른 범위\((.+)\)$/, "Selection ($1)", "whole"], [/^이동 옵션 - (.+)$/, (m, a) => `Go To Special - ${t(a)}`, "whole"],
+    [/^붙일 자리의 값 (.) 복사한 값\(서식은 그대로 · 수식 칸은 =\(수식\)(.)값 · 글 칸과 원본의 빈 칸은 그대로\)$/, "Destination value $1 copied value (formats kept · formula cells become =(formula)$2value · text cells and blank sources unchanged)", "whole"], [/^CSV 를 읽지 못했습니다: (.+)$/, "Could not read the CSV: $1", "whole"],
+    [/^(.+) 를 새 탭으로 가져왔습니다 - 칸 (\d+)개 · (\S+) · (\S+)([\s\S]*)$/, (m, f, n, d, e, w) => `Imported ${f} as a new sheet - ${n} cells · ${{ "쉼표": "comma", "탭": "tab", "세미콜론": "semicolon", "세로줄": "pipe" }[d] || d} · ${e}${w}`, "whole"], [/^(\S+) 를 표 (\S+) 로 만들었습니다$/, "Made $1 into table $2", "whole"], [/^표 (\S+) 를 범위로 바꿨습니다$/, "Converted table $1 to a range", "whole"],
+    [/^(\S+) 와 겹칩니다$/, "Overlaps $1", "whole"], [/^표를 부르는 수식 (\d+)개는 바꾸지 못했습니다\(#Headers · #Totals 같은 특수 지정\)$/, "$1 formula(s) referring to the table could not be converted (#Headers · #Totals)", "whole"], [/^정렬 - ([A-Z]+\d+(?::[A-Z]+\d+)?)$/, "Sort - $1", "whole"],
+    [/^(\S+) 를 기준 (\d+)개로 정렬했습니다( \(첫 줄은 머리글\))?$/, (m, a, n, h) => `Sorted ${a} by ${n} level(s)${h ? " (first row is the header)" : ""}`, "whole"], [/^백분율 기준 - 낮은 값부터 (.+)% 에서 다음 아이콘$/, "Percent thresholds - next icon at $1% from the lowest value", "whole"],
+    [/^이 칸에는 (.+)만 넣을 수 있습니다$/, "This cell only accepts $1", "whole"],
+    [/^([\s\S]+)\n\n계속할까요\?$/, (m, a) => `${t(a)}\n\nContinue?`, "whole"],
   );
 })();

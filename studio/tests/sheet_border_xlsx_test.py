@@ -85,8 +85,8 @@ check("cell_format - medium(2) · mediumDashed(8) · thin(1) + 색", (f["bottom"
 check("cell_format - w 0 변은 선 없음", "bottom" not in export_xlsx.cell_format({"bd": {"b": {"c": "#000000", "w": 0}}}), export_xlsx.cell_format({"bd": {"b": {"c": "#000000", "w": 0}}}))
 
 # 4) 가져오기 style 역매핑(그 밖의 style)
-check("border_side - hair · thin = 색 글 · double = 굵은 · dashDot 류 = 대시", sheet_import.border_side("hair", "#000000") == "#000000" and sheet_import.border_side("thin", "#000000") == "#000000"
-      and sheet_import.border_side("double", "#000000") == {"c": "#000000", "w": 2.25} and sheet_import.border_side("dashDot", "#000000") == {"c": "#000000", "w": 0.75, "dash": "dash"}
+check("border_side - hair · thin = 색 글 · double = 굵은 이중선(dbl) · dashDot 류 = 대시", sheet_import.border_side("hair", "#000000") == "#000000" and sheet_import.border_side("thin", "#000000") == "#000000"
+      and sheet_import.border_side("double", "#000000") == {"c": "#000000", "w": 2.25, "dbl": True} and sheet_import.border_side("dashDot", "#000000") == {"c": "#000000", "w": 0.75, "dash": "dash"}
       and sheet_import.border_side("mediumDashDotDot", "#000000") == {"c": "#000000", "w": 1.5, "dash": "dash"})
 
 # 5) sheet_doc - bd 꼴 검사(옛 꼴은 그대로 받는다)

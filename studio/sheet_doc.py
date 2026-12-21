@@ -115,6 +115,22 @@ def check_bd(bd):
     return None
 
 
+CHART_KINDS = ("column", "stackedColumn", "stackedColumn100", "bar", "stackedBar", "stackedBar100", "line", "area", "combo", "pie", "doughnut")  # render.js chartKinds 와 같다
+
+
+def check_chart(d):
+    """시트 차트 개체의 꼴 - 오류 글 | None."""
+    if d.get("chart") is not None and d.get("chart") not in CHART_KINDS:
+        return f"chart 는 {' · '.join(CHART_KINDS)} 중 하나"
+    if "range" in d and not isinstance(d["range"], str):
+        return "range 는 글(예: A1:D6 · '탭'!A1:D6)"
+    if "series" in d and not isinstance(d["series"], list):
+        return "series 는 목록([{name, values}])"
+    if "colors" in d and not (isinstance(d["colors"], list) and all(c is None or isinstance(c, str) for c in d["colors"])):
+        return "colors 는 색 글의 목록(null = 기본 색)"
+    return None
+
+
 def validate(deck):
     """시트 문서 → 오류 글 또는 None. 탭마다 drawings 가 목록인지, 도형이 형식에 맞는지, 도형 id 가 탭 안에서 겹치지 않는지 · 칸 테두리 bd 의 변 객체 꼴"""
     for i, t in enumerate(deck.get("sheets") or []):
@@ -134,6 +150,11 @@ def validate(deck):
         for d in ds:
             if not isinstance(d, dict):
                 return f"{where}: drawings 의 항목은 객체"
+            if d.get("type") == "chart":  # 차트 - 종류 · 데이터 범위 · 계열(범위가 없을 때)의 꼴만(나머지 필드는 슬라이드 차트와 같은 뜻 · sheet_chart.py)
+                e = check_chart(d)
+                if e:
+                    return f"{where} 차트 {d.get('id') or '(id 없음)'}: {e}"
+                continue
             if d.get("type") != "shape":
                 if d.get("type") in (None, "image") and "border" in d:  # 그림 테두리만 본다(그림의 다른 필드는 전처럼 막지 않는다)
                     e = shape_style.check_line(d["border"], lambda c: bool(_COLOR.match(c)))
