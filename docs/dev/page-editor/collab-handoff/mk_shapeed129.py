@@ -50,12 +50,12 @@ return (!!ta()&&now===window.__s&&document.activeElement===ta())||J({was:window.
      "cdp": ESC,
      "js": P + r"""const gone=!ta(), v=dr('s1').text; q('#undoBtn').click(); await w(400); return (gone&&v===window.__v&&v!=='원래 글'&&dr('s1').text==='원래 글')||J({gone,v,want:window.__v,back:dr('s1').text});"""},
     {"name": "⑤ rot 30 · 확대 150% 에서 s2 두 번 누름 → 편집 칸 사각형 = 도형 사각형(±2px)",
-     "pre": P + r"""N.setZoom(1.5); await w(500); await open('s2');""",
+     "pre": P + r"""N.setZoom(1.5); await w(500); window.__u=S.undo.length; window.__t2=dr('s2').text; await open('s2');""",
      "js": P + r"""const a=q('#shapeEd').getBoundingClientRect(), b=el('s2').getBoundingClientRect(); const d=['left','top','width','height'].map(k=>Math.abs(a[k]-b[k]));
 return (!!ta()&&el('s2').dataset.rot==='30'&&N.zoom()===1.5&&d.every(x=>x<=2))||J({d,rot:el('s2').dataset.rot,z:N.zoom()});"""},
-    {"name": "  Esc → 끝(바뀐 것 없음 = 기록 그대로) · 확대 100%",
+    {"name": "  Esc → 끝(바뀐 것 없음 = 실행 취소 기록 · 글 그대로) · 확대 100%(0.26.42 탭 배율 - 100% 면 탭 zoom 필드 없음 · 배율 저장으로 dirty 는 켜질 수 있음)",
      "cdp": ESC,
-     "js": P + r"""const gone=!ta(); N.setZoom(1); await w(300); return (gone&&!S.dirty)||J({gone,dirty:S.dirty});"""},
+     "js": P + r"""const gone=!ta(); N.setZoom(1); await w(300); const sh=S.deck.sheets[S.ti]; return (gone&&S.undo.length===window.__u&&dr('s2').text===window.__t2&&sh.zoom==null)||J({gone,u:S.undo.length,u0:window.__u,t:dr('s2').text,t0:window.__t2,zoom:sh.zoom});"""},
     {"name": "⑥ 선 ln · 화살표 ar 두 번 누름 → 편집 칸 없음 · 속성 탭(전과 같음)",
      "js": P + r"""const r=[]; for(const id of ['ln','ar']){dbl(id); await w(400); const tab=q('#sideTabs [data-stab=props]'); r.push({id,ta:!!ta(),side:!document.body.classList.contains('noside'),props:!!(q('#sp-props')&&q('#sp-props').offsetParent)});}
 return r.every(x=>!x.ta&&x.side&&x.props)||J(r);"""},

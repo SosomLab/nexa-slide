@@ -5,7 +5,7 @@
 #   ③ 틀 고정 C3 → 차트 층 10 · #chartRng 조각 4개 · 같은 프레임 스크롤 sweep(panelayers 방식) / 실제 마우스로 끌기 · 크기 → 실행 취소
 #   ④ 속성 패널 - 종류 · 제목 · 범위(소문자 a1:b4) · 행/열 바꾸기 · 계열 색 → 되돌리면 처음과 같음
 #   ⑤ 열 B 전체 Ctrl++ → range A1:D4 · at E1(서버 sheet_struct 도 같음) → B 열 채우면 막대 9
-#   ⑥ 행·열 ▾ 셀 삽입 - 아래로 밀기: A1:D1(차트 범위 열 전체 → A2:D5) · B3:C3(일부 열 → 범위 그대로) · 병합 I7:J7 에 걸치면 알림(막음) - 서버 저장본도 같음 · 실행 취소
+#   ⑥ 행·열 ▾ 셀 삽입…(창 - 기본 아래로 밀기 · 0.26.40): A1:D1(차트 범위 열 전체 → A2:D5) · B3:C3(일부 열 → 범위 그대로) · 병합 I7:J7 에 걸치면 알림(막음) - 서버 저장본도 같음 · 실행 취소
 #   ⑦ XLSX 내보내기(브라우저에서 zip 풀어 chart1.xml c:f = 'S1'!$B$1 … · 앵커) / 다시 가져오기 = 같은 차트 개체 · runs 그대로
 #   ⑧ 표 탭 Ctrl+L → 요약 행 → 필터로 3행 가림 → 범위로 변환 → 필터 없음(머리 ▼ 0) · 3행 다시 보임 · SUBTOTAL = 10
 #   ⑨ 서식 탭 runs 칸 화면 span · 글을 바꾸면 runs 버림(같은 글은 그대로) / 코드로 만든 rich text xlsx(base64) 서버 가져오기 → runs · 내보내기 → 다시 가져오기 runs 그대로
@@ -323,18 +323,18 @@ if(!r.d||!r.cells) r.got={d:CD(),cells:SH().cells};
 return (r.d&&r.cells&&r.mg===J(__MG__)&&r.sv&&r.du===1&&r.srv&&r.cells2&&r.sv2===JK(__SV5B__)&&r.d2&&r.srv2)||J(r);""",
          D5=D5, T5=T5, T5B=T5B, SV5A=SV5A, SV5B=SV5B, MG=MERGE6)
 
-# ⑥ 행·열 ▾ - A1:D1(차트 범위의 열 전체) → '셀 삽입 - 아래로 밀기' → 칸 아래로 · range A2:D5(sheet_struct 실측) · 막대 그대로 · 저장본 같음 → 실행 취소 → A1:D4 · 저장본도 되돌아감
+# ⑥ 행·열 ▾ - A1:D1(차트 범위의 열 전체) → '셀 삽입…' 창 아래로 밀기 → 칸 아래로 · range A2:D5(sheet_struct 실측) · 막대 그대로 · 저장본 같음 → 실행 취소 → A1:D4 · 저장본도 되돌아감
 S6A = sub(r"""await tab('t1'); await unsel(); const u0=S.undo.length; const r={}; X.selectRange({r1:0,c1:0,r2:0,c2:3}); await w(150);
-r.m=await tool('rowcol'); r.h=MHEAD(); r.items=(r.m||[]).slice(0,4); clrT(); await MCLICK('셀 삽입 - 아래로 밀기'); await w(500);
+r.m=await tool('rowcol'); r.h=MHEAD(); r.items=(r.m||[]).slice(0,8); clrT(); await MCLICK('셀 삽입…Ctrl++'); r.dlg=(q('.fmtDlg[data-insdel="ins"] input[name="insdelPick"]:checked')||{}).value||null; { const ok=q('.fmtDlg[data-insdel="ins"] [data-d="ok"]'); if(ok) ok.click(); } await w(500);
 r.d=CD().range; r.cells=JK(PCS(SH().cells))===JK(PCS(__T6A__)); r.sv=JK(SV())===JK(__SV5B__); r.du=S.undo.length-u0; await saved(); r.srv=P1((await srv()).sheets[0])===P1(SH());
 await undo(1); r.d2=JK(CD())===JK(__D5__); r.cells2=JK(PCS(SH().cells))===JK(PCS(__T5B__)); await saved(); r.srv2=P1((await srv()).sheets[0])===P1(SH());
 if(!r.cells) r.got=SH().cells;
-return (r.h==='셀 A1:D1'&&J(r.items)===J(['셀 삽입 - 오른쪽으로 밀기','셀 삽입 - 아래로 밀기','셀 삭제 - 왼쪽으로 당기기','셀 삭제 - 위로 당기기'])
+return (r.h==='셀 A1:D1'&&J(r.items)===J(['위에 행 1개 삽입','아래에 행 1개 삽입','왼쪽에 열 4개 삽입','오른쪽에 열 4개 삽입','행 1 삭제','열 A~D 삭제','셀 삽입…Ctrl++','셀 삭제…Ctrl+-'])&&r.dlg==='down'
  &&r.d==='A2:D5'&&r.cells&&r.sv&&r.du===1&&r.srv&&r.d2&&r.cells2&&r.srv2)||J(r);""", T6A=T6A, T5B=T5B, SV5B=SV5B, D5=D5)
 
 # ⑥ B3:C3(차트 범위 열의 일부) 아래로 밀기 → B3 · C3 비고 아래 칸이 한 줄씩 · range A1:D4 그대로(통째로 든 참조만 옮긴다) · 차트가 빈 칸을 빼고 다시 그림(막대 7) · 저장본 같음 → 실행 취소
 S6B = sub(r"""await tab('t1'); await unsel(); const u0=S.undo.length; const r={}; X.selectRange({r1:2,c1:1,r2:2,c2:2}); await w(150);
-await tool('rowcol'); clrT(); await MCLICK('셀 삽입 - 아래로 밀기'); await w(500);
+await tool('rowcol'); clrT(); await MCLICK('셀 삽입…Ctrl++'); r.dlg=(q('.fmtDlg[data-insdel="ins"] input[name="insdelPick"]:checked')||{}).value||null; { const ok=q('.fmtDlg[data-insdel="ins"] [data-d="ok"]'); if(ok) ok.click(); } await w(500);
 r.d=JK(CD())===JK(__D5__); r.cells=JK(PCS(SH().cells))===JK(PCS(__T6B__)); r.sv=JK(SV()); r.du=S.undo.length-u0; await saved(); r.srv=P1((await srv()).sheets[0])===P1(SH());
 await undo(1); r.cells2=JK(PCS(SH().cells))===JK(PCS(__T5B__)); r.sv2=JK(SV())===JK(__SV5B__); await saved(); r.srv2=P1((await srv()).sheets[0])===P1(SH());
 if(!r.cells) r.got=SH().cells;
@@ -342,7 +342,7 @@ return (r.d&&r.cells&&r.sv===JK(__SV6B__)&&r.du===1&&r.srv&&r.cells2&&r.sv2&&r.s
 
 # ⑥ I6 한 칸 아래로 밀기 - 병합 I7:J7 이 움직이는 칸(I 열)과 안 움직이는 칸(J 열)에 걸침 → 막고 알림(엑셀과 같다) · 칸 · 병합 · 실행 취소 그대로
 S6C = sub(r"""await tab('t1'); await unsel(); const u0=S.undo.length, c0=JK(SH().cells); const r={}; X.selectCell(5,8); await w(150);
-await tool('rowcol'); clrT(); await MCLICK('셀 삽입 - 아래로 밀기'); await w(400);
+await tool('rowcol'); clrT(); await MCLICK('셀 삽입…Ctrl++'); r.dlg=(q('.fmtDlg[data-insdel="ins"] input[name="insdelPick"]:checked')||{}).value||null; { const ok=q('.fmtDlg[data-insdel="ins"] [data-d="ok"]'); if(ok) ok.click(); } await w(400);
 r.t=TOAST(); r.same=JK(SH().cells)===c0; r.mg=J(SH().merges); r.du=S.undo.length-u0; r.dirty=S.dirty;
 return (r.t==='병합 칸(I7:J7)에 걸쳐 있어 셀을 밀 수 없습니다 - 엑셀과 같이 막았습니다(행 · 열 전체로 하거나 범위를 바꾸세요)'&&r.same&&r.mg===J(__MG__)&&r.du===0)||J(r);""", MG=MERGE6)
 
@@ -431,9 +431,9 @@ P1 = [
     step("③ 실제 마우스로 오른쪽 아래 손잡이를 (+64, +32) 끌기 → 544×320(±8) · 화면 상자 = 모형 크기 · SVG width/height 를 새 크기로 다시 그림 · 막대 6 · 실행 취소 1 / 실행 취소 2번 → 처음 모형 · 처음 막대", S3C, cdpJs=S3C_CDP),
     step("④ 속성 패널(차트 고르고 속성 탭) - 머리 '차트 chart1 · XLSX 는 엑셀 차트(편집 가능)' · 종류 11 · 범위 A1:C4 · 계열 열 · 계열 색 2 · 안내 / 종류 꺾은선(선 2 · 점 6) → 제목 '매출 추이' → 범위 a1:b4 → A1:B4(선 1 · 범례 없음) → 행/열 바꾸기 byRow(선 3) → 되돌리기 = 처음 모형 · 처음 막대 / 계열 2 색 #FF0000 → colors · 막대 채움 → 실행 취소 → 처음 · 저장본 · 실행 취소 9", S4),
     step("⑤ 열 B 전체 고르고 Ctrl++ → 칸 B→C · C→D · 병합 I7:J7 · 차트 range A1:D4 · at E1(sheet_struct 실측) · 빈 B 열 '계열 1' · 막대 6 · 실행 취소 1 · 저장본(서버 insertCols) 같음 / B1:B4 이익 30 40 50 → 막대 9 · 범례 이익 매출 비용 · 저장본 같음", S5),
-    step("⑥ A1:D1 → 행·열 ▾ [머리 '셀 A1:D1' · 셀 삽입 오른쪽/아래 · 셀 삭제 왼쪽/위] › 셀 삽입 - 아래로 밀기 → 칸 한 줄 아래 · 차트 range A2:D5(범위 열 전체가 든 참조) · 막대 그대로 · 저장본(서버 shift_cells) 같음 / 실행 취소 → A1:D4 · 저장본도", S6A),
-    step("⑥ B3:C3 → 셀 삽입 - 아래로 밀기 → B3 · C3 비고 B · C 아래 칸 한 줄씩 · range A1:D4 그대로(일부 열 - 엑셀과 같다) · 빈 칸 빼고 다시 그림(막대 7 · 눈금 0~200) · 저장본 같음 / 실행 취소 → 처음 칸 · 막대 9", S6B),
-    step("⑥ I6 → 셀 삽입 - 아래로 밀기 → 병합 I7:J7 에 걸쳐 막음 · 알림 '병합 칸(I7:J7)에 걸쳐 있어 셀을 밀 수 없습니다 - 엑셀과 같이 막았습니다(…)' · 칸 · 병합 · 실행 취소 그대로", S6C),
+    step("⑥ A1:D1 → 행·열 ▾ [머리 '셀 A1:D1' · 첫 8개 = 위/아래 행 · 왼쪽/오른쪽 열 삽입 · 행/열 삭제 · 셀 삽입… · 셀 삭제…] › 셀 삽입… → 창 기본 아래로 밀기 확인 → 칸 한 줄 아래 · 차트 range A2:D5(범위 열 전체가 든 참조) · 막대 그대로 · 저장본(서버 shift_cells) 같음 / 실행 취소 → A1:D4 · 저장본도", S6A),
+    step("⑥ B3:C3 → 행·열 ▾ 셀 삽입… → 창 아래로 밀기 확인 → B3 · C3 비고 B · C 아래 칸 한 줄씩 · range A1:D4 그대로(일부 열 - 엑셀과 같다) · 빈 칸 빼고 다시 그림(막대 7 · 눈금 0~200) · 저장본 같음 / 실행 취소 → 처음 칸 · 막대 9", S6B),
+    step("⑥ I6 → 행·열 ▾ 셀 삽입… → 창 아래로 밀기 확인 → 병합 I7:J7 에 걸쳐 막음 · 알림 '병합 칸(I7:J7)에 걸쳐 있어 셀을 밀 수 없습니다 - 엑셀과 같이 막았습니다(…)' · 칸 · 병합 · 실행 취소 그대로", S6C),
     step("⑦ XLSX 내보내기(POST /api/export/zsheetchart) → 받은 zip 을 브라우저에서 풀어(DecompressionStream) 차트 파트 1개 · chart1.xml barChart col clustered · c:f 9개 = 'S1'!$B$1 · 'S1'!$A$2:$A$4 · 'S1'!$B$2:$B$4 … $D$2:$D$4(add_chart 실측) · 그리기 graphicFrame · 앵커 from = 열 4 · 152400(16px) · 행 0 · 0", S7A),
 ]
 if not NO_OFFICE_STEP:
