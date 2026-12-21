@@ -250,7 +250,11 @@
   #acBox .it span, #acBox .hint { color: var(--ink2); }
   #acBox .it.on { background: var(--selFill); }
   #acBox .hint { font-size: 11px; padding: 2px 8px; border-top: 1px solid var(--line); margin-top: 2px; }
-  #acBox .sig { padding: 3px 8px; white-space: nowrap; }
+  #acBox .sig { padding: 3px 8px; white-space: normal; overflow-wrap: anywhere; }
+  #acBox .sig .fn { color: var(--ink2); }
+  #acBox .sig.over { opacity: .5; }
+  #acBox .ad { padding: 0 8px 3px; color: var(--ink2); font-size: 11px; white-space: normal; }
+  #acBox.withSig .ad + .it, #acBox.withSig .sig + .it { margin-top: 2px; border-top: 1px solid var(--line); }
   .cfDlg label { display: inline-flex; gap: 4px; align-items: center; }
   .cfDlg [hidden] { display: none !important; }
   .cfDlg input:not([type="checkbox"]), .cfDlg select { font: inherit; padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; }
@@ -458,6 +462,7 @@
 <script src="render.js"></script><!-- 슬라이드 렌더 규칙 - 시트는 차트 그리기(Render.elChart · chartKinds)만 쓴다 -->
 <script src="sheetchart.js"></script><!-- 시트 차트(탭 drawings type chart) - 범위 → 데이터 · 그리기 · 넣기 · 속성 -->
 <script src="sheet.js"></script>
+<script src="sheetfnargs.js"></script><!-- 수식 인수 도움말 자료 · 판정(NexaFnArgs - 함수 237개의 인수 · 값 제안 · 지금 인수 찾기) - sheetx.js 자동 완성 상자가 쓴다 -->
 <script src="sheetx.js"></script>
 <script src="sheetside.js"></script><!-- 패널 속성·기록·변경 탭 · 그림 메뉴 -->
 </body>
