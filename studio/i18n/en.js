@@ -846,6 +846,59 @@
     "일 단위 채우기": "Fill Days", "평일 단위 채우기": "Fill Weekdays", "월 단위 채우기": "Fill Months", "연 단위 채우기": "Fill Years",
     "빠른 채우기 패턴을 찾지 못했습니다": "Flash Fill didn't find a pattern",
   });
+  // 페이지 편집기 DOCX 충실도(문단 · 글자 · 목록 · 머리말 대화 상자의 알림 - 편집기는 #toast 만 번역)
+  Object.assign(en.dict, {
+    "문단에 커서를 두고 여세요": "Place the cursor in a paragraph first",
+    "본문에 커서를 두고 넣으세요": "Place the cursor in the body first",
+    "본문 목록 문단에 커서를 두고 여세요": "Place the cursor in a list paragraph in the body first",
+    // 참조 - 책갈피 · 문서 안 링크 · 상호 참조 · 캡션 번호
+    "참조": "References", "참조 - 책갈피 달기 · 문서 안 링크(#책갈피) · 상호 참조(제목 · 책갈피의 글 또는 쪽 번호) · 캡션 번호(그림 n · 표 n). Ctrl+누르면 그 자리로 갑니다. Word 의 책갈피 · REF/PAGEREF · SEQ 필드로 나갑니다":
+      "References - bookmarks · links within the document (#bookmark) · cross-references (text or page number of a heading or bookmark) · caption numbers (Figure n · Table n). Ctrl+click jumps there. Exported as Word bookmarks and REF/PAGEREF/SEQ fields",
+    "참조 - 책갈피 · 문서 안 링크 · 상호 참조": "References - bookmarks · internal links · cross-references", "책갈피…": "Bookmark…", "문서 안 링크": "Link within document",
+    "상호 참조 - 글": "Cross-reference - text", "상호 참조 - 쪽 번호": "Cross-reference - page number", "캡션 번호 - 그림 n": "Caption number - Figure n", "캡션 번호 - 표 n": "Caption number - Table n",
+    "책갈피 · 제목 문단이 없습니다": "No bookmarks or headings", "책갈피": "Bookmark", "책갈피는 문단 하나에 커서를 두고 답니다": "Place the cursor in a single paragraph to add a bookmark",
+    "본문 · 표 칸의 문단에만 책갈피를 달 수 있습니다": "Bookmarks can only be added to body or table cell paragraphs",
+    "책갈피 이름(글자 · 숫자 · _ · 40자 이하 · 비우면 뗍니다) - 문서 안 링크 · 상호 참조가 이 문단을 가리킵니다": "Bookmark name (letters · digits · _ · up to 40 · empty removes it) - internal links and cross-references point to this paragraph",
+    "책갈피 이름은 글자나 _ 로 시작하고 글자 · 숫자 · _ 만 씁니다(40자 이하)": "A bookmark name starts with a letter or _ and uses only letters, digits and _ (up to 40)",
+    "넣을 자리에 커서를 두세요": "Place the cursor where it should go",
+    "삽입": "Insert", "삽입 - 목차 · 기호 · 책갈피 · 문서 안 링크 · 상호 참조 · 캡션 번호": "Insert - contents · symbols · bookmarks · internal links · cross-references · captions", "기호…": "Symbol…", "목차 넣기": "Table of contents",
+    "스타일 관리…": "Manage styles…", "문단 스타일 - 목록 끝 '스타일 관리…' = 새 스타일 · 고치기 · 지우기": "Paragraph style - 'Manage styles…' at the end of the list = new · modify · delete",
+    // 스타일 창 · 서식 복사
+    "스타일…": "Styles…", "스타일": "Styles", "새 스타일 (지금 문단에서)": "New style (from this paragraph)", "기준 스타일": "Based on", "물려받음": "Inherited",
+    "(없음 - 바탕 스타일)": "(none - base style)", "기울임": "Italic",
+    "크기 (pt)": "Size (pt)", "앞 간격 (pt)": "Space before (pt)", "뒤 간격 (pt)": "Space after (pt)", "줄 간격 (배수)": "Line spacing (multiple)", "들여쓰기 (mm)": "Indent (mm)", "첫 줄 (mm)": "First line (mm)",
+    "스타일 - 목록 · 새 스타일(지금 문단 서식에서) · 고치기(글꼴 · 크기 · 굵게 · 색 · 정렬 · 간격 · 줄 간격 · 들여쓰기) · 이름 바꾸기 · 지우기. 고치면 그 스타일을 쓰는 문단이 모두 바뀝니다":
+      "Styles - list · new style (from this paragraph's formatting) · modify (font · size · bold · color · alignment · spacing · line spacing · indent) · rename · delete. Changing a style updates every paragraph that uses it",
+    "커서 문단의 서식(스타일 · 정렬 · 간격 · 들여쓰기 · 글자 굵게 · 기울임 · 색 · 크기 · 글꼴)으로 새 스타일을 만들고 그 문단에 적용합니다": "Create a new style from the formatting of the paragraph at the cursor and apply it to that paragraph",
+    "새 스타일 이름 - 커서 문단의 서식으로 만들고 그 문단에 적용합니다": "New style name - created from the paragraph at the cursor and applied to it", "새 스타일": "New style",
+    "스타일을 고쳤습니다 - 이 스타일을 쓰는 문단이 모두 바뀝니다": "Style updated - every paragraph using it changes", "같은 이름의 스타일이 있습니다": "A style with that name already exists",
+    "이름을 적어 주세요": "Enter a name", "색은 #RRGGBB 나 테마 색 이름으로 적어 주세요": "Enter the color as #RRGGBB or a theme color name", "문단에 커서를 두고 만드세요": "Place the cursor in a paragraph first",
+    "서식 복사 - 커서 글의 글자 서식과 문단 서식을 다음에 고르는 글에 붙입니다(한 번 누르면 한 번 · 두 번 누르면 계속 · Esc 끝)": "Format painter - copies the character and paragraph formatting at the cursor to the next text you select (click = once · double-click = keep painting · Esc ends)",
+    "서식 복사(계속) - 글을 고를 때마다 붙입니다 · Esc 끝": "Format painter (sticky) - applies each time you select text · Esc to end", "서식 복사 - 붙일 글을 고르세요(누르면 그 낱말) · Esc 취소": "Format painter - select the text to format (click = that word) · Esc to cancel",
+    "서식을 가져올 글에 커서를 두세요": "Place the cursor in the text whose formatting you want to copy",
+    // 기호 삽입 창(공용 nexa-symbols.js)
+    "기호": "Symbols", "수학": "Math", "통화": "Currency", "괄호": "Brackets", "단위": "Units", "원문자": "Enclosed", "그리스": "Greek",
+    "최근 쓴 기호가 없습니다": "No recently used symbols",
+    "기호 넣기 - 화살표 · 수학 · 통화 · 괄호 · 단위 · 원문자 · 최근 쓴 것. 누를 때마다 커서 자리에 넣습니다(Esc 닫기)": "Insert symbol - arrows · math · currency · brackets · units · enclosed · recent. Each click inserts at the cursor (Esc closes)",
+    // 글자 수 창
+    "글자 수": "Word count", "표 칸 포함": "Include table cells", "각주 · 미주 · 글 상자 포함": "Include footnotes, endnotes and text boxes", "낱말": "Words",
+    "글자 (공백 포함)": "Characters (with spaces)", "글자 (공백 제외)": "Characters (no spaces)", "표 칸": "Table cells",
+    "쪽 수는 이 화면의 쪽 나눔 기준 · 낱말은 빈칸으로 나눈 수(한국어는 어절) · 머리말 · 꼬리말은 세지 않습니다": "Pages follow this screen's pagination · words are split on spaces · headers and footers are not counted",
+    // 표 - 행 나눔 · 칸 글 방향 · 칸 여백 네 변
+    "행을 쪽에서 나누지 않기 (Word)": "Don't split row across pages (Word)", "칸 글 세로로": "Vertical cell text", "칸 여백 (위 · 오른쪽 · 아래 · 왼쪽)…": "Cell margins (top · right · bottom · left)…",
+    "칸 여백 (mm · 0~10) - 위, 오른쪽, 아래, 왼쪽 · 숫자 하나면 네 변 같게 · 비우면 표의 칸 여백": "Cell margins (mm · 0-10) - top, right, bottom, left · one number = all sides · empty = table margins", "칸 여백": "Cell margins",
+    "0~10 의 수를 하나 또는 넷(위, 오른쪽, 아래, 왼쪽) 적어 주세요": "Enter one or four numbers 0-10 (top, right, bottom, left)",
+    // 쪽 설정 - 쪽 배경색 · 쪽 테두리 · 줄 번호
+    "쪽 배경색": "Page color", "없음 (흰색)": "None (white)", "쪽 테두리": "Page border", "이중선": "Double", "굵기 (pt)": "Width (pt)", "색 #RRGGBB": "Color #RRGGBB",
+    "매 줄": "Every line", "5줄마다": "Every 5 lines", "10줄마다": "Every 10 lines", "쪽마다 다시": "Restart each page", "이어서": "Continuous", "구역마다 다시": "Restart each section", "Word 에서 보임": "Shown in Word",
+    "줄 번호는 화면에 그리지 않고 Word 로 내보냅니다": "Line numbers are not drawn on screen; they are exported to Word",
+    "쪽 배경색은 #RRGGBB 로 적어 주세요": "Enter the page color as #RRGGBB", "쪽 테두리 굵기는 0.25~6 pt, 색은 #RRGGBB 로 적어 주세요": "Page border width must be 0.25-6 pt and the color #RRGGBB", "http(s):// · mailto: 로 시작하는 주소나 #책갈피만 걸 수 있습니다": "Only http(s)://, mailto: addresses or #bookmark can be linked",
+  });
+  en.patterns.push(
+    [/^'(.+)' 책갈피가 이미 다른 문단에 있습니다$/, "Bookmark '$1' is already on another paragraph", "whole"],
+    [/^가리키는 책갈피 · 제목이 없습니다: (.+)$/, "The bookmark or heading no longer exists: $1", "whole"],
+    [/^그런 책갈피 · 제목이 없습니다: (.+)$/, "No such bookmark or heading: $1", "whole"],
+  );
   // 분리형 단추 · 크기 칸의 풍선말(title · aria-label = "<이름> - <값>") - 묶음 = 이름 + 값이라 조각(' · ') 번역보다 먼저(whole) · 이름과 값을 따로 번역한다
   en.patterns.push(
     [/^(.+) - 마지막 설정 다시 적용$/, (m, a) => `${t(a)} - reapply the last setting`, "whole"],

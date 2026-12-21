@@ -564,7 +564,7 @@ def activity():
     return {"watcher": w, "othersBusy": sum(1 for x in out if x is not w and x["state"] == "busy"), "sessions": len(out)}
 
 
-ENGINE_UI = ("index.html", "studio.js", "nexa-clip.js", "sheet.html", "sheet.js", "sheetnew.js", "sheetcalc.js", "nexa-numfmt.js", "sheetx.js", "sheetfnargs.js", "sheetpoint.js", "sheetfill.js", "sheetside.js", "nexa-side.js", "nexa-side.css", "nexa-shell.css", "nexa-color.js", "nexa-shape.js", "nexa-decktabs.js", "nexa-image.js", "nexa-export.js", "nexa-zoom.js", "nexa-dialog.js", "nexa-keys.js", "nexa-comments.js", "search.js", "lightbox.js", "vba.js", "vbaworker.js", "wsession.js", "nexa-requests.js", "nexa-reqpanel.js", "nexa-requests.css", "nexa-merge.js", "nexa-doc.js", "nexa-live.js", "nexa-shell.js", "nexa-text.js", "nexa-rich.js", "nexa-htmlgrid.js", "nexa-border.js", "nexa-format.js", "nexa-objects.js", "nexa-table.js", "nexa-kinds.js", "nexa-newdoc.js", "page_templates.py", "page.html", "page.js", "page-render.js", "page-flow.js", "render.js", "menu.js", "fonts.css", "i18n.js", "i18n/en.js", "i18n/en.pages.js", "i18n/en.review.js")
+ENGINE_UI = ("index.html", "studio.js", "nexa-clip.js", "sheet.html", "sheet.js", "sheetnew.js", "sheetcalc.js", "nexa-numfmt.js", "sheetx.js", "sheetfnargs.js", "sheetpoint.js", "sheetfill.js", "sheetside.js", "nexa-side.js", "nexa-side.css", "nexa-shell.css", "nexa-color.js", "nexa-shape.js", "nexa-decktabs.js", "nexa-image.js", "nexa-export.js", "nexa-zoom.js", "nexa-dialog.js", "nexa-keys.js", "nexa-comments.js", "search.js", "lightbox.js", "vba.js", "vbaworker.js", "wsession.js", "nexa-requests.js", "nexa-reqpanel.js", "nexa-requests.css", "nexa-merge.js", "nexa-doc.js", "nexa-live.js", "nexa-shell.js", "nexa-text.js", "nexa-rich.js", "nexa-htmlgrid.js", "nexa-border.js", "nexa-format.js", "nexa-symbols.js", "nexa-objects.js", "nexa-table.js", "nexa-kinds.js", "nexa-newdoc.js", "page_templates.py", "page.html", "page.js", "page-render.js", "page-flow.js", "render.js", "menu.js", "fonts.css", "i18n.js", "i18n/en.js", "i18n/en.pages.js", "i18n/en.review.js")
 
 
 def hub_ui_stamp():
@@ -3373,7 +3373,20 @@ class H(BaseHTTPRequestHandler):
         if not deck_path(i).exists():
             return self.err(404, "덱 없음")
         if deck_kind(i) == "page":  # 페이지 문서 → out/<id>.docx (export_docx.py), ?pdf=1 이면 Word 로 PDF(render_docx.ps1)
-            code, log = run([sys.executable, str(STUDIO / "export_docx.py"), i], 120)
+            args = [sys.executable, str(STUDIO / "export_docx.py"), i] + (["--for-pdf"] if (q.get("pdf") or ["0"])[0] == "1" else [])  # PDF 면 목차 updateFields 를 빼고(Word 자동화가 묻는 창에 막히지 않게) render_docx.ps1 이 목차를 갱신
+            try:
+                body = self.body_json() if int(self.headers.get("Content-Length") or 0) else None
+            except ValueError:
+                body = None  # 본문이 JSON 이 아니면 쪽 번호 없이(전과 같은 내보내기)
+            tp = body.get("tocPages") if isinstance(body, dict) and isinstance(body.get("tocPages"), dict) else None
+            if tp:  # 편집기가 매긴 목차 쪽 번호 {제목 블록 id: 글} - 임시 파일로 넘긴다(인자 길이 걱정 없이 · tmpfiles 가 지운다). 항목이 다 있으면 export_docx 가 updateFields 를 넣지 않는다
+                import tmpfiles
+                tp = {str(k)[:40]: str(v)[:20] for k, v in list(tp.items())[:5000] if isinstance(v, (str, int))}
+                with tmpfiles.temp_dir("tocpg") as td:
+                    (td / "toc-pages.json").write_text(json.dumps(tp, ensure_ascii=False), encoding="utf-8")
+                    code, log = run(args + ["--toc-pages", str(td / "toc-pages.json")], 120)
+            else:
+                code, log = run(args, 120)
             f = OUT / f"{i}.docx"
             if code != 0 or not f.exists():
                 return self.send_json({"ok": False, "error": "DOCX 내보내기 실패", "log": log}, 500)

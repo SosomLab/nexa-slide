@@ -16,14 +16,30 @@ import re
 
 import shape_style
 
-MARKS = ("b", "i", "u", "s", "c", "hl", "sup", "sub", "font", "size", "link", "ruby", "fn", "en", "img", "cm")
+MARKS = ("b", "i", "u", "s", "c", "hl", "sup", "sub", "ds", "caps", "sp", "uc", "font", "size", "link", "ruby", "fn", "en", "img", "cm", "ref", "seq", "fnr", "enr")
+NOTE_MARKS = ("b", "i", "u", "s", "c", "hl", "sup", "sub", "ds", "link")  # 각주 · 미주 글(fnr · enr)의 서식 - fn · en 글과 글자까지 같을 때만(다르면 정규화가 뗀다)
+ATOMS = ("img", "ref", "seq")  # 글 한 글자(OBJ)짜리 조각 - 그림 · 상호 참조 필드 {to, show?: text | page} · 캡션 번호 필드(이름) - nexa-text.js 와 같다
+BM_RE = re.compile(r"^[^\W\d]\w{0,39}$")  # 책갈피 이름(문단 bm) - 글자나 _ 로 시작 · 글자 · 숫자 · _ 40자 이하(Word 책갈피 규칙)
+REF_SHOW = ("text", "page", "label")  # label = 캡션의 레이블 + 번호만(대상 문단의 글을 첫 캡션 번호까지 - Word 가 "그림 1"만 감싼 책갈피로 거는 참조)
+SEQ_RE = re.compile(r"^[^\W\d]\w{0,19}$")  # 캡션 번호 이름(그림 · 표 · Figure …)
+# ds = 이중 취소선(s 와 함께 켜지 않는다) · caps = "all"(모두 대문자) | "small"(작은 대문자) · sp = 자간(pt · 음수 = 좁게) · uc = 밑줄 색(#RRGGBB) - nexa-text.js 와 같은 표
 # cm = 댓글 범위 - 스레드 id 를 공백으로 이은 정렬된 글("c1 c7" = 겹침). 문서 최상위 comments[] 의 스레드와 짝(nexa-text.js · 공용 nexa-comments.js)
 CM_RE = re.compile(r"^[A-Za-z0-9_-]{1,40}( [A-Za-z0-9_-]{1,40})*$")
-BOOL = {"b", "i", "s", "sup", "sub"}
+BOOL = {"b", "i", "s", "sup", "sub", "ds"}
 # 글자처럼 놓인 그림(Word 의 '텍스트 줄 안') = 글 조각 {t: OBJ, img: {src, w(mm)?, h(mm)?, alt?}} - 글은 늘 OBJ 한 글자, 이웃과 합치지 않는다
 OBJ = "￼"
-BLOCK_TYPES = ("p", "table", "image", "break", "endnotes")  # endnotes = 문서 끝 미주 묶음(본문 맨 위 단계에 하나 - normalize 가 맨 끝에 두고 미주가 없으면 뺀다)
+BLOCK_TYPES = ("p", "table", "image", "break", "endnotes", "toc")
+# toc = 자동 목차 {id, type: "toc", levels?: 1~6(기본 3), title?: 글(없으면 "목차" · "" = 제목 없음)} - 본문 맨 위 단계에만. 항목은 저장하지 않고 그릴 때 본문의 제목 문단(h1~h{levels})에서 만든다(toc_entries)
+TOC_LEVELS = 3
+TOC_TITLE = "목차"  # endnotes = 문서 끝 미주 묶음(본문 맨 위 단계에 하나 - normalize 가 맨 끝에 두고 미주가 없으면 뺀다)
 LIST_KINDS = ("bullet", "number", "check")
+# 목록 번호 꼴(Word numFmt 이름 그대로) · 단계별 기본(1. → a. → i. 돌려 쓰기) - 목록 list 의 선택 필드(있을 때만 · 없으면 전과 같다):
+#   fmt = NUM_FMTS 하나 · pat = 번호 글 꼴(Word lvlText - %1~%9 = 그 단계의 번호, 예: "%1)" "(%1)" "%1.%2.") · start = 시작 값(0~9999 - 목록 머리 · 새로 시작에서)
+#   multi = true(다단계 번호 1. → 1.1. → 1.1.1. - 모든 단계가 숫자 · fmt/pat 보다 먼저) · cont = true(앞 목록에 이어 매기기 - 끊긴 뒤에도 같은 번호를 이어 센다)
+#   bullet = 글머리 글자(1~2자 · 없으면 단계별 • ◦ ▪)
+NUM_FMTS = ("decimal", "lowerLetter", "upperLetter", "lowerRoman", "upperRoman", "ganada", "chosung", "decimalEnclosedCircle")
+LEVEL_FMTS = ("decimal", "lowerLetter", "lowerRoman")
+PAT_RE = re.compile(r"^(?:[^%]|%[1-9]){1,20}$")
 # 개체(objects) - 본문 위에 떠 있는 도형·글 상자(PG-103). Word 와 같은 방식: 본문 문단 하나에 매이고(anchor = 그 문단 id),
 #   자리는 그 문단이 놓인 쪽의 왼쪽 위(rel "page") 또는 그 문단의 왼쪽 위(rel "para")에서 잰 x·y(mm). 문단이 다른 쪽으로 가면 따라간다.
 #   {id, type: "shape", shape, anchor, rel, x, y, w, h, fill?, line?: {c, w(pt), dash}|None, flip?(선이 오른쪽 위로), z?: "front"|"behind",
@@ -37,9 +53,24 @@ OBJ_SHAPES = shape_style.shape_kinds("page")  # rect · round · ellipse · line
 OBJ_LINES = shape_style.shape_kinds("page", "line")  # line · arrow
 OBJ_DASH = ("solid", "dash", "dot")
 SIZES = {"A4": (210, 297), "A5": (148, 210), "B5": (182, 257), "Letter": (215.9, 279.4), "Legal": (215.9, 355.6)}  # mm(세로 방향 기준)
-ALIGN = ("left", "center", "right", "justify")
+ALIGN = ("left", "center", "right", "justify", "distribute")  # distribute = 배분 정렬(마지막 줄까지 양쪽 - Word jc distribute)
+# 문단이 직접 정한 서식(있을 때만 - 없으면 스타일 그대로). 검사 = (최소, 최대) · True = 켬만(끄려면 필드를 뺀다)
+#   before · after = 문단 앞 · 뒤 간격(pt) · lineExact = 줄 간격 고정(pt) · lineMin = 줄 간격 최소(pt) - line(배수)과 함께 쓰지 않는다(lineExact > lineMin > line 차례로 하나만 쓰인다)
+#   right = 오른쪽 들여쓰기(mm) · firstCh = 첫 줄 들여쓰기(글자 - 음수 = 내어쓰기 · first(mm)보다 먼저) · keepNext = 다음 문단과 함께 · keepLines = 줄 나눔 금지
+PARA_NUM = {"before": (0, 200), "after": (0, 200), "lineExact": (1, 500), "lineMin": (1, 500), "right": (-100, 200), "firstCh": (-20, 20)}
+PARA_FLAG = ("keepNext", "keepLines")
 ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
 
+# 머리말·꼬리말 갈래(DOCX 충실도 11) - page.first = 첫 쪽만 다르게 {header, footer, number?: 첫 쪽에도 쪽 번호} · page.even = 짝수 쪽 다르게 {header, footer}.
+#   없거나 None 이면 모든 쪽이 기본 머리말·꼬리말(전과 같다). Word 의 titlePg · evenAndOddHeaders
+HF_VARIANTS = ("first", "even")
+# 쪽 번호(page.number)의 선택 필드 - fmt = 번호 꼴 · start = 첫 쪽 번호 · total = "n / N"(전체 쪽 수와 함께). 머리말·꼬리말 글의 자리 표시 {page} {pages} {date} {title}
+PAGE_NUM_FMTS = ("decimal", "lowerRoman", "upperRoman", "lowerLetter", "upperLetter", "dash")
+# 쪽 배경 · 쪽 테두리 · 줄 번호(Word 충실도 3-3) - 있을 때만. bg = "#RRGGBB" · border = {w: pt 0.25~6, c: "#RRGGBB", dash: single | double | dot | dash, space?: pt 0~31(기본 24), from?: "text"(본문에서 - 없으면 쪽 가장자리에서)}
+#   lineNum = {by: 1~100(몇 줄마다), start?: 1~32767(첫 번호), restart?: "section" | "continuous"(없으면 쪽마다), dist?: mm 0~50(본문과 사이)} - 줄 번호는 화면에 그리지 않고 DOCX 로 오간다
+PAGE_BORDER_DASH = ("single", "double", "dot", "dash")
+LNNUM_RESTART = ("section", "continuous")
+HF_FIELDS = ("page", "pages", "date", "title")
 DEFAULT_PAGE = {"size": "A4", "orient": "portrait", "margin": {"t": 25, "r": 20, "b": 25, "l": 20},
                 "header": {"blocks": []}, "footer": {"blocks": []}, "first": None, "number": {"show": False, "pos": "footer-center"}}
 DEFAULT_STYLES = {
@@ -47,6 +78,9 @@ DEFAULT_STYLES = {
     "h1": {"name": "제목 1", "based": "body", "font": "title", "size": 20, "bold": True, "before": 12, "after": 8, "next": "body"},
     "h2": {"name": "제목 2", "based": "h1", "size": 15, "before": 10, "after": 6},
     "h3": {"name": "제목 3", "based": "h1", "size": 12, "before": 8, "after": 4},
+    "h4": {"name": "제목 4", "based": "h1", "size": 11, "before": 6, "after": 3},  # 제목 4~6 - Word 의 제목 4~6 과 짝(새 문서 · 가져온 문서에 들어간다 - 있던 문서는 그대로)
+    "h5": {"name": "제목 5", "based": "h1", "size": 10.5, "before": 6, "after": 3},
+    "h6": {"name": "제목 6", "based": "h1", "size": 10.5, "italic": True, "before": 6, "after": 3},
     "title": {"name": "문서 제목", "based": "h1", "size": 26, "align": "center", "after": 14},
     "quote": {"name": "인용", "based": "body", "indent": 8, "color": "muted", "italic": True},
     "caption": {"name": "캡션", "based": "body", "size": 9, "color": "muted", "align": "center"},
@@ -67,23 +101,40 @@ def norm_runs(runs):
         m = {k: (True if k in BOOL else r[k]) for k in MARKS if _on(r.get(k))}
         if "img" in m and not isinstance(m["img"], dict):  # 그림 정보가 dict 가 아니면 그림이 아니다(글로 남는다)
             del m["img"]
+        if "ref" in m and not (isinstance(m["ref"], dict) and isinstance(m["ref"].get("to"), str) and m["ref"]["to"]):  # 가리킬 곳이 없는 참조는 필드가 아니다
+            del m["ref"]
+        if "seq" in m and not isinstance(m["seq"], str):
+            del m["seq"]
+        for k, rk in (("fn", "fnr"), ("en", "enr")):  # 각주 · 미주 글과 어긋난 서식은 뗀다(nexa-text.js normalize 와 같다)
+            if rk in m and not (isinstance(m[rk], list) and m.get(k) and "".join(x["t"] for x in note_runs(m[rk])) == m[k]):
+                del m[rk]
+        if "img" in m:  # 한 조각에 필드는 하나
+            m.pop("ref", None)
+            m.pop("seq", None)
+        elif "ref" in m:
+            m.pop("seq", None)
         if "cm" in m:  # 댓글 표지 - 정렬 · 중복 제거한 글 하나로(nexa-text.js normalize 와 같다)
             ids = sorted(set(m["cm"].split())) if isinstance(m["cm"], str) else []
             if ids:
                 m["cm"] = " ".join(ids)
             else:
                 del m["cm"]
-        if "img" in m:
+        if any(k in m for k in ATOMS):
             out.append({"t": OBJ, **m})
             continue
         t = r["t"].replace(OBJ, "")
         if not t:
             continue
-        if out and "img" not in out[-1] and {k: v for k, v in out[-1].items() if k != "t"} == m:
+        if out and not any(k in out[-1] for k in ATOMS) and {k: v for k, v in out[-1].items() if k != "t"} == m:
             out[-1]["t"] += t
         else:
             out.append({"t": t, **m})
     return out
+
+
+def note_runs(rs):
+    """각주 · 미주 글의 서식 조각 - 글 + 허용 서식만(nexa-text.js noteRuns 와 같다)."""
+    return [{"t": r["t"], **{k: r[k] for k in NOTE_MARKS if _on(r.get(k))}} for r in (rs if isinstance(rs, list) else []) if isinstance(r, dict) and isinstance(r.get("t"), str) and r["t"]]
 
 
 def run_images(doc):
@@ -135,6 +186,10 @@ def walk(doc):
     page = doc.get("page") or {}
     for part in ("header", "footer"):
         yield from blocks((page.get(part) or {}).get("blocks"), (part,))
+    for var in HF_VARIANTS:  # 첫 쪽 · 짝수 쪽 머리말·꼬리말 - 경로 머리는 기본과 같은 header · footer(머리말 규칙 - 각주 · 댓글을 받지 않는다 - 이 그대로 걸린다)
+        v = page.get(var) if isinstance(page.get(var), dict) else {}
+        for part in ("header", "footer"):
+            yield from blocks((v.get(part) or {}).get("blocks") if isinstance(v.get(part), dict) else None, (part, var))
     for o in doc.get("objects") if isinstance(doc.get("objects"), list) else []:
         if isinstance(o, dict):
             yield ("objects", o.get("id")), o
@@ -173,6 +228,111 @@ def endnotes(doc):
 def roman(n):
     """미주 번호 글 - 1 → i · 4 → iv(목록 셋째 단계 번호의 꼴에서 점을 뺀 것 · 화면 NexaPage.roman)"""
     return _number(n, 2)[:-1]
+
+
+def toc_entries(doc, levels=TOC_LEVELS):
+    """목차 항목 - 본문 맨 위 단계의 제목 문단(스타일 h1~h{levels} · 글이 있는 것) [(블록 id, 수준 1~6, 글)]. 화면 page-render.js tocEntries 와 같다."""
+    out = []
+    for b in doc.get("blocks") or []:
+        if not isinstance(b, dict) or b.get("type") != "p":
+            continue
+        m = re.fullmatch(r"h([1-6])", str(b.get("style") or ""))
+        t = " ".join(runs_text(b.get("runs")).replace(OBJ, "").split())
+        if m and int(m.group(1)) <= levels and t:
+            out.append((b.get("id"), int(m.group(1)), t))
+    return out
+
+
+def body_blocks(doc):
+    """본문의 글 블록을 문서 순서로 - 맨 위 단계 문단 · 표 칸 안 문단(머리말 · 꼬리말 · 개체 안은 뺀다). 상호 참조 · 캡션 번호가 쓴다."""
+    for path, b in walk(doc):
+        if path and path[0] in ("header", "footer", "objects"):
+            continue
+        if isinstance(b.get("runs"), list):
+            yield b
+
+
+def bookmarks(doc):
+    """책갈피 이름 → 블록 id(문단 bm - 본문 · 표 칸. 같은 이름이 둘이면 앞의 것)."""
+    out = {}
+    for b in body_blocks(doc):
+        if isinstance(b.get("bm"), str) and b["bm"] not in out:
+            out[b["bm"]] = b.get("id")
+    return out
+
+
+def ref_target(doc, to):
+    """상호 참조 · 문서 안 링크(#…)의 대상 블록 - 책갈피 이름이 먼저, 없으면 블록 id(제목으로 가기). 없으면 None. 화면 NexaPage.refTarget 과 같다."""
+    by_id = None
+    for b in body_blocks(doc):
+        if b.get("bm") == to:
+            return b
+        if by_id is None and b.get("id") == to:
+            by_id = b
+    return by_id
+
+
+def seq_numbers(doc):
+    """캡션 번호 - (블록 id, 조각 위치) → 번호(이름마다 문서 순서로 1 부터). 화면 NexaPage.seqNumbers 와 같다."""
+    count, out = {}, {}
+    for b in body_blocks(doc):
+        pos = 0
+        for r in b.get("runs") or []:
+            if isinstance(r, dict) and isinstance(r.get("seq"), str):
+                count[r["seq"]] = count.get(r["seq"], 0) + 1
+                out[(b.get("id"), pos)] = count[r["seq"]]
+            pos += len(r.get("t") or "") if isinstance(r, dict) else 0
+    return out
+
+
+def block_text(doc, b, seqs=None, label=False):
+    """블록의 보이는 글 - 캡션 번호는 그 번호로, 그림 · 상호 참조 자리 글자는 뺀다(상호 참조의 '글' 값). 빈칸은 하나로 · 앞뒤 빈칸 없음.
+    label = 첫 캡션 번호까지만(레이블 + 번호 - 상호 참조 show label · 캡션 번호가 없으면 글 전체)."""
+    seqs = seq_numbers(doc) if seqs is None else seqs
+    out, pos = [], 0
+    for r in b.get("runs") or []:
+        if isinstance(r.get("seq"), str):
+            out.append(str(seqs.get((b.get("id"), pos), "")))
+            if label:
+                break
+        elif not any(k in r for k in ("img", "ref")):
+            out.append(r.get("t") or "")
+        pos += len(r.get("t") or "")
+    return " ".join("".join(out).replace(OBJ, "").split())
+
+
+def label_targets(doc):
+    """레이블 참조(ref show label)가 가리키는 블록 id 들(문서 순서) - 내보낼 때 첫 캡션 번호까지만 감싸는 책갈피를 따로 단다."""
+    out = []
+    for b in body_blocks(doc):
+        for r in b.get("runs") or []:
+            if isinstance(r.get("ref"), dict) and r["ref"].get("show") == "label":
+                t = ref_target(doc, r["ref"]["to"])
+                if t is not None and t.get("id") not in out:
+                    out.append(t.get("id"))
+    return out
+
+
+def link_targets(doc):
+    """책갈피를 달아 내보낼 블록 id → 책갈피 이름 - bm 이 있는 문단 전부 + 상호 참조 · 문서 안 링크가 블록 id 로 가리키는 문단(이름 = _Ref_ + id).
+    화면이 가리킬 수 있는 것은 DOCX 에서도 가리킬 수 있게(export_docx 가 bookmarkStart/End 로 감싼다)."""
+    out = {}
+    for b in body_blocks(doc):
+        if isinstance(b.get("bm"), str):
+            out.setdefault(b.get("id"), b["bm"])
+    for t in [ref_target(doc, x) for x in label_targets(doc)]:  # 레이블 참조의 대상도 문단 전체 책갈피를 단다(레이블 책갈피 이름이 그 이름에서 나온다)
+        if t is not None and t.get("id") not in out:
+            out[t.get("id")] = "_Ref_" + re.sub(r"\W", "_", str(t.get("id")))[:35]
+    names = set(out.values())
+    for b in body_blocks(doc):
+        for r in [x for r0 in b.get("runs") or [] for x in [r0, *note_runs(r0.get("fnr")), *note_runs(r0.get("enr"))]]:  # 각주 · 미주 글의 링크도
+            to = r["ref"]["to"] if isinstance(r.get("ref"), dict) else (r["link"][1:] if isinstance(r.get("link"), str) and r["link"].startswith("#") else None)
+            if not to or to in names:
+                continue
+            t = ref_target(doc, to)
+            if t is not None and t.get("id") not in out:
+                out[t.get("id")] = "_Ref_" + re.sub(r"\W", "_", str(t.get("id")))[:35]
+    return out
 
 
 def text_blocks(doc):
@@ -252,12 +412,29 @@ def _check_runs(runs, where):
             return f"{where}: 각주(fn)는 글(1~2000자)"
         if "en" in r and (not isinstance(r["en"], str) or not r["en"].strip() or len(r["en"]) > 2000):
             return f"{where}: 미주(en)는 글(1~2000자)"
+        for k, rk in (("fn", "fnr"), ("en", "enr")):
+            if rk in r:
+                rs = r[rk]
+                if not (isinstance(rs, list) and rs and all(isinstance(x, dict) and isinstance(x.get("t"), str) and set(x) <= {"t", *NOTE_MARKS} for x in rs)) or "".join(x["t"] for x in rs) != r.get(k):
+                    return f"{where}: {rk} 는 {k} 글과 같은 글의 조각 목록(서식 {', '.join(NOTE_MARKS)})"
         if "img" in r:
             e = _check_img(r["img"], r["t"])
             if e:
                 return f"{where}: {e}"
+        if "ref" in r:
+            f = r["ref"]
+            if not (isinstance(f, dict) and isinstance(f.get("to"), str) and 1 <= len(f["to"]) <= 40 and set(f) <= {"to", "show"} and f.get("show", "text") in REF_SHOW) or r["t"] != OBJ:
+                return f"{where}: 상호 참조 ref 는 {{to: 책갈피 이름 | 블록 id, show?: text | page | label}} 이고 글은 OBJ 한 글자"
+        if "seq" in r and (not isinstance(r["seq"], str) or not SEQ_RE.match(r["seq"]) or r["t"] != OBJ):
+            return f"{where}: 캡션 번호 seq 는 이름(글자로 시작 20자 이하)이고 글은 OBJ 한 글자"
         if "cm" in r and (not isinstance(r["cm"], str) or not CM_RE.match(r["cm"])):
             return f"{where}: 댓글 표지(cm)는 공백으로 이은 id 글"
+        if "caps" in r and r["caps"] not in ("all", "small"):
+            return f"{where}: caps = all | small"
+        if "sp" in r and not (isinstance(r["sp"], (int, float)) and not isinstance(r["sp"], bool) and -20 <= r["sp"] <= 100):
+            return f"{where}: 자간 sp 는 -20~100(pt)"
+        if "uc" in r and not (isinstance(r["uc"], str) and re.fullmatch(r"#[0-9a-fA-F]{6}", r["uc"])):
+            return f"{where}: 밑줄 색 uc 는 #RRGGBB"
     return None
 
 
@@ -382,12 +559,31 @@ def _check_blocks(bs, where, styles, depth=0):
             e = _check_runs(b.get("runs"), w)
             if e:
                 return e
+            if "bm" in b and not (isinstance(b["bm"], str) and BM_RE.match(b["bm"])):
+                return f"{w}: 책갈피 bm 은 글자나 _ 로 시작하는 40자 이하 이름(글자 · 숫자 · _)"
+            for k, (lo, hi) in PARA_NUM.items():
+                if k in b and not (isinstance(b[k], (int, float)) and not isinstance(b[k], bool) and lo <= b[k] <= hi):
+                    return f"{w}: {k} 는 {lo}~{hi} 의 수"
+            for k in PARA_FLAG:
+                if k in b and b[k] is not True:
+                    return f"{w}: {k} = true(끄려면 필드를 뺀다)"
             if "list" in b:  # 목록은 문단의 속성이다(Word 의 번호 매기기와 같다) - 이어진 목록 문단이 한 목록
                 ls = b["list"]
                 if not isinstance(ls, dict) or ls.get("kind") not in LIST_KINDS:
                     return f"{w}: 목록 kind = {' | '.join(LIST_KINDS)}"
                 if not isinstance(ls.get("level", 0), int) or isinstance(ls.get("level", 0), bool) or not 0 <= ls.get("level", 0) <= 8:
                     return f"{w}: 목록 level 은 0~8"
+                if "fmt" in ls and ls["fmt"] not in NUM_FMTS:
+                    return f"{w}: 목록 fmt = {' | '.join(NUM_FMTS)}"
+                if "pat" in ls and not (isinstance(ls["pat"], str) and PAT_RE.match(ls["pat"]) and "%" in ls["pat"]):
+                    return f"{w}: 목록 pat 은 %1~%9 가 든 20자 이하 글(예: \"%1)\")"
+                if "start" in ls and not (isinstance(ls["start"], int) and not isinstance(ls["start"], bool) and 0 <= ls["start"] <= 9999):
+                    return f"{w}: 목록 start 는 0~9999"
+                if "bullet" in ls and not (isinstance(ls["bullet"], str) and 1 <= len(ls["bullet"]) <= 2 and ls["bullet"].strip()):
+                    return f"{w}: 목록 bullet 은 1~2 글자"
+                for k in ("multi", "cont", "restart", "done"):
+                    if k in ls and not isinstance(ls[k], bool):
+                        return f"{w}: 목록 {k} 는 true/false"
         elif t == "table":
             if depth:
                 return f"{w}: 표 안의 표는 지원하지 않는다"
@@ -418,6 +614,8 @@ def _check_blocks(bs, where, styles, depth=0):
                     return f"{w}: 행은 {{id, cells}}"
                 if "h" in row and not (num(row["h"]) and row["h"] > 0):
                     return f"{w}: 행 h 는 양수(mm · 최소 높이)"
+                if "cantSplit" in row and row["cantSplit"] is not True:
+                    return f"{w}: 행 cantSplit = true(행을 쪽에서 나누지 않음 - Word · 끄려면 필드를 뺀다)"
                 span = 0
                 for c in row["cells"]:
                     if not isinstance(c, dict):
@@ -429,6 +627,11 @@ def _check_blocks(bs, where, styles, depth=0):
                         return f"{w}: 칸 valign = top | middle | bottom"
                     if "pad" in c and not (num(c["pad"]) and 0 <= c["pad"] <= 10):
                         return f"{w}: 칸 pad 는 0~10(mm · 그 칸의 여백 - 표의 칸 여백을 따르려면 필드를 뺀다)"
+                    pd = c.get("pads")  # 네 변이 다른 칸 여백(mm) - 있으면 pad 보다 먼저
+                    if pd is not None and not (isinstance(pd, dict) and set(pd) == {"t", "r", "b", "l"} and all(num(x) and 0 <= x <= 10 for x in pd.values())):
+                        return f"{w}: 칸 pads = {{t, r, b, l}}(mm 0~10 - 네 변 모두)"
+                    if c.get("dir", "vert") != "vert":
+                        return f"{w}: 칸 dir = vert(세로쓰기 - 위에서 아래 · 오른쪽 줄부터)"
                     bd = c.get("border")
                     side_ok = lambda v: v in ("none", "thick") or (isinstance(v, dict) and all(k in ("w", "c", "dash") for k in v) and ("w" not in v or (num(v["w"]) and 0.25 <= v["w"] <= 6))  # noqa: E731
                                                                     and ("c" not in v or hexc(v["c"])) and v.get("dash", "solid") in ("solid", "dash", "dot", "double"))
@@ -443,6 +646,13 @@ def _check_blocks(bs, where, styles, depth=0):
         elif t == "image":
             if not isinstance(b.get("src"), str) or not b["src"]:
                 return f"{w}: 그림은 src 필요"
+        elif t == "toc":  # 자동 목차 - 본문 맨 위 단계에서만
+            if depth or where != "본문":
+                return f"{w}: 목차(toc)는 본문 맨 위 단계에만"
+            if "levels" in b and not (isinstance(b["levels"], int) and not isinstance(b["levels"], bool) and 1 <= b["levels"] <= 6):
+                return f"{w}: 목차 levels 는 1~6"
+            if "title" in b and not (isinstance(b["title"], str) and len(b["title"]) <= 100):
+                return f"{w}: 목차 title 은 100자 이하 글"
         elif t == "endnotes":  # 미주 묶음 - 본문 맨 위 단계에서만(표 칸·머리말·글 상자 안 금지 - validate 가 머리말·개체 쪽도 본다). 자리는 normalize 가 맨 끝으로
             if depth or where != "본문":
                 return f"{w}: 미주 묶음(endnotes)은 본문 맨 위 단계에만"
@@ -592,6 +802,42 @@ def validate(doc):
             e = _check_blocks(hb.get("blocks", []), part, styles)
             if e:
                 return e
+    for var in HF_VARIANTS:
+        hv = page.get(var)
+        if hv is None:
+            continue
+        if not isinstance(hv, dict) or any(k not in ("header", "footer", "number") for k in hv) or ("number" in hv and not isinstance(hv["number"], bool)):
+            return f"page.{var} = {{header?: {{blocks}}, footer?: {{blocks}}{', number?: true/false' if var == 'first' else ''}}}"
+        if var != "first" and "number" in hv:
+            return f"page.{var}: number 는 첫 쪽(first)만"
+        for part in ("header", "footer"):
+            hb = hv.get(part)
+            if hb is not None:
+                if not isinstance(hb, dict):
+                    return f"page.{var}.{part} 는 {{blocks}}"
+                e = _check_blocks(hb.get("blocks", []), part, styles)
+                if e:
+                    return e
+    hexc = lambda x: isinstance(x, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", x) is not None  # noqa: E731
+    isnum = lambda x: isinstance(x, (int, float)) and not isinstance(x, bool)  # noqa: E731
+    if "bg" in page and not hexc(page["bg"]):
+        return "쪽 배경 bg 는 #RRGGBB"
+    pb = page.get("border")
+    if pb is not None and not (isinstance(pb, dict) and set(pb) <= {"w", "c", "dash", "space", "from"} and isnum(pb.get("w")) and 0.25 <= pb["w"] <= 6 and hexc(pb.get("c"))
+                               and pb.get("dash", "single") in PAGE_BORDER_DASH and (not isnum(pb.get("space", 0)) or 0 <= pb.get("space", 0) <= 31) and isnum(pb.get("space", 0)) and pb.get("from", "text") == "text"):
+        return "쪽 테두리 border = {w: 0.25~6(pt), c: #RRGGBB, dash?: single | double | dot | dash, space?: 0~31(pt), from?: text}"
+    ln = page.get("lineNum")
+    if ln is not None and not (isinstance(ln, dict) and set(ln) <= {"by", "start", "restart", "dist"} and isinstance(ln.get("by"), int) and not isinstance(ln.get("by"), bool) and 1 <= ln["by"] <= 100
+                               and (isinstance(ln.get("start", 1), int) and 1 <= ln.get("start", 1) <= 32767) and ln.get("restart", "section") in LNNUM_RESTART and isnum(ln.get("dist", 0)) and 0 <= ln.get("dist", 0) <= 50):
+        return "줄 번호 lineNum = {by: 1~100, start?: 1~32767, restart?: section | continuous, dist?: 0~50(mm)}"
+    num = page.get("number")
+    if isinstance(num, dict):
+        if "fmt" in num and num["fmt"] not in PAGE_NUM_FMTS:
+            return f"쪽 번호 fmt = {' | '.join(PAGE_NUM_FMTS)}"
+        if "start" in num and not (isinstance(num["start"], int) and not isinstance(num["start"], bool) and 0 <= num["start"] <= 9999):
+            return "쪽 번호 start 는 0~9999"
+        if "total" in num and not isinstance(num["total"], bool):
+            return "쪽 번호 total 은 true/false"
     e = _check_objects(doc.get("objects"), set(anchors(doc)), styles)
     if e:
         return e
@@ -610,28 +856,75 @@ def validate(doc):
 
 
 def list_markers(blocks):
-    """목록 문단의 머리 기호 {id: 글} - 번호는 이어진 목록 문단 안에서 단계별로 센다(목록이 끊기거나 restart 면 1부터).
-    화면 page-render.js markers 와 같은 규칙. 글머리 = • ◦ ▪ 를 단계마다 돌려 쓰고, 번호 = 1. → a. → i. 차례."""
-    out, counts, prev = {}, {}, None
+    """목록 문단의 머리 기호 {id: 글} - 번호는 이어진 목록 문단 안에서 단계별로 센다(목록이 끊기거나 restart 면 시작 값부터 · cont 면 끊기기 전 번호에 이어).
+    화면 page-render.js markers 와 같은 규칙. 글머리 = bullet 또는 • ◦ ▪ 를 단계마다 돌려 쓰고, 번호 = list_fmt(fmt · pat · multi - 없으면 1. → a. → i. 차례)."""
+    out, counts, fmts, prev, saved = {}, {}, {}, None, None
     for b in blocks or []:
         ls = b.get("list") if isinstance(b, dict) and b.get("type") == "p" else None
         if not ls:
-            counts, prev = {}, None
+            if prev is not None:
+                saved = (counts, fmts)  # 끊기기 전 번호 - 다음 목록이 cont 면 이어 센다
+            counts, fmts, prev = {}, {}, None
             continue
         lv = ls.get("level", 0)
-        if prev is None or ls.get("restart"):
-            counts = {}
+        if prev is None and ls.get("cont") and saved:
+            counts, fmts = dict(saved[0]), dict(saved[1])
+        elif prev is None or ls.get("restart"):
+            counts, fmts = {}, {}
         for k in [k for k in counts if k > lv]:  # 더 깊은 단계의 번호는 얕은 단계로 돌아오면 다시 센다
             del counts[k]
         if ls["kind"] == "number":
-            counts[lv] = counts.get(lv, 0) + 1
-            out[b["id"]] = _number(counts[lv], lv)
+            counts[lv] = counts[lv] + 1 if lv in counts else ls.get("start", 1) if isinstance(ls.get("start"), int) else 1
+            fmts[lv] = "decimal" if ls.get("multi") else ls.get("fmt") or LEVEL_FMTS[lv % 3]
+            out[b["id"]] = list_label(ls, lv, counts, fmts)
         elif ls["kind"] == "check":
             out[b["id"]] = "☑" if ls.get("done") else "☐"
         else:
-            out[b["id"]] = "•◦▪"[lv % 3]
+            out[b["id"]] = ls.get("bullet") or "•◦▪"[lv % 3]
         prev = ls
     return out
+
+
+def list_pat(ls, lv):
+    """번호 글 꼴(Word lvlText) - multi = "%1.%2." · pat · 없으면 "%{단계+1}." """
+    if ls.get("multi"):
+        return ".".join(f"%{k + 1}" for k in range(lv + 1)) + "."
+    return ls.get("pat") or f"%{lv + 1}."
+
+
+def list_label(ls, lv, counts, fmts):
+    """번호 머리 글 - 꼴(list_pat)의 %k 를 k-1 단계의 번호(그 단계의 번호 꼴)로. 아직 세지 않은 윗 단계는 1."""
+    return re.sub(r"%([1-9])", lambda m: fmt_num(counts.get(int(m.group(1)) - 1, 1), fmts.get(int(m.group(1)) - 1) or LEVEL_FMTS[(int(m.group(1)) - 1) % 3]), list_pat(ls, lv))
+
+
+GANADA = "가나다라마바사아자차카타파하"
+CHOSUNG = "ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅊㅋㅌㅍㅎ"
+
+
+def fmt_num(n, fmt):
+    """번호 n 을 꼴 fmt(NUM_FMTS)로 - 화면 page-render.js fmtNum 과 같다."""
+    if fmt in ("lowerLetter", "upperLetter"):
+        s = ""
+        while n > 0:
+            n, r = divmod(n - 1, 26)
+            s = chr(97 + r) + s
+        return s.upper() if fmt == "upperLetter" else s
+    if fmt in ("lowerRoman", "upperRoman"):
+        s = _number(n, 2)[:-1] if n > 0 else str(n)
+        return s.upper() if fmt == "upperRoman" else s
+    if fmt in ("ganada", "chosung") and n > 0:
+        t = GANADA if fmt == "ganada" else CHOSUNG
+        return t[(n - 1) % len(t)]
+    if fmt == "decimalEnclosedCircle" and 1 <= n <= 20:
+        return chr(0x2460 + n - 1)
+    return str(n)
+
+
+def page_label(n, fmt=None):
+    """쪽 번호 글 - fmt(PAGE_NUM_FMTS)에 따라 1 · i · I · a · A · - 1 -. 화면 page.js pageLabel 과 같다."""
+    if fmt == "dash":
+        return f"- {n} -"
+    return fmt_num(n, fmt) if fmt in ("lowerRoman", "upperRoman", "lowerLetter", "upperLetter") else str(n)
 
 
 def _number(n, level):
