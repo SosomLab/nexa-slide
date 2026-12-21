@@ -36,9 +36,20 @@ XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
 DEFAULT_FONTS = {"body": "맑은 고딕", "title": "맑은 고딕", "heading": "맑은 고딕", "mono": "Consolas"}
 DEFAULT_COLORS = {"accent": "C8553D", "muted": "7A756D", "ink": "1F1F1F"}
 UNDERLINE = {"double": "double", "dot": "dotted", "dash": "dash", "wave": "wave"}
-JC = {"left": "left", "center": "center", "right": "right", "justify": "both"}
+# Word 형광(w:highlight) 색 - 이 색이면 형광으로, 아니면 음영(w:shd)으로 낸다(import_docx.HIGHLIGHT 의 거꾸로 + 검정)
+HIGHLIGHT = {"ffff00": "yellow", "00ff00": "green", "00ffff": "cyan", "ff00ff": "magenta", "0000ff": "blue", "ff0000": "red", "000080": "darkBlue", "008080": "darkCyan",
+             "008000": "darkGreen", "800080": "darkMagenta", "800000": "darkRed", "808000": "darkYellow", "808080": "darkGray", "c0c0c0": "lightGray", "000000": "black"}
+JC = {"left": "left", "center": "center", "right": "right", "justify": "both", "distribute": "distribute"}
 LIST_INDENT = 6  # mm - 화면 page-render.js 와 같다
 IMG_TYPES = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "gif": "image/gif"}
+# 스타일 → Word 내장 스타일 id · 이름(Word 의 탐색 창 · 자동 목차 · 스타일 갤러리가 알아본다 - 이름은 Word 가 제 언어로 보인다). 그 밖의 스타일은 키 그대로(사용자 스타일)
+STYLE_ID = {"body": "Normal", "title": "Title", "quote": "Quote", "caption": "Caption", **{f"h{k}": f"Heading{k}" for k in range(1, 7)}}
+STYLE_NAME = {"body": "Normal", "title": "Title", "quote": "Quote", "caption": "caption", **{f"h{k}": f"heading {k}" for k in range(1, 7)}}
+
+
+def _sid(name):
+    """스타일 키 → Word styleId(내장 스타일이면 그 id)"""
+    return escape(STYLE_ID.get(name, name), {'"': "&quot;"})
 
 
 def tw(mm):
@@ -55,7 +66,9 @@ class Ctx:
         self.images = images or {}     # src → (bytes, 너비 px, 높이 px)
         self.rels = []                 # (rId, type, target, external)
         self.media = {}                # 파일 이름 → bytes
-        self.nums = []                 # numbering 인스턴스 [(numId, abstractId)]
+        self.nums = []                 # numbering 인스턴스 [(numId, abstractId, 단계별 시작 값 9개)]
+        self.abs = {}                  # 번호 꼴이 기본과 다른 목록 - 단계 꼴 9개(튜플) → abstractNum id(10 부터) · 글머리 글자 → (abstractNum id, numId)
+        self.last_num = None           # 마지막 번호 목록 인스턴스(numId) - 앞 목록에 이어 매기기(list.cont)가 다시 쓴다
         self.pic = 0
         self.notes = []                # 각주 글(문서 순서) - 번호 = 색인 + 1(Word 의 각주 id 는 2 부터: 0·1 은 구분선)
         self.enotes = []               # 미주 글(문서 순서) - 각주와 같이 id 는 2 부터(0·1 은 구분선) · 번호 꼴은 settings 의 endnotePr(lowerRoman)
@@ -64,6 +77,17 @@ class Ctx:
         self.objs = {}                 # 문단 id → 그 문단에 매인 개체들
         self.style_ids = set()
         self.width = None              # 지금 내보내는 블록들이 놓인 너비(mm) - 글자처럼 놓인 그림이 넘지 않게(_blocks 가 정한다)
+        self.toc_marks = {}            # 목차가 가리키는 제목 문단 id → (_Toc 책갈피 이름, 책갈피 id) - 문서에 목차가 있을 때만
+        self.toc_entries = []          # 목차 항목 [(블록 id, 수준, 글)] - page_doc.toc_entries(가장 깊은 목차 수준)
+        self.toc_pages = {}            # 제목 블록 id → 쪽 번호 글(편집기가 넘겨 주면 PAGEREF 결과로 · 없으면 빈 결과 + updateFields)
+        self.hf = 0                    # 머리말·꼬리말을 내보내는 중(자리 표시 {page} 등 → 필드)
+        self.title = ""                # 문서 제목({title} 필드의 결과 글)
+        self.bm_marks = {}             # 책갈피로 감쌀 문단 id → (이름, 책갈피 id) - 문단 bm · 상호 참조 · 문서 안 링크의 대상(page_doc.link_targets). 없으면 전과 바이트까지 같다
+        self.doc = None                # 내보내는 문서(상호 참조 값 · 캡션 번호)
+        self.seqs = {}                 # 캡션 번호 (블록 id, 조각 위치) → 번호(page_doc.seq_numbers)
+        self.cur_bid = None            # 지금 내보내는 문단 id(_para 가 정한다 - 캡션 번호를 찾는다)
+        self.label_marks = {}          # 레이블 참조의 대상 문단 id → (책갈피 이름, id) - 문단 머리부터 첫 캡션 번호까지 감싼다(REF 가 "그림 1"만 보이게)
+        self.label_open = set()        # 지금 문단에서 아직 닫지 않은 레이블 책갈피
         self.cm = None                 # 댓글 - 문서에 스레드가 있을 때만 dict(_cm_prepare). None 이면 댓글 없는 문서와 바이트까지 같다
 
     def font(self, f):
@@ -108,19 +132,30 @@ def _rpr(m, ctx, style=False):
         x.append("<w:b/><w:bCs/>")
     if i:
         x.append("<w:i/><w:iCs/>")
+    # rPr 안의 순서(스키마): rFonts → b → i → caps · smallCaps → strike · dstrike → color → spacing → sz → highlight → u → shd → vertAlign
+    if not style and m.get("caps") in ("all", "small"):
+        x.append("<w:caps/>" if m["caps"] == "all" else "<w:smallCaps/>")
     if not style and m.get("s"):
         x.append("<w:strike/>")
+    elif not style and m.get("ds"):  # 이중 취소선
+        x.append("<w:dstrike/>")
     c = ctx.color(color)
     if c:
         x.append(f'<w:color w:val="{c}"/>')
+    if not style and isinstance(m.get("sp"), (int, float)) and not isinstance(m.get("sp"), bool) and m["sp"]:  # 자간(pt → 1/20 pt)
+        x.append(f'<w:spacing w:val="{int(round(m["sp"] * 20))}"/>')
     if size:
         hp = int(round(float(size) * 2))
         x.append(f'<w:sz w:val="{hp}"/><w:szCs w:val="{hp}"/>')
     if not style:
-        if m.get("u"):
-            x.append(f'<w:u w:val="{UNDERLINE.get(m["u"], "single")}"/>')
         hl = ctx.color(m.get("hl"))
-        if hl:
+        word_hl = HIGHLIGHT.get(hl.lower()) if hl else None  # Word 형광 16색과 같은 색이면 형광(w:highlight), 아니면 음영(w:shd)
+        if word_hl:
+            x.append(f'<w:highlight w:val="{word_hl}"/>')
+        if m.get("u"):
+            uc = ctx.color(m.get("uc"))
+            x.append(f'<w:u w:val="{UNDERLINE.get(m["u"], "single")}"' + (f' w:color="{uc}"' if uc else "") + "/>")
+        if hl and not word_hl:
             x.append(f'<w:shd w:val="clear" w:color="auto" w:fill="{hl}"/>')
         if m.get("sup") or m.get("sub"):
             x.append(f'<w:vertAlign w:val="{"superscript" if m.get("sup") else "subscript"}"/>')
@@ -140,13 +175,53 @@ def _text(t):
     return "".join(out)
 
 
-def _runs(runs, ctx):
+def _note_body(t, rs, ctx, rels):
+    """각주 · 미주 글 → 글 조각 XML. 서식 조각(fnr · enr)이 있으면 조각마다 서식 · 링크(문서 안 = w:anchor · 밖 = 그 부분의 관계 rels 에 더함), 없으면 전과 같은 한 조각."""
+    if not rs:
+        return f'<w:r><w:t xml:space="preserve">{escape(t)}</w:t></w:r>'
     out = []
+    for r in page_doc.note_runs(rs):
+        x = f'<w:r>{_rpr(r, ctx)}{_text(r["t"])}</w:r>'
+        lk = r.get("link") if isinstance(r.get("link"), str) else None
+        if lk and lk.startswith("#"):
+            name = _anchor(ctx, lk[1:])
+            if name:
+                x = f'<w:hyperlink w:anchor="{escape(name)}" w:history="1">{x}</w:hyperlink>'
+        elif lk:
+            rid = f"rId{len(rels) + 1}"
+            rels.append((rid, "http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink", lk, True))
+            x = f'<w:hyperlink r:id="{rid}" w:history="1">{x}</w:hyperlink>'
+        out.append(x)
+    return "".join(out)
+
+
+def _anchor(ctx, to):
+    """문서 안 링크 · 상호 참조의 대상 → 책갈피 이름(대상이 없으면 None)."""
+    t = page_doc.ref_target(ctx.doc, to) if ctx.doc is not None else None
+    mk = ctx.bm_marks.get(t.get("id")) if t is not None else None
+    return mk[0] if mk else None
+
+
+def _runs(runs, ctx):
+    out, pos, bid = [], 0, ctx.cur_bid
     cs = ctx.cm["scope"] if ctx.cm else None  # 댓글 범위 - 이 블록 목록에서 그 댓글의 첫 표지 조각 앞에 RangeStart, 마지막 표지 조각 뒤에 RangeEnd + 참조
     for j, r in enumerate(runs or []):
         rpr = _rpr(r, ctx)
+        at, pos = pos, pos + len(r.get("t") or "")
         im = r.get("img") if isinstance(r.get("img"), dict) else None
-        if im:  # 글자처럼 놓인 그림 - 문단 안 그 자리의 wp:inline(그림 블록과 같은 run). 너비는 지금 칸·본문 너비를 넘지 않게
+        if isinstance(r.get("ref"), dict):  # 상호 참조 - REF(글) · PAGEREF(쪽 번호) 필드. 결과 = 편집기가 그린 값(글은 대상 문단의 글 · 쪽은 넘겨받은 값)
+            name, t = _anchor(ctx, r["ref"]["to"]), page_doc.ref_target(ctx.doc, r["ref"]["to"])
+            page, lab = r["ref"].get("show") == "page", r["ref"].get("show") == "label"
+            if lab and t is not None and t.get("id") in ctx.label_marks:
+                name = ctx.label_marks[t.get("id")][0]
+            val = (ctx.toc_pages.get(t.get("id"), "") if page else page_doc.block_text(ctx.doc, t, ctx.seqs, lab)) if t is not None else ""
+            x = _field(f"{'PAGEREF' if page else 'REF'} {name} \\h", val, rpr) if name else f'<w:r>{rpr}<w:t xml:space="preserve">{escape(val or "[참조 없음]")}</w:t></w:r>'
+        elif isinstance(r.get("seq"), str):  # 캡션 번호 - SEQ 필드(이름마다 문서 순서 번호)
+            x = _field(f"SEQ {r['seq']} \\* ARABIC", str(ctx.seqs.get((bid, at), 1)), rpr)
+            if bid in ctx.label_open:  # 레이블 책갈피는 첫 캡션 번호 뒤에서 닫는다
+                ctx.label_open.discard(bid)
+                x += f'<w:bookmarkEnd w:id="{ctx.label_marks[bid][1]}"/>'
+        elif im:  # 글자처럼 놓인 그림 - 문단 안 그 자리의 wp:inline(그림 블록과 같은 run). 너비는 지금 칸·본문 너비를 넘지 않게
             x = _pic_run(im.get("src") or "", im.get("w"), im.get("h"), im.get("alt"), ctx, getattr(ctx, "width", None) or 1000) or                 f'<w:r><w:rPr><w:color w:val="999999"/></w:rPr><w:t>[그림 없음: {escape(str(im.get("src") or ""))}]</w:t></w:r>'
         elif r.get("ruby"):  # 윗주(루비) - 본문 글 위에 작은 글
             hps = int(round(float(r.get("size") or 10.5)))  # 윗주 크기 = 본문의 절반(반 포인트 단위라 pt 값 그대로)
@@ -154,20 +229,24 @@ def _runs(runs, ctx):
                  f'<w:lid w:val="ko-KR"/></w:rubyPr><w:rt><w:r><w:rPr><w:sz w:val="{hps}"/></w:rPr><w:t>{escape(str(r["ruby"]))}</w:t></w:r></w:rt>'
                  f'<w:rubyBase><w:r>{rpr}{_text(r["t"])}</w:r></w:rubyBase></w:ruby></w:r>')
         else:
-            x = f'<w:r>{rpr}{_text(r["t"])}</w:r>'
+            x = (_hf_fields(r["t"], rpr, ctx) if ctx.hf else None) or f'<w:r>{rpr}{_text(r["t"])}</w:r>'
         if r.get("fn"):  # 각주 - 이 글 조각 바로 뒤에 번호. 각주를 받지 않는 자리에서는 글로 푼다
             if ctx.no_notes:
                 x += f'<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:t xml:space="preserve">[주: {escape(str(r["fn"]))}]</w:t></w:r>'
             else:
-                ctx.notes.append(str(r["fn"]))
+                ctx.notes.append((str(r["fn"]), r.get("fnr")))
                 x += f'<w:r><w:rPr><w:rStyle w:val="FootnoteReference"/></w:rPr><w:footnoteReference w:id="{len(ctx.notes) + 1}"/></w:r>'
         if r.get("en"):  # 미주 - 각주와 같은 자리(각주가 같이 걸리면 각주 번호 뒤). 글은 Word 가 문서 끝에 모은다(묶음 블록은 내보내지 않는다)
             if ctx.no_notes:
                 x += f'<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:t xml:space="preserve">[미주: {escape(str(r["en"]))}]</w:t></w:r>'
             else:
-                ctx.enotes.append(str(r["en"]))
+                ctx.enotes.append((str(r["en"]), r.get("enr")))
                 x += f'<w:r><w:rPr><w:rStyle w:val="EndnoteReference"/><w:vertAlign w:val="superscript"/></w:rPr><w:endnoteReference w:id="{len(ctx.enotes) + 1}"/></w:r>'
-        if r.get("link"):
+        if isinstance(r.get("link"), str) and r["link"].startswith("#"):  # 문서 안 링크 - 책갈피로(대상이 없으면 글만)
+            name = _anchor(ctx, r["link"][1:])
+            if name:
+                x = f'<w:hyperlink w:anchor="{escape(name)}" w:history="1">{x}</w:hyperlink>'
+        elif r.get("link"):
             rid = ctx.rel("http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink", str(r["link"]), True)
             x = f'<w:hyperlink r:id="{rid}" w:history="1">{x}</w:hyperlink>'
         if cs is not None:
@@ -178,27 +257,46 @@ def _runs(runs, ctx):
 
 def _ppr(b, ctx, num=None, style_ids=None):
     """문단 속성 - 스타일 · 목록 · 정렬 · 들여쓰기(스타일에 있는 것은 스타일이 낸다 - 여기는 문단이 직접 정한 것만)."""
+    # pPr 안의 순서(스키마): pStyle → keepNext → keepLines → numPr → shd → spacing → ind → jc
     x = []
+    isnum = lambda k: isinstance(b.get(k), (int, float)) and not isinstance(b.get(k), bool)  # noqa: E731
     st = b.get("style")
     if st and (style_ids is None or st in style_ids) and st != "body":
-        x.append(f'<w:pStyle w:val="{escape(st)}"/>')
+        x.append(f'<w:pStyle w:val="{_sid(st)}"/>')
+    if b.get("keepNext") is True:  # 다음 문단과 함께
+        x.append("<w:keepNext/>")
+    if b.get("keepLines") is True:  # 줄 나눔 금지(문단을 쪽에서 나누지 않는다)
+        x.append("<w:keepLines/>")
     if num:
         x.append(f'<w:numPr><w:ilvl w:val="{num[1]}"/><w:numId w:val="{num[0]}"/></w:numPr>')
+    fill = ctx.color(b.get("fill"))
+    if fill:  # 문단 음영
+        x.append(f'<w:shd w:val="clear" w:color="auto" w:fill="{fill}"/>')
+    sp = []  # 문단이 직접 정한 앞 · 뒤 간격(pt) · 줄 간격(고정 pt > 최소 pt > 배수 - 하나만)
+    for k in ("before", "after"):
+        if isnum(k) and b[k] >= 0:
+            sp.append(f'w:{k}="{int(round(b[k] * 20))}"')
+    if isnum("lineExact") and b["lineExact"] > 0:
+        sp.append(f'w:line="{int(round(b["lineExact"] * 20))}" w:lineRule="exact"')
+    elif isnum("lineMin") and b["lineMin"] > 0:
+        sp.append(f'w:line="{int(round(b["lineMin"] * 20))}" w:lineRule="atLeast"')
+    elif isnum("line") and b["line"] > 0:
+        sp.append(f'w:line="{int(round(b["line"] * 240))}" w:lineRule="auto"')
+    if sp:
+        x.append("<w:spacing " + " ".join(sp) + "/>")
     ind = []
     if b.get("indent") is not None and not num:
         ind.append(f'w:left="{tw(b["indent"])}"')
     elif num and b.get("indent"):
         ind.append(f'w:left="{tw(b["indent"] + (num[1] + 1) * LIST_INDENT)}" w:hanging="{tw(LIST_INDENT)}"')
-    if b.get("first") is not None:
+    if isnum("right") and b["right"]:  # 오른쪽 들여쓰기(mm)
+        ind.append(f'w:right="{tw(b["right"])}"')
+    if isnum("firstCh") and b["firstCh"]:  # 첫 줄 들여쓰기 · 내어쓰기(글자 - 1/100 글자 단위)
+        ind.append(f'w:firstLineChars="{int(round(b["firstCh"] * 100))}"' if b["firstCh"] > 0 else f'w:hangingChars="{int(round(-b["firstCh"] * 100))}"')
+    elif b.get("first") is not None:
         ind.append(f'w:firstLine="{tw(b["first"])}"' if b["first"] >= 0 else f'w:hanging="{tw(-b["first"])}"')
     if ind:
         x.append("<w:ind " + " ".join(ind) + "/>")
-    fill = ctx.color(b.get("fill"))
-    if fill:  # 문단 음영 - pPr 안의 순서: pStyle → numPr → shd → spacing → ind → jc
-        x.insert(sum(1 for e in x if e.startswith(("<w:pStyle", "<w:numPr"))), f'<w:shd w:val="clear" w:color="auto" w:fill="{fill}"/>')
-    if isinstance(b.get("line"), (int, float)) and not isinstance(b.get("line"), bool) and b["line"] > 0:  # 문단이 직접 정한 줄 간격(배수)
-        at = sum(1 for e in x if e.startswith(("<w:pStyle", "<w:numPr", "<w:shd")))  # pPr 안의 순서: pStyle → numPr → shd → spacing → ind → jc
-        x.insert(at, f'<w:spacing w:line="{int(round(b["line"] * 240))}" w:lineRule="auto"/>')
     if b.get("align") in JC:
         x.append(f'<w:jc w:val="{JC[b["align"]]}"/>')
     return "<w:pPr>" + "".join(x) + "</w:pPr>" if x else ""
@@ -207,7 +305,60 @@ def _ppr(b, ctx, num=None, style_ids=None):
 def _para(b, ctx, num=None, style_ids=None):
     objs = "".join(_object(o, ctx) for o in ctx.objs.pop(b.get("id"), []))  # 이 문단에 매인 개체(도형·글 상자)는 문단 맨 앞의 떠 있는 그림으로
     pts = _cm_points(ctx, b.get("id")) if ctx.cm else ""  # 위치 없는 댓글(표지가 다 지워진 것) - 그 문단 머리에 점 범위로
-    return f"<w:p>{_ppr(b, ctx, num, style_ids)}{objs}{pts}{_runs(b.get('runs'), ctx)}</w:p>"
+    mk = ctx.toc_marks.get(b.get("id")) if b.get("id") else None  # 목차가 가리키는 제목 - _Toc 책갈피로 감싼다(PAGEREF · 링크의 대상)
+    bs, be = (f'<w:bookmarkStart w:id="{mk[1]}" w:name="{mk[0]}"/>', f'<w:bookmarkEnd w:id="{mk[1]}"/>') if mk else ("", "")
+    um = ctx.bm_marks.get(b.get("id")) if b.get("id") and ctx.bm_marks else None  # 책갈피(문단 bm · 상호 참조 · 문서 안 링크의 대상) - 목차 책갈피 안쪽에
+    if um:
+        bs, be = bs + f'<w:bookmarkStart w:id="{um[1]}" w:name="{escape(um[0])}"/>', f'<w:bookmarkEnd w:id="{um[1]}"/>' + be
+    lm = ctx.label_marks.get(b.get("id")) if b.get("id") and ctx.label_marks else None  # 레이블 참조의 대상 - 머리부터 첫 캡션 번호까지(_runs 가 닫는다)
+    if lm:
+        bs += f'<w:bookmarkStart w:id="{lm[1]}" w:name="{escape(lm[0])}"/>'
+        ctx.label_open.add(b.get("id"))
+    ctx.cur_bid = b.get("id")
+    body = _runs(b.get("runs"), ctx)
+    if lm and b.get("id") in ctx.label_open:  # 캡션 번호가 없으면 문단 끝에서
+        ctx.label_open.discard(b.get("id"))
+        body += f'<w:bookmarkEnd w:id="{lm[1]}"/>'
+    return f"<w:p>{_ppr(b, ctx, num, style_ids)}{bs}{objs}{pts}{body}{be}</w:p>"
+
+
+# ---------------------------------------------------------------- 자동 목차(DOCX 충실도 12) - toc 블록 → 콘텐츠 컨트롤(docPartGallery "Table of Contents") 안의 TOC 필드 + 결과 문단
+#   결과 문단 = 제목마다 TOC1~6 스타일 · 오른쪽 탭(점선 채움) · _Toc 책갈피로 가는 링크 + PAGEREF 필드. 쪽 번호 결과는 toc_pages(있으면 - 편집기의 쪽 나눔 값)로,
+#   없으면 비워 두고 settings 의 updateFields 로 Word 가 열 때 갱신하게 한다(Word PDF 변환 경로는 render_docx.ps1 이 목차를 직접 갱신)
+def _toc(b, ctx, width_mm):
+    lv = b.get("levels") if isinstance(b.get("levels"), int) and 1 <= b["levels"] <= 6 else page_doc.TOC_LEVELS
+    title = page_doc.TOC_TITLE if "title" not in b else str(b.get("title") or "")
+    head = f'<w:p><w:pPr><w:pStyle w:val="TOCHeading"/></w:pPr><w:r><w:t xml:space="preserve">{escape(title)}</w:t></w:r></w:p>' if title else ""
+    begin = (f'<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> TOC \\o "1-{lv}" \\h \\z \\u </w:instrText></w:r>'
+             '<w:r><w:fldChar w:fldCharType="separate"/></w:r>')
+    end = '<w:r><w:fldChar w:fldCharType="end"/></w:r>'
+    ps = []
+    for bid, level, text in [e for e in ctx.toc_entries if e[1] <= lv]:
+        name = ctx.toc_marks[bid][0]
+        link = (f'<w:hyperlink w:anchor="{name}" w:history="1"><w:r><w:t xml:space="preserve">{escape(text)}</w:t></w:r><w:r><w:tab/></w:r>'
+                + _field(f"PAGEREF {name} \\h", str(ctx.toc_pages.get(bid, ""))) + "</w:hyperlink>")
+        ps.append(f'<w:p><w:pPr><w:pStyle w:val="TOC{level}"/><w:tabs><w:tab w:val="right" w:leader="dot" w:pos="{tw(width_mm)}"/></w:tabs></w:pPr>{begin if not ps else ""}{link}</w:p>')
+    if ps:
+        ps[-1] = ps[-1][:-len("</w:p>")] + end + "</w:p>"  # 필드 끝은 마지막 항목 문단 끝에(빈 문단을 더하지 않는다 - Word 와 같다)
+    else:
+        ps = [f"<w:p>{begin}{end}</w:p>"]
+    return ('<w:sdt><w:sdtPr><w:docPartObj><w:docPartGallery w:val="Table of Contents"/><w:docPartUnique/></w:docPartObj></w:sdtPr><w:sdtContent>'
+            + head + "".join(ps) + "</w:sdtContent></w:sdt>")
+
+
+def _toc_styles(doc):
+    """목차 스타일(문서에 같은 이름이 없을 때만) - TOC Heading(목차 제목 · 개요 수준 9 = 목차에 안 든다) · toc 1~6(5mm 씩 들여쓰기)."""
+    have = set(doc.get("styles") or {})
+    based = "Heading1" if "h1" in have else "Normal"
+    out = []
+    if "TOCHeading" not in have:
+        out.append(f'<w:style w:type="paragraph" w:styleId="TOCHeading"><w:name w:val="TOC Heading"/><w:basedOn w:val="{based}"/><w:next w:val="Normal"/><w:uiPriority w:val="39"/>'
+                   '<w:unhideWhenUsed/><w:qFormat/><w:pPr><w:outlineLvl w:val="9"/></w:pPr></w:style>')
+    for k in range(1, 7):
+        if f"TOC{k}" not in have:
+            out.append(f'<w:style w:type="paragraph" w:styleId="TOC{k}"><w:name w:val="toc {k}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:uiPriority w:val="39"/>'
+                       f'<w:unhideWhenUsed/><w:pPr><w:spacing w:after="60"/><w:ind w:left="{tw((k - 1) * 5)}"/></w:pPr></w:style>')
+    return "".join(out)
 
 
 # ---------------------------------------------------------------- 댓글(Word comments) - 공용 nexa-comments.js 스레드 ↔ comments.xml · commentsExtended.xml · people.xml
@@ -595,7 +746,7 @@ def _image(b, ctx, width_mm):
     jc = JC.get(b.get("align") or "center", "center")
     out = f'<w:p><w:pPr><w:jc w:val="{jc}"/></w:pPr>{pic}</w:p>'
     if b.get("caption"):
-        out += f'<w:p><w:pPr><w:pStyle w:val="caption"/></w:pPr><w:r><w:t xml:space="preserve">{escape(str(b["caption"]))}</w:t></w:r></w:p>'
+        out += f'<w:p><w:pPr><w:pStyle w:val="Caption"/></w:pPr><w:r><w:t xml:space="preserve">{escape(str(b["caption"]))}</w:t></w:r></w:p>'
     return out
 
 
@@ -632,7 +783,7 @@ def _table(b, ctx, width_mm, style_ids):
     carry = {}  # 열 번호 → [남은 행 수, 칸 수] - 위에서 내려온 세로 병합
     for row in b["rows"]:
         rh = row.get("h")  # 행의 최소 높이(mm) - 글이 많으면 Word 도 늘린다(atLeast)
-        trpr = (f'<w:trHeight w:val="{tw(rh)}" w:hRule="atLeast"/>' if isinstance(rh, (int, float)) and not isinstance(rh, bool) and rh > 0 else "") + ("<w:tblHeader/>" if row.get("head") else "")
+        trpr = ("<w:cantSplit/>" if row.get("cantSplit") is True else "") + (f'<w:trHeight w:val="{tw(rh)}" w:hRule="atLeast"/>' if isinstance(rh, (int, float)) and not isinstance(rh, bool) and rh > 0 else "") + ("<w:tblHeader/>" if row.get("head") else "")
         x.append("<w:tr>" + (f"<w:trPr>{trpr}</w:trPr>" if trpr else ""))
         banded = b.get("band") is True and not row.get("head") and body_i % 2 == 1
         if not row.get("head"):
@@ -682,9 +833,14 @@ def _table(b, ctx, width_mm, style_ids):
             fill = ctx.color(c.get("fill")) or (head_fill if row.get("head") and border == "all" else "F5F5F5" if banded else None)
             if fill:
                 pr.append(f'<w:shd w:val="clear" w:color="auto" w:fill="{fill}"/>')
-            if isnum(c.get("pad")) and 0 <= c["pad"] <= 10:  # 그 칸만의 여백 - tcMar 는 shd 뒤 · vAlign 앞
+            pds = c.get("pads") if isinstance(c.get("pads"), dict) else None
+            if pds:  # 네 변이 다른 칸 여백(Word 충실도 3-4) - pad 보다 먼저
+                pr.append("<w:tcMar>" + "".join(f'<w:{s} w:w="{tw(pds.get(k, 0))}" w:type="dxa"/>' for s, k in (("top", "t"), ("left", "l"), ("bottom", "b"), ("right", "r"))) + "</w:tcMar>")
+            elif isnum(c.get("pad")) and 0 <= c["pad"] <= 10:  # 그 칸만의 여백 - tcMar 는 shd 뒤 · vAlign 앞
                 cm = tw(c["pad"])
                 pr.append("<w:tcMar>" + "".join(f'<w:{s} w:w="{cm}" w:type="dxa"/>' for s in ("top", "left", "bottom", "right")) + "</w:tcMar>")
+            if c.get("dir") == "vert":  # 칸 글 방향 - 세로(위에서 아래 · 오른쪽 줄부터) · tcMar 뒤 vAlign 앞
+                pr.append('<w:textDirection w:val="tbRl"/>')
             if c.get("valign") in ("middle", "bottom"):
                 pr.append(f'<w:vAlign w:val="{"center" if c["valign"] == "middle" else "bottom"}"/>')
             body = _blocks(c.get("blocks") or [], ctx, w / TW - 4, style_ids, head=bool(row.get("head")) and border == "all") or "<w:p/>"
@@ -721,14 +877,22 @@ def _blocks_in(blocks, ctx, width_mm, style_ids, head):
             if prev is None or ls.get("restart") or (kind == "number" and prev.get("kind") != "number" and cur is None):
                 cur = None
             if kind == "number":
-                if cur is None or prev is None or ls.get("restart"):
-                    cur = len(ctx.nums) + 10  # 번호 목록은 이어진 묶음마다 새 번호 인스턴스(1부터 다시)
-                    ctx.nums.append((cur, 2))
+                if prev is None and ls.get("cont") and ctx.last_num:
+                    cur = ctx.last_num  # 앞 목록에 이어 매기기 - 끊기기 전 번호 인스턴스를 다시 쓴다(Word 가 번호를 이어 센다)
+                elif cur is None or prev is None or ls.get("restart"):
+                    cur = len(ctx.nums) + 10  # 번호 목록은 이어진 묶음마다 새 번호 인스턴스(시작 값부터 다시)
+                    levels = _num_levels(blocks, k_)
+                    ctx.nums.append((cur, _abs_id(ctx, levels), [x[2] for x in levels]))
+                ctx.last_num = cur
                 num = (cur, min(8, ls.get("level", 0)))
             else:
                 num = (1 if kind == "bullet" else 3, min(8, ls.get("level", 0)))
                 if kind == "check" and ls.get("done"):
                     num = (4, num[1])
+                elif kind == "bullet" and isinstance(ls.get("bullet"), str) and ls["bullet"] and ls["bullet"] != "•◦▪"[num[1] % 3]:  # 글머리 글자를 바꾼 목록 - 그 글자의 번호 정의
+                    if ls["bullet"] not in ctx.abs:
+                        ctx.abs[ls["bullet"]] = (10 + len(ctx.abs), 1000 + len(ctx.abs))
+                    num = (ctx.abs[ls["bullet"]][1], num[1])
             prev = ls
         else:
             num, prev, cur = None, None, None
@@ -743,6 +907,8 @@ def _blocks_in(blocks, ctx, width_mm, style_ids, head):
             out.append("<w:p/>")  # 표 뒤에는 문단이 있어야 한다(표가 맨 끝이거나 표가 이어질 때)
         elif t == "image":
             out.append(_image(b, ctx, width_mm))
+        elif t == "toc":  # 자동 목차
+            out.append(_toc(b, ctx, width_mm))
         elif t == "endnotes":  # 문서 끝 미주 묶음 - Word 가 미주를 문서 끝에 스스로 놓으므로 아무것도 내지 않는다
             continue
         elif t == "break":
@@ -757,6 +923,31 @@ def _blocks_in(blocks, ctx, width_mm, style_ids, head):
     return "".join(out)
 
 
+PG_BORDER_VAL = {"single": "single", "double": "double", "dot": "dotted", "dash": "dashed"}
+
+
+def _pg_borders(page):
+    """쪽 테두리(page.border) → w:pgBorders(네 변 같게) - 없으면 "". 자리 = 쪽 가장자리에서 space pt(기본 24) · from text 면 본문에서."""
+    b = page.get("border")
+    if not isinstance(b, dict):
+        return ""
+    sz = max(2, min(96, int(round(float(b.get("w") or 0.5) * 8))))  # 1/8 pt
+    val, c, sp = PG_BORDER_VAL.get(b.get("dash"), "single"), str(b.get("c") or "#000000").lstrip("#").upper(), int(round(float(b.get("space", 24 if b.get("from") != "text" else 4))))
+    side = lambda k: f'<w:{k} w:val="{val}" w:sz="{sz}" w:space="{sp}" w:color="{c}"/>'  # noqa: E731
+    return f'<w:pgBorders w:offsetFrom="{"text" if b.get("from") == "text" else "page"}">' + "".join(side(k) for k in ("top", "left", "bottom", "right")) + "</w:pgBorders>"
+
+
+def _ln_num(page):
+    """줄 번호(page.lineNum) → w:lnNumType - 없으면 "". start 는 Word 처럼 (첫 번호 - 1) 로 적는다(1 이면 적지 않음)."""
+    ln = page.get("lineNum")
+    if not isinstance(ln, dict):
+        return ""
+    st = int(ln.get("start") or 1)
+    rs = {"section": "newSection", "continuous": "continuous"}.get(ln.get("restart"))
+    return (f'<w:lnNumType w:countBy="{int(ln.get("by") or 1)}"' + (f' w:start="{st - 1}"' if st != 1 else "") + (f' w:distance="{tw(ln["dist"])}"' if ln.get("dist") else "")
+            + (f' w:restart="{rs}"' if rs else "") + "/>")
+
+
 def _sect(ctx):
     """지금 구역의 w:sectPr - 용지·여백은 문서 것, 단은 구역 것. 머리말·꼬리말 참조는 첫 구역에만(뒤 구역은 물려받는다), 둘째 구역부터는 이어서 시작."""
     s = ctx.sect
@@ -767,23 +958,39 @@ def _sect(ctx):
         avail = s.get("cw", 0) - (n - 1) * gap
         each = "".join(f'<w:col w:w="{tw(avail * v / sum(r))}"{" w:space=" + chr(34) + str(tw(gap)) + chr(34) if k < n - 1 else ""}/>' for k, v in enumerate(r))
         cols = cols[:-2] + f' w:equalWidth="0">{each}</w:cols>'
-    x = f'<w:sectPr>{s["refs"]}{"<w:type w:val=" + chr(34) + "continuous" + chr(34) + "/>" if s["n"] else ""}{s["inner"]}{cols}</w:sectPr>'
+    pgnum = s.get("pgfmt", "") if s["n"] else s.get("pgnum", "")  # 쪽 번호 꼴(모든 구역) · 첫 쪽 번호(첫 구역만)
+    title_pg = "<w:titlePg/>" if s.get("titlePg") and not s["n"] else ""  # 첫 쪽 다르게 - 첫 구역만(뒤 구역은 이어서 시작)
+    x = f'<w:sectPr>{s["refs"]}{"<w:type w:val=" + chr(34) + "continuous" + chr(34) + "/>" if s["n"] else ""}{s["inner"]}{pgnum}{cols}{title_pg}</w:sectPr>'
     s["refs"] = ""
     s["n"] += 1
     return x
+
+
+def _based_on_heading(doc, name):
+    """스타일의 기준 사슬에 제목 1~6 이 있나(그 자신은 빼고) - 있으면 Word 에서 개요 수준을 물려받는다."""
+    styles, seen, cur = doc.get("styles") or {}, {name}, (doc.get("styles") or {}).get(name, {}).get("based")
+    while cur and cur in styles and cur not in seen:
+        if re.fullmatch(r"h[1-6]", cur):
+            return True
+        seen.add(cur)
+        cur = styles[cur].get("based")
+    return False
 
 
 def _styles(doc, ctx):
     body = page_doc.resolve_style(doc, "body")
     x = [XML, f"<w:styles {NS}><w:docDefaults><w:rPrDefault>{_rpr(body, ctx, True) or '<w:rPr/>'}</w:rPrDefault><w:pPrDefault><w:pPr/></w:pPrDefault></w:docDefaults>"]
     for name, st in (doc.get("styles") or {}).items():
-        sid = "Normal" if name == "body" else escape(name, {'"': "&quot;"})
+        sid = _sid(name)
         own = {k: v for k, v in st.items() if k not in ("based", "name")} if name != "body" else body
         ppr = []
         if st.get("next") and st["next"] in doc["styles"]:
-            ppr_next = f'<w:next w:val="{"Normal" if st["next"] == "body" else escape(st["next"])}"/>'
+            ppr_next = f'<w:next w:val="{_sid(st["next"])}"/>'
         else:
             ppr_next = ""
+        lvl = {f"h{k}": k - 1 for k in range(1, 7)}.get(name)
+        if lvl is not None:
+            ppr.append("<w:keepNext/>")  # 제목 - 다음 문단과 붙인다(pPr 차례: keepNext 가 맨 앞 · 개요 수준은 jc 뒤)
         sfill = ctx.color(own.get("fill"))
         if sfill:
             ppr.append(f'<w:shd w:val="clear" w:color="auto" w:fill="{sfill}"/>')
@@ -806,20 +1013,61 @@ def _styles(doc, ctx):
             ppr.append("<w:ind " + " ".join(ind) + "/>")
         if own.get("align") in JC:
             ppr.append(f'<w:jc w:val="{JC[own["align"]]}"/>')
-        lvl = {"h1": 0, "h2": 1, "h3": 2}.get(name)
         if lvl is not None:
-            ppr.append(f'<w:keepNext/><w:outlineLvl w:val="{lvl}"/>')  # 제목 - 다음 문단과 붙이고 개요 수준을 준다(목차·탐색 창)
-        based = "" if name == "body" else f'<w:basedOn w:val="{"Normal" if st.get("based", "body") == "body" else escape(st.get("based", "body"))}"/>'
+            ppr.append(f'<w:outlineLvl w:val="{lvl}"/>')  # 제목 - 개요 수준(목차 · 탐색 창)
+        elif name != "body" and _based_on_heading(doc, name):
+            ppr.append('<w:outlineLvl w:val="9"/>')  # 제목을 바탕으로 한 스타일(문서 제목 등) - 개요 수준을 물려받지 않게(본문 수준 · Word 내장 Title 과 같게 목차 · 탐색 창에 안 들어감)
+        based = "" if name == "body" else f'<w:basedOn w:val="{_sid(st.get("based", "body"))}"/>'
         default = ' w:default="1"' if name == "body" else ""
-        x.append(f'<w:style w:type="paragraph"{default} w:styleId="{sid}"><w:name w:val="{escape(st.get("name") or name, {chr(34): "&quot;"})}"/>{based}{ppr_next}<w:qFormat/>'
+        own_name = st.get("name") or name  # 내장 스타일은 Word 이름(heading 1 …) + 문서의 이름이 기본과 다르면 별칭(aliases)으로 남긴다
+        wname = STYLE_NAME.get(name, own_name)
+        alias = f'<w:aliases w:val="{escape(own_name, {chr(34): "&quot;"})}"/>' if name in STYLE_NAME and (name == "body" or own_name != (page_doc.DEFAULT_STYLES.get(name) or {}).get("name")) else ""  # 기본 스타일 = 이름 Normal + 별칭(본문)
+        x.append(f'<w:style w:type="paragraph"{default} w:styleId="{sid}"><w:name w:val="{escape(wname, {chr(34): "&quot;"})}"/>{alias}{based}{ppr_next}<w:qFormat/>'
                  + ("<w:pPr>" + "".join(ppr) + "</w:pPr>" if ppr else "") + _rpr(own, ctx, True) + "</w:style>")
     if ctx.cm:
         x.append(_cm_styles(doc))
+    if ctx.toc_marks is not None and any(isinstance(b, dict) and b.get("type") == "toc" for b in doc.get("blocks") or []):
+        x.append(_toc_styles(doc))
     x.append("</w:styles>")
     return "".join(x)
 
 
+DEFAULT_LEVELS = tuple((page_doc.LEVEL_FMTS[lv % 3], f"%{lv + 1}.", 1) for lv in range(9))
+
+
+def _num_levels(blocks, k):
+    """번호 목록 묶음(blocks[k] 부터 - 끊기거나 새로 시작하기 전까지)의 단계별 (numFmt, lvlText, 시작 값) 9개 - 단계마다 처음 나온 문단의 꼴(없는 단계는 기본 · 다단계면 다단계 꼴)."""
+    seen, multi = {}, False
+    for j in range(k, len(blocks)):
+        b = blocks[j] if isinstance(blocks[j], dict) else {}
+        ls = b.get("list") if b.get("type") == "p" else None
+        if not ls or (j > k and ls.get("restart")):
+            break
+        if ls.get("kind") != "number":
+            continue
+        lv = min(8, ls.get("level", 0))
+        multi = multi or bool(ls.get("multi"))
+        if lv not in seen:
+            seen[lv] = ("decimal" if ls.get("multi") else ls.get("fmt") or page_doc.LEVEL_FMTS[lv % 3], page_doc.list_pat(ls, lv), ls.get("start", 1) if isinstance(ls.get("start"), int) else 1)
+    return tuple(seen.get(lv) or (("decimal", page_doc.list_pat({"multi": True}, lv), 1) if multi else DEFAULT_LEVELS[lv]) for lv in range(9))
+
+
+def _abs_id(ctx, levels):
+    """단계 꼴 9개 → abstractNum id - 기본 꼴이면 2(전과 같은 글), 아니면 꼴마다 하나(10 부터)."""
+    if tuple((f, t) for f, t, _ in levels) == tuple((f, t) for f, t, _ in DEFAULT_LEVELS):
+        return 2
+    key = tuple((f, t) for f, t, _ in levels)
+    if key not in ctx.abs:
+        ctx.abs[key] = (10 + len(ctx.abs), None)
+    return ctx.abs[key][0]
+
+
 def _numbering(ctx):
+    def lvl(lv, fmt, text, start=1):
+        left, hang = tw((lv + 1) * LIST_INDENT), tw(LIST_INDENT)
+        return (f'<w:lvl w:ilvl="{lv}"><w:start w:val="{start}"/><w:numFmt w:val="{fmt}"/><w:lvlText w:val="{escape(text, {chr(34): "&quot;"})}"/><w:lvlJc w:val="left"/>'
+                f'<w:pPr><w:ind w:left="{left}" w:hanging="{hang}"/></w:pPr></w:lvl>')
+
     def lvls(kind):
         out = []
         for lv in range(9):
@@ -834,22 +1082,60 @@ def _numbering(ctx):
     x = [XML, f"<w:numbering {NS}>"]
     for aid, kind in ((1, "bullet"), (2, "number"), (3, "check"), (4, "done")):
         x.append(f'<w:abstractNum w:abstractNumId="{aid}"><w:multiLevelType w:val="hybridMultilevel"/>{lvls(kind)}</w:abstractNum>')
+    for key, (aid, bnid) in ctx.abs.items():  # 꼴이 기본과 다른 번호 목록 · 글머리 글자를 바꾼 목록
+        body = "".join(lvl(lv, "bullet", key) for lv in range(9)) if isinstance(key, str) else "".join(lvl(lv, f, t) for lv, (f, t) in enumerate(key))
+        x.append(f'<w:abstractNum w:abstractNumId="{aid}"><w:multiLevelType w:val="{"multilevel" if not isinstance(key, str) and any("%1" in t for _, t in key[1:]) else "hybridMultilevel"}"/>{body}</w:abstractNum>')
     for nid, aid in ((1, 1), (3, 3), (4, 4)):
         x.append(f'<w:num w:numId="{nid}"><w:abstractNumId w:val="{aid}"/></w:num>')
-    for nid, aid in ctx.nums:  # 번호 목록 묶음마다 - 모든 단계를 1부터 다시
-        x.append(f'<w:num w:numId="{nid}"><w:abstractNumId w:val="{aid}"/>' + "".join(f'<w:lvlOverride w:ilvl="{lv}"><w:startOverride w:val="1"/></w:lvlOverride>' for lv in range(9)) + "</w:num>")
+    for key, (aid, bnid) in ctx.abs.items():
+        if bnid:
+            x.append(f'<w:num w:numId="{bnid}"><w:abstractNumId w:val="{aid}"/></w:num>')
+    for nid, aid, starts in ctx.nums:  # 번호 목록 묶음마다 - 모든 단계를 시작 값(기본 1)부터 다시
+        x.append(f'<w:num w:numId="{nid}"><w:abstractNumId w:val="{aid}"/>' + "".join(f'<w:lvlOverride w:ilvl="{lv}"><w:startOverride w:val="{starts[lv]}"/></w:lvlOverride>' for lv in range(9)) + "</w:num>")
     x.append("</w:numbering>")
     return "".join(x)
 
 
-def _page_number(pos):
+PAGE_FMT = {"lowerRoman": "lowerRoman", "upperRoman": "upperRoman", "lowerLetter": "lowerLetter", "upperLetter": "upperLetter", "dash": "numberInDash"}
+
+
+def _field(instr, result, rpr=""):
+    """복합 필드 한 개의 run 들(begin · 명령 · separate · 결과 · end)."""
+    return (f'<w:r>{rpr}<w:fldChar w:fldCharType="begin"/></w:r><w:r>{rpr}<w:instrText xml:space="preserve"> {escape(instr)} </w:instrText></w:r>'
+            f'<w:r>{rpr}<w:fldChar w:fldCharType="separate"/></w:r><w:r>{rpr}<w:t xml:space="preserve">{escape(result)}</w:t></w:r><w:r>{rpr}<w:fldChar w:fldCharType="end"/></w:r>')
+
+
+def _page_number(pos, number=None):
     jc = {"left": "left", "center": "center", "right": "right"}[pos.rsplit("-", 1)[-1] if "-" in pos else "center"]
-    return (f'<w:p><w:pPr><w:jc w:val="{jc}"/></w:pPr><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r>'
-            '<w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>1</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>')
+    if not (number or {}).get("total"):
+        return (f'<w:p><w:pPr><w:jc w:val="{jc}"/></w:pPr><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r>'
+                '<w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>1</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>')
+    return f'<w:p><w:pPr><w:jc w:val="{jc}"/></w:pPr>{_field("PAGE", "1")}<w:r><w:t xml:space="preserve"> / </w:t></w:r>{_field("NUMPAGES", "1")}</w:p>'  # n / N
 
 
-def build(doc, fonts=None, colors=None, images=None, tz=None):
-    """페이지 문서 → .docx 바이트. images = {src: (bytes, 너비 px, 높이 px)}."""
+HF_RE = re.compile(r"\{(page|pages|date|title)\}")
+
+
+def _hf_fields(t, rpr, ctx):
+    """머리말·꼬리말 글의 자리 표시 → 필드 - {page} PAGE · {pages} NUMPAGES · {date} DATE(yyyy-MM-dd) · {title} TITLE(문서 제목). 자리 표시가 없으면 None."""
+    if not HF_RE.search(t):
+        return None
+    import datetime as dt
+    out = []
+    for k, part in enumerate(HF_RE.split(t)):
+        if k % 2 == 0:
+            if part:
+                out.append(f"<w:r>{rpr}{_text(part)}</w:r>")
+        else:
+            instr, res = {"page": ("PAGE", "1"), "pages": ("NUMPAGES", "1"), "date": ('DATE \\@ "yyyy-MM-dd"', dt.date.today().isoformat()),
+                          "title": ("TITLE", getattr(ctx, "title", "") or "")}[part]
+            out.append(_field(instr, res, rpr))
+    return "".join(out)
+
+
+def build(doc, fonts=None, colors=None, images=None, tz=None, toc_pages=None, update_fields=True):
+    """페이지 문서 → .docx 바이트. images = {src: (bytes, 너비 px, 높이 px)}.
+    toc_pages = {제목 블록 id: 쪽 번호 글}(목차 PAGEREF 결과 - 모두 있으면 updateFields 를 넣지 않는다) · update_fields = 목차가 있을 때 Word 가 열며 필드를 갱신하게(PDF 변환은 끈다)."""
     doc = page_doc.normalize(doc)
     e = page_doc.validate(doc)
     if e:
@@ -861,40 +1147,76 @@ def build(doc, fonts=None, colors=None, images=None, tz=None):
     style_ids = ctx.style_ids = set(doc["styles"])
     for o in doc.get("objects") or []:
         ctx.objs.setdefault(o["anchor"], []).append(o)
+    tocs = [b for b in doc["blocks"] if isinstance(b, dict) and b.get("type") == "toc"]
+    ctx.doc = doc
+    ctx.bm_marks = {bid: (name, 200000 + k) for k, (bid, name) in enumerate(page_doc.link_targets(doc).items())}
+    ctx.seqs = page_doc.seq_numbers(doc)
+    # 레이블 책갈피 이름은 문단 전체 책갈피 이름에서 만든다(_Ref_x → _RefL_x · 사람 책갈피 구조도 → _RefL_구조도) - 블록 id 는 가져올 때 바뀌므로 쓰지 않는다(왕복마다 같은 이름)
+    lab = lambda full: ("_RefL_" + re.sub(r"\W", "_", full[5:] if full.startswith("_Ref_") else full))[:40]  # noqa: E731
+    ctx.label_marks = {bid: (lab(ctx.bm_marks[bid][0] if bid in ctx.bm_marks else "_Ref_" + str(bid)), 300000 + k) for k, bid in enumerate(page_doc.label_targets(doc))}
+    ctx.toc_pages = {k: str(v) for k, v in (toc_pages or {}).items()}
+    prefs = {page_doc.ref_target(doc, r["ref"]["to"]).get("id") for b in page_doc.body_blocks(doc) for r in b.get("runs") or []
+             if isinstance(r.get("ref"), dict) and r["ref"].get("show") == "page" and page_doc.ref_target(doc, r["ref"]["to"]) is not None}  # 쪽 번호 참조의 대상
+    if tocs:  # 목차 - 가장 깊은 수준까지의 제목에 _Toc 책갈피(이름 · id 는 차례로 - 같은 문서면 같은 글)
+        ctx.toc_entries = page_doc.toc_entries(doc, max(x.get("levels", page_doc.TOC_LEVELS) for x in tocs))
+        ctx.toc_marks = {bid: (f"_Toc{100000001 + k}", 100000 + k) for k, (bid, _, _) in enumerate(ctx.toc_entries)}
+        ctx.toc_pages = {k: str(v) for k, v in (toc_pages or {}).items()}
     number = page.get("number") or {}
     parts, refs = {}, []
-    for part, tag in (("header", "hdr"), ("footer", "ftr")):
-        blocks = (page.get(part) or {}).get("blocks") or []
-        ctx.no_notes += 1
-        if ctx.cm:
-            ctx.cm["off"] += 1  # 머리말·꼬리말은 댓글을 받지 않는다(Word 와 같다)
-        inner = _blocks(blocks, ctx, box["cw"], style_ids)
-        if ctx.cm:
-            ctx.cm["off"] -= 1
-        ctx.no_notes -= 1
-        if number.get("show") and str(number.get("pos") or "footer-center").startswith(part):
-            inner += _page_number(str(number.get("pos") or "footer-center"))
-        if inner:
-            rid = ctx.rel(f"http://schemas.openxmlformats.org/officeDocument/2006/relationships/{part}", f"{part}1.xml")
-            parts[f"word/{part}1.xml"] = XML + f"<w:{tag} {NS}>{inner}</w:{tag}>"
-            refs.append(f'<w:{part}Reference w:type="default" r:id="{rid}"/>')
+    ctx.title = str(doc.get("title") or "")
+    # 머리말·꼬리말 - 기본(default) + 갈래(첫 쪽 first · 짝수 쪽 even - 있을 때만). 갈래는 비어 있어도 낸다(첫 쪽만 비우기 = Word 의 '첫 쪽 다르게' 빈 머리말)
+    variants = [("default", page)] + [(v, page[v]) for v in page_doc.HF_VARIANTS if isinstance(page.get(v), dict)]
+    nfile = {"header": 0, "footer": 0}
+    for var, src in variants:
+        for part, tag in (("header", "hdr"), ("footer", "ftr")):
+            blocks = (src.get(part) or {}).get("blocks") or [] if isinstance(src.get(part), dict) or src.get(part) is None else []
+            ctx.no_notes += 1
+            ctx.hf += 1  # 머리말 글의 자리 표시 {page} {pages} {date} {title} → 필드
+            if ctx.cm:
+                ctx.cm["off"] += 1  # 머리말·꼬리말은 댓글을 받지 않는다(Word 와 같다)
+            inner = _blocks(blocks, ctx, box["cw"], style_ids)
+            if ctx.cm:
+                ctx.cm["off"] -= 1
+            ctx.hf -= 1
+            ctx.no_notes -= 1
+            if number.get("show") and str(number.get("pos") or "footer-center").startswith(part) and (var != "first" or src.get("number") is True):
+                inner += _page_number(str(number.get("pos") or "footer-center"), number)
+            if inner or var != "default":
+                nfile[part] += 1
+                fname = f"{part}{nfile[part]}.xml"
+                rid = ctx.rel(f"http://schemas.openxmlformats.org/officeDocument/2006/relationships/{part}", fname)
+                parts[f"word/{fname}"] = XML + f"<w:{tag} {NS}>{inner or '<w:p/>'}</w:{tag}>"
+                refs.append(f'<w:{part}Reference w:type="{var}" r:id="{rid}"/>')
     orient = ' w:orient="landscape"' if page.get("orient") == "landscape" else ""
     pc = page.get("columns") or {}
-    ctx.sect = {"refs": "".join(refs), "n": 0, "cw": box["cw"], "cols": {"count": pc.get("count", 1), "gap": pc.get("gap", 8), "line": bool(pc.get("line")), "widths": page_doc.col_ratio(pc)},
+    pfmt = PAGE_FMT.get(number.get("fmt")) if number.get("fmt") not in (None, "decimal") else None  # 쪽 번호 꼴 · 첫 쪽 번호(w:pgNumType - start 는 첫 구역에만)
+    pst = number.get("start") if isinstance(number.get("start"), int) and not isinstance(number.get("start"), bool) and number["start"] != 1 else None
+    ctx.sect = {"refs": "".join(refs), "n": 0, "titlePg": isinstance(page.get("first"), dict),
+                "pgnum": (f'<w:pgNumType{" w:fmt=" + chr(34) + pfmt + chr(34) if pfmt else ""}{" w:start=" + chr(34) + str(pst) + chr(34) if pst is not None else ""}/>' if pfmt or pst is not None else ""),
+                "pgfmt": (f'<w:pgNumType w:fmt="{pfmt}"/>' if pfmt else ""), "cw": box["cw"], "cols": {"count": pc.get("count", 1), "gap": pc.get("gap", 8), "line": bool(pc.get("line")), "widths": page_doc.col_ratio(pc)},
                 "inner": (f'<w:pgSz w:w="{tw(box["w"])}" w:h="{tw(box["h"])}"{orient}/>'
-                          f'<w:pgMar w:top="{tw(box["t"])}" w:right="{tw(box["r"])}" w:bottom="{tw(box["b"])}" w:left="{tw(box["l"])}" w:header="{tw(min(12.5, box["t"] / 2))}" w:footer="{tw(min(12.5, box["b"] / 2))}" w:gutter="0"/>')}
+                          f'<w:pgMar w:top="{tw(box["t"])}" w:right="{tw(box["r"])}" w:bottom="{tw(box["b"])}" w:left="{tw(box["l"])}" w:header="{tw(min(12.5, box["t"] / 2))}" w:footer="{tw(min(12.5, box["b"] / 2))}" w:gutter="0"/>'
+                          + _pg_borders(page) + _ln_num(page))}
     body = _blocks(doc["blocks"], ctx, box["cw"], style_ids)  # 구역 나누기를 만나면 그때까지의 구역을 닫는다(_sect) - 머리말·꼬리말을 먼저 만들어야 첫 구역이 참조를 갖는다
     sect = _sect(ctx)
-    document = XML + f"<w:document {NS}><w:body>{body}{sect}</w:body></w:document>"
+    bgc = str(page.get("bg") or "").lstrip("#").upper()  # 쪽 배경색 - w:background(본문 앞) + settings displayBackgroundShape(Word 가 화면 · 인쇄에 보이게)
+    document = XML + f"<w:document {NS}>{'<w:background w:color=' + chr(34) + bgc + chr(34) + '/>' if bgc else ''}<w:body>{body}{sect}</w:body></w:document>"
+    note_rels = {}  # 각주 · 미주 부분의 관계 파일(밖 링크가 있을 때만)
     if ctx.notes:  # 각주 부분 - id 0·1 은 본문과 각주 사이 구분선(Word 가 요구한다), 2 부터가 각주
         fref = '<w:r><w:rPr><w:rStyle w:val="FootnoteReference"/></w:rPr><w:footnoteRef/></w:r><w:r><w:t xml:space="preserve"> </w:t></w:r>'
-        notes = "".join(f'<w:footnote w:id="{k + 2}"><w:p><w:pPr><w:pStyle w:val="FootnoteText"/></w:pPr>{fref}<w:r><w:t xml:space="preserve">{escape(t)}</w:t></w:r></w:p></w:footnote>' for k, t in enumerate(ctx.notes))
+        fn_rels = []  # 각주 부분의 관계(밖 링크) - 있을 때만 word/_rels/footnotes.xml.rels
+        notes = "".join(f'<w:footnote w:id="{k + 2}"><w:p><w:pPr><w:pStyle w:val="FootnoteText"/></w:pPr>{fref}{_note_body(t, rs, ctx, fn_rels)}</w:p></w:footnote>' for k, (t, rs) in enumerate(ctx.notes))
+        if fn_rels:
+            note_rels["word/_rels/footnotes.xml.rels"] = fn_rels
         parts["word/footnotes.xml"] = XML + (f'<w:footnotes {NS}><w:footnote w:type="separator" w:id="0"><w:p><w:r><w:separator/></w:r></w:p></w:footnote>'
                                              f'<w:footnote w:type="continuationSeparator" w:id="1"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:footnote>{notes}</w:footnotes>')
         ctx.rel("http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes", "footnotes.xml")
     if ctx.enotes:  # 미주 부분 - 각주와 같은 꼴(id 0·1 = 구분선)
         eref = '<w:r><w:rPr><w:rStyle w:val="EndnoteReference"/><w:vertAlign w:val="superscript"/></w:rPr><w:endnoteRef/></w:r><w:r><w:t xml:space="preserve"> </w:t></w:r>'
-        enotes = "".join(f'<w:endnote w:id="{k + 2}"><w:p><w:pPr><w:pStyle w:val="EndnoteText"/></w:pPr>{eref}<w:r><w:t xml:space="preserve">{escape(t)}</w:t></w:r></w:p></w:endnote>' for k, t in enumerate(ctx.enotes))
+        en_rels = []
+        enotes = "".join(f'<w:endnote w:id="{k + 2}"><w:p><w:pPr><w:pStyle w:val="EndnoteText"/></w:pPr>{eref}{_note_body(t, rs, ctx, en_rels)}</w:p></w:endnote>' for k, (t, rs) in enumerate(ctx.enotes))
+        if en_rels:
+            note_rels["word/_rels/endnotes.xml.rels"] = en_rels
         parts["word/endnotes.xml"] = XML + (f'<w:endnotes {NS}><w:endnote w:type="separator" w:id="0"><w:p><w:r><w:separator/></w:r></w:p></w:endnote>'
                                             f'<w:endnote w:type="continuationSeparator" w:id="1"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:endnote>{enotes}</w:endnotes>')
         ctx.rel("http://schemas.openxmlformats.org/officeDocument/2006/relationships/endnotes", "endnotes.xml")
@@ -918,7 +1240,10 @@ def build(doc, fonts=None, colors=None, images=None, tz=None):
             f'<dc:title>{escape(str(doc.get("title") or ""))}</dc:title><dc:creator>nexa-slide</dc:creator></cp:coreProperties>')
     # 미주가 있으면 번호 꼴 = 로마자 소문자 · 자리 = 문서 끝(Word 기본과 같지만 적어 둔다 - 화면 i, ii … 와 맞춘다). 구분선 미주(0·1)를 settings 에서도 가리킨다(Word 가 만드는 꼴)
     enpr = ('<w:endnotePr><w:pos w:val="docEnd"/><w:numFmt w:val="lowerRoman"/><w:endnote w:id="0"/><w:endnote w:id="1"/></w:endnotePr>' if ctx.enotes else "")
-    settings = XML + f'<w:settings {NS}><w:defaultTabStop w:val="{tw(10)}"/><w:characterSpacingControl w:val="doNotCompress"/>{enpr}<w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>'
+    eo = "<w:evenAndOddHeaders/>" if isinstance(page.get("even"), dict) else ""
+    # 목차 쪽 번호를 모르면(편집기 값이 없으면) Word 가 열 때 필드를 갱신하게 - settings 순서: characterSpacingControl → updateFields → endnotePr
+    upd = '<w:updateFields w:val="true"/>' if (tocs or prefs) and update_fields and not all(b in ctx.toc_pages for b in [*ctx.toc_marks, *prefs]) else ""  # 쪽 번호 참조도 값을 모르면  # 짝수 쪽 머리말 다르게(settings 순서: defaultTabStop → evenAndOddHeaders → characterSpacingControl)
+    settings = XML + f'<w:settings {NS}>{"<w:displayBackgroundShape/>" if bgc else ""}<w:defaultTabStop w:val="{tw(10)}"/>{eo}<w:characterSpacingControl w:val="doNotCompress"/>{upd}{enpr}<w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>'
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("[Content_Types].xml", types)
@@ -932,6 +1257,8 @@ def build(doc, fonts=None, colors=None, images=None, tz=None):
         z.writestr("word/settings.xml", settings)
         for name, xml in parts.items():
             z.writestr(name, xml)
+        for name, items in note_rels.items():
+            z.writestr(name, rel_xml(items))
         for name, xml in cm_parts.items():
             z.writestr(name, xml)
         for name, data in ctx.media.items():
@@ -962,11 +1289,11 @@ def _collect_images(doc, root):
     return out
 
 
-def export(doc, out, fonts=None, colors=None, root=None):
-    """파일로 쓴다 - out 경로를 돌려준다."""
+def export(doc, out, fonts=None, colors=None, root=None, update_fields=True, toc_pages=None):
+    """파일로 쓴다 - out 경로를 돌려준다. update_fields=False = Word PDF 변환용(목차 갱신은 render_docx.ps1 이 한다 - 열 때 묻는 창이 자동화를 막지 않게)."""
     from common import WORKSPACE
     images = _collect_images(doc, root or WORKSPACE)
-    data = build(doc, fonts, colors, images)
+    data = build(doc, fonts, colors, images, toc_pages=toc_pages, update_fields=update_fields)
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp = out.with_suffix(out.suffix + ".tmp")
@@ -1024,13 +1351,23 @@ def main():
     ap = argparse.ArgumentParser(description="페이지 문서 → docx")
     ap.add_argument("id")
     ap.add_argument("--out")
+    ap.add_argument("--toc-pages", help="목차 쪽 번호 JSON 파일 {제목 블록 id: 글} - 편집기가 매긴 값(서버가 넘긴다). 항목이 다 있으면 PAGEREF 결과로 채우고 updateFields 를 넣지 않는다")
+    ap.add_argument("--for-pdf", action="store_true", help="Word PDF 변환용 - 목차가 있어도 updateFields 를 넣지 않는다(render_docx.ps1 이 목차를 갱신)")
     a = ap.parse_args()
     safe_id(a.id)
     doc = load_deck(a.id)
     if doc.get("kind") != "page":
         sys.exit(f"페이지 문서가 아니다: {a.id} (kind = {doc.get('kind') or 'deck'})")
     fonts, colors = workspace_tokens()
-    out = export(doc, Path(a.out) if a.out else OUT / f"{a.id}.docx", fonts, colors)
+    toc_pages = None
+    if a.toc_pages:
+        import json
+        try:
+            got = json.loads(Path(a.toc_pages).read_text(encoding="utf-8"))
+            toc_pages = {str(k): str(v) for k, v in got.items()} if isinstance(got, dict) else None
+        except (OSError, ValueError):
+            toc_pages = None  # 못 읽으면 쪽 번호 없이(updateFields) - 내보내기는 그대로
+    out = export(doc, Path(a.out) if a.out else OUT / f"{a.id}.docx", fonts, colors, update_fields=not a.for_pdf, toc_pages=toc_pages)
     print(out)
 
 

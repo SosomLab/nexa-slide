@@ -50,6 +50,8 @@ TESTS = [  # (이름, 실행, 설명, claude 필요)
     ("deck", [sys.executable, "deck_test.py"], "덱 관리(deck_admin) - 짧은 해시 id·복제·시작 덱·목록, /api/decks copy·start", False),
     ("clipnative", [sys.executable, "clip_native_check.py"], "PowerPoint 고유 클립보드 형식(clip_native) - 이 PC 에서 한 복사인가(클립보드의 표식 · 읽기만) · 표 형식 패키지(부품 · 표 XML · EMU · 칸 서식 · 테마) · 도형 형식 패키지(lockedCanvas · 도형 · 선 · 묶음 · 그림 부품 · 표) · 차트 제외 · 표식 없으면 쓰지 않음(클립보드는 읽기만 · PowerPoint 안 띄움)", False),
     ("cliprich", ["node", "nexa_rich_check.js"], "서식 있는 HTML ↔ 페이지 블록(nexa-rich.js) - Word 꼴(제목 · mso-list 번호/글머리 · 서식 · 기본 글꼴/크기 빼기 · 빈 문단) · 표(병합 · 열 너비 · 채움 · 머리글) · 그림(블록 · 글자처럼 · 주소 바꾸기) · 웹 목록 · 엑셀 표 · flat · 페이지 → HTML → 페이지 왕복", False),
+    ("symbols", ["node", "nexa_symbols_check.js"], "기호 삽입 창(공용 nexa-symbols.js) - 묶음 · 한 글자 · 겹침 없음 · 최근 목록", False),
+    ("pageprops", ["node", "page_props_check.js"], "페이지 속성 패널 배선 정적 검사 - 칸 묶음 속성(data-pt · po · pb · pr · toc)이 블록 종류마다 하나 · onPropsChange 분기가 제 묶음 · 목차 분기는 블록 종류 확인", False),
     ("clipgaps9", ["node", "clip_gaps9_check.js"], "클립보드 P3 3차(화면 미연결 - page.js · sheet.js 함수를 떼어) - PG-158 표 칸에 HTML 표 서식 · PG-165 시트 골라 붙여넣기(서식만 · 수식만 · 행/열 바꿈 · 빈 칸 건너뛰기) · PG-177 문단 기준 개체를 다른 문서에 붙일 때 자리", False),
     ("clipgaps10", ["node", "clip_gaps10_check.js"], "클립보드 P3 4차(화면 미연결 - nexa-clip.js · page.js 함수를 떼어) - PG-160 칸 선 칸마다 · 변마다(htmlTable · tableHtml · portableOf · tableObj · 페이지 칸 border) · PG-170 메모장 글이 개체로 붙지 않게(rec.html - match 판정 · 복사 길마다 표시)", False),
     ("htmlgrid", ["node", "html_grid_check.js"], "HTML 표 읽기 특성 고정(PG-159 · F15 - 화면 미연결 · 작은 DOM) - 고정 예제 19개(Excel · Word · PowerPoint · 웹 · 이 앱이 내보내는 표)를 네 읽기(페이지 칸 parseHtmlGrid · 페이지 본문 NexaRich · 슬라이드 NexaClip.htmlTable/htmlGrid · 시트 parseHtmlTable)에 넣은 출력 = 기준선(baseline.json) 글자 그대로", False),

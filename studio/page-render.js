@@ -35,20 +35,111 @@
     for (const [v, t] of [[1000, "m"], [900, "cm"], [500, "d"], [400, "cd"], [100, "c"], [90, "xc"], [50, "l"], [40, "xl"], [10, "x"], [9, "ix"], [5, "v"], [4, "iv"], [1, "i"]]) while (n >= v) { out += t; n -= v; }
     return out + ".";
   }
-  /** 목록 문단의 머리 기호 {id: 글} - 번호는 이어진 목록 문단 안에서 단계별로 센다(끊기거나 restart 면 1부터) */
+  // 목록 번호 꼴(DOCX 충실도 8 - page_doc.py NUM_FMTS · fmt_num · list_pat · list_label 과 같은 규칙). list 의 선택 필드: fmt · pat(%1~%9) · start · multi · cont · bullet
+  const NUM_FMTS = ["decimal", "lowerLetter", "upperLetter", "lowerRoman", "upperRoman", "ganada", "chosung", "decimalEnclosedCircle"], LEVEL_FMTS = ["decimal", "lowerLetter", "lowerRoman"];
+  const GANADA = "가나다라마바사아자차카타파하", CHOSUNG = "ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅊㅋㅌㅍㅎ";
+  function fmtNum(n, fmt) {
+    if (fmt === "lowerLetter" || fmt === "upperLetter") { const s = numberLabel(n, 1).slice(0, -1); return fmt === "upperLetter" ? s.toUpperCase() : s; }
+    if (fmt === "lowerRoman" || fmt === "upperRoman") { const s = n > 0 ? numberLabel(n, 2).slice(0, -1) : String(n); return fmt === "upperRoman" ? s.toUpperCase() : s; }
+    if ((fmt === "ganada" || fmt === "chosung") && n > 0) { const t = fmt === "ganada" ? GANADA : CHOSUNG; return t[(n - 1) % t.length]; }
+    if (fmt === "decimalEnclosedCircle" && n >= 1 && n <= 20) return String.fromCharCode(0x2460 + n - 1);
+    return String(n);
+  }
+  /** 쪽 번호 글 - fmt = decimal(없음) · lowerRoman · upperRoman · lowerLetter · upperLetter · dash("- 1 -") - page_doc.page_label 과 같다 */
+  const pageLabel = (n, fmt) => (fmt === "dash" ? `- ${n} -` : ["lowerRoman", "upperRoman", "lowerLetter", "upperLetter"].includes(fmt) ? fmtNum(n, fmt) : String(n));
+  const listPat = (ls, lv) => (ls.multi ? Array.from({ length: lv + 1 }, (_, k) => "%" + (k + 1)).join(".") + "." : ls.pat || `%${lv + 1}.`);
+  const listLabel = (ls, lv, counts, fmts) => listPat(ls, lv).replace(/%([1-9])/g, (m, k) => fmtNum(counts[k - 1] !== undefined ? counts[k - 1] : 1, fmts[k - 1] || LEVEL_FMTS[(k - 1) % 3]));
+  /** 목록 문단의 머리 기호 {id: 글} - 번호는 이어진 목록 문단 안에서 단계별로 센다(끊기거나 restart 면 시작 값부터 · cont 면 끊기기 전 번호에 이어) */
   function markers(blocks) {
-    const out = {}; let counts = {}, prev = null;
+    const out = {}; let counts = {}, fmts = {}, prev = null, saved = null;
     for (const b of blocks || []) {
       const ls = b && b.type === "p" ? b.list : null;
-      if (!ls) { counts = {}; prev = null; continue; }
+      if (!ls) { if (prev) saved = [counts, fmts]; counts = {}; fmts = {}; prev = null; continue; }
       const lv = ls.level || 0;
-      if (!prev || ls.restart) counts = {};
+      if (!prev && ls.cont && saved) { counts = { ...saved[0] }; fmts = { ...saved[1] }; }
+      else if (!prev || ls.restart) { counts = {}; fmts = {}; }
       for (const k of Object.keys(counts)) if (+k > lv) delete counts[k];
-      if (ls.kind === "number") { counts[lv] = (counts[lv] || 0) + 1; out[b.id] = numberLabel(counts[lv], lv); }
-      else if (ls.kind === "check") out[b.id] = ls.done ? "☑" : "☐";
-      else out[b.id] = "•◦▪"[lv % 3];
+      if (ls.kind === "number") {
+        counts[lv] = counts[lv] !== undefined ? counts[lv] + 1 : Number.isInteger(ls.start) ? ls.start : 1;
+        fmts[lv] = ls.multi ? "decimal" : ls.fmt || LEVEL_FMTS[lv % 3];
+        out[b.id] = listLabel(ls, lv, counts, fmts);
+      } else if (ls.kind === "check") out[b.id] = ls.done ? "☑" : "☐";
+      else out[b.id] = ls.bullet || "•◦▪"[lv % 3];
       prev = ls;
     }
+    return out;
+  }
+
+  /** 번호 목록의 셈(markers 와 같은 셈) - 블록 id → { run: 이어진 목록 문단 묶음 번호, lv, n: 셈 값, first: 그 단계를 처음 세나, base: 그 단계를 처음 셀 때의 시작 값 } */
+  function listCounts(blocks) {
+    const out = {}; let counts = {}, bases = {}, prev = null, saved = null, run = 0;
+    for (const b of blocks || []) {
+      const ls = b && b.type === "p" ? b.list : null;
+      if (!ls) { if (prev) { saved = [counts, bases]; run++; } counts = {}; bases = {}; prev = null; continue; }
+      const lv = ls.level || 0;
+      if (!prev && ls.cont && saved) { counts = { ...saved[0] }; bases = { ...saved[1] }; } else if (!prev || ls.restart) { counts = {}; bases = {}; }
+      for (const k of Object.keys(counts)) if (+k > lv) { delete counts[k]; delete bases[k]; }
+      if (ls.kind === "number") {
+        const first = counts[lv] === undefined;
+        if (first) { counts[lv] = Number.isInteger(ls.start) ? ls.start : 1; bases[lv] = counts[lv]; } else counts[lv]++;
+        out[b.id] = { run, lv, n: counts[lv], first, base: bases[lv] };
+      } else out[b.id] = { run, lv, n: 0, first: false, base: 0 };
+      prev = ls;
+    }
+    return out;
+  }
+  /** 목록 시작 값(start) 저장 규칙 - 그 목록 · 그 단계를 **처음 세는 문단에만**(DOCX 가져오기 _strip_starts 와 같다). 고친 뒤(prev → next) 부른다:
+   *  ① 처음 세는 문단이 아닌데 start 가 있으면 뺀다(보이는 번호는 그대로 - 셈에 쓰이지 않는다)
+   *  ② 시작 값을 가진 첫 문단이 지워지거나 합쳐져 다음 문단이 처음 세게 되면 그 단계의 시작 값을 옮긴다(번호가 그대로 이어지게 - Word 와 같다)
+   *  고친 목록 묶음(블록이 바뀌었거나 셈이 달라진 묶음)만 본다 - 손대지 않은 목록의 옛 꼴(모든 문단에 start)은 그대로 읽힌다. 바뀐 블록만 새 객체 */
+  function fixStarts(prev, next) {
+    const old = listCounts(prev), now = listCounts(next), pb = new Set(prev || []), dirty = new Set();
+    for (const b of next || []) { const c = now[b.id]; if (!c) continue; const o = old[b.id]; if (!pb.has(b) || !o || o.n !== c.n || o.first !== c.first) dirty.add(c.run); }
+    if (!dirty.size) return next;
+    let changed = false;
+    const out = (next || []).map((b) => {
+      const c = now[b.id]; if (!c || !dirty.has(c.run) || b.list.kind !== "number") return b;
+      const has = Number.isInteger(b.list.start), o = old[b.id];
+      if (!c.first && b.list.start !== undefined) { const l = { ...b.list }; delete l.start; changed = true; return { ...b, list: l }; }
+      if (c.first && !has && o && !o.first && o.base !== 1) { changed = true; return { ...b, list: { ...b.list, start: o.base } }; }
+      return b;
+    });
+    return changed ? out : next;
+  }
+
+  /** 쪽 테두리(page.border - Word 충실도 3-3) → 종이 장 안 테두리 상자의 CSS(쪽 상자 기준 절대 자리) · 없으면 null.
+   *  자리 = 쪽 가장자리에서 space pt(기본 24) · from "text" 면 본문 가장자리에서 바깥으로 space pt(export_docx _pg_borders 와 같은 뜻) */
+  function pageBorderCss(doc) {
+    const b = doc && doc.page && doc.page.border; if (!b || !(+b.w > 0) || !/^#[0-9a-f]{6}$/i.test(b.c || "")) return null;
+    const box = pageBox(doc), PT = 0.3528, sp = (b.space !== undefined ? +b.space : b.from === "text" ? 4 : 24) * PT, w = Math.max(0.25, Math.min(6, +b.w));
+    const ins = b.from === "text" ? { t: box.t - sp, r: box.r - sp, b: box.b - sp, l: box.l - sp } : { t: sp, r: sp, b: sp, l: sp };
+    const st = { double: "double", dot: "dotted", dash: "dashed" }[b.dash] || "solid";
+    return { position: "absolute", pointerEvents: "none", top: Math.max(0, ins.t) + "mm", right: Math.max(0, ins.r) + "mm", bottom: Math.max(0, ins.b) + "mm", left: Math.max(0, ins.l) + "mm",
+      border: `${b.dash === "double" ? Math.max(w, 1.5) : w}pt ${st} ${b.c}`, boxSizing: "border-box" };
+  }
+
+  /** 글자 수 세기(Word 충실도 3-7 - Word 의 '단어 개수' 창) - 본문 맨 위 문단 + (opt.cells) 표 칸 문단 + (opt.notes) 각주 · 미주 글 · 글 상자 안 글.
+   *  머리말 · 꼬리말 · 목차 · 미주 묶음 블록은 세지 않는다. 그림 · 필드 자리 글자(U+FFFC)는 뺀다. 줄바꿈은 글자로 세지 않는다.
+   *  → { chars(공백 포함), noSpace(공백 제외), words(빈칸으로 나눈 낱말 - 한국어는 어절), paras(글이 있는 문단), cells(센 표 칸 수) } */
+  function countText(doc, opt = {}) {
+    const out = { chars: 0, noSpace: 0, words: 0, paras: 0, cells: 0 };
+    const add = (t) => {
+      for (const ln of String(t).replace(/\uFFFC/g, "").split("\n")) {
+        const cs = Array.from(ln); out.chars += cs.length; out.noSpace += cs.filter((c) => !/\s/.test(c)).length;
+        out.words += ln.split(/\s+/).filter(Boolean).length;
+      }
+      if (/\S/.test(String(t).replace(/\uFFFC/g, ""))) out.paras++;
+    };
+    const para = (b) => {
+      add((b.runs || []).map((r) => r.t || "").join(""));
+      if (opt.notes) for (const r of b.runs || []) { if (r && typeof r.fn === "string" && r.fn) add(r.fn); if (r && typeof r.en === "string" && r.en) add(r.en); }
+    };
+    for (const b of (doc && doc.blocks) || []) {
+      if (!b) continue;
+      if (Array.isArray(b.runs)) para(b);
+      else if (b.type === "table" && opt.cells) for (const row of b.rows || []) for (const c of (row && row.cells) || []) { out.cells++; for (const x of (c && c.blocks) || []) if (x && Array.isArray(x.runs)) para(x); }
+    }
+    if (opt.notes) for (const o of (doc && doc.objects) || []) for (const x of (o && o.blocks) || []) if (x && Array.isArray(x.runs)) para(x);
     return out;
   }
 
@@ -59,7 +150,7 @@
    *  page_doc.py endnotes 와 같은 규칙(tests/page_render_check.js) */
   function endnoteList(doc) {
     const out = [];
-    const runsOf = (b) => { for (const r of (b && Array.isArray(b.runs) ? b.runs : [])) if (r && typeof r.en === "string" && r.en) out.push({ block: b.id, text: r.en }); };
+    const runsOf = (b) => { for (const r of (b && Array.isArray(b.runs) ? b.runs : [])) if (r && typeof r.en === "string" && r.en) out.push({ block: b.id, text: r.en, ...(Array.isArray(r.enr) ? { runs: r.enr } : {}) }); };
     for (const b of (doc && doc.blocks) || []) {
       if (!b) continue;
       if (b.type === "table") { for (const row of b.rows || []) for (const c of (row && row.cells) || []) for (const x of (c && c.blocks) || []) runsOf(x); }
@@ -80,7 +171,8 @@
     const items = list.map((x, k) => {
       const it = d.createElement("tr"); it.className = "pg-en-item"; it.dataset.k = String(k);
       const no = d.createElement("td"); no.className = "pg-en-no"; no.textContent = roman(k + 1) + ".";
-      const tx = d.createElement("td"); tx.className = "pg-en-text"; tx.textContent = x.text;
+      const tx = d.createElement("td"); tx.className = "pg-en-text";
+      if (x.runs && root.NexaText) root.NexaText.fillRuns(tx, root.NexaText.noteRuns(x.runs), ctx); else tx.textContent = x.text;  // 서식 있는 미주 글(enr)
       it.append(no, tx); return it;
     });
     body.append(head, ...items);
@@ -89,6 +181,107 @@
     return el;
   }
 
+  // ---------------------------------------------------------------- 자동 목차(DOCX 충실도 12) - 블록 {type: "toc", levels?: 1~6(기본 3), title?(없으면 "목차" · "" = 제목 없음)}
+  //   항목은 저장하지 않고 그릴 때 본문 맨 위 단계의 제목 문단(h1~h{levels})에서 만든다(page_doc.toc_entries 와 같다). 표로 그린다(행 = 항목) - 쪽 나눔(page-flow)이 행 단위로 나눈다.
+  //   쪽 번호 칸은 폭이 고정이라 번호가 바뀌어도 목차 높이가 그대로다 - 쪽 나눔이 끝난 뒤 setTocPages 로 채운다(번호 때문에 흐름을 다시 돌지 않는다)
+  const TOC_LEVELS = 3, TOC_TITLE = "목차";
+  function tocEntries(doc, levels) {
+    const out = [], lv = levels >= 1 && levels <= 6 ? levels : TOC_LEVELS;
+    for (const b of (doc && doc.blocks) || []) {
+      if (!b || b.type !== "p") continue;
+      const m = /^h([1-6])$/.exec(String(b.style || "")), t = String((b.runs || []).map((r) => r.t || "").join("")).replace(/\uFFFC/g, "").split(/\s+/).filter(Boolean).join(" ");
+      if (m && +m[1] <= lv && t) out.push([b.id, +m[1], t]);
+    }
+    return out;
+  }
+  // ---------------------------------------------------------------- 책갈피 · 문서 안 링크 · 상호 참조 · 캡션 번호(page_doc.py 의 같은 이름 함수와 같다)
+  //   책갈피 = 문단 bm(이름) · 문서 안 링크 = 글 조각 link "#대상" · 상호 참조 = 필드 조각 {t: OBJ, ref: {to, show?: text | page}} · 캡션 번호 = {t: OBJ, seq: "그림"}
+  //   대상(to) = 책갈피 이름이 먼저, 없으면 블록 id(제목으로 가기). 본문(맨 위 문단 · 표 칸 안 문단)만 센다 - 머리말 · 개체 안은 뺀다
+  const BM_RE = /^[\p{L}_][\p{L}\p{N}_]{0,39}$/u;
+  function* bodyBlocks(doc) {
+    for (const b of (doc && doc.blocks) || []) {
+      if (!b) continue;
+      if (Array.isArray(b.runs)) yield b;
+      if (b.type === "table") for (const row of b.rows || []) for (const c of (row && row.cells) || []) for (const x of (c && c.blocks) || []) if (x && Array.isArray(x.runs)) yield x;
+    }
+  }
+  /** 책갈피 이름 → 블록 id(같은 이름이 둘이면 앞의 것) */
+  function bookmarks(doc) { const out = {}; for (const b of bodyBlocks(doc)) if (typeof b.bm === "string" && !(b.bm in out)) out[b.bm] = b.id; return out; }
+  /** 상호 참조 · 문서 안 링크의 대상 블록 - 없으면 null */
+  function refTarget(doc, to) {
+    let byId = null;
+    for (const b of bodyBlocks(doc)) { if (b.bm === to) return b; if (!byId && b.id === to) byId = b; }
+    return byId;
+  }
+  /** 캡션 번호 - "블록 id|조각 위치" → 번호(이름마다 문서 순서로 1 부터) */
+  function seqNumbers(doc) {
+    const count = {}, out = {};
+    for (const b of bodyBlocks(doc)) { let pos = 0; for (const r of b.runs) { if (r && typeof r.seq === "string") { count[r.seq] = (count[r.seq] || 0) + 1; out[b.id + "|" + pos] = count[r.seq]; } pos += ((r && r.t) || "").length; } }
+    return out;
+  }
+  /** 블록의 보이는 글(상호 참조의 '글' 값) - 캡션 번호는 번호로 · 그림 · 상호 참조 자리는 뺀다 · 빈칸은 하나로 */
+  function blockText(doc, b, seqs, label) {  // label = 첫 캡션 번호까지만(레이블 + 번호 - show label)
+    seqs = seqs || seqNumbers(doc); const out = []; let pos = 0;
+    for (const r of (b && b.runs) || []) { if (typeof r.seq === "string") { out.push(String(seqs[b.id + "|" + pos] || "")); if (label) break; } else if (!r.img && !r.ref) out.push(r.t || ""); pos += (r.t || "").length; }
+    return out.join("").replace(/￼/g, "").split(/\s+/).filter(Boolean).join(" ");
+  }
+  /** 본문의 필드 요소(.nt-fld)를 다시 채운다 - 캡션 번호(DOM 순서 = 문서 순서) · 상호 참조 글. 쪽 번호 참조는 pages(대상 블록 id → 쪽 글)가 있을 때만 · 없으면 그대로.
+   *  바뀐 수를 돌려준다. host = 편집기 본문(#ed) 또는 인쇄 본문 */
+  function fillFields(host, doc, pages) {
+    let n = 0; const count = {}, seqs = seqNumbers(doc), set = (el, v) => { v = v === null || v === undefined || v === "" ? "?" : String(v); if (el.dataset.v !== v) { el.dataset.v = v; n++; } };
+    for (const el of host.querySelectorAll(".nt-fld")) {
+      if (el.closest(".pg-headrep")) continue;
+      if (el.dataset.seq) { count[el.dataset.seq] = (count[el.dataset.seq] || 0) + 1; set(el, count[el.dataset.seq]); continue; }
+      const t = refTarget(doc, el.dataset.ref || "");
+      if (!t) set(el, "참조 없음");
+      else if (el.dataset.show === "page") { if (pages && pages[t.id] !== undefined) set(el, pages[t.id]); }
+      else set(el, blockText(doc, t, seqs, el.dataset.show === "label"));
+    }
+    return n;
+  }
+  /** 필드 조각 하나의 값 - 그릴 때(fillRuns opts.field) 첫 값. 쪽 번호는 모른다(null - 쪽 나눔 뒤 fillFields) · 캡션 번호도 문서 순서를 보고 다시 채운다 */
+  function fieldValue(doc, r) {
+    if (r.seq) return null;
+    const t = refTarget(doc, r.ref && r.ref.to); if (!t) return "참조 없음";
+    return r.ref.show === "page" ? null : blockText(doc, t, null, r.ref.show === "label");
+  }
+  /** 쪽 번호 상호 참조가 가리키는 블록 id 들(문서 순서 · 겹침 없음) */
+  function pageRefTargets(doc) {
+    const out = [];
+    for (const b of bodyBlocks(doc)) for (const r of b.runs) if (r && r.ref && r.ref.show === "page") { const t = refTarget(doc, r.ref.to); if (t && !out.includes(t.id)) out.push(t.id); }
+    return out;
+  }
+  /** 목차 요소의 안을 (다시) 채운다 - 제목 행(.pg-toc-head) + 항목 행(.pg-toc-item data-bid · data-lv). 바뀌지 않았으면 그대로(false) */
+  function fillToc(el, doc, b, ctx = {}) {
+    const d = ctx.document || el.ownerDocument || document, list = tocEntries(doc, b.levels), title = b.title === undefined ? TOC_TITLE : String(b.title || "");
+    const key = JSON.stringify([title, list]); if (el.dataset.key === key) return false;
+    const body = d.createElement("tbody"), rows = [];
+    if (title) { const tr = d.createElement("tr"); tr.className = "pg-toc-head"; const td = d.createElement("td"); td.colSpan = 2; td.textContent = title; tr.appendChild(td); rows.push(tr); }
+    for (const [id, lv, t] of list) {
+      const tr = d.createElement("tr"); tr.className = "pg-toc-item"; tr.dataset.bid = id; tr.dataset.lv = String(lv);
+      const a = d.createElement("td"); a.className = "pg-toc-t"; a.style.paddingLeft = ((lv - 1) * 5) + "mm";
+      const w = d.createElement("div"), tx = d.createElement("span"), ld = d.createElement("span"); tx.className = "pg-toc-txt"; tx.textContent = t; ld.className = "pg-toc-lead"; w.append(tx, ld); a.appendChild(w);
+      const no = d.createElement("td"); no.className = "pg-toc-no"; no.textContent = "";
+      tr.append(a, no); rows.push(tr);
+    }
+    if (!list.length) { const tr = d.createElement("tr"); tr.className = "pg-toc-empty"; const td = d.createElement("td"); td.colSpan = 2; td.textContent = `제목 문단(제목 1~${b.levels || TOC_LEVELS})이 없습니다`; tr.appendChild(td); rows.push(tr); }
+    body.append(...rows); el.replaceChildren(body); el.dataset.key = key; el.dataset.levels = String(b.levels || TOC_LEVELS);
+    return true;
+  }
+  /** DOCX 내보내기 요청 본문 - 목차가 있는 문서만 {tocPages: {제목 블록 id: 쪽 번호 글}}(가장 깊은 목차 수준까지의 항목 중 pages 에 있는 것), 목차가 없으면 null(본문 없는 요청 그대로).
+   *  pages = 편집기가 쪽 나눔 뒤 매긴 값(page.js tocPages - 시작 번호 · 꼴 적용). 서버는 항목이 다 있으면 PAGEREF 결과로 채우고 updateFields 를 넣지 않는다(export_docx.build toc_pages) */
+  function tocExportBody(doc, pages) {
+    const tocs = ((doc && doc.blocks) || []).filter((b) => b && b.type === "toc"), refs = pageRefTargets(doc); if (!tocs.length && !refs.length) return null;
+    const lv = tocs.length ? Math.max(...tocs.map((b) => (b.levels >= 1 && b.levels <= 6 ? b.levels : TOC_LEVELS))) : 0, out = {};
+    for (const id of [...(lv ? tocEntries(doc, lv).map((e) => e[0]) : []), ...refs]) if (pages && typeof pages[id] === "string" && pages[id]) out[id] = pages[id];
+    return { tocPages: out };  // 쪽 번호 상호 참조(PAGEREF)의 대상도 같은 표로(서버 export_docx 가 toc_pages 하나로 받는다)
+  }
+  /** 쪽 번호를 채운다 - pages = {제목 블록 id: 번호 글}. 바뀐 칸만 고친다 → 고친 칸 수 */
+  function setTocPages(el, pages) {
+    let n = 0;
+    for (const tr of el.querySelectorAll ? el.querySelectorAll("tr.pg-toc-item") : []) { const td = tr.lastChild, v = (pages && pages[tr.dataset.bid]) || ""; if (td && td.textContent !== v) { td.textContent = v; n++; } }
+    return n;
+  }
   /** 문단의 CSS(스타일 + 문단 속성) - 길이 mm · 글자 pt 그대로(인쇄 치수) */
   function blockCss(doc, block, ctx = {}) {
     const st = styleOf(doc, block.style), css = {};
@@ -98,15 +291,23 @@
     if (st.italic) css.fontStyle = "italic";
     if (st.color) css.color = ctx.color ? ctx.color(st.color) : st.color;
     const line = block.line !== undefined ? block.line : st.line;  // 문단이 직접 정한 줄 간격이 스타일보다 먼저
-    if (line) css.lineHeight = String(line);
-    css.marginTop = (st.before || 0) + "pt"; css.marginBottom = (st.after || 0) + "pt";
-    const align = block.align || st.align; if (align) css.textAlign = align;
+    const num = (k) => typeof block[k] === "number" && isFinite(block[k]);  // 문단이 직접 정한 서식(있을 때만 - page_doc.PARA_NUM)
+    if (num("lineExact") && block.lineExact > 0) css.lineHeight = block.lineExact + "pt";  // 줄 간격 고정(pt) > 최소(pt) > 배수
+    else if (num("lineMin") && block.lineMin > 0) css.lineHeight = `max(${line || 1.2}em, ${block.lineMin}pt)`;
+    else if (line) css.lineHeight = String(line);
+    css.marginTop = (num("before") ? block.before : st.before || 0) + "pt"; css.marginBottom = (num("after") ? block.after : st.after || 0) + "pt";
+    const align = block.align || st.align;
+    if (align === "distribute") { css.textAlign = "justify"; css.textAlignLast = "justify"; }  // 배분 정렬 - 마지막 줄까지 양쪽
+    else if (align) css.textAlign = align;
     const lv = block.list ? (block.list.level || 0) + 1 : 0;
     const indent = (block.indent !== undefined ? block.indent : st.indent || 0) + lv * LIST_INDENT;
     if (indent) css.paddingLeft = indent + "mm";
+    const right = num("right") ? block.right : 0;  // 오른쪽 들여쓰기(mm)
+    if (right) css.paddingRight = right + "mm";
     const fill = block.fill !== undefined ? block.fill : st.fill;  // 문단 음영 - 배경색(상자처럼 보이게 안쪽 여백을 조금 둔다)
-    if (fill) { css.backgroundColor = ctx.color ? ctx.color(fill) : fill; css.paddingRight = "2mm"; css.paddingLeft = (indent + 2) + "mm"; css.paddingTop = "1mm"; css.paddingBottom = "1mm"; }
-    if (block.first !== undefined || st.first) css.textIndent = (block.first !== undefined ? block.first : st.first) + "mm";
+    if (fill) { css.backgroundColor = ctx.color ? ctx.color(fill) : fill; css.paddingRight = (right + 2) + "mm"; css.paddingLeft = (indent + 2) + "mm"; css.paddingTop = "1mm"; css.paddingBottom = "1mm"; }
+    if (num("firstCh") && block.firstCh) css.textIndent = block.firstCh + "em";  // 첫 줄 들여쓰기 · 내어쓰기(글자) - mm 보다 먼저
+    else if (block.first !== undefined || st.first) css.textIndent = (block.first !== undefined ? block.first : st.first) + "mm";
     return css;
   }
   /** 문단 요소 꾸미기 - 스타일·정렬·들여쓰기와 목록 머리 기호(::before 가 data-marker 를 그린다) */
@@ -208,6 +409,8 @@
     applyReserve(el, reserveOf(doc, block.id));
     applyFloat(el, floatOf(doc, block.id), !!block.list);
     el.classList.add("pg-p"); if (block.style) el.dataset.style = block.style;
+    for (const k of ["keepNext", "keepLines"]) { if (block[k] === true) el.dataset[k] = "1"; else delete el.dataset[k]; }  // 쪽 나눔(page-flow)이 읽는다 - 다음 문단과 함께 · 줄 나눔 금지
+    if (typeof block.bm === "string" && block.bm) { el.dataset.bm = block.bm; el.title = "책갈피: " + block.bm; } else if (el.dataset.bm) { delete el.dataset.bm; el.removeAttribute("title"); }  // 책갈피(문서 안 링크 · 상호 참조의 대상)
     if (block.list) { el.classList.add("pg-li"); el.dataset.marker = marker || ""; el.dataset.list = block.list.kind; if (block.list.done) el.classList.add("done"); }
   }
 
@@ -235,7 +438,9 @@
   function cellLook(td, c, ctx) {
     if (c.fill) td.style.backgroundColor = ctx && ctx.color ? ctx.color(c.fill) : c.fill;
     if (c.valign === "middle" || c.valign === "bottom") td.style.verticalAlign = c.valign;
-    if (typeof c.pad === "number" && c.pad >= 0) td.style.padding = c.pad + "mm";  // 그 칸만의 여백(표의 칸 여백을 덮어쓴다)
+    if (c.pads && typeof c.pads === "object") td.style.padding = ["t", "r", "b", "l"].map((k) => (+c.pads[k] >= 0 ? +c.pads[k] : 0) + "mm").join(" ");  // 네 변이 다른 칸 여백(pad 보다 먼저)
+    else if (typeof c.pad === "number" && c.pad >= 0) td.style.padding = c.pad + "mm";  // 그 칸만의 여백(표의 칸 여백을 덮어쓴다)
+    if (c.dir === "vert") td.style.writingMode = "vertical-rl";  // 칸 글 방향 - 세로(Word tbRl)
     // 칸별 테두리 - 변마다 none(선 없음) | thick(굵게). 적지 않은 변은 표의 테두리 그대로. 이웃 칸과 맞닿은 선은 none 이 이기고(hidden) 그다음 굵은 쪽이 이긴다(표의 선 겹침 규칙)
     const bd = c.border;
     if (bd) for (const s of ["top", "right", "bottom", "left"]) {
@@ -303,7 +508,8 @@
       if (b.w) img.style.width = b.w + "mm"; if (b.h) img.style.height = b.h + "mm";
       el.appendChild(img);
       if (b.caption) { const c = d.createElement("div"); c.className = "pg-caption"; c.textContent = b.caption; Object.assign(c.style, blockCss(doc, { style: "caption" }, ctx)); el.appendChild(c); }
-    } else if (b.type === "endnotes") { el = d.createElement("table"); el.className = "pg-endnotes"; fillEndnotes(el, doc, { ...ctx, document: d }); }  // 문서 끝 미주 묶음 - 글은 문서의 en 에서 그 자리에서 모은다
+    } else if (b.type === "toc") { el = d.createElement("table"); el.className = "pg-toc"; el.contentEditable = "false"; fillToc(el, doc, b, { ...ctx, document: d }); }  // 자동 목차 - 글은 제목 문단에서 그 자리에서 만든다
+    else if (b.type === "endnotes") { el = d.createElement("table"); el.className = "pg-endnotes"; fillEndnotes(el, doc, { ...ctx, document: d }); }  // 문서 끝 미주 묶음 - 글은 문서의 en 에서 그 자리에서 모은다
     else { el = d.createElement("div"); el.className = "pg-break " + (b.kind || "page"); el.dataset.label = { page: "쪽 나누기", column: "단 나누기", section: "구역 나누기" }[b.kind || "page"];
       if (b.kind === "section") { const c = b.columns || {}, n = c.count > 1 ? c.count : 1; el.dataset.cols = n; if (c.gap !== undefined) el.dataset.gap = c.gap; if (c.line && n > 1) el.dataset.line = "1";
         const wr = colRatio(c); if (wr) el.dataset.widths = wr.join(",");  // 너비가 다른 단 - 단마다 너비 비율(쪽 나눔이 읽는다)
@@ -487,6 +693,9 @@
 .nt-img > img { display: block; max-width: 100%; height: auto; user-select: none; }
 .nt-img-ch { position: absolute; left: 0; bottom: 0; width: 0; height: 0; overflow: hidden; font-size: 0; line-height: 0; color: transparent; user-select: none; pointer-events: none; }  /* 위치 셈용 U+FFFC - 보이지 않고 자리도 차지하지 않는다 */
 .nt-img.sel { outline: 2px solid var(--accent, #c8553d); outline-offset: 1px; }
+.nt-img.nt-fld { display: inline; line-height: inherit; max-width: none; white-space: nowrap; background: rgba(0, 0, 0, .07); border-radius: 1px; }  /* 필드(상호 참조 · 캡션 번호) - 값은 data-v(글 길이 1 그대로) · Word 의 필드 음영처럼 옅은 회색 */
+.nt-img.nt-fld::before { content: attr(data-v); }
+@media print { .nt-img.nt-fld { background: none; } }
 @media print { .nt-img.sel { outline: none; } }
 .pg-image { margin: 6pt 0; }
 .pg-image img { max-width: 100%; }
@@ -497,6 +706,17 @@
 [data-fn]::after, [data-en]::after { content: attr(data-fnn); vertical-align: super; font-size: .62em; line-height: 1; font-weight: 400; font-style: normal; text-decoration: none; color: var(--accent, #c8553d); margin-left: .5px; }
 [data-en]::after { content: attr(data-enn); }
 [data-fn][data-en]::after { content: attr(data-fnn) "," attr(data-enn); }  /* 한 조각에 각주와 미주가 같이 걸리면 둘 다(1,i) */
+.pg-toc { border-collapse: collapse; border-spacing: 0; width: 100%; table-layout: fixed; margin: 4pt 0 10pt; }
+.pg-toc td { border: 0; padding: 1.5pt 0; vertical-align: bottom; text-align: left; font-weight: 400; }
+.pg-toc .pg-toc-head td { font-size: 1.25em; font-weight: 700; padding-bottom: 6pt; }
+.pg-toc .pg-toc-t > div { display: flex; align-items: baseline; min-width: 0; }
+.pg-toc .pg-toc-txt { overflow-wrap: anywhere; }
+.pg-toc .pg-toc-lead { flex: 1 1 auto; min-width: 2em; margin: 0 3pt; border-bottom: 1.2px dotted #8a857d; transform: translateY(-.25em); }
+.pg-toc td.pg-toc-no { width: 3.6em; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pg-toc tr.pg-toc-item[data-lv="1"] { font-weight: 600; }
+.pg-toc .pg-toc-empty td { color: #999; font-style: italic; }
+#ed .pg-toc .pg-toc-item { cursor: pointer; } #ed .pg-toc .pg-toc-item:hover { background: rgba(0, 0, 0, .04); }
+@media print { #ed .pg-toc .pg-toc-item:hover { background: none; } .pg-toc .pg-toc-empty { display: none; } }
 .pg-endnotes { border-collapse: collapse; border-spacing: 0; width: 100%; table-layout: auto; margin: 14pt 0 0; font-size: 9pt; line-height: 1.4; color: #333; }
 .pg-endnotes td { border: 0; padding: 0; vertical-align: top; text-align: left; font-weight: 400; }
 .pg-en-rule { width: 33%; border-top: .5pt solid #8a857d; margin-bottom: 3pt; }  /* 구분선은 왼쪽 1/3 만(각주와 같다) */
@@ -525,5 +745,5 @@
 `;
   function injectCss(d) { d = d || document; if (d.getElementById("pg-css")) return; const s = d.createElement("style"); s.id = "pg-css"; s.textContent = CSS; d.head.appendChild(s); }
 
-  root.NexaPage = { SIZES, LIST_INDENT, pageBox, colRatio, styleOf, numberLabel, markers, blockCss, decorate, tableGrid, tableClass, tableLook, rowLook, bandOf, cellLook, reserveOf, applyReserve, rotBox, wrapBox, floatOf, floatX, floatY, floatStack, applyFloat, roman, endnoteList, fillEndnotes, blockEl, objectSvg, borderCss, shadowCss, effectCss, cropBox, cropImgCss, objectEl, renderInto, CSS, injectCss };
+  root.NexaPage = { SIZES, LIST_INDENT, pageBox, colRatio, styleOf, numberLabel, NUM_FMTS, fmtNum, listPat, pageLabel, markers, listCounts, fixStarts, pageBorderCss, countText, blockCss, decorate, tableGrid, tableClass, tableLook, rowLook, bandOf, cellLook, reserveOf, applyReserve, rotBox, wrapBox, floatOf, floatX, floatY, floatStack, applyFloat, roman, endnoteList, fillEndnotes, tocEntries, fillToc, setTocPages, tocExportBody, TOC_LEVELS, BM_RE, bodyBlocks, bookmarks, refTarget, seqNumbers, blockText, fillFields, fieldValue, pageRefTargets, blockEl, objectSvg, borderCss, shadowCss, effectCss, cropBox, cropImgCss, objectEl, renderInto, CSS, injectCss };
 })(typeof window !== "undefined" ? window : globalThis);

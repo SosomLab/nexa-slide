@@ -26,7 +26,7 @@ PG = [
     dict(name="  (준비) 아주 넓은 창(2600) - 넘침 없음 · 원래 화면 순서를 적어 둠", cdp=SIZE(2600),
          js=PG0 + "window.__full=VISK(); window.__prio=Object.fromEntries(window.__full.map(k=>[k,PR(k)])); return J({n:window.__full.length,pop:POPK().length,full:window.__full});", dump=True),
     dict(name="① 넓은 창에서는 ⋯ 숨김 · 넘침 창 비어 있음 · 모든 단위에 data-prio · 크기 칸(.nx-size)은 #selFont 바로 뒤(06b001b)",
-         js=PG0 + "const m=MORE(); const noP=window.__full.filter(k=>window.__prio[k]==null); const F=window.__full, fi=F.indexOf('#selFont'); return (!m||m.hidden)&&POPK().length===0&&noP.length===0&&fi>=0&&F[fi+1]==='nx-size'||J({more:m&&!m.hidden,pop:POPK(),noP,afterFont:F[fi+1]});"),
+         js=PG0 + "const m=MORE(); const noP=window.__full.filter(k=>window.__prio[k]==null).concat(POPK().filter(k=>PR(k)==null)); const F=window.__full, fi=F.indexOf('#selFont'); return (!m||m.hidden)&&POPK().length===0&&noP.length===0&&fi>=0&&F[fi+1]==='nx-size'||J({more:m&&!m.hidden,pop:POPK(),noP,afterFont:F[fi+1]});"),
     dict(name="② 1384 창 - 보이는 것: 글꼴 · 크기 · 서식 묶음(#fmtMarks: B I U S x² x₂ · 글자색/형광 분리형) · 정렬 왼쪽 · 가운데 · 오른쪽(양쪽 맞춤 prio 7 은 폭에 따라) · prio 9 · 8 은 모두 보임",
          cdp=SIZE(1384),
          js=PG0 + "const s=SNAP(); window.__s1384=s; const P=window.__prio; const hid9=s.pop.filter(k=>P[k]>=8); const fm=q('#fmtMarks'); const fmVis=fm&&!POP().contains(fm); const marks=fm?[...fm.querySelectorAll('[data-mark]')].map(b=>b.dataset.mark):[];"

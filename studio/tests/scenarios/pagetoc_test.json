@@ -1,0 +1,1506 @@
+{
+ "base": "http://127.0.0.1:5667",
+ "timeout": 600,
+ "pages": [
+  {
+   "url": "/studio/#tbltest/1",
+   "wait": 2500,
+   "steps": [
+    {
+     "name": "목차 시험 문서 만들기(zpagetoc - zzcmpage 를 본뜸 · 제목 1~4 · 쪽 나누기 둘 = 3쪽)",
+     "js": "const put=async(id,d)=>(await fetch('/api/deck/'+id+'?force=1',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)})).status;\nconst tp=await (await fetch('/api/deck/zzcmpage')).json(); delete tp.version;\nconst pg={...(tp.page||{}),header:{blocks:[]},footer:{blocks:[]},number:{show:false,pos:'footer-center'},first:null}; delete pg.even;\nconst d={...tp,id:'zpagetoc',title:\"목차 시험\",blocks:[{\"id\": \"a0\", \"type\": \"p\", \"runs\": [{\"t\": \"목차 시험 문서\"}], \"style\": \"title\"}, {\"id\": \"a1\", \"type\": \"p\", \"runs\": [{\"t\": \"머리 문단 - 이 뒤에 목차를 넣는다\"}]}, {\"id\": \"h1a\", \"type\": \"p\", \"runs\": [{\"t\": \"1장 시작\"}], \"style\": \"h1\"}, {\"id\": \"p1\", \"type\": \"p\", \"runs\": [{\"t\": \"첫 장 본문\"}]}, {\"id\": \"h2a\", \"type\": \"p\", \"runs\": [{\"t\": \"1.1 둘째 수준\"}], \"style\": \"h2\"}, {\"id\": \"h3a\", \"type\": \"p\", \"runs\": [{\"t\": \"1.1.1 셋째 수준\"}], \"style\": \"h3\"}, {\"id\": \"h4a\", \"type\": \"p\", \"runs\": [{\"t\": \"1.1.1.1 넷째 수준\"}], \"style\": \"h4\"}, {\"id\": \"br1\", \"type\": \"break\", \"kind\": \"page\"}, {\"id\": \"h1b\", \"type\": \"p\", \"runs\": [{\"t\": \"2장 가운데\"}], \"style\": \"h1\"}, {\"id\": \"p2\", \"type\": \"p\", \"runs\": [{\"t\": \"둘째 장 본문\"}]}, {\"id\": \"h2b\", \"type\": \"p\", \"runs\": [{\"t\": \"2.1 둘째 장 절\"}], \"style\": \"h2\"}, {\"id\": \"br2\", \"type\": \"break\", \"kind\": \"page\"}, {\"id\": \"h1c\", \"type\": \"p\", \"runs\": [{\"t\": \"3장 끝\"}], \"style\": \"h1\"}, {\"id\": \"h3b\", \"type\": \"p\", \"runs\": [{\"t\": \"3.0.1 셋째 장 셋째 수준\"}], \"style\": \"h3\"}, {\"id\": \"x3\", \"type\": \"p\", \"runs\": [{\"t\": \"제목으로 바꿀 문단\"}]}, {\"id\": \"z9\", \"type\": \"p\", \"runs\": [{\"t\": \"끝 문단\"}]}],objects:[],page:pg}; delete d.comments;\nsessionStorage.removeItem('ptc_imp');\nconst st=await put('zpagetoc',d); return st===200||JSON.stringify({st});"
+    }
+   ]
+  },
+  {
+   "url": "/studio/page.html?deck=zpagetoc",
+   "wait": 3000,
+   "steps": [
+    {
+     "name": "① 도구줄 [삽입](data-act=xref) › 목차 넣기 › 수준 메뉴 '제목 1~2 · 1~3 (기본) · 1~4 · 1~6' 중 1~3 → a1 뒤에 블록 {id,type:'toc'} + 빈 문단 · 머리 행 '목차' · 항목(data-bid · data-lv · 글) = 제목 1~3 일곱 개 · 쪽 번호 칸 = 제목 블록이 화면에서 놓인 쪽(#covers .pg-pagebox) = 1 1 1 2 2 3 3 · 3쪽 · 목차 글 편집 불가",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const qa=(s)=>[...document.querySelectorAll(s)]; const J=(o)=>JSON.stringify(o);\nconst pick=(o,ks)=>{const r={}; for(const k of ks) if(o&&o[k]!==undefined) r[k]=o[k]; return r;};\nconst post=async(body)=>{const r=await fetch('/api/decks',{method:'POST',headers:{'Content-Type':'application/json'},body:J(body)}); let j=null; try{j=await r.json();}catch(e){} return j||{st:r.status};};\nconst del=async(id)=>!!(await post({action:'delete',id})).ok;\nconst getDeck=async(id)=>await (await fetch('/api/deck/'+id,{cache:'no-store'})).json();\nconst b64e=(buf)=>{const u=new Uint8Array(buf); let s=''; for(let i=0;i<u.length;i+=0x8000) s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000)); return btoa(s);};\nconst keepImp=(id)=>{const a=JSON.parse(sessionStorage.getItem('ptc_imp')||'[]'); a.push(id); sessionStorage.setItem('ptc_imp',J(a));};\nconst dropImp=(id)=>{const a=JSON.parse(sessionStorage.getItem('ptc_imp')||'[]').filter(x=>x!==id); sessionStorage.setItem('ptc_imp',J(a));};\nconst menuBtn=(t)=>qa('.menu button').find(b=>b.textContent.includes(t))||null;\nconst hook=(mock)=>{ if(!window.__ptc){ window.__ptc={req:[],dl:[]}; const of=window.fetch; window.fetch=(u,o)=>{ const s=String(u&&u.url||u); if(s.includes('/api/export/')){ const h=(o&&o.headers)||{}; window.__ptc.req.push({u:s.replace(/^.*\\/api\\/export\\//,''),m:(o&&o.method)||'GET',body:o&&o.body!==undefined?o.body:null,ct:h['Content-Type']||null}); const m=window.__ptcMock; if(m) return new Promise(r=>setTimeout(()=>r(new Response(J(m),{status:200,headers:{'Content-Type':'application/json'}})),300)); } return of(u,o); };\n  const oc=HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click=function(){ if(this.hasAttribute('download')&&this.style.display==='none'){ window.__ptc.dl.push({href:this.getAttribute('href'),name:this.getAttribute('download')}); return; } return oc.call(this); }; }\n  window.__ptc.req=[]; window.__ptc.dl=[]; window.__ptcMock=mock||null; };\nawait until(()=>window.NexaPageEditor&&document.body.dataset.ready==='1'&&q('#ed [data-id=\"h1a\"]'),20000); await w(300);\nconst E=NexaPageEditor, S=E.S; const B=()=>S.deck.blocks; const blk=(id)=>B().find(b=>b.id===id); const el=(id)=>q('#ed > [data-id=\"'+id+'\"]');\nconst sel=async(id,a,id2,f)=>{E.ed.focus(); E.ed.select({id,off:a},{id:id2||id,off:f==null?a:f}); document.dispatchEvent(new Event('selectionchange')); await w(250);};\nconst dlg=()=>q('.dlg-back .dlg'); const dq=(s)=>q('.dlg-back '+s);\nconst tool=async(act)=>{const b=q('#tools [data-act=\"'+act+'\"]'); if(!b) throw new Error('도구줄에 '+act+' 없음'); b.click(); if(!await until(()=>dlg(),3000)) throw new Error(act+' 창이 안 열림 · 알림 '+((q('#toast')||{}).textContent||'')); await w(150); return dlg().getAttribute('aria-label');};\nconst setv=(s,v)=>{const x=dq(s); if(!x) throw new Error('창에 '+s+' 없음'); if(x.type==='checkbox') x.checked=!!v; else x.value=String(v); x.dispatchEvent(new Event('input',{bubbles:true})); x.dispatchEvent(new Event('change',{bubbles:true}));};\nconst okDlg=async()=>{dq('.foot .btn.primary').click(); await w(500); const e=(dq('.err')||{}).textContent||''; if(dlg()) throw new Error('창이 안 닫힘: '+e); await w(300);};\nconst saved=async()=>{await until(()=>!S.dirty,10000); await w(300);};\nconst txt=(b)=>(b.runs||[]).map(r=>r.t||'').join('');\nconst tocEl=()=>q('#ed > .pg-toc'); const tocB=()=>B().filter(b=>b.type==='toc');\nconst items=()=>qa('#ed > .pg-toc tr.pg-toc-item').map(tr=>({bid:tr.dataset.bid, lv:+tr.dataset.lv, t:((tr.querySelector('.pg-toc-txt')||{}).textContent||''), no:(tr.lastElementChild||{}).textContent||''}));\nconst ent=()=>items().map(i=>[i.bid,i.lv,i.t]); const nos=()=>items().map(i=>i.no);\nconst boxes=()=>qa('#covers .pg-pagebox');\nconst pageAt=(y)=>{let k=-1; boxes().forEach((b,i)=>{ if(b.getBoundingClientRect().top<=y+0.5) k=i; }); return k;};\nconst pageOf=(e)=>e?pageAt(e.getBoundingClientRect().top+1):-1;\nconst numOf=(k)=>{const b=boxes()[k]; const n=b&&b.querySelector('.pg-num'); return n?n.textContent.split(' / ')[0].trim():String(k+1);};\nconst pgBad=()=>items().map(i=>({bid:i.bid,got:i.no,k:pageOf(el(i.bid)),want:numOf(pageOf(el(i.bid)))})).filter(x=>x.k<0||x.got!==x.want);\nconst stable=async(ms)=>{let a='',n=0; const t0=Date.now(); while(Date.now()-t0<(ms||8000)){ const b=J(items())+'|'+boxes().length; if(b===a){ if(++n>=5) return true; } else {a=b; n=0;} await w(120);} return false;};\nconst ptab=async()=>{const t=q('#sideTabs [data-stab=\"props\"]'); if(t&&!t.classList.contains('on')){ t.click(); await until(()=>q('#sideTabs [data-stab=\"props\"].on'),3000); await w(200);} };\nconst pickToc=async()=>{const t=tocEl(); if(!t) throw new Error('목차 요소 없음'); const h=t.querySelector('tr.pg-toc-head td')||t; h.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true})); await w(200); await ptab(); return await until(()=>q('#sp-props [data-toc] select[data-tocn=\"levels\"]'),3000);};\nconst EXP=[[\"h1a\", 1, \"1장 시작\"], [\"h2a\", 2, \"1.1 둘째 수준\"], [\"h3a\", 3, \"1.1.1 셋째 수준\"], [\"h1b\", 1, \"2장 가운데\"], [\"h2b\", 2, \"2.1 둘째 장 절\"], [\"h1c\", 1, \"3장 끝\"], [\"h3b\", 3, \"3.0.1 셋째 장 셋째 수준\"]], NO=[\"1\", \"1\", \"1\", \"2\", \"2\", \"3\", \"3\"];\nawait sel('a1',2); const tb0=q('#tools [data-act=\"xref\"]'); if(!tb0) return '도구줄에 xref(삽입) 없음'; tb0.click();\nconst mt=await until(()=>menuBtn('목차 넣기'),3000); if(!mt) return J({menu:qa('.menu button').map(b=>b.textContent)}); mt.click(); await w(300);\nconst mb=await until(()=>menuBtn('제목 1~3'),3000); if(!mb) return J({menu:qa('.menu button').map(b=>b.textContent)}); const labs=qa('.menu button:not([data-back])').map(b=>b.textContent.trim()); mb.click();\nawait until(()=>tocEl()&&items().length,5000); await stable(); await saved();\nconst bs=B(), i=bs.findIndex(b=>b.type==='toc'), t=bs[i]||{};\nconst r={labs, keys:Object.keys(t).sort(), at:bs[i-1]&&bs[i-1].id, next:bs[i+1]&&bs[i+1].type==='p'&&!txt(bs[i+1]), n:tocB().length, head:((tocEl()||document).querySelector('tr.pg-toc-head')||{}).textContent, ent:ent(), nos:nos(), bad:pgBad(), pages:boxes().length, ce:(tocEl()||{}).contentEditable};\nreturn J(r.labs)===J(['제목 1~2','제목 1~3 (기본)','제목 1~4','제목 1~6'])&&J(r.keys)===J(['id','type'])&&r.at==='a1'&&r.next&&r.n===1&&r.head==='목차'&&J(r.ent)===J(EXP)&&J(r.nos)===J(NO)&&!r.bad.length&&r.pages===3&&r.ce==='false'||J(r);"
+    },
+    {
+     "name": "② 쪽 설정 - 쪽 번호 아래 가운데 · 꼴 I · 시작 3 → 목차 번호 III III III IV IV V V = 그 쪽 꼬리말 .pg-num 글",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const qa=(s)=>[...document.querySelectorAll(s)]; const J=(o)=>JSON.stringify(o);\nconst pick=(o,ks)=>{const r={}; for(const k of ks) if(o&&o[k]!==undefined) r[k]=o[k]; return r;};\nconst post=async(body)=>{const r=await fetch('/api/decks',{method:'POST',headers:{'Content-Type':'application/json'},body:J(body)}); let j=null; try{j=await r.json();}catch(e){} return j||{st:r.status};};\nconst del=async(id)=>!!(await post({action:'delete',id})).ok;\nconst getDeck=async(id)=>await (await fetch('/api/deck/'+id,{cache:'no-store'})).json();\nconst b64e=(buf)=>{const u=new Uint8Array(buf); let s=''; for(let i=0;i<u.length;i+=0x8000) s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000)); return btoa(s);};\nconst keepImp=(id)=>{const a=JSON.parse(sessionStorage.getItem('ptc_imp')||'[]'); a.push(id); sessionStorage.setItem('ptc_imp',J(a));};\nconst dropImp=(id)=>{const a=JSON.parse(sessionStorage.getItem('ptc_imp')||'[]').filter(x=>x!==id); sessionStorage.setItem('ptc_imp',J(a));};\nconst menuBtn=(t)=>qa('.menu button').find(b=>b.textContent.includes(t))||null;\nconst hook=(mock)=>{ if(!window.__ptc){ window.__ptc={req:[],dl:[]}; const of=window.fetch; window.fetch=(u,o)=>{ const s=String(u&&u.url||u); if(s.includes('/api/export/')){ const h=(o&&o.headers)||{}; window.__ptc.req.push({u:s.replace(/^.*\\/api\\/export\\//,''),m:(o&&o.method)||'GET',body:o&&o.body!==undefined?o.body:null,ct:h['Content-Type']||null}); const m=window.__ptcMock; if(m) return new Promise(r=>setTimeout(()=>r(new Response(J(m),{status:200,headers:{'Content-Type':'application/json'}})),300)); } return of(u,o); };\n  const oc=HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click=function(){ if(this.hasAttribute('download')&&this.style.display==='none'){ window.__ptc.dl.push({href:this.getAttribute('href'),name:this.getAttribute('download')}); return; } return oc.call(this); }; }\n  window.__ptc.req=[]; window.__ptc.dl=[]; window.__ptcMock=mock||null; };\nawait until(()=>window.NexaPageEditor&&document.body.dataset.ready==='1'&&q('#ed [data-id=\"h1a\"]'),20000); await w(300);\nconst E=NexaPageEditor, S=E.S; const B=()=>S.deck.blocks; const blk=(id)=>B().find(b=>b.id===id); const el=(id)=>q('#ed > [data-id=\"'+id+'\"]');\nconst sel=async(id,a,id2,f)=>{E.ed.focus(); E.ed.select({id,off:a},{id:id2||id,off:f==null?a:f}); document.dispatchEvent(new Event('selectionchange')); await w(250);};\nconst dlg=()=>q('.dlg-back .dlg'); const dq=(s)=>q('.dlg-back '+s);\nconst tool=async(act)=>{const b=q('#tools [data-act=\"'+act+'\"]'); if(!b) throw new Error('도구줄에 '+act+' 없음'); b.click(); if(!await until(()=>dlg(),3000)) throw new Error(act+' 창이 안 열림 · 알림 '+((q('#toast')||{}).textContent||'')); await w(150); return dlg().getAttribute('aria-label');};\nconst setv=(s,v)=>{const x=dq(s); if(!x) throw new Error('창에 '+s+' 없음'); if(x.type==='checkbox') x.checked=!!v; else x.value=String(v); x.dispatchEvent(new Event('input',{bubbles:true})); x.dispatchEvent(new Event('change',{bubbles:true}));};\nconst okDlg=async()=>{dq('.foot .btn.primary').click(); await w(500); const e=(dq('.err')||{}).textContent||''; if(dlg()) throw new Error('창이 안 닫힘: '+e); await w(300);};\nconst saved=async()=>{await until(()=>!S.dirty,10000); await w(300);};\nconst txt=(b)=>(b.runs||[]).map(r=>r.t||'').join('');\nconst tocEl=()=>q('#ed > .pg-toc'); const tocB=()=>B().filter(b=>b.type==='toc');\nconst items=()=>qa('#ed > .pg-toc tr.pg-toc-item').map(tr=>({bid:tr.dataset.bid, lv:+tr.dataset.lv, t:((tr.querySelector('.pg-toc-txt')||{}).textContent||''), no:(tr.lastElementChild||{}).textContent||''}));\nconst ent=()=>items().map(i=>[i.bid,i.lv,i.t]); const nos=()=>items().map(i=>i.no);\nconst boxes=()=>qa('#covers .pg-pagebox');\nconst pageAt=(y)=>{let k=-1; boxes().forEach((b,i)=>{ if(b.getBoundingClientRect().top<=y+0.5) k=i; }); return k;};\nconst pageOf=(e)=>e?pageAt(e.getBoundingClientRect().top+1):-1;\nconst numOf=(k)=>{const b=boxes()[k]; const n=b&&b.querySelector('.pg-num'); return n?n.textContent.split(' / ')[0].trim():String(k+1);};\nconst pgBad=()=>items().map(i=>({bid:i.bid,got:i.no,k:pageOf(el(i.bid)),want:numOf(pageOf(el(i.bid)))})).filter(x=>x.k<0||x.got!==x.want);\nconst stable=async(ms)=>{let a='',n=0; const t0=Date.now(); while(Date.now()-t0<(ms||8000)){ const b=J(items())+'|'+boxes().length; if(b===a){ if(++n>=5) return true; } else {a=b; n=0;} await w(120);} return false;};\nconst ptab=async()=>{const t=q('#sideTabs [data-stab=\"props\"]'); if(t&&!t.classList.contains('on')){ t.click(); await until(()=>q('#sideTabs [data-stab=\"props\"].on'),3000); await w(200);} };\nconst pickToc=async()=>{const t=tocEl(); if(!t) throw new Error('목차 요소 없음'); const h=t.querySelector('tr.pg-toc-head td')||t; h.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true})); await w(200); await ptab(); return await until(()=>q('#sp-props [data-toc] select[data-tocn=\"levels\"]'),3000);};\nconst NO=[\"III\", \"III\", \"III\", \"IV\", \"IV\", \"V\", \"V\"];\nawait sel('p1',0); const lab=await tool('setup'); setv('#psNum','footer-center'); setv('#psNumFmt','upperRoman'); setv('#psNumStart',3); await okDlg();\nawait until(()=>items().length&&items()[0].no==='III',6000); await stable(); await saved();\nconst r={lab, num:pick(S.deck.page.number,['show','pos','fmt','start']), nos:nos(), bad:pgBad(), pgn:boxes().map((b,k)=>numOf(k))};\nreturn lab==='쪽 설정'&&J(r.num)===J({show:true,pos:'footer-center',fmt:'upperRoman',start:3})&&J(r.nos)===J(NO)&&!r.bad.length&&J(r.pgn)===J(['III','IV','V'])||J(r);"
+    },
+    {
+     "name": "③ h2a 끝에서 실제 입력 ' 고침' → 항목 글 바로 '1.1 둘째 수준 고침' · x3 를 제목 2 로(#selStyle) → 항목 하나 더(x3 · 수준 2 · V) · 번호 = 화면 쪽",
+     "pre": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const qa=(s)=>[...document.querySelectorAll(s)]; const J=(o)=>JSON.stringify(o);\nconst pick=(o,ks)=>{const r={}; for(const k of ks) if(o&&o[k]!==undefined) r[k]=o[k]; return r;};\nconst post=async(body)=>{const r=await fetch('/api/decks',{method:'POST',headers:{'Content-Type':'application/json'},body:J(body)}); let j=null; try{j=await r.json();}catch(e){} return j||{st:r.status};};\nconst del=async(id)=>!!(await post({action:'delete',id})).ok;\nconst getDeck=async(id)=>await (await fetch('/api/deck/'+id,{cache:'no-store'})).json();\nconst b64e=(buf)=>{const u=new Uint8Array(buf); let s=''; for(let i=0;i<u.length;i+=0x8000) s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000)); return btoa(s);};\nconst keepImp=(id)=>{const a=JSON.parse(sessionStorage.getItem('ptc_imp')||'[]'); a.push(id); sessionStorage.setItem('ptc_imp',J(a));};\nconst dropImp=(id)=>{const a=JSON.parse(sessionStorage.getItem('ptc_imp')||'[]').filter(x=>x!==id); sessionStorage.setItem('ptc_imp',J(a));};\nconst menuBtn=(t)=>qa('.menu button').find(b=>b.textContent.includes(t))||null;\nconst hook=(mock)=>{ if(!window.__ptc){ window.__ptc={req:[],dl:[]}; const of=window.fetch; window.fetch=(u,o)=>{ const s=String(u&&u.url||u); if(s.includes('/api/export/')){ const h=(o&&o.headers)||{}; window.__ptc.req.push({u:s.replace(/^.*\\/api\\/export\\//,''),m:(o&&o.method)||'GET',body:o&&o.body!==undefined?o.body:null,ct:h['Content-Type']||null}); const m=window.__ptcMock; if(m) return new Promise(r=>setTimeout(()=>r(new Response(J(m),{status:200,headers:{'Content-Type':'application/json'}})),300)); } return of(u,o); };\n  const oc=HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click=function(){ if(this.hasAttribute('download')&&this.style.display==='none'){ window.__ptc.dl.push({href:this.getAttribute('href'),name:this.getAttribute('download')}); return; } return oc.call(this); }; }\n  window.__ptc.req=[]; window.__ptc.dl=[]; window.__ptcMock=mock||null; };\nawait until(()=>window.NexaPageEditor&&document.body.dataset.ready==='1'&&q('#ed [data-id=\"h1a\"]'),20000); await w(300);\nconst E=NexaPageEditor, S=E.S; const B=()=>S.deck.blocks; const blk=(id)=>B().find(b=>b.id===id); const el=(id)=>q('#ed > [data-id=\"'+id+'\"]');\nconst sel=async(id,a,id2,f)=>{E.ed.focus(); E.ed.select({id,off:a},{id:id2||id,off:f==null?a:f}); document.dispatchEvent(new Event('selectionchange')); await w(250);};\nconst dlg=()=>q('.dlg-back .dlg'); const dq=(s)=>q('.dlg-back '+s);\nconst tool=async(act)=>{const b=q('#tools [data-act=\"'+act+'\"]'); if(!b) throw new Error('도구줄에 '+act+' 없음'); b.click(); if(!await until(()=>dlg(),3000)) throw new Error(act+' 창이 안 열림 · 알림 '+((q('#toast')||{}).textContent||'')); await w(150); return dlg().getAttribute('aria-label');};\nconst setv=(s,v)=>{const x=dq(s); if(!x) throw new Error('창에 '+s+' 없음'); if(x.type==='checkbox') x.checked=!!v; else x.value=String(v); x.dispatchEvent(new Event('input',{bubbles:true})); x.dispatchEvent(new Event('change',{bubbles:true}));};\nconst okDlg=async()=>{dq('.foot .btn.primary').click(); await w(500); const e=(dq('.err')||{}).textContent||''; if(dlg()) throw new Error('창이 안 닫힘: '+e); await w(300);};\nconst saved=async()=>{await until(()=>!S.dirty,10000); await w(300);};\nconst txt=(b)=>(b.runs||[]).map(r=>r.t||'').join('');\nconst tocEl=()=>q('#ed > .pg-toc'); const tocB=()=>B().filter(b=>b.type==='toc');\nconst items=()=>qa('#ed > .pg-toc tr.pg-toc-item').map(tr=>({bid:tr.dataset.bid, lv:+tr.dataset.lv, t:((tr.querySelector('.pg-toc-txt')||{}).textContent||''), no:(tr.lastElementChild||{}).textContent||''}));\nconst ent=()=>items().map(i=>[i.bid,i.lv,i.t]); const nos=()=>items().map(i=>i.no);\nconst boxes=()=>qa('#covers .pg-pagebox');\nconst pageAt=(y)=>{let k=-1; boxes().forEach((b,i)=>{ if(b.getBoundingClientRect().top<=y+0.5) k=i; }); return k;};\nconst pageOf=(e)=>e?pageAt(e.getBoundingClientRect().top+1):-1;\nconst numOf=(k)=>{const b=boxes()[k]; const n=b&&b.querySelector('.pg-num'); return n?n.textContent.split(' / ')[0].trim():String(k+1);};\nconst pgBad=()=>items().map(i=>({bid:i.bid,got:i.no,k:pageOf(el(i.bid)),want:numOf(pageOf(el(i.bid)))})).filter(x=>x.k<0||x.got!==x.want);\nconst stable=async(ms)=>{let a='',n=0; const t0=Date.now(); while(Date.now()-t0<(ms||8000)){ const b=J(items())+'|'+boxes().length; if(b===a){ if(++n>=5) return true; } else {a=b; n=0;} await w(120);} return false;};\nconst ptab=async()=>{const t=q('#sideTabs [data-stab=\"props\"]'); if(t&&!t.classList.contains('on')){ t.click(); await until(()=>q('#sideTabs [data-stab=\"props\"].on'),3000); await w(200);} };\nconst pickToc=async()=>{const t=tocEl(); if(!t) throw new Error('목차 요소 없음'); const h=t.querySelector('tr.pg-toc-head td')||t; h.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true})); await w(200); await ptab(); return await until(()=>q('#sp-props [data-toc] select[data-tocn=\"levels\"]'),3000);};\nawait sel('h2a',txt(blk('h2a')).length); return true;",
+     "cdp": [
+      {
+       "method": "Input.insertText",
+       "params": {
+        "text": " 고침"
+       },
+       "wait": 600
+      }
+     ],
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const qa=(s)=>[...document.querySelectorAll(s)]; const J=(o)=>JSON.stringify(o);\nconst pick=(o,ks)=>{const r={}; for(const k of ks) if(o&&o[k]!==undefined) r[k]=o[k]; return r;};\nconst post=async(body)=>{const r=await fetch('/api/decks',{method:'POST',headers:{'Content-Type':'application/json'},body:J(body)}); let j=null; try{j=await r.json();}catch(e){} return j||{st:r.status};};\nconst del=async(id)=>!!(await post({action:'delete',id})).ok;\nconst getDeck=async(id)=>await (await fetch('/api/deck/'+id,{cache:'no-store'})).json();\nconst b64e=(buf)=>{const u=new Uint8Array(buf); let s=''; for(let i=0;i<u.length;i+=0x8000) s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000)); return btoa(s);};\nconst keepImp=(id)=>{const a=JSON.parse(sessionStorage.getItem('ptc_imp')||'[]'); a.push(id); sessionStorage.setItem('ptc_imp',J(a));};\nconst dropImp=(id)=>{const a=JSON.parse(sessionStorage.getItem('ptc_imp')||'[]').filter(x=>x!==id); sessionStorage.setItem('ptc_imp',J(a));};\nconst menuBtn=(t)=>qa('.menu button').find(b=>b.textContent.includes(t))||null;\nconst hook=(mock)=>{ if(!window.__ptc){ window.__ptc={req:[],dl:[]}; const of=window.fetch; window.fetch=(u,o)=>{ const s=String(u&&u.url||u); if(s.includes('/api/export/')){ const h=(o&&o.headers)||{}; window.__ptc.req.push({u:s.replace(/^.*\\/api\\/export\\//,''),m:(o&&o.method)||'GET',body:o&&o.body!==undefined?o.body:null,ct:h['Content-Type']||null}); const m=window.__ptcMock; if(m) return new Promise(r=>setTimeout(()=>r(new Response(J(m),{status:200,headers:{'Content-Type':'application/json'}})),300)); } return of(u,o); };\n  const oc=HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click=function(){ if(this.hasAttribute('download')&&this.style.display==='none'){ window.__ptc.dl.push({href:this.getAttribute('href'),name:this.getAttribute('download')}); return; } return oc.call(this); }; }\n  window.__ptc.req=[]; window.__ptc.dl=[]; window.__ptcMock=mock||null; };\nawait until(()=>window.NexaPageEditor&&document.body.dataset.ready==='1'&&q('#ed [data-id=\"h1a\"]'),20000); await w(300);\nconst E=NexaPageEditor, S=E.S; const B=()=>S.deck.blocks; const blk=(id)=>B().find(b=>b.id===id); const el=(id)=>q('#ed > [data-id=\"'+id+'\"]');\nconst sel=async(id,a,id2,f)=>{E.ed.focus(); E.ed.select({id,off:a},{id:id2||id,off:f==null?a:f}); document.dispatchEvent(new Event('selectionchange')); await w(250);};\nconst dlg=()=>q('.dlg-back .dlg'); const dq=(s)=>q('.dlg-back '+s);\nconst tool=async(act)=>{const b=q('#tools [data-act=\"'+act+'\"]'); if(!b) throw new Error('도구줄에 '+act+' 없음'); b.click(); if(!await until(()=>dlg(),3000)) throw new Error(act+' 창이 안 열림 · 알림 '+((q('#toast')||{}).textContent||'')); await w(150); return dlg().getAttribute('aria-label');};\nconst setv=(s,v)=>{const x=dq(s); if(!x) throw new Error('창에 '+s+' 없음'); if(x.type==='checkbox') x.checked=!!v; else x.value=String(v); x.dispatchEvent(new Event('input',{bubbles:true})); x.dispatchEvent(new Event('change',{bubbles:true}));};\nconst okDlg=async()=>{dq('.foot .btn.primary').click(); await w(500); const e=(dq('.err')||{}).textContent||''; if(dlg()) throw new Error('창이 안 닫힘: '+e); await w(300);};\nconst saved=async()=>{await until(()=>!S.dirty,10000); await w(300);};\nconst txt=(b)=>(b.runs||[]).map(r=>r.t||'').join('');\nconst tocEl=()=>q('#ed > .pg-toc'); const tocB=()=>B().filter(b=>b.type==='toc');\nconst items=()=>qa('#ed > .pg-toc tr.pg-toc-item').map(tr=>({bid:tr.dataset.bid, lv:+tr.dataset.lv, t:((tr.querySelector('.pg-toc-txt')||{}).textContent||''), no:(tr.lastElementChild||{}).textContent||''}));\nconst ent=()=>items().map(i=>[i.bid,i.lv,i.t]); const nos=()=>items().map(i=>i.no);\nconst boxes=()=>qa('#covers .pg-pagebox');\nconst pageAt=(y)=>{let k=-1; boxes().forEach((b,i)=>{ if(b.getBoundingClientRect().top<=y+0.5) k=i; }); return k;};\nconst pageOf=(e)=>e?pageAt(e.getBoundingClientRect().top+1):-1;\nconst numOf=(k)=>{const b=boxes()[k]; const n=b&&b.querySelector('.pg-num'); return n?n.textContent.split(' / ')[0].trim():String(k+1);};\nconst pgBad=()=>items().map(i=>({bid:i.bid,got:i.no,k:pageOf(el(i.bid)),want:numOf(pageOf(el(i.bid)))})).filter(x=>x.k<0||x.got!==x.want);\nconst stable=async(ms)=>{let a='',n=0; const t0=Date.now(); while(Date.now()-t0<(ms||8000)){ const b=J(items())+'|'+boxes().length; if(b===a){ if(++n>=5) return true; } else {a=b; n=0;} await w(120);} return false;};\nconst ptab=async()=>{const t=q('#sideTabs [data-stab=\"props\"]'); if(t&&!t.classList.contains('on')){ t.click(); await until(()=>q('#sideTabs [data-stab=\"props\"].on'),3000); await w(200);} };\nconst pickToc=async()=>{const t=tocEl(); if(!t) throw new Error('목차 요소 없음'); const h=t.querySelector('tr.pg-toc-head td')||t; h.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true})); await w(200); await ptab(); return await until(()=>q('#sp-props [data-toc] select[data-tocn=\"levels\"]'),3000);};\nconst EXP=[[\"h1a\", 1, \"1장 시작\"], [\"h2a\", 2, \"1.1 둘째 수준 고침\"], [\"h3a\", 3, \"1.1.1 셋째 수준\"], [\"h1b\", 1, \"2장 가운데\"], [\"h2b\", 2, \"2.1 둘째 장 절\"], [\"h1c\", 1, \"3장 끝\"], [\"h3b\", 3, \"3.0.1 셋째 장 셋째 수준\"], [\"x3\", 2, \"제목으로 바꿀 문단\"]], NO=[\"III\", \"III\", \"III\", \"IV\", \"IV\", \"V\", \"V\", \"V\"];\nconst a=await until(()=>items().some(i=>i.bid==='h2a'&&i.t==='1.1 둘째 수준 고침'),2000); const t1=txt(blk('h2a'));\nawait sel('x3',1); const ss=q('#selStyle'); if(!ss) return 'selStyle 없음'; ss.value='h2'; ss.dispatchEvent(new Event('change',{bubbles:true}));\nconst b=await until(()=>items().some(i=>i.bid==='x3'),2000); await stable(); await saved();\nconst r={a:!!a, t1, b:!!b, st:blk('x3').style, ent:ent(), nos:nos(), bad:pgBad()};\nreturn r.a&&t1==='1.1 둘째 수준 고침'&&r.b&&r.st==='h2'&&J(r.ent)===J(EXP)&&J(r.nos)===J(NO)&&!r.bad.length||J(r);"
+    },
+    {
+     "name": "④ z9 끝에서 실제 Enter + 글 42번 → 범위를 제목 2 로 → 항목 50개 · 목차가 쪽을 넘어 행 단위로 나뉨(tr.pg-gaprow · 쪽 경계에 걸친 행 없음 · 쪽 차례 그대로) · 제목 행 되풀이 없음(pg-headrep 0) · 모든 번호 = 그 제목이 놓인 쪽의 꼬리말 번호",
+     "pre": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const qa=(s)=>[...document.querySelectorAll(s)]; const J=(o)=>JSON.stringify(o);\nconst pick=(o,ks)=>{const r={}; for(const k of ks) if(o&&o[k]!==undefined) r[k]=o[k]; return r;};\nconst post=async(body)=>{const r=await fetch('/api/decks',{method:'POST',headers:{'Content-Type':'application/json'},body:J(body)}); let j=null; try{j=await r.json();}catch(e){} return j||{st:r.status};};\nconst del=async(id)=>!!(await post({action:'delete',id})).ok;\nconst getDeck=async(id)=>await (await fetch('/api/deck/'+id,{cache:'no-store'})).json();\nconst b64e=(buf)=>{const u=new Uint8Array(buf); let s=''; for(let i=0;i<u.length;i+=0x8000) s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000)); return btoa(s);};\nconst keepImp=(id)=>{const a=JSON.parse(sessionStorage.getItem('ptc_imp')||'[]'); a.push(id); sessionStorage.setItem('ptc_imp',J(a));};\nconst dropImp=(id)=>{const a=JSON.parse(sessionStorage.getItem('ptc_imp')||'[]').filter(x=>x!==id); sessionStorage.setItem('ptc_imp',J(a));};\nconst menuBtn=(t)=>qa('.menu button').find(b=>b.textContent.includes(t))||null;\nconst hook=(mock)=>{ if(!window.__ptc){ window.__ptc={req:[],dl:[]}; const of=window.fetch; window.fetch=(u,o)=>{ const s=String(u&&u.url||u); if(s.includes('/api/export/')){ const h=(o&&o.headers)||{}; window.__ptc.req.push({u:s.replace(/^.*\\/api\\/export\\//,''),m:(o&&o.method)||'GET',body:o&&o.body!==undefined?o.body:null,ct:h['Content-Type']||null}); const m=window.__ptcMock; if(m) return new Promise(r=>setTimeout(()=>r(new Response(J(m),{status:200,headers:{'Content-Type':'application/json'}})),300)); } return of(u,o); };\n  const oc=HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click=function(){ if(this.hasAttribute('download')&&this.style.display==='none'){ window.__ptc.dl.push({href:this.getAttribute('href'),name:this.getAttribute('download')}); return; } return oc.call(this); }; }\n  window.__ptc.req=[]; window.__ptc.dl=[]; window.__ptcMock=mock||null; };\nawait until(()=>window.NexaPageEditor&&document.body.dataset.ready==='1'&&q('#ed [data-id=\"h1a\"]'),20000); await w(300);\nconst E=NexaPageEditor, S=E.S; const B=()=>S.deck.blocks; const blk=(id)=>B().find(b=>b.id===id); const el=(id)=>q('#ed > [data-id=\"'+id+'\"]');\nconst sel=async(id,a,id2,f)=>{E.ed.focus(); E.ed.select({id,off:a},{id:id2||id,off:f==null?a:f}); document.dispatchEvent(new Event('selectionchange')); await w(250);};\nconst dlg=()=>q('.dlg-back .dlg'); const dq=(s)=>q('.dlg-back '+s);\nconst tool=async(act)=>{const b=q('#tools [data-act=\"'+act+'\"]'); if(!b) throw new Error('도구줄에 '+act+' 없음'); b.click(); if(!await until(()=>dlg(),3000)) throw new Error(act+' 창이 안 열림 · 알림 '+((q('#toast')||{}).textContent||'')); await w(150); return dlg().getAttribute('aria-label');};\nconst setv=(s,v)=>{const x=dq(s); if(!x) throw new Error('창에 '+s+' 없음'); if(x.type==='checkbox') x.checked=!!v; else x.value=String(v); x.dispatchEvent(new Event('input',{bubbles:true})); x.dispatchEvent(new Event('change',{bubbles:true}));};\nconst okDlg=async()=>{dq('.foot .btn.primary').click(); await w(500); const e=(dq('.err')||{}).textContent||''; if(dlg()) throw new Error('창이 안 닫힘: '+e); await w(300);};\nconst saved=async()=>{await until(()=>!S.dirty,10000); await w(300);};\nconst txt=(b)=>(b.runs||[]).map(r=>r.t||'').join('');\nconst tocEl=()=>q('#ed > .pg-toc'); const tocB=()=>B().filter(b=>b.type==='toc');\nconst items=()=>qa('#ed > .pg-toc tr.pg-toc-item').map(tr=>({bid:tr.dataset.bid, lv:+tr.dataset.lv, t:((tr.querySelector('.pg-toc-txt')||{}).textContent||''), no:(tr.lastElementChild||{}).textContent||''}));\nconst ent=()=>items().map(i=>[i.bid,i.lv,i.t]); const nos=()=>items().map(i=>i.no);\nconst boxes=()=>qa('#covers .pg-pagebox');\nconst pageAt=(y)=>{let k=-1; boxes().forEach((b,i)=>{ if(b.getBoundingClientRect().top<=y+0.5) k=i; }); return k;};\nconst pageOf=(e)=>e?pageAt(e.getBoundingClientRect().top+1):-1;\nconst numOf=(k)=>{const b=boxes()[k]; const n=b&&b.querySelector('.pg-num'); return n?n.textContent.split(' / ')[0].trim():String(k+1);};\nconst pgBad=()=>items().map(i=>({bid:i.bid,got:i.no,k:pageOf(el(i.bid)),want:numOf(pageOf(el(i.bid)))})).filter(x=>x.k<0||x.got!==x.want);\nconst stable=async(ms)=>{let a='',n=0; const t0=Date.now(); while(Date.now()-t0<(ms||8000)){ const b=J(items())+'|'+boxes().length; if(b===a){ if(++n>=5) return true; } else {a=b; n=0;} await w(120);} return false;};\nconst ptab=async()=>{const t=q('#sideTabs [data-stab=\"props\"]'); if(t&&!t.classList.contains('on')){ t.click(); await until(()=>q('#sideTabs [data-stab=\"props\"].on'),3000); await w(200);} };\nconst pickToc=async()=>{const t=tocEl(); if(!t) throw new Error('목차 요소 없음'); const h=t.querySelector('tr.pg-toc-head td')||t; h.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true})); await w(200); await ptab(); return await until(()=>q('#sp-props [data-toc] select[data-tocn=\"levels\"]'),3000);};\nawait sel('z9',txt(blk('z9')).length); return true;",
+     "cdp": [
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyDown",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0,
+        "text": "\r"
+       },
+       "wait": 20
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0
+       },
+       "wait": 120
+      },
+      {
+       "method": "Input.insertText",
+       "params": {
+        "text": "추가 제목 01"
+       },
+       "wait": 60
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyDown",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0,
+        "text": "\r"
+       },
+       "wait": 20
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0
+       },
+       "wait": 120
+      },
+      {
+       "method": "Input.insertText",
+       "params": {
+        "text": "추가 제목 02"
+       },
+       "wait": 60
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyDown",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0,
+        "text": "\r"
+       },
+       "wait": 20
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0
+       },
+       "wait": 120
+      },
+      {
+       "method": "Input.insertText",
+       "params": {
+        "text": "추가 제목 03"
+       },
+       "wait": 60
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyDown",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0,
+        "text": "\r"
+       },
+       "wait": 20
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0
+       },
+       "wait": 120
+      },
+      {
+       "method": "Input.insertText",
+       "params": {
+        "text": "추가 제목 04"
+       },
+       "wait": 60
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyDown",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0,
+        "text": "\r"
+       },
+       "wait": 20
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0
+       },
+       "wait": 120
+      },
+      {
+       "method": "Input.insertText",
+       "params": {
+        "text": "추가 제목 05"
+       },
+       "wait": 60
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyDown",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0,
+        "text": "\r"
+       },
+       "wait": 20
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0
+       },
+       "wait": 120
+      },
+      {
+       "method": "Input.insertText",
+       "params": {
+        "text": "추가 제목 06"
+       },
+       "wait": 60
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyDown",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0,
+        "text": "\r"
+       },
+       "wait": 20
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0
+       },
+       "wait": 120
+      },
+      {
+       "method": "Input.insertText",
+       "params": {
+        "text": "추가 제목 07"
+       },
+       "wait": 60
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyDown",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0,
+        "text": "\r"
+       },
+       "wait": 20
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0
+       },
+       "wait": 120
+      },
+      {
+       "method": "Input.insertText",
+       "params": {
+        "text": "추가 제목 08"
+       },
+       "wait": 60
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyDown",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0,
+        "text": "\r"
+       },
+       "wait": 20
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0
+       },
+       "wait": 120
+      },
+      {
+       "method": "Input.insertText",
+       "params": {
+        "text": "추가 제목 09"
+       },
+       "wait": 60
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyDown",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0,
+        "text": "\r"
+       },
+       "wait": 20
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0
+       },
+       "wait": 120
+      },
+      {
+       "method": "Input.insertText",
+       "params": {
+        "text": "추가 제목 10"
+       },
+       "wait": 60
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyDown",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0,
+        "text": "\r"
+       },
+       "wait": 20
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0
+       },
+       "wait": 120
+      },
+      {
+       "method": "Input.insertText",
+       "params": {
+        "text": "추가 제목 11"
+       },
+       "wait": 60
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyDown",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0,
+        "text": "\r"
+       },
+       "wait": 20
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0
+       },
+       "wait": 120
+      },
+      {
+       "method": "Input.insertText",
+       "params": {
+        "text": "추가 제목 12"
+       },
+       "wait": 60
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyDown",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0,
+        "text": "\r"
+       },
+       "wait": 20
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0
+       },
+       "wait": 120
+      },
+      {
+       "method": "Input.insertText",
+       "params": {
+        "text": "추가 제목 13"
+       },
+       "wait": 60
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyDown",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0,
+        "text": "\r"
+       },
+       "wait": 20
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0
+       },
+       "wait": 120
+      },
+      {
+       "method": "Input.insertText",
+       "params": {
+        "text": "추가 제목 14"
+       },
+       "wait": 60
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyDown",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0,
+        "text": "\r"
+       },
+       "wait": 20
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0
+       },
+       "wait": 120
+      },
+      {
+       "method": "Input.insertText",
+       "params": {
+        "text": "추가 제목 15"
+       },
+       "wait": 60
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyDown",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0,
+        "text": "\r"
+       },
+       "wait": 20
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0
+       },
+       "wait": 120
+      },
+      {
+       "method": "Input.insertText",
+       "params": {
+        "text": "추가 제목 16"
+       },
+       "wait": 60
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyDown",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0,
+        "text": "\r"
+       },
+       "wait": 20
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0
+       },
+       "wait": 120
+      },
+      {
+       "method": "Input.insertText",
+       "params": {
+        "text": "추가 제목 17"
+       },
+       "wait": 60
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyDown",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0,
+        "text": "\r"
+       },
+       "wait": 20
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0
+       },
+       "wait": 120
+      },
+      {
+       "method": "Input.insertText",
+       "params": {
+        "text": "추가 제목 18"
+       },
+       "wait": 60
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyDown",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0,
+        "text": "\r"
+       },
+       "wait": 20
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0
+       },
+       "wait": 120
+      },
+      {
+       "method": "Input.insertText",
+       "params": {
+        "text": "추가 제목 19"
+       },
+       "wait": 60
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyDown",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0,
+        "text": "\r"
+       },
+       "wait": 20
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0
+       },
+       "wait": 120
+      },
+      {
+       "method": "Input.insertText",
+       "params": {
+        "text": "추가 제목 20"
+       },
+       "wait": 60
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyDown",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0,
+        "text": "\r"
+       },
+       "wait": 20
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0
+       },
+       "wait": 120
+      },
+      {
+       "method": "Input.insertText",
+       "params": {
+        "text": "추가 제목 21"
+       },
+       "wait": 60
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyDown",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0,
+        "text": "\r"
+       },
+       "wait": 20
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0
+       },
+       "wait": 120
+      },
+      {
+       "method": "Input.insertText",
+       "params": {
+        "text": "추가 제목 22"
+       },
+       "wait": 60
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyDown",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0,
+        "text": "\r"
+       },
+       "wait": 20
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0
+       },
+       "wait": 120
+      },
+      {
+       "method": "Input.insertText",
+       "params": {
+        "text": "추가 제목 23"
+       },
+       "wait": 60
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyDown",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0,
+        "text": "\r"
+       },
+       "wait": 20
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0
+       },
+       "wait": 120
+      },
+      {
+       "method": "Input.insertText",
+       "params": {
+        "text": "추가 제목 24"
+       },
+       "wait": 60
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyDown",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0,
+        "text": "\r"
+       },
+       "wait": 20
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0
+       },
+       "wait": 120
+      },
+      {
+       "method": "Input.insertText",
+       "params": {
+        "text": "추가 제목 25"
+       },
+       "wait": 60
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyDown",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0,
+        "text": "\r"
+       },
+       "wait": 20
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0
+       },
+       "wait": 120
+      },
+      {
+       "method": "Input.insertText",
+       "params": {
+        "text": "추가 제목 26"
+       },
+       "wait": 60
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyDown",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0,
+        "text": "\r"
+       },
+       "wait": 20
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0
+       },
+       "wait": 120
+      },
+      {
+       "method": "Input.insertText",
+       "params": {
+        "text": "추가 제목 27"
+       },
+       "wait": 60
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyDown",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0,
+        "text": "\r"
+       },
+       "wait": 20
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0
+       },
+       "wait": 120
+      },
+      {
+       "method": "Input.insertText",
+       "params": {
+        "text": "추가 제목 28"
+       },
+       "wait": 60
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyDown",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0,
+        "text": "\r"
+       },
+       "wait": 20
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0
+       },
+       "wait": 120
+      },
+      {
+       "method": "Input.insertText",
+       "params": {
+        "text": "추가 제목 29"
+       },
+       "wait": 60
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyDown",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0,
+        "text": "\r"
+       },
+       "wait": 20
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0
+       },
+       "wait": 120
+      },
+      {
+       "method": "Input.insertText",
+       "params": {
+        "text": "추가 제목 30"
+       },
+       "wait": 60
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyDown",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0,
+        "text": "\r"
+       },
+       "wait": 20
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0
+       },
+       "wait": 120
+      },
+      {
+       "method": "Input.insertText",
+       "params": {
+        "text": "추가 제목 31"
+       },
+       "wait": 60
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyDown",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0,
+        "text": "\r"
+       },
+       "wait": 20
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0
+       },
+       "wait": 120
+      },
+      {
+       "method": "Input.insertText",
+       "params": {
+        "text": "추가 제목 32"
+       },
+       "wait": 60
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyDown",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0,
+        "text": "\r"
+       },
+       "wait": 20
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0
+       },
+       "wait": 120
+      },
+      {
+       "method": "Input.insertText",
+       "params": {
+        "text": "추가 제목 33"
+       },
+       "wait": 60
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyDown",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0,
+        "text": "\r"
+       },
+       "wait": 20
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0
+       },
+       "wait": 120
+      },
+      {
+       "method": "Input.insertText",
+       "params": {
+        "text": "추가 제목 34"
+       },
+       "wait": 60
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyDown",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0,
+        "text": "\r"
+       },
+       "wait": 20
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0
+       },
+       "wait": 120
+      },
+      {
+       "method": "Input.insertText",
+       "params": {
+        "text": "추가 제목 35"
+       },
+       "wait": 60
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyDown",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0,
+        "text": "\r"
+       },
+       "wait": 20
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0
+       },
+       "wait": 120
+      },
+      {
+       "method": "Input.insertText",
+       "params": {
+        "text": "추가 제목 36"
+       },
+       "wait": 60
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyDown",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0,
+        "text": "\r"
+       },
+       "wait": 20
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0
+       },
+       "wait": 120
+      },
+      {
+       "method": "Input.insertText",
+       "params": {
+        "text": "추가 제목 37"
+       },
+       "wait": 60
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyDown",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0,
+        "text": "\r"
+       },
+       "wait": 20
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0
+       },
+       "wait": 120
+      },
+      {
+       "method": "Input.insertText",
+       "params": {
+        "text": "추가 제목 38"
+       },
+       "wait": 60
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyDown",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0,
+        "text": "\r"
+       },
+       "wait": 20
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0
+       },
+       "wait": 120
+      },
+      {
+       "method": "Input.insertText",
+       "params": {
+        "text": "추가 제목 39"
+       },
+       "wait": 60
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyDown",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0,
+        "text": "\r"
+       },
+       "wait": 20
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0
+       },
+       "wait": 120
+      },
+      {
+       "method": "Input.insertText",
+       "params": {
+        "text": "추가 제목 40"
+       },
+       "wait": 60
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyDown",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0,
+        "text": "\r"
+       },
+       "wait": 20
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0
+       },
+       "wait": 120
+      },
+      {
+       "method": "Input.insertText",
+       "params": {
+        "text": "추가 제목 41"
+       },
+       "wait": 60
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyDown",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0,
+        "text": "\r"
+       },
+       "wait": 20
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Enter",
+        "code": "Enter",
+        "windowsVirtualKeyCode": 13,
+        "nativeVirtualKeyCode": 13,
+        "modifiers": 0
+       },
+       "wait": 120
+      },
+      {
+       "method": "Input.insertText",
+       "params": {
+        "text": "추가 제목 42"
+       },
+       "wait": 60
+      }
+     ],
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const qa=(s)=>[...document.querySelectorAll(s)]; const J=(o)=>JSON.stringify(o);\nconst pick=(o,ks)=>{const r={}; for(const k of ks) if(o&&o[k]!==undefined) r[k]=o[k]; return r;};\nconst post=async(body)=>{const r=await fetch('/api/decks',{method:'POST',headers:{'Content-Type':'application/json'},body:J(body)}); let j=null; try{j=await r.json();}catch(e){} return j||{st:r.status};};\nconst del=async(id)=>!!(await post({action:'delete',id})).ok;\nconst getDeck=async(id)=>await (await fetch('/api/deck/'+id,{cache:'no-store'})).json();\nconst b64e=(buf)=>{const u=new Uint8Array(buf); let s=''; for(let i=0;i<u.length;i+=0x8000) s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000)); return btoa(s);};\nconst keepImp=(id)=>{const a=JSON.parse(sessionStorage.getItem('ptc_imp')||'[]'); a.push(id); sessionStorage.setItem('ptc_imp',J(a));};\nconst dropImp=(id)=>{const a=JSON.parse(sessionStorage.getItem('ptc_imp')||'[]').filter(x=>x!==id); sessionStorage.setItem('ptc_imp',J(a));};\nconst menuBtn=(t)=>qa('.menu button').find(b=>b.textContent.includes(t))||null;\nconst hook=(mock)=>{ if(!window.__ptc){ window.__ptc={req:[],dl:[]}; const of=window.fetch; window.fetch=(u,o)=>{ const s=String(u&&u.url||u); if(s.includes('/api/export/')){ const h=(o&&o.headers)||{}; window.__ptc.req.push({u:s.replace(/^.*\\/api\\/export\\//,''),m:(o&&o.method)||'GET',body:o&&o.body!==undefined?o.body:null,ct:h['Content-Type']||null}); const m=window.__ptcMock; if(m) return new Promise(r=>setTimeout(()=>r(new Response(J(m),{status:200,headers:{'Content-Type':'application/json'}})),300)); } return of(u,o); };\n  const oc=HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click=function(){ if(this.hasAttribute('download')&&this.style.display==='none'){ window.__ptc.dl.push({href:this.getAttribute('href'),name:this.getAttribute('download')}); return; } return oc.call(this); }; }\n  window.__ptc.req=[]; window.__ptc.dl=[]; window.__ptcMock=mock||null; };\nawait until(()=>window.NexaPageEditor&&document.body.dataset.ready==='1'&&q('#ed [data-id=\"h1a\"]'),20000); await w(300);\nconst E=NexaPageEditor, S=E.S; const B=()=>S.deck.blocks; const blk=(id)=>B().find(b=>b.id===id); const el=(id)=>q('#ed > [data-id=\"'+id+'\"]');\nconst sel=async(id,a,id2,f)=>{E.ed.focus(); E.ed.select({id,off:a},{id:id2||id,off:f==null?a:f}); document.dispatchEvent(new Event('selectionchange')); await w(250);};\nconst dlg=()=>q('.dlg-back .dlg'); const dq=(s)=>q('.dlg-back '+s);\nconst tool=async(act)=>{const b=q('#tools [data-act=\"'+act+'\"]'); if(!b) throw new Error('도구줄에 '+act+' 없음'); b.click(); if(!await until(()=>dlg(),3000)) throw new Error(act+' 창이 안 열림 · 알림 '+((q('#toast')||{}).textContent||'')); await w(150); return dlg().getAttribute('aria-label');};\nconst setv=(s,v)=>{const x=dq(s); if(!x) throw new Error('창에 '+s+' 없음'); if(x.type==='checkbox') x.checked=!!v; else x.value=String(v); x.dispatchEvent(new Event('input',{bubbles:true})); x.dispatchEvent(new Event('change',{bubbles:true}));};\nconst okDlg=async()=>{dq('.foot .btn.primary').click(); await w(500); const e=(dq('.err')||{}).textContent||''; if(dlg()) throw new Error('창이 안 닫힘: '+e); await w(300);};\nconst saved=async()=>{await until(()=>!S.dirty,10000); await w(300);};\nconst txt=(b)=>(b.runs||[]).map(r=>r.t||'').join('');\nconst tocEl=()=>q('#ed > .pg-toc'); const tocB=()=>B().filter(b=>b.type==='toc');\nconst items=()=>qa('#ed > .pg-toc tr.pg-toc-item').map(tr=>({bid:tr.dataset.bid, lv:+tr.dataset.lv, t:((tr.querySelector('.pg-toc-txt')||{}).textContent||''), no:(tr.lastElementChild||{}).textContent||''}));\nconst ent=()=>items().map(i=>[i.bid,i.lv,i.t]); const nos=()=>items().map(i=>i.no);\nconst boxes=()=>qa('#covers .pg-pagebox');\nconst pageAt=(y)=>{let k=-1; boxes().forEach((b,i)=>{ if(b.getBoundingClientRect().top<=y+0.5) k=i; }); return k;};\nconst pageOf=(e)=>e?pageAt(e.getBoundingClientRect().top+1):-1;\nconst numOf=(k)=>{const b=boxes()[k]; const n=b&&b.querySelector('.pg-num'); return n?n.textContent.split(' / ')[0].trim():String(k+1);};\nconst pgBad=()=>items().map(i=>({bid:i.bid,got:i.no,k:pageOf(el(i.bid)),want:numOf(pageOf(el(i.bid)))})).filter(x=>x.k<0||x.got!==x.want);\nconst stable=async(ms)=>{let a='',n=0; const t0=Date.now(); while(Date.now()-t0<(ms||8000)){ const b=J(items())+'|'+boxes().length; if(b===a){ if(++n>=5) return true; } else {a=b; n=0;} await w(120);} return false;};\nconst ptab=async()=>{const t=q('#sideTabs [data-stab=\"props\"]'); if(t&&!t.classList.contains('on')){ t.click(); await until(()=>q('#sideTabs [data-stab=\"props\"].on'),3000); await w(200);} };\nconst pickToc=async()=>{const t=tocEl(); if(!t) throw new Error('목차 요소 없음'); const h=t.querySelector('tr.pg-toc-head td')||t; h.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true})); await w(200); await ptab(); return await until(()=>q('#sp-props [data-toc] select[data-tocn=\"levels\"]'),3000);};\nconst ADD=[\"추가 제목 01\", \"추가 제목 02\", \"추가 제목 03\", \"추가 제목 04\", \"추가 제목 05\", \"추가 제목 06\", \"추가 제목 07\", \"추가 제목 08\", \"추가 제목 09\", \"추가 제목 10\", \"추가 제목 11\", \"추가 제목 12\", \"추가 제목 13\", \"추가 제목 14\", \"추가 제목 15\", \"추가 제목 16\", \"추가 제목 17\", \"추가 제목 18\", \"추가 제목 19\", \"추가 제목 20\", \"추가 제목 21\", \"추가 제목 22\", \"추가 제목 23\", \"추가 제목 24\", \"추가 제목 25\", \"추가 제목 26\", \"추가 제목 27\", \"추가 제목 28\", \"추가 제목 29\", \"추가 제목 30\", \"추가 제목 31\", \"추가 제목 32\", \"추가 제목 33\", \"추가 제목 34\", \"추가 제목 35\", \"추가 제목 36\", \"추가 제목 37\", \"추가 제목 38\", \"추가 제목 39\", \"추가 제목 40\", \"추가 제목 41\", \"추가 제목 42\"], N0=8;\nconst iz=B().findIndex(b=>b.id==='z9'); const nb=B().slice(iz+1).filter(b=>b.type==='p'); const typed=nb.map(txt);\nif(J(typed)!==J(ADD)) return J({typed});\nE.ed.focus(); E.ed.select({id:nb[0].id,off:0},{id:nb[nb.length-1].id,off:txt(nb[nb.length-1]).length}); document.dispatchEvent(new Event('selectionchange')); await w(250);\nconst ss=q('#selStyle'); ss.value='h2'; ss.dispatchEvent(new Event('change',{bubbles:true}));\nawait until(()=>items().length===N0+ADD.length,8000); await stable(15000); await saved();\nconst T=tocEl(), rows=qa('#ed > .pg-toc tr.pg-toc-item');\nconst rp=rows.map(tr=>{const b=tr.getBoundingClientRect(); return [pageAt(b.top+0.5),pageAt(b.bottom-0.5)];});\nconst r={n:items().length, st:nb.every(b=>blk(b.id).style==='h2'), lastIds:J(items().slice(N0).map(i=>[i.bid,i.lv,i.t]))===J(nb.map(b=>[b.id,2,txt(b)])),\n  gap:T.querySelectorAll('tr.pg-gaprow').length, rep:T.querySelectorAll('tr.pg-headrep').length, head:T.querySelectorAll('tr.pg-toc-head').length,\n  tp:[...new Set(rp.map(x=>x[0]))], split:rp.filter(x=>x[0]!==x[1]).length, mono:rp.every((x,k)=>!k||x[0]>=rp[k-1][0]), bad:pgBad(), pages:boxes().length};\nreturn r.n===N0+ADD.length&&r.st&&r.lastIds&&r.gap>=1&&r.rep===0&&r.head===1&&r.tp.length>=2&&!r.split&&r.mono&&!r.bad.length||J({...r,bad:r.bad.slice(0,6)});",
+     "timeout": 90000
+    },
+    {
+     "name": "⑤ 목차 항목 '3장 끝' 실제 클릭 → 캐럿이 h1c 머리(0) · 고른 블록 없음 · 제목이 화면 안 · 초점 본문",
+     "cdpJs": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const qa=(s)=>[...document.querySelectorAll(s)]; const J=(o)=>JSON.stringify(o);\nconst pick=(o,ks)=>{const r={}; for(const k of ks) if(o&&o[k]!==undefined) r[k]=o[k]; return r;};\nconst post=async(body)=>{const r=await fetch('/api/decks',{method:'POST',headers:{'Content-Type':'application/json'},body:J(body)}); let j=null; try{j=await r.json();}catch(e){} return j||{st:r.status};};\nconst del=async(id)=>!!(await post({action:'delete',id})).ok;\nconst getDeck=async(id)=>await (await fetch('/api/deck/'+id,{cache:'no-store'})).json();\nconst b64e=(buf)=>{const u=new Uint8Array(buf); let s=''; for(let i=0;i<u.length;i+=0x8000) s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000)); return btoa(s);};\nconst keepImp=(id)=>{const a=JSON.parse(sessionStorage.getItem('ptc_imp')||'[]'); a.push(id); sessionStorage.setItem('ptc_imp',J(a));};\nconst dropImp=(id)=>{const a=JSON.parse(sessionStorage.getItem('ptc_imp')||'[]').filter(x=>x!==id); sessionStorage.setItem('ptc_imp',J(a));};\nconst menuBtn=(t)=>qa('.menu button').find(b=>b.textContent.includes(t))||null;\nconst hook=(mock)=>{ if(!window.__ptc){ window.__ptc={req:[],dl:[]}; const of=window.fetch; window.fetch=(u,o)=>{ const s=String(u&&u.url||u); if(s.includes('/api/export/')){ const h=(o&&o.headers)||{}; window.__ptc.req.push({u:s.replace(/^.*\\/api\\/export\\//,''),m:(o&&o.method)||'GET',body:o&&o.body!==undefined?o.body:null,ct:h['Content-Type']||null}); const m=window.__ptcMock; if(m) return new Promise(r=>setTimeout(()=>r(new Response(J(m),{status:200,headers:{'Content-Type':'application/json'}})),300)); } return of(u,o); };\n  const oc=HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click=function(){ if(this.hasAttribute('download')&&this.style.display==='none'){ window.__ptc.dl.push({href:this.getAttribute('href'),name:this.getAttribute('download')}); return; } return oc.call(this); }; }\n  window.__ptc.req=[]; window.__ptc.dl=[]; window.__ptcMock=mock||null; };\nawait until(()=>window.NexaPageEditor&&document.body.dataset.ready==='1'&&q('#ed [data-id=\"h1a\"]'),20000); await w(300);\nconst E=NexaPageEditor, S=E.S; const B=()=>S.deck.blocks; const blk=(id)=>B().find(b=>b.id===id); const el=(id)=>q('#ed > [data-id=\"'+id+'\"]');\nconst sel=async(id,a,id2,f)=>{E.ed.focus(); E.ed.select({id,off:a},{id:id2||id,off:f==null?a:f}); document.dispatchEvent(new Event('selectionchange')); await w(250);};\nconst dlg=()=>q('.dlg-back .dlg'); const dq=(s)=>q('.dlg-back '+s);\nconst tool=async(act)=>{const b=q('#tools [data-act=\"'+act+'\"]'); if(!b) throw new Error('도구줄에 '+act+' 없음'); b.click(); if(!await until(()=>dlg(),3000)) throw new Error(act+' 창이 안 열림 · 알림 '+((q('#toast')||{}).textContent||'')); await w(150); return dlg().getAttribute('aria-label');};\nconst setv=(s,v)=>{const x=dq(s); if(!x) throw new Error('창에 '+s+' 없음'); if(x.type==='checkbox') x.checked=!!v; else x.value=String(v); x.dispatchEvent(new Event('input',{bubbles:true})); x.dispatchEvent(new Event('change',{bubbles:true}));};\nconst okDlg=async()=>{dq('.foot .btn.primary').click(); await w(500); const e=(dq('.err')||{}).textContent||''; if(dlg()) throw new Error('창이 안 닫힘: '+e); await w(300);};\nconst saved=async()=>{await until(()=>!S.dirty,10000); await w(300);};\nconst txt=(b)=>(b.runs||[]).map(r=>r.t||'').join('');\nconst tocEl=()=>q('#ed > .pg-toc'); const tocB=()=>B().filter(b=>b.type==='toc');\nconst items=()=>qa('#ed > .pg-toc tr.pg-toc-item').map(tr=>({bid:tr.dataset.bid, lv:+tr.dataset.lv, t:((tr.querySelector('.pg-toc-txt')||{}).textContent||''), no:(tr.lastElementChild||{}).textContent||''}));\nconst ent=()=>items().map(i=>[i.bid,i.lv,i.t]); const nos=()=>items().map(i=>i.no);\nconst boxes=()=>qa('#covers .pg-pagebox');\nconst pageAt=(y)=>{let k=-1; boxes().forEach((b,i)=>{ if(b.getBoundingClientRect().top<=y+0.5) k=i; }); return k;};\nconst pageOf=(e)=>e?pageAt(e.getBoundingClientRect().top+1):-1;\nconst numOf=(k)=>{const b=boxes()[k]; const n=b&&b.querySelector('.pg-num'); return n?n.textContent.split(' / ')[0].trim():String(k+1);};\nconst pgBad=()=>items().map(i=>({bid:i.bid,got:i.no,k:pageOf(el(i.bid)),want:numOf(pageOf(el(i.bid)))})).filter(x=>x.k<0||x.got!==x.want);\nconst stable=async(ms)=>{let a='',n=0; const t0=Date.now(); while(Date.now()-t0<(ms||8000)){ const b=J(items())+'|'+boxes().length; if(b===a){ if(++n>=5) return true; } else {a=b; n=0;} await w(120);} return false;};\nconst ptab=async()=>{const t=q('#sideTabs [data-stab=\"props\"]'); if(t&&!t.classList.contains('on')){ t.click(); await until(()=>q('#sideTabs [data-stab=\"props\"].on'),3000); await w(200);} };\nconst pickToc=async()=>{const t=tocEl(); if(!t) throw new Error('목차 요소 없음'); const h=t.querySelector('tr.pg-toc-head td')||t; h.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true})); await w(200); await ptab(); return await until(()=>q('#sp-props [data-toc] select[data-tocn=\"levels\"]'),3000);};\nconst it=qa('#ed > .pg-toc tr.pg-toc-item').find(tr=>tr.dataset.bid==='h1c'); if(!it) return '[]'; it.scrollIntoView({block:'center'}); await w(300);\nconst t=it.querySelector('.pg-toc-txt').getBoundingClientRect(), x=Math.round(t.left+Math.min(20,t.width/2)), y=Math.round(t.top+t.height/2);\nconst P=(type,o)=>({method:'Input.dispatchMouseEvent',params:Object.assign({type,x,y,button:type==='mouseMoved'?'none':'left',buttons:0,clickCount:1,modifiers:0},o||{}),wait:60});\nreturn J([P('mouseMoved'),P('mousePressed',{buttons:1}),{...P('mouseReleased'),wait:600}]);",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const qa=(s)=>[...document.querySelectorAll(s)]; const J=(o)=>JSON.stringify(o);\nconst pick=(o,ks)=>{const r={}; for(const k of ks) if(o&&o[k]!==undefined) r[k]=o[k]; return r;};\nconst post=async(body)=>{const r=await fetch('/api/decks',{method:'POST',headers:{'Content-Type':'application/json'},body:J(body)}); let j=null; try{j=await r.json();}catch(e){} return j||{st:r.status};};\nconst del=async(id)=>!!(await post({action:'delete',id})).ok;\nconst getDeck=async(id)=>await (await fetch('/api/deck/'+id,{cache:'no-store'})).json();\nconst b64e=(buf)=>{const u=new Uint8Array(buf); let s=''; for(let i=0;i<u.length;i+=0x8000) s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000)); return btoa(s);};\nconst keepImp=(id)=>{const a=JSON.parse(sessionStorage.getItem('ptc_imp')||'[]'); a.push(id); sessionStorage.setItem('ptc_imp',J(a));};\nconst dropImp=(id)=>{const a=JSON.parse(sessionStorage.getItem('ptc_imp')||'[]').filter(x=>x!==id); sessionStorage.setItem('ptc_imp',J(a));};\nconst menuBtn=(t)=>qa('.menu button').find(b=>b.textContent.includes(t))||null;\nconst hook=(mock)=>{ if(!window.__ptc){ window.__ptc={req:[],dl:[]}; const of=window.fetch; window.fetch=(u,o)=>{ const s=String(u&&u.url||u); if(s.includes('/api/export/')){ const h=(o&&o.headers)||{}; window.__ptc.req.push({u:s.replace(/^.*\\/api\\/export\\//,''),m:(o&&o.method)||'GET',body:o&&o.body!==undefined?o.body:null,ct:h['Content-Type']||null}); const m=window.__ptcMock; if(m) return new Promise(r=>setTimeout(()=>r(new Response(J(m),{status:200,headers:{'Content-Type':'application/json'}})),300)); } return of(u,o); };\n  const oc=HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click=function(){ if(this.hasAttribute('download')&&this.style.display==='none'){ window.__ptc.dl.push({href:this.getAttribute('href'),name:this.getAttribute('download')}); return; } return oc.call(this); }; }\n  window.__ptc.req=[]; window.__ptc.dl=[]; window.__ptcMock=mock||null; };\nawait until(()=>window.NexaPageEditor&&document.body.dataset.ready==='1'&&q('#ed [data-id=\"h1a\"]'),20000); await w(300);\nconst E=NexaPageEditor, S=E.S; const B=()=>S.deck.blocks; const blk=(id)=>B().find(b=>b.id===id); const el=(id)=>q('#ed > [data-id=\"'+id+'\"]');\nconst sel=async(id,a,id2,f)=>{E.ed.focus(); E.ed.select({id,off:a},{id:id2||id,off:f==null?a:f}); document.dispatchEvent(new Event('selectionchange')); await w(250);};\nconst dlg=()=>q('.dlg-back .dlg'); const dq=(s)=>q('.dlg-back '+s);\nconst tool=async(act)=>{const b=q('#tools [data-act=\"'+act+'\"]'); if(!b) throw new Error('도구줄에 '+act+' 없음'); b.click(); if(!await until(()=>dlg(),3000)) throw new Error(act+' 창이 안 열림 · 알림 '+((q('#toast')||{}).textContent||'')); await w(150); return dlg().getAttribute('aria-label');};\nconst setv=(s,v)=>{const x=dq(s); if(!x) throw new Error('창에 '+s+' 없음'); if(x.type==='checkbox') x.checked=!!v; else x.value=String(v); x.dispatchEvent(new Event('input',{bubbles:true})); x.dispatchEvent(new Event('change',{bubbles:true}));};\nconst okDlg=async()=>{dq('.foot .btn.primary').click(); await w(500); const e=(dq('.err')||{}).textContent||''; if(dlg()) throw new Error('창이 안 닫힘: '+e); await w(300);};\nconst saved=async()=>{await until(()=>!S.dirty,10000); await w(300);};\nconst txt=(b)=>(b.runs||[]).map(r=>r.t||'').join('');\nconst tocEl=()=>q('#ed > .pg-toc'); const tocB=()=>B().filter(b=>b.type==='toc');\nconst items=()=>qa('#ed > .pg-toc tr.pg-toc-item').map(tr=>({bid:tr.dataset.bid, lv:+tr.dataset.lv, t:((tr.querySelector('.pg-toc-txt')||{}).textContent||''), no:(tr.lastElementChild||{}).textContent||''}));\nconst ent=()=>items().map(i=>[i.bid,i.lv,i.t]); const nos=()=>items().map(i=>i.no);\nconst boxes=()=>qa('#covers .pg-pagebox');\nconst pageAt=(y)=>{let k=-1; boxes().forEach((b,i)=>{ if(b.getBoundingClientRect().top<=y+0.5) k=i; }); return k;};\nconst pageOf=(e)=>e?pageAt(e.getBoundingClientRect().top+1):-1;\nconst numOf=(k)=>{const b=boxes()[k]; const n=b&&b.querySelector('.pg-num'); return n?n.textContent.split(' / ')[0].trim():String(k+1);};\nconst pgBad=()=>items().map(i=>({bid:i.bid,got:i.no,k:pageOf(el(i.bid)),want:numOf(pageOf(el(i.bid)))})).filter(x=>x.k<0||x.got!==x.want);\nconst stable=async(ms)=>{let a='',n=0; const t0=Date.now(); while(Date.now()-t0<(ms||8000)){ const b=J(items())+'|'+boxes().length; if(b===a){ if(++n>=5) return true; } else {a=b; n=0;} await w(120);} return false;};\nconst ptab=async()=>{const t=q('#sideTabs [data-stab=\"props\"]'); if(t&&!t.classList.contains('on')){ t.click(); await until(()=>q('#sideTabs [data-stab=\"props\"].on'),3000); await w(200);} };\nconst pickToc=async()=>{const t=tocEl(); if(!t) throw new Error('목차 요소 없음'); const h=t.querySelector('tr.pg-toc-head td')||t; h.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true})); await w(200); await ptab(); return await until(()=>q('#sp-props [data-toc] select[data-tocn=\"levels\"]'),3000);};\nawait w(300); const s=E.ed.selection(); const h=el('h1c').getBoundingClientRect();\nconst r={s:s&&[s.a.id,s.a.off,s.f.id,s.f.off], pick:S.pick||null, vis:h.top>=0&&h.bottom<=innerHeight, foc:document.activeElement===q('#ed')||!!(document.activeElement&&document.activeElement.closest&&document.activeElement.closest('#ed'))};\nreturn J(r.s)===J(['h1c',0,'h1c',0])&&!r.pick&&r.vis&&r.foc||J(r);"
+    },
+    {
+     "name": "⑥ 목차 고름(mousedown) → 속성 패널 [data-toc] 수준 3 · 제목 '목차' → 수준 4(항목 51 · h4a 수준 4) → 수준 1(제목 1 셋) → 수준 3(levels 필드 없음 · 50) → 제목 글 '차례'(머리 행 · title)",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const qa=(s)=>[...document.querySelectorAll(s)]; const J=(o)=>JSON.stringify(o);\nconst pick=(o,ks)=>{const r={}; for(const k of ks) if(o&&o[k]!==undefined) r[k]=o[k]; return r;};\nconst post=async(body)=>{const r=await fetch('/api/decks',{method:'POST',headers:{'Content-Type':'application/json'},body:J(body)}); let j=null; try{j=await r.json();}catch(e){} return j||{st:r.status};};\nconst del=async(id)=>!!(await post({action:'delete',id})).ok;\nconst getDeck=async(id)=>await (await fetch('/api/deck/'+id,{cache:'no-store'})).json();\nconst b64e=(buf)=>{const u=new Uint8Array(buf); let s=''; for(let i=0;i<u.length;i+=0x8000) s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000)); return btoa(s);};\nconst keepImp=(id)=>{const a=JSON.parse(sessionStorage.getItem('ptc_imp')||'[]'); a.push(id); sessionStorage.setItem('ptc_imp',J(a));};\nconst dropImp=(id)=>{const a=JSON.parse(sessionStorage.getItem('ptc_imp')||'[]').filter(x=>x!==id); sessionStorage.setItem('ptc_imp',J(a));};\nconst menuBtn=(t)=>qa('.menu button').find(b=>b.textContent.includes(t))||null;\nconst hook=(mock)=>{ if(!window.__ptc){ window.__ptc={req:[],dl:[]}; const of=window.fetch; window.fetch=(u,o)=>{ const s=String(u&&u.url||u); if(s.includes('/api/export/')){ const h=(o&&o.headers)||{}; window.__ptc.req.push({u:s.replace(/^.*\\/api\\/export\\//,''),m:(o&&o.method)||'GET',body:o&&o.body!==undefined?o.body:null,ct:h['Content-Type']||null}); const m=window.__ptcMock; if(m) return new Promise(r=>setTimeout(()=>r(new Response(J(m),{status:200,headers:{'Content-Type':'application/json'}})),300)); } return of(u,o); };\n  const oc=HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click=function(){ if(this.hasAttribute('download')&&this.style.display==='none'){ window.__ptc.dl.push({href:this.getAttribute('href'),name:this.getAttribute('download')}); return; } return oc.call(this); }; }\n  window.__ptc.req=[]; window.__ptc.dl=[]; window.__ptcMock=mock||null; };\nawait until(()=>window.NexaPageEditor&&document.body.dataset.ready==='1'&&q('#ed [data-id=\"h1a\"]'),20000); await w(300);\nconst E=NexaPageEditor, S=E.S; const B=()=>S.deck.blocks; const blk=(id)=>B().find(b=>b.id===id); const el=(id)=>q('#ed > [data-id=\"'+id+'\"]');\nconst sel=async(id,a,id2,f)=>{E.ed.focus(); E.ed.select({id,off:a},{id:id2||id,off:f==null?a:f}); document.dispatchEvent(new Event('selectionchange')); await w(250);};\nconst dlg=()=>q('.dlg-back .dlg'); const dq=(s)=>q('.dlg-back '+s);\nconst tool=async(act)=>{const b=q('#tools [data-act=\"'+act+'\"]'); if(!b) throw new Error('도구줄에 '+act+' 없음'); b.click(); if(!await until(()=>dlg(),3000)) throw new Error(act+' 창이 안 열림 · 알림 '+((q('#toast')||{}).textContent||'')); await w(150); return dlg().getAttribute('aria-label');};\nconst setv=(s,v)=>{const x=dq(s); if(!x) throw new Error('창에 '+s+' 없음'); if(x.type==='checkbox') x.checked=!!v; else x.value=String(v); x.dispatchEvent(new Event('input',{bubbles:true})); x.dispatchEvent(new Event('change',{bubbles:true}));};\nconst okDlg=async()=>{dq('.foot .btn.primary').click(); await w(500); const e=(dq('.err')||{}).textContent||''; if(dlg()) throw new Error('창이 안 닫힘: '+e); await w(300);};\nconst saved=async()=>{await until(()=>!S.dirty,10000); await w(300);};\nconst txt=(b)=>(b.runs||[]).map(r=>r.t||'').join('');\nconst tocEl=()=>q('#ed > .pg-toc'); const tocB=()=>B().filter(b=>b.type==='toc');\nconst items=()=>qa('#ed > .pg-toc tr.pg-toc-item').map(tr=>({bid:tr.dataset.bid, lv:+tr.dataset.lv, t:((tr.querySelector('.pg-toc-txt')||{}).textContent||''), no:(tr.lastElementChild||{}).textContent||''}));\nconst ent=()=>items().map(i=>[i.bid,i.lv,i.t]); const nos=()=>items().map(i=>i.no);\nconst boxes=()=>qa('#covers .pg-pagebox');\nconst pageAt=(y)=>{let k=-1; boxes().forEach((b,i)=>{ if(b.getBoundingClientRect().top<=y+0.5) k=i; }); return k;};\nconst pageOf=(e)=>e?pageAt(e.getBoundingClientRect().top+1):-1;\nconst numOf=(k)=>{const b=boxes()[k]; const n=b&&b.querySelector('.pg-num'); return n?n.textContent.split(' / ')[0].trim():String(k+1);};\nconst pgBad=()=>items().map(i=>({bid:i.bid,got:i.no,k:pageOf(el(i.bid)),want:numOf(pageOf(el(i.bid)))})).filter(x=>x.k<0||x.got!==x.want);\nconst stable=async(ms)=>{let a='',n=0; const t0=Date.now(); while(Date.now()-t0<(ms||8000)){ const b=J(items())+'|'+boxes().length; if(b===a){ if(++n>=5) return true; } else {a=b; n=0;} await w(120);} return false;};\nconst ptab=async()=>{const t=q('#sideTabs [data-stab=\"props\"]'); if(t&&!t.classList.contains('on')){ t.click(); await until(()=>q('#sideTabs [data-stab=\"props\"].on'),3000); await w(200);} };\nconst pickToc=async()=>{const t=tocEl(); if(!t) throw new Error('목차 요소 없음'); const h=t.querySelector('tr.pg-toc-head td')||t; h.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true})); await w(200); await ptab(); return await until(()=>q('#sp-props [data-toc] select[data-tocn=\"levels\"]'),3000);};\nconst L1=[[\"h1a\", 1, \"1장 시작\"], [\"h1b\", 1, \"2장 가운데\"], [\"h1c\", 1, \"3장 끝\"]], N=50, N4=51;\nif(!await pickToc()) return J({pick:S.pick,tab:(q('#sideTabs .on')||{}).dataset, props:(q('#sp-props')||{}).textContent});\nconst tid=tocB()[0].id; const sp=()=>q('#sp-props [data-toc]');\nconst ch=async(n,v)=>{const x=q('#sp-props [data-toc] [data-tocn=\"'+n+'\"]'); if(!x) throw new Error('속성 '+n+' 없음'); x.value=String(v); x.dispatchEvent(new Event('change',{bubbles:true})); await w(300); await stable();};\nconst r={pt:sp()&&sp().dataset.toc===tid, lv0:q('#sp-props [data-tocn=\"levels\"]').value, ti0:q('#sp-props [data-tocn=\"title\"]').value};\nawait ch('levels',4); r.l4={b:pick(blk(tid),['levels','title']), n:items().length, h4:items().filter(i=>i.lv===4).map(i=>i.bid)};\nawait ch('levels',1); r.l1={b:pick(blk(tid),['levels']), ent:ent(), lvs:tocEl().dataset.levels};\nawait ch('levels',3); r.l3={has:'levels' in blk(tid), n:items().length};\nawait ch('title','차례'); r.ti={b:pick(blk(tid),['title']), head:(tocEl().querySelector('tr.pg-toc-head')||{}).textContent}; r.bad=pgBad(); await saved();\nreturn r.pt&&r.lv0==='3'&&r.ti0==='목차'&&J(r.l4.b)===J({levels:4})&&r.l4.n===N4&&J(r.l4.h4)===J(['h4a'])&&J(r.l1.b)===J({levels:1})&&J(r.l1.ent)===J(L1)&&r.l1.lvs==='1'\n  &&!r.l3.has&&r.l3.n===N&&J(r.ti.b)===J({title:'차례'})&&r.ti.head==='차례'&&!r.bad.length||J(r);"
+    },
+    {
+     "name": "⑥ 목차 고르고 초점을 뺀 뒤 실제 Delete → 목차 블록 · 요소 없음 · 다른 블록 그대로",
+     "pre": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const qa=(s)=>[...document.querySelectorAll(s)]; const J=(o)=>JSON.stringify(o);\nconst pick=(o,ks)=>{const r={}; for(const k of ks) if(o&&o[k]!==undefined) r[k]=o[k]; return r;};\nconst post=async(body)=>{const r=await fetch('/api/decks',{method:'POST',headers:{'Content-Type':'application/json'},body:J(body)}); let j=null; try{j=await r.json();}catch(e){} return j||{st:r.status};};\nconst del=async(id)=>!!(await post({action:'delete',id})).ok;\nconst getDeck=async(id)=>await (await fetch('/api/deck/'+id,{cache:'no-store'})).json();\nconst b64e=(buf)=>{const u=new Uint8Array(buf); let s=''; for(let i=0;i<u.length;i+=0x8000) s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000)); return btoa(s);};\nconst keepImp=(id)=>{const a=JSON.parse(sessionStorage.getItem('ptc_imp')||'[]'); a.push(id); sessionStorage.setItem('ptc_imp',J(a));};\nconst dropImp=(id)=>{const a=JSON.parse(sessionStorage.getItem('ptc_imp')||'[]').filter(x=>x!==id); sessionStorage.setItem('ptc_imp',J(a));};\nconst menuBtn=(t)=>qa('.menu button').find(b=>b.textContent.includes(t))||null;\nconst hook=(mock)=>{ if(!window.__ptc){ window.__ptc={req:[],dl:[]}; const of=window.fetch; window.fetch=(u,o)=>{ const s=String(u&&u.url||u); if(s.includes('/api/export/')){ const h=(o&&o.headers)||{}; window.__ptc.req.push({u:s.replace(/^.*\\/api\\/export\\//,''),m:(o&&o.method)||'GET',body:o&&o.body!==undefined?o.body:null,ct:h['Content-Type']||null}); const m=window.__ptcMock; if(m) return new Promise(r=>setTimeout(()=>r(new Response(J(m),{status:200,headers:{'Content-Type':'application/json'}})),300)); } return of(u,o); };\n  const oc=HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click=function(){ if(this.hasAttribute('download')&&this.style.display==='none'){ window.__ptc.dl.push({href:this.getAttribute('href'),name:this.getAttribute('download')}); return; } return oc.call(this); }; }\n  window.__ptc.req=[]; window.__ptc.dl=[]; window.__ptcMock=mock||null; };\nawait until(()=>window.NexaPageEditor&&document.body.dataset.ready==='1'&&q('#ed [data-id=\"h1a\"]'),20000); await w(300);\nconst E=NexaPageEditor, S=E.S; const B=()=>S.deck.blocks; const blk=(id)=>B().find(b=>b.id===id); const el=(id)=>q('#ed > [data-id=\"'+id+'\"]');\nconst sel=async(id,a,id2,f)=>{E.ed.focus(); E.ed.select({id,off:a},{id:id2||id,off:f==null?a:f}); document.dispatchEvent(new Event('selectionchange')); await w(250);};\nconst dlg=()=>q('.dlg-back .dlg'); const dq=(s)=>q('.dlg-back '+s);\nconst tool=async(act)=>{const b=q('#tools [data-act=\"'+act+'\"]'); if(!b) throw new Error('도구줄에 '+act+' 없음'); b.click(); if(!await until(()=>dlg(),3000)) throw new Error(act+' 창이 안 열림 · 알림 '+((q('#toast')||{}).textContent||'')); await w(150); return dlg().getAttribute('aria-label');};\nconst setv=(s,v)=>{const x=dq(s); if(!x) throw new Error('창에 '+s+' 없음'); if(x.type==='checkbox') x.checked=!!v; else x.value=String(v); x.dispatchEvent(new Event('input',{bubbles:true})); x.dispatchEvent(new Event('change',{bubbles:true}));};\nconst okDlg=async()=>{dq('.foot .btn.primary').click(); await w(500); const e=(dq('.err')||{}).textContent||''; if(dlg()) throw new Error('창이 안 닫힘: '+e); await w(300);};\nconst saved=async()=>{await until(()=>!S.dirty,10000); await w(300);};\nconst txt=(b)=>(b.runs||[]).map(r=>r.t||'').join('');\nconst tocEl=()=>q('#ed > .pg-toc'); const tocB=()=>B().filter(b=>b.type==='toc');\nconst items=()=>qa('#ed > .pg-toc tr.pg-toc-item').map(tr=>({bid:tr.dataset.bid, lv:+tr.dataset.lv, t:((tr.querySelector('.pg-toc-txt')||{}).textContent||''), no:(tr.lastElementChild||{}).textContent||''}));\nconst ent=()=>items().map(i=>[i.bid,i.lv,i.t]); const nos=()=>items().map(i=>i.no);\nconst boxes=()=>qa('#covers .pg-pagebox');\nconst pageAt=(y)=>{let k=-1; boxes().forEach((b,i)=>{ if(b.getBoundingClientRect().top<=y+0.5) k=i; }); return k;};\nconst pageOf=(e)=>e?pageAt(e.getBoundingClientRect().top+1):-1;\nconst numOf=(k)=>{const b=boxes()[k]; const n=b&&b.querySelector('.pg-num'); return n?n.textContent.split(' / ')[0].trim():String(k+1);};\nconst pgBad=()=>items().map(i=>({bid:i.bid,got:i.no,k:pageOf(el(i.bid)),want:numOf(pageOf(el(i.bid)))})).filter(x=>x.k<0||x.got!==x.want);\nconst stable=async(ms)=>{let a='',n=0; const t0=Date.now(); while(Date.now()-t0<(ms||8000)){ const b=J(items())+'|'+boxes().length; if(b===a){ if(++n>=5) return true; } else {a=b; n=0;} await w(120);} return false;};\nconst ptab=async()=>{const t=q('#sideTabs [data-stab=\"props\"]'); if(t&&!t.classList.contains('on')){ t.click(); await until(()=>q('#sideTabs [data-stab=\"props\"].on'),3000); await w(200);} };\nconst pickToc=async()=>{const t=tocEl(); if(!t) throw new Error('목차 요소 없음'); const h=t.querySelector('tr.pg-toc-head td')||t; h.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true})); await w(200); await ptab(); return await until(()=>q('#sp-props [data-toc] select[data-tocn=\"levels\"]'),3000);};\nwindow.__tid=tocB()[0].id; if(!await pickToc()) throw new Error('목차를 못 고름'); if(document.activeElement&&document.activeElement.blur) document.activeElement.blur(); await w(150); return S.pick===window.__tid;",
+     "cdp": [
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "Delete",
+        "code": "Delete",
+        "windowsVirtualKeyCode": 46,
+        "nativeVirtualKeyCode": 46,
+        "modifiers": 0
+       },
+       "wait": 20
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Delete",
+        "code": "Delete",
+        "windowsVirtualKeyCode": 46,
+        "nativeVirtualKeyCode": 46,
+        "modifiers": 0
+       },
+       "wait": 120
+      }
+     ],
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const qa=(s)=>[...document.querySelectorAll(s)]; const J=(o)=>JSON.stringify(o);\nconst pick=(o,ks)=>{const r={}; for(const k of ks) if(o&&o[k]!==undefined) r[k]=o[k]; return r;};\nconst post=async(body)=>{const r=await fetch('/api/decks',{method:'POST',headers:{'Content-Type':'application/json'},body:J(body)}); let j=null; try{j=await r.json();}catch(e){} return j||{st:r.status};};\nconst del=async(id)=>!!(await post({action:'delete',id})).ok;\nconst getDeck=async(id)=>await (await fetch('/api/deck/'+id,{cache:'no-store'})).json();\nconst b64e=(buf)=>{const u=new Uint8Array(buf); let s=''; for(let i=0;i<u.length;i+=0x8000) s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000)); return btoa(s);};\nconst keepImp=(id)=>{const a=JSON.parse(sessionStorage.getItem('ptc_imp')||'[]'); a.push(id); sessionStorage.setItem('ptc_imp',J(a));};\nconst dropImp=(id)=>{const a=JSON.parse(sessionStorage.getItem('ptc_imp')||'[]').filter(x=>x!==id); sessionStorage.setItem('ptc_imp',J(a));};\nconst menuBtn=(t)=>qa('.menu button').find(b=>b.textContent.includes(t))||null;\nconst hook=(mock)=>{ if(!window.__ptc){ window.__ptc={req:[],dl:[]}; const of=window.fetch; window.fetch=(u,o)=>{ const s=String(u&&u.url||u); if(s.includes('/api/export/')){ const h=(o&&o.headers)||{}; window.__ptc.req.push({u:s.replace(/^.*\\/api\\/export\\//,''),m:(o&&o.method)||'GET',body:o&&o.body!==undefined?o.body:null,ct:h['Content-Type']||null}); const m=window.__ptcMock; if(m) return new Promise(r=>setTimeout(()=>r(new Response(J(m),{status:200,headers:{'Content-Type':'application/json'}})),300)); } return of(u,o); };\n  const oc=HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click=function(){ if(this.hasAttribute('download')&&this.style.display==='none'){ window.__ptc.dl.push({href:this.getAttribute('href'),name:this.getAttribute('download')}); return; } return oc.call(this); }; }\n  window.__ptc.req=[]; window.__ptc.dl=[]; window.__ptcMock=mock||null; };\nawait until(()=>window.NexaPageEditor&&document.body.dataset.ready==='1'&&q('#ed [data-id=\"h1a\"]'),20000); await w(300);\nconst E=NexaPageEditor, S=E.S; const B=()=>S.deck.blocks; const blk=(id)=>B().find(b=>b.id===id); const el=(id)=>q('#ed > [data-id=\"'+id+'\"]');\nconst sel=async(id,a,id2,f)=>{E.ed.focus(); E.ed.select({id,off:a},{id:id2||id,off:f==null?a:f}); document.dispatchEvent(new Event('selectionchange')); await w(250);};\nconst dlg=()=>q('.dlg-back .dlg'); const dq=(s)=>q('.dlg-back '+s);\nconst tool=async(act)=>{const b=q('#tools [data-act=\"'+act+'\"]'); if(!b) throw new Error('도구줄에 '+act+' 없음'); b.click(); if(!await until(()=>dlg(),3000)) throw new Error(act+' 창이 안 열림 · 알림 '+((q('#toast')||{}).textContent||'')); await w(150); return dlg().getAttribute('aria-label');};\nconst setv=(s,v)=>{const x=dq(s); if(!x) throw new Error('창에 '+s+' 없음'); if(x.type==='checkbox') x.checked=!!v; else x.value=String(v); x.dispatchEvent(new Event('input',{bubbles:true})); x.dispatchEvent(new Event('change',{bubbles:true}));};\nconst okDlg=async()=>{dq('.foot .btn.primary').click(); await w(500); const e=(dq('.err')||{}).textContent||''; if(dlg()) throw new Error('창이 안 닫힘: '+e); await w(300);};\nconst saved=async()=>{await until(()=>!S.dirty,10000); await w(300);};\nconst txt=(b)=>(b.runs||[]).map(r=>r.t||'').join('');\nconst tocEl=()=>q('#ed > .pg-toc'); const tocB=()=>B().filter(b=>b.type==='toc');\nconst items=()=>qa('#ed > .pg-toc tr.pg-toc-item').map(tr=>({bid:tr.dataset.bid, lv:+tr.dataset.lv, t:((tr.querySelector('.pg-toc-txt')||{}).textContent||''), no:(tr.lastElementChild||{}).textContent||''}));\nconst ent=()=>items().map(i=>[i.bid,i.lv,i.t]); const nos=()=>items().map(i=>i.no);\nconst boxes=()=>qa('#covers .pg-pagebox');\nconst pageAt=(y)=>{let k=-1; boxes().forEach((b,i)=>{ if(b.getBoundingClientRect().top<=y+0.5) k=i; }); return k;};\nconst pageOf=(e)=>e?pageAt(e.getBoundingClientRect().top+1):-1;\nconst numOf=(k)=>{const b=boxes()[k]; const n=b&&b.querySelector('.pg-num'); return n?n.textContent.split(' / ')[0].trim():String(k+1);};\nconst pgBad=()=>items().map(i=>({bid:i.bid,got:i.no,k:pageOf(el(i.bid)),want:numOf(pageOf(el(i.bid)))})).filter(x=>x.k<0||x.got!==x.want);\nconst stable=async(ms)=>{let a='',n=0; const t0=Date.now(); while(Date.now()-t0<(ms||8000)){ const b=J(items())+'|'+boxes().length; if(b===a){ if(++n>=5) return true; } else {a=b; n=0;} await w(120);} return false;};\nconst ptab=async()=>{const t=q('#sideTabs [data-stab=\"props\"]'); if(t&&!t.classList.contains('on')){ t.click(); await until(()=>q('#sideTabs [data-stab=\"props\"].on'),3000); await w(200);} };\nconst pickToc=async()=>{const t=tocEl(); if(!t) throw new Error('목차 요소 없음'); const h=t.querySelector('tr.pg-toc-head td')||t; h.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true})); await w(200); await ptab(); return await until(()=>q('#sp-props [data-toc] select[data-tocn=\"levels\"]'),3000);};\nawait w(300); const r={n:tocB().length, el:!!tocEl(), pick:S.pick||null, a1:!!blk('a1')&&!!blk('h1a')};\nreturn r.n===0&&!r.el&&!r.pick&&r.a1||J(r);"
+    },
+    {
+     "name": "⑥ 실행 취소(도구줄 ↶) → 목차가 같은 id 로 a1 뒤에 · title '차례' · 항목 50 · 번호 = 화면 쪽",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const qa=(s)=>[...document.querySelectorAll(s)]; const J=(o)=>JSON.stringify(o);\nconst pick=(o,ks)=>{const r={}; for(const k of ks) if(o&&o[k]!==undefined) r[k]=o[k]; return r;};\nconst post=async(body)=>{const r=await fetch('/api/decks',{method:'POST',headers:{'Content-Type':'application/json'},body:J(body)}); let j=null; try{j=await r.json();}catch(e){} return j||{st:r.status};};\nconst del=async(id)=>!!(await post({action:'delete',id})).ok;\nconst getDeck=async(id)=>await (await fetch('/api/deck/'+id,{cache:'no-store'})).json();\nconst b64e=(buf)=>{const u=new Uint8Array(buf); let s=''; for(let i=0;i<u.length;i+=0x8000) s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000)); return btoa(s);};\nconst keepImp=(id)=>{const a=JSON.parse(sessionStorage.getItem('ptc_imp')||'[]'); a.push(id); sessionStorage.setItem('ptc_imp',J(a));};\nconst dropImp=(id)=>{const a=JSON.parse(sessionStorage.getItem('ptc_imp')||'[]').filter(x=>x!==id); sessionStorage.setItem('ptc_imp',J(a));};\nconst menuBtn=(t)=>qa('.menu button').find(b=>b.textContent.includes(t))||null;\nconst hook=(mock)=>{ if(!window.__ptc){ window.__ptc={req:[],dl:[]}; const of=window.fetch; window.fetch=(u,o)=>{ const s=String(u&&u.url||u); if(s.includes('/api/export/')){ const h=(o&&o.headers)||{}; window.__ptc.req.push({u:s.replace(/^.*\\/api\\/export\\//,''),m:(o&&o.method)||'GET',body:o&&o.body!==undefined?o.body:null,ct:h['Content-Type']||null}); const m=window.__ptcMock; if(m) return new Promise(r=>setTimeout(()=>r(new Response(J(m),{status:200,headers:{'Content-Type':'application/json'}})),300)); } return of(u,o); };\n  const oc=HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click=function(){ if(this.hasAttribute('download')&&this.style.display==='none'){ window.__ptc.dl.push({href:this.getAttribute('href'),name:this.getAttribute('download')}); return; } return oc.call(this); }; }\n  window.__ptc.req=[]; window.__ptc.dl=[]; window.__ptcMock=mock||null; };\nawait until(()=>window.NexaPageEditor&&document.body.dataset.ready==='1'&&q('#ed [data-id=\"h1a\"]'),20000); await w(300);\nconst E=NexaPageEditor, S=E.S; const B=()=>S.deck.blocks; const blk=(id)=>B().find(b=>b.id===id); const el=(id)=>q('#ed > [data-id=\"'+id+'\"]');\nconst sel=async(id,a,id2,f)=>{E.ed.focus(); E.ed.select({id,off:a},{id:id2||id,off:f==null?a:f}); document.dispatchEvent(new Event('selectionchange')); await w(250);};\nconst dlg=()=>q('.dlg-back .dlg'); const dq=(s)=>q('.dlg-back '+s);\nconst tool=async(act)=>{const b=q('#tools [data-act=\"'+act+'\"]'); if(!b) throw new Error('도구줄에 '+act+' 없음'); b.click(); if(!await until(()=>dlg(),3000)) throw new Error(act+' 창이 안 열림 · 알림 '+((q('#toast')||{}).textContent||'')); await w(150); return dlg().getAttribute('aria-label');};\nconst setv=(s,v)=>{const x=dq(s); if(!x) throw new Error('창에 '+s+' 없음'); if(x.type==='checkbox') x.checked=!!v; else x.value=String(v); x.dispatchEvent(new Event('input',{bubbles:true})); x.dispatchEvent(new Event('change',{bubbles:true}));};\nconst okDlg=async()=>{dq('.foot .btn.primary').click(); await w(500); const e=(dq('.err')||{}).textContent||''; if(dlg()) throw new Error('창이 안 닫힘: '+e); await w(300);};\nconst saved=async()=>{await until(()=>!S.dirty,10000); await w(300);};\nconst txt=(b)=>(b.runs||[]).map(r=>r.t||'').join('');\nconst tocEl=()=>q('#ed > .pg-toc'); const tocB=()=>B().filter(b=>b.type==='toc');\nconst items=()=>qa('#ed > .pg-toc tr.pg-toc-item').map(tr=>({bid:tr.dataset.bid, lv:+tr.dataset.lv, t:((tr.querySelector('.pg-toc-txt')||{}).textContent||''), no:(tr.lastElementChild||{}).textContent||''}));\nconst ent=()=>items().map(i=>[i.bid,i.lv,i.t]); const nos=()=>items().map(i=>i.no);\nconst boxes=()=>qa('#covers .pg-pagebox');\nconst pageAt=(y)=>{let k=-1; boxes().forEach((b,i)=>{ if(b.getBoundingClientRect().top<=y+0.5) k=i; }); return k;};\nconst pageOf=(e)=>e?pageAt(e.getBoundingClientRect().top+1):-1;\nconst numOf=(k)=>{const b=boxes()[k]; const n=b&&b.querySelector('.pg-num'); return n?n.textContent.split(' / ')[0].trim():String(k+1);};\nconst pgBad=()=>items().map(i=>({bid:i.bid,got:i.no,k:pageOf(el(i.bid)),want:numOf(pageOf(el(i.bid)))})).filter(x=>x.k<0||x.got!==x.want);\nconst stable=async(ms)=>{let a='',n=0; const t0=Date.now(); while(Date.now()-t0<(ms||8000)){ const b=J(items())+'|'+boxes().length; if(b===a){ if(++n>=5) return true; } else {a=b; n=0;} await w(120);} return false;};\nconst ptab=async()=>{const t=q('#sideTabs [data-stab=\"props\"]'); if(t&&!t.classList.contains('on')){ t.click(); await until(()=>q('#sideTabs [data-stab=\"props\"].on'),3000); await w(200);} };\nconst pickToc=async()=>{const t=tocEl(); if(!t) throw new Error('목차 요소 없음'); const h=t.querySelector('tr.pg-toc-head td')||t; h.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true})); await w(200); await ptab(); return await until(()=>q('#sp-props [data-toc] select[data-tocn=\"levels\"]'),3000);};\nconst N=50; const u=q('#tools [data-act=\"undo\"]'); if(!u) return 'undo 단추 없음'; u.click();\nawait until(()=>tocEl()&&items().length===N,5000); await stable(); await saved(); const t=tocB()[0]||{};\nconst r={n:tocB().length, id:t.id===window.__tid, b:pick(t,['type','levels','title']), at:(B()[B().indexOf(t)-1]||{}).id, items:items().length, head:(tocEl().querySelector('tr.pg-toc-head')||{}).textContent, bad:pgBad()};\nreturn r.n===1&&r.id&&J(r.b)===J({type:'toc',title:'차례'})&&r.at==='a1'&&r.items===N&&r.head==='차례'&&!r.bad.length||J(r);"
+    },
+    {
+     "name": "⑦ 편집기 내보내기(#btnExport → 'Word 문서 (.docx)' - NexaExport.run · 받기는 가로챔) → 요청 본문 {tocPages} = 화면 번호 50개 · document.xml 목차 링크마다 PAGEREF 결과 = 화면 번호 · settings.xml 에 updateFields 없음 · TOC \\o \"1-3\" · 머리 '차례' → 다시 가져오기 = toc 블록 하나(title '차례') · 결과 문단 없음 · 블록 차례(종류 · 스타일 · 글) 같음 · 가져온 문서는 바로 지움",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const qa=(s)=>[...document.querySelectorAll(s)]; const J=(o)=>JSON.stringify(o);\nconst pick=(o,ks)=>{const r={}; for(const k of ks) if(o&&o[k]!==undefined) r[k]=o[k]; return r;};\nconst post=async(body)=>{const r=await fetch('/api/decks',{method:'POST',headers:{'Content-Type':'application/json'},body:J(body)}); let j=null; try{j=await r.json();}catch(e){} return j||{st:r.status};};\nconst del=async(id)=>!!(await post({action:'delete',id})).ok;\nconst getDeck=async(id)=>await (await fetch('/api/deck/'+id,{cache:'no-store'})).json();\nconst b64e=(buf)=>{const u=new Uint8Array(buf); let s=''; for(let i=0;i<u.length;i+=0x8000) s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000)); return btoa(s);};\nconst keepImp=(id)=>{const a=JSON.parse(sessionStorage.getItem('ptc_imp')||'[]'); a.push(id); sessionStorage.setItem('ptc_imp',J(a));};\nconst dropImp=(id)=>{const a=JSON.parse(sessionStorage.getItem('ptc_imp')||'[]').filter(x=>x!==id); sessionStorage.setItem('ptc_imp',J(a));};\nconst menuBtn=(t)=>qa('.menu button').find(b=>b.textContent.includes(t))||null;\nconst hook=(mock)=>{ if(!window.__ptc){ window.__ptc={req:[],dl:[]}; const of=window.fetch; window.fetch=(u,o)=>{ const s=String(u&&u.url||u); if(s.includes('/api/export/')){ const h=(o&&o.headers)||{}; window.__ptc.req.push({u:s.replace(/^.*\\/api\\/export\\//,''),m:(o&&o.method)||'GET',body:o&&o.body!==undefined?o.body:null,ct:h['Content-Type']||null}); const m=window.__ptcMock; if(m) return new Promise(r=>setTimeout(()=>r(new Response(J(m),{status:200,headers:{'Content-Type':'application/json'}})),300)); } return of(u,o); };\n  const oc=HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click=function(){ if(this.hasAttribute('download')&&this.style.display==='none'){ window.__ptc.dl.push({href:this.getAttribute('href'),name:this.getAttribute('download')}); return; } return oc.call(this); }; }\n  window.__ptc.req=[]; window.__ptc.dl=[]; window.__ptcMock=mock||null; };\nawait until(()=>window.NexaPageEditor&&document.body.dataset.ready==='1'&&q('#ed [data-id=\"h1a\"]'),20000); await w(300);\nconst E=NexaPageEditor, S=E.S; const B=()=>S.deck.blocks; const blk=(id)=>B().find(b=>b.id===id); const el=(id)=>q('#ed > [data-id=\"'+id+'\"]');\nconst sel=async(id,a,id2,f)=>{E.ed.focus(); E.ed.select({id,off:a},{id:id2||id,off:f==null?a:f}); document.dispatchEvent(new Event('selectionchange')); await w(250);};\nconst dlg=()=>q('.dlg-back .dlg'); const dq=(s)=>q('.dlg-back '+s);\nconst tool=async(act)=>{const b=q('#tools [data-act=\"'+act+'\"]'); if(!b) throw new Error('도구줄에 '+act+' 없음'); b.click(); if(!await until(()=>dlg(),3000)) throw new Error(act+' 창이 안 열림 · 알림 '+((q('#toast')||{}).textContent||'')); await w(150); return dlg().getAttribute('aria-label');};\nconst setv=(s,v)=>{const x=dq(s); if(!x) throw new Error('창에 '+s+' 없음'); if(x.type==='checkbox') x.checked=!!v; else x.value=String(v); x.dispatchEvent(new Event('input',{bubbles:true})); x.dispatchEvent(new Event('change',{bubbles:true}));};\nconst okDlg=async()=>{dq('.foot .btn.primary').click(); await w(500); const e=(dq('.err')||{}).textContent||''; if(dlg()) throw new Error('창이 안 닫힘: '+e); await w(300);};\nconst saved=async()=>{await until(()=>!S.dirty,10000); await w(300);};\nconst txt=(b)=>(b.runs||[]).map(r=>r.t||'').join('');\nconst tocEl=()=>q('#ed > .pg-toc'); const tocB=()=>B().filter(b=>b.type==='toc');\nconst items=()=>qa('#ed > .pg-toc tr.pg-toc-item').map(tr=>({bid:tr.dataset.bid, lv:+tr.dataset.lv, t:((tr.querySelector('.pg-toc-txt')||{}).textContent||''), no:(tr.lastElementChild||{}).textContent||''}));\nconst ent=()=>items().map(i=>[i.bid,i.lv,i.t]); const nos=()=>items().map(i=>i.no);\nconst boxes=()=>qa('#covers .pg-pagebox');\nconst pageAt=(y)=>{let k=-1; boxes().forEach((b,i)=>{ if(b.getBoundingClientRect().top<=y+0.5) k=i; }); return k;};\nconst pageOf=(e)=>e?pageAt(e.getBoundingClientRect().top+1):-1;\nconst numOf=(k)=>{const b=boxes()[k]; const n=b&&b.querySelector('.pg-num'); return n?n.textContent.split(' / ')[0].trim():String(k+1);};\nconst pgBad=()=>items().map(i=>({bid:i.bid,got:i.no,k:pageOf(el(i.bid)),want:numOf(pageOf(el(i.bid)))})).filter(x=>x.k<0||x.got!==x.want);\nconst stable=async(ms)=>{let a='',n=0; const t0=Date.now(); while(Date.now()-t0<(ms||8000)){ const b=J(items())+'|'+boxes().length; if(b===a){ if(++n>=5) return true; } else {a=b; n=0;} await w(120);} return false;};\nconst ptab=async()=>{const t=q('#sideTabs [data-stab=\"props\"]'); if(t&&!t.classList.contains('on')){ t.click(); await until(()=>q('#sideTabs [data-stab=\"props\"].on'),3000); await w(200);} };\nconst pickToc=async()=>{const t=tocEl(); if(!t) throw new Error('목차 요소 없음'); const h=t.querySelector('tr.pg-toc-head td')||t; h.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true})); await w(200); await ptab(); return await until(()=>q('#sp-props [data-toc] select[data-tocn=\"levels\"]'),3000);};\nawait saved(); hook(null);\nq('#btnExport').click(); const mb=await until(()=>menuBtn('Word 문서 (.docx)'),3000); if(!mb) return J({menu:qa('.menu button').map(b=>b.textContent)}); mb.click();\nif(!await until(()=>window.__ptc.dl.length,60000)) return J({req:window.__ptc.req, toast:(q('#toast')||{}).textContent});\nconst rq=window.__ptc.req[0]||{}, dl=window.__ptc.dl[0]; let body=null; try{ body=JSON.parse(rq.body); }catch(e){}\nconst dom={}; for(const i of items()) dom[i.bid]=i.no;\nconst zipRead=async(buf,name)=>{const u=new Uint8Array(buf),dv=new DataView(buf);let e=u.length-22;while(e>=0&&dv.getUint32(e,true)!==0x06054b50)e--;if(e<0)return null;let p=dv.getUint32(e+16,true);const n=dv.getUint16(e+10,true);\n  for(let i=0;i<n;i++){const m=dv.getUint16(p+10,true),cs=dv.getUint32(p+20,true),fl=dv.getUint16(p+28,true),xl=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true),lo=dv.getUint32(p+42,true);const nm=new TextDecoder().decode(u.subarray(p+46,p+46+fl));\n    if(nm===name){const s0=lo+30+dv.getUint16(lo+26,true)+dv.getUint16(lo+28,true),data=u.subarray(s0,s0+cs);if(m===0)return new TextDecoder().decode(data);return await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();}p+=46+fl+xl+cl;}return null;};\nconst buf=await (await fetch(dl.href,{cache:'no-store'})).arrayBuffer();\nconst doc=await zipRead(buf,'word/document.xml')||'', st=await zipRead(buf,'word/settings.xml')||'';\nconst xd=new DOMParser().parseFromString(doc,'application/xml'), WN='http://schemas.openxmlformats.org/wordprocessingml/2006/main';\nconst hl=[...xd.getElementsByTagNameNS(WN,'hyperlink')].filter(h=>/^_Toc/.test(h.getAttributeNS(WN,'anchor')||''));\nconst refs=hl.map(h=>{const ts=[...h.getElementsByTagNameNS(WN,'t')].map(t=>t.textContent); const ins=[...h.getElementsByTagNameNS(WN,'instrText')].map(t=>t.textContent).join(''); return [ts[0], ts[ts.length-1], /PAGEREF _Toc\\d+ \\\\h/.test(ins)];});\nconst want=items().map(i=>[i.t,i.no,true]);\nconst r={req:{u:rq.u,m:rq.m,ct:rq.ct}, bodyOk:!!body&&J(Object.keys(body))===J(['tocPages'])&&J(body.tocPages)===J(dom), nKeys:body&&body.tocPages?Object.keys(body.tocPages).length:-1,\n  name:dl.name, refsOk:J(refs)===J(want), nRef:refs.length, upd:/updateFields/.test(st), toc:/TOC \\\\o \"1-3\" \\\\h \\\\z \\\\u/.test(doc), heading:doc.includes('<w:t xml:space=\"preserve\">차례</w:t>')};\nconst im=await post({action:'import',name:'zpagetoc.docx',title:'zpagetoc 왕복',data:b64e(buf)}); const id=im&&im.id; if(!id) return J({r,im});\nkeepImp(id); const d=await getDeck(id); const ok1=await del(id); if(ok1) dropImp(id);\nconst seq=(bs)=>(bs||[]).map(b=>b.type==='toc'?['toc',b.title===undefined?null:b.title,b.levels||3]:b.type==='p'?['p',b.style||'',txt(b)]:[b.type,b.kind||'']);\nconst gs=seq(d.blocks), ws=seq(B()); r.imp={same:J(gs)===J(ws), toc:(d.blocks||[]).filter(b=>b.type==='toc').map(b=>pick(b,['type','levels','title'])), res:(d.blocks||[]).filter(b=>b.type==='p'&&/^(TOC|toc)/.test(b.style||'')).length, ok1};\nif(!r.imp.same){ const k=gs.findIndex((x,i)=>J(x)!==J(ws[i])); r.imp.at=k; r.imp.got=gs.slice(Math.max(0,k-1),k+3); r.imp.want=ws.slice(Math.max(0,k-1),k+3); r.imp.len=[gs.length,ws.length]; }\nreturn rq.u==='zpagetoc'&&rq.m==='POST'&&rq.ct==='application/json'&&r.bodyOk&&r.nKeys===50&&/\\.docx$/.test(dl.name)&&r.refsOk&&!r.upd&&r.toc&&r.heading&&r.imp.same&&J(r.imp.toc)===J([{type:'toc',title:'차례'}])&&!r.imp.res&&ok1||J({...r,refs:r.refsOk?undefined:refs.slice(0,4),want:r.refsOk?undefined:want.slice(0,4)});",
+     "timeout": 120000
+    },
+    {
+     "name": "⑧ 목차 고르고 실제 Delete → 목차 없는 문서의 내보내기 요청(서버 응답 모의) = 본문 없음 · Content-Type 없음 · tocExportBody = null",
+     "pre": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const qa=(s)=>[...document.querySelectorAll(s)]; const J=(o)=>JSON.stringify(o);\nconst pick=(o,ks)=>{const r={}; for(const k of ks) if(o&&o[k]!==undefined) r[k]=o[k]; return r;};\nconst post=async(body)=>{const r=await fetch('/api/decks',{method:'POST',headers:{'Content-Type':'application/json'},body:J(body)}); let j=null; try{j=await r.json();}catch(e){} return j||{st:r.status};};\nconst del=async(id)=>!!(await post({action:'delete',id})).ok;\nconst getDeck=async(id)=>await (await fetch('/api/deck/'+id,{cache:'no-store'})).json();\nconst b64e=(buf)=>{const u=new Uint8Array(buf); let s=''; for(let i=0;i<u.length;i+=0x8000) s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000)); return btoa(s);};\nconst keepImp=(id)=>{const a=JSON.parse(sessionStorage.getItem('ptc_imp')||'[]'); a.push(id); sessionStorage.setItem('ptc_imp',J(a));};\nconst dropImp=(id)=>{const a=JSON.parse(sessionStorage.getItem('ptc_imp')||'[]').filter(x=>x!==id); sessionStorage.setItem('ptc_imp',J(a));};\nconst menuBtn=(t)=>qa('.menu button').find(b=>b.textContent.includes(t))||null;\nconst hook=(mock)=>{ if(!window.__ptc){ window.__ptc={req:[],dl:[]}; const of=window.fetch; window.fetch=(u,o)=>{ const s=String(u&&u.url||u); if(s.includes('/api/export/')){ const h=(o&&o.headers)||{}; window.__ptc.req.push({u:s.replace(/^.*\\/api\\/export\\//,''),m:(o&&o.method)||'GET',body:o&&o.body!==undefined?o.body:null,ct:h['Content-Type']||null}); const m=window.__ptcMock; if(m) return new Promise(r=>setTimeout(()=>r(new Response(J(m),{status:200,headers:{'Content-Type':'application/json'}})),300)); } return of(u,o); };\n  const oc=HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click=function(){ if(this.hasAttribute('download')&&this.style.display==='none'){ window.__ptc.dl.push({href:this.getAttribute('href'),name:this.getAttribute('download')}); return; } return oc.call(this); }; }\n  window.__ptc.req=[]; window.__ptc.dl=[]; window.__ptcMock=mock||null; };\nawait until(()=>window.NexaPageEditor&&document.body.dataset.ready==='1'&&q('#ed [data-id=\"h1a\"]'),20000); await w(300);\nconst E=NexaPageEditor, S=E.S; const B=()=>S.deck.blocks; const blk=(id)=>B().find(b=>b.id===id); const el=(id)=>q('#ed > [data-id=\"'+id+'\"]');\nconst sel=async(id,a,id2,f)=>{E.ed.focus(); E.ed.select({id,off:a},{id:id2||id,off:f==null?a:f}); document.dispatchEvent(new Event('selectionchange')); await w(250);};\nconst dlg=()=>q('.dlg-back .dlg'); const dq=(s)=>q('.dlg-back '+s);\nconst tool=async(act)=>{const b=q('#tools [data-act=\"'+act+'\"]'); if(!b) throw new Error('도구줄에 '+act+' 없음'); b.click(); if(!await until(()=>dlg(),3000)) throw new Error(act+' 창이 안 열림 · 알림 '+((q('#toast')||{}).textContent||'')); await w(150); return dlg().getAttribute('aria-label');};\nconst setv=(s,v)=>{const x=dq(s); if(!x) throw new Error('창에 '+s+' 없음'); if(x.type==='checkbox') x.checked=!!v; else x.value=String(v); x.dispatchEvent(new Event('input',{bubbles:true})); x.dispatchEvent(new Event('change',{bubbles:true}));};\nconst okDlg=async()=>{dq('.foot .btn.primary').click(); await w(500); const e=(dq('.err')||{}).textContent||''; if(dlg()) throw new Error('창이 안 닫힘: '+e); await w(300);};\nconst saved=async()=>{await until(()=>!S.dirty,10000); await w(300);};\nconst txt=(b)=>(b.runs||[]).map(r=>r.t||'').join('');\nconst tocEl=()=>q('#ed > .pg-toc'); const tocB=()=>B().filter(b=>b.type==='toc');\nconst items=()=>qa('#ed > .pg-toc tr.pg-toc-item').map(tr=>({bid:tr.dataset.bid, lv:+tr.dataset.lv, t:((tr.querySelector('.pg-toc-txt')||{}).textContent||''), no:(tr.lastElementChild||{}).textContent||''}));\nconst ent=()=>items().map(i=>[i.bid,i.lv,i.t]); const nos=()=>items().map(i=>i.no);\nconst boxes=()=>qa('#covers .pg-pagebox');\nconst pageAt=(y)=>{let k=-1; boxes().forEach((b,i)=>{ if(b.getBoundingClientRect().top<=y+0.5) k=i; }); return k;};\nconst pageOf=(e)=>e?pageAt(e.getBoundingClientRect().top+1):-1;\nconst numOf=(k)=>{const b=boxes()[k]; const n=b&&b.querySelector('.pg-num'); return n?n.textContent.split(' / ')[0].trim():String(k+1);};\nconst pgBad=()=>items().map(i=>({bid:i.bid,got:i.no,k:pageOf(el(i.bid)),want:numOf(pageOf(el(i.bid)))})).filter(x=>x.k<0||x.got!==x.want);\nconst stable=async(ms)=>{let a='',n=0; const t0=Date.now(); while(Date.now()-t0<(ms||8000)){ const b=J(items())+'|'+boxes().length; if(b===a){ if(++n>=5) return true; } else {a=b; n=0;} await w(120);} return false;};\nconst ptab=async()=>{const t=q('#sideTabs [data-stab=\"props\"]'); if(t&&!t.classList.contains('on')){ t.click(); await until(()=>q('#sideTabs [data-stab=\"props\"].on'),3000); await w(200);} };\nconst pickToc=async()=>{const t=tocEl(); if(!t) throw new Error('목차 요소 없음'); const h=t.querySelector('tr.pg-toc-head td')||t; h.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true})); await w(200); await ptab(); return await until(()=>q('#sp-props [data-toc] select[data-tocn=\"levels\"]'),3000);};\nwindow.__tid=tocB()[0].id; if(!await pickToc()) throw new Error('목차를 못 고름'); if(document.activeElement&&document.activeElement.blur) document.activeElement.blur(); await w(150); return S.pick===window.__tid;",
+     "cdp": [
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "rawKeyDown",
+        "key": "Delete",
+        "code": "Delete",
+        "windowsVirtualKeyCode": 46,
+        "nativeVirtualKeyCode": 46,
+        "modifiers": 0
+       },
+       "wait": 20
+      },
+      {
+       "method": "Input.dispatchKeyEvent",
+       "params": {
+        "type": "keyUp",
+        "key": "Delete",
+        "code": "Delete",
+        "windowsVirtualKeyCode": 46,
+        "nativeVirtualKeyCode": 46,
+        "modifiers": 0
+       },
+       "wait": 120
+      }
+     ],
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const qa=(s)=>[...document.querySelectorAll(s)]; const J=(o)=>JSON.stringify(o);\nconst pick=(o,ks)=>{const r={}; for(const k of ks) if(o&&o[k]!==undefined) r[k]=o[k]; return r;};\nconst post=async(body)=>{const r=await fetch('/api/decks',{method:'POST',headers:{'Content-Type':'application/json'},body:J(body)}); let j=null; try{j=await r.json();}catch(e){} return j||{st:r.status};};\nconst del=async(id)=>!!(await post({action:'delete',id})).ok;\nconst getDeck=async(id)=>await (await fetch('/api/deck/'+id,{cache:'no-store'})).json();\nconst b64e=(buf)=>{const u=new Uint8Array(buf); let s=''; for(let i=0;i<u.length;i+=0x8000) s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000)); return btoa(s);};\nconst keepImp=(id)=>{const a=JSON.parse(sessionStorage.getItem('ptc_imp')||'[]'); a.push(id); sessionStorage.setItem('ptc_imp',J(a));};\nconst dropImp=(id)=>{const a=JSON.parse(sessionStorage.getItem('ptc_imp')||'[]').filter(x=>x!==id); sessionStorage.setItem('ptc_imp',J(a));};\nconst menuBtn=(t)=>qa('.menu button').find(b=>b.textContent.includes(t))||null;\nconst hook=(mock)=>{ if(!window.__ptc){ window.__ptc={req:[],dl:[]}; const of=window.fetch; window.fetch=(u,o)=>{ const s=String(u&&u.url||u); if(s.includes('/api/export/')){ const h=(o&&o.headers)||{}; window.__ptc.req.push({u:s.replace(/^.*\\/api\\/export\\//,''),m:(o&&o.method)||'GET',body:o&&o.body!==undefined?o.body:null,ct:h['Content-Type']||null}); const m=window.__ptcMock; if(m) return new Promise(r=>setTimeout(()=>r(new Response(J(m),{status:200,headers:{'Content-Type':'application/json'}})),300)); } return of(u,o); };\n  const oc=HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click=function(){ if(this.hasAttribute('download')&&this.style.display==='none'){ window.__ptc.dl.push({href:this.getAttribute('href'),name:this.getAttribute('download')}); return; } return oc.call(this); }; }\n  window.__ptc.req=[]; window.__ptc.dl=[]; window.__ptcMock=mock||null; };\nawait until(()=>window.NexaPageEditor&&document.body.dataset.ready==='1'&&q('#ed [data-id=\"h1a\"]'),20000); await w(300);\nconst E=NexaPageEditor, S=E.S; const B=()=>S.deck.blocks; const blk=(id)=>B().find(b=>b.id===id); const el=(id)=>q('#ed > [data-id=\"'+id+'\"]');\nconst sel=async(id,a,id2,f)=>{E.ed.focus(); E.ed.select({id,off:a},{id:id2||id,off:f==null?a:f}); document.dispatchEvent(new Event('selectionchange')); await w(250);};\nconst dlg=()=>q('.dlg-back .dlg'); const dq=(s)=>q('.dlg-back '+s);\nconst tool=async(act)=>{const b=q('#tools [data-act=\"'+act+'\"]'); if(!b) throw new Error('도구줄에 '+act+' 없음'); b.click(); if(!await until(()=>dlg(),3000)) throw new Error(act+' 창이 안 열림 · 알림 '+((q('#toast')||{}).textContent||'')); await w(150); return dlg().getAttribute('aria-label');};\nconst setv=(s,v)=>{const x=dq(s); if(!x) throw new Error('창에 '+s+' 없음'); if(x.type==='checkbox') x.checked=!!v; else x.value=String(v); x.dispatchEvent(new Event('input',{bubbles:true})); x.dispatchEvent(new Event('change',{bubbles:true}));};\nconst okDlg=async()=>{dq('.foot .btn.primary').click(); await w(500); const e=(dq('.err')||{}).textContent||''; if(dlg()) throw new Error('창이 안 닫힘: '+e); await w(300);};\nconst saved=async()=>{await until(()=>!S.dirty,10000); await w(300);};\nconst txt=(b)=>(b.runs||[]).map(r=>r.t||'').join('');\nconst tocEl=()=>q('#ed > .pg-toc'); const tocB=()=>B().filter(b=>b.type==='toc');\nconst items=()=>qa('#ed > .pg-toc tr.pg-toc-item').map(tr=>({bid:tr.dataset.bid, lv:+tr.dataset.lv, t:((tr.querySelector('.pg-toc-txt')||{}).textContent||''), no:(tr.lastElementChild||{}).textContent||''}));\nconst ent=()=>items().map(i=>[i.bid,i.lv,i.t]); const nos=()=>items().map(i=>i.no);\nconst boxes=()=>qa('#covers .pg-pagebox');\nconst pageAt=(y)=>{let k=-1; boxes().forEach((b,i)=>{ if(b.getBoundingClientRect().top<=y+0.5) k=i; }); return k;};\nconst pageOf=(e)=>e?pageAt(e.getBoundingClientRect().top+1):-1;\nconst numOf=(k)=>{const b=boxes()[k]; const n=b&&b.querySelector('.pg-num'); return n?n.textContent.split(' / ')[0].trim():String(k+1);};\nconst pgBad=()=>items().map(i=>({bid:i.bid,got:i.no,k:pageOf(el(i.bid)),want:numOf(pageOf(el(i.bid)))})).filter(x=>x.k<0||x.got!==x.want);\nconst stable=async(ms)=>{let a='',n=0; const t0=Date.now(); while(Date.now()-t0<(ms||8000)){ const b=J(items())+'|'+boxes().length; if(b===a){ if(++n>=5) return true; } else {a=b; n=0;} await w(120);} return false;};\nconst ptab=async()=>{const t=q('#sideTabs [data-stab=\"props\"]'); if(t&&!t.classList.contains('on')){ t.click(); await until(()=>q('#sideTabs [data-stab=\"props\"].on'),3000); await w(200);} };\nconst pickToc=async()=>{const t=tocEl(); if(!t) throw new Error('목차 요소 없음'); const h=t.querySelector('tr.pg-toc-head td')||t; h.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true})); await w(200); await ptab(); return await until(()=>q('#sp-props [data-toc] select[data-tocn=\"levels\"]'),3000);};\nawait w(300); const r={n:tocB().length, el:!!tocEl()}; if(r.n||r.el) return J(r); await saved();\nhook({ok:true,url:'/out/zpagetoc.docx?v=mock',name:'mock.docx'});\nq('#btnExport').click(); const mb=await until(()=>menuBtn('Word 문서 (.docx)'),3000); if(!mb) return 'menu 없음'; mb.click();\nawait until(()=>window.__ptc.dl.length,8000); const rq=window.__ptc.req; r.req=rq; r.dl=window.__ptc.dl.length; r.tb=NexaPage.tocExportBody(S.deck,{h1a:'1'}); window.__ptcMock=null;\nreturn rq.length===1&&rq[0].u==='zpagetoc'&&rq[0].body===null&&rq[0].ct===null&&r.dl===1&&r.tb===null||J(r);"
+    }
+   ]
+  },
+  {
+   "url": "/studio/index.html#zzcmslide",
+   "wait": 3000,
+   "steps": [
+    {
+     "name": "⑧ 슬라이드 내보내기(#exportBtn → 'PPTX 내보내기 (편집 가능한 도형)' · 서버 응답 모의) 요청 = 본문 없음 · Content-Type 없음(공용 nexa-export.js)",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const qa=(s)=>[...document.querySelectorAll(s)]; const J=(o)=>JSON.stringify(o);\nconst pick=(o,ks)=>{const r={}; for(const k of ks) if(o&&o[k]!==undefined) r[k]=o[k]; return r;};\nconst post=async(body)=>{const r=await fetch('/api/decks',{method:'POST',headers:{'Content-Type':'application/json'},body:J(body)}); let j=null; try{j=await r.json();}catch(e){} return j||{st:r.status};};\nconst del=async(id)=>!!(await post({action:'delete',id})).ok;\nconst getDeck=async(id)=>await (await fetch('/api/deck/'+id,{cache:'no-store'})).json();\nconst b64e=(buf)=>{const u=new Uint8Array(buf); let s=''; for(let i=0;i<u.length;i+=0x8000) s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000)); return btoa(s);};\nconst keepImp=(id)=>{const a=JSON.parse(sessionStorage.getItem('ptc_imp')||'[]'); a.push(id); sessionStorage.setItem('ptc_imp',J(a));};\nconst dropImp=(id)=>{const a=JSON.parse(sessionStorage.getItem('ptc_imp')||'[]').filter(x=>x!==id); sessionStorage.setItem('ptc_imp',J(a));};\nconst menuBtn=(t)=>qa('.menu button').find(b=>b.textContent.includes(t))||null;\nconst hook=(mock)=>{ if(!window.__ptc){ window.__ptc={req:[],dl:[]}; const of=window.fetch; window.fetch=(u,o)=>{ const s=String(u&&u.url||u); if(s.includes('/api/export/')){ const h=(o&&o.headers)||{}; window.__ptc.req.push({u:s.replace(/^.*\\/api\\/export\\//,''),m:(o&&o.method)||'GET',body:o&&o.body!==undefined?o.body:null,ct:h['Content-Type']||null}); const m=window.__ptcMock; if(m) return new Promise(r=>setTimeout(()=>r(new Response(J(m),{status:200,headers:{'Content-Type':'application/json'}})),300)); } return of(u,o); };\n  const oc=HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click=function(){ if(this.hasAttribute('download')&&this.style.display==='none'){ window.__ptc.dl.push({href:this.getAttribute('href'),name:this.getAttribute('download')}); return; } return oc.call(this); }; }\n  window.__ptc.req=[]; window.__ptc.dl=[]; window.__ptcMock=mock||null; };\nawait until(()=>document.body.dataset.ready==='1'&&window.NexaStudioLink&&NexaStudioLink.S.deck&&q('#exportBtn'),20000); await w(500);\nhook({ok:true,url:'/out/zzcmslide.pptx?v=mock'});\nq('#exportBtn').click(); const mb=await until(()=>menuBtn('PPTX 내보내기 (편집 가능한 도형)'),3000); if(!mb) return J({menu:qa('.menu button').map(b=>b.textContent)}); mb.click();\nawait until(()=>window.__ptc.dl.length,8000); const rq=window.__ptc.req; window.__ptcMock=null;\nreturn rq.length===1&&rq[0].u==='zzcmslide'&&rq[0].body===null&&rq[0].ct===null&&window.__ptc.dl.length===1||J({rq,dl:window.__ptc.dl});"
+    }
+   ]
+  },
+  {
+   "url": "/studio/sheet.html?deck=zzcmsheet",
+   "wait": 3000,
+   "steps": [
+    {
+     "name": "⑧ 시트 내보내기(#exportBtn → '엑셀 내보내기 (.xlsx)' · 서버 응답 모의) 요청 = 본문 없음 · Content-Type 없음",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const qa=(s)=>[...document.querySelectorAll(s)]; const J=(o)=>JSON.stringify(o);\nconst pick=(o,ks)=>{const r={}; for(const k of ks) if(o&&o[k]!==undefined) r[k]=o[k]; return r;};\nconst post=async(body)=>{const r=await fetch('/api/decks',{method:'POST',headers:{'Content-Type':'application/json'},body:J(body)}); let j=null; try{j=await r.json();}catch(e){} return j||{st:r.status};};\nconst del=async(id)=>!!(await post({action:'delete',id})).ok;\nconst getDeck=async(id)=>await (await fetch('/api/deck/'+id,{cache:'no-store'})).json();\nconst b64e=(buf)=>{const u=new Uint8Array(buf); let s=''; for(let i=0;i<u.length;i+=0x8000) s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000)); return btoa(s);};\nconst keepImp=(id)=>{const a=JSON.parse(sessionStorage.getItem('ptc_imp')||'[]'); a.push(id); sessionStorage.setItem('ptc_imp',J(a));};\nconst dropImp=(id)=>{const a=JSON.parse(sessionStorage.getItem('ptc_imp')||'[]').filter(x=>x!==id); sessionStorage.setItem('ptc_imp',J(a));};\nconst menuBtn=(t)=>qa('.menu button').find(b=>b.textContent.includes(t))||null;\nconst hook=(mock)=>{ if(!window.__ptc){ window.__ptc={req:[],dl:[]}; const of=window.fetch; window.fetch=(u,o)=>{ const s=String(u&&u.url||u); if(s.includes('/api/export/')){ const h=(o&&o.headers)||{}; window.__ptc.req.push({u:s.replace(/^.*\\/api\\/export\\//,''),m:(o&&o.method)||'GET',body:o&&o.body!==undefined?o.body:null,ct:h['Content-Type']||null}); const m=window.__ptcMock; if(m) return new Promise(r=>setTimeout(()=>r(new Response(J(m),{status:200,headers:{'Content-Type':'application/json'}})),300)); } return of(u,o); };\n  const oc=HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click=function(){ if(this.hasAttribute('download')&&this.style.display==='none'){ window.__ptc.dl.push({href:this.getAttribute('href'),name:this.getAttribute('download')}); return; } return oc.call(this); }; }\n  window.__ptc.req=[]; window.__ptc.dl=[]; window.__ptcMock=mock||null; };\nawait until(()=>document.body.dataset.ready==='1'&&window.NexaSheet&&q('#exportBtn'),20000); await w(500);\nhook({ok:true,url:'/out/zzcmsheet.xlsx?v=mock'});\nq('#exportBtn').click(); const mb=await until(()=>menuBtn('엑셀 내보내기 (.xlsx)'),3000); if(!mb) return J({menu:qa('.menu button').map(b=>b.textContent)}); mb.click();\nawait until(()=>window.__ptc.dl.length,8000); const rq=window.__ptc.req; window.__ptcMock=null;\nreturn rq.length===1&&rq[0].u==='zzcmsheet'&&rq[0].body===null&&rq[0].ct===null&&window.__ptc.dl.length===1||J({rq,dl:window.__ptc.dl});"
+    }
+   ]
+  },
+  {
+   "url": "/studio/#tbltest/1",
+   "wait": 2500,
+   "steps": [
+    {
+     "name": "⑨ 정리 - zpagetoc · 남은 가져온 문서 지우기(POST /api/decks delete → 휴지통) · /api/decks 목록 글에 없음",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const qa=(s)=>[...document.querySelectorAll(s)]; const J=(o)=>JSON.stringify(o);\nconst pick=(o,ks)=>{const r={}; for(const k of ks) if(o&&o[k]!==undefined) r[k]=o[k]; return r;};\nconst post=async(body)=>{const r=await fetch('/api/decks',{method:'POST',headers:{'Content-Type':'application/json'},body:J(body)}); let j=null; try{j=await r.json();}catch(e){} return j||{st:r.status};};\nconst del=async(id)=>!!(await post({action:'delete',id})).ok;\nconst getDeck=async(id)=>await (await fetch('/api/deck/'+id,{cache:'no-store'})).json();\nconst b64e=(buf)=>{const u=new Uint8Array(buf); let s=''; for(let i=0;i<u.length;i+=0x8000) s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000)); return btoa(s);};\nconst keepImp=(id)=>{const a=JSON.parse(sessionStorage.getItem('ptc_imp')||'[]'); a.push(id); sessionStorage.setItem('ptc_imp',J(a));};\nconst dropImp=(id)=>{const a=JSON.parse(sessionStorage.getItem('ptc_imp')||'[]').filter(x=>x!==id); sessionStorage.setItem('ptc_imp',J(a));};\nconst menuBtn=(t)=>qa('.menu button').find(b=>b.textContent.includes(t))||null;\nconst hook=(mock)=>{ if(!window.__ptc){ window.__ptc={req:[],dl:[]}; const of=window.fetch; window.fetch=(u,o)=>{ const s=String(u&&u.url||u); if(s.includes('/api/export/')){ const h=(o&&o.headers)||{}; window.__ptc.req.push({u:s.replace(/^.*\\/api\\/export\\//,''),m:(o&&o.method)||'GET',body:o&&o.body!==undefined?o.body:null,ct:h['Content-Type']||null}); const m=window.__ptcMock; if(m) return new Promise(r=>setTimeout(()=>r(new Response(J(m),{status:200,headers:{'Content-Type':'application/json'}})),300)); } return of(u,o); };\n  const oc=HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click=function(){ if(this.hasAttribute('download')&&this.style.display==='none'){ window.__ptc.dl.push({href:this.getAttribute('href'),name:this.getAttribute('download')}); return; } return oc.call(this); }; }\n  window.__ptc.req=[]; window.__ptc.dl=[]; window.__ptcMock=mock||null; };\nconst imp=JSON.parse(sessionStorage.getItem('ptc_imp')||'[]'); const r={imp:[]}; for(const id of imp) r.imp.push(await del(id));\nr.main=await del('zpagetoc'); sessionStorage.removeItem('ptc_imp');\nconst lst=await (await fetch('/api/decks',{cache:'no-store'})).text(); r.left=lst.includes('\"zpagetoc\"')||imp.some(id=>lst.includes('\"'+id+'\"'))||/zpagetoc 왕복/.test(lst);\nreturn r.main&&r.imp.every(Boolean)&&!r.left||J(r);"
+    }
+   ]
+  }
+ ]
+}
