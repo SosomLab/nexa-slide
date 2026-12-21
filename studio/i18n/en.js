@@ -598,6 +598,14 @@
     "차트로 그릴 데이터가 없습니다 - 표(첫 행 = 계열 이름 · 첫 열 = 범주)를 고르고 넣으세요": "No data to chart - select a table (first row = series names · first column = categories) and insert again",
     "범위를 적으세요(예: A1:D6 · '탭'!A1:D6)": "Enter a range (e.g. A1:D6 · 'Tab'!A1:D6)",
   });
+  // ---- 시트 행 · 열 삽입/삭제(sheet.js insDel · protDeny · sizeDialog) 알림
+  Object.assign(en.dict, {
+    "보호된 시트에서는 할 수 없습니다 - 탭 오른쪽 메뉴 '시트 보호 해제' 뒤에 하세요": "Not allowed on a protected sheet - use 'Unprotect sheet' in the tab menu first",
+    "시트 전체를 고른 채로는 삽입할 수 없습니다 - 행이나 열을 고르세요": "Cannot insert with the whole sheet selected - select rows or columns",
+    "시트 전체를 고른 채로는 삭제할 수 없습니다 - 행이나 열을 고르세요": "Cannot delete with the whole sheet selected - select rows or columns",
+    "행 높이는 16~800 사이의 숫자(px)로 적으세요": "Enter a row height between 16 and 800 (px)",
+    "열 너비는 24~2000 사이의 숫자(px)로 적으세요": "Enter a column width between 24 and 2000 (px)",
+  });
   en.patterns.push([/^(.+)에 걸쳐 있어 셀을 (밀|당길) 수 없습니다 - 엑셀과 같이 막았습니다\(행 · 열 전체로 하거나 범위를 바꾸세요\)$/, (m, a, b) => `Cannot ${b === "밀" ? "shift" : "pull"} cells across ${a.replace(/^병합 칸/, "a merged cell").replace(/^표/, "a table").replace(/^조건부 서식/, "conditional formatting").replace(/^필터/, "a filter")} - blocked like Excel (use entire rows · columns or change the range)`, "whole"]);  // 셀 단위 삽입 · 삭제(sheet.js shiftCells)
   en.patterns.push([/^내보냈습니다: (.+) - CP949 로 쓸 수 없는 글자 (\d+)개는 \? 로 바꿨습니다\(UTF-8 로 내보내면 그대로\)$/, "Exported: $1 - $2 character(s) not in CP949 were replaced with ? (export as UTF-8 to keep them)", "whole"]);  // CSV CP949 내보내기(sheet.js exportCsv)
   en.patterns.push([/^(\S+) 로 차트를 넣었습니다 - 값을 고치면 차트도 다시 그려집니다\(속성 패널에서 종류 · 제목 · 범위\)$/, "Inserted a chart from $1 - it redraws when the values change (type · title · range in the Properties panel)", "whole"]);
