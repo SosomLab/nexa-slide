@@ -216,6 +216,11 @@
  ],
  "at": "H10",
  "spills": [
+  {"name": "SUBTOTAL - 필터로 가린 행은 늘 빼고 101~ 은 숨긴 행도 · 다른 SUBTOTAL 칸 건너뜀 · 7 8 10 11 · 범위 밖 번호", "props": {"hiddenRows": ["2"], "filter": {"ref": "Z1:Z5", "rows": ["3"]}},
+   "cells": {"Z1": 10, "Z2": 20, "Z3": 30, "Z4": 40, "Z5": {"f": "=SUBTOTAL(9,Z1:Z4)"}, "AA1": {"f": "=SUBTOTAL(9,Z1:Z5)"}, "AA2": {"f": "=SUBTOTAL(109,Z1:Z5)"}, "AA3": {"f": "=SUBTOTAL(2,Z1:Z4)"}, "AA4": {"f": "=SUBTOTAL(102,Z1:Z4)"},
+     "AA5": {"f": "=SUBTOTAL(7,Z1:Z4)"}, "AA6": {"f": "=SUBTOTAL(8,Z1:Z4)"}, "AA7": {"f": "=SUBTOTAL(10,Z1:Z4)"}, "AA8": {"f": "=SUBTOTAL(111,Z1:Z4)"}, "AA9": {"f": "=SUBTOTAL(12,Z1:Z4)"}, "AA10": {"f": "=SUBTOTAL(104,Z1:Z4,Z1)"},
+     "AA11": {"f": "=SUM(Z1:Z4)"}, "AA12": {"f": "=SUBTOTAL(3,Z1:Z5)"}, "AA13": {"f": "=SUBTOTAL(9,AA1)"}, "AA14": {"f": "=SUBTOTAL(9)"}},
+   "expect": {"Z5": 70, "AA1": 70, "AA2": 50, "AA3": 3, "AA4": 2, "AA5": 15.275252316519467, "AA6": 12.472191289246473, "AA7": 233.33333333333334, "AA8": 225, "AA9": "#VALUE!", "AA10": 40, "AA11": 100, "AA12": 3, "AA13": 0, "AA14": "#VALUE!"}},
   {"name": "INDEX 열 전체 - 결과가 배열이면 넘침", "cells": {"H10": {"f": "=INDEX(A2:C5,0,2)"}}, "expect": {"H10": 1200, "H11": 800, "H12": 500, "H13": 300, "I10": null}},
   {"name": "INDEX 행 전체 - 자리에 값이 있으면 #SPILL!", "cells": {"H10": {"f": "=INDEX(A2:C5,2,0)"}, "J10": "x"}, "expect": {"H10": "#SPILL!", "I10": null, "J10": "x"}},
   {"name": "XLOOKUP 여러 열 - 넘침", "cells": {"H10": {"f": "=XLOOKUP(\"부산\",A2:A5,B2:C5)"}}, "expect": {"H10": 800, "I10": 700, "J10": null}},

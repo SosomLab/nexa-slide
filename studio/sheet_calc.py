@@ -1065,12 +1065,45 @@ def _offset(c, A, sh):
     return c.ev(c.refnode(("fn", "OFFSET", A), sh), sh)
 
 
+_SUBTOTAL_FN = {1: "AVERAGE", 2: "COUNT", 3: "COUNTA", 4: "MAX", 5: "MIN", 6: "PRODUCT", 7: "STDEV.S", 8: "STDEV.P", 9: "SUM", 10: "VAR.S", 11: "VAR.P"}
+_SUBTOTAL_IN = re.compile(r"\b(?:SUBTOTAL|AGGREGATE)\s*\(", re.I)
+
+
 def _subtotal(c, A, sh):
-    k = int(to_num(c.one(A, 0, sh))) % 100
-    fn = {1: "AVERAGE", 2: "COUNT", 3: "COUNTA", 4: "MAX", 5: "MIN", 6: "PRODUCT", 9: "SUM"}.get(k)
-    if not fn:
+    """SUBTOTAL(함수 번호, 참조1, …) - Excel 규칙(sheetcalc.js subtotal 과 같다): 1~11 · 101~111.
+    필터로 가린 행(탭 filter.rows)은 언제나 빼고, 101~111 은 손으로 숨긴 행(hiddenRows - 그룹 접기 포함)도 뺀다. 숨긴 열은 빼지 않는다. 참조 안의 다른 SUBTOTAL 칸은 건너뛴다."""
+    k = int(math.trunc(to_num(c.one(A, 0, sh))))
+    fn = _SUBTOTAL_FN.get(k % 100) if (1 <= k <= 11 or 101 <= k <= 111) else None
+    if not fn or len(A) < 2:
         raise FErr("#VALUE!")
-    return FUNCS[fn](c, A[1:], sh)
+    args = []
+    for a0 in A[1:]:
+        a = c.refish(a0, sh)
+        if a[0] == "sref":
+            a = c.refnode(a, sh)
+        if a[0] not in ("ref", "range"):
+            args.append(a0)
+            continue
+        s = c.sheet(a[1], sh)
+        if s is None:
+            raise FErr("#REF!")
+        r1, c1, r2, c2 = (a[2], a[3], a[2], a[3]) if a[0] == "ref" else c.bounds(a, s)
+        filt = s.get("filter") if isinstance(s.get("filter"), dict) else {}
+        hid = {str(x) for x in (filt.get("rows") or [])}
+        if k > 100:
+            hid |= {str(x) for x in (s.get("hiddenRows") or [])}
+        cells = s.get("cells") or {}
+        rows = []
+        for r in range(r1, r2 + 1):
+            if str(r + 1) in hid:
+                continue
+            for cc in range(c1, c2 + 1):
+                raw = cells.get(f"{col_name(cc)}{r + 1}")
+                if isinstance(raw, dict) and raw.get("f") and _SUBTOTAL_IN.search(str(raw["f"])):
+                    continue
+                rows.append([c.value(s, r, cc)])
+        args.append(("arr", Rng(rows or [[None]])))
+    return FUNCS[fn](c, args, sh)
 
 
 def _rows_cols(which):
