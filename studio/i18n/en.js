@@ -605,6 +605,14 @@
     "차트로 그릴 데이터가 없습니다 - 표(첫 행 = 계열 이름 · 첫 열 = 범주)를 고르고 넣으세요": "No data to chart - select a table (first row = series names · first column = categories) and insert again",
     "범위를 적으세요(예: A1:D6 · '탭'!A1:D6)": "Enter a range (e.g. A1:D6 · 'Tab'!A1:D6)",
   });
+  // ---- 시트 행 · 열 삽입/삭제(sheet.js insDel · protDeny · sizeDialog) 알림
+  Object.assign(en.dict, {
+    "보호된 시트에서는 할 수 없습니다 - 탭 오른쪽 메뉴 '시트 보호 해제' 뒤에 하세요": "Not allowed on a protected sheet - use 'Unprotect sheet' in the tab menu first",
+    "시트 전체를 고른 채로는 삽입할 수 없습니다 - 행이나 열을 고르세요": "Cannot insert with the whole sheet selected - select rows or columns",
+    "시트 전체를 고른 채로는 삭제할 수 없습니다 - 행이나 열을 고르세요": "Cannot delete with the whole sheet selected - select rows or columns",
+    "행 높이는 16~800 사이의 숫자(px)로 적으세요": "Enter a row height between 16 and 800 (px)",
+    "열 너비는 24~2000 사이의 숫자(px)로 적으세요": "Enter a column width between 24 and 2000 (px)",
+  });
   en.patterns.push([/^(.+)에 걸쳐 있어 셀을 (밀|당길) 수 없습니다 - 엑셀과 같이 막았습니다\(행 · 열 전체로 하거나 범위를 바꾸세요\)$/, (m, a, b) => `Cannot ${b === "밀" ? "shift" : "pull"} cells across ${a.replace(/^병합 칸/, "a merged cell").replace(/^표/, "a table").replace(/^조건부 서식/, "conditional formatting").replace(/^필터/, "a filter")} - blocked like Excel (use entire rows · columns or change the range)`, "whole"]);  // 셀 단위 삽입 · 삭제(sheet.js shiftCells)
   en.patterns.push([/^내보냈습니다: (.+) - CP949 로 쓸 수 없는 글자 (\d+)개는 \? 로 바꿨습니다\(UTF-8 로 내보내면 그대로\)$/, "Exported: $1 - $2 character(s) not in CP949 were replaced with ? (export as UTF-8 to keep them)", "whole"]);  // CSV CP949 내보내기(sheet.js exportCsv)
   en.patterns.push([/^(\S+) 로 차트를 넣었습니다 - 값을 고치면 차트도 다시 그려집니다\(속성 패널에서 종류 · 제목 · 범위\)$/, "Inserted a chart from $1 - it redraws when the values change (type · title · range in the Properties panel)", "whole"]);
@@ -704,6 +712,14 @@
     // ---- 그림 '원래 크기'(공용 NexaObjects.naturalSize - 시트 · 페이지 · 슬라이드 그림 메뉴)
     "원래 크기": "Original size", "그림 파일의 원래 픽셀 크기로": "To the image file's original pixel size",
     "그림 파일을 아직 읽지 못했습니다 - 잠시 뒤 다시 해 주세요": "The image file has not loaded yet - try again in a moment", "이미 원래 크기입니다": "Already at original size",
+    // ---- 시트 그림 속성 - 원본 크기 · 배율(%)(공용 NexaObjects.scaleOf · sizeAtScale · NexaFormat.scaleHtml)
+    "원본 크기": "Original size", "크기 배율(%)": "Size scale (%)", "그림 크기를 원본 대비 %로(화면 확대/축소와는 다르다 - 그것은 오른쪽 아래 배율)": "Picture size as % of the original (not the screen zoom - that is the zoom at the bottom right)", "비율 고정": "Lock aspect ratio", "그림 파일을 읽지 못했습니다": "Could not read the image file",
+    "가로 배율(원본 대비 %)": "Horizontal scale (% of original)", "세로 배율(원본 대비 %)": "Vertical scale (% of original)",
+    "그림 파일의 픽셀 크기 - 자르기가 있으면 남은 부분이 배율 100%": "Pixel size of the image file - with cropping, the remaining part is 100%",
+    "켜면 가로 · 세로를 같은 비율로(배율은 두 칸이 같은 값) · 끄면 따로": "On = width and height keep the same ratio (both scale boxes share one value) · off = separately",
+    // ---- 시트 화면 배율(탭마다 - 오른쪽 아래 배율 표시 메뉴 · sheet.js zoomMenu)
+    "선택 영역에 맞춤": "Fit selection", "사용자 지정…": "Custom…", "확대/축소": "Zoom", "확대/축소 비율(%) - 10~400": "Zoom (%) - 10 to 400",
+    "10 ~ 400 사이의 수를 적으세요": "Enter a number from 10 to 400",
     // 시작 페이지 가져오기 안내(가운데 <code>materials/</code> 로 글이 둘로 나뉜다) · 검토 페이지 종류 이름(없으면 일반 패턴 '템플릿 (\S+)' 에 걸려 'template 유형' 이 된다 - 사전이 패턴보다 먼저)
     "고르면 첫 덱이 그 파일에서 - 글·글머리·표·그림·차트·도형을 슬라이드 요소로 옮기고(시작용 내용 대신) 원본은 작업 공간": "When you pick one, the first deck is built from that file - its text, bullets, tables, images, charts and shapes become slide elements (instead of starter content) and the original is kept in the workspace's",
     "에 둡니다.": "folder.",
@@ -780,6 +796,7 @@
     [/^개체 (\d+)개를 붙였습니다 - (\d+)개는 화면 사이에 옮길 수 없는 종류(?:\((.+)\))?라 뺐습니다$/, (m, a, b, k) => `Pasted ${a} object(s) - left out ${b} of a kind that cannot move between screens${k ? ` (${k})` : ""}`],
     [/^그림 (\d+)개를 넣었습니다$/, "Inserted $1 pictures"],
     [/^그림 (\d+)개를 (\S+) 에 넣었습니다 - 끌어 옮기기 · 모서리로 크기 · Delete 로 지우기$/, "Inserted $1 picture(s) at $2 - drag to move · corners to resize · Delete to remove"],
+    [/^개체가 시트 한도\(행 ([\d,]+) · 열 ([\d,]+)\)를 넘어 끝까지 행 · 열을 늘리지 못했습니다$/, "The object goes past the sheet limit ($1 rows · $2 columns) - could not add rows · columns to its end"],  // sheet.js growDraws
     [/^행\/열을 바꿔 붙이며 수식 (\d+)개는 값으로 붙였습니다$/, "Transposed - pasted $1 formula(s) as values"],  // PG-165 sheet.js spLost
     [/^표 칸에 붙였습니다 - 바꾸지 못한 것: (.+)$/, (m, a) => "Pasted into the table cells - could not keep: " + a.split(" · ").map((x) => (x === "병합" ? "merged cells" : x === "그림" ? "pictures" : x === "칸 서식" ? "cell formatting" : t(x))).join(" · ")],  // PG-158 · F14 page.js pasteGrid
     [/^PowerPoint 도형을 붙였습니다 - 바꾸지 못한 것: (.+)$/, (m, a) => "Pasted the PowerPoint shapes - could not convert: " + a.split(" · ").map(t).join(" · ")],  // 묶음 = 종류 이름 목록 → 조각 번역
@@ -906,6 +923,8 @@
     [/^(.+) - 지금 (.+) \(색 고르기\)$/, (m, a, b) => `${t(a)} - now ${t(b)} (pick a color)`, "whole"],
     [/^(.+) - 목록$/, (m, a) => `${t(a)} - list`, "whole"],
     [/^(.+\(pt\)(?: - .+)?) 목록$/, (m, a) => `${t(a)} list`, "whole"],
+    [/^((?:가로|세로) 배율\(원본 대비 %\)) 목록$/, (m, a) => `${t(a)} list`, "whole"],  // 그림 배율 칸(NexaFormat.scaleHtml) 목록 aria-label
+    [/^(\d+) × (\d+) px · 자른 뒤 (\d+) × (\d+) px$/, "$1 × $2 px · cropped $3 × $4 px"],  // 시트 그림 원본 크기(자르기가 있을 때)
     [/^(.+?) - (#[0-9a-fA-F]{3,8}|[a-z][a-z0-9-]*|[\d.]+pt · .+|(?:모두|바깥|안쪽|위|아래|왼쪽|오른쪽|지우기) · (?:[\d.]+pt.*|없음)|마지막 설정)$/, (m, a, b) => `${t(a)} - ${t(b)}`, "whole"],
     [/^기본 \((.+)\)$/, "Default ($1)"],
   );

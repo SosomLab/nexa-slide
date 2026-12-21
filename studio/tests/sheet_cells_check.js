@@ -26,7 +26,10 @@ for (const c of cases) {
 }
 eq("골든 사례가 셋 이상", cases.length >= 3, true);
 eq("막기 - 표가 걸치면 까닭 · 안에 통째로 들면 막지 않음", [F.cellBlock({ tables: [{ name: "표1", ref: "A1:D5" }] }, "r", 2, 1, 2), F.cellBlock({ tables: [{ name: "표1", ref: "B1:C5" }] }, "r", 2, 1, 2), F.cellBlock({ tables: [{ name: "표1", ref: "A1:D1" }] }, "r", 2, 1, 2)], ["표(표1)", null, null]);
-eq("배선 - 행·열 메뉴에 셀 넣기 · 지우기 네 가지 · 구조 작업(S.struct)으로 서버에", [/label: "셀 삽입 - 오른쪽으로 밀기", act: \(\) => shiftCells\(g, "right"\)/.test(src), /op: \{ right: "insertCellsRight", down: "insertCellsDown", left: "deleteCellsLeft", up: "deleteCellsUp" \}\[how\]/.test(fnOf("shiftCells"))], [true, true]);
+eq("배선 - 셀 삽입/삭제 창(insDelDialog)의 셀 밀기 네 가지 → cellsOp → shiftCells · 구조 작업(S.struct)으로 서버에", [
+  /const INS_OPTS = \[\["right", [^\]]*\], \["down", /.test(src) && /const DEL_OPTS = \[\["left", [^\]]*\], \["up", /.test(src),
+  /if \(p\.cells\) cellsOp\(g, p\.cells\)/.test(fnOf("insDelDialog")), /shiftCells\(g, how\)/.test(fnOf("cellsOp")),
+  /op: \{ right: "insertCellsRight", down: "insertCellsDown", left: "deleteCellsLeft", up: "deleteCellsUp" \}\[how\]/.test(fnOf("shiftCells"))], [true, true, true, true]);
 // ---- 칸 안 일부 글자 서식(runs) 표시 - sheet.js runsHtml(가져온 엑셀 rich text 왕복 보존)
 const RH = new Function(`${line("const esc = (s) =>")}\n${fnOf("runsHtml")}\nreturn runsHtml;`)();
 const runs = [{ t: "굵게", b: true }, { t: "<빨강>", c: "#FF0000", size: 14 }, { t: "끝" }];

@@ -16,6 +16,30 @@
   const showTab = (t) => { if (SIDE) SIDE.showTab(t); else P.tab = t; };  // 탭 전환 · 기록 · 변경의 기본 동작은 공용(nexa-side.js - 세 편집기가 같은 기준)
 
   // ---------------------------------------------------------------- 속성
+  // 그림 원본 크기 · 배율 - '비율 고정'(기본 켬)은 패널을 다시 그려도 남게 여기서 기억한다(문서에 저장하지 않는 옵션) · 원본을 모르는 옛 그림은 파일을 한 번 읽어 둔다(src → {nw, nh} | "load" | "fail")
+  let LOCK = true;
+  const NAT = new Map();
+  /** 그림의 원래 px { nw, nh } | null - 모형의 nw · nh → 격자에 그린 img → 읽어 둔 것 순. 모르면 파일을 읽기 시작하고(다 읽으면 패널을 다시 그린다) null */
+  function natOf(id, d) {
+    if (+d.nw > 0 && +d.nh > 0) return { nw: +d.nw, nh: +d.nh };
+    const el = $(`#draws .drw[data-did="${CSS.escape(String(id))}"]`), im = el && (el.tagName === "IMG" ? el : el.querySelector("img"));  // 잘린 그림은 상자(div.drw) 안의 img
+    if (im && im.naturalWidth > 0 && im.naturalHeight > 0) return { nw: im.naturalWidth, nh: im.naturalHeight };
+    const src = d.src || "", got = NAT.get(src);
+    if (got && typeof got === "object") return got;
+    if (!got && src) {
+      NAT.set(src, "load");
+      const pic = new Image();
+      pic.onload = () => { NAT.set(src, pic.naturalWidth > 0 && pic.naturalHeight > 0 ? { nw: pic.naturalWidth, nh: pic.naturalHeight } : "fail"); renderProps(); };
+      pic.onerror = () => { NAT.set(src, "fail"); renderProps(); };
+      pic.src = X().assetUrl(src) || "";
+    }
+    return null;
+  }
+  /** 배율 칸 두 개의 숫자 칸을 지금 크기 칸(w × h) 값에 맞춘다 - 크기를 치는 동안(값은 change 때 저장) */
+  function scaleSync(box, d, base) {
+    const s = NexaObjects.scaleOf(+$("[data-d=w]", box).value || +d.w, +$("[data-d=h]", box).value || +d.h, base); if (!s) return;
+    for (const [k, v] of [["psx", s.x], ["psy", s.y]]) { const sel = $(`select[data-d=${k}]`, box), inp = sel && sel.closest(".nx-size") && sel.closest(".nx-size").querySelector(".nx-size-in"); if (inp) inp.value = String(v); }
+  }
   const selDraws = () => { const x = X(), S = N().S, sh = x.sheet(); if (!S.drawSel || !S.drawSel.size) return []; return (sh.drawings || []).map((d, i) => [x.drawId(d, i), d, i]).filter(([id]) => S.drawSel.has(id)); };
   function renderProps(force) {
     if (P.tab !== "props" || !N() || !N().S.deck) return;
@@ -79,13 +103,19 @@
     const [id, d] = list[0];
     if (d.type === "shape") return shapePropsHtml(id, d, ord);
     if (d.type === "chart" && window.NexaSheetChart) return NexaSheetChart.propsHtml(id, d, ord);  // 차트 - 슬라이드 차트 속성과 같은 항목(sheetchart.js)
+    // 원본 크기 · 크기 배율(%) - 기준 = 자른 뒤 원래 크기(NexaObjects.naturalSize - '원래 크기' 단추 = 배율 100%) · 원본을 아직 모르면 '읽는 중…'
+    const nat = natOf(id, d), base = nat && NexaObjects.naturalSize(nat.nw, nat.nh, d.crop), sc = base && NexaObjects.scaleOf(+d.w || 120, +d.h || 60, base);
+    const cut = base && (base.w !== nat.nw || base.h !== nat.nh), failed = !nat && NAT.get(d.src || "") === "fail";
+    const natTxt = nat ? (cut ? `${nat.nw} × ${nat.nh} px · 자른 뒤 ${base.w} × ${base.h} px` : `${nat.nw} × ${nat.nh} px`) : failed ? "그림 파일을 읽지 못했습니다" : "읽는 중…";
     return `<div class="sec"><h3>그림 <span class="hint">${esc(id)}</span></h3><img class="pthumb" src="${esc(x.assetUrl(d.src) || "")}" alt=""><div class="pp">
         <label>이름(id)</label><input type="text" data-d="id" value="${esc(id)}" spellcheck="false" title="요청 대상 id - 탭 안에서 겹치지 않게">
         <label>파일</label><code title="${esc(d.src || "")}" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(d.src || "")}</code>
         <label>고정 칸</label><input type="text" data-d="at" value="${esc(d.at || "A1")}" spellcheck="false" title="그림 왼쪽 위가 붙는 칸">
         <label>칸 안 위치</label><div class="two"><input type="number" data-d="dx" value="${esc(+d.dx || 0)}" title="가로 px"><span>,</span><input type="number" data-d="dy" value="${esc(+d.dy || 0)}" title="세로 px"></div>
         <label>크기</label><div class="two"><input type="number" min="8" data-d="w" value="${esc(+d.w || 120)}"><span>×</span><input type="number" min="8" data-d="h" value="${esc(+d.h || 60)}"></div>
-        <label></label><label style="color:inherit"><input type="checkbox" data-d="lock" checked> 비율 고정</label>
+        <label>원본 크기</label><span class="hint" data-pic-nat="1" title="그림 파일의 픽셀 크기 - 자르기가 있으면 남은 부분이 배율 100%">${esc(natTxt)}</span>
+        <label title="그림 크기를 원본 대비 %로(화면 확대/축소와는 다르다 - 그것은 오른쪽 아래 배율)">크기 배율(%)</label>${NexaFormat.scaleHtml({ x: sc ? sc.x : "", y: sc ? sc.y : "", attrX: 'data-d="psx"', attrY: 'data-d="psy"', first: sc ? "" : "-" })}
+        <label></label><label style="color:inherit" title="켜면 가로 · 세로를 같은 비율로(배율은 두 칸이 같은 값) · 끄면 따로"><input type="checkbox" data-d="lock"${LOCK ? " checked" : ""}> 비율 고정</label>
         <label>대체 텍스트</label><input type="text" data-d="alt" value="${esc(d.alt || "")}" placeholder="그림 설명(엑셀 대체 텍스트)">
         ${NexaShape.rows(d, { kind: "image", opacity: true })}
         <label>순서</label>${ord}</div>
@@ -141,6 +171,7 @@
     if (t.dataset.d === "w" || t.dataset.d === "h") {  // 비율 고정 - 한쪽을 바꾸면 다른 쪽도(그리기는 change 때)
       const lk = $("[data-d=lock]", $("#sp-props")), d = selDraws()[0];
       if (lk && lk.checked && d && +d[1].w && +d[1].h && +t.value > 0) { const o = $(`[data-d=${t.dataset.d === "w" ? "h" : "w"}]`, $("#sp-props")); o.value = Math.round(t.dataset.d === "w" ? (+t.value * d[1].h) / d[1].w : (+t.value * d[1].w) / d[1].h); }
+      if (d && $("select[data-d=psx]", $("#sp-props"))) { const nat = natOf(d[0], d[1]), base = nat && NexaObjects.naturalSize(nat.nw, nat.nh, d[1].crop); if (base) scaleSync($("#sp-props"), d[1], base); }  // 배율 칸도 따라 보인다(그림 하나)
     }
   }
   function onPropsChange(e) {
@@ -179,11 +210,28 @@
   /** 고른 그림마다 fn(d) - 고친 그림은 id 를 남긴다(요청 대상이 그대로이게) */
   function drawEdit(fn) {
     const x = X(), ids = new Set(N().S.drawSel || []);
-    x.mutate(() => { const sh = x.sheet(); (sh.drawings || []).forEach((d, i) => { const id = x.drawId(d, i); if (!ids.has(id)) return; if (!d.id) d.id = id; fn(d); }); });
+    x.mutate(() => {
+      const sh = x.sheet(); (sh.drawings || []).forEach((d, i) => { const id = x.drawId(d, i); if (!ids.has(id)) return; if (!d.id) d.id = id; fn(d); });
+      if (x.growDraws) x.growDraws(sh, ids);  // 크기 · 배율 · 고정 칸 · 칸 안 위치 · 원래 크기 · 자르기로 끝이 격자 밖이면 행 · 열을 늘린다(같은 실행 취소)
+    });
   }
   function drawChange(k, t) {
     const x = X(), S = N().S;
-    if (k === "lock") return;
+    if (k === "lock") { LOCK = !!t.checked; return; }  // 옵션 - 패널을 다시 그려도 남는다(문서에는 저장하지 않는다)
+    if (k === "psx" || k === "psy") {  // 배율(원본 대비 % - 자른 뒤 기준) → 크기. 비율 고정이면 두 쪽 같은 % · 아니면 바꾼 쪽만. 원본을 처음 알았으면 nw · nh 도 남긴다
+      const [id, d] = selDraws()[0] || []; if (!d || t.value === "") return renderProps(true);
+      const nat = natOf(id, d), base = nat && NexaObjects.naturalSize(nat.nw, nat.nh, d.crop);
+      if (!base) { x.toast("그림 파일을 아직 읽지 못했습니다 - 잠시 뒤 다시 해 주세요"); return renderProps(true); }
+      const lk = $("[data-d=lock]", $("#sp-props")), n = NexaObjects.sizeAtScale({ w: +d.w || 120, h: +d.h || 60 }, base, k === "psx" ? "x" : "y", +t.value, lk ? lk.checked : LOCK, { min: 8 });
+      if (!n || (n.w === +d.w && n.h === +d.h && +d.nw > 0 && +d.nh > 0)) return renderProps(true);  // 바뀌는 것이 없으면 실행 취소 단계를 만들지 않는다
+      const typing = !!(document.activeElement && document.activeElement.classList && document.activeElement.classList.contains("nx-size-in") && $("#sp-props").contains(document.activeElement));
+      drawEdit((o) => { o.w = n.w; o.h = n.h; if (!(+o.nw > 0 && +o.nh > 0)) { o.nw = nat.nw; o.nh = nat.nh; } });
+      if (typing) {  // 배율 칸에서 Enter - 크기 칸 · 다른 배율 칸을 바로 새 값으로(패널은 고치는 중이면 다시 그리기를 미룬다) · 초점은 같은 칸에
+        renderProps(true);
+        const s2 = $(`select[data-d=${k}]`, $("#sp-props")), i2 = s2 && s2.closest(".nx-size") && s2.closest(".nx-size").querySelector(".nx-size-in"); if (i2) { i2.focus(); i2.select(); }
+      }
+      return;
+    }
     if (k === "id") {
       const v = t.value.trim(), [old] = selDraws()[0] || []; if (!old || !v || v === old) return renderProps(true);
       if ((x.sheet().drawings || []).some((d, i) => x.drawId(d, i) === v)) { x.toast(`이 탭에 이미 '${v}' 그림이 있습니다`); return renderProps(true); }
@@ -220,17 +268,18 @@
     if (window.NexaSheetChart && NexaSheetChart.act(a, drawEdit)) return;  // 차트 단추(행/열 바꾸기 · 고른 범위 - sheetchart.js)
     if (a === "req") { document.body.classList.remove("noside"); showTab("reqs"); $("#reqWhole").checked = false; $("#reqText").focus(); return; }
     if (a === "natural") {
-      const el = $(`#draws .drw[data-did="${CSS.escape(list[0][0])}"]`), im = el && (el.tagName === "IMG" ? el : el.querySelector("img"));  // 잘린 그림은 상자(div.drw) 안의 img
-      if (!im || !im.naturalWidth) return x.toast("그림 파일을 읽지 못했습니다");
+      const nat = natOf(list[0][0], list[0][1]);  // 원래 px - 모형의 nw · nh → 그린 img → 읽어 둔 것(배율 칸과 같은 기준 = 배율 100%)
+      if (!nat) return x.toast("그림 파일을 읽지 못했습니다");
       // 잘린 그림 = 남은 부분의 원래 크기(원본 × 남는 비율 - 보이는 부분의 비율이 원본과 같아진다) · 자르기가 없으면 전과 같다. 계산은 공용(nexa-objects.js naturalSize - 페이지 · 슬라이드와 같은 것)
-      const n = NexaObjects.naturalSize(im.naturalWidth, im.naturalHeight, (list[0][1] || {}).crop);
+      const n = NexaObjects.naturalSize(nat.nw, nat.nh, (list[0][1] || {}).crop);
       if (!n) return x.toast("그림 파일을 읽지 못했습니다");
-      return drawEdit((d) => { d.w = n.w; d.h = n.h; });
+      return drawEdit((d) => { d.w = n.w; d.h = n.h; if (!(+d.nw > 0 && +d.nh > 0)) { d.nw = nat.nw; d.nh = nat.nh; } });
     }
     if (a === "dup") {
       const sh = x.sheet(), have = new Set((sh.drawings || []).map(x.drawId)), out = [];
       x.mutate(() => {
         for (const [id, d] of list) { let n = 2, nid = `${id}-${n}`; while (have.has(nid)) nid = `${id}-${++n}`; have.add(nid); const c = { ...x.clone(d), id: nid, dx: (+d.dx || 0) + 16, dy: (+d.dy || 0) + 16 }; sh.drawings.push(c); out.push(nid); }
+        if (x.growDraws) x.growDraws(sh, out);
       });
       S.drawSel = new Set(out); x.markDrawings(); x.toast(`그림 ${out.length}개를 복제했습니다`);
     }
