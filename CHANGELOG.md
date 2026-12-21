@@ -1,5 +1,51 @@
 # 변경 이력
 
+## 0.26.43 - 2026-12-21 · 시트 수식 편집 중 참조 바꾸기 - 캐럿이 참조 뒤 · 안이거나 참조를 골라 둔 채 칸을 누르면 그 참조를 바꿈(Excel)
+
+- **사용자 요청** - `=E4+E5` 에서 E5 뒤에 캐럿을 두고 E6 을 눌러 바꾸고 싶다(Excel 과 같게).
+- **참조 바꾸기**(ecfdca6) - 캐럿이 참조 바로 뒤나 안(`=E4+E5|` · `=E4+E|5`)이거나 참조 글을 골라 둔 채 다른 칸을 누르면 그 참조(범위 · `$` · 탭 앞머리 포함 토큰 전체)를 누른 칸 주소로(`=E4+E6` · 끌면 `E6:E8`) · 그 뒤는 기존 point 규칙 · 참조가 아닌 낱말 하나(숫자 · 이름)를 골라 두면 그 부분을 주소로 · 연산자에 걸친 선택 · 숫자/`)`/함수 이름/이름 정의 뒤 · 글 상수 안 · 참조 바로 앞은 전처럼 확정 · 화살표는 바꾸지 않음 · 칸 안 편집기와 수식 입력줄 둘 다(sheetpoint.js refAt · sheet.js refHit · canPointClick = canPoint() || refHit() · sheetx.js capture 안전망도 refAt).
+- 기존 동작 변화: 참조로 끝난 수식을 친 뒤 다른 칸을 눌러 확정하던 것이 이제 마지막 참조를 바꿈(Excel 과 같게 한 의도된 변경).
+- **Excel 실측 안 됨**(편집 상태의 마우스 동작은 COM 으로 잴 수 없음) - 사용자 직접 확인 대기 · 캐럿이 참조 가운데일 때 바꾸는 것은 추천안(DP-P188).
+- 남은 것: Excel 실측(사용자 확인) 결과 반영(PG-217).
+- 렌더 규칙 그대로(시트 전용).
+- 시험: 새 시나리오 `pointrep_test`(25단계 · 736192d - 캐럿이 참조 뒤 · 안 · 참조를 고른 채 다른 칸 누르기 = 바꿈 · 숫자 · `)` 뒤 · ↓ 는 확정(대조)) · 단위 sheet_point 100(refAt 35사례).
+- 검증(0.26.33 ~ 0.26.34 슬라이드 · 0.26.40 ~ 0.26.43 시트 한 배치 · feat/pi4-collab): 아래 0.26.33 에 적음.
+
+## 0.26.42 - 2026-12-21 · 시트 확대/축소 배율을 탭마다 - Excel sheetView zoomScale 과 같은 규칙
+
+- **사용자 요청** - "우리 시트도 탭 별로 배율을 설정할 수 있도록".
+- **탭별 배율**(bb3fb48) - 배율을 바꾸면 지금 탭 `zoom`(% 정수 · 100 은 필드를 지움)에 저장 → 자동 저장 · 탭을 그릴 때 그 탭 배율(없으면 100) · 탭 복제는 배율도 복사 · 새 탭 100 · XLSX 탭마다 zoomScale 왕복(10 · 400 · 없음 · 100 → 없음 · 75).
+- **보기 설정** - 실행 취소 · 변경 원장 밖(snapshot/mutate 없음 · 되돌리기 때 배율 유지 keepZoom · 변경 비교 TAB_EXTRA 에 zoom 없음) · 틀 고정 · 눈금선은 지금처럼 기록에 들어감(DP-P187).
+- 메뉴: 400~25% · '선택 영역에 맞춤' · '사용자 지정…'(10~400% 밖이면 알림) · 범위 25~400 → 10~400 · Ctrl+휠 · −/+ 그대로 · 미리 보기(`?preview=`)는 탭 값을 처음 값으로만 쓰고 바꿔도 문서 · dirty 없음.
+- 기존 동작 변화: 문서마다 기억하던 localStorage `sheetZoom-<id>` 와 '첫 탭 zoom 으로 열기'(0.26.27)를 없앰 · 그림 속성 '배율(%)' → '크기 배율(%)'(화면 배율과 구별).
+- 렌더 규칙 그대로(시트 전용).
+- 시험: 새 시나리오 `tabzoom_test`(32단계 · eed9189) · shapeed 기대 갱신(eed9189 - 확대 100% 뒤 dirty 대신 실행 취소 · 글 · 탭 zoom 확인) · 단위 sheet_tab_zoom_check 21 · 충실도 sheet_xlsx_fidelity_test 갱신(탭마다 zoomScale).
+- 검증(0.26.33 ~ 0.26.34 슬라이드 · 0.26.40 ~ 0.26.43 시트 한 배치 · feat/pi4-collab): 아래 0.26.33 에 적음.
+
+## 0.26.41 - 2026-12-21 · 시트 그림과 격자 - 격자 밖으로 나가면 행 · 열을 늘림 · 그림 원본 크기 · 크기 배율
+
+- **사용자 요청** - ① 행이 모자란 곳에 그림을 붙이면 행이 늘어나 그 위에 ② 그림 속성에 원본 크기와 배율(비율 고정 옵션).
+- **격자 늘리기**(9ad3683) - 개체 끝이 격자 밖으로 나가면 끝 칸 + 여유(아래 2행 · 오른쪽 1열)까지 행 · 열을 늘림(drawNeed → growDraws → growSize) · 붙여넣기 · 넣기 · 옮기기 · 크기 · 복제 · 속성값 모두 · 개체와 같은 기록(Ctrl+Z 한 번) · 이미 밖에 있는 개체(옛 문서 · 가져온 XLSX)는 문서를 고치지 않고 화면만(viewDims) · '+ 행 20개 더' · '끝에 열 5개 더' 는 보이는 끝에서 · 시트 한도를 넘으면 알림 · XLSX 영향 없음.
+- **원본 크기 · 크기 배율**(e7c1580) - 모형 `nw` · `nh`(넣을 때 저장 · 옛 그림은 패널이 파일을 읽어 표시만) · 패널 '원본 크기 W × H px'(자르기가 있으면 '· 자른 뒤 W × H px') · '크기 배율(%)' 가로 · 세로(10~300) · 비율 고정 켬 = 두 칸 같은 값 / 끔 = 바꾼 쪽만 · '원래 크기' = 100% · 공용 NexaObjects.scaleOf · sizeAtScale · NexaFormat.scaleHtml(슬라이드 · 페이지 연결은 보류 - PG-214).
+- **패널 다시 그리기 결함 수정**(24f4301) - 단추를 누른 뒤 바로 다시 그림('원래 크기' 뒤 크기 배율 칸이 옛 값으로 남던 것 - 패널 안에 초점이 있으면 무엇이든 다시 그리기를 미뤘음) · 미루는 것은 글 넣는 칸(글 · 숫자 · 색 입력 · textarea · select · contenteditable)에 초점이 있을 때만 · 단추 · 체크는 바로 다시 그리고 같은 단추로 초점 복귀 · 그림 · 차트 · 셀 단추에 같은 규칙.
+- 남은 것: 회전한 도형의 바깥 상자 · 행 삽입으로 밀린 개체는 그리기만(PG-216) · 슬라이드 · 페이지 그림 속성의 원본 크기 · 크기 배율(PG-214).
+- 렌더 규칙 그대로(시트 · 공용 개체 모듈 nexa-objects.js · nexa-format.js 에 함수 추가).
+- 시험: 새 시나리오 `sheetpic_test`(33단계 · eed9189) · 단위 sheet_pic_ux_check(37 → 42 · 24f4301).
+- 검증(0.26.33 ~ 0.26.34 슬라이드 · 0.26.40 ~ 0.26.43 시트 한 배치 · feat/pi4-collab): 아래 0.26.33 에 적음.
+
+## 0.26.40 - 2026-12-21 · 시트 행 · 열 삽입/삭제 메뉴를 Excel 과 같게 - 머리 메뉴 한 단계 · 칸 메뉴 삽입…/삭제… 창 · Ctrl++/Ctrl+-
+
+- **사용자 요청** - 엑셀처럼 행 삽입 · 삭제는 머리에서 · 하위 메뉴가 불편.
+- **머리 메뉴**(95168a1) - 행 머리 11개(하위 메뉴 없음): 잘라내기 · 복사 · 붙여넣기 │ 삽입(고른 행 수만큼 위) · 삭제 · 내용 지우기 │ 셀 서식… · 행 높이…(px) · 숨기기 · 숨기기 취소(옆에 숨긴 행이 있을 때) │ AI 요청 · 열도 같음(열 너비… · 왼쪽에 삽입) · 고른 범위 밖 머리를 오른쪽 클릭하면 그 행/열을 먼저 고름.
+- **칸 메뉴 · 셀 삽입/삭제 창** - 칸 메뉴 14개('행·열 삽입·삭제…' → '삽입…' · '삭제…' · 행/열 전체가 골라져 있으면 창 없이 · 메모 칸은 '메모 ›' 묶음) · 창 = 오른쪽(I) · ●아래(D) · 행 전체(R) · 열 전체(C) / 왼쪽(L) · ●위(U) · 행 · 열 · ↑↓←→ · 글자 · Enter · Esc · 두 번 누르기.
+- **도구줄 '행·열 ▾'** 14개 - 위/아래 행 N 삽입 · 왼/오른쪽 열 N 삽입 · 행 삭제 · 열 삭제 · 셀 삽입… · 셀 삭제… │ 행 높이… · 자동 맞춤 · 열 너비… · 자동 맞춤 │ 숨기기 및 숨기기 취소 › · 끝에 더 ›.
+- **단축키** - Ctrl++ · Ctrl+Shift+= · 숫자패드 + 삽입 / Ctrl+- · 숫자패드 − 삭제(행/열 전체면 바로 · 아니면 창) · 격자에 초점이 있을 때만 · 편집 중에는 가로채지 않음.
+- 기존 동작 변화: 보호된 시트에서 허용(insertRows · deleteRows · insertColumns · deleteColumns · formatRows · formatColumns)이 없으면 행 · 열 삽입/삭제 · 크기 바꾸기를 막고 알림 · 셀 밀기는 늘 막음 · 칸 메뉴 · 도구줄 경로가 바뀜(DP-P186).
+- 남은 것: 표 안 '표 행/열 삽입'(PG-213) · 자동 맞춤이 고른 칸만 보는 Excel 방식 · 데이터 ▾ '숨기기 ›' 정리(PG-215).
+- 렌더 규칙 그대로(시트 전용).
+- 시험: 새 시나리오 `rowcolmenu_test`(38단계 · eed9189) · 기대 갱신(eed9189 - sheetx 행 삽입 경로 = 머리 메뉴 '삽입' · 열 머리 오른쪽 클릭 = 열 고름(↓ C2) · sheetchart ⑥ '셀 삽입…' 창 경로) · 단위 sheet_rowcol_menu_check 30 · ctx_menu14_check · sheet_cells_check 갱신.
+- 검증(0.26.33 ~ 0.26.34 슬라이드 · 0.26.40 ~ 0.26.43 시트 한 배치 · feat/pi4-collab): 아래 0.26.33 에 적음.
+
 ## 0.26.39 - 2026-12-21 · 시트 칸 편집기를 다시 누르면 편집이 닫히던 것 - Excel 처럼 캐럿 이동 · 글 고르기
 
 - **사용자 보고**(운영 0.26.32) - 칸을 두 번 눌러 편집을 연 뒤 편집기를 다시 누르면 캐럿이 옮겨지거나 글이 골라지는 대신 편집이 닫혔다.
@@ -61,6 +107,34 @@
 - 렌더 규칙 그대로(render.js 는 elChart · chartKinds 를 내놓기만 - check_parity · engine_regress 같음).
 - 시험: 새 시나리오 `sheetchart_test`(19단계 - 차트 넣기 · 다시 그림 · 사분면 · 끌기/크기 · 속성 · 열 삽입 따라가기 · 셀 밀기 · XLSX 차트 왕복 · 표 → 범위 필터 · 일부 글자 서식 · ⑦-2 는 서버 XLSX 가져오기가 Excel 분기로 가므로 단독 실행 때 `NEXA_SLIDE_NO_OFFICE=1`) · xlsx2 ④b · ⑨ 기대 갱신(d81bd3b - 끝 상태 필터 없음) · 단위 sheetchart(21) · sheettablefilter(7) · sheetcells · 충실도 chart_check 12 · rich_check 3 · excel_gate_check 3사례 · sheet_struct 골든.
 - 검증(0.26.26 ~ 0.26.28 · 0.26.35 ~ 0.26.39 시트 한 배치 · feat/chart-collab): 아래 0.26.26 에 적음.
+
+## 0.26.34 - 2026-12-21 · 슬라이드 도형 68종 · 선 모양 · 화살촉 · 꺾인/굽은 연결선 · 로마 숫자 번호 · PPTX 쪽 번호 필드 + PowerPoint 실물 대조 수정
+
+- **도형 43종 더함**(701e01d) - 블록 화살표 · 순서도 · 설명선 · 별 및 현수막 · 기본 · 수식 도형(이름 = PowerPoint prst 그대로) · ECMA-376 presetShapeDefinitions 의 기하를 그대로 옮겨 기본 조절값 모양을 그림(render.js PRESET_GEOM ↔ common.py - 도형 글 상자 같음) · 넣기 패널 · 도형 메뉴를 갈래별로 · 내보내기 · 가져오기 · 붙여넣기가 같은 이름으로 오감 · 모두 68종.
+- **선**(513343d) - 선 모양 9종(`dash` · 도형 `strokeDash` = solid · dash · dot · sysDash · sysDot · dashDot · lgDash · lgDashDot · lgDashDotDot) · 화살촉 종류/크기 양 끝 따로(`arrowStart` · `arrowEnd` = {type, size} - 없으면 옛 `head` 의 삼각 · 크게) · 꺾인/굽은 연결선(`route` = elbow · elbowV · curved · curvedV - 꺾임 50% · 도형에 붙지 않음 · PPTX bentConnector3 · curvedConnector3) · 편집기 선 속성 · 옛 선은 그대로.
+- **로마 숫자 번호**(0b8d7f7) - 글머리 `marker` · `subMarker` 에 i. · i) · I. · I) · 글 앞 자동 감지는 여러 글자 로마 번호는 로마 숫자로, 한 글자는 같은 목록에 같은 꼴의 여러 글자 로마 번호가 있을 때만("I. II. III." 첫 줄이 알파벳 9번째로 읽히던 결함) · 가져오기 roman 네 꼴 → marker.
+- **PPTX 쪽 번호 필드**(f3048c9 · 07cd9e6 · PG-203) - 글 상자 · 도형 글 · 표 칸 · 글머리의 `{page}` 를 글자(a:r) 대신 a:fld type="slidenum"(run 과 같은 서식)으로 - PowerPoint 에서 장 순서를 바꾸면 번호가 따라감 · `{page}` 값이 그 장의 PowerPoint 번호(파일 안 순번 · 숨긴 장 포함)와 같을 때만 필드, 다르거나 모르면 글자 · 클립보드로 내보낼 때는 글자 · 날짜 필드는 덱에 날짜 자리 표시가 없어 하지 않음.
+- **PowerPoint 실물 대조 수정**(feat/slide-ppt-fix 4340e8c 까지) - 글 상자 · 글머리 첫 문단의 `spaceBefore` 를 화면에 그리지 않음(d5c0fa3 - PowerPoint 와 같음 · PPTX 는 그대로) · 가져오기 tint · shade 를 선형 RGB 로 섞음(f3d79e4 - 검정 tint 40% = #CBCBCB) · 목록 가운데 글머리 없는 문단 = 항목 `{text, bullet: false}`(c4f692d · fc14f68 · 4340e8c - 목록 왼쪽 끝에서 시작 · PPTX buNone · 같은 수준 뒤 번호는 1부터 · 가져오기도 글머리를 끈 문단을 이 꼴로) · 번호 목록 글 시작 = 수준마다 그 수준에서 가장 넓은 번호 폭 하나(1415120 levelHangs - 10. 부터 글이 밀리고 로마 번호가 지그재그이던 것) · 옛 도형 9종 글 상자 = 프리셋 rect(184a10a) · 표 스타일의 표 배경(tblBg)을 칸 채움에 합성(4340e8c · PowerPoint 와 ±2).
+- 기존 출력 변화(의도): `{page}` 가 든 등록 덱 PPTX 는 그 run 의 a:r → a:fld slidenum 한 쌍만 바뀜(글 · 서식 같음 · engine_regress --allow) · 화면: 글이 든 chevron 의 글 상자 오른쪽 끝(184a10a - 작업 공간 3덱 30요소).
+- 기록(정규화 · 개발 판단 DP-P189): 선 모양 고르기는 8칸(sysDot 은 dot 과 같은 무늬라 목록에서 뺌 · 값은 가져오기/JSON) · sysDot ↔ dot(기존 내보내기 유지) · 화살촉 있는 선을 가져오면 line → arrow · "I. J." → marker A. start 9 · 하위 항목 lvl="0"(가져오기가 marL 로 복원).
+- PowerPoint 에서 확인: 도형 68종(AutoShapeType 68/68 · PNG 2px 넘는 차이 0) · 새 43종 글 상자 · 옛 도형 9종 글 상자 · 선 모양 9 · 화살촉 종류/크기 · elbow/curved/V 방향 · 쪽 번호 필드(순서 · 숨긴 장) · 양쪽 맞춤 · spcAft · marL/indent · 글머리 5단계 · start · 로마 · 번호 1~12 · 로마 I~XII · 하위 a)~l) 글 시작 x 같음 · 글머리 끈 문단 글 시작 · buNone 다시 셈 · run 크기 · 첫 문단 spcBef · 배경(단색 α · 그라데이션 각도 · cover) · 머리 행 표 · 내장 표 스타일 3종 색 · Themed Style 1 - Accent 1 칸 색 · PowerPoint 파일 가져오기 · 내보낸 7 + PowerPoint 로 만든 2 복구 없이 열림.
+- 남은 것: 겹선 · 연결선 꺾임 위치 · 도형에 붙는 연결선 · 도형 조절값 등(PG-218) · 날짜 필드 · 글머리 수준 lvl 속성 · 그라데이션 중간색 등(PG-219) · 목록 원본 내어쓰기(PG-211).
+- 렌더 규칙 두 곳 같이(render.js ↔ common.py · export_pptx.py - PRESET_GEOM · LINE_DASHES · 화살촉 · NUM_STYLES · levelHangs · RECT_GEOM · check_parity 같음 · 도형 글 영역 272개(68종)).
+- 시험: 새 시나리오 `shapes2_test`(c12714d - 넣기 패널 갈래 · 68종 · 새 도형 글 상자 · 선 모양 · 경로 · 화살촉 · 로마 번호 · PPTX XML · slidenum · 왕복 · 페이지/시트 목록 그대로) · importpptx4 로마 marker · shapecommon · shape_menu 68 · PowerPoint 대조 기대(70c5e38 - slidepara 첫 문단 앞 간격 0 · 로마/번호 글 시작 수준마다 한 값 · importpptx4 ①-3 1.~10. 글 x 같음 · 7b723ba · 8ae6f15 - ①-3 글머리 없는 항목 글 시작 33 · 0 · 33(4340e8c 실측대로)) · slidepara thumbBg 브라우저 정규화 꼴(1ded43d) · main 병합(cbac90c - render.js api 합침(chartKinds · elChart + levelHangs · 선/화살표) · slidepara_test 는 병합된 생성기로 다시 만듦) · export/import selftest(43종 · 선 · 필드 · import 95).
+- 검증(0.26.33 ~ 0.26.34 슬라이드 · 0.26.40 ~ 0.26.43 시트 한 배치 · feat/pi4-collab): 아래 0.26.33 에 적음.
+
+## 0.26.33 - 2026-12-21 · PPTX 가져오기 4 - 문단 서식 · 글머리 5단계 · 번호 시작 · 배경 · 글자 단위 크기
+
+- **문단**(18f585f) - algn just/dist → 양쪽 맞춤 · spcBef/spcAft → spaceBefore/After(spcPct 는 글자 크기 × 1.2) · marL/indent → indentLeft/indentFirst(문단마다 다르면 가장 흔한 값 + 경고 paraMixed).
+- **글머리** - 글머리가 늘 없어지던 결함 고침 · 내보내기가 적은 수준을 글머리 자리로 되읽음(5단계 sub) · buAutoNum startAt → start · 번호/기호가 이어지면 marker/subMarker, 아니면 글 앞에 · color/subColor/dot · spaceBefore · indentLeft · PowerPoint 꼴 번호 목록(8763d1e - 모든 문단에 같은 startAt 을 적는 꼴을 이어진 문단 수로 셈 · "5. 첫째 … 5. 여섯째" 처럼 같은 번호가 글 앞에 붙던 것 · 덱 형식에 없는 번호 형식은 실제 번호를 글 앞에).
+- **배경** - 단색(+α) · 선형 그라데이션 · 그림 · bgRef(phClr) · 무늬 · 방사형만 경고(bgSkipped).
+- **글자 단위 크기** - 요소 크기와 다른 run → `[[sz:N|…]]`(기준 = 문단 끝 크기 우선 · 섞이면 ptMixed).
+- 그 밖: 표 칸 글 표기 막기(mark_esc) · 파일 이름 꼴 descr 은 대체 텍스트로 옮기지 않음 · 차트 size 정수.
+- 왕복 차이(기록): 글 앞 번호 → marker(첫 왕복) · 색 토큰 → hex · gap/subGap 기본값 · 1/75px 반올림 · 테마 배경 스타일 그림 버림 · 링크 글 크기 버림 · 글머리 없는 문단(buNone)은 0.26.34 에서 `{text, bullet: false}` 로.
+- 남은 것: custGeom · 분산/방사/거품 차트 · 표 칸 세로 정렬/여백 · 방사형/무늬 배경(PG-197) · 슬라이드 번호 필드 내보내기는 0.26.34(PG-203).
+- 렌더 규칙 그대로(가져오기 import_pptx.py).
+- 시험: 새 시나리오 `importpptx4_test`(2ff886f - 글머리 5단계 · 번호 시작 · 문단 서식 · 글자 단위 크기 · 배경 · 경고 · 왕복 2회 · 표 칸 막음) · ①-2 PowerPoint 꼴 번호 목록(ea1ca31) · ④ 썸네일 배경 - 브라우저 정규화 꼴(rgb() · rgba 띄어쓰기)도 hex 로 맞춰 비교(f67408b) · import selftest 64 → 85.
+- 검증(0.26.33 ~ 0.26.34 슬라이드 · 0.26.40 ~ 0.26.43 시트 한 배치 · feat/pi4-collab): engine_regress 34 중 22덱 1158장 expected(쪽 번호 a:r → a:fld slidenum 한 쌍만 - --allow) · 나머지 same · check_parity 같음 · 단위 39 · 시나리오 76 · quick 51/51 · full `20261222-004107 142/143(editor = common_test 덱 탭 줄 · ux_test 삽입 패널 기대식 낡음 → db3814f 갱신 · 단독 OK)`.
 
 ## 0.26.32 - 2026-12-21 · 페이지 Word 기능 3 - 참조 · 스타일 창 · 서식 복사 · 쪽 배경/테두리 · 표 · 기호 · 각주 서식 · 글자 수 + 실제 Word 대조 수정
 
