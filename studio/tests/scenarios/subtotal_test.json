@@ -1,0 +1,52 @@
+{
+ "base": "http://127.0.0.1:5667",
+ "timeout": 300,
+ "pages": [
+  {
+   "url": "/studio/#tbltest/1",
+   "wait": 2500,
+   "steps": [
+    {
+     "name": "SUBTOTAL 시험 시트 만들기(zsubtot - 탭 S · A1:A8 에 A2 · A7 빈 칸 · B1 ~ B4 SUBTOTAL · C1 ~ C5)",
+     "js": "const put=async(id,d)=>(await fetch('/api/deck/'+id+'?force=1',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)})).status;\nconst a=await put('zsubtot',{\"id\": \"zsubtot\", \"title\": \"SUBTOTAL 숨긴 행\", \"kind\": \"sheet\", \"slides\": [], \"sheets\": [{\"id\": \"t01\", \"name\": \"S\", \"cells\": {\"A1\": 1, \"A3\": 3, \"A4\": 4, \"A5\": 5, \"A6\": 6, \"A8\": 8, \"B1\": {\"f\": \"=SUBTOTAL(3,A1:A8)\"}, \"B2\": {\"f\": \"=SUBTOTAL(103,A1:A8)\"}, \"B3\": {\"f\": \"=SUBTOTAL(9,A1:A8)\"}, \"B4\": {\"f\": \"=SUBTOTAL(109,A1:A8)\"}, \"C1\": {\"f\": \"=VALUE(A10)\"}, \"C2\": {\"f\": \"=VALUE(\\\"\\\")\"}, \"C3\": {\"f\": \"=SUMPRODUCT(SUBTOTAL(103,OFFSET(A1:A8,ROW(A1:A8)-MIN(ROW(A1:A8)),0,1)))\"}, \"C4\": {\"f\": \"=SUMPRODUCT(SUBTOTAL(103,OFFSET(A1:A8,ROW(A1:A8)-MIN(ROW(A1:A8)),0,1)),--(A1:A8>4))\"}, \"C5\": {\"f\": \"=SUMPRODUCT(SUBTOTAL(3,OFFSET(A1:A8,ROW(A1:A8)-MIN(ROW(A1:A8)),0,1)))\"}}}]});\nlocalStorage.removeItem('sheetZoom-zsubtot');\nreturn a===200||'put '+a;"
+    }
+   ]
+  },
+  {
+   "url": "/studio/sheet.html?deck=zsubtot",
+   "wait": 2500,
+   "steps": [
+    {
+     "name": "① 열었을 때 - B1 SUBTOTAL(3) 6 · B2 SUBTOTAL(103) 6 · B3 SUBTOTAL(9) 27 · B4 SUBTOTAL(109) 27 · C1 VALUE(빈 칸 A10) 0 · C2 VALUE(\"\") #VALUE! · C3 SUMPRODUCT(SUBTOTAL(103,OFFSET(배열))) 6 · C4 (값 > 4) 3 · C5 SUBTOTAL(3,OFFSET(배열)) 6 · 가린 행 없음",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const J=(o)=>JSON.stringify(o);\nawait until(()=>window.NexaSheet&&NexaSheet.S&&NexaSheet.S.deck&&document.body.dataset.ready==='1',15000);\nconst N=NexaSheet, X=N.x, S=N.S, SH=()=>S.deck.sheets[0];\nconst V=(k)=>{const c=SH().cells[k]; return c===undefined?null:(c&&typeof c==='object'?(c.v===undefined?null:c.v):c);};\nconst GOT=(want)=>{const o={}; for(const k of Object.keys(want)) o[k]=V(k); return o;};\nconst HID=()=>[0,1,2,3,4,5,6,7].filter(r=>X.rowHidden(SH(),r)).map(r=>r+1);\nconst MODEL=()=>({hr:SH().hiddenRows||null,flt:SH().filter||null});\n\nconst want={\"B1\": 6, \"B2\": 6, \"B3\": 27, \"B4\": 27, \"C1\": 0, \"C2\": \"#VALUE!\", \"C3\": 6, \"C4\": 3, \"C5\": 6}, hid=[], model={\"hr\": null, \"flt\": null}; await until(()=>J(GOT(want))===J(want),6000); await w(200); const got=GOT(want), h=HID(), m=MODEL(); return (J(got)===J(want)&&J(h)===J(hid)&&J(m)===J(model))||J({want,got,hid:h,model:m});"
+    },
+    {
+     "name": "② 손으로 행 3 · 4 숨김(hiddenRows) → 1~11 은 그대로(B1 6 · B3 27 · C5 6) · 101~111 은 숨긴 행을 뺌(B2 4 · B4 20 · C3 4 · C4 3)",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const J=(o)=>JSON.stringify(o);\nawait until(()=>window.NexaSheet&&NexaSheet.S&&NexaSheet.S.deck&&document.body.dataset.ready==='1',15000);\nconst N=NexaSheet, X=N.x, S=N.S, SH=()=>S.deck.sheets[0];\nconst V=(k)=>{const c=SH().cells[k]; return c===undefined?null:(c&&typeof c==='object'?(c.v===undefined?null:c.v):c);};\nconst GOT=(want)=>{const o={}; for(const k of Object.keys(want)) o[k]=V(k); return o;};\nconst HID=()=>[0,1,2,3,4,5,6,7].filter(r=>X.rowHidden(SH(),r)).map(r=>r+1);\nconst MODEL=()=>({hr:SH().hiddenRows||null,flt:SH().filter||null});\nX.mutate(()=>{ SH().hiddenRows=['3','4']; }); await w(300);\nconst want={\"B1\": 6, \"B2\": 4, \"B3\": 27, \"B4\": 20, \"C1\": 0, \"C2\": \"#VALUE!\", \"C3\": 4, \"C4\": 3, \"C5\": 6}, hid=[3, 4], model={\"hr\": [\"3\", \"4\"], \"flt\": null}; await until(()=>J(GOT(want))===J(want),6000); await w(200); const got=GOT(want), h=HID(), m=MODEL(); return (J(got)===J(want)&&J(h)===J(hid)&&J(m)===J(model))||J({want,got,hid:h,model:m});"
+    },
+    {
+     "name": "③ 숨김 풂(hiddenRows 지움) → 처음 값으로(B2 6 · B4 27 · C3 6) · 가린 행 없음",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const J=(o)=>JSON.stringify(o);\nawait until(()=>window.NexaSheet&&NexaSheet.S&&NexaSheet.S.deck&&document.body.dataset.ready==='1',15000);\nconst N=NexaSheet, X=N.x, S=N.S, SH=()=>S.deck.sheets[0];\nconst V=(k)=>{const c=SH().cells[k]; return c===undefined?null:(c&&typeof c==='object'?(c.v===undefined?null:c.v):c);};\nconst GOT=(want)=>{const o={}; for(const k of Object.keys(want)) o[k]=V(k); return o;};\nconst HID=()=>[0,1,2,3,4,5,6,7].filter(r=>X.rowHidden(SH(),r)).map(r=>r+1);\nconst MODEL=()=>({hr:SH().hiddenRows||null,flt:SH().filter||null});\nX.mutate(()=>{ delete SH().hiddenRows; }); await w(300);\nconst want={\"B1\": 6, \"B2\": 6, \"B3\": 27, \"B4\": 27, \"C1\": 0, \"C2\": \"#VALUE!\", \"C3\": 6, \"C4\": 3, \"C5\": 6}, hid=[], model={\"hr\": null, \"flt\": null}; await until(()=>J(GOT(want))===J(want),6000); await w(200); const got=GOT(want), h=HID(), m=MODEL(); return (J(got)===J(want)&&J(h)===J(hid)&&J(m)===J(model))||J({want,got,hid:h,model:m});"
+    },
+    {
+     "name": "④ 필터로 행 5 · 6 가림(filter A1:A8 · rows 5 · 6) → 1~11 · 101~111 모두 뺌(B1 4 · B2 4 · B3 16 · B4 16 · C3 4 · C4 1 · C5 4) · C1 0 · C2 #VALUE! 그대로",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const J=(o)=>JSON.stringify(o);\nawait until(()=>window.NexaSheet&&NexaSheet.S&&NexaSheet.S.deck&&document.body.dataset.ready==='1',15000);\nconst N=NexaSheet, X=N.x, S=N.S, SH=()=>S.deck.sheets[0];\nconst V=(k)=>{const c=SH().cells[k]; return c===undefined?null:(c&&typeof c==='object'?(c.v===undefined?null:c.v):c);};\nconst GOT=(want)=>{const o={}; for(const k of Object.keys(want)) o[k]=V(k); return o;};\nconst HID=()=>[0,1,2,3,4,5,6,7].filter(r=>X.rowHidden(SH(),r)).map(r=>r+1);\nconst MODEL=()=>({hr:SH().hiddenRows||null,flt:SH().filter||null});\nX.mutate(()=>{ SH().filter={ref:'A1:A8',rows:['5','6']}; }); await w(300);\nconst want={\"B1\": 4, \"B2\": 4, \"B3\": 16, \"B4\": 16, \"C1\": 0, \"C2\": \"#VALUE!\", \"C3\": 4, \"C4\": 1, \"C5\": 4}, hid=[5, 6], model={\"hr\": null, \"flt\": {\"ref\": \"A1:A8\", \"rows\": [\"5\", \"6\"]}}; await until(()=>J(GOT(want))===J(want),6000); await w(200); const got=GOT(want), h=HID(), m=MODEL(); return (J(got)===J(want)&&J(h)===J(hid)&&J(m)===J(model))||J({want,got,hid:h,model:m});"
+    },
+    {
+     "name": "⑤ 필터 지움 → 처음 값으로 · 가린 행 없음",
+     "js": "const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const J=(o)=>JSON.stringify(o);\nawait until(()=>window.NexaSheet&&NexaSheet.S&&NexaSheet.S.deck&&document.body.dataset.ready==='1',15000);\nconst N=NexaSheet, X=N.x, S=N.S, SH=()=>S.deck.sheets[0];\nconst V=(k)=>{const c=SH().cells[k]; return c===undefined?null:(c&&typeof c==='object'?(c.v===undefined?null:c.v):c);};\nconst GOT=(want)=>{const o={}; for(const k of Object.keys(want)) o[k]=V(k); return o;};\nconst HID=()=>[0,1,2,3,4,5,6,7].filter(r=>X.rowHidden(SH(),r)).map(r=>r+1);\nconst MODEL=()=>({hr:SH().hiddenRows||null,flt:SH().filter||null});\nX.mutate(()=>{ delete SH().filter; }); await w(300);\nconst want={\"B1\": 6, \"B2\": 6, \"B3\": 27, \"B4\": 27, \"C1\": 0, \"C2\": \"#VALUE!\", \"C3\": 6, \"C4\": 3, \"C5\": 6}, hid=[], model={\"hr\": null, \"flt\": null}; await until(()=>J(GOT(want))===J(want),6000); await w(200); const got=GOT(want), h=HID(), m=MODEL(); return (J(got)===J(want)&&J(h)===J(hid)&&J(m)===J(model))||J({want,got,hid:h,model:m});"
+    }
+   ]
+  },
+  {
+   "url": "/studio/#tbltest/1",
+   "wait": 2500,
+   "steps": [
+    {
+     "name": "정리 - 덱 zsubtot 지움 · sheetZoom 지움 · /api/decks 목록에 없음",
+     "js": "const r={}; r.del=!!(await (await fetch('/api/decks',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'delete',id:'zsubtot'})})).json()).ok;\nlocalStorage.removeItem('sheetZoom-zsubtot');\nconst lst=await (await fetch('/api/decks',{cache:'no-store'})).text(); r.left=lst.includes('\"zsubtot\"')?'listed':'gone';\nreturn (r.del&&r.left==='gone')||JSON.stringify(r);"
+    }
+   ]
+  }
+ ]
+}
