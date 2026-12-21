@@ -43,11 +43,24 @@
   const selDraws = () => { const x = X(), S = N().S, sh = x.sheet(); if (!S.drawSel || !S.drawSel.size) return []; return (sh.drawings || []).map((d, i) => [x.drawId(d, i), d, i]).filter(([id]) => S.drawSel.has(id)); };
   function renderProps(force) {
     if (P.tab !== "props" || !N() || !N().S.deck) return;
-    const box = $("#sp-props");
-    if (!force && box.contains(document.activeElement)) { P.pend = true; return; }  // 고치는 중 - 칸을 떠날 때 다시 그린다
+    const box = $("#sp-props"), a = document.activeElement, inBox = !!a && box.contains(a);
+    if (!force && inBox && typingIn(a)) { P.pend = true; return; }  // 글 칸을 고치는 중 - 칸을 떠날 때 다시 그린다(단추 · 체크를 눌러 바뀐 값은 바로 - 전에는 단추에 남은 초점 때문에 '원래 크기' 뒤 배율 칸이 옛 값으로 남았다)
     P.pend = false;
+    const fk = inBox && !typingIn(a) ? focusKey(a) : null;  // 누른 단추 · 체크 - 다시 그린 뒤 같은 것으로 초점을 돌려준다(키보드 사용자)
     box.innerHTML = selDraws().length ? drawPropsHtml() : cellPropsHtml();
     const pv = $("[data-p=prev]", box); if (pv) fmtPrev();
+    if (fk) { const b = $(fk, box); if (b) b.focus({ preventScroll: true }); }
+  }
+  /** 글을 넣는 칸인가 - 글 입력 · 글 상자 · 목록 · 색 · 범위 칸 · contenteditable(체크 · 라디오 · 단추 꼴 input 은 아니다). 이 칸에 초점이 있을 때만 패널 다시 그리기를 미룬다 */
+  function typingIn(el) {
+    if (!el || !el.tagName) return false;
+    if (el.isContentEditable || el.tagName === "TEXTAREA" || el.tagName === "SELECT") return true;
+    return el.tagName === "INPUT" && !/^(checkbox|radio|button|submit|reset)$/i.test(el.type || "");
+  }
+  /** 다시 그린 패널에서 같은 단추 · 체크를 찾을 선택자 - 태그 + 모든 data-* 값(data-da="natural" · data-z · data-t · data-a + data-v · data-ns + data-v …) · data-* 가 없으면 null */
+  function focusKey(el) {
+    const ks = Object.keys(el.dataset || {}); if (!ks.length) return null;
+    return el.tagName.toLowerCase() + ks.map((k) => `[data-${k.replace(/[A-Z]/g, (m) => "-" + m.toLowerCase())}="${CSS.escape(el.dataset[k])}"]`).join("");
   }
   function cellPropsHtml() {
     const x = X(), S = N().S, sh = x.sheet(), g = x.clampRange(S.sel), k = x.key(S.cur.r, S.cur.c), o = N().effCell(sh.cells[k]), raw = x.cellObj(sh, k);
@@ -428,7 +441,16 @@
     });
     pp.addEventListener("click", onPropsClick);
     pp.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter" && e.target.tagName === "INPUT") { e.preventDefault(); e.target.blur(); } if (e.key === "Escape") { e.target.blur(); renderProps(true); x.focusGrid(); } });
-    pp.addEventListener("focusout", () => setTimeout(() => { if (P.pend && !pp.contains(document.activeElement)) renderProps(); }, 0));
+    // 미뤄 둔 다시 그리기(P.pend) - 글 칸을 떠나면 한다. 패널 밖으로 = 바로 · 패널의 단추 · 체크로 = 그 누름(click)이나 키(keyup - Tab)가 끝난 뒤
+    // (누르는 사이에 다시 그리면 단추가 바뀌어 click 이 사라진다 · 누른 단추가 값을 바꿨으면 그 다시 그리기가 이미 한다 - renderProps 는 단추 초점이면 미루지 않는다)
+    pp.addEventListener("focusout", () => setTimeout(() => {
+      if (!P.pend) return;
+      const a = document.activeElement;
+      if (!pp.contains(a)) return renderProps();
+      if (typingIn(a)) return;
+      const go = () => { document.removeEventListener("click", go, true); document.removeEventListener("keyup", go, true); setTimeout(() => { if (P.pend && !(pp.contains(document.activeElement) && typingIn(document.activeElement))) renderProps(); }, 0); };
+      document.addEventListener("click", go, true); document.addEventListener("keyup", go, true);
+    }, 0));
     SIDE.start();  // 기억해 둔 탭으로 + 원장 첫 읽기
   }
   let started = false;
