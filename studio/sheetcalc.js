@@ -716,6 +716,28 @@
   const formatValue = (v, fmt) => NF.text(v, fmt);
   const modF = (a, b) => { if (b === 0) throw new FErr("#DIV/0!"); return a - b * Math.floor(a / b); };
   const n0 = (c, A, sh, i, d) => Math.trunc(toNum(c.one(A, i, sh, d)));
+  // SUBTOTAL(함수 번호, 참조1, …) - Excel 규칙(sheet_calc.py _subtotal 과 같다): 1~11 · 101~111(AVERAGE COUNT COUNTA MAX MIN PRODUCT STDEV STDEVP SUM VAR VARP)
+  // 필터로 가린 행(탭 filter.rows)은 언제나 빼고, 101~111 은 손으로 숨긴 행(hiddenRows - 그룹 접기 포함)도 뺀다. 숨긴 열은 빼지 않는다. 참조 안의 다른 SUBTOTAL 칸은 건너뛴다(중첩 합계 방지)
+  const SUBTOTAL_FN = { 1: "AVERAGE", 2: "COUNT", 3: "COUNTA", 4: "MAX", 5: "MIN", 6: "PRODUCT", 7: "STDEV.S", 8: "STDEV.P", 9: "SUM", 10: "VAR.S", 11: "VAR.P" };
+  const rowSetOf = (list) => new Set((Array.isArray(list) ? list : []).map((x) => String(x)));
+  function subtotal(c, A, sh) {
+    const k = n0(c, A, sh, 0), fn = (k >= 1 && k <= 11) || (k >= 101 && k <= 111) ? SUBTOTAL_FN[k % 100] : null;
+    if (!fn || A.length < 2) throw new FErr("#VALUE!");
+    const args = A.slice(1).map((a0) => {
+      let a = c.refish(a0, sh); if (a[0] === "sref") a = c.refnode(a, sh);
+      if (a[0] !== "ref" && a[0] !== "range") return a0;
+      const s = c.sheet(a[1], sh); if (!s) throw new FErr("#REF!");
+      const [r1, c1, r2, c2] = a[0] === "ref" ? [a[2], a[3], a[2], a[3]] : c.bounds(a, s);
+      const hid = rowSetOf(s.filter && s.filter.rows); if (k > 100) for (const x of rowSetOf(s.hiddenRows)) hid.add(x);
+      const rows = [], cells = s.cells || {};
+      for (let r = r1; r <= r2; r++) {
+        if (hid.has(String(r + 1))) continue;
+        for (let cc = c1; cc <= c2; cc++) { const raw = cells[colName(cc) + (r + 1)]; if (raw && typeof raw === "object" && raw.f && /\b(?:SUBTOTAL|AGGREGATE)\s*\(/i.test(raw.f)) continue; rows.push([c.value(s, r, cc)]); }
+      }
+      return ["arr", new Rng(rows.length ? rows : [[null]])];
+    });
+    return FUNCS[fn](c, args, sh);
+  }
   const FUNCS = {
     SUM: (c, A, sh) => c.nums(A, sh).reduce((s, x) => s + x, 0),
     AVERAGE: (c, A, sh) => { const l = c.nums(A, sh); if (!l.length) throw new FErr("#DIV/0!"); return l.reduce((s, x) => s + x, 0) / l.length; },
@@ -835,7 +857,7 @@
     ROWS: (c, A, sh) => { const n = c.refish(A[0], sh); if (n[0] === "range" && n[4] < 0) return 1048576 - n[2]; return c.area(n, sh).rows.length; },  // 열 전체 A:A = 1048576
     COLUMNS: (c, A, sh) => { const n = c.refish(A[0], sh); if (n[0] === "range" && n[5] < 0) return 16384 - n[3]; const r = c.area(n, sh); return r.rows.length ? r.rows[0].length : 0; },
     INDIRECT: (c, A, sh) => c.ev(c.refnode(["fn", "INDIRECT", A], sh), sh), OFFSET: (c, A, sh) => c.ev(c.refnode(["fn", "OFFSET", A], sh), sh),
-    SUBTOTAL: (c, A, sh) => { const k = n0(c, A, sh, 0) % 100, fn = { 1: "AVERAGE", 2: "COUNT", 3: "COUNTA", 4: "MAX", 5: "MIN", 6: "PRODUCT", 9: "SUM" }[k]; if (!fn) throw new FErr("#VALUE!"); return FUNCS[fn](c, A.slice(1), sh); },
+    SUBTOTAL: (c, A, sh) => subtotal(c, A, sh),
     HYPERLINK: (c, A, sh) => {  // 값은 보이는 글 - 주소는 칸마다 links 에 둔다(시트 화면 Ctrl+클릭 이동, link())
       const v = A.length > 1 ? c.one(A, 1, sh) : c.one(A, 0, sh), id = c.ids[c.ids.length - 1];
       if (id) { const u = cellv(() => toStr(c.one(A, 0, sh))); if (!(u instanceof FErr)) c.links.set(id, u); }  // 값은 sheet_calc.py 와 같게 - 주소 오류는 값에 안 미친다

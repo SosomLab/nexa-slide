@@ -5,7 +5,8 @@
    - 값만 붙여넣기(Ctrl+Shift+V) · 자동 합계(Alt+=) · 정렬(도구 막대 ⇅ - 지금 열 기준, 첫 줄 머리글 자동 판정 · 사용자 지정 정렬 = 여러 기준 · 셀 색/글꼴 색 · 대/소문자)
    - 데이터 ▾: 필터(Ctrl+Shift+L, 탭 filter 에 저장 - 머리글 ▼: 정렬·값 검색·체크·텍스트/숫자 조건·상위 10·색 기준) · 행·열 숨기기/숨기기 취소(저장 - 탭 hiddenRows·hiddenCols)
              드롭다운 목록(탭 validations [{range, list|source}] - 고른 칸 옆 ▼ 로 고르기, 목록에 없는 값은 칸 모서리 표시)
-   - 함수 자동 완성: 수식 입력 중 =SU… → 맞는 함수 목록(Tab·클릭 = 넣기, ↑↓ 고르기, Esc 닫기), 괄호 안에서는 인수 안내
+   - 함수 자동 완성: 수식 입력 중 =SU… → 맞는 함수 목록(Tab·클릭 = 넣기, ↑↓ 고르기, Esc 닫기) 뒤에 이름 · 표 · 탭, 표1[ 안에서는 열 이름,
+             괄호 안에서는 인수 도움말(지금 인수 굵게 + 그 설명) · 정해진 값을 받는 인수는 값 제안(Enter · Tab 넣기) - 자료 · 판정 sheetfnargs.js · 칸 안 편집기와 수식 입력줄 같게
              조건부 서식(탭 conds - 값 비교 · 글 · 날짜 · 빈 칸/오류 · 상위/하위 · 평균 · 중복/고유 · 수식 · 2/3색 색조 · 데이터 막대 · 아이콘 집합 · 앞 규칙 우선 · 중지, xlsx 왕복)
    모든 고치기는 x.mutate 로 - 실행 취소·저장·다시 계산이 같이 된다. */
 (function () {
@@ -1331,51 +1332,68 @@
     "ERROR.TYPE": ["오류", "오류 번호"], TYPE: ["값", "형(1 수·2 글·4 논리·16 오류·64 배열)"], ISNONTEXT: ["값", "글이 아닌가?"], SHEET: ["[참조·탭 이름]", "탭 번호"], SHEETS: ["[참조]", "탭 수"],
     CELL: ["\"row\"·\"col\"·\"address\"·\"contents\"·\"type\", [참조]", "칸 정보"],
   };
-  const AC = { list: [], i: 0, from: 0 };
+  // 상자 하나(#acBox)에 위 = 인수 도움말(.sig 서명 - 지금 인수 굵게 · .ad 그 인수 설명), 아래 = 후보 목록(함수 · 이름 · 표 · 열 · 탭 · 값 제안). 판정은 sheetfnargs.js(NexaFnArgs.complete - 순수)
+  // 칸 안 편집기와 수식 입력줄(#fxIn) 둘 다 - 초점이 있는 쪽. 한글 조합 중에는 갱신하지 않는다(조합이 끝나면 한 번)
+  const AC = { list: [], i: 0, from: 0, mode: "", shut: "" };
   function fnNames() { return (window.NexaCalc && NexaCalc.FUNCS) || Object.keys(FN_HELP); }
   function acBox() { let b = $("#acBox"); if (!b) { b = document.createElement("div"); b.id = "acBox"; document.body.appendChild(b); } return b; }
-  function acHide() { const b = $("#acBox"); if (b) b.hidden = true; AC.list = []; }
-  function acUpdate() {
-    const S = N().S, x = X(), ed = x.ED(); if (!S.edit) { acHide(); return; }
-    const v = ed.value, pos = ed.selectionStart, before = v.slice(0, pos);
-    if (v[0] !== "=") { acHide(); return; }
-    const box = acBox(), R = ed.getBoundingClientRect();
-    const m = /([A-Za-z][A-Za-z0-9.]*)$/.exec(before);
-    const inStr = (before.match(/"/g) || []).length % 2 === 1;
-    if (m && !inStr && !/[A-Za-z0-9$:]/.test(before.slice(0, -m[1].length).slice(-1) || "")) {
-      const pre = m[1].toUpperCase();
-      AC.list = fnNames().filter((f) => f.startsWith(pre)).sort().slice(0, 8); AC.from = pos - m[1].length;
-      if (AC.list.length && !(AC.list.length === 1 && AC.list[0] === pre && v[pos] === "(")) {
-        AC.i = Math.min(AC.i, AC.list.length - 1);
-        box.innerHTML = AC.list.map((f, i) => `<div class="it${i === AC.i ? " on" : ""}" data-ac="${f}"><b>${f}</b>(${x.esc((FN_HELP[f] || [""])[0])}) <span>${x.esc((FN_HELP[f] || ["", ""])[1])}</span></div>`).join("") + `<div class="hint">Tab = 넣기 · ↑↓ 고르기 · Esc 닫기</div>`;
-        Object.assign(box.style, { left: R.left + "px", top: R.bottom + 2 + "px" }); box.hidden = false; return;
-      }
-    }
-    // 괄호 안 - 가장 안쪽 열린 함수의 인수 안내
-    let depth = 0, name = null;
-    for (let i = before.length - 1; i >= 0; i--) {
-      const ch = before[i];
-      if (ch === ")") depth++;
-      else if (ch === "(") { if (depth) depth--; else { const mm = /([A-Za-z][A-Za-z0-9.]*)$/.exec(before.slice(0, i)); name = mm && mm[1].toUpperCase(); break; } }
-    }
-    AC.list = [];
-    if (name && FN_HELP[name] && !inStr) {
-      box.innerHTML = `<div class="sig"><b>${name}</b>(${x.esc(FN_HELP[name][0])}) - ${x.esc(FN_HELP[name][1])}</div>`;
-      Object.assign(box.style, { left: R.left + "px", top: R.bottom + 2 + "px" }); box.hidden = false; return;
-    }
-    acHide();
+  function acHide() { const b = $("#acBox"); if (b) b.hidden = true; AC.list = []; AC.mode = ""; }
+  /** 수식을 쓰는 입력 칸 - 수식 입력줄에 초점이 있으면 그것, 아니면 편집 중인 칸 안 편집기 */
+  function acEl() { const x = X(), fx = $("#fxIn"); if (!x) return null; if (fx && document.activeElement === fx) return fx; return N().S.edit ? x.ED() : null; }
+  function acEnv() {
+    const S = N().S, x = X(), sh = x.sheet(), deck = S.deck || {}, names = [], tables = [];
+    for (const b of [sh.names, deck.names]) for (const k of Object.keys(b || {})) if (!/^_xlnm\./i.test(k)) names.push([k, typeof b[k] === "string" ? b[k] : ""]);
+    for (const s of deck.sheets || []) for (const t of s.tables || []) if (t.name) tables.push({ name: String(t.name), ref: String(t.ref || ""), cols: t.cols || [] });
+    const cur = S.cur ? tableAt(sh, S.cur.r, S.cur.c) : null;
+    return { fns: fnNames(), names, tables, curTable: cur && cur.name ? { name: String(cur.name), cols: cur.cols || [] } : null, tabs: (deck.sheets || []).map((s) => String(s.name)), curTab: String(sh.name) };
   }
-  function acPick(f) {
-    const x = X(), ed = x.ED(), v = ed.value, pos = ed.selectionStart;
-    const nv = v.slice(0, AC.from) + f + "(" + v.slice(pos).replace(/^\(/, "");
-    ed.value = nv; const n = AC.from + f.length + 1; ed.setSelectionRange(n, n);
+  function acSig(res) {
+    const F = window.NexaFnArgs, x = X(), a = res.arg, I = a && F.info(a.fn); if (!I) return "";
+    const parts = F.sigParts(a.fn, res.slot), cur = res.slot >= 0 ? I.args[res.slot] : null, desc = (FN_HELP[I.name] || ["", ""])[1];
+    const body = parts.map((p) => (p.on ? `<b>${x.esc(p.t)}</b>` : x.esc(p.t))).join("");
+    const line = cur && cur.d ? `<b>${x.esc(cur.n)}</b> - ${x.esc(cur.d)}` : x.esc(desc);
+    return `<div class="sig${res.over ? " over" : ""}" title="${x.esc(desc)}"><span class="fn">${I.name}</span>(${body})</div>` + (line ? `<div class="ad">${line}</div>` : "");
+  }
+  function acItem(o, i) {
+    const x = X(), on = i === AC.i ? " on" : "", attr = `class="it${on}" data-ac="${x.esc(o.v)}" data-aci="${i}"`;
+    if (o.t === "fn") return `<div ${attr}><b>${o.v}</b>(${x.esc((FN_HELP[o.v] || [""])[0])}) <span>${x.esc((FN_HELP[o.v] || ["", ""])[1])}</span></div>`;
+    const label = o.t === "col" ? "[" + o.v.slice(0, -1) + "]" : o.v;
+    return `<div ${attr}><b>${x.esc(label)}</b> <span>${x.esc(o.d || "")}</span></div>`;
+  }
+  function acUpdate() {
+    const x = X(), ed = acEl(), F = window.NexaFnArgs;
+    if (!ed || !F) { acHide(); return; }
+    const v = ed.value, pos = ed.selectionStart;
+    if (v[0] !== "=" || ed.selectionEnd !== pos) { acHide(); return; }
+    const res = F.complete(v, pos, acEnv()), sig = acSig(res), shut = AC.shut === v + "\u0000" + pos;
+    AC.list = shut ? [] : res.items; AC.from = res.from; AC.mode = AC.list.length ? res.mode : "";
+    if (!sig && !AC.list.length) { acHide(); return; }
+    AC.i = Math.min(AC.i, Math.max(0, AC.list.length - 1));
+    const hint = AC.mode === "val" ? "Enter · Tab = 넣기 · ↑↓ 고르기 · Esc 닫기" : "Tab = 넣기 · ↑↓ 고르기 · Esc 닫기";
+    const box = acBox(), R = ed.getBoundingClientRect();
+    box.innerHTML = sig + AC.list.map(acItem).join("") + (AC.list.length ? `<div class="hint">${hint}</div>` : "");
+    box.classList.toggle("withSig", !!sig && AC.list.length > 0);
+    box.hidden = false;
+    // 자리 - 입력 칸 바로 아래(전과 같다). 화면 오른쪽 · 아래를 넘으면 안으로(아래가 모자라면 입력 칸 위로)
+    const W = window.innerWidth || 1e4, H = window.innerHeight || 1e4, bw = box.offsetWidth, bh = box.offsetHeight;
+    const left = Math.max(4, Math.min(R.left, W - bw - 4)), top = R.bottom + 2 + bh > H && R.top - bh - 2 >= 0 ? R.top - bh - 2 : R.bottom + 2;
+    Object.assign(box.style, { left: left + "px", top: top + "px" });
+  }
+  function acPick(i) {
+    if (typeof i === "string") i = AC.list.findIndex((o) => o.v === i);
+    const o = AC.list[i], ed = acEl(); if (!o || !ed) return;
+    const r = window.NexaFnArgs.applyPick(ed.value, ed.selectionStart, AC.from, o);
+    ed.value = r.text; ed.setSelectionRange(r.caret, r.caret); AC.i = 0;
     ed.dispatchEvent(new Event("input", { bubbles: true })); acUpdate();
   }
+  /** 후보 목록이 열렸을 때의 키 - Tab = 넣기 · 값 제안이면 Enter 도 넣기 · ↑↓ 고르기 · Esc = 목록만 닫기(도움말은 남김 · 한 번 더 Esc = 편집 취소). 목록이 없으면 false(키는 편집기로) */
   function acKey(e) {
     const b = $("#acBox"); if (!b || b.hidden || !AC.list.length) return false;
-    if (e.key === "Tab") { e.preventDefault(); e.stopPropagation(); acPick(AC.list[AC.i]); return true; }
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); e.stopPropagation(); AC.i = (AC.i + (e.key === "ArrowDown" ? 1 : AC.list.length - 1)) % AC.list.length; acUpdate(); return true; }
-    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); acHide(); return true; }
+    const stop = () => { e.preventDefault(); e.stopPropagation(); };
+    if (e.key === "Tab") { stop(); acPick(AC.i); return true; }
+    if (e.key === "Enter" && AC.mode === "val" && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) { stop(); acPick(AC.i); return true; }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { stop(); AC.i = (AC.i + (e.key === "ArrowDown" ? 1 : AC.list.length - 1)) % AC.list.length; acUpdate(); return true; }
+    if (e.key === "Escape") { stop(); const ed = acEl(); AC.shut = ed ? ed.value + "\u0000" + ed.selectionStart : ""; acUpdate(); return true; }
     return false;
   }
 
@@ -1413,7 +1431,7 @@
     if (!X() || e.isComposing) return;
     const S = N().S, x = X(), ctrl = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
     const inGrid = document.activeElement === x.ED();
-    if (S.edit && inGrid && acKey(e)) return;
+    if (((S.edit && inGrid) || document.activeElement === $("#fxIn")) && acKey(e)) return;  // 자동 완성 · 값 제안 목록이 열렸으면 그 키가 먼저(칸 안 편집기 · 수식 입력줄 같게)
     if (S.edit && inGrid && ctrl && e.key === "Enter") { e.preventDefault(); e.stopPropagation(); fillSelectionWithEdit(); return; }
     if (ctrl && !e.altKey && (k === "f" || k === "h") && (inGrid || document.activeElement === document.body || e.target.closest("#findBox"))) { e.preventDefault(); e.stopPropagation(); if (S.edit) x.endEdit(true); findBox(k === "h"); return; }
     if (!inGrid || S.edit) return;
@@ -1457,10 +1475,17 @@
   }, true);
   for (const ev of ["dblclick", "contextmenu"]) document.addEventListener(ev, (e) => { if (e.target.closest && e.target.closest("#fltLay .flt, #dvBtn")) { e.preventDefault(); e.stopPropagation(); } }, true);  // 필터 ▼ · 유효성 ▼ 는 칸(td) 안 - 두 번 누름이 칸 편집 · 오른쪽 클릭이 칸 메뉴로 가지 않게(겹층일 때와 같다)
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", tools); else tools();
-  // 자동 완성 - 편집칸 입력·커서 이동마다(편집이 끝나면 닫힘)
-  document.addEventListener("input", (e) => { if (X() && e.target === X().ED()) { AC.i = 0; setTimeout(acUpdate, 0); } }, true);
-  document.addEventListener("keyup", (e) => { if (X() && e.target === X().ED() && /^(Arrow(Left|Right)|Home|End)$/.test(e.key)) acUpdate(); }, true);
-  document.addEventListener("mousedown", (e) => { const it = e.target.closest("#acBox [data-ac]"); if (it) { e.preventDefault(); acPick(it.dataset.ac); } else if (!e.target.closest("#acBox")) acHide(); }, true);
-  setInterval(() => { if (X() && !N().S.edit) acHide(); }, 400);
-  window.NexaSheetX = { onSel: () => { onSel(); renderFilterBtns(); renderDv(); dvMarks(); }, onChange: () => { onSel(); renderFilterBtns(); renderDv(); dvMarks(); }, dvCreate, dvClear, dvPick, dvDialog, dvVerdict, dvOk, group, fold, showLevel, condMap, condDialog, condManage, condClear, cfIcon, sortRange, sortBy, sortDialog, tableMap, tableLook, tableAt, tableCreate, tableTotals, tableStyle, tableToRange, tableGrow, fillDir, findBox, autoSum, hide, renderFilterBtns, onGrid: () => { renderFilterBtns(); renderDv(); dvMarks(); gsMarks(); }, gotoSpecial, gsFind, filterToggle, filterClear, filterReapply, setCrit, hiddenBy, paintArm, paintOff, paintApply, removeDuplicates, textToColumns };
+  // 자동 완성 · 인수 도움말 - 편집칸 · 수식 입력줄의 입력 · 커서 이동마다(편집이 끝나면 닫힘). 한글 조합 중 입력은 건너뛰고 조합이 끝날 때 한 번
+  const isFml = (t) => !!X() && (t === X().ED() || t === $("#fxIn"));
+  document.addEventListener("input", (e) => { if (isFml(e.target) && !e.isComposing) { AC.i = 0; setTimeout(acUpdate, 0); } }, true);
+  document.addEventListener("compositionend", (e) => { if (isFml(e.target)) { AC.i = 0; setTimeout(acUpdate, 0); } }, true);
+  document.addEventListener("keyup", (e) => { if (isFml(e.target) && !e.isComposing && /^(Arrow(Left|Right|Up|Down)|Home|End)$/.test(e.key)) acUpdate(); }, true);
+  document.addEventListener("mouseup", (e) => { if (isFml(e.target)) setTimeout(acUpdate, 0); }, true);
+  document.addEventListener("focusin", (e) => { if (e.target === $("#fxIn")) setTimeout(acUpdate, 0); }, true);
+  document.addEventListener("mousedown", (e) => { const it = e.target.closest("#acBox [data-aci]"); if (it) { e.preventDefault(); AC.i = +it.dataset.aci; acPick(AC.i); } else if (e.target.closest("#acBox")) e.preventDefault(); else acHide(); }, true);  // 도움말을 눌러도 편집 칸의 초점을 뺏지 않는다
+  let acRaf = 0;
+  const acFollow = () => { const b = $("#acBox"); if (b && !b.hidden && !acRaf) acRaf = requestAnimationFrame(() => { acRaf = 0; acUpdate(); }); };  // 스크롤 · 창 크기 - 편집 칸을 따라간다(한 프레임에 한 번)
+  document.addEventListener("scroll", acFollow, true); window.addEventListener("resize", acFollow);
+  setInterval(() => { if (X() && !N().S.edit && document.activeElement !== $("#fxIn")) acHide(); }, 400);
+  window.NexaSheetX = { onSel: () => { onSel(); renderFilterBtns(); renderDv(); dvMarks(); }, onChange: () => { onSel(); renderFilterBtns(); renderDv(); dvMarks(); }, dvCreate, dvClear, dvPick, dvDialog, dvVerdict, dvOk, group, fold, showLevel, condMap, condDialog, condManage, condClear, cfIcon, sortRange, sortBy, sortDialog, tableMap, tableLook, tableAt, tableCreate, tableTotals, tableStyle, tableToRange, tableGrow, fillDir, findBox, autoSum, hide, renderFilterBtns, onGrid: () => { renderFilterBtns(); renderDv(); dvMarks(); gsMarks(); }, gotoSpecial, gsFind, filterToggle, filterClear, filterReapply, setCrit, hiddenBy, paintArm, paintOff, paintApply, removeDuplicates, textToColumns, acSync: acUpdate };
 })();

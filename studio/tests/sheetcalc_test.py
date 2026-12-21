@@ -132,6 +132,8 @@ def main():
         doc["sheets"][0]["cells"].update(copy.deepcopy(sp["cells"]))
         if sp.get("tables"):
             doc["sheets"][0]["tables"] = copy.deepcopy(sp["tables"])
+        if sp.get("props"):  # 탭 속성(숨긴 행 · 필터 - SUBTOTAL)
+            doc["sheets"][0].update(copy.deepcopy(sp["props"]))
         sheet_calc.recalc(doc)
         cells = doc["sheets"][0]["cells"]
         got = {k: (cells.get(k).get("v") if isinstance(cells.get(k), dict) else cells.get(k)) for k in sp["expect"]}

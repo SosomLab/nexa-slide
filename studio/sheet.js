@@ -42,6 +42,7 @@
   const SB = window.NexaSheetBd;  // 칸 테두리(셀 키 bd)의 규칙(sheetborder.js) - 읽기 · 쓰기 · 겹침 · 복사 꼴
   let CMT = null;  // 댓글 패널 · 명령(NexaComments.mount - mountComments)
   let ENG = null;  // 엔진·설정 변경 안내(공용 NexaShell.engineNotice - bind 에서 만든다)
+  let FOPT = null;  // 자동 채우기 옵션 단추(#fillOptBtn)가 가리키는 방금 한 채우기 - { deck, tab, g, t, ctrl, mode, before(칸 → 채우기 전 값), top(실행 취소 기록 끝) } · 채우기 핸들 절(fillOpt*)
   const { api, toast, setStatus, banner, closeMenu, openMenu: shellMenu, engineNotice, keys: shellKeys } = NexaShell.create({
     base: BASE, tab: TAB, esc, toastMs: 2400, cache: "no-store", menuKeepFocus: true,  // menuKeepFocus - 격자 입력칸의 초점을 뺏지 않게
     menuAfterEsc: () => { if (document.activeElement === document.body && !S.edit && typeof focusGrid === "function") focusGrid(); },  // Esc 로 메뉴를 닫은 뒤에도 화살표가 셀을 옮기게(오른쪽 클릭이 초점을 body 로 떨어뜨린다)
@@ -447,6 +448,7 @@
   /** 바꾼 뒤: 다시 계산 · 그리기 · 자동 저장 예약 */
   function afterChange() {
     if (S.ti >= S.deck.sheets.length) S.ti = S.deck.sheets.length - 1;
+    if (FOPT && !FOPT.busy) fillOptHide();  // 다음 편집(실행 취소 · 밖의 변경 포함) - 자동 채우기 옵션 단추는 사라진다(엑셀과 같다)
     recalc(); S.dirty = true; setStatus("dirty", "저장 대기"); updUndo();
     if (calcManual()) calcMark(calcSig() !== CALCM.sig);  // 수동 계산 - 마지막으로 모두 계산한 뒤 내용이 바뀌었으면 '계산'
     renderAll(); scheduleSave();
@@ -1533,6 +1535,7 @@
       H.style.left = R.x + R.w - 5 + "px"; H.style.top = R.y + R.h - 5 + "px"; H.hidden = !!S.edit;
     }
     const cb = $("#clipBox"); cb.hidden = !(S.clip && S.clip.ti === sh.id && S.clip.show); placeParts(cb, cb.hidden ? g : S.clip.g, { off: 1 });
+    placeFillOpt();  // 자동 채우기 옵션 단추 - 채운 범위 밖을 고르면 사라진다
     if (window.NexaSheetSide) NexaSheetSide.onPlace();  // 변경 표시(sheetside.js) - 선택 표시와 같은 층 규칙(placeParts)
   }
   function renderSel() {
@@ -1792,6 +1795,7 @@
     if (lockedIn({ r1: S.cur.r, c1: S.cur.c, r2: S.cur.r, c2: S.cur.c })) { ED().value = ""; return; }  // 보호된 시트의 잠긴 칸
     const sh = sheet(), k = key(S.cur.r, S.cur.c);
     S.edit = { r: S.cur.r, c: S.cur.c, mode, orig: rawText(sh, k) };
+    if (FOPT) fillOptHide();  // 무엇인가 입력하면 자동 채우기 옵션 단추는 사라진다(엑셀과 같다)
     const e = ED(); e.classList.add("on");
     if (text !== undefined) e.value = text; else e.value = S.edit.orig;
     focusGrid(); const n = e.value.length; e.setSelectionRange(n, n);
@@ -1799,7 +1803,7 @@
   }
   function endEdit(commit) {
     if (!S.edit) return;
-    const e = ED(), text = e.value, { r, c, orig } = S.edit;
+    const e = ED(), { r, c, orig } = S.edit, text = commit && e.value !== orig ? typedText(e.value) : e.value;  // 고친 글만(그대로 Enter 한 옛 글 칸은 건드리지 않는다)
     S.edit = null; e.classList.remove("on"); e.value = ""; fmlHl();
     if (commit && text !== orig) { mutate(() => { const sh = sheet(); setInput(sh, key(r, c), text); growSize(sh, r, c); if (window.NexaSheetX && NexaSheetX.tableGrow) NexaSheetX.tableGrow(sh, r, c, text); }); dvAfter(r, c, text); }
     else renderSel();
@@ -1816,12 +1820,54 @@
     const d = dims(sh); if (r < d.rows && c < d.cols) return;
     sh.size = { rows: Math.max(d.rows, r + 1), cols: Math.max(d.cols, c + 1) };
   }
-  /** 수식 입력 중에 셀을 누르면 참조를 넣는다(연산자·괄호·쉼표 뒤일 때) */
-  function wantsRef() {
-    if (!S.edit) return false; const e = ED(); if (e.value[0] !== "=") return false;
-    const before = e.value.slice(0, e.selectionStart).trimEnd();
-    return /[=(+\-*/^,&<>:]$/.test(before);
+  // ---------------------------------------------------------------- 수식 편집 중 칸 · 범위 고르기(Excel point 모드 - 순수 규칙은 sheetpoint.js NexaSheetPoint)
+  // 편집 글을 받는 입력칸 = 수식 입력줄에 초점이 있으면 입력줄, 아니면 칸 안 편집기. 넣은 참조는 S.edit.point {s, e, text, a, b, kind} 로 기억한다
+  // (글이 그대로이고 커서가 그 참조 바로 뒤일 때만 살아 있다 - 연산자를 치거나 커서를 옮기면 저절로 끝난다)
+  const PT = () => window.NexaSheetPoint;
+  const edIn = () => document.activeElement === $("#fxIn") ? $("#fxIn") : ED();
+  function ptLive() { const el = edIn(), p = S.edit && S.edit.point; return !!(p && PT() && PT().pointLive(p, el.value, el.selectionStart, el.selectionEnd)); }
+  /** 지금 칸 · 머리를 누르면(화살표를 누르면) 참조를 넣는가 */
+  function canPoint() { if (!S.edit || !PT()) return false; const el = edIn(); return ptLive() || PT().canRef(el.value, el.selectionStart, el.selectionEnd); }
+  /** 편집 글을 바꾸고 커서를 놓는다 - 입력칸 둘(칸 안 · 입력줄)을 같은 글로 */
+  function edSet(text, pos) {
+    const el = edIn(), e = ED(), fx = $("#fxIn");
+    e.value = text; fx.value = text; el.setSelectionRange(pos, pos);
+    placeEditor();
+    if (window.NexaSheetX && NexaSheetX.acSync) NexaSheetX.acSync();  // input 이벤트가 나지 않는 길(참조 넣기 · F4) - 인수 도움말 · 후보를 지금 글에 맞춘다(sheetx.js)
   }
+  /** 참조 넣기 · 바꾸기 - a · b = 누른 점과 끄는 끝({r, c}) · kind cell | col | row · how insert | replace | extend | comma(sheetpoint clickHow) */
+  function pointRef(a, b, kind, how) {
+    const el = edIn(), sh = sheet(), p = S.edit.point;
+    if (how === "extend") a = p.a;
+    let g = PT().span(a, b);
+    if (kind === "cell") { const m = mergeAt(sh, g.r1, g.c1); if (m && m.r1 <= g.r1 && m.c1 <= g.c1 && m.r2 >= g.r2 && m.c2 >= g.c2) g = { r1: m.r1, c1: m.c1, r2: m.r1, c2: m.c1 }; else if (g.r1 !== g.r2 || g.c1 !== g.c2) g = expandForMerges(sh, g); }  // 병합 칸 하나 = 왼쪽 위 칸 · 범위가 병합에 걸치면 병합 전체(선택과 같다)
+    const ref = PT().refName(g, kind), r = PT().place(el.value, el.selectionStart, el.selectionEnd, ref, p, how === "extend" ? "replace" : how);
+    S.edit.point = { s: r.s, e: r.e, text: r.text, a, b, kind };
+    edSet(r.text, r.e);
+  }
+  /** 수식 편집 중 화살표(Excel point) - 칸 안 편집기의 '입력' 상태에서 참조를 받을 수 있는 자리이거나 point 가 살아 있을 때. 처리했으면 true */
+  function pointKey(e) {
+    const dr = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0, dc = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+    if (!dr && !dc || e.altKey || !canPoint()) return false;
+    const live = ptLive(); if (!live && S.edit.mode !== "enter") return false;  // F2 '편집' 상태의 화살표는 커서 이동(Excel 과 같다)
+    const sh = sheet(), p = S.edit.point, hid = (ax, i) => ax === "r" ? rowHidden(sh, i) : colHidden(sh, i);
+    const m = live ? null : mergeAt(sh, S.edit.r, S.edit.c);  // 병합 칸을 고치는 중 - 아래 · 오른쪽은 병합 끝에서 한 걸음(move 와 같다)
+    const from = live ? p.b : { r: m && dr > 0 ? m.r2 : S.edit.r, c: m && dc > 0 ? m.c2 : S.edit.c };
+    const to = PT().step(from, dr, dc, G.rows, G.cols, hid);  // 열 · 행 전체 참조(b = 0행 · 0열)에서 움직이면 칸 참조가 된다
+    e.preventDefault();
+    if (live && e.shiftKey) pointRef(p.a, to, "cell", "replace");
+    else pointRef(to, to, "cell", live ? "replace" : "insert");
+    scrollIntoView(to.r, to.c);
+    return true;
+  }
+  /** F4 - 커서가 있는 참조의 절대/상대 순환(A1 → $A$1 → A$1 → $A1). point 가 살아 있으면 바뀐 참조로 이어 간다 */
+  function pointF4(el) {
+    const live = ptLive(), r = PT() && PT().cycleAbs(el.value, el.selectionStart, el.selectionEnd); if (!r) return;
+    if (live) S.edit.point = { ...S.edit.point, s: r.s, e: r.e, text: r.text };
+    edSet(r.text, r.e);
+  }
+  /** 입력한 글 → 넣을 글: + · - 로 시작한 수식(참조 · 함수가 든)은 = 를 붙인다(Excel 과 같다 - -A1 → =-A1) */
+  const typedText = (t) => (PT() ? PT().asTyped(t, !!parseNumberText(String(t || "").trim())) : t);
   function insertRef(text) { const e = ED(), s = e.selectionStart, t = e.selectionEnd; e.value = e.value.slice(0, s) + text + e.value.slice(t); const n = s + text.length; e.setSelectionRange(n, n); S.edit.mode = "edit"; placeEditor(); $("#fxIn").value = e.value; }
 
   // ---------------------------------------------------------------- 수식 참조 표시(엑셀처럼) · 고른 조각 계산(F9)
@@ -1834,7 +1880,7 @@
   function fmlEl() { if (S.edit) return document.activeElement === fx$() ? fx$() : ED(); return document.activeElement === fx$() ? fx$() : null; }
   /** 수식 글 → 참조 [{s, e, tab(탭 id), g, color}] - 글 상수("…") 안은 건너뛴다. 없는 탭 이름은 뺀다 */
   function fmlRefs(text) {
-    if (!text || text[0] !== "=" || !S.deck) return [];
+    if (!text || !(text[0] === "=" || (S.edit && /^[+\-]/.test(text))) || !S.deck) return [];  // + · - 로 시작한 입력도 편집 중에는 수식(Excel - 확정 때 = 가 붙는다 typedText)
     const masked = text.replace(/"(?:[^"]|"")*"?/g, (m) => " ".repeat(m.length));
     const out = [], colors = new Map(); let m; REF_RE.lastIndex = 0;
     while ((m = REF_RE.exec(masked))) {
@@ -1932,11 +1978,13 @@
       if (e.key === "Enter" && e.altKey) { e.preventDefault(); insertRef("\n"); return; }
       if (e.key === "Enter") { e.preventDefault(); endEdit(true); advance(e.shiftKey ? -1 : 1, 0); return; }
       if (e.key === "Tab") { e.preventDefault(); endEdit(true); advance(0, e.shiftKey ? -1 : 1); return; }
+      if (e.key.startsWith("Arrow") && !ctrl && pointKey(e)) return;  // 수식의 참조 자리 - 화살표로 칸을 골라 참조(Excel point)
+      if (e.key === "F4" && !ctrl && !e.altKey) { e.preventDefault(); pointF4(ED()); return; }  // 참조 절대/상대 순환
       if (S.edit.mode === "enter" && e.key.startsWith("Arrow")) {
         e.preventDefault(); endEdit(true);
         move(e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0, e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0); return;
       }
-      if (e.key === "F2") { e.preventDefault(); S.edit.mode = S.edit.mode === "enter" ? "edit" : "enter"; return; }
+      if (e.key === "F2") { e.preventDefault(); if (ptLive()) { S.edit.point = null; S.edit.mode = "edit"; } else S.edit.mode = S.edit.mode === "enter" ? "edit" : "enter"; return; }  // 고르기(point) 중이면 '편집'으로 - 화살표가 커서를 옮긴다(Excel)
       if (e.key === "F9") { e.preventDefault(); evalF9(ED()); return; }  // 고른 수식 조각 계산(엑셀과 같다)
       return;
     }
@@ -1956,6 +2004,7 @@
       if (k === "PageDown" || k === "PageUp") { e.preventDefault(); const n = S.deck.sheets.length, i = (S.ti + (k === "PageDown" ? 1 : -1) + n) % n; switchTab(i); return; }  // 다음·이전 탭
       if (lk === "5") { e.preventDefault(); toggleStyle("strike"); return; }  // 취소선
       if (lk === "k") { e.preventDefault(); insertLink(); return; }  // 하이퍼링크
+      if (lk === "e" && !e.shiftKey) { e.preventDefault(); flashFillKey(); return; }  // 빠른 채우기(엑셀 Ctrl+E)
       if (lk === "1" && !e.shiftKey) { e.preventDefault(); formatDialog(); return; }  // 셀 서식
       if (e.shiftKey && (k === "%" || e.code === "Digit5")) { e.preventDefault(); numFmt("pct"); return; }
       if (e.shiftKey && (k === "!" || e.code === "Digit1")) { e.preventDefault(); numFmt("comma"); return; }
@@ -1981,7 +2030,8 @@
     if (k === " " && e.shiftKey) { e.preventDefault(); S.sel = { r1: S.sel.r1, r2: S.sel.r2, c1: 0, c2: G.cols - 1 }; S.anchor = { r: S.sel.r1, c: 0 }; renderSel(); return; }  // 행 전체
     if (k === "Delete") { e.preventDefault(); clearRange(S.sel); return; }
     if (k === "Backspace") { e.preventDefault(); startEdit("enter", ""); return; }
-    if (k === "Escape") { if (S.clip) { S.clip.show = false; renderSel(); } return; }
+    if (k === "Escape") { if (FOPT) fillOptHide(); if (S.clip) { S.clip.show = false; renderSel(); } return; }
+    if (k === "F10" && e.altKey && e.shiftKey && !ctrl && FOPT && $("#fillOptBtn") && !$("#fillOptBtn").hidden) { e.preventDefault(); fillOptMenu(); return; }  // 엑셀의 스마트 태그 키 - 자동 채우기 옵션 메뉴
     if (k === "Home") { e.preventDefault(); selectCell(S.cur.r, 0, e.shiftKey); return; }
     if (k === "PageDown" || k === "PageUp") { e.preventDefault(); move(k === "PageDown" ? 20 : -20, 0, e.shiftKey); return; }
     // 글자 키는 막지 않는다 → input 이벤트에서 편집 시작(바로 치기)
@@ -2756,25 +2806,33 @@
   }
   const unionRange = (a, b) => ({ r1: Math.min(a.r1, b.r1), c1: Math.min(a.c1, b.c1), r2: Math.max(a.r2, b.r2), c2: Math.max(a.c2, b.c2) });
   /** 채울 값 계산 - [{k: 셀 주소, o: 셀 객체}] (줄마다 fillSeries) */
-  function fillPlan(sh, g, t, ctrl) {
+  /** mode(자동 채우기 옵션 - NexaFill.plan)를 주면 그 방식으로 · before = 칸 → 채우기 전 값(서식만 · 서식 없이가 남길 것). mode 가 없으면 끌어 놓은 그대로(fillSeries) */
+  function fillPlan(sh, g, t, ctrl, mode, before) {
     const vert = t.axis === "r", n = vert ? g.r2 - g.r1 + 1 : g.c2 - g.c1 + 1, m = vert ? t.area.r2 - t.area.r1 + 1 : t.area.c2 - t.area.c1 + 1;
     const ks = Array.from({ length: m }, (_, i) => (t.dir > 0 ? n + i : -1 - i));
     const out = [];
     for (let L = vert ? g.c1 : g.r1; L <= (vert ? g.c2 : g.r2); L++) {
       const at = (j) => (vert ? key(g.r1 + j, L) : key(L, g.c1 + j));
       const src = Array.from({ length: n }, (_, j) => cellObj(sh, at(j)));
-      fillSeries(src, ks, ctrl, vert).forEach((o, i) => out.push({ k: at(ks[i]), o }));
+      const objs = mode ? NexaFill.plan(src, ks, mode, { series: (s, kk, c) => fillSeries(s, kk, c, vert), shift: (f, k, j) => shiftFormula(f, vert ? k - j : 0, vert ? 0 : k - j), kind: fillKind, ctrl,
+        before: ks.map((k) => { const v = before && before.get(at(k)); return v == null ? {} : typeof v === "object" ? v : { v }; }) }) : fillSeries(src, ks, ctrl, vert);
+      objs.forEach((o, i) => out.push({ k: at(ks[i]), o }));
     }
     return out;
   }
+  /** 채울 칸들에 쓴다 - 댓글은 복제하지 않는다(자리의 것은 남긴다) */
+  function fillWrite(sh, plan) { for (const { k, o } of plan) { const n = SC.carry(o, sh.cells[k], false); putCell(sh, k, n == null ? {} : typeof n === "object" ? n : { v: n }); } }
   function doFill(g, t, ctrl) {
     if (lockedIn(t.area || g)) return;
     if (t.shrink) { clearRange(t.area); S.sel = t.keep; renderSel(); return; }
+    const before = new Map();
     mutate(() => {
       const sh = sheet();
-      for (const { k, o } of fillPlan(sh, g, t, ctrl)) { const n = SC.carry(o, sh.cells[k], false); putCell(sh, k, n == null ? {} : typeof n === "object" ? n : { v: n }); }  // 댓글은 복제하지 않는다(자리의 것은 남긴다)
+      eachCell(t.area, (r, c, k) => before.set(k, sh.cells[k] === undefined ? undefined : clone(sh.cells[k])));
+      fillWrite(sh, fillPlan(sh, g, t, ctrl));
       growSize(sh, Math.max(g.r2, t.area.r2), Math.max(g.c2, t.area.c2));
     });
+    FOPT = { deck: S.deck, tab: sheet().id, g, t, ctrl: !!ctrl, mode: "auto", before, top: S.undo[S.undo.length - 1] };  // 자동 채우기 옵션 단추 - 다음 편집 · 범위 밖 선택 · Esc · 탭 전환 때 사라진다
     S.sel = unionRange(g, t.area); renderSel();
   }
   function startFill(e) {
@@ -2812,6 +2870,122 @@
     if (col < 0) return;
     let end = g.r2; while (has(end + 1, col)) end++;
     doFill(g, { axis: "r", dir: 1, area: { r1: g.r2 + 1, r2: end, c1: g.c1, c2: g.c2 } }, false);
+  }
+
+  // ---------------------------------------------------------------- 자동 채우기 옵션(엑셀의 채우기 뒤 범위 오른쪽 아래 단추) - 셀 복사 · 연속 데이터 · 서식만 · 서식 없이 · 날짜 단위 · 빠른 채우기
+  // 다른 방식을 고르면 채우기 전 칸으로 되돌린 뒤 그 방식으로 다시 채운다 - 기록은 넣지 않는다(채우기 때 넣은 하나 · Ctrl+Z 한 번에 채우기 전으로). 계산은 sheetfill.js(NexaFill - 순수)
+  const FILL_MODES = [["copy", "셀 복사"], ["series", "연속 데이터 채우기"], ["fmt", "서식만 채우기"], ["nofmt", "서식 없이 채우기"],
+    ["day", "일 단위 채우기"], ["weekday", "평일 단위 채우기"], ["month", "월 단위 채우기"], ["year", "연 단위 채우기"], ["flash", "빠른 채우기"]];
+  /** 단추가 아직 방금 한 채우기를 가리키는가 - 같은 문서 · 같은 탭 · 그 뒤 기록이 늘거나 봉인(밖의 변경)되지 않았다 · 편집 중이 아니다 */
+  const fillOptLive = () => !!FOPT && S.deck === FOPT.deck && sheet() && sheet().id === FOPT.tab && S.undo[S.undo.length - 1] === FOPT.top && !S.redo.length && !S.edit;
+  function fillOptHide() { FOPT = null; const b = $("#fillOptBtn"); if (b) b.hidden = true; }
+  /** 원본 줄마다의 종류(fillKind) - 메뉴 항목이 뜨는 조건 · 지금 표시 */
+  function fillOptKinds() {
+    const F = FOPT, sh = sheet(), g = F.g, vert = F.t.axis === "r", out = [];
+    for (let L = vert ? g.c1 : g.r1; L <= (vert ? g.c2 : g.r2); L++) { const K = []; for (let j = 0; j <= (vert ? g.r2 - g.r1 : g.c2 - g.c1); j++) K.push(fillKind(cellObj(sh, vert ? key(g.r1 + j, L) : key(L, g.c1 + j)))); out.push(K); }
+    return out;
+  }
+  /** 단추 자리 - 채운 범위(원본 + 채운 칸) 오른쪽 아래 칸의 바깥 모서리 바로 아래 · 그 칸의 사분면 층(틀 고정이면 스크롤해도 칸을 따라간다) · 격자 끝이면 안쪽으로 */
+  function placeFillOpt() {
+    let b = $("#fillOptBtn");
+    if (!FOPT) { if (b) b.hidden = true; return; }
+    const U = unionRange(FOPT.g, FOPT.t.area), sel = clampRange(S.sel);
+    if (!fillOptLive() || sel.r1 < U.r1 || sel.c1 < U.c1 || sel.r2 > U.r2 || sel.c2 > U.c2) { fillOptHide(); return; }  // 채운 범위 밖을 골랐다 · 편집 · 탭 전환 · 다른 편집
+    if (!b) { b = document.createElement("button"); b.id = "fillOptBtn"; b.type = "button"; b.tabIndex = -1; b.title = "자동 채우기 옵션 (Alt+Shift+F10)"; b.innerHTML = '<span class="fo-i"></span>▾'; }
+    const R = rectOf(U), L = paneLayer($("#selLay"), drawQ(U.r2, U.c2, frz()));
+    if (b.parentNode !== L) L.appendChild(b);
+    const BW = 26, BH = 18, maxX = G.colX[G.cols] || 0, maxY = G.rowY[G.rows] || 0;
+    let x = R.x + R.w + 1, y = R.y + R.h + 1;
+    if (x + BW > maxX) x = R.x + R.w - BW - 1;  // 격자 오른쪽 끝 - 칸 안쪽으로 접는다
+    if (y + BH > maxY) y = R.y + R.h - BH - 1;
+    Object.assign(b.style, { left: x + "px", top: y + "px" }); b.hidden = false;
+  }
+  /** 스크롤로 단추(채운 범위 끝)가 보이는 곳 밖으로 나가면 없앤다(엑셀과 같다) */
+  function fillOptScroll() {
+    const b = $("#fillOptBtn"); if (!FOPT || !b || b.hidden) return;
+    const r = b.getBoundingClientRect(), w = $("#gridWrap").getBoundingClientRect();
+    if (r.right < w.left || r.left > w.right || r.bottom < w.top || r.top > w.bottom) fillOptHide();
+  }
+  /** 지금 적용된 방식 - auto(끌어 놓은 그대로)면 원본 줄마다 셀 복사 · 연속 중 무엇이었는지(줄마다 다르면 표시 없음) */
+  function fillOptCur(KS) {
+    if (FOPT.mode !== "auto") return FOPT.mode;
+    const ms = new Set(KS.map((K) => NexaFill.autoMode(K, FOPT.ctrl)));
+    return ms.size === 1 ? [...ms][0] : "";
+  }
+  function fillOptMenu() {
+    if (!fillOptLive()) { fillOptHide(); return; }
+    const KS = fillOptKinds(), cur = fillOptCur(KS), ser = KS.some((K) => NexaFill.canSeries(K)), date = KS.every((K) => NexaFill.allDate(K));
+    const show = (m) => (m === "series" ? ser : /^(day|weekday|month|year)$/.test(m) ? date : true);
+    openMenu($("#fillOptBtn"), FILL_MODES.filter(([m]) => show(m)).map(([m, label]) => ({ label, on: m === cur, act: () => fillOptApply(m) })));
+  }
+  /** 고른 방식으로 다시 채운다 - 채우기 전 칸으로 되돌린 뒤. 기록은 넣지 않는다(채우기 때의 하나 = Ctrl+Z 한 번에 채우기 전으로) */
+  function fillOptApply(mode) {
+    if (!fillOptLive()) { fillOptHide(); return; }
+    const F = FOPT, sh = sheet();
+    for (const [k, v] of F.before) { if (v === undefined) delete sh.cells[k]; else sh.cells[k] = clone(v); }
+    let miss = false;
+    if (mode === "flash") { const p = flashPlan(sh, F.g, F.t, F.before); if (p) fillWrite(sh, p); else miss = true; }
+    else fillWrite(sh, fillPlan(sh, F.g, F.t, F.ctrl, mode, F.before));
+    F.mode = mode; F.busy = true;
+    try { afterChange(); } finally { F.busy = false; }
+    F.top = S.undo[S.undo.length - 1];
+    S.sel = unionRange(F.g, F.t.area); renderSel();
+    if (miss) toast("빠른 채우기 패턴을 찾지 못했습니다");
+  }
+  /** 칸 글(빠른 채우기의 이웃 · 예시) - 보이는 글 */
+  const flashText = (sh, k) => { const o = cellObj(sh, k); return o.v == null && !o.f ? "" : display(effCell(sh.cells[k])); };
+  /** 빠른 채우기의 이웃 - 채우는 줄(세로 채우기 = 열)의 왼쪽으로 이어진 열들(없으면 오른쪽) · 가로 채우기는 위(없으면 아래) 행들. lo..hi = 볼 칸 범위 */
+  function flashNeighbors(sh, vert, a1, a2, lo, hi) {
+    const has = (i) => { if (i < 0) return false; for (let j = lo; j <= hi; j++) if (flashText(sh, vert ? key(j, i) : key(i, j)) !== "") return true; return false; };
+    const out = [];
+    for (let i = a1 - 1; i >= 0 && has(i) && out.length < 8; i--) out.unshift(i);
+    if (!out.length) for (let i = a2 + 1; has(i) && out.length < 8; i++) out.push(i);
+    return out;
+  }
+  /** 빠른 채우기 계획 - 예시 = 원본 칸(g) 줄들 · 채울 칸 = t.area. 줄마다 규칙을 찾고 하나라도 못 찾으면 null */
+  function flashPlan(sh, g, t, before) {
+    const vert = t.axis === "r", U = unionRange(g, t.area), lo = vert ? U.r1 : U.c1, hi = vert ? U.r2 : U.c2;
+    const nb = flashNeighbors(sh, vert, vert ? g.c1 : g.r1, vert ? g.c2 : g.r2, lo, hi);
+    if (!nb.length) return null;
+    const out = [];
+    for (let L = vert ? g.c1 : g.r1; L <= (vert ? g.c2 : g.r2); L++) {
+      const at = (j) => (vert ? key(j, L) : key(L, j)), rows = [];
+      let num = true;
+      for (let j = lo; j <= hi; j++) {
+        const ex = vert ? j >= g.r1 && j <= g.r2 : j >= g.c1 && j <= g.c2, s = ex ? flashText(sh, at(j)) : null;
+        if (ex && s !== "" && typeof cellObj(sh, at(j)).v !== "number") num = false;
+        rows.push({ k: at(j), ex, ins: nb.map((i) => flashText(sh, vert ? key(j, i) : key(i, j))), out: s });
+      }
+      const r = NexaFill.flashFill(rows); if (!r.ok) return null;
+      rows.forEach((x, i) => {
+        if (x.ex) return;
+        const b0 = before && before.get(x.k), b = b0 == null ? {} : typeof b0 === "object" ? { ...b0 } : { v: b0 }, s = r.outs[i];
+        if (s == null) return;
+        delete b.f; b.v = num && s !== "" && isFinite(+s) ? +s : s;
+        out.push({ k: x.k, o: b });
+      });
+    }
+    return out;
+  }
+  /** Ctrl+E 빠른 채우기 - 지금 열에서 위아래로 이웃 열 데이터가 이어진 범위(여러 행을 골랐으면 그 범위)의 빈 칸을 위쪽 예시로 채운다 */
+  function flashFillKey() {
+    if (S.edit) endEdit(true);
+    const sh = sheet(), g = clampRange(S.sel), c = S.cur.c;
+    const any = (r, cols) => cols.some((i) => flashText(sh, key(r, i)) !== "");
+    let r1 = g.r1, r2 = g.r2;
+    const probe = flashNeighbors(sh, true, c, c, Math.max(0, S.cur.r - 1), S.cur.r + 1);
+    if (!probe.length) { toast("빠른 채우기 패턴을 찾지 못했습니다"); return; }
+    if (r1 === r2) { while (r1 > 0 && any(r1 - 1, probe)) r1--; while (r2 + 1 < G.rows && any(r2 + 1, probe)) r2++; }
+    const area = { r1, c1: c, r2, c2: c };
+    if (lockedIn(area)) return;
+    const rows = [];
+    for (let r = r1; r <= r2; r++) { const s = flashText(sh, key(r, c)); rows.push({ k: key(r, c), ins: probe.map((i) => flashText(sh, key(r, i))), out: s === "" ? null : s }); }
+    const r = rows.some((x) => x.out != null) ? NexaFill.flashFill(rows, { head: true }) : { ok: false };  // 이어진 데이터의 첫 행은 머리글일 수 있다
+    const todo = r.ok ? rows.map((x, i) => ({ x, s: r.outs[i] })).filter(({ x, s }) => x.out == null && s != null) : [];
+    if (!todo.length) { toast("빠른 채우기 패턴을 찾지 못했습니다"); return; }
+    const num = rows.filter((x) => x.out != null).every((x) => typeof cellObj(sh, x.k).v === "number");
+    mutate(() => { for (const { x, s } of todo) { const o = { ...cellObj(sh, x.k) }; delete o.f; o.v = num && isFinite(+s) ? +s : s; putCell(sh, x.k, o); } });
+    S.sel = area; renderSel();
   }
 
   function newTabId() { const ids = new Set(S.deck.sheets.map((s) => s.id)); for (let i = 1; ; i++) { const id = "t" + String(i).padStart(2, "0"); if (!ids.has(id)) return id; } }
@@ -3173,30 +3347,38 @@
   function onGridDown(e) {
     if (e.button !== 0 && e.button !== 2) return;
     if (e.target.closest("#shapeEd")) return;  // 도형 글 편집 칸 안 - 글 고르기 · 커서 옮기기는 그 칸 몫(칸 고르기 · 격자 초점으로 가지 않게)
+    if (S.edit && e.target === ED()) { if (e.button === 0) S.edit.mode = "edit"; return; }  // 편집 중인 칸 안을 눌렀다 - 커서 옮기기(편집 확정이 아니다 · Excel 처럼 '편집' 상태가 되어 화살표가 커서를 옮긴다)
+    if (e.target.closest("#fillOptBtn")) { e.preventDefault(); e.stopPropagation(); if (e.button === 0) fillOptMenu(); return; }  // 자동 채우기 옵션 - 칸 고르기로 가지 않게
     if (e.button === 0 && e.target.closest("#fillHandle")) { startFill(e); return; }
     const rzc = e.target.closest("[data-rzc]"), rzr = e.target.closest("[data-rzr]");
     if (rzc || rzr) { e.preventDefault(); startResize(e, rzc ? "c" : "r", +(rzc || rzr).dataset[rzc ? "rzc" : "rzr"]); return; }
     const td = e.target.closest("td[data-r]"), thc = e.target.closest("th[data-col]"), thr = e.target.closest("th[data-row]");
-    if (e.target.closest("th.corner")) { e.preventDefault(); S.anchor = { r: 0, c: 0 }; S.sel = { r1: 0, c1: 0, r2: G.rows - 1, c2: G.cols - 1 }; renderSel(); focusGrid(); return; }
+    if (e.target.closest("th.corner")) { e.preventDefault(); if (e.button === 0 && canPoint()) return; S.anchor = { r: 0, c: 0 }; S.sel = { r1: 0, c1: 0, r2: G.rows - 1, c2: G.cols - 1 }; renderSel(); focusGrid(); return; }
     const im2 = e.button === 2 && e.target.closest("#draws .drw");
     if (im2) { if (S.edit) endEdit(true); if (!(S.drawSel && S.drawSel.has(im2.dataset.did))) drawPick(im2.dataset.did, false); return; }  // 그림 오른쪽 클릭 - 고르고 그림 메뉴(gridMenu)
     if (e.button === 2) {  // 오른쪽 클릭 - 선택 밖이면 그 셀로 옮기고 메뉴
       if (td && !inRange(S.sel, +td.dataset.r, +td.dataset.c)) { if (S.edit) endEdit(true); selectCell(+td.dataset.r, +td.dataset.c); }
       return;
     }
-    if (td && td.classList.contains("cm") && !wantsRef() && cmMarkHit(td, e)) {  // 댓글 표지(칸 오른쪽 위)를 눌렀다 - 그 칸을 고르고 패널의 그 스레드로(슬라이드 · 페이지의 표지와 같다)
+    if (td && td.classList.contains("cm") && !canPoint() && cmMarkHit(td, e)) {  // 댓글 표지(칸 오른쪽 위)를 눌렀다 - 그 칸을 고르고 패널의 그 스레드로(슬라이드 · 페이지의 표지와 같다)
       const t = SC.cmOf(sheet().cells[key(+td.dataset.r, +td.dataset.c)]);
       if (t && CMT) { e.preventDefault(); if (S.edit) endEdit(true); selectCell(+td.dataset.r, +td.dataset.c); focusGrid(); cmSel.last = t.id; CMT.focus(t.id); return; }
     }
-    if (td && wantsRef()) {  // 수식 입력 중 - 누른 셀의 주소를 넣는다
-      e.preventDefault(); const r0 = +td.dataset.r, c0 = +td.dataset.c;
-      insertRef(key(r0, c0));
-      const startPos = ED().selectionStart - key(r0, c0).length;
+    if ((td || thc || thr) && e.button === 0 && canPoint()) {  // 수식 편집 중 참조 자리 - 누른 칸(열 · 행 머리)의 주소를 넣고 끄는 동안 범위로(Excel point). 초점은 편집하던 입력칸(칸 안 · 입력줄)에 그대로
+      e.preventDefault();
+      const kind = td ? "cell" : thc ? "col" : "row";
+      const at = (el) => kind === "cell" ? { r: +el.dataset.r, c: +el.dataset.c } : kind === "col" ? { r: 0, c: +(el.dataset.col ?? el.dataset.c) } : { r: +(el.dataset.row ?? el.dataset.r), c: 0 };
+      const a = at(td || thc || thr), p = S.edit.point, el = edIn();
+      const how0 = PT().clickHow(ptLive(), e.shiftKey, e.ctrlKey || e.metaKey, PT().inArgs(el.value, el.selectionStart));
+      const how = how0 === "extend" && p.kind !== kind ? "replace" : how0;  // 넓히기는 같은 꼴(칸 · 열 · 행)끼리만
+      pointRef(a, a, kind, how);
+      const pick = kind === "cell" ? "td[data-r]" : kind === "col" ? "th[data-col], td[data-c]" : "th[data-row], td[data-r]";
       const onMove = (ev) => {
         if (ev.buttons === 0) { onUp(ev); return; }  // 마우스를 뗀 것을 놓쳤다 - 여기서 끝낸다
-        const t = document.elementFromPoint(ev.clientX, ev.clientY); const d = t && t.closest("td[data-r]"); if (!d) return;
-        const g = { r1: Math.min(r0, +d.dataset.r), c1: Math.min(c0, +d.dataset.c), r2: Math.max(r0, +d.dataset.r), c2: Math.max(c0, +d.dataset.c) };
-        const ed = ED(), txt = rangeName(g), cur = ed.selectionStart; ed.value = ed.value.slice(0, startPos) + txt + ed.value.slice(cur); const n = startPos + txt.length; ed.setSelectionRange(n, n); placeEditor(); $("#fxIn").value = ed.value;
+        if (!S.edit || !ptLive()) { onUp(ev); return; }
+        const t = document.elementFromPoint(ev.clientX, ev.clientY), d = t && t.closest(pick); if (!d) return;
+        const b = at(d), q = S.edit.point; if (q.b.r === b.r && q.b.c === b.c) return;
+        pointRef(q.a, b, kind, "replace");
       };
       const onUp = () => { removeEventListener("mousemove", onMove); removeEventListener("mouseup", onUp); };
       addEventListener("mousemove", onMove); addEventListener("mouseup", onUp);
@@ -3548,14 +3730,16 @@
 
     const W = $("#gridWrap");
     W.addEventListener("scroll", onGridScroll, { passive: true });
+    W.addEventListener("scroll", fillOptScroll, { passive: true });  // 채운 범위가 화면 밖으로 나가면 자동 채우기 옵션 단추를 없앤다
     // 창 크기 · 옆 패널 폭이 바뀌면(격자 보이는 너비가 바뀜) 틀 고정을 풀지 다시 본다 - 옆 패널 폭은 아래 NexaSide.resizer 의 onResize(놓을 때)가 부른다
     let fzT = 0; const fzRecheck = () => { if (!S.deck || !sheet().freeze) return; clearTimeout(fzT); fzT = setTimeout(() => { const was = !!S.fzOff; if (!!effFz(sheet()).off !== was) { renderGrid(); renderSel(); } }, 150); };
     window.addEventListener("resize", fzRecheck);
     bindDrawRotate();  // 도형 회전 손잡이 · 두 번 눌러 글 칸으로
     attachDrawings();  // 그림 조작 - onGridDown 보다 먼저 건다(같은 누르기에서 고르기가 먼저)
     W.addEventListener("mousedown", onGridDown);
-    W.addEventListener("contextmenu", gridMenu);
+    W.addEventListener("contextmenu", (e) => { if (e.target.closest("#fillOptBtn")) { e.preventDefault(); return; } gridMenu(e); });
     W.addEventListener("dblclick", (e) => {
+      if (e.target.closest("#fillOptBtn")) { e.preventDefault(); return; }
       if (e.target.closest("#fillHandle")) { e.preventDefault(); fillDownAuto(); return; }
       const rz = e.target.closest("[data-rzc]"); if (rz) { e.preventDefault(); autoFitCols(+rz.dataset.rzc); return; }  // 열 경계 두 번 = 내용에 맞춤(고른 열 모두)
       const rr = e.target.closest("[data-rzr]"); if (rr) { e.preventDefault(); autoFitRows(+rr.dataset.rzr); return; }  // 행 경계 두 번 = 기본 높이(줄바꿈 칸은 줄 수만큼)
@@ -3597,8 +3781,13 @@
     const fx = $("#fxIn");
     // 입력줄은 칸의 값을 고친다 - 그림 · 도형을 고른 채 들어오면 그 선택을 푼다(PG-199 ③): 입력줄의 화살표는 늘 글자 · 줄 이동(textarea 기본)이고, Enter · Tab 으로 격자에 돌아온 뒤의 화살표도 개체가 아니라 칸을 옮긴다
     fx.addEventListener("focus", () => { if (S.drawSel) { S.drawSel = null; markDrawings(); renderReqTarget(); } if (S.edit) { fx.value = ED().value; } fmlHl(); });
-    fx.addEventListener("input", () => { if (S.edit) { ED().value = fx.value; placeEditor(); } else fmlHl(); });
-    fx.addEventListener("blur", () => setTimeout(fmlHl, 0));
+    // 입력줄에서 치기 시작하면 그 칸의 편집이 시작된다(S.edit - 칸 안 편집과 같은 상태: 칸에도 같은 글이 보이고 · 칸을 누르면 참조(point)나 확정 · Esc 취소).
+    // 전에는 입력줄만 바뀌고 S.edit 이 없어 다른 칸을 누르면 친 글이 사라졌다. 보호된 잠긴 칸이면 전처럼 시작하지 않는다
+    fx.addEventListener("input", () => {
+      if (!S.edit && S.deck && !lockedIn({ r1: S.cur.r, c1: S.cur.c, r2: S.cur.r, c2: S.cur.c })) { S.edit = { r: S.cur.r, c: S.cur.c, mode: "edit", orig: rawText(sheet(), key(S.cur.r, S.cur.c)) }; ED().classList.add("on"); }
+      if (S.edit) { ED().value = fx.value; placeEditor(); } else fmlHl();
+    });
+    fx.addEventListener("blur", (e) => { if (S.edit && e.relatedTarget !== ED() && !(e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest("#fxSplit, #fxTog"))) endEdit(true); setTimeout(fmlHl, 0); });  // 다른 곳으로 초점이 가면 넣는다(칸 안 편집기의 blur 와 같다 - 칸 안으로 옮길 때만 이어서)
     fx.addEventListener("scroll", () => { const h = $("#fxHl"); h.scrollLeft = fx.scrollLeft; h.scrollTop = fx.scrollTop; });
     document.addEventListener("selectionchange", () => { if (fmlEl()) { const h = $("#fxHl"); h.scrollLeft = fx.scrollLeft; h.scrollTop = fx.scrollTop; evalTip(); } else $("#evalTip").hidden = true; });
     // selectionchange 하나에만 기대지 않는다 - 브라우저가 그 이벤트를 그리기 주기에 실어 보내 늦거나 빠질 수 있다(가려진 창 등). 입력칸의 select · 키·마우스를 뗄 때도 같이 본다
@@ -3606,11 +3795,12 @@
     fx.addEventListener("keydown", (e) => {
       if (e.isComposing) return;
       if (e.key === "F9") { e.preventDefault(); evalF9(fx); return; }
+      if (e.key === "F4" && !e.ctrlKey && !e.metaKey && !e.altKey && S.edit) { e.preventDefault(); pointF4(fx); return; }  // 참조 절대/상대 순환(칸 안 편집과 같다)
       if (e.key === "Enter" && e.altKey) { e.preventDefault(); if (!document.execCommand("insertText", false, "\n")) { fx.setRangeText("\n", fx.selectionStart, fx.selectionEnd, "end"); fx.dispatchEvent(new Event("input")); } return; }  // 줄바꿈 넣기(칸 안 편집과 같다 - 엑셀) · 방향키는 입력줄 안에서 줄 · 글자 이동(textarea 기본)
       if (e.key === "Enter" || e.key === "Tab") {
-        e.preventDefault(); const v = fx.value, k = key(S.cur.r, S.cur.c);
+        e.preventDefault(); const v = fx.value, k = key(S.cur.r, S.cur.c), tv = v !== rawText(sheet(), k) ? typedText(v) : v;
         if (S.edit) { S.edit = null; ED().classList.remove("on"); ED().value = ""; }
-        if (v !== rawText(sheet(), k)) mutate(() => setInput(sheet(), k, v));
+        if (tv !== rawText(sheet(), k)) mutate(() => setInput(sheet(), k, tv));
         focusGrid(); if (e.key === "Enter") advance(e.shiftKey ? -1 : 1, 0); else advance(0, e.shiftKey ? -1 : 1);
       }
       if (e.key === "Escape") { e.preventDefault(); if (S.edit) endEdit(false); fx.value = rawText(sheet(), key(S.cur.r, S.cur.c)); fx.blur(); focusGrid(); fmlHl(); }  // 참조 표시도 바로 걷는다(초점이 이미 격자에 있으면 blur 가 오지 않는다)
@@ -3695,7 +3885,7 @@
     const toggleSide = () => { const off = document.body.classList.toggle("noside"); LS.set("sheetNoSide", off ? "1" : ""); };  // 슬라이드(#rightBtn · Ctrl+\)와 같은 단추·같은 단축키
     $("#sideBtn").onclick = toggleSide;
     shellKeys({ save: () => save(), undo: () => { undo(); focusGrid(); }, redo: () => { redo(); focusGrid(); }, busy: () => !!S.edit });  // 격자 밖(패널 · 창 · 칸 편집 중)에서도 Ctrl+S 가 저장
-    if (window.NexaKeys) NexaKeys.set([NexaKeys.ROW.save, ["붙여넣기", "<kbd>Ctrl</kbd>+<kbd>V</kbd> 그대로(개체 · 표) · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> 글로 · <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>V</kbd> 골라 붙여넣기(개체 · 표 / 그림 / 글)"], ["찾기/바꾸기", "<kbd>Ctrl</kbd>+<kbd>F</kbd> 찾기 · <kbd>Ctrl</kbd>+<kbd>H</kbd> 바꾸기 · <kbd>Enter</kbd> 다음 · Aa/ab/.* 토글 · <kbd>Esc</kbd> 닫기"], ["글자 서식", "<kbd>Ctrl</kbd>+<kbd>B</kbd> 굵게 · <kbd>Ctrl</kbd>+<kbd>I</kbd> 기울임 · <kbd>Ctrl</kbd>+<kbd>U</kbd> 밑줄 · <kbd>Ctrl</kbd>+<kbd>5</kbd> 취소선 · <kbd>Ctrl</kbd>+<kbd>1</kbd> 셀 서식 · <kbd>Ctrl</kbd>+<kbd>K</kbd> 링크"], ["고르기", "<kbd>Ctrl</kbd>+<kbd>A</kbd> 전체 · <kbd>Ctrl</kbd>+<kbd>Space</kbd> 열 전체 · <kbd>Ctrl</kbd>+<kbd>Home</kbd> 첫 칸 · <kbd>Ctrl</kbd>+<kbd>End</kbd> 마지막 칸"], ["채우기", "<kbd>Ctrl</kbd>+<kbd>D</kbd> 아래로 · <kbd>Ctrl</kbd>+<kbd>R</kbd> 오른쪽으로 · 편집 중 <kbd>Ctrl</kbd>+<kbd>Enter</kbd> 고른 범위에 채우기 · <kbd>Ctrl</kbd>+<kbd>;</kbd> 오늘 날짜"], ["행 · 열", "행·열 전체를 고르고 <kbd>Ctrl</kbd>+<kbd>-</kbd> 지우기 · <kbd>Ctrl</kbd>+<kbd>+</kbd> 넣기 · <kbd>Ctrl</kbd>+<kbd>9</kbd> 행 숨기기 · <kbd>Ctrl</kbd>+<kbd>0</kbd> 열 숨기기"], ["그림 · 도형", "고른 뒤 <kbd>Ctrl</kbd>+<kbd>D</kbd> 복제 · <kbd>Ctrl</kbd>+<kbd>C</kbd>/<kbd>X</kbd>/<kbd>V</kbd> 복사 · 잘라내기 · 붙여넣기 · <kbd>Ctrl</kbd>+<kbd>A</kbd> 모두 고르기 · <kbd>Ctrl</kbd>+<kbd>]</kbd> 앞으로 · <kbd>Ctrl</kbd>+<kbd>[</kbd> 뒤로(<kbd>Alt</kbd> 를 더하면 맨 앞/맨 뒤) · <kbd>Delete</kbd> 지우기 · <kbd>Esc</kbd> 선택 풀기 · 도형을 두 번 누르면 그 자리에서 글 고치기(<kbd>Enter</kbd> 줄바꿈 · <kbd>Ctrl</kbd>+<kbd>Enter</kbd> 또는 밖을 누르기 = 넣기 · <kbd>Esc</kbd> 도 넣기)"], ["시트 탭", "<kbd>Ctrl</kbd>+<kbd>PageDown</kbd> 다음 · <kbd>Ctrl</kbd>+<kbd>PageUp</kbd> 이전"], ["수식 입력줄", "<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>U</kbd> 펼치기/접기 · 입력줄에서 <kbd>Alt</kbd>+<kbd>Enter</kbd> 줄바꿈 · <kbd>Enter</kbd> 넣기 · <kbd>Esc</kbd> 취소"], ["계산", "<kbd>F9</kbd> 지금 계산 · <kbd>Shift</kbd>+<kbd>F9</kbd> 시트 계산 · <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>F9</kbd> 전체 다시 계산 · 수식 편집 중 <kbd>F9</kbd> 고른 조각을 값으로"], ["확대", "<kbd>Ctrl</kbd>+휠"], NexaKeys.ROW.req, NexaKeys.ROW.cmt, ["패널", "<kbd>Ctrl</kbd>+<kbd>\\</kbd> 오른쪽 패널"], NexaKeys.ROW.help], { typing: () => true });  // F1 = 단축키 도움말(공용 - 격자는 늘 글을 치는 자리라 ? 는 글자)
+    if (window.NexaKeys) NexaKeys.set([NexaKeys.ROW.save, ["붙여넣기", "<kbd>Ctrl</kbd>+<kbd>V</kbd> 그대로(개체 · 표) · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> 글로 · <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>V</kbd> 골라 붙여넣기(개체 · 표 / 그림 / 글)"], ["찾기/바꾸기", "<kbd>Ctrl</kbd>+<kbd>F</kbd> 찾기 · <kbd>Ctrl</kbd>+<kbd>H</kbd> 바꾸기 · <kbd>Enter</kbd> 다음 · Aa/ab/.* 토글 · <kbd>Esc</kbd> 닫기"], ["글자 서식", "<kbd>Ctrl</kbd>+<kbd>B</kbd> 굵게 · <kbd>Ctrl</kbd>+<kbd>I</kbd> 기울임 · <kbd>Ctrl</kbd>+<kbd>U</kbd> 밑줄 · <kbd>Ctrl</kbd>+<kbd>5</kbd> 취소선 · <kbd>Ctrl</kbd>+<kbd>1</kbd> 셀 서식 · <kbd>Ctrl</kbd>+<kbd>K</kbd> 링크"], ["고르기", "<kbd>Ctrl</kbd>+<kbd>A</kbd> 전체 · <kbd>Ctrl</kbd>+<kbd>Space</kbd> 열 전체 · <kbd>Ctrl</kbd>+<kbd>Home</kbd> 첫 칸 · <kbd>Ctrl</kbd>+<kbd>End</kbd> 마지막 칸"], ["채우기", "<kbd>Ctrl</kbd>+<kbd>D</kbd> 아래로 · <kbd>Ctrl</kbd>+<kbd>R</kbd> 오른쪽으로 · 편집 중 <kbd>Ctrl</kbd>+<kbd>Enter</kbd> 고른 범위에 채우기 · <kbd>Ctrl</kbd>+<kbd>;</kbd> 오늘 날짜 · <kbd>Ctrl</kbd>+<kbd>E</kbd> 빠른 채우기 · 채운 뒤 <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F10</kbd> 자동 채우기 옵션"], ["행 · 열", "행·열 전체를 고르고 <kbd>Ctrl</kbd>+<kbd>-</kbd> 지우기 · <kbd>Ctrl</kbd>+<kbd>+</kbd> 넣기 · <kbd>Ctrl</kbd>+<kbd>9</kbd> 행 숨기기 · <kbd>Ctrl</kbd>+<kbd>0</kbd> 열 숨기기"], ["그림 · 도형", "고른 뒤 <kbd>Ctrl</kbd>+<kbd>D</kbd> 복제 · <kbd>Ctrl</kbd>+<kbd>C</kbd>/<kbd>X</kbd>/<kbd>V</kbd> 복사 · 잘라내기 · 붙여넣기 · <kbd>Ctrl</kbd>+<kbd>A</kbd> 모두 고르기 · <kbd>Ctrl</kbd>+<kbd>]</kbd> 앞으로 · <kbd>Ctrl</kbd>+<kbd>[</kbd> 뒤로(<kbd>Alt</kbd> 를 더하면 맨 앞/맨 뒤) · <kbd>Delete</kbd> 지우기 · <kbd>Esc</kbd> 선택 풀기 · 도형을 두 번 누르면 그 자리에서 글 고치기(<kbd>Enter</kbd> 줄바꿈 · <kbd>Ctrl</kbd>+<kbd>Enter</kbd> 또는 밖을 누르기 = 넣기 · <kbd>Esc</kbd> 도 넣기)"], ["시트 탭", "<kbd>Ctrl</kbd>+<kbd>PageDown</kbd> 다음 · <kbd>Ctrl</kbd>+<kbd>PageUp</kbd> 이전"], ["수식 입력줄", "<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>U</kbd> 펼치기/접기 · 입력줄에서 <kbd>Alt</kbd>+<kbd>Enter</kbd> 줄바꿈 · <kbd>Enter</kbd> 넣기 · <kbd>Esc</kbd> 취소"], ["계산", "<kbd>F9</kbd> 지금 계산 · <kbd>Shift</kbd>+<kbd>F9</kbd> 시트 계산 · <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>F9</kbd> 전체 다시 계산 · 수식 편집 중 <kbd>F9</kbd> 고른 조각을 값으로"], ["확대", "<kbd>Ctrl</kbd>+휠"], NexaKeys.ROW.req, NexaKeys.ROW.cmt, ["패널", "<kbd>Ctrl</kbd>+<kbd>\\</kbd> 오른쪽 패널"], NexaKeys.ROW.help], { typing: () => true });  // F1 = 단축키 도움말(공용 - 격자는 늘 글을 치는 자리라 ? 는 글자)
     document.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key === "\\") { e.preventDefault(); toggleSide(); } });
     $("#bnTheirs").onclick = async () => { const mine = deckJson(); S.dirty = false; S.conflict = false; if (S.edit) endEdit(false); await reloadExternal("밖의 버전을 불러왔습니다(내 편집은 Ctrl+Z 로 복구)"); HIST.revive(mine); };  // Ctrl+Z 한 번 = 버린 내 문서(세 편집기 같다)
     $("#bnMine").onclick = async () => { S.conflict = false; if (S.edit) endEdit(true); await save(true); };
