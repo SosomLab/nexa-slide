@@ -197,7 +197,7 @@ const okM=J(pick(b,Object.keys(want)))===J(want)&&!('line' in b)&&!('lineMin' in
 return lab==='문단'&&okM&&css.mt==='12pt'&&css.mb==='6pt'&&css.lh==='18pt'&&css.pr==='10mm'&&css.ti==='2em'&&css.ta==='justify'&&css.tal==='justify'&&css.kn==='1'&&css.kl===''||J({lab,got,css});"""
 S1B = r"""await sel('b02',1); await tool('para'); setv('#paLineK','min'); setv('#paLineV',20); setv('#paKeepLines',true); await okDlg();
 const b=blk('b02'); const e=el('b02'), s=e.style; const r={m:pick(b,KEYS), lh:s.lineHeight, kl:e.dataset.keepLines||'', kn:e.dataset.keepNext||''};
-return J(r.m)===J({lineMin:20,keepLines:true})&&/^max\(.*20pt\)$/.test(r.lh)&&r.kl==='1'&&r.kn===''||J(r);"""
+return J(r.m)===J({lineMin:20,keepLines:true})&&/^max\(.*(20pt|26\.666\d*px)\)$/.test(r.lh)&&r.kl==='1'&&r.kn===''||J(r);"""
 S1C = r"""await sel('b01',0); await tool('para'); const v=(s)=>{const x=dq(s); return x.type==='checkbox'?x.checked:x.value;};
 const r={al:v('#paAlign'),rt:v('#paRight'),fk:v('#paFirstK'),fv:v('#paFirstV'),fu:v('#paFirstU'),bf:v('#paBefore'),af:v('#paAfter'),lk:v('#paLineK'),lv:v('#paLineV'),kn:v('#paKeepNext'),kl:v('#paKeepLines'),lf:v('#paLeft')};
 await cancelDlg(); const closed=!dlg(); const same=J(pick(blk('b01'),KEYS));
