@@ -69,7 +69,7 @@
     const ord = `<div class="pseg"><button data-z="back" title="맨 뒤로">⇊ 맨 뒤</button><button data-z="bwd" title="뒤로">↓ 뒤로</button><button data-z="fwd" title="앞으로">↑ 앞으로</button><button data-z="front" title="맨 앞으로">⇈ 맨 앞</button></div>`;
     if (list.length > 1) {
       const same = (k) => (list.every(([, d]) => d[k] === list[0][1][k]) ? list[0][1][k] : "");
-      const word = new Set(list.map(([, d]) => d.type === "shape")).size > 1 ? "그림·도형" : list[0][1].type === "shape" ? "도형" : "그림";
+      const kw = (d) => ({ shape: "도형", chart: "차트" }[d.type] || "그림"), ws = new Set(list.map(([, d]) => kw(d))), word = ws.size > 1 ? "개체" : [...ws][0];
       return `<div class="sec"><h3>${word} ${list.length}개</h3><div class="hint" style="margin-bottom:8px">${list.map(([id]) => `<code>${esc(id)}</code>`).join(" · ")}</div><div class="pp">
           <label>크기</label><div class="two"><input type="number" min="8" data-d="w" value="${esc(same("w"))}" placeholder="너비"><span>×</span><input type="number" min="8" data-d="h" value="${esc(same("h"))}" placeholder="높이"></div>
           ${shapeGroup(list) ? NexaShape.rows(list[0][1], { unit: "px", no: ["rot", "radius", "falpha", "lalpha"], mixed: NexaShape.mixedOf(list.map(([, d]) => d)) }) : ""}
@@ -78,6 +78,7 @@
     }
     const [id, d] = list[0];
     if (d.type === "shape") return shapePropsHtml(id, d, ord);
+    if (d.type === "chart" && window.NexaSheetChart) return NexaSheetChart.propsHtml(id, d, ord);  // 차트 - 슬라이드 차트 속성과 같은 항목(sheetchart.js)
     return `<div class="sec"><h3>그림 <span class="hint">${esc(id)}</span></h3><img class="pthumb" src="${esc(x.assetUrl(d.src) || "")}" alt=""><div class="pp">
         <label>이름(id)</label><input type="text" data-d="id" value="${esc(id)}" spellcheck="false" title="요청 대상 id - 탭 안에서 겹치지 않게">
         <label>파일</label><code title="${esc(d.src || "")}" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(d.src || "")}</code>
@@ -190,6 +191,7 @@
     }
     if (k === "at") { const p = x.parseRef(t.value); if (!p) { x.toast("칸 주소를 적으세요(예: B3)"); return renderProps(true); } return drawEdit((d) => { d.at = x.key(p.r, p.c); }); }
     if (k === "alt") return drawEdit((d) => { if (t.value.trim()) d.alt = t.value.trim(); else delete d.alt; });
+    if (window.NexaSheetChart && NexaSheetChart.change(k, t, drawEdit)) return;  // 차트 속성(data-d="c-…" - sheetchart.js)
     if (shapeChange(k, t)) return;  // 도형 속성(채움 · 선 · 회전 · 모서리 · 그림자 · 글)
     const v = Math.round(+t.value); if (!isFinite(v)) return;
     if (k === "w" || k === "h") {
@@ -215,6 +217,7 @@
     const x = X(), S = N().S, list = selDraws(); if (!list.length) return;
     const d0 = S.deck, same = () => S.deck === d0 || (x.toast("그 사이 문서가 밖에서 바뀌어 그만두었습니다 - 다시 해 주세요", 4000), false);  // 물음(공용 대화 상자)이 떠 있는 사이 다시 읽었으면 그만둔다
     if (a === "del") return x.drawDelete();
+    if (window.NexaSheetChart && NexaSheetChart.act(a, drawEdit)) return;  // 차트 단추(행/열 바꾸기 · 고른 범위 - sheetchart.js)
     if (a === "req") { document.body.classList.remove("noside"); showTab("reqs"); $("#reqWhole").checked = false; $("#reqText").focus(); return; }
     if (a === "natural") {
       const el = $(`#draws .drw[data-did="${CSS.escape(list[0][0])}"]`), im = el && (el.tagName === "IMG" ? el : el.querySelector("img"));  // 잘린 그림은 상자(div.drw) 안의 img
@@ -244,15 +247,17 @@
     const one = list.length === 1, src = one ? x.assetUrl(list[0][1].src) : null;
     // 항목과 순서는 공용(NexaShape.menu - 페이지 개체 메뉴와 같은 것): 복제 · 지우기 → 순서 → 채움 → 선 → 회전 · 그림자 → 아래의 시트 고유 항목 → 속성…
     const allShape = list.every(([, d]) => d.type === "shape"), anyShape = list.some(([, d]) => d.type === "shape"), d0 = list[0][1];
-    const word = allShape ? "도형" : anyShape ? "그림·도형" : "그림";
+    const anyChart = list.some(([, d]) => d.type === "chart"), allChart = list.every(([, d]) => d.type === "chart");
+    const word = allChart ? "차트" : anyChart ? "개체" : allShape ? "도형" : anyShape ? "그림·도형" : "그림";
     const extra = [];
+    if (allChart && window.NexaSheetChart) extra.push(...NexaSheetChart.menuExtra(d0, drawEdit));  // 차트 종류 › · 행/열 바꾸기
     if (one && d0.type === "shape" && NexaShape.isLine(d0)) extra.push({ label: "기울기 뒤집기(↗ ↘)", on: !!d0.flip, act: () => drawEdit((d) => { if (d.flip) delete d.flip; else d.flip = true; }) });
-    if (!allShape) extra.push({ label: "원래 크기", disabled: !one || d0.type === "shape", act: () => drawAct("natural") }, { label: "대체 텍스트…", disabled: !one || d0.type === "shape", act: () => drawAct("alt") });
+    if (!allShape && !allChart) extra.push({ label: "원래 크기", disabled: !one || d0.type === "shape" || d0.type === "chart", act: () => drawAct("natural") }, { label: "대체 텍스트…", disabled: !one || d0.type === "shape", act: () => drawAct("alt") });
     extra.push({ label: "이름(id) 바꾸기…", disabled: !one, act: () => drawAct("rename") },
       { label: one ? `이 ${word}에 요청 메모` : `고른 ${list.length}개에 요청 메모`, act: () => drawAct("req") },
       ...(src ? [{ label: "그림 새 탭에서 열기", act: () => window.open(src, "_blank") }] : []));
-    x.openMenu({ x: e.clientX, y: e.clientY }, NexaShape.menu(d0, {
-      kind: allShape ? "shape" : "image", rotate: allShape, shadow: true, title: one ? `${word} ${list[0][0]}` : `${word} ${list.length}개`,
+    x.openMenu({ x: e.clientX, y: e.clientY }, NexaShape.menu(anyChart ? { shape: "chart" } : d0, {  // 차트가 섞이면 채움 · 선 · 테두리 · 그림자 항목 없이(차트 모양은 속성 패널) - 공용 메뉴는 shape 가 있으면 그림 테두리를 넣지 않는다
+      kind: allShape ? "shape" : "image", rotate: allShape, shadow: !anyChart, title: one ? `${word} ${list[0][0]}` : `${word} ${list.length}개`,
       set: (fn) => drawEdit((d) => { if (d.type !== "shape" && !NexaShape.canBorder(d)) return; const n = fn(d); if (n === d) return; for (const k of Object.keys(d)) delete d[k]; Object.assign(d, n); }),  // 고른 도형 모두에 · 그림은 테두리 · 그림자 항목만(회전은 없다 - 공용 apply 가 못 고치는 값은 그대로 돌려준다)
       dup: () => drawAct("dup"), del: () => drawAct("del"), delLabel: one ? "지우기" : `지우기 (${list.length}개)`, order: drawOrder, extra,
       props: () => { document.body.classList.remove("noside"); showTab("props"); },

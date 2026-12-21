@@ -54,12 +54,14 @@ eq("가운데서 빼도 결과는 오름차순 번호(같은 우선순위는 뒤
 //   너비는 가늠값(글꼴에 따라 몇 px 다르다) - 서식 핵심(글꼴 · 크기 · B/I/U … 글자색 · 형광 · 정렬)이 남고 삽입류가 먼저 숨는지만 본다
 {
   const units = [
-    ["undo", 30, 6], ["redo", 30, 6], ["sep", 9], ["style", 96, 7], ["font", 130, 8], ["size", 82, 9], ["sep", 9], ["marks", 300, 10],
+    ["undo", 30, 6], ["redo", 30, 6, /data-act="redo"[^>]*data-tie/.test(fs.readFileSync(path.join(dir, "page.html"), "utf8"))], ["sep", 9], ["style", 96, 7], ["font", 130, 8], ["size", 82, 9], ["sep", 9], ["marks", 300, 10],
     ["link", 30, 5], ["fn", 40, 3], ["endnote", 40, 3], ["gloss", 66, 1], ["ruby", 40, 1], ["clear", 30, 5], ["sep", 9], ["shade", 30, 4],
     ["al", 30, 8], ["ac", 30, 8], ["ar", 30, 8], ["aj", 30, 7], ["line", 70, 5], ["sep", 9], ["bullet", 30, 7], ["number", 30, 7], ["check", 30, 4],
     ["outdent", 30, 6], ["indent", 30, 6], ["sep", 9], ["table", 30, 4], ["image", 40, 4], ["inImage", 0], ["shape", 40, 2], ["break", 66, 2], ["cols", 30, 2], ["setup", 56, 1], ["find", 40, 1],
   ];
-  const spec = units.map(([k, w, p]) => ({ w, prio: p, sep: k === "sep" }));
+  const spec = units.map(([k, w, p, tie]) => ({ w, prio: p, sep: k === "sep", tie: !!tie }));
+  { const I = (k) => units.findIndex((u) => u[0] === k), bad = []; for (let w = 300; w <= 2400; w += 10) { const h = new Set(P(spec, w, 2, 30)); if (h.has(I("undo")) !== h.has(I("redo"))) bad.push(w); }
+    eq("페이지 ↶ ↷ - 한 묶음(page.html ↷ data-tie) · 300~2400px 에서 갈라지는 폭 없음", [units[I("redo")][3], bad], [true, []]); }
   // 도구줄 gap = 공용 2px(0.26.5 · PG-012 - 전에는 페이지 4px)
   const shown = (avail) => { const h = new Set(P(spec, avail, 2, 30)); return units.filter((u, i) => u[1] > 0 && !h.has(i) && u[0] !== "sep").map((u) => u[0]); };
   const core = ["font", "size", "marks", "al", "ac", "ar", "aj"];
@@ -112,16 +114,39 @@ if (FTB) {
   const sh = fs.readFileSync(path.join(dir, "sheet.html"), "utf8");
   const pr = (re) => { const m = sh.match(re); return m ? +m[1] : undefined; };
   const units = [
-    ["undo", 30, pr(/id="undoBtn" data-prio="(\d+)"/)], ["redo", 30, pr(/id="redoBtn" data-prio="(\d+)"/)], ["sep", 9],
+    ["undo", 30, pr(/id="undoBtn" data-prio="(\d+)"/)], ["redo", 30, pr(/id="redoBtn" data-prio="(\d+)"/), /id="redoBtn"[^>]*data-tie/.test(sh)], ["sep", 9],
     ["b", 30, 10], ["i", 30, 10], ["u", 30, 10], ["s", 30, 10], ["font", 92, pr(/id="fontSel" data-prio="(\d+)"/)], ["size", 82, 9], ["sep", 9],
     ["cM", 30, 10], ["cV", 16, 10], ["hM", 30, 10], ["hV", 16, 10], ["clearClr", 44, pr(/data-t="clearClr" data-prio="(\d+)"/)], ["sep", 9],
-    ["al", 30, 8], ["ac", 30, 8], ["ar", 30, 8], ["wrap", 30, pr(/data-t="wrap" data-prio="(\d+)"/)], ["sep", 9],
-    ["fmt", 100, pr(/id="fmtSel" data-prio="(\d+)"/)], ["pct", 30, pr(/data-nf="pct" data-prio="(\d+)"/)], ["comma", 30, pr(/data-nf="comma" data-prio="(\d+)"/)], ["inc", 36, pr(/data-nf="inc" data-prio="(\d+)"/)], ["dec", 36, pr(/data-nf="dec" data-prio="(\d+)"/)], ["sep", 9],
+    ["al", 30, 8], ["ac", 30, 8], ["ar", 30, 8], ["wrap", 30, pr(/data-t="wrap" data-prio="(\d+)"/)], ["indDec", 30, pr(/data-t="indDec" data-prio="(\d+)"/)], ["indInc", 30, pr(/data-t="indInc" data-prio="(\d+)"/), /data-t="indInc"[^>]*data-tie/.test(sh)], ["sep", 9],
+    ["fmt", 100, pr(/id="fmtSel" data-prio="(\d+)"/)], ["pct", 30, pr(/data-nf="pct" data-prio="(\d+)"/)], ["comma", 30, pr(/data-nf="comma" data-prio="(\d+)"/)], ["inc", 36, pr(/data-nf="inc" data-prio="(\d+)"/)], ["dec", 36, pr(/data-nf="dec" data-prio="(\d+)"/), /data-nf="dec"[^>]*data-tie/.test(sh)], ["sep", 9],
     ["merge", 60, pr(/data-t="merge" data-prio="(\d+)"/)], ["rowcol", 64, pr(/data-t="rowcol" data-prio="(\d+)"/)], ["freeze", 84, pr(/data-t="freeze" data-prio="(\d+)"/)], ["sep", 9],
-    ["bdM", 30, 5], ["bdV", 70, 5], ["grid", 76, pr(/data-t="grid" data-prio="(\d+)"/)], ["sep", 0], ["style", 0, pr(/id="styleSel" data-prio="(\d+)"/)],
+    ["bdM", 30, 5], ["bdV", 70, 5], ["grid", 76, pr(/data-t="grid" data-prio="(\d+)"/)], ["chart", 60, pr(/data-t="chart" data-prio="(\d+)"/)], ["sep", 0], ["style", 0, pr(/id="styleSel" data-prio="(\d+)"/)],
+    // sheetx.js tools() 가 끝에 붙이는 것(서식 복사 5 · 자동 합계 4 · 계산 1 · 정렬 3 · 데이터 2 · 찾기 1)
+    ["sep", 9], ["paint", 30, 5], ["sum", 30, 4], ["calc", 52, 1], ["sort", 60, 3], ["data", 60, 2], ["find", 30, 1],
   ];
   eq("시트 sheet.html - 정적 단위의 차례를 모두 읽음", units.filter((u) => u[0] !== "sep" && u[2] === undefined).map((u) => u[0]).join(","), "");
-  const spec = units.map(([k, w, p]) => ({ w, prio: k === "sep" ? undefined : p, sep: k === "sep" }));
+  const spec = units.map(([k, w, p, tie]) => ({ w, prio: k === "sep" ? undefined : p, sep: k === "sep", tie: !!tie }));
+  const sx = fs.readFileSync(path.join(dir, "sheetx.js"), "utf8");
+  eq("시트 - sheetx 단추 차례가 시험 표와 같음(서식 복사 5 · 합계 4 · 정렬 3 · 데이터 2 · 계산 1 · 찾기 1)", /paint\.dataset\.prio = "5"; sum\.dataset\.prio = "4"; sort\.dataset\.prio = "3"; data\.dataset\.prio = "2"; calc\.dataset\.prio = "1"; find\.dataset\.prio = "1";/.test(sx), true);
+  eq("시트 들여쓰기 ⇤ ⇥ - 한 묶음(⇥ data-tie) · 같은 prio · 이웃(줄바꿈 7)과 같은 차례", [/data-t="indInc"[^>]*data-tie/.test(sh), pr(/data-t="indDec" data-prio="(\d+)"/) === pr(/data-t="indInc" data-prio="(\d+)"/), pr(/data-t="indDec" data-prio="(\d+)"/) === pr(/data-t="wrap" data-prio="(\d+)"/)], [true, true, true]);
+  eq("nexa-shell.js - data-tie 단위도 앞 단위와 tie", /tie: !!\(i > 0 && n\.dataset && n\.dataset\.tie !== undefined\)/.test(sh0), true);
+  {  // 요소 단위 - 어느 폭에서도 ⇤ ⇥ 가 갈라지지 않음 · 보이는 것의 최소 prio ≥ ⋯ 안의 최대 prio(되넣기로 낮은 단위가 남는 폭은 따로 센다)
+    const I = (k) => units.findIndex((u) => u[0] === k), split = [], broken = [];
+    for (let w = 300; w <= 2400; w += 10) {
+      const h = new Set(P(spec, w, 2, 30)); if (h.has(I("indDec")) !== h.has(I("indInc"))) split.push(w);
+      const vis = units.map((u, i) => [u, i]).filter(([u, i]) => u[1] > 0 && u[0] !== "sep" && !h.has(i)).map(([u]) => u[2]), hid = [...h].map((i) => units[i][2]);
+      if (hid.length && vis.length && Math.min(...vis) < Math.max(...hid)) broken.push(w);
+    }
+    eq("시트 300~2400px - ⇤ ⇥ 가 갈라지는 폭 없음", split, []);
+    // 묶음 표 - 한 쌍(뒤 단위에 data-tie · 같은 prio · 바로 이웃): ↶ ↷ · 자릿수 .0+ .0− · 들여쓰기 ⇤ ⇥
+    const PAIRS = [["undo", "redo"], ["inc", "dec"], ["indDec", "indInc"]];
+    eq("시트 묶음 표 - 뒤 단위 data-tie · 같은 prio · 바로 이웃", PAIRS.map(([a, b]) => !!units[I(b)][3] && units[I(a)][2] === units[I(b)][2] && I(b) === I(a) + 1), [true, true, true]);
+    const pairSplit = PAIRS.map(([a, b]) => { const bad = []; for (let w = 300; w <= 2400; w += 10) { const h = new Set(P(spec, w, 2, 30)); if (h.has(I(a)) !== h.has(I(b))) bad.push(w); } return bad; });
+    eq("시트 300~2400px - ↶ ↷ · .0+ .0− · ⇤ ⇥ 가 갈라지는 폭 없음", pairSplit, [[], [], []]);
+    eq("시트 1100px - ↶ ↷ 함께(보이든 숨든)", (() => { const h = new Set(P(spec, 1100, 2, 30)); return h.has(I("undo")) === h.has(I("redo")); })(), true);
+    eq("시트 1300px - ⇤ ⇥ 가 보이면 자릿수 · 테두리 · 서식 복사(5)도 보임(⑨ 재현 폭)", (() => { const h = new Set(P(spec, 1300, 2, 30)); return h.has(I("indDec")) || ["inc", "dec", "bdM", "paint"].every((k) => !h.has(I(k))); })(), true);
+    console.log("  참고: 되넣기로 최소 prio < ⋯ 최대 prio 인 폭 " + broken.length + "개" + (broken.length ? " (" + broken.slice(0, 8).join(",") + "…)" : ""));
+  }
   // 도구줄 gap = 공용 2px(0.26.5 · PG-012 - 전에는 페이지 4px)
   const shown = (avail) => { const h = new Set(P(spec, avail, 2, 30)); return units.filter((u, i) => u[1] > 0 && !h.has(i) && u[0] !== "sep").map((u) => u[0]); };
   const core = ["b", "i", "u", "s", "font", "size", "cM", "cV", "hM", "hV", "al", "ac", "ar"];
@@ -142,6 +167,22 @@ if (FTB) {
   const lines = tools.split("\n").map((s) => s.trim()).filter((s) => /^<(button|select|span)/.test(s));
   const noPrio = lines.filter((s) => !/data-prio="\d+"/.test(s) && !/class="sep"/.test(s));
   eq("페이지 #tools - 구분선 · 나중에 바뀌는 자리표(크기 · 정렬) 말고는 모두 data-prio", J(noPrio.map((s) => (s.match(/id="(\w+)"/) || [])[1])), J(["selSize", "fmtAlign"]));
+  // 단추 · 묶음마다 data-prio(자리표 말고) - 줄 단위가 아니라 요소 단위로 센다(한 줄에 둘이 있거나 줄이 나뉘어도)
+  const els = [...tools.matchAll(/<(button|select|span)\b([^>]*)>/g)].filter((m) => !/class="sep"/.test(m[2]));
+  eq("페이지 #tools - 요소마다(button · select · span) data-prio - 자리표(크기 · 정렬)만 빼고", J(els.filter((m) => !/data-prio="\d+"/.test(m[2])).map((m) => (m[2].match(/id="(\w+)"/) || m[2].match(/data-act="(\w+)"/) || [0, m[1]])[1])), J(["selSize", "fmtAlign"]));
+  // 넓은 창 예산 - 2600px 창(레일 226 · 옆 패널 392 → 도구줄 약 1982px)에서 ⋯ 가 생기지 않아야 한다(tbprio ①). 너비는 가늠: 글자 단추 = 16 + 13 × 글자 수(최소 30) ·
+  //   자리표 · 칸은 아는 너비 · 구분선 9 · 사이 2px. 단추를 더해 이 예산을 넘으면 넓은 창에서도 우선순위 낮은 단추(prio 1 - 찾기 · 쪽 설정 · 윗주)가 ⋯ 로 밀린다(2026-12-21 결함)
+  const KNOWN = { selStyle: 96, selFont: 130, selSize: 82, selLine: 70, fmtMarks: 300, fmtAlign: 120 };
+  const unitW = [...tools.matchAll(/<(button|select|span|input)\b([^>]*)>([^<]*)/g)].map((m) => {
+    const id = (m[2].match(/id="(\w+)"/) || [])[1];
+    if (/class="sep"/.test(m[2])) return 9;
+    if (m[1] === "input") return 0;
+    if (id && KNOWN[id] !== undefined) return KNOWN[id];
+    if (m[1] !== "button") return 0;
+    const label = m[3].trim(); return Math.max(30, 16 + 13 * [...label].length * (/^[\x00-\x7f]+$/.test(label) ? 0.6 : 1));
+  });
+  const budget = unitW.reduce((a, w) => a + w, 0) + 2 * (unitW.filter((w) => w > 0).length - 1);
+  eq(`페이지 #tools - 넓은 창 예산(가늠 ${Math.round(budget)}px ≤ 1975 - 2600px 창의 도구줄 약 1982px · 0.26.15 main 1749 · page-toc 1938)`, budget <= 1975, true);
   const pjs = fs.readFileSync(path.join(dir, "page.js"), "utf8");
   eq("page.js - 정렬 단추에 data-prio 8(양쪽 맞춤 7 - 1384px 에서 먼저 숨김)", /b\.dataset\.prio = b\.dataset\.align === "justify" \? "7" : "8";/.test(pjs), true);
   eq("page.js - 자리표를 바꾸기 전에 ⋯ 창에서 제자리로(공용 NexaShell.unpop)", /NexaShell\.unpop\(fa\)/.test(pjs) && /NexaShell\.unpop\(ss\)/.test(pjs) && !/unpopMore/.test(pjs), true);

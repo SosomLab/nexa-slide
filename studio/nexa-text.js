@@ -9,18 +9,28 @@
   //   서식처럼 조각에 붙지만 글 서식이 아니다: 이웃과 합치지 않고 · 치는 글로 번지지 않고 · setMark/toggleMark 로 걸 수 없고 · 서식 지우기로 벗겨지지 않는다
   // cm = 댓글 범위(공용 nexa-comments.js 의 스레드 id 를 공백으로 이은 **정렬된** 글 - "c1 c7" = 두 댓글이 겹친 자리). 서식이 아니라 표지다:
   //   setMark/toggleMark 로 걸 수 없고(cmAdd · cmRemove 전용) · 서식 지우기로 벗겨지지 않고 · 끝에서 치면 빠지고 가운데서 치면 범위 안(Word 와 같다)
-  const MARKS = ["b", "i", "u", "s", "c", "hl", "sup", "sub", "font", "size", "link", "ruby", "fn", "en", "img", "cm"];
+  // ds = 이중 취소선 · caps = "all" | "small"(모두 · 작은 대문자) · sp = 자간(pt) · uc = 밑줄 색(#RRGGBB) - page_doc.py MARKS 와 같은 표(Word 글자 서식)
+  // ref = 상호 참조 필드 {to: 책갈피 이름 | 블록 id, show?: "text" | "page"(기본 text)} · seq = 캡션 번호 필드(이름 - "그림" · "표") - img 처럼 OBJ 한 글자 조각(필드 조각).
+  //   보이는 값은 모형에 두지 않고 그릴 때 화면이 채운다(.nt-fld 의 data-v - 글 길이는 늘 1). 서식(굵게 등)은 걸리고 치는 글로 번지지 않는다
+  // fnr · enr = 각주 · 미주 글의 서식(글 조각 목록 - 굵게 · 기울임 · 링크 …). fn · en 글과 글자까지 같을 때만 뜻이 있다(다르면 정규화가 뗀다 - 각주 글을 고치면 서식은 풀린다)
+  const MARKS = ["b", "i", "u", "s", "c", "hl", "sup", "sub", "ds", "caps", "sp", "uc", "font", "size", "link", "ruby", "fn", "en", "img", "cm", "ref", "seq", "fnr", "enr"];
+  const NOTE_MARKS = ["b", "i", "u", "s", "c", "hl", "sup", "sub", "ds", "link"];  // 각주 · 미주 글이 갖는 서식
+  const ATOMS = ["img", "ref", "seq"];
+  /** 글 한 글자(OBJ)짜리 조각인가 - 그림 · 필드 */
+  const atom = (r) => !!(r && (r.img || r.ref || r.seq));
+  /** 각주 · 미주 글의 서식 조각 - 글 + 허용 서식만(정규화 · 합침은 하지 않는다 - 내보내기와 같은 꼴로 둔다) */
+  const noteRuns = (rs) => (Array.isArray(rs) ? rs : []).filter((r) => r && typeof r.t === "string" && r.t).map((r) => { const o = { t: r.t }; for (const k of NOTE_MARKS) if (r[k]) o[k] = r[k]; return o; });
   const OBJ = "￼";
   const OBJ_RE = /￼/g;
-  const BOOL = new Set(["b", "i", "s", "sup", "sub"]);  // 켜짐/꺼짐뿐인 서식(u 는 종류가 있다: true | "double" | "dot" …)
-  const EXCL = { sup: "sub", sub: "sup" };  // 함께 켤 수 없는 짝 - 하나를 켜면 다른 하나는 끈다
+  const BOOL = new Set(["b", "i", "s", "sup", "sub", "ds"]);  // 켜짐/꺼짐뿐인 서식(u 는 종류가 있다: true | "double" | "dot" …)
+  const EXCL = { sup: "sub", sub: "sup", s: "ds", ds: "s" };  // 함께 켤 수 없는 짝 - 하나를 켜면 다른 하나는 끈다
   /** 글에서 그림 자리 글자(U+FFFC)를 뺀다 - 그림 없는 U+FFFC 가 생기지 않게(치기·붙여넣기) */
   const stripObj = (s) => String(s).replace(OBJ_RE, "");
   /** 댓글 표지 cm 글 → id 목록 · id 목록 → 정렬된 글(같은 것은 하나로) */
   const cmList = (v) => (typeof v === "string" ? v.split(/\s+/).filter(Boolean) : []);
   const cmStr = (ids) => [...new Set(ids)].sort().join(" ");
   /** 치는 글에 붙일 서식 - 그림과 링크·윗주·각주·미주·댓글처럼 이어 붙지 않는 것을 뗀다 */
-  function typingMarks(m, alsoLink) { delete m.img; if (alsoLink) { delete m.link; delete m.ruby; delete m.fn; delete m.en; delete m.cm; } return m; }
+  function typingMarks(m, alsoLink) { delete m.img; delete m.ref; delete m.seq; if (alsoLink) { delete m.link; delete m.ruby; delete m.fn; delete m.en; delete m.cm; delete m.fnr; delete m.enr; } return m; }
 
   /** 조각의 서식만 - 꺼진 것(false · null · undefined · "")은 뺀다 */
   function marksOf(r) {
@@ -43,9 +53,13 @@
       const m = marksOf(r), last = out[out.length - 1];
       if (m.img && (typeof m.img !== "object" || Array.isArray(m.img))) delete m.img;  // 그림 정보가 객체가 아니면 그림이 아니다(글로 남는다)
       if (m.cm !== undefined) { const s = cmStr(cmList(m.cm)); if (s) m.cm = s; else delete m.cm; }  // 댓글 표지는 정렬된 글 하나로(겹침 비교가 !== 로 된다)
-      if (m.img) { out.push(mk(OBJ, m)); continue; }
+      if (m.ref && (typeof m.ref !== "object" || Array.isArray(m.ref) || typeof m.ref.to !== "string" || !m.ref.to)) delete m.ref;  // 가리킬 곳이 없는 참조는 필드가 아니다
+      if (m.seq !== undefined && typeof m.seq !== "string") delete m.seq;
+      if (m.img) { delete m.ref; delete m.seq; } else if (m.ref) delete m.seq;  // 한 조각에 필드는 하나
+      for (const [k, rk] of [["fn", "fnr"], ["en", "enr"]]) if (m[rk] !== undefined && !(Array.isArray(m[rk]) && m[k] && noteRuns(m[rk]).map((x) => x.t).join("") === m[k])) delete m[rk];  // 각주 글과 어긋난 서식은 뗀다
+      if (atom(m)) { out.push(mk(OBJ, m)); continue; }
       const t = r.t.indexOf(OBJ) >= 0 ? stripObj(r.t) : r.t; if (!t) continue;
-      if (last && !last.img && sameMarks(last, m)) last.t += t; else out.push(mk(t, m));
+      if (last && !atom(last) && sameMarks(last, m)) last.t += t; else out.push(mk(t, m));
     }
     return out;
   }
@@ -74,9 +88,9 @@
     at = clamp(runs, at); let pos = 0, hit = null;
     for (const r of runs || []) { const end = pos + r.t.length; if (at > pos && at <= end) { hit = { r, atEnd: at === end }; break; } pos = end; }
     if (!hit) { const first = (runs || [])[0]; if (!first) return {}; hit = { r: first, atEnd: false, head: true }; }
-    if (hit.r.img) {  // 그림 바로 뒤(또는 문단 머리의 그림) - 그림 앞의 글, 없으면 뒤의 글의 서식을 잇는다(Word 와 같다 · 그림 자체는 서식이 아니다)
+    if (atom(hit.r)) {  // 그림 · 필드 바로 뒤(또는 문단 머리의 그림) - 그림 앞의 글, 없으면 뒤의 글의 서식을 잇는다(Word 와 같다 · 그림 자체는 서식이 아니다)
       const rs = runs || [], k = rs.indexOf(hit.r);
-      const near = [...rs.slice(0, k)].reverse().find((r) => !r.img) || rs.slice(k + 1).find((r) => !r.img);
+      const near = [...rs.slice(0, k)].reverse().find((r) => !atom(r)) || rs.slice(k + 1).find((r) => !atom(r));
       return near ? typingMarks(marksOf(near), true) : {};
     }
     const m = typingMarks(marksOf(hit.r), hit.atEnd || hit.head);
@@ -104,7 +118,7 @@
   /** [from, to) 를 글로 바꾼다 - 서식은 지워지는 구간의 첫 글자 것을 잇는다(낱말을 골라 치면 그 서식으로 · 그림을 골라 치면 그림은 빼고) */
   function replaceText(runs, from, to, s, marks) {
     const head = to > from ? slice(runs, from, from + 1)[0] : null;  // 고른 첫 글자가 그림이면 그 자리(앞 글)의 서식으로
-    const m = typingMarks(marks ? marksOf(marks) : (head && !head.img ? marksOf(head) : marksAt(runs, head ? from + 1 : from)));
+    const m = typingMarks(marks ? marksOf(marks) : (head && !atom(head) ? marksOf(head) : marksAt(runs, head ? from + 1 : from)));
     return insertRuns(remove(runs, from, to), from, s ? [mk(String(s), m)] : []);
   }
   // ---- 글자처럼 놓인 그림(img 조각)
@@ -121,11 +135,11 @@
 
   /** [from, to) 에 서식을 건다 - value 가 꺼짐 값이면 벗긴다. 위·아래 첨자처럼 함께 켤 수 없는 짝은 다른 쪽을 끈다 */
   function setMark(runs, from, to, key, value) {
-    if (!MARKS.includes(key) || key === "img" || key === "cm" || to <= from) return normalize(runs);  // 그림은 서식으로 걸고 떼지 않는다(insertImage · setImage) · 댓글 표지는 cmAdd · cmRemove 만
+    if (!MARKS.includes(key) || ATOMS.includes(key) || key === "cm" || to <= from) return normalize(runs);  // 그림은 서식으로 걸고 떼지 않는다(insertImage · setImage) · 댓글 표지는 cmAdd · cmRemove 만
     const on = !(value === undefined || value === null || value === false || value === "" || value === 0);
     const mid = slice(runs, from, to).map((r) => {
       const m = marksOf(r);
-      if (r.img && (key === "ruby" || key === "fn" || key === "en")) return mk(r.t, m);  // 그림에는 윗주·각주·미주를 달지 않는다(글자에만)
+      if (atom(r) && (key === "ruby" || key === "fn" || key === "en")) return mk(r.t, m);  // 그림에는 윗주·각주·미주를 달지 않는다(글자에만)
       if (on) { m[key] = BOOL.has(key) ? true : value; if (EXCL[key]) delete m[EXCL[key]]; } else delete m[key];
       return mk(r.t, m);
     });
@@ -141,7 +155,7 @@
   /** [from, to) 의 서식을 모두 벗긴다(서식 지우기) - keep 에 적은 키는 남긴다(예: 링크). 그림(img) · 댓글 표지(cm)는 서식이 아니라 늘 남는다 */
   function clearMarks(runs, from, to, keep) {
     if (to <= from) return normalize(runs);
-    const mid = slice(runs, from, to).map((r) => { const m = {}; for (const k of [...(keep || []), "img", "cm"]) if (r[k] !== undefined) m[k] = r[k]; return mk(r.t, m); });
+    const mid = slice(runs, from, to).map((r) => { const m = {}; for (const k of [...(keep || []), ...ATOMS, "cm"]) if (r[k] !== undefined) m[k] = r[k]; return mk(r.t, m); });
     return normalize([...slice(runs, 0, from), ...mid, ...slice(runs, to)]);
   }
 
@@ -149,7 +163,7 @@
   /** 문단을 at 에서 둘로(Enter) - 뒤 문단은 newId 를 받고 문단 속성(정렬·스타일 등)을 물려받는다. 제목 끝에서 나누면 뒤는 본문 스타일(next) */
   function splitBlock(block, at, newId, next) {
     const [a, b] = split(block.runs || [], at);
-    const tail = { ...block, id: newId, runs: b };
+    const tail = { ...block, id: newId, runs: b }; delete tail.bm;  // 책갈피(페이지 문단 bm)는 앞 문단에만 - 이름이 겹치지 않게
     if (next !== undefined && !b.length) { if (next === null) delete tail.style; else tail.style = next; }
     return [{ ...block, runs: a }, tail];
   }
@@ -386,7 +400,7 @@
   /** 그 댓글이 걸친 글(표 칸 안까지 · 그림 자리 글자는 뺀다) */
   function cmText(blocks, id) {
     const out = [];
-    cmMapRuns(blocks, (rs) => { for (const r of rs || []) if (cmList(r && r.cm).includes(id) && !r.img) out.push(r.t); return rs; });
+    cmMapRuns(blocks, (rs) => { for (const r of rs || []) if (cmList(r && r.cm).includes(id) && !atom(r)) out.push(r.t); return rs; });
     return out.join("");
   }
 
@@ -412,7 +426,7 @@
   }
   /** 표기로 적을 수 있는 서식만 남긴다(글꼴·윗주·각주는 슬라이드 글 표기에 없다 · 밑줄 종류는 한 가지 · 크기는 [[sz:px|글]]) */
   //   글자처럼 놓인 그림(img 조각)은 슬라이드 글에 없다 - 버린다(슬라이드로 새지 않게)
-  function markupRuns(runs) { return normalize((runs || []).filter((r) => r && !r.img).map((r) => { const o = { t: r.t }; for (const k of MARKUP_KEYS) if (r[k]) o[k] = k === "u" ? true : r[k]; return o; })); }
+  function markupRuns(runs) { return normalize((runs || []).filter((r) => r && !atom(r)).map((r) => { const o = { t: r.t }; for (const k of MARKUP_KEYS) if (r[k]) o[k] = k === "u" ? true : r[k]; return o; })); }
   /** runs → 표기 글. 안쪽부터 첨자 · 취소선 · 기울임 · 밑줄 · 형광 · 색 · 굵게 · 링크 순으로 감싼다(굵게 + primary 색 = ==강조==).
    *  표기로 못 적는 조합(기울임 앞뒤 빈칸 · 기울임 안의 별 · 대괄호 꼴 겹침 · 첨자 안의 } 등)은 다시 풀어 보면 달라진다 - 부르는 쪽이 fromPairs(파서(결과))와 견줘 알아낸다.
    *  PG-183: run 글은 Render.markEsc 로 막고(글 속 * == [[ {page} 가 표기로 읽히지 않게) · 기울임은 Render.markItalic(앞뒤 빈칸은 밖 · 양쪽 U+200B) ·
@@ -459,9 +473,13 @@
     const st = span.style;
     if (r.b) st.fontWeight = "700";
     if (r.i) st.fontStyle = "italic";
-    const deco = [r.u ? "underline" : "", r.s ? "line-through" : ""].filter(Boolean).join(" ");
+    const deco = [r.u ? "underline" : "", r.s || r.ds ? "line-through" : ""].filter(Boolean).join(" ");
     if (deco) st.textDecoration = deco;
     if (r.u && r.u !== true) st.textDecorationStyle = { double: "double", dot: "dotted", dash: "dashed", wave: "wavy" }[r.u] || "";
+    else if (r.ds) st.textDecorationStyle = "double";  // 이중 취소선
+    if (r.u && r.uc) st.textDecorationColor = r.uc;  // 밑줄 색(취소선이 같이 있으면 둘 다 그 색 - CSS 한계)
+    if (r.caps === "all") st.textTransform = "uppercase"; else if (r.caps === "small") st.fontVariant = "small-caps";
+    if (typeof r.sp === "number" && r.sp) st.letterSpacing = r.sp + "pt";
     if (r.c) st.color = opts.color ? opts.color(r.c) : r.c;
     if (r.hl) st.backgroundColor = opts.color ? opts.color(r.hl) : r.hl;
     if (r.sup || r.sub) { st.verticalAlign = r.sup ? "super" : "sub"; st.fontSize = "0.7em"; }
@@ -469,7 +487,7 @@
     if (r.size) st.fontSize = r.size + "pt";
     if (r.link) { span.dataset.link = r.link; span.classList.add("nt-link"); }
     if (r.ruby) span.dataset.ruby = r.ruby;
-    if (r.fn) { span.dataset.fn = r.fn; span.title = r.fn; }
+    if (r.fn) { span.dataset.fn = r.fn; span.title = r.fn; if (r.fnr) span._fnr = r.fnr; }  // 서식 있는 각주 글 - 쪽 아래 각주가 그린다(page.js drawNotes)
     if (r.en) { span.dataset.en = r.en; span.title = r.fn ? `${r.fn}\n미주: ${r.en}` : `미주: ${r.en}`; }  // 번호(data-enn)는 화면이 문서 순서로 단다(page.js numberNotes)
     if (r.cm) span.dataset.cm = r.cm;  // 댓글 범위(공백으로 이은 스레드 id - 화면이 [data-cm~=id] 로 칠하고 표지 자리를 잰다 · 인쇄 · 렌더에는 보이지 않는다)
   }
@@ -490,11 +508,24 @@
     if (r.cm) sp.dataset.cm = r.cm;
     return sp;
   }
+  /** 필드 조각(상호 참조 ref · 캡션 번호 seq) - <span.nt-img.nt-fld contenteditable=false data-v><span.nt-img-ch>OBJ</span></span>.
+   *  그림 조각과 같은 틀(.nt-img - 커서 · 고르기 · 쪽 나눔이 한 단위로 다룬다). 보이는 값은 data-v 를 ::before 로 - 글 길이는 늘 1(값이 바뀌어도 위치가 그대로).
+   *  값은 opts.field(r) 가 주면 그것, 아니면 "?" - 화면이 그린 뒤 문서 전체를 보고 다시 채운다(page.js fillFields · 쪽 번호는 쪽 나눔 뒤) */
+  function fieldRunEl(doc, r, opts) {
+    const sp = doc.createElement("span");
+    sp.className = "nt-img nt-fld"; sp.contentEditable = "false";
+    if (r.ref) { sp.dataset.ref = r.ref.to; sp.dataset.show = r.ref.show === "page" || r.ref.show === "label" ? r.ref.show : "text"; } else sp.dataset.seq = r.seq;
+    const v = opts && opts.field ? opts.field(r) : null; sp.dataset.v = v === null || v === undefined ? "?" : String(v);
+    paintRun(sp, r, opts || {});
+    const ch = doc.createElement("span"); ch.className = "nt-img-ch"; ch.textContent = OBJ; sp.appendChild(ch);
+    return sp;
+  }
   function fillRuns(el, runs, opts) {
     const doc = el.ownerDocument;
     el.replaceChildren();
     for (const r of runs || []) {
       if (r.img) { el.appendChild(imageRunEl(doc, r, opts)); continue; }
+      if (r.ref || r.seq) { el.appendChild(fieldRunEl(doc, r, opts)); continue; }
       const sp = doc.createElement("span"); sp.textContent = r.t; paintRun(sp, r, opts); el.appendChild(sp);
     }
     // 빈 문단, 또는 줄바꿈으로 끝나는 문단은 마지막 줄이 높이를 갖게 <br> 을 둔다(글 길이에는 세지 않는다)
@@ -630,7 +661,7 @@
       if (cur && !collapsed(cur.a, cur.f)) {
         const o = ordered(blocks(), cur.a, cur.f), b = o && blocks()[idx(blocks(), o[0].id)];
         const r = isText(b) ? slice(b.runs, o[0].off, o[0].off + 1)[0] : null;
-        if (r && !r.img) { first = typingMarks(marksOf(r), true); if (r.cm) first.cm = r.cm; }  // 고른 글이 댓글 안이면 친 글도 그 댓글 안(replaceText 와 같다) · 그림을 골라 치면 그 자리(앞 글)의 서식으로 - 지운 뒤 insertAt 의 marksAt 이 정한다
+        if (r && !atom(r)) { first = typingMarks(marksOf(r), true); if (r.cm) first.cm = r.cm; }  // 고른 글이 댓글 안이면 친 글도 그 댓글 안(replaceText 와 같다) · 그림을 골라 치면 그 자리(앞 글)의 서식으로 - 지운 뒤 insertAt 의 marksAt 이 정한다
       }
       replaceSel((bs, pos) => { const m = usePending(pos) || first; return insertAt(bs, pos, s, m); }, "type", range);
     }
@@ -789,6 +820,28 @@
         replaceSel((bs, pos) => { const r = insertImageAt(bs, pos, img); return { blocks: r.blocks, pos: r.pos }; }, "paste", range);
         const s = selection(); if (s && s.f.off > 0) { select({ id: s.f.id, off: s.f.off - 1 }, s.f); notify(); }
       },
+      /** 서식 복사(붓) 적용 - [a, f) 글의 서식을 marks 로 바꾸고(링크 · 윗주 · 각주 · 미주 · 댓글 · 그림 · 필드는 남김) 걸친 문단에 attrs 를 건다. 한 번의 실행 취소 */
+      paint(a, f, marks, attrs) {
+        if (!a || !f) return;
+        let bs = blocks();
+        if (!collapsed(a, f) && marks) for (const x of spans(bs, a, f)) bs = bs.map((y, k) => {
+          if (k !== x.i) return y;
+          let rs = clearMarks(y.runs, x.from, x.to, ["link", "ruby", "fn", "en"]);
+          for (const [key, v] of Object.entries(marks)) rs = setMark(rs, x.from, x.to, key, v);
+          return { ...y, runs: rs };
+        });
+        if (attrs) bs = setBlockAttrs(bs, a, f, attrs);
+        opts.set(bs, "format"); render(); select(a, f); notify();
+      },
+      /** 지금 자리(고른 것은 지우고)에 필드 조각을 넣는다 - f = {ref: {to, show}} | {seq: 이름}. 앞 글자의 서식(굵게 등)을 잇는다 */
+      insertField(f, range) {
+        if (!f || !(f.ref || f.seq)) return;
+        replaceSel((bs, pos) => {
+          const i = idx(bs, pos.id); if (i < 0 || !isText(bs[i])) return { blocks: bs, pos };
+          const m = typingMarks(marksAt(bs[i].runs, pos.off), true), run = normalize([{ ...m, t: OBJ, ...(f.ref ? { ref: { ...f.ref } } : { seq: f.seq }) }]);
+          return { blocks: bs.map((x, k) => (k === i ? { ...x, runs: insertRuns(x.runs, pos.off, run) } : x)), pos: { id: pos.id, off: pos.off + 1 } };
+        }, "paste", range);
+      },
       imageSel: (s) => imageSel(s),
       /** 그 자리 그림을 바꾼다(img 객체) - null 이면 지운다. 바꾼 뒤 그 그림을 다시 고른다 */
       setImage(pos, img) {
@@ -811,7 +864,7 @@
     };
   }
 
-  root.NexaText = { MARKS, OBJ, marksOf, sameMarks, normalize, length, text, fromPlain, slice, split, join, marksAt, commonMarks,
+  root.NexaText = { MARKS, ATOMS, NOTE_MARKS, noteRuns, atom, OBJ, marksOf, sameMarks, normalize, length, text, fromPlain, slice, split, join, marksAt, commonMarks,
     insertRuns, insertText, remove, replaceText, setMark, toggleMark, clearMarks, splitBlock, joinBlocks, plainToParagraphs,
     insertImage, imageAt, setImage, insertImageAt, stripObj,
     isText, ordered, deleteRange, insertAt, splitAt, joinBackward, joinForward, spans, markRange, marksInRange, setBlockAttrs, insertParas, sliceBlocks, insertBlocks, paintRun, fillRuns, mount,

@@ -134,10 +134,14 @@ function fnOf(src, name) {  // "  function name(" 부터 짝이 맞는 닫는 �
   // 창 항목
   A.S.clip = { tsv: "a\tb", cells: [[1, 2]], g: { r1: 0, c1: 0, r2: 0, c2: 1 }, ti: "t01", merges: [] };
   const m1 = A.pasteMore({ plain: "a\tb\r\n", html: "" });
-  ok("② 이 화면 복사 = 넷 다 켬", m1.map((o) => o[0]).join() === "fmt,formula,transpose,skip" && m1.every((o) => !o[3]), m1);
+  ok("② 이 화면 복사 = 넷 + 연산 넷 다 켬", m1.map((o) => o[0]).join() === "fmt,formula,transpose,skip,add,sub,mul,div" && m1.every((o) => !o[3]), m1);
   A.S.clip.cut = true;
   ok("② 잘라낸 것 = 끄고 까닭", A.pasteMore({ plain: "a\tb" }).every((o) => /잘라낸 것은/.test(o[3] || "")));
-  ok("② 밖의 HTML 표 = 넷", A.pasteMore({ plain: "x", html: "<table><tr><td>x</td></tr></table>" }).length === 4);
+  { const mh = A.pasteMore({ plain: "x", html: "<table><tr><td>x</td></tr></table>" }); ok("② 밖의 HTML 표 = 넷 + 연산 넷(연산은 끔 - 이 화면 복사만)", mh.length === 8 && mh.slice(4).every((o) => /이 화면에서 복사한/.test(o[3] || "") || /잘라낸/.test(o[3] || "")), mh); }
+  ok("② 연산 - 더하기 · 곱하기 · 나누기 0 · 자리 빈 칸 = 0 · 글/빈 원본은 그대로 · 수식 칸은 =(수식)+값 · 서식 유지",
+    JSON.stringify(A.spCell("add", { v: 2, b: true }, { v: 3 }, fx)) === JSON.stringify({ v: 5, b: true }) && A.spCell("mul", {}, { v: 4 }, fx).v === 0 && A.spCell("div", { v: 1 }, { v: 0 }, fx).v === "#DIV/0!"
+    && A.spCell("sub", { v: "글" }, { v: 1 }, fx) === null && A.spCell("add", { v: 1 }, {}, fx) === null && A.spCell("add", { f: "=A1*2", v: 4 }, { v: 0.1 }, fx).f === "=(A1*2)+0.1" && A.spCell("add", { v: 0.1 }, { v: 0.2 }, fx).v === 0.3,
+    [A.spCell("add", { v: 2, b: true }, { v: 3 }, fx), A.spCell("add", { v: 0.1 }, { v: 0.2 }, fx)]);
   ok("② 표 없는 글 · 개체 = 없음", A.pasteMore({ plain: "x\ty", html: "" }).length === 0 && A.pasteMore({ plain: "x", html: "<table>", rec: {} }).length === 0);
   // 이 화면 복사 붙이기 - 2×3 원본(B1 = 수식 · A2:B2 병합) → 행/열 바꿈
   A = mk();

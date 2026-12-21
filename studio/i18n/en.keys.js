@@ -14,7 +14,7 @@
     "찾기 ·": "find ·", "바꾸기 ·": "replace ·", "다음 · Aa/ab/.* 토글 ·": "next · Aa/ab/.* toggles ·",
     "글자 서식": "Text format", "기울임 ·": "italic ·", "밑줄 ·": "underline ·", "취소선 ·": "strikethrough ·", "셀 서식 ·": "format cells ·",
     "전체 ·": "all ·", "열 전체 ·": "whole column ·", "첫 칸 ·": "first cell ·", "마지막 칸": "last cell",
-    "아래로 ·": "down ·", "오른쪽으로 · 편집 중": "right · while editing:", "고른 범위에 채우기 ·": "fill the selected range ·", "오늘 날짜": "today's date",
+    "아래로 ·": "down ·", "오른쪽으로 · 편집 중": "right · while editing:", "고른 범위에 채우기 ·": "fill the selected range ·", "오늘 날짜": "today's date", "오늘 날짜 ·": "today's date ·", "빠른 채우기 · 채운 뒤": "Flash Fill · after filling",
     "행 · 열": "Rows · columns", "행·열 전체를 고르고": "select whole rows or columns, then", "지우기 ·": "delete ·", "넣기 ·": "insert ·",
     "행 숨기기 ·": "hide rows ·", "열 숨기기": "hide columns",
     "고른 뒤": "with a selection:", "복제 ·": "duplicate ·", "복사 · 잘라내기 · 붙여넣기 ·": "copy · cut · paste ·", "모두 고르기 ·": "select all ·", "뒤로(": "backward (", "를 더하면 맨 앞/맨 뒤) ·": "adds: to front / to back) ·", "선택 풀기": "clear the selection", "선택 풀기 · 도형을 두 번 누르면 그 자리에서 글 고치기(": "clear the selection · double-click a shape to edit its text in place (", "줄바꿈 ·": "new line ·", "또는 밖을 누르기 = 넣기 ·": "or click outside = apply ·", "도 넣기)": "also applies)",

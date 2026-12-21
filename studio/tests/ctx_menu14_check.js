@@ -73,7 +73,8 @@ const PAGE_OLD = [  // 0.26.0(8ca5d43) page.js tableMenu - 칸 하나 · 고른 
   t("페이지 묶음 = 고르기 · 칸 · 모양 · 표(슬라이드와 같은 이름 · 차례)", groups(wide).join() === "고르기,칸,모양,표", groups(wide));
   // PG-134 ④ - 여러 칸을 골랐으면 '오른쪽 · 아래 칸과 합치기' 대신 '고른 칸 합치기' 하나 · 칸 › 에 '병합 풀기'(슬라이드와 같은 규칙 · 문구)
   const same = (now, want) => { const miss = want.filter((x) => !now.includes(x)), extra = now.filter((x) => !want.includes(x)); return { ok: !miss.length && !extra.length && now.length === want.length, miss, extra }; };
-  const WIDE = [...PAGE_OLD.filter((x) => x !== "오른쪽 칸과 합치기" && x !== "아래 칸과 합치기"), "고른 칸 합치기", "병합 풀기"], ONE = [...PAGE_OLD.filter((x) => x !== "고른 칸의 글 지우기 [Del]"), "병합 풀기"];
+  const PAGE_NEW = ["행을 쪽에서 나누지 않기 (Word)", "칸 글 세로로", "칸 여백 (위 · 오른쪽 · 아래 · 왼쪽)…"];  // Word 충실도 3-4 - 모양 › 에 더한 것(처음 화면 수는 그대로)
+  const WIDE = [...PAGE_OLD.filter((x) => x !== "오른쪽 칸과 합치기" && x !== "아래 칸과 합치기"), "고른 칸 합치기", "병합 풀기", ...PAGE_NEW], ONE = [...PAGE_OLD.filter((x) => x !== "고른 칸의 글 지우기 [Del]"), "병합 풀기", ...PAGE_NEW];
   const sw = same(flat(wide), WIDE), so = same(flat(base), ONE);
   t("페이지 옛 항목이 모두 그대로 - 여러 칸(합치기 둘 → '고른 칸 합치기' · '병합 풀기' 더)", sw.ok, sw);
   t("페이지 옛 항목이 모두 그대로 - 칸 하나('오른쪽 · 아래 칸과 합치기' 그대로 · '병합 풀기' 더)", so.ok, so);
@@ -91,6 +92,7 @@ const SHEET_OLD = [  // 0.26.0(8ca5d43) sheet.js gridMenu - 메모 있는 칸
   "새 댓글 [Ctrl+Alt+M]", "메모 고치기… [Shift+F2]", "메모 지우기", "그림 넣기…",
   "도형 넣기 - 사각형", "도형 넣기 - 둥근 사각형", "도형 넣기 - 타원", "도형 넣기 - 선", "도형 넣기 - 화살표", "글 상자 넣기",
   "셀 병합", "행·열 삽입·삭제…", "이 범위에 AI 요청 남기기",
+  "링크… [Ctrl+K]",  // 6e48cb2 칸 링크(엑셀 칸 메뉴의 링크) - 처음 화면은 여전히 ≤ 14(메모 있는 칸 14)
 ];
 {
   const src = fs.readFileSync(path.join(dir, "sheet.js"), "utf8");

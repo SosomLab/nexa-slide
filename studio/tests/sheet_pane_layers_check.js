@@ -75,7 +75,7 @@ eq("CSS - .pqh = #gridIn 크기 · 누름은 지나감 / .pq 00 = absolute z 1 �
 eq("CSS - 쌓임: 띠 칸 2 · 모서리 칸 4(인라인) · 머리글 6 · 고정 행 번호 · 모서리 머리 7 · 고정 열 머리 7(인라인) · #gridWrap isolate", [
   /#grid td\.fz \{ position: sticky; z-index: 2; \}/.test(html), /if \(r < fz\.r && c < fz\.c\) extra\.push\("z-index:4"\);/.test(sj),
   /#grid thead th \{ top: 0; z-index: 6;/.test(html), /#grid tbody th \{ left: 0; z-index: 6;/.test(html), /#grid tbody th\.fz \{ z-index: 7; \}/.test(html), /#grid thead th\.corner \{ left: 0; z-index: 7;/.test(html),
-  /left:\$\{G\.colX\[c\]\}px;z-index:7"/.test(sj), /#gridWrap \{[^}]*isolation: isolate;/.test(html)], [true, true, true, true, true, true, true, true]);
+  /c < fz\.c \? `left:\$\{G\.colX\[c\]\}px;z-index:7`/.test(sj), /#gridWrap \{[^}]*isolation: isolate;/.test(html)], [true, true, true, true, true, true, true, true]);
 eq("CSS - 층 안에서 누를 것만 pointer-events: auto(그림 · 손잡이 · 회전 · 도형 글 · 채우기 손잡이)", [
   /#draws \.drw \{[^}]*pointer-events: auto;/.test(html), /#drawHandles \.nx-h \{[^}]*pointer-events: auto;/.test(html), /#drawHandles \.drw-rot \{[^}]*pointer-events: auto;/.test(html),
   /#shapeEd \{[^}]*pointer-events: auto;/.test(html), /#fillHandle \{[^}]*pointer-events: auto;/.test(html)], [true, true, true, true, true]);

@@ -41,7 +41,8 @@
   #fbar { display: flex; align-items: flex-start; gap: 6px; padding: 4px 10px; background: var(--card); border-top: 1px solid var(--tone2); border-bottom: 1px solid var(--line); position: relative; }
   #nameBox { width: 120px; height: 25px; border: 1px solid var(--line); border-radius: 6px; padding: 3px 7px; font: 12px Consolas, monospace; }
   #fbar .fx { color: var(--ink2); font-style: italic; font-weight: 700; padding: 0 4px; line-height: 25px; }
-  #fxTog { height: 25px; min-width: 24px; padding: 0 4px; border-radius: 6px; font-size: 11px; color: var(--ink2); flex: none; }
+  #fxTog { height: 25px; min-width: 24px; padding: 0 4px; border-radius: 6px; font-size: 11px; color: var(--ink2); flex: none; order: 1; }  /* order - 마크업은 입력줄 앞(초점 차례) · 보이는 자리는 오른쪽 끝 */
+  #fxTog:focus-visible { outline: 2px solid var(--p); outline-offset: 1px; }  /* 키보드 초점 - 공용 대화상자 단추(nexa-dialog .nx-dlg-foot button:focus-visible)와 같은 테두리 */
   #fxSplit { position: absolute; left: 0; right: 0; bottom: -3px; height: 6px; z-index: 6; }  /* 가로 띠 - 격자 머리글(sticky z 3·4) 위로. 모양 · 커서 = 공용 .nx-split */
   #fxSplit[hidden] { display: none; }
   /* 수식 참조 표시(엑셀처럼) - 참조마다 색: 격자 #refMarks 테두리, 편집 칸·수식 줄은 같은 색 글자(투명 글자 아래 #edHl·#fxHl 이 색 글자를 그린다) */
@@ -154,6 +155,8 @@
   /* 도형(type shape) - 그림과 같은 층·같은 조작. 모양은 페이지 도형과 같은 SVG(NexaPage.objectSvg) */
   #draws .drw.shape.lined::before { content: ""; position: absolute; inset: -6px; }
   /* 선·화살표 - 높이가 0 이어도 눌리게 누르는 자리를 넓힌다(위 줄) · SVG 크기는 요소에 px 로 직접 준다(shapeHtml) */
+  #draws .drw.chart { background: #fff; box-shadow: 0 0 0 1px #D9D9D9; overflow: hidden; }  /* 차트 - 엑셀 차트 영역처럼 흰 바탕 · 옅은 테두리(그리기는 render.js elChart) */
+  #draws .drw.chart > svg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }  /* 크기를 끄는 동안 늘려 보인다(놓으면 새 크기로 다시 그림) */
   #draws .drw.shape > svg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; display: block; pointer-events: none; }
   #draws .drw.shape > .drw-text { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 4px 6px; font-size: 13px; line-height: 1.35; white-space: pre-wrap; overflow: hidden; pointer-events: none; color: #222; }
   #draws .drw.shape.sed > .drw-text { visibility: hidden; }  /* 도형 글을 그 자리에서 고치는 동안(#shapeEd) 그려진 글은 감춘다 */
@@ -173,8 +176,16 @@
   #fillHandle { position: absolute; z-index: 4; pointer-events: auto; width: 7px; height: 7px; background: var(--sel); border: 1px solid #fff; cursor: crosshair; box-sizing: content-box; }
   #fillBox { border: 1px dashed #444; z-index: 3; }
   #fillBox.shrink { border-style: solid; border-color: #888; background: rgba(0, 0, 0, .12); }
+  /* 자동 채우기 옵션 단추 - 채운 범위 오른쪽 아래 바깥(sheet.js placeFillOpt · 그 칸의 사분면 층) · 엑셀처럼 작은 칸 그림 + ▾ */
+  #fillOptBtn { position: absolute; z-index: 6; pointer-events: auto; width: 26px; height: 18px; padding: 0 2px; display: flex; align-items: center; gap: 1px; border: 1px solid #9a9a9a; border-radius: 2px; background: #fff; color: var(--ink2); font-size: 9px; line-height: 1; cursor: pointer; box-shadow: 0 1px 2px rgba(0, 0, 0, .15); }
+  #fillOptBtn:hover { border-color: var(--sel); background: #eef4fb; }
+  #fillOptBtn[hidden] { display: none; }
+  #fillOptBtn .fo-i { width: 12px; height: 10px; border: 1px solid #777; background: linear-gradient(#777, #777) 0 50% / 100% 1px no-repeat, linear-gradient(#777, #777) 50% 0 / 1px 100% no-repeat, #fff; box-sizing: border-box; }
+  @media print { #fillOptBtn { display: none !important; } }
   #fillTip { position: absolute; z-index: 8; pointer-events: none; background: #fff; border: 1px solid #999; border-radius: 3px; box-shadow: 0 1px 3px rgba(0, 0, 0, .2); font: 12px/18px var(--font); padding: 0 6px; white-space: nowrap; }
   #clipBox, .q-clipBox { border: 2px dashed var(--sel); }
+  #chartRng, .q-chartRng { border: 2px solid #7B4FC4; background: rgba(123, 79, 196, .06); }  /* 고른 차트의 데이터 범위(엑셀처럼 색 테두리 - sheet.js chartRange) */
+  #chartRng[hidden] { display: none; }
   .reqBox { border: 2px dashed #E0A100; }
   .reqBox.working { border-color: var(--info); }
   .reqBox.draft { border-color: #E5484D; }
@@ -246,10 +257,24 @@
   #acBox .it span, #acBox .hint { color: var(--ink2); }
   #acBox .it.on { background: var(--selFill); }
   #acBox .hint { font-size: 11px; padding: 2px 8px; border-top: 1px solid var(--line); margin-top: 2px; }
-  #acBox .sig { padding: 3px 8px; white-space: nowrap; }
-  .cfDlg label { display: flex; gap: 6px; align-items: center; justify-content: space-between; }
-  .cfDlg label[hidden] { display: none; }
-  .cfDlg select, .cfDlg input { font: inherit; padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; width: 170px; }
+  #acBox.sigOnly, #acBox.thru { pointer-events: none; }  /* 서명만 · 끄는 동안 - 마우스가 아래 칸 · 머리로(sheetx.js) */
+  #acBox .sig { padding: 3px 8px; white-space: normal; overflow-wrap: anywhere; }
+  #acBox .sig .fn { color: var(--ink2); }
+  #acBox .sig.over { opacity: .5; }
+  #acBox .ad { padding: 0 8px 3px; color: var(--ink2); font-size: 11px; white-space: normal; }
+  #acBox.withSig .ad + .it, #acBox.withSig .sig + .it { margin-top: 2px; border-top: 1px solid var(--line); }
+  .cfDlg label { display: inline-flex; gap: 4px; align-items: center; }
+  .cfDlg [hidden] { display: none !important; }
+  .cfDlg input:not([type="checkbox"]), .cfDlg select { font: inherit; padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; }
+  .cfDlg .hint { color: var(--ink2); font-size: 11.5px; }
+  .cfDlg .cfSw { display: inline-block; min-width: 44px; height: 18px; line-height: 18px; padding: 0 4px; border: 1px solid var(--line); border-radius: 4px; text-align: center; font-size: 12px; }
+  .cfMgr { width: 660px; }
+  .cfMgr .cfList { max-height: 320px; overflow: auto; display: flex; flex-direction: column; gap: 2px; }
+  .cfMgr .cfRow { flex-wrap: nowrap; }
+  .cfMgr .cfD { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cfMgr .cfN { width: 18px; color: var(--ink2); text-align: right; }
+  #grid td .cv .cfi { font-style: normal; flex: none; }
+  #grid td.gsp { outline: 2px solid rgba(26,115,232,.75); outline-offset: -2px; }  /* 이동 옵션이 찾은 칸(sheetx.js gsMarks) */
   #grid td.dvx > .cv::before { content: ""; position: absolute; top: 0; left: 0; width: 0; height: 0; border-top: 6px solid #E5484D; border-right: 6px solid transparent; pointer-events: none; }  /* 목록에 없는 값 - 왼쪽 위(오른쪽 위 = 메모 · 댓글). 칸(td)이 기준이라 .cv 가 자르지 않는다 */
   #tabs { align-items: center; gap: 2px; padding: 3px 8px; background: var(--card); border-top: 1px solid var(--line); min-height: 34px; overflow-x: auto; }
   #tabs button.t { border: 0; background: none; border-radius: 0 0 8px 8px; padding: 4px 14px; white-space: nowrap; color: var(--ink2); }
@@ -315,10 +340,10 @@
 <main>
   <div id="center">
     <!-- 도구줄 · 수식 줄은 가운데 칸의 위(슬라이드의 가운데 칸과 같은 구조) - 옆 패널은 머리줄 아래부터 끝까지 -->
-<div id="tools"><!-- data-prio = 좁을 때 남는 차례(클수록 오래 · 공용 nexa-shell.js planOverflow - 페이지 · 슬라이드와 같은 규칙 PG-128): 10 글자 서식(B/I/U/S · 글자색 · 배경) · 9 크기 · 8 글꼴 · 정렬(왼/가/오) · 7 표시 형식 · 줄바꿈 · 6 ↶↷ · % · 쉼표 · 5 색 지우기 · 자릿수 · 테두리 · 4 병합 · 행·열 · 3 틀 고정 · 2 눈금선 · 1 셀 스타일 - 글자 서식 · 색 · 크기 · 정렬 · 분리형 테두리는 sheet.js 가 만들며 붙인다 -->
+<div id="tools"><!-- data-prio = 좁을 때 남는 차례(클수록 오래 · 공용 nexa-shell.js planOverflow - 페이지 · 슬라이드와 같은 규칙 PG-128): 10 글자 서식(B/I/U/S · 글자색 · 배경) · 9 크기 · 8 글꼴 · 정렬(왼/가/오) · 7 표시 형식 · 줄바꿈 · 들여쓰기 ⇤⇥(한 묶음 data-tie) · 6 ↶↷ · % · 쉼표 · 5 색 지우기 · 자릿수 · 테두리 · 4 병합 · 행·열 · 3 틀 고정 · 2 눈금선 · 1 셀 스타일 - 글자 서식 · 색 · 크기 · 정렬 · 분리형 테두리는 sheet.js 가 만들며 붙인다 -->
   <!-- 실행 취소 · 다시 실행 = 도구줄 맨 앞(페이지와 같은 자리 · 같은 아이콘 · 같은 문구). 머리줄에 있던 것을 옮겼다 - id 는 그대로 -->
   <button class="ib" id="undoBtn" data-prio="6" title="실행 취소 (Ctrl+Z)" disabled>↶</button>
-  <button class="ib" id="redoBtn" data-prio="6" title="다시 실행 (Ctrl+Y)" disabled>↷</button>
+  <button class="ib" id="redoBtn" data-prio="6" data-tie title="다시 실행 (Ctrl+Y)" disabled>↷</button>
   <span class="vsep" id="undoSep"></span>
   <!-- 굵게 · 기울임 · 밑줄 · 취소선 = 공용 글자 서식 단추(nexa-format.js - 슬라이드·페이지와 같은 모양·순서). sheet.js init 가 실행 취소 구분선 바로 뒤에 넣는다 -->
   <select id="fontSel" data-prio="8" title="글꼴 - 문서 기본 · 제목/고정폭(글꼴 세트의 역할) · 글꼴 이름"></select>
@@ -329,12 +354,14 @@
   <span class="vsep"></span>
   <span id="alBtns" style="display:contents"></span><!-- 정렬 단추 - 공용 NexaFormat.alignHtml -->
   <button class="ib" data-t="wrap" data-prio="7" title="줄바꿈">↵</button>
+  <button class="ib" data-t="indDec" data-prio="7" title="내어쓰기 - 들여쓰기 한 단계 줄임">⇤</button>
+  <button class="ib" data-t="indInc" data-prio="7" data-tie title="들여쓰기 - 한 단계 늘림(셀 서식에서 회전 · 세로 쌓기 · 셀에 맞춤)">⇥</button>
   <span class="vsep"></span>
   <select id="fmtSel" data-prio="7" title="표시 형식"></select>
   <button class="ib" data-nf="pct" data-prio="6" title="백분율 (Ctrl+Shift+%)">%</button>
   <button class="ib" data-nf="comma" data-prio="6" title="쉼표 스타일 - 천 단위 구분 (Ctrl+Shift+!)">,</button>
   <button class="ib" data-nf="inc" data-prio="5" title="자릿수 늘림">.0+</button>
-  <button class="ib" data-nf="dec" data-prio="5" title="자릿수 줄임">.0−</button>
+  <button class="ib" data-nf="dec" data-prio="5" data-tie title="자릿수 줄임">.0−</button>
   <span class="vsep"></span>
   <button class="ib" data-t="merge" data-prio="4" title="셀 병합 / 병합 해제">⊞ 병합</button>
   <button class="ib" data-t="rowcol" data-prio="4" title="행·열 삽입·삭제">행·열 ▾</button>
@@ -342,15 +369,17 @@
   <span class="vsep"></span>
   <button class="ib" data-t="border" data-prio="5" title="테두리 - 모든·바깥·아래·없음">▦ 테두리 ▾</button>
   <button class="ib" data-t="grid" data-prio="2" title="눈금선 보이기/숨기기(이 탭)">＃ 눈금선</button>
+  <button class="ib" data-t="chart" data-prio="2" title="차트 넣기 - 고른 범위(한 칸이면 이어진 데이터)로 · 첫 행 = 계열 이름 · 첫 열 = 범주">📊 차트 ▾</button>
   <span class="vsep" id="styleSep" hidden></span>
   <select id="styleSel" data-prio="1" title="테마 셀 스타일 - 고른 범위에 적용(셀에 직접 준 서식이 이긴다)" hidden></select>
 </div>
 <div id="fbar">
   <input id="nameBox" title="셀 주소 - B3 · B2:D5 를 적고 Enter 로 이동" spellcheck="false">
   <span class="fx">fx</span>
-  <span id="fxWrap"><div id="fxHl" aria-hidden="true"></div><textarea id="fxIn" rows="1" spellcheck="false" autocomplete="off" aria-label="수식 입력줄" placeholder="값 또는 = 로 시작하는 수식"></textarea></span>
+  <!-- 초점 차례(PG-199): 이름 칸 → 쉐브론 → 줄 수 띠(펼침) → 입력줄. 입력줄의 Tab 은 칸 확정 · 이동이라 그 뒤에 두면 닿지 않는다 - 쉐브론은 CSS order 로 오른쪽 끝에 보인다 -->
   <button type="button" class="ib" id="fxTog" aria-controls="fxIn" aria-expanded="false" title="수식 입력줄 펼치기 (Ctrl+Shift+U)" aria-label="수식 입력줄 펼치기">▾</button>
-  <div id="fxSplit" title="끌어서 입력줄 높이 조절(줄 단위) · 두 번 눌러 3줄 · ↑ ↓ 키로도" hidden></div>
+  <div id="fxSplit" title="끌어서 입력줄 높이 조절(줄 단위) · 두 번 눌러 3줄 · ↑ ↓ 키로도" aria-label="수식 입력줄 높이(줄 수)" aria-controls="fxIn" hidden></div>
+  <span id="fxWrap"><div id="fxHl" aria-hidden="true"></div><textarea id="fxIn" rows="1" spellcheck="false" autocomplete="off" aria-label="수식 입력줄" placeholder="값 또는 = 로 시작하는 수식"></textarea></span>
 </div>
     <div id="gridWrap">
       <div id="gridIn">
@@ -426,6 +455,7 @@
 <script src="nexa-shape.js"></script><!-- 도형 모양 속성 칸 공용(페이지와 같은 것) -->
 <script src="nexa-live.js"></script><!-- 실시간 연결·함께 보는 사람(편집기와 같다) --><!-- 병합 저장·실행 취소(편집기와 같다) -->
 <script src="vba.js"></script><!-- VBA 사용자 함수 실행기(NexaVBA) -->
+<script src="nexa-numfmt.js"></script><!-- 표시 형식(엑셀 숫자 서식 코드) 엔진 NexaNumFmt - sheetcalc(TEXT) · sheet.js 보다 먼저 · 파이썬 numfmt.py 와 같은 규칙 -->
 <script src="sheetcalc.js"></script><!-- 수식 계산(NexaCalc) - Python sheet_calc 와 같은 규칙 -->
 <script src="nexa-format.js"></script><!-- 글자 서식 단추 공용(굵게 · 기울임 · 밑줄 · 취소선) -->
 <script src="nexa-dialog.js"></script><!-- 확인·입력 대화 상자 공용(브라우저 기본 창 대신) -->
@@ -438,7 +468,12 @@
 <script src="sheetcmt.js"></script><!-- 댓글의 셀 쪽 규칙(셀 키 cm) -->
 <script src="sheetborder.js"></script><!-- 칸 테두리(셀 키 bd) 규칙 - 읽기 · 쓰기(소유 칸 한 곳) · 겹침 -->
 <script src="sheetfxbar.js"></script><!-- 수식 입력줄 펼치기 · 접기 · 높이(엑셀과 같다 - sheet.js init 가 연결) -->
+<script src="sheetpoint.js"></script><!-- 수식 편집 중 칸 · 범위 고르기(엑셀 point 모드) 순수 규칙 - sheet.js onGridDown · onEditorKey 가 쓴다 -->
+<script src="render.js"></script><!-- 슬라이드 렌더 규칙 - 시트는 차트 그리기(Render.elChart · chartKinds)만 쓴다 -->
+<script src="sheetchart.js"></script><!-- 시트 차트(탭 drawings type chart) - 범위 → 데이터 · 그리기 · 넣기 · 속성 -->
+<script src="sheetfill.js"></script><!-- 자동 채우기 옵션 · 빠른 채우기 계산(NexaFill - 순수 · sheet.js 보다 먼저) -->
 <script src="sheet.js"></script>
+<script src="sheetfnargs.js"></script><!-- 수식 인수 도움말 자료 · 판정(NexaFnArgs - 함수 237개의 인수 · 값 제안 · 지금 인수 찾기) - sheetx.js 자동 완성 상자가 쓴다 -->
 <script src="sheetx.js"></script>
 <script src="sheetside.js"></script><!-- 패널 속성·기록·변경 탭 · 그림 메뉴 -->
 </body>

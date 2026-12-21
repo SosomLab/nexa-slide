@@ -26,7 +26,7 @@ PG = [
     dict(name="  (준비) 아주 넓은 창(2600) - 넘침 없음 · 원래 화면 순서를 적어 둠", cdp=SIZE(2600),
          js=PG0 + "window.__full=VISK(); window.__prio=Object.fromEntries(window.__full.map(k=>[k,PR(k)])); return J({n:window.__full.length,pop:POPK().length,full:window.__full});", dump=True),
     dict(name="① 넓은 창에서는 ⋯ 숨김 · 넘침 창 비어 있음 · 모든 단위에 data-prio · 크기 칸(.nx-size)은 #selFont 바로 뒤(06b001b)",
-         js=PG0 + "const m=MORE(); const noP=window.__full.filter(k=>window.__prio[k]==null); const F=window.__full, fi=F.indexOf('#selFont'); return (!m||m.hidden)&&POPK().length===0&&noP.length===0&&fi>=0&&F[fi+1]==='nx-size'||J({more:m&&!m.hidden,pop:POPK(),noP,afterFont:F[fi+1]});"),
+         js=PG0 + "const m=MORE(); const noP=window.__full.filter(k=>window.__prio[k]==null).concat(POPK().filter(k=>PR(k)==null)); const F=window.__full, fi=F.indexOf('#selFont'); return (!m||m.hidden)&&POPK().length===0&&noP.length===0&&fi>=0&&F[fi+1]==='nx-size'||J({more:m&&!m.hidden,pop:POPK(),noP,afterFont:F[fi+1]});"),
     dict(name="② 1384 창 - 보이는 것: 글꼴 · 크기 · 서식 묶음(#fmtMarks: B I U S x² x₂ · 글자색/형광 분리형) · 정렬 왼쪽 · 가운데 · 오른쪽(양쪽 맞춤 prio 7 은 폭에 따라) · prio 9 · 8 은 모두 보임",
          cdp=SIZE(1384),
          js=PG0 + "const s=SNAP(); window.__s1384=s; const P=window.__prio; const hid9=s.pop.filter(k=>P[k]>=8); const fm=q('#fmtMarks'); const fmVis=fm&&!POP().contains(fm); const marks=fm?[...fm.querySelectorAll('[data-mark]')].map(b=>b.dataset.mark):[];"
@@ -56,7 +56,16 @@ PG = [
 COMMON = r"""const TIE=(root)=>qa(root+' .nx-cb-main').filter(m=>{ const n=m.nextElementSibling; return !(n&&n.classList.contains('nx-cb-more')); }).map(m=>m.title||m.className);
 const NOOV=()=>{ const t=T(), cs=getComputedStyle(t), m=MORE(), mr=m&&!m.hidden?m.getBoundingClientRect().right:0, edge=t.getBoundingClientRect().right-(parseFloat(cs.paddingRight)||0)+0.5; return t.scrollWidth<=t.clientWidth+1&&mr<=edge; };
 const PSET=(s)=>s.map(k=>k+':'+PR(k));
-const RULE=(s)=>{ const v=s.vis.map(k=>PR(k)||0), h=s.pop.map(k=>PR(k)||0); return !h.length||!v.length||Math.min(...v)>=Math.max(...h); };
+const UW=(n)=>{ const cs=getComputedStyle(n); const w=cs.display==='contents'?[...n.children].reduce((a,c)=>a+c.getBoundingClientRect().width,0):n.getBoundingClientRect().width; return w+(parseFloat(cs.marginLeft)||0)+(parseFloat(cs.marginRight)||0); };
+const WREC=()=>{ const W={}; ITEMS().forEach(n=>{ const k=KEY(n); if(k==='sep') return; W[k]=Math.max(W[k]||0,UW(n)); }); window.__sw=W; return W; };
+const FREE=()=>{ const t=T(), cs=getComputedStyle(t), edge=t.getBoundingClientRect().right-(parseFloat(cs.paddingRight)||0), m=MORE(); let used=t.getBoundingClientRect().left; if(m&&!m.hidden) used=m.getBoundingClientRect().right; else ITEMS().forEach(n=>{ const r=n.getBoundingClientRect(); if(r.width>0) used=Math.max(used,r.right); }); return {free:edge-used, gap:parseFloat(cs.columnGap)||0}; };
+/* 도구줄 넘침 규칙(DP-P184 · planOverflow 설계): prio 낮은 것부터 ⋯ 로 숨기되, 남은 빈자리에는 들어가는 것 가운데 prio 가 가장 높은 좁은 단위를 되넣는다.
+   그래서 '보이는 최소 ≥ ⋯ 안 최대'가 깨질 수 있다 - 보이는 단위 v 가 ⋯ 안 최대보다 낮으면, v 보다 높은 prio 의 ⋯ 안 단위 h 가 모두
+   v 자리 + 빈자리에 들어가지 못할 만큼 넓을 때(W[h] > W[v] + free + gap)만 허용. 넓은 창(2600)에서 잰 폭 window.__sw 로 판정 */
+const RULEX=(s)=>{ const v=s.vis.map(k=>PR(k)||0), h=s.pop.map(k=>PR(k)||0); if(!h.length||!v.length||Math.min(...v)>=Math.max(...h)) return {ok:true}; const W=window.__sw; if(!W) return {ok:false,why:'폭 기록 없음'}; const hm=Math.max(...h), F=FREE(), bad=[];
+ s.vis.forEach(k=>{ const p=PR(k)||0; if(p>=hm) return; s.pop.forEach(x=>{ if((PR(x)||0)>p&&W[x]!=null&&W[k]!=null&&W[x]<=W[k]+F.free+F.gap+1) bad.push(k+'('+p+','+Math.round(W[k])+')<'+x+'('+PR(x)+','+Math.round(W[x])+')'); }); });
+ return {ok:!bad.length, bad:bad.slice(0,6), free:Math.round(F.free), gap:F.gap}; };
+const RULE=(s)=>RULEX(s).ok;
 """
 SKEY = r"""const KEY=(n)=>n.nodeType!==1?'#':(n.classList.contains('sep')||n.classList.contains('vsep')||/Sep$/.test(n.id))?'sep':n.id?('#'+n.id):n.dataset.markLast?('last:'+n.dataset.markLast):n.dataset.t?('t:'+n.dataset.t):n.dataset.nf?('nf:'+n.dataset.nf):n.classList.contains('nx-size')?'size':(n.title||n.className||n.tagName).slice(0,14);
 """
@@ -65,10 +74,10 @@ assert SH1.count("const KEY=") == 1
 SHW = lambda wd, cond, extra="": dict(
     name=f"⑨-{wd} 시트 창 {wd} - {extra} · 순서 유지 · 분리형 왼쪽+▾ 함께 · 가로로 넘치지 않음", cdp=SIZE(wd),
     js=SH1 + f"const s=SNAP(), F=window.__sfull; window.__ss=window.__ss||{{}}; window.__ss[{wd}]=s; const has=(k)=>s.pop.includes(k), vis=(k)=>s.vis.includes(k); const tie=TIE('#tools');"
-       f" return ({cond})&&RULE(s)&&inOrder(s.vis,F)&&inOrder(s.pop,F)&&!tie.length&&NOOV()||J({{tw:T().clientWidth,vis:PSET(s.vis),pop:PSET(s.pop),tie}});")
+       f" return ({cond})&&RULE(s)&&inOrder(s.vis,F)&&inOrder(s.pop,F)&&!tie.length&&NOOV()||J({{tw:T().clientWidth,vis:PSET(s.vis),pop:PSET(s.pop),tie,rule:RULEX(s)}});")
 SH = [
     dict(name="  (준비) 시트 아주 넓은 창(2600) - 원래 순서 기록", cdp=SIZE(2600),
-         js=SH1 + "window.__sfull=VISK(); return J({n:window.__sfull.length,pop:POPK().length,full:PSET(window.__sfull)});", dump=True),
+         js=SH1 + "window.__sfull=VISK(); WREC(); return J({n:window.__sfull.length,pop:POPK().length,full:PSET(window.__sfull)});", dump=True),
     dict(name="⑨ 시트 넓은 창 - ⋯ 없음 · 구분선 말고 모든 단위에 data-prio(sheetx 단추: 서식 복사 5 · 자동 합계 4 · 계산 ▾ 1(#xCalc - Σ 바로 뒤 · 2c3f548) · 정렬 3 · 데이터 2 · 찾기 1 - f8632dd) · 첫 로드 B I U S 가 #undoSep 바로 뒤(unpop)",
          js=SH1 + "const m=MORE(); const noP=ITEMS().filter(n=>KEY(n)!=='sep'&&n.dataset.prio==null&&!n.hidden).map(KEY); const xi=ITEMS().findIndex(n=>n.id==='xPaint'); const xs=ITEMS().slice(xi).filter(n=>KEY(n)!=='sep'&&!n.hidden).map(n=>+n.dataset.prio); const xc=q('#xCalc'); if(J(xs)!==J([5,4,1,3,2,1])||!xc||xc.previousElementSibling.textContent!=='Σ'||xc.nextElementSibling.id!=='xSort') return J({xs,xc:!!xc}); const u=q('#undoSep'); const after=[];let n=u&&u.nextElementSibling; for(let i=0;i<4&&n;i++,n=n.nextElementSibling) after.push(n.dataset.t);"
             " return (!m||m.hidden)&&POPK().length===0&&!noP.length&&J(after)===J(['b','i','u','s'])&&u.parentNode===T()||J({noP,after,pop:POPK()});"),
