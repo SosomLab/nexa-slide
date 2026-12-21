@@ -939,7 +939,7 @@
     return { r: 0, c: 0, off: true };
   }
   function renderGrid() {
-    const sh = sheet(), { rows, cols } = dims(sh); G.rows = rows; G.cols = cols;
+    const sh = sheet(), { rows, cols } = viewDims(sh); G.rows = rows; G.cols = cols;  // 개체 끝까지(viewDims - 문서는 그대로)
     G.colX = [HW]; for (let c = 0; c < cols; c++) G.colX.push(G.colX[c] + colW(sh, c));
     G.rowY = [HH]; for (let r = 0; r < rows; r++) G.rowY.push(G.rowY[r] + rowH(sh, r));
     const fz = effFz(sh);
@@ -1228,6 +1228,7 @@
         } else d = { type: "shape", ...g, shape: "rect", line: null, text: it.text || "", ...(it.rot ? { rot: it.rot } : {}) };  // 글 상자 - 테두리 · 채움 없는 사각형에 글
         sh.drawings.push(d); out.push(id);
       });
+      if (out.length) growDraws(sh, out);  // 개체 끝이 격자 밖이면 행 · 열을 늘린다(같은 실행 취소)
       if (!seq.length) return;
       let r0 = t0.r, c2 = t0.c;
       for (const s of seq) {
@@ -1295,6 +1296,7 @@
             if (why === "resize" && "flip" in r) { d.w = Math.round(r.x + r.w) - Math.round(r.x); d.h = Math.round(r.y + r.h) - Math.round(r.y); if (!d.w && !d.h) d.w = 1; }  // 선 끝점 - 두 끝을 따로 반올림(끌지 않은 끝이 1px 움직이지 않게)
             else if (why === "resize") { d.w = Math.round(r.w); d.h = Math.round(r.h); if (d.type === "shape" && SHAPE_LINES.includes(d.shape) && !d.w && !d.h) d.w = 1; }  // 선 - 한쪽은 0 이어도 되지만 둘 다 0 은 안 된다
           }
+          growDraws(sh, list.map((x) => x.id));  // 옮기기 · 크기 · 화살표 - 끝이 격자 밖이면 행 · 열을 늘린다(같은 실행 취소)
         });
       },
       remove: (ids) => { S.drawSel = new Set(ids); drawDelete(); },
@@ -1307,6 +1309,7 @@
             let n = 2, nid = `${id}-${n}`; while (have.has(nid)) nid = `${id}-${++n}`; have.add(nid);
             sh.drawings.push({ ...clone(d), id: nid, dx: (+d.dx || 0) + 16, dy: (+d.dy || 0) + 16 }); out.push(nid);  // 복제 거리 = 격자(8px) 두 칸(DR-P30 - 세 화면 같은 규칙)
           }
+          growDraws(sh, out);
         });
         S.drawSel = new Set(out); markDrawings(); renderReqTarget(); return out;
       },
@@ -1317,6 +1320,7 @@
         mutate(() => {
           sh.drawings = sh.drawings || [];
           for (const { id, d } of data) { let k = 2, nid = `${id}-${k}`; while (have.has(nid)) nid = `${id}-${++k}`; have.add(nid); sh.drawings.push({ ...clone(d), id: nid, dx: (+d.dx || 0) + 16 * n, dy: (+d.dy || 0) + 16 * n }); out.push(nid); }
+          growDraws(sh, out);  // 이 화면 · 다른 탭에서 복사 · 잘라 붙인 개체
         });
         S.drawSel = new Set(out); markDrawings(); renderReqTarget(); return out;
       },
@@ -1443,7 +1447,7 @@
     const d = { type: "shape", id: "shape" + n, shape: SHAPE_KINDS.includes(shape) ? shape : "rect", at: key(S.cur.r, S.cur.c), dx: 4, dy: 4, w: 160, h: 80 };
     if (SHAPE_LINES.includes(d.shape)) { d.h = 0; d.dy = 12; }  // 선·화살표 - 가로로 160px
     else if (text) { d.text = "글 상자"; d.fill = "#FFFFFF"; }
-    mutate(() => { (sh.drawings = sh.drawings || []).push(d); });
+    mutate(() => { (sh.drawings = sh.drawings || []).push(d); growDraws(sh, [d.id]); });
     S.drawSel = new Set([d.id]); markDrawings(); renderReqTarget();
   }
   /** 탭 그림(drawings) - 셀 at 의 왼쪽 위 + (dx, dy)px 에 w×h. 격자와 같이 움직이고, 누르면 그림 고르기(onGridDown) */
@@ -1819,6 +1823,38 @@
   function growSize(sh, r, c) {
     const d = dims(sh); if (r < d.rows && c < d.cols) return;
     sh.size = { rows: Math.max(d.rows, r + 1), cols: Math.max(d.cols, c + 1) };
+  }
+  // ---- 개체(그림 · 도형 · 글 상자 · 차트)가 격자 밖으로 나가면 행 · 열을 늘린다 - 순수 계산은 drawNeed(sheet_pic_ux_check.js 가 떼어 시험)
+  const SHEET_MAX = { rows: 1048576, cols: 16384 };  // 엑셀 한 장의 최대 행 · 열
+  /** 개체 끝이 든 칸 + 여유(아래 2행 · 오른쪽 1열)까지 덮는 격자 크기 → { rows, cols, over }(over = 한도 max 에 걸려 다 덮지 못함).
+   *  p = 매인 칸 {r, c} · d = 개체(dx · dy · w · h - 선 · 화살표는 0 도 그대로 · 나머지는 그리기와 같은 기본 120 × 60 · 차트 480 × 288) · colW(c) · rowH(r) = 열 너비 · 행 높이(px · 숨김 0) */
+  function drawNeed(p, d, colW, rowH, max) {
+    const ln = d.type === "shape" && (d.shape === "line" || d.shape === "arrow"), ch = d.type === "chart";
+    const w = ln ? Math.max(0, +d.w || 0) : Math.max(ch ? 40 : 1, +d.w || (ch ? 480 : 120)), h = ln ? Math.max(0, +d.h || 0) : Math.max(ch ? 40 : 1, +d.h || (ch ? 288 : 60));
+    const walk = (i, px, size, n) => { while (px > size(i) && i < n - 1) { px -= size(i); i++; } return i; };  // 칸 i 의 왼쪽(위)에서 px 떨어진 끝이 든 칸 - 경계에 딱 닿으면 그 칸
+    const r = walk(p.r, Math.max(0, (+d.dy || 0) + h), rowH, max.rows), c = walk(p.c, Math.max(0, (+d.dx || 0) + w), colW, max.cols);
+    const R = r + 1 + 2, C = c + 1 + 1;
+    return { rows: Math.min(max.rows, R), cols: Math.min(max.cols, C), over: R > max.rows || C > max.cols };
+  }
+  /** 개체 ids(없으면 모두)의 끝 + 여유까지 문서 격자(size)를 늘린다 - 개체를 넣기 · 옮기기 · 크기 바꾸기 하는 mutate 안에서 불러 실행 취소 한 단계로. 한도에 걸리면 알림 */
+  function growDraws(sh, ids) {
+    const want = ids ? new Set([...ids].map(String)) : null; let over = false;
+    for (const [i, d] of (sh.drawings || []).entries()) {
+      if (!d || (want && !want.has(drawId(d, i)))) continue;
+      const p = parseRef(d.at || "A1"); if (!p) continue;
+      const n = drawNeed(p, d, (c) => colW(sh, c), (r) => rowH(sh, r), SHEET_MAX);
+      growSize(sh, n.rows - 1, n.cols - 1); if (n.over) over = true;
+    }
+    if (over) toast(`개체가 시트 한도(행 ${SHEET_MAX.rows.toLocaleString()} · 열 ${SHEET_MAX.cols.toLocaleString()})를 넘어 끝까지 행 · 열을 늘리지 못했습니다`, 4000);
+  }
+  /** 화면에 그릴 격자 크기 - dims 에 개체 끝 + 여유를 더한다(문서를 고치지 않는다: 이미 격자 밖으로 나간 그림 · 가져온 XLSX 그림이 가려지지 않게) */
+  function viewDims(sh) {
+    let { rows, cols } = dims(sh);
+    for (const d of sh.drawings || []) {
+      const p = d && parseRef(d.at || "A1"); if (!p) continue;
+      const n = drawNeed(p, d, (c) => colW(sh, c), (r) => rowH(sh, r), SHEET_MAX); rows = Math.max(rows, n.rows); cols = Math.max(cols, n.cols);
+    }
+    return { rows, cols };
   }
   // ---------------------------------------------------------------- 수식 편집 중 칸 · 범위 고르기(Excel point 모드 - 순수 규칙은 sheetpoint.js NexaSheetPoint)
   // 편집 글을 받는 입력칸 = 수식 입력줄에 초점이 있으면 입력줄, 아니면 칸 안 편집기. 넣은 참조는 S.edit.point {s, e, text, a, b, kind} 로 기억한다
@@ -2401,10 +2437,10 @@
       "-",
       { label: "숨기기 및 숨기기 취소", sub: [{ label: "행 숨기기", key: "Ctrl+9", act: () => { if (SX) SX.hide("r", true); } }, { label: "열 숨기기", key: "Ctrl+0", act: () => { if (SX) SX.hide("c", true); } },
         { label: "행 숨기기 취소(고른 범위와 그 옆)", act: () => { if (SX) SX.hide("r", false); } }, { label: "열 숨기기 취소(고른 범위와 그 옆)", act: () => { if (SX) SX.hide("c", false); } }] },
-      { label: "끝에 더", sub: [{ label: "끝에 행 20개 더", act: () => addRows(20) }, { label: "끝에 열 5개 더", act: () => mutate(() => { const sh = sheet(), d = dims(sh); sh.size = { rows: d.rows, cols: d.cols + 5 }; }) }] },
+      { label: "끝에 더", sub: [{ label: "끝에 행 20개 더", act: () => addRows(20) }, { label: "끝에 열 5개 더", act: () => mutate(() => { const sh = sheet(), d = viewDims(sh); sh.size = { rows: d.rows, cols: d.cols + 5 }; }) }] },
     ]);
   }
-  function addRows(n) { mutate(() => { const sh = sheet(), d = dims(sh); sh.size = { rows: d.rows + n, cols: d.cols }; }); }
+  function addRows(n) { mutate(() => { const sh = sheet(), d = viewDims(sh); sh.size = { rows: d.rows + n, cols: d.cols }; }); }  // 보이는 끝(개체 끝까지 그린 격자) 아래에 n 행
   function toggleFreeze() {
     mutate(() => { const sh = sheet(); if (sh.freeze) delete sh.freeze; else if (S.cur.r || S.cur.c) sh.freeze = key(S.cur.r, S.cur.c); else toast("고정할 경계의 오른쪽 아래 셀(예: A2 = 1행 고정)을 고른 뒤 누르세요"); });
   }
@@ -3628,7 +3664,7 @@
       added.push({ type: "image", id: "pic" + Date.now().toString(36) + added.length, src: r.src, at, dx: added.length * 16, dy: added.length * 16, w, h });
     }
     if (!added.length) return true;
-    mutate(() => { const sh = sheet(); sh.drawings = [...(sh.drawings || []), ...added]; });
+    mutate(() => { const sh = sheet(); sh.drawings = [...(sh.drawings || []), ...added]; growDraws(sh, added.map((d) => d.id)); });  // 그림 아래에 행이 모자라면 늘린다(같은 실행 취소)
     S.drawSel = new Set(added.map((d) => d.id)); markDrawings(); renderReqTarget();
     toast(`그림 ${added.length}개를 ${at} 에 넣었습니다 - 끌어 옮기기 · 모서리로 크기 · Delete 로 지우기`);
     return true;
@@ -3642,7 +3678,7 @@
       added.push({ type: "image", id: "pic" + Date.now().toString(36) + added.length, src, at, dx: added.length * 16, dy: added.length * 16, w, h });
     }
     if (!added.length) return false;
-    mutate(() => { const sh = sheet(); sh.drawings = [...(sh.drawings || []), ...added]; });
+    mutate(() => { const sh = sheet(); sh.drawings = [...(sh.drawings || []), ...added]; growDraws(sh, added.map((d) => d.id)); });  // 그림 아래에 행이 모자라면 늘린다(같은 실행 취소)
     S.drawSel = new Set(added.map((d) => d.id)); markDrawings(); renderReqTarget();
     toast(`그림 ${added.length}개를 ${at} 에 넣었습니다 - 끌어 옮기기 · 모서리로 크기 · Delete 로 지우기`);
     return true;
@@ -4047,7 +4083,7 @@
   window.NexaSheet = { S, TH, VB, ready: () => document.body.dataset.ready === "1", copyHtml, parseHtmlTable, pasteHtml, setZoom, zoom: () => Z, numFmt, bumpFmt, insertLink, formatDialog, drawDelete, autoFitCols, lastCell, noteEdit, insertImages, vbaOpen, vbaApply, macroAsk, exportXlsx, colorGroups, effCell, bdSides, fillVars, comments: () => CMT, reload: reloadExternal, applyVersion, recalc, calcNow, setCalcMode, calcMode: () => (calcManual() ? "manual" : "auto"), calcNeed: () => CALCM.need, parseFormula, display, fmtShow, fmtNumber, parseNumberText, shiftFormula, setInput, parseTsv, fillSeries, fillTarget,
     // 엑셀 기능 모듈(sheetx.js)이 쓰는 안쪽 함수 - 격자·선택·고치기(실행 취소·저장 포함)
     x: { selMix, shiftAxis, G, sheet, key, parseRef, colHidden, rowHidden, rectOf, colIndex, parseRange, rangeName, colName, cellObj, putCell, mutate, renderAll, renderSel, selectRange, selectCell, clampRange, eachCell, toggleOn, toast, openMenu,
-      endEdit, startEdit, focusGrid, pasteText, scrollIntoView, growSize, clone, ED, esc,
+      endEdit, startEdit, focusGrid, pasteText, scrollIntoView, growSize, growDraws, viewDims, drawNeed, clone, ED, esc,
       // 패널 속성·기록·변경 탭(sheetside.js)
       api, TAB, LS, FMTS, ai: { hl: () => AI.hl, diff: (rid) => AI.diff[rid], load: loadAiDiff, show: showAi, undo: aiUndo }, placeParts, mergeAt, styleOf, defSize, rawText, normSheet, setupVba, place, drawId, drawPick, markDrawings, drawDelete, assetUrl, inRange, switchTab, save, snapshot, afterChange, setZoomRef: () => Z } };
   // 뒤에 실리는 모듈(sheetx.js · sheetside.js)까지 다 실린 뒤에 시작한다 - 응답이 스크립트보다 먼저 오면 초기화가 중간에 죽었다

@@ -780,6 +780,7 @@
     [/^개체 (\d+)개를 붙였습니다 - (\d+)개는 화면 사이에 옮길 수 없는 종류(?:\((.+)\))?라 뺐습니다$/, (m, a, b, k) => `Pasted ${a} object(s) - left out ${b} of a kind that cannot move between screens${k ? ` (${k})` : ""}`],
     [/^그림 (\d+)개를 넣었습니다$/, "Inserted $1 pictures"],
     [/^그림 (\d+)개를 (\S+) 에 넣었습니다 - 끌어 옮기기 · 모서리로 크기 · Delete 로 지우기$/, "Inserted $1 picture(s) at $2 - drag to move · corners to resize · Delete to remove"],
+    [/^개체가 시트 한도\(행 ([\d,]+) · 열 ([\d,]+)\)를 넘어 끝까지 행 · 열을 늘리지 못했습니다$/, "The object goes past the sheet limit ($1 rows · $2 columns) - could not add rows · columns to its end"],  // sheet.js growDraws
     [/^행\/열을 바꿔 붙이며 수식 (\d+)개는 값으로 붙였습니다$/, "Transposed - pasted $1 formula(s) as values"],  // PG-165 sheet.js spLost
     [/^표 칸에 붙였습니다 - 바꾸지 못한 것: (.+)$/, (m, a) => "Pasted into the table cells - could not keep: " + a.split(" · ").map((x) => (x === "병합" ? "merged cells" : x === "그림" ? "pictures" : x === "칸 서식" ? "cell formatting" : t(x))).join(" · ")],  // PG-158 · F14 page.js pasteGrid
     [/^PowerPoint 도형을 붙였습니다 - 바꾸지 못한 것: (.+)$/, (m, a) => "Pasted the PowerPoint shapes - could not convert: " + a.split(" · ").map(t).join(" · ")],  // 묶음 = 종류 이름 목록 → 조각 번역

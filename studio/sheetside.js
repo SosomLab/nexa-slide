@@ -179,7 +179,10 @@
   /** 고른 그림마다 fn(d) - 고친 그림은 id 를 남긴다(요청 대상이 그대로이게) */
   function drawEdit(fn) {
     const x = X(), ids = new Set(N().S.drawSel || []);
-    x.mutate(() => { const sh = x.sheet(); (sh.drawings || []).forEach((d, i) => { const id = x.drawId(d, i); if (!ids.has(id)) return; if (!d.id) d.id = id; fn(d); }); });
+    x.mutate(() => {
+      const sh = x.sheet(); (sh.drawings || []).forEach((d, i) => { const id = x.drawId(d, i); if (!ids.has(id)) return; if (!d.id) d.id = id; fn(d); });
+      if (x.growDraws) x.growDraws(sh, ids);  // 크기 · 배율 · 고정 칸 · 칸 안 위치 · 원래 크기 · 자르기로 끝이 격자 밖이면 행 · 열을 늘린다(같은 실행 취소)
+    });
   }
   function drawChange(k, t) {
     const x = X(), S = N().S;
@@ -231,6 +234,7 @@
       const sh = x.sheet(), have = new Set((sh.drawings || []).map(x.drawId)), out = [];
       x.mutate(() => {
         for (const [id, d] of list) { let n = 2, nid = `${id}-${n}`; while (have.has(nid)) nid = `${id}-${++n}`; have.add(nid); const c = { ...x.clone(d), id: nid, dx: (+d.dx || 0) + 16, dy: (+d.dy || 0) + 16 }; sh.drawings.push(c); out.push(nid); }
+        if (x.growDraws) x.growDraws(sh, out);
       });
       S.drawSel = new Set(out); x.markDrawings(); x.toast(`그림 ${out.length}개를 복제했습니다`);
     }
