@@ -1913,6 +1913,10 @@
   function ptLive() { const el = edIn(), p = S.edit && S.edit.point; return !!(p && PT() && PT().pointLive(p, el.value, el.selectionStart, el.selectionEnd)); }
   /** 지금 칸 · 머리를 누르면(화살표를 누르면) 참조를 넣는가 */
   function canPoint() { if (!S.edit || !PT()) return false; const el = edIn(); return ptLive() || PT().canRef(el.value, el.selectionStart, el.selectionEnd); }
+  /** 칸을 누르면 바꿀 참조(Excel - 캐럿이 참조 바로 뒤 · 안 · 참조를 골라 둔 채) - sheetpoint refAt. point 가 살아 있으면 그쪽 규칙이라 null */
+  function refHit() { if (!S.edit || !PT() || !PT().refAt || ptLive()) return null; const el = edIn(); return PT().refAt(el.value, el.selectionStart, el.selectionEnd); }
+  /** 마우스로 칸 · 머리를 누르면 참조를 넣거나 바꾸는가 - 화살표(pointKey)는 canPoint 만(참조 뒤의 화살표는 전과 같이 확정 이동 · 캐럿 이동) */
+  function canPointClick() { return canPoint() || !!refHit(); }
   /** 편집 글을 바꾸고 커서를 놓는다 - 입력칸 둘(칸 안 · 입력줄)을 같은 글로 */
   function edSet(text, pos) {
     const el = edIn(), e = ED(), fx = $("#fxIn");
@@ -3526,7 +3530,7 @@
     const rzc = e.target.closest("[data-rzc]"), rzr = e.target.closest("[data-rzr]");
     if (rzc || rzr) { e.preventDefault(); startResize(e, rzc ? "c" : "r", +(rzc || rzr).dataset[rzc ? "rzc" : "rzr"]); return; }
     const td = e.target.closest("td[data-r]"), thc = e.target.closest("th[data-col]"), thr = e.target.closest("th[data-row]");
-    if (e.target.closest("th.corner")) { e.preventDefault(); if (e.button === 0 && canPoint()) return; S.anchor = { r: 0, c: 0 }; S.sel = { r1: 0, c1: 0, r2: G.rows - 1, c2: G.cols - 1 }; renderSel(); focusGrid(); return; }
+    if (e.target.closest("th.corner")) { e.preventDefault(); if (e.button === 0 && canPointClick()) return; S.anchor = { r: 0, c: 0 }; S.sel = { r1: 0, c1: 0, r2: G.rows - 1, c2: G.cols - 1 }; renderSel(); focusGrid(); return; }
     const im2 = e.button === 2 && e.target.closest("#draws .drw");
     if (im2) { if (S.edit) endEdit(true); if (!(S.drawSel && S.drawSel.has(im2.dataset.did))) drawPick(im2.dataset.did, false); return; }  // 그림 오른쪽 클릭 - 고르고 그림 메뉴(gridMenu)
     if (e.button === 2) {  // 오른쪽 클릭 - 선택 밖이면 그 셀로 옮기고 메뉴
@@ -3542,16 +3546,18 @@
       }
       return;
     }
-    if (td && td.classList.contains("cm") && !canPoint() && cmMarkHit(td, e)) {  // 댓글 표지(칸 오른쪽 위)를 눌렀다 - 그 칸을 고르고 패널의 그 스레드로(슬라이드 · 페이지의 표지와 같다)
+    if (td && td.classList.contains("cm") && !canPointClick() && cmMarkHit(td, e)) {  // 댓글 표지(칸 오른쪽 위)를 눌렀다 - 그 칸을 고르고 패널의 그 스레드로(슬라이드 · 페이지의 표지와 같다)
       const t = SC.cmOf(sheet().cells[key(+td.dataset.r, +td.dataset.c)]);
       if (t && CMT) { e.preventDefault(); if (S.edit) endEdit(true); selectCell(+td.dataset.r, +td.dataset.c); focusGrid(); cmSel.last = t.id; CMT.focus(t.id); return; }
     }
-    if ((td || thc || thr) && e.button === 0 && canPoint()) {  // 수식 편집 중 참조 자리 - 누른 칸(열 · 행 머리)의 주소를 넣고 끄는 동안 범위로(Excel point). 초점은 편집하던 입력칸(칸 안 · 입력줄)에 그대로
+    if ((td || thc || thr) && e.button === 0 && canPointClick()) {  // 수식 편집 중 참조 자리 - 누른 칸(열 · 행 머리)의 주소를 넣고 끄는 동안 범위로(Excel point). 초점은 편집하던 입력칸(칸 안 · 입력줄)에 그대로
       e.preventDefault();
       const kind = td ? "cell" : thc ? "col" : "row";
       const at = (el) => kind === "cell" ? { r: +el.dataset.r, c: +el.dataset.c } : kind === "col" ? { r: 0, c: +(el.dataset.col ?? el.dataset.c) } : { r: +(el.dataset.row ?? el.dataset.r), c: 0 };
-      const a = at(td || thc || thr), p = S.edit.point, el = edIn();
-      const how0 = PT().clickHow(ptLive(), e.shiftKey, e.ctrlKey || e.metaKey, PT().inArgs(el.value, el.selectionStart));
+      const a = at(td || thc || thr), el = edIn(), hit = refHit(), args = PT().inArgs(el.value, el.selectionStart);
+      if (hit) S.edit.point = { s: hit.s, e: hit.e, text: el.value, a, b: a, kind };  // 캐럿 뒤 · 안 · 고른 참조를 바꿀 자리로(Excel) - 그 뒤는 point 규칙 그대로(이어 누름 · 끌기 · Shift · Ctrl)
+      const p = S.edit.point;
+      const how0 = hit ? ((e.ctrlKey || e.metaKey) && args ? "comma" : "replace") : PT().clickHow(ptLive(), e.shiftKey, e.ctrlKey || e.metaKey, args);
       const how = how0 === "extend" && p.kind !== kind ? "replace" : how0;  // 넓히기는 같은 꼴(칸 · 열 · 행)끼리만
       pointRef(a, a, kind, how);
       const pick = kind === "cell" ? "td[data-r]" : kind === "col" ? "th[data-col], td[data-c]" : "th[data-row], td[data-r]";
