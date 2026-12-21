@@ -124,6 +124,35 @@ const el = (o, id) => o.SL.elements.find((x) => x.id === id);
   const U = mkAdd(); U.add({ colW: [100, 100], rowH: [30, 30], rule: null, rows: [[{ t: "가", c: "#C00000" }, { t: "나", c: "#C00000" }], [{ t: "" }, { t: "다", c: "#C00000" }]] });
   const u = U.SL.elements[0];
   t("표 객체 ②s - 글 있는 모든 칸이 같은 명시색이면 style.color 로(빈 칸은 세지 않음) · 칸 color 없음", u.style.color === "#C00000" && u.rows.every((r) => r.cells.every((c) => typeof c === "string" || !("color" in c))), [u.style, u.rows]);
+  // PG-202 붙여넣은 표 선 - htmlTable 이 rule 없이 칸 선만 준 표(선이 섞인 표) = 격자 끔 · rule 없음 · 선 있는 변만 칸 bd · 아래 선 없는 칸은 B 없음(["", 0] - 본문 행 아래 기본 선을 이긴다)
+  const red = { c: "#FF0000", w: 1.33 }, all4 = (s) => ({ t: s, r: s, b: s, l: s }), cellsOf = (e) => e.rows.map((r) => r.cells);
+  const PA = mkAdd(); PA.add({ colW: [100, 100], rowH: [30, 30], rule: null, rows: [[{ t: "a", bd: all4(red) }, { t: "b" }], [{ t: "c" }, { t: "d" }]] });
+  const pa = PA.SL.elements[0], pac = cellsOf(pa);
+  t("PG-202 ⓐ 한 칸에만 선 - 격자 끔 · rule 없음 · 그 칸 네 변 · 나머지 칸은 아래 '없음'만", !("gridLines" in pa.style) && !("rule" in pa.style) && "TRBL".split("").every((k) => pac[0][0].bd[k][0] === "#FF0000" && pac[0][0].bd[k][1] > 0)
+    && [pac[0][1], pac[1][0], pac[1][1]].every((c) => JSON.stringify(c.bd) === JSON.stringify({ B: ["", 0] })), [pa.style, pac]);
+  const PB = mkAdd(); PB.add({ colW: [100, 100], rowH: [30, 30], rule: "#ECE8E8", rows: [[{ t: "a" }, { t: "b" }], [{ t: "c" }, { t: "d" }]] });
+  const pb = PB.SL.elements[0];
+  t("PG-202 ⓑ 모든 변 같은 선(rule 있음 · 칸 bd 없음) = 전과 같다(격자 켬 · rule · 칸 글만)", JSON.stringify(pb.style) === JSON.stringify({ header: false, size: 16, gridLines: true, rule: "#ECE8E8" }) && cellsOf(pb).every((r) => r.every((c) => typeof c === "string")), [pb.style, cellsOf(pb)]);
+  const PW = mkAdd(); PW.add({ colW: [100, 100], rowH: [30, 30], rule: "#000000", rows: [[{ t: "a" }, { t: "b", bd: { l: { w: 0 } } }], [{ t: "c", bd: { t: { w: 0 } } }, { t: "d", bd: { t: { w: 0 }, l: { w: 0 } } }]] });
+  const pw = PW.SL.elements[0];
+  t("PG-202 ⓑ' Word 꼴(rule + 선 없음 변만) = 전과 같다(격자 켬 · rule · 칸 bd 없음)", pw.style.gridLines === true && pw.style.rule === "#000000" && cellsOf(pw).every((r) => r.every((c) => typeof c === "string")), [pw.style, cellsOf(pw)]);
+  const PD = mkAdd(); PD.add({ colW: [100, 100], rowH: [30, 30, 30], rule: null, rows: [[{ t: "머리 가", bd: { b: { c: "#000000", w: 1.33 } } }, { t: "머리 나", bd: { b: { c: "#000000", w: 1.33 } } }], [{ t: "c" }, { t: "d" }], [{ t: "e" }, { t: "f" }]] });
+  const pd = PD.SL.elements[0], pdc = cellsOf(pd);
+  t("PG-202 ⓓ 머리 행 아래 선만 - 격자 끔 · 머리 칸 B 선 · 본문 칸 B 없음", !("gridLines" in pd.style) && !("rule" in pd.style) && pdc[0].every((c) => Object.keys(c.bd).join() === "B" && c.bd.B[0] === "#000000" && c.bd.B[1] > 0) && pdc.slice(1).every((r) => r.every((c) => JSON.stringify(c.bd) === JSON.stringify({ B: ["", 0] }))), [pd.style, pdc]);
+  const PN = mkAdd(); PN.add({ colW: [100, 100], rowH: [30, 30], rule: null, rows: [[{ t: "a", bd: all4({ w: 0 }) }, { t: "b" }], [{ t: "c" }, { t: "d" }]] });
+  const pn = PN.SL.elements[0];
+  t("PG-202 선이 하나도 없는 표(선 없음 · 모름뿐) = 전과 같다(격자 켬 · rule 없음 · 칸 bd 없음)", JSON.stringify(pn.style) === JSON.stringify({ header: false, size: 16, gridLines: true }) && cellsOf(pn).every((r) => r.every((c) => typeof c === "string")), [pn.style, cellsOf(pn)]);
+  // ⓔ 모든 변에 선 · 한 변만 굵음(htmlTable = rule #000000 + 그 변만 bd) → 격자 켬 · rule · 그 칸 B 만 bd - 0.26.8 변 해소로 그린 변이 원본과 같다(굵은 변 = 위 칸 B · 아래 칸 T 3px · 나머지 1px)
+  const PE = mkAdd(); PE.add({ colW: [100, 100], rowH: [30, 30], rule: "#000000", rows: [[{ t: "a", bd: { b: { c: "#000000", w: 3 } } }, { t: "b" }], [{ t: "c" }, { t: "d" }]] });
+  const pe = PE.SL.elements[0], pec = cellsOf(pe), ee = Render.tableEdges ? Render.tableEdges(pe).E : null, wOf = (v) => (v ? +v[1] : 0);
+  // 자리마다 보이는 선 = 맞닿은 두 값 가운데 있는 것(render.js 가 한 번만 그린다 - hSeg · vSeg)
+  const hS = (i, j) => (i === 0 ? ee[0][j].T : i === 2 ? ee[1][j].B : ee[i - 1][j].B || ee[i][j].T), vS = (i, j) => (j === 0 ? ee[i][0].L : j === 2 ? ee[i][1].R : ee[i][j - 1].R || ee[i][j].L);
+  const thinAll = ee && [[0, 0], [0, 1], [1, 1], [2, 0], [2, 1]].every(([i, j]) => wOf(hS(i, j)) === 1) && [0, 1].every((i) => [0, 1, 2].every((j) => wOf(vS(i, j)) === 1));
+  t("PG-202 ⓔ 한 변만 굵은 표 - 격자 켬 · rule #000000 · 그 칸 B 만 bd · 그린 변 = 굵은 변 3px(위 B · 아래 T) · 나머지 1px", pe.style.gridLines === true && pe.style.rule === "#000000" && Object.keys(pec[0][0].bd).join() === "B" && pec[0][0].bd.B[1] === 3
+    && typeof pec[0][1] === "string" && typeof pec[1][0] === "string" && (!ee || (wOf(ee[0][0].B) === 3 && wOf(ee[1][0].T) === 3 && thinAll)), [pe.style, pec, ee]);
+  // 그린 모습(Render.tableGrid + 맞닿은 변 해소) - ⓐ 선 없던 칸의 변은 그리지 않는다(전에는 rule 격자가 모든 칸에)
+  const ed = Render.tableEdges ? Render.tableEdges(pa).E : null, on = (v) => !!v && +v[1] > 0;
+  t("PG-202 ⓐ 그린 변 - 선 있는 칸의 네 변과 맞닿은 변만 · 오른쪽 아래 칸은 위 · 왼쪽 변도 없음", !ed || (on(ed[0][0].T) && on(ed[0][0].B) && on(ed[0][1].L) && on(ed[1][0].T) && !on(ed[1][1].T) && !on(ed[1][1].L) && !on(ed[1][1].B) && !on(ed[1][1].R) && !on(ed[0][1].R) && !on(ed[1][0].B)), ed);
 }
 { // 10) F2 표와 글이 섞인 HTML → 글 상자 · 표 객체를 차례대로 위에서 아래로(addHtmlParts) · 실행 취소 한 번 · 알림(빠진 그림 · 넘침)
   //     F1 다른 화면에서 온 서식 있는 표(공용 모형) → 표 객체(portableTable - 공용 NexaClip.tableObj · 배율)

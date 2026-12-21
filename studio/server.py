@@ -1264,15 +1264,21 @@ class H(BaseHTTPRequestHandler):
         tmp.parent.mkdir(parents=True, exist_ok=True)
         tmp.write_bytes(data)
         title = " ".join(str(b.get("title") or "").split())[:200] or Path(name).stem
+        out = OUT / "import" / f"{stem}-{i}"
         try:
-            code, log = run([sys.executable, str(STUDIO / "import_pptx.py"), str(tmp), "--deck", i, "--title", title, "--out", str(OUT / "import" / f"{stem}-{i}")], 300)
+            code, log = run([sys.executable, str(STUDIO / "import_pptx.py"), str(tmp), "--deck", i, "--title", title, "--out", str(out)], 300)
         finally:
             tmp.unlink(missing_ok=True)
         p = DECKS / f"{i}.json"
         if code != 0 or not p.exists():
             raise ValueError("PowerPoint 를 가져오지 못했다: " + ((log or "").strip().splitlines() or ["?"])[-1][:200])
         doc = json.loads(p.read_text(encoding="utf-8"))
-        return {"id": i, "title": doc.get("title") or title, "kind": "deck", "slides": len(doc.get("slides") or [])}
+        # 가져오며 버렸거나 바꾼 것(import_pptx 가 slides.json 의 warnings 에 적는다) - DOCX 가져오기와 같은 응답 키(빈 배열이어도 둔다 - 편집기는 키로 파일 가져오기를 가른다)
+        try:
+            warnings = [str(w)[:300] for w in (json.loads((out / "slides.json").read_text(encoding="utf-8")).get("warnings") or [])][:50]
+        except (OSError, ValueError, AttributeError):
+            warnings = []
+        return {"id": i, "title": doc.get("title") or title, "kind": "deck", "slides": len(doc.get("slides") or []), "warnings": warnings}
 
     def _import_docx(self, b):
         """Word 문서(.docx) → 페이지 문서(import_docx.py). 페이지 문서를 꺼 두지 않았을 때만."""

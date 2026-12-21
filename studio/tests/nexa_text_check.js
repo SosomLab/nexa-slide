@@ -110,7 +110,14 @@ eq("대괄호 꼴 - 링크가 있으면 링크만(깨진 글을 만들지 않고
    ["[[link:#2|가]]", "[[s2,bg:warn|가]]", true]);
 eq("색 + 형광 왕복 - [[색,bg:색|글]] 을 풀면 둘 다 남고 다시 적으면 같은 글(토큰 · hex · 굵게와 겹침)", ["[[s2,bg:warn|가]]", "앞 [[#c00000,bg:#fff59d|빨강 형광]] 뒤", "**[[s1,bg:s2|굵은 색 형광]]**"].map((m) => [J(P2(m).filter((r) => r.c).map((r) => [r.c, r.hl])), T.toMarkup(P2(m)) === m]),
    [[J([["s2", "warn"]]), true], [J([["#c00000", "#fff59d"]]), true], [J([["s1", "s2"]]), true]]);
-eq("표기에 없는 서식은 뺀다(글꼴·크기·윗주·각주 · 밑줄 종류)", T.markupRuns([{ t: "가", font: "mono", size: 12, ruby: "x", fn: "y", u: "double", b: true }]), [{ t: "가", b: true, u: true }]);
+eq("표기에 없는 서식은 뺀다(글꼴·윗주·각주 · 밑줄 종류) - 크기는 남는다([[sz:px|글]])", T.markupRuns([{ t: "가", font: "mono", size: 12, ruby: "x", fn: "y", u: "double", b: true }]), [{ t: "가", b: true, u: true, size: 12 }]);
+// 글자 단위 크기(feat/slide-para) - 편집 엔진 pt ↔ 표기 px([[sz:px|글]] · 색 · 형광 꼴 끝에 ,sz:px) · 링크와 겹치면 링크만
+eq("크기 표기 - 크기만 · 색 · 색+형광 · 형광 · 강조(==) · 링크", [T.toMarkup([{ t: "가", size: 18 }]), T.toMarkup([{ t: "가", size: 18, c: "s1" }]), T.toMarkup([{ t: "가", size: 11, c: "s1", hl: "s2" }]),
+  T.toMarkup([{ t: "가", size: 18, hl: "s2" }]), T.toMarkup([{ t: "가", size: 18, b: true, c: "primary" }]), T.toMarkup([{ t: "가", size: 18, link: "#2" }])],
+  ["[[sz:24|가]]", "[[s1,sz:24|가]]", "[[s1,bg:s2,sz:14.67|가]]", "[[bg:s2,sz:24|가]]", "==[[sz:24|가]]==", "[[link:#2|가]]"]);
+for (const rs of [[{ t: "가", size: 18 }, { t: "나" }], [{ t: "가", size: 10.5, c: "#c00000", b: true }], [{ t: "가", size: 11, hl: "s2", i: true }], [{ t: "x", size: 36, sup: true }, { t: "y", size: 36, b: true, c: "primary" }]])
+  eq("크기 왕복: " + J(rs), P2(T.toMarkup(rs)), T.markupRuns(rs));
+eq("크기 표기 풀기 - px → pt · 4자리 · 0 은 글자 그대로", [P2("[[sz:24|가]]"), P2("[[s1,bg:s2,sz:30|나]]"), RR.plain("[[sz:1000|다]] [[sz:|라]]")], [[{ t: "가", size: 18 }], [{ t: "나", c: "s1", hl: "s2", size: 22.5 }], "[[sz:1000|다]] [[sz:|라]]"]);
 // 글자처럼 놓인 그림(img 조각) - 글은 늘 U+FFFC 한 글자 · 이웃과 합치지 않음 · 서식이 번지지 않음 · 슬라이드 표기로 새지 않음
 const O = T.OBJ, IM = { src: "assets/a.png", w: 20 };
 const withImg = T.insertImage([{ t: "앞뒤", b: true }], 1, IM);
