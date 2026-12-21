@@ -11,7 +11,7 @@
  *     id: () => 문서 id, title: () => 문서 제목,
  *     before: async () => true|false   내보내기 전(편집 끝내기 · 저장) - false 면 그만둔다(알림은 편집기가)
  *   });
- *   EX.run({ query, busy, ext, done(data) → 글, fail, onStatus(r) → true 면 여기서 끝(편집기가 처리) })  → Promise<data|null>
+ *   EX.run({ query, body?, busy, ext, done(data) → 글, fail, onStatus(r) → true 면 여기서 끝(편집기가 처리) })  body = 요청 본문(JSON - 없으면 본문 없는 요청)  → Promise<data|null>
  *   EX.busy()                                 도는 중인가
  *   NexaExport.fileName(title, id, suffix)    받는 파일 이름(파일 이름에 못 쓰는 글자는 공백으로 - server.export_name 과 같은 규칙)
  */
@@ -29,7 +29,7 @@
       try {
         if (o.before && (await o.before()) === false) return null;
         const id = o.id();
-        const r = await o.api("POST", `/api/export/${encodeURIComponent(id)}${x.query || ""}`);
+        const r = await o.api("POST", `/api/export/${encodeURIComponent(id)}${x.query || ""}`, ...(x.body !== undefined && x.body !== null ? [x.body] : []));  // body = 화면 값(페이지 목차 쪽 번호 등) - 없으면 전과 같은 요청
         if (x.onStatus && x.onStatus(r) === true) return null;
         const d = r.data;
         if (!r.ok || !d || !d.url) { o.toast(`${x.fail || "내보내기 실패"}: ${(d && [d.error, d.log].filter(Boolean).join(" ")) || r.status}`, 8000); return null; }
