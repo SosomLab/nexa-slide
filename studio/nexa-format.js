@@ -12,7 +12,7 @@
 //   NexaFormat.alignHtml(keys, opts) · syncAlign(host, value) → 정렬 단추([data-align] - 세 화면 같은 그림) · SIZES · LINES · options(list, first, cur) → 크기 · 줄 간격 고르기 목록
 //   분리형 색 단추(워드 · PPT 방식 · NexaColor.button): html 의 opts.split = { hl: 형광 단추의 색 종류(기본 "hl" - 시트는 칸 배경이라 "cell"), ownBar } 이면 c · hl 이 단추 두 개 -
 //        왼쪽 [data-mark-last] = 마지막 색 바로 적용(종류 = 글자색 "text" · 형광 "hl" - 세 화면이 같은 기억) · 오른쪽 [data-mark] = 색 창(전과 같은 길 - pick). 창에서 고른 색이 다음 '마지막 색'
-//   NexaFormat.sizeHtml(o) · bindSize(host) · syncSize(sel) → 글자 크기 칸(숫자 입력 + ▲▼ + 목록 - 세 화면 같은 모양 · pt 로 보인다). 아래 주석
+//   NexaFormat.sizeHtml(o) · bindSize(host) · syncSize(sel) → 글자 크기 칸(숫자 입력 + ▲▼ + 목록 - 세 화면 같은 모양 · pt 로 보인다). 아래 주석 · scaleHtml(o) = 그림 배율 칸(같은 칸 둘 · %)
 //   NexaFormat.FONT_ROLES · fontHtml(o) · roleIn(v) → 글꼴 고르기(역할 키 = body · heading · mono - 세 화면 같은 이름 · 순서). 아래 주석
 (function (root) {
   "use strict";
@@ -110,6 +110,15 @@
     }, true);
   }
 
+  // ---- 그림 배율 칸(원본 대비 % - 세 화면 공용 마크업) = 크기 칸(sizeHtml) 둘: 가로 · 세로. ▲▼ = 목록(SCALES)의 다음 · 앞 값 · Enter = 바로 반영 · 목록 = 빠른 고르기(bindSize 그대로)
+  //   scaleHtml(o) → HTML. o: x · y(지금 % - 모르면 "") · attrX · attrY(목록 select 에 더할 속성 - 화면의 data-* · 다른 칸과 겹치지 않는 이름) · first(빈 값 글 - 원본을 아직 모를 때)
+  //   계산(% ↔ 크기 · 자르기 · 비율 고정)은 NexaObjects.scaleOf · sizeAtScale · 화면은 select 의 change 만 받는다(sizeHtml 과 같다)
+  const SCALES = [10, 25, 50, 75, 100, 150, 200, 300];
+  function scaleHtml(o = {}) {
+    const one = (attr, v, w) => sizeHtml({ attr, list: SCALES, value: v, min: 1, max: 1000, first: o.first || "", title: `${w} 배율(원본 대비 %)`, unit: "%" });
+    return `<div class="two nx-scale"><span>가로</span>${one(o.attrX || "", o.x, "가로")}<span>세로</span>${one(o.attrY || "", o.y, "세로")}</div>`;
+  }
+
   // ---- 글꼴 고르기(세 화면 같은 역할 키 · 순서 · 이름) - 역할 = 문서 · 덱의 글꼴 세트를 따르는 값
   //   FONT_ROLES = [[body, 본문 글꼴], [heading, 제목 글꼴], [mono, 고정폭 글꼴]] · roleIn(v) = 화면의 옛 역할 키를 공용 키로(페이지 title → heading)
   //   fontHtml(o) → <select>. o: id · attr · title · first(빈 값의 글 - false 면 빈 값 없음) · value(지금 값 - 역할 또는 이름) · mixed(섞임 - 고른 것 없이 '섞임') · names · base ·
@@ -199,5 +208,5 @@
   function sync(host, marks) { for (const el of host.querySelectorAll("[data-mark]")) el.classList.toggle("on", !!(marks || {})[el.dataset.mark]); }
 
   root.NexaFormat = { DEFS, VALUES, html, bind, sync, ALIGNS, alignHtml, syncAlign, SIZES, LINES, options, fontNames, fontFamily, fontOptions,
-    sizeHtml, bindSize, syncSize, FONT_ROLES, roleIn, fontHtml };
+    sizeHtml, bindSize, syncSize, SCALES, scaleHtml, FONT_ROLES, roleIn, fontHtml };
 })(typeof window !== "undefined" ? window : globalThis);

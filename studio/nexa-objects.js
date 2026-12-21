@@ -6,7 +6,7 @@
 //     · 크기 = 8방향 손잡이(선은 양 끝 · 손잡이를 하나만 쓰는 화면은 se), 그림은 모서리에서 비율 유지(Shift 로 풀기) · 도형은 Shift 로 비율 유지, 최소 크기
 //     · 화살표 = 한 걸음, Shift = 큰 걸음 · Delete/Backspace = 지우기 · Ctrl+D = 복제(어긋남은 어댑터 단위) · 잠긴 것은 옮기지도 지우지도 않는다
 //   좌표 단위(px · mm)와 매이는 대상(캔버스 · 문단 · 칸)은 문서 종류의 성격이라 어댑터가 맡는다 - 이 모듈은 "모델 단위의 사각형"만 다룬다.
-//   계산(DOM 없음): snap · resize · axisLock · inBox · nudge · guideSnap · naturalSize(그림 원래 크기) · HANDLES · textKey · textResult(개체 글 그 자리 편집)     (시험: tests/nexa_objects_check.js)
+//   계산(DOM 없음): snap · resize · axisLock · inBox · nudge · guideSnap · naturalSize(그림 원래 크기) · scaleOf · sizeAtScale(배율 % ↔ 크기) · HANDLES · textKey · textResult(개체 글 그 자리 편집)     (시험: tests/nexa_objects_check.js)
 //   붙이기: NexaObjects.attach(o) → { selection(), select(ids), clear(), refresh(), destroy() }
 //     o.layers        개체 요소가 든 레이어들(이벤트를 건다) · o.hit(target) → 개체 id | null(글 편집 중인 자리 등은 null)
 //     o.el(id)        그 개체의 요소 · o.rect(id) → {x,y,w,h}(모델 단위) · o.scale() → 화면 px ÷ 모델 단위
@@ -90,6 +90,22 @@
       return { w: cap(w, mw), h: cap(h, mh) };
     }
     return mm ? { w: rnd(w), h: rnd(h) } : { w, h };
+  }
+  /** 그림 배율(원본 대비 % - 세 편집기 공용). base = naturalSize 의 결과 {w, h}(자르기 반영 · 지금 크기와 같은 단위 px | mm) · w · h = 지금 크기 → { x, y }(% · 소수 1자리) | null(원본을 모름) */
+  function scaleOf(w, h, base) {
+    if (!base || !(+base.w > 0) || !(+base.h > 0)) return null;
+    const p = (a, b) => Math.round(((+a || 0) / b) * 1000) / 10;
+    return { x: p(w, +base.w), y: p(h, +base.h) };
+  }
+  /** 배율 → 크기(세 편집기 공용). cur = 지금 {w, h} · base = naturalSize 결과 · axis = 바꾼 칸 "x" | "y" · pct = 새 %(0 초과) ·
+   *  keep = 비율 고정(켜면 가로 · 세로 같은 % - 원본 비율로 돌아간다 · 끄면 바꾼 쪽만) · opts.digits = 반올림 자리(px 0 · mm 1 - 기본 0) · opts.min = 최소(기본 1) → { w, h } | null */
+  function sizeAtScale(cur, base, axis, pct, keep, opts = {}) {
+    pct = +pct;
+    if (!base || !(+base.w > 0) || !(+base.h > 0) || !(pct > 0) || !isFinite(pct)) return null;
+    const p = Math.pow(10, Math.max(0, opts.digits | 0)), mn = opts.min === undefined ? 1 : +opts.min, r = (v) => Math.max(mn, Math.round(v * p) / p), k = pct / 100;
+    if (keep) return { w: r(base.w * k), h: r(base.h * k) };
+    const c = cur || {};
+    return axis === "y" ? { w: r(+c.w || base.w), h: r(base.h * k) } : { w: r(base.w * k), h: r(+c.h || base.h) };
   }
   /** 변을 자리에 맞추는 크기 조절(슬라이드 규칙) - 끈 손잡이 쪽 변을 opt.place(v)(격자 등 · 없으면 그대로)에 맞춘 뒤 비율 규칙을 얹는다 → 정수 { x, y, w, h }.
    *  opt.keep = 비율 유지(resize 의 keep - 더 많이 끈 쪽 기준 · 자리에 맞추지 않는다) /
@@ -535,6 +551,6 @@
     };
   }
 
-  root.NexaObjects = { HANDLES, afterSay, snap, axisLock, inBox, bounds, align, distribute, reorder, moveBy, keyCmd, pick, marquee, marqueePick, nudge, resize, resizeRot, resizeEdges, snapEdges, naturalSize, guideSnap, attach, rotAngle, rotator, lineEnds, lineRect, moveEnd, headSwap, textKey, textResult };
+  root.NexaObjects = { HANDLES, afterSay, snap, axisLock, inBox, bounds, align, distribute, reorder, moveBy, keyCmd, pick, marquee, marqueePick, nudge, resize, resizeRot, resizeEdges, snapEdges, naturalSize, scaleOf, sizeAtScale, guideSnap, attach, rotAngle, rotator, lineEnds, lineRect, moveEnd, headSwap, textKey, textResult };
   if (typeof module !== "undefined" && module.exports) module.exports = root.NexaObjects;
 })(typeof window !== "undefined" ? window : globalThis);

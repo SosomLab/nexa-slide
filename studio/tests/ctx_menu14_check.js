@@ -91,22 +91,25 @@ const SHEET_OLD = [  // 0.26.0(8ca5d43) sheet.js gridMenu - 메모 있는 칸
   "잘라내기 [Ctrl+X]", "복사 [Ctrl+C]", "붙여넣기 [Ctrl+V]", "내용 지우기 [Delete]", "셀 서식… [Ctrl+1]", "서식 지우기",
   "새 댓글 [Ctrl+Alt+M]", "메모 고치기… [Shift+F2]", "메모 지우기", "그림 넣기…",
   "도형 넣기 - 사각형", "도형 넣기 - 둥근 사각형", "도형 넣기 - 타원", "도형 넣기 - 선", "도형 넣기 - 화살표", "글 상자 넣기",
-  "셀 병합", "행·열 삽입·삭제…", "이 범위에 AI 요청 남기기",
-  "링크… [Ctrl+K]",  // 6e48cb2 칸 링크(엑셀 칸 메뉴의 링크) - 처음 화면은 여전히 ≤ 14(메모 있는 칸 14)
+  "셀 병합", "삽입… [Ctrl++]", "삭제… [Ctrl+-]", "이 범위에 AI 요청 남기기",  // 하위 메뉴 '행·열 삽입·삭제…' → 엑셀 칸 메뉴와 같은 '삽입…' · '삭제…'(셀 삽입/삭제 창 - feat/sheet-rowcol-menu)
+  "링크… [Ctrl+K]",  // 6e48cb2 칸 링크(엑셀 칸 메뉴의 링크) - 처음 화면은 여전히 ≤ 14(메모 있는 칸 = '메모 ›' 묶음으로 14)
 ];
 {
   const src = fs.readFileSync(path.join(dir, "sheet.js"), "utf8");
-  const mk = (note) => {
-    const env = { S: { cur: { r: 0, c: 0 } }, CMT, sheet: () => ({ name: "Sheet1" }), rangeName: () => "A1:B2", key: (r, c) => r + "," + c, cellObj: () => (note ? { note: "메모" } : {}), mergeAt: () => null };
-    return run(`${cut(src, "gridMenuItems")}\nreturn gridMenuItems;`, env)({ r1: 0, c1: 0, r2: 1, c2: 1 }, { x: 1, y: 1 });
+  const mk = (note, g) => {
+    const env = { S: { cur: { r: 0, c: 0 } }, G: { rows: 100, cols: 26 }, CMT, sheet: () => ({ name: "Sheet1" }), rangeName: () => "A1:B2", key: (r, c) => r + "," + c, cellObj: () => (note ? { note: "메모" } : {}), mergeAt: () => null };
+    return run(`${cut(src, "selWhole")}\n${cut(src, "gridMenuItems")}\nreturn gridMenuItems;`, env)(g || { r1: 0, c1: 0, r2: 1, c2: 1 }, { x: 1, y: 1 });
   };
-  const plain = mk(false), noted = mk(true);
+  const plain = mk(false), noted = mk(true), rowsSel = mk(true, { r1: 2, c1: 0, r2: 3, c2: 25 });
   t(`시트 칸 처음 화면 ${topCount(plain)} ≤ 14`, topCount(plain) <= 14, topCount(plain));
-  t(`시트 칸(메모 있음 - '메모 지우기' 더) 처음 화면 ${topCount(noted)} ≤ 14`, topCount(noted) <= 14, topCount(noted));
-  t("시트 묶음 = 넣기", groups(noted).join() === "넣기", groups(noted));
+  t(`시트 칸(메모 있음 - '메모 ›' 묶음) 처음 화면 ${topCount(noted)} ≤ 14`, topCount(noted) <= 14, topCount(noted));
+  t(`시트 칸(행 전체 고름 · 메모 있음) 처음 화면 ${topCount(rowsSel)} ≤ 14`, topCount(rowsSel) <= 14, topCount(rowsSel));
+  t("시트 묶음 = 메모 없는 칸은 넣기 · 메모 있는 칸은 메모 · 넣기", groups(plain).join() === "넣기" && groups(noted).join() === "메모,넣기", [groups(plain), groups(noted)]);
   const now = flat(noted), miss = SHEET_OLD.filter((x) => !now.includes(x)), extra = now.filter((x) => !SHEET_OLD.includes(x));
   t("시트 옛 항목이 모두 그대로(문구 · 단축키 - 빠진 것 0 · 더 생긴 것 0)", !miss.length && !extra.length && now.length === SHEET_OLD.length, { miss, extra });
-  t("시트 처음 화면 = 잘라내기 · 복사 · 붙여넣기 · 새 댓글 · 메모 · 병합", ["잘라내기", "복사", "붙여넣기", "새 댓글", "메모 고치기…", "셀 병합"].every((k) => noted.some((x) => x && x.label === k)));
-  t("시트 '넣기 ›' 안 = 그림 · 도형 다섯 · 글 상자", (noted.find((x) => isBtn(x) && x.sub) || { sub: [] }).sub.filter(isBtn).length === 7);
+  t("시트 처음 화면 = 잘라내기 · 복사 · 붙여넣기 · 새 댓글 · 메모 · 병합 · 삽입… · 삭제…", ["잘라내기", "복사", "붙여넣기", "새 댓글", "메모", "셀 병합", "삽입…", "삭제…"].every((k) => noted.some((x) => x && x.label === k)) && plain.some((x) => x && x.label === "메모 넣기…"));
+  t("시트 '메모 ›' 안 = 메모 고치기… [Shift+F2] · 메모 지우기", JSON.stringify(flat((noted.find((x) => isBtn(x) && x.label === "메모") || { sub: [] }).sub)) === JSON.stringify(["메모 고치기… [Shift+F2]", "메모 지우기"]));
+  t("시트 '넣기 ›' 안 = 그림 · 도형 다섯 · 글 상자", (noted.find((x) => isBtn(x) && x.label === "넣기") || { sub: [] }).sub.filter(isBtn).length === 7);
+  t("시트 행 전체를 골랐으면 칸 메뉴도 '삽입' · '삭제'(창 없이 바로 - 엑셀과 같다)", ["삽입", "삭제"].every((k) => rowsSel.some((x) => x && x.label === k)) && !rowsSel.some((x) => x && x.label === "삽입…"));
 }
 process.exit(fail);

@@ -136,6 +136,12 @@ def tabs_check():
     check("탭 - 색 · 숨김(첫 탭도) · veryHidden · 머리글 · 확대 왕복", got == want, (got, want))
     wb = parts["xl/workbook.xml"]
     check("탭 - 첫 탭이 숨김이면 보이는 첫 탭이 활성(activeTab=1)", 'activeTab="1"' in wb and 'state="hidden"' in wb and 'state="veryHidden"' in wb, re.findall(r"<(?:workbookView|sheet) [^>]*>", wb))
+    # 탭마다 배율(sheet.js tabZoom · zoomPut - 100% 는 필드 없음) - 끝값 10 · 400 · 필드 없음 · 100 을 적어 둔 옛 문서 = 서로 다른 탭이 각자 왕복
+    zdoc = doc_of({"zoom": 10, "cells": {"A1": 1}}, {"zoom": 400, "cells": {"A1": 2}}, {"cells": {"A1": 3}}, {"zoom": 100, "cells": {"A1": 4}}, {"zoom": 75, "cells": {"A1": 5}})
+    ztabs, _, zparts = roundtrip(zdoc, "tabs-zoom.xlsx")
+    check("탭 배율 - 탭마다 왕복(10 · 400 · 없음 · 100 → 없음 · 75)", [t.get("zoom") for t in ztabs] == [10, 400, None, None, 75], [t.get("zoom") for t in ztabs])
+    check("탭 배율 - 100% 탭은 zoomScale 을 쓰지 않는다 · 다른 탭은 제 값", ["zoomScale" in zparts[f"xl/worksheets/sheet{i}.xml"] for i in range(1, 6)] == [True, True, False, False, True]
+          and 'zoomScale="75"' in zparts["xl/worksheets/sheet5.xml"], [re.findall(r'zoomScale="\d+"', zparts[f"xl/worksheets/sheet{i}.xml"]) for i in range(1, 6)])
     plain, _ = export(doc_of({"cells": {"A1": 1}}, {"hidden": True, "cells": {}}), "tabs-plain.xlsx")
     with zipfile.ZipFile(plain) as z:
         check("탭 - 두째 탭만 숨김이면 활성 그대로(activeTab 없음)", "activeTab" not in z.read("xl/workbook.xml").decode("utf-8"), "")

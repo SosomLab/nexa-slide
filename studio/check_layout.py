@@ -100,7 +100,7 @@ def text_extent(el):
     ind = ps["marL"] + max(0.0, ps["first"])
     widths = [text_width(ln, size, bold, mono) + ind if ind else text_width(ln, size, bold, mono) for ln in lines]
     n = sum(_wrap_count(ln, size, bold, mono, iw - ind if ind else iw) for ln in lines) if wrap else len(lines)
-    need_h = n * size * lh + (ps["before"] + ps["after"]) * len(lines) if ps["before"] or ps["after"] else n * size * lh
+    need_h = n * size * lh + ps["before"] * max(0, len(lines) - 1) + ps["after"] * len(lines) if ps["before"] or ps["after"] else n * size * lh  # 첫 문단 앞 간격 없음(PowerPoint)
     need_w = max(widths) if widths else 0
     cw = min(need_w, iw) if wrap else need_w
     ch = need_h

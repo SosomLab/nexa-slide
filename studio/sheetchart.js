@@ -139,7 +139,7 @@
     const d = { type: "chart", id: "chart" + n, chart: kinds().some((k) => k[0] === kind) ? kind : "column", range: x.rangeName(g), at: x.key(g.r1, g.c2 + 1), dx: 16, dy: 0, w: 480, h: 288 };
     if (!pie && g.c2 - g.c1 > g.r2 - g.r1) d.byRow = true;
     if (pie) d.labels = true;
-    x.mutate(() => { (sh.drawings = sh.drawings || []).push(d); });
+    x.mutate(() => { (sh.drawings = sh.drawings || []).push(d); if (x.growDraws) x.growDraws(sh, [d.id]); });  // 차트 끝이 격자 밖이면 행 · 열을 늘린다(같은 실행 취소)
     S.drawSel = new Set([d.id]); x.markDrawings();
     x.toast(`${d.range} 로 차트를 넣었습니다 - 값을 고치면 차트도 다시 그려집니다(속성 패널에서 종류 · 제목 · 범위)`, 3500);
   }
