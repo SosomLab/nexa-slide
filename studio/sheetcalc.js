@@ -833,7 +833,8 @@
       return o ? s.split(o).join(nw) : s;
     },
     FIND: findF(false), SEARCH: findF(true),
-    VALUE: (c, A, sh) => { const v = c.one(A, 0, sh); if (isNum(v)) return v; const n = parseNumberText(toStr(v)); if (n === null) throw new FErr("#VALUE!"); return n; },
+    // VALUE - 빈 칸 참조(null)는 0, 빈 글 ""(상수 · 수식이 낸 "")는 #VALUE! (엑셀 - sheet_calc.py _value 와 같다). 배열이면 칸마다 - 빈 칸은 0
+    VALUE: (c, A, sh) => { const v = c.one(A, 0, sh); if (v == null) return 0; if (isNum(v)) return v; const n = parseNumberText(toStr(v)); if (n === null) throw new FErr("#VALUE!"); return n; },
     TEXT: (c, A, sh) => {  // 글 값은 형식의 글 구역(@)으로 · 날짜로 보일 수 없는 값(음수 날짜 등)은 #VALUE!
       const v = c.one(A, 0, sh), f = toStr(c.one(A, 1, sh)); let x; try { x = toNum(v); } catch (e) { return NF.text(toStr(v), f); }
       const r = NF.format(x, f); if (r.bad) throw new FErr("#VALUE!"); return r.text;

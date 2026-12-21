@@ -1606,7 +1606,10 @@ def _concat(c, A, sh):
 
 
 def _value(c, A, sh):
+    """VALUE - 빈 칸 참조(None)는 0, 빈 글 ""(상수 · 수식이 낸 "")는 #VALUE! (엑셀 - 실제 통합 문서 캐시값과 같다). 배열이면 칸마다 - 빈 칸은 0."""
     v = c.one(A, 0, sh)
+    if v is None:
+        return 0
     if isinstance(v, (int, float)) and not isinstance(v, bool):
         return v
     n = parse_number_text(to_str(v))

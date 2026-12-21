@@ -60,7 +60,7 @@
   ["=XLOOKUP(\"광주\",A2:A5,B2:B5)", 300], ["=XLOOKUP(\"제주\",A2:A5,B2:B5,\"없음\")", "없음"], ["=VLOOKUP(\"제주\",A2:B5,2,FALSE)", "#N/A"],
   ["=CONCAT(A2,\"-\",B2)", "서울-1200"], ["=TEXTJOIN(\",\",TRUE,A2:A5)", "서울,부산,대구,광주"], ["=LEFT(F3,5)", "Apple"], ["=RIGHT(F3,3)", "Pie"], ["=MID(F3,7,3)", "Pie"],
   ["=LEN(A2)", 2], ["=TRIM(F2)", "여러 칸 공백"], ["=UPPER(F3)", "APPLE-PIE"], ["=LOWER(\"ABC\")", "abc"], ["=SUBSTITUTE(F3,\"-\",\" \")", "Apple Pie"],
-  ["=FIND(\"P\",F3)", 7], ["=SEARCH(\"p\",F3)", 2], ["=VALUE(\"1,234\")", 1234], ["=TEXT(1234.5,\"#,##0.00\")", "1,234.50"], ["=TEXT(0.256,\"0.0%\")", "25.6%"],
+  ["=FIND(\"P\",F3)", 7], ["=SEARCH(\"p\",F3)", 2], ["=VALUE(\"1,234\")", 1234], ["=VALUE(C5)", 0], ["=VALUE(\"\")", "#VALUE!"], ["=SUMPRODUCT(VALUE(C2:C5))", 3100], ["=TEXT(1234.5,\"#,##0.00\")", "1,234.50"], ["=TEXT(0.256,\"0.0%\")", "25.6%"],
   ["=TEXT(F1,\"yyyy-mm-dd\")", "2026-10-28"], ["=DATE(2026,10,28)", 46323], ["=YEAR(F1)", 2026], ["=MONTH(F1)", 10], ["=DAY(F1)", 28], ["=WEEKDAY(F1)", 4],
   ["=EDATE(F1,1)", 46354], ["=EOMONTH(F1,0)", 46326], ["=ISBLANK(C5)", true], ["=ISNUMBER(B2)", true], ["=ISTEXT(A2)", true], ["=ISERROR(F4)", true],
   ["=요약!A1+요약!A3", 40], ["=SUM('요약'!A1:A3)", 60], ["=ROW()", 10], ["=COLUMN(C7)", 3], ["=ROWS(A2:A5)", 4], ["=COLUMNS(A1:D1)", 4],
@@ -216,6 +216,9 @@
  ],
  "at": "H10",
  "spills": [
+  {"name": "VALUE - 빈 칸 참조는 0 · 수식이 낸 \"\" 는 #VALUE! · 빈 칸이 낀 IF(AND(VALUE(…)…)) 는 \"\"(엑셀 - 실제 일정표 캐시값)",
+   "cells": {"Z1": {"f": "=\"\""}, "AA1": {"f": "=VALUE(Z1)"}, "AA2": {"f": "=VALUE(Z2)"}, "AA3": {"f": "=IF(AND(VALUE(Z2)<5,VALUE(Z3)>=0,Z4<>\"\"),\"▶\",\"\")"}, "AA4": {"f": "=ISERROR(VALUE(Z1:Z2))", "da": true}},
+   "expect": {"AA1": "#VALUE!", "AA2": 0, "AA3": "", "AA4": true, "AA5": false}},
   {"name": "SUBTOTAL - 필터로 가린 행은 늘 빼고 101~ 은 숨긴 행도 · 다른 SUBTOTAL 칸 건너뜀 · 7 8 10 11 · 범위 밖 번호", "props": {"hiddenRows": ["2"], "filter": {"ref": "Z1:Z5", "rows": ["3"]}},
    "cells": {"Z1": 10, "Z2": 20, "Z3": 30, "Z4": 40, "Z5": {"f": "=SUBTOTAL(9,Z1:Z4)"}, "AA1": {"f": "=SUBTOTAL(9,Z1:Z5)"}, "AA2": {"f": "=SUBTOTAL(109,Z1:Z5)"}, "AA3": {"f": "=SUBTOTAL(2,Z1:Z4)"}, "AA4": {"f": "=SUBTOTAL(102,Z1:Z4)"},
      "AA5": {"f": "=SUBTOTAL(7,Z1:Z4)"}, "AA6": {"f": "=SUBTOTAL(8,Z1:Z4)"}, "AA7": {"f": "=SUBTOTAL(10,Z1:Z4)"}, "AA8": {"f": "=SUBTOTAL(111,Z1:Z4)"}, "AA9": {"f": "=SUBTOTAL(12,Z1:Z4)"}, "AA10": {"f": "=SUBTOTAL(104,Z1:Z4,Z1)"},
