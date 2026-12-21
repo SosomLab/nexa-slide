@@ -1934,6 +1934,32 @@
     S.edit.point = { s: r.s, e: r.e, text: r.text, a, b, kind };
     edSet(r.text, r.e);
   }
+  /** 범위 찾기(Excel Range Finder) - 편집 중 색 상자의 변(옮기기)이나 모서리(크기)를 누르면 끄는 동안 그 상자의 참조 한 곳(fmlRefs 의 s..e)을 실시간으로 바꾼다.
+   *  옮기기 = 누른 칸에서 지금 칸까지의 이동량(sheetpoint rfMove) · 크기 = 잡은 모서리를 지금 칸으로(rfSize). 초점 · 편집은 그대로 · Esc = 끌기만 취소(원래 글) · 놓으면 그 글로(편집 계속) */
+  function startRangeFinder(e, hdl) {
+    const box = hdl.closest(".rf"), el = fmlEl(); if (!S.edit || !PT() || !box || !el) return false;
+    const refs = fmlRefs(el.value), ref = refs[+box.dataset.ri]; if (!ref) return false;
+    e.preventDefault(); e.stopPropagation();
+    const text0 = el.value, c0 = [el.selectionStart, el.selectionEnd], tok = text0.slice(ref.s, ref.e), corner = hdl.dataset.rfc || "";
+    if (!PT().rfParse(tok)) return true;
+    const cur = corner ? (corner === "nw" || corner === "se" ? "nwse-resize" : "nesw-resize") : "move";
+    document.body.classList.add("rfDrag"); document.body.style.cursor = cur;
+    const cellAt = (x, y) => { const t = document.elementFromPoint(x, y), d = t && t.closest("td[data-r]"); return d ? { r: +d.dataset.r, c: +d.dataset.c } : null; };  // 칸 위만(머리 위는 건너뜀) - 틀 고정 · 확대율은 elementFromPoint 가 실제 자리로
+    const from = cellAt(e.clientX, e.clientY) || { r: ref.g.r1, c: ref.g.c1 };
+    S.edit.point = null; let last = tok;
+    const onMove = (ev) => {
+      if (ev.buttons === 0) { onUp(); return; }
+      const at = cellAt(ev.clientX, ev.clientY); if (!at || !S.edit) return;
+      const nt = corner ? PT().rfSize(tok, corner, at.r, at.c, G.rows, G.cols) : PT().rfMove(tok, at.r - from.r, at.c - from.c, G.rows, G.cols);
+      if (!nt || nt === last) return; last = nt;
+      const r = PT().rfApply(text0, ref.s, ref.e, nt); edSet(r.text, r.caret);
+    };
+    const end = () => { removeEventListener("mousemove", onMove, true); removeEventListener("mouseup", onUp, true); removeEventListener("keydown", onKey, true); document.body.classList.remove("rfDrag"); document.body.style.cursor = ""; };
+    const onUp = () => { end(); fmlHl(); };
+    const onKey = (ev) => { if (ev.key !== "Escape") return; ev.preventDefault(); ev.stopImmediatePropagation(); end(); if (S.edit) { edSet(text0, c0[1]); edIn().setSelectionRange(c0[0], c0[1]); } fmlHl(); };  // 끌기만 취소(편집 취소는 아님)
+    addEventListener("mousemove", onMove, true); addEventListener("mouseup", onUp, true); addEventListener("keydown", onKey, true);
+    return true;
+  }
   /** 수식 편집 중 화살표(Excel point) - 칸 안 편집기의 '입력' 상태에서 참조를 받을 수 있는 자리이거나 point 가 살아 있을 때. 처리했으면 true */
   function pointKey(e) {
     const dr = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0, dc = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
@@ -1989,10 +2015,15 @@
     const box = $("#refMarks"); if (!box || !S.deck) return;
     if (!refs) { const el = fmlEl(); refs = el ? fmlRefs(el.value) : []; }
     const sh = sheet(), seen = new Set();
-    box.innerHTML = refs.filter((r) => r.tab === sh.id).map((r) => {
+    // 범위 찾기(Excel Range Finder) - 편집 중(S.edit)이면 상자의 변(data-rfe · 끌면 옮기기)과 네 모서리(data-rfc · 끌면 크기)만 마우스를 받는다(#refMarks.rfOn). 안쪽은 지나가 아래 칸(point)이 눌린다
+    // data-ri = fmlRefs 차례(그 수식 글 구간 s..e) - 같은 참조가 두 번이면 상자는 먼저 나온 것 하나(아래 seen)
+    box.classList.toggle("rfOn", !!S.edit);
+    box.innerHTML = refs.map((r, i) => [r, i]).filter(([r]) => r.tab === sh.id).map(([r, i]) => {
       const g = clampRange(r.g), id = rangeName(g) + r.color; if (seen.has(id)) return ""; seen.add(id);
       const R = rectOf(g);
-      return `<div class="rf" data-pin="${g.r1},${g.c1},${g.r2},${g.c2}" style="left:${R.x}px;top:${R.y}px;width:${R.w + 1}px;height:${R.h + 1}px;color:${r.color};border-color:${r.color};background:${r.color}14"><i style="left:-3px;top:-3px"></i><i style="right:-3px;top:-3px"></i><i style="left:-3px;bottom:-3px"></i><i style="right:-3px;bottom:-3px"></i></div>`;
+      return `<div class="rf" data-ri="${i}" data-pin="${g.r1},${g.c1},${g.r2},${g.c2}" style="left:${R.x}px;top:${R.y}px;width:${R.w + 1}px;height:${R.h + 1}px;color:${r.color};border-color:${r.color};background:${r.color}14">`
+        + `<b data-rfe="t"></b><b data-rfe="r"></b><b data-rfe="b"></b><b data-rfe="l"></b>`
+        + `<i data-rfc="nw" style="left:-3px;top:-3px"></i><i data-rfc="ne" style="right:-3px;top:-3px"></i><i data-rfc="sw" style="left:-3px;bottom:-3px"></i><i data-rfc="se" style="right:-3px;bottom:-3px"></i></div>`;
     }).join("");
     placePins();
   }
@@ -3504,6 +3535,7 @@
     if (e.button !== 0 && e.button !== 2) return;
     if (e.target.closest("#shapeEd")) return;  // 도형 글 편집 칸 안 - 글 고르기 · 커서 옮기기는 그 칸 몫(칸 고르기 · 격자 초점으로 가지 않게)
     if (S.edit && e.target === ED()) { if (e.button === 0) { S.edit.mode = "edit"; S.edit.point = null; } return; }  // 기본 동작(캐럿 · 끌어 고르기 · 두 번 = 낱말)은 살린다(preventDefault 없음) · 넣던 참조(point)는 끝  // 편집 중인 칸 안을 눌렀다 - 커서 옮기기(편집 확정이 아니다 · Excel 처럼 '편집' 상태가 되어 화살표가 커서를 옮긴다)
+    { const rh = e.button === 0 && S.edit && e.target.closest("#refMarks [data-rfe], #refMarks [data-rfc]"); if (rh && startRangeFinder(e, rh)) return; }  // 범위 찾기 - 참조 색 상자의 변 · 모서리를 끌기(편집기 다음 · point 보다 먼저)
     if (e.target.closest("#fillOptBtn")) { e.preventDefault(); e.stopPropagation(); if (e.button === 0) fillOptMenu(); return; }  // 자동 채우기 옵션 - 칸 고르기로 가지 않게
     if (e.button === 0 && e.target.closest("#fillHandle")) { if (S.edit) { e.preventDefault(); return; } startFill(e); return; }  // 편집 중에는 채우기 핸들이 없다(Excel) - 편집기 모서리 옆에 남은 핸들을 눌러도 확정하지 않는다
     const rzc = e.target.closest("[data-rzc]"), rzr = e.target.closest("[data-rzr]");

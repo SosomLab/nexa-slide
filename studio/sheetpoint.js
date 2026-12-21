@@ -122,6 +122,54 @@
     if (W.test(m0[s - 1] || "") || W.test(m0[e] || "")) return null;  // 낱말 일부만 골랐다(매|출) - 그 자리에 주소를 넣으면 이름이 깨진다
     return /^[\w.$ㄱ-ㆎ가-힣]+$/.test(sel) ? { s, e } : null;
   }
+  // ---------------------------------------------------------------- 범위 찾기(Excel Range Finder) - 편집 중 색 상자를 끌어 참조 옮기기 · 모서리로 크기 바꾸기
+  const colIdx = (s) => { let n = 0; for (const ch of String(s).toUpperCase()) n = n * 26 + ch.charCodeAt(0) - 64; return n - 1; };
+  /** 참조 토큰 글(탭 앞머리 포함) → {pre, kind cell|col|row, a, b(없으면 한 칸)} - 끝마다 {r, c, ar, ac}(0부터 · $ 여부). 못 읽으면 null */
+  function rfParse(tok) {
+    tok = String(tok || ""); const k = tok.lastIndexOf("!"), pre = k >= 0 ? tok.slice(0, k + 1) : "", body = k >= 0 ? tok.slice(k + 1) : tok;
+    const parts = body.split(":"); if (parts.length > 2) return null;
+    const cell = /^(\$?)([A-Za-z]{1,3})(\$?)(\d+)$/, col = /^(\$?)([A-Za-z]{1,3})$/, row = /^(\$?)(\d+)$/;
+    if (parts.every((p) => cell.test(p))) {
+      const [a, b] = parts.map((p) => { const m = cell.exec(p); return { c: colIdx(m[2]), r: +m[4] - 1, ac: !!m[1], ar: !!m[3] }; });
+      return { pre, kind: "cell", a, b: b || null };
+    }
+    if (parts.length === 2 && parts.every((p) => col.test(p))) { const [a, b] = parts.map((p) => { const m = col.exec(p); return { c: colIdx(m[2]), r: 0, ac: !!m[1], ar: false }; }); return { pre, kind: "col", a, b }; }
+    if (parts.length === 2 && parts.every((p) => row.test(p))) { const [a, b] = parts.map((p) => { const m = row.exec(p); return { c: 0, r: +m[2] - 1, ac: false, ar: !!m[1] }; }); return { pre, kind: "row", a, b }; }
+    return null;
+  }
+  /** rfParse 꼴 → 글. 범위는 왼쪽 위 · 오른쪽 아래로 맞추고($ 는 그 자리 끝의 것), 두 끝이 같은 칸이면 한 칸 */
+  function rfFormat(p) {
+    const end = (x) => p.kind === "col" ? (x.ac ? "$" : "") + colName(x.c) : p.kind === "row" ? (x.ar ? "$" : "") + (x.r + 1) : (x.ac ? "$" : "") + colName(x.c) + (x.ar ? "$" : "") + (x.r + 1);
+    if (!p.b) return p.pre + end(p.a);
+    const a = { ...p.a, r: Math.min(p.a.r, p.b.r), c: Math.min(p.a.c, p.b.c) }, b = { ...p.b, r: Math.max(p.a.r, p.b.r), c: Math.max(p.a.c, p.b.c) };
+    if (p.kind === "cell" && a.r === b.r && a.c === b.c) return p.pre + end(a);
+    return p.pre + end(a) + ":" + end(b);
+  }
+  const ROWS = 1048576, COLS = 16384;
+  /** 옮기기 - 같은 크기로 dr · dc 만큼(열 전체는 가로만 · 행 전체는 세로만) · 시트 끝을 넘지 않게 멈춤 · $ 는 그대로. → 새 글 | null */
+  function rfMove(tok, dr, dc, rows, cols) {
+    const p = rfParse(tok); if (!p) return null; rows = rows || ROWS; cols = cols || COLS;
+    if (p.kind === "col") dr = 0; if (p.kind === "row") dc = 0;
+    const ends = [p.a, p.b || p.a], r1 = Math.min(...ends.map((x) => x.r)), r2 = Math.max(...ends.map((x) => x.r)), c1 = Math.min(...ends.map((x) => x.c)), c2 = Math.max(...ends.map((x) => x.c));
+    dr = Math.max(-r1, Math.min(rows - 1 - r2, dr)); dc = Math.max(-c1, Math.min(cols - 1 - c2, dc));
+    const mv = (x) => ({ ...x, r: x.r + dr, c: x.c + dc });
+    return rfFormat({ ...p, a: mv(p.a), b: p.b ? mv(p.b) : null });
+  }
+  /** 크기 바꾸기 - 모서리 corner(nw · ne · sw · se)를 (r, c) 칸으로, 반대 모서리는 그대로. 한 칸이면 범위로 · 범위가 한 칸으로 줄면 한 칸. → 새 글 | null */
+  function rfSize(tok, corner, r, c, rows, cols) {
+    const p = rfParse(tok); if (!p) return null; rows = rows || ROWS; cols = cols || COLS;
+    r = Math.max(0, Math.min(rows - 1, r)); c = Math.max(0, Math.min(cols - 1, c));
+    const a0 = p.a, b0 = p.b || { ...p.a }, r1 = Math.min(a0.r, b0.r), r2 = Math.max(a0.r, b0.r), c1 = Math.min(a0.c, b0.c), c2 = Math.max(a0.c, b0.c);
+    const n = corner[0] === "n", w = corner[1] === "w";
+    const fix = { r: n ? r2 : r1, c: w ? c2 : c1 };
+    let mr = r, mc = c;
+    if (p.kind === "col") { mr = 0; fix.r = 0; } if (p.kind === "row") { mc = 0; fix.c = 0; }
+    const a = { ...a0, r: Math.min(fix.r, mr), c: Math.min(fix.c, mc) }, b = { ...b0, r: Math.max(fix.r, mr), c: Math.max(fix.c, mc) };
+    if (!p.b) b.ac = a.ac, b.ar = a.ar;  // 한 칸에서 범위로 - 새 끝은 그 칸의 $ 꼴
+    return rfFormat({ ...p, a, b });
+  }
+  /** 수식 글의 한 구간(s..e - 끌어 잡은 상자의 참조)을 새 참조로 → {text, caret(바뀐 참조 뒤)} */
+  function rfApply(text, s, e, ref) { text = String(text); return { text: text.slice(0, s) + ref + text.slice(e), caret: s + ref.length }; }
   /** + · - 로 시작한 입력을 확정할 때 수식으로 바꿀지(Excel: -A1 → =-A1). 숫자로 읽히는 글(isNum)은 그대로 · 참조나 함수 호출이 있어야 수식 */
   function asTyped(text, isNum) {
     text = String(text == null ? "" : text);
@@ -129,5 +177,5 @@
     TOKEN_RE.lastIndex = 0; const m = mask(text);
     return TOKEN_RE.test(m) || /[A-Za-z_][\w.]*\(/.test(m) ? "=" + text : text;
   }
-  root.NexaSheetPoint = { colName, cellName, mask, isFormula, canRef, refAt, span, refName, sheetPrefix, pointLive, inArgs, place, clickHow, step, cycleAbs, asTyped };
+  root.NexaSheetPoint = { colName, cellName, mask, isFormula, canRef, refAt, rfParse, rfFormat, rfMove, rfSize, rfApply, span, refName, sheetPrefix, pointLive, inArgs, place, clickHow, step, cycleAbs, asTyped };
 })(typeof window !== "undefined" ? window : globalThis);
