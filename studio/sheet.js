@@ -3653,6 +3653,8 @@
     pop.addEventListener("keydown", (e2) => { e2.stopPropagation(); if (e2.key === "Escape") done(null); if (e2.key === "Enter" && (e2.ctrlKey || e2.metaKey)) done(ta.value.trim()); });
   }
   // ---------------------------------------------------------------- 그림 넣기(붙여넣기·파일) - 작업 공간 그림 폴더에 올리고 지금 칸에 고정한 drawings
+  /** 그림의 원래 크기 필드 { nw, nh }(px 정수 · 둘 다 양수일 때만 - 못 읽었으면 빈 객체). 넣을 때 남긴다 - 속성 패널이 원본 크기 · 배율을 보인다(없는 옛 그림은 패널이 그림 파일을 읽어 보이기만) */
+  function natWH(nw, nh) { nw = Math.round(+nw); nh = Math.round(+nh); return nw > 0 && nh > 0 ? { nw, nh } : {}; }
   async function insertImages(files) {
     const list = [...files].filter((f) => /^image\//.test(f.type)); if (!list.length) return false;
     if (S.edit) endEdit(true);
@@ -3661,7 +3663,7 @@
       const r = await NexaImage.upload(api, f);  // 읽기 · 크기 재기 · 올리기 = 공용(nexa-image.js - 슬라이드·페이지와 같은 함수)
       if (!r.ok) { toast(`그림을 넣지 못했습니다: ${r.error}`); continue; }
       const [w, h] = NexaImage.fit(r.nw || 240, r.nh || 160, 600, 400);
-      added.push({ type: "image", id: "pic" + Date.now().toString(36) + added.length, src: r.src, at, dx: added.length * 16, dy: added.length * 16, w, h });
+      added.push({ type: "image", id: "pic" + Date.now().toString(36) + added.length, src: r.src, at, dx: added.length * 16, dy: added.length * 16, w, h, ...natWH(r.nw, r.nh) });  // nw · nh = 그림 파일의 원래 px(속성 패널의 원본 크기 · 배율)
     }
     if (!added.length) return true;
     mutate(() => { const sh = sheet(); sh.drawings = [...(sh.drawings || []), ...added]; growDraws(sh, added.map((d) => d.id)); });  // 그림 아래에 행이 모자라면 늘린다(같은 실행 취소)
@@ -3671,11 +3673,11 @@
   }
   /** 이 작업 공간에 이미 있는 그림 경로들 → 지금 칸에 떠 있는 그림(insertImages 와 같은 자리 · 크기 규칙 - 서버가 저장한 Word 그림 · F18) */
   async function insertImageSrcs(srcs) {
-    const size = (src) => new Promise((res) => { const im = new Image(); im.onload = () => res([im.naturalWidth || 240, im.naturalHeight || 160]); im.onerror = () => res([240, 160]); im.src = assetUrl(src); });
+    const size = (src) => new Promise((res) => { const im = new Image(); im.onload = () => res([im.naturalWidth || 0, im.naturalHeight || 0]); im.onerror = () => res([0, 0]); im.src = assetUrl(src); });  // 못 읽으면 0 - 크기는 아래에서 240 × 160 · 원본 크기는 남기지 않는다
     const at = key(S.cur.r, S.cur.c), added = [];
     for (const src of srcs || []) {
-      const [nw, nh] = await size(src), [w, h] = NexaImage.fit(nw, nh, 600, 400);
-      added.push({ type: "image", id: "pic" + Date.now().toString(36) + added.length, src, at, dx: added.length * 16, dy: added.length * 16, w, h });
+      const [nw, nh] = await size(src), [w, h] = NexaImage.fit(nw || 240, nh || 160, 600, 400);
+      added.push({ type: "image", id: "pic" + Date.now().toString(36) + added.length, src, at, dx: added.length * 16, dy: added.length * 16, w, h, ...natWH(nw, nh) });
     }
     if (!added.length) return false;
     mutate(() => { const sh = sheet(); sh.drawings = [...(sh.drawings || []), ...added]; growDraws(sh, added.map((d) => d.id)); });  // 그림 아래에 행이 모자라면 늘린다(같은 실행 취소)

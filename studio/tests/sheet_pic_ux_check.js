@@ -45,5 +45,38 @@ eq("격자 그리기 = viewDims(dims + 개체 끝) · viewDims 는 문서를 고
 eq("'+ 행 20개 더' · '끝에 열 5개 더' = 보이는 끝(viewDims)에서", [/viewDims\(sh\)/.test(fnOf("addRows")), /끝에 열 5개 더", act: \(\) => mutate\(\(\) => \{ const sh = sheet\(\), d = viewDims\(sh\)/.test(src)], [true, true]);
 eq("growSize 는 그대로(dims 기준 - 문서 size 만 늘린다)", /const d = dims\(sh\); if \(r < d\.rows && c < d\.cols\) return;/.test(fnOf("growSize")), true);
 
+// ---- 2. 그림 원본 크기 · 배율(%) - 공용 계산(NexaObjects.scaleOf · sizeAtScale) · 공용 칸(NexaFormat.scaleHtml) · 시트 배선
+const O = require(path.join(dir, "nexa-objects.js"));
+require(path.join(dir, "nexa-format.js")); const NF = globalThis.NexaFormat;
+const B = O.naturalSize(1920, 1157, null);
+eq("배율 - 960 × 578 = 원본 1920 × 1157 의 50%(소수 1자리)", O.scaleOf(960, 578, B), { x: 50, y: 50 });
+eq("배율 - 넣을 때 600 × 400 안으로 줄인 그림(600 × 362) = 31.3%", O.scaleOf(600, 362, B), { x: 31.3, y: 31.3 });
+eq("배율 - 원본을 모르면 null", [O.scaleOf(100, 100, null), O.scaleOf(100, 100, { w: 0, h: 10 })], [null, null]);
+eq("배율 → 크기 - 비율 고정 = 두 쪽 같은 %(원본 비율로) · 반올림", O.sizeAtScale({ w: 600, h: 362 }, B, "x", 50, true), { w: 960, h: 579 });
+eq("배율 → 크기 - 비율 고정 해제 = 바꾼 쪽만(가로 50% · 세로 그대로)", O.sizeAtScale({ w: 600, h: 362 }, B, "x", 50, false), { w: 960, h: 362 });
+eq("배율 → 크기 - 비율 고정 해제 · 세로 200%", O.sizeAtScale({ w: 600, h: 362 }, B, "y", 200, false), { w: 600, h: 2314 });
+const BC = O.naturalSize(1000, 800, [0.1, 0, 0.1, 0]);
+eq("자르기 - 기준 = 자른 뒤 원래 크기(1000 × (1 - 0.2) = 800) · 50% = 400 × 400", [BC, O.sizeAtScale({ w: 10, h: 10 }, BC, "x", 50, true), O.scaleOf(400, 400, BC)], [{ w: 800, h: 800 }, { w: 400, h: 400 }, { x: 50, y: 50 }]);
+eq("최소 크기 · 잘못된 % = null", [O.sizeAtScale({ w: 50, h: 50 }, { w: 100, h: 100 }, "x", 0.1, true, { min: 8 }), O.sizeAtScale({}, B, "x", 0, true), O.sizeAtScale({}, B, "x", "abc", true), O.sizeAtScale({}, null, "x", 50, true)], [{ w: 8, h: 8 }, null, null, null]);
+eq("단위 mm(페이지) - digits 1 로 반올림", O.sizeAtScale({ w: 10, h: 10 }, { w: 50.8, h: 25.4 }, "y", 33, true, { digits: 1 }), { w: 16.8, h: 8.4 });
+const SH = NF.scaleHtml({ x: 31.3, y: 31.3, attrX: 'data-d="psx"', attrY: 'data-d="psy"' });
+eq("공용 칸 scaleHtml - 크기 칸 둘(가로 · 세로) · 목록 select 에 화면의 data-* · % · 빠른 고르기 목록 · 지금 값을 끼워 고른다",
+  [(SH.match(/class="nx-size"/g) || []).length, /<select class="nx-size-list" data-d="psx"/.test(SH), /<select class="nx-size-list" data-d="psy"/.test(SH), /nx-size-u">%</.test(SH), NF.SCALES.join(","), /<option value="31.3" selected>/.test(SH), /max="1000"/.test(SH)],
+  [2, true, true, true, "10,25,50,75,100,150,200,300", true, true]);
+const NW = new Function(`${fnOf("natWH")}\nreturn natWH;`)();
+eq("넣을 때 원본 크기 필드 nw · nh(둘 다 양수일 때만 · 정수)", [NW(1920, 1157), NW(0, 0), NW(100.4, 50.6), NW(undefined, 5)], [{ nw: 1920, nh: 1157 }, {}, { nw: 100, nh: 51 }, {}]);
+eq("배선 - 그림 넣기 · 서버 그림이 nw · nh 를 남긴다 · 못 읽은 서버 그림은 크기만 240 × 160", [/\.\.\.natWH\(r\.nw, r\.nh\)/.test(fnOf("insertImages")), /\.\.\.natWH\(nw, nh\)/.test(fnOf("insertImageSrcs")), /NexaImage\.fit\(nw \|\| 240, nh \|\| 160/.test(fnOf("insertImageSrcs"))], [true, true, true]);
+const dp = fnOf("drawPropsHtml", side), dc = fnOf("drawChange", side);
+eq("패널 - 크기 아래 원본 크기 · 배율(%) · 비율 고정(기억한 옵션 LOCK · 기본 켬)", [dp.indexOf('data-d="w"') < dp.indexOf("<label>원본 크기</label>"), dp.indexOf("<label>원본 크기</label>") < dp.indexOf("<label>배율(%)</label>"), /NexaFormat\.scaleHtml\(\{ x: sc \? sc\.x : "", y: sc \? sc\.y : "", attrX: 'data-d="psx"', attrY: 'data-d="psy"'/.test(dp), /data-d="lock"\$\{LOCK \? " checked" : ""\}/.test(dp), /let LOCK = true;/.test(side)], [true, true, true, true, true]);
+eq("패널 - 기준 = 자른 뒤 원래 크기(naturalSize(nat, crop)) · 원본을 모르면 '읽는 중…' · 못 읽으면 알림 글", [/NexaObjects\.naturalSize\(nat\.nw, nat\.nh, d\.crop\)/.test(dp), /"읽는 중…"/.test(dp), /자른 뒤 \$\{base\.w\} × \$\{base\.h\} px/.test(dp)], [true, true, true]);
+eq("change - psx · psy 는 차트 · 도형 분기보다 먼저 · sizeAtScale(비율 고정 칸) → drawEdit 한 번(늘리기 · 실행 취소 한 단계) · 처음 안 원본은 nw · nh 로", [dc.indexOf('k === "psx" || k === "psy"') > 0 && dc.indexOf('k === "psx" || k === "psy"') < dc.indexOf("NexaSheetChart.change(k"), /NexaObjects\.sizeAtScale\(\{ w: \+d\.w \|\| 120, h: \+d\.h \|\| 60 \}, base, k === "psx" \? "x" : "y", \+t\.value, lk \? lk\.checked : LOCK, \{ min: 8 \}\)/.test(dc), (between(dc, 'k === "psx"', 'if (k === "id")').match(/drawEdit\(/g) || []).length, /o\.nw = nat\.nw; o\.nh = nat\.nh;/.test(dc), /if \(k === "lock"\) \{ LOCK = !!t\.checked; return; \}/.test(dc)], [true, true, 1, true, true]);
+eq("'원래 크기' = 배율 100%(같은 원본 natOf · 자르기 반영)", /const nat = natOf\(list\[0\]\[0\], list\[0\]\[1\]\);[\s\S]*NexaObjects\.naturalSize\(nat\.nw, nat\.nh,/.test(fnOf("drawAct", side)), true);
+eq("크기 칸을 치면 배율 칸도 따라 보인다(scaleSync - 저장은 change)", /scaleSync\(\$\("#sp-props"\), d\[1\], base\)/.test(fnOf("onPropsInput", side)), true);
+// data-* 이름 - 배율 칸(psx · psy)은 시트 속성 패널의 다른 묶음(셀 data-p · 차트 data-d="c-…" · 공용 모양 칸 data-ns)과 겹치지 않는다
+const others = ["sheet.js", "sheetx.js", "sheetchart.js", "nexa-shape.js", "nexa-format.js", "sheetcmt.js", "sheetborder.js"].map(read).join("\n");
+eq("data-* 이름 psx · psy 는 sheetside 만 · 다른 칸 이름과 겹치지 않음", [/["=]psx\b|["=]psy\b/.test(others), (side.match(/psx/g) || []).length >= 3, /data-(?:p|ns)="ps[xy]"/.test(side + others)], [false, true, false]);
+const en = read("i18n/en.js");
+eq("i18n - 새 글이 영어 사전에", ['"원본 크기"', '"배율(%)"', '"비율 고정"', '"가로 배율(원본 대비 %)"', '"세로 배율(원본 대비 %)"', '"그림 파일을 읽지 못했습니다"', "자른 뒤 (\\d+)", "개체가 시트 한도"].map((k) => en.includes(k)), [true, true, true, true, true, true, true, true]);
+
 console.log(`${bad ? "실패" : "통과"} ${n - bad}/${n}`);
 if (bad) process.exit(1);
