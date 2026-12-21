@@ -142,7 +142,13 @@ eq("argAt 인수 글 자리 - 쉼표 · 닫는 괄호 사이", [span("=VLOOKUP(A
   eq("sheetx - 항목 data-ac = 넣을 글(시나리오 sheetx_test) · .sig 는 #acBox 안", /data-ac="\$\{x\.esc\(o\.v\)\}"/.test(sx) && /<div class="sig/.test(sx), true);
   const sj = fs.readFileSync(path.join(dir, "sheet.js"), "utf8"), es = sj.indexOf("function edSet("), ee = sj.indexOf("\n  }", es);
   eq("point 로 참조를 넣은 뒤(edSet - input 이벤트 없음)도 도움말 갱신 · sheetx 가 acSync 를 내놓음", es > 0 && /NexaSheetX\.acSync\(\)/.test(sj.slice(es, ee)) && /acSync: acUpdate/.test(sx), true);
-  eq("상자 mousedown 은 초점을 옮기지 않음(입력줄 blur 확정이 일어나지 않게)", /else if \(e\.target\.closest\("#acBox"\)\) e\.preventDefault\(\)/.test(sx) && /closest\("#acBox \[data-aci\]"\); if \(it\) \{ e\.preventDefault\(\)/.test(sx), true);
+  eq("상자 mousedown 은 초점을 옮기지 않음(입력줄 blur 확정이 일어나지 않게)", /if \(e\.target\.closest\("#acBox"\)\) \{ e\.preventDefault\(\); return; \}/.test(sx) && /if \(it\) \{ e\.preventDefault\(\); AC\.i = \+it\.dataset\.aci; acPick\(AC\.i\); return; \}/.test(sx), true);
+  {
+    const md = sx.slice(sx.indexOf("function acPointDown("), sx.indexOf('window.addEventListener("mouseup"'));
+    eq("목록이 열린 채 칸 · 머리를 누르면 - 참조 자리면 capture 에서 기본 동작(초점 이동 → blur 확정)을 막고 목록만 닫음", /P\.canRef\(el\.value, el\.selectionStart, el\.selectionEnd\)/.test(md) && /#gridWrap td\[data-r\], #gridWrap th\[data-col\], #gridWrap th\[data-row\]/.test(md) && /if \(acPointDown\(e\)\) e\.preventDefault\(\);[^\n]*\n\s*acHide\(\);/.test(md), true);
+    eq("끄는 동안 상자가 elementFromPoint 를 가로채지 않음(thru) · 놓으면 되돌림", /b\.classList\.add\("thru"\)/.test(md) && /window\.addEventListener\("mouseup", \(\) => \{ const b = \$\("#acBox"\); if \(b\) b\.classList\.remove\("thru"\); \}, true\)/.test(sx), true);
+    eq("서명만이면 상자가 마우스를 통과(sigOnly) · CSS", /box\.classList\.toggle\("sigOnly", !AC\.list\.length\)/.test(sx) && /#acBox\.sigOnly, #acBox\.thru \{ pointer-events: none; \}/.test(html), true);
+  }
   eq("값 · 이름을 골라 넣은 자리에서는 목록을 다시 열지 않음(함수는 열어도 됨)", /if \(o\.t !== "fn"\) AC\.shut = r\.text \+ "\\u0000" \+ r\.caret;/.test(sx), true);
   eq("server.py ENGINE_UI 에 sheetpoint.js · sheetfill.js", /ENGINE_UI = \([^)]*"sheetpoint\.js"[^)]*"sheetfill\.js"/.test(srv), true);
   eq("sheet.html - .sig 줄바꿈 · .ad · 흐림", /#acBox \.sig \{[^}]*white-space: normal/.test(html) && /#acBox \.ad \{/.test(html) && /#acBox \.sig\.over \{/.test(html), true);

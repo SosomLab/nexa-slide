@@ -1811,9 +1811,9 @@
   /** 넣은 값이 데이터 유효성에 맞지 않으면(sheetx.js dvVerdict) - 중지 = 되돌리고 그 칸을 다시 고치게 · 경고 = 계속할지 묻고 아니면 되돌림 · 정보 = 알리기만 */
   function dvAfter(r, c, text) {
     const v = window.NexaSheetX && NexaSheetX.dvVerdict ? NexaSheetX.dvVerdict(r, c) : null; if (!v) return;
-    const d0 = S.deck, ti = S.ti;
-    if (v.style === "stop") { undo(); toast(`${v.title} - ${v.text}`, 4000); setTimeout(() => { if (S.deck !== d0 || S.ti !== ti || S.edit) return; selectCell(r, c); startEdit("edit", text); }, 0); return; }
-    if (v.style === "warning") { sure(`${v.text}\n\n계속할까요?`, { title: v.title, ok: "예", cancel: "아니요" }).then((yes) => { if (!yes && S.deck === d0 && S.ti === ti) { undo(); selectCell(r, c); } }); return; }
+    const id0 = S.id, ti = S.ti;  // 같은 문서인지는 id 로 - undo() 가 S.deck 을 새 객체로 바꾸므로(NexaDoc.history apply) 객체로 견주면 '중지' 의 다시 고치기가 늘 건너뛰어졌다
+    if (v.style === "stop") { undo(); toast(`${v.title} - ${v.text}`, 4000); setTimeout(() => { if (S.id !== id0 || S.ti !== ti || S.edit) return; selectCell(r, c); startEdit("edit", text); }, 0); return; }
+    if (v.style === "warning") { sure(`${v.text}\n\n계속할까요?`, { title: v.title, ok: "예", cancel: "아니요" }).then((yes) => { if (!yes && S.id === id0 && S.ti === ti) { undo(); selectCell(r, c); } }); return; }
     toast(`${v.title} - ${v.text}`, 4000);
   }
   function growSize(sh, r, c) {
@@ -3781,7 +3781,7 @@
       if (e.key === "Enter" || e.key === "Tab") {
         e.preventDefault(); const v = fx.value, k = key(S.cur.r, S.cur.c), tv = v !== rawText(sheet(), k) ? typedText(v) : v;
         if (S.edit) { S.edit = null; ED().classList.remove("on"); ED().value = ""; }
-        if (tv !== rawText(sheet(), k)) mutate(() => setInput(sheet(), k, tv));
+        if (tv !== rawText(sheet(), k)) { const r0 = S.cur.r, c0 = S.cur.c; mutate(() => setInput(sheet(), k, tv)); dvAfter(r0, c0, tv); }  // 입력줄에서 넣어도 데이터 유효성(칸 안 편집의 endEdit 와 같다 - 전에는 입력줄 경로만 검사가 빠졌다)
         focusGrid(); if (e.key === "Enter") advance(e.shiftKey ? -1 : 1, 0); else advance(0, e.shiftKey ? -1 : 1);
       }
       if (e.key === "Escape") { e.preventDefault(); if (S.edit) endEdit(false); fx.value = rawText(sheet(), key(S.cur.r, S.cur.c)); fx.blur(); focusGrid(); fmlHl(); }  // 참조 표시도 바로 걷는다(초점이 이미 격자에 있으면 blur 가 오지 않는다)
@@ -3844,7 +3844,10 @@
     });
     // 탭
     $("#calcNeed").addEventListener("click", () => { calcNow("all"); focusGrid(); });  // 상태 줄 '계산' - 수동 계산에서 남은 계산(엑셀 상태 표시줄 Calculate)
-    $("#tabs").addEventListener("click", (e) => { if (e.target.closest("[data-addtab]")) { addTabMenu(e.target.closest("[data-addtab]")); return; } const b = e.target.closest("[data-ti]"); if (b) switchTab(+b.dataset.ti); });
+    // 편집 중에 탭을 누르면 mousedown 에서 바로 확정 + 전환 - 전에는 편집기 blur → endEdit → renderTabs 가 누른 단추를 새로 만들어 click 이 사라졌다(한 번 더 눌러야 넘어감)
+    let tabDownAt = -1e9;
+    $("#tabs").addEventListener("mousedown", (e) => { const b = e.target.closest("[data-ti]"); if (!b || e.button !== 0 || !S.edit) return; e.preventDefault(); tabDownAt = performance.now(); const i = +b.dataset.ti; endEdit(true); switchTab(i); focusGrid(); });
+    $("#tabs").addEventListener("click", (e) => { if (e.target.closest("[data-addtab]")) { addTabMenu(e.target.closest("[data-addtab]")); return; } const b = e.target.closest("[data-ti]"); if (b && performance.now() - tabDownAt > 600) switchTab(+b.dataset.ti); });
     $("#tabs").addEventListener("dblclick", (e) => { const b = e.target.closest("[data-ti]"); if (b) renameTab(+b.dataset.ti); });
     $("#tabs").addEventListener("contextmenu", (e) => { const b = e.target.closest("[data-ti]"); if (b) tabMenu(e, +b.dataset.ti); });
     // 머리줄

@@ -115,13 +115,30 @@ if (FTB) {
     ["undo", 30, pr(/id="undoBtn" data-prio="(\d+)"/)], ["redo", 30, pr(/id="redoBtn" data-prio="(\d+)"/)], ["sep", 9],
     ["b", 30, 10], ["i", 30, 10], ["u", 30, 10], ["s", 30, 10], ["font", 92, pr(/id="fontSel" data-prio="(\d+)"/)], ["size", 82, 9], ["sep", 9],
     ["cM", 30, 10], ["cV", 16, 10], ["hM", 30, 10], ["hV", 16, 10], ["clearClr", 44, pr(/data-t="clearClr" data-prio="(\d+)"/)], ["sep", 9],
-    ["al", 30, 8], ["ac", 30, 8], ["ar", 30, 8], ["wrap", 30, pr(/data-t="wrap" data-prio="(\d+)"/)], ["sep", 9],
+    ["al", 30, 8], ["ac", 30, 8], ["ar", 30, 8], ["wrap", 30, pr(/data-t="wrap" data-prio="(\d+)"/)], ["indDec", 30, pr(/data-t="indDec" data-prio="(\d+)"/)], ["indInc", 30, pr(/data-t="indInc" data-prio="(\d+)"/), /data-t="indInc"[^>]*data-tie/.test(sh)], ["sep", 9],
     ["fmt", 100, pr(/id="fmtSel" data-prio="(\d+)"/)], ["pct", 30, pr(/data-nf="pct" data-prio="(\d+)"/)], ["comma", 30, pr(/data-nf="comma" data-prio="(\d+)"/)], ["inc", 36, pr(/data-nf="inc" data-prio="(\d+)"/)], ["dec", 36, pr(/data-nf="dec" data-prio="(\d+)"/)], ["sep", 9],
     ["merge", 60, pr(/data-t="merge" data-prio="(\d+)"/)], ["rowcol", 64, pr(/data-t="rowcol" data-prio="(\d+)"/)], ["freeze", 84, pr(/data-t="freeze" data-prio="(\d+)"/)], ["sep", 9],
-    ["bdM", 30, 5], ["bdV", 70, 5], ["grid", 76, pr(/data-t="grid" data-prio="(\d+)"/)], ["sep", 0], ["style", 0, pr(/id="styleSel" data-prio="(\d+)"/)],
+    ["bdM", 30, 5], ["bdV", 70, 5], ["grid", 76, pr(/data-t="grid" data-prio="(\d+)"/)], ["chart", 60, pr(/data-t="chart" data-prio="(\d+)"/)], ["sep", 0], ["style", 0, pr(/id="styleSel" data-prio="(\d+)"/)],
+    // sheetx.js tools() 가 끝에 붙이는 것(서식 복사 5 · 자동 합계 4 · 계산 1 · 정렬 3 · 데이터 2 · 찾기 1)
+    ["sep", 9], ["paint", 30, 5], ["sum", 30, 4], ["calc", 52, 1], ["sort", 60, 3], ["data", 60, 2], ["find", 30, 1],
   ];
   eq("시트 sheet.html - 정적 단위의 차례를 모두 읽음", units.filter((u) => u[0] !== "sep" && u[2] === undefined).map((u) => u[0]).join(","), "");
-  const spec = units.map(([k, w, p]) => ({ w, prio: k === "sep" ? undefined : p, sep: k === "sep" }));
+  const spec = units.map(([k, w, p, tie]) => ({ w, prio: k === "sep" ? undefined : p, sep: k === "sep", tie: !!tie }));
+  const sx = fs.readFileSync(path.join(dir, "sheetx.js"), "utf8");
+  eq("시트 - sheetx 단추 차례가 시험 표와 같음(서식 복사 5 · 합계 4 · 정렬 3 · 데이터 2 · 계산 1 · 찾기 1)", /paint\.dataset\.prio = "5"; sum\.dataset\.prio = "4"; sort\.dataset\.prio = "3"; data\.dataset\.prio = "2"; calc\.dataset\.prio = "1"; find\.dataset\.prio = "1";/.test(sx), true);
+  eq("시트 들여쓰기 ⇤ ⇥ - 한 묶음(⇥ data-tie) · 같은 prio · 이웃(줄바꿈 7)과 같은 차례", [/data-t="indInc"[^>]*data-tie/.test(sh), pr(/data-t="indDec" data-prio="(\d+)"/) === pr(/data-t="indInc" data-prio="(\d+)"/), pr(/data-t="indDec" data-prio="(\d+)"/) === pr(/data-t="wrap" data-prio="(\d+)"/)], [true, true, true]);
+  eq("nexa-shell.js - data-tie 단위도 앞 단위와 tie", /tie: !!\(i > 0 && n\.dataset && n\.dataset\.tie !== undefined\)/.test(sh0), true);
+  {  // 요소 단위 - 어느 폭에서도 ⇤ ⇥ 가 갈라지지 않음 · 보이는 것의 최소 prio ≥ ⋯ 안의 최대 prio(되넣기로 낮은 단위가 남는 폭은 따로 센다)
+    const I = (k) => units.findIndex((u) => u[0] === k), split = [], broken = [];
+    for (let w = 300; w <= 2400; w += 10) {
+      const h = new Set(P(spec, w, 2, 30)); if (h.has(I("indDec")) !== h.has(I("indInc"))) split.push(w);
+      const vis = units.map((u, i) => [u, i]).filter(([u, i]) => u[1] > 0 && u[0] !== "sep" && !h.has(i)).map(([u]) => u[2]), hid = [...h].map((i) => units[i][2]);
+      if (hid.length && vis.length && Math.min(...vis) < Math.max(...hid)) broken.push(w);
+    }
+    eq("시트 300~2400px - ⇤ ⇥ 가 갈라지는 폭 없음", split, []);
+    eq("시트 1300px - ⇤ ⇥ 가 보이면 자릿수 · 테두리 · 서식 복사(5)도 보임(⑨ 재현 폭)", (() => { const h = new Set(P(spec, 1300, 2, 30)); return h.has(I("indDec")) || ["inc", "dec", "bdM", "paint"].every((k) => !h.has(I(k))); })(), true);
+    console.log("  참고: 되넣기로 최소 prio < ⋯ 최대 prio 인 폭 " + broken.length + "개" + (broken.length ? " (" + broken.slice(0, 8).join(",") + "…)" : ""));
+  }
   // 도구줄 gap = 공용 2px(0.26.5 · PG-012 - 전에는 페이지 4px)
   const shown = (avail) => { const h = new Set(P(spec, avail, 2, 30)); return units.filter((u, i) => u[1] > 0 && !h.has(i) && u[0] !== "sep").map((u) => u[0]); };
   const core = ["b", "i", "u", "s", "font", "size", "cM", "cV", "hM", "hV", "al", "ac", "ar"];

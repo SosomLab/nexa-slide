@@ -84,5 +84,13 @@ eq("입력줄 F4 · 확정 때 + - 수식에 = (칸 안 · 입력줄 둘 다)", 
 eq("전체 선택 단추는 point 중 무시 · 편집 칸 안 누름은 확정하지 않음", [/th\.corner"\)\) \{ e\.preventDefault\(\); if \(e\.button === 0 && canPoint\(\)\) return;/.test(js), /if \(S\.edit && e\.target === ED\(\)\) \{/.test(js)], [true, true]);
 eq("S 에 새 최상위 필드 없음(point 는 S.edit 안)", /\bS\.point\b/.test(js), false);
 
+{  // 편집 중 탭 누르기 · 데이터 유효성 '중지' 다시 고치기 · 입력줄 확정의 유효성
+  const tabsDown = (js.match(/\$\("#tabs"\)\.addEventListener\("mousedown", [^\n]*/) || [""])[0], tabsClick = (js.match(/\$\("#tabs"\)\.addEventListener\("click", [^\n]*/) || [""])[0];
+  eq("편집 중 탭 - mousedown 에서 초점 유지(preventDefault) · 확정 · 바로 전환(renderTabs 가 단추를 새로 만들어 click 이 사라지던 것)", /!S\.edit\) return; e\.preventDefault\(\); tabDownAt = performance\.now\(\); const i = \+b\.dataset\.ti; endEdit\(true\); switchTab\(i\); focusGrid\(\);/.test(tabsDown), true);
+  eq("편집 중 탭 - 뒤따르는 click 은 두 번 전환하지 않음", /performance\.now\(\) - tabDownAt > 600\) switchTab/.test(tabsClick), true);
+  const dv = js.slice(js.indexOf("  function dvAfter("), js.indexOf("\n  }", js.indexOf("  function dvAfter(")));
+  eq("유효성 '중지' - 같은 문서 판정은 id(undo 가 S.deck 을 새 객체로) · 그 칸을 다시 편집(친 글 그대로)", /const id0 = S\.id, ti = S\.ti;/.test(dv) && /if \(S\.id !== id0 \|\| S\.ti !== ti \|\| S\.edit\) return; selectCell\(r, c\); startEdit\("edit", text\);/.test(dv) && !/S\.deck !== d0|S\.deck === d0/.test(dv), true);
+  eq("입력줄 Enter/Tab 확정도 유효성(dvAfter)", /mutate\(\(\) => setInput\(sheet\(\), k, tv\)\); dvAfter\(r0, c0, tv\);/.test(js), true);
+}
 console.log(`\n${n - bad}/${n} 통과`);
 process.exit(bad ? 1 : 0);

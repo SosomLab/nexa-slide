@@ -1373,6 +1373,7 @@
     const box = acBox(), R = ed.getBoundingClientRect();
     box.innerHTML = sig + AC.list.map(acItem).join("") + (AC.list.length ? `<div class="hint">${hint}</div>` : "");
     box.classList.toggle("withSig", !!sig && AC.list.length > 0);
+    box.classList.toggle("sigOnly", !AC.list.length);  // 서명만이면 마우스가 통과(sheet.html) - 입력줄 편집에서 상자가 열 머리 · 첫 행 칸을 가려 누르거나 끌 수 없던 것
     box.hidden = false;
     // 자리 - 입력 칸 바로 아래(전과 같다). 화면 오른쪽 · 아래를 넘으면 안으로(아래가 모자라면 입력 칸 위로)
     const W = window.innerWidth || 1e4, H = window.innerHeight || 1e4, bw = box.offsetWidth, bh = box.offsetHeight;
@@ -1483,7 +1484,21 @@
   document.addEventListener("keyup", (e) => { if (isFml(e.target) && !e.isComposing && /^(Arrow(Left|Right|Up|Down)|Home|End)$/.test(e.key)) acUpdate(); }, true);
   document.addEventListener("mouseup", (e) => { if (isFml(e.target)) setTimeout(acUpdate, 0); }, true);
   document.addEventListener("focusin", (e) => { if (e.target === $("#fxIn")) setTimeout(acUpdate, 0); }, true);
-  document.addEventListener("mousedown", (e) => { const it = e.target.closest("#acBox [data-aci]"); if (it) { e.preventDefault(); AC.i = +it.dataset.aci; acPick(AC.i); } else if (e.target.closest("#acBox")) e.preventDefault(); else acHide(); }, true);  // 도움말을 눌러도 편집 칸의 초점을 뺏지 않는다
+  /** 칸 · 열/행 머리를 눌러 참조를 넣을 자리인가(sheetpoint canRef) - 그러면 이 mousedown 의 기본 동작(초점 옮기기 → 편집기 blur → 확정)을 여기서 먼저 막는다 */
+  function acPointDown(e) {
+    const P = window.NexaSheetPoint, el = acEl();
+    if (e.button !== 0 || !P || !el || !N().S.edit || !e.target.closest("#gridWrap td[data-r], #gridWrap th[data-col], #gridWrap th[data-row]")) return false;
+    return P.canRef(el.value, el.selectionStart, el.selectionEnd);
+  }
+  document.addEventListener("mousedown", (e) => {
+    const it = e.target.closest("#acBox [data-aci]");
+    if (it) { e.preventDefault(); AC.i = +it.dataset.aci; acPick(AC.i); return; }
+    if (e.target.closest("#acBox")) { e.preventDefault(); return; }  // 도움말을 눌러도 편집 칸의 초점을 뺏지 않는다
+    if (acPointDown(e)) e.preventDefault();  // 목록이 열린 채 칸을 눌렀다 - 목록만 닫고 참조는 sheet.js onGridDown(point)
+    acHide();
+    const b = $("#acBox"); if (b) b.classList.add("thru");  // 끄는 동안(참조 · 채우기 · 선택)은 상자가 elementFromPoint 를 가로채지 않게 - 놓으면 되돌림
+  }, true);
+  window.addEventListener("mouseup", () => { const b = $("#acBox"); if (b) b.classList.remove("thru"); }, true);  // 도움말을 눌러도 편집 칸의 초점을 뺏지 않는다
   let acRaf = 0;
   const acFollow = () => { const b = $("#acBox"); if (b && !b.hidden && !acRaf) acRaf = requestAnimationFrame(() => { acRaf = 0; acUpdate(); }); };  // 스크롤 · 창 크기 - 편집 칸을 따라간다(한 프레임에 한 번)
   document.addEventListener("scroll", acFollow, true); window.addEventListener("resize", acFollow);
